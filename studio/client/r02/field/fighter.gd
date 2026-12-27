@@ -45,6 +45,10 @@ var _pulse := 0.0
 var _skill := ""
 var _passive := ""
 var _cover := 0
+var _ward_charges := 0
+var _ward_emblem := -1
+var ward_action := -1
+var ward_owner := -1
 var assault := false
 var hero_id := ""
 var slot := -1
@@ -82,13 +86,19 @@ func equip(equipment: Dictionary) -> void:
 	_model.set_shapes(equipment.get("shapes", {}))
 
 
-func style(view: Dictionary) -> void:
+func style(view: Dictionary, members: Dictionary = {}) -> void:
 	chosen = int(view.get("selected", 0))
 	var build: Dictionary = view.build if view.get("build") is Dictionary else {}
 	_passive = str(build.get("passive", ""))
 	_cover = clampi(int(view.get("brace_remaining", 0)), 0, 2)
-	assault = build.get("branch") == "assault"
-	_model.set_stance(build.get("secondary") == "brace_hit", _cover)
+	_ward_charges = clampi(int(view.get("cover_remaining", 0)), 0, 2)
+	ward_action = int(view.get("cover_action_id", -1)) if _ward_charges > 0 else -1
+	ward_owner = int(view.get("cover_actor_id", -1)) if _ward_charges > 0 else -1
+	_ward_emblem = members[ward_owner].emblem if members.has(ward_owner) and ward_action >= 0 else -1
+	var move := str(build.get("secondary", ""))
+	var branch := str(build.get("branch", ""))
+	assault = branch == "assault"
+	_model.set_stance(move == "brace_hit", _cover, move, branch)
 	queue_redraw()
 
 
@@ -206,7 +216,11 @@ func advance(destination: Vector2, phase: float, preparing: bool, skill: String)
 	var t := clampf(phase, 0.0, 1.0)
 	# Delay the heavy transfer, then settle more slowly. Both curves
 	# preserve the authoritative endpoints at 0 and 1.
-	if _threat == "heavy":
+	if skill == "sunder":
+		t = t * t if preparing else t * (0.66 + 0.34 * t)
+	elif skill == "cover" and preparing:
+		t = t * (1.34 - 0.34 * t)
+	elif _threat == "heavy":
 		t = t * t if preparing else t * (0.58 + 0.42 * t)
 	elif _threat == "pressure" and preparing:
 		t = 1.0 - (1.0 - t) * (1.0 - 0.34 * t)
@@ -349,6 +363,10 @@ func _draw_charge() -> void:
 		tint = JADE
 	elif _skill == "brace_hit":
 		tint = GuardFlash.ICE
+	elif _skill == "cover":
+		tint = Color("#75eed6")
+	elif _skill == "sunder":
+		tint = Color("#ff9754")
 	var light := Vector2(_radius * 1.4, _radius * 0.75)
 	var center := facing * _radius * 0.6
 	draw_texture_rect(LIGHT, Rect2(center - light, light * 2.0), false, Color(tint, 0.36 * _charge))
@@ -411,9 +429,28 @@ func _draw_traits(bar: Rect2) -> void:
 					point + Vector2(-4, 6)])
 			draw_polyline(line, INK, 5.0, true)
 			draw_polyline(line, JADE, 2.4, true)
+	elif _passive == "formation_guard":
+		draw_circle(pin, 9.0, INK)
+		draw_arc(pin + Vector2.DOWN, 6, PI, TAU, 12, Color("#75eed6"), 2, true)
+		for x in [-4, 0, 4]:
+			draw_line(pin + Vector2(x, 0), pin + Vector2(x, 5), Color("#75eed6"), 2)
+	elif _passive == "focus":
+		draw_circle(pin, 9.0, INK)
+		draw_arc(pin, 6, 0, TAU, 18, COPPER, 2, true)
+		draw_circle(pin, 2.3, GOLD)
 	elif _passive == "vigor":
 		draw_circle(pin, 9.0, INK)
 		draw_line(pin - Vector2(5, 0), pin + Vector2(5, 0), JADE, 3.5)
 		draw_line(pin - Vector2(0, 5), pin + Vector2(0, 5), JADE, 3.5)
+	if _ward_emblem >= 0:
+		# Independent of the brace badges. Use only the space beneath HP.
+		var seal := bar.position + Vector2(8, 17)
+		Company.stamp(self, seal, _ward_emblem, 7.0)
+		for i in _ward_charges:
+			var at := seal + Vector2(17 + 15 * i, 0)
+			var tile := PackedVector2Array([at + Vector2(-6, -5), at + Vector2(6, -5),
+					at + Vector2(5, 1), at + Vector2(0, 6), at + Vector2(-5, 1)])
+			draw_colored_polygon(tile, INK)
+			draw_polyline(tile, Color("#75eed6"), 2, true)
 	for i in _cover:
 		GuardFlash.draw_badge(self, bar.end + Vector2(14 + i * 19, -3), 0.7, 1.0)

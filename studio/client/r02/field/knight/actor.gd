@@ -50,6 +50,8 @@ var dash := Vector2.ZERO
 var stroke := ""
 var _defensive := false
 var _ready_blocks := 0
+var _school_move := ""
+var _branch := ""
 var _parry := 0.0
 var _emblem := -1
 var _rear := false
@@ -63,11 +65,14 @@ func identify(emblem: int, rear: bool) -> void:
 	queue_redraw()
 
 
-func set_stance(defensive: bool, blocks: int) -> void:
-	if _defensive != defensive or _ready_blocks != blocks:
-		_defensive = defensive
-		_ready_blocks = blocks
-		queue_redraw()
+func set_stance(defensive: bool, blocks: int, move := "", branch := "") -> void:
+	if _defensive == defensive and _ready_blocks == blocks and _school_move == move and _branch == branch:
+		return
+	_defensive = defensive
+	_ready_blocks = blocks
+	_school_move = move
+	_branch = branch
+	queue_redraw()
 
 
 func _init() -> void:
@@ -121,6 +126,10 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_kick = _pulse(t, 0.12, 0.34, 0.73)
 	var guard_weight := (1.0 - _down) * (1.0 - _drive) * (1.0 - _hurt)
 	var crouch := guard_weight * (1.6 if _defensive else 0.0) + _parry * 3.2
+	if _school_move == "cover":
+		crouch += 3.2 * guard_weight + 1.6 * _load
+	elif _school_move == "sunder":
+		crouch += 3.8 * _load
 	var dip := _pulse(_phase, 0.0, 0.52, 1.0) if action == "fall" else 0.0
 	_hips = Vector2(1.65 * _step - 3.4 * _load + 4.7 * _drive - 3.8 * _hurt, -29)
 	_hips += Vector2(-9.0 * _down, 25.0 * _down + 5.0 * dip)
@@ -128,6 +137,10 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_tilt = 0.09 + 0.07 * _step - 0.18 * _load + 0.31 * _drive + 0.08 * _follow
 	if _rear:
 		_tilt += 0.14 * guard_weight
+	if _school_move == "sunder":
+		_tilt += 0.10 * guard_weight - 0.24 * _load
+	elif _school_move == "cover":
+		_tilt -= 0.12 * guard_weight
 	_tilt -= 0.12 * _kick + 0.34 * _hurt + 1.61 * _down
 	_torso = _hips + Vector2(0, -19 - 0.9 * _breath + 2.0 * _hurt).rotated(_tilt)
 	_nod = 0.08 * _step + 0.13 * _load + 0.26 * _drive - 0.32 * _hurt - 1.37 * _down
@@ -140,6 +153,10 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_near = _torso + span
 	_fist = _far + Vector2(14, 12) + Vector2(4, -8) * _load + Vector2(-17, 3) * _drive
 	_fist += Vector2(-4, 1.3) * _stride + Vector2(2, -11) * _hurt + Vector2(-18, -21) * _down
+	if _school_move == "cover":
+		_fist += Vector2(8, -9) * guard_weight
+		if stroke == "cover":
+			_fist += Vector2(-9, -10) * _load
 	if _ready_blocks > 0 or _parry > 0.0:
 		_fist = _fist.lerp(_torso + Vector2(18, -4), guard_weight)
 	_weapon(t)
@@ -178,6 +195,12 @@ func _weapon(t: float) -> void:
 	elif stroke == "brace_hit":
 		chamber = Vector2(13, -31)
 		angle = -0.27
+	elif stroke == "cover":
+		chamber = Vector2(10, -26)
+		angle = -1.14
+	elif stroke == "sunder":
+		chamber = Vector2(6, -66)
+		angle = -1.95
 	elif stroke == "basic":
 		chamber = Vector2(14, -53)
 		angle = -1.68
@@ -187,6 +210,12 @@ func _weapon(t: float) -> void:
 	if _defensive:
 		guard += Vector2(-4, -5)
 		rest -= 0.37
+	elif _school_move == "cover":
+		guard += Vector2(-7, 4)
+		rest -= 0.45
+	elif _school_move == "sunder":
+		guard += Vector2(2, -3)
+		rest += 0.31
 	_grip = guard + (chamber - guard) * raised + (reach - guard) * extended
 	_grip.x += 6.0 * sin(lift * PI) + 10.0 * sin(cut * PI)
 	_grip += Vector2(2, 4) * _follow + Vector2(-3, -3.2) * _kick
@@ -302,7 +331,15 @@ func _draw() -> void:
 	elif _blade_trim == BLADE_TRIM["e"]:
 		_line(Vector2(-10, -4), Vector2(-10, 4), 3.8, Color("#8ab6ca"))
 		_stud(Vector2(-10, 0), 2.4)
+	if _school_move == "sunder":
+		# A copper wedge at the crossguard, independent of blade shape.
+		_line(Vector2(-2, -8), Vector2(1, 8), 4, OUTLINE)
+		_line(Vector2(-2, -8), Vector2(1, 8), 2.7, Color("#ff9754"))
+		if _branch == "breaker":
+			_line(Vector2(3, -7), Vector2(6, 6), 2.5, LIGHT)
 	_hand(_grip, _angle)
+	if _school_move == "cover":
+		_draw_vambrace()
 	if _ready_blocks > 0 or _parry > 0.0:
 		_draw_cover()
 	draw_set_transform(Vector2.ZERO)
@@ -327,6 +364,20 @@ func _crest() -> void:
 					Vector2(-5, -16), Vector2(10, -9), Vector2(13, -3)])
 			draw_polyline(hood, OUTLINE, 7.0, true)
 			draw_polyline(hood, Color("#999fd9") * _tint, 4.2, true)
+
+
+func _draw_vambrace() -> void:
+	_axes(_fist, -0.22 - 0.31 * _load + 0.19 * _drive)
+	var plate := PackedVector2Array([Vector2(-7, -11), Vector2(-2, -8), Vector2(2, -11),
+			Vector2(7, -8), Vector2(6, 7), Vector2(-1, 12), Vector2(-7, 7)])
+	draw_colored_polygon(plate, Color("#224f5e") * _tint)
+	plate.append(plate[0])
+	draw_polyline(plate, OUTLINE, 3.7, true)
+	draw_polyline(plate, Color("#75eed6") * _tint, 1.9, true)
+	_line(Vector2(0, -6), Vector2(0, 7), 2.1, SILVER)
+	if _branch == "warden":
+		_line(Vector2(-5, -4), Vector2(5, -4), 2.4, LIGHT)
+	_stud(Vector2.ZERO, 2.7)
 
 
 func _draw_cover() -> void:
