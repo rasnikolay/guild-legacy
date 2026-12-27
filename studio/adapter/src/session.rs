@@ -19,6 +19,7 @@ mod automatic;
 mod bag;
 mod outfits;
 mod profiles;
+mod room;
 mod skills;
 mod views;
 
@@ -230,6 +231,9 @@ impl Session {
         }
         match request {
             Home => {
+                if self.page == Page::Fight {
+                    self.save_room(self.state.playback().ok_or(STALE)?)?;
+                }
                 self.open_page(Page::Home)?;
                 Ok(self.reply("home", Value::Null))
             }
@@ -372,10 +376,10 @@ impl Session {
             SetRunTempo { key, speed, paused }
                 if self.page == Page::Fight && key == self.prefix =>
             {
-                self.commit(Command::SetPlayback(Playback {
+                self.save_room(Playback {
                     speed: speed.try_into()?,
                     paused,
-                }))?;
+                })?;
                 Ok(
                     json!({"ok":true,"page":"tempo_ack","key":self.prefix,"view":{"run":self.run_view()?}}),
                 )
@@ -557,8 +561,19 @@ impl Session {
         views::run(&self.state).ok_or_else(|| STALE.into())
     }
 
+    fn save_room(&mut self, playback: Playback) -> Result<(), String> {
+        let point = self.state.active.ok_or(STALE)?;
+        let tick = self.arena.as_ref().ok_or(STALE)?.tick();
+        self.commit(Command::SaveRoom {
+            point,
+            tick,
+            playback,
+        })?;
+        Ok(())
+    }
+
     fn start_room(&mut self) -> Result<Value, String> {
-        let arena = Arena::new(&self.state)?;
+        let arena = room::open(&self.state)?;
         self.open_page(Page::Fight)?;
         let mut response = self.reply("fight", arena.view());
         response["key"] = self.prefix.clone().into();

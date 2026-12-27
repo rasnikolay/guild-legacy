@@ -19,7 +19,7 @@ const NO_SPACE: &str = "В копии нет места для записи ит
 
 mod continuation;
 use super::{SavedRun, SavedTempo, SavedTrails, Trails, present_run};
-use super::{grants, outfits, skills, sorting};
+use super::{grants, outfits, room, skills, sorting};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Campaign {
@@ -88,6 +88,12 @@ struct Contents {
         deserialize_with = "skills::present"
     )]
     skills: Option<skills::SavedBook>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "room::present"
+    )]
+    room: Option<room::SavedRoom>,
 }
 
 impl Contents {
@@ -214,6 +220,7 @@ impl Campaign {
             grants: Some(grants::SavedHistory::capture(&self.trails.history)),
             sorting: sorting::capture(self.sort_rules, &self.sort_history)?,
             skills: skills::capture(&self.skills, &self.loadouts),
+            room: room::capture(&self.trails),
         };
         let envelope = Envelope {
             kind: KIND.into(),
@@ -271,6 +278,7 @@ impl Campaign {
             grants,
             sorting,
             skills,
+            room,
         } = envelope.body;
         let party = crew.restore(generation)?;
         let mut restored = Self {
@@ -295,6 +303,7 @@ impl Campaign {
             journal: journal.map(Journal::restore).transpose()?,
             trails: trails.with_tempo(tempo, run_tempo)?,
         };
+        room::restore(room, &mut restored.trails)?;
         let snapshot = restored.party.snapshot();
         restored.skills = skills::restore(skills, &mut restored.loadouts, &snapshot.inventory)?;
         (restored.sort_rules, restored.sort_history) = sorting::restore(

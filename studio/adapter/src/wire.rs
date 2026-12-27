@@ -17,6 +17,7 @@ use std::num::NonZeroU128;
 
 mod grants;
 mod journal;
+mod room;
 mod skills;
 mod sorting;
 use guild_systems::grants::{CURRENT, Catalogue};
@@ -167,6 +168,12 @@ struct Body {
         deserialize_with = "skills::present"
     )]
     skills: Option<skills::SavedBook>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "room::present"
+    )]
+    room: Option<room::SavedRoom>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -494,6 +501,7 @@ impl Body {
             grants: Some(grants::SavedHistory::capture(&state.trails.history)),
             sorting: sorting::capture(state.sort_rules, &state.sort_history)?,
             skills: skills::capture(&state.skills, &state.loadouts),
+            room: room::capture(&state.trails),
             loadouts: if outfits::implicit(state) {
                 Vec::new()
             } else {
@@ -554,6 +562,7 @@ impl Body {
                 None => None,
             },
         };
+        room::restore(self.room, &mut state.trails)?;
         state.skills = skills::restore(self.skills, &mut state.loadouts, &state.inventory)?;
         (state.sort_rules, state.sort_history) = sorting::restore(
             self.sorting,
@@ -619,7 +628,11 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     match (envelope.format, envelope.body.grants.is_some()) {
-        (4, false) if envelope.body.sorting.is_none() && envelope.body.skills.is_none() => {
+        (4, false)
+            if envelope.body.sorting.is_none()
+                && envelope.body.skills.is_none()
+                && envelope.body.room.is_none() =>
+        {
             envelope.body.restore_in(CURRENT)
         }
         (FORMAT, true) => envelope.body.restore_in(catalogue),

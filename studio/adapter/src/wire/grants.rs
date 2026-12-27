@@ -127,6 +127,7 @@ mod tests {
     fn old(state: &State) -> Vec<u8> {
         let mut body = Body::capture(state).unwrap();
         body.grants = None;
+        body.room = None;
         let envelope = Envelope {
             kind: KIND.into(),
             format: 4,

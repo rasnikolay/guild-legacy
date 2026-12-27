@@ -14,6 +14,8 @@ pub struct Reward {
 #[derive(Default, Debug, Clone, Eq, PartialEq)]
 pub struct Trails {
     pub history: History,
+    pub rules: crate::room::Rules,
+    pub resume: Option<crate::room::Resume>,
     pub defaults: crate::tempo::Defaults,
     /// У старой точки без этого поля продолжение на ×1 без паузы.
     pub playback: Option<crate::tempo::Playback>,
@@ -90,6 +92,7 @@ impl Trails {
 
     pub(crate) fn complete(&mut self, won: bool, steps: u64) -> Option<()> {
         self.playback = None;
+        self.rules = Default::default();
         self.last = self.current;
         if won {
             let id = usize::from(self.current);

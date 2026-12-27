@@ -19,6 +19,7 @@ pub mod loadouts;
 pub mod party_encounter;
 pub mod party_state;
 pub mod repeat;
+pub mod room;
 pub mod roster;
 pub mod salvage;
 pub mod settlement;

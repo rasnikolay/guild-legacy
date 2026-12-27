@@ -75,6 +75,11 @@ pub enum Command {
     },
     SetDefaults(Defaults),
     SetPlayback(Playback),
+    SaveRoom {
+        point: Checkpoint,
+        tick: u64,
+        playback: Playback,
+    },
     Begin,
     Depart(u8),
     Finish {
@@ -203,6 +208,12 @@ impl State {
             return Err("Снаряжение должно принадлежать основателю");
         }
         loadouts::validate_all(&self.loadouts, &self.inventory)?;
+        if let Some(resume) = &self.trails.resume {
+            resume.validate(self)?;
+        }
+        if self.active.is_none() && self.trails.rules != crate::room::Rules::Classic {
+            return Err("Нет активной попытки для выбранных правил.");
+        }
         self.skills
             .validate(&self.loadouts, self.progress.level())?;
         let completed = self
@@ -315,6 +326,15 @@ impl State {
                 next.trails.playback = self.playback();
                 next.trails.defaults = defaults;
             }
+            Command::SaveRoom {
+                point,
+                tick,
+                playback,
+            } => {
+                if !next.save_room(point, tick, playback)? {
+                    return Ok(None);
+                }
+            }
             Command::SetPlayback(playback) => {
                 if self.playback().ok_or(Error::StaleResult)? == playback {
                     return Ok(None);
@@ -399,6 +419,7 @@ impl State {
                     .map_or(0, |x| x.attempt)
                     .checked_add(1)
                     .ok_or(Error::Overflow)?;
+                next.trails.rules = crate::room::Rules::Build;
                 next.sort_history = crate::sorting::History::new(attempt);
                 next.active = Some(Checkpoint {
                     attempt,
@@ -506,6 +527,10 @@ impl State {
         if self.active != Some(point) {
             return Err(Error::StaleResult);
         }
+        if self.trails.resume.as_ref().is_some_and(|r| r.tick > steps) {
+            return Err(Error::StaleResult);
+        }
+        self.trails.resume = None;
         if steps == 0 {
             return Err(Error::EmptyBattle);
         }
