@@ -97,6 +97,9 @@ func _motion() -> Motion:
 			m.raise = 0.33 * (1.0 - smoothstep(0.0, 0.22, t))
 			m.lag = 1.0 - smoothstep(0.13, 0.91, t)
 			m.settle = smoothstep(0.34, 0.75, t) * (1.0 - smoothstep(0.75, 1.0, t))
+		"cover":
+			m.settle = 1.0 - smoothstep(0.07, 0.71, t)
+			m.roll = -0.80 * m.settle
 		"hit", "fall":
 			m.recoil = smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.17, 0.69, t))
 			m.lag = smoothstep(0.04, 0.24, t) * (1.0 - smoothstep(0.27, 0.84, t))
@@ -106,13 +109,19 @@ func _motion() -> Motion:
 			else:
 				m.settle = smoothstep(0.39, 0.66, t) * (1.0 - smoothstep(0.66, 1.0, t))
 
+	# Rear limbs coil asymmetrically, then close on the same contact
+	# as the front row. No movement anticipates a future event.
+	if crested:
+		m.roll += 1.45 * m.gather - 0.64 * m.settle
+		m.raise += 0.42 * m.gather
+		m.turn += 0.23 * m.gather
 	var drive := 4.7 * m.reach - 5.8 * m.gather - 8.3 * m.recoil + 1.25 * m.settle
 	var sway := 1.25 * m.roll + 2.3 * m.recoil - 1.1 * m.gather + 3.2 * m.fold
 	m.ground = _forward * drive + _across * sway
 	var height := 10.0 + 0.87 * m.breath + 4.7 * m.gather - 2.2 * m.reach
 	height += 2.4 * m.recoil - 1.45 * m.lag - 0.8 * m.settle
 	m.chest = m.ground + Vector2.UP * lerpf(height, 2.5, m.fold)
-	m.turn = 0.049 * m.roll + 0.13 * m.gather + 0.26 * m.recoil - 0.09 * m.lag
+	m.turn += 0.049 * m.roll + 0.13 * m.gather + 0.26 * m.recoil - 0.09 * m.lag
 	m.turn += 0.46 * m.fold - 0.06 * m.settle
 	return m
 
@@ -131,9 +140,9 @@ func _draw() -> void:
 	back += _across * (0.65 * m.breath - 1.8 * m.lag)
 	back += Vector2.UP * (0.6 * m.breath - 2.3 * m.gather + 1.3 * m.lag)
 	var tilt := 0.065 * m.breath + 0.13 * m.lag - 0.19 * m.recoil
+	Mantle.paint(self, habitat, back, axis, m.gather - 0.5 * m.reach, m.fold, crested)
 	if crested and habitat < 3:
 		_ridge(back, axis, m)
-	Mantle.paint(self, habitat, back, axis, m.gather - 0.5 * m.reach, m.fold, crested)
 	_plate(BACK, back, Vector2(40, 45) * (1.0 + 0.024 * m.breath), angle + tilt)
 
 	var head := m.chest + axis * (11.2 + 0.55 * m.reach - 1.6 * m.recoil)
@@ -214,7 +223,8 @@ func _leg(m: Motion, pair: int, side: float) -> void:
 	elif pair == 1:
 		lift += 3.8 * m.recoil
 		foot += _forward * (2.1 * m.recoil)
-	var curl := smoothstep(0.063 * pair, 0.8 + 0.06 * pair, m.fold)
+	var delay := 0.063 * pair + (0.09 if side > 0.0 else 0.0)
+	var curl := smoothstep(delay, 0.72 + delay, m.fold)
 	var hip_base := _plane(HIPS[pair], side)
 	var hip := m.chest + hip_base.rotated(m.turn)
 	foot = foot.lerp(m.ground + hip_base.rotated(m.turn) * 1.12, curl)

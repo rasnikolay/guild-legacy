@@ -187,7 +187,8 @@ func illuminate(light: float, scene_id := 1) -> void:
 func idle(tick: int) -> void:
 	if down:
 		var fall := clampf((tick - fall_tick) / FALL, 0.0, 1.0)
-		_grounded = 1.0 - smoothstep(0.45, 1.0, fall) if not _hero and not _armored else 0.42
+		var residual := 0.42 if _hero or _armored else 0.0
+		_grounded = lerpf(1.0, residual, smoothstep(0.16, 0.94, fall))
 		_model.pose("fall", (tick - fall_tick) / FALL, facing)
 	else:
 		_model.pose("idle", fposmod(tick / (95.0 if _armored else 72.0) + home.x / 170.0 + home.y / 237.0, 1.0), facing)
@@ -246,10 +247,7 @@ func advance(destination: Vector2, phase: float, preparing: bool, skill: String)
 
 func react(phase: float, strong: bool, stopped: bool, secondary: bool) -> void:
 	if stopped:
-		if _hero:
-			_model.pose("cover", phase, facing)
-		else:
-			_model.pose("hit", 0.13 * sin(phase * PI), facing)
+		_model.pose("cover", phase, facing)
 		return
 	var recoil := smoothstep(0.0, 0.22, phase) * (1.0 - smoothstep(0.27, 1.0, phase))
 	var distance := 16.0 if strong else (5.0 if secondary else 8.0)

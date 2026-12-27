@@ -2,12 +2,62 @@ extends "res://actors/c/actor.gd"
 
 const Mantle := preload("res://r02/field/mantle.gd")
 var habitat := 0
+var _spread := 0.0
+var _fold := 0.0
 
 
-# The base layer already has the chest's exact projected position and roll.
+func _motion() -> Motion:
+	var m := super._motion()
+	if _action == "cover":
+		# The shield already paid for this blow. Sink into both feet.
+		# Do not replay a recoil or bring back a shield that just broke.
+		var compression := 1.0 - smoothstep(0.10, 0.78, _phase)
+		m.press = compression
+		m.buckle = 0.44 * compression
+		m.rattle = -0.46 * sin(TAU * _phase) * compression
+	elif _action == "windup":
+		# Shoulders rise after the knees flex. Release the weight before
+		# the palm reaches the authored strike point.
+		m.buckle = 0.72 * smoothstep(0.02, 0.39, _phase) * (1.0 - smoothstep(0.47, 0.82, _phase))
+	elif _action == "strike":
+		m.buckle = 0.32 * m.press
+	elif _action == "fall":
+		m.rattle = 0.54 * sin(PI * smoothstep(0.53, 0.86, _phase))
+	_spread = m.gather - 0.5 * m.drive
+	_fold = m.drop
+	return m
+
+
+func _leg(hips: Vector2, side: float, m: Motion) -> void:
+	if _action != "walk":
+		super._leg(hips, side, m)
+		return
+	# Entry covers 210 screen pixels in three cycles. Project the base
+	# stance only. The stride must cancel the full screen-space translation.
+	var phase := fposmod(_phase + (0.25 if side > 0 else 0.75), 1.0)
+	var swing := smoothstep(0.50, 1.0, phase)
+	var lift := sin(PI * swing)
+	var sole := (_right * side * 11.0 - _forward * 14.0) * PLANE
+	sole += _forward * ((0.25 - phase + swing) * 70.0 / scale.x)
+	var socket := hips + _right * PLANE * (side * 9.0)
+	var heel := sole + Vector2.UP * (4.0 + 6.4 * lift)
+	var knee := socket.lerp(heel, 0.42) + (_right * (side * 6.5) + _forward * 4.0) * PLANE
+	knee.y -= 4.5 * lift
+	_shadow(sole, 8.5, 3.5, 0.88 - lift * 0.66)
+	_link(socket, knee, 15, 13)
+	_link(knee, heel, 11, 8)
+	_detail(JOINT, knee, Vector2(15, 15), 0.2 * side)
+	draw_circle(heel, 5.5, INK)
+	var toes := _forward.rotated(0.41 * side)
+	for digit: float in [-1.0, 0.0, 1.0]:
+		var root := heel + toes.orthogonal() * PLANE * (digit * 3.5)
+		var tip := root + toes * PLANE * (9 - absf(digit)) + Vector2.DOWN * (2 - 3 * lift)
+		_stroke(root, tip, 6, 2, INK)
+		_stroke(root + Vector2.UP, tip, 4, 1, Color("#6a6470"))
+		_stroke(root.lerp(tip, 0.56), tip, 2.5, 0.55, Color("#c1926c"))
+
+
 func _detail(texture: Texture2D, at: Vector2, size: Vector2, angle: float = 0.0) -> void:
 	if texture == BASE:
-		var m := _motion()
-		Mantle.paint(self, habitat, at, (_forward * PLANE).rotated(angle),
-				m.gather - 0.5 * m.drive, m.drop, true)
+		Mantle.paint(self, habitat, at, (_forward * PLANE).rotated(angle), _spread, _fold, true)
 	super._detail(texture, at, size, angle)
