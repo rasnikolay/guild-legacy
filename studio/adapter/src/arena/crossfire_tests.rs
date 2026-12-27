@@ -169,6 +169,7 @@ fn сильный_залп_должен_завершить_зал_без_фик�
         (rows[0].targets, rows[1].targets, rows[2].shield),
         (0, 0, 0)
     );
+    assert_eq!(rows[0].risk, Some(OpeningRisk::default()));
     let p = plan(1, members);
     let a = first(&p, 25);
     let r = a.result.unwrap();
@@ -215,4 +216,82 @@ fn пауза_и_возврат_в_замахе_должны_сохранить_
         p.start().unwrap().visible.heroes[0].healing,
         Healing::default()
     );
+}
+
+#[test]
+fn прогноз_должен_показать_риск_до_защиты_и_перехвата() {
+    let rows = data().opening(&team(2, [5, 0, 5])).unwrap();
+    assert_eq!(json!(rows[0].risk), json!({"front":2,"back":3,"heavy":0}));
+    assert_eq!(json!(rows[1].risk), json!({"front":4,"back":0,"heavy":0}));
+    assert_eq!(json!(rows[2].risk), json!({"front":0,"back":0,"heavy":5}));
+    assert_eq!(rows[2].shield, 26);
+}
+
+#[test]
+fn смена_фазы_после_залпа_должна_изменить_прогноз_вместе_с_реальными_замахами() {
+    let mut members = team(2, [0, 0, 0]);
+    let mut s = state(1);
+    equip(&mut s, ItemDef::Blade, 8, None);
+    for (stats_value, _) in &mut members {
+        *stats_value = stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress);
+    }
+    let rows = data().opening(&members).unwrap();
+    assert_eq!(
+        rows[0].risk,
+        Some(OpeningRisk {
+            front: 3,
+            back: 0,
+            heavy: 4
+        })
+    );
+    let p = plan(1, members);
+    let a = first(&p, 39);
+    let attacks = a
+        .events
+        .iter()
+        .filter(|e| e["kind"] == "started" && e["attack"] == "counter")
+        .map(|e| json!([e["threat"], e["raw_damage"], e["phase"]]))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        attacks,
+        [
+            json!(["pressure", 3, "last_stand"]),
+            json!(["heavy", 4, "last_stand"])
+        ]
+    );
+}
+
+#[test]
+fn другая_версия_выдачи_не_должна_подменять_условия() {
+    let mut key = data().key();
+    key.version = 3;
+    assert!(Scenario::new(key, 13, 7, 7, "Пример").is_err());
+}
+
+#[test]
+fn новый_цикл_должен_начать_зал_с_нуля_и_использовать_только_остаток() {
+    use scheduler::{
+        Budget,
+        batch::{self, Run},
+    };
+    let p = plan(1, team(2, [5, 0, 5]));
+    let expected = first(&p, 77);
+    let mut next = p.start().unwrap();
+    // Кампания подтвердила новый цикл. Из двух секунд уже потрачено 43 шага.
+    let budget = Budget::restore(Some(10), 1, 120, 77).unwrap();
+    let row = batch::advance(vec![Run::resume(3, 2, &mut next, budget)], None)
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        (
+            row.run_id,
+            row.cycle,
+            row.tick,
+            row.remaining_budget.remaining()
+        ),
+        (3, 2, 77, 0)
+    );
+    assert!(row.events.is_empty());
+    assert_eq!(next.view(), expected.state.view());
+    assert_eq!(next.visible.heroes[0].healing.uses, 1);
 }

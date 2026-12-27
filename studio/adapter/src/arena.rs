@@ -33,7 +33,7 @@ use member::Member;
 mod resolution;
 mod scenarios;
 pub mod scheduler;
-pub use scenarios::{Opening, SCENARIO_RULES, Scenario};
+pub use scenarios::{Opening, OpeningRisk, SCENARIO_RULES, Scenario};
 mod tactics;
 pub use tactics::TACTICS_RULES;
 use tactics::{Intent, Threat};

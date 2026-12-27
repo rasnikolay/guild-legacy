@@ -28,6 +28,27 @@ pub struct Opening {
     pub room: u8,
     pub targets: usize,
     pub shield: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub risk: Option<OpeningRisk>,
+}
+
+/// Сила первых объявляемых атак по типу угрозы, до блоков и прерываний.
+/// Назначение конкретного получателя зависит от расстановки живых героев.
+#[derive(Clone, Copy, Default, Debug, Eq, PartialEq, Serialize)]
+pub struct OpeningRisk {
+    pub front: u32,
+    pub back: u32,
+    pub heavy: u32,
+}
+
+impl OpeningRisk {
+    fn include(&mut self, intent: Intent) {
+        match intent.threat {
+            Threat::Pressure => self.front += intent.damage,
+            Threat::Flank => self.back += intent.damage,
+            Threat::Heavy => self.heavy += intent.damage,
+        }
+    }
 }
 
 pub(super) fn power_damage(stats: &Stats) -> u32 {
@@ -55,7 +76,9 @@ impl Scenario {
                     room,
                     targets: 0,
                     shield: 0,
+                    risk: (self.battle_id == CROSSFIRE).then(OpeningRisk::default),
                 };
+                let solo = setup.enemies.len() == 1;
                 for enemy in setup.enemies {
                     let mut target = Target {
                         hp: enemy.hp - shield,
@@ -64,6 +87,18 @@ impl Scenario {
                     target.hit(volley);
                     row.targets += usize::from(target.hp > 0);
                     row.shield += target.shield;
+                    // В этом сценарии весь стартовый залп завершается раньше
+                    // первого замаха врага, а следующий удар героя — позже.
+                    if target.hp > 0
+                        && let Some(risk) = &mut row.risk
+                    {
+                        let foe = Foe {
+                            base: enemy,
+                            health: target,
+                            max_shield: shield,
+                        };
+                        risk.include(foe.intent(solo));
+                    }
                 }
                 Ok(row)
             })
