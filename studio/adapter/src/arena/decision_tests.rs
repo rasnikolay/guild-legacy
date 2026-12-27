@@ -1,0 +1,272 @@
+use super::*;
+use guild_systems::{
+    room::{Impact, ThreatReport},
+    tempo::{Playback, Speed},
+};
+use scenario_tests::{plan_for, rules, starter};
+use scheduler::batch::{self, Run};
+
+fn arena_with(
+    team: Vec<(Stats, Build)>,
+    hp: u32,
+    enemies: &[(u32, u32, u32)],
+    shield: u32,
+) -> Arena {
+    let p = plan_for(rules(5, 0).with_tactics(), 1, team);
+    let setup = Setup {
+        hero_hp: hp,
+        enemies: enemies
+            .iter()
+            .map(|&(id, hp, damage)| Enemy { id, hp, damage })
+            .collect(),
+    };
+    Arena::from_setup(p, setup, shield).unwrap()
+}
+
+#[test]
+fn реальные_потери_должны_иметь_приоритет_над_блоками_и_последним_ударом() {
+    let mut report = ThreatReport {
+        pressure: Impact {
+            hp_loss: 5,
+            contacts: 2,
+            ..Default::default()
+        },
+        flank: Impact {
+            hp_loss: 5,
+            contacts: 1,
+            ..Default::default()
+        },
+        heavy: Impact {
+            hp_loss: 1,
+            blocked: 9,
+            contacts: 2,
+            interrupted: 3,
+        },
+        fatal: Some(guild_systems::room::Fatal {
+            actor_id: 2,
+            action_id: 8,
+            tick: 60,
+            threat: "heavy".into(),
+            phase: "opening".into(),
+        }),
+    };
+    assert_eq!(leading_threats(&report), ["pressure", "flank"]);
+    report.pressure.hp_loss = 4;
+    assert_eq!(leading_threats(&report), ["flank"]);
+    assert!(decision_hints(false, &report, None).is_empty());
+}
+
+#[test]
+fn совпавшие_удары_должны_давать_совет_только_при_потере_здоровья_без_пассивки() {
+    for passive in [None, Some(Passive::FormationGuard)] {
+        let mut h = starter(1);
+        h.1.passive = passive;
+        let mut a = arena_with(vec![h], 4, &[(1, 35, 4), (4, 35, 4)], 0);
+        a.run(17, None);
+        let facts = a.decision_facts()[0];
+        let t = &a.threat_reports()[0];
+        assert_eq!(facts.simultaneous_loss, 4);
+        assert_eq!(t.pressure.hp_loss, 4);
+        assert_eq!(t.pressure.blocked, if passive.is_none() { 1 } else { 3 });
+        assert_eq!(
+            decision_hints(false, t, Some(&facts)),
+            if passive.is_none() {
+                vec!["guard_victim"]
+            } else {
+                vec![]
+            }
+        );
+    }
+}
+
+#[test]
+fn обход_должен_учитывать_реальное_место_жертвы() {
+    for slot in [0, 2] {
+        let mut p = plan_for(
+            Scenario::new(
+                guild_systems::grants::Key {
+                    route: 7,
+                    difficulty: 0,
+                    version: 4,
+                },
+                13,
+                7,
+                7,
+                "Пример",
+            )
+            .unwrap(),
+            1,
+            vec![starter(1)],
+        );
+        p.first_slot = Some(slot);
+        let (mut setup, shield) = p.setup().unwrap();
+        setup.hero_hp = 3;
+        let mut a = Arena::from_setup(p, setup, shield).unwrap();
+        a.run(47, None);
+        let t = &a.threat_reports()[0];
+        assert_eq!(leading_threats(t), ["flank"]);
+        let f = a.decision_facts()[0];
+        assert_eq!(
+            decision_hints(false, t, Some(&f)),
+            if slot == 2 {
+                vec!["rear_support"]
+            } else {
+                vec![]
+            }
+        );
+    }
+}
+
+#[test]
+fn ранняя_победа_не_должна_создавать_угрозу_или_лишний_урон() {
+    let mut a = arena_with(vec![starter(1), starter(2)], 30, &[(2, 3, 7)], 0);
+    a.run(17, None);
+    let facts = a.decision_facts();
+    assert_eq!(facts[0].hp_dealt, 3);
+    assert_eq!(facts[1], DecisionFacts::default());
+    for (t, f) in a.threat_reports().iter().zip(facts) {
+        assert!(leading_threats(t).is_empty());
+        assert!(decision_hints(true, t, Some(&f)).is_empty());
+    }
+}
+
+#[test]
+fn прерывание_не_должно_считаться_поглощением_или_потерей() {
+    let mut a = arena_with(vec![starter(1)], 30, &[(2, 8, 2), (5, 5, 2)], 0);
+    a.run(77, None);
+    let h = a.report().unwrap();
+    let t = &a.threat_reports()[0];
+    assert_eq!((h.interrupted, t.heavy.interrupted), (1, 1));
+    assert_eq!((h.blocked, h.damage_taken), (0, 0));
+    assert!(leading_threats(t).is_empty());
+}
+
+#[test]
+fn щит_должен_дать_повод_сравнить_пробой_только_после_повторного_удара() {
+    for skill in [None, Some(Secondary::Sunder)] {
+        let mut h = starter(1);
+        h.1.secondary = skill;
+        let mut a = arena_with(vec![h], 3, &[(1, 100, 4)], 50);
+        a.run(53, None);
+        let f = a.decision_facts()[0];
+        assert_eq!((f.shield_removed, f.shielded_followups), (6, 0));
+        assert!(decision_hints(false, &a.threat_reports()[0], Some(&f)).is_empty());
+    }
+}
+
+#[test]
+fn темп_пауза_и_перенос_должны_сохранить_сводку_каждого_героя() {
+    let team = (1..=3)
+        .map(|id| {
+            let mut s = state(1);
+            equip(&mut s, ItemDef::Blade, 8, None);
+            (
+                stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress),
+                starter(id).1,
+            )
+        })
+        .collect();
+    let p = plan_for(rules(5, 0).with_tactics(), 1, team);
+    let mut a = p.start().unwrap();
+    a.run(17, None);
+    assert!(a.decision_facts().is_empty());
+    let saved: BattleCheckpoint = serde_json::from_value(json!(a.checkpoint())).unwrap();
+    let read = |speed, frames, observed| {
+        let mut state = p.restore(&saved).unwrap();
+        state.pulse(0).unwrap();
+        let run = Run::live(
+            1,
+            1,
+            &mut state,
+            frames,
+            Playback {
+                speed,
+                paused: false,
+            },
+        )
+        .unwrap();
+        let row = batch::advance(vec![run], observed).unwrap().remove(0);
+        (state.decision_facts(), row.member_reports, row.threats)
+    };
+    let expected = read(Speed::Normal, 8, Some(1));
+    assert_eq!(
+        expected.0.iter().map(|f| f.hp_dealt).collect::<Vec<_>>(),
+        [32, 32, 17]
+    );
+    assert_eq!(expected, read(Speed::Quad, 2, None));
+    let full = advance(&p, p.start().unwrap(), 25).unwrap();
+    assert_eq!(expected.0, full.state.decision_facts());
+    let stored: Vec<DecisionFacts> = serde_json::from_value(json!(expected.0)).unwrap();
+    assert_eq!(stored, expected.0);
+    assert_eq!(expected.1[0].damage_taken, 4);
+    assert_eq!(expected.2[0].pressure.hp_loss, 4);
+}
+
+#[test]
+fn затяжной_щит_должен_учитывать_уже_выбранный_пробой() {
+    for skill in [None, Some(Secondary::Sunder)] {
+        let mut h = starter(1);
+        h.1.secondary = skill;
+        let p = plan_for(rules(4, 0).with_tactics(), 3, vec![h]);
+        let mut a = Arena::from_setup(
+            p,
+            Setup {
+                hero_hp: 3,
+                enemies: vec![Enemy {
+                    id: 1,
+                    hp: 100,
+                    damage: 4,
+                }],
+            },
+            50,
+        )
+        .unwrap();
+        a.run(105, None);
+        let f = a.decision_facts()[0];
+        let removed = if skill.is_some() { 15 } else { 9 };
+        assert_eq!(
+            (f.shield_removed, f.shielded_followups, f.shield_left),
+            (removed, 1, 50 - removed)
+        );
+        assert_eq!(
+            decision_hints(false, &a.threat_reports()[0], Some(&f)),
+            if skill.is_some() {
+                vec![]
+            } else {
+                vec!["compare_sunder"]
+            }
+        );
+    }
+}
+
+#[test]
+fn лечение_не_должно_скрывать_потери_или_увеличивать_урон() {
+    let mut h = starter(1);
+    h.1.secondary = Some(Secondary::Mend);
+    let mut a = arena_with(vec![h, starter(2)], 30, &[(1, 15, 4)], 0);
+    a.run(85, None);
+    let r = a.report().unwrap();
+    assert_eq!(
+        (r.damage_taken, r.healing.received, r.healing.given),
+        (4, 4, 4)
+    );
+    assert_eq!(a.threat_reports()[0].pressure.hp_loss, 4);
+    assert_eq!(
+        a.decision_facts()
+            .iter()
+            .map(|f| f.hp_dealt)
+            .collect::<Vec<_>>(),
+        [6, 9]
+    );
+}
+
+#[test]
+fn противоречивая_строка_не_должна_давать_советы() {
+    let mut a = arena_with(vec![starter(1)], 4, &[(1, 35, 4), (4, 35, 4)], 0);
+    a.run(17, None);
+    let mut f = a.decision_facts()[0];
+    f.simultaneous_loss += 1;
+    let t = &a.threat_reports()[0];
+    assert!(!f.consistent_with(t));
+    assert!(decision_hints(false, t, Some(&f)).is_empty());
+}
