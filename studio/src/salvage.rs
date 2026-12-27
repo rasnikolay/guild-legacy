@@ -149,6 +149,7 @@ mod tests {
         state.progress = PersonalProgress::restore(EXPERIENCE, None).unwrap();
         state.inventory.set_pinned(id(2), true).unwrap();
         state.treasury = Treasury::from_validated(Amount { gold: 3, metal: 5 }, 1);
+        state.trails.history = state.legacy_history().unwrap();
         state.validate().unwrap();
         state
     }
