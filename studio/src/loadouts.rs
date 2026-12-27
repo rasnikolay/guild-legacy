@@ -11,6 +11,7 @@
 
 #[path = "skills.rs"]
 pub mod skills;
+pub mod target;
 
 use crate::campaign::State;
 use crate::ids::{HeroId, ItemId};
@@ -388,6 +389,7 @@ pub struct Plan {
     owner: HeroId,
     preset: Preset,
     save: bool,
+    replacement: Option<ItemId>,
     before: Loadout,
     after: Loadout,
     values: [Option<ItemView>; 4],
@@ -440,6 +442,7 @@ impl Plan {
             owner,
             preset,
             save: name.is_some(),
+            replacement: None,
             values: after
                 .slots
                 .map(|id| id.and_then(|id| inventory.item(id)).map(ItemView::from)),
@@ -470,7 +473,11 @@ impl Plan {
 
     pub fn apply(&self, next: &mut State) -> Result<bool, &'static str> {
         let name = self.save.then_some(self.after.name.as_str());
-        if Self::new(next, self.owner, self.preset, name)? != *self {
+        let fresh = match self.replacement {
+            Some(id) => Self::replacement(next, self.owner, self.preset, id)?,
+            None => Self::new(next, self.owner, self.preset, name)?,
+        };
+        if fresh != *self {
             return Err(message(LoadoutError::StalePreview));
         }
         let locks = next.locks()?;

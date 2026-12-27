@@ -43,6 +43,10 @@ pub struct Payout {
 }
 
 impl Payout {
+    pub(crate) fn departure(&self) -> Departure {
+        self.departure
+    }
+
     pub(crate) fn matches_draft(&self, state: &State) -> bool {
         self.campaign == state.campaign
             && self.revision == state.revision

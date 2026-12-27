@@ -450,3 +450,38 @@ fn сводка_должна_ограничивать_список_номеро�
         (count, count * 5, count * 25)
     );
 }
+
+#[test]
+fn цель_набора_должна_закрепить_только_первую_выдачу_даже_при_одинаковых_вещах() {
+    use crate::loadouts::{Preset, target::Target};
+    let mut s = trio();
+    let mut d = Departure {
+        key: CURRENT.latest(0, 0).unwrap(),
+        completed: 0,
+        goal: None,
+    };
+    d.goal = Some(d.draw(s.campaign, 1).unwrap());
+    let mut target = Target::new(&s, HeroId::FIRST, Preset::Second, d, true).unwrap();
+    assign(&mut s, 1, [1, 0, 0, 0, 0], 0, true);
+    let Some(Cycle::Won(first)) = settle(&mut s, 1, 1, true).unwrap() else {
+        panic!()
+    };
+    let Some(Cycle::Won(second)) = settle(&mut s, 1, 2, true).unwrap() else {
+        panic!()
+    };
+    assert_eq!(first.issued.spec, second.issued.spec);
+    assert!(target.record(&mut s, &Cycle::Won(first)).unwrap());
+    assert!(!target.record(&mut s, &Cycle::Won(second)).unwrap());
+    assert_eq!(target.found, Some(first.issued.id));
+    assert!(s.inventory.item(first.issued.id).unwrap().pinned());
+    assert!(!s.inventory.item(second.issued.id).unwrap().pinned());
+    assert!(target.plan(&s).is_err());
+    s.sort_rules = Rules {
+        automatic: true,
+        green: Rule::Salvage,
+        ..Rules::default()
+    };
+    s.sort_payouts(&[first, second]).unwrap();
+    assert!(s.inventory.item(first.issued.id).is_some());
+    assert!(s.inventory.item(second.issued.id).is_some());
+}
