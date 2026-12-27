@@ -13,6 +13,15 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
         .map(|hero| {
             let equipment = state.inventory.equipped(hero.id).ok_or(STALE)?;
             let current = stats(equipment, &hero.progress);
+            let selection = state
+                .loadouts
+                .iter()
+                .find(|pair| pair.owner() == hero.id)
+                .ok_or(STALE)?
+                .selection();
+            let health = current
+                .start_hp(30)
+                .saturating_add(selection.health_bonus());
             let reason = locks
                 .guard(&state.inventory, Some(hero.id), &[])
                 .err()
@@ -20,7 +29,7 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
             Ok(json!({
                 "id":hero.id.get().to_string(),"name":hero.name,
                 "level":hero.progress.level().to_string(),
-                "attack":current.attack().to_string(),"health":current.start_hp(30).to_string(),
+                "attack":current.attack().to_string(),"health":health.to_string(),
                 "busy_reason":reason
             }))
         })
@@ -105,6 +114,20 @@ mod tests {
             .unwrap();
         s.progress = PersonalProgress::restore(400, Some(PersonalChoice::Attack)).unwrap();
         (s, other)
+    }
+
+    #[test]
+    fn стойкость_должна_изменить_здоровье_только_своего_героя() {
+        use guild_systems::loadouts::skills::{Passive, Selection};
+        let (mut s, _) = pair();
+        let before = heroes(&s).unwrap();
+        s.loadouts[1].set_selection(Selection {
+            passive: Some(Passive::Vigor),
+            ..Selection::default()
+        });
+        let after = heroes(&s).unwrap();
+        assert_eq!(after[0], before[0]);
+        assert_eq!(after[1]["health"], "35");
     }
 
     #[test]

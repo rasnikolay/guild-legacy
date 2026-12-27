@@ -54,6 +54,14 @@ const REQUIRED: u64 = 12;
 const STALE: &str = "Условия изменились. Откройте развитие снова.";
 
 impl Selection {
+    pub fn health_bonus(self) -> u32 {
+        if self.passive == Some(Passive::Vigor) {
+            5
+        } else {
+            0
+        }
+    }
+
     /// Условная пара без щитов. Бонус к основной атаке учтён до деления.
     pub fn sweep_damage(self, stats: &crate::stats::Stats) -> (u32, u32) {
         let damage = stats

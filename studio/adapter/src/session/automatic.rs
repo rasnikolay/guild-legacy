@@ -106,7 +106,7 @@ impl Session {
     }
 
     pub(super) fn sort_return(&mut self, id: String) -> Result<Value, String> {
-        if self.page != Page::Bag {
+        if !matches!(self.page, Page::Bag | Page::Receipt) {
             return Err(STALE.into());
         }
         self.sort_offer = None;
@@ -152,10 +152,13 @@ impl Session {
             return Err(STALE.into());
         }
         let (_, change) = self.sort_offer.take().ok_or(STALE)?;
-        let restoring = change.receipt().is_some();
+        let restored = change.receipt().map(|r| r.item.id());
         let changed = self.commit(Command::Sorting(Box::new(change)))?;
         let mut reply = self.bag()?;
-        reply["view"]["message"] = match (restoring, changed) {
+        if let Some(id) = restored {
+            reply["view"]["focus_id"] = id.get().to_string().into();
+        }
+        reply["view"]["message"] = match (restored.is_some(), changed) {
             (true, _) => "Вещь возвращена в сумку.",
             (false, true) => "Правила для новой добычи сохранены.",
             (false, false) => "Правила не изменились.",
