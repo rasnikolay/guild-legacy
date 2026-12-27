@@ -295,8 +295,8 @@ func present(view: Dictionary) -> void:
 	elif not panel.is_empty():
 		_details.scroll_vertical = scroll
 		if panel == "clear":
-		_focus_selection()
-		_status("Цель набора снята.")
+			_focus_selection()
+			_status("Цель набора снята.")
 		elif panel == "party":
 			_open_party()
 		elif panel == "repeat":
