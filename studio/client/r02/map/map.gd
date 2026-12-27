@@ -10,11 +10,9 @@ const Crest := preload("res://r02/insignia/company.gd")
 
 const Card := preload("res://r02/map/card.gd")
 const LootSheet := preload("res://r02/map/loot.gd")
-const LANDSCAPES := [
-	"res://features/dungeon/stone.png",
-	"res://r02/landscapes/high.png",
-	"res://r02/landscapes/grove.png",
-]
+const Atlas := preload("res://r02/landscapes/atlas.gd")
+const Navigator := preload("res://r02/map/navigator.gd")
+const RouteCard := preload("res://r02/map/card.tscn")
 
 @onready var _cards: Array[Card] = [$Page/Route0, $Page/Route1, $Page/Route2]
 @onready var _depart: Button = %Depart
@@ -26,6 +24,7 @@ const LANDSCAPES := [
 
 @onready var _rates: Array[OptionButton] = [$Page/Tempo/New, $Page/Tempo/Cleared]
 
+var _nav := Navigator.new()
 var _party := Party.new()
 var _crest := Crest.new()
 var _tempo: Dictionary = {}
@@ -55,9 +54,10 @@ func _ready() -> void:
 			button.add_item("×%d" % speed, speed)
 		button.item_selected.connect(_change_tempo.bind(i))
 	for i in _cards.size():
-		_cards[i].focus_entered.connect(_inspect.bind(i))
-		_cards[i].pressed.connect(_pick.bind(i))
-		_cards[i].hide()
+		_bind_card(i)
+	$Page.add_child(_nav)
+	_nav.selected.connect(_navigate)
+	_nav.hide()
 	_style(_back, false)
 	_style(_depart, true)
 	_style(%LootBack, false)
@@ -71,6 +71,19 @@ func _ready() -> void:
 	_details.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_notice.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	visibility_changed.connect(_focus_selection)
+
+
+func _bind_card(index: int) -> void:
+	_cards[index].focus_entered.connect(_inspect.bind(index))
+	_cards[index].pressed.connect(_pick.bind(index))
+	_cards[index].hide()
+
+
+func _navigate(index: int) -> void:
+	if _pending or _closing or _party.visible or _sheet.visible:
+		return
+	_select(index)
+	_focus_selection()
 
 
 func _change_tempo(_index: int, which: int) -> void:
@@ -95,7 +108,9 @@ func present(view: Dictionary) -> void:
 		await ready
 	var restore := _editing if not _closing else -1
 	var keep := restore >= 0 or _party.visible
-	var selected := int(_routes[_selected].id) if keep else int(view.get("selected", 0))
+	var selected := Vector2i(int(view.get("selected", 0)), int(view.get("selected_difficulty", 0)))
+	if keep:
+		selected = Navigator.pair(_routes[_selected])
 	var scroll := _details.scroll_vertical
 	_editing = -1
 	_tempo = view.get("tempo", {})
@@ -107,23 +122,20 @@ func present(view: Dictionary) -> void:
 	_message = view.get("message", "")
 	_routes = view.get("routes", []).duplicate(true)
 	var choice := 0
-	for i in _cards.size():
-		var card := _cards[i]
-		card.visible = i < _routes.size()
-		if not card.visible:
-			continue
+	while _cards.size() < _routes.size():
+		var card := RouteCard.instantiate() as Card
+		$Page.add_child(card)
+		_cards.append(card)
+		_bind_card(_cards.size() - 1)
+	$Page.move_child(_nav, -1)
+	for i in _routes.size():
 		var route: Dictionary = _routes[i]
-		var id := int(route.id)
-		if id == selected:
+		if Navigator.pair(route) == selected:
 			choice = i
 		if route.active:
 			_active = i
-		var picture: Texture2D
-		if id >= 0 and id < LANDSCAPES.size():
-			var path: String = LANDSCAPES[id]
-			if ResourceLoader.exists(path):
-				picture = load(path) as Texture2D
-		card.configure(route, picture, $Page/Title.get_theme_font(&"font"))
+		var picture := Atlas.preview(int(route.get("scene_id", route.id)))
+		_cards[i].configure(route, picture, $Page/Title.get_theme_font(&"font"))
 	%Company.visible = view.get("company") is Dictionary
 	if %Company.visible:
 		_party.configure(view, _active, keep)
@@ -184,6 +196,13 @@ func show_error(text: String) -> void:
 
 func _select(index: int) -> void:
 	_selected = index
+	_nav.present(_routes, index)
+	var start := index - index % 3
+	var count := mini(3, _routes.size() - start)
+	for i in _cards.size():
+		_cards[i].visible = i >= start and i < start + count
+		if _cards[i].visible:
+			_cards[i].position = Vector2(40 + (3 - count) * 204 + (i - start) * 408, 86)
 	var route: Dictionary = _routes[index] if not _routes.is_empty() else {}
 	if not _tempo.is_empty() and not route.is_empty():
 		var kind := "Пройденное" if route.cleared else "Новое"
@@ -193,6 +212,10 @@ func _select(index: int) -> void:
 		else:
 			$Page/Tempo/Summary.text = "%s · старт ×%d" % [kind, int(route.start_speed)]
 	%Goal.text = route.get("goal", "")
+	if not str(route.get("locked_reason", "")).is_empty():
+		%Goal.text = route.locked_reason
+	elif route.has("repeat_reason"):
+		%Goal.text += "\nПовтор · " + ("доступен" if route.repeat_reason.is_empty() else route.repeat_reason)
 	%Reward.text = route.get("reward", "")
 	%Danger.text = route.get("danger", "")
 	%LootNote.text = route.get("loot_note", "")
@@ -248,6 +271,7 @@ func _refresh() -> void:
 	_depart.disabled = not _can_depart()
 	_depart.mouse_default_cursor_shape = CURSOR_ARROW if _depart.disabled else CURSOR_POINTING_HAND
 	_back.disabled = _closing or _sheet.visible
+	order.append_array(_nav.controls(blocked))
 	%Company.disabled = blocked
 	if %Company.visible and not blocked:
 		order.append(%Company)
@@ -326,6 +350,8 @@ func _input(event: InputEvent) -> void:
 		_sheet.handle_key(event)
 		return
 	var owner_control := get_viewport().gui_get_focus_owner()
+	if _nav.handles(event, owner_control):
+		return
 	if owner_control in _rates and event.keycode != KEY_ESCAPE:
 		return
 	for button in _rates:
@@ -347,7 +373,7 @@ func _input(event: InputEvent) -> void:
 		KEY_LEFT, KEY_RIGHT:
 			if not _routes.is_empty():
 				var step := 1 if event.keycode == KEY_RIGHT else -1
-				_cards[posmod(_selected + step, _routes.size())].grab_focus()
+				_navigate(posmod(_selected + step, _routes.size()))
 		KEY_UP:
 			_focus_selection()
 		KEY_DOWN:

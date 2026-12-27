@@ -111,7 +111,22 @@ func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
 	var original: Dictionary = _game.snapshot.duplicate(true)
 	_press(_home._buttons.begin)
 	if not await _page("map"): return false
-	if not _check(_map._routes.size()==3, "Состав карты"): return false
+	if not _check(_map._routes.size() == 8, "Состав карты"): return false
+	var seen := {}
+	for i in _map._routes.size():
+		var variant: Dictionary = _map._routes[i]
+		var pair := Vector2i(int(variant.id), int(variant.difficulty))
+		if not _check(not seen.has(pair), "Повтор варианта карты"): return false
+		seen[pair] = true
+		_map._navigate(i)
+		if not _check(_map._cards[i].visible and _map._selected == i
+				and _map._nav._menus[2].get_selected_id() == pair.y
+				and _map._cards[i].get_node("Picture").texture != null, "Неверный вариант на карте"): return false
+		var sum := 0
+		for row in variant.loot:
+			sum += int(row.percent)
+		if not _check(variant.loot.is_empty() or sum == 100, "Неверная сумма шансов"): return false
+	_map._navigate(0)
 	for i in 3:
 		if not _check(_map._routes[i].unlocked == (i<unlocked), "Неверные условия доступа"): return false
 	if unlocked<3:
@@ -185,13 +200,13 @@ func _clear(route: int, gold: String) -> bool:
 			for event in _fight._view.get("events",[]):
 				if event.kind == "started" and event.attack == "power_strike":
 					starts += 1
-			if not seen[room] and _fight._view.tick>=24:
+			if not seen[room] and _fight._view.tick >= 4:
 				seen[room] = true
 				_tap(KEY_SPACE)
 				var before: int = int(_fight._view.cooldown_ticks)
 				await _picture("fight_%d_%d" % [route,room])
 				for t in 6: await process_frame
-				if not _check(before>0 and before==int(_fight._view.cooldown_ticks) and _fight._hud._time.is_visible_in_tree(), "Перезарядка на паузе"): return false
+				if not _check(before>0 and before==int(_fight._view.cooldown_ticks) and _fight._party_hud.is_visible_in_tree(), "Перезарядка на паузе"): return false
 				_tap(KEY_4)
 	if not await _page("receipt",17): return false
 	if not _check(_game.snapshot.gold == gold and not seen.has(false) and not crossed.has(false) and starts>=3,

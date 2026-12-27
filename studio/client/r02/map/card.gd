@@ -1,5 +1,6 @@
 extends Button
 
+const Navigator := preload("res://r02/map/navigator.gd")
 const GOLD := Color("#edc383")
 const PALE := Color("#ffebba")
 const STEEL := Color("#77929e")
@@ -18,12 +19,14 @@ func _ready() -> void:
 
 
 func configure(route: Dictionary, picture: Texture2D, face: Font) -> void:
-	_number = str(int(route.id) + 1)
+	_number = "" if route.has("difficulty") else str(int(route.id) + 1)
 	_state = "Открыто" if route.unlocked else "Закрыто"
 	_tint = MINT if route.unlocked else Color("#c1cdd4")
 	if route.active:
 		_state = "В пути"
 		_tint = GOLD
+	if route.has("difficulty"):
+		_state += "  ·  " + Navigator.condition(route)
 	$Picture.texture = picture
 	$Picture/Shade.queue_redraw()
 	$Picture.self_modulate = Color.WHITE if route.unlocked else Color("#8594a2")
@@ -60,7 +63,8 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(180, 332), Vector2(204, 332), Vector2(192, 343)
 		]), GOLD)
-	_draw_marker(edge)
+	if not _number.is_empty():
+		_draw_marker(edge)
 
 
 func _draw_marker(edge: Color) -> void:

@@ -195,7 +195,8 @@ func _travel(destination: String) -> void:
 	_render("")
 	var action: Dictionary = _actions[selected]
 	travel.emit(destination, {"id":selected, "title":action.title, "gold":int(action.gold),
-		"metal":int(action.metal), "selected":action.selected})
+		"metal":int(action.metal), "selected":action.selected,
+		"source_route":action.get("source_route"), "source_difficulty":action.get("source_difficulty")})
 
 
 func leave() -> void:

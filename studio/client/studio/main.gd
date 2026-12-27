@@ -348,6 +348,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		"receipt":
 			$Receipt.present(answer.view, _goal_text())
 		"map":
+			if former == "progress" and _skill_return == "map" and _skill_goal.get("source_route") != null:
+				if not answer.view.routes.any(func(route: Dictionary): return route.active):
+					answer.view.selected = _skill_goal.source_route
+					answer.view.selected_difficulty = _skill_goal.source_difficulty
 			var goal := _goal_text()
 			if not goal.is_empty():
 				answer.view.message = ("Цель · " + goal + "  " + str(answer.view.get("message", ""))).strip_edges()

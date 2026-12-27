@@ -1,0 +1,124 @@
+extends HBoxContainer
+
+signal selected(index: int)
+
+const Atlas := preload("res://r02/landscapes/atlas.gd")
+const FIELDS := ["location_id", "id", "difficulty"]
+const CAPTIONS := ["Локация", "Путь", "Сложность"]
+var _routes: Array = []
+var _index := 0
+var _menus: Array[OptionButton] = []
+var _arrows: Array[Button] = []
+var _count := Label.new()
+var _picture := TextureRect.new()
+
+
+func _ready() -> void:
+	position = Vector2(40, 90)
+	size = Vector2(1200, 46)
+	add_theme_constant_override("separation", 10)
+	_arrow("‹", -1)
+	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_picture.custom_minimum_size.x = 64
+	add_child(_picture)
+	for i in 3:
+		var menu := OptionButton.new()
+		menu.fit_to_longest_item = false
+		menu.clip_text = true
+		menu.custom_minimum_size.x = [316, 318, 252][i]
+		menu.add_theme_font_size_override("font_size", 17)
+		menu.item_selected.connect(_choose.bind(i))
+		menu.accessibility_name = CAPTIONS[i]
+		_menus.append(menu)
+		add_child(menu)
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_count.size_flags_horizontal = SIZE_EXPAND_FILL
+	add_child(_count)
+	_arrow("›", 1)
+
+
+func _arrow(caption: String, step: int) -> void:
+	var button := Button.new()
+	button.custom_minimum_size.x = 48
+	button.text = caption
+	button.tooltip_text = "Предыдущий вариант" if step < 0 else "Следующий вариант"
+	button.pressed.connect(move.bind(step))
+	_arrows.append(button)
+	add_child(button)
+
+
+static func condition(route: Dictionary) -> String:
+	match route.get("condition", ""):
+		"normal": return "Обычная"
+		"fortified": return "Укрепление"
+		"trial": return "Испытание"
+	return str(route.get("condition", "Обычная"))
+
+
+static func pair(route: Dictionary) -> Vector2i:
+	return Vector2i(int(route.id), int(route.get("difficulty", 0)))
+
+
+func present(routes: Array, index: int) -> void:
+	_routes = routes
+	_index = index
+	visible = not routes.is_empty() and routes[index].has("difficulty")
+	if not visible:
+		return
+	_count.text = "%d / %d" % [index + 1, routes.size()]
+	var current: Dictionary = routes[index]
+	_picture.texture = Atlas.location(int(current.location_id))
+	if _picture.texture == null:
+		_picture.texture = Atlas.preview(int(current.scene_id))
+	for level in _menus.size():
+		var menu := _menus[level]
+		menu.clear()
+		for i in routes.size():
+			var row: Dictionary = routes[i]
+			if level > 0 and row.location_id != current.location_id:
+				continue
+			if level > 1 and row.id != current.id:
+				continue
+			var id := int(row[FIELDS[level]])
+			if menu.get_item_index(id) >= 0:
+				continue
+			var caption: String = [row.location, row.title, condition(row)][level]
+			menu.add_item(caption, id)
+			menu.set_item_metadata(menu.item_count - 1, i)
+		menu.select(menu.get_item_index(int(current[FIELDS[level]])))
+		menu.text = CAPTIONS[level] + " · " + menu.get_item_text(menu.selected)
+		menu.tooltip_text = menu.text
+
+
+func _choose(row: int, level: int) -> void:
+	var index := int(_menus[level].get_item_metadata(row))
+	if level == 1:
+		# При смене пути оставляем выбранную сложность, если она существует.
+		for i in _routes.size():
+			if _routes[i].id == _routes[index].id and _routes[i].difficulty == _routes[_index].difficulty:
+				index = i
+				break
+	selected.emit(index)
+
+
+func move(step: int) -> void:
+	if not _routes.is_empty():
+		selected.emit(posmod(_index + step, _routes.size()))
+
+
+func controls(blocked: bool) -> Array[Button]:
+	var order: Array[Button] = []
+	if visible:
+		for button: Button in [_arrows[0], _menus[0], _menus[1], _menus[2], _arrows[1]]:
+			button.disabled = blocked or (button is OptionButton and button.item_count < 2)
+			if not button.disabled:
+				order.append(button)
+	return order
+
+
+func handles(event: InputEventKey, owner: Control) -> bool:
+	for menu in _menus:
+		if menu.get_popup().visible:
+			return true
+	return (owner in _menus or owner in _arrows) and event.keycode != KEY_ESCAPE
