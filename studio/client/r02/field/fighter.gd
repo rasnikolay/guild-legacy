@@ -2,6 +2,7 @@ extends Node2D
 
 const LIMBS := preload("res://r02/field/beast/limbs.svg")
 const MASS := preload("res://r02/field/beast/mass.svg")
+const Marks := preload("res://r02/insignia/marks.gd")
 const Mend := preload("res://r02/field/mend.gd")
 const Intent := preload("res://r02/field/intent.gd")
 const GuardFlash := preload("res://r02/field/guard_flash.gd")
@@ -53,6 +54,8 @@ var _grounded := 1.0
 var _pulse := 0.0
 var _skill := ""
 var _passive := ""
+var _pair: Texture2D
+var _spent := false
 var _cover := 0
 var _rally_pending := false
 var _relay_action := -1
@@ -105,6 +108,9 @@ func style(view: Dictionary, members: Dictionary = {}) -> void:
 	chosen = int(view.get("selected", 0))
 	var build: Dictionary = view.build if view.get("build") is Dictionary else {}
 	_passive = str(build.get("passive", ""))
+	var pair: Variant = view.get("pair")
+	_pair = Marks.texture(pair) if pair is String and pair in ["guard", "tempo"] else null
+	_spent = view.get("pair_spent") == true
 	_cover = clampi(int(view.get("brace_remaining", 0)), 0, 2)
 	# These reserves belong to their recipient, even when their provider
 	# is down. Neither specialization nor spent alone grants a reserve.
@@ -521,6 +527,12 @@ func _draw_vitals() -> void:
 
 func _draw_traits(bar: Rect2) -> void:
 	var pin := bar.position + Vector2(-14, 3)
+	if _pair != null:
+		var tint := Color("#89969f") if _spent else Color.WHITE
+		draw_texture_rect(_pair, Rect2(-103, 3, 20, 20), false, tint)
+		if _spent:
+			draw_line(Vector2(-101, 21), Vector2(-85, 5), INK, 4, true)
+			draw_line(Vector2(-101, 21), Vector2(-85, 5), Color("#c0c5c6"), 1.6, true)
 	if _compact:
 		Company.stamp(self, pin - Vector2(21, 0), emblem, 10.0)
 		if _targeted and _scene_id in [7, 8, 9]:

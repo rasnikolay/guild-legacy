@@ -2,6 +2,7 @@ extends Node2D
 
 # One node per (actor_id, action_id, victim_id). Geometry freezes at the first drawn
 # contact, so another physics pulse cannot erase it or drag its sparks.
+const Company := preload("res://r02/insignia/company.gd")
 const Mend := preload("res://r02/field/mend.gd")
 const SchoolFX := preload("res://r02/field/school_fx.gd")
 const Intent := preload("res://r02/field/intent.gd")
@@ -24,6 +25,11 @@ var restored := 0
 var provider := -1
 var rear_patient := false
 var intercepted := false
+var interrupter := -1
+var pair_blocked := 0
+var pair_ticks := 0
+var pair_origin := Vector2.ZERO
+var pair_emblem := -1
 var school: SchoolFX
 var _move := ""
 var _threat := ""
@@ -58,6 +64,8 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 		school = SchoolFX.new(event)
 	if event.attack == "counter":
 		_threat = str(event.get("threat", ""))
+		if _threat == "flank":
+			pair_blocked = clampi(int(event.get("pair_blocked", 0)), 0, 3)
 		if int(event.get("raw_damage", 0)) > 0:
 			_blocked_fraction = clampf(float(event.get("blocked", 0)) / float(event.raw_damage), 0.0, 1.0)
 	heavy = event.attack == "power_strike" or _threat == "heavy"
@@ -190,6 +198,8 @@ func _draw() -> void:
 				draw_arc(Vector2.ZERO, 19.0 + 8.0 * (1.0 - energy),
 						center - 1.02, center + 1.02, 12, Color(1.0, 0.89, 0.64, energy), 4, true)
 			draw_line(Vector2(-12, 14), Vector2(12, -14), Color(Color.WHITE, energy), 3, true)
+			if interrupter >= 0 and energy > 0.3:
+				Company.stamp(self, Vector2(0, -32), interrupter, 8.0)
 		if guarded:
 			var a := (-_axis).angle()
 			var gap := 0.65 * (1.0 - energy) if broken else 0.0
@@ -209,6 +219,8 @@ func _draw() -> void:
 	var life := _age / float(END)
 	if school != null:
 		school.paint(self, _axis, life)
+	if pair_emblem >= 0:
+		_pair_response(life)
 	for i in (3 if fan else (9 if heavy else 5)):
 		var ray := _axis.rotated(2.4 * i)
 		var drift := ray * (30.0 + 6.0 * i) + _axis * 18.0
@@ -216,3 +228,26 @@ func _draw() -> void:
 			drift = drift.bounce(_axis) - _axis * 26.0
 		var head := ray * 7.0 + drift * life + Vector2.DOWN * 34.0 * life * life
 		draw_line(head - drift * 0.15, head, Color(tint, 1.0 - life), 2.2, true)
+
+
+func _pair_response(life: float) -> void:
+	# Follow the beneficiary, even if the body recoils after the hit.
+	var at := pair_origin - position + Vector2(-93, -14)
+	var fade := 1.0 - smoothstep(0.52, 1.0, life)
+	var ink := Color("#10202d", fade)
+	draw_circle(at, 13, ink)
+	if pair_blocked > 0:
+		for i in pair_blocked:
+			var x := (i - (pair_blocked - 1) * 0.5) * 6.0
+			var root := at + Vector2(x, 1 - 4 * sin(PI * life))
+			var plate := PackedVector2Array([root + Vector2(-2, -6), root + Vector2(2, -6),
+					root + Vector2(2, 4), root + Vector2(0, 7), root + Vector2(-2, 4)])
+			draw_colored_polygon(plate, Color(0.45, 1.0, 0.86, fade))
+	elif pair_ticks > 0:
+		var start := -PI * 0.5
+		var end := start + TAU * pair_ticks / 30.0
+		draw_arc(at, 11, start, end, 24, Color(1.0, 0.72, 0.32, fade), 3, true)
+		draw_line(at + Vector2.from_angle(end) * 8, at + Vector2.from_angle(end) * 13,
+				Color(Color.WHITE, fade), 2, true)
+		if fade >= 0.3:
+			Company.stamp(self, at, pair_emblem, 7.0 * fade)

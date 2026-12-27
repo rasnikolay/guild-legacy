@@ -457,6 +457,8 @@ func present(view: Dictionary) -> void:
 						and hit.actor_id == int(event.get("by_actor_id", -1))
 						and hit.victim_id == int(event.get("actor_id", -1))):
 					hit.intercepted = true
+					if hit.tick == int(event.tick) and event.get("threat") == "heavy":
+						hit.pair_ticks = clampi(int(event.get("pair_ticks", 0)), 0, 30)
 					break
 	_render(selected)
 
@@ -605,6 +607,12 @@ func _render(selected: int) -> void:
 			# Unlike a spark on the floor, the receipt follows its recipient.
 			hit.place(Vector2.ZERO, victim.position, Vector2.UP, _tick)
 			continue
+		if hit.intercepted and _members.has(hit.actor_id):
+			hit.interrupter = source.emblem
+		if hit.pair_blocked > 0 or hit.pair_ticks > 0:
+			var beneficiary := victim if hit.pair_blocked > 0 else source
+			hit.pair_origin = beneficiary.position
+			hit.pair_emblem = beneficiary.emblem
 		var mark := _mark(hit.actor_id, hit.victim_id) + (victim.position - victim.home)
 		var axis := mark - source.position
 		if not hit.shown and hit.school != null:
