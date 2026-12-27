@@ -376,8 +376,18 @@ func _numbers(data: Dictionary, keys: Array) -> bool:
 
 func _present(view: Dictionary) -> void:
 	_view = view
+	var outcome := ""
 	for event: Dictionary in view.get("events", []):
 		_sound.play_event(event)
+		if event.kind == "interrupted" and event.get("reason") == "stagger" and event.has("by_actor_id"):
+			for hero in view.get("heroes", []):
+				if hero.actor_id == event.by_actor_id:
+					outcome = "Герой №%s сорвал удар" % hero.hero_id
+					if int(event.get("pair_ticks", 0)) > 0:
+						outcome += " · откат −%d" % int(event.pair_ticks)
+					break
+		elif event.kind == "contact" and int(event.get("pair_blocked", 0)) > 0:
+			outcome = "Связка поглотила %d урона" % int(event.pair_blocked)
 		if event.kind == "started" and event.attack == "mend":
 			_message = "Подготовка лечения"
 		elif event.kind == "heal":
@@ -394,6 +404,8 @@ func _present(view: Dictionary) -> void:
 			_message = "Цель недоступна" if event.get("reason") == "target_unavailable" else "Атака прервана"
 		elif event.kind == "started" and event.attack == "basic":
 			_message = ""
+	if not outcome.is_empty():
+		_message = outcome
 	if view.finished:
 		_phase = Phase.SETTLING
 		_remaining = FALL_TICKS

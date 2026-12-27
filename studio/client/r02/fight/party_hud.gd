@@ -26,10 +26,10 @@ func present(view: Dictionary) -> void:
 	_warned.clear()
 	for intent in view.get("windups", []):
 		if intent.get("attack") == "counter" and intent.has("threat") and intent.has("victim_id"):
-			_warned[int(intent.victim_id)] = true
+			_warned[int(intent.victim_id)] = intent.threat
 	for event in view.get("events", []):
 		if event.kind == "contact" and event.get("attack") == "counter" and event.has("threat") and event.has("victim_id"):
-			_warned[int(event.victim_id)] = true
+			_warned[int(event.victim_id)] = event.threat
 	var ids := []
 	for hero in _heroes:
 		ids.append(hero.hero_id)
@@ -55,7 +55,8 @@ func _draw() -> void:
 		var tint := Crest.TONES[style] if hp > 0 else FADED
 		var y := 15.0 + 24.0 * i
 		if _warned.has(int(hero.actor_id)):
-			var mark := Marks.texture("front_risk" if int(hero.slot) < 2 else "back_risk")
+			var key := "front_risk" if int(hero.slot) < 2 else "back_risk"
+			var mark := Marks.texture("heavy_risk" if _warned[int(hero.actor_id)] == "heavy" else key)
 			draw_texture_rect(mark, Rect2(2, y - 8, 16, 16), false)
 			draw_rect(Rect2(44, y - 10, 81, 20), Color("#f3a185"), false, 1)
 		Crest.stamp(self, Vector2(30, y), style, 10)

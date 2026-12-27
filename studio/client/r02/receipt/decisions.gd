@@ -5,6 +5,17 @@ const THREATS := {"pressure":"давление", "flank":"обход", "heavy":"
 
 static func personal(row: Dictionary, won: bool) -> PackedStringArray:
 	var lines := PackedStringArray()
+	if row.get("pair") in ["guard", "tempo"] and row.has("pair_spent"):
+		var guard: bool = row.pair == "guard"
+		var label := "Связка «Защита»" if guard else "Связка «Темп»"
+		if not row.pair_spent:
+			lines.append(label + " · не израсходована")
+		elif guard:
+			var amount := int(row.get("pair_blocked", 0))
+			lines.append(label + " · израсходована. " + ("Поглощено %d (уже в блоке)." % amount if amount > 0 else "Урон не уменьшился."))
+		else:
+			var saved := int(row.get("pair_ticks", 0))
+			lines.append(label + " · израсходована. " + ("Откат короче на %d шагов." % saved if saved > 0 else "Откат не сократился."))
 	var leaders := PackedStringArray()
 	for key in row.get("leading_threats", []):
 		if THREATS.has(key):
