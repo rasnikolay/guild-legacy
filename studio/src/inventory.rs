@@ -130,10 +130,27 @@ pub struct Item {
     issued: IssuedItem,
     level: u8,
     pinned: bool,
+    reforged: bool,
 }
 
 impl Item {
     pub fn restore(issued: IssuedItem, level: u8, pinned: bool) -> Result<Self, InventoryError> {
+        Self::restore_with_reforge(issued, level, pinned, false)
+    }
+
+    pub fn restore_with_reforge(
+        issued: IssuedItem,
+        level: u8,
+        pinned: bool,
+        reforged: bool,
+    ) -> Result<Self, InventoryError> {
+        if reforged
+            && (issued.spec.def != ItemDef::Blade
+                || issued.spec.quality != Quality::Blue
+                || issued.spec.property.is_none())
+        {
+            return Err(InventoryError::InvalidItem);
+        }
         if !issued.spec.valid(issued.source)
             || (issued.spec.def == ItemDef::LegacyBlade && issued.id.get() > u128::from(u64::MAX))
         {
@@ -149,6 +166,7 @@ impl Item {
             issued,
             level,
             pinned,
+            reforged,
         })
     }
 
@@ -161,6 +179,7 @@ impl Item {
             },
             level: 0,
             pinned: false,
+            reforged: false,
         }
     }
 
@@ -209,7 +228,23 @@ impl Item {
     }
 
     pub fn sharpened(&self) -> Result<Self, InventoryError> {
-        Self::restore(self.issued, self.level + 1, self.pinned)
+        Self::restore_with_reforge(self.issued, self.level + 1, self.pinned, self.reforged)
+    }
+
+    pub fn reforged(&self) -> bool {
+        self.reforged
+    }
+
+    pub fn effective_property(&self) -> Option<Property> {
+        match (self.reforged, self.issued.spec.property) {
+            (true, Some(Property::Group(_))) => Some(Property::Shield(4)),
+            (true, Some(Property::Shield(_))) => Some(Property::Group(3)),
+            (_, original) => original,
+        }
+    }
+
+    pub(crate) fn switched(&self) -> Result<Self, InventoryError> {
+        Self::restore_with_reforge(self.issued, self.level, self.pinned, !self.reforged)
     }
 }
 
@@ -525,6 +560,12 @@ impl Inventory {
             return Err(InventoryError::PinUnchanged);
         }
         item.pinned = pinned;
+        Ok(())
+    }
+
+    pub(crate) fn reforge(&mut self, id: ItemId) -> Result<(), InventoryError> {
+        let item = self.item_mut(id)?;
+        *item = item.switched()?;
         Ok(())
     }
 

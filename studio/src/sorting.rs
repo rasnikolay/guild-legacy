@@ -294,7 +294,7 @@ impl History {
         if matches!(batch.scope, Scope::Arrivals { .. }) && !batch.rules.automatic {
             return Save(Keep::Disabled);
         }
-        if facts.excluded {
+        if facts.excluded || item.reforged() {
             return Save(Keep::Excluded);
         }
         let rule = match item.issued().spec.quality {

@@ -3,6 +3,8 @@
 //! хранит просмотр в сеансе, передаёт текущую ревизию и записывает оба изменения
 //! вместе. Проверка последнего клинка опирается на постоянный параметр вещи.
 
+pub mod workshop;
+
 use crate::ids::ItemId;
 use crate::inventory::{Inventory, InventoryError, Item, Location, MAX_LEVEL};
 use crate::treasury::{Amount, Cost, Treasury, TreasuryError};

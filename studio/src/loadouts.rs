@@ -144,6 +144,7 @@ pub struct ItemView {
     pub id: ItemId,
     pub level: u8,
     pub value: u32,
+    pub property: Option<crate::inventory::Property>,
 }
 
 impl From<&Item> for ItemView {
@@ -152,6 +153,7 @@ impl From<&Item> for ItemView {
             id: item.id(),
             level: item.level(),
             value: item.value(),
+            property: item.effective_property(),
         }
     }
 }

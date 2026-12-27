@@ -131,7 +131,8 @@ fn заточка_должна_быть_видна_в_обоих_наборах_
             Some(ItemView {
                 id: blade,
                 level: 1,
-                value: 9
+                value: 9,
+                property: None,
             })
         );
     }

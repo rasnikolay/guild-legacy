@@ -65,9 +65,7 @@ impl Stats {
 
     pub fn properties(&self) -> impl Iterator<Item = (ItemId, Property)> + '_ {
         self.equipment.items().filter_map(|item| {
-            item.issued()
-                .spec
-                .property
+            item.effective_property()
                 .map(|property| (item.id(), property))
         })
     }
