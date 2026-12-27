@@ -76,23 +76,23 @@ mod tests {
     use crate::wire::{Body, Envelope, KIND, decode, decode_in, encode_in};
     use guild_systems::{
         campaign::{Command, State},
-        grants::{CURRENT, Catalogue, V1},
+        grants::{CURRENT, Catalogue, Key},
         trails::Reward,
     };
     use std::num::NonZeroU128;
 
     const UPDATED: Catalogue<'static> = Catalogue {
-        versions: &[
-            V1,
-            [
-                Reward {
-                    experience: 30,
-                    gold: 6,
-                },
-                V1[1],
-                V1[2],
-            ],
-        ],
+        additions: &[(
+            Key {
+                route: 0,
+                difficulty: 0,
+                version: 2,
+            },
+            Reward {
+                experience: 30,
+                gold: 6,
+            },
+        )],
     };
 
     fn start() -> State {
@@ -127,6 +127,8 @@ mod tests {
     fn old(state: &State) -> Vec<u8> {
         let mut body = Body::capture(state).unwrap();
         body.grants = None;
+        body.atlas = None;
+        body.trails = super::super::SavedTrails::capture(&state.trails);
         body.room = None;
         let envelope = Envelope {
             kind: KIND.into(),

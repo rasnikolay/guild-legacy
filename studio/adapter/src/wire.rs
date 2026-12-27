@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::num::NonZeroU128;
 
+mod atlas;
 mod company;
 mod grants;
 mod journal;
@@ -34,7 +35,7 @@ pub mod crew;
 pub mod squad;
 
 const KIND: &str = "guild-r02-lab";
-pub(crate) const FORMAT: u32 = 6;
+pub(crate) const FORMAT: u32 = 7;
 const INVALID: &str = "Неверная структура пробного снимка";
 const BAD_ITEM: &str = "Некорректные данные имущества";
 const TOO_LARGE: &str = "Пробный снимок превышает 1 МиБ";
@@ -96,6 +97,9 @@ pub fn migrate(snapshot: &Snapshot) -> Result<State, String> {
         }),
     };
     state.trails.history = state.legacy_history()?;
+    if state.last.is_some_and(|end| end.reward.is_none()) {
+        state.trails.loss = CURRENT.latest(0, 0);
+    }
     state.sort_history = guild_systems::sorting::History::new(
         guild_systems::sorting::automatic::stock(&state).last_attempt,
     );
@@ -185,6 +189,8 @@ struct Body {
     companions: Vec<company::Companion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     team: Option<company::Team>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    atlas: Option<atlas::Atlas>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -227,10 +233,16 @@ struct SavedTrails(u8, u8, [u64; 2], [u64; 3]);
 
 impl SavedTrails {
     fn empty(&self) -> bool {
-        self.restore() == Trails::default()
+        self.0 == 0 && self.1 == 0 && self.2 == [0; 2] && self.3 == [0; 3]
     }
+    #[cfg(any(test, feature = "prototypes"))]
     fn capture(t: &Trails) -> Self {
-        Self(t.current, t.last, t.extra_wins, t.best)
+        Self(
+            t.current,
+            t.last,
+            [1, 2].map(|r| t.completed(r, 0).unwrap_or_default()),
+            [0, 1, 2].map(|r| t.records.get(&(r, 0)).copied().unwrap_or_default()),
+        )
     }
     fn with_tempo(&self, tempo: SavedTempo, run: Option<SavedRun>) -> Result<Trails, &'static str> {
         Ok(Trails {
@@ -253,8 +265,13 @@ impl SavedTrails {
         Trails {
             current: self.0,
             last: self.1,
-            extra_wins: self.2,
-            best: self.3,
+            records: self
+                .3
+                .into_iter()
+                .enumerate()
+                .filter(|(_, n)| *n != 0)
+                .map(|(r, n)| ((r as u8, 0), n))
+                .collect(),
             ..Default::default()
         }
     }
@@ -508,7 +525,8 @@ impl Body {
                 }),
             ),
             journal: state.journal.as_ref().map(Journal::capture).transpose()?,
-            trails: SavedTrails::capture(&state.trails),
+            trails: SavedTrails::default(),
+            atlas: Some(atlas::Atlas::capture(&state.trails)),
             tempo: SavedTempo::capture(state.trails.defaults),
             run_tempo: state.trails.playback.map(SavedRun::from),
             grants: Some(grants::SavedHistory::capture(&state.trails.history)),
@@ -587,9 +605,20 @@ impl Body {
             state.last,
             state.active.map(|point| point.attempt),
         )?;
-        state.trails.history = match self.grants {
-            Some(data) => data.restore()?,
-            None => state.legacy_history()?,
+        state.trails.history = if let Some(atlas) = self.atlas {
+            if !self.trails.empty() {
+                return Err(INVALID.into());
+            }
+            atlas.restore(&mut state.trails)?;
+            self.grants.ok_or(INVALID)?.restore()?
+        } else {
+            self.trails.history(
+                self.grants,
+                wins,
+                &mut state.trails,
+                state.last,
+                state.active.is_some(),
+            )?
         };
         state.validate_in(catalogue)?;
         Ok(state)
@@ -625,12 +654,14 @@ pub fn decode(bytes: &[u8]) -> Result<State, String> {
     decode_in(bytes, CURRENT)
 }
 
-pub(crate) fn is_v4(bytes: &[u8]) -> bool {
+pub(crate) fn version(bytes: &[u8]) -> Option<u32> {
     #[derive(Deserialize)]
     struct Header {
         format: u32,
     }
-    serde_json::from_slice::<Header>(bytes).is_ok_and(|h| h.format == 4)
+    serde_json::from_slice::<Header>(bytes)
+        .ok()
+        .map(|h| h.format)
 }
 
 fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
@@ -638,7 +669,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err(TOO_LARGE.into());
     }
     let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
-    if envelope.kind != KIND || !matches!(envelope.format, 4 | FORMAT) {
+    if envelope.kind != KIND || !matches!(envelope.format, 4 | 6 | FORMAT) {
         return Err("Неизвестный формат пробного снимка".into());
     }
     if envelope.checksum != envelope.body.checksum()? {
@@ -651,11 +682,13 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
                 && envelope.body.room.is_none()
                 && envelope.body.battle.is_none()
                 && envelope.body.companions.is_empty()
-                && envelope.body.team.is_none() =>
+                && envelope.body.team.is_none()
+                && envelope.body.atlas.is_none() =>
         {
             envelope.body.restore_in(CURRENT)
         }
-        (FORMAT, true) => envelope.body.restore_in(catalogue),
+        (6, true) if envelope.body.atlas.is_none() => envelope.body.restore_in(CURRENT),
+        (FORMAT, true) if envelope.body.atlas.is_some() => envelope.body.restore_in(catalogue),
         _ => Err(INVALID.into()),
     }
 }

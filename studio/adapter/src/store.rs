@@ -24,6 +24,7 @@ const BACKUP: &str = "studio-backup.bin";
 const BEFORE_ATLAS: &str = "studio-before-atlas.glstudio";
 const BEFORE_TEMPO: &str = "studio-before-tempo.glstudio";
 const BEFORE_LOADOUTS: &str = "studio-before-loadouts.glstudio";
+const BEFORE_CATALOGUE: &str = "studio-before-catalogue.glstudio";
 const BEFORE_GRANTS: &str = "studio-before-grants.glstudio";
 const LOCK: &str = "studio-write.lock";
 
@@ -114,17 +115,22 @@ impl Store {
         }
         let pending = self.stage(&encoded)?;
         let previous = self.stage(&bytes)?;
-        // Перед первой заменой v4 оставляем совместимый снимок именно этого слота.
-        if crate::wire::is_v4(&bytes) {
-            match self.load(BEFORE_GRANTS)? {
+        // Перед первой заменой оставляем прежние байты именно этого слота.
+        if let Some(version @ (4 | 6)) = crate::wire::version(&bytes) {
+            let name = if version == 4 {
+                BEFORE_GRANTS
+            } else {
+                BEFORE_CATALOGUE
+            };
+            match self.load(name)? {
                 Some((old, previous))
                     if old.campaign == current.campaign
                         && old.story == current.story
-                        && crate::wire::is_v4(&previous) => {}
+                        && crate::wire::version(&previous) == Some(version) => {}
                 Some(_) => return Err("Место для копии до обновления занято.".into()),
                 None => {
                     self.stage(&bytes)?
-                        .persist_noclobber(self.root.join(BEFORE_GRANTS))
+                        .persist_noclobber(self.root.join(name))
                         .map_err(|e| io_error(e.error))?;
                 }
             }

@@ -126,7 +126,7 @@ pub fn preview(path: &Path) -> Result<(State, u8), String> {
             })?;
             (wire::migrate(&snapshot)?, version as u8)
         }
-        ("guild-r02-lab", version @ (4 | wire::FORMAT)) => {
+        ("guild-r02-lab", version @ (4 | 6 | wire::FORMAT)) => {
             if !extension(path, "glstudio") {
                 return Err("Для этого формата нужно расширение .glstudio.".into());
             }

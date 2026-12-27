@@ -218,7 +218,10 @@ fn неверная_история_не_должна_открывать_пути
         assert!(wire::encode(&initial).is_err());
         initial.trails.current = 0;
     }
-    initial.trails.extra_wins = [u64::MAX, 1];
+    initial.trails.history.wins.insert(
+        guild_systems::grants::CURRENT.latest(0, 0).unwrap(),
+        u64::MAX,
+    );
     assert!(wire::encode(&initial).is_err());
 }
 

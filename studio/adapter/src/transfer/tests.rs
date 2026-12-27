@@ -32,12 +32,12 @@ fn просмотр_не_должен_изменять_исходник_или_�
 }
 
 #[test]
-fn экспорт_должен_сохранить_состояние_и_ревизию_в_формате_v6() {
+fn экспорт_должен_сохранить_состояние_и_ревизию_в_формате_v7() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("новая копия.glstudio");
     let state = wire::migrate(&Snapshot::decode(V3).unwrap()).unwrap();
     export_new(&path, &state).unwrap();
-    assert_eq!(preview(&path).unwrap(), (state, 6));
+    assert_eq!(preview(&path).unwrap(), (state, 7));
 }
 
 #[test]

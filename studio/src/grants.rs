@@ -22,10 +22,10 @@ pub const V1: [Reward; 3] = [
 
 #[derive(Clone, Copy)]
 pub struct Catalogue<'a> {
-    pub versions: &'a [[Reward; 3]],
+    pub additions: &'a [(Key, Reward)],
 }
 
-pub const CURRENT: Catalogue<'static> = Catalogue { versions: &[V1] };
+pub const CURRENT: Catalogue<'static> = Catalogue { additions: &[] };
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Key {
@@ -36,23 +36,22 @@ pub struct Key {
 
 impl Catalogue<'_> {
     pub fn latest(self, route: u8, difficulty: u8) -> Option<Key> {
-        let key = Key {
-            route,
-            difficulty,
-            version: self.versions.len().try_into().ok()?,
-        };
-        self.reward(key)?;
-        Some(key)
+        let base = crate::drops::atlas_data::latest(route, difficulty)?;
+        self.additions
+            .iter()
+            .map(|(key, _)| *key)
+            .filter(|k| (k.route, k.difficulty) == (route, difficulty))
+            .chain([base])
+            .max()
     }
 
     pub fn reward(self, key: Key) -> Option<Reward> {
-        if key.difficulty != BASIC {
-            return None;
-        }
-        self.versions
-            .get(usize::from(key.version.checked_sub(1)?))?
-            .get(usize::from(key.route))
-            .copied()
+        crate::drops::atlas_data::reward(key).or_else(|| {
+            self.additions
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, r)| *r)
+        })
     }
 }
 
@@ -123,7 +122,6 @@ impl History {
     pub(crate) fn validate(
         &self,
         catalogue: Catalogue<'_>,
-        counts: [u64; 3],
         total: u64,
         current: u8,
         last: u8,
@@ -139,19 +137,18 @@ impl History {
             }
             catalogue.reward(key)?;
         }
-        let mut sums = [0u64; 3];
+        let mut sum = 0u64;
         let (mut gold, mut xp) = (0u128, 0u128);
         for (&key, &n) in &self.wins {
             if n == 0 {
                 return None;
             }
             let reward = catalogue.reward(key)?;
-            let sum = sums.get_mut(usize::from(key.route))?;
-            *sum = sum.checked_add(n)?;
+            sum = sum.checked_add(n)?;
             gold = gold.checked_add(u128::from(n) * u128::from(reward.gold))?;
             xp = xp.checked_add(u128::from(n) * u128::from(reward.experience))?;
         }
-        if sums != counts {
+        if sum != total {
             return None;
         }
         match (self.last_grant, outcome.and_then(|end| end.reward)) {

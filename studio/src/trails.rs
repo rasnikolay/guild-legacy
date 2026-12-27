@@ -1,8 +1,9 @@
-//! Результаты трёх маршрутов. Исторические победы v1–v4 относятся к первому.
+//! Рекорды принадлежат маршруту и сложности. Исторические победы v1–v4 относятся к первому.
 //! До подтверждения перехода карта читает только снимок.
 use crate::{
     campaign::{ENCOUNTERS, Outcome},
-    grants::{Catalogue, History},
+    drops::atlas_data::{self, Records, completed},
+    grants::{Catalogue, History, Key},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,28 +26,22 @@ pub struct Trails {
     pub current: u8,
     /// Отдельно запоминаем маршрут последнего итога.
     pub last: u8,
-    pub extra_wins: [u64; 2],
-    /// Ноль означает, что подтверждённого замера пока нет.
-    pub best: [u64; 3],
+    pub records: Records,
+    pub loss: Option<Key>,
 }
 
 impl Trails {
-    pub fn counts(&self, total: u64) -> Option<[u64; 3]> {
-        let [b, c] = self.extra_wins;
-        let a = total.checked_sub(b)?.checked_sub(c)?;
-        Some([a, b, c])
+    pub fn completed(&self, route: u8, difficulty: u8) -> Option<u64> {
+        completed(&self.history.wins, route, difficulty)
     }
-
-    pub fn open(&self, total: u64, route: u8) -> bool {
-        let Some([a, b, _]) = self.counts(total) else {
-            return false;
-        };
-        match route {
-            0 => true,
-            1 => a > 0,
-            2 => a > 0 && b > 0,
-            _ => false,
-        }
+    pub fn unlocked(&self, route: u8, difficulty: u8) -> bool {
+        atlas_data::get(route, difficulty).is_some_and(|v| {
+            v.unlock
+                .is_none_or(|(r, d)| self.completed(r, d).is_some_and(|n| n > 0))
+        })
+    }
+    pub fn last_key(&self) -> Option<Key> {
+        self.history.last_grant.map(|g| g.key).or(self.loss)
     }
 
     pub(crate) fn validate(
@@ -56,56 +51,63 @@ impl Trails {
         last: Option<Outcome>,
         active: bool,
     ) -> Option<(u128, u128)> {
-        let wins = self.counts(total)?;
-        if (!active && self.playback.is_some())
-            || !self.open(total, self.current)
-            || !self.open(total, self.last)
-            || (!active && self.last != self.current)
-            || (wins[0] == 0 && total > 0)
-            || (wins[1] == 0 && wins[2] > 0)
+        let sums =
+            self.history
+                .validate(catalogue, total, self.current, self.last, last, active)?;
+        if (!active && (self.playback.is_some() || self.last != self.current))
+            || (last.is_none() && self.last != 0)
+            || self.loss.is_some() != last.is_some_and(|end| end.reward.is_none())
         {
             return None;
         }
-        for (i, count) in wins.into_iter().enumerate() {
-            if (self.best[i] > 0 && (count == 0 || self.best[i] < u64::from(ENCOUNTERS)))
-                || (i != 0 && count > 0 && self.best[i] == 0)
+        for key in self
+            .history
+            .wins
+            .keys()
+            .copied()
+            .chain(self.history.started)
+            .chain(self.loss)
+        {
+            catalogue.reward(key)?;
+            if !self.unlocked(key.route, key.difficulty) {
+                return None;
+            }
+        }
+        for (&(r, d), &steps) in &self.records {
+            if steps < u64::from(ENCOUNTERS) || self.completed(r, d)? == 0 {
+                return None;
+            }
+        }
+        for key in self.history.wins.keys() {
+            let pair = (key.route, key.difficulty);
+            if pair != (0, 0) && !self.records.contains_key(&pair) {
+                return None;
+            }
+        }
+        if let Some(end) = last {
+            let key = self.last_key()?;
+            if key.route != self.last
+                || (end.reward.is_some()
+                    && self
+                        .records
+                        .get(&(key.route, key.difficulty))
+                        .is_some_and(|&n| n > end.steps))
             {
                 return None;
             }
         }
-        if let Some(result) = last
-            && result.reward.is_some()
-        {
-            let route = usize::from(self.last);
-            if wins[route] == 0 || self.best[route] > result.steps {
-                return None;
-            }
-        }
-        self.history.validate(
-            catalogue,
-            wins,
-            total,
-            self.current,
-            self.last,
-            last,
-            active,
-        )
+        Some(sums)
     }
 
-    pub(crate) fn complete(&mut self, won: bool, steps: u64) -> Option<()> {
+    pub(crate) fn complete(&mut self, key: Key, won: bool, steps: u64) -> Option<()> {
         self.playback = None;
         self.rules = Default::default();
         self.last = self.current;
+        self.loss = (!won).then_some(key);
         if won {
-            let id = usize::from(self.current);
-            if id > 0 {
-                let count = self.extra_wins.get_mut(id - 1)?;
-                *count = count.checked_add(1)?;
-            }
-            let best = self.best.get_mut(id)?;
-            if *best == 0 || steps < *best {
-                *best = steps;
-            }
+            // Рекорд общий для версий награды одной сложности.
+            let variant = atlas_data::latest(key.route, key.difficulty)?;
+            atlas_data::record_best(&mut self.records, variant, steps).ok()?;
         }
         Some(())
     }

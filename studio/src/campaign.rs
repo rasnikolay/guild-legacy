@@ -174,7 +174,7 @@ impl State {
     pub fn legacy_history(&self) -> Result<History, &'static str> {
         let total = self.treasury.wins();
         History::legacy(
-            self.trails.counts(total).ok_or("Неверное число побед")?,
+            [total, 0, 0],
             self.trails.current,
             self.trails.last,
             self.last,
@@ -324,7 +324,7 @@ impl State {
             Command::Begin | Command::Depart(_) | Command::SendParty(..)
         ) {
             if let Command::Depart(route) | Command::SendParty(route, _) = &command {
-                if !self.trails.open(self.treasury.wins(), *route) {
+                if *route > 2 || !self.trails.unlocked(*route, BASIC) {
                     return Err(Error::Invalid("Этот маршрут пока недоступен."));
                 }
                 if self.active.is_some() && self.trails.current != *route {
@@ -492,15 +492,12 @@ impl State {
                     encounter: 1,
                     completed_steps: 0,
                 });
+                let key = next.trails.history.started.ok_or(Error::StaleResult)?;
                 let wins = next
                     .trails
-                    .counts(next.treasury.wins())
+                    .completed(key.route, key.difficulty)
                     .ok_or(Error::Overflow)?;
-                next.trails.playback = Some(
-                    next.trails
-                        .defaults
-                        .watched(wins[usize::from(next.trails.current)] > 0),
-                );
+                next.trails.playback = Some(next.trails.defaults.watched(wins > 0));
             }
             Command::Finish { point, won, steps } => next.finish(point, won, steps, catalogue)?,
         }
@@ -568,12 +565,11 @@ impl State {
     }
 
     pub fn loot(&self, route: u8) -> Result<drops::Table, Error> {
-        let total = self.treasury.wins();
-        if !self.trails.open(total, route) {
+        if !self.trails.unlocked(route, BASIC) {
             return Err(Error::Invalid("Неизвестный маршрут"));
         }
-        let counts = self.trails.counts(total).ok_or(Error::Overflow)?;
-        drops::table(route, counts[usize::from(route)]).ok_or(Error::Invalid("Нет таблицы добычи"))
+        let count = self.trails.completed(route, BASIC).ok_or(Error::Overflow)?;
+        drops::table(route, count).ok_or(Error::Invalid("Нет таблицы добычи"))
     }
 
     pub fn reward_preview(&self, spec: ItemSpec) -> Result<Item, Error> {
@@ -659,7 +655,9 @@ impl State {
             None
         };
         self.trails.history.started = None;
-        self.trails.complete(won, total).ok_or(Error::Overflow)?;
+        self.trails
+            .complete(key, won, total)
+            .ok_or(Error::Overflow)?;
         self.trails.company.runs.remove(&point.attempt);
         self.trails.company.last_team = None;
         self.trails.last_battle = None;

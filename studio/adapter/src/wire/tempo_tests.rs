@@ -91,7 +91,7 @@ fn старая_активная_точка_должна_продолжитьс�
     let saved = decode(&bytes).unwrap();
     assert_eq!(saved.playback().unwrap().rate(), 1);
     assert_eq!(saved.trails.defaults, Defaults::default());
-    assert_eq!(saved.trails.counts(saved.treasury.wins()), Some([1, 0, 0]));
+    assert_eq!(saved.trails.completed(0, 0), Some(1));
 }
 
 #[test]

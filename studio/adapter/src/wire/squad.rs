@@ -321,18 +321,13 @@ impl Campaign {
             restored.last,
             snapshot.continuation.map(|point| point.attempt),
         )?;
-        restored.trails.history = match grants {
-            Some(data) => data.restore()?,
-            None => guild_systems::grants::History::legacy(
-                restored.trails.counts(wins).ok_or(WRONG)?,
-                restored.trails.current,
-                restored.trails.last,
-                restored.last,
-                restored.party.snapshot().continuation.is_some(),
-                wins,
-            )
-            .ok_or(WRONG)?,
-        };
+        restored.trails.history = trails.history(
+            grants,
+            wins,
+            &mut restored.trails,
+            restored.last,
+            snapshot.continuation.is_some(),
+        )?;
         restored.projection()?;
         restored.check_size(bytes.len())?;
         Ok(restored)

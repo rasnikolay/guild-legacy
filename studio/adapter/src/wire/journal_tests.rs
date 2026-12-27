@@ -82,6 +82,7 @@ fn журнал_должен_пережить_смену_последнего_и
         reward: None,
         salvaged: false,
     });
+    state.trails.loss = CURRENT.latest(0, 0);
     let mut first = book::restore(&state, None);
     assert!(book::observe(&state, &mut first));
     state.journal = Some(first.snapshot());

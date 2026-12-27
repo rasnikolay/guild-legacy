@@ -53,12 +53,12 @@ fn loot(s: &State, route: u8) -> Result<Vec<Value>, String> {
 
 pub(super) fn view(s: &State, prefix: &str) -> Value {
     let total = s.treasury.wins();
-    let wins = s.trails.counts(total).expect("проверенная кампания");
+    let wins = [0, 1, 2].map(|r| s.trails.completed(r, 0).expect("проверенная кампания"));
     let opened = s.trails.current;
     let mut routes = Vec::new();
     for (i, title) in TITLES.iter().enumerate() {
         let id = i as u8;
-        let unlocked = s.trails.open(total, id);
+        let unlocked = s.trails.unlocked(id, 0);
         let active = s.active.is_some() && opened == id;
         let available = unlocked && (s.active.is_none() || active);
         let pool = if unlocked {
@@ -98,7 +98,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Value {
         if total == 0 && unlocked {
             reward.push_str(&format!(" · {FIRST_WIN_METAL} металла"))
         }
-        let best = match s.trails.best[i] {
+        let best = match s.trails.records.get(&(id, 0)).copied().unwrap_or_default() {
             0 => "—".to_string(),
             n => {
                 let d = (u128::from(n) + 3) / 6;
