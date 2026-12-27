@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/sdk", "crates/core", "crates/profiles", "crates/local"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+guild-sdk = { path = "crates/sdk" }
+guild-core = { path = "crates/core" }
+guild-profiles = { path = "crates/profiles" }
+
+godot = { version = "=0.5.6", default-features = false, features = ["api-4-7"] }
+rand_chacha = { version = "=0.9.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "tls-native-tls"] }
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+overflow-checks = true
