@@ -1,5 +1,6 @@
 //! Ключ развития живёт до перехода на карту. При отправке используется
 //! обычный ключ добычи новой страницы. При замене нужен отдельный ключ итога.
+mod chance;
 use guild_systems::{
     campaign::{Command, State},
     drops::atlas_data::{self, Offer, Variant},
@@ -202,6 +203,7 @@ pub fn choices(s: &State, prefix: &str, hero: HeroId, preset: Preset) -> Vec<Val
         return vec![];
     };
     let mut rows = Vec::new();
+    let mut forecasts = Vec::new();
     for variant in atlas_data::variants() {
         let Ok(o) = offer(s, prefix, variant) else {
             continue;
@@ -227,6 +229,11 @@ pub fn choices(s: &State, prefix: &str, hero: HeroId, preset: Preset) -> Vec<Val
             } else {
                 String::new()
             };
+            let forecast = chance::forecast(&o, loot.percent, &key);
+            row["guaranteed"] = forecast["guaranteed"].clone();
+            row["success_tenths"] = forecast["success_tenths"].clone();
+            row["version"] = json!(o.grant.version);
+            forecasts.push((spec, forecast));
             row["key"] = json!(key);
             row["percent"] = json!(loot.percent);
             row["miss_three_percent"] = json!(miss_three(&o, loot.percent));
@@ -239,6 +246,15 @@ pub fn choices(s: &State, prefix: &str, hero: HeroId, preset: Preset) -> Vec<Val
             );
             rows.push(row);
         }
+    }
+    for (row, (spec, _)) in rows.iter_mut().zip(&forecasts) {
+        let mut sources = forecasts
+            .iter()
+            .filter(|(candidate, f)| candidate == spec && f["key"] != "")
+            .map(|(_, f)| f.clone())
+            .collect::<Vec<_>>();
+        sources.sort_by_key(|r| std::cmp::Reverse(r["percent"].as_u64()));
+        row["sources"] = Value::Array(sources);
     }
     rows
 }
@@ -317,6 +333,12 @@ pub fn receipt(s: &State, prefix: &str, t: &Target) -> Value {
             }
         }
     }
+    view
+}
+
+pub fn receipt_for(s: &State, prefix: &str, t: &Target, attempt: u64) -> Value {
+    let mut view = receipt(s, prefix, t);
+    view["actual"] = chance::actual(s, t, attempt).unwrap_or(Value::Null);
     view
 }
 
