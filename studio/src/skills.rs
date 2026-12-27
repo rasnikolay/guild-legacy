@@ -43,7 +43,25 @@ pub struct Record {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Schools {
+    /// Порядок в обеих парах — watch/cover, breach/sunder.
+    pub nodes: [bool; 2],
+    pub uses_by_hero: BTreeMap<HeroId, [u64; 2]>,
+}
+
+impl Schools {
+    pub fn is_empty(&self) -> bool {
+        self.nodes == [false; 2] && self.uses_by_hero.is_empty()
+    }
+
+    pub fn uses(&self, hero: HeroId) -> [u64; 2] {
+        self.uses_by_hero.get(&hero).copied().unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Book {
+    pub schools: Schools,
     pub training: bool,
     pub guild_drill: bool,
     pub heroes: BTreeMap<HeroId, Record>,
@@ -54,6 +72,33 @@ const REQUIRED: u64 = 12;
 const STALE: &str = "Условия изменились. Откройте развитие снова.";
 
 impl Selection {
+    /// Устойчивый порядок полей профиля. Ноль означает свободную ячейку.
+    pub fn ids(self) -> [u8; 3] {
+        [
+            self.secondary.map_or(0, |v| v as u8 + 1),
+            self.passive.map_or(0, |v| v as u8 + 1),
+            self.branch.map_or(0, |v| v as u8 + 1),
+        ]
+    }
+
+    pub fn from_ids([active, passive, branch]: [u8; 3]) -> Result<Self, &'static str> {
+        fn read<T: Copy>(id: u8, options: &[T]) -> Result<Option<T>, &'static str> {
+            if id == 0 {
+                return Ok(None);
+            }
+            options
+                .get(usize::from(id - 1))
+                .copied()
+                .map(Some)
+                .ok_or(STALE)
+        }
+        Ok(Self {
+            secondary: read(active, &[Secondary::Sweep, Secondary::BraceHit])?,
+            passive: read(passive, &[Passive::Momentum, Passive::Vigor])?,
+            branch: read(branch, &[Branch::Assault, Branch::Defense])?,
+        })
+    }
+
     pub fn health_bonus(self) -> u32 {
         if self.passive == Some(Passive::Vigor) {
             5
@@ -90,6 +135,18 @@ impl Book {
         uses: [u32; 4],
         selection: Selection,
     ) -> Result<bool, &'static str> {
+        self.credit_with_schools(hero, attempt, encounter, uses, [0; 2], selection)
+    }
+
+    pub fn credit_with_schools(
+        &mut self,
+        hero: HeroId,
+        attempt: u64,
+        encounter: u8,
+        uses: [u32; 4],
+        school_uses: [u32; 2],
+        selection: Selection,
+    ) -> Result<bool, &'static str> {
         if attempt == 0 || !(1..=ENCOUNTERS).contains(&encounter) {
             return Err(STALE);
         }
@@ -107,6 +164,20 @@ impl Book {
             *total = total
                 .checked_add(u64::from(count.min(3)))
                 .ok_or("Достигнут предел владения.")?;
+        }
+        let mut totals = self.schools.uses(hero);
+        for (index, count) in school_uses.into_iter().enumerate() {
+            if count != 0
+                && (!self.schools.nodes[index] || usize::from(selection.ids()[0]) != index + 3)
+            {
+                return Err(STALE);
+            }
+            totals[index] = totals[index]
+                .checked_add(u64::from(count.min(3)))
+                .ok_or("Достигнут предел владения.")?;
+        }
+        if totals != [0; 2] {
+            self.schools.uses_by_hero.insert(hero, totals);
         }
         record.last = Some((attempt, encounter));
         self.heroes.insert(hero, record);
@@ -157,7 +228,17 @@ impl Book {
         sets: &[Loadouts],
         level_for: impl Fn(HeroId) -> Result<u64, &'static str>,
     ) -> Result<(), &'static str> {
-        if self.guild_drill && !self.training {
+        if (self.guild_drill || !self.schools.is_empty()) && !self.training {
+            return Err(STALE);
+        }
+        if self.schools.uses_by_hero.iter().any(|(hero, counts)| {
+            !self.heroes.contains_key(hero)
+                || *counts == [0; 2]
+                || counts
+                    .iter()
+                    .zip(self.schools.nodes)
+                    .any(|(&n, enabled)| n > 0 && !enabled)
+        }) {
             return Err(STALE);
         }
         for (&hero, record) in &self.heroes {
@@ -174,7 +255,13 @@ impl Book {
                 _ => return Err(STALE),
             };
             if record.mastery.iter().any(|&count| u128::from(count) > max)
-                || u128::from(record.mastery[2]) + u128::from(record.mastery[3]) > max
+                || record.mastery[2..]
+                    .iter()
+                    .copied()
+                    .chain(self.schools.uses(hero))
+                    .map(u128::from)
+                    .sum::<u128>()
+                    > max
             {
                 return Err(STALE);
             }
@@ -617,3 +704,7 @@ mod personal_tests {
         assert_eq!(state.treasury.balance(), Amount { gold: 5, metal: 2 });
     }
 }
+
+#[cfg(test)]
+#[path = "skills/school_tests.rs"]
+mod school_tests;
