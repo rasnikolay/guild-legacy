@@ -24,7 +24,7 @@ impl Plan {
         self.build
             .into_iter()
             .chain(self.allies.iter().map(|a| a.build))
-            .any(|b| b.secondary == Some(Secondary::Mend))
+            .any(|b| b.secondary == Some(Secondary::Mend) || b.branch == Some(Branch::Medic))
     }
 }
 
@@ -110,8 +110,19 @@ impl Snapshot {
         if restored == 0 {
             return;
         }
+        // Если основная цель уже получила помощь от другого лекаря, переносить
+        // замах целиком нельзя. Распределяем лишь остаток полезного контакта.
+        let mut total = restored;
+        if restored < MEND
+            && self.heroes[owner]
+                .build
+                .is_some_and(|b| b.branch == Some(Branch::Medic))
+            && let Some(other) = self.patient(1, Some(action.victims[0]))
+        {
+            total += self.restore_hp(action, other, MEND - restored, events, None);
+        }
         let healing = &mut self.heroes[owner].healing;
-        healing.given += restored;
+        healing.given += total;
         healing.uses += 1;
         healing.mastery = healing.uses.min(MASTERY_LIMIT);
     }

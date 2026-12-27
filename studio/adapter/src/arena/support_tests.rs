@@ -226,3 +226,92 @@ fn порции_двух_походов_должны_совпасть_с_наб�
     assert_eq!(again.row.used, 0);
     assert_eq!(away.get(1).unwrap().view(), expected);
 }
+
+fn medic() -> Snapshot {
+    let (stats, b) = healer(1);
+    let doctor = (stats, Build::from_ids(b.hero_id, [5, 0, 5]));
+    support(vec![doctor, starter(2), starter(3)])
+        .start()
+        .unwrap()
+        .visible
+}
+
+fn locked() -> Action {
+    Action {
+        id: 7,
+        actor: 0,
+        skill: Move::Mend,
+        victims: vec![101],
+        contact: 76,
+        intent: None,
+    }
+}
+
+#[test]
+fn остаток_должен_дать_вторую_помощь_без_нового_зачёта() {
+    let mut s = medic();
+    s.heroes[0].hero.hp = 28;
+    s.heroes[1].hero.hp = 27;
+    s.heroes[2].hero.hp = 26;
+    let mut events = Some(vec![]);
+    s.mend(&locked(), false, &mut events);
+    let rows = events
+        .unwrap()
+        .into_iter()
+        .map(|e| json!([e["action_id"], e["victim_id"], e["restored"], e["hp"]]))
+        .collect::<Vec<_>>();
+    assert_eq!(rows, [json!([7, 101, 3, 30]), json!([7, 102, 2, 28])]);
+    assert_eq!(
+        s.heroes[0].healing,
+        Healing {
+            given: 5,
+            received: 0,
+            uses: 1,
+            mastery: 1
+        }
+    );
+    assert_eq!(s.heroes[1].healing.received, 3);
+    assert_eq!(s.heroes[2].healing.received, 2);
+}
+
+#[test]
+fn полная_основная_цель_не_должна_переносить_замах_на_другую() {
+    let mut s = medic();
+    s.heroes[2].hero.hp = 20;
+    s.mend(&locked(), false, &mut None);
+    assert_eq!(s.heroes[2].hero.hp, 20);
+    assert_eq!(s.heroes[0].healing, Healing::default());
+}
+
+#[test]
+fn четвёртое_применение_должно_увеличить_помощь_без_четвёртого_зачёта() {
+    let mut s = medic();
+    for id in 1..=4 {
+        s.heroes[1].hero.hp = 27;
+        s.heroes[2].hero.hp = 29;
+        s.mend(&Action { id, ..locked() }, false, &mut None);
+    }
+    assert_eq!(
+        s.heroes[0].healing,
+        Healing {
+            given: 16,
+            received: 0,
+            uses: 4,
+            mastery: 3
+        }
+    );
+}
+
+#[test]
+fn помощь_должна_сохранить_союзника_ценой_пропущенного_удара() {
+    let mut s = medic();
+    s.heroes[1].hero.hp = 3;
+    let mut ordinary = s.clone();
+    s.mend(&locked(), false, &mut None);
+    for team in [&mut s, &mut ordinary] {
+        team.heroes[1].receive(6, &mut false, false, &mut Value::Null);
+    }
+    assert_eq!(ordinary.heroes[1].hero.hp, 0);
+    assert_eq!(s.heroes[1].hero.hp, 2);
+    assert_eq!(s.heroes[0].useful.counts(), [0; 4]);
+}

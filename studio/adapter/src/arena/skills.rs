@@ -33,6 +33,7 @@ pub enum Branch {
     Defense,
     Warden,
     Breaker,
+    Medic,
 }
 
 pub(super) mod hero_id {
@@ -94,6 +95,7 @@ impl Build {
                     Branch::Defense,
                     Branch::Warden,
                     Branch::Breaker,
+                    Branch::Medic,
                 ],
             ),
         }
