@@ -25,7 +25,8 @@ pub fn view_for(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> 
         &[]
     };
 
-    let busy = !s.trails.company.runs.is_empty() && s.locks()?.busy().heroes.contains(&hero);
+    let busy = (!s.trails.company.runs.is_empty() || !s.trails.company.bonuses.is_empty())
+        && s.locks()?.busy().heroes.contains(&hero);
     // Прежняя одиночная попытка разрешает подготовку после Esc.
     let context = if s.active.is_some() {
         ChoiceContext::HomeAfterEsc
@@ -137,6 +138,35 @@ mod tests {
                 "options": [],
             })
         );
+    }
+
+    #[test]
+    fn дополнительная_встреча_без_основного_похода_должна_блокировать_смену_бонуса() {
+        let mut s = state(PersonalProgress::from_legacy(400));
+        let (formation, item_ids) = s
+            .locks()
+            .unwrap()
+            .prepare(
+                &s.roster().unwrap(),
+                &s.inventory,
+                [Some(FOUNDER), None, None, None, None],
+            )
+            .unwrap();
+        s.trails.company.bonuses.insert(
+            1,
+            guild_systems::campaign::company::Bonus {
+                formation,
+                item_ids,
+                playback: guild_systems::tempo::Defaults::default().watched(false),
+                tick: 0,
+                stamp: vec![],
+            },
+        );
+        let page = view(&s, "busy");
+        assert_eq!(page["options"][0]["enabled"], false);
+        assert_eq!(page["options"][1]["enabled"], false);
+        s.trails.company.bonuses.clear();
+        assert_eq!(view(&s, "free")["options"][0]["enabled"], true);
     }
 
     #[test]
