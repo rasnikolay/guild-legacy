@@ -50,7 +50,12 @@ pub(super) fn capture(rules: Rules, history: &History) -> Result<Option<SavedSor
 
 use guild_systems::campaign::State;
 #[derive(Serialize, Deserialize)]
-pub(super) struct SavedReturn(String, NonZeroU64, bool);
+pub(super) struct SavedReturn(
+    String,
+    NonZeroU64,
+    bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")] Option<super::Issue>,
+);
 pub(super) fn returns(s: &State) -> Vec<SavedReturn> {
     if s.trails.company.serial == 0 {
         return Vec::new();
@@ -64,6 +69,7 @@ pub(super) fn returns(s: &State) -> Vec<SavedReturn> {
                 e.receipt.item.id().get().to_string(),
                 e.receipt.metal,
                 e.returned,
+                (s.trails.company.series.manual != 0).then(|| e.receipt.item.issued().into()),
             )
         })
         .collect()
@@ -87,19 +93,34 @@ pub(super) fn restore_campaign(
     }
     let attempt = s.latest_attempt();
     let (rules, _) = restore(saved, &s.inventory, None, Some(attempt))?;
-    if rows.len() > guild_systems::roster::company::LIMIT {
+    if rows.len() as u64 > s.treasury.wins()
+        || s.trails.company.series.manual == 0 && rows.len() > guild_systems::roster::company::LIMIT
+    {
         return Err(BAD);
     }
     let mut entries = Vec::new();
-    for SavedReturn(id, metal, returned) in rows {
+    for SavedReturn(id, metal, returned, saved) in rows {
         let id = item_id(&id)?;
-        let issue = s
+        let known = s
             .last
             .into_iter()
             .chain(s.trails.company.previous.iter().map(|r| r.end))
             .filter_map(|e| e.reward)
-            .find(|i| i.id == id)
-            .ok_or(BAD)?;
+            .find(|i| i.id == id);
+        let issue = match saved {
+            None => known.ok_or(BAD)?,
+            Some(raw) => {
+                let issue = raw.reward()?;
+                if s.trails.company.series.manual == 0
+                    || issue.id != id
+                    || known.is_some_and(|k| k != issue)
+                    || issue.source != guild_systems::inventory::Source::Route
+                {
+                    return Err(BAD);
+                }
+                issue
+            }
+        };
         if metal.get() != RECEIPT_METAL_V1 {
             return Err(BAD);
         }

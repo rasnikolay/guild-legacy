@@ -25,6 +25,7 @@ pub struct Run {
 
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
+    pub series: super::series::Series,
     pub previous: Vec<super::runs::Archive>,
     pub serial: u64,
     pub others: BTreeMap<u64, super::runs::Context>,
@@ -127,6 +128,10 @@ use crate::{
 impl State {
     /// Срок возврата добычи зависит от отправки, а не от порядка финиша.
     pub fn latest_attempt(&self) -> u64 {
+        let n = self.trails.company.series.manual;
+        if n == 0 { self.sequence() } else { n }
+    }
+    pub fn sequence(&self) -> u64 {
         if self.trails.company.serial != 0 {
             return self.trails.company.serial;
         }
@@ -148,10 +153,7 @@ impl State {
                 Err(Error::StaleResult)
             };
         }
-        let attempt = self
-            .latest_attempt()
-            .checked_add(1)
-            .ok_or(Error::Overflow)?;
+        let attempt = self.sequence().checked_add(1).ok_or(Error::Overflow)?;
         let roster = self.roster().map_err(Error::Invalid)?;
         let (formation, item_ids) = self
             .locks()
@@ -177,6 +179,7 @@ impl State {
         let company = &self.trails.company;
         self.validate_parallel()?;
         self.validate_archive()?;
+        self.validate_series()?;
         if matches!(
             self.trails.rules,
             Rules::Party | Rules::Scenario | Rules::Tactics
@@ -185,7 +188,12 @@ impl State {
             let run = self.run().ok_or(BAD)?;
             if run.room != point.encounter
                 || run.route != self.trails.current
-                || run.paid_cycle != 0
+                || run.paid_cycle
+                    != company
+                        .series
+                        .orders
+                        .get(&point.attempt)
+                        .map_or(0, |o| o.income.cycles())
                 || run.tick > MAX_TICK
                 || self.trails.resume.is_some()
             {

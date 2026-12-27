@@ -48,16 +48,13 @@ impl State {
             return Err(Error::Invalid(BAD));
         }
         if self.active.is_some() {
-            self.trails.company.serial = self.latest_attempt();
+            self.trails.company.serial = self.sequence();
             self.park()?;
         }
         self.trails.current = key.route;
         self.trails.history.started = Some(key);
         self.prepare_party(slots)?;
-        let attempt = self
-            .latest_attempt()
-            .checked_add(1)
-            .ok_or(Error::Overflow)?;
+        let attempt = self.sequence().checked_add(1).ok_or(Error::Overflow)?;
         self.trails
             .company
             .runs

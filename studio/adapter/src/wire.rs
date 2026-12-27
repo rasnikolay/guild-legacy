@@ -21,6 +21,7 @@ mod grants;
 mod journal;
 mod room;
 mod runs;
+mod series;
 mod skills;
 mod sorting;
 pub(crate) mod threat;
@@ -207,6 +208,8 @@ struct Body {
     previous: Vec<runs::Report>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     returns: Vec<sorting::SavedReturn>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    series: Option<series::SavedSeries>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -553,6 +556,7 @@ impl Body {
                 .map(runs::Report::capture)
                 .collect(),
             returns: sorting::returns(state),
+            series: series::SavedSeries::capture(state)?,
             threats: state
                 .trails
                 .company
@@ -670,6 +674,9 @@ impl Body {
             .into_iter()
             .map(|r| r.restore(&state))
             .collect::<Result<_, _>>()?;
+        if let Some(series) = self.series {
+            series.restore(&mut state)?;
+        }
         (state.sort_rules, state.sort_history) =
             sorting::restore_campaign(self.sorting, self.returns, &state)?;
         state.validate_in(catalogue)?;
@@ -728,7 +735,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     if envelope.format != FORMAT
-        && (!envelope.body.previous.is_empty()
+        && (envelope.body.series.is_some()
+            || !envelope.body.previous.is_empty()
             || !envelope.body.returns.is_empty()
             || envelope.body.runs.is_some()
             || envelope.body.schools.is_some()

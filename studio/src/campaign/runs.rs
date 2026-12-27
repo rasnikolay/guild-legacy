@@ -93,7 +93,9 @@ impl State {
             }
             return Ok(());
         }
-        if c.serial >= self.revision
+        if c.serial
+            .checked_sub(c.series.repeats)
+            .is_none_or(|n| n >= self.revision)
             || c.runs.len() > LIMIT
             || c.runs.len() != c.others.len() + usize::from(self.active.is_some())
             || self
@@ -123,7 +125,7 @@ impl State {
                 || ctx.point.completed_steps > MAX_TICK * u64::from(run.room - 1)
                 || run.route != key.route
                 || run.tick > MAX_TICK
-                || run.paid_cycle != 0
+                || run.paid_cycle != c.series.orders.get(&id).map_or(0, |o| o.income.cycles())
                 || !self.trails.unlocked(key.route, key.difficulty)
                 || crate::grants::CURRENT.reward(key).is_none()
             {
@@ -174,7 +176,9 @@ pub struct Archive {
 }
 impl State {
     pub(super) fn archive_last(&mut self) -> Result<(), Error> {
-        if self.trails.company.serial == 0 {
+        if std::mem::take(&mut self.trails.company.series.continuing)
+            || self.trails.company.serial == 0
+        {
             return Ok(());
         }
         let Some(team) = self.trails.company.last_team.clone() else {
@@ -191,7 +195,15 @@ impl State {
         };
         let rows = &mut self.trails.company.previous;
         rows.insert(0, row);
-        rows.truncate(LIMIT - 1);
+        if rows.len() >= LIMIT
+            && let Some(expired) = rows.pop()
+        {
+            self.trails
+                .company
+                .series
+                .orders
+                .remove(&expired.end.attempt);
+        }
         Ok(())
     }
     pub(super) fn validate_archive(&self) -> Result<(), &'static str> {

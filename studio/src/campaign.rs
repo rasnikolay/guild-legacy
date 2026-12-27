@@ -4,6 +4,7 @@
 pub mod company;
 pub mod mission;
 pub mod runs;
+pub mod series;
 use crate::{
     drops,
     forge::{self, Change, ForgeError, Preview},
@@ -226,7 +227,7 @@ impl State {
             return Err("Нет активной попытки для выбранных правил.");
         }
 
-        let serial = self.latest_attempt();
+        let serial = self.sequence();
         for (&hero, record) in &self.skills.heroes {
             if let Some((id, room)) = record.last {
                 if id > serial
@@ -522,10 +523,7 @@ impl State {
             | Command::Depart(_)
             | Command::SendParty(..)
             | Command::Dispatch(..) => {
-                let attempt = self
-                    .latest_attempt()
-                    .checked_add(1)
-                    .ok_or(Error::Overflow)?;
+                let attempt = self.sequence().checked_add(1).ok_or(Error::Overflow)?;
                 next.trails.rules = if matches!(command, Command::Dispatch(..)) {
                     crate::room::Rules::Tactics
                 } else if next.trails.company.runs.contains_key(&attempt) {
@@ -535,6 +533,9 @@ impl State {
                 };
                 if next.trails.company.serial != 0 {
                     next.trails.company.serial = attempt;
+                }
+                if next.trails.company.series.manual != 0 {
+                    next.trails.company.series.manual = attempt;
                 }
                 next.sort_history = crate::sorting::History::new(attempt);
                 next.active = Some(Checkpoint {
@@ -595,10 +596,7 @@ impl State {
         let mut progress = self.progress;
         let attempt = match self.active {
             Some(p) => p.attempt,
-            None => self
-                .latest_attempt()
-                .checked_add(1)
-                .ok_or(Error::Overflow)?,
+            None => self.sequence().checked_add(1).ok_or(Error::Overflow)?,
         };
         if let Some(run) = self.trails.company.runs.get(&attempt) {
             self.roster()
@@ -711,7 +709,7 @@ impl State {
                 apply_cycle(
                     self,
                     point.attempt,
-                    1,
+                    self.cycle(point.attempt),
                     point.attempt,
                     departure,
                     &formation,
@@ -758,6 +756,7 @@ impl State {
         self.trails
             .complete(key, won, total)
             .ok_or(Error::Overflow)?;
+        let formation = self.run().map(|r| r.formation.clone());
         self.trails.last_selection = self
             .trails
             .company
@@ -789,6 +788,9 @@ impl State {
             } else {
                 self.sort_arrivals(after).map_err(Error::Invalid)?;
             }
+        }
+        if let (Some(cycle), Some(formation)) = (cycle, formation) {
+            self.record_cycle(point.attempt, &cycle, &formation)?;
         }
         Ok(())
     }
