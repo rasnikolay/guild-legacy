@@ -35,7 +35,7 @@ impl Plan {
         seed: u64,
         rules_version: u8,
     ) -> Result<Self, String> {
-        if rules_version != CLASSIC_RULES
+        if !matches!(rules_version, CLASSIC_RULES | GROUP_RULES)
             || route > 2
             || !(1..=ENCOUNTERS).contains(&room)
             || stats.attack() == 0

@@ -16,6 +16,8 @@ mod continuation;
 pub use continuation::{
     Advance, BattleCheckpoint, BattleReport, BattleState, CLASSIC_RULES, Plan, advance,
 };
+mod groups;
+pub use groups::GROUP_RULES;
 mod timeline;
 use timeline::{Action, Clock, HERO, Move};
 
@@ -73,6 +75,7 @@ struct Combat {
     state: Snapshot,
     clocks: Vec<Clock>,
     next_id: u64,
+    varied: bool,
 }
 
 impl Arena {
@@ -94,6 +97,7 @@ impl Arena {
         let enemy = |id, hp, damage| Enemy { id, hp, damage };
         // У каждого маршрута свой порядок угроз. Последний зал всегда с одной целью.
         setup.enemies = match (route, plan.room) {
+            (_, 2) if plan.rules_version == GROUP_RULES => groups::crowd(route),
             (0, _) => setup.enemies,
             (1, 1) => vec![enemy(1, 28, 5), enemy(2, 31, 2)],
             (1, 2) => vec![enemy(1, 37, 3), enemy(2, 29, 4)],
@@ -150,11 +154,12 @@ impl Arena {
             interrupted: 0,
         };
         visible.selected = visible.priority().ok_or("Нет живых целей.")?;
+        let varied = plan.rules_version == GROUP_RULES;
         let mut clocks: Vec<_> = visible
             .targets
             .iter()
             .enumerate()
-            .map(|(i, foe)| Clock::new(foe.base.id, RECOVERY_TICKS + 8 * i as u64))
+            .map(|(i, foe)| groups::clock(foe.base.id, i, visible.targets.len(), varied))
             .collect();
         clocks.push(Clock::new(HERO, RECOVERY_TICKS));
         let combat = Combat {
@@ -162,6 +167,7 @@ impl Arena {
             state: visible.clone(),
             clocks,
             next_id: 1,
+            varied,
         };
         Ok(Self {
             preview: None,
@@ -198,6 +204,7 @@ impl Arena {
         let mastery = self.useful_actions().mastery();
         let mut view = json!({
             "tick": tick, "windups": self.windups, "hero_hp": state.hero.hp, "hero_max": state.hero_max,
+            "rules_version":self.plan.rules_version, "room":self.plan.room,
             "route_id":self.plan.route,"location":crate::session::atlas::TITLES[self.plan.route as usize],
             "selected": self.preview.unwrap_or(state.selected), "finished": result.is_some(),
             "can_strike": false,
@@ -334,12 +341,20 @@ impl Combat {
         }
     }
 
-    fn advance(&mut self, tick: u64) -> Vec<Value> {
+    fn advance(&mut self, step: &mut Step<'_>) -> Vec<Value> {
+        let tick = step.tick.0;
         let mut events = Vec::new();
         let due: Vec<_> = self
             .clocks
             .iter_mut()
-            .filter_map(|c| c.take_due(tick))
+            .filter_map(|c| {
+                let action = c.take_due(tick)?;
+                if self.varied && c.actor != HERO {
+                    // Один выбор на состоявшийся контакт врага в порядке расстановки.
+                    c.delay_recovery(u64::from(step.draw() % 5));
+                }
+                Some(action)
+            })
             .collect();
         if !due.is_empty() {
             self.resolve(&due, &mut events);
@@ -392,7 +407,7 @@ impl Mechanic for Combat {
             return None;
         }
         let tick = step.tick.0;
-        let mut events = self.advance(tick);
+        let mut events = self.advance(step);
         if events.is_empty() {
             return None;
         }

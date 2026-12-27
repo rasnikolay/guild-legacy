@@ -58,6 +58,15 @@ impl Clock {
         }
     }
 
+    pub fn delayed(mut self, tick: u64) -> Self {
+        self.ready = tick;
+        self
+    }
+
+    pub fn delay_recovery(&mut self, ticks: u64) {
+        self.ready += ticks;
+    }
+
     pub fn ready(&self, tick: u64) -> bool {
         self.pending.is_none() && tick >= self.ready
     }

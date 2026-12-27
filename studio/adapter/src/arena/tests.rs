@@ -501,3 +501,75 @@ fn просмотр_и_фон_должны_дать_одинаковые_кон�
     assert_eq!(finish(&mut watched, 4), background.events);
     assert_eq!(watched.report(), background.result);
 }
+
+fn groups(room: u8) -> Plan {
+    Plan::new(0, room, plan(room).stats, 73, GROUP_RULES).unwrap()
+}
+
+#[test]
+fn новая_версия_должна_чередовать_пару_группу_и_одиночную_цель() {
+    for (room, count) in [(1, 2), (2, 5), (3, 1)] {
+        let view = groups(room).start().unwrap().view();
+        assert_eq!(view["targets"].as_array().unwrap().len(), count);
+    }
+}
+
+#[test]
+fn прежняя_попытка_не_должна_получить_новый_состав_при_переносе() {
+    let old = plan(2);
+    let point = old.start().unwrap().checkpoint();
+    let mut new = old.clone();
+    new.rules_version = GROUP_RULES;
+    assert!(new.restore(&point).is_err());
+    let original = old.restore(&point).unwrap();
+    assert_eq!(original.view()["targets"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn группа_должна_вступать_постепенно_с_одним_прерванным_замахом() {
+    let plan = groups(2);
+    let first = advance(&plan, plan.start().unwrap(), 41).unwrap();
+    let times: Vec<_> = first
+        .events
+        .iter()
+        .filter(|e| e["kind"] == "contact" && e["actor_id"] != 0)
+        .map(|e| e["tick"].as_u64().unwrap())
+        .collect();
+    assert_eq!(times, [16, 16, 32, 40]);
+    assert!(
+        first
+            .events
+            .iter()
+            .any(|e| e["kind"] == "interrupted" && e["actor_id"] == 3 && e["reason"] == "stagger")
+    );
+    assert_eq!(first.state.view()["hero_hp"], 26);
+}
+
+#[test]
+fn стартовый_комплект_должен_справляться_с_пятью_слабыми_целями() {
+    let plan = groups(2);
+    let end = advance(&plan, plan.start().unwrap(), 1000).unwrap();
+    assert!(end.result.unwrap().won);
+}
+
+#[test]
+fn восстановление_группы_должно_продолжить_ту_же_последовательность_интервалов() {
+    let plan = groups(2);
+    let first = advance(&plan, plan.start().unwrap(), 73).unwrap();
+    let resumed = plan.restore(&first.state.checkpoint()).unwrap();
+    let expected = advance(&plan, first.state, 500).unwrap();
+    let actual = advance(&plan, resumed, 500).unwrap();
+    assert_eq!(actual.events, expected.events);
+    assert_eq!(actual.result, expected.result);
+}
+
+#[test]
+fn одиночная_цель_должна_восстанавливаться_дольше_героя() {
+    let plan = groups(3);
+    let events = advance(&plan, plan.start().unwrap(), 81).unwrap().events;
+    let second = events
+        .iter()
+        .find(|e| e["kind"] == "started" && e["actor_id"] == 1 && e["tick"] != 0)
+        .unwrap();
+    assert!((76..=80).contains(&second["tick"].as_u64().unwrap()));
+}
