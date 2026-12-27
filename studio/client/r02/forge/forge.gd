@@ -1,6 +1,7 @@
 extends Control
 
 signal close_requested
+signal pick_requested()
 signal confirm_requested(token: String)
 
 const Details := preload("res://r02/forge/details.gd")
@@ -32,7 +33,8 @@ var _effect: Tween
 
 
 func _ready() -> void:
-	for button: Button in [_back, _review, _confirm, _sharpen, _salvage]:
+	$Pick.pressed.connect(pick_requested.emit)
+	for button: Button in [$Pick, _back, _review, _confirm, _sharpen, _salvage]:
 		_style_button(button, button == _review or button == _confirm)
 	_back.pressed.connect(_go_back)
 	_review.pressed.connect(_open_review)
@@ -179,6 +181,7 @@ func _buttons() -> void:
 		tab.disabled = not browsing
 		tab.add_theme_color_override(&"font_disabled_color",
 			Details.GOLD if tab.button_pressed else Color("#899a9e"))
+	$Pick.disabled = not browsing
 	_back.text = "Отмена" if reviewing else "Назад"
 	_back.disabled = _state == State.CLOSING
 	_review.disabled = not browsing or not _reason.is_empty()
@@ -186,7 +189,7 @@ func _buttons() -> void:
 	_confirm.disabled = not reviewing or not _reason.is_empty()
 	_confirm.text = "Ожидание…" if waiting else _offer.get("confirm", "")
 	_confirm.tooltip_text = _confirm.text
-	$Hint.text = "Tab  Фокус     ·     Enter  Выбрать     ·     Esc  " + _back.text
+	$Hint.text = "Tab  Фокус     ·     Esc  " + _back.text
 
 
 func _open_review() -> void:
@@ -273,7 +276,7 @@ func _input(event: InputEvent) -> void:
 		return
 	var buttons: Array[Button] = [_back]
 	if _state == State.BROWSE:
-		buttons.append_array([_sharpen, _salvage])
+		buttons.append_array([_sharpen, _salvage, $Pick])
 		if not _review.disabled:
 			buttons.append(_review)
 	elif _state == State.REVIEW:

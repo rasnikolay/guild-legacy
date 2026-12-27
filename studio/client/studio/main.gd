@@ -13,6 +13,9 @@ var _ticket := ""
 var _desired_run: Dictionary = {}
 var _quit_after_save := false
 var _leaving := ""
+var _forge_from_bag := false
+var _bag_from_gear := false
+var _picking_item := false
 var _trial_from_gear := false
 var _fade: Tween
 var _covering := false
@@ -26,7 +29,7 @@ func _ready() -> void:
 	_screens = {
 		"home":$Home, "progress":$Progress, "journal":$Journal, "receipt":$Receipt,
 		"gear":$Gear, "forge":$Forge, "fight":$Fight, "trial":$Trial, "saves":$Saves,
-		"map":$Map,
+		"map":$Map, "bag":$Bag,
 	}
 	get_tree().auto_accept_quit = false
 	get_tree().root.close_requested.connect(_quit)
@@ -45,8 +48,11 @@ func _ready() -> void:
 	$Map.tempo_requested.connect(_send)
 	$Fight.tempo_requested.connect(_save_run)
 	$Map.depart_requested.connect(_by_key.bind("depart"))
-	for screen in [$Gear,$Forge,$Journal,$Progress,$Trial,$Fight,$Receipt,$Saves,$Map]:
+	for screen in [$Bag,$Gear,$Forge,$Journal,$Progress,$Trial,$Fight,$Receipt,$Saves,$Map]:
 		screen.close_requested.connect(_leave)
+	$Bag.requested.connect(_send)
+	$Forge.pick_requested.connect(_pick_for_forge)
+	$Receipt.bag_requested.connect(_navigate.bind("bag"))
 	$Gear.equip_requested.connect(_by_key.bind("equip"))
 	$Gear.pin_requested.connect(_pin)
 	$Gear.page_requested.connect(_stock_page)
@@ -143,6 +149,7 @@ func _process(delta: float) -> void:
 		_navigate(after)
 		return
 	if not ok:
+		_picking_item = false
 		if answer.has("home"):
 			_show_page("home",answer)
 			$Home.message(last_error,true)
@@ -187,9 +194,24 @@ func _stock_page(slot: int, index: int) -> void:
 func _navigate(op: String) -> void:
 	if op=="begin" and int(snapshot.get("room", 0)) == 0:
 		op="map"
+	if op=="bag" and page in ["home", "receipt"]:
+		_bag_from_gear = false
+		$Bag.begin(page == "receipt", false)
 	if op=="trial":
 		_trial_from_gear=false
 	_send({"op":op})
+
+
+func _pick_for_forge() -> void:
+	if not pending.is_empty():
+		return
+	_picking_item = true
+	if _forge_from_bag:
+		$Bag.pick_for_forge()
+	else:
+		_bag_from_gear = true
+		$Bag.begin(false, true)
+	_send({"op":"bag"})
 
 
 func _by_key(key: String, op: String) -> void:
@@ -215,6 +237,10 @@ func _finish() -> void:
 
 func _leave() -> void:
 	var destination := "gear" if page=="forge" or page=="trial" and _trial_from_gear else "home"
+	if page == "forge" and _forge_from_bag:
+		destination = "bag"
+	elif page == "bag" and _bag_from_gear:
+		destination = "gear"
 	if not pending.is_empty():
 		_leaving=destination
 	else:
@@ -224,6 +250,12 @@ func _leave() -> void:
 func _show_page(next: String, answer: Dictionary) -> void:
 	var former := page
 	page=next
+	if next == "forge" and former != "forge":
+		_forge_from_bag = former == "bag"
+	if next == "bag" and former == "forge":
+		if not _picking_item:
+			$Bag.return_from_forge()
+		_picking_item = false
 	if former=="fight" and next!="fight":
 		$Fight.stop()
 		_ticket=""

@@ -1,0 +1,504 @@
+extends Control
+
+signal close_requested()
+signal requested(request: Dictionary)
+
+const Art := preload("res://r02/gear/art.gd")
+const SLOTS := ["Оружие", "Нагрудник", "Перчатки", "Сапоги"]
+const PAGE := 8
+const GOLD := Color("f1c986")
+const LIGHT := Color("f7efde")
+const SOFT := Color("b8ced1")
+
+var _stage := Control.new()
+var _search := LineEdit.new()
+var _slot := OptionButton.new()
+var _quality := OptionButton.new()
+var _fresh := OptionButton.new()
+var _sort := OptionButton.new()
+var _filters := HBoxContainer.new()
+var _scroll := ScrollContainer.new()
+var _list := VBoxContainer.new()
+var _details := RichTextLabel.new()
+var _title: Label
+var _balance: Label
+var _message: Label
+var _total: Label
+var _page_label: Label
+var _back: Button
+var _mode: Button
+var _all: Button
+var _clear: Button
+var _review: Button
+var _forge: Button
+var _prev: Button
+var _next: Button
+var _rows: Dictionary = {}
+var _filtered: Array = []
+var _chosen: Dictionary = {}
+var _offer: Dictionary = {}
+var _selected := ""
+var _page := 0
+var _position := 0
+var _previous_id := ""
+var _scroll_y := 0
+var _pending := false
+var _batch := false
+var _picking := false
+var _changed := false
+
+
+func _ready() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color("0d1b23")
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_stage)
+	_stage.set_anchors_and_offsets_preset(PRESET_CENTER)
+	_stage.offset_left = -640
+	_stage.offset_top = -360
+	_stage.offset_right = 640
+	_stage.offset_bottom = 360
+	_title = _label(_stage, Rect2(36, 16, 580, 50), 32, GOLD)
+	_balance = _label(_stage, Rect2(660, 20, 350, 44), 21, LIGHT)
+	_back = _button(_stage, Rect2(1036, 20, 208, 44), "Назад   Esc", _leave)
+	_place(_stage, _filters, Rect2(36, 84, 1208, 46))
+	_filters.add_theme_constant_override("separation", 12)
+	_search.placeholder_text = "Поиск по названию"
+	_search.clear_button_enabled = true
+	_search.size_flags_horizontal = SIZE_EXPAND_FILL
+	_filters.add_child(_search)
+	_search.text_changed.connect(_filter)
+	_options(_slot, ["Все места"] + SLOTS)
+	_options(_quality, ["Все редкости", "Серые", "Зелёные", "Синие"])
+	_options(_fresh, ["Все вещи", "Новые", "Остальные"])
+	_options(_sort, ["Сначала новые", "По названию", "По редкости", "По заточке", "По металлу"])
+	_place(_stage, _scroll, Rect2(36, 150, 770, 392))
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	_scroll.add_child(_list)
+	_list.size_flags_horizontal = SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 6)
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", _box(Color("172d36"), Color("48636b")))
+	_place(_stage, panel, Rect2(830, 150, 414, 392))
+	_place(panel, _details, Rect2(18, 14, 378, 300))
+	_details.add_theme_font_size_override("normal_font_size", 17)
+	_details.add_theme_color_override("default_color", LIGHT)
+	_details.focus_mode = FOCUS_ALL
+	_forge = _button(panel, Rect2(18, 328, 378, 46), "В кузницу", _open_forge)
+	_prev = _button(_stage, Rect2(36, 556, 58, 42), "‹", _turn.bind(-1))
+	_page_label = _label(_stage, Rect2(108, 556, 242, 42), 17, SOFT)
+	_next = _button(_stage, Rect2(354, 556, 58, 42), "›", _turn.bind(1))
+	_total = _label(_stage, Rect2(440, 556, 804, 42), 19, GOLD)
+	_mode = _button(_stage, Rect2(36, 612, 180, 48), "Разбор", _toggle_mode)
+	_all = _button(_stage, Rect2(230, 612, 318, 48), "Все доступные по фильтру", _select_all)
+	_clear = _button(_stage, Rect2(562, 612, 186, 48), "Снять отметки", _clear_selection)
+	_review = _button(_stage, Rect2(830, 612, 414, 48), "Проверить выбор", _review_selection)
+	_message = _label(_stage, Rect2(36, 668, 1208, 40), 17, SOFT)
+
+
+func _place(parent: Control, child: Control, area: Rect2) -> void:
+	parent.add_child(child)
+	child.position = area.position
+	child.size = area.size
+
+
+func _box(fill: Color, edge: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(5)
+	return style
+
+
+func _label(parent: Control, area: Rect2, points: int, color: Color) -> Label:
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", points)
+	label.add_theme_color_override("font_color", color)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.clip_text = true
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	_place(parent, label, area)
+	return label
+
+
+func _button(parent: Control, area: Rect2, caption: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.add_theme_font_size_override("font_size", 17)
+	button.add_theme_stylebox_override("normal", _box(Color("1d3943"), Color("597780")))
+	button.add_theme_stylebox_override("hover", _box(Color("27505a"), GOLD))
+	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	_place(parent, button, area)
+	button.pressed.connect(action)
+	return button
+
+
+func _options(menu: OptionButton, options: Array) -> void:
+	_filters.add_child(menu)
+	menu.custom_minimum_size.x = 186
+	for caption in options:
+		menu.add_item(caption)
+	menu.item_selected.connect(_filter)
+
+
+func begin(new_only: bool, picking: bool) -> void:
+	_search.clear()
+	_slot.select(0)
+	_quality.select(0)
+	_fresh.select(1 if new_only else 0)
+	_sort.select(0)
+	_chosen.clear()
+	_offer = {}
+	_selected = ""
+	_batch = false
+	_picking = picking
+	_page = 0
+	_position = 0
+	_previous_id = ""
+	_scroll_y = 0
+
+
+func pick_for_forge() -> void:
+	_picking = true
+
+
+func return_from_forge() -> void:
+	_picking = false
+
+
+func present(view: Dictionary) -> void:
+	process_mode = PROCESS_MODE_INHERIT
+	_pending = false
+	var reviewing := not _offer.is_empty()
+	_rows.clear()
+	for row: Dictionary in view.rows:
+		_rows[row.id] = row
+	for id in _chosen.keys():
+		if not _rows.has(id) or not _rows[id].can_salvage:
+			_chosen.erase(id)
+	_offer = view.offer if view.get("offer") is Dictionary else {}
+	_balance.text = "Металл   %s" % view.metal
+	_changed = view.code == "changed"
+	_message.text = view.message
+	if not _offer.is_empty():
+		_page = 0
+		_selected = _offer.ids[0]
+		_message.text = view.message if not view.message.is_empty() else "Проверьте все вещи. После подтверждения они исчезнут из сумки."
+	elif reviewing or not _rows.has(_selected):
+		_selected = _previous_id
+		_page = floori(float(_position) / PAGE)
+	_refresh()
+	if not _offer.is_empty():
+		_back.grab_focus()
+	else:
+		for line in _list.get_children():
+			var inspect: Button = line.get_node("Inspect")
+			if inspect.get_meta("item") == _selected:
+				inspect.grab_focus()
+		if _selected.is_empty():
+			_search.grab_focus()
+		_scroll.set_deferred("scroll_vertical", _scroll_y)
+
+
+func show_error(message: String) -> void:
+	process_mode = PROCESS_MODE_INHERIT
+	_selected = _previous_id
+	_pending = false
+	_offer = {}
+	_page = floori(float(_position) / PAGE)
+	_refresh()
+	_message.text = message
+	_scroll.set_deferred("scroll_vertical", _scroll_y)
+
+
+func _filter(_value: Variant) -> void:
+	_page = 0
+	_scroll_y = 0
+	_selected = ""
+	_message.text = ""
+	_position = 0
+	_refresh()
+
+
+func _rarity(row: Dictionary) -> int:
+	return ["#c6cfd3", "#9ce3b9", "#96caff"].find(row.color) + 1
+
+
+func _matches(row: Dictionary) -> bool:
+	return (_slot.selected == 0 or int(row.slot) == _slot.selected - 1) \
+		and (_quality.selected == 0 or _quality.selected == _rarity(row)) \
+		and (_fresh.selected == 0 or bool(row["new"]) == (_fresh.selected == 1)) \
+		and row.name.to_lower().contains(_search.text.strip_edges().to_lower())
+
+
+func _before(a: Dictionary, b: Dictionary) -> bool:
+	match _sort.selected:
+		0:
+			if a["new"] != b["new"]:
+				return a["new"]
+		1:
+			if a.name != b.name:
+				return a.name.naturalnocasecmp_to(b.name) < 0
+		2:
+			if _rarity(a) != _rarity(b):
+				return _rarity(a) > _rarity(b)
+		3:
+			if a.rank != b.rank:
+				return a.rank.naturalnocasecmp_to(b.rank) > 0
+		4:
+			if a.metal != b.metal:
+				return a.metal > b.metal
+	return a.id.naturalnocasecmp_to(b.id) > 0
+
+
+func _refresh() -> void:
+	_filtered.clear()
+	if _offer.is_empty():
+		for row: Dictionary in _rows.values():
+			if _matches(row):
+				_filtered.append(row)
+		_filtered.sort_custom(_before)
+		# Заточка в кузнице может перенести выбранную вещь на другую страницу.
+		for i in _filtered.size():
+			if _filtered[i].id == _selected:
+				_page = floori(float(i) / PAGE)
+				break
+	else:
+		for id in _offer.ids:
+			_filtered.append(_rows[id])
+	_draw_page()
+
+
+func _turn(step: int) -> void:
+	_page += step
+	if _offer.is_empty():
+		_position = _page * PAGE
+	_selected = ""
+	_draw_page()
+
+
+func _draw_page() -> void:
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	var count := _filtered.size()
+	var pages := maxi(1, ceili(float(count) / PAGE))
+	_page = clampi(_page, 0, pages - 1)
+	_prev.disabled = _page == 0
+	_next.disabled = _page == pages - 1
+	_page_label.text = "Страница %d / %d   ·   %d вещей" % [_page + 1, pages, count]
+	var start := _page * PAGE
+	var end := mini(start + PAGE, count)
+	var visible_ids := {}
+	for i in range(start, end):
+		var row: Dictionary = _filtered[i]
+		visible_ids[row.id] = true
+		_add_row(row)
+	if not visible_ids.has(_selected):
+		var fallback := _position if _offer.is_empty() else start
+		_selected = _filtered[clampi(fallback, start, end - 1)].id if count > 0 else ""
+	_scroll.scroll_vertical = 0
+	_inspect(_selected)
+	_summary()
+
+
+func _add_row(row: Dictionary) -> void:
+	var line := Control.new()
+	line.custom_minimum_size = Vector2(740, 78)
+	_list.add_child(line)
+	var inspect := _button(line, Rect2(0, 0, 546, 78), "", _inspect.bind(row.id))
+	inspect.name = "Inspect"
+	inspect.accessibility_name = "%s %s · %s · №%s" % [row.name, row.rank, row.quality, row.id]
+	inspect.tooltip_text = inspect.accessibility_name
+	inspect.set_meta("item", row.id)
+	inspect.draw.connect(_icon.bind(inspect, row))
+	var color := Color.from_string(row.color, LIGHT)
+	var owner: String = row.owner if not row.owner.is_empty() else "На складе"
+	var title := _label(inspect, Rect2(76, 5, 458, 32), 18, color)
+	title.text = ("%s   %s" % [row.name, row.rank]) + ("   ·   Новая" if row["new"] else "")
+	var caption := _label(inspect, Rect2(76, 37, 458, 32), 15, SOFT)
+	caption.text = "%s · %s · %s" % [row.quality, owner, row.reason if not row.can_salvage else "Металл +%d" % int(row.metal)]
+	if not _offer.is_empty():
+		_label(line, Rect2(562, 8, 180, 62), 17, GOLD).text = "№%s   +%d" % [row.id, int(row.metal)]
+	elif _batch and not _picking:
+		var mark := CheckBox.new()
+		mark.text = "Отмечено" if _chosen.has(row.id) else "Отметить"
+		mark.disabled = not row.can_salvage
+		mark.tooltip_text = row.reason
+		mark.set_pressed_no_signal(_chosen.has(row.id))
+		_place(line, mark, Rect2(562, 10, 178, 58))
+		mark.toggled.connect(_mark.bind(row.id, mark))
+	elif _picking:
+		var choose := _button(line, Rect2(558, 12, 182, 54), "В кузницу", _pick.bind(row.id))
+		choose.disabled = not row.can_forge
+	else:
+		var quick := _button(line, Rect2(558, 12, 182, 54), "Разобрать  +%d" % int(row.metal), _quick.bind(row.id))
+		quick.disabled = not row.can_salvage
+		quick.tooltip_text = row.reason if quick.disabled else "Проверить разбор вещи №%s" % row.id
+		if quick.disabled:
+			quick.text = "Защищено"
+
+
+func _icon(button: Button, row: Dictionary) -> void:
+	Art.new(button).icon(Vector2(38, 39), int(row.slot), row, 26.0)
+
+
+func _inspect(id: String) -> void:
+	_selected = id
+	for line in _list.get_children():
+		var inspect: Button = line.get_node("Inspect")
+		var active: bool = inspect.get_meta("item") == id
+		inspect.add_theme_stylebox_override("normal", _box(Color("28434a") if active else Color("152a33"), GOLD if active else Color("3c5660")))
+	_forge.disabled = id.is_empty() or not _rows[id].can_forge
+	_forge.tooltip_text = "Кузница откроется после первой победы" if not id.is_empty() and _forge.disabled else ""
+	_details.clear()
+	if id.is_empty():
+		_details.add_text("Нет вещей по этому фильтру. Измените поиск или выберите «Все вещи».")
+		return
+	var row: Dictionary = _rows[id]
+	_details.push_color(Color.from_string(row.color, LIGHT))
+	_details.add_text("%s  %s\n" % [row.name, row.rank])
+	_details.pop()
+	_details.scroll_to_line(0)
+	_details.add_text("%s · №%s\n%s · %s\n" % [SLOTS[int(row.slot)], id, row.stat, row.quality])
+	if not row.effect.is_empty():
+		_details.add_text("%s · %s\n" % [row.effect, row.condition])
+	if row.pinned and row.reason != "Закреплено":
+		_details.add_text("Закреплено\n")
+	if not row.can_salvage:
+		_details.add_text(row.reason + "\n")
+	if not row.owner.is_empty():
+		_details.add_text("Владелец — " + row.owner + "\n")
+	else:
+		_details.add_text("\nСравнение с надетым\n")
+		if row.comparison.is_empty():
+			_details.add_text(row.note)
+		for stat in row.comparison:
+			_details.add_text("%s\n%s → %s  (%s)\n" % [stat.label, stat.before, stat.after, stat.delta])
+
+
+func _summary() -> void:
+	var reviewing := not _offer.is_empty()
+	_filters.visible = not reviewing
+	_title.text = "Проверка разбора" if reviewing else ("Кузница · Выбор вещи" if _picking else "Сумка")
+	_back.text = "Отмена   Esc" if reviewing else "Назад   Esc"
+	_forge.visible = not reviewing
+	_mode.visible = not reviewing and not _picking
+	_mode.text = "К просмотру" if _batch else "Разбор"
+	_all.visible = _batch and not reviewing and not _picking
+	_clear.visible = _all.visible
+	_clear.disabled = _chosen.is_empty()
+	_review.visible = reviewing or (_batch and not _picking)
+	_review.position = Vector2(36 if _changed else 830, 82) if reviewing else Vector2(830, 612)
+	_review.disabled = not reviewing and _chosen.is_empty()
+	if reviewing:
+		_total.text = "К разбору   %d   ·   Металл +%d" % [int(_offer.count), int(_offer.metal)]
+		_review.text = "Подтвердить разбор · +%d" % int(_offer.metal)
+		return
+	_review.text = "Проверить выбор"
+	var total := 0
+	var hidden := _chosen.size()
+	for id in _chosen:
+		total += int(_rows[id].metal)
+	for row in _filtered:
+		if _chosen.has(row.id):
+			hidden -= 1
+	_total.text = "Отмечено   %d   ·   Металл +%d   ·   Скрыто фильтром   %d" % [_chosen.size(), total, hidden] if _batch else "Выберите вещь для сравнения"
+
+
+func _toggle_mode() -> void:
+	_batch = not _batch
+	_redraw_here()
+
+
+func _mark(on: bool, id: String, button: CheckBox) -> void:
+	if on:
+		_chosen[id] = true
+	else:
+		_chosen.erase(id)
+	button.text = "Отмечено" if on else "Отметить"
+	_summary()
+
+
+func _select_all() -> void:
+	for row in _filtered:
+		if row.can_salvage:
+			_chosen[row.id] = true
+	_redraw_here()
+
+
+func _clear_selection() -> void:
+	_chosen.clear()
+	_redraw_here()
+
+
+func _redraw_here() -> void:
+	var y := _scroll.scroll_vertical
+	_draw_page()
+	_scroll.set_deferred("scroll_vertical", y)
+
+
+func _remember() -> void:
+	_previous_id = _selected
+	_scroll_y = _scroll.scroll_vertical
+	_position = 0
+	for i in _filtered.size():
+		if _filtered[i].id == _selected:
+			_position = i
+			break
+
+
+func _quick(id: String) -> void:
+	_selected = id
+	_remember()
+	_send({"op":"salvage_preview", "ids":[id]})
+
+
+func _review_selection() -> void:
+	if not _offer.is_empty():
+		_send({"op":"confirm", "key":_offer.key})
+	elif not _chosen.is_empty():
+		_remember()
+		_send({"op":"salvage_preview", "ids":_chosen.keys()})
+
+
+func _pick(id: String) -> void:
+	_selected = id
+	_open_forge()
+
+
+func _open_forge() -> void:
+	if _selected.is_empty() or not _offer.is_empty():
+		return
+	_remember()
+	_send({"op":"forge", "key":_rows[_selected].key})
+
+
+func _leave() -> void:
+	if _pending:
+		return
+	if not _offer.is_empty():
+		_send({"op":"bag"})
+	else:
+		close_requested.emit()
+
+
+func _send(request: Dictionary) -> void:
+	if _pending:
+		return
+	_pending = true
+	process_mode = PROCESS_MODE_DISABLED
+	requested.emit(request)
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or _pending or not event.is_action_pressed("ui_cancel"):
+		return
+	for menu in [_slot, _quality, _fresh, _sort]:
+		if menu.get_popup().visible:
+			return
+	get_viewport().set_input_as_handled()
+	_leave()

@@ -2,6 +2,7 @@ extends Control
 
 signal close_requested()
 signal gear_requested()
+signal bag_requested()
 signal retry_requested()
 
 const Art := preload("res://r02/gear/art.gd")
@@ -31,6 +32,7 @@ func _ready() -> void:
 	_icon.draw.connect(_draw_icon)
 	_back.pressed.connect(_request.bind(close_requested))
 	_retry.pressed.connect(_request.bind(retry_requested))
+	%Bag.pressed.connect(_request.bind(bag_requested))
 	_gear.pressed.connect(_request.bind(gear_requested))
 	%Stats.mouse_filter = MOUSE_FILTER_PASS
 	_scroll.get_v_scroll_bar().focus_mode = FOCUS_NONE
@@ -118,6 +120,9 @@ func _arrange_actions(won: bool) -> void:
 	actions.append(_retry)
 	if _gear.visible:
 		actions.append(_gear)
+	%Bag.visible = %Item.visible
+	if %Bag.visible:
+		actions.append(%Bag)
 	for i in actions.size():
 		var button := actions[i]
 		button.theme_type_variation = &"Primary" if button == _primary else &""

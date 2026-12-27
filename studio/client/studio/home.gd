@@ -48,12 +48,13 @@ func _ready() -> void:
 	_command("begin","Выбрать маршрут",Rect2(64,369,444,62),true)
 	_command("map","Карта",Rect2(371,369,137,62))
 	_buttons.map.hide()
-	_command("gear","Снаряжение",Rect2(64,446,215,56))
-	_command("progress","Развитие",Rect2(293,446,215,56))
-	_command("trial","Тренировка",Rect2(64,515,215,56))
-	_command("journal","Справочник",Rect2(293,515,215,56))
-	_command("saves","Кампании",Rect2(64,586,215,47))
-	_command("receipt","Итог вылазки",Rect2(293,586,215,47))
+	_command("bag","Сумка",Rect2(64,446,444,42))
+	_command("gear","Снаряжение",Rect2(64,496,215,42))
+	_command("progress","Развитие",Rect2(293,496,215,42))
+	_command("trial","Тренировка",Rect2(64,546,215,42))
+	_command("journal","Справочник",Rect2(293,546,215,42))
+	_command("saves","Кампании",Rect2(64,596,215,42))
+	_command("receipt","Итог вылазки",Rect2(293,596,215,42))
 	_buttons.receipt.hide()
 	_info = _label("Готовим кампанию…",Rect2(65,645,475,58),15,MUTED)
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -182,6 +183,9 @@ func _mark(b: Button, op: String) -> void:
 			center.x=b.size.x-32
 			line=PackedVector2Array([Vector2(-6,-8),Vector2(3,0),Vector2(-6,8)])
 			color=Color("4c331c")
+		"bag":
+			line=PackedVector2Array([Vector2(-9,-5),Vector2(-7,10),Vector2(7,10),Vector2(9,-5),Vector2(-9,-5)])
+			b.draw_arc(center+Vector2(0,-5),5,PI,TAU,16,color,1.5,true)
 		"gear":
 			line=PackedVector2Array([Vector2(0,-11),Vector2(10,-7),Vector2(8,3),Vector2(0,12),Vector2(-8,3),Vector2(-10,-7),Vector2(0,-11),Vector2(0,7)])
 		"journal":

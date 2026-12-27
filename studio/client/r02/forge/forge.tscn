@@ -93,10 +93,17 @@ offset_bottom = 69.0
 toggle_mode = true
 text = "Разбор"
 
+[node name="Pick" type="Button" parent="."]
+offset_left = 664.0
+offset_top = 21.0
+offset_right = 878.0
+offset_bottom = 69.0
+text = "Сменить вещь"
+
 [node name="Hint" type="Label" parent="."]
 layout_mode = 1
 anchor_right = 1.0
-offset_left = 670.0
+offset_left = 900.0
 offset_top = 16.0
 offset_right = -32.0
 offset_bottom = 74.0

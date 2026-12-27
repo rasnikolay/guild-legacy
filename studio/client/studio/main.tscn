@@ -14,6 +14,8 @@
 [ext_resource type="PackedScene" path="res://r02/saves/saves.tscn" id="12"]
 [ext_resource type="PackedScene" path="res://r02/map/map.tscn" id="13"]
 
+[ext_resource type="Script" path="res://r02/bag/bag.gd" id="14"]
+
 [node name="Studio" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -33,6 +35,16 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("3")
+
+[node name="Bag" type="Control" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("14")
 
 [node name="Gear" parent="." instance=ExtResource("4")]
 visible = false
