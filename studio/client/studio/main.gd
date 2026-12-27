@@ -207,6 +207,18 @@ func _process(delta: float) -> void:
 	if op == "catch_up" and (not ok or answer.get("page") != "home" or not answer.get("home") is Dictionary):
 		_blocked(answer.get("error", "Не удалось подтвердить расчёт перерыва."))
 		return
+	if not ok and op not in ["settle", "catch_up"] and answer.get("page") == "home" and answer.get("home", {}).get("away_pending", false):
+		# После восстановления профиля допустимы только catch_up и штатный выход.
+		_after_settle = {}
+		_desired_run = {}
+		_leaving = ""
+		_picking_item = false
+		_delayed_error = last_error
+		_show_page("home", answer)
+		_live_dirty = true
+		$Home.message("Восстанавливаем походы после ошибки записи…")
+		_send({"op":"catch_up"})
+		return
 	if op == "settle":
 		_settled(answer)
 		return
