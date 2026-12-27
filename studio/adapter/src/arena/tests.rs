@@ -98,8 +98,7 @@ fn fixture(s: &State, hero_hp: u32, enemies: &[(u32, u32)], shield: u32) -> Aren
         })
         .collect();
     Arena::from_setup(
-        stats(gear, &s.progress),
-        0,
+        Plan::new(0, 1, stats(gear, &s.progress), 17, CLASSIC_RULES).unwrap(),
         Setup { hero_hp, enemies },
         shield,
     )
@@ -411,4 +410,94 @@ fn мастерство_должно_ограничиваться_отдельн
         a.view()["mastery"],
         json!({"basic":3,"power_strike":3,"limit":3})
     );
+}
+
+fn plan(room: u8) -> Plan {
+    let s = state(room);
+    let gear = s.inventory.equipped(FOUNDER).unwrap();
+    Plan::new(0, room, stats(gear, &s.progress), u64::MAX, CLASSIC_RULES).unwrap()
+}
+
+#[test]
+fn разбиение_шагов_не_должно_менять_события_и_итог_зала() {
+    let plan = plan(2);
+    let whole = advance(&plan, plan.start().unwrap(), u64::MAX).unwrap();
+    let mut battle = plan.start().unwrap();
+    let mut events = Vec::new();
+    let mut used = 0;
+    for ticks in [15, 0, 4, 43, 10, 109, 1, 400] {
+        let part = advance(&plan, battle, ticks).unwrap();
+        used += part.used;
+        events.extend(part.events);
+        battle = part.state;
+    }
+    assert_eq!(events, whole.events);
+    assert_eq!(used, whole.used);
+    assert_eq!(battle.report(), whole.result);
+    assert_eq!(battle.view(), whole.state.view());
+}
+
+#[test]
+fn восстановление_замаха_должно_сохранить_события_вплоть_до_последнего_контакта() {
+    let plan = plan(1);
+    let part = advance(&plan, plan.start().unwrap(), 72).unwrap();
+    let encoded = serde_json::to_string(&part.state.checkpoint()).unwrap();
+    let restored = plan
+        .restore(&serde_json::from_str(&encoded).unwrap())
+        .unwrap();
+    let view = restored.view();
+    assert_eq!(view, part.state.view());
+    assert_eq!(view["windups"].as_array().unwrap().len(), 3);
+    assert_eq!(view["windups"][1]["tick"], 68);
+    assert_eq!(view["windups"][1]["contact_tick"], 84);
+    let expected = advance(&plan, part.state, 500).unwrap();
+    let actual = advance(&plan, restored, 500).unwrap();
+    assert_eq!(actual.events, expected.events);
+    assert_eq!(actual.result, expected.result);
+}
+
+#[test]
+fn завершённый_зал_не_должен_повторно_отдать_итог_или_занять_время() {
+    let plan = plan(1);
+    let end = advance(&plan, plan.start().unwrap(), 1000).unwrap();
+    let report = end.result.unwrap();
+    assert_eq!(end.used, report.steps);
+    let restored = plan.restore(&end.state.checkpoint()).unwrap();
+    let next = advance(&plan, restored, 4).unwrap();
+    assert_eq!(next.used, 0);
+    assert!(next.events.is_empty());
+    assert_eq!(next.result, None);
+    assert_eq!(next.state.report(), Some(report));
+}
+
+#[test]
+fn восстановление_не_должно_принимать_чужой_план() {
+    let mut other = plan(1);
+    other.seed = 7;
+    let original = plan(1).start().unwrap();
+    assert!(other.restore(&original.checkpoint()).is_err());
+    assert!(advance(&other, original, 1).is_err());
+}
+
+#[test]
+fn восстановление_не_должно_принимать_шаг_за_границей_зала() {
+    let plan = plan(1);
+    let end = advance(&plan, plan.start().unwrap(), 1000).unwrap();
+    let mut saved = serde_json::to_value(end.state.checkpoint()).unwrap();
+    for tick in [end.used + 1, u64::MAX] {
+        saved["tick"] = tick.into();
+        assert!(
+            plan.restore(&serde_json::from_value(saved.clone()).unwrap())
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn просмотр_и_фон_должны_дать_одинаковые_контакты_и_мастерство() {
+    let plan = plan(1);
+    let background = advance(&plan, plan.start().unwrap(), 1000).unwrap();
+    let mut watched = plan.start().unwrap();
+    assert_eq!(finish(&mut watched, 4), background.events);
+    assert_eq!(watched.report(), background.result);
 }

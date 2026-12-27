@@ -75,6 +75,13 @@ impl Clock {
         event
     }
 
+    pub fn windup(&self) -> Option<Value> {
+        let action = self.pending.as_ref()?;
+        let mut event = action.windup("started");
+        event["tick"] = (action.contact - WINDUP_TICKS).into();
+        Some(event)
+    }
+
     pub fn take_due(&mut self, tick: u64) -> Option<Action> {
         if self.pending.as_ref()?.contact != tick {
             return None;

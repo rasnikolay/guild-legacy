@@ -2,17 +2,20 @@
 //! tick снимка — число выполненных шагов, tick события — номер шага с нуля.
 
 use guild_core::{
-    Encounter, Playback,
     battle::{Enemy, WINDUP_TICKS},
     route::{Setup, encounter},
 };
-use guild_sdk::{Mechanic, Step};
+use guild_sdk::{Mechanic, Simulation, Step};
 use guild_systems::{
     campaign::{ENCOUNTERS, FOUNDER, State},
     stats::{Stats, Target, stats},
 };
 use serde_json::{Value, json};
 
+mod continuation;
+pub use continuation::{
+    Advance, BattleCheckpoint, BattleReport, BattleState, CLASSIC_RULES, Plan, advance,
+};
 mod timeline;
 use timeline::{Action, Clock, HERO, Move};
 
@@ -22,7 +25,7 @@ const COOLDOWN_TICKS: u64 = 180;
 // Пробный предел на один приём в одной встрече. Применение к профилю — у владельца кампании.
 const MASTERY_LIMIT: u32 = 3;
 
-#[derive(Default, Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Default, Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct Uses {
     pub basic: u32,
     pub power_strike: u32,
@@ -38,9 +41,10 @@ impl Uses {
 }
 
 pub struct Arena {
-    encounter: Encounter<Combat>,
+    encounter: Simulation<Combat>,
+    windups: Vec<Value>,
+    plan: Plan,
     visible: Snapshot,
-    route: u8,
     preview: Option<u32>,
 }
 
@@ -60,6 +64,8 @@ struct Snapshot {
     cooldown_until: u64,
     result: Option<(bool, u64)>,
     useful: Uses,
+    blocked: u32,
+    interrupted: u32,
 }
 
 struct Combat {
@@ -74,10 +80,20 @@ impl Arena {
         s.validate()?;
         let point = s.active.ok_or("Нет активной встречи.")?;
         let route = s.trails.current;
-        let mut setup = encounter(point.encounter).ok_or("Неизвестная встреча.")?;
+        let gear = s
+            .inventory
+            .equipped(FOUNDER)
+            .ok_or("Снаряжение недоступно.")?;
+        let stats = stats(gear, &s.progress);
+        Plan::new(route, point.encounter, stats, 17, CLASSIC_RULES)?.start()
+    }
+
+    fn from_plan(plan: Plan) -> Result<Self, String> {
+        let route = plan.route;
+        let mut setup = encounter(plan.room).ok_or("Неизвестная встреча.")?;
         let enemy = |id, hp, damage| Enemy { id, hp, damage };
         // У каждого маршрута свой порядок угроз. Последний зал всегда с одной целью.
-        setup.enemies = match (route, point.encounter) {
+        setup.enemies = match (route, plan.room) {
             (0, _) => setup.enemies,
             (1, 1) => vec![enemy(1, 28, 5), enemy(2, 31, 2)],
             (1, 2) => vec![enemy(1, 37, 3), enemy(2, 29, 4)],
@@ -87,20 +103,16 @@ impl Arena {
             (2, 3) => vec![enemy(1, 104, 4)],
             _ => return Err("Неизвестный маршрут.".into()),
         };
-        let gear = s
-            .inventory
-            .equipped(FOUNDER)
-            .ok_or("Снаряжение недоступно.")?;
-        let stats = stats(gear, &s.progress);
-        let shield = if point.encounter == ENCOUNTERS {
+        let shield = if plan.room == ENCOUNTERS {
             [SHIELD, 32, 48][usize::from(route)]
         } else {
             0
         };
-        Self::from_setup(stats, route, setup, shield)
+        Self::from_setup(plan, setup, shield)
     }
 
-    fn from_setup(stats: Stats, route: u8, setup: Setup, shield: u32) -> Result<Self, String> {
+    fn from_setup(plan: Plan, setup: Setup, shield: u32) -> Result<Self, String> {
+        let stats = plan.stats.clone();
         let hero_max = stats.start_hp(setup.hero_hp);
         if hero_max == 0 || stats.attack() == 0 {
             return Err("Недопустимые параметры героя.".into());
@@ -134,6 +146,8 @@ impl Arena {
             cooldown_until: 0,
             result: None,
             useful: Uses::default(),
+            blocked: 0,
+            interrupted: 0,
         };
         visible.selected = visible.priority().ok_or("Нет живых целей.")?;
         let mut clocks: Vec<_> = visible
@@ -150,9 +164,10 @@ impl Arena {
             next_id: 1,
         };
         Ok(Self {
-            route,
             preview: None,
-            encounter: Encounter::new(combat, 17),
+            encounter: Simulation::new(combat, plan.seed),
+            plan,
+            windups: Vec::new(),
             visible,
         })
     }
@@ -168,7 +183,7 @@ impl Arena {
     pub fn view(&self) -> Value {
         let state = &self.visible;
         let result = self.result();
-        let tick = result.map_or_else(|| self.encounter.next_tick().0, |(_, steps)| steps);
+        let tick = self.tick();
         let remaining = state.cooldown_until.saturating_sub(tick);
         let targets = state
             .targets
@@ -182,8 +197,8 @@ impl Arena {
             .collect();
         let mastery = self.useful_actions().mastery();
         let mut view = json!({
-            "tick": tick, "hero_hp": state.hero.hp, "hero_max": state.hero_max,
-            "route_id":self.route,"location":crate::session::atlas::TITLES[self.route as usize],
+            "tick": tick, "windups": self.windups, "hero_hp": state.hero.hp, "hero_max": state.hero_max,
+            "route_id":self.plan.route,"location":crate::session::atlas::TITLES[self.plan.route as usize],
             "selected": self.preview.unwrap_or(state.selected), "finished": result.is_some(),
             "can_strike": false,
             "auto_strike":true, "cooldown_ticks":remaining,
@@ -219,23 +234,11 @@ impl Arena {
     }
 
     pub fn pulse(&mut self, speed: u8) -> Result<Value, String> {
-        let playback = match speed {
-            0 => Playback::Paused,
-            1 => Playback::Normal,
-            2 => Playback::Double,
-            4 => Playback::Quad,
-            _ => return Err("Недопустимая скорость боя.".into()),
-        };
-        if speed != 0 {
-            self.preview = None;
+        if !matches!(speed, 0 | 1 | 2 | 4) {
+            return Err("Недопустимая скорость боя.".into());
         }
         let mut events = Vec::new();
-        if self.result().is_none() {
-            for (snapshot, batch) in self.encounter.pulse(playback).into_iter().flatten() {
-                self.visible = snapshot;
-                events.extend(batch);
-            }
-        }
+        self.run(u64::from(speed), Some(&mut events));
         let mut view = self.view();
         view["events"] = Value::Array(events);
         Ok(view)
@@ -307,6 +310,7 @@ impl Combat {
                     Move::Counter => {
                         let blocked = u32::from(guard && foe.base.damage > 1);
                         guard &= blocked == 0;
+                        self.state.blocked += blocked;
                         event["blocked"] = blocked.into();
                         self.state.hero.hit(foe.base.damage - blocked)
                     }
@@ -356,6 +360,7 @@ impl Combat {
                     continue;
                 };
                 if let Some(event) = clock.interrupt(tick, reason) {
+                    self.state.interrupted += u32::from(reason == "stagger");
                     events.push(event);
                 }
             }
@@ -380,7 +385,7 @@ impl Combat {
 
 impl Mechanic for Combat {
     type Command = ();
-    type Output = Option<(Snapshot, Vec<Value>)>;
+    type Output = Option<(Snapshot, Vec<Value>, Vec<Value>)>;
 
     fn step(&mut self, step: &mut Step<'_>, _: &[()]) -> Self::Output {
         if self.state.result.is_some() {
@@ -394,7 +399,8 @@ impl Mechanic for Combat {
         for event in &mut events {
             event["tick"] = tick.into();
         }
-        Some((self.state.clone(), events))
+        let windups = self.clocks.iter().filter_map(Clock::windup).collect();
+        Some((self.state.clone(), events, windups))
     }
 }
 

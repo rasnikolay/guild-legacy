@@ -1,0 +1,180 @@
+//! Восстановление только при открытии записи. У правила нет ручных команд:
+//! из проверенных входов и номера шага SDK воспроизводит также состояние RNG.
+use super::*;
+use serde::{Deserialize, Serialize};
+
+pub const CLASSIC_RULES: u8 = 1;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Plan {
+    pub(super) route: u8,
+    pub(super) room: u8,
+    pub(super) stats: Stats,
+    pub(super) seed: u64,
+    pub(super) rules_version: u8,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BattleCheckpoint {
+    route: u8,
+    room: u8,
+    seed: u64,
+    rules_version: u8,
+    attack: u32,
+    health_bonus: u32,
+    basic: [u32; 4],
+    tick: u64,
+}
+
+impl Plan {
+    pub fn new(
+        route: u8,
+        room: u8,
+        stats: Stats,
+        seed: u64,
+        rules_version: u8,
+    ) -> Result<Self, String> {
+        if rules_version != CLASSIC_RULES
+            || route > 2
+            || !(1..=ENCOUNTERS).contains(&room)
+            || stats.attack() == 0
+        {
+            return Err("Неизвестные правила или параметры встречи.".into());
+        }
+        Ok(Self {
+            route,
+            room,
+            stats,
+            seed,
+            rules_version,
+        })
+    }
+
+    pub fn start(&self) -> Result<BattleState, String> {
+        Arena::from_plan(self.clone())
+    }
+
+    fn checkpoint(&self, tick: u64) -> BattleCheckpoint {
+        BattleCheckpoint {
+            route: self.route,
+            room: self.room,
+            seed: self.seed,
+            rules_version: self.rules_version,
+            attack: self.stats.attack(),
+            health_bonus: self.stats.health_bonus(),
+            basic: [
+                self.stats.basic(1, false),
+                self.stats.basic(1, true),
+                self.stats.basic(2, false),
+                self.stats.basic(2, true),
+            ],
+            tick,
+        }
+    }
+
+    pub fn restore(&self, saved: &BattleCheckpoint) -> Result<BattleState, String> {
+        // Даже наименьшая атака снимает хотя бы единицу за 60 шагов.
+        // Не доверяем номеру шага из файла и не выделяем память под историю.
+        let mut state = self.start()?;
+        let health: u64 = state
+            .visible
+            .targets
+            .iter()
+            .map(|f| u64::from(f.base.hp))
+            .sum();
+        if self.checkpoint(saved.tick) != *saved
+            || saved.tick > health * (WINDUP_TICKS + RECOVERY_TICKS)
+        {
+            return Err("Точка боя несовместима с планом.".into());
+        }
+        state.run(saved.tick, None);
+        if state.tick() != saved.tick {
+            return Err("Точка боя находится за границей встречи.".into());
+        }
+        Ok(state)
+    }
+}
+
+pub type BattleState = Arena;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub struct BattleReport {
+    pub won: bool,
+    pub steps: u64,
+    pub hero_hp: u32,
+    pub damage_taken: u32,
+    pub blocked: u32,
+    pub interrupted: u32,
+    pub useful: Uses,
+    pub mastery: Uses,
+}
+
+pub struct Advance {
+    pub used: u64,
+    pub state: BattleState,
+    pub events: Vec<Value>,
+    pub result: Option<BattleReport>,
+}
+
+impl Arena {
+    pub fn checkpoint(&self) -> BattleCheckpoint {
+        self.plan.checkpoint(self.tick())
+    }
+
+    pub fn tick(&self) -> u64 {
+        self.encounter.next_tick().0
+    }
+
+    pub fn report(&self) -> Option<BattleReport> {
+        let (won, steps) = self.result()?;
+        let s = &self.visible;
+        Some(BattleReport {
+            won,
+            steps,
+            hero_hp: s.hero.hp,
+            damage_taken: s.hero_max - s.hero.hp,
+            blocked: s.blocked,
+            interrupted: s.interrupted,
+            useful: s.useful,
+            mastery: s.useful.mastery(),
+        })
+    }
+
+    pub(super) fn run(&mut self, ticks: u64, mut events: Option<&mut Vec<Value>>) -> u64 {
+        let before = self.tick();
+        if ticks != 0 {
+            self.preview = None;
+        }
+        for _ in 0..ticks {
+            if self.result().is_some() {
+                break;
+            }
+            if let Some((snapshot, batch, windups)) = self.encounter.advance(&[]) {
+                self.visible = snapshot;
+                self.windups = windups;
+                if let Some(out) = events.as_mut() {
+                    out.extend(batch);
+                }
+            }
+        }
+        self.tick() - before
+    }
+}
+
+/// Останавливается сразу после последнего шага зала. Неиспользованное время
+/// и запись награды принадлежат планировщику похода.
+pub fn advance(plan: &Plan, mut state: BattleState, ticks: u64) -> Result<Advance, String> {
+    if plan != &state.plan {
+        return Err("План этой встречи изменился.".into());
+    }
+    let mut events = Vec::new();
+    let used = state.run(ticks, Some(&mut events));
+    let result = if used == 0 { None } else { state.report() };
+    Ok(Advance {
+        used,
+        state,
+        events,
+        result,
+    })
+}
