@@ -59,7 +59,8 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	if not _valid_view(view, []):
 		_fail(str(view.get("error", INVALID_VIEW)))
 		return
-	var crossing := _phase == Phase.WAITING and room == _room + 1
+	# При подключении к начатой встрече Field.start восстановит замахи из windups.
+	var crossing := _phase == Phase.WAITING and room == _room + 1 and int(view.tick) == 0
 	_bridge = bridge
 	_phase = Phase.CROSSING if crossing else Phase.ACTIVE
 	_room = room
@@ -196,7 +197,7 @@ func _valid_view(view: Dictionary, previous: Array) -> bool:
 		return false
 	if not view.get("finished") is bool:
 		return false
-	if not view.get("targets") is Array or view.targets.size() not in [1, 2]:
+	if not view.get("targets") is Array or view.targets.is_empty() or view.targets.size() > 5:
 		return false
 	if not previous.is_empty() and previous.size() != view.targets.size():
 		return false
@@ -211,6 +212,16 @@ func _valid_view(view: Dictionary, previous: Array) -> bool:
 		if id <= 0 or id in ids or (not previous.is_empty() and id != int(previous[i].id)):
 			return false
 		ids.append(id)
+	if previous.is_empty():
+		if not view.get("windups", []) is Array:
+			return false
+		for motion in view.get("windups", []):
+			if not motion is Dictionary or motion.get("kind") != "started":
+				return false
+			if not _numbers(motion, ["tick", "contact_tick", "target_id", "actor_id", "action_id"]):
+				return false
+			if int(motion.target_id) not in ids or int(motion.tick) > int(view.tick):
+				return false
 	if not view.get("events", []) is Array:
 		return false
 	for event in view.get("events", []):

@@ -22,6 +22,8 @@ const TICKS_PER_SECOND := 60
 @onready var _time: Label = $Bottom/Action/Time
 @onready var _charge: ProgressBar = $Bottom/Action/Charge
 
+var _group: Array = []
+var _focus_id := 0
 var _finished := false
 var _tenths := 0
 
@@ -110,9 +112,13 @@ func cooldown(ticks: int, total: int) -> void:
 
 
 func _present_targets(targets: Array, selected: int) -> void:
+	if targets.size() > 2 or not _group.is_empty():
+		_group = targets if targets.size() > 2 else []
+		_focus_id = selected
+		queue_redraw()
 	for i in _targets.size():
 		var panel := _targets[i]
-		panel.visible = i < targets.size()
+		panel.visible = _group.is_empty() and i < targets.size()
 		if not panel.visible:
 			continue
 		var target: Dictionary = targets[i]
@@ -121,9 +127,34 @@ func _present_targets(targets: Array, selected: int) -> void:
 		_vitals[i].present(target.name, target.hp, target.max_hp, marked)
 
 
+func _draw_group() -> void:
+	# Левая часть нижней панели до x=584. Правая остаётся для статуса и умения.
+	var font := get_theme_default_font()
+	var pitch := 560.0 / _group.size()
+	var width := pitch - 10.0
+	for i in _group.size():
+		var target: Dictionary = _group[i]
+		var at := Vector2(28.0 + pitch * i, $Bottom.position.y + 16)
+		var hp := int(target.hp)
+		var capacity := maxi(1, int(target.max_hp))
+		var marked := int(target.id) == _focus_id and hp > 0
+		var tint := GOLD if marked else Color("e1e9e9") if hp > 0 else Color("85959a")
+		draw_rect(Rect2(at, Vector2(width, 70)), Color("19303a") if hp > 0 else Color("111d23"))
+		if marked:
+			draw_rect(Rect2(at, Vector2(width, 70)), GOLD, false, 2)
+		draw_string(font, at + Vector2(0, 22), target.name, HORIZONTAL_ALIGNMENT_CENTER, width, 16, tint)
+		draw_string(font, at + Vector2(0, 44), "%d / %d" % [hp, capacity], HORIZONTAL_ALIGNMENT_CENTER, width, 16, tint)
+		var track := Rect2(at + Vector2(8, 53), Vector2(width - 16, 8))
+		draw_rect(track, Color("08151c"))
+		track.size.x *= clampf(float(hp) / capacity, 0.0, 1.0)
+		draw_rect(track, Color("da7258"))
+
+
 func _draw() -> void:
 	draw_rect($Top.get_rect(), SLATE)
 	draw_rect($Bottom.get_rect(), SLATE)
+	if not _group.is_empty():
+		_draw_group()
 	for y: float in [$Top.size.y - 2, $Bottom.position.y + 1]:
 		draw_line(Vector2(0, y), Vector2(size.x, y), BRASS)
 		for x: float in [22.0, size.x - 22.0]:
