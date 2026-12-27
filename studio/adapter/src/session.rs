@@ -19,6 +19,7 @@ mod automatic;
 mod bag;
 pub(crate) mod bonus;
 mod company;
+mod focus;
 pub(crate) mod orders;
 mod outfits;
 mod personal;
@@ -103,6 +104,9 @@ enum Request {
         key: String,
     },
     CancelReforge,
+    SetFocus {
+        id: String,
+    },
     SkillPreview {
         key: String,
     },
@@ -411,6 +415,7 @@ impl Session {
                 self.development("Набор обновлён.")
             }
             Progress => self.development(""),
+            SetFocus { id } if self.page == Page::Progress => self.set_focus(&id),
             SkillPreview { key } if matches!(self.page, Page::Progress | Page::Forge) => {
                 self.skill_preview(key)
             }
@@ -775,6 +780,8 @@ impl Session {
         self.open_page(Page::Progress)?;
         let mut view = progress::view_for(&self.state, self.selected_hero, &self.prefix)?;
         self.add_skills(&mut view)?;
+        focus::attach(&self.state, self.selected_hero, &self.prefix, &mut view)?;
+        view["focus_enabled"] = true.into();
         view["support_enabled"] = crate::company::support::ENABLED.into();
         view["targets_enabled"] = true.into();
         view["specialties_enabled"] = crate::company::specialties::ENABLED.into();

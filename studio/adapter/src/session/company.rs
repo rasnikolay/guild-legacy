@@ -28,6 +28,7 @@ impl Session {
             &self.prefix,
         )?;
         view["company"]["slots"] = super::views::slots(s);
+        super::focus::attach(&self.state, self.selected_hero, "", &mut view)?;
         Ok(self.reply("map", view))
     }
 

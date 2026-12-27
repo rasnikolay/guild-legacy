@@ -388,6 +388,7 @@ impl Session {
             .as_str()
             .and_then(|id| id.parse().ok())
             .and_then(guild_systems::ids::ItemId::new);
+        super::focus::attach(&self.state, self.selected_hero, "", &mut view)?;
         Ok(self.reply("receipt", view))
     }
     pub(super) fn tempo(&mut self, playback: Playback) -> Result<Value, String> {

@@ -237,6 +237,8 @@ struct Body {
     bonuses: Vec<crate::session::bonus::Saved>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     decisions: Vec<decisions::Saved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    focus_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -604,6 +606,7 @@ impl Body {
             support: crate::company::support::capture(&state.skills),
             support_runs: support_runs(state),
             decisions: decisions::capture(state)?,
+            focus_id: state.trails.company.focus.map(|r| r.id().to_owned()),
             bonuses: crate::session::bonus::capture(state)?,
             contracts: crate::session::orders::capture(state)?,
             workshop: {
@@ -789,6 +792,10 @@ impl Body {
         for (n, facts) in self.decisions {
             decisions::record(&mut state, n, &facts)?;
         }
+        state.trails.company.focus = self
+            .focus_id
+            .map(|id| guild_systems::skills::focus::Research::parse(&id).ok_or(INVALID))
+            .transpose()?;
         state.validate_in(catalogue)?;
         Ok(state)
     }
@@ -850,6 +857,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || !envelope.body.contracts.is_empty()
             || !envelope.body.bonuses.is_empty()
             || !envelope.body.decisions.is_empty()
+            || envelope.body.focus_id.is_some()
             || envelope.body.support.is_some()
             || !envelope.body.support_runs.is_empty()
             || !envelope.body.healing.is_empty()

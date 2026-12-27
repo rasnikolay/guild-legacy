@@ -39,6 +39,7 @@ pub struct Company {
     // Версионные этапы принадлежат адаптеру. Кампания управляет сроком
     // хранения по номеру попытки и не зависит от устройства боевой арены.
     pub contracts: BTreeMap<u64, Vec<u8>>,
+    pub focus: Option<crate::skills::focus::Research>,
     pub workshop: crate::forge::workshop::Workshop,
     pub preset: Option<company::preset::Plan>,
     pub decisions: BTreeMap<u64, Vec<u8>>,
@@ -100,6 +101,14 @@ impl State {
 
     pub(super) fn validate_company(&self) -> Result<(), &'static str> {
         let roster = self.roster()?;
+        if self
+            .trails
+            .company
+            .focus
+            .is_some_and(|r| r.selected(&self.skills))
+        {
+            return Err(BAD);
+        }
         if !self.trails.company.workshop.unlocked() && self.inventory.items().any(|i| i.reforged())
         {
             return Err(BAD);

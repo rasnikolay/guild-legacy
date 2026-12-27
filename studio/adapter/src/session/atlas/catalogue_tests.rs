@@ -811,3 +811,47 @@ mod decisions {
         }
     }
 }
+
+mod research {
+    use super::*;
+    use crate::session::focus;
+    use guild_systems::{
+        skills::{Plan, focus::Research},
+        treasury::Amount,
+    };
+
+    #[test]
+    fn выбор_должен_пережить_потерю_ответа_и_сниматься_только_после_покупки() {
+        let mut s = win(send(&start(), 0, 0, false), 30);
+        let before = copy(&s);
+        let next = focus::pin(s.clone(), "training").unwrap().unwrap();
+        recover_write(&mut s, &next, before);
+        assert!(s.trails.company.focus.is_none());
+        recover_write(&mut s, &next, copy(&next));
+        assert_eq!(s.trails.company.focus, Some(Research::Training));
+        assert!(focus::pin(s.clone(), "training").unwrap().is_none());
+        let plan = Plan::new(&s, &s.skills, FOUNDER, Research::Training.action()).unwrap();
+        let cmd = Command::Skill(Box::new(plan));
+        let bought = copy(&step(&s, cmd.clone()));
+        assert!(bought.skills.training && bought.trails.company.focus.is_none());
+        assert!(bought.apply(bought.revision, cmd).is_err());
+    }
+    #[test]
+    fn просмотр_должен_пересчитать_нехватку_после_расхода() {
+        let mut s = focus::pin(win(send(&start(), 0, 0, false), 30), "training")
+            .unwrap()
+            .unwrap();
+        let mut v = serde_json::json!({});
+        focus::attach(&s, FOUNDER, "p", &mut v).unwrap();
+        assert_eq!(v["focus"]["funded"], true);
+        assert!(!v["focus"]["key"].as_str().unwrap().is_empty());
+        s.treasury = s.treasury.pay(Amount { gold: 3, metal: 2 }).unwrap();
+        focus::attach(&copy(&s), FOUNDER, "", &mut v).unwrap();
+        assert_eq!(
+            Research::Training.status(&s).missing,
+            Amount { gold: 3, metal: 2 }
+        );
+        assert_eq!(v["focus"]["funded"], false);
+        assert!(v["focus"]["key"].as_str().unwrap_or("").is_empty());
+    }
+}

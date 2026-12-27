@@ -579,6 +579,14 @@ impl State {
                 next.finish(point, won, steps, catalogue, None, settle)?
             }
         }
+        if next
+            .trails
+            .company
+            .focus
+            .is_some_and(|r| r.selected(&next.skills))
+        {
+            next.trails.company.focus = None;
+        }
         next.revision = revision.checked_add(1).ok_or(Error::Overflow)?;
         next.check_remaining_writes()?;
         next.validate_in(catalogue).map_err(Error::Invalid)?;
