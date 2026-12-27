@@ -1,5 +1,6 @@
 extends Control
 
+signal skill_requested(request: Dictionary)
 signal close_requested
 signal pick_requested()
 signal confirm_requested(token: String)
@@ -32,9 +33,21 @@ var _pending_token := ""
 var _sent: Dictionary
 var _reason := ""
 var _effect: Tween
+var _specialties := preload("res://r02/forge/specialties.gd").new()
+var _configure := Button.new()
 
 
 func _ready() -> void:
+	add_child(_configure)
+	_configure.position = Vector2(900, 21)
+	_configure.size = Vector2(348, 48)
+	_configure.text = "Специализация наборов"
+	_style_button(_configure, false)
+	_configure.pressed.connect(func(): _specialties.present(_view, true))
+	_specialties.hide()
+	add_child(_specialties)
+	_specialties.requested.connect(skill_requested.emit)
+	_specialties.closed.connect(_configure.grab_focus)
 	_canvas.draw.connect(_draw_item)
 	_sharpen.icon = Art.material("sharpen")
 	_salvage.icon = Art.material("salvage")
@@ -62,6 +75,7 @@ func current_mode() -> String:
 func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
+	var previous_mode := _mode
 	var success: bool = _state == State.WAITING and view.get("confirmed_token") == _pending_token
 	# После _render в _offer уже будет другая цена и другая ступень.
 	var completed_summary: String = _offer["summary"] if success and _mode == SHARPEN else ""
@@ -72,6 +86,8 @@ func present(view: Dictionary) -> void:
 		show_error("Не удалось прочитать сведения о вещи.")
 		return
 	_mode = SALVAGE if view.get("mode") == SALVAGE else SHARPEN
+	if _specialties.visible:
+		_mode = previous_mode
 	_item.scroll_vertical = 0
 	var message: String = _view.get("message", "")
 	var sharpened := not completed_summary.is_empty() and _mode == SHARPEN
@@ -85,7 +101,14 @@ func present(view: Dictionary) -> void:
 		_status(message, Details.MUTED)
 
 
+	if _specialties.visible:
+		_specialties.present(_view, false)
+
+
 func show_error(text: String) -> void:
+	if _specialties.visible:
+		_specialties.show_error(text)
+		return
 	if not is_node_ready():
 		await ready
 	_reset()
@@ -200,6 +223,9 @@ func _buttons() -> void:
 		tab.disabled = not browsing
 		tab.add_theme_color_override(&"font_disabled_color",
 			Details.GOLD if tab.button_pressed else Color("#899a9e"))
+	_configure.visible = _view.get("specialties_enabled", false) and _view.get("specializations", []).size() == 2
+	_configure.disabled = not browsing
+	$Hint.visible = not _configure.visible
 	$Pick.disabled = not browsing
 	_back.text = "Отмена" if reviewing else "Назад"
 	_back.disabled = _state == State.CLOSING
@@ -258,6 +284,8 @@ func _go_back() -> void:
 
 
 func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_specialties.hide()
 	_stop_effect()
 	if is_visible_in_tree():
 		_focus(_back)
@@ -273,6 +301,11 @@ func _focus(button: Button) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
+		return
+	if _specialties.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_specialties.leave()
 		return
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus != null and not is_ancestor_of(focus):
@@ -297,6 +330,8 @@ func _input(event: InputEvent) -> void:
 	var buttons: Array[Button] = [_back]
 	if _state == State.BROWSE:
 		buttons.append_array([_sharpen, _salvage, $Pick])
+		if _configure.visible:
+			buttons.append(_configure)
 		if not _review.disabled:
 			buttons.append(_review)
 	elif _state == State.REVIEW:

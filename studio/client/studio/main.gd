@@ -81,6 +81,7 @@ func _ready() -> void:
 		$Gear.connect("unequip_requested",_by_key.bind("unequip"))
 	if $Gear.has_signal("trial_requested"):
 		$Gear.connect("trial_requested",_by_key.bind("trial"))
+	$Forge.skill_requested.connect(_send)
 	$Forge.confirm_requested.connect(_by_key.bind("confirm"))
 	$Progress.skill_requested.connect(_send)
 	$Progress.travel.connect(_skill_travel)

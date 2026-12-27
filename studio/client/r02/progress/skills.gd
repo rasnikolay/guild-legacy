@@ -8,8 +8,8 @@ const HeroPicker := preload("res://r02/hero_picker.gd")
 const Marks := preload("res://r02/insignia/marks.gd")
 const ORDER := ["training", "guild_drill", "watch", "breach", "sweep", "brace_hit", "cover", "sunder",
 	"momentum", "vigor", "formation_guard", "focus", "assault", "defense", "warden", "breaker"]
-const CATEGORIES := ["guild", "secondary", "passive", "branch"]
-const GROUPS := ["Гильдия", "Приём", "Пассивное", "Ветвь"]
+const CATEGORIES := ["guild", "secondary", "passive", "branch", "study"]
+const GROUPS := ["Гильдия", "Приём", "Пассивное", "Ветвь", "Наука"]
 const BRANCHES := {"sweep":"Натиск", "brace_hit":"Оборона", "cover":"Страж", "sunder":"Пробойник"}
 const GOLD := Color("#ffda99")
 const PALE := Color("#cee2e7")
@@ -54,9 +54,9 @@ func _ready() -> void:
 	_arrows.append(_button("‹", Rect2(40, 84, 40, 46), _turn.bind(-1)))
 	_arrows.append(_button("›", Rect2(574, 84, 40, 46), _turn.bind(1)))
 	for i in GROUPS.size():
-		var tab := _button(GROUPS[i], Rect2(85 + i * 122, 84, 118, 46), _open.bind(i))
+		var tab := _button(GROUPS[i], Rect2(85 + i * 97, 84, 94, 46), _open.bind(i))
 		tab.toggle_mode = true
-		tab.add_theme_font_size_override("font_size", 16)
+		tab.add_theme_font_size_override("font_size", 15)
 		_tabs.append(tab)
 	for i in 4:
 		var button := _button("", Rect2(40 + i % 2 * 290, 142 + (i >> 1) * 66, 284, 58), _choose.bind(i))
@@ -124,8 +124,17 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	for category in CATEGORIES:
 		_groups[category] = []
 	for action in view.skills.actions:
+		var index := ORDER.find(action.id)
+		var category: String
+		if action.id in ["rescue_study", "finish_study", "joint_study"]:
+			if not view.get("specialties_enabled", false):
+				continue
+			category = "study"
+		elif index >= 0:
+			category = action.get("category", CATEGORIES[index >> 2])
+		else:
+			continue
 		_actions[action.id] = action
-		var category: String = action.get("category", CATEGORIES[ORDER.find(action.id) >> 2])
 		_groups[category].append(action.id)
 	selected = target if _actions.has(target) else "training"
 	_offer = view.skill_offer if view.get("skill_offer") is Dictionary else {}
@@ -138,6 +147,8 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 			var preset: Dictionary = sets[i]
 			lines.append("%d · %s" % [i + 1, preset.name])
 			lines.append(preset.skills)
+			if view.get("specialties_enabled", false):
+				lines.append(preset.get("specialization", ""))
 			for item in preset.items:
 				lines.append(item)
 		_comparisons[i].text = "\n".join(lines)
@@ -156,6 +167,7 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 func _render(message: String) -> void:
 	var reviewing := not _offer.is_empty()
 	for i in _tabs.size():
+		_tabs[i].visible = not _groups[CATEGORIES[i]].is_empty()
 		_tabs[i].set_pressed_no_signal(_category == i)
 		_tabs[i].disabled = reviewing or _pending
 	for arrow in _arrows:
@@ -210,7 +222,11 @@ func _group_of(id: String) -> int:
 
 
 func _turn(step: int) -> void:
-	_open(posmod(_category + step, CATEGORIES.size()))
+	for distance in range(1, CATEGORIES.size() + 1):
+		var next := posmod(_category + step * distance, CATEGORIES.size())
+		if not _groups[CATEGORIES[next]].is_empty():
+			_open(next)
+			return
 
 
 func _open(index: int) -> void:
