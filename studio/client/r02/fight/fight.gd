@@ -3,7 +3,6 @@ extends Control
 signal close_requested()
 signal finish_requested()
 signal mute_changed(muted: bool)
-signal auto_changed(enabled: bool)
 signal paused_changed(paused: bool)
 signal tempo_requested(run: Dictionary)
 signal step()
@@ -32,7 +31,6 @@ var _last_step_ms := -STEP_GAP_MS
 var _view: Dictionary
 var _location: String
 var _message: String
-var _queued_target := 0
 var _speed := 1
 var _resume := 1
 var _run_id := ""
@@ -40,15 +38,11 @@ var _saving := false
 var _entry_rate := -1
 var _entry_paused := false
 var _remaining := 0
-var auto_strike := true
 var balance: Dictionary = {}
 
 
 func _ready() -> void:
 	_hud.speed_requested.connect(_set_speed)
-	_hud.target_requested.connect(_select)
-	_hud.strike_requested.connect(_strike)
-	_hud.auto_requested.connect(_set_auto)
 	_back.pressed.connect(_leave)
 	_mute.toggled.connect(_set_muted)
 	visibility_changed.connect(_sync_activity)
@@ -56,8 +50,7 @@ func _ready() -> void:
 
 
 func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, muted: bool) -> void:
-	if (not is_instance_valid(bridge) or not bridge.has_method(&"pulse")
-			or not bridge.has_method(&"select") or not bridge.has_method(&"strike")):
+	if not is_instance_valid(bridge) or not bridge.has_method(&"pulse"):
 		_fail("Бой недоступен.")
 		return
 	if room not in [1, 2, 3] or not equipment.has_all(["wide", "chest", "gloves", "boots"]):
@@ -68,18 +61,13 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 		return
 	var crossing := _phase == Phase.WAITING and room == _room + 1
 	_bridge = bridge
-	if _bridge.has_method(&"set_auto") and not _bridge.call(&"set_auto", auto_strike):
-		_fail("Не удалось настроить умение.")
-		return
 	_phase = Phase.CROSSING if crossing else Phase.ACTIVE
 	_room = room
 	_cross_steps = 0
 	_remaining = 0
 	_view = view
-	_view.auto_strike = auto_strike
 	_location = "%s  ·  %d / 3" % [view.get("location", "Каменные своды"), room]
 	_message = ""
-	_queued_target = 0
 	var run: Dictionary = view.get("run", {})
 	_run_id = run.get("id", "")
 	var rate := int(run.get("speed", _resume))
@@ -116,7 +104,6 @@ func stop() -> void:
 	_remaining = 0
 	_last_step_ms = -STEP_GAP_MS
 	_view = {}
-	_queued_target = 0
 	_resume = 1
 	_run_id = ""
 	_saving = false
@@ -191,13 +178,8 @@ func _pulse(rate: int) -> void:
 	_field.present(view)
 	# Обратный отсчёт следует за боевыми шагами, включая ускорение.
 	if rate != 0 and not view.finished and view.get("events", []).is_empty():
-		var changed: bool = view.can_strike != _view.can_strike
 		_view = view
-		if changed:
-			_message = ""
-			_show_hud()
-		else:
-			_hud.cooldown(int(view.get("cooldown_ticks", 0)), int(view.get("cooldown_total", 0)))
+		_hud.cooldown(int(view.get("cooldown_ticks", 0)), int(view.get("cooldown_total", 0)))
 		return
 	_present(view)
 
@@ -205,7 +187,7 @@ func _pulse(rate: int) -> void:
 func _valid_view(view: Dictionary, previous: Array) -> bool:
 	if not _numbers(view, ["tick", "hero_hp", "hero_max", "selected"]):
 		return false
-	if not view.get("finished") is bool or not view.get("can_strike") is bool:
+	if not view.get("finished") is bool:
 		return false
 	if not view.get("targets") is Array or view.targets.size() not in [1, 2]:
 		return false
@@ -227,7 +209,7 @@ func _valid_view(view: Dictionary, previous: Array) -> bool:
 	for event in view.get("events", []):
 		if not event is Dictionary or not event.has("kind"):
 			return false
-		if event.kind in ["started", "contact", "queued"]:
+		if event.kind in ["started", "contact", "interrupted"]:
 			if not _numbers(event, ["target_id", "tick"]) or int(event.target_id) not in ids:
 				return false
 			if not event.get("attack") is String:
@@ -243,29 +225,17 @@ func _numbers(data: Dictionary, keys: Array) -> bool:
 
 
 func _present(view: Dictionary) -> void:
-	if view.can_strike and not _view.get("can_strike", false):
-		_message = ""
 	_view = view
 	for event: Dictionary in view.get("events", []):
 		_sound.play_event(event)
-		match event.kind:
-			"queued":
-				_queued_target = int(event.target_id)
-			"rejected":
-				if event.get("attack") == "power_strike":
-					_queued_target = 0
-				var unavailable: bool = event.get("reason") == "target_unavailable"
-				_message = "Цель недоступна" if unavailable else "Удар недоступен"
-			"started":
-				if event.attack == "power_strike":
-					_queued_target = 0
-					_message = "Усиленный удар!"
-			"contact":
-				if event.attack == "power_strike":
-					_message = "Усиленный удар использован"
+		if event.kind == "started" and event.attack == "power_strike":
+			_message = "Усиленный удар по группе" if event.get("victim_ids", []).size() > 1 else "Усиленный удар"
+		elif event.kind == "interrupted":
+			_message = "Атака прервана"
+		elif event.kind == "started" and event.attack == "basic":
+			_message = ""
 	if view.finished:
 		_phase = Phase.SETTLING
-		_queued_target = 0
 		_remaining = FALL_TICKS
 		_message = "Сохраняем результат…"
 		_sync_activity()
@@ -291,28 +261,14 @@ func _show_hud() -> void:
 		"message": "Цели следующего зала" if crossing and _message.is_empty() else _message,
 		"hp": int(_view.hero_hp), "max_hp": int(_view.hero_max),
 		"targets": targets, "selected": int(_view.selected),
-		"queued_target": _queued_target,
-		"can_strike": _view.can_strike, "finished": _view.finished,
+		"finished": _view.finished,
 		"cooldown_ticks": int(_view.get("cooldown_ticks", 0)),
 		"cooldown_total": int(_view.get("cooldown_total", 0)),
 	}
-	if _bridge.has_method(&"set_auto"):
-		panel.auto_strike = auto_strike
 	if balance.has_all(["gold", "metal"]):
 		panel.gold = str(balance.gold)
 		panel.metal = str(balance.metal)
 	_hud.present(panel)
-
-
-func _set_auto(enabled: bool) -> void:
-	if _saving or not _controls_enabled() or not _connected():
-		return
-	if _bridge.call(&"set_auto", enabled):
-		auto_strike = enabled
-		_view.auto_strike = enabled
-		auto_changed.emit(enabled)
-		_message = "Авто включено" if enabled else "Ручное управление"
-	_show_hud()
 
 
 func _controls_enabled() -> bool:
@@ -324,28 +280,6 @@ func _connected() -> bool:
 		return true
 	_fail(INVALID_VIEW)
 	return false
-
-
-func _select(id: int) -> void:
-	if _saving or not _controls_enabled() or id == int(_view.selected) or not _connected():
-		return
-	if _bridge.call(&"select", id):
-		_pulse(0)
-	else:
-		_message = "Цель недоступна"
-		_show_hud()
-
-
-func _strike() -> void:
-	if _saving or not _controls_enabled() or _queued_target != 0 or not _view.can_strike or not _connected():
-		return
-	if _bridge.call(&"strike"):
-		# На паузе событие queued придёт только после возобновления боя.
-		_queued_target = int(_view.selected)
-		_pulse(0)
-	else:
-		_message = "Удар недоступен"
-		_show_hud()
 
 
 func _set_speed(value: int) -> void:
@@ -437,16 +371,6 @@ func _input(event: InputEvent) -> void:
 	if rate >= 0:
 		_set_speed(_resume if rate == 0 and _speed == 0 else rate)
 		get_viewport().set_input_as_handled()
-
-
-func _gui_input(event: InputEvent) -> void:
-	if not _controls_enabled() or not event is InputEventMouseButton:
-		return
-	if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var id: int = _field.target_at(event.position)
-		if id != 0:
-			accept_event()
-			_select(id)
 
 
 func _leave() -> void:

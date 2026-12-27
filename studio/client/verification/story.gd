@@ -125,16 +125,11 @@ func _run() -> void:
 		if not await _page("fight"): return
 		var tick: int=fight._view.tick
 		if not _check(tick==0 and fight._speed==0,"Пауза при входе должна опередить первый шаг"): return
-		if fight.auto_strike:
-			_press(fight._hud._auto)
-		if not _check(not fight.auto_strike, "Не включён ручной режим"): return
 		if not _check(hero._blade_trim!=Vector2.ZERO and hero._blade_trim==fight._field._hero._model._blade_trim,
 				"В бою показан другой предмет"): return
 		await _picture("paused")
 		await physics_frame
 		if not _check(fight._speed==0 and tick==int(fight._view.tick),"Пауза двигает бой"): return
-		_press(fight._hud._action)
-		if not _check(not fight._view.can_strike,"Усиленный удар не принят"): return
 		_tap(KEY_4)
 		if not _check(fight._speed==4,"Скорость не переключена"): return
 		var pause_sent := false
@@ -149,23 +144,9 @@ func _run() -> void:
 				break
 		if not _check(pause_sent and fight._speed==0 and fight._cross_steps==0,
 				"Пауза при записи должна остановить начало перехода"): return
-		if not _check(fight._hud._targets[1].is_visible_in_tree() and not fight._hud._action.disabled,
-				"Во время прохода пропали цель и приказ"): return
-		if not _check(fight._hud._location.text.contains("Переход в зал 2")
-				and fight._hud._status.text.contains("ПАУЗА")
-				and fight._hud._action.tooltip_text.contains("входе"),
-				"На паузе не объяснено, что приказ действует со следующего зала"): return
-		_press(fight._hud._targets[1])
-		_press(fight._hud._action)
-		if not _check(int(fight._view.selected)==2 and fight._queued_target==2
-				and fight._hud._action.disabled and not fight._view.can_strike,
-				"Не принят приказ на вторую цель во время прохода"): return
-		_press(fight._hud._targets[0])
-		if not _check(int(fight._view.selected)==1 and fight._queued_target==2
-				and int(fight._view.tick)==0 and fight._cross_steps==0,
-				"Смена цели перенесла приказ или ускорила бой"): return
-		if not _check(fight._hud._message.text.begins_with("При входе — удар по цели 2"),
-				"При смене цели потерян получатель отложенного приказа"): return
+		if not _check(fight._hud._targets[1].is_visible_in_tree()
+				and fight._hud._status.text.contains("ПАУЗА") and fight._resume == 4,
+				"Переход должен сохранить темп и показать участников"): return
 		_press(fight._hud._tempo._pause)
 		if not _check(_game.page=="fight" and int(_game.snapshot.room)==2 and fight._speed==4,"Не получен второй зал. Экран %s, зал %d, скорость %d, шаг %s, команда %s, фаза %d, причина %s" % [_game.page,_game.snapshot.room,fight._speed,fight._view.get("tick",-1),_game.pending,fight._phase,_game.last_error]): return
 		for _frame in 60:
@@ -174,10 +155,10 @@ func _run() -> void:
 		_tap(KEY_SPACE)
 		var foe = fight._field._targets[2]
 		var point: Vector2 = foe.global_position + Vector2(0, -25)
-		if not _check(fight._field.target_at(point)==2,"Поле не учитывает движение камеры"): return
+		var focus_before: int = fight._view.selected
 		_click(point)
-		if not _check(int(fight._view.selected)==2 and foe._selected and int(fight._view.tick)==0,
-				"Выбор мышью потерян на подходе к залу"): return
+		if not _check(int(fight._view.selected)==focus_before and int(fight._view.tick)==0,
+				"Щелчок не должен менять решение героя"): return
 		_tap(KEY_ESCAPE)
 		if not await _page("home"): return
 		var revision: String=_game.snapshot.revision
@@ -194,8 +175,8 @@ func _run() -> void:
 		_press(home._buttons.begin)
 		if not await _page("fight"): return
 		if not _check(_game.snapshot.revision==revision and int(_game.snapshot.room)==2,"Продолжение изменило запись"): return
-		if not _check(fight._view.can_strike and fight._queued_target==0 and int(fight._view.selected)==1,
-				"За покинутой встречей сохранился приказ"): return
+		if not _check(fight._speed == 0 and fight._resume == 4 and fight._view.tick == 0,
+				"Продолжение должно сохранить паузу и скорость"): return
 		_tap(KEY_4)
 		for frame in 1100:
 			if not _game.pending.is_empty():
@@ -218,14 +199,6 @@ func _run() -> void:
 			await process_frame
 		if not _check(frozen==fight._cross_steps and _game.get_node("Ambience")._paused,
 				"Пауза не остановила шаги и движение"): return
-		_press(fight._hud._action)
-		if not _check(fight._queued_target==1 and not fight._view.can_strike
-				and int(fight._view.tick)==0 and fight._cross_steps==frozen,
-				"Приказ на паузе не сохранился до входа"): return
-		if not _check(fight._hud._location.text.contains("Переход в зал 3")
-				and fight._hud._message.text.begins_with("При входе — удар по цели 1")
-				and fight._hud._message.get_line_count() == 2,
-				"В проходе потеряна подсказка о следующем зале или переносится текст"): return
 		await _picture("crossing")
 		_tap(KEY_2)
 		for _frame in 90:
@@ -236,19 +209,8 @@ func _run() -> void:
 		_tap(KEY_4)
 		_tap(KEY_SPACE)
 		if not _check(fight._view.targets[0].shield>0,"Не показан щит"): return
-		if not _check(fight._queued_target==1 and not fight._view.can_strike,
-				"Приказ пропал при входе в зал"): return
-		if not _check(not fight._hud._location.text.contains("Переход")
-				and fight._hud._message.text.begins_with("Удар по цели 1 в очереди"),
-				"После входа осталась подсказка из прохода"): return
 		await _picture("guard")
 		_tap(KEY_SPACE)
-		for _frame in 32:
-			if fight._queued_target==0: break
-			await process_frame
-		if not _check(fight._queued_target==0 and not fight._view.can_strike
-				and fight._message.begins_with("Усиленный удар"),
-				"Приказ из прохода не начал атаку после входа"): return
 		if not await _page("receipt",16): return
 		if not _check(_game.snapshot.gold=="5" and _game.snapshot.wins=="1" and _game.snapshot.metal=="2","Нет награды после подтверждения"): return
 		var shape: String = _game.get_node("Receipt")._appearance.shape

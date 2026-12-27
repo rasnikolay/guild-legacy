@@ -39,7 +39,6 @@ func _ready() -> void:
 	$Outdoors.set_zoom(1.0)
 	$Home.mute_changed.connect(_sound)
 	$Fight.mute_changed.connect(_sound)
-	$Fight.auto_changed.connect(_remember_auto)
 	$Fight.paused_changed.connect($Ambience.set_paused)
 	$Fight.step.connect($Ambience.step)
 	$Saves.requested.connect(_send)
@@ -156,10 +155,6 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
-	if op == "init":
-		var options := ConfigFile.new()
-		if options.load(studio_root.path_join("combat.cfg")) == OK:
-			$Fight.auto_strike = options.get_value("combat", "auto_strike", true) != false
 	_show_page(destination,answer)
 	if not _delayed_error.is_empty() and destination=="home":
 		$Home.message(_delayed_error,true)
@@ -274,14 +269,6 @@ func _reveal() -> void:
 	_fade=create_tween()
 	_fade.tween_property($Shade,"modulate:a",0.0,0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_fade.tween_callback($Shade.hide)
-
-
-func _remember_auto(enabled: bool) -> void:
-	# Настройка студии не входит в кампанию, её резерв или экспорт.
-	var config := ConfigFile.new()
-	config.set_value("combat", "auto_strike", enabled)
-	if config.save(studio_root.path_join("combat.cfg")) != OK:
-		push_warning("Авто сохранится только до закрытия игры.")
 
 
 func _sound(value: bool) -> void:

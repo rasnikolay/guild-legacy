@@ -145,21 +145,21 @@ func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
 	return _check(not _map._sheet.visible and _map._loot.has_focus(), "Не вернулся фокус")
 
 
-func _enter(route: int) -> bool:
+func _enter(route: int, paused := false) -> bool:
 	_press(_map._depart)
-	_tap(KEY_SPACE)
+	if not paused:
+		_tap(KEY_SPACE)
 	if not await _page("fight"): return false
 	var hud = _fight._hud
 	var data: Dictionary = _game.snapshot
 	return _check(_fight._speed == 0 and _fight._view.tick == 0
 			and int(_fight._view.route_id)==route and data.route_id == route
 			and hud._gold.text == "Золото  "+data.gold and hud._metal.text == "Металл  "+data.metal
-			and hud._resources.is_visible_in_tree() and hud._auto.button_pressed == _fight.auto_strike,
+			and hud._resources.is_visible_in_tree() and not hud.has_node("Bottom/Auto"),
 			"Пауза, маршрут или запасы при входе")
 
 
 func _clear(route: int, gold: String) -> bool:
-	if not _check(_fight.auto_strike, "Авто отключено"): return false
 	_tap(KEY_4)
 	var seen := [false,false,false]
 	var crossed := [false,false]
@@ -191,8 +191,7 @@ func _clear(route: int, gold: String) -> bool:
 				var before: int = int(_fight._view.cooldown_ticks)
 				await _picture("fight_%d_%d" % [route,room])
 				for t in 6: await process_frame
-				if not _check(before>0 and before==int(_fight._view.cooldown_ticks) and _fight._hud._time.is_visible_in_tree()
-						and _fight._hud._action.disabled, "Перезарядка на паузе"): return false
+				if not _check(before>0 and before==int(_fight._view.cooldown_ticks) and _fight._hud._time.is_visible_in_tree(), "Перезарядка на паузе"): return false
 				_tap(KEY_4)
 	if not await _page("receipt",17): return false
 	if not _check(_game.snapshot.gold == gold and not seen.has(false) and not crossed.has(false) and starts>=3,
@@ -208,6 +207,19 @@ func _clear(route: int, gold: String) -> bool:
 
 
 func _play() -> bool:
+	_press(_home._buttons.begin)
+	if not await _page("map"): return false
+	if not _check(_map._rates[0].get_selected_id() == 1 and _map._rates[1].get_selected_id() == 2,
+			"Кампания должна начинаться с ×1 и ×2"): return false
+	_press(_map._cards[1])
+	for i in 2:
+		_map._rates[i].select(i + 1)
+		_map._rates[i].item_selected.emit(i + 1)
+		if not await _page("map"): return false
+		if not _check(_map._selected == 1 and _game.snapshot.room == 0,
+				"Настройка должна сохранить выбор без отправки"): return false
+	_tap(KEY_ESCAPE)
+	if not await _page("home"): return false
 	if not await _offer(0,1,1,"first"): return false
 	if not await _enter(0): return false
 	if not await _clear(0,"5"): return false
@@ -232,8 +244,6 @@ func _play() -> bool:
 	if not _check(_game.snapshot.attack=="9" and _game.snapshot.gold=="7" and _game.snapshot.metal=="0", "Снаряжение"): return false
 	if not await _offer(1,2,6,"high"): return false
 	if not await _enter(1): return false
-	_press(_fight._hud._auto)
-	if not _check(not _fight.auto_strike, "Не выключилось Авто"): return false
 	_tap(KEY_ESCAPE)
 	if not await _page("home"): return false
 	_press(_home._buttons.map)
@@ -245,14 +255,14 @@ func _play() -> bool:
 
 
 func _resume() -> bool:
-	if not _check(int(_game.snapshot.route_id)==1 and _game.snapshot.room==1
-			and not _fight.auto_strike, "Изменился маршрут или Авто после перезапуска"): return false
+	if not _check(int(_game.snapshot.route_id)==1 and _game.snapshot.room==1, "Изменился маршрут после перезапуска"): return false
 	_press(_home._buttons.map)
 	if not await _page("map"): return false
 	if not _check(_map._selected==1 and _map._routes[1].active, "Потерян выбранный маршрут"): return false
+	if not _check(_map._rates[0].get_selected_id() == 2 and _map._rates[1].get_selected_id() == 4,
+			"Оба списка должны сохраниться после перезапуска"): return false
 	_stock = _map._routes[1].loot
-	if not await _enter(1): return false
-	_press(_fight._hud._auto)
+	if not await _enter(1, true): return false
 	if not await _clear(1,"14"): return false
 	_tap(KEY_ESCAPE)
 	if not await _page("home"): return false

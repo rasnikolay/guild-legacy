@@ -304,7 +304,6 @@ func _first_hit(room: int, health: int, damage: int) -> bool:
 	# Проверяем здоровье до первого шага, затем измеряем потерю здоровья цели.
 	_tap(KEY_SPACE)
 	if not await _page(op, "fight"): return false
-	if _fight.auto_strike and not _press(_fight._hud._auto): return false
 	if not _check(int(_game.snapshot.room) == room and _fight._room == room and _fight._speed == 0
 			and _fight._view.tick == 0 and _fight._view.hero_hp == health and _fight._view.hero_max == health,
 			"Неверная точка входа или здоровье героя в бою"): return false
@@ -313,7 +312,7 @@ func _first_hit(room: int, health: int, damage: int) -> bool:
 	while _game.page == "fight" and _fight._room == room:
 		var target: Dictionary = _fight._view.targets[0]
 		if target.hp < target.max_hp:
-			return _check(target.max_hp - target.hp == damage, "Неверный урон первого удара")
+			return _check(target.max_hp - target.hp == damage * 2, "Неверный урон первого удара")
 		await _wait_frame()
 		if _failed: return false
 	return _check(false, "Не получен первый удар")
