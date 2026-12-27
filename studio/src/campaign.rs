@@ -88,6 +88,7 @@ pub enum Command {
     SendParty(u8, crate::formation::Slots),
     Dispatch(mission::Mission, crate::formation::Slots),
     TeamReport {
+        school_uses: Vec<[u32; 2]>,
         threats: Vec<crate::room::ThreatReport>,
         point: Checkpoint,
         won: bool,
@@ -416,13 +417,14 @@ impl State {
             Command::Salvage(review) => review.apply(&mut next).map_err(Error::Forge)?,
             Command::Skill(plan) => plan.apply(&mut next).map_err(Error::Invalid)?,
             Command::TeamReport {
+                school_uses,
                 threats,
                 point,
                 won,
                 steps,
                 reports,
             } => {
-                let formation = next.credit_team(point, won, steps, &reports)?;
+                let formation = next.credit_team(point, won, steps, &reports, &school_uses)?;
                 let expected = if self.trails.rules == crate::room::Rules::Tactics {
                     reports.len()
                 } else {
@@ -437,6 +439,9 @@ impl State {
                 next.finish(point, won, steps, catalogue)?;
                 if next.active.is_none() {
                     next.trails.company.threats = threats;
+                    if school_uses.iter().any(|row| *row != [0; 2]) {
+                        next.trails.company.school_uses = school_uses;
+                    }
                     next.trails.company.last_team =
                         Some((formation, reports.into_iter().map(|(_, r)| r).collect()));
                 }
@@ -700,6 +705,7 @@ impl State {
             .and_then(|r| r.mission.map(|m| m.departure));
         self.trails.company.last_team = None;
         self.trails.company.threats.clear();
+        self.trails.company.school_uses.clear();
         self.trails.last_battle = None;
         self.last = Some(Outcome {
             attempt: point.attempt,

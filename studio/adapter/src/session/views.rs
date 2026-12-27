@@ -156,6 +156,17 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
                 .threats
                 .get(members.len())
                 .map_or(Value::Null, crate::wire::threat::view);
+            let schools = s
+                .trails
+                .company
+                .school_uses
+                .get(members.len())
+                .copied()
+                .unwrap_or_default();
+            for (action, count) in ["cover", "sunder"].into_iter().zip(schools) {
+                row["useful"][action] = count.into();
+                row["mastery"][action] = count.min(3).into();
+            }
             members.push(row);
         }
         result["battle"] = team_battle(end.encounter, end.reward.is_some(), &members);
@@ -294,7 +305,14 @@ fn team_battle(room: u8, won: bool, members: &[Value]) -> Value {
     }
     // Лимит владения действует на человека. Складываем уже ограниченные значения.
     for field in ["useful", "mastery"] {
-        for action in ["basic", "power_strike", "sweep", "brace_hit"] {
+        for action in [
+            "basic",
+            "power_strike",
+            "sweep",
+            "brace_hit",
+            "cover",
+            "sunder",
+        ] {
             total[field][action] = members
                 .iter()
                 .map(|row| row[field][action].as_u64().unwrap_or_default())

@@ -23,7 +23,7 @@ fn party(slots: [u64; 5]) -> State {
     step(&s, Command::SendParty(0, slots.map(HeroId::new)))
 }
 fn report(s: &State, won: bool) -> Command {
-    let reports = s
+    let reports: Vec<_> = s
         .run()
         .unwrap()
         .formation
@@ -45,6 +45,7 @@ fn report(s: &State, won: bool) -> Command {
         })
         .collect();
     Command::TeamReport {
+        school_uses: vec![[0; 2]; reports.len()],
         threats: Vec::new(),
         point: s.active.unwrap(),
         won,

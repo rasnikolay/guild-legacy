@@ -453,11 +453,9 @@ impl Session {
                     useful: r.useful.counts(),
                 };
                 let command = if self.state.run().is_some() {
-                    let reports = self
-                        .arena
-                        .as_ref()
-                        .ok_or(STALE)?
-                        .member_reports()
+                    let members = self.arena.as_ref().ok_or(STALE)?.member_reports();
+                    let school_uses = members.iter().map(|r| r.school_uses).collect();
+                    let reports = members
                         .into_iter()
                         .map(|r| (r.hero_id, summary(r)))
                         .collect();
@@ -468,6 +466,7 @@ impl Session {
                         Vec::new()
                     };
                     Command::TeamReport {
+                        school_uses,
                         threats,
                         point,
                         won: report.won,

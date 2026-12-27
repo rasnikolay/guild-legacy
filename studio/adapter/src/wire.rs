@@ -198,6 +198,8 @@ struct Body {
     threats: Vec<threat::SavedThreat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     schools: Option<skills::SavedSchools>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    school_uses: Vec<[u32; 2]>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -546,6 +548,7 @@ impl Body {
             run_tempo: state.trails.playback.map(SavedRun::from),
             grants: Some(grants::SavedHistory::capture(&state.trails.history)),
             sorting: sorting::capture(state.sort_rules, &state.sort_history)?,
+            school_uses: state.trails.company.school_uses.clone(),
             schools: skills::capture_schools(&state.skills),
             skills: skills::capture(&state.skills, &state.loadouts),
             room: room::capture(&state.trails),
@@ -630,6 +633,7 @@ impl Body {
             if self.threats.len() > guild_systems::roster::company::LIMIT {
                 return Err(INVALID.into());
             }
+            state.trails.company.school_uses = self.school_uses;
             state.trails.company.threats = self.threats.into_iter().map(Into::into).collect();
             if let Some(plans) = self.plans {
                 plans.restore(&mut state.trails)?;
@@ -701,6 +705,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     }
     if envelope.format != FORMAT
         && (envelope.body.schools.is_some()
+            || !envelope.body.school_uses.is_empty()
             || envelope.body.plans.is_some()
             || !envelope.body.threats.is_empty())
     {

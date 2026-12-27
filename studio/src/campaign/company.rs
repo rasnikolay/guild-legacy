@@ -28,6 +28,7 @@ pub struct Company {
     pub companions: Vec<Hero>,
     pub runs: BTreeMap<u64, Run>,
     pub last_team: Option<(Formation, Vec<Summary>)>,
+    pub school_uses: Vec<[u32; 2]>,
     pub threats: Vec<crate::room::ThreatReport>,
     pub away_xp: u128,
 }
@@ -181,6 +182,33 @@ impl State {
         } else if !company.runs.is_empty() {
             return Err(BAD);
         }
+        if !company.school_uses.is_empty() {
+            let (formation, reports) = company.last_team.as_ref().ok_or(BAD)?;
+            let last = self.last.ok_or(BAD)?;
+            if company.school_uses.len() != reports.len() || company.threats.is_empty() {
+                return Err(BAD);
+            }
+            for ((hero, counts), report) in formation
+                .participants()
+                .zip(&company.school_uses)
+                .zip(reports)
+            {
+                if counts
+                    .iter()
+                    .chain(&report.useful[2..])
+                    .filter(|&&n| n > 0)
+                    .count()
+                    > 1
+                {
+                    return Err(BAD);
+                }
+                for (&n, total) in counts.iter().zip(self.skills.schools.uses(hero)) {
+                    if u64::from(n) > last.steps || u64::from(n.min(3)) > total {
+                        return Err(BAD);
+                    }
+                }
+            }
+        }
         if !company.threats.is_empty() {
             let (_, reports) = company.last_team.as_ref().ok_or(BAD)?;
             if self.trails.last_selection.is_none() || company.threats.len() != reports.len() {
@@ -213,9 +241,15 @@ impl State {
         won: bool,
         steps: u64,
         reports: &[(HeroId, Summary)],
+        school_uses: &[[u32; 2]],
     ) -> Result<Formation, Error> {
         let run = self.run().ok_or(Error::StaleResult)?;
         if self.active != Some(point)
+            || school_uses.len() != reports.len()
+            || school_uses.iter().flatten().any(|&count| {
+                u64::from(count) > steps
+                    || (count > 0 && self.trails.rules != crate::room::Rules::Tactics)
+            })
             || run.tick > steps
             || steps > MAX_TICK
             || !run
@@ -227,7 +261,7 @@ impl State {
             return Err(Error::StaleResult);
         }
         let formation = run.formation.clone();
-        for &(id, summary) in reports {
+        for (&(id, summary), &schools) in reports.iter().zip(school_uses) {
             summary
                 .validate(summary.hero_hp > 0, steps)
                 .map_err(Error::Invalid)?;
@@ -239,11 +273,12 @@ impl State {
                 .selection();
             if !self
                 .skills
-                .credit(
+                .credit_with_schools(
                     id,
                     point.attempt,
                     point.encounter,
                     summary.useful,
+                    schools,
                     selection,
                 )
                 .map_err(Error::Invalid)?

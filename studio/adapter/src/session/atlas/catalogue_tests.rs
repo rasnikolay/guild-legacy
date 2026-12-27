@@ -38,6 +38,7 @@ fn report(s: &State, won: bool, steps: u64) -> Command {
     let hp = if won { 10 } else { 0 };
     use guild_systems::room::{Fatal, Impact, ThreatReport};
     Command::TeamReport {
+        school_uses: vec![[0; 2]],
         threats: vec![ThreatReport {
             pressure: Impact {
                 contacts: 5,
@@ -227,4 +228,37 @@ fn личные_строки_должны_совпасть_со_снимком_�
         crate::wire::threat::view(&reports[0]),
         view["heroes"][0]["threat_report"]
     );
+}
+
+#[test]
+fn школа_должна_зачесть_владение_один_раз_и_сохранить_реальное_число_приёмов() {
+    use guild_systems::skills::{Secondary, Selection};
+    let mut before = start();
+    before.skills.training = true;
+    before.skills.schools.nodes = [true, false];
+    before.loadouts[0].set_selection(Selection {
+        secondary: Some(Secondary::Cover),
+        ..Default::default()
+    });
+    let s = copy(&send(&before, 0, 0, false));
+    let mut cmd = report(&s, false, 120);
+    if let Command::TeamReport { school_uses, .. } = &mut cmd {
+        school_uses[0] = [5, 0];
+    }
+    let saved = copy(&step(&s, cmd.clone()));
+    assert_eq!(saved.skills.schools.uses(FOUNDER), [3, 0]);
+    let view = views::receipt(&saved).unwrap();
+    assert_eq!(view["battle"]["useful"]["cover"], 5);
+    assert_eq!(view["members"][0]["mastery"]["cover"], 3);
+    assert!(saved.apply(saved.revision, cmd).is_err());
+}
+
+#[test]
+fn неподключённая_школа_не_должна_получить_владение() {
+    let s = send(&start(), 0, 0, false);
+    let mut cmd = report(&s, false, 120);
+    if let Command::TeamReport { school_uses, .. } = &mut cmd {
+        school_uses[0] = [0, 1];
+    }
+    assert!(s.apply(s.revision, cmd).is_err());
 }
