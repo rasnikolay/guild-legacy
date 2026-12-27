@@ -21,10 +21,12 @@ pub enum Halt {
     Unavailable,
     Capacity,
     Escort,
+    Funded,
 }
 impl Halt {
     pub fn message(self) -> &'static str {
         match self {
+            Self::Funded => "Средств для выбранного исследования достаточно.",
             Self::Manual => "Повтор выключен.",
             Self::Defeat => "Поход завершился поражением.",
             Self::Target => "Нужная вещь найдена.",
@@ -40,6 +42,7 @@ impl Halt {
 pub struct Order {
     pub id: u64,
     pub income: Income,
+    pub until_focus: Option<crate::skills::focus::Research>,
     pub alloy: u64,
     pub clock: Elapsed,
     pub away_units: u64,
@@ -70,6 +73,34 @@ pub struct Series {
 }
 
 impl State {
+    // Закрываем только будущие старты. У незавершённой попытки остаётся
+    // собственный темп и подтверждённый остаток перерыва.
+    pub fn stop_funded(&mut self) {
+        let reached: Vec<_> = self
+            .trails
+            .company
+            .series
+            .orders
+            .iter()
+            .filter_map(|(&n, o)| {
+                let goal = o.until_focus?;
+                if o.halt.is_some() {
+                    return None;
+                }
+                let status = goal.status(self);
+                (status.selected || status.funded).then_some(n)
+            })
+            .collect();
+        for n in reached {
+            if let Some(o) = self.trails.company.series.orders.get_mut(&n) {
+                if self.trails.company.runs.contains_key(&n) {
+                    o.halt = Some(Halt::Funded)
+                } else {
+                    o.stop(Halt::Funded)
+                }
+            }
+        }
+    }
     pub fn assignment(&self, attempt: u64) -> u64 {
         self.trails
             .company
@@ -112,6 +143,7 @@ impl State {
             Order {
                 id,
                 income,
+                until_focus: None,
                 alloy: 0,
                 clock,
                 away_units: 0,
@@ -148,6 +180,9 @@ impl State {
             && !self.trails.company.targets.contains_key(&attempt)
         {
             order.stop(Halt::Target)
+        }
+        if order.halt == Some(Halt::Funded) {
+            order.stop(Halt::Funded);
         }
         self.trails.company.series.orders.insert(attempt, order);
         Ok(())
@@ -247,7 +282,10 @@ impl State {
                 || o.id > series.manual
                 || !roots.insert(o.id)
                 || o.income.snapshot().campaign != Some(self.campaign)
-                || o.halt.is_some() && o.clock.interval_start().is_some()
+                || o.halt == Some(Halt::Funded) && o.until_focus.is_none()
+                || o.halt.is_some()
+                    && o.clock.interval_start().is_some()
+                    && !(o.halt == Some(Halt::Funded) && c.runs.contains_key(&attempt))
             {
                 return Err(BAD);
             }

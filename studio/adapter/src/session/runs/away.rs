@@ -139,6 +139,7 @@ impl Live {
         }
         let mut rows = self.fleet.away_slice(at, &inputs, frames)?;
         rows.sort_by_key(|v| (v.row.at, v.row.run_id));
+        self.anticipate(s, rows.iter().map(|v| &v.row))?;
         let mut remaining = BTreeMap::new();
         let mut used = 0;
         for slice in rows {

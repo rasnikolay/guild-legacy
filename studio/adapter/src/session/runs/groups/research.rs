@@ -1,0 +1,136 @@
+use super::*;
+use crate::session::{focus, recover_write};
+use guild_systems::{campaign::series::Halt, skills::focus::Research, treasury::Amount};
+
+fn linked() -> State {
+    let mut s = away_order();
+    s.skills.training = true;
+    s.trails.company.focus = Some(Research::Watch);
+    let balance = s.treasury.balance();
+    s.treasury = s
+        .treasury
+        .pay(Amount {
+            gold: balance.gold - 10,
+            metal: balance.metal - 3,
+        })
+        .unwrap();
+    s = assign(s, 3);
+    s.enable_series(None).unwrap();
+    for o in s.trails.company.series.orders.values_mut() {
+        o.until_focus = Some(Research::Watch);
+    }
+    decode(&encode(&s).unwrap()).unwrap()
+}
+#[test]
+fn одна_граница_должна_остановить_оба_старта_по_сумме_выдач() {
+    let mut s = linked();
+    for _ in 0..2 {
+        s = results(&s).settle(&s).unwrap();
+    }
+    let before = s.clone();
+    let next = results(&s).settle(&s).unwrap();
+    recover_write(&mut s, &next, before.clone());
+    assert_eq!(s, before);
+    recover_write(&mut s, &next, decode(&encode(&next).unwrap()).unwrap());
+    assert_eq!(s.sequence(), before.sequence());
+    assert_eq!(s.treasury.balance().gold, 22);
+    assert!(s.run_ids().is_empty());
+    assert!(
+        s.trails
+            .company
+            .series
+            .orders
+            .values()
+            .all(|o| o.halt == Some(Halt::Funded) && o.income.cycles() == 1)
+    );
+}
+#[test]
+fn смена_выбора_не_должна_переназначить_серию_в_перерыве() {
+    let s = linked();
+    assert!(focus::scope(&s, "map", false, Some("watch")).is_err());
+    let saved = focus::pin(s, "breach").unwrap().unwrap();
+    assert!(focus::scope(&saved, "map", true, Some("watch")).is_err());
+    let saved = part(&saved, 101);
+    assert!(!saved.trails.company.series.pending.is_empty());
+    assert_eq!(saved.trails.company.focus, Some(Research::Breach));
+    assert!(
+        saved
+            .trails
+            .company
+            .series
+            .orders
+            .values()
+            .all(|o| o.until_focus == Some(Research::Watch))
+    );
+}
+#[test]
+fn расход_после_достижения_не_должен_возобновить_следующий_старт() {
+    let mut s = linked();
+    s.treasury = guild_systems::treasury::Treasury::from_validated(
+        Amount { gold: 18, metal: 3 },
+        s.treasury.wins(),
+    );
+    s.stop_funded();
+    s.treasury = s.treasury.pay(Amount { gold: 8, metal: 2 }).unwrap();
+    let restored = part(&s, 101);
+    assert_eq!(restored.run_ids().len(), 2);
+    assert!(
+        restored
+            .trails
+            .company
+            .series
+            .orders
+            .values()
+            .all(|o| o.halt == Some(Halt::Funded))
+    );
+}
+
+#[test]
+fn суммарный_расчёт_должен_учесть_только_действительно_полученный_металл() {
+    use guild_systems::treasury::Treasury;
+    // Условный баланс для проверки решения на границе, без выдачи вещей.
+    let mut s = linked();
+    s.skills.guild_drill = true;
+    s.skills.schools.nodes[0] = true;
+    s.skills.studies[0] = true;
+    for o in s.trails.company.series.orders.values_mut() {
+        o.until_focus = Some(Research::Joint);
+    }
+    s.treasury = Treasury::from_validated(Amount { gold: 75, metal: 8 }, s.treasury.wins())
+        .after_victory(6)
+        .unwrap()
+        .after_salvage(1)
+        .unwrap()
+        .after_victory(9)
+        .unwrap();
+    s.stop_funded();
+    assert_eq!(
+        Research::Joint.status(&s).missing,
+        Amount { gold: 0, metal: 1 }
+    );
+    assert!(
+        s.trails
+            .company
+            .series
+            .orders
+            .values()
+            .all(|o| o.halt.is_none())
+    );
+    s.treasury = s.treasury.after_salvage(1).unwrap();
+    s.stop_funded();
+    assert_eq!(
+        s.treasury.balance(),
+        Amount {
+            gold: 90,
+            metal: 10
+        }
+    );
+    assert!(
+        s.trails
+            .company
+            .series
+            .orders
+            .values()
+            .all(|o| o.halt == Some(Halt::Funded))
+    );
+}

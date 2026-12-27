@@ -38,3 +38,25 @@ pub(super) fn attach(s: &State, hero: HeroId, prefix: &str, v: &mut Value) -> Re
     }
     Ok(())
 }
+
+pub(super) fn scope(
+    s: &State,
+    prefix: &str,
+    repeat: bool,
+    id: Option<&str>,
+) -> Result<(Option<Research>, String), String> {
+    let Some(id) = id else {
+        return Ok((None, prefix.to_owned()));
+    };
+    let node = Research::parse(id).ok_or(STALE)?;
+    let status = node.status(s);
+    if !repeat
+        || s.trails.company.focus != Some(node)
+        || !status.ready
+        || status.selected
+        || status.funded
+    {
+        return Err(STALE.into());
+    }
+    Ok((Some(node), format!("{prefix}:until:{id}")))
+}

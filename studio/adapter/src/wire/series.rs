@@ -33,6 +33,17 @@ pub(super) struct SavedSeries(
     #[serde(default, skip_serializing_if = "Vec::is_empty")] Vec<(u64, u64)>,
 );
 
+pub(super) fn check_links(s: &State) -> Result<(), &'static str> {
+    for o in s.trails.company.series.orders.values() {
+        if let Some(goal) = o.until_focus {
+            let status = goal.status(s);
+            if !status.ready || o.halt.is_none() && (status.selected || status.funded) {
+                return Err(INVALID);
+            }
+        }
+    }
+    Ok(())
+}
 fn check(s: &State) -> Result<(), &'static str> {
     let c = &s.trails.company;
     let series = &c.series;
@@ -82,6 +93,7 @@ impl SavedSeries {
         if series == &Series::default() {
             return Ok(None);
         }
+        check_links(s)?;
         check(s)?;
         Ok(Some(Self(
             series.manual,
@@ -100,6 +112,7 @@ impl SavedSeries {
                         Some(Halt::Unavailable) => 5,
                         Some(Halt::Capacity) => 6,
                         Some(Halt::Escort) => 7,
+                        Some(Halt::Funded) => 8,
                     };
                     SavedOrder(
                         n,
@@ -142,12 +155,14 @@ impl SavedSeries {
                 5 => Some(Halt::Unavailable),
                 6 => Some(Halt::Capacity),
                 7 => Some(Halt::Escort),
+                8 => Some(Halt::Funded),
                 _ => return Err(INVALID),
             };
             let order = Order {
                 id,
                 income: income::restore(saved)?,
                 alloy: 0,
+                until_focus: None,
                 clock: Elapsed::restore(through, start).ok_or(INVALID)?,
                 away_units,
                 last_away_units,

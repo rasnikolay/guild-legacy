@@ -6,6 +6,7 @@ pub(in crate::session) fn describe(view: &mut Value, s: &State, n: u64) {
     orders::describe(view, s, n);
     let order = s.trails.company.series.orders.get(&n);
     view["id"] = s.assignment(n).to_string().into();
+    view["until_focus"] = order.and_then(|o| o.until_focus).map(|g| g.id()).into();
     view["repeat"] = order.is_some_and(|o| o.halt.is_none()).into();
     view["away"] = order
         .is_some_and(|o| o.clock.interval_start().is_some())
@@ -45,6 +46,55 @@ impl Session {
 }
 
 impl Live {
+    // При совпадении выплат первая группа не должна успеть уйти повторно
+    // до разбора последней вещи. Считаем только такие границы на копии,
+    // переносим решение об остановке, а не предметы или деньги.
+    pub(super) fn anticipate<'a>(
+        &self,
+        s: &mut State,
+        rows: impl Iterator<Item = &'a Row>,
+    ) -> Result<(), String> {
+        if !s
+            .trails
+            .company
+            .series
+            .orders
+            .values()
+            .any(|o| o.until_focus.is_some() && o.halt.is_none())
+        {
+            return Ok(());
+        }
+        let wins: Vec<_> = rows
+            .filter(|r| r.room == 3 && r.member_reports.first().is_some_and(|m| m.won))
+            .collect();
+        if wins.len() < 2 {
+            return Ok(());
+        }
+        let mut preview = s.clone();
+        for row in wins {
+            let n = preview.attempt_for(row.run_id).ok_or(STALE)?;
+            preview.focus_run(n).map_err(explain)?;
+            let cmd = outcome(&preview, row)?;
+            let failed = row.escort_failed()?;
+            let rev = preview.revision;
+            preview = preview
+                .apply_with_cycle(rev, cmd, guild_systems::grants::CURRENT, |state, cycle| {
+                    orders::secure(state, n, cycle, failed)
+                })
+                .map_err(explain)?
+                .ok_or(STALE)?;
+            preview.revision = rev;
+        }
+        for o in s.trails.company.series.orders.values_mut() {
+            if let Some(goal) = o.until_focus
+                && o.halt.is_none()
+                && goal.status(&preview).funded
+            {
+                o.halt = Some(Halt::Funded);
+            }
+        }
+        Ok(())
+    }
     /// Закрываем только эту строку. Чужие назначения в том же кадре
     /// обрабатываются по времени и постоянному номеру, не по номеру цикла.
     pub(super) fn resolve(&mut self, draft: &mut State, row: &Row) -> Result<(), String> {

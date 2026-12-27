@@ -587,6 +587,7 @@ impl State {
         {
             next.trails.company.focus = None;
         }
+        next.stop_funded();
         next.revision = revision.checked_add(1).ok_or(Error::Overflow)?;
         next.check_remaining_writes()?;
         next.validate_in(catalogue).map_err(Error::Invalid)?;

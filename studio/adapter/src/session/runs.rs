@@ -267,6 +267,7 @@ impl Live {
         // полностью закрываем до записи и до следующей команды темпа.
         for _ in 0..4 {
             rows.sort_by_key(|r| (r.at, r.run_id));
+            self.anticipate(&mut draft, rows.iter())?;
             for row in &rows {
                 if row.member_reports.is_empty() {
                     continue;
@@ -478,6 +479,7 @@ mod groups {
         s
     }
     mod contracts;
+    mod research;
     fn recruited() -> State {
         let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
         s = s.apply(s.revision, Command::Begin).unwrap().unwrap();

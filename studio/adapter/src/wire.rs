@@ -239,6 +239,8 @@ struct Body {
     decisions: Vec<decisions::Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     focus_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    until_focus: Vec<(u64, String)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -606,6 +608,14 @@ impl Body {
             support: crate::company::support::capture(&state.skills),
             support_runs: support_runs(state),
             decisions: decisions::capture(state)?,
+            until_focus: state
+                .trails
+                .company
+                .series
+                .orders
+                .iter()
+                .filter_map(|(&n, o)| Some((n, o.until_focus?.id().to_owned())))
+                .collect(),
             focus_id: state.trails.company.focus.map(|r| r.id().to_owned()),
             bonuses: crate::session::bonus::capture(state)?,
             contracts: crate::session::orders::capture(state)?,
@@ -796,6 +806,21 @@ impl Body {
             .focus_id
             .map(|id| guild_systems::skills::focus::Research::parse(&id).ok_or(INVALID))
             .transpose()?;
+        for (n, id) in self.until_focus {
+            let order = state
+                .trails
+                .company
+                .series
+                .orders
+                .get_mut(&n)
+                .ok_or(INVALID)?;
+            if order.until_focus.is_some() {
+                return Err(INVALID.into());
+            }
+            order.until_focus =
+                Some(guild_systems::skills::focus::Research::parse(&id).ok_or(INVALID)?);
+        }
+        series::check_links(&state)?;
         state.validate_in(catalogue)?;
         Ok(state)
     }
@@ -858,6 +883,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || !envelope.body.bonuses.is_empty()
             || !envelope.body.decisions.is_empty()
             || envelope.body.focus_id.is_some()
+            || !envelope.body.until_focus.is_empty()
             || envelope.body.support.is_some()
             || !envelope.body.support_runs.is_empty()
             || !envelope.body.healing.is_empty()

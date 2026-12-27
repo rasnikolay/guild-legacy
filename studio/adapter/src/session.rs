@@ -176,12 +176,14 @@ enum Request {
         run_id: String,
     },
     Orders {
+        until_focus: Option<String>,
         key: String,
         slots: [String; 5],
         repeat: bool,
         away: bool,
     },
     Depart {
+        until_focus: Option<String>,
         order_key: Option<String>,
         #[serde(default)]
         background: bool,
@@ -576,17 +578,21 @@ impl Session {
                 })
             }
             Orders {
+                until_focus,
                 key,
                 slots,
                 repeat,
                 away,
             } if self.page == Page::Map && orders::ENABLED => {
                 let cmd = atlas::depart(&self.state, &self.prefix, &key, Some(slots))?;
-                let (offer, formation) = orders::options(&self.state, &self.prefix, &cmd)?;
+                let (_, scope) =
+                    focus::scope(&self.state, &self.prefix, repeat, until_focus.as_deref())?;
+                let (offer, formation) = orders::options(&self.state, &scope, &cmd)?;
                 let rows = orders::rows(&offer, &formation, repeat, away);
                 Ok(json!({"ok":true,"page":"orders","view":{"key":key,"orders":rows}}))
             }
             Depart {
+                until_focus,
                 order_key,
                 key,
                 slots,
@@ -610,10 +616,10 @@ impl Session {
                     };
                     crate::company::income::gate(&self.state, mission.departure)?;
                 }
+                let (goal, scope) =
+                    focus::scope(&self.state, &self.prefix, repeat, until_focus.as_deref())?;
                 let choice = order_key
-                    .map(|token| {
-                        orders::select(&self.state, &self.prefix, &cmd, repeat, away, &token)
-                    })
+                    .map(|token| orders::select(&self.state, &scope, &cmd, repeat, away, &token))
                     .transpose()?;
                 let start = matches!(cmd, Command::Dispatch(..));
                 let draft = self.live.snapshot(&self.state)?;
@@ -625,6 +631,14 @@ impl Session {
                     }
                     if repeat {
                         next.enable_series(if away { Some(runs::away::now()?) } else { None })?;
+                        let n = next.active.ok_or(STALE)?.attempt;
+                        next.trails
+                            .company
+                            .series
+                            .orders
+                            .get_mut(&n)
+                            .ok_or(STALE)?
+                            .until_focus = goal;
                     }
                     if let Some(choice) = choice {
                         orders::begin(&mut next, choice)?;

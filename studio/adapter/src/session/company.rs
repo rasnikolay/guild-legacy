@@ -13,6 +13,7 @@ impl Session {
         if let Some(t) = self.target {
             view["set_target"] = company::targets::map(s, &self.prefix, &t);
         }
+        view["until_focus_enabled"] = true.into();
         view["preset_enabled"] = true.into();
         if let Some(plan) = &s.trails.company.preset {
             let review = company::preset::Review::open(s, &self.prefix, plan);
