@@ -94,8 +94,10 @@ func _ready() -> void:
 
 
 func _cast_figures() -> void:
-	if _route_id in Fighter.CAST_ROUTES:
-		for figure: Fighter in _actors.get_children():
+	for figure: Fighter in _actors.get_children():
+		# Offstage opponents remain in the scene until the passage ends.
+		var screen_x := figure.position.x + _stage.position.x
+		if screen_x >= -240.0 and screen_x <= BOUNDS.size.x + 240.0:
 			figure.cast_on(_actors)
 	for hit: Contact in _contacts.get_children():
 		hit.paint_below(_actors)
@@ -370,8 +372,7 @@ func _scenery(tick: int, passage_opacity := 0.0) -> void:
 	var light := minf(2.0, float(_room - 1) - smoothstep(0.1, 0.9, travel))
 	if _near.visible:
 		_near.seek(seconds, light, passage_opacity)
-	if _route_id in Fighter.CAST_ROUTES:
-		_actors.queue_redraw()
+	_actors.queue_redraw()
 	if _route_id == 1:
 		_edge.position.x = 8.0 * sin(TAU * travel)
 		# Keep the rear rank clear of the lower ledge while the camera eases.
@@ -515,13 +516,12 @@ func _action(event: Dictionary) -> void:
 					continue
 				if prior.victim_id == int(event.victim_id):
 					return
-				if prior.layered and prior.tick == int(event.tick):
+				if not care and prior.tick == int(event.tick):
 					prior.fan = true
 					fan = true
 			motion.struck = true
 			var hit := Contact.new()
 			hit.configure(event, motion.aim, _roster[actor].assault)
-			hit.layered = not care and (_route_id in Fighter.CAST_ROUTES or motion.attack in ["sweep", "brace_hit"])
 			hit.redirected = motion.redirected == hit.victim_id and event.get("reaction") == "assault"
 			if hit.guardian == hit.victim_id or not _members.has(hit.guardian):
 				hit.guardian = -1
@@ -539,9 +539,6 @@ func _action(event: Dictionary) -> void:
 
 
 func _render(selected: int) -> void:
-	# Include the first frame and the frame that retires the last trace.
-	if _contacts.get_child_count() > 0:
-		_actors.queue_redraw()
 	var incoming: Dictionary[int, Contact] = {}
 	var pending: Dictionary[int, int] = {}
 	for hit: Contact in _contacts.get_children():
@@ -654,15 +651,14 @@ func _mark(actor: int, victim: int) -> Vector2:
 		# Distinct points on a shared target, including two heroes using
 		# the same skill and five enemies aiming at the front fighter.
 		var source := _roster[actor]
-		if _route_id in Fighter.CAST_ROUTES:
-			if source.slot >= 0:
-				return point + FACETS[source.slot]
-			if _targets.size() >= 3:
-				# The compact enemy front has up to three places.
-				var back := source.home.x > 850
-				var lane := (0 if source.home.y < 390 else 1) if back else (
-						2 if source.home.y < 350 else (4 if source.home.y > 430 else 3))
-				return point + FACETS[lane]
+		if source.slot >= 0:
+			return point + FACETS[source.slot]
+		if _targets.size() >= 3:
+			# The compact enemy front has up to three places.
+			var back := source.home.x > 850
+			var lane := (0 if source.home.y < 390 else 1) if back else (
+					2 if source.home.y < 350 else (4 if source.home.y > 430 else 3))
+			return point + FACETS[lane]
 		var spread := clampf((source.home.y - 399.0) / 155.0, -1.0, 1.0)
 		var paired := ((_route_id in [6, 9] and _room == 1)
 				or (_route_id in [7, 8, 9] and _room == 2))
@@ -670,9 +666,7 @@ func _mark(actor: int, victim: int) -> Vector2:
 			# Separate contact points even if both strokes arrive at once.
 			point.y += -15.0 if source.home.y < HERO_MARK.y else 15.0
 		else:
-			point.y += spread * (19.0 if _members.has(victim) else 12.0)
-		if source.slot >= 2:
-			point.x -= 9.0
+			point.y += spread * 19.0
 	elif victim == 0 and _targets.size() >= 3:
 		var offset := (_roster[actor].home.y - 392.0) / 130.0
 		point += Vector2(-9.0 * absf(offset), offset * 31.0)

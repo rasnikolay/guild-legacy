@@ -1,6 +1,5 @@
 extends Node2D
 
-const CAST_ROUTES := [0, 1, 2, 3, 4, 5, 8, 9]
 const LIMBS := preload("res://r02/field/beast/limbs.svg")
 const MASS := preload("res://r02/field/beast/mass.svg")
 const Marks := preload("res://r02/insignia/marks.gd")
@@ -47,7 +46,6 @@ var _intent: Intent
 var _threat := ""
 var _charge := 0.0
 var _crossing_water := false
-var _cast_floor := false
 var _scene_id := -1
 var _landing := 0.0
 var _light := -1.0
@@ -204,6 +202,8 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 	using_reaction = false
 	_landing = 0.0
 	_threat = ""
+	if _scene_id == 7 and not _armored and not _hero:
+		_model.pair_side = 0.0
 	if _intent != null:
 		_intent.hide()
 	position = home
@@ -229,9 +229,8 @@ func illuminate(light: float, scene_id := 1) -> void:
 		return
 	_light = light
 	_scene_id = scene_id
-	_cast_floor = scene_id in CAST_ROUTES
 	if _hero:
-		_model.tailored = _cast_floor
+		_model.tailored = true
 	_crossing_water = scene_id == 7
 	var evening := 1.0 - absf(light - 1.0)
 	var night := maxf(0.0, light - 1.0)
@@ -251,6 +250,9 @@ func illuminate(light: float, scene_id := 1) -> void:
 	elif scene_id == 5:
 		tone = Color(1.09, 1.02, 0.94).lerp(Color(0.94, 1.05, 1.17), evening)
 		moon = Color(0.91, 0.86, 1.14)
+	elif scene_id == 6:
+		tone = Color(1.11, 0.96, 0.83).lerp(Color(1.0, 0.94, 1.12), evening)
+		moon = Color(0.84, 0.93, 1.13)
 	elif scene_id == 9:
 		tone = Color(1.12, 0.96, 0.86).lerp(Color(1.19, 0.83, 0.65), evening)
 		moon = Color(1.14, 0.86, 0.81)
@@ -259,7 +261,11 @@ func illuminate(light: float, scene_id := 1) -> void:
 		moon = Color(0.75, 0.96, 1.18)
 	_model.modulate = tone.lerp(moon, night)
 	_shadow = Vector2(0.44 + 0.51 * evening - 0.94 * night, 0.25 + 0.13 * evening)
-	if scene_id == 3:
+	if scene_id == 6:
+		_shadow = Vector2(clampf((640.0 - home.x) / 620.0, -0.5, 0.5), 0.35)
+	elif scene_id == 7:
+		_shadow = Vector2(-0.57 + 1.14 * evening, 0.28)
+	elif scene_id == 3:
 		_shadow = Vector2(0.38 - 0.76 * evening, 0.45)
 	elif scene_id == 4:
 		_shadow = Vector2(clampf((640.0 - home.x) / 370.0, -0.8, 0.8), 0.22)
@@ -304,6 +310,8 @@ func prepare_aid(provider: int) -> void:
 func signal_intent(kind: String, phase: float, victim: int, late: bool, preparing: bool,
 		seat := -1) -> void:
 	_threat = kind
+	if _scene_id == 7 and not _armored and not _hero:
+		_model.pair_side = signf(home.y - 390.0) if kind == "flank" and preparing else 0.0
 	if not preparing:
 		return
 	if _intent == null:
@@ -425,6 +433,10 @@ func cast_on(floor_layer: Node2D) -> void:
 	var wet := 0.0 if _scene_id in [2, 4, 5] else 0.17 * _grounded
 	if _scene_id == 3:
 		wet *= 0.45
+	elif _scene_id == 6:
+		wet *= 0.29
+	elif _scene_id == 7 and position.y >= 348.0 and position.y < 548.0:
+		wet = 0.0
 	if _hero:
 		_model.cast_on(floor_layer, position, _shadow, 0.22 + 0.04 * _light, wet)
 		return
@@ -447,14 +459,7 @@ func cast_on(floor_layer: Node2D) -> void:
 
 func _draw_ground() -> void:
 	# Projection on the floor stays attached to the feet, even in a lunge.
-	var height := 117.0 * float(_model.scale.x) / Knight.SIZE if _hero else (_radius * 1.28 if _armored else _radius * 0.54)
-	var end := _shadow * height * _grounded
 	var radius := _radius * (0.72 if _hero else 0.89)
-	for i in (0 if _cast_floor else 4):
-		var weight := (1.0 - i * 0.19) * _grounded
-		draw_set_transform(end * (0.33 + 0.04 * i), end.angle(), Vector2(1.0, 0.38))
-		draw_circle(Vector2.ZERO, (radius + end.length() * 0.36) * (1.0 - i * 0.11),
-				Color(0.035, 0.027, 0.06, 0.14 * weight))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.32))
 	draw_circle(Vector2.ZERO, radius, Color(0.035, 0.022, 0.04, 0.26 * _grounded))
 	draw_set_transform(Vector2.ZERO)

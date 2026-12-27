@@ -172,6 +172,19 @@ func _draw() -> void:
 	elif habitat == 5:
 		var brow := Vector2(46, 34) if mineral else Vector2(28, 38)
 		_plate(Mantle.FLINT, back, brow * (1.0 - 0.51 * m.fold), angle - 0.26 * m.gather)
+	elif habitat == 6:
+		# Opposing strips follow the outer shoulder of each announced stroke.
+		var edge := pair_side if pair_side != 0.0 else (1.0 if crested else -1.0)
+		var pin := back + _across * edge * 13.0
+		var hem := pin - axis * (22 + 7 * m.gather - 5 * m.reach)
+		var cord := PackedVector2Array([pin, hem + _across * edge * 6.0,
+				hem - axis * 8 + _across * edge * (5.0 + 5.0 * m.gather)])
+		draw_polyline(cord, INK, 7.0, true)
+		draw_polyline(cord, Color("#f0af58") if edge > 0 else Color("#86d5ce"), 3.8, true)
+	elif habitat == 7:
+		var breadth := 35.0 if mineral else 27.0
+		_plate(Mantle.KEEL, back, Vector2(breadth, 32 - 9 * m.fold),
+				angle + PI * 0.5 - pair_side * 0.35 * m.gather)
 	elif habitat == 1:
 		# The broad carapace closes forward. The divided pair opens sideways.
 		var size := Vector2(42 + 7 * m.gather, 36) if mineral else Vector2(36, 41 + 4 * m.gather)

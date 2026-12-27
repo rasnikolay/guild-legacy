@@ -18,7 +18,6 @@ var slot := -1
 var victim_id: int
 var tick: int
 var shown := false
-var layered := false
 var fan := false
 var _path := PackedVector2Array()
 var restored := 0
@@ -158,8 +157,6 @@ func paint_below(layer: Node2D) -> void:
 		layer.draw_polyline(link, Color(ICE, 0.68 * alpha), 3.5, true)
 		if alpha >= 0.32:
 			Company.stamp(layer, via, guard_emblem, 9.0)
-	if not layered:
-		return
 	var tint := _pigment()
 	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
 	var width := 2.2 if secondary else 3.4 if fan else (7.0 if heavy or _move == "sunder" else 4.8)
@@ -181,29 +178,15 @@ func _draw() -> void:
 		Mend.restore(self, provider, rear_patient, restored, _age / float(END))
 		return
 	var tint := _pigment()
-	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS if layered else 7.0, _age)
+	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
 	var side := _axis.orthogonal()
 	if energy > 0.0:
-		var long_arc := _tip.length() > 100.0
-		var width := 0.48 if long_arc else 1.0
-		if slot >= 0 and long_arc:
-			width = 0.32
-		if _threat == "heavy" or _move == "sunder":
-			width *= 1.42
-		if secondary:
-			width *= 0.58
-		if layered:
-			# Only the cutting edge belongs in front of the silhouettes.
-			var tangent := -_path[11].normalized()
-			var extent := 9.0 if secondary else 13.0 if fan else 21.0
-			draw_line(-tangent * extent, Vector2.ZERO, Color(tint, energy), 4.5 * energy, true)
-			if fan:
-				draw_line(-side * 6.0, side * 6.0, Color(tint, energy), 2.0, true)
-		else:
-			for i in range(1, 13):
-				var t := i / 12.0
-				draw_line(_path[i - 1], _path[i], Color(tint, 0.55 * energy), (3.0 + 8.0 * t) * energy * width, true)
-				draw_line(_path[i - 1], _path[i], Color(Color.WHITE, energy), 1.0 + 1.6 * t * width, true)
+		# Only the cutting edge belongs in front of the silhouettes.
+		var tangent := -_path[11].normalized()
+		var extent := 9.0 if secondary else 13.0 if fan else 21.0
+		draw_line(-tangent * extent, Vector2.ZERO, Color(tint, energy), 4.5 * energy, true)
+		if fan:
+			draw_line(-side * 6.0, side * 6.0, Color(tint, energy), 2.0, true)
 		var radius := 3.3 if fan else (4.0 if secondary else 7.0)
 		draw_circle(Vector2.ZERO, radius * energy, Color(Color.WHITE, energy))
 		if redirected:

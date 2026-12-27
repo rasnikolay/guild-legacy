@@ -65,36 +65,45 @@ func _detail(texture: Texture2D, at: Vector2, size: Vector2, angle: float = 0.0)
 	if texture == BASE:
 		Mantle.paint(self, habitat, at, (_forward * PLANE).rotated(angle), _spread, _fold, true)
 	super._detail(texture, at, size, angle)
-	if texture == COVER and habitat in [8, 9]:
+	if texture != COVER:
+		return
+	if habitat == 7:
+		# The two riveted halves belong to the shield. The keel behind
+		# the shoulders remains part of the unarmoured silhouette.
+		for side: float in [-1, 1]:
+			draw_set_transform(at, angle + side * (0.25 + 0.13 * _spread), Vector2(side, size.y / 38.0))
+			draw_texture_rect(Mantle.KEEL, Rect2(-4, -15, 29, 30), false)
+		draw_set_transform(Vector2.ZERO)
+	elif habitat in [8, 9]:
 		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))
 		draw_texture_rect(LOCK, Rect2(-24, -16, 48, 32), false)
 		draw_set_transform(Vector2.ZERO)
-	if texture == COVER and habitat in [3, 4]:
+	elif habitat in [3, 4]:
 		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))
 		if habitat == 3:
 			draw_texture_rect(Mantle.SPAR, Rect2(-23, -18, 46, 36), false)
 		else:
 			draw_texture_rect(Mantle.SPINDLE, Rect2(-18, -18, 36, 36), false)
 		draw_set_transform(Vector2.ZERO)
-	if texture == COVER and habitat == 5:
+	elif habitat == 5:
 		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))
 		draw_texture_rect(Mantle.FLINT, Rect2(-25, -18, 50, 36), false)
 		draw_set_transform(Vector2.ZERO)
-	if texture == COVER and habitat == 2:
+	elif habitat == 2:
 		for side: float in [-1, 1]:
 			draw_set_transform(at, angle + side * (0.32 + 0.12 * _spread), Vector2(side, size.y / 38.0))
 			draw_texture_rect(SAMARA, Rect2(-5, -12, 32, 24), false)
 		draw_set_transform(Vector2.ZERO)
-	if texture == COVER and habitat == 0:
+	elif habitat == 0:
 		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))
 		draw_texture_rect(SLUICE, Rect2(-23, -18, 46, 36), false)
 		draw_set_transform(Vector2.ZERO)
-	if texture == COVER and habitat == 1:
+	elif habitat == 1:
 		# This ridge belongs to the removable shield, never the exposed torso.
 		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))
 		draw_texture_rect(BOSS, Rect2(-20, -14, 40, 28), false)
 		draw_set_transform(Vector2.ZERO)
-	if texture == COVER and habitat == 6:
+	elif habitat == 6:
 		# This boss is fixed to the shield layer and leaves with the shield.
 		draw_set_transform(at + Vector2(5, 0).rotated(angle), angle, Vector2(1, size.y / 38.0))
 		draw_circle(Vector2.ZERO, 10.5, INK)
