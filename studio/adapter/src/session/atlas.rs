@@ -16,11 +16,7 @@ const HINT: [&str; 3] = [
     "Длинный бой. Нужна хорошая броня.",
 ];
 fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, String> {
-    let busy = s
-        .trails
-        .history
-        .started
-        .is_some_and(|k| (k.route, k.difficulty) == (0, 0));
+    let busy = s.training_busy();
     Ok(Offer::new(
         prefix,
         &s.trails.history.wins,
@@ -32,10 +28,6 @@ fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, String> {
 
 pub(super) fn scenario(m: &Mission) -> Result<Scenario, String> {
     Scenario::new(m.departure.key, m.location, m.scene, m.battle, &m.title)
-}
-
-fn resume_key(s: &State, prefix: &str) -> String {
-    format!("{prefix}:route:{}:continue", s.trails.current)
 }
 
 pub(super) fn begin(s: &State, prefix: &str) -> Result<Command, String> {
@@ -60,10 +52,7 @@ pub(super) fn depart(
     key: &str,
     slots: Option<[String; 5]>,
 ) -> Result<Command, String> {
-    if s.active.is_some() {
-        if slots.is_none() && key == resume_key(s, prefix) {
-            return Ok(Command::Begin);
-        }
+    if !s.can_dispatch() || key.is_empty() {
         return Err(super::STALE.into());
     }
     let slots = slots.map(crate::company::slots).transpose()?.unwrap_or([
@@ -89,7 +78,7 @@ fn loot(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
     offer.loot.iter().map(|row|{
         let spec=row.spec;
         let chance=row.percent;
-        let goal_key=if s.active.is_none(){row.goal_key.as_str()}else{""};
+        let goal_key=if s.can_dispatch(){row.goal_key.as_str()}else{""};
         let item = s.reward_preview(spec).map_err(|_| "На складе больше нет свободных номеров.")?;
         let stat = match item.slot() {
             Slot::Blade|Slot::Gloves=>"Атака",
@@ -124,36 +113,27 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
     for v in VARIANTS {
         let id = v.route;
         let difficulty = v.difficulty;
-        let active = s
-            .trails
-            .history
-            .started
-            .is_some_and(|k| (k.route, k.difficulty) == (id, difficulty));
-        let mut offer = offer(s, prefix, v)?;
-        if active && let Some(mission) = s.run().and_then(|r| r.mission.as_ref()) {
-            offer.loot = mission
-                .departure
-                .pool()?
-                .entries()
-                .iter()
-                .map(|&(spec, percent)| guild_systems::drops::atlas_data::Loot {
-                    spec,
-                    percent,
-                    goal_key: String::new(),
-                })
-                .collect();
-        }
+        let offer = offer(s, prefix, v)?;
+        let current = s.run_ids().into_iter().find(|&n| {
+            s.context(n)
+                .is_some_and(|c| (c.key.route, c.key.difficulty) == (id, difficulty))
+        });
+        let active = current.is_some();
         let unlocked = active || offer.locked_reason.is_empty();
-        let available = unlocked && (s.active.is_none() || active);
+        let available = s.can_dispatch() && offer.locked_reason.is_empty();
         let pool = loot(s, &offer);
-        let key = if active {
-            resume_key(s, prefix)
-        } else if available && pool.is_ok() {
+        let key = if available && pool.is_ok() {
             offer.key.clone()
         } else {
             String::new()
         };
-        let locked = if active { "" } else { offer.locked_reason };
+        let locked = if !offer.locked_reason.is_empty() {
+            offer.locked_reason
+        } else if !available {
+            "Нет свободного отряда."
+        } else {
+            ""
+        };
         let note = match &pool {
             Err(why) => why.clone(),
             Ok(items) if items.is_empty() => "Добыча откроется вместе с маршрутом.".into(),
@@ -163,12 +143,8 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
             ),
             Ok(_) => "За победу выпадет один предмет из списка.".into(),
         };
-        let goal = if !unlocked {
+        let goal = if !available {
             locked.to_owned()
-        } else if active {
-            format!("Продолжить с зала {} из 3", s.active.unwrap().encounter)
-        } else if !available {
-            "Сначала завершите начатую вылазку.".into()
         } else if offer.wins == 0 && id < 2 {
             format!("Победа откроет маршрут №{}.", id + 2)
         } else if id == 0 && offer.wins < 6 {
@@ -176,11 +152,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         } else {
             "Пройдите три зала быстрее.".into()
         };
-        let grant = if active {
-            s.trails.history.started.ok_or(super::STALE)?
-        } else {
-            offer.grant
-        };
+        let grant = offer.grant;
         let earned = CURRENT.reward(grant).ok_or(super::STALE)?;
         let mut reward = format!("{} золота · {} опыта", earned.gold, earned.experience);
         if total == 0 && unlocked {
@@ -208,7 +180,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
             "id":id,"difficulty":difficulty,"title":v.title,"location":v.location,"location_id":v.location_id,
             "scene_id":v.scene_id,"battle_id":v.battle_id,"condition":v.condition,"grant_version":grant.version,
             "locked_reason":locked,"repeat_reason":offer.repeat_reason,"unlocked":unlocked,"active":active,"key":key,
-            "run":if active { super::views::run(s) } else { None },
+            "run":current.and_then(|id|super::views::run_by_id(s,id)),
             "cleared":offer.wins>0,"start_speed":offer.start_speed(s.trails.defaults) as u8,
             "wins":offer.wins.to_string(),"best":best,"detail":detail,
             "goal":goal,"reward":reward,"danger":if unlocked {v.danger}else{""},

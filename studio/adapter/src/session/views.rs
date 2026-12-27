@@ -68,41 +68,32 @@ pub(super) fn slots(s: &State) -> Value {
 }
 
 pub(super) fn run(s: &State) -> Option<Value> {
-    let point = s.active?;
-    let run = s.playback()?;
-    let mut view =
-        json!({"id":point.attempt.to_string(),"speed":run.speed as u8,"paused":run.paused});
-    let key = s.trails.history.started?;
-    let variant = guild_systems::drops::atlas_data::get(key.route, key.difficulty)?;
-    view["room"] = point.encounter.into();
-    view["route_id"] = key.route.into();
-    view["difficulty"] = key.difficulty.into();
-    view["scene_id"] = variant.scene_id.into();
-    view["title"] = variant.title.into();
-    view["cycle"] = 1.into();
-    view["tick"] = s
-        .run()
-        .map_or_else(
-            || s.trails.resume.as_ref().map_or(0, |r| r.tick),
-            |r| r.tick,
-        )
-        .into();
-    view["slots"] = slots(s);
-    if s.run().is_some() {
-        view["slots"] = slots(s);
-        if let Some(m) = s.run().and_then(|r| r.mission.as_ref()) {
-            view["difficulty"] = m.departure.key.difficulty.into();
-            view["goal_selected"] = m.departure.goal.is_some().into();
-        }
-    }
-    Some(view)
+    run_by_id(s, s.active?.attempt)
+}
+pub(super) fn run_by_id(s: &State, id: u64) -> Option<Value> {
+    let ctx = s.context(id)?;
+    let v = guild_systems::drops::atlas_data::get(ctx.key.route, ctx.key.difficulty)?;
+    let run = s.trails.company.runs.get(&id);
+    let tick = run.map_or_else(
+        || s.trails.resume.as_ref().map_or(0, |r| r.tick),
+        |r| r.tick,
+    );
+    let slots = run.map_or([Some(FOUNDER), None, None, None, None], |r| {
+        r.formation.slots()
+    });
+    Some(
+        json!({"id":id.to_string(),"cycle":1,"speed":ctx.playback.speed as u8,"paused":ctx.playback.paused,
+        "room":ctx.point.encounter,"tick":tick,"route_id":ctx.key.route,"difficulty":ctx.key.difficulty,
+        "scene_id":v.scene_id,"title":v.title,"goal_selected":run.and_then(|r|r.mission.as_ref()).is_some_and(|m|m.departure.goal.is_some()),
+        "slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))}),
+    )
 }
 
 pub(super) fn last_item(s: &State) -> Option<ItemId> {
     s.last
-        .filter(|end| !end.salvaged)?
-        .reward
-        .map(|item| item.id)
+        .and_then(|end| end.reward)
+        .filter(|i| s.inventory.item(i.id).is_some())
+        .map(|i| i.id)
 }
 
 fn owner(s: &State, id: ItemId) -> Option<guild_systems::ids::HeroId> {
@@ -116,12 +107,34 @@ pub(super) fn foreign_owner(s: &State, id: ItemId, selected: guild_systems::ids:
 }
 
 pub(super) fn can_return(s: &State, id: &str) -> bool {
-    s.last.and_then(|end| end.reward).is_some_and(|issued| {
-        issued.id.get().to_string() == id
+    id.parse().ok().and_then(ItemId::new).is_some_and(|item| {
+        item.get().to_string() == id
             && s.sort_history
-                .offer(guild_systems::sorting::automatic::stock(s), issued.id)
+                .offer(guild_systems::sorting::automatic::stock(s), item)
                 .is_ok()
     })
+}
+
+pub(super) fn archived(s: &State, id: u64) -> Result<Value, String> {
+    if s.last.is_some_and(|end| end.attempt == id) {
+        return receipt(s);
+    }
+    let row = s
+        .trails
+        .company
+        .previous
+        .iter()
+        .find(|r| r.end.attempt == id)
+        .ok_or(super::STALE)?;
+    let mut snapshot = s.clone();
+    snapshot.last = Some(row.end);
+    snapshot.trails.history.last_grant = row.grant;
+    snapshot.trails.loss = row.grant.is_none().then_some(row.key);
+    snapshot.trails.last_selection = row.selection;
+    snapshot.trails.company.last_team = Some(row.team.clone());
+    snapshot.trails.company.threats = row.threats.clone();
+    snapshot.trails.company.school_uses = row.schools.clone();
+    receipt(&snapshot)
 }
 
 pub(super) fn receipt(s: &State) -> Result<Value, String> {
@@ -129,7 +142,7 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     // Число шагов хранится точно, на экран выводим секунды с десятыми.
     let deci = (u128::from(end.steps) + 3) / 6;
     let mut result = json!({
-        "won":end.reward.is_some(),"has_find":last_item(s).is_some(),"room":end.encounter,"steps":end.steps.to_string(),
+        "run_id":end.attempt.to_string(),"won":end.reward.is_some(),"has_find":last_item(s).is_some(),"room":end.encounter,"steps":end.steps.to_string(),
         "seconds":format!("{},{} с",deci/10,deci%10),
         "title":"","quality":"","description":"","experience":"","gold":"","metal":"",
         "find_owner_id":"","find_id":"","auto_metal":"","auto_reason":"","auto_available":false,
@@ -201,11 +214,10 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         .map(|hero| hero.get().to_string())
         .unwrap_or_default()
         .into();
-    let history = s.sort_history.snapshot();
-    if let Some(entry) = history
-        .entries
-        .iter()
-        .find(|e| e.receipt.item.issued() == issue && !e.returned)
+    if let Some(entry) = s
+        .sort_history
+        .entry(issue.id)
+        .filter(|e| e.receipt.item.issued() == issue && !e.returned)
     {
         let available = can_return(s, &id);
         result["auto_metal"] = entry.receipt.metal.get().to_string().into();
@@ -246,13 +258,13 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     let reward = s.trails.history.last_grant.ok_or("Нет записи о выдаче.")?;
     result["experience"] = format!("+{} опыта", reward.xp).into();
     result["gold"] = format!("+{} золота", reward.gold).into();
-    if s.treasury.wins() == 1 {
+    if reward.metal > 0 {
         result["metal"] = format!("+{} металла", reward.metal).into();
         result["fame"] = "+1 славы".into();
     }
-    result["message"] = if end.salvaged {
+    result["message"] = if s.inventory.item(issue.id).is_none() {
         "Награда показана на момент выдачи. Вещь уже разобрана."
-    } else if s.treasury.wins() == 1 {
+    } else if reward.metal > 0 {
         "Кузница доступна в снаряжении."
     } else {
         "Вещь можно сравнить в снаряжении."

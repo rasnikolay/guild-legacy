@@ -187,7 +187,11 @@ impl Session {
     /// Студия работает исключительно в своей папке. В начале берём проверенный
     /// демонстрационный пример из исходников, без поиска установленных игр.
     pub fn open(root: &Path) -> Result<Self, String> {
-        let (profiles, store, state) = profiles::Profiles::open(root)?;
+        let (mut profiles, store, state) = profiles::Profiles::open(root)?;
+        let live = runs::Live::restore(&state).unwrap_or_else(|_| {
+            profiles.unavailable = true;
+            Default::default()
+        });
         Ok(Self {
             state,
             store,
@@ -204,7 +208,7 @@ impl Session {
             company_offer: None,
             outfit_offer: None,
             forge_from_bag: false,
-            live: Default::default(),
+            live,
         })
     }
 
@@ -284,7 +288,9 @@ impl Session {
                 blue,
             } => self.sort_preview(automatic, gray, green, blue),
             SortReturn { id }
-                if self.page == Page::Receipt && !views::can_return(&self.state, &id) =>
+                if self.page == Page::Receipt
+                    && (self.gear_focus.is_none_or(|i| i.get().to_string() != id)
+                        || !views::can_return(&self.state, &id)) =>
             {
                 Err(STALE.into())
             }
@@ -298,7 +304,9 @@ impl Session {
             Confirm { key } if self.page == Page::Gear => self.confirm_loadout(key),
             Gear => {
                 let focus = match self.page {
-                    Page::Receipt => views::last_item(&self.state),
+                    Page::Receipt => self
+                        .gear_focus
+                        .filter(|id| self.state.inventory.item(*id).is_some()),
                     Page::Forge | Page::Trial => self.gear_focus,
                     _ => None,
                 };
@@ -615,9 +623,7 @@ impl Session {
     }
 
     fn receipt(&mut self) -> Result<Value, String> {
-        let view = views::receipt(&self.state)?;
-        self.open_page(Page::Receipt)?;
-        Ok(self.reply("receipt", view))
+        self.report(self.state.last.ok_or(STALE)?.attempt)
     }
 
     fn commit(&mut self, command: Command) -> Result<bool, String> {
@@ -649,6 +655,10 @@ impl Session {
             match self.store.read() {
                 Ok(Some(saved)) => {
                     let message = recover_write(&mut self.state, &next, saved);
+                    self.live = runs::Live::restore(&self.state).unwrap_or_else(|_| {
+                        self.profiles.unavailable = true;
+                        Default::default()
+                    });
                     return Err(format!("{message} {error}"));
                 }
                 _ => {

@@ -171,7 +171,9 @@ impl Session {
 
     fn select_copy(&mut self, id: String, state: State) -> Result<Value, String> {
         let store = self.profiles.library.slot(&id)?;
+        let live = super::runs::Live::restore(&state)?;
         self.profiles.library.select(&id)?;
+        self.live = live;
         self.profiles.selected = id;
         self.profiles.unavailable = false;
         self.store = store;

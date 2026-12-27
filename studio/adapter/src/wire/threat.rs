@@ -67,6 +67,7 @@ impl From<SavedThreat> for ThreatReport {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn read(view: &Value) -> Result<Vec<ThreatReport>, String> {
     let rows = view["heroes"].as_array().ok_or(super::INVALID)?;
     rows.iter()

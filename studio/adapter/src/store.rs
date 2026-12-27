@@ -106,9 +106,10 @@ impl Store {
         // Если склад почти полон, оставляем место для итога, ещё одной вещи
         // и первых записей журнала. Во время похода продолжаем принимать
         // уже оплаченные этим запасом переходы. Можно вернуться и разгрузить склад.
-        let entering = current.active.is_none() && next.active.is_some();
+        let entering = next.latest_attempt() > current.latest_attempt();
         let same_checkpoint = current.active.is_some() && current.active == next.active;
-        if encoded.len() > MAX_BYTES - 2048
+        let reserve = 2048 + next.run_ids().len().saturating_sub(1) * 4096;
+        if encoded.len() > MAX_BYTES.saturating_sub(reserve)
             && (entering || (same_checkpoint && encoded.len() > bytes.len()))
         {
             return Err("Для записи итога освободите место на складе.".into());

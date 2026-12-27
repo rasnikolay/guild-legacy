@@ -16,16 +16,16 @@ pub(super) struct Live {
     pending: Vec<Row>,
     observed: Option<u64>,
     crossing: bool,
+    tail: Option<Value>,
 }
 
 fn ids(s: &State) -> Vec<u64> {
-    s.active.iter().map(|p| p.attempt).collect()
+    s.run_ids()
 }
 fn focused(s: &State, id: u64) -> Result<State, String> {
-    if s.active.is_none_or(|p| p.attempt != id) {
-        return Err(STALE.into());
-    }
-    Ok(s.clone())
+    let mut copy = s.clone();
+    copy.focus_run(id).map_err(explain)?;
+    Ok(copy)
 }
 fn meta(s: &State) -> Result<BTreeMap<u64, Meta>, String> {
     let mut result = BTreeMap::new();
@@ -34,7 +34,7 @@ fn meta(s: &State) -> Result<BTreeMap<u64, Meta>, String> {
             id,
             Meta {
                 cycle: 1,
-                playback: s.playback().ok_or(STALE)?,
+                playback: s.context(id).ok_or(STALE)?.playback,
                 clock: Default::default(),
                 budget: None,
             },
@@ -45,14 +45,28 @@ fn meta(s: &State) -> Result<BTreeMap<u64, Meta>, String> {
 pub(super) fn list(s: &State) -> Vec<Value> {
     ids(s)
         .into_iter()
-        .filter_map(|id| views::run(&focused(s, id).ok()?))
+        .filter_map(|id| views::run_by_id(s, id))
         .collect()
 }
 pub(super) fn reports(s: &State) -> Vec<Value> {
-    s.last.iter().map(|end|{
-        let key=s.trails.last_key();
-        let title=key.and_then(|k|guild_systems::drops::atlas_data::get(k.route,k.difficulty)).map_or("",|v|v.title);
-        json!({"id":end.attempt.to_string(),"won":end.reward.is_some(),"steps":end.steps.to_string(),"title":title})
+    let last = s.last.iter().map(|end| {
+        (
+            end,
+            s.trails.last_key(),
+            s.trails.company.last_team.as_ref().map(|team| &team.0),
+        )
+    });
+    let previous = s
+        .trails
+        .company
+        .previous
+        .iter()
+        .map(|r| (&r.end, Some(r.key), Some(&r.team.0)));
+    last.chain(previous).map(|(end,key,formation)|{
+        let variant=key.and_then(|k|guild_systems::drops::atlas_data::get(k.route,k.difficulty));
+        let slots=formation.map_or([Some(guild_systems::campaign::FOUNDER),None,None,None,None],|f|f.slots());
+        json!({"id":end.attempt.to_string(),"won":end.reward.is_some(),"steps":end.steps.to_string(),"title":variant.map_or("",|v|v.title),
+            "scene_id":variant.map_or(0,|v|v.scene_id),"slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))})
     }).collect()
 }
 fn summary(r: &BattleReport) -> guild_systems::room::Summary {
@@ -101,6 +115,11 @@ fn outcome(s: &State, row: &Row) -> Result<Command, String> {
 }
 
 impl Live {
+    pub(super) fn restore(s: &State) -> Result<Self, String> {
+        let mut live = Self::default();
+        live.ensure(s)?;
+        Ok(live)
+    }
     fn ensure(&mut self, s: &State) -> Result<(), String> {
         for id in ids(s) {
             if self.fleet.get(id).is_none() {
@@ -119,7 +138,7 @@ impl Live {
         };
         let arena = self.fleet.get(id).ok_or(STALE)?;
         let mut view = arena.view();
-        view["run"] = views::run(s).ok_or(STALE)?;
+        view["run"] = views::run_by_id(s, id).ok_or(STALE)?;
         view["run"]["tick"] = arena.tick().into();
         view["events"] = json!([]);
         Ok(view)
@@ -164,15 +183,19 @@ impl Live {
             let Some(arena) = self.fleet.get(id) else {
                 continue;
             };
+            draft.focus_run(id).map_err(explain)?;
             let cmd = Command::SaveRoom {
-                point: s.active.ok_or(STALE)?,
+                point: draft.active.ok_or(STALE)?,
                 tick: arena.tick(),
-                playback: s.playback().ok_or(STALE)?,
+                playback: s.context(id).ok_or(STALE)?.playback,
             };
             if let Some(mut updated) = draft.apply(s.revision, cmd).map_err(explain)? {
                 updated.revision = s.revision;
                 draft = updated;
             }
+        }
+        if let Some(p) = s.active {
+            draft.focus_run(p.attempt).map_err(explain)?;
         }
         Ok(draft)
     }
@@ -187,6 +210,7 @@ impl Live {
                 if row.member_reports.is_empty() {
                     continue;
                 }
+                draft.focus_run(row.run_id).map_err(explain)?;
                 let cmd = outcome(&draft, row)?;
                 draft = draft
                     .apply(s.revision, cmd)
@@ -214,7 +238,22 @@ impl Live {
                 saved.revision = s.revision.checked_add(1).ok_or(STALE)?;
                 return Ok(saved);
             }
-            rows = self.fleet.advance(Interval::Resume, &next, None)?;
+            let observed = self.observed.filter(|_| !self.crossing);
+            rows = self.fleet.advance(Interval::Resume, &next, observed)?;
+            if let Some(row) = rows
+                .iter_mut()
+                .find(|r| Some(r.run_id) == observed && r.used > 0)
+            {
+                let mut view = self.view(&draft)?;
+                let mut events = self
+                    .tail
+                    .take()
+                    .and_then(|mut v| v["events"].take().as_array().cloned())
+                    .unwrap_or_default();
+                events.append(&mut row.events);
+                view["events"] = Value::Array(events);
+                self.tail = Some(view);
+            }
         }
         Err(STALE.into())
     }
@@ -246,7 +285,8 @@ impl Session {
                 }
             }
         }
-        Ok(self.reply("run_ack", Value::Null))
+        let tail = self.live.tail.take().unwrap_or(Value::Null);
+        Ok(self.reply("run_ack", tail))
     }
     pub(super) fn observe(&mut self, id: u64) -> Result<Value, String> {
         let current = focused(&self.state, id)?;
@@ -269,17 +309,18 @@ impl Session {
         }
     }
     pub(super) fn report(&mut self, id: u64) -> Result<Value, String> {
-        if self.state.last.is_none_or(|end| end.attempt != id) {
-            return Err(STALE.into());
-        }
-        self.receipt()
+        let view = views::archived(&self.state, id)?;
+        self.open_page(Page::Receipt)?;
+        self.gear_focus = view["find_id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .and_then(guild_systems::ids::ItemId::new);
+        Ok(self.reply("receipt", view))
     }
     pub(super) fn tempo(&mut self, playback: Playback) -> Result<Value, String> {
         let id = self.live.observed.ok_or(STALE)?;
         let mut draft = self.live.snapshot(&self.state)?;
-        if draft.active.is_none_or(|p| p.attempt != id) {
-            return Err(STALE.into());
-        }
+        draft.focus_run(id).map_err(explain)?;
         draft.trails.playback = Some(playback);
         if draft != self.state {
             draft.revision = draft.revision.checked_add(1).ok_or(STALE)?;
@@ -323,5 +364,206 @@ mod tests {
         let mut live = Live::default();
         live.pulse(&s, 1).unwrap();
         assert_eq!(live.snapshot(&s).unwrap(), s);
+    }
+}
+
+#[cfg(test)]
+mod groups {
+    use super::*;
+    use crate::{
+        arena::{Uses, scheduler::Budget},
+        wire::{decode, encode},
+    };
+    use guild_systems::{
+        campaign::FOUNDER,
+        ids::HeroId,
+        room::ThreatReport,
+        roster::company::Change,
+        sorting::{Rule, Rules},
+        tempo::Speed,
+    };
+    use std::num::NonZeroU128;
+    fn assign(mut s: State, n: u64) -> State {
+        let map = super::super::atlas::view(&s, "map").unwrap();
+        let row = map["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == 3 && r["difficulty"] == 0)
+            .unwrap();
+        let slots = [n, 0, 0, 0, 0].map(|n| if n == 0 { String::new() } else { n.to_string() });
+        let cmd = super::super::atlas::depart(&s, "map", row["key"].as_str().unwrap(), Some(slots))
+            .unwrap();
+        s = s.apply(s.revision, cmd).unwrap().unwrap();
+        s
+    }
+    fn three() -> State {
+        let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+        s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+        for _ in 0..3 {
+            s = s
+                .apply(
+                    s.revision,
+                    Command::Finish {
+                        point: s.active.unwrap(),
+                        won: true,
+                        steps: 30,
+                    },
+                )
+                .unwrap()
+                .unwrap();
+        }
+        for n in 2..=3 {
+            s = s
+                .apply(
+                    s.revision,
+                    Command::Company(Change::Join(HeroId::new(n).unwrap())),
+                )
+                .unwrap()
+                .unwrap();
+        }
+        for (i, speed) in [Speed::Normal, Speed::Quad, Speed::Double]
+            .into_iter()
+            .enumerate()
+        {
+            s = assign(s, i as u64 + 1);
+            s.trails.playback = Some(Playback {
+                speed,
+                paused: i == 0,
+            });
+        }
+        s
+    }
+    #[test]
+    fn камера_не_должна_переносить_темп_между_назначениями() {
+        let s = three();
+        let mut live = Live::restore(&s).unwrap();
+        for id in [3, 2, 4] {
+            live.observed = Some(id);
+            let view = live.pulse(&s, 1).unwrap();
+            assert_eq!(view["run"]["id"], id.to_string());
+        }
+        let copy = decode(&encode(&live.snapshot(&s).unwrap()).unwrap()).unwrap();
+        assert_eq!(
+            copy.trails
+                .company
+                .runs
+                .values()
+                .map(|r| r.tick)
+                .collect::<Vec<_>>(),
+            [0, 12, 6]
+        );
+        let mut reopened = Live::restore(&copy).unwrap();
+        reopened.observed = Some(3);
+        assert_eq!(reopened.pulse(&copy, 0).unwrap()["tick"], 12);
+    }
+
+    // Синтетические строки границы. Фактический бой не разыгрываем.
+    fn results(s: &State) -> Live {
+        let mut live = Live::restore(s).unwrap();
+        for id in s.run_ids().into_iter().rev() {
+            let run = &s.trails.company.runs[&id];
+            let useful = Uses {
+                basic: 1,
+                ..Default::default()
+            };
+            live.pending.push(Row {
+                run_id: id,
+                room: run.room,
+                cycle: 1,
+                used: 1,
+                tick: 15,
+                at: 4,
+                events: vec![],
+                proposal: None,
+                checkpoint: live.fleet.get(id).unwrap().checkpoint(),
+                remaining_budget: Budget::live(0, s.context(id).unwrap().playback).unwrap(),
+                member_reports: vec![BattleReport {
+                    hero_id: run.formation.participants().next().unwrap(),
+                    won: true,
+                    steps: 15,
+                    hero_hp: 25,
+                    damage_taken: 0,
+                    blocked: 0,
+                    brace_blocked: 0,
+                    interrupted: 0,
+                    useful,
+                    mastery: useful,
+                    school_uses: [0; 2],
+                    school_mastery: [0; 2],
+                }],
+                threats: vec![ThreatReport {
+                    pressure: Default::default(),
+                    flank: Default::default(),
+                    heavy: Default::default(),
+                    fatal: None,
+                }],
+            });
+        }
+        live
+    }
+    fn boundary() -> State {
+        let mut s = three();
+        s.trails.company.others.get_mut(&2).unwrap().playback.paused = false;
+        s.sort_rules = Rules {
+            automatic: true,
+            gray: Rule::Salvage,
+            green: Rule::Salvage,
+            blue: Rule::Salvage,
+        };
+        for _ in 0..2 {
+            s = results(&s).settle(&s).unwrap();
+        }
+        s
+    }
+    #[test]
+    fn одновременные_выдачи_должны_сохраниться_одной_ревизией_по_номеру() {
+        let before = boundary();
+        let next = results(&before).settle(&before).unwrap();
+        let saved = decode(&encode(&next).unwrap()).unwrap();
+        assert_eq!(saved.revision, before.revision + 1);
+        assert_eq!(saved.treasury.wins(), before.treasury.wins() + 3);
+        assert_eq!(saved.skills.record(FOUNDER).mastery[0], 3);
+        assert_eq!(
+            reports(&saved)
+                .iter()
+                .map(|r| r["id"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["4", "3", "2"]
+        );
+        let first = views::archived(&saved, 2).unwrap();
+        assert_eq!(first["auto_available"], true);
+        assert_eq!(
+            first["find_id"],
+            (before.inventory.last_item_id().get() + 1).to_string()
+        );
+        assert_eq!(views::archived(&saved, 2).unwrap(), first);
+        assert_eq!(next, saved);
+    }
+    #[test]
+    fn отказ_до_записи_должен_вернуть_все_три_точки() {
+        let before = boundary();
+        let next = results(&before).settle(&before).unwrap();
+        let mut current = before.clone();
+        super::super::recover_write(
+            &mut current,
+            &next,
+            decode(&encode(&before).unwrap()).unwrap(),
+        );
+        assert_eq!(current, before);
+        assert_eq!(results(&current).settle(&current).unwrap(), next);
+    }
+    #[test]
+    fn потеря_ответа_после_записи_не_должна_повторить_выдачи() {
+        let mut current = boundary();
+        let mut stale = results(&current);
+        let next = results(&current).settle(&current).unwrap();
+        super::super::recover_write(
+            &mut current,
+            &next,
+            decode(&encode(&next).unwrap()).unwrap(),
+        );
+        assert!(stale.settle(&current).is_err());
+        assert_eq!(current, next);
     }
 }
