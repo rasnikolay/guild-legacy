@@ -60,7 +60,8 @@ fn init(job: &Value) -> Result<Session, String> {
 
 impl Worker {
     pub fn submit(&mut self, data: &str) -> bool {
-        if self.pending.is_some() || data.len() > 16384 {
+        // Номера всего склада в JSON могут занять больше 16 КиБ.
+        if self.pending.is_some() || data.len() > 2 * guild_profiles::MAX_BYTES {
             return false;
         }
         let Some(queue) = self.queue.as_ref() else {
@@ -69,6 +70,9 @@ impl Worker {
         let Ok(call) = serde_json::from_str::<Value>(data) else {
             return false;
         };
+        if data.len() > 16384 && call["op"] != "salvage_preview" {
+            return false;
+        }
         let (reply, pending) = mpsc::sync_channel(1);
         if let Err(failure) = queue.try_send((self.session.take(), call, reply)) {
             self.session = match failure {

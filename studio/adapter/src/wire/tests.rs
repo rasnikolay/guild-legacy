@@ -423,3 +423,36 @@ fn запись_не_должна_принимать_нулевую_ревизи
     state.revision = 0;
     assert!(encode(&state).is_err());
 }
+
+#[test]
+fn разбор_партии_должен_сохраниться_одной_ревизией_без_повторной_выдачи() {
+    use guild_systems::{campaign::Command, salvage::Review};
+    let mut state = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+    state.inventory = Inventory::migrate(FOUNDER, (1, 10), [(2, 9), (3, 10)]).unwrap();
+    state = state
+        .apply(state.revision, Command::Begin)
+        .unwrap()
+        .unwrap();
+    for _ in 0..3 {
+        let finish = Command::Finish {
+            point: state.active.unwrap(),
+            won: true,
+            steps: 20,
+        };
+        state = state.apply(state.revision, finish).unwrap().unwrap();
+    }
+    let reward = state.last.unwrap().reward.unwrap().id;
+    let review = Review::new(&state, &[ItemId::new(2).unwrap(), reward]).unwrap();
+    let metal = state.treasury.balance().metal + review.metal();
+    let command = Command::Salvage(Box::new(review));
+    let saved = roundtrip(
+        &state
+            .apply(state.revision, command.clone())
+            .unwrap()
+            .unwrap(),
+    );
+    assert_eq!(saved.revision, state.revision + 1);
+    assert_eq!(saved.treasury.balance().metal, metal);
+    assert!(saved.last.unwrap().salvaged);
+    assert!(saved.apply(saved.revision, command).is_err());
+}

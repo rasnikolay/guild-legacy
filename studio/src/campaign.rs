@@ -57,6 +57,7 @@ pub enum Command {
     Pin(ItemId, bool),
     Choose(PersonalChoice),
     Forge(Box<Preview>),
+    Salvage(Box<crate::salvage::Review>),
     SetDefaults(Defaults),
     SetPlayback(Playback),
     Begin,
@@ -280,6 +281,7 @@ impl State {
                     return Ok(None);
                 }
             }
+            Command::Salvage(review) => review.apply(&mut next).map_err(Error::Forge)?,
             Command::Forge(preview) => {
                 forge::confirm(&mut next.inventory, &mut next.treasury, revision, &preview)
                     .map_err(Error::Forge)?;

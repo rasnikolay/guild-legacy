@@ -19,6 +19,7 @@ pub mod party_encounter;
 pub mod party_state;
 pub mod repeat;
 pub mod roster;
+pub mod salvage;
 pub mod settlement;
 pub mod sorting;
 pub mod stats;

@@ -15,6 +15,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) mod atlas;
+mod bag;
 mod profiles;
 mod views;
 
@@ -48,6 +49,10 @@ enum Request {
         key: String,
     },
     CancelCopy,
+    Bag,
+    SalvagePreview {
+        ids: Vec<String>,
+    },
     Gear,
     StockPage {
         slot: usize,
@@ -103,6 +108,7 @@ enum Page {
     Home,
     Map,
     Saves,
+    Bag,
     Gear,
     Journal,
     Progress,
@@ -121,6 +127,8 @@ pub struct Session {
     page: Page,
     prefix: String,
     offers: Vec<(String, Preview)>,
+    bag_offer: Option<(String, guild_systems::salvage::Review)>,
+    forge_from_bag: bool,
     arena: Option<Arena>,
 }
 
@@ -138,6 +146,8 @@ impl Session {
             page: Page::Home,
             prefix: String::new(),
             offers: Vec::new(),
+            bag_offer: None,
+            forge_from_bag: false,
             arena: None,
         })
     }
@@ -196,6 +206,9 @@ impl Session {
                 Ok(self.reply("home", Value::Null))
             }
             Saves if self.page == Page::Home => self.catalogue(""),
+            Bag => self.bag(),
+            SalvagePreview { ids } => self.salvage_preview(ids),
+            Confirm { key } if self.page == Page::Bag => self.confirm_salvage(key),
             Gear => {
                 let focus = match self.page {
                     Page::Receipt => views::last_item(&self.state),
@@ -255,8 +268,8 @@ impl Session {
                     },
                 )
             }
-            Forge { key } => {
-                let id = self.item_key(&key)?;
+            Forge { key } if matches!(self.page, Page::Gear | Page::Bag) => {
+                let id = self.visible_item_key(&key)?;
                 if !self.state.treasury.progress().forge_unlocked() {
                     return Err("Кузница откроется после первой победы.".into());
                 }
@@ -273,6 +286,13 @@ impl Session {
                 self.commit(Command::Forge(Box::new(preview)))?;
                 match preview.change() {
                     Change::Sharpen { .. } => self.workshop(preview.item().id(), Some(key)),
+                    Change::Salvage { .. } if self.forge_from_bag => {
+                        let mut reply = self.bag()?;
+                        reply["view"]["message"] =
+                            "Вещь разобрана. Металл добавлен в казну.".into();
+                        reply["view"]["code"] = "applied".into();
+                        Ok(reply)
+                    }
                     Change::Salvage { .. } => {
                         self.stock(None, "Вещь разобрана. Металл добавлен в казну.")
                     }
@@ -356,7 +376,10 @@ impl Session {
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
             .map_err(|_| "Завершите сеанс студии.")?;
         self.prefix = format!("{generation}:{}", self.state.revision);
+        self.forge_from_bag =
+            page == Page::Forge && (self.page == Page::Bag || self.forge_from_bag);
         self.page = page;
+        self.bag_offer = None;
         self.profiles.clear();
         self.gear_focus = None;
         self.visible_items.clear();
@@ -386,6 +409,10 @@ impl Session {
         if self.page != Page::Gear {
             return Err(STALE.into());
         }
+        self.visible_item_key(key)
+    }
+
+    fn visible_item_key(&self, key: &str) -> Result<ItemId, String> {
         let suffix = self.suffix(key)?;
         let id = suffix
             .parse::<u128>()
