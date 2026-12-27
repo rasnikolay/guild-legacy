@@ -1,5 +1,6 @@
 extends Node2D
 
+const Mantle := preload("res://r02/field/mantle.gd")
 const BACK := preload("res://r02/field/beast/back.svg")
 const COLLAR := preload("res://r02/field/beast/collar.svg")
 const FACE := preload("res://r02/field/beast/face.svg")
@@ -45,6 +46,7 @@ var _phase := 0.0
 var _forward := BEARING.normalized()
 var _across := Vector2(_forward.y, -_forward.x)
 var _light := 1
+var habitat := 0
 var crested := false
 var gait := 1.0
 var dash := Vector2.ZERO
@@ -129,7 +131,9 @@ func _draw() -> void:
 	back += _across * (0.65 * m.breath - 1.8 * m.lag)
 	back += Vector2.UP * (0.6 * m.breath - 2.3 * m.gather + 1.3 * m.lag)
 	var tilt := 0.065 * m.breath + 0.13 * m.lag - 0.19 * m.recoil
-	if crested:
+	if habitat >= 3:
+		Mantle.paint(self, habitat, back, axis, m.gather - 0.5 * m.reach, m.fold, crested)
+	elif crested:
 		_ridge(back, axis, m)
 	_plate(BACK, back, Vector2(40, 45) * (1.0 + 0.024 * m.breath), angle + tilt)
 

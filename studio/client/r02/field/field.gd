@@ -129,6 +129,7 @@ func _prepare_room(room: int, targets: Array) -> void:
 		var fighter := Fighter.new()
 		fighter.opponent(at, HERO_MARK, int(target.max_shield) > 0, targets.size() == 1,
 				targets.size() >= 3, at.x > 850.0)
+		fighter.set_region(_route_id, _reinforced)
 		_targets[int(target.id)] = fighter
 		_roster[int(target.id)] = fighter
 		_actors.add_child(fighter)

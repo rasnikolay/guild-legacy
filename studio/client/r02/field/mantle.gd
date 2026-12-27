@@ -1,0 +1,63 @@
+extends RefCounted
+
+# Local +X points away from the head. All parts stay behind the shell.
+const INK := Color("#121a28")
+const SALT := Color("#b5f6e5")
+const BRASS := Color("#fbad52")
+const CHALK := Color("#fff2cd")
+
+
+static func paint(canvas: Node2D, scene_id: int, anchor: Vector2, axis: Vector2,
+		open: float, fold: float, large: bool) -> void:
+	if scene_id < 3 or fold >= 0.96:
+		return
+	var scale_factor := (1.0 if large else 0.83) * (1.0 - fold)
+	canvas.draw_set_transform(anchor, (-axis).angle(), Vector2.ONE * scale_factor)
+	match scene_id:
+		3: _crystals(canvas, open, large)
+		4: _coils(canvas, open, large)
+		5: _horns(canvas, open, large)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
+static func _crystals(c: Node2D, lift: float, large: bool) -> void:
+	var count := 2 if large else 1
+	for i in range(-count, count + 1):
+		var root := Vector2(9, i * 7)
+		var tip := Vector2(40 + lift * 6 - 6 * absi(i), i * (14 + 2 * lift))
+		var edge := (tip - root).normalized().orthogonal() * 6.0
+		var knee := root.lerp(tip, 0.65)
+		var cut := PackedVector2Array([root - edge, knee - edge, tip, knee + edge, root + edge])
+		c.draw_colored_polygon(cut, Color("#317883"))
+		c.draw_colored_polygon(PackedVector2Array([root, knee - edge, tip, knee]), SALT)
+		c.draw_polyline(cut, INK, 1.8, true)
+		c.draw_line(knee + edge * 0.58, tip, Color.WHITE, 1.3, true)
+
+
+static func _coils(c: Node2D, lift: float, large: bool) -> void:
+	for side: float in [-1.0, 1.0]:
+		var hub := Vector2(21 + 4 * lift, side * (19 + lift * 3))
+		var radius := 13.0 if large else 11.0
+		c.draw_arc(hub, radius, 0, TAU, 26, INK, 8, true)
+		c.draw_arc(hub, radius, 0, TAU, 26, Color("#a35436"), 5, true)
+		for i in 10:
+			var spoke := Vector2.from_angle(0.3 * lift * side + TAU * i / 10.0)
+			var point := hub + spoke * radius
+			c.draw_line(point - 2 * spoke, point + spoke.rotated(0.9) * 3, BRASS, 2, true)
+		if large:
+			c.draw_line(hub, hub + Vector2(12, side * 4), INK, 5, true)
+			c.draw_circle(hub, 4, BRASS)
+
+
+static func _horns(c: Node2D, lift: float, large: bool) -> void:
+	for side: float in [-1.0, 1.0]:
+		var arc := PackedVector2Array()
+		for p: Vector2 in [Vector2(7, 9), Vector2(26, 13), Vector2(32, 23),
+				Vector2(25, 32), Vector2(-5, 37), Vector2(18, 26), Vector2(15, 22), Vector2(6, 21)]:
+			arc.append(Vector2(p.x, side * p.y).rotated(side * lift * 0.14))
+		c.draw_colored_polygon(arc, Color("#9c806e"))
+		c.draw_colored_polygon(PackedVector2Array([arc[2], arc[3], arc[4], arc[5]]), CHALK)
+		c.draw_polyline(arc, INK, 1.9, true)
+		if large:
+			c.draw_line(arc[1], arc[6], INK, 4, true)
+			c.draw_line(arc[1], arc[6], CHALK, 1.8, true)

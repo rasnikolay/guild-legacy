@@ -3,7 +3,7 @@ extends Node2D
 const GuardFlash := preload("res://r02/field/guard_flash.gd")
 const HERO := preload("res://r02/field/knight/actor.tscn")
 const NORMAL := preload("res://r02/field/beast/actor.tscn")
-const ARMORED := preload("res://actors/c/actor.tscn")
+const ARMORED := preload("res://r02/field/heavy.tscn")
 const LIGHT := preload("res://features/room_details/light.svg")
 const INK := Color("#121625")
 const GOLD := Color("#f6ce83")
@@ -25,6 +25,7 @@ var fall_tick := -int(FALL)
 var down := false
 var _model
 var _hero := false
+var _reinforced := false
 var _armored := false
 var _compact := false
 var _radius: float
@@ -103,6 +104,11 @@ func opponent(at: Vector2, founder_at: Vector2, armored: bool, solo: bool,
 		_model.crested = rear
 	else:
 		_setup(NORMAL, at, direction, Beast.SIZE * 0.875, 72.0)
+
+
+func set_region(scene_id: int, reinforced: bool) -> void:
+	_model.habitat = scene_id
+	_reinforced = reinforced
 
 
 func _setup(scene: PackedScene, at: Vector2, direction: Vector2, size: float, radius: float) -> void:
@@ -337,6 +343,12 @@ func _draw_vitals() -> void:
 	draw_rect(Rect2(left, Vector2(span * _health, 2)), tint.lightened(0.46))
 	if _hero:
 		_draw_traits(bar)
+	elif _reinforced:
+		var pin := left + Vector2(-8, 3)
+		draw_rect(Rect2(pin - Vector2(6, 8), Vector2(12, 16)), INK)
+		for y: int in [0, 5]:
+			draw_polyline(PackedVector2Array([pin + Vector2(-4, y),
+					pin + Vector2(0, y - 4), pin + Vector2(4, y)]), Color("#ffa566"), 2, true)
 	if _selected:
 		draw_rect(bar.grow(3.0), GOLD, false, 1.0)
 	if _guard > 0.0:
