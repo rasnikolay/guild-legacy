@@ -111,7 +111,7 @@ func controls(blocked: bool) -> Array[Button]:
 	var order: Array[Button] = []
 	if visible:
 		for button: Button in [_arrows[0], _menus[0], _menus[1], _menus[2], _arrows[1]]:
-			button.disabled = blocked or (button is OptionButton and button.item_count < 2)
+			button.disabled = blocked or (button is OptionButton and (button as OptionButton).item_count < 2)
 			if not button.disabled:
 				order.append(button)
 	return order
