@@ -400,9 +400,8 @@ impl Plan {
         preset: Preset,
         name: Option<&str>,
     ) -> Result<Self, &'static str> {
-        if state.active.is_some() {
-            return Err(message(LoadoutError::HeroAway(owner)));
-        }
+        let locks = state.locks()?;
+        locks.guard(&state.inventory, Some(owner), &[])?;
         let sets = state
             .loadouts
             .iter()
@@ -420,7 +419,11 @@ impl Plan {
             (saved.clone(), target)
         } else {
             let preview = sets
-                .preview(preset, inventory, Self::context(owner, state.revision))
+                .preview(
+                    preset,
+                    inventory,
+                    Self::context(owner, state.revision, locks.busy()),
+                )
                 .map_err(message)?;
             if !preview.changed() && saved.selection == sets.current {
                 return Err("Этот набор уже надет.");
@@ -445,13 +448,13 @@ impl Plan {
         })
     }
 
-    fn context(hero: HeroId, revision: u64) -> Context<'static> {
+    fn context(hero: HeroId, revision: u64, busy: crate::roster::Busy<'_>) -> Context<'_> {
         Context {
             hero,
             revision,
             generation: revision,
-            busy_heroes: &[],
-            busy_items: &[],
+            busy_heroes: busy.heroes,
+            busy_items: busy.items,
         }
     }
 
@@ -470,6 +473,7 @@ impl Plan {
         if Self::new(next, self.owner, self.preset, name)? != *self {
             return Err(message(LoadoutError::StalePreview));
         }
+        let locks = next.locks()?;
         let sets = next
             .loadouts
             .iter_mut()
@@ -483,7 +487,7 @@ impl Plan {
                 .map_err(message)?;
             return Ok(true);
         }
-        let context = Self::context(self.owner, next.revision);
+        let context = Self::context(self.owner, next.revision, locks.busy());
         let preview = sets
             .preview(self.preset, &next.inventory, context)
             .map_err(message)?;

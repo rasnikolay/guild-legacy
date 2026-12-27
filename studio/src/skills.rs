@@ -251,7 +251,12 @@ impl Plan {
                 after == before
             }
         };
-        let level = state.progress.level();
+        let level = state
+            .roster()?
+            .hero(hero)
+            .map_err(|_| STALE)?
+            .progress
+            .level();
         let balance = state.treasury.balance();
         let missing = if selected {
             Amount::default()
@@ -263,8 +268,8 @@ impl Plan {
         };
         let reason = if selected {
             Some("Уже выбрано.")
-        } else if state.active.is_some() {
-            Some("Сначала завершите поход.")
+        } else if let Err(reason) = state.locks()?.guard(&state.inventory, Some(hero), &[]) {
+            Some(reason)
         } else if action == Action::Training && state.treasury.wins() == 0 {
             Some("Нужна первая полная победа.")
         } else if action == Action::GuildDrill && !book.training {
@@ -525,5 +530,74 @@ mod tests {
         state.progress = PersonalProgress::restore(EXPERIENCE * 12, None).unwrap();
         let plan = Plan::new(&state, &Book::default(), FOUNDER, Action::GuildDrill).unwrap();
         assert_eq!(plan.reason(), Some("Сначала откройте тренировку."));
+    }
+
+    #[test]
+    fn поход_спутника_не_должен_закрывать_наборы_и_умения_свободного_основателя() {
+        use crate::{
+            campaign::{Checkpoint, company::Run},
+            roster::company::{Change, Locks},
+        };
+        let mut state = hero();
+        let other = HeroId::new(2).unwrap();
+        let mut roster = state.roster().unwrap();
+        Change::Join(other)
+            .apply(
+                &mut roster,
+                &mut state.inventory,
+                &mut state.loadouts,
+                &Locks::default(),
+            )
+            .unwrap();
+        state.trails.company.companions = roster.heroes()[1..].to_vec();
+        let (formation, item_ids) = Locks::default()
+            .prepare(
+                &roster,
+                &state.inventory,
+                [Some(other), None, None, None, None],
+            )
+            .unwrap();
+        state.trails.company.runs.insert(
+            3,
+            Run {
+                formation,
+                item_ids,
+            },
+        );
+        state.active = Some(Checkpoint {
+            attempt: 3,
+            encounter: 1,
+            completed_steps: 0,
+        });
+        state.trails.history = state.legacy_history().unwrap();
+        let mut book = trained();
+        let plan = Plan::new(&state, &book, FOUNDER, Action::Secondary(Secondary::Sweep)).unwrap();
+        plan.confirm(&mut state, &mut book).unwrap();
+        let outfit =
+            crate::loadouts::Plan::new(&state, FOUNDER, Preset::Second, Some("Группа")).unwrap();
+        outfit.apply(&mut state).unwrap();
+        assert_eq!(state.loadouts[0].get(Preset::Second).selection, sweep());
+    }
+
+    #[test]
+    fn прежний_одиночный_поход_должен_сохранить_блокировку_основателя() {
+        let mut state = hero();
+        state.active = Some(crate::campaign::Checkpoint {
+            attempt: 3,
+            encounter: 1,
+            completed_steps: 0,
+        });
+        state.trails.history = state.legacy_history().unwrap();
+        let plan = Plan::new(
+            &state,
+            &trained(),
+            FOUNDER,
+            Action::Secondary(Secondary::Sweep),
+        )
+        .unwrap();
+        assert!(plan.reason().is_some());
+        assert!(
+            crate::loadouts::Plan::new(&state, FOUNDER, Preset::Second, Some("Группа")).is_err()
+        );
     }
 }
