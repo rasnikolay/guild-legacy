@@ -5,6 +5,7 @@ signal observe(id: String)
 
 var watch := MenuButton.new()
 var _rows: Array = []
+var _deferred_rows: Variant
 
 const Atlas := preload("res://r02/landscapes/atlas.gd")
 const FIELDS := ["location_id", "id", "difficulty"]
@@ -45,12 +46,19 @@ func _ready() -> void:
 	watch.custom_minimum_size.x = 158
 	watch.add_theme_font_size_override("font_size", 16)
 	watch.get_popup().index_pressed.connect(_watch)
+	watch.get_popup().popup_hide.connect(_after_menu, CONNECT_DEFERRED)
+
+
+func _after_menu() -> void:
+	if _deferred_rows is Array:
+		show_runs(_deferred_rows)
 
 
 func show_runs(rows: Array) -> void:
 	if watch.get_popup().visible:
-		watch.get_popup().popup_hide.connect(show_runs.bind(rows), CONNECT_ONE_SHOT)
+		_deferred_rows = rows
 		return
+	_deferred_rows = null
 	_rows = rows
 	watch.visible = not rows.is_empty()
 	watch.text = "Смотреть · %d" % rows.size()

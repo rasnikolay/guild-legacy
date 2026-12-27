@@ -26,6 +26,14 @@ func _check() -> void:
 		push_error("Переключение должно выбрать точный ID один раз и показать личную паузу")
 		quit(1)
 		return
+	switches.present({"runs":rows}, "24")
+	switches.buttons[0].button_down.emit()
+	switches.present({"runs":[rows[1], rows[2]]}, "24")
+	switches.buttons[0].pressed.emit()
+	if _calls.size() != 1:
+		push_error("При исчезновении строки нажатие не должно переключить другой отряд")
+		quit(1)
+		return
 	switches.present({"runs":[rows[1]]}, rows[1].id)
 	if switches.buttons.any(func(b: Button): return b.visible):
 		push_error("После завершения остальных походов кнопки переключения должны исчезнуть")

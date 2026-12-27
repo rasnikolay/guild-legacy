@@ -7,6 +7,7 @@ var buttons: Array[Button] = []
 var _ids: Array[String] = []
 var _compact := false
 var _current := ""
+var _pressed := ""
 
 
 func mount(host: Control, compact: bool) -> void:
@@ -22,6 +23,7 @@ func mount(host: Control, compact: bool) -> void:
 		b.size = Vector2(256, 44) if compact else Vector2(496, 64)
 		b.clip_text = true
 		b.add_theme_font_size_override("font_size", 16)
+		b.button_down.connect(_remember.bind(i))
 		b.pressed.connect(_watch.bind(i))
 		b.hide()
 		if not compact:
@@ -75,8 +77,15 @@ func set_busy(busy: bool) -> void:
 		buttons[i].disabled = busy or i >= _ids.size() or _ids[i] == _current
 
 
+func _remember(index: int) -> void:
+	_pressed = _ids[index] if index < _ids.size() else ""
+
+
 func _watch(index: int) -> void:
 	if not is_visible_in_tree() or buttons[index].disabled:
+		return
+	# Между нажатием и отпусканием другая группа могла закончить поход.
+	if not _pressed.is_empty() and _pressed != _ids[index]:
 		return
 	set_busy(true)
 	observe.emit(_ids[index])

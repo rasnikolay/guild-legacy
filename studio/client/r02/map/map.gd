@@ -26,6 +26,9 @@ const RouteCard := preload("res://r02/map/card.tscn")
 
 var _background := Button.new()
 var _live := false
+var _run_count := 0
+var _stale := false
+var _reopen := ""
 var _goal := {}
 var _nav := Navigator.new()
 var _party := Party.new()
@@ -109,7 +112,22 @@ func _observe(id: String) -> void:
 
 
 func refresh_live(home: Dictionary) -> void:
-	_nav.show_runs(home.get("runs", []))
+	var rows: Array = home.get("runs", [])
+	_nav.show_runs(rows)
+	if rows.size() < _run_count:
+		_stale = true
+		%Company.tooltip_text = "Поход завершён. Откройте отряд, чтобы обновить список свободных героев."
+	_run_count = rows.size()
+
+
+func _refresh_before(panel: String) -> bool:
+	if not _stale:
+		return false
+	_reopen = panel
+	_pending = true
+	_refresh()
+	party_requested.emit({"op":"map"})
+	return true
 
 
 func _change_tempo(_index: int, which: int) -> void:
@@ -134,6 +152,9 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_reopen = ""
+	_stale = false
+	_run_count = 0
 	_goal = {}
 	_party.discard()
 	_sheet.hide()
@@ -149,7 +170,11 @@ func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
 	var restore := _editing if not _closing else -1
-	var keep := restore >= 0 or _party.visible
+	var panel := _reopen
+	_reopen = ""
+	_stale = false
+	_run_count = 0
+	var keep := restore >= 0 or _party.visible or not panel.is_empty()
 	if not keep:
 		_goal = {}
 	var selected := Vector2i(int(view.get("selected", 0)), int(view.get("selected_difficulty", 0)))
@@ -187,7 +212,15 @@ func present(view: Dictionary) -> void:
 		_party.configure(view, _active, keep)
 		_show_party()
 	_select(choice)
-	if _party.visible:
+	if not panel.is_empty():
+		_details.scroll_vertical = scroll
+		if panel == "party":
+			_open_party()
+		elif not _loot.disabled:
+			_open_loot()
+		else:
+			_focus_selection()
+	elif _party.visible:
 		_details.scroll_vertical = scroll
 	elif restore >= 0:
 		_details.scroll_vertical = scroll
@@ -206,6 +239,8 @@ func _show_party() -> void:
 func _open_party() -> void:
 	if _pending or _closing or _sheet.visible or not %Company.visible:
 		return
+	if _refresh_before("party"):
+		return
 	$Page.hide()
 	_party.open()
 
@@ -218,6 +253,7 @@ func _return_from_party() -> void:
 
 
 func show_error(text: String) -> void:
+	_reopen = ""
 	if _party.visible:
 		_party.show_error(text)
 		return
@@ -310,6 +346,8 @@ func _goal_index(route: Dictionary) -> int:
 
 func _open_loot() -> void:
 	if not is_visible_in_tree() or _sheet.visible or _loot.disabled:
+		return
+	if _refresh_before("loot"):
 		return
 	_sheet.open(_routes[_selected], _goal_index(_routes[_selected]))
 	_refresh()
