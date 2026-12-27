@@ -9,10 +9,15 @@
 [ext_resource type="PackedScene" path="res://actors/b/actor.tscn" id="7_b"]
 [ext_resource type="PackedScene" path="res://actors/c/actor.tscn" id="8_c"]
 
+[ext_resource type="Script" path="res://places/a/yard.gd" id="9_yard"]
+
 [node name="Outdoors" type="Node2D"]
 script = ExtResource("1_outdoors")
 
 [node name="A" parent="." instance=ExtResource("2_far")]
+
+[node name="Yard" type="Node2D" parent="."]
+script = ExtResource("9_yard")
 
 [node name="B" parent="." instance=ExtResource("3_near")]
 visible = false

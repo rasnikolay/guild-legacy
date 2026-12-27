@@ -90,6 +90,9 @@ func _apply() -> void:
 	$B.modulate.a = smoothstep(0.0, 1.0, _mix)
 	$Rain.set_surface($B.modulate.a)
 	$A.visible = _mix < 1.0
+	$Yard.visible = home and $A.visible
+	if $Yard.visible:
+		$Yard.set_environment(seconds, _sky)
 	$B.visible = _mix > 0.0
 	for layer in [$A, $B, $Sun, $Rain]:
 		if layer != $A and layer != $B or layer.visible:
