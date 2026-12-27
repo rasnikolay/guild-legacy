@@ -79,10 +79,8 @@ pub fn view_for(
         let mut row = card(item, &current, prefix, stored, forge);
         if busy {
             row["can_equip"] = false.into();
-            row["can_unequip"] = false.into();
             if !stored {
-                row["can_pin"] = false.into();
-                row["can_forge"] = false.into();
+                crate::gear::lock_card(&mut row);
             }
         }
         row

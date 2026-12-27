@@ -39,6 +39,44 @@ fn label(item: Item) -> String {
     format!("{} +{} №{}", title(&item), item.level(), item.id().get())
 }
 
+pub(crate) fn set_skills(set: &Loadout) -> String {
+    use guild_systems::loadouts::skills::{Branch, Passive, Secondary};
+    let mut names = vec!["Мощный удар"];
+    if let Some(value) = set.selection.secondary {
+        names.push(match value {
+            Secondary::Sweep => "Размах",
+            Secondary::BraceHit => "Защитный удар",
+        });
+    }
+    if let Some(value) = set.selection.passive {
+        names.push(match value {
+            Passive::Momentum => "Напор",
+            Passive::Vigor => "Стойкость",
+        });
+    }
+    if let Some(value) = set.selection.branch {
+        names.push(match value {
+            Branch::Assault => "Натиск",
+            Branch::Defense => "Оборона",
+        });
+    }
+    if set.slots == [None; 4] {
+        String::new()
+    } else {
+        names.join(" · ")
+    }
+}
+
+pub(crate) fn set_items(inventory: &Inventory, set: &Loadout) -> [String; 4] {
+    set.slots.map(|slot| match slot {
+        None => "—".into(),
+        Some(id) => match inventory.item(id) {
+            Some(item) => label(*item),
+            None => format!("Утрачено №{}", id.get()),
+        },
+    })
+}
+
 fn prefix_key<'a>(prefix: &str, key: &'a str) -> Result<&'a str, String> {
     if prefix.is_empty() {
         return Err(STALE.into());
@@ -141,6 +179,7 @@ pub fn view(
                 String::new()
             };
             json!({"name":saved.name,"key":key,"reason":reason,
+                "items":set_items(inventory,saved),"skills":set_skills(saved),
                 "save_key":save_key,"save_reason":save_reason})
         });
         let mut exchanges = Vec::new();
@@ -232,6 +271,25 @@ mod tests {
             .apply(&mut roster, &mut inventory, &mut pairs, &locks)
             .unwrap();
         (roster, inventory, pairs)
+    }
+
+    #[test]
+    fn карта_должна_показать_сохранённые_вещи_и_умения_до_смены() {
+        use guild_systems::loadouts::skills::Passive;
+        let (roster, inventory, mut pairs) = pair();
+        let mut saved = pairs[1].get(Preset::First).clone();
+        saved.selection.passive = Some(Passive::Vigor);
+        pairs[1].save(Preset::First, saved, &inventory).unwrap();
+        let data = view(&roster, &inventory, &pairs, &Locks::default(), "1:1").unwrap();
+        let set = &data["heroes"][1]["sets"][0];
+        let blade = inventory
+            .equipped(pairs[1].owner())
+            .unwrap()
+            .items()
+            .next()
+            .unwrap();
+        assert_eq!(set["items"][0], label(*blade));
+        assert_eq!(set["skills"], "Мощный удар · Стойкость");
     }
 
     #[test]

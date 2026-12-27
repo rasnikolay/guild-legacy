@@ -59,9 +59,14 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
 
     let person = roster.hero(owner).ok()?;
     let locked = !s.trails.company.runs.is_empty() && s.locks().ok()?.busy().items.contains(&id);
+    let reason_busy = if locked {
+        "Вещь используется в походе."
+    } else {
+        ""
+    };
     let offer = |action| {
         if locked {
-            return json!({"allowed":false,"reason":"Вещь используется в походе."});
+            return json!({"allowed":false,"reason":reason_busy});
         }
         if action == Action::Salvage
             && let Some(set) = guild_systems::loadouts::protected_by(&s.loadouts, id)
@@ -75,6 +80,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
     };
     Some(json!({
         "id": id.get().to_string(),
+        "reason": reason_busy,
         "slot": item.slot() as usize,
         "shape": crate::names::shape(item),
         "wide": crate::gear::wide(item),

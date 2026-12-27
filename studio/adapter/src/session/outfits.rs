@@ -1,51 +1,13 @@
 //! Наборы используют обычный экран снаряжения и его срок действия ключей.
 use super::{Page, STALE, Session};
-use crate::names::title;
+use crate::company::{set_items, set_skills};
 use guild_systems::{
-    campaign::{Command, State},
-    loadouts::{Loadout, Plan, Preset},
+    campaign::Command,
+    loadouts::{Plan, Preset},
 };
 use serde_json::{Value, json};
 
-fn skills(set: &Loadout) -> String {
-    use guild_systems::loadouts::skills::{Branch, Passive, Secondary};
-    let mut names = vec!["Мощный удар"];
-    if let Some(value) = set.selection.secondary {
-        names.push(match value {
-            Secondary::Sweep => "Размах",
-            Secondary::BraceHit => "Защитный удар",
-        });
-    }
-    if let Some(value) = set.selection.passive {
-        names.push(match value {
-            Passive::Momentum => "Напор",
-            Passive::Vigor => "Стойкость",
-        });
-    }
-    if let Some(value) = set.selection.branch {
-        names.push(match value {
-            Branch::Assault => "Натиск",
-            Branch::Defense => "Оборона",
-        });
-    }
-    if set.slots == [None; 4] {
-        String::new()
-    } else {
-        names.join(" · ")
-    }
-}
-
 const PRESETS: [Preset; 2] = [Preset::First, Preset::Second];
-
-fn items(state: &State, set: &Loadout) -> [String; 4] {
-    set.slots.map(|slot| match slot {
-        None => "—".into(),
-        Some(id) => match state.inventory.item(id) {
-            Some(item) => format!("{} +{} №{}", title(item), item.level(), id.get()),
-            None => format!("Утрачено №{}", id.get()),
-        },
-    })
-}
 
 impl Session {
     pub(super) fn add_outfits(&self, view: &mut Value) -> Result<(), String> {
@@ -70,7 +32,7 @@ impl Session {
             let (save_key, save_reason) = key(true);
             let (apply_key, reason) = key(false);
             json!({"name":set.name,"save_key":save_key,"apply_key":apply_key,
-                "save_reason":save_reason,"reason":reason,"items":items(state,set),"skills":skills(set)})
+                "save_reason":save_reason,"reason":reason,"items":set_items(&state.inventory,set),"skills":set_skills(set)})
         });
         view["loadouts"] = Value::Array(rows.into());
         Ok(())
@@ -95,8 +57,8 @@ impl Session {
         let token = format!("{}:outfit", self.prefix);
         reply["view"]["loadout_offer"] = json!({
             "key":token,"name":plan.after().name,"save":plan.saving(),
-            "before_skills":skills(plan.before()),"after_skills":skills(plan.after()),
-            "before":items(&self.state,plan.before()),"after":items(&self.state,plan.after())
+            "before_skills":set_skills(plan.before()),"after_skills":set_skills(plan.after()),
+            "before":set_items(&self.state.inventory,plan.before()),"after":set_items(&self.state.inventory,plan.after())
         });
         self.outfit_offer = Some((token, plan));
         Ok(reply)

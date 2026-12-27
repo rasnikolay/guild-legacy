@@ -117,6 +117,33 @@ mod tests {
     }
 
     #[test]
+    fn занятая_вещь_должна_показать_причину_до_действия() {
+        let s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let s = s
+            .apply(
+                s.revision,
+                Command::SendParty(0, [Some(FOUNDER), None, None, None, None]),
+            )
+            .unwrap()
+            .unwrap();
+        let item = s
+            .inventory
+            .equipped(FOUNDER)
+            .unwrap()
+            .items()
+            .next()
+            .unwrap();
+        let page = crate::gear_page::view_for(&s, FOUNDER, "p", None, None).unwrap();
+        let card = &page["slots"][0]["worn"];
+        assert_eq!(card["can_pin"], false);
+        assert_eq!(card["can_forge"], false);
+        let smith = crate::smith::view_for(&s, FOUNDER, item.id(), "p").unwrap();
+        assert_eq!(smith["reason"], "Вещь используется в походе.");
+        assert_eq!(card["busy_reason"], smith["reason"]);
+        assert_eq!(smith["sharpen"]["allowed"], false);
+    }
+
+    #[test]
     fn стойкость_должна_изменить_здоровье_только_своего_героя() {
         use guild_systems::loadouts::skills::{Passive, Selection};
         let (mut s, _) = pair();

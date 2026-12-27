@@ -142,9 +142,7 @@ impl Session {
                 row["can_equip"] = false.into();
             }
             if assigned && owner.is_some() && locks.busy().items.contains(&id) {
-                for key in ["can_pin", "can_forge", "can_unequip"] {
-                    row[key] = false.into();
-                }
+                gear::lock_card(&mut row);
             }
             row["slot"] = (item.slot() as usize).into();
             row["new"] = (latest == Some(id)).into();
