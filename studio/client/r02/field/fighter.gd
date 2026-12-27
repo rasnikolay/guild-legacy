@@ -1,5 +1,6 @@
 extends Node2D
 
+const Mend := preload("res://r02/field/mend.gd")
 const Intent := preload("res://r02/field/intent.gd")
 const GuardFlash := preload("res://r02/field/guard_flash.gd")
 const RALLY := preload("res://r02/insignia/rally.svg")
@@ -58,6 +59,7 @@ var hero_id := ""
 var slot := -1
 var chosen := 0
 var emblem := 0
+var _care: Mend
 
 
 func founder(at: Vector2, equipment: Dictionary) -> void:
@@ -159,6 +161,9 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 		_grounded = 1.0
 	_selected = selected
 	_pulse = 0.5 + 0.5 * sin(tick * TAU / 64.0)
+	if _care != null:
+		_care.providers.clear()
+		_care.hide()
 	_charge = 0.0
 	_threat = ""
 	if _intent != null:
@@ -210,6 +215,18 @@ func walk(phase: float, heading: Vector2) -> void:
 	_model.pose("walk", phase, heading)
 
 
+func prepare_aid(provider: int) -> void:
+	# A marker belongs above the weapon. Allocate only for the recipient
+	# of an actual announced windup, never for a legacy formation.
+	if _care == null:
+		_care = Mend.new()
+		_care.rear_row = slot >= 2
+		add_child(_care)
+	_care.providers.append(provider)
+	_care.show()
+	_care.queue_redraw()
+
+
 func signal_intent(kind: String, phase: float, victim: int, late: bool, preparing: bool) -> void:
 	_threat = kind
 	if not preparing:
@@ -226,6 +243,9 @@ func advance(destination: Vector2, phase: float, preparing: bool, skill: String)
 	if _hero:
 		_model.stroke = skill
 	var t := clampf(phase, 0.0, 1.0)
+	if skill == "mend":
+		_model.pose("offer" if preparing else "release", t, facing)
+		return
 	# Delay the heavy transfer, then settle more slowly. Both curves
 	# preserve the authoritative endpoints at 0 and 1.
 	if skill == "sunder":

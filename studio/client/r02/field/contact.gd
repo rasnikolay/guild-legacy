@@ -2,6 +2,7 @@ extends Node2D
 
 # One node per (actor_id, action_id, victim_id). Geometry freezes at the first drawn
 # contact, so another physics pulse cannot erase it or drag its sparks.
+const Mend := preload("res://r02/field/mend.gd")
 const SchoolFX := preload("res://r02/field/school_fx.gd")
 const Intent := preload("res://r02/field/intent.gd")
 const END := 15
@@ -15,6 +16,9 @@ var slot := -1
 var victim_id: int
 var tick: int
 var shown := false
+var restored := 0
+var provider := -1
+var rear_patient := false
 var intercepted := false
 var school: SchoolFX
 var _move := ""
@@ -40,6 +44,9 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	victim_id = int(event.victim_id)
 	tick = int(event.tick)
 	_move = event.attack
+	if event.get("kind") == "heal":
+		restored = int(event.restored)
+		return
 	if (_move in ["cover", "sunder"] or int(event.get("cover_blocked", 0)) > 0
 			or int(event.get("formation_blocked", 0)) > 0
 			or (_move == "basic" and int(event.get("relay_damage", 0)) > 0
@@ -60,8 +67,9 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 
 
 func place(tip: Vector2, mark: Vector2, axis: Vector2, now: int) -> void:
-	if not shown:
+	if not shown or restored > 0:
 		position = mark
+	if not shown:
 		_tip = tip - mark
 		_axis = axis.normalized()
 	else:
@@ -73,6 +81,9 @@ func _draw() -> void:
 	if not is_visible_in_tree():
 		return
 	shown = true
+	if _move == "mend":
+		Mend.restore(self, provider, rear_patient, restored, _age / float(END))
+		return
 	var friendly := actor_id == 0 or slot >= 0
 	var tint := ICE if guarded else (FIRE if friendly else STEEL)
 	if not guarded and Intent.COLORS.has(_threat):

@@ -56,6 +56,7 @@ var _school_move := ""
 var _branch := ""
 var _parry := 0.0
 var _absorb := 0.0
+var _offer := 0.0
 var _emblem := -1
 var _rear := false
 var _stride_span := STEP
@@ -115,6 +116,11 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	var cycle := TAU * _phase
 	_parry = 1.0 - smoothstep(0.07, 0.62, _phase) if action == "cover" else 0.0
 	_absorb = _pulse(_phase, 0.0, 0.23, 0.70) if action == "cover" else 0.0
+	_offer = 0.0
+	if action == "offer":
+		_offer = smoothstep(0.0, 0.85, _phase)
+	elif action == "release":
+		_offer = 1.0 - smoothstep(0.14, 1.0, _phase)
 	_breath = sin(cycle) if action == "idle" else 0.0
 	_step = sin(cycle) if action == "walk" else 0.0
 	_stride = 1.0 - cos(cycle) if action == "walk" else 0.0
@@ -147,6 +153,7 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_hips = Vector2(1.65 * _step - 3.4 * _load + 4.7 * _drive - 3.8 * _hurt, -29)
 	_hips += Vector2(-9.0 * _down, 25.0 * _down + 5.0 * dip)
 	_hips += Vector2(-4, 3) * _absorb + Vector2(0, -2) * settle
+	_hips += Vector2(-2, 4) * _offer
 	_hips.y += 3.2 * swing - 2.2 * overhead
 	_hips.y += (2.1 if _rear else 0.0) * guard_weight + crouch + 3.4 * _load + 3.8 * _drive + 1.3 * _follow - 2.4 * _step * _step
 	_tilt = 0.09 + 0.07 * _step - 0.18 * _load + 0.31 * _drive + 0.08 * _follow
@@ -158,9 +165,11 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 		_tilt -= 0.12 * guard_weight
 	_tilt -= 0.12 * _kick + 0.34 * _hurt + 1.61 * _down
 	_tilt += 0.24 * dip - 0.12 * settle - 0.16 * _absorb
+	_tilt -= 0.16 * _offer
 	_tilt += 0.19 * swing - 0.12 * overhead
 	_torso = _hips + Vector2(0, -19 - 0.9 * _breath + 2.0 * _hurt).rotated(_tilt)
 	_nod = 0.08 * _step + 0.13 * _load + 0.26 * _drive - 0.32 * _hurt - 1.37 * _down
+	_nod += 0.28 * _offer
 	_nod += 0.24 * dip + 0.18 * settle + 0.11 * _absorb
 	_nod += (_direction.y + 0.48) * 0.38
 	_head = _torso + Vector2(2.4, -16.8 + 0.8 * _load).rotated(_tilt * 0.73)
@@ -181,6 +190,8 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 		_fist = _fist.lerp(_torso + Vector2(18, -4), guard_weight)
 	if _parry > 0.0:
 		_fist = _fist.lerp(Vector2(14 - 4 * _absorb, -26 + 2 * _absorb), _parry)
+	if _offer > 0.0:
+		_fist = _fist.lerp(_torso + Vector2(-18, -6), _offer)
 	_weapon(t)
 	_cloth_motion(t, cycle)
 
@@ -260,11 +271,14 @@ func _weapon(t: float) -> void:
 	_grip += Vector2(-6, -8) * _parry + Vector2(-3, 3) * _absorb
 	_angle -= 0.53 * _parry - 0.18 * _absorb
 	_angle = lerpf(_angle, 0.045, _down)
+	# Plant both feet, lower the sword and lift the other hand.
+	_grip = _grip.lerp(Vector2(17, -23), _offer)
+	_angle = lerpf(_angle, 0.39, _offer)
 	_elbow = Vector2(6, -29) + Vector2(-2, -1.0) * _stride
 	_elbow += Vector2(_step * 1.8, -2.0 * _step * _step - 0.5 * _breath)
 	_elbow += (chamber - Vector2(7, -51)) * 0.68 * raised + Vector2(5, 0) * extended
 	_elbow += Vector2(4, 3.6) * sin(lift * PI) + Vector2(8.4, 6.8) * sin(cut * PI)
-	_elbow += Vector2(-4, -5) * _parry
+	_elbow += Vector2(-4, -5) * _parry + Vector2(-2, 6) * _offer
 	_elbow.y += 2.2 * _follow - 2.2 * _kick
 	_elbow += Vector2(-6, -3) * _hurt + Vector2(-25, 30) * _down
 	if _ceiling < INF:
@@ -399,9 +413,27 @@ func _draw() -> void:
 	_hand(_grip, _angle)
 	if _school_move == "cover":
 		_draw_vambrace()
+	if _offer > 0.0:
+		_bowl()
 	if (_ready_blocks > 0 or _parry > 0.0) and _action != "fall":
 		_draw_cover()
 	draw_set_transform(Vector2.ZERO)
+
+
+func _bowl() -> void:
+	var size := smoothstep(0.0, 0.45, _offer)
+	_axes(_fist + Vector2(0, -4), 0.0, Vector2.ONE * size)
+	var lip := PackedVector2Array([Vector2(-9, -5), Vector2(9, -5),
+			Vector2(5, 1), Vector2(-5, 1), Vector2(-9, -5)])
+	draw_colored_polygon(lip.slice(0, 4), BRONZE * _tint)
+	draw_polyline(lip, OUTLINE, 2.4, true)
+	_line(lip[0], lip[1], 2.4, LIGHT)
+	for i in (2 if _branch == "medic" else 1):
+		var side := -1.0 if i == 0 else 1.0
+		var sprig := PackedVector2Array([Vector2(0, -6), Vector2(8 * side, -10),
+				Vector2(8 * side, -16), Vector2(2 * side, -13)])
+		draw_colored_polygon(sprig, Color("#8ab989") * _tint)
+		_line(sprig[0], sprig[2], 1.5, LIGHT)
 
 
 func _crest() -> void:

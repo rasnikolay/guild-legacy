@@ -396,7 +396,7 @@ func present(view: Dictionary) -> void:
 	for event: Dictionary in events:
 		if int(event.get("tick", -1)) < previous or int(event.tick) >= next_tick:
 			continue
-		if event.kind in ["started", "contact", "interrupted"]:
+		if event.kind in ["started", "contact", "interrupted", "heal"]:
 			_action(event)
 	# Identify a real interception by its source, even if cancellation
 	# precedes that source's contact in the same packet.
@@ -431,16 +431,24 @@ func _action(event: Dictionary) -> void:
 	var actor := int(event.actor_id)
 	if not _roster.has(actor) or not _roster.has(int(event.victim_id)):
 		return
-	if _members.has(actor) == _members.has(int(event.victim_id)):
+	var care: bool = event.get("attack") == "mend"
+	if care:
+		if not _members.has(actor) or not _members.has(int(event.victim_id)) or event.kind == "contact":
+			return
+	elif event.kind == "heal" or _members.has(actor) == _members.has(int(event.victim_id)):
 		return
 	var motion: Motion = _motions.get(actor)
+	if care and event.kind == "heal" and int(event.get("restored", 0)) <= 0:
+		if motion != null and motion.id == int(event.action_id) and not motion.struck:
+			_motions.erase(actor)
+		return
 	match event.kind:
 		"started":
 			_motions[actor] = Motion.new(event)
 		"interrupted":
 			if motion != null and motion.id == int(event.action_id):
 				_motions.erase(actor)
-		"contact":
+		"contact", "heal":
 			if motion == null or motion.id != int(event.action_id):
 				# A view can start at the moment of impact.
 				motion = Motion.new(event)
@@ -455,6 +463,10 @@ func _action(event: Dictionary) -> void:
 			hit.slot = _roster[actor].slot
 			hit.massive = _roster[actor].is_heavy()
 			_contacts.add_child(hit)
+			if care:
+				hit.provider = _members[actor].emblem
+				hit.rear_patient = _members[hit.victim_id].slot >= 2
+				return
 			var victim := _roster[hit.victim_id]
 			if victim.down and int(event.get("hp", 0)) == 0 and victim.fall_tick < 0:
 				victim.fall_tick = hit.tick
@@ -470,6 +482,8 @@ func _render(selected: int) -> void:
 			continue
 		if not hit.shown:
 			pending[hit.actor_id] = hit.action_id
+		if hit.restored > 0:
+			continue
 		# Keep a damaging hit visible if a second simultaneous blow was fully stopped.
 		var other: Contact = incoming.get(hit.victim_id)
 		if other == null or other.tick != hit.tick or not hit.stopped:
@@ -482,13 +496,13 @@ func _render(selected: int) -> void:
 			_motions.erase(id)
 	var warned: Dictionary[int, bool] = {}
 	for move: Motion in _motions.values():
-		if not move.struck:
+		if not move.struck and move.attack != "mend":
 			for victim in move.victims:
 				warned[victim] = true
 	for id: int in _members:
 		var member := _members[id]
 		var aim := member.chosen if member.slot >= 0 else selected
-		if _motions.has(id):
+		if _motions.has(id) and _motions[id].attack != "mend":
 			aim = _motions[id].aim
 		if _targets.has(aim):
 			member.facing = member.aim_at(_targets[aim])
@@ -510,6 +524,11 @@ func _render(selected: int) -> void:
 			var phase := (_tick - motion.start) / float(maxi(1, motion.due - motion.start))
 			if motion.struck:
 				phase = 0.0 if peak else (_tick - motion.due) / RECOVERY
+			if motion.attack == "mend":
+				if not motion.struck:
+					_members[motion.aim].prepare_aid(actor.emblem)
+				actor.advance(actor.home, phase, not motion.struck, motion.attack)
+				continue
 			if motion.destination == Vector2.INF:
 				motion.destination = _destination(id, motion.aim)
 			if not motion.threat.is_empty():
@@ -527,6 +546,10 @@ func _render(selected: int) -> void:
 	for hit: Contact in _contacts.get_children():
 		var source := _roster[hit.actor_id]
 		var victim := _roster[hit.victim_id]
+		if hit.restored > 0:
+			# Unlike a spark on the floor, the receipt follows its recipient.
+			hit.place(Vector2.ZERO, victim.position, Vector2.UP, _tick)
+			continue
 		var mark := _mark(hit.actor_id, hit.victim_id) + (victim.position - victim.home)
 		var axis := mark - source.position
 		if not hit.shown and hit.school != null:
