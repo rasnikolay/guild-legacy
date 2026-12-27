@@ -1,5 +1,6 @@
 //! Один физический интервал для всех назначений. На потоке интерфейса только
 //! расчёт, подтверждение границы и запись выполняет Worker.
+pub(super) mod away;
 pub(super) mod rotation;
 use super::{Command, Page, Playback, STALE, Session, State, Value, explain, json, room, views};
 use crate::arena::{
@@ -14,6 +15,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct Live {
     fleet: Fleet,
+    catch: Option<away::Catch>,
     pending: Vec<Row>,
     observed: Option<u64>,
     crossing: bool,
@@ -132,6 +134,7 @@ impl Live {
     pub(super) fn restore(s: &State) -> Result<Self, String> {
         let mut live = Self::default();
         live.ensure(s)?;
+        live.resume(s)?;
         Ok(live)
     }
     fn ensure(&mut self, s: &State) -> Result<(), String> {
@@ -273,6 +276,7 @@ impl Live {
 impl Session {
     pub(super) fn checkpoint(&mut self) -> Result<(), String> {
         let mut draft = self.live.snapshot(&self.state)?;
+        away::mark(&mut draft)?;
         if draft != self.state {
             draft.revision = draft.revision.checked_add(1).ok_or(STALE)?;
             self.persist(draft)?;
@@ -620,5 +624,115 @@ mod groups {
         assert_eq!(reports(&saved)[0]["id"], id.to_string());
         assert_eq!(reports(&saved)[0]["income"]["wins"], "2");
         assert_eq!(saved.sort_history.snapshot().entries.len(), 2);
+    }
+
+    fn away_order() -> State {
+        let before = boundary();
+        let mut s = assign(results(&before).settle(&before).unwrap(), 2);
+        s.trails.playback = Some(Playback::BACKGROUND);
+        s.enable_series(Some(100)).unwrap();
+        s
+    }
+    fn part(s: &State, at: u64) -> State {
+        let mut live = Live::default();
+        live.ensure(s).unwrap();
+        let mut draft = s.clone();
+        live.away_step(&mut draft, at, 1).unwrap();
+        let mut saved = live.snapshot(&draft).unwrap();
+        saved.revision += 1;
+        decode(&encode(&saved).unwrap()).unwrap()
+    }
+    #[test]
+    fn перерыв_должен_продолжить_только_разрешённый_отряд_с_прежним_темпом() {
+        let s = away_order();
+        let n = s.sequence();
+        let mut s = part(&assign(s, 3), 102);
+        assert_eq!(s.trails.company.series.pending[&n].3, 238);
+        assert_eq!(s.trails.company.series.pending[&(n + 1)].3, 0);
+        s.focus_run(n).unwrap();
+        s.trails.playback.as_mut().unwrap().speed = Speed::Quad;
+        let s = part(&s, 9999);
+        assert_eq!(s.trails.company.series.pending[&n].3, 236);
+        assert_eq!(
+            s.trails.company.series.orders[&n].clock.confirmed_through(),
+            102
+        );
+        assert_eq!(s.trails.company.runs[&n].tick, 4);
+        assert_eq!(s.trails.company.runs[&(n + 1)].tick, 0);
+    }
+    #[test]
+    fn откат_не_должен_открывать_уже_подтверждённое_время() {
+        let s = part(&away_order(), 99);
+        assert_eq!(
+            s.trails.company.series.orders[&s.sequence()]
+                .clock
+                .confirmed_through(),
+            100
+        );
+        assert_eq!(part(&s, 100).run().unwrap().tick, 0);
+    }
+    #[test]
+    fn пауза_должна_подтвердить_границу_без_шагов() {
+        let mut s = away_order();
+        s.trails.playback.as_mut().unwrap().paused = true;
+        let mut s = part(&s, 120);
+        s.trails.playback.as_mut().unwrap().paused = false;
+        assert_eq!(part(&s, 120).run().unwrap().tick, 0);
+    }
+    #[test]
+    fn предел_должен_оставить_незаконченный_зал_на_паузе() {
+        let mut s = away_order();
+        let id = s.sequence();
+        let series = &mut s.trails.company.series;
+        series.orders.get_mut(&id).unwrap().clock =
+            guild_systems::elapsed::Elapsed::restore(28900, Some(100)).unwrap();
+        series.pending.insert(id, (Some(100), 2, 28800 * 120, 1));
+        let next = part(&s, 30000);
+        assert_eq!(
+            next.playback().unwrap(),
+            Playback {
+                speed: Speed::Double,
+                paused: true
+            }
+        );
+        assert_eq!(next.run().unwrap().tick, 1);
+        assert_eq!(next.treasury, s.treasury);
+        assert_eq!(
+            next.trails.company.series.orders[&id].halt,
+            Some(guild_systems::campaign::series::Halt::Limit)
+        );
+    }
+    #[test]
+    fn отказ_записи_порции_должен_вернуть_границу_и_шаг_вместе() {
+        let before = away_order();
+        let next = part(&before, 102);
+        let mut current = before.clone();
+        super::super::recover_write(&mut current, &next, before);
+        assert_eq!(part(&current, 102), next);
+    }
+    #[test]
+    fn потеря_ответа_на_порцию_не_должна_вновь_открыть_интервал() {
+        let mut s = away_order();
+        let next = part(&s, 102);
+        super::super::recover_write(&mut s, &next, next.clone());
+        assert_eq!(part(&s, 555), part(&next, 102));
+    }
+
+    #[test]
+    fn два_повтора_должны_разделять_склад_и_сохранять_личные_номера() {
+        let mut s = away_order();
+        let first = s.sequence();
+        s = assign(s, 3);
+        s.enable_series(None).unwrap();
+        s = assign(s, 1);
+        for _ in 0..3 {
+            s = results(&s).settle(&s).unwrap();
+        }
+        let s = decode(&encode(&s).unwrap()).unwrap();
+        assert_eq!(s.latest_attempt(), first + 2);
+        assert_eq!(s.attempt_for(first), Some(first + 3));
+        assert_eq!(s.attempt_for(first + 1), Some(first + 4));
+        assert_eq!(s.sort_history.snapshot().entries.len(), 3);
+        assert_eq!(reports(&s)[0]["id"], (first + 2).to_string());
     }
 }

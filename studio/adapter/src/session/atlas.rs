@@ -192,7 +192,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         }));
     }
     Ok(
-        json!({"routes":routes,"selected":s.trails.current,"selected_difficulty":selected.map_or(0,|k|k.difficulty),"message":"",
+        json!({"repeat_enabled":true,"routes":routes,"selected":s.trails.current,"selected_difficulty":selected.map_or(0,|k|k.difficulty),"message":"",
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8,
             "key":format!("{prefix}:tempo")}}),
     )

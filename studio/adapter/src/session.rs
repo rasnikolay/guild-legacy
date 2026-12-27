@@ -137,6 +137,7 @@ enum Request {
         run_id: String,
     },
     Settle,
+    CatchUp,
     StopRepeat {
         run_id: String,
     },
@@ -145,6 +146,8 @@ enum Request {
         background: bool,
         #[serde(default)]
         repeat: bool,
+        #[serde(default)]
+        away: bool,
         key: String,
         slots: Option<[String; 5]>,
     },
@@ -231,15 +234,18 @@ impl Session {
                     Err(_) => json!({"ok":false,"page":"blocked","error":error}),
                 }
             }
-            Err(error) if self.page == Page::Home => json!({
-                "ok":false,"page":"home","error":error,"home":views::home(&self.state)
-            }),
+            Err(error) if self.page == Page::Home => {
+                let mut reply = self.reply("home", Value::Null);
+                reply["ok"] = false.into();
+                reply["error"] = error.into();
+                reply
+            }
             Err(error) => json!({"ok":false,"error":error}),
         }
     }
 
     pub fn pulse(&mut self, frames: u8) -> Result<Value, String> {
-        if self.profiles.unavailable || self.page == Page::Saves {
+        if self.live.waiting() || self.profiles.unavailable || self.page == Page::Saves {
             return Err(STALE.into());
         }
         self.live.pulse(&self.state, frames)
@@ -267,7 +273,12 @@ impl Session {
         if self.profiles.unavailable || self.page == Page::Saves && !matches!(request, Home) {
             return self.profile_request(request);
         }
+        if self.live.waiting() && !matches!(request, Home | CatchUp) {
+            return Err(STALE.into());
+        }
         match request {
+            CatchUp if self.page == Page::Home => self.catch_up(false),
+            Home if self.live.waiting() => self.catch_up(true),
             SelectHero { id, page } => self.select_hero(id, page),
             Home => {
                 self.checkpoint()?;
@@ -466,7 +477,11 @@ impl Session {
                 slots,
                 background,
                 repeat,
+                away,
             } if self.page == Page::Map => {
+                if away && !repeat {
+                    return Err(STALE.into());
+                }
                 let cmd = atlas::depart(&self.state, &self.prefix, &key, slots)?;
                 if repeat {
                     let Command::Dispatch(mission, _) = &cmd else {
@@ -478,7 +493,7 @@ impl Session {
                 let draft = self.live.snapshot(&self.state)?;
                 if let Some(mut next) = draft.apply(draft.revision, cmd).map_err(explain)? {
                     if repeat {
-                        next.enable_series(None)?;
+                        next.enable_series(if away { Some(runs::away::now()?) } else { None })?;
                     }
                     if start && background {
                         next.trails.playback = Some(Playback::BACKGROUND);
@@ -489,12 +504,18 @@ impl Session {
                     self.open_page(Page::Home)?;
                     Ok(self.reply("home", Value::Null))
                 } else {
-                    self.observe(self.state.active.ok_or(STALE)?.attempt)
+                    self.observe(
+                        self.state
+                            .assignment(self.state.active.ok_or(STALE)?.attempt),
+                    )
                 }
             }
             Begin if matches!(self.page, Page::Home | Page::Receipt) => {
                 self.commit(atlas::begin(&self.state, &self.prefix)?)?;
-                self.observe(self.state.active.ok_or(STALE)?.attempt)
+                self.observe(
+                    self.state
+                        .assignment(self.state.active.ok_or(STALE)?.attempt),
+                )
             }
             Finish { key } if self.page == Page::Fight && key == self.prefix => self.finish_view(),
             Receipt if self.page == Page::Home => self.receipt(),
@@ -538,6 +559,7 @@ impl Session {
         let mut reply = json!({"ok":true,"page":page,"home":home});
         reply["view"] = view;
         self.add_personal(&mut reply);
+        self.live.progress(&mut reply["home"]);
         reply
     }
 
@@ -661,6 +683,7 @@ impl Session {
         self.persist(next)
     }
     fn persist(&mut self, mut next: State) -> Result<bool, String> {
+        runs::away::mark(&mut next)?;
         // И предшествующий, и новый подтверждаемый исход могут содержать факты,
         // которых больше не будет в поле last после очередной вылазки.
         let mut journal = book::restore(&self.state, next.journal.take());
