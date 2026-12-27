@@ -1,6 +1,8 @@
 extends Node2D
 
 # Fixed to the clipped 1280 × 540 field, outside the formation.
+const CISTERN := preload("res://r02/landscapes/cistern.svg")
+const SLUICE := preload("res://r02/field/beast/sluice.svg")
 const VAULT := preload("res://r02/landscapes/vault.svg")
 const THICKET := preload("res://r02/landscapes/thicket.svg")
 const TENDRIL := preload("res://r02/landscapes/tendril.svg")
@@ -193,6 +195,14 @@ func _vault(t: float, side: int) -> void:
 		var pane := center + Vector2(x * 7, 0)
 		draw_line(pane - Vector2(x, 8), pane + Vector2(0, 10),
 				Color(glow.lightened(fire * 0.5), _opacity), 5, true)
+	# The moving lantern casts a broken reflection in the stationary basin.
+	draw_texture(CISTERN, Vector2(0, 466), Color(shade, _opacity))
+	draw_texture_rect(SLUICE, Rect2(27, 134, 40, 35), false, Color(shade, _opacity))
+	for i in 4:
+		var glint := Vector2(68 + 0.36 * (center.x - 91) + 2 * sin(t * 3.2 + i), 491 + 3 * i)
+		var length := 3.5 + 2.5 * sin(i * 2.1 + t * 1.8)
+		draw_line(glint - Vector2(length, 0), glint + Vector2(length, 0),
+				Color(glow, _opacity * (0.34 + 0.42 * fire)), 1.5)
 	var drop := fposmod(t * 0.47, 1.0)
 	var pool := Vector2(47, 495)
 	if drop < 0.57:

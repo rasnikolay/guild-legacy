@@ -1,5 +1,6 @@
 extends Node2D
 
+const CAST_ROUTES := [0, 1, 8, 9]
 const LIMBS := preload("res://r02/field/beast/limbs.svg")
 const MASS := preload("res://r02/field/beast/mass.svg")
 const Marks := preload("res://r02/insignia/marks.gd")
@@ -228,7 +229,7 @@ func illuminate(light: float, scene_id := 1) -> void:
 		return
 	_light = light
 	_scene_id = scene_id
-	_cast_floor = scene_id in [1, 8, 9]
+	_cast_floor = scene_id in CAST_ROUTES
 	if _hero:
 		_model.tailored = _cast_floor
 	_crossing_water = scene_id == 7
@@ -249,6 +250,9 @@ func illuminate(light: float, scene_id := 1) -> void:
 		moon = Color(0.75, 0.96, 1.18)
 	_model.modulate = tone.lerp(moon, night)
 	_shadow = Vector2(0.44 + 0.51 * evening - 0.94 * night, 0.25 + 0.13 * evening)
+	if scene_id == 0:
+		# Opposing lamps leave a shallow pool of shade between them.
+		_shadow = Vector2(clampf((640.0 - home.x) / 490.0, -0.65, 0.65), 0.27 + 0.12 * night)
 	queue_redraw()
 
 
@@ -432,6 +436,13 @@ func _draw_ground() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.32))
 	draw_circle(Vector2.ZERO, radius, Color(0.035, 0.022, 0.04, 0.26 * _grounded))
 	draw_set_transform(Vector2.ZERO)
+	if _scene_id == 0 and _landing > 0.0 and not down:
+		var shine := Color("#ffd299") if home.x < 640 else Color("#81dfd9")
+		var r := radius + (1.0 - _landing) * 13.0
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.34))
+		draw_arc(Vector2.ZERO, r, 0.38, 1.65, 12, Color(shine, 0.58 * _landing), 3, true)
+		draw_arc(Vector2.ZERO, r + 5.0, 1.06, 2.46, 12, Color(shine, 0.32 * _landing), 2, true)
+		draw_set_transform(Vector2.ZERO)
 	if _crossing_water and _landing > 0.0 and not down:
 		_draw_footing()
 

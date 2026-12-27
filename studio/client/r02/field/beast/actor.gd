@@ -1,6 +1,7 @@
 extends Node2D
 
 const Mantle := preload("res://r02/field/mantle.gd")
+const SLUICE := preload("res://r02/field/beast/sluice.svg")
 const BASALT := preload("res://r02/field/beast/basalt.svg")
 const COPPER := preload("res://r02/field/beast/copper.svg")
 const BACK := preload("res://r02/field/beast/back.svg")
@@ -150,10 +151,19 @@ func _draw() -> void:
 	back += Vector2.UP * (0.6 * m.breath - 2.3 * m.gather + 1.3 * m.lag)
 	var tilt := 0.065 * m.breath + 0.13 * m.lag - 0.19 * m.recoil
 	Mantle.paint(self, habitat, back, axis, m.gather - 0.5 * m.reach, m.fold, crested)
-	if crested and habitat < 3 and habitat != 1:
+	if crested and habitat == 2:
 		_ridge(back, axis, m)
 	_plate(BACK, back, Vector2(40, 45) * (1.0 + 0.024 * m.breath), angle + tilt)
-	if habitat == 1:
+	if habitat == 0:
+		# The metal louvres open with the shoulders, never on a timer.
+		var gap := 10.0 + 5.0 * m.gather - 4.0 * m.reach
+		if mineral:
+			_plate(SLUICE, back, Vector2(47, 42 - 12 * m.fold), angle + tilt)
+		else:
+			for side: float in [-1, 1]:
+				_plate(SLUICE, back + _across * side * gap, Vector2(23, 36 - 10 * m.fold),
+						angle + tilt + side * (0.32 + m.gather * 0.31))
+	elif habitat == 1:
 		# The broad carapace closes forward. The divided pair opens sideways.
 		var size := Vector2(42 + 7 * m.gather, 36) if mineral else Vector2(36, 41 + 4 * m.gather)
 		size.y *= 1.0 - 0.6 * m.fold

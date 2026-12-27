@@ -94,7 +94,7 @@ func _ready() -> void:
 
 
 func _cast_figures() -> void:
-	if _route_id in [1, 8, 9]:
+	if _route_id in Fighter.CAST_ROUTES:
 		for figure: Fighter in _actors.get_children():
 			figure.cast_on(_actors)
 	for hit: Contact in _contacts.get_children():
@@ -369,7 +369,7 @@ func _scenery(tick: int, passage_opacity := 0.0) -> void:
 	var light := minf(2.0, float(_room - 1) - smoothstep(0.1, 0.9, travel))
 	if _near.visible:
 		_near.seek(seconds, light, passage_opacity)
-	if _route_id in [1, 8, 9]:
+	if _route_id in Fighter.CAST_ROUTES:
 		_actors.queue_redraw()
 	if _route_id == 1:
 		_edge.position.x = 8.0 * sin(TAU * travel)
@@ -520,7 +520,7 @@ func _action(event: Dictionary) -> void:
 			motion.struck = true
 			var hit := Contact.new()
 			hit.configure(event, motion.aim, _roster[actor].assault)
-			hit.layered = not care and (_route_id in [1, 8, 9] or motion.attack in ["sweep", "brace_hit"])
+			hit.layered = not care and (_route_id in Fighter.CAST_ROUTES or motion.attack in ["sweep", "brace_hit"])
 			hit.redirected = motion.redirected == hit.victim_id and event.get("reaction") == "assault"
 			if hit.guardian == hit.victim_id or not _members.has(hit.guardian):
 				hit.guardian = -1
@@ -653,7 +653,7 @@ func _mark(actor: int, victim: int) -> Vector2:
 		# Distinct points on a shared target, including two heroes using
 		# the same skill and five enemies aiming at the front fighter.
 		var source := _roster[actor]
-		if _route_id in [1, 8, 9]:
+		if _route_id in Fighter.CAST_ROUTES:
 			if source.slot >= 0:
 				return point + FACETS[source.slot]
 			if _targets.size() >= 3:
