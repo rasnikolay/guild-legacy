@@ -129,6 +129,10 @@ func _restore_rates() -> void:
 		_rates[1].select(_rates[1].get_item_index(int(_tempo.cleared_speed)))
 
 
+func selection() -> Vector2i:
+	return Navigator.pair(_routes[_selected]) if not _routes.is_empty() else Vector2i(-1, -1)
+
+
 func discard() -> void:
 	_goal = {}
 	_party.discard()

@@ -55,6 +55,7 @@ var _picking := false
 var _picker_context: Dictionary = {}
 var _changed := false
 var _report := false
+var _storage := {}
 var _return_id := ""
 
 
@@ -179,6 +180,36 @@ func _hide_rules() -> void:
 func request_report(id: String) -> void:
 	_report = true
 	_return_id = id
+
+
+func clear_storage() -> void:
+	_storage = {}
+	begin(false, false)
+
+
+func remember_storage() -> void:
+	_remember()
+	_storage = {"search":_search.text, "slot":_slot.selected, "quality":_quality.selected,
+		"fresh":_fresh.selected, "sort":_sort.selected, "selected":_selected, "scroll":_scroll_y,
+		"position":_position, "page":_page, "batch":_batch, "chosen":_chosen.duplicate()}
+
+
+func open_storage() -> void:
+	begin(false, false)
+	if _storage.is_empty():
+		return
+	_search.text = _storage.search
+	_slot.select(_storage.slot)
+	_quality.select(_storage.quality)
+	_fresh.select(_storage.fresh)
+	_sort.select(_storage.sort)
+	_selected = _storage.selected
+	_previous_id = _selected
+	_scroll_y = _storage.scroll
+	_position = _storage.position
+	_page = _storage.page
+	_batch = _storage.batch
+	_chosen = _storage.chosen.duplicate()
 
 
 func begin(new_only: bool, picking: bool) -> void:

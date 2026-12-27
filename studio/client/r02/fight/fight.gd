@@ -212,6 +212,18 @@ func refresh_live(home: Dictionary) -> void:
 		_show_hud()
 
 
+func observing() -> bool:
+	return _phase != Phase.OFF and is_visible_in_tree()
+
+
+func defer_tempo(desired: Dictionary) -> void:
+	# Пока другой отряд сохранялся, последняя часть такта завершила наш зал.
+	if desired.id == _run_id and between_rooms():
+		_entry_rate = int(desired.speed)
+		_entry_paused = desired.paused
+	tempo_saved()
+
+
 func accepts_pulse() -> bool:
 	return _phase == Phase.ACTIVE and not _saving and is_visible_in_tree()
 
@@ -221,7 +233,7 @@ func apply_live(view: Dictionary) -> void:
 	if run.get("id") != _run_id or int(run.get("cycle", -1)) != _cycle or int(run.get("room", -1)) != _room:
 		_fail(INVALID_VIEW)
 		return
-	if _speed != 0 or view.get("finished", false):
+	if _speed != 0 or view.get("finished", false) or int(view.get("tick", -1)) != int(_view.tick):
 		_apply_frame(view, _speed)
 
 

@@ -1,5 +1,7 @@
 extends Control
 
+const Reports := preload("res://studio/reports.gd")
+var reports := Reports.new()
 const Runs := preload("res://studio/runs.gd")
 var runs := Runs.new()
 const HeroPicker := preload("res://r02/hero_picker.gd")
@@ -95,6 +97,9 @@ func _ready() -> void:
 	_place.pressed.connect(_switch_place)
 	_weather.pressed.connect(_switch_weather)
 	runs.mount(self, false)
+	add_child(reports)
+	reports.dismissed.connect(_buttons.receipt.grab_focus)
+	_buttons.receipt.add_theme_font_size_override("font_size", 16)
 	set_busy(true)
 
 
@@ -245,6 +250,10 @@ func _draw() -> void:
 
 func _request(op: String) -> void:
 	_focus_name=op
+	if op == "receipt" and reports.has_rows():
+		reports.toggle()
+		return
+	reports.hide()
 	requested.emit(op)
 
 
@@ -261,6 +270,7 @@ func _switch_place() -> void:
 
 
 func set_busy(busy: bool) -> void:
+	reports.set_busy(busy)
 	runs.set_busy(busy)
 	_busy = busy
 	heroes.disabled = busy
@@ -339,8 +349,11 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	_buttons.begin.tooltip_text = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"
 	_buttons.map.visible = active
 	_buttons.map.tooltip_text = "Отряд, маршруты, добыча и шансы"
-	_buttons.receipt.visible=data.last
-	_buttons.saves.size.x = 215 if data.last else 444
+	var rows: Array = data.get("reports", [])
+	var caption := reports.update_rows(rows)
+	_buttons.receipt.text = caption if not rows.is_empty() else "Итог вылазки"
+	_buttons.receipt.visible = data.last or not rows.is_empty()
+	_buttons.saves.size.x = 215 if _buttons.receipt.visible else 444
 	_buttons.gear.tooltip_text="Сравнить вещи и открыть кузницу" if data.forge else "Кузница откроется после первой победы"
 	set_busy(false)
 	var focus: Button = _buttons.get(_focus_name,_buttons.begin)

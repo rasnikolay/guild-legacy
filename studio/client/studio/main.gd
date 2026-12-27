@@ -14,6 +14,13 @@ var _desired_run: Dictionary = {}
 var _quit_after_save := false
 var _after_settle := {}
 var _live_dirty := false
+var _report_id := ""
+var _from_reports := false
+var _report_item := ""
+var _retry_pair := Vector2i(-1, -1)
+var _map_pair := Vector2i(-1, -1)
+var _return_report := false
+var _receipt_scroll := 0
 var _leaving := ""
 var _forge_from_bag := false
 var _bag_from_gear := false
@@ -39,6 +46,7 @@ func _ready() -> void:
 	get_tree().root.close_requested.connect(_quit)
 	$Outdoors.home = true
 	$Ambience.set_muted(muted)
+	$Home.reports.selected.connect(_read_report)
 	$Home.runs.observe.connect(_observe)
 	$Fight.runs.observe.connect(_observe)
 	$Home.heroes.requested.connect(_send)
@@ -114,7 +122,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _settled(answer: Dictionary) -> void:
-	if answer.get("page") != "run_ack" or not answer.get("home") is Dictionary:
+	if not answer.get("ok", false) or answer.get("page") != "run_ack" or not answer.get("home") is Dictionary:
 		_blocked(answer.get("error", "Не удалось сохранить итог зала."))
 		return
 	snapshot = answer.home
@@ -124,10 +132,17 @@ func _settled(answer: Dictionary) -> void:
 		$Home.refresh_live(snapshot, muted)
 	elif page == "fight":
 		$Fight.refresh_live(snapshot)
+		if answer.get("view") is Dictionary and answer.view.has("tick") and $Fight.observing():
+			$Fight.apply_live(answer.view)
+			if answer.view.finished and not _desired_run.is_empty():
+				$Fight.defer_tempo(_desired_run)
+				_desired_run = {}
 	elif page == "map":
 		$Map.refresh_live(snapshot)
 	var queued := _after_settle
 	_after_settle = {}
+	if not _desired_run.is_empty() and not snapshot.runs.any(func(row: Dictionary): return row.id == _desired_run.id):
+		_desired_run = {}
 	if not _desired_run.is_empty():
 		_save_run(_desired_run)
 	elif not queued.is_empty():
@@ -265,6 +280,13 @@ func _send(request: Dictionary) -> void:
 		$Home.set_busy(true)
 
 
+func _read_report(id: String) -> void:
+	_receipt_scroll = 0
+	_report_id = id
+	_from_reports = true
+	_send({"op":"report", "run_id":id})
+
+
 func _observe(id: String) -> void:
 	if page == "fight":
 		$Fight.stop()
@@ -276,11 +298,17 @@ func _stock_page(slot: int, index: int) -> void:
 
 
 func _navigate(op: String) -> void:
+	if op == "return_report":
+		_send({"op":"report", "run_id":_report_id})
+		return
 	if op=="begin" and (snapshot.has("runs") or int(snapshot.get("room", 0)) == 0):
 		op="map"
 	if op=="bag" and page in ["home", "receipt"]:
 		_bag_from_gear = false
-		$Bag.begin(page == "receipt", false)
+		if page == "home":
+			$Bag.open_storage()
+		else:
+			$Bag.begin(true, false)
 	if op=="trial":
 		_trial_from_gear=false
 	_send({"op":op})
@@ -348,11 +376,21 @@ func _save_run(run: Dictionary) -> void:
 
 
 func _finish() -> void:
+	_receipt_scroll = 0
+	_report_id = $Fight._run_id
+	_from_reports = false
 	_send({"op":"finish","key":_ticket})
 
 
 func _leave() -> void:
 	var destination := "gear" if page=="forge" or page=="trial" and _trial_from_gear else "home"
+	if page == "bag" and _return_report and not _bag_from_gear:
+		_return_report = false
+		_leaving = "return_report"
+		_send({"op":"home"})
+		return
+	if page == "bag" and not _bag_from_gear:
+		$Bag.remember_storage()
 	if page == _skill_return:
 		destination = "progress"
 	elif page == "forge" and _forge_from_bag and not _bag_from_gear:
@@ -375,13 +413,37 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
 	if reset:
+		$Home.reports.reset()
+		$Bag.clear_storage()
+		_bag_from_gear = false
+		_forge_from_bag = false
+		_picking_item = false
+		_trial_from_gear = false
+		_map_pair = Vector2i(-1, -1)
+		_return_report = false
+		_receipt_scroll = 0
+		_report_id = ""
+		_report_item = ""
+		_retry_pair = Vector2i(-1, -1)
+		_from_reports = false
 		_live_dirty = false
 		_after_settle = {}
 		_desired_run = {}
 		_skill_goal = {}
 		_skill_return = ""
 	page=next
+	if next != "home":
+		$Home.reports.hide()
+	if former == "receipt" and next == "bag":
+		_return_report = not _report_id.is_empty() and snapshot.has("reports")
+		_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
+		if not _report_item.is_empty() and str(answer.view.get("focus_id", "")).is_empty():
+			answer.view.focus_id = _report_item
+	if next == "home":
+		_return_report = false
 	if former == "map" and next != "map":
+		if not reset and answer.get("ok", false):
+			_map_pair = $Map.selection()
 		$Map.discard()
 	if next == "forge" and former != "forge":
 		_forge_from_bag = former == "bag"
@@ -420,6 +482,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	match page:
 		"home":
 			$Home.present(snapshot,muted)
+			if _from_reports and former == "receipt" and snapshot.get("reports", []).size() > 1:
+				$Home.reports.open()
+			_from_reports = false
 		"progress":
 			var target := ""
 			if former == "progress":
@@ -429,10 +494,21 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			_skill_return = ""
 			$Progress.present(answer.view, snapshot, target)
 		"receipt":
+			$Home.reports.mark(_report_id)
+			_report_item = answer.view.get("find_id", "") if answer.view.get("has_find", false) else ""
+			_retry_pair = Vector2i(int(answer.view.get("route_id", -1)), int(answer.view.get("difficulty", 0)))
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""))
+			if former == "bag":
+				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 		"map":
+			if former == "home" and _map_pair.x >= 0:
+				answer.view.selected = _map_pair.x
+				answer.view.selected_difficulty = _map_pair.y
+			if former == "receipt" and _retry_pair.x >= 0:
+				answer.view.selected = _retry_pair.x
+				answer.view.selected_difficulty = _retry_pair.y
 			if former == "progress" and _skill_return == "map" and _skill_goal.get("source_route") != null:
-				if not answer.view.routes.any(func(route: Dictionary): return route.active):
+				if snapshot.has("runs") or not answer.view.routes.any(func(route: Dictionary): return route.active):
 					answer.view.selected = _skill_goal.source_route
 					answer.view.selected_difficulty = _skill_goal.source_difficulty
 			var goal := _goal_text()
