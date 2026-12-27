@@ -144,13 +144,15 @@ impl Income {
             let max = u128::from(cycles) * u128::from(ENCOUNTERS) * 3;
             if rows.len() != heroes.len()
                 || rows.iter().enumerate().any(|(i, row)| {
+                    // Только два базовых сменных приёма могут делить один зал.
+                    let reserves = (max / 3).min(u128::from(row.gained[2].min(row.gained[3])));
                     row.gained[2..]
                         .iter()
                         .copied()
                         .chain([s.healing.as_ref().map_or(0, |h| h[i][1].mastery)])
                         .map(u128::from)
                         .sum::<u128>()
-                        > max
+                        > max + reserves
                         || row
                             .before
                             .iter()

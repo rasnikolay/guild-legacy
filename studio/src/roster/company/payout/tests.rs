@@ -485,3 +485,19 @@ fn цель_набора_должна_закрепить_только_перву
     assert!(s.inventory.item(first.issued.id).is_some());
     assert!(s.inventory.item(second.issued.id).is_some());
 }
+
+#[test]
+fn сводка_должна_разрешать_только_один_резерв_на_зал() {
+    let mut s = parallel(false);
+    let formation = s.trails.company.runs[&1].formation.clone();
+    let mut income = income::Income::start(&formation, &s).unwrap();
+    let won = Cycle::Won(payout(&mut s, 1));
+    income.record(1, &won, &formation, &s).unwrap();
+    let mut snap = income.snapshot().clone();
+    snap.mastery.as_mut().unwrap()[0].gained = [0, 0, 9, 3, 0, 0];
+    assert!(income::Income::restore(snap.clone()).is_ok());
+    snap.mastery.as_mut().unwrap()[0].gained = [0, 0, 9, 4, 0, 0];
+    assert!(income::Income::restore(snap.clone()).is_err());
+    snap.mastery.as_mut().unwrap()[0].gained = [0, 0, 9, 0, 1, 0];
+    assert!(income::Income::restore(snap).is_err());
+}
