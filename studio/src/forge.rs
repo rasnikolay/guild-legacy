@@ -78,6 +78,24 @@ pub enum ForgeError {
     StalePreview,
 }
 
+/// Одинаковые условия для строки кузницы и каждого шага ручного разбора.
+pub(crate) fn salvage_yield(
+    item: &Item,
+    stored: bool,
+    has_spare: impl FnOnce() -> bool,
+) -> Result<u64, ForgeError> {
+    if !stored {
+        return Err(ForgeError::Inventory(InventoryError::NotInStorage));
+    }
+    if item.pinned() {
+        return Err(ForgeError::Inventory(InventoryError::Pinned));
+    }
+    if item.usable_blade() && !has_spare() {
+        return Err(ForgeError::LastUsableBlade);
+    }
+    Ok(SALVAGE_METAL)
+}
+
 /// Для доступной вещи возвращает условия даже при нехватке средств.
 /// Перед показом подтверждения проверьте [Preview::balance_after].
 pub fn preview(
@@ -107,24 +125,14 @@ pub fn preview(
             )
         }
         Action::Salvage => {
-            if location != Location::Storage {
-                return Err(ForgeError::Inventory(InventoryError::NotInStorage));
-            }
-            if item.pinned() {
-                return Err(ForgeError::Inventory(InventoryError::Pinned));
-            }
-            if item.usable_blade()
-                && !inventory
+            let metal_yield = salvage_yield(&item, location == Location::Storage, || {
+                inventory
                     .items()
                     .any(|other| other.id() != id && other.usable_blade())
-            {
-                return Err(ForgeError::LastUsableBlade);
-            }
+            })?;
             (
-                Change::Salvage {
-                    metal_yield: SALVAGE_METAL,
-                },
-                treasury.after_salvage(SALVAGE_METAL),
+                Change::Salvage { metal_yield },
+                treasury.after_salvage(metal_yield),
             )
         }
     };

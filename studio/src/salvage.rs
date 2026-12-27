@@ -1,0 +1,242 @@
+//! Ручной разбор. Набор экземпляров фиксирован, новые поступления в него не входят.
+use crate::{
+    campaign::State,
+    forge::{ForgeError, salvage_yield},
+    ids::ItemId,
+    inventory::{Inventory, InventoryError, Item},
+    treasury::Treasury,
+};
+use std::{collections::BTreeSet, num::NonZeroU128};
+
+/// Один проход для всех строк сумки. Итоговый набор проверяем отдельно.
+pub fn prices(state: &State) -> impl Iterator<Item = (&Item, Result<u64, ForgeError>)> {
+    let inventory = &state.inventory;
+    let blades = inventory.items().filter(|item| item.usable_blade()).count();
+    let worn = inventory
+        .heroes()
+        .flat_map(|(_, gear)| gear.items().map(|item| (item, false)));
+    let stored = inventory.storage().iter().map(|item| (item, true));
+    worn.chain(stored).map(move |(item, stored)| {
+        let price = salvage_yield(item, stored, || blades > 1).and_then(|metal| {
+            state
+                .treasury
+                .after_salvage(metal)
+                .map_err(ForgeError::Treasury)?;
+            Ok(metal)
+        });
+        (item, price)
+    })
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Review {
+    campaign: NonZeroU128,
+    revision: u64,
+    rows: Vec<(Item, u64)>,
+    before: Treasury,
+    after: Treasury,
+}
+
+impl Review {
+    pub fn new(state: &State, ids: &[ItemId]) -> Result<Self, ForgeError> {
+        if ids.is_empty() || ids.len() > state.inventory.storage().len() {
+            return Err(ForgeError::StalePreview);
+        }
+        let selected: BTreeSet<_> = ids.iter().copied().collect();
+        if selected.len() != ids.len() {
+            return Err(ForgeError::Inventory(InventoryError::DuplicateItem));
+        }
+        let mut rows = Vec::with_capacity(ids.len());
+        let mut after = state.treasury;
+        let mut blades = state
+            .inventory
+            .items()
+            .filter(|item| item.usable_blade())
+            .count();
+        for item in state
+            .inventory
+            .storage()
+            .iter()
+            .filter(|item| selected.contains(&item.id()))
+        {
+            let metal = salvage_yield(item, true, || blades > 1)?;
+            after = after.after_salvage(metal).map_err(ForgeError::Treasury)?;
+            blades -= usize::from(item.usable_blade());
+            rows.push((*item, metal));
+        }
+        if rows.len() != selected.len() {
+            return Err(ForgeError::StalePreview);
+        }
+        Ok(Self {
+            campaign: state.campaign,
+            revision: state.revision,
+            rows,
+            before: state.treasury,
+            after,
+        })
+    }
+
+    pub fn ids(&self) -> Vec<ItemId> {
+        self.rows.iter().map(|(item, _)| item.id()).collect()
+    }
+
+    pub fn metal(&self) -> u64 {
+        self.after.balance().metal - self.before.balance().metal
+    }
+
+    /// Вызывается до повышения ревизии в общем черновике кампании.
+    pub fn apply(&self, next: &mut State) -> Result<(), ForgeError> {
+        let ids = self.ids();
+        if Self::new(next, &ids)? != *self {
+            return Err(ForgeError::StalePreview);
+        }
+        let selected: BTreeSet<_> = ids.into_iter().collect();
+        let inventory = &next.inventory;
+        let kept = inventory
+            .storage()
+            .iter()
+            .filter(|item| !selected.contains(&item.id()))
+            .copied()
+            .collect();
+        let updated = Inventory::restore(
+            inventory.last_item_id(),
+            inventory.heroes().map(|(id, gear)| (id, gear.clone())),
+            kept,
+        )
+        .map_err(ForgeError::Inventory)?;
+        if let Some(last) = &mut next.last
+            && last
+                .reward
+                .is_some_and(|reward| selected.contains(&reward.id))
+        {
+            last.salvaged = true;
+        }
+        next.inventory = updated;
+        next.treasury = self.after;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        campaign::{ENCOUNTERS, EXPERIENCE, FOUNDER, Outcome},
+        growth::PersonalProgress,
+        treasury::Amount,
+    };
+
+    fn id(n: u128) -> ItemId {
+        ItemId::new(n).unwrap()
+    }
+
+    fn stock() -> State {
+        let mut state = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        state.inventory =
+            Inventory::migrate_with_reward(FOUNDER, (1, 10), (2..=14).map(|n| (n, 9)), 14).unwrap();
+        state.last = Some(Outcome {
+            attempt: 1,
+            encounter: ENCOUNTERS,
+            steps: 90,
+            reward: Some(state.inventory.item(id(14)).unwrap().issued()),
+            salvaged: false,
+        });
+        state.progress = PersonalProgress::restore(EXPERIENCE, None).unwrap();
+        state.inventory.set_pinned(id(2), true).unwrap();
+        state.treasury = Treasury::from_validated(Amount { gold: 3, metal: 5 }, 1);
+        state.validate().unwrap();
+        state
+    }
+
+    #[test]
+    fn выбор_из_двенадцати_без_двух_должен_сохранить_закреплённый_двойник_и_обе_снятые_отметки() {
+        let mut state = stock();
+        let ids = prices(&state)
+            .filter(|(_, price)| price.is_ok())
+            .map(|(item, _)| item.id())
+            .filter(|n| ![id(4), id(12)].contains(n))
+            .collect::<Vec<_>>();
+        let review = Review::new(&state, &ids).unwrap();
+        assert_eq!(review.metal(), 10);
+        review.apply(&mut state).unwrap();
+        assert_eq!(
+            state
+                .inventory
+                .storage()
+                .iter()
+                .map(Item::id)
+                .collect::<Vec<_>>(),
+            [id(2), id(4), id(12)]
+        );
+        assert_eq!(state.inventory.last_item_id(), id(14));
+        assert_eq!(state.treasury.balance().metal, 15);
+        state.validate().unwrap();
+    }
+
+    #[test]
+    fn повтор_не_должен_начислить_металл_снова() {
+        let mut state = stock();
+        let review = Review::new(&state, &[id(3)]).unwrap();
+        review.apply(&mut state).unwrap();
+        let saved = state.clone();
+        assert!(review.apply(&mut state).is_err());
+        assert_eq!(state, saved);
+    }
+
+    #[test]
+    fn изменение_цены_одной_строки_должно_отменить_всю_партию() {
+        let mut state = stock();
+        let mut review = Review::new(&state, &[id(3), id(4)]).unwrap();
+        review.rows[1].1 += 1;
+        let saved = state.clone();
+        assert_eq!(review.apply(&mut state), Err(ForgeError::StalePreview));
+        assert_eq!(state, saved);
+    }
+
+    #[test]
+    fn дублирование_номера_не_должно_увеличить_сумму() {
+        assert_eq!(
+            Review::new(&stock(), &[id(3), id(3)]),
+            Err(ForgeError::Inventory(InventoryError::DuplicateItem))
+        );
+    }
+
+    #[test]
+    fn партия_не_должна_оставить_без_пригодного_клинка() {
+        let mut state = stock();
+        state.inventory = Inventory::migrate(FOUNDER, (1, 1), [(2, 10), (3, 10)]).unwrap();
+        assert_eq!(
+            Review::new(&state, &[id(2), id(3)]),
+            Err(ForgeError::LastUsableBlade)
+        );
+    }
+
+    #[test]
+    fn закрепление_после_просмотра_должно_сохранить_всю_партию() {
+        let mut state = stock();
+        let review = Review::new(&state, &[id(3), id(4)]).unwrap();
+        state.inventory.set_pinned(id(4), true).unwrap();
+        let saved = state.clone();
+        assert_eq!(
+            review.apply(&mut state),
+            Err(ForgeError::Inventory(InventoryError::Pinned))
+        );
+        assert_eq!(state, saved);
+    }
+
+    #[test]
+    fn новая_ревизия_должна_требовать_нового_подтверждения() {
+        let mut state = stock();
+        let review = Review::new(&state, &[id(3)]).unwrap();
+        state.revision += 1;
+        assert_eq!(review.apply(&mut state), Err(ForgeError::StalePreview));
+    }
+
+    #[test]
+    fn одинаковые_номера_в_другой_кампании_не_должны_дать_право_на_разбор() {
+        let mut state = stock();
+        let review = Review::new(&state, &[id(3)]).unwrap();
+        state.campaign = NonZeroU128::new(2).unwrap();
+        assert_eq!(review.apply(&mut state), Err(ForgeError::StalePreview));
+    }
+}
