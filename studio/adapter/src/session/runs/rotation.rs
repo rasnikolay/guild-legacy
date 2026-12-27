@@ -94,3 +94,30 @@ impl Live {
         Ok(())
     }
 }
+
+// Пока место ещё есть, оставляем запас на ближайшие выдачи, журнал
+// и итог трёх уже отправленных отрядов. Ручные походы не прерываем.
+pub(super) fn reserve(s: &mut State) -> Result<(), String> {
+    if crate::wire::encode(s)?.len() > guild_profiles::MAX_BYTES - 64 * 1024 {
+        suspend(s)?;
+    }
+    Ok(())
+}
+
+pub(super) fn suspend(s: &mut State) -> Result<(), String> {
+    let focus = s.active.map(|p| p.attempt);
+    for n in s.run_ids() {
+        if let Some(order) = s.trails.company.series.orders.get_mut(&n)
+            && order.halt.is_none()
+        {
+            order.stop(Halt::Capacity);
+            s.focus_run(n).map_err(explain)?;
+            s.trails.playback.as_mut().ok_or(STALE)?.paused = true;
+        }
+    }
+    s.trails.company.series.pending.clear();
+    if let Some(n) = focus {
+        s.focus_run(n).map_err(explain)?;
+    }
+    Ok(())
+}

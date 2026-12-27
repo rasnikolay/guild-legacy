@@ -52,8 +52,16 @@ fn percent(s: &State) -> u64 {
 impl Live {
     pub(super) fn resume(&mut self, s: &State) -> Result<(), String> {
         if enabled(s) {
+            let at = now()?;
+            if s.trails.company.series.pending.is_empty()
+                && s.trails.company.series.orders.values().all(|o| {
+                    o.clock.interval_start().is_none() || o.clock.confirmed_through() >= at
+                })
+            {
+                return Ok(());
+            }
             self.catch = Some(Catch {
-                at: now()?,
+                at,
                 draft: None,
                 used: 0,
                 percent: percent(s),
@@ -131,7 +139,15 @@ impl Live {
         let mut draft = work.draft.take().unwrap_or_else(|| s.clone());
         if !flush {
             for _ in 0..16 {
+                let previous = draft.sequence();
                 work.used += self.away_step(&mut draft, work.at, 60)?;
+                // Проверяем размер после первого повтора порции записи и далее
+                // через 32 цикла. На границе сразу могут выдать три вещи.
+                if draft.sequence() != previous
+                    && (previous == s.sequence() || previous / 32 != draft.sequence() / 32)
+                {
+                    rotation::reserve(&mut draft)?;
+                }
                 if draft.trails.company.series.pending.is_empty() || work.used >= 32768 {
                     break;
                 }

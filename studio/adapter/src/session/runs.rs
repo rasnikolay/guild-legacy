@@ -246,6 +246,9 @@ impl Live {
             {
                 let mut saved = self.snapshot(&draft)?;
                 saved.revision = s.revision.checked_add(1).ok_or(STALE)?;
+                if saved.sequence() != s.sequence() {
+                    rotation::reserve(&mut saved)?;
+                }
                 return Ok(saved);
             }
             let observed = self.observed.filter(|_| !self.crossing);
@@ -734,5 +737,19 @@ mod groups {
         assert_eq!(s.attempt_for(first + 1), Some(first + 4));
         assert_eq!(s.sort_history.snapshot().entries.len(), 3);
         assert_eq!(reports(&s)[0]["id"], (first + 2).to_string());
+    }
+
+    #[test]
+    fn нехватка_места_должна_остановить_повтор_без_потери_выдач_и_чужого_темпа() {
+        let mut s = part(&assign(away_order(), 3), 102);
+        let other = s.sequence();
+        let speed = s.context(other).unwrap().playback;
+        let before = s.treasury.clone();
+        rotation::suspend(&mut s).unwrap();
+        let saved = decode(&encode(&s).unwrap()).unwrap();
+        assert_eq!(saved.treasury, before);
+        assert!(saved.trails.company.series.pending.is_empty());
+        assert_eq!(saved.context(other).unwrap().playback, speed);
+        assert!(saved.context(other - 1).unwrap().playback.paused);
     }
 }
