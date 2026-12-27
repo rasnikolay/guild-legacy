@@ -7,6 +7,11 @@ const COLORS := {
 	"flank": Color("#c1a4ff"),
 	"heavy": Color("#ff785a"),
 }
+const FRONT := Color("#ffd485")
+const BACK := Color("#75eed6")
+const SEATS := [Vector2(39, -5), Vector2(39, 5), Vector2(28, -10),
+		Vector2(28, 0), Vector2(28, 10)]
+var seat := -1
 var threat := ""
 var progress := 0.0
 var emblem := -1
@@ -46,3 +51,18 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 18, -2.35, -0.79, 10, Color("#ffdf86"), 2, true)
 	if emblem >= 0:
 		Company.stamp(self, Vector2(0, 24), emblem, 9.0)
+		if seat >= 0 and seat < SEATS.size():
+			_formation()
+
+
+func _formation() -> void:
+	# Two front / three rear reference positions, not an occupancy count.
+	draw_rect(Rect2(21, -17, 26, 34), INK)
+	for i in SEATS.size():
+		var at: Vector2 = SEATS[i]
+		if i == seat:
+			draw_colored_polygon(PackedVector2Array([at + Vector2.UP * 5,
+					at + Vector2.RIGHT * 4, at + Vector2.DOWN * 5, at + Vector2.LEFT * 4]),
+					FRONT if i < 2 else BACK)
+		else:
+			draw_arc(at, 2.4, 0, TAU, 10, Color("#8796a2"), 1.4, true)

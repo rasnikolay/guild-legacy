@@ -41,6 +41,7 @@ var last_stand := false
 var _intent: Intent
 var _threat := ""
 var _charge := 0.0
+var _crossing_water := false
 var _light := -1.0
 var _shadow := Vector2.ZERO
 var _grounded := 1.0
@@ -186,6 +187,7 @@ func illuminate(light: float, scene_id := 1) -> void:
 	if _light == light:
 		return
 	_light = light
+	_crossing_water = scene_id == 7
 	var evening := 1.0 - absf(light - 1.0)
 	var night := maxf(0.0, light - 1.0)
 	var tone := Color(0.96, 1.05, 1.12).lerp(Color(1.09, 0.89, 0.78), evening)
@@ -195,6 +197,9 @@ func illuminate(light: float, scene_id := 1) -> void:
 		moon = Color(1.12, 0.90, 0.76)
 	elif scene_id == 2:
 		tone = Color(0.95, 1.09, 0.96).lerp(Color(0.83, 1.06, 1.12), evening)
+	elif _crossing_water:
+		tone = Color(0.85, 1.08, 1.06).lerp(Color(1.13, 0.94, 0.77), evening)
+		moon = Color(0.75, 0.96, 1.18)
 	_model.modulate = tone.lerp(moon, night)
 	_shadow = Vector2(0.44 + 0.51 * evening - 0.94 * night, 0.25 + 0.13 * evening)
 	queue_redraw()
@@ -227,7 +232,8 @@ func prepare_aid(provider: int) -> void:
 	_care.queue_redraw()
 
 
-func signal_intent(kind: String, phase: float, victim: int, late: bool, preparing: bool) -> void:
+func signal_intent(kind: String, phase: float, victim: int, late: bool, preparing: bool,
+		seat := -1) -> void:
 	_threat = kind
 	if not preparing:
 		return
@@ -235,6 +241,7 @@ func signal_intent(kind: String, phase: float, victim: int, late: bool, preparin
 		_intent = Intent.new()
 		_intent.position = Vector2(_radius + 4, -0.74 * _radius)
 		add_child(_intent)
+	_intent.seat = seat
 	_intent.display(kind, phase, victim, late)
 
 
@@ -451,6 +458,11 @@ func _draw_traits(bar: Rect2) -> void:
 	var pin := bar.position + Vector2(-14, 3)
 	if _compact:
 		Company.stamp(self, pin - Vector2(21, 0), emblem, 10.0)
+		if _targeted and _crossing_water:
+			var at := pin - Vector2(21, 0)
+			var start := -PI * 0.48 if slot < 2 else PI * 0.52
+			draw_arc(at, 10.4, start, start + PI * 0.96, 15,
+					Intent.FRONT if slot < 2 else Intent.BACK, 2.4, true)
 		if _rally_pending:
 			draw_texture_rect(RALLY, Rect2(-77, 5, 18, 18), false)
 		if _relay_action >= 0:

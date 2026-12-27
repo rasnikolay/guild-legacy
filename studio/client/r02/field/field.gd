@@ -534,7 +534,7 @@ func _render(selected: int) -> void:
 			if not motion.threat.is_empty():
 				var victim := _roster[motion.aim]
 				actor.signal_intent(motion.threat, phase, victim.emblem if victim.slot >= 0 else -1,
-						motion.late, not motion.struck)
+						motion.late, not motion.struck, victim.slot if _route_id == 7 else -1)
 			actor.advance(motion.destination, phase, not motion.struck, motion.attack)
 		elif actor.down:
 			actor.idle(actor.fall_tick if age == 0.0 else _tick)
@@ -564,7 +564,8 @@ func _mark(actor: int, victim: int) -> Vector2:
 		# the same skill and five enemies aiming at the front fighter.
 		var source := _roster[actor]
 		var spread := clampf((source.home.y - 399.0) / 155.0, -1.0, 1.0)
-		if _route_id == 6 and _room == 1 and _targets.has(actor):
+		var paired := (_route_id == 6 and _room == 1) or (_route_id == 7 and _room == 2)
+		if paired and _targets.has(actor):
 			# Separate contact points even if both strokes arrive at once.
 			point.y += -15.0 if source.home.y < HERO_MARK.y else 15.0
 		else:
