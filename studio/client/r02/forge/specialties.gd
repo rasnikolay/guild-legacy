@@ -4,6 +4,7 @@ signal requested(request: Dictionary)
 signal closed()
 
 const Marks := preload("res://r02/insignia/marks.gd")
+var _hero := ""
 var _sets: Array = []
 var _tabs: Array[Button] = []
 var _choices: Array[Button] = []
@@ -50,6 +51,7 @@ func _button(box: Rect2, callback: Callable) -> Button:
 
 
 func present(view: Dictionary, fresh: bool) -> void:
+	_hero = view.get("hero_name", "")
 	_sets = view.specializations
 	_offer = view.skill_offer if view.get("skill_offer") is Dictionary else {}
 	_pending = false
@@ -112,6 +114,8 @@ func _render(message := "") -> void:
 	elif not item.reason.is_empty():
 		lines.append(item.reason)
 	lines.append("Примените набор в снаряжении. С несовместимыми вещами действует обычный режим.")
+	if not _hero.is_empty():
+		lines.insert(0, "Настройки героя · " + _hero)
 	if not message.is_empty():
 		lines.insert(0, message)
 	_detail.text = "\n\n".join(lines)

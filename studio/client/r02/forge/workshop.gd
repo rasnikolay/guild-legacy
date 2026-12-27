@@ -11,6 +11,8 @@ var _view := {}
 var _offer := {}
 var _mode := 0
 var _pending := false
+var _refresh_error := ""
+var _stale := false
 var _tabs: Array[Button] = []
 var _routes: Array[Button] = []
 var _plans: Array[TextureRect] = []
@@ -71,7 +73,9 @@ func present(view: Dictionary, mode: int) -> void:
 	_pending = false
 	_offer = view.reforge_offer if view.get("reforge_offer") is Dictionary else {}
 	show()
-	_render(view.get("message", ""))
+	_stale = false
+	_render(_refresh_error if not _refresh_error.is_empty() else view.get("message", ""))
+	_refresh_error = ""
 	_back.grab_focus()
 
 
@@ -143,7 +147,7 @@ func _render(message := "") -> void:
 	_back.text = "Отменить   Esc" if review else "К кузнице   Esc"
 	_back.disabled = _pending
 	_apply.text = "Подтвердить расход" if review else "Проверить изменение"
-	_apply.disabled = _pending or not row.allowed or row.key.is_empty()
+	_apply.disabled = _pending or _stale or not row.allowed or row.key.is_empty()
 	order.append(_body)
 	if not _pending:
 		order.append(_back)
@@ -192,7 +196,13 @@ func leave() -> void:
 
 
 func show_error(message: String) -> void:
-	_pending = false
 	_offer = {}
+	if not _stale:
+		_stale = true
+		_refresh_error = message
+		_send({"op":"cancel_reforge"})
+		return
+	_refresh_error = ""
+	_pending = false
 	_render(message)
 	_back.grab_focus()

@@ -345,12 +345,12 @@ func _process(delta: float) -> void:
 	if op == "orders" and page == "map":
 		$Map.receive_orders(answer.get("view", {}) if destination == "orders" else {})
 		return
-	if page == "map" and op == "depart" and destination in ["home", "fight"] and _skill_return == "map" and not _skill_goal.is_empty():
+	if page == "map" and op in ["depart", "preset_depart"] and destination in ["home", "fight"] and _skill_return == "map" and not _skill_goal.is_empty():
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
 				_route_nodes[run.id] = _skill_goal.duplicate(true)
 				break
-	if page == "map" and op == "depart" and destination in ["home", "fight"] and not _source_trip.is_empty():
+	if page == "map" and op in ["depart", "preset_depart"] and destination in ["home", "fight"] and not _source_trip.is_empty():
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
 				_workshop_trips[run.id] = _source_trip
