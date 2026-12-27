@@ -224,3 +224,107 @@ fn дробление_должно_сохранить_совпавшие_исх�
     assert_eq!(split[1].row.tick, 8);
     assert_eq!(split[1].row.remaining_budget.remaining(), 112);
 }
+
+// Черновик вызывающей стороны на коротких численных примерах. Вместо выдачи
+// фиксируем только ключи и реальные личные результаты, чтобы сравнить порядок.
+#[derive(Debug, PartialEq, Eq)]
+struct Draft {
+    outcomes: Vec<(u128, u64, u64, u8, Vec<BattleReport>)>,
+    checkpoints: BTreeMap<u64, BattleCheckpoint>,
+    meta: BTreeMap<u64, Meta>,
+    used: u64,
+}
+
+fn combine(frames: &[u16], reopen: Option<usize>) -> Draft {
+    use scenario_tests::{plan_for, rules, starter};
+    let mut s = state(1);
+    equip(&mut s, ItemDef::Blade, 9, None);
+    let gear = stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress);
+    let room = |id, number| {
+        plan_for(
+            rules(3, 0).with_tactics(),
+            number,
+            vec![(gear.clone(), starter(id).1)],
+        )
+    };
+    let mut fleet = Fleet::default();
+    let mut plans = BTreeMap::new();
+    let mut draft = Draft {
+        outcomes: vec![],
+        checkpoints: BTreeMap::new(),
+        used: 0,
+        meta: BTreeMap::from([
+            (8, enabled(0, FAST)),
+            (2, enabled(0, Playback::BACKGROUND)),
+            (
+                4,
+                enabled(
+                    0,
+                    Playback {
+                        speed: Speed::Normal,
+                        paused: false,
+                    },
+                ),
+            ),
+        ]),
+    };
+    for &id in draft.meta.keys() {
+        plans.insert(id, room(id, 1));
+        fleet.insert(id, plans[&id].start().unwrap()).unwrap();
+    }
+    for (index, &size) in frames.iter().enumerate() {
+        let slices = fleet.away_slice(1, &draft.meta, size).unwrap();
+        assert!(slices.iter().any(away::Slice::pending));
+        for part in slices {
+            let row = &part.row;
+            let id = row.run_id;
+            draft.used += row.used;
+            keep(draft.meta.get_mut(&id).unwrap(), &part);
+            if !row.member_reports.is_empty() {
+                draft
+                    .outcomes
+                    .push((row.at, id, row.cycle, row.room, row.member_reports.clone()));
+                assert!(row.member_reports[0].won);
+                // Точка черновика после решения о продолжении относится уже
+                // к следующему залу, даже если его первый шаг ещё не наступил.
+                fleet.remove(id).unwrap();
+                plans.insert(id, room(id, row.room + 1));
+                fleet.insert(id, plans[&id].start().unwrap()).unwrap();
+            }
+            draft
+                .checkpoints
+                .insert(id, fleet.get(id).unwrap().checkpoint());
+        }
+        if reopen == Some(index) {
+            fleet.clear();
+            for (&id, checkpoint) in &draft.checkpoints {
+                fleet
+                    .insert(id, plans[&id].restore(checkpoint).unwrap())
+                    .unwrap();
+            }
+        }
+    }
+    draft
+}
+
+#[test]
+fn объединение_порций_должно_сохранять_порядок_и_личные_результаты_на_двух_границах() {
+    let combined = combine(&[60, 60], None);
+    assert_eq!(
+        combined
+            .outcomes
+            .iter()
+            .map(|(at, id, _, room, _)| (*at, *id, *room))
+            .collect::<Vec<_>>(),
+        [(17, 8, 1), (34, 2, 1), (34, 8, 2)]
+    );
+    assert_eq!(combined.used, 34 + 17 + 8);
+    assert_eq!(combined, combine(&[4, 1, 1, 3, 1], None));
+}
+
+#[test]
+fn прерывание_после_смены_зала_или_в_замахе_должно_сохранить_результат_пакета() {
+    let reference = combine(&[60, 60], None);
+    assert_eq!(reference, combine(&[60, 60], Some(0)));
+    assert_eq!(reference, combine(&[4, 1, 1, 3, 1], Some(2)));
+}
