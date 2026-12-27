@@ -16,6 +16,8 @@ mod continuation;
 pub use continuation::{
     Advance, BattleCheckpoint, BattleReport, BattleState, CLASSIC_RULES, Plan, advance,
 };
+mod orders;
+pub use orders::{ORDER_VERSION, Order};
 mod groups;
 pub use groups::GROUP_RULES;
 mod schools;
@@ -279,6 +281,7 @@ impl Arena {
             view["build"] = heroes[0]["build"].clone();
             view["heroes"] = Value::Array(heroes);
         }
+        self.describe_order(&mut view);
         view["targets"] = Value::Array(targets);
         view
     }

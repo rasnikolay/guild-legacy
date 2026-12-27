@@ -17,6 +17,7 @@ pub struct Plan {
     pub(super) allies: Vec<party::Ally>,
     pub(super) scenario: Option<Scenario>,
     pub(super) specializations: Option<specializations::Choices>,
+    pub(super) order: Option<orders::Stamp>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -40,6 +41,8 @@ pub struct BattleCheckpoint {
     scenario: Option<Scenario>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     specializations: Option<specializations::Choices>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) order: Option<orders::Stamp>,
 }
 
 impl BattleCheckpoint {
@@ -78,6 +81,7 @@ impl Plan {
             allies: Vec::new(),
             scenario: None,
             specializations: None,
+            order: None,
         })
     }
 
@@ -112,6 +116,7 @@ impl Plan {
             allies: self.allies.iter().map(party::Ally::stamp).collect(),
             scenario: self.scenario.clone(),
             specializations: self.specializations,
+            order: self.order,
             tick,
             build: self.build,
         }

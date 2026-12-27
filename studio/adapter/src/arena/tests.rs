@@ -610,3 +610,6 @@ mod support_tests;
 
 #[path = "crossfire_tests.rs"]
 mod crossfire_tests;
+
+#[path = "order_tests.rs"]
+mod order_tests;

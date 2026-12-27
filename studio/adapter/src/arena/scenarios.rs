@@ -18,7 +18,7 @@ pub struct Scenario {
     grant_version: u16,
     location_id: u8,
     scene_id: u8,
-    battle_id: u8,
+    pub(super) battle_id: u8,
     title: String,
 }
 
