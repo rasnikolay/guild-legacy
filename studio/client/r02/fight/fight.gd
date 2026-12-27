@@ -57,11 +57,20 @@ func _ready() -> void:
 	stop()
 
 
+static func valid_stage(room: int, view: Dictionary) -> bool:
+	if room != 4:
+		return room in [1, 2, 3] and not view.get("bonus", false)
+	var run: Dictionary = view.get("run", {})
+	return view.get("order") == "blueprint" and view.get("bonus") == true \
+		and int(view.get("room", -1)) == 4 and int(view.get("route_id", -1)) == 4 \
+		and int(run.get("route_id", -1)) == 4 and int(run.get("difficulty", -1)) == 0
+
+
 func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, muted: bool) -> void:
 	if not is_instance_valid(bridge) or not bridge.has_method(&"pulse"):
 		_fail("Бой недоступен.")
 		return
-	if room not in [1, 2, 3] or not equipment.has_all(["wide", "chest", "gloves", "boots"]):
+	if not valid_stage(room, view) or not equipment.has_all(["wide", "chest", "gloves", "boots"]):
 		_fail("Не удалось начать бой.")
 		return
 	if not _valid_view(view, []):
@@ -85,6 +94,14 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	_remaining = 0
 	_view = view
 	_location = "%s  ·  %d / 3" % [view.get("location", "Каменные своды"), room]
+	if room == 4:
+		_location = "За чертежом · награда сохранена"
+	elif view.get("order") == "blueprint":
+		_location += " · За чертежом"
+	elif view.get("order") == "mining":
+		_location += " · Добыча"
+	elif view.get("order") == "escort":
+		_location += " · Охрана"
 	_message = ""
 	_run_id = run.get("id", "")
 	if run.get("repeat", false):
@@ -247,7 +264,7 @@ func apply_live(view: Dictionary) -> void:
 
 
 func _apply_frame(view: Dictionary, rate: int) -> void:
-	if not _valid_view(view, _view.targets):
+	if not valid_stage(_room, view) or not _valid_view(view, _view.targets):
 		_fail(str(view.get("error", INVALID_VIEW)))
 		return
 	_field.present(view)
@@ -405,8 +422,11 @@ func _show_hud() -> void:
 		caption = "Отряд выбирает цели и приёмы"
 	elif not _view.has("heroes") and not crossing and not _view.finished and int(_view.get("brace_remaining", 0)) > 0:
 		caption = "Прикрытие · осталось ударов %d" % int(_view.brace_remaining)
+	if _view.get("escort_failed", false) and not _view.finished:
+		caption = "Охрана не удалась · обычная награда за победу"
+	var transition := "За чертежом · награда сохранена" if _room == 4 else "Переход в зал %d / 3" % _room
 	var panel := {
-		"location": "Переход в зал %d / 3" % _room if crossing else _location,
+		"location": transition if crossing else _location,
 		"speed": _speed, "resume": _resume, "between_rooms": between_rooms(), "approaching": crossing,
 		"message": caption,
 		"hp": int(_view.hero_hp), "max_hp": int(_view.hero_max),
@@ -473,7 +493,7 @@ func _set_muted(muted: bool) -> void:
 
 
 func between_rooms() -> bool:
-	var continues := _room < 3 or bool(_view.get("run", {}).get("repeat", false))
+	var continues := _room < 3 or (_room == 3 and _view.get("order") == "blueprint") or bool(_view.get("run", {}).get("repeat", false))
 	return continues and _phase in [Phase.SETTLING, Phase.WAITING] and is_visible_in_tree()
 
 
