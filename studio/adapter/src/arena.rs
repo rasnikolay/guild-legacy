@@ -32,6 +32,7 @@ pub use specializations::{SPECIALIZATION_RULES, Specialization};
 mod skills;
 pub use skills::{BUILD_RULES, Branch, Build, Passive, Secondary};
 use skills::{Brace, SECONDARY_TICKS, useful_change};
+mod options;
 mod pairs;
 pub use pairs::Pair;
 mod party;
@@ -179,6 +180,7 @@ impl Arena {
             targets.sort_unstable_by_key(|e| e.base.id);
         }
         for hero in &mut heroes {
+            plan.assign_options(hero);
             hero.selected = hero.priority(&targets).ok_or("Нет живых целей.")?;
         }
         let visible = Snapshot {

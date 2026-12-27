@@ -33,6 +33,7 @@ fn cover(actor: u32, id: u64) -> Action {
         victims: vec![1],
         contact: 76,
         intent: None,
+        mark: Default::default(),
     }
 }
 

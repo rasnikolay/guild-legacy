@@ -41,6 +41,7 @@ impl Combat {
             if !clock.ready(tick) || !self.state.standing(clock.actor) {
                 continue;
             }
+            let mut mark = options::Mark::default();
             let mut intent = None;
             let (skill, victims) = if let Some(index) = self.state.hero_index(clock.actor) {
                 if let Some(mend) = self.state.prepare_mend(index, tick) {
@@ -58,7 +59,7 @@ impl Combat {
                             );
                         }
                     }
-                    hero.prepare(&self.state.targets, tick)
+                    hero.choose(&self.state.targets, tick, &mut mark)
                 }
             } else if self.tactical {
                 let foe = self
@@ -76,6 +77,7 @@ impl Combat {
                 )
             };
             let action = self.clocks[i].start(tick, self.next_id, skill, victims, intent);
+            action.mark = mark;
             if let Some(out) = events {
                 out.push(action.windup("started"));
             }

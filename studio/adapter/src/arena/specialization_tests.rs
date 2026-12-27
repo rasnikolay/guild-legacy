@@ -24,6 +24,7 @@ fn contact(actor: u32, skill: Move, victim: u32, id: u64, tick: u64) -> Action {
         victims: vec![victim],
         contact: tick,
         intent: None,
+        mark: Default::default(),
     }
 }
 

@@ -25,6 +25,7 @@ pub(super) struct Member {
     pub blocked: u32,
     pub interrupted: u32,
     pub evidence: tactics::Evidence,
+    pub options: options::Options,
     pub pair: pairs::Effect,
     pub facts: DecisionFacts,
 }
@@ -67,6 +68,7 @@ impl Member {
             blocked: 0,
             interrupted: 0,
             evidence: tactics::Evidence::default(),
+            options: Default::default(),
             pair: Default::default(),
             facts: DecisionFacts::default(),
         })
@@ -101,27 +103,33 @@ impl Member {
                 std::iter::once(primary).chain(others).collect(),
             );
         }
-        if tick >= self.secondary_until {
-            let attack = match self.build.and_then(|b| b.secondary) {
-                Some(Secondary::Sweep) => others
-                    .into_iter()
-                    .next()
-                    .map(|id| (Move::Sweep, vec![primary, id])),
-                Some(Secondary::BraceHit) => Some((Move::BraceHit, vec![primary])),
-                Some(Secondary::Cover) if others.clone().next().is_some() => {
-                    Some((Move::Cover, vec![primary]))
-                }
-                Some(Secondary::Sunder) if others.clone().next().is_none() => {
-                    Some((Move::Sunder, vec![primary]))
-                }
-                Some(Secondary::Cover | Secondary::Sunder | Secondary::Mend) | None => None,
-            };
-            if let Some(attack) = attack {
-                self.secondary_until = tick + self.effects.cooldown();
-                return attack;
-            }
+        if tick >= self.secondary_until
+            && let Some(attack) =
+                self.secondary_attack(self.build.and_then(|b| b.secondary), targets)
+        {
+            self.secondary_until = tick + self.effects.cooldown();
+            return attack;
         }
         (Move::Basic, vec![primary])
+    }
+
+    pub(super) fn secondary_attack(
+        &self,
+        choice: Option<Secondary>,
+        targets: &[Foe],
+    ) -> Option<(Move, Vec<u32>)> {
+        let primary = self.selected;
+        let other = targets
+            .iter()
+            .find(|e| e.health.hp > 0 && e.base.id != primary)
+            .map(|e| e.base.id);
+        match choice {
+            Some(Secondary::Sweep) => other.map(|id| (Move::Sweep, vec![primary, id])),
+            Some(Secondary::BraceHit) => Some((Move::BraceHit, vec![primary])),
+            Some(Secondary::Cover) if other.is_some() => Some((Move::Cover, vec![primary])),
+            Some(Secondary::Sunder) if other.is_none() => Some((Move::Sunder, vec![primary])),
+            Some(Secondary::Cover | Secondary::Sunder | Secondary::Mend) | None => None,
+        }
     }
 
     pub fn receive(

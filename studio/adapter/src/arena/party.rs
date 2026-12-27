@@ -128,6 +128,7 @@ impl Member {
         });
         self.effects.describe(&mut view);
         self.pair.describe(&mut view);
+        self.options.describe(&mut view);
         view
     }
 }

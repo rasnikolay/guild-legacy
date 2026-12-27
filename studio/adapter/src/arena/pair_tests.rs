@@ -125,6 +125,7 @@ fn обход_должен_поглотиться_один_раз_после_о�
             victims: vec![3],
             contact: 16,
             intent: None,
+            mark: Default::default(),
         },
         true,
     );

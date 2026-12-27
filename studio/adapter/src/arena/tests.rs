@@ -625,3 +625,6 @@ mod approach_tests;
 
 #[path = "pair_tests.rs"]
 mod pair_tests;
+
+#[path = "option_tests.rs"]
+mod option_tests;

@@ -24,6 +24,7 @@ pub(super) struct Action {
     pub victims: Vec<u32>,
     pub contact: u64,
     pub intent: Option<Intent>,
+    pub mark: super::options::Mark,
 }
 
 impl Action {
@@ -44,6 +45,9 @@ impl Action {
             "target_id":if self.skill == Move::Counter { self.actor } else { victim },
             "contact_tick":self.contact,
         });
+        if self.mark.reserve {
+            event["slot"] = "reserve".into();
+        }
         if let Some(intent) = self.intent {
             event["threat"] = json!(intent.threat);
             event["raw_damage"] = intent.damage.into();
@@ -142,7 +146,7 @@ impl Clock {
         skill: Move,
         victims: Vec<u32>,
         intent: Option<Intent>,
-    ) -> &Action {
+    ) -> &mut Action {
         let action = Action {
             id,
             actor: self.actor,
@@ -150,6 +154,7 @@ impl Clock {
             victims,
             contact: tick + intent.map_or(WINDUP_TICKS, Intent::duration),
             intent,
+            mark: Default::default(),
         };
         self.pending.insert(action)
     }

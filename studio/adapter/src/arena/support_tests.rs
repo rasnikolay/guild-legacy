@@ -244,6 +244,7 @@ fn locked() -> Action {
         victims: vec![101],
         contact: 76,
         intent: None,
+        mark: Default::default(),
     }
 }
 
