@@ -50,6 +50,16 @@ var stroke := ""
 var _defensive := false
 var _ready_blocks := 0
 var _parry := 0.0
+var _emblem := -1
+var _rear := false
+var _stride_span := STEP
+
+
+func identify(emblem: int, rear: bool) -> void:
+	_emblem = emblem
+	_rear = rear
+	_stride_span = 32.0 / scale.x
+	queue_redraw()
 
 
 func set_stance(defensive: bool, blocks: int) -> void:
@@ -113,8 +123,10 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	var dip := _pulse(_phase, 0.0, 0.52, 1.0) if action == "fall" else 0.0
 	_hips = Vector2(1.65 * _step - 3.4 * _load + 4.7 * _drive - 3.8 * _hurt, -29)
 	_hips += Vector2(-9.0 * _down, 25.0 * _down + 5.0 * dip)
-	_hips.y += crouch + 3.4 * _load + 3.8 * _drive + 1.3 * _follow - 2.4 * _step * _step
+	_hips.y += (2.1 if _rear else 0.0) * guard_weight + crouch + 3.4 * _load + 3.8 * _drive + 1.3 * _follow - 2.4 * _step * _step
 	_tilt = 0.09 + 0.07 * _step - 0.18 * _load + 0.31 * _drive + 0.08 * _follow
+	if _rear:
+		_tilt += 0.14 * guard_weight
 	_tilt -= 0.12 * _kick + 0.34 * _hurt + 1.61 * _down
 	_torso = _hips + Vector2(0, -19 - 0.9 * _breath + 2.0 * _hurt).rotated(_tilt)
 	_nod = 0.08 * _step + 0.13 * _load + 0.26 * _drive - 0.32 * _hurt - 1.37 * _down
@@ -168,6 +180,9 @@ func _weapon(t: float) -> void:
 	elif stroke == "basic":
 		chamber = Vector2(14, -53)
 		angle = -1.68
+	if _rear:
+		guard += Vector2(3, 5)
+		rest += 0.27
 	if _defensive:
 		guard += Vector2(-4, -5)
 		rest -= 0.37
@@ -264,6 +279,8 @@ func _draw() -> void:
 	_paint(SHOULDER, Rect2(-11.5, -10.5, 23, 21))
 	_axes(_head, _nod)
 	_paint(VISOR, Rect2(-11.5, -11.5, 23, 23))
+	if _emblem >= 0:
+		_crest()
 	_plate(_elbow, _grip, 0.94)
 	_axes(_grip, _angle, Vector2(POINT.x / TIP, 1.0))
 	if _blade_trim == Vector2.ZERO:
@@ -284,6 +301,27 @@ func _draw() -> void:
 	if _ready_blocks > 0 or _parry > 0.0:
 		_draw_cover()
 	draw_set_transform(Vector2.ZERO)
+
+
+func _crest() -> void:
+	# Follow the helmet transform, including the fall and the delayed turn.
+	match _emblem:
+		0:
+			var plume := Vector2(-20 - _flutter, -15 + _step * 3)
+			_line(Vector2(1, -8), Vector2(-5, -17), 6.0, BRONZE)
+			_line(Vector2(-5, -17), plume, 5.0, Color("#d86835"))
+			_line(Vector2(-5, -19), plume, 1.4, LIGHT)
+		1:
+			for side: float in [-1.0, 1.0]:
+				var root := Vector2(side * 7, -4)
+				var peak := Vector2(side * 14, -17)
+				_line(root, peak, 5.5, OUTLINE)
+				_line(root, peak, 3.2, Color("#81dfce"))
+		2:
+			var hood := PackedVector2Array([Vector2(-12, 4), Vector2(-14, -8),
+					Vector2(-5, -16), Vector2(10, -9), Vector2(13, -3)])
+			draw_polyline(hood, OUTLINE, 7.0, true)
+			draw_polyline(hood, Color("#999fd9") * _tint, 4.2, true)
 
 
 func _draw_cover() -> void:
@@ -307,7 +345,7 @@ func _foot(near_side: bool) -> Vector4:
 		p = fposmod(_phase + p, 1.0)
 	# Oppose the root exactly during stance. Smoothstep gives the same
 	# relative velocity entering and leaving the airborne part of the step.
-	var advance := STEP * (0.5 - 2.0 * p + 2.0 * smoothstep(0.5, 1.0, p))
+	var advance := _stride_span * (0.5 - 2.0 * p + 2.0 * smoothstep(0.5, 1.0, p))
 	var point := Vector2(1.9, 4.7) * side + _direction * advance
 	var lift := 0.0
 	var roll := 0.16 if near_side else -0.11
@@ -431,8 +469,15 @@ func _cape() -> void:
 	_axes(Vector2.ZERO)
 	var pin := _torso + Vector2(-4, -7).rotated(_tilt)
 	var delta := Vector2(-17.2 - _drag, 55 - 0.36 * _drag - 2.2 * _drive)
+	if _rear:
+		delta.y -= 14.0
 	delta = delta.lerp(Vector2(17, 7), _down)
-	var colors := PackedColorArray([_tint])
+	var cloth := _tint
+	if _emblem == 1:
+		cloth *= Color(0.52, 1.36, 1.25)
+	elif _emblem == 2:
+		cloth *= Color(0.77, 0.84, 1.45)
+	var colors := PackedColorArray([cloth])
 	var left := Vector2.ZERO
 	var right := Vector2.ZERO
 	const BANDS := 18

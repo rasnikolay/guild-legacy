@@ -12,6 +12,7 @@ const JADE := Color("#76d6af")
 const BLOOD := Color("#ef7860")
 const FALL := 22.0
 const BADGE_HALF_SIZE := Vector2(15, 17) # Includes the outline and antialiasing.
+const Company := preload("res://r02/insignia/company.gd")
 const Knight := preload("res://r02/field/knight/actor.gd")
 const Beast := preload("res://r02/field/beast/actor.gd")
 const HIGH := Vector2(0.916515, -0.4)
@@ -40,6 +41,10 @@ var _skill := ""
 var _passive := ""
 var _cover := 0
 var assault := false
+var hero_id := ""
+var slot := -1
+var chosen := 0
+var emblem := 0
 
 
 func founder(at: Vector2, equipment: Dictionary) -> void:
@@ -48,13 +53,32 @@ func founder(at: Vector2, equipment: Dictionary) -> void:
 	equip(equipment)
 
 
+func join_party(at: Vector2, row: Dictionary, style_id: int) -> void:
+	_hero = true
+	_compact = true
+	hero_id = str(row.hero_id)
+	emblem = style_id
+	slot = int(row.slot)
+	var rear := slot >= 2
+	_setup(HERO, at, MID, 1.12 if rear else 1.32, 34.0 if rear else 38.0)
+	_model.identify(emblem, rear)
+
+
+func aim_at(target) -> Vector2:
+	if slot < 0:
+		return -target.facing
+	return (target.home - home).normalized()
+
+
 func equip(equipment: Dictionary) -> void:
-	_model.set_blade(equipment.wide)
-	_model.set_gear(equipment.chest, equipment.gloves, equipment.boots)
+	_model.set_blade(equipment.get("wide", false))
+	_model.set_gear(equipment.get("chest", false), equipment.get("gloves", false),
+			equipment.get("boots", false))
 	_model.set_shapes(equipment.get("shapes", {}))
 
 
 func style(view: Dictionary) -> void:
+	chosen = int(view.get("selected", 0))
 	var build: Dictionary = view.build if view.get("build") is Dictionary else {}
 	_passive = str(build.get("passive", ""))
 	_cover = clampi(int(view.get("brace_remaining", 0)), 0, 2)
@@ -99,6 +123,9 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 		_model.set_guard(shield > 0)
 		_model.set_footwork(Vector2.ZERO, 0.0, 0.0, 0.0)
 	down = hp <= 0
+	if not down:
+		fall_tick = -int(FALL)
+		_grounded = 1.0
 	_selected = selected
 	_pulse = 0.5 + 0.5 * sin(tick * TAU / 64.0)
 	_charge = 0.0
@@ -180,7 +207,7 @@ func react(phase: float, strong: bool, stopped: bool, secondary: bool) -> void:
 
 func impact_point() -> Vector2:
 	if _hero:
-		return home + Vector2(26, -48)
+		return home + Vector2(26, -48) * (_model.scale.x / Knight.SIZE)
 	if _armored:
 		return home + Vector2(-49, -66) * (_model.scale.x / 2.3)
 	var rim := Beast.CONTACT + Vector2.DOWN * 10.0
@@ -190,7 +217,7 @@ func impact_point() -> Vector2:
 # Authored contact offsets in field space for strike(0). Both blades share a tip.
 func reach() -> Vector2:
 	if _hero:
-		return Knight.contact_tip(facing)
+		return Knight.contact_tip(facing) * (_model.scale.x / Knight.SIZE)
 	if _armored:
 		var palm := facing * Vector2(42, 18 + 26 * maxf(0.0, -facing.y))
 		palm += Vector2(10 * facing.y, -4 * facing.x - 9)
@@ -199,6 +226,8 @@ func reach() -> Vector2:
 
 
 func _bar_rect() -> Rect2:
+	if _hero and _compact:
+		return Rect2(-34, 34, 58, 6)
 	var offset := -22.0 if _hero else (0.0 if _compact else 14.0)
 	var center := Vector2(offset, 46.0 if _compact else _radius * 0.66 + 19.0).round()
 	var span := 58.0 if _compact else (92.0 if _hero or _armored else 72.0)
@@ -228,7 +257,7 @@ func contains_point(point: Vector2) -> bool:
 
 func _draw_ground() -> void:
 	# Projection on the floor stays attached to the feet, even in a lunge.
-	var height := 117.0 if _hero else (_radius * 1.28 if _armored else _radius * 0.54)
+	var height := 117.0 * float(_model.scale.x) / Knight.SIZE if _hero else (_radius * 1.28 if _armored else _radius * 0.54)
 	var end := _shadow * height * _grounded
 	var radius := _radius * (0.72 if _hero else 0.89)
 	for i in 4:
@@ -250,7 +279,7 @@ func _draw() -> void:
 		_draw_selection()
 	elif _targeted:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.66))
-		draw_arc(Vector2.ZERO, _radius, PI * 0.2, PI * 0.8, 24, GOLD, 2.5, true)
+		draw_arc(Vector2.ZERO, _radius, PI * 0.2, PI * 0.8, 24, COPPER if _hero else GOLD, 2.5, true)
 		draw_set_transform(Vector2.ZERO)
 	if _charge > 0.0:
 		_draw_charge()
@@ -317,6 +346,8 @@ func _draw_vitals() -> void:
 
 func _draw_traits(bar: Rect2) -> void:
 	var pin := bar.position + Vector2(-14, 3)
+	if _compact:
+		Company.stamp(self, pin - Vector2(21, 0), emblem, 10.0)
 	if _passive == "momentum":
 		for i in 2:
 			var point := pin + Vector2(i * 6 - 4, 0)

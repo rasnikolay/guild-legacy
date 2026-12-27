@@ -1,10 +1,13 @@
 extends Node2D
 
+const Company := preload("res://r02/insignia/company.gd")
 const Fighter := preload("res://r02/field/fighter.gd")
 const BOUNDS := Rect2(0, 80, 1280, 540)
 const Contact := preload("res://r02/field/contact.gd")
 const RECOVERY := 14.0
 const HERO_MARK := Vector2(508, 410)
+const SLOTS := [Vector2(542, 316), Vector2(542, 482),
+		Vector2(364, 244), Vector2(364, 399), Vector2(406, 554)]
 const SOLO := Vector2(772, 386)
 const PAIR := [Vector2(748, 308), Vector2(792, 462)]
 # Slots stay fixed after a death. Rear attackers keep a separate lane.
@@ -53,6 +56,7 @@ class Motion:
 var _motions: Dictionary[int, Motion] = {}
 var _roster: Dictionary[int, Fighter] = {}
 var _hero: Fighter
+var _members: Dictionary[int, Fighter] = {}
 var _targets: Dictionary[int, Fighter] = {}
 var _finished := false
 var _room := 0
@@ -79,9 +83,24 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	for child in _actors.get_children():
 		_actors.remove_child(child)
 		child.queue_free()
-	_hero = Fighter.new()
-	_hero.founder(HERO_MARK, equipment)
-	_actors.add_child(_hero)
+	_members.clear()
+	if view.has("heroes"):
+		var identities: Array[String] = []
+		for row: Dictionary in view.heroes:
+			identities.append(str(row.hero_id))
+		var colors := Company.palette(identities)
+		for row: Dictionary in view.heroes:
+			var member := Fighter.new()
+			member.join_party(SLOTS[int(row.slot)], row, colors[str(row.hero_id)])
+			member.equip(row.get("equipment", {}))
+			_members[int(row.actor_id)] = member
+			_actors.add_child(member)
+	else:
+		var founder := Fighter.new()
+		founder.founder(HERO_MARK, equipment)
+		_members[0] = founder
+		_actors.add_child(founder)
+	_hero = _members[0]
 	_prepare_room(room, view.targets)
 	present(view)
 
@@ -89,7 +108,7 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 func _prepare_room(room: int, targets: Array) -> void:
 	_targets.clear()
 	_roster.clear()
-	_roster[0] = _hero
+	_roster.merge(_members)
 	_motions.clear()
 	_last_snapshot = -1
 	for hit in _contacts.get_children():
@@ -111,8 +130,32 @@ func _prepare_room(room: int, targets: Array) -> void:
 		_actors.add_child(fighter)
 
 
+func _same_party(view: Dictionary) -> bool:
+	if not view.has("heroes"):
+		return _hero.slot < 0
+	if _members.size() != view.heroes.size():
+		return false
+	for row: Dictionary in view.heroes:
+		var member: Fighter = _members.get(int(row.actor_id))
+		if member == null or member.hero_id != str(row.hero_id) or member.slot != int(row.slot):
+			return false
+	return true
+
+
+func _member_status(view: Dictionary, tick: int) -> void:
+	if not view.has("heroes"):
+		_hero.style(view)
+		_hero.status(int(view.hero_hp), int(view.hero_max), 0, 0, false, tick)
+		return
+	for row: Dictionary in view.heroes:
+		var member := _members[int(row.actor_id)]
+		member.style(row)
+		member.status(int(row.hp), int(row.max_hp), 0, 0, false, tick)
+
+
 func cross_to(room: int, view: Dictionary, equipment: Dictionary) -> void:
-	if _hero == null or room != _room + 1 or _route(view) != _route_id or not _arrival.is_empty():
+	if (_hero == null or room != _room + 1 or _route(view) != _route_id
+			or not _arrival.is_empty() or not _same_party(view)):
 		start(room, view, equipment)
 		return
 	# Stage is now local to the destination. Keep the original poses and marks
@@ -124,10 +167,12 @@ func cross_to(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	for actor: Fighter in _targets.values():
 		actor.position.x -= BOUNDS.size.x
 		_departing.append(actor)
-	_hero.equip(equipment)
-	_hero.style(view)
-	# Обе шкалы берут здоровье из подтверждённой следующей встречи.
-	_hero.status(int(view.hero_hp), int(view.hero_max), 0, 0, false, 0)
+	if view.has("heroes"):
+		for row: Dictionary in view.heroes:
+			_members[int(row.actor_id)].equip(row.get("equipment", {}))
+	else:
+		_hero.equip(equipment)
+	_member_status(view, 0)
 	_arrival = view.duplicate(true)
 	_finished = false
 	_prepare_room(room, _arrival.targets)
@@ -168,16 +213,19 @@ func _cross_room(step: int) -> void:
 	_stage.position.x = width * (1.0 - follow) * (1.0 - smoothstep(0.8, 1.0, progress))
 	var angle := TAU * progress
 	var bend := 20.0
-	_hero.position = HERO_MARK + Vector2(width * (progress - 1.0), bend * (cos(angle) - 1.0) * 0.5)
-	if step == 0:
-		_hero.idle(_tick)
-		return
-	var heading := Vector2(width, -PI * bend * sin(angle)).normalized()
-	var turn := smoothstep(0.0, STEP_TICKS, step)
-	heading = _hero.facing.slerp(heading, turn)
-	var target: Fighter = _targets[int(_arrival.selected)]
-	heading = heading.slerp(-target.facing, smoothstep(PASSAGE_TICKS - STEP_TICKS, PASSAGE_TICKS, step))
-	_hero.walk(fposmod(width * progress / 80.0, 1.0), heading)
+	var shift := Vector2(width * (progress - 1.0), bend * (cos(angle) - 1.0) * 0.5)
+	var tangent := Vector2(width, -PI * bend * sin(angle)).normalized()
+	for member: Fighter in _members.values():
+		member.position = member.home + shift
+		if step == 0 or member.down:
+			member.idle(_tick)
+			continue
+		var heading := member.facing.slerp(tangent, smoothstep(0.0, STEP_TICKS, step))
+		if _targets.has(member.chosen):
+			var arrival_heading := member.aim_at(_targets[member.chosen])
+			heading = heading.slerp(arrival_heading, smoothstep(PASSAGE_TICKS - STEP_TICKS, PASSAGE_TICKS, step))
+		var stride := 64.0 if member.slot >= 0 else 80.0
+		member.walk(fposmod(width * progress / stride, 1.0), heading)
 
 
 func _clear_passage() -> void:
@@ -198,7 +246,8 @@ func _scenery(tick: int, passage_opacity := 0.0) -> void:
 		var travel := _stage.position.x / BOUNDS.size.x
 		var light := float(_room - 1) - smoothstep(0.1, 0.9, travel)
 		_edge.position.x = 8.0 * sin(TAU * travel)
-		_edge.modulate.a = 1.0 - 0.76 * passage_opacity
+		# Keep the rear rank clear of the lower ledge while the camera eases.
+		_edge.modulate.a = 1.0 - (1.0 if _hero.slot >= 0 else 0.76) * passage_opacity
 		_edge.set_time(seconds, light, 0.42 + 0.22 * sin(seconds * 0.8))
 		for figure: Fighter in _actors.get_children():
 			figure.illuminate(light)
@@ -258,8 +307,7 @@ func present(view: Dictionary) -> void:
 	_finished = bool(view.finished)
 	var selected := 0 if _finished else int(view.selected)
 	_scenery(_tick)
-	_hero.style(view)
-	_hero.status(int(view.hero_hp), int(view.hero_max), 0, 0, false, _tick)
+	_member_status(view, _tick)
 	_target_status(view.targets, selected, _tick)
 	for event: Dictionary in view.get("events", []):
 		if event.kind in ["started", "contact", "interrupted"]:
@@ -284,7 +332,7 @@ func _action(event: Dictionary) -> void:
 	var actor := int(event.actor_id)
 	if not _roster.has(actor) or not _roster.has(int(event.victim_id)):
 		return
-	if (actor == 0) == (int(event.victim_id) == 0):
+	if _members.has(actor) == _members.has(int(event.victim_id)):
 		return
 	var motion: Motion = _motions.get(actor)
 	match event.kind:
@@ -299,12 +347,14 @@ func _action(event: Dictionary) -> void:
 				motion = Motion.new(event)
 				_motions[actor] = motion
 			for prior: Contact in _contacts.get_children():
-				if prior.action_id == motion.id and prior.victim_id == int(event.victim_id):
+				if (prior.actor_id == actor and prior.action_id == motion.id
+						and prior.victim_id == int(event.victim_id)):
 					return
 			motion.struck = true
 			var hit := Contact.new()
-			hit.configure(event, motion.aim, _hero.assault)
-			hit.massive = actor != 0 and _roster[actor].is_heavy()
+			hit.configure(event, motion.aim, _roster[actor].assault)
+			hit.slot = _roster[actor].slot
+			hit.massive = _roster[actor].is_heavy()
 			_contacts.add_child(hit)
 			var victim := _roster[hit.victim_id]
 			if victim.down and int(event.get("hp", 0)) == 0 and victim.fall_tick < 0:
@@ -331,14 +381,21 @@ func _render(selected: int) -> void:
 		var peak: bool = pending.get(id, -1) == motion.id
 		if not peak and (_roster[id].down or (motion.struck and _tick - motion.due >= RECOVERY)):
 			_motions.erase(id)
-	if _motions.has(0):
-		_hero.facing = -_targets[_motions[0].aim].facing
-	elif _targets.has(selected):
-		_hero.facing = -_targets[selected].facing
+	var warned: Dictionary[int, bool] = {}
+	for move: Motion in _motions.values():
+		if not move.struck:
+			for victim in move.victims:
+				warned[victim] = true
+	for id: int in _members:
+		var member := _members[id]
+		var aim := member.chosen if member.slot >= 0 else selected
+		if _motions.has(id):
+			aim = _motions[id].aim
+		if _targets.has(aim):
+			member.facing = member.aim_at(_targets[aim])
 
 	for id: int in _roster:
-		var targeted := _motions.has(0) and not _motions[0].struck and id in _motions[0].victims
-		_roster[id].warn(targeted)
+		_roster[id].warn(warned.has(id))
 		var actor := _roster[id]
 		var hit: Contact = incoming.get(id)
 		var age := RECOVERY if hit == null else (float(_tick - hit.tick) if hit.shown else 0.0)
@@ -374,7 +431,15 @@ func _render(selected: int) -> void:
 
 func _mark(actor: int, victim: int) -> Vector2:
 	var point := _roster[victim].impact_point()
-	if victim == 0 and _targets.size() >= 3:
+	if _hero.slot >= 0:
+		# Distinct points on a shared target, including two heroes using
+		# the same skill and five enemies aiming at the front fighter.
+		var source := _roster[actor]
+		var spread := clampf((source.home.y - 399.0) / 155.0, -1.0, 1.0)
+		point.y += spread * (19.0 if _members.has(victim) else 12.0)
+		if source.slot >= 2:
+			point.x -= 9.0
+	elif victim == 0 and _targets.size() >= 3:
 		var offset := (_roster[actor].home.y - 392.0) / 130.0
 		point += Vector2(-9.0 * absf(offset), offset * 31.0)
 	elif victim == 0 and _targets.size() > 1:
@@ -387,6 +452,10 @@ func _destination(id: int, aim: int) -> Vector2:
 	var actor := _roster[id]
 	var target := _roster[aim]
 	var destination := _mark(id, aim) - actor.reach()
+	if _hero.slot >= 0:
+		if _members.has(id):
+			return actor.home + Vector2(20.0 if actor.slot >= 2 else 36.0, 0.0)
+		return actor.home + Vector2(-36.0, 0.0)
 	if _targets.size() >= 3:
 		# Keep every bar in its own row. The sweep or the counter trail
 		# bridges the remaining distance without moving through a neighbour.

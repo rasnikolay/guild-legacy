@@ -1,6 +1,6 @@
 extends Node2D
 
-# One node per (action_id, victim_id). Geometry freezes at the first drawn
+# One node per (actor_id, action_id, victim_id). Geometry freezes at the first drawn
 # contact, so another physics pulse cannot erase it or drag its sparks.
 const END := 15
 const ICE := Color("#97e2f2")
@@ -9,6 +9,7 @@ const STEEL := Color("#b5dfff")
 
 var action_id: int
 var actor_id: int
+var slot := -1
 var victim_id: int
 var tick: int
 var shown := false
@@ -55,7 +56,8 @@ func _draw() -> void:
 	if not is_visible_in_tree():
 		return
 	shown = true
-	var tint := ICE if guarded else (FIRE if actor_id == 0 else STEEL)
+	var friendly := actor_id == 0 or slot >= 0
+	var tint := ICE if guarded else (FIRE if friendly else STEEL)
 	if _sweep:
 		tint = Color("#82ffca")
 	elif _brace:
@@ -74,7 +76,13 @@ func _draw() -> void:
 			bend -= side * (28.0 if secondary else 42.0)
 		elif _brace:
 			bend = tail * 0.5
+		if slot >= 0 and long_arc:
+			# Send the back row above or below the front pair, keeping
+			# separate lanes even at the same tick.
+			bend.y += [-14.0, 14.0, -68.0, 0.0, 68.0][slot]
 		var width := 0.48 if long_arc else 1.0
+		if slot >= 0 and long_arc:
+			width = 0.32
 		if secondary:
 			width *= 0.58
 		var last := tail
