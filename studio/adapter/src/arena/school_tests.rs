@@ -38,7 +38,7 @@ fn cover(actor: u32, id: u64) -> Action {
 
 fn counter(snapshot: &mut Snapshot, index: usize, damage: u32) -> Value {
     let mut event = json!({});
-    let (_, source) = snapshot.heroes[index].receive(damage, &mut false, false, &mut event);
+    let (_, source) = snapshot.heroes[index].receive(damage, &mut false, false, false, &mut event);
     if let Some(source) = source {
         snapshot.credit_cover(source);
     }

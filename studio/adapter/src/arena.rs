@@ -32,6 +32,8 @@ pub use specializations::{SPECIALIZATION_RULES, Specialization};
 mod skills;
 pub use skills::{BUILD_RULES, Branch, Build, Passive, Secondary};
 use skills::{Brace, SECONDARY_TICKS, useful_change};
+mod pairs;
+pub use pairs::Pair;
 mod party;
 pub use party::PARTY_RULES;
 mod member;
@@ -171,6 +173,7 @@ impl Arena {
                 hero.effects.choice = choice;
             }
         }
+        plan.assign_pairs(&mut heroes);
         let tactical = plan.tactical();
         if tactical {
             targets.sort_unstable_by_key(|e| e.base.id);

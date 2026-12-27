@@ -141,6 +141,10 @@ impl Evidence {
         }
     }
 
+    pub fn heavy_interrupted(&self) -> bool {
+        self.heavy.interrupted > 0
+    }
+
     pub fn interrupted(&mut self, intent: Intent) {
         self.totals(intent.threat).interrupted += 1;
     }

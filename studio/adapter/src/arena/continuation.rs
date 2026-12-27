@@ -18,6 +18,7 @@ pub struct Plan {
     pub(super) scenario: Option<Scenario>,
     pub(super) specializations: Option<specializations::Choices>,
     pub(super) order: Option<orders::Stamp>,
+    pub(super) pair_by_hero: Vec<pairs::Stamp>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -43,6 +44,8 @@ pub struct BattleCheckpoint {
     specializations: Option<specializations::Choices>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) order: Option<orders::Stamp>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pair_by_hero: Vec<pairs::Stamp>,
 }
 
 impl BattleCheckpoint {
@@ -82,6 +85,7 @@ impl Plan {
             scenario: None,
             specializations: None,
             order: None,
+            pair_by_hero: Vec::new(),
         })
     }
 
@@ -117,6 +121,7 @@ impl Plan {
             scenario: self.scenario.clone(),
             specializations: self.specializations,
             order: self.order,
+            pair_by_hero: self.pair_by_hero.clone(),
             tick,
             build: self.build,
         }

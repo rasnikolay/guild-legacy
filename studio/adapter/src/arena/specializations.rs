@@ -96,6 +96,17 @@ impl Effects {
         self.missed = tick < until && until - tick <= RALLY_TICKS;
     }
 
+    // Общая отметка скидки не даёт применить два ускорения к одному откату.
+    pub(super) fn reduce_current(&mut self, tick: u64, until: &mut u64) -> u64 {
+        if self.discounted || self.rally_pending || *until <= tick {
+            return 0;
+        }
+        let saved = (*until - tick).min(RALLY_TICKS);
+        *until -= saved;
+        self.discounted = true;
+        saved
+    }
+
     pub fn cooldown(&mut self) -> u64 {
         self.missed = false;
         self.discounted = std::mem::take(&mut self.rally_pending);
@@ -129,9 +140,7 @@ impl Snapshot {
             return;
         }
         if h.secondary_until > tick && !h.effects.missed {
-            let saved = (h.secondary_until - tick).min(RALLY_TICKS);
-            h.secondary_until -= saved;
-            h.effects.discounted = true;
+            let saved = h.effects.reduce_current(tick, &mut h.secondary_until);
             if !event.is_null() {
                 event["rally_ticks"] = saved.into();
             }

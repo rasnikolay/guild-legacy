@@ -309,7 +309,7 @@ fn помощь_должна_сохранить_союзника_ценой_пр
     let mut ordinary = s.clone();
     s.mend(&locked(), false, &mut None);
     for team in [&mut s, &mut ordinary] {
-        team.heroes[1].receive(6, &mut false, false, &mut Value::Null);
+        team.heroes[1].receive(6, &mut false, false, false, &mut Value::Null);
     }
     assert_eq!(ordinary.heroes[1].hero.hp, 0);
     assert_eq!(s.heroes[1].hero.hp, 2);

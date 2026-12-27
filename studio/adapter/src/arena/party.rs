@@ -127,6 +127,7 @@ impl Member {
             "useful_actions":self.useful,"mastery":mastery
         });
         self.effects.describe(&mut view);
+        self.pair.describe(&mut view);
         view
     }
 }

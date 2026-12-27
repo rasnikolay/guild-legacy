@@ -129,7 +129,13 @@ impl Combat {
                     .map(|_| action.event("contact", victim))
                     .unwrap_or_default();
                 let last = hero.cover.last_charge();
-                let (hit, source) = hero.receive(damage, guard, simultaneous[index], &mut event);
+                let (hit, source) = hero.receive(
+                    damage,
+                    guard,
+                    simultaneous[index],
+                    action.intent.is_some_and(|i| i.threat == Threat::Flank),
+                    &mut event,
+                );
                 if let Some(intent) = action.intent {
                     if simultaneous[index] {
                         hero.facts.simultaneous_loss += hit.hp_loss;
@@ -282,6 +288,7 @@ impl Combat {
                         || pending.intent.is_some_and(|i| i.threat == Threat::Heavy)))
                 .then_some((index, action))
             });
+            let mut pair_ticks = 0;
             let reason = if !self.state.standing(clock.actor) {
                 "death"
             } else if finished {
@@ -291,6 +298,15 @@ impl Combat {
             } else if let Some((index, _)) = interrupter {
                 self.state.heroes[index].interrupted += 1;
                 if let Some(intent) = pending.intent {
+                    if intent.threat == Threat::Heavy
+                        && !self
+                            .state
+                            .heroes
+                            .iter()
+                            .any(|h| h.evidence.heavy_interrupted())
+                    {
+                        pair_ticks = self.state.heroes[index].accelerate(tick);
+                    }
                     let victim = self
                         .state
                         .hero_index(pending.victims[0])
@@ -310,6 +326,9 @@ impl Combat {
                     && reason == "stagger"
                     && let Some((_, source)) = interrupter
                 {
+                    if pair_ticks > 0 {
+                        event["pair_ticks"] = pair_ticks.into();
+                    }
                     event["by_actor_id"] = source.actor.into();
                     event["by_action_id"] = source.id.into();
                 }

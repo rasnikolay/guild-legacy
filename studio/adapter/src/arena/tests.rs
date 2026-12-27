@@ -622,3 +622,6 @@ mod decision_tests;
 
 #[path = "approach_tests.rs"]
 mod approach_tests;
+
+#[path = "pair_tests.rs"]
+mod pair_tests;

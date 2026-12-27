@@ -25,6 +25,7 @@ pub(super) struct Member {
     pub blocked: u32,
     pub interrupted: u32,
     pub evidence: tactics::Evidence,
+    pub pair: pairs::Effect,
     pub facts: DecisionFacts,
 }
 
@@ -66,6 +67,7 @@ impl Member {
             blocked: 0,
             interrupted: 0,
             evidence: tactics::Evidence::default(),
+            pair: Default::default(),
             facts: DecisionFacts::default(),
         })
     }
@@ -127,6 +129,7 @@ impl Member {
         damage: u32,
         guard: &mut bool,
         simultaneous: bool,
+        flank: bool,
         event: &mut Value,
     ) -> (guild_systems::stats::Contact, Option<schools::Cover>) {
         let brace = self.brace.absorb(
@@ -138,7 +141,10 @@ impl Member {
         let automatic = u32::from(*guard && damage - brace > 1);
         *guard &= automatic == 0;
         let (extra, source) = self.school_block(damage - brace - automatic, simultaneous, event);
-        let blocked = brace + automatic + extra;
+        let mut blocked = brace + automatic + extra;
+        if flank && self.hero.hp > 0 {
+            blocked += self.pair.absorb(damage - blocked, event);
+        }
         self.blocked += blocked;
         if !event.is_null() {
             event["blocked"] = blocked.into();
