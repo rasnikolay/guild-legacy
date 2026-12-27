@@ -1,5 +1,14 @@
 extends RefCounted
 
+const Company := preload("res://r02/insignia/company.gd")
+# Shared presenter colours, independent of grammatical gender and page labels.
+const TIERS := {"#c6cfd3": 1, "#9ce3b9": 2, "#96caff": 3}
+const DIGITS := {
+	"+0": [0,0, 5,0, 5,8, 0,8, 0,0],
+	"+1": [0,2, 3,0, 3,8],
+	"+2": [0,0, 5,0, 5,4, 0,4, 0,8, 5,8],
+	"+3": [0,0, 5,0, 5,8, 0,8],
+}
 const MATERIALS := {
 	"gold": preload("res://r02/insignia/gold.svg"),
 	"metal": preload("res://r02/insignia/metal.svg"),
@@ -119,26 +128,29 @@ func pin(at: Vector2) -> void:
 	_canvas.draw_set_transform(Vector2.ZERO)
 
 
+func _guarded(item: Dictionary) -> bool:
+	if item.has("can_salvage"):
+		return item.can_salvage == false
+	var salvage: Variant = item.get("salvage")
+	return salvage is Dictionary and salvage.get("allowed") == false
+
+
 func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 	_empty = item.is_empty()
-	var color := tint(item) if not item.is_empty() else Color("#72909a")
-	_canvas.draw_circle(at, radius, Color("#0d191fd8"), true, -1, true)
-	if not _empty:
-		for i in 12:
-			_canvas.draw_circle(at + Vector2(-0.4, -0.5) * i, radius - 1 - i * 1.8, Color(color, 0.016))
-	_canvas.draw_arc(at, radius, 0, TAU, 56, Color(color, 0.36), 1, true)
-	_canvas.draw_arc(at, radius - 3, 3.4, 5.2, 20, Color(color, 0.6), 1, true)
-	_canvas.draw_arc(at, radius - 3, 0.2, 1.6, 20, Color(BRASS, 0.74), 1, true)
-	var factor := radius / 32.0
+	var color := tint(item) if not _empty else Color("#72909a")
+	_socket(at, radius, color)
+	if slot < 0 or slot >= SHAPES.size():
+		return
 	var shape: Variant = item.get("shape", "")
-	var known: bool = slot >= 0 and slot < SHAPES.size() and shape is String and shape in SHAPES[slot]
+	var known: bool = shape is String and shape in SHAPES[slot]
+	var factor := radius / 32.0
 	var angle := 0.69 if slot == 0 else -0.12
-	# В строке булавка занимает верхний правый край круга.
-	if known and radius <= 31.0 and item.get("pinned", false):
-		angle = -0.12
-		if slot != 0:
-			at += Vector2(-3, 3) * factor
-			factor *= 0.94
+	# Keep the point and hilt clear of the owner's seal and the pin.
+	if item.get("pinned", false) or item.get("owner_id", "") != "" or _guarded(item):
+		angle = 0.14 if slot == 0 else -0.06
+		factor *= 0.91
+	elif _empty:
+		factor *= 0.79
 	for shadow in [true, false]:
 		_shade = shadow
 		var offset := Vector2(3, 4) * factor if _shade else Vector2.ZERO
@@ -155,6 +167,59 @@ func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 			1: _chest(color, wide)
 			2: _glove(color, wide)
 			3: _boot(color, wide)
+	_canvas.draw_set_transform(Vector2.ZERO)
+	if not _empty:
+		_marks(at, radius, item, color)
+
+
+func _socket(at: Vector2, radius: float, color: Color) -> void:
+	_canvas.draw_circle(at, radius, INK, true, -1, true)
+	if _empty:
+		for i in 8:
+			var start := TAU * i / 8.0
+			_canvas.draw_arc(at, radius - 1, start, start + 0.52, 6, color, 2, true)
+		return
+	_canvas.draw_circle(at, radius - 2, Color(color, 0.12), true, -1, true)
+	_canvas.draw_circle(at + Vector2(-0.09, -0.10) * radius, radius * 0.76,
+			Color(color, 0.08), true, -1, true)
+	_canvas.draw_arc(at, radius - 1, 0, TAU, 48, color, 1.8, true)
+	_canvas.draw_arc(at, radius - 3.5, 3.45, 5.19, 16, Color(color, 0.62), 1.6, true)
+	_canvas.draw_arc(at, radius - 3.5, 0.10, 1.55, 16, BRASS, 1.6, true)
+
+
+func _marks(at: Vector2, radius: float, item: Dictionary, color: Color) -> void:
+	var unit := clampf(radius / 26.0, 0.9, 1.18)
+	var edge := radius - 8.0 * unit
+	var tier := int(TIERS.get(item.get("color", ""), 0))
+	if tier > 0:
+		var corner := at - Vector2.ONE * edge
+		_canvas.draw_set_transform(corner, 0.0, Vector2.ONE * unit)
+		_canvas.draw_rect(Rect2(-8, -5, 16, 10), INK)
+		for index in tier:
+			var x := 5 * index - (tier - 1) * 2.5
+			_canvas.draw_line(Vector2(x - 1, 3), Vector2(x + 1, -3), color, 3, true)
+	var owner: Variant = item.get("owner_id", "")
+	if owner is String and owner.is_valid_int() and owner.left(1) in "123456789":
+		_canvas.draw_set_transform(Vector2.ZERO)
+		Company.stamp(_canvas, at + Vector2(-edge, edge), Company.crest(owner), 8 * unit)
+	var pinned: bool = item.get("pinned", false)
+	# gear/row paints its own larger pin outside the socket.
+	var external_pin := pinned and not item.has("slot") and radius <= 31.0
+	if not external_pin and (pinned or _guarded(item)):
+		_canvas.draw_set_transform(at + Vector2(edge, -edge), 0.0, Vector2.ONE * unit)
+		_canvas.draw_circle(Vector2.ZERO, 8, INK)
+		_canvas.draw_texture_rect(material("pin" if pinned else "guard"), Rect2(-8, -8, 16, 16), false)
+	var rank: Variant = item.get("rank")
+	if DIGITS.has(rank):
+		_canvas.draw_set_transform(at + Vector2(radius, radius), 0.0, Vector2.ONE * unit)
+		_canvas.draw_rect(Rect2(-18, -13, 18, 13), INK)
+		_canvas.draw_line(Vector2(-16, -6), Vector2(-10, -6), GOLD, 2)
+		_canvas.draw_line(Vector2(-13, -9), Vector2(-13, -3), GOLD, 2)
+		_canvas.draw_set_transform(at + Vector2(radius, radius) - Vector2(7, 10) * unit,
+				0.0, Vector2.ONE * unit)
+		_canvas.draw_polyline(_points(DIGITS[rank]), PALE, 1.8, true)
+		if rank == "+3":
+			_canvas.draw_line(Vector2(1, 4), Vector2(5, 4), PALE, 1.8)
 	_canvas.draw_set_transform(Vector2.ZERO)
 
 
@@ -209,6 +274,14 @@ func _glove(color: Color, wide: bool) -> void:
 	_edge(GOLD, [-14,23, lip,22], 2)
 	_stud(-6, 15)
 	_stud(6, 15)
+	if flat:
+		_plate(BRASS, [-7,-10, 12,-10, 9,2, 1,6, -6,0])
+		_edge(PALE, [-6,-8, 10,-8, 8,0], 1.8)
+		_stud(2, -3, 2.7)
+	else:
+		for x in [-5, 1, 7]:
+			_plate(STEEL, [x,-10, x+3,-10, x+2,1, x-1,4])
+			_edge(GLINT, [x,-10, x-1,2], 1.6)
 
 
 func _boot(color: Color, wide: bool) -> void:
@@ -275,6 +348,11 @@ func _form_bc(color: Color, broad: bool) -> void:
 	_plate(SLATE, [0,-30, w,right, w,6, 0,6])
 	_plate(GLINT, [-w,5, -w,left, 0,-30, 2-w,left+1, 2-w,5])
 	_edge(color, [w,right, w,4])
+	if broad:
+		_plate(BRASS, [-7,-9, 0,-4, 7,-9, 7,-5, 0,1, -7,-5])
+		_edge(PALE, [-7,-9, 0,-4, 7,-9], 1.6)
+	else:
+		_edge(INK, [0,-15, 0,2], 1.8)
 	_bar(color, 16, 5)
 	_plate(BRASS, [-4,26, -2,23, 2,23, 4,26, 2,29, -2,29])
 	_stud(0, 26, 3.2)
@@ -292,6 +370,8 @@ func _form_d(color: Color) -> void:
 			11,15, 10,10, 4,8, -9,8])
 	_edge(PALE, [-9,3, 5,3, 13,6, 16,12, 15,18, 8,21], 1.8)
 	_plate(color, [-4,5, 0,1, 4,5, 0,10])
+	_edge(TAN, [8,19, 3,23, 7,28], 2.4)
+	_edge(GOLD, [11,18, 8,23, 13,26], 1.8)
 
 
 func _form_e(color: Color) -> void:
@@ -303,6 +383,8 @@ func _form_e(color: Color) -> void:
 	_edge(STEEL, [-7,-28, 9,-21, 9,-9, 3,-9], 1.6)
 	_edge(INK, [-4,1, 3,1], 2)
 	_bar(color, 9, 4)
+	_plate(GLINT, [1,-17, 7,-18, 4,-13, 1,-12])
+	_edge(STEEL, [-6,22, 6,22], 3.5)
 
 
 func _form_fg(color: Color, deep: bool) -> void:
@@ -315,8 +397,13 @@ func _form_fg(color: Color, deep: bool) -> void:
 	_bar(color, 18, 2)
 	_plate(BRASS, [-8,top, 8,top, 8,28, -8,28])
 	if deep:
+		_plate(INK, [-3,-24, 3,-24, 3,-8, 0,-3, -3,-8])
+		_edge(color, [0,-21, 0,-9], 1.6)
 		_plate(HIDE, [-8,23, 8,21, 8,28, -8,28])
 		_edge(BRASS, [-8,28, 8,28])
+	else:
+		for y in [-22, -15, -8]:
+			_edge(INK, [-4,y, 2,y], 2.2)
 	_edge(PALE, [-8,top, 8,top], 2)
 
 
@@ -346,6 +433,10 @@ func _form_hi(color: Color, flat: bool) -> void:
 		_plate(HIDE, [-12,-23, 12,-23, 10,-19, -9,-19])
 		_edge(TAN, [-12,-23, 12,-23], 2.5)
 		_edge(GOLD, [-11,-12, 0,-8, 11,-12])
+		for y in [1, 7]:
+			for x in [-10, -3, 4]:
+				_edge(SLATE, [x,y, x+3,y+3, x+6,y], 3.6)
+				_edge(GLINT, [x,y, x+3,y+3, x+6,y], 1.6)
 	else:
 		_plate(TAN, [-14,-18, -11,-25, -5,-21, 6,-22, 11,-25, 14,-16,
 				9,-10, 0,-7, -10,-11])
@@ -378,6 +469,14 @@ func _form_jk(color: Color, flat: bool) -> void:
 	_edge(GOLD, [-15,22, 14,22], 2)
 	_stud(-6, 15)
 	_stud(6, 15)
+	if flat:
+		_plate(BRASS, [-7,-10, 12,-10, 9,2, 1,6, -6,0])
+		_edge(PALE, [-6,-8, 10,-8, 8,0], 1.8)
+		_stud(2, -3, 2.7)
+	else:
+		for x in [-5, 1, 7]:
+			_plate(STEEL, [x,-10, x+3,-10, x+2,1, x-1,4])
+			_edge(GLINT, [x,-10, x-1,2], 1.6)
 
 
 func _form_lm(color: Color, soft: bool) -> void:
@@ -403,4 +502,6 @@ func _form_lm(color: Color, soft: bool) -> void:
 		_plate(TAN, [-8,-19, 12,-24, 12,-13, -7,-9])
 		_plate(HIDE, [-8,-19, 12,-24, 8,-19, -5,-16])
 		_edge(GOLD, [-8,-19, 12,-24], 2)
+		_plate(STEEL, [-24,6, -15,9, -11,13, -19,14, -23,11])
+		_edge(GLINT, [-24,6, -15,9, -11,13], 2)
 	_edge(color, [-6,-9, 7,-10, 12,-12], 2.4)
