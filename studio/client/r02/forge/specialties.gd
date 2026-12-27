@@ -14,6 +14,7 @@ var _preset := 0
 var _choice := 0
 var _offer := {}
 var _pending := false
+var _refresh_error := ""
 
 
 func _ready() -> void:
@@ -56,7 +57,8 @@ func present(view: Dictionary, fresh: bool) -> void:
 	if fresh:
 		_pick_set(0)
 	else:
-		_render(view.get("message", ""))
+		_render(_refresh_error if not _refresh_error.is_empty() else view.get("message", ""))
+	_refresh_error = ""
 	_back.grab_focus()
 
 
@@ -158,6 +160,13 @@ func leave() -> void:
 
 
 func show_error(message: String) -> void:
+	var refresh := not _offer.is_empty() and _refresh_error.is_empty()
+	_offer = {}
+	if refresh:
+		_refresh_error = message
+		_send({"op":"cancel_skill"})
+		return
+	_refresh_error = ""
 	_pending = false
 	_render(message)
 	_back.grab_focus()
