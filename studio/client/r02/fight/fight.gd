@@ -3,6 +3,7 @@ extends Control
 signal close_requested()
 signal finish_requested()
 signal mute_changed(muted: bool)
+signal auto_changed(enabled: bool)
 signal paused_changed(paused: bool)
 signal step()
 signal failed(message: String)
@@ -36,12 +37,15 @@ var _resume := 1
 var _entry_rate := -1
 var _entry_paused := false
 var _remaining := 0
+var auto_strike := true
+var balance: Dictionary = {}
 
 
 func _ready() -> void:
 	_hud.speed_requested.connect(_set_speed)
 	_hud.target_requested.connect(_select)
 	_hud.strike_requested.connect(_strike)
+	_hud.auto_requested.connect(_set_auto)
 	_back.pressed.connect(_leave)
 	_mute.toggled.connect(_set_muted)
 	visibility_changed.connect(_sync_activity)
@@ -61,12 +65,15 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 		return
 	var crossing := _phase == Phase.WAITING and room == _room + 1
 	_bridge = bridge
+	if _bridge.has_method(&"set_auto") and not _bridge.call(&"set_auto", auto_strike):
+		_fail("Не удалось настроить умение.")
+		return
 	_phase = Phase.CROSSING if crossing else Phase.ACTIVE
 	_room = room
 	_cross_steps = 0
 	_remaining = 0
 	_view = view
-	_location = "Каменные своды  ·  %d / 3" % room
+	_location = "%s  ·  %d / 3" % [view.get("location", "Каменные своды"), room]
 	_message = ""
 	_queued_target = 0
 	if _entry_rate > 0:
@@ -168,9 +175,15 @@ func _pulse(rate: int) -> void:
 		_fail(str(view.get("error", INVALID_VIEW)))
 		return
 	_field.present(view)
-	# Между событиями Rust меняет только время. На pulse(0) виден новый приказ.
+	# Обратный отсчёт следует за боевыми шагами, включая ускорение.
 	if rate != 0 and not view.finished and view.get("events", []).is_empty():
+		var changed: bool = view.can_strike != _view.can_strike
 		_view = view
+		if changed:
+			_message = ""
+			_show_hud()
+		else:
+			_hud.cooldown(int(view.get("cooldown_ticks", 0)), int(view.get("cooldown_total", 0)))
 		return
 	_present(view)
 
@@ -216,6 +229,8 @@ func _numbers(data: Dictionary, keys: Array) -> bool:
 
 
 func _present(view: Dictionary) -> void:
+	if view.can_strike and not _view.get("can_strike", false):
+		_message = ""
 	_view = view
 	for event: Dictionary in view.get("events", []):
 		_sound.play_event(event)
@@ -256,7 +271,7 @@ func _show_hud() -> void:
 			"hp": int(target.hp), "max_hp": int(target.max_hp),
 		})
 	_guard.present(selected, targets.size() == 1)
-	_hud.present({
+	var panel := {
 		"location": "Переход в зал %d / 3" % _room if crossing else _location,
 		"speed": _speed, "approaching": crossing,
 		"message": "Цели следующего зала" if crossing and _message.is_empty() else _message,
@@ -264,7 +279,25 @@ func _show_hud() -> void:
 		"targets": targets, "selected": int(_view.selected),
 		"queued_target": _queued_target,
 		"can_strike": _view.can_strike, "finished": _view.finished,
-	})
+		"cooldown_ticks": int(_view.get("cooldown_ticks", 0)),
+		"cooldown_total": int(_view.get("cooldown_total", 0)),
+	}
+	if _bridge.has_method(&"set_auto"):
+		panel.auto_strike = auto_strike
+	if balance.has_all(["gold", "metal"]):
+		panel.gold = str(balance.gold)
+		panel.metal = str(balance.metal)
+	_hud.present(panel)
+
+
+func _set_auto(enabled: bool) -> void:
+	if not _controls_enabled() or not _connected():
+		return
+	if _bridge.call(&"set_auto", enabled):
+		auto_strike = enabled
+		auto_changed.emit(enabled)
+		_message = "Авто включено" if enabled else "Ручное управление"
+	_show_hud()
 
 
 func _controls_enabled() -> bool:

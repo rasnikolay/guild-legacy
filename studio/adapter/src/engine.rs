@@ -42,4 +42,8 @@ impl GuildStudio {
     fn strike(&mut self) -> bool {
         self.worker.current().is_some_and(|s| s.strike())
     }
+    #[func]
+    fn set_auto(&mut self, enabled: bool) -> bool {
+        self.worker.current().is_some_and(|s| s.set_auto(enabled))
+    }
 }

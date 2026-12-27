@@ -13,6 +13,7 @@ const MOTION := 0.14
 var _panel := StyleBoxFlat.new()
 var _marker := StyleBoxFlat.new()
 var _hover := StyleBoxFlat.new()
+var _pressed := StyleBoxFlat.new()
 var _motion: Tween
 var _offset := 0.0
 var _index := 0
@@ -27,7 +28,9 @@ func _ready() -> void:
 	_panel.border_color = Color("435459")
 	_marker.set_corner_radius_all(6)
 	_hover.set_corner_radius_all(6)
-	_hover.bg_color = Color("ffffff11")
+	_hover.bg_color = Color("ffffff1c")
+	_pressed.set_corner_radius_all(6)
+	_pressed.bg_color = Color("ffda953d")
 	_pause.pressed.connect(_toggle)
 	for i in _rates.size():
 		var button := _rates[i]
@@ -105,9 +108,6 @@ func _draw() -> void:
 	var x := _pause.get_rect().end.x
 	draw_line(Vector2(x, 12), Vector2(x, size.y - 12), Color("435459"))
 	if not _finished:
-		for button: Button in [_pause, $Normal, $Double, $Fast]:
-			if button.is_hovered() or button.is_pressed():
-				draw_style_box(_hover, button.get_rect().grow(-4))
 		# На паузе метка сохраняет скорость возобновления.
 		var rect := _rates[0].get_rect().grow(-4)
 		rect.position.x += _offset * (_rates[1].position.x - _rates[0].position.x)
@@ -115,6 +115,11 @@ func _draw() -> void:
 		draw_style_box(_marker, rect)
 		var bar := Vector2(rect.get_center().x, rect.end.y - 2)
 		draw_line(bar - Vector2(9, 0), bar + Vector2(9, 0), GOLD, 2.0)
+		for button: Button in [_pause, $Normal, $Double, $Fast]:
+			if button.is_pressed():
+				draw_style_box(_pressed, button.get_rect().grow(-4))
+			elif button.is_hovered():
+				draw_style_box(_hover, button.get_rect().grow(-4))
 
 	draw_set_transform(center)
 	if _speed == 0 and not _finished:

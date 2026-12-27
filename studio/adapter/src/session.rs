@@ -124,6 +124,10 @@ impl Session {
         self.arena.as_mut().is_some_and(|a| a.strike_selected())
     }
 
+    pub fn set_auto(&mut self, enabled: bool) -> bool {
+        self.arena.as_mut().is_some_and(|a| a.set_auto(enabled))
+    }
+
     fn dispatch(&mut self, request: Request) -> Result<Value, String> {
         use Request::*;
         if self.page == Page::Fight && !matches!(request, Home | Finish { .. }) {

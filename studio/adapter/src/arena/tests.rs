@@ -17,6 +17,84 @@ fn state(encounter: u8) -> State {
     s
 }
 
+#[test]
+fn авто_должно_повторить_удар_в_первый_доступный_ход_на_всех_скоростях() {
+    let mut reference = None;
+    for speed in [1, 2, 4] {
+        let mut a = Arena::new(&state(3)).unwrap();
+        assert!(a.set_auto(true));
+        let history = finish(&mut a, speed);
+        let times: Vec<_> = history
+            .iter()
+            .filter(|e| e["kind"] == "started" && e["attack"] == "power_strike")
+            .map(|e| e["tick"].as_u64().unwrap())
+            .collect();
+        assert!(times.len() >= 2);
+        for (i, tick) in times.iter().enumerate() {
+            assert_eq!(*tick, i as u64 * COOLDOWN_TICKS);
+        }
+        assert_eq!(reference.get_or_insert_with(|| history.clone()), &history);
+        assert!(!a.set_auto(false));
+    }
+}
+
+#[test]
+fn ручная_цель_должна_иметь_приоритет_над_авто_после_паузы() {
+    let mut a = Arena::new(&state(1)).unwrap();
+    assert!(a.set_auto(true));
+    assert!(a.strike(2));
+    assert!(a.select(1));
+    assert!(a.set_auto(false));
+    assert!(a.set_auto(true));
+    assert_eq!(a.pulse(0).unwrap()["tick"], 0);
+    let next = a.pulse(4).unwrap();
+    let starts: Vec<_> = next["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "started")
+        .collect();
+    assert_eq!(starts.len(), 1);
+    assert_eq!(starts[0]["attack"], "power_strike");
+    assert_eq!(starts[0]["target_id"], 2);
+}
+
+#[test]
+fn перезарядка_должна_стоять_на_паузе_и_допустить_приказ_на_границе() {
+    let mut a = Arena::new(&state(3)).unwrap();
+    assert!(a.set_auto(true));
+    for _ in 0..44 {
+        a.pulse(4).unwrap();
+    }
+    for _ in 0..3 {
+        a.pulse(1).unwrap();
+    }
+    for _ in 0..30 {
+        assert_eq!(a.pulse(0).unwrap()["cooldown_ticks"], 1);
+        assert!(!a.strike_selected());
+    }
+    let charged = a.pulse(1).unwrap();
+    assert_eq!(charged["cooldown_ticks"], 0);
+    assert_eq!(charged["can_strike"], true);
+    assert!(a.strike_selected());
+    assert!(!a.strike_selected());
+    assert_eq!(a.pulse(4).unwrap()["cooldown_ticks"], 176);
+}
+
+#[test]
+fn отключение_авто_не_должно_оставлять_приказ_на_следующее_применение() {
+    let mut a = Arena::new(&state(3)).unwrap();
+    a.set_auto(true);
+    a.pulse(4).unwrap();
+    a.set_auto(false);
+    let history = finish(&mut a, 4);
+    assert!(
+        history
+            .iter()
+            .all(|e| e["kind"] != "started" || e["attack"] != "power_strike")
+    );
+}
+
 fn equip(s: &mut State, def: ItemDef, base: u32, property: Option<Property>) -> Comparison {
     let item = s
         .inventory

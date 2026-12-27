@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 // В R01 интервал после контакта приватный (guild_core::battle).
 const RECOVERY_TICKS: u64 = 14;
 const SHIELD: u32 = 24;
+const COOLDOWN_TICKS: u64 = 180;
 
 pub struct Arena {
     encounter: Encounter<Combat>,
@@ -33,7 +34,13 @@ struct Foe {
 enum Ability {
     Ready,
     Queued(u32),
-    Spent,
+    Cooling(u64),
+}
+
+#[derive(Clone, Copy)]
+enum Order {
+    Manual(BattleCommand),
+    Auto(bool),
 }
 
 #[derive(Clone, Copy)]
@@ -51,6 +58,7 @@ struct Snapshot {
     targets: Vec<Foe>,
     selected: u32,
     ability: Ability,
+    automatic: bool,
     phase: Phase,
 }
 
@@ -104,6 +112,7 @@ impl Arena {
             targets,
             selected,
             ability: Ability::Ready,
+            automatic: false,
             phase: Phase::Hero,
         };
         let combat = Combat {
@@ -128,6 +137,10 @@ impl Arena {
         let state = &self.visible;
         let result = self.result();
         let tick = result.map_or_else(|| self.encounter.next_tick().0, |(_, steps)| steps);
+        let remaining = match state.ability {
+            Ability::Cooling(until) => until.saturating_sub(tick),
+            _ => 0,
+        };
         let targets = state
             .targets
             .iter()
@@ -142,6 +155,8 @@ impl Arena {
             "tick": tick, "hero_hp": state.hero.hp, "hero_max": state.hero_max,
             "selected": state.selected, "finished": result.is_some(),
             "can_strike": result.is_none() && matches!(state.ability, Ability::Ready),
+            "auto_strike":state.automatic, "cooldown_ticks":remaining,
+            "cooldown_total":COOLDOWN_TICKS,
         });
         view["targets"] = Value::Array(targets);
         view
@@ -159,12 +174,23 @@ impl Arena {
         self.strike(self.visible.selected)
     }
 
+    pub fn set_auto(&mut self, enabled: bool) -> bool {
+        if self.result().is_some() {
+            return false;
+        }
+        if self.visible.automatic != enabled {
+            self.visible.automatic = enabled;
+            self.encounter.issue(Order::Auto(enabled));
+        }
+        true
+    }
+
     fn issue(&mut self, command: BattleCommand) -> bool {
         // На паузе виден выбор игрока. Сама механика примет приказы на первом шаге.
         if self.result().is_some() || self.visible.apply(command).is_err() {
             return false;
         }
-        self.encounter.issue(command);
+        self.encounter.issue(Order::Manual(command));
         true
     }
 
@@ -182,6 +208,9 @@ impl Arena {
                 self.visible = snapshot;
                 events.extend(batch);
             }
+            if self.result().is_none() {
+                self.visible.refresh(self.encounter.next_tick().0);
+            }
         }
         let mut view = self.view();
         view["events"] = Value::Array(events);
@@ -190,6 +219,13 @@ impl Arena {
 }
 
 impl Snapshot {
+    // На границе шага ручной приказ уже доступен, в том числе на паузе.
+    fn refresh(&mut self, tick: u64) {
+        if matches!(self.ability, Ability::Cooling(until) if tick >= until) {
+            self.ability = Ability::Ready;
+        }
+    }
+
     fn alive(&self) -> impl Iterator<Item = &Foe> {
         self.targets.iter().filter(|e| e.health.hp > 0)
     }
@@ -271,10 +307,8 @@ impl Combat {
         let state = &mut self.state;
         let attack = match state.phase {
             Phase::Hero => match state.ability {
-                Ability::Queued(id) => {
-                    state.ability = Ability::Spent;
-                    Attack::PowerStrike(id)
-                }
+                Ability::Queued(id) => Attack::PowerStrike(id),
+                Ability::Ready if state.automatic => Attack::PowerStrike(state.selected),
                 _ => Attack::Basic(state.selected),
             },
             Phase::Enemy(id) => Attack::Counter(id),
@@ -285,6 +319,9 @@ impl Combat {
             }
             Phase::Finished { .. } => return,
         };
+        if matches!(attack, Attack::PowerStrike(_)) {
+            state.ability = Ability::Cooling(tick.saturating_add(COOLDOWN_TICKS));
+        }
         state.phase = Phase::Windup(attack);
         self.next_action = tick + WINDUP_TICKS;
         events.push(attack_event("started", attack));
@@ -292,18 +329,26 @@ impl Combat {
 }
 
 impl Mechanic for Combat {
-    type Command = BattleCommand;
+    type Command = Order;
     // Encounter владеет механикой. Возвращаем снимок только на шагах с изменениями.
     type Output = Option<(Snapshot, Vec<Value>)>;
 
-    fn step(&mut self, step: &mut Step<'_>, commands: &[BattleCommand]) -> Self::Output {
+    fn step(&mut self, step: &mut Step<'_>, commands: &[Order]) -> Self::Output {
         let tick = step.tick.0;
         let state = &mut self.state;
         if matches!(state.phase, Phase::Finished { .. }) {
             return None;
         }
         let mut events = Vec::new();
-        for &command in commands {
+        state.refresh(tick);
+        for &order in commands {
+            let command = match order {
+                Order::Manual(command) => command,
+                Order::Auto(enabled) => {
+                    state.automatic = enabled;
+                    continue;
+                }
+            };
             events.push(match state.apply(command) {
                 Err(reason) => rejected(command, reason),
                 Ok(()) => match command {
