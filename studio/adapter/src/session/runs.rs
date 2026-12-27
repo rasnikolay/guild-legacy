@@ -161,28 +161,35 @@ impl Live {
         Ok(view)
     }
     pub(super) fn pulse(&mut self, s: &State, frames: u8) -> Result<Value, String> {
-        if self.crossing {
+        // Во время перехода клиент продолжает посылать физические такты.
+        // Экран ещё показывает прежний зал, поэтому не отдаём кадр новой арены.
+        let transition = frames == 3 && self.observed.is_some();
+        if self.crossing && !transition {
             return Err(STALE.into());
         }
         self.ensure(s)?;
         if frames == 0 {
             return self.view(s);
         }
-        if !matches!(frames, 1 | 2 | 4) {
+        if !transition && !matches!(frames, 1 | 2 | 4) {
             return Err(STALE.into());
         }
         if !self.pending.is_empty() {
             return Ok(json!({"settle":true}));
         }
         // Старый клиент передаёт здесь множитель. Темп уже входит в Playback.
-        let mut rows = self
-            .fleet
-            .advance(Interval::Live(1), &meta(s)?, self.observed)?;
-        let mut view = self.view(s)?;
-        if let Some(row) = rows
-            .iter_mut()
-            .find(|row| Some(row.run_id) == self.observed)
-        {
+        let mut input = meta(s)?;
+        let observer = if transition {
+            if let Some(m) = self.observed.and_then(|id| input.get_mut(&id)) {
+                m.playback.paused = true;
+            }
+            None
+        } else {
+            self.observed
+        };
+        let mut rows = self.fleet.advance(Interval::Live(1), &input, observer)?;
+        let mut view = if transition { json!({}) } else { self.view(s)? };
+        if let Some(row) = rows.iter_mut().find(|row| Some(row.run_id) == observer) {
             view["events"] = Value::Array(std::mem::take(&mut row.events));
         }
         if rows.iter().any(|r| !r.member_reports.is_empty()) {
@@ -756,5 +763,25 @@ mod groups {
         assert!(saved.trails.company.series.pending.is_empty());
         assert_eq!(saved.context(other).unwrap().playback, speed);
         assert!(saved.context(other - 1).unwrap().playback.paused);
+    }
+
+    #[test]
+    fn переход_должен_оставить_такты_других_отрядов_при_паузе_и_ускорении() {
+        let s = three();
+        let mut live = Live::restore(&s).unwrap();
+        live.observed = Some(2);
+        live.crossing = true;
+        assert_eq!(live.pulse(&s, 3).unwrap(), json!({}));
+        live.crossing = false;
+        live.observed = Some(3);
+        assert_eq!(live.pulse(&s, 3).unwrap(), json!({}));
+        let copy = live.snapshot(&s).unwrap();
+        assert_eq!(copy.trails.company.runs[&2].tick, 0);
+        assert_eq!(copy.trails.company.runs[&3].tick, 4);
+        assert_eq!(copy.trails.company.runs[&4].tick, 4);
+        assert_eq!(
+            copy.context(3).unwrap().playback,
+            s.context(3).unwrap().playback
+        );
     }
 }
