@@ -135,6 +135,9 @@ pub(in crate::session) fn secure(
     };
     let mut wallet = s.trails.company.workshop;
     let result = c.stage.secure(&mut wallet, s, cycle, failed)?.ok_or(BAD)?;
+    if let Some(o) = s.trails.company.series.orders.get_mut(&n) {
+        o.alloy = o.alloy.checked_add(result.alloy).ok_or(BAD)?;
+    }
     s.trails.company.workshop = wallet;
     c.failed = result.escort_failed;
     put(s, n, c)

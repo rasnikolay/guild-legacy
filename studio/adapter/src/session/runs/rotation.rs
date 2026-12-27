@@ -15,7 +15,11 @@ pub(in crate::session) fn describe(view: &mut Value, s: &State, n: u64) {
     view["last_away_seconds"] = (last / 240).to_string().into();
     view["away_seconds"] = (order.map_or(0, |o| o.away_units) / 240).to_string().into();
     view["stop_reason"] = order.and_then(|o| o.halt).map_or("", Halt::message).into();
-    view["income"] = order.map_or(Value::Null, |o| crate::company::income::view(&o.income, s));
+    view["income"] = order.map_or(Value::Null, |o| {
+        let mut v = crate::company::income::view(&o.income, s);
+        v["alloy"] = o.alloy.to_string().into();
+        v
+    });
 }
 
 impl Session {

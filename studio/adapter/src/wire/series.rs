@@ -24,7 +24,14 @@ fn zero(value: &u64) -> bool {
     *value == 0
 }
 #[derive(Serialize, Deserialize)]
-pub(super) struct SavedSeries(u64, u64, bool, Vec<SavedOrder>, Vec<(u64, Remaining)>);
+pub(super) struct SavedSeries(
+    u64,
+    u64,
+    bool,
+    Vec<SavedOrder>,
+    Vec<(u64, Remaining)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] Vec<(u64, u64)>,
+);
 
 fn check(s: &State) -> Result<(), &'static str> {
     let c = &s.trails.company;
@@ -107,6 +114,12 @@ impl SavedSeries {
                 })
                 .collect(),
             series.pending.iter().map(|(&id, &v)| (id, v)).collect(),
+            series
+                .orders
+                .iter()
+                .filter(|(_, o)| o.alloy != 0)
+                .map(|(&n, o)| (n, o.alloy))
+                .collect(),
         )))
     }
     pub(super) fn restore(self, s: &mut State) -> Result<(), &'static str> {
@@ -134,6 +147,7 @@ impl SavedSeries {
             let order = Order {
                 id,
                 income: income::restore(saved)?,
+                alloy: 0,
                 clock: Elapsed::restore(through, start).ok_or(INVALID)?,
                 away_units,
                 last_away_units,
@@ -147,6 +161,13 @@ impl SavedSeries {
             if series.pending.insert(id, budget).is_some() {
                 return Err(INVALID);
             }
+        }
+        for (n, alloy) in self.5 {
+            let o = series.orders.get_mut(&n).ok_or(INVALID)?;
+            if alloy == 0 || o.alloy != 0 {
+                return Err(INVALID);
+            }
+            o.alloy = alloy;
         }
         s.trails.company.series = series;
         check(s)

@@ -83,6 +83,7 @@ fn повтор_должен_завести_новый_этап_и_сохран�
     let n = s.attempt_for(id).unwrap();
     assert_ne!(id, n);
     assert_eq!(s.cycle(n), 2);
+    assert_eq!(list(&s)[0]["income"]["alloy"], "1");
     assert_eq!(orders::choice(&s, n), Ok(Some(Order::Mining)));
     assert_eq!(s.trails.company.workshop.alloy, 2);
 }

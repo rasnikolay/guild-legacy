@@ -40,6 +40,7 @@ impl Halt {
 pub struct Order {
     pub id: u64,
     pub income: Income,
+    pub alloy: u64,
     pub clock: Elapsed,
     pub away_units: u64,
     pub last_away_units: u64,
@@ -111,6 +112,7 @@ impl State {
             Order {
                 id,
                 income,
+                alloy: 0,
                 clock,
                 away_units: 0,
                 last_away_units: 0,
@@ -237,7 +239,8 @@ impl State {
         }
         let mut roots = BTreeSet::new();
         for (&attempt, o) in &series.orders {
-            if o.last_away_units > o.away_units
+            if o.alloy > o.income.snapshot().wins
+                || o.last_away_units > o.away_units
                 || o.last_away_units > crate::elapsed::LIMIT_SECS * 240
                 || o.id == 0
                 || o.id > attempt
