@@ -4,10 +4,8 @@ use super::{Busy, Error, JoinFact, Preview, Roster, Version};
 use crate::{
     formation::{self, Formation, Slots},
     ids::{HeroId, ItemId},
-    inventory::{Inventory, IssuedItem, Item, ItemSpec},
+    inventory::{Inventory, Item},
     loadouts::{self, Context, Loadout, Loadouts, Preset},
-    trails::Reward,
-    treasury::Treasury,
 };
 
 pub const LIMIT: usize = 3;
@@ -316,45 +314,11 @@ impl Change {
     }
 }
 
-/// Счётчик принадлежит одному походу. Вызывающий записывает его, результат,
-/// историю выдачи и поступившую вещь в одной ревизии. Первый цикл имеет номер 1.
-#[allow(clippy::too_many_arguments)]
-pub fn award_once(
-    paid_cycle: &mut u64,
-    cycle: u64,
-    roster: &mut Roster,
-    inventory: &mut Inventory,
-    treasury: &mut Treasury,
-    formation: &Formation,
-    reward: Reward,
-    spec: ItemSpec,
-) -> Result<Option<IssuedItem>, &'static str> {
-    if cycle == 0 {
-        return Err("Неверный номер цикла.");
-    }
-    if cycle <= *paid_cycle {
-        return Ok(None);
-    }
-    if paid_cycle.checked_add(1) != Some(cycle) {
-        return Err("Пропущен итог похода.");
-    }
-    Locks::default().prepare(roster, inventory, formation.slots())?;
-    let mut people = roster.clone();
-    people
-        .gain_experience(formation, reward.experience)
-        .map_err(|_| "Не удалось начислить личный опыт.")?;
-    let funds = treasury
-        .after_victory(reward.gold)
-        .map_err(|_| "Нет места для награды.")?;
-    // issue проверяет номер и свойства до вставки. Дальше отказов нет.
-    let item = inventory
-        .issue(spec)
-        .map_err(|_| "Не удалось выдать вещь.")?;
-    *roster = people;
-    *treasury = funds;
-    *paid_cycle = cycle;
-    Ok(Some(item))
-}
+pub mod payout;
+pub use payout::award_once;
+
+#[cfg(test)]
+use crate::{trails::Reward, treasury::Treasury};
 
 #[cfg(test)]
 #[path = "company_tests.rs"]
