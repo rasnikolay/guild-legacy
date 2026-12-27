@@ -135,7 +135,17 @@ void fragment() {
 		// Darken detail under the silhouettes without moving the stone pattern.
 		float floor_mask = bell((p.y - 394.0) / 181.0) * (1.0 - side);
 		float value = dot(paint, vec3(0.2126, 0.7152, 0.0722));
+		// Blue stone catches the reflected sky. Ochre areas keep a dry,
+		// diffuse edge. Reuse cloud samples, never pan the painted grain.
+		float stone = smoothstep(0.22, 0.48, paint.b) * (1.0 - smoothstep(0.08, 0.25, paint.r - paint.b));
+		float sail = smoothstep(0.31, 0.79, 0.57 * cloud + 0.43 * wisp);
+		float shadow = (0.18 + 0.05 * mist) * (1.0 - sail) * (1.0 - 0.74 * dusk);
+		paint *= 1.0 - shadow * (0.35 + 0.65 * side);
 		paint = mix(paint, vec3(0.21, 0.21, 0.24) + 0.30 * value, floor_mask * 0.34);
+		float gleam = smoothstep(0.48, 0.99, sin(0.67 * p.y + 2.8 * wisp + 0.63 * seconds));
+		vec3 sky = mix(vec3(0.64, 0.90, 1.0), vec3(1.0, 0.72, 0.43), mist);
+		paint += sky * stone * floor_mask * (0.015 + 0.057 * gleam * sail);
+		sun *= 0.73 + 0.67 * sail;
 		vec2 bowl = vec2(fract(p.x / 1280.0) * 1280.0 - 1150.0, p.y - 264.0);
 		float glow = bell(length(bowl / vec2(133.0, 122.0))) * (1.0 - passage);
 		paint += vec3(1.0, 0.42, 0.09) * glow * (0.12 + 0.21 * dusk + 0.02 * sin(7.7 * seconds));

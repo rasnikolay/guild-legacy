@@ -95,6 +95,34 @@ func set_light(mode: int) -> void:
 	queue_redraw()
 
 
+# Project the live pose onto one floor draw list. The shoulders and weapon
+# follow the rig even when an ally is turned left in the courtyard.
+func cast_on(layer: Node2D, at: Vector2, shear: Vector2, density: float, wet: float) -> void:
+	var unit := scale.x
+	var flip := Vector2(_sign_x, 1)
+	var projection := Transform2D(Vector2.RIGHT * unit, -shear * unit, at)
+	var shoulder := projection * (_torso * flip)
+	var crown := projection * (_head * flip)
+	var ink := Color(0.044, 0.033, 0.067, density * (1.0 - 0.55 * _down))
+	var hem := projection * ((_hips + Vector2(-14 - _drag, 19)) * flip)
+	layer.draw_line(at, shoulder, ink, 19 * unit, true)
+	layer.draw_line(hem, shoulder, ink, (15 if _rear else 23) * unit, true)
+	layer.draw_circle(crown, 10.5 * unit, ink, true, -1, true)
+	layer.draw_line(shoulder, projection * _base, ink, 6 * unit, true)
+	layer.draw_line(projection * _base, projection * _tip, ink, 3 * unit, true)
+	if wet > 0.0 and _down < 1.0:
+		var mirror := Transform2D(Vector2.RIGHT * unit, Vector2(0, -0.62 * unit), at)
+		var sheen := Color(0.63, 0.75, 0.86, wet * (1.0 - _down))
+		# Break the reflection at the lower hem and the joint of the blade.
+		layer.draw_set_transform_matrix(mirror * Transform2D(Vector2(_sign_x, 0), Vector2.DOWN, _torso * flip))
+		layer.draw_texture_rect(COAT, Rect2(-15, -12, 30, 35), false, sheen)
+		layer.draw_set_transform(Vector2.ZERO)
+		var grip := mirror * _base
+		var point := mirror * _tip
+		layer.draw_line(grip, grip.lerp(point, 0.48), sheen, 3.2 * unit, true)
+		layer.draw_line(grip.lerp(point, 0.57), point, sheen, 1.7 * unit, true)
+
+
 func blade_tip() -> Vector2:
 	return _tip
 

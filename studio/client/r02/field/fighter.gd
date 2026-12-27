@@ -1,5 +1,7 @@
 extends Node2D
 
+const LIMBS := preload("res://r02/field/beast/limbs.svg")
+const MASS := preload("res://r02/field/beast/mass.svg")
 const Mend := preload("res://r02/field/mend.gd")
 const Intent := preload("res://r02/field/intent.gd")
 const GuardFlash := preload("res://r02/field/guard_flash.gd")
@@ -42,6 +44,7 @@ var _intent: Intent
 var _threat := ""
 var _charge := 0.0
 var _crossing_water := false
+var _terrace := false
 var _landing := 0.0
 var _light := -1.0
 var _shadow := Vector2.ZERO
@@ -189,9 +192,10 @@ func warn(targeted: bool) -> void:
 
 
 func illuminate(light: float, scene_id := 1) -> void:
-	if _light == light and _crossing_water == (scene_id == 7):
+	if _light == light and _crossing_water == (scene_id == 7) and _terrace == (scene_id == 1):
 		return
 	_light = light
+	_terrace = scene_id == 1
 	_crossing_water = scene_id == 7
 	var evening := 1.0 - absf(light - 1.0)
 	var night := maxf(0.0, light - 1.0)
@@ -351,12 +355,34 @@ func contains_point(point: Vector2) -> bool:
 	return (local + Vector2(0, 5)).length() <= _radius + 4.0
 
 
+func cast_on(floor_layer: Node2D) -> void:
+	if _grounded <= 0.0:
+		return
+	if _hero:
+		_model.cast_on(floor_layer, position, _shadow, 0.22 + 0.04 * _light, 0.17 * _grounded)
+		return
+	var unit: float = _model.scale.x
+	var extent := Vector2(70, 56) if _armored else Vector2(80, 68)
+	var rise := (46.0 if _armored else 14.0) * unit * _grounded
+	var tilt := facing.angle() - PI
+	var center := position + _shadow * rise
+	var cut := Rect2(-extent * 0.5, extent)
+	var image := MASS if _armored else LIMBS
+	var ink := Color(0.055, 0.037, 0.08, (0.32 + 0.06 * _light) * _grounded)
+	floor_layer.draw_set_transform(center, tilt, Vector2(unit, unit * 0.77))
+	floor_layer.draw_texture_rect(image, cut, false, ink)
+	floor_layer.draw_set_transform(position + Vector2.DOWN * rise * 0.6,
+			-tilt, Vector2(unit, -unit * 0.52))
+	floor_layer.draw_texture_rect(image, cut, false, Color(0.16, 0.25, 0.34, 0.17 * _grounded))
+	floor_layer.draw_set_transform(Vector2.ZERO)
+
+
 func _draw_ground() -> void:
 	# Projection on the floor stays attached to the feet, even in a lunge.
 	var height := 117.0 * float(_model.scale.x) / Knight.SIZE if _hero else (_radius * 1.28 if _armored else _radius * 0.54)
 	var end := _shadow * height * _grounded
 	var radius := _radius * (0.72 if _hero else 0.89)
-	for i in 4:
+	for i in (0 if _terrace else 4):
 		var weight := (1.0 - i * 0.19) * _grounded
 		draw_set_transform(end * (0.33 + 0.04 * i), end.angle(), Vector2(1.0, 0.38))
 		draw_circle(Vector2.ZERO, (radius + end.length() * 0.36) * (1.0 - i * 0.11),

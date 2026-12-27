@@ -79,6 +79,17 @@ var _arrival: Dictionary = {}
 var _departing: Array[Fighter] = []
 
 
+func _ready() -> void:
+	# The parent's draw list sits below every sorted child, including bars.
+	_actors.draw.connect(_cast_figures)
+
+
+func _cast_figures() -> void:
+	if _route_id == 1:
+		for figure: Fighter in _actors.get_children():
+			figure.cast_on(_actors)
+
+
 func _route(view: Dictionary) -> int:
 	var run: Dictionary = view.get("run", {})
 	var id := int(view.get("scene_id", run.get("scene_id", view.get("route_id", 0))))
@@ -89,6 +100,7 @@ func stop() -> void:
 	# Nodes are removed immediately. queue_free alone leaves the previous
 	# actors and their draw commands in the tree until the end of the frame.
 	$Frame.hide()
+	_actors.queue_redraw()
 	_clear_passage()
 	_clear_contacts()
 	for child in _actors.get_children():
@@ -347,6 +359,7 @@ func _scenery(tick: int, passage_opacity := 0.0) -> void:
 	if _near.visible:
 		_near.seek(seconds, light, passage_opacity)
 	if _route_id == 1:
+		_actors.queue_redraw()
 		_edge.position.x = 8.0 * sin(TAU * travel)
 		# Keep the rear rank clear of the lower ledge while the camera eases.
 		_edge.modulate.a = 1.0 - (1.0 if _hero.slot >= 0 else 0.76) * passage_opacity

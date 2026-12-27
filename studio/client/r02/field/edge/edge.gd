@@ -30,7 +30,10 @@ var _breeze := 0.0
 
 
 func set_time(seconds: float, light: float, breeze: float) -> void:
-	_seconds = seconds
+	var sample_time := floorf(seconds * 30.0) / 30.0
+	if _seconds == sample_time and _light == light:
+		return
+	_seconds = sample_time
 	_light = clampf(light, 0.0, 2.0)
 	_breeze = clampf(breeze, 0.0, 1.0)
 	queue_redraw()
