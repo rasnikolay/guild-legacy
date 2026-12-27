@@ -2,6 +2,8 @@ extends "res://actors/a/actor.gd"
 
 const Company := preload("res://r02/insignia/company.gd")
 const VISOR := preload("res://r02/field/knight/helm.svg")
+const LAMES := preload("res://r02/field/knight/lames.svg")
+const MITTEN := preload("res://r02/field/knight/mitten.svg")
 const COAT := preload("res://r02/field/knight/coat.svg")
 const SHOULDER := preload("res://r02/field/knight/shoulder.svg")
 const CLOTH := preload("res://r02/field/knight/cloth.svg")
@@ -306,7 +308,12 @@ func _draw() -> void:
 		_stud(Vector2(2, 3), 2.0)
 	_sleeve(_near, _elbow)
 	_axes(_near, (_elbow - _near).angle() * 0.36 - 0.53)
-	_paint(SHOULDER, Rect2(-11.5, -10.5, 23, 21))
+	if _chest:
+		_paint(LAMES, Rect2(-13, -12, 30, 24))
+	elif _rear:
+		_paint(SHOULDER, Rect2(-10, -8, 20, 16), Color("#e8bf9e"))
+	else:
+		_paint(SHOULDER, Rect2(-11.5, -10.5, 23, 21))
 	if _emblem >= 0:
 		# The brooch follows the near shoulder, but its crest stays upright.
 		_axes(_near, 0.0)
@@ -322,6 +329,10 @@ func _draw() -> void:
 	else:
 		_shaped_blade(_drive)
 		_shaped_hilt()
+	if _wide and _blade_trim != BLADE_TRIM["d"] and _blade_trim != BLADE_TRIM["e"]:
+		# A dark fuller and a brass heel, always inside the existing bevel.
+		_line(Vector2(9, 0), Vector2(22, 0), 2.2, OUTLINE)
+		_line(Vector2(9, -2.6), Vector2(9, 2.6), 2.6, BRONZE)
 	if _blade_trim == BLADE_TRIM["d"]:
 		# Two brass tails on the curved grip.
 		for i in 2:
@@ -456,6 +467,10 @@ func _stepping_leg(foot: Vector4, near_side: bool) -> void:
 		_axes(ankle, foot.w, Vector2.ONE * 0.56)
 		_trim(_boots_trim)
 	_plate(knee, ankle, 1.02 if near_side else 0.92)
+	if _boots:
+		_axes(ankle, foot.w)
+		_line(Vector2(2, 1), Vector2(9, 2), 3.8, OUTLINE)
+		_line(Vector2(2, 0), Vector2(8, 1), 2.3, SILVER)
 	# Three overlapping lames hang from the hip, clear of the moving knee.
 	_axes(hip, (knee - hip).angle() - PI * 0.5)
 	for i: int in range(2, -1, -1):
@@ -492,17 +507,7 @@ func _hand(at: Vector2, angle: float) -> void:
 		_glove(at, angle)
 		return
 	_axes(at, angle)
-	_disc(Vector2.ZERO, 5.0, OUTLINE)
-	_disc(Vector2(-0.2, -0.1), 4.1, Color("#5a3328"))
-	for i: int in range(4):
-		var x := i * 1.85 - 3.0
-		_line(Vector2(x, -2.9), Vector2(x + 0.6, 1.9), 1.92, OUTLINE)
-		_line(Vector2(x, -2.8), Vector2(x + 0.55, 1.0), 1.45, IRON)
-		_line(Vector2(x, -2.9), Vector2(x + 0.15, -1.6), 1.14, SILVER)
-	_line(Vector2(3.1, 0.2), Vector2(0.9, 3.3), 2.5, Color("#a36840"))
-	_line(Vector2(3.1, -0.5), Vector2(1.1, 1.8), 0.7, LIGHT)
-	_line(Vector2(-4, 3), Vector2(4, 3), 2.0, BRONZE)
-	_stud(Vector2(-3, 3), 1.3)
+	_paint(MITTEN, Rect2(-6, -5.25, 12, 10.5))
 	if _gloves_trim != Vector2.ZERO:
 		_axes(at, angle, Vector2.ONE * 0.52)
 		_trim(_gloves_trim)
@@ -542,7 +547,8 @@ func _cape() -> void:
 		var bow := sin(v * PI)
 		var center := pin + delta * v + Vector2(-5.6 * bow * (1.0 - _down), 0.0)
 		center += Vector2(_flutter * v * sin(v * 5.0 - 1.0), _flutter * v * v * 0.60)
-		var span := Vector2(24 + 0.9 * bow, -0.3 + v * (1.5 + _flutter * 0.34))
+		var width := 24.0 - (8.0 * v if _rear else 0.0)
+		var span := Vector2(width + 0.9 * bow, -0.3 + v * (1.5 + _flutter * 0.34))
 		span = span.rotated(-1.47 * _down)
 		if i > 0:
 			var u := float(i - 1) / BANDS
