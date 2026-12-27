@@ -40,6 +40,7 @@ pub struct Order {
     pub income: Income,
     pub clock: Elapsed,
     pub away_units: u64,
+    pub last_away_units: u64,
     pub halt: Option<Halt>,
 }
 impl Order {
@@ -110,6 +111,7 @@ impl State {
                 income,
                 clock,
                 away_units: 0,
+                last_away_units: 0,
                 halt: None,
             },
         );
@@ -233,7 +235,9 @@ impl State {
         }
         let mut roots = BTreeSet::new();
         for (&attempt, o) in &series.orders {
-            if o.id == 0
+            if o.last_away_units > o.away_units
+                || o.last_away_units > crate::elapsed::LIMIT_SECS * 240
+                || o.id == 0
                 || o.id > attempt
                 || o.id > series.manual
                 || !roots.insert(o.id)

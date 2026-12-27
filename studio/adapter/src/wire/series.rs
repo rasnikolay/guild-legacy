@@ -10,7 +10,19 @@ use guild_systems::{
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
-struct SavedOrder(u64, u64, SavedIncome, u64, Option<u64>, u64, u8);
+struct SavedOrder(
+    u64,
+    u64,
+    SavedIncome,
+    u64,
+    Option<u64>,
+    u64,
+    u8,
+    #[serde(default, skip_serializing_if = "zero")] u64,
+);
+fn zero(value: &u64) -> bool {
+    *value == 0
+}
 #[derive(Serialize, Deserialize)]
 pub(super) struct SavedSeries(u64, u64, bool, Vec<SavedOrder>, Vec<(u64, Remaining)>);
 
@@ -81,6 +93,7 @@ impl SavedSeries {
                         o.clock.interval_start(),
                         o.away_units,
                         code,
+                        o.last_away_units,
                     )
                 })
                 .collect(),
@@ -97,7 +110,7 @@ impl SavedSeries {
         if self.3.len() > 6 || self.4.len() > 3 || self.0 == 0 {
             return Err(INVALID);
         }
-        for SavedOrder(n, id, saved, through, start, away_units, code) in self.3 {
+        for SavedOrder(n, id, saved, through, start, away_units, code, last_away_units) in self.3 {
             let halt = match code {
                 0 => None,
                 1 => Some(Halt::Manual),
@@ -113,6 +126,7 @@ impl SavedSeries {
                 income: income::restore(saved)?,
                 clock: Elapsed::restore(through, start).ok_or(INVALID)?,
                 away_units,
+                last_away_units,
                 halt,
             };
             if series.orders.insert(n, order).is_some() {

@@ -8,6 +8,9 @@ pub(in crate::session) fn describe(view: &mut Value, s: &State, n: u64) {
     view["away"] = order
         .is_some_and(|o| o.clock.interval_start().is_some())
         .into();
+    let last = order.map_or(0, |o| o.last_away_units);
+    view["last_away_units"] = last.to_string().into();
+    view["last_away_seconds"] = (last / 240).to_string().into();
     view["away_seconds"] = (order.map_or(0, |o| o.away_units) / 240).to_string().into();
     view["stop_reason"] = order.and_then(|o| o.halt).map_or("", Halt::message).into();
     view["income"] = order.map_or(Value::Null, |o| crate::company::income::view(&o.income, s));

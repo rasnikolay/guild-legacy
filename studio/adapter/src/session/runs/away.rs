@@ -121,6 +121,13 @@ impl Live {
         } else {
             at
         };
+        if series.pending.is_empty() {
+            for o in series.orders.values_mut() {
+                if o.clock.interval_start().is_some() && at > o.clock.confirmed_through() {
+                    o.last_away_units = 0;
+                }
+            }
+        }
         let queued = std::mem::take(&mut series.breaks);
         let mut inputs = meta(s)?;
         let pending = &s.trails.company.series.pending;
@@ -144,10 +151,10 @@ impl Live {
             if let Some(order) = s.trails.company.series.orders.get_mut(&n) {
                 order.clock = slice.clock;
                 if parts.1 > 0 {
-                    order.away_units = order
-                        .away_units
-                        .checked_add(row.used * (4 / u64::from(parts.1)))
-                        .ok_or(STALE)?;
+                    let units = row.used * (4 / u64::from(parts.1));
+                    order.last_away_units =
+                        order.last_away_units.checked_add(units).ok_or(STALE)?;
+                    order.away_units = order.away_units.checked_add(units).ok_or(STALE)?;
                 }
                 if limit {
                     order.stop(Halt::Limit);
@@ -272,6 +279,8 @@ mod tests {
             (Some(105), 2, 240, 238)
         );
         assert_eq!(next.run().unwrap().tick, 5);
+        assert_eq!(next.trails.company.series.orders[&id].away_units, 10);
+        assert_eq!(list(&next)[0]["last_away_units"], "4");
         assert_eq!(part(&next, 1200).trails.company.series.pending[&id].3, 236);
     }
     #[test]
