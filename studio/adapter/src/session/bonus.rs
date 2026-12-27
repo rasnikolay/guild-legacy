@@ -25,7 +25,7 @@ fn evidence(s: &State, n: u64) -> Result<(&Formation, u64), &'static str> {
 
 // После выплаты уровень мог вырасти. Сверяем исходный план с экипировкой,
 // а для расчёта входных характеристик вычитаем только уже выданный опыт.
-fn plan(s: &State, n: u64) -> Result<Plan, String> {
+fn plan(s: &State, n: u64, stamp: Option<&BattleCheckpoint>) -> Result<Plan, String> {
     let (formation, xp) = evidence(s, n)?;
     let roster = s.roster()?;
     let mut members = crate::company::members(&roster, &s.inventory, &s.loadouts, formation)?;
@@ -38,7 +38,11 @@ fn plan(s: &State, n: u64) -> Result<Plan, String> {
         .map_err(|_| BAD)?;
         *st = stats(s.inventory.equipped(id).ok_or(BAD)?, &old);
     }
-    let scenario = Scenario::for_departure(s.target_departure(n).ok_or(BAD)?)?.with_tactics();
+    let departure = s.target_departure(n).ok_or(BAD)?;
+    let scenario = match stamp {
+        Some(saved) => Scenario::for_bonus(saved, departure.key)?,
+        None => Scenario::for_departure(departure)?.with_tactics(),
+    };
     Plan::with_scenario(scenario, 3, 17, formation, members)?
         .with_specializations(crate::company::specialties::choices(s, formation)?)?
         .with_order(Order::Blueprint)?
@@ -51,7 +55,8 @@ pub(super) fn begin(
     item_ids: Vec<ItemId>,
     live: Option<Plan>,
 ) -> Result<(), String> {
-    let frozen = plan(s, n)?;
+    let point = live.as_ref().map(|p| p.checkpoint(0));
+    let frozen = plan(s, n, point.as_ref())?;
     if live.is_some_and(|p| p != frozen) {
         return Err(BAD.into());
     }
@@ -79,7 +84,8 @@ pub(super) fn begin(
 }
 pub(super) fn open(s: &State, n: u64) -> Result<Arena, String> {
     let b = s.trails.company.bonuses.get(&n).ok_or(BAD)?;
-    let p = plan(s, n)?;
+    let point = serde_json::from_slice(&b.stamp).map_err(|_| BAD)?;
+    let p = plan(s, n, Some(&point))?;
     if serde_json::to_vec(&p.checkpoint(0)).map_err(|_| BAD)? != b.stamp {
         return Err(BAD.into());
     }
@@ -95,7 +101,7 @@ pub(crate) fn capture(s: &State) -> Result<Vec<Saved>, &'static str> {
                 return Err(BAD);
             }
             let stamp = serde_json::from_slice(&b.stamp).map_err(|_| BAD)?;
-            if plan(s, n).map_err(|_| BAD)?.checkpoint(0) != stamp {
+            if plan(s, n, Some(&stamp)).map_err(|_| BAD)?.checkpoint(0) != stamp {
                 return Err(BAD);
             }
             Ok(Saved(
