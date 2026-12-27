@@ -199,7 +199,7 @@ func _show_order(view: Dictionary, active: bool) -> void:
 	for child in _order.get_children():
 		_order.remove_child(child)
 		child.queue_free()
-	_decline.visible = active and view.get("bonus", false) and view.get("can_decline", false)
+	_decline.visible = view.get("bonus", false) and view.get("can_decline", false)
 	var kind: String = view.get("order", "")
 	_order.visible = kind in ["escort", "mining", "blueprint"]
 	if not _order.visible:
@@ -214,6 +214,8 @@ func _show_order(view: Dictionary, active: bool) -> void:
 		_order_line(kind, "Заказ гильдии · добыча")
 	else:
 		_order_line(kind, "За чертежом · дополнительная встреча без второй обычной выдачи")
+	if _decline.visible:
+		_order_line("blueprint", "Добавка на паузе." if view.get("paused", false) else "Добавка продолжается.")
 	if view.get("secured", false):
 		_order_line("secured", "Обычная награда сохранена.")
 	if int(view.get("alloy", "0")) > 0:

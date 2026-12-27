@@ -423,7 +423,7 @@ func _read_report(id: String) -> void:
 func _show_report() -> void:
 	# Пока поход не закончен, сводка доступна в снимке двора без команды выдачи.
 	for run in snapshot.get("runs", []):
-		if run.id == _report_id:
+		if run.id == _report_id and not run.get("bonus", false):
 			_show_page("receipt", {"home":snapshot, "view":run, "running":true})
 			return
 	_send({"op":"report", "run_id":_report_id})
@@ -756,6 +756,12 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 						_retry_slots = report.slots.duplicate()
 						break
 			_retry_pair = Vector2i(int(answer.view.get("route_id", -1)), int(answer.view.get("difficulty", 0)))
+			for run in snapshot.get("runs", []):
+				if run.id == _report_id and run.get("bonus", false):
+					answer.view.bonus = true
+					answer.view.can_decline = run.get("can_decline", false)
+					answer.view.paused = run.paused
+					break
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
 			if former == "gear" and not _comparison.is_empty():
 				$Receipt.resume_comparison(_comparison.hero)

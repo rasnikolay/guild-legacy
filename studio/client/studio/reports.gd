@@ -39,7 +39,7 @@ func _clear() -> void:
 
 static func _stamp(row: Dictionary) -> String:
 	var cycles := str(row.income.cycles) if row.get("income") is Dictionary else "0"
-	return "%s/%s/%s/%s/%s" % [cycles, "итог" if row.has("won") else "в пути", row.get("stop_reason", ""),
+	return "%s/%s/%s/%s/%s/%s/%s" % [row.get("can_decline", false), row.get("bonus_won"), cycles, "итог" if row.has("won") else "в пути", row.get("stop_reason", ""),
 		row.get("away_seconds", "0"), row.get("last_away_units", "0")]
 
 
@@ -117,6 +117,8 @@ func open() -> void:
 		var outcome := "На паузе" if row.get("paused", false) else "В пути"
 		if finished:
 			outcome = "Победа" if row.won else "Поражение"
+		if row.get("can_decline", false):
+			outcome = "Добавка"
 		var fresh := "" if _read.get(row.id) == _stamp(row) else "Новое · "
 		var detail := "%s шагов" % row.get("steps", "0") if finished else "зал %d" % int(row.room)
 		if row.get("income") is Dictionary:
