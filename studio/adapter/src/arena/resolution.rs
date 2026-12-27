@@ -190,14 +190,7 @@ impl Combat {
                     .unwrap();
                 let damage = match action.skill {
                     Move::Power => scenarios::power_damage(stats),
-                    Move::Sweep
-                        if position != 0
-                            && !hero
-                                .build
-                                .is_some_and(|b| b.branch == Some(Branch::Assault)) =>
-                    {
-                        ordinary / 2
-                    }
+                    Move::Sweep if position != 0 => skills::sweep_damage(ordinary, hero.build),
                     _ => ordinary,
                 };
                 let before = foe.health;

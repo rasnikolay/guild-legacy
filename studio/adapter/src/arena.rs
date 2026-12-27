@@ -21,7 +21,7 @@ pub use decisions::{DecisionFacts, decision_hints, leading_threats};
 mod orders;
 mod preview;
 pub use orders::{BONUS_ROOM, ORDER_VERSION, Order};
-pub use preview::{StrikePreview, strike_preview};
+pub use preview::{ComparisonPreview, Exchange, StrikePreview, strike_preview};
 mod groups;
 pub use groups::GROUP_RULES;
 mod schools;

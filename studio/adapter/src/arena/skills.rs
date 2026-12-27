@@ -157,3 +157,11 @@ impl Brace {
 pub(super) fn useful_change(before: Target, after: Target) -> bool {
     before.hp != after.hp || after.shield < before.shield
 }
+
+pub(super) fn sweep_damage(primary: u32, build: Option<Build>) -> u32 {
+    if build.is_some_and(|b| b.branch == Some(Branch::Assault)) {
+        primary
+    } else {
+        primary / 2
+    }
+}
