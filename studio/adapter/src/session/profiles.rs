@@ -175,6 +175,7 @@ impl Session {
         self.profiles.selected = id;
         self.profiles.unavailable = false;
         self.store = store;
+        self.selected_hero = guild_systems::campaign::FOUNDER;
         self.state = state;
         self.open_page(Page::Home)?;
         Ok(self.reply("home", Value::Null))

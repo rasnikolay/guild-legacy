@@ -153,6 +153,7 @@ pub struct Session {
     store: Store,
     state: State,
     profiles: profiles::Profiles,
+    selected_hero: guild_systems::ids::HeroId,
     gear_focus: Option<ItemId>,
     visible_items: std::collections::HashSet<ItemId>,
     page: Page,
@@ -176,6 +177,7 @@ impl Session {
             state,
             store,
             profiles,
+            selected_hero: guild_systems::campaign::FOUNDER,
             gear_focus: None,
             visible_items: Default::default(),
             page: Page::Home,
@@ -468,6 +470,9 @@ impl Session {
         self.forge_from_bag =
             page == Page::Forge && (self.page == Page::Bag || self.forge_from_bag);
         self.page = page;
+        if page == Page::Saves {
+            self.selected_hero = guild_systems::campaign::FOUNDER;
+        }
         self.bag_offer = None;
         self.sort_offer = None;
         self.skill_offer = None;
