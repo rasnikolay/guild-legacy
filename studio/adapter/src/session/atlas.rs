@@ -15,7 +15,7 @@ const HINT: [&str; 3] = [
     "Две цели и крепкая защита.",
     "Длинный бой. Нужна хорошая броня.",
 ];
-fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, String> {
+pub(super) fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, String> {
     let busy = s.training_busy();
     Ok(Offer::with_training(
         prefix,
@@ -286,7 +286,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         }));
     }
     Ok(
-        json!({"repeat_enabled":true,"routes":routes,"selected":s.trails.current,"selected_difficulty":selected.map_or(0,|k|k.difficulty),"message":"",
+        json!({"orders_enabled":super::orders::ENABLED,"repeat_enabled":true,"routes":routes,"selected":s.trails.current,"selected_difficulty":selected.map_or(0,|k|k.difficulty),"message":"",
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8,
             "key":format!("{prefix}:tempo")}}),
     )

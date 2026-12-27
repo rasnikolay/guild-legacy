@@ -230,6 +230,8 @@ struct Body {
     healing: Vec<(u64, Vec<[u64; 4]>)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     workshop: Option<(u64, bool, bool)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    contracts: Vec<(u64, crate::session::orders::Contract)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -596,6 +598,7 @@ impl Body {
             specialties: specialties::capture(state),
             support: crate::company::support::capture(&state.skills),
             support_runs: support_runs(state),
+            contracts: crate::session::orders::capture(state)?,
             workshop: {
                 let w = state.trails.company.workshop;
                 (w != Default::default()).then_some((w.alloy, w.plan_escort, w.plan_mining))
@@ -773,6 +776,7 @@ impl Body {
             .preset
             .map(|p| crate::company::preset::restore(p, &state))
             .transpose()?;
+        crate::session::orders::restore(&mut state, self.contracts)?;
         state.validate_in(catalogue)?;
         Ok(state)
     }
@@ -831,6 +835,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     if envelope.format != FORMAT
         && (envelope.body.preset.is_some()
             || envelope.body.workshop.is_some()
+            || !envelope.body.contracts.is_empty()
             || envelope.body.support.is_some()
             || !envelope.body.support_runs.is_empty()
             || !envelope.body.healing.is_empty()

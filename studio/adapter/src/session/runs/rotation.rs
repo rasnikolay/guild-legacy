@@ -1,7 +1,9 @@
 use super::*;
+use crate::session::orders;
 use guild_systems::campaign::{mission::Mission, series::Halt};
 
 pub(in crate::session) fn describe(view: &mut Value, s: &State, n: u64) {
+    orders::describe(view, s, n);
     let order = s.trails.company.series.orders.get(&n);
     view["id"] = s.assignment(n).to_string().into();
     view["repeat"] = order.is_some_and(|o| o.halt.is_none()).into();
@@ -47,7 +49,21 @@ impl Live {
         let ctx = draft.context(n).ok_or(STALE)?;
         let cmd = outcome(draft, row)?;
         let revision = draft.revision;
-        *draft = draft.apply(revision, cmd).map_err(explain)?.ok_or(STALE)?;
+        let chosen = orders::choice(draft, n)?;
+        if chosen != row.checkpoint.order() {
+            return Err(STALE.into());
+        }
+        let failed = row.escort_failed()?;
+        *draft = draft
+            .apply_with_cycle(
+                revision,
+                cmd,
+                guild_systems::grants::CURRENT,
+                |state, cycle| orders::secure(state, n, cycle, failed),
+            )
+            .map_err(explain)?
+            .ok_or(STALE)?;
+        orders::update(draft, n, failed)?;
         draft.revision = revision;
         if row.member_reports.iter().any(|r| r.shield_bonus > 0)
             && draft.target_departure(n).is_some()
@@ -95,6 +111,20 @@ impl Live {
             {
                 Some(Halt::Capacity)
             } else {
+                if let Some(choice) = chosen {
+                    next.trails.company.contracts.remove(&n);
+                    if orders::begin(&mut next, choice).is_err() {
+                        draft
+                            .trails
+                            .company
+                            .series
+                            .orders
+                            .get_mut(&n)
+                            .ok_or(STALE)?
+                            .stop(Halt::Capacity);
+                        return Ok(());
+                    }
+                }
                 next.validate()?;
                 room::check_start(&next)?;
                 *draft = next;

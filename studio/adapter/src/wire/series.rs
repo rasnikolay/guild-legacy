@@ -84,6 +84,7 @@ impl SavedSeries {
                         Some(Halt::Limit) => 4,
                         Some(Halt::Unavailable) => 5,
                         Some(Halt::Capacity) => 6,
+                        Some(Halt::Escort) => 7,
                     };
                     SavedOrder(
                         n,
@@ -119,6 +120,7 @@ impl SavedSeries {
                 4 => Some(Halt::Limit),
                 5 => Some(Halt::Unavailable),
                 6 => Some(Halt::Capacity),
+                7 => Some(Halt::Escort),
                 _ => return Err(INVALID),
             };
             let order = Order {

@@ -61,6 +61,11 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
         } else {
             Plan::with_party(route, point.encounter, 17, &run.formation, members)?
         };
+        let plan = if let Some(order) = super::orders::choice(state, point.attempt)? {
+            plan.with_order(order)?
+        } else {
+            plan
+        };
         return if run.tick == 0 {
             plan.start()
         } else {

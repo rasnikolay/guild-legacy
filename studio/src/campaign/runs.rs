@@ -192,6 +192,7 @@ impl State {
             || self.trails.company.serial == 0
         {
             if let Some(last) = self.last {
+                self.trails.company.contracts.remove(&last.attempt);
                 self.trails.company.healing.remove(&last.attempt);
                 self.trails.company.shield_bonus.remove(&last.attempt);
             }
@@ -214,6 +215,7 @@ impl State {
         if rows.len() >= LIMIT
             && let Some(expired) = rows.pop()
         {
+            self.trails.company.contracts.remove(&expired.end.attempt);
             self.trails.company.healing.remove(&expired.end.attempt);
             self.trails.company.targets.remove(&expired.end.attempt);
             self.trails

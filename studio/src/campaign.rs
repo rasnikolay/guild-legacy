@@ -335,6 +335,28 @@ impl State {
         command: Command,
         catalogue: Catalogue<'_>,
     ) -> Result<Option<Self>, Error> {
+        self.apply_with_cycle(revision, command, catalogue, |s, _| {
+            if s.active
+                .is_some_and(|p| s.trails.company.contracts.contains_key(&p.attempt))
+            {
+                return Err("Нет подтверждения заказа.");
+            }
+            Ok(())
+        })
+    }
+
+    /// Обработчик видит оплаченную попытку до удаления состава и разбора.
+    /// При отказе весь черновик, включая обычную награду, отбрасывается.
+    pub fn apply_with_cycle(
+        &self,
+        revision: u64,
+        command: Command,
+        catalogue: Catalogue<'_>,
+        settle: impl FnOnce(
+            &mut Self,
+            &crate::roster::company::payout::Cycle,
+        ) -> Result<(), &'static str>,
+    ) -> Result<Option<Self>, Error> {
         if revision != self.revision {
             return Err(Error::StaleRevision);
         }
@@ -456,7 +478,7 @@ impl State {
                 for (evidence, (_, summary)) in threats.iter().zip(&reports) {
                     evidence.validate(summary, steps).map_err(Error::Invalid)?;
                 }
-                next.finish(point, won, steps, catalogue, Some(&reports))?;
+                next.finish(point, won, steps, catalogue, Some(&reports), settle)?;
                 if next.active.is_none() {
                     next.trails.company.threats = threats;
                     if school_uses.iter().any(|row| *row != [0; 2]) {
@@ -493,7 +515,7 @@ impl State {
                 {
                     return Err(Error::StaleResult);
                 }
-                next.finish(point, won, steps, catalogue, None)?;
+                next.finish(point, won, steps, catalogue, None, settle)?;
                 if next.active.is_none() {
                     next.trails.last_battle = Some(summary);
                 }
@@ -554,7 +576,7 @@ impl State {
                 next.trails.playback = Some(next.trails.defaults.watched(wins > 0));
             }
             Command::Finish { point, won, steps } => {
-                next.finish(point, won, steps, catalogue, None)?
+                next.finish(point, won, steps, catalogue, None, settle)?
             }
         }
         next.revision = revision.checked_add(1).ok_or(Error::Overflow)?;
@@ -659,6 +681,10 @@ impl State {
         steps: u64,
         catalogue: Catalogue<'_>,
         reports: Option<&[(HeroId, crate::room::Summary)]>,
+        settle: impl FnOnce(
+            &mut Self,
+            &crate::roster::company::payout::Cycle,
+        ) -> Result<(), &'static str>,
     ) -> Result<(), Error> {
         if self.active != Some(point) {
             return Err(Error::StaleResult);
@@ -728,6 +754,9 @@ impl State {
         } else {
             None
         };
+        if let Some(ref result) = cycle {
+            settle(self, result).map_err(Error::Invalid)?;
+        }
         let reward = if let Some(Cycle::Won(p)) = cycle {
             let count = self.trails.history.wins.entry(key).or_default();
             *count = count.checked_add(1).ok_or(Error::Overflow)?;

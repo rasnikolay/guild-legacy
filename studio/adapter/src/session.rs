@@ -18,6 +18,7 @@ pub(crate) mod atlas;
 mod automatic;
 mod bag;
 mod company;
+pub(crate) mod orders;
 mod outfits;
 mod personal;
 mod preset;
@@ -166,7 +167,14 @@ enum Request {
     StopRepeat {
         run_id: String,
     },
+    Orders {
+        key: String,
+        slots: [String; 5],
+        repeat: bool,
+        away: bool,
+    },
     Depart {
+        order_key: Option<String>,
         #[serde(default)]
         background: bool,
         #[serde(default)]
@@ -555,7 +563,19 @@ impl Session {
                     paused,
                 })
             }
+            Orders {
+                key,
+                slots,
+                repeat,
+                away,
+            } if self.page == Page::Map && orders::ENABLED => {
+                let cmd = atlas::depart(&self.state, &self.prefix, &key, Some(slots))?;
+                let (offer, formation) = orders::options(&self.state, &self.prefix, &cmd)?;
+                let rows = orders::rows(&offer, &formation, repeat, away);
+                Ok(json!({"ok":true,"page":"orders","view":{"key":key,"orders":rows}}))
+            }
             Depart {
+                order_key,
                 key,
                 slots,
                 background,
@@ -578,6 +598,11 @@ impl Session {
                     };
                     crate::company::income::gate(&self.state, mission.departure)?;
                 }
+                let choice = order_key
+                    .map(|token| {
+                        orders::select(&self.state, &self.prefix, &cmd, repeat, away, &token)
+                    })
+                    .transpose()?;
                 let start = matches!(cmd, Command::Dispatch(..));
                 let draft = self.live.snapshot(&self.state)?;
                 if let Some(mut next) = draft.apply(draft.revision, cmd).map_err(explain)? {
@@ -588,6 +613,9 @@ impl Session {
                     }
                     if repeat {
                         next.enable_series(if away { Some(runs::away::now()?) } else { None })?;
+                    }
+                    if let Some(choice) = choice {
+                        orders::begin(&mut next, choice)?;
                     }
                     if start {
                         room::check_start(&next)?;

@@ -20,6 +20,7 @@ pub enum Halt {
     Limit,
     Unavailable,
     Capacity,
+    Escort,
 }
 impl Halt {
     pub fn message(self) -> &'static str {
@@ -29,6 +30,7 @@ impl Halt {
             Self::Target => "Нужная вещь найдена.",
             Self::Limit => "Достигнут предел перерыва в восемь часов.",
             Self::Unavailable => "Условия повтора изменились.",
+            Self::Escort => "Защищаемый выбыл. Серия остановлена.",
             Self::Capacity => "Освободите место на складе.",
         }
     }

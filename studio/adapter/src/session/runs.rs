@@ -444,7 +444,8 @@ mod groups {
         s = s.apply(s.revision, cmd).unwrap().unwrap();
         s
     }
-    fn three() -> State {
+    mod contracts;
+    fn recruited() -> State {
         let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
         s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
         for _ in 0..3 {
@@ -469,6 +470,10 @@ mod groups {
                 .unwrap()
                 .unwrap();
         }
+        s
+    }
+    fn three() -> State {
+        let mut s = recruited();
         for (i, speed) in [Speed::Normal, Speed::Quad, Speed::Double]
             .into_iter()
             .enumerate()

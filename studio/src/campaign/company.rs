@@ -25,6 +25,9 @@ pub struct Run {
 
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
+    // Версионные этапы принадлежат адаптеру. Кампания управляет сроком
+    // хранения по номеру попытки и не зависит от устройства боевой арены.
+    pub contracts: BTreeMap<u64, Vec<u8>>,
     pub workshop: crate::forge::workshop::Workshop,
     pub preset: Option<company::preset::Plan>,
     pub healing: BTreeMap<u64, Vec<[u64; 4]>>,
