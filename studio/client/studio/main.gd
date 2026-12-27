@@ -346,6 +346,9 @@ func _process(delta: float) -> void:
 		_returning = {}
 	elif not _returning.is_empty() and destination != "forge":
 		_returning = {}
+	if op == "compare_sets" and page == "map":
+		$Map.receive_comparison(answer.get("view", {}) if destination == "compare_sets" else {})
+		return
 	if op == "orders" and page == "map":
 		$Map.receive_orders(answer.get("view", {}) if destination == "orders" else {})
 		return

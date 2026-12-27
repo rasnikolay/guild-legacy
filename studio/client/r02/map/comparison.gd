@@ -1,0 +1,152 @@
+extends ColorRect
+
+signal requested(command: Dictionary)
+signal closed()
+
+var _heading := Label.new()
+var _note := Label.new()
+var _back := Button.new()
+var _rooms: Array[Button] = []
+var _columns: Array[RichTextLabel] = []
+var _request := {}
+var _route := Vector2i()
+var _waiting := false
+var _stale := false
+
+
+func _ready() -> void:
+	set_anchors_preset(PRESET_CENTER)
+	offset_left = -640
+	offset_right = 640
+	offset_top = -360
+	offset_bottom = 360
+	color = Color("#101e26")
+	_place(_heading, Rect2(40, 22, 878, 54))
+	_heading.add_theme_font_size_override("font_size", 25)
+	_heading.clip_text = true
+	_place(_back, Rect2(942, 22, 298, 54))
+	_back.pressed.connect(leave)
+	for i in 3:
+		var button := Button.new()
+		_place(button, Rect2(40 + i * 198, 96, 182, 48))
+		button.text = "Зал %d" % (i + 1)
+		button.pressed.connect(_query.bind(i + 1))
+		_rooms.append(button)
+	_place(_note, Rect2(642, 86, 598, 70))
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_note.add_theme_font_size_override("font_size", 17)
+	for i in 2:
+		var panel := RichTextLabel.new()
+		_place(panel, Rect2(40 + 610 * i, 168, 590, 518))
+		panel.add_theme_font_size_override("normal_font_size", 18)
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("#19323d")
+		style.set_content_margin_all(18)
+		panel.add_theme_stylebox_override("normal", style)
+		panel.focus_mode = FOCUS_ALL
+		_columns.append(panel)
+
+
+func _place(node: Control, rect: Rect2) -> void:
+	add_child(node)
+	node.position = rect.position
+	node.size = rect.size
+
+
+func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem: String, report: bool) -> void:
+	_back.text = "К итогу   Esc" if report else "К отряду   Esc"
+	_heading.text = "Сравнение · %s · %s · %s" % [hero.get("name", "Герой"), route.title, preload("res://r02/map/navigator.gd").condition(route)]
+	_heading.tooltip_text = _heading.text
+	_route = Vector2i(int(route.id), int(route.difficulty))
+	_request = {"op":"compare_sets", "key":route.key, "slots":slots.duplicate(), "hero_id":hero.get("id",""), "room":room}
+	_stale = false
+	_waiting = false
+	show()
+	if not problem.is_empty():
+		_clear()
+		invalidate(problem)
+		_back.grab_focus()
+	else:
+		_query(room)
+
+
+func _clear() -> void:
+	for panel in _columns:
+		panel.clear()
+		panel.scroll_to_line(0)
+
+
+func _query(room: int) -> void:
+	if _waiting or _stale:
+		return
+	_clear()
+	_request.room = room
+	_waiting = true
+	_note.text = "Проверяем оба набора для одного строя…"
+	_controls()
+	requested.emit(_request.duplicate(true))
+
+
+func _controls() -> void:
+	_back.disabled = _waiting
+	for i in _rooms.size():
+		_rooms[i].disabled = _waiting or _stale
+		_rooms[i].modulate = Color("#ffda99") if _request.room == i + 1 else Color.WHITE
+
+
+func invalidate(message: String) -> void:
+	_stale = true
+	_note.text = message
+	_controls()
+	if not _waiting:
+		_back.grab_focus()
+
+
+func receive(view: Dictionary, error := "") -> void:
+	_waiting = false
+	if not error.is_empty():
+		invalidate(error)
+		return
+	if _stale or view.get("hero_id") != _request.hero_id or view.get("room") != _request.room or view.get("sets", []).size() != 2 or Vector2i(int(view.route_id), int(view.difficulty)) != _route:
+		invalidate("Условия изменились. Откройте сравнение заново.")
+		return
+	_note.text = "Предварительная оценка без смены вещей. В обоих вариантах остальные герои сохраняют своё снаряжение."
+	for i in 2:
+		var row: Dictionary = view.sets[i]
+		var panel := _columns[i]
+		panel.push_color(Color("#ffda99"))
+		panel.add_text("%d · %s\n\n" % [int(row.preset) + 1, row.name])
+		panel.pop()
+		panel.add_text(summary(row))
+		panel.add_text("\n\n" + row.skills + "\n\n" + "\n".join(row.items))
+		panel.scroll_to_line(0)
+	_controls()
+	_rooms[int(_request.room) - 1].grab_focus()
+
+
+static func summary(row: Dictionary) -> String:
+	if not str(row.get("reason", "")).is_empty():
+		return row.reason
+	if not row.get("preview") is Dictionary:
+		return "Нет точного прогноза."
+	var p: Dictionary = row.preview
+	var lines := PackedStringArray(["Здоровье %d · обычный удар по группе %d, по цели со щитом %d" % [p.max_hp, p.group, p.shielded],
+		"После залпа · целей %d · щит %d" % [p.opening.targets, p.opening.shield]])
+	if p.get("early_win", false):
+		lines.append("Залп завершает зал. Следующего приёма нет.")
+	elif p.get("exchange") is Dictionary:
+		var e: Dictionary = p.exchange
+		var attack := "Размах" if e.attack == "sweep" else "Защитный удар"
+		lines.append("Шаг 16 · у каждой цели осталось %d здоровья" % e.hp_after_volley)
+		lines.append("Шаг 76 · %s · урон %d и %d" % [attack, e.damage[0], e.damage[1]])
+		lines.append("Шаг 86 · здоровье %d/%d · заблокировано %d" % [e.hp_after_pair, p.max_hp, e.blocked])
+	else:
+		lines.append("После залпа точного прогноза нет.")
+	return "\n".join(lines)
+
+
+func leave() -> void:
+	if not _waiting:
+		hide()
+		closed.emit()

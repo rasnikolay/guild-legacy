@@ -2,6 +2,9 @@ extends Control
 
 signal requested(request: Dictionary)
 signal closed()
+signal compare(hero_id: String)
+var _compare: Button
+var compare_enabled := false
 
 const Crest := preload("res://r02/insignia/company.gd")
 const PLACES := ["Передний 1", "Передний 2", "Задний 1", "Задний 2", "Задний 3"]
@@ -69,7 +72,8 @@ func _ready() -> void:
 	_join = _button(_body, "Принять бесплатно", Rect2(40, 322, 310, 52), _recruit)
 	_accept_team = _button(_body, "Оставить свободных", Rect2(360, 322, 210, 52), _accept_free)
 	_panel(_body, _details, Rect2(40, 394, 520, 282))
-	_label(_body, "Наборы вещей и умений", Rect2(582, 326, 658, 42), 21)
+	_label(_body, "Наборы вещей и умений", Rect2(582, 326, 358, 42), 21)
+	_compare = _button(_body, "Сравнить по залам", Rect2(952, 322, 288, 52), func(): compare.emit(_chosen))
 	for i in 2:
 		_sets.append(_button(_body, "", Rect2(582, 382 + 62 * i, 416, 52), _apply.bind(i)))
 		_sets[i].mouse_entered.connect(_show_set.bind(i))
@@ -208,6 +212,11 @@ func open() -> void:
 	_render()
 
 
+func resume_comparison() -> void:
+	show()
+	_compare.grab_focus()
+
+
 func _person() -> Dictionary:
 	return _people[_ids.find(_chosen)]
 
@@ -255,6 +264,9 @@ func _render() -> void:
 		button.tooltip_text = button.text
 		button.set_pressed_no_signal(_chosen == id)
 		button.disabled = not can_move or (id.is_empty() and _chosen not in party and party.size() >= _limit)
+	_compare.visible = compare_enabled and enrolled
+	_compare.disabled = not can_move or _chosen not in party or not retry_problem.is_empty()
+	_compare.tooltip_text = "Сначала поставьте свободного героя в строй." if _compare.disabled else "Примерка без смены снаряжения"
 	_home.visible = enrolled
 	_home.disabled = not can_move or _chosen not in party
 	_join.visible = not enrolled

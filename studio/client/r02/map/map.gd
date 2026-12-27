@@ -44,6 +44,9 @@ var _goal := {}
 var _set_target := {}
 var _nav := Navigator.new()
 var _party := Party.new()
+var _comparison := preload("res://r02/map/comparison.gd").new()
+var _from_report := false
+var _can_compare := false
 var _crest := Crest.new()
 var _tempo: Dictionary = {}
 var _editing := -1
@@ -115,6 +118,11 @@ func _ready() -> void:
 	add_child(_party)
 	_party.requested.connect(party_requested.emit)
 	_party.closed.connect(_return_from_party)
+	_party.compare.connect(compare)
+	_comparison.hide()
+	add_child(_comparison)
+	_comparison.requested.connect(party_requested.emit)
+	_comparison.closed.connect(_close_comparison)
 	_style(%Company, false)
 	%Company.pressed.connect(_open_party)
 	%Company.add_child(_crest)
@@ -204,6 +212,8 @@ func refresh_live(home: Dictionary) -> void:
 		cycles[row.id] = int(row.get("cycle", 1))
 	if not _cycles.is_empty() and _cycles != cycles:
 		_stale = true
+		if _comparison.visible:
+			_comparison.invalidate("Состав или награды изменились. Вернитесь на карту и откройте отряд заново.")
 		if not _routes.is_empty():
 			_show_opening(_routes[_selected])
 		%Company.tooltip_text = "Поход завершён. Откройте отряд, чтобы обновить список свободных героев."
@@ -242,6 +252,8 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_comparison.hide()
+	_from_report = false
 	_orders.hide()
 	_order = {}
 	_order_command = {}
@@ -322,6 +334,7 @@ func present(view: Dictionary) -> void:
 	_live = view.has("runs")
 	_repeat_enabled = view.get("repeat_enabled", false)
 	_orders_enabled = view.get("orders_enabled", false)
+	_can_compare = view.get("compare_enabled", false)
 	_research = view.focus if view.get("until_focus_enabled", false) and view.get("focus") is Dictionary else {}
 	if not keep or not _orders_enabled:
 		_order = {}
@@ -371,6 +384,7 @@ func present(view: Dictionary) -> void:
 		_retrying = view.has("retry_slots")
 	%Company.visible = view.get("company") is Dictionary
 	if %Company.visible:
+		_party.compare_enabled = _can_compare and not _routes.is_empty() and not _routes[choice].key.is_empty()
 		_party.configure(view, _active, keep)
 		_show_party()
 	var retry := view.has("retry_slots") and %Company.visible
@@ -426,12 +440,47 @@ func _show_party() -> void:
 	%Company.tooltip_text = "Приём героев, расстановка, наборы и обмен вещами"
 
 
+func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1)) -> void:
+	_from_report = report
+	var route: Dictionary = _routes[_selected]
+	var hero := {}
+	for member in _company.get("heroes", []):
+		if member.id == id:
+			hero = member
+			break
+	var problem := _party.retry_problem
+	if not _can_compare or _stale or (report and selection() != expected):
+		problem = "Нет актуального предложения для этого пути. Обновите карту."
+	elif route.key.is_empty():
+		problem = "Путь недоступен. Проверьте условия и состав."
+	elif hero.is_empty() or id not in _party.slots or _party.slots.size() != 5:
+		problem = "Герой недоступен в этом строю."
+	elif not hero.reason.is_empty():
+		problem = hero.reason
+	$Page.hide()
+	_party.hide()
+	_comparison.open(route, _party.slots, hero, room, problem, report)
+
+
+func receive_comparison(view: Dictionary) -> void:
+	if _comparison.visible:
+		_comparison.receive(view)
+
+
+func _close_comparison() -> void:
+	if _from_report:
+		_close()
+	else:
+		_party.resume_comparison()
+
+
 func _open_party() -> void:
 	if _pending or _closing or _sheet.visible or not %Company.visible:
 		return
 	if _refresh_before("party"):
 		return
 	$Page.hide()
+	_party.compare_enabled = _can_compare and not _routes.is_empty() and not _routes[_selected].key.is_empty()
 	_party.open()
 
 
@@ -449,6 +498,9 @@ func _return_from_party() -> void:
 
 
 func show_error(text: String) -> void:
+	if _comparison.visible:
+		_comparison.receive({}, text)
+		return
 	_order_command = {}
 	if _preset.visible:
 		_preset.show_error(text)
@@ -930,6 +982,11 @@ func _close() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
+		return
+	if _comparison.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_comparison.leave()
 		return
 	if _orders.visible:
 		if event.is_action_pressed(&"ui_cancel"):
