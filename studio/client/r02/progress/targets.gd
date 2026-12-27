@@ -149,6 +149,9 @@ func _choose(index: int) -> void:
 	if _forge.visible:
 		var cost: Dictionary = item.sharpen
 		lines.append("Заточка текущей вещи · золото %s, металл %s. Не хватает %s и %s." % [cost.gold, cost.metal, cost.missing_gold, cost.missing_metal])
+	if item.get("pair_sharpen") is Dictionary:
+		var pair: Dictionary = item.pair_sharpen
+		lines.append("Первая заточка двух вещей · золото %s, металл %s. Не хватает %s золота и %s металла." % [pair.gold, pair.metal, pair.missing_gold, pair.missing_metal])
 	_detail.text = "\n\n".join(lines)
 	_detail.scroll_to_line(0)
 

@@ -7,6 +7,7 @@ signal party_requested(request: Dictionary)
 
 const RepeatPanel := preload("res://r02/map/repeat_panel.gd")
 const Party := preload("res://r02/map/party.gd")
+const Marks := preload("res://r02/insignia/marks.gd")
 const Crest := preload("res://r02/insignia/company.gd")
 
 const Card := preload("res://r02/map/card.gd")
@@ -59,7 +60,18 @@ var _retry_route := Vector2i(-1, -1)
 var _changed_goal := false
 
 
+var _risk_icons: Array[TextureRect] = []
+
+
 func _ready() -> void:
+	for key in ["front_risk", "back_risk"]:
+		var icon := TextureRect.new()
+		Marks.show_in(icon, key)
+		icon.position = Vector2(208 + 40 * _risk_icons.size(), 2)
+		icon.size = Vector2(32, 32)
+		icon.hide()
+		$Page/DangerTitle.add_child(icon)
+		_risk_icons.append(icon)
 	_preset.hide()
 	add_child(_preset)
 	_preset.requested.connect(_preset_request)
@@ -469,6 +481,9 @@ func _select(index: int) -> void:
 
 
 func _show_opening(route: Dictionary) -> void:
+	for icon in _risk_icons:
+		icon.hide()
+	$Page/DangerTitle.text = "ОПАСНОСТЬ"
 	%Danger.text = route.get("danger", "")
 	if route.get("openings", []).is_empty() or not route.unlocked:
 		return
@@ -485,6 +500,14 @@ func _show_opening(route: Dictionary) -> void:
 		var lines := PackedStringArray(["После первых мощных ударов", ", ".join(_party.member_names())])
 		for room in entry.opening:
 			lines.append("Зал %d · осталось целей %d · щит %d" % [int(room.room), int(room.targets), int(room.shield)])
+			if room.get("risk") is Dictionary:
+				var risk: Dictionary = room.risk
+				lines.append("Перед %d · обход %d · тяжёлый %d" % [risk.front, risk.back, risk.heavy])
+		if entry.opening.any(func(row): return row.get("risk") is Dictionary):
+			$Page/DangerTitle.text = "РИСК ПО РЯДАМ"
+			for icon in _risk_icons:
+				icon.show()
+			lines.append("Урон первых замахов до защиты и прерываний. Обход бьёт по тылу, без тыла — по герою с наименьшим здоровьем. Тяжёлый удар — по герою с наибольшим.")
 		if not %Danger.text.is_empty():
 			lines.append(%Danger.text)
 		%Danger.text = "\n".join(lines)

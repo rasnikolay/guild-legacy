@@ -1,5 +1,6 @@
 extends Control
 
+const Marks := preload("res://r02/insignia/marks.gd")
 const Crest := preload("res://r02/insignia/company.gd")
 const SLOTS := ["Перед 1", "Перед 2", "Тыл 1", "Тыл 2", "Тыл 3"]
 const FADED := Color("#9ba9ad")
@@ -7,6 +8,7 @@ const PAPER := Color("#f4ead6")
 
 var _heroes: Array = []
 var _colors := {}
+var _warned := {}
 var _finished := false
 
 
@@ -21,6 +23,13 @@ func present(view: Dictionary) -> void:
 	if not visible:
 		return
 	_finished = view.finished
+	_warned.clear()
+	for intent in view.get("windups", []):
+		if intent.get("attack") == "counter" and intent.has("threat") and intent.has("victim_id"):
+			_warned[int(intent.victim_id)] = true
+	for event in view.get("events", []):
+		if event.kind == "contact" and event.get("attack") == "counter" and event.has("threat") and event.has("victim_id"):
+			_warned[int(event.victim_id)] = true
 	var ids := []
 	for hero in _heroes:
 		ids.append(hero.hero_id)
@@ -45,6 +54,10 @@ func _draw() -> void:
 		var ink := PAPER if hp > 0 else FADED
 		var tint := Crest.TONES[style] if hp > 0 else FADED
 		var y := 15.0 + 24.0 * i
+		if _warned.has(int(hero.actor_id)):
+			var mark := Marks.texture("front_risk" if int(hero.slot) < 2 else "back_risk")
+			draw_texture_rect(mark, Rect2(2, y - 8, 16, 16), false)
+			draw_rect(Rect2(44, y - 10, 81, 20), Color("#f3a185"), false, 1)
 		Crest.stamp(self, Vector2(30, y), style, 10)
 		draw_string(font, Vector2(48, y + 5), SLOTS[int(hero.slot)], HORIZONTAL_ALIGNMENT_LEFT, 78, 15, tint)
 		draw_rect(Rect2(130, y - 9, 124, 19), Color("#0a1116"))
