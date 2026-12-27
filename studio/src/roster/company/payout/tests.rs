@@ -172,3 +172,198 @@ fn две_победы_и_поражение_должны_дать_две_выд
         [25, 0, 60]
     );
 }
+
+fn parallel(target: bool) -> State {
+    let mut s = trio();
+    assign(&mut s, 1, [1, 0, 0, 0, 0], 0, false);
+    assign(&mut s, 2, [0, 2, 0, 0, 0], 1, target);
+    s.active = Some(crate::campaign::Checkpoint {
+        attempt: 2,
+        encounter: ENCOUNTERS,
+        completed_steps: 180,
+    });
+    s.sort_history = crate::sorting::History::new(s.latest_attempt());
+    s.sort_rules = Rules {
+        automatic: true,
+        gray: Rule::Salvage,
+        green: Rule::Salvage,
+        blue: Rule::Salvage,
+    };
+    s
+}
+
+fn payout(s: &mut State, id: u64) -> Payout {
+    let Some(Cycle::Won(p)) = settle(s, id, 1, true).unwrap() else {
+        panic!()
+    };
+    s.last = Some(crate::campaign::Outcome {
+        attempt: id,
+        encounter: ENCOUNTERS,
+        steps: 270,
+        reward: Some(p.issued),
+        salvaged: false,
+    });
+    p
+}
+
+#[test]
+fn возврат_ранней_находки_должен_сохранить_последний_итог_другого_отряда() {
+    use crate::{
+        salvage::Review,
+        sorting::{History, automatic::Change as Sort},
+    };
+    let mut s = parallel(false);
+    let earlier = payout(&mut s, 2);
+    s.sort_payouts(&[earlier]).unwrap();
+    let later = payout(&mut s, 1);
+    s.sort_payouts(&[later]).unwrap();
+    assert!(s.last.unwrap().salvaged);
+    let last = s.last;
+    let counter = s.inventory.last_item_id();
+    let older = earlier.issued.id;
+    let saved = s.sort_history.snapshot();
+    assert_eq!(saved.entries.len(), 2);
+    s.sort_history = History::restore(s.latest_attempt(), &s.inventory, saved).unwrap();
+    let restore = Sort::restore(&s, &s.sort_history, older).unwrap();
+    let before = s.treasury.balance();
+    restore.apply(&mut s).unwrap();
+    assert_eq!(s.last, last);
+    assert_eq!(s.treasury.balance().metal, before.metal - 1);
+    assert_eq!(s.inventory.item(older).unwrap().issued(), earlier.issued);
+    assert_eq!(s.inventory.last_item_id(), counter);
+    assert!(s.sort_history.entry(older).unwrap().returned);
+    assert!(!s.sort_history.entry(later.issued.id).unwrap().returned);
+    Review::new(&s, &[older]).unwrap().apply(&mut s).unwrap();
+    let after = s.clone();
+    assert!(restore.apply(&mut s).is_err());
+    assert!(Sort::restore(&s, &s.sort_history, older).is_err());
+    assert_eq!(s, after);
+    assert_eq!(s.last, last);
+}
+
+#[test]
+fn одна_партия_должна_различать_цель_и_чужую_выдачу_по_номеру() {
+    let mut s = parallel(true);
+    let protected = payout(&mut s, 2);
+    let unknown = s.inventory.issue(protected.issued.spec).unwrap();
+    let ordinary = payout(&mut s, 1);
+    let report = s.sort_payouts(&[ordinary, protected]).unwrap();
+    assert_eq!(report.summary().salvaged, 1);
+    assert_eq!(report.rows()[0].decision, Decision::Keep(Keep::Target));
+    assert_eq!(report.rows()[1].decision, Decision::Keep(Keep::Unknown));
+    assert_eq!(s.inventory.item(unknown.id).unwrap().issued(), unknown);
+    assert_eq!(
+        s.inventory.item(protected.issued.id).unwrap().issued(),
+        protected.issued
+    );
+    assert!(s.inventory.item(ordinary.issued.id).is_none());
+    let after = s.clone();
+    assert_eq!(
+        s.sort_payouts(&[ordinary, protected])
+            .unwrap()
+            .summary()
+            .salvaged,
+        0
+    );
+    assert_eq!(s, after);
+}
+
+#[test]
+fn повтор_одной_выдачи_в_партии_должен_отклоняться_до_разбора() {
+    let mut s = parallel(false);
+    let p = payout(&mut s, 1);
+    let before = s.clone();
+    assert!(s.sort_payouts(&[p, p]).is_err());
+    assert_eq!(s, before);
+}
+
+#[test]
+fn смена_ревизии_не_должна_разрешать_разбор_прежней_выдачи() {
+    let mut s = parallel(false);
+    let p = payout(&mut s, 1);
+    s.revision += 1;
+    let before = s.clone();
+    assert!(s.sort_payouts(&[p]).is_err());
+    assert_eq!(s, before);
+}
+
+#[test]
+fn два_отряда_должны_блокировать_свои_наборы_и_умения_оставляя_свободного_героя() {
+    use crate::{
+        loadouts::{Plan as Outfit, Preset},
+        skills::{Action, Plan as Skill, Secondary},
+    };
+    let mut s = parallel(false);
+    s.skills.training = true;
+    for n in 1..=3 {
+        let hero = HeroId::new(n).unwrap();
+        let skill = Skill::new(&s, &s.skills, hero, Action::Secondary(Secondary::Sweep)).unwrap();
+        let outfit = Outfit::new(&s, hero, Preset::Second, Some("Запас"));
+        assert_eq!(skill.reason().is_none(), n == 3);
+        assert_eq!(outfit.is_ok(), n == 3);
+    }
+}
+
+#[test]
+fn расхождение_занятости_после_просмотра_должно_сохранить_вещи_и_казну() {
+    use crate::salvage::Review;
+    let mut s = parallel(false);
+    let p = payout(&mut s, 1);
+    let review = Review::new(&s, &[p.issued.id]).unwrap();
+    s.trails
+        .company
+        .runs
+        .get_mut(&2)
+        .unwrap()
+        .item_ids
+        .push(p.issued.id);
+    let before = s.clone();
+    assert!(review.apply(&mut s).is_err());
+    assert_eq!(
+        s.sort_payouts(&[p]).unwrap().rows()[0].decision,
+        Decision::Keep(Keep::Unknown)
+    );
+    assert_eq!(s, before);
+}
+
+#[test]
+fn ручной_разбор_из_двух_приходов_должен_изменить_только_совпавший_итог() {
+    use crate::salvage::Review;
+    let mut s = parallel(false);
+    let earlier = payout(&mut s, 2);
+    let later = payout(&mut s, 1);
+    let last = s.last;
+    Review::new(&s, &[earlier.issued.id])
+        .unwrap()
+        .apply(&mut s)
+        .unwrap();
+    assert_eq!(s.last, last);
+    Review::new(&s, &[later.issued.id])
+        .unwrap()
+        .apply(&mut s)
+        .unwrap();
+    assert!(s.last.unwrap().salvaged);
+    assert!(s.sort_history.snapshot().entries.is_empty());
+}
+
+#[test]
+fn занятые_вещи_двух_отрядов_не_должны_переходить_к_свободному_герою() {
+    use crate::roster::company::Exchange;
+    let s = parallel(false);
+    let locks = s.locks().unwrap();
+    let roster = s.roster().unwrap();
+    for run in s.trails.company.runs.values() {
+        let item = run.item_ids[0];
+        assert!(
+            Exchange::new(
+                &roster,
+                &s.inventory,
+                &locks,
+                s.revision,
+                HeroId::new(3).unwrap(),
+                item
+            )
+            .is_err()
+        );
+    }
+}
