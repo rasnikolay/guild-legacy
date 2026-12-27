@@ -48,6 +48,8 @@ var _pending := false
 var _closing := false
 var _message := ""
 var _retrying := false
+var _retry_reason := ""
+var _changed_goal := false
 
 
 func _ready() -> void:
@@ -181,6 +183,8 @@ func selection() -> Vector2i:
 
 func discard() -> void:
 	_intent = {}
+	_retry_reason = ""
+	_changed_goal = false
 	_repeat.hide()
 	_modes.get_popup().hide()
 	_reopen = ""
@@ -210,10 +214,18 @@ func present(view: Dictionary) -> void:
 	_cycles.clear()
 	var keep := restore >= 0 or _party.visible or not panel.is_empty()
 	if not keep:
+		_changed_goal = false
+		_retry_reason = ""
 		_goal = {}
 	var selected := Vector2i(int(view.get("selected", 0)), int(view.get("selected_difficulty", 0)))
+	var repeat_view: Dictionary = view.retry if view.get("retry") is Dictionary else {}
 	if keep:
 		selected = Navigator.pair(_routes[_selected])
+	elif not repeat_view.is_empty():
+		selected = Vector2i(int(repeat_view.route_id), int(repeat_view.difficulty))
+		if not view.has("retry_slots") and repeat_view.slots.size() == 5:
+			view.retry_slots = repeat_view.slots.duplicate()
+		_retry_reason = repeat_view.reason
 	var scroll := _details.scroll_vertical
 	_editing = -1
 	_tempo = view.get("tempo", {})
@@ -229,13 +241,18 @@ func present(view: Dictionary) -> void:
 	_routes = view.get("routes", []).duplicate(true)
 	if view.get("set_target") is Dictionary:
 		_set_target = view.set_target
-	elif keep and not _set_target.is_empty():
+	elif keep and panel != "clear" and not _set_target.is_empty():
 		_set_target.goal_key = ""
 		_set_target.reason = "Обновите цель в развитии."
 	else:
 		_set_target = {}
 	if not _set_target.is_empty():
 		selected = Vector2i(int(_set_target.route_id), int(_set_target.difficulty))
+		_goal = {}
+	var goal_key: String = _set_target.get("goal_key", "")
+	if _set_target.is_empty() and not repeat_view.is_empty() and not _changed_goal and selected == Vector2i(int(repeat_view.route_id), int(repeat_view.difficulty)):
+		goal_key = repeat_view.goal_key
+		_retry_reason = repeat_view.reason
 		_goal = {}
 	var choice := 0
 	while _cards.size() < _routes.size():
@@ -248,9 +265,9 @@ func present(view: Dictionary) -> void:
 		var route: Dictionary = _routes[i]
 		if Navigator.pair(route) == selected:
 			choice = i
-			if not _set_target.is_empty() and not _set_target.goal_key.is_empty():
+			if not goal_key.is_empty():
 				for j in route.loot.size():
-					if route.loot[j].goal_key == _set_target.goal_key:
+					if route.loot[j].goal_key == goal_key:
 						_goal = _identity(route, j)
 						break
 		if route.active and not _live:
@@ -266,8 +283,8 @@ func present(view: Dictionary) -> void:
 		_party.configure(view, _active, keep)
 		_show_party()
 	var retry := view.has("retry_slots") and %Company.visible
-	if retry:
-		_message = "Текущее снаряжение · без цели" if _party.retry_problem.is_empty() else _party.retry_problem
+	if _retrying:
+		_message = _retry_message(_routes[choice])
 	_select(choice)
 	if panel == "depart":
 		_resume_departure(intent)
@@ -277,7 +294,10 @@ func present(view: Dictionary) -> void:
 		_depart.grab_focus()
 	elif not panel.is_empty():
 		_details.scroll_vertical = scroll
-		if panel == "party":
+		if panel == "clear":
+		_focus_selection()
+		_status("Цель набора снята.")
+		elif panel == "party":
 			_open_party()
 		elif panel == "repeat":
 			_mode(1)
@@ -292,6 +312,14 @@ func present(view: Dictionary) -> void:
 		_rates[restore].grab_focus()
 	else:
 		_focus_selection()
+
+
+func _retry_message(route: Dictionary) -> String:
+	if not _party.retry_problem.is_empty():
+		return _party.retry_problem
+	if not _retry_reason.is_empty():
+		return _retry_reason
+	return "Текущее снаряжение · цель защищена" if _goal_index(route) >= 0 else "Текущее снаряжение · без цели"
 
 
 func _show_party() -> void:
@@ -313,8 +341,8 @@ func _open_party() -> void:
 func _return_from_party() -> void:
 	if not _party.retry_problem.is_empty():
 		_message = _party.retry_problem
-	elif _retrying and _goal.is_empty():
-		_message = "Текущее снаряжение · без цели"
+	elif _retrying:
+		_message = _retry_message(_routes[_selected])
 	_status(_message)
 	$Page.show()
 	_show_party()
@@ -387,7 +415,7 @@ func _select(index: int) -> void:
 	%LootNote.visible = not %LootNote.text.is_empty()
 	_details.scroll_vertical = 0
 	_refresh()
-	_status(_message)
+	_status(_retry_message(route) if _retrying else _message)
 
 
 func _show_opening(route: Dictionary) -> void:
@@ -424,12 +452,18 @@ func _status(text: String, error: bool = false) -> void:
 
 func _mark_goal(index: int) -> void:
 	if not _set_target.is_empty():
-		_status("Цель задана в развитии. Esc — вернуться к выбору.", true)
+		_reopen = "clear"
+		_changed_goal = true
+		_goal = {}
+		_retry_reason = ""
+		_pending = true
+		_refresh()
+		party_requested.emit({"op":"map"})
 		return
 	var route: Dictionary = _routes[_selected]
 	_goal = {} if index < 0 else _identity(route, index)
-	if _retrying:
-		_message = "Текущее снаряжение · без цели" if index < 0 else "Текущее снаряжение · выбрана новая цель"
+	_changed_goal = true
+	_retry_reason = ""
 	_select(_selected)
 
 
@@ -462,7 +496,7 @@ func _open_loot() -> void:
 func _return_to_map() -> void:
 	_sheet.hide()
 	_refresh()
-	if is_visible_in_tree():
+	if is_visible_in_tree() and not _pending:
 		_loot.grab_focus()
 
 

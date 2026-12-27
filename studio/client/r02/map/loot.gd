@@ -78,13 +78,14 @@ func _select(index: int) -> void:
 	_rows[_current].queue_redraw()
 	_current = index
 	_rows[index].queue_redraw()
-	%ChooseGoal.disabled = _fixed or str(_items[index].get("goal_key", "")).is_empty()
+	%ChooseGoal.disabled = not _fixed and str(_items[index].get("goal_key", "")).is_empty()
 	%ChooseGoal.text = "Снять цель" if index == _goal else "Защитить как цель"
 	%ChooseGoal.tooltip_text = "Цель защищена от авторазбора. Шанс не изменится."
 	$Ledger/Explanation/Detail.text = _items[index].detail
 	if _fixed:
-		%ChooseGoal.text = "Цель из развития"
-	if not %ChooseGoal.disabled:
+		%ChooseGoal.text = "Снять цель набора"
+		%ChooseGoal.tooltip_text = "Снять цель и вернуться к обычной отправке."
+	elif not %ChooseGoal.disabled:
 		$Ledger/Explanation/Detail.text += "\nЦель не разбирается автоматически. Шанс прежний."
 	_explanation.scroll_vertical = 0
 
