@@ -1,5 +1,7 @@
 extends Control
 
+const Runs := preload("res://studio/runs.gd")
+var runs := Runs.new()
 const HeroPicker := preload("res://r02/hero_picker.gd")
 var heroes := HeroPicker.new()
 
@@ -92,6 +94,7 @@ func _ready() -> void:
 	_place.tooltip_text = "Сменить вид двора"
 	_place.pressed.connect(_switch_place)
 	_weather.pressed.connect(_switch_weather)
+	runs.mount(self, false)
 	set_busy(true)
 
 
@@ -258,6 +261,7 @@ func _switch_place() -> void:
 
 
 func set_busy(busy: bool) -> void:
+	runs.set_busy(busy)
 	_busy = busy
 	heroes.disabled = busy
 	for button: Button in _buttons.values():
@@ -328,7 +332,8 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 		_values[i].text=amounts[i]
 		_values[i].tooltip_text=amounts[i]
 		_values[i].mouse_filter=MOUSE_FILTER_PASS
-	var active := int(data.room) > 0
+	runs.present(data)
+	var active := int(data.room) > 0 and not data.has("runs")
 	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Маршрут и отряд"
 	_buttons.begin.size.x = 293 if active else 444
 	_buttons.begin.tooltip_text = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"

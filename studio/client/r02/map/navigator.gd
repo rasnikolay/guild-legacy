@@ -1,6 +1,10 @@
 extends HBoxContainer
 
 signal selected(index: int)
+signal observe(id: String)
+
+var watch := MenuButton.new()
+var _rows: Array = []
 
 const Atlas := preload("res://r02/landscapes/atlas.gd")
 const FIELDS := ["location_id", "id", "difficulty"]
@@ -36,6 +40,36 @@ func _ready() -> void:
 	_count.size_flags_horizontal = SIZE_EXPAND_FILL
 	add_child(_count)
 	_arrow("›", 1)
+	add_child(watch)
+	watch.hide()
+	watch.custom_minimum_size.x = 158
+	watch.add_theme_font_size_override("font_size", 16)
+	watch.get_popup().index_pressed.connect(_watch)
+
+
+func show_runs(rows: Array) -> void:
+	if watch.get_popup().visible:
+		watch.get_popup().popup_hide.connect(show_runs.bind(rows), CONNECT_ONE_SHOT)
+		return
+	_rows = rows
+	watch.visible = not rows.is_empty()
+	watch.text = "Смотреть · %d" % rows.size()
+	var menu := watch.get_popup()
+	menu.clear()
+	for row in rows:
+		var team := PackedStringArray()
+		for id in row.slots:
+			if not id.is_empty():
+				team.append(id)
+		menu.add_item("Отряд %s · %s · зал %d · %s×%d" % ["·".join(team), row.title,
+			int(row.room), "пауза " if row.paused else "", int(row.speed)])
+	for i in _menus.size():
+		_menus[i].custom_minimum_size.x = [240, 260, 210][i] if watch.visible else [316, 318, 252][i]
+
+
+func _watch(index: int) -> void:
+	if not watch.disabled and index >= 0 and index < _rows.size():
+		observe.emit(_rows[index].id)
 
 
 func _arrow(caption: String, step: int) -> void:
@@ -110,6 +144,9 @@ func move(step: int) -> void:
 func controls(blocked: bool) -> Array[Button]:
 	var order: Array[Button] = []
 	if visible:
+		watch.disabled = blocked
+		if watch.visible and not blocked:
+			order.append(watch)
 		for button: Button in [_arrows[0], _menus[0], _menus[1], _menus[2], _arrows[1]]:
 			button.disabled = blocked or (button is OptionButton and (button as OptionButton).item_count < 2)
 			if not button.disabled:
@@ -118,6 +155,8 @@ func controls(blocked: bool) -> Array[Button]:
 
 
 func handles(event: InputEventKey, owner: Control) -> bool:
+	if watch.get_popup().visible or (owner == watch and event.keycode != KEY_ESCAPE):
+		return true
 	for menu in _menus:
 		if menu.get_popup().visible:
 			return true

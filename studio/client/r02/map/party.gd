@@ -158,6 +158,11 @@ func configure(view: Dictionary, active: int, keep: bool) -> void:
 			initial = run.slots
 	if not keep or _locked or slots.size() != 5:
 		slots = initial.duplicate()
+	# В новых назначениях прежний строй может целиком находиться в пути.
+	for run in view.get("runs", []):
+		for i in slots.size():
+			if slots[i] in run.slots:
+				slots[i] = ""
 	if visible:
 		_render()
 
@@ -208,6 +213,8 @@ func _render() -> void:
 		var where: String = PLACES[at] if at >= 0 else "Дома"
 		if not hero.has("items"):
 			where = "Пригласить"
+		elif not hero.reason.is_empty() and at < 0:
+			where = "В пути"
 		tab.text = "       %s  ·  %s" % [hero.name, where]
 		tab.tooltip_text = tab.text
 		tab.set_pressed_no_signal(_chosen == hero.id)

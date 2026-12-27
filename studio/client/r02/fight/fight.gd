@@ -10,6 +10,8 @@ signal failed(message: String)
 
 enum Phase { OFF, ACTIVE, SETTLING, WAITING, CROSSING }
 
+const Runs := preload("res://studio/runs.gd")
+var runs := Runs.new()
 const PartyHUD := preload("res://r02/fight/party_hud.gd")
 const FALL_TICKS := 24
 const STEP_TICKS := 20
@@ -46,6 +48,7 @@ var balance: Dictionary = {}
 
 
 func _ready() -> void:
+	runs.mount(self, true)
 	_hud.add_child(_party_hud)
 	_hud.speed_requested.connect(_set_speed)
 	_back.pressed.connect(_leave)
@@ -67,7 +70,7 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	# При подключении к начатой встрече Field.start восстановит замахи из windups.
 	var run: Dictionary = view.get("run", {})
 	var same := _run_id == str(run.get("id", "")) and _cycle == int(run.get("cycle", 0))
-	var crossing := same and _phase == Phase.WAITING and room == _room + 1 and int(view.tick) == 0
+	var crossing := same and _phase == Phase.WAITING and room == _room + 1 and int(view.tick) in range(4)
 	if not same and _phase != Phase.OFF:
 		clear_entry_speed()
 		if _field.has_method(&"stop"):
@@ -139,6 +142,7 @@ func _sync_activity() -> void:
 	focus_behavior_recursive = FOCUS_BEHAVIOR_INHERITED if active else FOCUS_BEHAVIOR_DISABLED
 	set_process_input(active)
 	set_physics_process(visible_fight and not _saving and (_phase == Phase.SETTLING or (active and _speed != 0 and (not live or _phase == Phase.CROSSING))))
+	runs.set_busy(not active or _saving)
 	_back.disabled = not active
 	_mute.disabled = not active
 	_sound.set_muted(not visible_fight or _mute.button_pressed)
@@ -198,6 +202,14 @@ func _pulse(rate: int) -> void:
 		_fail(INVALID_VIEW)
 		return
 	_apply_frame(json.data, rate)
+
+
+func refresh_live(home: Dictionary) -> void:
+	balance = {"gold":home.gold, "metal":home.metal}
+	runs.present(home, _run_id)
+	runs.set_busy(not _controls_enabled() or _saving)
+	if not _view.is_empty():
+		_show_hud()
 
 
 func accepts_pulse() -> bool:

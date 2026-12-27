@@ -302,17 +302,18 @@ func _choose(current: String, effect: String) -> bool:
 
 
 func _enter_room(room: int, health: int) -> bool:
-	if not _press(_home._buttons.begin): return false
-	var op := "begin"
+	var resume := room > 1
+	if not _press(_home.runs.buttons[0] if resume else _home._buttons.begin): return false
+	var op := "observe" if resume else "begin"
 	if _game.pending == "map":
 		if not await _page("map", "map"): return false
 		if not _press(_game.get_node("Map")._depart): return false
 		op = "depart"
 	# Проверяем здоровье до первого шага, затем измеряем потерю здоровья цели.
-	_tap(KEY_SPACE)
+	if not resume: _tap(KEY_SPACE)
 	if not await _page(op, "fight"): return false
 	if not _check(int(_game.snapshot.room) == room and _fight._room == room and _fight._speed == 0
-			and _fight._view.tick == 0 and _fight._view.hero_hp == health and _fight._view.hero_max == health,
+			and int(_fight._view.tick) in range(4) and _fight._view.hero_hp == health and _fight._view.hero_max == health,
 			"Неверная точка входа или здоровье героя в бою"): return false
 	_tap(KEY_4)
 	return _check(_fight._speed == 4, "Не включена четвёртая скорость")
@@ -333,7 +334,7 @@ func _advance(last_room: int) -> bool:
 	var room := 1
 	while _game.page == "fight":
 		if not _check(_fight._speed == 4, "Скорость изменилась во время вылазки"): return false
-		var next := int(_game.snapshot.room)
+		var next := int(_fight._room)
 		if next != room:
 			if not _check(next == room + 1, "Нарушена последовательность встреч"): return false
 			room = next
@@ -381,6 +382,14 @@ func _same_point(point: Dictionary, writes: int) -> bool:
 
 func _escape(writes := 0) -> bool:
 	var point: Dictionary = _game.snapshot.duplicate(true)
+	# Во дворе бой продолжается. Сначала сохраняем паузу в самой встрече.
+	_tap(KEY_SPACE)
+	while not _game.pending.is_empty():
+		await _wait_frame()
+		if _failed: return false
+	point.runs[0].paused = true
+	point.runs[0].tick = _fight._view.tick
+	point.runs[0].speed = 4
 	_tap(KEY_ESCAPE)
 	if not await _page("home", "home"): return false
 	return _check(int(point.room) == 2, "Ожидался второй зал") and _same_point(point, writes)
@@ -394,7 +403,7 @@ func _play() -> bool:
 	if not await _choose(NO_BONUS, ATTACK): return false
 	if not await _first_hit(30, 6): return false
 	if not await _advance(2): return false
-	if not await _escape(): return false
+	if not await _escape(1): return false
 	return await _busy_bonus(false)
 
 
@@ -423,15 +432,17 @@ func _final_state(reopen: bool) -> bool:
 	if not await _enter_room(2, 30): return false
 	# В версии 4 у всех пяти целей не более 10 здоровья. Первый удар
 	# завершает зал, поэтому сохраняем живой замах после первого пакета.
-	while _game.page == "fight" and _fight._view.tick == 0:
+	var initial := int(_fight._view.tick)
+	while _game.page == "fight" and _fight._view.tick == initial:
 		await physics_frame
 		if _failed: return false
-	if not _check(_game.page == "fight" and _fight._view.tick == 4
+	if not _check(_game.page == "fight" and _fight._view.tick == initial + 4
 			and not _fight._view.windups.is_empty(), "Нет начатого замаха в точке выхода"): return false
 	_capture_hit()
-	# Две смены темпа и запись продвинувшегося зала при выходе.
-	if not await _escape(3): return false
-	return _same_point(point, 3)
+	# Снятие паузы и повторная пауза с сохранением продвинувшегося шага.
+	if not await _escape(2): return false
+	point.runs[0].tick = _battle_point[0]
+	return _same_point(point, 2)
 
 
 func _capture_hit() -> void:
@@ -440,9 +451,8 @@ func _capture_hit() -> void:
 
 
 func _resume_hit() -> bool:
-	if not _press(_home._buttons.begin): return false
-	_tap(KEY_SPACE)
-	if not await _page("begin", "fight"): return false
+	if not _press(_home.runs.buttons[0]): return false
+	if not await _page("observe", "fight"): return false
 	_capture_hit()
 	if not _check(_fight._speed == 0 and _fight._resume == 4 and _fight._view.tick > 0
 			and _fight._view.hero_max == 30 and _fight._view.heroes.size() == 1, "Продолжение должно сохранить шаг, темп и прежний бонус"): return false

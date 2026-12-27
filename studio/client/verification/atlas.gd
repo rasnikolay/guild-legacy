@@ -161,8 +161,10 @@ func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
 
 
 func _enter(route: int, paused := false) -> bool:
-	_press(_map._depart)
-	if not paused:
+	if paused:
+		_map._nav.watch.get_popup().index_pressed.emit(0)
+	else:
+		_press(_map._depart)
 		_tap(KEY_SPACE)
 	if not await _page("fight"): return false
 	var hud = _fight._hud
@@ -185,6 +187,8 @@ func _clear(route: int, gold: String) -> bool:
 		await process_frame
 		if _game.page != "fight": break
 		var room: int = _fight._room-1
+		if _fight._view.finished and _game.snapshot.runs.is_empty():
+			continue
 		if not _check(_game.snapshot.gold == balances[0] and _game.snapshot.metal == balances[1]
 				and _fight._hud._gold.text == "Золото  "+balances[0] and _fight._hud._metal.text == "Металл  "+balances[1]
 				and int(_fight._view.route_id)==route, "До завершения изменились запасы или место"): return false
@@ -269,7 +273,7 @@ func _play() -> bool:
 	if not await _enter(1): return false
 	_tap(KEY_ESCAPE)
 	if not await _page("home"): return false
-	_press(_home._buttons.map)
+	_press(_home._buttons.begin)
 	if not await _page("map"): return false
 	_press(_map._cards[0])
 	if not _check(_map._depart.disabled, "Смена маршрута во время вылазки"): return false
@@ -279,7 +283,7 @@ func _play() -> bool:
 
 func _resume() -> bool:
 	if not _check(int(_game.snapshot.route_id)==1 and _game.snapshot.room==1, "Изменился маршрут после перезапуска"): return false
-	_press(_home._buttons.map)
+	_press(_home._buttons.begin)
 	if not await _page("map"): return false
 	if not _check(_map._selected==1 and _map._routes[1].active, "Потерян выбранный маршрут"): return false
 	if not _check(_map._rates[0].get_selected_id() == 2 and _map._rates[1].get_selected_id() == 4,

@@ -140,7 +140,7 @@ func _run() -> void:
 			if not _game.pending.is_empty():
 				OS.delay_msec(2)
 			await process_frame
-			if _game.page!="fight" or int(_game.snapshot.room)==2:
+			if _game.page!="fight" or fight._room==2:
 				break
 		if not _check(pause_sent and fight._speed==0 and fight._cross_steps==0,
 				"Пауза при записи должна остановить начало перехода"): return
@@ -153,11 +153,12 @@ func _run() -> void:
 			if fight._cross_steps >= 200: break
 			await process_frame
 		_tap(KEY_SPACE)
+		var arrival_tick := int(fight._view.tick)
 		var foe = fight._field._targets[2]
 		var point: Vector2 = foe.global_position + Vector2(0, -25)
 		var focus_before: int = fight._view.selected
 		_click(point)
-		if not _check(int(fight._view.selected)==focus_before and int(fight._view.tick)==0,
+		if not _check(int(fight._view.selected)==focus_before and int(fight._view.tick)==arrival_tick and arrival_tick in range(4),
 				"Щелчок не должен менять решение героя"): return
 		_tap(KEY_ESCAPE)
 		if not await _page("home"): return
@@ -172,23 +173,23 @@ func _run() -> void:
 		if not await _page("home"): return
 		if not _check(journal._rows.is_empty() and journal._reader==null and _game.snapshot.revision==revision,
 				"После закрытия сохранены старые строки или изменилась запись"): return
-		_press(home._buttons.begin)
+		_press(home.runs.buttons[0])
 		if not await _page("fight"): return
 		if not _check(_game.snapshot.revision==revision and int(_game.snapshot.room)==2,"Продолжение изменило запись"): return
-		if not _check(fight._speed == 0 and fight._resume == 4 and fight._view.tick == 0,
+		if not _check(fight._speed == 0 and fight._resume == 4 and fight._view.tick == arrival_tick,
 				"Продолжение должно сохранить паузу и скорость"): return
 		_tap(KEY_4)
 		for frame in 1100:
 			if not _game.pending.is_empty():
 				OS.delay_msec(2)
 			await process_frame
-			if _game.page!="fight" or int(_game.snapshot.room)==3:
+			if _game.page!="fight" or fight._room==3:
 				break
 		if not _check(int(_game.snapshot.room)==3,"Не получен третий зал"): return
 		for _frame in 90:
 			if fight._cross_steps >= 116: break
 			await process_frame
-		if not _check(fight._cross_steps in range(116,124) and int(fight._view.tick)==0,
+		if not _check(fight._cross_steps in range(116,124) and int(fight._view.tick) in range(4),
 				"Бой начался до конца перехода или камера пропустила стык"): return
 		_tap(KEY_SPACE)
 		var frozen: int = fight._cross_steps

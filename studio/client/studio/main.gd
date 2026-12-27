@@ -39,6 +39,8 @@ func _ready() -> void:
 	get_tree().root.close_requested.connect(_quit)
 	$Outdoors.home = true
 	$Ambience.set_muted(muted)
+	$Home.runs.observe.connect(_observe)
+	$Fight.runs.observe.connect(_observe)
 	$Home.heroes.requested.connect(_send)
 	$Home.requested.connect(_navigate)
 	$Home.weather_changed.connect($Outdoors.set_weather)
@@ -89,7 +91,7 @@ func _input(event: InputEvent) -> void:
 	# Во время чтения записи экран боя ещё не получает клавиши.
 	if _closing or not _leaving.is_empty():
 		return
-	if pending in ["begin","depart"] or (page == "fight" and $Fight.between_rooms()):
+	if pending in ["begin","depart","observe"] or (page == "fight" and $Fight.between_rooms()):
 		if $Fight.request_entry_speed(event):
 			get_viewport().set_input_as_handled()
 
@@ -121,7 +123,9 @@ func _settled(answer: Dictionary) -> void:
 		_present_home(snapshot, false)
 		$Home.refresh_live(snapshot, muted)
 	elif page == "fight":
-		$Fight.balance = {"gold":snapshot.gold, "metal":snapshot.metal}
+		$Fight.refresh_live(snapshot)
+	elif page == "map":
+		$Map.refresh_live(snapshot)
 	var queued := _after_settle
 	_after_settle = {}
 	if not _desired_run.is_empty():
@@ -176,7 +180,7 @@ func _process(delta: float) -> void:
 	if op == "settle":
 		_settled(answer)
 		return
-	if op == "home" and ok:
+	if op in ["home", "saves"] and ok:
 		_live_dirty = false
 	if op == "home" and not ok and (page == "fight" or _live_dirty):
 		# Не отправлять home повторно из обработчика ошибки боя.
@@ -252,13 +256,19 @@ func _send(request: Dictionary) -> void:
 		_blocked("Хранилище недоступно. Откройте студию заново.")
 		return
 	pending=request.op
-	if pending in ["begin","depart"]:
+	if pending in ["begin","depart","observe"]:
 		$Fight.clear_entry_speed()
 	_busy_since=Time.get_ticks_msec()
-	if pending in ["gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","open","create","confirm_copy"]:
+	if pending in ["gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
 		_cover()
 	if page=="home" and pending != "settle":
 		$Home.set_busy(true)
+
+
+func _observe(id: String) -> void:
+	if page == "fight":
+		$Fight.stop()
+	_send({"op":"observe", "run_id":id})
 
 
 func _stock_page(slot: int, index: int) -> void:
@@ -266,15 +276,11 @@ func _stock_page(slot: int, index: int) -> void:
 
 
 func _navigate(op: String) -> void:
-	if op=="begin" and int(snapshot.get("room", 0)) == 0:
+	if op=="begin" and (snapshot.has("runs") or int(snapshot.get("room", 0)) == 0):
 		op="map"
 	if op=="bag" and page in ["home", "receipt"]:
 		_bag_from_gear = false
 		$Bag.begin(page == "receipt", false)
-	if op=="saves" and _live_dirty:
-		_leaving = "saves"
-		_send({"op":"home"})
-		return
 	if op=="trial":
 		_trial_from_gear=false
 	_send({"op":op})
@@ -432,6 +438,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			var goal := _goal_text()
 			if not goal.is_empty():
 				answer.view.message = ("Цель · " + goal + "  " + str(answer.view.get("message", ""))).strip_edges()
+			if snapshot.has("runs"):
+				answer.view.runs = snapshot.runs
 			$Map.present(answer.view)
 		"gear":
 			$Gear.present(answer.view)
@@ -443,6 +451,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			$Fight.live = snapshot.has("runs")
 			var room := int(answer.view.get("run", {}).get("room", snapshot.room))
 			$Fight.start(_bridge,room,answer.view,snapshot.equipment,muted)
+			$Fight.refresh_live(snapshot)
 		_:
 			_screens[next].present(answer.view)
 

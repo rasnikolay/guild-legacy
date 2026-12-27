@@ -60,6 +60,7 @@ func _ready() -> void:
 		_bind_card(i)
 	$Page.add_child(_nav)
 	_nav.selected.connect(_navigate)
+	_nav.observe.connect(_observe)
 	_nav.hide()
 	_style(_back, false)
 	_style(_depart, true)
@@ -97,6 +98,18 @@ func _navigate(index: int) -> void:
 		return
 	_select(index)
 	_focus_selection()
+
+
+func _observe(id: String) -> void:
+	if _pending or _closing or _party.visible or _sheet.visible:
+		return
+	_pending = true
+	_refresh()
+	party_requested.emit({"op":"observe", "run_id":id})
+
+
+func refresh_live(home: Dictionary) -> void:
+	_nav.show_runs(home.get("runs", []))
 
 
 func _change_tempo(_index: int, which: int) -> void:
@@ -147,6 +160,7 @@ func present(view: Dictionary) -> void:
 	_closing = false
 	_active = -1
 	_live = view.has("runs")
+	refresh_live(view)
 	_message = view.get("message", "")
 	_routes = view.get("routes", []).duplicate(true)
 	var choice := 0
@@ -160,7 +174,7 @@ func present(view: Dictionary) -> void:
 		var route: Dictionary = _routes[i]
 		if Navigator.pair(route) == selected:
 			choice = i
-		if route.active:
+		if route.active and not _live:
 			_active = i
 		var picture := Atlas.preview(int(route.get("scene_id", route.id)))
 		_cards[i].configure(route, picture, $Page/Title.get_theme_font(&"font"))
@@ -234,7 +248,7 @@ func _select(index: int) -> void:
 	var route: Dictionary = _routes[index] if not _routes.is_empty() else {}
 	if not _tempo.is_empty() and not route.is_empty():
 		var kind := "Пройденное" if route.cleared else "Новое"
-		if route.active and route.get("run") is Dictionary:
+		if not _live and route.active and route.get("run") is Dictionary:
 			var status := "Пауза · затем" if route.run.paused else "В пути"
 			$Page/Tempo/Summary.text = "%s ×%d" % [status, int(route.run.speed)]
 		else:

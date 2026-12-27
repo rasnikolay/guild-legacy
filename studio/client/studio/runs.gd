@@ -1,0 +1,82 @@
+extends Control
+
+signal observe(id: String)
+
+const Strip := preload("res://r02/insignia/party_strip.gd")
+var buttons: Array[Button] = []
+var _ids: Array[String] = []
+var _compact := false
+var _current := ""
+
+
+func mount(host: Control, compact: bool) -> void:
+	_compact = compact
+	mouse_filter = MOUSE_FILTER_IGNORE
+	host.add_child(self)
+	position = Vector2(258, 96) if compact else Vector2(760, 92)
+	for i in 3:
+		var b := Button.new()
+		add_child(b)
+		buttons.append(b)
+		b.position = Vector2(i * 265, 0) if compact else Vector2(0, i * 70)
+		b.size = Vector2(256, 44) if compact else Vector2(496, 64)
+		b.clip_text = true
+		b.add_theme_font_size_override("font_size", 16)
+		b.pressed.connect(_watch.bind(i))
+		b.hide()
+		if not compact:
+			var strip := Strip.new()
+			b.add_child(strip)
+			strip.position = Vector2(8, 14)
+			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			for state in ["normal", "hover", "pressed", "disabled"]:
+				var box := StyleBoxFlat.new()
+				box.bg_color = Color("#18323b") if state == "hover" else Color("#0c1c25ed")
+				box.border_color = Color("#e6c488") if state == "hover" else Color("#516267")
+				box.set_border_width_all(1)
+				box.content_margin_left = 180
+				box.content_margin_right = 12
+				b.add_theme_stylebox_override(state, box)
+
+
+func present(home: Dictionary, current := "") -> void:
+	_current = current
+	_ids.clear()
+	var runs: Array = home.get("runs", [])
+	var roster := []
+	for hero in home.get("heroes", []):
+		roster.append(hero.id)
+	for i in buttons.size():
+		var b := buttons[i]
+		b.visible = i < runs.size() and (not _compact or runs.size() > 1)
+		if not b.visible:
+			continue
+		var row: Dictionary = runs[i]
+		_ids.append(row.id)
+		var status := ("Пауза ×" if row.paused else "×") + str(int(row.speed))
+		var group := PackedStringArray()
+		for id in row.slots:
+			if not id.is_empty():
+				group.append(id)
+		var who := "Отряд " + "·".join(group)
+		var where := "%s · зал %d/3" % [row.title, int(row.room)]
+		b.tooltip_text = "%s · %s · %s" % [who, where, status]
+		if _compact:
+			b.text = "%s · зал %d · %s" % [who, int(row.room), status]
+		else:
+			b.get_child(0).present(row.slots, roster, int(row.scene_id), row.paused, false)
+			b.text = "%s\n%s   ·   Смотреть" % [where, status]
+		b.accessibility_name = "Смотреть · " + b.tooltip_text
+	set_busy(false)
+
+
+func set_busy(busy: bool) -> void:
+	for i in buttons.size():
+		buttons[i].disabled = busy or i >= _ids.size() or _ids[i] == _current
+
+
+func _watch(index: int) -> void:
+	if not is_visible_in_tree() or buttons[index].disabled:
+		return
+	set_busy(true)
+	observe.emit(_ids[index])
