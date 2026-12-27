@@ -55,6 +55,7 @@ var _ready_blocks := 0
 var _school_move := ""
 var _branch := ""
 var _parry := 0.0
+var _absorb := 0.0
 var _emblem := -1
 var _rear := false
 var _stride_span := STEP
@@ -109,6 +110,7 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 		_direction = Vector2(201, -110).normalized()
 	var cycle := TAU * _phase
 	_parry = 1.0 - smoothstep(0.07, 0.62, _phase) if action == "cover" else 0.0
+	_absorb = _pulse(_phase, 0.0, 0.23, 0.70) if action == "cover" else 0.0
 	_breath = sin(cycle) if action == "idle" else 0.0
 	_step = sin(cycle) if action == "walk" else 0.0
 	_stride = 1.0 - cos(cycle) if action == "walk" else 0.0
@@ -132,9 +134,16 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 		crouch += 3.2 * guard_weight + 1.6 * _load
 	elif _school_move == "sunder":
 		crouch += 3.8 * _load
-	var dip := _pulse(_phase, 0.0, 0.52, 1.0) if action == "fall" else 0.0
+	# First the knees give, then the shoulder touches down. The head
+	# trails the roll and the hand opens away from the torso.
+	var dip := _pulse(_phase, 0.0, 0.32, 0.71) if action == "fall" else 0.0
+	var settle := _pulse(_phase, 0.64, 0.80, 1.0) if action == "fall" else 0.0
+	var swing := _load if stroke == "sweep" else 0.0
+	var overhead := _load if stroke == "power_strike" else 0.0
 	_hips = Vector2(1.65 * _step - 3.4 * _load + 4.7 * _drive - 3.8 * _hurt, -29)
 	_hips += Vector2(-9.0 * _down, 25.0 * _down + 5.0 * dip)
+	_hips += Vector2(-4, 3) * _absorb + Vector2(0, -2) * settle
+	_hips.y += 3.2 * swing - 2.2 * overhead
 	_hips.y += (2.1 if _rear else 0.0) * guard_weight + crouch + 3.4 * _load + 3.8 * _drive + 1.3 * _follow - 2.4 * _step * _step
 	_tilt = 0.09 + 0.07 * _step - 0.18 * _load + 0.31 * _drive + 0.08 * _follow
 	if _rear:
@@ -144,13 +153,17 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	elif _school_move == "cover":
 		_tilt -= 0.12 * guard_weight
 	_tilt -= 0.12 * _kick + 0.34 * _hurt + 1.61 * _down
+	_tilt += 0.24 * dip - 0.12 * settle - 0.16 * _absorb
+	_tilt += 0.19 * swing - 0.12 * overhead
 	_torso = _hips + Vector2(0, -19 - 0.9 * _breath + 2.0 * _hurt).rotated(_tilt)
 	_nod = 0.08 * _step + 0.13 * _load + 0.26 * _drive - 0.32 * _hurt - 1.37 * _down
+	_nod += 0.24 * dip + 0.18 * settle + 0.11 * _absorb
 	_nod += (_direction.y + 0.48) * 0.38
 	_head = _torso + Vector2(2.4, -16.8 + 0.8 * _load).rotated(_tilt * 0.73)
 	_head += Vector2(-3, 5) * _down
 	var span := Vector2(10.2 - 4.8 * _load - 2.4 * _drive - 0.94 * _stride,
 			3.5 + 2.4 * _load - 5.4 * _drive - 1.55 * _stride).rotated(_tilt)
+	span += Vector2(-4, 6) * swing + Vector2(2, -4) * overhead
 	_far = _torso - span
 	_near = _torso + span
 	_fist = _far + Vector2(14, 12) + Vector2(4, -8) * _load + Vector2(-17, 3) * _drive
@@ -159,8 +172,10 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 		_fist += Vector2(8, -9) * guard_weight
 		if stroke == "cover":
 			_fist += Vector2(-9, -10) * _load
-	if _ready_blocks > 0 or _parry > 0.0:
+	if _ready_blocks > 0 and _action != "fall":
 		_fist = _fist.lerp(_torso + Vector2(18, -4), guard_weight)
+	if _parry > 0.0:
+		_fist = _fist.lerp(Vector2(14 - 4 * _absorb, -26 + 2 * _absorb), _parry)
 	_weapon(t)
 	_cloth_motion(t, cycle)
 
@@ -221,14 +236,20 @@ func _weapon(t: float) -> void:
 	_grip = guard + (chamber - guard) * raised + (reach - guard) * extended
 	_grip.x += 6.0 * sin(lift * PI) + 10.0 * sin(cut * PI)
 	_grip += Vector2(2, 4) * _follow + Vector2(-3, -3.2) * _kick
-	_grip += Vector2(-6, -7) * _hurt + Vector2(-26, 38) * _down
+	_grip += Vector2(-6, -7) * _hurt
 	_angle = rest + (angle - rest) * raised + (cut_angle - rest) * extended
 	_angle += 0.49 * _follow - 0.27 * _kick - 0.52 * _hurt
-	_angle = lerpf(_angle, 0.13, _down)
+	# Keep the point above the floor as the wrist collapses, also
+	# for a lowered rear guard. Body and blade finish at different times.
+	_grip = _grip.lerp(Vector2(-4, -4), _down)
+	_grip += Vector2(-6, -8) * _parry + Vector2(-3, 3) * _absorb
+	_angle -= 0.53 * _parry - 0.18 * _absorb
+	_angle = lerpf(_angle, 0.045, _down)
 	_elbow = Vector2(6, -29) + Vector2(-2, -1.0) * _stride
 	_elbow += Vector2(_step * 1.8, -2.0 * _step * _step - 0.5 * _breath)
 	_elbow += (chamber - Vector2(7, -51)) * 0.68 * raised + Vector2(5, 0) * extended
 	_elbow += Vector2(4, 3.6) * sin(lift * PI) + Vector2(8.4, 6.8) * sin(cut * PI)
+	_elbow += Vector2(-4, -5) * _parry
 	_elbow.y += 2.2 * _follow - 2.2 * _kick
 	_elbow += Vector2(-6, -3) * _hurt + Vector2(-25, 30) * _down
 	var flip := Vector2(_sign_x, 1.0)
@@ -351,7 +372,7 @@ func _draw() -> void:
 	_hand(_grip, _angle)
 	if _school_move == "cover":
 		_draw_vambrace()
-	if _ready_blocks > 0 or _parry > 0.0:
+	if (_ready_blocks > 0 or _parry > 0.0) and _action != "fall":
 		_draw_cover()
 	draw_set_transform(Vector2.ZERO)
 
@@ -392,7 +413,8 @@ func _draw_vambrace() -> void:
 
 
 func _draw_cover() -> void:
-	_axes(_fist, -0.18 + 0.28 * _parry)
+	var extent := 1.0 if _ready_blocks > 0 else smoothstep(0.0, 0.4, _parry)
+	_axes(_fist, -0.18 + 0.28 * _parry, Vector2.ONE * extent)
 	var edge := PackedVector2Array([Vector2(0, -13), Vector2(8, -9),
 			Vector2(7, 5), Vector2(0, 13), Vector2(-6, 5), Vector2(-7, -9)])
 	draw_colored_polygon(edge, Color("#30475d"))
@@ -436,7 +458,13 @@ func _foot(near_side: bool) -> Vector4:
 		point += dash * (s - root) * (1.0 if out else -1.0)
 		lift = 7.6 * sin(PI * s)
 		roll += 0.25 * sin(s * TAU)
-	point += Vector2(10, -3.2 * side) * _down
+	if _action == "fall":
+		var slip := smoothstep(0.13 if near_side else 0.32, 0.84, _phase)
+		point += Vector2(13 if near_side else 7, -2.0 * side) * slip
+		lift = 3.4 * sin(PI * slip)
+	elif _action == "cover":
+		# The rear heel takes the load while the forward toe pivots.
+		roll += (0.32 if near_side else -0.10) * _absorb
 	return Vector4(point.x, point.y, lift, roll + 0.24 * _down)
 
 
@@ -456,6 +484,10 @@ func _stepping_leg(foot: Vector4, near_side: bool) -> void:
 	var hip := _hips + Vector2(4.0, 1.2) * side
 	var compression := clampf((27.0 - hip.distance_to(ankle)) / 13.0, 0.0, 1.0)
 	var knee := hip.lerp(ankle, 0.48) + Vector2(4.6 + compression * 5.2, -2.0 * compression)
+	if _action == "walk":
+		knee += Vector2(0.48, -0.29) * foot.z
+	elif _action == "windup" or _action == "strike":
+		knee += Vector2(0.43, -0.44) * foot.z
 	knee += Vector2(-4, -6.5 + 2.5 * side) * _down
 	_axes(Vector2.ZERO)
 	_line(hip, knee, 11.6, OUTLINE)
