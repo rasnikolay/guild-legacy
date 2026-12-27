@@ -441,6 +441,7 @@ func _add_row(row: Dictionary) -> void:
 	elif _picking:
 		var choose := _button(line, Rect2(558, 12, 182, 54), "В кузницу", _pick.bind(row.id))
 		choose.disabled = not row.can_forge
+		choose.tooltip_text = row.get("busy_reason", "")
 	else:
 		var quick := _button(line, Rect2(558, 12, 182, 54), "Разобрать  +%d" % int(row.metal), _quick.bind(row.id))
 		quick.disabled = not row.can_salvage
@@ -462,7 +463,9 @@ func _inspect(id: String) -> void:
 	_forge.disabled = id.is_empty() or not _rows[id].can_forge
 	_forge.tooltip_text = ""
 	if not id.is_empty() and _forge.disabled:
-		_forge.tooltip_text = "Кузница пока недоступна для этой вещи"
+		_forge.tooltip_text = _rows[id].get("busy_reason", "")
+		if _forge.tooltip_text.is_empty():
+			_forge.tooltip_text = "Кузница пока недоступна для этой вещи"
 	_details.clear()
 	if id.is_empty():
 		_details.add_text("Нет вещей по этому фильтру. Измените поиск или выберите «Все вещи».")
@@ -479,6 +482,8 @@ func _inspect(id: String) -> void:
 		_details.add_text("Закреплено\n")
 	if not row.can_salvage:
 		_details.add_text(row.reason + "\n")
+	if not str(row.get("busy_reason", "")).is_empty():
+		_details.add_text(row.busy_reason + "\n")
 	if not row.owner.is_empty():
 		var same: bool = not heroes.current.is_empty() and row.get("owner_id", "") == heroes.current.id
 		_details.add_text(("Надето на выбранном герое · " if same else "Владелец · ") + row.owner + "\n")

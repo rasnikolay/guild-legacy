@@ -328,7 +328,8 @@ func _display(notice: String = "") -> void:
 			_surface(row, marked)
 	_board.compare(_slot, count, _worn(), item, _stock, _start(), _total())
 	_compact = not _board.details.visible
-	_message(notice if not notice.is_empty() else item.get("note", ""))
+	var reason: String = item.get("busy_reason", "")
+	_message(notice if not notice.is_empty() else (item.get("note", "") if reason.is_empty() else reason))
 	_controls()
 
 
@@ -344,6 +345,8 @@ func _controls() -> void:
 	_trial.disabled = blocked or not _trial.visible
 	_pin.disabled = blocked or not item.get("can_pin", false)
 	_forge.disabled = blocked or not item.get("can_forge", false)
+	_pin.tooltip_text = item.get("busy_reason", "")
+	_forge.tooltip_text = _pin.tooltip_text
 	_more.disabled = busy or item.is_empty() or not _compact
 	_prev.visible = _total() > _items().size()
 	_next.visible = _prev.visible

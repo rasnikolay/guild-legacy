@@ -69,11 +69,15 @@ func _ready() -> void:
 	_label(_body, "Наборы вещей и умений", Rect2(582, 326, 658, 42), 21)
 	for i in 2:
 		_sets.append(_button(_body, "", Rect2(582, 382 + 62 * i, 416, 52), _apply.bind(i)))
+		_sets[i].mouse_entered.connect(_show_set.bind(i))
+		_sets[i].focus_entered.connect(_show_set.bind(i))
 		_save.append(_button(_body, "Записать сюда", Rect2(1012, 382 + 62 * i, 228, 52), _capture.bind(i)))
 	_place(_body, _exchange, Rect2(582, 518, 416, 52))
 	_exchange.fit_to_longest_item = false
 	_exchange.clip_text = true
 	_exchange.item_selected.connect(_inspect)
+	_exchange.focus_entered.connect(_show_exchange)
+	_exchange.mouse_entered.connect(_show_exchange)
 	_review = _button(_body, "Сравнить обмен", Rect2(1012, 518, 228, 52), _preview)
 	_reason = _label(_body, "", Rect2(582, 580, 658, 112), 17)
 	_panel(self, _diff, Rect2(86, 116, 1108, 448))
@@ -251,7 +255,8 @@ func _render_gear(hero: Dictionary) -> void:
 		var row: Dictionary = sets[i]
 		_sets[i].text = "Надеть  ·  " + row.name
 		_sets[i].disabled = row.key.is_empty()
-		_sets[i].tooltip_text = row.name + " " + row.reason
+		_sets[i].tooltip_text = _describe_set(row)
+		_details.text += "\n\n" + _sets[i].tooltip_text
 		_save[i].disabled = str(row.get("save_key", "")).is_empty()
 		_save[i].tooltip_text = row.get("save_reason", "")
 		if not row.reason.is_empty():
@@ -275,6 +280,26 @@ func _render_gear(hero: Dictionary) -> void:
 	_inspect(_exchange.selected)
 	if not _result.is_empty():
 		_reason.text = _result
+
+
+func _describe_set(row: Dictionary) -> String:
+	var info := PackedStringArray([row.name])
+	if row.has("items"):
+		info.append("  ·  ".join(row.items))
+	for line: String in [row.get("skills", ""), row.reason]:
+		if not line.is_empty():
+			info.append(line)
+	return "\n".join(info)
+
+
+func _show_set(index: int) -> void:
+	if not _pending and not _chosen.is_empty() and _sets[index].visible:
+		_reason.text = _sets[index].tooltip_text
+
+
+func _show_exchange() -> void:
+	if not _pending and not _chosen.is_empty():
+		_inspect(_exchange.selected)
 
 
 func _inspect(index: int) -> void:

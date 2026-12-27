@@ -152,6 +152,8 @@ func _valid_rows(rows: Variant, columns: int) -> bool:
 func _unavailable_reason() -> String:
 	if _view.is_empty():
 		return "Выберите вещь в снаряжении."
+	if not str(_view.get("reason", "")).is_empty():
+		return _view.reason
 	if not _offer.get("allowed") is bool or not _offer["allowed"]:
 		return _offer["reason"] if _has_text(_offer, "reason") else "Действие недоступно."
 	for key in ["name", "details"]:
@@ -189,6 +191,7 @@ func _buttons() -> void:
 	_back.text = "Отмена" if reviewing else "Назад"
 	_back.disabled = _state == State.CLOSING
 	_review.disabled = not browsing or not _reason.is_empty()
+	_review.tooltip_text = _reason
 	_confirm.visible = _reason.is_empty() and (reviewing or waiting)
 	_confirm.disabled = not reviewing or not _reason.is_empty()
 	_confirm.text = "Ожидание…" if waiting else _offer.get("confirm", "")
