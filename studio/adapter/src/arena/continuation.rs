@@ -80,7 +80,7 @@ impl Plan {
         Arena::from_plan(self.clone())
     }
 
-    fn checkpoint(&self, tick: u64) -> BattleCheckpoint {
+    pub(crate) fn checkpoint(&self, tick: u64) -> BattleCheckpoint {
         BattleCheckpoint {
             route: self.route,
             room: self.room,
