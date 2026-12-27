@@ -63,7 +63,7 @@ const EXPANSION: u16 = 2;
 const PRACTICE_VERSION: u16 = 3;
 const CROSSFIRE_VERSION: u16 = 4;
 
-pub const CROSSFIRE_ENABLED: bool = false;
+pub const CROSSFIRE_ENABLED: bool = true;
 pub const CROSSFIRE: Variant = Variant {
     location_id: 13,
     location: "Переправа",

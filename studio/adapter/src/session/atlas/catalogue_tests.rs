@@ -84,7 +84,7 @@ fn карта_должна_разделять_рекорды_скорости_и
     s = win(send(&s, 3, 0, false), 80);
     let screen = view(&s, "map").unwrap();
     let rows = screen["routes"].as_array().unwrap();
-    assert_eq!(rows.len(), 10);
+    assert_eq!(rows.len(), 11);
     assert_eq!(rows[3]["start_speed"], 2);
     assert_eq!(rows[5]["start_speed"], 1);
     assert!(rows[5]["unlocked"].as_bool().unwrap());
@@ -635,5 +635,45 @@ mod support {
         let s = ready();
         assert!(s.apply(s.revision, result(&s, true, 4)).is_err());
         assert_eq!(copy(&s), s);
+    }
+}
+
+mod crossfire {
+    use super::*;
+    fn ready() -> State {
+        let s = win(send(&start(), 0, 0, false), 30);
+        win(send(&s, 1, 0, false), 30)
+    }
+    #[test]
+    fn прогноз_должен_совпасть_с_доступом_и_версией_назначения() {
+        let closed = view(&start(), "p").unwrap();
+        assert_eq!(closed["routes"][10]["key"], "");
+        let s = ready();
+        let map = view(&s, "p").unwrap();
+        let row = &map["routes"][10];
+        assert_eq!(row["condition"], "crossfire");
+        assert_eq!(row["grant_version"], 4);
+        let opening = &row["openings"][0]["opening"];
+        assert_eq!(opening[0]["risk"]["back"], 3);
+        assert_eq!(opening[2]["risk"]["heavy"], 5);
+        let mut active = copy(&send(&s, 7, 0, false));
+        assert_eq!(room::open(&active).unwrap().view()["rules_version"], 6);
+        active.trails.rules = guild_systems::room::Rules::Scenario;
+        assert!(active.validate().is_err());
+    }
+    #[test]
+    fn отказ_должен_сохранить_позицию_и_единственную_выдачу() {
+        let mut s = send(&ready(), 7, 0, true);
+        for _ in 0..2 {
+            s = step(&s, report(&s, true, 30));
+        }
+        let cmd = report(&s, true, 30);
+        let draft = step(&s, cmd.clone());
+        let before = copy(&s);
+        recover_write(&mut s, &draft, before);
+        let saved = copy(&step(&s, cmd.clone()));
+        assert_eq!(saved, draft);
+        assert_eq!(saved.trails.completed(7, 0), Some(1));
+        assert!(saved.apply(saved.revision, cmd).is_err());
     }
 }
