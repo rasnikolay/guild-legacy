@@ -1,6 +1,6 @@
 //! За доступность выбранных ячеек отвечает кампания. При отправке их значения
 //! фиксируются за героем на весь зал, включая перезаход в середине замаха.
-use super::{Move, Snapshot, Stats, Target, Uses, Value};
+use super::{Stats, Target, Uses, Value};
 use guild_systems::{ids::HeroId, loadouts::skills as loadout};
 use serde::{Deserialize, Serialize};
 
@@ -79,20 +79,6 @@ impl Build {
         stats.basic(alive, shielded).saturating_add(u32::from(
             alive >= 2 && self.passive == Some(Passive::Momentum),
         ))
-    }
-
-    pub(super) fn secondary_attack(self, state: &Snapshot, tick: u64) -> Option<(Move, Vec<u32>)> {
-        if tick < state.secondary_until {
-            return None;
-        }
-        let primary = state.selected;
-        match self.secondary? {
-            Secondary::Sweep => {
-                let other = state.alive().find(|f| f.base.id != primary)?;
-                Some((Move::Sweep, vec![primary, other.base.id]))
-            }
-            Secondary::BraceHit => Some((Move::BraceHit, vec![primary])),
-        }
     }
 }
 

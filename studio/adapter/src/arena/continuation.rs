@@ -157,19 +157,7 @@ impl Arena {
 
     pub fn report(&self) -> Option<BattleReport> {
         let (won, steps) = self.result()?;
-        let s = &self.visible;
-        Some(BattleReport {
-            hero_id: self.plan.build.map_or(FOUNDER, |b| b.hero_id),
-            brace_blocked: s.brace_blocked,
-            won,
-            steps,
-            hero_hp: s.hero.hp,
-            damage_taken: s.hero_max - s.hero.hp,
-            blocked: s.blocked,
-            interrupted: s.interrupted,
-            useful: s.useful,
-            mastery: s.useful.mastery(),
-        })
+        Some(self.visible.heroes[0].report(won, steps))
     }
 
     pub(super) fn run(&mut self, ticks: u64, mut events: Option<&mut Vec<Value>>) -> u64 {

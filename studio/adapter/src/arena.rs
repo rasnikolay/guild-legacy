@@ -21,6 +21,9 @@ pub use groups::GROUP_RULES;
 mod skills;
 pub use skills::{BUILD_RULES, Branch, Build, Passive, Secondary};
 use skills::{Brace, SECONDARY_TICKS, useful_change};
+mod member;
+use member::Member;
+mod resolution;
 mod timeline;
 use timeline::{Action, Clock, HERO, Move};
 
@@ -71,27 +74,18 @@ struct Foe {
 
 #[derive(Clone)]
 struct Snapshot {
-    hero: Target,
-    hero_max: u32,
+    heroes: Vec<Member>,
     targets: Vec<Foe>,
-    selected: u32,
-    cooldown_until: u64,
-    secondary_until: u64,
-    brace: Brace,
-    brace_blocked: u32,
     result: Option<(bool, u64)>,
-    useful: Uses,
-    blocked: u32,
-    interrupted: u32,
 }
 
 struct Combat {
-    stats: Stats,
+    stats: Vec<Stats>,
     state: Snapshot,
     clocks: Vec<Clock>,
     next_id: u64,
     varied: bool,
-    build: Option<Build>,
+    party: bool,
 }
 
 impl Arena {
@@ -134,13 +128,7 @@ impl Arena {
     }
 
     fn from_setup(plan: Plan, setup: Setup, shield: u32) -> Result<Self, String> {
-        let stats = plan.stats.clone();
-        let hero_max = stats
-            .start_hp(setup.hero_hp)
-            .saturating_add(plan.build.map_or(0, Build::health_bonus));
-        if hero_max == 0 || stats.attack() == 0 {
-            return Err("Недопустимые параметры героя.".into());
-        }
+        let mut hero = Member::new(HERO, 0, &plan.stats, plan.build, setup.hero_hp)?;
         let mut targets = Vec::<Foe>::new();
         for base in setup.enemies {
             if base.id == HERO
@@ -159,24 +147,12 @@ impl Arena {
                 max_shield: shield,
             });
         }
-        let mut visible = Snapshot {
-            hero: Target {
-                hp: hero_max,
-                shield: 0,
-            },
-            hero_max,
+        hero.selected = hero.priority(&targets).ok_or("Нет живых целей.")?;
+        let visible = Snapshot {
+            heroes: vec![hero],
             targets,
-            selected: HERO,
-            cooldown_until: 0,
-            secondary_until: 0,
-            brace: Brace::default(),
-            brace_blocked: 0,
             result: None,
-            useful: Uses::default(),
-            blocked: 0,
-            interrupted: 0,
         };
-        visible.selected = visible.priority().ok_or("Нет живых целей.")?;
         let varied = matches!(plan.rules_version, GROUP_RULES | BUILD_RULES);
         let mut clocks: Vec<_> = visible
             .targets
@@ -186,12 +162,12 @@ impl Arena {
             .collect();
         clocks.push(Clock::new(HERO, RECOVERY_TICKS));
         let combat = Combat {
-            stats,
+            stats: vec![plan.stats.clone()],
             state: visible.clone(),
             clocks,
             next_id: 1,
             varied,
-            build: plan.build,
+            party: false,
         };
         Ok(Self {
             preview: None,
@@ -207,15 +183,16 @@ impl Arena {
     }
 
     pub fn useful_actions(&self) -> Uses {
-        self.visible.useful
+        self.visible.heroes[0].useful
     }
 
     pub fn view(&self) -> Value {
-        let state = &self.visible;
+        let state = &self.visible.heroes[0];
         let result = self.result();
         let tick = self.tick();
         let remaining = state.cooldown_until.saturating_sub(tick);
-        let targets = state
+        let targets = self
+            .visible
             .targets
             .iter()
             .map(|e| {
@@ -267,7 +244,7 @@ impl Arena {
     }
 
     pub fn strike_selected(&mut self) -> bool {
-        self.strike(self.preview.unwrap_or(self.visible.selected))
+        self.strike(self.preview.unwrap_or(self.visible.heroes[0].selected))
     }
 
     pub fn set_auto(&mut self, _enabled: bool) -> bool {
@@ -283,201 +260,6 @@ impl Arena {
         let mut view = self.view();
         view["events"] = Value::Array(events);
         Ok(view)
-    }
-}
-
-impl Snapshot {
-    fn alive(&self) -> impl Iterator<Item = &Foe> {
-        self.targets.iter().filter(|e| e.health.hp > 0)
-    }
-
-    fn standing(&self, actor: u32) -> bool {
-        if actor == HERO {
-            self.hero.hp > 0
-        } else {
-            self.alive().any(|e| e.base.id == actor)
-        }
-    }
-
-    fn priority(&self) -> Option<u32> {
-        self.alive()
-            .min_by_key(|e| (std::cmp::Reverse(e.base.damage), e.health.hp, e.base.id))
-            .map(|e| e.base.id)
-    }
-}
-
-impl Combat {
-    fn begin(&mut self, tick: u64, events: &mut Vec<Value>) {
-        for clock in &mut self.clocks {
-            if !clock.ready(tick) || !self.state.standing(clock.actor) {
-                continue;
-            }
-            let (skill, victims) = if clock.actor != HERO {
-                (Move::Counter, vec![HERO])
-            } else if tick >= self.state.cooldown_until {
-                self.state.cooldown_until = tick + COOLDOWN_TICKS;
-                let mut ids = vec![self.state.selected];
-                ids.extend(
-                    self.state
-                        .alive()
-                        .map(|e| e.base.id)
-                        .filter(|id| *id != self.state.selected),
-                );
-                (Move::Power, ids)
-            } else if let Some(attack) = self
-                .build
-                .and_then(|b| b.secondary_attack(&self.state, tick))
-            {
-                self.state.secondary_until = tick + SECONDARY_TICKS;
-                attack
-            } else {
-                (Move::Basic, vec![self.state.selected])
-            };
-            events.push(clock.start(tick, self.next_id, skill, victims));
-            self.next_id += 1;
-        }
-    }
-
-    fn resolve(&mut self, due: &[Action], events: &mut Vec<Value>) {
-        let alive = self.state.alive().count();
-        // При перекрытии контратак герой прикрывается от первого удара сильнее единицы.
-        let mut guard = due.iter().filter(|a| a.skill == Move::Counter).count() > 1;
-        for action in due {
-            let mut useful = false;
-            let ordinary = if action.actor == HERO && action.skill != Move::Power {
-                let primary = self
-                    .state
-                    .alive()
-                    .find(|f| f.base.id == action.victims[0])
-                    .expect("основная цель замаха");
-                let shielded = primary.health.shield > 0;
-                match self.build {
-                    Some(build) => build.damage(&self.stats, alive, shielded),
-                    None => self.stats.basic(alive, shielded),
-                }
-            } else {
-                0
-            };
-            for (index, &victim) in action.victims.iter().enumerate() {
-                let mut event = action.event("contact", victim);
-                let enemy = if victim == HERO { action.actor } else { victim };
-                let foe = self
-                    .state
-                    .targets
-                    .iter_mut()
-                    .find(|e| e.base.id == enemy)
-                    .expect("участник зафиксирован в начале замаха");
-                let before = foe.health;
-                let hit = match action.skill {
-                    Move::Counter => {
-                        let brace = self.state.brace.absorb(
-                            if self.state.hero.hp == 0 {
-                                0
-                            } else {
-                                foe.base.damage
-                            },
-                            &mut self.state.useful,
-                            &mut event,
-                        );
-                        self.state.brace_blocked += brace;
-                        let automatic = u32::from(guard && foe.base.damage - brace > 1);
-                        guard &= automatic == 0;
-                        let blocked = brace + automatic;
-                        self.state.blocked += blocked;
-                        event["blocked"] = blocked.into();
-                        self.state.hero.hit(foe.base.damage - blocked)
-                    }
-                    Move::Basic | Move::BraceHit => foe.health.hit(ordinary),
-                    Move::Sweep => {
-                        let full = index == 0
-                            || self
-                                .build
-                                .is_some_and(|b| b.branch == Some(Branch::Assault));
-                        foe.health.hit(if full { ordinary } else { ordinary / 2 })
-                    }
-                    Move::Power => foe.health.hit(self.stats.attack().saturating_mul(2)),
-                };
-                event["damage"] = hit.hp_loss.into();
-                event["hp"] = hit.remaining.hp.into();
-                event["shield_loss"] = hit.shield_loss.into();
-                event["shield"] = hit.remaining.shield.into();
-                useful |= action.actor == HERO && useful_change(before, hit.remaining);
-                events.push(event);
-            }
-            if action.skill == Move::BraceHit {
-                self.state.brace.start(
-                    action.id,
-                    self.build
-                        .is_some_and(|b| b.branch == Some(Branch::Defense)),
-                    useful,
-                );
-            }
-            if useful {
-                match action.skill {
-                    Move::Basic => self.state.useful.basic += 1,
-                    Move::Power => self.state.useful.power_strike += 1,
-                    Move::Sweep => self.state.useful.sweep += 1,
-                    Move::BraceHit => self.state.useful.brace_hit += 1,
-                    Move::Counter => {}
-                }
-            }
-        }
-    }
-
-    fn advance(&mut self, step: &mut Step<'_>) -> Vec<Value> {
-        let tick = step.tick.0;
-        let mut events = Vec::new();
-        let due: Vec<_> = self
-            .clocks
-            .iter_mut()
-            .filter_map(|c| {
-                let action = c.take_due(tick)?;
-                if self.varied && c.actor != HERO {
-                    // Один выбор на состоявшийся контакт врага в порядке расстановки.
-                    c.delay_recovery(u64::from(step.draw() % 5));
-                }
-                Some(action)
-            })
-            .collect();
-        if !due.is_empty() {
-            self.resolve(&due, &mut events);
-            let priority = self.state.priority();
-            let finished = self.state.hero.hp == 0 || priority.is_none();
-            for clock in &mut self.clocks {
-                let reason = if !self.state.standing(clock.actor) {
-                    "death"
-                } else if finished {
-                    "finished"
-                } else if due.iter().any(|a| {
-                    a.actor == HERO
-                        && a.victims.contains(&clock.actor)
-                        && (a.skill == Move::Power || self.state.hero.hp <= self.state.hero_max / 2)
-                }) {
-                    "stagger"
-                } else {
-                    continue;
-                };
-                if let Some(event) = clock.interrupt(tick, reason) {
-                    self.state.interrupted += u32::from(reason == "stagger");
-                    events.push(event);
-                }
-            }
-            if finished {
-                let won = self.state.hero.hp > 0;
-                self.state.result = Some((won, tick + 1));
-                events
-                    .push(json!({"kind":"finished", "outcome":if won {"victory"} else {"defeat"}}));
-                return events;
-            }
-            if let Some(id) = priority
-                && self.state.selected != id
-            {
-                self.state.selected = id;
-                events.push(json!({"kind":"selected", "target_id":id}));
-            }
-        }
-        self.begin(tick, &mut events);
-        events
     }
 }
 

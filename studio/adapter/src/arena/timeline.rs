@@ -33,7 +33,7 @@ impl Action {
         json!({
             "kind":kind, "attack":attack, "action_id":self.id,
             "actor_id":self.actor, "victim_id":victim,
-            "target_id":if self.actor == HERO { victim } else { self.actor },
+            "target_id":if self.skill == Move::Counter { self.actor } else { victim },
             "contact_tick":self.contact,
         })
     }
@@ -86,6 +86,10 @@ impl Clock {
         let event = action.windup("started");
         self.pending = Some(action);
         event
+    }
+
+    pub fn pending(&self) -> Option<&Action> {
+        self.pending.as_ref()
     }
 
     pub fn windup(&self) -> Option<Value> {

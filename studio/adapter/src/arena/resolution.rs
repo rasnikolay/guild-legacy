@@ -1,0 +1,207 @@
+//! Фиксируем уже готовые действия до нанесения урона. Внутри шага порядок
+//! расстановки определяет, кому засчитывается фактически снятое здоровье.
+use super::*;
+use guild_systems::stats::Contact;
+
+fn hit_event(hit: Contact, mut event: Value, events: &mut Vec<Value>) {
+    event["damage"] = hit.hp_loss.into();
+    event["hp"] = hit.remaining.hp.into();
+    event["shield_loss"] = hit.shield_loss.into();
+    event["shield"] = hit.remaining.shield.into();
+    events.push(event);
+}
+
+impl Snapshot {
+    pub(super) fn alive(&self) -> impl Iterator<Item = &Foe> {
+        self.targets.iter().filter(|e| e.health.hp > 0)
+    }
+
+    fn hero_index(&self, actor: u32) -> Option<usize> {
+        self.heroes.iter().position(|h| h.actor == actor)
+    }
+
+    fn standing(&self, actor: u32) -> bool {
+        if let Some(index) = self.hero_index(actor) {
+            self.heroes[index].hero.hp > 0
+        } else {
+            self.alive().any(|e| e.base.id == actor)
+        }
+    }
+
+    fn front(&self) -> Option<u32> {
+        self.heroes.iter().find(|h| h.hero.hp > 0).map(|h| h.actor)
+    }
+}
+
+impl Combat {
+    fn begin(&mut self, tick: u64, events: &mut Vec<Value>) {
+        for clock in &mut self.clocks {
+            if !clock.ready(tick) || !self.state.standing(clock.actor) {
+                continue;
+            }
+            let (skill, victims) = if let Some(index) = self.state.hero_index(clock.actor) {
+                self.state.heroes[index].prepare(&self.state.targets, tick)
+            } else {
+                (
+                    Move::Counter,
+                    vec![self.state.front().expect("встреча продолжается")],
+                )
+            };
+            events.push(clock.start(tick, self.next_id, skill, victims));
+            self.next_id += 1;
+        }
+    }
+
+    fn resolve(&mut self, due: &[Action], events: &mut Vec<Value>) {
+        let live: Vec<_> = self.state.alive().map(|e| e.base.id).collect();
+        let mut guards = [false; 3];
+        for (index, h) in self.state.heroes.iter().enumerate() {
+            guards[index] = due
+                .iter()
+                .filter(|a| a.skill == Move::Counter && a.victims[0] == h.actor)
+                .count()
+                > 1;
+        }
+        for action in due {
+            if action.skill == Move::Counter {
+                let victim = action.victims[0];
+                let index = self.state.hero_index(victim).expect("зафиксированная цель");
+                let damage = self
+                    .state
+                    .targets
+                    .iter()
+                    .find(|f| f.base.id == action.actor)
+                    .unwrap()
+                    .base
+                    .damage;
+                let mut event = action.event("contact", victim);
+                let hit = self.state.heroes[index].receive(damage, &mut guards[index], &mut event);
+                hit_event(hit, event, events);
+                continue;
+            }
+            let index = self
+                .state
+                .hero_index(action.actor)
+                .expect("участник замаха");
+            let hero = &mut self.state.heroes[index];
+            let stats = &self.stats[index];
+            let primary = self
+                .state
+                .targets
+                .iter()
+                .find(|e| e.base.id == action.victims[0])
+                .expect("цель замаха");
+            let shielded = primary.health.shield > 0;
+            let ordinary = match hero.build {
+                Some(build) => build.damage(stats, live.len(), shielded),
+                None => stats.basic(live.len(), shielded),
+            };
+            let mut useful = false;
+            for (position, &victim) in action.victims.iter().enumerate() {
+                if !live.contains(&victim) {
+                    continue;
+                }
+                let foe = self
+                    .state
+                    .targets
+                    .iter_mut()
+                    .find(|f| f.base.id == victim)
+                    .unwrap();
+                let damage = match action.skill {
+                    Move::Power => stats.attack().saturating_mul(2),
+                    Move::Sweep
+                        if position != 0
+                            && !hero
+                                .build
+                                .is_some_and(|b| b.branch == Some(Branch::Assault)) =>
+                    {
+                        ordinary / 2
+                    }
+                    _ => ordinary,
+                };
+                let before = foe.health;
+                let hit = foe.health.hit(damage);
+                useful |= useful_change(before, hit.remaining);
+                hit_event(hit, action.event("contact", victim), events);
+            }
+            hero.credit(action, useful);
+        }
+    }
+
+    fn cancel(&mut self, tick: u64, due: &[Action], finished: bool, events: &mut Vec<Value>) {
+        for clock in &mut self.clocks {
+            let Some(pending) = clock.pending() else {
+                continue;
+            };
+            let interrupter = due.iter().find_map(|action| {
+                let index = self.state.hero_index(action.actor)?;
+                let h = &self.state.heroes[index];
+                (action.victims.contains(&clock.actor)
+                    && (action.skill == Move::Power || h.hero.hp <= h.hero_max / 2))
+                    .then_some(index)
+            });
+            let reason = if !self.state.standing(clock.actor) {
+                "death"
+            } else if finished {
+                "finished"
+            } else if !pending.victims.iter().any(|id| self.state.standing(*id)) {
+                "target_unavailable"
+            } else if let Some(index) = interrupter {
+                self.state.heroes[index].interrupted += 1;
+                "stagger"
+            } else {
+                continue;
+            };
+            if let Some(event) = clock.interrupt(tick, reason) {
+                events.push(event);
+            }
+        }
+    }
+
+    pub(super) fn advance(&mut self, step: &mut Step<'_>) -> Vec<Value> {
+        let tick = step.tick.0;
+        let mut events = Vec::new();
+        let due: Vec<_> = self
+            .clocks
+            .iter_mut()
+            .filter_map(|c| {
+                let action = c.take_due(tick)?;
+                if self.varied && action.skill == Move::Counter {
+                    c.delay_recovery(u64::from(step.draw() % 5));
+                }
+                Some(action)
+            })
+            .collect();
+        if !due.is_empty() {
+            self.resolve(&due, &mut events);
+            let standing = self.state.front().is_some();
+            let finished = !standing || self.state.alive().next().is_none();
+            self.cancel(tick, &due, finished, &mut events);
+            if finished {
+                self.state.result = Some((standing, tick + 1));
+                events.push(
+                    json!({"kind":"finished","outcome":if standing {"victory"} else {"defeat"}}),
+                );
+                return events;
+            }
+            for hero in &mut self.state.heroes {
+                if hero.hero.hp == 0 {
+                    continue;
+                }
+                let id = hero
+                    .priority(&self.state.targets)
+                    .expect("встреча продолжается");
+                if hero.selected != id {
+                    hero.selected = id;
+                    let mut event = json!({"kind":"selected","target_id":id});
+                    if self.party {
+                        event["actor_id"] = hero.actor.into();
+                    }
+                    events.push(event);
+                }
+            }
+        }
+        self.begin(tick, &mut events);
+        events
+    }
+}
