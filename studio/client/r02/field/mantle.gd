@@ -1,6 +1,11 @@
 extends RefCounted
 
 # Local +X points away from the head. All parts stay behind the shell.
+const FANS := [
+	preload("res://r02/field/beast/crest_arch.svg"),
+	preload("res://r02/field/beast/crest_slate.svg"),
+	preload("res://r02/field/beast/crest_briar.svg"),
+]
 const INK := Color("#121a28")
 const SALT := Color("#b5f6e5")
 const BRASS := Color("#fbad52")
@@ -9,11 +14,16 @@ const CHALK := Color("#fff2cd")
 
 static func paint(canvas: Node2D, scene_id: int, anchor: Vector2, axis: Vector2,
 		open: float, fold: float, large: bool) -> void:
-	if scene_id < 3 or fold >= 0.96:
+	if scene_id < 0 or fold >= 0.96:
 		return
 	var scale_factor := (1.0 if large else 0.83) * (1.0 - fold)
 	canvas.draw_set_transform(anchor, (-axis).angle(), Vector2.ONE * scale_factor)
 	match scene_id:
+		0, 1, 2:
+			# One opaque silhouette behind the carapace. No flash or
+			# independent timer that could be mistaken for an attack.
+			var tip := (42.0 if large else 39.0) + 3.0 * open
+			canvas.draw_texture_rect(FANS[scene_id], Rect2(0, -24, tip, 48), false)
 		3: _crystals(canvas, open, large)
 		4: _coils(canvas, open, large)
 		5: _horns(canvas, open, large)

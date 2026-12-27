@@ -131,10 +131,9 @@ func _draw() -> void:
 	back += _across * (0.65 * m.breath - 1.8 * m.lag)
 	back += Vector2.UP * (0.6 * m.breath - 2.3 * m.gather + 1.3 * m.lag)
 	var tilt := 0.065 * m.breath + 0.13 * m.lag - 0.19 * m.recoil
-	if habitat >= 3:
-		Mantle.paint(self, habitat, back, axis, m.gather - 0.5 * m.reach, m.fold, crested)
-	elif crested:
+	if crested and habitat < 3:
 		_ridge(back, axis, m)
+	Mantle.paint(self, habitat, back, axis, m.gather - 0.5 * m.reach, m.fold, crested)
 	_plate(BACK, back, Vector2(40, 45) * (1.0 + 0.024 * m.breath), angle + tilt)
 
 	var head := m.chest + axis * (11.2 + 0.55 * m.reach - 1.6 * m.recoil)
