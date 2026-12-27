@@ -22,6 +22,8 @@ pub mod repeat;
 pub mod roster;
 pub mod salvage;
 pub mod settlement;
+pub use loadouts::skills;
+mod skill_bridge;
 mod sort_bridge;
 pub mod sorting;
 pub mod stats;

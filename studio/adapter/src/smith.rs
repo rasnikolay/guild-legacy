@@ -242,6 +242,7 @@ mod tests {
             revision: 41,
             treasury: Treasury::from_validated(Amount { gold, metal }, 1),
             progress: Default::default(),
+            skills: Default::default(),
             sort_rules: Default::default(),
             sort_history: Default::default(),
             loadouts: vec![

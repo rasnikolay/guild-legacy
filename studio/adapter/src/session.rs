@@ -19,6 +19,7 @@ mod automatic;
 mod bag;
 mod outfits;
 mod profiles;
+mod skills;
 mod views;
 
 const STALE: &str = "Экран изменился. Откройте действие ещё раз.";
@@ -78,6 +79,9 @@ enum Request {
     },
     Journal,
     Progress,
+    SkillPreview {
+        key: String,
+    },
     Trial {
         key: Option<String>,
     },
@@ -148,6 +152,7 @@ pub struct Session {
     bag_offer: Option<(String, guild_systems::salvage::Review)>,
     outfit_offer: Option<(String, guild_systems::loadouts::Plan)>,
     sort_offer: Option<(String, guild_systems::sorting::automatic::Change)>,
+    skill_offer: Option<(String, guild_systems::skills::Plan)>,
     forge_from_bag: bool,
     arena: Option<Arena>,
 }
@@ -168,6 +173,7 @@ impl Session {
             offers: Vec::new(),
             bag_offer: None,
             sort_offer: None,
+            skill_offer: None,
             outfit_offer: None,
             forge_from_bag: false,
             arena: None,
@@ -259,6 +265,8 @@ impl Session {
                 Ok(self.reply("journal", book::view(&self.state)))
             }
             Progress => self.development(""),
+            SkillPreview { key } if self.page == Page::Progress => self.skill_preview(key),
+            Confirm { key } if self.page == Page::Progress => self.confirm_skill(key),
             Trial { key } => {
                 let id = key.as_deref().map(|k| self.item_key(k)).transpose()?;
                 let view = trial::view(&self.state, id)?;
@@ -387,13 +395,18 @@ impl Session {
                 self.start_room()
             }
             Finish { key } if self.page == Page::Fight && key == self.prefix => {
-                let (won, steps) = self
+                let report = self
                     .arena
                     .as_ref()
-                    .and_then(Arena::result)
+                    .and_then(Arena::report)
                     .ok_or("Встреча ещё идёт.")?;
                 let point = self.state.active.ok_or(STALE)?;
-                self.commit(Command::Finish { point, won, steps })?;
+                self.commit(Command::Report {
+                    point,
+                    won: report.won,
+                    steps: report.steps,
+                    uses: report.useful.counts(),
+                })?;
                 if self.state.active.is_some() {
                     self.start_room()
                 } else {
@@ -415,6 +428,7 @@ impl Session {
         self.page = page;
         self.bag_offer = None;
         self.sort_offer = None;
+        self.skill_offer = None;
         self.outfit_offer = None;
         self.profiles.clear();
         self.gear_focus = None;
@@ -507,6 +521,7 @@ impl Session {
     fn development(&mut self, message: &str) -> Result<Value, String> {
         self.open_page(Page::Progress)?;
         let mut view = progress::view(&self.state, &self.prefix);
+        self.add_skills(&mut view)?;
         view["message"] = message.into();
         Ok(self.reply("progress", view))
     }

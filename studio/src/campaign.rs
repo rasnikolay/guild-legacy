@@ -46,6 +46,7 @@ pub struct State {
     pub treasury: Treasury,
     pub progress: PersonalProgress,
     pub inventory: Inventory,
+    pub skills: crate::skills::Book,
     pub sort_rules: crate::sorting::Rules,
     pub sort_history: crate::sorting::History,
     pub loadouts: Vec<Loadouts>,
@@ -65,6 +66,13 @@ pub enum Command {
     Salvage(Box<crate::salvage::Review>),
     Loadout(Box<loadouts::Plan>),
     Sorting(Box<crate::sorting::automatic::Change>),
+    Skill(Box<crate::skills::Plan>),
+    Report {
+        point: Checkpoint,
+        won: bool,
+        steps: u64,
+        uses: [u32; 4],
+    },
     SetDefaults(Defaults),
     SetPlayback(Playback),
     Begin,
@@ -126,6 +134,7 @@ impl State {
             revision: 1,
             treasury: Treasury::default(),
             progress: PersonalProgress::default(),
+            skills: Default::default(),
             sort_rules: Default::default(),
             sort_history: Default::default(),
             loadouts: vec![
@@ -194,6 +203,16 @@ impl State {
             return Err("Снаряжение должно принадлежать основателю");
         }
         loadouts::validate_all(&self.loadouts, &self.inventory)?;
+        self.skills
+            .validate(&self.loadouts, self.progress.level())?;
+        let completed = self
+            .active
+            .filter(|point| point.encounter > 1)
+            .map(|point| (point.attempt, point.encounter - 1))
+            .or_else(|| self.last.map(|end| (end.attempt, end.encounter)));
+        if self.skills.record(FOUNDER).last > completed {
+            return Err("Владение относится к незавершённой встрече.");
+        }
         let closed = self.last.map_or(0, |result| result.attempt);
         let wins = self.treasury.wins();
         let (earned, required) = self
@@ -330,6 +349,26 @@ impl State {
                 }
             }
             Command::Salvage(review) => review.apply(&mut next).map_err(Error::Forge)?,
+            Command::Skill(plan) => plan.apply(&mut next).map_err(Error::Invalid)?,
+            Command::Report {
+                point,
+                won,
+                steps,
+                uses,
+            } => {
+                if next.active != Some(point) {
+                    return Err(Error::StaleResult);
+                }
+                let selection = next.loadouts[0].selection();
+                if !next
+                    .skills
+                    .credit(FOUNDER, point.attempt, point.encounter, uses, selection)
+                    .map_err(Error::Invalid)?
+                {
+                    return Err(Error::StaleResult);
+                }
+                next.finish(point, won, steps, catalogue)?;
+            }
             Command::Sorting(change) => {
                 if !change.apply(&mut next).map_err(Error::Invalid)? {
                     return Ok(None);

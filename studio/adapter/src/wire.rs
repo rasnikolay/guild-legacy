@@ -17,6 +17,7 @@ use std::num::NonZeroU128;
 
 mod grants;
 mod journal;
+mod skills;
 mod sorting;
 use guild_systems::grants::{CURRENT, Catalogue};
 pub(crate) mod outfits;
@@ -74,6 +75,7 @@ pub fn migrate(snapshot: &Snapshot) -> Result<State, String> {
         revision: snapshot.revision(),
         treasury: Treasury::from_validated_v3(route.gold()).map_err(|_| "Ошибка переноса казны")?,
         progress: PersonalProgress::from_legacy(founder.total_experience()),
+        skills: Default::default(),
         sort_rules: Default::default(),
         sort_history: Default::default(),
         loadouts: outfits::restore(Vec::new(), &inventory)?,
@@ -159,6 +161,12 @@ struct Body {
         deserialize_with = "sorting::present"
     )]
     sorting: Option<sorting::SavedSort>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "skills::present"
+    )]
+    skills: Option<skills::SavedBook>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -485,6 +493,7 @@ impl Body {
             run_tempo: state.trails.playback.map(SavedRun::from),
             grants: Some(grants::SavedHistory::capture(&state.trails.history)),
             sorting: sorting::capture(state.sort_rules, &state.sort_history)?,
+            skills: skills::capture(&state.skills, &state.loadouts),
             loadouts: if outfits::implicit(state) {
                 Vec::new()
             } else {
@@ -524,6 +533,7 @@ impl Body {
             treasury: Treasury::from_validated(Amount { gold, metal }, wins),
             progress: PersonalProgress::restore(xp, choice.map(|c| c.0))
                 .map_err(|_| "Некорректные данные развития")?,
+            skills: Default::default(),
             sort_rules: Default::default(),
             sort_history: Default::default(),
             loadouts: outfits::restore(self.loadouts, &inventory)?,
@@ -544,6 +554,7 @@ impl Body {
                 None => None,
             },
         };
+        state.skills = skills::restore(self.skills, &mut state.loadouts, &state.inventory)?;
         (state.sort_rules, state.sort_history) = sorting::restore(
             self.sorting,
             &state.inventory,
@@ -608,7 +619,9 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     match (envelope.format, envelope.body.grants.is_some()) {
-        (4, false) if envelope.body.sorting.is_none() => envelope.body.restore_in(CURRENT),
+        (4, false) if envelope.body.sorting.is_none() && envelope.body.skills.is_none() => {
+            envelope.body.restore_in(CURRENT)
+        }
         (FORMAT, true) => envelope.body.restore_in(catalogue),
         _ => Err(INVALID.into()),
     }
