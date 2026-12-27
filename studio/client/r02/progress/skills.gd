@@ -6,9 +6,11 @@ signal closed()
 
 const HeroPicker := preload("res://r02/hero_picker.gd")
 const Marks := preload("res://r02/insignia/marks.gd")
-const ORDER := ["training", "guild_drill", "sweep", "brace_hit", "momentum", "vigor", "assault", "defense"]
-const GROUPS := ["Гильдия     •     Тренировка → Учения", "Второй приём     •     после тренировки",
-	"Пассивное умение     •     после тренировки", "Ветвь     •     учения, уровень 5 и владение 12"]
+const ORDER := ["training", "guild_drill", "watch", "breach", "sweep", "brace_hit", "cover", "sunder",
+	"momentum", "vigor", "formation_guard", "focus", "assault", "defense", "warden", "breaker"]
+const CATEGORIES := ["guild", "secondary", "passive", "branch"]
+const GROUPS := ["Гильдия", "Приём", "Пассивное", "Ветвь"]
+const BRANCHES := {"sweep":"Натиск", "brace_hit":"Оборона", "cover":"Страж", "sunder":"Пробойник"}
 const GOLD := Color("#ffda99")
 const PALE := Color("#cee2e7")
 
@@ -21,7 +23,11 @@ var _offer := {}
 var _pending := false
 var _balance: Label
 var _mastery: Label
-var _research: Label
+var _tabs: Array[Button] = []
+var _arrows: Array[Button] = []
+var _comparisons: Array[RichTextLabel] = []
+var _groups := {}
+var _category := 0
 var _detail := RichTextLabel.new()
 var _notice: Label
 var _preview: Button
@@ -45,22 +51,34 @@ func _ready() -> void:
 	heroes.requested.connect(_send)
 	_balance = _label("", Rect2(588, 20, 408, 44), 18, PALE)
 	_back = _button("К развитию   Esc", Rect2(1000, 18, 240, 48), leave)
-	for row in GROUPS.size():
-		var top := 84 + 108 * row
-		_label(GROUPS[row], Rect2(40, top, 568, 34), 18, GOLD)
-		for column in 2:
-			var index := row * 2 + column
-			var button := _button("", Rect2(40 + column * 288, top + 38, 278, 58), _select.bind(ORDER[index]))
-			button.toggle_mode = true
-			button.add_theme_font_size_override("font_size", 17)
-			var mark := TextureRect.new()
-			button.add_child(mark)
-			mark.position = Vector2(9, 9)
-			mark.size = Vector2(40, 40)
-			_marks.append(mark)
-			_choices.append(button)
-	_research = _label("", Rect2(40, 516, 568, 28), 16, GOLD)
-	_mastery = _label("", Rect2(40, 548, 568, 76), 16, PALE)
+	_arrows.append(_button("‹", Rect2(40, 84, 40, 46), _turn.bind(-1)))
+	_arrows.append(_button("›", Rect2(574, 84, 40, 46), _turn.bind(1)))
+	for i in GROUPS.size():
+		var tab := _button(GROUPS[i], Rect2(85 + i * 122, 84, 118, 46), _open.bind(i))
+		tab.toggle_mode = true
+		tab.add_theme_font_size_override("font_size", 16)
+		_tabs.append(tab)
+	for i in 4:
+		var button := _button("", Rect2(40 + i % 2 * 290, 142 + (i >> 1) * 66, 284, 58), _choose.bind(i))
+		button.toggle_mode = true
+		button.add_theme_font_size_override("font_size", 17)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.clip_text = true
+		var mark := TextureRect.new()
+		button.add_child(mark)
+		mark.position = Vector2(9, 9)
+		mark.size = Vector2(40, 40)
+		_marks.append(mark)
+		_choices.append(button)
+	_mastery = _label("", Rect2(40, 274, 574, 100), 16, PALE)
+	_label("Сохранённые наборы", Rect2(40, 380, 574, 30), 18, GOLD)
+	for i in 2:
+		var panel := RichTextLabel.new()
+		_place(panel, Rect2(40 + i * 290, 416, 284, 194))
+		panel.add_theme_font_size_override("normal_font_size", 16)
+		panel.add_theme_color_override("default_color", PALE)
+		panel.focus_mode = FOCUS_ALL
+		_comparisons.append(panel)
 	_place(_detail, Rect2(636, 94, 604, 408))
 	_detail.add_theme_font_size_override("normal_font_size", 19)
 	_detail.add_theme_color_override("default_color", PALE)
@@ -102,35 +120,57 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_pending = false
 	heroes.present(account)
 	_actions.clear()
+	_groups.clear()
+	for category in CATEGORIES:
+		_groups[category] = []
 	for action in view.skills.actions:
 		_actions[action.id] = action
+		var category: String = action.get("category", CATEGORIES[ORDER.find(action.id) >> 2])
+		_groups[category].append(action.id)
 	selected = target if _actions.has(target) else "training"
 	_offer = view.skill_offer if view.get("skill_offer") is Dictionary else {}
 	_balance.text = "Золото  %s     •     Металл  %s" % [account.gold, account.metal]
-	var first: Dictionary = _actions.training
-	var next: Dictionary = _actions.guild_drill
-	_research.text = "Золото / металл     Тренировка  %d / %d     Учения  %d / %d" % [
-		int(first.gold), int(first.metal), int(next.gold), int(next.metal)]
+	_category = _group_of(selected)
+	var sets: Array = view.get("loadouts", [])
+	for i in _comparisons.size():
+		var lines := PackedStringArray()
+		if i < sets.size():
+			var preset: Dictionary = sets[i]
+			lines.append("%d · %s" % [i + 1, preset.name])
+			lines.append(preset.skills)
+			for item in preset.items:
+				lines.append(item)
+		_comparisons[i].text = "\n".join(lines)
+		_comparisons[i].scroll_to_line(0)
 	var m: Dictionary = view.skills.mastery
-	_mastery.text = "Владение   ·   до +3 за зал за полезные действия\nОбычный удар  %s     Мощный удар  %s\nРазмах  %s / 12 → Натиск     Защитный удар  %s / 12 → Оборона" % [
-		m.basic, m.power_strike, m.sweep, m.brace_hit]
+	_mastery.text = "Владение · до +3 за зал     Обычный удар %s    Мощный %s\nРазмах %s / 12 → Натиск     Защитный удар %s / 12 → Оборона\nПрикрытие %s / 12 → Страж     Пробой %s / 12 → Пробойник" % [
+		m.basic, m.power_strike, m.sweep, m.brace_hit, m.get("cover", "0"), m.get("sunder", "0")]
 	show()
 	_render(view.get("message", ""))
 	if _offer.is_empty():
-		_choices[ORDER.find(selected)].grab_focus()
+		_choices[_groups[CATEGORIES[_category]].find(selected)].grab_focus()
 	else:
 		_preview.grab_focus()
 
 
 func _render(message: String) -> void:
 	var reviewing := not _offer.is_empty()
-	for i in ORDER.size():
-		var entry: Dictionary = _actions[ORDER[i]]
+	for i in _tabs.size():
+		_tabs[i].set_pressed_no_signal(_category == i)
+		_tabs[i].disabled = reviewing or _pending
+	for arrow in _arrows:
+		arrow.disabled = reviewing or _pending
+	var ids: Array = _groups[CATEGORIES[_category]]
+	for i in _choices.size():
 		var choice := _choices[i]
+		choice.visible = i < ids.size()
+		if not choice.visible:
+			continue
+		var entry: Dictionary = _actions[ids[i]]
 		var available: bool = entry.selected or not entry.key.is_empty()
 		Marks.show_in(_marks[i], entry.id, available)
-		choice.text = "        " + ("✓ " if entry.selected else "") + entry.title
-		choice.tooltip_text = entry.reason if not available else entry.effect
+		choice.text = "            " + ("✓ " if entry.selected else "") + entry.title
+		choice.tooltip_text = entry.title + "\n" + (entry.reason if not available else entry.effect)
 		choice.disabled = reviewing or _pending
 		choice.set_pressed_no_signal(selected == entry.id)
 		choice.modulate = GOLD if selected == entry.id else Color.WHITE
@@ -139,8 +179,8 @@ func _render(message: String) -> void:
 	var cost := "Бесплатно" if int(shown.gold) + int(shown.metal) == 0 else (
 		"Золото  %d     Металл  %d" % [int(shown.gold), int(shown.metal)])
 	var lines := PackedStringArray([shown.title, action.condition, shown.effect, "Цена    " + cost])
-	if selected in ["sweep", "brace_hit"]:
-		lines.append("Следующая ветвь    " + ("Натиск" if selected == "sweep" else "Оборона"))
+	if BRANCHES.has(selected):
+		lines.append("Следующая ветвь    " + BRANCHES[selected])
 	if int(action.missing_gold) + int(action.missing_metal) > 0:
 		lines.append("Не хватает    золото %d    металл %d" % [int(action.missing_gold), int(action.missing_metal)])
 	if not reviewing and not action.selected:
@@ -160,6 +200,36 @@ func _render(message: String) -> void:
 	_preview.disabled = _pending or (not reviewing and action.key.is_empty())
 	_commit.visible = reviewing
 	_commit.disabled = _pending or not reviewing
+
+
+func _group_of(id: String) -> int:
+	for i in CATEGORIES.size():
+		if id in _groups[CATEGORIES[i]]:
+			return i
+	return 0
+
+
+func _turn(step: int) -> void:
+	_open(posmod(_category + step, CATEGORIES.size()))
+
+
+func _open(index: int) -> void:
+	if _pending or not _offer.is_empty():
+		return
+	if index == _category:
+		_tabs[index].set_pressed_no_signal(true)
+		return
+	_category = index
+	var ids: Array = _groups[CATEGORIES[index]]
+	for id in ids:
+		if _actions[id].selected:
+			_select(id)
+			return
+	_select(ids[0])
+
+
+func _choose(index: int) -> void:
+	_select(_groups[CATEGORIES[_category]][index])
 
 
 func _select(id: String) -> void:

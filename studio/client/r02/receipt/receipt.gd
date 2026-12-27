@@ -114,7 +114,8 @@ func _facts(report: Dictionary) -> PackedStringArray:
 		"",
 	]))
 	var skills := {"basic":"Обычный удар", "power_strike":"Мощный удар",
-		"sweep":"Размах", "brace_hit":"Защитный удар"}
+		"sweep":"Размах", "brace_hit":"Защитный удар",
+		"cover":"Прикрытие", "sunder":"Пробой"}
 	for key in skills:
 		var uses := int(report.useful.get(key, 0))
 		var gain := int(report.mastery.get(key, 0))

@@ -25,16 +25,28 @@ func _run() -> void:
 	page.travel.connect(func(destination: String, goal: Dictionary): _trips.append({destination:goal}))
 	var actions := []
 	for id in Skills.ORDER:
-		actions.append({"id":id, "title":id, "key":"", "selected":false, "reason":"Нужна победа",
+		actions.append({"id":id, "category":Skills.CATEGORIES[actions.size() >> 2], "title":id, "key":"", "selected":false, "reason":"Нужна победа",
 			"condition":"Условие", "effect":"Результат", "source":"Карта",
 			"gold":5, "metal":2, "missing_gold":5, "missing_metal":2})
 	var view := {"skills":{"actions":actions, "training":false, "secondary":"",
 		"mastery":{"basic":"1", "power_strike":"3", "sweep":"0", "brace_hit":"0"}}}
+	view.loadouts = [{"name":"А","skills":"Первый","items":["Меч"]},
+		{"name":"Б","skills":"Второй","items":["Щит"]}]
 	page.present(view, {"gold":"0", "metal":"0"})
 	page.get_node("%Skills").pressed.emit()
 	var skills: Skills = page._skills
 	_check(skills.visible and skills._preview.disabled and skills._notice.text == "Нужна победа",
 		"Тренировка должна показать причину запрета")
+	_check(skills._comparisons[0].text.contains("Первый") and skills._comparisons[1].text.contains("Щит"),
+		"Сравнение должно показать вещи и приёмы обоих наборов")
+	for i in 4:
+		skills._tabs[i].pressed.emit()
+		for j in 4:
+			skills._choices[j].pressed.emit()
+			_check(skills.selected == Skills.ORDER[i * 4 + j], "Карточка должна открыть действие своей категории")
+	skills._arrows[1].pressed.emit()
+	_check(skills.selected == "training" and skills._detail.text.contains("Не хватает"),
+		"После последней категории должна открыться первая с заметной нехваткой")
 	skills._map.pressed.emit()
 	_check(_trips.size() == 1 and _trips[0].map.id == "training" and not _trips[0].map.has("key"),
 		"На карту должна перейти только цель без ключа")
