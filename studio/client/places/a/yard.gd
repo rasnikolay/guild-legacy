@@ -1,6 +1,7 @@
 extends Node2D
 
 # The parent supplies the same time and weather as the surrounding buildings.
+const AID := preload("res://places/a/aid.svg")
 const POST := preload("res://places/a/post.svg")
 const SHUTTER := preload("res://places/a/shutter.svg")
 const DRILL := preload("res://r02/insignia/guild_drill.svg")
@@ -10,6 +11,12 @@ const ORIGIN := Vector2(922, 198)
 const IRON := Color("#20242b")
 const EMBER := Color("#ff9a42")
 const ANVIL := Vector2(88, 136)
+var infirmary := false:
+	set(value):
+		if infirmary != value:
+			infirmary = value
+			queue_redraw()
+
 var _forge := false
 var _training := false
 var _drill := false
@@ -43,6 +50,11 @@ func _draw() -> void:
 	var day := _sun * (1.0 - 0.54 * _rain)
 	var shade := Color("#6582a6").lerp(Color.WHITE, day)
 	_flock(day)
+	if infirmary:
+		draw_texture_rect(AID, Rect2(603, 180, 98, 98), false, shade)
+		var pulse := 0.63 + 0.07 * sin(3.1 * _time) + 0.04 * sin(7.5 * _time)
+		draw_texture_rect(GLOW, Rect2(645, 222, 50, 50), false,
+				Color(EMBER, pulse * (1.0 - 0.78 * day)))
 	if _training:
 		draw_texture_rect(POST, Rect2(701, 161, 90, 110), false, shade)
 	if _drill:
