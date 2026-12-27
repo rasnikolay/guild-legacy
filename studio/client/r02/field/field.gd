@@ -541,7 +541,11 @@ func _mark(actor: int, victim: int) -> Vector2:
 		# the same skill and five enemies aiming at the front fighter.
 		var source := _roster[actor]
 		var spread := clampf((source.home.y - 399.0) / 155.0, -1.0, 1.0)
-		point.y += spread * (19.0 if _members.has(victim) else 12.0)
+		if _route_id == 6 and _room == 1 and _targets.has(actor):
+			# Separate contact points even if both strokes arrive at once.
+			point.y += -15.0 if source.home.y < HERO_MARK.y else 15.0
+		else:
+			point.y += spread * (19.0 if _members.has(victim) else 12.0)
 		if source.slot >= 2:
 			point.x -= 9.0
 	elif victim == 0 and _targets.size() >= 3:

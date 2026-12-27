@@ -130,6 +130,9 @@ func opponent(at: Vector2, founder_at: Vector2, armored: bool, solo: bool,
 
 func set_region(scene_id: int, reinforced: bool) -> void:
 	_model.habitat = scene_id
+	if not _armored:
+		# Only the two large unarmoured positions form the opening pair.
+		_model.pair_side = signf(home.y - 390.0) if scene_id == 6 and not _compact else 0.0
 	_reinforced = reinforced
 
 

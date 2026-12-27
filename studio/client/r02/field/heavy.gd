@@ -61,3 +61,11 @@ func _detail(texture: Texture2D, at: Vector2, size: Vector2, angle: float = 0.0)
 	if texture == BASE:
 		Mantle.paint(self, habitat, at, (_forward * PLANE).rotated(angle), _spread, _fold, true)
 	super._detail(texture, at, size, angle)
+	if texture == COVER and habitat == 6:
+		# This boss is fixed to the shield layer and leaves with the shield.
+		draw_set_transform(at + Vector2(5, 0).rotated(angle), angle, Vector2(1, size.y / 38.0))
+		draw_circle(Vector2.ZERO, 10.5, INK)
+		draw_arc(Vector2.ZERO, 8.5, 0, TAU, 22, WARM, 2.4, true)
+		draw_circle(Vector2.ZERO, 5.2, RUST)
+		draw_arc(Vector2.ZERO, 4.3, -PI, -0.5, 9, Color("#fff1c1"), 2, true)
+		draw_set_transform(Vector2.ZERO)

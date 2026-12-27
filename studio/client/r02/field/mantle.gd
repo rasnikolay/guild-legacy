@@ -27,6 +27,7 @@ static func paint(canvas: Node2D, scene_id: int, anchor: Vector2, axis: Vector2,
 		3: _crystals(canvas, open, large)
 		4: _coils(canvas, open, large)
 		5: _horns(canvas, open, large)
+		6: _vanes(canvas, open, large)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
@@ -71,3 +72,19 @@ static func _horns(c: Node2D, lift: float, large: bool) -> void:
 		if large:
 			c.draw_line(arc[1], arc[6], INK, 4, true)
 			c.draw_line(arc[1], arc[6], CHALK, 1.8, true)
+
+
+static func _vanes(c: Node2D, lift: float, large: bool) -> void:
+	# Two folded bronze leaves. The enamel strip belongs to the shell
+	# and remains distinct from the actual guard on the heavy actor.
+	for side: float in [-1, 1]:
+		var root := Vector2(8, side * 4)
+		var ridge := Vector2(32 if large else 27, side * (11 + 6 * lift))
+		var tip := ridge + Vector2(9, side * 6)
+		var rim := ridge + Vector2(-11, side * 8)
+		var fan := PackedVector2Array([root, ridge - Vector2(0, side * 6), tip, rim, root])
+		c.draw_colored_polygon(fan.slice(0, 4), Color("#86422f"))
+		c.draw_polyline(fan, INK, 3, true)
+		c.draw_line(root, tip, BRASS, 3, true)
+		c.draw_line(ridge, tip, Color("#ffedb9"), 1.5, true)
+		c.draw_line(root, rim, Color("#42908a"), 4, true)

@@ -48,6 +48,7 @@ var _across := Vector2(_forward.y, -_forward.x)
 var _light := 1
 var habitat := 0
 var crested := false
+var pair_side := 0.0
 var gait := 1.0
 var dash := Vector2.ZERO
 
@@ -115,6 +116,11 @@ func _motion() -> Motion:
 		m.roll += 1.45 * m.gather - 0.64 * m.settle
 		m.raise += 0.42 * m.gather
 		m.turn += 0.23 * m.gather
+	if pair_side != 0.0:
+		# Only a real windup opens the outer claw. At the contact both
+		# gather and lateral bias are zero, including on a resumed stroke.
+		m.turn -= pair_side * 0.26 * m.gather
+		m.roll += pair_side * 1.32 * m.gather
 	var drive := 4.7 * m.reach - 5.8 * m.gather - 8.3 * m.recoil + 1.25 * m.settle
 	var sway := 1.25 * m.roll + 2.3 * m.recoil - 1.1 * m.gather + 3.2 * m.fold
 	m.ground = _forward * drive + _across * sway
@@ -173,8 +179,14 @@ func _claw(m: Motion, head: Vector2, side: float) -> void:
 	var palm := head + lateral * 7.6
 	var spread := 3.5 + 0.7 * m.breath + 10.5 * m.gather + 4.8 * m.recoil
 	var length := 14.0 - 4.5 * m.gather - 2.4 * m.lag + side * m.roll
+	if pair_side != 0.0:
+		var outer := pair_side * side
+		spread += outer * 7.0 * m.gather
+		length += outer * 3.2 * m.gather
 	var tip := head + lateral * spread + axis * length
 	tip += Vector2.UP * (4.1 * m.gather + 3.1 * m.recoil)
+	if pair_side == side:
+		tip.y -= 7.0 * m.gather
 	var mark := COUNTER.rotated(BEARING.angle_to(_forward))
 	if side > 0.0:
 		mark += _across * 8.4 - _forward * 2.0
