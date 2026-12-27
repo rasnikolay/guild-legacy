@@ -65,6 +65,8 @@ fn details(
         )
     };
     Ok(match action {
+        Action::Specialize(..)=>return Err(STALE.into()),
+        Action::Study(node)=>crate::company::specialties::study(node),
         Action::Training => ("Первая полная победа. Один раз для гильдии.".into(),"Откроет два приёма на выбор и два пассивных умения. Первая заточка стоит 3 золота и 2 металла.".into()),
         Action::GuildDrill => ("Сначала тренировка. Один раз для гильдии.".into(),"Откроет выбор ветви при достаточном уровне и владении.".into()),
         Action::Watch => ("После тренировки. Один раз для гильдии.".into(),
@@ -121,7 +123,12 @@ impl Session {
                 Action::Secondary(_) => "secondary",
                 Action::Passive(_) => "passive",
                 Action::Branch(_) => "branch",
-                Action::Training | Action::GuildDrill | Action::Watch | Action::Breach => "guild",
+                Action::Training
+                | Action::GuildDrill
+                | Action::Watch
+                | Action::Breach
+                | Action::Study(_) => "guild",
+                Action::Specialize(..) => continue,
             };
             let cost = plan.cost();
             let missing = plan.missing();

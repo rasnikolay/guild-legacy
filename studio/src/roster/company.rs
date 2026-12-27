@@ -136,7 +136,10 @@ impl Locks {
         let preview = sets
             .preview(preset, inventory, self.context(sets.owner()))
             .map_err(loadouts::message)?;
-        if !preview.changed() && sets.get(preset).selection == sets.selection() {
+        if !preview.changed()
+            && sets.get(preset).selection == sets.selection()
+            && !sets.mode_change(preset)
+        {
             return Err("Этот набор уже надет.");
         }
         Ok(())
@@ -302,7 +305,7 @@ impl Change {
                     .map_err(loadouts::message)?;
                 pair.confirm(preview, inventory, context)
                     .map_err(loadouts::message)?;
-                pair.set_selection(pair.get(preset).selection);
+                pair.activate(preset);
             }
             Self::Exchange(Exchange(preview)) => {
                 roster

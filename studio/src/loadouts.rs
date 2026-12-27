@@ -106,6 +106,8 @@ pub struct Loadouts {
     owner: HeroId,
     sets: [Loadout; 2],
     current: Selection,
+    modes: [Option<skills::Mode>; 2],
+    active_set: Option<Preset>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -190,6 +192,8 @@ impl Loadouts {
         Ok(Self {
             owner,
             current: Selection::default(),
+            modes: [None; 2],
+            active_set: None,
             sets: [
                 Loadout::capture("Первый", equipment),
                 Loadout::empty("Второй"),
@@ -216,6 +220,8 @@ impl Loadouts {
             owner,
             sets,
             current: Selection::default(),
+            modes: [None; 2],
+            active_set: None,
         })
     }
 
@@ -224,6 +230,9 @@ impl Loadouts {
     }
 
     pub fn set_selection(&mut self, selection: Selection) {
+        if self.current != selection {
+            self.active_set = None;
+        }
         self.current = selection;
     }
 
@@ -427,7 +436,7 @@ impl Plan {
                     Self::context(owner, state.revision, locks.busy()),
                 )
                 .map_err(message)?;
-            if !preview.changed() && saved.selection == sets.current {
+            if !preview.changed() && saved.selection == sets.current && !sets.mode_change(preset) {
                 return Err("Этот набор уже надет.");
             }
             let mut target = saved.clone();
@@ -501,8 +510,8 @@ impl Plan {
         let changed = sets
             .confirm(preview, &mut next.inventory, context)
             .map_err(message)?;
-        let switched = sets.current != self.after.selection;
-        sets.current = self.after.selection;
+        let switched = sets.current != self.after.selection || sets.mode_change(self.preset);
+        sets.activate(self.preset);
         Ok(changed || switched)
     }
 }

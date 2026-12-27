@@ -39,6 +39,9 @@ use crate::{
     treasury::Amount,
 };
 use std::collections::BTreeMap;
+#[path = "skills/specialties.rs"]
+mod specialties;
+pub use specialties::{Mode, Study};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Record {
@@ -67,6 +70,7 @@ impl Schools {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Book {
+    pub studies: [bool; 3],
     pub schools: Schools,
     pub training: bool,
     pub guild_drill: bool,
@@ -301,6 +305,11 @@ impl Book {
         if (self.guild_drill || !self.schools.is_empty()) && !self.training {
             return Err(STALE);
         }
+        for node in [Study::Rescue, Study::Finish, Study::Joint] {
+            if self.studies[node as usize] {
+                node.requires(self)?;
+            }
+        }
         if self.schools.uses_by_hero.iter().any(|(hero, counts)| {
             !self.heroes.contains_key(hero)
                 || *counts == [0; 2]
@@ -338,6 +347,7 @@ impl Book {
         }
         for pair in sets {
             let level = level_for(pair.owner())?;
+            pair.validate_modes(self, level)?;
             self.check(pair.owner(), level, pair.selection())?;
             for preset in [Preset::First, Preset::Second] {
                 let set = pair.get(preset);
@@ -353,6 +363,8 @@ impl Book {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
+    Study(Study),
+    Specialize(Preset, Option<Mode>),
     Training,
     GuildDrill,
     Watch,
@@ -374,6 +386,8 @@ pub struct Plan {
     level: u64,
     record: Record,
     nodes: [bool; 2],
+    studies: [bool; 3],
+    modes: [u8; 3],
     school_uses: [u64; 2],
     training: bool,
     guild_drill: bool,
@@ -390,15 +404,27 @@ impl Plan {
         hero: HeroId,
         action: Action,
     ) -> Result<Self, &'static str> {
-        let before = state
+        let pair = state
             .loadouts
             .iter()
             .find(|pair| pair.owner() == hero)
-            .ok_or("Герой недоступен.")?
-            .selection();
+            .ok_or("Герой недоступен.")?;
+        let before = pair.selection();
         let mut after = before;
         let mut cost = Amount::default();
         let selected = match action {
+            Action::Study(node) => {
+                cost = if node == Study::Joint {
+                    Amount {
+                        gold: 90,
+                        metal: 10,
+                    }
+                } else {
+                    Amount { gold: 36, metal: 4 }
+                };
+                book.studies[node as usize]
+            }
+            Action::Specialize(preset, mode) => pair.mode(preset) == mode,
             Action::Training => {
                 cost = Amount { gold: 5, metal: 2 };
                 book.training
@@ -453,6 +479,17 @@ impl Plan {
             && !book.training
         {
             Some("Сначала откройте тренировку.")
+        } else if let Action::Study(node) = action
+            && let Err(reason) = node.requires(book)
+        {
+            Some(reason)
+        } else if let Action::Specialize(preset, Some(mode)) = action {
+            let ids: Vec<_> = pair.get(preset).slots.into_iter().flatten().collect();
+            state
+                .locks()?
+                .guard(&state.inventory, Some(hero), &ids)
+                .and_then(|_| pair.allowed(book, level, &state.inventory, preset, mode))
+                .err()
         } else if missing != Amount::default() {
             Some("Недостаточно ресурсов.")
         } else {
@@ -469,6 +506,8 @@ impl Plan {
             level,
             record: book.record(hero),
             nodes: book.schools.nodes,
+            studies: book.studies,
+            modes: pair.specialization_ids(),
             school_uses: book.schools.uses(hero),
             training: book.training,
             guild_drill: book.guild_drill,
@@ -513,6 +552,8 @@ impl Plan {
             .find(|pair| pair.owner() == self.hero)
             .ok_or(STALE)?;
         match self.action {
+            Action::Study(node) => book.studies[node as usize] = true,
+            Action::Specialize(preset, mode) => sets.set_mode(preset, mode),
             Action::Training => book.training = true,
             Action::GuildDrill => book.guild_drill = true,
             Action::Watch => book.schools.nodes[0] = true,

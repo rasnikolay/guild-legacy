@@ -2,6 +2,7 @@
 //! Команды принимаются владельцем карты только с текущим префиксом.
 pub mod income;
 pub mod targets;
+pub mod specialties;
 
 use crate::{arena::Build, names::title};
 use guild_systems::{
