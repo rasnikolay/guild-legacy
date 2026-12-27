@@ -19,7 +19,8 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
     roster.hero(hero).ok()?;
     let item = s.inventory.item(id)?;
     let name = item_title(item);
-    let (owner, place) = match s.inventory.location(id)? {
+    let location = s.inventory.location(id)?;
+    let (owner, place) = match location {
         Location::Storage => (hero, "На складе".to_owned()),
         Location::Equipped(owner, _) => {
             (owner, format!("Надето · {}", roster.hero(owner).ok()?.name))
@@ -74,6 +75,12 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
     };
     Some(json!({
         "id": id.get().to_string(),
+        "slot": item.slot() as usize,
+        "shape": crate::names::shape(item),
+        "wide": crate::gear::wide(item),
+        "rank": format!("+{}", item.level()),
+        "pinned": item.pinned(),
+        "owner_id": if location == Location::Storage { String::new() } else { owner.get().to_string() },
         "name": name,
         "details": format!("Заточка +{} · {place}{pinned}\n{source}", item.level()),
         "quality": quality,
@@ -279,6 +286,18 @@ mod tests {
             trails: Default::default(),
         };
         (state, id)
+    }
+
+    #[test]
+    fn карточка_кузницы_должна_различать_склад_и_владельца() {
+        let (s, id) = sample(10, 6);
+        let stored = view(&s, id, "p").unwrap();
+        assert_eq!(stored["owner_id"], "");
+        let equipped = view(&s, ItemId::new(1).unwrap(), "p").unwrap();
+        assert_eq!(equipped["owner_id"], FOUNDER.get().to_string());
+        assert_eq!(equipped["slot"], Slot::Blade as usize);
+        assert!(equipped["shape"].is_string() && equipped["rank"].is_string());
+        assert!(equipped["wide"].is_boolean() && equipped["pinned"].is_boolean());
     }
 
     #[test]
