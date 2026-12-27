@@ -1,4 +1,5 @@
 //! Ручной разбор. Набор экземпляров фиксирован, новые поступления в него не входят.
+mod surplus;
 use crate::{
     campaign::State,
     forge::{ForgeError, salvage_yield},
@@ -49,6 +50,7 @@ pub struct Review {
     rows: Vec<(Item, u64)>,
     before: Treasury,
     after: Treasury,
+    reserve: Option<surplus::Reserve>,
 }
 
 impl Review {
@@ -92,6 +94,7 @@ impl Review {
             rows,
             before: state.treasury,
             after,
+            reserve: None,
         })
     }
 
@@ -106,7 +109,7 @@ impl Review {
     /// Вызывается до повышения ревизии в общем черновике кампании.
     pub fn apply(&self, next: &mut State) -> Result<(), ForgeError> {
         let ids = self.ids();
-        if Self::new(next, &ids)? != *self {
+        if self.refresh(next)?.as_ref() != Some(self) {
             return Err(ForgeError::StalePreview);
         }
         let selected: BTreeSet<_> = ids.into_iter().collect();
@@ -149,7 +152,7 @@ mod tests {
         ItemId::new(n).unwrap()
     }
 
-    fn stock() -> State {
+    pub(super) fn stock() -> State {
         let mut state = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
         state.inventory =
             Inventory::migrate_with_reward(FOUNDER, (1, 10), (2..=14).map(|n| (n, 9)), 14).unwrap();

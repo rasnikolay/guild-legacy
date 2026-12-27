@@ -13,6 +13,9 @@ use guild_systems::{
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+// Владелец dispatch включает вместе с Request::SurplusPreview.
+pub(super) const SURPLUS_ENABLED: bool = false;
+
 fn reason(error: ForgeError) -> &'static str {
     match error {
         ForgeError::Inventory(InventoryError::NotInStorage) => "Надето",
@@ -58,6 +61,18 @@ impl Session {
         }
     }
 
+    pub(super) fn surplus_preview(&mut self, keep: u32) -> Result<Value, String> {
+        if !SURPLUS_ENABLED || self.page != Page::Bag || keep > 99 {
+            return Err(STALE.into());
+        }
+        self.bag_offer = None;
+        match Review::surplus(&self.state, keep, &self.visible_items) {
+            Ok(Some(review)) => self.show_bag("preview", "", Some(review)),
+            Ok(None) => self.show_bag("ready", "Сверх запаса свободных вещей нет.", None),
+            Err(error) => self.show_bag("changed", reason(error), None),
+        }
+    }
+
     pub(super) fn confirm_salvage(&mut self, key: String) -> Result<Value, String> {
         if self.page != Page::Bag
             || self
@@ -69,9 +84,16 @@ impl Session {
         }
         let (_, expected) = self.bag_offer.take().ok_or(STALE)?;
         let ids = expected.ids();
-        match Review::new(&self.state, &ids) {
+        match expected.refresh(&self.state) {
             Err(error) => return self.show_bag("changed", reason(error), None),
-            Ok(current) if current != expected => {
+            Ok(None) => {
+                return self.show_bag(
+                    "changed",
+                    "Свободных копий больше не хватает для этого запаса.",
+                    None,
+                );
+            }
+            Ok(Some(current)) if current != expected => {
                 return self.show_bag(
                     "changed",
                     "Условия изменились. Подтвердите новый расчёт.",
@@ -161,11 +183,14 @@ impl Session {
                 .iter()
                 .map(|id| id.get().to_string())
                 .collect::<Vec<_>>();
-            let offer = json!({"ids":ids,"count":ids.len(),"metal":review.metal(),"key":key});
+            let mut offer = json!({"ids":ids,"count":ids.len(),"metal":review.metal(),"key":key});
+            if let Some(keep) = review.keep() {
+                offer["keep"] = json!(keep);
+            }
             self.bag_offer = Some((key, review));
             offer
         });
-        let mut view = json!({"metal":state.treasury.balance().metal.to_string(),
+        let mut view = json!({"surplus_enabled":SURPLUS_ENABLED,"metal":state.treasury.balance().metal.to_string(),
             "revision":state.revision.to_string(),"code":code,"message":message,"offer":offer});
         view["rows"] = Value::Array(rows);
         self.add_sorting(&mut view);

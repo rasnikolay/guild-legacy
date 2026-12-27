@@ -25,7 +25,7 @@ pub enum Location {
     Storage,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ItemDef {
     StarterBlade,
     LegacyBlade,
@@ -53,14 +53,14 @@ pub enum Source {
     Route,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Quality {
     Gray,
     Green,
     Blue,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Property {
     Group(u32),
     Shield(u32),
