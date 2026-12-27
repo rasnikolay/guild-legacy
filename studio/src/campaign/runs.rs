@@ -175,6 +175,16 @@ pub struct Archive {
     pub schools: Vec<[u32; 2]>,
 }
 impl State {
+    pub fn target_departure(&self, n: u64) -> Option<Departure> {
+        let c = &self.trails.company;
+        if let Some(run) = c.runs.get(&n) {
+            return Some(run.mission.as_ref()?.departure);
+        }
+        if self.last.is_some_and(|e| e.attempt == n) {
+            return self.trails.last_selection;
+        }
+        c.previous.iter().find(|r| r.end.attempt == n)?.selection
+    }
     pub(super) fn archive_last(&mut self) -> Result<(), Error> {
         if std::mem::take(&mut self.trails.company.series.continuing)
             || self.trails.company.serial == 0
@@ -198,6 +208,7 @@ impl State {
         if rows.len() >= LIMIT
             && let Some(expired) = rows.pop()
         {
+            self.trails.company.targets.remove(&expired.end.attempt);
             self.trails
                 .company
                 .series

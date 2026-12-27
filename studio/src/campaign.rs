@@ -775,6 +775,16 @@ impl State {
             salvaged: false,
         });
         self.active = None;
+        if let Some(ref result) = cycle
+            && let Some(mut target) = self.trails.company.targets.remove(&point.attempt)
+        {
+            if target.record(self, result).map_err(Error::Invalid)?
+                && let Some(order) = self.trails.company.series.orders.get_mut(&point.attempt)
+            {
+                order.stop(series::Halt::Target);
+            }
+            self.trails.company.targets.insert(point.attempt, target);
+        }
         if let Some(issued) = reward
             && self.sort_rules.automatic
         {

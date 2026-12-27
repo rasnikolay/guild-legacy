@@ -138,7 +138,9 @@ impl State {
         }
         if matches!(cycle, Cycle::Lost) {
             order.stop(Halt::Defeat)
-        } else if order.income.snapshot().targets > 0 {
+        } else if order.income.snapshot().targets > 0
+            && !self.trails.company.targets.contains_key(&attempt)
+        {
             order.stop(Halt::Target)
         }
         self.trails.company.series.orders.insert(attempt, order);
@@ -187,6 +189,9 @@ impl State {
         c.serial = id;
         c.runs.get_mut(&id).ok_or(Error::StaleResult)?.paid_cycle = paid;
         let order = c.series.orders.remove(&attempt).ok_or(Error::StaleResult)?;
+        if let Some(target) = c.targets.remove(&attempt) {
+            c.targets.insert(id, target);
+        }
         c.series.orders.insert(id, order);
         c.series.continuing = true;
         c.series.repeats = c.series.repeats.checked_add(1).ok_or(Error::Overflow)?;
@@ -242,6 +247,10 @@ impl State {
                     || run.paid_cycle != o.income.cycles()
                     || o.income.snapshot().losses != 0
                     || o.income.snapshot().targets != 0
+                        && !c
+                            .targets
+                            .get(&attempt)
+                            .is_some_and(|t| !t.stop && t.found.is_some())
                     || o.id != attempt && run.paid_cycle == 0
                     || o.id == attempt && run.paid_cycle != 0
                 {

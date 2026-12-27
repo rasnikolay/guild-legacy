@@ -87,6 +87,13 @@ enum Request {
     },
     Journal,
     Progress,
+    SetTarget {
+        key: String,
+        stop: bool,
+    },
+    ReplaceTarget {
+        key: String,
+    },
     SkillPreview {
         key: String,
     },
@@ -177,6 +184,7 @@ pub struct Session {
     state: State,
     profiles: profiles::Profiles,
     selected_hero: guild_systems::ids::HeroId,
+    target: Option<guild_systems::loadouts::target::Target>,
     gear_focus: Option<ItemId>,
     visible_items: std::collections::HashSet<ItemId>,
     page: Page,
@@ -205,6 +213,7 @@ impl Session {
             store,
             profiles,
             selected_hero: guild_systems::campaign::FOUNDER,
+            target: None,
             gear_focus: None,
             visible_items: Default::default(),
             page: Page::Home,
@@ -345,6 +354,23 @@ impl Session {
                 self.open_page(Page::Journal)?;
                 Ok(self.reply("journal", book::view(&self.state)))
             }
+            SetTarget { key, stop } if self.page == Page::Progress => {
+                self.target = Some(crate::company::targets::select(
+                    &self.state,
+                    &self.prefix,
+                    self.selected_hero,
+                    &key,
+                    stop,
+                )?);
+                self.map_page()
+            }
+            ReplaceTarget { key } if self.page == Page::Receipt => {
+                let t = self.target.ok_or(STALE)?;
+                let cmd = crate::company::targets::replace(&self.state, &self.prefix, &t, &key)?;
+                self.commit(cmd)?;
+                self.selected_hero = t.hero;
+                self.development("Набор обновлён.")
+            }
             Progress => self.development(""),
             SkillPreview { key } if self.page == Page::Progress => self.skill_preview(key),
             Confirm { key } if self.page == Page::Progress => self.confirm_skill(key),
@@ -452,7 +478,10 @@ impl Session {
             Company { key } if self.page == Page::Map => self.change_company(key),
             CompanyPreview { key } if self.page == Page::Map => self.preview_company(key),
             Confirm { key } if self.page == Page::Map => self.confirm_company(key),
-            Map if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => self.map_page(),
+            Map if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => {
+                self.target = None;
+                self.map_page()
+            }
             SetTempo {
                 key,
                 new_speed,
@@ -483,6 +512,12 @@ impl Session {
                     return Err(STALE.into());
                 }
                 let cmd = atlas::depart(&self.state, &self.prefix, &key, slots)?;
+                if let Some(t) = self.target {
+                    let Command::Dispatch(mission, _) = &cmd else {
+                        return Err(STALE.into());
+                    };
+                    t.check(&self.state, mission.departure)?;
+                }
                 if repeat {
                     let Command::Dispatch(mission, _) = &cmd else {
                         return Err(STALE.into());
@@ -492,6 +527,11 @@ impl Session {
                 let start = matches!(cmd, Command::Dispatch(..));
                 let draft = self.live.snapshot(&self.state)?;
                 if let Some(mut next) = draft.apply(draft.revision, cmd).map_err(explain)? {
+                    if let Some(t) = self.target {
+                        let n = next.active.ok_or(STALE)?.attempt;
+                        next.trails.company.serial = n;
+                        next.trails.company.targets.insert(n, t);
+                    }
                     if repeat {
                         next.enable_series(if away { Some(runs::away::now()?) } else { None })?;
                     }
@@ -530,6 +570,9 @@ impl Session {
         self.prefix = format!("{generation}:{}", self.state.revision);
         self.forge_from_bag =
             page == Page::Forge && (self.page == Page::Bag || self.forge_from_bag);
+        if page != Page::Map {
+            self.target = None;
+        }
         self.page = page;
         if page == Page::Saves {
             self.selected_hero = guild_systems::campaign::FOUNDER;
@@ -637,6 +680,7 @@ impl Session {
         self.open_page(Page::Progress)?;
         let mut view = progress::view_for(&self.state, self.selected_hero, &self.prefix)?;
         self.add_skills(&mut view)?;
+        view["targets_enabled"] = true.into();
         view["message"] = message.into();
         Ok(self.reply("progress", view))
     }

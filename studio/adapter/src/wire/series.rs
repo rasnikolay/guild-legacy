@@ -232,4 +232,42 @@ mod tests {
             .insert(2, (Some(100), 1, 60, 30));
         assert!(encode(&s).is_err());
     }
+
+    #[test]
+    fn первая_цель_должна_пережить_перенос_и_заменить_ссылку_один_раз() {
+        use crate::company::targets;
+        use guild_systems::loadouts::Preset;
+        let s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+        let row = targets::choices(&s, "progress", FOUNDER, Preset::Second).remove(0);
+        let t =
+            targets::select(&s, "progress", FOUNDER, row["key"].as_str().unwrap(), true).unwrap();
+        let d = guild_systems::drops::atlas_data::Departure {
+            key: t.key,
+            completed: 0,
+            goal: Some(t.spec),
+        };
+        let cmd = Command::Dispatch(
+            Mission::new(d).unwrap(),
+            [Some(FOUNDER), None, None, None, None],
+        );
+        let mut s = s.apply(s.revision, cmd).unwrap().unwrap();
+        s.trails.company.serial = 1;
+        s.trails.company.targets.insert(1, t);
+        s.sort_rules.automatic = true;
+        s = decode(&encode(&s).unwrap()).unwrap();
+        complete(&mut s);
+        let copy = decode(&encode(&s).unwrap()).unwrap();
+        let found = copy.trails.company.targets[&1];
+        assert!(copy.inventory.item(found.found.unwrap()).unwrap().pinned());
+        let reply = targets::receipt(&copy, "receipt", &found);
+        let key = reply["key"].as_str().unwrap();
+        let cmd = targets::replace(&copy, "receipt", &found, key).unwrap();
+        let next = copy.apply(copy.revision, cmd).unwrap().unwrap();
+        let saved = decode(&encode(&next).unwrap()).unwrap();
+        assert_eq!(
+            saved.loadouts[0].get(Preset::Second).slots[t.spec.def.slot() as usize],
+            found.found
+        );
+        assert!(targets::replace(&saved, "receipt", &found, key).is_err());
+    }
 }

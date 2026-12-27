@@ -25,6 +25,7 @@ pub struct Run {
 
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
+    pub targets: BTreeMap<u64, crate::loadouts::target::Target>,
     pub series: super::series::Series,
     pub previous: Vec<super::runs::Archive>,
     pub serial: u64,
@@ -180,6 +181,47 @@ impl State {
         self.validate_parallel()?;
         self.validate_archive()?;
         self.validate_series()?;
+        for (&n, t) in &company.targets {
+            let d = self.target_departure(n).ok_or(BAD)?;
+            let end = self.last.filter(|end| end.attempt == n).or_else(|| {
+                company
+                    .previous
+                    .iter()
+                    .find(|r| r.end.attempt == n)
+                    .map(|r| r.end)
+            });
+            if let Some(order) = company.series.orders.get(&n) {
+                if (order.income.snapshot().targets > 0) != t.found.is_some()
+                    || t.stop && t.found.is_some() && company.runs.contains_key(&n)
+                {
+                    return Err(BAD);
+                }
+            } else if end
+                .and_then(|e| e.reward)
+                .filter(|i| i.spec == t.spec)
+                .map(|i| i.id)
+                != t.found
+            {
+                return Err(BAD);
+            }
+            if d.key != t.key
+                || d.goal != Some(t.spec)
+                || !self.loadouts.iter().any(|sets| sets.owner() == t.hero)
+                || [t.previous, t.found]
+                    .into_iter()
+                    .flatten()
+                    .any(|id| id > self.inventory.last_item_id())
+                || t.found.is_some_and(|id| {
+                    Some(id) == t.previous
+                        || self.inventory.item(id).is_some_and(|item| {
+                            item.issued().spec != t.spec
+                                || item.issued().source != crate::inventory::Source::Route
+                        })
+                })
+            {
+                return Err(BAD);
+            }
+        }
         if matches!(
             self.trails.rules,
             Rules::Party | Rules::Scenario | Rules::Tactics

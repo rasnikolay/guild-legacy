@@ -336,6 +336,10 @@ impl Session {
         rotation::describe(&mut view, &self.state, n);
         view["run_id"] = id.to_string().into();
         self.open_page(Page::Receipt)?;
+        self.target = self.state.trails.company.targets.get(&n).copied();
+        if let Some(t) = self.target {
+            view["set_target"] = crate::company::targets::receipt(&self.state, &self.prefix, &t);
+        }
         self.gear_focus = view["find_id"]
             .as_str()
             .and_then(|id| id.parse().ok())
