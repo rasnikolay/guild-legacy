@@ -283,3 +283,30 @@ fn запуск_должен_зарезервировать_запись_пла�
             <= encode(&s).unwrap().len() + crate::store::outcome_reserve(&s)
     );
 }
+
+#[test]
+fn счётчик_серии_должен_сохранить_три_зачисления_отдельно_от_общего_запаса() {
+    let mut s = add(
+        cleared(add(recruited(), 1, "mining", false)),
+        1,
+        "mining",
+        true,
+    );
+    for total in 1..=3 {
+        s = cleared(s);
+        assert_eq!(list(&s)[0]["income"]["alloy"], total.to_string());
+    }
+    assert_eq!(s.trails.company.workshop.alloy, 4);
+    // В старой записи нет счётчика серии. Из общей казны его восстановить нельзя.
+    s.trails
+        .company
+        .series
+        .orders
+        .values_mut()
+        .next()
+        .unwrap()
+        .alloy = 0;
+    let old = copy(&s);
+    assert_eq!(list(&old)[0]["income"]["alloy"], "0");
+    assert_eq!(old.trails.company.workshop.alloy, 4);
+}
