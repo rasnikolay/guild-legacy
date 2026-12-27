@@ -3,6 +3,9 @@
 //! Каждая победа даёт вещь, которую можно оставить для разбора. Стартовый металл,
 //! начисления за разбор и присвоение ID остаются за пределами выбора вещи.
 
+#[path = "atlas_data.rs"]
+pub mod atlas_data;
+
 use crate::inventory::{ItemDef, ItemSpec, Property, Quality};
 use std::num::NonZeroU64;
 
