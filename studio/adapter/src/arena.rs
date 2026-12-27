@@ -41,6 +41,7 @@ pub use party::PARTY_RULES;
 mod member;
 use member::Member;
 mod resolution;
+mod retinue;
 mod scenarios;
 pub mod scheduler;
 pub use scenarios::{Opening, OpeningRisk, SCENARIO_RULES, Scenario};
@@ -99,6 +100,7 @@ struct Foe {
 
 #[derive(Clone)]
 struct Snapshot {
+    retinue: bool,
     volley: volley::Volley,
     heroes: Vec<Member>,
     targets: Vec<Foe>,
@@ -188,6 +190,8 @@ impl Arena {
             hero.selected = hero.priority(&targets).ok_or("Нет живых целей.")?;
         }
         let visible = Snapshot {
+            retinue: plan.room == ENCOUNTERS
+                && plan.scenario.as_ref().is_some_and(Scenario::retinue),
             volley: Default::default(),
             heroes,
             targets,

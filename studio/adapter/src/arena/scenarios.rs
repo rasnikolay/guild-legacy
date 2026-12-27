@@ -46,7 +46,7 @@ pub struct OpeningRisk {
 }
 
 impl OpeningRisk {
-    fn include(&mut self, intent: Intent) {
+    pub(super) fn include(&mut self, intent: Intent) {
         match intent.threat {
             Threat::Pressure => self.front += intent.damage,
             Threat::Flank => self.back += intent.damage,
@@ -61,6 +61,8 @@ pub(super) fn power_damage(stats: &Stats) -> u32 {
 
 impl Scenario {
     /// Чистое сравнение до отправки. Не создаёт арену и не расходует генератор.
+    /// Передавать участников по занятым местам строя. При подъёме щита между
+    /// усилениями порядок ударов влияет на остаток даже при равной сумме атак.
     pub fn opening(&self, members: &[(Stats, Build)]) -> Result<Vec<Opening>, String> {
         self.validate()?;
         if !(1..=party::ACTORS.len()).contains(&members.len())
@@ -76,6 +78,9 @@ impl Scenario {
         (1..=ENCOUNTERS)
             .map(|room| {
                 let (setup, shield) = self.room(room)?;
+                if self.retinue() && room == ENCOUNTERS {
+                    return Ok(retinue::opening(setup, members));
+                }
                 let mut row = Opening {
                     room,
                     targets: 0,
@@ -145,7 +150,9 @@ impl Scenario {
         title: &str,
     ) -> Result<Self, String> {
         let scenario = Self {
-            rules_version: if matches!(battle_id, PRACTICE | CROSSFIRE | WATER | WORKSHOP) {
+            rules_version: if matches!(battle_id, PRACTICE | CROSSFIRE | WATER | WORKSHOP)
+                || (battle_id, key.difficulty) == (2, 1)
+            {
                 TACTICS_RULES
             } else {
                 SCENARIO_RULES
@@ -191,6 +198,7 @@ impl Scenario {
                 && self.rules_version == TACTICS_RULES
         };
         match (self.battle_id, self.difficulty) {
+            (2, 1) => special(2, 2, 6),
             (WATER | WORKSHOP, 0) => special(self.battle_id, 14, 5),
             (CROSSFIRE, 0) => special(CROSSFIRE, 13, 4),
             (PRACTICE, 0 | 1) => special(PRACTICE, 12, 3),
@@ -218,8 +226,19 @@ impl Scenario {
         }
     }
 
+    pub(super) fn retinue(&self) -> bool {
+        (self.battle_id, self.difficulty) == (2, 1)
+    }
+
     fn room(&self, room: u8) -> Result<(Setup, u32), String> {
         let (mut setup, shield) = base_room(self.base(), room, true)?;
+        if self.retinue() {
+            if room == ENCOUNTERS {
+                setup.enemies = retinue::enemies();
+                return Ok((setup, 0));
+            }
+            return Ok((setup, shield));
+        }
         if matches!(self.battle_id, CROSSFIRE | WATER | WORKSHOP) {
             let enemy = |id, hp, damage| Enemy { id, hp, damage };
             let shield = if self.battle_id == CROSSFIRE { 38 } else { 24 };
@@ -283,6 +302,9 @@ impl Scenario {
         // Укрепление не меняет момент контакта или силу удара. Парные атаки
         // противников и поочерёдные атаки различаются только выбором боя.
         use timeline::Pattern;
+        if self.retinue() && room == ENCOUNTERS {
+            return retinue::clock(id);
+        }
         if matches!(self.battle_id, WATER | WORKSHOP) {
             match room {
                 1 => {
@@ -324,7 +346,9 @@ impl Scenario {
     }
 
     fn condition(&self) -> &'static str {
-        if self.battle_id == WATER {
+        if self.retinue() {
+            "retinue"
+        } else if self.battle_id == WATER {
             "water"
         } else if self.battle_id == WORKSHOP {
             "workshop"

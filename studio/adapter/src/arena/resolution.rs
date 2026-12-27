@@ -352,6 +352,7 @@ impl Combat {
             for action in due.iter().filter(|a| a.skill == Move::Mend) {
                 self.state.mend(action, finished, &mut events);
             }
+            self.state.finish_contacts(&mut events);
             if finished {
                 self.state.result = Some((standing, tick + 1));
                 if let Some(out) = events.as_mut() {
