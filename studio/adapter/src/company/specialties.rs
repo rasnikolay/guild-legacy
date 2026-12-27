@@ -75,7 +75,7 @@ pub fn title(pair: &Loadouts, preset: Preset) -> &'static str {
     labels(pair.mode(preset)).1
 }
 
-fn describe(mode: Option<Mode>, branch: Option<Branch>) -> String {
+pub(super) fn describe(mode: Option<Mode>, branch: Option<Branch>) -> String {
     match mode {
         None=>"Приём действует без специализации.".into(),
         Some(Mode::Rescue) if branch==Some(Branch::Warden)=>"По одному заряду себе и раненому союзнику без защиты с наибольшей потерей здоровья, ещё два третьему. В паре остаются 2 + 2.".into(),

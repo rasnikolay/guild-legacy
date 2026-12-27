@@ -245,6 +245,7 @@ impl Session {
         };
         let [cover, sunder] = book.schools.uses(self.selected_hero).map(|n| n.to_string());
         let [watch, breach] = book.schools.nodes;
+        view["path"] = crate::company::milestones::view(state, self.selected_hero)?;
         view["options_enabled"] = json!(options::RESERVES_ENABLED || options::REACTIONS_ENABLED);
         view["reserves_enabled"] = json!(options::RESERVES_ENABLED);
         view["reactions_enabled"] = json!(options::REACTIONS_ENABLED);

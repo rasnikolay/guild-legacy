@@ -2,6 +2,7 @@
 //! Команды принимаются владельцем карты только с текущим префиксом.
 pub mod comparison;
 pub mod income;
+pub mod milestones;
 pub mod options;
 pub mod pairs;
 pub mod preset;
