@@ -12,6 +12,7 @@ pub enum Research {
     Rescue,
     Finish,
     Joint,
+    PairStudy,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -32,7 +33,7 @@ pub struct Status {
 }
 
 impl Research {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Training,
         Self::GuildDrill,
         Self::Watch,
@@ -41,6 +42,7 @@ impl Research {
         Self::Rescue,
         Self::Finish,
         Self::Joint,
+        Self::PairStudy,
     ];
 
     pub fn parse(id: &str) -> Option<Self> {
@@ -56,6 +58,7 @@ impl Research {
             Self::Rescue => "rescue_study",
             Self::Finish => "finish_study",
             Self::Joint => "joint_study",
+            Self::PairStudy => "pair_study",
         }
     }
     pub const fn action(self) -> Action {
@@ -68,6 +71,7 @@ impl Research {
             Self::Rescue => Action::Study(Study::Rescue),
             Self::Finish => Action::Study(Study::Finish),
             Self::Joint => Action::Study(Study::Joint),
+            Self::PairStudy => Action::PairStudy,
         }
     }
     pub fn selected(self, b: &Book) -> bool {
@@ -80,6 +84,7 @@ impl Research {
             Self::Rescue => b.studies[Study::Rescue as usize],
             Self::Finish => b.studies[Study::Finish as usize],
             Self::Joint => b.studies[Study::Joint as usize],
+            Self::PairStudy => b.pair_study,
         }
     }
     pub fn cost(self) -> Amount {
@@ -91,6 +96,7 @@ impl Research {
             Self::Infirmary => (18, 2),
             Self::Rescue | Self::Finish => (36, 4),
             Self::Joint => (90, 10),
+            Self::PairStudy => (24, 3),
         };
         Amount { gold, metal }
     }
@@ -99,7 +105,7 @@ impl Research {
     }
     pub(super) fn assess(self, s: &State, b: &Book) -> Status {
         let selected = self.selected(b);
-        let ready = self.blocked(b, s.treasury.wins()).is_none();
+        let ready = self.blocked(b, s).is_none();
         let cost = self.cost();
         let have = s.treasury.balance();
         let missing = if selected {
@@ -119,15 +125,20 @@ impl Research {
             missing,
         }
     }
-    pub(super) fn blocked(self, b: &Book, wins: u64) -> Option<&'static str> {
+    pub(super) fn blocked(self, b: &Book, state: &State) -> Option<&'static str> {
         let req = self.action().requires();
-        if req.first_win && wins == 0 {
+        if self == Self::PairStudy && !super::study_open(state) {
+            return Some("Победите у воды или у мастерских.");
+        }
+        if req.first_win && state.treasury.wins() == 0 {
             return Some("Нужна первая полная победа.");
         }
         self.blocked_by_nodes(b)
     }
     pub(super) fn blocked_by_nodes(self, b: &Book) -> Option<&'static str> {
-        if self.action().requires().unmet(b).is_none() && (self == Self::Training || b.training) {
+        if self.action().requires().unmet(b).is_none()
+            && (matches!(self, Self::Training | Self::PairStudy) || b.training)
+        {
             return None;
         }
         Some(match self {
@@ -165,7 +176,10 @@ impl Action {
     pub fn requires(self) -> Requires {
         use Research::*;
         let all_of: &'static [Research] = match self {
-            Self::Training | Self::Specialize(..) => &[],
+            Self::Training | Self::PairStudy | Self::Specialize(..) | Self::ChoosePair(_, None) => {
+                &[]
+            }
+            Self::ChoosePair(_, Some(_)) => &[PairStudy],
             Self::Study(Study::Rescue)
             | Self::Secondary(Secondary::Cover)
             | Self::Passive(Passive::FormationGuard) => &[Watch],

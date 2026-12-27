@@ -41,6 +41,9 @@ use crate::{
     treasury::Amount,
 };
 use std::collections::BTreeMap;
+#[path = "skills/pairs.rs"]
+mod pairs;
+pub use pairs::{Pair, study_open};
 #[path = "skills/focus.rs"]
 pub mod focus;
 #[path = "skills/specialties.rs"]
@@ -77,6 +80,7 @@ impl Schools {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Book {
+    pub pair_study: bool,
     pub support: Support,
     pub studies: [bool; 3],
     pub schools: Schools,
@@ -404,6 +408,9 @@ impl Book {
         }
         for pair in sets {
             let level = level_for(pair.owner())?;
+            if !self.pair_study && pair.pair_ids() != [0; 3] {
+                return Err(STALE);
+            }
             pair.validate_modes(self, level)?;
             self.check(pair.owner(), level, pair.selection())?;
             for preset in [Preset::First, Preset::Second] {
@@ -420,6 +427,8 @@ impl Book {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
+    PairStudy,
+    ChoosePair(Preset, Option<Pair>),
     Infirmary,
     Study(Study),
     Specialize(Preset, Option<Mode>),
@@ -446,6 +455,9 @@ pub struct Plan {
     nodes: [bool; 2],
     studies: [bool; 3],
     modes: [u8; 3],
+    pair_study: bool,
+    pair_ids: [u8; 3],
+    parts: [Option<crate::inventory::Item>; 2],
     school_uses: [u64; 2],
     infirmary: bool,
     healing: Healing,
@@ -477,6 +489,7 @@ impl Plan {
         let status = node.map(|r| r.assess(state, book));
         let cost = status.map(|st| st.cost).unwrap_or_default();
         let selected = match action {
+            Action::ChoosePair(p, c) => pair.pair(p) == c,
             Action::Specialize(preset, mode) => pair.mode(preset) == mode,
             Action::Secondary(value) => {
                 after.secondary = Some(value);
@@ -505,7 +518,16 @@ impl Plan {
             .guard(&state.inventory, Some(hero), &[])
             .err();
         let prerequisite = if let Some(r) = node {
-            r.blocked(book, state.treasury.wins())
+            r.blocked(book, state)
+        } else if let Action::ChoosePair(p, Some(choice)) = action {
+            if !study_open(state) {
+                Some("Победите у воды или у мастерских.")
+            } else {
+                choice
+                    .check(pair, p, &state.inventory, book)
+                    .and_then(|ids| state.locks()?.guard(&state.inventory, Some(hero), &ids))
+                    .err()
+            }
         } else if let Action::Specialize(preset, Some(mode)) = action {
             let ids: Vec<_> = pair.get(preset).slots.into_iter().flatten().collect();
             state
@@ -537,6 +559,15 @@ impl Plan {
             nodes: book.schools.nodes,
             studies: book.studies,
             modes: pair.specialization_ids(),
+            pair_study: book.pair_study,
+            pair_ids: pair.pair_ids(),
+            parts: match action {
+                Action::ChoosePair(p, choice) => choice
+                    .or(pair.pair(p))
+                    .map(|c| c.parts(pair, p, &state.inventory))
+                    .unwrap_or_default(),
+                _ => [None; 2],
+            },
             school_uses: book.schools.uses(hero),
             infirmary: book.support.infirmary,
             healing: book.support.healing(hero),
@@ -600,6 +631,8 @@ impl Plan {
             .find(|pair| pair.owner() == self.hero)
             .ok_or(STALE)?;
         match self.action {
+            Action::PairStudy => book.pair_study = true,
+            Action::ChoosePair(p, c) => sets.set_pair(p, c),
             Action::Infirmary => book.support.infirmary = true,
             Action::Study(node) => book.studies[node as usize] = true,
             Action::Specialize(preset, mode) => sets.set_mode(preset, mode),

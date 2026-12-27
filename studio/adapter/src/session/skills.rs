@@ -48,7 +48,7 @@ pub(super) fn suggested(s: &State, hero: HeroId) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-const ACTIONS: [(&str, &str, Action); 22] = [
+const ACTIONS: [(&str, &str, Action); 23] = [
     ("training", "Тренировка", Action::Training),
     ("guild_drill", "Учения гильдии", Action::GuildDrill),
     ("watch", "Школа Стража", Action::Watch),
@@ -69,6 +69,7 @@ const ACTIONS: [(&str, &str, Action); 22] = [
         "Совместное исследование",
         Action::Study(Study::Joint),
     ),
+    ("pair_study", "Связки", Action::PairStudy),
     ("sweep", "Размах", Action::Secondary(Secondary::Sweep)),
     (
         "brace_hit",
@@ -95,6 +96,7 @@ const ACTIONS: [(&str, &str, Action); 22] = [
 
 fn unavailable(action: Action) -> Option<&'static str> {
     match action {
+        Action::PairStudy => Some("Сохранение связок пока недоступно."),
         Action::Study(_) if !specialties::ENABLED => Some(specialties::WAIT),
         Action::Infirmary | Action::Secondary(Secondary::Mend) | Action::Branch(Branch::Medic)
             if !crate::company::support::ENABLED =>
@@ -135,7 +137,8 @@ fn details(
         Action::Infirmary=>("После тренировки, один раз для гильдии.".into(),"Открывает лечение. Сохраните атаку для быстрых побед и поддержку для затяжного боя во втором наборе.".into()),
         Action::Secondary(Secondary::Mend)=>("Нужен лазарет. Смена бесплатна.".into(),format!("Вместо удара на {} по одиночной цели без щита восстанавливает до 5 здоровья. При потере от 3 выбирает наименьшую долю здоровья, в одиночку лечит себя. Стойкость даёт +5 здоровья, защита строя помогает в первом ряду.",after.single_damage(stats.basic(1,false)))),
         Action::Branch(Branch::Medic)=>(format!("Лазарет. {}",branch("Лечение",state.skills.support.healing(hero).mastery)),"Остаток тех же 5 единиц лечения переходит второму раненому. За 3 + 2 один зачёт.".into()),
-        Action::Specialize(..)=>return Err(STALE.into()),
+        Action::Specialize(..)|Action::ChoosePair(..)=>return Err(STALE.into()),
+        Action::PairStudy=>("После победы у воды или у мастерских.".into(),"В каждом наборе можно выбрать защиту или темп. Две первые заточки отдельно стоят 6 золота и 4 металла.".into()),
         Action::Study(node)=>crate::company::specialties::study(node),
         Action::Training => ("Первая полная победа. Один раз для гильдии.".into(),"Откроет два приёма на выбор и два пассивных умения. Первая заточка стоит 3 золота и 2 металла.".into()),
         Action::GuildDrill => ("Сначала тренировка. Один раз для гильдии.".into(),"Откроет выбор ветви при достаточном уровне и владении.".into()),
@@ -183,6 +186,7 @@ impl Session {
         let sources = tree::Sources::default();
         let actions = ACTIONS
             .into_iter()
+            .filter(|entry| entry.2 != Action::PairStudy)
             .map(|entry| sources.row(state, self.selected_hero, &self.prefix, entry))
             .collect::<Result<Vec<_>, _>>()?;
         let suggestion = suggested(state, self.selected_hero)?;

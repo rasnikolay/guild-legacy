@@ -143,9 +143,11 @@ impl Loadouts {
     }
     pub fn mode_change(&self, preset: Preset) -> bool {
         self.active_set != self.mode(preset).map(|_| preset)
+            || self.active_pair != self.pair(preset).map(|_| preset)
     }
     pub fn activate(&mut self, preset: Preset) {
         self.current = self.get(preset).selection;
+        self.active_pair = self.pair(preset).map(|_| preset);
         self.active_set = self.mode(preset).map(|_| preset);
     }
     pub(super) fn set_mode(&mut self, preset: Preset, mode: Option<Mode>) {

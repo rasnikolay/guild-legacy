@@ -108,6 +108,8 @@ pub struct Loadouts {
     current: Selection,
     modes: [Option<skills::Mode>; 2],
     active_set: Option<Preset>,
+    pairs: [Option<skills::Pair>; 2],
+    active_pair: Option<Preset>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -196,6 +198,8 @@ impl Loadouts {
             current: Selection::default(),
             modes: [None; 2],
             active_set: None,
+            pairs: [None; 2],
+            active_pair: None,
             sets: [
                 Loadout::capture("Первый", equipment),
                 Loadout::empty("Второй"),
@@ -224,6 +228,8 @@ impl Loadouts {
             current: Selection::default(),
             modes: [None; 2],
             active_set: None,
+            pairs: [None; 2],
+            active_pair: None,
         })
     }
 
