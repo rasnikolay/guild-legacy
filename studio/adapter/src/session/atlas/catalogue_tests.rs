@@ -586,6 +586,20 @@ mod specialties {
     }
 
     #[test]
+    fn просроченный_выбор_должен_допускать_новый_просмотр_без_списания() {
+        use crate::company::specialties;
+        let mut s = ready();
+        let view = specialties::view(&s, FOUNDER, "old").unwrap();
+        let key = view[0]["choices"][0]["key"].as_str().unwrap();
+        let (plan, _, _) = specialties::preview(&s, FOUNDER, "old", key).unwrap();
+        s.revision += 1;
+        assert!(s.apply(s.revision, Command::Skill(Box::new(plan))).is_err());
+        let next = specialties::view(&s, FOUNDER, "fresh").unwrap();
+        let new_key = next[0]["choices"][0]["key"].as_str().unwrap();
+        assert_ne!(key, new_key);
+        assert!(specialties::preview(&s, FOUNDER, "fresh", new_key).is_ok());
+    }
+    #[test]
     fn подтверждение_кузницы_должно_сработать_один_раз() {
         use crate::company::specialties;
         let s = ready();

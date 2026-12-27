@@ -414,7 +414,7 @@ impl Session {
             SkillPreview { key } if matches!(self.page, Page::Progress | Page::Forge) => {
                 self.skill_preview(key)
             }
-            CancelSkill if self.page == Page::Forge && self.skill_offer.is_some() => {
+            CancelSkill if self.page == Page::Forge => {
                 self.workshop(self.gear_focus.ok_or(STALE)?, None)
             }
             Confirm { key } if self.page == Page::Forge && self.skill_offer.is_some() => {
