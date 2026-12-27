@@ -194,6 +194,23 @@ mod tests {
     }
 
     #[test]
+    fn новая_находка_не_должна_входить_в_прежние_отметки() {
+        let mut state = stock();
+        let selected = [id(3), id(4)];
+        let old = Review::new(&state, &selected).unwrap();
+        let spec = crate::drops::for_win(std::num::NonZeroU64::MIN);
+        let arrival = state.inventory.issue(spec).unwrap();
+        state.revision += 1;
+        let before = state.clone();
+        assert_eq!(old.apply(&mut state), Err(ForgeError::StalePreview));
+        assert_eq!(state, before);
+        let fresh = Review::new(&state, &old.ids()).unwrap();
+        assert_eq!(fresh.metal(), 2);
+        fresh.apply(&mut state).unwrap();
+        assert_eq!(state.inventory.item(arrival.id).unwrap().issued(), arrival);
+    }
+
+    #[test]
     fn повтор_не_должен_начислить_металл_снова() {
         let mut state = stock();
         let review = Review::new(&state, &[id(3)]).unwrap();
