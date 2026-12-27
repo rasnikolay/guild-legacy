@@ -3,6 +3,7 @@ extends Control
 signal close_requested()
 signal requested(request: Dictionary)
 
+const Automatic := preload("res://r02/bag/automatic.gd")
 const Art := preload("res://r02/gear/art.gd")
 const SLOTS := ["Оружие", "Нагрудник", "Перчатки", "Сапоги"]
 const PAGE := 8
@@ -10,6 +11,9 @@ const GOLD := Color("f1c986")
 const LIGHT := Color("f7efde")
 const SOFT := Color("b8ced1")
 
+var _automatic := Automatic.new()
+var _rules_button: Button
+var _sorting: Dictionary = {}
 var _stage := Control.new()
 var _search := LineEdit.new()
 var _slot := OptionButton.new()
@@ -60,7 +64,13 @@ func _ready() -> void:
 	_stage.offset_top = -360
 	_stage.offset_right = 640
 	_stage.offset_bottom = 360
-	_title = _label(_stage, Rect2(36, 16, 580, 50), 32, GOLD)
+	_title = _label(_stage, Rect2(36, 16, 356, 50), 32, GOLD)
+	_rules_button = _button(_stage, Rect2(402, 20, 232, 44), "Авторазбор", _show_rules)
+	_rules_button.hide()
+	_automatic.hide()
+	add_child(_automatic)
+	_automatic.requested.connect(_send)
+	_automatic.closed.connect(_hide_rules)
 	_balance = _label(_stage, Rect2(660, 20, 350, 44), 21, LIGHT)
 	_back = _button(_stage, Rect2(1036, 20, 208, 44), "Назад   Esc", _leave)
 	_place(_stage, _filters, Rect2(36, 84, 1208, 46))
@@ -145,7 +155,23 @@ func _options(menu: OptionButton, options: Array) -> void:
 	menu.item_selected.connect(_filter)
 
 
+func _show_rules() -> void:
+	if _pending or _sorting.is_empty() or not _offer.is_empty() or _picking:
+		return
+	_remember()
+	_stage.hide()
+	_automatic.open(_sorting)
+
+
+func _hide_rules() -> void:
+	_stage.show()
+	_rules_button.grab_focus()
+	_scroll.set_deferred("scroll_vertical", _scroll_y)
+
+
 func begin(new_only: bool, picking: bool) -> void:
+	_automatic.hide()
+	_stage.show()
 	_picker_context = {}
 	_search.clear()
 	_slot.select(0)
@@ -202,6 +228,10 @@ func return_from_forge() -> void:
 func present(view: Dictionary) -> void:
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
+	_sorting = {}
+	if view.get("rules") is Dictionary and view.get("history") is Array:
+		_sorting = {"rules":view.rules, "history":view.history, "metal":view.metal, "message":""}
+		_rules_button.text = "Авторазбор · вкл." if view.rules.automatic else "Авторазбор · выкл."
 	var reviewing := not _offer.is_empty()
 	_rows.clear()
 	for row: Dictionary in view.rows:
@@ -221,6 +251,9 @@ func present(view: Dictionary) -> void:
 		_selected = _previous_id
 		_page = floori(float(_position) / PAGE)
 	_refresh()
+	if _automatic.visible:
+		_automatic.present(view)
+		return
 	if not _offer.is_empty():
 		_back.grab_focus()
 	else:
@@ -235,6 +268,10 @@ func present(view: Dictionary) -> void:
 
 func show_error(message: String) -> void:
 	process_mode = PROCESS_MODE_INHERIT
+	if _automatic.visible:
+		_pending = false
+		_automatic.show_error(message)
+		return
 	_selected = _previous_id
 	_pending = false
 	_offer = {}
@@ -412,6 +449,7 @@ func _inspect(id: String) -> void:
 
 func _summary() -> void:
 	var reviewing := not _offer.is_empty()
+	_rules_button.visible = not reviewing and not _picking and not _sorting.is_empty()
 	_filters.visible = not reviewing
 	_title.text = "Проверка разбора" if reviewing else ("Кузница · Выбор вещи" if _picking else "Сумка")
 	_back.text = "Отмена   Esc" if reviewing else "Назад   Esc"
@@ -528,6 +566,10 @@ func _send(request: Dictionary) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _pending or not event.is_action_pressed("ui_cancel"):
+		return
+	if _automatic.visible:
+		_automatic.leave()
+		get_viewport().set_input_as_handled()
 		return
 	for menu in [_slot, _quality, _fresh, _sort]:
 		if menu.get_popup().visible:
