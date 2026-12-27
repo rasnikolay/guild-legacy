@@ -437,6 +437,31 @@ impl Plan {
     }
 }
 
+impl Scenario {
+    /// Только при чтении оплаченной дополнительной встречи. Кампания передаёт
+    /// исторический ключ квитанции и сверяет весь пересобранный checkpoint(0).
+    pub fn for_bonus(saved: &BattleCheckpoint, key: Key) -> Result<Self, String> {
+        let data = saved.scenario().ok_or("В точке нет сценария.")?;
+        data.validate()?;
+        if !saved.is_bonus()
+            || data.key() != key
+            || data.rules_version != TACTICS_RULES
+            || (
+                key.route,
+                key.difficulty,
+                key.version,
+                data.location_id,
+                data.scene_id,
+                data.battle_id,
+            ) != (4, 0, 2, 10, 4, 4)
+            || atlas_data::reward(key).is_none()
+        {
+            return Err("Сценарий не соответствует оплаченной встрече.".into());
+        }
+        Ok(data.clone())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

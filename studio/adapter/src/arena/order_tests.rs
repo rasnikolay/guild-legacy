@@ -275,3 +275,45 @@ fn перерыв_не_должен_продвинуть_заказ_на_чер�
     assert_eq!(fleet.get(1).unwrap().tick(), 0);
     assert_eq!(fleet.get(2).unwrap().tick(), 0);
 }
+
+#[test]
+fn оплаченная_встреча_должна_восстановить_название_из_своей_точки() {
+    let p = workshop(3)
+        .with_order(Order::Blueprint)
+        .unwrap()
+        .bonus()
+        .unwrap();
+    let stamp: BattleCheckpoint = serde_json::from_value(json!(p.checkpoint(0))).unwrap();
+    let key = Key {
+        route: 4,
+        difficulty: 0,
+        version: 2,
+    };
+    let historical = Scenario::for_bonus(&stamp, key).unwrap();
+    let next = plan_for(historical, 3, vec![starter(1)])
+        .with_order(Order::Blueprint)
+        .unwrap()
+        .bonus()
+        .unwrap();
+    assert_eq!(next.checkpoint(0), stamp);
+    assert_eq!(next.restore(&stamp).unwrap().plan.title(), "Пример");
+}
+
+#[test]
+fn другая_квитанция_не_должна_подменять_сценарий_добавки() {
+    let p = workshop(3)
+        .with_order(Order::Blueprint)
+        .unwrap()
+        .bonus()
+        .unwrap();
+    let key = Key {
+        route: 4,
+        difficulty: 0,
+        version: 2,
+    };
+    assert!(Scenario::for_bonus(&p.checkpoint(0), Key { version: 3, ..key }).is_err());
+    assert!(Scenario::for_bonus(&workshop(3).checkpoint(0), key).is_err());
+    let mut stamp = json!(p.checkpoint(0));
+    stamp["scenario"]["scene_id"] = 3.into();
+    assert!(Scenario::for_bonus(&serde_json::from_value(stamp).unwrap(), key).is_err());
+}
