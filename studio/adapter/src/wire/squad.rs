@@ -18,8 +18,8 @@ const WRONG: &str = "Данные отряда не соответствуют �
 const NO_SPACE: &str = "В копии нет места для записи итога.";
 
 mod continuation;
-use super::outfits;
 use super::{SavedRun, SavedTempo, SavedTrails, Trails, present_run};
+use super::{grants, outfits};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Campaign {
@@ -67,6 +67,12 @@ struct Contents {
         deserialize_with = "outfits::present"
     )]
     loadouts: Vec<outfits::SavedOwner>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "grants::present"
+    )]
+    grants: Option<grants::SavedHistory>,
 }
 
 impl Contents {
@@ -89,7 +95,7 @@ impl Campaign {
             treasury: source.treasury,
             last: source.last,
             journal: source.journal.clone(),
-            trails: source.trails,
+            trails: source.trails.clone(),
             loadouts: source.loadouts.clone(),
         })
     }
@@ -145,7 +151,7 @@ impl Campaign {
             active: saved.continuation,
             last: self.last,
             journal: self.journal.clone(),
-            trails: self.trails,
+            trails: self.trails.clone(),
             loadouts: self.loadouts.clone(),
         };
         copy.validate()?;
@@ -180,10 +186,11 @@ impl Campaign {
                 )
             }),
             journal: self.journal.as_ref().map(Journal::capture).transpose()?,
-            trails: SavedTrails::capture(self.trails),
+            trails: SavedTrails::capture(&self.trails),
             tempo: SavedTempo::capture(self.trails.defaults),
             run_tempo: self.trails.playback.map(SavedRun::from),
             loadouts: outfits::capture(&self.loadouts),
+            grants: Some(grants::SavedHistory::capture(&self.trails.history)),
         };
         let envelope = Envelope {
             kind: KIND.into(),
@@ -238,9 +245,10 @@ impl Campaign {
             tempo,
             run_tempo,
             loadouts,
+            grants,
         } = envelope.body;
         let party = crew.restore(generation)?;
-        let restored = Self {
+        let mut restored = Self {
             loadouts: outfits::restore(loadouts, &party.snapshot().inventory)?,
             party,
             story,
@@ -258,6 +266,18 @@ impl Campaign {
             },
             journal: journal.map(Journal::restore).transpose()?,
             trails: trails.with_tempo(tempo, run_tempo)?,
+        };
+        restored.trails.history = match grants {
+            Some(data) => data.restore()?,
+            None => guild_systems::grants::History::legacy(
+                restored.trails.counts(wins).ok_or(WRONG)?,
+                restored.trails.current,
+                restored.trails.last,
+                restored.last,
+                restored.party.snapshot().continuation.is_some(),
+                wins,
+            )
+            .ok_or(WRONG)?,
         };
         restored.projection()?;
         restored.check_size(bytes.len())?;

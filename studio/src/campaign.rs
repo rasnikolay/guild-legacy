@@ -4,12 +4,13 @@
 use crate::{
     drops,
     forge::{self, Change, ForgeError, Preview},
+    grants::{BASIC, CURRENT, Catalogue, Grant, History, Key},
     growth::{ChoiceChange, ChoiceContext, GrowthError, PersonalChoice, PersonalProgress},
     ids::{HeroId, ItemId},
     inventory::{Inventory, InventoryError, IssuedItem, Item, ItemSpec, Source},
     loadouts::{self, Loadouts},
     tempo::{Defaults, Playback},
-    trails::{REWARDS, Trails},
+    trails::{Reward, Trails},
     treasury::{Treasury, TreasuryError},
 };
 use std::num::NonZeroU128;
@@ -139,6 +140,23 @@ impl State {
     /// Проверка при декодировании и перед записью. Прежняя награда хранит вид
     /// выданной вещи до заточки. Не сверяем её с обновляемой таблицей добычи.
     pub fn validate(&self) -> Result<(), &'static str> {
+        self.validate_in(CURRENT)
+    }
+
+    pub fn legacy_history(&self) -> Result<History, &'static str> {
+        let total = self.treasury.wins();
+        History::legacy(
+            self.trails.counts(total).ok_or("Неверное число побед")?,
+            self.trails.current,
+            self.trails.last,
+            self.last,
+            self.active.is_some(),
+            total,
+        )
+        .ok_or("Неизвестный маршрут")
+    }
+
+    pub fn validate_in(&self, catalogue: Catalogue<'_>) -> Result<(), &'static str> {
         if self.journal.as_ref().is_some_and(|journal| {
             journal.campaign != self.campaign
                 || journal
@@ -175,7 +193,7 @@ impl State {
         let wins = self.treasury.wins();
         let (earned, required) = self
             .trails
-            .validate(wins, self.last, self.active.is_some())
+            .validate(catalogue, wins, self.last, self.active.is_some())
             .ok_or("Неверная история маршрутов")?;
         if wins > closed
             || u128::from(self.progress.total_experience()) < required
@@ -226,10 +244,19 @@ impl State {
     /// выбора не создают новую ревизию. Исходная версия остаётся у вызывающего
     /// до подтверждения записи, включая случаи отказа при последнем начислении.
     pub fn apply(&self, revision: u64, command: Command) -> Result<Option<Self>, Error> {
+        self.apply_in(revision, command, CURRENT)
+    }
+
+    pub fn apply_in(
+        &self,
+        revision: u64,
+        command: Command,
+        catalogue: Catalogue<'_>,
+    ) -> Result<Option<Self>, Error> {
         if revision != self.revision {
             return Err(Error::StaleRevision);
         }
-        self.validate().map_err(Error::Invalid)?;
+        self.validate_in(catalogue).map_err(Error::Invalid)?;
         let mut next = self.clone();
         if matches!(command, Command::Begin | Command::Depart(_)) {
             if let Command::Depart(route) = &command {
@@ -242,7 +269,14 @@ impl State {
                 next.trails.current = *route;
             }
             // До записи первой точки проверяем возможность закончить вылазку.
-            next.preview_victory()?;
+            if self.active.is_none() {
+                next.trails.history.started = Some(
+                    catalogue
+                        .latest(next.trails.current, BASIC)
+                        .ok_or(Error::Invalid("Нет таблицы наград"))?,
+                );
+            }
+            next.preview_victory(catalogue)?;
             if self.active.is_some() {
                 self.check_remaining_writes()?;
                 return Ok(None);
@@ -331,11 +365,11 @@ impl State {
                         .watched(wins[usize::from(next.trails.current)] > 0),
                 );
             }
-            Command::Finish { point, won, steps } => next.finish(point, won, steps)?,
+            Command::Finish { point, won, steps } => next.finish(point, won, steps, catalogue)?,
         }
         next.revision = revision.checked_add(1).ok_or(Error::Overflow)?;
         next.check_remaining_writes()?;
-        next.validate().map_err(Error::Invalid)?;
+        next.validate_in(catalogue).map_err(Error::Invalid)?;
         Ok(Some(next))
     }
 
@@ -349,10 +383,23 @@ impl State {
         Ok(())
     }
 
-    fn preview_victory(&self) -> Result<(Treasury, PersonalProgress, ItemSpec), Error> {
+    pub fn reward_for(&self, route: u8, catalogue: Catalogue<'_>) -> Option<(Key, Reward)> {
+        let key = self
+            .trails
+            .history
+            .started
+            .filter(|key| key.route == route)
+            .or_else(|| catalogue.latest(route, BASIC))?;
+        Some((key, catalogue.reward(key)?))
+    }
+
+    fn preview_victory(
+        &self,
+        catalogue: Catalogue<'_>,
+    ) -> Result<(Treasury, PersonalProgress, ItemSpec), Error> {
         let route = self.trails.current;
-        let prize = REWARDS
-            .get(usize::from(route))
+        let (_, prize) = self
+            .reward_for(route, catalogue)
             .ok_or(Error::Invalid("Неизвестный маршрут"))?;
         let treasury = self
             .treasury
@@ -399,7 +446,13 @@ impl State {
         .map_err(Error::Inventory)
     }
 
-    fn finish(&mut self, point: Checkpoint, won: bool, steps: u64) -> Result<(), Error> {
+    fn finish(
+        &mut self,
+        point: Checkpoint,
+        won: bool,
+        steps: u64,
+        catalogue: Catalogue<'_>,
+    ) -> Result<(), Error> {
         if self.active != Some(point) {
             return Err(Error::StaleResult);
         }
@@ -424,15 +477,26 @@ impl State {
             });
             return Ok(());
         }
+        let key = self.trails.history.started.ok_or(Error::StaleResult)?;
         let reward = if won {
-            let (treasury, progress, spec) = self.preview_victory()?;
+            let (treasury, progress, spec) = self.preview_victory(catalogue)?;
             let issued = self.inventory.issue(spec).map_err(Error::Inventory)?;
+            let count = self.trails.history.wins.entry(key).or_default();
+            *count = count.checked_add(1).ok_or(Error::Overflow)?;
+            self.trails.history.last_grant = Some(Grant::new(
+                key,
+                catalogue.reward(key).ok_or(Error::StaleResult)?,
+                treasury.wins(),
+                issued.id,
+            ));
             self.treasury = treasury;
             self.progress = progress;
             Some(issued)
         } else {
+            self.trails.history.last_grant = None;
             None
         };
+        self.trails.history.started = None;
         self.trails.complete(won, total).ok_or(Error::Overflow)?;
         self.last = Some(Outcome {
             attempt: point.attempt,

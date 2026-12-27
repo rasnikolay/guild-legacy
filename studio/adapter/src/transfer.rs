@@ -126,11 +126,11 @@ pub fn preview(path: &Path) -> Result<(State, u8), String> {
             })?;
             (wire::migrate(&snapshot)?, version as u8)
         }
-        ("guild-r02-lab", 4) => {
+        ("guild-r02-lab", version @ (4 | wire::FORMAT)) => {
             if !extension(path, "glstudio") {
                 return Err("Для этого формата нужно расширение .glstudio.".into());
             }
-            (wire::decode(&bytes)?, 4)
+            (wire::decode(&bytes)?, version as u8)
         }
         ("guild-legacy" | "guild-r02-lab", version) => {
             return Err(format!("Версия сохранения {version} не поддерживается."));

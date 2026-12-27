@@ -61,12 +61,15 @@ fn прежний_v4_должен_сохранить_каноническое_т
     let body: Body = serde_json::from_str(original).unwrap();
     assert_eq!(serde_json::to_string(&body).unwrap(), original);
     let checksum = body.checksum().unwrap();
-    let state = body.restore().unwrap();
+    let old = Envelope {
+        kind: KIND.into(),
+        format: 4,
+        body,
+        checksum,
+    };
+    let state = decode(&serde_json::to_vec(&old).unwrap()).unwrap();
     assert_eq!(state.journal, None);
-    let bytes = encode(&state).unwrap();
-    let saved: Envelope = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(serde_json::to_string(&saved.body).unwrap(), original);
-    assert_eq!(saved.checksum, checksum);
+    assert_eq!(decode(&encode(&state).unwrap()).unwrap(), state);
 }
 
 #[test]

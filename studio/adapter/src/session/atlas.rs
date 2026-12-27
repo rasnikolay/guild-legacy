@@ -2,8 +2,8 @@
 use crate::{gear, names};
 use guild_systems::{
     campaign::State,
+    grants::CURRENT,
     inventory::{Property, Quality, Slot},
-    trails::REWARDS,
     treasury::FIRST_WIN_METAL,
 };
 use serde_json::{Value, json};
@@ -93,7 +93,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Value {
         } else {
             "Пройдите три зала быстрее.".into()
         };
-        let earned = REWARDS[i];
+        let (_, earned) = s.reward_for(id, CURRENT).expect("проверенный маршрут");
         let mut reward = format!("{} золота · {} опыта", earned.gold, earned.experience);
         if total == 0 && unlocked {
             reward.push_str(&format!(" · {FIRST_WIN_METAL} металла"))

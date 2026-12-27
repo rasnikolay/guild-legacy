@@ -553,14 +553,7 @@ impl Session {
             self.open_page(Page::Home)?;
             match self.store.read() {
                 Ok(Some(saved)) => {
-                    let message = if saved == next {
-                        "Изменение уже есть в сохранении. Проверьте обновлённые данные."
-                    } else if saved == self.state {
-                        "Изменение не сохранено. Предыдущее состояние восстановлено."
-                    } else {
-                        "Копия изменилась в другом окне. Данные обновлены."
-                    };
-                    self.state = saved;
+                    let message = recover_write(&mut self.state, &next, saved);
                     return Err(format!("{message} {error}"));
                 }
                 _ => {
@@ -574,6 +567,18 @@ impl Session {
         self.state = next;
         Ok(true)
     }
+}
+
+pub(crate) fn recover_write(current: &mut State, next: &State, saved: State) -> &'static str {
+    let message = if &saved == next {
+        "Изменение уже есть в сохранении. Проверьте обновлённые данные."
+    } else if &saved == current {
+        "Изменение не сохранено. Предыдущее состояние восстановлено."
+    } else {
+        "Копия изменилась в другом окне. Данные обновлены."
+    };
+    *current = saved;
+    message
 }
 
 fn explain(error: Error) -> String {

@@ -114,6 +114,7 @@ fn открытие_должно_продолжить_прежнюю_попыт�
         encounter: 2,
         completed_steps: 19,
     });
+    state.trails.history = state.legacy_history().unwrap();
     let party = PartyState::migrate(&state, 4).unwrap();
     let mut restored = transfer(&party);
     restored.begin(restored.snapshot().version).unwrap();

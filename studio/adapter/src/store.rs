@@ -1,4 +1,4 @@
-//! Один слот v4 в отдельном доверенном локальном каталоге. Путь задаёт вызывающий.
+//! Один слот Studio в отдельном доверенном локальном каталоге. Путь задаёт вызывающий.
 //! Блокировка кооперативная. Подмена компонентов пути во время операции и сетевые
 //! файловые системы не поддерживаются. Остатки временных файлов не открываем.
 //!
@@ -24,6 +24,7 @@ const BACKUP: &str = "studio-backup.bin";
 const BEFORE_ATLAS: &str = "studio-before-atlas.glstudio";
 const BEFORE_TEMPO: &str = "studio-before-tempo.glstudio";
 const BEFORE_LOADOUTS: &str = "studio-before-loadouts.glstudio";
+const BEFORE_GRANTS: &str = "studio-before-grants.glstudio";
 const LOCK: &str = "studio-write.lock";
 
 pub struct Store {
@@ -113,7 +114,22 @@ impl Store {
         }
         let pending = self.stage(&encoded)?;
         let previous = self.stage(&bytes)?;
-        // Однократно сохраняем файл, который ещё читает Preview 3.
+        // Перед первой заменой v4 оставляем совместимый снимок именно этого слота.
+        if crate::wire::is_v4(&bytes) {
+            match self.load(BEFORE_GRANTS)? {
+                Some((old, previous))
+                    if old.campaign == current.campaign
+                        && old.story == current.story
+                        && crate::wire::is_v4(&previous) => {}
+                Some(_) => return Err("Место для копии до обновления занято.".into()),
+                None => {
+                    self.stage(&bytes)?
+                        .persist_noclobber(self.root.join(BEFORE_GRANTS))
+                        .map_err(|e| io_error(e.error))?;
+                }
+            }
+        }
+        // Сохраняем отдельные рубежи переноса.
         // Обычный резерв продолжает двигаться вслед за текущей ревизией.
         if implicit(&current) && current.trails == Default::default() {
             self.preserve(BEFORE_ATLAS, &current, &bytes, |s| {

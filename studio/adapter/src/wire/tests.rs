@@ -195,6 +195,7 @@ fn формат_должен_сохранить_новый_номер_за_гр�
         reward: Some(reward),
         salvaged: false,
     });
+    state.trails.history = state.legacy_history().unwrap();
     let restored = roundtrip(&state);
     assert_eq!(
         restored.inventory.last_item_id().get(),

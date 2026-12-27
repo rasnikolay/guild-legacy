@@ -1,11 +1,9 @@
 use crate::{gear, names};
 use guild_systems::{
-    campaign::{FOUNDER, GOLD, State},
+    campaign::{FOUNDER, State},
     ids::ItemId,
     inventory::{Item, Property, Quality, Slot},
     stats::stats,
-    trails::REWARDS,
-    treasury::Treasury,
 };
 use serde_json::{Value, json};
 
@@ -82,14 +80,11 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     result["wide"] = gear::wide(&original).into();
     result["shape"] = names::shape(&original).into();
     result["description"] = format!("{stat} +{}{property}", issue.spec.base).into();
-    let reward = REWARDS[s.trails.last as usize];
-    result["experience"] = format!("+{} опыта", reward.experience).into();
+    let reward = s.trails.history.last_grant.ok_or("Нет записи о выдаче.")?;
+    result["experience"] = format!("+{} опыта", reward.xp).into();
     result["gold"] = format!("+{} золота", reward.gold).into();
     if s.treasury.wins() == 1 {
-        let first = Treasury::default()
-            .after_victory(GOLD)
-            .map_err(|_| "Не удалось проверить награду.")?;
-        result["metal"] = format!("+{} металла", first.balance().metal).into();
+        result["metal"] = format!("+{} металла", reward.metal).into();
         result["fame"] = "+1 славы".into();
     }
     result["message"] = if end.salvaged {

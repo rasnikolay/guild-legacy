@@ -15,7 +15,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::num::NonZeroU128;
 
+mod grants;
 mod journal;
+use guild_systems::grants::{CURRENT, Catalogue};
 pub(crate) mod outfits;
 use guild_systems::{
     tempo::{Defaults, Playback},
@@ -28,7 +30,7 @@ pub mod crew;
 pub mod squad;
 
 const KIND: &str = "guild-r02-lab";
-const FORMAT: u32 = 4;
+pub(crate) const FORMAT: u32 = 6;
 const INVALID: &str = "Неверная структура пробного снимка";
 const BAD_ITEM: &str = "Некорректные данные имущества";
 const TOO_LARGE: &str = "Пробный снимок превышает 1 МиБ";
@@ -61,7 +63,7 @@ pub fn migrate(snapshot: &Snapshot) -> Result<State, String> {
         ),
     };
     inventory.ensure_starter_blade().map_err(|_| BAD_ITEM)?;
-    let state = State {
+    let mut state = State {
         campaign: campaign.id(),
         journal: None,
         trails: Trails::default(),
@@ -86,6 +88,7 @@ pub fn migrate(snapshot: &Snapshot) -> Result<State, String> {
             salvaged: false,
         }),
     };
+    state.trails.history = state.legacy_history()?;
     state.validate()?;
     Ok(state)
 }
@@ -138,6 +141,12 @@ struct Body {
         deserialize_with = "outfits::present"
     )]
     loadouts: Vec<outfits::SavedOwner>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "grants::present"
+    )]
+    grants: Option<grants::SavedHistory>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -182,7 +191,7 @@ impl SavedTrails {
     fn empty(&self) -> bool {
         self.restore() == Trails::default()
     }
-    fn capture(t: Trails) -> Self {
+    fn capture(t: &Trails) -> Self {
         Self(t.current, t.last, t.extra_wins, t.best)
     }
     fn with_tempo(&self, tempo: SavedTempo, run: Option<SavedRun>) -> Result<Trails, &'static str> {
@@ -459,9 +468,10 @@ impl Body {
                 }),
             ),
             journal: state.journal.as_ref().map(Journal::capture).transpose()?,
-            trails: SavedTrails::capture(state.trails),
+            trails: SavedTrails::capture(&state.trails),
             tempo: SavedTempo::capture(state.trails.defaults),
             run_tempo: state.trails.playback.map(SavedRun::from),
+            grants: Some(grants::SavedHistory::capture(&state.trails.history)),
             loadouts: if outfits::implicit(state) {
                 Vec::new()
             } else {
@@ -470,7 +480,12 @@ impl Body {
         })
     }
 
+    #[cfg(test)]
     fn restore(self) -> Result<State, String> {
+        self.restore_in(CURRENT)
+    }
+
+    fn restore_in(self, catalogue: Catalogue<'_>) -> Result<State, String> {
         let (gold, metal, wins) = self.funds;
         let (xp, choice) = self.growth;
         let (active, last) = self.route;
@@ -485,7 +500,7 @@ impl Body {
         let inventory =
             Inventory::restore(item_id(&self.counter)?, [(FOUNDER, equipment)], storage)
                 .map_err(|_| BAD_ITEM)?;
-        let state = State {
+        let mut state = State {
             campaign: number(&self.campaign)?,
             journal: self.journal.map(Journal::restore).transpose()?,
             trails: self.trails.with_tempo(self.tempo, self.run_tempo)?,
@@ -514,7 +529,11 @@ impl Body {
                 None => None,
             },
         };
-        state.validate()?;
+        state.trails.history = match self.grants {
+            Some(data) => data.restore()?,
+            None => state.legacy_history()?,
+        };
+        state.validate_in(catalogue)?;
         Ok(state)
     }
 
@@ -525,7 +544,11 @@ impl Body {
 }
 
 pub fn encode(state: &State) -> Result<Vec<u8>, String> {
-    state.validate()?;
+    encode_in(state, CURRENT)
+}
+
+fn encode_in(state: &State, catalogue: Catalogue<'_>) -> Result<Vec<u8>, String> {
+    state.validate_in(catalogue)?;
     let body = Body::capture(state)?;
     let envelope = Envelope {
         kind: KIND.into(),
@@ -541,17 +564,33 @@ pub fn encode(state: &State) -> Result<Vec<u8>, String> {
 }
 
 pub fn decode(bytes: &[u8]) -> Result<State, String> {
+    decode_in(bytes, CURRENT)
+}
+
+pub(crate) fn is_v4(bytes: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Header {
+        format: u32,
+    }
+    serde_json::from_slice::<Header>(bytes).is_ok_and(|h| h.format == 4)
+}
+
+fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     if bytes.len() > MAX_BYTES {
         return Err(TOO_LARGE.into());
     }
     let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
-    if envelope.kind != KIND || envelope.format != FORMAT {
+    if envelope.kind != KIND || !matches!(envelope.format, 4 | FORMAT) {
         return Err("Неизвестный формат пробного снимка".into());
     }
     if envelope.checksum != envelope.body.checksum()? {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
-    envelope.body.restore()
+    match (envelope.format, envelope.body.grants.is_some()) {
+        (4, false) => envelope.body.restore_in(CURRENT),
+        (FORMAT, true) => envelope.body.restore_in(catalogue),
+        _ => Err(INVALID.into()),
+    }
 }
 
 #[cfg(test)]

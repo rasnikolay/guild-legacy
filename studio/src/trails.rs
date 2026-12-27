@@ -1,6 +1,9 @@
 //! Результаты трёх маршрутов. Исторические победы v1–v4 относятся к первому.
 //! До подтверждения перехода карта читает только снимок.
-use crate::campaign::{ENCOUNTERS, EXPERIENCE, GOLD, Outcome};
+use crate::{
+    campaign::{ENCOUNTERS, Outcome},
+    grants::{Catalogue, History},
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Reward {
@@ -8,23 +11,9 @@ pub struct Reward {
     pub experience: u64,
 }
 
-pub const REWARDS: [Reward; 3] = [
-    Reward {
-        gold: GOLD,
-        experience: EXPERIENCE,
-    },
-    Reward {
-        gold: 7,
-        experience: 40,
-    },
-    Reward {
-        gold: 10,
-        experience: 60,
-    },
-];
-
-#[derive(Default, Debug, Clone, Copy, Eq, PartialEq)]
+#[derive(Default, Debug, Clone, Eq, PartialEq)]
 pub struct Trails {
+    pub history: History,
     pub defaults: crate::tempo::Defaults,
     /// У старой точки без этого поля продолжение на ×1 без паузы.
     pub playback: Option<crate::tempo::Playback>,
@@ -38,13 +27,13 @@ pub struct Trails {
 }
 
 impl Trails {
-    pub fn counts(self, total: u64) -> Option<[u64; 3]> {
+    pub fn counts(&self, total: u64) -> Option<[u64; 3]> {
         let [b, c] = self.extra_wins;
         let a = total.checked_sub(b)?.checked_sub(c)?;
         Some([a, b, c])
     }
 
-    pub fn open(self, total: u64, route: u8) -> bool {
+    pub fn open(&self, total: u64, route: u8) -> bool {
         let Some([a, b, _]) = self.counts(total) else {
             return false;
         };
@@ -57,7 +46,8 @@ impl Trails {
     }
 
     pub(crate) fn validate(
-        self,
+        &self,
+        catalogue: Catalogue<'_>,
         total: u64,
         last: Option<Outcome>,
         active: bool,
@@ -72,16 +62,12 @@ impl Trails {
         {
             return None;
         }
-        let mut gold = 0;
-        let mut experience = 0;
         for (i, count) in wins.into_iter().enumerate() {
             if (self.best[i] > 0 && (count == 0 || self.best[i] < u64::from(ENCOUNTERS)))
                 || (i != 0 && count > 0 && self.best[i] == 0)
             {
                 return None;
             }
-            gold += u128::from(count) * u128::from(REWARDS[i].gold);
-            experience += u128::from(count) * u128::from(REWARDS[i].experience);
         }
         if let Some(result) = last
             && result.reward.is_some()
@@ -91,7 +77,15 @@ impl Trails {
                 return None;
             }
         }
-        Some((gold, experience))
+        self.history.validate(
+            catalogue,
+            wins,
+            total,
+            self.current,
+            self.last,
+            last,
+            active,
+        )
     }
 
     pub(crate) fn complete(&mut self, won: bool, steps: u64) -> Option<()> {
