@@ -25,3 +25,483 @@ pub struct Selection {
     pub passive: Option<Passive>,
     pub branch: Option<Branch>,
 }
+
+use super::{Loadouts, Preset};
+use crate::{
+    campaign::{ENCOUNTERS, State},
+    ids::HeroId,
+    treasury::Amount,
+};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Record {
+    /// basic, power_strike, sweep, brace_hit. Источник уже исключил повторные
+    /// контакты одного действия, даже если задеты несколько целей.
+    pub mastery: [u64; 4],
+    pub last: Option<(u64, u8)>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Book {
+    pub training: bool,
+    pub guild_drill: bool,
+    pub heroes: BTreeMap<HeroId, Record>,
+}
+
+const LEVEL: u64 = 5;
+const REQUIRED: u64 = 12;
+const STALE: &str = "Условия изменились. Откройте развитие снова.";
+
+impl Selection {
+    /// Условная пара без щитов. Бонус к основной атаке учтён до деления.
+    pub fn sweep_damage(self, stats: &crate::stats::Stats) -> (u32, u32) {
+        let damage = stats
+            .basic(2, false)
+            .saturating_add(u32::from(self.passive == Some(Passive::Momentum)));
+        let second = if self.branch == Some(Branch::Assault) {
+            damage
+        } else {
+            damage / 2
+        };
+        (damage, second)
+    }
+}
+
+impl Book {
+    pub fn record(&self, hero: HeroId) -> Record {
+        self.heroes.get(&hero).copied().unwrap_or_default()
+    }
+
+    /// Вызывать только в черновике подтверждённого зала, до общей записи.
+    pub fn credit(
+        &mut self,
+        hero: HeroId,
+        attempt: u64,
+        encounter: u8,
+        uses: [u32; 4],
+        selection: Selection,
+    ) -> Result<bool, &'static str> {
+        if attempt == 0 || !(1..=ENCOUNTERS).contains(&encounter) {
+            return Err(STALE);
+        }
+        let mut record = self.record(hero);
+        if record.last.is_some_and(|last| last >= (attempt, encounter)) {
+            return Ok(false);
+        }
+        if uses[2] != 0 && selection.secondary != Some(Secondary::Sweep)
+            || uses[3] != 0 && selection.secondary != Some(Secondary::BraceHit)
+        {
+            return Err(STALE);
+        }
+        self.check(hero, u64::MAX, selection)?;
+        for (total, count) in record.mastery.iter_mut().zip(uses) {
+            *total = total
+                .checked_add(u64::from(count.min(3)))
+                .ok_or("Достигнут предел владения.")?;
+        }
+        record.last = Some((attempt, encounter));
+        self.heroes.insert(hero, record);
+        Ok(true)
+    }
+
+    fn check(&self, hero: HeroId, level: u64, selection: Selection) -> Result<(), &'static str> {
+        if selection != Selection::default() && !self.training {
+            return Err("Сначала откройте тренировку.");
+        }
+        if let Some(branch) = selection.branch {
+            if !self.guild_drill {
+                return Err("Сначала откройте учения гильдии.");
+            }
+            if level < LEVEL {
+                return Err("Нужен 5-й уровень героя.");
+            }
+            let index = match branch {
+                Branch::Assault => 2,
+                Branch::Defense => 3,
+            };
+            if self.record(hero).mastery[index] < REQUIRED {
+                return Err("Нужно 12 очков владения соответствующим приёмом.");
+            }
+        }
+        Ok(())
+    }
+
+    pub fn validate(&self, sets: &[Loadouts], level: u64) -> Result<(), &'static str> {
+        if self.guild_drill && !self.training {
+            return Err(STALE);
+        }
+        for (&hero, record) in &self.heroes {
+            if !sets.iter().any(|entry| entry.owner() == hero)
+                || !self.training && (record.mastery[2] > 0 || record.mastery[3] > 0)
+            {
+                return Err(STALE);
+            }
+            let max = match record.last {
+                None => 0,
+                Some((n, room)) if n > 0 && (1..=ENCOUNTERS).contains(&room) => {
+                    ((u128::from(n) - 1) * u128::from(ENCOUNTERS) + u128::from(room)) * 3
+                }
+                _ => return Err(STALE),
+            };
+            if record.mastery.iter().any(|&count| u128::from(count) > max)
+                || u128::from(record.mastery[2]) + u128::from(record.mastery[3]) > max
+            {
+                return Err(STALE);
+            }
+        }
+        for pair in sets {
+            self.check(pair.owner(), level, pair.selection())?;
+            for preset in [Preset::First, Preset::Second] {
+                let set = pair.get(preset);
+                if set.slots == [None; 4] && set.selection != Selection::default() {
+                    return Err(STALE);
+                }
+                self.check(pair.owner(), level, set.selection)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Action {
+    Training,
+    GuildDrill,
+    Secondary(Secondary),
+    Passive(Passive),
+    Branch(Branch),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Plan {
+    campaign: std::num::NonZeroU128,
+    revision: u64,
+    hero: HeroId,
+    action: Action,
+    before: Selection,
+    after: Selection,
+    balance: Amount,
+    level: u64,
+    record: Record,
+    training: bool,
+    guild_drill: bool,
+    cost: Amount,
+    missing: Amount,
+    selected: bool,
+    reason: Option<&'static str>,
+}
+
+impl Plan {
+    pub fn new(
+        state: &State,
+        book: &Book,
+        hero: HeroId,
+        action: Action,
+    ) -> Result<Self, &'static str> {
+        let before = state
+            .loadouts
+            .iter()
+            .find(|pair| pair.owner() == hero)
+            .ok_or("Герой недоступен.")?
+            .selection();
+        let mut after = before;
+        let mut cost = Amount::default();
+        let selected = match action {
+            Action::Training => {
+                cost = Amount { gold: 5, metal: 2 };
+                book.training
+            }
+            Action::GuildDrill => {
+                cost = Amount { gold: 60, metal: 6 };
+                book.guild_drill
+            }
+            Action::Secondary(value) => {
+                after.secondary = Some(value);
+                after == before
+            }
+            Action::Passive(value) => {
+                after.passive = Some(value);
+                after == before
+            }
+            Action::Branch(value) => {
+                after.branch = Some(value);
+                after == before
+            }
+        };
+        let level = state.progress.level();
+        let balance = state.treasury.balance();
+        let missing = if selected {
+            Amount::default()
+        } else {
+            Amount {
+                gold: cost.gold.saturating_sub(balance.gold),
+                metal: cost.metal.saturating_sub(balance.metal),
+            }
+        };
+        let reason = if selected {
+            Some("Уже выбрано.")
+        } else if state.active.is_some() {
+            Some("Сначала завершите поход.")
+        } else if action == Action::Training && state.treasury.wins() == 0 {
+            Some("Нужна первая полная победа.")
+        } else if action == Action::GuildDrill && !book.training {
+            Some("Сначала откройте тренировку.")
+        } else if missing != Amount::default() {
+            Some("Недостаточно ресурсов.")
+        } else {
+            book.check(hero, level, after).err()
+        };
+        Ok(Self {
+            campaign: state.campaign,
+            revision: state.revision,
+            hero,
+            action,
+            before,
+            after,
+            balance,
+            level,
+            record: book.record(hero),
+            training: book.training,
+            guild_drill: book.guild_drill,
+            cost,
+            missing,
+            selected,
+            reason,
+        })
+    }
+
+    pub fn reason(&self) -> Option<&'static str> {
+        self.reason
+    }
+    pub fn cost(&self) -> Amount {
+        self.cost
+    }
+    pub fn missing(&self) -> Amount {
+        self.missing
+    }
+    pub fn selected(&self) -> bool {
+        self.selected
+    }
+    pub fn after(&self) -> Selection {
+        self.after
+    }
+
+    pub fn confirm(&self, state: &mut State, book: &mut Book) -> Result<(), &'static str> {
+        if &Self::new(state, book, self.hero, self.action)? != self {
+            return Err(STALE);
+        }
+        if let Some(reason) = self.reason {
+            return Err(reason);
+        }
+        let treasury = if self.cost == Amount::default() {
+            state.treasury
+        } else {
+            state.treasury.pay(self.cost).map_err(|_| STALE)?
+        };
+        let sets = state
+            .loadouts
+            .iter_mut()
+            .find(|pair| pair.owner() == self.hero)
+            .ok_or(STALE)?;
+        match self.action {
+            Action::Training => book.training = true,
+            Action::GuildDrill => book.guild_drill = true,
+            _ => sets.set_selection(self.after),
+        }
+        state.treasury = treasury;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        campaign::{EXPERIENCE, FOUNDER, Outcome},
+        growth::PersonalProgress,
+        treasury::Treasury,
+    };
+    use std::num::NonZeroU128;
+
+    fn hero() -> State {
+        let mut state = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        state.last = Some(Outcome {
+            attempt: 2,
+            encounter: 1,
+            steps: 90,
+            reward: None,
+            salvaged: false,
+        });
+        state.treasury = Treasury::from_validated(Amount { gold: 5, metal: 2 }, 1);
+        state.progress = PersonalProgress::restore(EXPERIENCE, None).unwrap();
+        state.trails.history = state.legacy_history().unwrap();
+        state.sort_history = crate::sorting::History::new(2);
+        state
+    }
+
+    fn trained() -> Book {
+        Book {
+            training: true,
+            ..Default::default()
+        }
+    }
+
+    fn sweep() -> Selection {
+        Selection {
+            secondary: Some(Secondary::Sweep),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn первая_покупка_должна_взять_цену_один_раз() {
+        let mut state = hero();
+        let mut book = Book::default();
+        let plan = Plan::new(&state, &book, FOUNDER, Action::Training).unwrap();
+        assert_eq!(plan.cost(), Amount { gold: 5, metal: 2 });
+        plan.confirm(&mut state, &mut book).unwrap();
+        assert!(book.training);
+        assert!(plan.confirm(&mut state, &mut book).is_err());
+        assert_eq!(state.treasury.balance(), Amount::default());
+    }
+
+    #[test]
+    fn после_заточки_должна_быть_видна_точная_нехватка() {
+        let mut state = hero();
+        state.treasury = state.treasury.pay(Amount { gold: 3, metal: 2 }).unwrap();
+        let mut book = Book::default();
+        let plan = Plan::new(&state, &book, FOUNDER, Action::Training).unwrap();
+        assert_eq!(plan.missing(), Amount { gold: 3, metal: 2 });
+        assert!(plan.confirm(&mut state, &mut book).is_err());
+        assert!(!book.training);
+    }
+
+    #[test]
+    fn повтор_зала_не_должен_увеличить_владение() {
+        let mut book = trained();
+        for _ in 0..2 {
+            book.credit(FOUNDER, 1, 1, [5, 1, 7, 0], sweep()).unwrap();
+        }
+        assert_eq!(book.record(FOUNDER).mastery, [3, 1, 3, 0]);
+    }
+
+    #[test]
+    fn зачёт_другого_героя_должен_храниться_отдельно() {
+        let mut book = trained();
+        let other = HeroId::new(2).unwrap();
+        book.credit(FOUNDER, 1, 1, [2, 0, 1, 0], sweep()).unwrap();
+        book.credit(other, 1, 1, [0, 1, 0, 0], Selection::default())
+            .unwrap();
+        assert_eq!(book.record(FOUNDER).mastery, [2, 0, 1, 0]);
+        assert_eq!(book.record(other).mastery, [0, 1, 0, 0]);
+    }
+
+    #[test]
+    fn зачёт_невыбранного_приёма_должен_быть_отклонён_целиком() {
+        let mut book = trained();
+        assert!(book.credit(FOUNDER, 1, 1, [1, 0, 1, 1], sweep()).is_err());
+        assert!(book.heroes.is_empty());
+    }
+
+    #[test]
+    fn учения_не_должны_заменять_владение_нужным_приёмом() {
+        let mut state = hero();
+        state.progress = PersonalProgress::restore(400, None).unwrap();
+        let mut book = Book {
+            guild_drill: true,
+            ..trained()
+        };
+        for room in 1..=4 {
+            book.credit(FOUNDER, room, 1, [0, 0, 3, 0], sweep())
+                .unwrap();
+        }
+        let attack = Plan::new(&state, &book, FOUNDER, Action::Branch(Branch::Assault)).unwrap();
+        assert_eq!(attack.reason(), None);
+        let defense = Plan::new(&state, &book, FOUNDER, Action::Branch(Branch::Defense)).unwrap();
+        assert!(defense.reason().is_some());
+    }
+
+    #[test]
+    fn пассивное_умение_не_должно_сбрасывать_активный_приём() {
+        let mut state = hero();
+        let mut book = trained();
+        state.loadouts[0].set_selection(sweep());
+        let plan = Plan::new(&state, &book, FOUNDER, Action::Passive(Passive::Vigor)).unwrap();
+        plan.confirm(&mut state, &mut book).unwrap();
+        assert_eq!(
+            state.loadouts[0].selection(),
+            Selection {
+                passive: Some(Passive::Vigor),
+                ..sweep()
+            }
+        );
+    }
+
+    #[test]
+    fn сохранение_и_смена_только_умений_должны_оставить_те_же_вещи() {
+        use crate::loadouts::Plan as Outfit;
+        let mut state = hero();
+        let before = state.inventory.clone();
+        state.loadouts[0].set_selection(sweep());
+        Outfit::new(&state, FOUNDER, Preset::Second, Some("Группа"))
+            .unwrap()
+            .apply(&mut state)
+            .unwrap();
+        assert_eq!(state.loadouts[0].selection(), sweep());
+        for preset in [Preset::First, Preset::Second] {
+            assert!(
+                Outfit::new(&state, FOUNDER, preset, None)
+                    .unwrap()
+                    .apply(&mut state)
+                    .unwrap()
+            );
+        }
+        assert_eq!(state.loadouts[0].selection(), sweep());
+        assert_eq!(state.inventory, before);
+    }
+
+    #[test]
+    fn расчёт_размаха_должен_учитывать_напор_до_деления() {
+        use crate::{drops, stats::stats};
+        let mut state = hero();
+        let blade = state
+            .inventory
+            .issue(drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap();
+        state.inventory.equip(FOUNDER, blade.id).unwrap();
+        let stats = stats(state.inventory.equipped(FOUNDER).unwrap(), &state.progress);
+        let selection = Selection {
+            passive: Some(Passive::Momentum),
+            ..sweep()
+        };
+        assert_eq!(selection.sweep_damage(&stats), (12, 6));
+    }
+
+    #[test]
+    fn пятый_уровень_должен_оставаться_условием_даже_при_достаточном_владении() {
+        let state = hero();
+        let mut book = Book {
+            guild_drill: true,
+            ..trained()
+        };
+        for attempt in 1..=4 {
+            book.credit(FOUNDER, attempt, 1, [0, 0, 3, 0], sweep())
+                .unwrap();
+        }
+        let plan = Plan::new(&state, &book, FOUNDER, Action::Branch(Branch::Assault)).unwrap();
+        assert_eq!(plan.reason(), Some("Нужен 5-й уровень героя."));
+    }
+
+    #[test]
+    fn покупка_учений_должна_требовать_открытую_тренировку() {
+        let mut state = hero();
+        state.treasury = Treasury::from_validated(Amount { gold: 60, metal: 6 }, 12);
+        state.last.as_mut().unwrap().attempt = 13;
+        state.trails.history = state.legacy_history().unwrap();
+        state.sort_history = crate::sorting::History::new(13);
+        state.progress = PersonalProgress::restore(EXPERIENCE * 12, None).unwrap();
+        let plan = Plan::new(&state, &Book::default(), FOUNDER, Action::GuildDrill).unwrap();
+        assert_eq!(plan.reason(), Some("Сначала откройте тренировку."));
+    }
+}
