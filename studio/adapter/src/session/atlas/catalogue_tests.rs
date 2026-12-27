@@ -728,3 +728,72 @@ fn смена_свойства_должна_пережить_потерю_отв
     s.trails.company.workshop.plan_escort = false;
     assert!(encode(&s).is_err());
 }
+
+mod decisions {
+    use super::*;
+    use crate::{arena::DecisionFacts, wire::decisions::record};
+    fn lost(s: &State) -> State {
+        let s = send(s, 0, 0, false);
+        step(&s, report(&s, false, 120))
+    }
+    #[test]
+    fn сравнение_должно_сохранить_личные_основания_предыдущего_итога() {
+        let mut s = lost(&start());
+        let f = DecisionFacts {
+            simultaneous_loss: 4,
+            hp_dealt: 13,
+            ..Default::default()
+        };
+        record(&mut s, 1, &[f]).unwrap();
+        let second = copy(&lost(&s));
+        let v = views::archived(&second, 2).unwrap();
+        assert_eq!(v["previous"]["members"][0]["facts"]["hp_dealt"], 13);
+        assert_eq!(
+            v["previous"]["members"][0]["decision_hints"],
+            json!(["guard_victim"])
+        );
+        assert_eq!(v["members"][0]["leading_threats"], json!(["pressure"]));
+        assert!(v["members"][0]["facts"].is_null());
+        assert_eq!(v["members"][0]["decision_hints"], json!([]));
+        assert!(views::archived(&second, 1).unwrap()["previous"].is_null());
+    }
+    #[test]
+    fn неподтверждённая_потеря_не_должна_создать_совет() {
+        let mut s = lost(&start());
+        assert!(
+            record(
+                &mut s,
+                1,
+                &[DecisionFacts {
+                    rear_loss: 1,
+                    ..Default::default()
+                }]
+            )
+            .is_err()
+        );
+        assert_eq!(copy(&s), s);
+    }
+    #[test]
+    fn одна_выдача_должна_сохранить_один_итог_на_трёх_темпах() {
+        let mut expected = None;
+        for speed in [1u8, 2, 4] {
+            let mut s = send(&start(), 0, 0, false);
+            s.trails.playback.as_mut().unwrap().speed = speed.try_into().unwrap();
+            let mut end = win(s, 60);
+            let facts = DecisionFacts {
+                hp_dealt: 9,
+                shield_removed: 4,
+                ..Default::default()
+            };
+            record(&mut end, 1, &[facts]).unwrap();
+            let saved = copy(&end);
+            let current = (
+                saved.last,
+                saved.treasury,
+                saved.progress,
+                views::receipt(&saved).unwrap(),
+            );
+            assert_eq!(expected.get_or_insert(current.clone()), &current);
+        }
+    }
+}

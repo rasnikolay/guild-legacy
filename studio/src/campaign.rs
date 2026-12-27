@@ -556,7 +556,7 @@ impl State {
                 } else {
                     crate::room::Rules::Build
                 };
-                if next.trails.company.serial != 0 {
+                if next.trails.company.serial != 0 || matches!(command, Command::Dispatch(..)) {
                     next.trails.company.serial = attempt;
                 }
                 if next.trails.company.series.manual != 0 {

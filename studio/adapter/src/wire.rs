@@ -17,6 +17,7 @@ use std::num::NonZeroU128;
 
 mod atlas;
 mod company;
+pub(crate) mod decisions;
 mod grants;
 mod journal;
 mod room;
@@ -234,6 +235,8 @@ struct Body {
     contracts: Vec<(u64, crate::session::orders::Contract)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     bonuses: Vec<crate::session::bonus::Saved>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    decisions: Vec<decisions::Saved>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -600,6 +603,7 @@ impl Body {
             specialties: specialties::capture(state),
             support: crate::company::support::capture(&state.skills),
             support_runs: support_runs(state),
+            decisions: decisions::capture(state)?,
             bonuses: crate::session::bonus::capture(state)?,
             contracts: crate::session::orders::capture(state)?,
             workshop: {
@@ -782,6 +786,9 @@ impl Body {
             .transpose()?;
         crate::session::orders::restore(&mut state, self.contracts)?;
         crate::session::bonus::capture(&state)?;
+        for (n, facts) in self.decisions {
+            decisions::record(&mut state, n, &facts)?;
+        }
         state.validate_in(catalogue)?;
         Ok(state)
     }
@@ -842,6 +849,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || envelope.body.workshop.is_some()
             || !envelope.body.contracts.is_empty()
             || !envelope.body.bonuses.is_empty()
+            || !envelope.body.decisions.is_empty()
             || envelope.body.support.is_some()
             || !envelope.body.support_runs.is_empty()
             || !envelope.body.healing.is_empty()

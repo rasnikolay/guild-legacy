@@ -116,6 +116,12 @@ impl Live {
                 *value = value.checked_add(report.shield_bonus).ok_or(STALE)?;
             }
         }
+        if !draft.trails.company.runs.contains_key(&n) {
+            let facts = self.fleet.get(row.run_id).ok_or(STALE)?.decision_facts();
+            if !facts.is_empty() {
+                crate::wire::decisions::record(draft, n, &facts)?;
+            }
+        }
         self.fleet.remove(row.run_id);
         self.crossing |= self.observed == Some(row.run_id);
         if draft.trails.company.runs.contains_key(&n)

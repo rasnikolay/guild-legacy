@@ -41,6 +41,7 @@ pub struct Company {
     pub contracts: BTreeMap<u64, Vec<u8>>,
     pub workshop: crate::forge::workshop::Workshop,
     pub preset: Option<company::preset::Plan>,
+    pub decisions: BTreeMap<u64, Vec<u8>>,
     pub healing: BTreeMap<u64, Vec<[u64; 4]>>,
     pub shield_bonus: BTreeMap<u64, Vec<u32>>,
     pub specializations: BTreeMap<u64, Vec<(HeroId, crate::skills::Mode)>>,

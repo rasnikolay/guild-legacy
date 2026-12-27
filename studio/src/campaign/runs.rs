@@ -192,6 +192,7 @@ impl State {
         {
             if let Some(last) = self.last {
                 self.trails.company.contracts.remove(&last.attempt);
+                self.trails.company.decisions.remove(&last.attempt);
                 self.trails.company.healing.remove(&last.attempt);
                 self.trails.company.shield_bonus.remove(&last.attempt);
             }
@@ -218,6 +219,7 @@ impl State {
                 .ok_or(Error::StaleResult)?;
             let expired = rows.remove(index);
             self.trails.company.contracts.remove(&expired.end.attempt);
+            self.trails.company.decisions.remove(&expired.end.attempt);
             self.trails.company.healing.remove(&expired.end.attempt);
             self.trails.company.targets.remove(&expired.end.attempt);
             self.trails

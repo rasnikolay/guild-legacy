@@ -123,6 +123,25 @@ pub(super) fn can_return(s: &State, id: &str) -> bool {
 }
 
 pub(super) fn archived(s: &State, id: u64) -> Result<Value, String> {
+    let mut v = single(s, id)?;
+    // Очередность завершений может отличаться от нумерации отправок.
+    let rows = &s.trails.company.previous;
+    let skip = rows
+        .iter()
+        .position(|a| a.end.attempt == id)
+        .map_or(0, |i| i + 1);
+    v["previous"] = Value::Null;
+    if let Some(old) = rows
+        .iter()
+        .skip(skip)
+        .find(|a| v["route_id"] == a.key.route && v["difficulty"] == a.key.difficulty)
+    {
+        let prior = single(s, old.end.attempt)?;
+        v["previous"] = json!({"route_id":old.key.route,"difficulty":old.key.difficulty,"grant_version":old.key.version,"battle":prior["battle"],"members":prior["members"]});
+    }
+    Ok(v)
+}
+fn single(s: &State, id: u64) -> Result<Value, String> {
     if s.last.is_some_and(|end| end.attempt == id) {
         return receipt(s);
     }
@@ -176,6 +195,7 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     if let Some((formation, reports)) = &s.trails.company.last_team {
         let roster = s.roster()?;
         let xp = s.trails.history.last_grant.map_or(0, |grant| grant.xp);
+        let decisions = crate::wire::decisions::read(s, end.attempt)?;
         let mut members = Vec::new();
         for (id, &summary) in formation.participants().zip(reports) {
             let mut row = battle(end.encounter, summary);
@@ -211,6 +231,15 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
                 .threats
                 .get(members.len())
                 .map_or(Value::Null, crate::wire::threat::view);
+            if let Some(t) = s.trails.company.threats.get(members.len()) {
+                let facts = decisions.get(members.len());
+                row["leading_threats"] = json!(crate::arena::leading_threats(t));
+                row["decision_hints"] =
+                    json!(crate::arena::decision_hints(end.reward.is_some(), t, facts));
+                if let Some(f) = facts {
+                    row["facts"] = json!(f);
+                }
+            }
             let schools = s
                 .trails
                 .company
