@@ -138,6 +138,8 @@ func refresh_live(home: Dictionary) -> void:
 	_nav.show_runs(rows)
 	if rows.size() < _run_count:
 		_stale = true
+		if not _routes.is_empty():
+			_show_opening(_routes[_selected])
 		%Company.tooltip_text = "Поход завершён. Откройте отряд, чтобы обновить список свободных героев."
 	_run_count = rows.size()
 
@@ -310,6 +312,7 @@ func _return_from_party() -> void:
 	_status(_message)
 	$Page.show()
 	_show_party()
+	_show_opening(_routes[_selected])
 	_refresh()
 	%Company.grab_focus()
 
@@ -361,7 +364,7 @@ func _select(index: int) -> void:
 	elif route.has("repeat_reason"):
 		%Goal.text += "\nПовтор · " + ("доступен" if route.repeat_reason.is_empty() else route.repeat_reason)
 	%Reward.text = route.get("reward", "")
-	%Danger.text = route.get("danger", "")
+	_show_opening(route)
 	%LootNote.text = route.get("loot_note", "")
 	var marked := _goal_index(route)
 	if marked >= 0:
@@ -378,6 +381,30 @@ func _select(index: int) -> void:
 	_details.scroll_vertical = 0
 	_refresh()
 	_status(_message)
+
+
+func _show_opening(route: Dictionary) -> void:
+	%Danger.text = route.get("danger", "")
+	if not route.has("openings") or not route.unlocked:
+		return
+	var team := _party.members()
+	if _stale or not _party.retry_problem.is_empty() or team.is_empty():
+		%Danger.text += "\nУточните состав для прогноза."
+		return
+	team.sort()
+	for entry in route.openings:
+		var ids: Array = entry.hero_ids.duplicate()
+		ids.sort()
+		if ids != team:
+			continue
+		var lines := PackedStringArray(["После первых мощных ударов", ", ".join(_party.member_names())])
+		for room in entry.opening:
+			lines.append("Зал %d · осталось целей %d · щит %d" % [int(room.room), int(room.targets), int(room.shield)])
+		if not %Danger.text.is_empty():
+			lines.append(%Danger.text)
+		%Danger.text = "\n".join(lines)
+		return
+	%Danger.text += "\nДля этого состава нет прогноза."
 
 
 func _status(text: String, error: bool = false) -> void:

@@ -95,6 +95,8 @@ static func condition(route: Dictionary) -> String:
 		"normal": return "Обычная"
 		"fortified": return "Укрепление"
 		"trial": return "Испытание"
+		"practice": return "Учебная"
+		"practice_hard": return "Усиленная"
 	return str(route.get("condition", "Обычная"))
 
 

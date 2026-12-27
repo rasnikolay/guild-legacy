@@ -155,6 +155,8 @@ func _facts(report: Dictionary) -> PackedStringArray:
 			int(report.blocked), int(report.brace_blocked)],
 		"",
 	]))
+	if int(report.get("shield_bonus", 0)) > 0:
+		lines.append("Дополнительно снято щита пробитием · %s" % report.shield_bonus)
 	var skills := {"basic":"Обычный удар", "power_strike":"Мощный удар",
 		"sweep":"Размах", "brace_hit":"Защитный удар",
 		"cover":"Прикрытие", "sunder":"Пробой"}
