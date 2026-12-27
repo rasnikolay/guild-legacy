@@ -48,6 +48,7 @@ func _ready() -> void:
 	$Fight.step.connect($Ambience.step)
 	$Saves.requested.connect(_send)
 	$Map.tempo_requested.connect(_send)
+	$Map.party_requested.connect(_send)
 	$Fight.tempo_requested.connect(_save_run)
 	$Map.depart_requested.connect(_by_key.bind("depart"))
 	for screen in [$Bag,$Gear,$Forge,$Journal,$Progress,$Trial,$Fight,$Receipt,$Saves,$Map]:

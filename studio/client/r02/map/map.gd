@@ -3,6 +3,10 @@ extends Control
 signal close_requested()
 signal tempo_requested(request: Dictionary)
 signal depart_requested(key: String)
+signal party_requested(request: Dictionary)
+
+const Party := preload("res://r02/map/party.gd")
+const Crest := preload("res://r02/insignia/company.gd")
 
 const Card := preload("res://r02/map/card.gd")
 const LootSheet := preload("res://r02/map/loot.gd")
@@ -22,6 +26,8 @@ const LANDSCAPES := [
 
 @onready var _rates: Array[OptionButton] = [$Page/Tempo/New, $Page/Tempo/Cleared]
 
+var _party := Party.new()
+var _crest := Crest.new()
 var _tempo: Dictionary = {}
 var _editing := -1
 var _routes: Array = []
@@ -33,6 +39,15 @@ var _message := ""
 
 
 func _ready() -> void:
+	_party.hide()
+	add_child(_party)
+	_party.requested.connect(party_requested.emit)
+	_party.closed.connect(_return_from_party)
+	_style(%Company, false)
+	%Company.pressed.connect(_open_party)
+	%Company.add_child(_crest)
+	_crest.position = Vector2(8, 10)
+	%Company.hide()
 	for i in _rates.size():
 		var button := _rates[i]
 		_style(button, false)
@@ -79,7 +94,8 @@ func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
 	var restore := _editing if not _closing else -1
-	var selected := int(_routes[_selected].id) if restore >= 0 else int(view.get("selected", 0))
+	var keep := restore >= 0 or _party.visible
+	var selected := int(_routes[_selected].id) if keep else int(view.get("selected", 0))
 	var scroll := _details.scroll_vertical
 	_editing = -1
 	_tempo = view.get("tempo", {})
@@ -108,15 +124,45 @@ func present(view: Dictionary) -> void:
 			if ResourceLoader.exists(path):
 				picture = load(path) as Texture2D
 		card.configure(route, picture, $Page/Title.get_theme_font(&"font"))
+	%Company.visible = view.get("company") is Dictionary
+	if %Company.visible:
+		_party.configure(view, _active, keep)
+		_show_party()
 	_select(choice)
-	if restore >= 0:
+	if _party.visible:
+		_details.scroll_vertical = scroll
+	elif restore >= 0:
 		_details.scroll_vertical = scroll
 		_rates[restore].grab_focus()
 	else:
 		_focus_selection()
 
 
+func _show_party() -> void:
+	var ids := _party.members()
+	_crest.present(ids)
+	%Company.text = "Выбрать отряд" if ids.is_empty() else "                  Отряд  %d / 3" % ids.size()
+	%Company.tooltip_text = "Приём героев, расстановка, наборы и обмен вещами"
+
+
+func _open_party() -> void:
+	if _pending or _closing or _sheet.visible or not %Company.visible:
+		return
+	$Page.hide()
+	_party.open()
+
+
+func _return_from_party() -> void:
+	$Page.show()
+	_show_party()
+	_refresh()
+	%Company.grab_focus()
+
+
 func show_error(text: String) -> void:
+	if _party.visible:
+		_party.show_error(text)
+		return
 	if not is_node_ready():
 		await ready
 	_sheet.hide()
@@ -179,15 +225,17 @@ func _return_to_map() -> void:
 
 
 func _can_depart() -> bool:
-	if _sheet.visible or _pending or _closing or _routes.is_empty():
+	if _party.visible or _sheet.visible or _pending or _closing or _routes.is_empty():
 		return false
 	var route: Dictionary = _routes[_selected]
+	if %Company.visible and _active < 0 and _party.slots.size() == 5 and _party.members().is_empty():
+		return false
 	return route.unlocked and not route.key.is_empty() and (_active < 0 or _active == _selected)
 
 
 func _refresh() -> void:
 	var order: Array[Button] = []
-	var blocked := _pending or _closing or _sheet.visible
+	var blocked := _pending or _closing or _sheet.visible or _party.visible
 	for i in _cards.size():
 		var card := _cards[i]
 		card.mark(i == _selected)
@@ -200,6 +248,9 @@ func _refresh() -> void:
 	_depart.disabled = not _can_depart()
 	_depart.mouse_default_cursor_shape = CURSOR_ARROW if _depart.disabled else CURSOR_POINTING_HAND
 	_back.disabled = _closing or _sheet.visible
+	%Company.disabled = blocked
+	if %Company.visible and not blocked:
+		order.append(%Company)
 	if not _loot.disabled:
 		order.append(_loot)
 	for button in _rates:
@@ -216,7 +267,7 @@ func _refresh() -> void:
 
 
 func _focus_selection() -> void:
-	if not is_visible_in_tree() or _closing or _pending:
+	if not is_visible_in_tree() or _closing or _pending or _party.visible:
 		return
 	if _sheet.visible:
 		_sheet.focus_current()
@@ -249,7 +300,10 @@ func _confirm() -> void:
 	var key: String = _routes[_selected].key
 	_pending = true
 	_refresh()
-	depart_requested.emit(key)
+	if %Company.visible and _active < 0 and _party.slots.size() == 5:
+		party_requested.emit({"op":"depart", "key":key, "slots":_party.slots.duplicate()})
+	else:
+		depart_requested.emit(key)
 
 
 func _close() -> void:
@@ -262,6 +316,11 @@ func _close() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
+		return
+	if _party.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_party.leave()
 		return
 	if _sheet.visible:
 		_sheet.handle_key(event)
@@ -301,6 +360,8 @@ func _input(event: InputEvent) -> void:
 		KEY_ENTER, KEY_KP_ENTER:
 			if owner_control == _back:
 				_close()
+			elif owner_control == %Company:
+				_open_party()
 			elif owner_control == _loot:
 				_open_loot()
 			elif owner_control == _depart:

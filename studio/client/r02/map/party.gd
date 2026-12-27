@@ -1,0 +1,352 @@
+extends Control
+
+signal requested(request: Dictionary)
+signal closed()
+
+const Crest := preload("res://r02/insignia/company.gd")
+const PLACES := ["Передний 1", "Передний 2", "Задний 1", "Задний 2", "Задний 3"]
+const GOLD := Color("#ffda99")
+
+var slots: Array = []
+var _people: Array = []
+var _ids: Array = []
+var _chosen := ""
+var _locked := false
+var _limit := 3
+var _pending := false
+var _offer := {}
+var _save_key := ""
+var _incoming := ""
+var _result := ""
+var _body := Control.new()
+var _tabs: Array[Button] = []
+var _badges: Array[Crest] = []
+var _places: Array[Button] = []
+var _home: Button
+var _join: Button
+var _back: Button
+var _hint: Label
+var _status: Label
+var _details := RichTextLabel.new()
+var _sets: Array[Button] = []
+var _save: Array[Button] = []
+var _exchange := OptionButton.new()
+var _review: Button
+var _reason: Label
+var _confirm: Button
+var _diff := RichTextLabel.new()
+
+
+func _ready() -> void:
+	set_anchors_preset(PRESET_CENTER)
+	offset_left = -640
+	offset_right = 640
+	offset_top = -360
+	offset_bottom = 360
+	var background := ColorRect.new()
+	background.color = Color("#101f29")
+	_place(self, background, Rect2(0, 0, 1280, 720))
+	_place(self, _body, Rect2(0, 0, 1280, 720))
+	_label(self, "Подготовка отряда", Rect2(40, 16, 580, 54), 32)
+	_back = _button(self, "К карте   Esc", Rect2(996, 20, 244, 48), leave)
+	_status = _label(_body, "", Rect2(640, 20, 340, 48), 19)
+	for i in 3:
+		var tab := _button(_body, "", Rect2(40 + i * 404, 88, 392, 64), _select.bind(i))
+		tab.toggle_mode = true
+		var badge := Crest.new()
+		_place(tab, badge, Rect2(10, 16, 32, 32))
+		_badges.append(badge)
+		_tabs.append(tab)
+	_hint = _label(_body, "", Rect2(40, 166, 1200, 56), 18)
+	for i in 5:
+		var position_button := _button(_body, "", Rect2(40 + i * 242, 230, 232, 72), _assign.bind(i))
+		position_button.toggle_mode = true
+		_places.append(position_button)
+	_home = _button(_body, "Оставить дома", Rect2(40, 322, 310, 52), _assign.bind(-1))
+	_join = _button(_body, "Принять бесплатно", Rect2(40, 322, 310, 52), _recruit)
+	_panel(_body, _details, Rect2(40, 394, 520, 282))
+	_label(_body, "Наборы вещей и умений", Rect2(582, 326, 658, 42), 21)
+	for i in 2:
+		_sets.append(_button(_body, "", Rect2(582, 382 + 62 * i, 416, 52), _apply.bind(i)))
+		_save.append(_button(_body, "Записать сюда", Rect2(1012, 382 + 62 * i, 228, 52), _capture.bind(i)))
+	_place(_body, _exchange, Rect2(582, 518, 416, 52))
+	_exchange.fit_to_longest_item = false
+	_exchange.clip_text = true
+	_exchange.item_selected.connect(_inspect)
+	_review = _button(_body, "Сравнить обмен", Rect2(1012, 518, 228, 52), _preview)
+	_reason = _label(_body, "", Rect2(582, 580, 658, 112), 17)
+	_panel(self, _diff, Rect2(86, 116, 1108, 448))
+	_confirm = _button(self, "", Rect2(712, 600, 482, 62), _accept)
+
+
+func _place(parent: Control, node: Control, box: Rect2) -> void:
+	parent.add_child(node)
+	node.position = box.position
+	node.size = box.size
+
+
+func _panel(parent: Control, node: RichTextLabel, box: Rect2) -> void:
+	node.focus_mode = FOCUS_ALL
+	node.add_theme_font_size_override("normal_font_size", 19)
+	_place(parent, node, box)
+
+
+func _label(parent: Control, caption: String, box: Rect2, points: int) -> Label:
+	var label := Label.new()
+	label.text = caption
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", points)
+	label.add_theme_color_override("font_color", GOLD)
+	_place(parent, label, box)
+	return label
+
+
+func _button(parent: Control, caption: String, box: Rect2, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.clip_text = true
+	button.add_theme_font_size_override("font_size", 18)
+	button.pressed.connect(callback)
+	_place(parent, button, box)
+	return button
+
+
+func configure(view: Dictionary, active: int, keep: bool) -> void:
+	var company: Dictionary = view.company
+	_pending = false
+	process_mode = PROCESS_MODE_INHERIT
+	_save_key = ""
+	_offer = view.company_offer if view.get("company_offer") is Dictionary else {}
+	_locked = active >= 0
+	_limit = int(company.limit)
+	_people = company.heroes + company.recruits
+	_ids.clear()
+	for person in _people:
+		_ids.append(person.id)
+	if not keep or _chosen not in _ids:
+		_chosen = _people[0].id
+		_incoming = ""
+		_result = ""
+	var initial: Array = company.get("slots", [])
+	if _locked:
+		var run: Variant = view.routes[active].get("run")
+		if run is Dictionary and run.get("slots") is Array:
+			initial = run.slots
+	if not keep or _locked or slots.size() != 5:
+		slots = initial.duplicate()
+	if visible:
+		_render()
+
+
+func members() -> Array:
+	var result := []
+	for id in slots:
+		if id != "":
+			result.append(id)
+	return result
+
+
+func open() -> void:
+	show()
+	_render()
+
+
+func _person() -> Dictionary:
+	return _people[_ids.find(_chosen)]
+
+
+func _render() -> void:
+	var reviewing := not _offer.is_empty() or not _save_key.is_empty()
+	_body.visible = not reviewing
+	_confirm.visible = reviewing
+	_diff.visible = reviewing
+	_back.text = "Отмена   Esc" if reviewing else "К карте   Esc"
+	if reviewing:
+		_confirm.text = "Подтвердить обмен" if _save_key.is_empty() else "Заменить набор"
+		if not _offer.is_empty():
+			_diff.text = "Сейчас\n\n%s\n\nПосле обмена\n\n%s" % [
+				"\n".join(_offer.before), "\n".join(_offer.after)]
+		_diff.scroll_to_line(0)
+		_back.grab_focus()
+		return
+	var current := _person()
+	var enrolled := current.has("items")
+	var can_move: bool = enrolled and not _locked and slots.size() == 5 and current.reason.is_empty()
+	var party := members()
+	_status.text = "В пути · состав закреплён" if _locked else "В отряде   %d из %d" % [party.size(), _limit]
+	for i in _tabs.size():
+		var tab := _tabs[i]
+		tab.visible = i < _people.size()
+		if not tab.visible:
+			continue
+		var hero: Dictionary = _people[i]
+		var at := slots.find(hero.id)
+		var where: String = PLACES[at] if at >= 0 else "Дома"
+		if not hero.has("items"):
+			where = "Пригласить"
+		tab.text = "       %s  ·  %s" % [hero.name, where]
+		tab.tooltip_text = tab.text
+		tab.set_pressed_no_signal(_chosen == hero.id)
+		_badges[i].present([hero.id], _ids)
+	for i in _places.size():
+		var button := _places[i]
+		var id: String = slots[i] if slots.size() == 5 else ""
+		var occupant: String = _people[_ids.find(id)].name if id in _ids else "Свободно"
+		button.text = "%s\n%s" % [PLACES[i], occupant]
+		button.tooltip_text = button.text
+		button.set_pressed_no_signal(_chosen == id)
+		button.disabled = not can_move or (id.is_empty() and _chosen not in party and party.size() >= _limit)
+	_home.visible = enrolled
+	_home.disabled = not can_move or _chosen not in party
+	_join.visible = not enrolled
+	_join.disabled = enrolled or current.key.is_empty()
+	_hint.text = "Выберите героя и место. На занятом месте герои поменяются, в том числе с тем, кто дома.\nПередний ряд сдерживает опасных врагов, задний добивает раненых."
+	if not enrolled:
+		_hint.text = "Примите героя в гильдию, затем выберите место. Без назначения герой останется дома."
+	elif _locked:
+		_hint.text = "Завершите поход, чтобы менять строй. Свободных героев можно готовить дома."
+	elif slots.size() != 5:
+		_hint.text = "Эта версия карты не поддерживает изменение строя."
+	elif party.is_empty():
+		_hint.text = "Для отправки выберите хотя бы одного героя и укажите место."
+	if not current.reason.is_empty():
+		_hint.text = current.reason
+	_details.text = str(current.name)
+	if enrolled:
+		_details.text += "  ·  Уровень %s  ·  Опыт %s\n\nНадето\n%s" % [
+			current.level, current.experience, "\n".join(current.items)]
+	_details.scroll_to_line(0)
+	_render_gear(current)
+	_tabs[_ids.find(_chosen)].grab_focus()
+
+
+func _render_gear(hero: Dictionary) -> void:
+	var sets: Array = hero.get("sets", [])
+	var reasons := PackedStringArray()
+	for i in _sets.size():
+		_sets[i].visible = i < sets.size()
+		_save[i].visible = i < sets.size() and sets[i].has("save_key")
+		if i >= sets.size():
+			continue
+		var row: Dictionary = sets[i]
+		_sets[i].text = "Надеть  ·  " + row.name
+		_sets[i].disabled = row.key.is_empty()
+		_sets[i].tooltip_text = row.name + " " + row.reason
+		_save[i].disabled = str(row.get("save_key", "")).is_empty()
+		_save[i].tooltip_text = row.get("save_reason", "")
+		if not row.reason.is_empty():
+			reasons.append("%d. %s" % [i + 1, row.reason])
+		if not _save[i].tooltip_text.is_empty() and _save[i].tooltip_text != row.reason:
+			reasons.append("Запись %d. %s" % [i + 1, _save[i].tooltip_text])
+	if not reasons.is_empty():
+		_details.text += "\n\n" + "\n".join(reasons)
+	_exchange.clear()
+	var items: Array = hero.get("exchanges", [])
+	_exchange.visible = hero.has("items")
+	_review.visible = _exchange.visible
+	for i in items.size():
+		var item: Dictionary = items[i]
+		_exchange.add_item("%s  ·  %s" % [item.owner, item.title])
+		if item.item_id == _incoming:
+			_exchange.select(i)
+	_exchange.disabled = items.is_empty()
+	if items.is_empty():
+		_exchange.add_item("Нет вещей для обмена")
+	_inspect(_exchange.selected)
+	if not _result.is_empty():
+		_reason.text = _result
+
+
+func _inspect(index: int) -> void:
+	var items: Array = _person().get("exchanges", [])
+	_review.disabled = index < 0 or index >= items.size() or items[index].key.is_empty()
+	_reason.text = ""
+	if index >= 0 and index < items.size():
+		var item: Dictionary = items[index]
+		_incoming = item.item_id
+		_reason.text = "%s → %s  ·  %s\n%s" % [item.owner, _person().name, item.title, item.reason]
+	_exchange.tooltip_text = _reason.text
+
+
+func _select(index: int) -> void:
+	_chosen = _ids[index]
+	_incoming = ""
+	_result = ""
+	_render()
+
+
+func _assign(index: int) -> void:
+	if _locked or slots.size() != 5 or not _person().has("items") or not _person().reason.is_empty():
+		return
+	var old := slots.find(_chosen)
+	if old >= 0:
+		slots[old] = "" if index < 0 else slots[index]
+	if index >= 0:
+		if old < 0 and slots[index] == "" and members().size() >= _limit:
+			return
+		slots[index] = _chosen
+	_result = ""
+	_render()
+
+
+func _recruit() -> void:
+	_send({"op":"company", "key":_person().key}, "Герой принят. Выберите место в строю.")
+
+
+func _apply(index: int) -> void:
+	_send({"op":"company", "key":_person().sets[index].key}, "Набор применён.")
+
+
+func _capture(index: int) -> void:
+	var hero := _person()
+	var row: Dictionary = hero.sets[index]
+	_save_key = row.get("save_key", "")
+	if _save_key.is_empty():
+		return
+	_diff.text = "%s  ·  Заменить набор «%s»?\n\nВ него войдут текущие умения и вещи героя. Имя сохранится.\n\n%s" % [
+		hero.name, row.name, "\n".join(hero.items)]
+	_render()
+
+
+func _preview() -> void:
+	if not _review.disabled:
+		_send({"op":"company_preview", "key":_person().exchanges[_exchange.selected].key}, "")
+
+
+func _accept() -> void:
+	if not _offer.is_empty():
+		_send({"op":"confirm", "key":_offer.key}, "Вещи переданы.")
+	elif not _save_key.is_empty():
+		_send({"op":"company", "key":_save_key}, "Набор сохранён.")
+
+
+func _send(request: Dictionary, result: String) -> void:
+	if _pending or str(request.get("key", "map")).is_empty():
+		return
+	_result = result
+	_pending = true
+	process_mode = PROCESS_MODE_DISABLED
+	requested.emit(request)
+
+
+func show_error(message: String) -> void:
+	process_mode = PROCESS_MODE_INHERIT
+	_pending = false
+	_offer = {}
+	_save_key = ""
+	_result = message
+	_render()
+
+
+func leave() -> void:
+	if _pending or _exchange.get_popup().visible:
+		return
+	if not _offer.is_empty():
+		_send({"op":"map"}, "")
+	elif not _save_key.is_empty():
+		_save_key = ""
+		_render()
+	else:
+		hide()
+		closed.emit()

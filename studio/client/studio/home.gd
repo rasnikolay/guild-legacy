@@ -45,7 +45,7 @@ func _ready() -> void:
 		var x := 65.0+111.0*i
 		_label(captions[i], Rect2(x,276,106,22),15,MUTED)
 		_values.append(_label("",Rect2(x,298,106,37),26,LIGHT))
-	_command("begin","Выбрать маршрут",Rect2(64,369,444,62),true)
+	_command("begin","Маршрут и отряд",Rect2(64,369,444,62),true)
 	_command("map","Карта",Rect2(371,369,137,62))
 	_buttons.map.hide()
 	_command("bag","Сумка",Rect2(64,446,444,42))
@@ -311,11 +311,11 @@ func present(data: Dictionary, muted: bool) -> void:
 		_values[i].tooltip_text=amounts[i]
 		_values[i].mouse_filter=MOUSE_FILTER_PASS
 	var active := int(data.room) > 0
-	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Выбрать маршрут"
+	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Маршрут и отряд"
 	_buttons.begin.size.x = 293 if active else 444
-	_buttons.begin.tooltip_text = "Вернуться к текущей вылазке" if active else "Посмотреть награды и шансы до старта"
+	_buttons.begin.tooltip_text = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"
 	_buttons.map.visible = active
-	_buttons.map.tooltip_text = "Маршруты, добыча и шансы"
+	_buttons.map.tooltip_text = "Отряд, маршруты, добыча и шансы"
 	_buttons.receipt.visible=data.last
 	_buttons.saves.size.x = 215 if data.last else 444
 	_buttons.gear.tooltip_text="Сравнить вещи и открыть кузницу" if data.forge else "Кузница откроется после первой победы"
