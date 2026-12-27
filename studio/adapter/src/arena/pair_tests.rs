@@ -113,7 +113,7 @@ fn обход_должен_поглотиться_один_раз_после_о�
         json!([3, 3, 3])
     );
     let h = &mut a.state.visible.heroes[0];
-    let (hit, _) = h.receive(6, &mut false, false, true, &mut Value::Null);
+    let (hit, _) = h.receive(6, &mut false, false, true, None, &mut Value::Null);
     assert_eq!((hit.hp_loss, h.blocked), (6, 3));
     let mut fresh = p.start().unwrap().visible;
     let h = &mut fresh.heroes[0];
@@ -130,7 +130,7 @@ fn обход_должен_поглотиться_один_раз_после_о�
         true,
     );
     let mut event = json!({});
-    let (hit, _) = h.receive(3, &mut false, false, true, &mut event);
+    let (hit, _) = h.receive(3, &mut false, false, true, None, &mut event);
     assert_eq!((hit.hp_loss, h.blocked, h.useful.brace_hit), (0, 3, 1));
     assert_eq!(event["pair_blocked"], 1);
 }

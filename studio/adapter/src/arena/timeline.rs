@@ -45,6 +45,9 @@ impl Action {
             "target_id":if self.skill == Move::Counter { self.actor } else { victim },
             "contact_tick":self.contact,
         });
+        if self.mark.assault {
+            event["reaction"] = "assault".into();
+        }
         if self.mark.reserve {
             event["slot"] = "reserve".into();
         }

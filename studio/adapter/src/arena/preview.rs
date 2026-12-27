@@ -109,6 +109,7 @@ fn exchange(mut hero: Member, stats: &Stats, build: Build, setup: &Setup) -> Opt
                 &mut automatic,
                 simultaneous,
                 false,
+                None,
                 &mut Value::Null,
             );
         }

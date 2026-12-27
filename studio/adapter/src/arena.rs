@@ -33,6 +33,7 @@ mod skills;
 pub use skills::{BUILD_RULES, Branch, Build, Passive, Secondary};
 use skills::{Brace, SECONDARY_TICKS, useful_change};
 mod options;
+pub use options::Reaction;
 mod pairs;
 pub use pairs::Pair;
 mod party;

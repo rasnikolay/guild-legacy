@@ -115,7 +115,8 @@ impl Combat {
                             .base
                             .damage
                     });
-                let hero = &mut self.state.heroes[index];
+                let flank = action.intent.is_some_and(|i| i.threat == Threat::Flank);
+                let (hero, ally) = self.state.defenders(index, flank);
                 let prior_blocked = hero.blocked;
                 let mut heavy_guard = true;
                 let guard = if action.intent.is_some_and(|i| i.threat == Threat::Heavy) {
@@ -131,13 +132,8 @@ impl Combat {
                     .map(|_| action.event("contact", victim))
                     .unwrap_or_default();
                 let last = hero.cover.last_charge();
-                let (hit, source) = hero.receive(
-                    damage,
-                    guard,
-                    simultaneous[index],
-                    action.intent.is_some_and(|i| i.threat == Threat::Flank),
-                    &mut event,
-                );
+                let (hit, source) =
+                    hero.receive(damage, guard, simultaneous[index], flank, ally, &mut event);
                 if let Some(intent) = action.intent {
                     if simultaneous[index] {
                         hero.facts.simultaneous_loss += hit.hp_loss;

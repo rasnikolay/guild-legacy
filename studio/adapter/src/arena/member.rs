@@ -138,6 +138,7 @@ impl Member {
         guard: &mut bool,
         simultaneous: bool,
         flank: bool,
+        ally: Option<&mut Member>,
         event: &mut Value,
     ) -> (guild_systems::stats::Contact, Option<schools::Cover>) {
         let brace = self.brace.absorb(
@@ -152,6 +153,13 @@ impl Member {
         let mut blocked = brace + automatic + extra;
         if flank && self.hero.hp > 0 {
             blocked += self.pair.absorb(damage - blocked, event);
+            if brace == 0
+                && let Some(owner) = ally
+            {
+                let saved = owner.share_brace(damage - blocked, event);
+                blocked += saved;
+                self.brace_blocked += saved;
+            }
         }
         self.blocked += blocked;
         if !event.is_null() {

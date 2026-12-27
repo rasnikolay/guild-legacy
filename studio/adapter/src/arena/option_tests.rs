@@ -124,3 +124,225 @@ fn ранний_исход_не_должен_расходовать_резерв
     assert_eq!(a.state.view()["heroes"][0]["reserve_spent"], false);
     assert_eq!(a.result.unwrap().mastery.sweep, 0);
 }
+
+fn defense(count: u64) -> Plan {
+    let mut team = (1..=count).map(|i| early(i, false)).collect::<Vec<_>>();
+    team[0].1.branch = Some(Branch::Defense);
+    example(1, team)
+        .with_reactions(vec![(FOUNDER, Reaction::Defense)])
+        .unwrap()
+}
+
+#[test]
+fn реакция_должна_требовать_ветвь_и_явный_выбор() {
+    let old = example(1, vec![early(1, false)]);
+    assert!(json!(old.checkpoint(0)).get("reaction_by_hero").is_none());
+    assert!(
+        old.with_reactions(vec![(FOUNDER, Reaction::Defense)])
+            .is_err()
+    );
+    let mut team = early(1, false);
+    team.1.branch = Some(Branch::Defense);
+    assert!(
+        example(1, vec![team])
+            .restore(&defense(1).checkpoint(0))
+            .is_err()
+    );
+}
+
+#[test]
+fn размах_должен_один_раз_заменить_вторую_цель_без_смены_основной() {
+    let mut first = scenario_tests::starter(1);
+    first.1.secondary = Some(Secondary::Sweep);
+    first.1.branch = Some(Branch::Assault);
+    let p = example(2, vec![first])
+        .with_reactions(vec![(FOUNDER, Reaction::Assault)])
+        .unwrap();
+    let mut s = p.start().unwrap().visible;
+    let h = &mut s.heroes[0];
+    h.selected = 2;
+    h.cooldown_until = 180;
+    s.targets[3].health.hp = 2;
+    s.targets[4].health.hp = 2;
+    let mut mark = options::Mark::default();
+    assert_eq!(h.choose(&s.targets, 60, &mut mark).1, [2, 4]);
+    assert!(mark.assault);
+    assert_eq!(h.choose(&s.targets, 150, &mut Default::default()).1, [2, 1]);
+}
+
+#[test]
+fn два_обхода_на_одном_шаге_должны_разделить_один_оставшийся_заряд() {
+    let p = defense(2);
+    let mut a = p.start().unwrap();
+    let owner = &mut a.visible.heroes[0];
+    owner.brace.start(7, true, false);
+    owner.receive(2, &mut false, false, false, None, &mut Value::Null);
+    assert_eq!(owner.brace.remaining, 1);
+    a.visible.heroes[1].hero.hp = 2;
+    let clocks = [1, 4].map(|id| {
+        let mut c = Clock::new(id, 44);
+        c.start(
+            0,
+            10 + u64::from(id),
+            Move::Counter,
+            vec![101],
+            Some(Intent {
+                threat: Threat::Flank,
+                damage: 2,
+                phase: "opening",
+            }),
+        );
+        c
+    });
+    a.encounter = Simulation::new(
+        Combat {
+            state: a.visible.clone(),
+            clocks: clocks.into(),
+            next_id: 15,
+            stats: vec![p.stats.clone(), p.allies[0].stats.clone()],
+            varied: true,
+            party: true,
+            tactical: true,
+        },
+        17,
+    );
+    let out = advance(&p, a, 21).unwrap();
+    let hits = out
+        .events
+        .iter()
+        .filter(|e| e["kind"] == "contact")
+        .collect::<Vec<_>>();
+    assert_eq!(hits.len(), 2);
+    assert_eq!(
+        json!([
+            hits[0]["reaction"],
+            hits[0]["brace_action_id"],
+            hits[0]["brace_actor_id"],
+            hits[0]["brace_blocked"]
+        ]),
+        json!(["defense", 7, 0, 1])
+    );
+    assert!(hits[1].get("reaction").is_none());
+    let h = &out.state.visible.heroes;
+    assert_eq!(
+        (
+            h[0].brace.remaining,
+            h[0].useful.brace_hit,
+            h[1].useful.brace_hit
+        ),
+        (0, 1, 0)
+    );
+    assert_eq!(
+        (h[1].damage_taken, h[1].blocked, h[1].brace_blocked),
+        (2, 2, 1)
+    );
+}
+
+#[test]
+fn второй_заряд_должен_спасти_союзника_без_нового_зачёта() {
+    let mut s = defense(2).start().unwrap().visible;
+    s.heroes[0].brace.start(7, true, true);
+    s.heroes[0].useful.brace_hit = 1;
+    s.heroes[0].receive(3, &mut false, false, false, None, &mut Value::Null);
+    s.heroes[1].hero.hp = 2;
+    let (victim, ally) = s.defenders(1, true);
+    victim.receive(3, &mut false, false, true, ally, &mut Value::Null);
+    assert_eq!(victim.hero.hp, 1);
+    assert_eq!(s.heroes[0].useful.brace_hit, 1);
+    assert_eq!(s.heroes[0].brace.remaining, 0);
+}
+
+#[test]
+fn одиночка_должен_оставить_оба_заряда_себе_даже_в_фоне() {
+    let p = defense(1);
+    let preview = p.comparison(FOUNDER).unwrap().exchange.unwrap();
+    let mut a = p.start().unwrap();
+    a.run(87, None);
+    let h = &a.visible.heroes[0];
+    assert_eq!((h.hero.hp, h.blocked, h.useful.brace_hit), (35, 4, 1));
+    assert_eq!((preview.hp_after_pair, preview.blocked), (35, 4));
+    assert_eq!(a.view()["heroes"][0]["reaction_spent"], false);
+}
+
+#[test]
+fn независимые_группы_должны_сохранить_свой_выбор_при_перерыве_и_повторе() {
+    use guild_systems::{
+        elapsed::{Elapsed, Event},
+        tempo::{Playback, Speed},
+    };
+    use scheduler::fleet::{Fleet, Meta};
+    use std::collections::BTreeMap;
+    let p = reserve(1, false);
+    let q = example(1, vec![early(2, false)]);
+    let mut fleet = Fleet::default();
+    let mut inputs = BTreeMap::new();
+    for (id, plan) in [(1, &p), (2, &q)] {
+        fleet
+            .insert(id, plan.restore(&plan.checkpoint(119)).unwrap())
+            .unwrap();
+        inputs.insert(
+            id,
+            Meta {
+                cycle: 2,
+                playback: Playback {
+                    speed: Speed::Double,
+                    paused: false,
+                },
+                clock: Elapsed::default().propose(9, Event::Enable).next,
+                budget: None,
+            },
+        );
+    }
+    let slices = fleet.away_slice(10, &inputs, 10).unwrap();
+    for (i, plan) in [&p, &q].into_iter().enumerate() {
+        let row = &slices[i].row;
+        assert!(row.events.is_empty());
+        assert_eq!((row.tick, row.remaining_budget.remaining()), (139, 100));
+        let next = advance(plan, plan.start().unwrap(), 139).unwrap();
+        assert_eq!(fleet.get(row.run_id).unwrap().view(), next.state.view());
+        assert_eq!(next.state.useful_actions().sweep, u32::from(i == 0));
+    }
+}
+
+#[test]
+fn резерв_не_должен_расходовать_усиление_обычного_удара() {
+    let mut first = early(1, false);
+    first.1.secondary = Some(Secondary::Sunder);
+    let next = early(2, true);
+    let id = next.1.hero_id;
+    let p = example(3, vec![first, next])
+        .with_specializations(vec![(FOUNDER, Specialization::Relay)])
+        .unwrap()
+        .with_reserves(vec![(id, Secondary::BraceHit)])
+        .unwrap();
+    let a = advance(&p, p.start().unwrap(), 85).unwrap();
+    let source = a
+        .events
+        .iter()
+        .find(|e| e["relay_actor_id"] == 101)
+        .unwrap();
+    let hit = a
+        .events
+        .iter()
+        .find(|e| e["kind"] == "contact" && e["slot"] == "reserve")
+        .unwrap();
+    assert_eq!(hit["tick"], 84);
+    assert!(hit.get("relay_damage").is_none());
+    assert_eq!(
+        a.state.view()["heroes"][1]["relay_action_id"],
+        source["action_id"]
+    );
+}
+
+#[test]
+fn обход_до_личного_удара_должен_оставить_первый_заряд_владельцу() {
+    let mut s = defense(2).start().unwrap().visible;
+    s.heroes[0].brace.start(7, true, true);
+    let (victim, ally) = s.defenders(1, true);
+    victim.receive(3, &mut false, false, true, ally, &mut Value::Null);
+    assert_eq!(s.heroes[0].brace.remaining, 1);
+    assert!(s.defenders(1, true).1.is_none());
+    let owner = &mut s.heroes[0];
+    let (hit, _) = owner.receive(3, &mut false, false, false, None, &mut Value::Null);
+    assert_eq!((hit.hp_loss, owner.brace.remaining), (1, 0));
+}
