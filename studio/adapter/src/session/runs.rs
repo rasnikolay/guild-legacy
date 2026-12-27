@@ -113,6 +113,14 @@ fn outcome(s: &State, row: &Row) -> Result<Command, String> {
             won,
             steps,
             threats: row.threats.clone(),
+            healing: row
+                .member_reports
+                .iter()
+                .map(|r| {
+                    let h = r.healing;
+                    [h.given, h.received, h.uses, h.mastery]
+                })
+                .collect(),
             school_uses: row.member_reports.iter().map(|r| r.school_uses).collect(),
             reports: row
                 .member_reports

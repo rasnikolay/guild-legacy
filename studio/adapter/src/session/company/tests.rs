@@ -45,6 +45,7 @@ fn report(s: &State, won: bool) -> Command {
         })
         .collect();
     Command::TeamReport {
+        healing: vec![[0; 4]; reports.len()],
         school_uses: vec![[0; 2]; reports.len()],
         threats: Vec::new(),
         point: s.active.unwrap(),

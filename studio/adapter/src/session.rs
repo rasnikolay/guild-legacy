@@ -720,6 +720,7 @@ impl Session {
         self.open_page(Page::Progress)?;
         let mut view = progress::view_for(&self.state, self.selected_hero, &self.prefix)?;
         self.add_skills(&mut view)?;
+        view["support_enabled"] = crate::company::support::ENABLED.into();
         view["targets_enabled"] = true.into();
         view["specialties_enabled"] = crate::company::specialties::ENABLED.into();
         view["message"] = message.into();

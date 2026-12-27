@@ -222,6 +222,12 @@ struct Body {
     shield_bonus: Vec<(u64, Vec<u32>)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     preset: Option<crate::company::preset::SavedPlan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    support: Option<crate::company::support::SavedSupport>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    support_runs: Vec<(u64, u8)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    healing: Vec<(u64, Vec<[u64; 4]>)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -517,6 +523,17 @@ fn unpack(rows: Vec<SavedItem>) -> Result<Vec<Item>, &'static str> {
     Ok(items)
 }
 
+fn support_runs(state: &State) -> Vec<(u64, u8)> {
+    state
+        .trails
+        .company
+        .runs
+        .keys()
+        .filter(|&&id| state.support_run(id))
+        .map(|&id| (id, 8))
+        .collect()
+}
+
 impl Body {
     fn capture(state: &State) -> Result<Self, &'static str> {
         let mut heroes = state.inventory.heroes();
@@ -572,6 +589,15 @@ impl Body {
             breaks: state.trails.company.series.breaks.clone(),
             targets: targets::capture(state),
             specialties: specialties::capture(state),
+            support: crate::company::support::capture(&state.skills),
+            support_runs: support_runs(state),
+            healing: state
+                .trails
+                .company
+                .healing
+                .iter()
+                .map(|(&n, row)| (n, row.clone()))
+                .collect(),
             preset: state
                 .trails
                 .company
@@ -667,6 +693,7 @@ impl Body {
         room::restore(self.room, &mut state.trails)?;
         state.skills = skills::restore(self.skills, &mut state.loadouts, &state.inventory)?;
         skills::restore_schools(&mut state.skills, self.schools)?;
+        crate::company::support::restore(&mut state.skills, self.support)?;
 
         state.trails.history = if let Some(atlas) = self.atlas {
             if !self.trails.empty() {
@@ -708,6 +735,14 @@ impl Body {
         state.trails.company.series.breaks = self.breaks;
         targets::restore(&mut state, self.targets)?;
         specialties::restore(&mut state, self.specialties)?;
+        if self.support_runs != support_runs(&state) {
+            return Err(INVALID.into());
+        }
+        for (n, row) in self.healing {
+            if state.trails.company.healing.insert(n, row).is_some() {
+                return Err(INVALID.into());
+            }
+        }
         for (n, row) in self.shield_bonus {
             if state.trails.company.shield_bonus.insert(n, row).is_some() {
                 return Err(INVALID.into());
@@ -776,6 +811,9 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     }
     if envelope.format != FORMAT
         && (envelope.body.preset.is_some()
+            || envelope.body.support.is_some()
+            || !envelope.body.support_runs.is_empty()
+            || !envelope.body.healing.is_empty()
             || !envelope.body.shield_bonus.is_empty()
             || envelope.body.specialties.is_some()
             || !envelope.body.targets.is_empty()

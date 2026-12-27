@@ -91,6 +91,7 @@ pub enum Command {
     Dispatch(mission::Mission, crate::formation::Slots),
     TeamReport {
         school_uses: Vec<[u32; 2]>,
+        healing: Vec<[u32; 4]>,
         threats: Vec<crate::room::ThreatReport>,
         point: Checkpoint,
         won: bool,
@@ -435,13 +436,15 @@ impl State {
             Command::Skill(plan) => plan.apply(&mut next).map_err(Error::Invalid)?,
             Command::TeamReport {
                 school_uses,
+                healing,
                 threats,
                 point,
                 won,
                 steps,
                 reports,
             } => {
-                let formation = next.credit_team(point, won, steps, &reports, &school_uses)?;
+                let formation =
+                    next.credit_team(point, won, steps, &reports, &school_uses, &healing)?;
                 let expected = if self.trails.rules == crate::room::Rules::Tactics {
                     reports.len()
                 } else {

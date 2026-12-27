@@ -39,7 +39,7 @@ pub(super) fn home(s: &State) -> Value {
         "route_id":s.trails.current,
         "weapon":gear::item_title(blade), "forge":s.treasury.progress().forge_unlocked(),
         "equipment":equipment(worn),
-        "yard":{"heroes":heroes,"training":s.skills.training,"guild_drill":s.skills.guild_drill}
+        "yard":{"heroes":heroes,"training":s.skills.training,"guild_drill":s.skills.guild_drill,"infirmary":s.skills.support.infirmary}
     })
 }
 
@@ -180,6 +180,15 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
                 .clone()
                 .into();
             row["xp"] = xp.into();
+            let h = s
+                .trails
+                .company
+                .healing
+                .get(&end.attempt)
+                .and_then(|v| v.get(members.len()))
+                .copied()
+                .unwrap_or_default();
+            row["healing"] = json!({"given":h[0].to_string(),"received":h[1].to_string(),"uses":h[2].to_string(),"mastery":h[3].to_string()});
             row["shield_bonus"] = s
                 .trails
                 .company

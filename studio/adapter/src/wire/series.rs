@@ -187,6 +187,7 @@ mod tests {
                 point: s.active.unwrap(),
                 won: true,
                 steps: 10,
+                healing: vec![[0; 4]],
                 school_uses: vec![[0, 0]],
                 reports: vec![(
                     FOUNDER,

@@ -38,6 +38,7 @@ fn report(s: &State, won: bool, steps: u64) -> Command {
     let hp = if won { 10 } else { 0 };
     use guild_systems::room::{Fatal, Impact, ThreatReport};
     Command::TeamReport {
+        healing: vec![[0; 4]],
         school_uses: vec![[0; 2]],
         threats: vec![ThreatReport {
             pressure: Impact {
@@ -291,6 +292,33 @@ mod parallel {
             Mission::new(offer.select(&offer.key).unwrap()).unwrap(),
             heroes.map(HeroId::new),
         )
+    }
+    #[test]
+    fn общий_приём_должен_сохранить_обоих_получателей_и_одно_владение() {
+        let mut s = ready();
+        s.skills.training = true;
+        s.skills.support.infirmary = true;
+        s.loadouts[0].set_selection(guild_systems::skills::Selection::from_ids([5, 0, 0]).unwrap());
+        let next = copy(&step(&s, assign(&s, [1, 2, 0, 0, 0], 3)));
+        let mut c = report(&next, false, 30);
+        if let Command::TeamReport {
+            reports,
+            threats,
+            healing,
+            school_uses,
+            ..
+        } = &mut c
+        {
+            reports.push((HeroId::new(2).unwrap(), reports[0].1));
+            threats.push(threats[0].clone());
+            school_uses.push([0; 2]);
+            *healing = vec![[5, 3, 1, 1], [0, 2, 0, 0]];
+        }
+        let end = copy(&step(&next, c));
+        let members = &views::receipt(&end).unwrap()["members"];
+        assert_eq!(members[0]["healing"]["mastery"], "1");
+        assert_eq!(members[1]["healing"]["received"], "2");
+        assert_eq!(members[1]["healing"]["mastery"], "0");
     }
     fn single(s: &State, id: u64) -> State {
         step(s, assign(s, [id, 0, 0, 0, 0], 3))
@@ -569,5 +597,43 @@ mod specialties {
         let saved = copy(&step(&s, cmd.clone()));
         assert_eq!(saved.loadouts[0].specialization_ids(), [0; 3]);
         assert!(saved.apply(saved.revision, cmd).is_err());
+    }
+}
+
+mod support {
+    use super::*;
+    fn ready() -> State {
+        let mut s = start();
+        s.skills.training = true;
+        s.skills.support.infirmary = true;
+        s.loadouts[0].set_selection(guild_systems::skills::Selection::from_ids([5, 0, 0]).unwrap());
+        copy(&send(&s, 0, 0, false))
+    }
+    fn result(s: &State, won: bool, received: u32) -> Command {
+        let mut c = report(s, won, 30);
+        if let Command::TeamReport { healing, .. } = &mut c {
+            healing[0] = [5, received, 1, 1];
+        }
+        c
+    }
+    #[test]
+    fn зачёт_должен_пережить_чтение_между_залами_без_повтора() {
+        let s = ready();
+        assert_eq!(room::open(&s).unwrap().view()["rules_version"], 8);
+        let next = copy(&step(&s, result(&s, true, 5)));
+        let cmd = result(&next, false, 5);
+        let end = copy(&step(&next, cmd.clone()));
+        assert_eq!(end.skills.support.healing(FOUNDER).counts(), [10, 10, 2, 2]);
+        assert_eq!(
+            views::receipt(&end).unwrap()["members"][0]["healing"]["given"],
+            "10"
+        );
+        assert!(end.apply(end.revision, cmd).is_err());
+    }
+    #[test]
+    fn несовпадение_сумм_не_должно_изменить_профиль() {
+        let s = ready();
+        assert!(s.apply(s.revision, result(&s, true, 4)).is_err());
+        assert_eq!(copy(&s), s);
     }
 }

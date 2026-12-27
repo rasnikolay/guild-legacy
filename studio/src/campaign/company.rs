@@ -26,6 +26,7 @@ pub struct Run {
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
     pub preset: Option<company::preset::Plan>,
+    pub healing: BTreeMap<u64, Vec<[u64; 4]>>,
     pub shield_bonus: BTreeMap<u64, Vec<u32>>,
     pub specializations: BTreeMap<u64, Vec<(HeroId, crate::skills::Mode)>>,
     pub targets: BTreeMap<u64, crate::loadouts::target::Target>,
@@ -200,11 +201,62 @@ impl State {
         Ok(result)
     }
 
+    pub fn support_run(&self, n: u64) -> bool {
+        use crate::skills::{Branch, Secondary};
+        self.trails.company.runs.get(&n).is_some_and(|r| {
+            r.formation.participants().any(|id| {
+                self.loadouts.iter().any(|pair| {
+                    let s = pair.selection();
+                    pair.owner() == id
+                        && (s.secondary == Some(Secondary::Mend) || s.branch == Some(Branch::Medic))
+                })
+            })
+        })
+    }
+
     fn validate_runs(&self, roster: &Roster) -> Result<(), &'static str> {
         let company = &self.trails.company;
         self.validate_parallel()?;
         self.validate_archive()?;
         self.validate_series()?;
+        for &n in company.runs.keys() {
+            if self.support_run(n) && self.context(n).ok_or(BAD)?.rules != Rules::Tactics {
+                return Err(BAD);
+            }
+        }
+        for (&n, values) in &company.healing {
+            let team = if let Some(run) = company.runs.get(&n) {
+                if !self.support_run(n) {
+                    return Err(BAD);
+                }
+                &run.formation
+            } else if self.last.is_some_and(|e| e.attempt == n) {
+                &company.last_team.as_ref().ok_or(BAD)?.0
+            } else {
+                &company
+                    .previous
+                    .iter()
+                    .find(|r| r.end.attempt == n)
+                    .ok_or(BAD)?
+                    .team
+                    .0
+            };
+            let sum = |i: usize| values.iter().map(|h| u128::from(h[i])).sum::<u128>();
+            if values.len() != team.participants().count() || sum(0) == 0 || sum(0) != sum(1) {
+                return Err(BAD);
+            }
+            for (hero, &h) in team.participants().zip(values) {
+                if !crate::skills::Healing::from_counts(h).valid()
+                    || h[2] > 3 * MAX_TICK
+                    || h[3] > 9
+                    || h.into_iter()
+                        .zip(self.skills.support.healing(hero).counts())
+                        .any(|(x, total)| x > total)
+                {
+                    return Err(BAD);
+                }
+            }
+        }
         for (&n, values) in &company.shield_bonus {
             let size = if let Some(run) = company.runs.get(&n) {
                 run.formation.participants().count()
@@ -349,6 +401,7 @@ impl State {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn credit_team(
         &mut self,
         point: super::Checkpoint,
@@ -356,9 +409,16 @@ impl State {
         steps: u64,
         reports: &[(HeroId, Summary)],
         school_uses: &[[u32; 2]],
+        healing: &[[u32; 4]],
     ) -> Result<Formation, Error> {
         let run = self.run().ok_or(Error::StaleResult)?;
         if self.active != Some(point)
+            || healing.len() != reports.len()
+            || healing.iter().map(|h| u64::from(h[0])).sum::<u64>()
+                != healing.iter().map(|h| u64::from(h[1])).sum::<u64>()
+            || healing.iter().any(|h| {
+                u64::from(h[2]) > steps || (*h != [0; 4] && self.trails.rules != Rules::Tactics)
+            })
             || school_uses.len() != reports.len()
             || school_uses.iter().flatten().any(|&count| {
                 u64::from(count) > steps
@@ -375,7 +435,7 @@ impl State {
             return Err(Error::StaleResult);
         }
         let formation = run.formation.clone();
-        for (&(id, summary), &schools) in reports.iter().zip(school_uses) {
+        for ((&(id, summary), &schools), &heal) in reports.iter().zip(school_uses).zip(healing) {
             summary
                 .validate(summary.hero_hp > 0, steps)
                 .map_err(Error::Invalid)?;
@@ -387,17 +447,33 @@ impl State {
                 .selection();
             if !self
                 .skills
-                .credit_with_schools(
+                .credit_with_healing(
                     id,
                     point.attempt,
                     point.encounter,
                     summary.useful,
                     schools,
+                    heal,
                     selection,
                 )
                 .map_err(Error::Invalid)?
             {
                 return Err(Error::StaleResult);
+            }
+        }
+        if healing.iter().any(|h| *h != [0; 4]) {
+            let totals = self
+                .trails
+                .company
+                .healing
+                .entry(point.attempt)
+                .or_insert_with(|| vec![[0; 4]; reports.len()]);
+            for (total, &row) in totals.iter_mut().zip(healing) {
+                for (value, delta) in total.iter_mut().zip(row) {
+                    *value = value
+                        .checked_add(u64::from(delta))
+                        .ok_or(Error::Invalid(BAD))?;
+                }
             }
         }
         Ok(formation)

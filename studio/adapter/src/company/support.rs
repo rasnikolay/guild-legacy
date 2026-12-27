@@ -5,7 +5,7 @@ use guild_systems::{
 };
 use serde::{Deserialize, Serialize};
 
-pub const ENABLED: bool = false;
+pub const ENABLED: bool = true;
 const BAD: &str = "Некорректная запись лазарета.";
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
