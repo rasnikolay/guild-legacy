@@ -385,7 +385,7 @@ func _select(index: int) -> void:
 
 func _show_opening(route: Dictionary) -> void:
 	%Danger.text = route.get("danger", "")
-	if not route.has("openings") or not route.unlocked:
+	if route.get("openings", []).is_empty() or not route.unlocked:
 		return
 	var team := _party.members()
 	if _stale or not _party.retry_problem.is_empty() or team.is_empty():
