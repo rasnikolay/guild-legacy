@@ -2,6 +2,7 @@ extends Node2D
 
 # One node per (actor_id, action_id, victim_id). Geometry freezes at the first drawn
 # contact, so another physics pulse cannot erase it or drag its sparks.
+const Intent := preload("res://r02/field/intent.gd")
 const END := 15
 const ICE := Color("#97e2f2")
 const FIRE := Color("#ffb157")
@@ -13,6 +14,9 @@ var slot := -1
 var victim_id: int
 var tick: int
 var shown := false
+var intercepted := false
+var _threat := ""
+var _blocked_fraction := 0.0
 var heavy := false
 var guarded := false
 var stopped := false
@@ -32,7 +36,11 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	actor_id = int(event.actor_id)
 	victim_id = int(event.victim_id)
 	tick = int(event.tick)
-	heavy = event.attack == "power_strike"
+	if event.attack == "counter":
+		_threat = str(event.get("threat", ""))
+		if int(event.get("raw_damage", 0)) > 0:
+			_blocked_fraction = clampf(float(event.get("blocked", 0)) / float(event.raw_damage), 0.0, 1.0)
+	heavy = event.attack == "power_strike" or _threat == "heavy"
 	_sweep = event.attack == "sweep"
 	_brace = event.attack == "brace_hit"
 	secondary = _sweep and victim_id != primary and not assault
@@ -58,6 +66,8 @@ func _draw() -> void:
 	shown = true
 	var friendly := actor_id == 0 or slot >= 0
 	var tint := ICE if guarded else (FIRE if friendly else STEEL)
+	if not guarded and Intent.COLORS.has(_threat):
+		tint = Intent.COLORS[_threat]
 	if _sweep:
 		tint = Color("#82ffca")
 	elif _brace:
@@ -72,7 +82,11 @@ func _draw() -> void:
 		if long_arc:
 			tail = _tip
 		var bend := _tip.lerp(Vector2.ZERO, 0.5) - side * (36.0 if long_arc else 14.0)
-		if _sweep:
+		if _threat == "pressure":
+			bend = tail * 0.5
+		elif _threat == "flank":
+			bend.y += 52.0 if _tip.y > 0 else -52.0
+		elif _sweep:
 			bend -= side * (28.0 if secondary else 42.0)
 		elif _brace:
 			bend = tail * 0.5
@@ -83,6 +97,8 @@ func _draw() -> void:
 		var width := 0.48 if long_arc else 1.0
 		if slot >= 0 and long_arc:
 			width = 0.32
+		if _threat == "heavy":
+			width *= 1.42
 		if secondary:
 			width *= 0.58
 		var last := tail
@@ -98,9 +114,20 @@ func _draw() -> void:
 			var length := 23.0 if _absorbed else 14.0
 			draw_line(-side * length, side * length, Color(ICE, energy), 5.0, true)
 			draw_line(-side * length, side * length, Color(Color.WHITE, energy), 1.5, true)
+		if intercepted:
+			# A split ring belongs to the interrupting contact. No second
+			# (fictional) strike is drawn from the cancelled actor.
+			for i in 2:
+				var center := _axis.angle() + i * PI
+				draw_arc(Vector2.ZERO, 19.0 + 8.0 * (1.0 - energy),
+						center - 1.02, center + 1.02, 12, Color(1.0, 0.89, 0.64, energy), 4, true)
+			draw_line(Vector2(-12, 14), Vector2(12, -14), Color(Color.WHITE, energy), 3, true)
 		if guarded:
 			var a := (-_axis).angle()
 			var gap := 0.65 * (1.0 - energy) if broken else 0.0
+			if _blocked_fraction > 0.0:
+				draw_arc(Vector2.ZERO, 19, a - _blocked_fraction, a + _blocked_fraction,
+						12, Color(Color.WHITE, energy), 2.5, true)
 			for sign_y: float in [-1.0, 1.0]:
 				var center := a + sign_y * (0.53 + gap)
 				draw_arc(Vector2.ZERO, 36.0 - 13.0 * energy, center - 0.52, center + 0.52,

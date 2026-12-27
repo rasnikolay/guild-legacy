@@ -41,6 +41,8 @@ class Motion:
 	var start: int
 	var due: int
 	var attack: String
+	var threat := ""
+	var late := false
 	var struck := false
 	var destination := Vector2.INF
 
@@ -49,7 +51,10 @@ class Motion:
 		aim = int(event.victim_id)
 		for victim in event.get("victim_ids", [aim]):
 			victims.append(int(victim))
-		start = int(event.tick)
+		start = int(event.get("start_tick", event.tick))
+		if event.attack == "counter":
+			threat = str(event.get("threat", ""))
+			late = event.get("phase") == "last_stand"
 		due = int(event.get("contact_tick", event.tick))
 		attack = event.attack
 
@@ -320,12 +325,23 @@ func present(view: Dictionary) -> void:
 	for event: Dictionary in view.get("events", []):
 		if event.kind in ["started", "contact", "interrupted"]:
 			_action(event)
+	# Identify a real interception by its source, even if cancellation
+	# precedes that source's contact in the same packet.
+	for event: Dictionary in view.get("events", []):
+		if event.kind == "interrupted" and event.get("reason") == "stagger" and event.has("by_action_id"):
+			for hit: Contact in _contacts.get_children():
+				if (hit.action_id == int(event.by_action_id)
+						and hit.actor_id == int(event.get("by_actor_id", -1))
+						and hit.victim_id == int(event.get("actor_id", -1))):
+					hit.intercepted = true
+					break
 	_render(selected)
 
 
 func _target_status(targets: Array, selected: int, tick: int) -> void:
 	for target: Dictionary in targets:
 		var id := int(target.id)
+		_targets[id].last_stand = target.get("phase") == "last_stand"
 		_targets[id].status(int(target.hp), int(target.max_hp), int(target.shield),
 				int(target.max_shield), id == selected, tick)
 
@@ -421,6 +437,10 @@ func _render(selected: int) -> void:
 				phase = 0.0 if peak else (_tick - motion.due) / RECOVERY
 			if motion.destination == Vector2.INF:
 				motion.destination = _destination(id, motion.aim)
+			if not motion.threat.is_empty():
+				var victim := _roster[motion.aim]
+				actor.signal_intent(motion.threat, phase, victim.emblem if victim.slot >= 0 else -1,
+						motion.late, not motion.struck)
 			actor.advance(motion.destination, phase, not motion.struck, motion.attack)
 		elif actor.down:
 			actor.idle(actor.fall_tick if age == 0.0 else _tick)

@@ -1,5 +1,6 @@
 extends Node2D
 
+const Intent := preload("res://r02/field/intent.gd")
 const GuardFlash := preload("res://r02/field/guard_flash.gd")
 const HERO := preload("res://r02/field/knight/actor.tscn")
 const NORMAL := preload("res://r02/field/beast/actor.tscn")
@@ -33,6 +34,9 @@ var _health: float
 var _guard: float
 var _selected := false
 var _targeted := false
+var last_stand := false
+var _intent: Intent
+var _threat := ""
 var _charge := 0.0
 var _light := -1.0
 var _shadow := Vector2.ZERO
@@ -135,6 +139,9 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 	_selected = selected
 	_pulse = 0.5 + 0.5 * sin(tick * TAU / 64.0)
 	_charge = 0.0
+	_threat = ""
+	if _intent != null:
+		_intent.hide()
 	position = home
 	queue_redraw()
 
@@ -181,11 +188,28 @@ func walk(phase: float, heading: Vector2) -> void:
 	_model.pose("walk", phase, heading)
 
 
+func signal_intent(kind: String, phase: float, victim: int, late: bool, preparing: bool) -> void:
+	_threat = kind
+	if not preparing:
+		return
+	if _intent == null:
+		_intent = Intent.new()
+		_intent.position = Vector2(_radius + 4, -0.74 * _radius)
+		add_child(_intent)
+	_intent.display(kind, phase, victim, late)
+
+
 func advance(destination: Vector2, phase: float, preparing: bool, skill: String) -> void:
 	_skill = skill
 	if _hero:
 		_model.stroke = skill
 	var t := clampf(phase, 0.0, 1.0)
+	# Delay the heavy transfer, then settle more slowly. Both curves
+	# preserve the authoritative endpoints at 0 and 1.
+	if _threat == "heavy":
+		t = t * t if preparing else t * (0.58 + 0.42 * t)
+	elif _threat == "pressure" and preparing:
+		t = 1.0 - (1.0 - t) * (1.0 - 0.34 * t)
 	if _armored:
 		# The heavy figure plants one foot and transfers weight to the other.
 		var step := t if preparing else 1.0 - t
@@ -196,6 +220,8 @@ func advance(destination: Vector2, phase: float, preparing: bool, skill: String)
 		_model.dash = (destination - home) / _model.scale.x
 	if preparing:
 		position = home.lerp(destination, smoothstep(0.18, 1.0, t))
+		if _threat == "flank":
+			position.y += (10.0 if home.y >= 390 else -10.0) * sin(PI * t)
 		if skill != "basic":
 			_charge = smoothstep(0.0, 0.65, t)
 		_model.pose("windup", t, facing)
@@ -317,6 +343,8 @@ func _draw_selection() -> void:
 
 func _draw_charge() -> void:
 	var tint := GOLD if _hero else COPPER
+	if Intent.COLORS.has(_threat):
+		tint = Intent.COLORS[_threat]
 	if _skill == "sweep":
 		tint = JADE
 	elif _skill == "brace_hit":
@@ -328,7 +356,13 @@ func _draw_charge() -> void:
 	var a := facing.angle()
 	var spread := 0.9 * _charge
 	var radius := _radius + 15.0 - _charge * 6.0
-	if _skill == "sweep":
+	if _threat == "heavy":
+		for offset in [0, 6]:
+			draw_arc(Vector2.ZERO, radius + offset, a - spread, a + spread, 20, Color(tint, _charge), 4, true)
+	elif _threat == "flank":
+		var bend := 0.63 if home.y >= 390.0 else -0.63
+		draw_arc(Vector2.ZERO, radius, a + bend - spread, a + bend + spread, 20, Color(tint, _charge), 4, true)
+	elif _skill == "sweep":
 		for sign_y: float in [-1.0, 1.0]:
 			var center_angle := a + sign_y * 0.64
 			draw_arc(Vector2.ZERO, radius, center_angle - 0.5 * spread, center_angle + 0.5 * spread,
@@ -347,6 +381,10 @@ func _draw_vitals() -> void:
 	draw_rect(bar, Color("#3d3040"))
 	draw_rect(Rect2(left, Vector2(span * _health, 6)), tint)
 	draw_rect(Rect2(left, Vector2(span * _health, 2)), tint.lightened(0.46))
+	if last_stand:
+		for i in 3:
+			var notch := left + Vector2(span - 5 - i * 5, 0)
+			draw_line(notch + Vector2(-3, 5), notch, Color("#ffdf86"), 2, true)
 	if _hero:
 		_draw_traits(bar)
 	elif _reinforced:
