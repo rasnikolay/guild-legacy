@@ -604,3 +604,6 @@ mod specialization_tests;
 
 #[path = "practice_tests.rs"]
 mod practice_tests;
+
+#[path = "support_tests.rs"]
+mod support_tests;
