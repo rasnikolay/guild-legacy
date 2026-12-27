@@ -60,6 +60,36 @@ const fn original(
 }
 
 const EXPANSION: u16 = 2;
+const PRACTICE_VERSION: u16 = 3;
+
+/// Включается вместе с проверкой тренировки в кампании и тактическим стартом.
+pub const PRACTICE_ENABLED: bool = false;
+
+const PRACTICE_BASE: Variant = Variant {
+    location_id: 12,
+    location: "Учебный двор",
+    route: 6,
+    difficulty: 0,
+    condition: "practice",
+    scene_id: 6,
+    battle_id: 6,
+    pool_id: 3,
+    unlock: None,
+    repeat_gate: RepeatGate::Victory,
+    title: "Учебный двор",
+    danger: "Две цели в первом зале. В третьем зале щит поглощает 36 ед. урона.",
+};
+pub const PRACTICE: [Variant; 2] = [
+    PRACTICE_BASE,
+    Variant {
+        difficulty: 1,
+        condition: "practice_hard",
+        pool_id: 4,
+        unlock: Some((6, 0)),
+        danger: "Две цели в первом зале. В третьем зале щит поглощает 100 ед. урона.",
+        ..PRACTICE_BASE
+    },
+];
 
 const fn harbor(route: u8, title: &'static str, danger: &'static str) -> Variant {
     Variant {
@@ -145,28 +175,46 @@ pub const VARIANTS: [Variant; 8] = [
     },
 ];
 
-pub fn get(route: u8, difficulty: u8) -> Option<Variant> {
+pub fn variants() -> impl Iterator<Item = Variant> {
     VARIANTS
         .into_iter()
-        .find(|v| (v.route, v.difficulty) == (route, difficulty))
+        .chain(PRACTICE.into_iter().filter(|_| PRACTICE_ENABLED))
+}
+
+pub fn get(route: u8, difficulty: u8) -> Option<Variant> {
+    variants().find(|v| (v.route, v.difficulty) == (route, difficulty))
 }
 
 pub fn latest(route: u8, difficulty: u8) -> Option<Key> {
-    get(route, difficulty)?;
-    Some(Key {
+    get(route, difficulty).map(grant_key)
+}
+
+fn grant_key(v: Variant) -> Key {
+    let Variant {
+        route, difficulty, ..
+    } = v;
+    Key {
         route,
         difficulty,
-        version: if route <= 2 {
-            grants::ORIGINAL
-        } else {
-            EXPANSION
+        version: match route {
+            0..=2 => grants::ORIGINAL,
+            6 => PRACTICE_VERSION,
+            _ => EXPANSION,
         },
-    })
+    }
 }
 
 pub fn reward(key: Key) -> Option<Reward> {
     match (key.version, key.route, key.difficulty) {
         (grants::ORIGINAL, 0..=2, 0) => grants::V1.get(usize::from(key.route)).copied(),
+        (PRACTICE_VERSION, 6, 0) => Some(Reward {
+            gold: 6,
+            experience: 30,
+        }),
+        (PRACTICE_VERSION, 6, 1) => Some(Reward {
+            gold: 9,
+            experience: 50,
+        }),
         (EXPANSION, 3, 0) => Some(Reward {
             gold: 6,
             experience: 30,
@@ -199,6 +247,9 @@ pub fn table(key: Key, completed: u64) -> Option<Table> {
     match key.version {
         grants::ORIGINAL => super::table(key.route, completed),
         EXPANSION => super::expansion_pool(get(key.route, key.difficulty)?.pool_id),
+        PRACTICE_VERSION => {
+            super::expansion_pool(PRACTICE.get(usize::from(key.difficulty))?.pool_id)
+        }
         _ => None,
     }
 }
@@ -305,13 +356,28 @@ impl Offer {
         drill: bool,
         training_busy: bool,
     ) -> Result<Self, &'static str> {
-        if prefix.is_empty() || get(v.route, v.difficulty) != Some(v) {
+        Self::with_training(prefix, wins, v, drill, training_busy, false)
+    }
+
+    /// Явный контекст для новых предложений. У старых вызовов нет сведений
+    /// о тренировке, поэтому они не могут открыть испытание.
+    pub fn with_training(
+        prefix: &str,
+        wins: &Wins,
+        v: Variant,
+        drill: bool,
+        training_busy: bool,
+        training: bool,
+    ) -> Result<Self, &'static str> {
+        if prefix.is_empty() || !(VARIANTS.contains(&v) || PRACTICE.contains(&v)) {
             return Err(INVALID);
         }
-        let grant = latest(v.route, v.difficulty).ok_or(INVALID)?;
+        let grant = grant_key(v);
         let count = completed(wins, v.route, v.difficulty).ok_or(INVALID)?;
         let mut locked_reason = "";
-        if let Some((route, difficulty)) = v.unlock
+        if v.route == 6 && !training {
+            locked_reason = "Сначала откройте тренировку.";
+        } else if let Some((route, difficulty)) = v.unlock
             && completed(wins, route, difficulty).ok_or(INVALID)? == 0
         {
             locked_reason = match (route, difficulty) {
@@ -403,13 +469,24 @@ pub fn source_from(
     training_busy: bool,
     variants: impl IntoIterator<Item = Variant>,
 ) -> Option<Route> {
+    source_with_training(wins, missing, training_busy, variants, false)
+}
+
+pub fn source_with_training(
+    wins: &Wins,
+    missing: Amount,
+    training_busy: bool,
+    variants: impl IntoIterator<Item = Variant>,
+    training: bool,
+) -> Option<Route> {
     if missing == Amount::default() {
         return None;
     }
     variants
         .into_iter()
         .filter_map(|v| {
-            let offer = Offer::new("source", wins, v, false, training_busy).ok()?;
+            let offer =
+                Offer::with_training("source", wins, v, false, training_busy, training).ok()?;
             if offer.key.is_empty() {
                 return None;
             }

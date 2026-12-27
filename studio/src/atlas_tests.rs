@@ -312,3 +312,147 @@ fn повтор_после_отказа_должен_начислить_нагр
     assert_eq!(treasury.balance(), Amount { gold: 11, metal: 2 });
     assert_eq!(roster.heroes()[0].progress.total_experience(), 30);
 }
+
+mod practice {
+    use super::*;
+    fn offer(wins: &Wins, index: usize) -> Offer {
+        Offer::with_training("new", wins, PRACTICE[index], false, false, true).unwrap()
+    }
+
+    #[test]
+    fn варианты_должны_подключаться_вместе_без_изменения_прежних_ключей() {
+        assert_eq!(variants().count(), 8 + 2 * usize::from(PRACTICE_ENABLED));
+        for v in PRACTICE {
+            assert_eq!(get(v.route, v.difficulty), PRACTICE_ENABLED.then_some(v));
+            assert_eq!(
+                latest(v.route, v.difficulty),
+                PRACTICE_ENABLED.then_some(grant_key(v))
+            );
+        }
+        let wins = Wins::from([(latest(0, 0).unwrap(), 1)]);
+        for v in VARIANTS {
+            let old = Offer::new("new", &wins, v, false, false).unwrap();
+            let next = Offer::with_training("new", &wins, v, false, false, true).unwrap();
+            assert_eq!(old.key, next.key);
+            assert_eq!(old.grant.version, if v.route < 3 { 1 } else { 2 });
+            assert_eq!(old.select(&old.key), next.select(&old.key));
+        }
+    }
+
+    #[test]
+    fn без_тренировки_не_должно_быть_ни_ключей_ни_добычи() {
+        let wins = Wins::from([(grant_key(PRACTICE[0]), 1)]);
+        for v in PRACTICE {
+            let locked = Offer::new("old", &wins, v, true, false).unwrap();
+            assert!(!locked.locked_reason.is_empty());
+            assert_eq!(locked.repeat_reason, locked.locked_reason);
+            assert!(locked.loot.is_empty());
+            assert!(locked.key.is_empty());
+            assert!(locked.select("").is_none());
+        }
+    }
+
+    #[test]
+    fn повтор_должен_требовать_победу_именно_на_своей_сложности() {
+        let mut wins = Wins::new();
+        let base = offer(&wins, 0);
+        assert!(base.locked_reason.is_empty());
+        assert!(!base.repeat_reason.is_empty());
+        assert!(offer(&wins, 1).key.is_empty());
+        wins.insert(base.grant, 1);
+        assert!(offer(&wins, 0).repeat_reason.is_empty());
+        let hard = offer(&wins, 1);
+        assert!(hard.locked_reason.is_empty());
+        assert!(!hard.repeat_reason.is_empty());
+        wins.insert(hard.grant, 1);
+        assert!(offer(&wins, 1).repeat_reason.is_empty());
+    }
+
+    #[test]
+    fn обе_выдачи_должны_совпасть_с_исходными_пулами_на_границах_интервалов() {
+        let wins = Wins::from([(grant_key(PRACTICE[0]), 1)]);
+        for (index, gold, experience, split, route) in [(0, 6, 30, 70, 3), (1, 9, 50, 65, 4)] {
+            let o = offer(&wins, index);
+            assert_eq!(
+                o.grant,
+                Key {
+                    route: 6,
+                    difficulty: index as u8,
+                    version: 3
+                }
+            );
+            assert_eq!(o.reward, Reward { gold, experience });
+            assert_eq!(
+                o.loot.iter().map(|r| r.percent).collect::<Vec<_>>(),
+                [split, 100 - split]
+            );
+            let pool = table(o.grant, o.wins).unwrap();
+            assert_eq!(
+                pool.entries(),
+                table(latest(route, 0).unwrap(), 0).unwrap().entries()
+            );
+            for ticket in [0, split - 1, split, 99] {
+                assert_eq!(
+                    pool.by_ticket(ticket),
+                    o.loot[usize::from(ticket >= split)].spec
+                );
+            }
+            assert!(
+                table(
+                    Key {
+                        version: 2,
+                        ..o.grant
+                    },
+                    0
+                )
+                .is_none()
+            );
+            assert!(table(Key { route, ..o.grant }, 0).is_none());
+        }
+    }
+
+    #[test]
+    fn источник_должен_исключать_закрытую_сложность() {
+        let mut wins = Wins::new();
+        let missing = Amount { gold: 9, metal: 1 };
+        assert_eq!(source_from(&wins, missing, false, PRACTICE), None);
+        assert_eq!(
+            source_with_training(&wins, missing, false, PRACTICE, true),
+            Some((6, 0))
+        );
+        wins.insert(grant_key(PRACTICE[0]), 1);
+        assert_eq!(
+            source_with_training(&wins, missing, false, PRACTICE, true),
+            Some((6, 1))
+        );
+        assert_eq!(
+            source_with_training(&wins, Amount::default(), false, PRACTICE, true),
+            None
+        );
+    }
+
+    #[test]
+    fn цель_должна_защищать_только_полученный_экземпляр_своей_сложности() {
+        let wins = Wins::from([(grant_key(PRACTICE[0]), 1)]);
+        let base = offer(&wins, 0);
+        let hard = offer(&wins, 1);
+        let token = &hard.loot[1].goal_key;
+        assert!(base.select(token).is_none());
+        let d = hard.select(token).unwrap();
+        let mut inv = Inventory::new(HeroId::FIRST);
+        let found = inv.issue(hard.loot[1].spec).unwrap();
+        let other = inv.issue(found.spec).unwrap();
+        let item = inv.item(found.id).unwrap();
+        let info = crate::sorting::automatic::ordinary_r02(item);
+        assert!(d.evidence(found, item, info).unwrap().target);
+        assert!(d.evidence(other, item, info).is_none());
+        assert!(
+            Departure {
+                goal: Some(base.loot[0].spec),
+                ..d
+            }
+            .pool()
+            .is_err()
+        );
+    }
+}
