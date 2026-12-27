@@ -74,6 +74,10 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	_message = ""
 	var run: Dictionary = view.get("run", {})
 	_run_id = run.get("id", "")
+	if int(run.get("difficulty", 0)) > 0:
+		_location += " · Укрепление"
+	if run.get("goal_selected", false):
+		_location += " · Цель"
 	var rate := int(run.get("speed", _resume))
 	var paused: bool = run.get("paused", false)
 	if rate not in [1, 2, 4]:

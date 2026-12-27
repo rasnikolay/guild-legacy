@@ -211,6 +211,9 @@ func _clear(route: int, gold: String) -> bool:
 	if not await _page("receipt",17): return false
 	if not _check(_game.snapshot.gold == gold and not seen.has(false) and not crossed.has(false) and starts>=3,
 			"Неверный итог или потеря автоматики на маршруте "+str(route)): return false
+	if _game.snapshot.wins == "1":
+		if not _check(_game.get_node("Receipt").get_node("%Message").text.contains("Цель получена"),
+				"Гарантированная цель должна быть отмечена в итоге"): return false
 	await _picture("finish_"+str(route))
 	_press(_game.get_node("Receipt")._gear)
 	if not await _page("gear"): return false
@@ -236,7 +239,12 @@ func _play() -> bool:
 	_tap(KEY_ESCAPE)
 	if not await _page("home"): return false
 	if not await _offer(0,1,1,"first"): return false
+	_press(_map._loot)
+	_press(_map.get_node("%ChooseGoal"))
+	if not _check(_map._goal_index(_map._routes[0]) == 0 and _game.pending.is_empty(),
+			"Защита цели не должна запускать поход"): return false
 	if not await _enter(0): return false
+	if not _check(_fight._view.run.goal_selected, "В поход не попала выбранная цель"): return false
 	if not await _clear(0,"5"): return false
 	_tap(KEY_ESCAPE)
 	if not await _page("home"): return false

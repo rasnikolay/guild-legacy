@@ -56,7 +56,14 @@ func present(view: Dictionary, goal := "", hero_id := "") -> void:
 	%Outcome.modulate = Color("#ffdd9d") if won else Color("#ffad94")
 	%Stats.text = "Зал %d     ·     %s" % [view.room, view.seconds]
 	%Stats.tooltip_text = "%s\nШагов %s" % [%Stats.text, view.steps]
-	_fill(%Message, view.get("message", ""))
+	var message: String = view.get("message", "")
+	if view.has("difficulty"):
+		%Stats.text += "    ·    " + ("Укрепление" if int(view.difficulty) == 1 else "Базовая сложность")
+		%Stats.tooltip_text += "\nМаршрут №%d · таблица наград %d" % [int(view.route_id) + 1, int(view.grant_version)]
+	if view.get("goal_selected", false):
+		var outcome := "Цель получена и защищена от авторазбора." if view.goal_met else "Цель не выпала."
+		message = (outcome + "\n" + message).strip_edges()
+	_fill(%Message, message)
 	_fill_rewards(view if won else {})
 	_show_battle(view.get("battle"), view.get("members", []))
 	%Develop.text = "Изучить и настроить" if goal.is_empty() else goal + "    ·    Изучить и настроить"

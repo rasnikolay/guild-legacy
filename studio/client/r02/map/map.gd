@@ -24,6 +24,7 @@ const RouteCard := preload("res://r02/map/card.tscn")
 
 @onready var _rates: Array[OptionButton] = [$Page/Tempo/New, $Page/Tempo/Cleared]
 
+var _goal := {}
 var _nav := Navigator.new()
 var _party := Party.new()
 var _crest := Crest.new()
@@ -61,6 +62,8 @@ func _ready() -> void:
 	_style(_back, false)
 	_style(_depart, true)
 	_style(%LootBack, false)
+	_style(%ChooseGoal, false)
+	_sheet.goal_changed.connect(_mark_goal)
 	_style(_loot, false)
 	_loot.add_theme_stylebox_override(&"normal", _box(Color("#1b4c4a"), Color("#91d8c8")))
 	_loot.add_theme_stylebox_override(&"hover", _box(Color("#26605a"), Color("#c6f7e5")))
@@ -104,6 +107,7 @@ func _restore_rates() -> void:
 
 
 func discard() -> void:
+	_goal = {}
 	_party.discard()
 	_sheet.hide()
 	$Page.show()
@@ -119,6 +123,8 @@ func present(view: Dictionary) -> void:
 		await ready
 	var restore := _editing if not _closing else -1
 	var keep := restore >= 0 or _party.visible
+	if not keep:
+		_goal = {}
 	var selected := Vector2i(int(view.get("selected", 0)), int(view.get("selected_difficulty", 0)))
 	if keep:
 		selected = Navigator.pair(_routes[_selected])
@@ -230,6 +236,12 @@ func _select(index: int) -> void:
 	%Reward.text = route.get("reward", "")
 	%Danger.text = route.get("danger", "")
 	%LootNote.text = route.get("loot_note", "")
+	var marked := _goal_index(route)
+	if marked >= 0:
+		var item: Dictionary = route.loot[marked]
+		%LootNote.text = "Защита от авторазбора · %s · %s" % [item.name, item.chance]
+	elif route.get("run") is Dictionary and route.run.get("goal_selected", false):
+		%LootNote.text = "Цель похода защищена от авторазбора."
 	%LootNote.visible = not %LootNote.text.is_empty()
 	_details.scroll_vertical = 0
 	_refresh()
@@ -244,10 +256,33 @@ func _status(text: String, error: bool = false) -> void:
 	_notice.scroll_vertical = 0
 
 
+func _mark_goal(index: int) -> void:
+	var route: Dictionary = _routes[_selected]
+	_goal = {} if index < 0 else _identity(route, index)
+	_select(_selected)
+
+
+func _identity(route: Dictionary, index: int) -> Dictionary:
+	# Ключ живёт только до следующего ответа карты. Не переносим его в цель.
+	var item: Dictionary = route.loot[index].duplicate()
+	item.erase("goal_key")
+	return {"route":Navigator.pair(route), "version":route.get("grant_version", 1),
+		"index":index, "item":item}
+
+
+func _goal_index(route: Dictionary) -> int:
+	if _goal.is_empty() or _active >= 0 or _goal.index >= route.get("loot", []).size():
+		return -1
+	var index: int = _goal.index
+	if str(route.loot[index].get("goal_key", "")).is_empty():
+		return -1
+	return index if _goal == _identity(route, index) else -1
+
+
 func _open_loot() -> void:
 	if not is_visible_in_tree() or _sheet.visible or _loot.disabled:
 		return
-	_sheet.open(_routes[_selected])
+	_sheet.open(_routes[_selected], _goal_index(_routes[_selected]))
 	_refresh()
 
 
@@ -332,7 +367,9 @@ func _pick(index: int) -> void:
 func _confirm() -> void:
 	if not is_visible_in_tree() or not _can_depart():
 		return
-	var key: String = _routes[_selected].key
+	var route: Dictionary = _routes[_selected]
+	var index := _goal_index(route)
+	var key: String = route.key if index < 0 else route.loot[index].goal_key
 	_pending = true
 	_refresh()
 	if %Company.visible and _active < 0 and _party.slots.size() == 5:

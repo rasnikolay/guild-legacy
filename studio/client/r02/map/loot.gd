@@ -1,6 +1,7 @@
 extends ColorRect
 
 signal dismissed()
+signal goal_changed(index: int)
 
 const Art := preload("res://r02/gear/art.gd")
 const Row := preload("res://r02/map/loot_row.tscn")
@@ -15,10 +16,12 @@ const ROW_HEIGHT := 70
 var _items: Array = []
 var _rows: Array[Button] = []
 var _current := 0
+var _goal := -1
 
 
 func _ready() -> void:
 	_back.pressed.connect(dismissed.emit)
+	%ChooseGoal.pressed.connect(_choose_goal)
 	_ledger.draw.connect(_draw_ledger)
 	_explanation.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	for i in 6:
@@ -33,7 +36,8 @@ func _ready() -> void:
 		_ledger.add_child(row)
 
 
-func open(route: Dictionary) -> void:
+func open(route: Dictionary, goal := -1) -> void:
+	_goal = goal
 	_items = route.loot
 	$Ledger/Route.text = route.title
 	$Ledger/Note.text = route.get("loot_note", "")
@@ -59,7 +63,7 @@ func open(route: Dictionary) -> void:
 		row.accessibility_name = row.tooltip_text
 		row.queue_redraw()
 	show()
-	_select(0)
+	_select(maxi(0, _goal))
 	focus_current()
 
 
@@ -72,8 +76,19 @@ func _select(index: int) -> void:
 	_rows[_current].queue_redraw()
 	_current = index
 	_rows[index].queue_redraw()
+	%ChooseGoal.disabled = str(_items[index].get("goal_key", "")).is_empty()
+	%ChooseGoal.text = "Снять цель" if index == _goal else "Защитить как цель"
+	%ChooseGoal.tooltip_text = "Цель защищена от авторазбора. Шанс не изменится."
 	$Ledger/Explanation/Detail.text = _items[index].detail
+	if not %ChooseGoal.disabled:
+		$Ledger/Explanation/Detail.text += "\nЦель не разбирается автоматически. Шанс прежний."
 	_explanation.scroll_vertical = 0
+
+
+func _choose_goal() -> void:
+	if not %ChooseGoal.disabled and visible:
+		goal_changed.emit(-1 if _current == _goal else _current)
+		dismissed.emit()
 
 
 func handle_key(event: InputEventKey) -> void:
@@ -86,13 +101,19 @@ func handle_key(event: InputEventKey) -> void:
 	match event.keycode:
 		KEY_ESCAPE:
 			dismissed.emit()
-		KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-			if not _back.has_focus():
-				_back.grab_focus()
-			elif event.keycode == KEY_TAB:
-				focus_current()
-			else:
+		KEY_TAB:
+			var order: Array[Button] = [_rows[_current], _back]
+			if not %ChooseGoal.disabled:
+				order.append(%ChooseGoal)
+			var pos := order.find(get_viewport().gui_get_focus_owner())
+			order[posmod(pos + (-1 if event.shift_pressed else 1), order.size())].grab_focus()
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			if %ChooseGoal.has_focus():
+				_choose_goal()
+			elif _back.has_focus():
 				dismissed.emit()
+			else:
+				(%ChooseGoal if not %ChooseGoal.disabled else _back).grab_focus()
 		KEY_HOME:
 			_rows[0].grab_focus()
 		KEY_END:
