@@ -318,6 +318,7 @@ impl Change {
 }
 
 pub mod payout;
+pub mod preset;
 pub use payout::award_once;
 
 #[cfg(test)]
