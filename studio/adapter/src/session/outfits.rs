@@ -19,6 +19,12 @@ impl Session {
             .ok_or(STALE)?;
         let rows = PRESETS.map(|preset| {
             let set = sets.get(preset);
+            // В развитии наборы нужны только для сравнения. Ключи смены
+            // и сохранения действуют исключительно на странице снаряжения.
+            if self.page == Page::Progress {
+                return json!({"name":set.name,"items":set_items(&state.inventory,set),
+                    "skills":set_skills(set)});
+            }
             let key = |save: bool| {
                 let name = save.then_some(set.name.as_str());
                 match Plan::new(state, self.selected_hero, preset, name) {

@@ -63,6 +63,7 @@ fn details(
 
 impl Session {
     pub(super) fn add_skills(&self, view: &mut Value) -> Result<(), String> {
+        self.add_outfits(view)?;
         let state = &self.state;
         let book = &state.skills;
         let current = state
@@ -83,6 +84,12 @@ impl Session {
                 format!("{}:skill:{id}", self.prefix)
             } else {
                 String::new()
+            };
+            let category = match action {
+                Action::Secondary(_) => "secondary",
+                Action::Passive(_) => "passive",
+                Action::Branch(_) => "branch",
+                Action::Training | Action::GuildDrill => "guild",
             };
             let cost = plan.cost();
             let missing = plan.missing();
@@ -125,7 +132,7 @@ impl Session {
                 }
             }
             actions.push(
-                json!({"id":id,"title":title,"key":key,"selected":plan.selected(),
+                json!({"id":id,"category":category,"title":title,"key":key,"selected":plan.selected(),
                 "condition":condition,"effect":effect,"reason":plan.reason().unwrap_or(""),
                 "gold":cost.gold,"metal":cost.metal,"missing_gold":missing.gold,
                 "missing_metal":missing.metal,"source":source,
@@ -138,11 +145,14 @@ impl Session {
                 .find(|(_, _, a)| *a == action)
                 .map_or("", |(id, _, _)| *id)
         };
+        let [cover, sunder] = book.schools.uses(self.selected_hero).map(|n| n.to_string());
+        let [watch, breach] = book.schools.nodes;
         view["skills"] = json!({"training":book.training,"guild_drill":book.guild_drill,
             "secondary":current.secondary.map(Action::Secondary).map(selected).unwrap_or(""),
             "passive":current.passive.map(Action::Passive).map(selected).unwrap_or(""),
             "branch":current.branch.map(Action::Branch).map(selected).unwrap_or(""),
-            "mastery":{"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace},
+            "watch":watch,"breach":breach,
+            "mastery":{"cover":cover,"sunder":sunder,"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace},
             "actions":actions});
         Ok(())
     }
