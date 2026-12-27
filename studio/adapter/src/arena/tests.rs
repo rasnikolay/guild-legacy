@@ -14,6 +14,7 @@ fn state(encounter: u8) -> State {
         encounter,
         completed_steps: u64::from(encounter - 1),
     });
+    s.trails.history = s.legacy_history().unwrap();
     s
 }
 
@@ -314,6 +315,7 @@ fn ошибочная_скорость_не_должна_продвинуть_в
 fn запуск_должен_отклонить_отсутствующую_точку() {
     let mut s = state(1);
     s.active = None;
+    s.trails.history = s.legacy_history().unwrap();
     assert!(Arena::new(&s).is_err());
 }
 
