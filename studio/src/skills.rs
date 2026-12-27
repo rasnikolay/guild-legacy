@@ -41,6 +41,8 @@ use crate::{
     treasury::Amount,
 };
 use std::collections::BTreeMap;
+#[path = "skills/focus.rs"]
+pub mod focus;
 #[path = "skills/specialties.rs"]
 mod specialties;
 pub use specialties::{Mode, Study};
@@ -452,6 +454,8 @@ pub struct Plan {
     cost: Amount,
     missing: Amount,
     selected: bool,
+    busy_reason: Option<&'static str>,
+    ready: bool,
     reason: Option<&'static str>,
 }
 
@@ -469,40 +473,11 @@ impl Plan {
             .ok_or("Герой недоступен.")?;
         let before = pair.selection();
         let mut after = before;
-        let mut cost = Amount::default();
+        let node = action.research();
+        let status = node.map(|r| r.assess(state, book));
+        let cost = status.map(|st| st.cost).unwrap_or_default();
         let selected = match action {
-            Action::Infirmary => {
-                cost = Amount { gold: 18, metal: 2 };
-                book.support.infirmary
-            }
-            Action::Study(node) => {
-                cost = if node == Study::Joint {
-                    Amount {
-                        gold: 90,
-                        metal: 10,
-                    }
-                } else {
-                    Amount { gold: 36, metal: 4 }
-                };
-                book.studies[node as usize]
-            }
             Action::Specialize(preset, mode) => pair.mode(preset) == mode,
-            Action::Training => {
-                cost = Amount { gold: 5, metal: 2 };
-                book.training
-            }
-            Action::GuildDrill => {
-                cost = Amount { gold: 60, metal: 6 };
-                book.guild_drill
-            }
-            Action::Watch => {
-                cost = Amount { gold: 18, metal: 3 };
-                book.schools.nodes[0]
-            }
-            Action::Breach => {
-                cost = Amount { gold: 24, metal: 2 };
-                book.schools.nodes[1]
-            }
             Action::Secondary(value) => {
                 after.secondary = Some(value);
                 after == before
@@ -515,6 +490,7 @@ impl Plan {
                 after.branch = Some(value);
                 after == before
             }
+            _ => status.ok_or(STALE)?.selected,
         };
         let level = state
             .roster()?
@@ -523,30 +499,13 @@ impl Plan {
             .progress
             .level();
         let balance = state.treasury.balance();
-        let missing = if selected {
-            Amount::default()
-        } else {
-            Amount {
-                gold: cost.gold.saturating_sub(balance.gold),
-                metal: cost.metal.saturating_sub(balance.metal),
-            }
-        };
-        let reason = if selected {
-            Some("Уже выбрано.")
-        } else if let Err(reason) = state.locks()?.guard(&state.inventory, Some(hero), &[]) {
-            Some(reason)
-        } else if action == Action::Training && state.treasury.wins() == 0 {
-            Some("Нужна первая полная победа.")
-        } else if matches!(
-            action,
-            Action::GuildDrill | Action::Watch | Action::Breach | Action::Infirmary
-        ) && !book.training
-        {
-            Some("Сначала откройте тренировку.")
-        } else if let Action::Study(node) = action
-            && let Err(reason) = node.requires(book)
-        {
-            Some(reason)
+        let missing = status.map(|st| st.missing).unwrap_or_default();
+        let busy_reason = state
+            .locks()?
+            .guard(&state.inventory, Some(hero), &[])
+            .err();
+        let prerequisite = if let Some(r) = node {
+            r.blocked(book, state.treasury.wins())
         } else if let Action::Specialize(preset, Some(mode)) = action {
             let ids: Vec<_> = pair.get(preset).slots.into_iter().flatten().collect();
             state
@@ -554,10 +513,16 @@ impl Plan {
                 .guard(&state.inventory, Some(hero), &ids)
                 .and_then(|_| pair.allowed(book, level, &state.inventory, preset, mode))
                 .err()
-        } else if missing != Amount::default() {
-            Some("Недостаточно ресурсов.")
         } else {
             book.check(hero, level, after).err()
+        };
+        let reason = if selected {
+            Some("Уже выбрано.")
+        } else {
+            busy_reason
+                .or(prerequisite)
+                .or((missing != Amount::default()).then_some("Недостаточно ресурсов."))
+                .or_else(|| book.check(hero, level, after).err())
         };
         Ok(Self {
             campaign: state.campaign,
@@ -580,10 +545,27 @@ impl Plan {
             cost,
             missing,
             selected,
+            ready: prerequisite.is_none(),
+            busy_reason,
             reason,
         })
     }
 
+    pub fn requires(&self) -> focus::Requires {
+        self.action.requires()
+    }
+    pub fn busy_reason(&self) -> Option<&'static str> {
+        self.busy_reason
+    }
+    pub fn ready(&self) -> bool {
+        self.ready
+    }
+    pub fn funded(&self) -> bool {
+        self.action.research().is_some()
+            && self.ready
+            && !self.selected
+            && self.missing == Amount::default()
+    }
     pub fn reason(&self) -> Option<&'static str> {
         self.reason
     }

@@ -113,16 +113,8 @@ impl Mode {
 
 impl Study {
     pub fn requires(self, book: &Book) -> Result<(), &'static str> {
-        match self {
-            Self::Rescue if !book.training || !book.schools.nodes[0] => Err("Нужна школа Стража."),
-            Self::Finish if !book.training || !book.schools.nodes[1] => {
-                Err("Нужна школа Пробойника.")
-            }
-            Self::Joint if !book.guild_drill || !(book.studies[0] || book.studies[1]) => {
-                Err("Нужны учения гильдии и хотя бы одно исследование специализации.")
-            }
-            _ => Ok(()),
-        }
+        let node = super::Action::Study(self).research().ok_or(STALE)?;
+        node.blocked_by_nodes(book).map_or(Ok(()), Err)
     }
 }
 
