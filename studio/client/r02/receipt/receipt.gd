@@ -102,13 +102,14 @@ func _show_battle(report: Variant, members: Array) -> void:
 
 
 func _facts(report: Dictionary) -> PackedStringArray:
-	var lines := PackedStringArray([
+	var lines := _threats(report.get("threat_report"))
+	lines.append_array(PackedStringArray([
 		"Здоровье в конце  %d     Получено урона  %d     Прервано атак  %d" % [
 			int(report.hero_hp), int(report.damage_taken), int(report.interrupted)],
 		"Заблокировано  %d    ·    из них защитным ударом  %d" % [
 			int(report.blocked), int(report.brace_blocked)],
 		"",
-	])
+	]))
 	var skills := {"basic":"Обычный удар", "power_strike":"Мощный удар",
 		"sweep":"Размах", "brace_hit":"Защитный удар"}
 	for key in skills:
@@ -116,6 +117,26 @@ func _facts(report: Dictionary) -> PackedStringArray:
 		var gain := int(report.mastery.get(key, 0))
 		if uses > 0 or gain > 0:
 			lines.append("%s    ·    полезных применений  %d    ·    мастерство +%d" % [skills[key], uses, gain])
+	return lines
+
+
+static func _threats(value: Variant) -> PackedStringArray:
+	var lines := PackedStringArray()
+	if not value is Dictionary:
+		return lines
+	var names := {"pressure":"Давление", "flank":"Обход", "heavy":"Тяжёлый удар"}
+	var hit: Variant = value.get("fatal")
+	if hit is Dictionary:
+		var who := "Выбыл герой №%s" % hit.hero_id if hit.has("hero_id") else "Герой выбыл"
+		var phase := "последний рубеж" if hit.phase == "last_stand" else "начало боя"
+		lines.append("%s · %s · враг №%d · %s · шаг %d" % [
+			who, names.get(hit.threat, "Удар"), int(hit.actor_id), phase, int(hit.tick)])
+	for key in names:
+		var row: Dictionary = value.get(key, {})
+		if int(row.get("contacts", 0)) + int(row.get("interrupted", 0)) == 0:
+			continue
+		lines.append("%s · попаданий %d · потеря здоровья %d · блок %d · сорвано атак врага %d" % [
+			names[key], int(row.contacts), int(row.hp_loss), int(row.blocked), int(row.interrupted)])
 	return lines
 
 
