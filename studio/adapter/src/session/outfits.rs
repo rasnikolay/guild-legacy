@@ -22,7 +22,8 @@ impl Session {
             // В развитии наборы нужны только для сравнения. Ключи смены
             // и сохранения действуют исключительно на странице снаряжения.
             if self.page == Page::Progress {
-                return json!({"name":set.name,"items":set_items(&state.inventory,set),
+                let targets=crate::company::targets::choices(state,&self.prefix,self.selected_hero,preset);
+                return json!({"targets":targets,"name":set.name,"items":set_items(&state.inventory,set),
                     "skills":set_skills(set)});
             }
             let key = |save: bool| {

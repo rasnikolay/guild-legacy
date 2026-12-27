@@ -1,0 +1,377 @@
+//! Ключ развития живёт до перехода на карту. При отправке используется
+//! обычный ключ добычи новой страницы. При замене нужен отдельный ключ итога.
+use guild_systems::{
+    campaign::{Command, State},
+    drops::atlas_data::{self, Offer, VARIANTS, Variant},
+    forge::{self, Action, Change},
+    ids::{HeroId, ItemId},
+    inventory::{Item, Location, Quality},
+    loadouts::{
+        Preset,
+        skills::{Secondary, Selection},
+        target::Target,
+    },
+    stats::Stats,
+    treasury::Amount,
+};
+use serde_json::{Value, json};
+
+const STALE: &str = "Обновите выбор цели набора.";
+fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, &'static str> {
+    Offer::new(
+        prefix,
+        &s.trails.history.wins,
+        v,
+        s.skills.guild_drill,
+        s.training_busy(),
+    )
+}
+fn number(id: Option<ItemId>) -> String {
+    id.map(|id| id.get().to_string()).unwrap_or_default()
+}
+fn token(hero: HeroId, preset: Preset, key: &str) -> String {
+    format!("{key}:set:{}:{}", hero.get(), preset as usize)
+}
+
+fn contribution(stats: &Stats, selection: Selection) -> String {
+    let (main, second) = selection.sweep_damage(stats);
+    let skill = match selection.secondary {
+        Some(Secondary::Sweep) => format!("Размах по паре {main} + {second}"),
+        Some(Secondary::Cover) => format!("Прикрытие по группе {main}"),
+        Some(Secondary::BraceHit) => format!(
+            "Защитный удар по одной цели {}",
+            selection.single_damage(stats.basic(1, false))
+        ),
+        Some(Secondary::Sunder) => {
+            let (shield, hp) = selection.sunder_preview(stats.basic(1, true), 12);
+            format!("Пробой по щиту 12 · щит −{shield}, здоровье −{hp}")
+        }
+        None => format!("Мощный удар {}", stats.attack().saturating_mul(2)),
+    };
+    format!(
+        "Атака {} · здоровье {} · {skill} · обычный удар по группе {main} · по одиночной цели со щитом {}",
+        stats.attack(),
+        stats.start_hp(30).saturating_add(selection.health_bonus()),
+        selection.single_damage(stats.basic(1, true))
+    )
+}
+
+fn owner(s: &State, id: Option<ItemId>) -> Option<HeroId> {
+    match s.inventory.location(id?) {
+        Some(Location::Equipped(hero, _)) => Some(hero),
+        _ => None,
+    }
+}
+
+// Альтернатива поиску замены — заточка прежней вещи. Показываем её
+// отдельно, чтобы нехватка металла не блокировала бесплатную смену ссылки.
+fn sharpen(s: &State, id: Option<ItemId>) -> Option<Value> {
+    let id = id?;
+    let preview =
+        forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).ok()?;
+    let Change::Sharpen { cost, .. } = preview.change() else {
+        return None;
+    };
+    let balance = preview.balance_before();
+    let missing = Amount {
+        gold: cost.gold.saturating_sub(balance.gold),
+        metal: cost.metal.saturating_sub(balance.metal),
+    };
+    let source = atlas_data::source(&s.trails.history.wins, missing, s.training_busy());
+    Some(
+        json!({"id":id.get().to_string(),"gold":cost.gold,"metal":cost.metal,
+        "missing_gold":missing.gold,"missing_metal":missing.metal,
+        "source_route":source.map(|p|p.0),"source_difficulty":source.map(|p|p.1)}),
+    )
+}
+
+fn details(s: &State, t: &Target) -> Value {
+    let set = s
+        .loadouts
+        .iter()
+        .find(|pair| pair.owner() == t.hero)
+        .map(|pair| pair.get(t.preset));
+    let roster = s.roster().ok();
+    let name = |id: Option<HeroId>| {
+        id.and_then(|id| roster.as_ref()?.hero(id).ok())
+            .map(|h| h.name.as_str())
+            .unwrap_or("")
+    };
+    let worn = owner(s, t.found.or(t.previous));
+    let conflict = t
+        .found
+        .into_iter()
+        .chain(
+            set.into_iter()
+                .flat_map(|set| set.slots.into_iter().flatten()),
+        )
+        .filter_map(|id| owner(s, Some(id)))
+        .find(|&hero| hero != t.hero);
+    let (before, after, reason) = match t.compare(s) {
+        Ok(diff) => {
+            let selection = set.map(|v| v.selection).unwrap_or_default();
+            (
+                contribution(&diff.before, selection),
+                contribution(&diff.after, selection),
+                String::new(),
+            )
+        }
+        Err(err) => (
+            String::new(),
+            String::new(),
+            match conflict {
+                Some(h) => format!("{} · {err}", name(Some(h))),
+                None => err.to_owned(),
+            },
+        ),
+    };
+    let label = |item: &Item| {
+        format!(
+            "{} +{} №{}",
+            crate::gear::item_title(item),
+            item.level(),
+            item.id().get()
+        )
+    };
+    let quality = match t.spec.quality {
+        Quality::Gray => "Обычная",
+        Quality::Green => "Необычная",
+        Quality::Blue => "Редкая",
+    };
+    let alternative = if reason.is_empty() {
+        sharpen(s, t.previous)
+    } else {
+        None
+    };
+    json!({"hero_id":t.hero.get().to_string(),"hero":name(Some(t.hero)),"preset":t.preset as usize,
+        "quality":quality,"sharpen":alternative,"value":t.spec.base,
+        "set_name":set.map_or("",|set|&set.name),"slot":t.spec.def.slot() as usize,"id":number(t.found),
+        "previous_id":number(t.previous),"previous":t.previous.and_then(|id|s.inventory.item(id)).map(label).unwrap_or_default(),
+        "owner_id":worn.map(|id|id.get().to_string()).unwrap_or_default(),"owner":name(worn),
+        "route_id":t.key.route,"difficulty":t.key.difficulty,"stop":t.stop,
+        "before":before,"after":after,"reason":reason})
+}
+
+/// Вероятность для трёх независимых побед только при неизменной таблице.
+fn miss_three(o: &Offer, percent: u8) -> Option<f64> {
+    let table = atlas_data::table(o.grant, o.wins)?;
+    for step in [1, 2] {
+        if atlas_data::table(o.grant, o.wins.checked_add(step)?)?.entries() != table.entries() {
+            return None;
+        }
+    }
+    Some(f64::from(100 - percent).powi(3) / 10000.)
+}
+
+pub fn choices(s: &State, prefix: &str, hero: HeroId, preset: Preset) -> Vec<Value> {
+    let Some(pair) = s.loadouts.iter().find(|v| v.owner() == hero) else {
+        return vec![];
+    };
+    let mut rows = Vec::new();
+    for variant in VARIANTS {
+        let Ok(o) = offer(s, prefix, variant) else {
+            continue;
+        };
+        for loot in &o.loot {
+            let spec = loot.spec;
+            let previous = pair.get(preset).slots[spec.def.slot() as usize];
+            let t = Target {
+                hero,
+                preset,
+                previous,
+                key: o.grant,
+                spec,
+                stop: false,
+                found: None,
+            };
+            let mut row = details(s, &t);
+            if !o.locked_reason.is_empty() {
+                row["reason"] = json!(o.locked_reason);
+            }
+            let key = if row["reason"] == "" && !loot.goal_key.is_empty() {
+                token(hero, preset, &loot.goal_key)
+            } else {
+                String::new()
+            };
+            row["key"] = json!(key);
+            row["percent"] = json!(loot.percent);
+            row["miss_three_percent"] = json!(miss_three(&o, loot.percent));
+            row["title"] = json!(variant.title);
+            row["repeat_reason"] = json!(o.repeat_reason);
+            row["name"] = json!(
+                s.reward_preview(spec)
+                    .map(|item| crate::gear::item_title(&item))
+                    .unwrap_or_default()
+            );
+            rows.push(row);
+        }
+    }
+    rows
+}
+
+pub fn select(
+    s: &State,
+    prefix: &str,
+    hero: HeroId,
+    key: &str,
+    stop: bool,
+) -> Result<Target, String> {
+    for v in VARIANTS {
+        let o = offer(s, prefix, v)?;
+        for row in &o.loot {
+            if row.goal_key.is_empty() {
+                continue;
+            }
+            for preset in [Preset::First, Preset::Second] {
+                if key == token(hero, preset, &row.goal_key) {
+                    let d = o.select(&row.goal_key).ok_or(STALE)?;
+                    return Ok(Target::new(s, hero, preset, d, stop)?);
+                }
+            }
+        }
+    }
+    Err(STALE.into())
+}
+
+pub fn map(s: &State, prefix: &str, t: &Target) -> Value {
+    let mut view = details(s, t);
+    let key = atlas_data::get(t.key.route, t.key.difficulty)
+        .and_then(|v| offer(s, prefix, v).ok())
+        .and_then(|o| {
+            let row = o.loot.iter().find(|row| row.spec == t.spec)?;
+            let d = o.select(&row.goal_key)?;
+            t.check(s, d).ok()?;
+            Some(row.goal_key.clone())
+        })
+        .unwrap_or_default();
+    if key.is_empty() && view["reason"] == "" {
+        view["reason"] = json!(STALE);
+    }
+    view["goal_key"] = json!(key);
+    view
+}
+
+fn confirmation(s: &State, prefix: &str, t: &Target) -> Result<String, &'static str> {
+    if prefix.is_empty() {
+        return Err(STALE);
+    }
+    t.plan(s)?;
+    Ok(format!(
+        "{prefix}:replace:{}:{}:{}:{}:{}",
+        s.revision,
+        t.hero.get(),
+        t.preset as usize,
+        number(t.previous),
+        number(t.found)
+    ))
+}
+
+pub fn receipt(s: &State, prefix: &str, t: &Target) -> Value {
+    let mut view = details(s, t);
+    view["name"] = json!(
+        t.found
+            .and_then(|id| s.inventory.item(id))
+            .map(|item| super::label(*item))
+            .unwrap_or_default()
+    );
+    match confirmation(s, prefix, t) {
+        Ok(key) => view["key"] = json!(key),
+        Err(reason) => {
+            view["key"] = json!("");
+            if view["reason"] == "" {
+                view["reason"] = json!(reason);
+            }
+        }
+    }
+    view
+}
+
+pub fn replace(s: &State, prefix: &str, t: &Target, key: &str) -> Result<Command, String> {
+    if key != confirmation(s, prefix, t)? {
+        return Err(STALE.into());
+    }
+    Ok(Command::Loadout(Box::new(t.plan(s)?)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guild_systems::campaign::FOUNDER;
+    fn state() -> State {
+        State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap()
+    }
+
+    #[test]
+    fn нехватка_для_заточки_не_должна_блокировать_поиск_замены() {
+        let mut s = state();
+        s.treasury =
+            guild_systems::treasury::Treasury::from_validated(Amount { gold: 3, metal: 1 }, 1);
+        let row = choices(&s, "progress", FOUNDER, Preset::First).remove(0);
+        assert_eq!(row["sharpen"]["missing_metal"], 1);
+        assert_eq!(row["sharpen"]["missing_gold"], 0);
+        assert_eq!(row["sharpen"]["source_route"], 0);
+        assert_ne!(row["key"], "");
+    }
+
+    #[test]
+    fn выбор_должен_обновить_ключ_карты_без_смены_набора() {
+        let s = state();
+        let rows = choices(&s, "progress", FOUNDER, Preset::Second);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["percent"], 100);
+        assert!(rows[0]["miss_three_percent"].is_null());
+        let key = rows[0]["key"].as_str().unwrap();
+        assert!(select(&s, "next", FOUNDER, key, false).is_err());
+        let t = select(&s, "progress", FOUNDER, key, true).unwrap();
+        let view = map(&s, "map", &t);
+        let d = offer(&s, "map", VARIANTS[0])
+            .unwrap()
+            .select(view["goal_key"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(d.goal, Some(t.spec));
+        assert_eq!(view["preset"], 1);
+        assert_eq!(view["stop"], true);
+        assert_ne!(view["before"], view["after"]);
+    }
+
+    #[test]
+    fn половинный_шанс_должен_дать_одну_восьмую_риска_за_три_победы() {
+        let mut s = state();
+        s.trails
+            .history
+            .wins
+            .insert(atlas_data::latest(4, 0).unwrap(), 1);
+        let rows = choices(&s, "progress", FOUNDER, Preset::First);
+        let row = rows
+            .iter()
+            .find(|r| r["route_id"] == 4 && r["difficulty"] == 1)
+            .unwrap();
+        assert_eq!(row["percent"], 50);
+        assert_eq!(row["miss_three_percent"], 12.5);
+    }
+
+    #[test]
+    fn итог_должен_разрешать_только_свой_экземпляр_и_свой_ключ() {
+        let mut s = state();
+        let row = choices(&s, "p", FOUNDER, Preset::First).remove(0);
+        let mut t = select(&s, "p", FOUNDER, row["key"].as_str().unwrap(), false).unwrap();
+        assert_eq!(receipt(&s, "report", &t)["key"], "");
+        t.found = Some(s.inventory.issue(t.spec).unwrap().id);
+        let mut other = t;
+        other.found = Some(s.inventory.issue(t.spec).unwrap().id);
+        let before = s.clone();
+        let view = receipt(&s, "report", &t);
+        let key = view["key"].as_str().unwrap();
+        assert!(replace(&s, "report", &other, key).is_err());
+        assert!(replace(&s, "next", &t, key).is_err());
+        assert_eq!(receipt(&s, "report", &t), view);
+        assert_eq!(s, before);
+        let Command::Loadout(plan) = replace(&s, "report", &t, key).unwrap() else {
+            panic!()
+        };
+        assert!(plan.apply(&mut s).unwrap());
+        assert_eq!(s.loadouts[0].get(Preset::First).slots[0], t.found);
+        assert_eq!(s.inventory, before.inventory);
+        assert!(replace(&s, "report", &t, key).is_err());
+    }
+}

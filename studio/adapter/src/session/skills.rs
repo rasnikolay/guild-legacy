@@ -128,11 +128,7 @@ impl Session {
             let source_pair = atlas_data::source_from(
                 &state.trails.history.wins,
                 missing,
-                state
-                    .trails
-                    .history
-                    .started
-                    .is_some_and(|key| (key.route, key.difficulty) == (0, 0)),
+                state.training_busy(),
                 atlas_data::VARIANTS
                     .into_iter()
                     .filter(|v| CURRENT.latest(v.route, v.difficulty).is_some()),
