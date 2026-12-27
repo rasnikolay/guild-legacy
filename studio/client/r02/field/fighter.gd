@@ -1,8 +1,8 @@
 extends Node2D
 
 const GuardFlash := preload("res://r02/field/guard_flash.gd")
-const HERO := preload("res://actors/a/actor.tscn")
-const NORMAL := preload("res://features/actors/spider.tscn")
+const HERO := preload("res://r02/field/knight/actor.tscn")
+const NORMAL := preload("res://r02/field/beast/actor.tscn")
 const ARMORED := preload("res://actors/c/actor.tscn")
 const LIGHT := preload("res://features/room_details/light.svg")
 const INK := Color("#121625")
@@ -12,11 +12,11 @@ const JADE := Color("#76d6af")
 const BLOOD := Color("#ef7860")
 const FALL := 22.0
 const BADGE_HALF_SIZE := Vector2(15, 17) # Includes the outline and antialiasing.
-# Aim and sword tip are paired keys from the founder's strike(0), at scale 2.
+const Knight := preload("res://r02/field/knight/actor.gd")
+const Beast := preload("res://r02/field/beast/actor.gd")
 const HIGH := Vector2(0.916515, -0.4)
 const MID := Vector2(0.992774, -0.12)
 const LOW := Vector2(0.979796, 0.2)
-const TIPS := {HIGH: Vector2(139, -80), MID: Vector2(133, -36), LOW: Vector2(115, -3)}
 
 var home: Vector2
 var facing: Vector2
@@ -35,7 +35,7 @@ var _pulse := 0.0
 
 func founder(at: Vector2, equipment: Dictionary) -> void:
 	_hero = true
-	_setup(HERO, at, MID, 2.0, 48.0)
+	_setup(HERO, at, MID, Knight.SIZE, 48.0)
 	equip(equipment)
 
 
@@ -55,9 +55,9 @@ func opponent(at: Vector2, founder_at: Vector2, armored: bool, solo: bool) -> vo
 	if armored:
 		_setup(ARMORED, at, direction, 2.3, 92.0)
 	elif solo:
-		_setup(NORMAL, at, direction, 2.7, 68.0)
+		_setup(NORMAL, at, direction, Beast.SIZE, 82.0)
 	else:
-		_setup(NORMAL, at, direction, 2.05, 54.0)
+		_setup(NORMAL, at, direction, Beast.SIZE * 0.875, 72.0)
 
 
 func _setup(scene: PackedScene, at: Vector2, direction: Vector2, size: float, radius: float) -> void:
@@ -66,6 +66,8 @@ func _setup(scene: PackedScene, at: Vector2, direction: Vector2, size: float, ra
 	_radius = radius
 	_model = scene.instantiate()
 	_model.scale = Vector2.ONE * size
+	if not _hero and not _armored:
+		_model.gait = 70.0 / (Beast.STRIDE * size)
 	add_child(_model)
 
 
@@ -96,18 +98,15 @@ func walk(phase: float, heading: Vector2) -> void:
 
 func advance(destination: Vector2, phase: float, preparing: bool, strong: bool) -> void:
 	var t := clampf(phase, 0.0, 1.0)
+	if not _armored:
+		_model.dash = (destination - home) / _model.scale.x
 	if preparing:
-		# Load the back foot before the actor's shoulder and weapon drive forward.
-		var drive := smoothstep(0.24, 1.0, t)
-		var load_back := smoothstep(0.0, 0.32, t) * (1.0 - drive)
-		position = home.lerp(destination, drive) - facing * load_back * (15.0 if strong else 9.0)
-		if not _hero and not _armored:
-			position.y -= 17.0 * sin(PI * drive)
+		position = home.lerp(destination, smoothstep(0.18, 1.0, t))
 		if strong or not _hero:
 			_charge = smoothstep(0.0, 0.65, t)
 		_model.pose("windup", t, facing)
 	else:
-		position = destination.lerp(home, smoothstep(0.14, 1.0, t))
+		position = destination.lerp(home, smoothstep(0.08, 1.0, t))
 		_model.pose("strike", t, facing)
 
 
@@ -122,18 +121,19 @@ func impact_point() -> Vector2:
 		return home + Vector2(26, -48)
 	if _armored:
 		return home + Vector2(-49, -66)
-	return home + Vector2.UP * 4.0 * _model.scale.y
+	var rim := Beast.CONTACT + Vector2.DOWN * 10.0
+	return home + (Vector2.UP * 10.0 + rim.rotated(Beast.BEARING.angle_to(facing))) * _model.scale.x
 
 
 # Authored contact offsets in field space for strike(0). Both blades share a tip.
 func reach() -> Vector2:
 	if _hero:
-		return TIPS[facing]
+		return Knight.contact_tip(facing)
 	if _armored:
 		var palm := facing * Vector2(42, 18 + 26 * maxf(0.0, -facing.y))
 		palm += Vector2(10 * facing.y, -4 * facing.x - 9)
 		return palm * _model.scale.x
-	return (facing * 21.0 + Vector2.UP * 4.0) * _model.scale.x
+	return Beast.COUNTER.rotated(Beast.BEARING.angle_to(facing)) * _model.scale.x
 
 
 func _bar_rect() -> Rect2:

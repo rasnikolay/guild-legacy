@@ -55,7 +55,7 @@ class IconTrace:
 
 
 class HeroTrace:
-	extends "res://actors/a/actor.gd"
+	extends "res://r02/field/knight/actor.gd"
 	var drawn: Array[Vector2] = []
 	var sword: Array = []
 
@@ -212,7 +212,7 @@ func _check_changes() -> bool:
 	var equipment := {"wide": false, "chest": true, "gloves": true, "boots": true, "shapes": {}}
 	fighter.founder(Vector2(600, 400), equipment)
 	var model = fighter._model
-	if model.get_script() != preload("res://actors/a/actor.gd"):
+	if model.get_script() != preload("res://r02/field/knight/actor.gd"):
 		return false
 	model.set_script(HeroTrace)
 	model.pose("idle", 0.25, Vector2.RIGHT)

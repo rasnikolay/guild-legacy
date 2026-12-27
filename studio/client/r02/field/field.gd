@@ -147,7 +147,7 @@ func _cross_room(step: int) -> void:
 	heading = _hero.facing.slerp(heading, turn)
 	var target: Fighter = _targets[int(_arrival.selected)]
 	heading = heading.slerp(-target.facing, smoothstep(PASSAGE_TICKS - STEP_TICKS, PASSAGE_TICKS, step))
-	_hero.walk(float(step % STEP_TICKS) / STEP_TICKS, heading)
+	_hero.walk(fposmod(width * progress / 80.0, 1.0), heading)
 
 
 func _clear_passage() -> void:

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="144" viewBox="0 0 120 96">
+<defs>
+ <radialGradient id="mask" cx=".28" cy=".52" r=".69">
+  <stop stop-color="#b47e4e"/><stop offset=".38" stop-color="#553532"/><stop offset=".8" stop-color="#201622"/><stop offset="1" stop-color="#204344"/>
+ </radialGradient>
+ <linearGradient id="tooth" x1="0" x2="1" y1=".5" y2=".5">
+  <stop stop-color="#fff5c9"/><stop offset=".3" stop-color="#e0b079"/><stop offset=".59" stop-color="#966749"/><stop offset="1" stop-color="#3c3230"/>
+ </linearGradient>
+ <radialGradient id="eye" cx=".42" cy=".47" r=".54">
+  <stop stop-color="#fffddd"/><stop offset=".42" stop-color="#ffe385"/><stop offset=".72" stop-color="#ff9234"/><stop offset="1" stop-color="#c24017"/>
+ </radialGradient>
+</defs>
+<!-- A pair of short inner teeth remains visible between the longer pincers. -->
+<path fill="#0c0e18" d="M12 37Q16 8 61 10Q105 10 108 37L116 50 102 53 89 73 83 70Q83 86 61 94L66 74 53 74 59 94Q36 87 36 70L30 75 17 51 3 48Z"/>
+<path fill="url(#mask)" d="M13 44Q14 15 56 15Q98 13 107 40L93 59 89 67 72 62 59 70 42 61 31 66 23 51Z"/>
+<path fill="#40837a" d="M19 54L24 36 40 28 28 40 28 51 32 64M98 39L101 53 90 65 93 47M48 62L59 69 70 63 60 72"/>
+<path fill="#92d7b6" d="M20 48L24 41 23 51 29 60 23 56M96 51L99 45 97 55"/>
+<path fill="url(#tooth)" d="M41 59Q34 79 56 90L50 74 53 68M70 66L73 76 64 91Q84 82 78 59M14 37L7 46 20 47M103 35L114 48 101 49"/>
+<path fill="#78503d" d="M42 66L52 67 49 75 53 84 46 77M71 69L78 62 77 77 68 87 74 75"/>
+<path fill="#fff3cd" d="M40 69L44 77 54 88 43 81M69 68L73 74 70 79"/>
+<path fill="#110e18" d="M25 42L38 35 58 47 60 54 65 45 80 37 96 41 87 56 80 55 74 65 59 60 43 65 37 56 30 55Z"/>
+<path fill="#5c281c" d="M31 39L55 47 55 60 43 63 38 53 29 50M66 47L91 41 89 50 80 53 78 60 64 63"/>
+<path fill="url(#eye)" d="M39 48Q40 44 54 51Q56 66 43 59Z"/>
+<path fill="url(#eye)" d="M66 51Q80 44 81 48L77 59Q64 66 66 51Z"/>
+<g fill="#ffac46">
+ <ellipse cx="33" cy="45" rx="4" ry="3.7"/><ellipse cx="88" cy="45" rx="4" ry="3.7"/>
+ <ellipse cx="27" cy="37" rx="2.6" ry="2.3"/><ellipse cx="94" cy="37" rx="2.6" ry="2.3"/>
+</g>
+<path fill="#ffffdd" d="M41 49L51 53 45 55M67 52L77 49 70 55M30 43L35 44 32 46M85 44L90 43 87 46"/>
+<path fill="url(#tooth)" d="M28 34L41 31 56 45 59 53 48 44M64 46L78 32 94 32 82 35 63 52"/>
+<path fill="#d49752" d="M51 31L59 47 66 34 61 36 58 29"/>
+</svg>

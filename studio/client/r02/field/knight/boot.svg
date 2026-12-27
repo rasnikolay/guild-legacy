@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40" viewBox="0 0 30 20">
+  <defs>
+    <linearGradient id="steel" x2="1" y2=".16">
+      <stop offset="0.000" stop-color="#131a29"/><stop offset="0.125" stop-color="#4b6278"/><stop offset="0.250" stop-color="#9bb2bf"/><stop offset="0.375" stop-color="#dfeae3"/><stop offset="0.500" stop-color="#819099"/><stop offset="0.625" stop-color="#394252"/><stop offset="0.750" stop-color="#192536"/><stop offset="0.875" stop-color="#212738"/><stop offset="1.000" stop-color="#785142"/>
+    </linearGradient>
+    <linearGradient id="gilt" x2="1" y2=".16">
+      <stop offset="0.000" stop-color="#7b401f"/><stop offset="0.167" stop-color="#d79346"/><stop offset="0.333" stop-color="#fff1b1"/><stop offset="0.500" stop-color="#d69c51"/><stop offset="0.667" stop-color="#9e5524"/><stop offset="0.833" stop-color="#492826"/><stop offset="1.000" stop-color="#d6a356"/>
+    </linearGradient>
+    <linearGradient id="leather" x2="0" y2="1">
+      <stop offset="0.000" stop-color="#b26f43"/><stop offset="0.333" stop-color="#7a3d26"/><stop offset="0.667" stop-color="#512226"/><stop offset="1.000" stop-color="#241620"/>
+    </linearGradient>
+  </defs>
+
+  <path fill="#0d111d" d="M1 11 3 3 15 1 19 6 26 6 29 9 29 13 24 16 10 19 2 18Z"/>
+  <path fill="url(#leather)" d="M3 11 5 4 15 3 19 8 26 9 27 12 11 16 3 16Z"/>
+  <path fill="url(#steel)" d="M11 8 22 6 27 8 28 11 23 13 12 15Z"/>
+  <path fill="#171520" d="M16 7 20 13 17 14ZM21 7 24 13 22 13Z"/>
+  <path fill="#aac1ce" d="M13 8 22 6 27 8 22 8 14 10Z"/>
+  <path fill="#efe9d2" d="M19 7 23 6 27 8 22 7Z"/>
+  <path fill="url(#gilt)" d="M2 10 10 11 15 7 16 9 10 13 3 12Z"/>
+  <path fill="#7c5c48" d="M2 15 10 16 27 12 22 15 10 17 3 17Z"/>
+  <circle cx="7" cy="12" r="1.5" fill="#513328"/>
+  <circle cx="6.8" cy="11.7" r="1.1" fill="#f4cb85"/>
+</svg>

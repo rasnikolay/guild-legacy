@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="156" viewBox="0 0 160 104">
+<defs>
+ <radialGradient id="plate" cx=".23" cy=".59" r=".75">
+  <stop stop-color="#ebbf7a"/><stop offset=".14" stop-color="#b07748"/><stop offset=".34" stop-color="#794131"/><stop offset=".7" stop-color="#41262a"/><stop offset=".9" stop-color="#251b26"/><stop offset="1" stop-color="#39524f"/>
+ </radialGradient>
+ <linearGradient id="lip" x1="0" x2="1" y1=".45" y2=".51">
+  <stop stop-color="#fff3cd"/><stop offset=".27" stop-color="#e0b374"/><stop offset=".52" stop-color="#ab7348"/><stop offset=".8" stop-color="#67504a"/><stop offset="1" stop-color="#96b9a2"/>
+ </linearGradient>
+ <linearGradient id="ridge" x1="0" x2=".95" y1=".5" y2=".5">
+  <stop stop-color="#ffe2a0"/><stop offset=".42" stop-color="#ac693b"/><stop offset=".49" stop-color="#743a2a"/><stop offset="1" stop-color="#221722"/>
+ </linearGradient>
+</defs>
+<!-- The lower lamellae turn up behind the shoulders. -->
+<path fill="#0c1019" d="M5 9L46 29Q81 18 115 30L153 6 144 47 157 57 142 65 134 88 108 79Q81 97 55 79L29 90 18 66 4 61 14 49Z"/>
+<path fill="url(#lip)" d="M10 15L46 36 27 47 18 43M149 13L115 37 135 45 143 37M9 59L36 42 39 63M134 43L151 56 135 62"/>
+<path fill="#613e35" d="M13 21L34 38 24 40 19 36M147 19L141 38 127 43M16 57L36 52 33 60"/>
+<path fill="#305b58" d="M18 45Q34 26 63 44L106 39 123 31 143 45 132 79 98 68 64 79 30 84Z"/>
+<path fill="#8bd3ad" d="M15 47L26 39 34 39 25 43M24 69L31 79 45 76 31 82M130 77L139 58 135 73"/>
+<path fill="#1e151d" d="M16 54L41 24 60 33 79 20 100 32 121 23 144 51 130 81 110 75 84 85 61 78 34 82Z"/>
+<path fill="url(#plate)" d="M17 51L39 26 61 35 80 22 101 34 123 25 141 49Q140 67 130 76L109 68 91 76 79 79 54 70 33 79Q21 68 17 51Z"/>
+<path fill="#f3c07d" opacity=".55" d="M19 54L42 34 40 40 54 44 31 47 26 60M43 32L57 38 51 39M59 49L69 43 66 53"/>
+<path fill="#2c1a21" d="M27 58L43 50 39 55 57 57 45 60 50 62 34 68M119 37L126 47 115 61 129 55 131 65 138 48M84 67L91 42 111 33 96 48 110 43 99 58"/>
+<!-- Broad bone edge, point of contact at (65.6,79). -->
+<path fill="url(#lip)" d="M16 51L29 33 39 27 47 31 39 32 25 49 24 56 34 71 50 65 61 70 74 75 83 77 103 68 113 64 129 70 138 51 132 38 144 50 139 66 131 80 112 71 95 78 90 78 80 84 67 80 59 77 55 73 32 82 22 70Z"/>
+<path fill="#fff1bc" d="M17 53L20 45 32 33 22 48 22 55M22 62L34 75 44 71 32 79 28 75M51 67L68 74 72 79 62 76M74 77L83 79 81 81"/>
+<path fill="#5a382f" d="M34 72L37 78 41 75 39 76M46 66L48 75 50 70M99 70L101 76 96 75M124 68L129 76 127 76"/>
+<!-- Raised keystone and the cold reflections under it. -->
+<path fill="#21161f" d="M49 32L64 32 79 16 100 34 114 30 96 56 81 75 65 58Z"/>
+<path fill="#4a8f7e" d="M47 36L64 50 72 66 59 55M109 36L91 61 102 55"/>
+<path fill="url(#ridge)" d="M51 32L64 30 78 15 100 32 110 31 80 69 68 52Z"/>
+<path fill="#f1bb73" d="M53 33L66 29 78 16 75 24 71 31 81 29 72 37 79 65 66 40"/>
+<path fill="#ffefc0" d="M61 33L78 17 66 33M68 41L74 46 76 55"/>
+<path fill="#713a2b" d="M77 21L80 34 91 34 81 44 80 58 78 40 74 38 78 33"/>
+<path fill="#9f6949" d="M88 27L102 35 96 39M105 44L121 30 117 37M119 60L132 51 128 58"/>
+<path fill="#96ac92" d="M112 30L124 23 131 32 122 28M133 71L140 48 140 57"/>
+<path fill="#3c2326" d="M26 52L46 39 39 46 38 45M44 51L57 45 52 49M60 69L68 60 66 66M90 73L103 64 98 69"/>
+<path fill="#ffdaa0" d="M28 53L39 46 35 51M45 52L54 48 51 51M33 59L40 58 36 60"/>
+</svg>

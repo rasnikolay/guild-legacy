@@ -1,0 +1,281 @@
+extends Node2D
+
+const BACK := preload("res://r02/field/beast/back.svg")
+const COLLAR := preload("res://r02/field/beast/collar.svg")
+const FACE := preload("res://r02/field/beast/face.svg")
+const CLAW := preload("res://r02/field/beast/claw.svg")
+const THIGH := preload("res://r02/field/beast/thigh.svg")
+const SHIN := preload("res://r02/field/beast/shin.svg")
+const CAP := preload("res://r02/field/beast/joint.svg")
+
+const SIZE := 1.82
+const BEARING := Vector2(-201, 110)
+const CONTACT := Vector2(-14, -18) / SIZE
+const COUNTER := Vector2(-51, 4) / SIZE
+const STRIDE := 80.0 / SIZE
+const STANCE := 0.56
+const LIGHT := [Color(1.05, 1.07, 1.03), Color(1.04, 0.96, 0.93), Color(0.73, 0.92, 1.16)]
+const FEET := [Vector2(16, 32), Vector2(35, 13), Vector2(37, -11), Vector2(23, -33)]
+const KNEES := [Vector2(15, 26), Vector2(28, 10), Vector2(28, -7), Vector2(17, -26)]
+const HIPS := [Vector2(7, 8), Vector2(9, 3), Vector2(9, -3), Vector2(7, -9)]
+const DELAY := [0.026, 0.009, -0.009, -0.026]
+# Clearance for the far shins foreshortened by the camera.
+const FAR_RISE := [0.0, 1.2, 4.2, 1.7]
+const INK := Color("#090d16")
+
+
+class Motion:
+	var breath := 0.0
+	var roll := 0.0
+	var gather := 0.0
+	var raise := 0.0
+	var reach := 0.0
+	var recoil := 0.0
+	var lag := 0.0
+	var settle := 0.0
+	var fold := 0.0
+	var chip := 0.0
+	var ground := Vector2.ZERO
+	var chest := Vector2.ZERO
+	var turn := 0.0
+
+
+var _action := "idle"
+var _phase := 0.0
+var _forward := BEARING.normalized()
+var _across := Vector2(_forward.y, -_forward.x)
+var _light := 1
+var gait := 1.0
+var dash := Vector2.ZERO
+
+
+func _ready() -> void:
+	_tint()
+
+
+func pose(action: String, phase: float, facing: Vector2) -> void:
+	_action = action
+	_phase = clampf(phase, 0.0, 1.0)
+	_forward = BEARING.normalized() if facing.is_zero_approx() else facing.normalized()
+	_across = Vector2(_forward.y, -_forward.x)
+	_tint()
+	queue_redraw()
+
+
+func set_light(mode: int) -> void:
+	_light = clampi(mode, 0, 2)
+	_tint()
+
+
+func _tint() -> void:
+	var color: Color = LIGHT[_light]
+	if _action == "fall":
+		color.a = 1.0 - smoothstep(0.72, 1.0, _phase)
+	self_modulate = color
+
+
+func _motion() -> Motion:
+	var m := Motion.new()
+	var t := _phase
+	match _action:
+		"idle":
+			m.breath = sin(t * TAU)
+			m.roll = 0.28 * sin(t * TAU * 2.0)
+		"walk":
+			m.breath = 0.76 * sin(t * TAU * 2.0)
+			m.roll = sin(t * TAU)
+		"windup":
+			m.gather = smoothstep(0.0, 0.57, t) * (1.0 - smoothstep(0.65, 1.0, t))
+			m.raise = smoothstep(0.12, 0.61, t) * (1.0 - 0.67 * smoothstep(0.72, 1.0, t))
+			m.reach = smoothstep(0.66, 1.0, t)
+			m.lag = smoothstep(0.64, 1.0, t)
+		"strike":
+			m.reach = 1.0 - smoothstep(0.04, 0.84, t)
+			m.raise = 0.33 * (1.0 - smoothstep(0.0, 0.22, t))
+			m.lag = 1.0 - smoothstep(0.13, 0.91, t)
+			m.settle = smoothstep(0.34, 0.75, t) * (1.0 - smoothstep(0.75, 1.0, t))
+		"hit", "fall":
+			m.recoil = smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.17, 0.69, t))
+			m.lag = smoothstep(0.04, 0.24, t) * (1.0 - smoothstep(0.27, 0.84, t))
+			m.chip = smoothstep(0.0, 0.047, t) * (1.0 - smoothstep(0.53, 0.96, t))
+			if _action == "fall":
+				m.fold = smoothstep(0.11, 0.67, t)
+			else:
+				m.settle = smoothstep(0.39, 0.66, t) * (1.0 - smoothstep(0.66, 1.0, t))
+
+	var drive := 4.7 * m.reach - 5.8 * m.gather - 8.3 * m.recoil + 1.25 * m.settle
+	var sway := 1.25 * m.roll + 2.3 * m.recoil - 1.1 * m.gather + 3.2 * m.fold
+	m.ground = _forward * drive + _across * sway
+	var height := 10.0 + 0.87 * m.breath + 4.7 * m.gather - 2.2 * m.reach
+	height += 2.4 * m.recoil - 1.45 * m.lag - 0.8 * m.settle
+	m.chest = m.ground + Vector2.UP * lerpf(height, 2.5, m.fold)
+	m.turn = 0.049 * m.roll + 0.13 * m.gather + 0.26 * m.recoil - 0.09 * m.lag
+	m.turn += 0.46 * m.fold - 0.06 * m.settle
+	return m
+
+
+func _draw() -> void:
+	var m := _motion()
+	# All eight legs fit behind the flared rim. Draw the far fan first.
+	for side: float in [-1.0, 1.0]:
+		for pair: int in range(3, -1, -1):
+			_leg(m, pair, side)
+
+	var angle := _across.angle() + m.turn
+	var axis := _forward.rotated(m.turn)
+	var back := m.chest - axis * (11.4 - 1.8 * m.fold)
+	back += _forward * (3.4 * m.recoil - 2.8 * m.lag + 1.5 * m.gather)
+	back += _across * (0.65 * m.breath - 1.8 * m.lag)
+	back += Vector2.UP * (0.6 * m.breath - 2.3 * m.gather + 1.3 * m.lag)
+	var tilt := 0.065 * m.breath + 0.13 * m.lag - 0.19 * m.recoil
+	_plate(BACK, back, Vector2(40, 45) * (1.0 + 0.024 * m.breath), angle + tilt)
+
+	var head := m.chest + axis * (11.2 + 0.55 * m.reach - 1.6 * m.recoil)
+	head += Vector2.UP * (1.5 * m.gather - 0.65 * m.lag + 1.15 * m.reach)
+	for side: float in [-1.0, 1.0]:
+		_claw(m, head, side)
+	_plate(FACE, head, Vector2(30, 24), angle + 0.06 * m.roll - 0.08 * m.lag)
+	_plate(COLLAR, m.chest, Vector2(40, 26), angle)
+	if m.chip > 0.0:
+		_fracture(m)
+
+
+func _claw(m: Motion, head: Vector2, side: float) -> void:
+	var axis := _forward.rotated(m.turn)
+	var lateral := _across.rotated(m.turn) * side
+	var palm := head + lateral * 7.6
+	var spread := 3.5 + 0.7 * m.breath + 10.5 * m.gather + 4.8 * m.recoil
+	var length := 14.0 - 4.5 * m.gather - 2.4 * m.lag + side * m.roll
+	var tip := head + lateral * spread + axis * length
+	tip += Vector2.UP * (4.1 * m.gather + 3.1 * m.recoil)
+	var mark := COUNTER.rotated(BEARING.angle_to(_forward))
+	if side > 0.0:
+		mark += _across * 8.4 - _forward * 2.0
+	tip = tip.lerp(mark, m.reach)
+	tip = tip.lerp(head + lateral * 2.6 + axis * 7.2, m.fold)
+	var delta := tip - palm
+	# The base and point in the SVG are (21,9) and (21,77).
+	draw_set_transform(palm, delta.angle() - PI * 0.5, Vector2(side * 0.177, delta.length() / 68.0))
+	var tint := Color.WHITE if side < 0.0 else Color(0.77, 0.82, 0.89)
+	draw_texture_rect(CLAW, Rect2(-21, -9, 68, 84), false, tint)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _plane(point: Vector2, side: float) -> Vector2:
+	return _across * (point.x * side) + _forward * point.y
+
+
+func _leg(m: Motion, pair: int, side: float) -> void:
+	var base := _plane(FEET[pair], side)
+	var foot := base
+	var lift := 0.0
+	if _action == "walk":
+		# Opposite feet are half a cycle apart. During stance the derivative
+		# exactly cancels the caller's translation. The swing joins at equal speed.
+		var offset: float = DELAY[pair] + 0.28 + 0.5 * (pair % 2)
+		if side > 0.0:
+			offset += 0.5
+		var cycle := fposmod(_phase + offset, 1.0)
+		var swing := clampf((cycle - STANCE) / (1.0 - STANCE), 0.0, 1.0)
+		var travel := STANCE * 0.5 - cycle + smoothstep(0.0, 1.0, swing)
+		var arc := sin(PI * swing)
+		lift = arc * arc * (5.4 - 0.43 * pair) * gait
+		foot += _forward * (travel * STRIDE * gait) + _across * (side * lift * 0.5)
+	elif _action == "windup" or _action == "strike":
+		var out := _action == "windup"
+		var root := smoothstep(0.18,1.0,_phase) if out else smoothstep(0.08,1.0,_phase)
+		var early := ((pair % 2 == 0) == (side < 0)) == out
+		var offset := 0.0 if early else 0.18
+		var s := smoothstep((0.16 if out else 0.06)+offset,0.82+offset,_phase)
+		foot += dash * (s - root) * (1.0 if out else -1.0)
+		lift += 5.9 * sin(PI * s)
+	if pair == 0:
+		lift += 13.0 * m.raise + 6.0 * m.recoil
+		foot += _across * (side * (6.4 * m.raise + 4.0 * m.recoil))
+		foot += _forward * (5.2 * m.raise - 10.0 * m.gather - 7.7 * m.recoil)
+	elif pair == 1:
+		lift += 3.8 * m.recoil
+		foot += _forward * (2.1 * m.recoil)
+	var curl := smoothstep(0.063 * pair, 0.8 + 0.06 * pair, m.fold)
+	var hip_base := _plane(HIPS[pair], side)
+	var hip := m.chest + hip_base.rotated(m.turn)
+	foot = foot.lerp(m.ground + hip_base.rotated(m.turn) * 1.12, curl)
+	lift *= 1.0 - curl
+	var toe := foot + Vector2.UP * lift
+	var knee := _plane(KNEES[pair], side) + m.ground * 0.51 + (foot - base) * 0.43
+	var extension := foot.distance_to(m.ground + hip_base) - base.distance_to(hip_base)
+	var rise := 17.7 - 1.8 * side + 0.48 * m.breath + 0.58 * lift - 0.46 * extension
+	if side < 0.0:
+		rise += FAR_RISE[pair]
+	knee += Vector2.UP * rise
+	knee = knee.lerp(hip + _plane(Vector2(8, 4 - 2 * pair), side).rotated(m.turn), curl)
+	var ankle := knee.lerp(toe, 0.69) + _across * (side * 1.55)
+	if side > 0.0:
+		ankle += Vector2.UP
+	_foot_shadow(foot, lift)
+	var width := 1.0 - 0.047 * pair
+	var shade := Color(0.86, 0.87, 0.93) if side < 0.0 else Color.WHITE
+	var mirror := -1.0 if pair >= 2 or (pair == 1 and side < 0.0) else 1.0
+	_segment(THIGH, hip, knee, width * mirror * 0.23, shade)
+	_spur(ankle, toe, width * 1.44, Color("#6a4c40"))
+	_segment(SHIN, knee, ankle, width * 0.21, shade)
+	var point := knee + (knee - hip).normalized() * (6.2 - pair * 0.35)
+	_spur(knee, point, 2.6 * width, Color("#d0a76e"))
+	_plate(CAP, knee, Vector2(7.5, 7.5) * width, 0.0)
+
+
+func _plate(art: Texture2D, at: Vector2, size: Vector2, angle: float) -> void:
+	draw_set_transform(at, angle)
+	draw_texture_rect(art, Rect2(-size * 0.5, size), false)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _segment(art: Texture2D, a: Vector2, b: Vector2, width: float, shade: Color) -> void:
+	var delta := b - a
+	var span := delta.length()
+	if span < 0.8:
+		return
+	var half := art.get_width() * 0.25
+	draw_set_transform(a, delta.angle() - PI * 0.5, Vector2(width, span / 68.0))
+	draw_texture_rect(art, Rect2(-half, -6.0, half * 2.0, 80.0), false, shade)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _spur(base: Vector2, tip: Vector2, width: float, highlight: Color) -> void:
+	var direction := tip - base
+	if direction.length_squared() < 0.1:
+		return
+	var edge := direction.orthogonal().normalized() * width
+	if edge.dot(Vector2(-1, -1)) < 0.0:
+		edge = -edge
+	draw_colored_polygon(PackedVector2Array([base - edge, base + edge, tip]), INK)
+	draw_colored_polygon(PackedVector2Array([base, base + edge * 0.81, base + direction * 0.88]), highlight)
+
+
+func _foot_shadow(at: Vector2, lift: float) -> void:
+	var density := 0.32 / (1.0 + lift * lift)
+	draw_set_transform(at, 0.0, Vector2(1.0, 0.49))
+	draw_circle(Vector2.ZERO, 3.8, Color(0.03, 0.02, 0.06, density * 0.5), true, -1, true)
+	draw_circle(Vector2.ZERO, 2.1, Color(0.03, 0.02, 0.06, density), true, -1, true)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _fracture(m: Motion) -> void:
+	var local := (CONTACT + Vector2.DOWN * 10.0).rotated(BEARING.angle_to(_forward) + m.turn)
+	var rim := m.chest + local
+	draw_set_transform(rim, _across.angle() + m.turn)
+	var dark := Color(0.06, 0.04, 0.09, m.chip)
+	var pale := Color(1.0, 0.96, 0.77, m.chip)
+	draw_colored_polygon(PackedVector2Array([Vector2(-2.2, -0.6), Vector2(-0.2, -2.6),
+		Vector2(2.2, 0.7), Vector2(0.2, 1.1)]), dark)
+	draw_polyline(PackedVector2Array([Vector2(-2.4, -0.7), Vector2(-0.2, -2.6),
+		Vector2(0.2, -4.4), Vector2(1.2, -5.3)]), dark, 0.74, true)
+	draw_line(Vector2(-0.3, -2.8), Vector2(2.4, 0.6), pale, 0.86, true)
+	var t := smoothstep(0.0, 0.57, _phase)
+	var piece := rim + Vector2(-11.0 * t, 14.0 * t * t - 10.0 * t)
+	draw_set_transform(piece, 4.8 * t)
+	pale.a *= 1.0 - smoothstep(0.29, 0.56, _phase)
+	var facet := PackedVector2Array([Vector2(-2, -0.6), Vector2(0.3, -1.7), Vector2(1.6, 1.2)])
+	draw_colored_polygon(facet, pale)
+	draw_line(facet[0], facet[2], Color(0.54, 0.29, 0.16, pale.a), 0.9, true)
+	draw_set_transform(Vector2.ZERO)

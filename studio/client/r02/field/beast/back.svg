@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="270" viewBox="0 0 160 180">
+<defs>
+ <radialGradient id="hide" cx=".28" cy=".58" r=".7">
+  <stop stop-color="#97805b"/><stop offset=".32" stop-color="#654537"/><stop offset=".68" stop-color="#382428"/><stop offset=".87" stop-color="#1b1622"/><stop offset="1" stop-color="#36504c"/>
+ </radialGradient>
+ <radialGradient id="crest" cx=".255" cy=".6" r=".75">
+  <stop stop-color="#ffdea0"/><stop offset=".09" stop-color="#ca9153"/><stop offset=".34" stop-color="#865037"/><stop offset=".62" stop-color="#492a28"/><stop offset=".9" stop-color="#221b24"/><stop offset="1" stop-color="#3b5350"/>
+ </radialGradient>
+ <linearGradient id="bone" x1="0" x2="1" y1=".6" y2=".38">
+  <stop stop-color="#ffedc0"/><stop offset=".18" stop-color="#d5aa73"/><stop offset=".39" stop-color="#9c6746"/><stop offset=".65" stop-color="#68443a"/><stop offset=".85" stop-color="#5a4943"/><stop offset="1" stop-color="#86a193"/>
+ </linearGradient>
+ <linearGradient id="jade" x1="0" x2="1" y1=".5" y2=".5">
+  <stop stop-color="#72cdad"/><stop offset=".22" stop-color="#367972"/><stop offset=".61" stop-color="#1d3338"/><stop offset="1" stop-color="#558477"/>
+ </linearGradient>
+</defs>
+<!-- A single dark silhouette keeps the seams closed as the rear swings. -->
+<path fill="#100f19" d="M66 21L83 5 92 21Q118 25 133 52L146 40 142 72Q152 98 136 120L143 136 112 138Q84 175 43 143L16 143 22 119Q5 99 15 73L8 49 25 59Q36 29 66 21Z"/>
+<path fill="url(#hide)" d="M23 70Q33 20 85 23C141 23 159 99 118 132Q70 175 29 121Q11 96 23 70Z"/>
+<path fill="url(#bone)" d="M25 67L14 56 24 90 40 98 35 75M131 58L143 47 137 80 121 90M68 25L82 10 84 30"/>
+<path fill="#46332e" d="M17 65L27 83 36 83 32 91 24 88M84 12L90 26 81 24M141 53L131 79 135 77"/>
+<path fill="url(#jade)" d="M26 58Q67 86 135 55L126 73 78 100 30 77M18 98Q50 122 85 121L142 92 134 114 83 144 33 126"/>
+<path fill="#110f19" d="M23 65Q74 91 136 59L130 77 94 94 67 96 27 80M19 97Q82 129 140 94L132 111 82 139 33 124"/>
+<!-- Rear plate and horn -->
+<path fill="url(#hide)" d="M24 61C34 31 58 26 74 25L83 16 89 25Q119 28 135 58L112 55 96 63 81 75 54 62 47 55Z"/>
+<path fill="url(#bone)" d="M22 65L34 44Q46 32 61 30L45 40 51 39 36 53 50 50 66 64 79 71 64 68 47 57Z"/>
+<path fill="#a76b43" d="M64 37L74 28 83 17 76 41 80 63 73 49 70 35"/>
+<path fill="#f3d09a" d="M37 45L51 36 40 46 32 53M51 53L61 59 61 62M74 32L82 20 75 36"/>
+<path fill="#291a21" d="M86 29L89 48 82 66 101 49 98 52 111 48 116 40 98 46 91 39M109 34L129 55 119 51"/>
+<path fill="#637869" d="M96 60L112 54 130 56 116 58 111 57"/>
+<!-- Overlapping central shield, half-light and cast shadow. -->
+<path fill="#120f19" d="M19 86L37 60 59 73 76 81 100 68 117 58 139 77 144 98 120 96 100 119 80 132 56 111 45 100 26 99Z"/>
+<path fill="url(#crest)" d="M18 88Q20 72 37 59L55 70 81 80 94 72 115 59Q134 64 141 93L122 88 111 98 97 111 80 122 53 101 41 88 30 88 18 94Z"/>
+<path fill="#ecc084" opacity=".52" d="M24 82L37 64 50 73 46 73 56 81 37 75 28 87"/>
+<path fill="#422628" opacity=".7" d="M34 79L41 77 61 90 61 95 76 112 60 102 48 87M93 79L110 70 105 81 115 75 122 78 107 84 91 107"/>
+<path fill="url(#bone)" d="M16 98L20 83 32 65 29 75 24 84 31 82 42 84 58 100 80 119 105 100 121 85 135 88 126 71 138 80 144 97 122 91 111 101 102 106 88 119 80 126 60 111 56 110 40 91 31 91Z"/>
+<path fill="#fff1c4" d="M17 96L21 82 25 79 22 89 29 86M32 86L41 86 53 99 40 90 35 90M60 106L70 113 66 113"/>
+<path fill="#21171e" d="M64 76L74 81 79 85 89 79 86 97 81 117 73 103"/>
+<path fill="url(#bone)" d="M65 72L79 80 88 76 83 84 79 112 75 90Z"/>
+<path fill="#f9ce87" d="M66 73L75 79 77 92 74 84"/>
+<path fill="#578f7e" d="M117 65L132 73 135 81 130 75 123 75M125 94L136 99 128 103M24 101L40 95 50 107 35 102"/>
+<!-- Flushes of oxidised metal and scratches, grouped on the light-facing edge. -->
+<path fill="#f5ba70" opacity=".62" d="M28 66L41 56 38 62M49 78L61 80 65 88 59 85M31 70L43 66 36 72M91 96L99 87 95 96M58 44L71 32 64 42"/>
+<path fill="#291d22" d="M32 83L43 70 40 77M44 76L54 64 49 73M54 92L72 81 65 88 63 87M28 51L38 53 32 54M105 90L123 82 118 86"/>
+<path fill="#ffe1a1" d="M33 84L41 76 37 82M47 75L53 68 50 74M55 93L66 86 61 91"/>
+<path fill="url(#hide)" d="M20 111L37 106 61 121 80 138 97 124 117 105 133 108 137 129 116 126Q82 172 42 129L21 136Z"/>
+<path fill="url(#bone)" d="M19 139L22 114 33 109 26 119 26 129 44 122 69 143 50 134 44 129 32 135M114 126L131 118 138 132 125 127"/>
+<path fill="#95b598" d="M20 130L23 111 32 109 26 115M113 119L126 112 122 117"/>
+</svg>

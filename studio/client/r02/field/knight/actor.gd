@@ -1,0 +1,389 @@
+extends "res://actors/a/actor.gd"
+
+const VISOR := preload("res://r02/field/knight/helm.svg")
+const COAT := preload("res://r02/field/knight/coat.svg")
+const SHOULDER := preload("res://r02/field/knight/shoulder.svg")
+const CLOTH := preload("res://r02/field/knight/cloth.svg")
+const BOOT := preload("res://r02/field/knight/boot.svg")
+const GUARD := preload("res://r02/field/knight/guard.svg")
+
+const SIZE := 1.90
+const STEP := 40.0 / SIZE
+const EDGE := Vector2(6.0, 2.7)
+const POINT := Vector2(40, 0)
+const OUTLINE := Color("#12131d")
+const BRONZE := Color("#bc8849")
+const LIGHT := Color("#ffe4a3")
+const SILVER := Color("#d1e0df")
+const IRON := Color("#49596e")
+
+var _tint := Color(1.05, 0.96, 0.89)
+var _sign_x := 1.0
+var _direction := Vector2.RIGHT
+var _hips: Vector2
+var _torso: Vector2
+var _head: Vector2
+var _tilt: float
+var _nod: float
+var _far: Vector2
+var _near: Vector2
+var _fist: Vector2
+var _elbow: Vector2
+var _grip: Vector2
+var _angle: float
+var _tip: Vector2
+var _base: Vector2
+var _breath: float
+var _step: float
+var _stride: float
+var _load: float
+var _drive: float
+var _follow: float
+var _kick: float
+var _hurt: float
+var _down: float
+var _drag: float
+var _flutter: float
+var _belt: float
+var dash := Vector2.ZERO
+
+
+func _init() -> void:
+	pose("idle", 0.0, Vector2(201, -110))
+
+
+func set_light(mode: int) -> void:
+	match mode:
+		0: _tint = Color(0.99, 1.08, 1.14)
+		2: _tint = Color(0.69, 0.85, 1.12)
+		_: _tint = Color(1.05, 0.96, 0.89)
+	queue_redraw()
+
+
+func blade_tip() -> Vector2:
+	return _tip
+
+
+func blade_base() -> Vector2:
+	return _base
+
+
+func _pulse(t: float, start: float, peak: float, end: float) -> float:
+	return smoothstep(start, peak, t) * (1.0 - smoothstep(peak, end, t))
+
+
+func pose(action: String, phase: float, facing: Vector2) -> void:
+	super.pose(action, phase, facing)
+	_sign_x = -1.0 if facing.x < 0.0 else 1.0
+	_direction = Vector2(absf(facing.x), facing.y).normalized()
+	if _direction.is_zero_approx():
+		_direction = Vector2(201, -110).normalized()
+	var cycle := TAU * _phase
+	_breath = sin(cycle) if action == "idle" else 0.0
+	_step = sin(cycle) if action == "walk" else 0.0
+	_stride = 1.0 - cos(cycle) if action == "walk" else 0.0
+	_hurt = _pulse(_phase, 0.0, 0.21, 1.0) if action == "hit" else 0.0
+	_down = smoothstep(0.02, 0.90, _phase) if action == "fall" else 0.0
+
+	# A single clock on both sides of contact. The shoulders start before the wrist.
+	var t := -1.0
+	if action == "windup":
+		t = _phase - 1.0
+	elif action == "strike":
+		t = _phase
+	var release := smoothstep(-0.39, 0.0, t)
+	_load = smoothstep(-1.0, -0.44, t) * (1.0 - release)
+	_drive = release * (1.0 - smoothstep(0.24, 1.0, t))
+	_follow = _pulse(t, 0.0, 0.14, 0.38)
+	_kick = _pulse(t, 0.12, 0.34, 0.73)
+	var dip := _pulse(_phase, 0.0, 0.52, 1.0) if action == "fall" else 0.0
+	_hips = Vector2(1.65 * _step - 3.4 * _load + 4.7 * _drive - 3.8 * _hurt, -29)
+	_hips += Vector2(-9.0 * _down, 25.0 * _down + 5.0 * dip)
+	_hips.y += 3.4 * _load + 3.8 * _drive + 1.3 * _follow - 2.4 * _step * _step
+	_tilt = 0.09 + 0.07 * _step - 0.18 * _load + 0.31 * _drive + 0.08 * _follow
+	_tilt -= 0.12 * _kick + 0.34 * _hurt + 1.61 * _down
+	_torso = _hips + Vector2(0, -19 - 0.9 * _breath + 2.0 * _hurt).rotated(_tilt)
+	_nod = 0.08 * _step + 0.13 * _load + 0.26 * _drive - 0.32 * _hurt - 1.37 * _down
+	_nod += (_direction.y + 0.48) * 0.38
+	_head = _torso + Vector2(2.4, -16.8 + 0.8 * _load).rotated(_tilt * 0.73)
+	_head += Vector2(-3, 5) * _down
+	var span := Vector2(10.2 - 4.8 * _load - 2.4 * _drive - 0.94 * _stride,
+			3.5 + 2.4 * _load - 5.4 * _drive - 1.55 * _stride).rotated(_tilt)
+	_far = _torso - span
+	_near = _torso + span
+	_fist = _far + Vector2(14, 12) + Vector2(4, -8) * _load + Vector2(-17, 3) * _drive
+	_fist += Vector2(-4, 1.3) * _stride + Vector2(2, -11) * _hurt + Vector2(-18, -21) * _down
+	_weapon(t)
+	_cloth_motion(t, cycle)
+
+
+static func contact_pose(direction: Vector2) -> Vector3:
+	var downstage := smoothstep(-0.45, 0.18, direction.normalized().y)
+	return Vector3(26.5, -27.8 + 5.4 * downstage, lerpf(-0.55, 0.46, downstage))
+
+
+static func contact_tip(direction: Vector2) -> Vector2:
+	var key := contact_pose(direction)
+	return (Vector2(key.x, key.y) + POINT.rotated(key.z)) * SIZE
+
+
+func _weapon(t: float) -> void:
+	var lift := smoothstep(-1.0, -0.37, t)
+	var sweep := clampf((t + 0.37) / 0.37, 0.0, 1.0)
+	var cut := sweep * sweep * (1.55 - 0.55 * sweep)
+	var recovery := 1.0 - smoothstep(0.28, 1.0, t)
+	var raised := lift * (1.0 - cut)
+	var extended := cut * recovery
+	var guard := Vector2(22, -34) + Vector2(-2, -0.7) * _stride
+	guard += Vector2(1.6 * _step, -1.5 * _step * _step - _breath)
+	var rest := -0.87 + _step * 0.10 + _breath * 0.043 + (_direction.y + 0.48) * 0.35
+	var key := contact_pose(_direction)
+	var cut_angle := key.z
+	var reach := Vector2(key.x, key.y)
+	_grip = guard + (Vector2(17, -71) - guard) * raised + (reach - guard) * extended
+	_grip.x += 6.0 * sin(lift * PI) + 10.0 * sin(cut * PI)
+	_grip += Vector2(2, 4) * _follow + Vector2(-3, -3.2) * _kick
+	_grip += Vector2(-6, -7) * _hurt + Vector2(-26, 38) * _down
+	_angle = rest + (-2.87 - rest) * raised + (cut_angle - rest) * extended
+	_angle += 0.49 * _follow - 0.27 * _kick - 0.52 * _hurt
+	_angle = lerpf(_angle, 0.13, _down)
+	_elbow = Vector2(6, -29) + Vector2(-2, -1.0) * _stride
+	_elbow += Vector2(_step * 1.8, -2.0 * _step * _step - 0.5 * _breath)
+	_elbow += Vector2(10, -20) * raised + Vector2(5, 0) * extended
+	_elbow += Vector2(4, 3.6) * sin(lift * PI) + Vector2(8.4, 6.8) * sin(cut * PI)
+	_elbow.y += 2.2 * _follow - 2.2 * _kick
+	_elbow += Vector2(-6, -3) * _hurt + Vector2(-25, 30) * _down
+	var flip := Vector2(_sign_x, 1.0)
+	_tip = (_grip + POINT.rotated(_angle)) * flip
+	_base = (_grip + EDGE.rotated(_angle)) * flip
+
+
+func _cloth_motion(t: float, cycle: float) -> void:
+	# Two delayed responses leave the collar first and the weighted hem last.
+	_drag = -6.0 * _pulse(t, -0.90, -0.27, 0.08) + 13.0 * _pulse(t, -0.14, 0.19, 0.86)
+	_flutter = 5.0 * _pulse(t, -0.65, -0.16, 0.32) - 7.0 * _pulse(t, 0.15, 0.46, 1.0)
+	_belt = 0.46 * _pulse(t, -0.85, -0.23, 0.15) - 0.66 * _pulse(t, -0.13, 0.20, 0.92)
+	if _action == "walk":
+		_drag += 4.2 * _stride - 2.6 * _step
+		_flutter += 2.1 * sin(2.0 * cycle) - 1.2 * _stride
+		_belt += 0.21 * _step - 0.16 * _stride
+	elif _action == "idle":
+		_flutter += 1.6 * _breath + 0.6 * sin(2.0 * cycle)
+		_drag += 1.4 * (1.0 - cos(cycle))
+		_belt += 0.08 * _breath
+	elif _action == "hit":
+		_drag -= 6.0 * _pulse(_phase, 0.0, 0.38, 1.0)
+		_flutter += 4.0 * _pulse(_phase, 0.15, 0.58, 1.0)
+		_belt += 0.38 * _pulse(_phase, 0.0, 0.30, 1.0)
+
+
+func _axes(at: Vector2, angle: float = 0.0, stretch: Vector2 = Vector2.ONE) -> void:
+	var local := Transform2D(angle, at)
+	local.x *= stretch.x
+	local.y *= stretch.y
+	draw_set_transform_matrix(Transform2D(Vector2(_sign_x, 0), Vector2.DOWN, Vector2.ZERO) * local)
+
+
+func _paint(texture: Texture2D, box: Rect2, shade: Color = Color.WHITE) -> void:
+	draw_texture_rect(texture, box, false, _tint * shade)
+
+
+func _line(a: Vector2, b: Vector2, w: float, color: Color) -> void:
+	draw_line(a, b, color * _tint, w, true)
+
+
+func _disc(at: Vector2, radius: float, color: Color) -> void:
+	draw_circle(at, radius, color * _tint, true, -1.0, true)
+
+
+func _stud(at: Vector2, size: float) -> void:
+	_disc(at, size, Color("#48221d"))
+	_disc(at - Vector2.ONE * (0.10 * size), size * 0.82, BRONZE)
+	_disc(at - Vector2.ONE * (0.29 * size), size * 0.42, LIGHT)
+
+
+func _draw() -> void:
+	var far_step := _foot(false)
+	var near_step := _foot(true)
+	_contact(far_step)
+	_contact(near_step)
+	_cape()
+	_stepping_leg(far_step, false)
+	_stepping_leg(near_step, true)
+	var rear_elbow := _far + Vector2(-1, 15) + Vector2(6, -2) * _load
+	rear_elbow += Vector2(-6, -2) * _drive + Vector2(-12, -16) * _down
+	_sleeve(_far, rear_elbow)
+	_plate(rear_elbow, _fist, 0.82, Color("#abb4c1"))
+	_hand(_fist, 0.25)
+	_axes(_far, _tilt - 0.23)
+	_paint(SHOULDER, Rect2(-10, -9, 20, 17), Color("#c3c6cd"))
+	_axes(_torso, _tilt)
+	_paint(COAT, Rect2(-15, -12, 30, 35), Color.WHITE if _chest else Color("#bc8980"))
+	if _chest_trim != Vector2.ZERO:
+		_trim(_chest_trim)
+	_baldric()
+	_sleeve(_near, _elbow)
+	_axes(_near, (_elbow - _near).angle() * 0.36 - 0.53)
+	_paint(SHOULDER, Rect2(-11.5, -10.5, 23, 21))
+	_axes(_head, _nod)
+	_paint(VISOR, Rect2(-11.5, -11.5, 23, 23))
+	_plate(_elbow, _grip, 0.94)
+	_axes(_grip, _angle, Vector2(POINT.x / TIP, 1.0))
+	if _blade_trim == Vector2.ZERO:
+		_original_sword(_drive)
+	else:
+		_shaped_blade(_drive)
+		_shaped_hilt()
+	_hand(_grip, _angle)
+	draw_set_transform(Vector2.ZERO)
+
+
+# x,y = sole pivot on the ground, z = clearance, w = roll.
+func _foot(near_side: bool) -> Vector4:
+	var side := 1.0 if near_side else -1.0
+	var p := 0.5 if near_side else 0.0
+	if _action == "walk":
+		p = fposmod(_phase + p, 1.0)
+	# Oppose the root exactly during stance. Smoothstep gives the same
+	# relative velocity entering and leaving the airborne part of the step.
+	var advance := STEP * (0.5 - 2.0 * p + 2.0 * smoothstep(0.5, 1.0, p))
+	var point := Vector2(1.9, 4.7) * side + _direction * advance
+	var lift := 0.0
+	var roll := 0.16 if near_side else -0.11
+	if _action == "walk":
+		var air := maxf(0.0, p - 0.5) * TAU
+		lift = 8.6 * sin(air) * sin(air)
+		roll = 0.32 * _pulse(p, 0.38, 0.62, 0.82)
+		roll -= 0.22 * _pulse(fposmod(p + 0.25, 1.0), 0.07, 0.19, 0.31)
+	elif near_side:
+		roll += 0.21 * _drive + 0.10 * _follow - 0.16 * _load
+	else:
+		roll += 0.11 * _drive - 0.15 * _hurt
+	if _action == "windup" or _action == "strike":
+		# The leading foot leaves first and lands while the blade is still moving.
+		var out := _action == "windup"
+		var root := smoothstep(0.18,1.0,_phase) if out else smoothstep(0.08,1.0,_phase)
+		var front := near_side != out
+		var start := (0.13 if out else 0.02) + (0.0 if front else 0.23)
+		var end := (0.83 if out else 0.78) + (0.0 if front else 0.17)
+		var s := smoothstep(start,end,_phase)
+		point += dash * (s - root) * (1.0 if out else -1.0)
+		lift = 7.6 * sin(PI * s)
+		roll += 0.25 * sin(s * TAU)
+	point += Vector2(10, -3.2 * side) * _down
+	return Vector4(point.x, point.y, lift, roll + 0.24 * _down)
+
+
+func _contact(foot: Vector4) -> void:
+	_axes(Vector2(foot.x + 1.4, foot.y), -0.17, Vector2(1, 0.40))
+	var density := (1.0 - foot.z * 0.095) * (1.0 - absf(foot.w))
+	for i: int in range(5):
+		_disc(Vector2.ZERO, 9.0 - i, Color(0.035, 0.028, 0.047, 0.25 * density))
+
+
+func _stepping_leg(foot: Vector4, near_side: bool) -> void:
+	var side := 1.0 if near_side else -1.0
+	var sole := Vector2(foot.x, foot.y - foot.z)
+	var pivot := Vector2(6.6 if foot.w > 0 else -3.0, 0)
+	var boot := sole + pivot - pivot.rotated(foot.w)
+	var ankle := boot + Vector2(-0.9, -4.1).rotated(foot.w)
+	var hip := _hips + Vector2(4.0, 1.2) * side
+	var compression := clampf((27.0 - hip.distance_to(ankle)) / 13.0, 0.0, 1.0)
+	var knee := hip.lerp(ankle, 0.48) + Vector2(4.6 + compression * 5.2, -2.0 * compression)
+	knee += Vector2(-4, -6.5 + 2.5 * side) * _down
+	_axes(Vector2.ZERO)
+	_line(hip, knee, 11.6, OUTLINE)
+	_line(hip, knee, 9.2, Color("#382629"))
+	_line(hip + Vector2(-2, 0), knee + Vector2(-2, 0), 2.4, Color("#714135"))
+	_axes(boot, foot.w)
+	_paint(BOOT, Rect2(-5.4, -8.0, 15.0, 10.1), Color.WHITE if _boots else Color("#b28266"))
+	if _boots_trim != Vector2.ZERO:
+		_axes(ankle, foot.w, Vector2.ONE * 0.56)
+		_trim(_boots_trim)
+	_plate(knee, ankle, 1.02 if near_side else 0.92)
+	# Three overlapping lames hang from the hip, clear of the moving knee.
+	_axes(hip, (knee - hip).angle() - PI * 0.5)
+	for i: int in range(2, -1, -1):
+		var y := 3.2 * i
+		var edge := PackedVector2Array([Vector2(-5.2, y), Vector2(-4.3, y + 3.8),
+				Vector2(1.1, y + 5.3), Vector2(5.1, y + 3.1), Vector2(5.7, y)])
+		draw_colored_polygon(edge, Color("#26303e") * _tint)
+		draw_polyline(edge, OUTLINE * _tint, 1.15, true)
+		_line(edge[1], edge[2], 0.77, BRONZE if i == 2 else IRON)
+		_line(edge[0], edge[1], 0.96, SILVER)
+		_stud(Vector2(-2.8, y + 2.3), 0.7)
+
+
+func _plate(joint: Vector2, end: Vector2, width: float, shade: Color = Color.WHITE) -> void:
+	var length := joint.distance_to(end)
+	_axes(joint, (end - joint).angle() - PI * 0.5)
+	_line(Vector2.ZERO, Vector2(0, length), 7.7 * width, OUTLINE)
+	_paint(GUARD, Rect2(-6 * width, -4.7, width * 12.0, length + 5.8), shade)
+
+
+func _sleeve(shoulder: Vector2, joint: Vector2) -> void:
+	_axes(shoulder, (joint - shoulder).angle() - PI * 0.5)
+	var length := shoulder.distance_to(joint)
+	_line(Vector2.ZERO, Vector2(0, length), 11.6, OUTLINE)
+	_line(Vector2.ZERO, Vector2(0, length), 9.4, Color("#392932"))
+	for i: int in range(3):
+		var y := length * 0.42 + i * 2.1
+		_line(Vector2(-4, y), Vector2(2.4, y + 0.9), 1.7, IRON)
+		_line(Vector2(-4, y), Vector2(-1.6, y + 0.6), 0.67, SILVER)
+
+
+func _hand(at: Vector2, angle: float) -> void:
+	if not _gloves:
+		_glove(at, angle)
+		return
+	_axes(at, angle)
+	_disc(Vector2.ZERO, 5.0, OUTLINE)
+	_disc(Vector2(-0.2, -0.1), 4.1, Color("#5a3328"))
+	for i: int in range(4):
+		var x := i * 1.85 - 3.0
+		_line(Vector2(x, -2.9), Vector2(x + 0.6, 1.9), 1.92, OUTLINE)
+		_line(Vector2(x, -2.8), Vector2(x + 0.55, 1.0), 1.45, IRON)
+		_line(Vector2(x, -2.9), Vector2(x + 0.15, -1.6), 1.14, SILVER)
+	_line(Vector2(3.1, 0.2), Vector2(0.9, 3.3), 2.5, Color("#a36840"))
+	_line(Vector2(3.1, -0.5), Vector2(1.1, 1.8), 0.7, LIGHT)
+	if _gloves_trim != Vector2.ZERO:
+		_axes(at, angle, Vector2.ONE * 0.52)
+		_trim(_gloves_trim)
+
+
+func _baldric() -> void:
+	_axes(_hips + Vector2(-6, -1.0).rotated(_tilt), _tilt + 0.27 - _belt + 0.5 * _down)
+	_line(Vector2.ZERO, Vector2(0, 13), 4.4, OUTLINE)
+	_line(Vector2.ZERO, Vector2(0, 12.8), 3.2, Color("#652f21"))
+	_line(Vector2(-1.3, 0), Vector2(-1.3, 12), 0.64, Color("#d4854d"))
+	_line(Vector2(-1.7, 11.2), Vector2(1.7, 11.2), 1.3, BRONZE)
+	_stud(Vector2(0, 2.4), 1.6)
+	_axes(_hips + Vector2(2, -0.8), _tilt - 0.2 - _belt * 0.58 + 1.3 * _down)
+	_line(Vector2.ZERO, Vector2(0, 8.8), 2.85, OUTLINE)
+	_line(Vector2.ZERO, Vector2(0, 8.3), 1.74, Color("#8a4c34"))
+	_stud(Vector2(0, 7.2), 1.0)
+
+
+func _cape() -> void:
+	_axes(Vector2.ZERO)
+	var pin := _torso + Vector2(-4, -7).rotated(_tilt)
+	var delta := Vector2(-17.2 - _drag, 55 - 0.36 * _drag - 2.2 * _drive)
+	delta = delta.lerp(Vector2(17, 7), _down)
+	var colors := PackedColorArray([_tint])
+	var left := Vector2.ZERO
+	var right := Vector2.ZERO
+	const BANDS := 18
+	for i: int in range(BANDS + 1):
+		var v := float(i) / BANDS
+		var bow := sin(v * PI)
+		var center := pin + delta * v + Vector2(-5.6 * bow * (1.0 - _down), 0.0)
+		center += Vector2(_flutter * v * sin(v * 5.0 - 1.0), _flutter * v * v * 0.60)
+		var span := Vector2(24 + 0.9 * bow, -0.3 + v * (1.5 + _flutter * 0.34))
+		span = span.rotated(-1.47 * _down)
+		if i > 0:
+			var u := float(i - 1) / BANDS
+			var quad := PackedVector2Array([left, right, center + span, center - span])
+			var uv := PackedVector2Array([Vector2(0, u), Vector2(1, u), Vector2(1, v), Vector2(0, v)])
+			draw_polygon(quad, colors, uv, CLOTH)
+		left = center - span
+		right = center + span
