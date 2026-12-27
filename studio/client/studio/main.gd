@@ -114,17 +114,20 @@ func _physics_process(_delta: float) -> void:
 		return
 	if snapshot.get("away_pending", false):
 		return
-	if snapshot.get("runs", []).is_empty() or (page == "fight" and not $Fight.accepts_pulse()):
+	var background_only: bool = page == "fight" and $Fight.background_only()
+	if snapshot.get("runs", []).is_empty():
+		return
+	if page == "fight" and not background_only and not $Fight.accepts_pulse():
 		return
 	var frame := JSON.new()
-	var raw: String = _bridge.pulse(1)
+	var raw: String = _bridge.pulse(3 if background_only else 1)
 	if frame.parse(raw) != OK or not frame.data is Dictionary or frame.data.has("error"):
 		_blocked("Не удалось обновить походы.")
 		return
 	_live_dirty = true
 	if frame.data.get("settle", false):
 		_send({"op":"settle"})
-	if page == "fight":
+	if page == "fight" and not background_only:
 		$Fight.apply_live(frame.data)
 
 

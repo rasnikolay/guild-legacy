@@ -228,6 +228,11 @@ func defer_tempo(desired: Dictionary) -> void:
 	tempo_saved()
 
 
+func background_only() -> bool:
+	# Фаза камеры и личная пауза не меняют темп остальных назначений.
+	return _phase in [Phase.CROSSING, Phase.SETTLING] and is_visible_in_tree()
+
+
 func accepts_pulse() -> bool:
 	return _phase == Phase.ACTIVE and not _saving and is_visible_in_tree()
 
