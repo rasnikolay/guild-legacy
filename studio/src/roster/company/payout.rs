@@ -13,6 +13,8 @@ use crate::{
     treasury::Treasury,
 };
 
+pub mod income;
+
 const STALE: &str = "Итог не соответствует отправлению.";
 
 pub struct Reports<'a> {
@@ -35,6 +37,8 @@ pub struct Payout {
     pub after: ItemId,
     campaign: std::num::NonZeroU128,
     revision: u64,
+    cycle: u64,
+    slots: crate::formation::Slots,
     departure: Departure,
 }
 
@@ -154,6 +158,8 @@ pub fn apply_cycle(
     Ok(Some(Cycle::Won(Payout {
         campaign: draft.campaign,
         revision: draft.revision,
+        cycle,
+        slots: formation.slots(),
         grant,
         issued,
         after,

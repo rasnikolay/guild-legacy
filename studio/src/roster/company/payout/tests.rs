@@ -367,3 +367,86 @@ fn занятые_вещи_двух_отрядов_не_должны_перех�
         );
     }
 }
+
+#[test]
+fn сводка_должна_различать_цель_и_личное_владение_двух_отрядов() {
+    use crate::skills::Selection;
+    use income::Income;
+    let mut s = parallel(true);
+    let first = s.trails.company.runs[&1].formation.clone();
+    let second = s.trails.company.runs[&2].formation.clone();
+    let mut a = Income::start(&first, &s).unwrap();
+    let mut b = Income::start(&second, &s).unwrap();
+    let other = HeroId::new(2).unwrap();
+    s.skills
+        .credit(HeroId::FIRST, 1, 1, [3, 0, 0, 0], Selection::default())
+        .unwrap();
+    s.skills
+        .credit(other, 2, 1, [0, 1, 0, 0], Selection::default())
+        .unwrap();
+    let target = payout(&mut s, 2);
+    let plain = payout(&mut s, 1);
+    s.sort_payouts(&[target, plain]).unwrap();
+    let before = s.clone();
+    assert!(a.record(1, &Cycle::Won(target), &first, &s).is_err());
+    a.record(1, &Cycle::Won(plain), &first, &s).unwrap();
+    b.record(1, &Cycle::Won(target), &second, &s).unwrap();
+    let (a, b) = (a.snapshot(), b.snapshot());
+    assert_eq!(
+        (a.xp, a.gold, a.metal, a.auto_metal, a.salvaged, a.targets),
+        (25, 5, 1, 1, 1, 0)
+    );
+    assert_eq!(
+        (b.xp, b.gold, b.metal, b.auto_metal, b.salvaged, b.targets),
+        (40, 7, 2, 0, 0, 1)
+    );
+    assert_eq!(a.mastery.as_ref().unwrap()[0].gained, [3, 0, 0, 0, 0, 0]);
+    assert_eq!(b.mastery.as_ref().unwrap()[0].gained, [0, 1, 0, 0, 0, 0]);
+    assert_eq!(s, before);
+}
+
+#[test]
+fn сводка_должна_отвергать_пропуск_и_игнорировать_повтор_после_переноса() {
+    let mut s = parallel(false);
+    let formation = s.trails.company.runs[&1].formation.clone();
+    let mut income = income::Income::default();
+    let p = payout(&mut s, 1);
+    let won = Cycle::Won(p);
+    assert!(income.record(2, &won, &formation, &s).is_err());
+    assert!(income.record(1, &won, &formation, &s).unwrap());
+    let mut loaded = income::Income::restore(income.snapshot().clone()).unwrap();
+    assert!(!loaded.record(1, &won, &formation, &s).unwrap());
+    assert!(loaded.record(2, &won, &formation, &s).is_err());
+    assert_eq!(loaded, income);
+    assert!(loaded.record(2, &Cycle::Lost, &formation, &s).unwrap());
+    assert_eq!(
+        (
+            loaded.cycles(),
+            loaded.snapshot().losses,
+            loaded.snapshot().gold
+        ),
+        (2, 1, 5)
+    );
+}
+
+#[test]
+fn сводка_должна_ограничивать_список_номеров_без_потери_суммы() {
+    let mut s = parallel(false);
+    let formation = s.trails.company.runs[&1].formation.clone();
+    let mut income = income::Income::default();
+    let count = income::RECENT as u64 + 1;
+    for cycle in 1..=count {
+        let won = settle(&mut s, 1, cycle, true).unwrap().unwrap();
+        income.record(cycle, &won, &formation, &s).unwrap();
+    }
+    let snap = income.snapshot();
+    assert_eq!(snap.recent_ids.len(), income::RECENT);
+    assert_eq!(
+        snap.recent_ids.last().copied(),
+        Some(s.inventory.last_item_id())
+    );
+    assert_eq!(
+        (snap.wins, snap.gold, snap.xp),
+        (count, count * 5, count * 25)
+    );
+}
