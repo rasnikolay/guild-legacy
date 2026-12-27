@@ -1,5 +1,6 @@
 extends Control
 
+signal decline_requested()
 signal workshop_requested()
 signal replacement(item: Dictionary)
 signal close_requested()
@@ -32,6 +33,8 @@ var _appearance: Dictionary = {}
 var _primary: Button
 var _target := {}
 var _comparison := Label.new()
+var _order := VBoxContainer.new()
+var _decline := Button.new()
 var _workshop := Button.new()
 var _replace := Button.new()
 var _sent := false
@@ -52,6 +55,14 @@ func _ready() -> void:
 	_body.move_child(_replace, 2)
 	_body.add_child(_workshop)
 	_body.move_child(_workshop, 1)
+	_body.add_child(_order)
+	_body.move_child(_order, 1)
+	_body.add_child(_decline)
+	_body.move_child(_decline, 2)
+	_decline.custom_minimum_size.y = 48
+	_decline.text = "Отказаться от добавки и сохранить обычную награду"
+	_decline.add_theme_font_size_override("font_size", 17)
+	_decline.pressed.connect(_request.bind(decline_requested))
 	_workshop.custom_minimum_size.y = 48
 	_workshop.text = "Вернуться к вещи в мастерской"
 	_workshop.icon = Art.material("reforge")
@@ -81,6 +92,7 @@ func _ready() -> void:
 func present(view: Dictionary, goal := "", hero_id := "", active := false, workshop := false) -> void:
 	if not is_node_ready():
 		await ready
+	_show_order(view, active)
 	_workshop.visible = workshop and not active
 	income.present(view, active)
 	_target = view.set_target if not active and view.get("set_target") is Dictionary else {}
@@ -136,6 +148,54 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		_on_visibility()
 	else:
 		show()
+
+
+func _show_order(view: Dictionary, active: bool) -> void:
+	for child in _order.get_children():
+		_order.remove_child(child)
+		child.queue_free()
+	_decline.visible = active and view.get("bonus", false) and view.get("can_decline", false)
+	var kind: String = view.get("order", "")
+	_order.visible = kind in ["escort", "mining", "blueprint"]
+	if not _order.visible:
+		return
+	if kind == "escort":
+		var who := "Охрана · герой №" + str(view.get("protected_hero_id", ""))
+		if view.get("escort_failed", false):
+			_order_line("escort_failed", who + " выбыл. Бонус за охрану потерян.")
+		else:
+			_order_line(kind, who + (" под защитой" if active else ""))
+	elif kind == "mining":
+		_order_line(kind, "Заказ гильдии · добыча")
+	else:
+		_order_line(kind, "За чертежом · дополнительная встреча без второй обычной выдачи")
+	if view.get("secured", false):
+		_order_line("secured", "Обычная награда сохранена.")
+	if int(view.get("alloy", "0")) > 0:
+		_order_line("alloy", "Сплав за эту вылазку · +" + str(view.alloy))
+	if view.get("plan_escort", false):
+		_order_line("plan_escort", "Получен чертёж за охрану.")
+	if view.get("plan_mining", false):
+		_order_line("plan_mining", "Получен чертёж за добычу.")
+	if view.get("bonus_won") != null:
+		_order_line("blueprint", "Дополнительная встреча выиграна." if view.bonus_won else "Добавка завершена без нового чертежа.")
+
+
+func _order_line(key: String, text: String) -> void:
+	var line := HBoxContainer.new()
+	_order.add_child(line)
+	line.add_theme_constant_override("separation", 12)
+	var icon := TextureRect.new()
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(26, 26)
+	icon.texture = Art.material(key)
+	line.add_child(icon)
+	var label := Label.new()
+	label.size_flags_horizontal = SIZE_EXPAND_FILL
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.text = text
+	line.add_child(label)
 
 
 func _show_battle(report: Variant, members: Array) -> void:
@@ -295,6 +355,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		%Bag.text = "Вернуть вещь"
 		_primary = _gear if _return_id.is_empty() else %Bag
 	var actions: Array[Button] = []
+	if _decline.visible:
+		actions.append(_decline)
 	if _workshop.visible:
 		actions.append(_workshop)
 	if _replace.visible:

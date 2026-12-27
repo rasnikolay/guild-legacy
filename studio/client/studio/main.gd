@@ -53,6 +53,8 @@ func _ready() -> void:
 	$Ambience.set_muted(muted)
 	$Home.reports.selected.connect(_read_report)
 	$Home.runs.observe.connect(_observe)
+	$Home.runs.inspect_bonus.connect(_read_report)
+	$Receipt.decline_requested.connect(_decline_bonus)
 	$Home.runs.stop_repeat.connect(_stop_repeat)
 	$Fight.runs.observe.connect(_observe)
 	$Home.heroes.requested.connect(_send)
@@ -362,7 +364,7 @@ func _send(request: Dictionary) -> void:
 	if pending in ["begin","depart","preset_depart","observe"]:
 		$Fight.clear_entry_speed()
 	_busy_since=Time.get_ticks_msec()
-	if pending in ["preset_open","preset_depart","gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
+	if pending in ["decline_bonus","preset_open","preset_depart","gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
 		_cover()
 	if page=="home" and pending != "settle":
 		$Home.set_busy(true)
@@ -382,6 +384,14 @@ func _show_report() -> void:
 			_show_page("receipt", {"home":snapshot, "view":run, "running":true})
 			return
 	_send({"op":"report", "run_id":_report_id})
+
+
+func _decline_bonus() -> void:
+	for run in snapshot.get("runs", []):
+		if run.id == _report_id and run.get("bonus", false) and run.get("can_decline", false):
+			_send({"op":"decline_bonus", "run_id":_report_id})
+			return
+	_show_report()
 
 
 func _stop_repeat(id: String) -> void:

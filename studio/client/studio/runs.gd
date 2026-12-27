@@ -1,12 +1,14 @@
 extends Control
 
 signal observe(id: String)
+signal inspect_bonus(id: String)
 signal stop_repeat(id: String)
 
 const Strip := preload("res://r02/insignia/party_strip.gd")
 var buttons: Array[Button] = []
 var _ids: Array[String] = []
 var _stop: Array[Button] = []
+var _bonus := {}
 var _compact := false
 var _current := ""
 var _pressed := ""
@@ -57,6 +59,7 @@ func mount(host: Control, compact: bool) -> void:
 func present(home: Dictionary, current := "") -> void:
 	_current = current
 	_ids.clear()
+	_bonus.clear()
 	var runs: Array = home.get("runs", [])
 	var roster := []
 	for hero in home.get("heroes", []):
@@ -65,7 +68,12 @@ func present(home: Dictionary, current := "") -> void:
 		var b := buttons[i]
 		b.visible = i < runs.size() and (not _compact or runs.size() > 1)
 		if not _compact:
-			_stop[i].visible = b.visible and bool(runs[i].get("repeat", false))
+			var bonus: bool = b.visible and runs[i].get("bonus", false) and runs[i].get("can_decline", false)
+			_stop[i].visible = b.visible and (bonus or runs[i].get("repeat", false))
+			if bonus:
+				_bonus[runs[i].id] = true
+			_stop[i].text = "Итог или\nотказ" if bonus else "Остановить\nповтор"
+			_stop[i].tooltip_text = "Проверить выдачу и отказаться от добавки" if bonus else "Отключить повтор и АФК после этой вылазки."
 		if not b.visible:
 			continue
 		var row: Dictionary = runs[i]
@@ -77,6 +85,16 @@ func present(home: Dictionary, current := "") -> void:
 				group.append(id)
 		var who := "Отряд " + "·".join(group)
 		var where := "%s · зал %d/3" % [row.title, int(row.room)]
+		if row.get("bonus", false) or int(row.room) == 4:
+			where = "%s · за чертежом" % row.title
+		elif row.get("escort_failed", false):
+			where += " · охрана сорвана"
+		elif row.get("order") == "escort":
+			where += " · охрана №" + str(row.get("protected_hero_id", ""))
+		elif row.get("order") == "mining":
+			where += " · добыча"
+		elif row.get("order") == "blueprint":
+			where += " · за чертежом"
 		if row.get("repeat", false):
 			status += " · %s %d" % ["АФК" if row.get("away", false) else "Повтор", int(row.cycle)]
 		b.tooltip_text = "%s · %s · %s" % [who, where, status]
@@ -104,7 +122,10 @@ func _halt(index: int) -> void:
 	if not is_visible_in_tree() or _stop[index].disabled or _pressed != _ids[index]:
 		return
 	set_busy(true)
-	stop_repeat.emit(_ids[index])
+	if _bonus.has(_ids[index]):
+		inspect_bonus.emit(_ids[index])
+	else:
+		stop_repeat.emit(_ids[index])
 
 
 func _watch(index: int) -> void:

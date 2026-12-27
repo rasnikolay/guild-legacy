@@ -58,7 +58,7 @@ func update_rows(rows: Array, runs: Array = []) -> String:
 	for run in runs:
 		var earned: bool = run.get("income") is Dictionary and run.income.cycles != "0"
 		var elapsed := int(run.get("last_away_units", "0")) > 0 or int(run.get("away_seconds", "0")) > 0
-		if not earned and not elapsed and str(run.get("stop_reason", "")).is_empty():
+		if not run.get("bonus", false) and not earned and not elapsed and str(run.get("stop_reason", "")).is_empty():
 			continue
 		if not _rows.any(func(row: Dictionary): return row.id == run.id):
 			_rows.append(run)
