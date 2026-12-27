@@ -23,6 +23,7 @@ func _ready() -> void:
 		var figure := Knight.new()
 		figure.scale = Vector2.ONE * float(SIZES[i])
 		figure.identify(i, i == 1)
+		figure.tailored = true
 		figure.hide()
 		add_child(figure)
 		_figures.append(figure)

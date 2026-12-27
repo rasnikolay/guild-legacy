@@ -1,6 +1,8 @@
 extends Node2D
 
 const Mantle := preload("res://r02/field/mantle.gd")
+const BASALT := preload("res://r02/field/beast/basalt.svg")
+const COPPER := preload("res://r02/field/beast/copper.svg")
 const BACK := preload("res://r02/field/beast/back.svg")
 const COLLAR := preload("res://r02/field/beast/collar.svg")
 const FACE := preload("res://r02/field/beast/face.svg")
@@ -48,6 +50,7 @@ var _across := Vector2(_forward.y, -_forward.x)
 var _light := 1
 var habitat := 0
 var crested := false
+var mineral := false
 var pair_side := 0.0
 var gait := 1.0
 var dash := Vector2.ZERO
@@ -147,9 +150,14 @@ func _draw() -> void:
 	back += Vector2.UP * (0.6 * m.breath - 2.3 * m.gather + 1.3 * m.lag)
 	var tilt := 0.065 * m.breath + 0.13 * m.lag - 0.19 * m.recoil
 	Mantle.paint(self, habitat, back, axis, m.gather - 0.5 * m.reach, m.fold, crested)
-	if crested and habitat < 3:
+	if crested and habitat < 3 and habitat != 1:
 		_ridge(back, axis, m)
 	_plate(BACK, back, Vector2(40, 45) * (1.0 + 0.024 * m.breath), angle + tilt)
+	if habitat == 1:
+		# The broad carapace closes forward. The divided pair opens sideways.
+		var size := Vector2(42 + 7 * m.gather, 36) if mineral else Vector2(36, 41 + 4 * m.gather)
+		size.y *= 1.0 - 0.6 * m.fold
+		_plate(BASALT if mineral else COPPER, back, size, angle + tilt)
 
 	var head := m.chest + axis * (11.2 + 0.55 * m.reach - 1.6 * m.recoil)
 	head += Vector2.UP * (1.5 * m.gather - 0.65 * m.lag + 1.15 * m.reach)

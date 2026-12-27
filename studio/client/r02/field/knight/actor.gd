@@ -7,6 +7,13 @@ const MITTEN := preload("res://r02/field/knight/mitten.svg")
 const COAT := preload("res://r02/field/knight/coat.svg")
 const SHOULDER := preload("res://r02/field/knight/shoulder.svg")
 const CLOTH := preload("res://r02/field/knight/cloth.svg")
+const SPLIT := preload("res://r02/field/knight/split.svg")
+const CRESCENT := preload("res://r02/field/knight/crescent.svg")
+const FINERY := [
+	preload("res://r02/field/knight/pennon.svg"),
+	preload("res://r02/field/knight/antlers.svg"),
+	preload("res://r02/field/knight/cowl.svg"),
+]
 const BOOT := preload("res://r02/field/knight/boot.svg")
 const GUARD := preload("res://r02/field/knight/guard.svg")
 
@@ -57,6 +64,7 @@ var _branch := ""
 var _parry := 0.0
 var _absorb := 0.0
 var _offer := 0.0
+var tailored := false
 var _emblem := -1
 var _rear := false
 var _stride_span := STEP
@@ -465,6 +473,14 @@ func _bowl() -> void:
 
 
 func _crest() -> void:
+	if tailored:
+		var frame := Rect2(-16, -19, 32, 20)
+		if _emblem == 0:
+			# Fix the socket to the visor as the plume trails the turn.
+			var width := 28.0 + 0.72 * _flutter - 2.0 * _step
+			frame = Rect2(4 - width, -20, width, 15)
+		_paint(FINERY[_emblem], frame)
+		return
 	# Follow the helmet transform, including the fall and the delayed turn.
 	match _emblem:
 		0:
@@ -653,7 +669,10 @@ func _cape() -> void:
 		delta.y -= 14.0
 	delta = delta.lerp(Vector2(17, 7), _down)
 	var cloth := _tint
-	if _emblem == 1:
+	var weave := CLOTH
+	if tailored and _emblem >= 0:
+		weave = SPLIT if _emblem == 1 else (CRESCENT if _emblem == 2 else CLOTH)
+	elif _emblem == 1:
 		cloth *= Color(0.52, 1.36, 1.25)
 	elif _emblem == 2:
 		cloth *= Color(0.77, 0.84, 1.45)
@@ -673,6 +692,6 @@ func _cape() -> void:
 			var u := float(i - 1) / BANDS
 			var quad := PackedVector2Array([left, right, center + span, center - span])
 			var uv := PackedVector2Array([Vector2(0, u), Vector2(1, u), Vector2(1, v), Vector2(0, v)])
-			draw_polygon(quad, colors, uv, CLOTH)
+			draw_polygon(quad, colors, uv, weave)
 		left = center - span
 		right = center + span

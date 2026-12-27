@@ -141,6 +141,7 @@ func opponent(at: Vector2, founder_at: Vector2, armored: bool, solo: bool,
 func set_region(scene_id: int, reinforced: bool) -> void:
 	_model.habitat = scene_id
 	if not _armored:
+		_model.mineral = _model.crested if _compact else home.y < 390.0
 		# Only the two large unarmoured positions form the opening pair.
 		_model.pair_side = signf(home.y - 390.0) if scene_id == 6 and not _compact else 0.0
 	_reinforced = reinforced
@@ -196,6 +197,8 @@ func illuminate(light: float, scene_id := 1) -> void:
 		return
 	_light = light
 	_terrace = scene_id == 1
+	if _hero:
+		_model.tailored = _terrace
 	_crossing_water = scene_id == 7
 	var evening := 1.0 - absf(light - 1.0)
 	var night := maxf(0.0, light - 1.0)
