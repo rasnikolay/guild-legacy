@@ -1,6 +1,8 @@
 extends Node2D
 
 # The parent supplies the same time and weather as the surrounding buildings.
+const PAVING := preload("res://places/a/paving.svg")
+const BASIN := preload("res://places/a/basin.svg")
 const AID := preload("res://places/a/aid.svg")
 const POST := preload("res://places/a/post.svg")
 const SHUTTER := preload("res://places/a/shutter.svg")
@@ -58,6 +60,8 @@ func set_environment(seconds: float, sky: Vector3) -> void:
 func _draw() -> void:
 	var day := _sun * (1.0 - 0.54 * _rain)
 	var shade := Color("#6582a6").lerp(Color.WHITE, day)
+	draw_texture_rect(PAVING, Rect2(577, 317, 576, 264), false, Color(shade, 0.79))
+	_fountain(shade, day)
 	_flock(day)
 	if infirmary:
 		draw_texture_rect(AID, Rect2(603, 180, 98, 98), false, shade)
@@ -260,3 +264,36 @@ func _finishing_bench(shade: Color, day: float) -> void:
 	draw_circle(bolt, 2.8, EMBER)
 	var lamp := Color(EMBER, (1.0 - day) * (0.54 + 0.06 * sin(phase)))
 	draw_texture_rect(GLOW, Rect2(214, 118, 52, 48), false, lamp)
+
+
+func _fountain(shade: Color, day: float) -> void:
+	draw_set_transform(Vector2(613, 477))
+	draw_texture_rect(BASIN, Rect2(0, 0, 144, 120), false, shade)
+	# Gravity bends the stream into the same spot as the expanding wave.
+	# Rain cools the stone and brings up the reflected sky.
+	var mouth := Vector2(55, 39)
+	var drift := 1.6 * _wind * sin(_time * 1.85)
+	var foam := Color("#9fcfee").lerp(Color("#fffbd7"), day)
+	var arc := PackedVector2Array()
+	for i in 9:
+		var t := i / 8.0
+		arc.append(mouth + Vector2(23.0 * t + drift * t * t, 34.0 * t * t - 7.0 * t))
+	draw_polyline(arc, Color("#193841"), 5.2, true)
+	draw_polyline(arc, Color("#68b6b7") * shade, 3.6, true)
+	var segment := int(_time * 15.0) % 8
+	draw_line(arc[segment], arc[segment + 1], foam, 2.2, true)
+	var pool := arc[8]
+	draw_set_transform(pool, 0, Vector2(1.0, 0.34))
+	for i in 2:
+		var age := fposmod(_time * 0.94 + i * 0.5, 1.0)
+		draw_arc(Vector2.ZERO, 3.0 + 26 * age, -0.46 + i, 4.1 + i, 21,
+				Color(foam, 0.9 * (1.0 - age)), 2.8, true)
+	draw_set_transform(Vector2.ZERO)
+	if _rain > 0.0:
+		for i in 4:
+			var age := fposmod(_time * 1.2 + i * 0.63, 1.0)
+			var at := Vector2(693 + i * 94, 420 + 46 * (i % 3))
+			draw_set_transform(at, 0, Vector2(1.0, 0.38))
+			draw_arc(Vector2.ZERO, 2 + 12 * age, 0.1, 5.7, 16,
+					Color(foam, (1.0 - age) * 0.52 * _rain), 2.5, true)
+		draw_set_transform(Vector2.ZERO)

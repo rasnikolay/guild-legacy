@@ -117,10 +117,11 @@ func _draw() -> void:
 		if figure.visible:
 			var size := figure.scale.x
 			var base := figure.position
-			var length := size * (15.0 + 15.0 * (1.0 - _sky.x))
-			var shadow := Vector2(-length, 0.42 * length)
-			draw_set_transform(base + shadow * 0.55, shadow.angle(), Vector2(1, 0.44))
-			draw_circle(Vector2.ZERO, length, Color(INK, 0.26 + 0.16 * _sky.x), true, -1, true)
+			var sun := _sky.x * (1.0 - 0.74 * _sky.y)
+			var cast := Vector2(lerpf(-0.54, 0.39, sun), 0.34)
+			figure.cast_on(self, base, cast, 0.12 + 0.13 * sun, 0.27 * _sky.y)
+			draw_set_transform(base, 0, Vector2(1.0, 0.39))
+			draw_circle(Vector2.ZERO, 16.0 * size, Color(INK, 0.24 + 0.08 * sun), true, -1, true)
 			draw_set_transform(Vector2.ZERO)
 		elif _departures.has(i):
 			_tracks(i, clampf((_time - _departures[i]) / 1.8, 0.0, 1.0))
