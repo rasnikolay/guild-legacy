@@ -379,7 +379,16 @@ func _present(view: Dictionary) -> void:
 	var outcome := ""
 	for event: Dictionary in view.get("events", []):
 		_sound.play_event(event)
-		if event.kind == "interrupted" and event.get("reason") == "stagger" and event.has("by_actor_id"):
+		if event.kind == "started" and event.get("slot") == "reserve":
+			outcome = "Резерв · Размах" if event.attack == "sweep" else "Резерв · Защитный удар"
+		elif event.kind == "started" and event.get("reaction") == "assault" and event.get("victim_ids", []).size() == 2:
+			outcome = "Натиск · вторая цель №%d" % int(event.victim_ids[1])
+		elif event.kind == "contact" and event.get("reaction") == "defense" and int(event.get("brace_blocked", 0)) > 0:
+			for guardian in view.get("heroes", []):
+				if guardian.actor_id == event.get("brace_actor_id"):
+					outcome = "Герой №%s прикрыл союзника · %d" % [guardian.hero_id, event.brace_blocked]
+					break
+		elif event.kind == "interrupted" and event.get("reason") == "stagger" and event.has("by_actor_id"):
 			for hero in view.get("heroes", []):
 				if hero.actor_id == event.by_actor_id:
 					outcome = "Герой №%s сорвал удар" % hero.hero_id

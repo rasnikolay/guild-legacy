@@ -190,6 +190,7 @@ func present(view: Dictionary) -> void:
 		await ready
 	_reset_effect()
 	_delay.stop()
+	_sets.hero_name = view.get("hero_name", "")
 	_sets.pairs_enabled = view.get("pairs_enabled", false)
 	_loadouts = view.get("loadouts", [])
 	_open_sets.visible = _loadouts.size() == 2

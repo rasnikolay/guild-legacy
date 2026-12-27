@@ -7,6 +7,8 @@ const Board := preload("res://r02/gear/board.gd")
 const Art := preload("res://r02/gear/art.gd")
 
 const Specialties := preload("res://r02/forge/specialties.gd")
+var hero_name := ""
+var _refresh := false
 var pairs_enabled := false
 var _pairs: Button
 var from_skills := false
@@ -100,6 +102,7 @@ func _label(text: String, box: Rect2, points: int) -> Label:
 
 func open(rows: Array, preset := 0) -> void:
 	_rows = rows
+	_refresh = false
 	_offer = {}
 	_pending = false
 	show()
@@ -164,6 +167,8 @@ func _render() -> void:
 	_confirm.visible = reviewing
 	if reviewing:
 		_heading.text = "Сохранить «%s»?" % _offer.name if _offer.save else "Надеть «%s»?" % _offer.name
+		if not hero_name.is_empty():
+			_heading.text = hero_name + " · " + _heading.text
 		_heading.tooltip_text = _heading.text
 		_list(_current, "В наборе сейчас" if _offer.save else "Сейчас надето", _offer.before, _offer.get("before_skills", ""))
 		_list(_next, "Будет сохранено" if _offer.save else "Будет надето", _offer.after, _offer.get("after_skills", ""), _offer.before)
@@ -171,10 +176,13 @@ func _render() -> void:
 		_reason.text = "Старый состав набора будет заменён." if _offer.save else "Снятые вещи вернутся в сумку."
 	else:
 		_heading.text = "Сравните оба набора. Для сохранения выберите, какой из них заменить."
-		_heading.tooltip_text = ""
+		if not hero_name.is_empty():
+			_heading.text = hero_name + " · " + _heading.text
+		_heading.tooltip_text = _heading.text
 		_list(_current, _rows[0].name, _rows[0].items, _summary(_rows[0]))
 		_list(_next, _rows[1].name, _rows[1].items, _summary(_rows[1]))
-		_apply.disabled = row.apply_key.is_empty()
+		_apply.disabled = not _refresh and row.apply_key.is_empty()
+		_apply.text = "Обновить наборы" if _refresh else "Применить набор"
 		_name.editable = not row.save_key.is_empty()
 		_validate_name(_name.text)
 
@@ -187,7 +195,7 @@ func _validate_name(text: String) -> void:
 		hint = "Введите имя от 1 до 40 символов."
 	if hint.is_empty() and value == _rows[1 - _index].name.strip_edges():
 		hint = "У другого набора уже есть такое имя."
-	_save.disabled = row.save_key.is_empty() or not hint.is_empty()
+	_save.disabled = _refresh or row.save_key.is_empty() or not hint.is_empty()
 	_reason.text = hint
 	if not row.reason.is_empty() and row.reason != hint:
 		_reason.text += ("\n" if not hint.is_empty() else "") + "Применение · " + row.reason
@@ -197,6 +205,10 @@ func _validate_name(text: String) -> void:
 
 func _preview(save: bool) -> void:
 	if _pending or not _offer.is_empty() or (_save.disabled if save else _apply.disabled):
+		return
+	if _refresh:
+		_draft = _name.text
+		_send({"op":"gear"})
 		return
 	var row: Dictionary = _rows[_index]
 	_draft = _name.text
@@ -230,6 +242,7 @@ func _send(request: Dictionary) -> void:
 func present(view: Dictionary) -> void:
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
+	_refresh = false
 	_rows = view.loadouts
 	_offer = view.get("loadout_offer", {})
 	_name.text = _draft if view.get("message", "").is_empty() else _rows[_index].name
@@ -246,6 +259,7 @@ func show_error(message: String) -> void:
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
 	_offer = {}
+	_refresh = true
 	_render()
 	_reason.text = message
 	_tabs[_index].grab_focus()

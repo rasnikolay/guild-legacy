@@ -19,8 +19,8 @@ const HeroPicker := preload("res://r02/hero_picker.gd")
 const Marks := preload("res://r02/insignia/marks.gd")
 const ORDER := ["training", "guild_drill", "watch", "breach", "sweep", "brace_hit", "cover", "sunder",
 	"momentum", "vigor", "formation_guard", "focus", "assault", "defense", "warden", "breaker"]
-const CATEGORIES := ["guild", "secondary", "passive", "branch", "study"]
-const GROUPS := ["Гильдия", "Приём", "Пассивное", "Ветвь", "Наука"]
+const CATEGORIES := ["guild", "secondary", "passive", "branch", "study", "reserve", "reaction"]
+const GROUPS := ["Гильдия", "Приём", "Пассивное", "Ветвь", "Наука", "Резерв", "Реакция"]
 const BRANCHES := {"sweep":"Натиск", "brace_hit":"Оборона", "cover":"Страж", "sunder":"Пробойник", "mend":"Медик"}
 const GOLD := Color("#ffda99")
 const PALE := Color("#cee2e7")
@@ -32,6 +32,10 @@ var _choices: Array[Button] = []
 var _marks: Array[TextureRect] = []
 var _offer := {}
 var _pending := false
+var _refresh := false
+var _pairs_enabled := false
+var _who := ""
+var _current := {}
 var _balance: Label
 var _mastery: Label
 var _tabs: Array[Button] = []
@@ -65,12 +69,12 @@ func _ready() -> void:
 	_arrows.append(_button("‹", Rect2(40, 84, 40, 46), _turn.bind(-1)))
 	_arrows.append(_button("›", Rect2(574, 84, 40, 46), _turn.bind(1)))
 	for i in GROUPS.size():
-		var tab := _button(GROUPS[i], Rect2(85 + i * 97, 84, 94, 46), _open.bind(i))
+		var tab := _button(GROUPS[i], Rect2(85 + i % 4 * 122, 74 + (i >> 2) * 36, 118, 34), _open.bind(i))
 		tab.toggle_mode = true
 		tab.add_theme_font_size_override("font_size", 15)
 		_tabs.append(tab)
 	for i in 5:
-		var button := _button("", Rect2(40 + i % 2 * 290, 142 + (i >> 1) * 57, 284, 52), _choose.bind(i))
+		var button := _button("", Rect2(40 + i % 2 * 290, 150 + (i >> 1) * 54, 284, 50), _choose.bind(i))
 		button.toggle_mode = true
 		button.add_theme_font_size_override("font_size", 17)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -101,7 +105,7 @@ func _ready() -> void:
 	_map = _button("", Rect2(40, 630, 268, 58), _source)
 	_sets = _button("Сохранить / сменить набор", Rect2(318, 630, 304, 58), _travel.bind("gear"))
 
-	_overview = _button("Древо гильдии", Rect2(330, 256, 284, 52), _open_tree)
+	_overview = _button("Древо гильдии", Rect2(330, 258, 284, 50), _open_tree)
 	_pin = _button("", Rect2(950, 630, 290, 58), _set_focus)
 	_tree.hide()
 	add_child(_tree)
@@ -136,6 +140,9 @@ func _button(caption: String, rect: Rect2, callback: Callable) -> Button:
 
 func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_pending = false
+	_refresh = false
+	_who = view.get("hero_name", account.get("hero_name", ""))
+	_current = view.skills
 	_tree.hide()
 	_enabled = view.get("focus_enabled", false)
 	_focus = view.focus if _enabled and view.get("focus") is Dictionary else {}
@@ -149,7 +156,11 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	for action in view.skills.actions:
 		var index := ORDER.find(action.id)
 		var category: String
-		if action.id == "pair_study":
+		if action.get("category") in ["reserve", "reaction"]:
+			category = action.category
+			if not view.get("options_enabled", false) or not view.get(category + "s_enabled", false):
+				continue
+		elif action.id == "pair_study":
 			if not view.get("pairs_enabled", false):
 				continue
 			category = "study"
@@ -171,7 +182,8 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_offer = view.skill_offer if view.get("skill_offer") is Dictionary else {}
 	_balance.text = "Золото  %s     •     Металл  %s" % [account.gold, account.metal]
 	_category = _group_of(selected)
-	pairs_button.visible = Specialties.available(view)
+	_pairs_enabled = Specialties.available(view)
+	pairs_button.visible = _pairs_enabled
 	var sets: Array = view.get("loadouts", [])
 	for i in _comparisons.size():
 		var lines := PackedStringArray()
@@ -190,6 +202,8 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	var m: Dictionary = view.skills.mastery
 	_mastery.text = "Владение · до +3 за зал     Обычный удар %s    Мощный %s\nРазмах %s / 12 → Натиск     Защитный удар %s / 12 → Оборона\nПрикрытие %s / 12 → Страж     Пробой %s / 12 → Пробойник" % [
 		m.basic, m.power_strike, m.sweep, m.brace_hit, m.get("cover", "0"), m.get("sunder", "0")]
+	if view.get("reserves_enabled", false):
+		_mastery.text = _mastery.text.replace("до +3 за зал", "до +3 за приём")
 	if view.get("support_enabled", false):
 		_mastery.text += "\nЛечение %s / 12 → Медик" % m.get("mend", "0")
 	show()
@@ -200,7 +214,30 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 		_preview.grab_focus()
 
 
+func _option_lines(action: Dictionary) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var category: String = action.get("category", "")
+	if category in ["reserve", "reaction"]:
+		var active_id := category + "_" + str(_current.get(category, "none"))
+		if _actions.has(active_id):
+			lines.append("Сейчас · " + _actions[active_id].title)
+		if category == "reserve":
+			lines.append("Сначала проверяются мощный и основной приёмы. Резерв заменяет обычный удар раз за зал. Отмена замаха не возвращает резерв. Полезный резервный приём даёт до +1 владения отдельно.")
+		elif selected == "reaction_assault":
+			lines.append("Нужны хотя бы три живые цели при выборе. Из оставшихся противников герой выбирает цель с наименьшим здоровьем.")
+		elif selected == "reaction_defense":
+			lines.append("При обходе союзника нужен оставшийся заряд. Он расходуется на фактическую защиту, дополнительного заряда нет.")
+		lines.append("Выбор относится к герою. Чтобы сохранить его в одном из двух наборов, выберите «Сохранить / сменить набор».")
+	elif not action.selected:
+		if category == "secondary" and _current.get("reserve", "none") != "none":
+			lines.append("Смена основного приёма снимет резерв.")
+		if category in ["secondary", "branch"] and _current.get("reaction", "none") != "none":
+			lines.append("Смена основного приёма или ветви снимет реакцию.")
+	return lines
+
+
 func _render(message: String) -> void:
+	pairs_button.visible = _pairs_enabled
 	var reviewing := not _offer.is_empty()
 	for i in _tabs.size():
 		_tabs[i].visible = not _groups[CATEGORIES[i]].is_empty()
@@ -227,6 +264,9 @@ func _render(message: String) -> void:
 	var cost := "Бесплатно" if int(shown.gold) + int(shown.metal) == 0 else (
 		"Золото  %d     Металл  %d" % [int(shown.gold), int(shown.metal)])
 	var lines := PackedStringArray([shown.title, action.condition, shown.effect, "Цена    " + cost])
+	if not _who.is_empty():
+		lines[0] = _who + " · " + lines[0]
+	lines.append_array(_option_lines(action))
 	if _enabled:
 		var needs := Research.links(action, _actions)
 		var unlocks := Research.opens(selected, _actions)
@@ -273,7 +313,9 @@ func _render(message: String) -> void:
 	_back.disabled = _pending
 	_back.text = "Отмена   Esc" if reviewing else "К развитию   Esc"
 	_preview.text = "Отмена" if reviewing else "Проверить выбор"
-	_preview.disabled = _pending or (not reviewing and action.key.is_empty())
+	if _refresh:
+		_preview.text = "Обновить выбор"
+	_preview.disabled = _pending or (not reviewing and not _refresh and action.key.is_empty())
 	_commit.visible = reviewing
 	_commit.disabled = _pending or not reviewing
 
@@ -356,7 +398,9 @@ func _select(id: String) -> void:
 
 
 func _review() -> void:
-	if not _offer.is_empty():
+	if _refresh:
+		_send({"op":"progress"})
+	elif not _offer.is_empty():
 		leave()
 	elif not _preview.disabled:
 		_send({"op":"skill_preview", "key":_actions[selected].key})
@@ -406,6 +450,7 @@ func leave() -> void:
 func show_error(message: String) -> void:
 	_pending = false
 	_offer = {}
+	_refresh = true
 	_actions[selected].key = ""
 	_render(message)
 	_back.grab_focus()
