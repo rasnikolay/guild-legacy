@@ -1,5 +1,6 @@
 extends "res://actors/a/actor.gd"
 
+const Company := preload("res://r02/insignia/company.gd")
 const VISOR := preload("res://r02/field/knight/helm.svg")
 const COAT := preload("res://r02/field/knight/coat.svg")
 const SHOULDER := preload("res://r02/field/knight/shoulder.svg")
@@ -277,6 +278,10 @@ func _draw() -> void:
 	_sleeve(_near, _elbow)
 	_axes(_near, (_elbow - _near).angle() * 0.36 - 0.53)
 	_paint(SHOULDER, Rect2(-11.5, -10.5, 23, 21))
+	if _emblem >= 0:
+		# The brooch follows the near shoulder, but its crest stays upright.
+		_axes(_near, 0.0)
+		Company.stamp(self, Vector2.ZERO, _emblem, 5.4)
 	_axes(_head, _nod)
 	_paint(VISOR, Rect2(-11.5, -11.5, 23, 23))
 	if _emblem >= 0:

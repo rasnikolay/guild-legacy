@@ -4,7 +4,13 @@ extends Control
 # controls stance, never the owner's colours.
 const TONES: Array[Color] = [Color("#ffc276"), Color("#70e0cd"), Color("#bec3ff")]
 const INK := Color("#121625")
+const PORTRAITS := [
+	preload("res://r02/insignia/plume.svg"),
+	preload("res://r02/insignia/spires.svg"),
+	preload("res://r02/insignia/cowl.svg"),
+]
 var _members: Array[int] = []
+var _portrait := -1
 
 
 static func crest(hero_id: String) -> int:
@@ -57,7 +63,17 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func present_portrait(hero_id: String, roster: Array) -> void:
+	_members.clear()
+	_portrait = -1
+	if not hero_id.is_empty() and hero_id in roster:
+		_portrait = palette(roster)[hero_id]
+	custom_minimum_size = Vector2(32, 32)
+	queue_redraw()
+
+
 func present(hero_ids: Array, roster: Array = []) -> void:
+	_portrait = -1
 	_members.clear()
 	var colors := palette(hero_ids if roster.is_empty() else roster)
 	for id in hero_ids:
@@ -69,6 +85,12 @@ func present(hero_ids: Array, roster: Array = []) -> void:
 
 
 func _draw() -> void:
+	if _portrait >= 0:
+		draw_circle(Vector2(16, 16), 15.5, INK, true, -1.0, true)
+		draw_arc(Vector2(16, 16), 14.5, 0, TAU, 28, Color(TONES[_portrait], 0.62), 1.5, true)
+		draw_texture_rect(PORTRAITS[_portrait], Rect2(0, 0, 32, 32), false)
+		stamp(self, Vector2(7, 25), _portrait, 6.8)
+		return
 	if _members.size() > 1:
 		draw_line(Vector2(16, 16), Vector2(32 * _members.size() - 16, 16), INK, 6.0)
 		draw_line(Vector2(16, 16), Vector2(32 * _members.size() - 16, 16), Color("#e5c692"), 2.0)
