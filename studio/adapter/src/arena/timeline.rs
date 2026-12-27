@@ -1,6 +1,6 @@
 //! Один таймер на участника. Порядок в массиве определяет порядок контактов
 //! одного шага, но не право на удар: готовые контакты снимаются до урона.
-use super::{Intent, Value, WINDUP_TICKS, json};
+use super::{Foe, Intent, Threat, Value, WINDUP_TICKS, json};
 
 pub(super) const HERO: u32 = 0;
 
@@ -70,7 +70,18 @@ impl Action {
     }
 }
 
+#[derive(Default)]
+pub(super) enum Pattern {
+    #[default]
+    Normal,
+    First(Threat),
+    Shield {
+        announced: bool,
+    },
+}
+
 pub(super) struct Clock {
+    pattern: Pattern,
     pub actor: u32,
     recovery: u64,
     ready: u64,
@@ -82,9 +93,33 @@ impl Clock {
         Self {
             actor,
             recovery,
+            pattern: Pattern::Normal,
             ready: 0,
             pending: None,
         }
+    }
+
+    pub fn with_pattern(mut self, pattern: Pattern) -> Self {
+        self.pattern = pattern;
+        self
+    }
+
+    // Одноразовый замах расходуется при объявлении, даже если его сорвали.
+    pub fn decide(&mut self, enemy: &Foe, solo: bool) -> Intent {
+        let threat = match &mut self.pattern {
+            Pattern::Normal => return enemy.intent(solo),
+            Pattern::First(first) => {
+                let threat = *first;
+                self.pattern = Pattern::Normal;
+                threat
+            }
+            Pattern::Shield { announced } if enemy.health.shield == 0 && !*announced => {
+                *announced = true;
+                Threat::Heavy
+            }
+            Pattern::Shield { .. } => Threat::Pressure,
+        };
+        enemy.attack_intent(threat)
     }
 
     pub fn delayed(mut self, tick: u64) -> Self {

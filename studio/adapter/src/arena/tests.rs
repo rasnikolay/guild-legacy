@@ -619,3 +619,6 @@ mod preview_tests;
 
 #[path = "decision_tests.rs"]
 mod decision_tests;
+
+#[path = "approach_tests.rs"]
+mod approach_tests;

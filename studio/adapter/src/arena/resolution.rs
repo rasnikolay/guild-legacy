@@ -66,7 +66,7 @@ impl Combat {
                     .alive()
                     .find(|f| f.base.id == clock.actor)
                     .unwrap();
-                let decision = foe.intent(self.state.targets.len() == 1);
+                let decision = self.clocks[i].decide(foe, self.state.targets.len() == 1);
                 intent = Some(decision);
                 (Move::Counter, vec![decision.victim(&self.state.heroes)])
             } else {

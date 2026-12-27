@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 pub const SCENARIO_RULES: u8 = 5;
 const PRACTICE: u8 = 6;
 const CROSSFIRE: u8 = 7;
+const WATER: u8 = 8;
+const WORKSHOP: u8 = 9;
 
 /// Подтверждённое предложение карты. Кампания сохраняет его до конца попытки.
 /// Внутри арены нет таблицы наград, проверки допуска или выбора новой версии.
@@ -76,28 +78,35 @@ impl Scenario {
                     room,
                     targets: 0,
                     shield: 0,
-                    risk: (self.battle_id == CROSSFIRE).then(OpeningRisk::default),
+                    risk: matches!(self.battle_id, CROSSFIRE | WATER | WORKSHOP)
+                        .then(OpeningRisk::default),
                 };
-                let solo = setup.enemies.len() == 1;
-                for enemy in setup.enemies {
+                let count = setup.enemies.len();
+                let solo = count == 1;
+                for (slot, enemy) in setup.enemies.into_iter().enumerate() {
                     let mut target = Target {
                         hp: enemy.hp - shield,
                         shield,
                     };
+                    let initial = target;
                     target.hit(volley);
                     row.targets += usize::from(target.hp > 0);
                     row.shield += target.shield;
-                    // В этом сценарии весь стартовый залп завершается раньше
-                    // первого замаха врага, а следующий удар героя — позже.
-                    if target.hp > 0
+                    // В финале прямой удар уже готов в момент первого контакта
+                    // героя. Даже смертельный залп не отменит его.
+                    let simultaneous = matches!(self.battle_id, WATER | WORKSHOP) && solo;
+                    if (target.hp > 0 || simultaneous)
                         && let Some(risk) = &mut row.risk
                     {
                         let foe = Foe {
                             base: enemy,
-                            health: target,
+                            health: if simultaneous { initial } else { target },
                             max_shield: shield,
                         };
-                        risk.include(foe.intent(solo));
+                        risk.include(
+                            self.clock(room, foe.base.id, slot, count)
+                                .decide(&foe, solo),
+                        );
                     }
                 }
                 Ok(row)
@@ -128,7 +137,7 @@ impl Scenario {
         title: &str,
     ) -> Result<Self, String> {
         let scenario = Self {
-            rules_version: if matches!(battle_id, PRACTICE | CROSSFIRE) {
+            rules_version: if matches!(battle_id, PRACTICE | CROSSFIRE | WATER | WORKSHOP) {
                 TACTICS_RULES
             } else {
                 SCENARIO_RULES
@@ -174,9 +183,12 @@ impl Scenario {
                 && self.rules_version == TACTICS_RULES
         };
         match (self.battle_id, self.difficulty) {
+            (WATER | WORKSHOP, 0) => special(self.battle_id, 14, 5),
             (CROSSFIRE, 0) => special(CROSSFIRE, 13, 4),
             (PRACTICE, 0 | 1) => special(PRACTICE, 12, 3),
-            (0..=5, 0) | (3 | 4, 1) => !matches!(self.route, PRACTICE | CROSSFIRE),
+            (0..=5, 0) | (3 | 4, 1) => {
+                !matches!(self.route, PRACTICE | CROSSFIRE | WATER | WORKSHOP)
+            }
             _ => false,
         }
     }
@@ -193,20 +205,23 @@ impl Scenario {
         match self.battle_id {
             3..=5 => self.battle_id - 3,
             PRACTICE => 1 + self.difficulty,
-            CROSSFIRE => 1,
+            CROSSFIRE | WATER | WORKSHOP => 1,
             other => other,
         }
     }
 
     fn room(&self, room: u8) -> Result<(Setup, u32), String> {
         let (mut setup, shield) = base_room(self.base(), room, true)?;
-        if self.battle_id == CROSSFIRE {
+        if matches!(self.battle_id, CROSSFIRE | WATER | WORKSHOP) {
             let enemy = |id, hp, damage| Enemy { id, hp, damage };
-            let shield = 38;
+            let shield = if self.battle_id == CROSSFIRE { 38 } else { 24 };
             // Первые замахи определяются номером врага и фазой после залпа.
             setup.enemies = match room {
+                1 if self.battle_id == WATER => vec![enemy(3, 60, 6), enemy(1, 60, 2)],
+                1 if self.battle_id == WORKSHOP => vec![enemy(1, 60, 4), enemy(4, 60, 4)],
                 1 => vec![enemy(3, 44, 3), enemy(1, 44, 2)],
                 2 => vec![enemy(1, 44, 2), enemy(4, 44, 2)],
+                ENCOUNTERS if self.battle_id != CROSSFIRE => vec![enemy(1, 120 + shield, 5)],
                 ENCOUNTERS => vec![enemy(1, 42 + shield, 3)],
                 _ => return Err("Неизвестный зал.".into()),
             };
@@ -259,6 +274,25 @@ impl Scenario {
     fn clock(&self, room: u8, id: u32, slot: usize, count: usize) -> Clock {
         // Укрепление не меняет момент контакта или силу удара. Парные атаки
         // противников и поочерёдные атаки различаются только выбором боя.
+        use timeline::Pattern;
+        if matches!(self.battle_id, WATER | WORKSHOP) {
+            match room {
+                1 => {
+                    let (start, threat) = match (self.battle_id, id) {
+                        (WATER, 3) => (26, Threat::Flank),
+                        (WATER, _) => (38, Threat::Pressure),
+                        _ => (24, Threat::Pressure),
+                    };
+                    return Clock::new(id, 60)
+                        .delayed(start)
+                        .with_pattern(Pattern::First(threat));
+                }
+                ENCOUNTERS => {
+                    return Clock::new(id, 40).with_pattern(Pattern::Shield { announced: false });
+                }
+                _ => {}
+            }
+        }
         let (start, recovery) = match (self.battle_id, count) {
             (CROSSFIRE, 2) if room == 1 => (if id == 3 { 26 } else { 38 }, 44 + 8 * slot as u64),
             (CROSSFIRE, 1) => (54, 52),
@@ -266,7 +300,7 @@ impl Scenario {
             (4, 2) => [(0, 54), (18, 54)][slot],
             (4, 5) => [(0, 74), (18, 74), (36, 74), (54, 74), (72, 74)][slot],
             (5 | PRACTICE, 1) => (24, 52),
-            (PRACTICE | CROSSFIRE, 2) => (70, 44 + 8 * slot as u64),
+            (PRACTICE | CROSSFIRE | WATER | WORKSHOP, 2) => (70, 44 + 8 * slot as u64),
             _ => return groups::clock(id, slot, count, true),
         };
         Clock::new(id, recovery).delayed(start)
@@ -282,7 +316,11 @@ impl Scenario {
     }
 
     fn condition(&self) -> &'static str {
-        if self.battle_id == CROSSFIRE {
+        if self.battle_id == WATER {
+            "water"
+        } else if self.battle_id == WORKSHOP {
+            "workshop"
+        } else if self.battle_id == CROSSFIRE {
             "crossfire"
         } else if self.battle_id == PRACTICE {
             if self.difficulty == 0 {

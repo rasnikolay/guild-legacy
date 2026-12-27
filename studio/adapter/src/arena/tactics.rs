@@ -50,6 +50,11 @@ impl Foe {
             (false, 0, "opening") | (false, 2, "last_stand") => Threat::Flank,
             _ => Threat::Pressure,
         };
+        self.attack_intent(threat)
+    }
+
+    pub(super) fn attack_intent(&self, threat: Threat) -> Intent {
+        let phase = self.phase();
         let damage = self
             .base
             .damage
