@@ -21,7 +21,54 @@ pub struct Scenario {
     title: String,
 }
 
+/// Остаток после стартовых усилений всего выбранного строя, без остальных атак.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub struct Opening {
+    pub room: u8,
+    pub targets: usize,
+    pub shield: u32,
+}
+
+pub(super) fn power_damage(stats: &Stats) -> u32 {
+    stats.attack().saturating_mul(2)
+}
+
 impl Scenario {
+    /// Чистое сравнение до отправки. Не создаёт арену и не расходует генератор.
+    pub fn opening(&self, members: &[(Stats, Build)]) -> Result<Vec<Opening>, String> {
+        self.validate()?;
+        if !(1..=party::ACTORS.len()).contains(&members.len())
+            || members.iter().enumerate().any(|(i, (stats, build))| {
+                stats.attack() == 0 || members[..i].iter().any(|(_, b)| b.hero_id == build.hero_id)
+            })
+        {
+            return Err("Для сравнения нужны разные участники с известной атакой.".into());
+        }
+        let volley = members.iter().fold(0u32, |total, (stats, _)| {
+            total.saturating_add(power_damage(stats))
+        });
+        (1..=ENCOUNTERS)
+            .map(|room| {
+                let (setup, shield) = self.room(room)?;
+                let mut row = Opening {
+                    room,
+                    targets: 0,
+                    shield: 0,
+                };
+                for enemy in setup.enemies {
+                    let mut target = Target {
+                        hp: enemy.hp - shield,
+                        shield,
+                    };
+                    target.hit(volley);
+                    row.targets += usize::from(target.hp > 0);
+                    row.shield += target.shield;
+                }
+                Ok(row)
+            })
+            .collect()
+    }
+
     /// Только для нового отправления после проверки ключа командой карты.
     /// При продолжении берём сохранённый Scenario, не обращаясь к latest.
     pub fn for_departure(departure: atlas_data::Departure) -> Result<Self, String> {

@@ -170,7 +170,7 @@ impl Combat {
                     .find(|f| f.base.id == victim)
                     .unwrap();
                 let damage = match action.skill {
-                    Move::Power => stats.attack().saturating_mul(2),
+                    Move::Power => scenarios::power_damage(stats),
                     Move::Sweep
                         if position != 0
                             && !hero

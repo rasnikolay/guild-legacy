@@ -234,3 +234,43 @@ fn дневное_сравнение_должно_показать_выжива�
         }
     }
 }
+
+#[test]
+fn прогноз_должен_совпасть_с_контактами_отряда_до_второго_приёма() {
+    let team = (1..=3)
+        .map(|id| fighter(id, Some(Secondary::Sunder), Some(Passive::Focus)))
+        .collect::<Vec<_>>();
+    let data = practice(1);
+    let rows = data.opening(&team).unwrap();
+    assert_eq!(
+        json!(rows),
+        json!([
+            {"room":1,"targets":2,"shield":0},
+            {"room":2,"targets":0,"shield":0},
+            {"room":3,"targets":1,"shield":52}
+        ])
+    );
+    for row in rows {
+        let p = plan_for(data.clone(), row.room, team.clone());
+        let mut a = p.start().unwrap();
+        a.run(25, None);
+        assert_eq!(row.targets, a.visible.alive().count());
+        assert_eq!(
+            row.shield,
+            a.visible.alive().map(|f| f.health.shield).sum::<u32>()
+        );
+    }
+}
+
+#[test]
+fn одиночный_прогноз_должен_учитывать_порог_гибели_без_бонусов_пробоя() {
+    let gear = fighter(1, Some(Secondary::Sunder), Some(Passive::Focus));
+    let rows = practice(1).opening(&[gear]).unwrap();
+    assert_eq!(rows[1].targets, 4);
+    assert_eq!(rows[2].shield, 84);
+}
+
+#[test]
+fn сравнение_не_должно_считать_одного_героя_дважды() {
+    assert!(practice(0).opening(&[starter(1), starter(1)]).is_err());
+}
