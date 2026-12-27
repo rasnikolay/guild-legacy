@@ -42,6 +42,7 @@ var _intent: Intent
 var _threat := ""
 var _charge := 0.0
 var _crossing_water := false
+var _landing := 0.0
 var _light := -1.0
 var _shadow := Vector2.ZERO
 var _grounded := 1.0
@@ -166,6 +167,7 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 		_care.providers.clear()
 		_care.hide()
 	_charge = 0.0
+	_landing = 0.0
 	_threat = ""
 	if _intent != null:
 		_intent.hide()
@@ -184,7 +186,7 @@ func warn(targeted: bool) -> void:
 
 
 func illuminate(light: float, scene_id := 1) -> void:
-	if _light == light:
+	if _light == light and _crossing_water == (scene_id == 7):
 		return
 	_light = light
 	_crossing_water = scene_id == 7
@@ -279,11 +281,14 @@ func advance(destination: Vector2, phase: float, preparing: bool, skill: String)
 			_charge = smoothstep(0.0, 0.65, t)
 		_model.pose("windup", t, facing)
 	else:
+		_landing = 1.0 - smoothstep(0.0, 0.65, t)
 		position = destination.lerp(home, smoothstep(0.08, 1.0, t))
 		_model.pose("strike", t, facing)
 
 
 func react(phase: float, strong: bool, stopped: bool, secondary: bool) -> void:
+	if _crossing_water:
+		_landing = maxf(_landing, 1.0 - smoothstep(0.0, 0.56, phase))
 	if stopped:
 		_model.pose("cover", phase, facing)
 		return
@@ -356,6 +361,25 @@ func _draw_ground() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.32))
 	draw_circle(Vector2.ZERO, radius, Color(0.035, 0.022, 0.04, 0.26 * _grounded))
 	draw_set_transform(Vector2.ZERO)
+	if _crossing_water and _landing > 0.0 and not down:
+		_draw_footing()
+
+
+func _draw_footing() -> void:
+	# The seam stays fixed to the painted deck during recoil.
+	var span := 34.0 + _landing * (20.0 if _armored else 10.0)
+	if position.y >= 348.0 and position.y < 548.0:
+		var seam := 348.0 + 20.0 * roundf((position.y - 348.0) / 20.0) - position.y
+		var edge := Vector2(span, seam)
+		draw_line(Vector2(-span, seam), edge, Color(0.10, 0.07, 0.06, 0.74 * _landing), 3)
+		draw_line(Vector2(-span, seam + 2), edge + Vector2.DOWN * 2,
+				Color(1.0, 0.73, 0.39, 0.58 * _landing), 1.5)
+	else:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.33))
+		for angle: float in [0.0, PI]:
+			draw_arc(Vector2.ZERO, span + 5.0, angle - 0.56, angle + 0.56, 8,
+					Color(0.68, 0.92, 0.88, 0.48 * _landing), 2.2, true)
+		draw_set_transform(Vector2.ZERO)
 
 
 func _draw() -> void:

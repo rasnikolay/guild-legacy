@@ -6,6 +6,7 @@ const FANS := [
 	preload("res://r02/field/beast/crest_slate.svg"),
 	preload("res://r02/field/beast/crest_briar.svg"),
 ]
+const KEEL := preload("res://r02/field/beast/crest_keel.svg")
 const INK := Color("#121a28")
 const SALT := Color("#b5f6e5")
 const BRASS := Color("#fbad52")
@@ -28,6 +29,7 @@ static func paint(canvas: Node2D, scene_id: int, anchor: Vector2, axis: Vector2,
 		4: _coils(canvas, open, large)
 		5: _horns(canvas, open, large)
 		6: _vanes(canvas, open, large)
+		7: canvas.draw_texture_rect(KEEL, Rect2(0, -18, 42 + 3 * open, 36), false)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
