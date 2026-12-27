@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 32 32">
+<defs><linearGradient id="ore" x2=".28" y2="1"><stop stop-color="#fff5c4"/><stop offset=".45" stop-color="#ffc866"/><stop offset="1" stop-color="#a35129"/></linearGradient><linearGradient id="iron" x2=".4" y2="1"><stop stop-color="#f8ffff"/><stop offset=".5" stop-color="#abc6d2"/><stop offset="1" stop-color="#526d86"/></linearGradient></defs>
+<path fill="url(#iron)" stroke="#121c28" stroke-width="2" d="M3 7L16 2L29 7L27 20L16 30L5 20Z"/>
+<path fill="#1e3a4b" d="M6 9L16 5L26 9L24 19L16 26L8 19Z"/>
+<path fill="#427b82" d="M16 5L26 9L24 19L16 26Z"/>
+<path fill="none" stroke="#ffe0a2" stroke-width="2.6" d="M12 14V12Q12 6 16 6Q20 6 20 12V14"/>
+<path fill="url(#ore)" d="M10 13H22V21H10Z"/>
+<path fill="#1b2735" d="M15 15H17V19H15Z"/>
+</svg>

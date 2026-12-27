@@ -1,5 +1,15 @@
 extends RefCounted
 
+const MATERIALS := {
+	"gold": preload("res://r02/insignia/gold.svg"),
+	"metal": preload("res://r02/insignia/metal.svg"),
+	"xp": preload("res://r02/insignia/xp.svg"),
+	"sharpen": preload("res://r02/insignia/sharpen.svg"),
+	"salvage": preload("res://r02/insignia/salvage.svg"),
+	"pin": preload("res://r02/insignia/pin.svg"),
+	"guard": preload("res://r02/insignia/guard.svg"),
+}
+
 const GOLD := Color("#ebc58a")
 const PAPER := Color("#f8ecd5")
 const SOFT := Color("#bdcfd2")
@@ -24,6 +34,10 @@ var _canvas: Control
 var _face: Font
 var _shade := false
 var _empty := false
+
+
+static func material(key: String) -> Texture2D:
+	return MATERIALS.get(key)
 
 
 func _init(canvas: Control) -> void:
