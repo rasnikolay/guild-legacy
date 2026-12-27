@@ -121,3 +121,85 @@ mod tests {
         assert!(load(body).is_err());
     }
 }
+
+use super::{Definition, Effect, Grade, ItemDef, ItemSpec, Quality};
+use guild_systems::{
+    campaign::{State, mission::Mission},
+    drops::atlas_data::Departure,
+};
+
+#[derive(Serialize, Deserialize)]
+struct Goal(
+    #[serde(with = "Definition")] ItemDef,
+    u32,
+    #[serde(with = "Grade")] Quality,
+    Option<Effect>,
+);
+
+#[derive(Serialize, Deserialize)]
+struct Selection(u8, u8, u16, u64, Option<Goal>);
+impl From<Departure> for Selection {
+    fn from(d: Departure) -> Self {
+        Self(
+            d.key.route,
+            d.key.difficulty,
+            d.key.version,
+            d.completed,
+            d.goal
+                .map(|s| Goal(s.def, s.base, s.quality, s.property.map(Effect))),
+        )
+    }
+}
+impl From<Selection> for Departure {
+    fn from(Selection(route, difficulty, version, completed, goal): Selection) -> Self {
+        Self {
+            key: Key {
+                route,
+                difficulty,
+                version,
+            },
+            completed,
+            goal: goal.map(|Goal(def, base, quality, effect)| ItemSpec {
+                def,
+                base,
+                quality,
+                property: effect.map(|e| e.0),
+            }),
+        }
+    }
+}
+#[derive(Serialize, Deserialize)]
+struct Active(u64, Selection, u8, u8, u8, String);
+#[derive(Serialize, Deserialize)]
+pub(super) struct Plans(Option<Active>, Option<Selection>);
+impl Plans {
+    pub(super) fn capture(s: &State) -> Option<Self> {
+        let active = s.trails.company.runs.iter().find_map(|(&attempt, run)| {
+            let m = run.mission.as_ref()?;
+            Some(Active(
+                attempt,
+                m.departure.into(),
+                m.location,
+                m.scene,
+                m.battle,
+                m.title.clone(),
+            ))
+        });
+        let previous = s.trails.last_selection.map(Into::into);
+        (active.is_some() || previous.is_some()).then_some(Self(active, previous))
+    }
+    pub(super) fn restore(self, t: &mut Trails) -> Result<(), &'static str> {
+        if let Some(Active(attempt, d, location, scene, battle, title)) = self.0 {
+            let run = t.company.runs.get_mut(&attempt).ok_or(INVALID)?;
+            run.mission = Some(Mission {
+                departure: d.into(),
+                location,
+                scene,
+                battle,
+                title,
+            });
+        }
+        t.last_selection = self.1.map(Into::into);
+        Ok(())
+    }
+}

@@ -67,6 +67,10 @@ pub(super) fn run(s: &State) -> Option<Value> {
         json!({"id":point.attempt.to_string(),"speed":run.speed as u8,"paused":run.paused});
     if s.run().is_some() {
         view["slots"] = slots(s);
+        if let Some(m) = s.run().and_then(|r| r.mission.as_ref()) {
+            view["difficulty"] = m.departure.key.difficulty.into();
+            view["goal_selected"] = m.departure.goal.is_some().into();
+        }
     }
     Some(view)
 }
@@ -88,6 +92,19 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         "title":"","quality":"","description":"","experience":"","gold":"","metal":"",
         "fame":"","message":"Выберите другое снаряжение и повторите вылазку."
     });
+    let key = s
+        .trails
+        .last_key()
+        .ok_or("Нет маршрута последнего итога.")?;
+    result["route_id"] = key.route.into();
+    result["difficulty"] = key.difficulty.into();
+    result["grant_version"] = key.version.into();
+    let goal = s.trails.last_selection.and_then(|d| d.goal);
+    result["goal_selected"] = goal.is_some().into();
+    result["goal_met"] = end
+        .reward
+        .is_some_and(|item| Some(item.spec) == goal)
+        .into();
     result["battle"] = s
         .trails
         .last_battle

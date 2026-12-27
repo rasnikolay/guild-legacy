@@ -417,20 +417,12 @@ impl Session {
                 )
             }
             Depart { key, slots } if self.page == Page::Map => {
-                let route = match self.suffix(&key)? {
-                    "route:0" => 0,
-                    "route:1" => 1,
-                    "route:2" => 2,
-                    _ => return Err(STALE.into()),
-                };
-                self.commit(match slots {
-                    Some(slots) => Command::SendParty(route, crate::company::slots(slots)?),
-                    None => Command::Depart(route),
-                })?;
+                let command = atlas::depart(&self.state, &self.prefix, &key, slots)?;
+                self.commit(command)?;
                 self.start_room()
             }
             Begin if matches!(self.page, Page::Home | Page::Receipt) => {
-                self.commit(Command::Begin)?;
+                self.commit(atlas::begin(&self.state, &self.prefix)?)?;
                 self.start_room()
             }
             Finish { key } if self.page == Page::Fight && key == self.prefix => {

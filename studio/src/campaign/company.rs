@@ -14,6 +14,7 @@ pub const BAD: &str = "Некорректный состав похода.";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Run {
+    pub mission: Option<super::mission::Mission>,
     pub formation: Formation,
     pub item_ids: Vec<ItemId>,
     pub tick: u64,
@@ -74,6 +75,7 @@ impl State {
         }
         self.skills.validate_roster(&self.loadouts, &roster)?;
         self.validate_runs(&roster)?;
+        self.validate_mission()?;
         self.locks()?;
         Ok(())
     }
@@ -146,6 +148,7 @@ impl State {
         self.trails.company.runs.insert(
             attempt,
             Run {
+                mission: None,
                 formation,
                 item_ids,
                 tick: 0,
@@ -159,7 +162,7 @@ impl State {
 
     fn validate_runs(&self, roster: &Roster) -> Result<(), &'static str> {
         let company = &self.trails.company;
-        if self.trails.rules == Rules::Party {
+        if matches!(self.trails.rules, Rules::Party | Rules::Scenario) {
             let point = self.active.ok_or(BAD)?;
             let run = self.run().ok_or(BAD)?;
             if company.runs.len() != 1

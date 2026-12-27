@@ -1,0 +1,101 @@
+//! Условия отправления принадлежат конкретному походу, а не текущему экрану карты.
+use super::{Error, State};
+use crate::{
+    drops::atlas_data::{self, Departure},
+    formation::Slots,
+    room::Rules,
+};
+
+const BAD: &str = "Условия отправления не совпадают с маршрутом.";
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Mission {
+    pub departure: Departure,
+    pub location: u8,
+    pub scene: u8,
+    pub battle: u8,
+    pub title: String,
+}
+
+impl Mission {
+    pub fn new(departure: Departure) -> Result<Self, &'static str> {
+        let key = departure.key;
+        let v = atlas_data::get(key.route, key.difficulty).ok_or(BAD)?;
+        departure.pool()?;
+        Ok(Self {
+            departure,
+            location: v.location_id,
+            scene: v.scene_id,
+            battle: v.battle_id,
+            title: v.title.into(),
+        })
+    }
+}
+
+impl State {
+    pub(super) fn prepare_mission(&mut self, mission: &Mission, slots: Slots) -> Result<(), Error> {
+        let d = mission.departure;
+        let key = d.key;
+        if self.active.is_some()
+            || !self.trails.unlocked(key.route, key.difficulty)
+            || atlas_data::latest(key.route, key.difficulty) != Some(key)
+            || self.trails.completed(key.route, key.difficulty) != Some(d.completed)
+            || Mission::new(d).map_err(Error::Invalid)? != *mission
+        {
+            return Err(Error::Invalid(BAD));
+        }
+        self.trails.current = key.route;
+        self.trails.history.started = Some(key);
+        self.prepare_party(slots)?;
+        self.trails
+            .company
+            .runs
+            .values_mut()
+            .next()
+            .ok_or(Error::StaleResult)?
+            .mission = Some(mission.clone());
+        Ok(())
+    }
+
+    pub(super) fn validate_mission(&self) -> Result<(), &'static str> {
+        let selection = self.run().and_then(|r| r.mission.as_ref());
+        if (self.trails.rules == Rules::Scenario) != selection.is_some() {
+            return Err(BAD);
+        }
+        if let Some(mission) = selection {
+            let d = mission.departure;
+            let key = d.key;
+            if self.trails.history.started != Some(key)
+                || self.trails.completed(key.route, key.difficulty) != Some(d.completed)
+                || Mission::new(d)? != *mission
+            {
+                return Err(BAD);
+            }
+        } else if self
+            .trails
+            .history
+            .started
+            .is_some_and(|k| k.route > 2 || k.difficulty != 0)
+        {
+            return Err(BAD);
+        }
+        if let Some(d) = self.trails.last_selection {
+            let key = d.key;
+            let last = self.last.ok_or(BAD)?;
+            if self.trails.last_key() != Some(key)
+                || self.trails.company.last_team.is_none()
+                || d.completed
+                    .checked_add(u64::from(last.reward.is_some()))
+                    .ok_or(BAD)?
+                    != self
+                        .trails
+                        .completed(key.route, key.difficulty)
+                        .ok_or(BAD)?
+            {
+                return Err(BAD);
+            }
+            d.pool()?;
+        }
+        Ok(())
+    }
+}

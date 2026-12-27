@@ -28,6 +28,7 @@ pub struct Trails {
     pub last: u8,
     pub records: Records,
     pub loss: Option<Key>,
+    pub last_selection: Option<atlas_data::Departure>,
 }
 
 impl Trails {

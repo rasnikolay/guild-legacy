@@ -195,6 +195,7 @@ pub(super) fn restore_team(saved: Option<Team>, state: &mut State) -> Result<(),
         company.runs.insert(
             attempt,
             Run {
+                mission: None,
                 route,
                 room,
                 tick,

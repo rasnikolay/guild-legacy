@@ -1,7 +1,8 @@
 //! Выбор в атласе ничего не изменяет. Ключ проверяется при подтверждении.
-use crate::{gear, names};
+use crate::{arena::Scenario, gear, names};
 use guild_systems::{
-    campaign::State,
+    campaign::{Command, FOUNDER, State, mission::Mission},
+    drops::atlas_data::{Offer, VARIANTS, Variant},
     grants::CURRENT,
     inventory::{Property, Quality, Slot},
     treasury::FIRST_WIN_METAL,
@@ -14,16 +15,81 @@ const HINT: [&str; 3] = [
     "Две цели и крепкая защита.",
     "Длинный бой. Нужна хорошая броня.",
 ];
-const DANGER: [&str; 3] = [
-    "В третьем зале щит поглощает 24 ед. урона.",
-    "В первом зале опаснее первая цель. В третьем щит поглощает 32 ед. урона.",
-    "Во втором зале опаснее первая цель. В третьем щит поглощает 48 ед. урона.",
-];
-const LOCKED: [&str; 3] = ["", "Победите в первом походе", "Пройдите второй маршрут"];
+fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, String> {
+    let busy = s
+        .trails
+        .history
+        .started
+        .is_some_and(|k| (k.route, k.difficulty) == (0, 0));
+    Ok(Offer::new(
+        prefix,
+        &s.trails.history.wins,
+        v,
+        s.skills.guild_drill,
+        busy,
+    )?)
+}
 
-fn loot(s: &State, route: u8) -> Result<Vec<Value>, String> {
-    let table = s.loot(route).map_err(|_| "Награды недоступны.")?;
-    table.entries().iter().map(|&(spec, chance)| {
+pub(super) fn scenario(m: &Mission) -> Result<Scenario, String> {
+    Scenario::new(m.departure.key, m.location, m.scene, m.battle, &m.title)
+}
+
+fn resume_key(s: &State, prefix: &str) -> String {
+    format!("{prefix}:route:{}:continue", s.trails.current)
+}
+
+pub(super) fn begin(s: &State, prefix: &str) -> Result<Command, String> {
+    if s.active.is_some() {
+        return Ok(Command::Begin);
+    }
+    let prefix = if prefix.is_empty() { "begin" } else { prefix };
+    let difficulty = s.trails.last_key().map_or(0, |key| key.difficulty);
+    let v =
+        guild_systems::drops::atlas_data::get(s.trails.current, difficulty).ok_or(super::STALE)?;
+    let offer = offer(s, prefix, v)?;
+    let slots = s.trails.company.last_team.as_ref().map(|(f, _)| {
+        f.slots()
+            .map(|id| id.map_or_else(String::new, |id| id.get().to_string()))
+    });
+    depart(s, prefix, &offer.key, slots)
+}
+
+pub(super) fn depart(
+    s: &State,
+    prefix: &str,
+    key: &str,
+    slots: Option<[String; 5]>,
+) -> Result<Command, String> {
+    if s.active.is_some() {
+        if slots.is_none() && key == resume_key(s, prefix) {
+            return Ok(Command::Begin);
+        }
+        return Err(super::STALE.into());
+    }
+    let slots = slots.map(crate::company::slots).transpose()?.unwrap_or([
+        Some(FOUNDER),
+        None,
+        None,
+        None,
+        None,
+    ]);
+    for v in VARIANTS {
+        if let Some(d) = offer(s, prefix, v)?.select(key) {
+            let mission = Mission::new(d)?;
+            if Scenario::for_departure(d)? != scenario(&mission)? {
+                return Err(super::STALE.into());
+            }
+            return Ok(Command::Dispatch(mission, slots));
+        }
+    }
+    Err(super::STALE.into())
+}
+
+fn loot(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
+    offer.loot.iter().map(|row|{
+        let spec=row.spec;
+        let chance=row.percent;
+        let goal_key=if s.active.is_none(){row.goal_key.as_str()}else{""};
         let item = s.reward_preview(spec).map_err(|_| "На складе больше нет свободных номеров.")?;
         let stat = match item.slot() {
             Slot::Blade|Slot::Gloves=>"Атака",
@@ -46,31 +112,48 @@ fn loot(s: &State, route: u8) -> Result<Vec<Value>, String> {
             "name":gear::item_title(&item),"quality":quality,"color":gear::color(spec.quality),
             "slot":item.slot() as usize,"shape":names::shape(&item),"wide":gear::wide(&item),
             "stat":format!("{stat} +{}", item.value()),"detail":detail,"chance":format!("{chance} %"),
-            "percent":chance
+            "percent":chance,"goal_key":goal_key
         }))
     }).collect()
 }
 
-pub(super) fn view(s: &State, prefix: &str) -> Value {
+pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
     let total = s.treasury.wins();
-    let wins = [0, 1, 2].map(|r| s.trails.completed(r, 0).expect("проверенная кампания"));
-    let opened = s.trails.current;
+    let selected = s.trails.history.started.or_else(|| s.trails.last_key());
     let mut routes = Vec::new();
-    for (i, title) in TITLES.iter().enumerate() {
-        let id = i as u8;
-        let unlocked = s.trails.unlocked(id, 0);
-        let active = s.active.is_some() && opened == id;
+    for v in VARIANTS {
+        let id = v.route;
+        let difficulty = v.difficulty;
+        let active = s
+            .trails
+            .history
+            .started
+            .is_some_and(|k| (k.route, k.difficulty) == (id, difficulty));
+        let mut offer = offer(s, prefix, v)?;
+        if active && let Some(mission) = s.run().and_then(|r| r.mission.as_ref()) {
+            offer.loot = mission
+                .departure
+                .pool()?
+                .entries()
+                .iter()
+                .map(|&(spec, percent)| guild_systems::drops::atlas_data::Loot {
+                    spec,
+                    percent,
+                    goal_key: String::new(),
+                })
+                .collect();
+        }
+        let unlocked = active || offer.locked_reason.is_empty();
         let available = unlocked && (s.active.is_none() || active);
-        let pool = if unlocked {
-            loot(s, id)
-        } else {
-            Ok(Vec::new())
-        };
-        let key = if available && pool.is_ok() {
-            format!("{prefix}:route:{id}")
+        let pool = loot(s, &offer);
+        let key = if active {
+            resume_key(s, prefix)
+        } else if available && pool.is_ok() {
+            offer.key.clone()
         } else {
             String::new()
         };
+        let locked = if active { "" } else { offer.locked_reason };
         let note = match &pool {
             Err(why) => why.clone(),
             Ok(items) if items.is_empty() => "Добыча откроется вместе с маршрутом.".into(),
@@ -81,42 +164,62 @@ pub(super) fn view(s: &State, prefix: &str) -> Value {
             Ok(_) => "За победу выпадет один предмет из списка.".into(),
         };
         let goal = if !unlocked {
-            LOCKED[i].to_owned()
+            locked.to_owned()
         } else if active {
             format!("Продолжить с зала {} из 3", s.active.unwrap().encounter)
         } else if !available {
             "Сначала завершите начатую вылазку.".into()
-        } else if wins[i] == 0 && i < 2 {
-            format!("Победа откроет маршрут №{}.", i + 2)
-        } else if i == 0 && wins[i] < 6 {
-            format!("Победы с гарантированной добычей — {} из 6.", wins[i])
+        } else if offer.wins == 0 && id < 2 {
+            format!("Победа откроет маршрут №{}.", id + 2)
+        } else if id == 0 && offer.wins < 6 {
+            format!("Победы с гарантированной добычей — {} из 6.", offer.wins)
         } else {
             "Пройдите три зала быстрее.".into()
         };
-        let (_, earned) = s.reward_for(id, CURRENT).expect("проверенный маршрут");
+        let grant = if active {
+            s.trails.history.started.ok_or(super::STALE)?
+        } else {
+            offer.grant
+        };
+        let earned = CURRENT.reward(grant).ok_or(super::STALE)?;
         let mut reward = format!("{} золота · {} опыта", earned.gold, earned.experience);
         if total == 0 && unlocked {
             reward.push_str(&format!(" · {FIRST_WIN_METAL} металла"))
         }
-        let best = match s.trails.records.get(&(id, 0)).copied().unwrap_or_default() {
+        let best = match s
+            .trails
+            .records
+            .get(&(id, difficulty))
+            .copied()
+            .unwrap_or_default()
+        {
             0 => "—".to_string(),
             n => {
                 let d = (u128::from(n) + 3) / 6;
                 format!("{},{} с", d / 10, d % 10)
             }
         };
+        let detail = if !unlocked {
+            locked
+        } else {
+            HINT.get(usize::from(id)).copied().unwrap_or(v.location)
+        };
         routes.push(json!({
-            "id":id,"title":title,"unlocked":unlocked,"active":active,"key":key,
+            "id":id,"difficulty":difficulty,"title":v.title,"location":v.location,"location_id":v.location_id,
+            "scene_id":v.scene_id,"battle_id":v.battle_id,"condition":v.condition,"grant_version":grant.version,
+            "locked_reason":locked,"repeat_reason":offer.repeat_reason,"unlocked":unlocked,"active":active,"key":key,
             "run":if active { super::views::run(s) } else { None },
-            "cleared":wins[i] > 0,"start_speed":s.trails.defaults.watched(wins[i] > 0).speed as u8,
-            "wins":wins[i].to_string(),"best":best,"detail":if unlocked {HINT[i]} else {LOCKED[i]},
-            "goal":goal,"reward":reward,"danger":if unlocked { DANGER[i] } else { "" },
-            "loot_note":note,"loot":pool.unwrap_or_default(),
+            "cleared":offer.wins>0,"start_speed":offer.start_speed(s.trails.defaults) as u8,
+            "wins":offer.wins.to_string(),"best":best,"detail":detail,
+            "goal":goal,"reward":reward,"danger":if unlocked {v.danger}else{""},
+            "loot_note":note,"loot":pool.unwrap_or_default()
         }));
     }
-    json!({"routes":routes,"selected":opened,"message":"",
+    Ok(
+        json!({"routes":routes,"selected":s.trails.current,"selected_difficulty":selected.map_or(0,|k|k.difficulty),"message":"",
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8,
-            "key":format!("{prefix}:tempo")}})
+            "key":format!("{prefix}:tempo")}}),
+    )
 }
 
 #[cfg(test)]
@@ -142,7 +245,7 @@ mod tests {
             )
             .unwrap()
             .unwrap();
-        let map = view(&s, "key");
+        let map = view(&s, "key").unwrap();
         assert_eq!(
             map["routes"][0]["run"],
             json!({"id":"1","speed":4,"paused":true})
@@ -150,3 +253,6 @@ mod tests {
         assert!(map["routes"][1]["run"].is_null());
     }
 }
+
+#[cfg(test)]
+mod catalogue_tests;

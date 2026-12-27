@@ -23,6 +23,7 @@ pub(super) fn capture(trails: &Trails) -> Option<SavedRoom> {
         Rules::Classic => 1,
         Rules::Build => 3,
         Rules::Party => 4,
+        Rules::Scenario => 5,
     };
     Some(SavedRoom(
         rules,
@@ -47,6 +48,7 @@ pub(super) fn restore(saved: Option<SavedRoom>, trails: &mut Trails) -> Result<(
         1 => Rules::Classic,
         3 => Rules::Build,
         4 => Rules::Party,
+        5 => Rules::Scenario,
         _ => return Err(INVALID),
     };
     if let Some(Point(attempt, route, room, tick, gear, choice)) = point {

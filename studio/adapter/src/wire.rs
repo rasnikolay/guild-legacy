@@ -191,6 +191,8 @@ struct Body {
     team: Option<company::Team>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     atlas: Option<atlas::Atlas>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plans: Option<atlas::Plans>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -527,6 +529,7 @@ impl Body {
             journal: state.journal.as_ref().map(Journal::capture).transpose()?,
             trails: SavedTrails::default(),
             atlas: Some(atlas::Atlas::capture(&state.trails)),
+            plans: atlas::Plans::capture(state),
             tempo: SavedTempo::capture(state.trails.defaults),
             run_tempo: state.trails.playback.map(SavedRun::from),
             grants: Some(grants::SavedHistory::capture(&state.trails.history)),
@@ -610,6 +613,9 @@ impl Body {
                 return Err(INVALID.into());
             }
             atlas.restore(&mut state.trails)?;
+            if let Some(plans) = self.plans {
+                plans.restore(&mut state.trails)?;
+            }
             self.grants.ok_or(INVALID)?.restore()?
         } else {
             self.trails.history(
@@ -674,6 +680,9 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     }
     if envelope.checksum != envelope.body.checksum()? {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
+    }
+    if envelope.format != FORMAT && envelope.body.plans.is_some() {
+        return Err(INVALID.into());
     }
     match (envelope.format, envelope.body.grants.is_some()) {
         (4, false)

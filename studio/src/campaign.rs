@@ -2,6 +2,7 @@
 //! выхода домой. Право на команды из дома и подлинность результата встречи
 //! проверяет сеанс. Интерфейс не может задавать награду или стоимость.
 pub mod company;
+pub mod mission;
 use crate::{
     drops,
     forge::{self, Change, ForgeError, Preview},
@@ -85,6 +86,7 @@ pub enum Command {
     Begin,
     Depart(u8),
     SendParty(u8, crate::formation::Slots),
+    Dispatch(mission::Mission, crate::formation::Slots),
     TeamReport {
         point: Checkpoint,
         won: bool,
@@ -319,7 +321,10 @@ impl State {
         self.validate_in(catalogue).map_err(Error::Invalid)?;
         self.guard_company(&command).map_err(Error::Invalid)?;
         let mut next = self.clone();
-        if matches!(
+        if let Command::Dispatch(mission, slots) = &command {
+            next.prepare_mission(mission, *slots)?;
+            next.preview_victory(catalogue)?;
+        } else if matches!(
             command,
             Command::Begin | Command::Depart(_) | Command::SendParty(..)
         ) {
@@ -475,13 +480,18 @@ impl State {
                     last.salvaged = true;
                 }
             }
-            Command::Begin | Command::Depart(_) | Command::SendParty(..) => {
+            Command::Begin
+            | Command::Depart(_)
+            | Command::SendParty(..)
+            | Command::Dispatch(..) => {
                 let attempt = self
                     .last
                     .map_or(0, |x| x.attempt)
                     .checked_add(1)
                     .ok_or(Error::Overflow)?;
-                next.trails.rules = if next.trails.company.runs.contains_key(&attempt) {
+                next.trails.rules = if matches!(command, Command::Dispatch(..)) {
+                    crate::room::Rules::Scenario
+                } else if next.trails.company.runs.contains_key(&attempt) {
                     crate::room::Rules::Party
                 } else {
                     crate::room::Rules::Build
@@ -551,17 +561,27 @@ impl State {
                 .map_err(Error::Growth)?;
         }
         self.inventory.next_id().map_err(Error::Inventory)?;
-        let table = self.loot(route)?;
+
         let attempt = self
             .last
             .map_or(0, |row| row.attempt)
             .checked_add(1)
             .ok_or(Error::Overflow)?;
-        Ok((
-            treasury,
-            progress,
-            table.draw(self.campaign, attempt, route),
-        ))
+        let spec = if let Some(mission) = self
+            .trails
+            .company
+            .runs
+            .get(&attempt)
+            .and_then(|r| r.mission.as_ref())
+        {
+            mission
+                .departure
+                .draw(self.campaign, attempt)
+                .map_err(Error::Invalid)?
+        } else {
+            self.loot(route)?.draw(self.campaign, attempt, route)
+        };
+        Ok((treasury, progress, spec))
     }
 
     pub fn loot(&self, route: u8) -> Result<drops::Table, Error> {
@@ -658,7 +678,12 @@ impl State {
         self.trails
             .complete(key, won, total)
             .ok_or(Error::Overflow)?;
-        self.trails.company.runs.remove(&point.attempt);
+        self.trails.last_selection = self
+            .trails
+            .company
+            .runs
+            .remove(&point.attempt)
+            .and_then(|r| r.mission.map(|m| m.departure));
         self.trails.company.last_team = None;
         self.trails.last_battle = None;
         self.last = Some(Outcome {
@@ -669,8 +694,17 @@ impl State {
             salvaged: false,
         });
         self.active = None;
-        if won && self.sort_rules.automatic {
-            self.sort_arrivals(after).map_err(Error::Invalid)?;
+        if let Some(issued) = reward
+            && self.sort_rules.automatic
+        {
+            if let Some(d) = self.trails.last_selection {
+                self.sort_with_evidence(after, |item| {
+                    d.evidence(issued, item, crate::sorting::automatic::ordinary_r02(item))
+                })
+                .map_err(Error::Invalid)?;
+            } else {
+                self.sort_arrivals(after).map_err(Error::Invalid)?;
+            }
         }
         Ok(())
     }

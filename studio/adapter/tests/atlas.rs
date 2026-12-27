@@ -71,8 +71,8 @@ fn просмотр_закрытый_путь_и_чужой_ключ_не_дол
     let routes = &map["view"]["routes"];
     let valid = routes[0]["key"].as_str().unwrap();
     for key in [
-        valid.replace("route:0", "route:1"),
-        valid.replace("route:0", "route:2"),
+        valid.replace("depart:0", "depart:1"),
+        valid.replace("depart:0", "depart:2"),
         old["view"]["routes"][0]["key"]
             .as_str()
             .unwrap()

@@ -13,6 +13,7 @@ pub enum Rules {
     Classic,
     Build,
     Party,
+    Scenario,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -5,7 +5,7 @@ use guild_systems::roster::company::Change;
 impl Session {
     pub(super) fn map_page(&mut self) -> Result<Value, String> {
         self.open_page(Page::Map)?;
-        let mut view = atlas::view(&self.state, &self.prefix);
+        let mut view = atlas::view(&self.state, &self.prefix)?;
         let s = &self.state;
         view["company"] = company::view(
             &s.roster()?,
