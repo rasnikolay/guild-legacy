@@ -12,6 +12,7 @@ pub struct Plan {
     pub(super) stats: Stats,
     pub(super) seed: u64,
     pub(super) rules_version: u8,
+    pub(super) build: Option<Build>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -25,6 +26,15 @@ pub struct BattleCheckpoint {
     health_bonus: u32,
     basic: [u32; 4],
     tick: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    build: Option<Build>,
+}
+
+impl BattleCheckpoint {
+    /// Выбор в точке не заменяет проверку по назначению похода.
+    pub fn build(&self) -> Option<Build> {
+        self.build
+    }
 }
 
 impl Plan {
@@ -48,7 +58,22 @@ impl Plan {
             stats,
             seed,
             rules_version,
+            build: None,
         })
+    }
+
+    /// Версии 1 и 2 сохраняют прежнюю схему без ячеек умений.
+    pub fn with_build(
+        route: u8,
+        room: u8,
+        stats: Stats,
+        seed: u64,
+        build: Build,
+    ) -> Result<Self, String> {
+        let mut plan = Self::new(route, room, stats, seed, GROUP_RULES)?;
+        plan.rules_version = BUILD_RULES;
+        plan.build = Some(build);
+        Ok(plan)
     }
 
     pub fn start(&self) -> Result<BattleState, String> {
@@ -70,6 +95,7 @@ impl Plan {
                 self.stats.basic(2, true),
             ],
             tick,
+            build: self.build,
         }
     }
 
@@ -100,6 +126,9 @@ pub type BattleState = Arena;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub struct BattleReport {
+    #[serde(with = "skills::hero_id")]
+    pub hero_id: guild_systems::ids::HeroId,
+    pub brace_blocked: u32,
     pub won: bool,
     pub steps: u64,
     pub hero_hp: u32,
@@ -130,6 +159,8 @@ impl Arena {
         let (won, steps) = self.result()?;
         let s = &self.visible;
         Some(BattleReport {
+            hero_id: self.plan.build.map_or(FOUNDER, |b| b.hero_id),
+            brace_blocked: s.brace_blocked,
             won,
             steps,
             hero_hp: s.hero.hp,

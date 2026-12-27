@@ -18,6 +18,9 @@ pub use continuation::{
 };
 mod groups;
 pub use groups::GROUP_RULES;
+mod skills;
+pub use skills::{BUILD_RULES, Branch, Build, Passive, Secondary};
+use skills::{Brace, SECONDARY_TICKS, useful_change};
 mod timeline;
 use timeline::{Action, Clock, HERO, Move};
 
@@ -31,6 +34,8 @@ const MASTERY_LIMIT: u32 = 3;
 pub struct Uses {
     pub basic: u32,
     pub power_strike: u32,
+    pub sweep: u32,
+    pub brace_hit: u32,
 }
 
 impl Uses {
@@ -38,6 +43,8 @@ impl Uses {
         Self {
             basic: self.basic.min(MASTERY_LIMIT),
             power_strike: self.power_strike.min(MASTERY_LIMIT),
+            sweep: self.sweep.min(MASTERY_LIMIT),
+            brace_hit: self.brace_hit.min(MASTERY_LIMIT),
         }
     }
 }
@@ -64,6 +71,9 @@ struct Snapshot {
     targets: Vec<Foe>,
     selected: u32,
     cooldown_until: u64,
+    secondary_until: u64,
+    brace: Brace,
+    brace_blocked: u32,
     result: Option<(bool, u64)>,
     useful: Uses,
     blocked: u32,
@@ -76,6 +86,7 @@ struct Combat {
     clocks: Vec<Clock>,
     next_id: u64,
     varied: bool,
+    build: Option<Build>,
 }
 
 impl Arena {
@@ -97,7 +108,9 @@ impl Arena {
         let enemy = |id, hp, damage| Enemy { id, hp, damage };
         // У каждого маршрута свой порядок угроз. Последний зал всегда с одной целью.
         setup.enemies = match (route, plan.room) {
-            (_, 2) if plan.rules_version == GROUP_RULES => groups::crowd(route),
+            (_, 2) if matches!(plan.rules_version, GROUP_RULES | BUILD_RULES) => {
+                groups::crowd(route)
+            }
             (0, _) => setup.enemies,
             (1, 1) => vec![enemy(1, 28, 5), enemy(2, 31, 2)],
             (1, 2) => vec![enemy(1, 37, 3), enemy(2, 29, 4)],
@@ -117,7 +130,9 @@ impl Arena {
 
     fn from_setup(plan: Plan, setup: Setup, shield: u32) -> Result<Self, String> {
         let stats = plan.stats.clone();
-        let hero_max = stats.start_hp(setup.hero_hp);
+        let hero_max = stats
+            .start_hp(setup.hero_hp)
+            .saturating_add(plan.build.map_or(0, Build::health_bonus));
         if hero_max == 0 || stats.attack() == 0 {
             return Err("Недопустимые параметры героя.".into());
         }
@@ -148,13 +163,16 @@ impl Arena {
             targets,
             selected: HERO,
             cooldown_until: 0,
+            secondary_until: 0,
+            brace: Brace::default(),
+            brace_blocked: 0,
             result: None,
             useful: Uses::default(),
             blocked: 0,
             interrupted: 0,
         };
         visible.selected = visible.priority().ok_or("Нет живых целей.")?;
-        let varied = plan.rules_version == GROUP_RULES;
+        let varied = matches!(plan.rules_version, GROUP_RULES | BUILD_RULES);
         let mut clocks: Vec<_> = visible
             .targets
             .iter()
@@ -168,6 +186,7 @@ impl Arena {
             clocks,
             next_id: 1,
             varied,
+            build: plan.build,
         };
         Ok(Self {
             preview: None,
@@ -213,6 +232,16 @@ impl Arena {
             "useful_actions":{"basic":state.useful.basic,"power_strike":state.useful.power_strike},
             "mastery":{"basic":mastery.basic,"power_strike":mastery.power_strike,"limit":MASTERY_LIMIT},
         });
+        if let Some(build) = self.plan.build {
+            view["build"] = json!(build);
+            view["secondary_ticks"] = state.secondary_until.saturating_sub(tick).into();
+            view["secondary_total"] = SECONDARY_TICKS.into();
+            view["brace_remaining"] = state.brace.remaining.into();
+            view["brace_blocked"] = state.brace_blocked.into();
+            view["useful_actions"] = json!(state.useful);
+            view["mastery"] = json!(mastery);
+            view["mastery"]["limit"] = MASTERY_LIMIT.into();
+        }
         view["targets"] = Value::Array(targets);
         view
     }
@@ -290,6 +319,12 @@ impl Combat {
                         .filter(|id| *id != self.state.selected),
                 );
                 (Move::Power, ids)
+            } else if let Some(attack) = self
+                .build
+                .and_then(|b| b.secondary_attack(&self.state, tick))
+            {
+                self.state.secondary_until = tick + SECONDARY_TICKS;
+                attack
             } else {
                 (Move::Basic, vec![self.state.selected])
             };
@@ -304,7 +339,21 @@ impl Combat {
         let mut guard = due.iter().filter(|a| a.skill == Move::Counter).count() > 1;
         for action in due {
             let mut useful = false;
-            for &victim in &action.victims {
+            let ordinary = if action.actor == HERO && action.skill != Move::Power {
+                let primary = self
+                    .state
+                    .alive()
+                    .find(|f| f.base.id == action.victims[0])
+                    .expect("основная цель замаха");
+                let shielded = primary.health.shield > 0;
+                match self.build {
+                    Some(build) => build.damage(&self.stats, alive, shielded),
+                    None => self.stats.basic(alive, shielded),
+                }
+            } else {
+                0
+            };
+            for (index, &victim) in action.victims.iter().enumerate() {
                 let mut event = action.event("contact", victim);
                 let enemy = if victim == HERO { action.actor } else { victim };
                 let foe = self
@@ -313,28 +362,57 @@ impl Combat {
                     .iter_mut()
                     .find(|e| e.base.id == enemy)
                     .expect("участник зафиксирован в начале замаха");
+                let before = foe.health;
                 let hit = match action.skill {
                     Move::Counter => {
-                        let blocked = u32::from(guard && foe.base.damage > 1);
-                        guard &= blocked == 0;
+                        let brace = self.state.brace.absorb(
+                            if self.state.hero.hp == 0 {
+                                0
+                            } else {
+                                foe.base.damage
+                            },
+                            &mut self.state.useful,
+                            &mut event,
+                        );
+                        self.state.brace_blocked += brace;
+                        let automatic = u32::from(guard && foe.base.damage - brace > 1);
+                        guard &= automatic == 0;
+                        let blocked = brace + automatic;
                         self.state.blocked += blocked;
                         event["blocked"] = blocked.into();
                         self.state.hero.hit(foe.base.damage - blocked)
                     }
-                    Move::Basic => self.stats.basic_contact(alive, &mut foe.health),
+                    Move::Basic | Move::BraceHit => foe.health.hit(ordinary),
+                    Move::Sweep => {
+                        let full = index == 0
+                            || self
+                                .build
+                                .is_some_and(|b| b.branch == Some(Branch::Assault));
+                        foe.health.hit(if full { ordinary } else { ordinary / 2 })
+                    }
                     Move::Power => foe.health.hit(self.stats.attack().saturating_mul(2)),
                 };
                 event["damage"] = hit.hp_loss.into();
                 event["hp"] = hit.remaining.hp.into();
                 event["shield_loss"] = hit.shield_loss.into();
                 event["shield"] = hit.remaining.shield.into();
-                useful |= hit.hp_loss > 0 || hit.shield_loss > 0;
+                useful |= action.actor == HERO && useful_change(before, hit.remaining);
                 events.push(event);
+            }
+            if action.skill == Move::BraceHit {
+                self.state.brace.start(
+                    action.id,
+                    self.build
+                        .is_some_and(|b| b.branch == Some(Branch::Defense)),
+                    useful,
+                );
             }
             if useful {
                 match action.skill {
                     Move::Basic => self.state.useful.basic += 1,
                     Move::Power => self.state.useful.power_strike += 1,
+                    Move::Sweep => self.state.useful.sweep += 1,
+                    Move::BraceHit => self.state.useful.brace_hit += 1,
                     Move::Counter => {}
                 }
             }

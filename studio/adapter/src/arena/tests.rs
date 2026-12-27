@@ -398,14 +398,16 @@ fn мастерство_должно_ограничиваться_отдельн
         uses,
         Uses {
             basic: 7,
-            power_strike: 4
+            power_strike: 4,
+            ..Uses::default()
         }
     );
     assert_eq!(
         uses.mastery(),
         Uses {
             basic: 3,
-            power_strike: 3
+            power_strike: 3,
+            ..Uses::default()
         }
     );
     assert_eq!(
@@ -575,3 +577,6 @@ fn одиночная_цель_должна_восстанавливаться_�
         .unwrap();
     assert!((76..=80).contains(&second["tick"].as_u64().unwrap()));
 }
+
+#[path = "skill_tests.rs"]
+mod skills;

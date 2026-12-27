@@ -9,6 +9,8 @@ pub(super) enum Move {
     Counter,
     Basic,
     Power,
+    Sweep,
+    BraceHit,
 }
 
 pub(super) struct Action {
@@ -25,6 +27,8 @@ impl Action {
             Move::Counter => "counter",
             Move::Basic => "basic",
             Move::Power => "power_strike",
+            Move::Sweep => "sweep",
+            Move::BraceHit => "brace_hit",
         };
         json!({
             "kind":kind, "attack":attack, "action_id":self.id,
