@@ -2,6 +2,8 @@ extends Node2D
 
 const Intent := preload("res://r02/field/intent.gd")
 const GuardFlash := preload("res://r02/field/guard_flash.gd")
+const RALLY := preload("res://r02/insignia/rally.svg")
+const RELAY := preload("res://r02/insignia/relay.svg")
 const HERO := preload("res://r02/field/knight/actor.tscn")
 const NORMAL := preload("res://r02/field/beast/actor.tscn")
 const ARMORED := preload("res://r02/field/heavy.tscn")
@@ -45,6 +47,8 @@ var _pulse := 0.0
 var _skill := ""
 var _passive := ""
 var _cover := 0
+var _rally_pending := false
+var _relay_action := -1
 var _ward_charges := 0
 var _ward_emblem := -1
 var ward_action := -1
@@ -91,6 +95,10 @@ func style(view: Dictionary, members: Dictionary = {}) -> void:
 	var build: Dictionary = view.build if view.get("build") is Dictionary else {}
 	_passive = str(build.get("passive", ""))
 	_cover = clampi(int(view.get("brace_remaining", 0)), 0, 2)
+	# These reserves belong to their recipient, even when their provider
+	# is down. Neither specialization nor spent alone grants a reserve.
+	_rally_pending = view.get("rally_pending", false) == true
+	_relay_action = int(view.get("relay_action_id", -1))
 	_ward_charges = clampi(int(view.get("cover_remaining", 0)), 0, 2)
 	ward_action = int(view.get("cover_action_id", -1)) if _ward_charges > 0 else -1
 	ward_owner = int(view.get("cover_actor_id", -1)) if _ward_charges > 0 else -1
@@ -420,6 +428,10 @@ func _draw_traits(bar: Rect2) -> void:
 	var pin := bar.position + Vector2(-14, 3)
 	if _compact:
 		Company.stamp(self, pin - Vector2(21, 0), emblem, 10.0)
+		if _rally_pending:
+			draw_texture_rect(RALLY, Rect2(-77, 5, 18, 18), false)
+		if _relay_action >= 0:
+			draw_texture_rect(RELAY, Rect2(-56, 5, 18, 18), false)
 	if _passive == "momentum":
 		for i in 2:
 			var point := pin + Vector2(i * 6 - 4, 0)

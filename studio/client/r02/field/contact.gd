@@ -41,7 +41,9 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	tick = int(event.tick)
 	_move = event.attack
 	if (_move in ["cover", "sunder"] or int(event.get("cover_blocked", 0)) > 0
-			or int(event.get("formation_blocked", 0)) > 0):
+			or int(event.get("formation_blocked", 0)) > 0
+			or (_move == "basic" and int(event.get("relay_damage", 0)) > 0
+					and event.has("relay_action_id"))):
 		school = SchoolFX.new(event)
 	if event.attack == "counter":
 		_threat = str(event.get("threat", ""))

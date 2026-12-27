@@ -12,8 +12,13 @@ var _action := -1
 var _ids: Array[int] = []
 var _charges: Dictionary[int, int] = {}
 var _extra := 0
+var _recipient := -1
+var _receipt := Vector2.INF
+var _saved := 0
+var _waiting := false
+var _passed := false
 var _striker := -1
-var _hand := Vector2.INF
+var _strike_mark := Vector2.INF
 var _from: Vector2
 var _to: Dictionary[int, Vector2] = {}
 var _emblem := -1
@@ -42,20 +47,39 @@ func _init(event: Dictionary) -> void:
 			_formation = int(event.get("formation_blocked", 0)) > 0
 			_source = int(event.get("cover_actor_id", -1))
 			_action = int(event.get("cover_action_id", -1))
+			if _cover > 0:
+				_saved = clampi(int(event.get("rally_ticks", 0)), 0, 30)
+				_waiting = event.get("rally_pending", false) == true
+				if _saved > 0 or _waiting:
+					_recipient = int(event.victim_id)
 		"sunder":
 			_bonus = int(event.get("shield_bonus", 0))
 			_extra = clampi(int(event.get("finish_damage", 0)), 0, 2)
 			_striker = int(event.actor_id)
+			if event.has("relay_actor_id"):
+				_recipient = int(event.relay_actor_id)
+				_source = _striker
+				_action = int(event.action_id)
+				_passed = true
+		"basic":
+			_action = int(event.get("relay_action_id", -1))
+			if _action >= 0:
+				_striker = int(event.actor_id)
+				_extra = clampi(int(event.get("relay_damage", 0)), 0, 3)
+				_passed = true
 
 
 func capture(mark: Vector2, members: Dictionary) -> void:
 	if _extra > 0 and members.has(_striker):
 		# Keep the bonus marks on the acting side of the stroke. When three
 		# allies strike one target, the target silhouette stays unobscured.
-		_hand = members[_striker].position + Vector2(49, -19) - mark
+		_strike_mark = members[_striker].position + Vector2(24, 14) - mark
 	if _action < 0 or not members.has(_source):
 		return
 	_emblem = members[_source].emblem
+	if members.has(_recipient):
+		var offset := Vector2(-59, -43 if _passed else -12)
+		_receipt = members[_recipient].position + offset - mark
 	_from = members[_source].position + Vector2(-14, -33) - mark
 	_to.clear()
 	for id in _ids:
@@ -93,13 +117,46 @@ func paint(canvas: Node2D, axis: Vector2, life: float) -> void:
 					7, Color(JADE, fade), 4, true)
 	if _bonus > 0:
 		_split(canvas, axis, life, fade)
-	if _extra > 0 and _hand != Vector2.INF:
+	if _receipt != Vector2.INF:
+		_receipt_mark(canvas, life, fade)
+	if _extra > 0 and _strike_mark != Vector2.INF:
 		_notches(canvas, life, fade)
+
+
+func _receipt_mark(canvas: Node2D, life: float, fade: float) -> void:
+	# Two independent lanes. Show the provider on the receiving side
+	# instead of drawing another trail through the entire party.
+	if life < 0.64:
+		Company.stamp(canvas, _receipt + Vector2(17, 0 if _passed else 8), _emblem, 6.0)
+	canvas.draw_circle(_receipt, 12, Color(INK, fade), true, -1, true)
+	if _passed:
+		for i in 2:
+			_chevron(canvas, _receipt + Vector2(7 * i - 5 + 3 * life, 0), fade)
+	elif _waiting:
+		var top := _receipt - Vector2(0, 6)
+		var bottom := _receipt + Vector2(0, 6)
+		for point: Vector2 in [top, bottom]:
+			canvas.draw_colored_polygon(PackedVector2Array([point - Vector2(6, 0),
+					point + Vector2(6, 0), _receipt]), Color(GOLD, fade))
+	elif _saved > 0:
+		var start := -PI * 0.5
+		var finish := start + TAU * _saved / 30.0
+		canvas.draw_arc(_receipt, 8, start, finish, 24, Color(JADE, fade), 3, true)
+		canvas.draw_line(_receipt, _receipt + Vector2.from_angle(finish) * 8, Color(GOLD, fade), 3, true)
+
+
+func _chevron(canvas: Node2D, at: Vector2, fade: float) -> void:
+	var shape := PackedVector2Array([at - Vector2(3, 5), at + Vector2(2, 0), at + Vector2(-3, 5)])
+	canvas.draw_polyline(shape, Color(INK, fade), 5, true)
+	canvas.draw_polyline(shape, Color(GOLD, fade), 2.8, true)
 
 
 func _notches(canvas: Node2D, life: float, fade: float) -> void:
 	for i in _extra:
-		var at := _hand + Vector2(8 * i, -7 * life)
+		var at := _strike_mark + Vector2(8 * i, -7 * life)
+		if _passed:
+			_chevron(canvas, at, fade)
+			continue
 		var a := at + Vector2(-4, 7)
 		var b := at + Vector2(4, -7)
 		canvas.draw_line(a, b, Color(INK, fade), 6, true)
