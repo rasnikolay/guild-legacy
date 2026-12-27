@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Comparison := preload("res://r02/map/comparison.gd")
 const Party := preload("res://r02/map/party.gd")
 var _calls: Array[Dictionary] = []
 var _failed := false
@@ -92,5 +93,18 @@ func _run() -> void:
 	panel.invalidate()
 	panel._all_free.pressed.emit()
 	_check(panel.slots == ["","","","","2"], "Устаревший просмотр не должен менять расстановку")
+	_preview()
 	panel.queue_free()
 	quit(1 if _failed else 0)
+
+func _preview() -> void:
+	var preview := {"max_hp":30, "group":12, "shielded":8, "opening":{"targets":2, "shield":0}}
+	var row := {"reason":"", "preview":preview}
+	_check(not Comparison.summary(row).contains("Шаг 76"), "Без точного расчёта не должно быть обещания приёма")
+	preview.exchange = {"attack":"sweep", "hp_after_volley":24, "damage":[12,6], "hp_after_pair":27, "blocked":1}
+	_check(Comparison.summary(row).contains("27/30"), "Итог обмена должен брать здоровье из расчёта")
+	preview.early_win = true
+	preview.opening.targets = 0
+	_check(not Comparison.summary(row).contains("Шаг 76"), "При победе залпом следующий удар не должен появляться")
+	row.reason = "Герой занят"
+	_check(Comparison.summary(row) == row.reason, "Причина недоступности должна заменять числа")

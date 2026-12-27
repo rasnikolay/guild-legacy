@@ -74,5 +74,25 @@ func _run() -> void:
 		"При ошибке нельзя повторно подтвердить предложение")
 	skills.leave()
 	_check(page.get_node("Page").visible, "Возврат должен открыть личный бонус")
+	_options(page, view, balance)
 	page.queue_free()
 	quit(1 if _failed else 0)
+
+func _options(page, view: Dictionary, account: Dictionary) -> void:
+	view.erase("skill_offer")
+	for category in ["reserve", "reaction"]:
+		var row: Dictionary = view.skills.actions[0].duplicate()
+		row.merge({"id":category + "_none", "category":category, "key":"fresh"}, true)
+		view.skills.actions.append(row)
+	var panel: Skills = page._skills
+	for flags in 4:
+		view.options_enabled = flags != 0
+		view.reserves_enabled = bool(flags & 1)
+		view.reactions_enabled = bool(flags & 2)
+		page.present(view, account, "reserve_none")
+		_check(panel._tabs[5].visible == view.reserves_enabled, "Вкладка резерва должна учитывать собственный флаг")
+		_check(panel._tabs[6].visible == view.reactions_enabled, "Вкладка реакции должна учитывать собственный флаг")
+	panel._preview.pressed.emit()
+	page.show_error("Выбор устарел")
+	panel._preview.pressed.emit()
+	_check(_calls.back() == {"op":"progress"}, "После отказа нужно перечитать карточку без повторной оплаты")

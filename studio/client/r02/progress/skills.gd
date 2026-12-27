@@ -221,18 +221,13 @@ func _option_lines(action: Dictionary) -> PackedStringArray:
 		var active_id := category + "_" + str(_current.get(category, "none"))
 		if _actions.has(active_id):
 			lines.append("Сейчас · " + _actions[active_id].title)
-		if category == "reserve":
+		if category == "reserve" and selected != "reserve_none":
 			lines.append("Сначала проверяются мощный и основной приёмы. Резерв заменяет обычный удар раз за зал. Отмена замаха не возвращает резерв. Полезный резервный приём даёт до +1 владения отдельно.")
 		elif selected == "reaction_assault":
 			lines.append("Нужны хотя бы три живые цели при выборе. Из оставшихся противников герой выбирает цель с наименьшим здоровьем.")
 		elif selected == "reaction_defense":
 			lines.append("При обходе союзника нужен оставшийся заряд. Он расходуется на фактическую защиту, дополнительного заряда нет.")
 		lines.append("Выбор относится к герою. Чтобы сохранить его в одном из двух наборов, выберите «Сохранить / сменить набор».")
-	elif not action.selected:
-		if category == "secondary" and _current.get("reserve", "none") != "none":
-			lines.append("Смена основного приёма снимет резерв.")
-		if category in ["secondary", "branch"] and _current.get("reaction", "none") != "none":
-			lines.append("Смена основного приёма или ветви снимет реакцию.")
 	return lines
 
 

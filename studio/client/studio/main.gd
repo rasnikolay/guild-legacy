@@ -706,7 +706,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	if next == "home":
 		_return_report = false
 	if former == "map" and next != "map":
-		if not reset and answer.get("ok", false):
+		if not reset and _forecast.is_empty() and answer.get("ok", false):
 			_map_pair = $Map.selection()
 		$Map.discard()
 		_source_trip = {}

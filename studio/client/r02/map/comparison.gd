@@ -3,6 +3,8 @@ extends ColorRect
 signal requested(command: Dictionary)
 signal closed()
 
+const Navigator := preload("res://r02/map/navigator.gd")
+
 var _heading := Label.new()
 var _note := Label.new()
 var _back := Button.new()
@@ -56,7 +58,7 @@ func _place(node: Control, rect: Rect2) -> void:
 
 func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem: String, report: bool) -> void:
 	_back.text = "К итогу   Esc" if report else "К отряду   Esc"
-	_heading.text = "Сравнение · %s · %s · %s" % [hero.get("name", "Герой"), route.title, preload("res://r02/map/navigator.gd").condition(route)]
+	_heading.text = "Сравнение · %s · %s · %s" % [hero.get("name", "Герой"), route.title, Navigator.condition(route)]
 	_heading.tooltip_text = _heading.text
 	_route = Vector2i(int(route.id), int(route.difficulty))
 	_request = {"op":"compare_sets", "key":route.key, "slots":slots.duplicate(), "hero_id":hero.get("id",""), "room":room}
@@ -137,7 +139,7 @@ static func summary(row: Dictionary) -> String:
 		lines.append("Залп завершает зал. Следующего приёма нет.")
 	elif p.get("exchange") is Dictionary:
 		var e: Dictionary = p.exchange
-		var attack := "Размах" if e.attack == "sweep" else "Защитный удар"
+		var attack: String = {"sweep":"Размах", "brace_hit":"Защитный удар"}.get(e.attack, "Приём")
 		lines.append("Шаг 16 · у каждой цели осталось %d здоровья" % e.hp_after_volley)
 		lines.append("Шаг 76 · %s · урон %d и %d" % [attack, e.damage[0], e.damage[1]])
 		lines.append("Шаг 86 · здоровье %d/%d · заблокировано %d" % [e.hp_after_pair, p.max_hp, e.blocked])
