@@ -115,6 +115,14 @@ void fragment() {
 					+ bell(distance(local_p, vec2(1134.0, 119.0)) / 76.0);
 			paint += vec3(1.0, 0.53, 0.18) * lantern * (0.12 + 0.32 * dusk) * (1.0 - join);
 			fog *= 0.53;
+		} else if (scene_id == 8 || scene_id == 9) {
+			float side_x = min(local_p.x, 1280.0 - local_p.x);
+			bool mill = scene_id == 8;
+			beam_color = mill ? vec3(0.54, 1.0, 0.91) : vec3(1.0, 0.51, 0.14);
+			float falloff = bell(length((vec2(side_x, p.y) - vec2(123.0, 280.0)) / vec2(175.0, 202.0)));
+			float stroke = mill ? sin(p.y * 0.41 - seconds * 5.2 + wisp * 7.0) : sin(seconds * 3.1);
+			paint += beam_color * falloff * (0.09 + dusk * 0.15 + 0.055 * stroke) * (1.0 - join);
+			fog *= mill ? 0.92 : 0.42;
 		} else {
 			beam_color = vec3(0.78, 0.89, 1.0);
 			paint *= 0.85 + 0.24 * cloud;

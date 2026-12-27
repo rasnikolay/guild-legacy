@@ -6,6 +6,7 @@ const FANS := [
 	preload("res://r02/field/beast/crest_slate.svg"),
 	preload("res://r02/field/beast/crest_briar.svg"),
 ]
+const BLADES := preload("res://r02/field/beast/blades.svg")
 const KEEL := preload("res://r02/field/beast/crest_keel.svg")
 const INK := Color("#121a28")
 const SALT := Color("#b5f6e5")
@@ -30,6 +31,17 @@ static func paint(canvas: Node2D, scene_id: int, anchor: Vector2, axis: Vector2,
 		5: _horns(canvas, open, large)
 		6: _vanes(canvas, open, large)
 		7: canvas.draw_texture_rect(KEEL, Rect2(0, -18, 42 + 3 * open, 36), false)
+		8, 9:
+			var size := Vector2(41 + 4 * open, 38 + 8 * open)
+			var enamel := Color("#89fff1") if scene_id == 8 else Color("#ffb06a")
+			if large:
+				# Two vanes move with the boss's shoulders.
+				for side: int in [-1, 1]:
+					canvas.draw_set_transform(anchor, (-axis).angle() + side * (0.32 + 0.18 * open),
+							Vector2.ONE * scale_factor)
+					canvas.draw_texture_rect(BLADES, Rect2(0, -10, size.x, 20), false, enamel)
+			else:
+				canvas.draw_texture_rect(BLADES, Rect2(0, -size.y * 0.5, size.x, size.y), false, enamel)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 

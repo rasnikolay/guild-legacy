@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="168" viewBox="0 0 120 84">
+<defs>
+ <linearGradient id="patina" x2=".72" y2=".64"><stop stop-color="#fff5c3"/><stop offset=".21" stop-color="#c88a4d"/><stop offset=".45" stop-color="#744434"/><stop offset=".7" stop-color="#407477"/><stop offset="1" stop-color="#24334a"/></linearGradient>
+</defs>
+<path fill="url(#patina)" stroke="#111a28" stroke-width="5" d="M4 20L40 11L60 4L80 11L116 20L103 62L60 80L17 62Z"/>
+<path fill="#18283b" d="M9 26L39 18L60 12L81 18L111 26L96 55L60 72L24 55Z"/>
+<path fill="url(#patina)" d="M12 30L47 20L36 38L42 54L23 45ZM108 30L73 20L84 38L78 54L97 45Z"/>
+<circle cx="60" cy="39" r="26" fill="#192335" stroke="#fdc275" stroke-width="4"/>
+<path fill="url(#patina)" d="M60 15L65 32L81 26L70 40L82 52L64 48L60 63L56 48L38 52L50 40L39 26L55 32Z"/>
+<path fill="#e1fff6" d="M60 20L64 32L58 35ZM43 49L52 39L57 43ZM67 39L76 30L70 40Z"/>
+<circle cx="60" cy="40" r="7" fill="#ffb053" stroke="#652f23" stroke-width="3"/>
+<path fill="#ffeabb" d="M8 21L39 14L17 22L20 31ZM82 13L111 21L99 21Z"/>
+</svg>

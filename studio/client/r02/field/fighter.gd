@@ -44,7 +44,8 @@ var _intent: Intent
 var _threat := ""
 var _charge := 0.0
 var _crossing_water := false
-var _terrace := false
+var _cast_floor := false
+var _scene_id := -1
 var _landing := 0.0
 var _light := -1.0
 var _shadow := Vector2.ZERO
@@ -193,12 +194,13 @@ func warn(targeted: bool) -> void:
 
 
 func illuminate(light: float, scene_id := 1) -> void:
-	if _light == light and _crossing_water == (scene_id == 7) and _terrace == (scene_id == 1):
+	if _light == light and _scene_id == scene_id:
 		return
 	_light = light
-	_terrace = scene_id == 1
+	_scene_id = scene_id
+	_cast_floor = scene_id in [1, 8, 9]
 	if _hero:
-		_model.tailored = _terrace
+		_model.tailored = _cast_floor
 	_crossing_water = scene_id == 7
 	var evening := 1.0 - absf(light - 1.0)
 	var night := maxf(0.0, light - 1.0)
@@ -209,7 +211,10 @@ func illuminate(light: float, scene_id := 1) -> void:
 		moon = Color(1.12, 0.90, 0.76)
 	elif scene_id == 2:
 		tone = Color(0.95, 1.09, 0.96).lerp(Color(0.83, 1.06, 1.12), evening)
-	elif _crossing_water:
+	elif scene_id == 9:
+		tone = Color(1.12, 0.96, 0.86).lerp(Color(1.19, 0.83, 0.65), evening)
+		moon = Color(1.14, 0.86, 0.81)
+	elif _crossing_water or scene_id == 8:
 		tone = Color(0.85, 1.08, 1.06).lerp(Color(1.13, 0.94, 0.77), evening)
 		moon = Color(0.75, 0.96, 1.18)
 	_model.modulate = tone.lerp(moon, night)
@@ -385,7 +390,7 @@ func _draw_ground() -> void:
 	var height := 117.0 * float(_model.scale.x) / Knight.SIZE if _hero else (_radius * 1.28 if _armored else _radius * 0.54)
 	var end := _shadow * height * _grounded
 	var radius := _radius * (0.72 if _hero else 0.89)
-	for i in (0 if _terrace else 4):
+	for i in (0 if _cast_floor else 4):
 		var weight := (1.0 - i * 0.19) * _grounded
 		draw_set_transform(end * (0.33 + 0.04 * i), end.angle(), Vector2(1.0, 0.38))
 		draw_circle(Vector2.ZERO, (radius + end.length() * 0.36) * (1.0 - i * 0.11),
@@ -518,7 +523,7 @@ func _draw_traits(bar: Rect2) -> void:
 	var pin := bar.position + Vector2(-14, 3)
 	if _compact:
 		Company.stamp(self, pin - Vector2(21, 0), emblem, 10.0)
-		if _targeted and _crossing_water:
+		if _targeted and _scene_id in [7, 8, 9]:
 			var at := pin - Vector2(21, 0)
 			var start := -PI * 0.48 if slot < 2 else PI * 0.52
 			draw_arc(at, 10.4, start, start + PI * 0.96, 15,

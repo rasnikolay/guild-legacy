@@ -16,12 +16,12 @@ func place(scene_id: int, room: int) -> void:
 	_scene = scene_id
 	_room = room
 	visible = scene_id >= 3
-	if scene_id == 7:
+	if scene_id in [7, 8, 9]:
 		queue_redraw()
 
 
 func seek(seconds: float, crossing: bool, passage: float) -> void:
-	if _scene == 7 and not crossing:
+	if _scene in [7, 8, 9] and not crossing:
 		seconds = floorf(seconds * 30.0) / 30.0
 		if _time == seconds and not _crossing and _passage == passage:
 			return
@@ -59,6 +59,9 @@ func _room_detail(number: int, offset: float) -> void:
 			_court(t, weight, number)
 		7:
 			_current(t, weight, number)
+		8, 9:
+			for side in 2:
+				_works(t + 0.6 * side, weight, side, number)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -201,3 +204,37 @@ func _current(t: float, weight: float, number: int) -> void:
 				Vector2(218, 497), Vector2(234, 553), 0.18 + i * 0.17)
 		draw_circle(knot, 7, Color(DARK, weight))
 		draw_arc(knot, 5, 0, TAU, 12, Color(BRASS, weight), 2, true)
+
+
+func _works(t: float, opacity: float, side: int, number: int) -> void:
+	if opacity <= 0.0:
+		return
+	var sign_x := 1.0 if side == 0 else -1.0
+	var center := Vector2(123 if side == 0 else 1157, 252)
+	if _scene == 8:
+		for i in 8:
+			var axis := Vector2.from_angle(0.52 * t * sign_x + TAU * i / 8.0)
+			var tip := center + axis * 73
+			var fin := axis.orthogonal() * 11.0
+			draw_line(center, tip, Color(DARK, opacity), 12, true)
+			draw_line(center, tip, Color(BRASS, opacity), 5, true)
+			draw_line(tip - fin, tip + fin, Color("#9bddd2", opacity), 4, true)
+		draw_circle(center, 20, Color(DARK, opacity))
+		draw_arc(center, 15, 0, TAU, 22, Color(BRASS, opacity), 6, true)
+		for i in 8:
+			var age := fposmod(t * 0.8 + i * 0.618, 1.0)
+			var drop := center + Vector2((-79 + i * 3) * sign_x, 83 + 91 * age * age)
+			draw_line(drop, drop + Vector2(-sign_x * 2, 4 + 8 * age),
+					Color(0.74, 1, 0.94, opacity * sin(PI * age)), 2, true)
+	else:
+		var flicker := 0.67 + 0.11 * sin(3.1 * t) + 0.13 * sin(5.3 * t)
+		draw_texture_rect(LIGHT, Rect2(center - Vector2(110, 82), Vector2(220, 236)),
+				false, Color(1, 0.44, 0.1, flicker * opacity))
+		for i in 13:
+			var age := fposmod(t * (0.32 + 0.032 * (i % 5)) + i * 0.37, 1.0)
+			var spark := center + Vector2((i * 8 - 52) * sign_x + 7 * sin(i + age * 5), 84 - 124 * age)
+			draw_line(spark, spark + Vector2(2, 5), Color(1, 0.89, 0.53, opacity * sin(PI * age)), 2, true)
+	for i in number:
+		var stud := center + Vector2((76 - 5 * i) * sign_x, 124 + i * 26)
+		draw_circle(stud, 7, Color(DARK, opacity))
+		draw_circle(stud, 4, Color(BRASS, opacity))

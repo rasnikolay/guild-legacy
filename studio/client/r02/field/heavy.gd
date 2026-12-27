@@ -1,5 +1,6 @@
 extends "res://actors/c/actor.gd"
 
+const LOCK := preload("res://r02/field/beast/lock.svg")
 const BOSS := preload("res://r02/field/beast/boss.svg")
 const Mantle := preload("res://r02/field/mantle.gd")
 var habitat := 0
@@ -62,6 +63,10 @@ func _detail(texture: Texture2D, at: Vector2, size: Vector2, angle: float = 0.0)
 	if texture == BASE:
 		Mantle.paint(self, habitat, at, (_forward * PLANE).rotated(angle), _spread, _fold, true)
 	super._detail(texture, at, size, angle)
+	if texture == COVER and habitat in [8, 9]:
+		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))
+		draw_texture_rect(LOCK, Rect2(-24, -16, 48, 32), false)
+		draw_set_transform(Vector2.ZERO)
 	if texture == COVER and habitat == 1:
 		# This ridge belongs to the removable shield, never the exposed torso.
 		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))

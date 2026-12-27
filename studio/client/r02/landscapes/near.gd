@@ -67,6 +67,7 @@ func _draw() -> void:
 				5: _grass(t)
 				6: _silk(t)
 				7: _willow(t)
+				8, 9: _tassels(t)
 			draw_set_transform(Vector2.ZERO)
 	if _hard:
 		_standard()
@@ -265,3 +266,17 @@ func _willow(t: float) -> void:
 			var rib := point.lerp(leaf, 0.67) + Vector2(7, -4)
 			draw_colored_polygon(PackedVector2Array([point, rib, leaf, rib - Vector2(13, 0)]), shade)
 			draw_line(point, rib, rim, 2, true)
+
+
+func _tassels(t: float) -> void:
+	var dye := Color("#4c9588") if _scene == 8 else Color("#bc4e2f")
+	for i in 3:
+		var root := Vector2(14 + i * 22, 72)
+		var pin := root + Vector2(5 * sin(t * 1.43 + i), 120 - 26 * i)
+		var tail := pin + Vector2(13 * sin(t * 1.43 + i - 0.4), 62 - i * 7)
+		draw_line(root, pin, Color(DARK, _opacity), 6, true)
+		draw_line(root, pin, Color(RIM, _opacity), 2, true)
+		draw_colored_polygon(PackedVector2Array([pin - Vector2(7, 0), pin + Vector2(7, 0),
+				tail + Vector2(13, 0), tail - Vector2(0, 10), tail - Vector2(12, 0)]), Color(dye, _opacity))
+		draw_line(pin, tail - Vector2(0, 12), Color(RIM, _opacity), 2, true)
+		draw_arc(pin, 7, 0, TAU, 12, Color(BRONZE, _opacity), 4, true)

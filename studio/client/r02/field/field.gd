@@ -89,7 +89,7 @@ func _ready() -> void:
 
 
 func _cast_figures() -> void:
-	if _route_id == 1:
+	if _route_id in [1, 8, 9]:
 		for figure: Fighter in _actors.get_children():
 			figure.cast_on(_actors)
 		for hit: Contact in _contacts.get_children():
@@ -99,7 +99,7 @@ func _cast_figures() -> void:
 func _route(view: Dictionary) -> int:
 	var run: Dictionary = view.get("run", {})
 	var id := int(view.get("scene_id", run.get("scene_id", view.get("route_id", 0))))
-	return id if id in [1, 2, 3, 4, 5, 6, 7] else 0
+	return id if id in [1, 2, 3, 4, 5, 6, 7, 8, 9] else 0
 
 
 func stop() -> void:
@@ -364,8 +364,9 @@ func _scenery(tick: int, passage_opacity := 0.0) -> void:
 	var light := minf(2.0, float(_room - 1) - smoothstep(0.1, 0.9, travel))
 	if _near.visible:
 		_near.seek(seconds, light, passage_opacity)
-	if _route_id == 1:
+	if _route_id in [1, 8, 9]:
 		_actors.queue_redraw()
+	if _route_id == 1:
 		_edge.position.x = 8.0 * sin(TAU * travel)
 		# Keep the rear rank clear of the lower ledge while the camera eases.
 		_edge.modulate.a = 1.0 - (1.0 if _hero.slot >= 0 else 0.76) * passage_opacity
@@ -506,13 +507,13 @@ func _action(event: Dictionary) -> void:
 					continue
 				if prior.victim_id == int(event.victim_id):
 					return
-				if _route_id == 1 and not care and prior.tick == int(event.tick):
+				if _route_id in [1, 8, 9] and not care and prior.tick == int(event.tick):
 					prior.fan = true
 					fan = true
 			motion.struck = true
 			var hit := Contact.new()
 			hit.configure(event, motion.aim, _roster[actor].assault)
-			hit.layered = _route_id == 1 and not care
+			hit.layered = _route_id in [1, 8, 9] and not care
 			hit.fan = fan
 			hit.slot = _roster[actor].slot
 			hit.massive = _roster[actor].is_heavy()
@@ -588,7 +589,7 @@ func _render(selected: int) -> void:
 			if not motion.threat.is_empty():
 				var victim := _roster[motion.aim]
 				actor.signal_intent(motion.threat, phase, victim.emblem if victim.slot >= 0 else -1,
-						motion.late, not motion.struck, victim.slot if _route_id == 7 else -1)
+						motion.late, not motion.struck, victim.slot if _route_id in [7, 8, 9] else -1)
 			actor.advance(motion.destination, phase, not motion.struck, motion.attack)
 		elif actor.down:
 			actor.idle(actor.fall_tick if age == 0.0 else _tick)
@@ -617,7 +618,7 @@ func _mark(actor: int, victim: int) -> Vector2:
 		# Distinct points on a shared target, including two heroes using
 		# the same skill and five enemies aiming at the front fighter.
 		var source := _roster[actor]
-		if _route_id == 1:
+		if _route_id in [1, 8, 9]:
 			if source.slot >= 0:
 				return point + FACETS[source.slot]
 			if _targets.size() >= 3:
@@ -627,7 +628,8 @@ func _mark(actor: int, victim: int) -> Vector2:
 						2 if source.home.y < 350 else (4 if source.home.y > 430 else 3))
 				return point + FACETS[lane]
 		var spread := clampf((source.home.y - 399.0) / 155.0, -1.0, 1.0)
-		var paired := (_route_id == 6 and _room == 1) or (_route_id == 7 and _room == 2)
+		var paired := ((_route_id in [6, 9] and _room == 1)
+				or (_route_id in [7, 8, 9] and _room == 2))
 		if paired and _targets.has(actor):
 			# Separate contact points even if both strokes arrive at once.
 			point.y += -15.0 if source.home.y < HERO_MARK.y else 15.0

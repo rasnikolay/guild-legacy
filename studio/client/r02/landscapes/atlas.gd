@@ -10,6 +10,8 @@ const FLOORS := {
 	5: preload("res://r02/landscapes/scar.svg"),
 	6: preload("res://r02/landscapes/court.svg"),
 	7: preload("res://r02/landscapes/ford.svg"),
+	8: preload("res://r02/landscapes/race.svg"),
+	9: preload("res://r02/landscapes/kiln.svg"),
 }
 const CROPS := {
 	3: Rect2(0, 68, 756, 328),
@@ -17,6 +19,8 @@ const CROPS := {
 	5: Rect2(0, 22, 756, 328),
 	6: Rect2(0, 107, 756, 328),
 	7: Rect2(0, 84, 756, 328),
+	8: Rect2(0, 112, 756, 328),
+	9: Rect2(0, 125, 756, 328),
 }
 
 
@@ -36,4 +40,11 @@ static func location(location_id: int) -> Texture2D:
 		11: return preview(5)
 		12: return preview(6)
 		13: return preview(7)
+		14:
+			# Shared towers before the player selects a bank.
+			var bridge := AtlasTexture.new()
+			bridge.atlas = FLOORS[8]
+			bridge.region = Rect2(266, 0, 756, 328)
+			bridge.filter_clip = true
+			return bridge
 	return null
