@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="100" viewBox="0 0 424 100">
+  <defs>
+    <linearGradient id="brass" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fff5c9"/>
+      <stop offset=".42" stop-color="#efc781"/>
+      <stop offset="1" stop-color="#9f6637"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(212 49)">
+    <path fill="#9a763e" d="M-210 0l152-1v2zM210 0L58-1v2z"/>
+    <path fill="#edc783" d="M-68 0l8-3 8 3-8 3zM68 0l-8-3-8 3 8 3z"/>
+    <circle r="35" stroke="#755338" stroke-width="1.5" fill="#122027"/>
+    <circle r="31" stroke="#be9356" fill="none"/>
+    <path stroke="#dbaf65" stroke-width="1.5" fill="none"
+          d="M-49 0L-9-24M49 0L9-24M-49 0L-6 28M49 0L6 28"/>
+    <path fill="url(#brass)" d="M-48-10L-8-3V4L-39-5ZM48-10L8-3V4L39-5Z
+      M-34 0L-8 8V13L-26 5ZM34 0L8 8V13L26 5Z
+      M-20 10L-8 17V21ZM20 10L8 17V21Z"/>
+    <path fill="#0b141a" stroke="#f1ca80" stroke-width="1.5"
+          d="M0-45L6-22V10L0 21L-6 10V-22Z"/>
+    <path fill="#fff1ba" d="M0-40V16L-4 9V-21Z"/>
+    <path fill="#be8448" d="M0-40V16L4 9V-21Z"/>
+    <path fill="url(#brass)" d="M-19 18L0 11L19 18L15 20L2 17V35L5 39L0 48L-5 39L-2 35V17L-15 20Z"/>
+    <path fill="#fff4c4" d="M-5 15L0 9L5 15L0 21Z"/>
+  </g>
+</svg>

@@ -1,0 +1,371 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://features/saves/saves.gd" id="1_saves"]
+
+[sub_resource type="SystemFont" id="Title"]
+font_names = PackedStringArray("Georgia", "Cambria", "Times New Roman")
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+content_margin_left = 26.0
+content_margin_top = 24.0
+content_margin_right = 26.0
+content_margin_bottom = 24.0
+bg_color = Color(0.098, 0.1569, 0.1922, 1)
+border_width_left = 1
+border_width_top = 2
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.4431, 0.3882, 0.2824, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="Button"]
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1373, 0.2118, 0.251, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.3255, 0.4, 0.4196, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="Hover"]
+bg_color = Color(0.1961, 0.2863, 0.3255, 1)
+border_width_left = 2
+border_color = Color(0.9294, 0.8039, 0.5686, 1)
+
+[sub_resource type="StyleBoxFlat" id="Selected"]
+bg_color = Color(0.2863, 0.2588, 0.2157, 1)
+border_width_left = 4
+border_color = Color(0.9294, 0.7765, 0.5333, 1)
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.8745, 0.651, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="Primary"]
+content_margin_left = 20.0
+content_margin_top = 10.0
+content_margin_right = 20.0
+content_margin_bottom = 10.0
+bg_color = Color(0.8392, 0.6863, 0.4471, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="Highlight"]
+bg_color = Color(0.9608, 0.8275, 0.6, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="Theme" id="Saves"]
+default_font_size = 17
+PanelContainer/styles/panel = SubResource("Panel")
+Button/colors/font_color = Color(0.902, 0.9216, 0.9176, 1)
+Button/colors/font_focus_color = Color(1, 0.9529, 0.8588, 1)
+Button/colors/font_disabled_color = Color(0.651, 0.7098, 0.7255, 1)
+Button/colors/font_pressed_color = Color(1, 0.902, 0.7294, 1)
+Button/colors/font_hover_pressed_color = Color(1, 0.902, 0.7294, 1)
+Button/styles/normal = SubResource("Button")
+Button/styles/focus = SubResource("Focus")
+Button/styles/hover = SubResource("Hover")
+Button/styles/pressed = SubResource("Selected")
+Button/styles/hover_pressed = SubResource("Selected")
+Button/styles/disabled = SubResource("Button")
+Brass/base_type = &"Button"
+Brass/colors/font_color = Color(0.1294, 0.1216, 0.102, 1)
+Brass/colors/font_focus_color = Color(0.1294, 0.1216, 0.102, 1)
+Brass/colors/font_hover_color = Color(0.1294, 0.1216, 0.102, 1)
+Brass/styles/normal = SubResource("Primary")
+Brass/styles/hover = SubResource("Highlight")
+Label/colors/font_color = Color(0.9098, 0.8941, 0.851, 1)
+Caption/base_type = &"Label"
+Caption/colors/font_color = Color(0.8902, 0.749, 0.5176, 1)
+Caption/font_sizes/font_size = 15
+Note/base_type = &"Label"
+Note/colors/font_color = Color(0.7216, 0.7882, 0.8039, 1)
+
+[node name="Saves" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = SubResource("Saves")
+script = ExtResource("1_saves")
+
+[node name="Page" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 72.0
+offset_top = 42.0
+offset_right = -72.0
+offset_bottom = -42.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 24
+
+[node name="Header" type="HBoxContainer" parent="Page"]
+custom_minimum_size = Vector2(0, 76)
+layout_mode = 2
+
+[node name="Seal" type="Control" parent="Page/Header"]
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Title" type="VBoxContainer" parent="Page/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="Section" type="Label" parent="Page/Header/Title"]
+layout_mode = 2
+theme_type_variation = &"Caption"
+text = "НАСТРОЙКИ"
+
+[node name="Name" type="Label" parent="Page/Header/Title"]
+layout_mode = 2
+theme_override_fonts/font = SubResource("Title")
+theme_override_font_sizes/font_size = 42
+text = "Сохранения"
+
+[node name="Back" type="Button" parent="Page/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(158, 46)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Назад     Esc"
+
+[node name="Body" type="HBoxContainer" parent="Page"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 24
+
+[node name="Catalog" type="PanelContainer" parent="Page/Body"]
+custom_minimum_size = Vector2(444, 0)
+layout_mode = 2
+
+[node name="List" type="VBoxContainer" parent="Page/Body/Catalog"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Bar" type="HBoxContainer" parent="Page/Body/Catalog/List"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Page/Body/Catalog/List/Bar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = SubResource("Title")
+theme_override_font_sizes/font_size = 27
+text = "Кампании"
+
+[node name="Count" type="Label" parent="Page/Body/Catalog/List/Bar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Caption"
+theme_override_font_sizes/font_size = 19
+
+[node name="NoSlots" type="Label" parent="Page/Body/Catalog/List"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"Note"
+text = "Здесь появятся ваши кампании."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Scroll" type="ScrollContainer" parent="Page/Body/Catalog/List"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+follow_focus = true
+horizontal_scroll_mode = 0
+
+[node name="Rows" type="VBoxContainer" parent="Page/Body/Catalog/List/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Import" type="Button" parent="Page/Body/Catalog/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "Импортировать…"
+
+[node name="Sheet" type="PanelContainer" parent="Page/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Content" type="VBoxContainer" parent="Page/Body/Sheet"]
+layout_mode = 2
+theme_override_constants/separation = 22
+
+[node name="Empty" type="VBoxContainer" parent="Page/Body/Sheet/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="Title" type="Label" parent="Page/Body/Sheet/Content/Empty"]
+layout_mode = 2
+theme_override_fonts/font = SubResource("Title")
+theme_override_font_sizes/font_size = 34
+text = "Нет доступных кампаний"
+horizontal_alignment = 1
+
+[node name="Advice" type="Label" parent="Page/Body/Sheet/Content/Empty"]
+layout_mode = 2
+theme_type_variation = &"Note"
+text = "Чтобы продолжить игру с другого компьютера,\nвыберите файл .glsave и проверьте данные\nперед созданием отдельной копии."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Details" type="VBoxContainer" parent="Page/Body/Sheet/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 15
+
+[node name="Heading" type="Label" parent="Page/Body/Sheet/Content/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Caption"
+horizontal_alignment = 1
+
+[node name="Summary" type="VBoxContainer" parent="Page/Body/Sheet/Content/Details"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Guild" type="Label" parent="Page/Body/Sheet/Content/Details/Summary"]
+unique_name_in_owner = true
+auto_translate_mode = 2
+layout_mode = 2
+mouse_filter = 1
+theme_override_fonts/font = SubResource("Title")
+theme_override_font_sizes/font_size = 38
+horizontal_alignment = 1
+text_overrun_behavior = 3
+clip_text = true
+max_lines_visible = 1
+
+[node name="Mark" type="Label" parent="Page/Body/Sheet/Content/Details/Summary"]
+unique_name_in_owner = true
+auto_translate_mode = 2
+layout_mode = 2
+mouse_filter = 1
+theme_type_variation = &"Note"
+theme_override_font_sizes/font_size = 19
+horizontal_alignment = 1
+text_overrun_behavior = 3
+clip_text = true
+max_lines_visible = 1
+
+[node name="Stats" type="Label" parent="Page/Body/Sheet/Content/Details/Summary"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Caption"
+theme_override_font_sizes/font_size = 19
+horizontal_alignment = 1
+clip_text = true
+
+[node name="Hint" type="Label" parent="Page/Body/Sheet/Content/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"Note"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="LocalActions" type="HBoxContainer" parent="Page/Body/Sheet/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Backup" type="Button" parent="Page/Body/Sheet/Content/LocalActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Посмотреть предыдущее состояние кампании, если есть резерв"
+text = "Проверить резерв"
+
+[node name="Export" type="Button" parent="Page/Body/Sheet/Content/LocalActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Экспортировать…"
+
+[node name="Open" type="Button" parent="Page/Body/Sheet/Content/LocalActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Brass"
+
+[node name="PreviewActions" type="HBoxContainer" parent="Page/Body/Sheet/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Cancel" type="Button" parent="Page/Body/Sheet/Content/PreviewActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_next = NodePath("../Confirm")
+focus_previous = NodePath("../Confirm")
+text = "Отмена     Esc"
+
+[node name="Confirm" type="Button" parent="Page/Body/Sheet/Content/PreviewActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_next = NodePath("../Cancel")
+focus_previous = NodePath("../Cancel")
+theme_type_variation = &"Brass"
+text = "Создать отдельную копию"
+
+[node name="Error" type="Label" parent="Page"]
+unique_name_in_owner = true
+visible = false
+auto_translate_mode = 2
+layout_mode = 2
+mouse_filter = 1
+theme_override_colors/font_color = Color(1, 0.6941, 0.5725, 1)
+horizontal_alignment = 1
+text_overrun_behavior = 3
+autowrap_mode = 3
+max_lines_visible = 2

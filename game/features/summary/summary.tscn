@@ -1,0 +1,340 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/summary/summary.gd" id="1_summary"]
+[ext_resource type="Texture2D" path="res://features/summary/coin.svg" id="2_coin"]
+[ext_resource type="Texture2D" path="res://features/summary/star.svg" id="3_star"]
+[ext_resource type="Texture2D" path="res://features/summary/blade.svg" id="4_blade"]
+
+[sub_resource type="SystemFont" id="Serif"]
+font_names = PackedStringArray("Georgia", "Cambria", "Times New Roman")
+
+[sub_resource type="StyleBoxFlat" id="Frame"]
+content_margin_left = 32.0
+content_margin_top = 18.0
+content_margin_right = 32.0
+content_margin_bottom = 30.0
+bg_color = Color(0.051, 0.09, 0.118, 0.985)
+border_width_left = 1
+border_width_top = 2
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.686, 0.537, 0.333, 1)
+corner_radius_top_left = 12
+corner_radius_bottom_right = 12
+shadow_color = Color(0, 0.01, 0.025, 0.78)
+shadow_size = 24
+shadow_offset = Vector2(0, 8)
+
+[sub_resource type="StyleBoxFlat" id="Inset"]
+content_margin_left = 12.0
+content_margin_top = 10.0
+content_margin_right = 12.0
+content_margin_bottom = 10.0
+bg_color = Color(0.095, 0.154, 0.184, 1)
+border_width_top = 1
+border_width_bottom = 1
+border_color = Color(0.267, 0.35, 0.372, 1)
+
+[sub_resource type="StyleBoxFlat" id="Steel"]
+bg_color = Color(0.133, 0.196, 0.235, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.373, 0.443, 0.467, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="SteelHover"]
+bg_color = Color(0.196, 0.271, 0.302, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.89, 0.757, 0.529, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="Brass"]
+bg_color = Color(0.894, 0.71, 0.42, 1)
+border_width_bottom = 3
+border_color = Color(0.616, 0.424, 0.212, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="BrassHover"]
+bg_color = Color(0.98, 0.816, 0.529, 1)
+border_width_bottom = 3
+border_color = Color(0.78, 0.549, 0.267, 1)
+corner_radius_top_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="Pressed"]
+bg_color = Color(0.21, 0.16, 0.12, 1)
+border_width_top = 2
+border_color = Color(0.8, 0.598, 0.34, 1)
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.93, 0.77, 1)
+expand_margin_left = 4.0
+expand_margin_top = 4.0
+expand_margin_right = 4.0
+expand_margin_bottom = 4.0
+
+[sub_resource type="Theme" id="SummaryTheme"]
+default_font_size = 18
+Label/colors/font_color = Color(1, 1, 1, 1)
+Caption/base_type = &"Label"
+Caption/colors/font_color = Color(0.725, 0.796, 0.82, 1)
+Caption/font_sizes/font_size = 16
+TimeValue/base_type = &"Label"
+TimeValue/colors/font_color = Color(0.974, 0.937, 0.85, 1)
+TimeValue/font_sizes/font_size = 24
+Button/colors/font_color = Color(0.94, 0.92, 0.879, 1)
+Button/colors/font_focus_color = Color(1, 0.949, 0.824, 1)
+Button/colors/font_hover_color = Color(1, 0.949, 0.824, 1)
+Button/colors/font_pressed_color = Color(1, 0.949, 0.824, 1)
+Button/styles/normal = SubResource("Steel")
+Button/styles/hover = SubResource("SteelHover")
+Button/styles/pressed = SubResource("Pressed")
+Button/styles/focus = SubResource("Focus")
+Primary/base_type = &"Button"
+Primary/colors/font_color = Color(0.149, 0.106, 0.067, 1)
+Primary/colors/font_focus_color = Color(0.149, 0.106, 0.067, 1)
+Primary/colors/font_hover_color = Color(0.149, 0.106, 0.067, 1)
+Primary/styles/normal = SubResource("Brass")
+Primary/styles/hover = SubResource("BrassHover")
+
+[node name="Summary" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+mouse_force_pass_scroll_events = false
+theme = SubResource("SummaryTheme")
+script = ExtResource("1_summary")
+
+[node name="Shade" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.008, 0.025, 0.044, 0.64)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Frame" type="PanelContainer" parent="Center"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("Frame")
+
+[node name="Rows" type="VBoxContainer" parent="Center/Frame"]
+custom_minimum_size = Vector2(540, 0)
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Header" type="VBoxContainer" parent="Center/Frame/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="Emblem" type="TextureRect" parent="Center/Frame/Rows/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Center/Frame/Rows/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_fonts/font = SubResource("Serif")
+theme_override_font_sizes/font_size = 46
+horizontal_alignment = 1
+
+[node name="Time" type="HBoxContainer" parent="Center/Frame/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="CurrentColumn" type="VBoxContainer" parent="Center/Frame/Rows/Time"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Caption" type="Label" parent="Center/Frame/Rows/Time/CurrentColumn"]
+layout_mode = 2
+theme_type_variation = &"Caption"
+text = "Время вылазки"
+horizontal_alignment = 1
+
+[node name="Elapsed" type="Label" parent="Center/Frame/Rows/Time/CurrentColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TimeValue"
+theme_override_colors/font_color = Color(1, 0.851, 0.584, 1)
+horizontal_alignment = 1
+
+[node name="PreviousColumn" type="VBoxContainer" parent="Center/Frame/Rows/Time"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Caption" type="Label" parent="Center/Frame/Rows/Time/PreviousColumn"]
+layout_mode = 2
+theme_type_variation = &"Caption"
+text = "В прошлый раз"
+horizontal_alignment = 1
+
+[node name="Previous" type="Label" parent="Center/Frame/Rows/Time/PreviousColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TimeValue"
+horizontal_alignment = 1
+
+[node name="DifferenceColumn" type="VBoxContainer" parent="Center/Frame/Rows/Time"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Caption" type="Label" parent="Center/Frame/Rows/Time/DifferenceColumn"]
+layout_mode = 2
+theme_type_variation = &"Caption"
+text = "Разница"
+horizontal_alignment = 1
+
+[node name="Difference" type="Label" parent="Center/Frame/Rows/Time/DifferenceColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TimeValue"
+horizontal_alignment = 1
+
+[node name="Amounts" type="HBoxContainer" parent="Center/Frame/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 44
+alignment = 1
+
+[node name="Coins" type="HBoxContainer" parent="Center/Frame/Rows/Amounts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="Coin" type="TextureRect" parent="Center/Frame/Rows/Amounts/Coins"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("2_coin")
+stretch_mode = 3
+
+[node name="Gold" type="Label" parent="Center/Frame/Rows/Amounts/Coins"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.838, 0.553, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="ExperienceAmount" type="HBoxContainer" parent="Center/Frame/Rows/Amounts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="Star" type="TextureRect" parent="Center/Frame/Rows/Amounts/ExperienceAmount"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("3_star")
+stretch_mode = 3
+
+[node name="Experience" type="Label" parent="Center/Frame/Rows/Amounts/ExperienceAmount"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.604, 0.886, 0.875, 1)
+theme_override_font_sizes/font_size = 20
+
+[node name="Weapon" type="PanelContainer" parent="Center/Frame/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/panel = SubResource("Inset")
+
+[node name="Details" type="HBoxContainer" parent="Center/Frame/Rows/Weapon"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Blade" type="TextureRect" parent="Center/Frame/Rows/Weapon/Details"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("4_blade")
+stretch_mode = 3
+
+[node name="Description" type="VBoxContainer" parent="Center/Frame/Rows/Weapon/Details"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+
+[node name="WeaponName" type="Label" parent="Center/Frame/Rows/Weapon/Details/Description"]
+unique_name_in_owner = true
+auto_translate_mode = 2
+layout_mode = 2
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.98, 0.948, 0.854, 1)
+theme_override_fonts/font = SubResource("Serif")
+theme_override_font_sizes/font_size = 24
+text_overrun_behavior = 3
+clip_text = true
+max_lines_visible = 1
+
+[node name="Damage" type="Label" parent="Center/Frame/Rows/Weapon/Details/Description"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.84, 0.86, 1)
+
+[node name="Change" type="VBoxContainer" parent="Center/Frame/Rows/Weapon/Details"]
+layout_mode = 2
+tooltip_text = "По сравнению с надетым оружием"
+alignment = 1
+
+[node name="Caption" type="Label" parent="Center/Frame/Rows/Weapon/Details/Change"]
+layout_mode = 2
+theme_type_variation = &"Caption"
+text = "Разница в уроне"
+horizontal_alignment = 1
+
+[node name="Delta" type="Label" parent="Center/Frame/Rows/Weapon/Details/Change"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 23
+horizontal_alignment = 1
+
+[node name="Actions" type="HBoxContainer" parent="Center/Frame/Rows"]
+layout_mode = 2
+theme_override_constants/separation = 15
+
+[node name="Home" type="Button" parent="Center/Frame/Rows/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "В гильдию"
+tooltip_text = "Вернуться в гильдию (Esc)"
+
+[node name="Retry" type="Button" parent="Center/Frame/Rows/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Ещё раз"
+
+[node name="Equipment" type="Button" parent="Center/Frame/Rows/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Primary"
+text = "Снаряжение"

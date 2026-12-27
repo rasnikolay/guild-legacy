@@ -1,6 +1,13 @@
 extends Node
 
-# Entry point for the technical build. Gameplay starts in a separate scene at R01.
+var profile_root := ""
+var start_muted := false
+var _home
+var _route
+var _ambience
+var _muted := false
+
+
 func _ready() -> void:
 	if not ClassDB.class_exists(&"GuildRuntime"):
 		push_error("Missing native library. Run tools/engine.py prepare.")
@@ -11,12 +18,55 @@ func _ready() -> void:
 		await _verify_foundation()
 		return
 
-	var label := Label.new()
-	label.text = "Наследие гильдии\nТехническая сборка · Godot + Rust"
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	add_child(label)
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_home = preload("res://features/home/home.tscn").instantiate()
+	_ambience = preload("res://features/ambience/ambience.gd").new()
+	add_child(_ambience)
+	_set_muted(start_muted)
+	_ambience.set_place("home")
+	if not profile_root.is_empty():
+		_home.profile_root = profile_root
+	_home.battle_requested.connect(_enter_route)
+	_home.equipment_changed.connect(_ambience.equipped)
+	_home.get_node("%Mute").toggled.connect(_set_muted)
+	add_child(_home)
+	get_tree().auto_accept_quit = false
+	get_tree().root.close_requested.connect(_close, CONNECT_ONE_SHOT)
+
+
+func _close() -> void:
+	# Даём аудиопотоку завершить воспроизведение до выгрузки ресурсов.
+	_ambience.set_muted(true)
+	_home.process_mode = Node.PROCESS_MODE_DISABLED
+	if _route != null:
+		_route.queue_free()
+	await get_tree().create_timer(0.12, true, false, true).timeout
+	get_tree().quit()
+
+
+func _set_muted(value: bool) -> void:
+	_muted = value
+	_ambience.set_muted(value)
+	_home.get_node("%Mute").set_pressed_no_signal(value)
+
+
+func _enter_route(profiles, state: Dictionary) -> void:
+	if _route != null:
+		return
+	_home.hide()
+	_route = preload("res://features/battle/route.gd").new()
+	_route.returned.connect(_return_home, CONNECT_ONE_SHOT)
+	add_child(_route)
+	_ambience.set_place("dungeon")
+	_route.connect_audio(_ambience, _muted, _set_muted)
+	_route.begin(profiles, state)
+
+
+func _return_home(state: Dictionary, gear: bool, error: String) -> void:
+	_route.queue_free()
+	_route = null
+	_ambience.set_paused(false)
+	_ambience.set_place("home")
+	_home.resume_after_battle(state, gear, error)
 
 
 func _verify_foundation() -> void:

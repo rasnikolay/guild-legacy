@@ -1,0 +1,61 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/battle/battle.gd" id="1_run"]
+[ext_resource type="PackedScene" path="res://features/dungeon/dungeon.tscn" id="2_ground"]
+[ext_resource type="PackedScene" path="res://features/actors/hero.tscn" id="3_hero"]
+[ext_resource type="PackedScene" path="res://features/actors/spider.tscn" id="4_enemy"]
+[ext_resource type="PackedScene" path="res://features/combat_hud/combat_hud.tscn" id="5_hud"]
+[ext_resource type="Script" path="res://features/battle/stage.gd" id="6_stage"]
+[ext_resource type="Script" path="res://features/impact/impact.gd" id="7_impact"]
+[ext_resource type="Theme" path="res://features/combat_hud/hud.tres" id="8_theme"]
+[ext_resource type="PackedScene" path="res://features/sound_toggle/sound_toggle.tscn" id="9_mute"]
+
+[node name="Battle" type="Node"]
+script = ExtResource("1_run")
+
+[node name="PreviousDungeon" parent="." instance=ExtResource("2_ground")]
+visible = false
+
+[node name="Dungeon" parent="." instance=ExtResource("2_ground")]
+
+[node name="Stage" type="Node2D" parent="."]
+script = ExtResource("6_stage")
+
+[node name="Actors" type="Node2D" parent="Stage"]
+y_sort_enabled = true
+
+[node name="Hero" parent="Stage/Actors" instance=ExtResource("3_hero")]
+scale = Vector2(1.9, 1.9)
+
+[node name="First" parent="Stage/Actors" instance=ExtResource("4_enemy")]
+scale = Vector2(1.82, 1.82)
+
+[node name="Second" parent="Stage/Actors" instance=ExtResource("4_enemy")]
+scale = Vector2(1.82, 1.82)
+
+[node name="Impact" type="Node2D" parent="Stage"]
+script = ExtResource("7_impact")
+
+[node name="Interface" type="CanvasLayer" parent="."]
+
+[node name="HUD" parent="Interface" instance=ExtResource("5_hud")]
+
+[node name="Back" type="Button" parent="Interface"]
+offset_left = 22.0
+offset_top = 96.0
+offset_right = 200.0
+offset_bottom = 140.0
+theme = ExtResource("8_theme")
+text = "‹   В гильдию"
+tooltip_text = "Вернуться и сохранить точку входа во встречу (Esc)"
+
+[node name="Mute" parent="Interface" instance=ExtResource("9_mute")]
+layout_mode = 3
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -216.0
+offset_top = 96.0
+offset_right = -24.0
+offset_bottom = 140.0
+grow_horizontal = 0
