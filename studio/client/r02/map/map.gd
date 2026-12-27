@@ -49,6 +49,8 @@ var _closing := false
 var _message := ""
 var _retrying := false
 var _retry_reason := ""
+var _retry_original := []
+var _retry_route := Vector2i(-1, -1)
 var _changed_goal := false
 
 
@@ -184,6 +186,8 @@ func selection() -> Vector2i:
 func discard() -> void:
 	_intent = {}
 	_retry_reason = ""
+	_retry_original = []
+	_retry_route = Vector2i(-1, -1)
 	_changed_goal = false
 	_repeat.hide()
 	_modes.get_popup().hide()
@@ -225,6 +229,8 @@ func present(view: Dictionary) -> void:
 		selected = Vector2i(int(repeat_view.route_id), int(repeat_view.difficulty))
 		if not view.has("retry_slots") and repeat_view.slots.size() == 5:
 			view.retry_slots = repeat_view.slots.duplicate()
+		_retry_original = repeat_view.slots.duplicate()
+		_retry_route = selected
 		_retry_reason = repeat_view.reason
 	var scroll := _details.scroll_vertical
 	_editing = -1
@@ -317,7 +323,7 @@ func present(view: Dictionary) -> void:
 func _retry_message(route: Dictionary) -> String:
 	if not _party.retry_problem.is_empty():
 		return _party.retry_problem
-	if not _retry_reason.is_empty():
+	if not _retry_reason.is_empty() and Navigator.pair(route) == _retry_route and _party.slots == _retry_original:
 		return _retry_reason
 	return "Текущее снаряжение · цель защищена" if _goal_index(route) >= 0 else "Текущее снаряжение · без цели"
 
