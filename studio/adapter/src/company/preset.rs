@@ -217,6 +217,11 @@ fn describe(s: &State, id: HeroId) -> Result<String, String> {
         ),
         None => "Обычный режим",
     };
+    let mode = if super::pairs::ENABLED {
+        format!("{mode} · {}", super::pairs::title(pair.effective_pair(s)?))
+    } else {
+        mode.to_owned()
+    };
     Ok(format!(
         "Атака {} · здоровье {}\n{}\n{} · {}",
         stats.attack(),

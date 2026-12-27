@@ -95,6 +95,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         "property": property,
         "effective_trait": workshop::trait_key(item),
         "sharpen": offer(Action::Sharpen),
+        "pairs_enabled":crate::company::pairs::ENABLED,"pairs":crate::company::pairs::view(s,hero,prefix).ok()?,
         "specializations":crate::company::specialties::view(s,hero,prefix).unwrap_or_else(||json!([])),
         "salvage": offer(Action::Salvage),
     }))

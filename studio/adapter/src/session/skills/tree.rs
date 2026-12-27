@@ -56,7 +56,7 @@ fn salvage_source(s: &State) -> Option<Value> {
     )
 }
 
-fn route_source(s: &State, missing: Amount) -> Option<Value> {
+fn route_source(s: &State, missing: Amount, approach: bool) -> Option<Value> {
     let busy = s.training_busy();
     let offer = atlas_data::variants()
         .filter_map(|v| {
@@ -71,7 +71,16 @@ fn route_source(s: &State, missing: Amount) -> Option<Value> {
             .ok()?;
             (!o.key.is_empty()).then_some(o)
         })
+        .filter(|o| {
+            !approach
+                || matches!(o.variant.route, 0 | 1 | 4 | 7 | 8 | 9)
+                    && o.variant.difficulty == 0
+                    && o.wins == 0
+        })
         .min_by_key(|o| {
+            if approach {
+                return (0, std::cmp::Reverse(u16::from(o.variant.route)));
+            }
             // При нехватке только металла предпочитаем наибольший шанс обычной вещи.
             let gray = if missing.gold == 0 {
                 o.loot
@@ -128,6 +137,9 @@ impl Sources {
             return json!({"kind":"node","id":node.id(),"text":format!("Сначала откройте «{title}».")});
         }
         let missing = p.missing();
+        if !p.requires().wins_any.is_empty() && !p.ready() {
+            return route_source(s,missing,true).unwrap_or_else(||json!({"kind":"none","text":"Сначала завершите доступный путь к месту исследования."}));
+        }
         if missing.gold == 0
             && missing.metal > 0
             && let Some(source) = self.salvage.get_or_init(|| salvage_source(s))
@@ -135,7 +147,7 @@ impl Sources {
             return source.clone();
         }
         if missing != Amount::default() || p.requires().first_win && s.treasury.wins() == 0 {
-            return route_source(s,missing).unwrap_or_else(||{
+            return route_source(s,missing,false).unwrap_or_else(||{
                 json!({"kind":"none","text":"Нет доступного маршрута. Завершите текущую вылазку."})
             });
         }
@@ -181,7 +193,7 @@ impl Sources {
         Ok(
             json!({"id":id,"category":category,"title":title,"key":key,"selected":p.selected(),
             "condition":condition,"effect":effect,"reason":reason,"available":available,
-            "all_of":ids(req.all_of),"any_of":ids(req.any_of),"first_win":req.first_win,
+            "all_of":ids(req.all_of),"any_of":ids(req.any_of),"first_win":req.first_win,"wins_any":req.wins_any,
             "ready":p.ready(),"funded":p.funded(),"focusable":super::can_focus(s,id),
             "busy_reason":p.busy_reason().unwrap_or(""),
             "gold":cost.gold,"metal":cost.metal,"missing_gold":missing.gold,"missing_metal":missing.metal,
@@ -199,8 +211,7 @@ pub(super) fn focus(s: &State, hero: HeroId, id: &str, prefix: &str) -> Result<V
         .ok_or(STALE)?;
     let mut row = Sources::default().row(s, hero, prefix, entry)?;
     let st = node.status(s);
-    row["requires"] =
-        json!({"all_of":row["all_of"],"any_of":row["any_of"],"first_win":row["first_win"]});
+    row["requires"] = json!({"all_of":row["all_of"],"any_of":row["any_of"],"first_win":row["first_win"],"wins_any":row["wins_any"]});
     row["cost"] = amount(st.cost);
     row["have"] = amount(st.have);
     row["missing"] = amount(st.missing);
@@ -245,6 +256,27 @@ mod tests {
             .unwrap()
             .id
     }
+    #[test]
+    fn связки_должны_указывать_открытый_путь_до_выполнения_условия() {
+        let mut s = state();
+        s.treasury = Treasury::from_validated(Amount { gold: 24, metal: 3 }, 0);
+        let row = focus(&s, FOUNDER, "pair_study", "p").unwrap();
+        assert_eq!(row["requires"]["wins_any"], json!([[8, 0], [9, 0]]));
+        assert_eq!(row["source"]["route_id"], 0);
+        assert_eq!(row["funded"], false);
+        for route in [0, 1, 4, 7] {
+            let k = atlas_data::latest(route, 0).unwrap();
+            s.trails.history.wins.insert(k, 1);
+        }
+        let row = focus(&s, FOUNDER, "pair_study", "p").unwrap();
+        if atlas_data::APPROACHES_ENABLED {
+            assert_eq!(row["source"]["route_id"], 9);
+        } else {
+            assert_eq!(row["source"]["kind"], "none");
+        }
+        assert_eq!(row["key"], "");
+    }
+
     #[test]
     fn платные_строки_должны_совпасть_с_узлами_профиля() {
         let ids = ACTIONS

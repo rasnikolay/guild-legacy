@@ -173,6 +173,7 @@ impl Plan {
                 .find(|p| p.owner() == hero)
                 .ok_or(BAD)?;
             pair.effective(&draft)?;
+            pair.effective_pair(&draft)?;
         }
         locks.prepare(&roster, &draft.inventory, self.slots)?;
         let target = self

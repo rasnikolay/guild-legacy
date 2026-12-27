@@ -1,6 +1,6 @@
 //! Условия и цены повторно проверяются в кампании. Клиент возвращает только ключ.
 use super::{Page, STALE, Session};
-use crate::company::specialties;
+use crate::company::{pairs, specialties};
 use guild_systems::{
     campaign::{Command, State},
     ids::HeroId,
@@ -96,7 +96,7 @@ const ACTIONS: [(&str, &str, Action); 23] = [
 
 fn unavailable(action: Action) -> Option<&'static str> {
     match action {
-        Action::PairStudy => Some("Сохранение связок пока недоступно."),
+        Action::PairStudy if !pairs::ENABLED => Some("Сохранение связок пока недоступно."),
         Action::Study(_) if !specialties::ENABLED => Some(specialties::WAIT),
         Action::Infirmary | Action::Secondary(Secondary::Mend) | Action::Branch(Branch::Medic)
             if !crate::company::support::ENABLED =>
@@ -186,7 +186,7 @@ impl Session {
         let sources = tree::Sources::default();
         let actions = ACTIONS
             .into_iter()
-            .filter(|entry| entry.2 != Action::PairStudy)
+            .filter(|entry| pairs::ENABLED || entry.2 != Action::PairStudy)
             .map(|entry| sources.row(state, self.selected_hero, &self.prefix, entry))
             .collect::<Result<Vec<_>, _>>()?;
         let suggestion = suggested(state, self.selected_hero)?;
@@ -198,18 +198,36 @@ impl Session {
         };
         let [cover, sunder] = book.schools.uses(self.selected_hero).map(|n| n.to_string());
         let [watch, breach] = book.schools.nodes;
+        view["pairs"] = pairs::view(state, self.selected_hero, &self.prefix)?;
         view["skills"] = json!({"training":book.training,"guild_drill":book.guild_drill,
             "secondary":current.secondary.map(Action::Secondary).map(selected).unwrap_or(""),
             "passive":current.passive.map(Action::Passive).map(selected).unwrap_or(""),
             "branch":current.branch.map(Action::Branch).map(selected).unwrap_or(""),
             "watch":watch,"breach":breach,"rescue_study":book.studies[0],"finish_study":book.studies[1],"joint_study":book.studies[2],
-            "infirmary":book.support.infirmary,
+            "infirmary":book.support.infirmary,"pair_study":book.pair_study,
             "mastery":{"mend":book.support.healing(self.selected_hero).mastery.to_string(),"cover":cover,"sunder":sunder,"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace},
             "suggested_id":suggestion.get("id"),"actions":actions});
         Ok(())
     }
 
     pub(super) fn skill_preview(&mut self, key: String) -> Result<Value, String> {
+        if matches!(self.page, Page::Progress | Page::Forge)
+            && self.suffix(&key)?.starts_with("pair:")
+        {
+            self.skill_offer = None;
+            let (plan, title, effect) =
+                pairs::preview(&self.state, self.selected_hero, &self.prefix, &key)?;
+            let mut reply = if self.page == Page::Forge {
+                self.workshop(self.gear_focus.ok_or(STALE)?, None)?
+            } else {
+                self.development("")?
+            };
+            let key = format!("{}:pair_confirm", self.prefix);
+            reply["view"]["skill_offer"] =
+                json!({"key":key,"title":title,"effect":effect,"gold":0,"metal":0});
+            self.skill_offer = Some((key, plan));
+            return Ok(reply);
+        }
         if self.page == Page::Forge {
             self.skill_offer = None;
             let (plan, title, effect) =
@@ -266,7 +284,9 @@ impl Session {
             return Ok(reply);
         }
         self.commit(Command::Skill(Box::new(plan)))?;
-        self.development(if paid {
+        self.development(if key.ends_with(":pair_confirm") {
+            "Выбор сохранён. Примените набор для нового похода."
+        } else if paid {
             "Исследование завершено. Выберите умения героя."
         } else {
             "Выбор сохранён. Его можно записать в набор снаряжения."

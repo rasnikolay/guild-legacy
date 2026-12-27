@@ -1,0 +1,258 @@
+//! Только новый старт. При продолжении связку берут из боевой точки.
+use crate::arena;
+use guild_systems::{
+    campaign::State,
+    forge,
+    formation::Formation,
+    ids::HeroId,
+    loadouts::Preset,
+    skills::{Action, Pair, Plan},
+};
+use serde_json::{Value, json};
+pub const ENABLED: bool = false;
+const STALE: &str = "Откройте настройки связки заново.";
+const OPTIONS: [Option<Pair>; 3] = [None, Some(Pair::Guard), Some(Pair::Tempo)];
+const PRESETS: [Preset; 2] = [Preset::First, Preset::Second];
+
+pub fn choices(s: &State, formation: &Formation) -> Result<Vec<(HeroId, arena::Pair)>, String> {
+    let mut out = Vec::new();
+    for hero in formation.participants() {
+        let sets = s.loadouts.iter().find(|p| p.owner() == hero).ok_or(STALE)?;
+        if let Some(pair) = sets.effective_pair(s)? {
+            out.push((
+                hero,
+                match pair {
+                    Pair::Guard => arena::Pair::Guard,
+                    Pair::Tempo => arena::Pair::Tempo,
+                },
+            ));
+        }
+    }
+    Ok(out)
+}
+
+pub fn id(pair: Option<Pair>) -> &'static str {
+    match pair {
+        None => "none",
+        Some(Pair::Guard) => "guard",
+        Some(Pair::Tempo) => "tempo",
+    }
+}
+pub fn title(pair: Option<Pair>) -> &'static str {
+    match pair {
+        None => "Без связки",
+        Some(Pair::Guard) => "Защита",
+        Some(Pair::Tempo) => "Темп",
+    }
+}
+fn effect(pair: Option<Pair>) -> &'static str {
+    match pair {
+        None => "Без дополнительного эффекта.",
+        Some(Pair::Guard) => {
+            "Первый дошедший обход за зал наносит до 3 урона меньше после обычной защиты."
+        }
+        Some(Pair::Tempo) => {
+            "Кто первым сорвёт тяжёлый удар за зал, сократит текущее восстановление второго приёма максимум на 30 шагов. Не складывается с воодушевлением."
+        }
+    }
+}
+fn key(prefix: &str, hero: HeroId, p: Preset, c: Option<Pair>) -> String {
+    format!("{prefix}:pair:{}:{}:{}", hero.get(), p as usize, id(c))
+}
+pub fn view(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
+    if !ENABLED {
+        return Ok(json!([]));
+    }
+    rows(s, hero, prefix)
+}
+fn rows(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
+    let sets = s.loadouts.iter().find(|p| p.owner() == hero).ok_or(STALE)?;
+    let mut rows = Vec::new();
+    for p in PRESETS {
+        let old = sets.pair(p);
+        let mut choices = Vec::new();
+        let mut reason = "";
+        for c in OPTIONS {
+            let plan = Plan::new(s, &s.skills, hero, Action::ChoosePair(p, c))?;
+            let parts = c
+                .map(|x| x.parts(sets, p, &s.inventory))
+                .unwrap_or_default();
+            let needed = parts
+                .iter()
+                .flatten()
+                .filter(|item| item.level() == 0)
+                .count() as u64;
+            let base = forge::first_pair_cost();
+            let gold = base.gold / 2 * needed;
+            let metal = base.metal / 2 * needed;
+            let have = s.treasury.balance();
+            let condition = match c {
+                None => "Снимает связку без изменения вещей.",
+                Some(Pair::Guard) => "Нагрудник и обувь от +1.",
+                Some(Pair::Tempo) => "Клинок и перчатки от +1.",
+            };
+            let invalid = c.and_then(|x| x.check(sets, p, &s.inventory, &s.skills).err());
+            if plan.selected() {
+                reason = invalid.unwrap_or("");
+            }
+            let token = if plan.reason().is_none() && !prefix.is_empty() {
+                key(prefix, hero, p, c)
+            } else {
+                String::new()
+            };
+            choices.push(json!({
+                "id":id(c),"title":title(c),"key":token,"condition":condition,
+                "reason":invalid.or(plan.reason()).unwrap_or(""),"selected":plan.selected(),
+                "items":parts.map(|v|v.map(super::label)), "item_ids":parts.map(|v|v.map(|item|item.id().get().to_string())),
+                "sharpen":{"gold":gold,"metal":metal,"missing_gold":gold.saturating_sub(have.gold),"missing_metal":metal.saturating_sub(have.metal)},
+                "before":effect(old),"after":effect(c)
+            }));
+        }
+        rows.push(json!({"name":sets.get(p).name,"preset":p as usize,"selected":id(old),"choices":choices,"reason":reason,
+            "active":sets.pair_ids()[0]==p as u8+1 && sets.effective_pair(s)?.is_some()
+        }));
+    }
+    Ok(Value::Array(rows))
+}
+pub fn preview(
+    s: &State,
+    hero: HeroId,
+    prefix: &str,
+    token: &str,
+) -> Result<(Plan, String, String), String> {
+    if !ENABLED || prefix.is_empty() {
+        return Err(STALE.into());
+    }
+    review(s, hero, prefix, token)
+}
+fn review(
+    s: &State,
+    hero: HeroId,
+    prefix: &str,
+    token: &str,
+) -> Result<(Plan, String, String), String> {
+    let sets = s.loadouts.iter().find(|p| p.owner() == hero).ok_or(STALE)?;
+    for p in PRESETS {
+        for c in OPTIONS {
+            if key(prefix, hero, p, c) != token {
+                continue;
+            }
+            let plan = Plan::new(s, &s.skills, hero, Action::ChoosePair(p, c))?;
+            if let Some(reason) = plan.reason() {
+                return Err(reason.into());
+            }
+            let parts = c
+                .map(|pair| {
+                    pair.parts(sets, p, &s.inventory)
+                        .into_iter()
+                        .flatten()
+                        .map(super::label)
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                })
+                .unwrap_or_default();
+            return Ok((
+                plan,
+                format!("{} · {}", sets.get(p).name, title(c)),
+                format!(
+                    "Было · {}\nСтанет · {}\n{parts}\nПримените набор для нового похода.",
+                    effect(sets.pair(p)),
+                    effect(c)
+                ),
+            ));
+        }
+    }
+    Err(STALE.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guild_systems::{
+        campaign::FOUNDER,
+        formation::Roster,
+        grants::Key,
+        inventory::{ItemDef, ItemSpec, Quality},
+        loadouts::Loadout,
+    };
+    fn sample() -> State {
+        State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap()
+    }
+    fn formation() -> Formation {
+        Formation::restore(
+            [Some(FOUNDER), None, None, None, None],
+            Roster {
+                available: &[FOUNDER],
+                limit: 1,
+            },
+        )
+        .unwrap()
+    }
+    #[test]
+    fn прежняя_запись_не_должна_включать_эффект() {
+        let s = sample();
+        assert!(choices(&s, &formation()).unwrap().is_empty());
+        assert!(
+            rows(&s, FOUNDER, "x").unwrap()[0]["choices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|c| c["key"] == "")
+        );
+    }
+    #[test]
+    fn подтверждение_должно_требовать_свежий_ключ_и_обе_заточки() {
+        let mut s = sample();
+        s.skills.pair_study = true;
+        s.trails.history.wins.insert(
+            Key {
+                route: 9,
+                difficulty: 0,
+                version: 5,
+            },
+            1,
+        );
+        for def in [ItemDef::Chest, ItemDef::Boots] {
+            let id = s
+                .inventory
+                .issue(ItemSpec {
+                    def,
+                    quality: Quality::Blue,
+                    base: 5,
+                    property: None,
+                })
+                .unwrap()
+                .id;
+            s.inventory.equip(FOUNDER, id).unwrap();
+        }
+        let set = Loadout::capture("Щит", s.inventory.equipped(FOUNDER).unwrap());
+        s.loadouts[0]
+            .save(Preset::First, set, &s.inventory)
+            .unwrap();
+        let row = &rows(&s, FOUNDER, "old").unwrap()[0]["choices"][1];
+        assert_eq!(row["key"], "");
+        assert_eq!(row["sharpen"]["missing_metal"], 4);
+        assert_eq!(row["sharpen"]["missing_gold"], 6);
+        for item in Pair::Guard
+            .parts(&s.loadouts[0], Preset::First, &s.inventory)
+            .into_iter()
+            .flatten()
+        {
+            s.inventory.sharpen(item.id()).unwrap();
+        }
+        let row = &rows(&s, FOUNDER, "new").unwrap()[0]["choices"][1];
+        let token = row["key"].as_str().unwrap();
+        assert!(review(&s, FOUNDER, "old", token).is_err());
+        let before = s.clone();
+        let (p, _, _) = review(&s, FOUNDER, "new", token).unwrap();
+        assert_eq!(s, before);
+        p.apply(&mut s).unwrap();
+        assert!(p.apply(&mut s).is_err());
+        assert!(choices(&s, &formation()).unwrap().is_empty());
+        s.loadouts[0].activate(Preset::First);
+        assert_eq!(
+            choices(&s, &formation()).unwrap(),
+            vec![(FOUNDER, arena::Pair::Guard)]
+        );
+    }
+}

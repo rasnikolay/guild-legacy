@@ -1,6 +1,7 @@
 //! Карта получает стабильные ID и одноразовые ключи конкретного показа.
 //! Команды принимаются владельцем карты только с текущим префиксом.
 pub mod income;
+pub mod pairs;
 pub mod preset;
 pub mod specialties;
 pub mod support;
@@ -203,7 +204,7 @@ pub fn view(
                 String::new()
             };
             json!({"name":saved.name,"key":key,"reason":reason,
-                "specialization":specialties::title(pair,preset),
+                "specialization":specialties::title(pair,preset),"pair":pairs::id(pair.pair(preset)),
                 "items":set_items(inventory,saved),"skills":set_skills(saved),
                 "save_key":save_key,"save_reason":save_reason})
         });

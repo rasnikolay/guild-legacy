@@ -20,6 +20,7 @@ pub struct Requires {
     pub all_of: &'static [Research],
     pub any_of: &'static [Research],
     pub first_win: bool,
+    pub wins_any: &'static [(u8, u8)],
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -208,6 +209,11 @@ impl Action {
                 &[]
             },
             first_win: self == Self::Training,
+            wins_any: if self == Self::PairStudy {
+                &[(8, 0), (9, 0)]
+            } else {
+                &[]
+            },
         }
     }
 }
