@@ -121,7 +121,8 @@ impl Lane<'_> {
             .iter()
             .map(|a| a.contact - tick)
             .min()
-            .unwrap_or(WINDUP_TICKS);
+            .unwrap_or(WINDUP_TICKS)
+            .min(WINDUP_TICKS);
         Some(self.budget.at(self.budget.remaining.min(distance + 1)))
     }
 }

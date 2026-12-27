@@ -29,6 +29,9 @@ mod resolution;
 mod scenarios;
 pub mod scheduler;
 pub use scenarios::{SCENARIO_RULES, Scenario};
+mod tactics;
+pub use tactics::TACTICS_RULES;
+use tactics::{Intent, Threat};
 mod timeline;
 use timeline::{Action, Clock, HERO, Move};
 
@@ -91,6 +94,7 @@ struct Combat {
     next_id: u64,
     varied: bool,
     party: bool,
+    tactical: bool,
 }
 
 impl Arena {
@@ -148,6 +152,10 @@ impl Arena {
                 max_shield: shield,
             });
         }
+        let tactical = plan.rules_version == TACTICS_RULES;
+        if tactical {
+            targets.sort_unstable_by_key(|e| e.base.id);
+        }
         for hero in &mut heroes {
             hero.selected = hero.priority(&targets).ok_or("Нет живых целей.")?;
         }
@@ -174,6 +182,7 @@ impl Arena {
             next_id: 1,
             varied,
             party: plan.first_slot.is_some(),
+            tactical,
         };
         Ok(Self {
             preview: None,
@@ -202,10 +211,14 @@ impl Arena {
             .targets
             .iter()
             .map(|e| {
-                json!({
+                let mut target = json!({
                     "id": e.base.id, "hp": e.health.hp, "max_hp": e.base.hp - e.max_shield,
                     "shield": e.health.shield, "max_shield": e.max_shield,
-                })
+                });
+                if self.plan.rules_version == TACTICS_RULES {
+                    target["phase"] = e.phase().into();
+                }
+                target
             })
             .collect();
         let mastery = self.useful_actions().mastery();

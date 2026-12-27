@@ -57,8 +57,15 @@ impl Scenario {
         Ok(scenario)
     }
 
+    /// Явный выбор при создании следующего похода. Старые точки не обновляются.
+    #[must_use]
+    pub fn with_tactics(mut self) -> Self {
+        self.rules_version = TACTICS_RULES;
+        self
+    }
+
     fn validate(&self) -> Result<(), String> {
-        if self.rules_version != SCENARIO_RULES
+        if !matches!(self.rules_version, SCENARIO_RULES | TACTICS_RULES)
             || self.grant_version == 0
             || !matches!((self.battle_id, self.difficulty), (0..=5, 0) | (3 | 4, 1))
             || self.title.trim().is_empty()
@@ -155,7 +162,7 @@ impl Plan {
         scenario.validate()?;
         let mut plan = Self::with_party(scenario.base(), room, seed, formation, members)?;
         plan.route = scenario.route;
-        plan.rules_version = SCENARIO_RULES;
+        plan.rules_version = scenario.rules_version;
         plan.scenario = Some(scenario);
         Ok(plan)
     }
@@ -209,7 +216,7 @@ impl Plan {
     pub(super) fn varied(&self) -> bool {
         matches!(
             self.rules_version,
-            GROUP_RULES | BUILD_RULES | PARTY_RULES | SCENARIO_RULES
+            GROUP_RULES | BUILD_RULES | PARTY_RULES | SCENARIO_RULES | TACTICS_RULES
         )
     }
 }

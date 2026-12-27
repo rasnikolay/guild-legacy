@@ -1,6 +1,6 @@
 //! Один таймер на участника. Порядок в массиве определяет порядок контактов
 //! одного шага, но не право на удар: готовые контакты снимаются до урона.
-use super::{Value, WINDUP_TICKS, json};
+use super::{Intent, Value, WINDUP_TICKS, json};
 
 pub(super) const HERO: u32 = 0;
 
@@ -20,6 +20,7 @@ pub(super) struct Action {
     pub skill: Move,
     pub victims: Vec<u32>,
     pub contact: u64,
+    pub intent: Option<Intent>,
 }
 
 impl Action {
@@ -31,17 +32,28 @@ impl Action {
             Move::Sweep => "sweep",
             Move::BraceHit => "brace_hit",
         };
-        json!({
+        let mut event = json!({
             "kind":kind, "attack":attack, "action_id":self.id,
             "actor_id":self.actor, "victim_id":victim,
             "target_id":if self.skill == Move::Counter { self.actor } else { victim },
             "contact_tick":self.contact,
-        })
+        });
+        if let Some(intent) = self.intent {
+            event["threat"] = json!(intent.threat);
+            event["raw_damage"] = intent.damage.into();
+            event["phase"] = intent.phase.into();
+            event["start_tick"] = self.start_tick().into();
+        }
+        event
+    }
+
+    fn start_tick(&self) -> u64 {
+        self.contact - self.intent.map_or(WINDUP_TICKS, Intent::duration)
     }
 
     pub fn started(&self) -> Value {
         let mut event = self.windup("started");
-        event["tick"] = (self.contact - WINDUP_TICKS).into();
+        event["tick"] = self.start_tick().into();
         event
     }
 
@@ -82,13 +94,21 @@ impl Clock {
         self.pending.is_none() && tick >= self.ready
     }
 
-    pub fn start(&mut self, tick: u64, id: u64, skill: Move, victims: Vec<u32>) -> &Action {
+    pub fn start(
+        &mut self,
+        tick: u64,
+        id: u64,
+        skill: Move,
+        victims: Vec<u32>,
+        intent: Option<Intent>,
+    ) -> &Action {
         let action = Action {
             id,
             actor: self.actor,
             skill,
             victims,
-            contact: tick + WINDUP_TICKS,
+            contact: tick + intent.map_or(WINDUP_TICKS, Intent::duration),
+            intent,
         };
         self.pending.insert(action)
     }

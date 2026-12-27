@@ -589,3 +589,6 @@ mod scenario_tests;
 
 #[path = "scheduler_tests.rs"]
 mod scheduler_tests;
+
+#[path = "tactics_tests.rs"]
+mod tactics_tests;

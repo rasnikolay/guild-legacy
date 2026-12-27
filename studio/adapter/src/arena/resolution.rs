@@ -35,19 +35,43 @@ impl Snapshot {
 
 impl Combat {
     fn begin(&mut self, tick: u64, events: &mut Option<Vec<Value>>) {
-        for clock in &mut self.clocks {
+        // Противники объявляют угрозы до выбора ответа героев.
+        for i in 0..self.clocks.len() {
+            let clock = &self.clocks[i];
             if !clock.ready(tick) || !self.state.standing(clock.actor) {
                 continue;
             }
+            let mut intent = None;
             let (skill, victims) = if let Some(index) = self.state.hero_index(clock.actor) {
-                self.state.heroes[index].prepare(&self.state.targets, tick)
+                let hero = &mut self.state.heroes[index];
+                if self.tactical
+                    && let Some(target) = tactics::intercept(&self.clocks, tick)
+                    && hero.selected != target
+                {
+                    hero.selected = target;
+                    if let Some(out) = events {
+                        out.push(
+                            json!({"kind":"selected","target_id":target,"actor_id":hero.actor}),
+                        );
+                    }
+                }
+                hero.prepare(&self.state.targets, tick)
+            } else if self.tactical {
+                let foe = self
+                    .state
+                    .alive()
+                    .find(|f| f.base.id == clock.actor)
+                    .unwrap();
+                let decision = foe.intent(self.state.targets.len() == 1);
+                intent = Some(decision);
+                (Move::Counter, vec![decision.victim(&self.state.heroes)])
             } else {
                 (
                     Move::Counter,
                     vec![self.state.front().expect("встреча продолжается")],
                 )
             };
-            let action = clock.start(tick, self.next_id, skill, victims);
+            let action = self.clocks[i].start(tick, self.next_id, skill, victims, intent);
             if let Some(out) = events {
                 out.push(action.windup("started"));
             }
@@ -69,14 +93,24 @@ impl Combat {
             if action.skill == Move::Counter {
                 let victim = action.victims[0];
                 let index = self.state.hero_index(victim).expect("зафиксированная цель");
-                let damage = self
-                    .state
-                    .targets
-                    .iter()
-                    .find(|f| f.base.id == action.actor)
-                    .unwrap()
-                    .base
-                    .damage;
+                let damage = action
+                    .intent
+                    .map(|intent| intent.damage)
+                    .unwrap_or_else(|| {
+                        self.state
+                            .targets
+                            .iter()
+                            .find(|f| f.base.id == action.actor)
+                            .unwrap()
+                            .base
+                            .damage
+                    });
+                if action
+                    .intent
+                    .is_some_and(|intent| intent.threat == Threat::Heavy)
+                {
+                    guards[index] = true;
+                }
                 let mut event = events
                     .as_ref()
                     .map(|_| action.event("contact", victim))
@@ -153,8 +187,10 @@ impl Combat {
                 let index = self.state.hero_index(action.actor)?;
                 let h = &self.state.heroes[index];
                 (action.victims.contains(&clock.actor)
-                    && (action.skill == Move::Power || h.hero.hp <= h.hero_max / 2))
-                    .then_some(index)
+                    && (action.skill == Move::Power
+                        || h.hero.hp <= h.hero_max / 2
+                        || pending.intent.is_some_and(|i| i.threat == Threat::Heavy)))
+                .then_some((index, action))
             });
             let reason = if !self.state.standing(clock.actor) {
                 "death"
@@ -162,7 +198,7 @@ impl Combat {
                 "finished"
             } else if !pending.victims.iter().any(|id| self.state.standing(*id)) {
                 "target_unavailable"
-            } else if let Some(index) = interrupter {
+            } else if let Some((index, _)) = interrupter {
                 self.state.heroes[index].interrupted += 1;
                 "stagger"
             } else {
@@ -173,6 +209,13 @@ impl Combat {
             {
                 let mut event = action.windup("interrupted");
                 event["reason"] = reason.into();
+                if self.tactical
+                    && reason == "stagger"
+                    && let Some((_, source)) = interrupter
+                {
+                    event["by_actor_id"] = source.actor.into();
+                    event["by_action_id"] = source.id.into();
+                }
                 out.push(event);
             }
         }
