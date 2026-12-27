@@ -363,6 +363,7 @@ mod tests {
         state.treasury = Treasury::from_validated(Amount { gold: 5, metal: 2 }, 1);
         state.progress = PersonalProgress::restore(EXPERIENCE, None).unwrap();
         state.trails.history = state.legacy_history().unwrap();
+        state.trails.loss = crate::grants::CURRENT.latest(0, 0);
         state.sort_history = crate::sorting::History::new(2);
         state
     }

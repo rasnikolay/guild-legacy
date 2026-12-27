@@ -341,3 +341,31 @@ fn надевание_со_склада_не_должно_передавать_�
     );
     assert_eq!(inventory, before);
 }
+
+#[test]
+fn поход_одного_спутника_должен_оставить_доступным_бонус_другого() {
+    use crate::growth::PersonalChoice;
+    let (mut roster, mut inventory, mut pairs) = trio();
+    let (both, _) = Locks::default()
+        .prepare(&roster, &inventory, slots([2, 3, 0, 0, 0]))
+        .unwrap();
+    roster.gain_experience(&both, 400).unwrap();
+    let (party, items) = Locks::default()
+        .prepare(&roster, &inventory, slots([2, 0, 0, 0, 0]))
+        .unwrap();
+    let locks = Locks::collect(&roster, &inventory, [(&party, items.as_slice())]).unwrap();
+    let choose = |n| Change::Choose(id(n), PersonalChoice::Health);
+    assert!(
+        choose(2)
+            .apply(&mut roster, &mut inventory, &mut pairs, &locks)
+            .is_err()
+    );
+    choose(3)
+        .apply(&mut roster, &mut inventory, &mut pairs, &locks)
+        .unwrap();
+    assert_eq!(roster.hero(id(2)).unwrap().progress.choice(), None);
+    assert_eq!(
+        roster.hero(id(3)).unwrap().progress.choice(),
+        Some(PersonalChoice::Health)
+    );
+}
