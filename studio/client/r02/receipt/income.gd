@@ -63,14 +63,21 @@ func present(view: Dictionary, active: bool) -> void:
 	var income: Variant = view.get("income")
 	var reason: String = view.get("stop_reason", "")
 	var seconds: String = view.get("away_seconds", "0")
-	visible = income is Dictionary or not reason.is_empty() or int(seconds) > 0
+	var last: String = view.get("last_away_seconds", "0")
+	var units := int(view.get("last_away_units", "0"))
+	visible = income is Dictionary or not reason.is_empty() or int(seconds) > 0 or units > 0 or int(last) > 0
 	if not visible:
 		return
 	var lines := PackedStringArray()
 	if not reason.is_empty():
 		lines.append(reason)
+	if units > 0 or int(last) > 0:
+		var elapsed := duration(last)
+		if units % 240 != 0:
+			elapsed += " + %d/240 с" % (units % 240)
+		lines.append("Последний перерыв · " + elapsed)
 	if int(seconds) > 0:
-		lines.append("Учтено за перерыв · " + duration(seconds))
+		lines.append("Все перерывы серии · " + duration(seconds))
 	_people.text = ""
 	returns.hide()
 	if income is Dictionary:

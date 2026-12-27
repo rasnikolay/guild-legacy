@@ -42,6 +42,24 @@ func _check() -> void:
 		push_error("С новым циклом того же назначения должна появиться непросмотренная сводка")
 		quit(1)
 		return
+	var early := row.duplicate(true)
+	early.income.cycles = "0"
+	early.stop_reason = ""
+	early.away_seconds = "0"
+	early.last_away_seconds = "0"
+	early.last_away_units = "120"
+	reports.update_rows([], [early])
+	if not reports.has_rows():
+		push_error("Короткий перерыв должен быть виден до первой победы")
+		quit(1)
+		return
+	row.last_away_seconds = "3"
+	row.last_away_units = "720"
+	receipt.present(row, "", "2", true)
+	if not summary._totals.text.contains("Последний перерыв · 0 ч 00 мин 03 с") or not summary._totals.text.contains("Все перерывы серии · 8 ч"):
+		push_error("Сводка должна различать последний перерыв и сумму серии")
+		quit(1)
+		return
 	var bag := Bag.new()
 	root.add_child(bag)
 	bag.open_recent(summary.recent)

@@ -39,7 +39,8 @@ func _clear() -> void:
 
 static func _stamp(row: Dictionary) -> String:
 	var cycles := str(row.income.cycles) if row.get("income") is Dictionary else "0"
-	return "%s/%s/%s" % [cycles, "итог" if row.has("won") else "в пути", row.get("stop_reason", "")]
+	return "%s/%s/%s/%s/%s" % [cycles, "итог" if row.has("won") else "в пути", row.get("stop_reason", ""),
+		row.get("away_seconds", "0"), row.get("last_away_units", "0")]
 
 
 func mark(id: String, data: Dictionary = {}) -> void:
@@ -55,9 +56,9 @@ func mark(id: String, data: Dictionary = {}) -> void:
 func update_rows(rows: Array, runs: Array = []) -> String:
 	_rows = rows.duplicate()
 	for run in runs:
-		if not run.get("income") is Dictionary and str(run.get("stop_reason", "")).is_empty():
-			continue
-		if run.get("income") is Dictionary and run.income.cycles == "0" and str(run.get("stop_reason", "")).is_empty():
+		var earned: bool = run.get("income") is Dictionary and run.income.cycles != "0"
+		var elapsed := int(run.get("last_away_units", "0")) > 0 or int(run.get("away_seconds", "0")) > 0
+		if not earned and not elapsed and str(run.get("stop_reason", "")).is_empty():
 			continue
 		if not _rows.any(func(row: Dictionary): return row.id == run.id):
 			_rows.append(run)

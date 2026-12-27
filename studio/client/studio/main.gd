@@ -341,7 +341,7 @@ func _read_report(id: String) -> void:
 func _show_report() -> void:
 	# Пока поход не закончен, сводка доступна в снимке двора без команды выдачи.
 	for run in snapshot.get("runs", []):
-		if run.id == _report_id and (run.get("income") is Dictionary or not str(run.get("stop_reason", "")).is_empty()):
+		if run.id == _report_id:
 			_show_page("receipt", {"home":snapshot, "view":run, "running":true})
 			return
 	_send({"op":"report", "run_id":_report_id})
