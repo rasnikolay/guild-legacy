@@ -2,7 +2,7 @@ extends Node2D
 
 const Fighter := preload("res://r02/field/fighter.gd")
 const BOUNDS := Rect2(0, 80, 1280, 540)
-const WINDUP := 16.0
+const Contact := preload("res://r02/field/contact.gd")
 const RECOVERY := 14.0
 const HERO_MARK := Vector2(508, 410)
 const SOLO := Vector2(772, 386)
@@ -19,20 +19,38 @@ const APPROACH_TICKS := 3 * STEP_TICKS
 @onready var _passage = $Frame/Stage/Dungeon/Passage
 @onready var _backdrop = $Frame/Stage/Backdrop
 @onready var _actors: Node2D = $Frame/Stage/Actors
-@onready var _impact = $Frame/Stage/Impact
-@onready var _flash = $Frame/Stage/GuardFlash
+@onready var _contacts: Node2D = $Frame/Stage/Contacts
 
+
+class Motion:
+	var id: int
+	var aim: int
+	var victims: Array[int] = []
+	var start: int
+	var due: int
+	var strong: bool
+	var struck := false
+	var destination := Vector2.INF
+
+	func _init(event: Dictionary) -> void:
+		id = int(event.action_id)
+		aim = int(event.victim_id)
+		for victim in event.get("victim_ids", [aim]):
+			victims.append(int(victim))
+		start = int(event.tick)
+		due = int(event.get("contact_tick", event.tick))
+		strong = event.attack == "power_strike"
+
+
+var _motions: Dictionary[int, Motion] = {}
+var _roster: Dictionary[int, Fighter] = {}
 var _hero: Fighter
 var _targets: Dictionary[int, Fighter] = {}
 var _finished := false
-var _attacker: Fighter
-var _victim: Fighter
-var _strong := false
-var _start := -1
-var _contact := -1
 var _room := 0
 var _route_id := 0
 var _tick := 0
+var _last_snapshot := -1
 var _scenery_origin := 0
 var _arrival: Dictionary = {}
 var _departing: Array[Fighter] = []
@@ -61,13 +79,13 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 
 func _prepare_room(room: int, targets: Array) -> void:
 	_targets.clear()
-	_attacker = null
-	_victim = null
-	_strong = false
-	_start = -1
-	_contact = -1
-	_impact.hide()
-	_flash.hide()
+	_roster.clear()
+	_roster[0] = _hero
+	_motions.clear()
+	_last_snapshot = -1
+	for hit in _contacts.get_children():
+		_contacts.remove_child(hit)
+		hit.queue_free()
 	_room = room
 	if _route_id == 0:
 		_details.set_room(room)
@@ -79,6 +97,7 @@ func _prepare_room(room: int, targets: Array) -> void:
 		var fighter := Fighter.new()
 		fighter.opponent(at, HERO_MARK, int(target.max_shield) > 0, targets.size() == 1)
 		_targets[int(target.id)] = fighter
+		_roster[int(target.id)] = fighter
 		_actors.add_child(fighter)
 
 
@@ -206,6 +225,10 @@ func present(view: Dictionary) -> void:
 			_arrival = view.duplicate(true)
 			_target_status(_arrival.targets, int(_arrival.selected), 0)
 		return
+	# Redelivering the same snapshot on pause must not advance a drawn peak.
+	if _last_snapshot == int(view.tick) and view.get("events", []).is_empty():
+		return
+	_last_snapshot = int(view.tick)
 	# The snapshot counts completed steps. Events index those steps from zero.
 	_tick = maxi(0, int(view.tick) - 1)
 	_finished = bool(view.finished)
@@ -214,9 +237,9 @@ func present(view: Dictionary) -> void:
 	_hero.status(int(view.hero_hp), int(view.hero_max), 0, 0, false, _tick)
 	_target_status(view.targets, selected, _tick)
 	for event: Dictionary in view.get("events", []):
-		if event.kind == "started" or event.kind == "contact":
+		if event.kind in ["started", "contact", "interrupted"]:
 			_action(event)
-	_render(_tick, selected)
+	_render(selected)
 
 
 func _target_status(targets: Array, selected: int, tick: int) -> void:
@@ -227,47 +250,115 @@ func _target_status(targets: Array, selected: int, tick: int) -> void:
 
 
 func _action(event: Dictionary) -> void:
-	var enemy: Fighter = _targets[int(event.target_id)]
-	var counter: bool = event.attack == "counter"
-	_attacker = enemy if counter else _hero
-	_victim = _hero if counter else enemy
-	_hero.facing = -enemy.facing
-	_strong = event.attack == "power_strike"
-	if event.kind == "started":
-		_start = int(event.tick)
+	# Ignore incomplete visual events without dropping the remaining packet.
+	if event.kind == "started" and typeof(event.get("contact_tick")) not in [TYPE_INT, TYPE_FLOAT]:
 		return
+	for key in ["actor_id", "victim_id", "action_id"]:
+		if typeof(event.get(key)) not in [TYPE_INT, TYPE_FLOAT]:
+			return
+	var actor := int(event.actor_id)
+	if not _roster.has(actor) or not _roster.has(int(event.victim_id)):
+		return
+	if (actor == 0) == (int(event.victim_id) == 0):
+		return
+	var motion: Motion = _motions.get(actor)
+	match event.kind:
+		"started":
+			_motions[actor] = Motion.new(event)
+		"interrupted":
+			if motion != null and motion.id == int(event.action_id):
+				_motions.erase(actor)
+		"contact":
+			if motion == null or motion.id != int(event.action_id):
+				# A view can start at the moment of impact.
+				motion = Motion.new(event)
+				_motions[actor] = motion
+			for prior: Contact in _contacts.get_children():
+				if prior.action_id == motion.id and prior.victim_id == int(event.victim_id):
+					return
+			motion.struck = true
+			var hit := Contact.new()
+			hit.configure(event)
+			_contacts.add_child(hit)
+			var victim := _roster[hit.victim_id]
+			if victim.down and int(event.get("hp", 0)) == 0 and victim.fall_tick < 0:
+				victim.fall_tick = hit.tick
 
-	_contact = int(event.tick)
-	if _victim.down:
-		_victim.fall_tick = _contact
-	var damage := int(event.get("damage", 0))
-	var loss := int(event.get("shield_loss", 0))
-	_impact.visible = damage > 0 or loss == 0
-	if _impact.visible:
-		_impact.position = _victim.impact_point()
-		_impact.play(event.attack, damage, _attacker.facing)
-	_flash.visible = loss > 0
-	if _flash.visible:
-		_flash.position = _victim.impact_point()
-		_flash.play(loss, int(event.get("shield", 0)) == 0)
 
+func _render(selected: int) -> void:
+	var incoming: Dictionary[int, Contact] = {}
+	var pending: Dictionary[int, int] = {}
+	for hit: Contact in _contacts.get_children():
+		if hit.shown and _tick - hit.tick >= Contact.END:
+			_contacts.remove_child(hit)
+			hit.queue_free()
+			continue
+		if not hit.shown:
+			pending[hit.actor_id] = hit.action_id
+		incoming[hit.victim_id] = hit
 
-func _render(tick: int, selected: int) -> void:
-	var age := tick - _contact
-	if _contact >= 0:
-		if _impact.visible:
-			_impact.seek(age)
-		if _flash.visible:
-			_flash.seek(age)
-	var preparing := _start > _contact
-	var striking := _contact >= 0 and age < RECOVERY
-	if not preparing and not striking and _targets.has(selected):
+	for id: int in _motions.keys():
+		var motion := _motions[id]
+		var peak: bool = pending.get(id, -1) == motion.id
+		if not peak and (_roster[id].down or (motion.struck and _tick - motion.due >= RECOVERY)):
+			_motions.erase(id)
+	if _motions.has(0):
+		_hero.facing = -_targets[_motions[0].aim].facing
+	elif _targets.has(selected):
 		_hero.facing = -_targets[selected].facing
-	for actor: Fighter in _actors.get_children():
-		if actor == _attacker and (preparing or striking):
-			var phase := (tick - _start) / WINDUP if preparing else age / RECOVERY
-			actor.advance(_victim.impact_point() - actor.reach(), phase, preparing, _strong)
-		elif actor == _victim and striking and not actor.down:
-			actor.react(age / RECOVERY, _strong)
+
+	for id: int in _roster:
+		var targeted := _motions.has(0) and not _motions[0].struck and id in _motions[0].victims
+		_roster[id].warn(targeted)
+		var actor := _roster[id]
+		var hit: Contact = incoming.get(id)
+		var age := RECOVERY if hit == null else (float(_tick - hit.tick) if hit.shown else 0.0)
+		# A fighter can hit and be hit on the same step. Keep the attack
+		# silhouette and use a short colour response instead of replacing it.
+		actor.modulate = Color.WHITE.lerp(Color(1.45, 0.78, 0.62), 1.0 - smoothstep(0.0, 6.0, age))
+		if _motions.has(id):
+			var motion := _motions[id]
+			var peak: bool = pending.get(id, -1) == motion.id
+			var phase := (_tick - motion.start) / float(maxi(1, motion.due - motion.start))
+			if motion.struck:
+				phase = 0.0 if peak else (_tick - motion.due) / RECOVERY
+			if motion.destination == Vector2.INF:
+				motion.destination = _destination(id, motion.aim)
+			actor.advance(motion.destination, phase, not motion.struck, motion.strong)
+		elif actor.down:
+			actor.idle(actor.fall_tick if age == 0.0 else _tick)
+		elif age < RECOVERY:
+			actor.react(age / RECOVERY, hit.heavy)
 		else:
-			actor.idle(tick)
+			actor.idle(_tick)
+
+	for hit: Contact in _contacts.get_children():
+		var source := _roster[hit.actor_id]
+		var victim := _roster[hit.victim_id]
+		var mark := _mark(hit.actor_id, hit.victim_id) + (victim.position - victim.home)
+		var axis := mark - source.position
+		hit.place(source.position + source.reach(), mark, axis, _tick)
+
+
+func _mark(actor: int, victim: int) -> Vector2:
+	var point := _roster[victim].impact_point()
+	if victim == 0 and _targets.size() > 1:
+		# Separate hits on the upper and lower parts of the cuirass.
+		point.y += -13.0 if _roster[actor].home.y < HERO_MARK.y else 13.0
+	return point
+
+
+func _destination(id: int, aim: int) -> Vector2:
+	var actor := _roster[id]
+	var target := _roster[aim]
+	var destination := _mark(id, aim) - actor.reach()
+	if _motions.has(aim):
+		# Fix the lane at takeoff. Losing the other windup must not
+		# teleport a fighter midway through recovery.
+		var middle := (actor.home.x + target.home.x) * 0.5
+		if id == 0:
+			destination.x = minf(destination.x, middle - 42.0)
+		else:
+			destination.x = maxf(destination.x, middle + 42.0)
+			destination.y = lerpf(actor.home.y, destination.y, 0.45)
+	return destination

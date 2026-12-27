@@ -1,0 +1,75 @@
+extends Node2D
+
+# One node per (action_id, victim_id). Geometry freezes at the first drawn
+# contact, so another physics pulse cannot erase it or drag its sparks.
+const END := 15
+const ICE := Color("#97e2f2")
+const FIRE := Color("#ffb157")
+const STEEL := Color("#b5dfff")
+
+var action_id: int
+var actor_id: int
+var victim_id: int
+var tick: int
+var shown := false
+var heavy := false
+var guarded := false
+var broken := false
+var _age := 0
+var _tip: Vector2
+var _axis: Vector2
+
+
+func configure(event: Dictionary) -> void:
+	action_id = int(event.action_id)
+	actor_id = int(event.actor_id)
+	victim_id = int(event.victim_id)
+	tick = int(event.tick)
+	heavy = event.attack == "power_strike"
+	guarded = int(event.get("shield_loss", 0)) > 0 or int(event.get("blocked", 0)) > 0
+	broken = int(event.get("shield_loss", 0)) > 0 and int(event.get("shield", 0)) == 0
+
+
+func place(tip: Vector2, mark: Vector2, axis: Vector2, now: int) -> void:
+	if not shown:
+		position = mark
+		_tip = tip - mark
+		_axis = axis.normalized()
+	else:
+		_age = now - tick
+	queue_redraw()
+
+
+func _draw() -> void:
+	if not is_visible_in_tree():
+		return
+	shown = true
+	var tint := ICE if guarded else (FIRE if actor_id == 0 else STEEL)
+	var energy := 1.0 - smoothstep(0.0, 7.0, _age)
+	var side := _axis.orthogonal()
+	if energy > 0.0:
+		# A short arc follows the edge. For a sweep its branches terminate
+		# at the individual targets; a counter enters from its own lane.
+		var tail := _tip - _axis * (61.0 if heavy else 39.0) + side * 23.0
+		var bend := _tip.lerp(Vector2.ZERO, 0.5) - side * 14.0
+		var last := tail
+		for i in range(1, 13):
+			var t := i / 12.0
+			var point := tail.lerp(bend, t).lerp(bend.lerp(Vector2.ZERO, t), t)
+			draw_line(last, point, Color(tint, 0.55 * energy), (3.0 + 8.0 * t) * energy, true)
+			draw_line(last, point, Color(Color.WHITE, energy), 1.0 + 1.6 * t, true)
+			last = point
+		draw_circle(Vector2.ZERO, 7.0 * energy, Color(Color.WHITE, energy))
+		if guarded:
+			var a := (-_axis).angle()
+			var gap := 0.65 * (1.0 - energy) if broken else 0.0
+			for sign_y: float in [-1.0, 1.0]:
+				var center := a + sign_y * (0.53 + gap)
+				draw_arc(Vector2.ZERO, 36.0 - 13.0 * energy, center - 0.52, center + 0.52,
+						12, Color(ICE, energy), 3.0, true)
+	var life := _age / float(END)
+	for i in (9 if heavy else 5):
+		var ray := _axis.rotated(2.4 * i)
+		var drift := ray * (30.0 + 6.0 * i) + _axis * 18.0
+		var head := ray * 7.0 + drift * life + Vector2.DOWN * 34.0 * life * life
+		draw_line(head - drift * 0.15, head, Color(tint, 1.0 - life), 2.2, true)

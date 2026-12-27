@@ -3,8 +3,6 @@
 [ext_resource type="Script" path="res://r02/field/field.gd" id="1_field"]
 [ext_resource type="PackedScene" path="res://features/dungeon/dungeon.tscn" id="2_room"]
 [ext_resource type="Script" path="res://features/room_details/room_details.gd" id="3_details"]
-[ext_resource type="Script" path="res://features/impact/impact.gd" id="4_impact"]
-[ext_resource type="Script" path="res://r02/field/guard_flash.gd" id="5_flash"]
 [ext_resource type="Script" path="res://features/passage/passage.gd" id="6_passage"]
 [ext_resource type="Script" path="res://r02/landscapes/backdrop.gd" id="7_backdrop"]
 
@@ -44,8 +42,4 @@ script = ExtResource("7_backdrop")
 [node name="Actors" type="Node2D" parent="Frame/Stage"]
 y_sort_enabled = true
 
-[node name="Impact" type="Node2D" parent="Frame/Stage"]
-script = ExtResource("4_impact")
-
-[node name="GuardFlash" type="Node2D" parent="Frame/Stage"]
-script = ExtResource("5_flash")
+[node name="Contacts" type="Node2D" parent="Frame/Stage"]

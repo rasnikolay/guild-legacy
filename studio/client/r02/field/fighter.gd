@@ -29,6 +29,7 @@ var _radius: float
 var _health: float
 var _guard: float
 var _selected := false
+var _targeted := false
 var _charge := 0.0
 var _pulse := 0.0
 
@@ -82,6 +83,12 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 	_charge = 0.0
 	position = home
 	queue_redraw()
+
+
+func warn(targeted: bool) -> void:
+	if _targeted != targeted:
+		_targeted = targeted
+		queue_redraw()
 
 
 func idle(tick: int) -> void:
@@ -169,6 +176,10 @@ func _draw() -> void:
 		return
 	if _selected:
 		_draw_selection()
+	elif _targeted:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.66))
+		draw_arc(Vector2.ZERO, _radius, PI * 0.2, PI * 0.8, 24, GOLD, 2.5, true)
+		draw_set_transform(Vector2.ZERO)
 	if _charge > 0.0:
 		_draw_charge()
 	_draw_vitals()
