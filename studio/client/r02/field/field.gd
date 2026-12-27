@@ -48,6 +48,8 @@ class Motion:
 	var threat := ""
 	var late := false
 	var struck := false
+	var reserve := false
+	var redirected := -1
 	var destination := Vector2.INF
 
 	func _init(event: Dictionary) -> void:
@@ -61,6 +63,9 @@ class Motion:
 			late = event.get("phase") == "last_stand"
 		due = int(event.get("contact_tick", event.tick))
 		attack = event.attack
+		reserve = event.get("slot") == "reserve" and attack in ["sweep", "brace_hit"]
+		if attack == "sweep" and event.get("reaction") == "assault" and victims.size() == 2:
+			redirected = victims[1]
 
 
 var _motions: Dictionary[int, Motion] = {}
@@ -516,6 +521,9 @@ func _action(event: Dictionary) -> void:
 			var hit := Contact.new()
 			hit.configure(event, motion.aim, _roster[actor].assault)
 			hit.layered = not care and (_route_id in [1, 8, 9] or motion.attack in ["sweep", "brace_hit"])
+			hit.redirected = motion.redirected == hit.victim_id and event.get("reaction") == "assault"
+			if hit.guardian == hit.victim_id or not _members.has(hit.guardian):
+				hit.guardian = -1
 			hit.fan = fan
 			hit.slot = _roster[actor].slot
 			hit.massive = _roster[actor].is_heavy()
@@ -560,8 +568,9 @@ func _render(selected: int) -> void:
 		if not move.struck and move.attack != "mend":
 			for victim in move.victims:
 				warned[victim] = true
-				if move.attack in ["sweep", "brace_hit"] and _targets.has(victim):
-					_targets[victim].expect_cut(0 if attacker == 0 else attacker - 100, move.attack)
+				if move.attack in ["sweep", "brace_hit"] and _members.has(attacker) and _targets.has(victim):
+					_targets[victim].expect_cut(_members[attacker].emblem,
+							"assault" if move.redirected == victim else move.attack)
 	for id: int in _members:
 		var member := _members[id]
 		var aim := member.chosen if member.slot >= 0 else selected
@@ -587,6 +596,8 @@ func _render(selected: int) -> void:
 			var phase := (_tick - motion.start) / float(maxi(1, motion.due - motion.start))
 			if motion.struck:
 				phase = 0.0 if peak else (_tick - motion.due) / RECOVERY
+			actor.using_reserve = motion.reserve and (not motion.struck or peak)
+			actor.using_reaction = motion.redirected >= 0 and not motion.struck
 			if motion.attack == "mend":
 				if not motion.struck:
 					_members[motion.aim].prepare_aid(actor.emblem)
@@ -613,6 +624,13 @@ func _render(selected: int) -> void:
 			# Unlike a spark on the floor, the receipt follows its recipient.
 			hit.place(Vector2.ZERO, victim.position, Vector2.UP, _tick)
 			continue
+		if hit.redirected and not hit.shown:
+			source.using_reaction = true
+		if hit.guardian >= 0 and not hit.shown:
+			var guardian := _members[hit.guardian]
+			guardian.using_reaction = true
+			hit.guard_origin = guardian.position + Vector2(0, -25)
+			hit.guard_emblem = guardian.emblem
 		if hit.intercepted and _members.has(hit.actor_id):
 			hit.interrupter = source.emblem
 		if hit.pair_blocked > 0 or hit.pair_ticks > 0:

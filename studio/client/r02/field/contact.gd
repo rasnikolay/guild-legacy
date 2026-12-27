@@ -40,6 +40,11 @@ var stopped := false
 var secondary := false
 var _sweep := false
 var _brace := false
+var _reserve := false
+var redirected := false
+var guardian := -1
+var guard_origin := Vector2.ZERO
+var guard_emblem := -1
 var _absorbed := false
 var broken := false
 var massive := false
@@ -71,8 +76,12 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	heavy = event.attack == "power_strike" or _threat == "heavy"
 	_sweep = event.attack == "sweep"
 	_brace = event.attack == "brace_hit"
+	_reserve = (_sweep or _brace) and event.get("slot") == "reserve"
 	secondary = _sweep and victim_id != primary and not assault
 	_absorbed = int(event.get("brace_blocked", 0)) > 0
+	if (_absorbed and _threat == "flank" and event.get("reaction") == "defense"
+			and int(event.get("brace_action_id", -1)) >= 0):
+		guardian = int(event.get("brace_actor_id", -1))
 	guarded = int(event.get("shield_loss", 0)) > 0 or int(event.get("blocked", 0)) > 0
 	stopped = guarded and int(event.get("damage", 0)) == 0
 	broken = int(event.get("shield_loss", 0)) > 0 and int(event.get("shield", 0)) == 0
@@ -137,7 +146,19 @@ func _trace() -> void:
 
 
 func paint_below(layer: Node2D) -> void:
-	if not layered or _path.is_empty() or _age >= EDGE_TICKS:
+	if _path.is_empty() or _age >= EDGE_TICKS:
+		return
+	if guard_emblem >= 0:
+		# The donor is identified by the incoming event even after the
+		# original brace action and its own trail have left the screen.
+		var alpha := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
+		var chord := position - guard_origin
+		var via := guard_origin + chord * 0.5 + chord.normalized().orthogonal() * 18.0
+		var link := PackedVector2Array([guard_origin, via, position])
+		layer.draw_polyline(link, Color(ICE, 0.68 * alpha), 3.5, true)
+		if alpha >= 0.32:
+			Company.stamp(layer, via, guard_emblem, 9.0)
+	if not layered:
 		return
 	var tint := _pigment()
 	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
@@ -185,6 +206,16 @@ func _draw() -> void:
 				draw_line(_path[i - 1], _path[i], Color(Color.WHITE, energy), 1.0 + 1.6 * t * width, true)
 		var radius := 3.3 if fan else (4.0 if secondary else 7.0)
 		draw_circle(Vector2.ZERO, radius * energy, Color(Color.WHITE, energy))
+		if redirected:
+			var fork := -_axis * 8.0
+			draw_polyline(PackedVector2Array([fork + side * 6.0, Vector2.ZERO,
+					fork - side * 6.0]), Color(1.0, 0.75, 0.3, energy), 3, true)
+		if _reserve:
+			var along := -_path[11].normalized()
+			var notch := along.orthogonal() * 4.0
+			for depth: float in [9.0, 15.0]:
+				var at := -along * depth
+				draw_line(at - notch, at + notch, Color(1.0, 0.79, 0.36, energy), 2.5, true)
 		if _brace or _absorbed:
 			# The straight crossbar is reserved for an actual brace and its block.
 			var length := 23.0 if _absorbed else 14.0

@@ -57,6 +57,12 @@ var _skill := ""
 var _passive := ""
 var _pair: Texture2D
 var _spent := false
+var _reserve: Texture2D
+var _reaction: Texture2D
+var _reserve_spent := false
+var _reaction_spent := false
+var using_reserve := false
+var using_reaction := false
 var _cover := 0
 var _rally_pending := false
 var _relay_action := -1
@@ -112,6 +118,16 @@ func style(view: Dictionary, members: Dictionary = {}) -> void:
 	var pair: Variant = view.get("pair")
 	_pair = Marks.texture(pair) if pair is String and pair in ["guard", "tempo"] else null
 	_spent = view.get("pair_spent") == true
+	match view.get("reserve"):
+		"sweep": _reserve = Marks.texture("reserve_sweep")
+		"brace_hit": _reserve = Marks.texture("reserve_brace_hit")
+		_: _reserve = null
+	match view.get("reaction"):
+		"assault": _reaction = Marks.texture("reaction_assault")
+		"defense": _reaction = Marks.texture("reaction_defense")
+		_: _reaction = null
+	_reserve_spent = view.get("reserve_spent") == true
+	_reaction_spent = view.get("reaction_spent") == true
 	_cover = clampi(int(view.get("brace_remaining", 0)), 0, 2)
 	# These reserves belong to their recipient, even when their provider
 	# is down. Neither specialization nor spent alone grants a reserve.
@@ -183,6 +199,8 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 		_care.hide()
 	_charge = 0.0
 	_lanes.clear()
+	using_reserve = false
+	using_reaction = false
 	_landing = 0.0
 	_threat = ""
 	if _intent != null:
@@ -537,7 +555,10 @@ func _draw_vitals() -> void:
 	for lane: int in _lanes:
 		var at := left + Vector2(span * 0.5 + 17 * (lane - 1), -10)
 		draw_circle(at, 7, INK)
-		if _lanes[lane] == "sweep":
+		if _lanes[lane] == "assault":
+			draw_polyline(PackedVector2Array([at + Vector2(-4, 3), at + Vector2(-1, -3),
+					at + Vector2(1, 2), at + Vector2(4, -4)]), GOLD, 2.5, true)
+		elif _lanes[lane] == "sweep":
 			draw_arc(at + Vector2(4, 4), 8, PI, 1.5 * PI, 8, JADE, 3, true)
 		else:
 			draw_polyline(PackedVector2Array([at + Vector2(-4, -4), at + Vector2(-4, 2),
@@ -549,8 +570,25 @@ func _draw_vitals() -> void:
 		GuardFlash.draw_badge(self, _badge_center(bar), 1.0, 1.0)
 
 
+func _choice_badge(icon: Texture2D, at: Vector2, spent: bool, active: bool) -> void:
+	var box := Rect2(at, Vector2(18, 18))
+	var dim := spent and not active
+	draw_texture_rect(icon, box, false, Color("#8794a0") if dim else Color.WHITE)
+	if active:
+		draw_line(box.position, box.position + Vector2(18, 0), GOLD, 3)
+	elif dim:
+		draw_line(box.position + Vector2(2, 16), box.position + Vector2(16, 2), INK, 3, true)
+		draw_line(box.position + Vector2(2, 16), box.position + Vector2(16, 2), Color("#ced4db"), 1.5, true)
+
+
 func _draw_traits(bar: Rect2) -> void:
 	var pin := bar.position + Vector2(-14, 3)
+	if _reserve != null:
+		_choice_badge(_reserve, Vector2(-110, -52) if slot >= 2 else Vector2(49, -16),
+				_reserve_spent, using_reserve)
+	if _reaction != null:
+		_choice_badge(_reaction, Vector2(-90, -52) if slot >= 2 else Vector2(49, 5),
+				_reaction_spent, using_reaction)
 	if _pair != null:
 		var tint := Color("#89969f") if _spent else Color.WHITE
 		draw_texture_rect(_pair, Rect2(-103, 3, 20, 20), false, tint)
