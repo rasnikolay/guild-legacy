@@ -14,6 +14,7 @@ impl Session {
             &s.locks()?,
             &self.prefix,
         )?;
+        view["company"]["slots"] = super::views::slots(s);
         Ok(self.reply("map", view))
     }
 
@@ -49,3 +50,6 @@ impl Session {
         self.map_page()
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -126,6 +126,7 @@ enum Request {
     },
     Depart {
         key: String,
+        slots: Option<[String; 5]>,
     },
     Finish {
         key: String,
@@ -392,14 +393,17 @@ impl Session {
                     json!({"ok":true,"page":"tempo_ack","key":self.prefix,"view":{"run":self.run_view()?}}),
                 )
             }
-            Depart { key } if self.page == Page::Map => {
+            Depart { key, slots } if self.page == Page::Map => {
                 let route = match self.suffix(&key)? {
                     "route:0" => 0,
                     "route:1" => 1,
                     "route:2" => 2,
                     _ => return Err(STALE.into()),
                 };
-                self.commit(Command::Depart(route))?;
+                self.commit(match slots {
+                    Some(slots) => Command::SendParty(route, crate::company::slots(slots)?),
+                    None => Command::Depart(route),
+                })?;
                 self.start_room()
             }
             Begin if matches!(self.page, Page::Home | Page::Receipt) => {
@@ -413,19 +417,38 @@ impl Session {
                     .and_then(Arena::report)
                     .ok_or("Встреча ещё идёт.")?;
                 let point = self.state.active.ok_or(STALE)?;
-                self.commit(Command::Report {
-                    point,
-                    won: report.won,
-                    steps: report.steps,
-                    summary: guild_systems::room::Summary {
-                        hero_hp: report.hero_hp,
-                        damage_taken: report.damage_taken,
-                        blocked: report.blocked,
-                        brace_blocked: report.brace_blocked,
-                        interrupted: report.interrupted,
-                        useful: report.useful.counts(),
-                    },
-                })?;
+                let summary = |r: crate::arena::BattleReport| guild_systems::room::Summary {
+                    hero_hp: r.hero_hp,
+                    damage_taken: r.damage_taken,
+                    blocked: r.blocked,
+                    brace_blocked: r.brace_blocked,
+                    interrupted: r.interrupted,
+                    useful: r.useful.counts(),
+                };
+                let command = if self.state.run().is_some() {
+                    let reports = self
+                        .arena
+                        .as_ref()
+                        .ok_or(STALE)?
+                        .member_reports()
+                        .into_iter()
+                        .map(|r| (r.hero_id, summary(r)))
+                        .collect();
+                    Command::TeamReport {
+                        point,
+                        won: report.won,
+                        steps: report.steps,
+                        reports,
+                    }
+                } else {
+                    Command::Report {
+                        point,
+                        won: report.won,
+                        steps: report.steps,
+                        summary: summary(report),
+                    }
+                };
+                self.commit(command)?;
                 if self.state.active.is_some() {
                     self.start_room()
                 } else {

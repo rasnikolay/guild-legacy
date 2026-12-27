@@ -84,6 +84,13 @@ pub enum Command {
     },
     Begin,
     Depart(u8),
+    SendParty(u8, crate::formation::Slots),
+    TeamReport {
+        point: Checkpoint,
+        won: bool,
+        steps: u64,
+        reports: Vec<(HeroId, crate::room::Summary)>,
+    },
     Finish {
         point: Checkpoint,
         won: bool,
@@ -233,8 +240,19 @@ impl State {
             .trails
             .validate(catalogue, wins, self.last, self.active.is_some())
             .ok_or("Неверная история маршрутов")?;
+        let away = self.trails.company.away_xp;
+        let companions = &self.trails.company.companions;
         if wins > closed
-            || u128::from(self.progress.total_experience()) < required
+            || away > required
+            || companions
+                .iter()
+                .any(|h| u128::from(h.progress.total_experience()) > required)
+            || away
+                > companions
+                    .iter()
+                    .map(|h| u128::from(h.progress.total_experience()))
+                    .sum::<u128>()
+            || u128::from(self.progress.total_experience()) < required - away
             || u128::from(self.treasury.balance().gold) > earned
             || (wins == 0 && self.treasury.balance().metal != 0)
         {
@@ -301,8 +319,11 @@ impl State {
         self.validate_in(catalogue).map_err(Error::Invalid)?;
         self.guard_company(&command).map_err(Error::Invalid)?;
         let mut next = self.clone();
-        if matches!(command, Command::Begin | Command::Depart(_)) {
-            if let Command::Depart(route) = &command {
+        if matches!(
+            command,
+            Command::Begin | Command::Depart(_) | Command::SendParty(..)
+        ) {
+            if let Command::Depart(route) | Command::SendParty(route, _) = &command {
                 if !self.trails.open(self.treasury.wins(), *route) {
                     return Err(Error::Invalid("Этот маршрут пока недоступен."));
                 }
@@ -319,6 +340,9 @@ impl State {
                         .ok_or(Error::Invalid("Нет таблицы наград"))?,
                 );
             }
+            if let Command::SendParty(_, slots) = &command {
+                next.prepare_party(*slots)?;
+            }
             next.preview_victory(catalogue)?;
             if self.active.is_some() {
                 self.check_remaining_writes()?;
@@ -326,7 +350,13 @@ impl State {
             }
         }
         match command {
-            Command::Company(change) => next.change_company(change)?,
+            Command::Company(change) => {
+                next.change_company(change)?;
+                // Стартовое оружие новичка не должно занять последний номер награды.
+                if next.active.is_some() {
+                    next.preview_victory(catalogue)?;
+                }
+            }
             Command::SetDefaults(defaults) => {
                 if self.trails.defaults == defaults {
                     return Ok(None);
@@ -379,6 +409,19 @@ impl State {
             }
             Command::Salvage(review) => review.apply(&mut next).map_err(Error::Forge)?,
             Command::Skill(plan) => plan.apply(&mut next).map_err(Error::Invalid)?,
+            Command::TeamReport {
+                point,
+                won,
+                steps,
+                reports,
+            } => {
+                let formation = next.credit_team(point, won, steps, &reports)?;
+                next.finish(point, won, steps, catalogue)?;
+                if next.active.is_none() {
+                    next.trails.company.last_team =
+                        Some((formation, reports.into_iter().map(|(_, r)| r).collect()));
+                }
+            }
             Command::Report {
                 point,
                 won,
@@ -432,13 +475,17 @@ impl State {
                     last.salvaged = true;
                 }
             }
-            Command::Begin | Command::Depart(_) => {
+            Command::Begin | Command::Depart(_) | Command::SendParty(..) => {
                 let attempt = self
                     .last
                     .map_or(0, |x| x.attempt)
                     .checked_add(1)
                     .ok_or(Error::Overflow)?;
-                next.trails.rules = crate::room::Rules::Build;
+                next.trails.rules = if next.trails.company.runs.contains_key(&attempt) {
+                    crate::room::Rules::Party
+                } else {
+                    crate::room::Rules::Build
+                };
                 next.sort_history = crate::sorting::History::new(attempt);
                 next.active = Some(Checkpoint {
                     attempt,
@@ -496,9 +543,16 @@ impl State {
             .after_victory(prize.gold)
             .map_err(Error::Funds)?;
         let mut progress = self.progress;
-        progress
-            .gain_experience(prize.experience)
-            .map_err(Error::Growth)?;
+        if let Some(run) = self.trails.company.runs.values().next() {
+            self.roster()
+                .map_err(Error::Invalid)?
+                .gain_experience(&run.formation, prize.experience)
+                .map_err(|_| Error::Overflow)?;
+        } else {
+            progress
+                .gain_experience(prize.experience)
+                .map_err(Error::Growth)?;
+        }
         self.inventory.next_id().map_err(Error::Inventory)?;
         let table = self.loot(route)?;
         let attempt = self
@@ -564,6 +618,10 @@ impl State {
             {
                 return Err(Error::Overflow);
             }
+            if let Some(run) = self.trails.company.runs.get_mut(&point.attempt) {
+                run.tick = 0;
+                run.room = point.encounter + 1;
+            }
             self.active = Some(Checkpoint {
                 encounter: point.encounter + 1,
                 completed_steps: total,
@@ -575,17 +633,26 @@ impl State {
         let after = self.inventory.last_item_id();
         let reward = if won {
             let (treasury, progress, spec) = self.preview_victory(catalogue)?;
-            let issued = self.inventory.issue(spec).map_err(Error::Inventory)?;
+            let issued = if self.run().is_some() {
+                self.award_team(
+                    point.attempt,
+                    catalogue.reward(key).ok_or(Error::StaleResult)?,
+                    spec,
+                )?
+            } else {
+                self.progress = progress;
+                self.treasury = treasury;
+                self.inventory.issue(spec).map_err(Error::Inventory)?
+            };
             let count = self.trails.history.wins.entry(key).or_default();
             *count = count.checked_add(1).ok_or(Error::Overflow)?;
             self.trails.history.last_grant = Some(Grant::new(
                 key,
                 catalogue.reward(key).ok_or(Error::StaleResult)?,
-                treasury.wins(),
+                self.treasury.wins(),
                 issued.id,
             ));
-            self.treasury = treasury;
-            self.progress = progress;
+
             Some(issued)
         } else {
             self.trails.history.last_grant = None;
@@ -593,6 +660,8 @@ impl State {
         };
         self.trails.history.started = None;
         self.trails.complete(won, total).ok_or(Error::Overflow)?;
+        self.trails.company.runs.remove(&point.attempt);
+        self.trails.company.last_team = None;
         self.trails.last_battle = None;
         self.last = Some(Outcome {
             attempt: point.attempt,

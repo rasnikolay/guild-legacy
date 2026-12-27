@@ -122,3 +122,96 @@ mod tests {
         assert!(body.restore().is_err());
     }
 }
+
+use super::{item_id, room::SavedBattle};
+use guild_systems::{
+    campaign::company::Run,
+    formation::{Formation, Slots},
+    roster::company::Locks,
+};
+
+#[derive(Serialize, Deserialize)]
+struct Assignment(u64, u8, u8, u64, u64, [u64; 5], Vec<String>);
+#[derive(Serialize, Deserialize)]
+pub(super) struct Team(
+    String,
+    Vec<Assignment>,
+    Option<([u64; 5], Vec<SavedBattle>)>,
+);
+
+fn positions(formation: &Formation) -> [u64; 5] {
+    formation.slots().map(|id| id.map_or(0, HeroId::get))
+}
+pub(super) fn team(state: &State) -> Option<Team> {
+    let c = &state.trails.company;
+    if c.runs.is_empty() && c.last_team.is_none() && c.away_xp == 0 {
+        return None;
+    }
+    Some(Team(
+        c.away_xp.to_string(),
+        c.runs
+            .iter()
+            .map(|(&attempt, r)| {
+                Assignment(
+                    attempt,
+                    r.route,
+                    r.room,
+                    r.tick,
+                    r.paid_cycle,
+                    positions(&r.formation),
+                    r.item_ids.iter().map(|id| id.get().to_string()).collect(),
+                )
+            })
+            .collect(),
+        c.last_team
+            .as_ref()
+            .map(|(f, rows)| (positions(f), rows.iter().copied().map(Into::into).collect())),
+    ))
+}
+pub(super) fn restore_team(saved: Option<Team>, state: &mut State) -> Result<(), &'static str> {
+    let Some(Team(away, runs, last)) = saved else {
+        return Ok(());
+    };
+    let roster = state.roster()?;
+    let formation = |slots: [u64; 5]| {
+        let slots: Slots = slots.map(HeroId::new);
+        Locks::default()
+            .prepare(&roster, &state.inventory, slots)
+            .map(|p| p.0)
+    };
+    let company = &mut state.trails.company;
+    company.away_xp = away.parse().map_err(|_| INVALID)?;
+    if company.away_xp.to_string() != away || runs.len() > 1 {
+        return Err(INVALID);
+    }
+    for Assignment(attempt, route, room, tick, paid_cycle, slots, items) in runs {
+        if items.len() > LIMIT * 4 {
+            return Err(INVALID);
+        }
+        let item_ids = items
+            .iter()
+            .map(|id| item_id(id))
+            .collect::<Result<Vec<_>, _>>()?;
+        company.runs.insert(
+            attempt,
+            Run {
+                route,
+                room,
+                tick,
+                paid_cycle,
+                formation: formation(slots)?,
+                item_ids,
+            },
+        );
+    }
+    if let Some((slots, rows)) = last {
+        if rows.len() > LIMIT {
+            return Err(INVALID);
+        }
+        company.last_team = Some((
+            formation(slots)?,
+            rows.into_iter().map(Into::into).collect(),
+        ));
+    }
+    Ok(())
+}

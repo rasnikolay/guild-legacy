@@ -18,7 +18,12 @@ pub fn view(s: &State, prefix: &str) -> Value {
         &[]
     };
 
-    // После Esc маршрут хранит точку продолжения, но герой уже дома.
+    let busy = s.run().is_some_and(|run| {
+        run.formation
+            .participants()
+            .any(|id| id == guild_systems::campaign::FOUNDER)
+    });
+    // Прежняя одиночная попытка разрешает подготовку после Esc.
     let context = if s.active.is_some() {
         ChoiceContext::HomeAfterEsc
     } else {
@@ -47,11 +52,13 @@ pub fn view(s: &State, prefix: &str) -> Value {
         options.push(json!({
             "key": format!("{prefix}:{suffix}"),
             "effect": effect,
-            "enabled": !active,
+            "enabled": !active && !busy,
             "active": active,
         }));
     }
-    let hint = if options.is_empty() {
+    let hint = if busy {
+        "Основатель в походе. Изменить бонус можно после возвращения."
+    } else if options.is_empty() {
         "Бонус можно выбрать дома с 5-го уровня героя."
     } else if current.is_empty() {
         "Выберите один бонус или решите позже. Дома смена бесплатна."

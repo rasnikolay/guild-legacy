@@ -1,0 +1,202 @@
+use super::super::{Request, room, views};
+use crate::wire::{decode, encode};
+use guild_systems::{
+    campaign::{Command, FOUNDER, State},
+    ids::HeroId,
+    room::Summary,
+    roster::company::Change,
+};
+use serde_json::json;
+use std::num::NonZeroU128;
+
+fn step(s: &State, command: Command) -> State {
+    s.apply(s.revision, command).unwrap().unwrap()
+}
+fn id(n: u64) -> HeroId {
+    HeroId::new(n).unwrap()
+}
+fn party(slots: [u64; 5]) -> State {
+    let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+    for n in [2, 3] {
+        s = step(&s, Command::Company(Change::Join(id(n))));
+    }
+    step(&s, Command::SendParty(0, slots.map(HeroId::new)))
+}
+fn report(s: &State, won: bool) -> Command {
+    let reports = s
+        .run()
+        .unwrap()
+        .formation
+        .participants()
+        .enumerate()
+        .map(|(i, id)| {
+            let hero_hp = if won && i == 1 { 10 } else { 0 };
+            (
+                id,
+                Summary {
+                    hero_hp,
+                    damage_taken: 30 - hero_hp,
+                    blocked: 1,
+                    brace_blocked: 0,
+                    interrupted: 1,
+                    useful: [4, 1, 0, 0],
+                },
+            )
+        })
+        .collect();
+    Command::TeamReport {
+        point: s.active.unwrap(),
+        won,
+        steps: 240,
+        reports,
+    }
+}
+fn reopen(s: &State) -> State {
+    decode(&encode(s).unwrap()).unwrap()
+}
+
+#[test]
+fn группа_должна_восстановить_замахи_и_места() {
+    let s = party([3, 0, 1, 0, 2]);
+    let mut arena = room::open(&s).unwrap();
+    arena.pulse(4).unwrap();
+    let next = step(
+        &s,
+        Command::SaveRoom {
+            point: s.active.unwrap(),
+            tick: arena.tick(),
+            playback: s.playback().unwrap(),
+        },
+    );
+    let copy = reopen(&next);
+    let view = room::open(&copy).unwrap().view();
+    assert_eq!(view, arena.view());
+    assert_eq!(view["rules_version"], 4);
+    assert_eq!(view["heroes"][0]["hero_id"], "3");
+    assert_eq!(
+        views::run(&copy).unwrap()["slots"],
+        json!(["3", "", "1", "", "2"])
+    );
+}
+
+#[test]
+fn победа_должна_начислить_общий_приз_один_раз_и_опыт_только_участникам() {
+    let mut s = party([2, 0, 0, 3, 0]);
+    let before = s.inventory.last_item_id().get();
+    for _ in 0..2 {
+        s = reopen(&step(&s, report(&s, true)));
+    }
+    let command = report(&s, true);
+    let copy = reopen(&step(&s, command.clone()));
+    assert_eq!(copy.treasury.wins(), 1);
+    assert_eq!(copy.inventory.last_item_id().get(), before + 1);
+    assert_eq!(copy.progress.total_experience(), 0);
+    for n in [2, 3] {
+        assert_eq!(
+            copy.roster()
+                .unwrap()
+                .hero(id(n))
+                .unwrap()
+                .progress
+                .total_experience(),
+            25
+        );
+        assert_eq!(copy.skills.record(id(n)).mastery, [9, 3, 0, 0]);
+    }
+    assert!(copy.apply(copy.revision, command).is_err());
+    let receipt = views::receipt(&copy).unwrap();
+    assert_eq!(receipt["members"][0]["xp"], 25);
+    assert_eq!(receipt["members"][0]["hero_hp"], 0);
+    assert_eq!(receipt["battle"]["mastery"]["basic"], 6);
+    assert!(copy.locks().unwrap().busy().heroes.is_empty());
+}
+
+#[test]
+fn поражение_должно_освободить_отряд_без_выдачи() {
+    let s = party([1, 0, 0, 0, 3]);
+    let copy = reopen(&step(&s, report(&s, false)));
+    assert_eq!(copy.treasury, s.treasury);
+    assert_eq!(copy.inventory, s.inventory);
+    assert!(copy.locks().unwrap().busy().heroes.is_empty());
+    assert_eq!(views::receipt(&copy).unwrap()["members"][1]["xp"], 0);
+}
+#[test]
+fn занятость_должна_защищать_вещи_только_участников() {
+    let s = reopen(&party([2, 0, 0, 0, 3]));
+    let item = |hero| {
+        s.inventory
+            .equipped(hero)
+            .unwrap()
+            .items()
+            .next()
+            .unwrap()
+            .id()
+    };
+    assert!(
+        s.apply(s.revision, Command::Pin(item(id(2)), true))
+            .is_err()
+    );
+    assert!(
+        s.apply(s.revision, Command::Pin(item(FOUNDER), true))
+            .is_ok()
+    );
+}
+#[test]
+fn загрузка_должна_отвергнуть_подменённую_бронь_вещи() {
+    let mut s = party([1, 2, 0, 0, 0]);
+    s.trails.company.runs.get_mut(&1).unwrap().item_ids.pop();
+    assert!(s.validate().is_err());
+}
+#[test]
+fn повтор_не_должен_изменить_строй_в_пути() {
+    let s = party([1, 2, 0, 0, 0]);
+    assert!(
+        s.apply(
+            s.revision,
+            Command::SendParty(0, [2, 1, 0, 0, 0].map(HeroId::new))
+        )
+        .is_err()
+    );
+}
+#[test]
+fn запрос_карты_должен_различать_продолжение_и_отправку() {
+    for request in [
+        json!({"op":"depart","key":"a"}),
+        json!({"op":"depart","key":"a","slots":["1","","2","",""]}),
+        json!({"op":"company_preview","key":"b"}),
+        json!({"op":"company","key":"c"}),
+    ] {
+        assert!(serde_json::from_value::<Request>(request).is_ok());
+    }
+}
+
+#[test]
+fn назначенный_основатель_должен_видеть_причину_блокировки_бонуса() {
+    let mut state = party([1, 0, 0, 0, 0]);
+    state.progress = guild_systems::growth::PersonalProgress::from_legacy(400);
+    let view = crate::progress::view(&state, "p");
+    assert_eq!(view["options"][0]["enabled"], false);
+    assert_eq!(view["options"][1]["enabled"], false);
+    assert!(view["hint"].as_str().unwrap().contains("в походе"));
+    assert!(
+        state
+            .apply(
+                state.revision,
+                Command::Choose(guild_systems::growth::PersonalChoice::Health)
+            )
+            .is_err()
+    );
+}
+#[test]
+fn потеря_ответа_не_должна_повторить_общую_выдачу() {
+    let mut s = party([1, 0, 2, 0, 0]);
+    for _ in 0..2 {
+        s = step(&s, report(&s, true));
+    }
+    let command = report(&s, true);
+    let next = step(&s, command.clone());
+    super::super::recover_write(&mut s, &next, reopen(&next));
+    assert_eq!(s.progress.total_experience(), 25);
+    assert_eq!(s.treasury.balance().gold, 5);
+    assert!(s.apply(s.revision, command).is_err());
+}

@@ -111,7 +111,7 @@ impl Contents {
 
 impl Campaign {
     pub fn migrate(source: &State, generation: u64) -> Result<Self, String> {
-        if generation < 2 {
+        if generation < 2 || source.trails.company != Default::default() {
             return Err(WRONG.into());
         }
         let party = PartyState::migrate(source, generation).map_err(|_| WRONG)?;

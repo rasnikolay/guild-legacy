@@ -12,6 +12,7 @@ pub enum Rules {
     #[default]
     Classic,
     Build,
+    Party,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -65,6 +66,17 @@ impl State {
     ) -> Result<bool, Error> {
         if self.active != Some(point) || tick > MAX_TICK {
             return Err(Error::StaleResult);
+        }
+        if let Some(run) = self.trails.company.runs.get_mut(&point.attempt) {
+            if tick < run.tick {
+                return Err(Error::StaleResult);
+            }
+            if tick == run.tick && self.trails.playback == Some(playback) {
+                return Ok(false);
+            }
+            run.tick = tick;
+            self.trails.playback = Some(playback);
+            return Ok(true);
         }
         let previous = self.trails.resume.as_ref().map_or(0, |room| room.tick);
         if tick < previous {

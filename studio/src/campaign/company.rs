@@ -16,12 +16,18 @@ pub const BAD: &str = "Некорректный состав похода.";
 pub struct Run {
     pub formation: Formation,
     pub item_ids: Vec<ItemId>,
+    pub tick: u64,
+    pub room: u8,
+    pub route: u8,
+    pub paid_cycle: u64,
 }
 
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
     pub companions: Vec<Hero>,
     pub runs: BTreeMap<u64, Run>,
+    pub last_team: Option<(Formation, Vec<Summary>)>,
+    pub away_xp: u128,
 }
 
 impl State {
@@ -67,6 +73,7 @@ impl State {
             return Err(BAD);
         }
         self.skills.validate_roster(&self.loadouts, &roster)?;
+        self.validate_runs(&roster)?;
         self.locks()?;
         Ok(())
     }
@@ -92,14 +99,182 @@ impl State {
         let locks = self.locks()?;
         let guard = |hero, ids: &[ItemId]| locks.guard(&self.inventory, hero, ids);
         match command {
+            Command::Finish { .. } | Command::Report { .. } => Err(BAD),
             Command::Equip(id) | Command::Unequip(id) => guard(Some(FOUNDER), &[*id]),
-            Command::Choose(_) | Command::Loadout(_) | Command::Skill(_) => {
-                guard(Some(FOUNDER), &[])
-            }
+            // Для навыков и наборов Plan::confirm повторяет guard с фактическим владельцем.
+            Command::Choose(_) => guard(Some(FOUNDER), &[]),
             Command::Pin(id, _) => guard(None, &[*id]),
             Command::Forge(preview) => guard(None, &[preview.item().id()]),
             Command::Salvage(review) => guard(None, &review.ids()),
             _ => Ok(()),
         }
+    }
+}
+
+use crate::{
+    formation::Slots,
+    ids::HeroId,
+    inventory::{IssuedItem, ItemSpec},
+    room::{MAX_TICK, Rules, Summary},
+    trails::Reward,
+};
+
+impl State {
+    pub fn run(&self) -> Option<&Run> {
+        self.trails.company.runs.get(&self.active?.attempt)
+    }
+
+    pub(super) fn prepare_party(&mut self, slots: Slots) -> Result<(), Error> {
+        if self.active.is_some() {
+            return if self.run().is_some_and(|run| run.formation.slots() == slots) {
+                Ok(())
+            } else {
+                Err(Error::StaleResult)
+            };
+        }
+        let attempt = self
+            .last
+            .map_or(0, |end| end.attempt)
+            .checked_add(1)
+            .ok_or(Error::Overflow)?;
+        let roster = self.roster().map_err(Error::Invalid)?;
+        let (formation, item_ids) = self
+            .locks()
+            .map_err(Error::Invalid)?
+            .prepare(&roster, &self.inventory, slots)
+            .map_err(Error::Invalid)?;
+        self.trails.company.runs.insert(
+            attempt,
+            Run {
+                formation,
+                item_ids,
+                tick: 0,
+                route: self.trails.current,
+                room: 1,
+                paid_cycle: 0,
+            },
+        );
+        Ok(())
+    }
+
+    fn validate_runs(&self, roster: &Roster) -> Result<(), &'static str> {
+        let company = &self.trails.company;
+        if self.trails.rules == Rules::Party {
+            let point = self.active.ok_or(BAD)?;
+            let run = self.run().ok_or(BAD)?;
+            if company.runs.len() != 1
+                || run.room != point.encounter
+                || run.route != self.trails.current
+                || run.paid_cycle != 0
+                || run.tick > MAX_TICK
+                || self.trails.resume.is_some()
+            {
+                return Err(BAD);
+            }
+        } else if !company.runs.is_empty() {
+            return Err(BAD);
+        }
+        if let Some((formation, reports)) = &company.last_team {
+            let last = self.last.ok_or(BAD)?;
+            if self.trails.last_battle.is_some()
+                || formation.participants().count() != reports.len()
+                || reports.iter().any(|r| r.hero_hp > 0) != last.reward.is_some()
+            {
+                return Err(BAD);
+            }
+            for (id, report) in formation.participants().zip(reports) {
+                roster.hero(id).map_err(|_| BAD)?;
+                report.validate(report.hero_hp > 0, last.steps)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn credit_team(
+        &mut self,
+        point: super::Checkpoint,
+        won: bool,
+        steps: u64,
+        reports: &[(HeroId, Summary)],
+    ) -> Result<Formation, Error> {
+        let run = self.run().ok_or(Error::StaleResult)?;
+        if self.active != Some(point)
+            || run.tick > steps
+            || steps > MAX_TICK
+            || !run
+                .formation
+                .participants()
+                .eq(reports.iter().map(|(id, _)| *id))
+            || reports.iter().any(|(_, r)| r.hero_hp > 0) != won
+        {
+            return Err(Error::StaleResult);
+        }
+        let formation = run.formation.clone();
+        for &(id, summary) in reports {
+            summary
+                .validate(summary.hero_hp > 0, steps)
+                .map_err(Error::Invalid)?;
+            let selection = self
+                .loadouts
+                .iter()
+                .find(|set| set.owner() == id)
+                .ok_or(Error::Invalid(BAD))?
+                .selection();
+            if !self
+                .skills
+                .credit(
+                    id,
+                    point.attempt,
+                    point.encounter,
+                    summary.useful,
+                    selection,
+                )
+                .map_err(Error::Invalid)?
+            {
+                return Err(Error::StaleResult);
+            }
+        }
+        Ok(formation)
+    }
+
+    pub(super) fn award_team(
+        &mut self,
+        attempt: u64,
+        reward: Reward,
+        spec: ItemSpec,
+    ) -> Result<IssuedItem, Error> {
+        let mut roster = self.roster().map_err(Error::Invalid)?;
+        let run = self
+            .trails
+            .company
+            .runs
+            .get_mut(&attempt)
+            .ok_or(Error::StaleResult)?;
+        let issued = company::award_once(
+            &mut run.paid_cycle,
+            1,
+            &mut roster,
+            &mut self.inventory,
+            &mut self.treasury,
+            &run.formation,
+            reward,
+            spec,
+        )
+        .map_err(Error::Invalid)?
+        .ok_or(Error::StaleResult)?;
+        if !run.formation.participants().any(|id| id == FOUNDER) {
+            self.trails.company.away_xp = self
+                .trails
+                .company
+                .away_xp
+                .checked_add(u128::from(reward.experience))
+                .ok_or(Error::Overflow)?;
+        }
+        self.progress = roster
+            .hero(FOUNDER)
+            .map_err(|_| Error::Invalid(BAD))?
+            .progress;
+        self.trails.company.companions = roster.heroes()[1..].to_vec();
+        Ok(issued)
     }
 }

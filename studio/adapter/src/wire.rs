@@ -183,6 +183,8 @@ struct Body {
     battle: Option<room::SavedBattle>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     companions: Vec<company::Companion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    team: Option<company::Team>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -489,6 +491,7 @@ impl Body {
             counter: state.inventory.last_item_id().get().to_string(),
             gear: gear.items().map(SavedItem::from).collect(),
             companions: company::capture(state)?,
+            team: company::team(state),
             storage: stock(state.inventory.storage()),
             route: (
                 state
@@ -574,6 +577,7 @@ impl Body {
             },
         };
         state.trails.company.companions = companions;
+        company::restore_team(self.team, &mut state)?;
         state.trails.last_battle = self.battle.map(Into::into);
         room::restore(self.room, &mut state.trails)?;
         state.skills = skills::restore(self.skills, &mut state.loadouts, &state.inventory)?;
@@ -646,7 +650,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
                 && envelope.body.skills.is_none()
                 && envelope.body.room.is_none()
                 && envelope.body.battle.is_none()
-                && envelope.body.companions.is_empty() =>
+                && envelope.body.companions.is_empty()
+                && envelope.body.team.is_none() =>
         {
             envelope.body.restore_in(CURRENT)
         }

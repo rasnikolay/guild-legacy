@@ -34,10 +34,27 @@ pub(super) fn home(s: &State) -> Value {
     })
 }
 
+pub(super) fn slots(s: &State) -> Value {
+    let formation = s.run().map(|run| &run.formation).or_else(|| {
+        if s.active.is_some() {
+            None
+        } else {
+            s.trails.company.last_team.as_ref().map(|(f, _)| f)
+        }
+    });
+    let slots = formation.map_or([Some(FOUNDER), None, None, None, None], |f| f.slots());
+    json!(slots.map(|id| id.map_or_else(String::new, |id| id.get().to_string())))
+}
+
 pub(super) fn run(s: &State) -> Option<Value> {
     let point = s.active?;
     let run = s.playback()?;
-    Some(json!({"id":point.attempt.to_string(),"speed":run.speed as u8,"paused":run.paused}))
+    let mut view =
+        json!({"id":point.attempt.to_string(),"speed":run.speed as u8,"paused":run.paused});
+    if s.run().is_some() {
+        view["slots"] = slots(s);
+    }
+    Some(view)
 }
 
 pub(super) fn last_item(s: &State) -> Option<ItemId> {
@@ -61,8 +78,28 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         .trails
         .last_battle
         .map_or(Value::Null, |summary| battle(end.encounter, summary));
+    result["members"] = json!([]);
+    if let Some((formation, reports)) = &s.trails.company.last_team {
+        let roster = s.roster()?;
+        let xp = s.trails.history.last_grant.map_or(0, |grant| grant.xp);
+        let mut members = Vec::new();
+        for (id, &summary) in formation.participants().zip(reports) {
+            let mut row = battle(end.encounter, summary);
+            row["hero_id"] = id.get().to_string().into();
+            row["name"] = roster
+                .hero(id)
+                .map_err(|_| "Нет участника похода.")?
+                .name
+                .clone()
+                .into();
+            row["xp"] = xp.into();
+            members.push(row);
+        }
+        result["battle"] = team_battle(end.encounter, end.reward.is_some(), &members);
+        result["members"] = Value::Array(members);
+    }
     let Some(issue) = end.reward else {
-        if s.trails.last_battle.is_some() {
+        if !result["battle"].is_null() {
             result["message"] = "".into();
         }
         return Ok(result);
@@ -109,6 +146,45 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     }
     .into();
     Ok(result)
+}
+
+fn team_battle(room: u8, won: bool, members: &[Value]) -> Value {
+    let (reason, advice) = if won {
+        (
+            "Отряд победил",
+            "Сравните вклад участников и сохраните удачные наборы на карте.",
+        )
+    } else {
+        (
+            "У всех участников закончилось здоровье",
+            "Поставьте героя с большим запасом здоровья впереди и проверьте снаряжение отряда.",
+        )
+    };
+    let mut total = json!({"room":room,"reason":reason,"advice":advice,"useful":{},"mastery":{}});
+    for field in [
+        "hero_hp",
+        "damage_taken",
+        "blocked",
+        "brace_blocked",
+        "interrupted",
+    ] {
+        total[field] = members
+            .iter()
+            .map(|row| row[field].as_u64().unwrap_or_default())
+            .sum::<u64>()
+            .into();
+    }
+    // Лимит владения действует на человека. Складываем уже ограниченные значения.
+    for field in ["useful", "mastery"] {
+        for action in ["basic", "power_strike", "sweep", "brace_hit"] {
+            total[field][action] = members
+                .iter()
+                .map(|row| row[field][action].as_u64().unwrap_or_default())
+                .sum::<u64>()
+                .into();
+        }
+    }
+    total
 }
 
 fn battle(room: u8, facts: guild_systems::room::Summary) -> Value {

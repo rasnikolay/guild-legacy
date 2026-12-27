@@ -8,6 +8,20 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
     state.validate()?;
     let point = state.active.ok_or("Нет активной встречи.")?;
     let route = state.trails.current;
+    if let Some(run) = state.run() {
+        let members = crate::company::members(
+            &state.roster()?,
+            &state.inventory,
+            &state.loadouts,
+            &run.formation,
+        )?;
+        let plan = Plan::with_party(route, point.encounter, 17, &run.formation, members)?;
+        return if run.tick == 0 {
+            plan.start()
+        } else {
+            plan.restore(&plan.checkpoint(run.tick))
+        };
+    }
     let (stats, tick) = if let Some(saved) = &state.trails.resume {
         let progress = PersonalProgress::restore(state.progress.total_experience(), saved.choice)
             .map_err(|_| "Не удалось восстановить выбор героя.")?;
@@ -20,6 +34,7 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
         (stats(gear, &state.progress), 0)
     };
     let plan = match state.trails.rules {
+        Rules::Party => return Err("Нет состава похода.".into()),
         Rules::Classic => Plan::new(route, point.encounter, stats, 17, CLASSIC_RULES)?,
         Rules::Build => Plan::with_build(
             route,
