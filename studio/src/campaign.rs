@@ -71,7 +71,7 @@ pub enum Command {
         point: Checkpoint,
         won: bool,
         steps: u64,
-        uses: [u32; 4],
+        summary: crate::room::Summary,
     },
     SetDefaults(Defaults),
     SetPlayback(Playback),
@@ -240,6 +240,10 @@ impl State {
         if self.active.is_some_and(|point| !point.valid(closed)) {
             return Err("Невозможно продолжить с этой точки");
         }
+        if let Some(summary) = self.trails.last_battle {
+            let end = self.last.ok_or("Нет итога для отчёта.")?;
+            summary.validate(end.reward.is_some(), end.steps)?;
+        }
         if let Some(last) = self.last {
             if closed == 0
                 || !(1..=ENCOUNTERS).contains(&last.encounter)
@@ -374,20 +378,30 @@ impl State {
                 point,
                 won,
                 steps,
-                uses,
+                summary,
             } => {
                 if next.active != Some(point) {
                     return Err(Error::StaleResult);
                 }
+                summary.validate(won, steps).map_err(Error::Invalid)?;
                 let selection = next.loadouts[0].selection();
                 if !next
                     .skills
-                    .credit(FOUNDER, point.attempt, point.encounter, uses, selection)
+                    .credit(
+                        FOUNDER,
+                        point.attempt,
+                        point.encounter,
+                        summary.useful,
+                        selection,
+                    )
                     .map_err(Error::Invalid)?
                 {
                     return Err(Error::StaleResult);
                 }
                 next.finish(point, won, steps, catalogue)?;
+                if next.active.is_none() {
+                    next.trails.last_battle = Some(summary);
+                }
             }
             Command::Sorting(change) => {
                 if !change.apply(&mut next).map_err(Error::Invalid)? {
@@ -574,6 +588,7 @@ impl State {
         };
         self.trails.history.started = None;
         self.trails.complete(won, total).ok_or(Error::Overflow)?;
+        self.trails.last_battle = None;
         self.last = Some(Outcome {
             attempt: point.attempt,
             encounter: point.encounter,

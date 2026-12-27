@@ -14,6 +14,7 @@ pub struct Reward {
 #[derive(Default, Debug, Clone, Eq, PartialEq)]
 pub struct Trails {
     pub history: History,
+    pub last_battle: Option<crate::room::Summary>,
     pub rules: crate::room::Rules,
     pub resume: Option<crate::room::Resume>,
     pub defaults: crate::tempo::Defaults,

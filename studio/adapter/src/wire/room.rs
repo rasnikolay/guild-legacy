@@ -68,3 +68,40 @@ pub(super) fn restore(saved: Option<SavedRoom>, trails: &mut Trails) -> Result<(
     }
     Ok(())
 }
+
+use guild_systems::room::Summary;
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedBattle(u32, u32, u32, u32, u32, [u32; 4]);
+
+impl From<Summary> for SavedBattle {
+    fn from(s: Summary) -> Self {
+        Self(
+            s.hero_hp,
+            s.damage_taken,
+            s.blocked,
+            s.brace_blocked,
+            s.interrupted,
+            s.useful,
+        )
+    }
+}
+impl From<SavedBattle> for Summary {
+    fn from(
+        SavedBattle(hero_hp,damage_taken,blocked,brace_blocked,interrupted,useful):SavedBattle,
+    ) -> Self {
+        Self {
+            hero_hp,
+            damage_taken,
+            blocked,
+            brace_blocked,
+            interrupted,
+            useful,
+        }
+    }
+}
+pub(super) fn battle<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<SavedBattle>, D::Error> {
+    SavedBattle::deserialize(d).map(Some)
+}

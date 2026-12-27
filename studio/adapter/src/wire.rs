@@ -174,6 +174,12 @@ struct Body {
         deserialize_with = "room::present"
     )]
     room: Option<room::SavedRoom>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "room::battle"
+    )]
+    battle: Option<room::SavedBattle>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -502,6 +508,7 @@ impl Body {
             sorting: sorting::capture(state.sort_rules, &state.sort_history)?,
             skills: skills::capture(&state.skills, &state.loadouts),
             room: room::capture(&state.trails),
+            battle: state.trails.last_battle.map(Into::into),
             loadouts: if outfits::implicit(state) {
                 Vec::new()
             } else {
@@ -562,6 +569,7 @@ impl Body {
                 None => None,
             },
         };
+        state.trails.last_battle = self.battle.map(Into::into);
         room::restore(self.room, &mut state.trails)?;
         state.skills = skills::restore(self.skills, &mut state.loadouts, &state.inventory)?;
         (state.sort_rules, state.sort_history) = sorting::restore(
@@ -631,7 +639,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         (4, false)
             if envelope.body.sorting.is_none()
                 && envelope.body.skills.is_none()
-                && envelope.body.room.is_none() =>
+                && envelope.body.room.is_none()
+                && envelope.body.battle.is_none() =>
         {
             envelope.body.restore_in(CURRENT)
         }

@@ -95,3 +95,34 @@ impl State {
         Ok(true)
     }
 }
+
+/// Факты последнего зала. Текст итога составляется при показе.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Summary {
+    pub hero_hp: u32,
+    pub damage_taken: u32,
+    pub blocked: u32,
+    pub brace_blocked: u32,
+    pub interrupted: u32,
+    pub useful: [u32; 4],
+}
+
+impl Summary {
+    pub(crate) fn validate(&self, won: bool, steps: u64) -> Result<(), &'static str> {
+        if (self.hero_hp > 0) != won
+            || self
+                .hero_hp
+                .checked_add(self.damage_taken)
+                .is_none_or(|hp| hp == 0)
+            || self.brace_blocked > self.blocked
+            || self
+                .useful
+                .iter()
+                .any(|&count| u64::from(count) > steps.min(MAX_TICK))
+            || u64::from(self.interrupted) > steps.min(MAX_TICK) * 5
+        {
+            return Err("Некорректный отчёт о встрече.");
+        }
+        Ok(())
+    }
+}

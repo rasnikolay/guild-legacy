@@ -94,6 +94,12 @@ struct Contents {
         deserialize_with = "room::present"
     )]
     room: Option<room::SavedRoom>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "room::battle"
+    )]
+    battle: Option<room::SavedBattle>,
 }
 
 impl Contents {
@@ -221,6 +227,7 @@ impl Campaign {
             sorting: sorting::capture(self.sort_rules, &self.sort_history)?,
             skills: skills::capture(&self.skills, &self.loadouts),
             room: room::capture(&self.trails),
+            battle: self.trails.last_battle.map(Into::into),
         };
         let envelope = Envelope {
             kind: KIND.into(),
@@ -279,6 +286,7 @@ impl Campaign {
             sorting,
             skills,
             room,
+            battle,
         } = envelope.body;
         let party = crew.restore(generation)?;
         let mut restored = Self {
@@ -303,6 +311,7 @@ impl Campaign {
             journal: journal.map(Journal::restore).transpose()?,
             trails: trails.with_tempo(tempo, run_tempo)?,
         };
+        restored.trails.last_battle = battle.map(Into::into);
         room::restore(room, &mut restored.trails)?;
         let snapshot = restored.party.snapshot();
         restored.skills = skills::restore(skills, &mut restored.loadouts, &snapshot.inventory)?;

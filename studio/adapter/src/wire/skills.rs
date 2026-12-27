@@ -148,7 +148,14 @@ mod tests {
             point: state.active.unwrap(),
             won: true,
             steps: 120,
-            uses: [5, 1, 0, 0],
+            summary: guild_systems::room::Summary {
+                hero_hp: 10,
+                damage_taken: 20,
+                blocked: 1,
+                brace_blocked: 0,
+                interrupted: 1,
+                useful: [5, 1, 0, 0],
+            },
         }
     }
     fn select(state: &State, action: Action) -> State {

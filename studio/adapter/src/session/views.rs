@@ -57,7 +57,14 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         "title":"","quality":"","description":"","experience":"","gold":"","metal":"",
         "fame":"","message":"Выберите другое снаряжение и повторите вылазку."
     });
+    result["battle"] = s
+        .trails
+        .last_battle
+        .map_or(Value::Null, |summary| battle(end.encounter, summary));
     let Some(issue) = end.reward else {
+        if s.trails.last_battle.is_some() {
+            result["message"] = "".into();
+        }
         return Ok(result);
     };
     let original = Item::restore(issue, 0, false).map_err(|_| "Не удалось прочитать награду.")?;
@@ -102,4 +109,105 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     }
     .into();
     Ok(result)
+}
+
+fn battle(room: u8, facts: guild_systems::room::Summary) -> Value {
+    let [basic, power_strike, sweep, brace_hit] = facts.useful;
+    let useful = crate::arena::Uses {
+        basic,
+        power_strike,
+        sweep,
+        brace_hit,
+    };
+    let (reason, advice) = if facts.hero_hp == 0 {
+        if facts.blocked == 0 {
+            (
+                "Здоровье закончилось, урон не удалось заблокировать",
+                "Перед повтором сравните доспехи и обувь в снаряжении. Выберите вещи с большей прибавкой к здоровью.",
+            )
+        } else {
+            (
+                "Защита смягчила удары, но здоровья не хватило",
+                "Сравните оружие и перчатки. Более высокая атака поможет раньше вывести противника из боя.",
+            )
+        }
+    } else if facts.interrupted > 0 {
+        (
+            "Герой прервал атаки противника",
+            "Сохраните этот набор в снаряжении, чтобы повторить подготовку.",
+        )
+    } else {
+        (
+            "Все противники побеждены",
+            "Сравните находку с надетыми вещами перед следующей вылазкой.",
+        )
+    };
+    json!({"room":room,"hero_hp":facts.hero_hp,"damage_taken":facts.damage_taken,
+        "blocked":facts.blocked,"brace_blocked":facts.brace_blocked,"interrupted":facts.interrupted,
+        "useful":useful,"mastery":useful.mastery(),"reason":reason,"advice":advice})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wire::{decode, encode};
+    use guild_systems::{campaign::Command, room::Summary};
+    use std::num::NonZeroU128;
+
+    fn start() -> State {
+        let state = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+        state
+            .apply(state.revision, Command::Begin)
+            .unwrap()
+            .unwrap()
+    }
+    #[test]
+    fn повторное_чтение_должно_показать_причину_и_фактический_зачёт() {
+        let state = start();
+        let command = Command::Report {
+            point: state.active.unwrap(),
+            won: false,
+            steps: 240,
+            summary: Summary {
+                hero_hp: 0,
+                damage_taken: 30,
+                blocked: 1,
+                brace_blocked: 0,
+                interrupted: 2,
+                useful: [4, 1, 0, 0],
+            },
+        };
+        let next = state
+            .apply(state.revision, command.clone())
+            .unwrap()
+            .unwrap();
+        let copy = decode(&encode(&next).unwrap()).unwrap();
+        let view = receipt(&copy).unwrap();
+        let report = &view["battle"];
+        assert_eq!(report["useful"]["basic"], 4);
+        assert_eq!(
+            report["mastery"]["basic"],
+            copy.skills.record(FOUNDER).mastery[0]
+        );
+        assert_eq!(report["interrupted"], 2);
+        assert!(report["reason"].as_str().unwrap().contains("здоровья"));
+        assert!(report["advice"].as_str().unwrap().contains("оружие"));
+        assert!(copy.apply(copy.revision, command).is_err());
+    }
+    #[test]
+    fn итог_без_отчёта_не_должен_показывать_вымышленные_действия() {
+        let state = start();
+        let next = state
+            .apply(
+                state.revision,
+                Command::Finish {
+                    point: state.active.unwrap(),
+                    won: false,
+                    steps: 100,
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(receipt(&next).unwrap()["battle"], Value::Null);
+    }
 }

@@ -409,7 +409,14 @@ impl Session {
                     point,
                     won: report.won,
                     steps: report.steps,
-                    uses: report.useful.counts(),
+                    summary: guild_systems::room::Summary {
+                        hero_hp: report.hero_hp,
+                        damage_taken: report.damage_taken,
+                        blocked: report.blocked,
+                        brace_blocked: report.brace_blocked,
+                        interrupted: report.interrupted,
+                        useful: report.useful.counts(),
+                    },
                 })?;
                 if self.state.active.is_some() {
                     self.start_room()
