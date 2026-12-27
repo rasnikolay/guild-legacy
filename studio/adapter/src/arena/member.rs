@@ -15,6 +15,7 @@ pub(super) struct Member {
     pub secondary_until: u64,
     pub brace: Brace,
     pub cover: schools::Cover,
+    pub effects: specializations::Effects,
     pub brace_blocked: u32,
     pub useful: Uses,
     pub school_uses: [u32; 2],
@@ -51,6 +52,7 @@ impl Member {
             secondary_until: 0,
             brace: Brace::default(),
             cover: schools::Cover::default(),
+            effects: Default::default(),
             brace_blocked: 0,
             useful: Uses::default(),
             school_uses: [0; 2],
@@ -76,6 +78,7 @@ impl Member {
     }
 
     pub fn prepare(&mut self, targets: &[Foe], tick: u64) -> (Move, Vec<u32>) {
+        self.effects.note_decision(tick, self.secondary_until);
         let primary = self.selected;
         let others = targets
             .iter()
@@ -104,7 +107,7 @@ impl Member {
                 Some(Secondary::Cover | Secondary::Sunder) | None => None,
             };
             if let Some(attack) = attack {
-                self.secondary_until = tick + SECONDARY_TICKS;
+                self.secondary_until = tick + self.effects.cooldown();
                 return attack;
             }
         }

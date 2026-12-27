@@ -216,7 +216,12 @@ impl Plan {
     pub(super) fn varied(&self) -> bool {
         matches!(
             self.rules_version,
-            GROUP_RULES | BUILD_RULES | PARTY_RULES | SCENARIO_RULES | TACTICS_RULES
+            GROUP_RULES
+                | BUILD_RULES
+                | PARTY_RULES
+                | SCENARIO_RULES
+                | TACTICS_RULES
+                | SPECIALIZATION_RULES
         )
     }
 }

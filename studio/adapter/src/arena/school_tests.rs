@@ -56,7 +56,7 @@ fn пробитие_должно_тратить_бонус_только_на_щ�
         let (stats, b) = breach(8, breaker);
         let mut target = Target { hp: 20, shield };
         let damage = b.damage(&stats, 1, shield > 0);
-        let (hit, bonus) = schools::strike(&mut target, damage, Move::Sunder, Some(b));
+        let (hit, bonus) = schools::strike(&mut target, damage, Move::Sunder, Some(b), false);
         assert_eq!((hit.shield_loss, hit.hp_loss, bonus), expected);
         assert_eq!(b.damage(&stats, 2, false), 8);
     }

@@ -121,10 +121,16 @@ impl Combat {
                     .as_ref()
                     .map(|_| action.event("contact", victim))
                     .unwrap_or_default();
+                let last = hero.cover.last_charge();
                 let (hit, source) = hero.receive(damage, guard, simultaneous[index], &mut event);
                 if let Some(intent) = action.intent {
                     hero.evidence
                         .contact(action, intent, &hit, hero.blocked - prior_blocked);
+                }
+                if let Some(owner) = last
+                    && hero.cover.last_charge().is_none()
+                {
+                    self.state.rally(owner, index, action.contact, &mut event);
                 }
                 if let Some(out) = events {
                     hit_event(hit, event, out);
@@ -152,6 +158,7 @@ impl Combat {
                 None => stats.basic(live.len(), shielded),
             };
             let mut useful = false;
+            let mut shattered = false;
             for (position, &victim) in action.victims.iter().enumerate() {
                 if !live.contains(&victim) {
                     continue;
@@ -175,11 +182,37 @@ impl Combat {
                     _ => ordinary,
                 };
                 let before = foe.health;
+                let finish = action.skill == Move::Sunder
+                    && live.len() == 1
+                    && hero.effects.choice == Some(Specialization::Finish);
+                let extra = if finish && before.shield == 0 {
+                    before.hp.saturating_sub(damage).min(2)
+                } else {
+                    0
+                };
+                let relay = if action.skill == Move::Basic {
+                    hero.effects
+                        .basic_bonus(before.hp.saturating_add(before.shield), damage)
+                } else {
+                    None
+                };
+                let damage = damage
+                    .saturating_add(extra)
+                    .saturating_add(relay.map_or(0, |(_, d)| d));
                 let (hit, bonus) =
-                    schools::strike(&mut foe.health, damage, action.skill, hero.build);
+                    schools::strike(&mut foe.health, damage, action.skill, hero.build, finish);
+                shattered |=
+                    action.skill == Move::Sunder && before.shield > 0 && hit.remaining.shield == 0;
                 useful |= useful_change(before, hit.remaining);
                 if let Some(out) = events {
                     let mut event = action.event("contact", victim);
+                    if extra > 0 {
+                        event["finish_damage"] = extra.into();
+                    }
+                    if let Some((id, d)) = relay {
+                        event["relay_damage"] = d.into();
+                        event["relay_action_id"] = id.into();
+                    }
                     if action.skill == Move::Sunder {
                         event["shield_bonus"] = bonus.into();
                     }
@@ -187,6 +220,13 @@ impl Combat {
                 }
             }
             hero.credit(action, useful);
+            if shattered {
+                self.state.relay(
+                    index,
+                    action.id,
+                    events.as_mut().and_then(|out| out.last_mut()),
+                );
+            }
             if action.skill == Move::Cover && live.contains(&action.victims[0]) {
                 let contact = events.as_mut().and_then(|out| out.last_mut());
                 self.state.apply_cover(index, action, useful, contact);

@@ -19,6 +19,8 @@ pub use continuation::{
 mod groups;
 pub use groups::GROUP_RULES;
 mod schools;
+mod specializations;
+pub use specializations::{SPECIALIZATION_RULES, Specialization};
 mod skills;
 pub use skills::{BUILD_RULES, Branch, Build, Passive, Secondary};
 use skills::{Brace, SECONDARY_TICKS, useful_change};
@@ -153,7 +155,12 @@ impl Arena {
                 max_shield: shield,
             });
         }
-        let tactical = plan.rules_version == TACTICS_RULES;
+        if let Some(choices) = plan.specializations {
+            for (hero, choice) in heroes.iter_mut().zip(choices) {
+                hero.effects.choice = choice;
+            }
+        }
+        let tactical = plan.tactical();
         if tactical {
             targets.sort_unstable_by_key(|e| e.base.id);
         }
@@ -216,7 +223,7 @@ impl Arena {
                     "id": e.base.id, "hp": e.health.hp, "max_hp": e.base.hp - e.max_shield,
                     "shield": e.health.shield, "max_shield": e.max_shield,
                 });
-                if self.plan.rules_version == TACTICS_RULES {
+                if self.plan.tactical() {
                     target["phase"] = e.phase().into();
                 }
                 target
@@ -260,7 +267,7 @@ impl Arena {
                 .collect();
             for (row, member) in heroes.iter_mut().zip(&self.visible.heroes) {
                 member.describe_school(row);
-                if self.plan.rules_version == TACTICS_RULES {
+                if self.plan.tactical() {
                     row["threat_report"] = json!(member.evidence);
                 }
             }

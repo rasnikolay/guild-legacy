@@ -11,6 +11,7 @@ pub(super) fn strike(
     damage: u32,
     skill: Move,
     build: Option<Build>,
+    finish: bool,
 ) -> (Contact, u32) {
     // Бонус расходуется первым и не может перейти в здоровье.
     let bonus = if skill == Move::Sunder {
@@ -19,7 +20,7 @@ pub(super) fn strike(
         } else {
             6
         };
-        target.shield.min(cap)
+        target.shield.min(cap - if finish { 2 } else { 0 })
     } else {
         0
     };
@@ -38,6 +39,10 @@ pub(super) struct Cover {
 }
 
 impl Cover {
+    pub(super) fn last_charge(&self) -> Option<u32> {
+        (self.remaining == 1).then_some(self.actor)
+    }
+
     fn absorb(&mut self, incoming: u32, event: &mut Value) -> u32 {
         if self.remaining == 0 || incoming == 0 {
             return 0;
@@ -105,7 +110,8 @@ impl Snapshot {
         let warden = self.heroes[index]
             .build
             .is_some_and(|b| b.branch == Some(Branch::Warden));
-        let mut recipients = [None; 2];
+        let mut recipients = [None; 3];
+        let mut charges = [2; 3];
         // Участники уже упорядочены по местам строя. Самого защитника
         // выбираем, когда живых союзников для оставшегося места нет.
         let others = self
@@ -122,7 +128,35 @@ impl Snapshot {
         {
             recipients[slot] = Some(i);
         }
+        let rescue = self.heroes[index].effects.choice == Some(Specialization::Rescue);
+        if rescue && owner.is_some() && self.heroes[index].cover.remaining < 2 {
+            // Один личный заряд сохраняется, второй получает раненый союзник.
+            // Не заменяем два уже действующих заряда одним.
+            let wounded = self
+                .heroes
+                .iter()
+                .enumerate()
+                .filter(|(i, h)| {
+                    *i != index && h.hero.hp > 0 && h.hero.hp < h.hero_max && h.cover.remaining == 0
+                })
+                .min_by_key(|(_, h)| (std::cmp::Reverse(h.hero_max - h.hero.hp), h.slot));
+            if let Some((i, _)) = wounded {
+                let other = recipients
+                    .iter()
+                    .copied()
+                    .flatten()
+                    .find(|&j| j != i && j != index);
+                // Если Страж уже прикрывает обоих в паре, оставляем полную защиту.
+                if !warden || other.is_some() {
+                    recipients = [owner, Some(i), other.filter(|_| warden)];
+                    charges = [1, 1, 2];
+                }
+            }
+        }
         if let Some(event) = event {
+            if rescue {
+                event["cover_charges"] = json!(&charges[..recipients.iter().flatten().count()]);
+            }
             event["cover_ids"] = Value::Array(
                 recipients
                     .iter()
@@ -131,18 +165,18 @@ impl Snapshot {
                     .collect(),
             );
         }
-        for i in recipients.into_iter().flatten() {
+        for (i, remaining) in recipients.into_iter().flatten().zip(charges) {
             self.heroes[i].cover = Cover {
                 actor: action.actor,
                 action: action.id,
-                remaining: 2,
+                remaining,
                 credited,
             };
         }
     }
 
     pub(super) fn credit_cover(&mut self, source: Cover) {
-        // Один action_id может прикрыть двух получателей. Первая фактическая
+        // Один action_id может прикрыть нескольких героев. Первая фактическая
         // защита закрывает зачёт сразу на всех оставшихся копиях эффекта.
         for h in &mut self.heroes {
             if h.actor == source.actor {

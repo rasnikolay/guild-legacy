@@ -177,7 +177,7 @@ impl From<Totals> for Impact {
 impl Arena {
     /// Порядок совпадает с member_reports. Для прежних правил сводки нет.
     pub fn threat_reports(&self) -> Vec<ThreatReport> {
-        if self.plan.rules_version != TACTICS_RULES || self.result().is_none() {
+        if !self.plan.tactical() || self.result().is_none() {
             return Vec::new();
         }
         self.visible

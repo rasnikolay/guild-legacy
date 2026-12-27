@@ -116,7 +116,7 @@ impl Member {
         let mut build = json!(self.build);
         // Клиент читает JSON как числа с плавающей точкой. Не теряем ID старше 2^53.
         build["hero_id"] = id.clone().into();
-        json!({
+        let mut view = json!({
             "actor_id":self.actor,"hero_id":id,"slot":self.slot,
             "role":if self.slot<2 {"front"} else {"back"},
             "hp":self.hero.hp,"max_hp":self.hero_max,"selected":self.selected,
@@ -125,6 +125,8 @@ impl Member {
             "brace_remaining":self.brace.remaining,"brace_blocked":self.brace_blocked,
             "blocked":self.blocked,"interrupted":self.interrupted,
             "useful_actions":self.useful,"mastery":mastery
-        })
+        });
+        self.effects.describe(&mut view);
+        view
     }
 }
