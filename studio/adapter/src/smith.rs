@@ -242,6 +242,8 @@ mod tests {
             revision: 41,
             treasury: Treasury::from_validated(Amount { gold, metal }, 1),
             progress: Default::default(),
+            sort_rules: Default::default(),
+            sort_history: Default::default(),
             loadouts: vec![
                 guild_systems::loadouts::Loadouts::migrate(FOUNDER, &inventory).unwrap(),
             ],

@@ -143,6 +143,7 @@ impl Session {
         let mut view = json!({"metal":state.treasury.balance().metal.to_string(),
             "revision":state.revision.to_string(),"code":code,"message":message,"offer":offer});
         view["rows"] = Value::Array(rows);
+        self.add_sorting(&mut view);
         Ok(self.reply("bag", view))
     }
 }
