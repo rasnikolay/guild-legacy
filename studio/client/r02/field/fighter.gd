@@ -1,6 +1,6 @@
 extends Node2D
 
-const CAST_ROUTES := [0, 1, 8, 9]
+const CAST_ROUTES := [0, 1, 2, 8, 9]
 const LIMBS := preload("res://r02/field/beast/limbs.svg")
 const MASS := preload("res://r02/field/beast/mass.svg")
 const Marks := preload("res://r02/insignia/marks.gd")
@@ -250,6 +250,9 @@ func illuminate(light: float, scene_id := 1) -> void:
 		moon = Color(0.75, 0.96, 1.18)
 	_model.modulate = tone.lerp(moon, night)
 	_shadow = Vector2(0.44 + 0.51 * evening - 0.94 * night, 0.25 + 0.13 * evening)
+	if scene_id == 2:
+		# The canopy shaft is mirrored with the grove in the middle room.
+		_shadow = Vector2(0.52 - 1.04 * evening, 0.30 - 0.09 * night)
 	if scene_id == 0:
 		# Opposing lamps leave a shallow pool of shade between them.
 		_shadow = Vector2(clampf((640.0 - home.x) / 490.0, -0.65, 0.65), 0.27 + 0.12 * night)
@@ -404,8 +407,9 @@ func contains_point(point: Vector2) -> bool:
 func cast_on(floor_layer: Node2D) -> void:
 	if _grounded <= 0.0:
 		return
+	var wet := 0.0 if _scene_id == 2 else 0.17 * _grounded
 	if _hero:
-		_model.cast_on(floor_layer, position, _shadow, 0.22 + 0.04 * _light, 0.17 * _grounded)
+		_model.cast_on(floor_layer, position, _shadow, 0.22 + 0.04 * _light, wet)
 		return
 	var unit: float = _model.scale.x
 	var extent := Vector2(70, 56) if _armored else Vector2(80, 68)
@@ -417,9 +421,10 @@ func cast_on(floor_layer: Node2D) -> void:
 	var ink := Color(0.055, 0.037, 0.08, (0.32 + 0.06 * _light) * _grounded)
 	floor_layer.draw_set_transform(center, tilt, Vector2(unit, unit * 0.77))
 	floor_layer.draw_texture_rect(image, cut, false, ink)
-	floor_layer.draw_set_transform(position + Vector2.DOWN * rise * 0.6,
-			-tilt, Vector2(unit, -unit * 0.52))
-	floor_layer.draw_texture_rect(image, cut, false, Color(0.16, 0.25, 0.34, 0.17 * _grounded))
+	if wet > 0.0:
+		floor_layer.draw_set_transform(position + Vector2.DOWN * rise * 0.6,
+				-tilt, Vector2(unit, -unit * 0.52))
+		floor_layer.draw_texture_rect(image, cut, false, Color(0.16, 0.25, 0.34, wet))
 	floor_layer.draw_set_transform(Vector2.ZERO)
 
 
@@ -443,6 +448,16 @@ func _draw_ground() -> void:
 		draw_arc(Vector2.ZERO, r, 0.38, 1.65, 12, Color(shine, 0.58 * _landing), 3, true)
 		draw_arc(Vector2.ZERO, r + 5.0, 1.06, 2.46, 12, Color(shine, 0.32 * _landing), 2, true)
 		draw_set_transform(Vector2.ZERO)
+	if _scene_id == 2 and _landing > 0.0 and not down:
+		# Keep crushed leaves low and behind the heel, away from the contact.
+		var age := 1.0 - _landing
+		for i in (3 if _armored else 2):
+			var base := Vector2(-signf(facing.x) * (radius * 0.7 + age * (14 + 6 * i)),
+					6 * i - 4 - (9 + i * 4) * sin(PI * age))
+			var tip := Vector2.from_angle(0.6 * i + age * 3.2) * 6
+			var vein := tip.orthogonal() * 0.48
+			draw_colored_polygon(PackedVector2Array([base - tip, base + vein, base + tip, base - vein]),
+					Color(Color("#b3bf67") if i == 0 else Color("#bc8457"), _landing * 0.86))
 	if _crossing_water and _landing > 0.0 and not down:
 		_draw_footing()
 

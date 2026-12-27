@@ -1,5 +1,6 @@
 extends "res://actors/c/actor.gd"
 
+const SAMARA := preload("res://r02/field/beast/samara.svg")
 const SLUICE := preload("res://r02/field/beast/sluice.svg")
 const LOCK := preload("res://r02/field/beast/lock.svg")
 const BOSS := preload("res://r02/field/beast/boss.svg")
@@ -67,6 +68,11 @@ func _detail(texture: Texture2D, at: Vector2, size: Vector2, angle: float = 0.0)
 	if texture == COVER and habitat in [8, 9]:
 		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))
 		draw_texture_rect(LOCK, Rect2(-24, -16, 48, 32), false)
+		draw_set_transform(Vector2.ZERO)
+	if texture == COVER and habitat == 2:
+		for side: float in [-1, 1]:
+			draw_set_transform(at, angle + side * (0.32 + 0.12 * _spread), Vector2(side, size.y / 38.0))
+			draw_texture_rect(SAMARA, Rect2(-5, -12, 32, 24), false)
 		draw_set_transform(Vector2.ZERO)
 	if texture == COVER and habitat == 0:
 		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))

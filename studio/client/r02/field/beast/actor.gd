@@ -1,6 +1,7 @@
 extends Node2D
 
 const Mantle := preload("res://r02/field/mantle.gd")
+const SAMARA := preload("res://r02/field/beast/samara.svg")
 const SLUICE := preload("res://r02/field/beast/sluice.svg")
 const BASALT := preload("res://r02/field/beast/basalt.svg")
 const COPPER := preload("res://r02/field/beast/copper.svg")
@@ -151,8 +152,8 @@ func _draw() -> void:
 	back += Vector2.UP * (0.6 * m.breath - 2.3 * m.gather + 1.3 * m.lag)
 	var tilt := 0.065 * m.breath + 0.13 * m.lag - 0.19 * m.recoil
 	Mantle.paint(self, habitat, back, axis, m.gather - 0.5 * m.reach, m.fold, crested)
-	if crested and habitat == 2:
-		_ridge(back, axis, m)
+	if habitat == 2:
+		_wings(back, axis, m)
 	_plate(BACK, back, Vector2(40, 45) * (1.0 + 0.024 * m.breath), angle + tilt)
 	if habitat == 0:
 		# The metal louvres open with the shoulders, never on a timer.
@@ -179,16 +180,19 @@ func _draw() -> void:
 		_fracture(m)
 
 
-# Oxidised vanes unfold with the windup, then fold flat on impact.
-func _ridge(back: Vector2, axis: Vector2, m: Motion) -> void:
-	var side := axis.orthogonal()
-	for k in range(-2, 3):
-		var root := back + side * (k * 7.0)
-		var length := (31.0 - absf(k) * 4.0 + m.gather * 10.0 - m.reach * 7.0) * (1.0 - m.fold)
-		var tip := root - axis * length + side * (k * 5.0)
-		_spur(root, tip, 6.0, Color("#81dfce"))
-		draw_line(root, tip, Color("#226770"), 3.2, true)
-		draw_line(root.lerp(tip, 0.64), tip, Color("#c2ffe5"), 1.2, true)
+# Broader, paired wings on the rear and upper positions. Fit the wing
+# tips inside the span already swept by the legs. Fold with the body.
+func _wings(back: Vector2, axis: Vector2, m: Motion) -> void:
+	var spread := 0.53 + 0.38 * m.gather - 0.22 * m.reach
+	var span := 39.0 if mineral else 32.0
+	for side: float in [-1, 1]:
+		var root := back + _across * side * (9.0 if mineral else 7.0)
+		var angle := (-axis).angle() + side * (spread if mineral else spread * 0.55)
+		var size := Vector2(span, 22.0 if mineral else 17.0) * (1.0 - 0.82 * m.fold)
+		draw_set_transform(root, angle, Vector2(1, side))
+		draw_texture_rect(SAMARA, Rect2(-size.x * 0.05, -size.y * 0.5, size.x, size.y),
+				false, Color.WHITE if mineral else Color("#d3aaa3"))
+	draw_set_transform(Vector2.ZERO)
 
 
 func _claw(m: Motion, head: Vector2, side: float) -> void:

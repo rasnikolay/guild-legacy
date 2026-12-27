@@ -131,7 +131,13 @@ void fragment() {
 	} else if (grove) {
 		// Moving shade follows the canopy across the seam. Use the existing noise.
 		float shade = smoothstep(0.42, 0.76, 0.64 * cloud + 0.36 * wisp);
+		// Compress highlights under the formation. Preserve the exposed
+		// leaf edges at the banks and reuse the two canopy samples.
+		float clearing = (1.0 - side) * smoothstep(128.0, 237.0, p.y);
+		float leaf = smoothstep(0.055, 0.23, paint.g - paint.r);
 		paint *= 1.0 - shade * (0.05 + 0.19 * side);
+		paint = mix(paint, vec3(0.08, 0.13, 0.14) + paint * 0.44, clearing * 0.47);
+		paint += vec3(0.13, 0.11, 0.025) * leaf * side * (1.0 - shade) * (1.0 - dusk);
 		float moss = bell((p.y - 488.0) / 88.0) * side * (1.0 - passage);
 		paint += vec3(0.12, 0.86, 0.68) * moss * (0.05 + 0.17 * dusk + 0.06 * shade);
 		sun *= 1.36 - 0.64 * shade;

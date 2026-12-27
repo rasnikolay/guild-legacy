@@ -4,6 +4,8 @@ extends Node2D
 const CISTERN := preload("res://r02/landscapes/cistern.svg")
 const SLUICE := preload("res://r02/field/beast/sluice.svg")
 const VAULT := preload("res://r02/landscapes/vault.svg")
+const CROOK := preload("res://r02/landscapes/crook.svg")
+const SAMARA := preload("res://r02/field/beast/samara.svg")
 const THICKET := preload("res://r02/landscapes/thicket.svg")
 const TENDRIL := preload("res://r02/landscapes/tendril.svg")
 const HALO := preload("res://features/room_details/light.svg")
@@ -230,6 +232,17 @@ func _thicket(t: float, side: int) -> void:
 		var pulse := 0.5 + 0.5 * sin(t * 1.55 - i * 0.81)
 		draw_texture_rect(HALO, Rect2(point - Vector2(49, 39), Vector2(98, 78)), false,
 				Color(0.36, 1.0, 0.85, _opacity * (0.19 + 0.25 * pulse + 0.15 * _light)))
+	# The insect clings to the moving stem. Both wings share the same hinge.
+	var bend := 0.047 * sin(1.17 * t)
+	var stem := _side_transform(side, Vector2(51, 607), bend, Vector2.ONE)
+	draw_set_transform_matrix(stem)
+	draw_texture(CROOK, Vector2(-12, -168), Color(shade, _opacity))
+	var rest := Vector2(102, -160)
+	var flutter := pow(maxf(0.0, sin(1.03 * t)), 8) * sin(10.0 * t)
+	for wing: float in [-1, 1]:
+		var tilt := -1.32 + wing * (0.60 + 0.33 * flutter)
+		draw_set_transform_matrix(stem * Transform2D(tilt, Vector2(1, wing), rest))
+		draw_texture_rect(SAMARA, Rect2(0, -6, 21, 12), false, Color(shade, _opacity))
 	for i in 3:
 		var branch := Vector2(51 + 42 * i, 86 + 9 * i)
 		var scale_factor := 1.28 - 0.21 * i
