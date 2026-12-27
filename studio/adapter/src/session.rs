@@ -19,6 +19,7 @@ mod automatic;
 mod bag;
 mod company;
 mod outfits;
+mod personal;
 mod profiles;
 mod room;
 mod skills;
@@ -32,6 +33,10 @@ static GENERATION: AtomicU64 = AtomicU64::new(1);
 #[serde(deny_unknown_fields, tag = "op", rename_all = "snake_case")]
 enum Request {
     Home,
+    SelectHero {
+        id: String,
+        page: String,
+    },
     Saves,
     Create {
         guild: String,
@@ -242,6 +247,7 @@ impl Session {
             return self.profile_request(request);
         }
         match request {
+            SelectHero { id, page } => self.select_hero(id, page),
             Home => {
                 if self.page == Page::Fight {
                     self.save_room(self.state.playback().ok_or(STALE)?)?;
@@ -285,7 +291,7 @@ impl Session {
             Confirm { key } if self.page == Page::Progress => self.confirm_skill(key),
             Trial { key } => {
                 let id = key.as_deref().map(|k| self.item_key(k)).transpose()?;
-                let view = trial::view(&self.state, id)?;
+                let view = trial::view_for(&self.state, self.selected_hero, id)?;
                 self.open_page(Page::Trial)?;
                 self.gear_focus = id;
                 Ok(self.reply("trial", view))
@@ -296,7 +302,14 @@ impl Session {
                 if matches!(request, Equip { .. }) != stored {
                     return Err(STALE.into());
                 }
-                let command = if stored {
+                use guild_systems::roster::company::Change as Personal;
+                let command = if self.selected_hero != guild_systems::campaign::FOUNDER {
+                    Command::Company(if stored {
+                        Personal::Equip(self.selected_hero, id)
+                    } else {
+                        Personal::Unequip(self.selected_hero, id)
+                    })
+                } else if stored {
                     Command::Equip(id)
                 } else {
                     Command::Unequip(id)
@@ -362,7 +375,15 @@ impl Session {
                     "health" => PersonalChoice::Health,
                     _ => return Err(STALE.into()),
                 };
-                let changed = self.commit(Command::Choose(choice))?;
+                let changed =
+                    self.commit(if self.selected_hero == guild_systems::campaign::FOUNDER {
+                        Command::Choose(choice)
+                    } else {
+                        Command::Company(guild_systems::roster::company::Change::Choose(
+                            self.selected_hero,
+                            choice,
+                        ))
+                    })?;
                 self.development(if changed {
                     "Бонус выбран."
                 } else {
@@ -494,6 +515,7 @@ impl Session {
         };
         let mut reply = json!({"ok":true,"page":page,"home":home});
         reply["view"] = view;
+        self.add_personal(&mut reply);
         reply
     }
 
@@ -531,7 +553,8 @@ impl Session {
         window: Option<(usize, usize)>,
     ) -> Result<Value, String> {
         self.open_page(Page::Gear)?;
-        let mut view = gear_page::view(&self.state, &self.prefix, focus, window)?;
+        let mut view =
+            gear_page::view_for(&self.state, self.selected_hero, &self.prefix, focus, window)?;
         self.add_outfits(&mut view)?;
         for group in view["slots"].as_array().ok_or(STALE)? {
             for card in group["items"]
@@ -568,7 +591,7 @@ impl Session {
 
     fn development(&mut self, message: &str) -> Result<Value, String> {
         self.open_page(Page::Progress)?;
-        let mut view = progress::view(&self.state, &self.prefix);
+        let mut view = progress::view_for(&self.state, self.selected_hero, &self.prefix)?;
         self.add_skills(&mut view)?;
         view["message"] = message.into();
         Ok(self.reply("progress", view))
@@ -578,7 +601,7 @@ impl Session {
         self.open_page(Page::Forge)?;
         self.gear_focus = Some(id);
         let s = &self.state;
-        let mut view = smith::view(s, id, &self.prefix).ok_or(STALE)?;
+        let mut view = smith::view_for(s, self.selected_hero, id, &self.prefix).ok_or(STALE)?;
         for (name, action) in [("sharpen", Action::Sharpen), ("salvage", Action::Salvage)] {
             if let Some(token) = view[name]["token"].as_str() {
                 let preview = forge::preview(&s.inventory, &s.treasury, s.revision, id, action)
