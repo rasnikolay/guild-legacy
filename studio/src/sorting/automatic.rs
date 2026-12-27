@@ -11,11 +11,7 @@ pub fn stock(state: &State) -> Stock<'_> {
     Stock {
         inventory: &state.inventory,
         revision: state.revision,
-        last_attempt: state
-            .active
-            .map(|point| point.attempt)
-            .or_else(|| state.last.map(|outcome| outcome.attempt))
-            .unwrap_or_default(),
+        last_attempt: state.latest_attempt(),
         metal: state.treasury.balance().metal,
     }
 }
@@ -68,6 +64,11 @@ fn facts(
     scope: Scope,
     evidence: impl Fn(&Item) -> Option<Evidence>,
 ) -> BTreeMap<ItemId, Facts> {
+    // Если состав походов не согласуется с имуществом, не разрешаем
+    // автоматический разбор даже при положительном заключении источника.
+    let Ok(locks) = state.locks() else {
+        return BTreeMap::new();
+    };
     state
         .inventory
         .storage()
@@ -93,6 +94,7 @@ fn facts(
                     returning: info.returning,
                     excluded: info.excluded
                         || info.busy
+                        || locks.busy().items.contains(&item.id())
                         || protected_by(&state.loadouts, item.id()).is_some(),
                 },
             ))
@@ -142,6 +144,7 @@ impl Change {
     }
 
     pub fn restore(state: &State, history: &History, id: ItemId) -> Result<Self, Error> {
+        check_return(state, id)?;
         Ok(Self {
             campaign: state.campaign,
             intent: Intent::Restore(history.offer(stock(state), id)?),
@@ -181,12 +184,20 @@ impl Change {
                 Ok(changed)
             }
             Intent::Restore(offer) => {
+                check_return(state, offer.receipt().item.id())?;
                 let plan = history.prepare_return(stock(state), offer)?;
                 execute(state, history, plan)?;
                 Ok(true)
             }
         }
     }
+}
+
+fn check_return(state: &State, id: ItemId) -> Result<(), Error> {
+    state
+        .locks()
+        .and_then(|locks| locks.guard(&state.inventory, None, &[id]))
+        .map_err(|_| Error::WrongOwnership)
 }
 
 /// Для АФК вызывающий передаёт сведения именно этой выдачи, включая цели.
@@ -261,8 +272,12 @@ fn execute(state: &mut State, history: &mut History, plan: Plan) -> Result<(), E
         Action::Return(receipt) => {
             storage.push(receipt.item);
             if let Some(end) = &mut last
-                && end.reward == Some(receipt.item.issued())
+                && let Some(reward) = end.reward
+                && reward.id == receipt.item.id()
             {
+                if reward != receipt.item.issued() || !end.salvaged {
+                    return Err(Error::WrongOwnership);
+                }
                 end.salvaged = false;
             }
             state

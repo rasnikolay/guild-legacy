@@ -33,10 +33,20 @@ pub struct Payout {
     pub grant: Grant,
     pub issued: IssuedItem,
     pub after: ItemId,
+    campaign: std::num::NonZeroU128,
+    revision: u64,
     departure: Departure,
 }
 
 impl Payout {
+    pub(crate) fn matches_draft(&self, state: &State) -> bool {
+        self.campaign == state.campaign
+            && self.revision == state.revision
+            && self.grant.item_id == self.issued.id
+            && self.grant.key == self.departure.key
+            && self.after.get().checked_add(1) == Some(self.issued.id.get())
+    }
+
     /// После установки last и до следующей выдачи. Чужой ID не получает
     /// разрешения на разбор, даже если описание вещи полностью совпадает.
     pub fn evidence(&self, item: &Item) -> Option<Evidence> {
@@ -142,6 +152,8 @@ pub fn apply_cycle(
     company.away_xp = away;
     let grant = Grant::new(departure.key, reward, draft.treasury.wins(), issued.id);
     Ok(Some(Cycle::Won(Payout {
+        campaign: draft.campaign,
+        revision: draft.revision,
         grant,
         issued,
         after,

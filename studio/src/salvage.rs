@@ -12,6 +12,7 @@ use std::{collections::BTreeSet, num::NonZeroU128};
 /// Один проход для всех строк сумки. Итоговый набор проверяем отдельно.
 pub fn prices(state: &State) -> impl Iterator<Item = (&Item, Result<u64, ForgeError>)> {
     let inventory = &state.inventory;
+    let locks = state.locks();
     let blades = inventory.items().filter(|item| item.usable_blade()).count();
     let worn = inventory
         .heroes()
@@ -19,6 +20,15 @@ pub fn prices(state: &State) -> impl Iterator<Item = (&Item, Result<u64, ForgeEr
     let stored = inventory.storage().iter().map(|item| (item, true));
     worn.chain(stored).map(move |(item, stored)| {
         let price = check_salvage(&state.loadouts, item.id())
+            .and_then(|_| {
+                if stored {
+                    locks
+                        .as_ref()
+                        .map_err(|e| *e)?
+                        .guard(inventory, None, &[item.id()])?;
+                }
+                Ok(())
+            })
             .map_err(|_| ForgeError::StalePreview)
             .and_then(|_| salvage_yield(item, stored, || blades > 1))
             .and_then(|metal| {
@@ -46,6 +56,10 @@ impl Review {
         if ids.is_empty() || ids.len() > state.inventory.storage().len() {
             return Err(ForgeError::StalePreview);
         }
+        state
+            .locks()
+            .and_then(|locks| locks.guard(&state.inventory, None, ids))
+            .map_err(|_| ForgeError::StalePreview)?;
         let selected: BTreeSet<_> = ids.iter().copied().collect();
         if selected.len() != ids.len() {
             return Err(ForgeError::Inventory(InventoryError::DuplicateItem));

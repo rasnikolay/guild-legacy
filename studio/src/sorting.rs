@@ -219,6 +219,12 @@ impl History {
         }
     }
 
+    /// Отчёт конкретного отряда ищет квитанцию по ID, даже если позже
+    /// завершилась другая вылазка или такой же предмет вернули на склад.
+    pub fn entry(&self, id: ItemId) -> Option<Entry> {
+        self.entries.get(&id).copied()
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             attempt: self.attempt,

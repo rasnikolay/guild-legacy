@@ -4,6 +4,7 @@ use crate::{
     campaign::State,
     ids::ItemId,
     inventory::Item,
+    roster::company::payout::Payout,
     sorting::{
         Error, Preview,
         automatic::{self, Change, Evidence},
@@ -33,6 +34,23 @@ impl Change {
 impl State {
     pub fn sort_arrivals(&mut self, after: ItemId) -> Result<Preview, &'static str> {
         self.sort_with_evidence(after, automatic::ordinary_r02)
+    }
+
+    /// Пачка новых выдач одного черновика. Для каждого экземпляра используем
+    /// цель его отправки. Пропущенные ID и вещи других источников не разбираем.
+    pub fn sort_payouts(&mut self, payouts: &[Payout]) -> Result<Preview, &'static str> {
+        let mut by_id = std::collections::BTreeMap::new();
+        let mut after = self.inventory.last_item_id();
+        for p in payouts {
+            if !p.matches_draft(self)
+                || p.issued.id > self.inventory.last_item_id()
+                || by_id.insert(p.issued.id, p).is_some()
+            {
+                return Err(explain(Error::Stale));
+            }
+            after = after.min(p.after);
+        }
+        self.sort_with_evidence(after, |item| by_id.get(&item.id())?.evidence(item))
     }
 
     /// Для фоновой выдачи нужны отдельные сведения о назначении и его целях.
