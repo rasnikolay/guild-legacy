@@ -181,7 +181,7 @@ pub(super) fn restore_team(saved: Option<Team>, state: &mut State) -> Result<(),
     };
     let company = &mut state.trails.company;
     company.away_xp = away.parse().map_err(|_| INVALID)?;
-    if company.away_xp.to_string() != away || runs.len() > 1 {
+    if company.away_xp.to_string() != away || runs.len() > LIMIT {
         return Err(INVALID);
     }
     for Assignment(attempt, route, room, tick, paid_cycle, slots, items) in runs {
@@ -192,6 +192,9 @@ pub(super) fn restore_team(saved: Option<Team>, state: &mut State) -> Result<(),
             .iter()
             .map(|id| item_id(id))
             .collect::<Result<Vec<_>, _>>()?;
+        if company.runs.contains_key(&attempt) {
+            return Err(INVALID);
+        }
         company.runs.insert(
             attempt,
             Run {

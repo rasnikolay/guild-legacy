@@ -20,6 +20,7 @@ mod company;
 mod grants;
 mod journal;
 mod room;
+mod runs;
 mod skills;
 mod sorting;
 pub(crate) mod threat;
@@ -200,6 +201,12 @@ struct Body {
     schools: Option<skills::SavedSchools>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     school_uses: Vec<[u32; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    runs: Option<runs::Runs>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    previous: Vec<runs::Report>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    returns: Vec<sorting::SavedReturn>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -537,6 +544,15 @@ impl Body {
             trails: SavedTrails::default(),
             atlas: Some(atlas::Atlas::capture(&state.trails)),
             plans: atlas::Plans::capture(state),
+            runs: runs::Runs::capture(state),
+            previous: state
+                .trails
+                .company
+                .previous
+                .iter()
+                .map(runs::Report::capture)
+                .collect(),
+            returns: sorting::returns(state),
             threats: state
                 .trails
                 .company
@@ -547,7 +563,7 @@ impl Body {
             tempo: SavedTempo::capture(state.trails.defaults),
             run_tempo: state.trails.playback.map(SavedRun::from),
             grants: Some(grants::SavedHistory::capture(&state.trails.history)),
-            sorting: sorting::capture(state.sort_rules, &state.sort_history)?,
+            sorting: sorting::capture_campaign(state)?,
             school_uses: state.trails.company.school_uses.clone(),
             schools: skills::capture_schools(&state.skills),
             skills: skills::capture(&state.skills, &state.loadouts),
@@ -619,12 +635,7 @@ impl Body {
         room::restore(self.room, &mut state.trails)?;
         state.skills = skills::restore(self.skills, &mut state.loadouts, &state.inventory)?;
         skills::restore_schools(&mut state.skills, self.schools)?;
-        (state.sort_rules, state.sort_history) = sorting::restore(
-            self.sorting,
-            &state.inventory,
-            state.last,
-            state.active.map(|point| point.attempt),
-        )?;
+
         state.trails.history = if let Some(atlas) = self.atlas {
             if !self.trails.empty() {
                 return Err(INVALID.into());
@@ -648,6 +659,19 @@ impl Body {
                 state.active.is_some(),
             )?
         };
+        if let Some(runs) = self.runs {
+            runs.restore(&mut state)?;
+        }
+        if self.previous.len() >= guild_systems::roster::company::LIMIT {
+            return Err(INVALID.into());
+        }
+        state.trails.company.previous = self
+            .previous
+            .into_iter()
+            .map(|r| r.restore(&state))
+            .collect::<Result<_, _>>()?;
+        (state.sort_rules, state.sort_history) =
+            sorting::restore_campaign(self.sorting, self.returns, &state)?;
         state.validate_in(catalogue)?;
         Ok(state)
     }
@@ -704,7 +728,10 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     if envelope.format != FORMAT
-        && (envelope.body.schools.is_some()
+        && (!envelope.body.previous.is_empty()
+            || !envelope.body.returns.is_empty()
+            || envelope.body.runs.is_some()
+            || envelope.body.schools.is_some()
             || !envelope.body.school_uses.is_empty()
             || envelope.body.plans.is_some()
             || !envelope.body.threats.is_empty())

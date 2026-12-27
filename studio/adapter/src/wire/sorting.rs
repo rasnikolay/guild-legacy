@@ -48,6 +48,73 @@ pub(super) fn capture(rules: Rules, history: &History) -> Result<Option<SavedSor
     Ok(Some(SavedSort(rules.automatic, codes, receipt)))
 }
 
+use guild_systems::campaign::State;
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedReturn(String, NonZeroU64, bool);
+pub(super) fn returns(s: &State) -> Vec<SavedReturn> {
+    if s.trails.company.serial == 0 {
+        return Vec::new();
+    }
+    s.sort_history
+        .snapshot()
+        .entries
+        .into_iter()
+        .map(|e| {
+            SavedReturn(
+                e.receipt.item.id().get().to_string(),
+                e.receipt.metal,
+                e.returned,
+            )
+        })
+        .collect()
+}
+pub(super) fn capture_campaign(s: &State) -> Result<Option<SavedSort>, &'static str> {
+    if s.trails.company.serial == 0 {
+        return capture(s.sort_rules, &s.sort_history);
+    }
+    capture(s.sort_rules, &History::default())
+}
+pub(super) fn restore_campaign(
+    saved: Option<SavedSort>,
+    rows: Vec<SavedReturn>,
+    s: &State,
+) -> Result<(Rules, History), &'static str> {
+    if s.trails.company.serial == 0 {
+        if !rows.is_empty() {
+            return Err(BAD);
+        }
+        return restore(saved, &s.inventory, s.last, s.active.map(|p| p.attempt));
+    }
+    let attempt = s.latest_attempt();
+    let (rules, _) = restore(saved, &s.inventory, None, Some(attempt))?;
+    if rows.len() > guild_systems::roster::company::LIMIT {
+        return Err(BAD);
+    }
+    let mut entries = Vec::new();
+    for SavedReturn(id, metal, returned) in rows {
+        let id = item_id(&id)?;
+        let issue = s
+            .last
+            .into_iter()
+            .chain(s.trails.company.previous.iter().map(|r| r.end))
+            .filter_map(|e| e.reward)
+            .find(|i| i.id == id)
+            .ok_or(BAD)?;
+        if metal.get() != RECEIPT_METAL_V1 {
+            return Err(BAD);
+        }
+        let item = Item::restore(issue, 0, false).map_err(|_| BAD)?;
+        entries.push(Entry {
+            receipt: Receipt { item, metal },
+            returned,
+        });
+    }
+    Ok((
+        rules,
+        History::restore(attempt, &s.inventory, Snapshot { attempt, entries }).map_err(|_| BAD)?,
+    ))
+}
+
 pub(super) fn restore(
     saved: Option<SavedSort>,
     inventory: &Inventory,

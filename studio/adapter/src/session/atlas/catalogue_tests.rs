@@ -262,3 +262,125 @@ fn неподключённая_школа_не_должна_получить_в
     }
     assert!(s.apply(s.revision, cmd).is_err());
 }
+
+mod parallel {
+    use super::*;
+    use guild_systems::{
+        ids::HeroId,
+        roster::company::Change,
+        tempo::{Playback, Speed},
+    };
+    fn ready() -> State {
+        let mut s = win(send(&start(), 0, 0, false), 100);
+        for id in [2, 3] {
+            s = step(&s, Command::Company(Change::Join(HeroId::new(id).unwrap())));
+        }
+        s
+    }
+    fn assign(s: &State, heroes: [u64; 5], route: u8) -> Command {
+        let variant = guild_systems::drops::atlas_data::get(route, 0).unwrap();
+        let offer = Offer::new(
+            "p",
+            &s.trails.history.wins,
+            variant,
+            false,
+            s.training_busy(),
+        )
+        .unwrap();
+        Command::Dispatch(
+            Mission::new(offer.select(&offer.key).unwrap()).unwrap(),
+            heroes.map(HeroId::new),
+        )
+    }
+    fn single(s: &State, id: u64) -> State {
+        step(s, assign(s, [id, 0, 0, 0, 0], 3))
+    }
+    fn finish(mut s: State, id: u64) -> State {
+        s.focus_run(id).unwrap();
+        for _ in 0..3 {
+            let mut cmd = report(&s, true, 100);
+            if let Command::TeamReport { reports, .. } = &mut cmd {
+                reports[0].0 = s.run().unwrap().formation.participants().next().unwrap();
+            }
+            s = step(&s, cmd);
+        }
+        copy(&s)
+    }
+
+    #[test]
+    fn три_назначения_должны_сохранить_свои_скорости_и_точки() {
+        let mut s = ready();
+        for (i, speed) in [Speed::Normal, Speed::Quad, Speed::Double]
+            .into_iter()
+            .enumerate()
+        {
+            s = single(&s, i as u64 + 1);
+            s = step(
+                &s,
+                Command::SaveRoom {
+                    point: s.active.unwrap(),
+                    tick: i as u64 + 1,
+                    playback: Playback {
+                        speed,
+                        paused: i == 0,
+                    },
+                },
+            );
+        }
+        let mut saved = copy(&s);
+        assert_eq!(saved, s);
+        for (id, rate) in [(2, 0), (3, 4), (4, 2)] {
+            saved.focus_run(id).unwrap();
+            assert_eq!(saved.playback().unwrap().rate(), rate);
+            assert_eq!(saved.run().unwrap().tick, id - 1);
+            assert_eq!(copy(&saved), saved);
+        }
+    }
+    #[test]
+    fn обратный_порядок_побед_должен_сохранить_общий_склад_и_последнюю_отправку() {
+        let mut s = ready();
+        s.sort_rules = Rules {
+            automatic: true,
+            gray: Rule::Salvage,
+            green: Rule::Salvage,
+            blue: Rule::Salvage,
+        };
+        for id in 1..=3 {
+            s = single(&s, id);
+        }
+        let before = s.inventory.last_item_id().get();
+        let gold = s.treasury.balance().gold;
+        for id in [4, 3, 2] {
+            s = finish(s, id);
+        }
+        assert_eq!(s.latest_attempt(), 4);
+        assert_eq!(s.last.unwrap().attempt, 2);
+        assert_eq!(s.sort_history.snapshot().attempt, 4);
+        assert_eq!(s.sort_history.snapshot().entries.len(), 3);
+        assert_eq!(s.inventory.last_item_id().get(), before + 3);
+        assert_eq!(s.treasury.wins(), 4);
+        assert_eq!(
+            s.treasury.balance().gold,
+            gold + 3 * CURRENT.reward(s.trails.last_key().unwrap()).unwrap().gold
+        );
+        assert_eq!(single(&s, 2).latest_attempt(), 5);
+    }
+    #[test]
+    fn два_плюс_один_должны_отклонять_пересечение() {
+        let s = ready();
+        let pair = step(&s, assign(&s, [1, 0, 3, 0, 0], 0));
+        assert!(
+            pair.apply(pair.revision, assign(&pair, [3, 0, 2, 0, 0], 3))
+                .is_err()
+        );
+        let both = copy(&single(&pair, 2));
+        assert_eq!(both.locks().unwrap().busy().heroes.len(), 3);
+        assert_eq!(both.run_ids().len(), 2);
+    }
+    #[test]
+    fn повреждённая_точка_второго_отряда_должна_отклоняться() {
+        let mut s = single(&single(&ready(), 1), 2);
+        s.trails.company.others.get_mut(&2).unwrap().point.encounter = 0;
+        assert!(encode(&s).is_err());
+    }
+}

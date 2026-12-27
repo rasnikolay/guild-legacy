@@ -25,6 +25,9 @@ pub struct Run {
 
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
+    pub previous: Vec<super::runs::Archive>,
+    pub serial: u64,
+    pub others: BTreeMap<u64, super::runs::Context>,
     pub companions: Vec<Hero>,
     pub runs: BTreeMap<u64, Run>,
     pub last_team: Option<(Formation, Vec<Summary>)>,
@@ -118,14 +121,15 @@ impl State {
 use crate::{
     formation::Slots,
     ids::HeroId,
-    inventory::{IssuedItem, ItemSpec},
     room::{MAX_TICK, Rules, Summary},
-    trails::Reward,
 };
 
 impl State {
     /// Срок возврата добычи зависит от отправки, а не от порядка финиша.
     pub fn latest_attempt(&self) -> u64 {
+        if self.trails.company.serial != 0 {
+            return self.trails.company.serial;
+        }
         self.active
             .map(|point| point.attempt)
             .or_else(|| self.last.map(|end| end.attempt))
@@ -145,8 +149,7 @@ impl State {
             };
         }
         let attempt = self
-            .last
-            .map_or(0, |end| end.attempt)
+            .latest_attempt()
             .checked_add(1)
             .ok_or(Error::Overflow)?;
         let roster = self.roster().map_err(Error::Invalid)?;
@@ -172,14 +175,15 @@ impl State {
 
     fn validate_runs(&self, roster: &Roster) -> Result<(), &'static str> {
         let company = &self.trails.company;
+        self.validate_parallel()?;
+        self.validate_archive()?;
         if matches!(
             self.trails.rules,
             Rules::Party | Rules::Scenario | Rules::Tactics
         ) {
             let point = self.active.ok_or(BAD)?;
             let run = self.run().ok_or(BAD)?;
-            if company.runs.len() != 1
-                || run.room != point.encounter
+            if run.room != point.encounter
                 || run.route != self.trails.current
                 || run.paid_cycle != 0
                 || run.tick > MAX_TICK
@@ -295,46 +299,5 @@ impl State {
             }
         }
         Ok(formation)
-    }
-
-    pub(super) fn award_team(
-        &mut self,
-        attempt: u64,
-        reward: Reward,
-        spec: ItemSpec,
-    ) -> Result<IssuedItem, Error> {
-        let mut roster = self.roster().map_err(Error::Invalid)?;
-        let run = self
-            .trails
-            .company
-            .runs
-            .get_mut(&attempt)
-            .ok_or(Error::StaleResult)?;
-        let issued = company::award_once(
-            &mut run.paid_cycle,
-            1,
-            &mut roster,
-            &mut self.inventory,
-            &mut self.treasury,
-            &run.formation,
-            reward,
-            spec,
-        )
-        .map_err(Error::Invalid)?
-        .ok_or(Error::StaleResult)?;
-        if !run.formation.participants().any(|id| id == FOUNDER) {
-            self.trails.company.away_xp = self
-                .trails
-                .company
-                .away_xp
-                .checked_add(u128::from(reward.experience))
-                .ok_or(Error::Overflow)?;
-        }
-        self.progress = roster
-            .hero(FOUNDER)
-            .map_err(|_| Error::Invalid(BAD))?
-            .progress;
-        self.trails.company.companions = roster.heroes()[1..].to_vec();
-        Ok(issued)
     }
 }

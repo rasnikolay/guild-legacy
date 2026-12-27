@@ -137,7 +137,7 @@ struct Goal(
 );
 
 #[derive(Serialize, Deserialize)]
-struct Selection(u8, u8, u16, u64, Option<Goal>);
+pub(super) struct Selection(u8, u8, u16, u64, Option<Goal>);
 impl From<Departure> for Selection {
     fn from(d: Departure) -> Self {
         Self(
@@ -175,6 +175,9 @@ pub(super) struct Plans(Option<Active>, Option<Selection>);
 impl Plans {
     pub(super) fn capture(s: &State) -> Option<Self> {
         let active = s.trails.company.runs.iter().find_map(|(&attempt, run)| {
+            if Some(attempt) != s.active.map(|p| p.attempt) {
+                return None;
+            }
             let m = run.mission.as_ref()?;
             Some(Active(
                 attempt,

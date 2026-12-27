@@ -36,7 +36,10 @@ impl State {
     pub(super) fn prepare_mission(&mut self, mission: &Mission, slots: Slots) -> Result<(), Error> {
         let d = mission.departure;
         let key = d.key;
-        if self.active.is_some()
+        if !self.can_dispatch()
+            || ((key.route, key.difficulty) == (0, 0)
+                && d.completed < atlas_data::INTRO_WINS
+                && self.training_busy())
             || !self.trails.unlocked(key.route, key.difficulty)
             || atlas_data::latest(key.route, key.difficulty) != Some(key)
             || self.trails.completed(key.route, key.difficulty) != Some(d.completed)
@@ -44,14 +47,21 @@ impl State {
         {
             return Err(Error::Invalid(BAD));
         }
+        if self.active.is_some() {
+            self.trails.company.serial = self.latest_attempt();
+            self.park()?;
+        }
         self.trails.current = key.route;
         self.trails.history.started = Some(key);
         self.prepare_party(slots)?;
+        let attempt = self
+            .latest_attempt()
+            .checked_add(1)
+            .ok_or(Error::Overflow)?;
         self.trails
             .company
             .runs
-            .values_mut()
-            .next()
+            .get_mut(&attempt)
             .ok_or(Error::StaleResult)?
             .mission = Some(mission.clone());
         Ok(())
@@ -66,7 +76,13 @@ impl State {
             let d = mission.departure;
             let key = d.key;
             if self.trails.history.started != Some(key)
-                || self.trails.completed(key.route, key.difficulty) != Some(d.completed)
+                || !super::runs::valid_position(
+                    key,
+                    d.completed,
+                    self.trails
+                        .completed(key.route, key.difficulty)
+                        .ok_or(BAD)?,
+                )
                 || Mission::new(d)? != *mission
             {
                 return Err(BAD);
@@ -84,13 +100,15 @@ impl State {
             let last = self.last.ok_or(BAD)?;
             if self.trails.last_key() != Some(key)
                 || self.trails.company.last_team.is_none()
-                || d.completed
-                    .checked_add(u64::from(last.reward.is_some()))
-                    .ok_or(BAD)?
-                    != self
-                        .trails
+                || !super::runs::valid_position(
+                    key,
+                    d.completed,
+                    self.trails
                         .completed(key.route, key.difficulty)
                         .ok_or(BAD)?
+                        .checked_sub(u64::from(last.reward.is_some()))
+                        .ok_or(BAD)?,
+                )
             {
                 return Err(BAD);
             }
