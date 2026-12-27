@@ -7,6 +7,7 @@ const Board := preload("res://r02/gear/board.gd")
 const Art := preload("res://r02/gear/art.gd")
 
 var from_skills := false
+var from_receipt := false
 var _rows: Array = []
 var _tabs: Array[Button] = []
 var _index := 0
@@ -137,6 +138,8 @@ func _render() -> void:
 		tab.tooltip_text = tab.text
 		tab.disabled = reviewing
 		tab.add_theme_stylebox_override("normal", _style(Color("293e45"), Art.GOLD if i == _index else Art.STEEL))
+	if from_receipt and not reviewing:
+		_back.text = "К итогу    Esc"
 	_name.visible = not reviewing
 	_save.visible = not reviewing
 	_apply.visible = not reviewing

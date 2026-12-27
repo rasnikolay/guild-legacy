@@ -139,7 +139,8 @@ func _action(title: String, box: Rect2, handler: Callable, primary: bool = false
 	return button
 
 
-func open_skill_sets(preset := 0) -> void:
+func open_skill_sets(preset := 0, receipt := false) -> void:
+	_sets.from_receipt = receipt
 	_sets.from_skills = true
 	_show_sets(preset)
 
@@ -162,6 +163,7 @@ func _hide_sets() -> void:
 	_board.show()
 	if _sets.from_skills:
 		_sets.from_skills = false
+		_sets.from_receipt = false
 		_return_index = -1
 		close_requested.emit()
 		return

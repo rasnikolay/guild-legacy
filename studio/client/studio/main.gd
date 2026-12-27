@@ -23,6 +23,7 @@ var _retry_pair := Vector2i(-1, -1)
 var _map_pair := Vector2i(-1, -1)
 var _return_report := false
 var _receipt_scroll := 0
+var _comparison := {}
 var _leaving := ""
 var _source_trip := {}
 var _workshop_trips := {}
@@ -78,6 +79,7 @@ func _ready() -> void:
 	$Forge.travel.connect(_visit_source)
 	$Receipt.workshop_requested.connect(_return_to_item)
 	$Forge.pick_requested.connect(_pick_for_forge)
+	$Receipt.compare_requested.connect(_compare_hero)
 	$Receipt.report_requested.connect(_open_report)
 	$Receipt.bag_requested.connect(_navigate.bind("bag"))
 	$Gear.loadout_requested.connect(_send)
@@ -274,6 +276,8 @@ func _process(delta: float) -> void:
 		_navigate(after)
 		return
 	if not ok:
+		if page != "gear" or op == "select_hero":
+			_comparison = {}
 		_returning = {}
 		if page == "forge" and op == "map":
 			_source_trip = {}
@@ -290,6 +294,14 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if not _comparison.is_empty() and page == "receipt" and destination == "progress":
+		_send({"op":"select_hero", "id":_comparison.hero, "page":"gear"})
+		return
+	if not _comparison.is_empty() and page == "gear" and destination == "home" and op == "select_hero":
+		snapshot = answer.home
+		_report_id = _comparison.run
+		_show_report()
+		return
 	if not _returning.is_empty() and destination == "bag" and op in ["bag", "select_hero"]:
 		if answer.home.get("hero_id") != _returning.hero_id and op != "select_hero":
 			_send({"op":"select_hero", "id":_returning.hero_id, "page":"bag"})
@@ -430,6 +442,12 @@ func _navigate(op: String) -> void:
 	_send({"op":op})
 
 
+func _compare_hero(id: String) -> void:
+	_comparison = {"hero":id, "original":snapshot.hero_id, "run":_report_id}
+	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
+	_send({"op":"progress"})
+
+
 func _open_report(id: String) -> void:
 	_bag_from_gear = false
 	if $Receipt.income.recent.is_empty():
@@ -528,6 +546,9 @@ func _finish() -> void:
 
 
 func _leave() -> void:
+	if page == "gear" and not _comparison.is_empty():
+		_send({"op":"select_hero", "id":_comparison.original, "page":"home"})
+		return
 	if page == "map" and not _source_trip.is_empty():
 		_return_to_item()
 		return
@@ -562,6 +583,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
 	if reset:
 		$Home.reports.reset()
+		_comparison = {}
 		$Bag.clear_storage()
 		_source_trip = {}
 		_workshop_trips.clear()
@@ -583,6 +605,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_desired_run = {}
 		_skill_goal = {}
 		_skill_return = ""
+	if next not in ["gear", "receipt"]:
+		_comparison = {}
 	page=next
 	if next != "home":
 		$Home.reports.hide()
@@ -658,6 +682,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Progress.show_error(_delayed_error)
 				_delayed_error = ""
 		"receipt":
+			if not answer.get("running", false):
+				_report_id = answer.view.get("run_id", _report_id)
 			$Home.reports.mark(_report_id, snapshot)
 			_report_item = answer.view.get("find_id", "") if answer.view.get("has_find", false) else ""
 			_retry_slots.clear()
@@ -668,6 +694,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 						break
 			_retry_pair = Vector2i(int(answer.view.get("route_id", -1)), int(answer.view.get("difficulty", 0)))
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
+			if former == "gear" and not _comparison.is_empty():
+				$Receipt.resume_comparison(_comparison.hero)
+				_comparison = {}
+				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 			if former == "bag":
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 		"forge":
@@ -703,7 +733,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			$Map.present(answer.view)
 		"gear":
 			$Gear.present(answer.view)
-			if _skill_return == "gear" and former == "progress":
+			if former == "receipt" and not _comparison.is_empty():
+				$Gear.open_skill_sets(0, true)
+			elif _skill_return == "gear" and former == "progress":
 				$Gear.open_skill_sets(int(_skill_goal.get("context", {}).get("preset", 0)))
 		"fight":
 			_ticket=answer.key

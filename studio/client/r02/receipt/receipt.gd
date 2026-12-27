@@ -1,5 +1,6 @@
 extends Control
 
+signal compare_requested(hero_id: String)
 signal decline_requested()
 signal workshop_requested()
 signal replacement(item: Dictionary)
@@ -10,6 +11,11 @@ signal retry_requested()
 signal progress_requested()
 signal report_requested(id: String)
 
+const Decisions := preload("res://r02/receipt/decisions.gd")
+var _attempt := {}
+var _tabs: Array[Button] = []
+var _compare := Button.new()
+var _person := 0
 const Income := preload("res://r02/receipt/income.gd")
 var income := Income.new()
 const Art := preload("res://r02/gear/art.gd")
@@ -45,6 +51,22 @@ var _reveal: Tween
 
 
 func _ready() -> void:
+	var tabs := HBoxContainer.new()
+	%Battle.add_child(tabs)
+	%Battle.move_child(tabs, 1)
+	for i in 3:
+		var tab := Button.new()
+		tab.clip_text = true
+		tab.custom_minimum_size.y = 44
+		tab.size_flags_horizontal = SIZE_EXPAND_FILL
+		tab.add_theme_font_size_override("font_size", 17)
+		tab.pressed.connect(_pick_person.bind(i))
+		tabs.add_child(tab)
+		_tabs.append(tab)
+	%Battle.add_child(_compare)
+	%Battle.move_child(_compare, 2)
+	_compare.custom_minimum_size.y = 44
+	_compare.pressed.connect(_compare_hero)
 	_body.add_child(income)
 	_body.move_child(income, 1)
 	_body.add_child(_comparison)
@@ -132,6 +154,8 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		message = (outcome + "\n" + message).strip_edges()
 	_fill(%Message, message)
 	_fill_rewards(view if won else {})
+	_attempt = view
+	_person = 0
 	_show_battle(view.get("battle"), view.get("members", []))
 	%Develop.text = "Изучить и настроить" if goal.is_empty() else goal + "    ·    Изучить и настроить"
 	_scroll.show()
@@ -200,26 +224,63 @@ func _order_line(key: String, text: String) -> void:
 
 func _show_battle(report: Variant, members: Array) -> void:
 	%Battle.visible = report is Dictionary
+	for i in _tabs.size():
+		_tabs[i].visible = %Battle.visible and i < members.size()
+		if _tabs[i].visible:
+			_tabs[i].text = members[i].name
+			_tabs[i].tooltip_text = members[i].name
+			_tabs[i].modulate = Color("#ffda99") if i == _person else Color.WHITE
+	_compare.visible = %Battle.visible and not members.is_empty()
 	if not %Battle.visible:
 		return
 	_fill(%Battle.get_node("Heading"), "Зал %d · %s" % [int(report.room), report.reason])
 	var lines := PackedStringArray()
 	if not members.is_empty():
-		lines.append("Отряд · всего за последний зал")
-	lines.append_array(_facts(report))
-	for member: Dictionary in members:
-		lines.append("")
-		lines.append("%s  №%s   ·   +%d опыта за вылазку" % [member.name, member.hero_id, int(member.xp)])
+		var member: Dictionary = members[_person]
+		_compare.text = "Сравнить наборы · " + member.name
+		_compare.clip_text = true
+		lines.append("%s №%s · +%d опыта за вылазку" % [member.name, member.hero_id, int(member.xp)])
 		var healing := Income.healing_line(member)
 		if not healing.is_empty():
 			lines.append("За вылазку · " + healing)
 		if int(member.get("shield_bonus", 0)) > 0:
 			lines.append("За вылазку · дополнительно снято щита пробитием %s" % member.shield_bonus)
 		lines.append("Последний зал")
+		lines.append_array(Decisions.personal(member, _attempt.won))
+		var comparison := Decisions.comparison(_attempt, _person)
+		if not comparison.is_empty():
+			lines.append(comparison)
 		lines.append_array(_facts(member))
+		lines.append("Отряд · всего за последний зал")
+		if member.get("facts") is Dictionary:
+			lines.append("Щит у оставшихся врагов · %d" % member.facts.shield_left)
+	lines.append_array(_facts(report))
 	_fill(%Battle.get_node("Summary"), "\n".join(lines))
 	_fill(%Battle.get_node("Advice"), report.advice)
-	%Stats.text += "    ·    Разбор боя ниже ↓"
+	if not %Stats.text.contains("Разбор боя"):
+		%Stats.text += "    ·    Разбор боя ниже ↓"
+
+
+func _pick_person(index: int) -> void:
+	if _sent or index >= _attempt.members.size():
+		return
+	_person = index
+	_show_battle(_attempt.battle, _attempt.members)
+
+
+func _compare_hero() -> void:
+	if _sent or not _compare.is_visible_in_tree():
+		return
+	_sent = true
+	compare_requested.emit(_attempt.members[_person].hero_id)
+
+
+func resume_comparison(hero_id: String) -> void:
+	for i in _attempt.get("members", []).size():
+		if _attempt.members[i].hero_id == hero_id:
+			_pick_person(i)
+			_compare.grab_focus()
+			return
 
 
 func _facts(report: Dictionary) -> PackedStringArray:
@@ -368,6 +429,11 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	if active:
 		_primary = _back
 	actions.append(%Develop)
+	for tab in _tabs:
+		if tab.visible:
+			actions.append(tab)
+	if _compare.visible:
+		actions.append(_compare)
 	if _back.visible:
 		actions.append(_back)
 	actions.append(_retry)
