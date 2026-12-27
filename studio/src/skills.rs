@@ -152,13 +152,20 @@ impl Selection {
     }
 
     pub fn sunder_preview(self, ordinary: u32, shield: u32) -> (u32, u32) {
+        self.sunder_with_mode(ordinary, shield, None)
+    }
+
+    pub fn sunder_with_mode(self, ordinary: u32, shield: u32, mode: Option<Mode>) -> (u32, u32) {
+        let finish = mode == Some(Mode::Finish);
         let cap = if self.branch == Some(Branch::Breaker) {
             10
         } else {
             6
         };
-        let damage = self.single_damage(ordinary);
-        let bonus = shield.min(cap);
+        let damage = self
+            .single_damage(ordinary)
+            .saturating_add(if finish && shield == 0 { 2 } else { 0 });
+        let bonus = shield.min(cap - if finish { 2 } else { 0 });
         let absorbed = damage.min(shield - bonus);
         (bonus + absorbed, damage - absorbed)
     }

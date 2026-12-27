@@ -1,8 +1,8 @@
 //! Карта получает стабильные ID и одноразовые ключи конкретного показа.
 //! Команды принимаются владельцем карты только с текущим префиксом.
 pub mod income;
-pub mod targets;
 pub mod specialties;
+pub mod targets;
 
 use crate::{arena::Build, names::title};
 use guild_systems::{
@@ -189,6 +189,7 @@ pub fn view(
                 String::new()
             };
             json!({"name":saved.name,"key":key,"reason":reason,
+                "specialization":specialties::title(pair,preset),
                 "items":set_items(inventory,saved),"skills":set_skills(saved),
                 "save_key":save_key,"save_reason":save_reason})
         });

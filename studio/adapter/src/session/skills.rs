@@ -1,21 +1,37 @@
 //! Условия и цены повторно проверяются в кампании. Клиент возвращает только ключ.
 use super::{Page, STALE, Session};
+use crate::company::specialties;
 use guild_systems::{
     campaign::{Command, State},
     drops::atlas_data,
     grants::CURRENT,
     ids::HeroId,
-    loadouts::skills::{Action, Branch, Passive, Plan, Secondary, Selection},
+    loadouts::skills::{Action, Branch, Passive, Plan, Secondary, Selection, Study},
     stats::stats,
     treasury::FIRST_WIN_METAL,
 };
 use serde_json::{Value, json};
 
-const ACTIONS: [(&str, &str, Action); 16] = [
+const ACTIONS: [(&str, &str, Action); 19] = [
     ("training", "Тренировка", Action::Training),
     ("guild_drill", "Учения гильдии", Action::GuildDrill),
     ("watch", "Школа Стража", Action::Watch),
     ("breach", "Школа Пробойника", Action::Breach),
+    (
+        "rescue_study",
+        "Исследование Стража",
+        Action::Study(Study::Rescue),
+    ),
+    (
+        "finish_study",
+        "Исследование Пробойника",
+        Action::Study(Study::Finish),
+    ),
+    (
+        "joint_study",
+        "Совместное исследование",
+        Action::Study(Study::Joint),
+    ),
     ("sweep", "Размах", Action::Secondary(Secondary::Sweep)),
     (
         "brace_hit",
@@ -114,7 +130,10 @@ impl Session {
         for (id, title, action) in ACTIONS {
             let plan = Plan::new(state, book, self.selected_hero, action)?;
             let (condition, effect) = details(state, self.selected_hero, action, plan.after())?;
-            let key = if plan.reason().is_none() {
+            let reason = plan.reason().or((matches!(action, Action::Study(_))
+                && !specialties::ENABLED)
+                .then_some(specialties::WAIT));
+            let key = if reason.is_none() {
                 format!("{}:skill:{id}", self.prefix)
             } else {
                 String::new()
@@ -141,9 +160,11 @@ impl Session {
                     .filter(|v| CURRENT.latest(v.route, v.difficulty).is_some()),
             );
             let source = match action {
-                Action::Training | Action::GuildDrill | Action::Watch | Action::Breach => {
-                    "Победа в вылазке. Металл +1 за разбор подходящей вещи."
-                }
+                Action::Training
+                | Action::GuildDrill
+                | Action::Watch
+                | Action::Breach
+                | Action::Study(_) => "Победа в вылазке. Металл +1 за разбор подходящей вещи.",
                 Action::Branch(_) => {
                     "Выберите соответствующий приём и завершайте встречи с полезными применениями."
                 }
@@ -174,7 +195,7 @@ impl Session {
             }
             actions.push(
                 json!({"id":id,"category":category,"title":title,"key":key,"selected":plan.selected(),
-                "condition":condition,"effect":effect,"reason":plan.reason().unwrap_or(""),
+                "condition":condition,"effect":effect,"reason":reason.unwrap_or(""),
                 "gold":cost.gold,"metal":cost.metal,"missing_gold":missing.gold,
                 "missing_metal":missing.metal,"source":source,
                 "source_route":source_pair.map(|p|p.0),"source_difficulty":source_pair.map(|p|p.1)}),
@@ -192,13 +213,24 @@ impl Session {
             "secondary":current.secondary.map(Action::Secondary).map(selected).unwrap_or(""),
             "passive":current.passive.map(Action::Passive).map(selected).unwrap_or(""),
             "branch":current.branch.map(Action::Branch).map(selected).unwrap_or(""),
-            "watch":watch,"breach":breach,
+            "watch":watch,"breach":breach,"rescue_study":book.studies[0],"finish_study":book.studies[1],"joint_study":book.studies[2],
             "mastery":{"cover":cover,"sunder":sunder,"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace},
             "actions":actions});
         Ok(())
     }
 
     pub(super) fn skill_preview(&mut self, key: String) -> Result<Value, String> {
+        if self.page == Page::Forge {
+            self.skill_offer = None;
+            let (plan, title, effect) =
+                specialties::preview(&self.state, self.selected_hero, &self.prefix, &key)?;
+            let mut reply = self.workshop(self.gear_focus.ok_or(STALE)?, None)?;
+            let key = format!("{}:specialize_confirm", self.prefix);
+            reply["view"]["skill_offer"] =
+                json!({"key":key,"title":title,"effect":effect,"gold":0,"metal":0});
+            self.skill_offer = Some((key, plan));
+            return Ok(reply);
+        }
         if self.page != Page::Progress {
             return Err(STALE.into());
         }
@@ -208,6 +240,9 @@ impl Session {
             .into_iter()
             .find(|(code, _, _)| *code == id)
             .ok_or(STALE)?;
+        if matches!(action, Action::Study(_)) && !specialties::ENABLED {
+            return Err(specialties::WAIT.into());
+        }
         let plan = Plan::new(&self.state, &self.state.skills, self.selected_hero, action)?;
         if let Some(reason) = plan.reason() {
             return Err(reason.into());
@@ -223,7 +258,7 @@ impl Session {
     }
 
     pub(super) fn confirm_skill(&mut self, key: String) -> Result<Value, String> {
-        if self.page != Page::Progress
+        if !matches!(self.page, Page::Progress | Page::Forge)
             || self
                 .skill_offer
                 .as_ref()
@@ -233,6 +268,13 @@ impl Session {
         }
         let (_, plan) = self.skill_offer.take().ok_or(STALE)?;
         let paid = plan.cost().gold > 0;
+        if self.page == Page::Forge {
+            let id = self.gear_focus.ok_or(STALE)?;
+            self.commit(Command::Skill(Box::new(plan)))?;
+            let mut reply = self.workshop(id, None)?;
+            reply["view"]["message"] = json!("Выбор сохранён для набора.");
+            return Ok(reply);
+        }
         self.commit(Command::Skill(Box::new(plan)))?;
         self.development(if paid {
             "Исследование завершено. Выберите умения героя."

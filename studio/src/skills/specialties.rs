@@ -55,14 +55,8 @@ impl Mode {
         Ok(())
     }
 
-    fn equipment(
-        self,
-        pair: &Loadouts,
-        preset: Preset,
-        inv: &Inventory,
-    ) -> Result<(), &'static str> {
-        let set = pair.get(preset);
-        let (skill, slots, reason) = if self.school() == 0 {
+    fn requirements(self) -> (Secondary, [Slot; 2], &'static str) {
+        if self.school() == 0 {
             (
                 Secondary::Cover,
                 [Slot::Chest, Slot::Boots],
@@ -74,7 +68,25 @@ impl Mode {
                 [Slot::Blade, Slot::Gloves],
                 "Нужны «Пробой», клинок и перчатки от +1.",
             )
-        };
+        }
+    }
+
+    pub fn fits(self, gear: &crate::inventory::Equipment, selection: super::Selection) -> bool {
+        let (skill, slots, _) = self.requirements();
+        selection.secondary == Some(skill)
+            && slots
+                .into_iter()
+                .all(|slot| gear.get(slot).is_some_and(|item| item.level() >= 1))
+    }
+
+    fn equipment(
+        self,
+        pair: &Loadouts,
+        preset: Preset,
+        inv: &Inventory,
+    ) -> Result<(), &'static str> {
+        let set = pair.get(preset);
+        let (skill, slots, reason) = self.requirements();
         if set.selection.secondary != Some(skill) {
             return Err(reason);
         }
@@ -255,6 +267,30 @@ mod tests {
         set.name = "Два".into();
         pair.save(Second, set, &s.inventory).unwrap();
         s.skills.studies = [true; 3];
+    }
+
+    #[test]
+    fn добивание_должно_помочь_без_щита_и_уступить_против_щита() {
+        use crate::skills::{Branch, Passive, Selection};
+        let selection = Selection {
+            secondary: Some(Secondary::Sunder),
+            passive: Some(Passive::Focus),
+            branch: Some(Branch::Breaker),
+        };
+        assert_eq!(
+            selection.sunder_with_mode(8, 0, Some(Mode::Finish)),
+            (0, 12)
+        );
+        assert_eq!(selection.sunder_preview(8, 0), (0, 10));
+        assert_eq!(
+            selection.sunder_with_mode(8, 20, Some(Mode::Finish)),
+            (18, 0)
+        );
+        assert_eq!(selection.sunder_preview(8, 20), (20, 0));
+        assert_eq!(
+            selection.sunder_with_mode(8, 1, Some(Mode::Finish)),
+            (1, 10)
+        );
     }
 
     #[test]

@@ -192,3 +192,81 @@ pub fn preview(
     }
     Err("Откройте кузницу заново.".into())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guild_systems::{
+        campaign::FOUNDER,
+        formation::Roster,
+        inventory::{ItemDef, ItemSpec, Quality, Slot},
+        loadouts::Loadout,
+        skills::Secondary,
+    };
+
+    fn sample() -> (State, Formation) {
+        let s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let f = Formation::restore(
+            [Some(FOUNDER), None, None, None, None],
+            Roster {
+                available: &[FOUNDER],
+                limit: 1,
+            },
+        )
+        .unwrap();
+        (s, f)
+    }
+
+    #[test]
+    fn старый_профиль_должен_оставить_версию_боя_без_изменений() {
+        let (s, f) = sample();
+        assert_eq!(s.loadouts[0].specialization_ids(), [0; 3]);
+        assert!(choices(&s, &f).unwrap().is_empty());
+        let rows = view(&s, FOUNDER, "p").unwrap();
+        assert_eq!(rows[0]["selected"], "normal");
+        assert_eq!(rows[1]["choices"][1]["key"], "");
+    }
+
+    #[test]
+    fn план_должен_получить_только_активный_режим_совместимого_набора() {
+        let (mut s, f) = sample();
+        s.skills.training = true;
+        s.skills.schools.nodes[1] = true;
+        s.skills.studies[1] = true;
+        let id = s
+            .inventory
+            .issue(ItemSpec {
+                def: ItemDef::Gloves,
+                base: 3,
+                quality: Quality::Green,
+                property: None,
+            })
+            .unwrap()
+            .id;
+        s.inventory.equip(FOUNDER, id).unwrap();
+        let blade = s
+            .inventory
+            .equipped(FOUNDER)
+            .unwrap()
+            .get(Slot::Blade)
+            .unwrap()
+            .id();
+        s.inventory.sharpen(id).unwrap();
+        s.inventory.sharpen(blade).unwrap();
+        let mut set = Loadout::capture("Один", s.inventory.equipped(FOUNDER).unwrap());
+        set.selection.secondary = Some(Secondary::Sunder);
+        let pair = &mut s.loadouts[0];
+        pair.save(Preset::First, set, &s.inventory).unwrap();
+        pair.activate(Preset::First);
+        pair.restore_specializations([1, 2, 0]).unwrap();
+        assert_eq!(
+            choices(&s, &f).unwrap(),
+            vec![(FOUNDER, Specialization::Finish)]
+        );
+        s.inventory.unequip(FOUNDER, id).unwrap();
+        assert!(choices(&s, &f).unwrap().is_empty());
+        let rows = view(&s, FOUNDER, "page").unwrap();
+        assert_eq!(rows[0]["active"], false);
+        assert_eq!(rows[0]["selected"], "finish");
+    }
+}

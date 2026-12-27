@@ -93,6 +93,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         "color": crate::gear::color(issued.spec.quality),
         "property": property,
         "sharpen": offer(Action::Sharpen),
+        "specializations":crate::company::specialties::view(s,hero,prefix).unwrap_or_else(||json!([])),
         "salvage": offer(Action::Salvage),
     }))
 }

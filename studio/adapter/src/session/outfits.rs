@@ -19,11 +19,12 @@ impl Session {
             .ok_or(STALE)?;
         let rows = PRESETS.map(|preset| {
             let set = sets.get(preset);
+            let specialization=crate::company::specialties::title(sets,preset);
             // В развитии наборы нужны только для сравнения. Ключи смены
             // и сохранения действуют исключительно на странице снаряжения.
             if self.page == Page::Progress {
                 let targets=crate::company::targets::choices(state,&self.prefix,self.selected_hero,preset);
-                return json!({"targets":targets,"name":set.name,"items":set_items(&state.inventory,set),
+                return json!({"targets":targets,"specialization":specialization,"name":set.name,"items":set_items(&state.inventory,set),
                     "skills":set_skills(set)});
             }
             let key = |save: bool| {
@@ -38,7 +39,7 @@ impl Session {
             };
             let (save_key, save_reason) = key(true);
             let (apply_key, reason) = key(false);
-            json!({"name":set.name,"save_key":save_key,"apply_key":apply_key,
+            json!({"name":set.name,"specialization":specialization,"save_key":save_key,"apply_key":apply_key,
                 "save_reason":save_reason,"reason":reason,"items":set_items(&state.inventory,set),"skills":set_skills(set)})
         });
         view["loadouts"] = Value::Array(rows.into());

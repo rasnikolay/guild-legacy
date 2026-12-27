@@ -8,7 +8,7 @@ use guild_systems::{
     inventory::{Item, Location, Quality},
     loadouts::{
         Preset,
-        skills::{Secondary, Selection},
+        skills::{Mode, Secondary, Selection},
         target::Target,
     },
     stats::Stats,
@@ -33,7 +33,7 @@ fn token(hero: HeroId, preset: Preset, key: &str) -> String {
     format!("{key}:set:{}:{}", hero.get(), preset as usize)
 }
 
-fn contribution(stats: &Stats, selection: Selection) -> String {
+fn contribution(stats: &Stats, selection: Selection, mode: Option<Mode>) -> String {
     let (main, second) = selection.sweep_damage(stats);
     let skill = match selection.secondary {
         Some(Secondary::Sweep) => format!("Размах по паре {main} + {second}"),
@@ -43,8 +43,9 @@ fn contribution(stats: &Stats, selection: Selection) -> String {
             selection.single_damage(stats.basic(1, false))
         ),
         Some(Secondary::Sunder) => {
-            let (shield, hp) = selection.sunder_preview(stats.basic(1, true), 12);
-            format!("Пробой по щиту 12 · щит −{shield}, здоровье −{hp}")
+            let (shield, hp) = selection.sunder_with_mode(stats.basic(1, true), 12, mode);
+            let (_, plain) = selection.sunder_with_mode(stats.basic(1, false), 0, mode);
+            format!("Пробой по щиту 12 · щит −{shield}, здоровье −{hp} · без щита {plain}")
         }
         None => format!("Мощный удар {}", stats.attack().saturating_mul(2)),
     };
@@ -110,9 +111,24 @@ fn details(s: &State, t: &Target) -> Value {
     let (before, after, reason) = match t.compare(s) {
         Ok(diff) => {
             let selection = set.map(|v| v.selection).unwrap_or_default();
+            let mode = s
+                .loadouts
+                .iter()
+                .find(|pair| pair.owner() == t.hero)
+                .and_then(|pair| pair.mode(t.preset));
+            let effective = |stats: &Stats, replacing: bool| {
+                mode.filter(|m| {
+                    let blade_saved = set.is_some_and(|v| {
+                        v.slots[guild_systems::inventory::Slot::Blade as usize].is_some()
+                    }) || replacing
+                        && t.spec.def.slot() == guild_systems::inventory::Slot::Blade;
+                    (!matches!(m, Mode::Finish | Mode::Relay) || blade_saved)
+                        && m.fits(stats.equipment(), selection)
+                })
+            };
             (
-                contribution(&diff.before, selection),
-                contribution(&diff.after, selection),
+                contribution(&diff.before, selection, effective(&diff.before, false)),
+                contribution(&diff.after, selection, effective(&diff.after, true)),
                 String::new(),
             )
         }
