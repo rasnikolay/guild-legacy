@@ -129,6 +129,22 @@ pub fn table(route: u8, completed: u64) -> Option<Table> {
     Some(Table(list))
 }
 
+/// Таблицы второй версии. Старый table по-прежнему принимает только пути R02.
+fn expansion_pool(pool_id: u8) -> Option<Table> {
+    use ItemDef::*;
+    use Quality::*;
+    let gear = |def, base, quality| ItemSpec {
+        quality,
+        ..plain(def, base)
+    };
+    let items = match pool_id {
+        3 => vec![(gear(Gloves, 2, Gray), 70), (gear(Chest, 2, Green), 30)],
+        4 => vec![(gear(Gloves, 3, Green), 65), (gear(Gloves, 4, Blue), 35)],
+        _ => return None,
+    };
+    Some(Table(items))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

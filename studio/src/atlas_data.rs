@@ -59,7 +59,26 @@ const fn original(
     }
 }
 
-pub const VARIANTS: [Variant; 3] = [
+const EXPANSION: u16 = 2;
+
+const fn harbor(route: u8, title: &'static str, danger: &'static str) -> Variant {
+    Variant {
+        location_id: 10,
+        location: "Соляная пристань",
+        route,
+        difficulty: 0,
+        condition: "normal",
+        scene_id: route,
+        battle_id: route,
+        pool_id: route,
+        unlock: Some((0, 0)),
+        repeat_gate: RepeatGate::Victory,
+        title,
+        danger,
+    }
+}
+
+pub const VARIANTS: [Variant; 5] = [
     original(
         0,
         "Каменные своды",
@@ -78,6 +97,16 @@ pub const VARIANTS: [Variant; 3] = [
         "Во втором зале опаснее первая цель. В третьем щит поглощает 48 ед. урона.",
         Some((1, 0)),
     ),
+    harbor(
+        3,
+        "Сортировочный двор",
+        "В третьем зале щит поглощает 24 ед. урона.",
+    ),
+    harbor(
+        4,
+        "Канатная мастерская",
+        "В третьем зале щит поглощает 32 ед. урона.",
+    ),
 ];
 
 pub fn get(route: u8, difficulty: u8) -> Option<Variant> {
@@ -91,13 +120,25 @@ pub fn latest(route: u8, difficulty: u8) -> Option<Key> {
     Some(Key {
         route,
         difficulty,
-        version: grants::ORIGINAL,
+        version: if route <= 2 {
+            grants::ORIGINAL
+        } else {
+            EXPANSION
+        },
     })
 }
 
 pub fn reward(key: Key) -> Option<Reward> {
     match (key.version, key.route, key.difficulty) {
         (grants::ORIGINAL, 0..=2, 0) => grants::V1.get(usize::from(key.route)).copied(),
+        (EXPANSION, 3, 0) => Some(Reward {
+            gold: 6,
+            experience: 30,
+        }),
+        (EXPANSION, 4, 0) => Some(Reward {
+            gold: 7,
+            experience: 40,
+        }),
         _ => None,
     }
 }
@@ -105,7 +146,11 @@ pub fn reward(key: Key) -> Option<Reward> {
 /// Позиция выдачи — число полных побед именно на этой сложности до отправки.
 pub fn table(key: Key, completed: u64) -> Option<Table> {
     reward(key)?;
-    super::table(key.route, completed)
+    match key.version {
+        grants::ORIGINAL => super::table(key.route, completed),
+        EXPANSION => super::expansion_pool(get(key.route, key.difficulty)?.pool_id),
+        _ => None,
+    }
 }
 
 pub fn completed(wins: &Wins, route: u8, difficulty: u8) -> Option<u64> {

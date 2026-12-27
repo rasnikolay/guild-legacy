@@ -32,16 +32,23 @@ pub struct Evidence {
     pub excluded: bool,
 }
 
-/// Только обычная выдача известных таблиц R02, без целей, комплектов и занятости.
+/// Только обычная выдача известных таблиц без целей, комплектов и занятости.
 /// Новые виды добычи должны получить явные сведения от своего источника.
 pub fn ordinary_r02(item: &Item) -> Option<Evidence> {
     let issued = item.issued();
-    static TABLES: std::sync::LazyLock<[Option<drops::Table>; 3]> =
-        std::sync::LazyLock::new(|| [0, 1, 2].map(|route| drops::table(route, 6)));
+    static TABLES: std::sync::LazyLock<Vec<drops::Table>> = std::sync::LazyLock::new(|| {
+        use drops::atlas_data::{self, VARIANTS};
+        VARIANTS
+            .into_iter()
+            .filter_map(|v| {
+                let key = atlas_data::latest(v.route, v.difficulty)?;
+                atlas_data::table(key, atlas_data::INTRO_WINS)
+            })
+            .collect()
+    });
     if issued.source != Source::Route
         || !TABLES
             .iter()
-            .flatten()
             .any(|table| table.entries().iter().any(|(spec, _)| *spec == issued.spec))
     {
         return None;

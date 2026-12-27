@@ -87,3 +87,75 @@ fn источник_должен_вести_только_на_доступный
         None
     );
 }
+
+fn check_tickets(route: u8, difficulty: u8, weights: &[u8]) {
+    let key = latest(route, difficulty).unwrap();
+    let pool = table(key, INTRO_WINS).unwrap();
+    assert_eq!(
+        pool.entries().iter().map(|(_, n)| *n).collect::<Vec<_>>(),
+        weights
+    );
+    let mut start = 0u8;
+    for &(spec, weight) in pool.entries() {
+        let end = start.checked_add(weight).unwrap();
+        assert!(weight > 0);
+        for ticket in start..end {
+            assert_eq!(pool.by_ticket(ticket), spec);
+        }
+        start = end;
+    }
+    assert_eq!(start, 100);
+}
+
+#[test]
+fn прежние_таблицы_должны_сохранить_свои_интервалы() {
+    check_tickets(0, 0, &[15, 5, 20, 20, 20, 20]);
+    check_tickets(1, 0, &[10, 10, 20, 20, 20, 20]);
+    check_tickets(2, 0, &[10, 10, 15, 15, 25, 25]);
+}
+
+#[test]
+fn обычные_варианты_должны_покрыть_сто_билетов() {
+    check_tickets(3, 0, &[70, 30]);
+    check_tickets(4, 0, &[65, 35]);
+}
+
+#[test]
+fn цель_из_карты_должна_остаться_в_сумке_при_авторазборе() {
+    use crate::{
+        campaign::{ENCOUNTERS, EXPERIENCE, Outcome, State},
+        growth::PersonalProgress,
+        sorting::{Decision, History, Keep, Rule, Rules, automatic},
+        treasury::Treasury,
+    };
+    let wins = Wins::from([(latest(0, 0).unwrap(), 1)]);
+    let offer = Offer::new("screen", &wins, get(3, 0).unwrap(), false, false).unwrap();
+    let chosen = offer.select(&offer.loot[0].goal_key).unwrap();
+    let mut state = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+    let after = state.inventory.last_item_id();
+    let issued = state.inventory.issue(chosen.goal.unwrap()).unwrap();
+    state.treasury = Treasury::from_validated(Amount { gold: 5, metal: 2 }, 1);
+    state.progress = PersonalProgress::restore(EXPERIENCE, None).unwrap();
+    state.last = Some(Outcome {
+        attempt: 1,
+        encounter: ENCOUNTERS,
+        steps: 90,
+        reward: Some(issued),
+        salvaged: false,
+    });
+    state.trails.history = state.legacy_history().unwrap();
+    state.sort_history = History::new(1);
+    state.sort_rules = Rules {
+        automatic: true,
+        gray: Rule::Salvage,
+        ..Rules::default()
+    };
+    let result = state
+        .sort_with_evidence(after, |item| {
+            chosen.evidence(issued, item, automatic::ordinary_r02(item))
+        })
+        .unwrap();
+    assert_eq!(result.rows()[0].decision, Decision::Keep(Keep::Target));
+    assert!(state.inventory.item(issued.id).is_some());
+    assert_eq!(result.summary().metal, 0);
+}
