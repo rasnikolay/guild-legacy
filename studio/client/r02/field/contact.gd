@@ -263,7 +263,7 @@ func _draw() -> void:
 
 func _pair_response(life: float) -> void:
 	# Follow the beneficiary, even if the body recoils after the hit.
-	var at := pair_origin - position + Vector2(-93, -14)
+	var at := pair_origin - position
 	var fade := 1.0 - smoothstep(0.52, 1.0, life)
 	var ink := Color("#10202d", fade)
 	draw_circle(at, 13, ink)

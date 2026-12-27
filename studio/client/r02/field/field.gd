@@ -635,7 +635,10 @@ func _render(selected: int) -> void:
 			hit.interrupter = source.emblem
 		if hit.pair_blocked > 0 or hit.pair_ticks > 0:
 			var beneficiary := victim if hit.pair_blocked > 0 else source
-			hit.pair_origin = beneficiary.position
+			# A front fighter can recoil over a rear ally's last brace badge.
+			# Replace the fighter's own pair seal briefly instead of crossing that row.
+			var level := 13 if beneficiary.slot in [0, 1] else -14
+			hit.pair_origin = beneficiary.position + Vector2(-93, level)
 			hit.pair_emblem = beneficiary.emblem
 		var mark := _mark(hit.actor_id, hit.victim_id) + (victim.position - victim.home)
 		var axis := mark - source.position
