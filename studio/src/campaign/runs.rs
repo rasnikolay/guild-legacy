@@ -190,6 +190,9 @@ impl State {
         if std::mem::take(&mut self.trails.company.series.continuing)
             || self.trails.company.serial == 0
         {
+            if let Some(last) = self.last {
+                self.trails.company.shield_bonus.remove(&last.attempt);
+            }
             return Ok(());
         }
         let Some(team) = self.trails.company.last_team.clone() else {
@@ -210,6 +213,10 @@ impl State {
             && let Some(expired) = rows.pop()
         {
             self.trails.company.targets.remove(&expired.end.attempt);
+            self.trails
+                .company
+                .shield_bonus
+                .remove(&expired.end.attempt);
             self.trails
                 .company
                 .series

@@ -25,6 +25,7 @@ pub struct Run {
 
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
+    pub shield_bonus: BTreeMap<u64, Vec<u32>>,
     pub specializations: BTreeMap<u64, Vec<(HeroId, crate::skills::Mode)>>,
     pub targets: BTreeMap<u64, crate::loadouts::target::Target>,
     pub series: super::series::Series,
@@ -200,6 +201,25 @@ impl State {
         self.validate_parallel()?;
         self.validate_archive()?;
         self.validate_series()?;
+        for (&n, values) in &company.shield_bonus {
+            let size = if let Some(run) = company.runs.get(&n) {
+                run.formation.participants().count()
+            } else if self.last.is_some_and(|e| e.attempt == n) {
+                company.last_team.as_ref().ok_or(BAD)?.1.len()
+            } else {
+                company
+                    .previous
+                    .iter()
+                    .find(|r| r.end.attempt == n)
+                    .ok_or(BAD)?
+                    .team
+                    .1
+                    .len()
+            };
+            if values.len() != size || values.iter().all(|v| *v == 0) {
+                return Err(BAD);
+            }
+        }
         for (&id, choices) in &company.specializations {
             let run = company.runs.get(&id).ok_or(BAD)?;
             if self.context(id).ok_or(BAD)?.rules != Rules::Tactics

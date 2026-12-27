@@ -49,6 +49,22 @@ impl Live {
         let revision = draft.revision;
         *draft = draft.apply(revision, cmd).map_err(explain)?.ok_or(STALE)?;
         draft.revision = revision;
+        if row.member_reports.iter().any(|r| r.shield_bonus > 0)
+            && draft.target_departure(n).is_some()
+        {
+            let values = draft
+                .trails
+                .company
+                .shield_bonus
+                .entry(n)
+                .or_insert_with(|| vec![0; row.member_reports.len()]);
+            if values.len() != row.member_reports.len() {
+                return Err(STALE.into());
+            }
+            for (value, report) in values.iter_mut().zip(&row.member_reports) {
+                *value = value.checked_add(report.shield_bonus).ok_or(STALE)?;
+            }
+        }
         self.fleet.remove(row.run_id);
         self.crossing |= self.observed == Some(row.run_id);
         if draft.trails.company.runs.contains_key(&n)

@@ -180,6 +180,15 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
                 .clone()
                 .into();
             row["xp"] = xp.into();
+            row["shield_bonus"] = s
+                .trails
+                .company
+                .shield_bonus
+                .get(&end.attempt)
+                .and_then(|v| v.get(members.len()))
+                .copied()
+                .unwrap_or_default()
+                .into();
             row["threat_report"] = s
                 .trails
                 .company

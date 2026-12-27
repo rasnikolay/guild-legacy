@@ -810,4 +810,23 @@ mod groups {
         live.pulse(&saved, 1).unwrap();
         assert_eq!(live.snapshot(&saved).unwrap().run().unwrap().tick, n + 2);
     }
+
+    #[test]
+    fn щит_должен_суммироваться_по_залам_только_своего_отряда() {
+        let mut s = three();
+        for bonus in [1, 0, 3] {
+            let mut live = results(&s);
+            let row = live.pending.iter_mut().find(|r| r.run_id == 2).unwrap();
+            row.member_reports[0].shield_bonus = bonus;
+            let next = live.settle(&s).unwrap();
+            s = decode(&encode(&next).unwrap()).unwrap();
+        }
+        for id in [2, 3, 4] {
+            let view = views::archived(&s, id).unwrap();
+            assert_eq!(
+                view["members"][0]["shield_bonus"],
+                if id == 2 { 4 } else { 0 }
+            );
+        }
+    }
 }
