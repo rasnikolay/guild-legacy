@@ -580,3 +580,6 @@ fn одиночная_цель_должна_восстанавливаться_�
 
 #[path = "skill_tests.rs"]
 mod skills;
+
+#[path = "party_tests.rs"]
+mod party_tests;

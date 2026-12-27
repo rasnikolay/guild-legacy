@@ -13,6 +13,8 @@ pub struct Plan {
     pub(super) seed: u64,
     pub(super) rules_version: u8,
     pub(super) build: Option<Build>,
+    pub(super) first_slot: Option<u8>,
+    pub(super) allies: Vec<party::Ally>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -28,6 +30,10 @@ pub struct BattleCheckpoint {
     tick: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     build: Option<Build>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    first_slot: Option<u8>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    allies: Vec<party::AllyStamp>,
 }
 
 impl BattleCheckpoint {
@@ -59,6 +65,8 @@ impl Plan {
             seed,
             rules_version,
             build: None,
+            first_slot: None,
+            allies: Vec::new(),
         })
     }
 
@@ -88,19 +96,16 @@ impl Plan {
             rules_version: self.rules_version,
             attack: self.stats.attack(),
             health_bonus: self.stats.health_bonus(),
-            basic: [
-                self.stats.basic(1, false),
-                self.stats.basic(1, true),
-                self.stats.basic(2, false),
-                self.stats.basic(2, true),
-            ],
+            basic: party::basic_values(&self.stats),
+            first_slot: self.first_slot,
+            allies: self.allies.iter().map(party::Ally::stamp).collect(),
             tick,
             build: self.build,
         }
     }
 
     pub fn restore(&self, saved: &BattleCheckpoint) -> Result<BattleState, String> {
-        // Даже наименьшая атака снимает хотя бы единицу за 60 шагов.
+        // Отводим время на замены целей после гибели и восстановление каждого героя.
         // Не доверяем номеру шага из файла и не выделяем память под историю.
         let mut state = self.start()?;
         let health: u64 = state
@@ -109,9 +114,8 @@ impl Plan {
             .iter()
             .map(|f| u64::from(f.base.hp))
             .sum();
-        if self.checkpoint(saved.tick) != *saved
-            || saved.tick > health * (WINDUP_TICKS + RECOVERY_TICKS)
-        {
+        let max_steps = health * (WINDUP_TICKS + RECOVERY_TICKS + 8);
+        if self.checkpoint(saved.tick) != *saved || saved.tick > max_steps {
             return Err("Точка боя несовместима с планом.".into());
         }
         state.run(saved.tick, None);

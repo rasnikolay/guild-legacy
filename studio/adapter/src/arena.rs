@@ -21,6 +21,8 @@ pub use groups::GROUP_RULES;
 mod skills;
 pub use skills::{BUILD_RULES, Branch, Build, Passive, Secondary};
 use skills::{Brace, SECONDARY_TICKS, useful_change};
+mod party;
+pub use party::PARTY_RULES;
 mod member;
 use member::Member;
 mod resolution;
@@ -107,7 +109,7 @@ impl Arena {
         let enemy = |id, hp, damage| Enemy { id, hp, damage };
         // У каждого маршрута свой порядок угроз. Последний зал всегда с одной целью.
         setup.enemies = match (route, plan.room) {
-            (_, 2) if matches!(plan.rules_version, GROUP_RULES | BUILD_RULES) => {
+            (_, 2) if matches!(plan.rules_version, GROUP_RULES | BUILD_RULES | PARTY_RULES) => {
                 groups::crowd(route)
             }
             (0, _) => setup.enemies,
@@ -128,10 +130,27 @@ impl Arena {
     }
 
     fn from_setup(plan: Plan, setup: Setup, shield: u32) -> Result<Self, String> {
-        let mut hero = Member::new(HERO, 0, &plan.stats, plan.build, setup.hero_hp)?;
+        let mut heroes = vec![Member::new(
+            HERO,
+            plan.first_slot.unwrap_or(0),
+            &plan.stats,
+            plan.build,
+            setup.hero_hp,
+        )?];
+        let mut stats = vec![plan.stats.clone()];
+        for ally in &plan.allies {
+            heroes.push(Member::new(
+                party::ACTORS[heroes.len()],
+                ally.slot,
+                &ally.stats,
+                Some(ally.build),
+                setup.hero_hp,
+            )?);
+            stats.push(ally.stats.clone());
+        }
         let mut targets = Vec::<Foe>::new();
         for base in setup.enemies {
-            if base.id == HERO
+            if party::ACTORS.contains(&base.id)
                 || base.hp <= shield
                 || base.damage == 0
                 || targets.iter().any(|e| e.base.id == base.id)
@@ -147,27 +166,32 @@ impl Arena {
                 max_shield: shield,
             });
         }
-        hero.selected = hero.priority(&targets).ok_or("Нет живых целей.")?;
+        for hero in &mut heroes {
+            hero.selected = hero.priority(&targets).ok_or("Нет живых целей.")?;
+        }
         let visible = Snapshot {
-            heroes: vec![hero],
+            heroes,
             targets,
             result: None,
         };
-        let varied = matches!(plan.rules_version, GROUP_RULES | BUILD_RULES);
+        let varied = matches!(plan.rules_version, GROUP_RULES | BUILD_RULES | PARTY_RULES);
         let mut clocks: Vec<_> = visible
             .targets
             .iter()
             .enumerate()
             .map(|(i, foe)| groups::clock(foe.base.id, i, visible.targets.len(), varied))
             .collect();
-        clocks.push(Clock::new(HERO, RECOVERY_TICKS));
+        for (index, hero) in visible.heroes.iter().enumerate() {
+            let delay = 4 * index as u64;
+            clocks.push(Clock::new(hero.actor, RECOVERY_TICKS + delay).delayed(delay));
+        }
         let combat = Combat {
-            stats: vec![plan.stats.clone()],
+            stats,
             state: visible.clone(),
             clocks,
             next_id: 1,
             varied,
-            party: false,
+            party: plan.rules_version == PARTY_RULES,
         };
         Ok(Self {
             preview: None,
@@ -223,6 +247,19 @@ impl Arena {
             view["useful_actions"] = json!(state.useful);
             view["mastery"] = json!(mastery);
             view["mastery"]["limit"] = MASTERY_LIMIT.into();
+        }
+        if self.plan.rules_version == PARTY_RULES {
+            let stats =
+                std::iter::once(&self.plan.stats).chain(self.plan.allies.iter().map(|a| &a.stats));
+            let heroes: Vec<_> = self
+                .visible
+                .heroes
+                .iter()
+                .zip(stats)
+                .map(|(h, s)| h.view(tick, s))
+                .collect();
+            view["build"] = heroes[0]["build"].clone();
+            view["heroes"] = Value::Array(heroes);
         }
         view["targets"] = Value::Array(targets);
         view
