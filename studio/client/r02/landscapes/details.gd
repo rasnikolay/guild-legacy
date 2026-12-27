@@ -103,6 +103,8 @@ func _salt(t: float, strength: float) -> void:
 		if i >= 9:
 			at = Vector2(1045 + 15 * (i - 9), 247 + (17 * i) % 32)
 		var gleam := pow(sin(PI * age), 12.0) * strength
+		if gleam < 0.004:
+			continue
 		var tint := Color(0.94, 1.0, 0.94, gleam)
 		draw_line(at - Vector2(3, 0), at + Vector2(3, 0), tint, 1.2)
 		draw_line(at - Vector2(0, 6), at + Vector2(0, 6), tint, 1.4)

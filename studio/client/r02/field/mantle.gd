@@ -6,6 +6,8 @@ const FANS := [
 	preload("res://r02/field/beast/crest_slate.svg"),
 	preload("res://r02/field/beast/crest_briar.svg"),
 ]
+const SPINDLE := preload("res://r02/field/beast/spindle.svg")
+const SPAR := preload("res://r02/field/beast/spar.svg")
 const BLADES := preload("res://r02/field/beast/blades.svg")
 const KEEL := preload("res://r02/field/beast/crest_keel.svg")
 const INK := Color("#121a28")
@@ -27,7 +29,14 @@ static func paint(canvas: Node2D, scene_id: int, anchor: Vector2, axis: Vector2,
 			var tip := (42.0 if large else 39.0) + 3.0 * open
 			canvas.draw_texture_rect(FANS[scene_id], Rect2(0, -24, tip, 48), false)
 		3: _crystals(canvas, open, large)
-		4: _coils(canvas, open, large)
+		4:
+			# Keep the winding drums rigid; only their hubs travel with the shoulders.
+			var diameter := 34.0 if large else 30.0
+			for side: int in [-1, 1]:
+				var hub := Vector2(21 + 4 * open, side * (19 + open * 3))
+				var mount := Transform2D((-axis).angle(), Vector2.ONE * scale_factor, 0.0, anchor)
+				canvas.draw_set_transform_matrix(mount * Transform2D(0.3 * open * side, hub))
+				canvas.draw_texture_rect(SPINDLE, Rect2(Vector2.ONE * -0.5 * diameter, Vector2.ONE * diameter), false)
 		5: _horns(canvas, open, large)
 		6: _vanes(canvas, open, large)
 		7: canvas.draw_texture_rect(KEEL, Rect2(0, -18, 42 + 3 * open, 36), false)
@@ -57,21 +66,6 @@ static func _crystals(c: Node2D, lift: float, large: bool) -> void:
 		c.draw_colored_polygon(PackedVector2Array([root, knee - edge, tip, knee]), SALT)
 		c.draw_polyline(cut, INK, 1.8, true)
 		c.draw_line(knee + edge * 0.58, tip, Color.WHITE, 1.3, true)
-
-
-static func _coils(c: Node2D, lift: float, large: bool) -> void:
-	for side: float in [-1.0, 1.0]:
-		var hub := Vector2(21 + 4 * lift, side * (19 + lift * 3))
-		var radius := 13.0 if large else 11.0
-		c.draw_arc(hub, radius, 0, TAU, 26, INK, 8, true)
-		c.draw_arc(hub, radius, 0, TAU, 26, Color("#a35436"), 5, true)
-		for i in 10:
-			var spoke := Vector2.from_angle(0.3 * lift * side + TAU * i / 10.0)
-			var point := hub + spoke * radius
-			c.draw_line(point - 2 * spoke, point + spoke.rotated(0.9) * 3, BRASS, 2, true)
-		if large:
-			c.draw_line(hub, hub + Vector2(12, side * 4), INK, 5, true)
-			c.draw_circle(hub, 4, BRASS)
 
 
 static func _horns(c: Node2D, lift: float, large: bool) -> void:

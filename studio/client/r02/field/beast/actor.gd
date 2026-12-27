@@ -164,6 +164,11 @@ func _draw() -> void:
 			for side: float in [-1, 1]:
 				_plate(SLUICE, back + _across * side * gap, Vector2(23, 36 - 10 * m.fold),
 						angle + tilt + side * (0.32 + m.gather * 0.31))
+	elif habitat == 3:
+		var breadth := 43.0 if mineral else 32.0
+		_plate(Mantle.SPAR, back, Vector2(breadth, 32 + 6 * m.gather), angle + tilt)
+	elif habitat == 4 and mineral:
+		_plate(Mantle.SPINDLE, back, Vector2(32, 32), angle - 0.6 * m.gather + 0.3 * m.reach)
 	elif habitat == 1:
 		# The broad carapace closes forward. The divided pair opens sideways.
 		var size := Vector2(42 + 7 * m.gather, 36) if mineral else Vector2(36, 41 + 4 * m.gather)

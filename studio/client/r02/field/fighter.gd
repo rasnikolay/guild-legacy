@@ -1,6 +1,6 @@
 extends Node2D
 
-const CAST_ROUTES := [0, 1, 2, 8, 9]
+const CAST_ROUTES := [0, 1, 2, 3, 4, 8, 9]
 const LIMBS := preload("res://r02/field/beast/limbs.svg")
 const MASS := preload("res://r02/field/beast/mass.svg")
 const Marks := preload("res://r02/insignia/marks.gd")
@@ -242,6 +242,12 @@ func illuminate(light: float, scene_id := 1) -> void:
 		moon = Color(1.12, 0.90, 0.76)
 	elif scene_id == 2:
 		tone = Color(0.95, 1.09, 0.96).lerp(Color(0.83, 1.06, 1.12), evening)
+	elif scene_id == 3:
+		tone = Color(0.88, 1.09, 1.12).lerp(Color(1.11, 0.99, 0.84), evening)
+		moon = Color(0.76, 1.01, 1.15)
+	elif scene_id == 4:
+		tone = Color(1.12, 0.98, 0.87).lerp(Color(1.16, 0.85, 0.69), evening)
+		moon = Color(1.09, 0.89, 0.92)
 	elif scene_id == 9:
 		tone = Color(1.12, 0.96, 0.86).lerp(Color(1.19, 0.83, 0.65), evening)
 		moon = Color(1.14, 0.86, 0.81)
@@ -250,7 +256,11 @@ func illuminate(light: float, scene_id := 1) -> void:
 		moon = Color(0.75, 0.96, 1.18)
 	_model.modulate = tone.lerp(moon, night)
 	_shadow = Vector2(0.44 + 0.51 * evening - 0.94 * night, 0.25 + 0.13 * evening)
-	if scene_id == 2:
+	if scene_id == 3:
+		_shadow = Vector2(0.38 - 0.76 * evening, 0.45)
+	elif scene_id == 4:
+		_shadow = Vector2(clampf((640.0 - home.x) / 370.0, -0.8, 0.8), 0.22)
+	elif scene_id == 2:
 		# The canopy shaft is mirrored with the grove in the middle room.
 		_shadow = Vector2(0.52 - 1.04 * evening, 0.30 - 0.09 * night)
 	if scene_id == 0:
@@ -407,7 +417,9 @@ func contains_point(point: Vector2) -> bool:
 func cast_on(floor_layer: Node2D) -> void:
 	if _grounded <= 0.0:
 		return
-	var wet := 0.0 if _scene_id == 2 else 0.17 * _grounded
+	var wet := 0.0 if _scene_id in [2, 4] else 0.17 * _grounded
+	if _scene_id == 3:
+		wet *= 0.45
 	if _hero:
 		_model.cast_on(floor_layer, position, _shadow, 0.22 + 0.04 * _light, wet)
 		return
@@ -458,6 +470,15 @@ func _draw_ground() -> void:
 			var vein := tip.orthogonal() * 0.48
 			draw_colored_polygon(PackedVector2Array([base - tip, base + vein, base + tip, base - vein]),
 					Color(Color("#b3bf67") if i == 0 else Color("#bc8457"), _landing * 0.86))
+	if _scene_id in [3, 4] and _landing > 0.0 and not down:
+		# Both paintings have 31 px courses. Never slide the seam with the heel.
+		var seam := 194.0 + 31.0 * roundf((position.y - 194.0) / 31.0) - position.y
+		var span := 24.0 + (22.0 if _armored else 9.0) * _landing
+		var wood := Color("#9ce7de") if _scene_id == 3 else Color("#ffb56e")
+		draw_line(Vector2(-span, seam), Vector2(span, seam), Color(INK, 0.72 * _landing), 3)
+		for edge: float in [-1, 1]:
+			var end := Vector2(edge * span, seam + 2.0)
+			draw_line(end, end - Vector2(edge * span * 0.66, 0), Color(wood, 0.6 * _landing), 1.7)
 	if _crossing_water and _landing > 0.0 and not down:
 		_draw_footing()
 
