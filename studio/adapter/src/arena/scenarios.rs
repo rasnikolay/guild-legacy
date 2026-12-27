@@ -1,5 +1,168 @@
 //! Исходные параметры встреч. HP в Setup включает щит, в снимке они разделены.
 use super::*;
+use guild_systems::{formation::Formation, grants::Key};
+use serde::{Deserialize, Serialize};
+
+pub const SCENARIO_RULES: u8 = 5;
+
+/// Подтверждённое предложение карты. Кампания сохраняет его до конца попытки.
+/// Внутри арены нет таблицы наград, проверки допуска или выбора новой версии.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Scenario {
+    rules_version: u8,
+    route: u8,
+    difficulty: u8,
+    grant_version: u16,
+    location_id: u8,
+    scene_id: u8,
+    battle_id: u8,
+    title: String,
+}
+
+impl Scenario {
+    pub fn new(
+        key: Key,
+        location_id: u8,
+        scene_id: u8,
+        battle_id: u8,
+        title: &str,
+    ) -> Result<Self, String> {
+        let scenario = Self {
+            rules_version: SCENARIO_RULES,
+            route: key.route,
+            difficulty: key.difficulty,
+            grant_version: key.version,
+            location_id,
+            scene_id,
+            battle_id,
+            title: title.into(),
+        };
+        scenario.validate()?;
+        Ok(scenario)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if self.rules_version != SCENARIO_RULES
+            || self.grant_version == 0
+            || !matches!((self.battle_id, self.difficulty), (0..=5, 0) | (3 | 4, 1))
+            || self.title.trim().is_empty()
+            || self.title.chars().any(char::is_control)
+        {
+            return Err("Неизвестные условия встречи.".into());
+        }
+        Ok(())
+    }
+
+    pub fn key(&self) -> Key {
+        Key {
+            route: self.route,
+            difficulty: self.difficulty,
+            version: self.grant_version,
+        }
+    }
+
+    fn base(&self) -> u8 {
+        match self.battle_id {
+            3..=5 => self.battle_id - 3,
+            other => other,
+        }
+    }
+
+    fn room(&self, room: u8) -> Result<(Setup, u32), String> {
+        let (mut setup, shield) = base_room(self.base(), room, true)?;
+        let extra = if room != ENCOUNTERS {
+            0
+        } else if self.battle_id == 5 {
+            12
+        } else if self.difficulty == 1 {
+            8
+        } else {
+            0
+        };
+        for enemy in &mut setup.enemies {
+            // В Setup исходное hp включает щит. Отдельно увеличиваем здоровье,
+            // затем возвращаем в сумму прежний щит с прибавкой условия.
+            let health = enemy.hp - shield;
+            let bonus = if self.difficulty == 1 {
+                health.div_ceil(4)
+            } else {
+                0
+            };
+            enemy.hp += bonus + extra;
+        }
+        Ok((setup, shield + extra))
+    }
+
+    fn clock(&self, id: u32, slot: usize, count: usize) -> Clock {
+        // Укрепление не меняет момент контакта или силу удара. Две волны
+        // противников и поочерёдные атаки различаются только выбором боя.
+        let (start, recovery) = match (self.battle_id, count) {
+            (3, 5) => [(0, 56), (0, 56), (18, 62), (18, 62), (36, 68)][slot],
+            (4, 2) => [(0, 54), (18, 54)][slot],
+            (4, 5) => [(0, 74), (18, 74), (36, 74), (54, 74), (72, 74)][slot],
+            (5, 1) => (24, 52),
+            _ => return groups::clock(id, slot, count, true),
+        };
+        Clock::new(id, recovery).delayed(start)
+    }
+
+    pub(super) fn describe(&self, view: &mut Value) {
+        view["location_id"] = self.location_id.into();
+        view["scene_id"] = self.scene_id.into();
+        view["battle_id"] = self.battle_id.into();
+        view["difficulty"] = self.difficulty.into();
+        view["grant_version"] = self.grant_version.into();
+        view["condition"] = if self.difficulty == 1 {
+            "fortified"
+        } else if self.battle_id == 5 {
+            "trial"
+        } else {
+            "normal"
+        }
+        .into();
+    }
+}
+
+impl Plan {
+    /// Один и тот же строй для одиночки и отряда. Версия 5 не выбирается
+    /// автоматически у уже начатых походов версий 1–4.
+    pub fn with_scenario(
+        scenario: Scenario,
+        room: u8,
+        seed: u64,
+        formation: &Formation,
+        members: Vec<(Stats, Build)>,
+    ) -> Result<Self, String> {
+        scenario.validate()?;
+        let mut plan = Self::with_party(scenario.base(), room, seed, formation, members)?;
+        plan.route = scenario.route;
+        plan.rules_version = SCENARIO_RULES;
+        plan.scenario = Some(scenario);
+        Ok(plan)
+    }
+
+    pub(super) fn setup(&self) -> Result<(Setup, u32), String> {
+        match &self.scenario {
+            Some(data) => data.room(self.room),
+            None => base_room(self.route, self.room, self.varied()),
+        }
+    }
+
+    pub(super) fn enemy_clock(&self, id: u32, slot: usize, count: usize) -> Clock {
+        match &self.scenario {
+            Some(data) => data.clock(id, slot, count),
+            None => groups::clock(id, slot, count, self.varied()),
+        }
+    }
+
+    pub(super) fn title(&self) -> &str {
+        match &self.scenario {
+            Some(data) => &data.title,
+            None => crate::session::atlas::TITLES[self.route as usize],
+        }
+    }
+}
 
 pub(super) fn base_room(route: u8, room: u8, varied: bool) -> Result<(Setup, u32), String> {
     let mut setup = encounter(room).ok_or("Неизвестная встреча.")?;
@@ -26,7 +189,10 @@ pub(super) fn base_room(route: u8, room: u8, varied: bool) -> Result<(Setup, u32
 
 impl Plan {
     pub(super) fn varied(&self) -> bool {
-        matches!(self.rules_version, GROUP_RULES | BUILD_RULES | PARTY_RULES)
+        matches!(
+            self.rules_version,
+            GROUP_RULES | BUILD_RULES | PARTY_RULES | SCENARIO_RULES
+        )
     }
 }
 
@@ -48,5 +214,91 @@ mod tests {
             let (room, guard) = base_room(route, 3, true).unwrap();
             assert_eq!((room.enemies[0].hp - guard, guard), (hp, shield));
         }
+    }
+}
+
+#[cfg(test)]
+mod conditions {
+    use super::*;
+
+    fn scenario(route: u8, difficulty: u8) -> Scenario {
+        Scenario::new(
+            Key {
+                route,
+                difficulty,
+                version: 2,
+            },
+            if route == 5 { 11 } else { 10 },
+            route,
+            route,
+            "Проверка",
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn обычный_вариант_должен_брать_исходную_группу_без_смены_силы_атаки() {
+        for (route, base) in [(3, 0), (4, 1)] {
+            let (room, shield) = scenario(route, 0).room(2).unwrap();
+            let (original, guard) = base_room(base, 2, true).unwrap();
+            assert_eq!((room, shield), (original, guard));
+        }
+    }
+
+    #[test]
+    fn укрепление_должно_округлять_четверть_вверх_для_каждой_цели() {
+        let (room, shield) = scenario(3, 1).room(1).unwrap();
+        assert_eq!(room.enemies[0].hp, 23);
+        assert_eq!(room.enemies[1].hp, 23);
+        assert_eq!(shield, 0);
+    }
+
+    #[test]
+    fn укрепление_не_должно_умножать_щит_вместе_со_здоровьем() {
+        let (room, shield) = scenario(4, 1).room(3).unwrap();
+        assert_eq!((room.enemies[0].hp - shield, shield), (55, 40));
+    }
+
+    #[test]
+    fn укрепление_не_должно_увеличить_урон_группы() {
+        let damage = |difficulty| {
+            scenario(4, difficulty)
+                .room(2)
+                .unwrap()
+                .0
+                .enemies
+                .into_iter()
+                .map(|e| e.damage)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(damage(1), damage(0));
+    }
+
+    #[test]
+    fn испытание_должно_усилить_только_финальный_щит() {
+        let (room, shield) = scenario(5, 0).room(3).unwrap();
+        assert_eq!((room.enemies[0].hp - shield, shield), (56, 60));
+        assert_eq!(
+            scenario(5, 0).room(1).unwrap(),
+            base_room(2, 1, true).unwrap()
+        );
+    }
+
+    #[test]
+    fn неизвестное_условие_не_должно_подменяться_обычным() {
+        assert!(
+            Scenario::new(
+                Key {
+                    route: 4,
+                    difficulty: 2,
+                    version: 1
+                },
+                10,
+                4,
+                4,
+                "Проверка"
+            )
+            .is_err()
+        );
     }
 }

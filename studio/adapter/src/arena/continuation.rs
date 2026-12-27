@@ -15,6 +15,7 @@ pub struct Plan {
     pub(super) build: Option<Build>,
     pub(super) first_slot: Option<u8>,
     pub(super) allies: Vec<party::Ally>,
+    pub(super) scenario: Option<Scenario>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -34,9 +35,14 @@ pub struct BattleCheckpoint {
     first_slot: Option<u8>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     allies: Vec<party::AllyStamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scenario: Option<Scenario>,
 }
 
 impl BattleCheckpoint {
+    pub fn scenario(&self) -> Option<&Scenario> {
+        self.scenario.as_ref()
+    }
     /// Выбор в точке не заменяет проверку по назначению похода.
     pub fn build(&self) -> Option<Build> {
         self.build
@@ -67,6 +73,7 @@ impl Plan {
             build: None,
             first_slot: None,
             allies: Vec::new(),
+            scenario: None,
         })
     }
 
@@ -99,6 +106,7 @@ impl Plan {
             basic: party::basic_values(&self.stats),
             first_slot: self.first_slot,
             allies: self.allies.iter().map(party::Ally::stamp).collect(),
+            scenario: self.scenario.clone(),
             tick,
             build: self.build,
         }

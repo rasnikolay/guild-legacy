@@ -27,6 +27,7 @@ mod member;
 use member::Member;
 mod resolution;
 mod scenarios;
+pub use scenarios::{SCENARIO_RULES, Scenario};
 mod timeline;
 use timeline::{Action, Clock, HERO, Move};
 
@@ -105,7 +106,7 @@ impl Arena {
     }
 
     fn from_plan(plan: Plan) -> Result<Self, String> {
-        let (setup, shield) = scenarios::base_room(plan.route, plan.room, plan.varied())?;
+        let (setup, shield) = plan.setup()?;
         Self::from_setup(plan, setup, shield)
     }
 
@@ -159,7 +160,7 @@ impl Arena {
             .targets
             .iter()
             .enumerate()
-            .map(|(i, foe)| groups::clock(foe.base.id, i, visible.targets.len(), varied))
+            .map(|(i, foe)| plan.enemy_clock(foe.base.id, i, visible.targets.len()))
             .collect();
         for (index, hero) in visible.heroes.iter().enumerate() {
             let delay = 4 * index as u64;
@@ -171,7 +172,7 @@ impl Arena {
             clocks,
             next_id: 1,
             varied,
-            party: plan.rules_version == PARTY_RULES,
+            party: plan.first_slot.is_some(),
         };
         Ok(Self {
             preview: None,
@@ -210,7 +211,7 @@ impl Arena {
         let mut view = json!({
             "tick": tick, "windups": self.windups, "hero_hp": state.hero.hp, "hero_max": state.hero_max,
             "rules_version":self.plan.rules_version, "room":self.plan.room,
-            "route_id":self.plan.route,"location":crate::session::atlas::TITLES[self.plan.route as usize],
+            "route_id":self.plan.route,"location":self.plan.title(),
             "selected": self.preview.unwrap_or(state.selected), "finished": result.is_some(),
             "can_strike": false,
             "auto_strike":true, "cooldown_ticks":remaining,
@@ -228,7 +229,10 @@ impl Arena {
             view["mastery"] = json!(mastery);
             view["mastery"]["limit"] = MASTERY_LIMIT.into();
         }
-        if self.plan.rules_version == PARTY_RULES {
+        if let Some(data) = &self.plan.scenario {
+            data.describe(&mut view);
+        }
+        if self.plan.first_slot.is_some() {
             let stats =
                 std::iter::once(&self.plan.stats).chain(self.plan.allies.iter().map(|a| &a.stats));
             let heroes: Vec<_> = self

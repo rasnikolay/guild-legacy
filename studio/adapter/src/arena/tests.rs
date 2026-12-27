@@ -583,3 +583,6 @@ mod skills;
 
 #[path = "party_tests.rs"]
 mod party_tests;
+
+#[path = "scenario_tests.rs"]
+mod scenario_tests;
