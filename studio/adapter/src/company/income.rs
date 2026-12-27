@@ -27,6 +27,8 @@ pub struct SavedIncome {
     targets: u64,
     recent_ids: Vec<String>,
     mastery: Option<Vec<[[u64; 6]; 2]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    healing: Option<Vec<[[u64; 4]; 2]>>,
 }
 
 pub fn capture(income: &Income) -> SavedIncome {
@@ -42,6 +44,10 @@ pub fn capture(income: &Income) -> SavedIncome {
         auto_metal: s.auto_metal,
         salvaged: s.salvaged,
         targets: s.targets,
+        healing: s
+            .healing
+            .as_ref()
+            .map(|rows| rows.iter().map(|pair| pair.map(|h| h.counts())).collect()),
         recent_ids: s.recent_ids.iter().map(|id| id.get().to_string()).collect(),
         mastery: s
             .mastery
@@ -78,6 +84,11 @@ pub fn restore(saved: SavedIncome) -> Result<Income, &'static str> {
         auto_metal: saved.auto_metal,
         salvaged: saved.salvaged,
         targets: saved.targets,
+        healing: saved.healing.map(|rows| {
+            rows.into_iter()
+                .map(|pair| pair.map(guild_systems::skills::Healing::from_counts))
+                .collect()
+        }),
         recent_ids,
         mastery: saved.mastery.map(|rows| {
             rows.into_iter()
@@ -100,14 +111,16 @@ pub fn view(income: &Income, state: &State) -> Value {
         let Ok(person) = roster.hero(id) else {
             return Value::Null;
         };
+        let healing = s.healing.as_ref().map(|rows| rows[index][1]);
         let mastery = s.mastery.as_ref().map(|rows| {
             let [basic, power, sweep, brace, cover, sunder] =
                 rows[index].gained.map(|n| n.to_string());
             json!({"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace,
-                   "cover":cover,"sunder":sunder})
+                   "cover":cover,"sunder":sunder,"mend":healing.map(|h|h.mastery.to_string())})
         });
         members.push(json!({"hero_id":id.get().to_string(),"name":person.name,
-            "xp":s.xp.to_string(),"mastery":mastery}));
+            "xp":s.xp.to_string(),"mastery":mastery,"healing":healing.map(|h|json!({
+                "given":h.given.to_string(),"received":h.received.to_string(),"uses":h.uses.to_string(),"mastery":h.mastery.to_string()}))}));
     }
     let recent_ids = s
         .recent_ids
@@ -170,6 +183,44 @@ mod tests {
             completed: 0,
             goal: None,
         }
+    }
+
+    #[test]
+    fn сводка_должна_сохранить_только_прирост_лечения_за_серию() {
+        let (mut s, f) = sample();
+        s.skills.training = true;
+        s.skills.support.infirmary = true;
+        let mend = Selection::from_ids([5, 0, 0]).unwrap();
+        s.skills
+            .credit_with_healing(FOUNDER, 1, 1, [0; 4], [0; 2], [5, 5, 1, 1], mend)
+            .unwrap();
+        let mut income = Income::start(&f, &s).unwrap();
+        s.skills
+            .credit_with_healing(FOUNDER, 2, 1, [0; 4], [0; 2], [3, 3, 1, 1], mend)
+            .unwrap();
+        income.record(1, &Cycle::Lost, &f, &s).unwrap();
+        let saved = serde_json::to_value(capture(&income)).unwrap();
+        let mut loaded = restore(serde_json::from_value(saved).unwrap()).unwrap();
+        assert!(!loaded.record(1, &Cycle::Lost, &f, &s).unwrap());
+        assert_eq!(loaded, income);
+        let row = &view(&loaded, &s)["members"][0];
+        assert_eq!(row["mastery"]["mend"], "1");
+        assert_eq!(
+            row["healing"],
+            json!({"given":"3","received":"3","uses":"1","mastery":"1"})
+        );
+    }
+
+    #[test]
+    fn прежняя_сводка_не_должна_начислить_лечение_задним_числом() {
+        let (mut s, f) = sample();
+        let saved = serde_json::to_value(capture(&Income::start(&f, &s).unwrap())).unwrap();
+        assert!(saved.get("healing").is_none());
+        s.skills.training = true;
+        s.skills.support.infirmary = true;
+        let mut old = restore(serde_json::from_value(saved).unwrap()).unwrap();
+        old.record(1, &Cycle::Lost, &f, &s).unwrap();
+        assert!(view(&old, &s)["members"][0]["healing"].is_null());
     }
 
     #[test]

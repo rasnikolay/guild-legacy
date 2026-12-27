@@ -1,6 +1,7 @@
 //! Сводка принадлежит одному назначению. Читаем уже сделанные начисления,
 //! не выдаём имущество и не используем последний итог всей кампании.
 use super::{Cycle, Formation, HeroId, ItemId, State, next_cycle};
+use crate::skills::Healing;
 use crate::{campaign::ENCOUNTERS, formation::Slots, roster::company::LIMIT};
 use std::num::NonZeroU128;
 
@@ -28,6 +29,8 @@ pub struct Snapshot {
     pub recent_ids: Vec<ItemId>,
     /// В порядке непустых мест. Без начального снимка рост не восстанавливаем.
     pub mastery: Option<Vec<Mastery>>,
+    /// Начальные значения и прирост. У старых серий нет точки отсчёта.
+    pub healing: Option<Vec<[Healing; 2]>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -52,6 +55,12 @@ impl Income {
         let result = Self(Snapshot {
             campaign: Some(state.campaign),
             slots: formation.slots(),
+            healing: state.skills.support.infirmary.then(|| {
+                formation
+                    .participants()
+                    .map(|hero| [state.skills.support.healing(hero), Healing::default()])
+                    .collect()
+            }),
             mastery: Some(
                 formation
                     .participants()
@@ -105,13 +114,40 @@ impl Income {
         {
             return Err(BAD);
         }
+        if let Some(heals) = &s.healing {
+            let mut given = 0u128;
+            let mut received = 0u128;
+            if heals.len() != heroes.len() || s.mastery.is_none() {
+                return Err(BAD);
+            }
+            for [before, gain] in heals {
+                if !before.valid()
+                    || !gain.valid()
+                    || u128::from(gain.uses)
+                        > u128::from(cycles)
+                            * u128::from(ENCOUNTERS)
+                            * u128::from(crate::room::MAX_TICK)
+                {
+                    return Err(BAD);
+                }
+                for (a, b) in before.counts().into_iter().zip(gain.counts()) {
+                    add(a, b)?;
+                }
+                given += u128::from(gain.given);
+                received += u128::from(gain.received);
+            }
+            if given != received {
+                return Err(BAD);
+            }
+        }
         if let Some(rows) = &s.mastery {
             let max = u128::from(cycles) * u128::from(ENCOUNTERS) * 3;
             if rows.len() != heroes.len()
-                || rows.iter().any(|row| {
+                || rows.iter().enumerate().any(|(i, row)| {
                     row.gained[2..]
                         .iter()
                         .copied()
+                        .chain([s.healing.as_ref().map_or(0, |h| h[i][1].mastery)])
                         .map(u128::from)
                         .sum::<u128>()
                         > max
@@ -142,6 +178,22 @@ impl Income {
         }
         let roster = state.roster()?;
         for (i, id) in formation.participants().enumerate() {
+            if let Some(rows) = &s.healing {
+                if !state.skills.support.infirmary {
+                    return Err(BAD);
+                }
+                let [before, gain] = rows[i];
+                for ((old, n), current) in before
+                    .counts()
+                    .into_iter()
+                    .zip(gain.counts())
+                    .zip(state.skills.support.healing(id).counts())
+                {
+                    if add(old, n)? > current {
+                        return Err(BAD);
+                    }
+                }
+            }
             if roster
                 .hero(id)
                 .map_err(|_| BAD)?
@@ -179,6 +231,15 @@ impl Income {
         let mut next = self.0.clone();
         next.campaign = Some(state.campaign);
         next.slots = formation.slots();
+        if let Some(rows) = &mut next.healing {
+            for ([before, gain], hero) in rows.iter_mut().zip(formation.participants()) {
+                let mut delta = state.skills.support.healing(hero).counts();
+                for (n, old) in delta.iter_mut().zip(before.counts()) {
+                    *n = n.checked_sub(old).ok_or(BAD)?;
+                }
+                *gain = Healing::from_counts(delta);
+            }
+        }
         if let Some(rows) = &mut next.mastery {
             for (row, hero) in rows.iter_mut().zip(formation.participants()) {
                 for (i, current) in counts(state, hero).into_iter().enumerate() {
