@@ -245,6 +245,12 @@ func present(view: Dictionary) -> void:
 	# Redelivering the same snapshot on pause must not advance a drawn peak.
 	if _last_snapshot == int(view.tick) and view.get("events", []).is_empty():
 		return
+	if _last_snapshot < 0:
+		# Each entry starts a fresh room scope. Rebuild only pending poses,
+		# never old contacts or rewards from an earlier observation.
+		for event: Dictionary in view.get("windups", []):
+			if event.get("kind") == "started":
+				_action(event)
 	_last_snapshot = int(view.tick)
 	# The snapshot counts completed steps. Events index those steps from zero.
 	_tick = maxi(0, int(view.tick) - 1)
