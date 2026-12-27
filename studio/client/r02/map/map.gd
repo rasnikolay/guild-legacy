@@ -5,6 +5,7 @@ signal tempo_requested(request: Dictionary)
 signal depart_requested(key: String)
 signal party_requested(request: Dictionary)
 
+const RepeatPanel := preload("res://r02/map/repeat_panel.gd")
 const Party := preload("res://r02/map/party.gd")
 const Crest := preload("res://r02/insignia/company.gd")
 
@@ -24,6 +25,9 @@ const RouteCard := preload("res://r02/map/card.tscn")
 
 @onready var _rates: Array[OptionButton] = [$Page/Tempo/New, $Page/Tempo/Cleared]
 
+var _repeat := RepeatPanel.new()
+var _modes := MenuButton.new()
+var _repeat_enabled := false
 var _background := Button.new()
 var _live := false
 var _run_count := 0
@@ -75,6 +79,22 @@ func _ready() -> void:
 	_background.pressed.connect(_confirm.bind(true))
 	_style(_background, false)
 	_background.hide()
+	$Page.add_child(_modes)
+	_modes.position = Vector2(1180, 628)
+	_modes.size = Vector2(60, 58)
+	_modes.text = "▾"
+	_modes.flat = false
+	_modes.tooltip_text = "В фон ×2 или повтор похода"
+	_modes.accessibility_name = _modes.tooltip_text
+	_modes.focus_mode = FOCUS_ALL
+	_style(_modes, false)
+	_modes.get_popup().add_item("В фон ×2", 0)
+	_modes.get_popup().add_item("Повтор…", 1)
+	_modes.get_popup().id_pressed.connect(_mode)
+	_modes.hide()
+	add_child(_repeat)
+	_repeat.dismissed.connect(_dismiss_repeat)
+	_repeat.started.connect(_start_repeat)
 	_style(%LootBack, false)
 	_style(%ChooseGoal, false)
 	_sheet.goal_changed.connect(_mark_goal)
@@ -152,6 +172,8 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_repeat.hide()
+	_modes.get_popup().hide()
 	_reopen = ""
 	_stale = false
 	_run_count = 0
@@ -189,6 +211,7 @@ func present(view: Dictionary) -> void:
 	_closing = false
 	_active = -1
 	_live = view.has("runs")
+	_repeat_enabled = view.get("repeat_enabled", false)
 	refresh_live(view)
 	_message = view.get("message", "")
 	_routes = view.get("routes", []).duplicate(true)
@@ -216,6 +239,8 @@ func present(view: Dictionary) -> void:
 		_details.scroll_vertical = scroll
 		if panel == "party":
 			_open_party()
+		elif panel == "repeat":
+			_mode(1)
 		elif not _loot.disabled:
 			_open_loot()
 		else:
@@ -381,13 +406,20 @@ func _refresh() -> void:
 	_loot.disabled = blocked or _routes.is_empty() or _routes[_selected].get("loot", []).is_empty()
 	_loot.mouse_default_cursor_shape = CURSOR_ARROW if _loot.disabled else CURSOR_POINTING_HAND
 	_depart.text = "Продолжить" if _active == _selected else "Отправиться"
-	_background.visible = _live and _active < 0
+	_background.visible = _live and _active < 0 and not _repeat_enabled
+	_modes.visible = _live and _active < 0 and _repeat_enabled
 	_depart.position.x = 874 if _background.visible else 976
 	_depart.size.x = 202 if _background.visible else 264
 	_notice.size.x = 370 if _background.visible else 468
-	if _background.visible and not _routes.is_empty():
+	if (_background.visible or _modes.visible) and not _routes.is_empty():
 		_depart.text = "Наблюдать ×%d" % int(_routes[_selected].start_speed)
+	if _modes.visible:
+		_depart.position.x = 958
+		_depart.size.x = 212
+		_notice.size.x = 458
 	_depart.disabled = not _can_depart()
+	_modes.disabled = blocked or _routes.is_empty()
+	_modes.get_popup().set_item_disabled(0, _depart.disabled)
 	_background.disabled = _depart.disabled or not _background.visible
 	_depart.mouse_default_cursor_shape = CURSOR_ARROW if _depart.disabled else CURSOR_POINTING_HAND
 	_back.disabled = _closing or _sheet.visible
@@ -405,6 +437,8 @@ func _refresh() -> void:
 		order.append(_depart)
 	if not _background.disabled:
 		order.append(_background)
+	if _modes.visible and not _modes.disabled:
+		order.append(_modes)
 	if not _back.disabled:
 		order.append(_back)
 	for i in order.size():
@@ -440,11 +474,41 @@ func _pick(index: int) -> void:
 		_focus_selection()
 
 
-func _confirm(background := false) -> void:
-	if not is_visible_in_tree() or not _can_depart() or (background and _background.disabled):
+func _mode(id: int) -> void:
+	if not _modes.visible or _modes.disabled or _repeat.visible or not is_visible_in_tree():
+		return
+	if id == 0:
+		_confirm(true)
+		return
+	if _refresh_before("repeat"):
+		return
+	var route: Dictionary = _routes[_selected]
+	var group := _party.member_names()
+	var allowed := _can_depart()
+	$Page.hide()
+	_repeat.open(route, group, _goal_index(route), allowed)
+
+
+func _dismiss_repeat() -> void:
+	$Page.show()
+	_modes.grab_focus()
+
+
+func _start_repeat(away: bool) -> void:
+	if not _repeat.visible or not _repeat_enabled:
+		return
+	_repeat.hide()
+	_dismiss_repeat()
+	_confirm(true, true, away)
+
+
+func _confirm(background := false, repeating := false, away := false) -> void:
+	if not is_visible_in_tree() or _repeat.visible or not _can_depart():
 		return
 	var route: Dictionary = _routes[_selected]
 	var index := _goal_index(route)
+	if repeating and (not _repeat_enabled or not route.repeat_reason.is_empty() or _party.slots.size() != 5):
+		return
 	var key: String = route.key if index < 0 else route.loot[index].goal_key
 	_pending = true
 	_refresh()
@@ -452,6 +516,9 @@ func _confirm(background := false) -> void:
 		var command := {"op":"depart", "key":key, "slots":_party.slots.duplicate()}
 		if background:
 			command.background = true
+		if repeating:
+			command["repeat"] = true
+			command.away = away
 		party_requested.emit(command)
 	else:
 		depart_requested.emit(key)
@@ -467,6 +534,13 @@ func _close() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
+		return
+	if _repeat.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_repeat.cancel()
+		return
+	if _modes.get_popup().visible or (_modes.has_focus() and event.keycode != KEY_ESCAPE):
 		return
 	if _party.visible:
 		if event.is_action_pressed(&"ui_cancel"):

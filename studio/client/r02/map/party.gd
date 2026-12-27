@@ -167,6 +167,14 @@ func configure(view: Dictionary, active: int, keep: bool) -> void:
 		_render()
 
 
+func member_names() -> Array:
+	var result := []
+	for id in members():
+		if id in _ids:
+			result.append("%s №%s" % [_people[_ids.find(id)].name, id])
+	return result
+
+
 func members() -> Array:
 	var result := []
 	for id in slots:

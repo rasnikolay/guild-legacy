@@ -1,0 +1,104 @@
+extends ColorRect
+
+signal dismissed()
+signal started(away: bool)
+
+const Navigator := preload("res://r02/map/navigator.gd")
+var _panel := Panel.new()
+var _details := RichTextLabel.new()
+var _away := CheckBox.new()
+var _back := Button.new()
+var _start := Button.new()
+var _sent := false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	color = Color("#050d15e8")
+	add_child(_panel)
+	_panel.set_anchors_preset(PRESET_CENTER)
+	_panel.offset_left = -410
+	_panel.offset_right = 410
+	_panel.offset_top = -294
+	_panel.offset_bottom = 294
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#132732")
+	box.border_color = Color("#c59f67")
+	box.set_border_width_all(2)
+	_panel.add_theme_stylebox_override("panel", box)
+	var title := Label.new()
+	title.text = "Повтор похода"
+	title.add_theme_font_size_override("font_size", 32)
+	title.add_theme_color_override("font_color", Color("#f6d69d"))
+	_place(title, Rect2(36, 20, 748, 48))
+	_place(_details, Rect2(36, 82, 748, 242))
+	_details.add_theme_font_size_override("normal_font_size", 19)
+	_details.focus_mode = FOCUS_ALL
+	_place(_away, Rect2(36, 332, 748, 48))
+	_away.text = "Продолжать при закрытии"
+	var limit := Label.new()
+	limit.text = "До 8 часов за перерыв в личном темпе. На паузе время боя не идёт. На пределе повтор отключится, незавершённый поход останется на паузе. Награды даются за рассчитанные победы."
+	limit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	limit.add_theme_color_override("font_color", Color("#b5d3d9"))
+	_place(limit, Rect2(38, 388, 744, 98))
+	_place(_back, Rect2(36, 506, 246, 56))
+	_back.text = "К карте   Esc"
+	_back.pressed.connect(cancel)
+	_place(_start, Rect2(298, 506, 486, 56))
+	_start.pressed.connect(_submit)
+	_away.toggled.connect(_caption)
+	hide()
+
+
+func _place(node: Control, rect: Rect2) -> void:
+	_panel.add_child(node)
+	node.position = rect.position
+	node.size = rect.size
+
+
+func open(route: Dictionary, team: Array, goal: int, allowed: bool) -> void:
+	_sent = false
+	_away.set_pressed_no_signal(false)
+	_caption(false)
+	var reason: String = route.repeat_reason
+	if reason.is_empty() and not allowed:
+		reason = route.get("locked_reason", "")
+		if reason.is_empty():
+			reason = "Выберите свободных героев в разделе «Отряд»." if team.is_empty() else "Отправка недоступна."
+	var target := "Без выбранной цели. Защитить вещь можно в разделе «Добыча и шансы»."
+	if goal >= 0:
+		var item: Dictionary = route.loot[goal]
+		target = "%s · %s · защищена от авторазбора" % [item.name, item.chance]
+	var lines := PackedStringArray([
+		"%s · %s · фон ×2" % [route.title, Navigator.condition(route)],
+		"Отряд   " + (", ".join(team) if not team.is_empty() else "не выбран"),
+		"Условие   " + route.repeat_condition,
+		"Цель   " + target,
+		"Отряд продолжает до поражения или получения цели. Во дворе можно отключить следующие повторы.",
+	])
+	if not reason.is_empty():
+		lines.insert(1, "Недоступно · " + reason)
+	_details.text = "\n\n".join(lines)
+	_details.scroll_to_line(0)
+	_start.disabled = not reason.is_empty()
+	_away.disabled = _start.disabled
+	show()
+	_back.grab_focus()
+
+
+func _caption(away: bool) -> void:
+	_start.text = "Начать повтор и продолжать вне игры" if away else "Начать повтор в игре"
+
+
+func _submit() -> void:
+	if _sent or _start.disabled or not is_visible_in_tree():
+		return
+	_sent = true
+	_start.disabled = true
+	started.emit(_away.button_pressed)
+
+
+func cancel() -> void:
+	if not _sent and is_visible_in_tree():
+		hide()
+		dismissed.emit()
