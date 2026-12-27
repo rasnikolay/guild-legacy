@@ -54,7 +54,7 @@ func present(view: Dictionary, goal := "") -> void:
 	%Stats.tooltip_text = "%s\nШагов %s" % [%Stats.text, view.steps]
 	_fill(%Message, view.get("message", ""))
 	_fill_rewards(view if won else {})
-	_show_battle(view.get("battle"))
+	_show_battle(view.get("battle"), view.get("members", []))
 	%Develop.text = "Изучить и настроить" if goal.is_empty() else goal + "    ·    Изучить и настроить"
 	_scroll.show()
 	_scroll.scroll_vertical = 0
@@ -66,11 +66,25 @@ func present(view: Dictionary, goal := "") -> void:
 		show()
 
 
-func _show_battle(report: Variant) -> void:
+func _show_battle(report: Variant, members: Array) -> void:
 	%Battle.visible = report is Dictionary
 	if not %Battle.visible:
 		return
 	_fill(%Battle.get_node("Heading"), "Зал %d · %s" % [int(report.room), report.reason])
+	var lines := PackedStringArray()
+	if not members.is_empty():
+		lines.append("Отряд · всего за последний зал")
+	lines.append_array(_facts(report))
+	for member: Dictionary in members:
+		lines.append("")
+		lines.append("%s  №%s   ·   +%d опыта за вылазку" % [member.name, member.hero_id, int(member.xp)])
+		lines.append_array(_facts(member))
+	_fill(%Battle.get_node("Summary"), "\n".join(lines))
+	_fill(%Battle.get_node("Advice"), report.advice)
+	%Stats.text += "    ·    Разбор боя ниже ↓"
+
+
+func _facts(report: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray([
 		"Здоровье в конце  %d     Получено урона  %d     Прервано атак  %d" % [
 			int(report.hero_hp), int(report.damage_taken), int(report.interrupted)],
@@ -85,9 +99,7 @@ func _show_battle(report: Variant) -> void:
 		var gain := int(report.mastery.get(key, 0))
 		if uses > 0 or gain > 0:
 			lines.append("%s    ·    полезных применений  %d    ·    мастерство +%d" % [skills[key], uses, gain])
-	_fill(%Battle.get_node("Summary"), "\n".join(lines))
-	_fill(%Battle.get_node("Advice"), report.advice)
-	%Stats.text += "    ·    Разбор боя ниже ↓"
+	return lines
 
 
 func _fill(label: Label, value: String) -> void:

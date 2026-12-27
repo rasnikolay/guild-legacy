@@ -10,6 +10,7 @@ signal failed(message: String)
 
 enum Phase { OFF, ACTIVE, SETTLING, WAITING, CROSSING }
 
+const PartyHUD := preload("res://r02/fight/party_hud.gd")
 const FALL_TICKS := 24
 const STEP_TICKS := 20
 const CROSS_TICKS := 12 * STEP_TICKS
@@ -23,6 +24,7 @@ const INVALID_VIEW := "Не удалось получить состояние �
 @onready var _mute: Button = $Mute
 @onready var _sound = $Sound
 
+var _party_hud := PartyHUD.new()
 var _bridge: Object
 var _phase := Phase.OFF
 var _room := 0
@@ -42,6 +44,7 @@ var balance: Dictionary = {}
 
 
 func _ready() -> void:
+	_hud.add_child(_party_hud)
 	_hud.speed_requested.connect(_set_speed)
 	_back.pressed.connect(_leave)
 	_mute.toggled.connect(_set_muted)
@@ -187,7 +190,10 @@ func _pulse(rate: int) -> void:
 	# Обратный отсчёт следует за боевыми шагами, включая ускорение.
 	if rate != 0 and not view.finished and view.get("events", []).is_empty():
 		_view = view
-		_hud.cooldown(int(view.get("cooldown_ticks", 0)), int(view.get("cooldown_total", 0)))
+		if view.has("heroes"):
+			_party_hud.present(view)
+		else:
+			_hud.cooldown(int(view.get("cooldown_ticks", 0)), int(view.get("cooldown_total", 0)))
 		return
 	_present(view)
 
@@ -212,6 +218,10 @@ func _valid_view(view: Dictionary, previous: Array) -> bool:
 		if id <= 0 or id in ids or (not previous.is_empty() and id != int(previous[i].id)):
 			return false
 		ids.append(id)
+	if not previous.is_empty() and _view.has("heroes") != view.has("heroes"):
+		return false
+	if view.has("heroes") and not _valid_party(view.heroes, ids, not previous.is_empty()):
+		return false
 	if previous.is_empty():
 		if not view.get("windups", []) is Array:
 			return false
@@ -235,6 +245,31 @@ func _valid_view(view: Dictionary, previous: Array) -> bool:
 	return int(view.selected) in ids
 
 
+func _valid_party(heroes: Variant, targets: Array[int], follow: bool) -> bool:
+	if not heroes is Array or heroes.size() < 1 or heroes.size() > 3:
+		return false
+	var prior: Array = _view.get("heroes", []) if follow else []
+	if follow and prior.size() != heroes.size():
+		return false
+	var seen := []
+	var last_slot := -1
+	for i in heroes.size():
+		var row: Variant = heroes[i]
+		if not row is Dictionary or not row.get("hero_id") is String or not row.get("build") is Dictionary:
+			return false
+		if not _numbers(row, ["slot","actor_id","hp","max_hp","selected","cooldown_ticks","secondary_ticks","brace_remaining"]):
+			return false
+		if int(row.slot) <= last_slot or int(row.slot) >= 5 or int(row.actor_id) != [0,101,102][i]:
+			return false
+		if row.hero_id.is_empty() or row.hero_id in seen or int(row.selected) not in targets:
+			return false
+		if follow and (prior[i].hero_id != row.hero_id or prior[i].slot != row.slot):
+			return false
+		seen.append(row.hero_id)
+		last_slot = int(row.slot)
+	return true
+
+
 func _numbers(data: Dictionary, keys: Array) -> bool:
 	for key in keys:
 		if typeof(data.get(key)) not in [TYPE_INT, TYPE_FLOAT]:
@@ -253,7 +288,7 @@ func _present(view: Dictionary) -> void:
 		elif event.kind == "started" and event.attack == "brace_hit":
 			_message = "Защитный удар"
 		elif event.kind == "interrupted":
-			_message = "Атака прервана"
+			_message = "Цель недоступна" if event.get("reason") == "target_unavailable" else "Атака прервана"
 		elif event.kind == "started" and event.attack == "basic":
 			_message = ""
 	if view.finished:
@@ -280,7 +315,9 @@ func _show_hud() -> void:
 	var caption := _message
 	if crossing and caption.is_empty():
 		caption = "Цели следующего зала"
-	elif not crossing and not _view.finished and int(_view.get("brace_remaining", 0)) > 0:
+	elif _view.has("heroes") and caption.is_empty():
+		caption = "Отряд выбирает цели и приёмы"
+	elif not _view.has("heroes") and not crossing and not _view.finished and int(_view.get("brace_remaining", 0)) > 0:
 		caption = "Прикрытие · осталось ударов %d" % int(_view.brace_remaining)
 	var panel := {
 		"location": "Переход в зал %d / 3" % _room if crossing else _location,
@@ -296,6 +333,9 @@ func _show_hud() -> void:
 		panel.gold = str(balance.gold)
 		panel.metal = str(balance.metal)
 	_hud.present(panel)
+	_party_hud.present(_view)
+	$HUD/Top/Hero.visible = not _party_hud.visible
+	$HUD/Bottom/Action.visible = not _party_hud.visible
 
 
 func _controls_enabled() -> bool:

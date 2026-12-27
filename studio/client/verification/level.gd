@@ -244,7 +244,7 @@ func _index(effect: String) -> int:
 
 
 func _options(current: String) -> bool:
-	if not _levels("5", "400", "2", "1"): return false
+	if _game.snapshot.wins == "1" and not _levels("5", "400", "2", "1"): return false
 	if not _check(_progress._options.size() == 2 and _progress._apply.visible and _progress._apply.disabled
 			and _progress.get_node("%Current").text == current and _progress.get_node("%Next").text == "—",
 			"Не показан текущий бонус или остался предварительный выбор"): return false
@@ -353,6 +353,7 @@ func _win() -> bool:
 			"Не подтверждены победа и оба начисления"): return false
 	var battle: Control = receipt.get_node("%Battle")
 	if not _check(battle.visible and battle.get_node("Summary").text.contains("мастерство +")
+			and battle.get_node("Summary").text.contains("+25 опыта за вылазку")
 			and not battle.get_node("Advice").text.is_empty(),
 			"Итог должен показывать реальные применения и совет последнего зала"): return false
 	var state: Dictionary = _game.snapshot
@@ -390,23 +391,33 @@ func _play() -> bool:
 	if not await _first_hit(30, 6): return false
 	if not await _advance(2): return false
 	if not await _escape(): return false
-	return await _choose(ATTACK, HEALTH)
+	return await _busy_bonus(false)
+
+
+func _busy_bonus(picture: bool) -> bool:
+	var point: Dictionary = _game.snapshot.duplicate(true)
+	if not await _go(_home._buttons.progress, "progress", "progress"): return false
+	if not _check(_progress._options.size() == 2 and _progress._buttons[0].disabled
+			and _progress._buttons[1].disabled and _progress._apply.disabled
+			and _progress.get_node("%Current").text == ATTACK
+			and _progress.get_node("%Hint").text.contains("в походе"),
+			"Бонус участника закреплён до окончания вылазки"): return false
+	if picture and not await _picture("reopen"): return false
+	if not await _go(_progress._back, "home", "home"): return false
+	return _same_point(point, 0)
 
 
 func _final_state(reopen: bool) -> bool:
 	var point: Dictionary = _game.snapshot.duplicate(true)
-	if not _check(int(point.room) == 2 and point.wins == "1" and point.attack == "5"
-			and point.health == "35" and point.gold == "5" and point.metal == "2",
+	if not _check(int(point.room) == 2 and point.wins == "1" and point.attack == "6"
+			and point.health == "30" and point.gold == "5" and point.metal == "2",
 			"Не восстановлены точка и выбранный бонус"): return false
 	if not await _catalogue(): return false
-	if not await _go(_home._buttons.progress, "progress", "progress"): return false
-	if not _options(HEALTH): return false
-	if reopen and not await _picture("reopen"): return false
-	if not await _go(_progress._back, "home", "home"): return false
+	if not await _busy_bonus(reopen): return false
 	if reopen:
 		return await _resume_hit()
-	if not await _enter_room(2, 35): return false
-	# В версии 3 у всех пяти целей не более 10 здоровья. Первый удар
+	if not await _enter_room(2, 30): return false
+	# В версии 4 у всех пяти целей не более 10 здоровья. Первый удар
 	# завершает зал, поэтому сохраняем живой замах после первого пакета.
 	while _game.page == "fight" and _fight._view.tick == 0:
 		await physics_frame
@@ -421,18 +432,24 @@ func _final_state(reopen: bool) -> bool:
 
 func _capture_hit() -> void:
 	var view: Dictionary = _fight._view
-	_battle_point = [view.tick, view.hero_hp, view.hero_max, view.targets, view.windups].duplicate(true)
+	_battle_point = [view.tick, view.hero_hp, view.hero_max, view.targets, view.windups, view.heroes].duplicate(true)
 
 
 func _resume_hit() -> bool:
-	if not await _choose(HEALTH, ATTACK): return false
 	if not _press(_home._buttons.begin): return false
 	_tap(KEY_SPACE)
 	if not await _page("begin", "fight"): return false
 	_capture_hit()
 	if not _check(_fight._speed == 0 and _fight._resume == 4 and _fight._view.tick > 0
-			and _fight._view.hero_max == 35, "Продолжение должно сохранить шаг, темп и прежний бонус"): return false
+			and _fight._view.hero_max == 30 and _fight._view.heroes.size() == 1, "Продолжение должно сохранить шаг, темп и прежний бонус"): return false
 	_tap(KEY_4)
 	if not await _advance(3): return false
-	return _check(int(_fight._view.hero_max) == 30 and _game.snapshot.attack == "6",
-			"Следующий зал должен использовать новый бонус")
+	if not _check(int(_fight._view.hero_max) == 30 and _game.snapshot.attack == "6",
+			"До итога бонус участника должен сохраниться"): return false
+	while _game.page == "fight":
+		await _wait_frame()
+		if _failed: return false
+	if not _check(_game.page == "receipt" and _game.snapshot.wins == "2",
+			"Вторая вылазка должна завершиться один раз"): return false
+	if not await _go(_game.get_node("Receipt")._back, "home", "home"): return false
+	return await _choose(ATTACK, HEALTH)
