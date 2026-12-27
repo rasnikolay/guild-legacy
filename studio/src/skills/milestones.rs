@@ -4,6 +4,7 @@ use super::{Amount, HeroId, Mode, Secondary, State, focus::Research};
 use crate::{
     drops::atlas_data,
     forge,
+    formation::Formation,
     inventory::{Item, Slot},
 };
 
@@ -65,6 +66,51 @@ impl Progress {
     }
     pub fn reached(self, m: Milestone) -> bool {
         self.level >= m.level() && self.uses >= m.uses()
+    }
+}
+
+/// Передаётся только для отмеченной серии. На границе цикла у неё уже
+/// может не быть активного похода, поэтому состав передаёт владелец серии.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Goal {
+    pub hero: HeroId,
+    pub milestone: Milestone,
+}
+
+impl Progress {
+    pub fn admission_reason(self, m: Milestone) -> Option<&'static str> {
+        if self.reached(m) {
+            Some("Личный рубеж уже достигнут.")
+        } else if !self.cover && self.uses < m.uses() {
+            Some("Выберите «Прикрытие» для личного зачёта.")
+        } else {
+            None
+        }
+    }
+}
+impl Goal {
+    fn progress(self, s: &State, formation: &Formation) -> Result<Progress, &'static str> {
+        if !formation.participants().any(|id| id == self.hero) {
+            return Err("Выбранного героя нет в этом отряде.");
+        }
+        Progress::read(s, self.hero)
+    }
+    /// Проверка нового выбора. Занятость и допуск самой серии проверяет отправка.
+    pub fn admit(self, s: &State, formation: &Formation) -> Result<(), &'static str> {
+        let progress = self.progress(s, formation)?;
+        if let Some(reason) = progress.admission_reason(self.milestone) {
+            return Err(reason);
+        }
+        if progress.uses < self.milestone.uses()
+            && (!s.skills.training || !s.skills.schools.nodes[0])
+        {
+            return Err("Сначала откройте школу Стража.");
+        }
+        Ok(())
+    }
+    /// Проверка после расчёта. Не вызываем admit повторно для достигнутой цели.
+    pub fn reached(self, s: &State, formation: &Formation) -> Result<bool, &'static str> {
+        Ok(self.progress(s, formation)?.reached(self.milestone))
     }
 }
 
@@ -259,5 +305,125 @@ mod tests {
             Path::read(&s, other).unwrap().gear_cost,
             Amount { gold: 3, metal: 2 }
         );
+    }
+}
+
+#[cfg(test)]
+mod goal {
+    use super::*;
+    use crate::{
+        campaign::{Command, FOUNDER},
+        formation::Roster,
+        roster::company::Change,
+        skills::Selection,
+        treasury::Treasury,
+    };
+    fn solo(hero: HeroId) -> Formation {
+        Formation::restore(
+            [Some(hero), None, None, None, None],
+            Roster {
+                available: &[hero],
+                limit: 1,
+            },
+        )
+        .unwrap()
+    }
+    fn state() -> State {
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s.skills.training = true;
+        s.skills.schools.nodes[0] = true;
+        s.loadouts[0].set_selection(Selection::from_ids([3, 0, 0]).unwrap());
+        s
+    }
+    fn goal(milestone: Milestone) -> Goal {
+        Goal {
+            hero: FOUNDER,
+            milestone,
+        }
+    }
+    #[test]
+    fn рубеж_должен_требовать_оба_личных_условия_даже_при_полной_казне() {
+        let f = solo(FOUNDER);
+        for m in Milestone::ALL {
+            let g = goal(m);
+            let mut s = state();
+            s.progress
+                .gain_experience((m.level() - 1) * 100 - 1)
+                .unwrap();
+            s.skills.schools.uses_by_hero.insert(FOUNDER, [m.uses(), 0]);
+            s.loadouts[0].set_selection(Selection::default());
+            s.treasury = Treasury::from_validated(
+                Amount {
+                    gold: 215,
+                    metal: 29,
+                },
+                40,
+            );
+            g.admit(&s, &f).unwrap();
+            assert!(!g.reached(&s, &f).unwrap());
+            s.progress.gain_experience(1).unwrap();
+            s.treasury = Treasury::from_validated(Amount::default(), 40);
+            let before = s.clone();
+            assert!(g.reached(&s, &f).unwrap());
+            assert!(g.admit(&s, &f).is_err());
+            assert_eq!(s, before);
+        }
+    }
+    #[test]
+    fn нулевой_контакт_и_повтор_не_должны_закрывать_рубеж() {
+        let g = goal(Milestone::Rally);
+        let f = solo(FOUNDER);
+        let mut s = state();
+        s.progress.gain_experience(600).unwrap();
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [23, 0]);
+        let selected = s.loadouts[0].selection();
+        g.admit(&s, &f).unwrap();
+        for (room, n, accepted) in [(1, 0, true), (1, 1, false), (2, 1, true)] {
+            assert_eq!(
+                s.skills
+                    .credit_with_schools(FOUNDER, 10, room, [0; 4], [n, 0], selected)
+                    .unwrap(),
+                accepted
+            );
+            assert_eq!(g.reached(&s, &f).unwrap(), room == 2);
+        }
+        assert_eq!(s.skills.schools.uses(FOUNDER), [24, 0]);
+    }
+    #[test]
+    fn чужой_отряд_не_должен_получить_отметку_или_чужой_результат() {
+        let other = HeroId::new(2).unwrap();
+        let s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let mut s = s
+            .apply(s.revision, Command::Company(Change::Join(other)))
+            .unwrap()
+            .unwrap();
+        s.skills.training = true;
+        s.skills.schools.nodes[0] = true;
+        let selected = Selection::from_ids([3, 0, 0]).unwrap();
+        for sets in &mut s.loadouts {
+            sets.set_selection(selected)
+        }
+        let first = goal(Milestone::Warden);
+        let second = Goal {
+            hero: other,
+            ..first
+        };
+        assert!(first.admit(&s, &solo(other)).is_err());
+        second.admit(&s, &solo(other)).unwrap();
+        s.progress.gain_experience(400).unwrap();
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [12, 0]);
+        assert!(first.reached(&s, &solo(FOUNDER)).unwrap());
+        assert!(first.reached(&s, &solo(other)).is_err());
+        assert!(!second.reached(&s, &solo(other)).unwrap());
+    }
+    #[test]
+    fn невыбранный_приём_не_должен_обещать_рост_владения() {
+        let mut s = state();
+        s.loadouts[0].set_selection(Selection::default());
+        assert!(goal(Milestone::Warden).admit(&s, &solo(FOUNDER)).is_err());
+        for m in Milestone::ALL {
+            assert_eq!(Milestone::parse(m.id()), Some(m))
+        }
+        assert_eq!(Milestone::parse("cover"), None);
     }
 }

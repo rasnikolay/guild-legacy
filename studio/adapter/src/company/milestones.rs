@@ -137,36 +137,35 @@ pub fn view(s: &State, hero: HeroId) -> Result<Value, String> {
         .unwrap_or("");
     let nodes = STUDIES.map(|node| {
         let st = node.status(s);
-        json!({"id":node.id(),"selected":st.selected,"ready":st.ready,"funded":st.funded,
- "gold":st.cost.gold,"metal":st.cost.metal,"missing":money(st.missing)})
+        json!({
+            "id":node.id(), "selected":st.selected, "ready":st.ready, "funded":st.funded,
+            "gold":st.cost.gold, "metal":st.cost.metal, "missing":money(st.missing)
+        })
     });
-    let parts=p.parts.map(|part|json!({
- "slot":slot(part),"item_id":item_id(part),"level":part.item.map(|i|i.level()),
- "needed":part.needs_sharpening(),"equipped":part.equipped,"guaranteed_win":part.guaranteed_win
- }));
-    let mut milestones = Vec::new();
-    for m in Milestone::ALL {
-        let reached = p.progress.reached(m);
-        let reason = if !p.progress.cover && p.progress.uses < m.uses() {
-            "Выберите «Прикрытие» для личного зачёта."
-        } else if reached {
-            "Личный рубеж уже достигнут."
-        } else {
-            ""
-        };
-        milestones.push(json!({"id":m.id(),"level":m.level(),"uses":m.uses(),
- "missing_level":m.level().saturating_sub(p.progress.level),"missing_uses":m.uses().saturating_sub(p.progress.uses),
- "reached":reached,"reason":reason}));
-    }
+    let parts = p.parts.map(|part| {
+        json!({
+            "slot":slot(part), "item_id":item_id(part), "level":part.item.map(|item|item.level()),
+            "needed":part.needs_sharpening(), "equipped":part.equipped, "guaranteed_win":part.guaranteed_win
+        })
+    });
+    let milestones = Milestone::ALL.map(|m| {
+        json!({
+            "id":m.id(), "level":m.level(), "uses":m.uses(),
+            "missing_level":m.level().saturating_sub(p.progress.level),
+            "missing_uses":m.uses().saturating_sub(p.progress.uses),
+            "reached":p.progress.reached(m), "reason":p.progress.admission_reason(m).unwrap_or("")
+        })
+    });
     let branch = Plan::new(s, &s.skills, hero, Action::Branch(Branch::Warden))?;
-    Ok(
-        json!({"hero_id":hero.get().to_string(),"id":"rally","skill":"cover","cover_selected":p.progress.cover,
- "effect":super::specialties::describe(Some(Mode::Rally),sets.selection().branch),
- "level":p.progress.level,"uses":p.progress.uses,"cost":money(p.cost),"study_cost":money(p.study_cost),
- "gear_cost":money(p.gear_cost),"have":money(p.have),"missing":money(p.missing),
- "nodes":nodes,"parts":parts,"milestones":milestones,"busy_reason":busy,"next":next(s,sets,&p)?,
- "branch":{"id":"warden","selected":branch.selected(),"reason":branch.reason().unwrap_or(""),"requires":Research::GuildDrill.id()}}),
-    )
+    Ok(json!({
+        "hero_id":hero.get().to_string(), "id":"rally", "skill":"cover", "cover_selected":p.progress.cover,
+        "effect":super::specialties::describe(Some(Mode::Rally),sets.selection().branch),
+        "level":p.progress.level, "uses":p.progress.uses, "cost":money(p.cost), "study_cost":money(p.study_cost),
+        "gear_cost":money(p.gear_cost), "have":money(p.have), "missing":money(p.missing),
+        "nodes":nodes, "parts":parts, "milestones":milestones, "busy_reason":busy, "next":next(s,sets,&p)?,
+        "branch":{"id":"warden","selected":branch.selected(),"reason":branch.reason().unwrap_or(""),
+                  "requires":Research::GuildDrill.id()}
+    }))
 }
 
 #[cfg(test)]
