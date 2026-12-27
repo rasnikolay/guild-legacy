@@ -59,7 +59,7 @@ func _run() -> void:
 	view.company_offer = {"key":"change", "before":["А","Б"], "after":["Б","А"]}
 	panel.configure(view, -1, true)
 	panel.leave()
-	_check(_calls.back() == {"op":"map"}, "Отмена должна обновить карту без обмена")
+	_check(_calls.back() == {"op":"map", "refresh":true}, "Отмена должна обновить карту без обмена")
 	view.erase("company_offer")
 	panel.configure(view, -1, true)
 	_check(panel.slots == ["2","","","","1"], "Отмена не должна сбрасывать строй")
@@ -75,5 +75,22 @@ func _run() -> void:
 	panel.open()
 	_check(panel.members() == ["1"] and panel._result.is_empty() and not panel._pending,
 		"После отказа записи и смены кампании прежний строй и сообщение должны исчезнуть")
+	_check(not panel._all_free.visible, "Без сведений о наборах быстрый выбор должен быть скрыт")
+	var calls_before := _calls.size()
+	view.company.heroes.append(_hero("3"))
+	for person in view.company.heroes:
+		person.active_set_name = "Первый"
+	view.company.heroes[0].reason = "В пути"
+	view.company.slots = ["", "", "", "", "2"]
+	panel.configure(view, -1, false)
+	panel._all_free.pressed.emit()
+	_check(panel.slots == ["3","","","","2"], "Свободные должны сохранить занятые ими места без героя в пути")
+	panel._tabs[1].pressed.emit()
+	panel._solo.pressed.emit()
+	_check(panel.slots == ["","","","","2"], "Выбранный должен сохранить заднее место")
+	_check(_calls.size() == calls_before, "Быстрая расстановка не должна принимать или отправлять героев")
+	panel.invalidate()
+	panel._all_free.pressed.emit()
+	_check(panel.slots == ["","","","","2"], "Устаревший просмотр не должен менять расстановку")
 	panel.queue_free()
 	quit(1 if _failed else 0)

@@ -13,6 +13,9 @@ const GOLD := Color("#ffda99")
 var slots: Array = []
 var retry_problem := ""
 var _accept_team: Button
+var _all_free: Button
+var _solo: Button
+var _stale := false
 var _people: Array = []
 var _ids: Array = []
 var _chosen := ""
@@ -53,9 +56,11 @@ func _ready() -> void:
 	background.color = Color("#101f29")
 	_place(self, background, Rect2(0, 0, 1280, 720))
 	_place(self, _body, Rect2(0, 0, 1280, 720))
-	_label(self, "Подготовка отряда", Rect2(40, 16, 580, 54), 32)
+	_label(self, "Отряд", Rect2(40, 16, 154, 54), 32)
+	_all_free = _button(_body, "Все свободные", Rect2(202, 20, 224, 48), _assemble.bind(false))
+	_solo = _button(_body, "Только выбранный", Rect2(438, 20, 236, 48), _assemble.bind(true))
 	_back = _button(self, "К карте   Esc", Rect2(996, 20, 244, 48), leave)
-	_status = _label(_body, "", Rect2(640, 20, 340, 48), 19)
+	_status = _label(_body, "", Rect2(692, 20, 288, 48), 17)
 	for i in 3:
 		var tab := _button(_body, "", Rect2(40 + i * 404, 88, 392, 64), _select.bind(i))
 		tab.toggle_mode = true
@@ -144,6 +149,7 @@ func discard() -> void:
 func configure(view: Dictionary, active: int, keep: bool) -> void:
 	_result = _on_success if keep and _pending else ""
 	_on_success = ""
+	_stale = false
 	var company: Dictionary = view.company
 	_pending = false
 	process_mode = PROCESS_MODE_INHERIT
@@ -214,7 +220,10 @@ func open() -> void:
 
 func resume_comparison() -> void:
 	show()
-	_compare.grab_focus()
+	if _compare.disabled:
+		_back.grab_focus()
+	else:
+		_compare.grab_focus()
 
 
 func _person() -> Dictionary:
@@ -253,6 +262,10 @@ func _render() -> void:
 		elif not hero.reason.is_empty() and at < 0:
 			where = "В пути"
 		tab.text = "       %s  ·  %s" % [hero.name, where]
+		if hero.has("active_set_name"):
+			var outfit: String = hero.active_set_name if not hero.active_set_name.is_empty() else "Своё снаряжение"
+			tab.text = "        %s · ур. %s · %s\n        %s" % [hero.name, hero.level, where, outfit]
+			tab.add_theme_font_size_override("font_size", 16)
 		tab.tooltip_text = tab.text
 		tab.set_pressed_no_signal(_chosen == hero.id)
 		_badges[i].present_portrait(hero.id, _ids)
@@ -264,8 +277,14 @@ func _render() -> void:
 		button.tooltip_text = button.text
 		button.set_pressed_no_signal(_chosen == id)
 		button.disabled = not can_move or (id.is_empty() and _chosen not in party and party.size() >= _limit)
+	_all_free.visible = _people.any(func(person): return person.has("active_set_name"))
+	_solo.visible = _all_free.visible
+	_all_free.disabled = _stale or _locked or slots.size() != 5 or _free_ids().is_empty()
+	_solo.disabled = _stale or not can_move
+	_all_free.tooltip_text = "Сохранить места и заполнить свободные. Без приглашений и отправки."
+	_solo.tooltip_text = "Оставить в строю только выбранного свободного героя."
 	_compare.visible = compare_enabled and enrolled
-	_compare.disabled = not can_move or _chosen not in party or not retry_problem.is_empty()
+	_compare.disabled = _stale or not can_move or _chosen not in party or not retry_problem.is_empty()
 	_compare.tooltip_text = "Сначала поставьте свободного героя в строй." if _compare.disabled else "Примерка без смены снаряжения"
 	_home.visible = enrolled
 	_home.disabled = not can_move or _chosen not in party
@@ -285,6 +304,8 @@ func _render() -> void:
 	_accept_team.visible = not retry_problem.is_empty() and not party.is_empty()
 	if not retry_problem.is_empty():
 		_hint.text = retry_problem
+	if _stale:
+		_hint.text = "Состав изменился. Вернитесь на карту и снова откройте отряд."
 	_details.text = str(current.name)
 	if enrolled:
 		_details.text += "  ·  Уровень %s  ·  Опыт %s\n\nНадето\n%s" % [
@@ -373,6 +394,49 @@ func _select(index: int) -> void:
 	_incoming = ""
 	_result = ""
 	_render()
+
+
+func invalidate() -> void:
+	_stale = true
+	_all_free.disabled = true
+	_solo.disabled = true
+	_compare.disabled = true
+	_hint.text = "Состав изменился. Вернитесь на карту и снова откройте отряд."
+
+
+func _free_ids() -> Array:
+	var result := []
+	for person in _people:
+		if person.has("items") and person.reason.is_empty():
+			result.append(person.id)
+	return result
+
+
+func _assemble(solo: bool) -> void:
+	if _pending or _stale or _locked or slots.size() != 5 or not _body.visible or not _all_free.visible:
+		return
+	var ids := _free_ids()
+	if ids.is_empty() or (solo and _chosen not in ids):
+		return
+	if solo:
+		ids = [_chosen]
+	if ids.size() > _limit:
+		return
+	var draft := slots.duplicate()
+	for i in draft.size():
+		if draft[i] not in ids:
+			draft[i] = ""
+	for id in ids:
+		if id not in draft:
+			draft[draft.find("")] = id
+	slots = draft
+	retry_problem = ""
+	_result = "Строй подготовлен. Проверьте места перед отправкой."
+	_render()
+	if solo:
+		_solo.grab_focus()
+	else:
+		_all_free.grab_focus()
 
 
 func _accept_free() -> void:

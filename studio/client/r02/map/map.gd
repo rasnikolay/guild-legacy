@@ -212,6 +212,8 @@ func refresh_live(home: Dictionary) -> void:
 		cycles[row.id] = int(row.get("cycle", 1))
 	if not _cycles.is_empty() and _cycles != cycles:
 		_stale = true
+		if _party.visible or _comparison.visible:
+			_party.invalidate()
 		if _comparison.visible:
 			_comparison.invalidate("Состав или награды изменились. Вернитесь на карту и откройте отряд заново.")
 		if not _routes.is_empty():
