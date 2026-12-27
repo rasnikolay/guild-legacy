@@ -219,6 +219,7 @@ func _pick_for_forge() -> void:
 	else:
 		_bag_from_gear = true
 		$Bag.begin(false, true)
+		$Bag.pick_for_forge($Gear.selected_item_id())
 	_send({"op":"bag"})
 
 
@@ -245,7 +246,7 @@ func _finish() -> void:
 
 func _leave() -> void:
 	var destination := "gear" if page=="forge" or page=="trial" and _trial_from_gear else "home"
-	if page == "forge" and _forge_from_bag:
+	if page == "forge" and _forge_from_bag and not _bag_from_gear:
 		destination = "bag"
 	elif page == "bag" and _bag_from_gear:
 		destination = "gear"
@@ -260,6 +261,8 @@ func _show_page(next: String, answer: Dictionary) -> void:
 	page=next
 	if next == "forge" and former != "forge":
 		_forge_from_bag = former == "bag"
+		if _forge_from_bag and $Bag.picking_for_forge():
+			answer.view.mode = $Forge.current_mode()
 	if next == "bag" and former == "forge":
 		if not _picking_item:
 			$Bag.return_from_forge()

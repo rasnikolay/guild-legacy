@@ -141,8 +141,11 @@ func _select(index: int) -> void:
 	var route: Dictionary = _routes[index] if not _routes.is_empty() else {}
 	if not _tempo.is_empty() and not route.is_empty():
 		var kind := "Пройденное" if route.cleared else "Новое"
-		$Page/Tempo/Summary.text = "Темп похода сохранён" if route.active else (
-			"%s · старт ×%d" % [kind, int(route.start_speed)])
+		if route.active and route.get("run") is Dictionary:
+			var status := "Пауза · затем" if route.run.paused else "В пути"
+			$Page/Tempo/Summary.text = "%s ×%d" % [status, int(route.run.speed)]
+		else:
+			$Page/Tempo/Summary.text = "%s · старт ×%d" % [kind, int(route.start_speed)]
 	%Goal.text = route.get("goal", "")
 	%Reward.text = route.get("reward", "")
 	%Danger.text = route.get("danger", "")

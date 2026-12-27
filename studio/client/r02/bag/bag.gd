@@ -45,6 +45,7 @@ var _scroll_y := 0
 var _pending := false
 var _batch := false
 var _picking := false
+var _picker_context: Dictionary = {}
 var _changed := false
 
 
@@ -145,6 +146,7 @@ func _options(menu: OptionButton, options: Array) -> void:
 
 
 func begin(new_only: bool, picking: bool) -> void:
+	_picker_context = {}
 	_search.clear()
 	_slot.select(0)
 	_quality.select(0)
@@ -161,8 +163,36 @@ func begin(new_only: bool, picking: bool) -> void:
 	_scroll_y = 0
 
 
-func pick_for_forge() -> void:
+func pick_for_forge(previous_id := "") -> void:
 	_picking = true
+	if not previous_id.is_empty():
+		_selected = previous_id
+	_picker_context = {"id":_selected, "search":_search.text, "slot":_slot.selected,
+		"quality":_quality.selected, "fresh":_fresh.selected, "sort":_sort.selected,
+		"position":_position, "scroll":_scroll_y}
+
+
+func picking_for_forge() -> bool:
+	return _picking
+
+
+func _cancel_picker() -> void:
+	var saved := _picker_context
+	if saved.is_empty() or not _rows.has(saved.id):
+		_picking = false
+		_refresh()
+		_message.text = "Прежняя вещь недоступна. Выберите другую."
+		return
+	_search.text = saved.search
+	_slot.select(saved.slot)
+	_quality.select(saved.quality)
+	_fresh.select(saved.fresh)
+	_sort.select(saved.sort)
+	_selected = saved.id
+	_previous_id = saved.id
+	_position = saved.position
+	_scroll_y = saved.scroll
+	_send({"op":"forge", "key":_rows[_selected].key})
 
 
 func return_from_forge() -> void:
@@ -482,6 +512,8 @@ func _leave() -> void:
 		return
 	if not _offer.is_empty():
 		_send({"op":"bag"})
+	elif _picking:
+		_cancel_picker()
 	else:
 		close_requested.emit()
 

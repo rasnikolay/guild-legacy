@@ -54,7 +54,7 @@ func present(view: Dictionary) -> void:
 	_fill_rewards(view if won else {})
 	_scroll.visible = %Amounts.visible or %Item.visible or %Message.visible
 	_scroll.scroll_vertical = 0
-	_arrange_actions(won)
+	_arrange_actions(won, view.get("has_find", true))
 	_sent = false
 	if visible:
 		_on_visibility()
@@ -109,18 +109,18 @@ func _fit_body() -> void:
 	_scroll.custom_minimum_size.y = minf(_body.size.y, BODY_LIMIT)
 
 
-func _arrange_actions(won: bool) -> void:
+func _arrange_actions(won: bool, has_find: bool) -> void:
 	_back.visible = won
-	_gear.visible = not won or %Item.visible
+	_gear.visible = not won or (%Item.visible and has_find)
 	_gear.text = "К предмету" if won else "Снаряжение"
-	_primary = _gear if %Item.visible else _retry
+	_primary = _gear if %Item.visible and has_find else _retry
 	var actions: Array[Button] = []
 	if _back.visible:
 		actions.append(_back)
 	actions.append(_retry)
 	if _gear.visible:
 		actions.append(_gear)
-	%Bag.visible = %Item.visible
+	%Bag.visible = %Item.visible and has_find
 	if %Bag.visible:
 		actions.append(%Bag)
 	for i in actions.size():

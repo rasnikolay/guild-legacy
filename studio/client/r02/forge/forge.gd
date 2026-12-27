@@ -48,6 +48,10 @@ func _ready() -> void:
 	_focus(_back)
 
 
+func current_mode() -> String:
+	return _mode
+
+
 func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready

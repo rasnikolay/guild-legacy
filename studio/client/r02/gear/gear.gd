@@ -240,6 +240,10 @@ func _worn(slot: int = -1) -> Dictionary:
 	return _data[index].get("worn", {}) if index < _data.size() else {}
 
 
+func selected_item_id() -> String:
+	return _selected_id
+
+
 func _chosen() -> Dictionary:
 	return _items()[_indices[_slot]] if _stock else _worn()
 
