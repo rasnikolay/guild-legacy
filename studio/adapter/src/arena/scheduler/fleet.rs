@@ -66,6 +66,16 @@ impl Fleet {
         meta: &BTreeMap<u64, Meta>,
         observed: Option<u64>,
     ) -> Result<Vec<batch::Row>, String> {
+        self.window(interval, meta, observed, None)
+    }
+
+    pub(super) fn window(
+        &mut self,
+        interval: Interval,
+        meta: &BTreeMap<u64, Meta>,
+        observed: Option<u64>,
+        frames: Option<u16>,
+    ) -> Result<Vec<batch::Row>, String> {
         if !self.states.keys().eq(meta.keys()) || observed.is_some_and(|id| !meta.contains_key(&id))
         {
             return Err("Состав походов изменился.".into());
@@ -106,7 +116,7 @@ impl Fleet {
                 }
             });
         }
-        let rows = batch::advance(runs, observed)?;
+        let rows = batch::window(runs, observed, frames)?;
         for row in &rows {
             let clock = row.proposal.map_or(meta[&row.run_id].clock, |p| p.next);
             self.cursors.insert(

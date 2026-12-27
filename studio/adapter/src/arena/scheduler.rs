@@ -1,5 +1,6 @@
 //! Один интервал для всех назначений. После границы кампания фиксирует
 //! остатки и исходы вместе, затем меняет залы и продолжает тот же интервал.
+pub mod away;
 pub mod batch;
 pub mod fleet;
 
@@ -138,6 +139,14 @@ pub fn advance_until_boundary(
     lanes: &mut [Lane<'_>],
     observed: Option<u64>,
 ) -> Result<Vec<Progress>, String> {
+    advance_window(lanes, observed, None)
+}
+
+fn advance_window(
+    lanes: &mut [Lane<'_>],
+    observed: Option<u64>,
+    frames: Option<u16>,
+) -> Result<Vec<Progress>, String> {
     let mut order: Vec<_> = (0..lanes.len()).collect();
     order.sort_unstable_by_key(|&i| lanes[i].run_id);
     let mut previous = None;
@@ -166,7 +175,20 @@ pub fn advance_until_boundary(
             }
         })
         .collect();
-    while let Some(limit) = lanes.iter().filter_map(Lane::horizon).min() {
+    // Общая граница даже при разном темпе и разном начале перерыва.
+    // После завершения посреди кадра учитываем только оставшуюся его часть.
+    let deadline = frames
+        .and_then(|count| {
+            lanes
+                .iter()
+                .filter(|lane| lane.budget.remaining > 0 && lane.state.result().is_none())
+                .map(|lane| lane.budget.at(1))
+                .min()
+                .map(|next| ((next - 1) / UNITS + u128::from(count)) * UNITS)
+        })
+        .unwrap_or(u128::MAX);
+    while let Some(horizon) = lanes.iter().filter_map(Lane::horizon).min() {
+        let limit = horizon.min(deadline);
         let mut finished = false;
         for (&i, row) in order.iter().zip(&mut rows) {
             let lane = &mut lanes[i];
@@ -183,7 +205,7 @@ pub fn advance_until_boundary(
             row.result = lane.state.report();
             finished |= row.result.is_some();
         }
-        if finished {
+        if finished || limit == deadline {
             break;
         }
     }

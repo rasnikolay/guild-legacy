@@ -2,7 +2,7 @@
 //! После ошибки записи их нужно отбросить и открыть подтверждённые точки заново.
 use super::{
     BattleReport, BattleState, Budget, Elapsed, Event, Lane, Playback, Proposal, Value,
-    advance_until_boundary,
+    advance_window,
 };
 use crate::arena::{BattleCheckpoint, Build, Plan};
 use guild_systems::{formation::Formation, room::ThreatReport, stats::Stats};
@@ -97,7 +97,15 @@ pub struct Row {
 /// Единственный вызов расчёта до ближайшего исхода. Строки идут по run_id,
 /// все новые исходы имеют одинаковую отметку at. Сначала сохранить всю
 /// ревизию, затем заменить завершённые арены и передать остатки в resume.
-pub fn advance(mut runs: Vec<Run<'_>>, observed: Option<u64>) -> Result<Vec<Row>, String> {
+pub fn advance(runs: Vec<Run<'_>>, observed: Option<u64>) -> Result<Vec<Row>, String> {
+    window(runs, observed, None)
+}
+
+pub(super) fn window(
+    mut runs: Vec<Run<'_>>,
+    observed: Option<u64>,
+    frames: Option<u16>,
+) -> Result<Vec<Row>, String> {
     if runs
         .windows(2)
         .any(|pair| pair[0].interval != pair[1].interval)
@@ -114,7 +122,7 @@ pub fn advance(mut runs: Vec<Run<'_>>, observed: Option<u64>) -> Result<Vec<Row>
             budget: &mut run.budget,
         })
         .collect();
-    let progress = advance_until_boundary(&mut lanes, observed)?;
+    let progress = advance_window(&mut lanes, observed, frames)?;
     Ok(runs
         .into_iter()
         .zip(progress)
