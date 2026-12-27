@@ -21,6 +21,10 @@ var shown := false
 var fan := false
 var _path := PackedVector2Array()
 var restored := 0
+var hp_loss := 0
+var hp_after := 0
+var shield_loss := 0
+var shield_after := 0
 var provider := -1
 var rear_patient := false
 var intercepted := false
@@ -61,6 +65,10 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	if event.get("kind") == "heal":
 		restored = int(event.restored)
 		return
+	hp_loss = int(event.get("damage", 0))
+	hp_after = int(event.get("hp", -1))
+	shield_loss = int(event.get("shield_loss", 0))
+	shield_after = int(event.get("shield", -1))
 	if (_move in ["cover", "sunder"] or int(event.get("cover_blocked", 0)) > 0
 			or int(event.get("formation_blocked", 0)) > 0
 			or (_move == "basic" and int(event.get("relay_damage", 0)) > 0

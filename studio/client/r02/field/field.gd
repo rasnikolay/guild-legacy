@@ -291,6 +291,7 @@ func cross_to(room: int, view: Dictionary, equipment: Dictionary) -> void:
 		_previous.show()
 		_passage.show()
 	for actor: Fighter in _targets.values():
+		actor.clear_impact()
 		actor.position.x -= BOUNDS.size.x
 		_departing.append(actor)
 	if view.has("heroes"):
@@ -587,7 +588,11 @@ func _render(selected: int) -> void:
 		var impact := Color(1.45, 0.78, 0.62)
 		if hit != null and hit.stopped:
 			impact = Color(0.78, 1.24, 1.48)
-		actor.modulate = Color.WHITE.lerp(impact, 1.0 - smoothstep(0.0, 6.0, age))
+		var pressure := 0.0
+		if _route_id == 2 and _targets.has(id) and _motions.has(id) and not _motions[id].struck:
+			# The body yields under a hit without resetting the announced attack.
+			pressure = 5.0 * (1.0 - smoothstep(0.0, 8.0, age))
+		actor.impact_tint(Color.WHITE.lerp(impact, 1.0 - smoothstep(0.0, 6.0, age)), pressure)
 		if _motions.has(id):
 			var motion := _motions[id]
 			var peak: bool = pending.get(id, -1) == motion.id
@@ -622,6 +627,10 @@ func _render(selected: int) -> void:
 			# Unlike a spark on the floor, the receipt follows its recipient.
 			hit.place(Vector2.ZERO, victim.position, Vector2.UP, _tick)
 			continue
+		if _route_id == 2 and _targets.has(hit.victim_id):
+			var elapsed := _tick - hit.tick if hit.shown else 0
+			victim.remember_cut(hit.hp_after, hit.hp_loss, false, source.emblem, elapsed)
+			victim.remember_cut(hit.shield_after, hit.shield_loss, true, source.emblem, elapsed)
 		if hit.redirected and not hit.shown:
 			source.using_reaction = true
 		if hit.guardian >= 0 and not hit.shown:

@@ -31,6 +31,11 @@ var facing: Vector2
 var fall_tick := -int(FALL)
 var down := false
 var _model
+var _ambient := Color.WHITE
+var _hp_limit := 0
+var _guard_limit := 0
+var _cuts: Array[Rect2] = []
+var _inks: Array[Color] = []
 var _hero := false
 var _reinforced := false
 var _armored := false
@@ -182,6 +187,9 @@ func _setup(scene: PackedScene, at: Vector2, direction: Vector2, size: float, ra
 
 
 func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, tick: int) -> void:
+	clear_impact()
+	_hp_limit = maximum
+	_guard_limit = capacity
 	_health = clampf(float(hp) / maxi(1, maximum), 0.0, 1.0)
 	_guard = clampf(float(shield) / maxi(1, capacity), 0.0, 1.0)
 	if _armored:
@@ -259,7 +267,8 @@ func illuminate(light: float, scene_id := 1) -> void:
 	elif _crossing_water or scene_id == 8:
 		tone = Color(0.85, 1.08, 1.06).lerp(Color(1.13, 0.94, 0.77), evening)
 		moon = Color(0.75, 0.96, 1.18)
-	_model.modulate = tone.lerp(moon, night)
+	_ambient = tone.lerp(moon, night)
+	_model.modulate = _ambient
 	_shadow = Vector2(0.44 + 0.51 * evening - 0.94 * night, 0.25 + 0.13 * evening)
 	if scene_id == 6:
 		_shadow = Vector2(clampf((640.0 - home.x) / 620.0, -0.5, 0.5), 0.35)
@@ -363,6 +372,19 @@ func advance(destination: Vector2, phase: float, preparing: bool, skill: String)
 		_landing = 1.0 - smoothstep(0.0, 0.65, t)
 		position = destination.lerp(home, smoothstep(0.08, 1.0, t))
 		_model.pose("strike", t, facing)
+
+
+func clear_impact() -> void:
+	_cuts.clear()
+	_inks.clear()
+	impact_tint(Color.WHITE, 0.0)
+	queue_redraw()
+
+
+func impact_tint(tint: Color, pressure: float) -> void:
+	# Leave intent, targeting and health independent of the body flash.
+	_model.modulate = _ambient * tint
+	_model.position = -facing * pressure
 
 
 func react(phase: float, strong: bool, stopped: bool, secondary: bool) -> void:
@@ -527,6 +549,7 @@ func _draw() -> void:
 		draw_texture_rect(LOST if escort == "escort_failed" else ESCORT,
 				Rect2(-103, 27, 20, 20), false)
 	if down:
+		_draw_cuts()
 		return
 	if _selected:
 		_draw_selection()
@@ -597,6 +620,25 @@ func _draw_charge() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+# Adjacent pieces are the exact intervals lost to different contacts. Keep
+# these local to the moving bar, never infer a wound from a snapshot delta.
+func remember_cut(after: int, loss: int, armor: bool, source: int, age: int) -> void:
+	var limit := _guard_limit if armor else _hp_limit
+	if loss <= 0 or after < 0 or after + loss > limit or (armor and _guard <= 0.0):
+		return
+	var bar := _bar_rect()
+	var unit := bar.size.x / limit
+	var start := bar.position + Vector2(after * unit, 8 if armor else 0)
+	_cuts.append(Rect2(start, Vector2(loss * unit, 5)))
+	var ink := Company.TONES[source].lerp(GuardFlash.ICE if armor else Color.WHITE, 0.32)
+	_inks.append(Color(ink, 0.9 * (1.0 - smoothstep(2.0, 15.0, age))))
+
+
+func _draw_cuts() -> void:
+	for i in _cuts.size():
+		draw_rect(_cuts[i], _inks[i])
+
+
 func _draw_vitals() -> void:
 	var bar := _bar_rect()
 	var span := bar.size.x
@@ -606,6 +648,9 @@ func _draw_vitals() -> void:
 	draw_rect(bar, Color("#3d3040"))
 	draw_rect(Rect2(left, Vector2(span * _health, 6)), tint)
 	draw_rect(Rect2(left, Vector2(span * _health, 2)), tint.lightened(0.46))
+	if _guard > 0.0:
+		draw_rect(Rect2(left + Vector2(0, 8), Vector2(span * _guard, 6)), GuardFlash.ICE)
+	_draw_cuts()
 	if last_stand:
 		for i in 3:
 			var notch := left + Vector2(span - 5 - i * 5, 0)
@@ -632,7 +677,6 @@ func _draw_vitals() -> void:
 	if _selected:
 		draw_rect(bar.grow(3.0), GOLD, false, 1.0)
 	if _guard > 0.0:
-		draw_rect(Rect2(left + Vector2(0, 8), Vector2(span * _guard, 6)), GuardFlash.ICE)
 		GuardFlash.draw_badge(self, _badge_center(bar), 1.0, 1.0)
 
 
