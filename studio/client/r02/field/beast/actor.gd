@@ -45,6 +45,7 @@ var _phase := 0.0
 var _forward := BEARING.normalized()
 var _across := Vector2(_forward.y, -_forward.x)
 var _light := 1
+var crested := false
 var gait := 1.0
 var dash := Vector2.ZERO
 
@@ -128,6 +129,8 @@ func _draw() -> void:
 	back += _across * (0.65 * m.breath - 1.8 * m.lag)
 	back += Vector2.UP * (0.6 * m.breath - 2.3 * m.gather + 1.3 * m.lag)
 	var tilt := 0.065 * m.breath + 0.13 * m.lag - 0.19 * m.recoil
+	if crested:
+		_ridge(back, axis, m)
 	_plate(BACK, back, Vector2(40, 45) * (1.0 + 0.024 * m.breath), angle + tilt)
 
 	var head := m.chest + axis * (11.2 + 0.55 * m.reach - 1.6 * m.recoil)
@@ -138,6 +141,18 @@ func _draw() -> void:
 	_plate(COLLAR, m.chest, Vector2(40, 26), angle)
 	if m.chip > 0.0:
 		_fracture(m)
+
+
+# Oxidised vanes unfold with the windup, then fold flat on impact.
+func _ridge(back: Vector2, axis: Vector2, m: Motion) -> void:
+	var side := axis.orthogonal()
+	for k in range(-2, 3):
+		var root := back + side * (k * 7.0)
+		var length := (31.0 - absf(k) * 4.0 + m.gather * 10.0 - m.reach * 7.0) * (1.0 - m.fold)
+		var tip := root - axis * length + side * (k * 5.0)
+		_spur(root, tip, 6.0, Color("#81dfce"))
+		draw_line(root, tip, Color("#226770"), 3.2, true)
+		draw_line(root.lerp(tip, 0.64), tip, Color("#c2ffe5"), 1.2, true)
 
 
 func _claw(m: Motion, head: Vector2, side: float) -> void:

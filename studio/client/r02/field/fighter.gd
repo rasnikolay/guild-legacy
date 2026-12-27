@@ -25,6 +25,7 @@ var down := false
 var _model
 var _hero := false
 var _armored := false
+var _compact := false
 var _radius: float
 var _health: float
 var _guard: float
@@ -46,17 +47,20 @@ func equip(equipment: Dictionary) -> void:
 	_model.set_shapes(equipment.get("shapes", {}))
 
 
-func opponent(at: Vector2, founder_at: Vector2, armored: bool, solo: bool) -> void:
+func opponent(at: Vector2, founder_at: Vector2, armored: bool, solo: bool,
+		compact := false, rear := false) -> void:
 	var direction := -MID
 	if at.y < founder_at.y - 60.0:
 		direction = -HIGH
 	elif at.y > founder_at.y:
 		direction = -LOW
-	_armored = armored
-	if armored:
-		_setup(ARMORED, at, direction, 2.3, 92.0)
-	elif solo:
-		_setup(NORMAL, at, direction, Beast.SIZE, 82.0)
+	_armored = armored or solo
+	_compact = compact
+	if _armored:
+		_setup(ARMORED, at, direction, 1.04 if compact else 2.3, 48.0 if compact else 92.0)
+	elif compact:
+		_setup(NORMAL, at, direction, 0.98 if rear else 1.04, 48.0)
+		_model.crested = rear
 	else:
 		_setup(NORMAL, at, direction, Beast.SIZE * 0.875, 72.0)
 
@@ -77,12 +81,17 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 	_guard = clampf(float(shield) / maxi(1, capacity), 0.0, 1.0)
 	if _armored:
 		_model.set_guard(shield > 0)
+		_model.set_footwork(Vector2.ZERO, 0.0, 0.0, 0.0)
 	down = hp <= 0
 	_selected = selected
 	_pulse = 0.5 + 0.5 * sin(tick * TAU / 64.0)
 	_charge = 0.0
 	position = home
 	queue_redraw()
+
+
+func is_heavy() -> bool:
+	return _armored
 
 
 func warn(targeted: bool) -> void:
@@ -95,7 +104,7 @@ func idle(tick: int) -> void:
 	if down:
 		_model.pose("fall", (tick - fall_tick) / FALL, facing)
 	else:
-		_model.pose("idle", fposmod(tick / 72.0 + home.x / 170.0, 1.0), facing)
+		_model.pose("idle", fposmod(tick / (95.0 if _armored else 72.0) + home.x / 170.0 + home.y / 237.0, 1.0), facing)
 
 
 func walk(phase: float, heading: Vector2) -> void:
@@ -105,7 +114,13 @@ func walk(phase: float, heading: Vector2) -> void:
 
 func advance(destination: Vector2, phase: float, preparing: bool, strong: bool) -> void:
 	var t := clampf(phase, 0.0, 1.0)
-	if not _armored:
+	if _armored:
+		# The heavy figure plants one foot and transfers weight to the other.
+		var step := t if preparing else 1.0 - t
+		var body := smoothstep(0.18, 1.0, t) if preparing else 1.0 - smoothstep(0.08, 1.0, t)
+		_model.set_footwork((destination - home) / _model.scale.x, body,
+				smoothstep(0.12, 0.74, step), smoothstep(0.35, 1.0, step))
+	else:
 		_model.dash = (destination - home) / _model.scale.x
 	if preparing:
 		position = home.lerp(destination, smoothstep(0.18, 1.0, t))
@@ -127,7 +142,7 @@ func impact_point() -> Vector2:
 	if _hero:
 		return home + Vector2(26, -48)
 	if _armored:
-		return home + Vector2(-49, -66)
+		return home + Vector2(-49, -66) * (_model.scale.x / 2.3)
 	var rim := Beast.CONTACT + Vector2.DOWN * 10.0
 	return home + (Vector2.UP * 10.0 + rim.rotated(Beast.BEARING.angle_to(facing))) * _model.scale.x
 
@@ -144,9 +159,9 @@ func reach() -> Vector2:
 
 
 func _bar_rect() -> Rect2:
-	var offset := -22.0 if _hero else 14.0
-	var center := Vector2(offset, _radius * 0.66 + 19.0).round()
-	var span := 92.0 if _hero or _armored else 72.0
+	var offset := -22.0 if _hero else (0.0 if _compact else 14.0)
+	var center := Vector2(offset, 46.0 if _compact else _radius * 0.66 + 19.0).round()
+	var span := 58.0 if _compact else (92.0 if _hero or _armored else 72.0)
 	var height := 14.0 if _guard > 0.0 else 6.0
 	return Rect2(center - Vector2(span * 0.5, 3), Vector2(span, height))
 
@@ -167,7 +182,7 @@ func contains_point(point: Vector2) -> bool:
 		if badge.has_point(local):
 			return true
 	if _armored:
-		return (local + Vector2(0, 48)).length() <= 94.0
+		return (local + Vector2(0, _radius * 0.52)).length() <= _radius + 2.0
 	return (local + Vector2(0, 5)).length() <= _radius + 4.0
 
 

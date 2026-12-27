@@ -7,6 +7,13 @@ const RECOVERY := 14.0
 const HERO_MARK := Vector2(508, 410)
 const SOLO := Vector2(772, 386)
 const PAIR := [Vector2(748, 308), Vector2(792, 462)]
+# Slots stay fixed after a death. Rear attackers keep a separate lane.
+const FORMATIONS := {
+	3: [Vector2(728, 320), Vector2(728, 474), Vector2(894, 396)],
+	4: [Vector2(728, 302), Vector2(728, 450), Vector2(894, 350), Vector2(894, 498)],
+	5: [Vector2(728, 262), Vector2(728, 392), Vector2(728, 522),
+			Vector2(894, 326), Vector2(894, 456)],
+}
 const STEP_TICKS := 20
 const PASSAGE_TICKS := 12 * STEP_TICKS
 const APPROACH_TICKS := 3 * STEP_TICKS
@@ -95,7 +102,8 @@ func _prepare_room(room: int, targets: Array) -> void:
 		var target: Dictionary = targets[i]
 		var at := _placement(i, targets.size())
 		var fighter := Fighter.new()
-		fighter.opponent(at, HERO_MARK, int(target.max_shield) > 0, targets.size() == 1)
+		fighter.opponent(at, HERO_MARK, int(target.max_shield) > 0, targets.size() == 1,
+				targets.size() >= 3, at.x > 850.0)
 		_targets[int(target.id)] = fighter
 		_roster[int(target.id)] = fighter
 		_actors.add_child(fighter)
@@ -200,8 +208,7 @@ func _placement(slot: int, count: int) -> Vector2:
 		return SOLO
 	if count == 2:
 		return PAIR[slot]
-	var depth := float(slot) / (count - 1)
-	return Vector2(730 + 176 * (slot % 2), lerpf(280, 480, depth))
+	return FORMATIONS[count][slot]
 
 
 func target_at(point: Vector2) -> int:
@@ -279,6 +286,7 @@ func _action(event: Dictionary) -> void:
 			motion.struck = true
 			var hit := Contact.new()
 			hit.configure(event)
+			hit.massive = actor != 0 and _roster[actor].is_heavy()
 			_contacts.add_child(hit)
 			var victim := _roster[hit.victim_id]
 			if victim.down and int(event.get("hp", 0)) == 0 and victim.fall_tick < 0:
@@ -342,7 +350,10 @@ func _render(selected: int) -> void:
 
 func _mark(actor: int, victim: int) -> Vector2:
 	var point := _roster[victim].impact_point()
-	if victim == 0 and _targets.size() > 1:
+	if victim == 0 and _targets.size() >= 3:
+		var offset := (_roster[actor].home.y - 392.0) / 130.0
+		point += Vector2(-9.0 * absf(offset), offset * 31.0)
+	elif victim == 0 and _targets.size() > 1:
 		# Separate hits on the upper and lower parts of the cuirass.
 		point.y += -13.0 if _roster[actor].home.y < HERO_MARK.y else 13.0
 	return point
@@ -352,6 +363,12 @@ func _destination(id: int, aim: int) -> Vector2:
 	var actor := _roster[id]
 	var target := _roster[aim]
 	var destination := _mark(id, aim) - actor.reach()
+	if _targets.size() >= 3:
+		# Keep every bar in its own row. The sweep or the counter trail
+		# bridges the remaining distance without moving through a neighbour.
+		if id == 0:
+			return Vector2(minf(destination.x, 560.0), clampf(destination.y, 350.0, 448.0))
+		return actor.home + Vector2(-38.0, 0.0)
 	if _motions.has(aim):
 		# Fix the lane at takeoff. Losing the other windup must not
 		# teleport a fighter midway through recovery.

@@ -15,6 +15,7 @@ var shown := false
 var heavy := false
 var guarded := false
 var broken := false
+var massive := false
 var _age := 0
 var _tip: Vector2
 var _axis: Vector2
@@ -51,13 +52,17 @@ func _draw() -> void:
 		# A short arc follows the edge. For a sweep its branches terminate
 		# at the individual targets; a counter enters from its own lane.
 		var tail := _tip - _axis * (61.0 if heavy else 39.0) + side * 23.0
-		var bend := _tip.lerp(Vector2.ZERO, 0.5) - side * 14.0
+		var long_arc := _tip.length() > 100.0
+		if long_arc:
+			tail = _tip
+		var bend := _tip.lerp(Vector2.ZERO, 0.5) - side * (36.0 if long_arc else 14.0)
+		var width := 0.48 if long_arc else 1.0
 		var last := tail
 		for i in range(1, 13):
 			var t := i / 12.0
 			var point := tail.lerp(bend, t).lerp(bend.lerp(Vector2.ZERO, t), t)
-			draw_line(last, point, Color(tint, 0.55 * energy), (3.0 + 8.0 * t) * energy, true)
-			draw_line(last, point, Color(Color.WHITE, energy), 1.0 + 1.6 * t, true)
+			draw_line(last, point, Color(tint, 0.55 * energy), (3.0 + 8.0 * t) * energy * width, true)
+			draw_line(last, point, Color(Color.WHITE, energy), 1.0 + 1.6 * t * width, true)
 			last = point
 		draw_circle(Vector2.ZERO, 7.0 * energy, Color(Color.WHITE, energy))
 		if guarded:
@@ -67,6 +72,12 @@ func _draw() -> void:
 				var center := a + sign_y * (0.53 + gap)
 				draw_arc(Vector2.ZERO, 36.0 - 13.0 * energy, center - 0.52, center + 0.52,
 						12, Color(ICE, energy), 3.0, true)
+	if massive or heavy:
+		var ripple := _age / float(END)
+		draw_set_transform(Vector2.DOWN * 19.0, 0.0, Vector2(1.0, 0.38))
+		draw_arc(Vector2.ZERO, 14.0 + 41.0 * ripple, 0.2, PI - 0.2, 24,
+				Color(tint, 0.72 * (1.0 - ripple)), 3.0 - 2.0 * ripple, true)
+		draw_set_transform(Vector2.ZERO)
 	var life := _age / float(END)
 	for i in (9 if heavy else 5):
 		var ray := _axis.rotated(2.4 * i)
