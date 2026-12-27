@@ -46,6 +46,7 @@ func _draw() -> void:
 				3: _mooring(t)
 				4: _pulley(t)
 				5: _grass(t)
+				6: _silk(t)
 			draw_set_transform(Vector2.ZERO)
 	if _hard:
 		_standard()
@@ -165,3 +166,26 @@ func _thicket(t: float, side: int) -> void:
 		var sway := sin(1.24 * t - i) * 0.13 + 0.04 * sin(3.13 * t)
 		draw_set_transform_matrix(_side_transform(side, branch, sway, Vector2.ONE * scale_factor))
 		draw_texture(TENDRIL, Vector2(-16, 0), Color(shade, _opacity))
+
+
+func _silk(t: float) -> void:
+	# Two hems on the harder course. The ring and ties remain outside
+	# the far bells and fade together when the camera travels.
+	var cord := Vector2(29, 172)
+	draw_line(Vector2(75, 77), cord, Color(DARK, _opacity), 11, true)
+	draw_line(Vector2(75, 77), cord, Color(BRONZE, _opacity), 5, true)
+	draw_arc(cord, 15, 0, TAU, 24, Color(RIM, _opacity), 5, true)
+	var red := Color(0.63, 0.17, 0.12, _opacity)
+	var last := cord + Vector2(0, 12)
+	for i in range(1, 10):
+		var sway := sin(0.74 * i - t * 1.52) * i * 1.62
+		var point := cord + Vector2(2 * i + sway, 12 + i * 29)
+		var a := last + Vector2(-17, 0)
+		var b := point + Vector2(-17, 0)
+		var width := Vector2(36, 0)
+		draw_colored_polygon(PackedVector2Array([a, b, b + width, a + width]), red)
+		draw_line(a, b, Color(DARK, _opacity), 6)
+		draw_line(a + width, b + width, Color(BRONZE, _opacity), 4)
+		if i == 8 or (_hard and i == 7):
+			draw_line(b, b + width, Color(RIM, _opacity), 7)
+		last = point

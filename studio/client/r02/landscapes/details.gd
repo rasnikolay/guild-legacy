@@ -49,6 +49,8 @@ func _room_detail(number: int, offset: float) -> void:
 			_fibres(t, weight)
 		5:
 			_updraft(t, weight)
+		6:
+			_court(t, weight, number)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -118,3 +120,41 @@ func _updraft(t: float, strength: float) -> void:
 		draw_polyline(PackedVector2Array([center + Vector2(-wing.x, wing.y),
 				center + Vector2(-4, -2), center, center + Vector2(4, -2), center + wing]),
 				ink, 1.8, true)
+
+
+func _court(t: float, weight: float, number: int) -> void:
+	if weight <= 0.0:
+		return
+	# These pendants belong to the architecture. Use a slow common breeze,
+	# independent of the attack cadence and of which enemies are alive.
+	for side in 2:
+		var at := Vector2(158 if side == 0 else 1122, 296)
+		var drift := 8 * sin(t * 0.96 + side) + 3 * sin(t * 1.87)
+		var joint := at + Vector2(drift, 52)
+		var end := joint + Vector2(drift * 0.68, 34)
+		draw_line(at, joint, Color(DARK, weight), 6, true)
+		draw_line(at, joint, Color(BRASS, weight), 2, true)
+		draw_circle(joint, 7, Color(DARK, weight))
+		draw_circle(joint, 4, Color(BRASS, weight))
+		match number:
+			1:
+				for x in [-9, 9]:
+					draw_line(joint, end + Vector2(x, 0), Color(DARK, weight), 7, true)
+					draw_line(joint, end + Vector2(x, 0), Color(BRASS, weight), 4, true)
+			2:
+				for x in [-12, 0, 12]:
+					draw_line(joint, end + Vector2(x, -absf(x) * 0.6),
+							Color(0.69, 0.24, 0.14, weight), 7, true)
+			3:
+				var disk := end + Vector2(0, 9)
+				draw_line(joint, disk, Color(BRASS, weight), 4, true)
+				draw_circle(disk, 39, Color(DARK, weight), true, -1, true)
+				for radius in [35, 29, 13]:
+					draw_arc(disk, radius, 0, TAU, 40, Color(BRASS, weight), 3, true)
+				draw_circle(disk, 9, Color(BRASS, weight))
+				draw_arc(disk, 32, -2.7 + drift * 0.04, -1.5 + drift * 0.04,
+						12, Color(1.0, 0.92, 0.65, weight), 4, true)
+		for i in 7:
+			var age := fposmod(t * 0.117 + i * 0.381 + side * 0.2, 1.0)
+			var pos := at + Vector2(42 * sin(i * 6.7 + age * 5), age * 156 + 13)
+			draw_line(pos, pos + Vector2(4, 1), Color(BRASS, sin(PI * age) * weight * 0.65), 2)

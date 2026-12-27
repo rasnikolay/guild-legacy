@@ -8,11 +8,13 @@ const FLOORS := {
 	3: preload("res://r02/landscapes/quay.svg"),
 	4: preload("res://r02/landscapes/loft.svg"),
 	5: preload("res://r02/landscapes/scar.svg"),
+	6: preload("res://r02/landscapes/court.svg"),
 }
 const CROPS := {
 	3: Rect2(0, 68, 756, 328),
 	4: Rect2(0, 126, 756, 328),
 	5: Rect2(0, 22, 756, 328),
+	6: Rect2(0, 107, 756, 328),
 }
 
 
@@ -30,4 +32,5 @@ static func location(location_id: int) -> Texture2D:
 	match location_id:
 		10: return preview(3)
 		11: return preview(5)
+		12: return preview(6)
 	return null

@@ -90,6 +90,14 @@ void fragment() {
 					* (1.0 - join);
 			fog *= 0.36;
 			sun *= 1.7;
+		} else if (scene_id == 6) {
+			// Bronze reflected from the rim, then cool light across the slate.
+			beam_color = vec3(1.0, 0.63, 0.32);
+			vec2 rim = vec2(min(local_p.x, 1280.0 - local_p.x) - 158.0, p.y - 278.0);
+			float amber = bell(length(rim / vec2(94.0, 148.0)));
+			paint += beam_color * amber * (0.13 + 0.19 * dusk + 0.09 * wisp) * (1.0 - join);
+			fog *= 0.48;
+			sun *= 1.34;
 		} else {
 			beam_color = vec3(0.78, 0.89, 1.0);
 			paint *= 0.85 + 0.24 * cloud;
