@@ -4,6 +4,7 @@ use guild_systems::{drops::atlas_data, formation::Formation, grants::Key};
 use serde::{Deserialize, Serialize};
 
 pub const SCENARIO_RULES: u8 = 5;
+const PRACTICE: u8 = 6;
 
 /// Подтверждённое предложение карты. Кампания сохраняет его до конца попытки.
 /// Внутри арены нет таблицы наград, проверки допуска или выбора новой версии.
@@ -44,7 +45,11 @@ impl Scenario {
         title: &str,
     ) -> Result<Self, String> {
         let scenario = Self {
-            rules_version: SCENARIO_RULES,
+            rules_version: if battle_id == PRACTICE {
+                TACTICS_RULES
+            } else {
+                SCENARIO_RULES
+            },
             route: key.route,
             difficulty: key.difficulty,
             grant_version: key.version,
@@ -67,7 +72,17 @@ impl Scenario {
     fn validate(&self) -> Result<(), String> {
         if !matches!(self.rules_version, SCENARIO_RULES | TACTICS_RULES)
             || self.grant_version == 0
-            || !matches!((self.battle_id, self.difficulty), (0..=5, 0) | (3 | 4, 1))
+            || !matches!(
+                (self.battle_id, self.difficulty),
+                (0..=5, 0) | (3 | 4, 1) | (PRACTICE, 0 | 1)
+            )
+            || ((self.route == PRACTICE || self.battle_id == PRACTICE)
+                && (self.route != PRACTICE
+                    || self.battle_id != PRACTICE
+                    || self.scene_id != PRACTICE
+                    || self.location_id != 12
+                    || self.grant_version != 3
+                    || self.rules_version != TACTICS_RULES))
             || self.title.trim().is_empty()
             || self.title.chars().any(char::is_control)
         {
@@ -87,12 +102,34 @@ impl Scenario {
     fn base(&self) -> u8 {
         match self.battle_id {
             3..=5 => self.battle_id - 3,
+            PRACTICE => 1 + self.difficulty,
             other => other,
         }
     }
 
     fn room(&self, room: u8) -> Result<(Setup, u32), String> {
         let (mut setup, shield) = base_room(self.base(), room, true)?;
+        if self.battle_id == PRACTICE {
+            // Средний зал сохраняет обычную группу базового пути. Обе
+            // сложности задаются целиком, без множителя укрепления.
+            return match room {
+                1 => {
+                    let hp = if self.difficulty == 0 { 40 } else { 112 };
+                    setup.enemies = [1, 4].map(|id| Enemy { id, hp, damage: 2 }).to_vec();
+                    Ok((setup, 0))
+                }
+                ENCOUNTERS => {
+                    let (hp, shield) = if self.difficulty == 0 {
+                        (32, 36)
+                    } else {
+                        (56, 100)
+                    };
+                    setup.enemies[0].hp = hp + shield;
+                    Ok((setup, shield))
+                }
+                _ => Ok((setup, shield)),
+            };
+        }
         let extra = if room != ENCOUNTERS {
             0
         } else if self.battle_id == 5 {
@@ -123,7 +160,8 @@ impl Scenario {
             (3, 5) => [(0, 56), (0, 56), (18, 62), (18, 62), (36, 68)][slot],
             (4, 2) => [(0, 54), (18, 54)][slot],
             (4, 5) => [(0, 74), (18, 74), (36, 74), (54, 74), (72, 74)][slot],
-            (5, 1) => (24, 52),
+            (5 | PRACTICE, 1) => (24, 52),
+            (PRACTICE, 2) => (70, 44 + 8 * slot as u64),
             _ => return groups::clock(id, slot, count, true),
         };
         Clock::new(id, recovery).delayed(start)
@@ -139,7 +177,13 @@ impl Scenario {
     }
 
     fn condition(&self) -> &'static str {
-        if self.difficulty == 1 {
+        if self.battle_id == PRACTICE {
+            if self.difficulty == 0 {
+                "practice"
+            } else {
+                "practice_hard"
+            }
+        } else if self.difficulty == 1 {
             "fortified"
         } else if self.battle_id == 5 {
             "trial"

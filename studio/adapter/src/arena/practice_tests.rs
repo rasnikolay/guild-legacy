@@ -1,0 +1,236 @@
+use super::*;
+use guild_systems::{
+    grants::Key,
+    ids::HeroId,
+    tempo::{Playback, Speed},
+};
+use scenario_tests::{plan_for, starter};
+use scheduler::batch::{self, Run};
+
+fn practice(difficulty: u8) -> Scenario {
+    Scenario::new(
+        Key {
+            route: 6,
+            difficulty,
+            version: 3,
+        },
+        12,
+        6,
+        6,
+        "Пример",
+    )
+    .unwrap()
+}
+
+fn fighter(id: u64, skill: Option<Secondary>, passive: Option<Passive>) -> (Stats, Build) {
+    let mut s = state(1);
+    let breach = skill == Some(Secondary::Sunder);
+    equip(
+        &mut s,
+        ItemDef::Blade,
+        if breach { 8 } else { 9 },
+        breach.then_some(Property::Shield(4)),
+    );
+    let stats = stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress);
+    (
+        stats,
+        Build {
+            hero_id: HeroId::new(id).unwrap(),
+            secondary: skill,
+            passive,
+            branch: None,
+        },
+    )
+}
+
+fn guard(count: usize, cover: Option<usize>, passive: bool) -> Plan {
+    let team = (0..count)
+        .map(|i| {
+            fighter(
+                i as u64 + 1,
+                (Some(i) == cover).then_some(Secondary::Cover),
+                (i == 0 && passive).then_some(Passive::FormationGuard),
+            )
+        })
+        .collect();
+    plan_for(practice(u8::from(count > 1)), 1, team)
+}
+
+fn breach(count: usize) -> Plan {
+    let team = (1..=count)
+        .map(|id| fighter(id as u64, Some(Secondary::Sunder), Some(Passive::Focus)))
+        .collect();
+    plan_for(practice(u8::from(count > 1)), 3, team)
+}
+
+#[test]
+fn пара_должна_объявить_два_прямых_удара_до_второго_приёма() {
+    for (count, hp) in [(1, 22), (3, 58)] {
+        let p = guard(count, None, false);
+        let a = advance(&p, p.start().unwrap(), 71).unwrap();
+        let view = a.state.view();
+        assert_eq!(view["rules_version"], 6);
+        assert_eq!(
+            view["condition"],
+            if count == 1 {
+                "practice"
+            } else {
+                "practice_hard"
+            }
+        );
+        let targets = &view["targets"];
+        for (i, id) in [1, 4].into_iter().enumerate() {
+            assert_eq!(targets[i]["id"], id);
+            assert_eq!(targets[i]["hp"], hp);
+        }
+        let hits = a
+            .events
+            .iter()
+            .filter(|e| e["kind"] == "started" && e["attack"] == "counter")
+            .map(|e| {
+                json!([
+                    e["actor_id"],
+                    e["victim_id"],
+                    e["tick"],
+                    e["contact_tick"],
+                    e["raw_damage"]
+                ])
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(hits, [json!([1, 0, 70, 86, 2]), json!([4, 0, 70, 86, 2])]);
+    }
+}
+
+#[test]
+fn парный_удар_должен_учесть_только_успевшую_защиту() {
+    for (count, cover, passive, loss) in [
+        (1, None, false, 3),
+        (1, None, true, 1),
+        (1, Some(0), false, 0),
+        (3, None, false, 3),
+        (3, None, true, 1),
+        (3, Some(1), false, 0),
+        (3, Some(2), false, 3),
+    ] {
+        let p = guard(count, cover, passive);
+        let a = advance(&p, p.start().unwrap(), 87).unwrap();
+        let first = &a.state.visible.heroes[0];
+        assert_eq!(
+            (first.hero_max - first.hero.hp, first.blocked),
+            (loss, 4 - loss),
+            "{count} {cover:?} {passive}"
+        );
+    }
+}
+
+#[test]
+fn средний_зал_должен_сохранить_обычную_группу() {
+    for d in [0, 1] {
+        let p = plan_for(practice(d), 2, vec![starter(1)]);
+        assert_eq!(
+            p.setup().unwrap(),
+            scenarios::base_room(1 + d, 2, true).unwrap()
+        );
+    }
+}
+
+#[test]
+fn пробой_должен_расходовать_реальный_остаток_щита() {
+    for (count, shield, hp, expected) in
+        [(1, 36, 32, vec![20, 0]), (3, 100, 48, vec![52, 32, 12, 0])]
+    {
+        let p = breach(count);
+        let mut a = p.start().unwrap();
+        assert_eq!(a.visible.targets[0].health.shield, shield);
+        a.run(25, None);
+        let opening = a.visible.targets[0].health.shield;
+        let frame = advance(&p, a, 68).unwrap();
+        let values = std::iter::once(opening)
+            .chain(
+                frame
+                    .events
+                    .iter()
+                    .filter(|e| e["kind"] == "contact" && e["attack"] == "sunder")
+                    .map(|e| e["shield"].as_u64().unwrap() as u32),
+            )
+            .collect::<Vec<_>>();
+        assert_eq!(values, expected);
+        assert_eq!(frame.state.visible.targets[0].health.hp, hp);
+    }
+}
+
+#[test]
+fn перезаход_в_замахе_и_темп_должны_сохранить_оба_контакта() {
+    let p = guard(3, Some(1), false);
+    let mut a = p.start().unwrap();
+    a.run(72, None);
+    let point = a.checkpoint();
+    let step = |speed, frames, observed| {
+        let mut a = p.restore(&point).unwrap();
+        let run = Run::live(
+            1,
+            1,
+            &mut a,
+            frames,
+            Playback {
+                speed,
+                paused: false,
+            },
+        )
+        .unwrap();
+        let row = batch::advance(vec![run], observed).unwrap().remove(0);
+        assert_eq!(row.tick, 88);
+        (a.view(), row.events)
+    };
+    let one = step(Speed::Normal, 16, Some(1));
+    assert_eq!(one, step(Speed::Quad, 4, Some(1)));
+    assert_eq!(step(Speed::Quad, 4, None), (one.0, vec![]));
+    assert_eq!(one.1, advance(&p, a, 16).unwrap().events);
+}
+
+#[test]
+#[ignore = "Дневная проверка полных прохождений на условной экипировке"]
+fn дневное_сравнение_должно_показать_выживание_и_личные_зачёты() {
+    for difficulty in [0, 1] {
+        for count in [1, 3] {
+            for (name, skill, passive) in [
+                ("watch", Secondary::Cover, Passive::FormationGuard),
+                ("breach", Secondary::Sunder, Passive::Focus),
+            ] {
+                let team = (1..=count)
+                    .map(|id| fighter(id, Some(skill), Some(passive)))
+                    .collect::<Vec<_>>();
+                for room in 1..=ENCOUNTERS {
+                    let p = plan_for(practice(difficulty), room, team.clone());
+                    let mut a = p.start().unwrap();
+                    let bound = a
+                        .visible
+                        .targets
+                        .iter()
+                        .map(|t| u64::from(t.base.hp))
+                        .sum::<u64>()
+                        * (WINDUP_TICKS + RECOVERY_TICKS + 8);
+                    a.run(bound, None);
+                    let (won, ticks) = a
+                        .result()
+                        .expect("Зал не завершился в границах восстановления");
+                    let reports = a.member_reports();
+                    assert_eq!(reports.len(), team.len());
+                    for h in reports {
+                        println!(
+                            "difficulty={difficulty} count={count} set={name} room={room} won={won} ticks={ticks} hero={} hp={} blocked={} uses={:?} mastery={:?}",
+                            h.hero_id.get(),
+                            h.hero_hp,
+                            h.blocked,
+                            h.school_uses,
+                            h.school_mastery
+                        );
+                    }
+                    if !won {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
