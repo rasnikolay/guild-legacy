@@ -190,27 +190,37 @@ func clear_storage() -> void:
 
 func remember_storage() -> void:
 	_remember()
-	_storage = {"search":_search.text, "slot":_slot.selected, "quality":_quality.selected,
+	_storage = forge_context()
+
+
+func forge_context() -> Dictionary:
+	return {"recent":_recent.duplicate(), "search":_search.text, "slot":_slot.selected, "quality":_quality.selected,
 		"fresh":_fresh.selected, "sort":_sort.selected, "selected":_selected, "scroll":_scroll_y,
 		"position":_position, "page":_page, "batch":_batch, "chosen":_chosen.duplicate()}
 
 
 func open_storage() -> void:
+	restore_context(_storage)
+
+
+func restore_context(saved: Dictionary) -> void:
 	begin(false, false)
-	if _storage.is_empty():
+	if saved.is_empty():
 		return
-	_search.text = _storage.search
-	_slot.select(_storage.slot)
-	_quality.select(_storage.quality)
-	_fresh.select(_storage.fresh)
-	_sort.select(_storage.sort)
-	_selected = _storage.selected
+	if int(saved.fresh) == 3:
+		open_recent(saved.recent)
+	_search.text = saved.search
+	_slot.select(saved.slot)
+	_quality.select(saved.quality)
+	_fresh.select(saved.fresh)
+	_sort.select(saved.sort)
+	_selected = saved.selected
 	_previous_id = _selected
-	_scroll_y = _storage.scroll
-	_position = _storage.position
-	_page = _storage.page
-	_batch = _storage.batch
-	_chosen = _storage.chosen.duplicate()
+	_scroll_y = saved.scroll
+	_position = saved.position
+	_page = saved.page
+	_batch = saved.batch
+	_chosen = saved.chosen.duplicate()
 
 
 func open_recent(ids: Array) -> void:

@@ -1,5 +1,6 @@
 extends Control
 
+signal workshop_requested()
 signal replacement(item: Dictionary)
 signal close_requested()
 signal gear_requested()
@@ -31,6 +32,7 @@ var _appearance: Dictionary = {}
 var _primary: Button
 var _target := {}
 var _comparison := Label.new()
+var _workshop := Button.new()
 var _replace := Button.new()
 var _sent := false
 var _auto := false
@@ -48,6 +50,13 @@ func _ready() -> void:
 	_comparison.add_theme_font_size_override("font_size", 18)
 	_body.add_child(_replace)
 	_body.move_child(_replace, 2)
+	_body.add_child(_workshop)
+	_body.move_child(_workshop, 1)
+	_workshop.custom_minimum_size.y = 48
+	_workshop.text = "Вернуться к вещи в мастерской"
+	_workshop.icon = Art.material("reforge")
+	_workshop.add_theme_constant_override("icon_max_width", 26)
+	_workshop.pressed.connect(_request.bind(workshop_requested))
 	_replace.custom_minimum_size.y = 48
 	_replace.text = "Подтвердить замену только в этом наборе"
 	_replace.pressed.connect(_accept_target)
@@ -69,9 +78,10 @@ func _ready() -> void:
 	_on_visibility()
 
 
-func present(view: Dictionary, goal := "", hero_id := "", active := false) -> void:
+func present(view: Dictionary, goal := "", hero_id := "", active := false, workshop := false) -> void:
 	if not is_node_ready():
 		await ready
+	_workshop.visible = workshop and not active
 	income.present(view, active)
 	_target = view.set_target if not active and view.get("set_target") is Dictionary else {}
 	_comparison.visible = not _target.is_empty()
@@ -285,6 +295,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		%Bag.text = "Вернуть вещь"
 		_primary = _gear if _return_id.is_empty() else %Bag
 	var actions: Array[Button] = []
+	if _workshop.visible:
+		actions.append(_workshop)
 	if _replace.visible:
 		actions.append(_replace)
 	if income.visible and income.finds.visible:

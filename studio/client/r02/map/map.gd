@@ -658,7 +658,7 @@ func _refresh() -> void:
 		order.append(_remember)
 	_background.disabled = _depart.disabled or not _background.visible
 	_depart.mouse_default_cursor_shape = CURSOR_ARROW if _depart.disabled else CURSOR_POINTING_HAND
-	_back.disabled = _closing or _sheet.visible
+	_back.disabled = _closing or _sheet.visible or _pending
 	order.append_array(_nav.controls(blocked))
 	%Company.disabled = blocked
 	if %Company.visible and not blocked:
@@ -888,7 +888,7 @@ func _confirm(background := false, repeating := false, away := false) -> void:
 
 
 func _close() -> void:
-	if _sheet.visible or _closing or not is_visible_in_tree():
+	if _sheet.visible or _pending or _closing or not is_visible_in_tree():
 		return
 	_closing = true
 	_refresh()

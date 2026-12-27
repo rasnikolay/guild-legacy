@@ -24,6 +24,9 @@ var _map_pair := Vector2i(-1, -1)
 var _return_report := false
 var _receipt_scroll := 0
 var _leaving := ""
+var _source_trip := {}
+var _workshop_trips := {}
+var _returning := {}
 var _forge_from_bag := false
 var _bag_from_gear := false
 var _picking_item := false
@@ -70,6 +73,8 @@ func _ready() -> void:
 	for screen in [$Bag,$Gear,$Forge,$Journal,$Progress,$Trial,$Fight,$Receipt,$Saves,$Map]:
 		screen.close_requested.connect(_leave)
 	$Bag.requested.connect(_send)
+	$Forge.travel.connect(_visit_source)
+	$Receipt.workshop_requested.connect(_return_to_item)
 	$Forge.pick_requested.connect(_pick_for_forge)
 	$Receipt.report_requested.connect(_open_report)
 	$Receipt.bag_requested.connect(_navigate.bind("bag"))
@@ -267,6 +272,9 @@ func _process(delta: float) -> void:
 		_navigate(after)
 		return
 	if not ok:
+		_returning = {}
+		if page == "forge" and op == "map":
+			_source_trip = {}
 		_picking_item = false
 		if answer.has("home"):
 			_show_page("home",answer)
@@ -280,9 +288,28 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if not _returning.is_empty() and destination == "bag" and op in ["bag", "select_hero"]:
+		if answer.home.get("hero_id") != _returning.hero_id and op != "select_hero":
+			_send({"op":"select_hero", "id":_returning.hero_id, "page":"bag"})
+			return
+		$Bag.restore_context(_returning.bag)
+		for row in answer.view.rows:
+			if row.id == _returning.item_id and row.can_forge and answer.home.get("hero_id") == _returning.hero_id:
+				_send({"op":"forge", "key":row.key})
+				return
+		answer.view.message = "Вещь недоступна для работы. Проверьте владельца и состав."
+		answer.view.focus_id = _returning.item_id
+		_returning = {}
+	elif not _returning.is_empty() and destination != "forge":
+		_returning = {}
 	if op == "orders" and page == "map":
 		$Map.receive_orders(answer.get("view", {}) if destination == "orders" else {})
 		return
+	if page == "map" and op == "depart" and destination in ["home", "fight"] and not _source_trip.is_empty():
+		for run in answer.home.get("runs", []):
+			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
+				_workshop_trips[run.id] = _source_trip
+				break
 	if destination == "map" and op in ["preset_open", "preset_save", "preset_depart"]:
 		answer.view.open_preset = true
 		if op == "preset_depart":
@@ -439,6 +466,20 @@ func _goal_text() -> String:
 	return "%s · не хватает золота %d, металла %d" % [title, gold, metal]
 
 
+func _visit_source(source: Dictionary, item_id: String, mode: int) -> void:
+	_source_trip = {"route":source.route_id, "difficulty":source.difficulty,
+		"hero_id":snapshot.hero_id, "item_id":item_id, "mode":mode, "tab":$Forge.current_mode(),
+		"bag":$Bag.forge_context() if _forge_from_bag else {}, "from_bag":_forge_from_bag,
+		"from_gear":_bag_from_gear}
+	_send({"op":"map"})
+
+
+func _return_to_item() -> void:
+	_returning = _source_trip if page == "map" else _workshop_trips.get(_report_id, {})
+	if not _returning.is_empty():
+		_send({"op":"bag"})
+
+
 func _pick_for_forge() -> void:
 	if not pending.is_empty() and pending != "settle":
 		return
@@ -477,6 +518,9 @@ func _finish() -> void:
 
 
 func _leave() -> void:
+	if page == "map" and not _source_trip.is_empty():
+		_return_to_item()
+		return
 	var destination := "gear" if page=="forge" or page=="trial" and _trial_from_gear else "home"
 	if page == "bag" and _return_report and not _bag_from_gear:
 		_return_report = false
@@ -509,6 +553,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	if reset:
 		$Home.reports.reset()
 		$Bag.clear_storage()
+		_source_trip = {}
+		_workshop_trips.clear()
+		_returning = {}
 		_bag_from_gear = false
 		_forge_from_bag = false
 		_picking_item = false
@@ -541,10 +588,16 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		if not reset and answer.get("ok", false):
 			_map_pair = $Map.selection()
 		$Map.discard()
+		_source_trip = {}
 	if next == "forge" and former != "forge":
 		_forge_from_bag = former == "bag"
 		if _forge_from_bag and $Bag.picking_for_forge():
 			answer.view.mode = $Forge.current_mode()
+	if next == "forge" and not _returning.is_empty():
+		_forge_from_bag = _returning.from_bag
+		_bag_from_gear = _returning.from_gear
+		answer.view.mode = _returning.tab
+		_return_report = false
 	if next == "bag" and former == "forge" and not str(answer.view.get("focus_id", "")).is_empty():
 		_bag_from_gear = false
 		$Bag.begin(false, false)
@@ -604,10 +657,20 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 						_retry_slots = report.slots.duplicate()
 						break
 			_retry_pair = Vector2i(int(answer.view.get("route_id", -1)), int(answer.view.get("difficulty", 0)))
-			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false))
+			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
 			if former == "bag":
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
+		"forge":
+			$Forge.present(answer.view)
+			if not _returning.is_empty():
+				$Forge.resume_workshop(_returning.mode)
+				_returning = {}
 		"map":
+			if former == "forge" and not _source_trip.is_empty():
+				answer.view.selected = _source_trip.route
+				answer.view.selected_difficulty = _source_trip.difficulty
+				if answer.view.get("orders_enabled", false):
+					answer.view.message = "Выберите заказ гильдии для сплава. Без заказа — обычная вылазка."
 			if former == "home" and _map_pair.x >= 0:
 				answer.view.selected = _map_pair.x
 				answer.view.selected_difficulty = _map_pair.y

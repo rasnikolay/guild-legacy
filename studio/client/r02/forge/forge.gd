@@ -1,5 +1,6 @@
 extends Control
 
+signal travel(source: Dictionary, item_id: String, mode: int)
 signal skill_requested(request: Dictionary)
 signal close_requested
 signal pick_requested()
@@ -35,9 +36,25 @@ var _reason := ""
 var _effect: Tween
 var _specialties := preload("res://r02/forge/specialties.gd").new()
 var _configure := Button.new()
+var _workshop := preload("res://r02/forge/workshop.gd").new()
+var _alloy := Button.new()
 
 
 func _ready() -> void:
+	add_child(_alloy)
+	_alloy.position = Vector2(892, 21)
+	_alloy.size = Vector2(170, 48)
+	_alloy.text = "Мастерская"
+	_alloy.icon = Art.material("alloy")
+	_style_button(_alloy, false)
+	_alloy.add_theme_constant_override("icon_max_width", 24)
+	_alloy.add_theme_font_size_override("font_size", 17)
+	_alloy.pressed.connect(func(): _workshop.present(_view, 0))
+	_workshop.hide()
+	add_child(_workshop)
+	_workshop.requested.connect(skill_requested.emit)
+	_workshop.closed.connect(_alloy.grab_focus)
+	_workshop.travel.connect(func(source, id): travel.emit(source, id, _workshop._mode))
 	add_child(_configure)
 	_configure.position = Vector2(900, 21)
 	_configure.size = Vector2(348, 48)
@@ -48,6 +65,7 @@ func _ready() -> void:
 	add_child(_specialties)
 	_specialties.requested.connect(skill_requested.emit)
 	_specialties.closed.connect(_configure.grab_focus)
+	move_child(_workshop, -1)
 	_canvas.draw.connect(_draw_item)
 	_sharpen.icon = Art.material("sharpen")
 	_salvage.icon = Art.material("salvage")
@@ -86,7 +104,7 @@ func present(view: Dictionary) -> void:
 		show_error("Не удалось прочитать сведения о вещи.")
 		return
 	_mode = SALVAGE if view.get("mode") == SALVAGE else SHARPEN
-	if _specialties.visible:
+	if _specialties.visible or _workshop.visible:
 		_mode = previous_mode
 	_item.scroll_vertical = 0
 	var message: String = _view.get("message", "")
@@ -103,9 +121,22 @@ func present(view: Dictionary) -> void:
 
 	if _specialties.visible:
 		_specialties.present(_view, false)
+	elif _workshop.visible:
+		if _alloy.visible:
+			_workshop.present(_view, _workshop._mode)
+		else:
+			_workshop.hide()
+
+
+func resume_workshop(mode: int) -> void:
+	if _alloy.visible:
+		_workshop.present(_view, mode)
 
 
 func show_error(text: String) -> void:
+	if _workshop.visible:
+		_workshop.show_error(text)
+		return
 	if _specialties.visible:
 		_specialties.show_error(text)
 		return
@@ -225,7 +256,13 @@ func _buttons() -> void:
 			Details.GOLD if tab.button_pressed else Color("#899a9e"))
 	_configure.visible = _view.get("specialties_enabled", false) and _view.get("specializations", []).size() == 2
 	_configure.disabled = not browsing
-	$Hint.visible = not _configure.visible
+	_alloy.visible = _view.get("workshop_enabled", false) and _view.has_all(["item_id","sources","alloy_sharpen","reforge"])
+	_alloy.disabled = not browsing
+	_configure.text = "Специализация" if _alloy.visible else "Специализация наборов"
+	_configure.add_theme_font_size_override("font_size", 17 if _alloy.visible else 20)
+	_configure.position.x = 1072 if _alloy.visible else 900
+	_configure.size.x = 176 if _alloy.visible else 348
+	$Hint.visible = not _configure.visible and not _alloy.visible
 	$Pick.disabled = not browsing
 	_back.text = "Отмена" if reviewing else "Назад"
 	_back.disabled = _state == State.CLOSING
@@ -286,6 +323,7 @@ func _go_back() -> void:
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		_specialties.hide()
+		_workshop.hide()
 	_stop_effect()
 	if is_visible_in_tree():
 		_focus(_back)
@@ -301,6 +339,11 @@ func _focus(button: Button) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
+		return
+	if _workshop.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_workshop.leave()
 		return
 	if _specialties.visible:
 		if event.is_action_pressed(&"ui_cancel"):
@@ -330,6 +373,8 @@ func _input(event: InputEvent) -> void:
 	var buttons: Array[Button] = [_back]
 	if _state == State.BROWSE:
 		buttons.append_array([_sharpen, _salvage, $Pick])
+		if _alloy.visible:
+			buttons.append(_alloy)
 		if _configure.visible:
 			buttons.append(_configure)
 		if not _review.disabled:
