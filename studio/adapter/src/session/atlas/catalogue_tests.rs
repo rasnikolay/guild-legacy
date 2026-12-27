@@ -83,7 +83,7 @@ fn карта_должна_разделять_рекорды_скорости_и
     s = win(send(&s, 3, 0, false), 80);
     let screen = view(&s, "map").unwrap();
     let rows = screen["routes"].as_array().unwrap();
-    assert_eq!(rows.len(), 8);
+    assert_eq!(rows.len(), 10);
     assert_eq!(rows[3]["start_speed"], 2);
     assert_eq!(rows[5]["start_speed"], 1);
     assert!(rows[5]["unlocked"].as_bool().unwrap());
@@ -382,5 +382,74 @@ mod parallel {
         let mut s = single(&single(&ready(), 1), 2);
         s.trails.company.others.get_mut(&2).unwrap().point.encounter = 0;
         assert!(encode(&s).is_err());
+    }
+}
+
+#[test]
+fn новый_путь_должен_проверять_допуск_на_карте_при_отправке_и_чтении() {
+    let mut s = win(send(&start(), 0, 0, false), 30);
+    assert_eq!(view(&s, "map").unwrap()["routes"][8]["key"], "");
+    s.skills.training = true;
+    let map = view(&s, "map").unwrap();
+    let row = &map["routes"][8];
+    assert_eq!(row["openings"][0]["opening"].as_array().unwrap().len(), 3);
+    assert_eq!(row["loot"][0]["percent"], 70);
+    let cmd = depart(&s, "map", row["key"].as_str().unwrap(), None).unwrap();
+    s.skills.training = false;
+    assert!(s.apply(s.revision, cmd).is_err());
+    s.skills.training = true;
+    let mut active = copy(&send(&s, 6, 0, true));
+    assert_eq!(room::open(&active).unwrap().view()["rules_version"], 6);
+    active.trails.rules = guild_systems::room::Rules::Scenario;
+    assert!(encode(&active).is_err());
+    active.trails.rules = guild_systems::room::Rules::Tactics;
+    active.skills.training = false;
+    assert!(encode(&active).is_err());
+}
+#[test]
+fn вторая_сложность_должна_дать_отдельную_выдачу_после_сбоя() {
+    let mut s = win(send(&start(), 0, 0, false), 30);
+    s.skills.training = true;
+    let s = copy(&win(send(&s, 6, 0, false), 40));
+    assert_eq!(
+        view(&s, "map").unwrap()["routes"][9]["loot"][0]["percent"],
+        65
+    );
+    let mut s = send(&s, 6, 1, false);
+    for _ in 0..2 {
+        s = step(&s, report(&s, true, 50));
+    }
+    let cmd = report(&s, true, 50);
+    let next = step(&s, report(&s, true, 50));
+    let mut current = s.clone();
+    recover_write(&mut current, &next, copy(&s));
+    assert_eq!(step(&current, report(&current, true, 50)), next);
+    recover_write(&mut current, &next, copy(&next));
+    assert!(current.apply(current.revision, cmd).is_err());
+    assert_eq!(current.trails.records[&(6, 0)], 120);
+    assert_eq!(current.trails.records[&(6, 1)], 150);
+}
+
+#[test]
+fn все_билеты_обеих_сложностей_должны_совпасть_с_предложениями() {
+    let mut s = start();
+    s.skills.training = true;
+    for (v, split) in guild_systems::drops::atlas_data::PRACTICE
+        .into_iter()
+        .zip([70, 65])
+    {
+        let o = offer(&s, "map", v).unwrap();
+        let d = o.select(&o.key).unwrap();
+        let pool = d.pool().unwrap();
+        let tickets = pool
+            .entries()
+            .iter()
+            .flat_map(|(spec, weight)| std::iter::repeat_n(*spec, usize::from(*weight)))
+            .collect::<Vec<_>>();
+        assert_eq!(tickets.len(), 100);
+        for (ticket, spec) in tickets.into_iter().enumerate() {
+            assert_eq!(spec, o.loot[usize::from(ticket >= split)].spec);
+        }
+        s.trails.history.wins.insert(o.grant, 1);
     }
 }

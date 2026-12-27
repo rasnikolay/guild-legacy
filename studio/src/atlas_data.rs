@@ -63,7 +63,7 @@ const EXPANSION: u16 = 2;
 const PRACTICE_VERSION: u16 = 3;
 
 /// Включается вместе с проверкой тренировки в кампании и тактическим стартом.
-pub const PRACTICE_ENABLED: bool = false;
+pub const PRACTICE_ENABLED: bool = true;
 
 const PRACTICE_BASE: Variant = Variant {
     location_id: 12,

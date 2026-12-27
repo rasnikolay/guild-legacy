@@ -2,7 +2,7 @@
 use crate::{arena::Scenario, gear, names};
 use guild_systems::{
     campaign::{Command, FOUNDER, State, mission::Mission},
-    drops::atlas_data::{Offer, VARIANTS, Variant},
+    drops::atlas_data::{Offer, Variant, variants},
     grants::CURRENT,
     inventory::{Property, Quality, Slot},
     treasury::FIRST_WIN_METAL,
@@ -17,12 +17,13 @@ const HINT: [&str; 3] = [
 ];
 fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, String> {
     let busy = s.training_busy();
-    Ok(Offer::new(
+    Ok(Offer::with_training(
         prefix,
         &s.trails.history.wins,
         v,
         s.skills.guild_drill,
         busy,
+        s.skills.training,
     )?)
 }
 
@@ -62,7 +63,7 @@ pub(super) fn depart(
         None,
         None,
     ]);
-    for v in VARIANTS {
+    for v in variants() {
         if let Some(d) = offer(s, prefix, v)?.select(key) {
             let mission = Mission::new(d)?;
             if Scenario::for_departure(d)? != scenario(&mission)? {
@@ -106,11 +107,42 @@ fn loot(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
     }).collect()
 }
 
+// Сила общего открытия зависит от состава, порядок мест её не меняет.
+fn openings(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
+    let mut rows = Vec::new();
+    let Some(d) = offer.select(&offer.key) else {
+        return Ok(rows);
+    };
+    let scenario = Scenario::for_departure(d)?.with_tactics();
+    let roster = s.roster()?;
+    let locks = s.locks()?;
+    let free = roster
+        .heroes()
+        .iter()
+        .map(|h| h.id)
+        .filter(|id| !locks.busy().heroes.contains(id))
+        .collect::<Vec<_>>();
+    for mask in 1..1usize << free.len() {
+        let mut slots = [None; 5];
+        let mut ids = Vec::new();
+        for (index, &id) in free.iter().enumerate() {
+            if mask & (1 << index) != 0 {
+                slots[ids.len()] = Some(id);
+                ids.push(id.get().to_string());
+            }
+        }
+        let (formation, _) = locks.prepare(&roster, &s.inventory, slots)?;
+        let members = crate::company::members(&roster, &s.inventory, &s.loadouts, &formation)?;
+        rows.push(json!({"hero_ids":ids,"opening":scenario.opening(&members)?}));
+    }
+    Ok(rows)
+}
+
 pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
     let total = s.treasury.wins();
     let selected = s.trails.history.started.or_else(|| s.trails.last_key());
     let mut routes = Vec::new();
-    for v in VARIANTS {
+    for v in variants() {
         let id = v.route;
         let difficulty = v.difficulty;
         let offer = offer(s, prefix, v)?;
@@ -176,7 +208,12 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         } else {
             HINT.get(usize::from(id)).copied().unwrap_or(v.location)
         };
-        routes.push(json!({
+        let previews = if available && id == 6 {
+            openings(s, &offer)?
+        } else {
+            Vec::new()
+        };
+        routes.push(json!({"openings":previews,
             "id":id,"difficulty":difficulty,"title":v.title,"location":v.location,"location_id":v.location_id,
             "scene_id":v.scene_id,"battle_id":v.battle_id,"condition":v.condition,"grant_version":grant.version,
             "repeat_condition":match v.repeat_gate {

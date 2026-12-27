@@ -37,6 +37,7 @@ impl State {
         let d = mission.departure;
         let key = d.key;
         if !self.can_dispatch()
+            || key.route == 6 && !self.skills.training
             || ((key.route, key.difficulty) == (0, 0)
                 && d.completed < atlas_data::INTRO_WINS
                 && self.training_busy())
@@ -65,6 +66,18 @@ impl State {
     }
 
     pub(super) fn validate_mission(&self) -> Result<(), &'static str> {
+        if !self.skills.training
+            && (self.trails.history.wins.keys().any(|k| k.route == 6)
+                || self.trails.loss.is_some_and(|k| k.route == 6)
+                || self
+                    .trails
+                    .company
+                    .previous
+                    .iter()
+                    .any(|r| r.key.route == 6))
+        {
+            return Err(BAD);
+        }
         let selection = self.run().and_then(|r| r.mission.as_ref());
         if (matches!(self.trails.rules, Rules::Scenario | Rules::Tactics)) != selection.is_some() {
             return Err(BAD);
@@ -73,6 +86,7 @@ impl State {
             let d = mission.departure;
             let key = d.key;
             if self.trails.history.started != Some(key)
+                || key.route == 6 && (!self.skills.training || self.trails.rules != Rules::Tactics)
                 || !super::runs::valid_position(
                     key,
                     d.completed,
