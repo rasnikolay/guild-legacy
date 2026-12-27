@@ -22,6 +22,7 @@ pub mod party;
 const CURRENT: &str = "studio-current.bin";
 const BACKUP: &str = "studio-backup.bin";
 const BEFORE_ATLAS: &str = "studio-before-atlas.glstudio";
+const BEFORE_TEMPO: &str = "studio-before-tempo.glstudio";
 const LOCK: &str = "studio-write.lock";
 
 pub struct Store {
@@ -114,21 +115,39 @@ impl Store {
         // Однократно сохраняем файл, который ещё читает Preview 3.
         // Обычный резерв продолжает двигаться вслед за текущей ревизией.
         if current.trails == Default::default() {
-            match self.load(BEFORE_ATLAS)? {
-                Some((old, _))
-                    if old.campaign == current.campaign
-                        && old.story == current.story
-                        && old.trails == Default::default() => {}
-                Some(_) => return Err("Место для копии до обновления занято.".into()),
-                None => {
-                    self.stage(&bytes)?
-                        .persist_noclobber(self.root.join(BEFORE_ATLAS))
-                        .map_err(|e| io_error(e.error))?;
-                }
-            }
+            self.preserve(BEFORE_ATLAS, &current, &bytes, |s| {
+                s.trails == Default::default()
+            })?;
+        }
+        let legacy =
+            |s: &State| s.trails.defaults == Default::default() && s.trails.playback.is_none();
+        if legacy(&current) && !legacy(next) {
+            self.preserve(BEFORE_TEMPO, &current, &bytes, legacy)?;
         }
         self.publish(previous, BACKUP)?;
         self.publish(pending, CURRENT)
+    }
+
+    fn preserve(
+        &self,
+        name: &str,
+        current: &State,
+        bytes: &[u8],
+        compatible: fn(&State) -> bool,
+    ) -> Result<(), String> {
+        match self.load(name)? {
+            Some((old, _))
+                if old.campaign == current.campaign
+                    && old.story == current.story
+                    && compatible(&old) => {}
+            Some(_) => return Err("Место для копии до обновления занято.".into()),
+            None => {
+                self.stage(bytes)?
+                    .persist_noclobber(self.root.join(name))
+                    .map_err(|e| io_error(e.error))?;
+            }
+        }
+        Ok(())
     }
 
     fn lock(&self) -> Result<File, String> {

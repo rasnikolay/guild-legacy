@@ -18,7 +18,7 @@ const WRONG: &str = "Данные отряда не соответствуют �
 const NO_SPACE: &str = "В копии нет места для записи итога.";
 
 mod continuation;
-use super::{SavedTrails, Trails};
+use super::{SavedRun, SavedTempo, SavedTrails, Trails, present_run};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Campaign {
@@ -51,6 +51,14 @@ struct Contents {
     journal: Option<Journal>,
     #[serde(default, skip_serializing_if = "SavedTrails::empty")]
     trails: SavedTrails,
+    #[serde(default, skip_serializing_if = "SavedTempo::empty")]
+    tempo: SavedTempo,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_run"
+    )]
+    run_tempo: Option<SavedRun>,
 }
 
 impl Contents {
@@ -163,6 +171,8 @@ impl Campaign {
             }),
             journal: self.journal.as_ref().map(Journal::capture).transpose()?,
             trails: SavedTrails::capture(self.trails),
+            tempo: SavedTempo::capture(self.trails.defaults),
+            run_tempo: self.trails.playback.map(SavedRun::from),
         };
         let envelope = Envelope {
             kind: KIND.into(),
@@ -214,6 +224,8 @@ impl Campaign {
             last,
             journal,
             trails,
+            tempo,
+            run_tempo,
         } = envelope.body;
         let restored = Self {
             party: crew.restore(generation)?,
@@ -231,7 +243,7 @@ impl Campaign {
                 None => None,
             },
             journal: journal.map(Journal::restore).transpose()?,
-            trails: trails.restore(),
+            trails: trails.with_tempo(tempo, run_tempo)?,
         };
         restored.projection()?;
         restored.check_size(bytes.len())?;

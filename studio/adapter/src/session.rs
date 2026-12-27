@@ -7,6 +7,7 @@ use guild_systems::{
     growth::{GrowthError, PersonalChoice},
     ids::ItemId,
     inventory::{InventoryError, Location},
+    tempo::{Defaults, Playback},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -26,28 +27,74 @@ static GENERATION: AtomicU64 = AtomicU64::new(1);
 enum Request {
     Home,
     Saves,
-    Create { guild: String, founder: String },
-    Open { key: String },
-    Backup { key: String },
-    Preview { path: String },
-    Export { key: String, path: String },
-    ConfirmCopy { key: String },
+    Create {
+        guild: String,
+        founder: String,
+    },
+    Open {
+        key: String,
+    },
+    Backup {
+        key: String,
+    },
+    Preview {
+        path: String,
+    },
+    Export {
+        key: String,
+        path: String,
+    },
+    ConfirmCopy {
+        key: String,
+    },
     CancelCopy,
     Gear,
-    StockPage { slot: usize, index: usize },
+    StockPage {
+        slot: usize,
+        index: usize,
+    },
     Journal,
     Progress,
-    Trial { key: Option<String> },
-    Forge { key: String },
-    Equip { key: String },
-    Unequip { key: String },
-    Pin { key: String, pinned: bool },
-    Choose { key: String },
-    Confirm { key: String },
+    Trial {
+        key: Option<String>,
+    },
+    Forge {
+        key: String,
+    },
+    Equip {
+        key: String,
+    },
+    Unequip {
+        key: String,
+    },
+    Pin {
+        key: String,
+        pinned: bool,
+    },
+    Choose {
+        key: String,
+    },
+    Confirm {
+        key: String,
+    },
     Begin,
     Map,
-    Depart { key: String },
-    Finish { key: String },
+    SetTempo {
+        key: String,
+        new_speed: u8,
+        cleared_speed: u8,
+    },
+    SetRunTempo {
+        key: String,
+        speed: u8,
+        paused: bool,
+    },
+    Depart {
+        key: String,
+    },
+    Finish {
+        key: String,
+    },
     Receipt,
 }
 
@@ -117,7 +164,9 @@ impl Session {
     }
 
     pub fn pulse(&mut self, speed: u8) -> Result<Value, String> {
-        self.arena.as_mut().ok_or(STALE)?.pulse(speed)
+        let run = self.state.playback().ok_or(STALE)?;
+        let rate = if run.paused { 0 } else { speed };
+        self.arena.as_mut().ok_or(STALE)?.pulse(rate)
     }
 
     pub fn select(&mut self, target: u32) -> bool {
@@ -134,7 +183,8 @@ impl Session {
 
     fn dispatch(&mut self, request: Request) -> Result<Value, String> {
         use Request::*;
-        if self.page == Page::Fight && !matches!(request, Home | Finish { .. }) {
+        if self.page == Page::Fight && !matches!(request, Home | Finish { .. } | SetRunTempo { .. })
+        {
             return Err("Вернитесь в гильдию, чтобы изменить подготовку.".into());
         }
         if self.profiles.unavailable || self.page == Page::Saves && !matches!(request, Home) {
@@ -244,6 +294,29 @@ impl Session {
             Map if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => {
                 self.open_page(Page::Map)?;
                 Ok(self.reply("map", atlas::view(&self.state, &self.prefix)))
+            }
+            SetTempo {
+                key,
+                new_speed,
+                cleared_speed,
+            } if self.page == Page::Map && self.suffix(&key)? == "tempo" => {
+                self.commit(Command::SetDefaults(Defaults {
+                    new: new_speed.try_into()?,
+                    cleared: cleared_speed.try_into()?,
+                }))?;
+                self.open_page(Page::Map)?;
+                Ok(self.reply("map", atlas::view(&self.state, &self.prefix)))
+            }
+            SetRunTempo { key, speed, paused }
+                if self.page == Page::Fight && key == self.prefix =>
+            {
+                self.commit(Command::SetPlayback(Playback {
+                    speed: speed.try_into()?,
+                    paused,
+                }))?;
+                Ok(
+                    json!({"ok":true,"page":"tempo_ack","key":self.prefix,"view":{"run":self.run_view()?}}),
+                )
             }
             Depart { key } if self.page == Page::Map => {
                 let route = match self.suffix(&key)? {
@@ -401,11 +474,18 @@ impl Session {
         Ok(self.reply("receipt", view))
     }
 
+    fn run_view(&self) -> Result<Value, String> {
+        let point = self.state.active.ok_or(STALE)?;
+        let run = self.state.playback().ok_or(STALE)?;
+        Ok(json!({"id":point.attempt.to_string(),"speed":run.speed as u8,"paused":run.paused}))
+    }
+
     fn start_room(&mut self) -> Result<Value, String> {
         let arena = Arena::new(&self.state)?;
         self.open_page(Page::Fight)?;
         let mut response = self.reply("fight", arena.view());
         response["key"] = self.prefix.clone().into();
+        response["view"]["run"] = self.run_view()?;
         self.arena = Some(arena);
         Ok(response)
     }

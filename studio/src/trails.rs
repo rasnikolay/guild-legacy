@@ -25,6 +25,9 @@ pub const REWARDS: [Reward; 3] = [
 
 #[derive(Default, Debug, Clone, Copy, Eq, PartialEq)]
 pub struct Trails {
+    pub defaults: crate::tempo::Defaults,
+    /// У старой точки без этого поля продолжение на ×1 без паузы.
+    pub playback: Option<crate::tempo::Playback>,
     /// Текущий маршрут сохраняется при выходе в середине попытки.
     pub current: u8,
     /// Отдельно запоминаем маршрут последнего итога.
@@ -60,7 +63,8 @@ impl Trails {
         active: bool,
     ) -> Option<(u128, u128)> {
         let wins = self.counts(total)?;
-        if !self.open(total, self.current)
+        if (!active && self.playback.is_some())
+            || !self.open(total, self.current)
             || !self.open(total, self.last)
             || (!active && self.last != self.current)
             || (wins[0] == 0 && total > 0)
@@ -91,6 +95,7 @@ impl Trails {
     }
 
     pub(crate) fn complete(&mut self, won: bool, steps: u64) -> Option<()> {
+        self.playback = None;
         self.last = self.current;
         if won {
             let id = usize::from(self.current);

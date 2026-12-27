@@ -7,6 +7,7 @@ use crate::{
     growth::{ChoiceChange, ChoiceContext, GrowthError, PersonalChoice, PersonalProgress},
     ids::{HeroId, ItemId},
     inventory::{Inventory, InventoryError, IssuedItem, Item, ItemSpec, Source},
+    tempo::{Defaults, Playback},
     trails::{REWARDS, Trails},
     treasury::{Treasury, TreasuryError},
 };
@@ -56,6 +57,8 @@ pub enum Command {
     Pin(ItemId, bool),
     Choose(PersonalChoice),
     Forge(Box<Preview>),
+    SetDefaults(Defaults),
+    SetPlayback(Playback),
     Begin,
     Depart(u8),
     Finish {
@@ -201,6 +204,14 @@ impl State {
         Ok(())
     }
 
+    pub fn playback(&self) -> Option<Playback> {
+        self.active?;
+        Some(self.trails.playback.unwrap_or(Playback {
+            speed: crate::tempo::Speed::Normal,
+            paused: false,
+        }))
+    }
+
     /// None означает отсутствие изменений. Продолжение и повтор уже сделанного
     /// выбора не создают новую ревизию. Исходная версия остаётся у вызывающего
     /// до подтверждения записи, включая случаи отказа при последнем начислении.
@@ -228,6 +239,20 @@ impl State {
             }
         }
         match command {
+            Command::SetDefaults(defaults) => {
+                if self.trails.defaults == defaults {
+                    return Ok(None);
+                }
+                // Зафиксировать темп старого похода до изменения списков.
+                next.trails.playback = self.playback();
+                next.trails.defaults = defaults;
+            }
+            Command::SetPlayback(playback) => {
+                if self.playback().ok_or(Error::StaleResult)? == playback {
+                    return Ok(None);
+                }
+                next.trails.playback = Some(playback);
+            }
             Command::Equip(id) => next
                 .inventory
                 .equip(FOUNDER, id)
@@ -276,6 +301,15 @@ impl State {
                     encounter: 1,
                     completed_steps: 0,
                 });
+                let wins = next
+                    .trails
+                    .counts(next.treasury.wins())
+                    .ok_or(Error::Overflow)?;
+                next.trails.playback = Some(
+                    next.trails
+                        .defaults
+                        .watched(wins[usize::from(next.trails.current)] > 0),
+                );
             }
             Command::Finish { point, won, steps } => next.finish(point, won, steps)?,
         }

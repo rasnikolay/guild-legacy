@@ -107,10 +107,13 @@ pub(super) fn view(s: &State, prefix: &str) -> Value {
         };
         routes.push(json!({
             "id":id,"title":title,"unlocked":unlocked,"active":active,"key":key,
+            "cleared":wins[i] > 0,"start_speed":s.trails.defaults.watched(wins[i] > 0).speed as u8,
             "wins":wins[i].to_string(),"best":best,"detail":if unlocked {HINT[i]} else {LOCKED[i]},
             "goal":goal,"reward":reward,"danger":if unlocked { DANGER[i] } else { "" },
             "loot_note":note,"loot":pool.unwrap_or_default(),
         }));
     }
-    json!({"routes":routes,"selected":opened,"message":""})
+    json!({"routes":routes,"selected":opened,"message":"",
+        "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8,
+            "key":format!("{prefix}:tempo")}})
 }

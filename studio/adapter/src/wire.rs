@@ -16,7 +16,10 @@ use sha2::{Digest, Sha256};
 use std::num::NonZeroU128;
 
 mod journal;
-use guild_systems::trails::Trails;
+use guild_systems::{
+    tempo::{Defaults, Playback},
+    trails::Trails,
+};
 use journal::Journal;
 #[cfg(feature = "prototypes")]
 pub mod crew;
@@ -119,6 +122,47 @@ struct Body {
     journal: Option<Journal>,
     #[serde(default, skip_serializing_if = "SavedTrails::empty")]
     trails: SavedTrails,
+    #[serde(default, skip_serializing_if = "SavedTempo::empty")]
+    tempo: SavedTempo,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_run"
+    )]
+    run_tempo: Option<SavedRun>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedTempo(u8, u8);
+
+impl Default for SavedTempo {
+    fn default() -> Self {
+        Self::capture(Defaults::default())
+    }
+}
+
+impl SavedTempo {
+    fn capture(settings: Defaults) -> Self {
+        Self(settings.new as u8, settings.cleared as u8)
+    }
+
+    fn empty(&self) -> bool {
+        let initial = Self::default();
+        self.0 == initial.0 && self.1 == initial.1
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedRun(u8, bool);
+
+impl From<Playback> for SavedRun {
+    fn from(run: Playback) -> Self {
+        Self(run.speed as u8, run.paused)
+    }
+}
+
+fn present_run<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<SavedRun>, D::Error> {
+    SavedRun::deserialize(d).map(Some)
 }
 
 // Даже порядок полей участвует в контрольной сумме старого снимка.
@@ -133,12 +177,30 @@ impl SavedTrails {
     fn capture(t: Trails) -> Self {
         Self(t.current, t.last, t.extra_wins, t.best)
     }
+    fn with_tempo(&self, tempo: SavedTempo, run: Option<SavedRun>) -> Result<Trails, &'static str> {
+        Ok(Trails {
+            defaults: Defaults {
+                new: tempo.0.try_into()?,
+                cleared: tempo.1.try_into()?,
+            },
+            playback: match run {
+                Some(SavedRun(speed, paused)) => Some(Playback {
+                    speed: speed.try_into()?,
+                    paused,
+                }),
+                None => None,
+            },
+            ..self.restore()
+        })
+    }
+
     fn restore(&self) -> Trails {
         Trails {
             current: self.0,
             last: self.1,
             extra_wins: self.2,
             best: self.3,
+            ..Default::default()
         }
     }
 }
@@ -390,6 +452,8 @@ impl Body {
             ),
             journal: state.journal.as_ref().map(Journal::capture).transpose()?,
             trails: SavedTrails::capture(state.trails),
+            tempo: SavedTempo::capture(state.trails.defaults),
+            run_tempo: state.trails.playback.map(SavedRun::from),
         })
     }
 
@@ -411,7 +475,7 @@ impl Body {
         let state = State {
             campaign: number(&self.campaign)?,
             journal: self.journal.map(Journal::restore).transpose()?,
-            trails: self.trails.restore(),
+            trails: self.trails.with_tempo(self.tempo, self.run_tempo)?,
             story: self.story,
             guild: self.guild,
             founder: self.founder,
@@ -480,3 +544,6 @@ pub fn decode(bytes: &[u8]) -> Result<State, String> {
 mod journal_tests;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod tempo_tests;
