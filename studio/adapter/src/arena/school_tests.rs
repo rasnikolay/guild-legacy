@@ -281,3 +281,11 @@ fn прикрытие_союзника_должно_сохраниться_пр�
     changed.allies[0].build.passive = None;
     assert!(changed.restore(&hidden.checkpoint()).is_err());
 }
+
+#[test]
+fn номера_новых_ячеек_должны_сохранять_порядок_независимых_категорий() {
+    let owner = starter(1).1.hero_id;
+    assert_eq!(Build::from_ids(owner, [3, 3, 3]), watch(1, true).1);
+    assert_eq!(Build::from_ids(owner, [4, 4, 4]), breach(8, true).1);
+    assert_eq!(Build::from_ids(owner, [0, 0, 0]), starter(1).1);
+}

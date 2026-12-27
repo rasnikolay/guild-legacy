@@ -56,43 +56,44 @@ pub struct Build {
 
 impl Build {
     pub fn from_selection(hero_id: HeroId, selection: loadout::Selection) -> Self {
-        // Ячейки каталога идут в порядке ID 1–4. До регистрации второй пары
-        // в домене доступны лишь первые два элемента каждой таблицы.
-        const SECONDARY: [Secondary; 4] = [
-            Secondary::Sweep,
-            Secondary::BraceHit,
-            Secondary::Cover,
-            Secondary::Sunder,
-        ];
-        const PASSIVE: [Passive; 4] = [
-            Passive::Momentum,
-            Passive::Vigor,
-            Passive::FormationGuard,
-            Passive::Focus,
-        ];
-        const BRANCH: [Branch; 4] = [
-            Branch::Assault,
-            Branch::Defense,
-            Branch::Warden,
-            Branch::Breaker,
-        ];
-        const FIRST_ACTIVE: usize = loadout::Secondary::Sweep as usize;
-        const FIRST_PASSIVE: usize = loadout::Passive::Momentum as usize;
-        const FIRST_BRANCH: usize = loadout::Branch::Assault as usize;
-        const {
-            assert!(loadout::Secondary::BraceHit as usize == FIRST_ACTIVE + 1);
-            assert!(loadout::Passive::Vigor as usize == FIRST_PASSIVE + 1);
-            assert!(loadout::Branch::Defense as usize == FIRST_BRANCH + 1);
+        Self::from_ids(hero_id, selection.ids())
+    }
+
+    // Внешние числа проверяет Selection::from_ids при чтении кампании.
+    // Арена получает только ID подтверждённых ячеек.
+    pub(super) fn from_ids(hero_id: HeroId, [active, passive, branch]: [u8; 3]) -> Self {
+        fn pick<T: Copy>(id: u8, options: [T; 4]) -> Option<T> {
+            id.checked_sub(1).map(|i| options[usize::from(i)])
         }
         Self {
             hero_id,
-            secondary: selection
-                .secondary
-                .map(|v| SECONDARY[v as usize - FIRST_ACTIVE]),
-            passive: selection
-                .passive
-                .map(|v| PASSIVE[v as usize - FIRST_PASSIVE]),
-            branch: selection.branch.map(|v| BRANCH[v as usize - FIRST_BRANCH]),
+            secondary: pick(
+                active,
+                [
+                    Secondary::Sweep,
+                    Secondary::BraceHit,
+                    Secondary::Cover,
+                    Secondary::Sunder,
+                ],
+            ),
+            passive: pick(
+                passive,
+                [
+                    Passive::Momentum,
+                    Passive::Vigor,
+                    Passive::FormationGuard,
+                    Passive::Focus,
+                ],
+            ),
+            branch: pick(
+                branch,
+                [
+                    Branch::Assault,
+                    Branch::Defense,
+                    Branch::Warden,
+                    Branch::Breaker,
+                ],
+            ),
         }
     }
 
