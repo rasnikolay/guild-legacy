@@ -3,6 +3,14 @@ extends RefCounted
 # Public identifiers are supplied by the presenter. Never turn arbitrary
 # strings from the snapshot into resource paths.
 const ART := {
+	"watch": preload("res://r02/insignia/watch.svg"),
+	"cover": preload("res://r02/insignia/cover.svg"),
+	"formation_guard": preload("res://r02/insignia/formation_guard.svg"),
+	"warden": preload("res://r02/insignia/warden.svg"),
+	"breach": preload("res://r02/insignia/breach.svg"),
+	"sunder": preload("res://r02/insignia/sunder.svg"),
+	"focus": preload("res://r02/insignia/focus.svg"),
+	"breaker": preload("res://r02/insignia/breaker.svg"),
 	"basic": preload("res://r02/insignia/basic.svg"),
 	"power_strike": preload("res://r02/insignia/power_strike.svg"),
 	"sweep": preload("res://r02/insignia/sweep.svg"),
