@@ -24,6 +24,7 @@ var _review := {}
 var _route := {}
 var _slots := []
 var _target := {}
+var _replacing := false
 var _people := []
 var _editing := false
 var _goal_keys := []
@@ -88,7 +89,8 @@ func _option(rect: Rect2) -> OptionButton:
 	return menu
 
 
-func open(route: Dictionary, company: Dictionary, slots: Array, goal_key: String, target: Dictionary, review: Dictionary, message: String) -> void:
+func open(route: Dictionary, company: Dictionary, slots: Array, goal_key: String, target: Dictionary, review: Dictionary, message: String, replacing: bool) -> void:
+	_replacing = replacing
 	_review = review
 	_route = route
 	_slots = slots.duplicate()
@@ -191,7 +193,7 @@ func _mode(editing: bool) -> void:
 func _edit_saved() -> void:
 	_mode(true)
 	_describe(0)
-	_save.text = "Заменить сохранённую связку" if not _review.is_empty() else "Запомнить связку"
+	_save.text = "Заменить сохранённую связку" if _replacing else "Запомнить связку"
 	_goal.grab_focus()
 
 

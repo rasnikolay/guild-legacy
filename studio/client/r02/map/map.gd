@@ -58,8 +58,6 @@ var _retry_reason := ""
 var _retry_original := []
 var _retry_route := Vector2i(-1, -1)
 var _changed_goal := false
-
-
 var _risk_icons: Array[TextureRect] = []
 
 
@@ -124,8 +122,6 @@ func _ready() -> void:
 	_style(_modes, false)
 	_modes.get_popup().add_item("В фон ×2", 0)
 	_modes.get_popup().add_item("Повтор…", 1)
-	_modes.get_popup().add_item("Открыть связку", 2)
-	_modes.get_popup().set_item_disabled(2, true)
 	_modes.get_popup().id_pressed.connect(_mode)
 	_modes.hide()
 	add_child(_repeat)
@@ -612,7 +608,12 @@ func _refresh() -> void:
 	_depart.disabled = not _can_depart()
 	_modes.disabled = blocked or _routes.is_empty()
 	_modes.get_popup().set_item_disabled(0, _depart.disabled)
-	_modes.get_popup().set_item_disabled(2, _saved.is_empty() or not _remember.visible)
+	var popup := _modes.get_popup()
+	if _saved.is_empty() or not _remember.visible:
+		if popup.item_count > 2:
+			popup.remove_item(2)
+	elif popup.item_count == 2:
+		popup.add_item("Открыть связку", 2)
 	_remember.disabled = _depart.disabled
 	if _remember.visible and not _remember.disabled:
 		order.append(_remember)
@@ -688,7 +689,7 @@ func _show_plan(review: Dictionary, message: String) -> void:
 		target = review.target if review.get("target") is Dictionary else {}
 	$Page.hide()
 	_review_stale = false
-	_preset.open(route, _company, team, key, target, review, message)
+	_preset.open(route, _company, team, key, target, review, message, not _saved.is_empty())
 
 
 func refresh_queued_plan() -> void:
