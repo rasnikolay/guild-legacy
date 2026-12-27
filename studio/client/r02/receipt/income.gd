@@ -96,6 +96,8 @@ func present(view: Dictionary, active: bool) -> void:
 	if income is Dictionary:
 		lines.append("За все циклы   %s     ·     Побед  %s     ·     Поражений  %s" % [income.cycles, income.wins, income.losses])
 		lines.append("Золото +%s     Металл +%s, в том числе за разбор +%s" % [income.gold, income.metal, income.auto_metal])
+		if int(income.get("alloy", "0")) > 0:
+			lines.append("Сплав за серию · +" + str(income.alloy))
 		lines.append("Вещей %s   ·   оставлено %s   ·   разобрано %s   ·   целей получено %s" % [
 			income.loot, income.kept, income.salvaged, income.targets])
 		_people.text = progress(income.members)
