@@ -4,11 +4,16 @@ extends RefCounted
 # to actors from a room that may be replaced before the next draw.
 const Company := preload("res://r02/insignia/company.gd")
 const JADE := Color("#75eed6")
+const GOLD := Color("#ffcf82")
 const COPPER := Color("#ff9754")
 const INK := Color("#102431")
 var _source := -1
 var _action := -1
 var _ids: Array[int] = []
+var _charges: Dictionary[int, int] = {}
+var _extra := 0
+var _striker := -1
+var _hand := Vector2.INF
 var _from: Vector2
 var _to: Dictionary[int, Vector2] = {}
 var _emblem := -1
@@ -22,9 +27,16 @@ func _init(event: Dictionary) -> void:
 		"cover":
 			_source = int(event.actor_id)
 			_action = int(event.action_id)
-			for id in event.get("cover_ids", []):
-				if int(id) not in _ids:
-					_ids.append(int(id))
+			var recipients: Array = event.get("cover_ids", [])
+			var charges: Array = event.get("cover_charges", [])
+			for i in recipients.size():
+				var id := int(recipients[i])
+				if id in _ids:
+					continue
+				_ids.append(id)
+				# Index before filtering. The order need not match the formation.
+				if charges.size() == recipients.size() and int(charges[i]) in [1, 2]:
+					_charges[id] = int(charges[i])
 		"counter":
 			_cover = int(event.get("cover_blocked", 0))
 			_formation = int(event.get("formation_blocked", 0)) > 0
@@ -32,9 +44,15 @@ func _init(event: Dictionary) -> void:
 			_action = int(event.get("cover_action_id", -1))
 		"sunder":
 			_bonus = int(event.get("shield_bonus", 0))
+			_extra = clampi(int(event.get("finish_damage", 0)), 0, 2)
+			_striker = int(event.actor_id)
 
 
 func capture(mark: Vector2, members: Dictionary) -> void:
+	if _extra > 0 and members.has(_striker):
+		# Keep the bonus marks on the acting side of the stroke. When three
+		# allies strike one target, the target silhouette stays unobscured.
+		_hand = members[_striker].position + Vector2(49, -19) - mark
 	if _action < 0 or not members.has(_source):
 		return
 	_emblem = members[_source].emblem
@@ -55,7 +73,7 @@ func capture(mark: Vector2, members: Dictionary) -> void:
 func paint(canvas: Node2D, axis: Vector2, life: float) -> void:
 	var fade := 1.0 - smoothstep(0.35, 1.0, life)
 	for id: int in _to:
-		_transfer(canvas, _to[id], id == _source, life, fade)
+		_transfer(canvas, id, life, fade)
 	if _cover > 0 and _emblem >= 0:
 		# The original provider is carried by this hit even on the last charge.
 		var at := -axis * (27 + 8 * life)
@@ -75,10 +93,23 @@ func paint(canvas: Node2D, axis: Vector2, life: float) -> void:
 					7, Color(JADE, fade), 4, true)
 	if _bonus > 0:
 		_split(canvas, axis, life, fade)
+	if _extra > 0 and _hand != Vector2.INF:
+		_notches(canvas, life, fade)
 
 
-func _transfer(canvas: Node2D, end: Vector2, own: bool, life: float, fade: float) -> void:
-	if not own:
+func _notches(canvas: Node2D, life: float, fade: float) -> void:
+	for i in _extra:
+		var at := _hand + Vector2(8 * i, -7 * life)
+		var a := at + Vector2(-4, 7)
+		var b := at + Vector2(4, -7)
+		canvas.draw_line(a, b, Color(INK, fade), 6, true)
+		canvas.draw_line(a, b, Color(COPPER, fade), 3.3, true)
+		canvas.draw_line(at, b, Color(Color.WHITE, fade), 1.8, true)
+
+
+func _transfer(canvas: Node2D, id: int, life: float, fade: float) -> void:
+	var end := _to[id]
+	if id != _source:
 		var bend := _from.lerp(end, 0.5) + Vector2(-41, -21)
 		var path := PackedVector2Array()
 		for i in 13:
@@ -97,6 +128,12 @@ func _transfer(canvas: Node2D, end: Vector2, own: bool, life: float, fade: float
 	canvas.draw_polyline(guard, Color(JADE, fade), 2.2, true)
 	if life < 0.6:
 		Company.stamp(canvas, Vector2.ZERO, _emblem, 6.5)
+	if _charges.has(id):
+		var count := _charges[id]
+		for i in count:
+			var at := Vector2((i - 0.5 * (count - 1)) * 7, 11)
+			canvas.draw_circle(at, 3.5, Color(INK, fade))
+			canvas.draw_circle(at, 2.4, Color(GOLD, fade))
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
