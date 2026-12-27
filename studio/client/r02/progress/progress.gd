@@ -29,6 +29,7 @@ var _back_text := "Назад"
 var _transition: Tween
 var _targets := preload("res://r02/progress/targets.gd").new()
 var _search := Button.new()
+var _prefer_focus := false
 var _skills := Skills.new()
 var _view := {}
 var _account := {}
@@ -64,6 +65,7 @@ func _ready() -> void:
 func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
 	if not is_node_ready():
 		await ready
+	_prefer_focus = target.is_empty()
 	if target.is_empty():
 		_skills.selected = "training"
 	_view = view
@@ -110,6 +112,9 @@ func _open_skills() -> void:
 		return
 	_stop_transition()
 	$Page.hide()
+	if _view.get("focus_enabled", false) and _skills.selected == "training" and _view.get("focus") is Dictionary and not _view.get("skill_offer") is Dictionary and _prefer_focus:
+		_skills.selected = _view.focus.id
+	_prefer_focus = false
 	_skills.present(_view, _account, _skills.selected)
 
 

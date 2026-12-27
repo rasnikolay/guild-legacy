@@ -11,6 +11,9 @@ signal retry_requested()
 signal progress_requested()
 signal report_requested(id: String)
 
+const Research := preload("res://r02/progress/research.gd")
+var research_id := ""
+var _study := Label.new()
 const Decisions := preload("res://r02/receipt/decisions.gd")
 var _attempt := {}
 var _tabs: Array[Button] = []
@@ -101,6 +104,11 @@ func _ready() -> void:
 	_icon.draw.connect(_draw_icon)
 	_back.pressed.connect(_request.bind(close_requested))
 	_retry.pressed.connect(_request.bind(retry_requested))
+	_body.add_child(_study)
+	_body.move_child(_study, %Develop.get_index())
+	_study.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_study.add_theme_font_size_override("font_size", 17)
+	%Develop.clip_text = true
 	%Develop.pressed.connect(_request.bind(progress_requested))
 	%Bag.pressed.connect(_bag_action)
 	_gear.pressed.connect(_gear_action)
@@ -158,6 +166,17 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_person = 0
 	_show_battle(view.get("battle"), view.get("members", []))
 	%Develop.text = "Изучить и настроить" if goal.is_empty() else goal + "    ·    Изучить и настроить"
+	var research: Variant = view.focus if view.get("focus") is Dictionary else view.get("suggested")
+	research_id = ""
+	_study.visible = research is Dictionary
+	if _study.visible:
+		research_id = research.id
+		var title := "Цель гильдии" if view.get("focus") is Dictionary else "Для текущего набора"
+		_study.text = "%s · %s\n%s\nЗолото %s/%s · металл %s/%s · %s" % [title, research.title,
+			research.effect, research.have.gold, research.cost.gold, research.have.metal, research.cost.metal,
+			Research.caption(research)]
+		%Develop.text = ("Проверить цену · " if research.available else "К условиям · ") + research.title
+	%Develop.tooltip_text = %Develop.text
 	_scroll.show()
 	_scroll.scroll_vertical = 0
 	var amount := str(view.get("auto_metal", ""))

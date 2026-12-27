@@ -4,6 +4,14 @@ signal requested(request: Dictionary)
 signal travel(destination: String, goal: Dictionary)
 signal closed()
 
+const Research := preload("res://r02/progress/research.gd")
+var _tree := Research.new()
+var _overview: Button
+var _pin: Button
+var _focus := {}
+var _enabled := false
+var _suggested := ""
+var _previous_node := ""
 const HeroPicker := preload("res://r02/hero_picker.gd")
 const Marks := preload("res://r02/insignia/marks.gd")
 const ORDER := ["training", "guild_drill", "watch", "breach", "sweep", "brace_hit", "cover", "sunder",
@@ -86,8 +94,14 @@ func _ready() -> void:
 	_notice = _label("", Rect2(636, 508, 604, 100), 18, GOLD)
 	_preview = _button("Посмотреть выбор", Rect2(636, 630, 286, 58), _review)
 	_commit = _button("Подтвердить", Rect2(950, 630, 290, 58), _confirm)
-	_map = _button("", Rect2(40, 630, 268, 58), _travel.bind("map"))
+	_map = _button("", Rect2(40, 630, 268, 58), _source)
 	_sets = _button("Сохранить / сменить набор", Rect2(318, 630, 304, 58), _travel.bind("gear"))
+
+	_overview = _button("Древо гильдии", Rect2(330, 256, 284, 52), _open_tree)
+	_pin = _button("", Rect2(950, 630, 290, 58), _set_focus)
+	_tree.hide()
+	add_child(_tree)
+	_tree.picked.connect(_jump)
 
 
 func _place(node: Control, rect: Rect2) -> void:
@@ -118,6 +132,11 @@ func _button(caption: String, rect: Rect2, callback: Callable) -> Button:
 
 func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_pending = false
+	_tree.hide()
+	_enabled = view.get("focus_enabled", false)
+	_focus = view.focus if _enabled and view.get("focus") is Dictionary else {}
+	_suggested = str(view.skills.get("suggested_id") if view.skills.get("suggested_id") != null else "")
+	_previous_node = ""
 	heroes.present(account)
 	_actions.clear()
 	_groups.clear()
@@ -197,18 +216,45 @@ func _render(message: String) -> void:
 	var cost := "Бесплатно" if int(shown.gold) + int(shown.metal) == 0 else (
 		"Золото  %d     Металл  %d" % [int(shown.gold), int(shown.metal)])
 	var lines := PackedStringArray([shown.title, action.condition, shown.effect, "Цена    " + cost])
+	if _enabled:
+		var needs := Research.links(action, _actions)
+		var unlocks := Research.opens(selected, _actions)
+		if not needs.is_empty():
+			lines.append("Условия · " + needs)
+		if not unlocks.is_empty():
+			lines.append("Открывает путь к · " + unlocks)
+		if not _focus.is_empty():
+			lines.insert(0, "◆ Цель · %s · %s" % [_focus.title, Research.caption(_focus)])
+		elif _suggested == selected:
+			lines.insert(0, "Доступно для текущего набора")
 	if BRANCHES.has(selected):
 		lines.append("Следующая ветвь    " + BRANCHES[selected])
 	if int(action.missing_gold) + int(action.missing_metal) > 0:
 		lines.append("Не хватает    золото %d    металл %d" % [int(action.missing_gold), int(action.missing_metal)])
 	if not reviewing and not action.selected:
 		lines.append("Источник    " + action.source)
+		var loot := PackedStringArray()
+		for item in action.get("resource_source", {}).get("loot", []):
+			loot.append("%s · %s%%" % [item.name, item.percent])
+		if not loot.is_empty():
+			lines.append("За победу · " + ", ".join(loot))
 	_detail.text = "\n\n".join(lines)
 	_detail.scroll_to_line(0)
 	_notice.text = message if not message.is_empty() else str(action.reason)
 	if reviewing:
 		_notice.text = "Применить этот выбор?" if int(shown.gold) == 0 else "Списать указанную цену из казны гильдии?"
 	_map.text = "Повторить путь → Карта" if action.selected else "Источник → Карта"
+	var source: Dictionary = action.get("resource_source", {})
+	if _enabled:
+		match source.get("kind"):
+			"node": _map.text = "Перейти к условию"
+			"salvage": _map.text = "Проверить разбор"
+			"none": _map.text = "Карта"
+	_overview.visible = _enabled
+	_overview.disabled = reviewing or _pending
+	_pin.visible = _enabled and not reviewing and (action.get("focusable", false) or selected == _focus.get("id"))
+	_pin.disabled = _pending
+	_pin.text = "Снять цель" if selected == _focus.get("id") else ("Заменить цель" if not _focus.is_empty() else "Выбрать целью")
 	heroes.disabled = reviewing or _pending
 	_map.disabled = reviewing or _pending
 	_sets.disabled = reviewing or _pending
@@ -218,6 +264,43 @@ func _render(message: String) -> void:
 	_preview.disabled = _pending or (not reviewing and action.key.is_empty())
 	_commit.visible = reviewing
 	_commit.disabled = _pending or not reviewing
+
+
+func _open_tree() -> void:
+	if _pending or not _offer.is_empty():
+		return
+	for node in get_children():
+		if node != _tree and node is Control:
+			node.hide()
+	_tree.open(_actions, _focus, selected)
+
+
+func _jump(id: String) -> void:
+	for node in get_children():
+		if node != _tree and node is Control:
+			node.show()
+	heroes.visible = not heroes.current.is_empty()
+	_category = _group_of(id)
+	_select(id)
+	_choices[_groups[CATEGORIES[_category]].find(id)].grab_focus()
+
+
+func _set_focus() -> void:
+	if _pin.visible and not _pending:
+		_send({"op":"set_focus", "id":"" if _focus.get("id") == selected else selected})
+
+
+func _source() -> void:
+	var source: Dictionary = _actions[selected].get("resource_source", {})
+	if _enabled and source.get("kind") == "node" and _actions.has(source.id):
+		_previous_node = selected
+		_jump(source.id)
+	elif _enabled and source.get("kind") == "salvage":
+		_pending = true
+		_render("")
+		travel.emit("salvage", {"id":selected, "item_id":source.item_id})
+	else:
+		_travel("map")
 
 
 func _group_of(id: String) -> int:
@@ -292,9 +375,16 @@ func _travel(destination: String) -> void:
 
 
 func leave() -> void:
+	if _tree.visible:
+		_tree.leave()
+		return
 	if _pending:
 		return
-	if _offer.is_empty():
+	if _offer.is_empty() and not _previous_node.is_empty():
+		var id := _previous_node
+		_previous_node = ""
+		_jump(id)
+	elif _offer.is_empty():
 		hide()
 		closed.emit()
 	else:

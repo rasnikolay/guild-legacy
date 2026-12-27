@@ -32,6 +32,10 @@ var _forge_from_bag := false
 var _bag_from_gear := false
 var _picking_item := false
 var _trial_from_gear := false
+var _receipt_node := ""
+var _salvage_research := {}
+var _study_message := ""
+var _route_nodes := {}
 var _skill_goal := {}
 var _skill_return := ""
 var _fade: Tween
@@ -96,7 +100,7 @@ func _ready() -> void:
 	$Progress.skill_requested.connect(_send)
 	$Progress.travel.connect(_skill_travel)
 	$Receipt.replacement.connect(_replace_target)
-	$Receipt.progress_requested.connect(_navigate.bind("progress"))
+	$Receipt.progress_requested.connect(_research_from_report)
 	$Progress.choose_requested.connect(_by_key.bind("choose"))
 	$Receipt.gear_requested.connect(_navigate.bind("gear"))
 	$Receipt.retry_requested.connect(_navigate.bind("map"))
@@ -276,6 +280,9 @@ func _process(delta: float) -> void:
 		_navigate(after)
 		return
 	if not ok:
+		_receipt_node = ""
+		if page == "progress":
+			_salvage_research = {}
 		if page != "gear" or op == "select_hero":
 			_comparison = {}
 		_returning = {}
@@ -294,6 +301,25 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if page == "receipt" and destination == "progress" and op == "progress" and not _receipt_node.is_empty():
+		for action in answer.view.skills.actions:
+			if action.id == _receipt_node and action.get("available", false) and not action.key.is_empty():
+				_send({"op":"skill_preview", "key":action.key})
+				return
+	if destination == "bag" and not _salvage_research.is_empty():
+		if page == "progress" and op == "bag":
+			for row in answer.view.rows:
+				if row.id == _salvage_research.item_id and row.can_salvage and row.reason.is_empty():
+					_send({"op":"salvage_preview", "ids":[row.id]})
+					return
+			_study_message = "Вещь больше не подходит для разбора. Источник обновлён."
+			_send({"op":"progress"})
+			return
+		if not answer.view.get("offer") is Dictionary:
+			if answer.view.code in ["applied", "changed"]:
+				_study_message = answer.view.message
+			_send({"op":"progress"})
+			return
 	if not _comparison.is_empty() and page == "receipt" and destination == "progress":
 		_send({"op":"select_hero", "id":_comparison.hero, "page":"gear"})
 		return
@@ -319,6 +345,11 @@ func _process(delta: float) -> void:
 	if op == "orders" and page == "map":
 		$Map.receive_orders(answer.get("view", {}) if destination == "orders" else {})
 		return
+	if page == "map" and op == "depart" and destination in ["home", "fight"] and _skill_return == "map" and not _skill_goal.is_empty():
+		for run in answer.home.get("runs", []):
+			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
+				_route_nodes[run.id] = _skill_goal.duplicate(true)
+				break
 	if page == "map" and op == "depart" and destination in ["home", "fight"] and not _source_trip.is_empty():
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
@@ -463,7 +494,22 @@ func _replace_target(item: Dictionary) -> void:
 	_send({"op":"replace_target", "key":item.key})
 
 
+func _research_from_report() -> void:
+	_receipt_node = $Receipt.research_id
+	if _receipt_node.is_empty() and _route_nodes.has(_report_id):
+		_receipt_node = _route_nodes[_report_id].id
+	_send({"op":"progress"})
+
+
 func _skill_travel(destination: String, goal: Dictionary) -> void:
+	if destination == "salvage":
+		_study_message = ""
+		_salvage_research = goal
+		_bag_from_gear = false
+		_return_report = false
+		$Bag.begin(false, false)
+		_send({"op":"bag"})
+		return
 	_skill_goal = goal
 	_skill_return = destination
 	if destination == "set_target":
@@ -546,6 +592,9 @@ func _finish() -> void:
 
 
 func _leave() -> void:
+	if page == "bag" and not _salvage_research.is_empty():
+		_send({"op":"progress"})
+		return
 	if page == "gear" and not _comparison.is_empty():
 		_send({"op":"select_hero", "id":_comparison.original, "page":"home"})
 		return
@@ -585,6 +634,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		$Home.reports.reset()
 		_comparison = {}
 		$Bag.clear_storage()
+		_route_nodes.clear()
 		_source_trip = {}
 		_workshop_trips.clear()
 		_returning = {}
@@ -605,6 +655,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_desired_run = {}
 		_skill_goal = {}
 		_skill_return = ""
+	if next not in ["bag", "progress"]:
+		_salvage_research = {}
+	if next != "progress":
+		_receipt_node = ""
 	if next not in ["gear", "receipt"]:
 		_comparison = {}
 	page=next
@@ -670,7 +724,15 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			_from_reports = false
 		"progress":
 			var target := ""
-			if former == "progress" and _skill_return == "forge":
+			if not _receipt_node.is_empty():
+				target = _receipt_node
+				_receipt_node = ""
+			elif not _salvage_research.is_empty():
+				target = _salvage_research.id
+				answer.view.message = _study_message
+				_study_message = ""
+				_salvage_research = {}
+			elif former == "progress" and _skill_return == "forge":
 				target = "targets"
 			elif former == "progress":
 				target = $Progress.current_skill()
@@ -684,6 +746,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		"receipt":
 			if not answer.get("running", false):
 				_report_id = answer.view.get("run_id", _report_id)
+			_skill_goal = _route_nodes.get(_report_id, {})
 			$Home.reports.mark(_report_id, snapshot)
 			_report_item = answer.view.get("find_id", "") if answer.view.get("has_find", false) else ""
 			_retry_slots.clear()
@@ -726,6 +789,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					answer.view.selected = _skill_goal.source_route
 					answer.view.selected_difficulty = _skill_goal.source_difficulty
 			var goal := _goal_text()
+			if answer.view.get("focus") is Dictionary:
+				var research: Dictionary = answer.view.focus
+				goal = research.title + " · " + preload("res://r02/progress/research.gd").caption(research)
 			if not goal.is_empty():
 				answer.view.message = ("Цель · " + goal + "  " + str(answer.view.get("message", ""))).strip_edges()
 			if snapshot.has("runs"):
