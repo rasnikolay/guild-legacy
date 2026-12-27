@@ -220,6 +220,12 @@ func leave() -> void:
 func show_error(message: String) -> void:
 	_offer = {}
 	_view.erase("skill_offer")
+	for field in ["pairs", "specializations"]:
+		if not _view.get(field) is Array:
+			continue
+		for group in _view[field]:
+			for row in group.choices:
+				row.key = ""
 	if not _stale:
 		_stale = true
 		_refresh_error = message

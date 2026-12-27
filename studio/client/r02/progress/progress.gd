@@ -73,8 +73,8 @@ func _ready() -> void:
 func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
 	if not is_node_ready():
 		await ready
-	_prefer_focus = target.is_empty()
-	if target.is_empty():
+	_prefer_focus = target.is_empty() and not _pairs.visible
+	if _prefer_focus:
 		_skills.selected = "training"
 	_view = view
 	_account = account

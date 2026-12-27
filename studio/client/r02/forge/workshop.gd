@@ -197,6 +197,9 @@ func leave() -> void:
 
 func show_error(message: String) -> void:
 	_offer = {}
+	_view.erase("reforge_offer")
+	for mode in MODES:
+		_view[mode].key = ""
 	if not _stale:
 		_stale = true
 		_refresh_error = message
