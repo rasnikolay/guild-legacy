@@ -225,7 +225,8 @@ func _member_status(view: Dictionary, tick: int) -> void:
 
 
 func cross_to(room: int, view: Dictionary, equipment: Dictionary) -> void:
-	if (_hero == null or room != _room + 1 or not _matches(view, room) or int(view.tick) != 0
+	if (_hero == null or room != _room + 1 or not _matches(view, room)
+			or int(view.tick) < 0 or int(view.tick) > 3 or view.finished
 			or not _arrival.is_empty() or not _same_party(view)):
 		start(room, view, equipment)
 		return
@@ -363,7 +364,7 @@ func present(view: Dictionary) -> void:
 		return
 	if not _arrival.is_empty():
 		# pulse(0) меняет только выбор и приказ. Сохраняем позы и положение камеры.
-		if int(view.tick) == 0 and not view.finished:
+		if int(view.tick) == int(_arrival.tick) and not view.finished:
 			_arrival = view.duplicate(true)
 			_target_status(_arrival.targets, int(_arrival.selected), 0)
 		return
