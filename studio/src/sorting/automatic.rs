@@ -33,9 +33,8 @@ pub struct Evidence {
 pub fn ordinary_r02(item: &Item) -> Option<Evidence> {
     let issued = item.issued();
     static TABLES: std::sync::LazyLock<Vec<drops::Table>> = std::sync::LazyLock::new(|| {
-        use drops::atlas_data::{self, VARIANTS};
-        VARIANTS
-            .into_iter()
+        use drops::atlas_data;
+        atlas_data::variants()
             .filter_map(|v| {
                 let key = atlas_data::latest(v.route, v.difficulty)?;
                 atlas_data::table(key, atlas_data::INTRO_WINS)

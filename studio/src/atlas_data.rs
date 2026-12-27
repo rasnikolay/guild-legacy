@@ -61,6 +61,23 @@ const fn original(
 
 const EXPANSION: u16 = 2;
 const PRACTICE_VERSION: u16 = 3;
+const CROSSFIRE_VERSION: u16 = 4;
+
+pub const CROSSFIRE_ENABLED: bool = false;
+pub const CROSSFIRE: Variant = Variant {
+    location_id: 13,
+    location: "Переправа",
+    route: 7,
+    difficulty: 0,
+    condition: "crossfire",
+    scene_id: 7,
+    battle_id: 7,
+    pool_id: 7,
+    unlock: Some((1, 0)),
+    repeat_gate: RepeatGate::Victory,
+    title: "Переправа",
+    danger: "Удар в тыл чередуется с парной атакой по переднему ряду. В финале щит на 38 ед.",
+};
 
 /// Включается вместе с проверкой тренировки в кампании и тактическим стартом.
 pub const PRACTICE_ENABLED: bool = true;
@@ -179,6 +196,7 @@ pub fn variants() -> impl Iterator<Item = Variant> {
     VARIANTS
         .into_iter()
         .chain(PRACTICE.into_iter().filter(|_| PRACTICE_ENABLED))
+        .chain(CROSSFIRE_ENABLED.then_some(CROSSFIRE))
 }
 
 pub fn get(route: u8, difficulty: u8) -> Option<Variant> {
@@ -199,6 +217,7 @@ fn grant_key(v: Variant) -> Key {
         version: match route {
             0..=2 => grants::ORIGINAL,
             6 => PRACTICE_VERSION,
+            7 => CROSSFIRE_VERSION,
             _ => EXPANSION,
         },
     }
@@ -207,6 +226,10 @@ fn grant_key(v: Variant) -> Key {
 pub fn reward(key: Key) -> Option<Reward> {
     match (key.version, key.route, key.difficulty) {
         (grants::ORIGINAL, 0..=2, 0) => grants::V1.get(usize::from(key.route)).copied(),
+        (CROSSFIRE_VERSION, 7, 0) => Some(Reward {
+            gold: 8,
+            experience: 45,
+        }),
         (PRACTICE_VERSION, 6, 0) => Some(Reward {
             gold: 6,
             experience: 30,
@@ -247,6 +270,7 @@ pub fn table(key: Key, completed: u64) -> Option<Table> {
     match key.version {
         grants::ORIGINAL => super::table(key.route, completed),
         EXPANSION => super::expansion_pool(get(key.route, key.difficulty)?.pool_id),
+        CROSSFIRE_VERSION => super::expansion_pool(CROSSFIRE.pool_id),
         PRACTICE_VERSION => {
             super::expansion_pool(PRACTICE.get(usize::from(key.difficulty))?.pool_id)
         }
@@ -369,7 +393,8 @@ impl Offer {
         training_busy: bool,
         training: bool,
     ) -> Result<Self, &'static str> {
-        if prefix.is_empty() || !(VARIANTS.contains(&v) || PRACTICE.contains(&v)) {
+        if prefix.is_empty() || !(VARIANTS.contains(&v) || PRACTICE.contains(&v) || v == CROSSFIRE)
+        {
             return Err(INVALID);
         }
         let grant = grant_key(v);

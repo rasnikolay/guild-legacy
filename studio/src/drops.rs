@@ -129,7 +129,7 @@ pub fn table(route: u8, completed: u64) -> Option<Table> {
     Some(Table(list))
 }
 
-/// Таблицы второй версии. Старый table по-прежнему принимает только пути R02.
+/// Таблицы расширений. Старый table по-прежнему принимает только пути R02.
 fn expansion_pool(pool_id: u8) -> Option<Table> {
     use ItemDef::*;
     use Quality::*;
@@ -142,6 +142,7 @@ fn expansion_pool(pool_id: u8) -> Option<Table> {
         4 => vec![(gear(Gloves, 3, Green), 65), (gear(Gloves, 4, Blue), 35)],
         5 => vec![(gear(Boots, 5, Blue), 75), (gear(Chest, 6, Blue), 25)],
         6 => vec![(gear(Gloves, 3, Green), 50), (gear(Gloves, 4, Blue), 50)],
+        7 => vec![(gear(Chest, 3, Green), 50), (gear(Boots, 3, Green), 50)],
         _ => return None,
     };
     Some(Table(items))

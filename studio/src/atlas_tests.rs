@@ -122,15 +122,19 @@ fn обычные_варианты_должны_покрыть_сто_билет
 
 #[test]
 fn цель_из_карты_должна_остаться_в_сумке_при_авторазборе() {
+    let wins = Wins::from([(latest(0, 0).unwrap(), 1)]);
+    let offer = Offer::new("screen", &wins, get(3, 0).unwrap(), false, false).unwrap();
+    check_target(&offer, 0);
+}
+
+fn check_target(offer: &Offer, index: usize) {
     use crate::{
         campaign::{ENCOUNTERS, EXPERIENCE, Outcome, State},
         growth::PersonalProgress,
         sorting::{Decision, History, Keep, Rule, Rules, automatic},
         treasury::Treasury,
     };
-    let wins = Wins::from([(latest(0, 0).unwrap(), 1)]);
-    let offer = Offer::new("screen", &wins, get(3, 0).unwrap(), false, false).unwrap();
-    let chosen = offer.select(&offer.loot[0].goal_key).unwrap();
+    let chosen = offer.select(&offer.loot[index].goal_key).unwrap();
     let mut state = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
     let after = state.inventory.last_item_id();
     let issued = state.inventory.issue(chosen.goal.unwrap()).unwrap();
@@ -148,11 +152,25 @@ fn цель_из_карты_должна_остаться_в_сумке_при_�
     state.sort_rules = Rules {
         automatic: true,
         gray: Rule::Salvage,
+        green: Rule::Salvage,
         ..Rules::default()
     };
     let result = state
         .sort_with_evidence(after, |item| {
-            chosen.evidence(issued, item, automatic::ordinary_r02(item))
+            let facts = if chosen.key.route == CROSSFIRE.route && !CROSSFIRE_ENABLED {
+                // До включения таблицы моделируем сведения источника явно.
+                Some(Evidence {
+                    part: crate::sorting::Part::Ordinary,
+                    unique: false,
+                    target: false,
+                    busy: false,
+                    returning: false,
+                    excluded: false,
+                })
+            } else {
+                automatic::ordinary_r02(item)
+            };
+            chosen.evidence(issued, item, facts)
         })
         .unwrap();
     assert_eq!(result.rows()[0].decision, Decision::Keep(Keep::Target));
@@ -321,7 +339,10 @@ mod practice {
 
     #[test]
     fn варианты_должны_подключаться_вместе_без_изменения_прежних_ключей() {
-        assert_eq!(variants().count(), 8 + 2 * usize::from(PRACTICE_ENABLED));
+        assert_eq!(
+            variants().count(),
+            8 + 2 * usize::from(PRACTICE_ENABLED) + usize::from(CROSSFIRE_ENABLED)
+        );
         for v in PRACTICE {
             assert_eq!(get(v.route, v.difficulty), PRACTICE_ENABLED.then_some(v));
             assert_eq!(
@@ -454,5 +475,82 @@ mod practice {
             .pool()
             .is_err()
         );
+    }
+}
+
+mod crossfire {
+    use super::*;
+    use crate::inventory::{ItemDef, Quality};
+
+    fn offer(wins: &Wins) -> Offer {
+        Offer::new("test", wins, CROSSFIRE, false, false).unwrap()
+    }
+
+    #[test]
+    fn путь_должен_открыться_после_победы_а_повтор_после_собственного_прохождения() {
+        assert_eq!(get(7, 0), CROSSFIRE_ENABLED.then_some(CROSSFIRE));
+        let mut wins = Wins::from([(latest(0, 0).unwrap(), 1)]);
+        let locked = offer(&wins);
+        assert!(locked.key.is_empty() && locked.loot.is_empty());
+        let missing = Amount { gold: 8, metal: 2 };
+        assert_eq!(source_from(&wins, missing, false, [CROSSFIRE]), None);
+        wins.insert(latest(1, 0).unwrap(), 1);
+        assert_eq!(
+            source_from(&wins, missing, false, [CROSSFIRE]),
+            Some((7, 0))
+        );
+        let opened = offer(&wins);
+        assert!(!opened.key.is_empty() && !opened.repeat_reason.is_empty());
+        wins.insert(opened.grant, 1);
+        assert!(offer(&wins).repeat_reason.is_empty());
+    }
+
+    #[test]
+    fn выдача_должна_разделять_таблицу_поровну() {
+        let o = offer(&Wins::from([(latest(1, 0).unwrap(), 1)]));
+        assert_eq!(
+            o.grant,
+            Key {
+                version: 4,
+                route: 7,
+                difficulty: 0
+            }
+        );
+        assert_eq!(
+            o.reward,
+            Reward {
+                gold: 8,
+                experience: 45
+            }
+        );
+        assert!(
+            table(
+                Key {
+                    version: 3,
+                    ..o.grant
+                },
+                0
+            )
+            .is_none()
+        );
+        let pool = table(o.grant, 0).unwrap();
+        for (index, def) in [ItemDef::Chest, ItemDef::Boots].into_iter().enumerate() {
+            let row = &o.loot[index];
+            assert_eq!(
+                (row.spec.def, row.spec.quality, row.spec.base, row.percent),
+                (def, Quality::Green, 3, 50)
+            );
+            for ticket in [0, 49] {
+                assert_eq!(pool.by_ticket(index as u8 * 50 + ticket), row.spec);
+            }
+        }
+    }
+
+    #[test]
+    fn обе_цели_должны_сохраниться_при_разборе_зелёных_вещей() {
+        let o = offer(&Wins::from([(latest(1, 0).unwrap(), 1)]));
+        for index in 0..2 {
+            check_target(&o, index);
+        }
     }
 }
