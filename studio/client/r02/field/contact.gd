@@ -6,6 +6,7 @@ const Mend := preload("res://r02/field/mend.gd")
 const SchoolFX := preload("res://r02/field/school_fx.gd")
 const Intent := preload("res://r02/field/intent.gd")
 const END := 15
+const EDGE_TICKS := 9.0
 const ICE := Color("#97e2f2")
 const FIRE := Color("#ffb157")
 const STEEL := Color("#b5dfff")
@@ -16,6 +17,9 @@ var slot := -1
 var victim_id: int
 var tick: int
 var shown := false
+var layered := false
+var fan := false
+var _path := PackedVector2Array()
 var restored := 0
 var provider := -1
 var rear_patient := false
@@ -72,18 +76,14 @@ func place(tip: Vector2, mark: Vector2, axis: Vector2, now: int) -> void:
 	if not shown:
 		_tip = tip - mark
 		_axis = axis.normalized()
+		if _move != "mend":
+			_trace()
 	else:
 		_age = now - tick
 	queue_redraw()
 
 
-func _draw() -> void:
-	if not is_visible_in_tree():
-		return
-	shown = true
-	if _move == "mend":
-		Mend.restore(self, provider, rear_patient, restored, _age / float(END))
-		return
+func _pigment() -> Color:
 	var friendly := actor_id == 0 or slot >= 0
 	var tint := ICE if guarded else (FIRE if friendly else STEEL)
 	if not guarded and Intent.COLORS.has(_threat):
@@ -96,30 +96,66 @@ func _draw() -> void:
 		tint = SchoolFX.JADE
 	elif _move == "sunder":
 		tint = SchoolFX.COPPER
-	var energy := 1.0 - smoothstep(0.0, 7.0, _age)
+	return tint
+
+
+func _trace() -> void:
+	var side := _axis.orthogonal()
+	# A short arc follows the edge. For a sweep its branches terminate
+	# at the individual targets; a counter enters from its own lane.
+	var tail := _tip - _axis * (61.0 if heavy else 39.0) + side * 23.0
+	var long_arc := _tip.length() > 100.0
+	if long_arc:
+		tail = _tip
+	var bend := _tip.lerp(Vector2.ZERO, 0.5) - side * (36.0 if long_arc else 14.0)
+	if _threat == "pressure":
+		bend = tail * 0.5
+	elif _threat == "flank":
+		bend.y += 52.0 if _tip.y > 0 else -52.0
+	elif _sweep:
+		bend -= side * (28.0 if secondary else 42.0)
+	elif _brace or _move == "sunder":
+		bend = tail * 0.5
+	elif _move == "cover":
+		bend += side * 47.0
+	if slot >= 0 and long_arc:
+		# Send the back row above or below the front pair, keeping
+		# separate lanes even at the same tick.
+		bend.y += [-14.0, 14.0, -68.0, 0.0, 68.0][slot]
+	_path.resize(13)
+	for i in 13:
+		var t := i / 12.0
+		_path[i] = tail.lerp(bend, t).lerp(bend.lerp(Vector2.ZERO, t), t)
+
+
+func paint_below(layer: Node2D) -> void:
+	if not layered or _path.is_empty() or _age >= EDGE_TICKS:
+		return
+	var tint := _pigment()
+	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
+	var width := 3.4 if fan else (7.0 if heavy or _move == "sunder" else 4.8)
+	var colors := PackedColorArray()
+	for i in 13:
+		var t := i / 12.0
+		colors.append(Color(tint, energy * lerpf(0.13, 0.72, t)))
+	layer.draw_set_transform(position)
+	layer.draw_polyline_colors(_path, colors, width * energy, true)
+	layer.draw_polyline(_path, Color(Color.WHITE, energy * (0.36 if fan else 0.78)), 1.4, true)
+	layer.draw_set_transform(Vector2.ZERO)
+
+
+func _draw() -> void:
+	if not is_visible_in_tree():
+		return
+	shown = true
+	if _move == "mend":
+		Mend.restore(self, provider, rear_patient, restored, _age / float(END))
+		return
+	var tint := _pigment()
+	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS if layered else 7.0, _age)
 	var side := _axis.orthogonal()
 	if energy > 0.0:
-		# A short arc follows the edge. For a sweep its branches terminate
-		# at the individual targets; a counter enters from its own lane.
-		var tail := _tip - _axis * (61.0 if heavy else 39.0) + side * 23.0
 		var long_arc := _tip.length() > 100.0
-		if long_arc:
-			tail = _tip
-		var bend := _tip.lerp(Vector2.ZERO, 0.5) - side * (36.0 if long_arc else 14.0)
-		if _threat == "pressure":
-			bend = tail * 0.5
-		elif _threat == "flank":
-			bend.y += 52.0 if _tip.y > 0 else -52.0
-		elif _sweep:
-			bend -= side * (28.0 if secondary else 42.0)
-		elif _brace or _move == "sunder":
-			bend = tail * 0.5
-		elif _move == "cover":
-			bend += side * 47.0
-		if slot >= 0 and long_arc:
-			# Send the back row above or below the front pair, keeping
-			# separate lanes even at the same tick.
-			bend.y += [-14.0, 14.0, -68.0, 0.0, 68.0][slot]
 		var width := 0.48 if long_arc else 1.0
 		if slot >= 0 and long_arc:
 			width = 0.32
@@ -127,14 +163,20 @@ func _draw() -> void:
 			width *= 1.42
 		if secondary:
 			width *= 0.58
-		var last := tail
-		for i in range(1, 13):
-			var t := i / 12.0
-			var point := tail.lerp(bend, t).lerp(bend.lerp(Vector2.ZERO, t), t)
-			draw_line(last, point, Color(tint, 0.55 * energy), (3.0 + 8.0 * t) * energy * width, true)
-			draw_line(last, point, Color(Color.WHITE, energy), 1.0 + 1.6 * t * width, true)
-			last = point
-		draw_circle(Vector2.ZERO, (4.0 if secondary else 7.0) * energy, Color(Color.WHITE, energy))
+		if layered:
+			# Only the cutting edge belongs in front of the silhouettes.
+			var tangent := -_path[11].normalized()
+			var extent := 13.0 if fan else 21.0
+			draw_line(-tangent * extent, Vector2.ZERO, Color(tint, energy), 4.5 * energy, true)
+			if fan:
+				draw_line(-side * 6.0, side * 6.0, Color(tint, energy), 2.0, true)
+		else:
+			for i in range(1, 13):
+				var t := i / 12.0
+				draw_line(_path[i - 1], _path[i], Color(tint, 0.55 * energy), (3.0 + 8.0 * t) * energy * width, true)
+				draw_line(_path[i - 1], _path[i], Color(Color.WHITE, energy), 1.0 + 1.6 * t * width, true)
+		var radius := 3.3 if fan else (4.0 if secondary else 7.0)
+		draw_circle(Vector2.ZERO, radius * energy, Color(Color.WHITE, energy))
 		if _brace or _absorbed:
 			# The straight crossbar is reserved for an actual brace and its block.
 			var length := 23.0 if _absorbed else 14.0
@@ -158,7 +200,7 @@ func _draw() -> void:
 				var center := a + sign_y * (0.53 + gap)
 				draw_arc(Vector2.ZERO, 36.0 - 13.0 * energy, center - 0.52, center + 0.52,
 						12, Color(ICE, energy), 3.0, true)
-	if massive or heavy:
+	if massive or (heavy and not fan):
 		var ripple := _age / float(END)
 		draw_set_transform(Vector2.DOWN * 19.0, 0.0, Vector2(1.0, 0.38))
 		draw_arc(Vector2.ZERO, 14.0 + 41.0 * ripple, 0.2, PI - 0.2, 24,
@@ -167,7 +209,7 @@ func _draw() -> void:
 	var life := _age / float(END)
 	if school != null:
 		school.paint(self, _axis, life)
-	for i in (9 if heavy else 5):
+	for i in (3 if fan else (9 if heavy else 5)):
 		var ray := _axis.rotated(2.4 * i)
 		var drift := ray * (30.0 + 6.0 * i) + _axis * 18.0
 		if _absorbed:

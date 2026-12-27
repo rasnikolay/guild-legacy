@@ -8,6 +8,10 @@ const RECOVERY := 14.0
 const HERO_MARK := Vector2(508, 410)
 const SLOTS := [Vector2(542, 316), Vector2(542, 482),
 		Vector2(364, 244), Vector2(364, 399), Vector2(406, 554)]
+# Separate five simultaneous hit cores on one silhouette. The first
+# two entries are the front ranks, the other three the rear ranks.
+const FACETS := [Vector2(9, -8), Vector2(9, 8), Vector2(-5, -13),
+		Vector2(-13, 0), Vector2(-5, 13)]
 const SOLO := Vector2(772, 386)
 const PAIR := [Vector2(748, 308), Vector2(792, 462)]
 # Slots stay fixed after a death. Rear attackers keep a separate lane.
@@ -88,6 +92,8 @@ func _cast_figures() -> void:
 	if _route_id == 1:
 		for figure: Fighter in _actors.get_children():
 			figure.cast_on(_actors)
+		for hit: Contact in _contacts.get_children():
+			hit.paint_below(_actors)
 
 
 func _route(view: Dictionary) -> int:
@@ -494,13 +500,20 @@ func _action(event: Dictionary) -> void:
 				# A view can start at the moment of impact.
 				motion = Motion.new(event)
 				_motions[actor] = motion
+			var fan := false
 			for prior: Contact in _contacts.get_children():
-				if (prior.actor_id == actor and prior.action_id == motion.id
-						and prior.victim_id == int(event.victim_id)):
+				if prior.actor_id != actor or prior.action_id != motion.id:
+					continue
+				if prior.victim_id == int(event.victim_id):
 					return
+				if _route_id == 1 and not care and prior.tick == int(event.tick):
+					prior.fan = true
+					fan = true
 			motion.struck = true
 			var hit := Contact.new()
 			hit.configure(event, motion.aim, _roster[actor].assault)
+			hit.layered = _route_id == 1 and not care
+			hit.fan = fan
 			hit.slot = _roster[actor].slot
 			hit.massive = _roster[actor].is_heavy()
 			_contacts.add_child(hit)
@@ -604,6 +617,15 @@ func _mark(actor: int, victim: int) -> Vector2:
 		# Distinct points on a shared target, including two heroes using
 		# the same skill and five enemies aiming at the front fighter.
 		var source := _roster[actor]
+		if _route_id == 1:
+			if source.slot >= 0:
+				return point + FACETS[source.slot]
+			if _targets.size() >= 3:
+				# The compact enemy front has up to three places.
+				var back := source.home.x > 850
+				var lane := (0 if source.home.y < 390 else 1) if back else (
+						2 if source.home.y < 350 else (4 if source.home.y > 430 else 3))
+				return point + FACETS[lane]
 		var spread := clampf((source.home.y - 399.0) / 155.0, -1.0, 1.0)
 		var paired := (_route_id == 6 and _room == 1) or (_route_id == 7 and _room == 2)
 		if paired and _targets.has(actor):
