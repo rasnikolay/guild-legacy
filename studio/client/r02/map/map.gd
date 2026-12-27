@@ -58,6 +58,14 @@ var _retry_reason := ""
 var _retry_original := []
 var _retry_route := Vector2i(-1, -1)
 var _changed_goal := false
+var _orders := preload("res://r02/map/orders.gd").new()
+var _order_button := Button.new()
+var _orders_enabled := false
+var _order := {}
+var _order_slots := []
+var _order_route := Vector2i(-1, -1)
+var _order_key := ""
+var _order_command := {}
 var _risk_icons: Array[TextureRect] = []
 
 
@@ -70,6 +78,18 @@ func _ready() -> void:
 		icon.hide()
 		$Page/DangerTitle.add_child(icon)
 		_risk_icons.append(icon)
+	$Page.add_child(_order_button)
+	_order_button.position = Vector2(62, 443)
+	_order_button.size = Vector2(338, 42)
+	_order_button.clip_text = true
+	_style(_order_button, false)
+	_order_button.add_theme_font_size_override("font_size", 17)
+	_order_button.pressed.connect(_open_orders)
+	_order_button.hide()
+	_orders.hide()
+	add_child(_orders)
+	_orders.picked.connect(_pick_order)
+	_orders.cancelled.connect(_close_orders)
 	_preset.hide()
 	add_child(_preset)
 	_preset.requested.connect(_preset_request)
@@ -211,6 +231,10 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_orders.hide()
+	_order = {}
+	_order_command = {}
+	_orders_enabled = false
 	_preset.hide()
 	_saved = {}
 	_company = {}
@@ -285,6 +309,9 @@ func present(view: Dictionary) -> void:
 	_active = -1
 	_live = view.has("runs")
 	_repeat_enabled = view.get("repeat_enabled", false)
+	_orders_enabled = view.get("orders_enabled", false)
+	if not keep or not _orders_enabled:
+		_order = {}
 	refresh_live(view)
 	_message = view.get("message", "")
 	_routes = view.get("routes", []).duplicate(true)
@@ -354,6 +381,8 @@ func present(view: Dictionary) -> void:
 			_edit_plan()
 		elif panel == "party":
 			_open_party()
+		elif panel == "orders":
+			_open_orders()
 		elif panel == "repeat":
 			_mode(1)
 		elif not _loot.disabled:
@@ -407,6 +436,7 @@ func _return_from_party() -> void:
 
 
 func show_error(text: String) -> void:
+	_order_command = {}
 	if _preset.visible:
 		_preset.show_error(text)
 		return
@@ -615,6 +645,15 @@ func _refresh() -> void:
 	elif popup.item_count == 2:
 		popup.add_item("Открыть связку", 2)
 	_remember.disabled = _depart.disabled
+	if _order_route != selection() or _order_slots != _party.slots:
+		_order = {}
+	_order_button.visible = _orders_enabled and selection() in [Vector2i(4, 0), Vector2i(7, 0)] and _active < 0
+	$Page/GoalTitle.visible = not _order_button.visible
+	_order_button.text = _order.get("caption", "Заказ гильдии · без заказа")
+	_order_button.tooltip_text = _order.get("risk", "Условия заказа и награда за него")
+	_order_button.disabled = _depart.disabled
+	if _order_button.visible and not _order_button.disabled:
+		order.append(_order_button)
 	if _remember.visible and not _remember.disabled:
 		order.append(_remember)
 	_background.disabled = _depart.disabled or not _background.visible
@@ -712,6 +751,64 @@ func _preset_closed() -> void:
 		_focus_selection()
 
 
+func _open_orders() -> void:
+	if _order_button.disabled or not _order_button.visible or _refresh_before("orders"):
+		return
+	var route: Dictionary = _routes[_selected]
+	var index := _goal_index(route)
+	_query_orders(route.key if index < 0 else route.loot[index].goal_key, {})
+
+
+func _query_orders(key: String, command: Dictionary) -> void:
+	_order_key = key
+	_order_command = command
+	_pending = true
+	_refresh()
+	party_requested.emit({"op":"orders", "key":key, "slots":_party.slots.duplicate(),
+		"repeat":command.get("repeat", false), "away":command.get("away", false)})
+
+
+func receive_orders(view: Dictionary) -> void:
+	var command := _order_command
+	_order_command = {}
+	_pending = false
+	_refresh()
+	if view.get("key") != _order_key or _stale or not view.get("orders") is Array:
+		show_error("Условия изменились. Проверьте заказ ещё раз.")
+		return
+	if command.is_empty():
+		$Page.hide()
+		_orders.open(view.orders, _company.heroes, _routes[_selected])
+		return
+	for row in view.orders:
+		if row.id == _order.get("id") and row.protected_hero_id == _order.protected_hero_id:
+			if not row.allowed or row.key.is_empty() or row.risk != _order.risk or row.alloy != _order.alloy or row.plan != _order.plan:
+				break
+			command.order_key = row.key
+			_pending = true
+			_refresh()
+			party_requested.emit(command)
+			return
+	show_error("Заказ изменился. Выберите его заново или снимите.")
+
+
+func _pick_order(row: Dictionary) -> void:
+	_order = row
+	_order_slots = _party.slots.duplicate()
+	_order_route = selection()
+	_close_orders()
+	_status(row.get("risk", "Без заказа"))
+	if not _depart.disabled:
+		_depart.grab_focus()
+
+
+func _close_orders() -> void:
+	_orders.hide()
+	$Page.show()
+	_refresh()
+	_order_button.grab_focus()
+
+
 func _mode(id: int) -> void:
 	if not _modes.visible or _modes.disabled or _repeat.visible or not is_visible_in_tree():
 		return
@@ -730,7 +827,7 @@ func _mode(id: int) -> void:
 	var group := _party.member_names()
 	var allowed := _can_depart()
 	$Page.hide()
-	_repeat.open(route, group, _goal_index(route), allowed, _set_target.get("stop", true))
+	_repeat.open(route, group, _goal_index(route), allowed, _set_target.get("stop", true), _order)
 
 
 func _dismiss_repeat() -> void:
@@ -782,7 +879,10 @@ func _confirm(background := false, repeating := false, away := false) -> void:
 		if repeating:
 			command["repeat"] = true
 			command.away = away
-		party_requested.emit(command)
+		if not _order.is_empty():
+			_query_orders(key, command)
+		else:
+			party_requested.emit(command)
 	else:
 		depart_requested.emit(key)
 
@@ -797,6 +897,11 @@ func _close() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
+		return
+	if _orders.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_close_orders()
 		return
 	if _preset.visible:
 		if event.is_action_pressed(&"ui_cancel"):
@@ -855,6 +960,8 @@ func _input(event: InputEvent) -> void:
 		KEY_ENTER, KEY_KP_ENTER:
 			if owner_control == _back:
 				_close()
+			elif owner_control == _order_button:
+				_open_orders()
 			elif owner_control == _remember:
 				_edit_plan()
 			elif owner_control == %Company:

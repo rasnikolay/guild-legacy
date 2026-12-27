@@ -56,11 +56,13 @@ func _place(node: Control, rect: Rect2) -> void:
 	node.size = rect.size
 
 
-func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true) -> void:
+func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true, order := {}) -> void:
 	_sent = false
 	_away.set_pressed_no_signal(false)
 	_caption(false)
 	var reason: String = route.repeat_reason
+	if order.get("id") == "blueprint":
+		reason = "За чертежом можно идти только один раз. Снимите заказ для повтора."
 	if reason.is_empty() and not allowed:
 		reason = route.get("locked_reason", "")
 		if reason.is_empty():
@@ -76,6 +78,8 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 		"Цель   " + target,
 		("Остановка при поражении или получении цели." if goal >= 0 and stop_on_goal else "Остановка при поражении. Находка не завершает повтор.") + " Повтор можно отключить во дворе.",
 	])
+	if not order.is_empty():
+		lines.insert(1, order.caption + " · " + order.risk)
 	if not reason.is_empty():
 		lines.insert(1, "Недоступно · " + reason)
 	_details.text = "\n\n".join(lines)

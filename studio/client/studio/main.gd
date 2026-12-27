@@ -280,6 +280,9 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if op == "orders" and page == "map":
+		$Map.receive_orders(answer.get("view", {}) if destination == "orders" else {})
+		return
 	if destination == "map" and op in ["preset_open", "preset_save", "preset_depart"]:
 		answer.view.open_preset = true
 		if op == "preset_depart":
