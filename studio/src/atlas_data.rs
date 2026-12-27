@@ -281,10 +281,19 @@ impl Offer {
 /// Выбор источника не отправляет героя. Учитываем только доступные варианты.
 /// Если нужен металл, не считаем условную выручку гарантированной наградой.
 pub fn source(wins: &Wins, missing: Amount, training_busy: bool) -> Option<Route> {
+    source_from(wins, missing, training_busy, VARIANTS)
+}
+
+pub fn source_from(
+    wins: &Wins,
+    missing: Amount,
+    training_busy: bool,
+    variants: impl IntoIterator<Item = Variant>,
+) -> Option<Route> {
     if missing == Amount::default() {
         return None;
     }
-    VARIANTS
+    variants
         .into_iter()
         .filter_map(|v| {
             let offer = Offer::new("source", wins, v, false, training_busy).ok()?;

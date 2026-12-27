@@ -2,8 +2,11 @@
 use super::{Page, STALE, Session};
 use guild_systems::{
     campaign::{Command, FOUNDER, State},
+    drops::atlas_data,
+    grants::CURRENT,
     loadouts::skills::{Action, Branch, Passive, Plan, Secondary, Selection},
     stats::stats,
+    treasury::FIRST_WIN_METAL,
 };
 use serde_json::{Value, json};
 
@@ -76,20 +79,50 @@ impl Session {
             };
             let cost = plan.cost();
             let missing = plan.missing();
+            let source_pair = atlas_data::source_from(
+                &state.trails.history.wins,
+                missing,
+                state
+                    .trails
+                    .history
+                    .started
+                    .is_some_and(|key| (key.route, key.difficulty) == (0, 0)),
+                atlas_data::VARIANTS
+                    .into_iter()
+                    .filter(|v| CURRENT.latest(v.route, v.difficulty).is_some()),
+            );
             let source = match action {
                 Action::Training | Action::GuildDrill => {
-                    "Карта → победа в вылазке. Металл также даёт разбор в сумке."
+                    "Победа в вылазке. Металл +1 за разбор подходящей вещи."
                 }
                 Action::Branch(_) => {
                     "Выберите соответствующий приём и завершайте встречи с полезными применениями."
                 }
                 _ => "Развитие → Тренировка",
             };
+            let mut source = source.to_owned();
+            if let Some((route, difficulty)) = source_pair
+                && let Some(v) = atlas_data::get(route, difficulty)
+                && let Some(reward) = CURRENT
+                    .latest(route, difficulty)
+                    .and_then(|key| CURRENT.reward(key))
+            {
+                source = format!(
+                    "{} · {} золота. Металл +1 за разбор подходящей вещи.",
+                    v.title, reward.gold
+                );
+                if state.treasury.wins() == 0 {
+                    source.push_str(&format!(
+                        " За первую победу дополнительно +{FIRST_WIN_METAL} металла один раз."
+                    ));
+                }
+            }
             actions.push(
                 json!({"id":id,"title":title,"key":key,"selected":plan.selected(),
                 "condition":condition,"effect":effect,"reason":plan.reason().unwrap_or(""),
                 "gold":cost.gold,"metal":cost.metal,"missing_gold":missing.gold,
-                "missing_metal":missing.metal,"source":source}),
+                "missing_metal":missing.metal,"source":source,
+                "source_route":source_pair.map(|p|p.0),"source_difficulty":source_pair.map(|p|p.1)}),
             );
         }
         let selected = |action| {
