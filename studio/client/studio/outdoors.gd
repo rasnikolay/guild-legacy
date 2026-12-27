@@ -47,6 +47,7 @@ func present_home(snapshot: Dictionary, reset := false) -> void:
 	var roster: Array = yard.get("heroes", [])
 	_has_roster = not roster.is_empty()
 	$Residents.present(roster, reset, seconds)
+	$Yard.workshop = yard.get("workshop", false) == true
 	$Yard.infirmary = yard.get("infirmary", false) == true
 	$Yard.configure(snapshot.get("forge", false), yard.get("training", false),
 			yard.get("guild_drill", false))

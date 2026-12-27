@@ -11,6 +11,15 @@ const ORIGIN := Vector2(922, 198)
 const IRON := Color("#20242b")
 const EMBER := Color("#ff9a42")
 const ANVIL := Vector2(88, 136)
+const STATION := preload("res://places/a/bench.svg")
+const DRAWINGS := [preload("res://r02/insignia/plan_escort.svg"),
+		preload("res://r02/insignia/plan_mining.svg")]
+var workshop := false:
+	set(value):
+		if workshop != value:
+			workshop = value
+			queue_redraw()
+
 var infirmary := false:
 	set(value):
 		if infirmary != value:
@@ -69,6 +78,8 @@ func _draw() -> void:
 		_bellows(shade)
 	else:
 		draw_texture_rect(SHUTTER, Rect2(114, 94, 72, 58), false, shade)
+	if workshop:
+		_finishing_bench(shade, day)
 	_banner(shade)
 	draw_set_transform(Vector2.ZERO)
 	if _forge:
@@ -225,3 +236,27 @@ func _bellows(shade: Color) -> void:
 	draw_line(mouth, foot, Color("#af7753") * shade, 3, true)
 	draw_circle(mouth, 3, IRON)
 	draw_texture_rect(GLOW, Rect2(123, 101, 62, 56), false, Color(EMBER, pump * 0.62))
+
+
+func _finishing_bench(shade: Color, day: float) -> void:
+	# Two sealed drawings stay pinned. Only the flywheel and its rod move.
+	draw_texture_rect(STATION, Rect2(212, 125, 56, 70), false, shade)
+	for index in 2:
+		var paper := Rect2(218 + 22 * index, 131, 21, 21)
+		draw_texture_rect(DRAWINGS[index], paper, false, shade)
+	var hub := Vector2(247, 171)
+	var phase := _time * TAU / 2.4
+	var edge := Vector2.from_angle(phase)
+	var bolt := hub + edge * 8
+	draw_circle(hub, 16, IRON)
+	draw_arc(hub, 13, 0, TAU, 28, Color("#b38a58") * shade, 4, true)
+	for spoke in 3:
+		var arm := edge.rotated(PI / 3 * spoke) * 12
+		draw_line(hub - arm, hub + arm, Color("#a7794f") * shade, 2, true)
+	draw_circle(hub, 4, IRON)
+	var slide := Vector2(219 + 3 * edge.x, 170)
+	draw_line(slide, bolt, IRON, 5, true)
+	draw_line(slide, bolt, Color("#bbc6b8") * shade, 2, true)
+	draw_circle(bolt, 2.8, EMBER)
+	var lamp := Color(EMBER, (1.0 - day) * (0.54 + 0.06 * sin(phase)))
+	draw_texture_rect(GLOW, Rect2(214, 118, 52, 48), false, lamp)
