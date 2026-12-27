@@ -302,7 +302,13 @@ func message(text: String, failure := false) -> void:
 	_info.add_theme_color_override(&"font_color", Color("ffc5aa") if failure else MUTED)
 
 
-func present(data: Dictionary, muted: bool) -> void:
+func refresh_live(data: Dictionary, muted: bool) -> void:
+	if not heroes.get_popup().visible:
+		heroes.present(data)
+	present(data, muted, false)
+
+
+func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	_mute.set_pressed_no_signal(muted)
 	_guild.text = "«%s»" % data.guild
 	_hero.text = "%s     ·     Уровень %s" % [data.founder,data.level]
@@ -333,6 +339,7 @@ func present(data: Dictionary, muted: bool) -> void:
 	_buttons.gear.tooltip_text="Сравнить вещи и открыть кузницу" if data.forge else "Кузница откроется после первой победы"
 	set_busy(false)
 	var focus: Button = _buttons.get(_focus_name,_buttons.begin)
-	if is_visible_in_tree():
+	if focus_entry and is_visible_in_tree():
 		(focus if focus.visible else _buttons.begin).grab_focus()
-	message("")
+	if focus_entry:
+		message("")

@@ -24,6 +24,8 @@ const RouteCard := preload("res://r02/map/card.tscn")
 
 @onready var _rates: Array[OptionButton] = [$Page/Tempo/New, $Page/Tempo/Cleared]
 
+var _background := Button.new()
+var _live := false
 var _goal := {}
 var _nav := Navigator.new()
 var _party := Party.new()
@@ -61,6 +63,14 @@ func _ready() -> void:
 	_nav.hide()
 	_style(_back, false)
 	_style(_depart, true)
+	$Page.add_child(_background)
+	_background.position = Vector2(1088, 628)
+	_background.size = Vector2(152, 58)
+	_background.text = "В фон ×2"
+	_background.tooltip_text = "Начать поход и вернуться во двор. Наблюдение можно открыть в любой момент."
+	_background.pressed.connect(_confirm.bind(true))
+	_style(_background, false)
+	_background.hide()
 	_style(%LootBack, false)
 	_style(%ChooseGoal, false)
 	_sheet.goal_changed.connect(_mark_goal)
@@ -136,6 +146,7 @@ func present(view: Dictionary) -> void:
 	_pending = false
 	_closing = false
 	_active = -1
+	_live = view.has("runs")
 	_message = view.get("message", "")
 	_routes = view.get("routes", []).duplicate(true)
 	var choice := 0
@@ -314,7 +325,14 @@ func _refresh() -> void:
 	_loot.disabled = blocked or _routes.is_empty() or _routes[_selected].get("loot", []).is_empty()
 	_loot.mouse_default_cursor_shape = CURSOR_ARROW if _loot.disabled else CURSOR_POINTING_HAND
 	_depart.text = "Продолжить" if _active == _selected else "Отправиться"
+	_background.visible = _live and _active < 0
+	_depart.position.x = 874 if _background.visible else 976
+	_depart.size.x = 202 if _background.visible else 264
+	_notice.size.x = 370 if _background.visible else 468
+	if _background.visible and not _routes.is_empty():
+		_depart.text = "Наблюдать ×%d" % int(_routes[_selected].start_speed)
 	_depart.disabled = not _can_depart()
+	_background.disabled = _depart.disabled or not _background.visible
 	_depart.mouse_default_cursor_shape = CURSOR_ARROW if _depart.disabled else CURSOR_POINTING_HAND
 	_back.disabled = _closing or _sheet.visible
 	order.append_array(_nav.controls(blocked))
@@ -329,6 +347,8 @@ func _refresh() -> void:
 			order.append(button)
 	if not _depart.disabled:
 		order.append(_depart)
+	if not _background.disabled:
+		order.append(_background)
 	if not _back.disabled:
 		order.append(_back)
 	for i in order.size():
@@ -364,8 +384,8 @@ func _pick(index: int) -> void:
 		_focus_selection()
 
 
-func _confirm() -> void:
-	if not is_visible_in_tree() or not _can_depart():
+func _confirm(background := false) -> void:
+	if not is_visible_in_tree() or not _can_depart() or (background and _background.disabled):
 		return
 	var route: Dictionary = _routes[_selected]
 	var index := _goal_index(route)
@@ -373,7 +393,10 @@ func _confirm() -> void:
 	_pending = true
 	_refresh()
 	if %Company.visible and _active < 0 and _party.slots.size() == 5:
-		party_requested.emit({"op":"depart", "key":key, "slots":_party.slots.duplicate()})
+		var command := {"op":"depart", "key":key, "slots":_party.slots.duplicate()}
+		if background:
+			command.background = true
+		party_requested.emit(command)
 	else:
 		depart_requested.emit(key)
 
@@ -438,6 +461,8 @@ func _input(event: InputEvent) -> void:
 				_open_party()
 			elif owner_control == _loot:
 				_open_loot()
+			elif owner_control == _background:
+				_confirm(true)
 			elif owner_control == _depart:
 				_confirm()
 			elif owner_control in _cards:

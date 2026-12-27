@@ -36,6 +36,8 @@ var _message: String
 var _speed := 1
 var _resume := 1
 var _run_id := ""
+var _cycle := 0
+var live := false
 var _saving := false
 var _entry_rate := -1
 var _entry_paused := false
@@ -63,7 +65,14 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 		_fail(str(view.get("error", INVALID_VIEW)))
 		return
 	# При подключении к начатой встрече Field.start восстановит замахи из windups.
-	var crossing := _phase == Phase.WAITING and room == _room + 1 and int(view.tick) == 0
+	var run: Dictionary = view.get("run", {})
+	var same := _run_id == str(run.get("id", "")) and _cycle == int(run.get("cycle", 0))
+	var crossing := same and _phase == Phase.WAITING and room == _room + 1 and int(view.tick) == 0
+	if not same and _phase != Phase.OFF:
+		clear_entry_speed()
+		if _field.has_method(&"stop"):
+			_field.stop()
+	_cycle = int(run.get("cycle", 0))
 	_bridge = bridge
 	_phase = Phase.CROSSING if crossing else Phase.ACTIVE
 	_room = room
@@ -72,7 +81,6 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	_view = view
 	_location = "%s  ·  %d / 3" % [view.get("location", "Каменные своды"), room]
 	_message = ""
-	var run: Dictionary = view.get("run", {})
 	_run_id = run.get("id", "")
 	if int(run.get("difficulty", 0)) > 0:
 		_location += " · Укрепление"
@@ -105,6 +113,9 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 
 
 func stop() -> void:
+	if _field.has_method(&"stop"):
+		_field.stop()
+	_cycle = 0
 	_phase = Phase.OFF
 	_bridge = null
 	_room = 0
@@ -127,7 +138,7 @@ func _sync_activity() -> void:
 	mouse_behavior_recursive = MOUSE_BEHAVIOR_INHERITED if active or between_rooms() else MOUSE_BEHAVIOR_DISABLED
 	focus_behavior_recursive = FOCUS_BEHAVIOR_INHERITED if active else FOCUS_BEHAVIOR_DISABLED
 	set_process_input(active)
-	set_physics_process(visible_fight and not _saving and (_phase == Phase.SETTLING or (active and _speed != 0)))
+	set_physics_process(visible_fight and not _saving and (_phase == Phase.SETTLING or (active and _speed != 0 and (not live or _phase == Phase.CROSSING))))
 	_back.disabled = not active
 	_mute.disabled = not active
 	_sound.set_muted(not visible_fight or _mute.button_pressed)
@@ -138,7 +149,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	if _phase == Phase.CROSSING:
 		_advance_crossing()
-	elif _phase == Phase.ACTIVE and _speed != 0:
+	elif not live and _phase == Phase.ACTIVE and _speed != 0:
 		_pulse(_speed)
 	elif _phase == Phase.SETTLING:
 		# Доигрываем только анимацию. Последний снимок Rust остаётся неизменным.
@@ -186,7 +197,23 @@ func _pulse(rate: int) -> void:
 	if json.parse(raw) != OK or not json.data is Dictionary:
 		_fail(INVALID_VIEW)
 		return
-	var view: Dictionary = json.data
+	_apply_frame(json.data, rate)
+
+
+func accepts_pulse() -> bool:
+	return _phase == Phase.ACTIVE and not _saving and is_visible_in_tree()
+
+
+func apply_live(view: Dictionary) -> void:
+	var run: Dictionary = view.get("run", {})
+	if run.get("id") != _run_id or int(run.get("cycle", -1)) != _cycle or int(run.get("room", -1)) != _room:
+		_fail(INVALID_VIEW)
+		return
+	if _speed != 0 or view.get("finished", false):
+		_apply_frame(view, _speed)
+
+
+func _apply_frame(view: Dictionary, rate: int) -> void:
 	if not _valid_view(view, _view.targets):
 		_fail(str(view.get("error", INVALID_VIEW)))
 		return

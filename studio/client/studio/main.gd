@@ -12,6 +12,8 @@ var _bridge: Object
 var _ticket := ""
 var _desired_run: Dictionary = {}
 var _quit_after_save := false
+var _after_settle := {}
+var _live_dirty := false
 var _leaving := ""
 var _forge_from_bag := false
 var _bag_from_gear := false
@@ -92,6 +94,48 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _physics_process(_delta: float) -> void:
+	if _closing or _quit_after_save or not pending.is_empty() or page in ["saves", "blocked"]:
+		return
+	if snapshot.get("runs", []).is_empty() or (page == "fight" and not $Fight.accepts_pulse()):
+		return
+	var frame := JSON.new()
+	var raw: String = _bridge.pulse(1)
+	if frame.parse(raw) != OK or not frame.data is Dictionary or frame.data.has("error"):
+		_blocked("Не удалось обновить походы.")
+		return
+	_live_dirty = true
+	if frame.data.get("settle", false):
+		_send({"op":"settle"})
+	if page == "fight":
+		$Fight.apply_live(frame.data)
+
+
+func _settled(answer: Dictionary) -> void:
+	if answer.get("page") != "run_ack" or not answer.get("home") is Dictionary:
+		_blocked(answer.get("error", "Не удалось сохранить итог зала."))
+		return
+	snapshot = answer.home
+	_live_dirty = not snapshot.get("runs", []).is_empty()
+	if page == "home":
+		_present_home(snapshot, false)
+		$Home.refresh_live(snapshot, muted)
+	elif page == "fight":
+		$Fight.balance = {"gold":snapshot.gold, "metal":snapshot.metal}
+	var queued := _after_settle
+	_after_settle = {}
+	if not _desired_run.is_empty():
+		_save_run(_desired_run)
+	elif not queued.is_empty():
+		_send(queued)
+	elif _quit_after_save:
+		_quit()
+	elif not _leaving.is_empty():
+		var destination := _leaving
+		_leaving = ""
+		_navigate(destination)
+
+
 func _process(delta: float) -> void:
 	if _closing:
 		return
@@ -105,7 +149,7 @@ func _process(delta: float) -> void:
 		return
 	if _covering and _fade.is_running():
 		return
-	if _busy_since > 0 and Time.get_ticks_msec()-_busy_since > 380 and page=="home":
+	if _busy_since > 0 and Time.get_ticks_msec()-_busy_since > 380 and page=="home" and pending != "settle":
 		$Home.message("Открываем…" if pending != "init" else "Читаем сохранение…")
 		_busy_since=0
 	var raw: String = _bridge.poll()
@@ -129,7 +173,12 @@ func _process(delta: float) -> void:
 	else:
 		_quit_after_save = false
 		last_error=answer.get("error","Не удалось выполнить действие.")
-	if op == "home" and not ok and page == "fight":
+	if op == "settle":
+		_settled(answer)
+		return
+	if op == "home" and ok:
+		_live_dirty = false
+	if op == "home" and not ok and (page == "fight" or _live_dirty):
 		# Не отправлять home повторно из обработчика ошибки боя.
 		_blocked(last_error)
 		return
@@ -192,6 +241,11 @@ func _process(delta: float) -> void:
 
 
 func _send(request: Dictionary) -> void:
+	if pending == "settle" and _after_settle.is_empty():
+		_after_settle = request.duplicate(true)
+		if page == "home":
+			$Home.set_busy(true)
+		return
 	if not pending.is_empty() or _closing:
 		return
 	if _bridge==null or not _bridge.submit(JSON.stringify(request)):
@@ -203,7 +257,7 @@ func _send(request: Dictionary) -> void:
 	_busy_since=Time.get_ticks_msec()
 	if pending in ["gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","open","create","confirm_copy"]:
 		_cover()
-	if page=="home":
+	if page=="home" and pending != "settle":
 		$Home.set_busy(true)
 
 
@@ -217,6 +271,10 @@ func _navigate(op: String) -> void:
 	if op=="bag" and page in ["home", "receipt"]:
 		_bag_from_gear = false
 		$Bag.begin(page == "receipt", false)
+	if op=="saves" and _live_dirty:
+		_leaving = "saves"
+		_send({"op":"home"})
+		return
 	if op=="trial":
 		_trial_from_gear=false
 	_send({"op":op})
@@ -254,7 +312,7 @@ func _goal_text() -> String:
 
 
 func _pick_for_forge() -> void:
-	if not pending.is_empty():
+	if not pending.is_empty() and pending != "settle":
 		return
 	_picking_item = true
 	if _forge_from_bag:
@@ -310,6 +368,12 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	if reset:
+		_live_dirty = false
+		_after_settle = {}
+		_desired_run = {}
+		_skill_goal = {}
+		_skill_return = ""
 	page=next
 	if former == "map" and next != "map":
 		$Map.discard()
@@ -376,7 +440,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		"fight":
 			_ticket=answer.key
 			$Fight.balance = {"gold": snapshot.gold, "metal": snapshot.metal}
-			$Fight.start(_bridge,int(snapshot.room),answer.view,snapshot.equipment,muted)
+			$Fight.live = snapshot.has("runs")
+			var room := int(answer.view.get("run", {}).get("room", snapshot.room))
+			$Fight.start(_bridge,room,answer.view,snapshot.equipment,muted)
 		_:
 			_screens[next].present(answer.view)
 
@@ -421,6 +487,8 @@ func _blocked(text: String) -> void:
 	last_error=text
 	pending=""
 	_leaving=""
+	_desired_run = {}
+	_after_settle = {}
 	$Fight.stop()
 	for screen in _screens.values():
 		screen.visible=screen==$Home
@@ -446,8 +514,13 @@ func _quit() -> void:
 			$Fight.stop()
 			_send({"op":"home"})
 			return
-	if pending in ["set_tempo", "set_run_tempo", "finish", "begin", "depart", "home"]:
+	if not pending.is_empty():
 		_quit_after_save = true
+		return
+	if _live_dirty and page not in ["saves", "blocked"]:
+		_quit_after_save = true
+		_leaving = ""
+		_send({"op":"home"})
 		return
 	_closing=true
 	$Fight.stop()
