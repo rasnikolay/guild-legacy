@@ -94,6 +94,13 @@ fn sharpen(s: &State, id: Option<ItemId>) -> Option<Value> {
     )
 }
 
+fn pair_sharpen(balance: Amount) -> Value {
+    let cost = forge::first_pair_cost();
+    json!({"gold":cost.gold,"metal":cost.metal,
+        "missing_gold":cost.gold.saturating_sub(balance.gold),
+        "missing_metal":cost.metal.saturating_sub(balance.metal)})
+}
+
 fn details(s: &State, t: &Target) -> Value {
     let set = s
         .loadouts
@@ -167,7 +174,10 @@ fn details(s: &State, t: &Target) -> Value {
     } else {
         None
     };
+    let pair =
+        (t.key.route == atlas_data::CROSSFIRE.route).then(|| pair_sharpen(s.treasury.balance()));
     json!({"hero_id":t.hero.get().to_string(),"hero":name(Some(t.hero)),"preset":t.preset as usize,
+        "pair_sharpen":pair,
         "quality":quality,"sharpen":alternative,"value":t.spec.base,
         "set_name":set.map_or("",|set|&set.name),"slot":t.spec.def.slot() as usize,"id":number(t.found),
         "previous_id":number(t.previous),"previous":t.previous.and_then(|id|s.inventory.item(id)).map(label).unwrap_or_default(),
@@ -321,6 +331,14 @@ pub fn replace(s: &State, prefix: &str, t: &Target, key: &str) -> Result<Command
 mod tests {
     use super::*;
     use guild_systems::campaign::FOUNDER;
+    #[test]
+    fn две_первые_заточки_должны_показать_нехватку_двух_единиц_металла() {
+        assert_eq!(
+            pair_sharpen(Amount { gold: 16, metal: 2 }),
+            json!({"gold":6,"metal":4,"missing_gold":0,"missing_metal":2})
+        );
+    }
+
     fn state() -> State {
         State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap()
     }

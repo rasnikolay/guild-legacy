@@ -14,6 +14,14 @@ const PRICES: [Cost; MAX_LEVEL as usize] = [
 ];
 const SALVAGE_METAL: u64 = 1;
 
+/// Сравнение для двух разных вещей без заточки. Не резервирует казну.
+pub fn first_pair_cost() -> Cost {
+    Cost {
+        gold: 2 * PRICES[0].gold,
+        metal: 2 * PRICES[0].metal,
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
     Sharpen,
