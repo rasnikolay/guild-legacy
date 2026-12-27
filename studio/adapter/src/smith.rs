@@ -1,4 +1,5 @@
 //! Просмотр кузницы для обеих вкладок. Подтверждение и срок жизни ключа ведёт сеанс.
+pub mod workshop;
 use crate::gear::item_title;
 use guild_systems::{
     campaign::{FOUNDER, State},
@@ -47,7 +48,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         (Quality::Blue, true) => "Синие",
     };
     let mut property = format!("{} +{}", parameter(item), item.value());
-    match issued.spec.property {
+    match item.effective_property() {
         Some(Property::Group(n)) => property.push_str(&format!(
             "\n+{n} к урону, пока в бою хотя бы два противника."
         )),
@@ -58,7 +59,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
     }
 
     let person = roster.hero(owner).ok()?;
-    let locked = !s.trails.company.runs.is_empty() && s.locks().ok()?.busy().items.contains(&id);
+    let locked = s.locks().ok()?.busy().items.contains(&id);
     let reason_busy = if locked {
         "Вещь используется в походе."
     } else {
@@ -92,6 +93,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         "quality": quality,
         "color": crate::gear::color(issued.spec.quality),
         "property": property,
+        "effective_trait": workshop::trait_key(item),
         "sharpen": offer(Action::Sharpen),
         "specializations":crate::company::specialties::view(s,hero,prefix).unwrap_or_else(||json!([])),
         "salvage": offer(Action::Salvage),
