@@ -1,6 +1,10 @@
 extends Node2D
 
 # Fixed to the clipped 1280 × 540 field, outside the formation.
+const VAULT := preload("res://r02/landscapes/vault.svg")
+const THICKET := preload("res://r02/landscapes/thicket.svg")
+const TENDRIL := preload("res://r02/landscapes/tendril.svg")
+const HALO := preload("res://features/room_details/light.svg")
 const DARK := Color("#101d28")
 const BRONZE := Color("#b17a50")
 const RIM := Color("#efd092")
@@ -14,24 +18,31 @@ var _light := 0.0
 func place(scene_id: int, reinforced: bool) -> void:
 	_scene = scene_id
 	_hard = reinforced
-	visible = scene_id >= 3 or reinforced
+	visible = scene_id != 1 or reinforced
+	queue_redraw()
 
 
 func seek(seconds: float, light: float, passage: float) -> void:
-	_time = seconds
+	# Limit ambient work to 30 Hz, preserve smooth camera fades.
+	var sample_time := floorf(seconds * 30.0) / 30.0
+	if _time == sample_time and _opacity == 1.0 - passage and _light == light:
+		return
+	_time = sample_time
 	_light = light
 	_opacity = 1.0 - passage
 	queue_redraw()
 
 
 func _draw() -> void:
-	if _scene >= 3 and _opacity > 0.0:
+	if _scene != 1 and _opacity > 0.0:
 		for side in 2:
 			var anchor := Vector2(0 if side == 0 else 1280, 0)
 			var direction := Vector2(1 if side == 0 else -1, 1)
 			draw_set_transform(anchor, 0.0, direction)
 			var t := _time + 2.2 * side
 			match _scene:
+				0: _vault(t, side)
+				2: _thicket(t, side)
 				3: _mooring(t)
 				4: _pulley(t)
 				5: _grass(t)
@@ -93,3 +104,64 @@ func _standard() -> void:
 		draw_polyline(PackedVector2Array([Vector2(-12, y), Vector2(0, y - 7), Vector2(12, y)]),
 				Color("#ffa566"), 5.0, true)
 	draw_set_transform(Vector2.ZERO)
+
+
+func _vault(t: float, side: int) -> void:
+	var fire := 0.5 + 0.3 * sin(4.0 * t) + 0.2 * sin(7.7 * t)
+	var shade := Color("#a5c9d9").lerp(Color("#ffcc8f"), _light * 0.5)
+	draw_texture(VAULT, Vector2(0, 80), Color(shade, _opacity))
+	# Lantern pivots under the top bracket. Glass and light share one centre.
+	var hook := Vector2(91, 106)
+	var pivot := hook
+	var axis := Vector2.DOWN.rotated(0.083 * sin(1.7 * t))
+	var links := 11 if side == 0 else 17
+	for i in links:
+		var end := pivot + axis * 8
+		draw_line(pivot, end, Color(DARK, _opacity), 5, true)
+		draw_arc(end, 2.8 if i % 2 == 0 else 1.4, 0, TAU, 8, Color(BRONZE, _opacity), 1.5)
+		pivot = end
+	var center := pivot + Vector2(0, 21)
+	var glow := Color("#ffad55") if side == 0 else Color("#81dfd9")
+	draw_texture_rect(HALO, Rect2(center - Vector2(84, 99), Vector2(168, 198)), false,
+			Color(glow, _opacity * (0.39 + 0.31 * fire)))
+	var cage := PackedVector2Array([pivot, center + Vector2(16, -9), center + Vector2(11, 14),
+			center + Vector2(0, 23), center + Vector2(-11, 14), center + Vector2(-16, -9), pivot])
+	draw_colored_polygon(cage.slice(0, 6), Color(DARK, _opacity))
+	draw_polyline(cage, Color(BRONZE, _opacity), 3, true)
+	for x in range(-1, 2):
+		var pane := center + Vector2(x * 7, 0)
+		draw_line(pane - Vector2(x, 8), pane + Vector2(0, 10),
+				Color(glow.lightened(fire * 0.5), _opacity), 5, true)
+	var drop := fposmod(t * 0.47, 1.0)
+	var pool := Vector2(47, 495)
+	if drop < 0.57:
+		var at := Vector2(47, 166 + 329 * pow(drop / 0.57, 2))
+		draw_line(at, at + Vector2(0, 8), Color(0.69, 0.93, 1.0, _opacity), 2)
+	else:
+		var age := (drop - 0.57) / 0.43
+		draw_set_transform_matrix(_side_transform(side, pool, 0.0, Vector2(1, 0.34)))
+		draw_arc(Vector2.ZERO, 3 + age * 23, 0, TAU, 20, Color(0.61, 0.89, 0.95,
+				(1.0 - age) * _opacity), 1.6, true)
+
+
+func _side_transform(side: int, origin: Vector2, angle: float, size: Vector2) -> Transform2D:
+	var mirror := Transform2D.IDENTITY
+	if side == 1:
+		mirror = Transform2D(Vector2.LEFT, Vector2.DOWN, Vector2(1280, 0))
+	return mirror * Transform2D(angle, size, 0.0, origin)
+
+
+func _thicket(t: float, side: int) -> void:
+	var shade := Color("#fffbd7").lerp(Color("#77a7ca"), _light * 0.5)
+	draw_texture(THICKET, Vector2(0, 80), Color(shade, _opacity))
+	for i in 3:
+		var point := Vector2(39 + i * 18, 467 + i * 17)
+		var pulse := 0.5 + 0.5 * sin(t * 1.55 - i * 0.81)
+		draw_texture_rect(HALO, Rect2(point - Vector2(49, 39), Vector2(98, 78)), false,
+				Color(0.36, 1.0, 0.85, _opacity * (0.19 + 0.25 * pulse + 0.15 * _light)))
+	for i in 3:
+		var branch := Vector2(51 + 42 * i, 86 + 9 * i)
+		var scale_factor := 1.28 - 0.21 * i
+		var sway := sin(1.24 * t - i) * 0.13 + 0.04 * sin(3.13 * t)
+		draw_set_transform_matrix(_side_transform(side, branch, sway, Vector2.ONE * scale_factor))
+		draw_texture(TENDRIL, Vector2(-16, 0), Color(shade, _opacity))

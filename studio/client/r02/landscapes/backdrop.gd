@@ -43,10 +43,13 @@ func set_room(route_id: int, room: int) -> void:
 func set_time(seconds: float, crossing: bool, passage_opacity: float) -> void:
 	if _detail.visible:
 		_detail.seek(seconds, crossing, passage_opacity)
-	_seconds = seconds
-	_crossing = crossing
 	_surface.set_shader_parameter(&"seconds", seconds)
 	_surface.set_shader_parameter(&"passage", passage_opacity)
+	var sample_time := floorf(seconds * 30.0) / 30.0
+	if _detail.visible or (_seconds == sample_time and crossing == _crossing):
+		return
+	_seconds = sample_time
+	_crossing = crossing
 	queue_redraw()
 
 

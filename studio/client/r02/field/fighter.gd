@@ -149,14 +149,20 @@ func warn(targeted: bool) -> void:
 		queue_redraw()
 
 
-func illuminate(light: float) -> void:
+func illuminate(light: float, scene_id := 1) -> void:
 	if _light == light:
 		return
 	_light = light
 	var evening := 1.0 - absf(light - 1.0)
 	var night := maxf(0.0, light - 1.0)
 	var tone := Color(0.96, 1.05, 1.12).lerp(Color(1.09, 0.89, 0.78), evening)
-	_model.modulate = tone.lerp(Color(0.77, 0.91, 1.19), night)
+	var moon := Color(0.77, 0.91, 1.19)
+	if scene_id == 0:
+		tone = Color(0.89, 1.05, 1.13).lerp(Color(1.07, 0.99, 0.87), evening)
+		moon = Color(1.12, 0.90, 0.76)
+	elif scene_id == 2:
+		tone = Color(0.95, 1.09, 0.96).lerp(Color(0.83, 1.06, 1.12), evening)
+	_model.modulate = tone.lerp(moon, night)
 	_shadow = Vector2(0.44 + 0.51 * evening - 0.94 * night, 0.25 + 0.13 * evening)
 	queue_redraw()
 

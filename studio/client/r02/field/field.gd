@@ -257,9 +257,8 @@ func _scenery(tick: int, passage_opacity := 0.0) -> void:
 		# Keep the rear rank clear of the lower ledge while the camera eases.
 		_edge.modulate.a = 1.0 - (1.0 if _hero.slot >= 0 else 0.76) * passage_opacity
 		_edge.set_time(seconds, light, 0.42 + 0.22 * sin(seconds * 0.8))
-	if _route_id == 1 or _route_id >= 3:
-		for figure: Fighter in _actors.get_children():
-			figure.illuminate(light)
+	for figure: Fighter in _actors.get_children():
+		figure.illuminate(light, _route_id)
 	if _route_id != 0:
 		_backdrop.set_time(seconds, not _arrival.is_empty(), passage_opacity)
 		return

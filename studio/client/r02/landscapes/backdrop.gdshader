@@ -95,7 +95,14 @@ void fragment() {
 			paint *= 0.85 + 0.24 * cloud;
 			fog *= 0.68 + side;
 		}
-	} else if (!grove) {
+	} else if (grove) {
+		// Moving shade follows the canopy across the seam. Use the existing noise.
+		float shade = smoothstep(0.42, 0.76, 0.64 * cloud + 0.36 * wisp);
+		paint *= 1.0 - shade * (0.05 + 0.19 * side);
+		float moss = bell((p.y - 488.0) / 88.0) * side * (1.0 - passage);
+		paint += vec3(0.12, 0.86, 0.68) * moss * (0.05 + 0.17 * dusk + 0.06 * shade);
+		sun *= 1.36 - 0.64 * shade;
+	} else {
 		tint = mix(vec3(1.03, 1.04, 0.97), vec3(1.13, 0.86, 0.70), mist);
 		tint = mix(tint, vec3(0.48, 0.63, 0.89), dusk);
 		beam_color = mix(vec3(1.0, 0.83, 0.52), vec3(1.0, 0.56, 0.25), mist);
