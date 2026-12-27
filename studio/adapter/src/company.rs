@@ -42,7 +42,17 @@ pub fn slots(input: [String; 5]) -> Result<Slots, String> {
 }
 
 fn label(item: Item) -> String {
-    format!("{} +{} №{}", title(&item), item.level(), item.id().get())
+    let effect = match item.effective_property() {
+        Some(guild_systems::inventory::Property::Group(n)) => format!(" · группа +{n}"),
+        Some(guild_systems::inventory::Property::Shield(n)) => format!(" · щит +{n}"),
+        None => String::new(),
+    };
+    format!(
+        "{} +{} №{}{effect}",
+        title(&item),
+        item.level(),
+        item.id().get()
+    )
 }
 
 pub(crate) fn set_skills(set: &Loadout) -> String {

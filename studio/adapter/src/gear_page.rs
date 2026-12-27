@@ -37,7 +37,7 @@ pub fn view_for(
 ) -> Result<Value, String> {
     let roster = s.roster()?;
     let person = roster.hero(hero).map_err(|_| "Герой недоступен.")?;
-    let busy = !s.trails.company.runs.is_empty() && s.locks()?.busy().heroes.contains(&hero);
+    let busy = s.locks()?.busy().heroes.contains(&hero);
     if window.is_some_and(|(slot, _)| slot >= SLOTS.len()) {
         return Err("Неизвестное место снаряжения.".into());
     }
@@ -77,6 +77,7 @@ pub fn view_for(
     let forge = s.treasury.progress().forge_unlocked();
     let row = |item: &Item, stored| {
         let mut row = card(item, &current, prefix, stored, forge);
+        row["effective_trait"] = crate::smith::workshop::trait_key(item).into();
         if busy {
             row["can_equip"] = false.into();
             if !stored {

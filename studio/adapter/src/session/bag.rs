@@ -99,7 +99,6 @@ impl Session {
         let state = &self.state;
         let roster = state.roster()?;
         let locks = state.locks()?;
-        let assigned = !state.trails.company.runs.is_empty();
         let stats_for = |hero| {
             Ok::<_, String>(stats(
                 state.inventory.equipped(hero).ok_or(STALE)?,
@@ -138,10 +137,11 @@ impl Session {
             if owner.is_some_and(|h| h != self.selected_hero) {
                 row["can_unequip"] = false.into();
             }
-            if assigned && locks.busy().heroes.contains(&self.selected_hero) {
+            row["effective_trait"] = crate::smith::workshop::trait_key(item).into();
+            if locks.busy().heroes.contains(&self.selected_hero) {
                 row["can_equip"] = false.into();
             }
-            if assigned && owner.is_some() && locks.busy().items.contains(&id) {
+            if locks.busy().items.contains(&id) {
                 gear::lock_card(&mut row);
             }
             row["slot"] = (item.slot() as usize).into();
