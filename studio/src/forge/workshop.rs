@@ -11,6 +11,14 @@ pub struct Workshop {
     pub plan_mining: bool,
 }
 impl Workshop {
+    /// Число ещё не оплаченных заказов включает предлагаемую отправку.
+    pub fn check_capacity(self, pending: u64) -> Result<(), &'static str> {
+        self.alloy
+            .checked_add(pending)
+            .map(|_| ())
+            .ok_or("Нет места для сплава.")
+    }
+
     pub fn unlocked(self) -> bool {
         self.plan_escort && self.plan_mining
     }
@@ -296,7 +304,12 @@ mod tests {
             .unwrap()
             .confirm(&mut s, &mut w)
             .unwrap();
-        assert_ne!(review, crate::salvage::Review::new(&s, &[id]).unwrap());
+        let saved = s.clone();
+        assert_eq!(
+            review.apply(&mut s),
+            Err(crate::forge::ForgeError::StalePreview)
+        );
+        assert_eq!(s, saved);
         let mut history = History::new(s.latest_attempt());
         let report = automatic::arrivals(
             &mut s,

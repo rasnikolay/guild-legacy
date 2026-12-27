@@ -37,12 +37,28 @@ pub struct Payout {
     pub after: ItemId,
     campaign: std::num::NonZeroU128,
     revision: u64,
+    run_id: u64,
     cycle: u64,
     slots: crate::formation::Slots,
     departure: Departure,
 }
 
 impl Payout {
+    /// Проверка бонуса до удаления назначения из черновика.
+    pub fn matches_run(&self, state: &State, run_id: u64, cycle: u64) -> bool {
+        self.run_id == run_id
+            && self.cycle == cycle
+            && self.matches_draft(state)
+            && state.trails.company.runs.get(&run_id).is_some_and(|run| {
+                run.paid_cycle == cycle
+                    && run.formation.slots() == self.slots
+                    && run
+                        .mission
+                        .as_ref()
+                        .is_some_and(|m| m.departure == self.departure)
+            })
+    }
+
     pub(crate) fn departure(&self) -> Departure {
         self.departure
     }
@@ -162,6 +178,7 @@ pub fn apply_cycle(
     Ok(Some(Cycle::Won(Payout {
         campaign: draft.campaign,
         revision: draft.revision,
+        run_id,
         cycle,
         slots: formation.slots(),
         grant,
