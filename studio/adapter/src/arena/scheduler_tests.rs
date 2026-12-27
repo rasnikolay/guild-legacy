@@ -172,3 +172,6 @@ mod batch_tests;
 
 #[path = "scheduler/fleet_tests.rs"]
 mod fleet_tests;
+
+#[path = "scheduler/away_tests.rs"]
+mod away_tests;
