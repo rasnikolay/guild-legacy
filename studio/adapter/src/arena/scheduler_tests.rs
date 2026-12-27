@@ -169,3 +169,6 @@ fn повтор_номера_не_должен_частично_продвину
 
 #[path = "scheduler/batch_tests.rs"]
 mod batch_tests;
+
+#[path = "scheduler/fleet_tests.rs"]
+mod fleet_tests;
