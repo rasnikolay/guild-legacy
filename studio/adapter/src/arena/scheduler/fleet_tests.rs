@@ -256,3 +256,69 @@ fn загрузка_не_должна_принимать_остаток_из_б�
     assert_eq!(rows[0].tick, 17);
     assert!(rows[0].proposal.is_none());
 }
+
+#[test]
+fn четыре_контакта_должны_сохраниться_при_разной_нарезке_от_15_до_19() {
+    let p = plan_for(rules(5, 0), 1, vec![starter(1)]);
+    let mut start = p.start().unwrap();
+    start.run(15, None);
+    let point: BattleCheckpoint = serde_json::from_value(json!(start.checkpoint())).unwrap();
+    let expected = advance(&p, start, 4).unwrap();
+    let contacts = expected
+        .events
+        .iter()
+        .filter(|e| e["kind"] == "contact")
+        .map(|e| json!([e["tick"], e["action_id"], e["actor_id"], e["victim_id"]]))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        json!(contacts),
+        json!([[16, 1, 1, 0], [16, 2, 2, 0], [16, 3, 0, 1], [16, 3, 0, 2]])
+    );
+    assert_eq!(expected.state.useful_actions().power_strike, 1);
+
+    for (speed, chunks) in [
+        (Speed::Normal, &[1, 1, 2][..]),
+        (Speed::Double, &[1, 1][..]),
+        (Speed::Quad, &[1][..]),
+    ] {
+        let mut fleet = Fleet::default();
+        fleet.insert(7, p.restore(&point).unwrap()).unwrap();
+        let mut events = Vec::new();
+        for &frames in chunks {
+            let before = fleet.get(7).unwrap().view();
+            let paused = BTreeMap::from([(
+                7,
+                meta(Playback {
+                    speed,
+                    paused: true,
+                }),
+            )]);
+            let idle = fleet
+                .advance(Interval::Live(3), &paused, Some(7))
+                .unwrap()
+                .remove(0);
+            assert_eq!(idle.used, 0);
+            assert!(idle.events.is_empty());
+            assert_eq!(fleet.get(7).unwrap().view(), before);
+
+            let running = BTreeMap::from([(
+                7,
+                meta(Playback {
+                    speed,
+                    paused: false,
+                }),
+            )]);
+            let row = fleet
+                .advance(Interval::Live(frames), &running, Some(7))
+                .unwrap()
+                .remove(0);
+            assert!(row.member_reports.is_empty());
+            events.extend(row.events);
+        }
+        let state = fleet.get(7).unwrap();
+        assert_eq!(state.tick(), 19);
+        assert_eq!(events, expected.events);
+        assert_eq!(state.view(), expected.state.view());
+        assert_eq!(state.checkpoint(), expected.state.checkpoint());
+    }
+}

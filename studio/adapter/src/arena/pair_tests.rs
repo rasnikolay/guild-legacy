@@ -222,7 +222,7 @@ fn перенос_в_замахе_и_пауза_должны_сохранить_
     a.pulse(0).unwrap();
     assert_eq!(a.checkpoint(), point);
     let expected = advance(&p, a, 120).unwrap();
-    for (speed, frames) in [(Speed::Normal, 120), (Speed::Quad, 30)] {
+    for (speed, frames) in [(Speed::Normal, 120), (Speed::Double, 60), (Speed::Quad, 30)] {
         let mut state = p.restore(&point).unwrap();
         let run = Run::live(
             1,
