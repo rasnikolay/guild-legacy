@@ -30,10 +30,30 @@ fn saved_choices(
         })
         .collect()
 }
+fn saved_pairs(s: &State, n: u64) -> Vec<(guild_systems::ids::HeroId, crate::arena::Pair)> {
+    s.trails
+        .company
+        .pairs
+        .get(&n)
+        .into_iter()
+        .flatten()
+        .map(|c| {
+            (
+                c.hero,
+                match c.pair {
+                    guild_systems::skills::Pair::Guard => crate::arena::Pair::Guard,
+                    guild_systems::skills::Pair::Tempo => crate::arena::Pair::Tempo,
+                },
+            )
+        })
+        .collect()
+}
 pub(super) fn check_start(state: &State) -> Result<(), String> {
     let run = state.run().ok_or(super::STALE)?;
     if crate::company::specialties::choices(state, &run.formation)?
         != saved_choices(state, state.active.ok_or(super::STALE)?.attempt)
+        || crate::company::pairs::choices(state, &run.formation)?
+            != saved_pairs(state, state.active.ok_or(super::STALE)?.attempt)
     {
         return Err(super::STALE.into());
     }
@@ -58,6 +78,7 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
             }
             Plan::with_scenario(scenario, point.encounter, 17, &run.formation, members)?
                 .with_specializations(saved_choices(state, point.attempt))?
+                .with_pairs(saved_pairs(state, point.attempt))?
         } else {
             Plan::with_party(route, point.encounter, 17, &run.formation, members)?
         };

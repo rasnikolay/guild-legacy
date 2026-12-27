@@ -3,6 +3,7 @@
 //! проверяет сеанс. Интерфейс не может задавать награду или стоимость.
 pub mod company;
 pub mod mission;
+pub mod pairs;
 pub mod runs;
 pub mod series;
 use crate::{
@@ -799,6 +800,7 @@ impl State {
             .ok_or(Error::Overflow)?;
         let formation = self.run().map(|r| r.formation.clone());
         self.trails.company.specializations.remove(&point.attempt);
+        self.trails.company.pairs.remove(&point.attempt);
         self.trails.last_selection = self
             .trails
             .company

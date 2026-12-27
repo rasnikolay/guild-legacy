@@ -45,6 +45,8 @@ pub struct Company {
     pub decisions: BTreeMap<u64, Vec<u8>>,
     pub healing: BTreeMap<u64, Vec<[u64; 4]>>,
     pub shield_bonus: BTreeMap<u64, Vec<u32>>,
+    pub pairs: BTreeMap<u64, Vec<super::pairs::Choice>>,
+    pub pair_results: BTreeMap<(u64, HeroId), super::pairs::Effect>,
     pub specializations: BTreeMap<u64, Vec<(HeroId, crate::skills::Mode)>>,
     pub targets: BTreeMap<u64, crate::loadouts::target::Target>,
     pub series: super::series::Series,
@@ -130,6 +132,7 @@ impl State {
         self.skills.validate_roster(&self.loadouts, &roster)?;
         self.validate_runs(&roster)?;
         self.validate_mission()?;
+        self.validate_pairs()?;
         self.locks()?;
         Ok(())
     }

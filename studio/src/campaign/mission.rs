@@ -63,7 +63,11 @@ impl State {
             .get(&attempt)
             .ok_or(Error::StaleResult)?
             .formation;
+        let pairs = self.pair_choices(formation).map_err(Error::Invalid)?;
         let choices = self.modes(formation).map_err(Error::Invalid)?;
+        if !pairs.is_empty() {
+            self.trails.company.pairs.insert(attempt, pairs);
+        }
         if !choices.is_empty() {
             self.trails.company.specializations.insert(attempt, choices);
         }

@@ -45,6 +45,38 @@ impl Session {
     }
 }
 
+use guild_systems::{
+    campaign::pairs::{Choice, Effect},
+    ids::HeroId,
+};
+
+fn effects(choices: &[Choice], view: &Value) -> Result<Vec<(HeroId, Effect)>, String> {
+    let heroes = view["heroes"].as_array().ok_or(STALE)?;
+    choices
+        .iter()
+        .map(|c| {
+            let id = c.hero.get().to_string();
+            let row = heroes.iter().find(|r| r["hero_id"] == id).ok_or(STALE)?;
+            if row["pair"] != crate::company::pairs::id(Some(c.pair)) {
+                return Err(STALE.into());
+            }
+            Ok((
+                c.hero,
+                Effect {
+                    pair: c.pair,
+                    spent: row["pair_spent"].as_bool().ok_or(STALE)?,
+                    blocked: row["pair_blocked"]
+                        .as_u64()
+                        .unwrap_or(0)
+                        .try_into()
+                        .map_err(|_| STALE)?,
+                    ticks: row["pair_ticks"].as_u64().unwrap_or(0),
+                },
+            ))
+        })
+        .collect()
+}
+
 impl Live {
     // При совпадении выплат первая группа не должна успеть уйти повторно
     // до разбора последней вещи. Считаем только такие границы на копии,
@@ -140,6 +172,15 @@ impl Live {
         } else {
             None
         };
+        // Дополнительная встреча и промежуточные залы не заменяют итог попытки.
+        let pair_effects = if (row.room == 3 || !row.member_reports[0].won)
+            && let Some(choices) = draft.trails.company.pairs.get(&n)
+        {
+            let view = self.fleet.get(row.run_id).ok_or(STALE)?.view();
+            effects(choices, &view)?
+        } else {
+            Vec::new()
+        };
         *draft = draft
             .apply_with_cycle(
                 revision,
@@ -150,6 +191,17 @@ impl Live {
             .map_err(explain)?
             .ok_or(STALE)?;
         orders::update(draft, n, failed)?;
+        for (hero, effect) in pair_effects {
+            if draft
+                .trails
+                .company
+                .pair_results
+                .insert((n, hero), effect)
+                .is_some()
+            {
+                return Err(STALE.into());
+            }
+        }
         if let Some((items, plan)) = bonus {
             crate::session::bonus::begin(draft, n, ctx.playback, items, plan)?;
         }

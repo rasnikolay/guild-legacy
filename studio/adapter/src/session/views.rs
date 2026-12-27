@@ -200,6 +200,12 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         for (id, &summary) in formation.participants().zip(reports) {
             let mut row = battle(end.encounter, summary);
             row["hero_id"] = id.get().to_string().into();
+            if let Some(e) = s.trails.company.pair_results.get(&(end.attempt, id)) {
+                row["pair"] = crate::company::pairs::id(Some(e.pair)).into();
+                row["pair_spent"] = e.spent.into();
+                row["pair_blocked"] = e.blocked.into();
+                row["pair_ticks"] = e.ticks.into();
+            }
             row["name"] = roster
                 .hero(id)
                 .map_err(|_| "Нет участника похода.")?

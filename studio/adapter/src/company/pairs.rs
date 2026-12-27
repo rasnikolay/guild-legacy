@@ -9,7 +9,7 @@ use guild_systems::{
     skills::{Action, Pair, Plan},
 };
 use serde_json::{Value, json};
-pub const ENABLED: bool = false;
+pub const ENABLED: bool = true;
 const STALE: &str = "Откройте настройки связки заново.";
 const OPTIONS: [Option<Pair>; 3] = [None, Some(Pair::Guard), Some(Pair::Tempo)];
 const PRESETS: [Preset; 2] = [Preset::First, Preset::Second];
