@@ -16,9 +16,15 @@ func place(scene_id: int, room: int) -> void:
 	_scene = scene_id
 	_room = room
 	visible = scene_id >= 3
+	if scene_id == 7:
+		queue_redraw()
 
 
 func seek(seconds: float, crossing: bool, passage: float) -> void:
+	if _scene == 7 and not crossing:
+		seconds = floorf(seconds * 30.0) / 30.0
+		if _time == seconds and not _crossing and _passage == passage:
+			return
 	_time = seconds
 	_crossing = crossing
 	_passage = passage
@@ -51,6 +57,8 @@ func _room_detail(number: int, offset: float) -> void:
 			_updraft(t, weight)
 		6:
 			_court(t, weight, number)
+		7:
+			_current(t, weight, number)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -158,3 +166,38 @@ func _court(t: float, weight: float, number: int) -> void:
 			var age := fposmod(t * 0.117 + i * 0.381 + side * 0.2, 1.0)
 			var pos := at + Vector2(42 * sin(i * 6.7 + age * 5), age * 156 + 13)
 			draw_line(pos, pos + Vector2(4, 1), Color(BRASS, sin(PI * age) * weight * 0.65), 2)
+
+
+func _current(t: float, weight: float, number: int) -> void:
+	if weight <= 0.0:
+		return
+	# Foam travels around the hull, through the gap under the stern
+	# and over the two submerged stones upstream. It never crosses the deck.
+	for i in 26:
+		var age := fposmod(t * (0.25 + 0.024 * (i % 3)) + 0.618 * i, 1.0)
+		var x := 16.0 + (i % 5) * 7.0 + 8.0 * sin(7.0 * age + i)
+		var y := 100.0 + 385.0 * age
+		if i >= 10:
+			x = 119 + (i % 6) * 14 + sin(age * 5 + i) * 9
+			y = 416 + age * 128
+		if i >= 18:
+			x = 510 + (i % 4) * 24 + 14 * sin(age * 4 + i)
+			y = 60 + age * 78
+		var point := Vector2(x, y)
+		var curl := Vector2(4.5 * sin(i + 8 * age), 6 + 8 * sin(PI * age))
+		var stroke := PackedVector2Array([point - curl, point,
+				point + Vector2(curl.x * 0.35, curl.y * 0.36)])
+		draw_polyline(stroke, Color(0.82, 1.0, 0.91, weight * sin(PI * age) * 0.73), 2, true)
+	var mast := Vector2(109, 139)
+	var wind := sin(t * 1.74) * 6 + sin(t * 3.2) * 2
+	var end := mast + Vector2(-58, 12 + wind)
+	var edge := PackedVector2Array([mast, end, end + Vector2(12, 6), end + Vector2(0, 13),
+			mast + Vector2(3, 14)])
+	draw_colored_polygon(edge, Color(0.70, 0.21, 0.13, weight))
+	draw_line(mast, end, Color(BRASS, weight), 2, true)
+	# One, two or three mooring knots distinguish the halls in still light.
+	for i in number:
+		var knot := Vector2(160, 406).bezier_interpolate(Vector2(193.333, 448),
+				Vector2(218, 497), Vector2(234, 553), 0.18 + i * 0.17)
+		draw_circle(knot, 7, Color(DARK, weight))
+		draw_arc(knot, 5, 0, TAU, 12, Color(BRASS, weight), 2, true)

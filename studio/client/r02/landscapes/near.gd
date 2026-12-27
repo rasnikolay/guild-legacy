@@ -47,6 +47,7 @@ func _draw() -> void:
 				4: _pulley(t)
 				5: _grass(t)
 				6: _silk(t)
+				7: _willow(t)
 			draw_set_transform(Vector2.ZERO)
 	if _hard:
 		_standard()
@@ -189,3 +190,20 @@ func _silk(t: float) -> void:
 		if i == 8 or (_hard and i == 7):
 			draw_line(b, b + width, Color(RIM, _opacity), 7)
 		last = point
+
+
+func _willow(t: float) -> void:
+	var shade := Color(0.07, 0.14, 0.18, _opacity)
+	var rim := Color(0.47, 0.59, 0.36, _opacity * (0.96 - _light * 0.19))
+	for i in 4:
+		var root := Vector2(12 + i * 27, 636)
+		var tip := root + Vector2(14 + 10 * sin(t * 1.36 + i), -149 + i * 23)
+		var bend := root.lerp(tip, 0.6) + Vector2(-23, 0)
+		draw_polyline(PackedVector2Array([root, bend, tip]), shade, 5, true)
+		for j in 4:
+			var point := tip.lerp(bend, j * 0.25)
+			var leaf := point + Vector2((21 + 3 * j) * (-1 if j % 2 == 0 else 1),
+					-30 + 6 * cos(t * 1.36 + j))
+			var rib := point.lerp(leaf, 0.67) + Vector2(7, -4)
+			draw_colored_polygon(PackedVector2Array([point, rib, leaf, rib - Vector2(13, 0)]), shade)
+			draw_line(point, rib, rim, 2, true)

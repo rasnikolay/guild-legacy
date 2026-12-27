@@ -98,6 +98,23 @@ void fragment() {
 			paint += beam_color * amber * (0.13 + 0.19 * dusk + 0.09 * wisp) * (1.0 - join);
 			fog *= 0.48;
 			sun *= 1.34;
+		} else if (scene_id == 7) {
+			beam_color = vec3(0.70, 0.99, 0.97);
+			// A broken reflection moves downstream. Keep the deck, sail
+			// and right-hand lights out of the current, even when mirrored.
+			float bank_x = min(local_p.x, 1280.0 - local_p.x);
+			float river = max(1.0 - smoothstep(122.0, 146.0, p.y),
+					1.0 - smoothstep(186.0, 228.0, bank_x));
+			float hull = smoothstep(0.78, 1.12, length((local_p - vec2(137.0, 256.0)) / vec2(94.0, 178.0)));
+			float shore = 1.0 - smoothstep(1050.0, 1140.0, local_p.x);
+			river *= hull * shore * (1.0 - join);
+			float flow = noise_at(vec2(local_p.x / 16.0, (p.y - seconds * 68.0) / 47.0));
+			float glint = sin(local_p.x * 0.21 + 7.0 * flow + 0.05 * p.y - seconds * 3.4);
+			paint += beam_color * river * smoothstep(0.70, 1.0, glint) * (0.09 + 0.22 * flow);
+			float lantern = bell(distance(local_p, vec2(1192.0, 285.0)) / 106.0)
+					+ bell(distance(local_p, vec2(1134.0, 119.0)) / 76.0);
+			paint += vec3(1.0, 0.53, 0.18) * lantern * (0.12 + 0.32 * dusk) * (1.0 - join);
+			fog *= 0.53;
 		} else {
 			beam_color = vec3(0.78, 0.89, 1.0);
 			paint *= 0.85 + 0.24 * cloud;

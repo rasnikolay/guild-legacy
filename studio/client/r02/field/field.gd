@@ -82,7 +82,7 @@ var _departing: Array[Fighter] = []
 func _route(view: Dictionary) -> int:
 	var run: Dictionary = view.get("run", {})
 	var id := int(view.get("scene_id", run.get("scene_id", view.get("route_id", 0))))
-	return id if id in [1, 2, 3, 4, 5, 6] else 0
+	return id if id in [1, 2, 3, 4, 5, 6, 7] else 0
 
 
 func stop() -> void:
