@@ -97,7 +97,7 @@ impl State {
             let d = mission.departure;
             let key = d.key;
             if self.trails.history.started != Some(key)
-                || key.route == 7 && self.trails.rules != Rules::Tactics
+                || matches!(key.route, 7..=9) && self.trails.rules != Rules::Tactics
                 || key.route == 6 && (!self.skills.training || self.trails.rules != Rules::Tactics)
                 || !super::runs::valid_position(
                     key,

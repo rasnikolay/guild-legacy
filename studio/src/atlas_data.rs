@@ -62,7 +62,7 @@ const fn original(
 const EXPANSION: u16 = 2;
 const PRACTICE_VERSION: u16 = 3;
 const APPROACH_VERSION: u16 = 5;
-pub const APPROACHES_ENABLED: bool = false;
+pub const APPROACHES_ENABLED: bool = true;
 
 const fn approach(
     route: u8,

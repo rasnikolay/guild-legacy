@@ -84,7 +84,7 @@ fn карта_должна_разделять_рекорды_скорости_и
     s = win(send(&s, 3, 0, false), 80);
     let screen = view(&s, "map").unwrap();
     let rows = screen["routes"].as_array().unwrap();
-    assert_eq!(rows.len(), 11);
+    assert_eq!(rows.len(), 13);
     assert_eq!(rows[3]["start_speed"], 2);
     assert_eq!(rows[5]["start_speed"], 1);
     assert!(rows[5]["unlocked"].as_bool().unwrap());
@@ -853,5 +853,87 @@ mod research {
         );
         assert_eq!(v["focus"]["funded"], false);
         assert!(v["focus"]["key"].as_str().unwrap_or("").is_empty());
+    }
+}
+
+mod approaches {
+    use super::*;
+    pub(super) fn ready() -> State {
+        let mut s = start();
+        for r in [0, 1, 7, 4] {
+            s = win(send(&s, r, 0, false), 30);
+        }
+        copy(&s)
+    }
+    #[test]
+    fn оба_пути_должны_требовать_две_прежние_победы() {
+        let first = win(send(&start(), 0, 0, false), 30);
+        let s = win(send(&first, 1, 0, false), 30);
+        for r in [4, 7] {
+            let one = win(send(&s, r, 0, false), 30);
+            for route in [8, 9] {
+                assert!(!one.trails.unlocked(route, 0));
+                assert_eq!(
+                    view(&one, "p").unwrap()["routes"][route as usize + 3]["key"],
+                    ""
+                );
+            }
+        }
+    }
+    #[test]
+    fn оба_варианта_должны_закрепить_версию_условия_и_одну_выдачу() {
+        let s = ready();
+        let map = view(&s, "p").unwrap();
+        for (r, condition) in [(8, "water"), (9, "workshop")] {
+            let row = &map["routes"][r as usize + 3];
+            assert_eq!(row["location_id"], 14);
+            assert_eq!(row["condition"], condition);
+            assert_eq!(row["grant_version"], 5);
+            assert_eq!(row["openings"][0]["opening"][2]["risk"]["front"], 5);
+            assert_eq!(row["loot"].as_array().unwrap().len(), 2);
+            assert!(
+                row["loot"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|l| l["percent"] == 50)
+            );
+            let mut active = copy(&send(&s, r, 0, true));
+            let key = active.trails.history.started.unwrap();
+            assert_eq!(
+                room::open(&active)
+                    .unwrap()
+                    .checkpoint()
+                    .scenario()
+                    .unwrap()
+                    .key(),
+                key
+            );
+            assert_eq!(key.version, 5);
+            let mut bad = active.clone();
+            bad.trails.rules = guild_systems::room::Rules::Scenario;
+            assert!(encode(&bad).is_err());
+            for _ in 0..2 {
+                active = step(&active, report(&active, true, 30));
+            }
+            let cmd = report(&active, true, 30);
+            let next = step(&active, cmd.clone());
+            let before = copy(&active);
+            recover_write(&mut active, &next, before.clone());
+            assert_eq!(active, before);
+            recover_write(&mut active, &next, copy(&next));
+            assert_eq!(active.trails.last_key(), Some(key));
+            assert_eq!(
+                active.treasury.balance().gold,
+                s.treasury.balance().gold + 12
+            );
+            assert_eq!(
+                active.progress.total_experience(),
+                s.progress.total_experience() + 65
+            );
+            assert!(active.last.unwrap().reward.is_some());
+            assert!(guild_systems::skills::study_open(&active));
+            assert!(active.apply(active.revision, cmd).is_err());
+        }
     }
 }

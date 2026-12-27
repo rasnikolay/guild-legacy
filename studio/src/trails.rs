@@ -37,8 +37,9 @@ impl Trails {
     }
     pub fn unlocked(&self, route: u8, difficulty: u8) -> bool {
         atlas_data::get(route, difficulty).is_some_and(|v| {
-            v.unlock
-                .is_none_or(|(r, d)| self.completed(r, d).is_some_and(|n| n > 0))
+            (!matches!(route, 8 | 9) || atlas_data::approaches_open(&self.history.wins))
+                && v.unlock
+                    .is_none_or(|(r, d)| self.completed(r, d).is_some_and(|n| n > 0))
         })
     }
     pub fn last_key(&self) -> Option<Key> {

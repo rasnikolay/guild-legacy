@@ -123,7 +123,7 @@ impl State {
                 || ctx.point.encounter != run.room
                 || ctx.point.completed_steps > MAX_TICK * u64::from(run.room - 1)
                 || run.route != key.route
-                || key.route == 7 && ctx.rules != Rules::Tactics
+                || matches!(key.route, 7..=9) && ctx.rules != Rules::Tactics
                 || key.route == 6 && (!self.skills.training || ctx.rules != Rules::Tactics)
                 || run.tick > MAX_TICK
                 || run.paid_cycle != c.series.orders.get(&id).map_or(0, |o| o.income.cycles())

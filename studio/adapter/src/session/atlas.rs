@@ -265,7 +265,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         } else {
             HINT.get(usize::from(id)).copied().unwrap_or(v.location)
         };
-        let previews = if available && matches!(id, 6 | 7) {
+        let previews = if available && matches!(id, 6..=9) {
             openings(s, &offer)?
         } else {
             Vec::new()
