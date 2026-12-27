@@ -49,7 +49,7 @@ fn team(ids: &[u64]) -> Vec<(Stats, Build)> {
         .collect()
 }
 
-fn trio() -> Plan {
+pub(super) fn trio() -> Plan {
     Plan::with_party(2, 1, 7, &formation([1, 0, 2, 0, 3]), team(&[3, 1, 2])).unwrap()
 }
 

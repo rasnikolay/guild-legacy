@@ -5,7 +5,7 @@ use guild_systems::{
     ids::HeroId,
 };
 
-fn rules(route: u8, difficulty: u8) -> Scenario {
+pub(super) fn rules(route: u8, difficulty: u8) -> Scenario {
     Scenario::new(
         Key {
             route,
@@ -20,7 +20,7 @@ fn rules(route: u8, difficulty: u8) -> Scenario {
     .unwrap()
 }
 
-fn plan_for(data: Scenario, room: u8, inputs: Vec<(Stats, Build)>) -> Plan {
+pub(super) fn plan_for(data: Scenario, room: u8, inputs: Vec<(Stats, Build)>) -> Plan {
     let ids: Vec<_> = inputs.iter().map(|(_, b)| b.hero_id).collect();
     let mut slots = [None; 5];
     for (i, id) in ids.iter().enumerate() {
@@ -37,7 +37,7 @@ fn plan_for(data: Scenario, room: u8, inputs: Vec<(Stats, Build)>) -> Plan {
     Plan::with_scenario(data, room, 57, &formation, inputs).unwrap()
 }
 
-fn starter(id: u64) -> (Stats, Build) {
+pub(super) fn starter(id: u64) -> (Stats, Build) {
     let s = state(1);
     let gear = s.inventory.equipped(FOUNDER).unwrap();
     (

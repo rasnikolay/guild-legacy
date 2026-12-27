@@ -27,6 +27,7 @@ mod member;
 use member::Member;
 mod resolution;
 mod scenarios;
+pub mod scheduler;
 pub use scenarios::{SCENARIO_RULES, Scenario};
 mod timeline;
 use timeline::{Action, Clock, HERO, Move};
