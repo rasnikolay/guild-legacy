@@ -25,6 +25,7 @@ pub(super) struct Member {
     pub blocked: u32,
     pub interrupted: u32,
     pub evidence: tactics::Evidence,
+    pub facts: DecisionFacts,
 }
 
 impl Member {
@@ -65,6 +66,7 @@ impl Member {
             blocked: 0,
             interrupted: 0,
             evidence: tactics::Evidence::default(),
+            facts: DecisionFacts::default(),
         })
     }
 

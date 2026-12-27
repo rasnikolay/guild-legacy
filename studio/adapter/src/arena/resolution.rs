@@ -131,6 +131,12 @@ impl Combat {
                 let last = hero.cover.last_charge();
                 let (hit, source) = hero.receive(damage, guard, simultaneous[index], &mut event);
                 if let Some(intent) = action.intent {
+                    if simultaneous[index] {
+                        hero.facts.simultaneous_loss += hit.hp_loss;
+                    }
+                    if intent.threat == Threat::Flank && hero.slot >= 2 {
+                        hero.facts.rear_loss += hit.hp_loss;
+                    }
                     hero.evidence
                         .contact(action, intent, &hit, hero.blocked - prior_blocked);
                 }
@@ -209,6 +215,17 @@ impl Combat {
                 let (hit, bonus) =
                     schools::strike(&mut foe.health, damage, action.skill, hero.build, finish);
                 hero.shield_bonus += bonus;
+                if self.tactical {
+                    hero.facts.hp_dealt += hit.hp_loss;
+                    hero.facts.shield_removed += hit.shield_loss;
+                    if action.skill != Move::Power
+                        && live.len() == 1
+                        && hit.shield_loss > 0
+                        && hit.remaining.shield > 0
+                    {
+                        hero.facts.shielded_followups += 1;
+                    }
+                }
                 shattered |=
                     action.skill == Move::Sunder && before.shield > 0 && hit.remaining.shield == 0;
                 useful |= useful_change(before, hit.remaining);

@@ -1,0 +1,99 @@
+//! Факты одного зала. Существующие потери, поглощение, прерывания и лечение
+//! остаются в BattleReport и ThreatReport. История событий для отчёта не нужна.
+use super::*;
+use guild_systems::room::ThreatReport;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DecisionFacts {
+    pub hp_dealt: u32,
+    pub shield_removed: u32,
+    pub simultaneous_loss: u32,
+    pub rear_loss: u32,
+    pub shielded_followups: u32,
+    pub shield_left: u32,
+    pub guard_equipped: bool,
+    pub sunder_equipped: bool,
+}
+
+impl DecisionFacts {
+    /// Локальные границы для дополнительной строки при чтении личного отчёта.
+    pub fn consistent_with(&self, report: &ThreatReport) -> bool {
+        let rows = [report.pressure, report.flank, report.heavy];
+        let loss: u64 = rows.iter().map(|r| u64::from(r.hp_loss)).sum();
+        let contacts: u64 = rows.iter().map(|r| u64::from(r.contacts)).sum();
+        self.rear_loss <= report.flank.hp_loss
+            && u64::from(self.simultaneous_loss) <= loss
+            && (self.simultaneous_loss == 0 || contacts >= 2)
+            && self.shielded_followups <= self.shield_removed
+    }
+}
+
+impl Arena {
+    /// Только завершённая тактическая встреча, в порядке member_reports.
+    pub fn decision_facts(&self) -> Vec<DecisionFacts> {
+        if self.result().is_none() || !self.plan.tactical() {
+            return vec![];
+        }
+        let shield_left = self.visible.alive().map(|f| f.health.shield).sum();
+        self.visible
+            .heroes
+            .iter()
+            .map(|h| DecisionFacts {
+                shield_left,
+                guard_equipped: h
+                    .build
+                    .is_some_and(|b| b.passive == Some(Passive::FormationGuard)),
+                sunder_equipped: h
+                    .build
+                    .is_some_and(|b| b.secondary == Some(Secondary::Sunder)),
+                ..h.facts
+            })
+            .collect()
+    }
+}
+
+/// Равенство сохраняется. Последний удар сам по себе не определяет главную угрозу.
+pub fn leading_threats(report: &ThreatReport) -> Vec<&'static str> {
+    let losses = [
+        ("pressure", report.pressure.hp_loss),
+        ("flank", report.flank.hp_loss),
+        ("heavy", report.heavy.hp_loss),
+    ];
+    let max = losses.iter().map(|(_, n)| *n).max().unwrap_or_default();
+    losses
+        .into_iter()
+        .filter_map(|(name, n)| (n != 0 && n == max).then_some(name))
+        .collect()
+}
+
+/// Для подсказок нужен личный отчёт, а не сумма отряда. Старые записи без
+/// фактов позволяют назвать источник потерь, но не восстановить совпадение.
+pub fn decision_hints(
+    won: bool,
+    report: &ThreatReport,
+    facts: Option<&DecisionFacts>,
+) -> Vec<&'static str> {
+    let Some(f) = facts else {
+        return vec![];
+    };
+    if won || report.fatal.is_none() || !f.consistent_with(report) {
+        return vec![];
+    }
+    let leaders = leading_threats(report);
+    if leaders.is_empty() {
+        return vec![];
+    }
+    let mut hints = vec![];
+    if f.rear_loss > 0 && leaders.contains(&"flank") {
+        hints.push("rear_support");
+    }
+    if f.simultaneous_loss > 0 && !f.guard_equipped {
+        hints.push("guard_victim");
+    }
+    if f.shielded_followups > 0 && f.shield_left > 0 && !f.sunder_equipped {
+        hints.push("compare_sunder");
+    }
+    hints
+}

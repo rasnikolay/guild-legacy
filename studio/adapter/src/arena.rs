@@ -16,6 +16,8 @@ mod continuation;
 pub use continuation::{
     Advance, BattleCheckpoint, BattleReport, BattleState, CLASSIC_RULES, Plan, advance,
 };
+mod decisions;
+pub use decisions::{DecisionFacts, decision_hints, leading_threats};
 mod orders;
 mod preview;
 pub use orders::{BONUS_ROOM, ORDER_VERSION, Order};
