@@ -23,6 +23,7 @@ var _retry_pair := Vector2i(-1, -1)
 var _map_pair := Vector2i(-1, -1)
 var _return_report := false
 var _receipt_scroll := 0
+var _forecast := {}
 var _comparison := {}
 var _editing_set := -1
 var _leaving := ""
@@ -85,6 +86,7 @@ func _ready() -> void:
 	$Receipt.workshop_requested.connect(_return_to_item)
 	$Forge.pick_requested.connect(_pick_for_forge)
 	$Receipt.compare_requested.connect(_compare_hero)
+	$Receipt.forecast_requested.connect(_forecast_hero)
 	$Receipt.report_requested.connect(_open_report)
 	$Receipt.bag_requested.connect(_navigate.bind("bag"))
 	$Gear.loadout_requested.connect(_send)
@@ -287,6 +289,13 @@ func _process(delta: float) -> void:
 		if _editing_set < 0 and (page != "gear" or op == "select_hero"):
 			_comparison = {}
 		_returning = {}
+		if page == "receipt" and op == "map":
+			_forecast = {}
+		if page == "map" and op == "report" and not _forecast.is_empty():
+			_forecast = {}
+			_delayed_error = last_error
+			_send({"op":"home"})
+			return
 		if page == "forge" and op == "map":
 			_source_trip = {}
 		_picking_item = false
@@ -480,6 +489,12 @@ func _navigate(op: String) -> void:
 	_send({"op":op})
 
 
+func _forecast_hero(id: String, room: int) -> void:
+	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
+	_forecast = {"hero":id, "room":room}
+	_send({"op":"map"})
+
+
 func _compare_hero(id: String) -> void:
 	_comparison = {"hero":id, "original":snapshot.hero_id, "run":_report_id}
 	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
@@ -605,6 +620,10 @@ func _leave() -> void:
 	if page == "gear" and not _comparison.is_empty():
 		_send({"op":"select_hero", "id":_comparison.original, "page":"home"})
 		return
+	if page == "map" and not _forecast.is_empty():
+		_leaving = "return_report"
+		_send({"op":"home"})
+		return
 	if page == "map" and not _source_trip.is_empty():
 		_return_to_item()
 		return
@@ -642,6 +661,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	if reset or (_editing_set >= 0 and next not in ["gear", "progress"]):
 		_editing_set = -1
 		$Gear.discard_sets()
+	if reset or next not in ["receipt", "map"]:
+		_forecast = {}
 	if reset:
 		$Home.reports.reset()
 		_comparison = {}
@@ -777,7 +798,13 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					answer.view.can_decline = run.get("can_decline", false)
 					answer.view.paused = run.paused
 					break
+			if _retry_slots.size() != 5 or _retry_pair.x < 0:
+				answer.view.compare_enabled = false
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
+			if former == "map" and not _forecast.is_empty():
+				$Receipt.resume_comparison(_forecast.hero, true)
+				_forecast = {}
+				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 			if former == "gear" and not _comparison.is_empty():
 				$Receipt.resume_comparison(_comparison.hero)
 				_comparison = {}
@@ -818,6 +845,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if snapshot.has("runs"):
 				answer.view.runs = snapshot.runs
 			$Map.present(answer.view)
+			if former == "receipt" and not _forecast.is_empty():
+				$Map.compare(_forecast.hero, _forecast.room, true, _retry_pair)
 		"gear":
 			$Gear.present(answer.view)
 			if _editing_set >= 0:
