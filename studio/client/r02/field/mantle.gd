@@ -6,6 +6,7 @@ const FANS := [
 	preload("res://r02/field/beast/crest_slate.svg"),
 	preload("res://r02/field/beast/crest_briar.svg"),
 ]
+const FLINT := preload("res://r02/field/beast/flint.svg")
 const SPINDLE := preload("res://r02/field/beast/spindle.svg")
 const SPAR := preload("res://r02/field/beast/spar.svg")
 const BLADES := preload("res://r02/field/beast/blades.svg")

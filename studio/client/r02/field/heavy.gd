@@ -76,6 +76,10 @@ func _detail(texture: Texture2D, at: Vector2, size: Vector2, angle: float = 0.0)
 		else:
 			draw_texture_rect(Mantle.SPINDLE, Rect2(-18, -18, 36, 36), false)
 		draw_set_transform(Vector2.ZERO)
+	if texture == COVER and habitat == 5:
+		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))
+		draw_texture_rect(Mantle.FLINT, Rect2(-25, -18, 50, 36), false)
+		draw_set_transform(Vector2.ZERO)
 	if texture == COVER and habitat == 2:
 		for side: float in [-1, 1]:
 			draw_set_transform(at, angle + side * (0.32 + 0.12 * _spread), Vector2(side, size.y / 38.0))

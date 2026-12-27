@@ -169,6 +169,9 @@ func _draw() -> void:
 		_plate(Mantle.SPAR, back, Vector2(breadth, 32 + 6 * m.gather), angle + tilt)
 	elif habitat == 4 and mineral:
 		_plate(Mantle.SPINDLE, back, Vector2(32, 32), angle - 0.6 * m.gather + 0.3 * m.reach)
+	elif habitat == 5:
+		var brow := Vector2(46, 34) if mineral else Vector2(28, 38)
+		_plate(Mantle.FLINT, back, brow * (1.0 - 0.51 * m.fold), angle - 0.26 * m.gather)
 	elif habitat == 1:
 		# The broad carapace closes forward. The divided pair opens sideways.
 		var size := Vector2(42 + 7 * m.gather, 36) if mineral else Vector2(36, 41 + 4 * m.gather)

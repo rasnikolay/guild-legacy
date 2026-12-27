@@ -1,6 +1,6 @@
 extends Node2D
 
-const CAST_ROUTES := [0, 1, 2, 3, 4, 8, 9]
+const CAST_ROUTES := [0, 1, 2, 3, 4, 5, 8, 9]
 const LIMBS := preload("res://r02/field/beast/limbs.svg")
 const MASS := preload("res://r02/field/beast/mass.svg")
 const Marks := preload("res://r02/insignia/marks.gd")
@@ -248,6 +248,9 @@ func illuminate(light: float, scene_id := 1) -> void:
 	elif scene_id == 4:
 		tone = Color(1.12, 0.98, 0.87).lerp(Color(1.16, 0.85, 0.69), evening)
 		moon = Color(1.09, 0.89, 0.92)
+	elif scene_id == 5:
+		tone = Color(1.09, 1.02, 0.94).lerp(Color(0.94, 1.05, 1.17), evening)
+		moon = Color(0.91, 0.86, 1.14)
 	elif scene_id == 9:
 		tone = Color(1.12, 0.96, 0.86).lerp(Color(1.19, 0.83, 0.65), evening)
 		moon = Color(1.14, 0.86, 0.81)
@@ -260,6 +263,8 @@ func illuminate(light: float, scene_id := 1) -> void:
 		_shadow = Vector2(0.38 - 0.76 * evening, 0.45)
 	elif scene_id == 4:
 		_shadow = Vector2(clampf((640.0 - home.x) / 370.0, -0.8, 0.8), 0.22)
+	elif scene_id == 5:
+		_shadow = Vector2(0.79 - 1.58 * evening, 0.24 + 0.12 * night)
 	elif scene_id == 2:
 		# The canopy shaft is mirrored with the grove in the middle room.
 		_shadow = Vector2(0.52 - 1.04 * evening, 0.30 - 0.09 * night)
@@ -417,7 +422,7 @@ func contains_point(point: Vector2) -> bool:
 func cast_on(floor_layer: Node2D) -> void:
 	if _grounded <= 0.0:
 		return
-	var wet := 0.0 if _scene_id in [2, 4] else 0.17 * _grounded
+	var wet := 0.0 if _scene_id in [2, 4, 5] else 0.17 * _grounded
 	if _scene_id == 3:
 		wet *= 0.45
 	if _hero:
@@ -479,6 +484,15 @@ func _draw_ground() -> void:
 		for edge: float in [-1, 1]:
 			var end := Vector2(edge * span, seam + 2.0)
 			draw_line(end, end - Vector2(edge * span * 0.66, 0), Color(wood, 0.6 * _landing), 1.7)
+	if _scene_id == 5 and _landing > 0.0 and not down:
+		var dust := 1.0 - _landing
+		var drift := Vector2(-signf(facing.x) * radius, -6.0) * dust
+		var span := Vector2(1.0, 0.31) * radius * (0.7 + 0.68 * dust)
+		draw_texture_rect(LIGHT, Rect2(drift - span, span * 2.0), false,
+				Color(0.98, 0.84, 0.64, 0.58 * _landing))
+		for i in (4 if _armored else 2):
+			var stone := drift + Vector2(6 * (i - 1), -sin(dust * PI) * (6 + i * 4))
+			draw_line(stone, stone + Vector2(4, i - 2), Color(0.96, 0.87, 0.7, _landing), 2.0, true)
 	if _crossing_water and _landing > 0.0 and not down:
 		_draw_footing()
 
