@@ -118,6 +118,7 @@ func _process(delta: float) -> void:
 	if ok:
 		last_error = ""
 	else:
+		_quit_after_save = false
 		last_error=answer.get("error","Не удалось выполнить действие.")
 	if op == "set_run_tempo":
 		if not ok:
@@ -133,6 +134,9 @@ func _process(delta: float) -> void:
 			return
 		_desired_run = {}
 		$Fight.tempo_saved()
+		if _quit_after_save:
+			_quit()
+			return
 		if _leaving.is_empty():
 			return
 	if answer.get("page") == "saves" and not ok and answer.has("view"):
@@ -163,6 +167,9 @@ func _process(delta: float) -> void:
 		return
 	var destination: String = answer["page"]
 	_show_page(destination,answer)
+	if _quit_after_save:
+		_quit()
+		return
 	if not _delayed_error.is_empty() and destination=="home":
 		$Home.message(_delayed_error,true)
 		_delayed_error=""
@@ -309,6 +316,7 @@ func _sound(value: bool) -> void:
 
 
 func _battle_failed(text: String) -> void:
+	_quit_after_save = false
 	$Fight.stop()
 	last_error=text
 	_delayed_error=text
@@ -316,6 +324,7 @@ func _battle_failed(text: String) -> void:
 
 
 func _blocked(text: String) -> void:
+	_quit_after_save = false
 	if _covering:
 		_reveal()
 	last_error=text
@@ -333,6 +342,10 @@ func _blocked(text: String) -> void:
 func _quit() -> void:
 	if _closing:
 		return
+	if page == "fight" and pending.is_empty():
+		$Fight.finish_if_settling()
+		if page == "blocked":
+			return
 	if pending in ["set_tempo", "set_run_tempo", "finish", "begin", "depart"]:
 		_quit_after_save = true
 		return

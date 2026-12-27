@@ -140,9 +140,16 @@ func _physics_process(_delta: float) -> void:
 		frame.events = []
 		_field.present(frame)
 		if _remaining == 0:
-			_phase = Phase.WAITING
-			_sync_activity()
-			finish_requested.emit()
+			finish_if_settling()
+
+
+func finish_if_settling() -> void:
+	# При закрытии окна можно пропустить остаток анимации, но не запись зала.
+	if _phase != Phase.SETTLING:
+		return
+	_phase = Phase.WAITING
+	_sync_activity()
+	finish_requested.emit()
 
 
 func _advance_crossing() -> void:
