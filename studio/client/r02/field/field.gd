@@ -65,8 +65,12 @@ var _hero: Fighter
 var _members: Dictionary[int, Fighter] = {}
 var _targets: Dictionary[int, Fighter] = {}
 var _finished := false
+var _run_id := ""
+var _cycle := 0
+var _scoped := false
 var _room := 0
 var _route_id := 0
+var _path_id := 0
 var _reinforced := false
 var _tick := 0
 var _last_snapshot := -1
@@ -76,23 +80,81 @@ var _departing: Array[Fighter] = []
 
 
 func _route(view: Dictionary) -> int:
-	var id := int(view.get("scene_id", view.get("route_id", 0)))
+	var run: Dictionary = view.get("run", {})
+	var id := int(view.get("scene_id", run.get("scene_id", view.get("route_id", 0))))
 	return id if id in [1, 2, 3, 4, 5] else 0
 
 
-func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
+func stop() -> void:
+	# Nodes are removed immediately. queue_free alone leaves the previous
+	# actors and their draw commands in the tree until the end of the frame.
+	$Frame.hide()
 	_clear_passage()
+	_clear_contacts()
+	for child in _actors.get_children():
+		_actors.remove_child(child)
+		child.queue_free()
+	_hero = null
+	_members.clear()
+	_targets.clear()
+	_roster.clear()
+	_motions.clear()
+	_last_snapshot = -1
+	_tick = 0
+	_room = 0
+	_run_id = ""
+	_cycle = 0
+	_scoped = false
+	_path_id = 0
+	_route_id = 0
+	_reinforced = false
 	_scenery_origin = 0
+	_finished = false
+	_dungeon.hide()
+	_backdrop.hide()
+	_edge.hide()
+	_near.hide()
+
+
+func _clear_contacts() -> void:
+	for hit in _contacts.get_children():
+		_contacts.remove_child(hit)
+		hit.queue_free()
+
+
+func _matches(view: Dictionary, room: int) -> bool:
+	# Legacy single-arena pulses have no run object. A keyed live run must
+	# never accept an unkeyed pulse, even for an identical formation.
+	var run: Dictionary = view.get("run", {})
+	if _scoped or not run.is_empty():
+		if run.get("id", "") != _run_id or int(run.get("cycle", 0)) != _cycle:
+			return false
+		if _scoped and not run.has_all(["id", "cycle", "room"]):
+			return false
+	var difficulty := 1 if _reinforced else 0
+	return (int(view.get("room", room)) == room and int(run.get("room", room)) == room
+			and int(view.get("route_id", _path_id)) == _path_id
+			and int(run.get("route_id", _path_id)) == _path_id
+			and int(run.get("scene_id", _route_id)) == _route_id and _route(view) == _route_id
+			and int(run.get("difficulty", difficulty)) == difficulty
+			and int(view.get("difficulty", difficulty)) == difficulty)
+
+
+func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
+	stop()
+	var run: Dictionary = view.get("run", {})
+	_run_id = str(run.get("id", ""))
+	_cycle = int(run.get("cycle", 0))
+	_scoped = run.has("cycle")
 	_route_id = _route(view)
-	_reinforced = int(view.get("difficulty", 0)) == 1
+	_path_id = int(view.get("route_id", run.get("route_id", _route_id)))
+	_reinforced = int(view.get("difficulty", run.get("difficulty", 0))) == 1
+	if not _matches(view, room):
+		return
 	_near.place(_route_id, _reinforced)
 	_dungeon.visible = _route_id == 0
 	_backdrop.visible = _route_id != 0
 	_edge.visible = _route_id == 1
-	for child in _actors.get_children():
-		_actors.remove_child(child)
-		child.queue_free()
-	_members.clear()
 	if view.has("heroes"):
 		var identities: Array[String] = []
 		for row: Dictionary in view.heroes:
@@ -111,6 +173,7 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 		_actors.add_child(founder)
 	_hero = _members[0]
 	_prepare_room(room, view.targets)
+	$Frame.show()
 	present(view)
 
 
@@ -120,9 +183,7 @@ func _prepare_room(room: int, targets: Array) -> void:
 	_roster.merge(_members)
 	_motions.clear()
 	_last_snapshot = -1
-	for hit in _contacts.get_children():
-		_contacts.remove_child(hit)
-		hit.queue_free()
+	_clear_contacts()
 	_room = room
 	if _route_id == 0:
 		_details.set_room(room)
@@ -164,8 +225,7 @@ func _member_status(view: Dictionary, tick: int) -> void:
 
 
 func cross_to(room: int, view: Dictionary, equipment: Dictionary) -> void:
-	if (_hero == null or room != _room + 1 or _route(view) != _route_id
-			or (int(view.get("difficulty", 0)) == 1) != _reinforced
+	if (_hero == null or room != _room + 1 or not _matches(view, room) or int(view.tick) != 0
 			or not _arrival.is_empty() or not _same_party(view)):
 		start(room, view, equipment)
 		return
@@ -299,22 +359,31 @@ func target_at(point: Vector2) -> int:
 
 
 func present(view: Dictionary) -> void:
+	if _hero == null or not _matches(view, _room) or not _same_party(view):
+		return
 	if not _arrival.is_empty():
 		# pulse(0) меняет только выбор и приказ. Сохраняем позы и положение камеры.
 		if int(view.tick) == 0 and not view.finished:
 			_arrival = view.duplicate(true)
 			_target_status(_arrival.targets, int(_arrival.selected), 0)
 		return
-	# Redelivering the same snapshot on pause must not advance a drawn peak.
-	if _last_snapshot == int(view.tick) and view.get("events", []).is_empty():
+	# Re-delivery, pause and older frames cannot advance a peak or restart a hit.
+	var next_tick := int(view.tick)
+	if next_tick <= _last_snapshot:
 		return
-	if _last_snapshot < 0:
-		# Each entry starts a fresh room scope. Rebuild only pending poses,
-		# never old contacts or rewards from an earlier observation.
+	var run: Dictionary = view.get("run", {})
+	var previous := _last_snapshot
+	if previous >= 0 and not view.finished:
+		if run.get("paused", false) or int(run.get("tick", next_tick)) != next_tick:
+			return
+	if previous < 0 and not view.finished:
+		# Only announced windups survive entry. Step N has not run yet in
+		# snapshot N, so a contact due exactly at N is still pending.
 		for event: Dictionary in view.get("windups", []):
-			if event.get("kind") == "started":
+			if (event.get("kind") == "started" and int(event.tick) <= next_tick
+					and int(event.contact_tick) >= next_tick):
 				_action(event)
-	_last_snapshot = int(view.tick)
+	_last_snapshot = next_tick
 	# The snapshot counts completed steps. Events index those steps from zero.
 	_tick = maxi(0, int(view.tick) - 1)
 	_finished = bool(view.finished)
@@ -322,12 +391,17 @@ func present(view: Dictionary) -> void:
 	_scenery(_tick)
 	_member_status(view, _tick)
 	_target_status(view.targets, selected, _tick)
-	for event: Dictionary in view.get("events", []):
+	var events: Array = view.get("events", []) if previous >= 0 else []
+	for event: Dictionary in events:
+		if int(event.get("tick", -1)) < previous or int(event.tick) >= next_tick:
+			continue
 		if event.kind in ["started", "contact", "interrupted"]:
 			_action(event)
 	# Identify a real interception by its source, even if cancellation
 	# precedes that source's contact in the same packet.
-	for event: Dictionary in view.get("events", []):
+	for event: Dictionary in events:
+		if int(event.get("tick", -1)) < previous or int(event.tick) >= next_tick:
+			continue
 		if event.kind == "interrupted" and event.get("reason") == "stagger" and event.has("by_action_id"):
 			for hit: Contact in _contacts.get_children():
 				if (hit.action_id == int(event.by_action_id)
