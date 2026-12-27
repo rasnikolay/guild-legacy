@@ -18,6 +18,7 @@ var _offer := {}
 var _save_key := ""
 var _incoming := ""
 var _result := ""
+var _on_success := ""
 var _body := Control.new()
 var _tabs: Array[Button] = []
 var _badges: Array[Crest] = []
@@ -112,7 +113,25 @@ func _button(parent: Control, caption: String, box: Rect2, callback: Callable) -
 	return button
 
 
+func discard() -> void:
+	hide()
+	process_mode = PROCESS_MODE_INHERIT
+	_pending = false
+	_locked = false
+	_result = ""
+	_on_success = ""
+	_offer = {}
+	_save_key = ""
+	_chosen = ""
+	_incoming = ""
+	_people = []
+	_ids.clear()
+	slots = []
+
+
 func configure(view: Dictionary, active: int, keep: bool) -> void:
+	_result = _on_success if keep and _pending else ""
+	_on_success = ""
 	var company: Dictionary = view.company
 	_pending = false
 	process_mode = PROCESS_MODE_INHERIT
@@ -324,7 +343,7 @@ func _accept() -> void:
 func _send(request: Dictionary, result: String) -> void:
 	if _pending or str(request.get("key", "map")).is_empty():
 		return
-	_result = result
+	_on_success = result
 	_pending = true
 	process_mode = PROCESS_MODE_DISABLED
 	requested.emit(request)
@@ -336,6 +355,7 @@ func show_error(message: String) -> void:
 	_offer = {}
 	_save_key = ""
 	_result = message
+	_on_success = ""
 	_render()
 
 

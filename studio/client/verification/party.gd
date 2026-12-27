@@ -68,5 +68,12 @@ func _run() -> void:
 	panel._assign(0)
 	_check(panel.slots == ["", "2", "", "", ""] and panel._home.disabled,
 		"Состав действующего похода должен оставаться закреплённым")
+	panel._send({"op":"company", "key":"old"}, "Не должно появиться")
+	panel.discard()
+	view.company.slots = ["1","","","",""]
+	panel.configure(view, -1, false)
+	panel.open()
+	_check(panel.members() == ["1"] and panel._result.is_empty() and not panel._pending,
+		"После отказа записи и смены кампании прежний строй и сообщение должны исчезнуть")
 	panel.queue_free()
 	quit(1 if _failed else 0)

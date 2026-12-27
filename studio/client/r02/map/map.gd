@@ -103,6 +103,17 @@ func _restore_rates() -> void:
 		_rates[1].select(_rates[1].get_item_index(int(_tempo.cleared_speed)))
 
 
+func discard() -> void:
+	_party.discard()
+	_sheet.hide()
+	$Page.show()
+	_editing = -1
+	_pending = false
+	_closing = false
+	_routes = []
+	_selected = 0
+
+
 func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready

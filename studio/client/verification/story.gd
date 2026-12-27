@@ -144,7 +144,7 @@ func _run() -> void:
 				break
 		if not _check(pause_sent and fight._speed==0 and fight._cross_steps==0,
 				"Пауза при записи должна остановить начало перехода"): return
-		if not _check(fight._hud._targets[1].is_visible_in_tree()
+		if not _check(fight._hud._group.size() == 5 and fight._party_hud.is_visible_in_tree()
 				and fight._hud._status.text.contains("ПАУЗА") and fight._resume == 4,
 				"Переход должен сохранить темп и показать участников"): return
 		_press(fight._hud._tempo._pause)

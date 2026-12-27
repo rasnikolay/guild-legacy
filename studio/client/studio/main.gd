@@ -303,6 +303,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
 	page=next
+	if former == "map" and next != "map":
+		$Map.discard()
 	if next == "forge" and former != "forge":
 		_forge_from_bag = former == "bag"
 		if _forge_from_bag and $Bag.picking_for_forge():
@@ -411,6 +413,7 @@ func _blocked(text: String) -> void:
 	$Fight.stop()
 	for screen in _screens.values():
 		screen.visible=screen==$Home
+	$Map.discard()
 	_present_home({}, true)
 	$Outdoors.show()
 	$Home.set_busy(true)
