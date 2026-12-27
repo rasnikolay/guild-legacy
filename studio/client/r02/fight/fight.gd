@@ -294,19 +294,35 @@ func _valid_view(view: Dictionary, previous: Array) -> bool:
 				return false
 			if not _numbers(motion, ["tick", "contact_tick", "target_id", "actor_id", "action_id"]):
 				return false
-			if int(motion.target_id) not in ids or int(motion.tick) > int(view.tick):
+			if not _valid_recipient(motion, ids, view.get("heroes", [])) or int(motion.tick) > int(view.tick):
 				return false
 	if not view.get("events", []) is Array:
 		return false
 	for event in view.get("events", []):
 		if not event is Dictionary or not event.has("kind"):
 			return false
-		if event.kind in ["started", "contact", "interrupted"]:
-			if not _numbers(event, ["target_id", "tick"]) or int(event.target_id) not in ids:
+		if event.kind in ["started", "contact", "interrupted", "heal"]:
+			if not _numbers(event, ["target_id", "tick"]) or not _valid_recipient(event, ids, view.get("heroes", [])):
 				return false
 			if not event.get("attack") is String:
 				return false
 	return int(view.selected) in ids
+
+
+func _valid_recipient(event: Dictionary, targets: Array[int], heroes: Array) -> bool:
+	if event.get("attack") != "mend":
+		return event.kind != "heal" and int(event.target_id) in targets
+	if not _numbers(event, ["actor_id", "action_id", "victim_id"]):
+		return false
+	var actors := []
+	for member in heroes:
+		actors.append(int(member.actor_id))
+	var patient := int(event.victim_id)
+	if int(event.actor_id) not in actors or patient not in actors or patient != int(event.target_id):
+		return false
+	if event.kind == "heal":
+		return _numbers(event, ["restored", "hp"]) and event.restored >= 0 and event.hp >= 0
+	return event.kind in ["started", "interrupted"] and event.get("victim_ids") is Array and event.victim_ids.size() == 1 and event.victim_ids[0] == event.victim_id
 
 
 func _valid_party(heroes: Variant, targets: Array[int], follow: bool) -> bool:
@@ -345,7 +361,13 @@ func _present(view: Dictionary) -> void:
 	_view = view
 	for event: Dictionary in view.get("events", []):
 		_sound.play_event(event)
-		if event.kind == "started" and event.attack == "power_strike":
+		if event.kind == "started" and event.attack == "mend":
+			_message = "Подготовка лечения"
+		elif event.kind == "heal":
+			_message = "Восстановлено здоровья · +%d" % int(event.restored) if event.restored > 0 else ""
+		elif event.kind == "interrupted" and event.attack == "mend":
+			_message = "Лечение прервано"
+		elif event.kind == "started" and event.attack == "power_strike":
 			_message = "Усиленный удар по группе" if event.get("victim_ids", []).size() > 1 else "Усиленный удар"
 		elif event.kind == "started" and event.attack == "sweep":
 			_message = "Размах по двум целям"

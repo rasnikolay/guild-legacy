@@ -48,6 +48,9 @@ func set_speed(value: int) -> void:
 func play_event(event: Dictionary) -> void:
 	if _muted or _speed == 0 or _finished or not is_inside_tree():
 		return
+	# Для помощи союзнику нет удара оружием, включая распределённое лечение.
+	if event.get("attack") == "mend" or event.get("kind") == "heal":
+		return
 	match event.get("kind"):
 		"started":
 			# В ускоренном бою оставляем место для самих контактов.

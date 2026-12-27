@@ -59,8 +59,8 @@ func _draw() -> void:
 			action = "Мощный · " + _time(int(hero.cooldown_ticks))
 			if int(hero.brace_remaining) > 0:
 				action = "Прикрытие · ударов %d" % int(hero.brace_remaining)
-			elif hero.build.get("secondary") in ["sweep", "brace_hit"]:
-				var skill := "Размах" if hero.build.secondary == "sweep" else "Защита"
+			elif hero.build.get("secondary") in ["sweep", "brace_hit", "mend"]:
+				var skill: String = {"sweep":"Размах", "brace_hit":"Защита", "mend":"Лечение"}[hero.build.secondary]
 				action = "Мощный %s   %s %s" % [_time(int(hero.cooldown_ticks)), skill, _time(int(hero.secondary_ticks))]
 			if _finished:
 				action = "Зал завершён"

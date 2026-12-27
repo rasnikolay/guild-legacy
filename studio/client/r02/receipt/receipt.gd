@@ -140,6 +140,12 @@ func _show_battle(report: Variant, members: Array) -> void:
 	for member: Dictionary in members:
 		lines.append("")
 		lines.append("%s  №%s   ·   +%d опыта за вылазку" % [member.name, member.hero_id, int(member.xp)])
+		var healing := Income.healing_line(member)
+		if not healing.is_empty():
+			lines.append("За вылазку · " + healing)
+		if int(member.get("shield_bonus", 0)) > 0:
+			lines.append("За вылазку · дополнительно снято щита пробитием %s" % member.shield_bonus)
+		lines.append("Последний зал")
 		lines.append_array(_facts(member))
 	_fill(%Battle.get_node("Summary"), "\n".join(lines))
 	_fill(%Battle.get_node("Advice"), report.advice)
@@ -155,8 +161,6 @@ func _facts(report: Dictionary) -> PackedStringArray:
 			int(report.blocked), int(report.brace_blocked)],
 		"",
 	]))
-	if int(report.get("shield_bonus", 0)) > 0:
-		lines.append("Дополнительно снято щита пробитием · %s" % report.shield_bonus)
 	var skills := {"basic":"Обычный удар", "power_strike":"Мощный удар",
 		"sweep":"Размах", "brace_hit":"Защитный удар",
 		"cover":"Прикрытие", "sunder":"Пробой"}

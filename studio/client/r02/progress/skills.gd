@@ -10,7 +10,7 @@ const ORDER := ["training", "guild_drill", "watch", "breach", "sweep", "brace_hi
 	"momentum", "vigor", "formation_guard", "focus", "assault", "defense", "warden", "breaker"]
 const CATEGORIES := ["guild", "secondary", "passive", "branch", "study"]
 const GROUPS := ["Гильдия", "Приём", "Пассивное", "Ветвь", "Наука"]
-const BRANCHES := {"sweep":"Натиск", "brace_hit":"Оборона", "cover":"Страж", "sunder":"Пробойник"}
+const BRANCHES := {"sweep":"Натиск", "brace_hit":"Оборона", "cover":"Страж", "sunder":"Пробойник", "mend":"Медик"}
 const GOLD := Color("#ffda99")
 const PALE := Color("#cee2e7")
 
@@ -58,23 +58,23 @@ func _ready() -> void:
 		tab.toggle_mode = true
 		tab.add_theme_font_size_override("font_size", 15)
 		_tabs.append(tab)
-	for i in 4:
-		var button := _button("", Rect2(40 + i % 2 * 290, 142 + (i >> 1) * 66, 284, 58), _choose.bind(i))
+	for i in 5:
+		var button := _button("", Rect2(40 + i % 2 * 290, 142 + (i >> 1) * 57, 284, 52), _choose.bind(i))
 		button.toggle_mode = true
 		button.add_theme_font_size_override("font_size", 17)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.clip_text = true
 		var mark := TextureRect.new()
 		button.add_child(mark)
-		mark.position = Vector2(9, 9)
+		mark.position = Vector2(9, 6)
 		mark.size = Vector2(40, 40)
 		_marks.append(mark)
 		_choices.append(button)
-	_mastery = _label("", Rect2(40, 274, 574, 100), 16, PALE)
-	_label("Сохранённые наборы", Rect2(40, 380, 574, 30), 18, GOLD)
+	_mastery = _label("", Rect2(40, 313, 574, 93), 15, PALE)
+	_label("Сохранённые наборы", Rect2(40, 408, 574, 30), 18, GOLD)
 	for i in 2:
 		var panel := RichTextLabel.new()
-		_place(panel, Rect2(40 + i * 290, 416, 284, 194))
+		_place(panel, Rect2(40 + i * 290, 442, 284, 168))
 		panel.add_theme_font_size_override("normal_font_size", 16)
 		panel.add_theme_color_override("default_color", PALE)
 		panel.focus_mode = FOCUS_ALL
@@ -130,6 +130,10 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 			if not view.get("specialties_enabled", false):
 				continue
 			category = "study"
+		elif action.id in ["infirmary", "mend", "medic"]:
+			if not view.get("support_enabled", false):
+				continue
+			category = action.category
 		elif index >= 0:
 			category = action.get("category", CATEGORIES[index >> 2])
 		else:
@@ -156,6 +160,8 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	var m: Dictionary = view.skills.mastery
 	_mastery.text = "Владение · до +3 за зал     Обычный удар %s    Мощный %s\nРазмах %s / 12 → Натиск     Защитный удар %s / 12 → Оборона\nПрикрытие %s / 12 → Страж     Пробой %s / 12 → Пробойник" % [
 		m.basic, m.power_strike, m.sweep, m.brace_hit, m.get("cover", "0"), m.get("sunder", "0")]
+	if view.get("support_enabled", false):
+		_mastery.text += "\nЛечение %s / 12 → Медик" % m.get("mend", "0")
 	show()
 	_render(view.get("message", ""))
 	if _offer.is_empty():

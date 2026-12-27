@@ -42,10 +42,23 @@ static func duration(seconds: String) -> String:
 	return "%d ч %02d мин %02d с" % [elapsed / 3600, (elapsed / 60) % 60, elapsed % 60]
 
 
+static func healing_line(member: Dictionary) -> String:
+	if not member.get("healing") is Dictionary:
+		return ""
+	var h: Dictionary = member.healing
+	return "Лечение · восстановлено %s, получено %s · применений %s · мастерство +%s" % [
+		h.given, h.received, h.uses, h.mastery]
+
+
 static func progress(members: Array) -> String:
 	var lines := PackedStringArray()
 	for member in members:
 		lines.append("%s №%s · опыт +%s" % [member.name, member.hero_id, member.xp])
+		var healing := healing_line(member)
+		if not healing.is_empty():
+			lines.append(healing)
+		elif member.get("mastery") is Dictionary and member.mastery.get("mend") != null:
+			lines.append("Лечение · мастерство +%s" % member.mastery.mend)
 		if not member.get("mastery") is Dictionary:
 			lines.append("Прирост мастерства не записан.")
 			continue
