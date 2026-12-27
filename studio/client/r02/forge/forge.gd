@@ -34,7 +34,8 @@ var _pending_token := ""
 var _sent: Dictionary
 var _reason := ""
 var _effect: Tween
-var _specialties := preload("res://r02/forge/specialties.gd").new()
+const Specialties := preload("res://r02/forge/specialties.gd")
+var _specialties := Specialties.new()
 var _configure := Button.new()
 var _workshop := preload("res://r02/forge/workshop.gd").new()
 var _alloy := Button.new()
@@ -254,11 +255,12 @@ func _buttons() -> void:
 		tab.disabled = not browsing
 		tab.add_theme_color_override(&"font_disabled_color",
 			Details.GOLD if tab.button_pressed else Color("#899a9e"))
-	_configure.visible = _view.get("specialties_enabled", false) and _view.get("specializations", []).size() == 2
+	var paired := Specialties.available(_view)
+	_configure.visible = paired or (_view.get("specialties_enabled", false) and _view.get("specializations", []).size() == 2)
 	_configure.disabled = not browsing
 	_alloy.visible = _view.get("workshop_enabled", false) and _view.has_all(["item_id","sources","alloy_sharpen","reforge"])
 	_alloy.disabled = not browsing
-	_configure.text = "Специализация" if _alloy.visible else "Специализация наборов"
+	_configure.text = "Наборы" if paired else ("Специализация" if _alloy.visible else "Специализация наборов")
 	_configure.add_theme_font_size_override("font_size", 17 if _alloy.visible else 20)
 	_configure.position.x = 1072 if _alloy.visible else 900
 	_configure.size.x = 176 if _alloy.visible else 348

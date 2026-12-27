@@ -24,6 +24,7 @@ var _map_pair := Vector2i(-1, -1)
 var _return_report := false
 var _receipt_scroll := 0
 var _comparison := {}
+var _editing_set := -1
 var _leaving := ""
 var _source_trip := {}
 var _workshop_trips := {}
@@ -283,7 +284,7 @@ func _process(delta: float) -> void:
 		_receipt_node = ""
 		if page == "progress":
 			_salvage_research = {}
-		if page != "gear" or op == "select_hero":
+		if _editing_set < 0 and (page != "gear" or op == "select_hero"):
 			_comparison = {}
 		_returning = {}
 		if page == "forge" and op == "map":
@@ -294,6 +295,9 @@ func _process(delta: float) -> void:
 			$Home.message(last_error,true)
 		elif page == "fight":
 			_battle_failed(last_error)
+		elif page == "progress" and op == "gear" and _editing_set >= 0:
+			$Progress.open_pairs(_editing_set)
+			$Progress.show_error(last_error)
 		elif _screens[page].has_method(&"show_error"):
 			_screens[page].show_error(last_error)
 		else:
@@ -630,6 +634,11 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	if former == "gear" and next == "progress":
+		_editing_set = $Gear.editing_preset()
+	if reset or (_editing_set >= 0 and next not in ["gear", "progress"]):
+		_editing_set = -1
+		$Gear.discard_sets()
 	if reset:
 		$Home.reports.reset()
 		_comparison = {}
@@ -659,7 +668,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_salvage_research = {}
 	if next != "progress":
 		_receipt_node = ""
-	if next not in ["gear", "receipt"]:
+	if next not in ["gear", "receipt"] and _editing_set < 0:
 		_comparison = {}
 	page=next
 	if next != "home":
@@ -738,8 +747,11 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				target = $Progress.current_skill()
 			elif former == "receipt" or former == _skill_return:
 				target = _skill_goal.get("id", "current")
-			_skill_return = ""
+			if _editing_set < 0:
+				_skill_return = ""
 			$Progress.present(answer.view, snapshot, target, _skill_goal.get("context", {}))
+			if former == "gear" and _editing_set >= 0:
+				$Progress.open_pairs(_editing_set)
 			if not _delayed_error.is_empty():
 				$Progress.show_error(_delayed_error)
 				_delayed_error = ""
@@ -805,7 +817,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			$Map.present(answer.view)
 		"gear":
 			$Gear.present(answer.view)
-			if former == "receipt" and not _comparison.is_empty():
+			if _editing_set >= 0:
+				_editing_set = -1
+			elif former == "receipt" and not _comparison.is_empty():
 				$Gear.open_skill_sets(0, true)
 			elif _skill_return == "gear" and former == "progress":
 				$Gear.open_skill_sets(int(_skill_goal.get("context", {}).get("preset", 0)))

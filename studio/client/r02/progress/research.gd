@@ -23,8 +23,8 @@ func _ready() -> void:
 	_back.size = Vector2(264, 48)
 	_back.text = "К карточке   Esc"
 	_back.pressed.connect(leave)
-	for i in 8:
-		var y := 90 + 75 * i
+	for i in 9:
+		var y := 88 + 68 * i
 		var button := Button.new()
 		add_child(button)
 		button.position = Vector2(40, y)
@@ -46,6 +46,8 @@ func _ready() -> void:
 
 static func links(row: Dictionary, actions: Dictionary) -> String:
 	var requirements := PackedStringArray()
+	if not row.get("wins_any", []).is_empty():
+		requirements.append(row.condition)
 	if row.get("first_win", false):
 		requirements.append("первая победа")
 	for field in ["all_of", "any_of"]:

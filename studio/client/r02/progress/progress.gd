@@ -31,6 +31,9 @@ var _targets := preload("res://r02/progress/targets.gd").new()
 var _search := Button.new()
 var _prefer_focus := false
 var _skills := Skills.new()
+const Specialties := preload("res://r02/forge/specialties.gd")
+var _pairs := Specialties.new()
+var _from_sets := false
 var _view := {}
 var _account := {}
 
@@ -50,6 +53,11 @@ func _ready() -> void:
 	_search.pressed.connect(_open_targets)
 	_skills.hide()
 	add_child(_skills)
+	_pairs.hide()
+	add_child(_pairs)
+	_pairs.requested.connect(skill_requested.emit)
+	_pairs.closed.connect(_close_pairs)
+	_skills.pairs_requested.connect(open_pairs)
 	_skills.closed.connect(_return_to_bonus)
 	_skills.requested.connect(skill_requested.emit)
 	_skills.travel.connect(travel.emit)
@@ -74,6 +82,11 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 	_skills.hide()
 	$Page.show()
 	_set_view(view)
+	if _pairs.visible and Specialties.available(view):
+		$Page.hide()
+		_pairs.present(view, false, "К наборам" if _from_sets else "К умениям")
+		return
+	_pairs.hide()
 	if target == "targets" and _search.visible:
 		_open_targets(context)
 	elif not target.is_empty() and %Skills.visible:
@@ -85,6 +98,24 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 					target = "sweep"
 		_skills.selected = target
 		_open_skills()
+
+
+func open_pairs(preset := -1) -> void:
+	_from_sets = preset >= 0
+	if not Specialties.available(_view):
+		_close_pairs()
+		return
+	$Page.hide()
+	_skills.hide()
+	_pairs.present(_view, true, "К наборам" if _from_sets else "К умениям", maxi(0, preset))
+
+
+func _close_pairs() -> void:
+	if _from_sets:
+		skill_requested.emit({"op":"gear"})
+	else:
+		_open_skills()
+		_skills.pairs_button.grab_focus()
 
 
 func _change_hero(request: Dictionary) -> void:
@@ -167,6 +198,9 @@ func _set_view(view: Dictionary) -> void:
 
 
 func show_error(text: String) -> void:
+	if _pairs.visible:
+		_pairs.show_error(text)
+		return
 	if _targets.visible:
 		_targets.show_error(text)
 		return
@@ -316,6 +350,11 @@ func _close() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
+	if _pairs.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_pairs.leave()
+		return
 	if _targets.visible:
 		if _targets.menu_open():
 			return
@@ -361,6 +400,7 @@ func _visibility_changed() -> void:
 	if is_visible_in_tree():
 		_focus_first()
 	else:
+		_pairs.hide()
 		_stop_transition()
 
 

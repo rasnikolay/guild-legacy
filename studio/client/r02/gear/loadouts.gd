@@ -6,6 +6,9 @@ signal closed()
 const Board := preload("res://r02/gear/board.gd")
 const Art := preload("res://r02/gear/art.gd")
 
+const Specialties := preload("res://r02/forge/specialties.gd")
+var pairs_enabled := false
+var _pairs: Button
 var from_skills := false
 var from_receipt := false
 var _rows: Array = []
@@ -31,7 +34,8 @@ func _ready() -> void:
 	offset_right = 640
 	offset_top = -360
 	offset_bottom = 360
-	_label("Наборы снаряжения", Rect2(48, 24, 850, 54), 34)
+	_label("Наборы снаряжения", Rect2(48, 24, 560, 54), 34)
+	_pairs = _button("Связка набора", Rect2(630, 26, 290, 50), _open_pairs)
 	_back = _button("К снаряжению    Esc", Rect2(942, 26, 290, 50), leave)
 	for i in 2:
 		_tabs.append(_button("", Rect2(48 + 602 * i, 102, 582, 54), _select.bind(i)))
@@ -128,6 +132,19 @@ func _list(panel: RichTextLabel, caption: String, items: Array, skills: String, 
 	panel.scroll_to_line(0)
 
 
+func _open_pairs() -> void:
+	if not _pending and _offer.is_empty() and pairs_enabled:
+		_draft = _name.text
+		_send({"op":"progress"})
+
+
+func _summary(row: Dictionary) -> String:
+	var text: String = row.get("skills", "")
+	if pairs_enabled:
+		text += "\n" + Specialties.caption(row.get("pair", "none"))
+	return text
+
+
 func _render() -> void:
 	var reviewing := not _offer.is_empty()
 	var row: Dictionary = _rows[_index]
@@ -140,6 +157,7 @@ func _render() -> void:
 		tab.add_theme_stylebox_override("normal", _style(Color("293e45"), Art.GOLD if i == _index else Art.STEEL))
 	if from_receipt and not reviewing:
 		_back.text = "К итогу    Esc"
+	_pairs.visible = pairs_enabled and not reviewing
 	_name.visible = not reviewing
 	_save.visible = not reviewing
 	_apply.visible = not reviewing
@@ -154,8 +172,8 @@ func _render() -> void:
 	else:
 		_heading.text = "Сравните оба набора. Для сохранения выберите, какой из них заменить."
 		_heading.tooltip_text = ""
-		_list(_current, _rows[0].name, _rows[0].items, _rows[0].get("skills", ""))
-		_list(_next, _rows[1].name, _rows[1].items, _rows[1].get("skills", ""))
+		_list(_current, _rows[0].name, _rows[0].items, _summary(_rows[0]))
+		_list(_next, _rows[1].name, _rows[1].items, _summary(_rows[1]))
 		_apply.disabled = row.apply_key.is_empty()
 		_name.editable = not row.save_key.is_empty()
 		_validate_name(_name.text)

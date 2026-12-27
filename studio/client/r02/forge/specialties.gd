@@ -5,6 +5,11 @@ signal closed()
 
 const Marks := preload("res://r02/insignia/marks.gd")
 var _hero := ""
+var _switch: Button
+var _view := {}
+var _pairs := false
+var _progress := false
+var _return_text := ""
 var _sets: Array = []
 var _tabs: Array[Button] = []
 var _choices: Array[Button] = []
@@ -16,6 +21,7 @@ var _choice := 0
 var _offer := {}
 var _pending := false
 var _refresh_error := ""
+var _stale := false
 
 
 func _ready() -> void:
@@ -35,6 +41,7 @@ func _ready() -> void:
 	_detail.add_theme_font_size_override("normal_font_size", 20)
 	_detail.focus_mode = FOCUS_ALL
 	_back = _button(Rect2(40, 624, 384, 56), leave)
+	_switch = _button(Rect2(440, 624, 280, 56), _toggle)
 	_apply = _button(Rect2(736, 624, 504, 56), _submit)
 
 
@@ -50,14 +57,45 @@ func _button(box: Rect2, callback: Callable) -> Button:
 	return button
 
 
-func present(view: Dictionary, fresh: bool) -> void:
+static func available(view: Dictionary) -> bool:
+	return view.get("pairs_enabled", false) and view.get("pairs") is Array and view.pairs.size() == 2
+
+
+static func caption(id: String) -> String:
+	return {"guard":"Защита", "tempo":"Темп"}.get(id, "Без связки")
+
+
+func _toggle() -> void:
+	if _pending or not _offer.is_empty():
+		return
+	_pairs = not _pairs
+	_sets = _view.pairs if _pairs else _view.specializations
+	_pick_set(_preset)
+	_choices[_choice].grab_focus()
+
+
+func present(view: Dictionary, fresh: bool, back_text := "", preset := 0) -> void:
+	_view = view
+	_stale = false
+	_progress = not back_text.is_empty()
+	_return_text = back_text if _progress else "К кузнице"
+	var modes: bool = not _progress and view.get("specialties_enabled", false) and view.get("specializations", []).size() == 2
+	_switch.visible = modes and available(view)
+	if fresh:
+		_pairs = not modes
+		_refresh_error = ""
+	if not available(view):
+		_pairs = false
+	if not modes and not available(view):
+		hide()
+		return
 	_hero = view.get("hero_name", "")
-	_sets = view.specializations
+	_sets = view.pairs if _pairs else view.specializations
 	_offer = view.skill_offer if view.get("skill_offer") is Dictionary else {}
 	_pending = false
 	show()
 	if fresh:
-		_pick_set(0)
+		_pick_set(preset)
 	else:
 		_render(_refresh_error if not _refresh_error.is_empty() else view.get("message", ""))
 	_refresh_error = ""
@@ -98,32 +136,48 @@ func _render(message := "") -> void:
 			order.append(tab)
 	var group: Dictionary = _sets[_preset]
 	for i in _choices.size():
-		var row: Dictionary = group.choices[i]
 		var button := _choices[i]
+		button.visible = i < group.choices.size()
+		if not button.visible:
+			continue
+		var row: Dictionary = group.choices[i]
 		button.text = ("✓ " if row.selected else "") + row.title
-		button.icon = Marks.texture(row.id) if row.id != "normal" else null
+		button.icon = Marks.texture(row.id) if row.id not in ["normal", "none"] else null
 		button.disabled = reviewing or _pending
 		button.modulate = Color("#ffda99") if i == _choice else Color.WHITE
 		if not button.disabled:
 			order.append(button)
 	var item: Dictionary = group.choices[_choice]
-	var lines := PackedStringArray(["Специализация · " + group.name, item.condition,
+	var lines := PackedStringArray([("Связка · " if _pairs else "Специализация · ") + group.name, item.condition,
 		"Сейчас · " + item.before, "После выбора · " + item.after])
+	if _pairs and item.id != "none":
+		var parts := PackedStringArray()
+		for part in item.get("items", []):
+			parts.append(str(part) if part != null else "Нет вещи")
+		lines.insert(2, " · ".join(parts))
+		if item.get("sharpen") is Dictionary:
+			var price: Dictionary = item.sharpen
+			if price.gold or price.metal:
+				lines.append("Отдельная заточка имеющихся вещей · золото %d, металл %d. Не хватает %d и %d." % [price.gold, price.metal, price.missing_gold, price.missing_metal])
 	if reviewing:
 		lines.append("%s · золото %s, металл %s\n%s" % [_offer.title, _offer.gold, _offer.metal, _offer.effect])
 	elif not item.reason.is_empty():
 		lines.append(item.reason)
-	lines.append("Примените набор в снаряжении. С несовместимыми вещами действует обычный режим.")
+	lines.append("Примените набор в снаряжении. С несовместимыми вещами эффект не действует.")
+	_switch.text = "Специализации" if _pairs else "Связки"
+	_switch.disabled = reviewing or _pending
+	if _switch.visible and not _switch.disabled:
+		order.append(_switch)
 	if not _hero.is_empty():
 		lines.insert(0, "Настройки героя · " + _hero)
 	if not message.is_empty():
 		lines.insert(0, message)
 	_detail.text = "\n\n".join(lines)
 	_detail.scroll_to_line(0)
-	_back.text = "Отменить   Esc" if reviewing else "К кузнице   Esc"
+	_back.text = "Отменить   Esc" if reviewing else _return_text + "   Esc"
 	_back.disabled = _pending
 	_apply.text = "Подтвердить для набора %d" % (_preset + 1) if reviewing else "Проверить выбор"
-	_apply.disabled = _pending or (not reviewing and (item.key.is_empty() or item.selected))
+	_apply.disabled = _pending or _stale or (not reviewing and (item.key.is_empty() or item.selected))
 	order.append(_detail)
 	order.append(_back)
 	if not _apply.disabled:
@@ -157,18 +211,19 @@ func leave() -> void:
 	if _pending:
 		return
 	if not _offer.is_empty():
-		_send({"op":"cancel_skill"})
+		_send({"op":"progress" if _progress else "cancel_skill"})
 	else:
 		hide()
 		closed.emit()
 
 
 func show_error(message: String) -> void:
-	var refresh := not _offer.is_empty() and _refresh_error.is_empty()
 	_offer = {}
-	if refresh:
+	_view.erase("skill_offer")
+	if not _stale:
+		_stale = true
 		_refresh_error = message
-		_send({"op":"cancel_skill"})
+		_send({"op":"progress" if _progress else "cancel_skill"})
 		return
 	_refresh_error = ""
 	_pending = false

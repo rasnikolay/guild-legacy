@@ -139,6 +139,18 @@ func _action(title: String, box: Rect2, handler: Callable, primary: bool = false
 	return button
 
 
+func editing_preset() -> int:
+	return _sets._index if _sets.visible and _sets.pairs_enabled else -1
+
+
+func discard_sets() -> void:
+	_sets.hide()
+	_sets.process_mode = PROCESS_MODE_INHERIT
+	_sets.from_skills = false
+	_sets.from_receipt = false
+	_board.show()
+
+
 func open_skill_sets(preset := 0, receipt := false) -> void:
 	_sets.from_receipt = receipt
 	_sets.from_skills = true
@@ -178,6 +190,7 @@ func present(view: Dictionary) -> void:
 		await ready
 	_reset_effect()
 	_delay.stop()
+	_sets.pairs_enabled = view.get("pairs_enabled", false)
 	_loadouts = view.get("loadouts", [])
 	_open_sets.visible = _loadouts.size() == 2
 	var previous := _pending

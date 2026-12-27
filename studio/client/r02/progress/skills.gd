@@ -3,6 +3,9 @@ extends Control
 signal requested(request: Dictionary)
 signal travel(destination: String, goal: Dictionary)
 signal closed()
+signal pairs_requested()
+const Specialties := preload("res://r02/forge/specialties.gd")
+var pairs_button: Button
 
 const Research := preload("res://r02/progress/research.gd")
 var _tree := Research.new()
@@ -79,7 +82,8 @@ func _ready() -> void:
 		_marks.append(mark)
 		_choices.append(button)
 	_mastery = _label("", Rect2(40, 313, 574, 93), 15, PALE)
-	_label("Сохранённые наборы", Rect2(40, 408, 574, 30), 18, GOLD)
+	_label("Сохранённые наборы", Rect2(40, 408, 278, 30), 18, GOLD)
+	pairs_button = _button("Связки наборов", Rect2(330, 406, 284, 34), pairs_requested.emit)
 	for i in 2:
 		var panel := RichTextLabel.new()
 		_place(panel, Rect2(40 + i * 290, 442, 284, 168))
@@ -145,7 +149,11 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	for action in view.skills.actions:
 		var index := ORDER.find(action.id)
 		var category: String
-		if action.id in ["rescue_study", "finish_study", "joint_study"]:
+		if action.id == "pair_study":
+			if not view.get("pairs_enabled", false):
+				continue
+			category = "study"
+		elif action.id in ["rescue_study", "finish_study", "joint_study"]:
 			if not view.get("specialties_enabled", false):
 				continue
 			category = "study"
@@ -163,6 +171,7 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_offer = view.skill_offer if view.get("skill_offer") is Dictionary else {}
 	_balance.text = "Золото  %s     •     Металл  %s" % [account.gold, account.metal]
 	_category = _group_of(selected)
+	pairs_button.visible = Specialties.available(view)
 	var sets: Array = view.get("loadouts", [])
 	for i in _comparisons.size():
 		var lines := PackedStringArray()
@@ -170,6 +179,8 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 			var preset: Dictionary = sets[i]
 			lines.append("%d · %s" % [i + 1, preset.name])
 			lines.append(preset.skills)
+			if pairs_button.visible:
+				lines.append(Specialties.caption(preset.get("pair", "none")))
 			if view.get("specialties_enabled", false):
 				lines.append(preset.get("specialization", ""))
 			for item in preset.items:
@@ -258,6 +269,7 @@ func _render(message: String) -> void:
 	heroes.disabled = reviewing or _pending
 	_map.disabled = reviewing or _pending
 	_sets.disabled = reviewing or _pending
+	pairs_button.disabled = reviewing or _pending
 	_back.disabled = _pending
 	_back.text = "Отмена   Esc" if reviewing else "К развитию   Esc"
 	_preview.text = "Отмена" if reviewing else "Проверить выбор"

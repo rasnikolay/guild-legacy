@@ -320,10 +320,15 @@ func _render_gear(hero: Dictionary) -> void:
 		_reason.text = _result
 
 
+const Specialties := preload("res://r02/forge/specialties.gd")
+
+
 func _describe_set(row: Dictionary) -> String:
 	var info := PackedStringArray([row.name])
 	if row.has("items"):
 		info.append("  ·  ".join(row.items))
+	if row.get("pair") in ["guard", "tempo"]:
+		info.append("Связка · " + Specialties.caption(row.pair))
 	for line: String in [row.get("skills", ""), row.reason]:
 		if not line.is_empty():
 			info.append(line)
