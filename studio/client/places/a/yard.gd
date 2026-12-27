@@ -20,6 +20,8 @@ var _wind := 0.0
 
 
 func configure(forge: bool, training: bool, drill: bool) -> void:
+	if _forge == forge and _training == training and _drill == drill:
+		return
 	_forge = forge
 	_training = training
 	_drill = drill

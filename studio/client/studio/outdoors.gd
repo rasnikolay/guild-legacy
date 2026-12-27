@@ -23,10 +23,24 @@ var _mix := 0.0
 
 
 func _ready() -> void:
+	visibility_changed.connect(_clear_hidden_motion)
 	set_time(0.0)
 
 
+func _clear_hidden_motion() -> void:
+	if is_inside_tree() and not is_visible_in_tree() and _has_snapshot:
+		$Residents.clear_motion()
+
+
 func present_home(snapshot: Dictionary, reset := false) -> void:
+	# Preserve the chosen weather and viewpoint, not a half-finished
+	# transition or animation time from a different campaign.
+	if reset:
+		seconds = 0.0
+	if reset or not is_visible_in_tree():
+		_mix = float(location)
+		_transition = 1.0
+		_from = _conditions()
 	_has_snapshot = true
 	set_gear(snapshot.get("equipment", {}))
 	var yard: Dictionary = snapshot.get("yard", {})

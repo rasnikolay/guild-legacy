@@ -8,6 +8,9 @@ const SIZES := [1.95, 1.48, 1.64]
 const INK := Color("#121625")
 var _figures: Array[Knight] = []
 var _free: Dictionary[String, bool] = {}
+var _rows: Array = []
+var _placements: Dictionary[String, int] = {}
+var _occupied := false
 var _arrivals: Dictionary[int, float] = {}
 var _departures: Dictionary[int, float] = {}
 var _time := -1.0
@@ -25,7 +28,17 @@ func _ready() -> void:
 		_figures.append(figure)
 
 
+func clear_motion() -> void:
+	_arrivals.clear()
+	_departures.clear()
+	_time = -1.0
+	queue_redraw()
+
+
 func present(rows: Array, reset: bool, seconds: float) -> void:
+	if not reset and rows == _rows:
+		return
+	_rows = rows.duplicate(true)
 	# Keep places reserved for absent members. Only compare two confirmed
 	# snapshots from the same campaign. Opening a profile is not a return.
 	var ids: Array[String] = []
@@ -33,10 +46,12 @@ func present(rows: Array, reset: bool, seconds: float) -> void:
 		ids.append(str(row.hero_id))
 	var palette := Company.palette(ids)
 	var next: Dictionary[String, bool] = {}
+	if reset or palette != _placements:
+		clear_motion()
 	if reset:
 		_free.clear()
-		_arrivals.clear()
-		_departures.clear()
+	_placements = palette
+	_occupied = false
 	for figure in _figures:
 		figure.hide()
 	for row: Dictionary in rows:
@@ -53,6 +68,7 @@ func present(rows: Array, reset: bool, seconds: float) -> void:
 				_departures[i] = seconds
 		if not available:
 			continue
+		_occupied = true
 		var figure := _figures[i]
 		var gear: Dictionary = row.equipment
 		figure.set_blade(gear.get("wide", false))
@@ -66,7 +82,7 @@ func present(rows: Array, reset: bool, seconds: float) -> void:
 
 func seek(seconds: float, sky: Vector3) -> void:
 	var sample_time := floorf(seconds * 30.0) / 30.0
-	if _time == sample_time:
+	if _time == sample_time or (_time >= 0.0 and not _occupied and _departures.is_empty()):
 		return
 	_time = sample_time
 	_sky = sky
