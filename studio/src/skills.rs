@@ -7,6 +7,7 @@ pub enum Secondary {
     BraceHit,
     Cover,
     Sunder,
+    Mend,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -23,6 +24,7 @@ pub enum Branch {
     Defense,
     Warden,
     Breaker,
+    Medic,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -42,6 +44,9 @@ use std::collections::BTreeMap;
 #[path = "skills/specialties.rs"]
 mod specialties;
 pub use specialties::{Mode, Study};
+#[path = "skills/support.rs"]
+mod support;
+pub use support::{Healing, Support};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Record {
@@ -70,6 +75,7 @@ impl Schools {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Book {
+    pub support: Support,
     pub studies: [bool; 3],
     pub schools: Schools,
     pub training: bool,
@@ -110,6 +116,7 @@ impl Selection {
                     Secondary::BraceHit,
                     Secondary::Cover,
                     Secondary::Sunder,
+                    Secondary::Mend,
                 ],
             )?,
             passive: read(
@@ -128,6 +135,7 @@ impl Selection {
                     Branch::Defense,
                     Branch::Warden,
                     Branch::Breaker,
+                    Branch::Medic,
                 ],
             )?,
         })
@@ -210,6 +218,28 @@ impl Book {
         school_uses: [u32; 2],
         selection: Selection,
     ) -> Result<bool, &'static str> {
+        self.credit_with_healing(
+            hero,
+            attempt,
+            encounter,
+            uses,
+            school_uses,
+            [0; 4],
+            selection,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn credit_with_healing(
+        &mut self,
+        hero: HeroId,
+        attempt: u64,
+        encounter: u8,
+        uses: [u32; 4],
+        school_uses: [u32; 2],
+        healing: [u32; 4],
+        selection: Selection,
+    ) -> Result<bool, &'static str> {
         if attempt == 0 || !(1..=ENCOUNTERS).contains(&encounter) {
             return Err(STALE);
         }
@@ -223,6 +253,12 @@ impl Book {
             return Err(STALE);
         }
         self.check(hero, u64::MAX, selection)?;
+        if healing != [0; 4] && !self.support.infirmary
+            || healing[0] > 0 && selection.secondary != Some(Secondary::Mend)
+        {
+            return Err(STALE);
+        }
+        let next_healing = self.support.healing(hero).credit(healing)?;
         for (total, count) in record.mastery.iter_mut().zip(uses) {
             *total = total
                 .checked_add(u64::from(count.min(3)))
@@ -243,6 +279,9 @@ impl Book {
         if totals != [0; 2] {
             self.schools.uses_by_hero.insert(hero, totals);
         }
+        if next_healing != Healing::default() {
+            self.support.by_hero.insert(hero, next_healing);
+        }
         record.last = Some((attempt, encounter));
         self.heroes.insert(hero, record);
         Ok(true)
@@ -253,6 +292,12 @@ impl Book {
             return Err("Сначала откройте тренировку.");
         }
         let [watch, breach] = self.schools.nodes;
+        if !self.support.infirmary
+            && (selection.secondary == Some(Secondary::Mend)
+                || selection.branch == Some(Branch::Medic))
+        {
+            return Err("Сначала откройте лазарет.");
+        }
         if !watch
             && (selection.secondary == Some(Secondary::Cover)
                 || selection.passive == Some(Passive::FormationGuard)
@@ -279,6 +324,7 @@ impl Book {
                 Branch::Defense => self.record(hero).mastery[3],
                 Branch::Warden => self.schools.uses(hero)[0],
                 Branch::Breaker => self.schools.uses(hero)[1],
+                Branch::Medic => self.support.healing(hero).mastery,
             };
             if mastery < REQUIRED {
                 return Err("Нужно 12 очков владения соответствующим приёмом.");
@@ -312,6 +358,7 @@ impl Book {
         if (self.guild_drill || !self.schools.is_empty()) && !self.training {
             return Err(STALE);
         }
+        self.support.validate(self)?;
         for node in [Study::Rescue, Study::Finish, Study::Joint] {
             if self.studies[node as usize] {
                 node.requires(self)?;
@@ -345,6 +392,7 @@ impl Book {
                     .iter()
                     .copied()
                     .chain(self.schools.uses(hero))
+                    .chain([self.support.healing(hero).mastery])
                     .map(u128::from)
                     .sum::<u128>()
                     > max
@@ -370,6 +418,7 @@ impl Book {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
+    Infirmary,
     Study(Study),
     Specialize(Preset, Option<Mode>),
     Training,
@@ -396,6 +445,8 @@ pub struct Plan {
     studies: [bool; 3],
     modes: [u8; 3],
     school_uses: [u64; 2],
+    infirmary: bool,
+    healing: Healing,
     training: bool,
     guild_drill: bool,
     cost: Amount,
@@ -420,6 +471,10 @@ impl Plan {
         let mut after = before;
         let mut cost = Amount::default();
         let selected = match action {
+            Action::Infirmary => {
+                cost = Amount { gold: 18, metal: 2 };
+                book.support.infirmary
+            }
             Action::Study(node) => {
                 cost = if node == Study::Joint {
                     Amount {
@@ -482,8 +537,10 @@ impl Plan {
             Some(reason)
         } else if action == Action::Training && state.treasury.wins() == 0 {
             Some("Нужна первая полная победа.")
-        } else if matches!(action, Action::GuildDrill | Action::Watch | Action::Breach)
-            && !book.training
+        } else if matches!(
+            action,
+            Action::GuildDrill | Action::Watch | Action::Breach | Action::Infirmary
+        ) && !book.training
         {
             Some("Сначала откройте тренировку.")
         } else if let Action::Study(node) = action
@@ -516,6 +573,8 @@ impl Plan {
             studies: book.studies,
             modes: pair.specialization_ids(),
             school_uses: book.schools.uses(hero),
+            infirmary: book.support.infirmary,
+            healing: book.support.healing(hero),
             training: book.training,
             guild_drill: book.guild_drill,
             cost,
@@ -559,6 +618,7 @@ impl Plan {
             .find(|pair| pair.owner() == self.hero)
             .ok_or(STALE)?;
         match self.action {
+            Action::Infirmary => book.support.infirmary = true,
             Action::Study(node) => book.studies[node as usize] = true,
             Action::Specialize(preset, mode) => sets.set_mode(preset, mode),
             Action::Training => book.training = true,

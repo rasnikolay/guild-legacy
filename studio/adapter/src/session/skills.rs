@@ -12,11 +12,12 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
-const ACTIONS: [(&str, &str, Action); 19] = [
+const ACTIONS: [(&str, &str, Action); 22] = [
     ("training", "Тренировка", Action::Training),
     ("guild_drill", "Учения гильдии", Action::GuildDrill),
     ("watch", "Школа Стража", Action::Watch),
     ("breach", "Школа Пробойника", Action::Breach),
+    ("infirmary", "Лазарет", Action::Infirmary),
     (
         "rescue_study",
         "Исследование Стража",
@@ -40,6 +41,7 @@ const ACTIONS: [(&str, &str, Action); 19] = [
     ),
     ("cover", "Прикрытие", Action::Secondary(Secondary::Cover)),
     ("sunder", "Пробой", Action::Secondary(Secondary::Sunder)),
+    ("mend", "Лечение", Action::Secondary(Secondary::Mend)),
     ("momentum", "Напор", Action::Passive(Passive::Momentum)),
     ("vigor", "Стойкость", Action::Passive(Passive::Vigor)),
     (
@@ -52,7 +54,20 @@ const ACTIONS: [(&str, &str, Action); 19] = [
     ("defense", "Оборона", Action::Branch(Branch::Defense)),
     ("warden", "Страж", Action::Branch(Branch::Warden)),
     ("breaker", "Пробойник", Action::Branch(Branch::Breaker)),
+    ("medic", "Медик", Action::Branch(Branch::Medic)),
 ];
+
+fn unavailable(action: Action) -> Option<&'static str> {
+    match action {
+        Action::Study(_) if !specialties::ENABLED => Some(specialties::WAIT),
+        Action::Infirmary | Action::Secondary(Secondary::Mend) | Action::Branch(Branch::Medic)
+            if !crate::company::support::ENABLED =>
+        {
+            Some("Сохранение лазарета пока недоступно.")
+        }
+        _ => None,
+    }
+}
 
 fn details(
     state: &State,
@@ -81,6 +96,9 @@ fn details(
         )
     };
     Ok(match action {
+        Action::Infirmary=>("После тренировки, один раз для гильдии.".into(),"Открывает лечение. Сохраните атаку для быстрых побед и поддержку для затяжного боя во втором наборе.".into()),
+        Action::Secondary(Secondary::Mend)=>("Нужен лазарет. Смена бесплатна.".into(),format!("Вместо удара на {} по одиночной цели без щита восстанавливает до 5 здоровья. При потере от 3 выбирает наименьшую долю здоровья, в одиночку лечит себя. Стойкость даёт +5 здоровья, защита строя помогает в первом ряду.",after.single_damage(stats.basic(1,false)))),
+        Action::Branch(Branch::Medic)=>(format!("Лазарет. {}",branch("Лечение",state.skills.support.healing(hero).mastery)),"Остаток тех же 5 единиц лечения переходит второму раненому. За 3 + 2 один зачёт.".into()),
         Action::Specialize(..)=>return Err(STALE.into()),
         Action::Study(node)=>crate::company::specialties::study(node),
         Action::Training => ("Первая полная победа. Один раз для гильдии.".into(),"Откроет два приёма на выбор и два пассивных умения. Первая заточка стоит 3 золота и 2 металла.".into()),
@@ -130,9 +148,7 @@ impl Session {
         for (id, title, action) in ACTIONS {
             let plan = Plan::new(state, book, self.selected_hero, action)?;
             let (condition, effect) = details(state, self.selected_hero, action, plan.after())?;
-            let reason = plan.reason().or((matches!(action, Action::Study(_))
-                && !specialties::ENABLED)
-                .then_some(specialties::WAIT));
+            let reason = plan.reason().or(unavailable(action));
             let key = if reason.is_none() {
                 format!("{}:skill:{id}", self.prefix)
             } else {
@@ -146,7 +162,8 @@ impl Session {
                 | Action::GuildDrill
                 | Action::Watch
                 | Action::Breach
-                | Action::Study(_) => "guild",
+                | Action::Study(_)
+                | Action::Infirmary => "guild",
                 Action::Specialize(..) => continue,
             };
             let cost = plan.cost();
@@ -163,7 +180,9 @@ impl Session {
                 | Action::GuildDrill
                 | Action::Watch
                 | Action::Breach
-                | Action::Study(_) => "Победа в вылазке. Металл +1 за разбор подходящей вещи.",
+                | Action::Study(_)
+                | Action::Infirmary => "Победа в вылазке. Металл +1 за разбор подходящей вещи.",
+                Action::Secondary(Secondary::Mend) => "Развитие → Лазарет",
                 Action::Branch(_) => {
                     "Выберите соответствующий приём и завершайте встречи с полезными применениями."
                 }
@@ -213,7 +232,8 @@ impl Session {
             "passive":current.passive.map(Action::Passive).map(selected).unwrap_or(""),
             "branch":current.branch.map(Action::Branch).map(selected).unwrap_or(""),
             "watch":watch,"breach":breach,"rescue_study":book.studies[0],"finish_study":book.studies[1],"joint_study":book.studies[2],
-            "mastery":{"cover":cover,"sunder":sunder,"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace},
+            "infirmary":book.support.infirmary,
+            "mastery":{"mend":book.support.healing(self.selected_hero).mastery.to_string(),"cover":cover,"sunder":sunder,"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace},
             "actions":actions});
         Ok(())
     }
@@ -239,8 +259,8 @@ impl Session {
             .into_iter()
             .find(|(code, _, _)| *code == id)
             .ok_or(STALE)?;
-        if matches!(action, Action::Study(_)) && !specialties::ENABLED {
-            return Err(specialties::WAIT.into());
+        if let Some(reason) = unavailable(action) {
+            return Err(reason.into());
         }
         let plan = Plan::new(&self.state, &self.state.skills, self.selected_hero, action)?;
         if let Some(reason) = plan.reason() {

@@ -3,6 +3,7 @@
 pub mod income;
 pub mod preset;
 pub mod specialties;
+pub mod support;
 pub mod targets;
 
 use crate::{arena::Build, names::title};
@@ -53,6 +54,7 @@ pub(crate) fn set_skills(set: &Loadout) -> String {
             Secondary::BraceHit => "Защитный удар",
             Secondary::Cover => "Прикрытие",
             Secondary::Sunder => "Пробой",
+            Secondary::Mend => "Лечение",
         });
     }
     if let Some(value) = set.selection.passive {
@@ -69,6 +71,7 @@ pub(crate) fn set_skills(set: &Loadout) -> String {
             Branch::Defense => "Оборона",
             Branch::Warden => "Страж",
             Branch::Breaker => "Пробойник",
+            Branch::Medic => "Медик",
         });
     }
     if set.slots == [None; 4] {

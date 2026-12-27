@@ -37,6 +37,7 @@ fn token(hero: HeroId, preset: Preset, key: &str) -> String {
 fn contribution(stats: &Stats, selection: Selection, mode: Option<Mode>) -> String {
     let (main, second) = selection.sweep_damage(stats);
     let skill = match selection.secondary {
+        Some(Secondary::Mend) => "Лечение до 5 здоровья вместо удара".into(),
         Some(Secondary::Sweep) => format!("Размах по паре {main} + {second}"),
         Some(Secondary::Cover) => format!("Прикрытие по группе {main}"),
         Some(Secondary::BraceHit) => format!(
