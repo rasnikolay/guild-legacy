@@ -52,16 +52,37 @@ theme_override_font_sizes/font_size = 40
 text = "Путевой атлас"
 vertical_alignment = 1
 
-[node name="Help" type="Label" parent="Page"]
-offset_left = 570.0
-offset_top = 30.0
+[node name="Tempo" type="HBoxContainer" parent="Page"]
+offset_left = 454.0
+offset_top = 26.0
 offset_right = 1240.0
-offset_bottom = 74.0
-theme_override_colors/font_color = Color(0.78, 0.862, 0.874, 1)
-theme_override_font_sizes/font_size = 17
-text = "← →   Выбор маршрута        Tab   Смена фокуса        Enter   Действие"
+offset_bottom = 72.0
+theme_override_constants/separation = 14
+alignment = 2
+
+[node name="NewLabel" type="Label" parent="Page/Tempo"]
+layout_mode = 2
+text = "Новое подземелье"
+
+[node name="New" type="OptionButton" parent="Page/Tempo"]
+custom_minimum_size = Vector2(90, 44)
+layout_mode = 2
+accessibility_name = "Скорость нового подземелья"
+
+[node name="ClearedLabel" type="Label" parent="Page/Tempo"]
+layout_mode = 2
+text = "Пройденное"
+
+[node name="Cleared" type="OptionButton" parent="Page/Tempo"]
+custom_minimum_size = Vector2(90, 44)
+layout_mode = 2
+accessibility_name = "Скорость пройденного подземелья"
+
+[node name="Summary" type="Label" parent="Page/Tempo"]
+custom_minimum_size = Vector2(228, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.84, 0.57, 1)
 horizontal_alignment = 2
-vertical_alignment = 1
 
 [node name="GoalTitle" type="Label" parent="Page"]
 offset_left = 104.0

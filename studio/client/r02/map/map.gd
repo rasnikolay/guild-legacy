@@ -1,6 +1,7 @@
 extends Control
 
 signal close_requested()
+signal tempo_requested(request: Dictionary)
 signal depart_requested(key: String)
 
 const Card := preload("res://r02/map/card.gd")
@@ -19,6 +20,10 @@ const LANDSCAPES := [
 @onready var _details: ScrollContainer = $Page/Details
 @onready var _notice: ScrollContainer = $Page/Notice
 
+@onready var _rates: Array[OptionButton] = [$Page/Tempo/New, $Page/Tempo/Cleared]
+
+var _tempo: Dictionary = {}
+var _editing := -1
 var _routes: Array = []
 var _selected := 0
 var _active := -1
@@ -28,6 +33,12 @@ var _message := ""
 
 
 func _ready() -> void:
+	for i in _rates.size():
+		var button := _rates[i]
+		_style(button, false)
+		for speed in [1, 2, 4]:
+			button.add_item("×%d" % speed, speed)
+		button.item_selected.connect(_change_tempo.bind(i))
 	for i in _cards.size():
 		_cards[i].focus_entered.connect(_inspect.bind(i))
 		_cards[i].pressed.connect(_pick.bind(i))
@@ -47,9 +58,32 @@ func _ready() -> void:
 	visibility_changed.connect(_focus_selection)
 
 
+func _change_tempo(_index: int, which: int) -> void:
+	if _pending or _closing or _sheet.visible or _tempo.is_empty():
+		return
+	_editing = which
+	_pending = true
+	_refresh()
+	tempo_requested.emit({"op":"set_tempo", "key":_tempo.key,
+		"new_speed":_rates[0].get_selected_id(), "cleared_speed":_rates[1].get_selected_id()})
+
+
+func _restore_rates() -> void:
+	$Page/Tempo.visible = not _tempo.is_empty()
+	if not _tempo.is_empty():
+		_rates[0].select(_rates[0].get_item_index(int(_tempo.new_speed)))
+		_rates[1].select(_rates[1].get_item_index(int(_tempo.cleared_speed)))
+
+
 func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
+	var restore := _editing if not _closing else -1
+	var selected := int(_routes[_selected].id) if restore >= 0 else int(view.get("selected", 0))
+	var scroll := _details.scroll_vertical
+	_editing = -1
+	_tempo = view.get("tempo", {})
+	_restore_rates()
 	_sheet.hide()
 	_pending = false
 	_closing = false
@@ -64,7 +98,7 @@ func present(view: Dictionary) -> void:
 			continue
 		var route: Dictionary = _routes[i]
 		var id := int(route.id)
-		if id == int(view.get("selected", 0)):
+		if id == selected:
 			choice = i
 		if route.active:
 			_active = i
@@ -75,19 +109,28 @@ func present(view: Dictionary) -> void:
 				picture = load(path) as Texture2D
 		card.configure(route, picture, $Page/Title.get_theme_font(&"font"))
 	_select(choice)
-	_focus_selection()
+	if restore >= 0:
+		_details.scroll_vertical = scroll
+		_rates[restore].grab_focus()
+	else:
+		_focus_selection()
 
 
 func show_error(text: String) -> void:
 	if not is_node_ready():
 		await ready
 	_sheet.hide()
+	var restore := _editing
+	_editing = -1
+	_restore_rates()
 	var retry := _pending
 	_pending = false
 	_closing = false
 	_refresh()
 	_status(text, true)
-	if retry and is_visible_in_tree() and not _depart.disabled:
+	if restore >= 0 and is_visible_in_tree():
+		_rates[restore].grab_focus()
+	elif retry and is_visible_in_tree() and not _depart.disabled:
 		_depart.grab_focus()
 	else:
 		_focus_selection()
@@ -96,6 +139,10 @@ func show_error(text: String) -> void:
 func _select(index: int) -> void:
 	_selected = index
 	var route: Dictionary = _routes[index] if not _routes.is_empty() else {}
+	if not _tempo.is_empty() and not route.is_empty():
+		var kind := "Пройденное" if route.cleared else "Новое"
+		$Page/Tempo/Summary.text = "Темп похода сохранён" if route.active else (
+			"%s · старт ×%d" % [kind, int(route.start_speed)])
 	%Goal.text = route.get("goal", "")
 	%Reward.text = route.get("reward", "")
 	%Danger.text = route.get("danger", "")
@@ -152,6 +199,10 @@ func _refresh() -> void:
 	_back.disabled = _closing or _sheet.visible
 	if not _loot.disabled:
 		order.append(_loot)
+	for button in _rates:
+		button.disabled = blocked or _tempo.is_empty()
+		if not button.disabled:
+			order.append(button)
 	if not _depart.disabled:
 		order.append(_depart)
 	if not _back.disabled:
@@ -212,6 +263,12 @@ func _input(event: InputEvent) -> void:
 	if _sheet.visible:
 		_sheet.handle_key(event)
 		return
+	var owner_control := get_viewport().gui_get_focus_owner()
+	if owner_control in _rates and event.keycode != KEY_ESCAPE:
+		return
+	for button in _rates:
+		if button.get_popup().visible:
+			return
 	match event.keycode:
 		KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_PAGEUP, KEY_PAGEDOWN:
 			get_viewport().set_input_as_handled()
@@ -222,7 +279,6 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_ESCAPE:
 		_close()
 		return
-	var owner_control := get_viewport().gui_get_focus_owner()
 	if _pending:
 		return
 	match event.keycode:

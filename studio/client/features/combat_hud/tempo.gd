@@ -46,15 +46,17 @@ func _ready() -> void:
 	sort_children.connect(queue_redraw)
 
 
-func present(speed: int, finished: bool) -> void:
+func present(speed: int, finished: bool, resume: int = 0) -> void:
 	# Новые события боя не должны прерывать переход между скоростями.
-	if speed == _speed and finished == _finished:
+	var next := SPEEDS.find(resume if speed == 0 else speed)
+	if next < 0:
+		next = _index
+	if speed == _speed and finished == _finished and next == _index:
 		return
 	var initial := _speed == -1 or _finished
 	_speed = speed
 	_finished = finished
 	var paused := speed == 0
-	var next := _index if paused else SPEEDS.find(speed)
 	if next != _index or finished:
 		if _motion:
 			_motion.kill()

@@ -50,7 +50,7 @@ func present(state: Dictionary) -> void:
 	_present_resources(state)
 	_hero.present("Герой", state["hp"], state["max_hp"])
 	_finished = state["finished"]
-	_tempo.present(state["speed"], _finished)
+	_tempo.present(state["speed"], _finished and not state.get("between_rooms", false), int(state.get("resume", 0)))
 	_present_targets(state["targets"], state["selected"])
 	var paused: bool = state["speed"] == 0
 	var approaching: bool = state.get("approaching", false)
@@ -79,6 +79,10 @@ func present(state: Dictionary) -> void:
 		if paused:
 			_message.text += "\nПробел — продолжить"
 	_message.tooltip_text = _message.text
+
+
+func show_tempo(speed: int, resume: int) -> void:
+	_tempo.present(speed, false, resume)
 
 
 func _present_resources(state: Dictionary) -> void:

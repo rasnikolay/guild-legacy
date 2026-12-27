@@ -5,6 +5,7 @@ signal finish_requested()
 signal mute_changed(muted: bool)
 signal auto_changed(enabled: bool)
 signal paused_changed(paused: bool)
+signal tempo_requested(run: Dictionary)
 signal step()
 signal failed(message: String)
 
@@ -34,6 +35,8 @@ var _message: String
 var _queued_target := 0
 var _speed := 1
 var _resume := 1
+var _run_id := ""
+var _saving := false
 var _entry_rate := -1
 var _entry_paused := false
 var _remaining := 0
@@ -77,9 +80,18 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	_location = "%s  ·  %d / 3" % [view.get("location", "Каменные своды"), room]
 	_message = ""
 	_queued_target = 0
-	if _entry_rate > 0:
-		_resume = _entry_rate
-	_speed = _resume
+	var run: Dictionary = view.get("run", {})
+	_run_id = run.get("id", "")
+	var rate := int(run.get("speed", _resume))
+	var paused: bool = run.get("paused", false)
+	if rate not in [1, 2, 4]:
+		_fail(INVALID_VIEW)
+		return
+	# Цифра снимает паузу, пробел без цифры переключает сохранённое состояние.
+	_resume = _entry_rate if _entry_rate > 0 else rate
+	var stop_here := _entry_paused if _entry_rate > 0 else paused != _entry_paused
+	_speed = 0 if stop_here else _resume
+	clear_entry_speed()
 	_mute.set_pressed_no_signal(muted)
 	_sound.reset()
 	_sound.set_speed(_speed)
@@ -91,10 +103,9 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	else:
 		_field.start(room, view, equipment)
 		_present(view)
-	paused_changed.emit(false)
-	if _entry_paused:
-		_set_speed(0)
-	clear_entry_speed()
+	paused_changed.emit(stop_here)
+	if _resume != rate or paused != stop_here:
+		_save_tempo()
 
 
 func stop() -> void:
@@ -107,6 +118,8 @@ func stop() -> void:
 	_view = {}
 	_queued_target = 0
 	_resume = 1
+	_run_id = ""
+	_saving = false
 	clear_entry_speed()
 	_sound.reset()
 	_sync_activity()
@@ -116,17 +129,17 @@ func _sync_activity() -> void:
 	var visible_fight := _phase != Phase.OFF and is_visible_in_tree()
 	var active := _controls_enabled()
 	process_mode = PROCESS_MODE_INHERIT if visible_fight else PROCESS_MODE_DISABLED
-	mouse_behavior_recursive = MOUSE_BEHAVIOR_INHERITED if active else MOUSE_BEHAVIOR_DISABLED
+	mouse_behavior_recursive = MOUSE_BEHAVIOR_INHERITED if active or between_rooms() else MOUSE_BEHAVIOR_DISABLED
 	focus_behavior_recursive = FOCUS_BEHAVIOR_INHERITED if active else FOCUS_BEHAVIOR_DISABLED
 	set_process_input(active)
-	set_physics_process(visible_fight and (_phase == Phase.SETTLING or (active and _speed != 0)))
+	set_physics_process(visible_fight and not _saving and (_phase == Phase.SETTLING or (active and _speed != 0)))
 	_back.disabled = not active
 	_mute.disabled = not active
 	_sound.set_muted(not visible_fight or _mute.button_pressed)
 
 
 func _physics_process(_delta: float) -> void:
-	if not is_visible_in_tree():
+	if _saving or not is_visible_in_tree():
 		return
 	if _phase == Phase.CROSSING:
 		_advance_crossing()
@@ -274,7 +287,7 @@ func _show_hud() -> void:
 	_guard.present(selected, targets.size() == 1)
 	var panel := {
 		"location": "Переход в зал %d / 3" % _room if crossing else _location,
-		"speed": _speed, "approaching": crossing,
+		"speed": _speed, "resume": _resume, "between_rooms": between_rooms(), "approaching": crossing,
 		"message": "Цели следующего зала" if crossing and _message.is_empty() else _message,
 		"hp": int(_view.hero_hp), "max_hp": int(_view.hero_max),
 		"targets": targets, "selected": int(_view.selected),
@@ -292,7 +305,7 @@ func _show_hud() -> void:
 
 
 func _set_auto(enabled: bool) -> void:
-	if not _controls_enabled() or not _connected():
+	if _saving or not _controls_enabled() or not _connected():
 		return
 	if _bridge.call(&"set_auto", enabled):
 		auto_strike = enabled
@@ -314,7 +327,7 @@ func _connected() -> bool:
 
 
 func _select(id: int) -> void:
-	if not _controls_enabled() or id == int(_view.selected) or not _connected():
+	if _saving or not _controls_enabled() or id == int(_view.selected) or not _connected():
 		return
 	if _bridge.call(&"select", id):
 		_pulse(0)
@@ -324,7 +337,7 @@ func _select(id: int) -> void:
 
 
 func _strike() -> void:
-	if not _controls_enabled() or _queued_target != 0 or not _view.can_strike or not _connected():
+	if _saving or not _controls_enabled() or _queued_target != 0 or not _view.can_strike or not _connected():
 		return
 	if _bridge.call(&"strike"):
 		# На паузе событие queued придёт только после возобновления боя.
@@ -336,6 +349,9 @@ func _strike() -> void:
 
 
 func _set_speed(value: int) -> void:
+	if between_rooms():
+		_queue_entry(value)
+		return
 	if not _controls_enabled() or value == _speed or value not in [0, 1, 2, 4]:
 		return
 	var was_paused := _speed == 0
@@ -347,6 +363,20 @@ func _set_speed(value: int) -> void:
 	_show_hud()
 	if was_paused != (_speed == 0):
 		paused_changed.emit(_speed == 0)
+	_save_tempo()
+
+
+func _save_tempo() -> void:
+	if _run_id.is_empty():
+		return
+	_saving = true
+	_sync_activity()
+	tempo_requested.emit({"id":_run_id, "speed":_resume, "paused":_speed == 0})
+
+
+func tempo_saved() -> void:
+	_saving = false
+	_sync_activity()
 
 
 func _set_muted(muted: bool) -> void:
@@ -381,12 +411,19 @@ func request_entry_speed(event: InputEvent) -> bool:
 	var rate := _tempo_key(event)
 	if rate < 0:
 		return false
+	_queue_entry(rate)
+	return true
+
+
+func _queue_entry(rate: int) -> void:
 	if rate == 0:
 		_entry_paused = not _entry_paused
 	else:
 		_entry_rate = rate
 		_entry_paused = false
-	return true
+	if between_rooms():
+		var resume := _entry_rate if _entry_rate > 0 else _resume
+		_hud.show_tempo(0 if _entry_paused else resume, resume)
 
 
 func _input(event: InputEvent) -> void:

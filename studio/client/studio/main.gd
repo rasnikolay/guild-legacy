@@ -10,6 +10,8 @@ var last_error := ""
 var snapshot: Dictionary
 var _bridge: Object
 var _ticket := ""
+var _desired_run: Dictionary = {}
+var _quit_after_save := false
 var _leaving := ""
 var _trial_from_gear := false
 var _fade: Tween
@@ -41,6 +43,8 @@ func _ready() -> void:
 	$Fight.paused_changed.connect($Ambience.set_paused)
 	$Fight.step.connect($Ambience.step)
 	$Saves.requested.connect(_send)
+	$Map.tempo_requested.connect(_send)
+	$Fight.tempo_requested.connect(_save_run)
 	$Map.depart_requested.connect(_by_key.bind("depart"))
 	for screen in [$Gear,$Forge,$Journal,$Progress,$Trial,$Fight,$Receipt,$Saves,$Map]:
 		screen.close_requested.connect(_leave)
@@ -77,6 +81,9 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if _closing:
 		return
+	if _quit_after_save and pending.is_empty():
+		_quit()
+		return
 	if $Outdoors.visible:
 		$Outdoors.advance(delta)
 		$Ambience.set_rain($Outdoors.rainfall())
@@ -107,6 +114,22 @@ func _process(delta: float) -> void:
 		last_error = ""
 	else:
 		last_error=answer.get("error","Не удалось выполнить действие.")
+	if op == "set_run_tempo":
+		if not ok:
+			_leaving = ""
+			_battle_failed(last_error)
+			return
+		var run: Dictionary = answer.get("view", {}).get("run", {})
+		if answer.get("page") != "tempo_ack" or run.get("id") != _desired_run.get("id"):
+			_blocked("Не удалось подтвердить темп похода.")
+			return
+		if int(run.speed) != _desired_run.speed or run.paused != _desired_run.paused:
+			_save_run(_desired_run)
+			return
+		_desired_run = {}
+		$Fight.tempo_saved()
+		if _leaving.is_empty():
+			return
 	if answer.get("page") == "saves" and not ok and answer.has("view"):
 		_leaving = ""
 		_delayed_error = ""
@@ -182,6 +205,13 @@ func _by_key(key: String, op: String) -> void:
 
 func _pin(key: String, value: bool) -> void:
 	_send({"op":"pin","key":key,"pinned":value})
+
+
+func _save_run(run: Dictionary) -> void:
+	# Пока поток владеет сеансом, запоминаем только последнее желаемое состояние.
+	_desired_run = run
+	if pending.is_empty():
+		_send({"op":"set_run_tempo", "key":_ticket, "speed":run.speed, "paused":run.paused})
 
 
 func _finish() -> void:
@@ -283,6 +313,9 @@ func _blocked(text: String) -> void:
 
 func _quit() -> void:
 	if _closing:
+		return
+	if pending in ["set_tempo", "set_run_tempo", "finish", "begin", "depart"]:
+		_quit_after_save = true
 		return
 	_closing=true
 	$Fight.stop()
