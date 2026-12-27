@@ -595,3 +595,6 @@ mod tactics_tests;
 
 #[path = "school_tests.rs"]
 mod school_tests;
+
+#[path = "balance_tests.rs"]
+mod balance_tests;
