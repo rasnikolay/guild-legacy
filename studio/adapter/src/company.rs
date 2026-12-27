@@ -1,5 +1,7 @@
 //! Карта получает стабильные ID и одноразовые ключи конкретного показа.
 //! Команды принимаются владельцем карты только с текущим префиксом.
+pub mod income;
+
 use crate::{arena::Build, names::title};
 use guild_systems::{
     formation::{Formation, Slots},
