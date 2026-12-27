@@ -1,6 +1,6 @@
 //! Исходные параметры встреч. HP в Setup включает щит, в снимке они разделены.
 use super::*;
-use guild_systems::{formation::Formation, grants::Key};
+use guild_systems::{drops::atlas_data, formation::Formation, grants::Key};
 use serde::{Deserialize, Serialize};
 
 pub const SCENARIO_RULES: u8 = 5;
@@ -21,6 +21,21 @@ pub struct Scenario {
 }
 
 impl Scenario {
+    /// Только для нового отправления после проверки ключа командой карты.
+    /// При продолжении берём сохранённый Scenario, не обращаясь к latest.
+    pub fn for_departure(departure: atlas_data::Departure) -> Result<Self, String> {
+        let key = departure.key;
+        let v = atlas_data::get(key.route, key.difficulty).ok_or("Неизвестный вариант карты.")?;
+        if atlas_data::latest(v.route, v.difficulty) != Some(key) {
+            return Err("Предложение карты изменилось.".into());
+        }
+        let scenario = Self::new(key, v.location_id, v.scene_id, v.battle_id, v.title)?;
+        if scenario.condition() != v.condition {
+            return Err("Условие карты не совпадает с правилами встречи.".into());
+        }
+        Ok(scenario)
+    }
+
     pub fn new(
         key: Key,
         location_id: u8,
@@ -95,7 +110,7 @@ impl Scenario {
     }
 
     fn clock(&self, id: u32, slot: usize, count: usize) -> Clock {
-        // Укрепление не меняет момент контакта или силу удара. Две волны
+        // Укрепление не меняет момент контакта или силу удара. Парные атаки
         // противников и поочерёдные атаки различаются только выбором боя.
         let (start, recovery) = match (self.battle_id, count) {
             (3, 5) => [(0, 56), (0, 56), (18, 62), (18, 62), (36, 68)][slot],
@@ -113,14 +128,17 @@ impl Scenario {
         view["battle_id"] = self.battle_id.into();
         view["difficulty"] = self.difficulty.into();
         view["grant_version"] = self.grant_version.into();
-        view["condition"] = if self.difficulty == 1 {
+        view["condition"] = self.condition().into();
+    }
+
+    fn condition(&self) -> &'static str {
+        if self.difficulty == 1 {
             "fortified"
         } else if self.battle_id == 5 {
             "trial"
         } else {
             "normal"
         }
-        .into();
     }
 }
 

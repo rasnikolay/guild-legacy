@@ -177,3 +177,37 @@ fn старая_попытка_должна_остаться_без_параме
             .is_none()
     );
 }
+
+#[test]
+fn предложение_каталога_должно_передавать_свою_версию_и_условия_в_бой() {
+    use guild_systems::drops::atlas_data;
+    for v in atlas_data::VARIANTS {
+        let key = atlas_data::latest(v.route, v.difficulty).unwrap();
+        let data = Scenario::for_departure(atlas_data::Departure {
+            key,
+            completed: 0,
+            goal: None,
+        })
+        .unwrap();
+        assert_eq!(data.key(), key);
+        let view = plan_for(data, 1, vec![starter(1)]).start().unwrap().view();
+        assert_eq!(view["scene_id"], v.scene_id);
+        assert_eq!(view["condition"], v.condition);
+        assert_eq!(view["location"], v.title);
+    }
+}
+
+#[test]
+fn новое_отправление_не_должно_принимать_устаревший_ключ() {
+    use guild_systems::drops::atlas_data;
+    let mut key = atlas_data::latest(0, 0).unwrap();
+    key.version += 1;
+    assert!(
+        Scenario::for_departure(atlas_data::Departure {
+            key,
+            completed: 0,
+            goal: None
+        })
+        .is_err()
+    );
+}
