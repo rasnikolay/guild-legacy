@@ -16,7 +16,7 @@ impl Snapshot {
         self.targets.iter().filter(|e| e.health.hp > 0)
     }
 
-    fn hero_index(&self, actor: u32) -> Option<usize> {
+    pub(super) fn hero_index(&self, actor: u32) -> Option<usize> {
         self.heroes.iter().position(|h| h.actor == actor)
     }
 
@@ -43,19 +43,23 @@ impl Combat {
             }
             let mut intent = None;
             let (skill, victims) = if let Some(index) = self.state.hero_index(clock.actor) {
-                let hero = &mut self.state.heroes[index];
-                if self.tactical
-                    && let Some(target) = tactics::intercept(&self.clocks, tick)
-                    && hero.selected != target
-                {
-                    hero.selected = target;
-                    if let Some(out) = events {
-                        out.push(
-                            json!({"kind":"selected","target_id":target,"actor_id":hero.actor}),
-                        );
+                if let Some(mend) = self.state.prepare_mend(index, tick) {
+                    mend
+                } else {
+                    let hero = &mut self.state.heroes[index];
+                    if self.tactical
+                        && let Some(target) = tactics::intercept(&self.clocks, tick)
+                        && hero.selected != target
+                    {
+                        hero.selected = target;
+                        if let Some(out) = events {
+                            out.push(
+                                json!({"kind":"selected","target_id":target,"actor_id":hero.actor}),
+                            );
+                        }
                     }
+                    hero.prepare(&self.state.targets, tick)
                 }
-                hero.prepare(&self.state.targets, tick)
             } else if self.tactical {
                 let foe = self
                     .state
@@ -91,6 +95,9 @@ impl Combat {
         }
         let simultaneous = guards;
         for action in due {
+            if action.skill == Move::Mend {
+                continue;
+            }
             if action.skill == Move::Counter {
                 let victim = action.victims[0];
                 let index = self.state.hero_index(victim).expect("зафиксированная цель");
@@ -247,6 +254,9 @@ impl Combat {
                 continue;
             };
             let interrupter = due.iter().find_map(|action| {
+                if action.skill == Move::Mend {
+                    return None;
+                }
                 let index = self.state.hero_index(action.actor)?;
                 let h = &self.state.heroes[index];
                 (action.victims.contains(&clock.actor)
@@ -310,6 +320,10 @@ impl Combat {
             let standing = self.state.front().is_some();
             let finished = !standing || self.state.alive().next().is_none();
             self.cancel(tick, &due, finished, &mut events);
+            // Часы героев идут в порядке мест. Все уже готовые атаки прошли.
+            for action in due.iter().filter(|a| a.skill == Move::Mend) {
+                self.state.mend(action, finished, &mut events);
+            }
             if finished {
                 self.state.result = Some((standing, tick + 1));
                 if let Some(out) = events.as_mut() {

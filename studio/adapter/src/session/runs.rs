@@ -514,6 +514,7 @@ mod groups {
                     blocked: 0,
                     brace_blocked: 0,
                     shield_bonus: 0,
+                    healing: Default::default(),
                     interrupted: 0,
                     useful,
                     mastery: useful,

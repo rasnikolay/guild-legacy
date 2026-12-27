@@ -27,7 +27,9 @@ impl Plan {
         if choices.is_empty() {
             return Ok(self);
         }
-        if self.rules_version != TACTICS_RULES {
+        if !matches!(self.rules_version, TACTICS_RULES | SUPPORT_RULES)
+            || self.specializations.is_some()
+        {
             return Err("Для специализаций нужен новый тактический план.".into());
         }
         let mut slots = [None; 3];
@@ -48,12 +50,17 @@ impl Plan {
             }
         }
         self.specializations = Some(slots);
-        self.rules_version = SPECIALIZATION_RULES;
+        if self.rules_version != SUPPORT_RULES {
+            self.rules_version = SPECIALIZATION_RULES;
+        }
         Ok(self)
     }
 
     pub(super) fn tactical(&self) -> bool {
-        matches!(self.rules_version, TACTICS_RULES | SPECIALIZATION_RULES)
+        matches!(
+            self.rules_version,
+            TACTICS_RULES | SPECIALIZATION_RULES | SUPPORT_RULES
+        )
     }
 }
 

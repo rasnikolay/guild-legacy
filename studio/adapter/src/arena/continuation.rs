@@ -127,7 +127,14 @@ impl Plan {
             .iter()
             .map(|f| u64::from(f.base.hp))
             .sum();
-        let max_steps = health * (WINDUP_TICKS + RECOVERY_TICKS + 8);
+        // Встреча с поддержкой гарантирует урон как минимум при каждом усилении.
+        let stride = WINDUP_TICKS + RECOVERY_TICKS + 8;
+        let max_steps = health
+            * if self.rules_version == SUPPORT_RULES {
+                stride * 3
+            } else {
+                stride
+            };
         if self.checkpoint(saved.tick) != *saved || saved.tick > max_steps {
             return Err("Точка боя несовместима с планом.".into());
         }
@@ -149,6 +156,8 @@ pub struct BattleReport {
     /// Только дополнительное снятие щита пробитием, без базового урона.
     #[serde(skip_serializing_if = "is_zero")]
     pub shield_bonus: u32,
+    #[serde(skip_serializing_if = "Healing::empty")]
+    pub healing: Healing,
     pub won: bool,
     pub steps: u64,
     pub hero_hp: u32,

@@ -253,7 +253,14 @@ impl Plan {
         scenario.validate()?;
         let mut plan = Self::with_party(scenario.base(), room, seed, formation, members)?;
         plan.route = scenario.route;
-        plan.rules_version = scenario.rules_version;
+        plan.rules_version = if plan.needs_support() {
+            if scenario.rules_version != TACTICS_RULES {
+                return Err("Поддержка требует тактического плана.".into());
+            }
+            SUPPORT_RULES
+        } else {
+            scenario.rules_version
+        };
         plan.scenario = Some(scenario);
         Ok(plan)
     }
@@ -313,6 +320,7 @@ impl Plan {
                 | SCENARIO_RULES
                 | TACTICS_RULES
                 | SPECIALIZATION_RULES
+                | SUPPORT_RULES
         )
     }
 }

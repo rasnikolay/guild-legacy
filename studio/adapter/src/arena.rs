@@ -19,6 +19,8 @@ pub use continuation::{
 mod groups;
 pub use groups::GROUP_RULES;
 mod schools;
+mod support;
+pub use support::{Healing, SUPPORT_RULES};
 mod specializations;
 pub use specializations::{SPECIALIZATION_RULES, Specialization};
 mod skills;
@@ -114,6 +116,9 @@ impl Arena {
     }
 
     fn from_plan(plan: Plan) -> Result<Self, String> {
+        if plan.needs_support() && plan.rules_version != SUPPORT_RULES {
+            return Err("Для поддержки нужен тактический сценарий.".into());
+        }
         let (setup, shield) = plan.setup()?;
         Self::from_setup(plan, setup, shield)
     }

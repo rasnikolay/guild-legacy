@@ -82,6 +82,16 @@ impl Member {
     }
 
     pub(super) fn describe_school(&self, view: &mut Value) {
+        if self
+            .build
+            .is_some_and(|b| b.secondary == Some(Secondary::Mend))
+        {
+            view["useful_actions"]["mend"] = self.healing.uses.into();
+            view["mastery"]["mend"] = self.healing.mastery.into();
+        }
+        if !self.healing.empty() {
+            view["healing"] = json!(self.healing);
+        }
         if self.cover.action != 0 {
             view["cover_remaining"] = self.cover.remaining.into();
             view["cover_actor_id"] = self.cover.actor.into();

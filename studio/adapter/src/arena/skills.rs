@@ -14,6 +14,7 @@ pub enum Secondary {
     BraceHit,
     Cover,
     Sunder,
+    Mend,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -62,7 +63,7 @@ impl Build {
     // Внешние числа проверяет Selection::from_ids при чтении кампании.
     // Арена получает только ID подтверждённых ячеек.
     pub(super) fn from_ids(hero_id: HeroId, [active, passive, branch]: [u8; 3]) -> Self {
-        fn pick<T: Copy>(id: u8, options: [T; 4]) -> Option<T> {
+        fn pick<T: Copy, const N: usize>(id: u8, options: [T; N]) -> Option<T> {
             id.checked_sub(1).map(|i| options[usize::from(i)])
         }
         Self {
@@ -74,6 +75,7 @@ impl Build {
                     Secondary::BraceHit,
                     Secondary::Cover,
                     Secondary::Sunder,
+                    Secondary::Mend,
                 ],
             ),
             passive: pick(

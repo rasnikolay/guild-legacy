@@ -18,6 +18,8 @@ pub(super) struct Member {
     pub effects: specializations::Effects,
     pub brace_blocked: u32,
     pub shield_bonus: u32,
+    pub healing: Healing,
+    pub damage_taken: u32,
     pub useful: Uses,
     pub school_uses: [u32; 2],
     pub blocked: u32,
@@ -56,6 +58,8 @@ impl Member {
             effects: Default::default(),
             brace_blocked: 0,
             shield_bonus: 0,
+            healing: Healing::default(),
+            damage_taken: 0,
             useful: Uses::default(),
             school_uses: [0; 2],
             blocked: 0,
@@ -106,7 +110,7 @@ impl Member {
                 Some(Secondary::Sunder) if others.clone().next().is_none() => {
                     Some((Move::Sunder, vec![primary]))
                 }
-                Some(Secondary::Cover | Secondary::Sunder) | None => None,
+                Some(Secondary::Cover | Secondary::Sunder | Secondary::Mend) | None => None,
             };
             if let Some(attack) = attack {
                 self.secondary_until = tick + self.effects.cooldown();
@@ -137,7 +141,9 @@ impl Member {
         if !event.is_null() {
             event["blocked"] = blocked.into();
         }
-        (self.hero.hit(damage - blocked), source)
+        let hit = self.hero.hit(damage - blocked);
+        self.damage_taken += hit.hp_loss;
+        (hit, source)
     }
 
     pub fn credit(&mut self, action: &Action, useful: bool) {
@@ -157,6 +163,7 @@ impl Member {
                 Move::BraceHit => self.useful.brace_hit += 1,
                 Move::Cover => self.school_uses[0] += 1,
                 Move::Sunder => self.school_uses[1] += 1,
+                Move::Mend => unreachable!("лечение учитывается отдельно"),
                 Move::Counter => unreachable!("герой не выполняет встречный удар"),
             }
         }
@@ -170,7 +177,8 @@ impl Member {
             won,
             steps,
             hero_hp: self.hero.hp,
-            damage_taken: self.hero_max - self.hero.hp,
+            damage_taken: self.damage_taken,
+            healing: self.healing,
             blocked: self.blocked,
             interrupted: self.interrupted,
             useful: self.useful,
