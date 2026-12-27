@@ -33,6 +33,7 @@ pub struct Loadout {
     pub slots: [Option<ItemId>; 4],
     pub selection: Selection,
     pub reserve: Option<skills::Secondary>,
+    pub reaction: Option<skills::Branch>,
 }
 
 impl Loadout {
@@ -41,6 +42,7 @@ impl Loadout {
             name: name.into(),
             selection: Selection::default(),
             reserve: None,
+            reaction: None,
             slots: [None; 4],
         }
     }
@@ -50,6 +52,7 @@ impl Loadout {
             name: name.into(),
             selection: Selection::default(),
             reserve: None,
+            reaction: None,
             slots: SLOTS.map(|slot| equipment.get(slot).map(Item::id)),
         }
     }
@@ -109,6 +112,7 @@ pub struct Loadouts {
     owner: HeroId,
     sets: [Loadout; 2],
     current: Selection,
+    reaction: Option<skills::Branch>,
     reserve: Option<skills::Secondary>,
     modes: [Option<skills::Mode>; 2],
     active_set: Option<Preset>,
@@ -201,6 +205,7 @@ impl Loadouts {
             owner,
             current: Selection::default(),
             reserve: None,
+            reaction: None,
             modes: [None; 2],
             active_set: None,
             pairs: [None; 2],
@@ -232,6 +237,7 @@ impl Loadouts {
             sets,
             current: Selection::default(),
             reserve: None,
+            reaction: None,
             modes: [None; 2],
             active_set: None,
             pairs: [None; 2],
@@ -250,6 +256,10 @@ impl Loadouts {
         if self.current.secondary != selection.secondary {
             self.reserve = None;
         }
+        if self.current.secondary != selection.secondary || self.current.branch != selection.branch
+        {
+            self.reaction = None;
+        }
         self.current = selection;
     }
 
@@ -257,6 +267,7 @@ impl Loadouts {
         let mut set = Loadout::capture(name, gear);
         set.selection = self.current;
         set.reserve = self.reserve;
+        set.reaction = self.reaction;
         set
     }
     pub fn owner(&self) -> HeroId {

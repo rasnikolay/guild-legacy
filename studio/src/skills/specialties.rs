@@ -142,13 +142,15 @@ impl Loadouts {
         self.modes[preset as usize]
     }
     pub fn mode_change(&self, preset: Preset) -> bool {
-        self.reserve != self.get(preset).reserve
+        self.reaction != self.get(preset).reaction
+            || self.reserve != self.get(preset).reserve
             || self.active_set != self.mode(preset).map(|_| preset)
             || self.active_pair != self.pair(preset).map(|_| preset)
     }
     pub fn activate(&mut self, preset: Preset) {
         self.current = self.get(preset).selection;
         self.reserve = self.get(preset).reserve;
+        self.reaction = self.get(preset).reaction;
         self.active_pair = self.pair(preset).map(|_| preset);
         self.active_set = self.mode(preset).map(|_| preset);
     }

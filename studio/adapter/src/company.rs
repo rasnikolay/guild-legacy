@@ -87,6 +87,11 @@ pub(crate) fn set_skills(set: &Loadout) -> String {
             Branch::Medic => "Медик",
         });
     }
+    match set.reaction {
+        Some(Branch::Assault) => names.push("Реакция — Натиск"),
+        Some(Branch::Defense) => names.push("Реакция — Оборона"),
+        _ => {}
+    }
     match set.reserve {
         Some(Secondary::Sweep) => names.push("Резерв — Размах"),
         Some(Secondary::BraceHit) => names.push("Резерв — Защитный удар"),
@@ -214,7 +219,7 @@ pub fn view(
                 String::new()
             };
             json!({"name":saved.name,"key":key,"reason":reason,
-                "specialization":specialties::title(pair,preset),"pair":pairs::id(pair.pair(preset)),"reserve":options::reserve_id(saved.reserve),
+                "specialization":specialties::title(pair,preset),"pair":pairs::id(pair.pair(preset)),"reserve":options::reserve_id(saved.reserve),"reaction":options::reaction_id(saved.reaction),
                 "items":set_items(inventory,saved),"skills":set_skills(saved),
                 "save_key":save_key,"save_reason":save_reason})
         });

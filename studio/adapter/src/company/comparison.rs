@@ -64,7 +64,8 @@ pub fn view(
         let plan = Plan::with_scenario(scenario.clone(), room, 1, &formation, members)?
             .with_specializations(super::specialties::choices(&draft, &formation)?)?
             .with_pairs(super::pairs::choices(&draft, &formation)?)?
-            .with_reserves(super::options::reserves(&draft, &formation)?)?;
+            .with_reserves(super::options::reserves(&draft, &formation)?)?
+            .with_reactions(super::options::reactions(&draft, &formation)?)?;
         Ok(json!(plan.comparison(hero)?))
     };
     let sets=[Preset::First,Preset::Second].map(|p|{

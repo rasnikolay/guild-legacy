@@ -39,6 +39,7 @@ fn fixture() -> (Inventory, Loadouts, ItemId, ItemId) {
         name: "Запасной".into(),
         selection: Selection::default(),
         reserve: None,
+        reaction: None,
         slots: [Some(blade), None, None, Some(boots)],
     };
     sets.save(Second, set, &inventory).unwrap();

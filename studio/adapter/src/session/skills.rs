@@ -48,7 +48,7 @@ pub(super) fn suggested(s: &State, hero: HeroId) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-const ACTIONS: [(&str, &str, Action); 26] = [
+const ACTIONS: [(&str, &str, Action); 29] = [
     ("training", "Тренировка", Action::Training),
     ("guild_drill", "Учения гильдии", Action::GuildDrill),
     ("watch", "Школа Стража", Action::Watch),
@@ -70,6 +70,17 @@ const ACTIONS: [(&str, &str, Action); 26] = [
         Action::Study(Study::Joint),
     ),
     ("pair_study", "Связки", Action::PairStudy),
+    ("reaction_none", "Без реакции", Action::Reaction(None)),
+    (
+        "reaction_assault",
+        "Натиск",
+        Action::Reaction(Some(Branch::Assault)),
+    ),
+    (
+        "reaction_defense",
+        "Оборона",
+        Action::Reaction(Some(Branch::Defense)),
+    ),
     ("reserve_none", "Без резерва", Action::Reserve(None)),
     (
         "reserve_sweep",
@@ -107,6 +118,7 @@ const ACTIONS: [(&str, &str, Action); 26] = [
 
 fn unavailable(action: Action) -> Option<&'static str> {
     match action {
+        Action::Reaction(_) if !options::REACTIONS_ENABLED => Some("Реакция пока недоступна."),
         Action::Reserve(_) if !options::RESERVES_ENABLED => Some("Резерв пока недоступен."),
         Action::PairStudy if !pairs::ENABLED => Some("Сохранение связок пока недоступно."),
         Action::Study(_) if !specialties::ENABLED => Some(specialties::WAIT),
@@ -145,7 +157,11 @@ fn details(
             count
         )
     };
-    Ok(match action {
+    let (condition,mut effect):(String,String)=match action {
+        Action::Reaction(None)=>("Бесплатно.".into(),"Отключить реакцию без смены ветви.".into()),
+        Action::Reaction(Some(Branch::Assault))=>(format!("{} Размах и ветвь «Натиск».",branch("Размах",mastery[2])),"Раз за зал Размах выбирает второй целью противника с наименьшим здоровьем. Не занимает пассивную ячейку.".into()),
+        Action::Reaction(Some(Branch::Defense))=>(format!("{} Защитный удар и ветвь «Оборона».",branch("Защитный удар",mastery[3])),"Раз за зал один из двух зарядов может защитить союзника от обхода. В одиночку оба остаются герою.".into()),
+        Action::Reaction(_)=>return Err(STALE.into()),
         Action::Reserve(None)=>("Бесплатно.".into(),"Оставить обычную атаку без замены.".into()),
         Action::Reserve(Some(Secondary::Sweep))=>(format!("Тренировка, уровень {}/2, основной приём — Защитный удар.",progress.level()),format!("Один раз за зал вместо обычной атаки по группе — {group} + {second}. Готовность основного приёма не меняется.")),
         Action::Reserve(Some(Secondary::BraceHit))=>(format!("Тренировка, уровень {}/2, основной приём — Размах.",progress.level()),format!("Один раз за зал вместо обычной атаки герой ударит и ослабит {block} на 2. Готовность основного приёма не меняется.")),
@@ -181,7 +197,20 @@ fn details(
         Action::Passive(Passive::Vigor) => (training.into(),"Начальное здоровье +5. Заменяет прежнее пассивное умение.".into()),
         Action::Branch(Branch::Assault) => (branch("Размах",mastery[2]),format!("Размах нанесёт второй цели без щита {group} вместо {}. Заменяет прежнюю ветвь.",group/2)),
         Action::Branch(Branch::Defense) => (branch("Защитный удар",mastery[3]),"Защитный удар прикроет от двух следующих ударов вместо одного. Заменяет прежнюю ветвь.".into()),
-    })
+    };
+    let sets = state
+        .loadouts
+        .iter()
+        .find(|set| set.owner() == hero)
+        .ok_or(STALE)?;
+    let changed = sets.selection().secondary != after.secondary;
+    if changed && sets.reserve().is_some() {
+        effect.push_str(" Текущий резерв снимется.");
+    }
+    if (changed || sets.selection().branch != after.branch) && sets.reaction().is_some() {
+        effect.push_str(" Текущая реакция снимется.");
+    }
+    Ok((condition, effect))
 }
 
 impl Session {
@@ -202,6 +231,7 @@ impl Session {
         let sources = tree::Sources::default();
         let actions = ACTIONS
             .into_iter()
+            .filter(|entry| options::REACTIONS_ENABLED || !matches!(entry.2, Action::Reaction(_)))
             .filter(|entry| options::RESERVES_ENABLED || !matches!(entry.2, Action::Reserve(_)))
             .filter(|entry| pairs::ENABLED || entry.2 != Action::PairStudy)
             .map(|entry| sources.row(state, self.selected_hero, &self.prefix, entry))
@@ -220,7 +250,7 @@ impl Session {
         view["reactions_enabled"] = json!(options::REACTIONS_ENABLED);
         view["pairs"] = pairs::view(state, self.selected_hero, &self.prefix)?;
         view["skills"] = json!({"training":book.training,"guild_drill":book.guild_drill,
-            "reserve":options::reserve_id(sets.reserve()),
+            "reserve":options::reserve_id(sets.reserve()),"reaction":options::reaction_id(sets.reaction()),
             "secondary":current.secondary.map(Action::Secondary).map(selected).unwrap_or(""),
             "passive":current.passive.map(Action::Passive).map(selected).unwrap_or(""),
             "branch":current.branch.map(Action::Branch).map(selected).unwrap_or(""),

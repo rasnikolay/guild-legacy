@@ -449,6 +449,7 @@ impl Book {
             }
             pair.validate_modes(self, level)?;
             self.check(pair.owner(), level, pair.selection())?;
+            options::check_reaction(pair.selection(), pair.reaction())?;
             options::check_reserve(self.training, level, pair.selection(), pair.reserve())?;
             for preset in [Preset::First, Preset::Second] {
                 let set = pair.get(preset);
@@ -456,6 +457,7 @@ impl Book {
                     return Err(STALE);
                 }
                 self.check(pair.owner(), level, set.selection)?;
+                options::check_reaction(set.selection, set.reaction)?;
                 options::check_reserve(self.training, level, set.selection, set.reserve)?;
             }
         }
@@ -466,6 +468,7 @@ impl Book {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
     Reserve(Option<Secondary>),
+    Reaction(Option<Branch>),
     PairStudy,
     ChoosePair(Preset, Option<Pair>),
     Infirmary,
@@ -487,6 +490,7 @@ pub struct Plan {
     hero: HeroId,
     action: Action,
     before: Selection,
+    reaction: Option<Branch>,
     reserve: Option<Secondary>,
     after: Selection,
     balance: Amount,
@@ -530,6 +534,7 @@ impl Plan {
         let cost = status.map(|st| st.cost).unwrap_or_default();
         let selected = match action {
             Action::Reserve(r) => pair.reserve() == r,
+            Action::Reaction(r) => pair.reaction() == r,
             Action::ChoosePair(p, c) => pair.pair(p) == c,
             Action::Specialize(preset, mode) => pair.mode(preset) == mode,
             Action::Secondary(value) => {
@@ -560,6 +565,15 @@ impl Plan {
             .err();
         let prerequisite = if let Some(r) = node {
             r.blocked(book, state)
+        } else if let Action::Reaction(r) = action {
+            // До выбора ветви показываем также уровень, учения и личное владение.
+            let expected = Selection {
+                branch: r,
+                ..before
+            };
+            book.check(hero, level, expected)
+                .and_then(|_| options::check_reaction(before, r))
+                .err()
         } else if let Action::Reserve(r) = action {
             options::check_reserve(book.training, level, before, r).err()
         } else if let Action::ChoosePair(p, Some(choice)) = action {
@@ -605,6 +619,7 @@ impl Plan {
             pair_study: book.pair_study,
             pair_ids: pair.pair_ids(),
             reserve: pair.reserve(),
+            reaction: pair.reaction(),
             parts: match action {
                 Action::ChoosePair(p, choice) => choice
                     .or(pair.pair(p))
@@ -676,6 +691,7 @@ impl Plan {
             .ok_or(STALE)?;
         match self.action {
             Action::Reserve(r) => sets.reserve = r,
+            Action::Reaction(r) => sets.reaction = r,
             Action::PairStudy => book.pair_study = true,
             Action::ChoosePair(p, c) => sets.set_pair(p, c),
             Action::Infirmary => book.support.infirmary = true,
