@@ -128,6 +128,27 @@ impl Book {
     }
 
     pub fn validate(&self, sets: &[Loadouts], level: u64) -> Result<(), &'static str> {
+        self.validate_levels(sets, |_| Ok(level))
+    }
+
+    pub fn validate_roster(
+        &self,
+        sets: &[Loadouts],
+        roster: &crate::roster::Roster,
+    ) -> Result<(), &'static str> {
+        self.validate_levels(sets, |id| {
+            roster
+                .hero(id)
+                .map(|hero| hero.progress.level())
+                .map_err(|_| STALE)
+        })
+    }
+
+    fn validate_levels(
+        &self,
+        sets: &[Loadouts],
+        level_for: impl Fn(HeroId) -> Result<u64, &'static str>,
+    ) -> Result<(), &'static str> {
         if self.guild_drill && !self.training {
             return Err(STALE);
         }
@@ -151,6 +172,7 @@ impl Book {
             }
         }
         for pair in sets {
+            let level = level_for(pair.owner())?;
             self.check(pair.owner(), level, pair.selection())?;
             for preset in [Preset::First, Preset::Second] {
                 let set = pair.get(preset);

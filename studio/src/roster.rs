@@ -10,6 +10,9 @@ use crate::{
     inventory::{Inventory, InventoryError, IssuedItem, Item, Location, Slot},
 };
 
+pub mod company;
+
+/// Совместимость с прототипом R03. Для новых походов действует company::LIMIT.
 pub const PARTY_LIMIT: usize = 2;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -60,9 +63,9 @@ pub enum Error {
     Formation(formation::FormationError),
 }
 
-/// Сеанс хранит просмотр до отмены или одного подтверждения. Без Clone и Copy.
+/// Сеанс хранит просмотр до отмены или одного подтверждения.
 /// Для обоих героев результатом будет содержимое противоположного слота.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Preview {
     version: Version,
     previous_owner: Option<(HeroId, String)>,

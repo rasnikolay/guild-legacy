@@ -364,7 +364,7 @@ pub fn check_salvage(all: &[Loadouts], id: ItemId) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn message(error: LoadoutError) -> &'static str {
+pub(crate) fn message(error: LoadoutError) -> &'static str {
     match error {
         LoadoutError::InvalidName => "Введите имя от 1 до 40 символов без переносов строк.",
         LoadoutError::DuplicateName => "У другого набора уже есть такое имя.",
