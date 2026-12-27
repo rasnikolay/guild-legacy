@@ -42,7 +42,7 @@ static CATALOG: LazyLock<Catalog<'static>> = LazyLock::new(|| {
                 title: WEAPON_TITLE,
                 body: None,
                 observations: Default::default(),
-                sources: [(AWARD, "Клинок дали за вылазку в Каменные своды. Если выбираете, с чем идти снова, сравните урон клинков.")].into(),
+                sources: [(AWARD, "Клинок получен за победу в вылазке. Сравните урон клинков перед следующим походом.")].into(),
                 record_id: None,
             },
         ),
@@ -181,6 +181,7 @@ mod tests {
             active: None,
             last: None,
             journal: None,
+            trails: Default::default(),
         }
     }
 
@@ -276,7 +277,7 @@ mod tests {
                 },
                 {
                     "id": "weapon", "title": "Клинок", "body": "",
-                    "observations": [], "sources": ["Клинок дали за вылазку в Каменные своды. Если выбираете, с чем идти снова, сравните урон клинков."],
+                    "observations": [], "sources": ["Клинок получен за победу в вылазке. Сравните урон клинков перед следующим походом."],
                     "portrait": null
                 }
             ])

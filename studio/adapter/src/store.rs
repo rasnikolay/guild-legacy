@@ -21,6 +21,7 @@ pub mod party;
 
 const CURRENT: &str = "studio-current.bin";
 const BACKUP: &str = "studio-backup.bin";
+const BEFORE_ATLAS: &str = "studio-before-atlas.glstudio";
 const LOCK: &str = "studio-write.lock";
 
 pub struct Store {
@@ -110,6 +111,22 @@ impl Store {
         }
         let pending = self.stage(&encoded)?;
         let previous = self.stage(&bytes)?;
+        // Однократно сохраняем файл, который ещё читает Preview 3.
+        // Обычный резерв продолжает двигаться вслед за текущей ревизией.
+        if current.trails == Default::default() {
+            match self.load(BEFORE_ATLAS)? {
+                Some((old, _))
+                    if old.campaign == current.campaign
+                        && old.story == current.story
+                        && old.trails == Default::default() => {}
+                Some(_) => return Err("Место для копии до обновления занято.".into()),
+                None => {
+                    self.stage(&bytes)?
+                        .persist_noclobber(self.root.join(BEFORE_ATLAS))
+                        .map_err(|e| io_error(e.error))?;
+                }
+            }
+        }
         self.publish(previous, BACKUP)?;
         self.publish(pending, CURRENT)
     }

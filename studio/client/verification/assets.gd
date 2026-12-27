@@ -17,7 +17,7 @@ func _initialize() -> void:
 			return
 	if not _scene(MAIN):
 		return
-	for page in ["field", "fight", "forge", "gear", "progress", "receipt", "saves", "trial"]:
+	for page in ["field", "fight", "forge", "gear", "map", "progress", "receipt", "saves", "trial"]:
 		if not _scene("res://r02/%s/%s.tscn" % [page,page]):
 			return
 	for interior in ["studio/outdoors", "places/a/location", "places/b/location",

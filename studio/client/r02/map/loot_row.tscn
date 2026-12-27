@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[sub_resource type="StyleBoxEmpty" id="Clear"]
+
+[node name="LootRow" type="Button"]
+offset_right = 1152.0
+offset_bottom = 70.0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("Clear")
+theme_override_styles/hover = SubResource("Clear")
+theme_override_styles/pressed = SubResource("Clear")
+theme_override_styles/focus = SubResource("Clear")
+
+[node name="Name" type="Label" parent="."]
+offset_left = 84.0
+offset_top = 4.0
+offset_right = 484.0
+offset_bottom = 66.0
+theme_override_font_sizes/font_size = 20
+vertical_alignment = 1
+autowrap_mode = 3
+clip_text = true
+max_lines_visible = 2
+
+[node name="Quality" type="Label" parent="."]
+offset_left = 500.0
+offset_top = 4.0
+offset_right = 706.0
+offset_bottom = 66.0
+vertical_alignment = 1
+autowrap_mode = 3
+clip_text = true
+max_lines_visible = 2
+
+[node name="Stat" type="Label" parent="."]
+offset_left = 722.0
+offset_top = 4.0
+offset_right = 916.0
+offset_bottom = 66.0
+theme_override_colors/font_color = Color(0.82, 0.9, 0.92, 1)
+vertical_alignment = 1
+autowrap_mode = 3
+clip_text = true
+max_lines_visible = 2
+text_overrun_behavior = 3
+
+[node name="Chance" type="Label" parent="."]
+offset_left = 932.0
+offset_top = 4.0
+offset_right = 1136.0
+offset_bottom = 66.0
+theme_override_colors/font_color = Color(1, 0.881, 0.635, 1)
+theme_override_font_sizes/font_size = 21
+horizontal_alignment = 2
+vertical_alignment = 1
+autowrap_mode = 3
+clip_text = true
+max_lines_visible = 2

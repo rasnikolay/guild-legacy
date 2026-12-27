@@ -1,0 +1,77 @@
+shader_type canvas_item;
+render_mode unshaded;
+
+uniform bool grove;
+uniform float room = 1.0;
+uniform float seconds;
+uniform float passage;
+
+float hash(vec2 p) {
+	vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+float noise_at(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 w = smoothstep(vec2(0.0), vec2(1.0), fract(p));
+	float top = mix(hash(cell), hash(cell + vec2(1.0, 0.0)), w.x);
+	float bottom = mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0)), w.x);
+	return mix(top, bottom, w.y);
+}
+
+float bell(float x) {
+	return exp2(-x * x);
+}
+
+void fragment() {
+	// Левое поле занимает [-1280, 0), правое [0, 1280). Номер определяет
+	// разворот рисунка и мировую координату дымки даже при прямом входе.
+	vec2 p = UV * vec2(2560.0, 720.0) - vec2(1280.0, 0.0);
+	float index = room - 2.0 + step(0.0, p.x);
+	float u = fract(p.x / 1280.0);
+	if (index == 1.0) {
+		u = 1.0 - u;
+	}
+	vec3 paint = texture(TEXTURE, vec2(u, UV.y)).rgb;
+
+	// На стыке продолжаем открытый участок земли из середины той же арены.
+	// Рваный край остаётся на месте, над ним движется только воздух.
+	float path = bell((p.y - 390.0) / 108.0);
+	float join = 0.0;
+	if (passage > 0.0 && abs(p.x) < 400.0) {
+		float edge = noise_at(p / vec2(40.0, 23.0)) - 0.5;
+		float width = 145.0 + 130.0 * path + 78.0 * edge;
+		join = passage * (1.0 - smoothstep(width - 73.0, width + 76.0, abs(p.x)));
+		vec2 trail = vec2(0.5 + p.x / 1400.0, (390.0 + (p.y - 390.0) * 0.87) / 720.0);
+		paint = mix(paint, texture(TEXTURE, trail).rgb, join);
+	}
+
+	float blend = max(0.01, passage * 260.0);
+	float tone = room - 2.0 + smoothstep(-blend, blend, p.x);
+	float mist = 1.0 - abs(tone - 1.0);
+	float dusk = max(0.0, tone - 1.0);
+	vec3 tint = grove ? vec3(0.88, 1.06, 0.96) : vec3(1.07, 1.02, 0.92);
+	tint = mix(tint, grove ? vec3(0.73, 0.94, 1.12) : vec3(0.84, 0.94, 1.07), mist);
+	tint = mix(tint, grove ? vec3(0.69, 0.79, 0.96) : vec3(1.11, 0.84, 0.73), dusk);
+	vec3 beam_color = grove ? mix(vec3(0.79, 1.0, 0.62), vec3(0.36, 0.92, 0.92), dusk)
+			: mix(vec3(1.0, 0.78, 0.44), vec3(1.0, 0.50, 0.24), dusk);
+	beam_color = mix(beam_color, vec3(0.61, 0.83, 1.0), mist);
+
+	float world_x = p.x + (room - 1.0) * 1280.0;
+	float wind = seconds * (grove ? 9.0 : 17.0);
+	float cloud = noise_at(vec2((world_x - wind) / 157.0, p.y / 35.0));
+	float wisp = noise_at(vec2((world_x - wind * 1.6) / 72.0, p.y / 17.0));
+	float bank = bell((p.y - 235.0 - 43.0 * wisp) / 66.0) + 0.64 * bell((p.y - 561.0) / 42.0);
+	float fog = bank * (0.05 + 0.19 * mist + 0.13 * join) * (0.32 + cloud * wisp);
+
+	// Узкие блики по сторонам. В центре оставляем контраст силуэтов и меток.
+	float side = smoothstep(0.17, 0.40, abs(u - 0.5));
+	float ray = u * 1280.0 - 115.0 - p.y * 0.49 + 14.0 * sin(seconds * 0.54);
+	float shafts = bell(ray / 74.0) + 0.53 * bell((ray + 107.0) / 21.0)
+			+ 0.31 * bell((ray - 94.0) / 14.0);
+	float sun = shafts * (0.07 + 0.13 * cloud) * (1.0 - smoothstep(120.0, 540.0, p.y));
+	vec3 rgb = paint * tint * (1.0 - side * 0.12 * dusk);
+	rgb += beam_color * (sun * side + fog + join * path * (0.04 + cloud * 0.07));
+	COLOR = vec4(rgb, 1.0);
+}

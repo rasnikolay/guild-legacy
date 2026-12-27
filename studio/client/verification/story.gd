@@ -119,10 +119,15 @@ func _run() -> void:
 		_tap(KEY_ESCAPE)
 		if not await _page("home"): return
 		_press(home._buttons.begin)
+		if not await _page("map"): return
+		_press(_game.get_node("Map")._depart)
 		_tap(KEY_SPACE)
 		if not await _page("fight"): return
 		var tick: int=fight._view.tick
 		if not _check(tick==0 and fight._speed==0,"Пауза при входе должна опередить первый шаг"): return
+		if fight.auto_strike:
+			_press(fight._hud._auto)
+		if not _check(not fight.auto_strike, "Не включён ручной режим"): return
 		if not _check(hero._blade_trim!=Vector2.ZERO and hero._blade_trim==fight._field._hero._model._blade_trim,
 				"В бою показан другой предмет"): return
 		await _picture("paused")

@@ -5,6 +5,7 @@ extends SceneTree
 const STUDIO := "r02-studio-v4"
 const CURRENT := "studio-current.bin"
 const BACKUP := "studio-backup.bin"
+const ARCHIVE := "studio-before-atlas.glstudio"
 const DETACHED := "rescue-detached.bin"
 const LOCK := "studio-write.lock"
 const SELECTED := "studio-selected"
@@ -89,7 +90,7 @@ func _digest(name: String) -> String:
 func _detach() -> bool:
 	# Только в play и после освобождения сцены и моста. В reopen ничего не переименовываем.
 	if not _check(_marked() and _only(_folder, _root_files, [STUDIO])
-			and _only(_studio, [CURRENT, BACKUP, LOCK])
+			and _only(_studio, [CURRENT, BACKUP, LOCK, ARCHIVE]) and _digest(ARCHIVE) == _original
 			and not DirAccess.open(_studio).is_link(_studio.path_join(DETACHED))
 			and _digest(CURRENT) == _changed and _digest(BACKUP) == _original,
 			"Перед проверкой изменилась тестовая запись"): return false
@@ -97,7 +98,7 @@ func _detach() -> bool:
 			_studio.path_join(DETACHED)) == OK, "Не удалось отложить основную запись"): return false
 	if not _check(_marked() and _only(_folder, _root_files, [STUDIO])
 			and not DirAccess.open(_folder).is_link(_folder.path_join(CHECKPOINT))
-			and _only(_studio, [DETACHED, BACKUP, LOCK])
+			and _only(_studio, [DETACHED, BACKUP, LOCK, ARCHIVE]) and _digest(ARCHIVE) == _original
 			and _digest(DETACHED) == _changed and _digest(BACKUP) == _original,
 			"Не подтверждена сохранность обоих файлов"): return false
 	var file := FileAccess.open(_folder.path_join(CHECKPOINT), FileAccess.WRITE)
@@ -109,7 +110,7 @@ func _detach() -> bool:
 
 
 func _source(restored := false) -> bool:
-	var files := [DETACHED, BACKUP, LOCK]
+	var files := [DETACHED, BACKUP, LOCK, ARCHIVE]
 	if restored:
 		files.append_array([SELECTED, "studio-selection.lock"])
 	if not _check(_marked() and _only(_folder, _root_files, [STUDIO])
@@ -120,7 +121,8 @@ func _source(restored := false) -> bool:
 		_changed = _digest(DETACHED)
 	if not _check(_original.length() == 64 and _changed.length() == 64 and _original != _changed
 			and FileAccess.get_file_as_string(_folder.path_join(CHECKPOINT)) == _original + _changed
-			and _digest(BACKUP) == _original and _digest(DETACHED) == _changed,
+			and _digest(BACKUP) == _original and _digest(DETACHED) == _changed
+			and _digest(ARCHIVE) == _original,
 			"Изменились резерв или отложенная запись"): return false
 	if not restored: return true
 	return _check(_only(_studio.path_join(COPY), [CURRENT, LOCK])
@@ -230,7 +232,8 @@ func _play() -> bool:
 	var gear = _game.get_node("Gear")
 	if not await _go(gear._equip, "equip", "gear"): return false
 	if not _check(_game.snapshot.revision == "3" and _game.snapshot.attack == "3"
-			and _only(_studio, [CURRENT, BACKUP, LOCK]), "Смена оружия не создала резерв"): return false
+			and _only(_studio, [CURRENT, BACKUP, LOCK, ARCHIVE]) and _digest(ARCHIVE) == _original,
+			"Смена оружия не создала резерв и совместимую копию"): return false
 	_changed = _digest(CURRENT)
 	return _check(_original.length() == 64 and _changed.length() == 64
 			and _changed != _original and _digest(BACKUP) == _original,

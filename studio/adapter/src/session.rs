@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+pub(crate) mod atlas;
 mod profiles;
 mod views;
 
@@ -44,6 +45,8 @@ enum Request {
     Choose { key: String },
     Confirm { key: String },
     Begin,
+    Map,
+    Depart { key: String },
     Finish { key: String },
     Receipt,
 }
@@ -51,6 +54,7 @@ enum Request {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Home,
+    Map,
     Saves,
     Gear,
     Journal,
@@ -236,6 +240,20 @@ impl Session {
                 } else {
                     ""
                 })
+            }
+            Map if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => {
+                self.open_page(Page::Map)?;
+                Ok(self.reply("map", atlas::view(&self.state, &self.prefix)))
+            }
+            Depart { key } if self.page == Page::Map => {
+                let route = match self.suffix(&key)? {
+                    "route:0" => 0,
+                    "route:1" => 1,
+                    "route:2" => 2,
+                    _ => return Err(STALE.into()),
+                };
+                self.commit(Command::Depart(route))?;
+                self.start_room()
             }
             Begin if matches!(self.page, Page::Home | Page::Receipt) => {
                 self.commit(Command::Begin)?;

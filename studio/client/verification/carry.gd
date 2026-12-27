@@ -229,7 +229,8 @@ func _original_worn() -> bool:
 
 
 func _win() -> bool:
-	if not await _go(_home._buttons.begin, "begin", "fight"): return false
+	if not await _go(_home._buttons.begin, "map", "map"): return false
+	if not await _go(_game.get_node("Map")._depart, "depart", "fight"): return false
 	var fight = _game.get_node("Fight")
 	var hit := false
 	for i in ROOMS.size():
@@ -240,7 +241,7 @@ func _win() -> bool:
 			if i == 0 and not hit:
 				var target: Dictionary = fight._view.targets[0]
 				if target.hp < target.max_hp:
-					if not _check(target.max_hp - target.hp == 9, "Изменился урон первого удара"): return false
+					if not _check(target.max_hp - target.hp == 18, "Изменился урон первого автоудара"): return false
 					hit = true
 					_tap(KEY_4)
 			await _wait_frame()

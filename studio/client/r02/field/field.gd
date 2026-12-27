@@ -17,6 +17,7 @@ const APPROACH_TICKS := 3 * STEP_TICKS
 @onready var _dungeon = $Frame/Stage/Dungeon
 @onready var _details = $Frame/Stage/Dungeon/Details
 @onready var _passage = $Frame/Stage/Dungeon/Passage
+@onready var _backdrop = $Frame/Stage/Backdrop
 @onready var _actors: Node2D = $Frame/Stage/Actors
 @onready var _impact = $Frame/Stage/Impact
 @onready var _flash = $Frame/Stage/GuardFlash
@@ -30,15 +31,24 @@ var _strong := false
 var _start := -1
 var _contact := -1
 var _room := 0
+var _route_id := 0
 var _tick := 0
 var _scenery_origin := 0
 var _arrival: Dictionary = {}
 var _departing: Array[Fighter] = []
 
 
+func _route(view: Dictionary) -> int:
+	var id := int(view.get("route_id", 0))
+	return id if id in [1, 2] else 0
+
+
 func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	_clear_passage()
 	_scenery_origin = 0
+	_route_id = _route(view)
+	_dungeon.visible = _route_id == 0
+	_backdrop.visible = _route_id != 0
 	for child in _actors.get_children():
 		_actors.remove_child(child)
 		child.queue_free()
@@ -59,7 +69,10 @@ func _prepare_room(room: int, targets: Array) -> void:
 	_impact.hide()
 	_flash.hide()
 	_room = room
-	_details.set_room(room)
+	if _route_id == 0:
+		_details.set_room(room)
+	else:
+		_backdrop.set_room(_route_id, room)
 	for i in targets.size():
 		var target: Dictionary = targets[i]
 		var at := _placement(i, targets.size())
@@ -70,14 +83,15 @@ func _prepare_room(room: int, targets: Array) -> void:
 
 
 func cross_to(room: int, view: Dictionary, equipment: Dictionary) -> void:
-	if _hero == null or room != _room + 1 or not _arrival.is_empty():
+	if _hero == null or room != _room + 1 or _route(view) != _route_id or not _arrival.is_empty():
 		start(room, view, equipment)
 		return
 	# Stage is now local to the destination. Keep the original poses and marks
 	# in the same y-sorted layer until they have left the viewport.
-	_previous_details.set_room(_room)
-	_previous.show()
-	_passage.show()
+	if _route_id == 0:
+		_previous_details.set_room(_room)
+		_previous.show()
+		_passage.show()
 	for actor: Fighter in _targets.values():
 		actor.position.x -= BOUNDS.size.x
 		_departing.append(actor)
@@ -103,8 +117,7 @@ func cross_at(steps: int) -> void:
 		return
 
 	var edge := mini(step, PASSAGE_TICKS - step)
-	_passage.modulate.a = smoothstep(0.0, 30.0, edge)
-	_scenery(_tick + step)
+	_scenery(_tick + step, smoothstep(0.0, 30.0, edge))
 	_cross_room(step)
 	var approach := step - (PASSAGE_TICKS - APPROACH_TICKS)
 	for actor: Fighter in _targets.values():
@@ -149,11 +162,15 @@ func _clear_passage() -> void:
 	_departing.clear()
 
 
-func _scenery(tick: int) -> void:
+func _scenery(tick: int, passage_opacity := 0.0) -> void:
 	var seconds := (_scenery_origin + tick) / 60.0
+	if _route_id != 0:
+		_backdrop.set_time(seconds, not _arrival.is_empty(), passage_opacity)
+		return
 	_dungeon.set_time(seconds)
 	_details.set_time(seconds)
 	if not _arrival.is_empty():
+		_passage.modulate.a = passage_opacity
 		_previous.set_time(seconds)
 		_previous_details.set_time(seconds)
 		_passage.set_time(seconds)

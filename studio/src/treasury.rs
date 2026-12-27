@@ -3,7 +3,7 @@
 //! Пока слава имеет один источник, достаточно хранить число полных побед.
 //! Из остатков после трат восстановить историю нельзя.
 
-const FIRST_WIN_METAL: u64 = 2;
+pub const FIRST_WIN_METAL: u64 = 2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Amount {

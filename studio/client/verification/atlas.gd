@@ -1,0 +1,269 @@
+extends SceneTree
+
+var _game
+var _folder: String
+var _shot := false
+var _failed := false
+var _limit := 0
+
+func _initialize() -> void:
+	_limit=Time.get_ticks_msec()+110000
+	_run.call_deferred()
+
+func _check(condition: bool, clue: String) -> bool:
+	if condition:
+		return true
+	if not _failed:
+		push_error(clue)
+		_failed=true
+		quit(1)
+	return false
+
+func _page(expected: String, wait := 8) -> bool:
+	for frame in 3500:
+		if not _game.pending.is_empty():
+			OS.delay_msec(2)
+		await process_frame
+		if _game.page=="blocked" or not _game.last_error.is_empty() or Time.get_ticks_msec()>_limit:
+			break
+		if _game.page==expected and _game.pending.is_empty():
+			for _i in wait:
+				await process_frame
+			return true
+	return _check(false,"Не открыт %s, сейчас %s, %s. %s" % [expected,_game.page,_game.pending,_game.last_error])
+
+func _picture(title: String) -> void:
+	if not _shot:
+		return
+	for _i in 12:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	_check(image!=null and image.save_png(_folder.path_join(title+".png"))==OK,"Не записан тестовый кадр")
+
+func _tap(key: Key) -> void:
+	for state in [true,false]:
+		var event=InputEventKey.new()
+		event.keycode=key
+		event.pressed=state
+		root.push_input(event,true)
+
+func _press(button: Button) -> void:
+	if not _check(button!=null and button.is_visible_in_tree() and not button.disabled,"Недоступна кнопка %s" % button):
+		return
+	_click(button.get_global_rect().get_center())
+
+
+func _click(point: Vector2) -> void:
+	var move:=InputEventMouseMotion.new()
+	move.position=point
+	root.push_input(move,true)
+	for state in [true,false]:
+		var event=InputEventMouseButton.new()
+		event.position=point
+		event.button_index=MOUSE_BUTTON_LEFT
+		event.pressed=state
+		root.push_input(event,true)
+
+func _run() -> void:
+	var args:=OS.get_cmdline_user_args()
+	if not _check(args.size()>=2,"Нужна отдельная пустая папка для проверки"):
+		return
+	_folder=args[0].simplify_path()
+	_shot="frames" in args
+	if not _check(_folder.is_absolute_path() and _folder.get_file().begins_with("gl-studio-")
+			and FileAccess.file_exists(_folder.path_join(".gl-test")),"Нет метки тестовой папки"):
+		return
+	var packed=load("res://studio/main.tscn")
+	if not _check(packed!=null,"Студия не загружена"):
+		return
+	_game=packed.instantiate()
+	_game.muted=true
+	_game.studio_root=_folder.path_join("r02-studio-v4")
+	root.add_child(_game)
+	if not await _page("home"): return
+	_home = _game.get_node("Home")
+	_map = _game.get_node("Map")
+	_fight = _game.get_node("Fight")
+	_gear = _game.get_node("Gear")
+	if args[1]=="play":
+		if not await _play(): return
+		print("GL_ATLAS_PLAY_OK")
+	elif args[1]=="reopen":
+		if not await _resume(): return
+		print("GL_ATLAS_REOPEN_OK")
+	else:
+		_check(false,"Неизвестный шаг")
+		return
+	_game.queue_free()
+	await process_frame
+	await process_frame
+	quit(1 if _failed else 0)
+
+var _map
+var _fight
+var _home
+var _gear
+var _stock: Array
+
+
+func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
+	var original: Dictionary = _game.snapshot.duplicate(true)
+	_press(_home._buttons.begin)
+	if not await _page("map"): return false
+	if not _check(_map._routes.size()==3, "Состав карты"): return false
+	for i in 3:
+		if not _check(_map._routes[i].unlocked == (i<unlocked), "Неверные условия доступа"): return false
+	if unlocked<3:
+		_press(_map._cards[unlocked])
+		if not _check(_map._depart.disabled and _map._loot.disabled, "Доступен закрытый маршрут"): return false
+	_press(_map._cards[route])
+	if not _check(_map._selected==route and not _map._depart.disabled, "Выбор маршрута"): return false
+	await _picture("map_"+tag)
+	_press(_map._loot)
+	await process_frame
+	_stock = _map._routes[route].loot
+	if not _check(_map._sheet.visible and _map._depart.disabled and _stock.size()==count, "Лист добычи"): return false
+	var total := 0
+	for i in 6:
+		var row: Button = _map._sheet._rows[i]
+		if not _check(row.is_visible_in_tree() == (i < count), "Осталась чужая строка"): return false
+		if i >= count: continue
+		var item: Dictionary = _stock[i]
+		total += int(item.percent)
+		if not _check(row.get_node("Name").text == item.name and not item.name.is_empty()
+				and row.get_node("Quality").text == item.quality and not item.quality.is_empty()
+				and row.get_node("Chance").text == "%d %%" % int(item.percent)
+				and row.get_node("Stat").text == item.stat, "Искажена строка добычи"): return false
+	if not _check(total == 100, "Сумма шансов"): return false
+	_map._depart.pressed.emit()
+	_tap(KEY_DOWN)
+	await _picture("loot_"+tag)
+	if not _check(_game.pending.is_empty() and _game.snapshot == original, "Просмотр начал вылазку"): return false
+	_tap(KEY_ESCAPE)
+	await process_frame
+	return _check(not _map._sheet.visible and _map._loot.has_focus(), "Не вернулся фокус")
+
+
+func _enter(route: int) -> bool:
+	_press(_map._depart)
+	_tap(KEY_SPACE)
+	if not await _page("fight"): return false
+	var hud = _fight._hud
+	var data: Dictionary = _game.snapshot
+	return _check(_fight._speed == 0 and _fight._view.tick == 0
+			and int(_fight._view.route_id)==route and data.route_id == route
+			and hud._gold.text == "Золото  "+data.gold and hud._metal.text == "Металл  "+data.metal
+			and hud._resources.is_visible_in_tree() and hud._auto.button_pressed == _fight.auto_strike,
+			"Пауза, маршрут или запасы при входе")
+
+
+func _clear(route: int, gold: String) -> bool:
+	if not _check(_fight.auto_strike, "Авто отключено"): return false
+	_tap(KEY_4)
+	var seen := [false,false,false]
+	var crossed := [false,false]
+	var starts := 0
+	var balances: Array = [_game.snapshot.gold,_game.snapshot.metal]
+	for frame in 2600:
+		if not _game.pending.is_empty(): OS.delay_msec(2)
+		await process_frame
+		if _game.page != "fight": break
+		var room: int = _fight._room-1
+		if not _check(_game.snapshot.gold == balances[0] and _game.snapshot.metal == balances[1]
+				and _fight._hud._gold.text == "Золото  "+balances[0] and _fight._hud._metal.text == "Металл  "+balances[1]
+				and int(_fight._view.route_id)==route, "До завершения изменились запасы или место"): return false
+		if _fight._phase == _fight.Phase.CROSSING and room > 0 and _fight._cross_steps >= 120 and not crossed[room-1]:
+			crossed[room-1] = true
+			_tap(KEY_SPACE)
+			var before: int = _fight._cross_steps
+			await _picture("pass_%d_%d" % [route,room])
+			await process_frame
+			if not _check(_fight._cross_steps==before, "Пауза в переходе"): return false
+			_tap(KEY_4)
+		if _fight._phase == _fight.Phase.ACTIVE:
+			for event in _fight._view.get("events",[]):
+				if event.kind == "started" and event.attack == "power_strike":
+					starts += 1
+			if not seen[room] and _fight._view.tick>=24:
+				seen[room] = true
+				_tap(KEY_SPACE)
+				var before: int = int(_fight._view.cooldown_ticks)
+				await _picture("fight_%d_%d" % [route,room])
+				for t in 6: await process_frame
+				if not _check(before>0 and before==int(_fight._view.cooldown_ticks) and _fight._hud._time.is_visible_in_tree()
+						and _fight._hud._action.disabled, "Перезарядка на паузе"): return false
+				_tap(KEY_4)
+	if not await _page("receipt",17): return false
+	if not _check(_game.snapshot.gold == gold and not seen.has(false) and not crossed.has(false) and starts>=3,
+			"Неверный итог или потеря автоматики на маршруте "+str(route)): return false
+	await _picture("finish_"+str(route))
+	_press(_game.get_node("Receipt")._gear)
+	if not await _page("gear"): return false
+	var item: Dictionary = _gear._chosen()
+	for offer: Dictionary in _stock:
+		if offer.name == item.name and offer.color == item.color and offer.stat == item.stat and offer.shape == item.shape:
+			return true
+	return _check(false, "Полученная вещь отсутствовала в списке")
+
+
+func _play() -> bool:
+	if not await _offer(0,1,1,"first"): return false
+	if not await _enter(0): return false
+	if not await _clear(0,"5"): return false
+	_tap(KEY_ESCAPE)
+	if not await _page("home"): return false
+	if not await _offer(0,2,1,"second"): return false
+	if not await _enter(0): return false
+	if not await _clear(0,"10"): return false
+	_press(_gear._equip)
+	if not await _page("gear"): return false
+	_press(_gear._forge)
+	if not await _page("forge"): return false
+	var forge = _game.get_node("Forge")
+	_press(forge._review)
+	await process_frame
+	_press(forge._confirm)
+	if not await _page("forge"): return false
+	_tap(KEY_ESCAPE)
+	if not await _page("gear"): return false
+	_tap(KEY_ESCAPE)
+	if not await _page("home"): return false
+	if not _check(_game.snapshot.attack=="9" and _game.snapshot.gold=="7" and _game.snapshot.metal=="0", "Снаряжение"): return false
+	if not await _offer(1,2,6,"high"): return false
+	if not await _enter(1): return false
+	_press(_fight._hud._auto)
+	if not _check(not _fight.auto_strike, "Не выключилось Авто"): return false
+	_tap(KEY_ESCAPE)
+	if not await _page("home"): return false
+	_press(_home._buttons.map)
+	if not await _page("map"): return false
+	_press(_map._cards[0])
+	if not _check(_map._depart.disabled, "Смена маршрута во время вылазки"): return false
+	_tap(KEY_ESCAPE)
+	return await _page("home")
+
+
+func _resume() -> bool:
+	if not _check(int(_game.snapshot.route_id)==1 and _game.snapshot.room==1
+			and not _fight.auto_strike, "Изменился маршрут или Авто после перезапуска"): return false
+	_press(_home._buttons.map)
+	if not await _page("map"): return false
+	if not _check(_map._selected==1 and _map._routes[1].active, "Потерян выбранный маршрут"): return false
+	_stock = _map._routes[1].loot
+	if not await _enter(1): return false
+	_press(_fight._hud._auto)
+	if not await _clear(1,"14"): return false
+	_tap(KEY_ESCAPE)
+	if not await _page("home"): return false
+	if not await _offer(2,3,6,"grove"): return false
+	if not await _enter(2): return false
+	if not await _clear(2,"24"): return false
+	_tap(KEY_ESCAPE)
+	if not await _page("home"): return false
+	_press(_home._buttons.begin)
+	if not await _page("map"): return false
+	for i in 3:
+		if not _check(_map._routes[i].wins==["2","1","1"][i] and _map._routes[i].best.ends_with(" с"), "Не сохранены рекорды"): return false
+	await _picture("records")
+	return true

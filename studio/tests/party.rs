@@ -71,6 +71,7 @@ fn split() -> (State, Formation, Assignments) {
         }),
         last: None,
         journal: None,
+        trails: Default::default(),
     };
     (state, active, groups)
 }

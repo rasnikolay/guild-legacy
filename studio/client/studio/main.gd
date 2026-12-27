@@ -24,6 +24,7 @@ func _ready() -> void:
 	_screens = {
 		"home":$Home, "progress":$Progress, "journal":$Journal, "receipt":$Receipt,
 		"gear":$Gear, "forge":$Forge, "fight":$Fight, "trial":$Trial, "saves":$Saves,
+		"map":$Map,
 	}
 	get_tree().auto_accept_quit = false
 	get_tree().root.close_requested.connect(_quit)
@@ -40,7 +41,8 @@ func _ready() -> void:
 	$Fight.paused_changed.connect($Ambience.set_paused)
 	$Fight.step.connect($Ambience.step)
 	$Saves.requested.connect(_send)
-	for screen in [$Gear,$Forge,$Journal,$Progress,$Trial,$Fight,$Receipt,$Saves]:
+	$Map.depart_requested.connect(_by_key.bind("depart"))
+	for screen in [$Gear,$Forge,$Journal,$Progress,$Trial,$Fight,$Receipt,$Saves,$Map]:
 		screen.close_requested.connect(_leave)
 	$Gear.equip_requested.connect(_by_key.bind("equip"))
 	$Gear.pin_requested.connect(_pin)
@@ -53,7 +55,7 @@ func _ready() -> void:
 	$Forge.confirm_requested.connect(_by_key.bind("confirm"))
 	$Progress.choose_requested.connect(_by_key.bind("choose"))
 	$Receipt.gear_requested.connect(_navigate.bind("gear"))
-	$Receipt.retry_requested.connect(_navigate.bind("begin"))
+	$Receipt.retry_requested.connect(_navigate.bind("map"))
 	$Fight.finish_requested.connect(_finish)
 	$Fight.failed.connect(_battle_failed)
 	if not ClassDB.class_exists(&"GuildStudio"):
@@ -67,7 +69,7 @@ func _input(event: InputEvent) -> void:
 	# Во время чтения записи экран боя ещё не получает клавиши.
 	if _closing or not _leaving.is_empty():
 		return
-	if pending == "begin" or (page == "fight" and $Fight.between_rooms()):
+	if pending in ["begin","depart"] or (page == "fight" and $Fight.between_rooms()):
 		if $Fight.request_entry_speed(event):
 			get_viewport().set_input_as_handled()
 
@@ -151,10 +153,10 @@ func _send(request: Dictionary) -> void:
 		_blocked("Хранилище недоступно. Откройте студию заново.")
 		return
 	pending=request.op
-	if pending == "begin":
+	if pending in ["begin","depart"]:
 		$Fight.clear_entry_speed()
 	_busy_since=Time.get_ticks_msec()
-	if pending in ["gear","forge","saves","trial","progress","journal","receipt","home","begin","open","create","confirm_copy"]:
+	if pending in ["gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","open","create","confirm_copy"]:
 		_cover()
 	if page=="home":
 		$Home.set_busy(true)
@@ -165,6 +167,8 @@ func _stock_page(slot: int, index: int) -> void:
 
 
 func _navigate(op: String) -> void:
+	if op=="begin" and int(snapshot.get("room", 0)) == 0:
+		op="map"
 	if op=="trial":
 		_trial_from_gear=false
 	_send({"op":op})

@@ -1,7 +1,5 @@
-//! Короткий цикл R02 даёт весь набор за шесть полных побед даже после переноса.
-//! Порядок легко запомнить, и повторы могут наскучить. Новую таблицу можно
-//! подключить для следующих побед. В уже записанном итоге нужно читать снимок
-//! `IssuedItem`, а не пересчитывать его по текущей таблице.
+//! Первые шесть побед на исходном маршруте сохраняют учебную последовательность.
+//! Прогноз и выдача берут одну таблицу. Записанный итог хранит сам IssuedItem.
 //! Каждая победа даёт вещь, которую можно оставить для разбора. Стартовый металл,
 //! начисления за разбор и присвоение ID остаются за пределами выбора вещи.
 
@@ -43,11 +41,129 @@ pub fn for_win(win: NonZeroU64) -> ItemSpec {
     CYCLE[index as usize]
 }
 
+#[derive(Clone, Debug)]
+pub struct Table(Vec<(ItemSpec, u8)>);
+
+impl Table {
+    /// Шанс за полную победу в процентах. Выдаётся ровно одна из строк.
+    pub fn entries(&self) -> &[(ItemSpec, u8)] {
+        &self.0
+    }
+
+    fn by_ticket(&self, mut ticket: u8) -> ItemSpec {
+        for &(spec, weight) in self.entries() {
+            if ticket < weight {
+                return spec;
+            }
+            ticket -= weight;
+        }
+        unreachable!("таблица покрывает 100 значений");
+    }
+
+    /// Отдельный поток SplitMix64. Номер попытки совпадает до записи старта
+    /// и при загрузке любого зала. Пауза, выбор цели и частота кадров не влияют.
+    pub(crate) fn draw(
+        &self,
+        campaign: std::num::NonZeroU128,
+        attempt: u64,
+        route: u8,
+    ) -> ItemSpec {
+        let id = campaign.get();
+        let mut seed = id as u64
+            ^ ((id >> 64) as u64).rotate_left(27)
+            ^ attempt.wrapping_mul(0xd1b5_4a32_d192_ed03)
+            ^ u64::from(route).wrapping_mul(0x94d0_49bb_1331_11eb);
+        loop {
+            seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut draw = seed;
+            draw = (draw ^ (draw >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            draw = (draw ^ (draw >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            draw ^= draw >> 31;
+            // Оставляем целое число сотен, чтобы все билеты были равновероятны.
+            if draw < u64::MAX - u64::MAX % 100 {
+                return self.by_ticket((draw % 100) as u8);
+            }
+        }
+    }
+}
+
+pub fn table(route: u8, completed: u64) -> Option<Table> {
+    use ItemDef::*;
+    use Quality::*;
+    let gear = |def, base, quality| ItemSpec {
+        quality,
+        ..plain(def, base)
+    };
+    let weapon = |property| ItemSpec {
+        def: Blade,
+        base: 9,
+        quality: Blue,
+        property: Some(property),
+    };
+    let list = match route {
+        0 if completed < CYCLE.len() as u64 => {
+            vec![(for_win(NonZeroU64::new(completed + 1)?), 100)]
+        }
+        0 => CYCLE.into_iter().zip([15, 5, 20, 20, 20, 20]).collect(),
+        1 => vec![
+            (weapon(Property::Group(3)), 10),
+            (gear(Chest, 4, Blue), 10),
+            (gear(Gloves, 2, Green), 20),
+            (gear(Boots, 3, Green), 20),
+            (gear(Chest, 2, Green), 20),
+            (plain(Blade, 9), 20),
+        ],
+        2 => vec![
+            (weapon(Property::Shield(4)), 10),
+            (gear(Gloves, 4, Blue), 10),
+            (gear(Boots, 5, Blue), 15),
+            (gear(Chest, 5, Blue), 15),
+            (gear(Gloves, 3, Green), 25),
+            (gear(Boots, 4, Green), 25),
+        ],
+        _ => return None,
+    };
+    Some(Table(list))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ids::HeroId;
     use crate::inventory::Inventory;
+
+    #[test]
+    fn каждый_предмет_должен_занимать_ровно_заявленную_долю_ста_билетов() {
+        for route in 0..3 {
+            for prev in 0..=7 {
+                let pool = table(route, prev).unwrap();
+                assert_eq!(
+                    pool.entries()
+                        .iter()
+                        .map(|(_, p)| u16::from(*p))
+                        .sum::<u16>(),
+                    100
+                );
+                for &(spec, weight) in pool.entries() {
+                    let mut inventory = Inventory::new(HeroId::FIRST);
+                    assert_eq!(inventory.issue(spec).unwrap().spec, spec);
+                    assert_eq!(
+                        (0..100).filter(|n| pool.by_ticket(*n) == spec).count(),
+                        weight as usize
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn первая_серия_должна_гарантировать_прежние_шесть_вещей() {
+        for win in 1..=6 {
+            assert_eq!(table(0, win - 1).unwrap().entries(), &[(drop_at(win), 100)]);
+        }
+        assert_eq!(table(0, 6).unwrap().entries().len(), 6);
+        assert!(table(3, 0).is_none());
+    }
 
     fn drop_at(number: u64) -> ItemSpec {
         for_win(NonZeroU64::new(number).unwrap())

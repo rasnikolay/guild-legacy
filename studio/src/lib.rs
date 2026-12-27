@@ -23,4 +23,5 @@ pub mod settlement;
 pub mod sorting;
 pub mod stats;
 pub mod tactics;
+pub mod trails;
 pub mod treasury;

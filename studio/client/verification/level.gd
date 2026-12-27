@@ -296,9 +296,15 @@ func _choose(current: String, effect: String) -> bool:
 
 func _first_hit(room: int, health: int, damage: int) -> bool:
 	if not _press(_home._buttons.begin): return false
+	var op := "begin"
+	if _game.pending == "map":
+		if not await _page("map", "map"): return false
+		if not _press(_game.get_node("Map")._depart): return false
+		op = "depart"
 	# Проверяем здоровье до первого шага, затем измеряем потерю здоровья цели.
 	_tap(KEY_SPACE)
-	if not await _page("begin", "fight"): return false
+	if not await _page(op, "fight"): return false
+	if _fight.auto_strike and not _press(_fight._hud._auto): return false
 	if not _check(int(_game.snapshot.room) == room and _fight._room == room and _fight._speed == 0
 			and _fight._view.tick == 0 and _fight._view.hero_hp == health and _fight._view.hero_max == health,
 			"Неверная точка входа или здоровье героя в бою"): return false

@@ -189,11 +189,12 @@ impl Session {
                 ));
             }
         };
-        match self.select_copy(id, state) {
+        match self.select_copy(id.clone(), state) {
             Ok(reply) => Ok(reply),
-            Err(_) => self.catalogue(
-                "Копия сохранена. Автоматический выбор не удался. Откройте её из списка.",
-            ),
+            Err(_) => {
+                let number = id.strip_prefix("slot-").unwrap_or(&id);
+                self.catalogue(&format!("Копия сохранена. Автоматический выбор не удался. Откройте из списка «Кампания №{number}»."))
+            }
         }
     }
 

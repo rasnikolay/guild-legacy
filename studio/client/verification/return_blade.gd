@@ -216,7 +216,12 @@ func _control_pair() -> bool:
 
 
 func _win(attack: int, wins: int) -> bool:
-	if not await _go(_home._buttons.begin, "begin", "fight"): return false
+	# Первая фаза может исполняться старой версией без карты.
+	if _game.has_node("Map"):
+		if not await _go(_home._buttons.begin, "map", "map"): return false
+		if not await _go(_game.get_node("Map")._depart, "depart", "fight"): return false
+		attack = mini(18, attack * 2)
+	elif not await _go(_home._buttons.begin, "begin", "fight"): return false
 	var fight = _game.get_node("Fight")
 	for state in [true, false]:
 		var event := InputEventKey.new()
@@ -374,6 +379,8 @@ func _digest(original: String, upgrade: bool) -> String:
 		# В режиме обновления check_preview.py отдельно сравнивает все файлы кампании.
 		state.equipment.erase("shapes")
 		state.erase("weapon")
+		# В Preview 1–3 был только первый маршрут.
+		state.route_id = int(state.get("route_id", 0))
 	for card in cards:
 		card.erase("key")
 		if upgrade:

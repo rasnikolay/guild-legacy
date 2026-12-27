@@ -44,7 +44,7 @@ def verify(app):
     run("codesign", "--verify", "--deep", "--strict", app)
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     for key, expected in {"CFBundleIdentifier": "local.guildlegacy.studio.r02",
-                          "CFBundleShortVersionString": "0.2.0", "CFBundleVersion": "3"}.items():
+                          "CFBundleShortVersionString": "0.2.0", "CFBundleVersion": "4"}.items():
         if info.get(key) != expected:
             raise SystemExit(f"Неверное поле {key}")
     executable = app / "Contents/MacOS" / NAME

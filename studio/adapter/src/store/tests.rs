@@ -24,6 +24,21 @@ fn begin(state: &State) -> State {
         .unwrap()
 }
 
+// Смена защиты требует ровно одну запись и не резервирует новую награду.
+fn pin(state: &State) -> State {
+    let id = state
+        .inventory
+        .equipped(FOUNDER)
+        .unwrap()
+        .get(guild_systems::inventory::Slot::Blade)
+        .unwrap()
+        .id();
+    state
+        .apply(state.revision, Command::Pin(id, true))
+        .unwrap()
+        .unwrap()
+}
+
 fn saved() -> (TempDir, Store, State) {
     let (dir, store) = empty();
     let base = initial();
@@ -135,7 +150,12 @@ fn ревизия_должна_достичь_предела_без_перехо
     let mut base = initial();
     base.revision = u64::MAX - 1;
     store.initialize(&base).unwrap();
-    let last = begin(&base);
+    assert!(matches!(
+        base.apply(base.revision, Command::Begin),
+        Err(guild_systems::campaign::Error::Overflow)
+    ));
+    let last = pin(&base);
+    assert_eq!(last.revision, u64::MAX);
     store.commit(&base, &last).unwrap();
     assert!(store.commit(&last, &initial()).is_err());
     assert_eq!(store.read().unwrap(), Some(last));
@@ -150,7 +170,13 @@ fn запись_должна_сохранить_все_разряды_счётч
     base.inventory =
         Inventory::restore(ItemId::new(u128::MAX).unwrap(), [(FOUNDER, gear)], vec![]).unwrap();
     store.initialize(&base).unwrap();
-    let next = begin(&base);
+    assert!(matches!(
+        base.apply(base.revision, Command::Begin),
+        Err(guild_systems::campaign::Error::Inventory(
+            guild_systems::inventory::InventoryError::IdExhausted
+        ))
+    ));
+    let next = pin(&base);
     store.commit(&base, &next).unwrap();
     assert_eq!(store.read().unwrap(), Some(next));
     assert_eq!(store.backup().unwrap(), Some(base));

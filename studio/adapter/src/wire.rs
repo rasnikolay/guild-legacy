@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use std::num::NonZeroU128;
 
 mod journal;
+use guild_systems::trails::Trails;
 use journal::Journal;
 #[cfg(feature = "prototypes")]
 pub mod crew;
@@ -59,6 +60,7 @@ pub fn migrate(snapshot: &Snapshot) -> Result<State, String> {
     let state = State {
         campaign: campaign.id(),
         journal: None,
+        trails: Trails::default(),
         story: campaign.story().into(),
         guild: campaign.guild_name().into(),
         founder: campaign.founder_name().into(),
@@ -115,6 +117,30 @@ struct Body {
         deserialize_with = "journal::present"
     )]
     journal: Option<Journal>,
+    #[serde(default, skip_serializing_if = "SavedTrails::empty")]
+    trails: SavedTrails,
+}
+
+// Даже порядок полей участвует в контрольной сумме старого снимка.
+// Пустая история не добавляет байтов, null не заменяет отсутствие поля.
+#[derive(Default, Serialize, Deserialize)]
+struct SavedTrails(u8, u8, [u64; 2], [u64; 3]);
+
+impl SavedTrails {
+    fn empty(&self) -> bool {
+        self.restore() == Trails::default()
+    }
+    fn capture(t: Trails) -> Self {
+        Self(t.current, t.last, t.extra_wins, t.best)
+    }
+    fn restore(&self) -> Trails {
+        Trails {
+            current: self.0,
+            last: self.1,
+            extra_wins: self.2,
+            best: self.3,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -363,6 +389,7 @@ impl Body {
                 }),
             ),
             journal: state.journal.as_ref().map(Journal::capture).transpose()?,
+            trails: SavedTrails::capture(state.trails),
         })
     }
 
@@ -384,6 +411,7 @@ impl Body {
         let state = State {
             campaign: number(&self.campaign)?,
             journal: self.journal.map(Journal::restore).transpose()?,
+            trails: self.trails.restore(),
             story: self.story,
             guild: self.guild,
             founder: self.founder,

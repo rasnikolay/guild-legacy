@@ -13,6 +13,7 @@ LIBRARY = "libguild_studio.dylib"
 FIXTURE = PROJECT / "adapter/tests/fixtures/equipped-v3.json"
 MARKERS = {
     "story": "GL_STUDIO",
+    "atlas": "GL_ATLAS",
     "copies": "GL_COPIES",
     "return_blade": "GL_RETURN_BLADE",
     "level": "GL_LEVEL",

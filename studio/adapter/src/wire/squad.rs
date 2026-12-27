@@ -18,6 +18,7 @@ const WRONG: &str = "Данные отряда не соответствуют �
 const NO_SPACE: &str = "В копии нет места для записи итога.";
 
 mod continuation;
+use super::{SavedTrails, Trails};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Campaign {
@@ -27,6 +28,7 @@ pub struct Campaign {
     treasury: Treasury,
     last: Option<Outcome>,
     journal: Option<Observations>,
+    trails: Trails,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -47,6 +49,8 @@ struct Contents {
     funds: (u64, u64, u64),
     last: Option<ResultRecord>,
     journal: Option<Journal>,
+    #[serde(default, skip_serializing_if = "SavedTrails::empty")]
+    trails: SavedTrails,
 }
 
 impl Contents {
@@ -69,6 +73,7 @@ impl Campaign {
             treasury: source.treasury,
             last: source.last,
             journal: source.journal.clone(),
+            trails: source.trails,
         })
     }
 
@@ -123,6 +128,7 @@ impl Campaign {
             active: saved.continuation,
             last: self.last,
             journal: self.journal.clone(),
+            trails: self.trails,
         };
         copy.validate()?;
         Ok(copy)
@@ -156,6 +162,7 @@ impl Campaign {
                 )
             }),
             journal: self.journal.as_ref().map(Journal::capture).transpose()?,
+            trails: SavedTrails::capture(self.trails),
         };
         let envelope = Envelope {
             kind: KIND.into(),
@@ -206,6 +213,7 @@ impl Campaign {
             funds: (gold, metal, wins),
             last,
             journal,
+            trails,
         } = envelope.body;
         let restored = Self {
             party: crew.restore(generation)?,
@@ -223,6 +231,7 @@ impl Campaign {
                 None => None,
             },
             journal: journal.map(Journal::restore).transpose()?,
+            trails: trails.restore(),
         };
         restored.projection()?;
         restored.check_size(bytes.len())?;

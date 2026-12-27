@@ -1,0 +1,280 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r02/map/map.gd" id="1_map"]
+[ext_resource type="Texture2D" path="res://r02/map/atlas.svg" id="2_atlas"]
+[ext_resource type="PackedScene" path="res://r02/map/card.tscn" id="3_card"]
+[ext_resource type="Script" path="res://r02/map/loot.gd" id="4_loot"]
+
+[sub_resource type="SystemFont" id="Serif"]
+font_names = PackedStringArray("Georgia", "Cambria", "Times New Roman")
+
+[sub_resource type="Theme" id="Atlas"]
+default_font_size = 18
+Label/colors/font_color = Color(0.96, 0.928, 0.845, 1)
+Label/constants/line_spacing = 0
+Button/font_sizes/font_size = 20
+Button/colors/font_disabled_color = Color(0.687, 0.748, 0.758, 1)
+
+[node name="Map" type="Control"]
+auto_translate_mode = 2
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_force_pass_scroll_events = false
+theme = SubResource("Atlas")
+script = ExtResource("1_map")
+
+[node name="Page" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -640.0
+offset_top = -360.0
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+texture = ExtResource("2_atlas")
+expand_mode = 1
+
+[node name="Title" type="Label" parent="Page"]
+offset_left = 120.0
+offset_top = 20.0
+offset_right = 570.0
+offset_bottom = 82.0
+theme_override_fonts/font = SubResource("Serif")
+theme_override_font_sizes/font_size = 40
+text = "Путевой атлас"
+vertical_alignment = 1
+
+[node name="Help" type="Label" parent="Page"]
+offset_left = 570.0
+offset_top = 30.0
+offset_right = 1240.0
+offset_bottom = 74.0
+theme_override_colors/font_color = Color(0.78, 0.862, 0.874, 1)
+theme_override_font_sizes/font_size = 17
+text = "← →   Выбор маршрута        Tab   Смена фокуса        Enter   Действие"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="GoalTitle" type="Label" parent="Page"]
+offset_left = 104.0
+offset_top = 449.0
+offset_right = 410.0
+offset_bottom = 485.0
+theme_override_colors/font_color = Color(0.565, 0.835, 0.816, 1)
+text = "ЦЕЛЬ"
+vertical_alignment = 1
+
+[node name="RewardTitle" type="Label" parent="Page"]
+offset_left = 512.0
+offset_top = 449.0
+offset_right = 818.0
+offset_bottom = 485.0
+theme_override_colors/font_color = Color(0.922, 0.749, 0.49, 1)
+text = "НАГРАДА"
+vertical_alignment = 1
+
+[node name="DangerTitle" type="Label" parent="Page"]
+offset_left = 920.0
+offset_top = 449.0
+offset_right = 1216.0
+offset_bottom = 485.0
+theme_override_colors/font_color = Color(0.953, 0.631, 0.522, 1)
+text = "ОПАСНОСТЬ"
+vertical_alignment = 1
+
+[node name="Details" type="ScrollContainer" parent="Page"]
+offset_left = 64.0
+offset_top = 489.0
+offset_right = 1238.0
+offset_bottom = 585.0
+horizontal_scroll_mode = 0
+
+[node name="Columns" type="HBoxContainer" parent="Page/Details"]
+layout_mode = 2
+size_flags_vertical = 0
+theme_override_constants/separation = 72
+
+[node name="Goal" type="Label" parent="Page/Details/Columns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(336, 0)
+layout_mode = 2
+size_flags_vertical = 0
+autowrap_mode = 3
+
+[node name="Reward" type="Label" parent="Page/Details/Columns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(336, 0)
+layout_mode = 2
+size_flags_vertical = 0
+autowrap_mode = 3
+
+[node name="Danger" type="Label" parent="Page/Details/Columns"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(336, 0)
+layout_mode = 2
+size_flags_vertical = 0
+autowrap_mode = 3
+
+[node name="Loot" type="Button" parent="Page"]
+unique_name_in_owner = true
+offset_left = 224.0
+offset_top = 628.0
+offset_right = 460.0
+offset_bottom = 686.0
+disabled = true
+text = "Добыча и шансы"
+
+[node name="Notice" type="ScrollContainer" parent="Page"]
+offset_left = 484.0
+offset_top = 614.0
+offset_right = 952.0
+offset_bottom = 700.0
+horizontal_scroll_mode = 0
+
+[node name="Lines" type="VBoxContainer" parent="Page/Notice"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+alignment = 1
+theme_override_constants/separation = 3
+
+[node name="LootNote" type="Label" parent="Page/Notice/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.61, 0.9, 0.824, 1)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="Message" type="Label" parent="Page/Notice/Lines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+autowrap_mode = 3
+
+[node name="Back" type="Button" parent="Page"]
+offset_left = 40.0
+offset_top = 628.0
+offset_right = 200.0
+offset_bottom = 686.0
+mouse_default_cursor_shape = 2
+text = "Назад    Esc"
+
+[node name="Depart" type="Button" parent="Page"]
+unique_name_in_owner = true
+offset_left = 976.0
+offset_top = 628.0
+offset_right = 1240.0
+offset_bottom = 686.0
+disabled = true
+text = "Отправиться"
+
+[node name="Route0" parent="Page" instance=ExtResource("3_card")]
+offset_left = 40.0
+offset_top = 86.0
+offset_right = 424.0
+offset_bottom = 418.0
+
+[node name="Route1" parent="Page" instance=ExtResource("3_card")]
+offset_left = 448.0
+offset_top = 86.0
+offset_right = 832.0
+offset_bottom = 418.0
+
+[node name="Route2" parent="Page" instance=ExtResource("3_card")]
+offset_left = 856.0
+offset_top = 86.0
+offset_right = 1240.0
+offset_bottom = 418.0
+
+[node name="LootSheet" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_force_pass_scroll_events = false
+color = Color(0.01, 0.035, 0.055, 0.86)
+script = ExtResource("4_loot")
+
+[node name="Ledger" type="Control" parent="LootSheet"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -600.0
+offset_top = -334.0
+offset_right = 600.0
+offset_bottom = 334.0
+grow_vertical = 2
+
+[node name="Title" type="Label" parent="LootSheet/Ledger"]
+offset_left = 28.0
+offset_top = 12.0
+offset_right = 446.0
+offset_bottom = 62.0
+theme_override_fonts/font = SubResource("Serif")
+theme_override_font_sizes/font_size = 34
+text = "Добыча и шансы"
+vertical_alignment = 1
+
+[node name="Route" type="Label" parent="LootSheet/Ledger"]
+offset_left = 460.0
+offset_top = 12.0
+offset_right = 1172.0
+offset_bottom = 62.0
+theme_override_colors/font_color = Color(0.96, 0.82, 0.58, 1)
+theme_override_fonts/font = SubResource("Serif")
+theme_override_font_sizes/font_size = 26
+horizontal_alignment = 2
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Note" type="Label" parent="LootSheet/Ledger"]
+offset_left = 28.0
+offset_top = 62.0
+offset_right = 1172.0
+offset_bottom = 108.0
+theme_override_colors/font_color = Color(0.74, 0.86, 0.87, 1)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+clip_text = true
+max_lines_visible = 2
+text_overrun_behavior = 3
+
+[node name="LootBack" type="Button" parent="LootSheet/Ledger"]
+unique_name_in_owner = true
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 28.0
+offset_top = -80.0
+offset_right = 248.0
+offset_bottom = -24.0
+mouse_default_cursor_shape = 2
+text = "К карте    Esc"
+
+[node name="Explanation" type="ScrollContainer" parent="LootSheet/Ledger"]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 276.0
+offset_top = -88.0
+offset_right = 1172.0
+offset_bottom = -16.0
+horizontal_scroll_mode = 0
+
+[node name="Detail" type="Label" parent="LootSheet/Ledger/Explanation"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+autowrap_mode = 3

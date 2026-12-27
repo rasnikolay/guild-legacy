@@ -98,6 +98,7 @@ mod tests {
             active: None,
             last: None,
             journal: None,
+            trails: Default::default(),
         }
     }
 

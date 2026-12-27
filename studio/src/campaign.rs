@@ -7,9 +7,10 @@ use crate::{
     growth::{ChoiceChange, ChoiceContext, GrowthError, PersonalChoice, PersonalProgress},
     ids::{HeroId, ItemId},
     inventory::{Inventory, InventoryError, IssuedItem, Item, ItemSpec, Source},
+    trails::{REWARDS, Trails},
     treasury::{Treasury, TreasuryError},
 };
-use std::num::{NonZeroU64, NonZeroU128};
+use std::num::NonZeroU128;
 pub const ENCOUNTERS: u8 = 3;
 pub const GOLD: u64 = 5;
 pub const EXPERIENCE: u64 = 25;
@@ -45,6 +46,7 @@ pub struct State {
     pub active: Option<Checkpoint>,
     pub last: Option<Outcome>,
     pub journal: Option<crate::bestiary::Snapshot>,
+    pub trails: Trails,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -55,6 +57,7 @@ pub enum Command {
     Choose(PersonalChoice),
     Forge(Box<Preview>),
     Begin,
+    Depart(u8),
     Finish {
         point: Checkpoint,
         won: bool,
@@ -115,6 +118,7 @@ impl State {
             active: None,
             last: None,
             journal: None,
+            trails: Trails::default(),
         };
         state.validate().map_err(Error::Invalid)?;
         Ok(state)
@@ -156,9 +160,13 @@ impl State {
         }
         let closed = self.last.map_or(0, |result| result.attempt);
         let wins = self.treasury.wins();
+        let (earned, required) = self
+            .trails
+            .validate(wins, self.last, self.active.is_some())
+            .ok_or("Неверная история маршрутов")?;
         if wins > closed
-            || wins > self.progress.total_experience() / EXPERIENCE
-            || self.treasury.balance().gold > wins.saturating_mul(GOLD)
+            || u128::from(self.progress.total_experience()) < required
+            || u128::from(self.treasury.balance().gold) > earned
             || (wins == 0 && self.treasury.balance().metal != 0)
         {
             return Err("История побед не соответствует развитию или казне");
@@ -201,15 +209,24 @@ impl State {
             return Err(Error::StaleRevision);
         }
         self.validate().map_err(Error::Invalid)?;
-        if command == Command::Begin {
+        let mut next = self.clone();
+        if matches!(command, Command::Begin | Command::Depart(_)) {
+            if let Command::Depart(route) = &command {
+                if !self.trails.open(self.treasury.wins(), *route) {
+                    return Err(Error::Invalid("Этот маршрут пока недоступен."));
+                }
+                if self.active.is_some() && self.trails.current != *route {
+                    return Err(Error::Invalid("Сначала завершите начатую вылазку."));
+                }
+                next.trails.current = *route;
+            }
             // До записи первой точки проверяем возможность закончить вылазку.
-            self.preview_victory()?;
+            next.preview_victory()?;
             if self.active.is_some() {
                 self.check_remaining_writes()?;
                 return Ok(None);
             }
         }
-        let mut next = self.clone();
         match command {
             Command::Equip(id) => next
                 .inventory
@@ -248,7 +265,7 @@ impl State {
                     last.salvaged = true;
                 }
             }
-            Command::Begin => {
+            Command::Begin | Command::Depart(_) => {
                 let attempt = self
                     .last
                     .map_or(0, |x| x.attempt)
@@ -279,14 +296,53 @@ impl State {
     }
 
     fn preview_victory(&self) -> Result<(Treasury, PersonalProgress, ItemSpec), Error> {
-        let treasury = self.treasury.after_victory(GOLD).map_err(Error::Funds)?;
+        let route = self.trails.current;
+        let prize = REWARDS
+            .get(usize::from(route))
+            .ok_or(Error::Invalid("Неизвестный маршрут"))?;
+        let treasury = self
+            .treasury
+            .after_victory(prize.gold)
+            .map_err(Error::Funds)?;
         let mut progress = self.progress;
         progress
-            .gain_experience(EXPERIENCE)
+            .gain_experience(prize.experience)
             .map_err(Error::Growth)?;
         self.inventory.next_id().map_err(Error::Inventory)?;
-        let index = NonZeroU64::new(treasury.wins()).ok_or(Error::Overflow)?;
-        Ok((treasury, progress, drops::for_win(index)))
+        let table = self.loot(route)?;
+        let attempt = self
+            .last
+            .map_or(0, |row| row.attempt)
+            .checked_add(1)
+            .ok_or(Error::Overflow)?;
+        Ok((
+            treasury,
+            progress,
+            table.draw(self.campaign, attempt, route),
+        ))
+    }
+
+    pub fn loot(&self, route: u8) -> Result<drops::Table, Error> {
+        let total = self.treasury.wins();
+        if !self.trails.open(total, route) {
+            return Err(Error::Invalid("Неизвестный маршрут"));
+        }
+        let counts = self.trails.counts(total).ok_or(Error::Overflow)?;
+        drops::table(route, counts[usize::from(route)]).ok_or(Error::Invalid("Нет таблицы добычи"))
+    }
+
+    pub fn reward_preview(&self, spec: ItemSpec) -> Result<Item, Error> {
+        let id = self.inventory.next_id().map_err(Error::Inventory)?;
+        Item::restore(
+            IssuedItem {
+                id,
+                spec,
+                source: Source::Route,
+            },
+            0,
+            false,
+        )
+        .map_err(Error::Inventory)
     }
 
     fn finish(&mut self, point: Checkpoint, won: bool, steps: u64) -> Result<(), Error> {
@@ -323,6 +379,7 @@ impl State {
         } else {
             None
         };
+        self.trails.complete(won, total).ok_or(Error::Overflow)?;
         self.last = Some(Outcome {
             attempt: point.attempt,
             encounter: point.encounter,

@@ -1,9 +1,10 @@
 use crate::{gear, names};
 use guild_systems::{
-    campaign::{EXPERIENCE, FOUNDER, GOLD, State},
+    campaign::{FOUNDER, GOLD, State},
     ids::ItemId,
     inventory::{Item, Property, Quality, Slot},
     stats::stats,
+    trails::REWARDS,
     treasury::Treasury,
 };
 use serde_json::{Value, json};
@@ -24,6 +25,7 @@ pub(super) fn home(s: &State) -> Value {
         "gold":account.gold.to_string(), "metal":account.metal.to_string(),
         "attack":current.attack().to_string(),"health":current.start_hp(30).to_string(),
         "room":s.active.map_or(0, |p| p.encounter), "last":s.last.is_some(),
+        "route_id":s.trails.current,
         "weapon":gear::item_title(blade), "forge":s.treasury.progress().forge_unlocked(),
         "equipment":{
             "wide":gear::wide(blade), "chest":worn.get(Slot::Chest).is_some(),
@@ -80,8 +82,9 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     result["wide"] = gear::wide(&original).into();
     result["shape"] = names::shape(&original).into();
     result["description"] = format!("{stat} +{}{property}", issue.spec.base).into();
-    result["experience"] = format!("+{EXPERIENCE} опыта").into();
-    result["gold"] = format!("+{GOLD} золота").into();
+    let reward = REWARDS[s.trails.last as usize];
+    result["experience"] = format!("+{} опыта", reward.experience).into();
+    result["gold"] = format!("+{} золота", reward.gold).into();
     if s.treasury.wins() == 1 {
         let first = Treasury::default()
             .after_victory(GOLD)

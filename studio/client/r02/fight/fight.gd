@@ -73,6 +73,7 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	_cross_steps = 0
 	_remaining = 0
 	_view = view
+	_view.auto_strike = auto_strike
 	_location = "%s  ·  %d / 3" % [view.get("location", "Каменные своды"), room]
 	_message = ""
 	_queued_target = 0
@@ -295,6 +296,7 @@ func _set_auto(enabled: bool) -> void:
 		return
 	if _bridge.call(&"set_auto", enabled):
 		auto_strike = enabled
+		_view.auto_strike = enabled
 		auto_changed.emit(enabled)
 		_message = "Авто включено" if enabled else "Ручное управление"
 	_show_hud()

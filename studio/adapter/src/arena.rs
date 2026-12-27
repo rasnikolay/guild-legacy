@@ -21,6 +21,7 @@ const COOLDOWN_TICKS: u64 = 180;
 pub struct Arena {
     encounter: Encounter<Combat>,
     visible: Snapshot,
+    route: u8,
 }
 
 #[derive(Clone)]
@@ -72,7 +73,20 @@ impl Arena {
     pub fn new(s: &State) -> Result<Self, String> {
         s.validate()?;
         let point = s.active.ok_or("Нет активной встречи.")?;
-        let setup = encounter(point.encounter).ok_or("Неизвестная встреча.")?;
+        let route = s.trails.current;
+        let mut setup = encounter(point.encounter).ok_or("Неизвестная встреча.")?;
+        let enemy = |id, hp, damage| Enemy { id, hp, damage };
+        // У каждого маршрута свой порядок угроз. Последний зал всегда с одной целью.
+        setup.enemies = match (route, point.encounter) {
+            (0, _) => setup.enemies,
+            (1, 1) => vec![enemy(1, 28, 5), enemy(2, 31, 2)],
+            (1, 2) => vec![enemy(1, 37, 3), enemy(2, 29, 4)],
+            (1, 3) => vec![enemy(1, 76, 4)],
+            (2, 1) => vec![enemy(1, 41, 4), enemy(2, 40, 3)],
+            (2, 2) => vec![enemy(1, 34, 6), enemy(2, 57, 3)],
+            (2, 3) => vec![enemy(1, 104, 4)],
+            _ => return Err("Неизвестный маршрут.".into()),
+        };
         let gear = s
             .inventory
             .equipped(FOUNDER)
@@ -81,7 +95,7 @@ impl Arena {
         let hero_max = stats.start_hp(setup.hero_hp);
         let selected = setup.enemies.first().ok_or("Нет целей.")?.id;
         let shield = if point.encounter == ENCOUNTERS {
-            SHIELD
+            [SHIELD, 32, 48][usize::from(route)]
         } else {
             0
         };
@@ -121,6 +135,7 @@ impl Arena {
             next_action: 0,
         };
         Ok(Self {
+            route,
             encounter: Encounter::new(combat, 17),
             visible,
         })
@@ -153,6 +168,7 @@ impl Arena {
             .collect();
         let mut view = json!({
             "tick": tick, "hero_hp": state.hero.hp, "hero_max": state.hero_max,
+            "route_id":self.route,"location":crate::session::atlas::TITLES[self.route as usize],
             "selected": state.selected, "finished": result.is_some(),
             "can_strike": result.is_none() && matches!(state.ability, Ability::Ready),
             "auto_strike":state.automatic, "cooldown_ticks":remaining,

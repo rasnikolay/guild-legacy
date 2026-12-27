@@ -254,6 +254,12 @@ fn сбой_выбора_после_импорта_должен_оставить
         .iter()
         .find(|r| !before.iter().any(|old| old["number"] == r["number"]))
         .unwrap();
+    assert!(
+        reply["view"]["message"]
+            .as_str()
+            .unwrap()
+            .contains(copy["number"].as_str().unwrap())
+    );
     open(&mut s, copy["number"].as_str().unwrap());
 }
 

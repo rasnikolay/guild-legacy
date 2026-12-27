@@ -180,7 +180,8 @@ func _digest() -> String:
 
 
 func _win() -> bool:
-	if not await _go(_home._buttons.begin, "begin", "fight"): return false
+	if not await _go(_home._buttons.begin, "map", "map"): return false
+	if not await _go(_game.get_node("Map")._depart, "depart", "fight"): return false
 	var fight = _game.get_node("Fight")
 	if not _press(fight._hud._tempo._rates[2]): return false
 	if not _check(fight._speed == 4, "Не включена четвёртая скорость"): return false

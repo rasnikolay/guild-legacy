@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://features/impact/impact.gd" id="4_impact"]
 [ext_resource type="Script" path="res://r02/field/guard_flash.gd" id="5_flash"]
 [ext_resource type="Script" path="res://features/passage/passage.gd" id="6_passage"]
+[ext_resource type="Script" path="res://r02/landscapes/backdrop.gd" id="7_backdrop"]
 
 [node name="Field" type="Node2D"]
 script = ExtResource("1_field")
@@ -35,6 +36,10 @@ script = ExtResource("3_details")
 [node name="Passage" type="Node2D" parent="Frame/Stage/Dungeon"]
 visible = false
 script = ExtResource("6_passage")
+
+[node name="Backdrop" type="Node2D" parent="Frame/Stage"]
+visible = false
+script = ExtResource("7_backdrop")
 
 [node name="Actors" type="Node2D" parent="Frame/Stage"]
 y_sort_enabled = true
