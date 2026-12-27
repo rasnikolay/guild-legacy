@@ -1,11 +1,13 @@
 extends ColorRect
 
 signal dismissed()
-signal started(away: bool)
+signal started(away: bool, until_focus: String)
 
 const Navigator := preload("res://r02/map/navigator.gd")
 var _panel := Panel.new()
 var _details := RichTextLabel.new()
+var _until := CheckBox.new()
+var _node_id := ""
 var _away := CheckBox.new()
 var _back := Button.new()
 var _start := Button.new()
@@ -34,6 +36,8 @@ func _ready() -> void:
 	_place(_details, Rect2(36, 82, 748, 242))
 	_details.add_theme_font_size_override("normal_font_size", 19)
 	_details.focus_mode = FOCUS_ALL
+	_place(_until, Rect2(36, 280, 748, 46))
+	_until.clip_text = true
 	_place(_away, Rect2(36, 332, 748, 48))
 	_away.text = "Продолжать при закрытии"
 	var limit := Label.new()
@@ -56,8 +60,12 @@ func _place(node: Control, rect: Rect2) -> void:
 	node.size = rect.size
 
 
-func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true, order := {}) -> void:
+func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true, order := {}, focus := {}) -> void:
 	_sent = false
+	_node_id = focus.get("id", "")
+	_until.visible = not _node_id.is_empty()
+	_until.set_pressed_no_signal(false)
+	_details.size.y = 188 if _until.visible else 242
 	_away.set_pressed_no_signal(false)
 	_caption(false)
 	var reason: String = route.repeat_reason
@@ -78,6 +86,14 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 		"Цель   " + target,
 		("Остановка при поражении или получении цели." if goal >= 0 and stop_on_goal else "Остановка при поражении. Находка не завершает повтор.") + " Повтор можно отключить во дворе.",
 	])
+	if _until.visible:
+		_until.text = "До улучшения · " + focus.title
+		_until.tooltip_text = "Когда условий и средств хватит, текущая вылазка завершится без следующего старта. Покупка только вручную."
+		_until.disabled = not reason.is_empty() or not focus.ready or focus.funded or focus.selected
+		if _until.disabled:
+			lines.insert(1, "До улучшения · " + ("средства уже есть" if focus.funded else focus.source.text))
+		else:
+			lines.insert(1, _until.tooltip_text)
 	if not order.is_empty():
 		lines.insert(1, order.caption + " · " + order.risk)
 	if not reason.is_empty():
@@ -99,7 +115,7 @@ func _submit() -> void:
 		return
 	_sent = true
 	_start.disabled = true
-	started.emit(_away.button_pressed)
+	started.emit(_away.button_pressed, _node_id if _until.visible and _until.button_pressed and not _until.disabled else "")
 
 
 func cancel() -> void:

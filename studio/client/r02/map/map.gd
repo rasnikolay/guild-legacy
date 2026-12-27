@@ -61,6 +61,7 @@ var _changed_goal := false
 var _orders := preload("res://r02/map/orders.gd").new()
 var _order_button := Button.new()
 var _orders_enabled := false
+var _research := {}
 var _order := {}
 var _order_slots := []
 var _order_route := Vector2i(-1, -1)
@@ -235,6 +236,7 @@ func discard() -> void:
 	_order = {}
 	_order_command = {}
 	_orders_enabled = false
+	_research = {}
 	_preset.hide()
 	_saved = {}
 	_company = {}
@@ -310,6 +312,7 @@ func present(view: Dictionary) -> void:
 	_live = view.has("runs")
 	_repeat_enabled = view.get("repeat_enabled", false)
 	_orders_enabled = view.get("orders_enabled", false)
+	_research = view.focus if view.get("until_focus_enabled", false) and view.get("focus") is Dictionary else {}
 	if not keep or not _orders_enabled:
 		_order = {}
 	refresh_live(view)
@@ -764,8 +767,11 @@ func _query_orders(key: String, command: Dictionary) -> void:
 	_order_command = command
 	_pending = true
 	_refresh()
-	party_requested.emit({"op":"orders", "key":key, "slots":_party.slots.duplicate(),
-		"repeat":command.get("repeat", false), "away":command.get("away", false)})
+	var request := {"op":"orders", "key":key, "slots":_party.slots.duplicate(),
+		"repeat":command.get("repeat", false), "away":command.get("away", false)}
+	if command.has("until_focus"):
+		request.until_focus = command.until_focus
+	party_requested.emit(request)
 
 
 func receive_orders(view: Dictionary) -> void:
@@ -827,7 +833,7 @@ func _mode(id: int) -> void:
 	var group := _party.member_names()
 	var allowed := _can_depart()
 	$Page.hide()
-	_repeat.open(route, group, _goal_index(route), allowed, _set_target.get("stop", true), _order)
+	_repeat.open(route, group, _goal_index(route), allowed, _set_target.get("stop", true), _order, _research)
 
 
 func _dismiss_repeat() -> void:
@@ -835,12 +841,12 @@ func _dismiss_repeat() -> void:
 	_modes.grab_focus()
 
 
-func _start_repeat(away: bool) -> void:
+func _start_repeat(away: bool, until_focus := "") -> void:
 	if not _repeat.visible or not _repeat_enabled:
 		return
 	_repeat.hide()
 	_dismiss_repeat()
-	_confirm(true, true, away)
+	_confirm(true, true, away, until_focus)
 
 
 func refresh_queued_departure() -> bool:
@@ -855,17 +861,20 @@ func _resume_departure(intent: Dictionary) -> void:
 		_status("Условия изменились. Проверьте отряд, цель и доступность повтора.", true)
 		_focus_selection()
 		return
-	_confirm(intent.background, intent.repeating, intent.away)
+	_confirm(intent.background, intent.repeating, intent.away, intent.until_focus)
 
 
-func _confirm(background := false, repeating := false, away := false) -> void:
+func _confirm(background := false, repeating := false, away := false, until_focus := "") -> void:
 	if not is_visible_in_tree() or _repeat.visible or not _can_depart():
 		return
 	var route: Dictionary = _routes[_selected]
 	var index := _goal_index(route)
 	if repeating and (not _repeat_enabled or not route.repeat_reason.is_empty() or _party.slots.size() != 5):
 		return
-	_intent = {"pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
+	if not until_focus.is_empty() and (not repeating or _research.get("id") != until_focus or not _research.ready or _research.funded or _research.selected):
+		_status("Цель или остаток изменились. Проверьте условия повтора.", true)
+		return
+	_intent = {"until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
 		"background":background, "repeating":repeating, "away":away}
 	if _refresh_before("depart"):
 		return
@@ -879,6 +888,8 @@ func _confirm(background := false, repeating := false, away := false) -> void:
 		if repeating:
 			command["repeat"] = true
 			command.away = away
+			if not until_focus.is_empty():
+				command.until_focus = until_focus
 		if not _order.is_empty():
 			_query_orders(key, command)
 		else:
