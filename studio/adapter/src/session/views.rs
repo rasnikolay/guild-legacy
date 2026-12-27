@@ -150,6 +150,12 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
                 .clone()
                 .into();
             row["xp"] = xp.into();
+            row["threat_report"] = s
+                .trails
+                .company
+                .threats
+                .get(members.len())
+                .map_or(Value::Null, crate::wire::threat::view);
             members.push(row);
         }
         result["battle"] = team_battle(end.encounter, end.reward.is_some(), &members);
@@ -227,6 +233,39 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     Ok(result)
 }
 
+fn team_threats(members: &[Value]) -> Value {
+    if members.first().is_none_or(|m| m["threat_report"].is_null()) {
+        return Value::Null;
+    }
+    let mut total = json!({"pressure":{},"flank":{},"heavy":{},"fatal":null});
+    for threat in ["pressure", "flank", "heavy"] {
+        for field in ["contacts", "hp_loss", "blocked", "interrupted"] {
+            total[threat][field] = members
+                .iter()
+                .map(|m| {
+                    m["threat_report"][threat][field]
+                        .as_u64()
+                        .unwrap_or_default()
+                })
+                .sum::<u64>()
+                .into();
+        }
+    }
+    if let Some(member) = members
+        .iter()
+        .filter(|m| m["threat_report"]["fatal"].is_object())
+        .max_by_key(|m| {
+            let hit = &m["threat_report"]["fatal"];
+            (hit["tick"].as_u64(), hit["action_id"].as_u64())
+        })
+    {
+        let mut hit = member["threat_report"]["fatal"].clone();
+        hit["hero_id"] = member["hero_id"].clone();
+        total["fatal"] = hit;
+    }
+    total
+}
+
 fn team_battle(room: u8, won: bool, members: &[Value]) -> Value {
     let (reason, advice) = if won {
         (
@@ -239,7 +278,7 @@ fn team_battle(room: u8, won: bool, members: &[Value]) -> Value {
             "Поставьте героя с большим запасом здоровья впереди и проверьте снаряжение отряда.",
         )
     };
-    let mut total = json!({"room":room,"reason":reason,"advice":advice,"useful":{},"mastery":{}});
+    let mut total = json!({"room":room,"threat_report":team_threats(members),"reason":reason,"advice":advice,"useful":{},"mastery":{}});
     for field in [
         "hero_hp",
         "damage_taken",

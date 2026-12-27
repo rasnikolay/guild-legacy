@@ -22,6 +22,7 @@ mod journal;
 mod room;
 mod skills;
 mod sorting;
+pub(crate) mod threat;
 use guild_systems::grants::{CURRENT, Catalogue};
 pub(crate) mod outfits;
 use guild_systems::{
@@ -193,6 +194,8 @@ struct Body {
     atlas: Option<atlas::Atlas>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plans: Option<atlas::Plans>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    threats: Vec<threat::SavedThreat>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -530,6 +533,13 @@ impl Body {
             trails: SavedTrails::default(),
             atlas: Some(atlas::Atlas::capture(&state.trails)),
             plans: atlas::Plans::capture(state),
+            threats: state
+                .trails
+                .company
+                .threats
+                .iter()
+                .map(Into::into)
+                .collect(),
             tempo: SavedTempo::capture(state.trails.defaults),
             run_tempo: state.trails.playback.map(SavedRun::from),
             grants: Some(grants::SavedHistory::capture(&state.trails.history)),
@@ -613,6 +623,10 @@ impl Body {
                 return Err(INVALID.into());
             }
             atlas.restore(&mut state.trails)?;
+            if self.threats.len() > guild_systems::roster::company::LIMIT {
+                return Err(INVALID.into());
+            }
+            state.trails.company.threats = self.threats.into_iter().map(Into::into).collect();
             if let Some(plans) = self.plans {
                 plans.restore(&mut state.trails)?;
             }
@@ -681,7 +695,9 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     if envelope.checksum != envelope.body.checksum()? {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
-    if envelope.format != FORMAT && envelope.body.plans.is_some() {
+    if envelope.format != FORMAT
+        && (envelope.body.plans.is_some() || !envelope.body.threats.is_empty())
+    {
         return Err(INVALID.into());
     }
     match (envelope.format, envelope.body.grants.is_some()) {

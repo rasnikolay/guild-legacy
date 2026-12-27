@@ -14,6 +14,7 @@ pub enum Rules {
     Build,
     Party,
     Scenario,
+    Tactics,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -135,6 +136,61 @@ impl Summary {
             || u64::from(self.interrupted) > steps.min(MAX_TICK) * 5
         {
             return Err("Некорректный отчёт о встрече.");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default, Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Impact {
+    pub contacts: u32,
+    pub hp_loss: u32,
+    pub blocked: u32,
+    pub interrupted: u32,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Fatal {
+    pub actor_id: u32,
+    pub action_id: u64,
+    pub tick: u64,
+    pub threat: String,
+    pub phase: String,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ThreatReport {
+    pub pressure: Impact,
+    pub flank: Impact,
+    pub heavy: Impact,
+    pub fatal: Option<Fatal>,
+}
+impl ThreatReport {
+    pub(crate) fn validate(&self, summary: &Summary, steps: u64) -> Result<(), &'static str> {
+        let rows = [self.pressure, self.flank, self.heavy];
+        if rows.iter().map(|r| u64::from(r.hp_loss)).sum::<u64>() != u64::from(summary.damage_taken)
+            || rows.iter().map(|r| u64::from(r.blocked)).sum::<u64>() != u64::from(summary.blocked)
+            || rows.iter().any(|r| {
+                (r.contacts == 0 && (r.hp_loss > 0 || r.blocked > 0))
+                    || u64::from(r.contacts) + u64::from(r.interrupted) > steps.min(MAX_TICK) * 5
+            })
+            || self.fatal.is_some() != (summary.hero_hp == 0)
+        {
+            return Err(BAD);
+        }
+        if let Some(hit) = &self.fatal {
+            let impact = match hit.threat.as_str() {
+                "pressure" => self.pressure,
+                "flank" => self.flank,
+                "heavy" => self.heavy,
+                _ => return Err(BAD),
+            };
+            if impact.hp_loss == 0
+                || !(1..=5).contains(&hit.actor_id)
+                || hit.tick >= steps.min(MAX_TICK)
+                || hit.action_id == 0
+                || !matches!(hit.phase.as_str(), "opening" | "last_stand")
+            {
+                return Err(BAD);
+            }
         }
         Ok(())
     }

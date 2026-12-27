@@ -45,6 +45,7 @@ fn report(s: &State, won: bool) -> Command {
         })
         .collect();
     Command::TeamReport {
+        threats: Vec::new(),
         point: s.active.unwrap(),
         won,
         steps: 240,

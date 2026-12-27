@@ -16,13 +16,11 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
             &run.formation,
         )?;
         let plan = if let Some(mission) = &run.mission {
-            Plan::with_scenario(
-                super::atlas::scenario(mission)?,
-                point.encounter,
-                17,
-                &run.formation,
-                members,
-            )?
+            let mut scenario = super::atlas::scenario(mission)?;
+            if state.trails.rules == Rules::Tactics {
+                scenario = scenario.with_tactics();
+            }
+            Plan::with_scenario(scenario, point.encounter, 17, &run.formation, members)?
         } else {
             Plan::with_party(route, point.encounter, 17, &run.formation, members)?
         };
@@ -44,7 +42,7 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
         (stats(gear, &state.progress), 0)
     };
     let plan = match state.trails.rules {
-        Rules::Party | Rules::Scenario => return Err("Нет состава похода.".into()),
+        Rules::Party | Rules::Scenario | Rules::Tactics => return Err("Нет состава похода.".into()),
         Rules::Classic => Plan::new(route, point.encounter, stats, 17, CLASSIC_RULES)?,
         Rules::Build => Plan::with_build(
             route,

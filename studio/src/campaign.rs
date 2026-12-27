@@ -88,6 +88,7 @@ pub enum Command {
     SendParty(u8, crate::formation::Slots),
     Dispatch(mission::Mission, crate::formation::Slots),
     TeamReport {
+        threats: Vec<crate::room::ThreatReport>,
         point: Checkpoint,
         won: bool,
         steps: u64,
@@ -415,14 +416,27 @@ impl State {
             Command::Salvage(review) => review.apply(&mut next).map_err(Error::Forge)?,
             Command::Skill(plan) => plan.apply(&mut next).map_err(Error::Invalid)?,
             Command::TeamReport {
+                threats,
                 point,
                 won,
                 steps,
                 reports,
             } => {
                 let formation = next.credit_team(point, won, steps, &reports)?;
+                let expected = if self.trails.rules == crate::room::Rules::Tactics {
+                    reports.len()
+                } else {
+                    0
+                };
+                if threats.len() != expected {
+                    return Err(Error::StaleResult);
+                }
+                for (evidence, (_, summary)) in threats.iter().zip(&reports) {
+                    evidence.validate(summary, steps).map_err(Error::Invalid)?;
+                }
                 next.finish(point, won, steps, catalogue)?;
                 if next.active.is_none() {
+                    next.trails.company.threats = threats;
                     next.trails.company.last_team =
                         Some((formation, reports.into_iter().map(|(_, r)| r).collect()));
                 }
@@ -490,7 +504,7 @@ impl State {
                     .checked_add(1)
                     .ok_or(Error::Overflow)?;
                 next.trails.rules = if matches!(command, Command::Dispatch(..)) {
-                    crate::room::Rules::Scenario
+                    crate::room::Rules::Tactics
                 } else if next.trails.company.runs.contains_key(&attempt) {
                     crate::room::Rules::Party
                 } else {
@@ -685,6 +699,7 @@ impl State {
             .remove(&point.attempt)
             .and_then(|r| r.mission.map(|m| m.departure));
         self.trails.company.last_team = None;
+        self.trails.company.threats.clear();
         self.trails.last_battle = None;
         self.last = Some(Outcome {
             attempt: point.attempt,

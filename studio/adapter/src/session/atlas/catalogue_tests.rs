@@ -36,7 +36,24 @@ fn send(s: &State, r: u8, d: u8, goal: bool) -> State {
 }
 fn report(s: &State, won: bool, steps: u64) -> Command {
     let hp = if won { 10 } else { 0 };
+    use guild_systems::room::{Fatal, Impact, ThreatReport};
     Command::TeamReport {
+        threats: vec![ThreatReport {
+            pressure: Impact {
+                contacts: 5,
+                hp_loss: 30 - hp,
+                ..Default::default()
+            },
+            flank: Impact::default(),
+            heavy: Impact::default(),
+            fatal: (!won).then(|| Fatal {
+                actor_id: 1,
+                action_id: 3,
+                tick: steps - 1,
+                threat: "pressure".into(),
+                phase: "opening".into(),
+            }),
+        }],
         point: s.active.unwrap(),
         won,
         steps,
@@ -73,7 +90,7 @@ fn карта_должна_разделять_рекорды_скорости_и
     let active = copy(&send(&s, 3, 1, false));
     let arena = room::open(&active).unwrap();
     assert_eq!(arena.view()["difficulty"], 1);
-    assert_eq!(arena.view()["rules_version"], 5);
+    assert_eq!(arena.view()["rules_version"], 6);
     assert_eq!(
         arena.checkpoint().scenario().unwrap().key(),
         active.trails.history.started.unwrap()
@@ -146,4 +163,68 @@ fn неверная_позиция_выдачи_должна_отклонять�
         .departure
         .completed += 1;
     assert!(encode(&s).is_err());
+}
+
+#[test]
+fn прежняя_отправка_должна_остаться_на_пятых_правилах() {
+    let mut s = send(&start(), 0, 0, false);
+    s.trails.rules = guild_systems::room::Rules::Scenario;
+    let loaded = copy(&s);
+    assert_eq!(room::open(&loaded).unwrap().view()["rules_version"], 5);
+    let mut command = report(&loaded, true, 120);
+    if let Command::TeamReport { threats, .. } = &mut command {
+        threats.clear();
+    }
+    let next = copy(&step(&loaded, command));
+    assert_eq!(room::open(&next).unwrap().view()["rules_version"], 5);
+}
+
+#[test]
+fn шестые_правила_должны_сохранить_реальный_урон_и_причину() {
+    let s = send(&start(), 0, 0, false);
+    let mut command = report(&s, false, 120);
+    if let Command::TeamReport {
+        reports, threats, ..
+    } = &mut command
+    {
+        reports[0].1.blocked = 1;
+        threats[0].pressure.hp_loss = 25;
+        threats[0].heavy = guild_systems::room::Impact {
+            contacts: 1,
+            hp_loss: 5,
+            blocked: 1,
+            interrupted: 0,
+        };
+        threats[0].fatal.as_mut().unwrap().threat = "heavy".into();
+    }
+    let saved = copy(&step(&s, command));
+    let view = views::receipt(&saved).unwrap();
+    assert_eq!(view["battle"]["threat_report"]["heavy"]["hp_loss"], 5);
+    assert_eq!(view["battle"]["threat_report"]["heavy"]["blocked"], 1);
+    assert_eq!(view["battle"]["threat_report"]["fatal"]["hero_id"], "1");
+    assert_eq!(
+        view["members"][0]["threat_report"]["fatal"]["threat"],
+        "heavy"
+    );
+}
+#[test]
+fn подмена_защиты_не_должна_начислить_итог() {
+    let s = send(&start(), 0, 0, false);
+    let mut command = report(&s, false, 120);
+    if let Command::TeamReport { threats, .. } = &mut command {
+        threats[0].pressure.blocked = 100;
+    }
+    assert!(s.apply(s.revision, command).is_err());
+}
+#[test]
+fn личные_строки_должны_совпасть_со_снимком_боевого_шага() {
+    let s = send(&start(), 0, 0, false);
+    let mut arena = room::open(&s).unwrap();
+    arena.pulse(4).unwrap();
+    let view = arena.view();
+    let reports = crate::wire::threat::read(&view).unwrap();
+    assert_eq!(
+        crate::wire::threat::view(&reports[0]),
+        view["heroes"][0]["threat_report"]
+    );
 }

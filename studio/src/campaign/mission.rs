@@ -59,7 +59,7 @@ impl State {
 
     pub(super) fn validate_mission(&self) -> Result<(), &'static str> {
         let selection = self.run().and_then(|r| r.mission.as_ref());
-        if (self.trails.rules == Rules::Scenario) != selection.is_some() {
+        if (matches!(self.trails.rules, Rules::Scenario | Rules::Tactics)) != selection.is_some() {
             return Err(BAD);
         }
         if let Some(mission) = selection {

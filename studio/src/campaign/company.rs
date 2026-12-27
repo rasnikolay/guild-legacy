@@ -28,6 +28,7 @@ pub struct Company {
     pub companions: Vec<Hero>,
     pub runs: BTreeMap<u64, Run>,
     pub last_team: Option<(Formation, Vec<Summary>)>,
+    pub threats: Vec<crate::room::ThreatReport>,
     pub away_xp: u128,
 }
 
@@ -162,7 +163,10 @@ impl State {
 
     fn validate_runs(&self, roster: &Roster) -> Result<(), &'static str> {
         let company = &self.trails.company;
-        if matches!(self.trails.rules, Rules::Party | Rules::Scenario) {
+        if matches!(
+            self.trails.rules,
+            Rules::Party | Rules::Scenario | Rules::Tactics
+        ) {
             let point = self.active.ok_or(BAD)?;
             let run = self.run().ok_or(BAD)?;
             if company.runs.len() != 1
@@ -176,6 +180,16 @@ impl State {
             }
         } else if !company.runs.is_empty() {
             return Err(BAD);
+        }
+        if !company.threats.is_empty() {
+            let (_, reports) = company.last_team.as_ref().ok_or(BAD)?;
+            if self.trails.last_selection.is_none() || company.threats.len() != reports.len() {
+                return Err(BAD);
+            }
+            let last = self.last.ok_or(BAD)?;
+            for (threat, report) in company.threats.iter().zip(reports) {
+                threat.validate(report, last.steps)?;
+            }
         }
         if let Some((formation, reports)) = &company.last_team {
             let last = self.last.ok_or(BAD)?;

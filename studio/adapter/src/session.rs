@@ -461,7 +461,14 @@ impl Session {
                         .into_iter()
                         .map(|r| (r.hero_id, summary(r)))
                         .collect();
+                    let threats = if self.state.trails.rules == guild_systems::room::Rules::Tactics
+                    {
+                        wire::threat::read(&self.arena.as_ref().ok_or(STALE)?.view())?
+                    } else {
+                        Vec::new()
+                    };
                     Command::TeamReport {
+                        threats,
                         point,
                         won: report.won,
                         steps: report.steps,
