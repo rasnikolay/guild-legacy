@@ -104,7 +104,7 @@ func _input(event: InputEvent) -> void:
 	# Во время чтения записи экран боя ещё не получает клавиши.
 	if _closing or not _leaving.is_empty() or snapshot.get("away_pending", false):
 		return
-	if pending in ["begin","depart","observe"] or (page == "fight" and $Fight.between_rooms()):
+	if pending in ["begin","depart","preset_depart","observe"] or (page == "fight" and $Fight.between_rooms()):
 		if $Fight.request_entry_speed(event):
 			get_viewport().set_input_as_handled()
 
@@ -156,6 +156,9 @@ func _settled(answer: Dictionary) -> void:
 	if not _desired_run.is_empty():
 		_save_run(_desired_run)
 	elif not queued.is_empty():
+		if page == "map" and queued.op == "preset_depart":
+			$Map.refresh_queued_plan()
+			return
 		if page == "map" and queued.op == "depart" and $Map.refresh_queued_departure():
 			return
 		_send(queued)
@@ -277,6 +280,10 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if destination == "map" and op in ["preset_open", "preset_save", "preset_depart"]:
+		answer.view.open_preset = true
+		if op == "preset_depart":
+			$Fight.clear_entry_speed()
 	if page == "progress" and destination == "bag" and _skill_return == "forge":
 		for row in answer.view.rows:
 			if row.id == _skill_goal.item_id and row.can_forge:
@@ -322,10 +329,10 @@ func _send(request: Dictionary) -> void:
 		_blocked("Хранилище недоступно. Откройте студию заново.")
 		return
 	pending=request.op
-	if pending in ["begin","depart","observe"]:
+	if pending in ["begin","depart","preset_depart","observe"]:
 		$Fight.clear_entry_speed()
 	_busy_since=Time.get_ticks_msec()
-	if pending in ["gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
+	if pending in ["preset_open","preset_depart","gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
 		_cover()
 	if page=="home" and pending != "settle":
 		$Home.set_busy(true)

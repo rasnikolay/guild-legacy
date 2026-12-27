@@ -26,6 +26,11 @@ const RouteCard := preload("res://r02/map/card.tscn")
 @onready var _rates: Array[OptionButton] = [$Page/Tempo/New, $Page/Tempo/Cleared]
 
 var _repeat := RepeatPanel.new()
+var _preset := preload("res://r02/map/preset.gd").new()
+var _remember := Button.new()
+var _company := {}
+var _saved := {}
+var _review_stale := false
 var _modes := MenuButton.new()
 var _repeat_enabled := false
 var _background := Button.new()
@@ -55,6 +60,16 @@ var _changed_goal := false
 
 
 func _ready() -> void:
+	_preset.hide()
+	add_child(_preset)
+	_preset.requested.connect(_preset_request)
+	_preset.closed.connect(_preset_closed)
+	$Page/Tempo.add_child(_remember)
+	_remember.text = "Запомнить…"
+	_remember.custom_minimum_size = Vector2(188, 44)
+	_remember.pressed.connect(_edit_plan)
+	_style(_remember, false)
+	_remember.hide()
 	_party.hide()
 	add_child(_party)
 	_party.requested.connect(party_requested.emit)
@@ -97,6 +112,8 @@ func _ready() -> void:
 	_style(_modes, false)
 	_modes.get_popup().add_item("В фон ×2", 0)
 	_modes.get_popup().add_item("Повтор…", 1)
+	_modes.get_popup().add_item("Открыть связку", 2)
+	_modes.get_popup().set_item_disabled(2, true)
 	_modes.get_popup().id_pressed.connect(_mode)
 	_modes.hide()
 	add_child(_repeat)
@@ -139,6 +156,8 @@ func _observe(id: String) -> void:
 
 
 func refresh_live(home: Dictionary) -> void:
+	if _preset.visible:
+		_review_stale = true
 	var rows: Array = home.get("runs", [])
 	_nav.show_runs(rows)
 	var cycles := {}
@@ -184,6 +203,9 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_preset.hide()
+	_saved = {}
+	_company = {}
 	_intent = {}
 	_retry_reason = ""
 	_retry_original = []
@@ -209,6 +231,16 @@ func discard() -> void:
 func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
+	if _preset.visible:
+		_preset.hide()
+		$Page.show()
+	_review_stale = false
+	_saved = view.preset if view.get("preset") is Dictionary else {}
+	_company = view.company if view.get("company") is Dictionary else {}
+	_remember.visible = view.get("preset_enabled", false) and not _company.is_empty()
+	$Page/Tempo/Summary.visible = not _remember.visible
+	$Page/Tempo/NewLabel.text = "Новое" if _remember.visible else "Новое подземелье"
+	var show_plan: bool = view.get("open_preset", false) and not _saved.is_empty() and _remember.visible
 	var restore := _editing if not _closing else -1
 	var panel := _reopen
 	var intent := _intent
@@ -216,7 +248,7 @@ func present(view: Dictionary) -> void:
 	_reopen = ""
 	_stale = false
 	_cycles.clear()
-	var keep := restore >= 0 or _party.visible or not panel.is_empty()
+	var keep := not show_plan and (restore >= 0 or _party.visible or not panel.is_empty())
 	if not keep:
 		_changed_goal = false
 		_retry_reason = ""
@@ -232,6 +264,9 @@ func present(view: Dictionary) -> void:
 		_retry_original = repeat_view.slots.duplicate()
 		_retry_route = selected
 		_retry_reason = repeat_view.reason
+	if show_plan:
+		selected = Vector2i(int(_saved.route_id), int(_saved.difficulty))
+		view.retry_slots = _saved.slots.duplicate()
 	var scroll := _details.scroll_vertical
 	_editing = -1
 	_tempo = view.get("tempo", {})
@@ -260,6 +295,8 @@ func present(view: Dictionary) -> void:
 		goal_key = repeat_view.goal_key
 		_retry_reason = repeat_view.reason
 		_goal = {}
+	if show_plan:
+		goal_key = _saved.goal_key if _saved.has_goal else ""
 	var choice := 0
 	while _cards.size() < _routes.size():
 		var card := RouteCard.instantiate() as Card
@@ -292,7 +329,9 @@ func present(view: Dictionary) -> void:
 	if _retrying:
 		_message = _retry_message(_routes[choice])
 	_select(choice)
-	if panel == "depart":
+	if show_plan and not _routes.is_empty() and Navigator.pair(_routes[choice]) == selected:
+		_show_plan(_saved, view.get("message", ""))
+	elif panel == "depart":
 		_resume_departure(intent)
 	elif retry and not _party.retry_problem.is_empty():
 		_open_party()
@@ -303,6 +342,8 @@ func present(view: Dictionary) -> void:
 		if panel == "clear":
 			_focus_selection()
 			_status("Цель набора снята.")
+		elif panel == "remember":
+			_edit_plan()
 		elif panel == "party":
 			_open_party()
 		elif panel == "repeat":
@@ -358,6 +399,9 @@ func _return_from_party() -> void:
 
 
 func show_error(text: String) -> void:
+	if _preset.visible:
+		_preset.show_error(text)
+		return
 	_intent = {}
 	_reopen = ""
 	if _party.visible:
@@ -545,6 +589,10 @@ func _refresh() -> void:
 	_depart.disabled = not _can_depart()
 	_modes.disabled = blocked or _routes.is_empty()
 	_modes.get_popup().set_item_disabled(0, _depart.disabled)
+	_modes.get_popup().set_item_disabled(2, _saved.is_empty() or not _remember.visible)
+	_remember.disabled = _depart.disabled
+	if _remember.visible and not _remember.disabled:
+		order.append(_remember)
 	_background.disabled = _depart.disabled or not _background.visible
 	_depart.mouse_default_cursor_shape = CURSOR_ARROW if _depart.disabled else CURSOR_POINTING_HAND
 	_back.disabled = _closing or _sheet.visible
@@ -599,8 +647,55 @@ func _pick(index: int) -> void:
 		_focus_selection()
 
 
+func _edit_plan() -> void:
+	if not _remember.visible or _remember.disabled or _refresh_before("remember"):
+		return
+	_show_plan({}, "")
+
+
+func _show_plan(review: Dictionary, message: String) -> void:
+	var route: Dictionary = _routes[_selected]
+	var index := _goal_index(route)
+	var key: String = route.key if index < 0 else route.loot[index].goal_key
+	var target := _set_target
+	var team := _party.slots
+	if not review.is_empty():
+		key = review.goal_key
+		team = review.slots
+		target = review.target if review.get("target") is Dictionary else {}
+	$Page.hide()
+	_review_stale = false
+	_preset.open(route, _company, team, key, target, review, message)
+
+
+func refresh_queued_plan() -> void:
+	party_requested.emit({"op":"preset_open"})
+
+
+func _preset_request(request: Dictionary) -> void:
+	if request.op == "preset_depart" and _review_stale:
+		refresh_queued_plan()
+	else:
+		party_requested.emit(request)
+
+
+func _preset_closed() -> void:
+	$Page.show()
+	_refresh()
+	if not _remember.disabled:
+		_remember.grab_focus()
+	else:
+		_focus_selection()
+
+
 func _mode(id: int) -> void:
 	if not _modes.visible or _modes.disabled or _repeat.visible or not is_visible_in_tree():
+		return
+	if id == 2:
+		if _remember.visible and not _saved.is_empty():
+			_pending = true
+			_refresh()
+			party_requested.emit({"op":"preset_open"})
 		return
 	if id == 0:
 		_confirm(true)
@@ -679,6 +774,11 @@ func _close() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
+	if _preset.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_preset.leave()
+		return
 	if _repeat.visible:
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
@@ -731,6 +831,8 @@ func _input(event: InputEvent) -> void:
 		KEY_ENTER, KEY_KP_ENTER:
 			if owner_control == _back:
 				_close()
+			elif owner_control == _remember:
+				_edit_plan()
 			elif owner_control == %Company:
 				_open_party()
 			elif owner_control == _loot:

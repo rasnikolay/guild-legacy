@@ -56,6 +56,9 @@ func _ready() -> void:
 	_command("begin","Маршрут и отряд",Rect2(64,369,444,62),true)
 	_command("map","Карта",Rect2(371,369,137,62))
 	_buttons.map.hide()
+	_command("preset_open", "Связка", Rect2(371, 369, 137, 62))
+	_buttons.preset_open.hide()
+	_buttons.preset_open.tooltip_text = "Сравнить сохранённые наборы и подготовить отправку"
 	_command("bag","Сумка",Rect2(64,446,444,42))
 	_command("gear","Снаряжение",Rect2(64,496,215,42))
 	_command("progress","Развитие",Rect2(293,496,215,42))
@@ -187,6 +190,10 @@ func _mark(b: Button, op: String) -> void:
 	var color := GOLD if not b.disabled else MUTED
 	var line := PackedVector2Array()
 	match op:
+		"preset_open":
+			var icon := preload("res://r02/insignia/marks.gd").texture("preset")
+			if icon != null:
+				b.draw_texture_rect(icon, Rect2(10, 15, 32, 32), false)
 		"map":
 			line=PackedVector2Array([Vector2(-11,-7),Vector2(-4,-10),Vector2(4,-7),Vector2(11,-10),Vector2(11,7),Vector2(4,10),Vector2(-4,7),Vector2(-11,10),Vector2(-11,-7)])
 			for x in [-4,4]:
@@ -345,7 +352,8 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	runs.present(data)
 	var active := int(data.room) > 0 and not data.has("runs")
 	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Маршрут и отряд"
-	_buttons.begin.size.x = 293 if active else 444
+	_buttons.preset_open.visible = not active and data.get("has_preset", false)
+	_buttons.begin.size.x = 293 if active or _buttons.preset_open.visible else 444
 	_buttons.begin.tooltip_text = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"
 	_buttons.map.visible = active
 	_buttons.map.tooltip_text = "Отряд, маршруты, добыча и шансы"
