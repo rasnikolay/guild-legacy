@@ -2,6 +2,7 @@ extends Node2D
 
 # One node per (actor_id, action_id, victim_id). Geometry freezes at the first drawn
 # contact, so another physics pulse cannot erase it or drag its sparks.
+const SchoolFX := preload("res://r02/field/school_fx.gd")
 const Intent := preload("res://r02/field/intent.gd")
 const END := 15
 const ICE := Color("#97e2f2")
@@ -15,6 +16,8 @@ var victim_id: int
 var tick: int
 var shown := false
 var intercepted := false
+var school: SchoolFX
+var _move := ""
 var _threat := ""
 var _blocked_fraction := 0.0
 var heavy := false
@@ -36,6 +39,10 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	actor_id = int(event.actor_id)
 	victim_id = int(event.victim_id)
 	tick = int(event.tick)
+	_move = event.attack
+	if (_move in ["cover", "sunder"] or int(event.get("cover_blocked", 0)) > 0
+			or int(event.get("formation_blocked", 0)) > 0):
+		school = SchoolFX.new(event)
 	if event.attack == "counter":
 		_threat = str(event.get("threat", ""))
 		if int(event.get("raw_damage", 0)) > 0:
@@ -72,6 +79,10 @@ func _draw() -> void:
 		tint = Color("#82ffca")
 	elif _brace:
 		tint = ICE
+	elif _move == "cover":
+		tint = SchoolFX.JADE
+	elif _move == "sunder":
+		tint = SchoolFX.COPPER
 	var energy := 1.0 - smoothstep(0.0, 7.0, _age)
 	var side := _axis.orthogonal()
 	if energy > 0.0:
@@ -88,8 +99,10 @@ func _draw() -> void:
 			bend.y += 52.0 if _tip.y > 0 else -52.0
 		elif _sweep:
 			bend -= side * (28.0 if secondary else 42.0)
-		elif _brace:
+		elif _brace or _move == "sunder":
 			bend = tail * 0.5
+		elif _move == "cover":
+			bend += side * 47.0
 		if slot >= 0 and long_arc:
 			# Send the back row above or below the front pair, keeping
 			# separate lanes even at the same tick.
@@ -97,7 +110,7 @@ func _draw() -> void:
 		var width := 0.48 if long_arc else 1.0
 		if slot >= 0 and long_arc:
 			width = 0.32
-		if _threat == "heavy":
+		if _threat == "heavy" or _move == "sunder":
 			width *= 1.42
 		if secondary:
 			width *= 0.58
@@ -139,6 +152,8 @@ func _draw() -> void:
 				Color(tint, 0.72 * (1.0 - ripple)), 3.0 - 2.0 * ripple, true)
 		draw_set_transform(Vector2.ZERO)
 	var life := _age / float(END)
+	if school != null:
+		school.paint(self, _axis, life)
 	for i in (9 if heavy else 5):
 		var ray := _axis.rotated(2.4 * i)
 		var drift := ray * (30.0 + 6.0 * i) + _axis * 18.0

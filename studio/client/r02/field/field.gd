@@ -154,12 +154,12 @@ func _same_party(view: Dictionary) -> bool:
 
 func _member_status(view: Dictionary, tick: int) -> void:
 	if not view.has("heroes"):
-		_hero.style(view)
+		_hero.style(view, _members)
 		_hero.status(int(view.hero_hp), int(view.hero_max), 0, 0, false, tick)
 		return
 	for row: Dictionary in view.heroes:
 		var member := _members[int(row.actor_id)]
-		member.style(row)
+		member.style(row, _members)
 		member.status(int(row.hp), int(row.max_hp), 0, 0, false, tick)
 
 
@@ -454,6 +454,8 @@ func _render(selected: int) -> void:
 		var victim := _roster[hit.victim_id]
 		var mark := _mark(hit.actor_id, hit.victim_id) + (victim.position - victim.home)
 		var axis := mark - source.position
+		if not hit.shown and hit.school != null:
+			hit.school.capture(mark, _members)
 		hit.place(source.position + source.reach(), mark, axis, _tick)
 
 
