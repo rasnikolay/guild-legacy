@@ -56,6 +56,7 @@ func _ready() -> void:
 		screen.close_requested.connect(_leave)
 	$Bag.requested.connect(_send)
 	$Forge.pick_requested.connect(_pick_for_forge)
+	$Receipt.report_requested.connect(_open_report)
 	$Receipt.bag_requested.connect(_navigate.bind("bag"))
 	$Gear.loadout_requested.connect(_send)
 	$Gear.equip_requested.connect(_by_key.bind("equip"))
@@ -221,6 +222,13 @@ func _navigate(op: String) -> void:
 	_send({"op":op})
 
 
+func _open_report(id: String) -> void:
+	_bag_from_gear = false
+	$Bag.begin(false, false)
+	$Bag.request_report(id)
+	_send({"op":"bag"})
+
+
 func _skill_travel(destination: String, goal: Dictionary) -> void:
 	_skill_goal = goal
 	_skill_return = destination
@@ -309,6 +317,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_forge_from_bag = former == "bag"
 		if _forge_from_bag and $Bag.picking_for_forge():
 			answer.view.mode = $Forge.current_mode()
+	if next == "bag" and former in ["forge", "receipt"] and not str(answer.view.get("focus_id", "")).is_empty():
+		_bag_from_gear = false
+		$Bag.begin(false, false)
 	if next == "bag" and former == "forge":
 		if not _picking_item:
 			$Bag.return_from_forge()
@@ -348,7 +359,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			_skill_return = ""
 			$Progress.present(answer.view, snapshot, target)
 		"receipt":
-			$Receipt.present(answer.view, _goal_text())
+			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""))
 		"map":
 			if former == "progress" and _skill_return == "map" and _skill_goal.get("source_route") != null:
 				if not answer.view.routes.any(func(route: Dictionary): return route.active):

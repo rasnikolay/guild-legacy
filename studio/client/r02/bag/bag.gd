@@ -54,6 +54,8 @@ var _batch := false
 var _picking := false
 var _picker_context: Dictionary = {}
 var _changed := false
+var _report := false
+var _return_id := ""
 
 
 func _ready() -> void:
@@ -174,7 +176,14 @@ func _hide_rules() -> void:
 	_scroll.set_deferred("scroll_vertical", _scroll_y)
 
 
+func request_report(id: String) -> void:
+	_report = true
+	_return_id = id
+
+
 func begin(new_only: bool, picking: bool) -> void:
+	_report = false
+	_return_id = ""
 	_automatic.hide()
 	_stage.show()
 	_picker_context = {}
@@ -260,7 +269,25 @@ func present(view: Dictionary) -> void:
 	elif reviewing or not _rows.has(_selected):
 		_selected = _previous_id
 		_page = floori(float(_position) / PAGE)
+	var focus_id: String = view.get("focus_id", "")
+	if not focus_id.is_empty() and _rows.has(focus_id) and _offer.is_empty():
+		if not _matches(_rows[focus_id]):
+			_search.clear()
+			_slot.select(0)
+			_quality.select(0)
+			_fresh.select(0)
+		_selected = focus_id
+		_scroll_y = 0
+		_automatic.hide()
+		_stage.show()
 	_refresh()
+	if _report:
+		_report = false
+		_show_rules()
+		if _automatic.visible and not _return_id.is_empty():
+			_automatic.preview_return(_return_id)
+		_return_id = ""
+		return
 	if _automatic.visible:
 		_automatic.present(view)
 		return
@@ -271,9 +298,12 @@ func present(view: Dictionary) -> void:
 			var inspect: Button = line.get_node("Inspect")
 			if inspect.get_meta("item") == _selected:
 				inspect.grab_focus()
+				if not focus_id.is_empty():
+					_scroll.ensure_control_visible.call_deferred(inspect)
 		if _selected.is_empty():
 			_search.grab_focus()
-		_scroll.set_deferred("scroll_vertical", _scroll_y)
+		if focus_id.is_empty():
+			_scroll.set_deferred("scroll_vertical", _scroll_y)
 
 
 func show_error(message: String) -> void:

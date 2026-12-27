@@ -194,6 +194,18 @@ func _preview() -> void:
 	_send(request)
 
 
+func preview_return(id: String) -> void:
+	for i in _history.size():
+		var entry: Dictionary = _history[i]
+		if entry.id == id:
+			_page = floori(float(i) / PAGE)
+			_draw_page()
+			if not entry.returned and entry.reason.is_empty():
+				_restore(id)
+			return
+	_notice.text = "Срок возврата истёк. Проверьте отчёт."
+
+
 func _restore(id: String) -> void:
 	if _pending or not _offer.is_empty():
 		return

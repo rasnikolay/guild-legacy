@@ -5,6 +5,7 @@ signal gear_requested()
 signal bag_requested()
 signal retry_requested()
 signal progress_requested()
+signal report_requested(id: String)
 
 const Art := preload("res://r02/gear/art.gd")
 const GearBoard := preload("res://r02/gear/board.gd")
@@ -26,6 +27,9 @@ var _slot := -1
 var _appearance: Dictionary = {}
 var _primary: Button
 var _sent := false
+var _auto := false
+var _return_id := ""
+var _other_owner := false
 var _reveal: Tween
 
 
@@ -34,8 +38,8 @@ func _ready() -> void:
 	_back.pressed.connect(_request.bind(close_requested))
 	_retry.pressed.connect(_request.bind(retry_requested))
 	%Develop.pressed.connect(_request.bind(progress_requested))
-	%Bag.pressed.connect(_request.bind(bag_requested))
-	_gear.pressed.connect(_request.bind(gear_requested))
+	%Bag.pressed.connect(_bag_action)
+	_gear.pressed.connect(_gear_action)
 	%Stats.mouse_filter = MOUSE_FILTER_PASS
 	_scroll.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_body.resized.connect(_fit_body)
@@ -43,7 +47,7 @@ func _ready() -> void:
 	_on_visibility()
 
 
-func present(view: Dictionary, goal := "") -> void:
+func present(view: Dictionary, goal := "", hero_id := "") -> void:
 	if not is_node_ready():
 		await ready
 	var won: bool = view.get("won", false)
@@ -58,6 +62,12 @@ func present(view: Dictionary, goal := "") -> void:
 	%Develop.text = "Изучить и настроить" if goal.is_empty() else goal + "    ·    Изучить и настроить"
 	_scroll.show()
 	_scroll.scroll_vertical = 0
+	var amount := str(view.get("auto_metal", ""))
+	_auto = not amount.is_empty()
+	_return_id = view.get("find_id", "") if view.get("auto_available", false) else ""
+	var owner: String = view.get("find_owner_id", "")
+	_other_owner = not owner.is_empty() and owner != hero_id
+	_fill(%Recovery, ("Авторазбор · металл +%s. %s" % [amount, view.get("auto_reason", "")]) if _auto else "")
 	_arrange_actions(won, view.get("has_find", true))
 	_sent = false
 	if visible:
@@ -149,18 +159,46 @@ func _fit_body() -> void:
 	_scroll.custom_minimum_size.y = minf(_body.size.y, BODY_LIMIT)
 
 
+func _bag_action() -> void:
+	if _auto and not _return_id.is_empty():
+		_report(_return_id)
+	else:
+		_request(bag_requested)
+
+
+func _gear_action() -> void:
+	if _auto:
+		_report("")
+	else:
+		_request(bag_requested if _other_owner else gear_requested)
+
+
+func _report(id: String) -> void:
+	if not _sent and is_visible_in_tree():
+		_sent = true
+		report_requested.emit(id)
+
+
 func _arrange_actions(won: bool, has_find: bool) -> void:
 	_back.visible = won
 	_gear.visible = not won or %Item.visible
 	_gear.text = "К предмету" if won and has_find else "Снаряжение"
 	_primary = _gear if %Item.visible and has_find else _retry
+	if _other_owner and has_find:
+		_gear.text = "К владельцу"
+	%Bag.text = "Находки"
+	if _auto:
+		_gear.visible = true
+		_gear.text = "Отчёт"
+		%Bag.text = "Вернуть вещь"
+		_primary = _gear if _return_id.is_empty() else %Bag
 	var actions: Array[Button] = [%Develop]
 	if _back.visible:
 		actions.append(_back)
 	actions.append(_retry)
 	if _gear.visible:
 		actions.append(_gear)
-	%Bag.visible = %Item.visible and has_find
+	%Bag.visible = not _return_id.is_empty() if _auto else (%Item.visible and has_find and not _other_owner)
 	if %Bag.visible:
 		actions.append(%Bag)
 	for i in actions.size():
