@@ -1,0 +1,120 @@
+extends Node2D
+
+# Painted landmarks belong to a room. Their animation is mirrored with
+# the room texture. The closer hanging props use a separate camera layer.
+const LIGHT := preload("res://features/room_details/light.svg")
+const BRASS := Color("#e6b56f")
+const DARK := Color("#15222b")
+var _scene := 0
+var _room := 1
+var _time := 0.0
+var _crossing := false
+var _passage := 0.0
+
+
+func place(scene_id: int, room: int) -> void:
+	_scene = scene_id
+	_room = room
+	visible = scene_id >= 3
+
+
+func seek(seconds: float, crossing: bool, passage: float) -> void:
+	_time = seconds
+	_crossing = crossing
+	_passage = passage
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _crossing:
+		_room_detail(_room - 1, -1280.0)
+	_room_detail(_room, 0.0)
+
+
+func _room_detail(number: int, offset: float) -> void:
+	var flipped := number == 2
+	var origin := Vector2(offset + (1280.0 if flipped else 0.0), 0.0)
+	draw_set_transform(origin, 0.0, Vector2(-1.0 if flipped else 1.0, 1.0))
+	var t := _time + 2.7 * number
+	# Dim room-bound mechanisms as the open path replaces the painting.
+	var weight := 1.0 - _passage
+	match _scene:
+		3:
+			_water(t)
+			_capstan(Vector2(196, 189.5), 33.0, 0.4 * sin(t * 0.81), weight)
+			_salt(t, weight)
+		4:
+			_capstan(Vector2(118, 289), 76.0, 0.34 * t, weight)
+			_capstan(Vector2(1145, 384), 85.0, -0.29 * t, weight)
+			_fibres(t, weight)
+		5:
+			_updraft(t, weight)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _water(t: float) -> void:
+	for i in 36:
+		var age := fposmod(t * 0.34 + 0.618 * i, 1.0)
+		var x := 396.0 + fposmod(177.0 * i + age * 29.0, 506.0)
+		var y := 96.0 + fmod(37.0 * i, 62.0) + 2.0 * sin(t * 2.2 + i)
+		var length := 3.0 + 29.0 * sin(PI * age)
+		var tint := Color("#ffefb9") if i % 4 == 0 else Color("#81e2d5")
+		draw_line(Vector2(x, y), Vector2(x + length, y - 2),
+				Color(tint, sin(PI * age) * 0.65), 1.6, true)
+
+
+func _capstan(at: Vector2, radius: float, angle: float, strength: float) -> void:
+	if strength <= 0.0:
+		return
+	for i in 6:
+		var arm := Vector2.from_angle(angle + TAU * i / 6.0)
+		var near := at + arm * (0.25 * radius)
+		var far := at + arm * (0.92 * radius)
+		draw_line(near, far, Color(DARK, strength), radius * 0.14, true)
+		draw_line(near, far, Color(BRASS, strength), radius * 0.058, true)
+		draw_circle(far, radius * 0.064, Color(DARK, strength))
+		draw_circle(far - Vector2.ONE, radius * 0.042, Color(BRASS, strength))
+	draw_arc(at, radius * 0.87, angle, angle + PI * 0.31, 14,
+			Color(Color("#ffe3a2"), strength * 0.83), 2.0, true)
+
+
+func _salt(t: float, strength: float) -> void:
+	for i in 17:
+		var age := fposmod(t * 0.22 + 0.39 * i, 1.0)
+		var at := Vector2(63 + 13 * (i % 9), 396 + (31 * i) % 42)
+		if i >= 9:
+			at = Vector2(1045 + 15 * (i - 9), 247 + (17 * i) % 32)
+		var gleam := pow(sin(PI * age), 12.0) * strength
+		var tint := Color(0.94, 1.0, 0.94, gleam)
+		draw_line(at - Vector2(3, 0), at + Vector2(3, 0), tint, 1.2)
+		draw_line(at - Vector2(0, 6), at + Vector2(0, 6), tint, 1.4)
+
+
+func _fibres(t: float, strength: float) -> void:
+	for i in 22:
+		var age := fposmod(t * 0.17 + i * 0.71, 1.0)
+		var at := Vector2(96 + 9 * (i % 11), 338 + i * 4)
+		if i >= 11:
+			at.x += 985.0
+		at += Vector2(sin(t * 1.8 + i) * 18.0, -152.0 * age)
+		var tangent := Vector2.from_angle(2.4 * t + i) * 5.0
+		draw_line(at, at + tangent, Color(BRASS, strength * 0.72 * sin(PI * age)), 1.6, true)
+
+
+func _updraft(t: float, strength: float) -> void:
+	for i in 10:
+		var age := fposmod(t * 0.065 + 0.37 * i, 1.0)
+		var center := Vector2(90.0 + 89.0 * sin(t * 0.37 + i), 548.0 - 341.0 * age)
+		if i % 2 == 0:
+			center.x = 1280.0 - center.x
+		var size := Vector2(112, 52) * (0.63 + age)
+		draw_texture_rect(LIGHT, Rect2(center - size, size * 2.0), false,
+				Color(0.75, 0.89, 0.94, 0.36 * sin(PI * age) * strength))
+	for i in 4:
+		var age := fposmod(0.048 * t + i * 0.045, 1.0)
+		var center := Vector2(389 + age * 479, 127 + sin(t * 0.72 + i * 0.4) * 21)
+		var wing := Vector2(10, -5 * sin(t * 4.2 + i))
+		var ink := Color(DARK, sin(PI * age))
+		draw_polyline(PackedVector2Array([center + Vector2(-wing.x, wing.y),
+				center + Vector2(-4, -2), center, center + Vector2(4, -2), center + wing]),
+				ink, 1.8, true)

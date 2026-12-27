@@ -21,6 +21,7 @@ const STEP_TICKS := 20
 const PASSAGE_TICKS := 12 * STEP_TICKS
 const APPROACH_TICKS := 3 * STEP_TICKS
 
+@onready var _near = $Frame/Near
 @onready var _edge = $Frame/Edge
 @onready var _stage: Node2D = $Frame/Stage
 @onready var _previous = $Frame/Stage/PreviousDungeon
@@ -61,6 +62,7 @@ var _targets: Dictionary[int, Fighter] = {}
 var _finished := false
 var _room := 0
 var _route_id := 0
+var _reinforced := false
 var _tick := 0
 var _last_snapshot := -1
 var _scenery_origin := 0
@@ -69,14 +71,16 @@ var _departing: Array[Fighter] = []
 
 
 func _route(view: Dictionary) -> int:
-	var id := int(view.get("route_id", 0))
-	return id if id in [1, 2] else 0
+	var id := int(view.get("scene_id", view.get("route_id", 0)))
+	return id if id in [1, 2, 3, 4, 5] else 0
 
 
 func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	_clear_passage()
 	_scenery_origin = 0
 	_route_id = _route(view)
+	_reinforced = int(view.get("difficulty", 0)) == 1
+	_near.place(_route_id, _reinforced)
 	_dungeon.visible = _route_id == 0
 	_backdrop.visible = _route_id != 0
 	_edge.visible = _route_id == 1
@@ -155,6 +159,7 @@ func _member_status(view: Dictionary, tick: int) -> void:
 
 func cross_to(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	if (_hero == null or room != _room + 1 or _route(view) != _route_id
+			or (int(view.get("difficulty", 0)) == 1) != _reinforced
 			or not _arrival.is_empty() or not _same_party(view)):
 		start(room, view, equipment)
 		return
@@ -242,13 +247,16 @@ func _clear_passage() -> void:
 
 func _scenery(tick: int, passage_opacity := 0.0) -> void:
 	var seconds := (_scenery_origin + tick) / 60.0
+	var travel := _stage.position.x / BOUNDS.size.x
+	var light := float(_room - 1) - smoothstep(0.1, 0.9, travel)
+	if _near.visible:
+		_near.seek(seconds, light, passage_opacity)
 	if _route_id == 1:
-		var travel := _stage.position.x / BOUNDS.size.x
-		var light := float(_room - 1) - smoothstep(0.1, 0.9, travel)
 		_edge.position.x = 8.0 * sin(TAU * travel)
 		# Keep the rear rank clear of the lower ledge while the camera eases.
 		_edge.modulate.a = 1.0 - (1.0 if _hero.slot >= 0 else 0.76) * passage_opacity
 		_edge.set_time(seconds, light, 0.42 + 0.22 * sin(seconds * 0.8))
+	if _route_id == 1 or _route_id >= 3:
 		for figure: Fighter in _actors.get_children():
 			figure.illuminate(light)
 	if _route_id != 0:

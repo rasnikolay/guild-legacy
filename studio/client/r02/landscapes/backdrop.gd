@@ -1,12 +1,13 @@
 extends Node2D
 
-const HIGH := preload("res://r02/landscapes/high.png")
-const GROVE := preload("res://r02/landscapes/grove.png")
+const Atlas := preload("res://r02/landscapes/atlas.gd")
+const Details := preload("res://r02/landscapes/details.gd")
 const LIGHT := preload("res://features/room_details/light.svg")
 const WIDTH := 1280.0
 const LEAVES := [Color("ffbf55"), Color("ef914b"), Color("a3c6e8")]
 const SPORES := [Color("f9eda7"), Color("a8efe7"), Color("f6ff87")]
 
+var _detail := Details.new()
 var _paint := Sprite2D.new()
 var _surface := ShaderMaterial.new()
 var _grove := false
@@ -23,12 +24,16 @@ func _ready() -> void:
 	_paint.position.x = -WIDTH
 	_paint.show_behind_parent = true
 	add_child(_paint)
+	_detail.hide()
+	add_child(_detail)
 
 
 func set_room(route_id: int, room: int) -> void:
 	_room = room
 	_grove = route_id == 2
-	_paint.texture = GROVE if _grove else HIGH
+	_paint.texture = Atlas.FLOORS[route_id]
+	_detail.place(route_id, room)
+	_surface.set_shader_parameter(&"scene_id", route_id)
 	_paint.scale = Vector2(2.0 * WIDTH, 720.0) / _paint.texture.get_size()
 	_surface.set_shader_parameter(&"grove", _grove)
 	_surface.set_shader_parameter(&"room", float(room))
@@ -36,6 +41,8 @@ func set_room(route_id: int, room: int) -> void:
 
 
 func set_time(seconds: float, crossing: bool, passage_opacity: float) -> void:
+	if _detail.visible:
+		_detail.seek(seconds, crossing, passage_opacity)
 	_seconds = seconds
 	_crossing = crossing
 	_surface.set_shader_parameter(&"seconds", seconds)
@@ -44,6 +51,8 @@ func set_time(seconds: float, crossing: bool, passage_opacity: float) -> void:
 
 
 func _draw() -> void:
+	if _detail.visible:
+		return
 	if _crossing:
 		_particles(_room - 1, -WIDTH)
 	_particles(_room, 0.0)

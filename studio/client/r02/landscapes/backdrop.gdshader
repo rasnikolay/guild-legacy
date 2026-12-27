@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform bool grove;
+uniform int scene_id = 1;
 uniform float room = 1.0;
 uniform float seconds;
 uniform float passage;
@@ -70,8 +71,31 @@ void fragment() {
 	float shafts = bell(ray / 74.0) + 0.53 * bell((ray + 107.0) / 21.0)
 			+ 0.31 * bell((ray - 94.0) / 14.0);
 	float sun = shafts * (0.07 + 0.13 * cloud) * (1.0 - smoothstep(120.0, 540.0, p.y));
-	// Only the high route passes from sun through amber light to moonlight.
-	if (!grove) {
+	if (scene_id >= 3) {
+		vec2 local_p = vec2(u * 1280.0, p.y);
+		float quiet = (1.0 - side) * smoothstep(163.0, 237.0, p.y);
+		paint = mix(paint, vec3(0.16, 0.19, 0.23) + 0.36 * paint, quiet * 0.39);
+		tint = mix(vec3(0.96, 1.04, 1.10), vec3(1.13, 0.91, 0.76), mist);
+		tint = mix(tint, vec3(0.61, 0.76, 0.94), dusk);
+		if (scene_id == 3) {
+			beam_color = vec3(0.55, 0.96, 0.91);
+			float tide = sin(0.76 * p.y + 13.0 * wisp + 1.4 * seconds);
+			paint += beam_color * smoothstep(0.76, 1.0, tide) * cloud * 0.29
+					* (1.0 - smoothstep(156.0, 181.0, p.y));
+		} else if (scene_id == 4) {
+			beam_color = vec3(1.0, 0.59, 0.24);
+			float lamp = bell(distance(local_p, vec2(118.0, 289.0)) / 123.0)
+					+ bell(distance(local_p, vec2(1145.0, 384.0)) / 141.0);
+			paint += lamp * beam_color * (0.16 + 0.14 * dusk + 0.02 * sin(seconds * 3.2))
+					* (1.0 - join);
+			fog *= 0.36;
+			sun *= 1.7;
+		} else {
+			beam_color = vec3(0.78, 0.89, 1.0);
+			paint *= 0.85 + 0.24 * cloud;
+			fog *= 0.68 + side;
+		}
+	} else if (!grove) {
 		tint = mix(vec3(1.03, 1.04, 0.97), vec3(1.13, 0.86, 0.70), mist);
 		tint = mix(tint, vec3(0.48, 0.63, 0.89), dusk);
 		beam_color = mix(vec3(1.0, 0.83, 0.52), vec3(1.0, 0.56, 0.25), mist);

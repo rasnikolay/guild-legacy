@@ -8,6 +8,8 @@
 
 [ext_resource type="PackedScene" path="res://r02/field/edge/edge.tscn" id="8_edge"]
 
+[ext_resource type="Script" path="res://r02/landscapes/near.gd" id="9_near"]
+
 [node name="Field" type="Node2D"]
 script = ExtResource("1_field")
 
@@ -49,3 +51,8 @@ y_sort_enabled = true
 [node name="Edge" parent="Frame" instance=ExtResource("8_edge")]
 visible = false
 position = Vector2(0, -80)
+
+[node name="Near" type="Node2D" parent="Frame"]
+visible = false
+position = Vector2(0, -80)
+script = ExtResource("9_near")
