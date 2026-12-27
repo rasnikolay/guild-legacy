@@ -1,5 +1,7 @@
 //! Один интервал для всех назначений. После границы кампания фиксирует
 //! остатки и исходы вместе, затем меняет залы и продолжает тот же интервал.
+pub mod batch;
+
 use super::{BattleReport, BattleState, Value, WINDUP_TICKS};
 use guild_systems::{
     elapsed::{Elapsed, Event, LIMIT_SECS, Proposal},

@@ -166,3 +166,6 @@ fn повтор_номера_не_должен_частично_продвину
         (0, 0, 4, 4)
     );
 }
+
+#[path = "scheduler/batch_tests.rs"]
+mod batch_tests;

@@ -1,0 +1,161 @@
+//! Снимок всех походов одной ревизии. Арены остаются у вызывающего кода.
+//! После ошибки записи их нужно отбросить и открыть подтверждённые точки заново.
+use super::{
+    BattleReport, BattleState, Budget, Elapsed, Event, Lane, Playback, Proposal, Value,
+    advance_until_boundary,
+};
+use crate::arena::{BattleCheckpoint, Build, Plan};
+use guild_systems::{formation::Formation, stats::Stats};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Interval {
+    Live(u64),
+    Away(u64),
+    Resume,
+}
+
+/// Одноразовый вход. При продолжении используйте сохранённый остаток,
+/// включая нулевой, даже если игрок уже запросил новый темп.
+pub struct Run<'a> {
+    run_id: u64,
+    cycle: u64,
+    state: &'a mut BattleState,
+    interval: Interval,
+    budget: Budget,
+    proposal: Option<Proposal>,
+}
+
+impl<'a> Run<'a> {
+    pub fn live(
+        run_id: u64,
+        cycle: u64,
+        state: &'a mut BattleState,
+        frames: u64,
+        playback: Playback,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            run_id,
+            cycle,
+            state,
+            interval: Interval::Live(frames),
+            budget: Budget::live(frames, playback)?,
+            proposal: None,
+        })
+    }
+
+    pub fn away(
+        run_id: u64,
+        cycle: u64,
+        state: &'a mut BattleState,
+        clock: Elapsed,
+        now: u64,
+        event: Event,
+        playback: Playback,
+    ) -> Self {
+        let (proposal, budget) = Budget::away(clock, now, event, playback);
+        Self {
+            run_id,
+            cycle,
+            state,
+            interval: Interval::Away(now),
+            budget,
+            proposal: Some(proposal),
+        }
+    }
+
+    pub fn resume(run_id: u64, cycle: u64, state: &'a mut BattleState, budget: Budget) -> Self {
+        Self {
+            run_id,
+            cycle,
+            state,
+            interval: Interval::Resume,
+            budget,
+            proposal: None,
+        }
+    }
+}
+
+#[must_use = "Сохраните точки и остатки всех походов вместе с исходами и границами часов"]
+pub struct Row {
+    pub run_id: u64,
+    pub cycle: u64,
+    pub room: u8,
+    pub tick: u64,
+    pub remaining_budget: Budget,
+    pub checkpoint: BattleCheckpoint,
+    pub at: u128,
+    pub used: u64,
+    pub events: Vec<Value>,
+    /// Для нового перерыва или очередной порции времени. При resume граница уже учтена.
+    pub proposal: Option<Proposal>,
+    /// Пусто, пока зал продолжается или если его исход уже был возвращён.
+    pub member_reports: Vec<BattleReport>,
+}
+
+/// Единственный вызов расчёта до ближайшего исхода. Строки идут по run_id,
+/// все новые исходы имеют одинаковую отметку at. Сначала сохранить всю
+/// ревизию, затем заменить завершённые арены и передать остатки в resume.
+pub fn advance(mut runs: Vec<Run<'_>>, observed: Option<u64>) -> Result<Vec<Row>, String> {
+    if runs
+        .windows(2)
+        .any(|pair| pair[0].interval != pair[1].interval)
+    {
+        return Err("Для всех походов нужен общий интервал времени.".into());
+    }
+    runs.sort_unstable_by_key(|run| run.run_id);
+    let mut lanes: Vec<_> = runs
+        .iter_mut()
+        .map(|run| Lane {
+            run_id: run.run_id,
+            cycle: run.cycle,
+            state: &mut *run.state,
+            budget: &mut run.budget,
+        })
+        .collect();
+    let progress = advance_until_boundary(&mut lanes, observed)?;
+    Ok(runs
+        .into_iter()
+        .zip(progress)
+        .map(|(run, row)| {
+            debug_assert_eq!(run.run_id, row.run_id);
+            Row {
+                run_id: row.run_id,
+                cycle: row.cycle,
+                room: row.room,
+                tick: run.state.tick(),
+                remaining_budget: run.budget,
+                checkpoint: run.state.checkpoint(),
+                at: row.at,
+                used: row.used,
+                events: row.events,
+                proposal: run.proposal,
+                member_reports: if row.result.is_some() {
+                    run.state.member_reports()
+                } else {
+                    Vec::new()
+                },
+            }
+        })
+        .collect())
+}
+
+/// Открытие проверенной кампанией точки отряда v4–6. Маршрут, зал, seed,
+/// строй и экипировка берутся из назначения. Вариант карты закреплён в точке.
+/// Не использовать при каждом обновлении кадра.
+pub fn restore(
+    saved: &BattleCheckpoint,
+    route: u8,
+    room: u8,
+    seed: u64,
+    formation: &Formation,
+    members: Vec<(Stats, Build)>,
+) -> Result<BattleState, String> {
+    let plan = match saved.scenario() {
+        Some(scenario) if scenario.key().route == route => {
+            Plan::with_scenario(scenario.clone(), room, seed, formation, members)?
+        }
+        Some(_) => return Err("Маршрут назначения не совпадает с точкой боя.".into()),
+        None => Plan::with_party(route, room, seed, formation, members)?,
+    };
+    plan.restore(saved)
+}
