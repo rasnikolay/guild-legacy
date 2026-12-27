@@ -96,8 +96,10 @@ func _run() -> void:
 	_dialog.current_dir = _folder
 	if not await _page("init", "home"): return
 	if not reopen and not await _play(): return
+	# Сравниваем выход play со входом reopen до двух новых записей темпа.
+	var entry: Dictionary = _game.snapshot.duplicate(true)
 	if not await _final_state(reopen): return
-	var digest := JSON.stringify([original, _number, _game.snapshot]).sha256_text()
+	var digest := JSON.stringify([original, _number, entry if reopen else _game.snapshot]).sha256_text()
 	_game.queue_free()
 	await process_frame
 	await process_frame
@@ -352,12 +354,22 @@ func _win() -> bool:
 	return await _go(receipt._back, "home", "home")
 
 
-func _escape() -> bool:
+func _same_point(point: Dictionary, writes: int) -> bool:
+	var actual: Dictionary = _game.snapshot.duplicate(true)
+	var revision := int(actual.revision)
+	var expected := int(point.revision) + writes
+	actual.erase("revision")
+	var fields := point.duplicate(true)
+	fields.erase("revision")
+	if not _check(actual == fields, "Изменились игровые поля точки продолжения"): return false
+	return _check(revision == expected, "Ожидалась ревизия %d, получена %d" % [expected, revision])
+
+
+func _escape(writes := 0) -> bool:
 	var point: Dictionary = _game.snapshot.duplicate(true)
 	_tap(KEY_ESCAPE)
 	if not await _page("home", "home"): return false
-	return _check(_game.snapshot == point and int(point.room) == 2,
-			"После Esc изменилась точка продолжения")
+	return _check(int(point.room) == 2, "Ожидался второй зал") and _same_point(point, writes)
 
 
 func _play() -> bool:
@@ -383,5 +395,6 @@ func _final_state(reopen: bool) -> bool:
 	if reopen and not await _picture("reopen"): return false
 	if not await _go(_progress._back, "home", "home"): return false
 	if not await _first_hit(2, 35, 5): return false
-	if not await _escape(): return false
-	return _check(_game.snapshot == point, "Продолжение изменило подтверждённое состояние")
+	# Внутри этого же зала записаны пауза и возобновление на ×4.
+	if not await _escape(2): return false
+	return _same_point(point, 2)
