@@ -16,12 +16,14 @@ func place(scene_id: int, room: int) -> void:
 	_scene = scene_id
 	_room = room
 	visible = scene_id >= 3
-	if scene_id in [7, 8, 9]:
-		queue_redraw()
+	# Redraw even when the previous route ended on the same sampled tick.
+	_crossing = false
+	_passage = 0.0
+	queue_redraw()
 
 
 func seek(seconds: float, crossing: bool, passage: float) -> void:
-	if _scene in [7, 8, 9] and not crossing:
+	if not crossing:
 		seconds = floorf(seconds * 30.0) / 30.0
 		if _time == seconds and not _crossing and _passage == passage:
 			return
@@ -38,6 +40,9 @@ func _draw() -> void:
 
 
 func _room_detail(number: int, offset: float) -> void:
+	# The centre of the passage is open ground, including the mirrored side.
+	if _passage >= 1.0:
+		return
 	var flipped := number == 2
 	var origin := Vector2(offset + (1280.0 if flipped else 0.0), 0.0)
 	draw_set_transform(origin, 0.0, Vector2(-1.0 if flipped else 1.0, 1.0))
@@ -46,7 +51,7 @@ func _room_detail(number: int, offset: float) -> void:
 	var weight := 1.0 - _passage
 	match _scene:
 		3:
-			_water(t)
+			_water(t, weight)
 			_capstan(Vector2(196, 189.5), 33.0, 0.4 * sin(t * 0.81), weight)
 			_salt(t, weight)
 		4:
@@ -65,7 +70,7 @@ func _room_detail(number: int, offset: float) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _water(t: float) -> void:
+func _water(t: float, weight: float) -> void:
 	for i in 36:
 		var age := fposmod(t * 0.34 + 0.618 * i, 1.0)
 		var x := 396.0 + fposmod(177.0 * i + age * 29.0, 506.0)
@@ -73,7 +78,7 @@ func _water(t: float) -> void:
 		var length := 3.0 + 29.0 * sin(PI * age)
 		var tint := Color("#ffefb9") if i % 4 == 0 else Color("#81e2d5")
 		draw_line(Vector2(x, y), Vector2(x + length, y - 2),
-				Color(tint, sin(PI * age) * 0.65), 1.6, true)
+				Color(tint, sin(PI * age) * 0.65 * weight), 1.6, true)
 
 
 func _capstan(at: Vector2, radius: float, angle: float, strength: float) -> void:
@@ -127,7 +132,7 @@ func _updraft(t: float, strength: float) -> void:
 		var age := fposmod(0.048 * t + i * 0.045, 1.0)
 		var center := Vector2(389 + age * 479, 127 + sin(t * 0.72 + i * 0.4) * 21)
 		var wing := Vector2(10, -5 * sin(t * 4.2 + i))
-		var ink := Color(DARK, sin(PI * age))
+		var ink := Color(DARK, sin(PI * age) * strength)
 		draw_polyline(PackedVector2Array([center + Vector2(-wing.x, wing.y),
 				center + Vector2(-4, -2), center, center + Vector2(4, -2), center + wing]),
 				ink, 1.8, true)

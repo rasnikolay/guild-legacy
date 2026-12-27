@@ -134,6 +134,7 @@ func stop() -> void:
 	_finished = false
 	_dungeon.hide()
 	_backdrop.hide()
+	_backdrop.release_painting()
 	_edge.hide()
 	_near.hide()
 

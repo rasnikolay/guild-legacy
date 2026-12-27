@@ -10,6 +10,7 @@ const SPORES := [Color("f9eda7"), Color("a8efe7"), Color("f6ff87")]
 var _detail := Details.new()
 var _paint := Sprite2D.new()
 var _surface := ShaderMaterial.new()
+var _route := -1
 var _grove := false
 var _room := 1
 var _seconds := 0.0
@@ -28,10 +29,17 @@ func _ready() -> void:
 	add_child(_detail)
 
 
+func release_painting() -> void:
+	_route = -1
+	_paint.texture = null
+
+
 func set_room(route_id: int, room: int) -> void:
 	_room = room
 	_grove = route_id == 2
-	_paint.texture = Atlas.FLOORS[route_id]
+	if _route != route_id:
+		_paint.texture = Atlas.painting(route_id)
+		_route = route_id
 	_detail.place(route_id, room)
 	_surface.set_shader_parameter(&"scene_id", route_id)
 	_paint.scale = Vector2(2.0 * WIDTH, 720.0) / _paint.texture.get_size()
