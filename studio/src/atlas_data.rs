@@ -78,7 +78,17 @@ const fn harbor(route: u8, title: &'static str, danger: &'static str) -> Variant
     }
 }
 
-pub const VARIANTS: [Variant; 5] = [
+const fn fortified(route: u8, title: &'static str, pool_id: u8, danger: &'static str) -> Variant {
+    Variant {
+        condition: "fortified",
+        difficulty: 1,
+        pool_id,
+        unlock: Some((route, 0)),
+        ..harbor(route, title, danger)
+    }
+}
+
+pub const VARIANTS: [Variant; 7] = [
     original(
         0,
         "Каменные своды",
@@ -106,6 +116,18 @@ pub const VARIANTS: [Variant; 5] = [
         4,
         "Канатная мастерская",
         "В третьем зале щит поглощает 32 ед. урона.",
+    ),
+    fortified(
+        3,
+        "Сортировочный двор",
+        3,
+        "Укрепление. Здоровье без щита +25% с округлением вверх. Финальный щит 32.",
+    ),
+    fortified(
+        4,
+        "Канатная мастерская",
+        6,
+        "Укрепление. Здоровье без щита +25% с округлением вверх. Финальный щит 40.",
     ),
 ];
 
@@ -139,6 +161,16 @@ pub fn reward(key: Key) -> Option<Reward> {
             gold: 7,
             experience: 40,
         }),
+        (EXPANSION, 3 | 4, 1) => {
+            let base = reward(Key {
+                difficulty: 0,
+                ..key
+            })?;
+            Some(Reward {
+                gold: base.gold + 2,
+                experience: base.experience + 10,
+            })
+        }
         _ => None,
     }
 }
@@ -157,6 +189,22 @@ pub fn completed(wins: &Wins, route: u8, difficulty: u8) -> Option<u64> {
     wins.iter()
         .filter(|(k, _)| (k.route, k.difficulty) == (route, difficulty))
         .try_fold(0u64, |sum, (_, n)| sum.checked_add(*n))
+}
+
+/// Время хранится в шагах, отдельно от версии награды. Первый результат
+/// на новой сложности не сравнивается с рекордом обычной.
+pub type Records = BTreeMap<Route, u64>;
+
+pub fn record_best(records: &mut Records, key: Key, steps: u64) -> Result<bool, &'static str> {
+    if steps < u64::from(crate::campaign::ENCOUNTERS) || reward(key).is_none() {
+        return Err(INVALID);
+    }
+    let route = (key.route, key.difficulty);
+    if records.get(&route).is_some_and(|&old| old <= steps) {
+        return Ok(false);
+    }
+    records.insert(route, steps);
+    Ok(true)
 }
 
 const INVALID: &str = "Проверьте выбранный маршрут и сложность.";

@@ -159,3 +159,57 @@ fn цель_из_карты_должна_остаться_в_сумке_при_�
     assert!(state.inventory.item(issued.id).is_some());
     assert_eq!(result.summary().metal, 0);
 }
+
+#[test]
+fn повышенная_сложность_должна_использовать_свои_интервалы() {
+    check_tickets(3, 1, &[70, 30]);
+    check_tickets(4, 1, &[50, 50]);
+}
+
+#[test]
+fn обычная_победа_должна_открыть_сложность_без_зачёта_её_прохождения() {
+    let normal = latest(4, 0).unwrap();
+    let hard = get(4, 1).unwrap();
+    let mut wins = Wins::from([(latest(0, 0).unwrap(), 1)]);
+    assert!(
+        Offer::new("one", &wins, hard, false, false)
+            .unwrap()
+            .key
+            .is_empty()
+    );
+    wins.insert(normal, 1);
+    let offer = Offer::new("two", &wins, hard, false, false).unwrap();
+    assert!(!offer.key.is_empty());
+    assert_eq!(offer.start_speed(Defaults::default()), Speed::Normal);
+    assert!(!offer.repeat_reason.is_empty());
+    assert_eq!(
+        offer.reward,
+        Reward {
+            gold: 9,
+            experience: 50
+        }
+    );
+}
+
+#[test]
+fn рекорд_должен_улучшаться_только_на_своей_сложности() {
+    let mut records = Records::new();
+    let normal = latest(4, 0).unwrap();
+    let hard = latest(4, 1).unwrap();
+    record_best(&mut records, normal, 90).unwrap();
+    record_best(&mut records, hard, 140).unwrap();
+    record_best(&mut records, hard, 105).unwrap();
+    assert!(!record_best(&mut records, hard, 120).unwrap());
+    assert_eq!(records, Records::from([((4, 0), 90), ((4, 1), 105)]));
+}
+
+#[test]
+fn счётчик_должен_суммировать_версии_одной_сложности() {
+    let key = latest(3, 0).unwrap();
+    let wins = Wins::from([
+        (key, 2),
+        (Key { version: 3, ..key }, 4),
+        (latest(3, 1).unwrap(), 1),
+    ]);
+    assert_eq!(completed(&wins, 3, 0), Some(6));
+}
