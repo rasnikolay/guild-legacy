@@ -829,4 +829,44 @@ mod groups {
             );
         }
     }
+
+    fn guaranteed(stop: bool) -> State {
+        use guild_systems::loadouts::{Preset, target::Target};
+        let mut s = away_order();
+        let n = s.sequence();
+        let mut d = s.run().unwrap().mission.as_ref().unwrap().departure;
+        let spec = d.draw(s.campaign, n).unwrap();
+        d.goal = Some(spec);
+        let t = Target::new(&s, FOUNDER, Preset::Second, d, stop).unwrap();
+        s.trails
+            .company
+            .runs
+            .get_mut(&n)
+            .unwrap()
+            .mission
+            .as_mut()
+            .unwrap()
+            .departure = d;
+        s.trails.company.targets.insert(n, t);
+        for _ in 0..3 {
+            s = results(&s).settle(&s).unwrap();
+        }
+        decode(&encode(&s).unwrap()).unwrap()
+    }
+    #[test]
+    fn цель_с_остановкой_должна_завершать_серию_после_первой_находки() {
+        let s = guaranteed(true);
+        assert!(s.active.is_none());
+        let t = s.trails.company.targets[&s.sequence()];
+        assert_eq!(t.found, s.last.unwrap().reward.map(|r| r.id));
+        assert!(s.inventory.item(t.found.unwrap()).unwrap().pinned());
+    }
+    #[test]
+    fn цель_без_остановки_должна_сохранить_первую_находку_на_следующем_цикле() {
+        let s = guaranteed(false);
+        assert_eq!(s.cycle(s.active.unwrap().attempt), 2);
+        let t = s.trails.company.targets[&s.sequence()];
+        assert_eq!(t.found, s.last.unwrap().reward.map(|r| r.id));
+        assert!(s.inventory.item(t.found.unwrap()).unwrap().pinned());
+    }
 }
