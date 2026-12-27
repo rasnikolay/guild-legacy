@@ -10,6 +10,17 @@ const DIGITS := {
 	"+3": [0,0, 5,0, 5,8, 0,8],
 }
 const MATERIALS := {
+	"escort": preload("res://r02/insignia/escort.svg"),
+	"escort_failed": preload("res://r02/insignia/escort_failed.svg"),
+	"mining": preload("res://r02/insignia/mining.svg"),
+	"alloy": preload("res://r02/insignia/alloy.svg"),
+	"blueprint": preload("res://r02/insignia/blueprint.svg"),
+	"plan_escort": preload("res://r02/insignia/plan_escort.svg"),
+	"plan_mining": preload("res://r02/insignia/plan_mining.svg"),
+	"secured": preload("res://r02/insignia/secured.svg"),
+	"reforge": preload("res://r02/insignia/reforge.svg"),
+	"group": preload("res://r02/insignia/group.svg"),
+	"shield": preload("res://r02/insignia/shield.svg"),
 	"gold": preload("res://r02/insignia/gold.svg"),
 	"metal": preload("res://r02/insignia/metal.svg"),
 	"xp": preload("res://r02/insignia/xp.svg"),
@@ -170,6 +181,14 @@ func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 	_canvas.draw_set_transform(Vector2.ZERO)
 	if not _empty:
 		_marks(at, radius, item, color)
+		if slot == 0 and radius >= 26.0:
+			var trait_key: Variant = item.get("effective_trait")
+			if trait_key is String and trait_key in ["group", "shield"]:
+				var side := minf(20.0, radius * 0.62)
+				var center := at + Vector2(radius - side * 0.5, 0)
+				_canvas.draw_circle(center, side * 0.5, INK)
+				_canvas.draw_texture_rect(material(trait_key),
+						Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side), false)
 
 
 func _socket(at: Vector2, radius: float, color: Color) -> void:
