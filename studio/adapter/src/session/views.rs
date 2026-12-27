@@ -35,7 +35,7 @@ pub(super) fn home(s: &State) -> Value {
         "level":s.progress.level().to_string(), "wins":s.treasury.wins().to_string(),
         "gold":account.gold.to_string(), "metal":account.metal.to_string(),
         "attack":current.attack().to_string(),"health":current.start_hp(30).saturating_add(selection.health_bonus()).to_string(),
-        "room":s.active.map_or(0, |p| p.encounter), "last":s.last.is_some(),
+        "room":s.active.map_or(0, |p| p.encounter), "last":!s.trails.company.series.continuing && s.last.is_some() || !s.trails.company.previous.is_empty(),
         "route_id":s.trails.current,
         "weapon":gear::item_title(blade), "forge":s.treasury.progress().forge_unlocked(),
         "equipment":equipment(worn),
@@ -81,12 +81,12 @@ pub(super) fn run_by_id(s: &State, id: u64) -> Option<Value> {
     let slots = run.map_or([Some(FOUNDER), None, None, None, None], |r| {
         r.formation.slots()
     });
-    Some(
-        json!({"id":id.to_string(),"cycle":1,"speed":ctx.playback.speed as u8,"paused":ctx.playback.paused,
+    let mut view = json!({"id":id.to_string(),"cycle":s.cycle(id),"speed":ctx.playback.speed as u8,"paused":ctx.playback.paused,
         "room":ctx.point.encounter,"tick":tick,"route_id":ctx.key.route,"difficulty":ctx.key.difficulty,
         "scene_id":v.scene_id,"title":v.title,"goal_selected":run.and_then(|r|r.mission.as_ref()).is_some_and(|m|m.departure.goal.is_some()),
-        "slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))}),
-    )
+        "slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))});
+    super::runs::rotation::describe(&mut view, s, id);
+    Some(view)
 }
 
 pub(super) fn last_item(s: &State) -> Option<ItemId> {

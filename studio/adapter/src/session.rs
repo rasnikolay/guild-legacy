@@ -137,9 +137,14 @@ enum Request {
         run_id: String,
     },
     Settle,
+    StopRepeat {
+        run_id: String,
+    },
     Depart {
         #[serde(default)]
         background: bool,
+        #[serde(default)]
+        repeat: bool,
         key: String,
         slots: Option<[String; 5]>,
     },
@@ -274,6 +279,9 @@ impl Session {
                 self.catalogue("")
             }
             Settle => self.settle(),
+            StopRepeat { run_id } if self.page == Page::Home => {
+                self.stop_repeat(run_id.parse().map_err(|_| STALE)?)
+            }
             Observe { run_id } if matches!(self.page, Page::Home | Page::Map | Page::Fight) => {
                 self.observe(run_id.parse().map_err(|_| STALE)?)
             }
@@ -457,11 +465,21 @@ impl Session {
                 key,
                 slots,
                 background,
+                repeat,
             } if self.page == Page::Map => {
                 let cmd = atlas::depart(&self.state, &self.prefix, &key, slots)?;
+                if repeat {
+                    let Command::Dispatch(mission, _) = &cmd else {
+                        return Err(STALE.into());
+                    };
+                    crate::company::income::gate(&self.state, mission.departure)?;
+                }
                 let start = matches!(cmd, Command::Dispatch(..));
                 let draft = self.live.snapshot(&self.state)?;
                 if let Some(mut next) = draft.apply(draft.revision, cmd).map_err(explain)? {
+                    if repeat {
+                        next.enable_series(None)?;
+                    }
                     if start && background {
                         next.trails.playback = Some(Playback::BACKGROUND);
                     }
@@ -623,7 +641,12 @@ impl Session {
     }
 
     fn receipt(&mut self) -> Result<Value, String> {
-        self.report(self.state.last.ok_or(STALE)?.attempt)
+        let id = runs::reports(&self.state)
+            .first()
+            .and_then(|r| r["id"].as_str())
+            .and_then(|id| id.parse().ok())
+            .ok_or(STALE)?;
+        self.report(id)
     }
 
     fn commit(&mut self, command: Command) -> Result<bool, String> {

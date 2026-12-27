@@ -1,5 +1,6 @@
 //! Один физический интервал для всех назначений. На потоке интерфейса только
 //! расчёт, подтверждение границы и запись выполняет Worker.
+pub(super) mod rotation;
 use super::{Command, Page, Playback, STALE, Session, State, Value, explain, json, room, views};
 use crate::arena::{
     BattleReport,
@@ -20,22 +21,31 @@ pub(super) struct Live {
 }
 
 fn ids(s: &State) -> Vec<u64> {
-    s.run_ids()
+    s.run_ids().into_iter().map(|n| s.assignment(n)).collect()
 }
 fn focused(s: &State, id: u64) -> Result<State, String> {
     let mut copy = s.clone();
-    copy.focus_run(id).map_err(explain)?;
+    copy.focus_run(s.attempt_for(id).ok_or(STALE)?)
+        .map_err(explain)?;
     Ok(copy)
 }
 fn meta(s: &State) -> Result<BTreeMap<u64, Meta>, String> {
     let mut result = BTreeMap::new();
     for id in ids(s) {
+        let n = s.attempt_for(id).ok_or(STALE)?;
         result.insert(
             id,
             Meta {
-                cycle: 1,
-                playback: s.context(id).ok_or(STALE)?.playback,
-                clock: Default::default(),
+                cycle: s.cycle(n),
+                playback: s.context(n).ok_or(STALE)?.playback,
+                clock: s
+                    .trails
+                    .company
+                    .series
+                    .orders
+                    .get(&n)
+                    .map(|o| o.clock)
+                    .unwrap_or_default(),
                 budget: None,
             },
         );
@@ -43,19 +53,23 @@ fn meta(s: &State) -> Result<BTreeMap<u64, Meta>, String> {
     Ok(result)
 }
 pub(super) fn list(s: &State) -> Vec<Value> {
-    ids(s)
+    s.run_ids()
         .into_iter()
         .filter_map(|id| views::run_by_id(s, id))
         .collect()
 }
 pub(super) fn reports(s: &State) -> Vec<Value> {
-    let last = s.last.iter().map(|end| {
-        (
-            end,
-            s.trails.last_key(),
-            s.trails.company.last_team.as_ref().map(|team| &team.0),
-        )
-    });
+    let last = s
+        .last
+        .iter()
+        .filter(|_| !s.trails.company.series.continuing)
+        .map(|end| {
+            (
+                end,
+                s.trails.last_key(),
+                s.trails.company.last_team.as_ref().map(|team| &team.0),
+            )
+        });
     let previous = s
         .trails
         .company
@@ -65,8 +79,8 @@ pub(super) fn reports(s: &State) -> Vec<Value> {
     last.chain(previous).map(|(end,key,formation)|{
         let variant=key.and_then(|k|guild_systems::drops::atlas_data::get(k.route,k.difficulty));
         let slots=formation.map_or([Some(guild_systems::campaign::FOUNDER),None,None,None,None],|f|f.slots());
-        json!({"id":end.attempt.to_string(),"won":end.reward.is_some(),"steps":end.steps.to_string(),"title":variant.map_or("",|v|v.title),
-            "scene_id":variant.map_or(0,|v|v.scene_id),"slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))})
+        let mut view=json!({"id":end.attempt.to_string(),"won":end.reward.is_some(),"steps":end.steps.to_string(),"title":variant.map_or("",|v|v.title),
+            "scene_id":variant.map_or(0,|v|v.scene_id),"slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))}); rotation::describe(&mut view,s,end.attempt); view
     }).collect()
 }
 fn summary(r: &BattleReport) -> guild_systems::room::Summary {
@@ -82,10 +96,10 @@ fn summary(r: &BattleReport) -> guild_systems::room::Summary {
 fn outcome(s: &State, row: &Row) -> Result<Command, String> {
     let point = s.active.ok_or(STALE)?;
     let first = row.member_reports.first().ok_or(STALE)?;
-    if point.attempt != row.run_id
+    if s.assignment(point.attempt) != row.run_id
         || point.encounter != row.room
         || first.steps != row.tick
-        || row.cycle != 1
+        || row.cycle != s.cycle(point.attempt)
     {
         return Err(STALE.into());
     }
@@ -138,7 +152,7 @@ impl Live {
         };
         let arena = self.fleet.get(id).ok_or(STALE)?;
         let mut view = arena.view();
-        view["run"] = views::run_by_id(s, id).ok_or(STALE)?;
+        view["run"] = views::run_by_id(s, s.attempt_for(id).ok_or(STALE)?).ok_or(STALE)?;
         view["run"]["tick"] = arena.tick().into();
         view["events"] = json!([]);
         Ok(view)
@@ -183,11 +197,12 @@ impl Live {
             let Some(arena) = self.fleet.get(id) else {
                 continue;
             };
-            draft.focus_run(id).map_err(explain)?;
+            let n = s.attempt_for(id).ok_or(STALE)?;
+            draft.focus_run(n).map_err(explain)?;
             let cmd = Command::SaveRoom {
                 point: draft.active.ok_or(STALE)?,
                 tick: arena.tick(),
-                playback: s.context(id).ok_or(STALE)?.playback,
+                playback: s.context(n).ok_or(STALE)?.playback,
             };
             if let Some(mut updated) = draft.apply(s.revision, cmd).map_err(explain)? {
                 updated.revision = s.revision;
@@ -210,15 +225,7 @@ impl Live {
                 if row.member_reports.is_empty() {
                     continue;
                 }
-                draft.focus_run(row.run_id).map_err(explain)?;
-                let cmd = outcome(&draft, row)?;
-                draft = draft
-                    .apply(s.revision, cmd)
-                    .map_err(explain)?
-                    .ok_or(STALE)?;
-                draft.revision = s.revision;
-                self.fleet.remove(row.run_id);
-                self.crossing |= self.observed == Some(row.run_id);
+                self.resolve(&mut draft, row)?;
             }
             let mut next = meta(&draft)?;
             for (&id, m) in &mut next {
@@ -309,7 +316,18 @@ impl Session {
         }
     }
     pub(super) fn report(&mut self, id: u64) -> Result<Value, String> {
-        let view = views::archived(&self.state, id)?;
+        let n = self
+            .state
+            .last
+            .iter()
+            .filter(|_| !self.state.trails.company.series.continuing)
+            .chain(self.state.trails.company.previous.iter().map(|r| &r.end))
+            .find(|e| self.state.assignment(e.attempt) == id)
+            .ok_or(STALE)?
+            .attempt;
+        let mut view = views::archived(&self.state, n)?;
+        rotation::describe(&mut view, &self.state, n);
+        view["run_id"] = id.to_string().into();
         self.open_page(Page::Receipt)?;
         self.gear_focus = view["find_id"]
             .as_str()
@@ -320,7 +338,9 @@ impl Session {
     pub(super) fn tempo(&mut self, playback: Playback) -> Result<Value, String> {
         let id = self.live.observed.ok_or(STALE)?;
         let mut draft = self.live.snapshot(&self.state)?;
-        draft.focus_run(id).map_err(explain)?;
+        draft
+            .focus_run(draft.attempt_for(id).ok_or(STALE)?)
+            .map_err(explain)?;
         draft.trails.playback = Some(playback);
         if draft != self.state {
             draft.revision = draft.revision.checked_add(1).ok_or(STALE)?;
@@ -468,15 +488,15 @@ mod groups {
                 ..Default::default()
             };
             live.pending.push(Row {
-                run_id: id,
+                run_id: s.assignment(id),
                 room: run.room,
-                cycle: 1,
+                cycle: s.cycle(id),
                 used: 1,
                 tick: 15,
                 at: 4,
                 events: vec![],
                 proposal: None,
-                checkpoint: live.fleet.get(id).unwrap().checkpoint(),
+                checkpoint: live.fleet.get(s.assignment(id)).unwrap().checkpoint(),
                 remaining_budget: Budget::live(0, s.context(id).unwrap().playback).unwrap(),
                 member_reports: vec![BattleReport {
                     hero_id: run.formation.participants().next().unwrap(),
@@ -565,5 +585,39 @@ mod groups {
         );
         assert!(stale.settle(&current).is_err());
         assert_eq!(current, next);
+    }
+
+    #[test]
+    fn разрешённый_повтор_должен_сохранить_состав_и_личный_темп() {
+        let before = boundary();
+        let s = results(&before).settle(&before).unwrap();
+        let mut s = assign(s, 2);
+        let id = s.sequence();
+        s.trails.playback = Some(Playback::BACKGROUND);
+        s.enable_series(None).unwrap();
+        for _ in 0..3 {
+            s = results(&s).settle(&s).unwrap();
+        }
+        let mut s = decode(&encode(&s).unwrap()).unwrap();
+        assert_eq!(s.attempt_for(id), Some(id + 1));
+        assert_eq!(s.playback(), Some(Playback::BACKGROUND));
+        assert_eq!(list(&s)[0]["cycle"], 2);
+        assert_eq!(list(&s)[0]["income"]["wins"], "1");
+        assert_eq!(s.run().unwrap().formation.slots()[0], HeroId::new(2));
+        s.trails
+            .company
+            .series
+            .orders
+            .get_mut(&(id + 1))
+            .unwrap()
+            .stop(guild_systems::campaign::series::Halt::Manual);
+        for _ in 0..3 {
+            s = results(&s).settle(&s).unwrap();
+        }
+        let saved = decode(&encode(&s).unwrap()).unwrap();
+        assert!(saved.active.is_none());
+        assert_eq!(reports(&saved)[0]["id"], id.to_string());
+        assert_eq!(reports(&saved)[0]["income"]["wins"], "2");
+        assert_eq!(saved.sort_history.snapshot().entries.len(), 2);
     }
 }

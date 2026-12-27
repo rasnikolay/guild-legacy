@@ -1,0 +1,96 @@
+use super::*;
+use guild_systems::campaign::{mission::Mission, series::Halt};
+
+pub(in crate::session) fn describe(view: &mut Value, s: &State, n: u64) {
+    let order = s.trails.company.series.orders.get(&n);
+    view["id"] = s.assignment(n).to_string().into();
+    view["repeat"] = order.is_some_and(|o| o.halt.is_none()).into();
+    view["away"] = order
+        .is_some_and(|o| o.clock.interval_start().is_some())
+        .into();
+    view["away_seconds"] = (order.map_or(0, |o| o.away_units) / 240).to_string().into();
+    view["stop_reason"] = order.and_then(|o| o.halt).map_or("", Halt::message).into();
+    view["income"] = order.map_or(Value::Null, |o| crate::company::income::view(&o.income, s));
+}
+
+impl Session {
+    pub(in crate::session) fn stop_repeat(&mut self, id: u64) -> Result<Value, String> {
+        let mut next = self.live.snapshot(&self.state)?;
+        let attempt = next.attempt_for(id).ok_or(STALE)?;
+        let order = next
+            .trails
+            .company
+            .series
+            .orders
+            .get_mut(&attempt)
+            .ok_or(STALE)?;
+        if order.halt.is_some() {
+            return Err(STALE.into());
+        }
+        order.stop(Halt::Manual);
+        next.revision = next.revision.checked_add(1).ok_or(STALE)?;
+        self.persist(next)?;
+        self.open_page(Page::Home)?;
+        Ok(self.reply("home", Value::Null))
+    }
+}
+
+impl Live {
+    /// Закрываем только эту строку. Чужие назначения в том же кадре
+    /// обрабатываются по времени и постоянному номеру, не по номеру цикла.
+    pub(super) fn resolve(&mut self, draft: &mut State, row: &Row) -> Result<(), String> {
+        let n = draft.attempt_for(row.run_id).ok_or(STALE)?;
+        draft.focus_run(n).map_err(explain)?;
+        let ctx = draft.context(n).ok_or(STALE)?;
+        let cmd = outcome(draft, row)?;
+        let revision = draft.revision;
+        *draft = draft.apply(revision, cmd).map_err(explain)?.ok_or(STALE)?;
+        draft.revision = revision;
+        self.fleet.remove(row.run_id);
+        self.crossing |= self.observed == Some(row.run_id);
+        if draft.trails.company.runs.contains_key(&n)
+            || !draft
+                .trails
+                .company
+                .series
+                .orders
+                .get(&n)
+                .is_some_and(|o| o.halt.is_none())
+        {
+            return Ok(());
+        }
+        let mut d = draft.trails.last_selection.ok_or(STALE)?;
+        d.completed = draft
+            .trails
+            .completed(d.key.route, d.key.difficulty)
+            .ok_or(STALE)?;
+        let mission = Mission::new(d);
+        let reason = if crate::company::income::gate(draft, d).is_err() || mission.is_err() {
+            Some(Halt::Unavailable)
+        } else {
+            // Не оставляем наполовину изменённый строй, если нельзя зарезервировать следующую выдачу.
+            let mut next = draft.clone();
+            if next
+                .repeat_cycle(n, mission?, ctx.playback, ctx.rules)
+                .is_err()
+            {
+                Some(Halt::Capacity)
+            } else {
+                next.validate()?;
+                *draft = next;
+                None
+            }
+        };
+        if let Some(reason) = reason {
+            draft
+                .trails
+                .company
+                .series
+                .orders
+                .get_mut(&n)
+                .ok_or(STALE)?
+                .stop(reason);
+        }
+        Ok(())
+    }
+}

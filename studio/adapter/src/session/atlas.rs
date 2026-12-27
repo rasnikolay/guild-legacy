@@ -179,6 +179,10 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         routes.push(json!({
             "id":id,"difficulty":difficulty,"title":v.title,"location":v.location,"location_id":v.location_id,
             "scene_id":v.scene_id,"battle_id":v.battle_id,"condition":v.condition,"grant_version":grant.version,
+            "repeat_condition":match v.repeat_gate {
+                guild_systems::drops::atlas_data::RepeatGate::Victory=>"Победа на выбранной сложности.",
+                guild_systems::drops::atlas_data::RepeatGate::GuildDrill=>"Победа на выбранной сложности и учения гильдии."
+            },
             "locked_reason":locked,"repeat_reason":offer.repeat_reason,"unlocked":unlocked,"active":active,"key":key,
             "run":current.and_then(|id|super::views::run_by_id(s,id)),
             "cleared":offer.wins>0,"start_speed":offer.start_speed(s.trails.defaults) as u8,
