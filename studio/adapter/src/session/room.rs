@@ -4,6 +4,42 @@ use super::{Arena, State};
 use crate::arena::{Build, CLASSIC_RULES, Plan};
 use guild_systems::{campaign::FOUNDER, growth::PersonalProgress, room::Rules, stats::stats};
 
+fn saved_choices(
+    state: &State,
+    attempt: u64,
+) -> Vec<(guild_systems::ids::HeroId, crate::arena::Specialization)> {
+    use crate::arena::Specialization as S;
+    use guild_systems::skills::Mode;
+    state
+        .trails
+        .company
+        .specializations
+        .get(&attempt)
+        .into_iter()
+        .flatten()
+        .map(|&(id, m)| {
+            (
+                id,
+                match m {
+                    Mode::Rescue => S::Rescue,
+                    Mode::Finish => S::Finish,
+                    Mode::Rally => S::Rally,
+                    Mode::Relay => S::Relay,
+                },
+            )
+        })
+        .collect()
+}
+pub(super) fn check_start(state: &State) -> Result<(), String> {
+    let run = state.run().ok_or(super::STALE)?;
+    if crate::company::specialties::choices(state, &run.formation)?
+        != saved_choices(state, state.active.ok_or(super::STALE)?.attempt)
+    {
+        return Err(super::STALE.into());
+    }
+    Ok(())
+}
+
 pub(super) fn open(state: &State) -> Result<Arena, String> {
     state.validate()?;
     let point = state.active.ok_or("Нет активной встречи.")?;
@@ -21,6 +57,7 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
                 scenario = scenario.with_tactics();
             }
             Plan::with_scenario(scenario, point.encounter, 17, &run.formation, members)?
+                .with_specializations(saved_choices(state, point.attempt))?
         } else {
             Plan::with_party(route, point.encounter, 17, &run.formation, members)?
         };

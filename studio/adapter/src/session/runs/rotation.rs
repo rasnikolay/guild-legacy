@@ -80,6 +80,7 @@ impl Live {
                 Some(Halt::Capacity)
             } else {
                 next.validate()?;
+                room::check_start(&next)?;
                 *draft = next;
                 None
             }

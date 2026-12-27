@@ -24,6 +24,7 @@ mod runs;
 mod series;
 mod skills;
 mod sorting;
+mod specialties;
 mod targets;
 pub(crate) mod threat;
 use guild_systems::grants::{CURRENT, Catalogue};
@@ -215,6 +216,8 @@ struct Body {
     breaks: Vec<(u64, Option<u64>)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     targets: Vec<targets::Saved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    specialties: Option<specialties::Saved>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -564,6 +567,7 @@ impl Body {
             series: series::SavedSeries::capture(state)?,
             breaks: state.trails.company.series.breaks.clone(),
             targets: targets::capture(state),
+            specialties: specialties::capture(state),
             threats: state
                 .trails
                 .company
@@ -686,6 +690,7 @@ impl Body {
         }
         state.trails.company.series.breaks = self.breaks;
         targets::restore(&mut state, self.targets)?;
+        specialties::restore(&mut state, self.specialties)?;
         (state.sort_rules, state.sort_history) =
             sorting::restore_campaign(self.sorting, self.returns, &state)?;
         state.validate_in(catalogue)?;
@@ -744,7 +749,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     if envelope.format != FORMAT
-        && (!envelope.body.targets.is_empty()
+        && (envelope.body.specialties.is_some()
+            || !envelope.body.targets.is_empty()
             || !envelope.body.breaks.is_empty()
             || envelope.body.series.is_some()
             || !envelope.body.previous.is_empty()

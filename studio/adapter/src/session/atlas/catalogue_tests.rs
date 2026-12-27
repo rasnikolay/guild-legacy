@@ -476,3 +476,98 @@ fn все_билеты_обеих_сложностей_должны_совпас
         s.trails.history.wins.insert(o.grant, 1);
     }
 }
+
+mod specialties {
+    use super::*;
+    use guild_systems::{
+        inventory::{ItemDef, ItemSpec, Slot},
+        loadouts::{Loadout, Preset},
+        skills::{Mode, Secondary},
+    };
+    fn ready() -> State {
+        let mut s = start();
+        s.skills.training = true;
+        s.skills.schools.nodes[1] = true;
+        s.skills.studies[1] = true;
+        let id = s
+            .inventory
+            .issue(ItemSpec {
+                def: ItemDef::Gloves,
+                base: 3,
+                quality: Quality::Green,
+                property: None,
+            })
+            .unwrap()
+            .id;
+        s.inventory.equip(FOUNDER, id).unwrap();
+        let blade = s
+            .inventory
+            .equipped(FOUNDER)
+            .unwrap()
+            .get(Slot::Blade)
+            .unwrap()
+            .id();
+        for part in [blade, id] {
+            s.inventory.sharpen(part).unwrap();
+        }
+        let mut set = Loadout::capture("Один", s.inventory.equipped(FOUNDER).unwrap());
+        set.selection.secondary = Some(Secondary::Sunder);
+        let pair = &mut s.loadouts[0];
+        pair.save(Preset::First, set, &s.inventory).unwrap();
+        pair.restore_specializations([0, 2, 0]).unwrap();
+        pair.activate(Preset::First);
+        copy(&s)
+    }
+    #[test]
+    fn назначение_должно_сохранить_выбор_и_версию_при_переходе() {
+        let s = copy(&send(&ready(), 0, 0, false));
+        room::check_start(&s).unwrap();
+        assert_eq!(room::open(&s).unwrap().view()["rules_version"], 7);
+        let next = copy(&step(&s, report(&s, true, 30)));
+        assert_eq!(room::open(&next).unwrap().view()["rules_version"], 7);
+        let mut current = s.clone();
+        recover_write(&mut current, &next, copy(&s));
+        assert_eq!(current, s);
+        recover_write(&mut current, &next, copy(&next));
+        assert!(
+            current
+                .apply(current.revision, report(&s, true, 30))
+                .is_err()
+        );
+        assert_eq!(current.loadouts[0].specialization_ids(), [1, 2, 0]);
+    }
+    #[test]
+    fn неподходящий_выбор_не_должен_подменять_сохранённый_план() {
+        let mut s = send(&ready(), 0, 0, false);
+        s.trails.company.specializations.get_mut(&1).unwrap()[0].1 = Mode::Rescue;
+        assert!(encode(&s).is_err());
+    }
+    #[test]
+    fn без_нужной_вещи_должна_остаться_шестая_версия() {
+        let mut s = ready();
+        let id = s
+            .inventory
+            .equipped(FOUNDER)
+            .unwrap()
+            .get(Slot::Gloves)
+            .unwrap()
+            .id();
+        s.inventory.unequip(FOUNDER, id).unwrap();
+        let saved = copy(&send(&s, 0, 0, false));
+        assert_eq!(room::open(&saved).unwrap().view()["rules_version"], 6);
+    }
+
+    #[test]
+    fn подтверждение_кузницы_должно_сработать_один_раз() {
+        use crate::company::specialties;
+        let s = ready();
+        let view = specialties::view(&s, FOUNDER, "forge").unwrap();
+        let key = view[0]["choices"][0]["key"].as_str().unwrap();
+        let (plan, _, _) = specialties::preview(&s, FOUNDER, "forge", key).unwrap();
+        assert!(specialties::preview(&s, FOUNDER, "next", key).is_err());
+        let cmd = Command::Skill(Box::new(plan));
+        let saved = copy(&step(&s, cmd.clone()));
+        assert_eq!(saved.loadouts[0].specialization_ids(), [0; 3]);
+        assert!(saved.apply(saved.revision, cmd).is_err());
+    }
+}

@@ -94,6 +94,7 @@ enum Request {
     ReplaceTarget {
         key: String,
     },
+    CancelSkill,
     SkillPreview {
         key: String,
     },
@@ -377,7 +378,15 @@ impl Session {
                 self.development("Набор обновлён.")
             }
             Progress => self.development(""),
-            SkillPreview { key } if self.page == Page::Progress => self.skill_preview(key),
+            SkillPreview { key } if matches!(self.page, Page::Progress | Page::Forge) => {
+                self.skill_preview(key)
+            }
+            CancelSkill if self.page == Page::Forge && self.skill_offer.is_some() => {
+                self.workshop(self.gear_focus.ok_or(STALE)?, None)
+            }
+            Confirm { key } if self.page == Page::Forge && self.skill_offer.is_some() => {
+                self.confirm_skill(key)
+            }
             Confirm { key } if self.page == Page::Progress => self.confirm_skill(key),
             Trial { key } => {
                 let id = key.as_deref().map(|k| self.item_key(k)).transpose()?;
@@ -545,6 +554,9 @@ impl Session {
                     if repeat {
                         next.enable_series(if away { Some(runs::away::now()?) } else { None })?;
                     }
+                    if start {
+                        room::check_start(&next)?;
+                    }
                     if start && background {
                         next.trails.playback = Some(Playback::BACKGROUND);
                     }
@@ -692,6 +704,7 @@ impl Session {
         let mut view = progress::view_for(&self.state, self.selected_hero, &self.prefix)?;
         self.add_skills(&mut view)?;
         view["targets_enabled"] = true.into();
+        view["specialties_enabled"] = crate::company::specialties::ENABLED.into();
         view["message"] = message.into();
         Ok(self.reply("progress", view))
     }
@@ -701,6 +714,7 @@ impl Session {
         self.gear_focus = Some(id);
         let s = &self.state;
         let mut view = smith::view_for(s, self.selected_hero, id, &self.prefix).ok_or(STALE)?;
+        view["specialties_enabled"] = crate::company::specialties::ENABLED.into();
         for (name, action) in [("sharpen", Action::Sharpen), ("salvage", Action::Salvage)] {
             if let Some(token) = view[name]["token"].as_str() {
                 let preview = forge::preview(&s.inventory, &s.treasury, s.revision, id, action)
@@ -727,6 +741,7 @@ impl Session {
     }
 
     fn commit(&mut self, command: Command) -> Result<bool, String> {
+        let start = matches!(command, Command::Dispatch(..));
         let Some(next) = self
             .live
             .snapshot(&self.state)?
@@ -735,6 +750,9 @@ impl Session {
         else {
             return Ok(false);
         };
+        if start {
+            room::check_start(&next)?;
+        }
         self.persist(next)
     }
     fn persist(&mut self, mut next: State) -> Result<bool, String> {

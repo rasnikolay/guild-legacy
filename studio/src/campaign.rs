@@ -757,6 +757,7 @@ impl State {
             .complete(key, won, total)
             .ok_or(Error::Overflow)?;
         let formation = self.run().map(|r| r.formation.clone());
+        self.trails.company.specializations.remove(&point.attempt);
         self.trails.last_selection = self
             .trails
             .company

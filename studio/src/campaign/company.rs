@@ -25,6 +25,7 @@ pub struct Run {
 
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
+    pub specializations: BTreeMap<u64, Vec<(HeroId, crate::skills::Mode)>>,
     pub targets: BTreeMap<u64, crate::loadouts::target::Target>,
     pub series: super::series::Series,
     pub previous: Vec<super::runs::Archive>,
@@ -176,11 +177,38 @@ impl State {
         Ok(())
     }
 
+    pub(super) fn modes(
+        &self,
+        formation: &Formation,
+    ) -> Result<Vec<(HeroId, crate::skills::Mode)>, &'static str> {
+        let mut result = Vec::new();
+        for hero in formation.participants() {
+            let sets = self
+                .loadouts
+                .iter()
+                .find(|pair| pair.owner() == hero)
+                .ok_or(BAD)?;
+            if let Some(mode) = sets.effective(self)? {
+                result.push((hero, mode));
+            }
+        }
+        Ok(result)
+    }
+
     fn validate_runs(&self, roster: &Roster) -> Result<(), &'static str> {
         let company = &self.trails.company;
         self.validate_parallel()?;
         self.validate_archive()?;
         self.validate_series()?;
+        for (&id, choices) in &company.specializations {
+            let run = company.runs.get(&id).ok_or(BAD)?;
+            if self.context(id).ok_or(BAD)?.rules != Rules::Tactics
+                || choices.is_empty()
+                || self.modes(&run.formation)? != *choices
+            {
+                return Err(BAD);
+            }
+        }
         for (&n, t) in &company.targets {
             let d = self.target_departure(n).ok_or(BAD)?;
             let end = self.last.filter(|end| end.attempt == n).or_else(|| {

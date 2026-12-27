@@ -56,6 +56,17 @@ impl State {
         self.trails.history.started = Some(key);
         self.prepare_party(slots)?;
         let attempt = self.sequence().checked_add(1).ok_or(Error::Overflow)?;
+        let formation = &self
+            .trails
+            .company
+            .runs
+            .get(&attempt)
+            .ok_or(Error::StaleResult)?
+            .formation;
+        let choices = self.modes(formation).map_err(Error::Invalid)?;
+        if !choices.is_empty() {
+            self.trails.company.specializations.insert(attempt, choices);
+        }
         self.trails
             .company
             .runs

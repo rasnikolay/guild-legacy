@@ -8,7 +8,7 @@ use guild_systems::{
 };
 
 // Включить вместе с записью и чтением необязательного блока профиля.
-pub const ENABLED: bool = false;
+pub const ENABLED: bool = true;
 pub const WAIT: &str = "Сохранение специализаций пока недоступно.";
 
 pub fn choices(s: &State, formation: &Formation) -> Result<Vec<(HeroId, Specialization)>, String> {
