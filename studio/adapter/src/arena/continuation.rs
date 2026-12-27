@@ -256,3 +256,43 @@ pub fn advance(plan: &Plan, mut state: BattleState, ticks: u64) -> Result<Advanc
         result,
     })
 }
+
+impl Plan {
+    /// Только для сопоставления наблюдений в одной кампании. Не заменяет
+    /// проверку назначения и не даёт прав на выдачу или возобновление.
+    pub fn comparison_key(&self) -> Result<[u8; 32], String> {
+        use guild_systems::inventory::Slot;
+        use sha2::{Digest, Sha256};
+
+        if self.scenario.is_none() || self.order.is_some() {
+            return Err("Для сравнения нужен обычный поход по карте.".into());
+        }
+        // Общие для всех залов правила, места, навыки и эффективные числа.
+        // Сравниваем разные попытки, поэтому случайность не входит в ключ.
+        let mut stamp = self.checkpoint(0);
+        stamp.room = 1;
+        stamp.seed = 0;
+        let mut hash = Sha256::new();
+        hash.update(b"guild/arena/comparison/v1\0");
+        hash.update(serde_json::to_vec(&stamp).map_err(|_| "Не удалось сравнить планы.")?);
+        // Одинаковая атака не доказывает, что сохранены те же экземпляры.
+        for stats in std::iter::once(&self.stats).chain(self.allies.iter().map(|a| &a.stats)) {
+            for slot in [Slot::Blade, Slot::Chest, Slot::Gloves, Slot::Boots] {
+                let item = stats.equipment().get(slot);
+                hash.update(item.map_or(0, |i| i.id().get()).to_le_bytes());
+                hash.update([
+                    item.map_or(0, |i| i.level()),
+                    u8::from(item.is_some_and(|i| i.reforged())),
+                ]);
+            }
+        }
+        Ok(hash.finalize().into())
+    }
+}
+
+impl Arena {
+    /// Брать до замены арены и начисления личного роста.
+    pub fn comparison_key(&self) -> Result<[u8; 32], String> {
+        self.plan.comparison_key()
+    }
+}

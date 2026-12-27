@@ -628,3 +628,6 @@ mod pair_tests;
 
 #[path = "option_tests.rs"]
 mod option_tests;
+
+#[path = "comparison_tests.rs"]
+mod comparison_tests;
