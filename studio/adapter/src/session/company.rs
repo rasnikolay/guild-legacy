@@ -7,6 +7,9 @@ impl Session {
         self.open_page(Page::Map)?;
         let mut view = atlas::view(&self.state, &self.prefix)?;
         let s = &self.state;
+        if let Some(retry) = &self.retry {
+            view["retry"] = retry.view(s, &self.prefix)?;
+        }
         if let Some(t) = self.target {
             view["set_target"] = company::targets::map(s, &self.prefix, &t);
         }

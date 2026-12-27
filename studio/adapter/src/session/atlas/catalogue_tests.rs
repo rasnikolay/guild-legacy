@@ -308,6 +308,29 @@ mod parallel {
     }
 
     #[test]
+    fn возврат_из_архива_должен_сохранить_состав_и_обновить_ключ_цели() {
+        let s = ready();
+        let key = view(&s, "a").unwrap()["routes"][3]["loot"][0]["goal_key"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let slots = ["2", "", "", "", ""].map(str::to_owned);
+        let s = step(&s, depart(&s, "a", &key, Some(slots)).unwrap());
+        let s = finish(single(&s, 3), 2);
+        let before = Retry::capture(&s, 2).unwrap().view(&s, "b").unwrap();
+        let s = finish(s, 3);
+        let retry = Retry::capture(&s, 2).unwrap().view(&s, "c").unwrap();
+        assert_eq!(retry["slots"][0], "2");
+        assert_ne!(before["goal_key"], retry["goal_key"]);
+        assert!(depart(&s, "c", before["goal_key"].as_str().unwrap(), None).is_err());
+        let Command::Dispatch(mission, _) =
+            depart(&s, "c", retry["goal_key"].as_str().unwrap(), None).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(mission.departure.goal, s.target_departure(2).unwrap().goal);
+    }
+    #[test]
     fn три_назначения_должны_сохранить_свои_скорости_и_точки() {
         let mut s = ready();
         for (i, speed) in [Speed::Normal, Speed::Quad, Speed::Double]

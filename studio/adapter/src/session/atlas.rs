@@ -75,6 +75,63 @@ pub(super) fn depart(
     Err(super::STALE.into())
 }
 
+// Сохраняем исходные ссылки открытого отчёта, даже когда его вытесняет
+// завершившийся в фоне отряд. Ключ по ним пересобираем на каждой новой карте.
+pub(super) struct Retry {
+    key: guild_systems::grants::Key,
+    slots: guild_systems::formation::Slots,
+    goal: Option<guild_systems::inventory::ItemSpec>,
+}
+impl Retry {
+    pub(super) fn capture(s: &State, n: u64) -> Option<Self> {
+        let c = &s.trails.company;
+        let (key, slots) = if s.last.is_some_and(|e| e.attempt == n) {
+            (
+                s.trails.last_key()?,
+                c.last_team
+                    .as_ref()
+                    .map_or([Some(FOUNDER), None, None, None, None], |team| {
+                        team.0.slots()
+                    }),
+            )
+        } else {
+            let r = c.previous.iter().find(|r| r.end.attempt == n)?;
+            (r.key, r.team.0.slots())
+        };
+        Some(Self {
+            key,
+            slots,
+            goal: s.target_departure(n).and_then(|d| d.goal),
+        })
+    }
+    pub(super) fn view(&self, s: &State, prefix: &str) -> Result<Value, String> {
+        let v = guild_systems::drops::atlas_data::get(self.key.route, self.key.difficulty)
+            .ok_or(super::STALE)?;
+        let current = offer(s, prefix, v)?;
+        let key = current
+            .loot
+            .iter()
+            .find(|r| Some(r.spec) == self.goal)
+            .map_or("", |r| r.goal_key.as_str());
+        let reason = if !current.locked_reason.is_empty() {
+            current.locked_reason
+        } else if self.goal.is_some() && key.is_empty() {
+            "Прежней цели нет среди текущих наград. Выберите другую."
+        } else if s
+            .locks()?
+            .prepare(&s.roster()?, &s.inventory, self.slots)
+            .is_err()
+        {
+            "Прежний состав занят. Выберите свободных героев."
+        } else {
+            ""
+        };
+        Ok(
+            json!({"route_id":self.key.route,"difficulty":self.key.difficulty,"slots":self.slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string())),"goal_key":key,"reason":reason}),
+        )
+    }
+}
+
 fn loot(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
     offer.loot.iter().map(|row|{
         let spec=row.spec;

@@ -120,7 +120,10 @@ enum Request {
         key: String,
     },
     Begin,
-    Map,
+    Map {
+        #[serde(default)]
+        refresh: bool,
+    },
     Company {
         key: String,
     },
@@ -184,6 +187,7 @@ pub struct Session {
     state: State,
     profiles: profiles::Profiles,
     selected_hero: guild_systems::ids::HeroId,
+    retry: Option<atlas::Retry>,
     target: Option<guild_systems::loadouts::target::Target>,
     gear_focus: Option<ItemId>,
     visible_items: std::collections::HashSet<ItemId>,
@@ -213,6 +217,7 @@ impl Session {
             store,
             profiles,
             selected_hero: guild_systems::campaign::FOUNDER,
+            retry: None,
             target: None,
             gear_focus: None,
             visible_items: Default::default(),
@@ -478,8 +483,13 @@ impl Session {
             Company { key } if self.page == Page::Map => self.change_company(key),
             CompanyPreview { key } if self.page == Page::Map => self.preview_company(key),
             Confirm { key } if self.page == Page::Map => self.confirm_company(key),
-            Map if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => {
-                self.target = None;
+            Map { refresh } if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => {
+                if self.page == Page::Receipt {
+                    self.target = self.target.filter(|t| t.found.is_none());
+                } else if !refresh || self.page != Page::Map {
+                    self.target = None;
+                    self.retry = None;
+                }
                 self.map_page()
             }
             SetTempo {
@@ -571,6 +581,7 @@ impl Session {
         self.forge_from_bag =
             page == Page::Forge && (self.page == Page::Bag || self.forge_from_bag);
         if page != Page::Map {
+            self.retry = None;
             self.target = None;
         }
         self.page = page;
