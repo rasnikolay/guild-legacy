@@ -177,7 +177,7 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
-	_show_page(destination,answer)
+	_show_page(destination, answer, op in ["init", "open", "create", "confirm_copy"])
 	if _quit_after_save:
 		_quit()
 		return
@@ -292,7 +292,14 @@ func _leave() -> void:
 		_navigate(destination)
 
 
-func _show_page(next: String, answer: Dictionary) -> void:
+func _present_home(data: Dictionary, reset: bool) -> void:
+	if $Outdoors.has_method(&"present_home"):
+		$Outdoors.present_home(data, reset)
+	else:
+		$Outdoors.set_gear(data.get("equipment", {}))
+
+
+func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
 	page=next
 	if next == "forge" and former != "forge":
@@ -311,7 +318,8 @@ func _show_page(next: String, answer: Dictionary) -> void:
 	if next != _skill_return and next != "progress":
 		_skill_return = ""
 	snapshot=answer.home
-	$Outdoors.set_gear(snapshot.get("equipment",{}))
+	if next == "home":
+		_present_home(snapshot, reset)
 	$Outdoors.visible=next=="home"
 	$Ambience.set_rain($Outdoors.rainfall() if next == "home" else 0.0)
 	for tag in _screens:
@@ -396,6 +404,7 @@ func _blocked(text: String) -> void:
 	$Fight.stop()
 	for screen in _screens.values():
 		screen.visible=screen==$Home
+	_present_home({}, true)
 	$Outdoors.show()
 	$Home.set_busy(true)
 	$Home.message(text,true)
