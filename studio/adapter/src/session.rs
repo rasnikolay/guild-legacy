@@ -20,6 +20,7 @@ mod bag;
 mod company;
 mod outfits;
 mod personal;
+mod preset;
 mod profiles;
 mod room;
 mod runs;
@@ -121,6 +122,14 @@ enum Request {
         key: String,
     },
     Begin,
+    PresetOpen,
+    PresetSave {
+        input: crate::company::preset::Input,
+    },
+    PresetDepart {
+        key: String,
+        background: bool,
+    },
     Map {
         #[serde(default)]
         refresh: bool,
@@ -188,6 +197,7 @@ pub struct Session {
     state: State,
     profiles: profiles::Profiles,
     selected_hero: guild_systems::ids::HeroId,
+    preset_offer: Option<crate::company::preset::Review>,
     retry: Option<atlas::Retry>,
     target: Option<guild_systems::loadouts::target::Target>,
     gear_focus: Option<ItemId>,
@@ -218,6 +228,7 @@ impl Session {
             store,
             profiles,
             selected_hero: guild_systems::campaign::FOUNDER,
+            preset_offer: None,
             retry: None,
             target: None,
             gear_focus: None,
@@ -492,6 +503,11 @@ impl Session {
             Company { key } if self.page == Page::Map => self.change_company(key),
             CompanyPreview { key } if self.page == Page::Map => self.preview_company(key),
             Confirm { key } if self.page == Page::Map => self.confirm_company(key),
+            PresetOpen if matches!(self.page, Page::Home | Page::Map) => self.preset_page(""),
+            PresetSave { input } if self.page == Page::Map => self.preset_save(input),
+            PresetDepart { key, background } if self.page == Page::Map => {
+                self.preset_depart(key, background)
+            }
             Map { refresh } if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => {
                 if self.page == Page::Receipt {
                     self.target = self.target.filter(|t| t.found.is_none());
@@ -603,6 +619,7 @@ impl Session {
         self.bag_offer = None;
         self.sort_offer = None;
         self.skill_offer = None;
+        self.preset_offer = None;
         self.company_offer = None;
         self.outfit_offer = None;
         self.profiles.clear();

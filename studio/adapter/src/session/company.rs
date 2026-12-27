@@ -13,6 +13,12 @@ impl Session {
         if let Some(t) = self.target {
             view["set_target"] = company::targets::map(s, &self.prefix, &t);
         }
+        view["preset_enabled"] = true.into();
+        if let Some(plan) = &s.trails.company.preset {
+            let review = company::preset::Review::open(s, &self.prefix, plan);
+            view["preset"] = review.view();
+            self.preset_offer = Some(review);
+        }
         view["runs"] = Value::Array(super::runs::list(s));
         view["company"] = company::view(
             &s.roster()?,

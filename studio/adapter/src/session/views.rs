@@ -30,7 +30,7 @@ pub(super) fn home(s: &State) -> Value {
         json!({"hero_id":hero.get().to_string(),"free":!busy.heroes.contains(&hero),"equipment":equipment(gear)})
     }).collect::<Vec<_>>();
     json!({
-        "runs":super::runs::list(s),"reports":super::runs::reports(s),
+        "has_preset":s.trails.company.preset.is_some(),"runs":super::runs::list(s),"reports":super::runs::reports(s),
         "guild":s.guild, "founder":s.founder, "revision":s.revision.to_string(),
         "level":s.progress.level().to_string(), "wins":s.treasury.wins().to_string(),
         "gold":account.gold.to_string(), "metal":account.metal.to_string(),

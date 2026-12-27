@@ -25,6 +25,7 @@ pub struct Run {
 
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
+    pub preset: Option<company::preset::Plan>,
     pub shield_bonus: BTreeMap<u64, Vec<u32>>,
     pub specializations: BTreeMap<u64, Vec<(HeroId, crate::skills::Mode)>>,
     pub targets: BTreeMap<u64, crate::loadouts::target::Target>,
@@ -81,6 +82,9 @@ impl State {
                 .any(|h| !company::RECRUITS.contains(&(h.id.get(), h.name.as_str())))
         {
             return Err(BAD);
+        }
+        if let Some(p) = &self.trails.company.preset {
+            p.validate(self)?;
         }
         self.skills.validate_roster(&self.loadouts, &roster)?;
         self.validate_runs(&roster)?;

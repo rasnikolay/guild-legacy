@@ -220,6 +220,8 @@ struct Body {
     specialties: Option<specialties::Saved>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     shield_bonus: Vec<(u64, Vec<u32>)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preset: Option<crate::company::preset::SavedPlan>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -570,6 +572,12 @@ impl Body {
             breaks: state.trails.company.series.breaks.clone(),
             targets: targets::capture(state),
             specialties: specialties::capture(state),
+            preset: state
+                .trails
+                .company
+                .preset
+                .as_ref()
+                .map(crate::company::preset::capture),
             shield_bonus: state
                 .trails
                 .company
@@ -707,6 +715,10 @@ impl Body {
         }
         (state.sort_rules, state.sort_history) =
             sorting::restore_campaign(self.sorting, self.returns, &state)?;
+        state.trails.company.preset = self
+            .preset
+            .map(|p| crate::company::preset::restore(p, &state))
+            .transpose()?;
         state.validate_in(catalogue)?;
         Ok(state)
     }
@@ -763,7 +775,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     if envelope.format != FORMAT
-        && (!envelope.body.shield_bonus.is_empty()
+        && (envelope.body.preset.is_some()
+            || !envelope.body.shield_bonus.is_empty()
             || envelope.body.specialties.is_some()
             || !envelope.body.targets.is_empty()
             || !envelope.body.breaks.is_empty()
