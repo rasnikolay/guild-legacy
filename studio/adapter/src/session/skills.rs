@@ -1,0 +1,152 @@
+//! Условия и цены повторно проверяются в кампании. Клиент возвращает только ключ.
+use super::{Page, STALE, Session};
+use guild_systems::{
+    campaign::{Command, FOUNDER, State},
+    loadouts::skills::{Action, Branch, Passive, Plan, Secondary, Selection},
+    stats::stats,
+};
+use serde_json::{Value, json};
+
+const ACTIONS: [(&str, &str, Action); 8] = [
+    ("training", "Тренировка", Action::Training),
+    ("guild_drill", "Учения гильдии", Action::GuildDrill),
+    ("sweep", "Размах", Action::Secondary(Secondary::Sweep)),
+    (
+        "brace_hit",
+        "Защитный удар",
+        Action::Secondary(Secondary::BraceHit),
+    ),
+    ("momentum", "Напор", Action::Passive(Passive::Momentum)),
+    ("vigor", "Стойкость", Action::Passive(Passive::Vigor)),
+    ("assault", "Натиск", Action::Branch(Branch::Assault)),
+    ("defense", "Оборона", Action::Branch(Branch::Defense)),
+];
+
+fn details(state: &State, action: Action, after: Selection) -> Result<(String, String), String> {
+    let stats = stats(
+        state.inventory.equipped(FOUNDER).ok_or(STALE)?,
+        &state.progress,
+    );
+    let mastery = state.skills.record(FOUNDER).mastery;
+    let (group, second) = after.sweep_damage(&stats);
+    let block = if after.branch == Some(Branch::Defense) {
+        "два следующих удара"
+    } else {
+        "следующий удар"
+    };
+    let training = "Нужна тренировка. Смена бесплатна.";
+    let branch = |name: &str, index: usize| {
+        format!(
+            "Учения гильдии, уровень {}/5, владение «{name}» {}/12.",
+            state.progress.level(),
+            mastery[index]
+        )
+    };
+    Ok(match action {
+        Action::Training => ("Первая полная победа. Один раз для гильдии.".into(),"Откроет два приёма на выбор и два пассивных умения. Первая заточка стоит 3 золота и 2 металла.".into()),
+        Action::GuildDrill => ("Сначала тренировка. Один раз для гильдии.".into(),"Откроет выбор ветви при достаточном уровне и владении.".into()),
+        Action::Secondary(Secondary::Sweep) => (training.into(),format!("Против пары без щитов — {group} и {second} урона. Займёт вторую активную ячейку.")),
+        Action::Secondary(Secondary::BraceHit) => (training.into(),format!("Против одной цели со щитом — {} урона. Ослабляет {block} на 2, до нуля. Займёт вторую активную ячейку.",stats.basic(1,true))),
+        Action::Passive(Passive::Momentum) => (training.into(),format!("Против группы +1 к обычному урону до деления, без щитов получится {group}. Заменяет прежнее пассивное умение.")),
+        Action::Passive(Passive::Vigor) => (training.into(),"Начальное здоровье +5. Заменяет прежнее пассивное умение.".into()),
+        Action::Branch(Branch::Assault) => (branch("Размах",2),format!("Размах нанесёт второй цели без щита {group} вместо {}. Заменяет оборону.",group/2)),
+        Action::Branch(Branch::Defense) => (branch("Защитный удар",3),"Защитный удар прикроет от двух следующих ударов вместо одного. Заменяет натиск.".into()),
+    })
+}
+
+impl Session {
+    pub(super) fn add_skills(&self, view: &mut Value) -> Result<(), String> {
+        let state = &self.state;
+        let book = &state.skills;
+        let current = state
+            .loadouts
+            .iter()
+            .find(|pair| pair.owner() == FOUNDER)
+            .ok_or(STALE)?
+            .selection();
+        let [basic, power, sweep, brace] = book.record(FOUNDER).mastery.map(|n| n.to_string());
+        let mut actions = Vec::new();
+        for (id, title, action) in ACTIONS {
+            let plan = Plan::new(state, book, FOUNDER, action)?;
+            let (condition, effect) = details(state, action, plan.after())?;
+            let key = if plan.reason().is_none() {
+                format!("{}:skill:{id}", self.prefix)
+            } else {
+                String::new()
+            };
+            let cost = plan.cost();
+            let missing = plan.missing();
+            let source = match action {
+                Action::Training | Action::GuildDrill => {
+                    "Карта → победа в вылазке. Металл также даёт разбор в сумке."
+                }
+                Action::Branch(_) => {
+                    "Выберите соответствующий приём и завершайте встречи с полезными применениями."
+                }
+                _ => "Развитие → Тренировка",
+            };
+            actions.push(
+                json!({"id":id,"title":title,"key":key,"selected":plan.selected(),
+                "condition":condition,"effect":effect,"reason":plan.reason().unwrap_or(""),
+                "gold":cost.gold,"metal":cost.metal,"missing_gold":missing.gold,
+                "missing_metal":missing.metal,"source":source}),
+            );
+        }
+        let selected = |action| {
+            ACTIONS
+                .iter()
+                .find(|(_, _, a)| *a == action)
+                .map_or("", |(id, _, _)| *id)
+        };
+        view["skills"] = json!({"training":book.training,"guild_drill":book.guild_drill,
+            "secondary":current.secondary.map(Action::Secondary).map(selected).unwrap_or(""),
+            "passive":current.passive.map(Action::Passive).map(selected).unwrap_or(""),
+            "branch":current.branch.map(Action::Branch).map(selected).unwrap_or(""),
+            "mastery":{"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace},
+            "actions":actions});
+        Ok(())
+    }
+
+    pub(super) fn skill_preview(&mut self, key: String) -> Result<Value, String> {
+        if self.page != Page::Progress {
+            return Err(STALE.into());
+        }
+        self.skill_offer = None;
+        let id = self.suffix(&key)?.strip_prefix("skill:").ok_or(STALE)?;
+        let (_, title, action) = ACTIONS
+            .into_iter()
+            .find(|(code, _, _)| *code == id)
+            .ok_or(STALE)?;
+        let plan = Plan::new(&self.state, &self.state.skills, FOUNDER, action)?;
+        if let Some(reason) = plan.reason() {
+            return Err(reason.into());
+        }
+        let (_, effect) = details(&self.state, action, plan.after())?;
+        let cost = plan.cost();
+        let mut reply = self.development("")?;
+        let key = format!("{}:skill_confirm", self.prefix);
+        reply["view"]["skill_offer"] =
+            json!({"key":key,"title":title,"effect":effect,"gold":cost.gold,"metal":cost.metal});
+        self.skill_offer = Some((key, plan));
+        Ok(reply)
+    }
+
+    pub(super) fn confirm_skill(&mut self, key: String) -> Result<Value, String> {
+        if self.page != Page::Progress
+            || self
+                .skill_offer
+                .as_ref()
+                .is_none_or(|(issued, _)| *issued != key)
+        {
+            return Err(STALE.into());
+        }
+        let (_, plan) = self.skill_offer.take().ok_or(STALE)?;
+        let paid = plan.cost().gold > 0;
+        self.commit(Command::Skill(Box::new(plan)))?;
+        self.development(if paid {
+            "Исследование завершено. Выберите умения героя."
+        } else {
+            "Выбор сохранён. Его можно записать в набор снаряжения."
+        })
+    }
+}
