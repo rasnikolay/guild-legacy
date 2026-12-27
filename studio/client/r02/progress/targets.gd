@@ -12,6 +12,7 @@ var _list := ItemList.new()
 var _detail := RichTextLabel.new()
 var _stop := CheckBox.new()
 var _source := Button.new()
+var _routes := OptionButton.new()
 var _equip := Button.new()
 var _metal := Button.new()
 var _forge := Button.new()
@@ -56,7 +57,10 @@ func _ready() -> void:
 	_slot.item_selected.connect(_filter)
 	_place(_list, Rect2(40, 150, 574, 450))
 	_list.item_selected.connect(_choose)
-	_place(_detail, Rect2(640, 90, 600, 450))
+	_routes.fit_to_longest_item = false
+	_place(_routes, Rect2(640, 86, 600, 48))
+	_routes.item_selected.connect(_change_source)
+	_place(_detail, Rect2(640, 150, 600, 390))
 	_detail.add_theme_font_size_override("normal_font_size", 18)
 	_detail.focus_mode = FOCUS_ALL
 	_place(_stop, Rect2(640, 552, 600, 48), "Завершить повтор при первой находке")
@@ -89,6 +93,7 @@ func _filter(_index: int) -> void:
 
 
 func _refresh(context: Dictionary) -> void:
+	_routes.hide()
 	_rows.clear()
 	_list.clear()
 	var current := -1
@@ -123,11 +128,52 @@ func _refresh(context: Dictionary) -> void:
 		_slot.grab_focus()
 
 
+static func _chance(row: Dictionary) -> String:
+	if row.get("guaranteed", false):
+		return "Гарантия за победу №%s" % row.guarantee_number if row.get("guarantee_number") != null else "Гарантия за следующую победу"
+	if not row.get("success_tenths") is Array:
+		return "Шанс за несколько побед неизвестен · таблица меняется"
+	var values := PackedStringArray()
+	for n in row.success_tenths:
+		values.append(("%.1f" % (float(n) / 10.0)).replace(".", ",") + "%")
+	return " / ".join(values)
+
+
+func _change_source(index: int) -> void:
+	var key: String = _routes.get_item_metadata(index)
+	for i in _rows.size():
+		if not key.is_empty() and _rows[i].key == key:
+			_list.select(i)
+			_list.ensure_current_is_visible()
+			_choose(i)
+			return
+
+
 func _choose(index: int) -> void:
 	_row = _rows[index]
 	var item := _row
 	var lines := PackedStringArray(["%s · %s · %s%% за победу" % [item.title, item.name, item.percent]])
-	if item.miss_three_percent == null:
+	_routes.clear()
+	_routes.visible = not item.get("sources", []).is_empty()
+	_detail.position.y = 150 if _routes.visible else 90
+	_detail.size.y = 390 if _routes.visible else 450
+	if _routes.visible:
+		lines.append("Одна и та же вещь · шанс получить хотя бы одну за 1 / 2 / 3 / 4 независимые победы")
+		var current := -1
+		for source in item.sources:
+			var title := "%s · %s · %s%%" % [source.title, "база" if int(source.difficulty) == 0 else "укрепление", source.percent]
+			var i := _routes.item_count
+			_routes.add_item(title)
+			_routes.set_item_metadata(i, source.key)
+			if source.key == item.key:
+				current = i
+			lines.append(title + "\n" + _chance(source))
+		_routes.select(current)
+		if current < 0:
+			_routes.text = "Выбрать доступный источник"
+	elif item.has("success_tenths"):
+		lines.append(_chance(item))
+	elif item.miss_three_percent == null:
 		lines.append("Состав добычи изменится. Риск за три победы неизвестен.")
 	else:
 		lines.append("После трёх побед риск остаться без цели — %s%%." % str(item.miss_three_percent).replace(".", ","))
@@ -174,7 +220,7 @@ func show_error(message: String) -> void:
 
 
 func menu_open() -> bool:
-	return _slot.get_popup().visible or _preset.get_popup().visible
+	return _routes.get_popup().visible or _slot.get_popup().visible or _preset.get_popup().visible
 
 
 func leave() -> void:

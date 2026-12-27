@@ -131,6 +131,8 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	if _comparison.visible:
 		var t := _target
 		var lines := PackedStringArray(["%s · набор %d · %s" % [t.hero, int(t.preset) + 1, t.set_name]])
+		if t.get("actual") is Dictionary:
+			lines.append("По этому назначению · побед %s, совпадений с целью %s" % [t.actual.wins, t.actual.targets])
 		lines.append("%s → %s" % [t.previous if not t.previous.is_empty() else "Свободное место", t.name if not t.id.is_empty() else "не найдено"])
 		if not t.owner.is_empty():
 			lines.append("Носит · " + t.owner)
