@@ -26,6 +26,7 @@ pub use party::PARTY_RULES;
 mod member;
 use member::Member;
 mod resolution;
+mod scenarios;
 mod timeline;
 use timeline::{Action, Clock, HERO, Move};
 
@@ -104,28 +105,7 @@ impl Arena {
     }
 
     fn from_plan(plan: Plan) -> Result<Self, String> {
-        let route = plan.route;
-        let mut setup = encounter(plan.room).ok_or("Неизвестная встреча.")?;
-        let enemy = |id, hp, damage| Enemy { id, hp, damage };
-        // У каждого маршрута свой порядок угроз. Последний зал всегда с одной целью.
-        setup.enemies = match (route, plan.room) {
-            (_, 2) if matches!(plan.rules_version, GROUP_RULES | BUILD_RULES | PARTY_RULES) => {
-                groups::crowd(route)
-            }
-            (0, _) => setup.enemies,
-            (1, 1) => vec![enemy(1, 28, 5), enemy(2, 31, 2)],
-            (1, 2) => vec![enemy(1, 37, 3), enemy(2, 29, 4)],
-            (1, 3) => vec![enemy(1, 76, 4)],
-            (2, 1) => vec![enemy(1, 41, 4), enemy(2, 40, 3)],
-            (2, 2) => vec![enemy(1, 34, 6), enemy(2, 57, 3)],
-            (2, 3) => vec![enemy(1, 104, 4)],
-            _ => return Err("Неизвестный маршрут.".into()),
-        };
-        let shield = if plan.room == ENCOUNTERS {
-            [SHIELD, 32, 48][usize::from(route)]
-        } else {
-            0
-        };
+        let (setup, shield) = scenarios::base_room(plan.route, plan.room, plan.varied())?;
         Self::from_setup(plan, setup, shield)
     }
 
@@ -174,7 +154,7 @@ impl Arena {
             targets,
             result: None,
         };
-        let varied = matches!(plan.rules_version, GROUP_RULES | BUILD_RULES | PARTY_RULES);
+        let varied = plan.varied();
         let mut clocks: Vec<_> = visible
             .targets
             .iter()
