@@ -59,12 +59,16 @@ var _absorb := 0.0
 var _emblem := -1
 var _rear := false
 var _stride_span := STEP
+var _ceiling := INF
 
 
 func identify(emblem: int, rear: bool) -> void:
 	_emblem = emblem
 	_rear = rear
 	_stride_span = 32.0 / scale.x
+	# Leave the preceding row its complete status strip, including cover.
+	# The larger courtyard figures have open space above them.
+	_ceiling = (95.0 if rear else 106.0) / scale.x if scale.x < 1.4 else INF
 	queue_redraw()
 
 
@@ -161,6 +165,7 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_nod += (_direction.y + 0.48) * 0.38
 	_head = _torso + Vector2(2.4, -16.8 + 0.8 * _load).rotated(_tilt * 0.73)
 	_head += Vector2(-3, 5) * _down
+	_head.y = maxf(_head.y, 19.0 - _ceiling)
 	var span := Vector2(10.2 - 4.8 * _load - 2.4 * _drive - 0.94 * _stride,
 			3.5 + 2.4 * _load - 5.4 * _drive - 1.55 * _stride).rotated(_tilt)
 	span += Vector2(-4, 6) * swing + Vector2(2, -4) * overhead
@@ -221,6 +226,16 @@ func _weapon(t: float) -> void:
 	elif stroke == "basic":
 		chamber = Vector2(14, -53)
 		angle = -1.68
+	if _ceiling < INF:
+		# In formation the cut is wound across the shoulder, not overhead.
+		if stroke == "power_strike":
+			chamber = Vector2(7, -54)
+			angle = -2.96
+		elif stroke == "sunder":
+			chamber = Vector2(9, -42)
+			angle = -2.32
+		elif stroke == "basic":
+			chamber = Vector2(18, -40)
 	if _rear:
 		guard += Vector2(3, 5)
 		rest += 0.27
@@ -252,6 +267,14 @@ func _weapon(t: float) -> void:
 	_elbow += Vector2(-4, -5) * _parry
 	_elbow.y += 2.2 * _follow - 2.2 * _kick
 	_elbow += Vector2(-6, -3) * _hurt + Vector2(-25, 30) * _down
+	if _ceiling < INF:
+		# Fold the elbow rather than shortening the weapon. Bounds include
+		# the longest pommel, the guard and the bevel. Strike(0) stays free.
+		var sine := sin(_angle)
+		var rise := maxf(-42.0 * sine, 30.0 * sine) + 16.0 * absf(cos(_angle))
+		var lower := maxf(0.0, rise - _grip.y - _ceiling)
+		_grip.y += lower
+		_elbow.y += 0.62 * lower
 	var flip := Vector2(_sign_x, 1.0)
 	_tip = (_grip + POINT.rotated(_angle)) * flip
 	_base = (_grip + EDGE.rotated(_angle)) * flip
@@ -342,6 +365,10 @@ func _draw() -> void:
 	_axes(_head, _nod)
 	_paint(VISOR, Rect2(-11.5, -11.5, 23, 23))
 	if _emblem >= 0:
+		if _ceiling < INF:
+			# Short travel crests clear the row above. Keep the head turn
+			# on the visor and let the soft material trail behind it.
+			_axes(_head, _nod * _down, Vector2(1.0, 0.88))
 		_crest()
 	_plate(_elbow, _grip, 0.94)
 	_axes(_grip, _angle, Vector2(POINT.x / TIP, 1.0))
