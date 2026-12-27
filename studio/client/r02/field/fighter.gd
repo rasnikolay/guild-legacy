@@ -58,6 +58,9 @@ var ward_action := -1
 var ward_owner := -1
 var assault := false
 var hero_id := ""
+const ESCORT := preload("res://r02/insignia/escort.svg")
+const LOST := preload("res://r02/insignia/escort_failed.svg")
+var escort := ""
 var slot := -1
 var chosen := 0
 var emblem := 0
@@ -385,6 +388,10 @@ func _draw_footing() -> void:
 func _draw() -> void:
 	if _light >= 0.0:
 		_draw_ground()
+	# Leave the broken seal by the fallen member, even without an HP bar.
+	if not escort.is_empty():
+		draw_texture_rect(LOST if escort == "escort_failed" else ESCORT,
+				Rect2(-103, 27, 20, 20), false)
 	if down:
 		return
 	if _selected:

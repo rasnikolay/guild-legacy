@@ -213,7 +213,35 @@ func _same_party(view: Dictionary) -> bool:
 	return true
 
 
+func _show_order(view: Dictionary) -> void:
+	var order := ""
+	var secured := false
+	var ward: Fighter = null
+	if not _reinforced and _path_id == _route_id:
+		match view.get("order"):
+			"escort":
+				var actor: Variant = view.get("protected_actor_id")
+				if (_route_id == 7 and (actor is int or actor is float)
+						and actor == int(actor) and _members.has(int(actor))):
+					var candidate := _members[int(actor)]
+					var identity := candidate.hero_id
+					if candidate.slot < 0 and view.get("build") is Dictionary:
+						identity = str(view.build.get("hero_id", ""))
+					if (not identity.is_empty() and identity == view.get("protected_hero_id")
+							and view.get("escort_failed") is bool):
+						ward = candidate
+						order = "escort_failed" if view.escort_failed else "escort"
+			"mining", "blueprint":
+				if _route_id == 4:
+					order = view.order
+					secured = order == "blueprint" and view.get("bonus") == true and int(view.get("room", 0)) == 4
+	for id: int in _members:
+		_members[id].escort = order if _members[id] == ward else ""
+	_near.show_order(order, secured)
+
+
 func _member_status(view: Dictionary, tick: int) -> void:
+	_show_order(view)
 	if not view.has("heroes"):
 		_hero.style(view, _members)
 		_hero.status(int(view.hero_hp), int(view.hero_max), 0, 0, false, tick)
@@ -315,7 +343,7 @@ func _clear_passage() -> void:
 func _scenery(tick: int, passage_opacity := 0.0) -> void:
 	var seconds := (_scenery_origin + tick) / 60.0
 	var travel := _stage.position.x / BOUNDS.size.x
-	var light := float(_room - 1) - smoothstep(0.1, 0.9, travel)
+	var light := minf(2.0, float(_room - 1) - smoothstep(0.1, 0.9, travel))
 	if _near.visible:
 		_near.seek(seconds, light, passage_opacity)
 	if _route_id == 1:

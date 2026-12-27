@@ -49,7 +49,7 @@ void fragment() {
 	}
 
 	float blend = max(0.01, passage * 260.0);
-	float tone = room - 2.0 + smoothstep(-blend, blend, p.x);
+	float tone = min(2.0, room - 2.0 + smoothstep(-blend, blend, p.x));
 	float mist = 1.0 - abs(tone - 1.0);
 	float dusk = max(0.0, tone - 1.0);
 	vec3 tint = vec3(0.88, 1.06, 0.96);

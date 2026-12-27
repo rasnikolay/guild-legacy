@@ -8,6 +8,15 @@ const HALO := preload("res://features/room_details/light.svg")
 const DARK := Color("#101d28")
 const BRONZE := Color("#b17a50")
 const RIM := Color("#efd092")
+const SEALS := {
+	"escort": preload("res://r02/insignia/escort.svg"),
+	"escort_failed": preload("res://r02/insignia/escort_failed.svg"),
+	"mining": preload("res://r02/insignia/mining.svg"),
+	"blueprint": preload("res://r02/insignia/blueprint.svg"),
+}
+const SECURED := preload("res://r02/insignia/secured.svg")
+var _seal := ""
+var _secured := false
 var _scene := 0
 var _hard := false
 var _time := 0.0
@@ -16,9 +25,19 @@ var _light := 0.0
 
 
 func place(scene_id: int, reinforced: bool) -> void:
+	_seal = ""
+	_secured = false
 	_scene = scene_id
 	_hard = reinforced
 	visible = scene_id != 1 or reinforced
+	queue_redraw()
+
+
+func show_order(key: String, secured: bool) -> void:
+	if key == _seal and secured == _secured:
+		return
+	_seal = key
+	_secured = secured
 	queue_redraw()
 
 
@@ -44,13 +63,33 @@ func _draw() -> void:
 				0: _vault(t, side)
 				2: _thicket(t, side)
 				3: _mooring(t)
-				4: _pulley(t)
+				4: _pulley(t, side)
 				5: _grass(t)
 				6: _silk(t)
 				7: _willow(t)
 			draw_set_transform(Vector2.ZERO)
 	if _hard:
 		_standard()
+	elif SEALS.has(_seal) and _opacity > 0.0:
+		_commission()
+
+
+func _commission() -> void:
+	var at := Vector2(181 + 3 * sin(_time * 1.4), 194)
+	var cord := Color(RIM, _opacity)
+	var iron := Color(DARK, _opacity)
+	for x in [-17, 17]:
+		var start := Vector2(181 + x, 145)
+		var end := at + Vector2(x, -19)
+		draw_line(start, end, iron, 5, true)
+		draw_line(start, end, cord, 1.6, true)
+	draw_set_transform(at, 0.04 * cos(_time * 1.4))
+	var cloth := PackedVector2Array([Vector2(-23, -22), Vector2(23, -22),
+			Vector2(23, 16), Vector2(0, 29), Vector2(-23, 16), Vector2(-23, -22)])
+	draw_colored_polygon(cloth, iron)
+	draw_polyline(cloth, cord, 2.0, true)
+	draw_texture_rect(SEALS[_seal], Rect2(-18, -18, 36, 36), false, Color(Color.WHITE, _opacity))
+	draw_set_transform(Vector2.ZERO)
 
 
 func _mooring(t: float) -> void:
@@ -66,7 +105,7 @@ func _mooring(t: float) -> void:
 	draw_arc(last + Vector2(6, 14), 14, 0.25, PI, 12, Color(RIM, _opacity), 2.0, true)
 
 
-func _pulley(t: float) -> void:
+func _pulley(t: float, side: int) -> void:
 	var center := Vector2(84 + 6.0 * sin(t * 1.6), 320 + 43.0 * sin(t * 0.74))
 	for sign_x: float in [-1.0, 1.0]:
 		var root := Vector2(80 + 60 * sign_x, 72)
@@ -81,6 +120,25 @@ func _pulley(t: float) -> void:
 	var axis := Vector2.from_angle(center.y / 26.0)
 	draw_line(center - 22 * axis, center + 22 * axis, Color(RIM, _opacity), 5, true)
 	draw_circle(center, 8, Color(BRONZE, _opacity))
+	if _secured and side == 1:
+		# A drafting compass, without the wax seal of a delivered drawing.
+		draw_set_transform(center + Vector2(0, 29), sin(t * 0.74) * 0.06)
+		var sky := Color("#a5e5e3", _opacity)
+		var leg := 20.0 + 5.0 * sin(t * 0.88)
+		for foot in [Vector2(-leg, 63), Vector2(leg, 63)]:
+			draw_line(Vector2.ZERO, foot, Color(DARK, _opacity), 10, true)
+			draw_line(Vector2.ZERO, foot * 0.84, Color(RIM, _opacity), 6, true)
+			draw_line(foot * 0.84, foot, sky, 3, true)
+		draw_arc(Vector2.ZERO, 37, 0.98, 2.16, 16, sky, 3, true)
+		draw_circle(Vector2.ZERO, 8, Color(BRONZE, _opacity))
+		draw_circle(Vector2.ZERO, 4, sky)
+	if _secured and side == 0:
+		# The first delivery stays on the hoist. The plan is still only a goal.
+		for dx in [-22, 22]:
+			draw_line(center + Vector2(0, 31), center + Vector2(dx, 54),
+					Color(RIM, _opacity), 3.0, true)
+		draw_texture_rect(SECURED, Rect2(center + Vector2(-30, 43), Vector2(60, 60)),
+				false, Color(Color.WHITE, _opacity))
 
 
 func _grass(t: float) -> void:
