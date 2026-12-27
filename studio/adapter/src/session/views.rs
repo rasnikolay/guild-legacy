@@ -2,7 +2,7 @@ use crate::{gear, names};
 use guild_systems::{
     campaign::{FOUNDER, State},
     ids::ItemId,
-    inventory::{Item, Property, Quality, Slot},
+    inventory::{Equipment, Item, Property, Quality, Slot},
     stats::stats,
 };
 use serde_json::{Value, json};
@@ -16,7 +16,13 @@ pub(super) fn home(s: &State) -> Value {
     };
     let current = stats(worn, &s.progress);
     let account = s.treasury.balance();
-    let shape = |slot| worn.get(slot).map(names::shape).unwrap_or("");
+    let Ok(locks) = s.locks() else {
+        return Value::Null;
+    };
+    let busy = locks.busy();
+    let heroes=s.inventory.heroes().map(|(hero,gear)|{
+        json!({"hero_id":hero.get().to_string(),"free":!busy.heroes.contains(&hero),"equipment":equipment(gear)})
+    }).collect::<Vec<_>>();
     json!({
         "guild":s.guild, "founder":s.founder, "revision":s.revision.to_string(),
         "level":s.progress.level().to_string(), "wins":s.treasury.wins().to_string(),
@@ -25,12 +31,20 @@ pub(super) fn home(s: &State) -> Value {
         "room":s.active.map_or(0, |p| p.encounter), "last":s.last.is_some(),
         "route_id":s.trails.current,
         "weapon":gear::item_title(blade), "forge":s.treasury.progress().forge_unlocked(),
-        "equipment":{
-            "wide":gear::wide(blade), "chest":worn.get(Slot::Chest).is_some(),
-            "gloves":worn.get(Slot::Gloves).is_some(),"boots":worn.get(Slot::Boots).is_some(),
-            "shapes":{"blade":shape(Slot::Blade), "chest":shape(Slot::Chest),
-                      "gloves":shape(Slot::Gloves), "boots":shape(Slot::Boots)}
-        }
+        "equipment":equipment(worn),
+        "yard":{"heroes":heroes,"training":s.skills.training,"guild_drill":s.skills.guild_drill}
+    })
+}
+
+fn equipment(worn: &Equipment) -> Value {
+    let shape = |slot| worn.get(slot).map(names::shape).unwrap_or("");
+    json!({
+        "wide":worn.get(Slot::Blade).is_some_and(gear::wide),
+        "chest":worn.get(Slot::Chest).is_some(),
+        "gloves":worn.get(Slot::Gloves).is_some(),"boots":worn.get(Slot::Boots).is_some(),
+        "shapes":{"blade":shape(Slot::Blade), "chest":shape(Slot::Chest),
+                  "gloves":shape(Slot::Gloves), "boots":shape(Slot::Boots)}
+
     })
 }
 

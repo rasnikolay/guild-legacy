@@ -200,3 +200,19 @@ fn потеря_ответа_не_должна_повторить_общую_в�
     assert_eq!(s.treasury.balance().gold, 5);
     assert!(s.apply(s.revision, command).is_err());
 }
+
+#[test]
+fn двор_должен_показать_свободных_и_занятых_с_их_экипировкой() {
+    let mut s = party([2, 0, 3, 0, 0]);
+    s.skills.training = true;
+    let home = views::home(&reopen(&s));
+    let heroes = &home["yard"]["heroes"];
+    assert_eq!(heroes.as_array().unwrap().len(), 3);
+    assert_eq!(heroes[0]["equipment"], home["equipment"]);
+    assert_eq!(heroes[0]["free"], true);
+    assert_eq!(heroes[1]["hero_id"], "2");
+    assert_eq!(heroes[1]["free"], false);
+    assert_eq!(heroes[2]["free"], false);
+    assert_eq!(home["yard"]["training"], true);
+    assert_eq!(home["yard"]["guild_drill"], false);
+}
