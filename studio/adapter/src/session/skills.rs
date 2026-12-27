@@ -3,14 +3,50 @@ use super::{Page, STALE, Session};
 use crate::company::specialties;
 use guild_systems::{
     campaign::{Command, State},
-    drops::atlas_data,
-    grants::CURRENT,
     ids::HeroId,
     loadouts::skills::{Action, Branch, Passive, Plan, Secondary, Selection, Study},
+    skills::focus::Research,
     stats::stats,
-    treasury::FIRST_WIN_METAL,
 };
 use serde_json::{Value, json};
+
+mod tree;
+
+pub(super) fn can_focus(state: &State, id: &str) -> bool {
+    Research::parse(id)
+        .is_some_and(|node| !node.selected(&state.skills) && unavailable(node.action()).is_none())
+}
+
+pub(super) fn focus(state: &State, hero: HeroId, id: &str, prefix: &str) -> Result<Value, String> {
+    tree::focus(state, hero, id, prefix)
+}
+
+/// Для отчёта без закреплённой цели. Прежние состояния не меняются.
+pub(super) fn suggested(s: &State, hero: HeroId) -> Result<Value, String> {
+    let selection = s
+        .loadouts
+        .iter()
+        .find(|pair| pair.owner() == hero)
+        .ok_or(STALE)?
+        .selection();
+    let preferred = match selection.secondary {
+        Some(Secondary::Cover) => Research::Rescue,
+        Some(Secondary::Sunder) => Research::Finish,
+        Some(_) => Research::GuildDrill,
+        None => Research::Training,
+    };
+    let next = Research::ALL
+        .into_iter()
+        .filter(|node| node.status(s).funded && unavailable(node.action()).is_none())
+        .min_by_key(|&node| node != preferred);
+    if let Some(node) = next {
+        let row = focus(s, hero, node.id(), "")?;
+        if row["available"] == true {
+            return Ok(row);
+        }
+    }
+    Ok(Value::Null)
+}
 
 const ACTIONS: [(&str, &str, Action); 22] = [
     ("training", "Тренировка", Action::Training),
@@ -144,81 +180,12 @@ impl Session {
             .record(self.selected_hero)
             .mastery
             .map(|n| n.to_string());
-        let mut actions = Vec::new();
-        for (id, title, action) in ACTIONS {
-            let plan = Plan::new(state, book, self.selected_hero, action)?;
-            let (condition, effect) = details(state, self.selected_hero, action, plan.after())?;
-            let reason = plan.reason().or(unavailable(action));
-            let key = if reason.is_none() {
-                format!("{}:skill:{id}", self.prefix)
-            } else {
-                String::new()
-            };
-            let category = match action {
-                Action::Secondary(_) => "secondary",
-                Action::Passive(_) => "passive",
-                Action::Branch(_) => "branch",
-                Action::Training
-                | Action::GuildDrill
-                | Action::Watch
-                | Action::Breach
-                | Action::Study(_)
-                | Action::Infirmary => "guild",
-                Action::Specialize(..) => continue,
-            };
-            let cost = plan.cost();
-            let missing = plan.missing();
-            let source_pair = atlas_data::source_with_training(
-                &state.trails.history.wins,
-                missing,
-                state.training_busy(),
-                atlas_data::variants().filter(|v| CURRENT.latest(v.route, v.difficulty).is_some()),
-                state.skills.training,
-            );
-            let source = match action {
-                Action::Training
-                | Action::GuildDrill
-                | Action::Watch
-                | Action::Breach
-                | Action::Study(_)
-                | Action::Infirmary => "Победа в вылазке. Металл +1 за разбор подходящей вещи.",
-                Action::Secondary(Secondary::Mend) => "Развитие → Лазарет",
-                Action::Branch(_) => {
-                    "Выберите соответствующий приём и завершайте встречи с полезными применениями."
-                }
-                Action::Secondary(Secondary::Cover) | Action::Passive(Passive::FormationGuard) => {
-                    "Развитие → Школа Стража"
-                }
-                Action::Secondary(Secondary::Sunder) | Action::Passive(Passive::Focus) => {
-                    "Развитие → Школа Пробойника"
-                }
-                _ => "Развитие → Тренировка",
-            };
-            let mut source = source.to_owned();
-            if let Some((route, difficulty)) = source_pair
-                && let Some(v) = atlas_data::get(route, difficulty)
-                && let Some(reward) = CURRENT
-                    .latest(route, difficulty)
-                    .and_then(|key| CURRENT.reward(key))
-            {
-                source = format!(
-                    "{} · {} золота. Металл +1 за разбор подходящей вещи.",
-                    v.title, reward.gold
-                );
-                if state.treasury.wins() == 0 {
-                    source.push_str(&format!(
-                        " За первую победу дополнительно +{FIRST_WIN_METAL} металла один раз."
-                    ));
-                }
-            }
-            actions.push(
-                json!({"id":id,"category":category,"title":title,"key":key,"selected":plan.selected(),
-                "condition":condition,"effect":effect,"reason":reason.unwrap_or(""),
-                "gold":cost.gold,"metal":cost.metal,"missing_gold":missing.gold,
-                "missing_metal":missing.metal,"source":source,
-                "source_route":source_pair.map(|p|p.0),"source_difficulty":source_pair.map(|p|p.1)}),
-            );
-        }
+        let sources = tree::Sources::default();
+        let actions = ACTIONS
+            .into_iter()
+            .map(|entry| sources.row(state, self.selected_hero, &self.prefix, entry))
+            .collect::<Result<Vec<_>, _>>()?;
+        let suggestion = suggested(state, self.selected_hero)?;
         let selected = |action| {
             ACTIONS
                 .iter()
@@ -234,7 +201,7 @@ impl Session {
             "watch":watch,"breach":breach,"rescue_study":book.studies[0],"finish_study":book.studies[1],"joint_study":book.studies[2],
             "infirmary":book.support.infirmary,
             "mastery":{"mend":book.support.healing(self.selected_hero).mastery.to_string(),"cover":cover,"sunder":sunder,"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace},
-            "actions":actions});
+            "suggested_id":suggestion.get("id"),"actions":actions});
         Ok(())
     }
 
