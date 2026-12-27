@@ -436,3 +436,63 @@ fn поход_другого_героя_не_должен_мешать_смен�
         Some(Location::Equipped(other(), Slot::Blade))
     );
 }
+
+mod campaign_sets {
+    use super::*;
+    use crate::campaign::Command;
+    use std::num::NonZeroU128;
+
+    fn hero() -> State {
+        let mut state = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let blade = issue(&mut state.inventory, ItemDef::Blade);
+        state.inventory.equip(OWNER, blade).unwrap();
+        state
+    }
+
+    fn commit(state: &State, plan: Plan) -> State {
+        state
+            .apply(state.revision, Command::Loadout(Box::new(plan)))
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn смена_между_двумя_наборами_должна_вернуть_точные_экземпляры_без_новой_выдачи() {
+        let state = hero();
+        let plan = Plan::new(&state, OWNER, Second, Some("  Второй клинок ")).unwrap();
+        let saved = commit(&state, plan);
+        assert_eq!(saved.loadouts[0].get(Second).name, "Второй клинок");
+        let first = commit(&saved, Plan::new(&saved, OWNER, First, None).unwrap());
+        assert_ne!(first.inventory, state.inventory);
+        let second = commit(&first, Plan::new(&first, OWNER, Second, None).unwrap());
+        assert_eq!(second.inventory, state.inventory);
+    }
+
+    #[test]
+    fn повторное_подтверждение_не_должно_заменить_набор() {
+        let state = hero();
+        let plan = Plan::new(&state, OWNER, Second, Some("Запас")).unwrap();
+        let mut updated = commit(&state, plan.clone());
+        assert_eq!(
+            plan.apply(&mut updated),
+            Err(message(LoadoutError::StalePreview))
+        );
+    }
+
+    #[test]
+    fn имя_длиннее_сорока_символов_не_должно_попадать_в_набор() {
+        let state = hero();
+        assert_eq!(
+            Plan::new(&state, OWNER, Second, Some(&"Я".repeat(41))),
+            Err(message(LoadoutError::InvalidName))
+        );
+    }
+
+    #[test]
+    fn одинаковые_владельцы_не_должны_заменить_наборы_другого_героя() {
+        let mut state = hero();
+        state.inventory.add_hero(other()).unwrap();
+        state.loadouts.push(state.loadouts[0].clone());
+        assert!(validate_all(&state.loadouts, &state.inventory).is_err());
+    }
+}

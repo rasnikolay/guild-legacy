@@ -48,9 +48,16 @@ pub fn view(s: &State, id: ItemId, prefix: &str) -> Option<Value> {
         None => {}
     }
 
-    let offer = |action| match forge::preview(&s.inventory, &s.treasury, s.revision, id, action) {
-        Ok(preview) => forecast(s, &preview, &name, prefix),
-        Err(error) => json!({"allowed": false, "reason": reason(error, item)}),
+    let offer = |action| {
+        if action == Action::Salvage
+            && let Some(set) = guild_systems::loadouts::protected_by(&s.loadouts, id)
+        {
+            return json!({"allowed":false,"reason":format!("Нужна набору «{set}».")});
+        }
+        match forge::preview(&s.inventory, &s.treasury, s.revision, id, action) {
+            Ok(preview) => forecast(s, &preview, &name, prefix),
+            Err(error) => json!({"allowed": false, "reason": reason(error, item)}),
+        }
     };
     Some(json!({
         "id": id.get().to_string(),
@@ -235,6 +242,9 @@ mod tests {
             revision: 41,
             treasury: Treasury::from_validated(Amount { gold, metal }, 1),
             progress: Default::default(),
+            loadouts: vec![
+                guild_systems::loadouts::Loadouts::migrate(FOUNDER, &inventory).unwrap(),
+            ],
             inventory,
             active: None,
             last: None,

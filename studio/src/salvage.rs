@@ -4,6 +4,7 @@ use crate::{
     forge::{ForgeError, salvage_yield},
     ids::ItemId,
     inventory::{Inventory, InventoryError, Item},
+    loadouts::check_salvage,
     treasury::Treasury,
 };
 use std::{collections::BTreeSet, num::NonZeroU128};
@@ -17,13 +18,16 @@ pub fn prices(state: &State) -> impl Iterator<Item = (&Item, Result<u64, ForgeEr
         .flat_map(|(_, gear)| gear.items().map(|item| (item, false)));
     let stored = inventory.storage().iter().map(|item| (item, true));
     worn.chain(stored).map(move |(item, stored)| {
-        let price = salvage_yield(item, stored, || blades > 1).and_then(|metal| {
-            state
-                .treasury
-                .after_salvage(metal)
-                .map_err(ForgeError::Treasury)?;
-            Ok(metal)
-        });
+        let price = check_salvage(&state.loadouts, item.id())
+            .map_err(|_| ForgeError::StalePreview)
+            .and_then(|_| salvage_yield(item, stored, || blades > 1))
+            .and_then(|metal| {
+                state
+                    .treasury
+                    .after_salvage(metal)
+                    .map_err(ForgeError::Treasury)?;
+                Ok(metal)
+            });
         (item, price)
     })
 }
@@ -59,6 +63,7 @@ impl Review {
             .iter()
             .filter(|item| selected.contains(&item.id()))
         {
+            check_salvage(&state.loadouts, item.id()).map_err(|_| ForgeError::StalePreview)?;
             let metal = salvage_yield(item, true, || blades > 1)?;
             after = after.after_salvage(metal).map_err(ForgeError::Treasury)?;
             blades -= usize::from(item.usable_blade());
@@ -238,5 +243,50 @@ mod tests {
         let review = Review::new(&state, &[id(3)]).unwrap();
         state.campaign = NonZeroU128::new(2).unwrap();
         assert_eq!(review.apply(&mut state), Err(ForgeError::StalePreview));
+    }
+
+    #[test]
+    fn неактивный_набор_должен_защитить_экземпляр_при_повторном_расчёте() {
+        use crate::loadouts::{Loadout, Preset};
+        let mut state = stock();
+        let review = Review::new(&state, &[id(3), id(4)]).unwrap();
+        let mut set = Loadout::empty("Запас");
+        set.slots[0] = Some(id(4));
+        state.loadouts[0]
+            .save(Preset::Second, set, &state.inventory)
+            .unwrap();
+        let before = state.clone();
+        assert!(review.apply(&mut state).is_err());
+        assert_eq!(state, before);
+        assert!(Review::new(&state, &[id(3)]).is_ok());
+    }
+
+    #[test]
+    fn кузница_не_должна_обходить_защиту_сохранённого_набора() {
+        use crate::{
+            campaign::Command,
+            forge::{self, Action},
+            loadouts::{Loadout, Preset},
+        };
+        let mut state = stock();
+        let preview = forge::preview(
+            &state.inventory,
+            &state.treasury,
+            state.revision,
+            id(3),
+            Action::Salvage,
+        )
+        .unwrap();
+        let mut set = Loadout::empty("Запас");
+        set.slots[0] = Some(id(3));
+        state.loadouts[0]
+            .save(Preset::Second, set, &state.inventory)
+            .unwrap();
+        state.validate().unwrap();
+        assert!(
+            state
+                .apply(state.revision, Command::Forge(Box::new(preview)))
+                .is_err()
+        );
     }
 }

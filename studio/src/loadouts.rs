@@ -9,6 +9,7 @@
 //! При подтверждении временно копируем Inventory, чтобы даже ошибка последнего
 //! обмена не оставила частичный результат. Новых экземпляров и ID не выдаём.
 
+use crate::campaign::State;
 use crate::ids::{HeroId, ItemId};
 use crate::inventory::{Equipment, Inventory, InventoryError, Item, Location, Slot};
 
@@ -56,7 +57,10 @@ impl Loadout {
     }
 
     fn validate(&self, inventory: &Inventory) -> Result<(), LoadoutError> {
-        if self.name.trim().is_empty() || self.name.chars().any(char::is_control) {
+        if self.name.trim().is_empty()
+            || self.name.chars().count() > 40
+            || self.name.chars().any(char::is_control)
+        {
             return Err(LoadoutError::InvalidName);
         }
         for (slot, id) in self.entries() {
@@ -307,6 +311,160 @@ impl Loadouts {
         }
         *inventory = next;
         Ok(true)
+    }
+}
+
+/// По одной паре наборов на каждого владельца. Отсутствие самой вещи допустимо
+/// для переноса, а ссылка на ещё не выданный номер недопустима.
+pub fn validate_all(all: &[Loadouts], inventory: &Inventory) -> Result<(), &'static str> {
+    if all.len() != inventory.heroes().count() {
+        return Err("Не совпадает число владельцев наборов.");
+    }
+    for (i, sets) in all.iter().enumerate() {
+        if all[..i].iter().any(|other| other.owner == sets.owner) {
+            return Err("Повтор владельца наборов.");
+        }
+        Loadouts::restore(sets.owner, sets.sets.clone(), inventory).map_err(message)?;
+    }
+    Ok(())
+}
+
+pub fn protected_by(all: &[Loadouts], id: ItemId) -> Option<&str> {
+    all.iter()
+        .flat_map(|sets| &sets.sets)
+        .find(|set| set.slots.contains(&Some(id)))
+        .map(|set| set.name.as_str())
+}
+
+pub fn check_salvage(all: &[Loadouts], id: ItemId) -> Result<(), &'static str> {
+    if protected_by(all, id).is_some() {
+        return Err("Вещь нужна сохранённому набору. Сначала измените набор.");
+    }
+    Ok(())
+}
+
+fn message(error: LoadoutError) -> &'static str {
+    match error {
+        LoadoutError::InvalidName => "Введите имя от 1 до 40 символов без переносов строк.",
+        LoadoutError::DuplicateName => "У другого набора уже есть такое имя.",
+        LoadoutError::Missing { .. } => "Вещь утрачена. Сохраните новый состав.",
+        LoadoutError::Occupied { .. } => "Вещь надета на другого героя.",
+        LoadoutError::HeroAway(_) => "Герой в походе. Сначала завершите вылазку.",
+        LoadoutError::ItemAway(_) => "Вещь используется в походе.",
+        LoadoutError::Empty => "Сначала сохраните снаряжение.",
+        LoadoutError::StalePreview => "Снаряжение изменилось. Проверьте набор ещё раз.",
+        _ => "Проверьте владельца и состав набора.",
+    }
+}
+
+/// Сохранение заменяет ссылки в наборе, применение меняет только экипировку.
+/// Поколение экрана проверяет сеанс по одноразовому ключу. Кампания повторно
+/// сверяет владельца, ревизию, обе стороны замены и текущую занятость.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Plan {
+    campaign: std::num::NonZeroU128,
+    revision: u64,
+    owner: HeroId,
+    preset: Preset,
+    save: bool,
+    before: Loadout,
+    after: Loadout,
+    values: [Option<ItemView>; 4],
+}
+
+impl Plan {
+    pub fn new(
+        state: &State,
+        owner: HeroId,
+        preset: Preset,
+        name: Option<&str>,
+    ) -> Result<Self, &'static str> {
+        if state.active.is_some() {
+            return Err(message(LoadoutError::HeroAway(owner)));
+        }
+        let sets = state
+            .loadouts
+            .iter()
+            .find(|sets| sets.owner == owner)
+            .ok_or("Нет наборов героя.")?;
+        let inventory = &state.inventory;
+        let gear = inventory.equipped(owner).ok_or("Герой недоступен.")?;
+        let saved = sets.get(preset);
+        let (before, after) = if let Some(name) = name {
+            let target = Loadout::capture(name.trim(), gear);
+            sets.clone()
+                .save(preset, target.clone(), inventory)
+                .map_err(message)?;
+            (saved.clone(), target)
+        } else {
+            let preview = sets
+                .preview(preset, inventory, Self::context(owner, state.revision))
+                .map_err(message)?;
+            if !preview.changed() {
+                return Err("Этот набор уже надет.");
+            }
+            let mut target = saved.clone();
+            target.slots = preview.slots.map(|slot| slot.after.map(|item| item.id));
+            (Loadout::capture(&saved.name, gear), target)
+        };
+        Ok(Self {
+            campaign: state.campaign,
+            revision: state.revision,
+            owner,
+            preset,
+            save: name.is_some(),
+            values: after
+                .slots
+                .map(|id| id.and_then(|id| inventory.item(id)).map(ItemView::from)),
+            before,
+            after,
+        })
+    }
+
+    fn context(hero: HeroId, revision: u64) -> Context<'static> {
+        Context {
+            hero,
+            revision,
+            generation: revision,
+            busy_heroes: &[],
+            busy_items: &[],
+        }
+    }
+
+    pub fn before(&self) -> &Loadout {
+        &self.before
+    }
+    pub fn after(&self) -> &Loadout {
+        &self.after
+    }
+    pub fn saving(&self) -> bool {
+        self.save
+    }
+
+    pub fn apply(&self, next: &mut State) -> Result<bool, &'static str> {
+        let name = self.save.then_some(self.after.name.as_str());
+        if Self::new(next, self.owner, self.preset, name)? != *self {
+            return Err(message(LoadoutError::StalePreview));
+        }
+        let sets = next
+            .loadouts
+            .iter_mut()
+            .find(|sets| sets.owner == self.owner)
+            .ok_or("Нет наборов героя.")?;
+        if self.save {
+            if self.before == self.after {
+                return Ok(false);
+            }
+            sets.save(self.preset, self.after.clone(), &next.inventory)
+                .map_err(message)?;
+            return Ok(true);
+        }
+        let context = Self::context(self.owner, next.revision);
+        let preview = sets
+            .preview(self.preset, &next.inventory, context)
+            .map_err(message)?;
+        sets.confirm(preview, &mut next.inventory, context)
+            .map_err(message)
     }
 }
 
