@@ -11,6 +11,8 @@
 
 [ext_resource type="Script" path="res://places/a/yard.gd" id="9_yard"]
 
+[ext_resource type="Script" path="res://places/a/residents.gd" id="10_residents"]
+
 [node name="Outdoors" type="Node2D"]
 script = ExtResource("1_outdoors")
 
@@ -37,3 +39,7 @@ scale = Vector2(1.85, 1.85)
 
 [node name="C" parent="Actors" instance=ExtResource("8_c")]
 scale = Vector2(1.95, 1.95)
+
+[node name="Residents" type="Node2D" parent="."]
+visible = false
+script = ExtResource("10_residents")

@@ -10,6 +10,8 @@ const SKY := [
 const PERIOD := 48.0
 const SPAN := 6.4
 const LINE := Vector2(0.986, 0.167)
+var _has_snapshot := false
+var _has_roster := false
 var home := true
 var location := 0
 var weather := Weather.AUTO
@@ -22,6 +24,18 @@ var _mix := 0.0
 
 func _ready() -> void:
 	set_time(0.0)
+
+
+func present_home(snapshot: Dictionary, reset := false) -> void:
+	_has_snapshot = true
+	set_gear(snapshot.get("equipment", {}))
+	var yard: Dictionary = snapshot.get("yard", {})
+	var roster: Array = yard.get("heroes", [])
+	_has_roster = not roster.is_empty()
+	$Residents.present(roster, reset, seconds)
+	$Yard.configure(snapshot.get("forge", false), yard.get("training", false),
+			yard.get("guild_drill", false))
+	_apply()
 
 
 func set_gear(gear: Dictionary) -> void:
@@ -99,7 +113,12 @@ func _apply() -> void:
 			layer.set_environment(seconds, _sky.x, _sky.y, _sky.z)
 	$Actors/B.visible = not home
 	$Actors/C.visible = not home
-	if home:
+	$Residents.visible = home and _has_roster
+	$Actors/Hero.visible = not home or not _has_snapshot
+	if home and _has_snapshot:
+		if $Residents.visible:
+			$Residents.seek(seconds, _sky)
+	elif home:
 		$Actors/Hero.contact_adjustment = 0.0
 		$Actors/Hero.brace = 0.0
 		$Actors/Hero.position = Vector2(854, 472)

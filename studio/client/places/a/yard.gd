@@ -1,20 +1,36 @@
 extends Node2D
 
 # The parent supplies the same time and weather as the surrounding buildings.
+const POST := preload("res://places/a/post.svg")
+const SHUTTER := preload("res://places/a/shutter.svg")
+const DRILL := preload("res://r02/insignia/guild_drill.svg")
 const SHOP := preload("res://places/a/workshop.svg")
 const GLOW := preload("res://features/room_details/light.svg")
 const ORIGIN := Vector2(922, 198)
 const IRON := Color("#20242b")
 const EMBER := Color("#ff9a42")
 const ANVIL := Vector2(88, 136)
-var _time := 0.0
+var _forge := false
+var _training := false
+var _drill := false
+var _time := -1.0
 var _sun := 1.0
 var _rain := 0.0
 var _wind := 0.0
 
 
+func configure(forge: bool, training: bool, drill: bool) -> void:
+	_forge = forge
+	_training = training
+	_drill = drill
+	queue_redraw()
+
+
 func set_environment(seconds: float, sky: Vector3) -> void:
-	_time = seconds
+	var sample_time := floorf(seconds * 30.0) / 30.0
+	if _time == sample_time and absf(_sun - sky.x) < 0.005 and absf(_rain - sky.y) < 0.005:
+		return
+	_time = sample_time
 	_sun = sky.x
 	_rain = sky.y
 	_wind = sky.z
@@ -25,14 +41,24 @@ func _draw() -> void:
 	var day := _sun * (1.0 - 0.54 * _rain)
 	var shade := Color("#6582a6").lerp(Color.WHITE, day)
 	_flock(day)
-	_smoke(day)
+	if _training:
+		draw_texture_rect(POST, Rect2(701, 161, 90, 110), false, shade)
+	if _drill:
+		_standards(shade)
+	if _forge:
+		_smoke(day)
 	draw_set_transform(ORIGIN)
 	draw_texture_rect(SHOP, Rect2(0, 0, 240, 180), false, shade)
-	_fire(day)
-	_smith(shade)
+	if _forge:
+		_fire(day)
+		_smith(shade)
+		_bellows(shade)
+	else:
+		draw_texture_rect(SHUTTER, Rect2(114, 94, 72, 58), false, shade)
 	_banner(shade)
 	draw_set_transform(Vector2.ZERO)
-	_wet_stone(day)
+	if _forge:
+		_wet_stone(day)
 
 
 func _flock(day: float) -> void:
@@ -148,3 +174,40 @@ func _wet_stone(day: float) -> void:
 		var width := 9 + 5 * sin(i * 2.1 + _time * 2.7)
 		draw_line(mid - Vector2.RIGHT * width, mid + Vector2.RIGHT * width,
 				Color(EMBER, light * (1.0 - t) * 0.39), 1.8, true)
+
+
+func _standards(shade: Color) -> void:
+	for i in 2:
+		var base := Vector2(801 + 48 * i, 251 + 9 * i)
+		var pin := base + Vector2(0, -89)
+		draw_line(base - Vector2(14, -3), base + Vector2(7, 1), Color(IRON, 0.52), 5, true)
+		draw_line(base, pin, IRON, 5, true)
+		draw_line(base - Vector2.RIGHT, pin - Vector2.RIGHT, Color("#bd9062") * shade, 2, true)
+		draw_circle(pin, 4, Color("#f0c983") * shade)
+		var sail := pin + Vector2(2, 6)
+		var fly := sail + Vector2(31 + 4 * _wind, 3 * sin(_time * 2.8 - i))
+		var tail := fly + Vector2(2 * _wind, 33 + 4 * sin(_time * 2.6 - i))
+		var cloth := PackedVector2Array([sail, fly, tail, sail + Vector2(16, 29),
+				sail + Vector2(0, 35), sail])
+		var color := Color("#26485a") if i == 0 else Color("#812f27")
+		draw_colored_polygon(cloth.slice(0, 5), color * shade)
+		draw_polyline(cloth, Color("#d7aa69") * shade, 1.6, true)
+		draw_texture_rect(DRILL, Rect2(sail + Vector2(4, 2), Vector2(25, 25)), false, shade)
+
+
+func _bellows(shade: Color) -> void:
+	# Two strokes of the hammer, then air into the coals during the pause.
+	var t := fposmod(_time, 4.8)
+	var pump := smoothstep(3.0, 3.8, t) * (1.0 - smoothstep(3.8, 4.55, t))
+	var mouth := Vector2(172, 136)
+	var heel := Vector2(207, 123 + 12 * pump)
+	var foot := Vector2(205, 149)
+	draw_line(mouth - Vector2(10, 0), mouth, IRON, 6, true)
+	draw_colored_polygon(PackedVector2Array([mouth, heel, foot]), Color("#893e29") * shade)
+	for i in 4:
+		var end := heel.lerp(foot, i / 3.0)
+		draw_line(mouth, end, Color("#422126") * shade, 2.4, true)
+	draw_line(mouth, heel + Vector2(6, 0), Color("#e0aa68") * shade, 3, true)
+	draw_line(mouth, foot, Color("#af7753") * shade, 3, true)
+	draw_circle(mouth, 3, IRON)
+	draw_texture_rect(GLOW, Rect2(123, 101, 62, 56), false, Color(EMBER, pump * 0.62))
