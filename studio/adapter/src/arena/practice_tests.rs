@@ -242,8 +242,16 @@ fn прогноз_должен_совпасть_с_контактами_отря
         .collect::<Vec<_>>();
     let data = practice(1);
     let rows = data.opening(&team).unwrap();
+    let mut view = json!(rows);
+    for row in view.as_array_mut().unwrap() {
+        let remaining = row.as_object_mut().unwrap().remove("remaining").unwrap();
+        assert_eq!(
+            remaining.as_array().unwrap().len(),
+            [2, 5, 1][row["room"].as_u64().unwrap() as usize - 1]
+        );
+    }
     assert_eq!(
-        json!(rows),
+        view,
         json!([
             {"room":1,"targets":2,"shield":0},
             {"room":2,"targets":0,"shield":0},

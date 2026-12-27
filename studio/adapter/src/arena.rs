@@ -47,6 +47,8 @@ pub use scenarios::{Opening, OpeningRisk, SCENARIO_RULES, Scenario};
 mod tactics;
 pub use tactics::TACTICS_RULES;
 use tactics::{Intent, Threat};
+mod volley;
+pub use volley::{Remaining, VolleyHit};
 mod timeline;
 use timeline::{Action, Clock, HERO, Move};
 
@@ -97,6 +99,7 @@ struct Foe {
 
 #[derive(Clone)]
 struct Snapshot {
+    volley: volley::Volley,
     heroes: Vec<Member>,
     targets: Vec<Foe>,
     result: Option<(bool, u64)>,
@@ -185,6 +188,7 @@ impl Arena {
             hero.selected = hero.priority(&targets).ok_or("Нет живых целей.")?;
         }
         let visible = Snapshot {
+            volley: Default::default(),
             heroes,
             targets,
             result: None,

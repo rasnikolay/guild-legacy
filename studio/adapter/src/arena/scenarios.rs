@@ -29,6 +29,8 @@ pub struct Scenario {
 pub struct Opening {
     pub room: u8,
     pub targets: usize,
+    #[serde(serialize_with = "volley::remaining")]
+    pub remaining: [Option<Remaining>; 5],
     pub shield: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub risk: Option<OpeningRisk>,
@@ -77,6 +79,7 @@ impl Scenario {
                 let mut row = Opening {
                     room,
                     targets: 0,
+                    remaining: [None; 5],
                     shield: 0,
                     risk: matches!(self.battle_id, CROSSFIRE | WATER | WORKSHOP)
                         .then(OpeningRisk::default),
@@ -90,6 +93,11 @@ impl Scenario {
                     };
                     let initial = target;
                     target.hit(volley);
+                    row.remaining[slot] = Some(Remaining {
+                        id: enemy.id,
+                        hp: target.hp,
+                        shield: target.shield,
+                    });
                     row.targets += usize::from(target.hp > 0);
                     row.shield += target.shield;
                     // В финале прямой удар уже готов в момент первого контакта

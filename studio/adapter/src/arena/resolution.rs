@@ -211,6 +211,7 @@ impl Combat {
                     .saturating_add(relay.map_or(0, |(_, d)| d));
                 let (hit, bonus) =
                     schools::strike(&mut foe.health, damage, action.skill, hero.build, finish);
+                self.state.volley.record(action, victim, hit);
                 hero.shield_bonus += bonus;
                 if self.tactical {
                     hero.facts.hp_dealt += hit.hp_loss;
