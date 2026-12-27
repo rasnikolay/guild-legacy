@@ -18,6 +18,7 @@ const STEP_TICKS := 20
 const PASSAGE_TICKS := 12 * STEP_TICKS
 const APPROACH_TICKS := 3 * STEP_TICKS
 
+@onready var _edge = $Frame/Edge
 @onready var _stage: Node2D = $Frame/Stage
 @onready var _previous = $Frame/Stage/PreviousDungeon
 @onready var _previous_details = $Frame/Stage/PreviousDungeon/Details
@@ -74,6 +75,7 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	_route_id = _route(view)
 	_dungeon.visible = _route_id == 0
 	_backdrop.visible = _route_id != 0
+	_edge.visible = _route_id == 1
 	for child in _actors.get_children():
 		_actors.remove_child(child)
 		child.queue_free()
@@ -144,8 +146,8 @@ func cross_at(steps: int) -> void:
 		return
 
 	var edge := mini(step, PASSAGE_TICKS - step)
-	_scenery(_tick + step, smoothstep(0.0, 30.0, edge))
 	_cross_room(step)
+	_scenery(_tick + step, smoothstep(0.0, 30.0, edge))
 	var approach := step - (PASSAGE_TICKS - APPROACH_TICKS)
 	for actor: Fighter in _targets.values():
 		var entry := actor.home - actor.facing * 210.0
@@ -191,6 +193,14 @@ func _clear_passage() -> void:
 
 func _scenery(tick: int, passage_opacity := 0.0) -> void:
 	var seconds := (_scenery_origin + tick) / 60.0
+	if _route_id == 1:
+		var travel := _stage.position.x / BOUNDS.size.x
+		var light := float(_room - 1) - smoothstep(0.1, 0.9, travel)
+		_edge.position.x = 8.0 * sin(TAU * travel)
+		_edge.modulate.a = 1.0 - 0.76 * passage_opacity
+		_edge.set_time(seconds, light, 0.42 + 0.22 * sin(seconds * 0.8))
+		for figure: Fighter in _actors.get_children():
+			figure.illuminate(light)
 	if _route_id != 0:
 		_backdrop.set_time(seconds, not _arrival.is_empty(), passage_opacity)
 		return

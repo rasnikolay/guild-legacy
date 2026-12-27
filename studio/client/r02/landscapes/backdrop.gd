@@ -4,7 +4,7 @@ const HIGH := preload("res://r02/landscapes/high.png")
 const GROVE := preload("res://r02/landscapes/grove.png")
 const LIGHT := preload("res://features/room_details/light.svg")
 const WIDTH := 1280.0
-const LEAVES := [Color("ffbf55"), Color("d39962"), Color("ef7130")]
+const LEAVES := [Color("ffbf55"), Color("ef914b"), Color("a3c6e8")]
 const SPORES := [Color("f9eda7"), Color("a8efe7"), Color("f6ff87")]
 
 var _paint := Sprite2D.new()

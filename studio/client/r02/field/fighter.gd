@@ -32,6 +32,9 @@ var _guard: float
 var _selected := false
 var _targeted := false
 var _charge := 0.0
+var _light := -1.0
+var _shadow := Vector2.ZERO
+var _grounded := 1.0
 var _pulse := 0.0
 
 
@@ -100,8 +103,22 @@ func warn(targeted: bool) -> void:
 		queue_redraw()
 
 
+func illuminate(light: float) -> void:
+	if _light == light:
+		return
+	_light = light
+	var evening := 1.0 - absf(light - 1.0)
+	var night := maxf(0.0, light - 1.0)
+	var tone := Color(0.96, 1.05, 1.12).lerp(Color(1.09, 0.89, 0.78), evening)
+	_model.modulate = tone.lerp(Color(0.77, 0.91, 1.19), night)
+	_shadow = Vector2(0.44 + 0.51 * evening - 0.94 * night, 0.25 + 0.13 * evening)
+	queue_redraw()
+
+
 func idle(tick: int) -> void:
 	if down:
+		var fall := clampf((tick - fall_tick) / FALL, 0.0, 1.0)
+		_grounded = 1.0 - smoothstep(0.45, 1.0, fall) if not _hero and not _armored else 0.42
 		_model.pose("fall", (tick - fall_tick) / FALL, facing)
 	else:
 		_model.pose("idle", fposmod(tick / (95.0 if _armored else 72.0) + home.x / 170.0 + home.y / 237.0, 1.0), facing)
@@ -186,7 +203,24 @@ func contains_point(point: Vector2) -> bool:
 	return (local + Vector2(0, 5)).length() <= _radius + 4.0
 
 
+func _draw_ground() -> void:
+	# Projection on the floor stays attached to the feet, even in a lunge.
+	var height := 117.0 if _hero else (_radius * 1.28 if _armored else _radius * 0.54)
+	var end := _shadow * height * _grounded
+	var radius := _radius * (0.72 if _hero else 0.89)
+	for i in 4:
+		var weight := (1.0 - i * 0.19) * _grounded
+		draw_set_transform(end * (0.33 + 0.04 * i), end.angle(), Vector2(1.0, 0.38))
+		draw_circle(Vector2.ZERO, (radius + end.length() * 0.36) * (1.0 - i * 0.11),
+				Color(0.035, 0.027, 0.06, 0.14 * weight))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.32))
+	draw_circle(Vector2.ZERO, radius, Color(0.035, 0.022, 0.04, 0.26 * _grounded))
+	draw_set_transform(Vector2.ZERO)
+
+
 func _draw() -> void:
+	if _light >= 0.0:
+		_draw_ground()
 	if down:
 		return
 	if _selected:

@@ -51,11 +51,10 @@ void fragment() {
 	float tone = room - 2.0 + smoothstep(-blend, blend, p.x);
 	float mist = 1.0 - abs(tone - 1.0);
 	float dusk = max(0.0, tone - 1.0);
-	vec3 tint = grove ? vec3(0.88, 1.06, 0.96) : vec3(1.07, 1.02, 0.92);
-	tint = mix(tint, grove ? vec3(0.73, 0.94, 1.12) : vec3(0.84, 0.94, 1.07), mist);
-	tint = mix(tint, grove ? vec3(0.69, 0.79, 0.96) : vec3(1.11, 0.84, 0.73), dusk);
-	vec3 beam_color = grove ? mix(vec3(0.79, 1.0, 0.62), vec3(0.36, 0.92, 0.92), dusk)
-			: mix(vec3(1.0, 0.78, 0.44), vec3(1.0, 0.50, 0.24), dusk);
+	vec3 tint = vec3(0.88, 1.06, 0.96);
+	tint = mix(tint, vec3(0.73, 0.94, 1.12), mist);
+	tint = mix(tint, vec3(0.69, 0.79, 0.96), dusk);
+	vec3 beam_color = mix(vec3(0.79, 1.0, 0.62), vec3(0.36, 0.92, 0.92), dusk);
 	beam_color = mix(beam_color, vec3(0.61, 0.83, 1.0), mist);
 
 	float world_x = p.x + (room - 1.0) * 1280.0;
@@ -71,6 +70,20 @@ void fragment() {
 	float shafts = bell(ray / 74.0) + 0.53 * bell((ray + 107.0) / 21.0)
 			+ 0.31 * bell((ray - 94.0) / 14.0);
 	float sun = shafts * (0.07 + 0.13 * cloud) * (1.0 - smoothstep(120.0, 540.0, p.y));
+	// Only the high route passes from sun through amber light to moonlight.
+	if (!grove) {
+		tint = mix(vec3(1.03, 1.04, 0.97), vec3(1.13, 0.86, 0.70), mist);
+		tint = mix(tint, vec3(0.48, 0.63, 0.89), dusk);
+		beam_color = mix(vec3(1.0, 0.83, 0.52), vec3(1.0, 0.56, 0.25), mist);
+		beam_color = mix(beam_color, vec3(0.5, 0.81, 1.0), dusk);
+		// Darken detail under the silhouettes without moving the stone pattern.
+		float floor_mask = bell((p.y - 394.0) / 181.0) * (1.0 - side);
+		float value = dot(paint, vec3(0.2126, 0.7152, 0.0722));
+		paint = mix(paint, vec3(0.21, 0.21, 0.24) + 0.30 * value, floor_mask * 0.34);
+		vec2 bowl = vec2(fract(p.x / 1280.0) * 1280.0 - 1150.0, p.y - 264.0);
+		float glow = bell(length(bowl / vec2(133.0, 122.0))) * (1.0 - passage);
+		paint += vec3(1.0, 0.42, 0.09) * glow * (0.12 + 0.21 * dusk + 0.02 * sin(7.7 * seconds));
+	}
 	vec3 rgb = paint * tint * (1.0 - side * 0.12 * dusk);
 	rgb += beam_color * (sun * side + fog + join * path * (0.04 + cloud * 0.07));
 	COLOR = vec4(rgb, 1.0);

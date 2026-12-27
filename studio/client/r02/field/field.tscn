@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://features/passage/passage.gd" id="6_passage"]
 [ext_resource type="Script" path="res://r02/landscapes/backdrop.gd" id="7_backdrop"]
 
+[ext_resource type="PackedScene" path="res://r02/field/edge/edge.tscn" id="8_edge"]
+
 [node name="Field" type="Node2D"]
 script = ExtResource("1_field")
 
@@ -43,3 +45,7 @@ script = ExtResource("7_backdrop")
 y_sort_enabled = true
 
 [node name="Contacts" type="Node2D" parent="Frame/Stage"]
+
+[node name="Edge" parent="Frame" instance=ExtResource("8_edge")]
+visible = false
+position = Vector2(0, -80)
