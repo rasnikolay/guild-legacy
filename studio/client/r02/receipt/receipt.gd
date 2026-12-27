@@ -34,6 +34,9 @@ var _reveal: Tween
 
 
 func _ready() -> void:
+	%Amounts.get_node("gold/Icon").texture = Art.material("gold")
+	%Amounts.get_node("metal/Icon").texture = Art.material("metal")
+	%Amounts.get_node("experience/Icon").texture = Art.material("xp")
 	_icon.draw.connect(_draw_icon)
 	_back.pressed.connect(_request.bind(close_requested))
 	_retry.pressed.connect(_request.bind(retry_requested))

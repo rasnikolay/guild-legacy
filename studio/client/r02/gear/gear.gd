@@ -74,6 +74,7 @@ func _ready() -> void:
 	_trial = _action("Испытать", Board.TRIAL_BOX, _request.bind(&"trial"))
 	_trial.tooltip_text = "Сравнить с надетым в тренировочном зале"
 	_pin = _action("Закрепить", Rect2(604, 632, 184, 56), _request.bind(&"pin"))
+	_pin.add_theme_constant_override(&"icon_max_width", 20)
 	_forge = _action("В кузницу", Rect2(804, 632, 184, 56), _request.bind(&"forge"))
 	_equip = _action("Надеть", Rect2(1004, 632, 244, 56), _request.bind(&"change"), true)
 	_more = _action("Подробнее", Rect2(1072, 106, 156, 40), _toggle_details)
@@ -346,6 +347,7 @@ func _controls() -> void:
 	_pin.disabled = blocked or not item.get("can_pin", false)
 	_forge.disabled = blocked or not item.get("can_forge", false)
 	_pin.tooltip_text = item.get("busy_reason", "")
+	_pin.icon = Art.material("pin") if _pin.tooltip_text.is_empty() else Art.material("guard")
 	_forge.tooltip_text = _pin.tooltip_text
 	_more.disabled = busy or item.is_empty() or not _compact
 	_prev.visible = _total() > _items().size()

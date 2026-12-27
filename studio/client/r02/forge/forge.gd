@@ -4,12 +4,14 @@ signal close_requested
 signal pick_requested()
 signal confirm_requested(token: String)
 
+const Art := preload("res://r02/gear/art.gd")
 const Details := preload("res://r02/forge/details.gd")
 const SHARPEN := "sharpen"
 const SALVAGE := "salvage"
 
 enum State { BROWSE, REVIEW, WAITING, CLOSING }
 
+@onready var _canvas: TextureRect = $Item/Scroll/Body/Art
 @onready var _sharpen: Button = $Sharpen
 @onready var _salvage: Button = $Salvage
 @onready var _back: Button = $Back
@@ -33,6 +35,11 @@ var _effect: Tween
 
 
 func _ready() -> void:
+	_canvas.draw.connect(_draw_item)
+	_sharpen.icon = Art.material("sharpen")
+	_salvage.icon = Art.material("salvage")
+	for button: Button in [_sharpen, _salvage]:
+		button.add_theme_constant_override(&"icon_max_width", 22)
 	$Pick.pressed.connect(pick_requested.emit)
 	for button: Button in [$Pick, _back, _review, _confirm, _sharpen, _salvage]:
 		_style_button(button, button == _review or button == _confirm)
@@ -103,7 +110,13 @@ func _select(mode: String) -> void:
 	_focus(_salvage if _mode == SALVAGE else _sharpen)
 
 
+func _draw_item() -> void:
+	if _view.has("slot") and int(_view.slot) in range(4):
+		Art.new(_canvas).icon(_canvas.size * 0.5, int(_view.slot), _view, 40.0)
+
+
 func _render(error := "", result := "") -> void:
+	_canvas.queue_redraw()
 	_offer = _view[_mode] if _view.get(_mode) is Dictionary else {}
 	if not _valid_offer():
 		_offer = {}

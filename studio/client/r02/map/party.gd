@@ -211,7 +211,7 @@ func _render() -> void:
 		tab.text = "       %s  ·  %s" % [hero.name, where]
 		tab.tooltip_text = tab.text
 		tab.set_pressed_no_signal(_chosen == hero.id)
-		_badges[i].present([hero.id], _ids)
+		_badges[i].present_portrait(hero.id, _ids)
 	for i in _places.size():
 		var button := _places[i]
 		var id: String = slots[i] if slots.size() == 5 else ""
