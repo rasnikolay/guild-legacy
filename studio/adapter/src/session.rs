@@ -263,6 +263,11 @@ impl Session {
                 green,
                 blue,
             } => self.sort_preview(automatic, gray, green, blue),
+            SortReturn { id }
+                if self.page == Page::Receipt && !views::can_return(&self.state, &id) =>
+            {
+                Err(STALE.into())
+            }
             SortReturn { id } => self.sort_return(id),
             SortConfirm { key } => self.sort_confirm(key),
             SalvagePreview { ids } => self.salvage_preview(ids),
@@ -277,6 +282,13 @@ impl Session {
                     Page::Forge | Page::Trial => self.gear_focus,
                     _ => None,
                 };
+                if let Some(id) = focus
+                    && views::foreign_owner(&self.state, id, self.selected_hero)
+                {
+                    let mut reply = self.bag()?;
+                    reply["view"]["focus_id"] = id.get().to_string().into();
+                    return Ok(reply);
+                }
                 self.stock(focus, "")
             }
             StockPage { slot, index } if self.page == Page::Gear && slot < 4 => {

@@ -26,10 +26,16 @@ pub fn view(s: &State, prefix: &str) -> Value {
     }
 
     // Переносим готовые строки в ответ без повторной сериализации всего склада.
+    let busy = s
+        .run()
+        .is_some_and(|run| run.formation.participants().any(|id| id == FOUNDER));
     let slots = SLOTS.map(|slot| {
         let mut group = json!({"worn": {}});
         if let Some(item) = equipped.get(slot) {
             group["worn"] = card(item, &current, prefix, false, forge);
+            if busy {
+                lock_card(&mut group["worn"]);
+            }
         }
         group["items"] = Value::Array(std::mem::take(&mut storage[slot as usize]));
         group
@@ -57,6 +63,13 @@ pub(crate) fn color(quality: Quality) -> &'static str {
         Quality::Green => "#9ce3b9",
         Quality::Blue => "#96caff",
     }
+}
+
+pub(crate) fn lock_card(row: &mut Value) {
+    for field in ["can_pin", "can_forge", "can_unequip"] {
+        row[field] = false.into();
+    }
+    row["busy_reason"] = "Вещь используется в походе.".into();
 }
 
 pub(crate) fn card(item: &Item, current: &Stats, prefix: &str, stored: bool, forge: bool) -> Value {
@@ -126,6 +139,7 @@ pub(crate) fn card(item: &Item, current: &Stats, prefix: &str, stored: bool, for
         "condition": condition,
         "note": note,
         "pinned": item.pinned(),
+        "busy_reason":"",
         "can_pin": true,
         "can_forge": forge,
         "can_equip": stored && change.is_some(),

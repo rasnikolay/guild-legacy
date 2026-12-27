@@ -15,6 +15,12 @@ pub(super) fn home(s: &State) -> Value {
         return Value::Null;
     };
     let current = stats(worn, &s.progress);
+    let selection = s
+        .loadouts
+        .iter()
+        .find(|pair| pair.owner() == FOUNDER)
+        .map(|pair| pair.selection())
+        .unwrap_or_default();
     let account = s.treasury.balance();
     let Ok(locks) = s.locks() else {
         return Value::Null;
@@ -27,7 +33,7 @@ pub(super) fn home(s: &State) -> Value {
         "guild":s.guild, "founder":s.founder, "revision":s.revision.to_string(),
         "level":s.progress.level().to_string(), "wins":s.treasury.wins().to_string(),
         "gold":account.gold.to_string(), "metal":account.metal.to_string(),
-        "attack":current.attack().to_string(),"health":current.start_hp(30).to_string(),
+        "attack":current.attack().to_string(),"health":current.start_hp(30).saturating_add(selection.health_bonus()).to_string(),
         "room":s.active.map_or(0, |p| p.encounter), "last":s.last.is_some(),
         "route_id":s.trails.current,
         "weapon":gear::item_title(blade), "forge":s.treasury.progress().forge_unlocked(),
@@ -82,6 +88,25 @@ pub(super) fn last_item(s: &State) -> Option<ItemId> {
         .map(|item| item.id)
 }
 
+fn owner(s: &State, id: ItemId) -> Option<guild_systems::ids::HeroId> {
+    match s.inventory.location(id)? {
+        guild_systems::inventory::Location::Equipped(hero, _) => Some(hero),
+        guild_systems::inventory::Location::Storage => None,
+    }
+}
+pub(super) fn foreign_owner(s: &State, id: ItemId, selected: guild_systems::ids::HeroId) -> bool {
+    owner(s, id).is_some_and(|hero| hero != selected)
+}
+
+pub(super) fn can_return(s: &State, id: &str) -> bool {
+    s.last.and_then(|end| end.reward).is_some_and(|issued| {
+        issued.id.get().to_string() == id
+            && s.sort_history
+                .offer(guild_systems::sorting::automatic::stock(s), issued.id)
+                .is_ok()
+    })
+}
+
 pub(super) fn receipt(s: &State) -> Result<Value, String> {
     let end = s.last.ok_or("Вылазок ещё не было.")?;
     // Число шагов хранится точно, на экран выводим секунды с десятыми.
@@ -90,6 +115,7 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         "won":end.reward.is_some(),"has_find":last_item(s).is_some(),"room":end.encounter,"steps":end.steps.to_string(),
         "seconds":format!("{},{} с",deci/10,deci%10),
         "title":"","quality":"","description":"","experience":"","gold":"","metal":"",
+        "find_owner_id":"","find_id":"","auto_metal":"","auto_reason":"","auto_available":false,
         "fame":"","message":"Выберите другое снаряжение и повторите вылазку."
     });
     let key = s
@@ -135,6 +161,28 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         }
         return Ok(result);
     };
+    let id = issue.id.get().to_string();
+    result["find_id"] = id.clone().into();
+    result["find_owner_id"] = owner(s, issue.id)
+        .map(|hero| hero.get().to_string())
+        .unwrap_or_default()
+        .into();
+    let history = s.sort_history.snapshot();
+    if let Some(entry) = history
+        .entries
+        .iter()
+        .find(|e| e.receipt.item.issued() == issue && !e.returned)
+    {
+        let available = can_return(s, &id);
+        result["auto_metal"] = entry.receipt.metal.get().to_string().into();
+        result["auto_available"] = available.into();
+        result["auto_reason"] = if available {
+            "Вернуть вещь можно до отправления в следующий поход."
+        } else {
+            "Не хватает металла. Возврат доступен до отправления в следующий поход."
+        }
+        .into();
+    }
     let original = Item::restore(issue, 0, false).map_err(|_| "Не удалось прочитать награду.")?;
     let plural = matches!(original.slot(), Slot::Gloves | Slot::Boots);
     let quality = match (issue.spec.quality, plural) {
@@ -316,5 +364,98 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(receipt(&next).unwrap()["battle"], Value::Null);
+    }
+
+    fn apply(s: &State, c: Command) -> State {
+        s.apply(s.revision, c).unwrap().unwrap()
+    }
+    fn won(mut s: State) -> State {
+        for _ in 0..3 {
+            s = apply(
+                &s,
+                Command::Finish {
+                    point: s.active.unwrap(),
+                    won: true,
+                    steps: 50,
+                },
+            );
+        }
+        decode(&encode(&s).unwrap()).unwrap()
+    }
+    #[test]
+    fn итог_должен_показать_сумму_и_срок_только_до_возврата() {
+        use guild_systems::sorting::{Rule, automatic::Change};
+        let mut s = start();
+        s.sort_rules.automatic = true;
+        s.sort_rules.green = Rule::Salvage;
+        let s = won(s);
+        let view = receipt(&s).unwrap();
+        assert_eq!(view["auto_metal"], "1");
+        assert_eq!(view["auto_available"], true);
+        assert!(
+            view["auto_reason"]
+                .as_str()
+                .unwrap()
+                .contains("до отправления")
+        );
+        let id = s.last.unwrap().reward.unwrap().id;
+        assert_eq!(view["find_id"], id.get().to_string());
+        let change = Change::restore(&s, &s.sort_history, id).unwrap();
+        let returned = apply(&s, Command::Sorting(Box::new(change)));
+        let copy = decode(&encode(&returned).unwrap()).unwrap();
+        assert_eq!(receipt(&copy).unwrap()["auto_available"], false);
+        assert_eq!(last_item(&copy), Some(id));
+        assert_eq!(
+            receipt(&apply(&s, Command::Begin)).unwrap()["auto_metal"],
+            ""
+        );
+    }
+    #[test]
+    fn повторный_итог_должен_называть_текущего_владельца() {
+        use guild_systems::{
+            ids::HeroId,
+            roster::company::{Change, Exchange},
+        };
+        let other = HeroId::new(2).unwrap();
+        let s = apply(&won(start()), Command::Company(Change::Join(other)));
+        let id = last_item(&s).unwrap();
+        let s = apply(&s, Command::Equip(id));
+        let exchange = Exchange::new(
+            &s.roster().unwrap(),
+            &s.inventory,
+            &s.locks().unwrap(),
+            s.revision,
+            other,
+            id,
+        )
+        .unwrap();
+        let changed = apply(&s, Command::Company(Change::Exchange(exchange)));
+        let saved = decode(&encode(&changed).unwrap()).unwrap();
+        assert_eq!(receipt(&saved).unwrap()["find_owner_id"], "2");
+        assert!(foreign_owner(&saved, id, FOUNDER));
+        assert!(!foreign_owner(&saved, id, other));
+    }
+    #[test]
+    fn здоровье_двора_должно_учитывать_стойкость() {
+        use guild_systems::skills::{Passive, Selection};
+        let mut s = won(start());
+        s.skills.training = true;
+        s.loadouts[0].set_selection(Selection {
+            passive: Some(Passive::Vigor),
+            ..Default::default()
+        });
+        assert_eq!(home(&s)["health"], "35");
+    }
+    #[test]
+    fn занятая_вещь_должна_объяснить_недоступность_действий() {
+        let s = apply(
+            &won(start()),
+            Command::SendParty(0, [Some(FOUNDER), None, None, None, None]),
+        );
+        let view = gear::view(&s, "p");
+        let row = &view["slots"][0]["worn"];
+        assert_eq!(row["can_pin"], false);
+        assert_eq!(row["can_forge"], false);
+        assert!(!row["busy_reason"].as_str().unwrap().is_empty());
     }
 }
