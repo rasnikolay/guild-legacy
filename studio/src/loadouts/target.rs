@@ -61,6 +61,7 @@ impl Target {
     pub fn check(&self, state: &State, d: Departure) -> Result<(), &'static str> {
         if self.found.is_some()
             || self.key != d.key
+            || (d.key.route == 6 && !state.skills.training)
             || d.goal != Some(self.spec)
             || state.trails.completed(d.key.route, d.key.difficulty) != Some(d.completed)
             || !state.trails.unlocked(d.key.route, d.key.difficulty)

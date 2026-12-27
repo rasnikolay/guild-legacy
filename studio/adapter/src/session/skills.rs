@@ -151,13 +151,12 @@ impl Session {
             };
             let cost = plan.cost();
             let missing = plan.missing();
-            let source_pair = atlas_data::source_from(
+            let source_pair = atlas_data::source_with_training(
                 &state.trails.history.wins,
                 missing,
                 state.training_busy(),
-                atlas_data::VARIANTS
-                    .into_iter()
-                    .filter(|v| CURRENT.latest(v.route, v.difficulty).is_some()),
+                atlas_data::variants().filter(|v| CURRENT.latest(v.route, v.difficulty).is_some()),
+                state.skills.training,
             );
             let source = match action {
                 Action::Training

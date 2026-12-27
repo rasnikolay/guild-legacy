@@ -126,12 +126,13 @@ pub fn gate(state: &State, departure: Departure) -> Result<(), String> {
     departure.pool()?;
     let key = departure.key;
     let variant = atlas_data::get(key.route, key.difficulty).ok_or(BAD)?;
-    let offer = Offer::new(
+    let offer = Offer::with_training(
         "repeat",
         &state.trails.history.wins,
         variant,
         state.skills.guild_drill,
         state.training_busy(),
+        state.skills.training,
     )?;
     if !offer.repeat_reason.is_empty() {
         return Err(offer.repeat_reason.into());

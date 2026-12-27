@@ -2,7 +2,7 @@
 //! обычный ключ добычи новой страницы. При замене нужен отдельный ключ итога.
 use guild_systems::{
     campaign::{Command, State},
-    drops::atlas_data::{self, Offer, VARIANTS, Variant},
+    drops::atlas_data::{self, Offer, Variant},
     forge::{self, Action, Change},
     ids::{HeroId, ItemId},
     inventory::{Item, Location, Quality},
@@ -18,12 +18,13 @@ use serde_json::{Value, json};
 
 const STALE: &str = "Обновите выбор цели набора.";
 fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, &'static str> {
-    Offer::new(
+    Offer::with_training(
         prefix,
         &s.trails.history.wins,
         v,
         s.skills.guild_drill,
         s.training_busy(),
+        s.skills.training,
     )
 }
 fn number(id: Option<ItemId>) -> String {
@@ -78,7 +79,13 @@ fn sharpen(s: &State, id: Option<ItemId>) -> Option<Value> {
         gold: cost.gold.saturating_sub(balance.gold),
         metal: cost.metal.saturating_sub(balance.metal),
     };
-    let source = atlas_data::source(&s.trails.history.wins, missing, s.training_busy());
+    let source = atlas_data::source_with_training(
+        &s.trails.history.wins,
+        missing,
+        s.training_busy(),
+        atlas_data::variants(),
+        s.skills.training,
+    );
     Some(
         json!({"id":id.get().to_string(),"gold":cost.gold,"metal":cost.metal,
         "missing_gold":missing.gold,"missing_metal":missing.metal,
@@ -184,7 +191,7 @@ pub fn choices(s: &State, prefix: &str, hero: HeroId, preset: Preset) -> Vec<Val
         return vec![];
     };
     let mut rows = Vec::new();
-    for variant in VARIANTS {
+    for variant in atlas_data::variants() {
         let Ok(o) = offer(s, prefix, variant) else {
             continue;
         };
@@ -232,7 +239,7 @@ pub fn select(
     key: &str,
     stop: bool,
 ) -> Result<Target, String> {
-    for v in VARIANTS {
+    for v in atlas_data::variants() {
         let o = offer(s, prefix, v)?;
         for row in &o.loot {
             if row.goal_key.is_empty() {
@@ -340,7 +347,7 @@ mod tests {
         assert!(select(&s, "next", FOUNDER, key, false).is_err());
         let t = select(&s, "progress", FOUNDER, key, true).unwrap();
         let view = map(&s, "map", &t);
-        let d = offer(&s, "map", VARIANTS[0])
+        let d = offer(&s, "map", atlas_data::VARIANTS[0])
             .unwrap()
             .select(view["goal_key"].as_str().unwrap())
             .unwrap();
@@ -348,6 +355,30 @@ mod tests {
         assert_eq!(view["preset"], 1);
         assert_eq!(view["stop"], true);
         assert_ne!(view["before"], view["after"]);
+    }
+
+    #[test]
+    fn цель_испытания_должна_требовать_тренировку_и_подключённый_маршрут() {
+        let mut s = state();
+        let v = atlas_data::PRACTICE[0];
+        let locked = offer(&s, "page", v).unwrap();
+        assert!(locked.loot.is_empty());
+        s.skills.training = true;
+        let visible = offer(&s, "page", v).unwrap();
+        let key = token(FOUNDER, Preset::Second, &visible.loot[0].goal_key);
+        assert_eq!(visible.loot[0].percent, 70);
+        assert_eq!(miss_three(&visible, 70), Some(2.7));
+        let selected = select(&s, "page", FOUNDER, &key, true);
+        assert_eq!(selected.is_ok(), atlas_data::PRACTICE_ENABLED);
+        if let Ok(target) = selected {
+            assert_eq!(target.spec, visible.loot[0].spec);
+            assert_eq!(
+                map(&s, "page", &target)["goal_key"],
+                visible.loot[0].goal_key
+            );
+            s.skills.training = false;
+            assert_eq!(map(&s, "page", &target)["goal_key"], "");
+        }
     }
 
     #[test]
