@@ -2,7 +2,7 @@
 use super::{Page, STALE, Session, views};
 use crate::gear;
 use guild_systems::{
-    campaign::{Command, FOUNDER},
+    campaign::Command,
     forge::ForgeError,
     ids::ItemId,
     inventory::InventoryError,
@@ -97,10 +97,16 @@ impl Session {
     ) -> Result<Value, String> {
         self.open_page(Page::Bag)?;
         let state = &self.state;
-        let current = stats(
-            state.inventory.equipped(FOUNDER).ok_or(STALE)?,
-            &state.progress,
-        );
+        let roster = state.roster()?;
+        let locks = state.locks()?;
+        let assigned = !state.trails.company.runs.is_empty();
+        let stats_for = |hero| {
+            Ok::<_, String>(stats(
+                state.inventory.equipped(hero).ok_or(STALE)?,
+                &roster.hero(hero).map_err(|_| STALE)?.progress,
+            ))
+        };
+        let current = stats_for(self.selected_hero)?;
         let owners: BTreeMap<_, _> = state
             .inventory
             .heroes()
@@ -112,13 +118,34 @@ impl Session {
         for (item, price) in prices(state) {
             let id = item.id();
             self.visible_items.insert(id);
-            let owner = owners.get(&id);
-            let mut row = gear::card(item, &current, &self.prefix, owner.is_none(), forge);
+            let owner = owners.get(&id).copied();
+            let worn = owner.map(stats_for).transpose()?;
+            let mut row = gear::card(
+                item,
+                worn.as_ref().unwrap_or(&current),
+                &self.prefix,
+                owner.is_none(),
+                forge,
+            );
             row["owner"] = match owner {
                 None => "".into(),
-                Some(&FOUNDER) => state.founder.clone().into(),
-                Some(hero) => format!("Герой №{}", hero.get()).into(),
+                Some(hero) => roster.hero(hero).map_err(|_| STALE)?.name.clone().into(),
             };
+            row["owner_id"] = owner
+                .map(|h| h.get().to_string())
+                .unwrap_or_default()
+                .into();
+            if owner.is_some_and(|h| h != self.selected_hero) {
+                row["can_unequip"] = false.into();
+            }
+            if assigned && locks.busy().heroes.contains(&self.selected_hero) {
+                row["can_equip"] = false.into();
+            }
+            if assigned && owner.is_some() && locks.busy().items.contains(&id) {
+                for key in ["can_pin", "can_forge", "can_unequip"] {
+                    row[key] = false.into();
+                }
+            }
             row["slot"] = (item.slot() as usize).into();
             row["new"] = (latest == Some(id)).into();
             row["reason"] = guild_systems::loadouts::protected_by(&state.loadouts, id)

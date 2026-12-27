@@ -2,7 +2,7 @@
 use crate::gear::card;
 use guild_systems::{
     campaign::{FOUNDER, State},
-    ids::ItemId,
+    ids::{HeroId, ItemId},
     inventory::{Item, Slot},
     stats::stats,
 };
@@ -25,13 +25,23 @@ pub fn view(
     focus: Option<ItemId>,
     window: Option<(usize, usize)>,
 ) -> Result<Value, String> {
+    view_for(s, FOUNDER, prefix, focus, window)
+}
+
+pub fn view_for(
+    s: &State,
+    hero: HeroId,
+    prefix: &str,
+    focus: Option<ItemId>,
+    window: Option<(usize, usize)>,
+) -> Result<Value, String> {
+    let roster = s.roster()?;
+    let person = roster.hero(hero).map_err(|_| "Герой недоступен.")?;
+    let busy = !s.trails.company.runs.is_empty() && s.locks()?.busy().heroes.contains(&hero);
     if window.is_some_and(|(slot, _)| slot >= SLOTS.len()) {
         return Err("Неизвестное место снаряжения.".into());
     }
-    let equipped = s
-        .inventory
-        .equipped(FOUNDER)
-        .ok_or("Снаряжение недоступно.")?;
+    let equipped = s.inventory.equipped(hero).ok_or("Снаряжение недоступно.")?;
     let mut seeking = focus.filter(|id| !equipped.items().any(|item| item.id() == *id));
     let mut target = window.filter(|_| focus.is_none());
     let mut rows: [Rows<'_>; SLOTS.len()] = Default::default();
@@ -63,8 +73,20 @@ pub fn view(
         return Err("Вещь не найдена.".into());
     }
 
-    let current = stats(equipped, &s.progress);
+    let current = stats(equipped, &person.progress);
     let forge = s.treasury.progress().forge_unlocked();
+    let row = |item: &Item, stored| {
+        let mut row = card(item, &current, prefix, stored, forge);
+        if busy {
+            row["can_equip"] = false.into();
+            row["can_unequip"] = false.into();
+            if !stored {
+                row["can_pin"] = false.into();
+                row["can_forge"] = false.into();
+            }
+        }
+        row
+    };
     let slots = SLOTS.map(|slot| {
         let group = &rows[slot as usize];
         let (start, items) =
@@ -75,14 +97,9 @@ pub fn view(
             };
         let mut data = json!({"worn": {}, "start": start, "total": group.total});
         if let Some(item) = equipped.get(slot) {
-            data["worn"] = card(item, &current, prefix, false, forge);
+            data["worn"] = row(item, false);
         }
-        data["items"] = Value::Array(
-            items
-                .iter()
-                .map(|item| card(item, &current, prefix, true, forge))
-                .collect(),
-        );
+        data["items"] = Value::Array(items.iter().map(|item| row(item, true)).collect());
         data
     });
     let mut result = json!({});

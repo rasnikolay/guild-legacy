@@ -17,7 +17,7 @@
 use guild_systems::{
     campaign::{FOUNDER, State},
     growth::PersonalProgress,
-    ids::ItemId,
+    ids::{HeroId, ItemId},
     inventory::{Inventory, InventoryError, Item, ItemDef, ItemSpec, Property, Quality},
     stats::{self, Change, Comparison, Stats, Target},
 };
@@ -39,6 +39,12 @@ const GUARDED: Target = Target {
 const MISMATCH: &str = "Прогноз не совпал с результатом тренировки.";
 
 pub fn view(s: &State, candidate: Option<ItemId>) -> Result<Value, String> {
+    view_for(s, FOUNDER, candidate)
+}
+
+pub fn view_for(s: &State, hero: HeroId, candidate: Option<ItemId>) -> Result<Value, String> {
+    let roster = s.roster()?;
+    let person = roster.hero(hero).map_err(|_| "Герой недоступен.")?;
     let (mode, before_label, after_label, comparison) = match candidate {
         None => (
             "control",
@@ -50,7 +56,7 @@ pub fn view(s: &State, candidate: Option<ItemId>) -> Result<Value, String> {
             "candidate",
             "Надето",
             "После замены",
-            replacement(&s.inventory, &s.progress, id)
+            replacement(&s.inventory, hero, &person.progress, id)
                 .map_err(|_| "Для сравнения выберите вещь со склада.")?,
         ),
     };
@@ -126,11 +132,12 @@ fn label(item: &Item) -> String {
 
 fn replacement(
     inventory: &Inventory,
+    hero: HeroId,
     progress: &PersonalProgress,
     id: ItemId,
 ) -> Result<Comparison, InventoryError> {
     let equipped = inventory
-        .equipped(FOUNDER)
+        .equipped(hero)
         .ok_or(InventoryError::UnknownHero)?;
     let item = inventory
         .storage()
@@ -152,7 +159,7 @@ fn control() -> Result<Comparison, InventoryError> {
     let first = inventory.issue(blade(Quality::Green, Property::Group(3)))?;
     inventory.equip(FOUNDER, first.id)?;
     let other = inventory.issue(blade(Quality::Blue, Property::Shield(4)))?;
-    replacement(&inventory, &PersonalProgress::default(), other.id)
+    replacement(&inventory, FOUNDER, &PersonalProgress::default(), other.id)
 }
 
 #[derive(Serialize)]
@@ -241,7 +248,7 @@ mod tests {
             campaign: NonZeroU128::MIN,
             story: String::new(),
             guild: String::new(),
-            founder: String::new(),
+            founder: "А".into(),
             revision: 1,
             treasury: Default::default(),
             progress: Default::default(),

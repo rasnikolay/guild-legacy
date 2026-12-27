@@ -2,11 +2,18 @@
 use guild_systems::{
     campaign::State,
     growth::{ChoiceChange, ChoiceContext, PersonalChoice},
+    ids::HeroId,
     treasury::GuildProgress,
 };
 use serde_json::{Value, json};
 
 pub fn view(s: &State, prefix: &str) -> Value {
+    view_for(s, guild_systems::campaign::FOUNDER, prefix).unwrap_or(Value::Null)
+}
+
+pub fn view_for(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
+    let roster = s.roster()?;
+    let person = roster.hero(hero).map_err(|_| "Герой недоступен.")?;
     let guild = s.treasury.progress();
     let fame = match guild {
         GuildProgress::Founded => "0",
@@ -18,11 +25,7 @@ pub fn view(s: &State, prefix: &str) -> Value {
         &[]
     };
 
-    let busy = s.run().is_some_and(|run| {
-        run.formation
-            .participants()
-            .any(|id| id == guild_systems::campaign::FOUNDER)
-    });
+    let busy = !s.trails.company.runs.is_empty() && s.locks()?.busy().heroes.contains(&hero);
     // Прежняя одиночная попытка разрешает подготовку после Esc.
     let context = if s.active.is_some() {
         ChoiceContext::HomeAfterEsc
@@ -36,7 +39,7 @@ pub fn view(s: &State, prefix: &str) -> Value {
         (PersonalChoice::Health, "health"),
     ] {
         // Сравниваем независимые копии, включая уже действующий вариант.
-        let mut preview = s.progress;
+        let mut preview = person.progress;
         let Ok(change) = preview.choose(context, choice) else {
             continue;
         };
@@ -57,7 +60,7 @@ pub fn view(s: &State, prefix: &str) -> Value {
         }));
     }
     let hint = if busy {
-        "Основатель в походе. Изменить бонус можно после возвращения."
+        "Герой в походе. Изменить бонус можно после возвращения."
     } else if options.is_empty() {
         "Бонус можно выбрать дома с 5-го уровня героя."
     } else if current.is_empty() {
@@ -67,18 +70,18 @@ pub fn view(s: &State, prefix: &str) -> Value {
     };
 
     // Числа из JSON в Godot могут потерять точность на большом опыте.
-    json!({
-        "hero_name": s.founder,
+    Ok(json!({
+        "hero_name": person.name,
         "guild_name": s.guild,
-        "hero_level": s.progress.level().to_string(),
-        "experience": s.progress.total_experience().to_string(),
+        "hero_level": person.progress.level().to_string(),
+        "experience": person.progress.total_experience().to_string(),
         "guild_level": guild.level().to_string(),
         "fame": fame,
         "unlocks": unlocks,
         "hint": hint,
         "current": current,
         "options": options,
-    })
+    }))
 }
 
 #[cfg(test)]

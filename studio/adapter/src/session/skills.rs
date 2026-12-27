@@ -1,9 +1,10 @@
 //! Условия и цены повторно проверяются в кампании. Клиент возвращает только ключ.
 use super::{Page, STALE, Session};
 use guild_systems::{
-    campaign::{Command, FOUNDER, State},
+    campaign::{Command, State},
     drops::atlas_data,
     grants::CURRENT,
+    ids::HeroId,
     loadouts::skills::{Action, Branch, Passive, Plan, Secondary, Selection},
     stats::stats,
     treasury::FIRST_WIN_METAL,
@@ -25,12 +26,15 @@ const ACTIONS: [(&str, &str, Action); 8] = [
     ("defense", "Оборона", Action::Branch(Branch::Defense)),
 ];
 
-fn details(state: &State, action: Action, after: Selection) -> Result<(String, String), String> {
-    let stats = stats(
-        state.inventory.equipped(FOUNDER).ok_or(STALE)?,
-        &state.progress,
-    );
-    let mastery = state.skills.record(FOUNDER).mastery;
+fn details(
+    state: &State,
+    hero: HeroId,
+    action: Action,
+    after: Selection,
+) -> Result<(String, String), String> {
+    let progress = state.roster()?.hero(hero).map_err(|_| STALE)?.progress;
+    let stats = stats(state.inventory.equipped(hero).ok_or(STALE)?, &progress);
+    let mastery = state.skills.record(hero).mastery;
     let (group, second) = after.sweep_damage(&stats);
     let block = if after.branch == Some(Branch::Defense) {
         "два следующих удара"
@@ -41,7 +45,7 @@ fn details(state: &State, action: Action, after: Selection) -> Result<(String, S
     let branch = |name: &str, index: usize| {
         format!(
             "Учения гильдии, уровень {}/5, владение «{name}» {}/12.",
-            state.progress.level(),
+            progress.level(),
             mastery[index]
         )
     };
@@ -64,14 +68,17 @@ impl Session {
         let current = state
             .loadouts
             .iter()
-            .find(|pair| pair.owner() == FOUNDER)
+            .find(|pair| pair.owner() == self.selected_hero)
             .ok_or(STALE)?
             .selection();
-        let [basic, power, sweep, brace] = book.record(FOUNDER).mastery.map(|n| n.to_string());
+        let [basic, power, sweep, brace] = book
+            .record(self.selected_hero)
+            .mastery
+            .map(|n| n.to_string());
         let mut actions = Vec::new();
         for (id, title, action) in ACTIONS {
-            let plan = Plan::new(state, book, FOUNDER, action)?;
-            let (condition, effect) = details(state, action, plan.after())?;
+            let plan = Plan::new(state, book, self.selected_hero, action)?;
+            let (condition, effect) = details(state, self.selected_hero, action, plan.after())?;
             let key = if plan.reason().is_none() {
                 format!("{}:skill:{id}", self.prefix)
             } else {
@@ -150,11 +157,11 @@ impl Session {
             .into_iter()
             .find(|(code, _, _)| *code == id)
             .ok_or(STALE)?;
-        let plan = Plan::new(&self.state, &self.state.skills, FOUNDER, action)?;
+        let plan = Plan::new(&self.state, &self.state.skills, self.selected_hero, action)?;
         if let Some(reason) = plan.reason() {
             return Err(reason.into());
         }
-        let (_, effect) = details(&self.state, action, plan.after())?;
+        let (_, effect) = details(&self.state, self.selected_hero, action, plan.after())?;
         let cost = plan.cost();
         let mut reply = self.development("")?;
         let key = format!("{}:skill_confirm", self.prefix);

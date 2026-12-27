@@ -2,7 +2,7 @@
 use super::{Page, STALE, Session};
 use crate::names::title;
 use guild_systems::{
-    campaign::{Command, FOUNDER, State},
+    campaign::{Command, State},
     loadouts::{Loadout, Plan, Preset},
 };
 use serde_json::{Value, json};
@@ -53,13 +53,13 @@ impl Session {
         let sets = state
             .loadouts
             .iter()
-            .find(|sets| sets.owner() == FOUNDER)
+            .find(|sets| sets.owner() == self.selected_hero)
             .ok_or(STALE)?;
         let rows = PRESETS.map(|preset| {
             let set = sets.get(preset);
             let key = |save: bool| {
                 let name = save.then_some(set.name.as_str());
-                match Plan::new(state, FOUNDER, preset, name) {
+                match Plan::new(state, self.selected_hero, preset, name) {
                     Ok(_) => {
                         let action = if save { "save" } else { "apply" };
                         (format!("{}:{action}:{}", self.prefix, preset as usize), "")
@@ -90,7 +90,7 @@ impl Session {
             ("save:1", true) | ("apply:1", false) => Preset::Second,
             _ => return Err(STALE.into()),
         };
-        let plan = Plan::new(&self.state, FOUNDER, preset, name.as_deref())?;
+        let plan = Plan::new(&self.state, self.selected_hero, preset, name.as_deref())?;
         let mut reply = self.stock(None, "")?;
         let token = format!("{}:outfit", self.prefix);
         reply["view"]["loadout_offer"] = json!({

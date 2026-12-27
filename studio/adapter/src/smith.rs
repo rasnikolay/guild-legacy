@@ -3,7 +3,7 @@ use crate::gear::item_title;
 use guild_systems::{
     campaign::{FOUNDER, State},
     forge::{self, Action, Change, ForgeError, Preview},
-    ids::ItemId,
+    ids::{HeroId, ItemId},
     inventory::{InventoryError, Item, Location, Property, Quality, Slot, Source},
     stats,
     treasury::TreasuryError,
@@ -11,11 +11,19 @@ use guild_systems::{
 use serde_json::{Value, json};
 
 pub fn view(s: &State, id: ItemId, prefix: &str) -> Option<Value> {
+    view_for(s, FOUNDER, id, prefix)
+}
+
+pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Value> {
+    let roster = s.roster().ok()?;
+    roster.hero(hero).ok()?;
     let item = s.inventory.item(id)?;
     let name = item_title(item);
-    let place = match s.inventory.location(id)? {
-        Location::Storage => "На складе",
-        Location::Equipped(..) => "Надето",
+    let (owner, place) = match s.inventory.location(id)? {
+        Location::Storage => (hero, "На складе".to_owned()),
+        Location::Equipped(owner, _) => {
+            (owner, format!("Надето · {}", roster.hero(owner).ok()?.name))
+        }
     };
     let pinned = if item.pinned() {
         " · Закреплено"
@@ -48,14 +56,19 @@ pub fn view(s: &State, id: ItemId, prefix: &str) -> Option<Value> {
         None => {}
     }
 
+    let person = roster.hero(owner).ok()?;
+    let locked = !s.trails.company.runs.is_empty() && s.locks().ok()?.busy().items.contains(&id);
     let offer = |action| {
+        if locked {
+            return json!({"allowed":false,"reason":"Вещь используется в походе."});
+        }
         if action == Action::Salvage
             && let Some(set) = guild_systems::loadouts::protected_by(&s.loadouts, id)
         {
             return json!({"allowed":false,"reason":format!("Нужна набору «{set}».")});
         }
         match forge::preview(&s.inventory, &s.treasury, s.revision, id, action) {
-            Ok(preview) => forecast(s, &preview, &name, prefix),
+            Ok(preview) => forecast(s, person, &preview, &name, prefix),
             Err(error) => json!({"allowed": false, "reason": reason(error, item)}),
         }
     };
@@ -78,7 +91,13 @@ fn parameter(item: &Item) -> &'static str {
     }
 }
 
-fn forecast(s: &State, preview: &Preview, name: &str, prefix: &str) -> Value {
+fn forecast(
+    s: &State,
+    person: &guild_systems::roster::Hero,
+    preview: &Preview,
+    name: &str,
+    prefix: &str,
+) -> Value {
     let item = preview.item();
     let level = item.level();
     let before = preview.balance_before();
@@ -110,7 +129,7 @@ fn forecast(s: &State, preview: &Preview, name: &str, prefix: &str) -> Value {
                     "limit": format!("Предел +{limit}"),
                     "heading": format!("Заточка до +{next}"),
                     "context": if stored { "Если надеть" } else { "На герое" },
-                    "stats": comparison(s, &item, &after),
+                    "stats": comparison(s,person,&item, &after),
                     "resources": [
                         ["Золото", before.gold.to_string(), cost.gold.to_string(), gold],
                         ["Металл", before.metal.to_string(), cost.metal.to_string(), metal],
@@ -159,7 +178,12 @@ fn remainder(have: u64, price: u64, missing: u64) -> String {
     }
 }
 
-fn comparison(s: &State, item: &Item, after: &Item) -> Vec<[String; 3]> {
+fn comparison(
+    s: &State,
+    person: &guild_systems::roster::Hero,
+    item: &Item,
+    after: &Item,
+) -> Vec<[String; 3]> {
     let mut rows = vec![
         [
             "Ступень".into(),
@@ -172,8 +196,8 @@ fn comparison(s: &State, item: &Item, after: &Item) -> Vec<[String; 3]> {
             after.value().to_string(),
         ],
     ];
-    if let Some(equipped) = s.inventory.equipped(FOUNDER)
-        && let Ok(diff) = stats::stats(equipped, &s.progress).preview_sharpen(item)
+    if let Some(equipped) = s.inventory.equipped(person.id)
+        && let Ok(diff) = stats::stats(equipped, &person.progress).preview_sharpen(item)
     {
         let mut add = |title: &str, change: stats::Change| {
             rows.push([
@@ -238,7 +262,7 @@ mod tests {
             campaign: NonZeroU128::MIN,
             story: String::new(),
             guild: String::new(),
-            founder: String::new(),
+            founder: "А".into(),
             revision: 41,
             treasury: Treasury::from_validated(Amount { gold, metal }, 1),
             progress: Default::default(),
