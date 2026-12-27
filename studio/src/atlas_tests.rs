@@ -273,3 +273,42 @@ fn все_новые_описания_должны_приниматься_инв
         }
     }
 }
+
+#[test]
+fn повтор_после_отказа_должен_начислить_награду_таблицы_ровно_один_раз() {
+    use crate::{
+        growth::PersonalProgress,
+        roster::{Hero, Roster, company::award_once},
+        treasury::Treasury,
+    };
+    let founder = Hero {
+        id: HeroId::FIRST,
+        name: "А".into(),
+        progress: PersonalProgress::default(),
+    };
+    let mut inventory = Inventory::new(founder.id);
+    let (mut roster, formation) = Roster::migrate(founder, &inventory).unwrap();
+    let mut treasury = Treasury::from_validated(Amount { gold: 5, metal: 2 }, 1);
+    let mut paid = 0;
+    let key = latest(3, 0).unwrap();
+    let spec = table(key, 0).unwrap().entries()[0].0;
+    let mut issue = |item| {
+        award_once(
+            &mut paid,
+            1,
+            &mut roster,
+            &mut inventory,
+            &mut treasury,
+            &formation,
+            reward(key).unwrap(),
+            item,
+        )
+    };
+    assert!(issue(ItemSpec { base: 0, ..spec }).is_err());
+    let issued = issue(spec).unwrap().unwrap();
+    assert_eq!(issue(spec), Ok(None));
+    assert_eq!(inventory.storage().len(), 1);
+    assert_eq!(inventory.last_item_id(), issued.id);
+    assert_eq!(treasury.balance(), Amount { gold: 11, metal: 2 });
+    assert_eq!(roster.heroes()[0].progress.total_experience(), 30);
+}
