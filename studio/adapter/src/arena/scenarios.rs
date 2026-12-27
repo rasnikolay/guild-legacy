@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub const SCENARIO_RULES: u8 = 5;
 const PRACTICE: u8 = 6;
+const CROSSFIRE: u8 = 7;
 
 /// Подтверждённое предложение карты. Кампания сохраняет его до конца попытки.
 /// Внутри арены нет таблицы наград, проверки допуска или выбора новой версии.
@@ -92,7 +93,7 @@ impl Scenario {
         title: &str,
     ) -> Result<Self, String> {
         let scenario = Self {
-            rules_version: if battle_id == PRACTICE {
+            rules_version: if matches!(battle_id, PRACTICE | CROSSFIRE) {
                 TACTICS_RULES
             } else {
                 SCENARIO_RULES
@@ -119,23 +120,30 @@ impl Scenario {
     fn validate(&self) -> Result<(), String> {
         if !matches!(self.rules_version, SCENARIO_RULES | TACTICS_RULES)
             || self.grant_version == 0
-            || !matches!(
-                (self.battle_id, self.difficulty),
-                (0..=5, 0) | (3 | 4, 1) | (PRACTICE, 0 | 1)
-            )
-            || ((self.route == PRACTICE || self.battle_id == PRACTICE)
-                && (self.route != PRACTICE
-                    || self.battle_id != PRACTICE
-                    || self.scene_id != PRACTICE
-                    || self.location_id != 12
-                    || self.grant_version != 3
-                    || self.rules_version != TACTICS_RULES))
+            || !self.valid_variant()
             || self.title.trim().is_empty()
             || self.title.chars().any(char::is_control)
         {
             return Err("Неизвестные условия встречи.".into());
         }
         Ok(())
+    }
+
+    fn valid_variant(&self) -> bool {
+        let special = |id, location, version| {
+            self.route == id
+                && self.battle_id == id
+                && self.scene_id == id
+                && self.location_id == location
+                && self.grant_version == version
+                && self.rules_version == TACTICS_RULES
+        };
+        match (self.battle_id, self.difficulty) {
+            (CROSSFIRE, 0) => special(CROSSFIRE, 13, 4),
+            (PRACTICE, 0 | 1) => special(PRACTICE, 12, 3),
+            (0..=5, 0) | (3 | 4, 1) => !matches!(self.route, PRACTICE | CROSSFIRE),
+            _ => false,
+        }
     }
 
     pub fn key(&self) -> Key {
@@ -150,12 +158,25 @@ impl Scenario {
         match self.battle_id {
             3..=5 => self.battle_id - 3,
             PRACTICE => 1 + self.difficulty,
+            CROSSFIRE => 1,
             other => other,
         }
     }
 
     fn room(&self, room: u8) -> Result<(Setup, u32), String> {
         let (mut setup, shield) = base_room(self.base(), room, true)?;
+        if self.battle_id == CROSSFIRE {
+            let enemy = |id, hp, damage| Enemy { id, hp, damage };
+            let shield = 38;
+            // Первые замахи определяются номером врага и фазой после залпа.
+            setup.enemies = match room {
+                1 => vec![enemy(3, 44, 3), enemy(1, 44, 2)],
+                2 => vec![enemy(1, 44, 2), enemy(4, 44, 2)],
+                ENCOUNTERS => vec![enemy(1, 42 + shield, 3)],
+                _ => return Err("Неизвестный зал.".into()),
+            };
+            return Ok((setup, if room == ENCOUNTERS { shield } else { 0 }));
+        }
         if self.battle_id == PRACTICE {
             // Средний зал сохраняет обычную группу базового пути. Обе
             // сложности задаются целиком, без множителя укрепления.
@@ -200,15 +221,17 @@ impl Scenario {
         Ok((setup, shield + extra))
     }
 
-    fn clock(&self, id: u32, slot: usize, count: usize) -> Clock {
+    fn clock(&self, room: u8, id: u32, slot: usize, count: usize) -> Clock {
         // Укрепление не меняет момент контакта или силу удара. Парные атаки
         // противников и поочерёдные атаки различаются только выбором боя.
         let (start, recovery) = match (self.battle_id, count) {
+            (CROSSFIRE, 2) if room == 1 => (if id == 3 { 26 } else { 38 }, 44 + 8 * slot as u64),
+            (CROSSFIRE, 1) => (54, 52),
             (3, 5) => [(0, 56), (0, 56), (18, 62), (18, 62), (36, 68)][slot],
             (4, 2) => [(0, 54), (18, 54)][slot],
             (4, 5) => [(0, 74), (18, 74), (36, 74), (54, 74), (72, 74)][slot],
             (5 | PRACTICE, 1) => (24, 52),
-            (PRACTICE, 2) => (70, 44 + 8 * slot as u64),
+            (PRACTICE | CROSSFIRE, 2) => (70, 44 + 8 * slot as u64),
             _ => return groups::clock(id, slot, count, true),
         };
         Clock::new(id, recovery).delayed(start)
@@ -224,7 +247,9 @@ impl Scenario {
     }
 
     fn condition(&self) -> &'static str {
-        if self.battle_id == PRACTICE {
+        if self.battle_id == CROSSFIRE {
+            "crossfire"
+        } else if self.battle_id == PRACTICE {
             if self.difficulty == 0 {
                 "practice"
             } else {
@@ -274,7 +299,7 @@ impl Plan {
 
     pub(super) fn enemy_clock(&self, id: u32, slot: usize, count: usize) -> Clock {
         match &self.scenario {
-            Some(data) => data.clock(id, slot, count),
+            Some(data) => data.clock(self.room, id, slot, count),
             None => groups::clock(id, slot, count, self.varied()),
         }
     }

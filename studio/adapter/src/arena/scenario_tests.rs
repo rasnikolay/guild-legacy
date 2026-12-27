@@ -181,7 +181,7 @@ fn старая_попытка_должна_остаться_без_параме
 #[test]
 fn предложение_каталога_должно_передавать_свою_версию_и_условия_в_бой() {
     use guild_systems::drops::atlas_data;
-    for v in atlas_data::VARIANTS {
+    for v in atlas_data::variants() {
         let key = atlas_data::latest(v.route, v.difficulty).unwrap();
         let data = Scenario::for_departure(atlas_data::Departure {
             key,

@@ -607,3 +607,6 @@ mod practice_tests;
 
 #[path = "support_tests.rs"]
 mod support_tests;
+
+#[path = "crossfire_tests.rs"]
+mod crossfire_tests;
