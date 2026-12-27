@@ -39,6 +39,11 @@ pub struct Uses {
 }
 
 impl Uses {
+    /// Порядок счётчиков для Book::credit. Лимит применяет владелец записи.
+    pub fn counts(self) -> [u32; 4] {
+        [self.basic, self.power_strike, self.sweep, self.brace_hit]
+    }
+
     pub fn mastery(self) -> Self {
         Self {
             basic: self.basic.min(MASTERY_LIMIT),

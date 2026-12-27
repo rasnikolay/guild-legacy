@@ -225,3 +225,43 @@ fn предел_должен_применяться_отдельно_к_кажд
         }
     );
 }
+
+#[test]
+fn счётчики_должны_сохранять_порядок_приёмов_для_кампании() {
+    let uses = Uses {
+        basic: 7,
+        power_strike: 4,
+        sweep: 2,
+        brace_hit: 1,
+    };
+    assert_eq!(uses.counts(), [7, 4, 2, 1]);
+}
+
+#[test]
+fn восстановление_не_должно_подменять_владельца_набора() {
+    let mut plan = prepared(Secondary::Sweep, None);
+    let point = run(&plan, 77).state.checkpoint();
+    let build = point.build().unwrap();
+    assert_eq!(build.hero_id.get(), 7);
+    plan.build.as_mut().unwrap().hero_id = FOUNDER;
+    assert!(plan.restore(&point).is_err());
+}
+
+#[test]
+fn выбор_из_набора_должен_сохранить_смешанные_ячейки() {
+    use guild_systems::loadouts::skills as loadout;
+    let selection = loadout::Selection {
+        secondary: Some(loadout::Secondary::Sweep),
+        passive: Some(loadout::Passive::Vigor),
+        branch: Some(loadout::Branch::Defense),
+    };
+    assert_eq!(
+        Build::from_selection(FOUNDER, selection),
+        Build {
+            hero_id: FOUNDER,
+            secondary: Some(Secondary::Sweep),
+            passive: Some(Passive::Vigor),
+            branch: Some(Branch::Defense),
+        }
+    );
+}

@@ -1,7 +1,7 @@
 //! За доступность выбранных ячеек отвечает кампания. При отправке их значения
 //! фиксируются за героем на весь зал, включая перезаход в середине замаха.
 use super::{Move, Snapshot, Stats, Target, Uses, Value};
-use guild_systems::ids::HeroId;
+use guild_systems::{ids::HeroId, loadouts::skills as loadout};
 use serde::{Deserialize, Serialize};
 
 pub const BUILD_RULES: u8 = 3;
@@ -49,6 +49,24 @@ pub struct Build {
 }
 
 impl Build {
+    pub fn from_selection(hero_id: HeroId, selection: loadout::Selection) -> Self {
+        Self {
+            hero_id,
+            secondary: selection.secondary.map(|skill| match skill {
+                loadout::Secondary::Sweep => Secondary::Sweep,
+                loadout::Secondary::BraceHit => Secondary::BraceHit,
+            }),
+            passive: selection.passive.map(|skill| match skill {
+                loadout::Passive::Momentum => Passive::Momentum,
+                loadout::Passive::Vigor => Passive::Vigor,
+            }),
+            branch: selection.branch.map(|branch| match branch {
+                loadout::Branch::Assault => Branch::Assault,
+                loadout::Branch::Defense => Branch::Defense,
+            }),
+        }
+    }
+
     pub(super) fn health_bonus(self) -> u32 {
         if self.passive == Some(Passive::Vigor) {
             5
