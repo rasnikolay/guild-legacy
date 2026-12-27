@@ -133,6 +133,11 @@ func _action(title: String, box: Rect2, handler: Callable, primary: bool = false
 	return button
 
 
+func open_skill_sets() -> void:
+	_sets.from_skills = true
+	_show_sets()
+
+
 func _show_sets() -> void:
 	if _pending != null or _loadouts.size() != 2:
 		return
@@ -144,6 +149,11 @@ func _show_sets() -> void:
 
 func _hide_sets() -> void:
 	_board.show()
+	if _sets.from_skills:
+		_sets.from_skills = false
+		_return_index = -1
+		close_requested.emit()
+		return
 	_restore(_open_sets)
 	if _return_index >= 0 and _slot == _return_slot and _start() == 0 and _stock:
 		_select_item(_return_index)

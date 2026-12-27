@@ -6,6 +6,7 @@ signal closed()
 const Board := preload("res://r02/gear/board.gd")
 const Art := preload("res://r02/gear/art.gd")
 
+var from_skills := false
 var _rows: Array = []
 var _tabs: Array[Button] = []
 var _index := 0
@@ -129,7 +130,7 @@ func _list(panel: RichTextLabel, caption: String, items: Array, skills: String, 
 func _render() -> void:
 	var reviewing := not _offer.is_empty()
 	var row: Dictionary = _rows[_index]
-	_back.text = "Отмена    Esc" if reviewing else "К снаряжению    Esc"
+	_back.text = "Отмена    Esc" if reviewing else ("К умениям    Esc" if from_skills else "К снаряжению    Esc")
 	for i in 2:
 		var tab := _tabs[i]
 		tab.text = "%d   ·   %s" % [i + 1, _rows[i].name]

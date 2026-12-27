@@ -3,6 +3,10 @@ extends Control
 signal close_requested()
 signal choose_requested(key: String)
 
+signal skill_requested(request: Dictionary)
+signal travel(destination: String, goal: Dictionary)
+
+const Skills := preload("res://r02/progress/skills.gd")
 const QUIET := Color("#b7c8ce")
 const ERROR := Color("#ffb099")
 const GOLD := Color("#dfb97e")
@@ -20,9 +24,18 @@ var _pending := false
 var _closing := false
 var _back_text := "Назад"
 var _transition: Tween
+var _skills := Skills.new()
+var _view := {}
+var _account := {}
 
 
 func _ready() -> void:
+	_skills.hide()
+	add_child(_skills)
+	_skills.closed.connect(_return_to_bonus)
+	_skills.requested.connect(skill_requested.emit)
+	_skills.travel.connect(travel.emit)
+	%Skills.pressed.connect(_open_skills)
 	for i in _buttons.size():
 		_buttons[i].pressed.connect(_select.bind(i))
 	_apply.pressed.connect(_confirm)
@@ -31,10 +44,42 @@ func _ready() -> void:
 	_set_view({})
 
 
-func present(view: Dictionary) -> void:
+func present(view: Dictionary, account: Dictionary = {}, target := "") -> void:
 	if not is_node_ready():
 		await ready
+	if target.is_empty():
+		_skills.selected = "training"
+	_view = view
+	_account = account
+	_skills.hide()
+	$Page.show()
 	_set_view(view)
+	if not target.is_empty() and %Skills.visible:
+		if target == "current":
+			target = "training"
+			if view.skills.training:
+				target = str(view.skills.secondary)
+				if target.is_empty():
+					target = "sweep"
+		_skills.selected = target
+		_open_skills()
+
+
+func current_skill() -> String:
+	return _skills.selected if _skills.visible else ""
+
+
+func _open_skills() -> void:
+	if _pending or _closing or not %Skills.visible:
+		return
+	_stop_transition()
+	$Page.hide()
+	_skills.present(_view, _account, _skills.selected)
+
+
+func _return_to_bonus() -> void:
+	$Page.show()
+	%Skills.grab_focus()
 
 
 func _set_view(view: Dictionary) -> void:
@@ -59,6 +104,7 @@ func _set_view(view: Dictionary) -> void:
 	_fill(%Hint, str(view.get("hint", "")))
 	var current := str(view.get("current", ""))
 	_fill(%Current, "Без бонуса" if current.is_empty() else current)
+	%Skills.visible = view.has("skills") and _account.has("gold") and _account.has("metal")
 	_read_options(view.get("options", []))
 	%Inactive.visible = _options.is_empty()
 	_preview.visible = not _options.is_empty()
@@ -72,6 +118,10 @@ func _set_view(view: Dictionary) -> void:
 
 
 func show_error(text: String) -> void:
+	if _skills.visible:
+		_view.erase("skill_offer")
+		_skills.show_error(text)
+		return
 	if not is_node_ready():
 		await ready
 	_stop_transition()
@@ -135,12 +185,13 @@ func _refresh() -> void:
 	_apply.mouse_default_cursor_shape = CURSOR_ARROW if _apply.disabled else CURSOR_POINTING_HAND
 	_back.text = "Закрыть" if _pending else _back_text
 	_back.disabled = _closing
+	%Skills.disabled = _pending or _closing
 	_link_focus()
 
 
 func _link_focus() -> void:
 	var order: Array[Button] = []
-	for button in [_buttons[0], _buttons[1], _apply, _back]:
+	for button in [_buttons[0], _buttons[1], _apply, %Skills, _back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	if order.is_empty():
@@ -210,6 +261,11 @@ func _close() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
+	if _skills.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_skills.leave()
+		return
 	if event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if event.pressed and not event.echo:
@@ -225,6 +281,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if owner_control == _back:
 		_close()
+	elif owner_control == %Skills:
+		_open_skills()
 	elif owner_control == _apply:
 		_confirm()
 	elif owner_control in _buttons:

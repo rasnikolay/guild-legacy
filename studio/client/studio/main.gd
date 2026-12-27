@@ -17,6 +17,8 @@ var _forge_from_bag := false
 var _bag_from_gear := false
 var _picking_item := false
 var _trial_from_gear := false
+var _skill_goal := {}
+var _skill_return := ""
 var _fade: Tween
 var _covering := false
 var _busy_since := 0
@@ -63,6 +65,9 @@ func _ready() -> void:
 	if $Gear.has_signal("trial_requested"):
 		$Gear.connect("trial_requested",_by_key.bind("trial"))
 	$Forge.confirm_requested.connect(_by_key.bind("confirm"))
+	$Progress.skill_requested.connect(_send)
+	$Progress.travel.connect(_skill_travel)
+	$Receipt.progress_requested.connect(_navigate.bind("progress"))
 	$Progress.choose_requested.connect(_by_key.bind("choose"))
 	$Receipt.gear_requested.connect(_navigate.bind("gear"))
 	$Receipt.retry_requested.connect(_navigate.bind("map"))
@@ -214,6 +219,30 @@ func _navigate(op: String) -> void:
 	_send({"op":op})
 
 
+func _skill_travel(destination: String, goal: Dictionary) -> void:
+	_skill_goal = goal
+	_skill_return = destination
+	if destination == "map":
+		# Вход на карту разрешён из двора. Промежуточный экран не показываем.
+		_leaving = "map"
+		_send({"op":"home"})
+	else:
+		_navigate(destination)
+
+
+func _goal_text() -> String:
+	if _skill_goal.is_empty():
+		return ""
+	var title: String = _skill_goal.title
+	if _skill_goal.selected or _skill_goal.gold == 0:
+		return title
+	var gold := maxi(0, int(_skill_goal.gold) - int(snapshot.gold))
+	var metal := maxi(0, int(_skill_goal.metal) - int(snapshot.metal))
+	if gold == 0 and metal == 0:
+		return title + " · средств хватает"
+	return "%s · не хватает золота %d, металла %d" % [title, gold, metal]
+
+
 func _pick_for_forge() -> void:
 	if not pending.is_empty():
 		return
@@ -250,7 +279,9 @@ func _finish() -> void:
 
 func _leave() -> void:
 	var destination := "gear" if page=="forge" or page=="trial" and _trial_from_gear else "home"
-	if page == "forge" and _forge_from_bag and not _bag_from_gear:
+	if page == _skill_return:
+		destination = "progress"
+	elif page == "forge" and _forge_from_bag and not _bag_from_gear:
 		destination = "bag"
 	elif page == "bag" and _bag_from_gear:
 		destination = "gear"
@@ -274,6 +305,10 @@ func _show_page(next: String, answer: Dictionary) -> void:
 	if former=="fight" and next!="fight":
 		$Fight.stop()
 		_ticket=""
+	if next == "saves" or (next == "home" and former == "progress"):
+		_skill_goal = {}
+	if next != _skill_return and next != "progress":
+		_skill_return = ""
 	snapshot=answer.home
 	$Outdoors.set_gear(snapshot.get("equipment",{}))
 	$Outdoors.visible=next=="home"
@@ -290,6 +325,25 @@ func _show_page(next: String, answer: Dictionary) -> void:
 	match page:
 		"home":
 			$Home.present(snapshot,muted)
+		"progress":
+			var target := ""
+			if former == "progress":
+				target = $Progress.current_skill()
+			elif former == "receipt" or former == _skill_return:
+				target = _skill_goal.get("id", "current")
+			_skill_return = ""
+			$Progress.present(answer.view, snapshot, target)
+		"receipt":
+			$Receipt.present(answer.view, _goal_text())
+		"map":
+			var goal := _goal_text()
+			if not goal.is_empty():
+				answer.view.message = ("Цель · " + goal + "  " + str(answer.view.get("message", ""))).strip_edges()
+			$Map.present(answer.view)
+		"gear":
+			$Gear.present(answer.view)
+			if _skill_return == "gear" and former == "progress":
+				$Gear.open_skill_sets()
 		"fight":
 			_ticket=answer.key
 			$Fight.balance = {"gold": snapshot.gold, "metal": snapshot.metal}

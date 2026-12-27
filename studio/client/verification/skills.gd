@@ -1,0 +1,66 @@
+extends SceneTree
+
+const Progress := preload("res://r02/progress/progress.tscn")
+const Skills := preload("res://r02/progress/skills.gd")
+
+var _calls: Array[Dictionary] = []
+var _trips: Array[Dictionary] = []
+var _failed := false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, clue: String) -> void:
+	if not ok:
+		push_error(clue)
+		_failed = true
+
+
+func _run() -> void:
+	var page = Progress.instantiate()
+	root.add_child(page)
+	page.skill_requested.connect(func(request: Dictionary): _calls.append(request))
+	page.travel.connect(func(destination: String, goal: Dictionary): _trips.append({destination:goal}))
+	var actions := []
+	for id in Skills.ORDER:
+		actions.append({"id":id, "title":id, "key":"", "selected":false, "reason":"Нужна победа",
+			"condition":"Условие", "effect":"Результат", "source":"Карта",
+			"gold":5, "metal":2, "missing_gold":5, "missing_metal":2})
+	var view := {"skills":{"actions":actions, "training":false, "secondary":"",
+		"mastery":{"basic":"1", "power_strike":"3", "sweep":"0", "brace_hit":"0"}}}
+	page.present(view, {"gold":"0", "metal":"0"})
+	page.get_node("%Skills").pressed.emit()
+	var skills: Skills = page._skills
+	_check(skills.visible and skills._preview.disabled and skills._notice.text == "Нужна победа",
+		"Тренировка должна показать причину запрета")
+	skills._map.pressed.emit()
+	_check(_trips.size() == 1 and _trips[0].map.id == "training" and not _trips[0].map.has("key"),
+		"На карту должна перейти только цель без ключа")
+	var balance := {"gold":"5", "metal":"2"}
+	actions[0].merge({"missing_gold":0, "missing_metal":0, "key":"preview", "reason":""}, true)
+	page.present(view, balance, "training")
+	skills._preview.pressed.emit()
+	_check(_calls == [{"op":"skill_preview", "key":"preview"}], "Сначала нужен просмотр цены")
+	view.skill_offer = {"key":"old", "title":"Тренировка", "effect":"Результат", "gold":5, "metal":2}
+	page.present(view, balance, "training")
+	skills.leave()
+	_check(_calls.back() == {"op":"progress"}, "Отмена должна обновить ключи без списания")
+	view.erase("skill_offer")
+	actions[0].key = "next"
+	page.present(view, balance, "training")
+	skills._preview.pressed.emit()
+	view.skill_offer = {"key":"new", "title":"Тренировка", "effect":"Результат", "gold":5, "metal":2}
+	page.present(view, balance, "training")
+	skills._commit.pressed.emit()
+	skills._commit.pressed.emit()
+	_check(_calls.size() == 4 and _calls.back() == {"op":"confirm", "key":"new"},
+		"Двойное нажатие должно подтвердить свежий ключ один раз")
+	page.show_error("Снимок устарел")
+	_check(not skills._commit.visible and skills._notice.text == "Снимок устарел",
+		"При ошибке нельзя повторно подтвердить предложение")
+	skills.leave()
+	_check(page.get_node("Page").visible, "Возврат должен открыть личный бонус")
+	page.queue_free()
+	quit(1 if _failed else 0)

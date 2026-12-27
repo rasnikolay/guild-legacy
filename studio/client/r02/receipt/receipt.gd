@@ -4,6 +4,7 @@ signal close_requested()
 signal gear_requested()
 signal bag_requested()
 signal retry_requested()
+signal progress_requested()
 
 const Art := preload("res://r02/gear/art.gd")
 const GearBoard := preload("res://r02/gear/board.gd")
@@ -32,6 +33,7 @@ func _ready() -> void:
 	_icon.draw.connect(_draw_icon)
 	_back.pressed.connect(_request.bind(close_requested))
 	_retry.pressed.connect(_request.bind(retry_requested))
+	%Develop.pressed.connect(_request.bind(progress_requested))
 	%Bag.pressed.connect(_request.bind(bag_requested))
 	_gear.pressed.connect(_request.bind(gear_requested))
 	%Stats.mouse_filter = MOUSE_FILTER_PASS
@@ -41,7 +43,7 @@ func _ready() -> void:
 	_on_visibility()
 
 
-func present(view: Dictionary) -> void:
+func present(view: Dictionary, goal := "") -> void:
 	if not is_node_ready():
 		await ready
 	var won: bool = view.get("won", false)
@@ -53,7 +55,8 @@ func present(view: Dictionary) -> void:
 	_fill(%Message, view.get("message", ""))
 	_fill_rewards(view if won else {})
 	_show_battle(view.get("battle"))
-	_scroll.visible = %Amounts.visible or %Item.visible or %Message.visible or %Battle.visible
+	%Develop.text = "Изучить и настроить" if goal.is_empty() else goal + "    ·    Изучить и настроить"
+	_scroll.show()
 	_scroll.scroll_vertical = 0
 	_arrange_actions(won, view.get("has_find", true))
 	_sent = false
@@ -139,7 +142,7 @@ func _arrange_actions(won: bool, has_find: bool) -> void:
 	_gear.visible = not won or %Item.visible
 	_gear.text = "К предмету" if won and has_find else "Снаряжение"
 	_primary = _gear if %Item.visible and has_find else _retry
-	var actions: Array[Button] = []
+	var actions: Array[Button] = [%Develop]
 	if _back.visible:
 		actions.append(_back)
 	actions.append(_retry)
