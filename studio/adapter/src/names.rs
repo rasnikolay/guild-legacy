@@ -21,7 +21,7 @@ fn labels(item: &Item) -> (&'static str, &'static str, &'static str) {
     // В первой описи после стартовой вещи идут ID 2…7. У повторов шаг 6,
     // поэтому чётность ID не даст смены отделки. Границы закреплены за R02.
     let alternate = (issued.id.get().saturating_sub(2) / 6) % 2 == 1;
-    match (issued.spec.def, issued.source, issued.spec.property) {
+    match (issued.spec.def, issued.source, item.effective_property()) {
         (StarterBlade, Starter, None) => ("Лучинник", "Лучинник", "a"),
         (LegacyBlade, Legacy | Route, None) if crate::gear::wide(item) => {
             ("Широкий палаш", "Палаш", "c")

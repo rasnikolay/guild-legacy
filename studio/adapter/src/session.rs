@@ -26,6 +26,7 @@ mod room;
 mod runs;
 mod skills;
 mod views;
+mod workshop;
 
 const STALE: &str = "Экран изменился. Откройте действие ещё раз.";
 const DEMO: &[u8] = include_bytes!("../tests/fixtures/equipped-v3.json");
@@ -96,6 +97,10 @@ enum Request {
         key: String,
     },
     CancelSkill,
+    ReforgePreview {
+        key: String,
+    },
+    CancelReforge,
     SkillPreview {
         key: String,
     },
@@ -197,6 +202,7 @@ pub struct Session {
     state: State,
     profiles: profiles::Profiles,
     selected_hero: guild_systems::ids::HeroId,
+    reforge_offer: Option<(String, forge::workshop::Review)>,
     preset_offer: Option<crate::company::preset::Review>,
     retry: Option<atlas::Retry>,
     target: Option<guild_systems::loadouts::target::Target>,
@@ -228,6 +234,7 @@ impl Session {
             store,
             profiles,
             selected_hero: guild_systems::campaign::FOUNDER,
+            reforge_offer: None,
             preset_offer: None,
             retry: None,
             target: None,
@@ -456,6 +463,13 @@ impl Session {
                 }
                 self.workshop(id, None)
             }
+            ReforgePreview { key } if self.page == Page::Forge => self.reforge_preview(key),
+            CancelReforge if self.page == Page::Forge && self.reforge_offer.is_some() => {
+                self.workshop(self.gear_focus.ok_or(STALE)?, None)
+            }
+            Confirm { key } if self.page == Page::Forge && self.reforge_offer.is_some() => {
+                self.confirm_reforge(key)
+            }
             Confirm { key } if self.page == Page::Forge => {
                 let preview = self
                     .offers
@@ -508,7 +522,12 @@ impl Session {
             PresetDepart { key, background } if self.page == Page::Map => {
                 self.preset_depart(key, background)
             }
-            Map { refresh } if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => {
+            Map { refresh }
+                if matches!(
+                    self.page,
+                    Page::Home | Page::Receipt | Page::Map | Page::Forge
+                ) =>
+            {
                 if self.page == Page::Receipt {
                     self.target = self.target.filter(|t| t.found.is_none());
                 } else if !refresh || self.page != Page::Map {
@@ -619,6 +638,7 @@ impl Session {
         self.bag_offer = None;
         self.sort_offer = None;
         self.skill_offer = None;
+        self.reforge_offer = None;
         self.preset_offer = None;
         self.company_offer = None;
         self.outfit_offer = None;
@@ -733,6 +753,14 @@ impl Session {
         let s = &self.state;
         let mut view = smith::view_for(s, self.selected_hero, id, &self.prefix).ok_or(STALE)?;
         view["specialties_enabled"] = crate::company::specialties::ENABLED.into();
+        smith::workshop::attach(
+            &mut view,
+            s,
+            s.trails.company.workshop,
+            self.selected_hero,
+            id,
+            &self.prefix,
+        );
         for (name, action) in [("sharpen", Action::Sharpen), ("salvage", Action::Salvage)] {
             if let Some(token) = view[name]["token"].as_str() {
                 let preview = forge::preview(&s.inventory, &s.treasury, s.revision, id, action)

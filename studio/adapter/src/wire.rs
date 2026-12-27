@@ -228,6 +228,8 @@ struct Body {
     support_runs: Vec<(u64, u8)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     healing: Vec<(u64, Vec<[u64; 4]>)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workshop: Option<(u64, bool, bool)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -449,7 +451,10 @@ impl From<&Item> for SavedItem {
         {
             return Self::Pair(id, issued.spec.base);
         }
-        Self::Ranked(issued.into(), item.level() + 4 * u8::from(item.pinned()))
+        Self::Ranked(
+            issued.into(),
+            item.level() + 4 * u8::from(item.pinned()) + 8 * u8::from(item.reforged()),
+        )
     }
 }
 
@@ -471,8 +476,8 @@ impl SavedItem {
                 false,
             ),
             Self::Full(issue, level, pinned) => Item::restore(issue.restore()?, level, pinned),
-            Self::Ranked(issue, code @ 0..=7) => {
-                Item::restore(issue.restore()?, code % 4, code >= 4)
+            Self::Ranked(issue, code @ 0..=15) => {
+                Item::restore_with_reforge(issue.restore()?, code % 4, code & 4 != 0, code & 8 != 0)
             }
             Self::Ranked(..) | Self::Series(..) => return Err(BAD_ITEM),
         }
@@ -591,6 +596,10 @@ impl Body {
             specialties: specialties::capture(state),
             support: crate::company::support::capture(&state.skills),
             support_runs: support_runs(state),
+            workshop: {
+                let w = state.trails.company.workshop;
+                (w != Default::default()).then_some((w.alloy, w.plan_escort, w.plan_mining))
+            },
             healing: state
                 .trails
                 .company
@@ -687,6 +696,16 @@ impl Body {
                 None => None,
             },
         };
+        if let Some((alloy, plan_escort, plan_mining)) = self.workshop {
+            if alloy == 0 && !plan_escort && !plan_mining {
+                return Err(INVALID.into());
+            }
+            state.trails.company.workshop = guild_systems::forge::workshop::Workshop {
+                alloy,
+                plan_escort,
+                plan_mining,
+            };
+        }
         state.trails.company.companions = companions;
         company::restore_team(self.team, &mut state)?;
         state.trails.last_battle = self.battle.map(Into::into);
@@ -811,6 +830,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     }
     if envelope.format != FORMAT
         && (envelope.body.preset.is_some()
+            || envelope.body.workshop.is_some()
             || envelope.body.support.is_some()
             || !envelope.body.support_runs.is_empty()
             || !envelope.body.healing.is_empty()

@@ -89,7 +89,7 @@ pub(crate) fn card(item: &Item, current: &Stats, prefix: &str, stored: bool, for
         Source::Legacy => "Из прежнего сохранения",
         Source::Route => "Награда за вылазку",
     };
-    let (effect, condition) = match spec.property {
+    let (effect, condition) = match item.effective_property() {
         None => (String::new(), ""),
         Some(Property::Group(n)) => (format!("Урон +{n}"), "Живы 2+ врага"),
         Some(Property::Shield(n)) => (format!("Урон +{n}"), "У цели есть щит"),
@@ -123,7 +123,7 @@ pub(crate) fn card(item: &Item, current: &Stats, prefix: &str, stored: bool, for
         ""
     };
     let mut result = json!({
-        "id": item.id().get().to_string(),
+        "id": item.id().get().to_string(),"effective_trait":crate::smith::workshop::trait_key(item),
         "key": format!("{prefix}:{}", item.id().get()),
         "name": item_title(item),
         "short": crate::names::short(item),

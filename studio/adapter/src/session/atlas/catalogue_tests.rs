@@ -677,3 +677,54 @@ mod crossfire {
         assert!(saved.apply(saved.revision, cmd).is_err());
     }
 }
+
+#[test]
+fn смена_свойства_должна_пережить_потерю_ответа_с_одним_списанием() {
+    use crate::{session::workshop::pay, smith::workshop};
+    use guild_systems::{
+        forge::workshop::Workshop,
+        inventory::{ItemDef, ItemSpec},
+    };
+    let mut s = win(send(&start(), 0, 0, false), 30);
+    s.trails.company.workshop = Workshop {
+        alloy: 6,
+        plan_escort: true,
+        plan_mining: true,
+    };
+    let issued = s
+        .inventory
+        .issue(ItemSpec {
+            def: ItemDef::Blade,
+            quality: Quality::Blue,
+            base: 8,
+            property: Some(Property::Group(3)),
+        })
+        .unwrap();
+    let id = issued.id;
+    s.inventory.set_pinned(id, true).unwrap();
+    s.inventory.sharpen(id).unwrap();
+    let mut v = json!({});
+    workshop::attach(&mut v, &s, s.trails.company.workshop, FOUNDER, id, "a");
+    let (review, _) = workshop::preview(
+        &s,
+        s.trails.company.workshop,
+        FOUNDER,
+        id,
+        "a",
+        v["reforge"]["key"].as_str().unwrap(),
+    )
+    .unwrap();
+    let next = pay(copy(&s), review).unwrap();
+    let before = copy(&s);
+    recover_write(&mut s, &next, before.clone());
+    assert_eq!(s, before);
+    recover_write(&mut s, &next, copy(&next));
+    assert!(pay(s.clone(), review).is_err());
+    let blade = s.inventory.item(id).unwrap();
+    assert_eq!(blade.issued(), issued);
+    assert_eq!(blade.effective_property(), Some(Property::Shield(4)));
+    assert!(blade.pinned() && blade.level() == 1);
+    assert_eq!(s.trails.company.workshop.alloy, 3);
+    s.trails.company.workshop.plan_escort = false;
+    assert!(encode(&s).is_err());
+}

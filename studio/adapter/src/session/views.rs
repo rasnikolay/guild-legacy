@@ -39,7 +39,7 @@ pub(super) fn home(s: &State) -> Value {
         "route_id":s.trails.current,
         "weapon":gear::item_title(blade), "forge":s.treasury.progress().forge_unlocked(),
         "equipment":equipment(worn),
-        "yard":{"heroes":heroes,"training":s.skills.training,"guild_drill":s.skills.guild_drill,"infirmary":s.skills.support.infirmary}
+        "yard":{"heroes":heroes,"workshop":s.trails.company.workshop.unlocked(),"training":s.skills.training,"guild_drill":s.skills.guild_drill,"infirmary":s.skills.support.infirmary}
     })
 }
 

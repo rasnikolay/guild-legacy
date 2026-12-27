@@ -25,6 +25,7 @@ pub struct Run {
 
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
+    pub workshop: crate::forge::workshop::Workshop,
     pub preset: Option<company::preset::Plan>,
     pub healing: BTreeMap<u64, Vec<[u64; 4]>>,
     pub shield_bonus: BTreeMap<u64, Vec<u32>>,
@@ -73,6 +74,10 @@ impl State {
 
     pub(super) fn validate_company(&self) -> Result<(), &'static str> {
         let roster = self.roster()?;
+        if !self.trails.company.workshop.unlocked() && self.inventory.items().any(|i| i.reforged())
+        {
+            return Err(BAD);
+        }
         company::validate(&roster, &self.inventory, &self.loadouts)?;
         if self.loadouts.first().map(|s| s.owner()) != Some(FOUNDER)
             || self
