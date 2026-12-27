@@ -84,6 +84,7 @@ func _ready() -> void:
 	$Forge.confirm_requested.connect(_by_key.bind("confirm"))
 	$Progress.skill_requested.connect(_send)
 	$Progress.travel.connect(_skill_travel)
+	$Receipt.replacement.connect(_replace_target)
 	$Receipt.progress_requested.connect(_navigate.bind("progress"))
 	$Progress.choose_requested.connect(_by_key.bind("choose"))
 	$Receipt.gear_requested.connect(_navigate.bind("gear"))
@@ -257,6 +258,14 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if page == "progress" and destination == "bag" and _skill_return == "forge":
+		for row in answer.view.rows:
+			if row.id == _skill_goal.item_id and row.can_forge:
+				_send({"op":"forge", "key":row.key})
+				return
+		_delayed_error = "Вещь недоступна для заточки. Проверьте владельца и состав."
+		_send({"op":"progress"})
+		return
 	var catching := destination == "home" and bool(answer.home.get("away_pending", false))
 	if op == "catch_up" and catching:
 		snapshot = answer.home
@@ -365,10 +374,20 @@ func _open_report(id: String) -> void:
 	_send({"op":"bag"})
 
 
+func _replace_target(item: Dictionary) -> void:
+	_skill_goal = {"id":"targets", "context":item, "title":"Цель набора", "selected":true}
+	_send({"op":"replace_target", "key":item.key})
+
+
 func _skill_travel(destination: String, goal: Dictionary) -> void:
 	_skill_goal = goal
 	_skill_return = destination
-	if destination == "map":
+	if destination == "set_target":
+		_skill_return = "map"
+		_send({"op":"set_target", "key":goal.key, "stop":goal.stop})
+	elif destination == "forge":
+		_send({"op":"bag"})
+	elif destination == "map":
 		# Вход на карту разрешён из двора. Промежуточный экран не показываем.
 		_leaving = "map"
 		_send({"op":"home"})
@@ -532,12 +551,17 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			_from_reports = false
 		"progress":
 			var target := ""
-			if former == "progress":
+			if former == "progress" and _skill_return == "forge":
+				target = "targets"
+			elif former == "progress":
 				target = $Progress.current_skill()
 			elif former == "receipt" or former == _skill_return:
 				target = _skill_goal.get("id", "current")
 			_skill_return = ""
-			$Progress.present(answer.view, snapshot, target)
+			$Progress.present(answer.view, snapshot, target, _skill_goal.get("context", {}))
+			if not _delayed_error.is_empty():
+				$Progress.show_error(_delayed_error)
+				_delayed_error = ""
 		"receipt":
 			$Home.reports.mark(_report_id, snapshot)
 			_report_item = answer.view.get("find_id", "") if answer.view.get("has_find", false) else ""

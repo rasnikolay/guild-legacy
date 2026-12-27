@@ -27,6 +27,8 @@ var _pending := false
 var _closing := false
 var _back_text := "Назад"
 var _transition: Tween
+var _targets := preload("res://r02/progress/targets.gd").new()
+var _search := Button.new()
 var _skills := Skills.new()
 var _view := {}
 var _account := {}
@@ -35,6 +37,16 @@ var _account := {}
 func _ready() -> void:
 	heroes.mount($Page, Rect2(750, 22, 482, 50), "progress")
 	heroes.requested.connect(_change_hero)
+	_targets.hide()
+	add_child(_targets)
+	_targets.travel.connect(travel.emit)
+	_targets.closed.connect(_return_to_bonus)
+	$Page.add_child(_search)
+	_search.position = Vector2(538, 21)
+	_search.size = Vector2(193, 52)
+	_search.text = "Цель набора"
+	_search.add_theme_font_size_override("font_size", 18)
+	_search.pressed.connect(_open_targets)
 	_skills.hide()
 	add_child(_skills)
 	_skills.closed.connect(_return_to_bonus)
@@ -49,17 +61,20 @@ func _ready() -> void:
 	_set_view({})
 
 
-func present(view: Dictionary, account: Dictionary = {}, target := "") -> void:
+func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
 	if not is_node_ready():
 		await ready
 	if target.is_empty():
 		_skills.selected = "training"
 	_view = view
 	_account = account
+	_targets.hide()
 	_skills.hide()
 	$Page.show()
 	_set_view(view)
-	if not target.is_empty() and %Skills.visible:
+	if target == "targets" and _search.visible:
+		_open_targets(context)
+	elif not target.is_empty() and %Skills.visible:
 		if target == "current":
 			target = "training"
 			if view.skills.training:
@@ -80,6 +95,14 @@ func _change_hero(request: Dictionary) -> void:
 
 func current_skill() -> String:
 	return _skills.selected if _skills.visible else ""
+
+
+func _open_targets(context := {}) -> void:
+	if _pending or _closing:
+		return
+	_stop_transition()
+	$Page.hide()
+	_targets.present(_view, _account, context)
 
 
 func _open_skills() -> void:
@@ -117,6 +140,9 @@ func _set_view(view: Dictionary) -> void:
 	_fill(%Hint, str(view.get("hint", "")))
 	var current := str(view.get("current", ""))
 	_fill(%Current, "Без бонуса" if current.is_empty() else current)
+	_search.visible = view.get("targets_enabled", false) and not view.get("loadouts", []).is_empty()
+	%Skills.text = "Умения" if _search.visible else "Тренировка и умения"
+	%Skills.size.x = 162 if _search.visible else 350
 	%Skills.visible = view.has("skills") and _account.has("gold") and _account.has("metal")
 	_read_options(view.get("options", []))
 	%Inactive.visible = _options.is_empty()
@@ -131,6 +157,9 @@ func _set_view(view: Dictionary) -> void:
 
 
 func show_error(text: String) -> void:
+	if _targets.visible:
+		_targets.show_error(text)
+		return
 	if _skills.visible:
 		_view.erase("skill_offer")
 		_skills.show_error(text)
@@ -200,13 +229,14 @@ func _refresh() -> void:
 	_back.disabled = _closing
 	%Help.visible = not heroes.visible
 	heroes.disabled = _pending or _closing
+	_search.disabled = _pending or _closing
 	%Skills.disabled = _pending or _closing
 	_link_focus()
 
 
 func _link_focus() -> void:
 	var order: Array[Button] = []
-	for button in [_buttons[0], _buttons[1], _apply, %Skills, heroes, _back]:
+	for button in [_buttons[0], _buttons[1], _apply, %Skills, _search, heroes, _back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	if order.is_empty():
@@ -276,6 +306,11 @@ func _close() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
+	if _targets.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_targets.leave()
+		return
 	if _skills.visible:
 		if _skills.heroes.has_menu_input(event):
 			return
@@ -300,6 +335,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if owner_control == _back:
 		_close()
+	elif owner_control == _search:
+		_open_targets()
 	elif owner_control == %Skills:
 		_open_skills()
 	elif owner_control == _apply:

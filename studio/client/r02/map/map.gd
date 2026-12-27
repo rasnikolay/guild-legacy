@@ -34,6 +34,7 @@ var _run_count := 0
 var _stale := false
 var _reopen := ""
 var _goal := {}
+var _set_target := {}
 var _nav := Navigator.new()
 var _party := Party.new()
 var _crest := Crest.new()
@@ -143,6 +144,9 @@ func refresh_live(home: Dictionary) -> void:
 func _refresh_before(panel: String) -> bool:
 	if not _stale:
 		return false
+	if not _set_target.is_empty():
+		_status("Состав изменился. Esc — обновить цель в развитии.", true)
+		return true
 	_reopen = panel
 	_pending = true
 	_refresh()
@@ -178,6 +182,7 @@ func discard() -> void:
 	_stale = false
 	_run_count = 0
 	_goal = {}
+	_set_target = {}
 	_party.discard()
 	_sheet.hide()
 	$Page.show()
@@ -215,6 +220,16 @@ func present(view: Dictionary) -> void:
 	refresh_live(view)
 	_message = view.get("message", "")
 	_routes = view.get("routes", []).duplicate(true)
+	if view.get("set_target") is Dictionary:
+		_set_target = view.set_target
+	elif keep and not _set_target.is_empty():
+		_set_target.goal_key = ""
+		_set_target.reason = "Обновите цель в развитии."
+	else:
+		_set_target = {}
+	if not _set_target.is_empty():
+		selected = Vector2i(int(_set_target.route_id), int(_set_target.difficulty))
+		_goal = {}
 	var choice := 0
 	while _cards.size() < _routes.size():
 		var card := RouteCard.instantiate() as Card
@@ -226,6 +241,11 @@ func present(view: Dictionary) -> void:
 		var route: Dictionary = _routes[i]
 		if Navigator.pair(route) == selected:
 			choice = i
+			if not _set_target.is_empty() and not _set_target.goal_key.is_empty():
+				for j in route.loot.size():
+					if route.loot[j].goal_key == _set_target.goal_key:
+						_goal = _identity(route, j)
+						break
 		if route.active and not _live:
 			_active = i
 		var picture := Atlas.preview(int(route.get("scene_id", route.id)))
@@ -332,6 +352,11 @@ func _select(index: int) -> void:
 		%LootNote.text = "Защита от авторазбора · %s · %s" % [item.name, item.chance]
 	elif route.get("run") is Dictionary and route.run.get("goal_selected", false):
 		%LootNote.text = "Цель похода защищена от авторазбора."
+	if not _set_target.is_empty():
+		if marked < 0:
+			%LootNote.text = _set_target.reason if not _set_target.reason.is_empty() else "Выбран другой источник. Esc — к выбору цели набора."
+		else:
+			%LootNote.text += "\n%s · набор %d · первая находка будет закреплена" % [_set_target.hero, int(_set_target.preset) + 1]
 	%LootNote.visible = not %LootNote.text.is_empty()
 	_details.scroll_vertical = 0
 	_refresh()
@@ -347,6 +372,9 @@ func _status(text: String, error: bool = false) -> void:
 
 
 func _mark_goal(index: int) -> void:
+	if not _set_target.is_empty():
+		_status("Цель задана в развитии. Esc — вернуться к выбору.", true)
+		return
 	var route: Dictionary = _routes[_selected]
 	_goal = {} if index < 0 else _identity(route, index)
 	_select(_selected)
@@ -374,7 +402,7 @@ func _open_loot() -> void:
 		return
 	if _refresh_before("loot"):
 		return
-	_sheet.open(_routes[_selected], _goal_index(_routes[_selected]))
+	_sheet.open(_routes[_selected], _goal_index(_routes[_selected]), not _set_target.is_empty())
 	_refresh()
 
 
@@ -389,6 +417,8 @@ func _can_depart() -> bool:
 	if _party.visible or _sheet.visible or _pending or _closing or _routes.is_empty():
 		return false
 	var route: Dictionary = _routes[_selected]
+	if not _set_target.is_empty() and _goal_index(route) < 0:
+		return false
 	if %Company.visible and _active < 0 and _party.slots.size() == 5 and _party.members().is_empty():
 		return false
 	return route.unlocked and not route.key.is_empty() and (_active < 0 or _active == _selected)
@@ -486,7 +516,7 @@ func _mode(id: int) -> void:
 	var group := _party.member_names()
 	var allowed := _can_depart()
 	$Page.hide()
-	_repeat.open(route, group, _goal_index(route), allowed)
+	_repeat.open(route, group, _goal_index(route), allowed, _set_target.get("stop", true))
 
 
 func _dismiss_repeat() -> void:

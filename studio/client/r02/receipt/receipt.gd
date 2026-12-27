@@ -1,5 +1,6 @@
 extends Control
 
+signal replacement(item: Dictionary)
 signal close_requested()
 signal gear_requested()
 signal bag_requested()
@@ -28,6 +29,9 @@ const REVEAL_SECONDS := 0.19
 var _slot := -1
 var _appearance: Dictionary = {}
 var _primary: Button
+var _target := {}
+var _comparison := Label.new()
+var _replace := Button.new()
 var _sent := false
 var _auto := false
 var _return_id := ""
@@ -38,6 +42,15 @@ var _reveal: Tween
 func _ready() -> void:
 	_body.add_child(income)
 	_body.move_child(income, 1)
+	_body.add_child(_comparison)
+	_body.move_child(_comparison, 1)
+	_comparison.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_comparison.add_theme_font_size_override("font_size", 18)
+	_body.add_child(_replace)
+	_body.move_child(_replace, 2)
+	_replace.custom_minimum_size.y = 48
+	_replace.text = "Подтвердить замену только в этом наборе"
+	_replace.pressed.connect(_accept_target)
 	income.finds.pressed.connect(_request.bind(bag_requested))
 	income.returns.pressed.connect(_report.bind(""))
 	%Amounts.get_node("gold/Icon").texture = Art.material("gold")
@@ -60,6 +73,19 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false) -> vo
 	if not is_node_ready():
 		await ready
 	income.present(view, active)
+	_target = view.set_target if not active and view.get("set_target") is Dictionary else {}
+	_comparison.visible = not _target.is_empty()
+	_replace.visible = not str(_target.get("key", "")).is_empty()
+	if _comparison.visible:
+		var t := _target
+		var lines := PackedStringArray(["%s · набор %d · %s" % [t.hero, int(t.preset) + 1, t.set_name]])
+		lines.append("%s → %s" % [t.previous if not t.previous.is_empty() else "Свободное место", t.name if not t.id.is_empty() else "не найдено"])
+		if not t.owner.is_empty():
+			lines.append("Носит · " + t.owner)
+		if not t.before.is_empty() and not t.id.is_empty():
+			lines.append("Было · " + t.before + "\nСтанет · " + t.after)
+		lines.append(t.reason if not t.reason.is_empty() else "Экипировка изменится только после применения набора.")
+		_comparison.text = "\n".join(lines)
 	var won: bool = view.get("won", false)
 	%Emblem.visible = not active
 	_retry.text = "Карта" if active else "Ещё раз"
@@ -227,6 +253,18 @@ func _report(id: String) -> void:
 		report_requested.emit(id)
 
 
+func _accept_target() -> void:
+	if not _sent and _replace.is_visible_in_tree():
+		_sent = true
+		replacement.emit(_target)
+
+
+func show_error(message: String) -> void:
+	_sent = false
+	_fill(%Message, message)
+	_scroll.scroll_vertical = 0
+
+
 func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	_back.visible = won or active
 	_gear.visible = not active and (not won or %Item.visible)
@@ -241,6 +279,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		%Bag.text = "Вернуть вещь"
 		_primary = _gear if _return_id.is_empty() else %Bag
 	var actions: Array[Button] = []
+	if _replace.visible:
+		actions.append(_replace)
 	if income.visible and income.finds.visible:
 		actions.append(income.finds)
 	if income.visible and income.returns.visible:

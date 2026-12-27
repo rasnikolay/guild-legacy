@@ -56,7 +56,7 @@ func _place(node: Control, rect: Rect2) -> void:
 	node.size = rect.size
 
 
-func open(route: Dictionary, team: Array, goal: int, allowed: bool) -> void:
+func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true) -> void:
 	_sent = false
 	_away.set_pressed_no_signal(false)
 	_caption(false)
@@ -74,7 +74,7 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool) -> void:
 		"Отряд   " + (", ".join(team) if not team.is_empty() else "не выбран"),
 		"Условие   " + route.repeat_condition,
 		"Цель   " + target,
-		"Отряд продолжает до поражения или получения цели. Во дворе можно отключить следующие повторы.",
+		("Остановка при поражении или получении цели." if goal >= 0 and stop_on_goal else "Остановка при поражении. Находка не завершает повтор.") + " Повтор можно отключить во дворе.",
 	])
 	if not reason.is_empty():
 		lines.insert(1, "Недоступно · " + reason)

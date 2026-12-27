@@ -1,0 +1,170 @@
+extends Control
+
+signal closed()
+signal travel(destination: String, goal: Dictionary)
+
+const SLOTS := ["Клинок", "Броня", "Перчатки", "Ботинки"]
+var _sets: Array = []
+var _rows: Array = []
+var _preset := OptionButton.new()
+var _slot := OptionButton.new()
+var _list := ItemList.new()
+var _detail := RichTextLabel.new()
+var _stop := CheckBox.new()
+var _source := Button.new()
+var _metal := Button.new()
+var _forge := Button.new()
+var _back := Button.new()
+var _heading := Label.new()
+var _row := {}
+var _waiting := false
+
+
+func _place(node: Control, rect: Rect2, caption := "") -> void:
+	add_child(node)
+	node.position = rect.position
+	node.size = rect.size
+	node.add_theme_font_size_override("font_size", 18)
+	if node is Button:
+		node.text = caption
+		node.clip_text = true
+
+
+func _ready() -> void:
+	set_anchors_preset(PRESET_CENTER)
+	offset_left = -640
+	offset_top = -360
+	offset_right = 640
+	offset_bottom = 360
+	var bg := ColorRect.new()
+	bg.color = Color("#101e26")
+	_place(bg, Rect2(0, 0, 1280, 720))
+	_place(_heading, Rect2(40, 20, 935, 46))
+	_heading.clip_text = true
+	_heading.add_theme_color_override("font_color", Color("#ffda99"))
+	_place(_back, Rect2(996, 20, 244, 46), "К развитию   Esc")
+	_back.pressed.connect(leave)
+	_preset.fit_to_longest_item = false
+	_place(_preset, Rect2(40, 86, 360, 48))
+	_place(_slot, Rect2(412, 86, 202, 48))
+	for title in SLOTS:
+		_slot.add_item(title)
+	_preset.item_selected.connect(_filter)
+	_slot.item_selected.connect(_filter)
+	_place(_list, Rect2(40, 150, 574, 450))
+	_list.allow_reselect = true
+	_list.item_selected.connect(_choose)
+	_place(_detail, Rect2(640, 90, 600, 450))
+	_detail.add_theme_font_size_override("normal_font_size", 18)
+	_detail.focus_mode = FOCUS_ALL
+	_place(_stop, Rect2(640, 552, 600, 48), "Завершить повтор при первой находке")
+	_place(_metal, Rect2(40, 626, 276, 56), "За ресурсами")
+	_place(_forge, Rect2(328, 626, 286, 56), "К заточке")
+	_place(_source, Rect2(640, 626, 600, 56), "Карта · защитить цель набора")
+	_source.pressed.connect(_go.bind("set_target"))
+	_metal.pressed.connect(_go.bind("map"))
+	_forge.pressed.connect(_go.bind("forge"))
+
+
+func present(view: Dictionary, account: Dictionary, context: Dictionary) -> void:
+	_waiting = false
+	_sets = view.loadouts
+	_heading.text = "Цель набора   ·   %s      Золото %s    Металл %s" % [view.hero_name, account.gold, account.metal]
+	_preset.clear()
+	for i in _sets.size():
+		_preset.add_item("%d · %s" % [i + 1, _sets[i].name])
+	_preset.select(clampi(int(context.get("preset", 0)), 0, _sets.size() - 1))
+	_slot.select(clampi(int(context.get("slot", 0)), 0, 3))
+	show()
+	_refresh(context)
+
+
+func _filter(_index: int) -> void:
+	_refresh({})
+
+
+func _refresh(context: Dictionary) -> void:
+	_rows.clear()
+	_list.clear()
+	var current := -1
+	for item in _sets[_preset.selected].targets:
+		if int(item.slot) != _slot.selected:
+			continue
+		if item.route_id == context.get("route_id") and item.difficulty == context.get("difficulty") and item.name == context.get("name"):
+			current = _rows.size()
+		var line := "%s · %s · %s · %s%%" % [item.title, "база" if int(item.difficulty) == 0 else "укрепление", item.name, item.percent]
+		_list.add_item(line)
+		_list.set_item_tooltip(_rows.size(), line + "\n" + item.reason)
+		if item.key.is_empty():
+			_list.set_item_custom_fg_color(_rows.size(), Color("#aab7bf"))
+		elif current < 0:
+			current = _rows.size()
+		_rows.append(item)
+	_row = {}
+	_stop.button_pressed = false
+	_detail.text = "Для этого места пока нет предложений."
+	_source.disabled = true
+	_stop.disabled = true
+	_metal.hide()
+	_forge.hide()
+	if not _rows.is_empty():
+		current = maxi(0, current)
+		_list.select(current)
+		_list.ensure_current_is_visible()
+		_choose(current)
+		_list.grab_focus()
+	else:
+		_slot.grab_focus()
+
+
+func _choose(index: int) -> void:
+	_row = _rows[index]
+	var item := _row
+	var lines := PackedStringArray(["%s · %s · %s%% за победу" % [item.title, item.name, item.percent]])
+	if item.miss_three_percent == null:
+		lines.append("Состав добычи изменится. Риск за три победы неизвестен.")
+	else:
+		lines.append("После трёх побед риск остаться без цели — %s%%." % str(item.miss_three_percent).replace(".", ","))
+	lines.append("Сейчас · " + (item.previous if not item.previous.is_empty() else "свободное место"))
+	if not item.owner.is_empty():
+		lines.append("Носит · " + item.owner)
+	if not item.before.is_empty():
+		lines.append("Было · " + item.before + "\nСтанет · " + item.after)
+	if not item.reason.is_empty():
+		lines.append(item.reason)
+	lines.append("Первая находка закрепится до ручного снятия защиты. Замена в наборе — по подтверждению в итогах.")
+	if not item.repeat_reason.is_empty():
+		lines.append("Повтор · " + item.repeat_reason)
+	_stop.button_pressed = false
+	_source.disabled = item.key.is_empty() or _waiting
+	_stop.disabled = _source.disabled or not item.repeat_reason.is_empty()
+	_forge.visible = item.sharpen is Dictionary
+	_metal.visible = _forge.visible and item.sharpen.source_route != null
+	if _forge.visible:
+		var cost: Dictionary = item.sharpen
+		lines.append("Заточка текущей вещи · золото %s, металл %s. Не хватает %s и %s." % [cost.gold, cost.metal, cost.missing_gold, cost.missing_metal])
+	_detail.text = "\n\n".join(lines)
+	_detail.scroll_to_line(0)
+
+
+func _go(destination: String) -> void:
+	if _waiting or _row.is_empty():
+		return
+	_waiting = true
+	var cost: Dictionary = _row.sharpen if _row.sharpen is Dictionary and destination != "set_target" else {}
+	travel.emit(destination, {"id":"targets", "context":_row, "key":_row.key, "stop":_stop.button_pressed,
+		"title":_row.name if cost.is_empty() else "Заточка", "selected":false,
+		"gold":cost.get("gold", 0), "metal":cost.get("metal", 0), "item_id":cost.get("id", ""),
+		"source_route":cost.get("source_route", _row.route_id), "source_difficulty":cost.get("source_difficulty", _row.difficulty)})
+
+
+func show_error(message: String) -> void:
+	_waiting = false
+	_detail.text = message + "\n\n" + _detail.text
+	_detail.scroll_to_line(0)
+
+
+func leave() -> void:
+	if not _waiting:
+		hide()
+		closed.emit()

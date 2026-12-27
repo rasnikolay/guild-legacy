@@ -17,6 +17,7 @@ var _items: Array = []
 var _rows: Array[Button] = []
 var _current := 0
 var _goal := -1
+var _fixed := false
 
 
 func _ready() -> void:
@@ -36,7 +37,8 @@ func _ready() -> void:
 		_ledger.add_child(row)
 
 
-func open(route: Dictionary, goal := -1) -> void:
+func open(route: Dictionary, goal := -1, fixed := false) -> void:
+	_fixed = fixed
 	_goal = goal
 	_items = route.loot
 	$Ledger/Route.text = route.title
@@ -76,10 +78,12 @@ func _select(index: int) -> void:
 	_rows[_current].queue_redraw()
 	_current = index
 	_rows[index].queue_redraw()
-	%ChooseGoal.disabled = str(_items[index].get("goal_key", "")).is_empty()
+	%ChooseGoal.disabled = _fixed or str(_items[index].get("goal_key", "")).is_empty()
 	%ChooseGoal.text = "Снять цель" if index == _goal else "Защитить как цель"
 	%ChooseGoal.tooltip_text = "Цель защищена от авторазбора. Шанс не изменится."
 	$Ledger/Explanation/Detail.text = _items[index].detail
+	if _fixed:
+		%ChooseGoal.text = "Цель из развития"
 	if not %ChooseGoal.disabled:
 		$Ledger/Explanation/Detail.text += "\nЦель не разбирается автоматически. Шанс прежний."
 	_explanation.scroll_vertical = 0
