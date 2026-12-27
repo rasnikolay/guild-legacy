@@ -143,6 +143,17 @@ fn expansion_pool(pool_id: u8) -> Option<Table> {
         5 => vec![(gear(Boots, 5, Blue), 75), (gear(Chest, 6, Blue), 25)],
         6 => vec![(gear(Gloves, 3, Green), 50), (gear(Gloves, 4, Blue), 50)],
         7 => vec![(gear(Chest, 3, Green), 50), (gear(Boots, 3, Green), 50)],
+        8 => vec![(gear(Chest, 5, Blue), 50), (gear(Boots, 5, Blue), 50)],
+        9 => vec![
+            (
+                ItemSpec {
+                    property: Some(Property::Shield(4)),
+                    ..gear(Blade, 9, Blue)
+                },
+                50,
+            ),
+            (gear(Gloves, 4, Blue), 50),
+        ],
         _ => return None,
     };
     Some(Table(items))

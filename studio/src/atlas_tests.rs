@@ -341,7 +341,9 @@ mod practice {
     fn варианты_должны_подключаться_вместе_без_изменения_прежних_ключей() {
         assert_eq!(
             variants().count(),
-            8 + 2 * usize::from(PRACTICE_ENABLED) + usize::from(CROSSFIRE_ENABLED)
+            8 + 2 * usize::from(PRACTICE_ENABLED)
+                + usize::from(CROSSFIRE_ENABLED)
+                + 2 * usize::from(APPROACHES_ENABLED)
         );
         for v in PRACTICE {
             assert_eq!(get(v.route, v.difficulty), PRACTICE_ENABLED.then_some(v));
@@ -551,6 +553,60 @@ mod crossfire {
         let o = offer(&Wins::from([(latest(1, 0).unwrap(), 1)]));
         for index in 0..2 {
             check_target(&o, index);
+        }
+    }
+}
+
+mod approaches {
+    use super::*;
+    fn wins() -> Wins {
+        Wins::from([(grant_key(CROSSFIRE), 1), (latest(4, 0).unwrap(), 1)])
+    }
+    #[test]
+    fn источник_должен_требовать_обе_победы_а_повтор_свою() {
+        for v in APPROACHES {
+            assert_eq!(get(v.route, 0), APPROACHES_ENABLED.then_some(v));
+            let offer = |w: &Wins| Offer::new("x", w, v, false, false).unwrap();
+            let source = |w: &Wins| source_from(w, Amount { gold: 12, metal: 0 }, false, [v]);
+            for k in wins().keys() {
+                let mut w = wins();
+                w.remove(k);
+                assert!(offer(&w).key.is_empty());
+                assert_eq!(source(&w), None);
+            }
+            let mut w = wins();
+            assert_eq!(source(&w), Some((v.route, 0)));
+            w.insert(grant_key(APPROACHES[usize::from(v.route == 8)]), 1);
+            assert!(!offer(&w).repeat_reason.is_empty());
+            w.insert(grant_key(v), 1);
+            assert!(offer(&w).repeat_reason.is_empty());
+        }
+    }
+    #[test]
+    fn цель_должна_совпасть_с_прежним_описанием_и_половиной_билетов() {
+        let old = table(latest(2, 0).unwrap(), 0).unwrap();
+        for (v, indices) in APPROACHES.into_iter().zip([[3, 2], [0, 1]]) {
+            let o = Offer::new("x", &wins(), v, false, false).unwrap();
+            assert_eq!(
+                (o.grant.version, o.reward.gold, o.reward.experience),
+                (5, 12, 65)
+            );
+            assert!(
+                reward(Key {
+                    version: 4,
+                    ..o.grant
+                })
+                .is_none()
+            );
+            for (i, j) in indices.into_iter().enumerate() {
+                let target = old.entries()[j].0;
+                let d = o.select(&o.loot[i].goal_key).unwrap();
+                assert_eq!((d.goal, o.loot[i].percent), (Some(target), 50));
+                for ticket in [0, 49] {
+                    assert_eq!(d.pool().unwrap().by_ticket(ticket + 50 * i as u8), target);
+                }
+                check_target(&o, i);
+            }
         }
     }
 }

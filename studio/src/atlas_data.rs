@@ -61,6 +61,42 @@ const fn original(
 
 const EXPANSION: u16 = 2;
 const PRACTICE_VERSION: u16 = 3;
+const APPROACH_VERSION: u16 = 5;
+pub const APPROACHES_ENABLED: bool = false;
+
+const fn approach(
+    route: u8,
+    condition: &'static str,
+    title: &'static str,
+    danger: &'static str,
+) -> Variant {
+    Variant {
+        location_id: 14,
+        location: "Речная застава",
+        condition,
+        ..original(route, title, danger, Some((7, 0)))
+    }
+}
+pub const APPROACHES: [Variant; 2] = [
+    approach(
+        8,
+        "water",
+        "У воды",
+        "В первом зале обход на 6 и прямой удар на 2. В финале щит на 24.",
+    ),
+    approach(
+        9,
+        "workshop",
+        "У мастерских",
+        "В первом зале два прямых удара по 4. В финале щит на 24.",
+    ),
+];
+pub fn approaches_open(wins: &Wins) -> bool {
+    [7, 4]
+        .into_iter()
+        .all(|route| completed(wins, route, 0).is_some_and(|n| n > 0))
+}
+
 const CROSSFIRE_VERSION: u16 = 4;
 
 pub const CROSSFIRE_ENABLED: bool = true;
@@ -197,6 +233,7 @@ pub fn variants() -> impl Iterator<Item = Variant> {
         .into_iter()
         .chain(PRACTICE.into_iter().filter(|_| PRACTICE_ENABLED))
         .chain(CROSSFIRE_ENABLED.then_some(CROSSFIRE))
+        .chain(APPROACHES.into_iter().filter(|_| APPROACHES_ENABLED))
 }
 
 pub fn get(route: u8, difficulty: u8) -> Option<Variant> {
@@ -218,6 +255,7 @@ fn grant_key(v: Variant) -> Key {
             0..=2 => grants::ORIGINAL,
             6 => PRACTICE_VERSION,
             7 => CROSSFIRE_VERSION,
+            8 | 9 => APPROACH_VERSION,
             _ => EXPANSION,
         },
     }
@@ -226,6 +264,10 @@ fn grant_key(v: Variant) -> Key {
 pub fn reward(key: Key) -> Option<Reward> {
     match (key.version, key.route, key.difficulty) {
         (grants::ORIGINAL, 0..=2, 0) => grants::V1.get(usize::from(key.route)).copied(),
+        (APPROACH_VERSION, 8 | 9, 0) => Some(Reward {
+            gold: 12,
+            experience: 65,
+        }),
         (CROSSFIRE_VERSION, 7, 0) => Some(Reward {
             gold: 8,
             experience: 45,
@@ -270,6 +312,7 @@ pub fn table(key: Key, completed: u64) -> Option<Table> {
     match key.version {
         grants::ORIGINAL => super::table(key.route, completed),
         EXPANSION => super::expansion_pool(get(key.route, key.difficulty)?.pool_id),
+        APPROACH_VERSION => super::expansion_pool(key.route),
         CROSSFIRE_VERSION => super::expansion_pool(CROSSFIRE.pool_id),
         PRACTICE_VERSION => {
             super::expansion_pool(PRACTICE.get(usize::from(key.difficulty))?.pool_id)
@@ -393,14 +436,20 @@ impl Offer {
         training_busy: bool,
         training: bool,
     ) -> Result<Self, &'static str> {
-        if prefix.is_empty() || !(VARIANTS.contains(&v) || PRACTICE.contains(&v) || v == CROSSFIRE)
+        if prefix.is_empty()
+            || !(VARIANTS.contains(&v)
+                || PRACTICE.contains(&v)
+                || v == CROSSFIRE
+                || APPROACHES.contains(&v))
         {
             return Err(INVALID);
         }
         let grant = grant_key(v);
         let count = completed(wins, v.route, v.difficulty).ok_or(INVALID)?;
         let mut locked_reason = "";
-        if v.route == 6 && !training {
+        if APPROACHES.contains(&v) && !approaches_open(wins) {
+            locked_reason = "Пройдите Переправу и Канатную мастерскую на обычной сложности.";
+        } else if v.route == 6 && !training {
             locked_reason = "Сначала откройте тренировку.";
         } else if let Some((route, difficulty)) = v.unlock
             && completed(wins, route, difficulty).ok_or(INVALID)? == 0
