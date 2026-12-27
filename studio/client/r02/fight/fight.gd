@@ -69,10 +69,12 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 		return
 	# При подключении к начатой встрече Field.start восстановит замахи из windups.
 	var run: Dictionary = view.get("run", {})
-	var same := _run_id == str(run.get("id", "")) and _cycle == int(run.get("cycle", 0))
+	var same_run := _run_id == str(run.get("id", ""))
+	var same := same_run and _cycle == int(run.get("cycle", 0))
 	var crossing := same and _phase == Phase.WAITING and room == _room + 1 and int(view.tick) in range(4)
 	if not same and _phase != Phase.OFF:
-		clear_entry_speed()
+		if not same_run or _phase != Phase.WAITING:
+			clear_entry_speed()
 		if _field.has_method(&"stop"):
 			_field.stop()
 	_cycle = int(run.get("cycle", 0))
@@ -85,6 +87,8 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	_location = "%s  ·  %d / 3" % [view.get("location", "Каменные своды"), room]
 	_message = ""
 	_run_id = run.get("id", "")
+	if run.get("repeat", false):
+		_location += " · Повтор %d" % _cycle
 	if int(run.get("difficulty", 0)) > 0:
 		_location += " · Укрепление"
 	if run.get("goal_selected", false):
@@ -442,7 +446,8 @@ func _set_muted(muted: bool) -> void:
 
 
 func between_rooms() -> bool:
-	return _room < 3 and _phase in [Phase.SETTLING, Phase.WAITING] and is_visible_in_tree()
+	var continues := _room < 3 or bool(_view.get("run", {}).get("repeat", false))
+	return continues and _phase in [Phase.SETTLING, Phase.WAITING] and is_visible_in_tree()
 
 
 func clear_entry_speed() -> void:

@@ -1,10 +1,12 @@
 extends Control
 
 signal observe(id: String)
+signal stop_repeat(id: String)
 
 const Strip := preload("res://r02/insignia/party_strip.gd")
 var buttons: Array[Button] = []
 var _ids: Array[String] = []
+var _stop: Array[Button] = []
 var _compact := false
 var _current := ""
 var _pressed := ""
@@ -27,6 +29,17 @@ func mount(host: Control, compact: bool) -> void:
 		b.pressed.connect(_watch.bind(i))
 		b.hide()
 		if not compact:
+			var stop := Button.new()
+			add_child(stop)
+			_stop.append(stop)
+			stop.position = Vector2(-158, i * 70)
+			stop.size = Vector2(148, 64)
+			stop.text = "Остановить\nповтор"
+			stop.add_theme_font_size_override("font_size", 16)
+			stop.tooltip_text = "Отключить повтор и продолжение при закрытии. Текущий поход завершится как обычно."
+			stop.button_down.connect(_remember.bind(i))
+			stop.pressed.connect(_halt.bind(i))
+			stop.hide()
 			var strip := Strip.new()
 			b.add_child(strip)
 			strip.position = Vector2(8, 14)
@@ -51,6 +64,8 @@ func present(home: Dictionary, current := "") -> void:
 	for i in buttons.size():
 		var b := buttons[i]
 		b.visible = i < runs.size() and (not _compact or runs.size() > 1)
+		if not _compact:
+			_stop[i].visible = b.visible and bool(runs[i].get("repeat", false))
 		if not b.visible:
 			continue
 		var row: Dictionary = runs[i]
@@ -62,9 +77,11 @@ func present(home: Dictionary, current := "") -> void:
 				group.append(id)
 		var who := "Отряд " + "·".join(group)
 		var where := "%s · зал %d/3" % [row.title, int(row.room)]
+		if row.get("repeat", false):
+			status += " · %s %d" % ["АФК" if row.get("away", false) else "Повтор", int(row.cycle)]
 		b.tooltip_text = "%s · %s · %s" % [who, where, status]
 		if _compact:
-			b.text = "%s · зал %d · %s" % [who, int(row.room), status]
+			b.text = "%s · зал %d · %s" % [who, int(row.room), status.get_slice(" · ", 0)]
 		else:
 			b.get_child(0).present(row.slots, roster, int(row.scene_id), row.paused, false)
 			b.text = "%s\n%s   ·   Смотреть" % [where, status]
@@ -75,10 +92,19 @@ func present(home: Dictionary, current := "") -> void:
 func set_busy(busy: bool) -> void:
 	for i in buttons.size():
 		buttons[i].disabled = busy or i >= _ids.size() or _ids[i] == _current
+		if not _compact:
+			_stop[i].disabled = busy or not _stop[i].visible
 
 
 func _remember(index: int) -> void:
 	_pressed = _ids[index] if index < _ids.size() else ""
+
+
+func _halt(index: int) -> void:
+	if not is_visible_in_tree() or _stop[index].disabled or _pressed != _ids[index]:
+		return
+	set_busy(true)
+	stop_repeat.emit(_ids[index])
 
 
 func _watch(index: int) -> void:

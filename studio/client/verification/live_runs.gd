@@ -39,4 +39,17 @@ func _check() -> void:
 		push_error("После завершения остальных походов кнопки переключения должны исчезнуть")
 		quit(1)
 		return
+	var yard := Runs.new()
+	yard.mount(host, false)
+	var stopped := []
+	yard.stop_repeat.connect(func(id: String): stopped.append(id))
+	rows[1].merge({"repeat":true, "away":true, "cycle":3})
+	yard.present({"runs":rows})
+	yard._stop[1].button_down.emit()
+	yard._stop[1].pressed.emit()
+	yard._stop[1].pressed.emit()
+	if stopped != ["9007199254740993"] or yard._stop[0].visible:
+		push_error("Остановка должна затрагивать только повтор выбранного отряда один раз")
+		quit(1)
+		return
 	quit(0)

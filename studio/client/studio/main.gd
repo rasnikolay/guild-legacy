@@ -12,6 +12,7 @@ var _bridge: Object
 var _ticket := ""
 var _desired_run: Dictionary = {}
 var _quit_after_save := false
+var _exit_saved := false
 var _after_settle := {}
 var _live_dirty := false
 var _report_id := ""
@@ -48,6 +49,7 @@ func _ready() -> void:
 	$Ambience.set_muted(muted)
 	$Home.reports.selected.connect(_read_report)
 	$Home.runs.observe.connect(_observe)
+	$Home.runs.stop_repeat.connect(_stop_repeat)
 	$Fight.runs.observe.connect(_observe)
 	$Home.heroes.requested.connect(_send)
 	$Home.requested.connect(_navigate)
@@ -97,7 +99,7 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	# Во время чтения записи экран боя ещё не получает клавиши.
-	if _closing or not _leaving.is_empty():
+	if _closing or not _leaving.is_empty() or snapshot.get("away_pending", false):
 		return
 	if pending in ["begin","depart","observe"] or (page == "fight" and $Fight.between_rooms()):
 		if $Fight.request_entry_speed(event):
@@ -106,6 +108,8 @@ func _input(event: InputEvent) -> void:
 
 func _physics_process(_delta: float) -> void:
 	if _closing or _quit_after_save or not pending.is_empty() or page in ["saves", "blocked"]:
+		return
+	if snapshot.get("away_pending", false):
 		return
 	if snapshot.get("runs", []).is_empty() or (page == "fight" and not $Fight.accepts_pulse()):
 		return
@@ -168,7 +172,7 @@ func _process(delta: float) -> void:
 		return
 	if _covering and _fade.is_running():
 		return
-	if _busy_since > 0 and Time.get_ticks_msec()-_busy_since > 380 and page=="home" and pending != "settle":
+	if _busy_since > 0 and Time.get_ticks_msec()-_busy_since > 380 and page=="home" and pending not in ["settle", "catch_up"]:
 		$Home.message("Открываем…" if pending != "init" else "Читаем сохранение…")
 		_busy_since=0
 	var raw: String = _bridge.poll()
@@ -192,11 +196,15 @@ func _process(delta: float) -> void:
 	else:
 		_quit_after_save = false
 		last_error=answer.get("error","Не удалось выполнить действие.")
+	if op == "catch_up" and (not ok or answer.get("page") != "home" or not answer.get("home") is Dictionary):
+		_blocked(answer.get("error", "Не удалось подтвердить расчёт перерыва."))
+		return
 	if op == "settle":
 		_settled(answer)
 		return
 	if op in ["home", "saves"] and ok:
 		_live_dirty = false
+		_exit_saved = _quit_after_save
 	if op == "home" and not ok and (page == "fight" or _live_dirty):
 		# Не отправлять home повторно из обработчика ошибки боя.
 		_blocked(last_error)
@@ -247,10 +255,23 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
-	_show_page(destination, answer, op in ["init", "open", "create", "confirm_copy"])
+	var catching := destination == "home" and bool(answer.home.get("away_pending", false))
+	if op == "catch_up" and catching:
+		snapshot = answer.home
+	else:
+		_show_page(destination, answer, op in ["init", "open", "create", "confirm_copy"])
+	if catching and not (_quit_after_save and op == "home"):
+		_live_dirty = true
+		if not _quit_after_save:
+			var percent := clampi(int(snapshot.get("away_percent", 0)), 0, 100)
+			$Home.message("Считаем походы за время перерыва · %d %%" % percent)
+			_send({"op":"catch_up"})
+			return
 	if _quit_after_save:
 		_quit()
 		return
+	if op == "stop_repeat" and destination == "home":
+		$Home.message("Повтор и продолжение при закрытии выключены. Текущий поход завершится как обычно.")
 	if not _delayed_error.is_empty() and destination=="home":
 		$Home.message(_delayed_error,true)
 		_delayed_error=""
@@ -285,6 +306,11 @@ func _read_report(id: String) -> void:
 	_report_id = id
 	_from_reports = true
 	_send({"op":"report", "run_id":id})
+
+
+func _stop_repeat(id: String) -> void:
+	if page == "home":
+		_send({"op":"stop_repeat", "run_id":id})
 
 
 func _observe(id: String) -> void:
@@ -601,8 +627,9 @@ func _quit() -> void:
 			return
 	if not pending.is_empty():
 		_quit_after_save = true
+		_leaving = ""
 		return
-	if _live_dirty and page not in ["saves", "blocked"]:
+	if not _exit_saved and page not in ["saves", "blocked"] and (_live_dirty or not snapshot.get("runs", []).is_empty()):
 		_quit_after_save = true
 		_leaving = ""
 		_send({"op":"home"})
