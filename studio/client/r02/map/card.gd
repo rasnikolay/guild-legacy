@@ -39,8 +39,13 @@ func configure(route: Dictionary, picture: Texture2D, face: Font) -> void:
 		record.append("Рекорд  " + route.best)
 	$Record.text = "    ·    ".join(record)
 	$Detail.text = route.detail
-	tooltip_text = "%s\n%s\n%s" % [route.title, $Record.text, route.detail]
-	accessibility_name = "%s. %s" % [route.title, _state]
+	if Navigator.approach(route) and route.unlocked:
+		var drops := PackedStringArray()
+		for item in route.loot:
+			drops.append("%s · %s" % [item.chance, item.name])
+		$Detail.text = "\n".join(drops)
+	tooltip_text = "%s\n%s\n%s" % [route.title, $Record.text, $Detail.text]
+	accessibility_name = "%s. %s" % [route.title, _state] + ". " + $Detail.text
 	queue_redraw()
 
 

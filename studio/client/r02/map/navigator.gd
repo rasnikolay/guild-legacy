@@ -92,6 +92,8 @@ func _arrow(caption: String, step: int) -> void:
 
 static func condition(route: Dictionary) -> String:
 	match route.get("condition", ""):
+		"water": return "У воды"
+		"workshop": return "У мастерских"
 		"normal": return "Обычная"
 		"fortified": return "Укрепление"
 		"crossfire": return "По рядам"
@@ -99,6 +101,23 @@ static func condition(route: Dictionary) -> String:
 		"practice": return "Учебная"
 		"practice_hard": return "Усиленная"
 	return str(route.get("condition", "Обычная"))
+
+
+static func approach(route: Dictionary) -> bool:
+	return route.get("condition") in ["water", "workshop"]
+
+
+static func page(routes: Array, index: int) -> Array[int]:
+	var indices: Array[int] = []
+	if routes.is_empty():
+		return indices
+	var paired := approach(routes[index])
+	for i in routes.size():
+		if approach(routes[i]) == paired:
+			indices.append(i)
+	var offset := indices.find(index)
+	offset -= offset % 3
+	return indices.slice(offset, offset + 3)
 
 
 static func pair(route: Dictionary) -> Vector2i:
@@ -129,10 +148,13 @@ func present(routes: Array, index: int) -> void:
 			if menu.get_item_index(id) >= 0:
 				continue
 			var caption: String = [row.location, row.title, condition(row)][level]
+			if level == 2 and approach(row):
+				caption = "Обычная"
 			menu.add_item(caption, id)
 			menu.set_item_metadata(menu.item_count - 1, i)
 		menu.select(menu.get_item_index(int(current[FIELDS[level]])))
-		menu.text = CAPTIONS[level] + " · " + menu.get_item_text(menu.selected)
+		menu.accessibility_name = "Подход" if level == 1 and approach(current) else CAPTIONS[level]
+		menu.text = menu.accessibility_name + " · " + menu.get_item_text(menu.selected)
 		menu.tooltip_text = menu.text
 
 

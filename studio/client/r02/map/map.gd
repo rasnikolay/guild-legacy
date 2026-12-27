@@ -67,14 +67,24 @@ var _order_slots := []
 var _order_route := Vector2i(-1, -1)
 var _order_key := ""
 var _order_command := {}
+var _comparison_note := Label.new()
 var _risk_icons: Array[TextureRect] = []
 
 
 func _ready() -> void:
-	for key in ["front_risk", "back_risk"]:
+	$Page.add_child(_comparison_note)
+	_comparison_note.position = Vector2(448, 148)
+	_comparison_note.size = Vector2(384, 270)
+	_comparison_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_comparison_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_comparison_note.mouse_filter = MOUSE_FILTER_IGNORE
+	_comparison_note.add_theme_font_size_override("font_size", 17)
+	_comparison_note.add_theme_color_override("font_color", Color("#ffebba"))
+	_comparison_note.hide()
+	for key in ["front_risk", "back_risk", "heavy_risk"]:
 		var icon := TextureRect.new()
 		Marks.show_in(icon, key)
-		icon.position = Vector2(208 + 40 * _risk_icons.size(), 2)
+		icon.position = Vector2(176 + 40 * _risk_icons.size(), 2)
 		icon.size = Vector2(32, 32)
 		icon.hide()
 		$Page/DangerTitle.add_child(icon)
@@ -470,13 +480,23 @@ func show_error(text: String) -> void:
 func _select(index: int) -> void:
 	_selected = index
 	_nav.present(_routes, index)
-	var start := index - index % 3
-	var count := mini(3, _routes.size() - start)
-	for i in _cards.size():
-		_cards[i].visible = i >= start and i < start + count
-		if _cards[i].visible:
-			_cards[i].position = Vector2(40 + (3 - count) * 204 + (i - start) * 408, 86)
 	var route: Dictionary = _routes[index] if not _routes.is_empty() else {}
+	var indices := Navigator.page(_routes, index)
+	_comparison_note.visible = Navigator.approach(route) and indices.size() == 2
+	if _comparison_note.visible:
+		var gates := PackedStringArray()
+		for row in _routes:
+			if int(row.id) in [4, 7] and int(row.difficulty) == 0:
+				gates.append(("✓ " if row.cleared else "") + row.title)
+		_comparison_note.text = "Две победы на обычной сложности\n%s\nЗаказы не нужны" % " + ".join(gates)
+		if route.unlocked:
+			_comparison_note.text += "\n\nУ воды · прикройте тыл от обхода.\nУ мастерских · два удара разом\nпо переднему ряду.\n\nПосле щита в последнем зале\nвозможен тяжёлый замах."
+	for i in _cards.size():
+		var slot := indices.find(i)
+		_cards[i].visible = slot >= 0
+		if slot >= 0:
+			var x := 40 + (3 - indices.size()) * 204 + slot * 408
+			_cards[i].position = Vector2(40 + slot * 816 if _comparison_note.visible else x, 86)
 	if not _tempo.is_empty() and not route.is_empty():
 		var kind := "Пройденное" if route.cleared else "Новое"
 		if not _live and route.active and route.get("run") is Dictionary:
@@ -533,10 +553,12 @@ func _show_opening(route: Dictionary) -> void:
 				var risk: Dictionary = room.risk
 				lines.append("Перед %d · обход %d · тяжёлый %d" % [risk.front, risk.back, risk.heavy])
 		if entry.opening.any(func(row): return row.get("risk") is Dictionary):
-			$Page/DangerTitle.text = "РИСК ПО РЯДАМ"
+			$Page/DangerTitle.text = "РИСК РЯДОВ"
 			for icon in _risk_icons:
 				icon.show()
 			lines.append("Урон первых замахов до защиты и прерываний. Обход бьёт по тылу, без тыла — по герою с наименьшим здоровьем. Тяжёлый удар — по герою с наибольшим.")
+		if Navigator.approach(route):
+			lines.append("В финале первый удар совпадает с залпом на шаге 16. Даже если залп снимет последнюю цель, удар пройдёт до учёта защиты.")
 		if not %Danger.text.is_empty():
 			lines.append(%Danger.text)
 		%Danger.text = "\n".join(lines)
