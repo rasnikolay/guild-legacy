@@ -5,7 +5,7 @@ use super::{
     advance_until_boundary,
 };
 use crate::arena::{BattleCheckpoint, Build, Plan};
-use guild_systems::{formation::Formation, stats::Stats};
+use guild_systems::{formation::Formation, room::ThreatReport, stats::Stats};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Interval {
@@ -90,6 +90,8 @@ pub struct Row {
     pub proposal: Option<Proposal>,
     /// Пусто, пока зал продолжается или если его исход уже был возвращён.
     pub member_reports: Vec<BattleReport>,
+    /// Только для нового исхода версии 6, в том же порядке, что member_reports.
+    pub threats: Vec<ThreatReport>,
 }
 
 /// Единственный вызов расчёта до ближайшего исхода. Строки идут по run_id,
@@ -129,6 +131,11 @@ pub fn advance(mut runs: Vec<Run<'_>>, observed: Option<u64>) -> Result<Vec<Row>
                 used: row.used,
                 events: row.events,
                 proposal: run.proposal,
+                threats: if row.result.is_some() {
+                    run.state.threat_reports()
+                } else {
+                    Vec::new()
+                },
                 member_reports: if row.result.is_some() {
                     run.state.member_reports()
                 } else {

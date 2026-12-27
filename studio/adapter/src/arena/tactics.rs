@@ -1,16 +1,27 @@
 //! Правила 6. Решение противника фиксируется в начале замаха. Потеря щита
 //! меняет следующий выбор, но не силу или цель уже объявленного удара.
 use super::*;
+use guild_systems::room::{self, Impact, ThreatReport};
 use std::cmp::Reverse;
 
 pub const TACTICS_RULES: u8 = 6;
 
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(into = "&'static str")]
 pub(super) enum Threat {
     Pressure,
     Flank,
     Heavy,
+}
+
+impl From<Threat> for &'static str {
+    fn from(threat: Threat) -> Self {
+        match threat {
+            Threat::Pressure => "pressure",
+            Threat::Flank => "flank",
+            Threat::Heavy => "heavy",
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -149,5 +160,44 @@ impl Evidence {
                 phase: intent.phase,
             });
         }
+    }
+}
+
+impl From<Totals> for Impact {
+    fn from(row: Totals) -> Self {
+        Self {
+            contacts: row.contacts,
+            hp_loss: row.hp_loss,
+            blocked: row.blocked,
+            interrupted: row.interrupted,
+        }
+    }
+}
+
+impl Arena {
+    /// Порядок совпадает с member_reports. Для прежних правил сводки нет.
+    pub fn threat_reports(&self) -> Vec<ThreatReport> {
+        if self.plan.rules_version != TACTICS_RULES || self.result().is_none() {
+            return Vec::new();
+        }
+        self.visible
+            .heroes
+            .iter()
+            .map(|hero| {
+                let e = &hero.evidence;
+                ThreatReport {
+                    pressure: e.pressure.into(),
+                    flank: e.flank.into(),
+                    heavy: e.heavy.into(),
+                    fatal: e.fatal.map(|hit| room::Fatal {
+                        actor_id: hit.actor_id,
+                        action_id: hit.action_id,
+                        tick: hit.tick,
+                        threat: <&str>::from(hit.threat).to_owned(),
+                        phase: hit.phase.to_owned(),
+                    }),
+                }
+            })
+            .collect()
     }
 }
