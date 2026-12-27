@@ -124,6 +124,14 @@ use crate::{
 };
 
 impl State {
+    /// Срок возврата добычи зависит от отправки, а не от порядка финиша.
+    pub fn latest_attempt(&self) -> u64 {
+        self.active
+            .map(|point| point.attempt)
+            .or_else(|| self.last.map(|end| end.attempt))
+            .unwrap_or_default()
+    }
+
     pub fn run(&self) -> Option<&Run> {
         self.trails.company.runs.get(&self.active?.attempt)
     }
