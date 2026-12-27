@@ -592,3 +592,6 @@ mod scheduler_tests;
 
 #[path = "tactics_tests.rs"]
 mod tactics_tests;
+
+#[path = "school_tests.rs"]
+mod school_tests;
