@@ -141,7 +141,7 @@ func paint_below(layer: Node2D) -> void:
 		return
 	var tint := _pigment()
 	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
-	var width := 3.4 if fan else (7.0 if heavy or _move == "sunder" else 4.8)
+	var width := 2.2 if secondary else 3.4 if fan else (7.0 if heavy or _move == "sunder" else 4.8)
 	var colors := PackedColorArray()
 	for i in 13:
 		var t := i / 12.0
@@ -174,7 +174,7 @@ func _draw() -> void:
 		if layered:
 			# Only the cutting edge belongs in front of the silhouettes.
 			var tangent := -_path[11].normalized()
-			var extent := 13.0 if fan else 21.0
+			var extent := 9.0 if secondary else 13.0 if fan else 21.0
 			draw_line(-tangent * extent, Vector2.ZERO, Color(tint, energy), 4.5 * energy, true)
 			if fan:
 				draw_line(-side * 6.0, side * 6.0, Color(tint, energy), 2.0, true)

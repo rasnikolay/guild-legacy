@@ -92,8 +92,8 @@ func _cast_figures() -> void:
 	if _route_id in [1, 8, 9]:
 		for figure: Fighter in _actors.get_children():
 			figure.cast_on(_actors)
-		for hit: Contact in _contacts.get_children():
-			hit.paint_below(_actors)
+	for hit: Contact in _contacts.get_children():
+		hit.paint_below(_actors)
 
 
 func _route(view: Dictionary) -> int:
@@ -106,7 +106,6 @@ func stop() -> void:
 	# Nodes are removed immediately. queue_free alone leaves the previous
 	# actors and their draw commands in the tree until the end of the frame.
 	$Frame.hide()
-	_actors.queue_redraw()
 	_clear_passage()
 	_clear_contacts()
 	for child in _actors.get_children():
@@ -135,6 +134,7 @@ func stop() -> void:
 
 
 func _clear_contacts() -> void:
+	_actors.queue_redraw()
 	for hit in _contacts.get_children():
 		_contacts.remove_child(hit)
 		hit.queue_free()
@@ -509,13 +509,13 @@ func _action(event: Dictionary) -> void:
 					continue
 				if prior.victim_id == int(event.victim_id):
 					return
-				if _route_id in [1, 8, 9] and not care and prior.tick == int(event.tick):
+				if prior.layered and prior.tick == int(event.tick):
 					prior.fan = true
 					fan = true
 			motion.struck = true
 			var hit := Contact.new()
 			hit.configure(event, motion.aim, _roster[actor].assault)
-			hit.layered = _route_id in [1, 8, 9] and not care
+			hit.layered = not care and (_route_id in [1, 8, 9] or motion.attack in ["sweep", "brace_hit"])
 			hit.fan = fan
 			hit.slot = _roster[actor].slot
 			hit.massive = _roster[actor].is_heavy()
@@ -530,6 +530,9 @@ func _action(event: Dictionary) -> void:
 
 
 func _render(selected: int) -> void:
+	# Include the first frame and the frame that retires the last trace.
+	if _contacts.get_child_count() > 0:
+		_actors.queue_redraw()
 	var incoming: Dictionary[int, Contact] = {}
 	var pending: Dictionary[int, int] = {}
 	for hit: Contact in _contacts.get_children():
@@ -552,10 +555,13 @@ func _render(selected: int) -> void:
 		if not peak and (_roster[id].down or (motion.struck and _tick - motion.due >= RECOVERY)):
 			_motions.erase(id)
 	var warned: Dictionary[int, bool] = {}
-	for move: Motion in _motions.values():
+	for attacker: int in _motions:
+		var move := _motions[attacker]
 		if not move.struck and move.attack != "mend":
 			for victim in move.victims:
 				warned[victim] = true
+				if move.attack in ["sweep", "brace_hit"] and _targets.has(victim):
+					_targets[victim].expect_cut(0 if attacker == 0 else attacker - 100, move.attack)
 	for id: int in _members:
 		var member := _members[id]
 		var aim := member.chosen if member.slot >= 0 else selected

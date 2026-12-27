@@ -185,12 +185,15 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	var dip := _pulse(_phase, 0.0, 0.32, 0.71) if action == "fall" else 0.0
 	var settle := _pulse(_phase, 0.64, 0.80, 1.0) if action == "fall" else 0.0
 	var swing := _load if stroke == "sweep" else 0.0
+	var brace := _load if stroke == "brace_hit" else 0.0
 	var overhead := _load if stroke == "power_strike" else 0.0
 	_hips = Vector2(1.65 * _step - 3.4 * _load + 4.7 * _drive - 3.8 * _hurt, -29)
 	_hips += Vector2(-9.0 * _down, 25.0 * _down + 5.0 * dip)
 	_hips += Vector2(-4, 3) * _absorb + Vector2(0, -2) * settle
 	_hips += Vector2(-2, 4) * _offer
-	_hips.y += 3.2 * swing - 2.2 * overhead
+	# Pivot through the exposed shoulder or compress behind the leading fist.
+	_hips.x -= 2.4 * brace
+	_hips.y += 4.0 * brace + 3.2 * swing - 2.2 * overhead
 	_hips.y += (2.1 if _rear else 0.0) * guard_weight + crouch + 3.4 * _load + 3.8 * _drive + 1.3 * _follow - 2.4 * _step * _step
 	_tilt = 0.09 + 0.07 * _step - 0.18 * _load + 0.31 * _drive + 0.08 * _follow
 	if _rear:
@@ -202,7 +205,7 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_tilt -= 0.12 * _kick + 0.34 * _hurt + 1.61 * _down
 	_tilt += 0.24 * dip - 0.12 * settle - 0.16 * _absorb
 	_tilt -= 0.16 * _offer
-	_tilt += 0.19 * swing - 0.12 * overhead
+	_tilt += 0.19 * swing - 0.16 * brace - 0.12 * overhead
 	_torso = _hips + Vector2(0, -19 - 0.9 * _breath + 2.0 * _hurt).rotated(_tilt)
 	_nod = 0.08 * _step + 0.13 * _load + 0.26 * _drive - 0.32 * _hurt - 1.37 * _down
 	_nod += 0.28 * _offer
@@ -213,7 +216,7 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_head.y = maxf(_head.y, 19.0 - _ceiling)
 	var span := Vector2(10.2 - 4.8 * _load - 2.4 * _drive - 0.94 * _stride,
 			3.5 + 2.4 * _load - 5.4 * _drive - 1.55 * _stride).rotated(_tilt)
-	span += Vector2(-4, 6) * swing + Vector2(2, -4) * overhead
+	span += Vector2(3, -4) * brace + Vector2(-4, 6) * swing + Vector2(2, -4) * overhead
 	_far = _torso - span
 	_near = _torso + span
 	_fist = _far + Vector2(14, 12) + Vector2(4, -8) * _load + Vector2(-17, 3) * _drive
@@ -224,6 +227,10 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 			_fist += Vector2(-9, -10) * _load
 	if _ready_blocks > 0 and _action != "fall":
 		_fist = _fist.lerp(_torso + Vector2(18, -4), guard_weight)
+	if stroke == "brace_hit":
+		_fist = _fist.lerp(_torso + Vector2(19, -6), maxf(brace, _drive))
+	elif stroke == "sweep":
+		_fist += Vector2(-10, 4) * swing + Vector2(-5, -6) * _follow
 	if _parry > 0.0:
 		_fist = _fist.lerp(Vector2(14 - 4 * _absorb, -26 + 2 * _absorb), _parry)
 	if _offer > 0.0:

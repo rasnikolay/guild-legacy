@@ -40,6 +40,7 @@ var _health: float
 var _guard: float
 var _selected := false
 var _targeted := false
+var _lanes: Dictionary[int, String] = {}
 var last_stand := false
 var _intent: Intent
 var _threat := ""
@@ -181,6 +182,7 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 		_care.providers.clear()
 		_care.hide()
 	_charge = 0.0
+	_lanes.clear()
 	_landing = 0.0
 	_threat = ""
 	if _intent != null:
@@ -191,6 +193,10 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 
 func is_heavy() -> bool:
 	return _armored
+
+
+func expect_cut(lane: int, attack: String) -> void:
+	_lanes[lane] = attack
 
 
 func warn(targeted: bool) -> void:
@@ -278,7 +284,11 @@ func advance(destination: Vector2, phase: float, preparing: bool, skill: String)
 		return
 	# Delay the heavy transfer, then settle more slowly. Both curves
 	# preserve the authoritative endpoints at 0 and 1.
-	if skill == "sunder":
+	if skill == "sweep":
+		t = t * (1.36 - 0.36 * t) if preparing else t * t
+	elif skill == "brace_hit":
+		t = t * (0.54 + 0.46 * t) if preparing else t * (1.36 - 0.36 * t)
+	elif skill == "sunder":
 		t = t * t if preparing else t * (0.66 + 0.34 * t)
 	elif skill == "cover" and preparing:
 		t = t * (1.34 - 0.34 * t)
@@ -492,6 +502,12 @@ func _draw_charge() -> void:
 			var center_angle := a + sign_y * 0.64
 			draw_arc(Vector2.ZERO, radius, center_angle - 0.5 * spread, center_angle + 0.5 * spread,
 					12, Color(tint, _charge), 4.0, true)
+	elif _skill == "brace_hit":
+		var normal := Vector2.from_angle(a)
+		var edge := normal * radius
+		var cross := normal.orthogonal() * (9.0 + 15.0 * _charge)
+		draw_polyline(PackedVector2Array([edge - cross - normal * 6.0, edge,
+				edge + cross - normal * 6.0]), Color(tint, _charge), 5, true)
 	else:
 		draw_arc(Vector2.ZERO, radius, a - spread, a + spread, 30, Color(tint, _charge), 4.0, true)
 	draw_set_transform(Vector2.ZERO)
@@ -518,6 +534,14 @@ func _draw_vitals() -> void:
 		for y: int in [0, 5]:
 			draw_polyline(PackedVector2Array([pin + Vector2(-4, y),
 					pin + Vector2(0, y - 4), pin + Vector2(4, y)]), Color("#ffa566"), 2, true)
+	for lane: int in _lanes:
+		var at := left + Vector2(span * 0.5 + 17 * (lane - 1), -10)
+		draw_circle(at, 7, INK)
+		if _lanes[lane] == "sweep":
+			draw_arc(at + Vector2(4, 4), 8, PI, 1.5 * PI, 8, JADE, 3, true)
+		else:
+			draw_polyline(PackedVector2Array([at + Vector2(-4, -4), at + Vector2(-4, 2),
+					at + Vector2(0, 4), at + Vector2(4, 2), at + Vector2(4, -4)]), GuardFlash.ICE, 2.5, true)
 	if _selected:
 		draw_rect(bar.grow(3.0), GOLD, false, 1.0)
 	if _guard > 0.0:
