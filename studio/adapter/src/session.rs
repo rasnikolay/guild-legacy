@@ -484,7 +484,7 @@ impl Session {
                 self.workshop(id, None)
             }
             ReforgePreview { key } if self.page == Page::Forge => self.reforge_preview(key),
-            CancelReforge if self.page == Page::Forge && self.reforge_offer.is_some() => {
+            CancelReforge if self.page == Page::Forge => {
                 self.workshop(self.gear_focus.ok_or(STALE)?, None)
             }
             Confirm { key } if self.page == Page::Forge && self.reforge_offer.is_some() => {
