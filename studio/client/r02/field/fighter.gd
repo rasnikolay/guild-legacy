@@ -36,6 +36,10 @@ var _light := -1.0
 var _shadow := Vector2.ZERO
 var _grounded := 1.0
 var _pulse := 0.0
+var _skill := ""
+var _passive := ""
+var _cover := 0
+var assault := false
 
 
 func founder(at: Vector2, equipment: Dictionary) -> void:
@@ -48,6 +52,15 @@ func equip(equipment: Dictionary) -> void:
 	_model.set_blade(equipment.wide)
 	_model.set_gear(equipment.chest, equipment.gloves, equipment.boots)
 	_model.set_shapes(equipment.get("shapes", {}))
+
+
+func style(view: Dictionary) -> void:
+	var build: Dictionary = view.build if view.get("build") is Dictionary else {}
+	_passive = str(build.get("passive", ""))
+	_cover = clampi(int(view.get("brace_remaining", 0)), 0, 2)
+	assault = build.get("branch") == "assault"
+	_model.set_stance(build.get("secondary") == "brace_hit", _cover)
+	queue_redraw()
 
 
 func opponent(at: Vector2, founder_at: Vector2, armored: bool, solo: bool,
@@ -129,7 +142,10 @@ func walk(phase: float, heading: Vector2) -> void:
 	_model.pose("walk", phase, heading)
 
 
-func advance(destination: Vector2, phase: float, preparing: bool, strong: bool) -> void:
+func advance(destination: Vector2, phase: float, preparing: bool, skill: String) -> void:
+	_skill = skill
+	if _hero:
+		_model.stroke = skill
 	var t := clampf(phase, 0.0, 1.0)
 	if _armored:
 		# The heavy figure plants one foot and transfers weight to the other.
@@ -141,7 +157,7 @@ func advance(destination: Vector2, phase: float, preparing: bool, strong: bool) 
 		_model.dash = (destination - home) / _model.scale.x
 	if preparing:
 		position = home.lerp(destination, smoothstep(0.18, 1.0, t))
-		if strong or not _hero:
+		if skill != "basic":
 			_charge = smoothstep(0.0, 0.65, t)
 		_model.pose("windup", t, facing)
 	else:
@@ -149,9 +165,16 @@ func advance(destination: Vector2, phase: float, preparing: bool, strong: bool) 
 		_model.pose("strike", t, facing)
 
 
-func react(phase: float, strong: bool) -> void:
+func react(phase: float, strong: bool, stopped: bool, secondary: bool) -> void:
+	if stopped:
+		if _hero:
+			_model.pose("cover", phase, facing)
+		else:
+			_model.pose("hit", 0.13 * sin(phase * PI), facing)
+		return
 	var recoil := smoothstep(0.0, 0.22, phase) * (1.0 - smoothstep(0.27, 1.0, phase))
-	position -= facing * recoil * (16.0 if strong else 8.0)
+	var distance := 16.0 if strong else (5.0 if secondary else 8.0)
+	position -= facing * recoil * distance
 	_model.pose("hit", phase, facing)
 
 
@@ -253,6 +276,10 @@ func _draw_selection() -> void:
 
 func _draw_charge() -> void:
 	var tint := GOLD if _hero else COPPER
+	if _skill == "sweep":
+		tint = JADE
+	elif _skill == "brace_hit":
+		tint = GuardFlash.ICE
 	var light := Vector2(_radius * 1.4, _radius * 0.75)
 	var center := facing * _radius * 0.6
 	draw_texture_rect(LIGHT, Rect2(center - light, light * 2.0), false, Color(tint, 0.36 * _charge))
@@ -260,7 +287,13 @@ func _draw_charge() -> void:
 	var a := facing.angle()
 	var spread := 0.9 * _charge
 	var radius := _radius + 15.0 - _charge * 6.0
-	draw_arc(Vector2.ZERO, radius, a - spread, a + spread, 30, Color(tint, _charge), 4.0, true)
+	if _skill == "sweep":
+		for sign_y: float in [-1.0, 1.0]:
+			var center_angle := a + sign_y * 0.64
+			draw_arc(Vector2.ZERO, radius, center_angle - 0.5 * spread, center_angle + 0.5 * spread,
+					12, Color(tint, _charge), 4.0, true)
+	else:
+		draw_arc(Vector2.ZERO, radius, a - spread, a + spread, 30, Color(tint, _charge), 4.0, true)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -273,8 +306,27 @@ func _draw_vitals() -> void:
 	draw_rect(bar, Color("#3d3040"))
 	draw_rect(Rect2(left, Vector2(span * _health, 6)), tint)
 	draw_rect(Rect2(left, Vector2(span * _health, 2)), tint.lightened(0.46))
+	if _hero:
+		_draw_traits(bar)
 	if _selected:
 		draw_rect(bar.grow(3.0), GOLD, false, 1.0)
 	if _guard > 0.0:
 		draw_rect(Rect2(left + Vector2(0, 8), Vector2(span * _guard, 6)), GuardFlash.ICE)
 		GuardFlash.draw_badge(self, _badge_center(bar), 1.0, 1.0)
+
+
+func _draw_traits(bar: Rect2) -> void:
+	var pin := bar.position + Vector2(-14, 3)
+	if _passive == "momentum":
+		for i in 2:
+			var point := pin + Vector2(i * 6 - 4, 0)
+			var line := PackedVector2Array([point + Vector2(-4, -6), point + Vector2(1, 0),
+					point + Vector2(-4, 6)])
+			draw_polyline(line, INK, 5.0, true)
+			draw_polyline(line, JADE, 2.4, true)
+	elif _passive == "vigor":
+		draw_circle(pin, 9.0, INK)
+		draw_line(pin - Vector2(5, 0), pin + Vector2(5, 0), JADE, 3.5)
+		draw_line(pin - Vector2(0, 5), pin + Vector2(0, 5), JADE, 3.5)
+	for i in _cover:
+		GuardFlash.draw_badge(self, bar.end + Vector2(14 + i * 19, -3), 0.7, 1.0)

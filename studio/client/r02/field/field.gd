@@ -36,7 +36,7 @@ class Motion:
 	var victims: Array[int] = []
 	var start: int
 	var due: int
-	var strong: bool
+	var attack: String
 	var struck := false
 	var destination := Vector2.INF
 
@@ -47,7 +47,7 @@ class Motion:
 			victims.append(int(victim))
 		start = int(event.tick)
 		due = int(event.get("contact_tick", event.tick))
-		strong = event.attack == "power_strike"
+		attack = event.attack
 
 
 var _motions: Dictionary[int, Motion] = {}
@@ -125,6 +125,7 @@ func cross_to(room: int, view: Dictionary, equipment: Dictionary) -> void:
 		actor.position.x -= BOUNDS.size.x
 		_departing.append(actor)
 	_hero.equip(equipment)
+	_hero.style(view)
 	# Обе шкалы берут здоровье из подтверждённой следующей встречи.
 	_hero.status(int(view.hero_hp), int(view.hero_max), 0, 0, false, 0)
 	_arrival = view.duplicate(true)
@@ -257,6 +258,7 @@ func present(view: Dictionary) -> void:
 	_finished = bool(view.finished)
 	var selected := 0 if _finished else int(view.selected)
 	_scenery(_tick)
+	_hero.style(view)
 	_hero.status(int(view.hero_hp), int(view.hero_max), 0, 0, false, _tick)
 	_target_status(view.targets, selected, _tick)
 	for event: Dictionary in view.get("events", []):
@@ -301,7 +303,7 @@ func _action(event: Dictionary) -> void:
 					return
 			motion.struck = true
 			var hit := Contact.new()
-			hit.configure(event)
+			hit.configure(event, motion.aim, _hero.assault)
 			hit.massive = actor != 0 and _roster[actor].is_heavy()
 			_contacts.add_child(hit)
 			var victim := _roster[hit.victim_id]
@@ -319,7 +321,10 @@ func _render(selected: int) -> void:
 			continue
 		if not hit.shown:
 			pending[hit.actor_id] = hit.action_id
-		incoming[hit.victim_id] = hit
+		# Keep a damaging hit visible if a second simultaneous blow was fully stopped.
+		var other: Contact = incoming.get(hit.victim_id)
+		if other == null or other.tick != hit.tick or not hit.stopped:
+			incoming[hit.victim_id] = hit
 
 	for id: int in _motions.keys():
 		var motion := _motions[id]
@@ -339,7 +344,10 @@ func _render(selected: int) -> void:
 		var age := RECOVERY if hit == null else (float(_tick - hit.tick) if hit.shown else 0.0)
 		# A fighter can hit and be hit on the same step. Keep the attack
 		# silhouette and use a short colour response instead of replacing it.
-		actor.modulate = Color.WHITE.lerp(Color(1.45, 0.78, 0.62), 1.0 - smoothstep(0.0, 6.0, age))
+		var impact := Color(1.45, 0.78, 0.62)
+		if hit != null and hit.stopped:
+			impact = Color(0.78, 1.24, 1.48)
+		actor.modulate = Color.WHITE.lerp(impact, 1.0 - smoothstep(0.0, 6.0, age))
 		if _motions.has(id):
 			var motion := _motions[id]
 			var peak: bool = pending.get(id, -1) == motion.id
@@ -348,11 +356,11 @@ func _render(selected: int) -> void:
 				phase = 0.0 if peak else (_tick - motion.due) / RECOVERY
 			if motion.destination == Vector2.INF:
 				motion.destination = _destination(id, motion.aim)
-			actor.advance(motion.destination, phase, not motion.struck, motion.strong)
+			actor.advance(motion.destination, phase, not motion.struck, motion.attack)
 		elif actor.down:
 			actor.idle(actor.fall_tick if age == 0.0 else _tick)
 		elif age < RECOVERY:
-			actor.react(age / RECOVERY, hit.heavy)
+			actor.react(age / RECOVERY, hit.heavy, hit.stopped, hit.secondary)
 		else:
 			actor.idle(_tick)
 

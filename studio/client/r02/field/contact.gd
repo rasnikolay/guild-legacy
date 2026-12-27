@@ -14,6 +14,11 @@ var tick: int
 var shown := false
 var heavy := false
 var guarded := false
+var stopped := false
+var secondary := false
+var _sweep := false
+var _brace := false
+var _absorbed := false
 var broken := false
 var massive := false
 var _age := 0
@@ -21,13 +26,18 @@ var _tip: Vector2
 var _axis: Vector2
 
 
-func configure(event: Dictionary) -> void:
+func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	action_id = int(event.action_id)
 	actor_id = int(event.actor_id)
 	victim_id = int(event.victim_id)
 	tick = int(event.tick)
 	heavy = event.attack == "power_strike"
+	_sweep = event.attack == "sweep"
+	_brace = event.attack == "brace_hit"
+	secondary = _sweep and victim_id != primary and not assault
+	_absorbed = int(event.get("brace_blocked", 0)) > 0
 	guarded = int(event.get("shield_loss", 0)) > 0 or int(event.get("blocked", 0)) > 0
+	stopped = guarded and int(event.get("damage", 0)) == 0
 	broken = int(event.get("shield_loss", 0)) > 0 and int(event.get("shield", 0)) == 0
 
 
@@ -46,6 +56,10 @@ func _draw() -> void:
 		return
 	shown = true
 	var tint := ICE if guarded else (FIRE if actor_id == 0 else STEEL)
+	if _sweep:
+		tint = Color("#82ffca")
+	elif _brace:
+		tint = ICE
 	var energy := 1.0 - smoothstep(0.0, 7.0, _age)
 	var side := _axis.orthogonal()
 	if energy > 0.0:
@@ -56,7 +70,13 @@ func _draw() -> void:
 		if long_arc:
 			tail = _tip
 		var bend := _tip.lerp(Vector2.ZERO, 0.5) - side * (36.0 if long_arc else 14.0)
+		if _sweep:
+			bend -= side * (28.0 if secondary else 42.0)
+		elif _brace:
+			bend = tail * 0.5
 		var width := 0.48 if long_arc else 1.0
+		if secondary:
+			width *= 0.58
 		var last := tail
 		for i in range(1, 13):
 			var t := i / 12.0
@@ -64,7 +84,12 @@ func _draw() -> void:
 			draw_line(last, point, Color(tint, 0.55 * energy), (3.0 + 8.0 * t) * energy * width, true)
 			draw_line(last, point, Color(Color.WHITE, energy), 1.0 + 1.6 * t * width, true)
 			last = point
-		draw_circle(Vector2.ZERO, 7.0 * energy, Color(Color.WHITE, energy))
+		draw_circle(Vector2.ZERO, (4.0 if secondary else 7.0) * energy, Color(Color.WHITE, energy))
+		if _brace or _absorbed:
+			# The straight crossbar is reserved for an actual brace and its block.
+			var length := 23.0 if _absorbed else 14.0
+			draw_line(-side * length, side * length, Color(ICE, energy), 5.0, true)
+			draw_line(-side * length, side * length, Color(Color.WHITE, energy), 1.5, true)
 		if guarded:
 			var a := (-_axis).angle()
 			var gap := 0.65 * (1.0 - energy) if broken else 0.0
@@ -82,5 +107,7 @@ func _draw() -> void:
 	for i in (9 if heavy else 5):
 		var ray := _axis.rotated(2.4 * i)
 		var drift := ray * (30.0 + 6.0 * i) + _axis * 18.0
+		if _absorbed:
+			drift = drift.bounce(_axis) - _axis * 26.0
 		var head := ray * 7.0 + drift * life + Vector2.DOWN * 34.0 * life * life
 		draw_line(head - drift * 0.15, head, Color(tint, 1.0 - life), 2.2, true)

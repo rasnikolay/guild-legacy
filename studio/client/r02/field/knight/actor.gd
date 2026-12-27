@@ -46,6 +46,17 @@ var _drag: float
 var _flutter: float
 var _belt: float
 var dash := Vector2.ZERO
+var stroke := ""
+var _defensive := false
+var _ready_blocks := 0
+var _parry := 0.0
+
+
+func set_stance(defensive: bool, blocks: int) -> void:
+	if _defensive != defensive or _ready_blocks != blocks:
+		_defensive = defensive
+		_ready_blocks = blocks
+		queue_redraw()
 
 
 func _init() -> void:
@@ -79,6 +90,7 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	if _direction.is_zero_approx():
 		_direction = Vector2(201, -110).normalized()
 	var cycle := TAU * _phase
+	_parry = 1.0 - smoothstep(0.07, 0.62, _phase) if action == "cover" else 0.0
 	_breath = sin(cycle) if action == "idle" else 0.0
 	_step = sin(cycle) if action == "walk" else 0.0
 	_stride = 1.0 - cos(cycle) if action == "walk" else 0.0
@@ -96,10 +108,12 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_drive = release * (1.0 - smoothstep(0.24, 1.0, t))
 	_follow = _pulse(t, 0.0, 0.14, 0.38)
 	_kick = _pulse(t, 0.12, 0.34, 0.73)
+	var guard_weight := (1.0 - _down) * (1.0 - _drive) * (1.0 - _hurt)
+	var crouch := guard_weight * (1.6 if _defensive else 0.0) + _parry * 3.2
 	var dip := _pulse(_phase, 0.0, 0.52, 1.0) if action == "fall" else 0.0
 	_hips = Vector2(1.65 * _step - 3.4 * _load + 4.7 * _drive - 3.8 * _hurt, -29)
 	_hips += Vector2(-9.0 * _down, 25.0 * _down + 5.0 * dip)
-	_hips.y += 3.4 * _load + 3.8 * _drive + 1.3 * _follow - 2.4 * _step * _step
+	_hips.y += crouch + 3.4 * _load + 3.8 * _drive + 1.3 * _follow - 2.4 * _step * _step
 	_tilt = 0.09 + 0.07 * _step - 0.18 * _load + 0.31 * _drive + 0.08 * _follow
 	_tilt -= 0.12 * _kick + 0.34 * _hurt + 1.61 * _down
 	_torso = _hips + Vector2(0, -19 - 0.9 * _breath + 2.0 * _hurt).rotated(_tilt)
@@ -113,6 +127,8 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_near = _torso + span
 	_fist = _far + Vector2(14, 12) + Vector2(4, -8) * _load + Vector2(-17, 3) * _drive
 	_fist += Vector2(-4, 1.3) * _stride + Vector2(2, -11) * _hurt + Vector2(-18, -21) * _down
+	if _ready_blocks > 0 or _parry > 0.0:
+		_fist = _fist.lerp(_torso + Vector2(18, -4), guard_weight)
 	_weapon(t)
 	_cloth_motion(t, cycle)
 
@@ -140,16 +156,31 @@ func _weapon(t: float) -> void:
 	var key := contact_pose(_direction)
 	var cut_angle := key.z
 	var reach := Vector2(key.x, key.y)
-	_grip = guard + (Vector2(17, -71) - guard) * raised + (reach - guard) * extended
+	# Only the path to the key pose changes. At contact every blade ends at reach.
+	var chamber := Vector2(17, -71)
+	var angle := -2.87
+	if stroke == "sweep":
+		chamber = Vector2(2, -40)
+		angle = -3.48
+	elif stroke == "brace_hit":
+		chamber = Vector2(13, -31)
+		angle = -0.27
+	elif stroke == "basic":
+		chamber = Vector2(14, -53)
+		angle = -1.68
+	if _defensive:
+		guard += Vector2(-4, -5)
+		rest -= 0.37
+	_grip = guard + (chamber - guard) * raised + (reach - guard) * extended
 	_grip.x += 6.0 * sin(lift * PI) + 10.0 * sin(cut * PI)
 	_grip += Vector2(2, 4) * _follow + Vector2(-3, -3.2) * _kick
 	_grip += Vector2(-6, -7) * _hurt + Vector2(-26, 38) * _down
-	_angle = rest + (-2.87 - rest) * raised + (cut_angle - rest) * extended
+	_angle = rest + (angle - rest) * raised + (cut_angle - rest) * extended
 	_angle += 0.49 * _follow - 0.27 * _kick - 0.52 * _hurt
 	_angle = lerpf(_angle, 0.13, _down)
 	_elbow = Vector2(6, -29) + Vector2(-2, -1.0) * _stride
 	_elbow += Vector2(_step * 1.8, -2.0 * _step * _step - 0.5 * _breath)
-	_elbow += Vector2(10, -20) * raised + Vector2(5, 0) * extended
+	_elbow += (chamber - Vector2(7, -51)) * 0.68 * raised + Vector2(5, 0) * extended
 	_elbow += Vector2(4, 3.6) * sin(lift * PI) + Vector2(8.4, 6.8) * sin(cut * PI)
 	_elbow.y += 2.2 * _follow - 2.2 * _kick
 	_elbow += Vector2(-6, -3) * _hurt + Vector2(-25, 30) * _down
@@ -222,6 +253,12 @@ func _draw() -> void:
 	if _chest_trim != Vector2.ZERO:
 		_trim(_chest_trim)
 	_baldric()
+	if _chest:
+		_axes(_torso, _tilt)
+		var ridge := PackedVector2Array([Vector2(-12, -6), Vector2(2, 3), Vector2(13, -7)])
+		draw_polyline(ridge, OUTLINE, 4.0, true)
+		draw_polyline(ridge, Color("#b1d6e0") * _tint, 2.1, true)
+		_stud(Vector2(2, 3), 2.0)
 	_sleeve(_near, _elbow)
 	_axes(_near, (_elbow - _near).angle() * 0.36 - 0.53)
 	_paint(SHOULDER, Rect2(-11.5, -10.5, 23, 21))
@@ -234,8 +271,32 @@ func _draw() -> void:
 	else:
 		_shaped_blade(_drive)
 		_shaped_hilt()
+	if _blade_trim == BLADE_TRIM["d"]:
+		# Two brass tails on the curved grip.
+		for i in 2:
+			var end := Vector2(-20 - 3 * i + _belt * 3.0, 7 + 4 * i - _follow * 7.0)
+			_line(Vector2(-9, 0), end, 2.3, Color("#ca693a"))
+			_stud(end, 1.1)
+	elif _blade_trim == BLADE_TRIM["e"]:
+		_line(Vector2(-10, -4), Vector2(-10, 4), 3.8, Color("#8ab6ca"))
+		_stud(Vector2(-10, 0), 2.4)
 	_hand(_grip, _angle)
+	if _ready_blocks > 0 or _parry > 0.0:
+		_draw_cover()
 	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_cover() -> void:
+	_axes(_fist, -0.18 + 0.28 * _parry)
+	var edge := PackedVector2Array([Vector2(0, -13), Vector2(8, -9),
+			Vector2(7, 5), Vector2(0, 13), Vector2(-6, 5), Vector2(-7, -9)])
+	draw_colored_polygon(edge, Color("#30475d"))
+	var closed := edge.duplicate()
+	closed.append(edge[0])
+	draw_polyline(closed, OUTLINE, 3.3, true)
+	draw_polyline(closed, Color("#a2e8ff"), 1.6, true)
+	_line(Vector2(0, -9), Vector2(0, 8), 1.8, SILVER)
+	_stud(Vector2.ZERO, 3.1)
 
 
 # x,y = sole pivot on the ground, z = clearance, w = roll.
@@ -346,6 +407,8 @@ func _hand(at: Vector2, angle: float) -> void:
 		_line(Vector2(x, -2.9), Vector2(x + 0.15, -1.6), 1.14, SILVER)
 	_line(Vector2(3.1, 0.2), Vector2(0.9, 3.3), 2.5, Color("#a36840"))
 	_line(Vector2(3.1, -0.5), Vector2(1.1, 1.8), 0.7, LIGHT)
+	_line(Vector2(-4, 3), Vector2(4, 3), 2.0, BRONZE)
+	_stud(Vector2(-3, 3), 1.3)
 	if _gloves_trim != Vector2.ZERO:
 		_axes(at, angle, Vector2.ONE * 0.52)
 		_trim(_gloves_trim)
