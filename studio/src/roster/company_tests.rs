@@ -312,3 +312,32 @@ fn отказ_выдачи_не_должен_оставить_частичную
     );
     assert_eq!((roster, inventory, treasury, paid), before);
 }
+
+#[test]
+fn уровень_основателя_не_должен_открывать_бонус_спутника() {
+    let (mut roster, mut inventory, mut pairs) = trio();
+    let before = roster.clone();
+    assert!(
+        Change::Choose(id(2), crate::growth::PersonalChoice::Attack)
+            .apply(&mut roster, &mut inventory, &mut pairs, &Locks::default())
+            .is_err()
+    );
+    assert_eq!(roster, before);
+}
+
+#[test]
+fn надевание_со_склада_не_должно_передавать_чужой_экземпляр() {
+    let (mut roster, mut inventory, mut pairs) = trio();
+    let blade = inventory.issue(drops::for_win(NonZeroU64::MIN)).unwrap().id;
+    let locks = Locks::default();
+    Change::Equip(id(2), blade)
+        .apply(&mut roster, &mut inventory, &mut pairs, &locks)
+        .unwrap();
+    let before = inventory.clone();
+    assert!(
+        Change::Equip(id(3), blade)
+            .apply(&mut roster, &mut inventory, &mut pairs, &locks)
+            .is_err()
+    );
+    assert_eq!(inventory, before);
+}

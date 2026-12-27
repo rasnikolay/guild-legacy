@@ -208,6 +208,9 @@ impl Exchange {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Change {
     Join(HeroId),
+    Equip(HeroId, ItemId),
+    Unequip(HeroId, ItemId),
+    Choose(HeroId, super::PersonalChoice),
     Apply(HeroId, Preset),
     Capture(HeroId, Preset),
     Exchange(Exchange),
@@ -223,6 +226,31 @@ impl Change {
     ) -> Result<(), &'static str> {
         validate(roster, inventory, sets)?;
         match self {
+            Self::Equip(hero, item) | Self::Unequip(hero, item) => {
+                locks.guard(inventory, Some(hero), &[item])?;
+                if matches!(self, Self::Equip(..)) {
+                    inventory
+                        .equip(hero, item)
+                        .map_err(|_| "Выберите вещь со склада.")?;
+                } else {
+                    inventory
+                        .unequip(hero, item)
+                        .map_err(|_| "Герой не может снять эту вещь.")?;
+                }
+            }
+            Self::Choose(hero, choice) => {
+                // Основатель хранит личный прогресс отдельно через Command::Choose.
+                if hero == roster.founder() {
+                    return Err(INVALID);
+                }
+                locks.guard(inventory, Some(hero), &[])?;
+                let changed = roster
+                    .choose(hero, locks.busy(), super::ChoiceContext::Home, choice)
+                    .map_err(|_| "Бонус доступен с пятого уровня героя.")?;
+                if changed == super::ChoiceChange::Unchanged {
+                    return Err("Этот бонус уже выбран.");
+                }
+            }
             Self::Join(id) => {
                 let (_, name) = RECRUITS
                     .iter()

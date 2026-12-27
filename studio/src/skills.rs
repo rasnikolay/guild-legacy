@@ -579,3 +579,32 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod personal_tests {
+    use super::*;
+    use crate::{
+        campaign::{Command, FOUNDER},
+        roster::company::Change,
+        treasury::Treasury,
+    };
+    #[test]
+    fn общая_тренировка_не_должна_повторно_списываться_для_другого_героя() {
+        let other = HeroId::new(2).unwrap();
+        let initial = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let mut state = initial
+            .apply(initial.revision, Command::Company(Change::Join(other)))
+            .unwrap()
+            .unwrap();
+        state.treasury = Treasury::from_validated(Amount { gold: 10, metal: 4 }, 1);
+        let mut book = Book::default();
+        Plan::new(&state, &book, other, Action::Training)
+            .unwrap()
+            .confirm(&mut state, &mut book)
+            .unwrap();
+        let repeat = Plan::new(&state, &book, FOUNDER, Action::Training).unwrap();
+        assert!(repeat.selected());
+        assert!(repeat.confirm(&mut state, &mut book).is_err());
+        assert_eq!(state.treasury.balance(), Amount { gold: 5, metal: 2 });
+    }
+}
