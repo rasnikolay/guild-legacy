@@ -435,7 +435,7 @@ func leave() -> void:
 	if _pending or _exchange.get_popup().visible:
 		return
 	if not _offer.is_empty():
-		_send({"op":"map"}, "")
+		_send({"op":"map", "refresh":true}, "")
 	elif not _save_key.is_empty():
 		_save_key = ""
 		_render()

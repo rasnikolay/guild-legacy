@@ -156,6 +156,8 @@ func _settled(answer: Dictionary) -> void:
 	if not _desired_run.is_empty():
 		_save_run(_desired_run)
 	elif not queued.is_empty():
+		if page == "map" and queued.op == "depart" and $Map.refresh_queued_departure():
+			return
 		_send(queued)
 	elif _quit_after_save:
 		_quit()

@@ -30,7 +30,8 @@ var _modes := MenuButton.new()
 var _repeat_enabled := false
 var _background := Button.new()
 var _live := false
-var _run_count := 0
+var _cycles := {}
+var _intent := {}
 var _stale := false
 var _reopen := ""
 var _goal := {}
@@ -136,24 +137,24 @@ func _observe(id: String) -> void:
 func refresh_live(home: Dictionary) -> void:
 	var rows: Array = home.get("runs", [])
 	_nav.show_runs(rows)
-	if rows.size() < _run_count:
+	var cycles := {}
+	for row in rows:
+		cycles[row.id] = int(row.get("cycle", 1))
+	if not _cycles.is_empty() and _cycles != cycles:
 		_stale = true
 		if not _routes.is_empty():
 			_show_opening(_routes[_selected])
 		%Company.tooltip_text = "Поход завершён. Откройте отряд, чтобы обновить список свободных героев."
-	_run_count = rows.size()
+	_cycles = cycles
 
 
 func _refresh_before(panel: String) -> bool:
 	if not _stale:
 		return false
-	if not _set_target.is_empty():
-		_status("Состав изменился. Esc — обновить цель в развитии.", true)
-		return true
 	_reopen = panel
 	_pending = true
 	_refresh()
-	party_requested.emit({"op":"map"})
+	party_requested.emit({"op":"map", "refresh":true})
 	return true
 
 
@@ -179,11 +180,12 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_intent = {}
 	_repeat.hide()
 	_modes.get_popup().hide()
 	_reopen = ""
 	_stale = false
-	_run_count = 0
+	_cycles.clear()
 	_goal = {}
 	_set_target = {}
 	_party.discard()
@@ -201,9 +203,11 @@ func present(view: Dictionary) -> void:
 		await ready
 	var restore := _editing if not _closing else -1
 	var panel := _reopen
+	var intent := _intent
+	_intent = {}
 	_reopen = ""
 	_stale = false
-	_run_count = 0
+	_cycles.clear()
 	var keep := restore >= 0 or _party.visible or not panel.is_empty()
 	if not keep:
 		_goal = {}
@@ -265,7 +269,9 @@ func present(view: Dictionary) -> void:
 	if retry:
 		_message = "Текущее снаряжение · без цели" if _party.retry_problem.is_empty() else _party.retry_problem
 	_select(choice)
-	if retry and not _party.retry_problem.is_empty():
+	if panel == "depart":
+		_resume_departure(intent)
+	elif retry and not _party.retry_problem.is_empty():
 		_open_party()
 	elif retry and not _depart.disabled:
 		_depart.grab_focus()
@@ -318,6 +324,7 @@ func _return_from_party() -> void:
 
 
 func show_error(text: String) -> void:
+	_intent = {}
 	_reopen = ""
 	if _party.visible:
 		_party.show_error(text)
@@ -580,12 +587,31 @@ func _start_repeat(away: bool) -> void:
 	_confirm(true, true, away)
 
 
+func refresh_queued_departure() -> bool:
+	return not _intent.is_empty() and _refresh_before("depart")
+
+
+func _resume_departure(intent: Dictionary) -> void:
+	var route: Dictionary = _routes[_selected]
+	var index := _goal_index(route)
+	if not _can_depart() or intent.pair != selection() or intent.slots != _party.slots or (
+			intent.protected != (index >= 0)) or (intent.repeating and not route.repeat_reason.is_empty()):
+		_status("Условия изменились. Проверьте отряд, цель и доступность повтора.", true)
+		_focus_selection()
+		return
+	_confirm(intent.background, intent.repeating, intent.away)
+
+
 func _confirm(background := false, repeating := false, away := false) -> void:
 	if not is_visible_in_tree() or _repeat.visible or not _can_depart():
 		return
 	var route: Dictionary = _routes[_selected]
 	var index := _goal_index(route)
 	if repeating and (not _repeat_enabled or not route.repeat_reason.is_empty() or _party.slots.size() != 5):
+		return
+	_intent = {"pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
+		"background":background, "repeating":repeating, "away":away}
+	if _refresh_before("depart"):
 		return
 	var key: String = route.key if index < 0 else route.loot[index].goal_key
 	_pending = true
