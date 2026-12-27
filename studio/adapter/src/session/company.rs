@@ -1,0 +1,51 @@
+use super::{Command, Page, STALE, Session, Value, atlas};
+use crate::company;
+use guild_systems::roster::company::Change;
+
+impl Session {
+    pub(super) fn map_page(&mut self) -> Result<Value, String> {
+        self.open_page(Page::Map)?;
+        let mut view = atlas::view(&self.state, &self.prefix);
+        let s = &self.state;
+        view["company"] = company::view(
+            &s.roster()?,
+            &s.inventory,
+            &s.loadouts,
+            &s.locks()?,
+            &self.prefix,
+        )?;
+        Ok(self.reply("map", view))
+    }
+
+    pub(super) fn change_company(&mut self, key: String) -> Result<Value, String> {
+        let change = company::command(&self.prefix, &key)?;
+        self.commit(Command::Company(change))?;
+        self.map_page()
+    }
+
+    pub(super) fn preview_company(&mut self, key: String) -> Result<Value, String> {
+        let s = &self.state;
+        let exchange = company::exchange(
+            &self.prefix,
+            &key,
+            s.revision,
+            &s.roster()?,
+            &s.inventory,
+            &s.locks()?,
+        )?;
+        let mut reply = self.map_page()?;
+        let token = format!("{}:exchange", self.prefix);
+        reply["view"]["company_offer"] = company::offer(&exchange, &token);
+        self.company_offer = Some((token, exchange));
+        Ok(reply)
+    }
+
+    pub(super) fn confirm_company(&mut self, key: String) -> Result<Value, String> {
+        let (token, exchange) = self.company_offer.take().ok_or(STALE)?;
+        if key != token || exchange.revision() != self.state.revision {
+            return Err(STALE.into());
+        }
+        self.commit(Command::Company(Change::Exchange(exchange)))?;
+        self.map_page()
+    }
+}

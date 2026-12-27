@@ -1,6 +1,7 @@
 //! Один переход кампании R02 под одну запись. Активная точка остаётся после
 //! выхода домой. Право на команды из дома и подлинность результата встречи
 //! проверяет сеанс. Интерфейс не может задавать награду или стоимость.
+pub mod company;
 use crate::{
     drops,
     forge::{self, Change, ForgeError, Preview},
@@ -58,6 +59,7 @@ pub struct State {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Command {
+    Company(crate::roster::company::Change),
     Equip(ItemId),
     Unequip(ItemId),
     Pin(ItemId, bool),
@@ -204,24 +206,25 @@ impl State {
                 return Err("Некорректное имя");
             }
         }
-        if self.inventory.heroes().count() != 1 || self.inventory.equipped(FOUNDER).is_none() {
-            return Err("Снаряжение должно принадлежать основателю");
-        }
-        loadouts::validate_all(&self.loadouts, &self.inventory)?;
+        self.validate_company()?;
         if let Some(resume) = &self.trails.resume {
             resume.validate(self)?;
         }
         if self.active.is_none() && self.trails.rules != crate::room::Rules::Classic {
             return Err("Нет активной попытки для выбранных правил.");
         }
-        self.skills
-            .validate(&self.loadouts, self.progress.level())?;
+
         let completed = self
             .active
             .filter(|point| point.encounter > 1)
             .map(|point| (point.attempt, point.encounter - 1))
             .or_else(|| self.last.map(|end| (end.attempt, end.encounter)));
-        if self.skills.record(FOUNDER).last > completed {
+        if self
+            .skills
+            .heroes
+            .values()
+            .any(|record| record.last > completed)
+        {
             return Err("Владение относится к незавершённой встрече.");
         }
         let closed = self.last.map_or(0, |result| result.attempt);
@@ -296,6 +299,7 @@ impl State {
             return Err(Error::StaleRevision);
         }
         self.validate_in(catalogue).map_err(Error::Invalid)?;
+        self.guard_company(&command).map_err(Error::Invalid)?;
         let mut next = self.clone();
         if matches!(command, Command::Begin | Command::Depart(_)) {
             if let Command::Depart(route) = &command {
@@ -322,6 +326,7 @@ impl State {
             }
         }
         match command {
+            Command::Company(change) => next.change_company(change)?,
             Command::SetDefaults(defaults) => {
                 if self.trails.defaults == defaults {
                     return Ok(None);

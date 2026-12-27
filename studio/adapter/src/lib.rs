@@ -5,6 +5,7 @@ pub mod arena;
 #[cfg(feature = "prototypes")]
 pub mod bench;
 pub mod book;
+pub mod company;
 #[cfg(feature = "engine")]
 mod engine;
 #[cfg(feature = "prototypes")]

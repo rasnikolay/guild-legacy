@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::num::NonZeroU128;
 
+mod company;
 mod grants;
 mod journal;
 mod room;
@@ -111,7 +112,7 @@ struct Envelope {
     checksum: String,
 }
 
-// Порядок полей входит в контрольную сумму. В R02 всё надетое принадлежит FOUNDER.
+// Порядок полей входит в контрольную сумму. В R02 gear хранит вещи основателя.
 // Короткие группы оставляют место для счётчика даже у снимка v3 ровно в 1 МиБ.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -180,6 +181,8 @@ struct Body {
         deserialize_with = "room::battle"
     )]
     battle: Option<room::SavedBattle>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    companions: Vec<company::Companion>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -468,7 +471,7 @@ impl Body {
     fn capture(state: &State) -> Result<Self, &'static str> {
         let mut heroes = state.inventory.heroes();
         let (owner, gear) = heroes.next().ok_or(BAD_ITEM)?;
-        if owner != FOUNDER || heroes.next().is_some() {
+        if owner != FOUNDER {
             return Err(BAD_ITEM);
         }
         let Amount { gold, metal } = state.treasury.balance();
@@ -485,6 +488,7 @@ impl Body {
             ),
             counter: state.inventory.last_item_id().get().to_string(),
             gear: gear.items().map(SavedItem::from).collect(),
+            companions: company::capture(state)?,
             storage: stock(state.inventory.storage()),
             route: (
                 state
@@ -534,9 +538,9 @@ impl Body {
         let equipment = Equipment::restore(gear.into_iter().map(|item| (item.slot(), item)))
             .map_err(|_| BAD_ITEM)?;
         let storage = unpack(self.storage)?;
-        let inventory =
-            Inventory::restore(item_id(&self.counter)?, [(FOUNDER, equipment)], storage)
-                .map_err(|_| BAD_ITEM)?;
+        let (companions, equipment) = company::restore(self.companions, equipment)?;
+        let inventory = Inventory::restore(item_id(&self.counter)?, equipment, storage)
+            .map_err(|_| BAD_ITEM)?;
         let mut state = State {
             campaign: number(&self.campaign)?,
             journal: self.journal.map(Journal::restore).transpose()?,
@@ -569,6 +573,7 @@ impl Body {
                 None => None,
             },
         };
+        state.trails.company.companions = companions;
         state.trails.last_battle = self.battle.map(Into::into);
         room::restore(self.room, &mut state.trails)?;
         state.skills = skills::restore(self.skills, &mut state.loadouts, &state.inventory)?;
@@ -640,7 +645,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             if envelope.body.sorting.is_none()
                 && envelope.body.skills.is_none()
                 && envelope.body.room.is_none()
-                && envelope.body.battle.is_none() =>
+                && envelope.body.battle.is_none()
+                && envelope.body.companions.is_empty() =>
         {
             envelope.body.restore_in(CURRENT)
         }

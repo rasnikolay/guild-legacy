@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub(crate) mod atlas;
 mod automatic;
 mod bag;
+mod company;
 mod outfits;
 mod profiles;
 mod room;
@@ -107,6 +108,12 @@ enum Request {
     },
     Begin,
     Map,
+    Company {
+        key: String,
+    },
+    CompanyPreview {
+        key: String,
+    },
     SetTempo {
         key: String,
         new_speed: u8,
@@ -153,6 +160,7 @@ pub struct Session {
     bag_offer: Option<(String, guild_systems::salvage::Review)>,
     outfit_offer: Option<(String, guild_systems::loadouts::Plan)>,
     sort_offer: Option<(String, guild_systems::sorting::automatic::Change)>,
+    company_offer: Option<(String, guild_systems::roster::company::Exchange)>,
     skill_offer: Option<(String, guild_systems::skills::Plan)>,
     forge_from_bag: bool,
     arena: Option<Arena>,
@@ -175,6 +183,7 @@ impl Session {
             bag_offer: None,
             sort_offer: None,
             skill_offer: None,
+            company_offer: None,
             outfit_offer: None,
             forge_from_bag: false,
             arena: None,
@@ -357,10 +366,10 @@ impl Session {
                     ""
                 })
             }
-            Map if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => {
-                self.open_page(Page::Map)?;
-                Ok(self.reply("map", atlas::view(&self.state, &self.prefix)))
-            }
+            Company { key } if self.page == Page::Map => self.change_company(key),
+            CompanyPreview { key } if self.page == Page::Map => self.preview_company(key),
+            Confirm { key } if self.page == Page::Map => self.confirm_company(key),
+            Map if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => self.map_page(),
             SetTempo {
                 key,
                 new_speed,
@@ -370,8 +379,7 @@ impl Session {
                     new: new_speed.try_into()?,
                     cleared: cleared_speed.try_into()?,
                 }))?;
-                self.open_page(Page::Map)?;
-                Ok(self.reply("map", atlas::view(&self.state, &self.prefix)))
+                self.map_page()
             }
             SetRunTempo { key, speed, paused }
                 if self.page == Page::Fight && key == self.prefix =>
@@ -440,6 +448,7 @@ impl Session {
         self.bag_offer = None;
         self.sort_offer = None;
         self.skill_offer = None;
+        self.company_offer = None;
         self.outfit_offer = None;
         self.profiles.clear();
         self.gear_focus = None;
