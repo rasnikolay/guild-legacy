@@ -2,7 +2,7 @@
 use guild_systems::{
     inventory::Inventory,
     loadouts::{Loadouts, Preset},
-    skills::{Book, Branch, Passive, Record, Secondary, Selection},
+    skills::{Book, Record, Selection},
 };
 use serde::{Deserialize, Serialize};
 
@@ -13,48 +13,56 @@ struct Choice(u8, u8, u8);
 
 impl From<Selection> for Choice {
     fn from(s: Selection) -> Self {
-        Self(
-            match s.secondary {
-                None => 0,
-                Some(Secondary::Sweep) => 1,
-                Some(Secondary::BraceHit) => 2,
-            },
-            match s.passive {
-                None => 0,
-                Some(Passive::Momentum) => 1,
-                Some(Passive::Vigor) => 2,
-            },
-            match s.branch {
-                None => 0,
-                Some(Branch::Assault) => 1,
-                Some(Branch::Defense) => 2,
-            },
-        )
+        let [a, b, c] = s.ids();
+        Self(a, b, c)
     }
 }
 impl Choice {
     fn restore(self) -> Result<Selection, &'static str> {
-        Ok(Selection {
-            secondary: match self.0 {
-                0 => None,
-                1 => Some(Secondary::Sweep),
-                2 => Some(Secondary::BraceHit),
-                _ => return Err(BAD),
-            },
-            passive: match self.1 {
-                0 => None,
-                1 => Some(Passive::Momentum),
-                2 => Some(Passive::Vigor),
-                _ => return Err(BAD),
-            },
-            branch: match self.2 {
-                0 => None,
-                1 => Some(Branch::Assault),
-                2 => Some(Branch::Defense),
-                _ => return Err(BAD),
-            },
-        })
+        Selection::from_ids([self.0, self.1, self.2]).map_err(|_| BAD)
     }
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedSchools([bool; 2], Vec<(u64, [u64; 2])>);
+
+pub(super) fn capture_schools(book: &Book) -> Option<SavedSchools> {
+    let schools = &book.schools;
+    (!schools.is_empty()).then(|| {
+        SavedSchools(
+            schools.nodes,
+            schools
+                .uses_by_hero
+                .iter()
+                .filter(|(_, counts)| **counts != [0; 2])
+                .map(|(hero, counts)| (hero.get(), *counts))
+                .collect(),
+        )
+    })
+}
+
+pub(super) fn restore_schools(
+    book: &mut Book,
+    saved: Option<SavedSchools>,
+) -> Result<(), &'static str> {
+    let Some(SavedSchools(nodes, rows)) = saved else {
+        return Ok(());
+    };
+    if rows.len() > book.heroes.len() || nodes == [false; 2] {
+        return Err(BAD);
+    }
+    book.schools.nodes = nodes;
+    for (id, counts) in rows {
+        let hero = *book
+            .heroes
+            .keys()
+            .find(|hero| hero.get() == id)
+            .ok_or(BAD)?;
+        if counts == [0; 2] || book.schools.uses_by_hero.insert(hero, counts).is_some() {
+            return Err(BAD);
+        }
+    }
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -133,7 +141,7 @@ mod tests {
     use guild_systems::{
         campaign::{Command, FOUNDER, State},
         loadouts,
-        skills::{Action, Plan},
+        skills::{Action, Passive, Plan, Secondary},
     };
     use std::num::NonZeroU128;
 
@@ -206,5 +214,24 @@ mod tests {
             .credit(FOUNDER, 1, 2, [1, 0, 0, 0], Selection::default())
             .unwrap();
         assert!(encode(&state).is_err());
+    }
+
+    #[test]
+    fn школы_должны_сохранить_счётчик_героя() {
+        let mut state = step(&start(), Command::Begin);
+        state = step(&state, report(&state));
+        state.skills.training = true;
+        state.skills.guild_drill = true;
+        state.skills.schools.nodes = [true, true];
+        state.skills.schools.uses_by_hero.insert(FOUNDER, [1, 0]);
+        assert_eq!(decode(&encode(&state).unwrap()).unwrap(), state);
+    }
+    #[test]
+    fn прежние_коды_должны_сохраниться() {
+        for code in 0..=2 {
+            let choice = Choice(code, code, code).restore().unwrap();
+            assert_eq!(choice.ids(), [code; 3]);
+        }
+        assert!(Choice(255, 0, 0).restore().is_err());
     }
 }

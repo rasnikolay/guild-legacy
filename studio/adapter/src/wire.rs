@@ -196,6 +196,8 @@ struct Body {
     plans: Option<atlas::Plans>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     threats: Vec<threat::SavedThreat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    schools: Option<skills::SavedSchools>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -544,6 +546,7 @@ impl Body {
             run_tempo: state.trails.playback.map(SavedRun::from),
             grants: Some(grants::SavedHistory::capture(&state.trails.history)),
             sorting: sorting::capture(state.sort_rules, &state.sort_history)?,
+            schools: skills::capture_schools(&state.skills),
             skills: skills::capture(&state.skills, &state.loadouts),
             room: room::capture(&state.trails),
             battle: state.trails.last_battle.map(Into::into),
@@ -612,6 +615,7 @@ impl Body {
         state.trails.last_battle = self.battle.map(Into::into);
         room::restore(self.room, &mut state.trails)?;
         state.skills = skills::restore(self.skills, &mut state.loadouts, &state.inventory)?;
+        skills::restore_schools(&mut state.skills, self.schools)?;
         (state.sort_rules, state.sort_history) = sorting::restore(
             self.sorting,
             &state.inventory,
@@ -696,7 +700,9 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     if envelope.format != FORMAT
-        && (envelope.body.plans.is_some() || !envelope.body.threats.is_empty())
+        && (envelope.body.schools.is_some()
+            || envelope.body.plans.is_some()
+            || !envelope.body.threats.is_empty())
     {
         return Err(INVALID.into());
     }

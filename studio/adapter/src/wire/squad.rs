@@ -100,6 +100,8 @@ struct Contents {
         deserialize_with = "room::battle"
     )]
     battle: Option<room::SavedBattle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    schools: Option<skills::SavedSchools>,
 }
 
 impl Contents {
@@ -225,6 +227,7 @@ impl Campaign {
             loadouts: outfits::capture(&self.loadouts),
             grants: Some(grants::SavedHistory::capture(&self.trails.history)),
             sorting: sorting::capture(self.sort_rules, &self.sort_history)?,
+            schools: skills::capture_schools(&self.skills),
             skills: skills::capture(&self.skills, &self.loadouts),
             room: room::capture(&self.trails),
             battle: self.trails.last_battle.map(Into::into),
@@ -285,6 +288,7 @@ impl Campaign {
             grants,
             sorting,
             skills,
+            schools,
             room,
             battle,
         } = envelope.body;
@@ -315,6 +319,7 @@ impl Campaign {
         room::restore(room, &mut restored.trails)?;
         let snapshot = restored.party.snapshot();
         restored.skills = skills::restore(skills, &mut restored.loadouts, &snapshot.inventory)?;
+        skills::restore_schools(&mut restored.skills, schools)?;
         (restored.sort_rules, restored.sort_history) = sorting::restore(
             sorting,
             &snapshot.inventory,
