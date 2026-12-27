@@ -297,7 +297,7 @@ func _choose(current: String, effect: String) -> bool:
 			and _home._values[1].text == expected.health, "Во дворе не показан результат выбора")
 
 
-func _first_hit(room: int, health: int, damage: int) -> bool:
+func _enter_room(room: int, health: int) -> bool:
 	if not _press(_home._buttons.begin): return false
 	var op := "begin"
 	if _game.pending == "map":
@@ -311,8 +311,12 @@ func _first_hit(room: int, health: int, damage: int) -> bool:
 			and _fight._view.tick == 0 and _fight._view.hero_hp == health and _fight._view.hero_max == health,
 			"Неверная точка входа или здоровье героя в бою"): return false
 	_tap(KEY_4)
-	if not _check(_fight._speed == 4, "Не включена четвёртая скорость"): return false
-	while _game.page == "fight" and _fight._room == room:
+	return _check(_fight._speed == 4, "Не включена четвёртая скорость")
+
+
+func _first_hit(health: int, damage: int) -> bool:
+	if not await _enter_room(1, health): return false
+	while _game.page == "fight" and _fight._room == 1:
 		var target: Dictionary = _fight._view.targets[0]
 		if target.hp < target.max_hp:
 			return _check(target.max_hp - target.hp == damage * 2, "Неверный урон первого удара")
@@ -336,7 +340,7 @@ func _advance(last_room: int) -> bool:
 
 
 func _win() -> bool:
-	if not await _first_hit(1, 30, 5): return false
+	if not await _first_hit(30, 5): return false
 	if not await _advance(3): return false
 	while _game.page == "fight":
 		if not _check(_fight._speed == 4, "Изменилась скорость перед завершением"): return false
@@ -347,6 +351,10 @@ func _win() -> bool:
 			and receipt.get_node("%Amounts/experience/Value").text == "+25 опыта"
 			and receipt.get_node("%Amounts/fame/Value").text == "+1 славы",
 			"Не подтверждены победа и оба начисления"): return false
+	var battle: Control = receipt.get_node("%Battle")
+	if not _check(battle.visible and battle.get_node("Summary").text.contains("мастерство +")
+			and not battle.get_node("Advice").text.is_empty(),
+			"Итог должен показывать реальные применения и совет последнего зала"): return false
 	var state: Dictionary = _game.snapshot
 	if not _check(state.wins == "1" and state.forge and state.level == "5" and int(state.room) == 0
 			and state.gold == "5" and state.metal == "2" and state.attack == "5" and state.health == "30",
@@ -379,7 +387,7 @@ func _play() -> bool:
 	if not await _win(): return false
 	if not await _later(): return false
 	if not await _choose(NO_BONUS, ATTACK): return false
-	if not await _first_hit(1, 30, 6): return false
+	if not await _first_hit(30, 6): return false
 	if not await _advance(2): return false
 	if not await _escape(): return false
 	return await _choose(ATTACK, HEALTH)
@@ -397,7 +405,14 @@ func _final_state(reopen: bool) -> bool:
 	if not await _go(_progress._back, "home", "home"): return false
 	if reopen:
 		return await _resume_hit()
-	if not await _first_hit(2, 35, 5): return false
+	if not await _enter_room(2, 35): return false
+	# В версии 3 у всех пяти целей не более 10 здоровья. Первый удар
+	# завершает зал, поэтому сохраняем живой замах после первого пакета.
+	while _game.page == "fight" and _fight._view.tick == 0:
+		await physics_frame
+		if _failed: return false
+	if not _check(_game.page == "fight" and _fight._view.tick == 4
+			and not _fight._view.windups.is_empty(), "Нет начатого замаха в точке выхода"): return false
 	_capture_hit()
 	# Две смены темпа и запись продвинувшегося зала при выходе.
 	if not await _escape(3): return false

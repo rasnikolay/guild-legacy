@@ -248,6 +248,10 @@ func _present(view: Dictionary) -> void:
 		_sound.play_event(event)
 		if event.kind == "started" and event.attack == "power_strike":
 			_message = "Усиленный удар по группе" if event.get("victim_ids", []).size() > 1 else "Усиленный удар"
+		elif event.kind == "started" and event.attack == "sweep":
+			_message = "Размах по двум целям"
+		elif event.kind == "started" and event.attack == "brace_hit":
+			_message = "Защитный удар"
 		elif event.kind == "interrupted":
 			_message = "Атака прервана"
 		elif event.kind == "started" and event.attack == "basic":
@@ -273,10 +277,15 @@ func _show_hud() -> void:
 			"hp": int(target.hp), "max_hp": int(target.max_hp),
 		})
 	_guard.present(selected, targets.size() == 1)
+	var caption := _message
+	if crossing and caption.is_empty():
+		caption = "Цели следующего зала"
+	elif not crossing and not _view.finished and int(_view.get("brace_remaining", 0)) > 0:
+		caption = "Прикрытие · осталось ударов %d" % int(_view.brace_remaining)
 	var panel := {
 		"location": "Переход в зал %d / 3" % _room if crossing else _location,
 		"speed": _speed, "resume": _resume, "between_rooms": between_rooms(), "approaching": crossing,
-		"message": "Цели следующего зала" if crossing and _message.is_empty() else _message,
+		"message": caption,
 		"hp": int(_view.hero_hp), "max_hp": int(_view.hero_max),
 		"targets": targets, "selected": int(_view.selected),
 		"finished": _view.finished,
