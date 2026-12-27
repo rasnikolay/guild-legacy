@@ -97,11 +97,12 @@ impl Live {
 
 // Пока место ещё есть, оставляем запас на ближайшие выдачи, журнал
 // и итог трёх уже отправленных отрядов. Ручные походы не прерываем.
-pub(super) fn reserve(s: &mut State) -> Result<(), String> {
+pub(super) fn reserve(s: &mut State) -> Result<bool, String> {
     if crate::wire::encode(s)?.len() > guild_profiles::MAX_BYTES - 64 * 1024 {
         suspend(s)?;
+        return Ok(true);
     }
-    Ok(())
+    Ok(false)
 }
 
 pub(super) fn suspend(s: &mut State) -> Result<(), String> {

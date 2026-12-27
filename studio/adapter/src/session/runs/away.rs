@@ -73,6 +73,15 @@ fn percent(s: &State) -> u64 {
     }
 }
 impl Live {
+    // Отказ в текущем сеансе не означает, что игрок закрывал игру.
+    pub(in crate::session) fn recover(s: &State) -> Result<Self, String> {
+        let mut live = Self::default();
+        live.ensure(s)?;
+        if more(s) {
+            live.resume(s)?;
+        }
+        Ok(live)
+    }
     pub(super) fn resume(&mut self, s: &State) -> Result<(), String> {
         if enabled(s) {
             let at = now()?;
@@ -165,6 +174,15 @@ impl Live {
         self.ensure(s)?;
         Ok(used)
     }
+    // Сохраняем текущий шаг каждой арены, снимаем только привязку к
+    // отброшенному при остановке остатку перерыва.
+    pub(super) fn reset_cursors(&mut self, s: &State) -> Result<(), String> {
+        for id in ids(s) {
+            let state = self.fleet.remove(id).ok_or(STALE)?;
+            self.fleet.insert(id, state)?;
+        }
+        Ok(())
+    }
     fn portion(
         &mut self,
         s: &State,
@@ -187,7 +205,9 @@ impl Live {
                 if draft.sequence() != previous
                     && (previous == s.sequence() || previous / 32 != draft.sequence() / 32)
                 {
-                    rotation::reserve(&mut draft)?;
+                    if rotation::reserve(&mut draft)? {
+                        self.reset_cursors(&draft)?;
+                    }
                 }
                 if !more(&draft) || work.used >= 32768 {
                     break;

@@ -784,4 +784,29 @@ mod groups {
             s.context(3).unwrap().playback
         );
     }
+
+    #[test]
+    fn обычный_отказ_не_должен_запустить_расчёт_перерыва() {
+        let s = away_order();
+        let mut live = Live::recover(&s).unwrap();
+        assert!(!live.waiting());
+        live.pulse(&s, 1).unwrap();
+        assert_eq!(live.snapshot(&s).unwrap().run().unwrap().tick, 2);
+    }
+    #[test]
+    fn остановка_при_нехватке_места_должна_разрешать_следующий_живой_такт() {
+        let mut s = assign(away_order(), 3);
+        s.enable_series(Some(100)).unwrap();
+        let mut live = Live::default();
+        live.ensure(&s).unwrap();
+        live.away_step(&mut s, 102, 1).unwrap();
+        assert!(s.trails.company.series.pending.values().all(|b| b.3 > 0));
+        rotation::suspend(&mut s).unwrap();
+        live.reset_cursors(&s).unwrap();
+        let mut saved = live.snapshot(&s).unwrap();
+        let n = saved.run().unwrap().tick;
+        saved.trails.playback.as_mut().unwrap().paused = false;
+        live.pulse(&saved, 1).unwrap();
+        assert_eq!(live.snapshot(&saved).unwrap().run().unwrap().tick, n + 2);
+    }
 }

@@ -745,7 +745,7 @@ impl Session {
             match self.store.read() {
                 Ok(Some(saved)) => {
                     let message = recover_write(&mut self.state, &next, saved);
-                    self.live = runs::Live::restore(&self.state).unwrap_or_else(|_| {
+                    self.live = runs::Live::recover(&self.state).unwrap_or_else(|_| {
                         self.profiles.unavailable = true;
                         Default::default()
                     });
