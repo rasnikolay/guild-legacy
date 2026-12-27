@@ -18,6 +18,7 @@ pub(super) struct Member {
     pub useful: Uses,
     pub blocked: u32,
     pub interrupted: u32,
+    pub evidence: tactics::Evidence,
 }
 
 impl Member {
@@ -51,6 +52,7 @@ impl Member {
             useful: Uses::default(),
             blocked: 0,
             interrupted: 0,
+            evidence: tactics::Evidence::default(),
         })
     }
 

@@ -89,3 +89,115 @@ fn потеря_щита_должна_менять_лишь_следующее_�
         ("last_stand", 16, 4)
     );
 }
+
+#[test]
+fn фон_и_восстановление_должны_сохранить_реальный_блок_и_срок_тяжёлого_удара() {
+    use guild_systems::tempo::Playback;
+    use scheduler::{Budget, Lane, advance_until_boundary};
+    let p = tactical(3);
+    let watch = advance(&p, p.start().unwrap(), 53).unwrap();
+    let mut hidden = p.start().unwrap();
+    let mut budget = Budget::live(16, Playback::BACKGROUND).unwrap();
+    let rows = advance_until_boundary(
+        &mut [Lane {
+            run_id: 3,
+            cycle: 1,
+            state: &mut hidden,
+            budget: &mut budget,
+        }],
+        None,
+    )
+    .unwrap();
+    assert!(rows[0].events.is_empty());
+    let saved = hidden.checkpoint();
+    let mut resumed = p.restore(&saved).unwrap();
+    let windup = &resumed.view()["windups"][0];
+    assert_eq!(windup["start_tick"], 24);
+    assert_eq!(windup["contact_tick"], 52);
+    resumed.run(21, None);
+    assert_eq!(resumed.view(), watch.state.view());
+    let heavy = &resumed.view()["heroes"][0]["threat_report"]["heavy"];
+    assert_eq!(
+        heavy,
+        &json!({"contacts":1,"hp_loss":5,"blocked":1,"interrupted":0})
+    );
+}
+
+#[test]
+fn отменённая_угроза_не_должна_войти_в_полученный_урон_или_блок() {
+    let mut arena = tactical(1).start().unwrap();
+    arena.run(29, None);
+    let report = &arena.view()["heroes"][0]["threat_report"];
+    assert_eq!(
+        report["heavy"],
+        json!({"contacts":0,"hp_loss":0,"blocked":0,"interrupted":1})
+    );
+    assert_eq!(report["pressure"]["hp_loss"], 4);
+    assert!(report["fatal"].is_null());
+}
+
+#[test]
+fn совпавшие_удары_не_должны_переписать_причину_гибели_или_отменить_ответ() {
+    let p = tactical(1);
+    let setup = Setup {
+        hero_hp: 1,
+        enemies: vec![
+            Enemy {
+                id: 4,
+                hp: 40,
+                damage: 12,
+            },
+            Enemy {
+                id: 1,
+                hp: 40,
+                damage: 12,
+            },
+        ],
+    };
+    let frame = advance(&p, Arena::from_setup(p.clone(), setup, 0).unwrap(), 17).unwrap();
+    let report = &frame.state.view()["heroes"][0]["threat_report"];
+    assert_eq!(report["fatal"]["actor_id"], 1);
+    assert_eq!(report["fatal"]["tick"], 16);
+    assert_eq!(
+        report["pressure"]["hp_loss"],
+        frame.result.unwrap().damage_taken
+    );
+    assert_eq!(report["pressure"]["blocked"], 1);
+    assert_eq!(
+        frame
+            .events
+            .iter()
+            .filter(|e| e["kind"] == "contact")
+            .count(),
+        4
+    );
+    assert_eq!(
+        frame
+            .events
+            .iter()
+            .filter(|e| e["kind"] == "finished")
+            .count(),
+        1
+    );
+    assert_eq!(frame.events.last().unwrap()["kind"], "finished");
+}
+
+#[test]
+fn перехват_должен_выбирать_сильнейший_достижимый_замах_без_отмены_равного_контакта() {
+    fn threat(actor: u32, tick: u64, damage: u32) -> Clock {
+        let mut clock = Clock::new(actor, 44);
+        let intent = Intent {
+            threat: Threat::Heavy,
+            phase: "opening",
+            damage,
+        };
+        clock.start(tick, actor.into(), Move::Counter, vec![0], Some(intent));
+        clock
+    }
+    // Ответ на шаге 12 попадёт на 28-м. Первый удар уже неизбежен.
+    let mut clocks = [threat(1, 0, 9), threat(2, 3, 4), threat(3, 5, 6)];
+    assert_eq!(tactics::intercept(&clocks, 12), Some(3));
+    clocks.reverse();
+    assert_eq!(tactics::intercept(&clocks, 12), Some(3));
+    assert_eq!(tactics::intercept(&clocks, 17), None);
+}

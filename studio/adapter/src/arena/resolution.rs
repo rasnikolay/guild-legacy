@@ -105,17 +105,26 @@ impl Combat {
                             .base
                             .damage
                     });
-                if action
-                    .intent
-                    .is_some_and(|intent| intent.threat == Threat::Heavy)
-                {
-                    guards[index] = true;
+                let hero = &mut self.state.heroes[index];
+                let prior_blocked = hero.blocked;
+                let mut heavy_guard = true;
+                let guard = if action.intent.is_some_and(|i| i.threat == Threat::Heavy) {
+                    &mut heavy_guard
+                } else {
+                    &mut guards[index]
+                };
+                if self.tactical && hero.hero.hp == 0 {
+                    *guard = false;
                 }
                 let mut event = events
                     .as_ref()
                     .map(|_| action.event("contact", victim))
                     .unwrap_or_default();
-                let hit = self.state.heroes[index].receive(damage, &mut guards[index], &mut event);
+                let hit = hero.receive(damage, guard, &mut event);
+                if let Some(intent) = action.intent {
+                    hero.evidence
+                        .contact(action, intent, &hit, hero.blocked - prior_blocked);
+                }
                 if let Some(out) = events {
                     hit_event(hit, event, out);
                 }
@@ -200,6 +209,13 @@ impl Combat {
                 "target_unavailable"
             } else if let Some((index, _)) = interrupter {
                 self.state.heroes[index].interrupted += 1;
+                if let Some(intent) = pending.intent {
+                    let victim = self
+                        .state
+                        .hero_index(pending.victims[0])
+                        .expect("цель замаха");
+                    self.state.heroes[victim].evidence.interrupted(intent);
+                }
                 "stagger"
             } else {
                 continue;

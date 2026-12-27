@@ -88,3 +88,66 @@ pub(super) fn intercept(clocks: &[Clock], tick: u64) -> Option<u32> {
         .min()
         .map(|(_, _, actor)| actor)
 }
+
+// Сводка принадлежит конкретной жертве. Прерванный удар не причисляется
+// к блокам, а избыток смертельного урона не попадает в потерю HP.
+#[derive(Clone, Copy, Default, serde::Serialize)]
+struct Totals {
+    contacts: u32,
+    hp_loss: u32,
+    blocked: u32,
+    interrupted: u32,
+}
+
+#[derive(Clone, Copy, serde::Serialize)]
+struct Fatal {
+    actor_id: u32,
+    action_id: u64,
+    tick: u64,
+    threat: Threat,
+    phase: &'static str,
+}
+
+#[derive(Clone, Default, serde::Serialize)]
+pub(super) struct Evidence {
+    pressure: Totals,
+    flank: Totals,
+    heavy: Totals,
+    fatal: Option<Fatal>,
+}
+
+impl Evidence {
+    fn totals(&mut self, threat: Threat) -> &mut Totals {
+        match threat {
+            Threat::Pressure => &mut self.pressure,
+            Threat::Flank => &mut self.flank,
+            Threat::Heavy => &mut self.heavy,
+        }
+    }
+
+    pub fn interrupted(&mut self, intent: Intent) {
+        self.totals(intent.threat).interrupted += 1;
+    }
+
+    pub fn contact(
+        &mut self,
+        action: &Action,
+        intent: Intent,
+        hit: &guild_systems::stats::Contact,
+        blocked: u32,
+    ) {
+        let row = self.totals(intent.threat);
+        row.contacts += 1;
+        row.hp_loss += hit.hp_loss;
+        row.blocked += blocked;
+        if hit.hp_loss != 0 && hit.remaining.hp == 0 {
+            self.fatal = Some(Fatal {
+                actor_id: action.actor,
+                action_id: action.id,
+                tick: action.contact,
+                threat: intent.threat,
+                phase: intent.phase,
+            });
+        }
+    }
+}

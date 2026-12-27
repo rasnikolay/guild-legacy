@@ -249,13 +249,18 @@ impl Arena {
         if self.plan.first_slot.is_some() {
             let stats =
                 std::iter::once(&self.plan.stats).chain(self.plan.allies.iter().map(|a| &a.stats));
-            let heroes: Vec<_> = self
+            let mut heroes: Vec<_> = self
                 .visible
                 .heroes
                 .iter()
                 .zip(stats)
                 .map(|(h, s)| h.view(tick, s))
                 .collect();
+            if self.plan.rules_version == TACTICS_RULES {
+                for (row, member) in heroes.iter_mut().zip(&self.visible.heroes) {
+                    row["threat_report"] = json!(member.evidence);
+                }
+            }
             view["build"] = heroes[0]["build"].clone();
             view["heroes"] = Value::Array(heroes);
         }
