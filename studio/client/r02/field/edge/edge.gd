@@ -1,5 +1,6 @@
 extends Node2D
 
+const RILL := preload("res://r02/field/edge/rill.svg")
 const WEST := preload("res://r02/field/edge/west.svg")
 const EAST := preload("res://r02/field/edge/east.svg")
 const LEDGE := preload("res://r02/field/edge/ledge.svg")
@@ -24,7 +25,7 @@ const LEAF: Array[Color] = [Color("fffbe5"), Color("ffcb98"), Color("8696bb")]
 const RIM: Array[Color] = [Color("fffbdf"), Color("ffbe70"), Color("81c1ff")]
 const HALO: Array[float] = [0.27, 0.53, 0.79]
 
-var _seconds := 0.0
+var _seconds := -1.0
 var _light := 0.0
 var _breeze := 0.0
 
@@ -48,6 +49,7 @@ func _draw() -> void:
 	var stone := _shade(STONE)
 	_layer(WEST, Vector2.ZERO, stone)
 	_layer(EAST, Vector2(935, 0), stone)
+	_rill(stone)
 	_layer(LEDGE, Vector2(0, 562), stone)
 	_layer(OUTCROP, Vector2(1056, 565), stone)
 	_layer(CLOTH, Vector2(0, 563), _shade(LEAF))
@@ -94,4 +96,29 @@ func _fire() -> void:
 	_layer(FLAME, Vector2(-15, -29), Color(1, 1, 1, 0.74 + 0.23 * pulse))
 	draw_set_transform(COALS, 0.0, Vector2(0.72, 0.47))
 	_layer(GLOW, Vector2(-90, -90), Color(1, 1, 1, 0.56 * intensity))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _rill(stone: Color) -> void:
+	# The spill starts where the bronze lip ends. Beneath the ledge the
+	# far wall of the basin disappears first, leaving the foreground cloth.
+	draw_set_transform(Vector2(0, 291))
+	_layer(RILL, Vector2.ZERO, stone)
+	var edge := Color("#d5fff2").lerp(Color("#88bfe9"), _light * 0.38)
+	var landing := Vector2(130, 210)
+	for i in 3:
+		var stream := PackedVector2Array()
+		for j in 9:
+			var t := j / 8.0
+			var x := 113.0 + 5.0 * i + (17.0 - 4.0 * i) * t
+			x += sin(3.0 * _seconds + 4.0 * t + i) * _breeze * t
+			stream.append(Vector2(x, 134 + 76 * t * t))
+		draw_polyline(stream, Color("#214450"), 5.3, true)
+		draw_polyline(stream, Color(edge, 0.65 - 0.1 * i), 3.4, true)
+		var step := int(_seconds * 23 + i * 3) % 8
+		draw_line(stream[step], stream[step + 1], edge, 1.8, true)
+	draw_set_transform(Vector2(0, 291) + landing, 0, Vector2(1, 0.32))
+	for i in 2:
+		var age := fposmod(_seconds * 1.4 + i * 0.5, 1.0)
+		draw_arc(Vector2.ZERO, 4 + 24 * age, -0.5, 3.8, 18, Color(edge, 0.84 * (1.0 - age)), 3, true)
 	draw_set_transform(Vector2.ZERO)
