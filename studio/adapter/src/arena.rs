@@ -3,8 +3,8 @@
 
 use guild_core::{
     Encounter, Playback,
-    battle::{Attack, BattleCommand, Enemy, Rejection, WINDUP_TICKS},
-    route::encounter,
+    battle::{Enemy, WINDUP_TICKS},
+    route::{Setup, encounter},
 };
 use guild_sdk::{Mechanic, Step};
 use guild_systems::{
@@ -13,8 +13,10 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
-// В R01 интервал после контакта приватный (guild_core::battle).
-const RECOVERY_TICKS: u64 = 14;
+mod timeline;
+use timeline::{Action, Clock, HERO, Move};
+
+const RECOVERY_TICKS: u64 = 44;
 const SHIELD: u32 = 24;
 const COOLDOWN_TICKS: u64 = 180;
 
@@ -22,6 +24,7 @@ pub struct Arena {
     encounter: Encounter<Combat>,
     visible: Snapshot,
     route: u8,
+    preview: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -31,42 +34,22 @@ struct Foe {
     max_shield: u32,
 }
 
-#[derive(Clone, Copy)]
-enum Ability {
-    Ready,
-    Queued(u32),
-    Cooling(u64),
-}
-
-#[derive(Clone, Copy)]
-enum Order {
-    Manual(BattleCommand),
-    Auto(bool),
-}
-
-#[derive(Clone, Copy)]
-enum Phase {
-    Hero,
-    Enemy(u32),
-    Windup(Attack),
-    Finished { won: bool, steps: u64 },
-}
-
 #[derive(Clone)]
 struct Snapshot {
     hero: Target,
     hero_max: u32,
     targets: Vec<Foe>,
     selected: u32,
-    ability: Ability,
-    automatic: bool,
-    phase: Phase,
+    cooldown_until: u64,
+    result: Option<(bool, u64)>,
+    useful: [u32; 2],
 }
 
 struct Combat {
     stats: Stats,
     state: Snapshot,
-    next_action: u64,
+    clocks: Vec<Clock>,
+    next_id: u64,
 }
 
 impl Arena {
@@ -92,19 +75,25 @@ impl Arena {
             .equipped(FOUNDER)
             .ok_or("Снаряжение недоступно.")?;
         let stats = stats(gear, &s.progress);
-        let hero_max = stats.start_hp(setup.hero_hp);
-        let selected = setup.enemies.first().ok_or("Нет целей.")?.id;
         let shield = if point.encounter == ENCOUNTERS {
             [SHIELD, 32, 48][usize::from(route)]
         } else {
             0
         };
+        Self::from_setup(stats, route, setup, shield)
+    }
+
+    fn from_setup(stats: Stats, route: u8, setup: Setup, shield: u32) -> Result<Self, String> {
+        let hero_max = stats.start_hp(setup.hero_hp);
         if hero_max == 0 || stats.attack() == 0 {
             return Err("Недопустимые параметры героя.".into());
         }
         let mut targets = Vec::<Foe>::new();
         for base in setup.enemies {
-            if base.hp <= shield || base.damage == 0 || targets.iter().any(|e| e.base.id == base.id)
+            if base.id == HERO
+                || base.hp <= shield
+                || base.damage == 0
+                || targets.iter().any(|e| e.base.id == base.id)
             {
                 return Err("Недопустимые параметры цели.".into());
             }
@@ -117,45 +106,49 @@ impl Arena {
                 max_shield: shield,
             });
         }
-        let visible = Snapshot {
+        let mut visible = Snapshot {
             hero: Target {
                 hp: hero_max,
                 shield: 0,
             },
             hero_max,
             targets,
-            selected,
-            ability: Ability::Ready,
-            automatic: false,
-            phase: Phase::Hero,
+            selected: HERO,
+            cooldown_until: 0,
+            result: None,
+            useful: [0; 2],
         };
+        visible.selected = visible.priority().ok_or("Нет живых целей.")?;
+        let mut clocks: Vec<_> = visible
+            .targets
+            .iter()
+            .enumerate()
+            .map(|(i, foe)| Clock::new(foe.base.id, RECOVERY_TICKS + 8 * i as u64))
+            .collect();
+        clocks.push(Clock::new(HERO, RECOVERY_TICKS));
         let combat = Combat {
             stats,
             state: visible.clone(),
-            next_action: 0,
+            clocks,
+            next_id: 1,
         };
         Ok(Self {
             route,
+            preview: None,
             encounter: Encounter::new(combat, 17),
             visible,
         })
     }
 
     pub fn result(&self) -> Option<(bool, u64)> {
-        match self.visible.phase {
-            Phase::Finished { won, steps } => Some((won, steps)),
-            _ => None,
-        }
+        self.visible.result
     }
 
     pub fn view(&self) -> Value {
         let state = &self.visible;
         let result = self.result();
         let tick = result.map_or_else(|| self.encounter.next_tick().0, |(_, steps)| steps);
-        let remaining = match state.ability {
-            Ability::Cooling(until) => until.saturating_sub(tick),
-            _ => 0,
-        };
+        let remaining = state.cooldown_until.saturating_sub(tick);
         let targets = state
             .targets
             .iter()
@@ -169,45 +162,37 @@ impl Arena {
         let mut view = json!({
             "tick": tick, "hero_hp": state.hero.hp, "hero_max": state.hero_max,
             "route_id":self.route,"location":crate::session::atlas::TITLES[self.route as usize],
-            "selected": state.selected, "finished": result.is_some(),
-            "can_strike": result.is_none() && matches!(state.ability, Ability::Ready),
-            "auto_strike":state.automatic, "cooldown_ticks":remaining,
+            "selected": self.preview.unwrap_or(state.selected), "finished": result.is_some(),
+            "can_strike": false,
+            "auto_strike":true, "cooldown_ticks":remaining,
             "cooldown_total":COOLDOWN_TICKS,
+            "useful_actions":{"basic":state.useful[0],"power_strike":state.useful[1]},
         });
         view["targets"] = Value::Array(targets);
         view
     }
 
+    // Старый интерфейс может подсветить цель на паузе. Подсветка не попадает
+    // в расчёт, следующий шаг восстанавливает выбор героя.
     pub fn select(&mut self, id: u32) -> bool {
-        self.issue(BattleCommand::Select(id))
+        if self.result().is_some() || !self.visible.alive().any(|e| e.base.id == id) {
+            return false;
+        }
+        self.preview = Some(id);
+        true
     }
 
+    // Совместимость с запросом уже запланированного первого усиления.
     pub fn strike(&mut self, id: u32) -> bool {
-        self.issue(BattleCommand::PowerStrike(id))
+        self.encounter.next_tick().0 == 0 && self.visible.alive().any(|e| e.base.id == id)
     }
 
     pub fn strike_selected(&mut self) -> bool {
-        self.strike(self.visible.selected)
+        self.strike(self.preview.unwrap_or(self.visible.selected))
     }
 
-    pub fn set_auto(&mut self, enabled: bool) -> bool {
-        if self.result().is_some() {
-            return false;
-        }
-        if self.visible.automatic != enabled {
-            self.visible.automatic = enabled;
-            self.encounter.issue(Order::Auto(enabled));
-        }
-        true
-    }
-
-    fn issue(&mut self, command: BattleCommand) -> bool {
-        // На паузе виден выбор игрока. Сама механика примет приказы на первом шаге.
-        if self.result().is_some() || self.visible.apply(command).is_err() {
-            return false;
-        }
-        self.encounter.issue(Order::Manual(command));
-        true
+    pub fn set_auto(&mut self, _enabled: bool) -> bool {
+        self.result().is_none()
     }
 
     pub fn pulse(&mut self, speed: u8) -> Result<Value, String> {
@@ -218,14 +203,14 @@ impl Arena {
             4 => Playback::Quad,
             _ => return Err("Недопустимая скорость боя.".into()),
         };
+        if speed != 0 {
+            self.preview = None;
+        }
         let mut events = Vec::new();
         if self.result().is_none() {
             for (snapshot, batch) in self.encounter.pulse(playback).into_iter().flatten() {
                 self.visible = snapshot;
                 events.extend(batch);
-            }
-            if self.result().is_none() {
-                self.visible.refresh(self.encounter.next_tick().0);
             }
         }
         let mut view = self.view();
@@ -235,149 +220,147 @@ impl Arena {
 }
 
 impl Snapshot {
-    // На границе шага ручной приказ уже доступен, в том числе на паузе.
-    fn refresh(&mut self, tick: u64) {
-        if matches!(self.ability, Ability::Cooling(until) if tick >= until) {
-            self.ability = Ability::Ready;
-        }
-    }
-
     fn alive(&self) -> impl Iterator<Item = &Foe> {
         self.targets.iter().filter(|e| e.health.hp > 0)
     }
 
-    fn is_alive(&self, id: u32) -> bool {
-        self.alive().any(|e| e.base.id == id)
+    fn standing(&self, actor: u32) -> bool {
+        if actor == HERO {
+            self.hero.hp > 0
+        } else {
+            self.alive().any(|e| e.base.id == actor)
+        }
     }
 
-    fn apply(&mut self, command: BattleCommand) -> Result<(), Rejection> {
-        let (BattleCommand::Select(id) | BattleCommand::PowerStrike(id)) = command;
-        if !self.is_alive(id) {
-            return Err(Rejection::TargetUnavailable);
-        }
-        match command {
-            BattleCommand::Select(_) => self.selected = id,
-            BattleCommand::PowerStrike(_) if matches!(self.ability, Ability::Ready) => {
-                self.ability = Ability::Queued(id);
-            }
-            BattleCommand::PowerStrike(_) => return Err(Rejection::AbilityUnavailable),
-        }
-        Ok(())
-    }
-
-    fn contact(&mut self, stats: &Stats, attack: Attack, tick: u64, events: &mut Vec<Value>) {
-        let alive = self.alive().count();
-        let (Attack::Counter(id) | Attack::Basic(id) | Attack::PowerStrike(id)) = attack;
-        let foe = self
-            .targets
-            .iter_mut()
-            .find(|e| e.base.id == id)
-            .expect("цель зафиксирована при замахе");
-        let hit = match attack {
-            Attack::Counter(_) => self.hero.hit(foe.base.damage),
-            Attack::Basic(_) => stats.basic_contact(alive, &mut foe.health),
-            Attack::PowerStrike(_) => foe.health.hit(stats.attack().saturating_mul(2)),
-        };
-        // damage — потеря HP, как в R01. Поглощённую часть показываем отдельно.
-        let mut event = attack_event("contact", attack);
-        event["damage"] = hit.hp_loss.into();
-        event["hp"] = hit.remaining.hp.into();
-        event["shield_loss"] = hit.shield_loss.into();
-        event["shield"] = hit.remaining.shield.into();
-        events.push(event);
-
-        if let Ability::Queued(id) = self.ability
-            && !self.is_alive(id)
-        {
-            self.ability = Ability::Ready;
-            events.push(rejected(
-                BattleCommand::PowerStrike(id),
-                Rejection::TargetUnavailable,
-            ));
-        }
-        let first = self.alive().next().map(|e| e.base.id);
-        let Some(id) = first.filter(|_| self.hero.hp > 0) else {
-            let won = self.hero.hp > 0;
-            self.phase = Phase::Finished {
-                won,
-                steps: tick + 1,
-            };
-            events.push(
-                json!({"kind": "finished", "outcome": if won { "victory" } else { "defeat" }}),
-            );
-            return;
-        };
-        if !self.is_alive(self.selected) {
-            self.selected = id;
-            events.push(json!({"kind": "selected", "target_id": id}));
-        }
-        self.phase = match attack {
-            Attack::Counter(_) => Phase::Hero,
-            _ => Phase::Enemy(id),
-        };
+    fn priority(&self) -> Option<u32> {
+        self.alive()
+            .min_by_key(|e| (std::cmp::Reverse(e.base.damage), e.health.hp, e.base.id))
+            .map(|e| e.base.id)
     }
 }
 
 impl Combat {
-    fn advance(&mut self, tick: u64, events: &mut Vec<Value>) {
-        let state = &mut self.state;
-        let attack = match state.phase {
-            Phase::Hero => match state.ability {
-                Ability::Queued(id) => Attack::PowerStrike(id),
-                Ability::Ready if state.automatic => Attack::PowerStrike(state.selected),
-                _ => Attack::Basic(state.selected),
-            },
-            Phase::Enemy(id) => Attack::Counter(id),
-            Phase::Windup(attack) => {
-                state.contact(&self.stats, attack, tick, events);
-                self.next_action = tick + RECOVERY_TICKS;
-                return;
+    fn begin(&mut self, tick: u64, events: &mut Vec<Value>) {
+        for clock in &mut self.clocks {
+            if !clock.ready(tick) || !self.state.standing(clock.actor) {
+                continue;
             }
-            Phase::Finished { .. } => return,
-        };
-        if matches!(attack, Attack::PowerStrike(_)) {
-            state.ability = Ability::Cooling(tick.saturating_add(COOLDOWN_TICKS));
+            let (skill, victims) = if clock.actor != HERO {
+                (Move::Counter, vec![HERO])
+            } else if tick >= self.state.cooldown_until {
+                self.state.cooldown_until = tick + COOLDOWN_TICKS;
+                let mut ids = vec![self.state.selected];
+                ids.extend(
+                    self.state
+                        .alive()
+                        .map(|e| e.base.id)
+                        .filter(|id| *id != self.state.selected),
+                );
+                (Move::Power, ids)
+            } else {
+                (Move::Basic, vec![self.state.selected])
+            };
+            events.push(clock.start(tick, self.next_id, skill, victims));
+            self.next_id += 1;
         }
-        state.phase = Phase::Windup(attack);
-        self.next_action = tick + WINDUP_TICKS;
-        events.push(attack_event("started", attack));
+    }
+
+    fn resolve(&mut self, due: &[Action], events: &mut Vec<Value>) {
+        let alive = self.state.alive().count();
+        // При перекрытии контратак герой прикрывается от первого удара сильнее единицы.
+        let mut guard = due.iter().filter(|a| a.skill == Move::Counter).count() > 1;
+        for action in due {
+            let mut useful = false;
+            for &victim in &action.victims {
+                let mut event = action.event("contact", victim);
+                let enemy = if victim == HERO { action.actor } else { victim };
+                let foe = self
+                    .state
+                    .targets
+                    .iter_mut()
+                    .find(|e| e.base.id == enemy)
+                    .expect("участник зафиксирован в начале замаха");
+                let hit = match action.skill {
+                    Move::Counter => {
+                        let blocked = u32::from(guard && foe.base.damage > 1);
+                        guard &= blocked == 0;
+                        event["blocked"] = blocked.into();
+                        self.state.hero.hit(foe.base.damage - blocked)
+                    }
+                    Move::Basic => self.stats.basic_contact(alive, &mut foe.health),
+                    Move::Power => foe.health.hit(self.stats.attack().saturating_mul(2)),
+                };
+                event["damage"] = hit.hp_loss.into();
+                event["hp"] = hit.remaining.hp.into();
+                event["shield_loss"] = hit.shield_loss.into();
+                event["shield"] = hit.remaining.shield.into();
+                useful |= hit.hp_loss > 0 || hit.shield_loss > 0;
+                events.push(event);
+            }
+            if action.actor == HERO && useful {
+                self.state.useful[usize::from(action.skill == Move::Power)] += 1;
+            }
+        }
+    }
+
+    fn advance(&mut self, tick: u64) -> Vec<Value> {
+        let mut events = Vec::new();
+        let due: Vec<_> = self
+            .clocks
+            .iter_mut()
+            .filter_map(|c| c.take_due(tick))
+            .collect();
+        if !due.is_empty() {
+            self.resolve(&due, &mut events);
+            let priority = self.state.priority();
+            let finished = self.state.hero.hp == 0 || priority.is_none();
+            for clock in &mut self.clocks {
+                let reason = if !self.state.standing(clock.actor) {
+                    "death"
+                } else if finished {
+                    "finished"
+                } else if due.iter().any(|a| {
+                    a.actor == HERO
+                        && a.victims.contains(&clock.actor)
+                        && (a.skill == Move::Power || self.state.hero.hp <= self.state.hero_max / 2)
+                }) {
+                    "stagger"
+                } else {
+                    continue;
+                };
+                if let Some(event) = clock.interrupt(tick, reason) {
+                    events.push(event);
+                }
+            }
+            if finished {
+                let won = self.state.hero.hp > 0;
+                self.state.result = Some((won, tick + 1));
+                events
+                    .push(json!({"kind":"finished", "outcome":if won {"victory"} else {"defeat"}}));
+                return events;
+            }
+            if let Some(id) = priority
+                && self.state.selected != id
+            {
+                self.state.selected = id;
+                events.push(json!({"kind":"selected", "target_id":id}));
+            }
+        }
+        self.begin(tick, &mut events);
+        events
     }
 }
 
 impl Mechanic for Combat {
-    type Command = Order;
-    // Encounter владеет механикой. Возвращаем снимок только на шагах с изменениями.
+    type Command = ();
     type Output = Option<(Snapshot, Vec<Value>)>;
 
-    fn step(&mut self, step: &mut Step<'_>, commands: &[Order]) -> Self::Output {
-        let tick = step.tick.0;
-        let state = &mut self.state;
-        if matches!(state.phase, Phase::Finished { .. }) {
+    fn step(&mut self, step: &mut Step<'_>, _: &[()]) -> Self::Output {
+        if self.state.result.is_some() {
             return None;
         }
-        let mut events = Vec::new();
-        state.refresh(tick);
-        for &order in commands {
-            let command = match order {
-                Order::Manual(command) => command,
-                Order::Auto(enabled) => {
-                    state.automatic = enabled;
-                    continue;
-                }
-            };
-            events.push(match state.apply(command) {
-                Err(reason) => rejected(command, reason),
-                Ok(()) => match command {
-                    BattleCommand::Select(id) => json!({"kind": "selected", "target_id": id}),
-                    BattleCommand::PowerStrike(id) => {
-                        attack_event("queued", Attack::PowerStrike(id))
-                    }
-                },
-            });
-        }
-        if tick >= self.next_action {
-            self.advance(tick, &mut events);
-        }
+        let tick = step.tick.0;
+        let mut events = self.advance(tick);
         if events.is_empty() {
             return None;
         }
@@ -386,28 +369,6 @@ impl Mechanic for Combat {
         }
         Some((self.state.clone(), events))
     }
-}
-
-fn attack_event(kind: &str, attack: Attack) -> Value {
-    let (name, id) = match attack {
-        Attack::Basic(id) => ("basic", id),
-        Attack::PowerStrike(id) => ("power_strike", id),
-        Attack::Counter(id) => ("counter", id),
-    };
-    json!({"kind": kind, "attack": name, "target_id": id})
-}
-
-fn rejected(command: BattleCommand, reason: Rejection) -> Value {
-    let mut event = match command {
-        BattleCommand::Select(id) => json!({"kind": "rejected", "target_id": id}),
-        BattleCommand::PowerStrike(id) => attack_event("rejected", Attack::PowerStrike(id)),
-    };
-    event["reason"] = match reason {
-        Rejection::TargetUnavailable => "target_unavailable",
-        Rejection::AbilityUnavailable => "ability_unavailable",
-    }
-    .into();
-    event
 }
 
 #[cfg(test)]

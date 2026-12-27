@@ -39,60 +39,24 @@ fn авто_должно_повторить_удар_в_первый_досту�
 }
 
 #[test]
-fn ручная_цель_должна_иметь_приоритет_над_авто_после_паузы() {
+fn прежние_команды_не_должны_менять_решение_героя() {
     let mut a = Arena::new(&state(1)).unwrap();
-    assert!(a.set_auto(true));
-    assert!(a.strike(2));
-    assert!(a.select(1));
-    assert!(a.set_auto(false));
-    assert!(a.set_auto(true));
-    assert_eq!(a.pulse(0).unwrap()["tick"], 0);
-    let next = a.pulse(4).unwrap();
-    let starts: Vec<_> = next["events"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|e| e["kind"] == "started")
-        .collect();
-    assert_eq!(starts.len(), 1);
-    assert_eq!(starts[0]["attack"], "power_strike");
-    assert_eq!(starts[0]["target_id"], 2);
-}
-
-#[test]
-fn перезарядка_должна_стоять_на_паузе_и_допустить_приказ_на_границе() {
-    let mut a = Arena::new(&state(3)).unwrap();
-    assert!(a.set_auto(true));
-    for _ in 0..44 {
-        a.pulse(4).unwrap();
-    }
-    for _ in 0..3 {
-        a.pulse(1).unwrap();
-    }
-    for _ in 0..30 {
-        assert_eq!(a.pulse(0).unwrap()["cooldown_ticks"], 1);
-        assert!(!a.strike_selected());
-    }
-    let charged = a.pulse(1).unwrap();
-    assert_eq!(charged["cooldown_ticks"], 0);
-    assert_eq!(charged["can_strike"], true);
+    let mut reference = Arena::new(&state(1)).unwrap();
+    assert!(a.select(2));
     assert!(a.strike_selected());
-    assert!(!a.strike_selected());
-    assert_eq!(a.pulse(4).unwrap()["cooldown_ticks"], 176);
+    assert!(a.set_auto(false));
+    assert_eq!(a.pulse(0).unwrap()["selected"], 2);
+    assert_eq!(a.pulse(1).unwrap(), reference.pulse(1).unwrap());
 }
 
 #[test]
-fn отключение_авто_не_должно_оставлять_приказ_на_следующее_применение() {
+fn перезарядка_должна_остановиться_на_паузе() {
     let mut a = Arena::new(&state(3)).unwrap();
-    a.set_auto(true);
     a.pulse(4).unwrap();
-    a.set_auto(false);
-    let history = finish(&mut a, 4);
-    assert!(
-        history
-            .iter()
-            .all(|e| e["kind"] != "started" || e["attack"] != "power_strike")
-    );
+    let before = a.view();
+    assert_eq!(a.pulse(0).unwrap()["events"], json!([]));
+    assert_eq!(a.view(), before);
+    assert_eq!(a.pulse(4).unwrap()["cooldown_ticks"], 172);
 }
 
 fn equip(s: &mut State, def: ItemDef, base: u32, property: Option<Property>) -> Comparison {
@@ -122,65 +86,99 @@ fn finish(arena: &mut Arena, speed: u8) -> Vec<Value> {
     panic!("Встреча не завершилась");
 }
 
-fn basics(s: &State) -> Vec<Value> {
-    finish(&mut Arena::new(s).unwrap(), 4)
+fn fixture(s: &State, hero_hp: u32, enemies: &[(u32, u32)], shield: u32) -> Arena {
+    let gear = s.inventory.equipped(FOUNDER).unwrap();
+    let enemies = enemies
+        .iter()
+        .enumerate()
+        .map(|(i, &(hp, damage))| Enemy {
+            id: i as u32 + 1,
+            hp,
+            damage,
+        })
+        .collect();
+    Arena::from_setup(
+        stats(gear, &s.progress),
+        0,
+        Setup { hero_hp, enemies },
+        shield,
+    )
+    .unwrap()
+}
+
+fn basics(mut arena: Arena) -> Vec<Value> {
+    finish(&mut arena, 4)
         .into_iter()
         .filter(|e| e["kind"] == "contact" && e["attack"] == "basic")
         .collect()
 }
 
 #[test]
-fn пауза_должна_сохранить_очередь_до_первого_шага() {
-    let mut arena = Arena::new(&state(1)).unwrap();
-    assert!(arena.select(2));
-    assert!(arena.strike(2));
-    assert!(arena.select(1));
-    for _ in 0..2 {
-        let paused = arena.pulse(0).unwrap();
-        assert_eq!(paused["tick"], 0);
-        assert_eq!(paused["events"], json!([]));
-        assert_eq!(paused["can_strike"], false);
+fn два_замаха_и_удар_по_группе_должны_дать_четыре_контакта_за_шаг() {
+    let mut a = Arena::new(&state(1)).unwrap();
+    let start = a.pulse(1).unwrap();
+    let starts = start["events"].as_array().unwrap();
+    assert_eq!(starts.len(), 3);
+    assert_eq!(starts[2]["victim_ids"], json!([1, 2]));
+    assert!(
+        starts
+            .iter()
+            .all(|e| e["kind"] == "started" && e["contact_tick"] == 16)
+    );
+    for _ in 0..3 {
+        a.pulse(4).unwrap();
     }
-    let frame = arena.pulse(4).unwrap();
+    assert_eq!(a.pulse(2).unwrap()["tick"], 15);
+    let frame = a.pulse(4).unwrap();
+    assert_eq!(frame["tick"], 19);
+    let rows: Vec<_> = frame["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            json!([
+                e["tick"],
+                e["kind"],
+                e["action_id"],
+                e["actor_id"],
+                e["victim_id"],
+                e["target_id"]
+            ])
+        })
+        .collect();
     assert_eq!(
-        frame["events"],
+        json!(rows),
         json!([
-            {"tick": 0, "kind": "selected", "target_id": 2},
-            {"tick": 0, "kind": "queued", "attack": "power_strike", "target_id": 2},
-            {"tick": 0, "kind": "selected", "target_id": 1},
-            {"tick": 0, "kind": "started", "attack": "power_strike", "target_id": 2}
+            [16, "contact", 1, 1, 0, 1],
+            [16, "contact", 2, 2, 0, 2],
+            [16, "contact", 3, 0, 1, 1],
+            [16, "contact", 3, 0, 2, 2]
         ])
     );
-    assert_eq!(frame["tick"], 4);
-    assert_eq!(frame["selected"], 1);
-    assert_eq!(frame["targets"][1]["hp"], 18);
-    assert_eq!(arena.pulse(2).unwrap()["events"], json!([]));
 }
 
 #[test]
-fn смена_цели_на_паузе_не_должна_перенаправить_начатый_удар() {
-    let mut arena = Arena::new(&state(1)).unwrap();
-    arena.pulse(1).unwrap();
-    assert!(arena.select(2));
-    let paused = arena.pulse(0).unwrap();
-    assert_eq!(paused["tick"], 1);
-    assert_eq!(paused["selected"], 2);
-    for _ in 1..WINDUP_TICKS {
-        arena.pulse(1).unwrap();
+fn попадание_по_группе_должно_дать_одно_полезное_применение() {
+    let mut a = Arena::new(&state(1)).unwrap();
+    for _ in 0..5 {
+        a.pulse(4).unwrap();
     }
-    let frame = arena.pulse(1).unwrap();
-    assert_eq!(frame["events"][0]["kind"], "contact");
-    assert_eq!(frame["events"][0]["target_id"], 1);
-    assert_eq!(frame["targets"][0]["hp"], 15);
-    assert_eq!(frame["targets"][1]["hp"], 18);
-    assert_eq!(frame["selected"], 2);
+    assert_eq!(a.view()["useful_actions"]["power_strike"], 1);
+}
+
+#[test]
+fn защита_должна_смягчить_один_из_двух_совпавших_ударов() {
+    let mut a = Arena::new(&state(1)).unwrap();
+    for _ in 0..5 {
+        a.pulse(4).unwrap();
+    }
+    assert_eq!(a.view()["hero_hp"], 28);
 }
 
 #[test]
 fn ускорение_не_должно_менять_события_и_длину_встречи() {
     let run = |speed| {
         let mut arena = Arena::new(&state(2)).unwrap();
-        assert!(arena.strike(2));
         let events = finish(&mut arena, speed);
         (events, arena.view(), arena.result())
     };
@@ -192,7 +190,7 @@ fn ускорение_не_должно_менять_события_и_длин�
 #[test]
 fn стартовый_комплект_должен_дать_первую_победу_без_ручных_приказов() {
     // Первый контакт на шаге 16, затем один контакт героя каждые 60 шагов.
-    for (index, steps) in [(1, 677), (2, 797), (3, 857)] {
+    for (index, steps) in [(1, 317), (2, 377), (3, 617)] {
         let mut arena = Arena::new(&state(index)).unwrap();
         let events = finish(&mut arena, 4);
         assert_eq!(
@@ -225,50 +223,34 @@ fn ответный_удар_должен_завершить_встречу_пр
     s.inventory = Inventory::migrate(FOUNDER, (1, 1), []).unwrap();
     let mut arena = Arena::new(&s).unwrap();
     let events = finish(&mut arena, 4);
-    let last = &events[events.len() - 2];
+    let last = events
+        .iter()
+        .rev()
+        .find(|e| e["attack"] == "counter" && e["kind"] == "contact")
+        .unwrap();
     assert_eq!(last["attack"], "counter");
     assert_eq!(last["hp"], 0);
     assert_eq!(events.last().unwrap()["outcome"], "defeat");
-    assert_eq!(arena.result(), Some((false, 887)));
-    assert_eq!(arena.view()["tick"], 887);
+    assert_eq!(arena.result(), Some((false, 857)));
+    assert_eq!(arena.view()["tick"], 857);
 }
 
 #[test]
-fn потеря_цели_при_замахе_должна_вернуть_усиленный_удар() {
+fn гибель_не_должна_отменять_уже_готовый_контакт() {
     let mut s = state(1);
     s.inventory = Inventory::migrate(FOUNDER, (1, 18), []).unwrap();
     let mut arena = Arena::new(&s).unwrap();
-    arena.pulse(4).unwrap();
-    assert!(arena.strike(1));
-    for _ in 0..3 {
-        arena.pulse(4).unwrap();
-    }
-    let frame = arena.pulse(4).unwrap();
-    assert_eq!(frame["events"][0]["kind"], "contact");
-    assert_eq!(
-        frame["events"][1],
-        json!({
-            "tick": WINDUP_TICKS, "kind": "rejected", "attack": "power_strike",
-            "target_id": 1, "reason": "target_unavailable"
-        })
-    );
-    assert_eq!(frame["targets"][0]["id"], 1);
-    assert_eq!(frame["targets"][0]["hp"], 0);
-    assert_eq!(frame["selected"], 2);
-    assert_eq!(frame["can_strike"], true);
-    assert!(!arena.select(1));
-    assert!(!arena.strike(1));
-    assert!(arena.strike(2));
-    assert!(finish(&mut arena, 4).iter().any(|e| {
-        e["kind"] == "contact" && e["attack"] == "power_strike" && e["target_id"] == 2
-    }));
+    let events = finish(&mut arena, 4);
+    assert_eq!(arena.view()["hero_hp"], 28);
+    assert_eq!(events.iter().filter(|e| e["kind"] == "finished").count(), 1);
+    assert_eq!(events.last().unwrap()["tick"], 16);
 }
 
 #[test]
 fn попадания_должны_совпасть_с_прогнозом_до_и_после_смены_числа_целей() {
     let mut s = state(1);
     let forecast = equip(&mut s, ItemDef::Blade, 8, Some(Property::Group(3)));
-    let hits = basics(&s);
+    let hits = basics(fixture(&s, 30, &[(34, 2), (42, 1)], 0));
     assert_eq!(hits[0]["damage"], forecast.basic(2, false).after);
     assert_eq!(hits[1]["hp"], 0);
     assert_eq!(hits[2]["target_id"], 2);
@@ -284,15 +266,13 @@ fn попадания_должны_совпасть_с_прогнозом_до_�
         view["targets"],
         json!([{"id": 1, "hp": 21, "max_hp": 21, "shield": 24, "max_shield": 24}])
     );
-    let hits = basics(&s);
-    assert_eq!(hits[0]["shield_loss"], forecast.basic(1, true).after);
-    assert_eq!(hits[0]["damage"], 0);
-    assert_eq!(hits[1]["shield_loss"], 11);
-    assert_eq!(hits[1]["shield"], 0);
-    assert_eq!(hits[1]["damage"], 2);
-    assert_eq!(hits[1]["hp"], 19);
-    assert_eq!(hits[2]["damage"], forecast.basic(1, false).after);
-    assert_eq!(hits[2]["shield_loss"], 0);
+    let hits = basics(Arena::new(&s).unwrap());
+    assert_eq!(hits[0]["shield_loss"], 6);
+    assert_eq!(hits[0]["shield"], 0);
+    assert_eq!(hits[0]["damage"], forecast.basic(1, true).after - 6);
+    assert_eq!(hits[0]["hp"], 14);
+    assert_eq!(hits[1]["damage"], forecast.basic(1, false).after);
+    assert_eq!(hits[1]["shield_loss"], 0);
 }
 
 #[test]
@@ -302,8 +282,6 @@ fn усиленный_удар_должен_удвоить_только_пост
     equip(&mut s, ItemDef::Blade, 8, Some(Property::Shield(4)));
     equip(&mut s, ItemDef::Gloves, 2, None);
     let mut arena = Arena::new(&s).unwrap();
-    assert!(arena.strike(1));
-    assert!(!arena.strike(1));
     let events = finish(&mut arena, 4);
     let hits: Vec<_> = events
         .iter()
@@ -326,18 +304,11 @@ fn здоровье_на_старте_должно_учесть_броню_и_л
 }
 
 #[test]
-fn ошибочная_скорость_не_должна_продвинуть_встречу_или_сбросить_очередь() {
+fn ошибочная_скорость_не_должна_продвинуть_встречу() {
     let mut arena = Arena::new(&state(1)).unwrap();
-    assert!(arena.select(2));
     let before = arena.view();
     assert!(arena.pulse(3).is_err());
     assert_eq!(arena.view(), before);
-    assert_eq!(
-        arena.pulse(1).unwrap()["events"][0],
-        json!({
-            "tick": 0, "kind": "selected", "target_id": 2
-        })
-    );
 }
 
 #[test]
@@ -350,4 +321,54 @@ fn запуск_должен_отклонить_отсутствующую_то�
 #[test]
 fn запуск_должен_отклонить_неверный_номер_встречи() {
     assert!(Arena::new(&state(ENCOUNTERS + 1)).is_err());
+}
+
+#[test]
+fn прерывание_должно_снять_только_будущий_контакт_и_дать_новый_замах() {
+    let mut a = fixture(&state(1), 12, &[(20, 1), (24, 5)], 0);
+    let events = finish(&mut a, 4);
+    let cancelled = events
+        .iter()
+        .find(|e| e["kind"] == "interrupted" && e["reason"] == "stagger")
+        .unwrap();
+    assert_eq!(cancelled["tick"], 76);
+    assert_eq!(cancelled["contact_tick"], 84);
+    assert_eq!(cancelled["actor_id"], 2);
+    assert!(
+        !events
+            .iter()
+            .any(|e| e["kind"] == "contact" && e["action_id"] == cancelled["action_id"])
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| e["kind"] == "started" && e["actor_id"] == 2 && e["tick"] == 128)
+    );
+}
+
+#[test]
+fn погибший_во_время_замаха_не_должен_атаковать_снова() {
+    let mut a = fixture(&state(1), 30, &[(20, 1), (9, 2)], 0);
+    let events = finish(&mut a, 4);
+    let cancelled = events
+        .iter()
+        .find(|e| e["kind"] == "interrupted" && e["reason"] == "death")
+        .unwrap();
+    assert_eq!(cancelled["tick"], 76);
+    assert_eq!(cancelled["actor_id"], 2);
+    assert!(
+        !events
+            .iter()
+            .any(|e| e["actor_id"] == 2 && e["tick"].as_u64().unwrap() > 76)
+    );
+}
+
+#[test]
+fn одновременная_гибель_должна_дать_одно_поражение_после_всех_контактов() {
+    let mut a = fixture(&state(1), 2, &[(6, 2), (6, 1)], 0);
+    let events = finish(&mut a, 4);
+    assert_eq!(events.iter().filter(|e| e["kind"] == "contact").count(), 4);
+    assert_eq!(events.iter().filter(|e| e["kind"] == "finished").count(), 1);
+    assert_eq!(events.last().unwrap()["outcome"], "defeat");
+    assert_eq!(a.result(), Some((false, 17)));
 }

@@ -50,7 +50,12 @@ pub(super) struct Clock {
 
 impl Clock {
     pub fn new(actor: u32, recovery: u64) -> Self {
-        Self { actor, recovery, ready: 0, pending: None }
+        Self {
+            actor,
+            recovery,
+            ready: 0,
+            pending: None,
+        }
     }
 
     pub fn ready(&self, tick: u64) -> bool {
@@ -58,7 +63,13 @@ impl Clock {
     }
 
     pub fn start(&mut self, tick: u64, id: u64, skill: Move, victims: Vec<u32>) -> Value {
-        let action = Action { id, actor:self.actor, skill, victims, contact:tick + WINDUP_TICKS };
+        let action = Action {
+            id,
+            actor: self.actor,
+            skill,
+            victims,
+            contact: tick + WINDUP_TICKS,
+        };
         let event = action.windup("started");
         self.pending = Some(action);
         event
