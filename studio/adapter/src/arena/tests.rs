@@ -372,3 +372,43 @@ fn одновременная_гибель_должна_дать_одно_пор
     assert_eq!(events.last().unwrap()["outcome"], "defeat");
     assert_eq!(a.result(), Some((false, 17)));
 }
+
+#[test]
+fn пять_слабых_целей_не_должны_убить_героя_первой_атакой() {
+    let mut a = fixture(&state(1), 30, &[(6, 1); 5], 0);
+    let events = finish(&mut a, 4);
+    assert_eq!(a.view()["hero_hp"], 25);
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| e["kind"] == "contact" && e["actor_id"] == 0)
+            .count(),
+        5
+    );
+    assert_eq!(a.useful_actions().power_strike, 1);
+}
+
+#[test]
+fn мастерство_должно_ограничиваться_отдельно_по_приёмам() {
+    let mut a = Arena::new(&state(3)).unwrap();
+    finish(&mut a, 4);
+    let uses = a.useful_actions();
+    assert_eq!(
+        uses,
+        Uses {
+            basic: 7,
+            power_strike: 4
+        }
+    );
+    assert_eq!(
+        uses.mastery(),
+        Uses {
+            basic: 3,
+            power_strike: 3
+        }
+    );
+    assert_eq!(
+        a.view()["mastery"],
+        json!({"basic":3,"power_strike":3,"limit":3})
+    );
+}

@@ -19,6 +19,23 @@ use timeline::{Action, Clock, HERO, Move};
 const RECOVERY_TICKS: u64 = 44;
 const SHIELD: u32 = 24;
 const COOLDOWN_TICKS: u64 = 180;
+// Пробный предел на один приём в одной встрече. Применение к профилю — у владельца кампании.
+const MASTERY_LIMIT: u32 = 3;
+
+#[derive(Default, Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Uses {
+    pub basic: u32,
+    pub power_strike: u32,
+}
+
+impl Uses {
+    pub fn mastery(self) -> Self {
+        Self {
+            basic: self.basic.min(MASTERY_LIMIT),
+            power_strike: self.power_strike.min(MASTERY_LIMIT),
+        }
+    }
+}
 
 pub struct Arena {
     encounter: Encounter<Combat>,
@@ -42,7 +59,7 @@ struct Snapshot {
     selected: u32,
     cooldown_until: u64,
     result: Option<(bool, u64)>,
-    useful: [u32; 2],
+    useful: Uses,
 }
 
 struct Combat {
@@ -116,7 +133,7 @@ impl Arena {
             selected: HERO,
             cooldown_until: 0,
             result: None,
-            useful: [0; 2],
+            useful: Uses::default(),
         };
         visible.selected = visible.priority().ok_or("Нет живых целей.")?;
         let mut clocks: Vec<_> = visible
@@ -144,6 +161,10 @@ impl Arena {
         self.visible.result
     }
 
+    pub fn useful_actions(&self) -> Uses {
+        self.visible.useful
+    }
+
     pub fn view(&self) -> Value {
         let state = &self.visible;
         let result = self.result();
@@ -159,6 +180,7 @@ impl Arena {
                 })
             })
             .collect();
+        let mastery = self.useful_actions().mastery();
         let mut view = json!({
             "tick": tick, "hero_hp": state.hero.hp, "hero_max": state.hero_max,
             "route_id":self.route,"location":crate::session::atlas::TITLES[self.route as usize],
@@ -166,7 +188,8 @@ impl Arena {
             "can_strike": false,
             "auto_strike":true, "cooldown_ticks":remaining,
             "cooldown_total":COOLDOWN_TICKS,
-            "useful_actions":{"basic":state.useful[0],"power_strike":state.useful[1]},
+            "useful_actions":{"basic":state.useful.basic,"power_strike":state.useful.power_strike},
+            "mastery":{"basic":mastery.basic,"power_strike":mastery.power_strike,"limit":MASTERY_LIMIT},
         });
         view["targets"] = Value::Array(targets);
         view
@@ -297,8 +320,12 @@ impl Combat {
                 useful |= hit.hp_loss > 0 || hit.shield_loss > 0;
                 events.push(event);
             }
-            if action.actor == HERO && useful {
-                self.state.useful[usize::from(action.skill == Move::Power)] += 1;
+            if useful {
+                match action.skill {
+                    Move::Basic => self.state.useful.basic += 1,
+                    Move::Power => self.state.useful.power_strike += 1,
+                    Move::Counter => {}
+                }
             }
         }
     }
