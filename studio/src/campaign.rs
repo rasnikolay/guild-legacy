@@ -7,6 +7,7 @@ use crate::{
     growth::{ChoiceChange, ChoiceContext, GrowthError, PersonalChoice, PersonalProgress},
     ids::{HeroId, ItemId},
     inventory::{Inventory, InventoryError, IssuedItem, Item, ItemSpec, Source},
+    loadouts::{self, Loadouts},
     tempo::{Defaults, Playback},
     trails::{REWARDS, Trails},
     treasury::{Treasury, TreasuryError},
@@ -44,6 +45,7 @@ pub struct State {
     pub treasury: Treasury,
     pub progress: PersonalProgress,
     pub inventory: Inventory,
+    pub loadouts: Vec<Loadouts>,
     pub active: Option<Checkpoint>,
     pub last: Option<Outcome>,
     pub journal: Option<crate::bestiary::Snapshot>,
@@ -58,6 +60,7 @@ pub enum Command {
     Choose(PersonalChoice),
     Forge(Box<Preview>),
     Salvage(Box<crate::salvage::Review>),
+    Loadout(Box<loadouts::Plan>),
     SetDefaults(Defaults),
     SetPlayback(Playback),
     Begin,
@@ -110,6 +113,7 @@ impl State {
         guild: &str,
         founder: &str,
     ) -> Result<Self, Error> {
+        let inventory = Inventory::new(FOUNDER);
         let state = Self {
             campaign,
             story: story.into(),
@@ -118,7 +122,11 @@ impl State {
             revision: 1,
             treasury: Treasury::default(),
             progress: PersonalProgress::default(),
-            inventory: Inventory::new(FOUNDER),
+            loadouts: vec![
+                Loadouts::migrate(FOUNDER, &inventory)
+                    .map_err(|_| Error::Invalid("Нет снаряжения основателя."))?,
+            ],
+            inventory,
             active: None,
             last: None,
             journal: None,
@@ -162,6 +170,7 @@ impl State {
         if self.inventory.heroes().count() != 1 || self.inventory.equipped(FOUNDER).is_none() {
             return Err("Снаряжение должно принадлежать основателю");
         }
+        loadouts::validate_all(&self.loadouts, &self.inventory)?;
         let closed = self.last.map_or(0, |result| result.attempt);
         let wins = self.treasury.wins();
         let (earned, required) = self
@@ -282,7 +291,16 @@ impl State {
                 }
             }
             Command::Salvage(review) => review.apply(&mut next).map_err(Error::Forge)?,
+            Command::Loadout(plan) => {
+                if !plan.apply(&mut next).map_err(Error::Invalid)? {
+                    return Ok(None);
+                }
+            }
             Command::Forge(preview) => {
+                if matches!(preview.change(), Change::Salvage { .. }) {
+                    loadouts::check_salvage(&next.loadouts, preview.item().id())
+                        .map_err(Error::Invalid)?;
+                }
                 forge::confirm(&mut next.inventory, &mut next.treasury, revision, &preview)
                     .map_err(Error::Forge)?;
                 if matches!(preview.change(), Change::Salvage { .. })

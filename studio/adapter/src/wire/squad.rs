@@ -18,6 +18,7 @@ const WRONG: &str = "Данные отряда не соответствуют �
 const NO_SPACE: &str = "В копии нет места для записи итога.";
 
 mod continuation;
+use super::outfits;
 use super::{SavedRun, SavedTempo, SavedTrails, Trails, present_run};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -29,6 +30,7 @@ pub struct Campaign {
     last: Option<Outcome>,
     journal: Option<Observations>,
     trails: Trails,
+    loadouts: Vec<guild_systems::loadouts::Loadouts>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -59,6 +61,12 @@ struct Contents {
         deserialize_with = "present_run"
     )]
     run_tempo: Option<SavedRun>,
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "outfits::present"
+    )]
+    loadouts: Vec<outfits::SavedOwner>,
 }
 
 impl Contents {
@@ -82,6 +90,7 @@ impl Campaign {
             last: source.last,
             journal: source.journal.clone(),
             trails: source.trails,
+            loadouts: source.loadouts.clone(),
         })
     }
 
@@ -137,6 +146,7 @@ impl Campaign {
             last: self.last,
             journal: self.journal.clone(),
             trails: self.trails,
+            loadouts: self.loadouts.clone(),
         };
         copy.validate()?;
         Ok(copy)
@@ -173,6 +183,7 @@ impl Campaign {
             trails: SavedTrails::capture(self.trails),
             tempo: SavedTempo::capture(self.trails.defaults),
             run_tempo: self.trails.playback.map(SavedRun::from),
+            loadouts: outfits::capture(&self.loadouts),
         };
         let envelope = Envelope {
             kind: KIND.into(),
@@ -226,9 +237,12 @@ impl Campaign {
             trails,
             tempo,
             run_tempo,
+            loadouts,
         } = envelope.body;
+        let party = crew.restore(generation)?;
         let restored = Self {
-            party: crew.restore(generation)?,
+            loadouts: outfits::restore(loadouts, &party.snapshot().inventory)?,
+            party,
             story,
             guild,
             treasury: Treasury::from_validated(Amount { gold, metal }, wins),

@@ -6,7 +6,7 @@
 //! как резерв. При остановке между заменами обе копии могут содержать эту базу.
 //! После ошибки подтверждения или потери ответа нужно перечитать текущую копию
 //! перед повтором команды. Резерв никогда не становится текущим автоматически.
-use crate::wire::{decode, encode};
+use crate::wire::{decode, encode, outfits::implicit};
 use guild_profiles::MAX_BYTES;
 use guild_systems::campaign::State;
 use std::{
@@ -23,6 +23,7 @@ const CURRENT: &str = "studio-current.bin";
 const BACKUP: &str = "studio-backup.bin";
 const BEFORE_ATLAS: &str = "studio-before-atlas.glstudio";
 const BEFORE_TEMPO: &str = "studio-before-tempo.glstudio";
+const BEFORE_LOADOUTS: &str = "studio-before-loadouts.glstudio";
 const LOCK: &str = "studio-write.lock";
 
 pub struct Store {
@@ -114,15 +115,21 @@ impl Store {
         let previous = self.stage(&bytes)?;
         // Однократно сохраняем файл, который ещё читает Preview 3.
         // Обычный резерв продолжает двигаться вслед за текущей ревизией.
-        if current.trails == Default::default() {
+        if implicit(&current) && current.trails == Default::default() {
             self.preserve(BEFORE_ATLAS, &current, &bytes, |s| {
-                s.trails == Default::default()
+                implicit(s) && s.trails == Default::default()
             })?;
         }
-        let legacy =
-            |s: &State| s.trails.defaults == Default::default() && s.trails.playback.is_none();
-        if legacy(&current) && !legacy(next) {
+        let legacy = |s: &State| {
+            implicit(s) && s.trails.defaults == Default::default() && s.trails.playback.is_none()
+        };
+        if legacy(&current)
+            && (next.trails.defaults != Default::default() || next.trails.playback.is_some())
+        {
             self.preserve(BEFORE_TEMPO, &current, &bytes, legacy)?;
+        }
+        if implicit(&current) && !implicit(next) {
+            self.preserve(BEFORE_LOADOUTS, &current, &bytes, implicit)?;
         }
         self.publish(previous, BACKUP)?;
         self.publish(pending, CURRENT)

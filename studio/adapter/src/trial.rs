@@ -245,6 +245,9 @@ mod tests {
             revision: 1,
             treasury: Default::default(),
             progress: Default::default(),
+            loadouts: vec![
+                guild_systems::loadouts::Loadouts::migrate(FOUNDER, &inventory).unwrap(),
+            ],
             inventory,
             active: None,
             last: None,

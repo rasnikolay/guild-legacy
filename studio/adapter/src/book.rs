@@ -169,6 +169,7 @@ mod tests {
     use std::num::NonZeroU128;
 
     fn start() -> State {
+        let inventory = Inventory::new(FOUNDER);
         State {
             campaign: NonZeroU128::MIN,
             story: "А".into(),
@@ -177,7 +178,10 @@ mod tests {
             revision: 1,
             treasury: Default::default(),
             progress: Default::default(),
-            inventory: Inventory::new(FOUNDER),
+            loadouts: vec![
+                guild_systems::loadouts::Loadouts::migrate(FOUNDER, &inventory).unwrap(),
+            ],
+            inventory,
             active: None,
             last: None,
             journal: None,

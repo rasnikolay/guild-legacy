@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use std::num::NonZeroU128;
 
 mod journal;
+pub(crate) mod outfits;
 use guild_systems::{
     tempo::{Defaults, Playback},
     trails::Trails,
@@ -70,6 +71,7 @@ pub fn migrate(snapshot: &Snapshot) -> Result<State, String> {
         revision: snapshot.revision(),
         treasury: Treasury::from_validated_v3(route.gold()).map_err(|_| "Ошибка переноса казны")?,
         progress: PersonalProgress::from_legacy(founder.total_experience()),
+        loadouts: outfits::restore(Vec::new(), &inventory)?,
         inventory,
         active: route.active().map(|point| Checkpoint {
             attempt: point.attempt,
@@ -130,6 +132,12 @@ struct Body {
         deserialize_with = "present_run"
     )]
     run_tempo: Option<SavedRun>,
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "outfits::present"
+    )]
+    loadouts: Vec<outfits::SavedOwner>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -454,6 +462,11 @@ impl Body {
             trails: SavedTrails::capture(state.trails),
             tempo: SavedTempo::capture(state.trails.defaults),
             run_tempo: state.trails.playback.map(SavedRun::from),
+            loadouts: if outfits::implicit(state) {
+                Vec::new()
+            } else {
+                outfits::capture(&state.loadouts)
+            },
         })
     }
 
@@ -483,6 +496,7 @@ impl Body {
             treasury: Treasury::from_validated(Amount { gold, metal }, wins),
             progress: PersonalProgress::restore(xp, choice.map(|c| c.0))
                 .map_err(|_| "Некорректные данные развития")?,
+            loadouts: outfits::restore(self.loadouts, &inventory)?,
             inventory,
             active: active.map(|Point(attempt, encounter, completed_steps)| Checkpoint {
                 attempt,

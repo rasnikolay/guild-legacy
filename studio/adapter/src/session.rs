@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) mod atlas;
 mod bag;
+mod outfits;
 mod profiles;
 mod views;
 
@@ -52,6 +53,10 @@ enum Request {
     Bag,
     SalvagePreview {
         ids: Vec<String>,
+    },
+    LoadoutPreview {
+        key: String,
+        name: Option<String>,
     },
     Gear,
     StockPage {
@@ -128,6 +133,7 @@ pub struct Session {
     prefix: String,
     offers: Vec<(String, Preview)>,
     bag_offer: Option<(String, guild_systems::salvage::Review)>,
+    outfit_offer: Option<(String, guild_systems::loadouts::Plan)>,
     forge_from_bag: bool,
     arena: Option<Arena>,
 }
@@ -147,6 +153,7 @@ impl Session {
             prefix: String::new(),
             offers: Vec::new(),
             bag_offer: None,
+            outfit_offer: None,
             forge_from_bag: false,
             arena: None,
         })
@@ -209,6 +216,10 @@ impl Session {
             Bag => self.bag(),
             SalvagePreview { ids } => self.salvage_preview(ids),
             Confirm { key } if self.page == Page::Bag => self.confirm_salvage(key),
+            LoadoutPreview { key, name } if self.page == Page::Gear => {
+                self.loadout_preview(key, name)
+            }
+            Confirm { key } if self.page == Page::Gear => self.confirm_loadout(key),
             Gear => {
                 let focus = match self.page {
                     Page::Receipt => views::last_item(&self.state),
@@ -380,6 +391,7 @@ impl Session {
             page == Page::Forge && (self.page == Page::Bag || self.forge_from_bag);
         self.page = page;
         self.bag_offer = None;
+        self.outfit_offer = None;
         self.profiles.clear();
         self.gear_focus = None;
         self.visible_items.clear();
@@ -434,6 +446,7 @@ impl Session {
     ) -> Result<Value, String> {
         self.open_page(Page::Gear)?;
         let mut view = gear_page::view(&self.state, &self.prefix, focus, window)?;
+        self.add_outfits(&mut view)?;
         for group in view["slots"].as_array().ok_or(STALE)? {
             for card in group["items"]
                 .as_array()
