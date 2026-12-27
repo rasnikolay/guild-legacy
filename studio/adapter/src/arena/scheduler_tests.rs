@@ -175,3 +175,17 @@ mod fleet_tests;
 
 #[path = "scheduler/away_tests.rs"]
 mod away_tests;
+
+#[test]
+fn остаток_должен_восстановиться_без_округления_до_кадра() {
+    let parts = (Some(17), 4, 240, 223);
+    assert_eq!(
+        Budget::restore(Some(17), 4, 240, 223).unwrap().parts(),
+        parts
+    );
+}
+
+#[test]
+fn остаток_не_должен_принимать_лишний_шаг() {
+    assert!(Budget::restore(Some(17), 4, 240, 241).is_err());
+}

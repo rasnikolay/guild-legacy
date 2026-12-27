@@ -26,6 +26,27 @@ pub struct Budget {
 }
 
 impl Budget {
+    /// Исходная отметка, темп, полный объём и остаток в шагах боя.
+    pub fn parts(self) -> (Option<u64>, u8, u64, u64) {
+        (self.start, self.rate, self.total, self.remaining)
+    }
+
+    pub fn restore(
+        start: Option<u64>,
+        rate: u8,
+        total: u64,
+        remaining: u64,
+    ) -> Result<Self, String> {
+        let budget = Self {
+            start,
+            rate,
+            total,
+            remaining,
+        };
+        budget.validate()?;
+        Ok(budget)
+    }
+
     /// frames — шаги реального времени 60 Гц, не число кадров отрисовки.
     pub fn live(frames: u64, playback: Playback) -> Result<Self, String> {
         let rate = playback.rate();
