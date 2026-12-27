@@ -53,6 +53,7 @@ func _ready() -> void:
 	$Bag.requested.connect(_send)
 	$Forge.pick_requested.connect(_pick_for_forge)
 	$Receipt.bag_requested.connect(_navigate.bind("bag"))
+	$Gear.loadout_requested.connect(_send)
 	$Gear.equip_requested.connect(_by_key.bind("equip"))
 	$Gear.pin_requested.connect(_pin)
 	$Gear.page_requested.connect(_stock_page)

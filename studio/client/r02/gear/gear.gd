@@ -1,6 +1,7 @@
 extends Control
 
 signal close_requested()
+signal loadout_requested(request: Dictionary)
 signal equip_requested(key: String)
 signal unequip_requested(key: String)
 signal trial_requested(key: String)
@@ -12,6 +13,13 @@ const Art := preload("res://r02/gear/art.gd")
 const Row := preload("res://r02/gear/row.gd")
 const Board := preload("res://r02/gear/board.gd")
 const PAGE := 4
+const Loadouts := preload("res://r02/gear/loadouts.gd")
+
+var _sets := Loadouts.new()
+var _open_sets: Button
+var _loadouts: Array = []
+var _return_index := -1
+var _return_slot := 0
 
 @onready var _board: Board = $Board
 @onready var _bar: VScrollBar = $Board/Scroll
@@ -51,6 +59,12 @@ func _ready() -> void:
 		var row := Row.new()
 		_setup(row, Rect2(324, 160 + i * 108, 270, 96), _select_visible.bind(i))
 		_rows.append(row)
+	_open_sets = _action("Наборы", Rect2(402, 20, 198, 50), _show_sets)
+	_open_sets.hide()
+	_sets.hide()
+	add_child(_sets)
+	_sets.requested.connect(loadout_requested.emit)
+	_sets.closed.connect(_hide_sets)
 	_back = _action("Назад    Esc", Rect2(32, 632, 160, 56), _close)
 	_trial = _action("Испытать", Board.TRIAL_BOX, _request.bind(&"trial"))
 	_trial.tooltip_text = "Сравнить с надетым в тренировочном зале"
@@ -119,11 +133,30 @@ func _action(title: String, box: Rect2, handler: Callable, primary: bool = false
 	return button
 
 
+func _show_sets() -> void:
+	if _pending != null or _loadouts.size() != 2:
+		return
+	_return_slot = _slot
+	_return_index = _start() + int(_indices[_slot]) if _stock and _start() > 0 else -1
+	_board.hide()
+	_sets.open(_loadouts)
+
+
+func _hide_sets() -> void:
+	_board.show()
+	_restore(_open_sets)
+	if _return_index >= 0 and _slot == _return_slot and _start() == 0 and _stock:
+		_select_item(_return_index)
+	_return_index = -1
+
+
 func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
 	_reset_effect()
 	_delay.stop()
+	_loadouts = view.get("loadouts", [])
+	_open_sets.visible = _loadouts.size() == 2
 	var previous := _pending
 	_pending = null
 	var from_stock := _stock
@@ -163,6 +196,9 @@ func present(view: Dictionary) -> void:
 			target = _focus
 	_normalize()
 	_display(view.get("message", ""))
+	if _sets.visible:
+		_sets.present(view)
+		return
 	_restore(target)
 	if previous == _equip and from_stock != _stock and not selected_id.is_empty() \
 			and selected_id == _selected_id and not _reduced_motion and is_visible_in_tree():
@@ -170,6 +206,9 @@ func present(view: Dictionary) -> void:
 
 
 func show_error(text: String) -> void:
+	if _sets.visible:
+		_sets.show_error(text)
+		return
 	if not is_node_ready():
 		await ready
 	_reset_effect()
@@ -269,6 +308,7 @@ func _display(notice: String = "") -> void:
 func _controls() -> void:
 	var item := _chosen()
 	var busy := _pending != null
+	_open_sets.disabled = busy
 	var blocked: bool = busy or item.get("key", "") == ""
 	var removable: bool = not _stock and _slot != 0 and item.get("can_unequip", false)
 	_equip.disabled = blocked or not (removable or (_stock and item.get("can_equip", false)))
@@ -384,7 +424,7 @@ func _on_visibility() -> void:
 
 func _cycle(step: int) -> void:
 	var order: Array[Button] = [_active_row()]
-	for button: Button in [_equip, _trial, _pin, _forge, _more, _prev, _next, _back]:
+	for button: Button in [_equip, _trial, _pin, _forge, _open_sets, _more, _prev, _next, _back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	var index := order.find(get_viewport().gui_get_focus_owner())
@@ -448,6 +488,11 @@ func _toggle_details() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
+		return
+	if _sets.visible:
+		if event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_sets.leave()
 		return
 	if event is InputEventMouseButton and event.pressed:
 		_reset_effect()

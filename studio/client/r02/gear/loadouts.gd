@@ -1,0 +1,225 @@
+extends Control
+
+signal requested(request: Dictionary)
+signal closed()
+
+const Board := preload("res://r02/gear/board.gd")
+const Art := preload("res://r02/gear/art.gd")
+
+var _rows: Array = []
+var _tabs: Array[Button] = []
+var _index := 0
+var _name := LineEdit.new()
+var _apply: Button
+var _save: Button
+var _back: Button
+var _confirm: Button
+var _heading: Label
+var _reason: Label
+var _current := RichTextLabel.new()
+var _next := RichTextLabel.new()
+var _offer: Dictionary = {}
+var _pending := false
+var _draft := ""
+
+
+func _ready() -> void:
+	set_anchors_preset(PRESET_CENTER)
+	offset_left = -640
+	offset_right = 640
+	offset_top = -360
+	offset_bottom = 360
+	_label("Наборы снаряжения", Rect2(48, 24, 850, 54), 34)
+	_back = _button("К снаряжению    Esc", Rect2(942, 26, 290, 50), leave)
+	for i in 2:
+		_tabs.append(_button("", Rect2(48 + 602 * i, 102, 582, 54), _select.bind(i)))
+	_heading = _label("", Rect2(48, 166, 1184, 48), 20)
+	for i in 2:
+		var list: RichTextLabel = [_current, _next][i]
+		_place(list, Rect2(48 + 602 * i, 226, 582, 260))
+		list.add_theme_font_size_override("normal_font_size", 19)
+		list.add_theme_stylebox_override("normal", _style(Color("10212b"), Color("546b70")))
+		list.focus_mode = FOCUS_ALL
+	_name.placeholder_text = "Имя набора, от 1 до 40 символов"
+	_name.accessibility_name = "Имя для сохранения набора"
+	_name.add_theme_font_size_override("font_size", 19)
+	_name.text_changed.connect(_validate_name)
+	_place(_name, Rect2(48, 508, 528, 54))
+	_save = _button("Сохранить надетое", Rect2(594, 508, 302, 54), _preview.bind(true))
+	_apply = _button("Применить набор", Rect2(914, 508, 318, 54), _preview.bind(false))
+	_confirm = _button("", Rect2(48, 508, 528, 54), _commit)
+	_reason = _label("", Rect2(48, 574, 1184, 122), 18)
+	_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reason.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+
+
+func _place(node: Control, box: Rect2) -> void:
+	add_child(node)
+	node.position = box.position
+	node.size = box.size
+
+
+func _style(bg: Color, edge: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = edge
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(12)
+	return style
+
+
+func _button(title: String, box: Rect2, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = title
+	button.clip_text = true
+	button.add_theme_font_size_override("font_size", 19)
+	button.add_theme_stylebox_override("normal", _style(Color("1d3641"), Art.STEEL))
+	button.add_theme_stylebox_override("hover", _style(Color("27505a"), Art.GOLD))
+	button.pressed.connect(action)
+	_place(button, box)
+	return button
+
+
+func _label(text: String, box: Rect2, points: int) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", points)
+	label.add_theme_color_override("font_color", Art.GOLD)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.clip_text = true
+	_place(label, box)
+	return label
+
+
+func open(rows: Array) -> void:
+	_rows = rows
+	_offer = {}
+	_pending = false
+	show()
+	_select(0)
+
+
+func _select(index: int) -> void:
+	if _pending or not _offer.is_empty():
+		return
+	_index = index
+	_name.text = _rows[index].name
+	_render()
+	_tabs[index].grab_focus()
+
+
+func _list(panel: RichTextLabel, caption: String, items: Array, before: Array = []) -> void:
+	panel.clear()
+	panel.push_color(Art.GOLD)
+	panel.add_text(caption + "\n")
+	panel.pop()
+	for i in Board.SLOTS.size():
+		var changed: bool = not before.is_empty() and items[i] != before[i]
+		panel.push_color(Color("99ebc7") if changed else Art.PAPER)
+		panel.add_text("\n%s   ·   %s\n" % [Board.SLOTS[i], items[i]])
+		panel.pop()
+	panel.scroll_to_line(0)
+
+
+func _render() -> void:
+	var reviewing := not _offer.is_empty()
+	var row: Dictionary = _rows[_index]
+	_back.text = "Отмена    Esc" if reviewing else "К снаряжению    Esc"
+	for i in 2:
+		var tab := _tabs[i]
+		tab.text = "%d   ·   %s" % [i + 1, _rows[i].name]
+		tab.tooltip_text = tab.text
+		tab.disabled = reviewing
+		tab.add_theme_stylebox_override("normal", _style(Color("293e45"), Art.GOLD if i == _index else Art.STEEL))
+	_name.visible = not reviewing
+	_save.visible = not reviewing
+	_apply.visible = not reviewing
+	_confirm.visible = reviewing
+	if reviewing:
+		_heading.text = "Сохранить «%s»?" % _offer.name if _offer.save else "Надеть «%s»?" % _offer.name
+		_heading.tooltip_text = _heading.text
+		_list(_current, "В наборе сейчас" if _offer.save else "Сейчас надето", _offer.before)
+		_list(_next, "Будет сохранено" if _offer.save else "Будет надето", _offer.after, _offer.before)
+		_confirm.text = "Подтвердить сохранение" if _offer.save else "Подтвердить смену"
+		_reason.text = "Старый состав набора будет заменён." if _offer.save else "Снятые вещи вернутся в сумку."
+	else:
+		_heading.text = "Сравните оба набора. Для сохранения выберите, какой из них заменить."
+		_heading.tooltip_text = ""
+		_list(_current, _rows[0].name, _rows[0].items)
+		_list(_next, _rows[1].name, _rows[1].items)
+		_apply.disabled = row.apply_key.is_empty()
+		_name.editable = not row.save_key.is_empty()
+		_validate_name(_name.text)
+
+
+func _validate_name(text: String) -> void:
+	var row: Dictionary = _rows[_index]
+	var hint: String = row.save_reason
+	var value := text.strip_edges()
+	if hint.is_empty() and (value.is_empty() or value.length() > 40):
+		hint = "Введите имя от 1 до 40 символов."
+	if hint.is_empty() and value == _rows[1 - _index].name.strip_edges():
+		hint = "У другого набора уже есть такое имя."
+	_save.disabled = row.save_key.is_empty() or not hint.is_empty()
+	_reason.text = hint
+	if not row.reason.is_empty() and row.reason != hint:
+		_reason.text += ("\n" if not hint.is_empty() else "") + "Применение · " + row.reason
+	if _reason.text.is_empty():
+		_reason.text = "Перед подтверждением вы увидите текущий и новый состав. Имя меняется только при сохранении."
+
+
+func _preview(save: bool) -> void:
+	if _pending or not _offer.is_empty() or (_save.disabled if save else _apply.disabled):
+		return
+	var row: Dictionary = _rows[_index]
+	_draft = _name.text
+	var request := {"op":"loadout_preview", "key":row.save_key if save else row.apply_key}
+	if save:
+		request.name = _draft.strip_edges()
+	_send(request)
+
+
+func _commit() -> void:
+	if not _pending and not _offer.is_empty():
+		_send({"op":"confirm", "key":_offer.key})
+
+
+func leave() -> void:
+	if _pending:
+		return
+	if _offer.is_empty():
+		hide()
+		closed.emit()
+	else:
+		_send({"op":"gear"})
+
+
+func _send(request: Dictionary) -> void:
+	_pending = true
+	process_mode = PROCESS_MODE_DISABLED
+	requested.emit(request)
+
+
+func present(view: Dictionary) -> void:
+	process_mode = PROCESS_MODE_INHERIT
+	_pending = false
+	_rows = view.loadouts
+	_offer = view.get("loadout_offer", {})
+	_name.text = _draft if view.get("message", "").is_empty() else _rows[_index].name
+	_render()
+	if not _offer.is_empty():
+		_back.grab_focus()
+	else:
+		_tabs[_index].grab_focus()
+		if not view.get("message", "").is_empty():
+			_reason.text = view.message
+
+
+func show_error(message: String) -> void:
+	process_mode = PROCESS_MODE_INHERIT
+	_pending = false
+	_offer = {}
+	_render()
+	_reason.text = message
+	_tabs[_index].grab_focus()
