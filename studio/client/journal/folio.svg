@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <radialGradient id="desk" cx=".2" cy=".08" r=".92">
+      <stop stop-color="#475b69"/><stop offset=".58" stop-color="#202e39"/><stop offset="1" stop-color="#0d161e"/>
+    </radialGradient>
+    <linearGradient id="hide" x2=".12" y2="1">
+      <stop stop-color="#7b5940"/><stop offset=".035" stop-color="#412d29"/><stop offset=".45" stop-color="#281e20"/>
+      <stop offset=".87" stop-color="#392623"/><stop offset=".985" stop-color="#58392a"/><stop offset="1" stop-color="#231b1c"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#917653"/><stop offset=".3" stop-color="#5a422f"/><stop offset=".87" stop-color="#ac8a5e"/><stop offset="1" stop-color="#66513d"/>
+    </linearGradient>
+    <radialGradient id="flyleaf" cx=".2" cy=".07" r=".95">
+      <stop stop-color="#3b5565"/><stop offset=".51" stop-color="#233541"/><stop offset="1" stop-color="#15212b"/>
+    </radialGradient>
+    <linearGradient id="dusk" x2="0" y2="1">
+      <stop stop-color="#577488" stop-opacity="0"/><stop offset=".63" stop-color="#7391a1"/><stop offset="1" stop-color="#cb9665"/>
+    </linearGradient>
+    <linearGradient id="rocks" x1=".2" y1="0" x2=".7" y2=".85">
+      <stop stop-color="#172432"/><stop offset="1" stop-color="#517084"/>
+    </linearGradient>
+    <radialGradient id="mist" cx=".43" cy=".45" r=".55">
+      <stop stop-color="#b3cbd1"/><stop offset=".72" stop-color="#879da7" stop-opacity=".42"/><stop offset="1" stop-color="#6b8494" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="paper" cx=".43" cy=".38" r=".77">
+      <stop stop-color="#f8eaca"/><stop offset=".6" stop-color="#ebd6ad"/><stop offset=".86" stop-color="#d5b684"/>
+      <stop offset=".98" stop-color="#bd9362"/><stop offset="1" stop-color="#ad8257"/>
+    </radialGradient>
+    <linearGradient id="vellum">
+      <stop stop-color="#4f2e21" stop-opacity=".74"/><stop offset=".037" stop-color="#98682e" stop-opacity=".17"/>
+      <stop offset=".1" stop-color="#fff5c3" stop-opacity=".2"/><stop offset=".49" stop-color="#fff5c3" stop-opacity="0"/>
+      <stop offset=".94" stop-color="#fffdef" stop-opacity=".14"/><stop offset="1" stop-color="#715135" stop-opacity=".29"/>
+    </linearGradient>
+    <linearGradient id="fold">
+      <stop stop-color="#101925" stop-opacity="0"/><stop offset=".29" stop-color="#0b1019" stop-opacity=".56"/>
+      <stop offset=".495" stop-color="#090e11"/><stop offset=".54" stop-color="#563621"/><stop offset=".79" stop-color="#946440" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#bf914f" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="lace">
+      <stop stop-color="#461816"/><stop offset=".12" stop-color="#bd5633"/><stop offset=".22" stop-color="#8f301f"/>
+      <stop offset=".56" stop-color="#a34026"/><stop offset=".8" stop-color="#70211a"/><stop offset=".88" stop-color="#a9442a"/><stop offset="1" stop-color="#41171c"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".3" y2="1">
+      <stop stop-color="#fff2b0"/><stop offset=".5" stop-color="#d59b57"/><stop offset="1" stop-color="#88633e"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#desk)"/>
+  <path fill="#070d16" opacity=".32" d="M37 69L1205 46 1251 81 1257 636 1233 671 489 671 441 683 386 669 42 662 23 618Z"/>
+  <rect x="39" y="46" width="1202" height="613" rx="22" fill="#060911" opacity=".55"/>
+  <rect x="48" y="34" width="1184" height="615" rx="13" fill="url(#hide)" stroke="#130f0f" stroke-width="3"/>
+  <rect x="50" y="35" width="1180" height="607" rx="10" stroke="#996342" fill="none"/>
+  <path fill="#352625" stroke="#130f0f" stroke-width="3" d="M413 39Q455 18 510 37L504 645Q459 668 415 645Z"/>
+  <path fill="url(#edge)" stroke="#241816" stroke-width="3" d="M65 55Q183 44 380 49L457 54Q553 41 1214 52L1217 630Q1057 640 830 636L521 636 456 646 401 636Q201 640 64 631Z"/>
+  <g fill="none">
+    <path stroke="#dfb778" d="M70 627Q220 636 393 632L456 642 521 631Q912 636 1212 627L1212 282 1211 71"/>
+    <path stroke="#58402d" stroke-width="2" d="M72 623Q247 632 398 628L456 639 519 628Q960 632 1208 624L1210 356 1209 60"/>
+    <path stroke="#d8ae75" d="M69 620Q181 629 392 625L457 634 530 626Q1060 631 1207 621L1205 57"/>
+  </g>
+  <!-- Левая форзацная бумага и пейзаж. -->
+  <path fill="url(#flyleaf)" stroke="#998363" d="M73 53Q209 40 395 48L457 58 457 632Q397 617 343 620L70 617 73 396 71 294Z"/>
+  <path fill="url(#dusk)" d="M72 429L455 443 454 615 71 606Z"/>
+  <g fill="#f3d9b2" opacity=".3">
+    <path d="M83 513L148 503 171 504 252 497 167 507 132 507Z"/>
+    <path d="M243 508L313 499 376 500 368 503 314 501Z"/>
+    <path d="M289 517L414 507 379 513Z"/>
+  </g>
+  <path fill="#496476" d="M71 530L120 517 149 521 202 505 212 507 236 496 276 518 316 507 325 511 366 503 403 517 445 501 455 604 71 608Z"/>
+  <path fill="#a5b7bc" opacity=".86" d="M171 515L202 505 211 508 236 496 265 513 235 502 246 512 225 504 220 508 220 505 203 513 207 509Z"/>
+  <path fill="url(#rocks)" d="M71 514L104 504 119 511 131 505 174 529 203 535 251 526 278 530 304 518 314 517 342 490 354 493 362 502 370 501 399 520 422 514 456 522 453 616 72 606Z"/>
+  <path fill="#7e98a4" d="M274 532L310 519 342 490 323 518 345 506 336 517 294 538ZM340 503L354 493 357 502 372 510 357 508 363 518Z"/>
+  <path fill="#d2d6c6" d="M305 521L341 490 354 493 347 495 342 494 332 507 337 497 322 513Z"/>
+  <path fill="#668293" d="M75 515L104 504 132 522 106 511 127 528 96 521ZM167 531L130 505 139 517 133 516Z"/>
+  <ellipse cx="273" cy="556" rx="198" ry="38" fill="url(#mist)"/>
+  <path fill="#233946" d="M72 520L102 530 117 527 148 544 168 545 183 555 202 558 218 565 260 563 279 556 326 551 375 529 389 531 422 518 457 523 455 606 71 609Z"/>
+  <path fill="#6d8b98" opacity=".45" d="M135 550L205 558 216 563 286 558 372 538 330 553 285 559 301 561 190 575Z"/>
+  <path fill="#12212c" d="M72 531L110 550 144 552 205 579 246 588 263 586 306 571 332 569 381 553 400 553 457 535 457 632Q397 617 343 620L70 617Z"/>
+  <path fill="#0b1720" d="M71 565L104 582 135 589 263 607 310 601 345 587 393 580 429 566 457 564 457 632Q397 617 343 620L70 617Z"/>
+  <!-- Лист с неровным обрезом. -->
+  <path fill="url(#paper)" stroke="#e1c390" d="M457 58Q502 42 582 46L774 47 889 45Q1086 43 1206 52L1202 166 1204 246 1200 313 1204 338 1203 488 1205 616Q1086 624 930 620L682 622Q514 616 457 632Z"/>
+  <path fill="url(#vellum)" d="M457 58Q502 42 582 46L774 47 889 45Q1086 43 1206 52L1202 166 1204 246 1200 313 1204 338 1203 488 1205 616Q1086 624 930 620L682 622Q514 616 457 632Z"/>
+  <path fill="#90522c" opacity=".075" d="M458 60L513 48 510 73 490 92 485 189 470 213 462 467 477 521 494 529 527 586 619 614 750 621 513 621 457 632ZM1201 52L1199 248 1193 275 1183 246 1178 155 1166 132 1151 73 1044 45ZM1204 515L1205 615 1026 619 1075 599 1111 600 1155 580 1185 554Z"/>
+  <path fill="none" stroke="#754126" opacity=".46" d="M512 71Q733 63 1141 72M506 600Q722 593 802 598L828 598M861 598Q1029 600 1162 594"/>
+  <path fill="none" stroke="#f8dfaf" d="M513 72Q733 64 1141 73M507 601Q722 594 802 599L828 599M861 599Q1029 601 1162 595"/>
+  <path fill="#8f572f" d="M816 598L837 596 844 591 853 596 879 598 853 600 844 605 837 600ZM840 598L844 601 848 598 844 595Z" fill-rule="evenodd"/>
+  <path fill="url(#fold)" d="M393 48Q455 69 520 47L520 622 457 634 393 622Z"/>
+  <!-- Лента. -->
+  <path fill="#552e18" opacity=".32" d="M1148 50L1187 51 1183 149 1165 135 1147 148Z"/>
+  <path fill="url(#lace)" stroke="#592016" d="M1148 34Q1151 20 1182 26L1179 140 1162 126 1145 139Z"/>
+  <path fill="none" stroke="#dfa469" opacity=".85" d="M1152 32L1149 131 1162 121 1175 132 1178 29"/>
+  <path fill="url(#gold)" d="M1163 60L1166 82 1174 88 1165 91 1162 112 1159 91 1151 87 1160 82Z"/>
+  <path fill="#84301f" d="M1163 77L1166 87 1162 96 1159 87Z"/>
+  <!-- Латунь и луна на обложке. -->
+  <path fill="none" stroke="#ac8e5e" d="M99 157L246 157 258 153 271 157 417 157"/>
+  <path fill="url(#gold)" d="M225 157L247 155 258 150 268 155 289 157 268 159 258 164 247 159Z"/>
+  <circle cx="133" cy="108" r="31" fill="#172532" stroke="#ab8657" stroke-width="2"/>
+  <circle cx="133" cy="108" r="27" fill="none" stroke="#78694c"/>
+  <path fill="url(#gold)" d="M133 66L137 84 129 84ZM133 149L129 132 137 132ZM91 108L108 103 108 112ZM175 108L158 112 158 103Z"/>
+  <path fill="#f7db9c" d="M140 88A21 21 0 1 0 152 119C132 132 113 99 140 88Z"/>
+  <path fill="#fae8ae" d="M141 93L144 101 151 104 144 106 141 116 138 106 131 104 138 101Z"/>
+</svg>

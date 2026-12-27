@@ -1,0 +1,234 @@
+//! Автономный формат стенда отряда. Версия 5 никогда не записывается поверх v4.
+//! Участники получают опыт в контрольном бою отдельно от последнего итога R02.
+//! Храним вещи один раз. Экраны могут передавать только команды, не баланс или исход.
+use super::{
+    Amount, FOUNDER, INVALID, Issue, Journal, MAX_BYTES, Outcome, ResultRecord, Sha256, State,
+    TOO_LARGE, Treasury, crew::Crew,
+};
+use guild_systems::{
+    bestiary::Snapshot as Observations, inventory::Inventory, party_state::PartyState,
+    roster::PARTY_LIMIT,
+};
+use serde::{Deserialize, Serialize};
+use sha2::Digest;
+
+const KIND: &str = "guild-party-lab";
+const FORMAT: u32 = 5;
+const WRONG: &str = "Данные отряда не соответствуют кампании.";
+const NO_SPACE: &str = "В копии нет места для записи итога.";
+
+mod continuation;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Campaign {
+    pub party: PartyState,
+    story: String,
+    guild: String,
+    treasury: Treasury,
+    last: Option<Outcome>,
+    journal: Option<Observations>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Envelope {
+    kind: String,
+    format: u32,
+    body: Contents,
+    checksum: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Contents {
+    crew: Crew,
+    story: String,
+    guild: String,
+    funds: (u64, u64, u64),
+    last: Option<ResultRecord>,
+    journal: Option<Journal>,
+}
+
+impl Contents {
+    fn digest(&self) -> Result<String, String> {
+        let bytes = serde_json::to_vec(self).map_err(|_| INVALID)?;
+        Ok(format!("{:x}", Sha256::digest(bytes)))
+    }
+}
+
+impl Campaign {
+    pub fn migrate(source: &State, generation: u64) -> Result<Self, String> {
+        if generation < 2 {
+            return Err(WRONG.into());
+        }
+        let party = PartyState::migrate(source, generation).map_err(|_| WRONG)?;
+        Ok(Self {
+            party,
+            story: source.story.clone(),
+            guild: source.guild.clone(),
+            treasury: source.treasury,
+            last: source.last,
+            journal: source.journal.clone(),
+        })
+    }
+
+    pub fn treasury(&self) -> Treasury {
+        self.treasury
+    }
+
+    pub fn last(&self) -> Option<Outcome> {
+        self.last
+    }
+
+    pub fn guild(&self) -> &str {
+        &self.guild
+    }
+
+    /// Общее имущество временно сворачивается до одного владельца, чтобы
+    /// использовать проверку истории v4 без второй копии её правил. Эта
+    /// проекция не записывается и никогда не отправляется обратно в Studio.
+    fn projection(&self) -> Result<State, String> {
+        let saved = self.party.snapshot();
+        if saved.roster.heroes().len() > PARTY_LIMIT {
+            return Err(WRONG.into());
+        }
+        let closed = self.last.map_or(0, |row| row.attempt);
+        let last_attempt = saved.assignments.last_attempt;
+        if last_attempt < closed
+            || (saved.assignments.active.is_some() && last_attempt == closed)
+            || (saved.continuation.is_some() && saved.roster.heroes().len() != 1)
+        {
+            return Err(WRONG.into());
+        }
+        let founder = saved.roster.hero(FOUNDER).map_err(|_| WRONG)?;
+        let worn = saved.inventory.equipped(FOUNDER).ok_or(WRONG)?.clone();
+        let mut storage = saved.inventory.storage().to_vec();
+        for (hero, gear) in saved.inventory.heroes() {
+            if hero != FOUNDER {
+                storage.extend(gear.items().copied());
+            }
+        }
+        let inventory =
+            Inventory::restore(saved.inventory.last_item_id(), [(FOUNDER, worn)], storage)
+                .map_err(|_| WRONG)?;
+        let copy = State {
+            campaign: saved.campaign,
+            story: self.story.clone(),
+            guild: self.guild.clone(),
+            founder: founder.name.clone(),
+            revision: saved.version.revision,
+            treasury: self.treasury,
+            progress: founder.progress,
+            inventory,
+            active: saved.continuation,
+            last: self.last,
+            journal: self.journal.clone(),
+        };
+        copy.validate()?;
+        Ok(copy)
+    }
+
+    /// Пока не закончена старая вылазка, её точка и бой принадлежат R02.
+    /// Домашняя инициализация нового отряда не завершает попытку за игрока.
+    pub fn old_route(&self) -> Result<State, String> {
+        let data = self.party.snapshot();
+        if data.continuation.is_none() || data.roster.heroes().len() != 1 {
+            return Err("Нет одиночной вылазки для продолжения.".into());
+        }
+        self.projection()
+    }
+
+    pub fn encode(&self) -> Result<Vec<u8>, String> {
+        self.projection()?;
+        let amount = self.treasury.balance();
+        let body = Contents {
+            crew: Crew::capture(&self.party)?,
+            story: self.story.clone(),
+            guild: self.guild.clone(),
+            funds: (amount.gold, amount.metal, self.treasury.wins()),
+            last: self.last.map(|r| {
+                ResultRecord(
+                    r.attempt,
+                    r.encounter,
+                    r.steps,
+                    r.reward.map(Issue::from),
+                    r.salvaged,
+                )
+            }),
+            journal: self.journal.as_ref().map(Journal::capture).transpose()?,
+        };
+        let envelope = Envelope {
+            kind: KIND.into(),
+            format: FORMAT,
+            checksum: body.digest()?,
+            body,
+        };
+        let bytes = serde_json::to_vec(&envelope).map_err(|_| INVALID)?;
+        self.check_size(bytes.len())?;
+        Ok(bytes)
+    }
+
+    fn check_size(&self, len: usize) -> Result<(), String> {
+        if len > MAX_BYTES {
+            return Err(TOO_LARGE.into());
+        }
+        let snapshot = self.party.snapshot();
+        // У незаконченной старой вылазки может впервые появиться запись
+        // в справочнике. У обычного отряда в конце меняются опыт и ревизия.
+        let margin = if snapshot.continuation.is_some() {
+            2048
+        } else if snapshot.assignments.active.is_some() {
+            128
+        } else {
+            0
+        };
+        if len > MAX_BYTES - margin {
+            return Err(NO_SPACE.into());
+        }
+        Ok(())
+    }
+
+    pub fn decode(bytes: &[u8], generation: u64) -> Result<Self, String> {
+        if bytes.len() > MAX_BYTES {
+            return Err(TOO_LARGE.into());
+        }
+        let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+        if envelope.kind != KIND || envelope.format != FORMAT {
+            return Err("Нужна отдельная копия отряда.".into());
+        }
+        if envelope.body.digest()? != envelope.checksum {
+            return Err("Контрольная сумма копии отряда не совпадает.".into());
+        }
+        let Contents {
+            crew,
+            story,
+            guild,
+            funds: (gold, metal, wins),
+            last,
+            journal,
+        } = envelope.body;
+        let restored = Self {
+            party: crew.restore(generation)?,
+            story,
+            guild,
+            treasury: Treasury::from_validated(Amount { gold, metal }, wins),
+            last: match last {
+                Some(ResultRecord(attempt, encounter, steps, reward, salvaged)) => Some(Outcome {
+                    attempt,
+                    encounter,
+                    steps,
+                    reward: reward.map(Issue::reward).transpose()?,
+                    salvaged,
+                }),
+                None => None,
+            },
+            journal: journal.map(Journal::restore).transpose()?,
+        };
+        restored.projection()?;
+        restored.check_size(bytes.len())?;
+        Ok(restored)
+    }
+}
+
+#[cfg(test)]
+mod tests;

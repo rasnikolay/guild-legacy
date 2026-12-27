@@ -1,0 +1,274 @@
+extends Control
+
+# В обычном запуске студия никогда не ищет и не открывает каталоги R01.
+# Тест передаёт пустой изолированный корень до добавления узла в дерево.
+var studio_root := ProjectSettings.globalize_path("user://r02-studio-v4")
+var muted := false
+var page := "home"
+var pending := ""
+var last_error := ""
+var snapshot: Dictionary
+var _bridge: Object
+var _ticket := ""
+var _leaving := ""
+var _trial_from_gear := false
+var _fade: Tween
+var _covering := false
+var _busy_since := 0
+var _closing := false
+var _screens: Dictionary
+var _delayed_error := ""
+
+
+func _ready() -> void:
+	_screens = {
+		"home":$Home, "progress":$Progress, "journal":$Journal, "receipt":$Receipt,
+		"gear":$Gear, "forge":$Forge, "fight":$Fight, "trial":$Trial, "saves":$Saves,
+	}
+	get_tree().auto_accept_quit = false
+	get_tree().root.close_requested.connect(_quit)
+	$Outdoors.home = true
+	$Ambience.set_muted(muted)
+	$Home.requested.connect(_navigate)
+	$Home.weather_changed.connect($Outdoors.set_weather)
+	$Home.place_changed.connect($Outdoors.set_place)
+	$Home.zoom_changed.connect($Outdoors.set_zoom)
+	$Outdoors.set_zoom(1.0)
+	$Home.mute_changed.connect(_sound)
+	$Fight.mute_changed.connect(_sound)
+	$Fight.paused_changed.connect($Ambience.set_paused)
+	$Fight.step.connect($Ambience.step)
+	$Saves.requested.connect(_send)
+	for screen in [$Gear,$Forge,$Journal,$Progress,$Trial,$Fight,$Receipt,$Saves]:
+		screen.close_requested.connect(_leave)
+	$Gear.equip_requested.connect(_by_key.bind("equip"))
+	$Gear.pin_requested.connect(_pin)
+	$Gear.page_requested.connect(_stock_page)
+	$Gear.forge_requested.connect(_by_key.bind("forge"))
+	if $Gear.has_signal("unequip_requested"):
+		$Gear.connect("unequip_requested",_by_key.bind("unequip"))
+	if $Gear.has_signal("trial_requested"):
+		$Gear.connect("trial_requested",_by_key.bind("trial"))
+	$Forge.confirm_requested.connect(_by_key.bind("confirm"))
+	$Progress.choose_requested.connect(_by_key.bind("choose"))
+	$Receipt.gear_requested.connect(_navigate.bind("gear"))
+	$Receipt.retry_requested.connect(_navigate.bind("begin"))
+	$Fight.finish_requested.connect(_finish)
+	$Fight.failed.connect(_battle_failed)
+	if not ClassDB.class_exists(&"GuildStudio"):
+		_blocked("Для этой сборки нужна библиотека GuildStudio.")
+		return
+	_bridge = ClassDB.instantiate(&"GuildStudio")
+	_send({"op":"init","root":studio_root})
+
+
+func _input(event: InputEvent) -> void:
+	# Во время чтения записи экран боя ещё не получает клавиши.
+	if _closing or not _leaving.is_empty():
+		return
+	if pending == "begin" or (page == "fight" and $Fight.between_rooms()):
+		if $Fight.request_entry_speed(event):
+			get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	if _closing:
+		return
+	if $Outdoors.visible:
+		$Outdoors.advance(delta)
+		$Ambience.set_rain($Outdoors.rainfall())
+	if pending.is_empty():
+		return
+	if _covering and _fade.is_running():
+		return
+	if _busy_since > 0 and Time.get_ticks_msec()-_busy_since > 380 and page=="home":
+		$Home.message("Открываем…" if pending != "init" else "Читаем сохранение…")
+		_busy_since=0
+	var raw: String = _bridge.poll()
+	if raw.is_empty():
+		return
+	var parsed := JSON.new()
+	var op := pending
+	pending = ""
+	if _covering:
+		_reveal()
+	if parsed.parse(raw) != OK or not parsed.data is Dictionary:
+		_blocked("Не удалось прочитать ответ игры.")
+		return
+	var answer: Dictionary = parsed.data
+	if answer.get("page") == "blocked":
+		_blocked(answer.get("error","Сохранение недоступно."))
+		return
+	var ok: bool = answer.get("ok",false)
+	if ok:
+		last_error = ""
+	else:
+		last_error=answer.get("error","Не удалось выполнить действие.")
+	if answer.get("page") == "saves" and not ok and answer.has("view"):
+		_leaving = ""
+		_delayed_error = ""
+		_show_page("saves",answer)
+		return
+	if not _leaving.is_empty():
+		var after := _leaving
+		_leaving=""
+		if not ok:
+			_delayed_error=last_error
+			after="home"
+		_navigate(after)
+		return
+	if not ok:
+		if answer.has("home"):
+			_show_page("home",answer)
+			$Home.message(last_error,true)
+		elif page == "fight":
+			_battle_failed(last_error)
+		elif _screens[page].has_method(&"show_error"):
+			_screens[page].show_error(last_error)
+		else:
+			_delayed_error=last_error
+			_navigate("home")
+		return
+	var destination: String = answer["page"]
+	_show_page(destination,answer)
+	if not _delayed_error.is_empty() and destination=="home":
+		$Home.message(_delayed_error,true)
+		_delayed_error=""
+	if op in ["equip","unequip","confirm"] and destination in ["gear","forge"]:
+		$Ambience.equipped(op == "confirm" and destination == "forge"
+				and not str(answer.view.get("confirmed_token", "")).is_empty())
+
+
+func _send(request: Dictionary) -> void:
+	if not pending.is_empty() or _closing:
+		return
+	if _bridge==null or not _bridge.submit(JSON.stringify(request)):
+		_blocked("Хранилище недоступно. Откройте студию заново.")
+		return
+	pending=request.op
+	if pending == "begin":
+		$Fight.clear_entry_speed()
+	_busy_since=Time.get_ticks_msec()
+	if pending in ["gear","forge","saves","trial","progress","journal","receipt","home","begin","open","create","confirm_copy"]:
+		_cover()
+	if page=="home":
+		$Home.set_busy(true)
+
+
+func _stock_page(slot: int, index: int) -> void:
+	_send({"op":"stock_page","slot":slot,"index":index})
+
+
+func _navigate(op: String) -> void:
+	if op=="trial":
+		_trial_from_gear=false
+	_send({"op":op})
+
+
+func _by_key(key: String, op: String) -> void:
+	if op=="trial":
+		_trial_from_gear=true
+	_send({"op":op,"key":key})
+
+
+func _pin(key: String, value: bool) -> void:
+	_send({"op":"pin","key":key,"pinned":value})
+
+
+func _finish() -> void:
+	_send({"op":"finish","key":_ticket})
+
+
+func _leave() -> void:
+	var destination := "gear" if page=="forge" or page=="trial" and _trial_from_gear else "home"
+	if not pending.is_empty():
+		_leaving=destination
+	else:
+		_navigate(destination)
+
+
+func _show_page(next: String, answer: Dictionary) -> void:
+	var former := page
+	page=next
+	if former=="fight" and next!="fight":
+		$Fight.stop()
+		_ticket=""
+	snapshot=answer.home
+	$Outdoors.set_gear(snapshot.get("equipment",{}))
+	$Outdoors.visible=next=="home"
+	$Ambience.set_rain($Outdoors.rainfall() if next == "home" else 0.0)
+	for tag in _screens:
+		if tag!=next:
+			_screens[tag].hide()
+	if former=="journal" and next!="journal":
+		# При смене кампании не держим прежнее содержание даже на скрытой странице.
+		$Journal.present([])
+	_screens[next].show()
+	$Ambience.set_place("dungeon" if page=="fight" else "home")
+	$Ambience.set_paused(false)
+	match page:
+		"home":
+			$Home.present(snapshot,muted)
+		"fight":
+			_ticket=answer.key
+			$Fight.start(_bridge,int(snapshot.room),answer.view,snapshot.equipment,muted)
+		_:
+			_screens[next].present(answer.view)
+
+
+func _cover() -> void:
+	if is_instance_valid(_fade):
+		_fade.kill()
+	if not $Shade.visible:
+		$Shade.modulate.a=0.0
+	$Shade.show()
+	_covering=true
+	_fade=create_tween()
+	_fade.tween_property($Shade,"modulate:a",1.0,0.085*(1.0-$Shade.modulate.a)).set_trans(Tween.TRANS_SINE)
+
+
+func _reveal() -> void:
+	_covering=false
+	if is_instance_valid(_fade):
+		_fade.kill()
+	_fade=create_tween()
+	_fade.tween_property($Shade,"modulate:a",0.0,0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_fade.tween_callback($Shade.hide)
+
+
+func _sound(value: bool) -> void:
+	muted=value
+	$Ambience.set_muted(muted)
+
+
+func _battle_failed(text: String) -> void:
+	$Fight.stop()
+	last_error=text
+	_delayed_error=text
+	_navigate("home")
+
+
+func _blocked(text: String) -> void:
+	if _covering:
+		_reveal()
+	last_error=text
+	pending=""
+	_leaving=""
+	$Fight.stop()
+	for screen in _screens.values():
+		screen.visible=screen==$Home
+	$Outdoors.show()
+	$Home.set_busy(true)
+	$Home.message(text,true)
+	page="blocked"
+
+
+func _quit() -> void:
+	if _closing:
+		return
+	_closing=true
+	$Fight.stop()
+	_sound(true)
+	_bridge=null
+	await get_tree().create_timer(0.13).timeout
+	get_tree().quit()

@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#253c56"/><stop offset=".34" stop-color="#817c8a"/>
+      <stop offset=".58" stop-color="#ffc38e"/><stop offset="1" stop-color="#a55f59"/>
+    </linearGradient>
+    <radialGradient id="dawn">
+      <stop stop-color="#fffad5"/><stop offset=".22" stop-color="#ffd281" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#f8a571" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shadow">
+      <stop stop-color="#0b1821"/><stop offset=".48" stop-color="#10212d"/>
+      <stop offset=".79" stop-color="#10212d" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#10212d" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="water">
+      <stop stop-color="#627584"/><stop offset=".48" stop-color="#bd9290"/>
+      <stop offset=".63" stop-color="#ffcf91"/><stop offset=".8" stop-color="#af8d85"/>
+      <stop offset="1" stop-color="#426070"/>
+    </linearGradient>
+    <linearGradient id="cloth">
+      <stop stop-color="#522632"/><stop offset=".25" stop-color="#a44134"/>
+      <stop offset=".56" stop-color="#742732"/><stop offset=".87" stop-color="#a94b38"/>
+      <stop offset="1" stop-color="#592535"/>
+    </linearGradient>
+    <linearGradient id="brass" x2=".28" y2="1">
+      <stop stop-color="#99673e"/><stop offset=".35" stop-color="#ffdfa1"/>
+      <stop offset=".7" stop-color="#c88a50"/><stop offset="1" stop-color="#895538"/>
+    </linearGradient>
+    <linearGradient id="board" x2="0" y2="1">
+      <stop stop-color="#203745"/><stop offset=".44" stop-color="#162a36"/>
+      <stop offset="1" stop-color="#101e29"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="720" fill="#09141e"/>
+  <!-- Рассвет над переправой -->
+  <rect width="1280" height="178" fill="url(#sky)"/>
+  <ellipse cx="924" cy="79" rx="231" ry="118" fill="url(#dawn)"/>
+  <circle cx="924" cy="79" r="26" fill="#fff3c8"/>
+  <path fill="#f3c5a5" opacity=".52" d="M600 15L760 17 723 20 821 25 683 24ZM786 42L846 37 823 43 894 46 807 48ZM944 33L1058 15 1018 26 1165 18 1050 32ZM997 48L1038 40 1127 41 1103 45Z"/>
+  <path fill="#ffeac1" opacity=".74" d="M747 76L817 67 903 70 864 73 956 74 872 77ZM941 61L1023 54 1009 59 1082 60Z"/>
+  <path fill="#83717a" d="M616 82L722 31 743 49 770 26 799 56 817 48 849 74 861 68 902 94 929 101 973 72 989 79 1050 35 1083 58 1108 45 1193 98V148H616Z"/>
+  <path fill="#ffcc9a" d="M770 26L799 56 817 48 849 74 817 57 824 67 794 57 788 49 788 57ZM861 68L901 93 868 80 873 86ZM962 87L1050 35 1030 59 1032 50 1002 75 1005 68ZM1083 58L1108 45 1099 59Z"/>
+  <path fill="#5c606d" d="M619 65L693 32 748 74 783 65 817 91 850 83 884 101 924 114 1002 95 1041 73 1059 76 1093 42 1106 59 1154 21 1280 82V147H619Z"/>
+  <path fill="#ffdfb2" opacity=".55" d="M751 91L819 96 904 111 852 107ZM911 111L1039 88 1002 99 1044 96 956 113Z"/>
+  <path fill="#344b5c" d="M584 44L762 66 805 96 854 111 881 128H959L1036 94 1094 83 1167 57 1280 73V171H584Z"/>
+  <path fill="url(#water)" d="M865 121H984L1097 174H715Z"/>
+  <path fill="#ffdf9a" d="M895 129H953L916 132ZM908 137H945L931 140ZM890 147H955L896 149ZM913 153H949L945 155H899Z"/>
+  <!-- Каменный мост, караульная башня и ворота -->
+  <path fill="#203545" d="M777 111Q900 97 1085 103V157H1032V146A30 30 0 0 0 972 146V160H955V146A39 30 0 0 0 877 146V158H860V146A28 27 0 0 0 804 146V160H777Z"/>
+  <path fill="none" stroke="#e4a46e" stroke-width="2" d="M777 110Q900 96 1085 102"/>
+  <path fill="none" stroke="#c18d69" d="M871 141A45 32 0 0 1 960 142M967 137A36 31 0 0 1 1037 144M808 123Q837 99 863 130"/>
+  <path fill="#112735" d="M928 163L972 147 1016 139 1034 116 1074 94 1100 88 1154 66 1215 91 1280 32V179H928Z"/>
+  <path fill="#172937" d="M1035 115V77H1028L1051 41 1070 77H1066V89H1084V48H1077L1103 11 1128 48H1121V80H1138V62H1133L1151 32 1168 62H1165V101Z"/>
+  <path fill="#875c53" d="M1035 105V77H1047V98ZM1084 94V48H1097V89ZM1138 77V62H1147V73Z"/>
+  <path fill="#ce8056" d="M1028 77L1051 41 1047 75ZM1077 48L1103 11 1097 45ZM1133 62L1151 32 1147 60Z"/>
+  <path fill="none" stroke="#ffce88" stroke-width="1.5" d="M1028 77L1051 41M1077 48L1103 11M1133 62L1151 32M1081 49H1117M1032 78H1059"/>
+  <path fill="#ba4832" d="M1103 6Q1092 2 1083 6L1062 3 1070 8 1061 12 1083 14 1103 11Z"/>
+  <path stroke="#283541" stroke-width="2" d="M1103 2V17"/>
+  <path fill="#ffd38d" d="M1088 57H1091V65H1088ZM1102 57H1105V65H1102ZM1112 57H1115V65H1112ZM1040 84H1043V90H1040ZM1053 84H1056V90H1053ZM1152 68H1155V72H1152ZM1073 94H1076V98H1073Z"/>
+  <path fill="#0c1a25" d="M1280 27L1263 74 1248 37 1254 64 1244 60 1254 77 1243 75 1254 95 1231 83 1220 12 1208 52 1213 48 1201 70 1209 67 1193 91 1198 89 1174 103 1160 72 1152 94 1159 91 1144 110 1126 78 1121 97 1109 106 1081 117 1054 143 971 164H1280ZM496 66L630 38 679 66 718 35 724 60 739 79 749 51 756 88 782 99 789 69 799 103 819 110 858 147 907 163H496Z"/>
+  <path fill="none" stroke="#494456" stroke-width="1.7" d="M870 35Q876 34 879 39 881 33 889 32M898 24Q901 24 905 27 907 23 912 23M853 48Q857 47 861 51 863 46 869 46"/>
+  <rect width="806" height="178" fill="url(#shadow)"/>
+
+  <!-- Знамя с песочными часами -->
+  <path fill="#07101b" d="M52 0H142V113L97 150 52 113Z"/>
+  <path fill="url(#cloth)" d="M52 0H138V110L95 145 52 110Z"/>
+  <path fill="none" stroke="#dc985c" stroke-width="1.5" d="M58 0V106L95 136 132 106V0"/>
+  <path fill="none" stroke="#f4b77a" opacity=".56" d="M62 0V104L95 130 128 104V0"/>
+  <circle cx="95" cy="64" r="27" stroke="#fcd39c" stroke-opacity=".58" fill="#411e27"/>
+  <path fill="#a5d6d5" opacity=".32" d="M80 40Q81 54 95 64 109 54 110 40ZM80 88Q81 74 95 64 109 74 110 88Z"/>
+  <path fill="none" stroke="#f9ddb0" stroke-width="2" d="M80 39C80 56 94 59 94 64S80 72 80 88M110 39C110 56 96 59 96 64S110 72 110 88"/>
+  <path fill="#ffce77" d="M85 48H105Q103 52 95 60 87 52 85 48ZM82 87Q95 74 108 87Z"/>
+  <path stroke="#ffd484" stroke-width="1.4" d="M95 63V81"/>
+  <path fill="url(#brass)" d="M76 35H114L111 41H79ZM76 93H114L111 87H79ZM90 22L95 15 100 22 95 29ZM90 105L95 98 100 105 95 112Z"/>
+
+  <!-- Общая оправа и деления ведомости -->
+  <rect x="46" y="158" width="1188" height="484" fill="url(#board)"/>
+  <rect x="810" y="266" width="424" height="376" fill="#081725" opacity=".56"/>
+  <rect x="46" y="158" width="1188" height="108" fill="#526464" opacity=".19"/>
+  <rect x="46" y="158" width="1188" height="484" fill="none" stroke="#b28758" stroke-width="2"/>
+  <rect x="50" y="162" width="1180" height="476" fill="none" stroke="#94754c" opacity=".52"/>
+  <path fill="none" stroke="#0d1b25" stroke-width="3" d="M50 268H1230M812 269V638"/>
+  <path fill="none" stroke="#a58054" d="M50 266H1230M810 266V638M343 177V247M640 177V247M937 177V247"/>
+  <path fill="url(#brass)" d="M336 212L343 205 350 212 343 219ZM633 212L640 205 647 212 640 219ZM930 212L937 205 944 212 937 219ZM803 266L810 259 817 266 810 273Z"/>
+  <path fill="#192635" stroke="#e1ae6e" stroke-width="2" d="M38 158L46 150 54 158 46 166ZM1226 158L1234 150 1242 158 1234 166ZM38 642L46 634 54 642 46 650ZM1226 642L1234 634 1242 642 1234 650Z"/>
+  <path fill="none" stroke="#987348" d="M990 302H1207L1202 297M1207 302L1202 307"/>
+</svg>

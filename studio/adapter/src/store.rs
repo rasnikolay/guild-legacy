@@ -1,0 +1,197 @@
+//! Один слот v4 в отдельном доверенном локальном каталоге. Путь задаёт вызывающий.
+//! Блокировка кооперативная. Подмена компонентов пути во время операции и сетевые
+//! файловые системы не поддерживаются. Остатки временных файлов не открываем.
+//!
+//! Атомарна замена каждого файла, а не пары. Сначала публикуем проверенную базу
+//! как резерв. При остановке между заменами обе копии могут содержать эту базу.
+//! После ошибки подтверждения или потери ответа нужно перечитать текущую копию
+//! перед повтором команды. Резерв никогда не становится текущим автоматически.
+use crate::wire::{decode, encode};
+use guild_profiles::MAX_BYTES;
+use guild_systems::campaign::State;
+use std::{
+    fs::{self, File, TryLockError},
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+};
+use tempfile::{Builder, NamedTempFile};
+
+#[cfg(feature = "prototypes")]
+pub mod party;
+
+const CURRENT: &str = "studio-current.bin";
+const BACKUP: &str = "studio-backup.bin";
+const LOCK: &str = "studio-write.lock";
+
+pub struct Store {
+    root: PathBuf,
+}
+
+impl Store {
+    pub fn open(root: &Path) -> Result<Self, String> {
+        if !root.is_absolute() {
+            return Err("Нужен абсолютный путь к испытательной папке".into());
+        }
+        fs::create_dir_all(root).map_err(io_error)?;
+        check_root(root)?;
+        Ok(Self { root: root.into() })
+    }
+
+    pub fn read(&self) -> Result<Option<State>, String> {
+        Ok(self.read_current()?.map(|(state, _)| state))
+    }
+
+    /// Метка именно тех байтов, из которых собрана строка каталога.
+    /// Не храним в памяти имущество всех просмотренных кампаний.
+    pub(crate) fn read_versioned(&self) -> Result<Option<(State, [u8; 32])>, String> {
+        use sha2::{Digest, Sha256};
+        Ok(self
+            .read_current()?
+            .map(|(state, bytes)| (state, Sha256::digest(&bytes).into())))
+    }
+
+    fn read_current(&self) -> Result<Option<(State, Vec<u8>)>, String> {
+        let _lock = self.lock()?;
+        match self.load(CURRENT)? {
+            Some(data) => Ok(Some(data)),
+            None if self.exists(BACKUP)? => Err("Остался только резерв испытательной копии".into()),
+            None => Ok(None),
+        }
+    }
+
+    pub fn backup(&self) -> Result<Option<State>, String> {
+        let _lock = self.lock()?;
+        Ok(self.load(BACKUP)?.map(|(state, _)| state))
+    }
+
+    pub fn initialize(&self, state: &State) -> Result<(), String> {
+        let _lock = self.lock()?;
+        if self.exists(CURRENT)? || self.exists(BACKUP)? {
+            return Err("В этой папке уже есть испытательная копия или резерв".into());
+        }
+        self.publish(self.stage(&encode(state)?)?, CURRENT)
+    }
+
+    /// Допустимость команды проверяет State::apply. Здесь сравниваем весь
+    /// снимок, включая имущество, и не отпускаем блокировку до конца записи.
+    pub fn commit(&self, expected: &State, next: &State) -> Result<(), String> {
+        let _lock = self.lock()?;
+        let (current, bytes) = self
+            .load(CURRENT)?
+            .ok_or("Нет текущей испытательной копии")?;
+        if &current != expected {
+            return Err("Копия изменилась. Перечитайте её перед повтором".into());
+        }
+        if next.campaign != current.campaign || next.story != current.story {
+            return Err("Другая кампания или сценарий".into());
+        }
+        if current.revision.checked_add(1) != Some(next.revision) {
+            return Err("Нужна следующая ревизия без переполнения".into());
+        }
+        // Не затираем повреждённый или чужой резерв даже при исправной основе.
+        if let Some((old, _)) = self.load(BACKUP)?
+            && old != current
+            && (old.campaign != current.campaign
+                || old.story != current.story
+                || old.revision.checked_add(1) != Some(current.revision))
+        {
+            return Err("Резерв не соответствует текущей копии".into());
+        }
+        let encoded = encode(next)?;
+        // Если склад почти полон, оставляем место для итога, ещё одной вещи
+        // и первых записей журнала. Во время похода продолжаем принимать
+        // уже оплаченные этим запасом переходы. Можно вернуться и разгрузить склад.
+        let entering = current.active.is_none() && next.active.is_some();
+        let same_checkpoint = current.active.is_some() && current.active == next.active;
+        if encoded.len() > MAX_BYTES - 2048
+            && (entering || (same_checkpoint && encoded.len() > bytes.len()))
+        {
+            return Err("Для записи итога освободите место на складе.".into());
+        }
+        let pending = self.stage(&encoded)?;
+        let previous = self.stage(&bytes)?;
+        self.publish(previous, BACKUP)?;
+        self.publish(pending, CURRENT)
+    }
+
+    fn lock(&self) -> Result<File, String> {
+        check_root(&self.root)?;
+        self.exists(LOCK)?;
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.root.join(LOCK))
+            .map_err(io_error)?;
+        file.try_lock().map_err(|error| match error {
+            TryLockError::WouldBlock => "Испытательная копия занята".into(),
+            TryLockError::Error(error) => io_error(error),
+        })?;
+        Ok(file)
+    }
+
+    // Не следуем по ссылкам, в том числе битым. Только NotFound означает пустое место.
+    fn exists(&self, name: &str) -> Result<bool, String> {
+        let limit = if name == LOCK { 0 } else { MAX_BYTES as u64 };
+        match fs::symlink_metadata(self.root.join(name)) {
+            Ok(meta) if !meta.is_file() => Err(format!("{name} не является обычным файлом")),
+            Ok(meta) if meta.len() > limit => Err(format!("Недопустимый размер {name}")),
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(io_error(error)),
+        }
+    }
+
+    fn load(&self, name: &str) -> Result<Option<(State, Vec<u8>)>, String> {
+        if !self.exists(name)? {
+            return Ok(None);
+        }
+        let mut bytes = Vec::new();
+        File::open(self.root.join(name))
+            .map_err(io_error)?
+            .take(MAX_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(io_error)?;
+        Ok(Some((decode(&bytes)?, bytes)))
+    }
+
+    fn stage(&self, bytes: &[u8]) -> Result<NamedTempFile, String> {
+        let mut file = Builder::new()
+            .prefix("studio-temp-")
+            .suffix(".bin")
+            .tempfile_in(&self.root)
+            .map_err(io_error)?;
+        file.write_all(bytes).map_err(io_error)?;
+        file.as_file().sync_all().map_err(io_error)?;
+        Ok(file)
+    }
+
+    fn publish(&self, file: NamedTempFile, name: &str) -> Result<(), String> {
+        file.persist(self.root.join(name))
+            .map_err(|e| io_error(e.error))?;
+        // На Windows std не даёт переносимого способа синхронизировать каталог.
+        // Там не гарантируем сохранность переименования при потере питания.
+        #[cfg(unix)]
+        File::open(&self.root)
+            .and_then(|dir| dir.sync_all())
+            .map_err(|error| {
+                format!("Запись {name} не подтверждена. Перечитайте копию перед повтором ({error})")
+            })?;
+        Ok(())
+    }
+}
+
+fn check_root(root: &Path) -> Result<(), String> {
+    if !fs::symlink_metadata(root).map_err(io_error)?.is_dir() {
+        return Err("Ожидалась отдельная папка без ссылки".into());
+    }
+    Ok(())
+}
+
+fn io_error(error: io::Error) -> String {
+    format!("Ошибка доступа к испытательной копии ({error})")
+}
+
+#[cfg(test)]
+mod tests;

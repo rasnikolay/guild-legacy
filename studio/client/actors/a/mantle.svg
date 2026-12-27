@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="76" viewBox="0 0 20 19">
+  <defs>
+    <linearGradient id="enamel" x1=".2" y1=".1" x2=".65" y2=".88">
+      <stop stop-color="#ced9d1"/><stop offset=".42" stop-color="#9fb4b7"/>
+      <stop offset=".71" stop-color="#768e9b"/><stop offset="1" stop-color="#526479"/>
+    </linearGradient>
+  </defs>
+  <path fill="#181c2a" d="M1 12 3 5 6 3 16 3 19 8 18 11 19 14 13 19 4 16Z"/>
+  <path fill="#8f9ea1" d="m3 10 13-2 2 6-6 3-8-3Z"/>
+  <path fill="#425266" d="m4 12 13-4 1 4-6 4Z"/>
+  <path fill="url(#enamel)" d="M2 11 4 6 6 4 15 4 18 8 13 15 6 13Z"/>
+  <path fill="#698090" d="M12 5 16 7 11 14 7 13Z"/>
+  <path fill="#a9bcbf" d="M4 10 6 6 11 5 7 10 7 13Z"/>
+  <path fill="#edf1da" d="M2 11 4 6 6 4 13 4 7 5 5 7Z"/>
+  <path fill="#d2dfd8" d="M6 9 10 6 8 9 6 11Z"/>
+  <path fill="#9ba5a6" d="M13 6 16 7 14 9 13 8 14 7Z"/>
+  <path fill="#8d5139" d="M3 10 5 11 6 13 4 13ZM14 12 17 9 16 12 14 13Z"/>
+  <path fill="#d69f63" d="M4 10 5 10 6 12 4 11Z"/>
+</svg>

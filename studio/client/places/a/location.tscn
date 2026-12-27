@@ -1,0 +1,86 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://places/a/location.gd" id="1_base"]
+[ext_resource type="Texture2D" path="res://places/a/depth.svg" id="2_far"]
+[ext_resource type="Texture2D" path="res://places/a/air.svg" id="3_air"]
+[ext_resource type="Texture2D" path="res://places/a/middle.svg" id="4_middle"]
+[ext_resource type="Texture2D" path="res://places/a/ground.svg" id="5_ground"]
+[ext_resource type="Texture2D" path="res://places/a/wet.svg" id="6_wet"]
+[ext_resource type="Texture2D" path="res://places/a/sun.svg" id="7_light"]
+[ext_resource type="Texture2D" path="res://places/a/detail.svg" id="8_detail"]
+[ext_resource type="Texture2D" path="res://places/a/frame.svg" id="9_frame"]
+[ext_resource type="Texture2D" path="res://places/a/local.svg" id="10_local"]
+
+[node name="Location" type="Node2D"]
+script = ExtResource("1_base")
+
+[node name="Depth" type="Sprite2D" parent="."]
+texture = ExtResource("2_far")
+centered = false
+
+[node name="Air" type="Sprite2D" parent="."]
+position = Vector2(46, 118)
+texture = ExtResource("3_air")
+centered = false
+
+[node name="Middle" type="Sprite2D" parent="."]
+texture = ExtResource("4_middle")
+centered = false
+
+[node name="Ground" type="Sprite2D" parent="."]
+position = Vector2(0, 240)
+texture = ExtResource("5_ground")
+centered = false
+
+[node name="Wet" type="Sprite2D" parent="."]
+position = Vector2(0, 300)
+modulate = Color(1, 1, 1, 0)
+texture = ExtResource("6_wet")
+centered = false
+
+[node name="Sun" type="Sprite2D" parent="."]
+position = Vector2(25, 207)
+texture = ExtResource("7_light")
+centered = false
+
+[node name="Rear" type="Sprite2D" parent="."]
+position = Vector2(587, 285)
+scale = Vector2(0.35, 0.3)
+texture = ExtResource("8_detail")
+offset = Vector2(0, -88)
+
+[node name="Frame" type="Sprite2D" parent="."]
+texture = ExtResource("9_frame")
+centered = false
+
+[node name="Left" type="Sprite2D" parent="."]
+position = Vector2(97, 429)
+scale = Vector2(0.82, 0.88)
+texture = ExtResource("8_detail")
+offset = Vector2(0, -88)
+
+[node name="Right" type="Sprite2D" parent="."]
+position = Vector2(1178, 460)
+scale = Vector2(0.89, 0.72)
+texture = ExtResource("8_detail")
+offset = Vector2(0, -88)
+flip_h = true
+
+[node name="West" type="Sprite2D" parent="."]
+position = Vector2(198, 254)
+texture = ExtResource("10_local")
+
+[node name="East" type="Sprite2D" parent="."]
+position = Vector2(984, 219)
+scale = Vector2(0.86, 0.86)
+texture = ExtResource("10_local")
+
+[node name="Reflection" type="Sprite2D" parent="."]
+position = Vector2(225, 445)
+scale = Vector2(1.46, 0.4)
+texture = ExtResource("10_local")
+
+[node name="ReflectionB" type="Sprite2D" parent="."]
+position = Vector2(992, 398)
+scale = Vector2(1.38, 0.34)
+texture = ExtResource("10_local")

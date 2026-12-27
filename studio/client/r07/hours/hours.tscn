@@ -1,0 +1,90 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r07/hours/hours.gd" id="1_screen"]
+[ext_resource type="Texture2D" path="res://r07/hours/dawn.svg" id="2_dawn"]
+
+[sub_resource type="SystemFont" id="Serif"]
+font_names = PackedStringArray("Georgia", "Cambria", "Times New Roman")
+
+[sub_resource type="StyleBoxFlat" id="Rest"]
+content_margin_left = 12.0
+content_margin_top = 7.0
+content_margin_right = 12.0
+content_margin_bottom = 7.0
+bg_color = Color(0.13, 0.229, 0.275, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.404, 0.525, 0.545, 1)
+corner_radius_top_left = 7
+corner_radius_bottom_right = 7
+
+[sub_resource type="StyleBoxFlat" id="Hover"]
+bg_color = Color(0.19, 0.31, 0.35, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.92, 0.711, 0.432, 1)
+corner_radius_top_left = 7
+corner_radius_bottom_right = 7
+
+[sub_resource type="StyleBoxFlat" id="Pressed"]
+bg_color = Color(0.325, 0.21, 0.146, 1)
+border_width_top = 2
+border_color = Color(0.93, 0.718, 0.42, 1)
+
+[sub_resource type="StyleBoxFlat" id="Disabled"]
+bg_color = Color(0.071, 0.119, 0.15, 1)
+border_width_bottom = 1
+border_color = Color(0.306, 0.384, 0.42, 1)
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.854, 0.571, 1)
+corner_radius_top_left = 7
+corner_radius_bottom_right = 7
+
+[sub_resource type="Theme" id="Journal"]
+default_font_size = 18
+Label/colors/font_shadow_color = Color(0.02, 0.045, 0.063, 0.68)
+Label/constants/shadow_offset_y = 1
+Heading/base_type = &"Label"
+Heading/fonts/font = SubResource("Serif")
+Button/font_sizes/font_size = 19
+Button/colors/font_color = Color(0.97, 0.936, 0.85, 1)
+Button/colors/font_hover_color = Color(1, 0.95, 0.8, 1)
+Button/colors/font_focus_color = Color(1, 0.882, 0.68, 1)
+Button/colors/font_pressed_color = Color(1, 0.95, 0.8, 1)
+Button/colors/font_disabled_color = Color(0.65, 0.738, 0.768, 1)
+Button/styles/normal = SubResource("Rest")
+Button/styles/hover = SubResource("Hover")
+Button/styles/pressed = SubResource("Pressed")
+Button/styles/disabled = SubResource("Disabled")
+Button/styles/focus = SubResource("Focus")
+ScrollContainer/styles/focus = SubResource("Focus")
+
+[node name="Hours" type="Control"]
+auto_translate_mode = 2
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_force_pass_scroll_events = false
+theme = SubResource("Journal")
+script = ExtResource("1_screen")
+
+[node name="Stage" type="TextureRect" parent="."]
+layout_mode = 0
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+texture = ExtResource("2_dawn")
+expand_mode = 1

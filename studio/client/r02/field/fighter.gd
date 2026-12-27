@@ -1,0 +1,220 @@
+extends Node2D
+
+const GuardFlash := preload("res://r02/field/guard_flash.gd")
+const HERO := preload("res://actors/a/actor.tscn")
+const NORMAL := preload("res://features/actors/spider.tscn")
+const ARMORED := preload("res://actors/c/actor.tscn")
+const LIGHT := preload("res://features/room_details/light.svg")
+const INK := Color("#121625")
+const GOLD := Color("#f6ce83")
+const COPPER := Color("#ff986b")
+const JADE := Color("#76d6af")
+const BLOOD := Color("#ef7860")
+const FALL := 22.0
+const BADGE_HALF_SIZE := Vector2(15, 17) # Includes the outline and antialiasing.
+# Aim and sword tip are paired keys from the founder's strike(0), at scale 2.
+const HIGH := Vector2(0.916515, -0.4)
+const MID := Vector2(0.992774, -0.12)
+const LOW := Vector2(0.979796, 0.2)
+const TIPS := {HIGH: Vector2(139, -80), MID: Vector2(133, -36), LOW: Vector2(115, -3)}
+
+var home: Vector2
+var facing: Vector2
+var fall_tick := -int(FALL)
+var down := false
+var _model
+var _hero := false
+var _armored := false
+var _radius: float
+var _health: float
+var _guard: float
+var _selected := false
+var _charge := 0.0
+var _pulse := 0.0
+
+
+func founder(at: Vector2, equipment: Dictionary) -> void:
+	_hero = true
+	_setup(HERO, at, MID, 2.0, 48.0)
+	equip(equipment)
+
+
+func equip(equipment: Dictionary) -> void:
+	_model.set_blade(equipment.wide)
+	_model.set_gear(equipment.chest, equipment.gloves, equipment.boots)
+	_model.set_shapes(equipment.get("shapes", {}))
+
+
+func opponent(at: Vector2, founder_at: Vector2, armored: bool, solo: bool) -> void:
+	var direction := -MID
+	if at.y < founder_at.y - 60.0:
+		direction = -HIGH
+	elif at.y > founder_at.y:
+		direction = -LOW
+	_armored = armored
+	if armored:
+		_setup(ARMORED, at, direction, 2.3, 92.0)
+	elif solo:
+		_setup(NORMAL, at, direction, 2.7, 68.0)
+	else:
+		_setup(NORMAL, at, direction, 2.05, 54.0)
+
+
+func _setup(scene: PackedScene, at: Vector2, direction: Vector2, size: float, radius: float) -> void:
+	home = at
+	facing = direction
+	_radius = radius
+	_model = scene.instantiate()
+	_model.scale = Vector2.ONE * size
+	add_child(_model)
+
+
+func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, tick: int) -> void:
+	_health = clampf(float(hp) / maxi(1, maximum), 0.0, 1.0)
+	_guard = clampf(float(shield) / maxi(1, capacity), 0.0, 1.0)
+	if _armored:
+		_model.set_guard(shield > 0)
+	down = hp <= 0
+	_selected = selected
+	_pulse = 0.5 + 0.5 * sin(tick * TAU / 64.0)
+	_charge = 0.0
+	position = home
+	queue_redraw()
+
+
+func idle(tick: int) -> void:
+	if down:
+		_model.pose("fall", (tick - fall_tick) / FALL, facing)
+	else:
+		_model.pose("idle", fposmod(tick / 72.0 + home.x / 170.0, 1.0), facing)
+
+
+func walk(phase: float, heading: Vector2) -> void:
+	# Keep the calibrated combat direction intact while walking.
+	_model.pose("walk", phase, heading)
+
+
+func advance(destination: Vector2, phase: float, preparing: bool, strong: bool) -> void:
+	var t := clampf(phase, 0.0, 1.0)
+	if preparing:
+		# Load the back foot before the actor's shoulder and weapon drive forward.
+		var drive := smoothstep(0.24, 1.0, t)
+		var load_back := smoothstep(0.0, 0.32, t) * (1.0 - drive)
+		position = home.lerp(destination, drive) - facing * load_back * (15.0 if strong else 9.0)
+		if not _hero and not _armored:
+			position.y -= 17.0 * sin(PI * drive)
+		if strong or not _hero:
+			_charge = smoothstep(0.0, 0.65, t)
+		_model.pose("windup", t, facing)
+	else:
+		position = destination.lerp(home, smoothstep(0.14, 1.0, t))
+		_model.pose("strike", t, facing)
+
+
+func react(phase: float, strong: bool) -> void:
+	var recoil := smoothstep(0.0, 0.22, phase) * (1.0 - smoothstep(0.27, 1.0, phase))
+	position -= facing * recoil * (16.0 if strong else 8.0)
+	_model.pose("hit", phase, facing)
+
+
+func impact_point() -> Vector2:
+	if _hero:
+		return home + Vector2(26, -48)
+	if _armored:
+		return home + Vector2(-49, -66)
+	return home + Vector2.UP * 4.0 * _model.scale.y
+
+
+# Authored contact offsets in field space for strike(0). Both blades share a tip.
+func reach() -> Vector2:
+	if _hero:
+		return TIPS[facing]
+	if _armored:
+		var palm := facing * Vector2(42, 18 + 26 * maxf(0.0, -facing.y))
+		palm += Vector2(10 * facing.y, -4 * facing.x - 9)
+		return palm * _model.scale.x
+	return (facing * 21.0 + Vector2.UP * 4.0) * _model.scale.x
+
+
+func _bar_rect() -> Rect2:
+	var offset := -22.0 if _hero else 14.0
+	var center := Vector2(offset, _radius * 0.66 + 19.0).round()
+	var span := 92.0 if _hero or _armored else 72.0
+	var height := 14.0 if _guard > 0.0 else 6.0
+	return Rect2(center - Vector2(span * 0.5, 3), Vector2(span, height))
+
+
+func _badge_center(bar: Rect2) -> Vector2:
+	return Vector2(bar.end.x + 20.0, bar.position.y + 5.0)
+
+
+func contains_point(point: Vector2) -> bool:
+	if down:
+		return false
+	var local := point - position
+	var bar := _bar_rect()
+	if bar.grow_individual(5, 11, 5, 11).has_point(local):
+		return true
+	if _guard > 0.0:
+		var badge := Rect2(_badge_center(bar) - BADGE_HALF_SIZE, BADGE_HALF_SIZE * 2.0)
+		if badge.has_point(local):
+			return true
+	if _armored:
+		return (local + Vector2(0, 48)).length() <= 94.0
+	return (local + Vector2(0, 5)).length() <= _radius + 4.0
+
+
+func _draw() -> void:
+	if down:
+		return
+	if _selected:
+		_draw_selection()
+	if _charge > 0.0:
+		_draw_charge()
+	_draw_vitals()
+
+
+func _draw_selection() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.66))
+	var radius := _radius + 1.6 * _pulse
+	draw_circle(Vector2.ZERO, radius, Color(1.0, 0.59, 0.14, 0.11))
+	for i in 4:
+		var a := i * PI * 0.5
+		draw_arc(Vector2.ZERO, radius, a + 0.15, a + PI * 0.5 - 0.15, 24, INK, 5.0, true)
+		draw_arc(Vector2.ZERO, radius, a + 0.15, a + PI * 0.5 - 0.15, 24, GOLD, 2.5, true)
+		var ray := Vector2.from_angle(a)
+		var center := ray * radius
+		var fin := ray.orthogonal() * 5.0
+		draw_colored_polygon(PackedVector2Array([
+			center - ray * 7.0, center + fin, center + ray * 9.0, center - fin,
+		]), GOLD)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_charge() -> void:
+	var tint := GOLD if _hero else COPPER
+	var light := Vector2(_radius * 1.4, _radius * 0.75)
+	var center := facing * _radius * 0.6
+	draw_texture_rect(LIGHT, Rect2(center - light, light * 2.0), false, Color(tint, 0.36 * _charge))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.66))
+	var a := facing.angle()
+	var spread := 0.9 * _charge
+	var radius := _radius + 15.0 - _charge * 6.0
+	draw_arc(Vector2.ZERO, radius, a - spread, a + spread, 30, Color(tint, _charge), 4.0, true)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_vitals() -> void:
+	var bar := _bar_rect()
+	var span := bar.size.x
+	var left := bar.position
+	var tint := JADE if _hero else BLOOD
+	draw_rect(bar.grow(3.0), INK)
+	draw_rect(bar, Color("#3d3040"))
+	draw_rect(Rect2(left, Vector2(span * _health, 6)), tint)
+	draw_rect(Rect2(left, Vector2(span * _health, 2)), tint.lightened(0.46))
+	if _selected:
+		draw_rect(bar.grow(3.0), GOLD, false, 1.0)
+	if _guard > 0.0:
+		draw_rect(Rect2(left + Vector2(0, 8), Vector2(span * _guard, 6)), GuardFlash.ICE)
+		GuardFlash.draw_badge(self, _badge_center(bar), 1.0, 1.0)

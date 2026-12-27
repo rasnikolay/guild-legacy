@@ -1,0 +1,256 @@
+extends Control
+
+signal close_requested()
+signal choose_requested(key: String)
+
+const QUIET := Color("#b7c8ce")
+const ERROR := Color("#ffb099")
+const GOLD := Color("#dfb97e")
+
+@onready var _buttons: Array[Button] = [%Option0, %Option1]
+@onready var _effects: Array[Label] = [%Effect0, %Effect1]
+@onready var _states: Array[Label] = [%State0, %State1]
+@onready var _apply: Button = %Apply
+@onready var _back: Button = %Back
+@onready var _preview: Control = %Preview
+
+var _options: Array[Dictionary] = []
+var _selected := -1
+var _pending := false
+var _closing := false
+var _back_text := "Назад"
+var _transition: Tween
+
+
+func _ready() -> void:
+	for i in _buttons.size():
+		_buttons[i].pressed.connect(_select.bind(i))
+	_apply.pressed.connect(_confirm)
+	_back.pressed.connect(_close)
+	visibility_changed.connect(_visibility_changed)
+	_set_view({})
+
+
+func present(view: Dictionary) -> void:
+	if not is_node_ready():
+		await ready
+	_set_view(view)
+
+
+func _set_view(view: Dictionary) -> void:
+	_stop_transition()
+	_pending = false
+	_closing = false
+	_selected = -1
+	_fill(%HeroLevel, "ГЕРОЙ     •     Уровень %s" % view.get("hero_level", "—"))
+	_fill(%HeroName, str(view.get("hero_name", "Основатель")))
+	_fill(%Experience, "Опыт     %s" % view.get("experience", "—"))
+	_fill(%GuildLevel, "ГИЛЬДИЯ     •     Уровень %s" % view.get("guild_level", "—"))
+	_fill(%GuildName, str(view.get("guild_name", "Гильдия")))
+	_fill(%Fame, "Слава     %s" % view.get("fame", "—"))
+	var lines := PackedStringArray()
+	var unlocks: Variant = view.get("unlocks", [])
+	if unlocks is Array or unlocks is PackedStringArray:
+		for entry in unlocks:
+			if entry is String and not entry.strip_edges().is_empty():
+				lines.append(entry)
+	%OpenTitle.text = "Открыто" if not lines.is_empty() else "Пока нет открытых возможностей"
+	_fill(%Unlocks, "\n".join(lines))
+	_fill(%Hint, str(view.get("hint", "")))
+	var current := str(view.get("current", ""))
+	_fill(%Current, "Без бонуса" if current.is_empty() else current)
+	_read_options(view.get("options", []))
+	%Inactive.visible = _options.is_empty()
+	_preview.visible = not _options.is_empty()
+	_apply.visible = not _options.is_empty()
+	_apply.text = "Подтвердить" if current.is_empty() else "Сменить бонус"
+	_back_text = "Позже" if current.is_empty() and not _options.is_empty() else "Назад"
+	_back.position.x = 1038.0 if _options.is_empty() else 770.0
+	_message("")
+	_refresh()
+	_focus_first()
+
+
+func show_error(text: String) -> void:
+	if not is_node_ready():
+		await ready
+	_stop_transition()
+	_pending = false
+	_closing = false
+	_message(text if not text.is_empty() else "Не удалось подтвердить выбор.", ERROR)
+	_refresh()
+	_focus_first()
+
+
+func _read_options(entries: Variant) -> void:
+	_options.clear()
+	if not entries is Array:
+		return
+	for entry in entries:
+		if _options.size() == _buttons.size():
+			break
+		if not entry is Dictionary:
+			continue
+		var key: Variant = entry.get("key")
+		var effect: Variant = entry.get("effect")
+		if not key is String or key.is_empty() or not effect is String or effect.is_empty():
+			continue
+		var active: Variant = entry.get("active", false)
+		var enabled: Variant = entry.get("enabled", false)
+		_options.append({
+			"key": key,
+			"effect": effect,
+			"active": active is bool and active,
+			"enabled": enabled is bool and enabled,
+		})
+
+
+func _refresh() -> void:
+	for i in _buttons.size():
+		var button := _buttons[i]
+		button.visible = i < _options.size()
+		button.set_pressed_no_signal(i == _selected)
+		if not button.visible:
+			button.disabled = true
+			button.tooltip_text = ""
+			_effects[i].text = ""
+			_states[i].text = ""
+			continue
+		var option := _options[i]
+		button.disabled = _pending or _closing or option.active or not option.enabled
+		button.mouse_default_cursor_shape = CURSOR_ARROW if button.disabled else CURSOR_POINTING_HAND
+		_effects[i].text = option.effect
+		button.tooltip_text = option.effect
+		if option.active:
+			_states[i].text = "Действует"
+		elif i == _selected:
+			_states[i].text = "Выбрано"
+		elif button.disabled:
+			_states[i].text = "Недоступно"
+		else:
+			_states[i].text = "Сравнить"
+		button.modulate = Color(0.7, 0.76, 0.8) if button.disabled and not option.active else Color.WHITE
+	_fill(%Next, _options[_selected].effect if _selected >= 0 else "—")
+	_apply.disabled = _pending or _closing or _selected < 0
+	_apply.mouse_default_cursor_shape = CURSOR_ARROW if _apply.disabled else CURSOR_POINTING_HAND
+	_back.text = "Закрыть" if _pending else _back_text
+	_back.disabled = _closing
+	_link_focus()
+
+
+func _link_focus() -> void:
+	var order: Array[Button] = []
+	for button in [_buttons[0], _buttons[1], _apply, _back]:
+		if button.visible and not button.disabled:
+			order.append(button)
+	if order.is_empty():
+		%Help.text = ""
+		return
+	if order.size() == 1:
+		%Help.text = "Esc   " + _back.text
+	else:
+		%Help.text = "Tab   Переход       Enter   Действие       Esc   Назад"
+	for i in order.size():
+		var button := order[i]
+		button.focus_previous = button.get_path_to(order[i - 1])
+		button.focus_next = button.get_path_to(order[(i + 1) % order.size()])
+		button.focus_neighbor_left = button.focus_previous
+		button.focus_neighbor_right = button.focus_next
+		button.focus_neighbor_top = button.focus_previous
+		button.focus_neighbor_bottom = button.focus_next
+
+
+func _focus_first() -> void:
+	if not is_visible_in_tree() or _closing:
+		return
+	if not _apply.disabled:
+		_apply.grab_focus()
+		return
+	for button in _buttons:
+		if button.visible and not button.disabled:
+			button.grab_focus()
+			return
+	_back.grab_focus()
+
+
+func _select(index: int) -> void:
+	if _pending or _closing or index >= _options.size() or _buttons[index].disabled:
+		return
+	_stop_transition()
+	_selected = index
+	_message("")
+	_refresh()
+	_apply.grab_focus()
+	_preview.modulate.a = 0.48
+	_transition = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_transition.tween_property(_preview, "modulate:a", 1.0, 0.14)
+
+
+func _confirm() -> void:
+	if _pending or _closing or _selected < 0 or _apply.disabled:
+		return
+	var key: String = _options[_selected].key
+	_stop_transition()
+	_pending = true
+	_message("Ждём подтверждения…", GOLD)
+	_refresh()
+	_back.grab_focus()
+	choose_requested.emit(key)
+
+
+func _close() -> void:
+	if _closing:
+		return
+	_closing = true
+	_stop_transition()
+	_refresh()
+	close_requested.emit()
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not event is InputEventKey:
+		return
+	if event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		if event.pressed and not event.echo:
+			_close()
+		return
+	if event.keycode != KEY_ENTER and event.keycode != KEY_KP_ENTER:
+		return
+	var owner_control := get_viewport().gui_get_focus_owner()
+	if owner_control == null or not is_ancestor_of(owner_control):
+		return
+	get_viewport().set_input_as_handled()
+	if not event.pressed or event.echo or _pending or _closing:
+		return
+	if owner_control == _back:
+		_close()
+	elif owner_control == _apply:
+		_confirm()
+	elif owner_control in _buttons:
+		_select(_buttons.find(owner_control))
+
+
+func _visibility_changed() -> void:
+	if is_visible_in_tree():
+		_focus_first()
+	else:
+		_stop_transition()
+
+
+func _stop_transition() -> void:
+	if _transition != null:
+		_transition.kill()
+		_transition = null
+	_preview.modulate = Color.WHITE
+
+
+func _message(text: String, color: Color = QUIET) -> void:
+	_fill(%Message, text)
+	%Message.add_theme_color_override("font_color", color)
+
+
+func _fill(label: Label, text: String) -> void:
+	label.text = text
+	label.tooltip_text = text
+	label.mouse_filter = MOUSE_FILTER_PASS

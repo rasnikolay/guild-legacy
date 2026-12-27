@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://volume/stage.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://volume/a.tscn" id="2_a"]
+[ext_resource type="PackedScene" path="res://volume/b.tscn" id="3_b"]
+
+[sub_resource type="Environment" id="Environment_night"]
+background_mode = 1
+background_color = Color(0.06, 0.082, 0.123, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.703, 0.775, 0.92, 1)
+ambient_light_energy = 0.56
+
+[node name="stage" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="World" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_night")
+
+[node name="Camera" type="Camera3D" parent="."]
+position = Vector3(0, 7.378203, 4)
+rotation = Vector3(-1.04719755, 0, 0)
+projection = 1
+current = true
+size = 3.65
+near = 0.1
+far = 18.0
+
+[node name="Key" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.967, -2.267, 0)
+light_color = Color(0.78, 0.896, 1, 1)
+light_energy = 1.65
+shadow_enabled = true
+shadow_bias = 0.025
+shadow_normal_bias = 0.65
+directional_shadow_mode = 0
+directional_shadow_max_distance = 13.0
+
+[node name="Fill" type="OmniLight3D" parent="."]
+position = Vector3(1.81, 1.69, 1.89)
+light_color = Color(1, 0.565, 0.274, 1)
+light_energy = 3.4
+omni_range = 5.2
+omni_attenuation = 1.35
+
+[node name="Rim" type="OmniLight3D" parent="."]
+position = Vector3(-1.18, 1.96, -2.44)
+light_color = Color(0.572, 0.817, 1, 1)
+light_energy = 3.3
+omni_range = 4.2
+omni_attenuation = 1.4
+
+[node name="A" parent="." instance=ExtResource("2_a")]
+
+[node name="B" parent="." instance=ExtResource("3_b")]

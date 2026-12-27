@@ -1,0 +1,339 @@
+extends Control
+
+signal close_requested
+signal confirm_requested(token: String)
+
+const Details := preload("res://r02/forge/details.gd")
+const SHARPEN := "sharpen"
+const SALVAGE := "salvage"
+
+enum State { BROWSE, REVIEW, WAITING, CLOSING }
+
+@onready var _sharpen: Button = $Sharpen
+@onready var _salvage: Button = $Salvage
+@onready var _back: Button = $Back
+@onready var _review: Button = $Review
+@onready var _confirm: Button = $Confirm
+@onready var _message: Label = $Message
+@onready var _stroke: ColorRect = $Message/Stroke
+@onready var _delay: Timer = $Delay
+@onready var _item: ScrollContainer = $Item/Scroll
+@onready var _forecast: ScrollContainer = $Forecast/Scroll
+@onready var _details := Details.new($Title.get_theme_font(&"font"))
+
+var _view: Dictionary
+var _offer: Dictionary
+var _mode := SHARPEN
+var _state := State.BROWSE
+var _pending_token := ""
+var _sent: Dictionary
+var _reason := ""
+var _effect: Tween
+
+
+func _ready() -> void:
+	for button: Button in [_back, _review, _confirm, _sharpen, _salvage]:
+		_style_button(button, button == _review or button == _confirm)
+	_back.pressed.connect(_go_back)
+	_review.pressed.connect(_open_review)
+	_confirm.pressed.connect(_submit)
+	_sharpen.pressed.connect(_select.bind(SHARPEN))
+	_salvage.pressed.connect(_select.bind(SALVAGE))
+	_delay.timeout.connect(_show_wait)
+	visibility_changed.connect(_on_visibility_changed)
+	_message.mouse_filter = Control.MOUSE_FILTER_PASS
+	_render()
+	_focus(_back)
+
+
+func present(view: Dictionary) -> void:
+	if not is_node_ready():
+		await ready
+	var success: bool = _state == State.WAITING and view.get("confirmed_token") == _pending_token
+	# После _render в _offer уже будет другая цена и другая ступень.
+	var completed_summary: String = _offer["summary"] if success and _mode == SHARPEN else ""
+	_reset()
+	_view = view.duplicate(true)
+	if not _text_fields(_view, ["name", "details", "quality", "color", "property", "message"]):
+		_view = {}
+		show_error("Не удалось прочитать сведения о вещи.")
+		return
+	_mode = SALVAGE if view.get("mode") == SALVAGE else SHARPEN
+	_item.scroll_vertical = 0
+	var message: String = _view.get("message", "")
+	var sharpened := not completed_summary.is_empty() and _mode == SHARPEN
+	_render("", message if sharpened else "")
+	_focus(_back)
+	if success and not message.is_empty():
+		_status(completed_summary if sharpened else message, Details.GAIN)
+		if not view.get("reduced_motion", false) and is_visible_in_tree():
+			_highlight()
+	elif not view.has("confirmed_token") and not message.is_empty():
+		_status(message, Details.MUTED)
+
+
+func show_error(text: String) -> void:
+	if not is_node_ready():
+		await ready
+	_reset()
+	var error := text if not text.is_empty() else "Не удалось выполнить действие."
+	_render(error)
+	_status(error, Details.WARNING)
+	_focus(_back)
+
+
+func _reset() -> void:
+	_delay.stop()
+	_stop_effect()
+	_state = State.BROWSE
+	_pending_token = ""
+
+
+func _select(mode: String) -> void:
+	if _state != State.BROWSE:
+		return
+	_mode = mode
+	_render()
+	_focus(_salvage if _mode == SALVAGE else _sharpen)
+
+
+func _render(error := "", result := "") -> void:
+	_offer = _view[_mode] if _view.get(_mode) is Dictionary else {}
+	if not _valid_offer():
+		_offer = {}
+	_reason = _unavailable_reason()
+	_details.show_item($Item/Scroll/Body, _view, _offer if _mode == SHARPEN else {}, result)
+	_details.show_forecast($Forecast/Scroll/Inset/Body, _offer, _mode == SALVAGE,
+			_reason, error, not result.is_empty())
+	_forecast.scroll_vertical = 0
+	_buttons()
+	if _reason.is_empty():
+		_status(_offer["summary"], Details.MUTED)
+	else:
+		_status(_reason, Details.WARNING)
+
+
+func _text_fields(data: Dictionary, keys: Array) -> bool:
+	for key in keys:
+		if not data.get(key, "") is String:
+			return false
+	return true
+
+
+func _valid_offer() -> bool:
+	var fields := ["token", "reason", "limit", "context", "note", "consequence", "summary", "confirm", "heading"]
+	if _offer.has("shortages"):
+		var flags: Variant = _offer.shortages
+		if not flags is Array or flags.size() != 2 or not flags[0] is bool or not flags[1] is bool:
+			return false
+	return (_text_fields(_offer, fields)
+		and _valid_rows(_offer.get("stats", []), 3)
+		and _valid_rows(_offer.get("resources", []), 4))
+
+
+func _valid_rows(rows: Variant, columns: int) -> bool:
+	if not rows is Array:
+		return false
+	for row in rows:
+		if not row is Array or row.size() != columns:
+			return false
+		for cell in row:
+			if not cell is String or cell.strip_edges().is_empty():
+				return false
+	return true
+
+
+func _unavailable_reason() -> String:
+	if _view.is_empty():
+		return "Выберите вещь в снаряжении."
+	if not _offer.get("allowed") is bool or not _offer["allowed"]:
+		return _offer["reason"] if _has_text(_offer, "reason") else "Действие недоступно."
+	for key in ["name", "details"]:
+		if not _has_text(_view, key):
+			return "Не хватает сведений о вещи."
+	for key in ["token", "summary", "confirm", "consequence"]:
+		if not _has_text(_offer, key):
+			return "Не хватает сведений для подтверждения."
+	var token: String = _offer["token"]
+	var other: Variant = _view.get(SHARPEN if _mode == SALVAGE else SALVAGE)
+	if _sent.has(token) or (other is Dictionary and other.get("token") == token):
+		return "Обновите данные перед подтверждением."
+	if _offer.get("resources", []).is_empty():
+		return "Нет сведений о ресурсах."
+	if _mode == SHARPEN and (_offer.get("stats", []).is_empty() or not _has_text(_offer, "limit")):
+		return "Нет прогноза заточки."
+	return ""
+
+
+func _has_text(data: Dictionary, key: String) -> bool:
+	return data.get(key) is String and not data[key].strip_edges().is_empty()
+
+
+func _buttons() -> void:
+	var browsing := _state == State.BROWSE
+	var reviewing := _state == State.REVIEW
+	var waiting := _state == State.WAITING
+	_sharpen.set_pressed_no_signal(_mode == SHARPEN)
+	_salvage.set_pressed_no_signal(_mode == SALVAGE)
+	for tab: Button in [_sharpen, _salvage]:
+		tab.disabled = not browsing
+		tab.add_theme_color_override(&"font_disabled_color",
+			Details.GOLD if tab.button_pressed else Color("#899a9e"))
+	_back.text = "Отмена" if reviewing else "Назад"
+	_back.disabled = _state == State.CLOSING
+	_review.disabled = not browsing or not _reason.is_empty()
+	_confirm.visible = _reason.is_empty() and (reviewing or waiting)
+	_confirm.disabled = not reviewing or not _reason.is_empty()
+	_confirm.text = "Ожидание…" if waiting else _offer.get("confirm", "")
+	_confirm.tooltip_text = _confirm.text
+	$Hint.text = "Tab  Фокус     ·     Enter  Выбрать     ·     Esc  " + _back.text
+
+
+func _open_review() -> void:
+	if _state != State.BROWSE or not _reason.is_empty():
+		return
+	_state = State.REVIEW
+	if _view.has("confirmed_token"):
+		_render()
+	else:
+		_buttons()
+	_status(_offer["summary"], Details.GOLD)
+	_focus(_back)
+
+
+func _submit() -> void:
+	if _state != State.REVIEW or not _unavailable_reason().is_empty():
+		return
+	_pending_token = _offer["token"]
+	_sent[_pending_token] = true
+	_state = State.WAITING
+	_buttons()
+	_delay.start()
+	_focus(_back)
+	confirm_requested.emit(_pending_token)
+
+
+func _show_wait() -> void:
+	if _state == State.WAITING:
+		_status("Сохраняем изменения…", Details.MUTED)
+
+
+func _go_back() -> void:
+	if _state == State.CLOSING:
+		return
+	if _state == State.REVIEW:
+		_state = State.BROWSE
+		_buttons()
+		_status(_offer["summary"], Details.MUTED)
+		_focus(_review)
+		return
+	_state = State.CLOSING
+	_delay.stop()
+	_stop_effect()
+	_buttons()
+	close_requested.emit()
+
+
+func _on_visibility_changed() -> void:
+	_stop_effect()
+	if is_visible_in_tree():
+		_focus(_back)
+	elif _state == State.REVIEW:
+		_state = State.BROWSE
+		_buttons()
+
+
+func _focus(button: Button) -> void:
+	if button.is_visible_in_tree() and not button.disabled:
+		button.grab_focus()
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != null and not is_ancestor_of(focus):
+		return
+	if event.is_pressed():
+		_stop_effect()
+	if not event is InputEventKey:
+		return
+	if event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN] and event.pressed:
+		var pane := _item if event.shift_pressed else _forecast
+		pane.scroll_vertical += 360 if event.keycode == KEY_PAGEDOWN else -360
+		get_viewport().set_input_as_handled()
+		return
+	if event.keycode not in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE, KEY_TAB, KEY_SPACE]:
+		return
+	get_viewport().set_input_as_handled()
+	if not event.pressed or event.echo or _state == State.CLOSING:
+		return
+	if event.keycode == KEY_ESCAPE:
+		_go_back()
+		return
+	var buttons: Array[Button] = [_back]
+	if _state == State.BROWSE:
+		buttons.append_array([_sharpen, _salvage])
+		if not _review.disabled:
+			buttons.append(_review)
+	elif _state == State.REVIEW:
+		buttons.append(_confirm)
+	if event.keycode == KEY_TAB:
+		var index := buttons.find(focus)
+		_focus(buttons[posmod(index + (-1 if event.shift_pressed else 1), buttons.size())])
+	elif focus is Button and focus in buttons and not focus.disabled:
+		focus.pressed.emit()
+
+
+func _status(value: String, tint: Color) -> void:
+	_stop_effect()
+	_message.text = value
+	_message.tooltip_text = value
+	_message.add_theme_color_override(&"font_color", tint)
+
+
+func _highlight() -> void:
+	_stroke.scale.x = 0.0
+	_stroke.modulate.a = 1.0
+	_stroke.show()
+	_effect = create_tween()
+	_effect.tween_property(_stroke, "scale:x", 1.0, 0.12)
+	_effect.tween_property(_stroke, "modulate:a", 0.0, 0.08)
+	_effect.tween_callback(_stroke.hide)
+
+
+func _stop_effect() -> void:
+	if _effect != null:
+		_effect.kill()
+		_effect = null
+	_stroke.hide()
+
+
+func _box(fill: Color, edge: Color, width := 1) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(width)
+	return style
+
+
+func _style_button(button: Button, primary: bool) -> void:
+	var dark := Color("#281d12")
+	button.add_theme_font_size_override(&"font_size", 20)
+	button.add_theme_stylebox_override(&"normal", _box(
+		Color("#dfb676") if primary else Color("#182b35"),
+		Color("#ffe1a6") if primary else Color("#617479")))
+	button.add_theme_stylebox_override(&"hover", _box(
+		Color("#f2ce90") if primary else Color("#29434e"), Details.GOLD))
+	button.add_theme_stylebox_override(&"pressed", _box(Color("#483421"), Details.GOLD, 2))
+	button.add_theme_stylebox_override(&"hover_pressed", _box(Color("#62452b"), Details.PAPER, 2))
+	button.add_theme_stylebox_override(&"disabled", _box(Color("#16242b"), Color("#35454c")))
+	var ring := _box(Color.TRANSPARENT, Color("#ffe4aa"), 3)
+	ring.draw_center = false
+	ring.set_expand_margin_all(4)
+	button.add_theme_stylebox_override(&"focus", ring)
+	button.add_theme_color_override(&"font_color", dark if primary else Details.PAPER)
+	button.add_theme_color_override(&"font_hover_color", dark if primary else Color.WHITE)
+	button.add_theme_color_override(&"font_pressed_color", Details.GOLD)
+	button.add_theme_color_override(&"font_hover_pressed_color", Details.PAPER)
+	button.add_theme_color_override(&"font_disabled_color", Color("#93a5a9"))

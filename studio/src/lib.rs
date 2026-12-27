@@ -1,0 +1,26 @@
+//! Проверяем правила будущих выпусков независимо от клиента и формата снимка.
+pub mod assignments;
+pub mod background;
+pub mod bestiary;
+pub mod branch;
+pub mod building;
+pub mod campaign;
+pub mod danger;
+pub mod drops;
+pub mod elapsed;
+pub mod forge;
+pub mod formation;
+pub mod growth;
+pub mod ids;
+pub mod inventory;
+pub mod journey;
+pub mod loadouts;
+pub mod party_encounter;
+pub mod party_state;
+pub mod repeat;
+pub mod roster;
+pub mod settlement;
+pub mod sorting;
+pub mod stats;
+pub mod tactics;
+pub mod treasury;

@@ -1,0 +1,386 @@
+//! Данные для Journal.present. Хранилище журнала принадлежит кампании.
+//! Только observe добавляет факты, чтение не изменяет историю.
+use guild_core::{expedition::ENCOUNTERS, route};
+use guild_systems::{
+    bestiary::{Bestiary, Catalog, Code, Confirmed, Entry, Evidence, Observation, Snapshot},
+    campaign::{FOUNDER, State},
+    inventory::{ItemDef, Source},
+};
+use serde_json::{Value, json};
+use std::sync::LazyLock;
+
+const ENEMY: Code = Code::MIN;
+const WEAPON: Code = Code::new(2).unwrap();
+const LOCATION: Code = Code::MIN;
+const PAIR: Observation = Observation::Note(Code::MIN);
+const SINGLE: Observation = Observation::Note(Code::new(2).unwrap());
+const AWARD: Code = Code::MIN;
+const ENEMY_TITLE: &str = "Паук";
+const WEAPON_TITLE: &str = "Клинок";
+
+// Названия целей и места соответствуют battle.gd в R01. Подтверждения и
+// сведения о кампании никогда не входят в общий каталог.
+static CATALOG: LazyLock<Catalog<'static>> = LazyLock::new(|| {
+    Catalog::from([
+        (
+            ENEMY,
+            Entry {
+                title: ENEMY_TITLE,
+                body: Some((LOCATION, "Место встречи — Каменные своды")),
+                observations: [
+                    (PAIR, "Сразу два паука в одном зале — на паузе проще выбрать, кого бить первым."),
+                    (SINGLE, "Когда в зале один паук, цель можно не выбирать — герой ударит сам."),
+                ]
+                .into(),
+                sources: Default::default(),
+                record_id: None,
+            },
+        ),
+        (
+            WEAPON,
+            Entry {
+                title: WEAPON_TITLE,
+                body: None,
+                observations: Default::default(),
+                sources: [(AWARD, "Клинок дали за вылазку в Каменные своды. Если выбираете, с чем идти снова, сравните урон клинков.")].into(),
+                record_id: None,
+            },
+        ),
+    ])
+});
+
+/// Одноразовая выдача по сохранившимся фактам, без реконструкции прежних попыток.
+pub fn view(s: &State) -> Value {
+    let mut book = restore(s, s.journal.clone());
+    observe(s, &mut book);
+    view_from(s, &book)
+}
+
+/// Для длительной игры владелец передаёт ранее сохранённый book.snapshot().
+pub fn restore(s: &State, saved: Option<Snapshot>) -> Bestiary {
+    Bestiary::restore(s.campaign, saved, &CATALOG)
+}
+
+/// Вызывать после подтверждения результата. Возвращает признак изменения журнала.
+pub fn observe(s: &State, book: &mut Bestiary) -> bool {
+    if s.inventory.equipped(FOUNDER).is_none() {
+        return false;
+    }
+
+    // В active текущий бой ещё не подтверждён. В last учтён и последний
+    // бой, в том числе при поражении. Маршрут R01 линейный.
+    let previous = s
+        .active
+        .filter(|point| {
+            point.attempt > 0
+                && (2..=ENCOUNTERS).contains(&point.encounter)
+                && point.completed_steps >= u64::from(point.encounter - 1)
+        })
+        .map_or(0, |point| point.encounter - 1);
+    let last = s.last.filter(|end| {
+        end.attempt > 0
+            && (1..=ENCOUNTERS).contains(&end.encounter)
+            && end.steps >= u64::from(end.encounter)
+    });
+    let completed = previous.max(last.map_or(0, |end| end.encounter));
+    let mut changed = false;
+    if completed > 0 {
+        let observations = (1..=completed)
+            .filter_map(route::encounter)
+            .filter_map(|setup| match setup.enemies.len() {
+                2 => Some(PAIR),
+                1 => Some(SINGLE),
+                _ => None,
+            })
+            .collect();
+        changed = book.observe(
+            Confirmed {
+                campaign: s.campaign,
+                entry: ENEMY,
+                evidence: Evidence {
+                    body: Some(LOCATION),
+                    observations,
+                    ..Evidence::default()
+                },
+            },
+            &CATALOG,
+        );
+    }
+
+    // Снимок выдачи сохраняется и после разбора. Содержимое склада,
+    // текущее оружие и суммарные победы не доказывают источник.
+    if let Some(end) = last
+        && end.encounter == ENCOUNTERS
+        && let Some(item) = end.reward
+        && item.source == Source::Route
+        && matches!(item.spec.def, ItemDef::LegacyBlade | ItemDef::Blade)
+    {
+        changed |= book.observe(
+            Confirmed {
+                campaign: s.campaign,
+                entry: WEAPON,
+                evidence: Evidence {
+                    sources: [AWARD].into(),
+                    ..Evidence::default()
+                },
+            },
+            &CATALOG,
+        );
+    }
+    changed
+}
+
+/// Показывает только подтверждения переданного журнала, без добавления фактов из State.
+pub fn view_from(s: &State, book: &Bestiary) -> Value {
+    if s.inventory.equipped(FOUNDER).is_none() {
+        return Value::Array(Vec::new());
+    }
+    Value::Array(
+        book.rows(s.campaign, &CATALOG)
+            .into_iter()
+            .filter_map(|row| {
+                // Row не содержит кода. Ключи интерфейса не зависят от позиции в списке.
+                let id = match row.title {
+                    ENEMY_TITLE => "encounter",
+                    WEAPON_TITLE => "weapon",
+                    _ => return None,
+                };
+                Some(json!({
+                    "id": id,
+                    "title": row.title,
+                    "body": row.body.unwrap_or_default(),
+                    "observations": row.observations,
+                    "sources": row.sources,
+                    "portrait": null,
+                }))
+            })
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guild_systems::{
+        campaign::{Checkpoint, Outcome},
+        ids::HeroId,
+        inventory::Inventory,
+    };
+    use std::num::NonZeroU128;
+
+    fn start() -> State {
+        State {
+            campaign: NonZeroU128::MIN,
+            story: "А".into(),
+            guild: "Б".into(),
+            founder: "В".into(),
+            revision: 1,
+            treasury: Default::default(),
+            progress: Default::default(),
+            inventory: Inventory::new(FOUNDER),
+            active: None,
+            last: None,
+            journal: None,
+        }
+    }
+
+    fn finished() -> State {
+        let mut s = start();
+        s.inventory = Inventory::migrate_with_reward(FOUNDER, (1, 3), [(2, 5)], 2).unwrap();
+        s.treasury = s.treasury.after_victory(5).unwrap();
+        s.progress.gain_experience(25).unwrap();
+        s.last = Some(Outcome {
+            attempt: 1,
+            encounter: ENCOUNTERS,
+            steps: 120,
+            reward: Some(s.inventory.storage()[0].issued()),
+            salvaged: false,
+        });
+        s
+    }
+
+    #[test]
+    fn имущество_и_прогресс_не_должны_заменять_подтверждение() {
+        let mut s = finished();
+        s.last = None;
+        assert_eq!(view(&s), json!([]));
+    }
+
+    #[test]
+    fn старт_не_должен_открывать_встречу() {
+        let mut s = start();
+        s.active = Some(Checkpoint {
+            attempt: 1,
+            encounter: 1,
+            completed_steps: 0,
+        });
+        assert_eq!(view(&s), json!([]));
+    }
+
+    #[test]
+    fn точка_продолжения_должна_открывать_только_завершённые_встречи() {
+        let mut s = start();
+        s.active = Some(Checkpoint {
+            attempt: 1,
+            encounter: 3,
+            completed_steps: 80,
+        });
+        assert_eq!(
+            view(&s),
+            json!([{
+                "id": "encounter", "title": "Паук", "body": "Место встречи — Каменные своды",
+                "observations": ["Сразу два паука в одном зале — на паузе проще выбрать, кого бить первым."],
+                "sources": [], "portrait": null
+            }])
+        );
+    }
+
+    #[test]
+    fn закрытая_попытка_без_выдачи_должна_подтвердить_саму_встречу() {
+        let mut s = start();
+        s.last = Some(Outcome {
+            attempt: 1,
+            encounter: 1,
+            steps: 50,
+            reward: None,
+            salvaged: false,
+        });
+        let mut book = restore(&s, None);
+        observe(&s, &mut book);
+        assert_eq!(
+            book.snapshot().rows,
+            [Confirmed {
+                campaign: s.campaign,
+                entry: ENEMY,
+                evidence: Evidence {
+                    body: Some(LOCATION),
+                    observations: [PAIR].into(),
+                    ..Evidence::default()
+                },
+            }]
+        );
+    }
+
+    #[test]
+    fn результат_должен_дать_готовые_словари_журнала() {
+        assert_eq!(
+            view(&finished()),
+            json!([
+                {
+                    "id": "encounter", "title": "Паук", "body": "Место встречи — Каменные своды",
+                    "observations": [
+                        "Сразу два паука в одном зале — на паузе проще выбрать, кого бить первым.",
+                        "Когда в зале один паук, цель можно не выбирать — герой ударит сам."
+                    ],
+                    "sources": [], "portrait": null
+                },
+                {
+                    "id": "weapon", "title": "Клинок", "body": "",
+                    "observations": [], "sources": ["Клинок дали за вылазку в Каменные своды. Если выбираете, с чем идти снова, сравните урон клинков."],
+                    "portrait": null
+                }
+            ])
+        );
+    }
+
+    #[test]
+    fn другой_основатель_с_тем_же_именем_не_должен_видеть_журнал() {
+        let mut s = finished();
+        let mut book = restore(&s, None);
+        assert!(observe(&s, &mut book));
+        s.campaign = NonZeroU128::MAX;
+        assert_eq!(view_from(&s, &book), json!([]));
+    }
+
+    #[test]
+    fn чужая_кампания_не_должна_заполнять_журнал() {
+        let mut s = finished();
+        let mut book = restore(&s, None);
+        s.campaign = NonZeroU128::MAX;
+        assert!(!observe(&s, &mut book));
+        assert!(book.snapshot().rows.is_empty());
+    }
+
+    #[test]
+    fn другой_герой_не_должен_подменять_основателя() {
+        let mut s = finished();
+        s.inventory = Inventory::new(HeroId::new(2).unwrap());
+        assert_eq!(view(&s), json!([]));
+    }
+
+    #[test]
+    fn неизвестные_коды_не_должны_открывать_даже_заголовок() {
+        let s = finished();
+        let saved = Snapshot {
+            campaign: s.campaign,
+            rows: vec![Confirmed {
+                campaign: s.campaign,
+                entry: ENEMY,
+                evidence: Evidence {
+                    body: Some(Code::MAX),
+                    observations: [Observation::Move(Code::MIN)].into(),
+                    sources: [AWARD].into(),
+                    record: None,
+                },
+            }],
+        };
+        assert_eq!(view_from(&s, &restore(&s, Some(saved))), json!([]));
+    }
+
+    #[test]
+    fn отдельное_наблюдение_не_должно_раскрывать_остальные_поля() {
+        let s = finished();
+        let saved = Snapshot {
+            campaign: s.campaign,
+            rows: vec![Confirmed {
+                campaign: s.campaign,
+                entry: ENEMY,
+                evidence: Evidence {
+                    observations: [PAIR, Observation::Note(Code::MAX)].into(),
+                    ..Evidence::default()
+                },
+            }],
+        };
+        assert_eq!(
+            view_from(&s, &restore(&s, Some(saved))),
+            json!([{
+                "id": "encounter", "title": "Паук", "body": "",
+                "observations": ["Сразу два паука в одном зале — на паузе проще выбрать, кого бить первым."],
+                "sources": [], "portrait": null
+            }])
+        );
+    }
+
+    #[test]
+    fn повтор_после_переноса_не_должен_удваивать_наблюдения() {
+        let mut s = finished();
+        s.active = Some(Checkpoint {
+            attempt: 2,
+            encounter: 2,
+            completed_steps: 40,
+        });
+        let mut book = restore(&s, None);
+        assert!(observe(&s, &mut book));
+        let saved = book.snapshot();
+        let mut loaded = restore(&s, Some(saved.clone()));
+        assert!(!observe(&s, &mut loaded));
+        assert_eq!(loaded.snapshot(), saved);
+    }
+
+    #[test]
+    fn журнал_должен_сохранить_подтверждения_после_смены_итога() {
+        let mut s = finished();
+        let mut book = restore(&s, None);
+        observe(&s, &mut book);
+        let expected = view(&s);
+        s.last = Some(Outcome {
+            attempt: 2,
+            encounter: 1,
+            steps: 40,
+            reward: None,
+            salvaged: false,
+        });
+        observe(&s, &mut book);
+        assert_eq!(view_from(&s, &book), expected);
+    }
+}

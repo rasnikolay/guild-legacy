@@ -1,0 +1,287 @@
+//! Выбор локальной копии отделён от её записи. Предпросмотр запоминает
+//! проверенные данные, а не адрес файла, который мог измениться на диске.
+use super::{
+    DEMO, GENERATION, Legacy, Ordering, Page, Path, Request, STALE, Session, State, Store, Value,
+    json, wire,
+};
+use crate::{library::Library, transfer};
+use std::num::NonZeroU128;
+use std::sync::atomic::AtomicU64;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const DEMO_ID: &str = "demo";
+const NEED_CHOICE: &str =
+    "Не удалось открыть выбранную кампанию. Выберите другую или проверьте резерв.";
+const CHANGED: &str = "Запись изменилась. Откройте список заново.";
+const NO_BACKUP: &str = "Для этой кампании пока нет резерва.";
+
+struct Entry {
+    id: String,
+    version: Option<[u8; 32]>,
+}
+
+pub(super) struct Profiles {
+    library: Library,
+    selected: String,
+    entries: Vec<Entry>,
+    rows: Vec<Value>,
+    preview: Option<(String, State)>,
+    pub(super) unavailable: bool,
+}
+
+impl Profiles {
+    pub(super) fn open(root: &Path) -> Result<(Self, Store, State), String> {
+        let library = Library::open(root)?;
+        let requested = library.selected();
+        let selected = requested.as_deref().unwrap_or(DEMO_ID).to_owned();
+        let store = library.slot(&selected)?;
+        let mut loaded = store.read();
+        if requested.is_ok() && selected == DEMO_ID && matches!(loaded, Ok(None)) {
+            let initial = demo()?;
+            // Два одновременных запуска могут оба увидеть пустой каталог.
+            loaded = match store.initialize(&initial) {
+                Ok(()) => Ok(Some(initial)),
+                Err(_) => store.read(),
+            };
+        }
+        let (state, unavailable) = match (requested, loaded) {
+            (Ok(_), Ok(Some(s))) => (s, false),
+            // Временный объект не записывается и никогда не открывается в игре.
+            // Единственный доступный экран до успешного выбора — каталог.
+            _ => (demo()?, true),
+        };
+        Ok((
+            Self {
+                library,
+                selected,
+                entries: Vec::new(),
+                rows: Vec::new(),
+                preview: None,
+                unavailable,
+            },
+            store,
+            state,
+        ))
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.entries.clear();
+        self.rows.clear();
+        self.preview = None;
+    }
+}
+
+fn demo() -> Result<State, String> {
+    let source = Legacy::decode(DEMO).map_err(|_| "Не прочитан пример переноса")?;
+    wire::migrate(&source)
+}
+
+fn new_id() -> Result<NonZeroU128, String> {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let time = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "Проверьте системное время.")?;
+    let now = u64::try_from(time.as_nanos()).map_err(|_| "Проверьте дату.")?;
+    let prior = LAST
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            n.checked_add(1).map(|next| next.max(now))
+        })
+        .map_err(|_| "Не удалось создать номер кампании.")?;
+    let stamp = (prior + 1).max(now);
+    NonZeroU128::new((u128::from(stamp) << 32) | u128::from(std::process::id()))
+        .ok_or_else(|| "Не удалось создать кампанию.".into())
+}
+
+fn detail(s: &State) -> String {
+    let status = s.active.map_or_else(
+        || "Дома".to_owned(),
+        |p| format!("Зал {} из 3", p.encounter),
+    );
+    format!(
+        "{} · Уровень {}\n{} · Побед {}\nЗапись №{}",
+        s.founder,
+        s.progress.level(),
+        status,
+        s.treasury.wins(),
+        s.revision
+    )
+}
+
+impl Session {
+    pub(super) fn catalogue(&mut self, message: &str) -> Result<Value, String> {
+        let ids = self.profiles.library.list()?;
+        self.open_page(Page::Saves)?;
+        let list = &mut self.profiles;
+        for id in ids {
+            let checked = list
+                .library
+                .slot(&id)
+                .and_then(|store| store.read_versioned());
+            let (label, detail, version) = match checked {
+                Ok(Some((state, version))) => (state.guild.clone(), detail(&state), Some(version)),
+                _ => (
+                    "Кампания недоступна".into(),
+                    "Проверьте резерв или откройте список повторно.".into(),
+                    None,
+                ),
+            };
+            let number = id.strip_prefix("slot-").map_or_else(
+                || "Начальная кампания".to_owned(),
+                |n| format!("Кампания №{n}"),
+            );
+            let entry = json!({
+                "key":format!("{}:{}",self.prefix,list.entries.len()),
+                "number":number,"label":label,"detail":detail,
+                "current":!list.unavailable && list.selected==id,"valid":version.is_some()
+            });
+            list.rows.push(entry);
+            list.entries.push(Entry { id, version });
+        }
+        Ok(self.saves_reply(message, json!({})))
+    }
+
+    fn saves_reply(&self, message: &str, preview: Value) -> Value {
+        self.reply(
+            "saves",
+            json!({"rows":self.profiles.rows,"preview":preview,"message":message}),
+        )
+    }
+
+    fn entry(&self, key: &str) -> Result<&Entry, String> {
+        let suffix = self.suffix(key)?;
+        let index = suffix.parse::<usize>().map_err(|_| STALE)?;
+        if index.to_string() != suffix {
+            return Err(STALE.into());
+        }
+        self.profiles.entries.get(index).ok_or_else(|| STALE.into())
+    }
+
+    fn checked_entry(&self, key: &str) -> Result<(String, State), String> {
+        let entry = self.entry(key)?;
+        let expected = entry
+            .version
+            .ok_or("Запись недоступна. Проверьте резерв.")?;
+        let store = self.profiles.library.slot(&entry.id)?;
+        let (state, version) = store.read_versioned()?.ok_or(CHANGED)?;
+        if version != expected {
+            return Err(CHANGED.into());
+        }
+        Ok((entry.id.clone(), state))
+    }
+
+    fn select_copy(&mut self, id: String, state: State) -> Result<Value, String> {
+        let store = self.profiles.library.slot(&id)?;
+        self.profiles.library.select(&id)?;
+        self.profiles.selected = id;
+        self.profiles.unavailable = false;
+        self.store = store;
+        self.state = state;
+        self.open_page(Page::Home)?;
+        Ok(self.reply("home", Value::Null))
+    }
+
+    fn insert_copy(&mut self, state: State) -> Result<Value, String> {
+        let id = match self.profiles.library.insert(&state) {
+            Ok(id) => id,
+            Err(error) => {
+                return self.catalogue(&format!(
+                    "Запись не подтверждена. Проверьте список. {error}"
+                ));
+            }
+        };
+        match self.select_copy(id, state) {
+            Ok(reply) => Ok(reply),
+            Err(_) => self.catalogue(
+                "Копия сохранена. Автоматический выбор не удался. Откройте её из списка.",
+            ),
+        }
+    }
+
+    fn preview_copy(&mut self, state: State, note: &str) -> Result<Value, String> {
+        let generation = GENERATION
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+            .map_err(|_| "Перезапустите студию.")?;
+        let key = format!("{}:copy:{generation}", self.prefix);
+        let preview = json!({"key":key, "label":state.guild,"detail":detail(&state),"note":note});
+        self.profiles.preview = Some((key, state));
+        Ok(self.saves_reply("", preview))
+    }
+
+    pub(super) fn profile_request(&mut self, request: Request) -> Result<Value, String> {
+        use Request::*;
+        if matches!(request, Home | Saves) {
+            return self.catalogue(if self.profiles.unavailable {
+                NEED_CHOICE
+            } else {
+                ""
+            });
+        }
+        if self.page != Page::Saves {
+            return Err(STALE.into());
+        }
+        if self.profiles.preview.is_some() {
+            return match request {
+                CancelCopy => {
+                    self.profiles.preview = None;
+                    Ok(self.saves_reply("Создание копии отменено.", json!({})))
+                }
+                ConfirmCopy { key }
+                    if self
+                        .profiles
+                        .preview
+                        .as_ref()
+                        .is_some_and(|(k, _)| *k == key) =>
+                {
+                    let (_, state) = self.profiles.preview.take().ok_or(STALE)?;
+                    self.insert_copy(state)
+                }
+                _ => Err(STALE.into()),
+            };
+        }
+        match request {
+            Create { guild, founder } => {
+                let state =
+                    State::new(new_id()?, "r02", &guild, &founder).map_err(super::explain)?;
+                self.insert_copy(state)
+            }
+            Open { key } => {
+                let (id, state) = self.checked_entry(&key)?;
+                self.select_copy(id, state)
+            }
+            Backup { key } => {
+                let entry = self.entry(&key)?;
+                let store = self.profiles.library.slot(&entry.id)?;
+                let current = store
+                    .read_versioned()
+                    .ok()
+                    .flatten()
+                    .map(|(_, version)| version);
+                if current != entry.version {
+                    return Err(CHANGED.into());
+                }
+                let previous = store.backup()?.ok_or(NO_BACKUP)?;
+                self.preview_copy(
+                    previous,
+                    "Резервная запись. Текущая кампания останется на месте.",
+                )
+            }
+            Preview { path } => {
+                let (state, version) = transfer::preview(Path::new(&path))?;
+                let note = if version < 4 {
+                    format!(
+                        "Сохранение R01 · Формат {version}. Копия будет обновлена для этой версии."
+                    )
+                } else {
+                    "Копия из тестовой версии R02.".into()
+                };
+                self.preview_copy(state, &note)
+            }
+            Export { key, path } => {
+                let (_, state) = self.checked_entry(&key)?;
+                transfer::export_new(Path::new(&path), &state)?;
+                Ok(self.saves_reply("Кампания сохранена в новом файле .glstudio.", json!({})))
+            }
+            _ => Err(STALE.into()),
+        }
+    }
+}

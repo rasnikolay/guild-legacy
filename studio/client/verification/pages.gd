@@ -1,0 +1,306 @@
+extends SceneTree
+
+const Gear := preload("res://r02/gear/gear.tscn")
+const Forge := preload("res://r02/forge/forge.tscn")
+const Progress := preload("res://r02/progress/progress.tscn")
+
+var _viewport := SubViewport.new()
+var _page
+var _requests: Array[String] = []
+var _closes := 0
+var _failed := false
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	create_timer(12.0).timeout.connect(_timeout)
+	_viewport.size = Vector2i(1280, 720)
+	_viewport.handle_input_locally = true
+	root.add_child(_viewport)
+	_viewport.notify_mouse_entered()
+	for check in [_gear, _forge, _progress]:
+		_requests.clear()
+		_closes = 0
+		var completed: Variant = await check.call()
+		_expect(completed == true, "Проверка должна завершиться полностью")
+		_page.free()
+	if not _failed:
+		print("GL_STUDIO_PAGES_OK")
+	quit(1 if _failed else 0)
+
+
+func _open(scene: PackedScene) -> void:
+	_page = scene.instantiate()
+	_page.close_requested.connect(func(): _closes += 1)
+	_viewport.add_child(_page)
+
+
+func _gear() -> bool:
+	_open(Gear)
+	_page.equip_requested.connect(func(key: String): _requests.append("equip/" + key))
+	_page.forge_requested.connect(func(key: String): _requests.append("forge/" + key))
+	_page.pin_requested.connect(func(key: String, pinned: bool):
+		_requests.append(("pin/" if pinned else "unpin/") + key))
+	var a := _item("А", "k7", false)
+	var b := _item("Б", "k8", true)
+	_page.present(_slots(_item("В", "k9", false), [a, b]))
+	await _settle()
+	var equip := _action("Надеть")
+	var notice: Label = _page.get_node("Board/Notice/Text")
+	_click(equip)
+	_expect(equip.disabled and notice.text == "Запрет А" and _requests.is_empty(),
+			"Запрет на первой строке должен исключить замену при непустом ключе")
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	_expect(equip.has_focus() and not equip.disabled and _requests.is_empty(),
+			"Первый Enter на второй строке должен только выбрать действие")
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	_click(equip)
+	_expect(equip.disabled and _requests == ["equip/k8"],
+			"До ответа должна уйти ровно одна замена второй вещи")
+	_page.show_error("Отказ А")
+	_expect(notice.text == "Отказ А" and equip.has_focus() and not equip.disabled,
+			"Отказ должен вернуть фокус на замену и показать причину")
+
+	# Тот же экземпляр перемещён в начало списка, обновлены все ключи.
+	_page.present(_slots(_item("В", "k3", false), [_item("Б", "k2", true), _item("А", "k1", false)]))
+	await _settle()
+	_key(KEY_ENTER)
+	_expect(_requests == ["equip/k8", "equip/k2"],
+			"Повтор после перестановки должен использовать новый ключ выбранной вещи")
+	_page.present(_slots(_item("Б", "k4", false), [_item("А", "k5", false), _item("В", "k6", true)]))
+	await _settle()
+	_expect(_focused_item("Б") and equip.disabled, "После замены фокус должен перейти на надетое")
+	_key(KEY_RIGHT)
+	_expect(_focused_item("В"), "Вправо после замены должно выбрать прежнюю вещь")
+	_click(_action("В кузницу"))
+	_expect(_requests == ["equip/k8", "equip/k2", "forge/k6"],
+			"Вход в кузницу должен передать ключ прежней вещи")
+	_page.hide()
+	_key(KEY_ESCAPE)
+	_page.show()
+	_page.present(_slots({}, [_item("В", "k0", true)]))
+	await _settle()
+	_expect(_action("В кузницу").has_focus() and _closes == 0,
+			"Возврат должен восстановить фокус на кнопке входа")
+	_click(_action("Закрепить"))
+	_pending_exit(["equip/k8", "equip/k2", "forge/k6", "pin/k0"])
+
+	_page.present(_slots({}, [_item("Г", "", true)]))
+	_click(equip)
+	_expect(equip.disabled and _action("Закрепить").disabled and _action("В кузницу").disabled
+			and _requests.size() == 4, "Пустой ключ должен отключить даже разрешённые действия")
+	_page.present(_slots({}, []))
+	await _settle()
+	_expect(equip.disabled and _action("Закрепить").disabled and _action("В кузницу").disabled
+			and notice.text.is_empty(), "Пустое место не должно сохранять команды и текст вещи")
+	return true
+
+
+func _item(id: String, key: String, allowed: bool) -> Dictionary:
+	return {
+		"id": id, "key": key, "name": "Вещь " + id, "rank": "+0", "quality": "А",
+		"color": "#9ce3b9", "source": "Проба", "stat": "10", "detail": "", "effect": "",
+		"condition": "", "note": "" if allowed else "Запрет " + id, "metric": "", "comparison": [],
+		"can_equip": allowed, "can_pin": true, "can_forge": true, "pinned": false,
+	}
+
+
+func _slots(worn: Dictionary, items: Array) -> Dictionary:
+	var slots := [{"worn": worn, "items": items}]
+	for i in 3:
+		slots.append({"worn": {}, "items": []})
+	return {"slots": slots, "reduced_motion": true}
+
+
+func _focused_item(id: String) -> bool:
+	var focus := _viewport.gui_get_focus_owner()
+	return focus is Button and focus.tooltip_text.begins_with("Вещь " + id)
+
+
+func _action(title: String) -> Button:
+	# Кнопки на доске создаются динамически, без имён узлов.
+	for child in _page.get_node("Board").get_children():
+		if child is Button and child.text == title:
+			return child
+	_expect(false, "На доске должна быть кнопка «%s»" % title)
+	return null
+
+
+func _forge() -> bool:
+	_open(Forge)
+	_page.confirm_requested.connect(func(token: String): _requests.append(token))
+	var review: Button = _page.get_node("Review")
+	var confirm: Button = _page.get_node("Confirm")
+	var back: Button = _page.get_node("Back")
+	var message: Label = _page.get_node("Message")
+	var view := {
+		"name": "Вещь А", "quality": "А", "details": "Проба", "property": "",
+		"sharpen": _offer("t7"), "salvage": _offer("t8"),
+	}
+	view.sharpen.allowed = false
+	view.sharpen.reason = "Запрет Б"
+	_page.present(view)
+	await _settle()
+	_expect(review.disabled and back.has_focus() and message.text == "Запрет Б",
+			"Готовый запрет должен блокировать даже заполненное предложение")
+	_click(review)
+	_expect(not confirm.visible and _requests.is_empty(), "Запрет не должен открывать подтверждение")
+	_click(_page.get_node("Sharpen"))
+	_key(KEY_TAB)
+	_key(KEY_ENTER)
+	_expect(_page.get_node("Salvage").button_pressed and not review.disabled,
+			"Tab и Enter должны открыть разрешённый режим")
+	_key(KEY_TAB)
+	_key(KEY_ENTER)
+	_expect(back.has_focus() and confirm.visible and not confirm.disabled and _requests.is_empty(),
+			"Перед отправкой должен открыться отдельный шаг с фокусом на отмене")
+	_key(KEY_ESCAPE)
+	_expect(review.has_focus() and not confirm.visible and _closes == 0 and _requests.is_empty(),
+			"Esc при просмотре итога должен отменить только подтверждение")
+	_key(KEY_ENTER)
+	_key(KEY_TAB)
+	_key(KEY_ENTER)
+	_click(confirm)
+	_expect(confirm.disabled and _requests == ["t8"], "Подтверждение должно отправить второй ключ один раз")
+	_page.show_error("Отказ Б")
+	_click(review)
+	_expect(message.text == "Отказ Б" and review.disabled and not confirm.visible,
+			"После отказа использованный ключ не должен допускать повтор")
+	view.sharpen = _offer("t9")
+	view.salvage = {"allowed": false, "reason": "Недоступно"}
+	_page.present(view)
+	await _settle()
+	_click(review)
+	_click(confirm)
+	_pending_exit(["t8", "t9"])
+	return true
+
+
+func _offer(token: String) -> Dictionary:
+	return {
+		"allowed": true, "token": token, "summary": "Итог для А", "confirm": "Применить",
+		"consequence": "Изменение А", "resources": [["Ресурс", "2", "1", "1"]],
+		"limit": "Предел 3", "context": "Проба", "stats": [["Ступень", "1", "2"]],
+	}
+
+
+func _progress() -> bool:
+	_open(Progress)
+	_page.choose_requested.connect(func(key: String): _requests.append(key))
+	var first: Button = _page.get_node("%Option0")
+	var second: Button = _page.get_node("%Option1")
+	var apply: Button = _page.get_node("%Apply")
+	var next: Label = _page.get_node("%Next")
+	var view := {
+		"hero_name": "А", "guild_name": "Б", "hero_level": 2, "guild_level": 3,
+		"experience": "17", "fame": "41", "hint": "Проба", "unlocks": ["А", "", "Б"],
+		"current": "", "options": [
+			{"key": "p7", "effect": "Первый", "enabled": true},
+			{"key": "p8", "effect": "Второй", "enabled": true},
+		],
+	}
+	_page.present(view)
+	await _settle()
+	_expect(first.has_focus() and apply.disabled and _page.get_node("%Unlocks").text == "А\nБ",
+			"До выбора должны быть видны только непустые строки и недоступно подтверждение")
+	_key(KEY_RIGHT)
+	_expect(second.has_focus(), "Стрелка должна перевести фокус на второй вариант")
+	_key(KEY_ENTER)
+	_expect(second.button_pressed and next.text == "Второй" and apply.has_focus() and _requests.is_empty(),
+			"Enter должен показать сравнение и перевести фокус на подтверждение")
+	# Не дожидаемся конца анимации сравнения.
+	_key(KEY_ENTER)
+	_key(KEY_ENTER)
+	_click(apply)
+	_expect(_requests == ["p8"] and apply.disabled and _closes == 0,
+			"Быстрый повтор не должен дублировать выбор или закрывать окно")
+	_page.show_error("Отказ В")
+	_expect(_page.get_node("%Message").text == "Отказ В" and next.text == "Второй"
+			and second.button_pressed and apply.has_focus(), "Отказ должен сохранить сравнение для повтора")
+	_key(KEY_ENTER)
+	_expect(_requests == ["p8", "p8"], "После отказа повтор должен отправить тот же выбор")
+
+	view.current = "Второй"
+	view.options[1].enabled = false
+	view.options[1].active = true
+	view.options[0].enabled = false
+	_page.present(view)
+	await _settle()
+	_click(first)
+	_expect(first.disabled and second.disabled and apply.disabled and not second.button_pressed
+			and _page.get_node("%Current").text == "Второй" and _requests == ["p8", "p8"],
+			"При запрете снимок должен сбросить сравнение и исключить новую команду")
+	view.options[0] = {"key": "p9", "effect": "Первый", "enabled": true}
+	_page.present(view)
+	_click(first)
+	_click(apply)
+	_pending_exit(["p8", "p8", "p9"])
+
+	view.options = []
+	view.current = ""
+	view.hint = ""
+	view.unlocks = ["", " "]
+	_page.present(view)
+	await _settle()
+	_expect(_page.get_node("%Inactive").visible and _page.get_node("%Back").has_focus()
+			and not apply.visible and _page.get_node("%Unlocks").text.is_empty(),
+			"Без вариантов должен остаться выход без старых строк")
+	_key(KEY_ENTER)
+	_expect(_closes == 2 and _requests == ["p8", "p8", "p9"],
+			"После повторного открытия Enter должен закрыть пустое окно без команды")
+	return true
+
+
+func _pending_exit(expected: Array) -> void:
+	_expect(_requests == expected and _closes == 0, "До Esc должна уйти только ожидаемая команда")
+	_key(KEY_ESCAPE)
+	_expect(_closes == 1, "Первый Esc должен сразу запросить выход во время ожидания")
+	_key(KEY_ESCAPE)
+	_expect(_closes == 1 and _requests == expected,
+			"Быстрый Esc при ожидании должен вызвать один выход без повтора команды")
+
+
+func _key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.pressed = down
+		_viewport.push_input(event, true)
+
+
+func _click(button: Button) -> void:
+	_expect(button.is_visible_in_tree(), "Кнопка для щелчка должна быть видна")
+	var point := button.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	_viewport.push_input(motion, true)
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = point
+		event.global_position = point
+		event.pressed = down
+		_viewport.push_input(event, true)
+
+
+func _settle() -> void:
+	await process_frame
+	await process_frame
+
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		_failed = true
+		push_error("%s · %s" % [_page.name, message])
+
+
+func _timeout() -> void:
+	_failed = true
+	push_error("Проверка экранов не завершилась за 12 секунд")
+	quit(1)

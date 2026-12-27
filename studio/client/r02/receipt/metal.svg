@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="ore" x2=".3" y2="1">
+      <stop stop-color="#f8ffff"/><stop offset=".54" stop-color="#adbfd0"/><stop offset="1" stop-color="#69859a"/>
+    </linearGradient>
+  </defs>
+  <path fill="#142331" stroke="#7993a1" d="M1 21L4 13 19 6 28 9 31 18 13 27Z"/>
+  <path fill="url(#ore)" d="M4 13L19 6 28 9 12 17Z"/>
+  <path fill="#476173" d="M12 17L28 9 31 18 13 27Z"/>
+  <path fill="#809aac" d="M4 13L12 17 13 27 1 21Z"/>
+  <path fill="#e1f1f8" d="M4 13L12 16 28 9 13 18 13 23 11 18ZM19 6L14 10 5 13Z"/>
+  <path fill="#324856" d="M19 18L24 15 26 17 21 21Z"/>
+  <path fill="#c6d6de" d="M20 19L25 16 22 19ZM2 21L12 26 5 24Z"/>
+</svg>

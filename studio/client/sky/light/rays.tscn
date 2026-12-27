@@ -1,0 +1,16 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://sky/light/rays.gd" id="1_driver"]
+[ext_resource type="Shader" path="res://sky/light/rays.gdshader" id="2_light"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_light"]
+resource_local_to_scene = true
+shader = ExtResource("2_light")
+
+[node name="Rays" type="Node2D"]
+script = ExtResource("1_driver")
+
+[node name="Light" type="Polygon2D" parent="."]
+visible = false
+material = SubResource("ShaderMaterial_light")
+polygon = PackedVector2Array(122, 0, 570, 0, 1226, 640, 490, 640)

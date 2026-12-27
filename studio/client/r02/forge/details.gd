@@ -1,0 +1,161 @@
+extends RefCounted
+
+const PAPER := Color("#f5ead6")
+const MUTED := Color("#bdcfd1")
+const GOLD := Color("#f1c987")
+const GAIN := Color("#98e2bf")
+const WARNING := Color("#ffb092")
+const BAND := Color("#21353f")
+const RULE := Color("#384e56")
+
+var _heading: Font
+
+
+func _init(heading: Font) -> void:
+	_heading = heading
+
+
+func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result: String) -> void:
+	_clear(body, 1)
+	var title := _row(body, 44)
+	_cell(title, view.get("name", ""), 29, PAPER, 7, false, true)
+	var tint := Color.from_string(view.get("color", ""), MUTED)
+	_cell(title, view.get("quality", ""), 20, tint, 3, true)
+	if not result.is_empty():
+		var receipt := _row(body, 36)
+		_cell(receipt, result, 22, GAIN).name = "SharpenResult"
+		var balances := PackedStringArray()
+		for resource: Array in offer.get("resources", []):
+			balances.append("%s %s" % [resource[0], resource[1]])
+		if not balances.is_empty():
+			_cell(receipt, "  ·  ".join(balances), 18, PAPER, 1, true)
+	_cell(body, view.get("details", ""), 18, MUTED)
+	_line(body)
+	_cell(body, view.get("property", ""), 20, PAPER)
+	if result.is_empty() and not offer.get("consequence", "").is_empty():
+		_cell(body, offer["consequence"], 18, MUTED)
+
+
+func show_forecast(body: VBoxContainer, offer: Dictionary, salvage: bool,
+		reason: String, error: String, sharpened: bool) -> void:
+	_clear(body)
+	if not error.is_empty():
+		_notice(body, error, WARNING)
+	var title := _row(body, 50)
+	var shortages: Array = offer.get("shortages", [])
+	var heading: String = "Разбор" if salvage else offer.get("heading", "Заточка")
+	var next_step := not salvage and offer.has("heading") and (sharpened or shortages.has(true))
+	if next_step:
+		heading = "Следующая " + heading.to_lower()
+	_cell(title, heading, 24 if next_step else 26, PAPER, 3, false, true).name = "ForecastHeading"
+	if not salvage:
+		_cell(title, offer.get("limit", ""), 20, GOLD, 1, true)
+	var stats: Array = offer.get("stats", [])
+	if salvage and not offer.get("consequence", "").is_empty():
+		_notice(body, offer["consequence"], WARNING)
+	elif not stats.is_empty():
+		_table(body, [offer.get("context", ""), "Сейчас", "После заточки"], stats, shortages)
+	if not reason.is_empty() and not shortages.has(true):
+		_notice(body, reason, WARNING)
+	var resources: Array = offer.get("resources", [])
+	if not resources.is_empty():
+		var caption := _row(body, 50)
+		var cost := "Цена следующей заточки" if next_step else "Расходы"
+		_cell(caption, "Вы получите" if salvage else cost, 25, PAPER, 1, false, true)
+		var headers := ["Ресурс", "Было", "Выход", "Станет"] if salvage else [
+			"Ресурс", "Есть", "Цена", "Итог" if shortages.has(true) else "Останется"
+		]
+		_table(body, headers, resources, shortages)
+	var note: String = offer.get("note", "")
+	if not note.is_empty():
+		_notice(body, note, MUTED if not reason.is_empty() else GAIN)
+
+
+func _clear(body: VBoxContainer, keep := 0) -> void:
+	while body.get_child_count() > keep:
+		var old := body.get_child(keep)
+		body.remove_child(old)
+		old.queue_free()
+
+
+func _row(body: Container, height: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = height
+	row.add_theme_constant_override(&"separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(row)
+	return row
+
+
+func _cell(parent: Container, value: String, points: int, tint: Color,
+		weight := 1, right := false, heading := false) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if right:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.size_flags_stretch_ratio = weight
+	label.add_theme_font_size_override(&"font_size", points)
+	label.add_theme_color_override(&"font_color", tint)
+	if heading:
+		label.add_theme_font_override(&"font", _heading)
+	parent.add_child(label)
+	return label
+
+
+func _line(body: VBoxContainer) -> void:
+	var line := ColorRect.new()
+	line.custom_minimum_size.y = 1
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.color = RULE
+	body.add_child(line)
+
+
+func _notice(body: VBoxContainer, message: String, tint: Color) -> void:
+	var row := _row(body, 52)
+	_cell(row, message, 19, tint)
+
+
+func _table(body: VBoxContainer, headers: Array, rows: Array, shortages: Array = []) -> void:
+	var costs := headers.size() == 4
+	var weights := [26, 19, 19, 36] if costs else [48, 21, 31]
+	var stacked := false
+	for values: Array in rows:
+		for index in range(1, headers.size()):
+			var value: String = values[index]
+			var capacity := 13 if costs and index == 3 else 8
+			if value.length() > capacity:
+				stacked = true
+	if not stacked:
+		var panel := PanelContainer.new()
+		var style := StyleBoxFlat.new()
+		style.bg_color = BAND
+		style.expand_margin_left = 12.0
+		style.expand_margin_right = 12.0
+		panel.add_theme_stylebox_override(&"panel", style)
+		body.add_child(panel)
+		var header := _row(panel, 38)
+		for index in headers.size():
+			_cell(header, headers[index], 17, MUTED, weights[index], index > 0)
+	elif not costs:
+		_notice(body, headers[0], MUTED)
+	for n in rows.size():
+		var values: Array = rows[n]
+		var row := _row(body, 39)
+		_cell(row, values[0], 19, PAPER, weights[0])
+		for index in range(1, headers.size()):
+			if stacked:
+				row = _row(body, 34)
+				_cell(row, headers[index], 17, MUTED, 1)
+			var tint := PAPER
+			if costs and index == 3 and n < shortages.size() and shortages[n]:
+				tint = WARNING
+			elif costs and index == 2:
+				tint = GOLD
+			elif not costs and index == 2:
+				tint = MUTED if shortages.has(true) else GAIN
+			var points := 18 if tint == WARNING else 21
+			_cell(row, values[index], points, tint, 2 if stacked else weights[index], true)
+		_line(body)

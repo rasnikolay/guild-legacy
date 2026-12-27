@@ -1,0 +1,13 @@
+{
+    "kind":"guild-legacy","format":2,
+    "body":{
+        "identity":{"campaign_id":"0000000000000000000000000000002a","story":"fixture_a","guild":"Янтарь","revision":9223372036854775807},
+        "equipped":{"id":18446744073709551615,"damage":9},
+        "storage":[
+            {"id":1,"damage":3},{"id":2,"damage":4},{"id":3,"damage":5},{"id":4,"damage":6},
+            {"id":5,"damage":7},{"id":6,"damage":8},{"id":7,"damage":9},{"id":8,"damage":10}
+        ],
+        "experience":135
+    },
+    "checksum":"f0a56b610ac78f522dea192e776f0613e3f4370d4b736bf293f4f59f52210a68"
+}

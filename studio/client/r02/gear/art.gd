@@ -1,0 +1,392 @@
+extends RefCounted
+
+const GOLD := Color("#ebc58a")
+const PAPER := Color("#f8ecd5")
+const SOFT := Color("#bdcfd2")
+const INK := Color("#091219")
+const BRASS := Color("#a46a37")
+const PALE := Color("#ffedbd")
+const STEEL := Color("#809bae")
+const RUST := Color("#85462d")
+const SLATE := Color("#304253")
+
+const SHAPES := [
+	["a", "b", "c", "d", "e", "f", "g"],
+	["h", "i"],
+	["j", "k"],
+	["l", "m"],
+]
+const GLINT := Color("#e1f3fc")
+const HIDE := Color("#562e28")
+const TAN := Color("#be8052")
+
+var _canvas: Control
+var _face: Font
+var _shade := false
+var _empty := false
+
+
+func _init(canvas: Control) -> void:
+	_canvas = canvas
+	_face = canvas.get_theme_default_font()
+
+
+func width(text: String, px: int = 18) -> float:
+	return _face.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+
+
+func caption(x: float, y: float, text: String, px: int = 18, tint: Color = PAPER,
+		align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	if align == HORIZONTAL_ALIGNMENT_RIGHT:
+		x -= width(text, px)
+	elif align == HORIZONTAL_ALIGNMENT_CENTER:
+		x -= width(text, px) / 2
+	_canvas.draw_string(_face, Vector2(roundf(x), y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, tint)
+
+
+func short_name(item: Dictionary, limit: float, px: int) -> String:
+	var text: String = item.get("short", "")
+	if text.is_empty():
+		text = item.get("name", "Пусто")
+	if width(text, px) <= limit:
+		return text
+	var count := mini(text.length(), 64)
+	while count > 0 and width(text.left(count) + "…", px) > limit:
+		count -= 1
+	return text.left(count) + "…"
+
+
+func tint(item: Dictionary) -> Color:
+	return Color.from_string(item.get("color", ""), SOFT)
+
+
+func _points(values: Array) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(0, values.size(), 2):
+		points.append(Vector2(values[i], values[i + 1]))
+	return points
+
+
+func _plate(tone: Color, vertices: Array) -> void:
+	_canvas.draw_colored_polygon(_points(vertices), INK if _shade else (SLATE if _empty else tone))
+
+
+func _edge(tone: Color, vertices: Array, weight: float = 1.4) -> void:
+	if not _shade:
+		_canvas.draw_polyline(_points(vertices), STEEL if _empty else tone, weight, true)
+
+
+func _stud(x: float, y: float, radius: float = 1.6) -> void:
+	if not _shade and not _empty:
+		_canvas.draw_circle(Vector2(x, y), radius + 0.6, BRASS, true, -1, true)
+		_canvas.draw_circle(Vector2(x - 0.3, y - 0.5), radius * 0.78, PALE, true, -1, true)
+
+
+func crest(at: Vector2) -> void:
+	_empty = false
+	_canvas.draw_set_transform(at)
+	_plate(INK, [-23,-22, 0,-18, 23,-22, 18,10, 0,27, -18,10])
+	_plate(RUST, [-21,-20, 0,-16, 21,-20, 16,9, 0,24, -16,9])
+	_plate(Color("#59332a"), [0,-16, 21,-20, 16,9, 0,24])
+	_edge(GOLD, [-21,-20, 0,-16, 21,-20, 16,9, 0,24, -16,9, -21,-20], 2)
+	_edge(BRASS, [-17,-15, -13,7, 0,19, 13,7, 17,-15])
+	_plate(PALE, [-3,-6, 0,-24, 3,-6, 0,15])
+	_plate(GOLD, [-14,-8, -4,-6, 0,-9, 5,-6, 14,-8, 11,-2, 0,-4, -11,-2])
+	_stud(0, -5, 2.8)
+	_canvas.draw_set_transform(Vector2.ZERO)
+
+
+func pin(at: Vector2) -> void:
+	_empty = false
+	_canvas.draw_set_transform(at, 0.48)
+	_edge(PALE, [0,2, 0,11], 1.8)
+	_plate(GOLD, [-5,-9, 5,-9, 3,-7, 3,-2, 7,2, -7,2, -3,-2, -3,-7])
+	_edge(PALE, [-5,-9, 5,-9], 2)
+	_canvas.draw_set_transform(Vector2.ZERO)
+
+
+func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
+	_empty = item.is_empty()
+	var color := tint(item) if not item.is_empty() else Color("#72909a")
+	_canvas.draw_circle(at, radius, Color("#0d191fd8"), true, -1, true)
+	if not _empty:
+		for i in 12:
+			_canvas.draw_circle(at + Vector2(-0.4, -0.5) * i, radius - 1 - i * 1.8, Color(color, 0.016))
+	_canvas.draw_arc(at, radius, 0, TAU, 56, Color(color, 0.36), 1, true)
+	_canvas.draw_arc(at, radius - 3, 3.4, 5.2, 20, Color(color, 0.6), 1, true)
+	_canvas.draw_arc(at, radius - 3, 0.2, 1.6, 20, Color(BRASS, 0.74), 1, true)
+	var factor := radius / 32.0
+	var shape: Variant = item.get("shape", "")
+	var known: bool = slot >= 0 and slot < SHAPES.size() and shape is String and shape in SHAPES[slot]
+	var angle := 0.69 if slot == 0 else -0.12
+	# В строке булавка занимает верхний правый край круга.
+	if known and radius <= 31.0 and item.get("pinned", false):
+		angle = -0.12
+		if slot != 0:
+			at += Vector2(-3, 3) * factor
+			factor *= 0.94
+	for shadow in [true, false]:
+		_shade = shadow
+		var offset := Vector2(3, 4) * factor if _shade else Vector2.ZERO
+		# Короткая тень сохраняет просветы в узких вырезах.
+		if known:
+			offset *= 0.4
+		_canvas.draw_set_transform(at + offset, angle, Vector2.ONE * factor)
+		if known:
+			_shape(shape, color)
+			continue
+		var wide: bool = item.get("wide", false)
+		match slot:
+			0: _blade(color, wide)
+			1: _chest(color, wide)
+			2: _glove(color, wide)
+			3: _boot(color, wide)
+	_canvas.draw_set_transform(Vector2.ZERO)
+
+
+func _blade(color: Color, wide: bool) -> void:
+	var w := 7 if wide else 4
+	var shoulder := -27 if wide else -20
+	_plate(RUST, [-3,8, 3,8, 3,26, -3,26])
+	for y in range(13, 25, 4):
+		_edge(BRASS, [-3,y, 3,y-2], 2)
+	_plate(STEEL, [-w,7, -w,shoulder, 1,-30, w,-20, w,7, 0,12])
+	_plate(SLATE, [1,-30, w,-20, w,7, 0,10])
+	_plate(color, [-w,7, -w,shoulder, 1,-30, -1,-18, -2,5])
+	_edge(Color("#e1f3fc"), [-w,4, -w,shoulder, 1,-30], 1.5)
+	_edge(color, [w,-18, w,5])
+	_plate(BRASS, [-15,4, -10,7, 0,5, 11,7, 15,4, 13,11, 0,10, -13,11])
+	_edge(PALE, [-15,4, -10,7, 0,5, 11,7, 15,4])
+	_plate(GOLD, [0,1, 5,8, 0,14, -5,8])
+	_plate(color.darkened(0.35), [0,4, 3,8, 0,11, -3,8])
+	_stud(0, 27, 3.4)
+
+
+func _chest(color: Color, wide: bool) -> void:
+	var point := 25 if wide else 20
+	_plate(RUST, [-17,-17, 17,-17, 14,21, 0,26, -14,21])
+	_plate(STEEL, [-20,-17, -10,-22, 0,-14, 10,-22, 20,-17, 14,-3, 16,15, 0,point, -16,15, -14,-3])
+	_plate(SLATE, [0,-14, 10,-22, 20,-17, 14,-3, 16,15, 0,point])
+	_plate(color, [-14,-10, 0,-5, 14,-10, 11,-3, 0,2, -12,-3])
+	_edge(PALE, [-11,-22, -7,-16, 0,-12, 7,-16, 11,-22], 2)
+	_edge(GOLD, [-15,13, 0,point-2, 15,13], 2.4)
+	_edge(Color("#c5d5dc"), [-13,6, 0,11, 13,6])
+	_edge(PALE, [0,-12, 0,11])
+	for s in [-1, 1]:
+		_plate(BRASS, [s*10,-22, s*19,-20, s*26,-9, s*17,-7])
+		_edge(GOLD, [s*10,-22, s*19,-20, s*26,-9])
+		_stud(s*18, -14)
+
+
+func _glove(color: Color, wide: bool) -> void:
+	var lip := 11 if wide else 16
+	_plate(RUST, [-10,13, -21,-3, -18,-9, -11,-5, -12,-18, 11,-18, 15,0, 9,13])
+	for i in 4:
+		var x: int = i * 7 - 13
+		var y: int = [-20,-25,-23,-17][i]
+		_plate(STEEL, [x,-4, x,y+2, x+3,y, x+6,y+2, x+6,-4])
+		_edge(SLATE, [x,y+7, x+6,y+7], 2)
+		_edge(color, [x,y+2, x+3,y, x+6,y+2])
+	_plate(SLATE, [-12,-6, 4,-9, 14,-5, 9,8, -8,10])
+	_edge(color, [-12,-6, 4,-9, 14,-5], 2.5)
+	_plate(BRASS, [-11,8, 10,7, 15,22, -14,23])
+	_plate(RUST, [-10,11, 10,10, 13,20, -12,21])
+	_edge(GOLD, [-11,8, 10,7], 2)
+	_edge(GOLD, [-14,23, lip,22], 2)
+	_stud(-6, 15)
+	_stud(6, 15)
+
+
+func _boot(color: Color, wide: bool) -> void:
+	var cut := -16 if wide else -23
+	_plate(RUST, [-8,-21, 16,-21, 12,5, 15,20, 5,20, 1,17, -22,20, -22,13, -7,4])
+	_plate(Color("#562e28"), [6,-13, 16,-13, 12,5, 14,16, 4,13])
+	_plate(STEEL, [-11,-23, 19,cut, 17,-12, 6,-8, -9,-12])
+	_plate(SLATE, [6,-12, 19,cut, 17,-12, 6,-8])
+	_edge(color, [-11,-23, 19,cut], 2.6)
+	_edge(GOLD, [-9,-12, 6,-8, 17,-12])
+	_edge(BRASS, [-7,-2, 13,3], 4)
+	_plate(STEEL, [-23,13, -14,8, -8,10, -4,16, -23,17])
+	_edge(color, [-23,13, -14,8, -8,10])
+	_edge(GOLD, [-22,20, 1,17, 5,20, 15,20], 2)
+	_stud(6, 1, 2.6)
+
+
+func _shape(shape: String, color: Color) -> void:
+	match shape:
+		"a": _form_a(color)
+		"b", "c": _form_bc(color, shape == "c")
+		"d": _form_d(color)
+		"e": _form_e(color)
+		"f", "g": _form_fg(color, shape == "g")
+		"h", "i": _form_hi(color, shape == "i")
+		"j", "k": _form_jk(color, shape == "k")
+		"l", "m": _form_lm(color, shape == "m")
+
+
+func _form_a(color: Color) -> void:
+	_plate(TAN, [-4,8, 4,8, 4,25, 0,28, -4,25])
+	_plate(RUST, [1,9, 4,9, 4,25, 0,28])
+	_plate(HIDE, [-4,13, -1,14, 0,17, -4,20])
+	_edge(GOLD, [-4,23, 4,23], 2)
+	_plate(STEEL, [-5,8, -5,-16, 0,-23, 5,-16, 5,8])
+	_plate(SLATE, [0,-23, 5,-16, 5,8, 0,8])
+	_edge(GLINT, [-5,4, -5,-16, 0,-23], 1.8)
+	_plate(SLATE, [-16,-5, -11,-5, -11,3, 0,6, 11,3, 11,-5, 16,-5,
+			16,7, 5,11, -5,11, -16,7])
+	_edge(STEEL, [-16,-5, -16,7, -5,11, 5,11, 16,7, 16,-5])
+	_edge(GLINT, [-11,-4, -11,3, 0,6, 11,3, 11,-4], 1.8)
+	_plate(color, [-4,6, 0,4, 4,6, 0,11])
+
+
+func _wrap(end: int) -> void:
+	_plate(HIDE, [-3,5, 3,5, 3,end, -3,end])
+	for y in range(11, end, 4):
+		_edge(TAN, [-3,y, 3,y-2], 2)
+
+
+func _bar(color: Color, span: int, y: int) -> void:
+	_plate(BRASS, [-span,y, span,y, span,y+4, -span,y+4])
+	_edge(PALE, [-span,y, span,y], 1.8)
+	_plate(color, [-4,y-1, 4,y-1, 3,y+5, -3,y+5])
+	_stud(0, y+2)
+
+
+func _form_bc(color: Color, broad: bool) -> void:
+	_wrap(25)
+	var w := 7 if broad else 4
+	var left := -24 if broad else -14
+	var right := -17 if broad else -14
+	_plate(STEEL, [-w,6, -w,left, 0,-30, w,right, w,6])
+	_plate(SLATE, [0,-30, w,right, w,6, 0,6])
+	_plate(GLINT, [-w,5, -w,left, 0,-30, 2-w,left+1, 2-w,5])
+	_edge(color, [w,right, w,4])
+	_bar(color, 16, 5)
+	_plate(BRASS, [-4,26, -2,23, 2,23, 4,26, 2,29, -2,29])
+	_stud(0, 26, 3.2)
+
+
+func _form_d(color: Color) -> void:
+	_plate(RUST, [-3,4, 3,4, 3,24, 0,28, -3,24])
+	for y in range(12, 24, 4):
+		_edge(HIDE, [-3,y-2, 3,y], 2)
+	_edge(PALE, [-3,24, 3,24], 2)
+	_plate(STEEL, [-4,6, -4,-6, -6,-16, -12,-27, -4,-21, 1,-13, 4,-4, 3,6])
+	_edge(SLATE, [-2,5, -2,-6, -5,-17, -10,-25], 2)
+	_edge(GLINT, [-12,-27, -4,-21, 1,-13, 4,-4, 3,6], 1.8)
+	_plate(BRASS, [-9,3, 5,3, 13,6, 16,12, 15,18, 8,21, 8,17,
+			11,15, 10,10, 4,8, -9,8])
+	_edge(PALE, [-9,3, 5,3, 13,6, 16,12, 15,18, 8,21], 1.8)
+	_plate(color, [-4,5, 0,1, 4,5, 0,10])
+
+
+func _form_e(color: Color) -> void:
+	_wrap(26)
+	_plate(BRASS, [-4,23, 4,23, 4,27, -4,27])
+	_plate(SLATE, [-7,-28, 9,-21, 9,-9, 3,-9, 3,6, -3,6, -7,-4])
+	_plate(STEEL, [-7,-28, 0,-21, 0,5, -3,5, -7,-4])
+	_edge(GLINT, [-2,4, -6,-4, -6,-27], 2.6)
+	_edge(STEEL, [-7,-28, 9,-21, 9,-9, 3,-9], 1.6)
+	_edge(INK, [-4,1, 3,1], 2)
+	_bar(color, 9, 4)
+
+
+func _form_fg(color: Color, deep: bool) -> void:
+	var top := 17 if deep else 23
+	_plate(STEEL, [-6,4, -6,-26, -4,-28, 4,-28, 6,-26, 6,4])
+	_plate(SLATE, [2,-28, 4,-28, 6,-26, 6,4, 2,4])
+	_edge(GLINT, [-5,2, -5,-26, -4,-27, 4,-27], 2)
+	_plate(RUST, [-3,5, 3,5, 3,top-3, -3,top-3])
+	_plate(STEEL, [-2,top-3, 2,top-3, 2,top, -2,top])
+	_bar(color, 18, 2)
+	_plate(BRASS, [-8,top, 8,top, 8,28, -8,28])
+	if deep:
+		_plate(HIDE, [-8,23, 8,21, 8,28, -8,28])
+		_edge(BRASS, [-8,28, 8,28])
+	_edge(PALE, [-8,top, 8,top], 2)
+
+
+func _form_hi(color: Color, flat: bool) -> void:
+	# У обеих петель середина открыта, в том числе в проходе тени.
+	for y in [-11, 5]:
+		_plate(BRASS, [12,y, 22,y, 24,y+3, 24,y+8, 21,y+10, 12,y+10,
+				12,y+8, 21,y+8, 21,y+2, 12,y+2])
+		_edge(GOLD, [14,y, 22,y, 24,y+3], 1.6)
+	_plate(RUST, [-20,-11, -9,-18, 8,-18, 17,-12, 14,-9, 14,18, 0,24,
+			-2,16, -14,20, -14,-5, -20,-6])
+	_plate(HIDE, [-1,-9, 14,-9, 14,18, 0,24, -2,16])
+	_plate(STEEL, [-13,-11, 12,-11, 11,-2, -12,0])
+	_plate(SLATE, [0,-11, 12,-11, 11,-2, 0,-1])
+	_edge(TAN, [-14,18, -2,14, 0,22, 14,16], 2)
+	_edge(BRASS, [-13,9, 13,6], 4)
+	_edge(color, [-3,-7, -2,14], 3)
+	_edge(GOLD, [-8,-2, -4,-1, 13,-10], 2)
+	_stud(-8, -2, 2.4)
+	_stud(2, 7, 2)
+	if flat:
+		_plate(HIDE, [-20,-18, -9,-18, -6,-6, -20,-3])
+		_plate(TAN, [-20,-18, -9,-18, -6,-10, -20,-7])
+		for x in [-19, -14, -9]:
+			_edge(SOFT, [x,-5, x+3,-6], 2)
+		_plate(RUST, [-12,-23, 12,-23, 11,-12, 0,-8, -11,-12])
+		_plate(HIDE, [-12,-23, 12,-23, 10,-19, -9,-19])
+		_edge(TAN, [-12,-23, 12,-23], 2.5)
+		_edge(GOLD, [-11,-12, 0,-8, 11,-12])
+	else:
+		_plate(TAN, [-14,-18, -11,-25, -5,-21, 6,-22, 11,-25, 14,-16,
+				9,-10, 0,-7, -10,-11])
+		_plate(PAPER, [-14,-18, -11,-25, -5,-21, 6,-22, 11,-25, 14,-16,
+				8,-14, 4,-16, 0,-11, -6,-15, -10,-13])
+		_plate(HIDE, [-9,-21, 0,-18, 9,-21, 5,-17, -4,-16])
+
+
+func _form_jk(color: Color, flat: bool) -> void:
+	_plate(TAN, [-9,-16, 15,-16, 13,0, 8,11, -9,11, -13,5, -22,-5,
+			-22,-11, -18,-12, -10,-5])
+	_plate(RUST, [-9,-16, 15,-16, 13,0, 8,11, 1,9, -6,4])
+	_edge(HIDE, [-18,-8, -8,1, -2,2], 2)
+	for x in [-4, 3, 10]:
+		_edge(HIDE, [x,-13, x-2,-5], 2)
+	var left := -4 if flat else 0
+	var right := 8 if flat else 5
+	_plate(HIDE, [-9,-19, 15,-19, 14,-10, -9,-10])
+	var shoulder := -22 if flat else -19
+	_plate(BRASS if flat else STEEL, [-9,-19, left-2,shoulder, left,-25, right,-25,
+			right+2,shoulder, 15,-19, 15,-13, -9,-13])
+	_plate(Color("#42544e") if flat else SLATE, [right,-25, right+2,shoulder, 15,-19,
+			15,-13, -9,-13, -9,-16, right,-18])
+	_edge(PALE if flat else GLINT, [-9,-19, left-2,shoulder, left,-25, right,-25,
+			right+2,shoulder, 15,-19], 2.4)
+	_edge(GOLD if flat else STEEL, [-9,-13, 15,-13], 2)
+	_plate(BRASS, [-10,8, 9,8, 14,22, -15,22])
+	_plate(HIDE, [-10,11, 9,11, 12,20, -13,20])
+	_edge(color, [-10,9, 9,9], 2.6)
+	_edge(GOLD, [-15,22, 14,22], 2)
+	_stud(-6, 15)
+	_stud(6, 15)
+
+
+func _form_lm(color: Color, soft: bool) -> void:
+	_plate(BRASS, [10,-14, 20,-14, 22,-11, 21,-2, 12,-1, 12,-4, 19,-5, 19,-11, 10,-11])
+	_edge(GOLD, [13,-14, 20,-14, 22,-11], 1.6)
+	_plate(RUST, [-7,-14, 13,-17, 12,3, 15,10, 15,19, 5,19, 4,12, -3,12,
+			-6,18, -17,18, -23,13, -24,6, -16,9, -6,3])
+	_plate(HIDE, [5,-14, 13,-17, 12,3, 15,10, 5,10, 1,6])
+	_plate(TAN, [-24,6, -16,9, -6,3, 3,4, -14,13, -21,11])
+	_edge(BRASS, [-6,-3, 12,2], 4)
+	_stud(5, 0, 2)
+	_edge(HIDE, [-23,11, -17,16, -7,16, -4,10, 5,10], 2.6)
+	_edge(GOLD, [-23,13, -17,18, -6,18, -3,12, 4,12], 1.6)
+	_plate(STEEL, [5,14, 15,13, 15,19, 5,19])
+	_edge(GLINT, [5,19, 15,19])
+	if soft:
+		_plate(TAN, [-13,-11, -13,-17, -10,-21, -5,-22, 0,-19, 4,-24, 10,-26,
+				15,-23, 17,-18, 16,-12, 9,-9, 3,-11, -4,-7, -10,-8])
+		_plate(PAPER, [-13,-14, -13,-17, -10,-21, -5,-22, 0,-19, 4,-24, 10,-26,
+				15,-23, 17,-18, 11,-14, 5,-16, 2,-12, 0,-17, -5,-12, -9,-11])
+		_plate(HIDE, [-9,-19, 0,-17, 12,-23, 7,-18, 2,-16, -5,-16])
+	else:
+		_plate(TAN, [-8,-19, 12,-24, 12,-13, -7,-9])
+		_plate(HIDE, [-8,-19, 12,-24, 8,-19, -5,-16])
+		_edge(GOLD, [-8,-19, 12,-24], 2)
+	_edge(color, [-6,-9, 7,-10, 12,-12], 2.4)

@@ -1,0 +1,336 @@
+//! Один переход кампании R02 под одну запись. Активная точка остаётся после
+//! выхода домой. Право на команды из дома и подлинность результата встречи
+//! проверяет сеанс. Интерфейс не может задавать награду или стоимость.
+use crate::{
+    drops,
+    forge::{self, Change, ForgeError, Preview},
+    growth::{ChoiceChange, ChoiceContext, GrowthError, PersonalChoice, PersonalProgress},
+    ids::{HeroId, ItemId},
+    inventory::{Inventory, InventoryError, IssuedItem, Item, ItemSpec, Source},
+    treasury::{Treasury, TreasuryError},
+};
+use std::num::{NonZeroU64, NonZeroU128};
+pub const ENCOUNTERS: u8 = 3;
+pub const GOLD: u64 = 5;
+pub const EXPERIENCE: u64 = 25;
+
+pub const FOUNDER: HeroId = HeroId::FIRST;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Checkpoint {
+    pub attempt: u64,
+    pub encounter: u8,
+    pub completed_steps: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Outcome {
+    pub attempt: u64,
+    pub encounter: u8,
+    pub steps: u64,
+    pub reward: Option<IssuedItem>,
+    pub salvaged: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct State {
+    pub campaign: NonZeroU128,
+    pub story: String,
+    pub guild: String,
+    pub founder: String,
+    pub revision: u64,
+    pub treasury: Treasury,
+    pub progress: PersonalProgress,
+    pub inventory: Inventory,
+    pub active: Option<Checkpoint>,
+    pub last: Option<Outcome>,
+    pub journal: Option<crate::bestiary::Snapshot>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Command {
+    Equip(ItemId),
+    Unequip(ItemId),
+    Pin(ItemId, bool),
+    Choose(PersonalChoice),
+    Forge(Box<Preview>),
+    Begin,
+    Finish {
+        point: Checkpoint,
+        won: bool,
+        steps: u64,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Error {
+    Invalid(&'static str),
+    StaleRevision,
+    StaleResult,
+    EmptyBattle,
+    Overflow,
+    Inventory(InventoryError),
+    Forge(ForgeError),
+    Funds(TreasuryError),
+    Growth(GrowthError),
+}
+
+impl Checkpoint {
+    fn valid(self, closed: u64) -> bool {
+        closed.checked_add(1) == Some(self.attempt) && self.remaining_writes().is_some()
+    }
+
+    /// На каждую встречу до конца маршрута нужны хотя бы шаг и одна запись.
+    /// Перенос в отряд не объединяет эти записи в единственный итог.
+    pub(crate) fn remaining_writes(self) -> Option<u64> {
+        if !(1..=ENCOUNTERS).contains(&self.encounter) {
+            return None;
+        }
+        let completed = u64::from(self.encounter - 1);
+        let remaining = u64::from(ENCOUNTERS) - completed;
+        if self.completed_steps < completed || (completed == 0 && self.completed_steps != 0) {
+            return None;
+        }
+        self.completed_steps.checked_add(remaining)?;
+        Some(remaining)
+    }
+}
+
+impl State {
+    pub fn new(
+        campaign: NonZeroU128,
+        story: &str,
+        guild: &str,
+        founder: &str,
+    ) -> Result<Self, Error> {
+        let state = Self {
+            campaign,
+            story: story.into(),
+            guild: guild.trim().into(),
+            founder: founder.trim().into(),
+            revision: 1,
+            treasury: Treasury::default(),
+            progress: PersonalProgress::default(),
+            inventory: Inventory::new(FOUNDER),
+            active: None,
+            last: None,
+            journal: None,
+        };
+        state.validate().map_err(Error::Invalid)?;
+        Ok(state)
+    }
+
+    /// Проверка при декодировании и перед записью. Прежняя награда хранит вид
+    /// выданной вещи до заточки. Не сверяем её с обновляемой таблицей добычи.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self.journal.as_ref().is_some_and(|journal| {
+            journal.campaign != self.campaign
+                || journal
+                    .rows
+                    .iter()
+                    .any(|entry| entry.campaign != self.campaign)
+        }) {
+            return Err("Наблюдения относятся к другой кампании");
+        }
+        if self.revision == 0
+            || self.story.is_empty()
+            || self.story.len() > 128
+            || !self
+                .story
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'_'))
+        {
+            return Err("Некорректная версия или ключ кампании");
+        }
+        for name in [&self.guild, &self.founder] {
+            if name.trim() != name
+                || name.is_empty()
+                || name.len() > 1024
+                || name.chars().any(char::is_control)
+            {
+                return Err("Некорректное имя");
+            }
+        }
+        if self.inventory.heroes().count() != 1 || self.inventory.equipped(FOUNDER).is_none() {
+            return Err("Снаряжение должно принадлежать основателю");
+        }
+        let closed = self.last.map_or(0, |result| result.attempt);
+        let wins = self.treasury.wins();
+        if wins > closed
+            || wins > self.progress.total_experience() / EXPERIENCE
+            || self.treasury.balance().gold > wins.saturating_mul(GOLD)
+            || (wins == 0 && self.treasury.balance().metal != 0)
+        {
+            return Err("История побед не соответствует развитию или казне");
+        }
+        if self.active.is_some_and(|point| !point.valid(closed)) {
+            return Err("Невозможно продолжить с этой точки");
+        }
+        if let Some(last) = self.last {
+            if closed == 0
+                || !(1..=ENCOUNTERS).contains(&last.encounter)
+                || last.steps < u64::from(last.encounter)
+            {
+                return Err("Некорректный итог похода");
+            }
+            if let Some(reward) = last.reward {
+                if last.encounter != ENCOUNTERS
+                    || wins == 0
+                    || reward.source != Source::Route
+                    || Item::restore(reward, 0, false).is_err()
+                    || reward.id > self.inventory.last_item_id()
+                {
+                    return Err("Некорректная награда");
+                }
+                let actual = self.inventory.item(reward.id).map(Item::issued);
+                if actual != (!last.salvaged).then_some(reward) {
+                    return Err("Награда не соответствует имуществу");
+                }
+            } else if last.salvaged || wins >= closed {
+                return Err("Поражение не может быть победой");
+            }
+        }
+        Ok(())
+    }
+
+    /// None означает отсутствие изменений. Продолжение и повтор уже сделанного
+    /// выбора не создают новую ревизию. Исходная версия остаётся у вызывающего
+    /// до подтверждения записи, включая случаи отказа при последнем начислении.
+    pub fn apply(&self, revision: u64, command: Command) -> Result<Option<Self>, Error> {
+        if revision != self.revision {
+            return Err(Error::StaleRevision);
+        }
+        self.validate().map_err(Error::Invalid)?;
+        if command == Command::Begin {
+            // До записи первой точки проверяем возможность закончить вылазку.
+            self.preview_victory()?;
+            if self.active.is_some() {
+                self.check_remaining_writes()?;
+                return Ok(None);
+            }
+        }
+        let mut next = self.clone();
+        match command {
+            Command::Equip(id) => next
+                .inventory
+                .equip(FOUNDER, id)
+                .map_err(Error::Inventory)?,
+            Command::Unequip(id) => next
+                .inventory
+                .unequip(FOUNDER, id)
+                .map_err(Error::Inventory)?,
+            Command::Pin(id, pinned) => next
+                .inventory
+                .set_pinned(id, pinned)
+                .map_err(Error::Inventory)?,
+            Command::Choose(choice) => {
+                let context = if self.active.is_some() {
+                    ChoiceContext::HomeAfterEsc
+                } else {
+                    ChoiceContext::Home
+                };
+                if next
+                    .progress
+                    .choose(context, choice)
+                    .map_err(Error::Growth)?
+                    == ChoiceChange::Unchanged
+                {
+                    return Ok(None);
+                }
+            }
+            Command::Forge(preview) => {
+                forge::confirm(&mut next.inventory, &mut next.treasury, revision, &preview)
+                    .map_err(Error::Forge)?;
+                if matches!(preview.change(), Change::Salvage { .. })
+                    && let Some(last) = &mut next.last
+                    && last.reward == Some(preview.item().issued())
+                {
+                    last.salvaged = true;
+                }
+            }
+            Command::Begin => {
+                let attempt = self
+                    .last
+                    .map_or(0, |x| x.attempt)
+                    .checked_add(1)
+                    .ok_or(Error::Overflow)?;
+                next.active = Some(Checkpoint {
+                    attempt,
+                    encounter: 1,
+                    completed_steps: 0,
+                });
+            }
+            Command::Finish { point, won, steps } => next.finish(point, won, steps)?,
+        }
+        next.revision = revision.checked_add(1).ok_or(Error::Overflow)?;
+        next.check_remaining_writes()?;
+        next.validate().map_err(Error::Invalid)?;
+        Ok(Some(next))
+    }
+
+    fn check_remaining_writes(&self) -> Result<(), Error> {
+        if let Some(point) = self.active {
+            let remaining = point.remaining_writes().ok_or(Error::StaleResult)?;
+            self.revision
+                .checked_add(remaining)
+                .ok_or(Error::Overflow)?;
+        }
+        Ok(())
+    }
+
+    fn preview_victory(&self) -> Result<(Treasury, PersonalProgress, ItemSpec), Error> {
+        let treasury = self.treasury.after_victory(GOLD).map_err(Error::Funds)?;
+        let mut progress = self.progress;
+        progress
+            .gain_experience(EXPERIENCE)
+            .map_err(Error::Growth)?;
+        self.inventory.next_id().map_err(Error::Inventory)?;
+        let index = NonZeroU64::new(treasury.wins()).ok_or(Error::Overflow)?;
+        Ok((treasury, progress, drops::for_win(index)))
+    }
+
+    fn finish(&mut self, point: Checkpoint, won: bool, steps: u64) -> Result<(), Error> {
+        if self.active != Some(point) {
+            return Err(Error::StaleResult);
+        }
+        if steps == 0 {
+            return Err(Error::EmptyBattle);
+        }
+        let total = point
+            .completed_steps
+            .checked_add(steps)
+            .ok_or(Error::Overflow)?;
+        if won && point.encounter < ENCOUNTERS {
+            if total
+                .checked_add(u64::from(ENCOUNTERS - point.encounter))
+                .is_none()
+            {
+                return Err(Error::Overflow);
+            }
+            self.active = Some(Checkpoint {
+                encounter: point.encounter + 1,
+                completed_steps: total,
+                ..point
+            });
+            return Ok(());
+        }
+        let reward = if won {
+            let (treasury, progress, spec) = self.preview_victory()?;
+            let issued = self.inventory.issue(spec).map_err(Error::Inventory)?;
+            self.treasury = treasury;
+            self.progress = progress;
+            Some(issued)
+        } else {
+            None
+        };
+        self.last = Some(Outcome {
+            attempt: point.attempt,
+            encounter: point.encounter,
+            steps: total,
+            reward,
+            salvaged: false,
+        });
+        self.active = None;
+        Ok(())
+    }
+}

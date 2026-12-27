@@ -1,0 +1,163 @@
+extends Control
+
+signal close_requested()
+signal gear_requested()
+signal retry_requested()
+
+const Art := preload("res://r02/gear/art.gd")
+const GearBoard := preload("res://r02/gear/board.gd")
+const VICTORY := preload("res://r02/receipt/victory.svg")
+const DEFEAT := preload("res://r02/receipt/defeat.svg")
+const BODY_LIMIT := 324.0
+const REVEAL_SECONDS := 0.19
+
+@onready var _scroll: ScrollContainer = %Scroll
+@onready var _body: VBoxContainer = %Body
+@onready var _icon: TextureRect = %Icon
+@onready var _parcel: Texture2D = _icon.texture
+@onready var _art := Art.new(_icon)
+@onready var _back: Button = %Back
+@onready var _retry: Button = %Retry
+@onready var _gear: Button = %Gear
+
+var _slot := -1
+var _appearance: Dictionary = {}
+var _primary: Button
+var _sent := false
+var _reveal: Tween
+
+
+func _ready() -> void:
+	_icon.draw.connect(_draw_icon)
+	_back.pressed.connect(_request.bind(close_requested))
+	_retry.pressed.connect(_request.bind(retry_requested))
+	_gear.pressed.connect(_request.bind(gear_requested))
+	%Stats.mouse_filter = MOUSE_FILTER_PASS
+	_scroll.get_v_scroll_bar().focus_mode = FOCUS_NONE
+	_body.resized.connect(_fit_body)
+	visibility_changed.connect(_on_visibility)
+	_on_visibility()
+
+
+func present(view: Dictionary) -> void:
+	if not is_node_ready():
+		await ready
+	var won: bool = view.get("won", false)
+	%Emblem.texture = VICTORY if won else DEFEAT
+	%Outcome.text = "Победа" if won else "Поражение"
+	%Outcome.modulate = Color("#ffdd9d") if won else Color("#ffad94")
+	%Stats.text = "Зал %d     ·     %s" % [view.room, view.seconds]
+	%Stats.tooltip_text = "%s\nШагов %s" % [%Stats.text, view.steps]
+	_fill(%Message, view.get("message", ""))
+	_fill_rewards(view if won else {})
+	_scroll.visible = %Amounts.visible or %Item.visible or %Message.visible
+	_scroll.scroll_vertical = 0
+	_arrange_actions(won)
+	_sent = false
+	if visible:
+		_on_visibility()
+	else:
+		show()
+
+
+func _fill(label: Label, value: String) -> void:
+	label.text = value
+	label.visible = not value.strip_edges().is_empty()
+
+
+func _fill_rewards(reward: Dictionary) -> void:
+	_fill(%ItemName, reward.get("title", ""))
+	%Item.visible = %ItemName.visible
+	_set_appearance(reward if %Item.visible else {})
+	_fill(%Description, reward.get("description", "") if %Item.visible else "")
+	%Amounts.hide()
+	for entry in %Amounts.get_children():
+		var label: Label = entry.get_node("Value")
+		_fill(label, reward.get(String(entry.name), ""))
+		entry.visible = label.visible
+		if entry.visible:
+			%Amounts.show()
+
+
+func _set_appearance(item: Dictionary) -> void:
+	var quality: String = item.get("quality", "")
+	var color: String = item.get("color", "")
+	var slot: Variant = item.get("slot")
+	_slot = -1
+	# JSON может передать целый номер как float.
+	if (slot is int or slot is float) and slot >= 0 and slot < GearBoard.SLOTS.size() \
+			and slot == int(slot):
+		_slot = int(slot)
+		var caption: String = GearBoard.SLOTS[_slot]
+		quality = caption if quality.is_empty() else "%s  ·  %s" % [caption, quality]
+	_appearance = {"color": color, "wide": item.get("wide", false), "shape": item.get("shape", "")}
+	_icon.texture = _parcel if _slot < 0 else null
+	_icon.queue_redraw()
+	var tint := Art.GOLD if color.is_empty() else _art.tint(_appearance)
+	%Quality.add_theme_color_override(&"font_color", tint)
+	_fill(%Quality, quality)
+
+
+func _draw_icon() -> void:
+	if _slot >= 0:
+		_art.icon(_icon.size * 0.5, _slot, _appearance, 40.0)
+
+
+func _fit_body() -> void:
+	_scroll.custom_minimum_size.y = minf(_body.size.y, BODY_LIMIT)
+
+
+func _arrange_actions(won: bool) -> void:
+	_back.visible = won
+	_gear.visible = not won or %Item.visible
+	_gear.text = "К предмету" if won else "Снаряжение"
+	_primary = _gear if %Item.visible else _retry
+	var actions: Array[Button] = []
+	if _back.visible:
+		actions.append(_back)
+	actions.append(_retry)
+	if _gear.visible:
+		actions.append(_gear)
+	for i in actions.size():
+		var button := actions[i]
+		button.theme_type_variation = &"Primary" if button == _primary else &""
+		button.focus_previous = button.get_path_to(actions[i - 1])
+		button.focus_next = button.get_path_to(actions[(i + 1) % actions.size()])
+		button.focus_neighbor_left = button.focus_previous
+		button.focus_neighbor_right = button.focus_next
+		button.focus_neighbor_top = NodePath(".")
+		button.focus_neighbor_bottom = NodePath(".")
+
+
+func _on_visibility() -> void:
+	if _reveal != null:
+		_reveal.kill()
+		_reveal = null
+	var active := is_visible_in_tree() and _primary != null and not _sent
+	set_process_input(active)
+	if not active:
+		return
+	_primary.grab_focus()
+	modulate.a = 0.45
+	_reveal = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_reveal.tween_property(self, "modulate:a", 1.0, REVEAL_SECONDS)
+
+
+func _request(action: Signal) -> void:
+	if _sent or not is_visible_in_tree() or _primary == null:
+		return
+	_sent = true
+	action.emit()
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_request(close_requested)
+	elif event is InputEventKey and event.pressed and _scroll.visible:
+		if event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+			var page := maxi(1, int(_scroll.size.y) - 32)
+			_scroll.scroll_vertical += page if event.keycode == KEY_PAGEDOWN else -page
+			get_viewport().set_input_as_handled()

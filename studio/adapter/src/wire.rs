@@ -1,0 +1,454 @@
+//! Формат испытательной копии R02. Чтение R01 остаётся в guild_profiles.
+//! Версия фиксирует также правила выдачи. При их смене нужен отдельный читатель.
+use guild_core::progression::Weapon;
+use guild_profiles::{MAX_BYTES, Snapshot};
+use guild_systems::{
+    campaign::{Checkpoint, FOUNDER, Outcome, State},
+    growth::{PersonalChoice, PersonalProgress},
+    ids::ItemId,
+    inventory::{
+        Equipment, Inventory, IssuedItem, Item, ItemDef, ItemSpec, Property, Quality, Source,
+    },
+    treasury::{Amount, Treasury},
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::num::NonZeroU128;
+
+mod journal;
+use journal::Journal;
+#[cfg(feature = "prototypes")]
+pub mod crew;
+#[cfg(feature = "prototypes")]
+pub mod squad;
+
+const KIND: &str = "guild-r02-lab";
+const FORMAT: u32 = 4;
+const INVALID: &str = "Неверная структура пробного снимка";
+const BAD_ITEM: &str = "Некорректные данные имущества";
+const TOO_LARGE: &str = "Пробный снимок превышает 1 МиБ";
+
+fn pair(weapon: Weapon) -> (u64, u32) {
+    (weapon.id.0.get(), weapon.damage.get())
+}
+
+/// Snapshot уже проверил старую выдачу с тем же основателем и заполнил пропуски v1/v2.
+pub fn migrate(snapshot: &Snapshot) -> Result<State, String> {
+    let campaign = snapshot.campaign();
+    let founder = campaign.founder();
+    let route = campaign.expedition();
+    let blade = pair(founder.equipped());
+    let storage = founder.storage().iter().copied().map(pair);
+    let (mut inventory, reward) = match route.last().and_then(|last| last.reward) {
+        Some(award) => {
+            let id = award.weapon.id.0.get();
+            let inventory = Inventory::migrate_with_reward(FOUNDER, blade, storage, id)
+                .map_err(|_| BAD_ITEM)?;
+            let issued = inventory
+                .item(ItemId::new(id.into()).ok_or(BAD_ITEM)?)
+                .ok_or(BAD_ITEM)?
+                .issued();
+            (inventory, Some(issued))
+        }
+        None => (
+            Inventory::migrate(FOUNDER, blade, storage).map_err(|_| BAD_ITEM)?,
+            None,
+        ),
+    };
+    inventory.ensure_starter_blade().map_err(|_| BAD_ITEM)?;
+    let state = State {
+        campaign: campaign.id(),
+        journal: None,
+        story: campaign.story().into(),
+        guild: campaign.guild_name().into(),
+        founder: campaign.founder_name().into(),
+        revision: snapshot.revision(),
+        treasury: Treasury::from_validated_v3(route.gold()).map_err(|_| "Ошибка переноса казны")?,
+        progress: PersonalProgress::from_legacy(founder.total_experience()),
+        inventory,
+        active: route.active().map(|point| Checkpoint {
+            attempt: point.attempt,
+            encounter: point.encounter,
+            completed_steps: point.completed_steps,
+        }),
+        last: route.last().map(|last| Outcome {
+            attempt: last.attempt,
+            encounter: last.encounter,
+            steps: last.steps,
+            reward,
+            salvaged: false,
+        }),
+    };
+    state.validate()?;
+    Ok(state)
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Envelope {
+    kind: String,
+    format: u32,
+    body: Body,
+    checksum: String,
+}
+
+// Порядок полей входит в контрольную сумму. В R02 всё надетое принадлежит FOUNDER.
+// Короткие группы оставляют место для счётчика даже у снимка v3 ровно в 1 МиБ.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Body {
+    #[serde(rename = "id")]
+    campaign: String,
+    story: String,
+    guild: String,
+    founder: String,
+    revision: u64,
+    funds: (u64, u64, u64),
+    growth: (u64, Option<Choice>),
+    counter: String,
+    gear: Vec<SavedItem>,
+    storage: Vec<SavedItem>,
+    route: (Option<Point>, Option<ResultRecord>),
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "journal::present"
+    )]
+    journal: Option<Journal>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Point(u64, u8, u64);
+
+#[derive(Serialize, Deserialize)]
+struct ResultRecord(u64, u8, u64, Option<Issue>, bool);
+
+#[derive(Serialize, Deserialize)]
+struct Choice(#[serde(with = "SavedChoice")] PersonalChoice);
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "PersonalChoice")]
+enum SavedChoice {
+    Attack,
+    Health,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum SavedItem {
+    // Старые представления нужны в том числе для проверки суммы до переноса.
+    Pair(u64, u32),
+    Full(Issue, u8, bool),
+    // 0..3 — уровень. 4..7 — тот же уровень закреплённой вещи. Отмена
+    // закрепления не должна увеличивать длину строки у предельного снимка.
+    Ranked(Issue, u8),
+    // Чередуем номера и значения без скобок вокруг каждой прежней пары.
+    Series(Vec<u64>),
+}
+
+#[derive(Serialize, Deserialize)]
+struct Issue(
+    String,
+    #[serde(with = "Definition")] ItemDef,
+    u32,
+    #[serde(with = "Grade")] Quality,
+    Option<Effect>,
+    #[serde(with = "Origin")] Source,
+);
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "ItemDef")]
+enum Definition {
+    StarterBlade,
+    LegacyBlade,
+    Blade,
+    Chest,
+    Gloves,
+    Boots,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Quality")]
+enum Grade {
+    Gray,
+    Green,
+    Blue,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Effect(#[serde(with = "SavedProperty")] Property);
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Property")]
+enum SavedProperty {
+    Group(u32),
+    Shield(u32),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(remote = "Source")]
+enum Origin {
+    Starter,
+    Legacy,
+    Route,
+}
+
+// Для u128 используем строки, без знака, ведущих нулей и перехода через f64.
+fn number(text: &str) -> Result<NonZeroU128, &'static str> {
+    if text.starts_with('0') || !text.bytes().all(|c| c.is_ascii_digit()) {
+        return Err(INVALID);
+    }
+    text.parse().map_err(|_| INVALID)
+}
+
+fn item_id(text: &str) -> Result<ItemId, &'static str> {
+    ItemId::new(number(text)?.get()).ok_or(BAD_ITEM)
+}
+
+impl From<IssuedItem> for Issue {
+    fn from(item: IssuedItem) -> Self {
+        Self(
+            item.id.get().to_string(),
+            item.spec.def,
+            item.spec.base,
+            item.spec.quality,
+            item.spec.property.map(Effect),
+            item.source,
+        )
+    }
+}
+
+impl Issue {
+    fn restore(self) -> Result<IssuedItem, &'static str> {
+        let Self(id, def, base, quality, property, source) = self;
+        Ok(IssuedItem {
+            id: item_id(&id)?,
+            spec: ItemSpec {
+                def,
+                base,
+                quality,
+                property: property.map(|effect| effect.0),
+            },
+            source,
+        })
+    }
+
+    // Даже если самой вещи уже нет, исходная выдача обязана быть допустимой на +0.
+    fn reward(self) -> Result<IssuedItem, &'static str> {
+        Item::restore(self.restore()?, 0, false)
+            .map(|item| item.issued())
+            .map_err(|_| BAD_ITEM)
+    }
+}
+
+impl From<&Item> for SavedItem {
+    fn from(item: &Item) -> Self {
+        let issued = item.issued();
+        if issued.source == Source::Legacy
+            && issued.spec.def == ItemDef::LegacyBlade
+            && item.level() == 0
+            && !item.pinned()
+            && let Ok(id) = u64::try_from(issued.id.get())
+        {
+            return Self::Pair(id, issued.spec.base);
+        }
+        Self::Ranked(issued.into(), item.level() + 4 * u8::from(item.pinned()))
+    }
+}
+
+impl SavedItem {
+    fn restore(self) -> Result<Item, &'static str> {
+        match self {
+            Self::Pair(id, base) => Item::restore(
+                IssuedItem {
+                    id: ItemId::new(id.into()).ok_or(BAD_ITEM)?,
+                    spec: ItemSpec {
+                        def: ItemDef::LegacyBlade,
+                        base,
+                        quality: Quality::Gray,
+                        property: None,
+                    },
+                    source: Source::Legacy,
+                },
+                0,
+                false,
+            ),
+            Self::Full(issue, level, pinned) => Item::restore(issue.restore()?, level, pinned),
+            Self::Ranked(issue, code @ 0..=7) => {
+                Item::restore(issue.restore()?, code % 4, code >= 4)
+            }
+            Self::Ranked(..) | Self::Series(..) => return Err(BAD_ITEM),
+        }
+        .map_err(|_| BAD_ITEM)
+    }
+}
+
+fn stock(items: &[Item]) -> Vec<SavedItem> {
+    let mut result = Vec::new();
+    let mut pairs = Vec::<u64>::new();
+    let flush = |result: &mut Vec<SavedItem>, pairs: &mut Vec<u64>| match pairs.as_slice() {
+        [] => (),
+        [id, base] => {
+            result.push(SavedItem::Pair(*id, *base as u32));
+            pairs.clear();
+        }
+        _ => result.push(SavedItem::Series(std::mem::take(pairs))),
+    };
+    for item in items {
+        match SavedItem::from(item) {
+            SavedItem::Pair(id, base) => pairs.extend([id, u64::from(base)]),
+            other => {
+                flush(&mut result, &mut pairs);
+                result.push(other);
+            }
+        }
+    }
+    flush(&mut result, &mut pairs);
+    result
+}
+
+fn unpack(rows: Vec<SavedItem>) -> Result<Vec<Item>, &'static str> {
+    let mut items = Vec::new();
+    for row in rows {
+        if let SavedItem::Series(numbers) = row {
+            let (pairs, rest) = numbers.as_chunks::<2>();
+            if pairs.len() < 2 || !rest.is_empty() {
+                return Err(BAD_ITEM);
+            }
+            for &[id, damage] in pairs {
+                let base = u32::try_from(damage).map_err(|_| BAD_ITEM)?;
+                items.push(SavedItem::Pair(id, base).restore()?);
+            }
+        } else {
+            items.push(row.restore()?);
+        }
+    }
+    Ok(items)
+}
+
+impl Body {
+    fn capture(state: &State) -> Result<Self, &'static str> {
+        let mut heroes = state.inventory.heroes();
+        let (owner, gear) = heroes.next().ok_or(BAD_ITEM)?;
+        if owner != FOUNDER || heroes.next().is_some() {
+            return Err(BAD_ITEM);
+        }
+        let Amount { gold, metal } = state.treasury.balance();
+        Ok(Self {
+            campaign: state.campaign.to_string(),
+            story: state.story.clone(),
+            guild: state.guild.clone(),
+            founder: state.founder.clone(),
+            revision: state.revision,
+            funds: (gold, metal, state.treasury.wins()),
+            growth: (
+                state.progress.total_experience(),
+                state.progress.choice().map(Choice),
+            ),
+            counter: state.inventory.last_item_id().get().to_string(),
+            gear: gear.items().map(SavedItem::from).collect(),
+            storage: stock(state.inventory.storage()),
+            route: (
+                state
+                    .active
+                    .map(|p| Point(p.attempt, p.encounter, p.completed_steps)),
+                state.last.map(|r| {
+                    ResultRecord(
+                        r.attempt,
+                        r.encounter,
+                        r.steps,
+                        r.reward.map(Issue::from),
+                        r.salvaged,
+                    )
+                }),
+            ),
+            journal: state.journal.as_ref().map(Journal::capture).transpose()?,
+        })
+    }
+
+    fn restore(self) -> Result<State, String> {
+        let (gold, metal, wins) = self.funds;
+        let (xp, choice) = self.growth;
+        let (active, last) = self.route;
+        let gear = self
+            .gear
+            .into_iter()
+            .map(SavedItem::restore)
+            .collect::<Result<Vec<_>, _>>()?;
+        let equipment = Equipment::restore(gear.into_iter().map(|item| (item.slot(), item)))
+            .map_err(|_| BAD_ITEM)?;
+        let storage = unpack(self.storage)?;
+        let inventory =
+            Inventory::restore(item_id(&self.counter)?, [(FOUNDER, equipment)], storage)
+                .map_err(|_| BAD_ITEM)?;
+        let state = State {
+            campaign: number(&self.campaign)?,
+            journal: self.journal.map(Journal::restore).transpose()?,
+            story: self.story,
+            guild: self.guild,
+            founder: self.founder,
+            revision: self.revision,
+            treasury: Treasury::from_validated(Amount { gold, metal }, wins),
+            progress: PersonalProgress::restore(xp, choice.map(|c| c.0))
+                .map_err(|_| "Некорректные данные развития")?,
+            inventory,
+            active: active.map(|Point(attempt, encounter, completed_steps)| Checkpoint {
+                attempt,
+                encounter,
+                completed_steps,
+            }),
+            last: match last {
+                Some(ResultRecord(attempt, encounter, steps, reward, salvaged)) => Some(Outcome {
+                    attempt,
+                    encounter,
+                    steps,
+                    reward: reward.map(Issue::reward).transpose()?,
+                    salvaged,
+                }),
+                None => None,
+            },
+        };
+        state.validate()?;
+        Ok(state)
+    }
+
+    fn checksum(&self) -> Result<String, &'static str> {
+        let bytes = serde_json::to_vec(self).map_err(|_| INVALID)?;
+        Ok(format!("{:x}", Sha256::digest(bytes)))
+    }
+}
+
+pub fn encode(state: &State) -> Result<Vec<u8>, String> {
+    state.validate()?;
+    let body = Body::capture(state)?;
+    let envelope = Envelope {
+        kind: KIND.into(),
+        format: FORMAT,
+        checksum: body.checksum()?,
+        body,
+    };
+    let bytes = serde_json::to_vec(&envelope).map_err(|_| INVALID)?;
+    if bytes.len() > MAX_BYTES {
+        return Err(TOO_LARGE.into());
+    }
+    Ok(bytes)
+}
+
+pub fn decode(bytes: &[u8]) -> Result<State, String> {
+    if bytes.len() > MAX_BYTES {
+        return Err(TOO_LARGE.into());
+    }
+    let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+    if envelope.kind != KIND || envelope.format != FORMAT {
+        return Err("Неизвестный формат пробного снимка".into());
+    }
+    if envelope.checksum != envelope.body.checksum()? {
+        return Err("Контрольная сумма пробного снимка не совпадает".into());
+    }
+    envelope.body.restore()
+}
+
+#[cfg(test)]
+mod journal_tests;
+#[cfg(test)]
+mod tests;

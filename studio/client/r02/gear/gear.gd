@@ -1,0 +1,525 @@
+extends Control
+
+signal close_requested()
+signal equip_requested(key: String)
+signal unequip_requested(key: String)
+signal trial_requested(key: String)
+signal pin_requested(key: String, pinned: bool)
+signal forge_requested(key: String)
+signal page_requested(slot: int, index: int)
+
+const Art := preload("res://r02/gear/art.gd")
+const Row := preload("res://r02/gear/row.gd")
+const Board := preload("res://r02/gear/board.gd")
+const PAGE := 4
+
+@onready var _board: Board = $Board
+@onready var _bar: VScrollBar = $Board/Scroll
+@onready var _notice: Label = $Board/Notice/Text
+@onready var _stroke: ColorRect = $Board/Stroke
+@onready var _delay: Timer = $Delay
+var _slots: Array[Row] = []
+var _rows: Array[Row] = []
+var _back: Button
+var _equip: Button
+var _trial: Button
+var _pin: Button
+var _forge: Button
+var _more: Button
+var _prev: Button
+var _next: Button
+var _data: Array = []
+var _slot := 0
+var _stock := false
+var _indices := [0, 0, 0, 0]
+var _offsets := [0, 0, 0, 0]
+var _selected_id := ""
+var _worn_id := ""
+var _pending: Button
+var _focus: Button
+var _effect: Tween
+var _compact := true
+var _reduced_motion := false
+
+
+func _ready() -> void:
+	for i in Board.SLOTS.size():
+		var place := Row.new()
+		_setup(place, Rect2(48, 160 + i * 108, 228, 96), _select_slot.bind(i))
+		_slots.append(place)
+	for i in PAGE:
+		var row := Row.new()
+		_setup(row, Rect2(324, 160 + i * 108, 270, 96), _select_visible.bind(i))
+		_rows.append(row)
+	_back = _action("Назад    Esc", Rect2(32, 632, 160, 56), _close)
+	_trial = _action("Испытать", Board.TRIAL_BOX, _request.bind(&"trial"))
+	_trial.tooltip_text = "Сравнить с надетым в тренировочном зале"
+	_pin = _action("Закрепить", Rect2(604, 632, 184, 56), _request.bind(&"pin"))
+	_forge = _action("В кузницу", Rect2(804, 632, 184, 56), _request.bind(&"forge"))
+	_equip = _action("Надеть", Rect2(1004, 632, 244, 56), _request.bind(&"change"), true)
+	_more = _action("Подробнее", Rect2(1072, 106, 156, 40), _toggle_details)
+	_more.add_theme_font_size_override(&"font_size", 18)
+	_prev = _action("«", Rect2(324, 106, 40, 40), _turn_page.bind(-1))
+	_next = _action("»", Rect2(572, 106, 40, 40), _turn_page.bind(1))
+	_prev.tooltip_text = "Предыдущая часть склада · PgUp"
+	_next.tooltip_text = "Следующая часть склада · PgDn"
+	_bar.focus_mode = Control.FOCUS_NONE
+	_board.details.get_v_scroll_bar().focus_mode = Control.FOCUS_NONE
+	$Board/Notice.get_v_scroll_bar().focus_mode = Control.FOCUS_NONE
+	_bar.value_changed.connect(_scroll)
+	_delay.timeout.connect(_delayed_notice)
+	visibility_changed.connect(_on_visibility)
+	_display()
+
+
+func _setup(button: Button, box: Rect2, handler: Callable) -> void:
+	_board.add_child(button)
+	button.position = box.position
+	button.size = box.size
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.focus_mode = Control.FOCUS_ALL
+	if button is Row:
+		button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	button.pressed.connect(handler)
+	button.focus_entered.connect(_remember.bind(button))
+	var ring := _style(Color.TRANSPARENT, Color("#ffeabe"), 2)
+	ring.draw_center = false
+	ring.set_expand_margin_all(3)
+	button.add_theme_stylebox_override(&"focus", ring)
+	button.add_theme_stylebox_override(&"disabled", _style(Color("#142027"), Color("#35454b")))
+	button.add_theme_color_override(&"font_disabled_color", Color("#899a9f"))
+
+
+func _style(bg: Color, edge: Color, thickness: int = 1) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.set_border_width_all(thickness)
+	style.border_color = edge
+	return style
+
+
+func _surface(button: Button, marked: bool, primary: bool = false) -> void:
+	var bg := Color("#393129") if marked else Color("#192931")
+	var edge := Color("#c59e68") if marked else Color("#44575e")
+	button.add_theme_stylebox_override(&"normal", _style(Art.GOLD if primary else bg, Art.PALE if primary else edge))
+	button.add_theme_stylebox_override(&"hover", _style(
+		Color("#f9d99d") if primary else bg.lightened(0.09), Art.GOLD))
+	button.add_theme_stylebox_override(&"pressed", _style(
+		Color("#c89955") if primary else Color("#0c1a21"), Art.PALE))
+
+
+func _action(title: String, box: Rect2, handler: Callable, primary: bool = false) -> Button:
+	var button := Button.new()
+	_setup(button, box, handler)
+	button.text = title
+	button.add_theme_font_size_override(&"font_size", 20)
+	for state in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
+		button.add_theme_color_override(state, Color("#24190e") if primary else Art.PAPER)
+	_surface(button, false, primary)
+	return button
+
+
+func present(view: Dictionary) -> void:
+	if not is_node_ready():
+		await ready
+	_reset_effect()
+	_delay.stop()
+	var previous := _pending
+	_pending = null
+	var from_stock := _stock
+	var selected_id := _selected_id
+	var preferred: String = view.get("focus_id", "")
+	var page_slot: int = view.get("page_slot", -1)
+	var page_index: int = view.get("page_index", -1)
+	var paged := page_slot >= 0 and page_slot < Board.SLOTS.size() and page_index >= 0
+	var first := _data.is_empty() or previous == _back
+	_data = view.get("slots", [])
+	_reduced_motion = view.get("reduced_motion", false)
+	if first:
+		_slot = 0
+		_indices.fill(0)
+		_offsets.fill(0)
+		_stock = not _items().is_empty()
+	var target: Button = null
+	if not preferred.is_empty() and (paged or first or preferred != selected_id):
+		if not _find(preferred):
+			_stock = false
+	elif paged:
+		_slot = page_slot
+		_stock = true
+		# Ответ уже содержит нужную часть. Выбор здесь не отправляет команд.
+		_indices[_slot] = page_index - _start()
+		_offsets[_slot] = _indices[_slot]
+	elif not first:
+		var retained := _find(selected_id)
+		if retained and previous == _equip and from_stock and not _stock:
+			# Стрелка вправо после обмена возвращает к прежней вещи.
+			var old_index := _index_of(_items(), _worn_id)
+			if old_index >= 0:
+				_indices[_slot] = old_index
+		elif retained and previous in [_forge, _pin, _trial]:
+			target = previous
+		elif retained and previous == null:
+			target = _focus
+	_normalize()
+	_display(view.get("message", ""))
+	_restore(target)
+	if previous == _equip and from_stock != _stock and not selected_id.is_empty() \
+			and selected_id == _selected_id and not _reduced_motion and is_visible_in_tree():
+		_flash()
+
+
+func show_error(text: String) -> void:
+	if not is_node_ready():
+		await ready
+	_reset_effect()
+	_delay.stop()
+	var target := _focus if _pending in [_prev, _next] else _pending
+	_pending = null
+	_display()
+	_message(text, Color("#ffad94"))
+	_restore(target)
+
+
+func _items(slot: int = -1) -> Array:
+	var index := _slot if slot < 0 else slot
+	return _data[index].get("items", []) if index < _data.size() else []
+
+
+func _start() -> int:
+	return maxi(0, _data[_slot].get("start", 0)) if _slot < _data.size() else 0
+
+
+func _total() -> int:
+	if _slot >= _data.size():
+		return 0
+	return maxi(_start() + _items().size(), _data[_slot].get("total", 0))
+
+
+func _worn(slot: int = -1) -> Dictionary:
+	var index := _slot if slot < 0 else slot
+	return _data[index].get("worn", {}) if index < _data.size() else {}
+
+
+func _chosen() -> Dictionary:
+	return _items()[_indices[_slot]] if _stock else _worn()
+
+
+func _index_of(items: Array, id: String) -> int:
+	if not id.is_empty():
+		for i in items.size():
+			if items[i].get("id", "") == id:
+				return i
+	return -1
+
+
+func _find(id: String) -> bool:
+	if id.is_empty():
+		return false
+	for i in Board.SLOTS.size():
+		if _worn(i).get("id", "") == id:
+			_slot = i
+			_stock = false
+			return true
+		var index := _index_of(_items(i), id)
+		if index >= 0:
+			_slot = i
+			_indices[i] = index
+			_stock = true
+			return true
+	return false
+
+
+func _normalize() -> void:
+	var count := _items().size()
+	_stock = _stock and count > 0
+	var row := clampi(_indices[_slot], 0, maxi(0, count - 1))
+	_indices[_slot] = row
+	_offsets[_slot] = clampi(_offsets[_slot], maxi(0, row - PAGE + 1), mini(row, maxi(0, count - PAGE)))
+
+
+func _display(notice: String = "") -> void:
+	var item := _chosen()
+	_selected_id = item.get("id", "")
+	_worn_id = _worn().get("id", "")
+	var count := _items().size()
+	for i in _slots.size():
+		_slots[i].configure(i, Board.SLOTS[i], _worn(i), i == _slot)
+		_surface(_slots[i], i == _slot)
+	_bar.visible = count > PAGE
+	_bar.set_block_signals(true)
+	_bar.max_value = maxi(PAGE, count)
+	_bar.value = _offsets[_slot]
+	_bar.set_block_signals(false)
+	for i in PAGE:
+		var index: int = _offsets[_slot] + i
+		var row := _rows[i]
+		row.visible = index < count
+		if row.visible:
+			var marked: bool = _stock and index == _indices[_slot]
+			row.size.x = 270 if _bar.visible else 288
+			row.configure(_slot, "", _items()[index], marked)
+			_surface(row, marked)
+	_board.compare(_slot, count, _worn(), item, _stock, _start(), _total())
+	_compact = not _board.details.visible
+	_message(notice if not notice.is_empty() else item.get("note", ""))
+	_controls()
+
+
+func _controls() -> void:
+	var item := _chosen()
+	var busy := _pending != null
+	var blocked: bool = busy or item.get("key", "") == ""
+	var removable: bool = not _stock and _slot != 0 and item.get("can_unequip", false)
+	_equip.disabled = blocked or not (removable or (_stock and item.get("can_equip", false)))
+	_trial.visible = _board.shows_trial()
+	_trial.disabled = blocked or not _trial.visible
+	_pin.disabled = blocked or not item.get("can_pin", false)
+	_forge.disabled = blocked or not item.get("can_forge", false)
+	_more.disabled = busy or item.is_empty() or not _compact
+	_prev.visible = _total() > _items().size()
+	_next.visible = _prev.visible
+	_prev.disabled = busy or _start() == 0
+	_next.disabled = busy or _start() + _items().size() >= _total()
+	_prev.text = "«"
+	_next.text = "»"
+	_back.disabled = _pending == _back
+	_pin.text = "Открепить" if item.get("pinned", false) else "Закрепить"
+	_equip.text = "Надеть" if _stock or item.is_empty() else ("Снять" if removable else "Надето")
+	_trial.text = "Испытать"
+	_forge.text = "В кузницу"
+	_more.text = "Свернуть" if _board.details.visible else "Подробнее"
+	if not _compact:
+		_more.text = "Shift + PgDn" if _prev.visible else "Текст · PgDn"
+	if busy and _pending != _back:
+		_pending.text = "…" if _pending in [_prev, _next] else "Ожидание…"
+	for button: Button in _slots + _rows:
+		button.disabled = busy
+		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if busy else Control.CURSOR_POINTING_HAND
+	for button: Button in [_back, _more, _equip, _trial, _pin, _forge, _prev, _next]:
+		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if busy else Control.MOUSE_FILTER_STOP
+
+
+func _message(text: String, color: Color = Art.SOFT) -> void:
+	_notice.text = text
+	_notice.tooltip_text = text
+	_notice.add_theme_color_override(&"font_color", color)
+	$Board/Notice.scroll_vertical = 0
+
+
+func _delayed_notice() -> void:
+	if _pending == _equip or _pending == _pin:
+		_message("Сохраняем изменения…", Art.GOLD)
+	elif _pending == _forge:
+		_message("Открываем кузницу…", Art.GOLD)
+	elif _pending == _trial:
+		_message("Открываем тренировочный зал…", Art.GOLD)
+	elif _pending in [_prev, _next]:
+		_message("Открываем склад…", Art.GOLD)
+
+
+func _begin(button: Button) -> bool:
+	if _pending != null or button.disabled or not button.is_visible_in_tree():
+		return false
+	_pending = button
+	_reset_effect()
+	_controls()
+	_delay.start()
+	return true
+
+
+func _request(action: StringName) -> void:
+	var button: Button = {&"change": _equip, &"trial": _trial, &"pin": _pin, &"forge": _forge}[action]
+	if not _begin(button):
+		return
+	var item := _chosen()
+	var key: String = item["key"]
+	match action:
+		&"change":
+			if _stock:
+				equip_requested.emit(key)
+			else:
+				unequip_requested.emit(key)
+		&"trial": trial_requested.emit(key)
+		&"pin": pin_requested.emit(key, not item.get("pinned", false))
+		&"forge": forge_requested.emit(key)
+
+
+func _close() -> void:
+	if _pending == _back or not is_visible_in_tree():
+		return
+	_delay.stop()
+	_reset_effect()
+	_pending = _back
+	_controls()
+	close_requested.emit()
+
+
+func _remember(button: Button) -> void:
+	_focus = button
+
+
+func _active_row() -> Button:
+	return _rows[_indices[_slot] - _offsets[_slot]] if _stock else _slots[_slot]
+
+
+func _restore(target: Button = null) -> void:
+	if target == null or target is Row or target.disabled or not target.visible:
+		target = _active_row()
+	_focus = target
+	if is_visible_in_tree() and not target.disabled:
+		target.grab_focus()
+
+
+func _on_visibility() -> void:
+	if not is_visible_in_tree():
+		_delay.stop()
+		_reset_effect()
+	elif _pending == null:
+		_restore(_focus)
+	elif _pending != _back:
+		_delay.start()
+
+
+func _cycle(step: int) -> void:
+	var order: Array[Button] = [_active_row()]
+	for button: Button in [_equip, _trial, _pin, _forge, _more, _prev, _next, _back]:
+		if button.visible and not button.disabled:
+			order.append(button)
+	var index := order.find(get_viewport().gui_get_focus_owner())
+	_restore(order[posmod(index + step, order.size())])
+
+
+func _select_slot(index: int) -> void:
+	if _pending != null:
+		return
+	_slot = clampi(index, 0, Board.SLOTS.size() - 1)
+	_stock = false
+	_select()
+
+
+func _select_visible(index: int) -> void:
+	_select_item(_offsets[_slot] + index)
+
+
+func _turn_page(step: int) -> void:
+	_select_item(-1 if step < 0 else _items().size())
+
+
+func _select_item(index: int) -> void:
+	if _pending != null or _total() == 0:
+		return
+	var absolute := clampi(_start() + index, 0, _total() - 1)
+	var local := absolute - _start()
+	if local < 0 or local >= _items().size():
+		if _begin(_prev if local < 0 else _next):
+			page_requested.emit(_slot, absolute)
+		return
+	_stock = true
+	_indices[_slot] = local
+	_select()
+
+
+func _select() -> void:
+	_reset_effect()
+	_normalize()
+	_display()
+	_restore()
+
+
+func _scroll(value: float) -> void:
+	if _pending != null:
+		_bar.set_value_no_signal(_offsets[_slot])
+		return
+	_offsets[_slot] = int(value)
+	_select_item(clampi(_indices[_slot], int(value), int(value) + PAGE - 1))
+
+
+func _toggle_details() -> void:
+	if _more.disabled:
+		return
+	_board.details.visible = not _board.details.visible
+	_board.details.scroll_vertical = 0
+	_board.queue_redraw()
+	_controls()
+	_restore(_more)
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventMouseButton and event.pressed:
+		_reset_effect()
+		if Rect2(308, 154, 292, 440).has_point(_board.get_local_mouse_position()) and _bar.visible:
+			if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				get_viewport().set_input_as_handled()
+				if _pending == null:
+					_bar.value += 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+		return
+	if not (event is InputEventKey and event.pressed):
+		return
+	if event.keycode not in [KEY_ESCAPE, KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP,
+			KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_PAGEUP, KEY_PAGEDOWN, KEY_HOME, KEY_END]:
+		return
+	get_viewport().set_input_as_handled()
+	_reset_effect()
+	if event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE]:
+		return
+	if event.keycode == KEY_ESCAPE:
+		if _pending == null and _compact and _board.details.visible:
+			_toggle_details()
+		else:
+			_close()
+		return
+	if _pending != null:
+		return
+	match event.keycode:
+		KEY_TAB:
+			_cycle(-1 if event.shift_pressed else 1)
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+			var button := get_viewport().gui_get_focus_owner() as Button
+			if button == null:
+				_restore()
+			elif button is Row:
+				_cycle(1)
+			elif _board.is_ancestor_of(button) and not button.disabled:
+				button.pressed.emit()
+		KEY_LEFT:
+			_select_slot(_slot)
+		KEY_RIGHT:
+			_select_item(_indices[_slot])
+		KEY_UP, KEY_DOWN:
+			var step := 1 if event.keycode == KEY_DOWN else -1
+			if _stock:
+				_select_item(_indices[_slot] + step)
+			else:
+				_select_slot(_slot + step)
+		KEY_PAGEUP, KEY_PAGEDOWN:
+			var step := 1 if event.keycode == KEY_PAGEDOWN else -1
+			if _board.details.visible and (_compact or not _prev.visible or event.shift_pressed):
+				_board.details.scroll_vertical += step * 300
+			elif _prev.visible:
+				if not event.echo:
+					_turn_page(step)
+			else:
+				_select_item(_indices[_slot] + step * PAGE)
+		KEY_HOME, KEY_END:
+			_select_item(-_start() if event.keycode == KEY_HOME else _total() - 1 - _start())
+
+
+func _flash() -> void:
+	_stroke.scale.x = 0.001
+	_stroke.modulate.a = 1.0
+	_stroke.show()
+	_effect = create_tween()
+	_effect.tween_property(_stroke, "scale:x", 1.0, 0.12)
+	_effect.tween_property(_stroke, "modulate:a", 0.0, 0.08)
+	_effect.tween_callback(_stroke.hide)
+
+
+func _reset_effect() -> void:
+	if _effect != null:
+		_effect.kill()
+		_effect = null
+	_stroke.hide()

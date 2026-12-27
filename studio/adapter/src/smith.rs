@@ -1,0 +1,309 @@
+//! Просмотр кузницы для обеих вкладок. Подтверждение и срок жизни ключа ведёт сеанс.
+use crate::gear::item_title;
+use guild_systems::{
+    campaign::{FOUNDER, State},
+    forge::{self, Action, Change, ForgeError, Preview},
+    ids::ItemId,
+    inventory::{InventoryError, Item, Location, Property, Quality, Slot, Source},
+    stats,
+    treasury::TreasuryError,
+};
+use serde_json::{Value, json};
+
+pub fn view(s: &State, id: ItemId, prefix: &str) -> Option<Value> {
+    let item = s.inventory.item(id)?;
+    let name = item_title(item);
+    let place = match s.inventory.location(id)? {
+        Location::Storage => "На складе",
+        Location::Equipped(..) => "Надето",
+    };
+    let pinned = if item.pinned() {
+        " · Закреплено"
+    } else {
+        ""
+    };
+    let issued = item.issued();
+    let source = match issued.source {
+        Source::Starter => "Начальное снаряжение",
+        Source::Legacy => "Из прежнего сохранения",
+        Source::Route => "Награда за вылазку",
+    };
+    let plural = matches!(item.slot(), Slot::Gloves | Slot::Boots);
+    let quality = match (issued.spec.quality, plural) {
+        (Quality::Gray, false) => "Серый",
+        (Quality::Green, false) => "Зелёный",
+        (Quality::Blue, false) => "Синий",
+        (Quality::Gray, true) => "Серые",
+        (Quality::Green, true) => "Зелёные",
+        (Quality::Blue, true) => "Синие",
+    };
+    let mut property = format!("{} +{}", parameter(item), item.value());
+    match issued.spec.property {
+        Some(Property::Group(n)) => property.push_str(&format!(
+            "\n+{n} к урону, пока в бою хотя бы два противника."
+        )),
+        Some(Property::Shield(n)) => {
+            property.push_str(&format!("\n+{n} к урону, пока у цели есть щит."))
+        }
+        None => {}
+    }
+
+    let offer = |action| match forge::preview(&s.inventory, &s.treasury, s.revision, id, action) {
+        Ok(preview) => forecast(s, &preview, &name, prefix),
+        Err(error) => json!({"allowed": false, "reason": reason(error, item)}),
+    };
+    Some(json!({
+        "id": id.get().to_string(),
+        "name": name,
+        "details": format!("Заточка +{} · {place}{pinned}\n{source}", item.level()),
+        "quality": quality,
+        "color": crate::gear::color(issued.spec.quality),
+        "property": property,
+        "sharpen": offer(Action::Sharpen),
+        "salvage": offer(Action::Salvage),
+    }))
+}
+
+fn parameter(item: &Item) -> &'static str {
+    match item.slot() {
+        Slot::Blade | Slot::Gloves => "Атака",
+        Slot::Chest | Slot::Boots => "Здоровье",
+    }
+}
+
+fn forecast(s: &State, preview: &Preview, name: &str, prefix: &str) -> Value {
+    let item = preview.item();
+    let level = item.level();
+    let before = preview.balance_before();
+    let balance = preview.balance_after();
+    let (action, mut offer) = match preview.change() {
+        Change::Sharpen { after, cost, limit } => {
+            let next = after.level();
+            let (gold, metal, note) = match balance {
+                Ok(left) => (
+                    left.gold.to_string(),
+                    left.metal.to_string(),
+                    "Заточка гарантирована.",
+                ),
+                Err(TreasuryError::InsufficientFunds { missing }) => (
+                    remainder(before.gold, cost.gold, missing.gold),
+                    remainder(before.metal, cost.metal, missing.metal),
+                    match (missing.gold, missing.metal) {
+                        (0, _) => "Разберите ненужную вещь, чтобы получить металл.",
+                        (_, 0) => "Победите в вылазке, чтобы получить золото.",
+                        _ => "Золото — за победу, металл — за разбор вещей.",
+                    },
+                ),
+                Err(_) => ("—".to_owned(), "—".to_owned(), ""),
+            };
+            let stored = preview.location() == Location::Storage;
+            (
+                "sharpen",
+                json!({
+                    "limit": format!("Предел +{limit}"),
+                    "heading": format!("Заточка до +{next}"),
+                    "context": if stored { "Если надеть" } else { "На герое" },
+                    "stats": comparison(s, &item, &after),
+                    "resources": [
+                        ["Золото", before.gold.to_string(), cost.gold.to_string(), gold],
+                        ["Металл", before.metal.to_string(), cost.metal.to_string(), metal],
+                    ],
+                    "consequence": if stored { "После заточки вещь останется на складе." } else { "После заточки вещь останется на герое." },
+                    "summary": format!("{name} +{level} → +{next}"),
+                    "confirm": format!("Заточить до +{next}"),
+                    "note": note,
+                }),
+            )
+        }
+        Change::Salvage { metal_yield } => {
+            let metal = balance
+                .map(|left| left.metal.to_string())
+                .unwrap_or_else(|_| "—".to_owned());
+            (
+                "salvage",
+                json!({
+                    "resources": [["Металл", before.metal.to_string(), metal_yield.to_string(), metal]],
+                    "consequence": format!("Вы потеряете «{name}» +{level}. Отменить разбор нельзя."),
+                    "summary": format!("Разобрать «{name}» +{level} и получить {metal_yield} ед. металла"),
+                    "confirm": "Разобрать вещь",
+                }),
+            )
+        }
+    };
+    offer["allowed"] = json!(balance.is_ok());
+    match balance {
+        Ok(_) => offer["token"] = json!(format!("{prefix}:{}:{action}", item.id().get())),
+        Err(TreasuryError::InsufficientFunds { missing }) if action == "sharpen" => {
+            offer["shortages"] = json!([missing.gold > 0, missing.metal > 0]);
+            offer["reason"] = json!(format!("Для +{} не хватает ресурсов.", level + 1));
+        }
+        Err(error) => offer["reason"] = json!(reason(ForgeError::Treasury(error), &item)),
+    }
+    offer
+}
+
+// При общем отказе казна возвращает только дефициты. Для строки без дефицита
+// показываем условный остаток по цене из просмотра.
+fn remainder(have: u64, price: u64, missing: u64) -> String {
+    if missing > 0 {
+        format!("Не хватает {missing}")
+    } else {
+        have.saturating_sub(price).to_string()
+    }
+}
+
+fn comparison(s: &State, item: &Item, after: &Item) -> Vec<[String; 3]> {
+    let mut rows = vec![
+        [
+            "Ступень".into(),
+            format!("+{}", item.level()),
+            format!("+{}", after.level()),
+        ],
+        [
+            format!("{} от вещи", parameter(item)),
+            item.value().to_string(),
+            after.value().to_string(),
+        ],
+    ];
+    if let Some(equipped) = s.inventory.equipped(FOUNDER)
+        && let Ok(diff) = stats::stats(equipped, &s.progress).preview_sharpen(item)
+    {
+        let mut add = |title: &str, change: stats::Change| {
+            rows.push([
+                title.into(),
+                change.before.to_string(),
+                change.after.to_string(),
+            ]);
+        };
+        match item.slot() {
+            Slot::Chest | Slot::Boots => add("Бонус здоровья героя", diff.health_bonus()),
+            Slot::Blade | Slot::Gloves => {
+                add("Обычный удар", diff.basic(1, false));
+                for (_, property) in diff.before.properties() {
+                    match property {
+                        Property::Group(_) => add("Против группы", diff.basic(2, false)),
+                        Property::Shield(_) => add("До поглощения щитом", diff.basic(1, true)),
+                    }
+                }
+            }
+        }
+    }
+    rows
+}
+
+fn reason(error: ForgeError, item: &Item) -> String {
+    match error {
+        ForgeError::Inventory(InventoryError::LevelLimit) => {
+            return format!("Достигнут предел +{}.", item.level());
+        }
+        ForgeError::Inventory(InventoryError::ValueOverflow) => "Параметр вещи уже достиг предела.",
+        ForgeError::Inventory(InventoryError::NotInStorage) if item.pinned() => {
+            "Вещь надета и закреплена. Снимите её и открепите в снаряжении."
+        }
+        ForgeError::Inventory(InventoryError::NotInStorage) => "Сначала снимите вещь в снаряжении.",
+        ForgeError::Inventory(InventoryError::Pinned) => "Сначала открепите вещь в снаряжении.",
+        ForgeError::LastUsableBlade => "Нельзя разобрать последний пригодный клинок.",
+        ForgeError::Treasury(TreasuryError::ForgeLocked) => {
+            "Кузница откроется после первой победы."
+        }
+        ForgeError::Treasury(TreasuryError::InsufficientFunds { .. }) => {
+            "Для заточки не хватает ресурсов."
+        }
+        ForgeError::Treasury(TreasuryError::MetalOverflow) => "В казне нет места для металла.",
+        _ => "Условия изменились. Выберите вещь заново.",
+    }
+    .to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guild_systems::{
+        inventory::Inventory,
+        treasury::{Amount, Treasury},
+    };
+    use std::num::NonZeroU128;
+
+    fn sample(gold: u64, metal: u64) -> (State, ItemId) {
+        let inventory = Inventory::migrate(FOUNDER, (1, 3), [(u64::MAX, 5)]).unwrap();
+        let id = inventory.last_item_id();
+        let state = State {
+            campaign: NonZeroU128::MIN,
+            story: String::new(),
+            guild: String::new(),
+            founder: String::new(),
+            revision: 41,
+            treasury: Treasury::from_validated(Amount { gold, metal }, 1),
+            progress: Default::default(),
+            inventory,
+            active: None,
+            last: None,
+            journal: None,
+        };
+        (state, id)
+    }
+
+    #[test]
+    fn просмотр_не_должен_возвращать_данные_отсутствующей_вещи() {
+        let (s, _) = sample(10, 6);
+        assert!(view(&s, ItemId::new(2).unwrap(), "7:41").is_none());
+    }
+
+    #[test]
+    fn просмотр_должен_различать_ключи_действий_без_потери_номера() {
+        let (s, id) = sample(10, 6);
+        let data = view(&s, id, "7:41").unwrap();
+        assert_eq!(data["id"], u64::MAX.to_string());
+        for action in ["sharpen", "salvage"] {
+            assert_eq!(data[action]["allowed"], true);
+            assert_eq!(data[action]["token"], format!("7:41:{}:{action}", id.get()));
+        }
+    }
+
+    #[test]
+    fn заточка_должна_показывать_обе_ступени_выбранной_вещи_со_склада() {
+        let (s, id) = sample(10, 6);
+        let data = view(&s, id, "7:41").unwrap();
+        let rows = &data["sharpen"]["stats"];
+        assert_eq!(rows[0], json!(["Ступень", "+0", "+1"]));
+        assert_eq!(rows[2], json!(["Обычный удар", "5", "6"]));
+    }
+
+    #[test]
+    fn заточка_должна_показать_цену_и_дефицит_без_ключа_подтверждения() {
+        let (s, id) = sample(10, 0);
+        let data = view(&s, id, "7:41").unwrap();
+        let offer = &data["sharpen"];
+        assert_eq!(offer["allowed"], false);
+        assert_eq!(offer["shortages"], json!([false, true]));
+        assert_eq!(offer["heading"], "Заточка до +1");
+        assert!(offer.get("token").is_none());
+        assert_eq!(
+            offer["resources"],
+            json!([
+                ["Золото", "10", "3", "7"],
+                ["Металл", "0", "2", "Не хватает 2"],
+            ])
+        );
+    }
+
+    #[test]
+    fn разбор_не_должен_выдавать_ключ_при_переполнении() {
+        let (s, id) = sample(10, u64::MAX);
+        let data = view(&s, id, "7:41").unwrap();
+        let offer = &data["salvage"];
+        assert_eq!(offer["allowed"], false);
+        assert!(offer.get("token").is_none());
+        assert_eq!(offer["resources"][0][1], u64::MAX.to_string());
+    }
+
+    #[test]
+    fn запрет_разбора_не_должен_блокировать_заточку() {
+        let (mut s, id) = sample(10, 6);
+        s.inventory.set_pinned(id, true).unwrap();
+        let data = view(&s, id, "7:41").unwrap();
+        assert_eq!(data["salvage"]["allowed"], false);
+        assert!(data["salvage"].get("token").is_none());
+        assert_eq!(data["sharpen"]["allowed"], true);
+    }
+}

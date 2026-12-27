@@ -1,0 +1,106 @@
+extends Node
+
+const Clips := preload("res://features/ambience/clips.gd")
+const FADE_SECONDS := 0.55
+const PAUSE_GAIN := 0.38
+
+var _home := AudioStreamPlayer.new()
+var _dungeon := AudioStreamPlayer.new()
+var _rain := AudioStreamPlayer.new()
+var _rainfall := 0.0
+var _detail := AudioStreamPlayer.new()
+var _place := "silent"
+var _muted := false
+var _paused := false
+var _step := 0
+
+
+func _ready() -> void:
+	_home.stream = Clips.HEARTH
+	_dungeon.stream = Clips.DRAFT
+	_rain.stream = Clips.SHOWER
+	for bed in [_home, _dungeon, _rain]:
+		bed.volume_linear = 0.0
+		add_child(bed)
+	add_child(_detail)
+	_switch_background()
+
+
+func set_place(place: String) -> void:
+	if place == _place or place not in ["home", "dungeon", "silent"]:
+		return
+	_place = place
+	_switch_background()
+
+
+func set_muted(value: bool) -> void:
+	if value != _muted:
+		_muted = value
+		_switch_background()
+
+
+func set_rain(value: float) -> void:
+	var amount := smoothstep(0.02, 0.96, value)
+	if is_equal_approx(amount, _rainfall):
+		return
+	_rainfall = amount
+	if not _muted and _place == "home":
+		set_process(true)
+
+
+func set_paused(value: bool) -> void:
+	if value != _paused:
+		_paused = value
+		if _paused:
+			_detail.stop()
+		set_process(not _muted)
+
+
+func step() -> void:
+	if _place != "dungeon" or _detail.playing or _paused or _muted or not is_inside_tree():
+		return
+	_detail.stream = Clips.STEPS[_step % Clips.STEPS.size()]
+	_step += 1
+	_detail.volume_db = -15.0
+	_detail.play()
+
+
+func equipped(sharpened := false) -> void:
+	if _place == "home" and not _muted and is_inside_tree():
+		_detail.stream = Clips.HAMMER if sharpened else Clips.BUCKLE
+		_detail.volume_db = -18.5 if sharpened else -15.0
+		_detail.play()
+
+
+func _switch_background() -> void:
+	if not _detail.is_inside_tree():
+		return
+	_detail.stop()
+	if _muted or _place == "silent":
+		for bed in [_home, _dungeon, _rain]:
+			bed.stop()
+			bed.volume_linear = 0.0
+		set_process(false)
+	else:
+		set_process(true)
+
+
+func _process(delta: float) -> void:
+	var home_weight := 1.0 - 0.82 * _rainfall if _place == "home" else 0.0
+	var home_ready := _fade(_home, home_weight, -19.0, delta)
+	var rain_ready := _fade(_rain, _rainfall if _place == "home" else 0.0, -16.5, delta)
+	var dungeon_ready := _fade(_dungeon, 1.0 if _place == "dungeon" else 0.0, -24.0, delta)
+	if home_ready and dungeon_ready and rain_ready:
+		set_process(false)
+
+
+func _fade(bed: AudioStreamPlayer, weight: float, level_db: float, delta: float) -> bool:
+	var gain := db_to_linear(level_db)
+	var target := gain * weight * (PAUSE_GAIN if _paused else 1.0)
+	if weight > 0.0 and not bed.playing:
+		bed.play()
+	var next := move_toward(bed.volume_linear, target, gain * delta / FADE_SECONDS)
+	bed.volume_linear = next
+	if next == 0.0:
+		bed.stop()
+	return is_equal_approx(next, target)

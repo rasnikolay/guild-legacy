@@ -1,0 +1,171 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/combat_hud/combat_hud.gd" id="1_hud"]
+[ext_resource type="Theme" path="res://features/combat_hud/hud.tres" id="2_theme"]
+[ext_resource type="PackedScene" path="res://features/combat_hud/vitals.tscn" id="3_vitals"]
+[ext_resource type="Script" path="res://features/combat_hud/tempo.gd" id="4_tempo"]
+
+[sub_resource type="SystemFont" id="Title"]
+font_names = PackedStringArray("Georgia", "Cambria", "Times New Roman")
+
+[node name="CombatHUD" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_hud")
+
+[node name="Top" type="Control" parent="."]
+layout_mode = 1
+anchor_right = 1.0
+offset_bottom = 80.0
+mouse_filter = 0
+
+[node name="Hero" parent="Top" instance=ExtResource("3_vitals")]
+layout_mode = 0
+offset_left = 24.0
+offset_top = 7.0
+offset_right = 372.0
+offset_bottom = 71.0
+hero = true
+
+[node name="Location" type="Label" parent="Top"]
+layout_mode = 1
+anchor_right = 1.0
+offset_left = 380.0
+offset_top = 9.0
+offset_right = -380.0
+offset_bottom = 55.0
+mouse_filter = 0
+theme_override_colors/font_color = Color(1, 0.899, 0.698, 1)
+theme_override_fonts/font = SubResource("Title")
+theme_override_font_sizes/font_size = 27
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+max_lines_visible = 1
+
+[node name="Tempo" type="HBoxContainer" parent="Top"]
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -216.0
+offset_top = 18.0
+offset_right = -24.0
+offset_bottom = 62.0
+theme_override_constants/separation = 0
+script = ExtResource("4_tempo")
+
+[node name="Pause" type="Button" parent="Top/Tempo"]
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"Tempo"
+disabled = true
+
+[node name="Normal" type="Button" parent="Top/Tempo"]
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"Tempo"
+disabled = true
+text = "×1"
+
+[node name="Double" type="Button" parent="Top/Tempo"]
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"Tempo"
+disabled = true
+text = "×2"
+
+[node name="Fast" type="Button" parent="Top/Tempo"]
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"Tempo"
+disabled = true
+text = "×4"
+
+[node name="Bottom" type="Control" parent="."]
+layout_mode = 1
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -100.0
+mouse_filter = 0
+
+[node name="First" type="Button" parent="Bottom"]
+visible = false
+layout_mode = 0
+offset_left = 28.0
+offset_top = 19.0
+offset_right = 300.0
+offset_bottom = 83.0
+
+[node name="Vitals" parent="Bottom/First" instance=ExtResource("3_vitals")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Second" type="Button" parent="Bottom"]
+visible = false
+layout_mode = 0
+offset_left = 312.0
+offset_top = 19.0
+offset_right = 584.0
+offset_bottom = 83.0
+
+[node name="Vitals" parent="Bottom/Second" instance=ExtResource("3_vitals")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Status" type="Label" parent="Bottom"]
+layout_mode = 1
+anchor_right = 1.0
+offset_left = 606.0
+offset_top = 13.0
+offset_right = -322.0
+offset_bottom = 35.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.937, 0.764, 0.502, 1)
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Message" type="Label" parent="Bottom"]
+layout_mode = 1
+anchor_right = 1.0
+offset_left = 606.0
+offset_top = 36.0
+offset_right = -322.0
+offset_bottom = 87.0
+mouse_filter = 0
+theme_override_colors/font_color = Color(0.902, 0.929, 0.925, 1)
+theme_override_font_sizes/font_size = 17
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+clip_text = true
+text_overrun_behavior = 3
+max_lines_visible = 2
+
+[node name="Action" type="Button" parent="Bottom"]
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -300.0
+offset_top = 19.0
+offset_right = -28.0
+offset_bottom = 83.0
+theme_type_variation = &"Action"
+disabled = true
+text = "Усиленный удар"

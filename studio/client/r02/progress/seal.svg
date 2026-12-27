@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72">
+  <defs>
+    <linearGradient id="rim" x1="0" y1="0" x2=".45" y2="1">
+      <stop stop-color="#ffe4a3"/><stop offset=".26" stop-color="#b4814a"/><stop offset=".56" stop-color="#694632"/><stop offset=".78" stop-color="#ebb572"/><stop offset="1" stop-color="#93623a"/>
+    </linearGradient>
+    <radialGradient id="stone" cx=".35" cy=".2" r=".75">
+      <stop stop-color="#8fbbbe"/><stop offset=".38" stop-color="#416371"/><stop offset="1" stop-color="#121e2c"/>
+    </radialGradient>
+  </defs>
+  <path d="M36 2 48 10 63 12 61 26 70 36 62 47 62 59 47 61 36 70 25 62 9 60 11 47 2 36 10 24 9 10 24 10Z" fill="#141e25" stroke="url(#rim)" stroke-width="2"/>
+  <circle cx="36" cy="36" r="26" fill="url(#stone)" stroke="url(#rim)" stroke-width="4"/>
+  <path d="M16 40A21 21 0 0 1 43 16Q25 16 16 40Z" fill="#d5efdc"/>
+  <path d="M36 14 41 31 54 28 43 38 49 48 36 42 23 48 29 38 18 28 31 31Z" fill="url(#rim)" stroke="#422b20"/>
+  <path d="M36 16V35L30 37 21 30 32 33Z" fill="#ffefc0"/>
+  <path d="M36 32 41 36 36 41 31 36Z" fill="#fff3cd"/>
+  <path d="M36 45 39 48 36 55 33 48Z" fill="#e1be73"/>
+</svg>
