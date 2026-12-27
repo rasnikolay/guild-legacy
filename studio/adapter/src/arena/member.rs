@@ -17,6 +17,7 @@ pub(super) struct Member {
     pub cover: schools::Cover,
     pub effects: specializations::Effects,
     pub brace_blocked: u32,
+    pub shield_bonus: u32,
     pub useful: Uses,
     pub school_uses: [u32; 2],
     pub blocked: u32,
@@ -54,6 +55,7 @@ impl Member {
             cover: schools::Cover::default(),
             effects: Default::default(),
             brace_blocked: 0,
+            shield_bonus: 0,
             useful: Uses::default(),
             school_uses: [0; 2],
             blocked: 0,
@@ -164,6 +166,7 @@ impl Member {
         BattleReport {
             hero_id: self.id(),
             brace_blocked: self.brace_blocked,
+            shield_bonus: self.shield_bonus,
             won,
             steps,
             hero_hp: self.hero.hp,

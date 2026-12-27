@@ -201,6 +201,7 @@ impl Combat {
                     .saturating_add(relay.map_or(0, |(_, d)| d));
                 let (hit, bonus) =
                     schools::strike(&mut foe.health, damage, action.skill, hero.build, finish);
+                hero.shield_bonus += bonus;
                 shattered |=
                     action.skill == Move::Sunder && before.shield > 0 && hit.remaining.shield == 0;
                 useful |= useful_change(before, hit.remaining);

@@ -274,3 +274,36 @@ fn одиночный_прогноз_должен_учитывать_порог_
 fn сравнение_не_должно_считать_одного_героя_дважды() {
     assert!(practice(0).opening(&[starter(1), starter(1)]).is_err());
 }
+
+#[test]
+fn отчёт_должен_зачесть_только_фактическую_прибавку_к_снятию_щита() {
+    let team = (1..=2)
+        .map(|id| fighter(id, Some(Secondary::Sunder), Some(Passive::Focus)))
+        .collect();
+    let p = plan_for(practice(0), 3, team);
+    let mut a = p.start().unwrap();
+    a.run(80, None);
+    let mut restored = p.restore(&a.checkpoint()).unwrap();
+    restored.run(5, None);
+    let observed = advance(&p, p.start().unwrap(), 85).unwrap();
+    let reports = |a: &Arena| {
+        a.visible
+            .heroes
+            .iter()
+            .map(|h| h.report(false, a.tick()))
+            .collect::<Vec<_>>()
+    };
+    let rows = reports(&restored);
+    assert_eq!(rows, reports(&observed.state));
+    assert_eq!(rows[0].shield_bonus, 4);
+    assert_eq!(rows[1].shield_bonus, 0);
+    assert!(json!(rows[1]).get("shield_bonus").is_none());
+    assert_eq!(
+        observed
+            .events
+            .iter()
+            .filter_map(|e| e["shield_bonus"].as_u64())
+            .sum::<u64>(),
+        4
+    );
+}

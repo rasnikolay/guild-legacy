@@ -146,6 +146,9 @@ pub struct BattleReport {
     #[serde(with = "skills::hero_id")]
     pub hero_id: guild_systems::ids::HeroId,
     pub brace_blocked: u32,
+    /// Только дополнительное снятие щита пробитием, без базового урона.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub shield_bonus: u32,
     pub won: bool,
     pub steps: u64,
     pub hero_hp: u32,
@@ -159,6 +162,10 @@ pub struct BattleReport {
     #[serde(skip_serializing_if = "super::schools::empty")]
     pub school_mastery: [u32; 2],
     pub mastery: Uses,
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 pub struct Advance {

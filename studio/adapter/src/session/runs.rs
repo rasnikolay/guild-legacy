@@ -506,6 +506,7 @@ mod groups {
                     damage_taken: 0,
                     blocked: 0,
                     brace_blocked: 0,
+                    shield_bonus: 0,
                     interrupted: 0,
                     useful,
                     mastery: useful,
