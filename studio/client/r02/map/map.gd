@@ -46,6 +46,7 @@ var _active := -1
 var _pending := false
 var _closing := false
 var _message := ""
+var _retrying := false
 
 
 func _ready() -> void:
@@ -250,12 +251,23 @@ func present(view: Dictionary) -> void:
 			_active = i
 		var picture := Atlas.preview(int(route.get("scene_id", route.id)))
 		_cards[i].configure(route, picture, $Page/Title.get_theme_font(&"font"))
+	if view.has("retry_slots") and (_routes.is_empty() or Navigator.pair(_routes[choice]) != selected):
+		view.erase("retry_slots")
+	if not keep:
+		_retrying = view.has("retry_slots")
 	%Company.visible = view.get("company") is Dictionary
 	if %Company.visible:
 		_party.configure(view, _active, keep)
 		_show_party()
+	var retry := view.has("retry_slots") and %Company.visible
+	if retry:
+		_message = "Текущее снаряжение · без цели" if _party.retry_problem.is_empty() else _party.retry_problem
 	_select(choice)
-	if not panel.is_empty():
+	if retry and not _party.retry_problem.is_empty():
+		_open_party()
+	elif retry and not _depart.disabled:
+		_depart.grab_focus()
+	elif not panel.is_empty():
 		_details.scroll_vertical = scroll
 		if panel == "party":
 			_open_party()
@@ -291,6 +303,11 @@ func _open_party() -> void:
 
 
 func _return_from_party() -> void:
+	if not _party.retry_problem.is_empty():
+		_message = _party.retry_problem
+	elif _retrying and _goal.is_empty():
+		_message = "Текущее снаряжение · без цели"
+	_status(_message)
 	$Page.show()
 	_show_party()
 	_refresh()
@@ -377,6 +394,8 @@ func _mark_goal(index: int) -> void:
 		return
 	var route: Dictionary = _routes[_selected]
 	_goal = {} if index < 0 else _identity(route, index)
+	if _retrying:
+		_message = "Текущее снаряжение · без цели" if index < 0 else "Текущее снаряжение · выбрана новая цель"
 	_select(_selected)
 
 
@@ -417,6 +436,8 @@ func _can_depart() -> bool:
 	if _party.visible or _sheet.visible or _pending or _closing or _routes.is_empty():
 		return false
 	var route: Dictionary = _routes[_selected]
+	if not _party.retry_problem.is_empty():
+		return false
 	if not _set_target.is_empty() and _goal_index(route) < 0:
 		return false
 	if %Company.visible and _active < 0 and _party.slots.size() == 5 and _party.members().is_empty():

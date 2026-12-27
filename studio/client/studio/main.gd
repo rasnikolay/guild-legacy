@@ -18,6 +18,7 @@ var _live_dirty := false
 var _report_id := ""
 var _from_reports := false
 var _report_item := ""
+var _retry_slots := []
 var _retry_pair := Vector2i(-1, -1)
 var _map_pair := Vector2i(-1, -1)
 var _return_report := false
@@ -488,6 +489,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_receipt_scroll = 0
 		_report_id = ""
 		_report_item = ""
+		_retry_slots.clear()
 		_retry_pair = Vector2i(-1, -1)
 		_from_reports = false
 		_live_dirty = false
@@ -566,6 +568,12 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		"receipt":
 			$Home.reports.mark(_report_id, snapshot)
 			_report_item = answer.view.get("find_id", "") if answer.view.get("has_find", false) else ""
+			_retry_slots.clear()
+			if not answer.get("running", false):
+				for report in snapshot.get("reports", []):
+					if report.id == answer.view.get("run_id") and report.get("slots", []).size() == 5:
+						_retry_slots = report.slots.duplicate()
+						break
 			_retry_pair = Vector2i(int(answer.view.get("route_id", -1)), int(answer.view.get("difficulty", 0)))
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false))
 			if former == "bag":
@@ -577,6 +585,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if former == "receipt" and _retry_pair.x >= 0:
 				answer.view.selected = _retry_pair.x
 				answer.view.selected_difficulty = _retry_pair.y
+				if not _retry_slots.is_empty():
+					answer.view.retry_slots = _retry_slots.duplicate()
+					_skill_goal = {}
+			_retry_slots.clear()
 			if former == "progress" and _skill_return == "map" and _skill_goal.get("source_route") != null:
 				if snapshot.has("runs") or not answer.view.routes.any(func(route: Dictionary): return route.active):
 					answer.view.selected = _skill_goal.source_route

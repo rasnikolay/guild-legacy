@@ -8,6 +8,8 @@ const PLACES := ["Передний 1", "Передний 2", "Задний 1", "
 const GOLD := Color("#ffda99")
 
 var slots: Array = []
+var retry_problem := ""
+var _accept_team: Button
 var _people: Array = []
 var _ids: Array = []
 var _chosen := ""
@@ -65,6 +67,7 @@ func _ready() -> void:
 		_places.append(position_button)
 	_home = _button(_body, "Оставить дома", Rect2(40, 322, 310, 52), _assign.bind(-1))
 	_join = _button(_body, "Принять бесплатно", Rect2(40, 322, 310, 52), _recruit)
+	_accept_team = _button(_body, "Оставить свободных", Rect2(360, 322, 210, 52), _accept_free)
 	_panel(_body, _details, Rect2(40, 394, 520, 282))
 	_label(_body, "Наборы вещей и умений", Rect2(582, 326, 658, 42), 21)
 	for i in 2:
@@ -118,6 +121,7 @@ func _button(parent: Control, caption: String, box: Rect2, callback: Callable) -
 
 
 func discard() -> void:
+	retry_problem = ""
 	hide()
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
@@ -156,6 +160,10 @@ func configure(view: Dictionary, active: int, keep: bool) -> void:
 		var run: Variant = view.routes[active].get("run")
 		if run is Dictionary and run.get("slots") is Array:
 			initial = run.slots
+	if not keep:
+		retry_problem = ""
+	if view.has("retry_slots"):
+		initial = view.retry_slots
 	if not keep or _locked or slots.size() != 5:
 		slots = initial.duplicate()
 	# В новых назначениях прежний строй может целиком находиться в пути.
@@ -163,6 +171,18 @@ func configure(view: Dictionary, active: int, keep: bool) -> void:
 		for i in slots.size():
 			if slots[i] in run.slots:
 				slots[i] = ""
+	if view.has("retry_slots"):
+		var missing := PackedStringArray()
+		for i in slots.size():
+			var id: String = initial[i]
+			if id.is_empty():
+				continue
+			var index := _ids.find(id)
+			if slots[i].is_empty() or index < 0 or not _people[index].has("items") or not _people[index].reason.is_empty():
+				missing.append("№" + id)
+				slots[i] = ""
+		if not missing.is_empty():
+			retry_problem = "Заняты или отсутствуют: %s. Измените строй или подтвердите оставшийся состав." % ", ".join(missing)
 	if visible:
 		_render()
 
@@ -250,6 +270,9 @@ func _render() -> void:
 		_hint.text = "Для отправки выберите хотя бы одного героя и укажите место."
 	if not current.reason.is_empty():
 		_hint.text = current.reason
+	_accept_team.visible = not retry_problem.is_empty() and not party.is_empty()
+	if not retry_problem.is_empty():
+		_hint.text = retry_problem
 	_details.text = str(current.name)
 	if enrolled:
 		_details.text += "  ·  Уровень %s  ·  Опыт %s\n\nНадето\n%s" % [
@@ -335,16 +358,25 @@ func _select(index: int) -> void:
 	_render()
 
 
+func _accept_free() -> void:
+	retry_problem = ""
+	_render()
+
+
 func _assign(index: int) -> void:
 	if _locked or slots.size() != 5 or not _person().has("items") or not _person().reason.is_empty():
 		return
 	var old := slots.find(_chosen)
+	if old == index:
+		_render()
+		return
 	if old >= 0:
 		slots[old] = "" if index < 0 else slots[index]
 	if index >= 0:
 		if old < 0 and slots[index] == "" and members().size() >= _limit:
 			return
 		slots[index] = _chosen
+	retry_problem = ""
 	_result = ""
 	_render()
 
