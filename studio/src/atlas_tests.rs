@@ -213,3 +213,63 @@ fn счётчик_должен_суммировать_версии_одной_с
     ]);
     assert_eq!(completed(&wins, 3, 0), Some(6));
 }
+
+#[test]
+fn итоговая_таблица_должна_покрыть_все_сто_билетов() {
+    check_tickets(5, 0, &[75, 25]);
+}
+
+#[test]
+fn допуск_к_повтору_должен_требовать_победу_и_исследование() {
+    let v = get(5, 0).unwrap();
+    let mut wins = Wins::from([(latest(4, 0).unwrap(), 1)]);
+    let closed = Offer::new("one", &wins, v, true, false).unwrap();
+    assert!(closed.loot.is_empty() && closed.key.is_empty());
+    wins.insert(latest(4, 1).unwrap(), 1);
+    let unlocked = Offer::new("two", &wins, v, true, false).unwrap();
+    assert!(!unlocked.key.is_empty());
+    assert!(!unlocked.repeat_reason.is_empty());
+    wins.insert(unlocked.grant, 1);
+    assert!(
+        !Offer::new("three", &wins, v, false, false)
+            .unwrap()
+            .repeat_reason
+            .is_empty()
+    );
+    assert!(
+        Offer::new("four", &wins, v, true, false)
+            .unwrap()
+            .repeat_reason
+            .is_empty()
+    );
+}
+
+#[test]
+fn неподдерживаемая_версия_не_должна_выбирать_текущую_таблицу() {
+    let old = latest(0, 0).unwrap();
+    assert!(table(Key { version: 0, ..old }, 0).is_none());
+    assert!(
+        table(
+            Key {
+                version: u16::MAX,
+                ..old
+            },
+            0
+        )
+        .is_none()
+    );
+    assert!(table(Key { route: 3, ..old }, 0).is_none());
+    assert!(latest(5, 1).is_none());
+}
+
+#[test]
+fn все_новые_описания_должны_приниматься_инвентарём() {
+    let mut inventory = Inventory::new(HeroId::FIRST);
+    for v in VARIANTS.into_iter().filter(|v| v.route >= 3) {
+        let pool = table(latest(v.route, v.difficulty).unwrap(), 0).unwrap();
+        for &(spec, _) in pool.entries() {
+            let issued = inventory.issue(spec).unwrap();
+            assert_eq!(issued.spec, spec);
+        }
+    }
+}

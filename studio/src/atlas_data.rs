@@ -88,7 +88,7 @@ const fn fortified(route: u8, title: &'static str, pool_id: u8, danger: &'static
     }
 }
 
-pub const VARIANTS: [Variant; 7] = [
+pub const VARIANTS: [Variant; 8] = [
     original(
         0,
         "Каменные своды",
@@ -129,6 +129,20 @@ pub const VARIANTS: [Variant; 7] = [
         6,
         "Укрепление. Здоровье без щита +25% с округлением вверх. Финальный щит 40.",
     ),
+    Variant {
+        location_id: 11,
+        location: "Меловой уступ",
+        route: 5,
+        difficulty: 0,
+        condition: "trial",
+        scene_id: 5,
+        battle_id: 5,
+        pool_id: 5,
+        unlock: Some((4, 1)),
+        repeat_gate: RepeatGate::GuildDrill,
+        title: "Испытание",
+        danger: "Дополнительная защита в третьем зале. Финальный щит 60.",
+    },
 ];
 
 pub fn get(route: u8, difficulty: u8) -> Option<Variant> {
@@ -160,6 +174,10 @@ pub fn reward(key: Key) -> Option<Reward> {
         (EXPANSION, 4, 0) => Some(Reward {
             gold: 7,
             experience: 40,
+        }),
+        (EXPANSION, 5, 0) => Some(Reward {
+            gold: 12,
+            experience: 70,
         }),
         (EXPANSION, 3 | 4, 1) => {
             let base = reward(Key {
@@ -307,7 +325,9 @@ impl Offer {
         if (v.route, v.difficulty) == (0, 0) && count < INTRO_WINS && training_busy {
             locked_reason = "Сначала завершите начатый поход с гарантированной наградой.";
         }
-        let repeat_reason = if count == 0 {
+        let repeat_reason = if !locked_reason.is_empty() {
+            locked_reason
+        } else if count == 0 {
             "Нужна победа на выбранной сложности."
         } else if v.repeat_gate == RepeatGate::GuildDrill && !drill {
             "Нужны учения гильдии."
