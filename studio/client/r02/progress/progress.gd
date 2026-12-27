@@ -1,5 +1,8 @@
 extends Control
 
+const HeroPicker := preload("res://r02/hero_picker.gd")
+var heroes := HeroPicker.new()
+
 signal close_requested()
 signal choose_requested(key: String)
 
@@ -30,6 +33,8 @@ var _account := {}
 
 
 func _ready() -> void:
+	heroes.mount($Page, Rect2(750, 22, 482, 50), "progress")
+	heroes.requested.connect(_change_hero)
 	_skills.hide()
 	add_child(_skills)
 	_skills.closed.connect(_return_to_bonus)
@@ -63,6 +68,14 @@ func present(view: Dictionary, account: Dictionary = {}, target := "") -> void:
 					target = "sweep"
 		_skills.selected = target
 		_open_skills()
+
+
+func _change_hero(request: Dictionary) -> void:
+	if _pending or _closing:
+		return
+	_pending = true
+	_refresh()
+	skill_requested.emit(request)
 
 
 func current_skill() -> String:
@@ -185,13 +198,15 @@ func _refresh() -> void:
 	_apply.mouse_default_cursor_shape = CURSOR_ARROW if _apply.disabled else CURSOR_POINTING_HAND
 	_back.text = "Закрыть" if _pending else _back_text
 	_back.disabled = _closing
+	%Help.visible = not heroes.visible
+	heroes.disabled = _pending or _closing
 	%Skills.disabled = _pending or _closing
 	_link_focus()
 
 
 func _link_focus() -> void:
 	var order: Array[Button] = []
-	for button in [_buttons[0], _buttons[1], _apply, %Skills, _back]:
+	for button in [_buttons[0], _buttons[1], _apply, %Skills, heroes, _back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	if order.is_empty():
@@ -262,9 +277,13 @@ func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
 	if _skills.visible:
+		if _skills.heroes.has_menu_input(event):
+			return
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
 			_skills.leave()
+		return
+	if heroes.has_menu_input(event):
 		return
 	if event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()

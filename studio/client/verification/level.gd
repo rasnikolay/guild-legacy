@@ -290,6 +290,10 @@ func _choose(current: String, effect: String) -> bool:
 	expected.revision = str(int(expected.revision) + 1)
 	expected.attack = "6" if effect == ATTACK else "5"
 	expected.health = "30" if effect == ATTACK else "35"
+	for hero in expected.get("heroes", []):
+		if hero.id == expected.hero_id:
+			hero.attack = expected.attack
+			hero.health = expected.health
 	if not _check(_game.snapshot == expected, "Неверное изменение после подтверждения"): return false
 	if not await _picture("chosen" if effect == ATTACK else "changed"): return false
 	if not await _go(_progress._back, "home", "home"): return false

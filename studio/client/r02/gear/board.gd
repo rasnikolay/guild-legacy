@@ -110,7 +110,7 @@ func _heading(x: int, y: int, title: String, px: int) -> void:
 func _draw() -> void:
 	_art.crest(Vector2(60, 46))
 	_heading(102, 59, "Снаряжение", 39)
-	_art.caption(1246, 53, "↑ ↓   Выбор      ·      ← →   Место и склад      ·      Tab   Действия", 18, Art.SOFT, END)
+	_art.caption(1246, 53, "↑ ↓  Выбор   ·   Tab  Действия", 15, Art.SOFT, END)
 	for y in [80, 616]:
 		draw_line(Vector2(32, y), Vector2(1248, y), Color("#99794f"))
 		for x in [32, 1248]:

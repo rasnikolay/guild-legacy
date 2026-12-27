@@ -37,6 +37,7 @@ func _ready() -> void:
 	get_tree().root.close_requested.connect(_quit)
 	$Outdoors.home = true
 	$Ambience.set_muted(muted)
+	$Home.heroes.requested.connect(_send)
 	$Home.requested.connect(_navigate)
 	$Home.weather_changed.connect($Outdoors.set_weather)
 	$Home.place_changed.connect($Outdoors.set_place)
@@ -318,6 +319,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	if next != _skill_return and next != "progress":
 		_skill_return = ""
 	snapshot=answer.home
+	if next in ["home", "gear", "progress", "bag"]:
+		_screens[next].heroes.present(snapshot)
 	if next == "home":
 		_present_home(snapshot, reset)
 	$Outdoors.visible=next=="home"

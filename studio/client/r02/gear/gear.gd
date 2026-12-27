@@ -1,5 +1,8 @@
 extends Control
 
+const HeroPicker := preload("res://r02/hero_picker.gd")
+var heroes := HeroPicker.new()
+
 signal close_requested()
 signal loadout_requested(request: Dictionary)
 signal equip_requested(key: String)
@@ -59,6 +62,8 @@ func _ready() -> void:
 		var row := Row.new()
 		_setup(row, Rect2(324, 160 + i * 108, 270, 96), _select_visible.bind(i))
 		_rows.append(row)
+	heroes.mount(_board, Rect2(644, 20, 352, 50), "gear")
+	heroes.requested.connect(_change_hero)
 	_open_sets = _action("Наборы", Rect2(402, 20, 198, 50), _show_sets)
 	_open_sets.hide()
 	_sets.hide()
@@ -138,6 +143,11 @@ func open_skill_sets() -> void:
 	_show_sets()
 
 
+func _change_hero(request: Dictionary) -> void:
+	if _begin(heroes):
+		loadout_requested.emit(request)
+
+
 func _show_sets() -> void:
 	if _pending != null or _loadouts.size() != 2:
 		return
@@ -205,7 +215,10 @@ func present(view: Dictionary) -> void:
 		elif retained and previous == null:
 			target = _focus
 	_normalize()
-	_display(view.get("message", ""))
+	if previous == heroes:
+		target = heroes
+	var message: String = view.get("message", "")
+	_display(view.get("busy_reason", "") if message.is_empty() else message)
 	if _sets.visible:
 		_sets.present(view)
 		return
@@ -322,6 +335,7 @@ func _display(notice: String = "") -> void:
 func _controls() -> void:
 	var item := _chosen()
 	var busy := _pending != null
+	heroes.disabled = busy
 	_open_sets.disabled = busy
 	var blocked: bool = busy or item.get("key", "") == ""
 	var removable: bool = not _stock and _slot != 0 and item.get("can_unequip", false)
@@ -438,7 +452,7 @@ func _on_visibility() -> void:
 
 func _cycle(step: int) -> void:
 	var order: Array[Button] = [_active_row()]
-	for button: Button in [_equip, _trial, _pin, _forge, _open_sets, _more, _prev, _next, _back]:
+	for button: Button in [_equip, _trial, _pin, _forge, heroes, _open_sets, _more, _prev, _next, _back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	var index := order.find(get_viewport().gui_get_focus_owner())
@@ -517,6 +531,8 @@ func _input(event: InputEvent) -> void:
 					_bar.value += 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 		return
 	if not (event is InputEventKey and event.pressed):
+		return
+	if heroes.has_menu_input(event):
 		return
 	if event.keycode not in [KEY_ESCAPE, KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP,
 			KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_PAGEUP, KEY_PAGEDOWN, KEY_HOME, KEY_END]:

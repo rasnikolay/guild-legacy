@@ -1,5 +1,8 @@
 extends Control
 
+const HeroPicker := preload("res://r02/hero_picker.gd")
+var heroes := HeroPicker.new()
+
 signal requested(op: String)
 signal mute_changed(value: bool)
 signal weather_changed(value: int)
@@ -39,6 +42,7 @@ func _ready() -> void:
 	_label("Н А С Л Е Д И Е    Г И Л Ь Д И И", Rect2(119,59,360,32),15,GOLD)
 	_guild = _label("У ворот гильдии",Rect2(64,115,464,67),47,LIGHT,true)
 	_hero = _label("",Rect2(66,185,468,40),23,LIGHT)
+	heroes.mount(self, Rect2(64, 181, 444, 42), "home")
 	_equipment = _label("",Rect2(66,222,445,29),17,MUTED)
 	var captions := ["Атака","Здоровье","Золото","Металл"]
 	for i in captions.size():
@@ -255,6 +259,7 @@ func _switch_place() -> void:
 
 func set_busy(busy: bool) -> void:
 	_busy = busy
+	heroes.disabled = busy
 	for button: Button in _buttons.values():
 		button.disabled=busy
 	for control: Button in [_zoom_down,_zoom_reset,_zoom_up,_place,_weather]:
@@ -301,11 +306,18 @@ func present(data: Dictionary, muted: bool) -> void:
 	_mute.set_pressed_no_signal(muted)
 	_guild.text = "«%s»" % data.guild
 	_hero.text = "%s     ·     Уровень %s" % [data.founder,data.level]
+	_hero.visible = heroes.current.is_empty()
+	var person: Dictionary = data if _hero.visible else heroes.current
 	_equipment.text = data.weapon
+	if not _hero.visible:
+		if not person.busy_reason.is_empty():
+			_equipment.text = person.busy_reason
+		elif person.id != data.heroes[0].id:
+			_equipment.text = "Свободен  ·  выбор для сравнения и развития"
 	for label: Label in [_guild,_hero,_equipment]:
 		label.tooltip_text=label.text
 		label.mouse_filter=MOUSE_FILTER_PASS
-	var amounts := [data.attack,data.health,data.gold,data.metal]
+	var amounts := [person.attack,person.health,data.gold,data.metal]
 	for i in amounts.size():
 		_values[i].text=amounts[i]
 		_values[i].tooltip_text=amounts[i]

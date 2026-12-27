@@ -4,6 +4,7 @@ signal requested(request: Dictionary)
 signal travel(destination: String, goal: Dictionary)
 signal closed()
 
+const HeroPicker := preload("res://r02/hero_picker.gd")
 const Marks := preload("res://r02/insignia/marks.gd")
 const ORDER := ["training", "guild_drill", "sweep", "brace_hit", "momentum", "vigor", "assault", "defense"]
 const GROUPS := ["Гильдия     •     Тренировка → Учения", "Второй приём     •     после тренировки",
@@ -11,6 +12,7 @@ const GROUPS := ["Гильдия     •     Тренировка → Учени
 const GOLD := Color("#ffda99")
 const PALE := Color("#cee2e7")
 
+var heroes := HeroPicker.new()
 var selected := "training"
 var _actions := {}
 var _choices: Array[Button] = []
@@ -38,7 +40,9 @@ func _ready() -> void:
 	var background := ColorRect.new()
 	background.color = Color("#101e26")
 	_place(background, Rect2(0, 0, 1280, 720))
-	_label("Умения и исследования", Rect2(40, 16, 540, 52), 32, GOLD)
+	_label("Умения", Rect2(40, 16, 158, 52), 32, GOLD)
+	heroes.mount(self, Rect2(202, 20, 370, 46), "progress")
+	heroes.requested.connect(_send)
 	_balance = _label("", Rect2(588, 20, 408, 44), 18, PALE)
 	_back = _button("К развитию   Esc", Rect2(1000, 18, 240, 48), leave)
 	for row in GROUPS.size():
@@ -96,6 +100,7 @@ func _button(caption: String, rect: Rect2, callback: Callable) -> Button:
 
 func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_pending = false
+	heroes.present(account)
 	_actions.clear()
 	for action in view.skills.actions:
 		_actions[action.id] = action
@@ -146,6 +151,7 @@ func _render(message: String) -> void:
 	if reviewing:
 		_notice.text = "Применить этот выбор?" if int(shown.gold) == 0 else "Списать указанную цену из казны гильдии?"
 	_map.text = "Повторить путь → Карта" if action.selected else "Источник → Карта"
+	heroes.disabled = reviewing or _pending
 	_map.disabled = reviewing or _pending
 	_sets.disabled = reviewing or _pending
 	_back.disabled = _pending

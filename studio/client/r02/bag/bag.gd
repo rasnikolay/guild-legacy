@@ -1,5 +1,8 @@
 extends Control
 
+const HeroPicker := preload("res://r02/hero_picker.gd")
+var heroes := HeroPicker.new()
+
 signal close_requested()
 signal requested(request: Dictionary)
 
@@ -65,6 +68,8 @@ func _ready() -> void:
 	_stage.offset_right = 640
 	_stage.offset_bottom = 360
 	_title = _label(_stage, Rect2(36, 16, 356, 50), 32, GOLD)
+	heroes.mount(_stage, Rect2(166, 20, 224, 44), "bag")
+	heroes.requested.connect(_change_hero)
 	_rules_button = _button(_stage, Rect2(402, 20, 232, 44), "Авторазбор", _show_rules)
 	_rules_button.hide()
 	_automatic.hide()
@@ -200,6 +205,11 @@ func pick_for_forge(previous_id := "") -> void:
 
 func picking_for_forge() -> bool:
 	return _picking
+
+
+func _change_hero(request: Dictionary) -> void:
+	_remember()
+	_send(request)
 
 
 func _cancel_picker() -> void:
@@ -420,7 +430,9 @@ func _inspect(id: String) -> void:
 		var active: bool = inspect.get_meta("item") == id
 		inspect.add_theme_stylebox_override("normal", _box(Color("28434a") if active else Color("152a33"), GOLD if active else Color("3c5660")))
 	_forge.disabled = id.is_empty() or not _rows[id].can_forge
-	_forge.tooltip_text = "Кузница откроется после первой победы" if not id.is_empty() and _forge.disabled else ""
+	_forge.tooltip_text = ""
+	if not id.is_empty() and _forge.disabled:
+		_forge.tooltip_text = "Кузница пока недоступна для этой вещи"
 	_details.clear()
 	if id.is_empty():
 		_details.add_text("Нет вещей по этому фильтру. Измените поиск или выберите «Все вещи».")
@@ -438,9 +450,10 @@ func _inspect(id: String) -> void:
 	if not row.can_salvage:
 		_details.add_text(row.reason + "\n")
 	if not row.owner.is_empty():
-		_details.add_text("Владелец — " + row.owner + "\n")
+		var same: bool = not heroes.current.is_empty() and row.get("owner_id", "") == heroes.current.id
+		_details.add_text(("Надето на выбранном герое · " if same else "Владелец · ") + row.owner + "\n")
 	else:
-		_details.add_text("\nСравнение с надетым\n")
+		_details.add_text("\nСравнение с надетым  ·  %s\n" % heroes.current.get("name", "Герой"))
 		if row.comparison.is_empty():
 			_details.add_text(row.note)
 		for stat in row.comparison:
@@ -449,6 +462,7 @@ func _inspect(id: String) -> void:
 
 func _summary() -> void:
 	var reviewing := not _offer.is_empty()
+	heroes.visible = not heroes.current.is_empty() and not reviewing and not _picking
 	_rules_button.visible = not reviewing and not _picking and not _sorting.is_empty()
 	_filters.visible = not reviewing
 	_title.text = "Проверка разбора" if reviewing else ("Кузница · Выбор вещи" if _picking else "Сумка")
@@ -571,7 +585,7 @@ func _input(event: InputEvent) -> void:
 		_automatic.leave()
 		get_viewport().set_input_as_handled()
 		return
-	for menu in [_slot, _quality, _fresh, _sort]:
+	for menu in [heroes, _slot, _quality, _fresh, _sort]:
 		if menu.get_popup().visible:
 			return
 	get_viewport().set_input_as_handled()
