@@ -191,7 +191,7 @@ pub fn view(review: &mut Review, index: usize, prefix: &str) -> Result<Value, Er
     Ok(result)
 }
 
-fn row(row: &Row) -> Value {
+pub(crate) fn row(row: &Row) -> Value {
     let (keep, reason, value) = match row.decision {
         Decision::Keep(reason) => (true, explanation(reason), String::new()),
         Decision::ByQuality(metal) => (false, "По правилу качества", format!("+{metal}")),

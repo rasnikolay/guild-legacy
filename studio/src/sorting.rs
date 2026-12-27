@@ -1,7 +1,7 @@
 //! R08.2–4. Владелец передаёт факты и цену из кузницы для каждого ID.
 //! Для нового прихода граница выдачи снимается после переноса и до выдачи партии.
 //! В порядке склада резервируем последний пригодный клинок по порогу forge.
-//! Порог повторён до выделения общей проверки, цена здесь не задаётся.
+//! Порог и цена согласованы с кузницей через автоматический расчёт.
 //!
 //! Просмотр живёт в сеансе. Владелец повторяет расчёт на текущих данных, выполняет
 //! Plan в черновике и вызывает finish до увеличения ревизии. Имущество, металл
@@ -9,8 +9,10 @@
 //! отправлении заменяет историю на History::new с новым номером попытки.
 //! История хранит только снимки разбора до этой границы, включая погашенные.
 
+pub mod automatic;
+
 use crate::ids::ItemId;
-use crate::inventory::{Inventory, Item, Location, Quality, Slot};
+use crate::inventory::{Inventory, Item, Location, Quality};
 use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 
@@ -115,7 +117,7 @@ pub struct Summary {
     pub metal: u64,
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Preview {
     attempt: u64,
     revision: u64,
@@ -143,7 +145,7 @@ pub struct Receipt {
     pub metal: NonZeroU64,
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Offer {
     attempt: u64,
     revision: u64,
@@ -206,7 +208,7 @@ pub struct Snapshot {
 }
 
 fn usable(item: &Item) -> bool {
-    item.slot() == Slot::Blade && item.value() >= 3
+    item.usable_blade()
 }
 
 impl History {
