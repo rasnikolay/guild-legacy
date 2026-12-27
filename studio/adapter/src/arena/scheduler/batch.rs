@@ -113,6 +113,14 @@ pub(super) fn window(
     {
         return Err("Для всех походов нужен общий интервал времени.".into());
     }
+    if runs.iter().any(|run| {
+        run.state.plan.blueprint()
+            && run
+                .proposal
+                .is_some_and(|p| p.next.interval_start().is_some())
+    }) {
+        return Err("Нельзя включить расчёт перерыва для заказа на чертёж.".into());
+    }
     runs.sort_unstable_by_key(|run| run.run_id);
     let mut lanes: Vec<_> = runs
         .iter_mut()

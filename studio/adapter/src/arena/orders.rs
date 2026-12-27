@@ -5,11 +5,13 @@ use guild_systems::ids::HeroId;
 use serde::{Deserialize, Serialize};
 
 pub const ORDER_VERSION: u8 = 1;
+pub const BONUS_ROOM: u8 = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Order {
     Mining,
+    Blueprint,
     Escort {
         #[serde(with = "skills::hero_id")]
         hero: HeroId,
@@ -42,7 +44,7 @@ impl Plan {
                         .chain(self.allies.iter().map(|a| a.build))
                         .any(|b| b.hero_id == hero)
             }
-            Order::Mining => {
+            Order::Mining | Order::Blueprint => {
                 (key.route, key.difficulty, key.version) == (4, 0, 2) && data.battle_id == 4
             }
         };
@@ -71,6 +73,16 @@ impl Arena {
         view["order_version"] = order.version.into();
         view["order"] = match order.choice {
             Order::Mining => "mining",
+            Order::Blueprint => {
+                if self.plan.is_bonus() {
+                    view["bonus"] = true.into();
+                    for entry in view["heroes"].as_array_mut().into_iter().flatten() {
+                        clear_mastery(entry);
+                    }
+                    clear_mastery(view);
+                }
+                "blueprint"
+            }
             Order::Escort { hero, failed } => {
                 let h = self
                     .visible
@@ -103,5 +115,62 @@ impl scheduler::batch::Row {
             return Err("Неверная строка охраны.".into());
         }
         Ok(Some(failed || row.hero_hp == 0))
+    }
+}
+
+impl Plan {
+    /// При загрузке кампания уже проверила подтверждённую победу и bonus_pending.
+    /// Использовать замороженный план третьей встречи до начисления опыта.
+    pub fn bonus(mut self) -> Result<Self, String> {
+        if self.room != ENCOUNTERS || !self.blueprint() {
+            return Err("Для добавки нужен план третьего зала с заказом на чертёж.".into());
+        }
+        self.room = BONUS_ROOM;
+        Ok(self)
+    }
+
+    pub(super) fn blueprint(&self) -> bool {
+        self.order.is_some_and(|s| s.choice == Order::Blueprint)
+    }
+
+    pub(super) fn is_bonus(&self) -> bool {
+        self.room == BONUS_ROOM && self.blueprint()
+    }
+}
+
+impl BattleCheckpoint {
+    pub fn is_bonus(&self) -> bool {
+        self.room == BONUS_ROOM && self.order() == Some(Order::Blueprint)
+    }
+}
+
+impl Arena {
+    /// Только план. Замена в Fleet выполняется после фиксации обычной победы.
+    pub fn bonus_plan(&self) -> Result<Plan, String> {
+        if !matches!(self.result(), Some((true, _))) {
+            return Err("Основная встреча ещё не выиграна.".into());
+        }
+        self.plan.clone().bonus()
+    }
+
+    pub(super) fn report_member(&self, member: &Member, won: bool, steps: u64) -> BattleReport {
+        let mut row = member.report(won, steps);
+        if self.plan.is_bonus() {
+            row.mastery = Uses::default();
+            row.school_mastery = [0; 2];
+            row.healing.mastery = 0;
+        }
+        row
+    }
+}
+
+fn clear_mastery(view: &mut Value) {
+    if let Some(fields) = view["mastery"].as_object_mut() {
+        for value in fields.values_mut() {
+            *value = 0.into();
+        }
+    }
+    if view.get("healing").is_some() {
+        view["healing"]["mastery"] = 0.into();
     }
 }

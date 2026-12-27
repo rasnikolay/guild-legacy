@@ -24,7 +24,7 @@ pub struct Plan {
 #[serde(deny_unknown_fields)]
 pub struct BattleCheckpoint {
     route: u8,
-    room: u8,
+    pub(super) room: u8,
     seed: u64,
     rules_version: u8,
     attack: u32,
@@ -200,7 +200,7 @@ impl Arena {
 
     pub fn report(&self) -> Option<BattleReport> {
         let (won, steps) = self.result()?;
-        Some(self.visible.heroes[0].report(won, steps))
+        Some(self.report_member(&self.visible.heroes[0], won, steps))
     }
 
     pub(super) fn run(&mut self, ticks: u64, mut events: Option<&mut Vec<Value>>) -> u64 {

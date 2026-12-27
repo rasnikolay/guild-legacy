@@ -135,3 +135,143 @@ fn одиночка_должен_охранять_себя_без_раннего
     assert_eq!(row.escort_failed().unwrap(), None);
     assert_eq!(a.view()["protected_hero_id"], FOUNDER.get().to_string());
 }
+
+use guild_systems::{
+    elapsed::{Elapsed, Event},
+    tempo::Speed,
+};
+use scheduler::fleet::{Fleet, Interval, Meta};
+use std::collections::BTreeMap;
+
+fn fast_party() -> Plan {
+    let mut s = state(3);
+    equip(&mut s, ItemDef::Blade, 9, None);
+    equip(&mut s, ItemDef::Gloves, 5, None);
+    let members = (1..=3)
+        .map(|id| {
+            (
+                stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress),
+                starter(id).1,
+            )
+        })
+        .collect();
+    plan_for(rules(4, 0).with_tactics(), 3, members)
+        .with_order(Order::Blueprint)
+        .unwrap()
+}
+
+fn meta(speed: Speed) -> Meta {
+    Meta {
+        cycle: 1,
+        playback: Playback {
+            speed,
+            paused: false,
+        },
+        clock: Elapsed::default(),
+        budget: None,
+    }
+}
+
+#[test]
+fn добавка_должна_начаться_после_победы_отдельно_от_обычной_встречи() {
+    let p = fast_party();
+    let mut ordinary = p.start().unwrap();
+    assert!(ordinary.bonus_plan().is_err());
+    ordinary.run(25, None);
+    let next = ordinary.bonus_plan().unwrap();
+    assert_eq!(next, p.clone().bonus().unwrap());
+    assert!(next.clone().bonus().is_err());
+    assert!(next.restore(&ordinary.checkpoint()).is_err());
+    assert_eq!(ordinary.report().unwrap().mastery.power_strike, 1);
+    let bonus = next.start().unwrap();
+    let view = bonus.view();
+    assert_eq!(view["bonus"], true);
+    assert_eq!(view["room"], BONUS_ROOM);
+    assert_eq!(view["targets"][0]["shield"], 32);
+    assert_eq!(view["targets"][0]["hp"], 48);
+    assert_eq!(bonus.visible.targets[0].base.damage, 4);
+    assert!(bonus.checkpoint().is_bonus());
+    assert!(p.restore(&bonus.checkpoint()).is_err());
+}
+
+#[test]
+fn добавка_должна_сохранить_свой_темп_и_не_давать_мастерство_второй_раз() {
+    let p = fast_party().bonus().unwrap();
+    let mut fleet = Fleet::default();
+    fleet.insert(2, p.start().unwrap()).unwrap();
+    fleet.insert(1, workshop(1).start().unwrap()).unwrap();
+    let meta = BTreeMap::from([(1, meta(Speed::Normal)), (2, meta(Speed::Quad))]);
+    let rows = fleet.advance(Interval::Live(7), &meta, None).unwrap();
+    assert_eq!(
+        (
+            rows[0].tick,
+            rows[1].tick,
+            rows[1].remaining_budget.remaining()
+        ),
+        (6, 25, 3)
+    );
+    assert!(rows[1].checkpoint.is_bonus());
+    assert!(rows[1].events.is_empty());
+    assert_eq!(rows[1].member_reports.len(), 3);
+    for row in &rows[1].member_reports {
+        assert!(row.won);
+        assert_eq!(row.mastery, Uses::default());
+        assert_eq!(row.school_mastery, [0, 0]);
+        assert_eq!(row.healing.mastery, 0);
+    }
+    let mut resumed = p.restore(&rows[1].checkpoint).unwrap();
+    let duplicate = Run::resume(2, 1, &mut resumed, rows[1].remaining_budget);
+    assert!(
+        batch::advance(vec![duplicate], None).unwrap()[0]
+            .member_reports
+            .is_empty()
+    );
+}
+
+#[test]
+fn добавка_должна_восстановить_замах_и_выбор_поддержки() {
+    let mut members = vec![starter(1), starter(2)];
+    members[0].1.secondary = Some(Secondary::Mend);
+    members[1].1.secondary = Some(Secondary::Sunder);
+    let id = members[1].1.hero_id;
+    let p = plan_for(rules(4, 0).with_tactics(), 3, members)
+        .with_specializations(vec![(id, Specialization::Relay)])
+        .unwrap()
+        .with_order(Order::Blueprint)
+        .unwrap()
+        .bonus()
+        .unwrap();
+    let mut a = p.start().unwrap();
+    a.run(12, None);
+    let point: BattleCheckpoint = serde_json::from_value(json!(a.checkpoint())).unwrap();
+    let restored = p.restore(&point).unwrap();
+    let first = advance(&p, a, 9).unwrap();
+    let second = advance(&p, restored, 9).unwrap();
+    assert_eq!(first.events, second.events);
+    assert_eq!(first.state.view(), second.state.view());
+    assert_eq!(first.state.view()["heroes"][1]["specialization"], "relay");
+    assert_eq!(
+        first.state.view()["heroes"][0]["mastery"]["power_strike"],
+        0
+    );
+}
+
+#[test]
+fn перерыв_не_должен_продвинуть_заказ_на_чертёж_даже_из_остатка() {
+    let mut fleet = Fleet::default();
+    fleet.insert(1, workshop(1).start().unwrap()).unwrap();
+    fleet
+        .insert(2, fast_party().bonus().unwrap().start().unwrap())
+        .unwrap();
+    let mut m = meta(Speed::Normal);
+    m.clock = Elapsed::default().propose(9, Event::Enable).next;
+    let mut lanes = BTreeMap::from([(1, m), (2, m)]);
+    assert!(fleet.away_slice(10, &lanes, 1).is_err());
+    for x in lanes.values_mut() {
+        x.clock = x.clock.propose(10, Event::Continue).next;
+        x.budget = Some(scheduler::Budget::restore(Some(9), 1, 60, 30).unwrap());
+    }
+    assert!(fleet.advance(Interval::Resume, &lanes, None).is_err());
+    assert_eq!(fleet.get(1).unwrap().tick(), 0);
+    assert_eq!(fleet.get(2).unwrap().tick(), 0);
+}

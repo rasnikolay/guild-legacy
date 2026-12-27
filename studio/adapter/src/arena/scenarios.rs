@@ -326,6 +326,20 @@ impl Plan {
     }
 
     pub(super) fn setup(&self) -> Result<(Setup, u32), String> {
+        if self.is_bonus() {
+            let shield = 32;
+            return Ok((
+                Setup {
+                    hero_hp: 30,
+                    enemies: vec![Enemy {
+                        id: 1,
+                        hp: 48 + shield,
+                        damage: 4,
+                    }],
+                },
+                shield,
+            ));
+        }
         match &self.scenario {
             Some(data) => data.room(self.room),
             None => base_room(self.route, self.room, self.varied()),

@@ -174,6 +174,9 @@ fn advance_window(
     for &i in &order {
         let lane = &lanes[i];
         lane.budget.validate()?;
+        if lane.state.plan.blueprint() && lane.budget.start.is_some() && lane.budget.remaining > 0 {
+            return Err("Заказ на чертёж не выполняется за перерыв.".into());
+        }
         if previous == Some(lane.run_id)
             || lane.budget.start.is_some() != lanes[0].budget.start.is_some()
         {

@@ -17,7 +17,7 @@ pub use continuation::{
     Advance, BattleCheckpoint, BattleReport, BattleState, CLASSIC_RULES, Plan, advance,
 };
 mod orders;
-pub use orders::{ORDER_VERSION, Order};
+pub use orders::{BONUS_ROOM, ORDER_VERSION, Order};
 mod groups;
 pub use groups::GROUP_RULES;
 mod schools;

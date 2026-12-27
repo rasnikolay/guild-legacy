@@ -95,7 +95,7 @@ impl Arena {
         self.visible
             .heroes
             .iter()
-            .map(|h| h.report(won, steps))
+            .map(|h| self.report_member(h, won, steps))
             .collect()
     }
 }
