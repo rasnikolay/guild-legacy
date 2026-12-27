@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub(crate) mod atlas;
 mod automatic;
 mod bag;
+pub(crate) mod bonus;
 mod company;
 pub(crate) mod orders;
 mod outfits;
@@ -164,6 +165,9 @@ enum Request {
     },
     Settle,
     CatchUp,
+    DeclineBonus {
+        run_id: String,
+    },
     StopRepeat {
         run_id: String,
     },
@@ -331,6 +335,9 @@ impl Session {
                 self.catalogue("")
             }
             Settle => self.settle(),
+            DeclineBonus { run_id } if matches!(self.page, Page::Home | Page::Receipt) => {
+                self.decline_bonus(run_id.parse().map_err(|_| STALE)?)
+            }
             StopRepeat { run_id } if self.page == Page::Home => {
                 self.stop_repeat(run_id.parse().map_err(|_| STALE)?)
             }

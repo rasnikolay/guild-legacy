@@ -23,10 +23,17 @@ pub(super) struct Live {
 }
 
 fn ids(s: &State) -> Vec<u64> {
-    s.run_ids().into_iter().map(|n| s.assignment(n)).collect()
+    s.run_ids()
+        .into_iter()
+        .map(|n| s.assignment(n))
+        .chain(s.trails.company.bonuses.keys().copied())
+        .collect()
 }
 fn focused(s: &State, id: u64) -> Result<State, String> {
     let mut copy = s.clone();
+    if s.trails.company.bonuses.contains_key(&id) {
+        return Ok(copy);
+    }
     copy.focus_run(s.attempt_for(id).ok_or(STALE)?)
         .map_err(explain)?;
     Ok(copy)
@@ -34,6 +41,18 @@ fn focused(s: &State, id: u64) -> Result<State, String> {
 fn meta(s: &State) -> Result<BTreeMap<u64, Meta>, String> {
     let mut result = BTreeMap::new();
     for id in ids(s) {
+        if let Some(b) = s.trails.company.bonuses.get(&id) {
+            result.insert(
+                id,
+                Meta {
+                    cycle: 1,
+                    playback: b.playback,
+                    clock: Default::default(),
+                    budget: None,
+                },
+            );
+            continue;
+        }
         let n = s.attempt_for(id).ok_or(STALE)?;
         result.insert(
             id,
@@ -57,6 +76,7 @@ fn meta(s: &State) -> Result<BTreeMap<u64, Meta>, String> {
 pub(super) fn list(s: &State) -> Vec<Value> {
     s.run_ids()
         .into_iter()
+        .chain(s.trails.company.bonuses.keys().copied())
         .filter_map(|id| views::run_by_id(s, id))
         .collect()
 }
@@ -148,7 +168,11 @@ impl Live {
     fn ensure(&mut self, s: &State) -> Result<(), String> {
         for id in ids(s) {
             if self.fleet.get(id).is_none() {
-                let arena = room::open(&focused(s, id)?)?;
+                let arena = if s.trails.company.bonuses.contains_key(&id) {
+                    super::bonus::open(s, id)?
+                } else {
+                    room::open(&focused(s, id)?)?
+                };
                 if arena.report().is_some() {
                     return Err("Точка сохранения уже прошла границу зала.".into());
                 }
@@ -163,7 +187,7 @@ impl Live {
         };
         let arena = self.fleet.get(id).ok_or(STALE)?;
         let mut view = arena.view();
-        view["run"] = views::run_by_id(s, s.attempt_for(id).ok_or(STALE)?).ok_or(STALE)?;
+        view["run"] = views::run_by_id(s, s.attempt_for(id).unwrap_or(id)).ok_or(STALE)?;
         view["run"]["tick"] = arena.tick().into();
         view["events"] = json!([]);
         Ok(view)
@@ -215,6 +239,10 @@ impl Live {
             let Some(arena) = self.fleet.get(id) else {
                 continue;
             };
+            if let Some(b) = draft.trails.company.bonuses.get_mut(&id) {
+                b.tick = arena.tick();
+                continue;
+            }
             let n = s.attempt_for(id).ok_or(STALE)?;
             draft.focus_run(n).map_err(explain)?;
             let cmd = Command::SaveRoom {
@@ -365,16 +393,20 @@ impl Session {
     pub(super) fn tempo(&mut self, playback: Playback) -> Result<Value, String> {
         let id = self.live.observed.ok_or(STALE)?;
         let mut draft = self.live.snapshot(&self.state)?;
-        draft
-            .focus_run(draft.attempt_for(id).ok_or(STALE)?)
-            .map_err(explain)?;
-        draft.trails.playback = Some(playback);
+        if let Some(b) = draft.trails.company.bonuses.get_mut(&id) {
+            b.playback = playback;
+        } else {
+            draft
+                .focus_run(draft.attempt_for(id).ok_or(STALE)?)
+                .map_err(explain)?;
+            draft.trails.playback = Some(playback);
+        }
         if draft != self.state {
             draft.revision = draft.revision.checked_add(1).ok_or(STALE)?;
             self.persist(draft)?;
         }
         Ok(
-            json!({"ok":true,"page":"tempo_ack","key":self.prefix,"view":{"run":views::run(&self.state)}}),
+            json!({"ok":true,"page":"tempo_ack","key":self.prefix,"view":{"run":views::run_by_id(&self.state,self.state.attempt_for(id).unwrap_or(id))}}),
         )
     }
 }
@@ -881,5 +913,16 @@ mod groups {
         let t = s.trails.company.targets[&s.sequence()];
         assert_eq!(t.found, s.last.unwrap().reward.map(|r| r.id));
         assert!(s.inventory.item(t.found.unwrap()).unwrap().pinned());
+    }
+}
+
+impl Session {
+    pub(super) fn decline_bonus(&mut self, id: u64) -> Result<Value, String> {
+        let mut next = self.live.snapshot(&self.state)?;
+        super::orders::finish_bonus(&mut next, id, false)?;
+        next.revision = next.revision.checked_add(1).ok_or(STALE)?;
+        self.persist(next)?;
+        self.live.fleet.remove(id);
+        self.report(id)
     }
 }

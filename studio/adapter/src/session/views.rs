@@ -67,10 +67,17 @@ pub(super) fn slots(s: &State) -> Value {
     json!(slots.map(|id| id.map_or_else(String::new, |id| id.get().to_string())))
 }
 
+#[cfg(test)]
 pub(super) fn run(s: &State) -> Option<Value> {
     run_by_id(s, s.active?.attempt)
 }
 pub(super) fn run_by_id(s: &State, id: u64) -> Option<Value> {
+    if let Some(b) = s.trails.company.bonuses.get(&id) {
+        let v = guild_systems::drops::atlas_data::get(4, 0)?;
+        let mut view = json!({"id":id.to_string(),"cycle":1,"speed":b.playback.speed as u8,"paused":b.playback.paused,"room":4,"tick":b.tick,"route_id":4,"difficulty":0,"scene_id":v.scene_id,"title":v.title,"goal_selected":false,"slots":b.formation.slots().map(|id|id.map_or_else(String::new,|id|id.get().to_string()))});
+        super::runs::rotation::describe(&mut view, s, id);
+        return Some(view);
+    }
     let ctx = s.context(id)?;
     let v = guild_systems::drops::atlas_data::get(ctx.key.route, ctx.key.difficulty)?;
     let run = s.trails.company.runs.get(&id);

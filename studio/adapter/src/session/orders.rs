@@ -14,7 +14,7 @@ use guild_systems::{
 use serde::Serialize;
 
 pub(super) const ENABLED: bool = true;
-const BONUS_ENABLED: bool = false;
+const BONUS_ENABLED: bool = true;
 const BAD: &str = "Не удалось сверить этап заказа.";
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -34,11 +34,20 @@ pub(super) fn options(
         return Err(STALE.into());
     };
     let k = mission.departure.key;
-    let offer = atlas::offer(
+    let mut offer = atlas::offer(
         s,
         prefix,
         atlas_data::get(k.route, k.difficulty).ok_or(STALE)?,
     )?;
+    if let Some(spec) = mission.departure.goal {
+        offer.key = offer
+            .loot
+            .iter()
+            .find(|row| row.spec == spec)
+            .ok_or(STALE)?
+            .goal_key
+            .clone();
+    }
     let (formation, _) = s.locks()?.prepare(&s.roster()?, &s.inventory, *slots)?;
     Ok((offer, formation))
 }
@@ -159,6 +168,9 @@ pub(in crate::session) fn describe(v: &mut Value, s: &State, n: u64) {
     }
     .into();
     v["escort_failed"] = c.failed.into();
+    let pending = s.trails.company.bonuses.contains_key(&n);
+    v["bonus"] = pending.into();
+    v["can_decline"] = pending.into();
     if let Some(r) = c.stage.result() {
         v["alloy"] = r.alloy.to_string().into();
         v["plan_escort"] = r.plan_escort.into();
@@ -173,6 +185,9 @@ fn check(s: &State, n: u64, c: Contract) -> Result<(), &'static str> {
     let company = &s.trails.company;
     let k = s.target_departure(n).ok_or(BAD)?.key;
     let series = company.series.orders.get(&n);
+    if c.stage.result().is_some_and(|r| r.bonus_pending) != company.bonuses.contains_key(&n) {
+        return Err(BAD);
+    }
     let (f, cycle) = if let Some(run) = company.runs.get(&n) {
         if c.stage.result().is_some()
             || s.context(n).ok_or(BAD)?.rules != guild_systems::room::Rules::Tactics
@@ -196,7 +211,10 @@ fn check(s: &State, n: u64, c: Contract) -> Result<(), &'static str> {
         if r.secured != end.reward.is_some()
             || c.failed != r.escort_failed
             || r.plan_escort && !company.workshop.plan_escort
-            || r.plan_mining && !company.workshop.plan_mining
+            || r.bonus_won == Some(true) && !company.workshop.plan_mining
+            || matches!(c.original, Order::Escort { .. })
+                && r.alloy > 0
+                && !company.workshop.plan_escort
         {
             return Err(BAD);
         }
@@ -235,4 +253,18 @@ pub(crate) fn restore(s: &mut State, rows: Vec<(u64, Contract)>) -> Result<(), &
         put(s, n, c)?;
     }
     capacity(s)
+}
+
+pub(super) fn finish_bonus(s: &mut State, n: u64, won: bool) -> Result<(), &'static str> {
+    let mut contract = get(s, n)?.ok_or(BAD)?;
+    if !s.trails.company.bonuses.contains_key(&n) {
+        return Err(BAD);
+    }
+    contract
+        .stage
+        .bonus(n, 1, won, &mut s.trails.company.workshop)?
+        .ok_or(BAD)?;
+    put(s, n, contract)?;
+    s.trails.company.bonuses.remove(&n);
+    Ok(())
 }

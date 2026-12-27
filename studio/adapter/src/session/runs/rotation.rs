@@ -44,6 +44,28 @@ impl Live {
     /// Закрываем только эту строку. Чужие назначения в том же кадре
     /// обрабатываются по времени и постоянному номеру, не по номеру цикла.
     pub(super) fn resolve(&mut self, draft: &mut State, row: &Row) -> Result<(), String> {
+        if row.checkpoint.is_bonus() {
+            let b = draft.trails.company.bonuses.get(&row.run_id).ok_or(STALE)?;
+            let report = row.member_reports.first().ok_or(STALE)?;
+            if row.room != 4
+                || row.cycle != 1
+                || row.tick < b.tick
+                || !b
+                    .formation
+                    .participants()
+                    .eq(row.member_reports.iter().map(|r| r.hero_id))
+                || row
+                    .member_reports
+                    .iter()
+                    .any(|r| r.won != report.won || r.steps != row.tick)
+            {
+                return Err(STALE.into());
+            }
+            orders::finish_bonus(draft, row.run_id, report.won)?;
+            self.fleet.remove(row.run_id);
+            self.crossing |= self.observed == Some(row.run_id);
+            return Ok(());
+        }
         let n = draft.attempt_for(row.run_id).ok_or(STALE)?;
         draft.focus_run(n).map_err(explain)?;
         let ctx = draft.context(n).ok_or(STALE)?;
@@ -54,6 +76,16 @@ impl Live {
             return Err(STALE.into());
         }
         let failed = row.escort_failed()?;
+        let bonus = if chosen == Some(crate::arena::Order::Blueprint)
+            && row.room == 3
+            && row.member_reports[0].won
+        {
+            let arena = self.fleet.get(row.run_id).ok_or(STALE)?;
+            let plan = arena.report().map(|_| arena.bonus_plan()).transpose()?;
+            Some((draft.run().ok_or(STALE)?.item_ids.clone(), plan))
+        } else {
+            None
+        };
         *draft = draft
             .apply_with_cycle(
                 revision,
@@ -64,6 +96,9 @@ impl Live {
             .map_err(explain)?
             .ok_or(STALE)?;
         orders::update(draft, n, failed)?;
+        if let Some((items, plan)) = bonus {
+            crate::session::bonus::begin(draft, n, ctx.playback, items, plan)?;
+        }
         draft.revision = revision;
         if row.member_reports.iter().any(|r| r.shield_bonus > 0)
             && draft.target_departure(n).is_some()

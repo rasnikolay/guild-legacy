@@ -23,8 +23,19 @@ pub struct Run {
     pub paid_cycle: u64,
 }
 
+/// Обычная попытка уже закрыта. Дополнительная встреча занимает только
+/// участников и вещи, без второй строки в счётчике побед и попыток.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Bonus {
+    pub formation: Formation,
+    pub item_ids: Vec<ItemId>,
+    pub playback: crate::tempo::Playback,
+    pub tick: u64,
+    pub stamp: Vec<u8>,
+}
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
+    pub bonuses: BTreeMap<u64, Bonus>,
     // Версионные этапы принадлежат адаптеру. Кампания управляет сроком
     // хранения по номеру попытки и не зависит от устройства боевой арены.
     pub contracts: BTreeMap<u64, Vec<u8>>,
@@ -61,6 +72,9 @@ impl State {
         let roster = self.roster()?;
         let runs = &self.trails.company.runs;
         if self.active.is_some() && runs.is_empty() {
+            if !self.trails.company.bonuses.is_empty() {
+                return Err(BAD);
+            }
             let (formation, items) = Locks::default().prepare(
                 &roster,
                 &self.inventory,
@@ -71,7 +85,15 @@ impl State {
         Locks::collect(
             &roster,
             &self.inventory,
-            runs.values().map(|r| (&r.formation, r.item_ids.as_slice())),
+            runs.values()
+                .map(|r| (&r.formation, r.item_ids.as_slice()))
+                .chain(
+                    self.trails
+                        .company
+                        .bonuses
+                        .values()
+                        .map(|b| (&b.formation, b.item_ids.as_slice())),
+                ),
         )
     }
 
@@ -117,7 +139,7 @@ impl State {
 
     pub(super) fn guard_company(&self, command: &Command) -> Result<(), &'static str> {
         // В прежнем одиночном походе подготовка между залами была доступна.
-        if self.trails.company.runs.is_empty() {
+        if self.trails.company.runs.is_empty() && self.trails.company.bonuses.is_empty() {
             return Ok(());
         }
         let locks = self.locks()?;
@@ -227,6 +249,15 @@ impl State {
         self.validate_parallel()?;
         self.validate_archive()?;
         self.validate_series()?;
+        for (&n, b) in &company.bonuses {
+            if !company.contracts.contains_key(&n)
+                || b.tick > MAX_TICK
+                || company.runs.contains_key(&n)
+                || self.revision == u64::MAX
+            {
+                return Err(BAD);
+            }
+        }
         for &n in company.runs.keys() {
             if self.support_run(n) && self.context(n).ok_or(BAD)?.rules != Rules::Tactics {
                 return Err(BAD);

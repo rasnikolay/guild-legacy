@@ -144,8 +144,15 @@ impl Live {
         for slice in rows {
             let row = &slice.row;
             let id = row.run_id;
-            let n = s.attempt_for(id).ok_or(STALE)?;
             let parts = row.remaining_budget.parts();
+            if s.trails.company.bonuses.contains_key(&id) {
+                if row.used != 0 || !row.member_reports.is_empty() || parts.3 != 0 {
+                    return Err(STALE.into());
+                }
+                remaining.insert(id, parts);
+                continue;
+            }
+            let n = s.attempt_for(id).ok_or(STALE)?;
             used += row.used;
             let limit = slice.stop == Some(Stop::Limit);
             if let Some(order) = s.trails.company.series.orders.get_mut(&n) {

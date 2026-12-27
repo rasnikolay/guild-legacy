@@ -37,11 +37,19 @@ fn check(s: &State) -> Result<(), &'static str> {
     if series.pending.is_empty() {
         return Ok(());
     }
-    if series.pending.len() != c.runs.len() || !series.pending.values().any(|b| b.3 > 0) {
+    if series.pending.len() != c.runs.len() + c.bonuses.len()
+        || !series.pending.values().any(|b| b.3 > 0)
+    {
         return Err(INVALID);
     }
     for (&id, &(start, rate, total, left)) in &series.pending {
         Budget::restore(start, rate, total, left).map_err(|_| INVALID)?;
+        if let Some(b) = c.bonuses.get(&id) {
+            if start != Some(0) || total != 0 || left != 0 || rate != b.playback.rate() {
+                return Err(INVALID);
+            }
+            continue;
+        }
         let n = s.attempt_for(id).ok_or(INVALID)?;
         let clock = series.orders.get(&n).map(|o| o.clock).unwrap_or_default();
         let start = start.ok_or(INVALID)?;

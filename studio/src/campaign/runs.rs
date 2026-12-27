@@ -45,17 +45,16 @@ impl State {
             .any(|c| (c.key.route, c.key.difficulty) == (0, 0))
     }
     pub fn can_dispatch(&self) -> bool {
-        self.active.is_none()
-            || self.run().is_some()
-                && self.trails.company.runs.len() < LIMIT
-                && self
-                    .trails
-                    .company
-                    .runs
-                    .values()
-                    .map(|r| r.formation.participants().count())
-                    .sum::<usize>()
-                    < 1 + self.trails.company.companions.len()
+        let c = &self.trails.company;
+        (self.active.is_none() || self.run().is_some())
+            && c.runs.len() + c.bonuses.len() < LIMIT
+            && c.runs
+                .values()
+                .map(|r| &r.formation)
+                .chain(c.bonuses.values().map(|b| &b.formation))
+                .map(|f| f.participants().count())
+                .sum::<usize>()
+                < 1 + c.companions.len()
     }
     pub(super) fn park(&mut self) -> Result<(), Error> {
         if let Some(p) = self.active {
@@ -212,9 +211,12 @@ impl State {
         };
         let rows = &mut self.trails.company.previous;
         rows.insert(0, row);
-        if rows.len() >= LIMIT
-            && let Some(expired) = rows.pop()
-        {
+        if rows.len() >= LIMIT {
+            let index = rows
+                .iter()
+                .rposition(|r| !self.trails.company.bonuses.contains_key(&r.end.attempt))
+                .ok_or(Error::StaleResult)?;
+            let expired = rows.remove(index);
             self.trails.company.contracts.remove(&expired.end.attempt);
             self.trails.company.healing.remove(&expired.end.attempt);
             self.trails.company.targets.remove(&expired.end.attempt);

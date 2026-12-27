@@ -32,6 +32,17 @@ pub struct Store {
     root: PathBuf,
 }
 
+// Предел для итогов и замороженного плана дополнительной встречи.
+// Проверяется до отправки, пока ни один герой ещё не занят новым заказом.
+pub(crate) fn outcome_reserve(s: &State) -> usize {
+    let c = &s.trails.company;
+    let pending = c
+        .runs
+        .keys()
+        .filter(|n| c.contracts.contains_key(n))
+        .count();
+    2048 + s.run_ids().len().saturating_sub(1) * 4096 + pending * 8192 + c.bonuses.len() * 512
+}
 impl Store {
     pub fn open(root: &Path) -> Result<Self, String> {
         if !root.is_absolute() {
@@ -107,8 +118,11 @@ impl Store {
         // и первых записей журнала. Во время похода продолжаем принимать
         // уже оплаченные этим запасом переходы. Можно вернуться и разгрузить склад.
         let entering = next.latest_attempt() > current.latest_attempt();
-        let same_checkpoint = current.active.is_some() && current.active == next.active;
-        let reserve = 2048 + next.run_ids().len().saturating_sub(1) * 4096;
+        let same_checkpoint = (current.active.is_some()
+            || !current.trails.company.bonuses.is_empty())
+            && current.active == next.active
+            && current.last == next.last;
+        let reserve = outcome_reserve(next);
         if encoded.len() > MAX_BYTES.saturating_sub(reserve)
             && (entering || (same_checkpoint && encoded.len() > bytes.len()))
         {

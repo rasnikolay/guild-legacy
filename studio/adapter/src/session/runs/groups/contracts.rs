@@ -37,7 +37,24 @@ fn add(s: State, hero: u64, kind: &str, repeat: bool) -> State {
     copy(&next)
 }
 fn settle(s: &State) -> State {
-    copy(&results(s).settle(s).unwrap())
+    let mut live = results(s);
+    for (&id, b) in &s.trails.company.bonuses {
+        live.pending.push(Row {
+            run_id: id,
+            room: 4,
+            cycle: 1,
+            used: 0,
+            tick: b.tick,
+            at: 0,
+            events: vec![],
+            proposal: None,
+            checkpoint: live.fleet.get(id).unwrap().checkpoint(),
+            remaining_budget: Budget::live(0, b.playback).unwrap(),
+            member_reports: vec![],
+            threats: vec![],
+        });
+    }
+    copy(&live.settle(s).unwrap())
 }
 #[test]
 fn два_заказа_должны_сохранить_обе_выплаты_один_раз() {
@@ -134,4 +151,134 @@ fn потеря_охраны_должна_остановить_серию_пос
     assert_eq!(s.treasury.wins(), wins + 1);
     assert_eq!(s.trails.company.workshop.alloy, 1);
     assert_eq!(reports(&s)[0]["escort_failed"], true);
+}
+
+fn pending() -> State {
+    let mut s = add(recruited(), 1, "blueprint", false);
+    s.trails.playback = Some(Playback {
+        speed: Speed::Quad,
+        paused: true,
+    });
+    cleared(s)
+}
+#[test]
+fn выдача_перед_добавкой_должна_пережить_чтение_и_отказ() {
+    let mut s = pending();
+    let n = s.last.unwrap().attempt;
+    let run = &list(&s)[0];
+    assert_eq!(run["bonus"], true);
+    assert_eq!(run["can_decline"], true);
+    assert_eq!(run["room"], 4);
+    assert_eq!(run["speed"], 4);
+    assert_eq!(run["paused"], true);
+    assert!(s.locks().unwrap().busy().heroes.contains(&FOUNDER));
+    let before = copy(&s);
+    let mut next = before.clone();
+    orders::finish_bonus(&mut next, n, false).unwrap();
+    next.revision += 1;
+    crate::session::recover_write(&mut s, &next, copy(&before));
+    assert_eq!(s, before);
+    crate::session::recover_write(&mut s, &next, copy(&next));
+    assert_eq!(s.last, before.last);
+    assert_eq!(s.treasury, before.treasury);
+    assert_eq!(s.trails.company.workshop.alloy, 1);
+    assert!(!s.locks().unwrap().busy().heroes.contains(&FOUNDER));
+    assert!(orders::finish_bonus(&mut s, n, true).is_err());
+}
+#[test]
+fn добавка_не_должна_повторить_опыт_владение_вещь_и_рекорд() {
+    let s = pending();
+    let n = s.last.unwrap().attempt;
+    let mut live = Live::restore(&s).unwrap();
+    let sample = add(recruited(), 1, "mining", false);
+    let mut row = results(&sample).pending.pop().unwrap();
+    row.room = 4;
+    row.run_id = n;
+    row.checkpoint = live.fleet.get(n).unwrap().checkpoint();
+    live.pending.push(row);
+    let next = copy(&live.settle(&s).unwrap());
+    assert_eq!(next.inventory, s.inventory);
+    assert_eq!(next.treasury, s.treasury);
+    assert_eq!(next.skills, s.skills);
+    assert_eq!(next.progress, s.progress);
+    assert_eq!(next.trails.records, s.trails.records);
+    assert!(next.trails.company.workshop.plan_mining);
+    assert_eq!(reports(&next)[0]["bonus_won"], true);
+}
+#[test]
+fn другая_группа_не_должна_вытеснить_обеспеченную_квитанцию() {
+    let mut s = pending();
+    let n = s.last.unwrap().attempt;
+    for _ in 0..3 {
+        s = cleared(add(s, 2, "mining", false));
+    }
+    assert!(s.trails.company.previous.iter().any(|a| a.end.attempt == n));
+    assert!(Live::restore(&s).is_ok());
+    orders::finish_bonus(&mut s, n, false).unwrap();
+    assert_eq!(copy(&s).trails.company.workshop.alloy, 4);
+}
+#[test]
+fn перерыв_должен_продвинуть_только_другую_группу() {
+    let mut s = pending();
+    let n = s.last.unwrap().attempt;
+    s.trails
+        .company
+        .bonuses
+        .get_mut(&n)
+        .unwrap()
+        .playback
+        .paused = false;
+    let mut s = add(s, 2, "mining", true);
+    let id = s.active.unwrap().attempt;
+    let order = s.trails.company.series.orders.get_mut(&id).unwrap();
+    order.clock = order
+        .clock
+        .propose(100, guild_systems::elapsed::Event::Enable)
+        .next;
+    let mut live = Live::recover(&s).unwrap();
+    live.away_step(&mut s, 101, 1).unwrap();
+    let next = copy(&live.snapshot(&s).unwrap());
+    assert_eq!(next.trails.company.bonuses[&n].tick, 0);
+    assert!(next.run().unwrap().tick > 0);
+    let mut live = Live::recover(&next).unwrap();
+    let mut next = next;
+    live.away_step(&mut next, 101, 1).unwrap();
+    assert_eq!(live.fleet.get(n).unwrap().tick(), 0);
+}
+#[test]
+fn добавка_должна_восстановить_шаг_и_защитить_оружие_до_закрытия() {
+    let mut s = pending();
+    let n = s.last.unwrap().attempt;
+    let b = s.trails.company.bonuses.get_mut(&n).unwrap();
+    b.playback.paused = false;
+    let id = b.item_ids[0];
+    let mut live = Live::restore(&s).unwrap();
+    live.observed = Some(n);
+    live.pulse(&s, 1).unwrap();
+    let next = copy(&live.snapshot(&s).unwrap());
+    assert_eq!(next.trails.company.bonuses[&n].tick, 4);
+    assert_eq!(
+        Live::restore(&next).unwrap().fleet.get(n).unwrap().tick(),
+        4
+    );
+    assert!(next.apply(next.revision, Command::Pin(id, true)).is_err());
+    let mut broken = next;
+    broken
+        .trails
+        .company
+        .bonuses
+        .get_mut(&n)
+        .unwrap()
+        .item_ids
+        .clear();
+    assert!(encode(&broken).is_err());
+}
+#[test]
+fn запуск_должен_зарезервировать_запись_плана_и_награды() {
+    let s = add(recruited(), 1, "blueprint", false);
+    let next = cleared(s.clone());
+    assert!(
+        encode(&next).unwrap().len() + crate::store::outcome_reserve(&next)
+            <= encode(&s).unwrap().len() + crate::store::outcome_reserve(&s)
+    );
 }
