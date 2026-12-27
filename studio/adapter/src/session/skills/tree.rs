@@ -182,6 +182,7 @@ impl Sources {
             String::new()
         };
         let category = match action {
+            Action::Reserve(_) => "reserve",
             Action::Secondary(_) => "secondary",
             Action::Passive(_) => "passive",
             Action::Branch(_) => "branch",

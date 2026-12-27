@@ -6,7 +6,7 @@ use guild_systems::{
     drops::atlas_data::{self, Offer},
     ids::HeroId,
     inventory::{ItemDef, ItemSpec, Property, Quality},
-    loadouts::{Loadout, Preset, target::Target},
+    loadouts::{Preset, target::Target},
     roster::company::preset::{MISSING, Plan, TargetRef},
     stats::stats,
 };
@@ -202,8 +202,7 @@ pub fn remember(s: &State, prefix: &str, input: Input) -> Result<Plan, String> {
 fn describe(s: &State, id: HeroId) -> Result<String, String> {
     let gear = s.inventory.equipped(id).ok_or(STALE)?;
     let pair = s.loadouts.iter().find(|p| p.owner() == id).ok_or(STALE)?;
-    let mut set = Loadout::capture("", gear);
-    set.selection = pair.selection();
+    let set = pair.capture_current("", gear);
     let progress = s.roster()?.hero(id).map_err(|_| STALE)?.progress;
     let stats = stats(gear, &progress);
     let mode = match pair.effective(s)? {

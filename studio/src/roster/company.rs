@@ -5,7 +5,7 @@ use crate::{
     formation::{self, Formation, Slots},
     ids::{HeroId, ItemId},
     inventory::{Inventory, Item},
-    loadouts::{self, Context, Loadout, Loadouts, Preset},
+    loadouts::{self, Context, Loadouts, Preset},
 };
 
 pub const LIMIT: usize = 3;
@@ -282,11 +282,10 @@ impl Change {
                     .iter_mut()
                     .find(|pair| pair.owner() == id)
                     .ok_or(INVALID)?;
-                let mut set = Loadout::capture(
+                let set = pair.capture_current(
                     &pair.get(preset).name,
                     inventory.equipped(id).ok_or(INVALID)?,
                 );
-                set.selection = pair.selection();
                 if &set == pair.get(preset) {
                     return Err("Состав набора не изменился.");
                 }

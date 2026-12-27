@@ -32,6 +32,7 @@ pub struct Loadout {
     /// Индекс совпадает с `Slot as usize`, как в Equipment.
     pub slots: [Option<ItemId>; 4],
     pub selection: Selection,
+    pub reserve: Option<skills::Secondary>,
 }
 
 impl Loadout {
@@ -39,6 +40,7 @@ impl Loadout {
         Self {
             name: name.into(),
             selection: Selection::default(),
+            reserve: None,
             slots: [None; 4],
         }
     }
@@ -47,6 +49,7 @@ impl Loadout {
         Self {
             name: name.into(),
             selection: Selection::default(),
+            reserve: None,
             slots: SLOTS.map(|slot| equipment.get(slot).map(Item::id)),
         }
     }
@@ -106,6 +109,7 @@ pub struct Loadouts {
     owner: HeroId,
     sets: [Loadout; 2],
     current: Selection,
+    reserve: Option<skills::Secondary>,
     modes: [Option<skills::Mode>; 2],
     active_set: Option<Preset>,
     pairs: [Option<skills::Pair>; 2],
@@ -196,6 +200,7 @@ impl Loadouts {
         Ok(Self {
             owner,
             current: Selection::default(),
+            reserve: None,
             modes: [None; 2],
             active_set: None,
             pairs: [None; 2],
@@ -226,6 +231,7 @@ impl Loadouts {
             owner,
             sets,
             current: Selection::default(),
+            reserve: None,
             modes: [None; 2],
             active_set: None,
             pairs: [None; 2],
@@ -241,9 +247,18 @@ impl Loadouts {
         if self.current != selection {
             self.active_set = None;
         }
+        if self.current.secondary != selection.secondary {
+            self.reserve = None;
+        }
         self.current = selection;
     }
 
+    pub fn capture_current(&self, name: &str, gear: &Equipment) -> Loadout {
+        let mut set = Loadout::capture(name, gear);
+        set.selection = self.current;
+        set.reserve = self.reserve;
+        set
+    }
     pub fn owner(&self) -> HeroId {
         self.owner
     }
@@ -430,8 +445,7 @@ impl Plan {
         let gear = inventory.equipped(owner).ok_or("Герой недоступен.")?;
         let saved = sets.get(preset);
         let (before, after) = if let Some(name) = name {
-            let mut target = Loadout::capture(name.trim(), gear);
-            target.selection = sets.current;
+            let target = sets.capture_current(name.trim(), gear);
             sets.clone()
                 .save(preset, target.clone(), inventory)
                 .map_err(message)?;
@@ -449,8 +463,7 @@ impl Plan {
             }
             let mut target = saved.clone();
             target.slots = preview.slots.map(|slot| slot.after.map(|item| item.id));
-            let mut before = Loadout::capture(&saved.name, gear);
-            before.selection = sets.current;
+            let before = sets.capture_current(&saved.name, gear);
             (before, target)
         };
         Ok(Self {

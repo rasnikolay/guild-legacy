@@ -177,9 +177,11 @@ impl Action {
     pub fn requires(self) -> Requires {
         use Research::*;
         let all_of: &'static [Research] = match self {
-            Self::Training | Self::PairStudy | Self::Specialize(..) | Self::ChoosePair(_, None) => {
-                &[]
-            }
+            Self::Reserve(None)
+            | Self::Training
+            | Self::PairStudy
+            | Self::Specialize(..)
+            | Self::ChoosePair(_, None) => &[],
             Self::ChoosePair(_, Some(_)) => &[PairStudy],
             Self::Study(Study::Rescue)
             | Self::Secondary(Secondary::Cover)
@@ -194,7 +196,8 @@ impl Action {
             Self::Branch(Branch::Assault | Branch::Defense) | Self::Study(Study::Joint) => {
                 &[GuildDrill]
             }
-            Self::Watch
+            Self::Reserve(Some(_))
+            | Self::Watch
             | Self::Breach
             | Self::GuildDrill
             | Self::Infirmary

@@ -1,6 +1,6 @@
 //! Условия и цены повторно проверяются в кампании. Клиент возвращает только ключ.
 use super::{Page, STALE, Session};
-use crate::company::{pairs, specialties};
+use crate::company::{options, pairs, specialties};
 use guild_systems::{
     campaign::{Command, State},
     ids::HeroId,
@@ -48,7 +48,7 @@ pub(super) fn suggested(s: &State, hero: HeroId) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-const ACTIONS: [(&str, &str, Action); 23] = [
+const ACTIONS: [(&str, &str, Action); 26] = [
     ("training", "Тренировка", Action::Training),
     ("guild_drill", "Учения гильдии", Action::GuildDrill),
     ("watch", "Школа Стража", Action::Watch),
@@ -70,6 +70,17 @@ const ACTIONS: [(&str, &str, Action); 23] = [
         Action::Study(Study::Joint),
     ),
     ("pair_study", "Связки", Action::PairStudy),
+    ("reserve_none", "Без резерва", Action::Reserve(None)),
+    (
+        "reserve_sweep",
+        "Размах",
+        Action::Reserve(Some(Secondary::Sweep)),
+    ),
+    (
+        "reserve_brace_hit",
+        "Защитный удар",
+        Action::Reserve(Some(Secondary::BraceHit)),
+    ),
     ("sweep", "Размах", Action::Secondary(Secondary::Sweep)),
     (
         "brace_hit",
@@ -96,6 +107,7 @@ const ACTIONS: [(&str, &str, Action); 23] = [
 
 fn unavailable(action: Action) -> Option<&'static str> {
     match action {
+        Action::Reserve(_) if !options::RESERVES_ENABLED => Some("Резерв пока недоступен."),
         Action::PairStudy if !pairs::ENABLED => Some("Сохранение связок пока недоступно."),
         Action::Study(_) if !specialties::ENABLED => Some(specialties::WAIT),
         Action::Infirmary | Action::Secondary(Secondary::Mend) | Action::Branch(Branch::Medic)
@@ -134,6 +146,10 @@ fn details(
         )
     };
     Ok(match action {
+        Action::Reserve(None)=>("Бесплатно.".into(),"Оставить обычную атаку без замены.".into()),
+        Action::Reserve(Some(Secondary::Sweep))=>(format!("Тренировка, уровень {}/2, основной приём — Защитный удар.",progress.level()),format!("Один раз за зал вместо обычной атаки по группе — {group} + {second}. Готовность основного приёма не меняется.")),
+        Action::Reserve(Some(Secondary::BraceHit))=>(format!("Тренировка, уровень {}/2, основной приём — Размах.",progress.level()),format!("Один раз за зал вместо обычной атаки герой ударит и ослабит {block} на 2. Готовность основного приёма не меняется.")),
+        Action::Reserve(_)=>return Err(STALE.into()),
         Action::Infirmary=>("После тренировки, один раз для гильдии.".into(),"Открывает лечение. Сохраните атаку для быстрых побед и поддержку для затяжного боя во втором наборе.".into()),
         Action::Secondary(Secondary::Mend)=>("Нужен лазарет. Смена бесплатна.".into(),format!("Вместо удара на {} по одиночной цели без щита восстанавливает до 5 здоровья. При потере от 3 выбирает наименьшую долю здоровья, в одиночку лечит себя. Стойкость даёт +5 здоровья, защита строя помогает в первом ряду.",after.single_damage(stats.basic(1,false)))),
         Action::Branch(Branch::Medic)=>(format!("Лазарет. {}",branch("Лечение",state.skills.support.healing(hero).mastery)),"Остаток тех же 5 единиц лечения переходит второму раненому. За 3 + 2 один зачёт.".into()),
@@ -173,12 +189,12 @@ impl Session {
         self.add_outfits(view)?;
         let state = &self.state;
         let book = &state.skills;
-        let current = state
+        let sets = state
             .loadouts
             .iter()
             .find(|pair| pair.owner() == self.selected_hero)
-            .ok_or(STALE)?
-            .selection();
+            .ok_or(STALE)?;
+        let current = sets.selection();
         let [basic, power, sweep, brace] = book
             .record(self.selected_hero)
             .mastery
@@ -186,6 +202,7 @@ impl Session {
         let sources = tree::Sources::default();
         let actions = ACTIONS
             .into_iter()
+            .filter(|entry| options::RESERVES_ENABLED || !matches!(entry.2, Action::Reserve(_)))
             .filter(|entry| pairs::ENABLED || entry.2 != Action::PairStudy)
             .map(|entry| sources.row(state, self.selected_hero, &self.prefix, entry))
             .collect::<Result<Vec<_>, _>>()?;
@@ -198,8 +215,12 @@ impl Session {
         };
         let [cover, sunder] = book.schools.uses(self.selected_hero).map(|n| n.to_string());
         let [watch, breach] = book.schools.nodes;
+        view["options_enabled"] = json!(options::RESERVES_ENABLED || options::REACTIONS_ENABLED);
+        view["reserves_enabled"] = json!(options::RESERVES_ENABLED);
+        view["reactions_enabled"] = json!(options::REACTIONS_ENABLED);
         view["pairs"] = pairs::view(state, self.selected_hero, &self.prefix)?;
         view["skills"] = json!({"training":book.training,"guild_drill":book.guild_drill,
+            "reserve":options::reserve_id(sets.reserve()),
             "secondary":current.secondary.map(Action::Secondary).map(selected).unwrap_or(""),
             "passive":current.passive.map(Action::Passive).map(selected).unwrap_or(""),
             "branch":current.branch.map(Action::Branch).map(selected).unwrap_or(""),

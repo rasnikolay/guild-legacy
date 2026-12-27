@@ -2,6 +2,7 @@
 //! Команды принимаются владельцем карты только с текущим префиксом.
 pub mod comparison;
 pub mod income;
+pub mod options;
 pub mod pairs;
 pub mod preset;
 pub mod specialties;
@@ -85,6 +86,11 @@ pub(crate) fn set_skills(set: &Loadout) -> String {
             Branch::Breaker => "Пробойник",
             Branch::Medic => "Медик",
         });
+    }
+    match set.reserve {
+        Some(Secondary::Sweep) => names.push("Резерв — Размах"),
+        Some(Secondary::BraceHit) => names.push("Резерв — Защитный удар"),
+        _ => {}
     }
     if set.slots == [None; 4] {
         String::new()
@@ -184,10 +190,13 @@ pub fn view(
         let gear = inventory.equipped(id).ok_or(STALE)?;
         let items: Vec<_> = gear.items().copied().map(label).collect();
         let pair = sets.iter().find(|pair| pair.owner() == id).ok_or(STALE)?;
+        let mut active_set_name = "";
         let options = [("first", Preset::First), ("second", Preset::Second)].map(|(op, preset)| {
             let saved = pair.get(preset);
-            let mut current = Loadout::capture(&saved.name, gear);
-            current.selection = pair.selection();
+            let current = pair.capture_current(&saved.name, gear);
+            if active_set_name.is_empty() && &current == saved && !pair.mode_change(preset) {
+                active_set_name=&saved.name;
+            }
             let save_reason = if reason.is_empty() && &current == saved {
                 "Состав набора не изменился."
             } else {
@@ -205,7 +214,7 @@ pub fn view(
                 String::new()
             };
             json!({"name":saved.name,"key":key,"reason":reason,
-                "specialization":specialties::title(pair,preset),"pair":pairs::id(pair.pair(preset)),
+                "specialization":specialties::title(pair,preset),"pair":pairs::id(pair.pair(preset)),"reserve":options::reserve_id(saved.reserve),
                 "items":set_items(inventory,saved),"skills":set_skills(saved),
                 "save_key":save_key,"save_reason":save_reason})
         });
@@ -230,7 +239,7 @@ pub fn view(
         }
         heroes.push(json!({"id":number.to_string(),"name":member.name,"level":member.progress.level().to_string(),
             "experience":member.progress.total_experience().to_string(),"reason":reason,
-            "items":items,"sets":options,"exchanges":exchanges}));
+            "active_set_name":active_set_name,"items":items,"sets":options,"exchanges":exchanges}));
     }
     let mut recruits = Vec::new();
     for (number, name) in RECRUITS {
@@ -308,6 +317,11 @@ mod tests {
         saved.selection.passive = Some(Passive::Vigor);
         pairs[1].save(Preset::First, saved, &inventory).unwrap();
         let data = view(&roster, &inventory, &pairs, &Locks::default(), "1:1").unwrap();
+        assert_eq!(data["heroes"][1]["active_set_name"], "");
+        assert_eq!(
+            data["heroes"][0]["active_set_name"],
+            pairs[0].get(Preset::First).name
+        );
         let set = &data["heroes"][1]["sets"][0];
         let blade = inventory
             .equipped(pairs[1].owner())

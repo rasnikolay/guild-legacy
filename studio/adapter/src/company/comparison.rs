@@ -63,7 +63,8 @@ pub fn view(
         // Сравнение использует исходные формулы без продвижения часов и генератора похода.
         let plan = Plan::with_scenario(scenario.clone(), room, 1, &formation, members)?
             .with_specializations(super::specialties::choices(&draft, &formation)?)?
-            .with_pairs(super::pairs::choices(&draft, &formation)?)?;
+            .with_pairs(super::pairs::choices(&draft, &formation)?)?
+            .with_reserves(super::options::reserves(&draft, &formation)?)?;
         Ok(json!(plan.comparison(hero)?))
     };
     let sets=[Preset::First,Preset::Second].map(|p|{

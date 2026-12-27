@@ -41,6 +41,8 @@ use crate::{
     treasury::Amount,
 };
 use std::collections::BTreeMap;
+#[path = "skills/options.rs"]
+mod options;
 #[path = "skills/pairs.rs"]
 mod pairs;
 pub use pairs::{Pair, study_open};
@@ -246,6 +248,30 @@ impl Book {
         healing: [u32; 4],
         selection: Selection,
     ) -> Result<bool, &'static str> {
+        self.credit_with_reserve(
+            hero,
+            attempt,
+            encounter,
+            uses,
+            school_uses,
+            healing,
+            selection,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn credit_with_reserve(
+        &mut self,
+        hero: HeroId,
+        attempt: u64,
+        encounter: u8,
+        uses: [u32; 4],
+        school_uses: [u32; 2],
+        healing: [u32; 4],
+        selection: Selection,
+        reserve: Option<Secondary>,
+    ) -> Result<bool, &'static str> {
         if attempt == 0 || !(1..=ENCOUNTERS).contains(&encounter) {
             return Err(STALE);
         }
@@ -253,10 +279,13 @@ impl Book {
         if record.last.is_some_and(|last| last >= (attempt, encounter)) {
             return Ok(false);
         }
-        if uses[2] != 0 && selection.secondary != Some(Secondary::Sweep)
-            || uses[3] != 0 && selection.secondary != Some(Secondary::BraceHit)
-        {
+        if !options::compatible(selection.secondary, reserve) {
             return Err(STALE);
+        }
+        for (skill, n) in [(Secondary::Sweep, uses[2]), (Secondary::BraceHit, uses[3])] {
+            if n > 0 && selection.secondary != Some(skill) && (reserve != Some(skill) || n > 1) {
+                return Err(STALE);
+            }
         }
         self.check(hero, u64::MAX, selection)?;
         if healing != [0; 4] && !self.support.infirmary
@@ -393,6 +422,13 @@ impl Book {
                 }
                 _ => return Err(STALE),
             };
+            // Дополнительный зачёт возможен только для пары разных приёмов,
+            // максимум раз за зал. Старые одиночные лимиты остаются прежними.
+            let extra = if level_for(hero)? >= 2 {
+                (max / 3).min(u128::from(record.mastery[2].min(record.mastery[3])))
+            } else {
+                0
+            };
             if record.mastery.iter().any(|&count| u128::from(count) > max)
                 || record.mastery[2..]
                     .iter()
@@ -401,7 +437,7 @@ impl Book {
                     .chain([self.support.healing(hero).mastery])
                     .map(u128::from)
                     .sum::<u128>()
-                    > max
+                    > max + extra
             {
                 return Err(STALE);
             }
@@ -413,12 +449,14 @@ impl Book {
             }
             pair.validate_modes(self, level)?;
             self.check(pair.owner(), level, pair.selection())?;
+            options::check_reserve(self.training, level, pair.selection(), pair.reserve())?;
             for preset in [Preset::First, Preset::Second] {
                 let set = pair.get(preset);
                 if set.slots == [None; 4] && set.selection != Selection::default() {
                     return Err(STALE);
                 }
                 self.check(pair.owner(), level, set.selection)?;
+                options::check_reserve(self.training, level, set.selection, set.reserve)?;
             }
         }
         Ok(())
@@ -427,6 +465,7 @@ impl Book {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
+    Reserve(Option<Secondary>),
     PairStudy,
     ChoosePair(Preset, Option<Pair>),
     Infirmary,
@@ -448,6 +487,7 @@ pub struct Plan {
     hero: HeroId,
     action: Action,
     before: Selection,
+    reserve: Option<Secondary>,
     after: Selection,
     balance: Amount,
     level: u64,
@@ -489,6 +529,7 @@ impl Plan {
         let status = node.map(|r| r.assess(state, book));
         let cost = status.map(|st| st.cost).unwrap_or_default();
         let selected = match action {
+            Action::Reserve(r) => pair.reserve() == r,
             Action::ChoosePair(p, c) => pair.pair(p) == c,
             Action::Specialize(preset, mode) => pair.mode(preset) == mode,
             Action::Secondary(value) => {
@@ -519,6 +560,8 @@ impl Plan {
             .err();
         let prerequisite = if let Some(r) = node {
             r.blocked(book, state)
+        } else if let Action::Reserve(r) = action {
+            options::check_reserve(book.training, level, before, r).err()
         } else if let Action::ChoosePair(p, Some(choice)) = action {
             if !study_open(state) {
                 Some("Победите у воды или у мастерских.")
@@ -561,6 +604,7 @@ impl Plan {
             modes: pair.specialization_ids(),
             pair_study: book.pair_study,
             pair_ids: pair.pair_ids(),
+            reserve: pair.reserve(),
             parts: match action {
                 Action::ChoosePair(p, choice) => choice
                     .or(pair.pair(p))
@@ -631,6 +675,7 @@ impl Plan {
             .find(|pair| pair.owner() == self.hero)
             .ok_or(STALE)?;
         match self.action {
+            Action::Reserve(r) => sets.reserve = r,
             Action::PairStudy => book.pair_study = true,
             Action::ChoosePair(p, c) => sets.set_pair(p, c),
             Action::Infirmary => book.support.infirmary = true,
