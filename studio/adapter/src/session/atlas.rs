@@ -246,10 +246,10 @@ mod tests {
             .unwrap()
             .unwrap();
         let map = view(&s, "key").unwrap();
-        assert_eq!(
-            map["routes"][0]["run"],
-            json!({"id":"1","speed":4,"paused":true})
-        );
+        let run = &map["routes"][0]["run"];
+        assert_eq!(run["id"], "1");
+        assert_eq!(run["speed"], 4);
+        assert_eq!(run["paused"], true);
         assert!(map["routes"][1]["run"].is_null());
     }
 }

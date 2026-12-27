@@ -30,6 +30,7 @@ pub(super) fn home(s: &State) -> Value {
         json!({"hero_id":hero.get().to_string(),"free":!busy.heroes.contains(&hero),"equipment":equipment(gear)})
     }).collect::<Vec<_>>();
     json!({
+        "runs":super::runs::list(s),"reports":super::runs::reports(s),
         "guild":s.guild, "founder":s.founder, "revision":s.revision.to_string(),
         "level":s.progress.level().to_string(), "wins":s.treasury.wins().to_string(),
         "gold":account.gold.to_string(), "metal":account.metal.to_string(),
@@ -71,6 +72,22 @@ pub(super) fn run(s: &State) -> Option<Value> {
     let run = s.playback()?;
     let mut view =
         json!({"id":point.attempt.to_string(),"speed":run.speed as u8,"paused":run.paused});
+    let key = s.trails.history.started?;
+    let variant = guild_systems::drops::atlas_data::get(key.route, key.difficulty)?;
+    view["room"] = point.encounter.into();
+    view["route_id"] = key.route.into();
+    view["difficulty"] = key.difficulty.into();
+    view["scene_id"] = variant.scene_id.into();
+    view["title"] = variant.title.into();
+    view["cycle"] = 1.into();
+    view["tick"] = s
+        .run()
+        .map_or_else(
+            || s.trails.resume.as_ref().map_or(0, |r| r.tick),
+            |r| r.tick,
+        )
+        .into();
+    view["slots"] = slots(s);
     if s.run().is_some() {
         view["slots"] = slots(s);
         if let Some(m) = s.run().and_then(|r| r.mission.as_ref()) {

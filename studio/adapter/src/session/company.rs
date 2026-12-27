@@ -7,6 +7,7 @@ impl Session {
         self.open_page(Page::Map)?;
         let mut view = atlas::view(&self.state, &self.prefix)?;
         let s = &self.state;
+        view["runs"] = Value::Array(super::runs::list(s));
         view["company"] = company::view(
             &s.roster()?,
             &s.inventory,

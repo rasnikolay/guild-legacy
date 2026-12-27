@@ -1,4 +1,4 @@
-//! Один владелец подтверждённой копии и одной попытки. Бой не принимает
+//! Один владелец подтверждённой копии и живых назначений. Бой не принимает
 //! исход из клиента. Новый экран аннулирует ключи предыдущего просмотра.
 use crate::{Legacy, arena::Arena, book, gear_page, progress, smith, store::Store, trial, wire};
 use guild_systems::{
@@ -22,6 +22,7 @@ mod outfits;
 mod personal;
 mod profiles;
 mod room;
+mod runs;
 mod skills;
 mod views;
 
@@ -129,7 +130,16 @@ enum Request {
         speed: u8,
         paused: bool,
     },
+    Observe {
+        run_id: String,
+    },
+    Report {
+        run_id: String,
+    },
+    Settle,
     Depart {
+        #[serde(default)]
+        background: bool,
         key: String,
         slots: Option<[String; 5]>,
     },
@@ -170,7 +180,7 @@ pub struct Session {
     company_offer: Option<(String, guild_systems::roster::company::Exchange)>,
     skill_offer: Option<(String, guild_systems::skills::Plan)>,
     forge_from_bag: bool,
-    arena: Option<Arena>,
+    live: runs::Live,
 }
 
 impl Session {
@@ -194,7 +204,7 @@ impl Session {
             company_offer: None,
             outfit_offer: None,
             forge_from_bag: false,
-            arena: None,
+            live: Default::default(),
         })
     }
 
@@ -219,27 +229,29 @@ impl Session {
         }
     }
 
-    pub fn pulse(&mut self, speed: u8) -> Result<Value, String> {
-        let run = self.state.playback().ok_or(STALE)?;
-        let rate = if run.paused { 0 } else { speed };
-        self.arena.as_mut().ok_or(STALE)?.pulse(rate)
+    pub fn pulse(&mut self, frames: u8) -> Result<Value, String> {
+        if self.profiles.unavailable || self.page == Page::Saves {
+            return Err(STALE.into());
+        }
+        self.live.pulse(&self.state, frames)
     }
-
-    pub fn select(&mut self, target: u32) -> bool {
-        self.arena.as_mut().is_some_and(|a| a.select(target))
+    pub fn select(&mut self, _target: u32) -> bool {
+        false
     }
-
     pub fn strike(&mut self) -> bool {
-        self.arena.as_mut().is_some_and(|a| a.strike_selected())
+        false
     }
-
-    pub fn set_auto(&mut self, enabled: bool) -> bool {
-        self.arena.as_mut().is_some_and(|a| a.set_auto(enabled))
+    pub fn set_auto(&mut self, _enabled: bool) -> bool {
+        false
     }
 
     fn dispatch(&mut self, request: Request) -> Result<Value, String> {
         use Request::*;
-        if self.page == Page::Fight && !matches!(request, Home | Finish { .. } | SetRunTempo { .. })
+        if self.page == Page::Fight
+            && !matches!(
+                request,
+                Home | Observe { .. } | Settle | Finish { .. } | SetRunTempo { .. }
+            )
         {
             return Err("Вернитесь в гильдию, чтобы изменить подготовку.".into());
         }
@@ -249,13 +261,21 @@ impl Session {
         match request {
             SelectHero { id, page } => self.select_hero(id, page),
             Home => {
-                if self.page == Page::Fight {
-                    self.save_room(self.state.playback().ok_or(STALE)?)?;
-                }
+                self.checkpoint()?;
                 self.open_page(Page::Home)?;
                 Ok(self.reply("home", Value::Null))
             }
-            Saves if self.page == Page::Home => self.catalogue(""),
+            Saves if self.page == Page::Home => {
+                self.checkpoint()?;
+                self.catalogue("")
+            }
+            Settle => self.settle(),
+            Observe { run_id } if matches!(self.page, Page::Home | Page::Map | Page::Fight) => {
+                self.observe(run_id.parse().map_err(|_| STALE)?)
+            }
+            Report { run_id } if matches!(self.page, Page::Home | Page::Receipt) => {
+                self.report(run_id.parse().map_err(|_| STALE)?)
+            }
             Bag => self.bag(),
             SortPreview {
                 automatic,
@@ -420,74 +440,37 @@ impl Session {
             SetRunTempo { key, speed, paused }
                 if self.page == Page::Fight && key == self.prefix =>
             {
-                self.save_room(Playback {
+                self.tempo(Playback {
                     speed: speed.try_into()?,
                     paused,
-                })?;
-                Ok(
-                    json!({"ok":true,"page":"tempo_ack","key":self.prefix,"view":{"run":self.run_view()?}}),
-                )
+                })
             }
-            Depart { key, slots } if self.page == Page::Map => {
-                let command = atlas::depart(&self.state, &self.prefix, &key, slots)?;
-                self.commit(command)?;
-                self.start_room()
+            Depart {
+                key,
+                slots,
+                background,
+            } if self.page == Page::Map => {
+                let cmd = atlas::depart(&self.state, &self.prefix, &key, slots)?;
+                let start = matches!(cmd, Command::Dispatch(..));
+                let draft = self.live.snapshot(&self.state)?;
+                if let Some(mut next) = draft.apply(draft.revision, cmd).map_err(explain)? {
+                    if start && background {
+                        next.trails.playback = Some(Playback::BACKGROUND);
+                    }
+                    self.persist(next)?;
+                }
+                if background {
+                    self.open_page(Page::Home)?;
+                    Ok(self.reply("home", Value::Null))
+                } else {
+                    self.observe(self.state.active.ok_or(STALE)?.attempt)
+                }
             }
             Begin if matches!(self.page, Page::Home | Page::Receipt) => {
                 self.commit(atlas::begin(&self.state, &self.prefix)?)?;
-                self.start_room()
+                self.observe(self.state.active.ok_or(STALE)?.attempt)
             }
-            Finish { key } if self.page == Page::Fight && key == self.prefix => {
-                let report = self
-                    .arena
-                    .as_ref()
-                    .and_then(Arena::report)
-                    .ok_or("Встреча ещё идёт.")?;
-                let point = self.state.active.ok_or(STALE)?;
-                let summary = |r: crate::arena::BattleReport| guild_systems::room::Summary {
-                    hero_hp: r.hero_hp,
-                    damage_taken: r.damage_taken,
-                    blocked: r.blocked,
-                    brace_blocked: r.brace_blocked,
-                    interrupted: r.interrupted,
-                    useful: r.useful.counts(),
-                };
-                let command = if self.state.run().is_some() {
-                    let members = self.arena.as_ref().ok_or(STALE)?.member_reports();
-                    let school_uses = members.iter().map(|r| r.school_uses).collect();
-                    let reports = members
-                        .into_iter()
-                        .map(|r| (r.hero_id, summary(r)))
-                        .collect();
-                    let threats = if self.state.trails.rules == guild_systems::room::Rules::Tactics
-                    {
-                        wire::threat::read(&self.arena.as_ref().ok_or(STALE)?.view())?
-                    } else {
-                        Vec::new()
-                    };
-                    Command::TeamReport {
-                        school_uses,
-                        threats,
-                        point,
-                        won: report.won,
-                        steps: report.steps,
-                        reports,
-                    }
-                } else {
-                    Command::Report {
-                        point,
-                        won: report.won,
-                        steps: report.steps,
-                        summary: summary(report),
-                    }
-                };
-                self.commit(command)?;
-                if self.state.active.is_some() {
-                    self.start_room()
-                } else {
-                    self.receipt()
-                }
-            }
+            Finish { key } if self.page == Page::Fight && key == self.prefix => self.finish_view(),
             Receipt if self.page == Page::Home => self.receipt(),
             _ => Err(STALE.to_owned()),
         }
@@ -513,7 +496,10 @@ impl Session {
         self.gear_focus = None;
         self.visible_items.clear();
         self.offers.clear();
-        self.arena = None;
+        self.live.leave();
+        if page == Page::Saves {
+            self.live = Default::default();
+        }
         Ok(())
     }
 
@@ -634,39 +620,18 @@ impl Session {
         Ok(self.reply("receipt", view))
     }
 
-    fn run_view(&self) -> Result<Value, String> {
-        views::run(&self.state).ok_or_else(|| STALE.into())
-    }
-
-    fn save_room(&mut self, playback: Playback) -> Result<(), String> {
-        let point = self.state.active.ok_or(STALE)?;
-        let tick = self.arena.as_ref().ok_or(STALE)?.tick();
-        self.commit(Command::SaveRoom {
-            point,
-            tick,
-            playback,
-        })?;
-        Ok(())
-    }
-
-    fn start_room(&mut self) -> Result<Value, String> {
-        let arena = room::open(&self.state)?;
-        self.open_page(Page::Fight)?;
-        let mut response = self.reply("fight", arena.view());
-        response["key"] = self.prefix.clone().into();
-        response["view"]["run"] = self.run_view()?;
-        self.arena = Some(arena);
-        Ok(response)
-    }
-
     fn commit(&mut self, command: Command) -> Result<bool, String> {
-        let Some(mut next) = self
-            .state
+        let Some(next) = self
+            .live
+            .snapshot(&self.state)?
             .apply(self.state.revision, command)
             .map_err(explain)?
         else {
             return Ok(false);
         };
+        self.persist(next)
+    }
+    fn persist(&mut self, mut next: State) -> Result<bool, String> {
         // И предшествующий, и новый подтверждаемый исход могут содержать факты,
         // которых больше не будет в поле last после очередной вылазки.
         let mut journal = book::restore(&self.state, next.journal.take());
@@ -677,6 +642,7 @@ impl Session {
             next.journal = Some(snapshot);
         }
         if let Err(error) = self.store.commit(&self.state, &next) {
+            self.live = Default::default();
             // До разрешения неоднозначности не разрешаем повтор команды,
             // не показываем награду и не считаем выдачу потерянной.
             self.open_page(Page::Home)?;
