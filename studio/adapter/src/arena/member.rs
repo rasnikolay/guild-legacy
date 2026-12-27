@@ -14,8 +14,10 @@ pub(super) struct Member {
     pub cooldown_until: u64,
     pub secondary_until: u64,
     pub brace: Brace,
+    pub cover: schools::Cover,
     pub brace_blocked: u32,
     pub useful: Uses,
+    pub school_uses: [u32; 2],
     pub blocked: u32,
     pub interrupted: u32,
     pub evidence: tactics::Evidence,
@@ -48,8 +50,10 @@ impl Member {
             cooldown_until: 0,
             secondary_until: 0,
             brace: Brace::default(),
+            cover: schools::Cover::default(),
             brace_blocked: 0,
             useful: Uses::default(),
+            school_uses: [0; 2],
             blocked: 0,
             interrupted: 0,
             evidence: tactics::Evidence::default(),
@@ -91,7 +95,13 @@ impl Member {
                     .next()
                     .map(|id| (Move::Sweep, vec![primary, id])),
                 Some(Secondary::BraceHit) => Some((Move::BraceHit, vec![primary])),
-                None => None,
+                Some(Secondary::Cover) if others.clone().next().is_some() => {
+                    Some((Move::Cover, vec![primary]))
+                }
+                Some(Secondary::Sunder) if others.clone().next().is_none() => {
+                    Some((Move::Sunder, vec![primary]))
+                }
+                Some(Secondary::Cover | Secondary::Sunder) | None => None,
             };
             if let Some(attack) = attack {
                 self.secondary_until = tick + SECONDARY_TICKS;
@@ -105,8 +115,9 @@ impl Member {
         &mut self,
         damage: u32,
         guard: &mut bool,
+        simultaneous: bool,
         event: &mut Value,
-    ) -> guild_systems::stats::Contact {
+    ) -> (guild_systems::stats::Contact, Option<schools::Cover>) {
         let brace = self.brace.absorb(
             if self.hero.hp == 0 { 0 } else { damage },
             &mut self.useful,
@@ -115,12 +126,13 @@ impl Member {
         self.brace_blocked += brace;
         let automatic = u32::from(*guard && damage - brace > 1);
         *guard &= automatic == 0;
-        let blocked = brace + automatic;
+        let (extra, source) = self.school_block(damage - brace - automatic, simultaneous, event);
+        let blocked = brace + automatic + extra;
         self.blocked += blocked;
         if !event.is_null() {
             event["blocked"] = blocked.into();
         }
-        self.hero.hit(damage - blocked)
+        (self.hero.hit(damage - blocked), source)
     }
 
     pub fn credit(&mut self, action: &Action, useful: bool) {
@@ -138,6 +150,8 @@ impl Member {
                 Move::Power => self.useful.power_strike += 1,
                 Move::Sweep => self.useful.sweep += 1,
                 Move::BraceHit => self.useful.brace_hit += 1,
+                Move::Cover => self.school_uses[0] += 1,
+                Move::Sunder => self.school_uses[1] += 1,
                 Move::Counter => unreachable!("герой не выполняет встречный удар"),
             }
         }
@@ -154,6 +168,8 @@ impl Member {
             blocked: self.blocked,
             interrupted: self.interrupted,
             useful: self.useful,
+            school_uses: self.school_uses,
+            school_mastery: self.school_uses.map(|count| count.min(MASTERY_LIMIT)),
             mastery: self.useful.mastery(),
         }
     }

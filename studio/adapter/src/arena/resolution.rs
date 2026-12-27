@@ -89,6 +89,7 @@ impl Combat {
                 .count()
                 > 1;
         }
+        let simultaneous = guards;
         for action in due {
             if action.skill == Move::Counter {
                 let victim = action.victims[0];
@@ -120,13 +121,16 @@ impl Combat {
                     .as_ref()
                     .map(|_| action.event("contact", victim))
                     .unwrap_or_default();
-                let hit = hero.receive(damage, guard, &mut event);
+                let (hit, source) = hero.receive(damage, guard, simultaneous[index], &mut event);
                 if let Some(intent) = action.intent {
                     hero.evidence
                         .contact(action, intent, &hit, hero.blocked - prior_blocked);
                 }
                 if let Some(out) = events {
                     hit_event(hit, event, out);
+                }
+                if let Some(cover) = source {
+                    self.state.credit_cover(cover);
                 }
                 continue;
             }
@@ -171,13 +175,22 @@ impl Combat {
                     _ => ordinary,
                 };
                 let before = foe.health;
-                let hit = foe.health.hit(damage);
+                let (hit, bonus) =
+                    schools::strike(&mut foe.health, damage, action.skill, hero.build);
                 useful |= useful_change(before, hit.remaining);
                 if let Some(out) = events {
-                    hit_event(hit, action.event("contact", victim), out);
+                    let mut event = action.event("contact", victim);
+                    if action.skill == Move::Sunder {
+                        event["shield_bonus"] = bonus.into();
+                    }
+                    hit_event(hit, event, out);
                 }
             }
             hero.credit(action, useful);
+            if action.skill == Move::Cover && live.contains(&action.victims[0]) {
+                let contact = events.as_mut().and_then(|out| out.last_mut());
+                self.state.apply_cover(index, action, useful, contact);
+            }
         }
     }
 

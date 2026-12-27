@@ -11,6 +11,8 @@ pub(super) enum Move {
     Power,
     Sweep,
     BraceHit,
+    Cover,
+    Sunder,
 }
 
 #[derive(Clone)]
@@ -31,6 +33,8 @@ impl Action {
             Move::Power => "power_strike",
             Move::Sweep => "sweep",
             Move::BraceHit => "brace_hit",
+            Move::Cover => "cover",
+            Move::Sunder => "sunder",
         };
         let mut event = json!({
             "kind":kind, "attack":attack, "action_id":self.id,

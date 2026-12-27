@@ -12,6 +12,8 @@ pub(super) const SECONDARY_TICKS: u64 = 90;
 pub enum Secondary {
     Sweep,
     BraceHit,
+    Cover,
+    Sunder,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -19,6 +21,8 @@ pub enum Secondary {
 pub enum Passive {
     Momentum,
     Vigor,
+    FormationGuard,
+    Focus,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -26,6 +30,8 @@ pub enum Passive {
 pub enum Branch {
     Assault,
     Defense,
+    Warden,
+    Breaker,
 }
 
 pub(super) mod hero_id {
@@ -50,20 +56,43 @@ pub struct Build {
 
 impl Build {
     pub fn from_selection(hero_id: HeroId, selection: loadout::Selection) -> Self {
+        // Ячейки каталога идут в порядке ID 1–4. До регистрации второй пары
+        // в домене доступны лишь первые два элемента каждой таблицы.
+        const SECONDARY: [Secondary; 4] = [
+            Secondary::Sweep,
+            Secondary::BraceHit,
+            Secondary::Cover,
+            Secondary::Sunder,
+        ];
+        const PASSIVE: [Passive; 4] = [
+            Passive::Momentum,
+            Passive::Vigor,
+            Passive::FormationGuard,
+            Passive::Focus,
+        ];
+        const BRANCH: [Branch; 4] = [
+            Branch::Assault,
+            Branch::Defense,
+            Branch::Warden,
+            Branch::Breaker,
+        ];
+        const FIRST_ACTIVE: usize = loadout::Secondary::Sweep as usize;
+        const FIRST_PASSIVE: usize = loadout::Passive::Momentum as usize;
+        const FIRST_BRANCH: usize = loadout::Branch::Assault as usize;
+        const {
+            assert!(loadout::Secondary::BraceHit as usize == FIRST_ACTIVE + 1);
+            assert!(loadout::Passive::Vigor as usize == FIRST_PASSIVE + 1);
+            assert!(loadout::Branch::Defense as usize == FIRST_BRANCH + 1);
+        }
         Self {
             hero_id,
-            secondary: selection.secondary.map(|skill| match skill {
-                loadout::Secondary::Sweep => Secondary::Sweep,
-                loadout::Secondary::BraceHit => Secondary::BraceHit,
-            }),
-            passive: selection.passive.map(|skill| match skill {
-                loadout::Passive::Momentum => Passive::Momentum,
-                loadout::Passive::Vigor => Passive::Vigor,
-            }),
-            branch: selection.branch.map(|branch| match branch {
-                loadout::Branch::Assault => Branch::Assault,
-                loadout::Branch::Defense => Branch::Defense,
-            }),
+            secondary: selection
+                .secondary
+                .map(|v| SECONDARY[v as usize - FIRST_ACTIVE]),
+            passive: selection
+                .passive
+                .map(|v| PASSIVE[v as usize - FIRST_PASSIVE]),
+            branch: selection.branch.map(|v| BRANCH[v as usize - FIRST_BRANCH]),
         }
     }
 
@@ -76,9 +105,12 @@ impl Build {
     }
 
     pub(super) fn damage(self, stats: &Stats, alive: usize, shielded: bool) -> u32 {
-        stats.basic(alive, shielded).saturating_add(u32::from(
-            alive >= 2 && self.passive == Some(Passive::Momentum),
-        ))
+        let bonus = match self.passive {
+            Some(Passive::Momentum) if alive >= 2 => 1,
+            Some(Passive::Focus) if alive == 1 => 2,
+            _ => 0,
+        };
+        stats.basic(alive, shielded).saturating_add(bonus)
     }
 }
 

@@ -18,6 +18,7 @@ pub use continuation::{
 };
 mod groups;
 pub use groups::GROUP_RULES;
+mod schools;
 mod skills;
 pub use skills::{BUILD_RULES, Branch, Build, Passive, Secondary};
 use skills::{Brace, SECONDARY_TICKS, useful_change};
@@ -243,6 +244,7 @@ impl Arena {
             view["mastery"] = json!(mastery);
             view["mastery"]["limit"] = MASTERY_LIMIT.into();
         }
+        state.describe_school(&mut view);
         if let Some(data) = &self.plan.scenario {
             data.describe(&mut view);
         }
@@ -256,8 +258,9 @@ impl Arena {
                 .zip(stats)
                 .map(|(h, s)| h.view(tick, s))
                 .collect();
-            if self.plan.rules_version == TACTICS_RULES {
-                for (row, member) in heroes.iter_mut().zip(&self.visible.heroes) {
+            for (row, member) in heroes.iter_mut().zip(&self.visible.heroes) {
+                member.describe_school(row);
+                if self.plan.rules_version == TACTICS_RULES {
                     row["threat_report"] = json!(member.evidence);
                 }
             }

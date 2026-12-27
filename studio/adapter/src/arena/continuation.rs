@@ -148,6 +148,11 @@ pub struct BattleReport {
     pub blocked: u32,
     pub interrupted: u32,
     pub useful: Uses,
+    /// Порядок счётчиков школ — cover, sunder. Старый Uses остаётся отдельным.
+    #[serde(skip_serializing_if = "super::schools::empty")]
+    pub school_uses: [u32; 2],
+    #[serde(skip_serializing_if = "super::schools::empty")]
+    pub school_mastery: [u32; 2],
     pub mastery: Uses,
 }
 

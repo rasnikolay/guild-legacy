@@ -4,6 +4,7 @@ use guild_systems::inventory::{ItemDef, Property};
 
 fn prepared(secondary: Secondary, branch: Option<Branch>) -> Plan {
     let (room, property, passive) = match secondary {
+        Secondary::Cover | Secondary::Sunder => unreachable!("отдельные проверки школ"),
         Secondary::Sweep => (1, Property::Group(3), Passive::Momentum),
         Secondary::BraceHit => (3, Property::Shield(4), Passive::Vigor),
     };
