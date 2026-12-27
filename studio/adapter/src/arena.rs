@@ -63,7 +63,7 @@ impl Uses {
 
 pub struct Arena {
     encounter: Simulation<Combat>,
-    windups: Vec<Value>,
+    windups: Vec<Action>,
     plan: Plan,
     visible: Snapshot,
     preview: Option<u32>,
@@ -209,7 +209,7 @@ impl Arena {
             .collect();
         let mastery = self.useful_actions().mastery();
         let mut view = json!({
-            "tick": tick, "windups": self.windups, "hero_hp": state.hero.hp, "hero_max": state.hero_max,
+            "tick": tick, "windups": self.windups.iter().map(Action::started).collect::<Vec<_>>(), "hero_hp": state.hero.hp, "hero_max": state.hero_max,
             "rules_version":self.plan.rules_version, "room":self.plan.room,
             "route_id":self.plan.route,"location":self.plan.title(),
             "selected": self.preview.unwrap_or(state.selected), "finished": result.is_some(),
@@ -284,23 +284,27 @@ impl Arena {
     }
 }
 
-impl Mechanic for Combat {
-    type Command = ();
-    type Output = Option<(Snapshot, Vec<Value>, Vec<Value>)>;
+struct Quiet;
 
-    fn step(&mut self, step: &mut Step<'_>, _: &[()]) -> Self::Output {
+impl Mechanic for Combat {
+    type Command = Quiet;
+    type Output = Option<(Snapshot, Vec<Value>, Vec<Action>)>;
+
+    fn step(&mut self, step: &mut Step<'_>, mode: &[Quiet]) -> Self::Output {
         if self.state.result.is_some() {
             return None;
         }
         let tick = step.tick.0;
-        let mut events = self.advance(step);
-        if events.is_empty() {
-            return None;
-        }
+        let mut events = self.advance(step, mode.is_empty())?;
         for event in &mut events {
             event["tick"] = tick.into();
         }
-        let windups = self.clocks.iter().filter_map(Clock::windup).collect();
+        let windups = self
+            .clocks
+            .iter()
+            .filter_map(Clock::pending)
+            .cloned()
+            .collect();
         Some((self.state.clone(), events, windups))
     }
 }

@@ -177,11 +177,12 @@ impl Arena {
         if ticks != 0 {
             self.preview = None;
         }
+        let mode: &[Quiet] = if events.is_some() { &[] } else { &[Quiet] };
         for _ in 0..ticks {
             if self.result().is_some() {
                 break;
             }
-            if let Some((snapshot, batch, windups)) = self.encounter.advance(&[]) {
+            if let Some((snapshot, batch, windups)) = self.encounter.advance(mode) {
                 self.visible = snapshot;
                 self.windups = windups;
                 if let Some(out) = events.as_mut() {

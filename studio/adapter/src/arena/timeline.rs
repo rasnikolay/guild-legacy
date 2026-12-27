@@ -13,6 +13,7 @@ pub(super) enum Move {
     BraceHit,
 }
 
+#[derive(Clone)]
 pub(super) struct Action {
     pub id: u64,
     pub actor: u32,
@@ -38,7 +39,13 @@ impl Action {
         })
     }
 
-    fn windup(&self, kind: &str) -> Value {
+    pub fn started(&self) -> Value {
+        let mut event = self.windup("started");
+        event["tick"] = (self.contact - WINDUP_TICKS).into();
+        event
+    }
+
+    pub fn windup(&self, kind: &str) -> Value {
         let mut event = self.event(kind, self.victims[0]);
         event["victim_ids"] = json!(self.victims);
         event
@@ -75,7 +82,7 @@ impl Clock {
         self.pending.is_none() && tick >= self.ready
     }
 
-    pub fn start(&mut self, tick: u64, id: u64, skill: Move, victims: Vec<u32>) -> Value {
+    pub fn start(&mut self, tick: u64, id: u64, skill: Move, victims: Vec<u32>) -> &Action {
         let action = Action {
             id,
             actor: self.actor,
@@ -83,20 +90,11 @@ impl Clock {
             victims,
             contact: tick + WINDUP_TICKS,
         };
-        let event = action.windup("started");
-        self.pending = Some(action);
-        event
+        self.pending.insert(action)
     }
 
     pub fn pending(&self) -> Option<&Action> {
         self.pending.as_ref()
-    }
-
-    pub fn windup(&self) -> Option<Value> {
-        let action = self.pending.as_ref()?;
-        let mut event = action.windup("started");
-        event["tick"] = (action.contact - WINDUP_TICKS).into();
-        Some(event)
     }
 
     pub fn take_due(&mut self, tick: u64) -> Option<Action> {
@@ -107,11 +105,9 @@ impl Clock {
         self.pending.take()
     }
 
-    pub fn interrupt(&mut self, tick: u64, reason: &str) -> Option<Value> {
+    pub fn interrupt(&mut self, tick: u64) -> Option<Action> {
         let action = self.pending.take()?;
         self.ready = tick + self.recovery;
-        let mut event = action.windup("interrupted");
-        event["reason"] = reason.into();
-        Some(event)
+        Some(action)
     }
 }

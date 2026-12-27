@@ -115,7 +115,9 @@ impl Member {
         *guard &= automatic == 0;
         let blocked = brace + automatic;
         self.blocked += blocked;
-        event["blocked"] = blocked.into();
+        if !event.is_null() {
+            event["blocked"] = blocked.into();
+        }
         self.hero.hit(damage - blocked)
     }
 

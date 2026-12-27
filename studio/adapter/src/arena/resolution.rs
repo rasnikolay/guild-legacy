@@ -34,7 +34,7 @@ impl Snapshot {
 }
 
 impl Combat {
-    fn begin(&mut self, tick: u64, events: &mut Vec<Value>) {
+    fn begin(&mut self, tick: u64, events: &mut Option<Vec<Value>>) {
         for clock in &mut self.clocks {
             if !clock.ready(tick) || !self.state.standing(clock.actor) {
                 continue;
@@ -47,12 +47,15 @@ impl Combat {
                     vec![self.state.front().expect("встреча продолжается")],
                 )
             };
-            events.push(clock.start(tick, self.next_id, skill, victims));
+            let action = clock.start(tick, self.next_id, skill, victims);
+            if let Some(out) = events {
+                out.push(action.windup("started"));
+            }
             self.next_id += 1;
         }
     }
 
-    fn resolve(&mut self, due: &[Action], events: &mut Vec<Value>) {
+    fn resolve(&mut self, due: &[Action], events: &mut Option<Vec<Value>>) {
         let live: Vec<_> = self.state.alive().map(|e| e.base.id).collect();
         let mut guards = [false; 3];
         for (index, h) in self.state.heroes.iter().enumerate() {
@@ -74,9 +77,14 @@ impl Combat {
                     .unwrap()
                     .base
                     .damage;
-                let mut event = action.event("contact", victim);
+                let mut event = events
+                    .as_ref()
+                    .map(|_| action.event("contact", victim))
+                    .unwrap_or_default();
                 let hit = self.state.heroes[index].receive(damage, &mut guards[index], &mut event);
-                hit_event(hit, event, events);
+                if let Some(out) = events {
+                    hit_event(hit, event, out);
+                }
                 continue;
             }
             let index = self
@@ -122,13 +130,21 @@ impl Combat {
                 let before = foe.health;
                 let hit = foe.health.hit(damage);
                 useful |= useful_change(before, hit.remaining);
-                hit_event(hit, action.event("contact", victim), events);
+                if let Some(out) = events {
+                    hit_event(hit, action.event("contact", victim), out);
+                }
             }
             hero.credit(action, useful);
         }
     }
 
-    fn cancel(&mut self, tick: u64, due: &[Action], finished: bool, events: &mut Vec<Value>) {
+    fn cancel(
+        &mut self,
+        tick: u64,
+        due: &[Action],
+        finished: bool,
+        events: &mut Option<Vec<Value>>,
+    ) {
         for clock in &mut self.clocks {
             let Some(pending) = clock.pending() else {
                 continue;
@@ -152,15 +168,19 @@ impl Combat {
             } else {
                 continue;
             };
-            if let Some(event) = clock.interrupt(tick, reason) {
-                events.push(event);
+            if let Some(action) = clock.interrupt(tick)
+                && let Some(out) = events
+            {
+                let mut event = action.windup("interrupted");
+                event["reason"] = reason.into();
+                out.push(event);
             }
         }
     }
 
-    pub(super) fn advance(&mut self, step: &mut Step<'_>) -> Vec<Value> {
+    pub(super) fn advance(&mut self, step: &mut Step<'_>, emit: bool) -> Option<Vec<Value>> {
         let tick = step.tick.0;
-        let mut events = Vec::new();
+        let mut events = emit.then(Vec::new);
         let due: Vec<_> = self
             .clocks
             .iter_mut()
@@ -179,10 +199,10 @@ impl Combat {
             self.cancel(tick, &due, finished, &mut events);
             if finished {
                 self.state.result = Some((standing, tick + 1));
-                events.push(
-                    json!({"kind":"finished","outcome":if standing {"victory"} else {"defeat"}}),
-                );
-                return events;
+                if let Some(out) = events.as_mut() {
+                    out.push(json!({"kind":"finished","outcome":if standing {"victory"} else {"defeat"}}));
+                }
+                return Some(events.unwrap_or_default());
             }
             for hero in &mut self.state.heroes {
                 if hero.hero.hp == 0 {
@@ -193,15 +213,18 @@ impl Combat {
                     .expect("встреча продолжается");
                 if hero.selected != id {
                     hero.selected = id;
+                    let Some(out) = events.as_mut() else { continue };
                     let mut event = json!({"kind":"selected","target_id":id});
                     if self.party {
                         event["actor_id"] = hero.actor.into();
                     }
-                    events.push(event);
+                    out.push(event);
                 }
             }
         }
+        let before = self.next_id;
         self.begin(tick, &mut events);
-        events
+        // Фоновый шаг обновляет снимок при тех же изменениях, без сборки JSON.
+        (!due.is_empty() || self.next_id != before).then(|| events.unwrap_or_default())
     }
 }

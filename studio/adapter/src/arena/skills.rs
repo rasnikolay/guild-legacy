@@ -104,8 +104,10 @@ impl Brace {
         }
         self.remaining -= 1;
         let blocked = incoming.min(2);
-        event["brace_action_id"] = self.action_id.into();
-        event["brace_blocked"] = blocked.into();
+        if !event.is_null() {
+            event["brace_action_id"] = self.action_id.into();
+            event["brace_blocked"] = blocked.into();
+        }
         if !self.credited {
             uses.brace_hit += 1;
             self.credited = true;
