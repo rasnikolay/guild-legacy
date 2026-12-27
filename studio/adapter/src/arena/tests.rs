@@ -613,3 +613,6 @@ mod crossfire_tests;
 
 #[path = "order_tests.rs"]
 mod order_tests;
+
+#[path = "preview_tests.rs"]
+mod preview_tests;
