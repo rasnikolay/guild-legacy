@@ -34,6 +34,11 @@ var _message: Label
 var _total: Label
 var _page_label: Label
 var _back: Button
+var _surplus_enabled := false
+var _reserve := OptionButton.new()
+var _surplus: Button
+var _keep_label: Label
+var _scope: Label
 var _mode: Button
 var _all: Button
 var _clear: Button
@@ -112,6 +117,20 @@ func _ready() -> void:
 	_next = _button(_stage, Rect2(354, 556, 58, 42), "›", _turn.bind(1))
 	_total = _label(_stage, Rect2(440, 556, 804, 42), 19, GOLD)
 	_mode = _button(_stage, Rect2(36, 612, 180, 48), "Разбор", _toggle_mode)
+	_keep_label = _label(_stage, Rect2(234, 612, 144, 48), 17, LIGHT)
+	_keep_label.text = "Оставлять по"
+	_place(_stage, _reserve, Rect2(380, 612, 92, 48))
+	_reserve.fit_to_longest_item = false
+	_reserve.accessibility_name = "Сколько свободных одинаковых вещей оставить"
+	for count in 100:
+		_reserve.add_item(str(count), count)
+	_reserve.select(1)
+	_surplus = _button(_stage, Rect2(486, 612, 318, 48), "Проверить излишки", _check_surplus)
+	_surplus.tooltip_text = "Со всех страниц, независимо от фильтра и отметок. Сравниваем вид, основу, редкость, свойство и заточку."
+	_scope = _label(_stage, Rect2(830, 612, 414, 48), 16, SOFT)
+	_scope.text = "Все страницы · фильтры не учитываются"
+	for node in [_keep_label, _reserve, _surplus, _scope]:
+		node.hide()
 	_all = _button(_stage, Rect2(230, 612, 318, 48), "Все доступные по фильтру", _select_all)
 	_clear = _button(_stage, Rect2(562, 612, 186, 48), "Снять отметки", _clear_selection)
 	_review = _button(_stage, Rect2(830, 612, 414, 48), "Проверить выбор", _review_selection)
@@ -185,6 +204,7 @@ func request_report(id: String) -> void:
 
 func clear_storage() -> void:
 	_storage = {}
+	_reserve.select(1)
 	begin(false, false)
 
 
@@ -303,6 +323,7 @@ func present(view: Dictionary) -> void:
 	if view.get("rules") is Dictionary and view.get("history") is Array:
 		_sorting = {"rules":view.rules, "history":view.history, "metal":view.metal, "message":""}
 		_rules_button.text = "Авторазбор · вкл." if view.rules.automatic else "Авторазбор · выкл."
+	_surplus_enabled = view.get("surplus_enabled", false)
 	var reviewing := not _offer.is_empty()
 	_rows.clear()
 	for row: Dictionary in view.rows:
@@ -561,6 +582,8 @@ func _summary() -> void:
 	_title.text = "Проверка разбора" if reviewing else ("Кузница · Выбор вещи" if _picking else "Сумка")
 	_back.text = "Отмена   Esc" if reviewing else "Назад   Esc"
 	_forge.visible = not reviewing
+	for node in [_keep_label, _reserve, _surplus, _scope]:
+		node.visible = _surplus_enabled and not reviewing and not _picking and not _batch
 	_mode.visible = not reviewing and not _picking
 	_mode.text = "К просмотру" if _batch else "Разбор"
 	_all.visible = _batch and not reviewing and not _picking
@@ -571,6 +594,8 @@ func _summary() -> void:
 	_review.disabled = not reviewing and _chosen.is_empty()
 	if reviewing:
 		_total.text = "К разбору   %d   ·   Металл +%d" % [int(_offer.count), int(_offer.metal)]
+		if _offer.has("keep"):
+			_total.text += "   ·   запас по %d   ·   все страницы" % int(_offer.keep)
 		_review.text = "Подтвердить разбор · +%d" % int(_offer.metal)
 		return
 	_review.text = "Проверить выбор"
@@ -626,6 +651,13 @@ func _remember() -> void:
 			break
 
 
+func _check_surplus() -> void:
+	if _pending or not _surplus.is_visible_in_tree() or not _offer.is_empty():
+		return
+	_remember()
+	_send({"op":"surplus_preview", "keep":_reserve.get_selected_id()})
+
+
 func _quick(id: String) -> void:
 	_selected = id
 	_remember()
@@ -678,7 +710,7 @@ func _input(event: InputEvent) -> void:
 		_automatic.leave()
 		get_viewport().set_input_as_handled()
 		return
-	for menu in [heroes, _slot, _quality, _fresh, _sort]:
+	for menu in [heroes, _slot, _quality, _fresh, _sort, _reserve]:
 		if menu.get_popup().visible:
 			return
 	get_viewport().set_input_as_handled()
