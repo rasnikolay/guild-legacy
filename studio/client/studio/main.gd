@@ -239,6 +239,8 @@ func _process(delta: float) -> void:
 		if not ok:
 			_delayed_error=last_error
 			after="home"
+		if after == "return_report":
+			snapshot = answer.home
 		_navigate(after)
 		return
 	if not ok:
@@ -305,7 +307,16 @@ func _read_report(id: String) -> void:
 	_receipt_scroll = 0
 	_report_id = id
 	_from_reports = true
-	_send({"op":"report", "run_id":id})
+	_show_report()
+
+
+func _show_report() -> void:
+	# Пока поход не закончен, сводка доступна в снимке двора без команды выдачи.
+	for run in snapshot.get("runs", []):
+		if run.id == _report_id and (run.get("income") is Dictionary or not str(run.get("stop_reason", "")).is_empty()):
+			_show_page("receipt", {"home":snapshot, "view":run, "running":true})
+			return
+	_send({"op":"report", "run_id":_report_id})
 
 
 func _stop_repeat(id: String) -> void:
@@ -325,7 +336,7 @@ func _stock_page(slot: int, index: int) -> void:
 
 func _navigate(op: String) -> void:
 	if op == "return_report":
-		_send({"op":"report", "run_id":_report_id})
+		_show_report()
 		return
 	if op=="begin" and (snapshot.has("runs") or int(snapshot.get("room", 0)) == 0):
 		op="map"
@@ -333,8 +344,12 @@ func _navigate(op: String) -> void:
 		_bag_from_gear = false
 		if page == "home":
 			$Bag.open_storage()
+		elif not $Receipt.income.recent.is_empty():
+			$Bag.open_recent($Receipt.income.recent)
 		else:
 			$Bag.begin(true, false)
+	if op == "gear" and page == "receipt":
+		$Bag.begin(false, false)
 	if op=="trial":
 		_trial_from_gear=false
 	_send({"op":op})
@@ -342,7 +357,10 @@ func _navigate(op: String) -> void:
 
 func _open_report(id: String) -> void:
 	_bag_from_gear = false
-	$Bag.begin(false, false)
+	if $Receipt.income.recent.is_empty():
+		$Bag.begin(false, false)
+	else:
+		$Bag.open_recent($Receipt.income.recent)
 	$Bag.request_report(id)
 	_send({"op":"bag"})
 
@@ -461,6 +479,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	if next != "home":
 		$Home.reports.hide()
 	if former == "receipt" and next == "bag":
+		_bag_from_gear = false
 		_return_report = not _report_id.is_empty() and snapshot.has("reports")
 		_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
 		if not _report_item.is_empty() and str(answer.view.get("focus_id", "")).is_empty():
@@ -475,7 +494,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_forge_from_bag = former == "bag"
 		if _forge_from_bag and $Bag.picking_for_forge():
 			answer.view.mode = $Forge.current_mode()
-	if next == "bag" and former in ["forge", "receipt"] and not str(answer.view.get("focus_id", "")).is_empty():
+	if next == "bag" and former == "forge" and not str(answer.view.get("focus_id", "")).is_empty():
 		_bag_from_gear = false
 		$Bag.begin(false, false)
 	if next == "bag" and former == "forge":
@@ -508,7 +527,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	match page:
 		"home":
 			$Home.present(snapshot,muted)
-			if _from_reports and former == "receipt" and snapshot.get("reports", []).size() > 1:
+			if _from_reports and former == "receipt" and $Home.reports.multiple():
 				$Home.reports.open()
 			_from_reports = false
 		"progress":
@@ -520,10 +539,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			_skill_return = ""
 			$Progress.present(answer.view, snapshot, target)
 		"receipt":
-			$Home.reports.mark(_report_id)
+			$Home.reports.mark(_report_id, snapshot)
 			_report_item = answer.view.get("find_id", "") if answer.view.get("has_find", false) else ""
 			_retry_pair = Vector2i(int(answer.view.get("route_id", -1)), int(answer.view.get("difficulty", 0)))
-			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""))
+			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false))
 			if former == "bag":
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 		"map":

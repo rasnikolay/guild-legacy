@@ -7,6 +7,8 @@ signal retry_requested()
 signal progress_requested()
 signal report_requested(id: String)
 
+const Income := preload("res://r02/receipt/income.gd")
+var income := Income.new()
 const Art := preload("res://r02/gear/art.gd")
 const GearBoard := preload("res://r02/gear/board.gd")
 const VICTORY := preload("res://r02/receipt/victory.svg")
@@ -34,6 +36,10 @@ var _reveal: Tween
 
 
 func _ready() -> void:
+	_body.add_child(income)
+	_body.move_child(income, 1)
+	income.finds.pressed.connect(_request.bind(bag_requested))
+	income.returns.pressed.connect(_report.bind(""))
 	%Amounts.get_node("gold/Icon").texture = Art.material("gold")
 	%Amounts.get_node("metal/Icon").texture = Art.material("metal")
 	%Amounts.get_node("experience/Icon").texture = Art.material("xp")
@@ -50,20 +56,30 @@ func _ready() -> void:
 	_on_visibility()
 
 
-func present(view: Dictionary, goal := "", hero_id := "") -> void:
+func present(view: Dictionary, goal := "", hero_id := "", active := false) -> void:
 	if not is_node_ready():
 		await ready
+	income.present(view, active)
 	var won: bool = view.get("won", false)
+	%Emblem.visible = not active
+	_retry.text = "Карта" if active else "Ещё раз"
 	%Emblem.texture = VICTORY if won else DEFEAT
 	%Outcome.text = "Победа" if won else "Поражение"
 	%Outcome.modulate = Color("#ffdd9d") if won else Color("#ffad94")
-	%Stats.text = "Зал %d     ·     %s" % [view.room, view.seconds]
-	%Stats.tooltip_text = "%s\nШагов %s" % [%Stats.text, view.steps]
+	if active:
+		%Outcome.text = "Поход на паузе" if view.paused else "Поход продолжается"
+		%Outcome.modulate = Color("#ffdd9d")
+		%Stats.text = "%s   ·   зал %d   ·   ×%d" % [view.title, int(view.room), int(view.speed)]
+		%Stats.tooltip_text = %Stats.text
+	else:
+		%Stats.text = "Зал %d     ·     %s" % [view.room, view.seconds]
+		%Stats.tooltip_text = "%s\nШагов %s" % [%Stats.text, view.steps]
 	var message: String = view.get("message", "")
 	if view.has("difficulty"):
 		%Stats.text += "    ·    " + ("Укрепление" if int(view.difficulty) == 1 else "Базовая сложность")
-		%Stats.tooltip_text += "\nМаршрут №%d · таблица наград %d" % [int(view.route_id) + 1, int(view.grant_version)]
-	if view.get("goal_selected", false):
+		if view.has("grant_version"):
+			%Stats.tooltip_text += "\nМаршрут №%d · таблица наград %d" % [int(view.route_id) + 1, int(view.grant_version)]
+	if not active and view.get("goal_selected", false):
 		var outcome := "Цель получена и защищена от авторазбора." if view.goal_met else "Цель не выпала."
 		message = (outcome + "\n" + message).strip_edges()
 	_fill(%Message, message)
@@ -78,7 +94,7 @@ func present(view: Dictionary, goal := "", hero_id := "") -> void:
 	var owner: String = view.get("find_owner_id", "")
 	_other_owner = not owner.is_empty() and owner != hero_id
 	_fill(%Recovery, ("Авторазбор · металл +%s. %s" % [amount, view.get("auto_reason", "")]) if _auto else "")
-	_arrange_actions(won, view.get("has_find", true))
+	_arrange_actions(won, view.get("has_find", true), active)
 	_sent = false
 	if visible:
 		_on_visibility()
@@ -211,9 +227,9 @@ func _report(id: String) -> void:
 		report_requested.emit(id)
 
 
-func _arrange_actions(won: bool, has_find: bool) -> void:
-	_back.visible = won
-	_gear.visible = not won or %Item.visible
+func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
+	_back.visible = won or active
+	_gear.visible = not active and (not won or %Item.visible)
 	_gear.text = "К предмету" if won and has_find else "Снаряжение"
 	_primary = _gear if %Item.visible and has_find else _retry
 	if _other_owner and has_find:
@@ -224,13 +240,20 @@ func _arrange_actions(won: bool, has_find: bool) -> void:
 		_gear.text = "Отчёт"
 		%Bag.text = "Вернуть вещь"
 		_primary = _gear if _return_id.is_empty() else %Bag
-	var actions: Array[Button] = [%Develop]
+	var actions: Array[Button] = []
+	if income.visible and income.finds.visible:
+		actions.append(income.finds)
+	if income.visible and income.returns.visible:
+		actions.append(income.returns)
+	if active:
+		_primary = _back
+	actions.append(%Develop)
 	if _back.visible:
 		actions.append(_back)
 	actions.append(_retry)
 	if _gear.visible:
 		actions.append(_gear)
-	%Bag.visible = not _return_id.is_empty() if _auto else (%Item.visible and has_find and not _other_owner)
+	%Bag.visible = not _return_id.is_empty() if _auto else (%Item.visible and has_find and not _other_owner and income.recent.is_empty())
 	if %Bag.visible:
 		actions.append(%Bag)
 	for i in actions.size():

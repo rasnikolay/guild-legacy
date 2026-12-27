@@ -350,9 +350,9 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	_buttons.map.visible = active
 	_buttons.map.tooltip_text = "Отряд, маршруты, добыча и шансы"
 	var rows: Array = data.get("reports", [])
-	var caption := reports.update_rows(rows)
-	_buttons.receipt.text = caption if not rows.is_empty() else "Итог вылазки"
-	_buttons.receipt.visible = data.last or not rows.is_empty()
+	var caption := reports.update_rows(rows, data.get("runs", []))
+	_buttons.receipt.text = caption if reports.has_rows() else "Итог вылазки"
+	_buttons.receipt.visible = data.last or reports.has_rows()
 	_buttons.saves.size.x = 215 if _buttons.receipt.visible else 444
 	_buttons.gear.tooltip_text="Сравнить вещи и открыть кузницу" if data.forge else "Кузница откроется после первой победы"
 	set_busy(false)

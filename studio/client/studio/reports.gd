@@ -37,20 +37,41 @@ func _clear() -> void:
 		child.queue_free()
 
 
-func mark(id: String) -> void:
-	if not id.is_empty():
-		_read[id] = true
+static func _stamp(row: Dictionary) -> String:
+	var cycles := str(row.income.cycles) if row.get("income") is Dictionary else "0"
+	return "%s/%s/%s" % [cycles, "итог" if row.has("won") else "в пути", row.get("stop_reason", "")]
 
 
-func update_rows(rows: Array) -> String:
-	_rows = rows
+func mark(id: String, data: Dictionary = {}) -> void:
+	if id.is_empty():
+		return
+	var current: Array = data.get("reports", []) + data.get("runs", []) if not data.is_empty() else _rows
+	for row in current:
+		if row.id == id:
+			_read[id] = _stamp(row)
+			return
+
+
+func update_rows(rows: Array, runs: Array = []) -> String:
+	_rows = rows.duplicate()
+	for run in runs:
+		if not run.get("income") is Dictionary and str(run.get("stop_reason", "")).is_empty():
+			continue
+		if run.get("income") is Dictionary and run.income.cycles == "0" and str(run.get("stop_reason", "")).is_empty():
+			continue
+		if not _rows.any(func(row: Dictionary): return row.id == run.id):
+			_rows.append(run)
 	var unread := 0
-	for row in rows:
-		if not _read.has(row.id):
+	for row in _rows:
+		if _read.get(row.id) != _stamp(row):
 			unread += 1
 	if unread == 1:
 		return "Итоги · 1 новый"
-	return "Итоги · %d новых" % unread if unread > 0 else "Итоги · %d" % rows.size()
+	return "Итоги · %d новых" % unread if unread > 0 else "Итоги · %d" % _rows.size()
+
+
+func multiple() -> bool:
+	return _rows.size() > 1
 
 
 func has_rows() -> bool:
@@ -90,10 +111,16 @@ func open() -> void:
 		var strip := Strip.new()
 		b.add_child(strip)
 		strip.position = Vector2(6, 16)
-		strip.present(row.get("slots", []), [], int(row.get("scene_id", -1)), false, true)
-		var outcome := "Победа" if row.won else "Поражение"
-		var fresh := "" if _read.has(row.id) else "Новое · "
-		b.text = "%s%s №%s\n%s · %d шагов" % [fresh, outcome, row.id, row.title, int(row.steps)]
+		var finished: bool = row.has("won")
+		strip.present(row.get("slots", []), [], int(row.get("scene_id", -1)), row.get("paused", false), finished)
+		var outcome := "На паузе" if row.get("paused", false) else "В пути"
+		if finished:
+			outcome = "Победа" if row.won else "Поражение"
+		var fresh := "" if _read.get(row.id) == _stamp(row) else "Новое · "
+		var detail := "%s шагов" % row.get("steps", "0") if finished else "зал %d" % int(row.room)
+		if row.get("income") is Dictionary:
+			detail = "побед %s" % row.income.wins
+		b.text = "%s%s №%s\n%s · %s" % [fresh, outcome, row.id, row.title, detail]
 		b.tooltip_text = b.text
 		b.pressed.connect(_choose.bind(row.id))
 		if preferred == null or row.id == _focus:

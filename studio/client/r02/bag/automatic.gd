@@ -27,6 +27,7 @@ var _notice: Label
 var _pages: Label
 var _list := Control.new()
 var _history: Array = []
+var _recent: Array = []
 var _offer: Dictionary = {}
 var _record := ""
 var _page := 0
@@ -70,7 +71,8 @@ func _ready() -> void:
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
-func open(view: Dictionary) -> void:
+func open(view: Dictionary, recent: Array = []) -> void:
+	_recent = recent.duplicate()
 	_page = 0
 	_history_page = 0
 	_operation = ""
@@ -84,6 +86,8 @@ func present(view: Dictionary) -> void:
 	_pending = false
 	_balance.text = "Металл   %s" % view.metal
 	_history = view.history
+	if not _recent.is_empty():
+		_history = _history.filter(func(row: Dictionary): return row.id in _recent)
 	_offer = view.get("sort_offer", {})
 	if _operation.is_empty() or _operation == "sort_confirm":
 		_enabled.set_pressed_no_signal(view.rules.automatic)
@@ -119,7 +123,7 @@ func _render() -> void:
 	_back.text = "Отмена   Esc" if reviewing else "В сумку   Esc"
 	_hint.text = "Сначала проверьте правила на содержимом сумки. Существующие вещи останутся на месте. Для них доступен ручной разбор."
 	if not reviewing:
-		_heading.text = "Отчёт · возврат до следующей отправки"
+		_heading.text = ("Находки похода" if not _recent.is_empty() else "Отчёт") + " · возврат до следующей отправки"
 	elif _record.is_empty():
 		_heading.text = "Проба на сумке · к разбору %d · металл +%d" % [int(_offer.count), int(_offer.metal)]
 		_confirm.text = "Сохранить для новой добычи" if _enabled.button_pressed else "Сохранить и выключить авторазбор"
@@ -151,6 +155,8 @@ func _draw_page() -> void:
 	if rows.is_empty():
 		var empty: Label = bag._label(_list, Rect2(0, 0, 772, 80), 18, SOFT)
 		empty.text = "Автоматически разобранных вещей пока нет." if history else "В сумке пока нет вещей для пробы."
+		if history and not _recent.is_empty():
+			empty.text = "В отчёте нет доступных записей по последним находкам этого похода."
 		return
 	var start := _page * PAGE
 	for i in range(start, mini(start + PAGE, rows.size())):

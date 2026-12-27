@@ -22,6 +22,7 @@ var _search := LineEdit.new()
 var _slot := OptionButton.new()
 var _quality := OptionButton.new()
 var _fresh := OptionButton.new()
+var _recent: Array = []
 var _sort := OptionButton.new()
 var _filters := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
@@ -168,7 +169,7 @@ func _show_rules() -> void:
 		return
 	_remember()
 	_stage.hide()
-	_automatic.open(_sorting)
+	_automatic.open(_sorting, _recent if _fresh.selected == 3 else [])
 
 
 func _hide_rules() -> void:
@@ -212,7 +213,17 @@ func open_storage() -> void:
 	_chosen = _storage.chosen.duplicate()
 
 
+func open_recent(ids: Array) -> void:
+	begin(false, false)
+	_recent = ids.duplicate()
+	_fresh.add_item("Из похода")
+	_fresh.select(3)
+
+
 func begin(new_only: bool, picking: bool) -> void:
+	_recent = []
+	if _fresh.item_count > 3:
+		_fresh.remove_item(3)
 	_report = false
 	_return_id = ""
 	_automatic.hide()
@@ -312,6 +323,8 @@ func present(view: Dictionary) -> void:
 		_automatic.hide()
 		_stage.show()
 	_refresh()
+	if _fresh.selected == 3 and _filtered.is_empty() and _message.text.is_empty():
+		_message.text = "Среди последних находок нет подходящих вещей. Проверьте фильтры и отчёт авторазбора."
 	if _report:
 		_report = false
 		_show_rules()
@@ -366,15 +379,19 @@ func _rarity(row: Dictionary) -> int:
 
 
 func _matches(row: Dictionary) -> bool:
+	if _fresh.selected == 3 and row.id not in _recent:
+		return false
 	return (_slot.selected == 0 or int(row.slot) == _slot.selected - 1) \
 		and (_quality.selected == 0 or _quality.selected == _rarity(row)) \
-		and (_fresh.selected == 0 or bool(row["new"]) == (_fresh.selected == 1)) \
+		and (_fresh.selected in [0, 3] or bool(row["new"]) == (_fresh.selected == 1)) \
 		and row.name.to_lower().contains(_search.text.strip_edges().to_lower())
 
 
 func _before(a: Dictionary, b: Dictionary) -> bool:
 	match _sort.selected:
 		0:
+			if _fresh.selected == 3:
+				return _recent.find(a.id) > _recent.find(b.id)
 			if a["new"] != b["new"]:
 				return a["new"]
 		1:
