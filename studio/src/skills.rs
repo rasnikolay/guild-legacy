@@ -534,42 +534,20 @@ mod tests {
 
     #[test]
     fn поход_спутника_не_должен_закрывать_наборы_и_умения_свободного_основателя() {
-        use crate::{
-            campaign::{Checkpoint, company::Run},
-            roster::company::{Change, Locks},
-        };
-        let mut state = hero();
+        use crate::{campaign::Command, roster::company::Change};
+        let state = hero();
         let other = HeroId::new(2).unwrap();
-        let mut roster = state.roster().unwrap();
-        Change::Join(other)
+        let state = state
+            .apply(state.revision, Command::Company(Change::Join(other)))
+            .unwrap()
+            .unwrap();
+        let mut state = state
             .apply(
-                &mut roster,
-                &mut state.inventory,
-                &mut state.loadouts,
-                &Locks::default(),
+                state.revision,
+                Command::SendParty(0, [Some(other), None, None, None, None]),
             )
+            .unwrap()
             .unwrap();
-        state.trails.company.companions = roster.heroes()[1..].to_vec();
-        let (formation, item_ids) = Locks::default()
-            .prepare(
-                &roster,
-                &state.inventory,
-                [Some(other), None, None, None, None],
-            )
-            .unwrap();
-        state.trails.company.runs.insert(
-            3,
-            Run {
-                formation,
-                item_ids,
-            },
-        );
-        state.active = Some(Checkpoint {
-            attempt: 3,
-            encounter: 1,
-            completed_steps: 0,
-        });
-        state.trails.history = state.legacy_history().unwrap();
         let mut book = trained();
         let plan = Plan::new(&state, &book, FOUNDER, Action::Secondary(Secondary::Sweep)).unwrap();
         plan.confirm(&mut state, &mut book).unwrap();
