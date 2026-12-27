@@ -46,18 +46,24 @@ pub(crate) fn set_skills(set: &Loadout) -> String {
         names.push(match value {
             Secondary::Sweep => "Размах",
             Secondary::BraceHit => "Защитный удар",
+            Secondary::Cover => "Прикрытие",
+            Secondary::Sunder => "Пробой",
         });
     }
     if let Some(value) = set.selection.passive {
         names.push(match value {
             Passive::Momentum => "Напор",
             Passive::Vigor => "Стойкость",
+            Passive::FormationGuard => "Защита строя",
+            Passive::Focus => "Сосредоточение",
         });
     }
     if let Some(value) = set.selection.branch {
         names.push(match value {
             Branch::Assault => "Натиск",
             Branch::Defense => "Оборона",
+            Branch::Warden => "Страж",
+            Branch::Breaker => "Пробойник",
         });
     }
     if set.slots == [None; 4] {

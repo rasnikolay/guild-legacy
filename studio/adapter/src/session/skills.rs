@@ -11,19 +11,31 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
-const ACTIONS: [(&str, &str, Action); 8] = [
+const ACTIONS: [(&str, &str, Action); 16] = [
     ("training", "Тренировка", Action::Training),
     ("guild_drill", "Учения гильдии", Action::GuildDrill),
+    ("watch", "Школа Стража", Action::Watch),
+    ("breach", "Школа Пробойника", Action::Breach),
     ("sweep", "Размах", Action::Secondary(Secondary::Sweep)),
     (
         "brace_hit",
         "Защитный удар",
         Action::Secondary(Secondary::BraceHit),
     ),
+    ("cover", "Прикрытие", Action::Secondary(Secondary::Cover)),
+    ("sunder", "Пробой", Action::Secondary(Secondary::Sunder)),
     ("momentum", "Напор", Action::Passive(Passive::Momentum)),
     ("vigor", "Стойкость", Action::Passive(Passive::Vigor)),
+    (
+        "formation_guard",
+        "Защита строя",
+        Action::Passive(Passive::FormationGuard),
+    ),
+    ("focus", "Сосредоточение", Action::Passive(Passive::Focus)),
     ("assault", "Натиск", Action::Branch(Branch::Assault)),
     ("defense", "Оборона", Action::Branch(Branch::Defense)),
+    ("warden", "Страж", Action::Branch(Branch::Warden)),
+    ("breaker", "Пробойник", Action::Branch(Branch::Breaker)),
 ];
 
 fn details(
@@ -35,6 +47,9 @@ fn details(
     let progress = state.roster()?.hero(hero).map_err(|_| STALE)?.progress;
     let stats = stats(state.inventory.equipped(hero).ok_or(STALE)?, &progress);
     let mastery = state.skills.record(hero).mastery;
+    let [cover, sunder] = state.skills.schools.uses(hero);
+    let watch = "Нужна школа Стража. Смена бесплатна.";
+    let breach = "Нужна школа Пробойника. Смена бесплатна.";
     let (group, second) = after.sweep_damage(&stats);
     let block = if after.branch == Some(Branch::Defense) {
         "два следующих удара"
@@ -42,22 +57,39 @@ fn details(
         "следующий удар"
     };
     let training = "Нужна тренировка. Смена бесплатна.";
-    let branch = |name: &str, index: usize| {
+    let branch = |name: &str, count: u64| {
         format!(
             "Учения гильдии, уровень {}/5, владение «{name}» {}/12.",
             progress.level(),
-            mastery[index]
+            count
         )
     };
     Ok(match action {
         Action::Training => ("Первая полная победа. Один раз для гильдии.".into(),"Откроет два приёма на выбор и два пассивных умения. Первая заточка стоит 3 золота и 2 металла.".into()),
         Action::GuildDrill => ("Сначала тренировка. Один раз для гильдии.".into(),"Откроет выбор ветви при достаточном уровне и владении.".into()),
+        Action::Watch => ("После тренировки. Один раз для гильдии.".into(),
+            "Откроет «Прикрытие» и «Защиту строя». Для ветви Стража потребуются учения и личное владение.".into()),
+        Action::Breach => ("После тренировки. Один раз для гильдии.".into(),
+            "Откроет «Пробой» и «Сосредоточение». Для ветви Пробойника потребуются учения и личное владение.".into()),
+        Action::Secondary(Secondary::Cover) => {
+            let whom=if after.branch==Some(Branch::Warden) {"до двух живых участников строя"} else {"переднего живого союзника или себя"};
+            (watch.into(),format!("Против пары без щитов — {group} по основной цели. Прикрывает {whom} до конца зала. Два попадания слабее на 2, прикрытия не складываются."))
+        }
+        Action::Secondary(Secondary::Sunder) => {
+            let (shield,hp)=after.sunder_preview(stats.basic(1,true),12);
+            let plain=after.single_damage(stats.basic(1,false));
+            (breach.into(),format!("Против одной цели со щитом 12 снимет {shield} щита и {hp} здоровья. Без щита — {plain} здоровья."))
+        }
+        Action::Passive(Passive::FormationGuard) => (watch.into(),"Если по герою одновременно бьют двое или больше, каждый удар после блоков слабее ещё на 1, до нуля. Заменяет прежнее пассивное умение.".into()),
+        Action::Passive(Passive::Focus) => (breach.into(),format!("Обычный урон против единственной цели +2. Без щита получится {}. Заменяет прежнее пассивное умение.",after.single_damage(stats.basic(1,false)))),
+        Action::Branch(Branch::Warden) => (format!("Школа Стража. {}",branch("Прикрытие",cover)), "Прикрытие защитит ещё одного живого участника строя. Заменяет прежнюю ветвь.".into()),
+        Action::Branch(Branch::Breaker) => (format!("Школа Пробойника. {}",branch("Пробой",sunder)), "Пробой снимет до 10 щита вместо 6. Остаток усиления не переходит в урон по здоровью. Заменяет прежнюю ветвь.".into()),
         Action::Secondary(Secondary::Sweep) => (training.into(),format!("Против пары без щитов — {group} и {second} урона. Займёт вторую активную ячейку.")),
-        Action::Secondary(Secondary::BraceHit) => (training.into(),format!("Против одной цели со щитом — {} урона. Ослабляет {block} на 2, до нуля. Займёт вторую активную ячейку.",stats.basic(1,true))),
+        Action::Secondary(Secondary::BraceHit) => (training.into(),format!("Против одной цели со щитом — {} урона. Ослабляет {block} на 2, до нуля. Займёт вторую активную ячейку.",after.single_damage(stats.basic(1,true)))),
         Action::Passive(Passive::Momentum) => (training.into(),format!("Против группы +1 к обычному урону до деления, без щитов получится {group}. Заменяет прежнее пассивное умение.")),
         Action::Passive(Passive::Vigor) => (training.into(),"Начальное здоровье +5. Заменяет прежнее пассивное умение.".into()),
-        Action::Branch(Branch::Assault) => (branch("Размах",2),format!("Размах нанесёт второй цели без щита {group} вместо {}. Заменяет оборону.",group/2)),
-        Action::Branch(Branch::Defense) => (branch("Защитный удар",3),"Защитный удар прикроет от двух следующих ударов вместо одного. Заменяет натиск.".into()),
+        Action::Branch(Branch::Assault) => (branch("Размах",mastery[2]),format!("Размах нанесёт второй цели без щита {group} вместо {}. Заменяет прежнюю ветвь.",group/2)),
+        Action::Branch(Branch::Defense) => (branch("Защитный удар",mastery[3]),"Защитный удар прикроет от двух следующих ударов вместо одного. Заменяет прежнюю ветвь.".into()),
     })
 }
 
@@ -89,7 +121,7 @@ impl Session {
                 Action::Secondary(_) => "secondary",
                 Action::Passive(_) => "passive",
                 Action::Branch(_) => "branch",
-                Action::Training | Action::GuildDrill => "guild",
+                Action::Training | Action::GuildDrill | Action::Watch | Action::Breach => "guild",
             };
             let cost = plan.cost();
             let missing = plan.missing();
@@ -106,11 +138,17 @@ impl Session {
                     .filter(|v| CURRENT.latest(v.route, v.difficulty).is_some()),
             );
             let source = match action {
-                Action::Training | Action::GuildDrill => {
+                Action::Training | Action::GuildDrill | Action::Watch | Action::Breach => {
                     "Победа в вылазке. Металл +1 за разбор подходящей вещи."
                 }
                 Action::Branch(_) => {
                     "Выберите соответствующий приём и завершайте встречи с полезными применениями."
+                }
+                Action::Secondary(Secondary::Cover) | Action::Passive(Passive::FormationGuard) => {
+                    "Развитие → Школа Стража"
+                }
+                Action::Secondary(Secondary::Sunder) | Action::Passive(Passive::Focus) => {
+                    "Развитие → Школа Пробойника"
                 }
                 _ => "Развитие → Тренировка",
             };
@@ -198,5 +236,44 @@ impl Session {
         } else {
             "Выбор сохранён. Его можно записать в набор снаряжения."
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guild_systems::{campaign::FOUNDER, loadouts::Preset};
+    use std::num::NonZeroU128;
+
+    #[test]
+    fn снимок_должен_сохранить_обе_школы_и_отдельный_текущий_выбор() {
+        let mut s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s.skills.training = true;
+        s.skills.schools.nodes = [true, true];
+        let pair = &mut s.loadouts[0];
+        let first = pair.get(Preset::First).clone();
+        for (preset, id, name) in [(Preset::First, 3, "А"), (Preset::Second, 4, "Б")] {
+            let mut set = first.clone();
+            set.name = name.into();
+            set.selection = Selection::from_ids([id, id, 0]).unwrap();
+            pair.save(preset, set, &s.inventory).unwrap();
+        }
+        pair.set_selection(Selection::from_ids([3, 4, 0]).unwrap());
+        let bytes = crate::wire::encode(&s).unwrap();
+        assert_eq!(crate::wire::decode(&bytes).unwrap(), s);
+    }
+
+    #[test]
+    fn подсказка_ветви_должна_брать_личное_владение_её_приёмом() {
+        let mut s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [9, 4]);
+        let (condition, _) = details(
+            &s,
+            FOUNDER,
+            Action::Branch(Branch::Breaker),
+            Selection::from_ids([4; 3]).unwrap(),
+        )
+        .unwrap();
+        assert!(condition.contains("4/12"));
     }
 }

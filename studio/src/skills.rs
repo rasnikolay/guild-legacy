@@ -5,18 +5,24 @@
 pub enum Secondary {
     Sweep,
     BraceHit,
+    Cover,
+    Sunder,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Passive {
     Momentum,
     Vigor,
+    FormationGuard,
+    Focus,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Branch {
     Assault,
     Defense,
+    Warden,
+    Breaker,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -93,9 +99,33 @@ impl Selection {
                 .ok_or(STALE)
         }
         Ok(Self {
-            secondary: read(active, &[Secondary::Sweep, Secondary::BraceHit])?,
-            passive: read(passive, &[Passive::Momentum, Passive::Vigor])?,
-            branch: read(branch, &[Branch::Assault, Branch::Defense])?,
+            secondary: read(
+                active,
+                &[
+                    Secondary::Sweep,
+                    Secondary::BraceHit,
+                    Secondary::Cover,
+                    Secondary::Sunder,
+                ],
+            )?,
+            passive: read(
+                passive,
+                &[
+                    Passive::Momentum,
+                    Passive::Vigor,
+                    Passive::FormationGuard,
+                    Passive::Focus,
+                ],
+            )?,
+            branch: read(
+                branch,
+                &[
+                    Branch::Assault,
+                    Branch::Defense,
+                    Branch::Warden,
+                    Branch::Breaker,
+                ],
+            )?,
         })
     }
 
@@ -105,6 +135,28 @@ impl Selection {
         } else {
             0
         }
+    }
+
+    /// Предпросмотр одной цели без ограничения остатком здоровья.
+    /// Дополнительный урон по щиту не переходит в здоровье.
+    pub fn single_damage(self, ordinary: u32) -> u32 {
+        ordinary.saturating_add(if self.passive == Some(Passive::Focus) {
+            2
+        } else {
+            0
+        })
+    }
+
+    pub fn sunder_preview(self, ordinary: u32, shield: u32) -> (u32, u32) {
+        let cap = if self.branch == Some(Branch::Breaker) {
+            10
+        } else {
+            6
+        };
+        let damage = self.single_damage(ordinary);
+        let bonus = shield.min(cap);
+        let absorbed = damage.min(shield - bonus);
+        (bonus + absorbed, damage - absorbed)
     }
 
     /// Условная пара без щитов. Бонус к основной атаке учтён до деления.
@@ -166,9 +218,10 @@ impl Book {
                 .ok_or("Достигнут предел владения.")?;
         }
         let mut totals = self.schools.uses(hero);
+        let actions = [Secondary::Cover, Secondary::Sunder];
         for (index, count) in school_uses.into_iter().enumerate() {
             if count != 0
-                && (!self.schools.nodes[index] || usize::from(selection.ids()[0]) != index + 3)
+                && (!self.schools.nodes[index] || selection.secondary != Some(actions[index]))
             {
                 return Err(STALE);
             }
@@ -188,6 +241,21 @@ impl Book {
         if selection != Selection::default() && !self.training {
             return Err("Сначала откройте тренировку.");
         }
+        let [watch, breach] = self.schools.nodes;
+        if !watch
+            && (selection.secondary == Some(Secondary::Cover)
+                || selection.passive == Some(Passive::FormationGuard)
+                || selection.branch == Some(Branch::Warden))
+        {
+            return Err("Сначала откройте школу Стража.");
+        }
+        if !breach
+            && (selection.secondary == Some(Secondary::Sunder)
+                || selection.passive == Some(Passive::Focus)
+                || selection.branch == Some(Branch::Breaker))
+        {
+            return Err("Сначала откройте школу Пробойника.");
+        }
         if let Some(branch) = selection.branch {
             if !self.guild_drill {
                 return Err("Сначала откройте учения гильдии.");
@@ -195,11 +263,13 @@ impl Book {
             if level < LEVEL {
                 return Err("Нужен 5-й уровень героя.");
             }
-            let index = match branch {
-                Branch::Assault => 2,
-                Branch::Defense => 3,
+            let mastery = match branch {
+                Branch::Assault => self.record(hero).mastery[2],
+                Branch::Defense => self.record(hero).mastery[3],
+                Branch::Warden => self.schools.uses(hero)[0],
+                Branch::Breaker => self.schools.uses(hero)[1],
             };
-            if self.record(hero).mastery[index] < REQUIRED {
+            if mastery < REQUIRED {
                 return Err("Нужно 12 очков владения соответствующим приёмом.");
             }
         }
@@ -285,6 +355,8 @@ impl Book {
 pub enum Action {
     Training,
     GuildDrill,
+    Watch,
+    Breach,
     Secondary(Secondary),
     Passive(Passive),
     Branch(Branch),
@@ -301,6 +373,8 @@ pub struct Plan {
     balance: Amount,
     level: u64,
     record: Record,
+    nodes: [bool; 2],
+    school_uses: [u64; 2],
     training: bool,
     guild_drill: bool,
     cost: Amount,
@@ -332,6 +406,14 @@ impl Plan {
             Action::GuildDrill => {
                 cost = Amount { gold: 60, metal: 6 };
                 book.guild_drill
+            }
+            Action::Watch => {
+                cost = Amount { gold: 18, metal: 3 };
+                book.schools.nodes[0]
+            }
+            Action::Breach => {
+                cost = Amount { gold: 24, metal: 2 };
+                book.schools.nodes[1]
             }
             Action::Secondary(value) => {
                 after.secondary = Some(value);
@@ -367,7 +449,9 @@ impl Plan {
             Some(reason)
         } else if action == Action::Training && state.treasury.wins() == 0 {
             Some("Нужна первая полная победа.")
-        } else if action == Action::GuildDrill && !book.training {
+        } else if matches!(action, Action::GuildDrill | Action::Watch | Action::Breach)
+            && !book.training
+        {
             Some("Сначала откройте тренировку.")
         } else if missing != Amount::default() {
             Some("Недостаточно ресурсов.")
@@ -384,6 +468,8 @@ impl Plan {
             balance,
             level,
             record: book.record(hero),
+            nodes: book.schools.nodes,
+            school_uses: book.schools.uses(hero),
             training: book.training,
             guild_drill: book.guild_drill,
             cost,
@@ -429,6 +515,8 @@ impl Plan {
         match self.action {
             Action::Training => book.training = true,
             Action::GuildDrill => book.guild_drill = true,
+            Action::Watch => book.schools.nodes[0] = true,
+            Action::Breach => book.schools.nodes[1] = true,
             _ => sets.set_selection(self.after),
         }
         state.treasury = treasury;
