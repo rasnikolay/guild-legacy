@@ -52,7 +52,8 @@ func present(view: Dictionary) -> void:
 	%Stats.tooltip_text = "%s\nШагов %s" % [%Stats.text, view.steps]
 	_fill(%Message, view.get("message", ""))
 	_fill_rewards(view if won else {})
-	_scroll.visible = %Amounts.visible or %Item.visible or %Message.visible
+	_show_battle(view.get("battle"))
+	_scroll.visible = %Amounts.visible or %Item.visible or %Message.visible or %Battle.visible
 	_scroll.scroll_vertical = 0
 	_arrange_actions(won, view.get("has_find", true))
 	_sent = false
@@ -60,6 +61,30 @@ func present(view: Dictionary) -> void:
 		_on_visibility()
 	else:
 		show()
+
+
+func _show_battle(report: Variant) -> void:
+	%Battle.visible = report is Dictionary
+	if not %Battle.visible:
+		return
+	_fill(%Battle.get_node("Heading"), "Зал %d · %s" % [int(report.room), report.reason])
+	var lines := PackedStringArray([
+		"Здоровье в конце  %d     Получено урона  %d     Прервано атак  %d" % [
+			int(report.hero_hp), int(report.damage_taken), int(report.interrupted)],
+		"Заблокировано  %d    ·    из них защитным ударом  %d" % [
+			int(report.blocked), int(report.brace_blocked)],
+		"",
+	])
+	var skills := {"basic":"Обычный удар", "power_strike":"Мощный удар",
+		"sweep":"Размах", "brace_hit":"Защитный удар"}
+	for key in skills:
+		var uses := int(report.useful.get(key, 0))
+		var gain := int(report.mastery.get(key, 0))
+		if uses > 0 or gain > 0:
+			lines.append("%s    ·    полезных применений  %d    ·    мастерство +%d" % [skills[key], uses, gain])
+	_fill(%Battle.get_node("Summary"), "\n".join(lines))
+	_fill(%Battle.get_node("Advice"), report.advice)
+	%Stats.text += "    ·    Разбор боя ниже ↓"
 
 
 func _fill(label: Label, value: String) -> void:
@@ -111,8 +136,8 @@ func _fit_body() -> void:
 
 func _arrange_actions(won: bool, has_find: bool) -> void:
 	_back.visible = won
-	_gear.visible = not won or (%Item.visible and has_find)
-	_gear.text = "К предмету" if won else "Снаряжение"
+	_gear.visible = not won or %Item.visible
+	_gear.text = "К предмету" if won and has_find else "Снаряжение"
 	_primary = _gear if %Item.visible and has_find else _retry
 	var actions: Array[Button] = []
 	if _back.visible:

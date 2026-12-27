@@ -121,6 +121,10 @@ func _process(delta: float) -> void:
 	else:
 		_quit_after_save = false
 		last_error=answer.get("error","Не удалось выполнить действие.")
+	if op == "home" and not ok and page == "fight":
+		# Не отправлять home повторно из обработчика ошибки боя.
+		_blocked(last_error)
+		return
 	if op == "set_run_tempo":
 		if not ok:
 			_leaving = ""
@@ -350,7 +354,14 @@ func _quit() -> void:
 		$Fight.finish_if_settling()
 		if page == "blocked":
 			return
-	if pending in ["set_tempo", "set_run_tempo", "finish", "begin", "depart"]:
+		if pending.is_empty():
+			# Расчёт остановлен, но мост остаётся жив до подтверждения шага.
+			_quit_after_save = true
+			_leaving = ""
+			$Fight.stop()
+			_send({"op":"home"})
+			return
+	if pending in ["set_tempo", "set_run_tempo", "finish", "begin", "depart", "home"]:
 		_quit_after_save = true
 		return
 	_closing=true

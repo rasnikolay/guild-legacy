@@ -20,6 +20,7 @@ var _dialog: FileDialog
 var _progress
 var _fight
 var _number: String
+var _battle_point: Array = []
 
 
 func _initialize() -> void:
@@ -96,10 +97,10 @@ func _run() -> void:
 	_dialog.current_dir = _folder
 	if not await _page("init", "home"): return
 	if not reopen and not await _play(): return
-	# Сравниваем выход play со входом reopen до двух новых записей темпа.
+	# Дом сверяем до нового выбора, встречу — на паузе до первого нового шага.
 	var entry: Dictionary = _game.snapshot.duplicate(true)
 	if not await _final_state(reopen): return
-	var digest := JSON.stringify([original, _number, entry if reopen else _game.snapshot]).sha256_text()
+	var digest := JSON.stringify([original, _number, entry if reopen else _game.snapshot, _battle_point]).sha256_text()
 	_game.queue_free()
 	await process_frame
 	await process_frame
@@ -394,7 +395,29 @@ func _final_state(reopen: bool) -> bool:
 	if not _options(HEALTH): return false
 	if reopen and not await _picture("reopen"): return false
 	if not await _go(_progress._back, "home", "home"): return false
+	if reopen:
+		return await _resume_hit()
 	if not await _first_hit(2, 35, 5): return false
-	# Внутри этого же зала записаны пауза и возобновление на ×4.
-	if not await _escape(2): return false
-	return _same_point(point, 2)
+	_capture_hit()
+	# Две смены темпа и запись продвинувшегося зала при выходе.
+	if not await _escape(3): return false
+	return _same_point(point, 3)
+
+
+func _capture_hit() -> void:
+	var view: Dictionary = _fight._view
+	_battle_point = [view.tick, view.hero_hp, view.hero_max, view.targets, view.windups].duplicate(true)
+
+
+func _resume_hit() -> bool:
+	if not await _choose(HEALTH, ATTACK): return false
+	if not _press(_home._buttons.begin): return false
+	_tap(KEY_SPACE)
+	if not await _page("begin", "fight"): return false
+	_capture_hit()
+	if not _check(_fight._speed == 0 and _fight._resume == 4 and _fight._view.tick > 0
+			and _fight._view.hero_max == 35, "Продолжение должно сохранить шаг, темп и прежний бонус"): return false
+	_tap(KEY_4)
+	if not await _advance(3): return false
+	return _check(int(_fight._view.hero_max) == 30 and _game.snapshot.attack == "6",
+			"Следующий зал должен использовать новый бонус")
