@@ -45,17 +45,17 @@ impl Mode {
             if !book.guild_drill || !book.studies[2] {
                 return Err("Нужно совместное исследование.");
             }
-            if level < 7 {
+            if level < super::milestones::Milestone::Rally.level() {
                 return Err("Нужен 7-й уровень героя.");
             }
-            if book.schools.uses(hero)[index] < 24 {
+            if book.schools.uses(hero)[index] < super::milestones::Milestone::Rally.uses() {
                 return Err("Нужно 24 личных зачёта выбранного приёма.");
             }
         }
         Ok(())
     }
 
-    fn requirements(self) -> (Secondary, [Slot; 2], &'static str) {
+    pub(super) fn requirements(self) -> (Secondary, [Slot; 2], &'static str) {
         if self.school() == 0 {
             (
                 Secondary::Cover,

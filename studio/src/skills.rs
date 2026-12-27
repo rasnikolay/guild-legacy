@@ -41,6 +41,8 @@ use crate::{
     treasury::Amount,
 };
 use std::collections::BTreeMap;
+#[path = "skills/milestones.rs"]
+pub mod milestones;
 #[path = "skills/options.rs"]
 mod options;
 #[path = "skills/pairs.rs"]
