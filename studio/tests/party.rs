@@ -73,6 +73,8 @@ fn split() -> (State, Formation, Assignments) {
         last: None,
         journal: None,
         trails: Default::default(),
+        sort_rules: Default::default(),
+        sort_history: Default::default(),
     };
     (state, active, groups)
 }

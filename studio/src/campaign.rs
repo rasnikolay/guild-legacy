@@ -46,6 +46,8 @@ pub struct State {
     pub treasury: Treasury,
     pub progress: PersonalProgress,
     pub inventory: Inventory,
+    pub sort_rules: crate::sorting::Rules,
+    pub sort_history: crate::sorting::History,
     pub loadouts: Vec<Loadouts>,
     pub active: Option<Checkpoint>,
     pub last: Option<Outcome>,
@@ -62,6 +64,7 @@ pub enum Command {
     Forge(Box<Preview>),
     Salvage(Box<crate::salvage::Review>),
     Loadout(Box<loadouts::Plan>),
+    Sorting(Box<crate::sorting::automatic::Change>),
     SetDefaults(Defaults),
     SetPlayback(Playback),
     Begin,
@@ -123,6 +126,8 @@ impl State {
             revision: 1,
             treasury: Treasury::default(),
             progress: PersonalProgress::default(),
+            sort_rules: Default::default(),
+            sort_history: Default::default(),
             loadouts: vec![
                 Loadouts::migrate(FOUNDER, &inventory)
                     .map_err(|_| Error::Invalid("Нет снаряжения основателя."))?,
@@ -325,6 +330,11 @@ impl State {
                 }
             }
             Command::Salvage(review) => review.apply(&mut next).map_err(Error::Forge)?,
+            Command::Sorting(change) => {
+                if !change.apply(&mut next).map_err(Error::Invalid)? {
+                    return Ok(None);
+                }
+            }
             Command::Loadout(plan) => {
                 if !plan.apply(&mut next).map_err(Error::Invalid)? {
                     return Ok(None);
@@ -350,6 +360,7 @@ impl State {
                     .map_or(0, |x| x.attempt)
                     .checked_add(1)
                     .ok_or(Error::Overflow)?;
+                next.sort_history = crate::sorting::History::new(attempt);
                 next.active = Some(Checkpoint {
                     attempt,
                     encounter: 1,
@@ -478,6 +489,7 @@ impl State {
             return Ok(());
         }
         let key = self.trails.history.started.ok_or(Error::StaleResult)?;
+        let after = self.inventory.last_item_id();
         let reward = if won {
             let (treasury, progress, spec) = self.preview_victory(catalogue)?;
             let issued = self.inventory.issue(spec).map_err(Error::Inventory)?;
@@ -506,6 +518,9 @@ impl State {
             salvaged: false,
         });
         self.active = None;
+        if won && self.sort_rules.automatic {
+            self.sort_arrivals(after).map_err(Error::Invalid)?;
+        }
         Ok(())
     }
 }

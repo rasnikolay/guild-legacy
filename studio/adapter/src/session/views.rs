@@ -34,6 +34,12 @@ pub(super) fn home(s: &State) -> Value {
     })
 }
 
+pub(super) fn run(s: &State) -> Option<Value> {
+    let point = s.active?;
+    let run = s.playback()?;
+    Some(json!({"id":point.attempt.to_string(),"speed":run.speed as u8,"paused":run.paused}))
+}
+
 pub(super) fn last_item(s: &State) -> Option<ItemId> {
     s.last
         .filter(|end| !end.salvaged)?
@@ -46,7 +52,7 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     // Число шагов хранится точно, на экран выводим секунды с десятыми.
     let deci = (u128::from(end.steps) + 3) / 6;
     let mut result = json!({
-        "won":end.reward.is_some(),"room":end.encounter,"steps":end.steps.to_string(),
+        "won":end.reward.is_some(),"has_find":last_item(s).is_some(),"room":end.encounter,"steps":end.steps.to_string(),
         "seconds":format!("{},{} с",deci/10,deci%10),
         "title":"","quality":"","description":"","experience":"","gold":"","metal":"",
         "fame":"","message":"Выберите другое снаряжение и повторите вылазку."

@@ -107,6 +107,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Value {
         };
         routes.push(json!({
             "id":id,"title":title,"unlocked":unlocked,"active":active,"key":key,
+            "run":if active { super::views::run(s) } else { None },
             "cleared":wins[i] > 0,"start_speed":s.trails.defaults.watched(wins[i] > 0).speed as u8,
             "wins":wins[i].to_string(),"best":best,"detail":if unlocked {HINT[i]} else {LOCKED[i]},
             "goal":goal,"reward":reward,"danger":if unlocked { DANGER[i] } else { "" },
@@ -116,4 +117,36 @@ pub(super) fn view(s: &State, prefix: &str) -> Value {
     json!({"routes":routes,"selected":opened,"message":"",
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8,
             "key":format!("{prefix}:tempo")}})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guild_systems::{
+        campaign::Command,
+        tempo::{Playback, Speed},
+    };
+    use std::num::NonZeroU128;
+
+    #[test]
+    fn карта_должна_показывать_темп_только_активного_похода() {
+        let s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+        let s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+        let s = s
+            .apply(
+                s.revision,
+                Command::SetPlayback(Playback {
+                    speed: Speed::Quad,
+                    paused: true,
+                }),
+            )
+            .unwrap()
+            .unwrap();
+        let map = view(&s, "key");
+        assert_eq!(
+            map["routes"][0]["run"],
+            json!({"id":"1","speed":4,"paused":true})
+        );
+        assert!(map["routes"][1]["run"].is_null());
+    }
 }

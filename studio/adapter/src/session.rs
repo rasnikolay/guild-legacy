@@ -15,6 +15,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) mod atlas;
+mod automatic;
 mod bag;
 mod outfits;
 mod profiles;
@@ -51,6 +52,18 @@ enum Request {
     },
     CancelCopy,
     Bag,
+    SortPreview {
+        automatic: bool,
+        gray: u8,
+        green: u8,
+        blue: u8,
+    },
+    SortReturn {
+        id: String,
+    },
+    SortConfirm {
+        key: String,
+    },
     SalvagePreview {
         ids: Vec<String>,
     },
@@ -134,6 +147,7 @@ pub struct Session {
     offers: Vec<(String, Preview)>,
     bag_offer: Option<(String, guild_systems::salvage::Review)>,
     outfit_offer: Option<(String, guild_systems::loadouts::Plan)>,
+    sort_offer: Option<(String, guild_systems::sorting::automatic::Change)>,
     forge_from_bag: bool,
     arena: Option<Arena>,
 }
@@ -153,6 +167,7 @@ impl Session {
             prefix: String::new(),
             offers: Vec::new(),
             bag_offer: None,
+            sort_offer: None,
             outfit_offer: None,
             forge_from_bag: false,
             arena: None,
@@ -214,6 +229,14 @@ impl Session {
             }
             Saves if self.page == Page::Home => self.catalogue(""),
             Bag => self.bag(),
+            SortPreview {
+                automatic,
+                gray,
+                green,
+                blue,
+            } => self.sort_preview(automatic, gray, green, blue),
+            SortReturn { id } => self.sort_return(id),
+            SortConfirm { key } => self.sort_confirm(key),
             SalvagePreview { ids } => self.salvage_preview(ids),
             Confirm { key } if self.page == Page::Bag => self.confirm_salvage(key),
             LoadoutPreview { key, name } if self.page == Page::Gear => {
@@ -391,6 +414,7 @@ impl Session {
             page == Page::Forge && (self.page == Page::Bag || self.forge_from_bag);
         self.page = page;
         self.bag_offer = None;
+        self.sort_offer = None;
         self.outfit_offer = None;
         self.profiles.clear();
         self.gear_focus = None;
@@ -515,9 +539,7 @@ impl Session {
     }
 
     fn run_view(&self) -> Result<Value, String> {
-        let point = self.state.active.ok_or(STALE)?;
-        let run = self.state.playback().ok_or(STALE)?;
-        Ok(json!({"id":point.attempt.to_string(),"speed":run.speed as u8,"paused":run.paused}))
+        views::run(&self.state).ok_or_else(|| STALE.into())
     }
 
     fn start_room(&mut self) -> Result<Value, String> {

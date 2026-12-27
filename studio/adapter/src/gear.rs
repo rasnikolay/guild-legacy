@@ -178,6 +178,8 @@ mod tests {
             last: None,
             journal: None,
             trails: Default::default(),
+            sort_rules: Default::default(),
+            sort_history: Default::default(),
         }
     }
 

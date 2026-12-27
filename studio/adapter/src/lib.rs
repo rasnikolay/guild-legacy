@@ -20,7 +20,6 @@ pub mod names;
 #[cfg(any(test, feature = "prototypes"))]
 pub mod path_choices;
 pub mod progress;
-#[cfg(any(test, feature = "prototypes"))]
 pub mod review;
 #[cfg(any(test, feature = "prototypes"))]
 pub mod route_memory;

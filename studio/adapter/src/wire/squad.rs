@@ -19,7 +19,7 @@ const NO_SPACE: &str = "В копии нет места для записи ит
 
 mod continuation;
 use super::{SavedRun, SavedTempo, SavedTrails, Trails, present_run};
-use super::{grants, outfits};
+use super::{grants, outfits, sorting};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Campaign {
@@ -31,6 +31,8 @@ pub struct Campaign {
     journal: Option<Observations>,
     trails: Trails,
     loadouts: Vec<guild_systems::loadouts::Loadouts>,
+    sort_rules: guild_systems::sorting::Rules,
+    sort_history: guild_systems::sorting::History,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -73,6 +75,12 @@ struct Contents {
         deserialize_with = "grants::present"
     )]
     grants: Option<grants::SavedHistory>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "sorting::present"
+    )]
+    sorting: Option<sorting::SavedSort>,
 }
 
 impl Contents {
@@ -97,6 +105,8 @@ impl Campaign {
             journal: source.journal.clone(),
             trails: source.trails.clone(),
             loadouts: source.loadouts.clone(),
+            sort_rules: source.sort_rules,
+            sort_history: source.sort_history.clone(),
         })
     }
 
@@ -153,6 +163,8 @@ impl Campaign {
             journal: self.journal.clone(),
             trails: self.trails.clone(),
             loadouts: self.loadouts.clone(),
+            sort_rules: self.sort_rules,
+            sort_history: self.sort_history.clone(),
         };
         copy.validate()?;
         Ok(copy)
@@ -191,6 +203,7 @@ impl Campaign {
             run_tempo: self.trails.playback.map(SavedRun::from),
             loadouts: outfits::capture(&self.loadouts),
             grants: Some(grants::SavedHistory::capture(&self.trails.history)),
+            sorting: sorting::capture(self.sort_rules, &self.sort_history)?,
         };
         let envelope = Envelope {
             kind: KIND.into(),
@@ -246,10 +259,13 @@ impl Campaign {
             run_tempo,
             loadouts,
             grants,
+            sorting,
         } = envelope.body;
         let party = crew.restore(generation)?;
         let mut restored = Self {
             loadouts: outfits::restore(loadouts, &party.snapshot().inventory)?,
+            sort_rules: Default::default(),
+            sort_history: Default::default(),
             party,
             story,
             guild,
@@ -267,6 +283,13 @@ impl Campaign {
             journal: journal.map(Journal::restore).transpose()?,
             trails: trails.with_tempo(tempo, run_tempo)?,
         };
+        let snapshot = restored.party.snapshot();
+        (restored.sort_rules, restored.sort_history) = sorting::restore(
+            sorting,
+            &snapshot.inventory,
+            restored.last,
+            snapshot.continuation.map(|point| point.attempt),
+        )?;
         restored.trails.history = match grants {
             Some(data) => data.restore()?,
             None => guild_systems::grants::History::legacy(

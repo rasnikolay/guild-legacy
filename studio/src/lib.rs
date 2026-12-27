@@ -22,6 +22,7 @@ pub mod repeat;
 pub mod roster;
 pub mod salvage;
 pub mod settlement;
+mod sort_bridge;
 pub mod sorting;
 pub mod stats;
 pub mod tactics;

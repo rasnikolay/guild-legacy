@@ -17,6 +17,7 @@ use std::num::NonZeroU128;
 
 mod grants;
 mod journal;
+mod sorting;
 use guild_systems::grants::{CURRENT, Catalogue};
 pub(crate) mod outfits;
 use guild_systems::{
@@ -73,6 +74,8 @@ pub fn migrate(snapshot: &Snapshot) -> Result<State, String> {
         revision: snapshot.revision(),
         treasury: Treasury::from_validated_v3(route.gold()).map_err(|_| "Ошибка переноса казны")?,
         progress: PersonalProgress::from_legacy(founder.total_experience()),
+        sort_rules: Default::default(),
+        sort_history: Default::default(),
         loadouts: outfits::restore(Vec::new(), &inventory)?,
         inventory,
         active: route.active().map(|point| Checkpoint {
@@ -89,6 +92,9 @@ pub fn migrate(snapshot: &Snapshot) -> Result<State, String> {
         }),
     };
     state.trails.history = state.legacy_history()?;
+    state.sort_history = guild_systems::sorting::History::new(
+        guild_systems::sorting::automatic::stock(&state).last_attempt,
+    );
     state.validate()?;
     Ok(state)
 }
@@ -147,6 +153,12 @@ struct Body {
         deserialize_with = "grants::present"
     )]
     grants: Option<grants::SavedHistory>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "sorting::present"
+    )]
+    sorting: Option<sorting::SavedSort>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -472,6 +484,7 @@ impl Body {
             tempo: SavedTempo::capture(state.trails.defaults),
             run_tempo: state.trails.playback.map(SavedRun::from),
             grants: Some(grants::SavedHistory::capture(&state.trails.history)),
+            sorting: sorting::capture(state.sort_rules, &state.sort_history)?,
             loadouts: if outfits::implicit(state) {
                 Vec::new()
             } else {
@@ -511,6 +524,8 @@ impl Body {
             treasury: Treasury::from_validated(Amount { gold, metal }, wins),
             progress: PersonalProgress::restore(xp, choice.map(|c| c.0))
                 .map_err(|_| "Некорректные данные развития")?,
+            sort_rules: Default::default(),
+            sort_history: Default::default(),
             loadouts: outfits::restore(self.loadouts, &inventory)?,
             inventory,
             active: active.map(|Point(attempt, encounter, completed_steps)| Checkpoint {
@@ -529,6 +544,12 @@ impl Body {
                 None => None,
             },
         };
+        (state.sort_rules, state.sort_history) = sorting::restore(
+            self.sorting,
+            &state.inventory,
+            state.last,
+            state.active.map(|point| point.attempt),
+        )?;
         state.trails.history = match self.grants {
             Some(data) => data.restore()?,
             None => state.legacy_history()?,
@@ -587,7 +608,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     match (envelope.format, envelope.body.grants.is_some()) {
-        (4, false) => envelope.body.restore_in(CURRENT),
+        (4, false) if envelope.body.sorting.is_none() => envelope.body.restore_in(CURRENT),
         (FORMAT, true) => envelope.body.restore_in(catalogue),
         _ => Err(INVALID.into()),
     }
