@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 // Владелец dispatch включает вместе с Request::SurplusPreview.
-pub(super) const SURPLUS_ENABLED: bool = false;
+pub(super) const SURPLUS_ENABLED: bool = true;
 
 fn reason(error: ForgeError) -> &'static str {
     match error {

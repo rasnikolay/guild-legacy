@@ -383,7 +383,8 @@ impl Session {
         self.retry = super::atlas::Retry::capture(&self.state, n);
         self.target = self.state.trails.company.targets.get(&n).copied();
         if let Some(t) = self.target {
-            view["set_target"] = crate::company::targets::receipt(&self.state, &self.prefix, &t);
+            view["set_target"] =
+                crate::company::targets::receipt_for(&self.state, &self.prefix, &t, n);
         }
         self.gear_focus = view["find_id"]
             .as_str()

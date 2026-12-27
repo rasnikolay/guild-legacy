@@ -78,6 +78,9 @@ enum Request {
     SortConfirm {
         key: String,
     },
+    SurplusPreview {
+        keep: u32,
+    },
     SalvagePreview {
         ids: Vec<String>,
     },
@@ -369,6 +372,7 @@ impl Session {
             }
             SortReturn { id } => self.sort_return(id),
             SortConfirm { key } => self.sort_confirm(key),
+            SurplusPreview { keep } => self.surplus_preview(keep),
             SalvagePreview { ids } => self.salvage_preview(ids),
             Confirm { key } if self.page == Page::Bag => self.confirm_salvage(key),
             LoadoutPreview { key, name } if self.page == Page::Gear => {
