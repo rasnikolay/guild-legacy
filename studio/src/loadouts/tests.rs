@@ -37,6 +37,7 @@ fn fixture() -> (Inventory, Loadouts, ItemId, ItemId) {
     let boots = issue(&mut inventory, ItemDef::Boots);
     let set = Loadout {
         name: "Запасной".into(),
+        selection: Selection::default(),
         slots: [Some(blade), None, None, Some(boots)],
     };
     sets.save(Second, set, &inventory).unwrap();

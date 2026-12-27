@@ -9,9 +9,13 @@
 //! При подтверждении временно копируем Inventory, чтобы даже ошибка последнего
 //! обмена не оставила частичный результат. Новых экземпляров и ID не выдаём.
 
+#[path = "skills.rs"]
+pub mod skills;
+
 use crate::campaign::State;
 use crate::ids::{HeroId, ItemId};
 use crate::inventory::{Equipment, Inventory, InventoryError, Item, Location, Slot};
+use skills::Selection;
 
 const SLOTS: [Slot; 4] = [Slot::Blade, Slot::Chest, Slot::Gloves, Slot::Boots];
 
@@ -26,12 +30,14 @@ pub struct Loadout {
     pub name: String,
     /// Индекс совпадает с `Slot as usize`, как в Equipment.
     pub slots: [Option<ItemId>; 4],
+    pub selection: Selection,
 }
 
 impl Loadout {
     pub fn empty(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
+            selection: Selection::default(),
             slots: [None; 4],
         }
     }
@@ -39,6 +45,7 @@ impl Loadout {
     pub fn capture(name: impl Into<String>, equipment: &Equipment) -> Self {
         Self {
             name: name.into(),
+            selection: Selection::default(),
             slots: SLOTS.map(|slot| equipment.get(slot).map(Item::id)),
         }
     }
@@ -97,6 +104,7 @@ impl Loadout {
 pub struct Loadouts {
     owner: HeroId,
     sets: [Loadout; 2],
+    current: Selection,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -180,6 +188,7 @@ impl Loadouts {
             .ok_or(LoadoutError::UnknownHero(owner))?;
         Ok(Self {
             owner,
+            current: Selection::default(),
             sets: [
                 Loadout::capture("Первый", equipment),
                 Loadout::empty("Второй"),
@@ -202,7 +211,19 @@ impl Loadouts {
         if sets[0].name.trim() == sets[1].name.trim() {
             return Err(LoadoutError::DuplicateName);
         }
-        Ok(Self { owner, sets })
+        Ok(Self {
+            owner,
+            sets,
+            current: Selection::default(),
+        })
+    }
+
+    pub fn selection(&self) -> Selection {
+        self.current
+    }
+
+    pub fn set_selection(&mut self, selection: Selection) {
+        self.current = selection;
     }
 
     pub fn owner(&self) -> HeroId {
@@ -224,7 +245,7 @@ impl Loadouts {
         sets[preset as usize] = set;
         let next = Self::restore(self.owner, sets, inventory)?;
         next.get(preset).check_ownership(self.owner, inventory)?;
-        *self = next;
+        self.sets = next.sets;
         Ok(())
     }
 
@@ -391,7 +412,8 @@ impl Plan {
         let gear = inventory.equipped(owner).ok_or("Герой недоступен.")?;
         let saved = sets.get(preset);
         let (before, after) = if let Some(name) = name {
-            let target = Loadout::capture(name.trim(), gear);
+            let mut target = Loadout::capture(name.trim(), gear);
+            target.selection = sets.current;
             sets.clone()
                 .save(preset, target.clone(), inventory)
                 .map_err(message)?;
@@ -400,12 +422,14 @@ impl Plan {
             let preview = sets
                 .preview(preset, inventory, Self::context(owner, state.revision))
                 .map_err(message)?;
-            if !preview.changed() {
+            if !preview.changed() && saved.selection == sets.current {
                 return Err("Этот набор уже надет.");
             }
             let mut target = saved.clone();
             target.slots = preview.slots.map(|slot| slot.after.map(|item| item.id));
-            (Loadout::capture(&saved.name, gear), target)
+            let mut before = Loadout::capture(&saved.name, gear);
+            before.selection = sets.current;
+            (before, target)
         };
         Ok(Self {
             campaign: state.campaign,
@@ -463,8 +487,12 @@ impl Plan {
         let preview = sets
             .preview(self.preset, &next.inventory, context)
             .map_err(message)?;
-        sets.confirm(preview, &mut next.inventory, context)
-            .map_err(message)
+        let changed = sets
+            .confirm(preview, &mut next.inventory, context)
+            .map_err(message)?;
+        let switched = sets.current != self.after.selection;
+        sets.current = self.after.selection;
+        Ok(changed || switched)
     }
 }
 
