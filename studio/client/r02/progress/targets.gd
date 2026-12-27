@@ -12,6 +12,7 @@ var _list := ItemList.new()
 var _detail := RichTextLabel.new()
 var _stop := CheckBox.new()
 var _source := Button.new()
+var _equip := Button.new()
 var _metal := Button.new()
 var _forge := Button.new()
 var _back := Button.new()
@@ -39,9 +40,11 @@ func _ready() -> void:
 	var bg := ColorRect.new()
 	bg.color = Color("#101e26")
 	_place(bg, Rect2(0, 0, 1280, 720))
-	_place(_heading, Rect2(40, 20, 935, 46))
+	_place(_heading, Rect2(40, 18, 660, 56))
 	_heading.clip_text = true
 	_heading.add_theme_color_override("font_color", Color("#ffda99"))
+	_place(_equip, Rect2(718, 20, 264, 46), "Применить набор…")
+	_equip.pressed.connect(_go.bind("gear"))
 	_place(_back, Rect2(996, 20, 244, 46), "К развитию   Esc")
 	_back.pressed.connect(leave)
 	_preset.fit_to_longest_item = false
@@ -52,7 +55,6 @@ func _ready() -> void:
 	_preset.item_selected.connect(_filter)
 	_slot.item_selected.connect(_filter)
 	_place(_list, Rect2(40, 150, 574, 450))
-	_list.allow_reselect = true
 	_list.item_selected.connect(_choose)
 	_place(_detail, Rect2(640, 90, 600, 450))
 	_detail.add_theme_font_size_override("normal_font_size", 18)
@@ -70,6 +72,9 @@ func present(view: Dictionary, account: Dictionary, context: Dictionary) -> void
 	_waiting = false
 	_sets = view.loadouts
 	_heading.text = "Цель набора   ·   %s      Золото %s    Металл %s" % [view.hero_name, account.gold, account.metal]
+	if not str(view.get("message", "")).is_empty():
+		_heading.text = view.message + "  " + _heading.text
+	_heading.tooltip_text = _heading.text
 	_preset.clear()
 	for i in _sets.size():
 		_preset.add_item("%d · %s" % [i + 1, _sets[i].name])
@@ -101,6 +106,7 @@ func _refresh(context: Dictionary) -> void:
 			current = _rows.size()
 		_rows.append(item)
 	_row = {}
+	_equip.disabled = _rows.is_empty()
 	_stop.button_pressed = false
 	_detail.text = "Для этого места пока нет предложений."
 	_source.disabled = true
@@ -151,7 +157,7 @@ func _go(destination: String) -> void:
 	if _waiting or _row.is_empty():
 		return
 	_waiting = true
-	var cost: Dictionary = _row.sharpen if _row.sharpen is Dictionary and destination != "set_target" else {}
+	var cost: Dictionary = _row.sharpen if _row.sharpen is Dictionary and destination in ["map", "forge"] else {}
 	travel.emit(destination, {"id":"targets", "context":_row, "key":_row.key, "stop":_stop.button_pressed,
 		"title":_row.name if cost.is_empty() else "Заточка", "selected":false,
 		"gold":cost.get("gold", 0), "metal":cost.get("metal", 0), "item_id":cost.get("id", ""),
@@ -162,6 +168,10 @@ func show_error(message: String) -> void:
 	_waiting = false
 	_detail.text = message + "\n\n" + _detail.text
 	_detail.scroll_to_line(0)
+
+
+func menu_open() -> bool:
+	return _slot.get_popup().visible or _preset.get_popup().visible
 
 
 func leave() -> void:

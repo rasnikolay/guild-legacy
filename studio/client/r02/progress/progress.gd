@@ -40,7 +40,7 @@ func _ready() -> void:
 	_targets.hide()
 	add_child(_targets)
 	_targets.travel.connect(travel.emit)
-	_targets.closed.connect(_return_to_bonus)
+	_targets.closed.connect(_return_to_targets_button)
 	$Page.add_child(_search)
 	_search.position = Vector2(538, 21)
 	_search.size = Vector2(193, 52)
@@ -111,6 +111,11 @@ func _open_skills() -> void:
 	_stop_transition()
 	$Page.hide()
 	_skills.present(_view, _account, _skills.selected)
+
+
+func _return_to_targets_button() -> void:
+	$Page.show()
+	_search.grab_focus()
 
 
 func _return_to_bonus() -> void:
@@ -307,6 +312,8 @@ func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
 	if _targets.visible:
+		if _targets.menu_open():
+			return
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
 			_targets.leave()

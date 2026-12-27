@@ -388,6 +388,8 @@ func _skill_travel(destination: String, goal: Dictionary) -> void:
 		_skill_return = "map"
 		_send({"op":"set_target", "key":goal.key, "stop":goal.stop})
 	elif destination == "forge":
+		_bag_from_gear = false
+		$Bag.begin(false, false)
 		_send({"op":"bag"})
 	elif destination == "map":
 		# Вход на карту разрешён из двора. Промежуточный экран не показываем.
@@ -602,7 +604,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		"gear":
 			$Gear.present(answer.view)
 			if _skill_return == "gear" and former == "progress":
-				$Gear.open_skill_sets()
+				$Gear.open_skill_sets(int(_skill_goal.get("context", {}).get("preset", 0)))
 		"fight":
 			_ticket=answer.key
 			$Fight.balance = {"gold": snapshot.gold, "metal": snapshot.metal}

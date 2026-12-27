@@ -139,9 +139,9 @@ func _action(title: String, box: Rect2, handler: Callable, primary: bool = false
 	return button
 
 
-func open_skill_sets() -> void:
+func open_skill_sets(preset := 0) -> void:
 	_sets.from_skills = true
-	_show_sets()
+	_show_sets(preset)
 
 
 func _change_hero(request: Dictionary) -> void:
@@ -149,13 +149,13 @@ func _change_hero(request: Dictionary) -> void:
 		loadout_requested.emit(request)
 
 
-func _show_sets() -> void:
+func _show_sets(preset := 0) -> void:
 	if _pending != null or _loadouts.size() != 2:
 		return
 	_return_slot = _slot
 	_return_index = _start() + int(_indices[_slot]) if _stock and _start() > 0 else -1
 	_board.hide()
-	_sets.open(_loadouts)
+	_sets.open(_loadouts, preset)
 
 
 func _hide_sets() -> void:

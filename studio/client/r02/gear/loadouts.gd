@@ -93,12 +93,12 @@ func _label(text: String, box: Rect2, points: int) -> Label:
 	return label
 
 
-func open(rows: Array) -> void:
+func open(rows: Array, preset := 0) -> void:
 	_rows = rows
 	_offer = {}
 	_pending = false
 	show()
-	_select(0)
+	_select(clampi(preset, 0, rows.size() - 1))
 
 
 func _select(index: int) -> void:
@@ -130,7 +130,7 @@ func _list(panel: RichTextLabel, caption: String, items: Array, skills: String, 
 func _render() -> void:
 	var reviewing := not _offer.is_empty()
 	var row: Dictionary = _rows[_index]
-	_back.text = "Отмена    Esc" if reviewing else ("К умениям    Esc" if from_skills else "К снаряжению    Esc")
+	_back.text = "Отмена    Esc" if reviewing else ("К развитию    Esc" if from_skills else "К снаряжению    Esc")
 	for i in 2:
 		var tab := _tabs[i]
 		tab.text = "%d   ·   %s" % [i + 1, _rows[i].name]
