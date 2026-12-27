@@ -210,6 +210,8 @@ struct Body {
     returns: Vec<sorting::SavedReturn>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     series: Option<series::SavedSeries>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    breaks: Vec<(u64, Option<u64>)>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -557,6 +559,7 @@ impl Body {
                 .collect(),
             returns: sorting::returns(state),
             series: series::SavedSeries::capture(state)?,
+            breaks: state.trails.company.series.breaks.clone(),
             threats: state
                 .trails
                 .company
@@ -677,6 +680,7 @@ impl Body {
         if let Some(series) = self.series {
             series.restore(&mut state)?;
         }
+        state.trails.company.series.breaks = self.breaks;
         (state.sort_rules, state.sort_history) =
             sorting::restore_campaign(self.sorting, self.returns, &state)?;
         state.validate_in(catalogue)?;
@@ -735,7 +739,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     if envelope.format != FORMAT
-        && (envelope.body.series.is_some()
+        && (!envelope.body.breaks.is_empty()
+            || envelope.body.series.is_some()
             || !envelope.body.previous.is_empty()
             || !envelope.body.returns.is_empty()
             || envelope.body.runs.is_some()

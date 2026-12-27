@@ -116,6 +116,7 @@ pub(super) fn suspend(s: &mut State) -> Result<(), String> {
         }
     }
     s.trails.company.series.pending.clear();
+    s.trails.company.series.breaks.clear();
     if let Some(n) = focus {
         s.focus_run(n).map_err(explain)?;
     }

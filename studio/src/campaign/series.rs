@@ -60,6 +60,8 @@ pub struct Series {
     pub continuing: bool,
     pub orders: BTreeMap<u64, Order>,
     /// По постоянному номеру. Есть все строки, включая нулевые, либо ни одной.
+    /// Перерывы, начавшиеся до окончания расчёта предыдущего.
+    pub breaks: Vec<(u64, Option<u64>)>,
     pub pending: BTreeMap<u64, Remaining>,
 }
 
@@ -205,6 +207,24 @@ impl State {
             || series.orders.len() > 2 * LIMIT
         {
             return Err(BAD);
+        }
+        if !series.breaks.is_empty() {
+            let mut through = series
+                .orders
+                .values()
+                .filter(|o| o.clock.interval_start().is_some())
+                .map(|o| o.clock.confirmed_through())
+                .max()
+                .ok_or(BAD)?;
+            for (index, &(start, end)) in series.breaks.iter().enumerate() {
+                if start < through
+                    || end.is_some_and(|e| e < start)
+                    || end.is_none() && index + 1 != series.breaks.len()
+                {
+                    return Err(BAD);
+                }
+                through = end.unwrap_or(start);
+            }
         }
         let mut roots = BTreeSet::new();
         for (&attempt, o) in &series.orders {

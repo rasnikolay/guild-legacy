@@ -630,14 +630,14 @@ mod groups {
         assert_eq!(saved.sort_history.snapshot().entries.len(), 2);
     }
 
-    fn away_order() -> State {
+    pub(super) fn away_order() -> State {
         let before = boundary();
         let mut s = assign(results(&before).settle(&before).unwrap(), 2);
         s.trails.playback = Some(Playback::BACKGROUND);
         s.enable_series(Some(100)).unwrap();
         s
     }
-    fn part(s: &State, at: u64) -> State {
+    pub(super) fn part(s: &State, at: u64) -> State {
         let mut live = Live::default();
         live.ensure(s).unwrap();
         let mut draft = s.clone();

@@ -19,8 +19,31 @@ fn enabled(s: &State) -> bool {
         .values()
         .any(|o| o.clock.interval_start().is_some())
 }
+fn more(s: &State) -> bool {
+    let series = &s.trails.company.series;
+    !series.pending.is_empty() || !series.breaks.is_empty()
+}
+// Закрытие во время расчёта не меняет часы и темп уже сохранённого остатка.
+fn close(s: &mut State, at: u64) {
+    let series = &mut s.trails.company.series;
+    let previous = series.breaks.last().and_then(|b| b.1).unwrap_or_else(|| {
+        series
+            .orders
+            .values()
+            .filter(|o| o.clock.interval_start().is_some())
+            .map(|o| o.clock.confirmed_through())
+            .max()
+            .unwrap_or_default()
+    });
+    series.breaks.push((at.max(previous), None));
+}
+fn returned(s: &mut State, at: u64) {
+    if let Some((start, end)) = s.trails.company.series.breaks.last_mut() {
+        end.get_or_insert(at.max(*start));
+    }
+}
 pub(in crate::session) fn mark(s: &mut State) -> Result<(), String> {
-    if enabled(s) && s.trails.company.series.pending.is_empty() {
+    if enabled(s) && !more(s) {
         let at = now()?;
         for order in s.trails.company.series.orders.values_mut() {
             order.clock = order.clock.propose(at, Event::NextInterval).next;
@@ -53,7 +76,7 @@ impl Live {
     pub(super) fn resume(&mut self, s: &State) -> Result<(), String> {
         if enabled(s) {
             let at = now()?;
-            if s.trails.company.series.pending.is_empty()
+            if !more(s)
                 && s.trails.company.series.orders.values().all(|o| {
                     o.clock.interval_start().is_none() || o.clock.confirmed_through() >= at
                 })
@@ -78,6 +101,18 @@ impl Live {
     }
 
     pub(super) fn away_step(&mut self, s: &mut State, at: u64, frames: u16) -> Result<u64, String> {
+        returned(s, at);
+        let series = &mut s.trails.company.series;
+        let at = if series.pending.is_empty() && !series.breaks.is_empty() {
+            let (start, end) = series.breaks.remove(0);
+            for o in series.orders.values_mut() {
+                o.clock = o.clock.propose(start, Event::NextInterval).next;
+            }
+            end.ok_or(STALE)?
+        } else {
+            at
+        };
+        let queued = std::mem::take(&mut series.breaks);
         let mut inputs = meta(s)?;
         let pending = &s.trails.company.series.pending;
         if !pending.is_empty() {
@@ -124,6 +159,9 @@ impl Live {
             remaining.clear();
         }
         s.trails.company.series.pending = remaining;
+        if enabled(s) {
+            s.trails.company.series.breaks = queued;
+        }
         self.ensure(s)?;
         Ok(used)
     }
@@ -133,11 +171,14 @@ impl Live {
         work: &mut Catch,
         flush: bool,
     ) -> Result<Option<State>, String> {
-        if flush && work.draft.is_none() {
+        if flush && work.draft.is_none() && !more(s) {
             return Ok(None);
         }
         let mut draft = work.draft.take().unwrap_or_else(|| s.clone());
-        if !flush {
+        if flush {
+            returned(&mut draft, work.at);
+            close(&mut draft, now()?);
+        } else {
             for _ in 0..16 {
                 let previous = draft.sequence();
                 work.used += self.away_step(&mut draft, work.at, 60)?;
@@ -148,13 +189,13 @@ impl Live {
                 {
                     rotation::reserve(&mut draft)?;
                 }
-                if draft.trails.company.series.pending.is_empty() || work.used >= 32768 {
+                if !more(&draft) || work.used >= 32768 {
                     break;
                 }
             }
         }
         work.percent = work.percent.max(percent(&draft));
-        if flush || work.used >= 32768 || draft.trails.company.series.pending.is_empty() {
+        if flush || work.used >= 32768 || !more(&draft) {
             let mut saved = self.snapshot(&draft)?;
             saved.revision = s.revision.checked_add(1).ok_or(STALE)?;
             work.used = 0;
@@ -166,10 +207,12 @@ impl Live {
 }
 impl Session {
     pub(in crate::session) fn catch_up(&mut self, flush: bool) -> Result<Value, String> {
-        if let Some(mut work) = self.live.catch.take() {
+        if !(flush && self.prefix.is_empty())
+            && let Some(mut work) = self.live.catch.take()
+        {
             match self.live.portion(&self.state, &mut work, flush) {
                 Ok(Some(saved)) => {
-                    let more = !saved.trails.company.series.pending.is_empty();
+                    let more = more(&saved);
                     self.persist(saved)?;
                     if more {
                         self.live.catch = Some(work);
@@ -184,5 +227,47 @@ impl Session {
         }
         self.open_page(Page::Home)?;
         Ok(self.reply("home", Value::Null))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::groups::{away_order, part};
+    use super::*;
+    use crate::wire::{decode, encode};
+
+    #[test]
+    fn повторное_закрытие_должно_сначала_дорасходовать_остаток_а_затем_новый_перерыв() {
+        let mut s = part(&away_order(), 102);
+        let id = s.sequence();
+        s.trails.company.series.pending.get_mut(&id).unwrap().3 = 1;
+        close(&mut s, 105);
+        let copy = decode(&encode(&s).unwrap()).unwrap();
+        let first = part(&copy, 107);
+        assert_eq!(first.run().unwrap().tick, 3);
+        assert_eq!(first.trails.company.series.breaks, [(105, Some(107))]);
+        let next = part(&first, 999);
+        assert_eq!(
+            next.trails.company.series.pending[&id],
+            (Some(105), 2, 240, 238)
+        );
+        assert_eq!(next.run().unwrap().tick, 5);
+        assert_eq!(part(&next, 1200).trails.company.series.pending[&id].3, 236);
+    }
+    #[test]
+    fn откат_между_двумя_закрытиями_не_должен_повторить_остаток() {
+        let mut s = part(&away_order(), 102);
+        let id = s.sequence();
+        s.trails.company.series.pending.get_mut(&id).unwrap().3 = 1;
+        close(&mut s, 95);
+        let next = part(&part(&s, 99), 104);
+        assert_eq!(next.run().unwrap().tick, 3);
+        assert!(!more(&next));
+        assert_eq!(
+            next.trails.company.series.orders[&id]
+                .clock
+                .confirmed_through(),
+            102
+        );
     }
 }
