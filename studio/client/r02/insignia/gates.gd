@@ -74,7 +74,29 @@ func _sky() -> void:
 		var edge: int = side * 186
 		draw_colored_polygon(PackedVector2Array([Vector2(edge,100),Vector2(side*134,123),
 			Vector2(side*100,118),Vector2(side*70,181),Vector2(edge,181)]),Color("182f38"))
+		_silhouette(side)
 		draw_line(Vector2(edge,10),Vector2(side*116,10),METAL,1,true)
+
+
+func _silhouette(side: int) -> void:
+	# Вид из-за створок продолжается к соседним панорамам.
+	if _stage in ["promises","eyes"] and side > 0:
+		for i in 4:
+			var start := Vector2(112 + 8*i, 146 + i*9)
+			draw_line(start,start + Vector2(69 - i*9,0),Color("7297a5"),2,true)
+		draw_line(Vector2(111,132),Vector2(186,119),INK,6,true)
+		for x in [125,166]:
+			draw_line(Vector2(x,111),Vector2(x,155),INK,5,true)
+			draw_line(Vector2(x-3,111),Vector2(x+3,111),METAL,2,true)
+	else:
+		for i in 3:
+			var x := side*(118 + 25*i)
+			var h := 102 - 13*i + 23*(i%2)
+			for j in 3:
+				var half := 10 + 5*j
+				var y := h + 18*j
+				draw_colored_polygon(PackedVector2Array([Vector2(x,y),Vector2(x-half,y+39),
+					Vector2(x+half,y+39)]),INK)
 
 
 func _arch() -> void:
@@ -105,11 +127,21 @@ func _arch() -> void:
 			draw_rect(Rect2(-78 if side < 0 else 8,y,70,7),INK)
 			for offset in [16,65]:
 				draw_circle(Vector2(offset*side,y+3),2,METAL)
+		_lantern(Vector2(pillar,132))
 	draw_line(Vector2(0,45),Vector2(0,181),INK,4)
 	draw_colored_polygon(PackedVector2Array([Vector2(-14,17),Vector2(14,17),Vector2(8,45),
 		Vector2(0,52),Vector2(-8,45)]),METAL)
 	draw_line(Vector2(-6,35),Vector2(0,26),INK,3,true)
 	draw_line(Vector2(0,26),Vector2(6,35),INK,3,true)
+
+
+func _lantern(at: Vector2) -> void:
+	draw_circle(at,24,Color("ff99331a"))
+	draw_circle(at,15,Color("ffb74835"))
+	draw_rect(Rect2(at-Vector2(7,11),Vector2(14,22)),INK)
+	draw_rect(Rect2(at-Vector2(5,8),Vector2(10,16)),Color("ec8938"))
+	draw_rect(Rect2(at-Vector2(3,5),Vector2(6,12)),Color("ffefac"))
+	draw_line(at-Vector2(9,10),at+Vector2(9,-10),METAL,2,true)
 
 
 func _floor() -> void:
@@ -138,3 +170,18 @@ func _side(side: int, done: bool) -> void:
 	draw_polyline(road,CHALK if done else METAL,4 if done else 1.5,true)
 	if done:
 		draw_polyline(PackedVector2Array([Vector2(19*side,62),Vector2(0,61),Vector2(9*side,80)]),CHALK,4,true)
+	# Та же подпись на обоих листках. Печать только на пройденной стороне.
+	var pin := Vector2(28*side,112)
+	draw_set_transform(Vector2(192,0) + pin, -0.07*side)
+	draw_rect(Rect2(-16,-1,37,44),Color("1e1116a6"))
+	draw_colored_polygon(PackedVector2Array([Vector2(-18,-4),Vector2(18,-4),Vector2(18,34),
+		Vector2(10,40),Vector2(6,38),Vector2(-18,40)]),Color("efcf8e"))
+	draw_circle(Vector2.ZERO,3,INK)
+	draw_line(Vector2(-12,10),Vector2(12,10),Color("835331"),2,true)
+	draw_line(Vector2(-12,15),Vector2(5,15),Color("835331"),2,true)
+	draw_polyline(PackedVector2Array([Vector2(-13,30),Vector2(-5,21),Vector2(-7,29),
+		Vector2(1,24),Vector2(-1,28),Vector2(12,23)]),INK,1.6,true)
+	if done:
+		draw_circle(Vector2(8,36),10,Color("8d3824"))
+		draw_polyline(PackedVector2Array([Vector2(3,36),Vector2(7,40),Vector2(14,32)]),CHALK,2,true)
+	draw_set_transform(Vector2(192,0))
