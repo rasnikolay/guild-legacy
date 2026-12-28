@@ -104,10 +104,11 @@ func _headers() -> void:
 	var page := Skills.new()
 	root.add_child(page)
 	var found := 0
+	_expect(page._back.get_rect().end.x <= 1240, "Рамка возврата должна помещаться до правого поля")
 	for node in page.get_children():
 		if node is Label and node.text in ["Умения","Сохранённые наборы"]:
 			found += 1
-			var bounds := node.get_rect()
+			var bounds: Rect2 = node.get_rect()
 			if node.text == "Умения":
 				_expect(bounds.end.y < page._tabs[0].position.y, "Заголовок должен быть выше вкладок")
 			else:
