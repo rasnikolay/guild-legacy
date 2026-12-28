@@ -2419,8 +2419,14 @@ func _party_answer(request: Dictionary, data: Dictionary) -> void:
 		return
 	if (data.get("route_id") != route.id or data.get("difficulty") != route.difficulty
 			or data.get("slots") != request.slots or data.get("hero_ids") != _party.members()
-			or not data.get("opening") is Array):
+			or not data.get("opening") is Array or data.opening.is_empty()):
 		return
+	# Этот ответ увидит и обычная карта при закрытии редактора.
+	for room in data.opening:
+		if not room is Dictionary or not room.has_all(["room","targets","shield"]):
+			return
+		if room.get("risk") is Dictionary and not room.risk.has_all(["front","back","heavy"]):
+			return
 	route.openings.push_front(data)
 	_inspect_party()
 

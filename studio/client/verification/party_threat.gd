@@ -6,7 +6,7 @@ const AFTER := ["","1","3","","2"]
 
 func _contact(slots: Array) -> Dictionary:
 	return {"route_id":9,"difficulty":0,"slots":slots,"hero_ids":slots.filter(func(id): return id != ""),
-		"opening":[{"room":1,"risk":{"front":8,"back":0,"heavy":0},
+		"opening":[{"room":1,"targets":2,"shield":0,"risk":{"front":8,"back":0,"heavy":0},
 		"first_threat":{"contact_tick":40,"hits":2,"raw_damage":8}}]}
 
 
@@ -80,12 +80,17 @@ func _ambiguous(change: String) -> bool:
 		"route": data.route_id = 8
 		"slots": data.slots = ["3","","1","","2"]
 		"duplicate": data.opening.append(first.duplicate(true))
+		"incomplete": first.erase("targets")
 		"old": first.erase("first_threat")
 		"back": first.risk.back = 1
 		"heavy": first.risk.heavy = 1
 		"damage": first.first_threat.raw_damage = 7
 		"hits": first.first_threat.hits = 1
 	_map.inspected_opening(_reads[0],data)
+	if change == "incomplete":
+		if not _shown("") or _map._party_route().openings.has(data):
+			return false
+		_map._party.leave()
 	return _shown("")
 
 
@@ -102,7 +107,7 @@ func _run() -> void:
 		ok = false
 		push_error("Поздний ответ должен уступить новому строю без отправки")
 	else:
-		for change in ["ids","route","slots","duplicate","old","back","heavy","damage","hits"]:
+		for change in ["ids","route","slots","duplicate","incomplete","old","back","heavy","damage","hits"]:
 			if not _ambiguous(change):
 				ok = false
 				push_error("Недостаточно данных для адресата · " + change)
