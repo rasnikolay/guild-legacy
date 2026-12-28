@@ -45,7 +45,7 @@ static func _shared() -> Theme:
 			_skin.set_color("font_" + state + "color", kind, tone)
 		var ring := StyleBoxFlat.new()
 		ring.draw_center = false
-		ring.set_border_width_all(2)
+		ring.set_border_width_all(3 if primary else 2)
 		ring.border_color = Color("92ffff")
 		ring.set_expand_margin_all(2)
 		ring.set_corner_radius_all(3)
@@ -128,8 +128,12 @@ static func _engrave(node: Button) -> void:
 		node.draw_line(center + Vector2(8, -4), center + Vector2(8, 4), tone, 2, true)
 	if role == "primary" and not node.disabled:
 		var y := 5.0 if node.is_pressed() else node.size.y - 6
-		node.draw_line(Vector2(10, y), Vector2(node.size.x - 12, y), Color("784821"), 1)
-	if node.has_focus():
+		var etch := INK if node.has_focus() else Color("865720")
+		node.draw_line(Vector2(12, y), Vector2(node.size.x - 12, y), etch, 1)
+		if node.has_focus():
+			for x in [12.0, node.size.x - 12.0]:
+				node.draw_colored_polygon(PackedVector2Array([Vector2(x-4,y),Vector2(x,y-3),
+					Vector2(x+4,y),Vector2(x,y+3)]),etch)
+	elif node.has_focus():
 		for x in [4.0, node.size.x - 4.0]:
-			node.draw_line(Vector2(x, center.y - 7), Vector2(x, center.y + 7),
-				INK if role == "primary" else Color("92ffff"), 2)
+			node.draw_line(Vector2(x, center.y - 7), Vector2(x, center.y + 7),Color("92ffff"), 2)
