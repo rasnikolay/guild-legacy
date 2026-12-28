@@ -50,6 +50,27 @@ pub(crate) fn outcome_reserve(s: &State) -> usize {
         + pending * 8192
         + c.bonuses.len() * 512
 }
+pub(crate) fn encode_commit(
+    current: &State,
+    bytes: &[u8],
+    next: &State,
+) -> Result<Vec<u8>, String> {
+    let encoded = encode(next)?;
+    // Если склад почти полон, оставляем место для итога, ещё одной вещи
+    // и первых записей журнала. Во время похода продолжаем принимать
+    // уже оплаченные этим запасом переходы. Можно вернуться и разгрузить склад.
+    let entering = next.latest_attempt() > current.latest_attempt();
+    let same_checkpoint = (current.active.is_some() || !current.trails.company.bonuses.is_empty())
+        && current.active == next.active
+        && current.last == next.last;
+    let reserve = outcome_reserve(next);
+    if encoded.len() > MAX_BYTES.saturating_sub(reserve)
+        && (entering || (same_checkpoint && encoded.len() > bytes.len()))
+    {
+        return Err(NO_SPACE.into());
+    }
+    Ok(encoded)
+}
 impl Store {
     pub fn open(root: &Path) -> Result<Self, String> {
         if !root.is_absolute() {
@@ -120,21 +141,7 @@ impl Store {
         {
             return Err("Резерв не соответствует текущей копии".into());
         }
-        let encoded = encode(next)?;
-        // Если склад почти полон, оставляем место для итога, ещё одной вещи
-        // и первых записей журнала. Во время похода продолжаем принимать
-        // уже оплаченные этим запасом переходы. Можно вернуться и разгрузить склад.
-        let entering = next.latest_attempt() > current.latest_attempt();
-        let same_checkpoint = (current.active.is_some()
-            || !current.trails.company.bonuses.is_empty())
-            && current.active == next.active
-            && current.last == next.last;
-        let reserve = outcome_reserve(next);
-        if encoded.len() > MAX_BYTES.saturating_sub(reserve)
-            && (entering || (same_checkpoint && encoded.len() > bytes.len()))
-        {
-            return Err(NO_SPACE.into());
-        }
+        let encoded = encode_commit(&current, &bytes, next)?;
         let pending = self.stage(&encoded)?;
         let previous = self.stage(&bytes)?;
         // Перед первой заменой оставляем прежние байты именно этого слота.

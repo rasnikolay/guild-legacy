@@ -26,6 +26,16 @@ pub(super) fn required(s: &State) -> Result<bool, String> {
     Ok(active(s) && (s.trails.company.storage_hold || tight(s)?))
 }
 
+// Пока размер сам запрещает продолжение, новая метка могла бы сделать
+// даже снятие одной булавки дороже исходной записи. После разгрузки
+// остановку обязательно сохраняем явно до ручного продолжения.
+pub(super) fn hold(next: &mut State) -> Result<(), String> {
+    if !required(next)? {
+        next.trails.company.storage_hold = true;
+    }
+    Ok(())
+}
+
 pub(super) fn resume(s: &State, saved: &State) -> Result<Option<State>, String> {
     if s != saved {
         return Err(STALE.into());

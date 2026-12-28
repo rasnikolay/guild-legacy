@@ -1138,6 +1138,82 @@ mod capacity {
     }
 
     #[test]
+    fn первая_булавка_должна_сниматься_при_неявной_остановке_до_разбора() {
+        use crate::store::{encode_commit, outcome_reserve};
+        use guild_systems::{
+            ids::ItemId,
+            inventory::{IssuedItem, Item, Source},
+            salvage::release_candidates,
+        };
+        let before = point();
+        let mut live = Live::restore(&before).unwrap();
+        assert_eq!(live.pulse(&before, 1).unwrap()["settle"], true);
+        let mut s = live.settle(&before).unwrap();
+        let reward = s.last.unwrap().reward.unwrap();
+        assert_eq!(reward.source, Source::Route);
+        s = s
+            .apply(s.revision, Command::Pin(reward.id, true))
+            .unwrap()
+            .unwrap();
+        use crate::session::atlas;
+        let paths = atlas::view(&s, "map").unwrap();
+        let cmd =
+            atlas::depart(&s, "map", paths["routes"][0]["key"].as_str().unwrap(), None).unwrap();
+        s = s.apply(s.revision, cmd).unwrap().unwrap();
+        let fill = |count: usize| {
+            let mut stock = s.inventory.storage().to_vec();
+            for n in 0..count {
+                let id = ItemId::new(1_000_000 + n as u128).unwrap();
+                stock.push(Item::restore(IssuedItem { id, ..reward }, 0, true).unwrap());
+            }
+            let mut draft = s.clone();
+            draft.inventory = Inventory::restore(
+                stock.last().unwrap().id(),
+                s.inventory.heroes().map(|(h, e)| (h, e.clone())),
+                stock,
+            )
+            .unwrap();
+            draft
+        };
+        let limit = guild_profiles::MAX_BYTES - outcome_reserve(&s);
+        let one = encode(&fill(1)).unwrap().len();
+        let width = encode(&fill(2)).unwrap().len() - one;
+        let bytes = encode(&fill(2 + (limit - one) / width)).unwrap();
+        let s = decode(&bytes).unwrap();
+        assert!(!s.trails.company.storage_hold);
+        assert!(Live::restore(&s).unwrap().storage_hold);
+        assert!(release_candidates(&s).contains(&reward.id));
+        let mut next = s
+            .apply(s.revision, Command::Pin(reward.id, false))
+            .unwrap()
+            .unwrap();
+        storage::hold(&mut next).unwrap();
+        let unpinned = encode_commit(&s, &bytes, &next).unwrap();
+        let saved = decode(&unpinned).unwrap();
+        assert!(Live::restore(&saved).unwrap().storage_hold);
+        assert_eq!(saved.treasury, s.treasury);
+        let review = Review::new(&saved, &[reward.id]).unwrap();
+        let mut freed = saved
+            .apply(saved.revision, Command::Salvage(Box::new(review)))
+            .unwrap()
+            .unwrap();
+        storage::hold(&mut freed).unwrap();
+        let bytes = encode_commit(&saved, &unpinned, &freed).unwrap();
+        let saved = decode(&bytes).unwrap();
+        assert!(saved.trails.company.storage_hold);
+        assert_eq!(
+            saved.treasury.balance().metal,
+            s.treasury.balance().metal + 1
+        );
+        assert!(Review::new(&saved, &[reward.id]).is_err());
+        let next = storage::resume(&saved, &saved).unwrap().unwrap();
+        let ready = decode(&encode_commit(&saved, &bytes, &next).unwrap()).unwrap();
+        assert!(!Live::restore(&ready).unwrap().storage_hold);
+        assert_eq!(ready.active, s.active);
+        assert_eq!(ready.treasury, saved.treasury);
+    }
+
+    #[test]
     fn полная_защита_должна_оставить_точку_и_закрепление_без_изменений() {
         let mut s = point();
         let id = s

@@ -1112,7 +1112,7 @@ impl Session {
         };
         if self.live.storage_hold {
             let mut held = next;
-            held.trails.company.storage_hold = true;
+            storage::hold(&mut held)?;
             return self.persist(held);
         }
         if start {
@@ -1121,18 +1121,19 @@ impl Session {
         self.persist(next)
     }
     fn persist(&mut self, mut next: State) -> Result<bool, String> {
-        runs::cycles::start(&self.state, &mut next)?;
+        // Разгрузка и снятие остановки не меняют журнал, часы и поход.
         if !self.live.storage_hold {
+            runs::cycles::start(&self.state, &mut next)?;
             runs::away::mark(&mut next)?;
-        }
-        // И предшествующий, и новый подтверждаемый исход могут содержать факты,
-        // которых больше не будет в поле last после очередной вылазки.
-        let mut journal = book::restore(&self.state, next.journal.take());
-        book::observe(&self.state, &mut journal);
-        book::observe(&next, &mut journal);
-        let snapshot = journal.snapshot();
-        if !snapshot.rows.is_empty() {
-            next.journal = Some(snapshot);
+            // И предшествующий, и новый подтверждаемый исход могут содержать факты,
+            // которых больше не будет в поле last после очередной вылазки.
+            let mut journal = book::restore(&self.state, next.journal.take());
+            book::observe(&self.state, &mut journal);
+            book::observe(&next, &mut journal);
+            let snapshot = journal.snapshot();
+            if !snapshot.rows.is_empty() {
+                next.journal = Some(snapshot);
+            }
         }
         if let Err(error) = self.store.commit(&self.state, &next) {
             let held = self.live.storage_hold;
