@@ -1,6 +1,6 @@
 //! Один актуальный расчёт для развития, карты и строки героя в отчёте.
 //! Ссылки открывают обычную страницу, ключей оплаты и смены снаряжения нет.
-use crate::arena::Opening;
+use crate::arena::{Opening, Secondary as Attack};
 use guild_systems::{
     campaign::State,
     formation::Formation,
@@ -236,23 +236,65 @@ fn sweep_warning(goal: Milestone, progress: Progress) -> String {
 /// Строки должны относиться к тому же строю и обычному маршруту.
 /// Пустой ответ не гарантирует полезного применения.
 pub fn warnings(s: &State, formation: &Formation, rows: &[Opening]) -> Vec<Value> {
-    if !Opening::sweep_excluded_on_route(rows) {
-        return Vec::new();
+    let mut result = Vec::new();
+    for hero in formation.participants() {
+        let Some(sets) = s.loadouts.iter().find(|set| set.owner() == hero) else {
+            continue;
+        };
+        for goal in Milestone::ALL {
+            if ![sets.selection().secondary, sets.reserve()].contains(&Some(goal.secondary())) {
+                continue;
+            }
+            let (attack, title) = match goal {
+                Milestone::Assault => (Attack::Sweep, "Размах"),
+                Milestone::Defense => (Attack::BraceHit, "Защитный удар"),
+                Milestone::Warden | Milestone::Rally => (Attack::Cover, "Прикрытие"),
+                Milestone::Breaker | Milestone::Relay => (Attack::Sunder, "Пробой"),
+                Milestone::Medic => (Attack::Mend, "Лечение"),
+            };
+            if !Opening::excluded_on_route(rows, attack) {
+                continue;
+            }
+            let Ok(p) = Progress::for_goal(s, hero, goal) else {
+                continue;
+            };
+            let missing = goal.uses().saturating_sub(p.uses);
+            if missing == 0 || !(p.selected || p.in_reserve) {
+                continue;
+            }
+            let slot = if p.in_reserve { "reserve" } else { "secondary" };
+            let reason = if rows
+                .iter()
+                .any(|r| r.exclusion(attack) == Some("single_target"))
+            {
+                "single_target"
+            } else {
+                "volley_end"
+            };
+            let warning = if attack == Attack::Sweep && reason == "single_target" {
+                sweep_warning(goal, p)
+            } else {
+                let position = if p.in_reserve {
+                    "в резерве"
+                } else {
+                    "в основной ячейке"
+                };
+                let cause = if reason == "single_target" {
+                    "После залпа ни в одном зале не останется двух целей."
+                } else {
+                    "Залп завершит все три зала до применения приёма."
+                };
+                format!(
+                    "{title} {position}. До рубежа осталось {missing} из {} зачётов. {cause} Для зачёта смените состав или маршрут.",
+                    goal.uses()
+                )
+            };
+            result.push(json!({"hero_id":hero.get().to_string(),"id":goal.id(),
+                "skill":attack,"slot":slot,"exclusion":reason,
+                "missing_uses":missing,"warning":warning}));
+        }
     }
-    let goal = Milestone::Assault;
-    formation
-        .participants()
-        .filter_map(|hero| {
-            let p = Progress::for_goal(s, hero, goal).ok()?;
-            let warning = sweep_warning(goal, p);
-            (!warning.is_empty()).then(|| {
-                json!({
-                    "hero_id":hero.get().to_string(),"id":goal.id(),
-                    "missing_uses":goal.uses().saturating_sub(p.uses),"warning":warning
-                })
-            })
-        })
-        .collect()
+    result
 }
 
 fn change_hint(sets: &Loadouts, row: &Row<'_>, active: &Value) -> Result<String, String> {
@@ -759,6 +801,46 @@ mod warning_tests {
         let (f, rows) = route(&s, &[2, 3]);
         assert!(Opening::sweep_excluded_on_route(&rows));
         assert!(warnings(&s, &f, &rows).is_empty());
+    }
+
+    #[test]
+    fn прикрытие_должно_предупредить_только_по_недостигнутому_рубежу() {
+        let mut s = team();
+        s.skills.schools.nodes[0] = true;
+        s.loadouts[0].set_selection(Selection::from_ids([3, 0, 0]).unwrap());
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [12, 0]);
+        let (f, rows) = route(&s, &[2, 1, 3]);
+        let result = warnings(&s, &f, &rows);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0]["id"], "rally");
+        assert_eq!(result[0]["skill"], "cover");
+        assert_eq!(result[0]["slot"], "secondary");
+        assert_eq!(result[0]["exclusion"], "single_target");
+        assert_eq!(result[0]["missing_uses"], 12);
+    }
+
+    #[test]
+    fn резервный_заслон_должен_учитывать_свои_зачёты_и_свой_слот() {
+        let mut s = team();
+        s.progress.gain_experience(400).unwrap();
+        s.loadouts[0].restore_reserves([2, 0, 0]).unwrap();
+        s.skills.heroes.get_mut(&FOUNDER).unwrap().mastery = [0, 0, 12, 10];
+        let (f, mut rows) = route(&s, &[1, 2, 3]);
+        assert!(warnings(&s, &f, &rows).is_empty());
+        // Синтетический полный прогноз без живых целей.
+        for r in &mut rows {
+            r.targets = 0;
+            r.sweep_excluded = Some("volley_end");
+            r.remaining = [None; 5];
+            r.shield = 0;
+        }
+        let result = warnings(&s, &f, &rows);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0]["id"], "defense");
+        assert_eq!(result[0]["skill"], "brace_hit");
+        assert_eq!(result[0]["slot"], "reserve");
+        assert_eq!(result[0]["exclusion"], "volley_end");
+        assert_eq!(result[0]["missing_uses"], 2);
     }
 
     #[test]
