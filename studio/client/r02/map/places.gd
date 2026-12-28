@@ -17,6 +17,7 @@ var _places: Array
 var _indices: Array[int]
 var _selected := 0
 var _heading := Label.new()
+var _objective := Label.new()
 var _facts := RichTextLabel.new()
 var _caption := Label.new()
 const Portrait := preload("res://r02/progress/portrait.gd")
@@ -74,6 +75,15 @@ func _ready() -> void:
 		button.clip_text = true
 		button.pressed.connect(_cycle.bind(level))
 		_steps.append(button)
+	_put(_objective, Rect2(856, 82, 384, 56))
+	Interface.label(_objective, "body")
+	_objective.add_theme_color_override("font_color", GOLD)
+	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_objective.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_objective.clip_text = true
+	_objective.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_objective.mouse_filter = MOUSE_FILTER_PASS
+	_objective.hide()
 	_put(_facts, Rect2(870,205,356,282))
 	_facts.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_facts.tooltip_text = "Page Up / Page Down · прокрутить сведения"
@@ -203,7 +213,8 @@ func _show_facts(route: Dictionary) -> void:
 				_line("На цель хватит после победы", GREEN)
 	else:
 		_line(route.get("reward",""), GOLD)
-	_line(route.get("goal",""), Interface.IVORY)
+	if not _objective.visible:
+		_line(route.get("goal",""), Interface.IVORY)
 	_line(route.get("danger",""), Interface.IVORY)
 	var record := "Побед · " + str(route.get("wins","0"))
 	if not str(route.get("best","")).is_empty():
@@ -230,6 +241,10 @@ func _update() -> void:
 		button.text = title if button.disabled else "‹    %s    ›" % title
 		button.tooltip_text = title
 		button.add_theme_color_override("font_disabled_color", Interface.IVORY if i == 0 else Interface.MUTED)
+	_objective.text = route.get("goal", "")
+	_objective.tooltip_text = _objective.text
+	_objective.visible = _places.size() == 1 and _steps[0].disabled and not _objective.text.is_empty()
+	_steps[0].visible = not _objective.visible
 	_show_facts(route)
 
 
@@ -277,6 +292,7 @@ func cancel() -> void:
 
 func clear() -> void:
 	hide()
+	_objective.hide()
 	terrain.present([],-1,[])
 	for pin in _pins:
 		terrain.remove_child(pin)
