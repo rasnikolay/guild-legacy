@@ -78,6 +78,19 @@ struct Finish {
 }
 
 fn finish_route(s: &State, route: u8, difficulty: u8, ids: &[u64]) -> Finish {
+    trace_route(s, route, difficulty, ids, None, None)
+}
+
+type Record<'a> = dyn FnMut(u8, &[Value], &[BattleReport]) + 'a;
+
+fn trace_route(
+    s: &State,
+    route: u8,
+    difficulty: u8,
+    ids: &[u64],
+    order: Option<Order>,
+    mut record: Option<&mut Record<'_>>,
+) -> Finish {
     use guild_systems::tempo::Playback;
     use scheduler::{Budget, Lane, advance_until_boundary};
 
@@ -97,6 +110,10 @@ fn finish_route(s: &State, route: u8, difficulty: u8, ids: &[u64]) -> Finish {
     for room in 1..=3 {
         let plan =
             Plan::with_scenario(scenario.clone(), room, 17, &formation, members.clone()).unwrap();
+        let plan = match order {
+            Some(choice) => plan.with_order(choice).unwrap(),
+            None => plan,
+        };
         let mut state = plan.start().unwrap();
         let mut lane = Lane {
             run_id: ids[0],
@@ -104,10 +121,13 @@ fn finish_route(s: &State, route: u8, difficulty: u8, ids: &[u64]) -> Finish {
             state: &mut state,
             budget: &mut budget,
         };
-        let row = advance_until_boundary(std::slice::from_mut(&mut lane), None)
-            .unwrap()
-            .pop()
-            .unwrap();
+        let row = advance_until_boundary(
+            std::slice::from_mut(&mut lane),
+            record.is_some().then_some(ids[0]),
+        )
+        .unwrap()
+        .pop()
+        .unwrap();
         let result = row.result.unwrap();
         assert_eq!((row.room, row.used), (room, result.steps));
         steps += row.used;
@@ -120,6 +140,9 @@ fn finish_route(s: &State, route: u8, difficulty: u8, ids: &[u64]) -> Finish {
                 .map(|r| r.hero_id.get())
                 .eq(ids.iter().copied())
         );
+        if let Some(record) = &mut record {
+            record(room, &row.events, &reports);
+        }
         hp.push(reports.iter().map(|r| r.hero_hp).collect());
         if !result.won {
             return Finish {
@@ -193,4 +216,133 @@ fn выбор_защиты_должен_отсрочить_выбытие_оди
             hp: vec![vec![10], vec![0]]
         }
     );
+}
+
+#[test]
+fn доспех_на_пять_здоровья_должен_сохранить_свойство_клинка_одиночки() {
+    let mut s = prepared();
+    let chest = ItemSpec {
+        def: ItemDef::Chest,
+        quality: Quality::Blue,
+        base: 5,
+        property: None,
+    };
+    let table = drops::table(2, 1).unwrap();
+    assert!(table.entries().iter().any(|(spec, _)| *spec == chest));
+    let item = s.inventory.issue(chest).unwrap();
+    s.inventory.equip(FOUNDER, item.id).unwrap();
+    assert_eq!(s.inventory.item(item.id).unwrap().level(), 0);
+    let (_, members) = party(&s, &[1]);
+    let (stats, build) = &members[0];
+    assert_eq!(
+        (
+            stats.start_hp(30),
+            stats.basic(1, false),
+            stats.basic(2, false)
+        ),
+        (35, 8, 11)
+    );
+    assert!(build.secondary.is_none() && build.passive.is_none() && build.branch.is_none());
+    let result = finish_route(&s, 2, 1, &[1]);
+    assert_eq!(
+        result,
+        Finish {
+            won: false,
+            steps: 814,
+            hp: vec![vec![11], vec![0]]
+        }
+    );
+}
+
+// Смотрим события того же расчёта на ×2. Между попытками не переносим добычу.
+#[test]
+fn два_приёма_должны_сопоставляться_в_одном_строю_на_двух_путях() {
+    for (route, order) in [(3, None), (4, Some(Order::Mining))] {
+        for (id, skill) in [(1, "sweep"), (2, "brace_hit")] {
+            let mut s = prepared();
+            s.loadouts[0].set_selection(Selection::from_ids([id, 0, 0]).unwrap());
+            s.skills.validate(&s.loadouts, s.progress.level()).unwrap();
+            let mut credits = Vec::new();
+            let mut contacts = Vec::new();
+            let result = trace_route(
+                &s,
+                route,
+                0,
+                &[1, 2],
+                order,
+                Some(&mut |room, events, reports| {
+                    let owner = &reports[0];
+                    assert_eq!(owner.hero_id, FOUNDER);
+                    assert_eq!(
+                        (reports[1].mastery.sweep, reports[1].mastery.brace_hit),
+                        (0, 0)
+                    );
+                    credits.push((
+                        owner.mastery.sweep,
+                        owner.mastery.brace_hit,
+                        owner.brace_blocked,
+                    ));
+                    for e in events.iter().filter(|e| e["kind"] == "contact") {
+                        if (e["attack"] == skill && e["actor_id"] == 0)
+                            || e.get("brace_action_id").is_some()
+                        {
+                            contacts.push(json!([
+                                room,
+                                e["tick"],
+                                e["action_id"],
+                                e["victim_id"],
+                                e["damage"],
+                                e["shield_loss"],
+                                e["brace_action_id"],
+                                e["brace_blocked"]
+                            ]));
+                        }
+                    }
+                }),
+            );
+            // Шаги, минимум ОЗ по участникам, зачёты и поглощение по залам,
+            // два контакта одного Размаха либо первый удар и связанный блок.
+            let (steps, minimum, expected, first) = match (route, id) {
+                (3, 1) => (
+                    483,
+                    [24, 26],
+                    [(0, 0, 0), (1, 0, 0), (0, 0, 0)],
+                    json!([
+                        [2, 76, 8, 1, 8, 0, null, null],
+                        [2, 76, 8, 3, 5, 0, null, null]
+                    ]),
+                ),
+                (3, 2) => (
+                    483,
+                    [25, 26],
+                    [(0, 1, 2), (0, 2, 1), (0, 1, 0)],
+                    json!([[1, 76, 5, 1, 8, 0, null, null], [1, 80, 6, 0, 0, 0, 5, 2]]),
+                ),
+                (4, 1) => (
+                    607,
+                    [22, 26],
+                    [(0, 0, 0), (1, 0, 0), (0, 0, 0)],
+                    json!([
+                        [2, 76, 7, 4, 11, 0, null, null],
+                        [2, 76, 7, 2, 5, 0, null, null]
+                    ]),
+                ),
+                (4, 2) => (
+                    603,
+                    [24, 26],
+                    [(0, 1, 2), (0, 2, 1), (0, 1, 2)],
+                    json!([[1, 76, 5, 2, 8, 0, null, null], [1, 121, 7, 0, 0, 0, 5, 2]]),
+                ),
+                _ => unreachable!(),
+            };
+            assert!(result.won);
+            assert_eq!(result.steps, steps);
+            assert_eq!(
+                [0, 1].map(|i| result.hp.iter().map(|row| row[i]).min().unwrap()),
+                minimum
+            );
+            assert_eq!(credits, expected);
+            assert_eq!(json!(&contacts[..2]), first);
+        }
+    }
 }
