@@ -26,8 +26,12 @@ static var _scales_edge := PackedVector2Array([Vector2(-6, 6), Vector2(-2, 9),
 static var _vamp := PackedVector2Array([Vector2(0, -4.1), Vector2(5.7, -4.9),
 		Vector2(8.2, -3.95), Vector2(8.65, -2.35), Vector2(6.1, -1.3),
 		Vector2(0.5, -0.5)])
-static var _cuff_edge := PackedVector2Array([Vector2(-4, -2), Vector2(-2, -3.4),
-		Vector2(1, -2), Vector2(4, -3.5)])
+static var _boot_lining := PackedVector2Array([Vector2(-4.6, -2.2), Vector2(-4, -5),
+		Vector2(-2, -6.4), Vector2(0, -4.8), Vector2(2, -6), Vector2(4.5, -5.3),
+		Vector2(5, -2.8), Vector2(2.5, -3.4), Vector2(1, -1.5),
+		Vector2(-1, -3), Vector2(-3.2, -1.2)])
+static var _toe_cap := PackedVector2Array([Vector2(2.2, -4.4), Vector2(5.7, -4.9),
+		Vector2(8.2, -3.95), Vector2(8.65, -2.35), Vector2(5.3, -1.3)])
 
 # Cuff profiles in the forearm plate's local space, with the elbow at zero.
 static var _ribbed_rim := PackedVector2Array([Vector2(-5, 0), Vector2(-3, -3),
@@ -768,8 +772,13 @@ func _stepping_leg(foot: Vector4, near_side: bool) -> void:
 		_trim(_boots_trim)
 	if _boots_trim == BOOTS_TRIM["m"]:
 		_axes(ankle, foot.w)
-		draw_polyline(_cuff_edge, HIDE * _tint, 4.0, true)
-		draw_polyline(_cuff_edge, LINING * _tint, 2.4, true)
+		_line(Vector2(-4, -2.1), Vector2(4, -2.8), 3.8, HIDE)
+		draw_colored_polygon(_boot_lining, LINING * _tint)
+	elif _boots_trim == BOOTS_TRIM["l"]:
+		_axes(boot, foot.w)
+		draw_colored_polygon(_toe_cap, IRON * _tint)
+		_line(Vector2(2.6, -3.9), Vector2(5.7, -4.1), 1.65, SILVER)
+		_line(Vector2(5.7, -4.1), Vector2(8.1, -3.1), 1.5, GLINT)
 	elif _boots:
 		_axes(ankle, foot.w)
 		_line(Vector2(2, 1), Vector2(9, 2), 3.8, OUTLINE)
