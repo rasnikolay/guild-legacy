@@ -305,6 +305,95 @@ mod tests {
     }
 
     #[test]
+    fn привязка_должна_брать_вещи_колонки_и_места_всего_отряда() {
+        use guild_systems::inventory::{ItemDef, ItemSpec, Quality};
+        let (mut s, o, ally) = pair();
+        let blade = |s: &State, hero| {
+            s.inventory
+                .equipped(hero)
+                .unwrap()
+                .get(Slot::Blade)
+                .unwrap()
+                .id()
+                .get()
+        };
+        let selected = blade(&s, FOUNDER);
+        let other = blade(&s, ally);
+        let gloves = s
+            .inventory
+            .issue(ItemSpec {
+                def: ItemDef::Gloves,
+                quality: Quality::Green,
+                base: 3,
+                property: None,
+            })
+            .unwrap();
+        s.inventory.equip(ally, gloves.id).unwrap();
+        let duplicate = s
+            .inventory
+            .issue(drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap();
+        s.inventory.equip(FOUNDER, duplicate.id).unwrap();
+        let before = s.clone();
+        let mut slots = SOLO;
+        slots[2] = Some(ally);
+        let (plan, ids) = watch(&s, &o, slots, FOUNDER, 1, 0).unwrap();
+        assert_eq!(ids, [selected, other, gloves.id.get()]);
+        let view = view(&s, &o, slots, FOUNDER, 1).unwrap();
+        assert_eq!(
+            json!(plan.comparison(FOUNDER).unwrap()),
+            view["sets"][0]["preview"]
+        );
+        let (second, _) = watch(&s, &o, slots, FOUNDER, 1, 1).unwrap();
+        assert_ne!(plan, second);
+        assert_eq!(
+            json!(second.comparison(FOUNDER).unwrap()),
+            view["sets"][1]["preview"]
+        );
+        slots.swap(0, 2);
+        let (swapped, ids) = watch(&s, &o, slots, FOUNDER, 1, 0).unwrap();
+        assert_ne!(plan, swapped);
+        assert_eq!(ids, [other, gloves.id.get(), selected]);
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn привязка_должна_различать_равноценные_вещи_спутника() {
+        let (mut s, o, ally) = pair();
+        let mut slots = SOLO;
+        slots[2] = Some(ally);
+        let mut equip = || {
+            let item = s
+                .inventory
+                .issue(drops::for_win(std::num::NonZeroU64::MIN))
+                .unwrap();
+            s.inventory.equip(ally, item.id).unwrap();
+            watch(&s, &o, slots, FOUNDER, 1, 0).unwrap()
+        };
+        let (plan, ids) = equip();
+        let (replacement, changed) = equip();
+        assert_eq!(
+            json!(plan.comparison(FOUNDER).unwrap()),
+            json!(replacement.comparison(FOUNDER).unwrap())
+        );
+        assert_ne!(plan, replacement);
+        assert_eq!(ids[0], changed[0]);
+        assert_ne!(ids[1], changed[1]);
+    }
+
+    #[test]
+    fn привязка_не_должна_подставлять_соседнюю_колонку() {
+        let (mut s, o) = example();
+        s.loadouts[0]
+            .save(Preset::Second, Loadout::empty("Другой"), &s.inventory)
+            .unwrap();
+        assert!(watch(&s, &o, SOLO, FOUNDER, 2, 0).is_ok());
+        for index in [1, 2, usize::MAX] {
+            assert!(watch(&s, &o, SOLO, FOUNDER, 2, index).is_err());
+        }
+    }
+
+    #[test]
     fn перестановка_должна_убрать_прогноз_второго_удара_из_сравнения() {
         let (s, o, ally) = pair();
         let mut slots = SOLO;
