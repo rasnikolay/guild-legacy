@@ -1,12 +1,12 @@
 //! Единственная точка записи глав. Клиент указывает намерение и номер
 //! показанного этапа. Число побед, время и добыча вычисляются здесь.
-use super::{Command, Page, STALE, Session, State, explain, views};
+use super::{Command, Page, STALE, Session, State, explain};
 use crate::arena::chapters::{self, fight};
 use guild_systems::{
     campaign::FOUNDER,
     chapters::{COUNT, END, INVALID, Road, Stage, capacity},
     ids::HeroId,
-    inventory::{IssuedItem, Item, ItemSpec, Location, Property, Quality},
+    inventory::{IssuedItem, Item, ItemSpec, Location, Property, Quality, Slot},
     roster::company::{Change, RECRUITS},
 };
 use serde::Deserialize;
@@ -31,15 +31,34 @@ pub(super) enum Order {
 
 // Номер места выбирают только в снаряжении. До этого и строка прогноза,
 // и карточка описывают один вид кольца.
-const RING_KIND: &str = "Кольцо";
+fn drop_kind(slot: Slot) -> &'static str {
+    if slot.is_ring() {
+        "Кольцо"
+    } else {
+        crate::names::slot_name(slot)
+    }
+}
+
+fn drop_stat(spec: ItemSpec) -> String {
+    format!("{} +{}", crate::gear::stat(spec.def.slot()), spec.base)
+}
+
+fn forecast_title(spec: ItemSpec) -> String {
+    let kind = match spec.def.slot() {
+        Slot::Boots => "Обувь",
+        slot => drop_kind(slot),
+    };
+    let mut title = format!("{kind} · {}", drop_stat(spec));
+    match spec.property {
+        Some(Property::Group(n)) => title.push_str(&format!(" · по группе +{n}")),
+        Some(Property::Shield(n)) => title.push_str(&format!(" · по щиту +{n}")),
+        None => (),
+    }
+    title
+}
 
 fn drop_item(spec: ItemSpec, shape: &str) -> Value {
     let slot = spec.def.slot();
-    let kind = if slot.is_ring() {
-        RING_KIND
-    } else {
-        crate::names::slot_name(slot)
-    };
     let quality = match spec.quality {
         Quality::Gray => "Обычная",
         Quality::Green => "Необычная",
@@ -51,7 +70,7 @@ fn drop_item(spec: ItemSpec, shape: &str) -> Value {
         None => String::new(),
     };
     json!({
-        "slot": slot as usize, "kind": kind, "power": spec.base,
+        "slot": slot as usize, "kind": drop_kind(slot), "power": spec.base, "stat": drop_stat(spec),
         "quality": quality, "color": crate::gear::color(spec.quality),
         "shape": shape, "property": property,
     })
@@ -115,13 +134,8 @@ fn entry(stage: Stage) -> Value {
     let mut view = chapters::describe(stage);
     if stage.boss() {
         let drops = stage.drops().map(|row| {
-            let title = if row.spec.def.slot().is_ring() {
-                format!("{RING_KIND} +{}", row.spec.base)
-            } else {
-                views::loot_name(row.spec)
-            };
             json!({
-                "title": title,
+                "title": forecast_title(row.spec),
                 // У будущей вещи ещё нет номера, от которого зависит отделка.
                 "item": drop_item(row.spec, ""),
                 "first_pct": row.first_pct,

@@ -211,7 +211,7 @@ func _fill(row: Dictionary) -> void:
 	else:
 		UI.text(self,Rect2(16,y+3,WIDTH-32,25),"Впервые %d %%   ·   Повтор %d %%"%[row.first_pct,row.repeat_pct],16,UI.INK).name="Odds"
 	y+=30
-	UI.text(self,Rect2(16,y,148,27),"Сила  %s"%item.power,18,UI.GOOD).name="Power"
+	UI.text(self,Rect2(16,y,148,27),item.get("stat","База +%d"%item.power),18,UI.GOOD).name="Power"
 	UI.text(self,Rect2(164,y,156,27),item.get("quality",""),16,accent).name="Quality"
 	y+=32
 	if not str(item.get("property","")).is_empty():

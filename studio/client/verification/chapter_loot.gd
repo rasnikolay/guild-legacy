@@ -17,6 +17,7 @@ func _forecast(cleared: bool) -> bool:
 	if not _press("Drops"): return false
 	await process_frame
 	var sheet: Control = screen.modal.sheet
+	if not _check(sheet.get_node("Title0").text == "Шлем · Здоровье +2","прогноз показывает базовое здоровье"): return false
 	for i in rows.size():
 		if not _check(sheet.get_node("Title%d"%i).text == rows[i].title,"прогноз вида"): return false
 		for mode in 2:
@@ -55,6 +56,8 @@ func _first() -> bool:
 	if not await _scales(gear._equip,[gear._back,gear._equip,gear._retry]): return false
 	if not _check(gear._review.visible and gear._problem == "" and gear._review._right.id == row.item_id
 			and gear._equip.has_focus() and game.pending == "","сравнение именно первого приза"): return false
+	if not _check(row.item.stat == "Здоровье +2" and gear._review._right.stat == row.item.stat
+			and gear._review._right.rank == "+0","у находки и сравнения одно здоровье при нулевой заточке"): return false
 	_key(KEY_ESCAPE)
 	if not await _page("chapters"): return false
 	if not _check(screen.selected == 10 and screen.target == 11 and screen._line_for(10) == line

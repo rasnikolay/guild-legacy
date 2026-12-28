@@ -92,13 +92,20 @@ fn прогноз_должен_описывать_каждую_вещь_по_к�
             assert!(row.get("item_id").is_none());
             assert_eq!(item["power"], spec.base);
             assert_eq!(item["slot"], slot as usize);
+            let stat = if slot.is_attack() {
+                "Атака"
+            } else {
+                "Здоровье"
+            };
+            assert_eq!(item["stat"], format!("{stat} +{}", spec.base));
             if spec.def == ItemDef::Ring {
                 rings += 1;
-                assert_eq!(row["title"], format!("Кольцо +{}", spec.base));
+                assert_eq!(row["title"], format!("Кольцо · Атака +{}", spec.base));
                 assert_eq!(item["slot"], 12);
                 assert_eq!(item["kind"], "Кольцо");
             } else {
-                assert_eq!(row["title"], views::loot_name(spec));
+                let old = crate::session::views::loot_name(spec);
+                assert_eq!(row["title"], old.replacen(" +", &format!(" · {stat} +"), 1));
                 assert_eq!(item["kind"], crate::names::slot_name(slot));
             }
             assert_eq!(item["shape"], "");
@@ -116,6 +123,28 @@ fn прогноз_должен_описывать_каждую_вещь_по_к�
         }
     }
     assert_eq!(rings, 6);
+}
+
+#[test]
+fn прогноз_и_находка_должны_совпадать_со_сравнением_до_заточки() {
+    let mut s = initial();
+    let stats = guild_systems::stats::stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress);
+    let mut slots = std::collections::BTreeSet::new();
+    for n in (10..=END).step_by(10) {
+        let stage = Stage::new(n).unwrap();
+        let view = entry(stage);
+        for (i, drop) in stage.drops().enumerate() {
+            let grant = s.inventory.issue(drop.spec).unwrap();
+            let item = s.inventory.item(grant.id).unwrap();
+            slots.insert(item.slot());
+            let card = crate::gear::card(item, &stats, "", true, false);
+            assert_eq!(card["rank"], "+0");
+            assert_eq!(view["drops"][i]["item"]["stat"], card["stat"]);
+            assert_eq!(loot_row(item, stage, 1)["item"]["stat"], card["stat"]);
+        }
+    }
+    // У кольца один вид до выбора места.
+    assert_eq!(slots.len(), Slot::COUNT - 1);
 }
 
 #[test]
@@ -164,7 +193,7 @@ fn повторный_просмотр_старая_команда_и_перез
         loot[0],
         json!({"stage":10,"win":1,"item_id":item.id().get().to_string(),
         "title":crate::names::title(item),
-        "item":{"slot":4,"kind":"Шлем","power":2,"quality":"Редкая",
+        "item":{"slot":4,"kind":"Шлем","power":2,"stat":"Здоровье +2","quality":"Редкая",
             "color":"#96caff","shape":"","property":""}})
     );
     let saved = s.state.clone();

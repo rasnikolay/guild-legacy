@@ -56,8 +56,8 @@ func _matches(card, row: Dictionary) -> bool:
 			var font: Font=label.get_theme_font("font")
 			var width := font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.get_theme_font_size("font_size")).x
 			if not _check(width<=label.size.x,"полная строка · "+str(label.name)): return false
-	if not _check(card.get_node("Power").text=="Сила  %s"%item.power and card.get_node("Quality").text==item.get("quality",""),
-			"сила и качество из строки"): return false
+	if not _check(card.get_node("Power").text==item.stat and card.get_node("Quality").text==item.get("quality",""),
+			"характеристика и качество из строки"): return false
 	var property := str(item.get("property",""))
 	if not _check(card.has_node("Property")==not property.is_empty() and
 			(property.is_empty() or card.get_node("Property").text==property),"только известное свойство"): return false
@@ -228,7 +228,7 @@ func _identities() -> bool:
 	for i in 8:
 		var win := 2+i/2 if i<5 else 4294967293+i-5
 		view.receipt.loot.append({"item_id":str(9007199254740993+i),"title":"Образец","stage":10,"win":win,
-			"item":{"kind":"Кольцо","slot":12,"power":12+i}})
+			"item":{"kind":"Кольцо","slot":12,"power":12+i,"stat":"Атака +%d"%(12+i)}})
 	view.receipt.loot[6].item_id="340282366920938463463374607431768211455"
 	var sent := []
 	sample.requested.connect(func(command): sent.append(command))
@@ -307,6 +307,11 @@ func _predictions() -> bool:
 		if not _press("Drops"): return false
 		var rows: Array=screen.view.entries[n-1].drops
 		for i in rows.size():
+			var title: Label=modal.sheet.get_node("Title%d"%i)
+			if not _check(title.text==rows[i].title and title.text.contains(rows[i].item.stat)
+					and title.get_line_count()<=title.get_visible_line_count()
+					and title.get_rect().end.x<=modal.sheet.get_node("Odds%d_0"%i).position.x,
+					"вид, характеристика и свойство помещаются перед шансами · %d/%d"%[n,i]): return false
 			_key(KEY_TAB)
 			_key(KEY_ENTER)
 			if not _check(modal.card.pinned,"явный просмотр прогноза без задержки"): return false
