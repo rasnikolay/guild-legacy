@@ -149,7 +149,7 @@ static func _ordered_after(rows: Array, after: Variant) -> Array:
 	return ordered
 
 
-func report(battle: Dictionary, members: Array, who: String, attempt := "", personal := "") -> void:
+func report(battle: Dictionary, members: Array, who: String, attempt := "", personal := {}) -> void:
 	# All three records belong to this archived battle only. A last hit
 	# can precede a shield change on the same step.
 	var room := int(battle.room)
@@ -166,15 +166,18 @@ func report(battle: Dictionary, members: Array, who: String, attempt := "", pers
 		for hit in hits:
 			ids[int(hit.victim_id)] = {"id":int(hit.victim_id)}
 		after = _ordered_after(ids.values(), battle.get("volley_remaining"))
+	var action := preload("res://r02/insignia/sweep_preview.gd").report(battle, members, attempt)
 	if personal.is_empty():
 		_column(0, "Прогноз при входе · после залпа", forecast(rows))
 	else:
-		_column(0, "Факт · " + who, personal)
-	var action := preload("res://r02/insignia/sweep_preview.gd").report(battle, members, attempt)
-	if not action.is_empty():
+		_column(0, "Факт · " + who, personal.line)
+		members = members.duplicate(true)
+		for member in members:
+			member.name = "№%s %s" % [member.hero_id, member.name]
+	if not action.is_empty() and (personal.is_empty() or battle.sweep_pair.hero_id == personal.hero_id):
 		var panel := _columns[0]
 		panel.push_color(Color("#8de4ca"))
-		panel.add_text("\n\nФакт · отдельное действие\n")
+		panel.add_text("\n\nФакт · отдельное действие\n" if personal.is_empty() else "\n\nПопадания этого приёма\n")
 		panel.pop()
 		panel.add_text(action)
 	if not personal.is_empty() and not rows.is_empty():

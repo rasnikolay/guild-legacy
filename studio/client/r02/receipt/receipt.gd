@@ -773,13 +773,16 @@ func _open_personal_room() -> void:
 		if not hit is Dictionary or not _numbers_for_volley(hit):
 			return
 	var note: String = fact.line
+	if _attempt.get("income") is Dictionary:
+		note = "Последний поход серии · №%d\n" % int(_attempt.cycle) + note
 	var member: Dictionary = fact.member
 	if typeof(member.get("hero_hp")) in [TYPE_INT, TYPE_FLOAT] and member.hero_hp >= 0:
 		note += "\nЗдоровье в конце зала · %d" % member.hero_hp
 	_origin = _tabs[_person]
 	_saved_scroll = _scroll.scroll_vertical
 	$Center.hide()
-	_volley.report(source.battle, source.members, _origin.text, source.attempt_id, note)
+	_volley.report(source.battle, source.members, _origin.text, source.attempt_id,
+			{"hero_id":hero.hero_id, "line":note})
 
 
 static func _numbers_for_volley(hit: Dictionary) -> bool:
