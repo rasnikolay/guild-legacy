@@ -32,8 +32,9 @@ func _init(compact := false, practice := false) -> void:
 	framing.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(framing)
 	framing.add_child(_figure)
-	_figure.position = Vector2(184,250) if _practice else Vector2(122,414)
-	_figure.scale = Vector2.ONE * (2.76 if _practice else 4.65)
+	# В тесной рамке оставляем место справа под остриё и снизу под гарду.
+	_figure.position = Vector2(184,250) if _practice else Vector2(90,378)
+	_figure.scale = Vector2.ONE * (2.76 if _practice else 4.4)
 	_figure.tailored = true
 	_badge.position = Vector2(14,375)
 	_badge.size = Vector2(62,62)
@@ -90,14 +91,20 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null, b
 	var emblem: int = Company.palette(ids)[hero_id]
 	_tone = Company.TONES[emblem]
 	var yard: Variant = account.get("yard")
-	if yard is Dictionary:
+	var worn: Variant = null
+	if yard is Dictionary and yard.get("heroes") is Array:
 		for member in yard.get("heroes",[]):
-			if member.get("hero_id") == hero_id and member.get("equipment") is Dictionary:
-				_figure.wear_snapshot(member.equipment)
-				_figure.identify(emblem,false)
-				_figure.pose("idle",0.0,Vector2(2,-1))
-				_figure.show()
+			if not member is Dictionary or member.get("hero_id") != hero_id:
+				continue
+			if worn != null or not member.get("equipment") is Dictionary:
+				worn = null
 				break
+			worn = member.equipment
+	if worn is Dictionary:
+		_figure.wear_snapshot(worn)
+		_figure.identify(emblem,false)
+		_figure.pose("idle",0.0,Vector2(2,-1))
+		_figure.show()
 	_name.text = display_name(person,account.heroes)
 	if _compact:
 		accessibility_name = _name.text
