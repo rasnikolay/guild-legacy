@@ -169,14 +169,22 @@ func _pin(at: Vector2, id: int, caption: String, chosen: bool) -> void:
 	var radius := 37 if chosen else 30
 	if chosen:
 		draw_texture_rect(GLOW,Rect2(at-Vector2(76,76),Vector2(152,152)),false,Color("ffd67abb"))
-	draw_circle(at+Vector2(0,4),radius+2,Color("08151bc0"))
-	draw_circle(at,radius,INK,true,-1,true)
-	draw_circle(at,radius-2,rim,false,3 if chosen else 1.5,true)
+	# At the entrance there are no links to mask. Let the valley show
+	# through the focus ring and ground the gate on its own terrace.
+	var entrance := id == 0 and _points.size() == 1
+	if not entrance:
+		draw_circle(at+Vector2(0,4),radius+2,Color("08151bc0"))
+		draw_circle(at,radius,INK,true,-1,true)
+		draw_circle(at,radius-2,rim,false,3 if chosen else 1.5,true)
 	if chosen:
-		draw_circle(at,30,Color("334758"))
+		if not entrance:
+			draw_circle(at,30,Color("334758"))
 		draw_polyline(PackedVector2Array([at+Vector2(-9,-54),at+Vector2(0,-45),at+Vector2(9,-54)]),LIGHT,4,true)
-	draw_set_transform(at,0,Vector2.ONE*(1.12 if chosen else 0.94))
-	Landmark.draw(self,id)
+	if entrance:
+		_gate(at)
+	else:
+		draw_set_transform(at,0,Vector2.ONE*(1.12 if chosen else 0.94))
+		Landmark.draw(self,id)
 	draw_set_transform(Vector2.ZERO,0)
 	if caption.is_empty():
 		return
@@ -189,3 +197,28 @@ func _pin(at: Vector2, id: int, caption: String, chosen: bool) -> void:
 	if chosen:
 		draw_line(at+Vector2(-half,73),at+Vector2(half,73),LIGHT,2)
 	draw_string(font,at+Vector2(-88,64),caption,HORIZONTAL_ALIGNMENT_CENTER,176,px,LIGHT if chosen else Color.WHITE)
+
+
+func _gate(at: Vector2) -> void:
+	draw_set_transform(at+Vector2(-6,21),0,Vector2(1,0.25))
+	draw_circle(Vector2.ZERO,39,Color("0c212dbb"),true,-1,true)
+	draw_set_transform(at,0)
+	for step in 4:
+		var w := 8+step*2
+		draw_rect(Rect2(-w,15+step*3,w*2,3),Color("574937"))
+		draw_line(Vector2(-w,15+step*3),Vector2(w,15+step*3),LIGHT,1)
+	for side: int in [-1,1]:
+		var x := 20*side
+		draw_rect(Rect2(x-8,-10,16,29),INK)
+		draw_rect(Rect2(x-6,-9,12,26),Color("86918b"))
+		draw_rect(Rect2(x+1,-9,5,26),Color("eac58b"))
+		draw_rect(Rect2(x-2,-4,3,7),INK)
+		draw_colored_polygon(PackedVector2Array([Vector2(x-10,-9),Vector2(x,-22),Vector2(x+10,-9)]),Color("773428"))
+		draw_line(Vector2(x,-22),Vector2(x+10,-9),Color("ffb96a"),2,true)
+		draw_line(Vector2(x-9,-9),Vector2(x+9,-9),LIGHT,2)
+	draw_rect(Rect2(-14,-16,28,33),INK)
+	draw_set_transform(at,0,Vector2.ONE*1.25)
+	Landmark.draw(self,0)
+	draw_arc(Vector2(0,5),6,PI,TAU,16,LIGHT,1.4,true)
+	draw_texture_rect(GLOW,Rect2(-14,-4,28,28),false,Color("ffab48"))
+	draw_line(Vector2(-4,12),Vector2(4,12),LIGHT,2)
