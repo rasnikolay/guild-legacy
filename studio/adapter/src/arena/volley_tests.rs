@@ -386,8 +386,7 @@ fn личный_ритм_должен_оставить_окно_перехват
     );
 }
 
-#[test]
-fn перестановка_должна_различать_контакт_обхода_и_гибель_врага_до_него() {
+fn rear_plan(swapped: bool) -> Plan {
     use guild_systems::formation::{Formation, Roster};
     let mut s = state(1);
     let blade = s
@@ -405,21 +404,26 @@ fn перестановка_должна_различать_контакт_об�
         starter(1).1,
     );
     let weak = starter(2);
+    let mut team = [strong.clone(), weak.clone()];
+    if swapped {
+        team.reverse();
+    }
+    let ids = team.each_ref().map(|(_, b)| b.hero_id);
+    let formation = Formation::restore(
+        [Some(ids[0]), None, Some(ids[1]), None, None],
+        Roster {
+            available: &ids,
+            limit: 3,
+        },
+    )
+    .unwrap();
+    Plan::with_scenario(hard(), 3, 57, &formation, team.to_vec()).unwrap()
+}
+
+#[test]
+fn перестановка_должна_различать_контакт_обхода_и_гибель_врага_до_него() {
     for swapped in [false, true] {
-        let mut team = [strong.clone(), weak.clone()];
-        if swapped {
-            team.reverse();
-        }
-        let ids = team.each_ref().map(|(_, b)| b.hero_id);
-        let formation = Formation::restore(
-            [Some(ids[0]), None, Some(ids[1]), None, None],
-            Roster {
-                available: &ids,
-                limit: 3,
-            },
-        )
-        .unwrap();
-        let p = Plan::with_scenario(hard(), 3, 57, &formation, team.to_vec()).unwrap();
+        let p = rear_plan(swapped);
         let mut a = p.start().unwrap();
         let mut events = Vec::new();
         a.run(21, Some(&mut events));
@@ -743,4 +747,101 @@ fn одна_уцелевшая_цель_должна_дать_один_зачё�
     assert_eq!(hits, 1);
     assert_eq!(hero.useful.sweep, 1);
     assert!(frame.state.sweep_pair(id).is_none());
+}
+
+#[test]
+fn возврат_в_зал_должен_связать_фоновый_обход_только_с_личным_итогом_тылового_героя() {
+    use guild_systems::tempo::{Playback, Speed};
+    use scheduler::batch::{Run, advance};
+
+    let mut background = rear_plan(false).start().unwrap();
+    let mut paused = plan_for(hard(), 3, vec![starter(3)]).start().unwrap();
+    let mut seen = Vec::new();
+    background.run(80, Some(&mut seen));
+    let from = background.tick();
+    let id = starter(2).1.hero_id;
+    let rows = advance(
+        vec![
+            Run::live(
+                1,
+                1,
+                &mut background,
+                4,
+                Playback {
+                    speed: Speed::Quad,
+                    paused: false,
+                },
+            )
+            .unwrap(),
+            Run::live(
+                2,
+                1,
+                &mut paused,
+                4,
+                Playback {
+                    speed: Speed::Normal,
+                    paused: true,
+                },
+            )
+            .unwrap(),
+        ],
+        Some(2),
+    )
+    .unwrap();
+    assert!(rows.iter().all(|r| r.events.is_empty()));
+    assert_eq!((from, background.tick(), paused.tick()), (80, 96, 0));
+    let fact = background.rear_since(3, id, from).unwrap();
+    assert_eq!(json!(fact)["hero_id"], "2");
+    assert_eq!((fact.hero_actor_id, fact.reply.actor_id), (101, 2));
+    assert!(fact.reply_in_window);
+    assert_eq!(
+        (fact.reply.tick, fact.resolved_tick, fact.reply.rear_loss),
+        (84, 92, 3)
+    );
+    assert!(seen.iter().any(|e| e["kind"] == "started"
+        && e["actor_id"] == fact.reply.actor_id
+        && e["victim_id"] == fact.hero_actor_id
+        && e["action_id"] == fact.reply.action_id
+        && e["contact_tick"] == fact.resolved_tick));
+    assert!(background.rear_since(3, FOUNDER, from).is_none());
+    assert!(background.rear_since(2, id, from).is_none());
+    assert!(background.rear_since(3, id, background.tick()).is_none());
+    assert!(background.decision_facts().is_empty());
+    background.run(1200, None);
+    let reports = background.member_reports();
+    let index = reports.iter().position(|r| r.hero_id == id).unwrap();
+    let facts = background.decision_facts()[index];
+    assert!(facts.consistent_with(&background.threat_reports()[index]));
+    assert_eq!(facts.rear_reply, Some(fact.reply));
+    assert!(background.rear_since(3, id, 96).is_none());
+}
+
+#[test]
+fn возврат_в_зал_должен_отделить_старый_ответ_от_момента_потери() {
+    let mut a = rear_plan(false).start().unwrap();
+    let id = starter(2).1.hero_id;
+    a.run(92, None);
+    assert!(a.rear_since(3, id, 80).is_none());
+    let from = a.tick();
+    a.run(1, None);
+    let hit = a.rear_since(3, id, from).unwrap();
+    assert_eq!((hit.reply.tick, hit.resolved_tick), (84, 92));
+    assert!(!hit.reply_in_window);
+    assert!(a.rear_since(3, id, 84).unwrap().reply_in_window);
+    assert!(!a.rear_since(3, id, 85).unwrap().reply_in_window);
+}
+
+#[test]
+fn возврат_в_зал_не_должен_повторять_отмену_на_плановом_шаге_обхода() {
+    let mut a = rear_plan(true).start().unwrap();
+    a.run(85, None);
+    let cancelled = a.rear_since(3, FOUNDER, 84).unwrap();
+    assert_eq!(
+        (cancelled.resolved_tick, cancelled.reply.contact_tick),
+        (84, 92)
+    );
+    assert_eq!(cancelled.reply.rear_loss, 0);
+    let from = a.tick();
+    a.run(11, None);
+    assert!(a.rear_since(3, FOUNDER, from).is_none());
 }
