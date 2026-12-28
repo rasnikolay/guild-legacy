@@ -2,7 +2,7 @@ extends "res://verification/repeat_paths.gd"
 
 const Trip := preload("res://r02/map/source_trip.gd")
 const Runs := preload("res://studio/runs.gd")
-const Panel := preload("res://r02/map/repeat_panel.gd")
+const RepeatPanel := preload("res://r02/map/repeat_panel.gd")
 const TEAM := ["1","2","","",""]
 var _reads := []
 
@@ -53,7 +53,7 @@ func _comparison() -> bool:
 	for expected in ["+25%","32 → 40","После вашего залпа 0 → 8","7 → 9","40 → 50","На цель хватит"]:
 		if not text.contains(expected):
 			return false
-	if not Panel._reward(board._routes[1]).contains("9 золота"):
+	if not RepeatPanel._reward(board._routes[1]).contains("9 золота"):
 		return false
 	board.cancel()
 	return _calls.is_empty() and not board._strip.visible and board._facts.get_parsed_text().is_empty() and board.choose.accessibility_description.is_empty() and _map.selection() == Vector2i(4,0)
