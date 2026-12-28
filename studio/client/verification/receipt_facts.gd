@@ -7,7 +7,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -40,6 +40,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "tempo" in OS.get_cmdline_user_args():
+		if _tempo(page, view):
+			print("GL_RECEIPT_TEMPO_OK")
+			quit(0)
+		return
 	if "moves" in OS.get_cmdline_user_args():
 		if await _moves(page, view):
 			print("GL_RECEIPT_MOVES_OK")
@@ -126,6 +131,52 @@ func _overview() -> void:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
 		return
 	_training(page)
+
+
+func _tempo(page: Receipt, view: Dictionary) -> bool:
+	# Два тёзки. В первой попытке у автора срыва откат не сократился.
+	view.merge({"route_id":1, "difficulty":0, "grant_version":1, "slots":["2","","3","",""],
+		"receipt_home":{"heroes":[{"id":"2","busy_reason":""},{"id":"3","busy_reason":""}]}})
+	view.battle.merge({"rules_version":1, "focused_power":true})
+	var hero: Dictionary = view.members[0]
+	hero.merge({"pair":"tempo","pair_spent":true,"pair_ticks":0,"pair_blocked":0})
+	var previous := view.duplicate(true)
+	previous.attempt_id = "80"
+	view.previous = previous
+	view.comparable = true
+	hero.pair_ticks = 12.0
+	page.present(view)
+	var text := page._results.text
+	if (not text.contains("Попытка №80 · №2 · зал 3 · связка «Темп» · тяжёлый удар сорван, откат второго приёма не сократился.")
+			or not text.contains("Попытка №81 · №2 · зал 3 · связка «Темп»")
+			or not text.contains("на 12 шагов.") or text.contains("30 шагов")):
+		_fail("Итог должен различать нулевой и частичный эффект одного героя")
+		return false
+	page._pick_person(1)
+	if page._results.text.contains("«Темп»") or page._compare.text.contains("связки"):
+		_fail("Срыв не должен переходить к тёзке")
+		return false
+	hero.erase("pair_ticks")
+	previous.battle.focused_power = false
+	page.present(view)
+	if not page._results.text.contains("Изменение отката неизвестно.") or page._results.text.contains("не сократился"):
+		_fail("Пропуск числа нельзя считать нулём или заменять прошлым эффектом")
+		return false
+	hero.pair_ticks = 12
+	hero.room = 2
+	page.present(view)
+	if page._results.text.contains("«Темп»"):
+		_fail("Нельзя приписывать эффект другому залу")
+		return false
+	hero.room = 3
+	page.present(view)
+	var calls := []
+	page.compare_requested.connect(func(id): calls.append(id))
+	page._compare.pressed.emit()
+	if calls != ["2"] or not page._compare.text.contains("связки"):
+		_fail("Просмотр наборов должен открыть героя этого зала")
+		return false
+	return true
 
 
 func _moves(page: Receipt, view: Dictionary) -> bool:
