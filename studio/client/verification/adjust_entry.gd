@@ -148,7 +148,7 @@ func _changed_party() -> bool:
 	party._places[0].pressed.emit()
 	party._compare.pressed.emit()
 	var moved := ["3","","","",""]
-	if _game.calls != [{"op":"map"},{"op":"compare_sets","hero_id":"3","room":1,"slots":moved,"key":"here"}]:
+	if _game.calls != [{"op":"map"},{"op":"compare_sets","hero_id":"3","room":1.0,"slots":moved,"key":"here"}]:
 		return false
 	_reply("compare_sets",home,{})
 	_key(KEY_ESCAPE)
