@@ -96,7 +96,8 @@ func _run() -> void:
 	menu.pending = "settle"
 	skills._commit.pressed.emit()
 	var changed := _account("","8")
-	menu._settled({"ok":true,"page":"run_ack","home":changed})
+	_check(menu._after_settle == {"op":"confirm","key":"accept"},"Подтверждение должно ждать ответа")
+	_reply("run_ack",changed,{})
 	_check(menu.calls.size() == 3 and menu.calls.back() == {"op":"home"} and menu._after_settle.is_empty(),
 		"Завершение соседнего зала снимает отложенное подтверждение")
 	_reply("home",changed,{})
