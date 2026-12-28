@@ -523,6 +523,11 @@ func _process(delta: float) -> void:
 		_report_id = _comparison.run
 		_show_report()
 		return
+	if page == "receipt" and op == "bag" and destination == "bag" and _returning.is_empty() and _salvage_research.is_empty():
+		for row in answer.view.get("rows", []):
+			if not _report_item.is_empty() and row.id == _report_item:
+				answer.view.focus_id = _report_item
+				break
 	if not _returning.is_empty() and destination == "bag" and op in ["bag", "select_hero"]:
 		if answer.home.get("hero_id") != _returning.hero_id and op != "select_hero":
 			_send({"op":"select_hero", "id":_returning.hero_id, "page":"bag"})
@@ -1091,8 +1096,6 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_bag_from_gear = false
 		_return_report = not _report_id.is_empty() and snapshot.has("reports")
 		_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
-		if not _report_item.is_empty() and str(answer.view.get("focus_id", "")).is_empty():
-			answer.view.focus_id = _report_item
 	if next == "home":
 		_return_report = false
 	if former == "map" and next == "forge" and not _blade_trip.is_empty():
@@ -1234,6 +1237,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if _skill_goal.get("id") == "personal" and former != "progress":
 				paths[_skill_goal.hero_id] = _skill_goal.get("path_id", "rally")
 			$Receipt.path_choices = paths
+			answer.view.receipt_home = snapshot
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
 			if former == "receipt" and not _delayed_error.is_empty():
 				$Receipt.show_error(_delayed_error)
