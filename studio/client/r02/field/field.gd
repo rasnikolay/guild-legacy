@@ -823,8 +823,10 @@ func _render(selected: int) -> void:
 			hit.pair_emblem = beneficiary.emblem
 		var mark := _mark(hit.actor_id, hit.victim_id) + (victim.position - victim.home)
 		var axis := mark - source.position
-		if not hit.shown and hit.school != null:
-			hit.school.capture(mark, _members)
+		if hit.school != null:
+			if not hit.shown:
+				hit.school.capture(mark, _members)
+			hit.school.brace_provider(_members, hit.response)
 		hit.place(source.position + source.reach(), mark, axis, _tick)
 
 

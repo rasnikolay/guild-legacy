@@ -75,6 +75,7 @@ var dash := Vector2.ZERO
 var stroke := ""
 var broad_cut := false
 var _pressure := 0.0
+var _brace_response := 0.0
 var _wide_press := false
 var _defensive := false
 var _ready_blocks := 0
@@ -173,6 +174,9 @@ func _pulse(t: float, start: float, peak: float, end: float) -> float:
 func pose(action: String, phase: float, facing: Vector2) -> void:
 	super.pose(action, phase, facing)
 	_pressure = 0.0
+	if _brace_response > 0.0:
+		_brace_response = 0.0
+		queue_redraw()
 	_wide_press = false
 	_sign_x = -1.0 if facing.x < 0.0 else 1.0
 	_direction = Vector2(absf(facing.x), facing.y).normalized()
@@ -286,6 +290,14 @@ func press(response: float, multiple: bool) -> void:
 	_pressure = response
 	_wide_press = multiple and broad_cut
 	queue_redraw()
+
+
+# Pose clears the previous frame. Several charges can be spent together;
+# keep one compression, independent of recipient order and of the blade.
+func brace_response(weight: float) -> void:
+	if weight > _brace_response and _action != "fall":
+		_brace_response = minf(weight, 1.0)
+		queue_redraw()
 
 
 static func contact_pose(direction: Vector2) -> Vector3:
@@ -448,9 +460,13 @@ func _draw() -> void:
 	var elbow := _elbow + Vector2(3, -4 if _wide_press else 2) * _pressure
 	var rear_elbow := _far + Vector2(-1, 15) + Vector2(6, -2) * _load
 	rear_elbow += Vector2(-6, -2) * _drive + Vector2(-12, -16) * _down
+	var wrist := _fist
+	if _brace_response > 0.0:
+		wrist = _fist.move_toward(_torso + Vector2(6, 1), 5.0 * _brace_response)
+		rear_elbow += (wrist - _fist) * 0.55
 	_sleeve(_far, rear_elbow)
-	_plate(rear_elbow, _fist, 0.82, Color("#abb4c1"))
-	_hand(_fist, 0.25)
+	_plate(rear_elbow, wrist, 0.82, Color("#abb4c1"))
+	_hand(wrist, 0.25 + 0.4 * _brace_response)
 	_axes(_far, _tilt - 0.23)
 	_paint(SHOULDER, Rect2(-10, -9, 20, 17), Color("#c3c6cd"))
 	_axes(_torso, _tilt)
@@ -553,11 +569,11 @@ func _draw() -> void:
 			_line(Vector2(3, -7), Vector2(6, 6), 2.5, LIGHT)
 	_hand(_grip, _angle)
 	if _school_move == "cover":
-		_draw_vambrace()
+		_draw_vambrace(wrist)
 	if _offer > 0.0:
 		_bowl()
 	if (_ready_blocks > 0 or _parry > 0.0) and _action != "fall":
-		_draw_cover()
+		_draw_cover(wrist)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -617,8 +633,8 @@ func _crest() -> void:
 			draw_polyline(hood, Color("#999fd9") * _tint, 4.2, true)
 
 
-func _draw_vambrace() -> void:
-	_axes(_fist, -0.22 - 0.31 * _load + 0.19 * _drive)
+func _draw_vambrace(wrist: Vector2) -> void:
+	_axes(wrist, -0.22 - 0.31 * _load + 0.19 * _drive + 0.4 * _brace_response)
 	var plate := PackedVector2Array([Vector2(-7, -11), Vector2(-2, -8), Vector2(2, -11),
 			Vector2(7, -8), Vector2(6, 7), Vector2(-1, 12), Vector2(-7, 7)])
 	draw_colored_polygon(plate, Color("#224f5e") * _tint)
@@ -631,9 +647,9 @@ func _draw_vambrace() -> void:
 	_stud(Vector2.ZERO, 2.7)
 
 
-func _draw_cover() -> void:
+func _draw_cover(wrist: Vector2) -> void:
 	var extent := 1.0 if _ready_blocks > 0 else smoothstep(0.0, 0.4, _parry)
-	_axes(_fist, -0.18 + 0.28 * _parry, Vector2.ONE * extent)
+	_axes(wrist, -0.18 + 0.28 * _parry, Vector2.ONE * extent)
 	var edge := PackedVector2Array([Vector2(0, -13), Vector2(8, -9),
 			Vector2(7, 5), Vector2(0, 13), Vector2(-6, 5), Vector2(-7, -9)])
 	draw_colored_polygon(edge, Color("#30475d"))

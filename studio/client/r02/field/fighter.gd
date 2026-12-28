@@ -440,6 +440,11 @@ func press(response: float, multiple: bool) -> void:
 		_model.press(clampf(response, 0.0, 1.0), multiple)
 
 
+func brace_response(weight: float) -> void:
+	if _hero and not down:
+		_model.brace_response(weight)
+
+
 func clear_impact() -> void:
 	_cuts.clear()
 	_inks.clear()

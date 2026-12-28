@@ -94,6 +94,12 @@ func capture(mark: Vector2, members: Dictionary) -> void:
 		_to[id] = recipient.position + Vector2(-25, -20) - mark
 
 
+func brace_provider(members: Dictionary, response: float) -> void:
+	# Impacts removes unverified cover_blocked before this contact is built.
+	if _cover > 0 and _action > 0 and response > 0.0 and members.has(_source):
+		members[_source].brace_response(response)
+
+
 func paint(canvas: Node2D, axis: Vector2, life: float, response: float) -> void:
 	var fade := 1.0 - smoothstep(0.35, 1.0, life)
 	for id: int in _to:
