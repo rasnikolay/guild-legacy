@@ -1,6 +1,8 @@
 //! Карта получает стабильные ID и одноразовые ключи конкретного показа.
 //! Команды принимаются владельцем карты только с текущим префиксом.
+pub mod chapter;
 pub mod comparison;
+pub mod identity;
 pub(crate) mod impact;
 pub mod income;
 pub mod milestones;
