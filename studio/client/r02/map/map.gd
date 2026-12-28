@@ -5,7 +5,8 @@ const Navigation := preload("res://studio/navigation.gd")
 var _chapter := preload("res://r02/map/chapter.gd").new()
 var _forecast := preload("res://r02/map/forecast.gd").new()
 var _all_paths := Button.new()
-var _places := preload("res://r02/map/places.gd").new()
+const Places := preload("res://r02/map/places.gd")
+var _places := Places.new()
 var _workshop := {}
 var _edges: Array = []
 var _place_queries := {}
@@ -66,6 +67,8 @@ var _repeat_enabled := false
 var _background := Button.new()
 var _live := false
 var _cycles := {}
+var _map_runs: Array = []
+var _map_focus := {}
 var _intent := {}
 var _stale := false
 var _reopen := ""
@@ -295,12 +298,23 @@ func refresh_live(home: Dictionary, initial := false) -> void:
 	var rows: Array = home.get("runs", [])
 	_nav.show_runs(rows)
 	var cycles := {}
+	var changed := false
+	if initial:
+		_map_runs = rows.duplicate(true)
+		_map_focus = home.focus.duplicate(true) if home.get("focus") is Dictionary else {}
+	else:
+		var fresh: Dictionary = home.focus if home.get("focus") is Dictionary else {}
+		for route in _routes:
+			var before := Places.joint(_map_focus,route,_map_runs)
+			if not before.is_empty() and before != Places.joint(fresh,route,rows):
+				changed = true
+				break
 	for row in rows:
 		cycles[row.id] = [int(row.get("cycle", 1)), row.get("slots", []).duplicate()]
 	var expired: bool = not initial and not _workshop.is_empty() and _workshop.revision != home.get("revision")
 	if expired:
 		_workshop = {}
-	if not initial and (_cycles != cycles or expired):
+	if not initial and (_cycles != cycles or expired or changed):
 		if not _remaining.is_empty():
 			_repeat.cancel()
 			show_error("Походы изменились. Откройте свежий итог.")
@@ -393,6 +407,8 @@ func discard() -> void:
 	_reopen = ""
 	_stale = false
 	_cycles.clear()
+	_map_runs = []
+	_map_focus = {}
 	_goal = {}
 	_set_target = {}
 	_party.discard()
@@ -1580,9 +1596,9 @@ func refresh_queued_departure() -> bool:
 
 
 # Перевыпуск ключа, новый рекорд и чужой доход не меняют условий этой отправки.
-static func _departure_terms(route: Dictionary, background: bool) -> Dictionary:
+func _departure_terms(route: Dictionary, background: bool) -> Dictionary:
 	var payout: Dictionary = route.payout if route.get("payout") is Dictionary else {}
-	return {"speed":2 if background else int(route.get("start_speed", 1)),
+	return {"joint":Places.joint(_map_focus,route,_map_runs),"speed":2 if background else int(route.get("start_speed", 1)),
 		"grant":route.get("grant_version", 1), "gold":payout.get("gold"),
 		"metal":payout.get("metal"), "xp":payout.get("xp")}
 
@@ -1600,9 +1616,13 @@ func _resume_departure(intent: Dictionary) -> void:
 		_focus_selection()
 		return
 	var terms := _departure_terms(route, intent.background)
+	if intent.terms.get("joint",{}).is_empty():
+		terms.joint = {}
 	if terms != intent.terms:
 		var reason := "Изменилась награда. Проверьте условия и подтвердите поход заново."
-		if terms.speed != intent.terms.speed:
+		if terms.joint != intent.terms.get("joint",{}):
+			reason = "Общий прогноз изменился. Проверьте цель и второй отряд перед стартом."
+		elif terms.speed != intent.terms.speed:
 			reason = "Темп изменился с ×%d на ×%d. Подтвердите поход заново." % [intent.terms.speed, terms.speed]
 		_status(reason, true)
 		if _chapter.visible:
@@ -1891,9 +1911,10 @@ func _expand_paths() -> void:
 func _show_places(index: int) -> void:
 	$Page.move_child(_places,-1)
 	_place_queries = {}
-	var context := {"workshop":_workshop,"focus":_party.teams.focus,"slots":_party.slots.duplicate(),"members":_party.members()}
+	var context := {"workshop":_workshop,"focus":_map_focus,"runs":_map_runs,"slots":_party.slots.duplicate(),"members":_party.members()}
 	if _stale:
 		context.focus = {}
+		context.runs = []
 	if _stale or not _party.retry_problem.is_empty() or not _order.is_empty():
 		context.slots = []
 	_places.open(_routes,index,_edges,_party.members(),_party._snapshot,%Company.visible and not %Company.disabled,context)
@@ -1920,16 +1941,15 @@ func inspected_opening(request: Dictionary, data: Dictionary) -> void:
 		return
 	_place_queries[request.key] = "done"
 	var route: Dictionary = _routes[_places._selected]
-	if route.key != request.key and _places.normal_route(route).get("key") != request.key:
-		_place_queries.erase(request.key)
-	for row: Dictionary in [route,_places.normal_route(route)]:
-		if row.get("key") != request.key:
+	for row: Dictionary in _routes:
+		if not row.unlocked or row.get("key") != request.key:
 			continue
 		if data.get("route_id") == row.id and data.get("difficulty") == row.difficulty and data.get("slots") == request.slots and data.get("hero_ids") == _party.members() and data.get("opening") is Array:
 			var entries: Array = row.get("openings",[])
 			entries.push_front(data)
 			row.openings = entries
-			_places._show_facts(route)
+			if row.key == route.key or row.key == _places.normal_route(route).get("key"):
+				_places._show_facts(route)
 		break
 	_inspect_opening(_places._selected)
 

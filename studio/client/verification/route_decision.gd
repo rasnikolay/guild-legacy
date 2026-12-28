@@ -34,8 +34,9 @@ func _answer(level: int, shield: int) -> Dictionary:
 
 
 func _comparison() -> bool:
-	_map.present(_offer_view())
-	_map._party.teams.focus = {"id":"a","title":"Общая цель","cost":{"gold":18,"metal":2},"have":{"gold":9,"metal":2},"missing":{"gold":9,"metal":0}}
+	var view := _offer_view()
+	view.focus = {"id":"a","title":"Общая цель","cost":{"gold":18,"metal":2},"have":{"gold":9,"metal":2},"missing":{"gold":9,"metal":0}}
+	_map.present(view)
 	_map._show_places(0)
 	var board = _map._places
 	if _reads.size() != 1 or _reads[0].slots != TEAM or _reads[0].key != "r0" or not board._strip.visible:

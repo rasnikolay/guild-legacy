@@ -360,6 +360,43 @@ func _workshop_facts(route: Dictionary) -> bool:
 	return false
 
 
+# Выплата действующего отряда ещё не входит в казну. Если хотя бы одна
+# привязка изменилась, оставляем только расчёт за выбранную дорогу.
+static func joint(focus: Dictionary, route: Dictionary, rows: Array) -> Dictionary:
+	if rows.size() != 1 or not route.get("unlocked",false) or route.get("key","").is_empty() or route.get("repeat_reason","") != "":
+		return {}
+	var pay: Variant = route.get("payout")
+	if not pay is Dictionary or not pay.get("with_active") is Dictionary or not pay.get("missing_after") is Dictionary:
+		return {}
+	var other: Dictionary = pay.with_active
+	var run: Dictionary = rows[0]
+	for key in ["attempt_id","assignment_id"]:
+		if not other.get(key) is String or other[key].is_empty() or other[key] != run.get(key):
+			return {}
+	if other.assignment_id != run.get("id") or run.get("paused") != false or run.get("away") != false or run.get("repeat") != true:
+		return {}
+	if not other.get("focus_id") is String or other.focus_id.is_empty() or other.focus_id != focus.get("id") or other.focus_id != run.get("until_focus"):
+		return {}
+	if focus.get("ready") != true or focus.get("selected") != false or focus.get("funded") != false:
+		return {}
+	for field in ["cost","have","missing"]:
+		if not focus.get(field) is Dictionary:
+			return {}
+		for key in ["gold","metal"]:
+			var n: Variant = focus[field].get(key)
+			if n != 0 and not _positive_number(n):
+				return {}
+	var deficit := _positive_number(focus.missing.gold)
+	var first := _positive_number(pay.get("gold"))
+	var second := _positive_number(other.get("gold"))
+	if focus.have.gold + deficit != focus.cost.gold or focus.have.metal < focus.cost.metal or focus.missing.metal != 0:
+		return {}
+	if not first or not second or maxi(first,second) >= deficit or first + second < deficit or pay.missing_after.get("gold") != deficit - first or pay.missing_after.get("metal") != 0:
+		return {}
+	return {"attempt":other.attempt_id,"assignment":other.assignment_id,"focus":other.focus_id,
+		"cost":focus.cost.duplicate(),"missing":focus.missing.duplicate(),"gold":second}
+
+
 func _show_facts(route: Dictionary) -> void:
 	_facts.clear()
 	var source := _workshop_facts(route)
@@ -399,6 +436,9 @@ func _show_facts(route: Dictionary) -> void:
 			if need.metal:
 				parts.append("%d металла" % need.metal)
 			_line("Останется добыть " + ", ".join(parts) if not parts.is_empty() else "На цель хватит после победы",GREEN,"focus",true)
+			var together := joint(_context.get("focus",{}),route,_context.get("runs",[]))
+			if not together.is_empty():
+				_line("Две победы покроют цену · ещё %d золота от отряда в пути" % together.gold,GREEN,"focus",true)
 	else:
 		_line(route.get("reward",""), GOLD)
 	if route.key.is_empty():
