@@ -150,9 +150,17 @@ func _choose_place(index: int) -> bool:
 	if not _check(row.unlocked, "Нужен открытый путь"): return false
 	if _map._selected == index and _map._cards[index].visible:
 		return true
-	_press(_map._all_paths if _map._all_paths.visible else _map._nav._browse)
+	# После выхода из главы HBoxContainer раскладывает навигатор отложенно.
+	# Нажимаем один раз по фактической кнопке следующего кадра.
+	await process_frame
+	var guided: bool = _map._all_paths.visible
+	var button: Button = _map._all_paths if guided else _map._nav._browse
+	var rect := button.get_global_rect()
+	var clue := "вариант %d, %s, %s" % [index, "глава" if guided else "навигатор", rect]
+	if not _check(rect.has_area() and _map.get_global_rect().encloses(rect), "Нет области кнопки: " + clue): return false
+	_press(button)
 	var board = _map._places
-	if not _check(board.visible, "Не открылся выбор места"): return false
+	if not _check(board.visible, "Не открылся выбор места: " + clue): return false
 	for i in board._places.size():
 		if board._places[i].location_id == row.location_id and i != board._place():
 			_press(board._pins[i])
@@ -189,7 +197,7 @@ func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
 		if not _check(not seen.has(pair), "Повтор варианта карты"): return false
 		seen[pair] = true
 		if variant.unlocked:
-			if not _choose_place(i): return false
+			if not await _choose_place(i): return false
 			if not _check(_map.selection() == pair and _map._cards[i].get_node("Picture").texture != null
 					and (not _map._nav.visible or _map._nav._menus[2].get_selected_id() == pair.y),
 					"Неверный вариант на карте"): return false
@@ -208,7 +216,7 @@ func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
 		if not _check(seen.has(key), "Пропал исходный вариант карты"): return false
 	for i in 3:
 		if not _check(_map._routes[i].unlocked == (i<unlocked), "Неверные условия доступа"): return false
-	if not _choose_place(route): return false
+	if not await _choose_place(route): return false
 	_press(_map._cards[route])
 	if not _check(_map._selected==route and not _map._depart.disabled, "Выбор маршрута"): return false
 	await _picture("map_"+tag)
@@ -368,7 +376,7 @@ func _play() -> bool:
 	if not await _page("home"): return false
 	_press(_home._buttons.begin)
 	if not await _page("map"): return false
-	if not _choose_place(0): return false
+	if not await _choose_place(0): return false
 	_press(_map._cards[0])
 	if not _check(_map._depart.disabled, "Смена маршрута во время вылазки"): return false
 	_tap(KEY_ESCAPE)
