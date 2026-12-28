@@ -197,3 +197,30 @@ fn отсутствие_цели_и_пустой_строй_не_должны_д
     assert_eq!(projection["focus"], Value::Null);
     assert_eq!(v["teams"][1]["if_won"], Value::Null);
 }
+
+#[test]
+fn предупреждение_должно_остаться_в_примерке_с_нужным_героем_и_строем() {
+    use guild_systems::{drops, skills::Selection};
+    let (mut s, _, _) = sample(3);
+    s = apply(&s, Command::Company(Change::Join(HeroId::new(3).unwrap())));
+    s.skills.training = true;
+    for n in 1..=3 {
+        let blade = s
+            .inventory
+            .issue(drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap();
+        s.inventory
+            .equip(HeroId::new(n).unwrap(), blade.id)
+            .unwrap();
+    }
+    s.loadouts[1].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
+    let o = super::super::targets::offer(&s, "map", atlas_data::get(6, 0).unwrap()).unwrap();
+    let trio = [1, 0, 2, 0, 3].map(HeroId::new);
+    let pair = [1, 0, 2, 0, 0].map(HeroId::new);
+    let v = Review::new(&s, &o, [trio, pair]).unwrap().view();
+    let rows = &v["teams"][0]["personal_warnings"];
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["hero_id"], "2");
+    assert_eq!(rows[0]["id"], "assault");
+    assert_eq!(v["teams"][1]["personal_warnings"], json!([]));
+}

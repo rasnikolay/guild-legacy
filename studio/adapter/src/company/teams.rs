@@ -23,6 +23,7 @@ struct Team {
     slots: Slots,
     heroes: Vec<Member>,
     if_won: Option<Value>,
+    personal_warnings: Vec<Value>,
     reason: String,
 }
 impl Team {
@@ -53,9 +54,19 @@ impl Team {
                 items: gear.items().copied().collect(),
             });
         }
+        let mut personal_warnings = Vec::new();
         let if_won = if reason.is_empty() {
             match locks.prepare(roster, &s.inventory, slots) {
                 Ok((formation, _)) => {
+                    // Прогноз берём по текущим местам, отдельно для каждой примерки.
+                    if let Some(d) = offer.select(&offer.key)
+                        && let Ok(scenario) = crate::arena::Scenario::for_departure(d)
+                        && let Ok(members) =
+                            super::members(roster, &s.inventory, &s.loadouts, &formation)
+                        && let Ok(rows) = scenario.with_tactics().opening(&members)
+                    {
+                        personal_warnings = super::milestones::warnings(s, &formation, &rows);
+                    }
                     super::milestones::experience(roster, &formation, offer.reward.experience)
                         .and_then(|members| Review::if_won(s, offer, members))
                 }
@@ -71,6 +82,7 @@ impl Team {
             slots,
             heroes,
             if_won,
+            personal_warnings,
             reason,
         }
     }
@@ -85,7 +97,7 @@ impl Team {
                 })
             })
             .collect::<Vec<_>>();
-        json!({"slots":self.slots.map(|id|id.map(|h|h.get().to_string()).unwrap_or_default()),"heroes":heroes,"reason":self.reason,"if_won":self.if_won})
+        json!({"slots":self.slots.map(|id|id.map(|h|h.get().to_string()).unwrap_or_default()),"heroes":heroes,"reason":self.reason,"if_won":self.if_won,"personal_warnings":self.personal_warnings})
     }
 }
 
