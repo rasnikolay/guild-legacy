@@ -1052,7 +1052,6 @@ func show_error(text: String) -> void:
 	_status(text, true)
 	if not _separate.is_empty() and is_visible_in_tree():
 		# На странице остался исходный путь, а подтверждали другой.
-		_separate = {}
 		_back.grab_focus()
 	elif restore >= 0 and is_visible_in_tree():
 		(_speed if _speed.visible else _rates[restore]).grab_focus()
@@ -2113,9 +2112,9 @@ func _resume_prices() -> void:
 	var item: Dictionary = saved.identity
 	for i in _routes.size():
 		var route: Dictionary = _routes[i]
-		if Navigator.pair(route) != item.route or not route.unlocked or route.key.is_empty():
+		if Navigator.pair(route) != item.route or not route.unlocked or (not saved.journal and route.key.is_empty()):
 			continue
-		if item.index >= route.loot.size() or route.loot[item.index].goal_key.is_empty() or _identity(route,item.index) != item:
+		if item.index >= route.loot.size() or (not saved.journal and route.loot[item.index].goal_key.is_empty()) or _identity(route,item.index) != item:
 			break
 		var context := {"inspect_pair":item.route,"inspect_index":item.index}
 		if LootSources.compare(_routes,route,context).get("index") != item.index:

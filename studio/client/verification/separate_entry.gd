@@ -83,6 +83,21 @@ func _confirmed() -> bool:
 		"revision":REVISION,"background":true,"repeat":true,"away":false}]
 
 
+func _interrupted() -> bool:
+	if not _confirmed():
+		return false
+	menu._after_settle = _calls.back()
+	var home: Dictionary = _unbound("revision").party_home
+	menu._settled({"ok":true,"page":"run_ack","home":home})
+	if not menu.calls.is_empty() or not _map._back.has_focus():
+		return false
+	var event := InputEventKey.new()
+	event.keycode = KEY_ENTER
+	event.pressed = true
+	_map._input(event)
+	return menu.calls == [{"op":"report","run_id":"15"}] and _calls.size() == 2
+
+
 func _run() -> void:
 	var home := Control.new()
 	home.name = "Home"
@@ -105,9 +120,11 @@ func _run() -> void:
 			push_error("Повторная сверка не отклонила изменение · " + change)
 			ok = false
 			break
-	if ok and not _confirmed():
-		push_error("Нужна отдельная отправка с новым ключом")
+	if ok and not _interrupted():
+		push_error("После отмены отправки Enter должен открыть исходный итог")
 		ok = false
+	menu.calls.clear()
+	menu.pending = ""
 	if ok and not _cancel_separate():
 		push_error("Esc должен открыть прежний итог без запуска")
 		ok = false
