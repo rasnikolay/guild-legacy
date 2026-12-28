@@ -1187,6 +1187,7 @@ func _identity(route: Dictionary, index: int) -> Dictionary:
 	var item: Dictionary = route.loot[index].duplicate()
 	item.erase("goal_key")
 	item.erase("normal_percent")
+	item.erase("alternatives")
 	return {"route":Navigator.pair(route), "version":route.get("grant_version", 1),
 		"index":index, "item":item}
 
@@ -1962,6 +1963,7 @@ func _show_places(index: int) -> void:
 	if not _tracked.key.is_empty():
 		context.runs = []
 	if _stale:
+		context.stale = true
 		context.focus = {}
 		context.runs = []
 	if _stale or not _party.retry_problem.is_empty():

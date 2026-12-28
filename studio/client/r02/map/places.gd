@@ -410,10 +410,12 @@ static func joint(focus: Dictionary, route: Dictionary, rows: Array) -> Dictiona
 		"cost":focus.cost.duplicate(),"missing":focus.missing.duplicate(),"gold":second}
 
 
-func _loot_facts(route: Dictionary, base: Dictionary) -> void:
+func _loot_facts(route: Dictionary, base: Dictionary, compared: int) -> void:
 	var marked: int = _context.protected_index if _context.get("protected_pair") == Navigator.pair(route) else -1
 	var loot: Array = route.get("loot",[])
 	for i in loot.size():
+		if i == compared:
+			continue
 		var item: Dictionary = loot[i]
 		var chance := _positive_number(item.get("percent"))
 		if not item.get("name") is String or item.name.is_empty() or chance == 0 or chance > 100:
@@ -435,10 +437,16 @@ func _show_facts(route: Dictionary) -> void:
 		_line(route.get("locked_reason","") if route.get("locked_reason","") else "Отправка недоступна", COPPER)
 	elif not str(route.get("repeat_reason","")).is_empty():
 		_line("Повтор · " + route.repeat_reason, COPPER)
+	if _context.has("ordered_pair") and _context.ordered_pair != Navigator.pair(route):
+		_line("При выборе этого пути заказ будет снят",COPPER)
 	if _context.has("protected_pair") and _context.protected_pair != Navigator.pair(route):
 		_line("Другой путь или сложность · защита вещи не переносится",COPPER)
 	var source := _workshop_facts(route)
 	var base := normal_route(route)
+	var comparison := preload("res://r02/map/loot_sources.gd").compare(_routes,route,_context)
+	if not comparison.is_empty():
+		var item: Dictionary = route.loot[comparison.index]
+		_line("%s · %d%% за победу" % [item.name,item.percent],GOLD,"focus",true)
 	var risk: Variant = route.get("risk")
 	if risk is Dictionary and risk.has("final_shield") and risk.has("hp_bonus_percent"):
 		_line("Условия пути" if base.is_empty() else "Что изменится · к обычной",GOLD,"danger")
@@ -482,7 +490,11 @@ func _show_facts(route: Dictionary) -> void:
 	else:
 		_line(route.get("reward",""), GOLD)
 	if not source:
-		_loot_facts(route,base)
+		if not comparison.is_empty():
+			_line("Та же вещь · другие пути",GOLD,"choice")
+			for line in comparison.rows:
+				_line(line,Interface.IVORY)
+		_loot_facts(route,base,comparison.get("index",-1))
 	if not _objective.visible:
 		_line(route.get("goal",""), Interface.IVORY)
 	if risk is Dictionary and risk.get("hp_bonus_percent",0) > 0 and risk.has("final_shield"):
