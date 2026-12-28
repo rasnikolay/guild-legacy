@@ -548,6 +548,29 @@ func _close_comparison() -> void:
 		_party.resume_comparison()
 
 
+func prepare_group(goal: Dictionary, focus: Variant) -> void:
+	var pair := Vector2i(int(goal.source_route), int(goal.source_difficulty))
+	if not focus is Dictionary or focus.id != goal.id or focus.get("distribution") != goal.distribution or (
+		selection() != pair or not _ordinary_draft or not _live or _stale or _retrying or _active >= 0
+		or not %Company.visible or not _set_target.is_empty() or _routes[_selected].key.is_empty()):
+		_group_changed()
+		return
+	var group: Dictionary = focus.distribution.groups[goal.group]
+	if not _party.prepare_group(group.slots):
+		_group_changed()
+		return
+	_message = "Проверьте состав и места. Отправка отдельно."
+	_show_party()
+	_show_opening(_routes[_selected])
+	_refresh()
+	_open_party(group.hero_id)
+
+
+func _group_changed() -> void:
+	_status("Условия изменились. Строй оставлен без изменений. Вернитесь к цели для пересчёта.", true)
+	_back.grab_focus()
+
+
 func adjust_party(hero_id: String, expected: Vector2i) -> bool:
 	if not _retrying or selection() != expected or not %Company.visible:
 		return false

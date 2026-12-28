@@ -75,6 +75,7 @@ func _run() -> void:
 	skills.leave()
 	_check(page.get_node("Page").visible, "Возврат должен открыть личный бонус")
 	_options(page, view, balance)
+	_distribution(page, view, balance)
 	page.queue_free()
 	quit(1 if _failed else 0)
 
@@ -96,3 +97,22 @@ func _options(page, view: Dictionary, account: Dictionary) -> void:
 	page.show_error("Выбор устарел")
 	panel._preview.pressed.emit()
 	_check(_calls.back() == {"op":"progress"}, "После отказа нужно перечитать карточку без повторной оплаты")
+
+
+func _distribution(page, view: Dictionary, account: Dictionary) -> void:
+	var panel: Skills = page._skills
+	var group := {"names":["А"], "slots":["1","","","",""], "route_id":2, "difficulty":1,
+		"title":"Путь", "gold":"7", "repeat_reason":""}
+	var other := group.duplicate(true)
+	other.merge({"names":["Б"], "slots":["2","","","",""], "route_id":3}, true)
+	view.focus_enabled = true
+	view.focus = {"id":"training", "title":"Цель", "missing":{"gold":14,"metal":1}, "cost":{"gold":19,"metal":3},
+		"distribution":{"groups":[group,other],"text":"Условный итог","missing_after":{"gold":0,"metal":1},"reason":""}}
+	page.present(view, account, "training")
+	_check(panel._detail.text.contains("Условный итог") and panel._detail.text.contains("металл 1"),
+		"Две победы не должны обещать металл от разбора")
+	var count := _trips.size()
+	panel._groups_on_map[0].pressed.emit()
+	panel._groups_on_map[1].pressed.emit()
+	_check(_trips.size() == count + 1 and _trips.back().map.source_route == 2 and _trips.back().map.source_difficulty == 1,
+		"Один выбор должен открыть только указанный вариант карты")

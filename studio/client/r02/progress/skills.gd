@@ -12,6 +12,7 @@ var _tree := Research.new()
 var _overview: Button
 var _pin: Button
 var _focus := {}
+var _groups_on_map: Array[Button] = []
 var _enabled := false
 var _suggested := ""
 var _previous_node := ""
@@ -107,6 +108,10 @@ func _ready() -> void:
 
 	_overview = _button("Древо гильдии", Rect2(330, 258, 284, 50), _open_tree)
 	_pin = _button("", Rect2(950, 630, 290, 58), _set_focus)
+	for i in 2:
+		var draft := _button("Собрать отряд %d на карте" % (i + 1), Rect2(636 + i * 310, 448, 294, 52), _draft_group.bind(i))
+		draft.hide()
+		_groups_on_map.append(draft)
 	_tree.hide()
 	add_child(_tree)
 	_tree.picked.connect(_jump)
@@ -284,6 +289,7 @@ func _render(message: String) -> void:
 			loot.append("%s · %s%%" % [item.name, item.percent])
 		if not loot.is_empty():
 			lines.append("За победу · " + ", ".join(loot))
+	_distribution(lines, reviewing)
 	_detail.text = "\n\n".join(lines)
 	_detail.scroll_to_line(0)
 	_notice.text = message if not message.is_empty() else str(action.reason)
@@ -313,6 +319,47 @@ func _render(message: String) -> void:
 	_preview.disabled = _pending or (not reviewing and not _refresh and action.key.is_empty())
 	_commit.visible = reviewing
 	_commit.disabled = _pending or not reviewing
+
+
+func _distribution(lines: PackedStringArray, reviewing: bool) -> void:
+	for button in _groups_on_map:
+		button.hide()
+	_detail.size.y = 408
+	if reviewing or selected != _focus.get("id") or not _focus.get("distribution") is Dictionary:
+		return
+	var plan: Dictionary = _focus.distribution
+	if plan.groups.size() != 2:
+		if not plan.reason.is_empty() and not _focus.get("funded", false):
+			lines.append("Два отряда · " + plan.reason)
+		return
+	_detail.size.y = 342
+	var description := PackedStringArray(["Два отряда · расчёт за одну победу каждого"])
+	for i in 2:
+		var group: Dictionary = plan.groups[i]
+		var caption := "%d. %s · %s · %s · +%s золота" % [i + 1, ", ".join(group.names),
+			group.title, "базовая" if int(group.difficulty) == 0 else "укрепление", group.gold]
+		if not group.repeat_reason.is_empty():
+			caption += "\nПовтор · " + group.repeat_reason
+		description.append(caption)
+		var button := _groups_on_map[i]
+		button.tooltip_text = caption + "\nТолько подготовка выбранного отряда. Отправка отдельно."
+		button.disabled = _pending or _refresh
+		button.show()
+	description.append(plan.text)
+	description.append("Останется собрать · золото %s · металл %s" % [plan.missing_after.gold, plan.missing_after.metal])
+	description.append("Каждый отряд готовится отдельно. Перед отправкой проверьте строй.")
+	lines.insert(1, "\n".join(description))
+
+
+func _draft_group(index: int) -> void:
+	if _pending or not _groups_on_map[index].is_visible_in_tree() or _groups_on_map[index].disabled:
+		return
+	var group: Dictionary = _focus.distribution.groups[index]
+	_pending = true
+	_render("")
+	travel.emit("map", {"id":selected, "title":_focus.title, "gold":int(_focus.cost.gold),
+		"metal":int(_focus.cost.metal), "selected":false, "source_route":group.route_id,
+		"source_difficulty":group.difficulty, "distribution":_focus.distribution.duplicate(true), "group":index})
 
 
 func _open_tree() -> void:

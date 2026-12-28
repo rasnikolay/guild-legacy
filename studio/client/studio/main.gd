@@ -981,6 +981,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if snapshot.has("runs"):
 				answer.view.runs = snapshot.runs
 			$Map.present(answer.view)
+			if former == "progress" and _skill_return == "map" and _skill_goal.has("distribution"):
+				$Map.prepare_group(_skill_goal, answer.view.get("focus"))
+				_skill_goal.erase("distribution")
+				_skill_goal.erase("group")
 			if former == "receipt" and not _forecast.is_empty():
 				if not _forecast.has("attempt"):
 					$Map.compare(_forecast.hero, _forecast.room, true, _retry_pair)

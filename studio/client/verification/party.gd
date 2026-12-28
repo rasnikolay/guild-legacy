@@ -92,9 +92,14 @@ func _run() -> void:
 	_check(panel._solo.has_focus(), "После выбора одного героя фокус должен остаться на действии")
 	_check(panel.slots == ["","","","","2"], "Выбранный должен сохранить заднее место")
 	_check(_calls.size() == calls_before, "Быстрая расстановка не должна принимать или отправлять героев")
+	_check(not panel.prepare_group(["1","","2","",""]) and panel.slots == ["","","","","2"],
+		"Занятого героя нельзя включить даже в предложенный состав")
+	_check(panel.prepare_group(["3","","2","",""]) and panel.slots == ["3","","2","",""] and _calls.size() == calls_before,
+		"Явный выбор группы должен подготовить только её места без отправки")
+	var prepared := panel.slots.duplicate()
 	panel.invalidate()
 	panel._all_free.pressed.emit()
-	_check(panel.slots == ["","","","","2"], "Устаревший просмотр не должен менять расстановку")
+	_check(panel.slots == prepared, "Устаревший просмотр не должен менять расстановку")
 	_preview()
 	_review_attempt()
 	_volley()

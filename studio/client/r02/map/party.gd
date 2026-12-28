@@ -446,6 +446,24 @@ func only_free() -> Dictionary:
 	return _people[_ids.find(ids[0])] if ids.size() == 1 else {}
 
 
+func prepare_group(proposed: Array) -> bool:
+	if _pending or _stale or _locked or proposed.size() != 5 or slots.size() != 5 or not retry_problem.is_empty():
+		return false
+	var free := _free_ids()
+	var seen := []
+	for id in proposed:
+		if id == "":
+			continue
+		if id not in free or id in seen:
+			return false
+		seen.append(id)
+	if seen.is_empty() or seen.size() > _limit:
+		return false
+	slots = proposed.duplicate()
+	_result = "Проверьте места. Отправка отдельно."
+	return true
+
+
 func place_only(id: String) -> bool:
 	if id.is_empty() or only_free().get("id") != id:
 		return false
