@@ -114,6 +114,32 @@ func _flag(b: Button) -> void:
 	b.draw_line(tip+Vector2(6,0),tip+Vector2(6,8),Color("cb6b25"),1.6,true)
 	b.draw_set_transform(Vector2.ZERO)
 
+# В Лисьем броде дорога видна и без разметки. Пройденное отмечено
+# галочкой, текущий этап — двойным ободом, рубеж — щитом у ворот.
+func _ford_marker(b: Button, p: Vector2, r: float, done: bool, gate: bool, next: bool, chosen: bool) -> void:
+	var rim := Color("9bd8c0") if done else GOLD if gate else Color("afa384")
+	var face := Color("14493f") if done else Color("822e2e") if gate else Color("17242b")
+	if next:
+		rim=Color("ffdc82")
+		face=Color("88491b")
+	if chosen: rim=Color("fff0b0")
+	if gate:
+		_plate(b,p,r+2,true,DARK,DARK)
+		_plate(b,p,r,true,rim,rim.darkened(0.25))
+		_plate(b,p,r-2.2,true,face.lightened(0.16),face.darkened(0.46))
+	else:
+		b.draw_circle(p,r+2,DARK,true,-1,true)
+		b.draw_circle(p,r-1,face,true,-1,true)
+		b.draw_circle(p,r-1,rim,false,1.8,true)
+	if next or chosen:
+		b.draw_circle(p,r+2,rim,false,2,true)
+	if done:
+		var foot := p+Vector2(0,r-1)
+		b.draw_circle(foot,6,DARK,true,-1,true)
+		b.draw_polyline(PackedVector2Array([foot+Vector2(-3,0),foot+Vector2(-1,2.5),foot+Vector2(3.5,-3)]),
+				Color("abf7d6"),2,true)
+
+
 func _stamp(b: Button,i: int) -> void:
 	if land.ink.is_empty(): return
 	var p := b.size*0.5
@@ -122,21 +148,24 @@ func _stamp(b: Button,i: int) -> void:
 	var done := i<land.complete
 	var next := i==goal
 	var chosen := i==target or b.is_hovered()
-	var face := Color("244441") if done else Color("532e33") if gate else Color("263340")
-	var rim := Color("aa9566") if done else Color("d4ae70")
-	if chosen: rim=Color("ffe39d")
-	if next:
-		face=Color("975326")
-		rim=Color("ffcc55")
-		_flag(b)
-	_plate(b,p+Vector2(0,2),r+1.5,gate,Color("303131"),Color("08131b"))
-	_plate(b,p,r,gate,rim.lightened(0.36),rim.darkened(0.45))
-	_plate(b,p,r-(3.4 if next or chosen else 2.2),gate,face.lightened(0.12),face.darkened(0.44))
-	if chosen:
-		b.draw_line(p+Vector2(-6,r-5),p+Vector2(6,r-5),GOLD,1.6,true)
+	if land.place==0:
+		_ford_marker(b,p,r,done,gate,next,chosen)
+	else:
+		var face := Color("244441") if done else Color("532e33") if gate else Color("263340")
+		var rim := Color("aa9566") if done else Color("d4ae70")
+		if chosen: rim=Color("ffe39d")
+		if next:
+			face=Color("975326")
+			rim=Color("ffcc55")
+			_flag(b)
+		_plate(b,p+Vector2(0,2),r+1.5,gate,Color("303131"),Color("08131b"))
+		_plate(b,p,r,gate,rim.lightened(0.36),rim.darkened(0.45))
+		_plate(b,p,r-(3.4 if next or chosen else 2.2),gate,face.lightened(0.12),face.darkened(0.44))
+		if chosen:
+			b.draw_line(p+Vector2(-6,r-5),p+Vector2(6,r-5),GOLD,1.6,true)
 	var font := get_theme_font("font","Button")
 	var number := str((land.place%4)*10+i+1)
-	var base := p+Vector2(-r,6)
+	var base := p+Vector2(-r,4 if done and land.place==0 else 6)
 	var tone := Color("bed6c8") if done and not chosen else Color("fff5d5")
 	b.draw_string_outline(font,base,number,HORIZONTAL_ALIGNMENT_CENTER,2*r,17,3,DARK)
 	b.draw_string(font,base,number,HORIZONTAL_ALIGNMENT_CENTER,2*r,17,tone)
@@ -158,8 +187,12 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 	for i in 10:
 		var b := layer.get_child(i) as Button
 		var d := clampf(76*stretch.x,44,58 if i==9 else 52)
+		var center: Vector2=land.trail.stops[i]*stretch
+		if index==0:
+			d=clampf(64*stretch.x,44,52)
+			center=Landscape.Ford.center(i,center,land.size)
 		b.size=Vector2.ONE*d
-		b.position=land.trail.stops[i]*stretch-b.size*0.5
+		b.position=center-b.size*0.5
 		b.tooltip_text="Этап %d%s"%[(index%4)*10+i+1," · пройден" if i<land.complete else " · цель" if goal==i else ""]
 		b.queue_redraw()
 	if goal in range(10) or (goal==10 and land.complete==10):
@@ -187,7 +220,7 @@ func _map_position(step: float,index: int,count: int) -> Vector2:
 	var near := minf(step,length-step)
 	if near>=0.36: return point
 	var stop := _first_stop if step<length*0.5 else _last_stop
-	var center := trail.stops[stop]*land.stretch()
+	var center: Vector2=layer.get_child(stop).get_rect().get_center()
 	var rest := Vector2(maxf(center.x,24.0*count)-index*24,center.y-31+index*3)
 	return rest.lerp(point,smoothstep(0.0,0.36,near))
 
@@ -313,6 +346,7 @@ func _process(delta: float) -> void:
 func _effects() -> void:
 	if land.ink.is_empty(): return
 	if replay.is_empty():
+		if land.place==0: return
 		for i in 34:
 			var drift := Vector2(fposmod(i*187.0+glow*14,size.x),fposmod(i*91.0+(glow*20 if land.place>=16 else -glow*8),size.y))
 			var color := Color(land.ink[2],0.44+0.28*sin(glow*2+i))

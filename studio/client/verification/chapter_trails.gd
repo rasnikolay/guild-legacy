@@ -14,7 +14,7 @@ func _stops(place: int) -> bool:
 	for i in 10:
 		var b: Button=field.layer.get_child(i)
 		var box := b.get_rect()
-		var flag: Rect2=field._flag_box(b)
+		var flag: Rect2=field._flag_box(b) if place!=0 else box
 		var number := str((place%4)*10+i+1)
 		if not _check(b.name=="Stop%d"%i and b.tooltip_text.get_slice(" · ",0)=="Этап "+number
 				and _visible(b) and b.size.x>=43.99 and b.size.y>=43.99,"кнопка этапа · "+where): return false
@@ -24,14 +24,32 @@ func _stops(place: int) -> bool:
 			if not _check(not box.intersects(other.get_rect()) and not flag.intersects(other.get_rect()),
 					"знаки и флажок не перекрывают кнопки · %s/%s · %s"%[b.name,other.name,where]): return false
 		var stop: Vector2=trail.curve.sample_baked(trail.distances[i])
-		if not _check(box.get_center().distance_to(stop*land.stretch())<0.1,"знак на тропе · "+where): return false
+		if place==0 and field.size.x<548:
+			if not _check(box.has_point(stop*land.stretch()),"узкая карта · тропа под своим знаком · "+where): return false
+		elif not _check(box.get_center().distance_to(stop*land.stretch())<0.1,"знак на тропе · "+where): return false
 		if i>0 and not _check(trail.distances[i]>trail.distances[i-1],"порядок этапов · "+where): return false
 	return true
 
 
 func _crossings(place: int) -> bool:
 	var land=screen.field.land
-	var expected := 2 if place==11 else 1 if place in [0,1,9,10,16] else 0
+	if place==0:
+		# Независимые точки с исходного рисунка в пикселях. Знаки 5 и 6
+		# находятся на разных берегах. Прямая между ними обошла бы настил.
+		var curve: Curve2D=land.trail.curve
+		var art := preload("res://studio/chapters/ford.png")
+		if not _check(art.get_size()==Vector2(1672,941),"размер Лисьего брода"): return false
+		var frame := preload("res://studio/chapters/ford.gd").frame(land.size)
+		var prev: float=land.trail.distances[4]
+		for pixel: Vector2 in [Vector2(712,524),Vector2(815,503),Vector2(907,515)]:
+			var point := frame.position+pixel*frame.size/art.get_size()
+			var at := curve.get_closest_offset(point)
+			if not _check(at>prev and at<land.trail.distances[5]
+					and curve.sample_baked(at).distance_to(point)<3,"переправа у этапов 5 и 6"): return false
+			prev=at
+		var gate := frame.position+Vector2(1493,356)*frame.size/art.get_size()
+		return _check(land.trail.stops[9].distance_to(gate)<1,"этап 10 у ворот")
+	var expected := 2 if place==11 else 1 if place in [1,9,10,16] else 0
 	if not _check(land.crossings.size()==expected,"переправы участка %d"%place): return false
 	for segment in land.crossings:
 		var crossing: Dictionary=land.crossings[segment]

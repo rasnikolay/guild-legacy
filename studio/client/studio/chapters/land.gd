@@ -10,6 +10,7 @@ const PALETTES := [
 	["152951","92dce3","e2fffc","718fbc","47689b","294669","b6e4ff","3c8cb7","142743"]
 ]
 const Trail := preload("trail.gd")
+const Ford := preload("ford.gd")
 # Настилы между берегами, сваями и островами. Индекс указывает начало пролёта.
 const SPANS := {
 	4:[1,4,7], 5:[2,5,7], 6:[1,4,6], 7:[2,5,7], 8:[0,3],
@@ -41,7 +42,11 @@ func setup(index: int, victories: int, fighting := false) -> void:
 	ink.clear()
 	for html: String in PALETTES[index / 4]:
 		ink.append(Color(html))
-	trail=null if battle else Trail.new(PackedVector2Array(Trail.STOPS[index]))
+	if index==0 and not battle:
+		trail=Ford.route(size)
+	else:
+		trail=null if battle else Trail.new(PackedVector2Array(Trail.STOPS[index]))
+	texture_filter=TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if index==0 and not battle else TEXTURE_FILTER_PARENT_NODE
 	crossings.clear()
 	queue_redraw()
 
@@ -497,6 +502,13 @@ func _draw() -> void:
 	if ink.is_empty() or size.x<=0: return
 	rng.seed=912751+place*783
 	draw_set_transform(Vector2.ZERO,0,stretch())
+	if place==0 and not battle:
+		var frame := Ford.frame(size)
+		draw_rect(Rect2(0,0,840,480),Ford.SKY)
+		draw_texture_rect(Ford.ART,frame,false)
+		_grad(Rect2(0,frame.position.y,840,100),Ford.SKY,Color(Ford.SKY,0))
+		_grad(Rect2(0,frame.end.y-106,840,106),Color(Ford.SKY,0),Ford.SKY)
+		return
 	_sky()
 	for i in 13:
 		var h := rng.randf_range(42,105) if place<16 else rng.randf_range(87,152)
