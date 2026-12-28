@@ -101,10 +101,6 @@ fn last_window(s: &State) -> Option<[(u64, &Sample); 2]> {
 // Одно окно доказывает совместное время, но не способ отправки.
 // Состав и выдачу сверяем с квитанцией, а не с нынешней экипировкой.
 pub(super) fn peer_find(s: &State, id: u64) -> Option<Value> {
-    use guild_systems::{
-        inventory::{Location, Source},
-        loadouts,
-    };
     let [(first, a), (second, b)] = last_window(s)?;
     let other = if id == first {
         second
@@ -113,53 +109,95 @@ pub(super) fn peer_find(s: &State, id: u64) -> Option<Value> {
     } else {
         return None;
     };
-    let c = &s.trails.company;
     if a.slots.iter().any(|h| *h != 0 && b.slots.contains(h)) {
         return None;
     }
+    find_link(s, id, Some(other))
+}
+
+pub(super) fn attach_bag_find(s: &State, id: u64, view: &mut Value) {
+    if view.get("peer_find").is_none()
+        && view.get("salvage_find").is_none()
+        && view["goal_met"] == false
+        && view["goal_selected"] == true
+        && view["attempt_id"] == id.to_string()
+        && view["run_id"] == id.to_string()
+        && let Some(link) = find_link(s, id, None)
+    {
+        view["bag_find"] = link;
+    }
+}
+
+fn find_link(s: &State, id: u64, peer: Option<u64>) -> Option<Value> {
+    use guild_systems::inventory::Source;
+    let c = &s.trails.company;
     let confirmed = |n| {
         let end = super::views::report_for(s, n)?;
         let d = s.target_departure(n)?;
         let issue = end.reward?;
         if end.attempt != n
-            || (n == other && end.salvaged)
-            || d.completed == 0
+            || (n != id && end.salvaged)
+            || (peer.is_some() && d.completed == 0)
             || c.series.orders.contains_key(&n)
             || c.targets.contains_key(&n)
+            || c.contracts.contains_key(&n)
             || issue.source != Source::Route
             || d.draw(s.campaign, n).ok()? != issue.spec
         {
             return None;
         }
         // timing сверяет пять мест, версию, номер выдачи и завершённость.
+        // Для свободной вещи в сумке не требуется общее время походов.
         let timing = runs::cycles::timing(s, n)?;
-        (timing["cycles"] == "1" && timing["activity"].is_object()).then_some((d, issue))
+        (timing["cycles"] == "1" && (peer.is_none() || timing["activity"].is_object()))
+            .then_some((d, issue))
     };
     let (own, mine) = confirmed(id)?;
     let goal = own.goal?;
     if mine.spec == goal {
         return None;
     }
-    let (_, found) = confirmed(other)?;
-    let item = s.inventory.item(found.id)?;
-    if found.id == mine.id
-        || found.spec != goal
-        || item.issued() != found
-        || item.pinned()
-        || item.reforged()
-        || s.inventory.location(found.id)? != Location::Storage
-        || loadouts::protected_by(&s.loadouts, found.id).is_some()
-        || c.targets.values().any(|t| t.found == Some(found.id))
-    {
+    // Проверяем только ограниченный архив итогов. Не ищем похожую вещь на складе.
+    let mut candidates = s
+        .last
+        .iter()
+        .chain(c.previous.iter().map(|r| &r.end))
+        .map(|end| end.attempt)
+        .filter(|&n| n != id && peer.is_none_or(|other| other == n))
+        .filter_map(|n| {
+            let (_, found) = confirmed(n)?;
+            (found.id != mine.id && found.spec == goal && free_find(s, found))
+                .then_some((n, found.id))
+        });
+    let (other, item) = candidates.next()?;
+    if candidates.next().is_some() {
         return None;
     }
-    s.locks()
-        .ok()?
-        .guard(&s.inventory, None, &[found.id])
-        .ok()?;
     Some(
-        json!({"run_id":other.to_string(),"attempt_id":other.to_string(),"find_id":found.id.get().to_string()}),
+        json!({"run_id":other.to_string(),"attempt_id":other.to_string(),"find_id":item.get().to_string()}),
     )
+}
+
+fn free_find(s: &State, found: guild_systems::inventory::IssuedItem) -> bool {
+    use guild_systems::{inventory::Location, loadouts};
+    let Some(item) = s.inventory.item(found.id) else {
+        return false;
+    };
+    if item.issued() != found
+        || item.pinned()
+        || item.reforged()
+        || s.inventory.location(found.id) != Some(Location::Storage)
+        || loadouts::protected_by(&s.loadouts, found.id).is_some()
+        || s.trails
+            .company
+            .targets
+            .values()
+            .any(|t| t.found == Some(found.id))
+    {
+        return false;
+    }
+    s.locks()
+        .is_ok_and(|locks| locks.guard(&s.inventory, None, &[found.id]).is_ok())
 }
 
 fn last_split(s: &State, teams: &[Value]) -> Option<Value> {

@@ -449,6 +449,7 @@ impl Session {
         );
         super::focus::attach(&self.state, self.selected_hero, "", &mut view)?;
         super::atlas::attach_salvage(&self.state, n, &mut view);
+        super::teams::attach_bag_find(&self.state, id, &mut view);
         Ok(self.reply("receipt", view))
     }
     pub(super) fn tempo(&mut self, playback: Playback) -> Result<Value, String> {
@@ -665,21 +666,22 @@ mod groups {
         }
         live
     }
+    fn finish_measured(mut s: State) -> State {
+        for _ in 0..3 {
+            let mut live = results(&s);
+            for row in &mut live.pending {
+                row.used = row.tick;
+            }
+            live.time.add(&s, 60, live.pending.iter());
+            s = live.settle(&s).unwrap();
+        }
+        s
+    }
+
     fn crossed() -> State {
         use crate::{company::teams::Review, session::atlas};
         use guild_systems::drops::atlas_data;
-        let finish = |mut s: State| {
-            for _ in 0..3 {
-                let mut live = results(&s);
-                for row in &mut live.pending {
-                    row.used = row.tick;
-                }
-                live.time.add(&s, 60, live.pending.iter());
-                s = live.settle(&s).unwrap();
-            }
-            s
-        };
-        let mut s = finish(assign(recruited_in(NonZeroU128::new(17).unwrap()), 1));
+        let mut s = finish_measured(assign(recruited_in(NonZeroU128::new(17).unwrap()), 1));
         let o = atlas::offer(&s, "map", atlas_data::get(3, 0).unwrap()).unwrap();
         let slots = [1, 2].map(|n| [n, 0, 0, 0, 0].map(HeroId::new));
         let review = Review::with_goals(&s, [&o, &o], slots, [Some(1), Some(0)]).unwrap();
@@ -689,8 +691,10 @@ mod groups {
             cycles::start(&s, &mut next).unwrap();
             s = next;
         }
-        finish(s)
+        finish_measured(s)
     }
+
+    mod bag_find;
 
     #[test]
     fn встречные_находки_должны_ссылаться_на_другой_итог_без_личного_зачёта() {
