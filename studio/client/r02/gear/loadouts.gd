@@ -115,6 +115,7 @@ func _label(text: String, box: Rect2, points: int) -> Label:
 
 func open(rows: Array, preset := 0) -> void:
 	_rows = rows
+	_expected_hero = hero_id
 	_refresh = false
 	_offer = {}
 	_pending = false
@@ -184,6 +185,26 @@ func _summary(row: Dictionary) -> String:
 	return text
 
 
+func _choice_title(row: Dictionary) -> String:
+	var role: Variant = row.get("role")
+	if not role is Dictionary or account.get("hero_id") != hero_id:
+		return "Выберите набор для примерки или записи. Оба действия бесплатны."
+	for person: Dictionary in account.get("heroes", []):
+		if person.get("id") != hero_id or not person.get("role") is Dictionary:
+			continue
+		var current: String = person.role.get("title", "")
+		if current.is_empty():
+			continue
+		if row.get("matches_current", false):
+			return "Сейчас · %s    ·    Набор №%d уже надет" % [current, _index + 1]
+		if _refresh or row.apply_key.is_empty():
+			return "Сейчас · %s    ·    В наборе №%d · %s" % [current, _index + 1, role.title]
+		if current == role.title:
+			return "Роль останется прежней · %s    ·    Надеть №%d бесплатно" % [current, _index + 1]
+		return "Сейчас · %s    →    Если надеть №%d · %s    ·    Бесплатно" % [current, _index + 1, role.title]
+	return "Проверьте состав набора перед подтверждением."
+
+
 func _render() -> void:
 	var reviewing := not _offer.is_empty()
 	var row: Dictionary = _rows[_index]
@@ -191,7 +212,9 @@ func _render() -> void:
 	var caption := "Отмена    Esc" if reviewing else ("К развитию    Esc" if from_skills else "К снаряжению    Esc")
 	for i in 2:
 		var tab := _tabs[i]
-		tab.text = ("Выбран  ·  " if i == _index else "") + "№%d   ·   %s" % [i + 1, _rows[i].name]
+		var mark: String = "Надето · " if _rows[i].get("matches_current", false) else ""
+		tab.text = ("›  " if i == _index else "") + "№%d   ·   %s%s" % [i + 1, mark, _rows[i].name]
+		tab.accessibility_name = ("Выбран · " if i == _index else "") + tab.text
 		tab.tooltip_text = tab.text
 		tab.disabled = reviewing
 		tab.add_theme_stylebox_override("normal", _style(Color("293e45"), Art.GOLD if i == _index else Art.STEEL))
@@ -222,12 +245,14 @@ func _render() -> void:
 			_next.add_text("\nПосле подтверждения\n" + Impact.side(_offer.impact, true))
 			_reason.text += "\nПрокрутите списки, чтобы проверить номера вещей, владельцев и защиту наборами."
 	else:
-		_heading.text = "Выберите набор для примерки или записи. Оба действия бесплатны."
+		_heading.text = _choice_title(row)
 		if not _portrait.visible and not hero_name.is_empty():
 			_heading.text = hero_name + " · " + _heading.text
 		_heading.tooltip_text = (hero_name + " · " if _portrait.visible else "") + _heading.text
-		_list(_current, _rows[0].name, _rows[0].items, _summary(_rows[0]))
-		_list(_next, _rows[1].name, _rows[1].items, _summary(_rows[1]))
+		for i in 2:
+			var option: Dictionary = _rows[i]
+			var panel: RichTextLabel = _current if i == 0 else _next
+			_list(panel, option.name, option.items, _summary(option), [], option.get("role"))
 		_apply.disabled = not _refresh and row.apply_key.is_empty()
 		_apply.text = "Обновить наборы" if _refresh else "Проверить набор №%d" % (_index + 1)
 		_name.editable = not _refresh and not row.save_key.is_empty()
@@ -238,6 +263,18 @@ func _render() -> void:
 
 func _navigation() -> void:
 	Nav.link([[_back, _pairs], _tabs, [_current, _next], [_name, _save, _apply, _confirm]])
+
+
+func _shared_item() -> String:
+	# Ссылки содержат исходные строковые номера, даже если названия совпадают.
+	for first: Dictionary in _rows[0].get("replacements", []):
+		var id: String = first.get("item_id", "")
+		if id.is_empty() or first.get("hero_id") != hero_id:
+			continue
+		for second: Dictionary in _rows[1].get("replacements", []):
+			if second.get("hero_id") == hero_id and second.get("item_id") == id:
+				return id
+	return ""
 
 
 func _validate_name(text: String) -> void:
@@ -254,7 +291,12 @@ func _validate_name(text: String) -> void:
 	if not row.reason.is_empty() and row.reason != hint:
 		_reason.text += ("\n" if not hint.is_empty() else "") + "Применение · " + row.reason
 	if _reason.text.is_empty():
-		_reason.text = "Перед подтверждением вы увидите текущий и новый состав. Имя меняется только при сохранении."
+		_reason.text = "Запись обновит только набор. Для надевания потребуется подтверждение."
+		if row.get("role") is Dictionary and not row.apply_key.is_empty():
+			_reason.text = "№%d · %s\n" % [_index + 1, row.role.effect] + _reason.text
+		var shared := _shared_item()
+		if not shared.is_empty():
+			_reason.text += "\nЗаточка №%s изменит эту вещь в обоих наборах." % shared
 
 
 func _preview(save: bool) -> void:
@@ -301,11 +343,17 @@ func present(view: Dictionary) -> void:
 	_refresh = false
 	_rows = view.loadouts
 	_offer = view.get("loadout_offer", {})
+	if hero_id != _expected_hero:
+		_offer = {}
+		_expected_hero = hero_id
+		_select(0)
+		show_error("Герой изменился. Выберите его набор заново.")
+		return
 	if not _offer.is_empty():
 		var impact: Dictionary = _offer.get("impact", {})
 		var preset := "first" if _index == 0 else "second"
 		var wrong_target: bool = not hero_id.is_empty() and (impact.get("hero_id") != hero_id or impact.get("preset") != preset)
-		if hero_id != _expected_hero or wrong_target or _offer.save != _saving or _offer.get("replacement", false):
+		if wrong_target or _offer.save != _saving or _offer.get("replacement", false):
 			show_error("Герой или набор изменился.")
 			return
 	_name.text = _draft if view.get("message", "").is_empty() else _rows[_index].name
