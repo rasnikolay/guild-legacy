@@ -66,6 +66,9 @@ func _run() -> void:
 	fight.live = true
 	fight.tempo_requested.connect(func(run: Dictionary): requests.append(run))
 	fight.failed.connect(func(reason: String): failures.append(reason))
+	if "mend" in OS.get_cmdline_user_args():
+		await _mend()
+		return
 	if "cover" in OS.get_cmdline_user_args():
 		for speed: int in [1, 4]:
 			if not await _cover_at(speed):
@@ -308,3 +311,46 @@ func _cover_report() -> bool:
 	page.present(report)
 	page._tabs[1].pressed.emit()
 	return not summary.text.contains(line)
+
+
+# -- mend. Два контакта одного действия у разных участников с одинаковым именем.
+func _mend() -> void:
+	var start := _frame(["2","1","3"], 75)
+	start.heroes[1].build.secondary = "mend"
+	start.hero_hp = 12
+	start.heroes[0].hp = 12
+	start.heroes[2].hp = 13
+	fight.start(self, 2, start, GEAR, true)
+	await process_frame
+	var frame := start.duplicate(true)
+	frame.tick = 79
+	frame.run.tick = 79
+	frame.hero_hp = 15
+	frame.heroes[0].hp = 15
+	frame.heroes[2].hp = 15
+	frame.heroes[1].healing = {"given":5,"received":0,"uses":1,"mastery":1}
+	var first := {"kind":"heal","attack":"mend","action_id":5,"actor_id":101,"target_id":0,
+		"victim_id":0,"start_tick":60,"contact_tick":76,"tick":76,"restored":3,"hp":15}
+	var second := first.duplicate()
+	second.merge({"target_id":102,"victim_id":102,"restored":2}, true)
+	frame.events = [first, second]
+	fight.apply_live(frame)
+	_row(1)
+	fight.tempo_saved()
+	fight.refresh_live({"gold":"5","metal":"2","heroes":[{"id":"2","name":"А"},{"id":"3","name":"А"}]})
+	await process_frame
+	var info: Label = fight.get_node("HUD/Bottom/Message")
+	var contacts: Node2D = fight._field._contacts
+	if (not failures.is_empty() or requests != [{"id":"8","speed":4,"paused":true}]
+			or contacts.get_child_count() != 2 or info.get_visible_line_count() != 2
+			or info.text.get_slice("\n", 0) != "Лечение · №2 +3 ОЗ · №3 +2 ОЗ"):
+		_fail("На паузе одно лечение должно показать прибавку каждого получателя")
+		return
+	var other = contacts.get_child(1)
+	other.action_id = 6
+	var line := fight._party_hud.paused_line(frame.heroes[1], contacts, [])
+	if line != "Лечение · №2 +3 ОЗ":
+		_fail("Контакт другого действия не должен попасть в ту же строку")
+		return
+	print("GL_PARTY_MEND_OK")
+	quit(0)
