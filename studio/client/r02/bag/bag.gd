@@ -20,6 +20,7 @@ var _links := MenuButton.new()
 var _hero_id := ""
 var _rules_button: Button
 var _sorting: Dictionary = {}
+var _hold_notice := ""
 var _stage := Control.new()
 var _search := LineEdit.new()
 var _slot := OptionButton.new()
@@ -405,6 +406,10 @@ func present(view: Dictionary) -> void:
 	_rows.clear()
 	for row: Dictionary in view.rows:
 		_rows[row.id] = row
+	_hold_notice = ""
+	if view.get("storage_hold", false) and not view.rows.any(func(row): return row.can_salvage):
+		_hold_notice = "Сумка пуста." if view.rows.is_empty() else "Все вещи в сумке защищены или заняты."
+		_hold_notice += " Разбор недоступен. Можно выйти, сохранённый шаг останется."
 	_prune(_chosen)
 	if not _ordinary.is_empty():
 		_prune(_ordinary.chosen)
@@ -836,6 +841,8 @@ func _hidden_selection() -> void:
 
 
 func _summary() -> void:
+	if not _hold_notice.is_empty():
+		_message.text = _hold_notice
 	_hidden_selection()
 	var reviewing := not _offer.is_empty()
 	heroes.visible = not heroes.current.is_empty() and not reviewing and not _picking

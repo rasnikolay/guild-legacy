@@ -1006,6 +1006,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		answer.view.erase("rules")
 		answer.view.erase("hero_id")
 		answer.view.pin_enabled = false
+		answer.view.storage_hold = true
 		for row in answer.view.rows:
 			row.can_forge = false
 	if next == "home":
@@ -1265,7 +1266,7 @@ func _quit() -> void:
 		_quit_after_save = true
 		_leaving = ""
 		return
-	if not _exit_saved and page not in ["saves", "blocked"] and (_live_dirty or not snapshot.get("runs", []).is_empty()):
+	if not _exit_saved and page not in ["saves", "blocked"] and not snapshot.get("storage_hold", false) and (_live_dirty or not snapshot.get("runs", []).is_empty()):
 		_quit_after_save = true
 		_leaving = ""
 		_send({"op":"home"})
