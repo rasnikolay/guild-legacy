@@ -161,3 +161,116 @@ impl Session {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod pair_tests {
+    use super::*;
+    use guild_systems::{
+        campaign::{FOUNDER, State},
+        drops::atlas_data::{self, Offer},
+        inventory::{ItemDef, ItemSpec, Quality},
+        loadouts::{Loadout, Preset},
+        skills::Pair,
+    };
+
+    fn prepared() -> State {
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s.skills.pair_study = true;
+        s.trails
+            .history
+            .wins
+            .insert(atlas_data::latest(8, 0).unwrap(), 1);
+        for def in [ItemDef::Chest, ItemDef::Boots, ItemDef::Gloves] {
+            let id = s
+                .inventory
+                .issue(ItemSpec {
+                    def,
+                    base: 4,
+                    quality: Quality::Blue,
+                    property: None,
+                })
+                .unwrap()
+                .id;
+            s.inventory.equip(FOUNDER, id).unwrap();
+        }
+        let mut set = Loadout::capture("Один", s.inventory.equipped(FOUNDER).unwrap());
+        for id in set.slots.into_iter().flatten() {
+            s.inventory.sharpen(id).unwrap();
+        }
+        s.loadouts[0]
+            .save(Preset::First, set.clone(), &s.inventory)
+            .unwrap();
+        set.name = "Два".into();
+        s.loadouts[0]
+            .save(Preset::Second, set, &s.inventory)
+            .unwrap();
+        s.loadouts[0]
+            .restore_pairs([1, Pair::Guard as u8, Pair::Tempo as u8])
+            .unwrap();
+        s
+    }
+
+    #[test]
+    fn одинаковые_вещи_должны_показать_смену_связки_до_подтверждения() {
+        let mut s = prepared();
+        let original = s.clone();
+        let offer = Offer::with_training(
+            "map",
+            &s.trails.history.wins,
+            atlas_data::get(0, 0).unwrap(),
+            false,
+            false,
+            false,
+        )
+        .unwrap();
+        let slots = [Some(FOUNDER), None, None, None, None];
+        let v = company::comparison::view(&s, &offer, slots, FOUNDER, 1).unwrap();
+        let columns = &v["sets"];
+        assert_eq!(columns[0]["items"], columns[1]["items"]);
+        assert_eq!(columns[0]["skills"], columns[1]["skills"]);
+        assert_eq!(columns[0]["pair_after"]["id"], "guard");
+        let map = company::view(
+            &s.roster().unwrap(),
+            &s.inventory,
+            &s.loadouts,
+            &s.locks().unwrap(),
+            "map",
+        )
+        .unwrap();
+        let key = map["heroes"][0]["sets"][1]["key"].as_str().unwrap();
+        let plan = set_plan(&s, company::command("map", key).unwrap()).unwrap();
+        let proposal = set_offer(&s, &plan).unwrap();
+        assert_eq!(proposal["hero_id"], FOUNDER.get().to_string());
+        assert_eq!(proposal["preset"], 1);
+        for field in ["pair_before", "pair_after"] {
+            assert_eq!(proposal[field], columns[1][field]);
+        }
+        assert_eq!(proposal["pair_before"]["id"], "guard");
+        assert_eq!(proposal["pair_after"]["id"], "tempo");
+        assert_eq!(s, original);
+        assert!(plan.apply(&mut s).unwrap());
+        assert_eq!(s.loadouts[0].effective_pair(&s), Ok(Some(Pair::Tempo)));
+        assert_eq!(s.inventory, original.inventory);
+        assert_eq!(s.treasury, original.treasury);
+    }
+
+    #[test]
+    fn подмена_части_не_должна_оставлять_активной_сохранённую_связку() {
+        let mut s = prepared();
+        let spec = s
+            .inventory
+            .equipped(FOUNDER)
+            .unwrap()
+            .get(guild_systems::inventory::Slot::Chest)
+            .unwrap()
+            .issued()
+            .spec;
+        let id = s.inventory.issue(spec).unwrap().id;
+        s.inventory.sharpen(id).unwrap();
+        s.inventory.equip(FOUNDER, id).unwrap();
+        let plan = set_plan(&s, Change::Apply(FOUNDER, Preset::First)).unwrap();
+        let proposal = set_offer(&s, &plan).unwrap();
+        assert_eq!(proposal["pair_before"]["id"], "none");
+        assert_eq!(proposal["pair_after"]["id"], "guard");
+    }
+}
