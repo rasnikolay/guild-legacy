@@ -103,6 +103,11 @@ impl Profiles {
     }
 
     pub(super) fn check_compatibility(&self, before: &State, next: &State) -> Result<(), String> {
+        // Ранее импорт мог выбрать обычный слот по одним версиям путей.
+        // В нём уже есть история, которую фильтр совместимости удалил бы.
+        if self.legacy_selected() && crate::book::requires_separate_copy(before) {
+            return Err(NEEDS_COPY.into());
+        }
         if self.selected.starts_with("next-") || !needs_current(next)? {
             return Ok(());
         }
@@ -258,6 +263,13 @@ impl Session {
         let note = format!(
             "Продолжение №{number} откроется во дворе. Исходная кампания останется доступна в прежней версии. Прогресс копий раздельный. Выберите действие заново."
         );
+        let note = if crate::book::requires_separate_copy(&source) {
+            format!(
+                "Продолжение №{number} сохранит историю кампании. Исходная запись останется без изменений. Выберите действие заново."
+            )
+        } else {
+            note
+        };
         let reply = self.preview_copy(source, &note)?;
         self.profiles.continuation = Some(Continuation {
             destination,
