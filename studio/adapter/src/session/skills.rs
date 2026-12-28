@@ -247,6 +247,29 @@ fn details(
     })
 }
 
+fn skill_offer(
+    s: &State,
+    hero: HeroId,
+    plan: &Plan,
+    id: &str,
+    title: &str,
+    key: &str,
+) -> Result<Value, String> {
+    let action = plan.action_for(hero)?;
+    let effect = details(s, hero, action, plan.after())?.effect;
+    let cost = plan.cost();
+    let mut offer =
+        json!({"key":key,"title":title,"effect":effect,"gold":cost.gold,"metal":cost.metal});
+    if matches!(
+        action,
+        Action::Reaction(_) | Action::Secondary(Secondary::Cover | Secondary::Mend)
+    ) {
+        offer["id"] = id.into();
+        offer["hero_id"] = hero.get().to_string().into();
+    }
+    Ok(offer)
+}
+
 impl Session {
     /// Тот же расчёт, что в древе, без ключа оплаты. Не предлагаем на металл
     /// части, которые только что подобрали для пути этого героя.
@@ -389,17 +412,10 @@ impl Session {
         if let Some(reason) = plan.reason() {
             return Err(reason.into());
         }
-        let effect = details(&self.state, self.selected_hero, action, plan.after())?.effect;
-        let cost = plan.cost();
         let mut reply = self.development("")?;
         let key = format!("{}:skill_confirm", self.prefix);
         reply["view"]["skill_offer"] =
-            json!({"key":key,"title":title,"effect":effect,"gold":cost.gold,"metal":cost.metal});
-        if matches!(plan.action_for(self.selected_hero)?, Action::Reaction(_)) {
-            let offer = &mut reply["view"]["skill_offer"];
-            offer["id"] = id.into();
-            offer["hero_id"] = self.selected_hero.get().to_string().into();
-        }
+            skill_offer(&self.state, self.selected_hero, &plan, id, title, &key)?;
         self.skill_offer = Some((key, plan));
         Ok(reply)
     }
