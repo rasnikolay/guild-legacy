@@ -1,0 +1,175 @@
+extends Control
+
+const Relief := preload("res://r02/landscapes/relief.gd")
+const Landmark := preload("res://r02/landscapes/landmark.gd")
+const INK := Color("102330")
+const LIGHT := Color("ffdb8d")
+const NONE := Vector2(-100,-100)
+# География определяет только композицию. Связи приходят с текущей картой.
+const COLUMNS := [[0,12],[1,10],[2,13],[14,11]]
+
+var _paper := Relief.new()
+var _points := {}
+var _ids := {}
+var _names := {}
+var _roads: Array[Vector2i] = []
+var _selected := -1
+var _pan: Tween
+var _destination := Vector2.ZERO
+
+
+func _init() -> void:
+	size = Vector2(792,340)
+	clip_contents = true
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_paper.show_behind_parent = true
+	add_child(_paper)
+	visibility_changed.connect(_settle)
+	hide()
+
+
+func _settle() -> void:
+	if _pan != null:
+		_pan.kill()
+		_pan = null
+	_paper.position = _destination
+
+
+static func _id(value: Variant) -> int:
+	if (value is int or value is float) and value >= 0 and value == int(value):
+		return int(value)
+	return -1
+
+
+func present(places: Array, index: int, edges: Array) -> void:
+	var previous := _ids.duplicate()
+	_points.clear()
+	_names.clear()
+	_ids.clear()
+	_roads.clear()
+	_selected = -1
+	for i in places.size():
+		var row: Variant = places[i]
+		if not row is Dictionary or row.get("unlocked",true) != true:
+			continue
+		var id := _id(row.get("location_id"))
+		if id < 0 or _ids.has(id):
+			continue
+		_ids[id] = i
+		_names[i] = str(row.get("location",row.get("title","")))
+	_arrange()
+	if not _points.has(index):
+		_points.clear()
+		_ids.clear()
+		_names.clear()
+		hide()
+		return
+	_selected = index
+	for edge in edges:
+		if not edge is Dictionary:
+			continue
+		var a := _id(edge.get("from"))
+		var b := _id(edge.get("to"))
+		if a == b or not _ids.has(a) or not _ids.has(b):
+			continue
+		var road := Vector2i(_ids[a],_ids[b])
+		if not road in _roads:
+			_roads.append(road)
+	var target := Vector2(-80 - point(index).x, -point(index).y * 0.08)
+	if not is_visible_in_tree() or previous != _ids:
+		_destination = target
+		_settle()
+	elif target != _destination:
+		if _pan != null:
+			_pan.kill()
+		_destination = target
+		_pan = create_tween()
+		_pan.tween_property(_paper,"position",target,0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	show()
+	queue_redraw()
+
+
+func point(i: int) -> Vector2:
+	return _points.get(i,NONE)
+
+
+func _arrange() -> void:
+	var columns := []
+	var rest := _ids.keys()
+	for pair in COLUMNS:
+		var column := []
+		for id in pair:
+			if _ids.has(id):
+				column.append(id)
+				rest.erase(id)
+		if not column.is_empty():
+			columns.append(column)
+	for id in rest:
+		if columns.size() < 4:
+			columns.append([id])
+		else:
+			for column in columns:
+				if column.size() == 1:
+					column.append(id)
+					break
+	for j in columns.size():
+		var x := 396 + (j - (columns.size()-1)*0.5) * minf(316,588.0/maxi(1,columns.size()-1))
+		var column: Array = columns[j]
+		for k in column.size():
+			_points[_ids[column[k]]] = Vector2(x,144 if column.size()==1 else 72+k*148)
+
+
+func _draw() -> void:
+	for road in _roads:
+		_path(road)
+	for id in _ids:
+		var i: int = _ids[id]
+		if _points.has(i):
+			_pin(point(i),id,_names[i],i == _selected)
+	draw_rect(Rect2(1,1,790,338),Color("aa986f"),false,2)
+
+
+func _path(road: Vector2i) -> void:
+	var a := point(road.x)
+	var b := point(road.y)
+	var path := PackedVector2Array([a])
+	# Дальние переправы проходят под подписями или в просвете между рядами.
+	if absf(a.x-b.x) > 320:
+		var side := signf(b.x-a.x)
+		var y := 318 if minf(a.y,b.y) > 180 else 164
+		path.append(Vector2(a.x+side*96,y))
+		path.append(Vector2(b.x-side*96,y))
+	else:
+		path.append(a.lerp(b,0.5) + Vector2(0,-14))
+	path.append(b)
+	var tint := LIGHT if _selected in [road.x,road.y] else Color("cdc29f")
+	draw_polyline(path,INK,9,true)
+	draw_polyline(path,tint,3,true)
+	var end := b.move_toward(path[-2],56)
+	var axis := end.direction_to(b)
+	draw_polyline(PackedVector2Array([end-axis.rotated(0.65)*10,end,end-axis.rotated(-0.65)*10]),tint,3,true)
+
+
+func _pin(at: Vector2, id: int, caption: String, chosen: bool) -> void:
+	var rim := LIGHT if chosen else Color("9bb9b9")
+	var radius := 37 if chosen else 30
+	draw_circle(at+Vector2(0,4),radius+2,Color("08151bc0"))
+	draw_circle(at,radius,INK,true,-1,true)
+	draw_circle(at,radius-2,rim,false,3 if chosen else 1.5,true)
+	if chosen:
+		draw_circle(at,30,Color("334758"))
+		draw_polyline(PackedVector2Array([at+Vector2(-9,-54),at+Vector2(0,-45),at+Vector2(9,-54)]),LIGHT,4,true)
+	draw_set_transform(at,0,Vector2.ONE*(1.12 if chosen else 0.94))
+	Landmark.draw(self,id)
+	draw_set_transform(Vector2.ZERO,0)
+	if caption.is_empty():
+		return
+	var font := get_theme_default_font()
+	var px := 17
+	while px > 14 and font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > 176:
+		px -= 1
+	var half := minf(92,10+font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x/2)
+	draw_rect(Rect2(at.x-half,at.y+44,2*half,29),INK)
+	if chosen:
+		draw_line(at+Vector2(-half,73),at+Vector2(half,73),LIGHT,2)
+	draw_string(font,at+Vector2(-88,64),caption,HORIZONTAL_ALIGNMENT_CENTER,176,px,LIGHT if chosen else Color.WHITE)
