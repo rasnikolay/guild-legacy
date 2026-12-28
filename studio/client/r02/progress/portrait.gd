@@ -14,10 +14,13 @@ var _role := Label.new()
 var _current := Label.new()
 var _tone := GOLD
 var _trying := false
+var _compact := false
 
 
-func _init() -> void:
-	size = Vector2(340,450)
+func _init(compact := false) -> void:
+	_compact = compact
+	size = Vector2(340,292 if compact else 450)
+	clip_contents = true
 	mouse_filter = MOUSE_FILTER_IGNORE
 	var framing := Control.new()
 	framing.position = Vector2(6,6)
@@ -58,7 +61,7 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null) -
 	for caption: Label in [_name,_rank,_current,_role]:
 		caption.text = ""
 	accessibility_name = ""
-	if hero_id.is_empty() or account.get("hero_id") != hero_id:
+	if hero_id.is_empty() or (not _compact and account.get("hero_id") != hero_id):
 		return
 	var person := {}
 	var ids: Array[String] = []
@@ -82,6 +85,11 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null) -
 				_figure.show()
 				break
 	_name.text = person.get("name","")
+	if _compact:
+		accessibility_name = _name.text
+		show()
+		queue_redraw()
+		return
 	var role: Dictionary = person.role if person.get("role") is Dictionary else {}
 	var rank: String = role.get("guild_role","")
 	_rank.text = "Уровень %s" % person.get("level","—")
@@ -91,7 +99,7 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null) -
 	_trying = role_after is Dictionary and Badge.ROLES.has(role_after.get("id")) \
 		and role_after.get("title") == Badge.ROLES[role_after.id] and person.get("busy_reason") == ""
 	_badge.present(role_after.id if _trying else role.get("id"))
-	_current.text = "Сейчас · " + current if _trying and not current.is_empty() else "Боевая роль"
+	_current.text = "Примерка · сейчас " + current if _trying else "Боевая роль"
 	_role.text = role_after.title if _trying else current
 	if _trying:
 		_role.add_theme_color_override("font_color",GOLD)
@@ -106,8 +114,8 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null) -
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0,0,340,450),INK)
-	draw_rect(Rect2(1,1,338,448),Color("536b73"),false,2)
+	draw_rect(Rect2(Vector2.ZERO,size),INK)
+	draw_rect(Rect2(Vector2.ONE,size - Vector2(2,2)),Color("536b73"),false,2)
 	draw_polygon(PackedVector2Array([Vector2(6,6),Vector2(334,6),Vector2(334,286),Vector2(6,286)]),
 		PackedColorArray([Color("10202e"),Color("465861"),Color("957652"),Color("132634")]))
 	var hub := Vector2(160,144)
@@ -125,6 +133,8 @@ func _draw() -> void:
 	if not _figure.visible:
 		draw_texture_rect(Company.PORTRAITS[Company.TONES.find(_tone)],Rect2(64,48,192,192),false)
 	draw_line(Vector2(6,286),Vector2(334,286),_tone,3)
+	if _compact:
+		return
 	draw_line(Vector2(18,367),Vector2(322,367),Color(_tone,0.58),1)
 	if _trying:
 		draw_rect(Rect2(7,369,326,75),Color("a96d2633"))
