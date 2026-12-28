@@ -1,14 +1,16 @@
 //! Один актуальный расчёт для развития, карты и строки героя в отчёте.
 //! Ссылки открывают обычную страницу, ключей оплаты и смены снаряжения нет.
+use crate::arena::Opening;
 use guild_systems::{
     campaign::State,
+    formation::Formation,
     ids::HeroId,
     inventory::Slot,
     loadouts::{Loadouts, Preset},
     skills::{
         Action,
         focus::Research,
-        milestones::{Milestone, Part, Path},
+        milestones::{Milestone, Part, Path, Progress},
     },
     treasury::Amount,
 };
@@ -197,6 +199,74 @@ fn next<const N: usize>(
     ))
 }
 
+// Для карты, где состав ещё можно поменять, это только текст условия.
+// К конкретному пути он относится лишь после проверки всех трёх залов.
+fn sweep_warning(goal: Milestone, progress: Progress) -> String {
+    let missing = goal.uses().saturating_sub(progress.uses);
+    if goal != Milestone::Assault || missing == 0 || !(progress.selected || progress.in_reserve) {
+        return String::new();
+    }
+    let slot = if progress.in_reserve {
+        "в резерве"
+    } else {
+        "в основной ячейке"
+    };
+    format!(
+        "Размах {slot}. До рубежа осталось {missing} из {} зачётов. Во всех трёх залах после залпа останется меньше двух целей. Для зачёта смените состав или маршрут.",
+        goal.uses()
+    )
+}
+
+/// Строки должны относиться к тому же строю и обычному маршруту.
+/// Пустой ответ не гарантирует полезного применения.
+pub fn warnings(s: &State, formation: &Formation, rows: &[Opening]) -> Vec<Value> {
+    if !Opening::sweep_excluded_on_route(rows) {
+        return Vec::new();
+    }
+    let goal = Milestone::Assault;
+    formation
+        .participants()
+        .filter_map(|hero| {
+            let p = Progress::for_goal(s, hero, goal).ok()?;
+            let warning = sweep_warning(goal, p);
+            (!warning.is_empty()).then(|| {
+                json!({
+                    "hero_id":hero.get().to_string(),"id":goal.id(),
+                    "missing_uses":goal.uses().saturating_sub(p.uses),"warning":warning
+                })
+            })
+        })
+        .collect()
+}
+
+fn change_hint(sets: &Loadouts, row: &Row<'_>, active: &Value) -> Result<String, String> {
+    let target = active["title"].as_str().unwrap_or_default();
+    let mut hint = if let Some(current) = sets.selection().secondary {
+        let current = row(Action::Secondary(current))?;
+        format!(
+            "Вместо «{}» выберите «{target}».",
+            current["title"].as_str().unwrap_or_default()
+        )
+    } else {
+        format!("Выберите «{target}» во второй активной ячейке.")
+    };
+    if let Some(reserve) = sets.reserve() {
+        let reserve = row(Action::Secondary(reserve))?;
+        hint.push_str(&format!(
+            " Сбросится резерв «{}».",
+            reserve["title"].as_str().unwrap_or_default()
+        ));
+    }
+    if let Some(reaction) = sets.reaction() {
+        let reaction = row(Action::Branch(reaction))?;
+        hint.push_str(&format!(
+            " Сбросится реакция «{}».",
+            reaction["title"].as_str().unwrap_or_default()
+        ));
+    }
+    Ok(hint)
+}
+
 fn render<const N: usize>(
     s: &State,
     sets: &Loadouts,
@@ -225,6 +295,7 @@ fn render<const N: usize>(
             json!({"id":m.id(),"level":m.level(),"uses":m.uses(),
             "missing_level":m.level().saturating_sub(p.progress.level),
             "missing_uses":m.uses().saturating_sub(p.progress.uses),
+            "sweep_warning":sweep_warning(m,p.progress),
             "reached":p.progress.reached(m),"reason":p.progress.admission_reason(m).unwrap_or("")})
         })
         .collect::<Vec<_>>();
@@ -241,11 +312,26 @@ fn render<const N: usize>(
         None => (branch["title"].clone(), branch["effect"].clone()),
     };
     let next = next(s, sets, p, goal, row, &branch, &active)?;
+    let change = if !p.progress.selected && !p.progress.in_reserve && p.progress.uses < goal.uses()
+    {
+        change_hint(sets, row, &active)?
+    } else {
+        String::new()
+    };
+    let resume = if !busy.is_empty() && next["kind"] != "done" {
+        format!(
+            "После возвращения героя откройте «Развитие» → «{}» и проверьте остаток.",
+            title.as_str().unwrap_or_default()
+        )
+    } else {
+        String::new()
+    };
     Ok(json!({
         "hero_id":sets.owner().get().to_string(),"id":goal.id(),"title":title,"skill":active["id"],"skill_title":active["title"],
         "cover_selected":p.progress.cover,"skill_selected":p.progress.selected,"in_reserve":p.progress.in_reserve,
         "effect":effect,"level":p.progress.level,"uses":p.progress.uses,"cost":money(p.cost),"study_cost":money(p.study_cost),
         "gear_cost":money(p.gear_cost),"have":money(p.have),"missing":money(p.missing),
+        "change_hint":change,"resume_hint":resume,
         "nodes":nodes,"parts":parts.as_slice(),"milestones":milestones,"busy_reason":busy,"next":next,
         "branch":{"id":branch["id"],"selected":branch["selected"],"reason":branch["reason"],"requires":Research::GuildDrill.id()}
     }))
@@ -400,7 +486,7 @@ mod tests {
         assert_eq!(p["branch"]["selected"], false);
     }
 
-    fn alternative(s: &State, id: &str) -> Value {
+    pub(super) fn alternative(s: &State, id: &str) -> Value {
         read(s)["alternatives"]
             .as_array()
             .unwrap()
@@ -533,5 +619,158 @@ mod tests {
         let p = alternative(&s, "relay");
         assert_eq!(p["next"]["source"]["kind"], "salvage");
         assert_eq!(p["next"]["source"]["item_id"], spare.id.get().to_string());
+    }
+}
+
+#[cfg(test)]
+mod warning_tests {
+    use super::*;
+    use guild_systems::{
+        campaign::{Command, FOUNDER},
+        drops::{self, atlas_data},
+        roster::company::Change,
+        skills::{Branch, Secondary, Selection},
+    };
+
+    fn team() -> State {
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        for n in 2..=3 {
+            s = s
+                .apply(
+                    s.revision,
+                    Command::Company(Change::Join(HeroId::new(n).unwrap())),
+                )
+                .unwrap()
+                .unwrap();
+        }
+        s.skills.training = true;
+        for n in 1..=3 {
+            let item = s
+                .inventory
+                .issue(drops::for_win(std::num::NonZeroU64::MIN))
+                .unwrap();
+            s.inventory.equip(HeroId::new(n).unwrap(), item.id).unwrap();
+        }
+        s.loadouts[0].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
+        s.skills.heroes.entry(FOUNDER).or_default().mastery[2] = 11;
+        s
+    }
+
+    fn route(s: &State, ids: &[u64]) -> (Formation, Vec<Opening>) {
+        let mut slots = [None; 5];
+        for (slot, n) in slots.iter_mut().zip(ids) {
+            *slot = HeroId::new(*n);
+        }
+        let roster = s.roster().unwrap();
+        let (formation, _) = s
+            .locks()
+            .unwrap()
+            .prepare(&roster, &s.inventory, slots)
+            .unwrap();
+        let offer = super::super::targets::offer(s, "m", atlas_data::get(6, 0).unwrap()).unwrap();
+        let scenario = crate::arena::Scenario::for_departure(offer.select(&offer.key).unwrap())
+            .unwrap()
+            .with_tactics();
+        let members =
+            super::super::members(&roster, &s.inventory, &s.loadouts, &formation).unwrap();
+        (formation, scenario.opening(&members).unwrap())
+    }
+
+    #[test]
+    fn тройка_должна_предупредить_только_героя_с_остатком() {
+        let mut s = team();
+        let (f, rows) = route(&s, &[2, 1, 3]);
+        let result = warnings(&s, &f, &rows);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0]["hero_id"], FOUNDER.get().to_string());
+        assert_eq!(result[0]["missing_uses"], 1);
+        assert_eq!(
+            result[0]["warning"],
+            super::tests::alternative(&s, "assault")["milestones"][0]["sweep_warning"]
+        );
+        s.skills.heroes.get_mut(&FOUNDER).unwrap().mastery[2] = 12;
+        assert!(warnings(&s, &f, &rows).is_empty());
+    }
+
+    #[test]
+    fn пара_не_должна_получить_предупреждение_тройки() {
+        let s = team();
+        let (f, rows) = route(&s, &[1, 2]);
+        assert!(warnings(&s, &f, &rows).is_empty());
+    }
+
+    #[test]
+    fn неполный_прогноз_не_должен_исключать_зачёт() {
+        let s = team();
+        let (f, rows) = route(&s, &[1, 2, 3]);
+        assert!(warnings(&s, &f, &rows[..2]).is_empty());
+    }
+
+    #[test]
+    fn отсутствующий_герой_не_должен_получить_предупреждение() {
+        use guild_systems::inventory::{ItemDef, ItemSpec, Quality};
+        let mut s = team();
+        for n in [2, 3] {
+            let gloves = s
+                .inventory
+                .issue(ItemSpec {
+                    def: ItemDef::Gloves,
+                    base: 4,
+                    quality: Quality::Blue,
+                    property: None,
+                })
+                .unwrap();
+            s.inventory
+                .equip(HeroId::new(n).unwrap(), gloves.id)
+                .unwrap();
+        }
+        let (f, rows) = route(&s, &[2, 3]);
+        assert!(Opening::sweep_excluded_on_route(&rows));
+        assert!(warnings(&s, &f, &rows).is_empty());
+    }
+
+    #[test]
+    fn резерв_и_замена_должны_учитывать_текущий_выбор_при_занятости() {
+        let mut s = team();
+        s.progress.gain_experience(400).unwrap();
+        s.skills.guild_drill = true;
+        s.skills.support.infirmary = true;
+        s.skills.heroes.get_mut(&FOUNDER).unwrap().mastery[3] = 12;
+        s.loadouts[0].set_selection(Selection {
+            secondary: Some(Secondary::BraceHit),
+            branch: Some(Branch::Defense),
+            passive: None,
+        });
+        s.loadouts[0].restore_reserves([1, 0, 0]).unwrap();
+        s.loadouts[0]
+            .restore_reactions([Branch::Defense as u8 + 1, 0, 0])
+            .unwrap();
+        let (f, rows) = route(&s, &[1, 2, 3]);
+        assert!(
+            warnings(&s, &f, &rows)[0]["warning"]
+                .as_str()
+                .unwrap()
+                .contains("резерве")
+        );
+        let assault = super::tests::alternative(&s, "assault");
+        assert_eq!(assault["change_hint"], "");
+        s.active = Some(guild_systems::campaign::Checkpoint {
+            attempt: 6,
+            encounter: 1,
+            completed_steps: 0,
+        });
+        let p = super::tests::alternative(&s, "medic");
+        let text = p["change_hint"].as_str().unwrap();
+        for name in ["Защитный удар", "Лечение", "Размах", "Оборона"]
+        {
+            assert!(text.contains(name), "{text}");
+        }
+        assert_eq!(p["next"]["id"], "mend");
+        assert_ne!(p["resume_hint"], "");
+        assert_ne!(p["busy_reason"], "");
+        s.active = None;
+        let free = super::tests::alternative(&s, "medic");
+        assert_eq!(free["resume_hint"], "");
+        assert_eq!(free["next"]["id"], "mend");
     }
 }
