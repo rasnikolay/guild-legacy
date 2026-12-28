@@ -348,7 +348,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		%Stats.tooltip_text = "%s\nШагов %s" % [%Stats.text, view.steps]
 	var message: String = view.get("message", "")
 	if view.has("difficulty"):
-		%Stats.text += "    ·    " + ("Укрепление" if int(view.difficulty) == 1 else "Базовая сложность")
+		%Stats.text += "    ·    " + ("Повышенная сложность" if int(view.difficulty) > 0 else "Базовая сложность")
 		if view.has("grant_version"):
 			%Stats.tooltip_text += "\nМаршрут №%d · таблица наград %d" % [int(view.route_id) + 1, int(view.grant_version)]
 	if not active and view.get("goal_selected", false):

@@ -10,6 +10,7 @@ signal failed(message: String)
 
 enum Phase { OFF, ACTIVE, SETTLING, WAITING, CROSSING }
 
+const Navigator := preload("res://r02/map/navigator.gd")
 const Runs := preload("res://studio/runs.gd")
 const Interface := preload("res://r02/insignia/interface.gd")
 var runs := Runs.new()
@@ -194,7 +195,12 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	_cross_steps = 0
 	_remaining = 0
 	_view = view
-	_location = "Зал %d из 3  ·  %s" % [room, view.get("location", "Каменные своды")]
+	_location = "Зал %d из 3" % room
+	if view.get("condition") is String:
+		var condition := Navigator.condition(view)
+		if condition != view.condition and not condition.is_empty():
+			_location += " · " + condition
+	_location += " · " + str(view.get("location", "Каменные своды"))
 	if room == 4:
 		_location = "За чертежом · награда сохранена"
 	elif view.get("order") == "blueprint":
@@ -207,8 +213,6 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	_run_id = run.get("id", "")
 	if run.get("repeat", false):
 		_location += " · Повтор %d" % _cycle
-	if int(run.get("difficulty", 0)) > 0:
-		_location += " · Укрепление"
 	if run.get("goal_selected", false):
 		_location += " · Цель"
 	var rate := int(run.get("speed", _resume))

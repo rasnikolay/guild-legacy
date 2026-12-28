@@ -66,6 +66,9 @@ func _run() -> void:
 	fight.live = true
 	fight.tempo_requested.connect(func(run: Dictionary): requests.append(run))
 	fight.failed.connect(func(reason: String): failures.append(reason))
+	if "condition" in OS.get_cmdline_user_args():
+		_condition()
+		return
 	if "mend" in OS.get_cmdline_user_args():
 		await _mend()
 		return
@@ -353,4 +356,24 @@ func _mend() -> void:
 		_fail("Контакт другого действия не должен попасть в ту же строку")
 		return
 	print("GL_PARTY_MEND_OK")
+	quit(0)
+
+
+func _condition() -> void:
+	var frame := _frame(["1", "2"], 15)
+	frame.run.difficulty = 1
+	frame.location = "Путь"
+	var label: Label = fight.get_node("HUD/Top/Location")
+	for key in ["fortified", "practice_hard", "", "unknown"]:
+		frame.condition = key
+		fight.start(self, 2, frame, GEAR, true)
+		var expected := "Зал 2 из 3"
+		if key == "fortified":
+			expected += " · Укрепление"
+		elif key == "practice_hard":
+			expected += " · Усиленная"
+		if label.text != expected + " · Путь" or fight._speed != 4 or not failures.is_empty():
+			_fail("Условие должно зависеть только от кадра и не менять темп")
+			return
+	print("GL_PARTY_CONDITION_OK")
 	quit(0)
