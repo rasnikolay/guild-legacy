@@ -1,6 +1,7 @@
 use crate::{gear, names};
 use guild_systems::{
     campaign::{FOUNDER, State},
+    chapters::{LENGTH, Stage},
     ids::ItemId,
     inventory::{Equipment, Item, Property, Quality, Slot},
     stats::stats,
@@ -36,7 +37,18 @@ pub(super) fn home(s: &State) -> Value {
         }
         row
     }).collect::<Vec<_>>();
-    json!({
+    let road = &s.trails.chapters;
+    let Ok(end) = Stage::new(road.entered.saturating_mul(LENGTH)) else {
+        return Value::Null;
+    };
+    let line: Vec<_> = road
+        .line_at(end)
+        .into_iter()
+        .map(|hero| hero.get().to_string())
+        .collect();
+    let workshop = s.trails.company.workshop;
+    // У вылазок есть итог за серию, но нет постоянной ставки за минуту.
+    let mut view = json!({
         "briefing":crate::company::chapter::view(s,None),
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8},
         "has_preset":s.trails.company.preset.is_some(),"runs":super::runs::list(s),"reports":super::runs::reports(s),
@@ -48,8 +60,14 @@ pub(super) fn home(s: &State) -> Value {
         "route_id":s.trails.current,
         "weapon":gear::item_title(blade), "forge":s.treasury.progress().forge_unlocked(),
         "equipment":equipment(worn),
-        "yard":{"heroes":heroes,"workshop":s.trails.company.workshop.unlocked(),"training":s.skills.training,"guild_drill":s.skills.guild_drill,"infirmary":s.skills.support.infirmary}
-    })
+        "yard":{"heroes":heroes,"line":line,"flows":{"gold":[],"metal":[]},
+            "workshop":workshop.unlocked(),"training":s.skills.training,"guild_drill":s.skills.guild_drill,"infirmary":s.skills.support.infirmary}
+    });
+    if workshop.unlocked() {
+        view["alloy"] = workshop.alloy.to_string().into();
+        view["yard"]["flows"]["alloy"] = json!([]);
+    }
+    view
 }
 
 fn equipment(worn: &Equipment) -> Value {
@@ -614,6 +632,61 @@ mod tests {
             .apply(state.revision, Command::Begin)
             .unwrap()
             .unwrap()
+    }
+
+    #[test]
+    fn плашка_должна_отделять_строй_главы_от_занятости() {
+        use guild_systems::{ids::HeroId, roster::company::Change};
+        let other = HeroId::new(2).unwrap();
+        let joined = apply(&won(start()), Command::Company(Change::Join(other)));
+        let mut s = apply(
+            &joined,
+            Command::SendParty(0, [Some(other), None, None, None, None]),
+        );
+        let yard = &home(&s)["yard"];
+        assert_eq!(yard["line"], json!([FOUNDER.get().to_string()]));
+        let busy = yard["heroes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|h| h["hero_id"] == "2")
+            .unwrap();
+        assert_eq!(busy["free"], false);
+        s.trails.chapters.entered = 4;
+        s.trails.chapters.line = vec![other, FOUNDER];
+        assert_eq!(
+            home(&s)["yard"]["line"],
+            json!(["2", FOUNDER.get().to_string()])
+        );
+    }
+
+    #[test]
+    fn плашка_не_должна_выдавать_награду_за_постоянный_поток() {
+        let view = home(&won(start()));
+        assert_eq!(view["yard"]["flows"], json!({"gold":[], "metal":[]}));
+        assert!(view.get("alloy").is_none());
+    }
+
+    #[test]
+    fn плашка_должна_сохранять_каждый_разряд_открытых_запасов() {
+        use guild_systems::treasury::{Amount, Treasury};
+        let mut s = start();
+        s.treasury = Treasury::from_validated(
+            Amount {
+                gold: 9_007_199_254_740_993,
+                metal: u64::MAX,
+            },
+            1,
+        );
+        let workshop = &mut s.trails.company.workshop;
+        workshop.plan_escort = true;
+        workshop.plan_mining = true;
+        workshop.alloy = u64::MAX - 1;
+        let view = home(&s);
+        assert_eq!(view["gold"], "9007199254740993");
+        assert_eq!(view["metal"], "18446744073709551615");
+        assert_eq!(view["alloy"], "18446744073709551614");
+        assert_eq!(view["yard"]["flows"]["alloy"], json!([]));
     }
     #[test]
     fn исходная_цель_должна_различать_силу_одного_слота_без_номера_выдачи() {

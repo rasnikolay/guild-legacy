@@ -14,7 +14,7 @@ func reset() -> void:
 	_blocked = null
 
 
-func consume(event: InputEvent, yard: Control) -> bool:
+func consume(event: InputEvent, yard: Control, covered := false) -> bool:
 	if event is InputEventKey and event.pressed:
 		_first = null
 	if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
@@ -28,7 +28,7 @@ func consume(event: InputEvent, yard: Control) -> bool:
 			_first = null
 		return false
 
-	var at_yard := yard.is_visible_in_tree()
+	var at_yard := yard.is_visible_in_tree() and not covered
 	var pixel: Vector2 = yard.get_viewport().get_final_transform() * event.position
 	_blocked = null
 	if event.double_click and _first != null and _from_yard != at_yard \

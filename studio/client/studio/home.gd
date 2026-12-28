@@ -40,6 +40,7 @@ var _place: Button
 var _mode := 0
 var _side := 0
 var _values: Array[Label] = []
+var _ledger := preload("res://studio/desktop/ledger_panel.gd").new()
 signal chapter_requested(pair: Vector2i)
 signal lesson_requested(id: String)
 const GuildUI := preload("res://r02/insignia/interface.gd")
@@ -75,34 +76,33 @@ var _storage_hold := false
 
 
 func _ready() -> void:
-	_label("Наследие гильдии", Rect2(98, 24, 260, 44), 16, GOLD)
-	_command("saves", "Кампании", Rect2(375, 24, 149, 44))
-	_guild = _label("", Rect2(48, 72, 476, 40), 32, Color("fff0d1"))
+	_command("saves", "Кампании", Rect2(375, 96, 149, 44))
+	_guild = _label("", Rect2(48, 98, 316, 40), 32, Color("fff0d1"))
 	var title := SystemFont.new()
 	title.font_names = PackedStringArray(["Georgia", "Times New Roman", "DejaVu Serif"])
 	_guild.add_theme_font_override("font", title)
 	add_child(_badge)
-	_badge.position = Vector2(48, 120)
+	_badge.position = Vector2(48, 150)
 	_badge.size = Vector2(36, 36)
-	_hero = _label("", Rect2(48, 116, 296, 44), 20, LIGHT)
-	heroes.mount(self, Rect2(94, 116, 250, 44), "home")
+	_hero = _label("", Rect2(48, 146, 296, 44), 20, LIGHT)
+	heroes.mount(self, Rect2(94, 146, 250, 44), "home")
 	heroes.get_popup().popup_hide.connect(_sync_picker, CONNECT_DEFERRED)
 	heroes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	add_child(_about)
-	_about.position = Vector2(356, 116)
+	_about.position = Vector2(356, 146)
 	_about.size = Vector2(168, 44)
 	_about.text = "Герой и цель"
 	_about.tooltip_text = "Герой и цель · F2"
 	GuildUI.button(_about, "secondary")
 	_about.pressed.connect(_show_briefing)
-	_equipment = _label("", Rect2(48, 162, 232, 30), 18, GOLD)
-	_membership = _label("", Rect2(288, 162, 236, 30), 17, MUTED)
+	_equipment = _label("", Rect2(48, 192, 232, 30), 18, GOLD)
+	_membership = _label("", Rect2(288, 192, 236, 30), 17, MUTED)
 	_membership.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var captions := ["Атака","Здоровье","Золото","Металл"]
+	var captions := ["Атака", "Здоровье"]
 	for i in captions.size():
-		var x := 48.0 + 119.0 * i
-		_label(captions[i], Rect2(x, 198, 112, 22), 15, MUTED)
-		_values.append(_label("", Rect2(x, 220, 112, 36), 26, LIGHT))
+		var x := 48.0 + 240.0 * i
+		_label(captions[i], Rect2(x, 222, 96, 36), 17, MUTED)
+		_values.append(_label("", Rect2(x + 96, 222, 136, 36), 24, LIGHT))
 	_goal = _label("", Rect2(48, 264, 476, 30), 21, GOLD)
 	_summary = _label("", Rect2(48, 296, 476, 72), 17, LIGHT)
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -198,6 +198,9 @@ func _ready() -> void:
 		_practice_lines.append(line)
 	practice.button_down.connect(func(): _pressed_practice = _account)
 	practice.pressed.connect(_practice_pressed)
+	_ledger.mount(self)
+	_values.append_array([_ledger.amounts.gold, _ledger.amounts.metal])
+	_ledger.visibility_changed.connect(_show_entrances)
 	add_child(reports)
 	reports.visibility_changed.connect(_show_shares)
 	add_child(_briefing)
@@ -215,6 +218,7 @@ func _ready() -> void:
 
 func _canvas_visibility() -> void:
 	if not is_visible_in_tree():
+		_ledger.hide()
 		_restore_canvas()
 	elif _yard_window == null:
 		_yard_window = get_window()
@@ -241,6 +245,7 @@ func _fit_canvas() -> void:
 	if _yard_window.content_scale_size != canvas:
 		_yard_window.content_scale_size = canvas
 	_entrances.layout()
+	_ledger.layout(_entrances.interface_scale())
 	_layout_tools()
 
 
@@ -357,20 +362,7 @@ func _draw() -> void:
 	var panel := PackedVector2Array([Vector2.ZERO,Vector2(490,0),Vector2(673,0),
 			Vector2(673,720),Vector2(490,720),Vector2(0,720)])
 	draw_polygon(panel,PackedColorArray([shade,Color("07141edc"),edge,edge,Color("07141edc"),shade]))
-	var center := Vector2(66,46)
-	for radius in [14.0,18.0]:
-		draw_arc(center,radius,0,TAU,48,Color("b49762"),1.1,true)
-	for i in 4:
-		var axis := Vector2.UP.rotated(i*PI*0.5)
-		var side := axis.orthogonal()
-		var tip := center + axis*(27.0 if i%2==0 else 21.0)
-		draw_colored_polygon(PackedVector2Array([center,tip,center+side*5.0]),GOLD)
-		draw_colored_polygon(PackedVector2Array([center,tip,center-side*5.0]),Color("906332"))
-	for y in [194,260]:
-		draw_line(Vector2(48,y),Vector2(524,y),Color("af946865"),1,true)
-	for j in 3:
-		var x:=160.0+119.0*j
-		draw_line(Vector2(x,202),Vector2(x,252),Color("adc8c12d"),1,true)
+	draw_line(Vector2(48,260),Vector2(524,260),Color("af946865"),1,true)
 
 
 func reset_focus() -> void:
@@ -378,6 +370,7 @@ func reset_focus() -> void:
 	_panorama.zoom(_zoom, true)
 	_pressed_goal = {}
 	_focus_name = "begin"
+	_ledger.hide()
 	_briefing.hide()
 
 
@@ -429,7 +422,7 @@ func _show_shares() -> void:
 
 
 func _show_entrances() -> void:
-	_entrances.visible = _side == 0 and not reports.visible and not _briefing.visible
+	_entrances.visible = _side == 0 and not reports.visible and not _briefing.visible and not _ledger.visible
 	if _entrances.visible:
 		_entrances.fit_overlays(_overlay_bottom(), not _share_text[0].text.is_empty())
 
@@ -463,10 +456,14 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	# Обе стороны входа проверяем до того, как GUI нового экрана получит щелчок.
-	if _transition_click.consume(event, self):
+	if _transition_click.consume(event, self, _ledger.visible):
 		get_viewport().set_input_as_handled()
 		return
 	if not is_visible_in_tree():
+		return
+	if _ledger.visible:
+		_panorama.release()
+		_ledger.handle(event)
 		return
 	if _panorama.travel == Panorama.Travel.IN:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -519,11 +516,11 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
 		return
-	var rows := [[_buttons.saves, _buttons.guild_goal, _mute], [heroes, _about],
+	var rows := [[_ledger.strip, _buttons.guild_goal, _mute], [_buttons.saves], [heroes, _about],
 		[_buttons.begin, _buttons.progress, _buttons.trial],
 		[_buttons.map, _buttons.preset_open, _buttons.journal, _buttons.receipt], [_buttons.practice]]
 	for i in runs.buttons.size():
-		rows[i + 1].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])
+		rows[i + 2].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])
 	rows.append_array(_entrances.rows())
 	rows.append([_settings, _zoom_down, _zoom_reset, _zoom_up, _place, _weather])
 	Navigation.link(rows)
@@ -578,6 +575,7 @@ func set_busy(busy: bool) -> void:
 	_busy = busy
 	heroes.disabled = busy or _storage_hold
 	_about.disabled = heroes.disabled
+	_ledger.strip.disabled = heroes.disabled
 	for op in _buttons:
 		_buttons[op].disabled = busy or (_storage_hold and op not in ["begin", "bag", "saves"])
 	for control: Button in [_settings, _zoom_down,_zoom_reset,_zoom_up,_place,_weather]:
@@ -595,7 +593,7 @@ func _start_drag(event: InputEvent) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if _busy or not is_visible_in_tree():
+	if _busy or _ledger.visible or not is_visible_in_tree():
 		return
 	_start_drag(event)
 	if event is InputEventMagnifyGesture and event.factor > 0.0:
@@ -791,11 +789,12 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		label.mouse_filter=MOUSE_FILTER_PASS
 	if not _chapter.is_empty() and not data.get("storage_hold", false):
 		_summary.tooltip_text = _chapter.text
-	var amounts := [person.attack,person.health,data.gold,data.metal]
+	var amounts := [person.attack,person.health]
 	for i in amounts.size():
 		_values[i].text=amounts[i]
 		_values[i].tooltip_text=amounts[i]
 		_values[i].mouse_filter=MOUSE_FILTER_PASS
+	_ledger.present(data)
 	runs.present(data)
 	_pace.text = _pace_caption(data)
 	_pace.tooltip_text = _pace.text
@@ -850,6 +849,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 	if _storage_hold and _side:
 		_switch_place()
 	if _storage_hold:
+		_ledger.hide()
 		_panorama.stop()
 	elif focus_entry:
 		_panorama.back()
@@ -867,6 +867,8 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		return
 	if _briefing.visible:
 		_briefing.open(_person_name, _person, _chapter, true, _account)
+		return
+	if _ledger.visible:
 		return
 	var focus: Button = _about if _focus_name == "about" else _buttons.get(_focus_name,_buttons.begin)
 	if focus_entry and is_visible_in_tree():
