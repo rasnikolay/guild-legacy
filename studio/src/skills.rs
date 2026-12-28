@@ -647,6 +647,14 @@ impl Plan {
         })
     }
 
+    /// Смена героя на экране не должна переносить подтверждение на другой выбор.
+    pub fn action_for(&self, hero: HeroId) -> Result<Action, &'static str> {
+        if self.hero != hero {
+            return Err(STALE);
+        }
+        Ok(self.action)
+    }
+
     pub fn requires(&self) -> focus::Requires {
         self.action.requires()
     }
