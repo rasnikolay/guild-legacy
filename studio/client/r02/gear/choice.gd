@@ -17,6 +17,7 @@ var _button_down: Button
 var _window_size: Vector2i
 var _zoom: float
 var _invalid := false
+var _moving := false
 var _prefix := ""
 var _typed_at := 0
 
@@ -38,10 +39,12 @@ func _ready() -> void:
 	sheet.add_child(scroll)
 	scroll.position = Vector2(24,70)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
+	scroll.follow_focus = false
 	scroll.get_v_scroll_bar().focus_mode = FOCUS_NONE
+	scroll.get_v_scroll_bar().value_changed.connect(_scrolled)
 	scroll.add_child(list)
 	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	list.sort_children.connect(_reveal,CONNECT_DEFERRED)
 	list.add_theme_constant_override("separation",7)
 
 
@@ -102,8 +105,31 @@ func choose(anchor: Button, title: String, values: Array, current: int, action: 
 func _reveal() -> void:
 	if not is_visible_in_tree(): return
 	var target := get_viewport().gui_get_focus_owner()
-	if target in buttons and list.is_ancestor_of(target):
-		scroll.ensure_control_visible(target)
+	if not target is Button or target not in buttons or target.get_parent() != list: return
+	var rect := target.get_rect()
+	_moving = true
+	if rect.position.y < scroll.scroll_vertical:
+		scroll.scroll_vertical = floori(rect.position.y)
+	elif rect.end.y > scroll.scroll_vertical + scroll.size.y:
+		scroll.scroll_vertical = ceili(rect.end.y - scroll.size.y)
+	_moving = false
+
+
+func _scrolled(top: float) -> void:
+	if _press != null: _invalid = true
+	if _moving or not is_visible_in_tree() or buttons.is_empty() or buttons[0].get_parent() != list: return
+	var owner := get_viewport().gui_get_focus_owner()
+	if not owner is Button or owner not in buttons: return
+	# Колесо и полоса прокрутки могут убрать текущий пункт за край.
+	# Фокус следует за ближайшей целиком видимой строкой без применения.
+	var closest: Button
+	for button in buttons:
+		var rect := button.get_rect()
+		if rect.position.y < top or rect.end.y > top+scroll.size.y: continue
+		if button == owner: return
+		if closest == null or absf(button.position.y-owner.position.y) < absf(closest.position.y-owner.position.y):
+			closest = button
+	if closest != null: closest.grab_focus()
 
 
 func explain(anchor: Button, title: String, body: String, accept := Callable(), reject := Callable()) -> void:
@@ -203,8 +229,16 @@ func handle(event: InputEvent) -> void:
 			if not event.echo and index >= 0: buttons[index].pressed.emit()
 			return
 		KEY_PAGEUP, KEY_PAGEDOWN:
-			scroll.scroll_vertical += (1 if event.keycode==KEY_PAGEDOWN else -1)*350
-			return
+			var direction := 1 if event.keycode == KEY_PAGEDOWN else -1
+			if buttons[0].get_parent() == sheet:
+				scroll.scroll_vertical += direction*350
+				return
+			var pitch := buttons[0].size.y + list.get_theme_constant("separation")
+			var page := maxi(1,floori(scroll.size.y / pitch))
+			index = clampi(index + direction*page,0,buttons.size()-1)
+			_moving = true
+			scroll.scroll_vertical += roundi(direction * pitch * page)
+			_moving = false
 		KEY_HOME: index = 0
 		KEY_END: index = buttons.size()-1
 		KEY_TAB,KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT:
