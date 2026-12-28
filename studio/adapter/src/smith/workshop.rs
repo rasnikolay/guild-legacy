@@ -195,6 +195,11 @@ pub(crate) fn attach_search(
     {
         row["can_order"] = true.into();
     }
+    if view["workshop_enabled"] == true
+        && let Some(steps) = crate::company::pairs::steps(s, hero, Some(id))
+    {
+        view["pair_steps"] = steps;
+    }
     if let Some(plan) = crate::company::pairs::prepare(s, hero, Some((id, prefix))) {
         view["pair_plan"] = plan;
     }

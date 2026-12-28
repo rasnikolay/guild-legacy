@@ -1,6 +1,6 @@
 //! Только новый старт. При продолжении связку берут из боевой точки.
 mod preparation;
-pub(crate) use preparation::prepare;
+pub(crate) use preparation::{prepare, steps};
 
 use crate::arena;
 use guild_systems::{
@@ -152,6 +152,9 @@ pub(crate) fn attach_search(s: &State, hero: HeroId, view: &mut Value) {
             view["pair_plan"] = plan;
         }
         return;
+    }
+    if let Some(steps) = steps(s, hero, None) {
+        view["pair_steps"] = steps;
     }
     let Some(sets) = s.loadouts.iter().find(|sets| sets.owner() == hero) else {
         return;
