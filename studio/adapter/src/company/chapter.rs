@@ -3,7 +3,7 @@ use guild_systems::{
     campaign::{FOUNDER, State},
     drops::atlas_data,
     formation::Formation,
-    skills::focus::Research,
+    skills::{Branch, focus::Research},
 };
 use serde_json::{Value, json};
 
@@ -79,6 +79,42 @@ fn lesson(s: &State, text: &mut String) -> (&'static str, Value) {
         summary,
         json!({"training":training.selected,"watch":watch.selected,
         "infirmary":infirmary.selected,"action_ids":actions}),
+    )
+}
+
+// Владение сохраняется при смене набора. По нему нельзя установить порядок
+// действий, конкретный зал или то, был ли приём основным либо резервным.
+fn signal(s: &State) -> Option<Value> {
+    let roster = s.roster().ok()?;
+    let credited = |branch| {
+        roster
+            .heroes()
+            .iter()
+            .filter(|hero| s.skills.branch_mastery(hero.id, branch) > 0)
+            .map(|hero| hero.id.get().to_string())
+            .collect::<Vec<_>>()
+    };
+    let sweep = credited(Branch::Assault);
+    let brace = credited(Branch::Defense);
+    let ready = sweep.iter().any(|a| brace.iter().any(|b| a != b));
+    let (summary, text) = if ready {
+        ("Два героя научились отвечать друг другу.",
+         "На долгий звон из тумана пришёл короткий стук. Ученик отодвинул засов. Эхо так не умеет.".to_owned())
+    } else {
+        let prompt = match (sweep.is_empty(), brace.is_empty()) {
+            (false, false) => "Оба сигнала знакомы одному герою. Кто ответит?",
+            (false, true) => "Другому герою нужно применить Защитный удар.",
+            (true, false) => "Другому герою нужно применить Размах.",
+            (true, true) => "Нужны два разных героя.",
+        };
+        let text = format!(
+            "«Вчера я открыл ворота собственному эху, — признаётся ученик. — А если отвечать по-другому?»\nРазмах даёт долгий звон, Защитный удар — короткий стук. {prompt}\nВ «Развитии» бесплатно выберите приём. Через «Все пути» → «Изменить строй» отправьте героя в поход. Нужен зачёт в завершённом зале."
+        );
+        (prompt, text)
+    };
+    Some(
+        json!({"title":"Ответ у ворот","text":text,"summary":summary,
+        "ready":ready,"sweep_ids":sweep,"brace_hit_ids":brace}),
     )
 }
 
@@ -191,6 +227,11 @@ pub fn view(s: &State, attempt: Option<u64>) -> Value {
         "routes":routes,"left_done":left,"right_done":right,"outcome_text":outcome_text,
         "next_route_id":next,"difficulty":0});
     if let Some(data) = extra {
+        if data["training"] == true
+            && let Some(current) = signal(s)
+        {
+            briefing["signal"] = current;
+        }
         briefing["lesson"] = data;
     }
     briefing
