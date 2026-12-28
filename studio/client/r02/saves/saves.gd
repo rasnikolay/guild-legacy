@@ -260,7 +260,7 @@ func _refresh(source := "") -> void:
 	_details.clear()
 	_details.get_v_scroll_bar().value = 0
 	_details.offset_bottom = 512
-	_hint.text = "Стрелки · выбор      Enter · выбрать      Esc · назад"
+	_hint.text = "Выберите кампанию      Enter · открыть" if requires_selection and _browsing() else "Стрелки · выбор      Enter · выбрать      Esc · назад"
 	if _creating:
 		_title.text = "Новая кампания"
 		_form_hint(get_viewport().gui_get_focus_owner())
@@ -376,7 +376,8 @@ func _return() -> void:
 		_refresh()
 		_focus_default()
 	elif requires_selection:
-		_message("Выбор не подтверждён. Выберите кампанию и нажмите «Открыть».")
+		if _notice.get_parsed_text().is_empty():
+			_message("Выбор не подтверждён. Нажмите «Открыть кампанию».")
 		_focus_default()
 	else:
 		_pending = "close"
