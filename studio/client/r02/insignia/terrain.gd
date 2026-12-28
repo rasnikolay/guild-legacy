@@ -200,8 +200,26 @@ func _pin(at: Vector2, id: int, caption: String, chosen: bool) -> void:
 
 
 func _gate(at: Vector2) -> void:
-	draw_set_transform(at+Vector2(-6,21),0,Vector2(1,0.25))
-	draw_circle(Vector2.ZERO,39,Color("0c212dbb"),true,-1,true)
+	# Остаток скалы под воротами виден за пределами кольца выбора.
+	draw_set_transform(at+Vector2(-6,22),0,Vector2(1,0.21))
+	draw_circle(Vector2.ZERO,62,Color("0c212d66"),true,-1,true)
+	draw_circle(Vector2.ZERO,47,Color("0c212dbb"),true,-1,true)
+	draw_set_transform(at,0)
+	for side: int in [-1,1]:
+		draw_set_transform(at,0,Vector2(side,1))
+		for tree: Vector2 in [Vector2(54,18),Vector2(44,14),Vector2(35,12)]:
+			var h := 17.0 if tree.x == 54 else 26.0
+			draw_colored_polygon(PackedVector2Array([tree,tree+Vector2(-7,-2),
+					tree+Vector2(0,-h),tree+Vector2(7,-2)]),Color("163c40"))
+			draw_line(tree+Vector2(0,-h),tree+Vector2(side*5,-5),Color("729372"),2,true)
+		draw_colored_polygon(PackedVector2Array([Vector2(0,12),Vector2(38,10),
+				Vector2(57,21),Vector2(31,29),Vector2(0,33)]),INK)
+		draw_colored_polygon(PackedVector2Array([Vector2(0,12),Vector2(36,11),
+				Vector2(51,20),Vector2(23,24),Vector2(0,23)]),Color("968059"))
+		for block in 3:
+			var corner := Vector2(15 + block*10,24 - block*1.3)
+			draw_line(corner,corner+Vector2(8,-1),Color("edc889"),2,true)
+			draw_line(corner+Vector2(1,2),corner+Vector2(7,1),Color("53666a"),2,true)
 	draw_set_transform(at,0)
 	for step in 4:
 		var w := 8+step*2
@@ -212,6 +230,8 @@ func _gate(at: Vector2) -> void:
 		draw_rect(Rect2(x-8,-10,16,29),INK)
 		draw_rect(Rect2(x-6,-9,12,26),Color("86918b"))
 		draw_rect(Rect2(x+1,-9,5,26),Color("eac58b"))
+		draw_line(Vector2(x-7,14),Vector2(x+6,14),INK,2)
+		draw_line(Vector2(x-7,-7),Vector2(x+6,-7),Color("574937"),3)
 		draw_rect(Rect2(x-2,-4,3,7),INK)
 		draw_colored_polygon(PackedVector2Array([Vector2(x-10,-9),Vector2(x,-22),Vector2(x+10,-9)]),Color("773428"))
 		draw_line(Vector2(x,-22),Vector2(x+10,-9),Color("ffb96a"),2,true)
@@ -222,3 +242,5 @@ func _gate(at: Vector2) -> void:
 	draw_arc(Vector2(0,5),6,PI,TAU,16,LIGHT,1.4,true)
 	draw_texture_rect(GLOW,Rect2(-14,-4,28,28),false,Color("ffab48"))
 	draw_line(Vector2(-4,12),Vector2(4,12),LIGHT,2)
+	draw_colored_polygon(PackedVector2Array([Vector2(-4,12),Vector2(4,12),
+			Vector2(8,21),Vector2(-8,21)]), Color("ffcd6488"))
