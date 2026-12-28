@@ -76,7 +76,7 @@ pub(super) fn run(s: &State) -> Option<Value> {
 pub(super) fn run_by_id(s: &State, id: u64) -> Option<Value> {
     if let Some(b) = s.trails.company.bonuses.get(&id) {
         let v = guild_systems::drops::atlas_data::get(4, 0)?;
-        let mut view = json!({"id":id.to_string(),"cycle":1,"speed":b.playback.speed as u8,"paused":b.playback.paused,"room":4,"tick":b.tick,"route_id":4,"difficulty":0,"scene_id":v.scene_id,"title":v.title,"goal_selected":false,"slots":b.formation.slots().map(|id|id.map_or_else(String::new,|id|id.get().to_string()))});
+        let mut view = json!({"id":id.to_string(),"cycle":1,"speed":b.playback.speed as u8,"paused":b.playback.paused,"room":4,"tick":b.tick,"route_id":4,"difficulty":0,"scene_id":v.scene_id,"title":v.title,"goal_selected":false,"goal_name":null,"condition":v.condition,"slots":b.formation.slots().map(|id|id.map_or_else(String::new,|id|id.get().to_string()))});
         super::runs::rotation::describe(&mut view, s, id);
         return Some(view);
     }
@@ -90,10 +90,33 @@ pub(super) fn run_by_id(s: &State, id: u64) -> Option<Value> {
     let slots = run.map_or([Some(FOUNDER), None, None, None, None], |r| {
         r.formation.slots()
     });
+    let goal = run
+        .and_then(|r| r.mission.as_ref())
+        .and_then(|m| m.departure.goal);
+    // Отделка будущей вещи зависит от следующего номера выдачи, который
+    // может занять другая группа. Цель фиксирует только характеристики.
+    let goal_name = goal.map(|spec| {
+        let slot = match spec.def.slot() {
+            Slot::Blade => "Клинок",
+            Slot::Gloves => "Перчатки",
+            Slot::Chest => "Нагрудник",
+            Slot::Boots => "Обувь",
+        };
+        let mut title = format!("{slot} +{}", spec.base);
+        match spec.property {
+            Some(Property::Group(n)) => title.push_str(&format!(" · по группе +{n}")),
+            Some(Property::Shield(n)) => title.push_str(&format!(" · по щиту +{n}")),
+            None => (),
+        }
+        title
+    });
     let mut view = json!({"id":id.to_string(),"cycle":s.cycle(id),"speed":ctx.playback.speed as u8,"paused":ctx.playback.paused,
         "room":ctx.point.encounter,"tick":tick,"route_id":ctx.key.route,"difficulty":ctx.key.difficulty,
-        "scene_id":v.scene_id,"title":v.title,"goal_selected":run.and_then(|r|r.mission.as_ref()).is_some_and(|m|m.departure.goal.is_some()),
+        "scene_id":v.scene_id,"title":v.title,"goal_selected":goal.is_some(),"goal_name":goal_name,
         "slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))});
+    if guild_systems::drops::atlas_data::latest(v.route, v.difficulty) == Some(ctx.key) {
+        view["condition"] = v.condition.into();
+    }
     super::runs::rotation::describe(&mut view, s, id);
     Some(view)
 }

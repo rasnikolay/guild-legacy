@@ -112,7 +112,20 @@ fn отказ_и_повтор_должны_сохранить_цель_один_
         green: Rule::Salvage,
         blue: Rule::Salvage,
     };
-    let mut s = copy(&send(&s, 0, 0, true));
+    let active = send(&s, 0, 0, true);
+    let goal = super::super::views::run_by_id(&active, active.sequence()).unwrap();
+    assert!(goal["goal_name"].as_str().is_some_and(|v| !v.is_empty()));
+    assert_eq!(
+        goal["condition"],
+        guild_systems::drops::atlas_data::get(0, 0)
+            .unwrap()
+            .condition
+    );
+    let mut s = copy(&active);
+    assert_eq!(
+        super::super::views::run_by_id(&s, s.sequence()).unwrap(),
+        goal
+    );
     for _ in 0..2 {
         s = step(&s, report(&s, true, 100));
     }
