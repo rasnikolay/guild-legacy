@@ -227,7 +227,10 @@ func members() -> Array:
 	return result
 
 
-func open() -> void:
+func open(hero_id := "") -> void:
+	if hero_id in _ids and _people[_ids.find(hero_id)].has("items"):
+		_chosen = hero_id
+		_incoming = ""
 	show()
 	_render()
 

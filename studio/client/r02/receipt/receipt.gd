@@ -1,5 +1,6 @@
 extends Control
 
+signal adjust_requested(hero_id: String, attempt: String)
 signal forecast_requested(hero_id: String, room: int)
 signal path_requested(hero_id: String, path_id: String)
 
@@ -30,6 +31,9 @@ var metal_goal := {}
 const Decisions := preload("res://r02/receipt/decisions.gd")
 var _attempt := {}
 var _tabs: Array[Button] = []
+var _adjust := Button.new()
+var _results := Label.new()
+var _moment := {}
 var _forecast := Button.new()
 var _compare := Button.new()
 var _person := 0
@@ -99,6 +103,15 @@ func _ready() -> void:
 	_inspect.text = "Кого задел залп"
 	_inspect.custom_minimum_size.y = 46
 	_inspect.pressed.connect(_open_volley)
+	%Battle.add_child(_results)
+	%Battle.move_child(_results, 2)
+	_results.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_results.add_theme_font_size_override("font_size", 17)
+	%Battle.add_child(_adjust)
+	%Battle.move_child(_adjust, 3)
+	_adjust.clip_text = true
+	_adjust.custom_minimum_size.y = 46
+	_adjust.pressed.connect(_adjust_hero)
 	add_child(_volley)
 	_volley.closed.connect(_resume_volley)
 	_body.add_child(income)
@@ -222,7 +235,14 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_fill(%Message, message)
 	_fill_rewards(view if won else {})
 	_attempt = view
+	_moment = Decisions.moment(view)
 	_person = 0
+	var preferred: String = view.get("review_hero", _moment.get("hero", ""))
+	for i in view.get("members", []).size():
+		if view.members[i].hero_id == preferred:
+			_person = i
+			break
+	_adjust.visible = not active and view.get("can_adjust", false)
 	_show_battle(view.get("battle"), view.get("members", []))
 	%Develop.text = "Изучить и настроить" if goal.is_empty() else goal + "    ·    Изучить и настроить"
 	var research: Variant = view.focus if view.get("focus") is Dictionary else view.get("suggested")
@@ -322,7 +342,11 @@ func _show_battle(report: Variant, members: Array) -> void:
 	_forecast.visible = _compare.visible and _attempt.get("compare_enabled", false) and int(report.room) in [1, 2, 3]
 	if not %Battle.visible:
 		return
-	_fill(%Battle.get_node("Heading"), "Зал %d · %s" % [int(report.room), report.reason])
+	var heading := "Зал %d · %s" % [int(report.room), report.reason]
+	if not _moment.is_empty():
+		heading += "\n" + str(_moment.text)
+	_fill(%Battle.get_node("Heading"), heading)
+	_results.hide()
 	var lines := PackedStringArray()
 	if not members.is_empty():
 		var member: Dictionary = members[_person]
@@ -332,6 +356,9 @@ func _show_battle(report: Variant, members: Array) -> void:
 			_path_id = path.id
 			_path.text = "%s · при открытии осталось %d золота и %d металла" % [Personal.title(path), int(path.cost.gold), int(path.cost.metal)]
 			_path.tooltip_text = "Актуальная цена при открытии отчёта. Нажмите для пересчёта."
+		_adjust.text = "Изменить строй или набор · " + member.name
+		_adjust.tooltip_text = "Тот же маршрут и сложность. Отправка отдельно."
+		_fill(_results, Decisions.comparison(_attempt, _person))
 		_compare.text = ("Настроить наборы · " if _forecast.visible else "Сравнить наборы · ") + member.name
 		_forecast.text = "Сравнить в зале %d · %s" % [int(report.room), member.name]
 		_compare.clip_text = true
@@ -343,9 +370,6 @@ func _show_battle(report: Variant, members: Array) -> void:
 			lines.append("За вылазку · дополнительно снято щита пробитием %s" % member.shield_bonus)
 		lines.append("Последний зал")
 		lines.append_array(Decisions.personal(member, _attempt.won))
-		var comparison := Decisions.comparison(_attempt, _person)
-		if not comparison.is_empty():
-			lines.append(comparison)
 		lines.append_array(_facts(member))
 		lines.append("Отряд · всего за последний зал")
 		if member.get("facts") is Dictionary:
@@ -385,6 +409,12 @@ func _path_hero() -> void:
 		path_requested.emit(_attempt.members[_person].hero_id, _path_id)
 
 
+func _adjust_hero() -> void:
+	if not _sent and _adjust.is_visible_in_tree():
+		_sent = true
+		adjust_requested.emit(_attempt.members[_person].hero_id, _attempt.attempt_id)
+
+
 func _forecast_hero() -> void:
 	if not _sent and _forecast.is_visible_in_tree():
 		_sent = true
@@ -398,11 +428,13 @@ func _compare_hero() -> void:
 	compare_requested.emit(_attempt.members[_person].hero_id)
 
 
-func resume_comparison(hero_id: String, forecast := false, personal := false) -> void:
+func resume_comparison(hero_id: String, forecast := false, personal := false, adjusting := false) -> void:
 	for i in _attempt.get("members", []).size():
 		if _attempt.members[i].hero_id == hero_id:
 			_pick_person(i)
-			if personal and _path.visible:
+			if adjusting and _adjust.visible:
+				_adjust.grab_focus()
+			elif personal and _path.visible:
 				_path.grab_focus()
 			elif forecast and _forecast.visible:
 				_forecast.grab_focus()
@@ -562,6 +594,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	for tab in _tabs:
 		if tab.visible:
 			actions.append(tab)
+	if _adjust.visible:
+		actions.append(_adjust)
 	if _compare.visible:
 		actions.append(_compare)
 	if _forecast.visible:

@@ -63,6 +63,7 @@ var _active := -1
 var _pending := false
 var _closing := false
 var _message := ""
+var _adjusting := false
 var _retrying := false
 var _retry_reason := ""
 var _retry_original := []
@@ -276,6 +277,7 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_adjusting = false
 	_single.hide()
 	_single_id = ""
 	_ordinary_draft = false
@@ -546,7 +548,15 @@ func _close_comparison() -> void:
 		_party.resume_comparison()
 
 
-func _open_party() -> void:
+func adjust_party(hero_id: String, expected: Vector2i) -> bool:
+	if not _retrying or selection() != expected or not %Company.visible:
+		return false
+	_adjusting = true
+	_open_party(hero_id)
+	return _party.visible
+
+
+func _open_party(hero_id := "") -> void:
 	if _pending or _closing or _sheet.visible or not %Company.visible:
 		return
 	if _refresh_before("party"):
@@ -554,7 +564,7 @@ func _open_party() -> void:
 	$Page.hide()
 	_party.compare_enabled = _can_compare and not _routes.is_empty() and not _routes[_selected].key.is_empty()
 	_party.cycles_key = _routes[_selected].key if _can_measure and not _routes.is_empty() else ""
-	_party.open()
+	_party.open(hero_id)
 
 
 func _return_from_party() -> void:
@@ -567,7 +577,10 @@ func _return_from_party() -> void:
 	_show_party()
 	_show_opening(_routes[_selected])
 	_refresh()
-	%Company.grab_focus()
+	if _adjusting and not _depart.disabled:
+		_depart.grab_focus()
+	else:
+		%Company.grab_focus()
 
 
 func show_error(text: String) -> void:

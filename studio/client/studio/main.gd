@@ -24,6 +24,7 @@ var _map_pair := Vector2i(-1, -1)
 var _return_report := false
 var _receipt_scroll := 0
 var _forecast := {}
+var _review_runs := {}
 var _comparison := {}
 var _personal_trip := {}
 var _editing_set := -1
@@ -90,6 +91,7 @@ func _ready() -> void:
 	$Receipt.compare_requested.connect(_compare_hero)
 	$Receipt.path_requested.connect(_path_hero)
 	$Progress.path_closed.connect(_return_from_path)
+	$Receipt.adjust_requested.connect(_adjust_hero)
 	$Receipt.forecast_requested.connect(_forecast_hero)
 	$Receipt.report_requested.connect(_open_report)
 	$Receipt.bag_requested.connect(_navigate.bind("bag"))
@@ -416,6 +418,14 @@ func _process(delta: float) -> void:
 	if op == "orders" and page == "map":
 		$Map.receive_orders(answer.get("view", {}) if destination == "orders" else {})
 		return
+	if page == "map" and op == "depart" and destination in ["home", "fight"] and _forecast.has("attempt"):
+		for run in answer.home.get("runs", []):
+			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
+				for id in _review_runs.keys():
+					if not answer.home.get("reports", []).any(func(row): return row.id == id) and not answer.home.runs.any(func(row): return row.id == id):
+						_review_runs.erase(id)
+				_review_runs[run.id] = _forecast.duplicate()
+				break
 	if page == "map" and op in ["depart", "preset_depart"] and destination in ["home", "fight"] and _skill_return == "map" and not _skill_goal.is_empty():
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
@@ -547,6 +557,12 @@ func _navigate(op: String) -> void:
 	if op=="trial":
 		_trial_from_gear=false
 	_send({"op":op})
+
+
+func _adjust_hero(id: String, attempt: String) -> void:
+	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
+	_forecast = {"hero":id, "attempt":attempt}
+	_send({"op":"map"})
 
 
 func _forecast_hero(id: String, room: int) -> void:
@@ -750,6 +766,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		$Bag.clear_storage()
 		$Progress.path_choices().clear()
 		_route_nodes.clear()
+		_review_runs.clear()
 		_source_trip = {}
 		_workshop_trips.clear()
 		_returning = {}
@@ -883,8 +900,16 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					answer.view.can_decline = run.get("can_decline", false)
 					answer.view.paused = run.paused
 					break
+			answer.view.can_adjust = _retry_pair.x >= 0 and not answer.get("running", false) and not answer.view.get("bonus", false) and (
+				answer.view.has("attempt_id") and answer.view.get("slots") is Array and answer.view.slots.size() == 5
+				and answer.view.get("battle") is Dictionary and not answer.view.get("members", []).is_empty())
+			if answer.view.can_adjust:
+				_retry_slots = answer.view.slots.duplicate()
 			if _retry_slots.size() != 5 or _retry_pair.x < 0:
 				answer.view.compare_enabled = false
+			var review: Dictionary = _review_runs.get(_report_id, {})
+			if not review.is_empty() and review.attempt == answer.view.get("retry_attempt_id"):
+				answer.view.review_hero = review.hero
 			var paths: Dictionary = $Progress.path_choices().duplicate()
 			if answer.view.get("until_personal") is Dictionary:
 				var stop: Dictionary = answer.view.until_personal
@@ -899,9 +924,12 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 			_personal_trip = {}
 			if former == "map" and not _forecast.is_empty():
-				$Receipt.resume_comparison(_forecast.hero, true)
+				$Receipt.resume_comparison(_forecast.hero, true, false, _forecast.has("attempt"))
+				if _forecast.has("error"):
+					$Receipt.show_error(_forecast.error)
+				else:
+					$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 				_forecast = {}
-				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 			if former == "gear" and not _comparison.is_empty():
 				$Receipt.resume_comparison(_comparison.hero)
 				_comparison = {}
@@ -946,7 +974,11 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				answer.view.runs = snapshot.runs
 			$Map.present(answer.view)
 			if former == "receipt" and not _forecast.is_empty():
-				$Map.compare(_forecast.hero, _forecast.room, true, _retry_pair)
+				if not _forecast.has("attempt"):
+					$Map.compare(_forecast.hero, _forecast.room, true, _retry_pair)
+				elif not answer.view.get("retry") is Dictionary or answer.view.retry.get("attempt_id") != _forecast.attempt or not $Map.adjust_party(_forecast.hero, _retry_pair):
+					_forecast.error = "Не удалось восстановить исходный поход. Откройте свежий итог."
+					_leave()
 		"gear":
 			$Gear.present(answer.view)
 			if _editing_set >= 0:

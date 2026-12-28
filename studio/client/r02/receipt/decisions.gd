@@ -54,6 +54,8 @@ static func moment(view: Dictionary) -> Dictionary:
 	var hit: Variant = view.battle.get("moment")
 	if not hit is Dictionary or int(hit.tick) < 0 or int(hit.tick) >= int(view.get("steps", 0)):
 		return {}
+	if view.battle.has("ticks") and int(hit.tick) >= int(view.battle.ticks):
+		return {}
 	for row in view.get("members", []):
 		if row.hero_id != hit.hero_id:
 			continue
@@ -63,7 +65,7 @@ static func moment(view: Dictionary) -> Dictionary:
 				THREATS.get(hit.threat, "удар"), row.name, hit.blocked, hit.damage, hit.hp]
 		else:
 			var attacks := {"power_strike":"Мощный удар", "sweep":"Размах", "basic":"Обычный удар",
-				"brace_hit":"Защитный удар", "sunder":"Пробой"}
+				"brace_hit":"Защитный удар", "sunder":"Пробой", "cover":"Прикрытие"}
 			text += "%s · %s по врагу №%d · урон %d · осталось здоровья %d" % [
 				row.name, attacks.get(hit.attack, "Удар"), hit.victim_id, hit.damage, hit.hp]
 			if hit.shield_loss > 0 or hit.shield > 0:
@@ -79,12 +81,12 @@ static func comparison(view: Dictionary, index: int) -> String:
 	var prior: Variant = view.get("previous")
 	if not prior is Dictionary or not prior.get("battle") is Dictionary or not prior.get("members") is Array:
 		return "Нет сохранённого итога для сравнения."
-	if view.has("source_attempt") and view.source_attempt != prior.get("attempt_id"):
-		return "Исходная попытка №%s недоступна для сравнения." % view.source_attempt
+	if view.get("retry_attempt_id") and view.retry_attempt_id != prior.get("attempt_id"):
+		return "Исходная попытка №%s недоступна для сравнения." % view.retry_attempt_id
 	for field in ["route_id", "difficulty", "grant_version"]:
 		if not view.has(field) or view[field] != prior.get(field):
 			return "Изменился маршрут, сложность или таблица наград."
-	if view.battle.room != prior.battle.room or view.battle.get("rules_version") != prior.battle.get("rules_version"):
+	if view.battle.room != prior.battle.room or not view.battle.has("rules_version") or view.battle.rules_version != prior.battle.get("rules_version"):
 		return "Разные залы или правила боя."
 	var now: Dictionary = view.members[index]
 	var old := {}
