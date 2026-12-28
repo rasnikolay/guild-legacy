@@ -62,7 +62,7 @@ func _pictures(screen, shown: bool) -> bool:
 			return false
 		if loaded:
 			count += 1
-	return (screen._nav._picture.texture != null) == shown and (not shown or count in [1, 2, 3])
+	return (screen._nav._picture.texture != null) == (shown and screen._nav.visible) and (not shown or count in [1, 2, 3])
 
 
 # Отдельные снимки проверяют только сопоставление. Данные кампании не меняются.
@@ -121,17 +121,15 @@ func _run() -> void:
 	var screen = _game.get_node("Map")
 	if not _click(home._buttons.begin): return
 	if not await _page("map"): return
-	if screen._all_paths.visible:
-		if not _click(screen._all_paths): return
-		await process_frame
-	if not _require(_pictures(screen, true), "Картины нужны только видимым строкам"): return
-	var first: int = screen._selected
-	for step in 3:
-		_tap(KEY_RIGHT)
-		await process_frame
 	var selected: Vector2i = screen.selection()
-	if not _require(screen._selected != first and not screen._cards[first].visible and _pictures(screen, true),
-			"Листание должно изменить страницу и снять прежние ссылки"): return
+	if not _require(_pictures(screen,true), "Картины нужны только видимым строкам"): return
+	if not _click(screen._all_paths): return
+	await process_frame
+	if not _require(screen._places.visible and screen._places._pins.size() == 1, "На старте доступно одно место"): return
+	_tap(KEY_RIGHT)
+	_tap(KEY_ESCAPE)
+	if not _require(not screen._places.visible and screen._all_paths.has_focus()
+			and screen.selection() == selected and _pictures(screen,true), "Осмотр должен сохранить выбор и фокус"): return
 	_tap(KEY_ESCAPE)
 	if not await _page("home"): return
 	if not _require(_pictures(screen, false), "После выхода осталась ссылка на картину"): return

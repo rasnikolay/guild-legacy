@@ -117,9 +117,16 @@ func _prepare() -> bool:
 		if not _press(_home._buttons.begin) or not await _wait("map"):
 			return false
 		if _map.selection() != Vector2i(0, 0):
-			if _map._all_paths.visible and not _press(_map._all_paths):
-				return false
-			if not _press(_map._nav._arrows[0]):
+			if _map._all_paths.visible:
+				if not _press(_map._all_paths) or not _check(_map._places.visible, "Не открыт выбор мест"):
+					return false
+				for key in [KEY_LEFT, KEY_ENTER]:
+					for down in [true, false]:
+						var event := InputEventKey.new()
+						event.keycode = key
+						event.pressed = down
+						root.push_input(event,true)
+			elif not _press(_map._nav._arrows[0]):
 				return false
 		if not _check(_map.selection() == Vector2i(0, 0) and _map._party.members() == [_owner], "Нужен первый путь соло"):
 			return false

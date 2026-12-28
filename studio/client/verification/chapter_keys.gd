@@ -122,5 +122,44 @@ func _visit() -> void:
 		push_error("Возврат к герою не должен отправлять отряд")
 		quit(1)
 		return
+	home.hide()
+	if not _inspect():
+		quit(1)
+		return
 	print("GL_CHAPTER_KEYS_OK")
 	quit(0)
+
+
+func _inspect() -> bool:
+	var board := preload("res://r02/map/places.gd").new()
+	root.add_child(board)
+	var choices := []
+	board.picked.connect(func(i): choices.append(i))
+	var row := {"id":2,"scene_id":0,"location_id":2,"location":"А","difficulty":0,"title":"А",
+		"unlocked":true,"key":"","wins":"3","best":"10 с","payout":{"gold":7,"xp":40,"missing_after":{"gold":2,"metal":0}}}
+	var harder := row.duplicate(true)
+	harder.merge({"key":"go","difficulty":1,"condition":"retinue","wins":"0","best":"",
+		"payout":{"gold":9,"xp":50,"missing_after":{"gold":0,"metal":0}}},true)
+	var closed := row.duplicate(true)
+	closed.merge({"unlocked":false,"id":1,"location_id":1},true)
+	board.open([row,closed,harder],0,[],[])
+	if board._pins.size() != 1 or not board._facts.get_parsed_text().contains("2 золота"):
+		push_error("Открытое место без ключа должно остаться видимым с остатком")
+		return false
+	for key in [KEY_ENTER,KEY_RIGHT]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = true
+		board.handle(event)
+	var text := board._facts.get_parsed_text()
+	if not choices.is_empty() or not text.contains("9 золота") or text.contains("Рекорд") or not text.contains("хватит"):
+		push_error("Осмотр другой сложности должен сменить прогноз и рекорд без применения")
+		return false
+	var accept := InputEventKey.new()
+	accept.keycode = KEY_ENTER
+	accept.pressed = true
+	board.handle(accept)
+	if choices != [2] or board.visible:
+		push_error("Подтверждение должно передать исходный индекс выбранной сложности")
+		return false
+	return true
