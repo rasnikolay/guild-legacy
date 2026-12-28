@@ -1,0 +1,327 @@
+extends Control
+
+signal requested(request: Dictionary)
+signal closed()
+signal details()
+signal tree(id: String)
+signal save_requested(hero: String, action: String, row: Dictionary)
+
+const Interface := preload("res://r02/insignia/interface.gd")
+const Portrait := preload("res://r02/progress/portrait.gd")
+const Badge := preload("res://r02/insignia/role.gd")
+const FollowUp := preload("res://r02/progress/follow_up.gd")
+const IDS := ["sweep","brace_hit"]
+var heroes := preload("res://r02/hero_picker.gd").new()
+var _portrait := Portrait.new()
+var _cards: Array[Button] = []
+var _badges: Array[Control] = []
+var _titles: Array[Label] = []
+var _effects: Array[Label] = []
+var _states: Array[Label] = []
+var _mission: Label
+var _cash: Label
+var _note: Label
+var _cost: Label
+var _apply: Button
+var _all: Button
+var _other: Button
+var _back: Button
+var _save: Button
+var _hero := ""
+var _account := {}
+var _actions := {}
+var _offer := {}
+var _record := {}
+var _saved_move := ""
+var _selected := ""
+var _pending := false
+var _stale := false
+var _training := false
+var _busy := ""
+var _preview_id := ""
+
+
+func _ready() -> void:
+	size = Vector2(1280,720)
+	_back = _button("Назад",Rect2(36,24,48,44),leave,"back")
+	_label("Развитие",Rect2(104,22,280,48),"title")
+	heroes.mount(self,Rect2(398,22,400,48),"progress")
+	heroes.requested.connect(_send)
+	_cash = _label("",Rect2(810,22,430,48),"body")
+	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_portrait.position = Vector2(36,94)
+	add_child(_portrait)
+	_mission = _label("",Rect2(400,94,828,84),"title")
+	for i in 2:
+		var x := 400 + i*432
+		var b := _button("",Rect2(x,194,408,292),_choose.bind(i))
+		b.toggle_mode = true
+		_cards.append(b)
+		var badge := Badge.new()
+		badge.position = Vector2(x+16,212)
+		badge.size = Vector2(54,54)
+		add_child(badge)
+		_badges.append(badge)
+		_titles.append(_label("",Rect2(x+82,211,312,58),"title"))
+		_effects.append(_label("",Rect2(x+22,278,364,128),"body"))
+		_states.append(_label("",Rect2(x+22,413,364,60),"note"))
+	_cost = _label("",Rect2(400,494,840,56),"body")
+	_note = _label("",Rect2(40,553,1200,66),"body")
+	_other = _button("Гильдия и бонусы",Rect2(36,636,252,54),details.emit)
+	_all = _button("Все умения",Rect2(304,636,208,54),_open_tree)
+	_save = _button("Запись в №2",Rect2(528,636,260,54),_save_second)
+	_apply = _button("",Rect2(804,636,436,54),_proceed,"primary")
+
+
+func _draw() -> void:
+	draw_rect(Rect2(0,0,1280,720),Color("091922"))
+	draw_polygon(PackedVector2Array([Vector2(0,80),Vector2(1280,80),Vector2(1280,548),Vector2(0,548)]),
+		PackedColorArray([Color("344a53"),Color("142b33"),Color("0c1c25"),Color("11212c")]))
+	draw_line(Vector2(36,80),Vector2(1240,80),Color("a78a5b"),1)
+	draw_line(Vector2(36,623),Vector2(1240,623),Color("526b71"),1)
+
+
+func _button(caption: String, box: Rect2, callback: Callable, kind := "secondary") -> Button:
+	var b := Button.new()
+	b.text = caption
+	b.position = box.position
+	b.size = box.size
+	b.pressed.connect(callback)
+	Interface.button(b,kind)
+	add_child(b)
+	return b
+
+
+func _label(text: String, box: Rect2, kind: String) -> Label:
+	var label := Label.new()
+	label.position = box.position
+	label.size = box.size
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	Interface.label(label,kind)
+	label.text = text
+	add_child(label)
+	return label
+
+
+func clear() -> void:
+	hide()
+	_portrait.present({},"")
+	_hero = ""
+	_account = {}
+	_offer = {}
+	_actions = {}
+	_record = {}
+	_saved_move = ""
+	_preview_id = ""
+	_selected = ""
+	_pending = false
+
+
+func present(view: Dictionary, account: Dictionary) -> bool:
+	var id: String = view.get("hero_id","")
+	if id.is_empty() or account.get("hero_id") != id or not view.get("skills") is Dictionary:
+		clear()
+		return false
+	var actions := {}
+	for row in view.skills.get("actions",[]):
+		actions[row.id] = row
+	if not actions.has_all(["training","sweep","brace_hit"]) or not view.skills.get("training") is bool:
+		clear()
+		return false
+	heroes.present(account)
+	if heroes.current.is_empty():
+		clear()
+		return false
+	if _hero != id:
+		_selected = ""
+		_preview_id = ""
+	_hero = id
+	_account = account
+	_actions = actions
+	_training = view.skills.training
+	_busy = heroes.current.get("busy_reason","")
+	_pending = false
+	_stale = false
+	_record = {}
+	_saved_move = view.skills.get("secondary","")
+	_offer = {}
+	var follow: Variant = view.get("follow_up")
+	var choices := []
+	if follow is Dictionary and follow.get("hero_id") == id:
+		for row in FollowUp.rows(view,actions):
+			if row.kind == "skill" and row.id in IDS:
+				choices.append(row.id)
+			elif row.kind == "save" and row.preset == 1 and _saved_move in IDS and actions[_saved_move].selected:
+				_record = row
+		if follow.get("research_id") == "training":
+			for move in IDS:
+				if move not in choices:
+					_actions[move] = actions[move].duplicate()
+					_actions[move].key = ""
+	if not _training:
+		_selected = "training"
+	elif not choices.is_empty():
+		_selected = choices[0]
+	elif _selected not in IDS or _actions[_selected].selected:
+		_selected = "brace_hit" if actions.sweep.selected else "sweep"
+	if view.get("skill_offer") is Dictionary:
+		if _preview_id == _selected and _matches(view.skill_offer,actions[_selected]):
+			_offer = view.skill_offer
+		else:
+			_stale = true
+	_preview_id = ""
+	_cash.text = "В казне   ·   %s золота   ·   %s металла" % [account.gold,account.metal]
+	show()
+	_render(view.get("message",""))
+	focus_first()
+	return true
+
+
+func _matches(offer: Dictionary, action: Dictionary) -> bool:
+	if not _allowed(action) or not offer.get("key") is String or offer.key.is_empty():
+		return false
+	for field in ["title","effect","gold","metal"]:
+		if not offer.has(field) or offer[field] != action.get(field):
+			return false
+	return true
+
+
+func _allowed(row: Dictionary) -> bool:
+	return _busy.is_empty() and row.available and not row.selected and not row.key.is_empty()
+
+
+func _render(message: String) -> void:
+	var reviewing := not _offer.is_empty()
+	var action: Dictionary = _actions[_selected]
+	var locked := reviewing or _pending or _stale
+	_mission.text = "Выберите приём на время восстановления мощного удара" if _training else "Одна тренировка откроет приёмы всей гильдии"
+	_portrait.present(_account,_hero,action.get("role_after") if reviewing else null)
+	for i in 2:
+		var row: Dictionary = _actions[IDS[i]]
+		var role: Dictionary = row.role_after if row.get("role_after") is Dictionary else {}
+		_badges[i].present(role.get("id"))
+		_titles[i].text = row.title
+		if _badges[i].visible:
+			_titles[i].text = role.title
+		_titles[i].position.x = _cards[i].position.x + (82 if _badges[i].visible else 22)
+		_effects[i].text = (row.title + "\n" if _badges[i].visible else "") + row.effect
+		var state := "Против одного не применяется" if i == 0 else "Защита после удара"
+		if row.selected:
+			state = "Сейчас у героя   ·   " + state
+		elif _selected == row.id:
+			state = ("Примерка" if reviewing else "Выбрано") + "   ·   " + state
+		_states[i].text = state
+		_cards[i].accessibility_name = _titles[i].text + ". " + _effects[i].text + ". " + state
+		_cards[i].disabled = locked or not _training or not _allowed(row)
+		_cards[i].set_pressed_no_signal(row.id == _selected)
+	_apply.text = "Примерить приём" if _training else "Проверить тренировку"
+	if reviewing:
+		_apply.text = "Сменить приём" if _training else "Оплатить тренировку"
+	_cost.text = "Смена бесплатна" if action.gold == 0 and action.metal == 0 else "Цена   ·   %s золота   ·   %s металла" % [action.gold,action.metal]
+	_note.text = message
+	if _note.text.is_empty():
+		_note.text = "Выбор меняет роль героя. Наборы сохраняются отдельно." if _training else action.condition
+	if not _allowed(action):
+		_note.text = _busy if not _busy.is_empty() else action.reason
+	if reviewing:
+		_note.text = _offer.effect if not _training else "Примерка · " + action.title + ". Подтвердите смену или вернитесь назад для отмены."
+	if _stale:
+		_apply.text = "Обновить"
+		_note.text = message if not message.is_empty() else "Условия изменились. Обновите выбор."
+	_back.disabled = _pending
+	_back.tooltip_text = "Отменить примерку" if reviewing else "Назад"
+	_back.accessibility_name = _back.tooltip_text
+	_apply.disabled = _pending or (not _stale and not _allowed(action))
+	heroes.disabled = locked
+	_other.disabled = locked
+	_all.disabled = locked
+	_save.visible = not _record.is_empty() and _busy.is_empty() and not locked
+	_save.tooltip_text = _record.get("title","")
+	_link()
+
+
+func _link() -> void:
+	var chain: Array[Control] = []
+	for b in [_back,heroes,_cards[0],_cards[1],_other,_all,_save,_apply]:
+		if b.visible and not b.disabled:
+			chain.append(b)
+	for i in chain.size():
+		var b := chain[i]
+		b.focus_previous = b.get_path_to(chain[maxi(0,i-1)])
+		b.focus_next = b.get_path_to(chain[mini(chain.size()-1,i+1)])
+		b.focus_neighbor_left = b.focus_previous
+		b.focus_neighbor_right = b.focus_next
+		b.focus_neighbor_bottom = b.get_path_to(_apply) if not _apply.disabled else b.focus_next
+		b.focus_neighbor_top = b.get_path_to(_back) if b == _apply else b.focus_previous
+
+
+func focus_first() -> void:
+	if visible:
+		if not _apply.disabled:
+			_apply.grab_focus()
+		else:
+			_all.grab_focus()
+
+
+func _choose(index: int) -> void:
+	if not _cards[index].disabled:
+		_selected = IDS[index]
+		_render("")
+
+
+func _open_tree() -> void:
+	if not _all.disabled:
+		tree.emit(_selected)
+
+
+func _save_second() -> void:
+	if _save.visible and not _pending and not _record.is_empty():
+		var row := _record
+		_pending = true
+		_render("")
+		save_requested.emit(_hero,_saved_move,row)
+
+
+func _proceed() -> void:
+	if _pending or _apply.disabled:
+		return
+	if _stale:
+		_send({"op":"progress"})
+	elif _offer.is_empty():
+		_preview_id = _selected
+		_send({"op":"skill_preview","key":_actions[_selected].key})
+	else:
+		_send({"op":"confirm","key":_offer.key})
+
+
+func _send(request: Dictionary) -> void:
+	if _pending:
+		return
+	_pending = true
+	_render("")
+	requested.emit(request)
+
+
+func leave() -> void:
+	if _pending:
+		return
+	if not _offer.is_empty() or _stale:
+		_send({"op":"progress"})
+	else:
+		closed.emit()
+
+
+func show_error(message: String) -> void:
+	_pending = false
+	_preview_id = ""
+	_stale = true
+	_offer = {}
+	_render(message)
+	focus_first()
+
+
+func invalidate() -> void:
+	if visible and not _pending and not _stale:
+		show_error("Изменились условия похода. Обновите выбор героя.")
