@@ -1086,12 +1086,12 @@ func _hidden_selection() -> void:
 func _navigation() -> void:
 	var rows := [[_back, heroes, _rules_button], [_search, _slot, _quality, _fresh, _sort]]
 	if not _offer.is_empty():
-		rows.append([_hidden, _review])
+		rows.append([_hidden, _narrow, _review])
 	for line in _list.get_children():
 		rows.append(line.get_children())
 	rows.append([_details])
 	rows.append([_links])
-	rows.append([_forge, _pin, _narrow])
+	rows.append([_forge, _pin])
 	rows.append([_prev, _next])
 	if _offer.is_empty():
 		rows.append([_mode, _reserve, _surplus, _filtered_surplus, _all, _clear, _review])
@@ -1155,6 +1155,7 @@ func _summary() -> void:
 	_review.position = Vector2(36 if _changed else 830, 82) if reviewing else Vector2(830, 612)
 	_review.disabled = not reviewing and _chosen.is_empty()
 	_show_goal()
+	GuildUI.button(_review, "secondary" if _narrow.visible else "primary")
 	if reviewing:
 		_total.text = "К разбору   %d   ·   Металл +%d" % [int(_offer.count), int(_offer.metal)]
 		if _offer.has("keep"):
@@ -1272,6 +1273,7 @@ func _exclude(on: bool, id: String) -> void:
 	if _excluded.is_empty():
 		_message.text = "Проверьте все вещи перед подтверждением."
 	_summary()
+	_navigation()
 
 
 func _same_wallet(home: Dictionary) -> bool:
