@@ -168,7 +168,6 @@ func _ready() -> void:
 	_volley.closed.connect(_resume_volley)
 	_body.add_child(_resume)
 	_resume.custom_minimum_size.y = 48
-	_resume.text = "К оставшимся целям"
 	_resume.pressed.connect(_request.bind(remaining_requested))
 	_body.add_child(income)
 	_body.move_child(income, 1)
@@ -294,6 +293,35 @@ func metal_candidate(view: Dictionary) -> Dictionary:
 		"cost":node.cost, "have":node.have, "effect":node.effect, "direct":true}
 
 
+# В карточке только открываем выбор. Актуальный ключ и доступность
+# каждого источника карта проверяет по свежей выдаче.
+func _remaining_caption(view: Dictionary) -> void:
+	_resume.text = "К оставшимся целям"
+	_resume.tooltip_text = ""
+	var loot: Variant = remaining.get("loot")
+	if not loot is Dictionary or loot.get("reached") != false:
+		return
+	if loot.get("reason") is String:
+		_resume.tooltip_text = loot.reason
+	if (view.get("goal_selected") != true or view.get("goal_met") != false
+			or loot.get("available") != true or not _resume.tooltip_text.is_empty()
+			or not loot.get("alternatives") is Array):
+		return
+	for row in loot.alternatives:
+		if not row is Dictionary:
+			continue
+		var valid := true
+		for field in ["route_id", "difficulty", "index"]:
+			var n: Variant = row.get(field)
+			if typeof(n) not in [TYPE_INT, TYPE_FLOAT] or n < 0 or int(n) != n:
+				valid = false
+				break
+		if valid and (row.route_id != remaining.route_id or row.difficulty != remaining.difficulty):
+			_resume.text = "Выбрать путь к цели"
+			_resume.tooltip_text = "Другой путь начнёт новый поход после подтверждения. Привязка к набору и личная цель не переносятся."
+			return
+
+
 func present(view: Dictionary, goal := "", hero_id := "", active := false, workshop := false) -> void:
 	if not is_node_ready():
 		await ready
@@ -311,9 +339,11 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		var source: Dictionary = view.continuation
 		if source.get("assignment_id", "") != "" and source.assignment_id == view.get("run_id") and source.get("attempt_id", "") != "" and source.attempt_id == view.get("attempt_id") and source.get("slots", []).size() == 5 and source.slots == view.get("slots") and source.get("route_id") == view.get("route_id") and source.get("difficulty") == view.get("difficulty"):
 			for kind in ["personal", "loot"]:
-				if source.get(kind) is Dictionary and not source[kind].reached:
+				if source.get(kind) is Dictionary and source[kind].get("reached") == false:
 					remaining = source.duplicate(true)
+	_remaining_caption(view)
 	_resume.visible = not remaining.is_empty()
+	_resume.accessibility_description = _resume.tooltip_text
 	_target = view.set_target if not active and view.get("set_target") is Dictionary else {}
 	_comparison.visible = not _target.is_empty()
 	_replace.disabled = false
@@ -355,8 +385,10 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		%Stats.text += "    ·    " + ("Повышенная сложность" if int(view.difficulty) > 0 else "Базовая сложность")
 		if view.has("grant_version"):
 			%Stats.tooltip_text += "\nМаршрут №%d · таблица наград %d" % [int(view.route_id) + 1, int(view.grant_version)]
-	if not active and view.get("goal_selected", false):
-		var outcome := "Цель получена и защищена от авторазбора." if view.goal_met else "Цель не выпала."
+	var outcome := Overview.loot_outcome(view)
+	if not active and not outcome.is_empty():
+		if view.goal_met:
+			outcome += ". Защищена от авторазбора."
 		message = (outcome + "\n" + message).strip_edges()
 	if not active and not Overview.solo_loss(view).is_empty() and not view.get("goal_selected", false):
 		message = "Перед повтором можно изменить строй или набор героя."
@@ -425,6 +457,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		if view.get("briefing") is Dictionary and not str(view.briefing.get("text", "")).is_empty():
 			_fill(_chapter_text, "Двор сейчас\n" + view.briefing.text)
 		var jump := _overview.jump
+		jump.accessibility_description = ""
 		_quick = _quick_origin()
 		Interface.button(jump, "secondary" if _quick.is_empty() else "primary")
 		if not _quick.is_empty():
@@ -432,11 +465,14 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 			jump.show()
 		elif _resume.visible:
 			jump.text = _resume.text
+			jump.accessibility_description = _resume.tooltip_text
 			jump.show()
 		elif _overview.participant >= 0 and _overview.participant < _tabs.size():
 			jump.text = "Личный итог · " + _tabs[_overview.participant].text
 			jump.show()
 		jump.tooltip_text = jump.text if _quick.is_empty() else "Тот же путь и сложность · изменить строй или набор без отправки"
+		if not jump.accessibility_description.is_empty():
+			jump.tooltip_text = jump.accessibility_description
 	_training.visible = _study_origin.is_empty() and not active and won and goal.is_empty() and not _auto and not _resume.visible and _can_train(view, hero_id)
 	_arrange_actions(won, view.get("has_find", true), active)
 	_sent = false

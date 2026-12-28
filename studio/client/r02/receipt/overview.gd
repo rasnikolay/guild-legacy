@@ -225,8 +225,9 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 			var issued := _issued(view)
 			if not issued.is_empty():
 				last.append(issued)
-			if view.get("goal_selected") == true and view.get("goal_met") is bool:
-				last.append("Цель получена" if view.goal_met else "Цель не выпала")
+			var goal := loot_outcome(view)
+			if not goal.is_empty():
+				last.append(goal)
 		reward = credit
 		if not last.is_empty():
 			reward += "\nПоследний поход · " + " · ".join(last)
@@ -238,6 +239,7 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	refresh_focus(view.focus if view.get("focus") is Dictionary else {})
 	if goal_strip.visible and view.get("income") == null and not reward.is_empty():
 		reward = "Зачислено отрядом · " + reward
+	_reward.max_lines_visible = 3 if view.get("goal_name") is String and view.get("goal_selected") == true else 2
 	_show_line(_reward, reward)
 	if not credit.is_empty() and view.won:
 		_reward.tooltip_text = credit + "\nПоследний поход · " + _earned(view)
@@ -292,6 +294,16 @@ static func _issued(view: Dictionary) -> String:
 	return "№%s %s" % [id, title]
 
 
+static func loot_outcome(view: Dictionary) -> String:
+	if view.get("goal_selected") != true or not view.get("goal_met") is bool:
+		return ""
+	var label := "Цель получена" if view.goal_met else "Цель не выпала"
+	var goal: Variant = view.get("goal_name")
+	if goal is String and not goal.is_empty():
+		return label + " · " + goal
+	return label
+
+
 static func _earned(view: Dictionary) -> String:
 	if not view.get("won", false):
 		return ""
@@ -306,6 +318,7 @@ static func _earned(view: Dictionary) -> String:
 		item += " · авторазбор +%s металла" % view.auto_metal
 	if not item.is_empty():
 		amounts.append(item)
-	if view.get("goal_selected", false) and view.get("goal_met") is bool:
-		amounts.append("Цель получена" if view.goal_met else "Цель не выпала")
+	var goal := loot_outcome(view)
+	if not goal.is_empty():
+		amounts.append(goal)
 	return "   ·   ".join(amounts)
