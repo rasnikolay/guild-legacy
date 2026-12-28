@@ -67,7 +67,7 @@ func _run() -> void:
 	fight.tempo_requested.connect(func(run: Dictionary): requests.append(run))
 	fight.failed.connect(func(reason: String): failures.append(reason))
 	if "guard_audio" in OS.get_cmdline_user_args():
-		_guard_audio()
+		await _guard_audio()
 		return
 	if "loot" in OS.get_cmdline_user_args():
 		_loot()
@@ -455,5 +455,15 @@ func _guard_audio() -> void:
 	if player.playing or not failures.is_empty():
 		_fail("Возврат с паузы не должен повторять контакт")
 		return
+	fight.stop()
+	for voice: AudioStreamPlayer in fight.get_node("Sound").get_children():
+		voice.stop()
+		voice.stream = null
+	fight.queue_free()
+	fight = null
+	# Dummy освобождает завершённые голоса при следующем смешивании.
+	await process_frame
+	await create_timer(0.15).timeout
+	await process_frame
 	print("GL_PARTY_GUARD_AUDIO_OK")
 	quit(0)
