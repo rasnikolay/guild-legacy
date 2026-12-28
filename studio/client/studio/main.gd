@@ -439,7 +439,12 @@ func _send(request: Dictionary) -> void:
 		return
 	if not pending.is_empty() or _closing:
 		return
-	if _bridge==null or not _bridge.submit(JSON.stringify(request)):
+	var payload := JSON.stringify(request)
+	if _bridge != null and page == "bag" and request.op == "surplus_preview" and request.get("scope_key") is String and request.get("ids") is Array:
+		if payload.to_utf8_buffer().size() > $Bag.scope_max_bytes:
+			$Bag.reject_oversize()
+			return
+	if _bridge==null or not _bridge.submit(payload):
 		_blocked("Хранилище недоступно. Откройте студию заново.")
 		return
 	pending=request.op

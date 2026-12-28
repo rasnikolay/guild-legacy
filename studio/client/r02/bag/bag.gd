@@ -44,6 +44,7 @@ var _reserve := OptionButton.new()
 var _surplus: Button
 var _filtered_surplus: Button
 var _scope_key := ""
+var scope_max_bytes := 16384
 var _excluded := {}
 var _breakdown: Label
 var _keep_label: Label
@@ -367,6 +368,7 @@ func present(view: Dictionary) -> void:
 		_sources = Series.sources(view.get("groups", []))
 		_build_sources()
 	_scope_key = view.get("scope_key", "")
+	scope_max_bytes = int(view.get("scope_max_bytes", 16384))
 	_excluded.clear()
 	_pin_enabled = view.get("pin_enabled", false)
 	var pin_id := _pin_id
@@ -436,6 +438,17 @@ func present(view: Dictionary) -> void:
 			_pin.grab_focus()
 		if focus_id.is_empty() or pin_id == focus_id:
 			_scroll.set_deferred("scroll_vertical", _scroll_y)
+
+
+func reject_oversize() -> void:
+	_pending = false
+	process_mode = PROCESS_MODE_INHERIT
+	if _offer.is_empty():
+		_message.text = "Слишком много вещей. Сузьте фильтр. Выбор сохранён, ничего не отправлено."
+		_filtered_surplus.grab_focus()
+	else:
+		_message.text = "Список слишком велик. Исключите ещё вещи. Ничего не отправлено."
+		_review.grab_focus()
 
 
 func show_error(message: String) -> void:
