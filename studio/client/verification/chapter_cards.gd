@@ -12,8 +12,41 @@ func _move(point: Vector2) -> void:
 	root.push_input(event,false)
 
 
+func _has_portrait(button: Button, side: int) -> bool:
+	for canvas in button.get_children():
+		if not canvas is Control or canvas.size!=Vector2(side,side): continue
+		var calls: Array=canvas.draw.get_connections()
+		return _check(canvas.is_visible_in_tree() and _bounds(button).encloses(_bounds(canvas))
+				and calls.any(func(link): return link.callable.is_valid()),
+				"значок должен быть видим и сохранять обработчик draw · "+str(button.name))
+	return _check(false,"нет области значка · "+str(button.name))
+
+
+func _portraits() -> bool:
+	root.size=Vector2i(1808,1028)
+	await process_frame
+	screen._pick(10)
+	if not _press("Drops"): return false
+	var modal=screen.modal
+	# Дождаться рисования после выхода из _portrait. Пустая кнопка тоже принимает щелчок.
+	await process_frame
+	await process_frame
+	for i in 3:
+		var icon: Button=modal.sheet.get_node("Icon%d"%i)
+		if not _has_portrait(icon,38) or not _tap(icon): return false
+		await process_frame
+		await process_frame
+		if not _check(modal.card.pinned and modal.card.source==icon,"закреплён выбранный значок"): return false
+		if not _has_portrait(modal.card,54): return false
+		_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+	screen._pick(1)
+	return true
+
+
 func _matches(card, row: Dictionary) -> bool:
 	if not _check(_visible(card) and _visible(card.get_node("Close")),"карточка и крестик в окне"): return false
+	if not _has_portrait(card.source,38) or not _has_portrait(card,54): return false
 	var item: Dictionary=row.item
 	if not _check(not _bounds(card).intersects(_bounds(card.source)),"значок не закрыт"): return false
 	for label in card.get_children():
@@ -292,6 +325,7 @@ func _run() -> void:
 	if not await _start() or not await _prepare(): return
 	screen=game.get_node("Chapters")
 	gear=game.get_node("Gear")
+	if not await _portraits(): return
 	await _resize(740,1.25)
 	if not await _threshold() or not await _identities(): return
 	if not await _actual() or not await _predictions(): return

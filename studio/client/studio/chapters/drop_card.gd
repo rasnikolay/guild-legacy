@@ -41,7 +41,8 @@ static func _portrait(parent: Control, rect: Rect2, item: Dictionary) -> void:
 	canvas.position=rect.position
 	canvas.size=rect.size
 	var art := Art.new(canvas)
-	canvas.draw.connect(art.icon.bind(rect.size/2,int(item.slot),item,rect.size.x/2))
+	# Замыкание удерживает Art до удаления значка. Сам сигнал не хранит сильную ссылку на получателя.
+	canvas.draw.connect(func(): art.icon(rect.size/2,int(item.slot),item,rect.size.x/2))
 
 
 func icon(parent: Control, id: String, at: Vector2, row: Dictionary) -> Button:
