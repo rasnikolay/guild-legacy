@@ -12,7 +12,7 @@ static func _belongs(source: Dictionary, record: Variant) -> bool:
 			and record.get("run_id") == run and record.get("attempt_id") == attempt)
 
 
-static func rooms(source: Dictionary) -> Array[Dictionary]:
+static func rooms(source: Dictionary, for_cover := false) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var current := int(source.get("room", 0))
 	var seen := {}
@@ -28,13 +28,34 @@ static func rooms(source: Dictionary) -> Array[Dictionary]:
 			continue
 		if seen.has(room) or (key == "action_room" and (room != 1 or current != 3)):
 			continue
-		if key == "watched_room" and Sweep.report(battle, entry.members, entry.attempt_id).is_empty():
+		if for_cover:
+			if not _same_party(source, entry):
+				continue
+		elif key == "watched_room" and Sweep.report(battle, entry.members, entry.attempt_id).is_empty():
 			continue
-		if key != "watched_room" and (not battle.get("volley_hits") is Array or battle.volley_hits.is_empty()):
+		elif key != "watched_room" and (not battle.get("volley_hits") is Array or battle.volley_hits.is_empty()):
 			continue
 		seen[room] = true
 		result.append(entry)
 	return result
+
+
+# У прикрытия нет зависимости от залпа. Проверяем тот же цикл и строй.
+static func _same_party(source: Dictionary, entry: Dictionary) -> bool:
+	if (not _count(source.get("cycle")) or source.cycle <= 0 or not source.get("members") is Array
+			or source.members.size() != entry.members.size() or not _count(entry.battle.room)
+			or not _count(entry.battle.ticks) or not source.get("battle") is Dictionary
+			or source.get("room") != source.battle.get("room")):
+		return false
+	for i in entry.members.size():
+		var member: Variant = entry.members[i]
+		var current: Variant = source.members[i]
+		if (not member is Dictionary or not current is Dictionary or member.get("room") != entry.battle.room
+				or current.get("room") != source.room or not member.get("hero_id") is String
+				or member.hero_id != current.get("hero_id") or not _count(member.get("actor_id"))
+				or member.actor_id != current.get("actor_id")):
+			return false
+	return true
 
 
 static func valid_reply(hit: Dictionary) -> bool:

@@ -790,8 +790,16 @@ func _show_battle(report: Variant, members: Array) -> void:
 		lines.append("Последний зал")
 		var links: Array[Dictionary] = []
 		lines.append_array(Decisions.personal(member, _attempt.won, members, ticks, links))
+		Decisions.cover_links(member.hero_id, members, ticks, links)
+		if not _running:
+			for entry in Episodes.rooms(_attempt, true):
+				Decisions.cover_links(member.hero_id, entry.members, int(entry.battle.ticks), links, true)
 		for link in links:
-			var recipient := Recipient.new(link, member.hero_id, members)
+			var recipient := Recipient.new(link, link.get("author_id", member.hero_id), members)
+			if link.hero_id == member.hero_id and link.has("author_id"):
+				recipient.hero_id = link.author_id
+				recipient.button.text = "Итог · %s №%s" % [link.author_name, link.author_id]
+				recipient.button.tooltip_text = recipient.button.text
 			%Battle.add_child(recipient)
 			%Battle.move_child(recipient, %Battle.get_node("Summary").get_index())
 			recipient.button.pressed.connect(_pick_recipient.bind(recipient))

@@ -87,18 +87,23 @@ static func _guard(row: Dictionary, members: Array, ticks: int) -> String:
 		hit.tick, row.name, victim.name, hit.blocked, hit.absorbed, ATTACKS[hit.by_attack], hit.hp_loss]
 
 
-# Вкладка получателя показывает источник части блока, без второго зачёта.
-static func _received_cover(row: Dictionary, members: Array, ticks: int) -> PackedStringArray:
-	var lines := PackedStringArray()
+# Знак всегда направлен от автора к получателю. На вкладке получателя
+# кнопка возвращает к автору, без повторного зачёта.
+static func cover_links(hero_id: String, members: Array, ticks: int, links: Array[Dictionary], earlier := false) -> void:
 	for author in members:
 		var victim := _guard_target(author, members, ticks)
-		if victim.is_empty() or victim.hero_id != row.hero_id:
+		if victim.is_empty() or author.facts.best_guard.by_attack != "cover":
+			continue
+		var received: bool = victim.hero_id == hero_id
+		if not received and (not earlier or hero_id != author.hero_id):
 			continue
 		var hit: Dictionary = author.facts.best_guard
-		if hit.by_attack == "cover":
-			lines.append("Шаг %d · Прикрытие от %s №%s · поглощено %d из %d блока удара" % [
-				hit.tick, author.name, author.hero_id, hit.absorbed, hit.blocked])
-	return lines
+		var text := "Зал %d · шаг %d · Прикрытие от %s №%s · поглощено %d из %d блока удара" % [
+			author.room, hit.tick, author.name, author.hero_id, hit.absorbed, hit.blocked]
+		if not received:
+			text = "Зал %d · %s" % [author.room, _guard(author, members, ticks)]
+		links.append({"text":text, "hero_id":victim.hero_id, "name":victim.name, "kind":"best_guard",
+			"author_id":author.hero_id, "author_name":author.name})
 
 
 static func _reply(facts: Dictionary, ticks: int) -> String:
@@ -169,7 +174,7 @@ static func skill_note(row: Dictionary, goal: String) -> String:
 
 static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0,
 		links: Variant = null) -> PackedStringArray:
-	var lines := _received_cover(row, members, ticks)
+	var lines := PackedStringArray()
 	var f: Dictionary = row.facts if row.get("facts") is Dictionary else {}
 	var reply := _reply(f, ticks)
 	if not reply.is_empty():
