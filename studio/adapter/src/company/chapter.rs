@@ -278,6 +278,100 @@ mod tests {
         finish(send(&s, FOUNDER, 1), true)
     }
 
+    fn courtyard() -> State {
+        let one = finish(send(&at_gate(), FOUNDER, 2), true);
+        let mut s = trip(&finish(send(&one, FOUNDER, 7), true), FOUNDER, true);
+        use guild_systems::treasury::{Amount, Treasury};
+        s.treasury = Treasury::from_validated(Amount { gold: 30, metal: 5 }, s.treasury.wins());
+        s.validate().unwrap();
+        s
+    }
+
+    fn preview(s: &State, node: Research) -> Command {
+        let plan = guild_systems::skills::Plan::new(s, &s.skills, FOUNDER, node.action()).unwrap();
+        Command::Skill(Box::new(plan))
+    }
+
+    #[test]
+    fn урок_должен_предложить_тренировку_только_после_завершения_путей() {
+        let start = view(&new(), None);
+        assert!(start["summary"].as_str().unwrap().contains("три зала"));
+        assert!(start.get("lesson").is_none());
+        let shown = view(&courtyard(), None);
+        assert_eq!(shown["lesson"]["action_ids"], json!(["training"]));
+        assert_eq!(shown["lesson"]["training"], false);
+        assert!(shown["text"].as_str().unwrap().contains("завтра"));
+    }
+
+    #[test]
+    fn урок_должен_сохранить_обе_возможности_при_отмене_и_оставить_неоплаченную_после_выбора() {
+        use guild_systems::treasury::Amount;
+        let s = courtyard();
+        let trained = step(&s, preview(&s, Research::Training));
+        assert_eq!(trained.treasury.balance(), Amount { gold: 25, metal: 3 });
+        let before = view(&trained, None);
+        assert_eq!(
+            before["lesson"]["action_ids"],
+            json!(["watch", "infirmary"])
+        );
+        for (first, second, metal) in [
+            (Research::Watch, Research::Infirmary, 0),
+            (Research::Infirmary, Research::Watch, 1),
+        ] {
+            drop(preview(&trained, first));
+            assert_eq!(view(&trained, None), before);
+            let one = step(&trained, preview(&trained, first));
+            let shown = view(&one, None);
+            assert_eq!(shown["lesson"][first.id()], true);
+            assert_eq!(shown["lesson"][second.id()], false);
+            assert_eq!(shown["lesson"]["action_ids"], json!([second.id()]));
+            assert_eq!(one.treasury.balance(), Amount { gold: 7, metal });
+            assert_eq!(second.status(&one).missing, Amount { gold: 11, metal: 2 });
+            assert_eq!(one.inventory, trained.inventory);
+            assert_eq!(shown["role"], before["role"]);
+        }
+    }
+
+    #[test]
+    fn урок_должен_показать_обе_покупки_в_архиве_без_истории_их_порядка() {
+        use guild_systems::treasury::{Amount, Treasury};
+        let s = courtyard();
+        let mut trained = step(&s, preview(&s, Research::Training));
+        for _ in 0..3 {
+            trained = trip(&trained, FOUNDER, true);
+        }
+        trained.treasury =
+            Treasury::from_validated(Amount { gold: 36, metal: 5 }, trained.treasury.wins());
+        trained.validate().unwrap();
+        let id = trained.trails.company.previous[0].end.attempt;
+        let mut homes = Vec::new();
+        for order in [
+            [Research::Watch, Research::Infirmary],
+            [Research::Infirmary, Research::Watch],
+        ] {
+            let paid = order
+                .into_iter()
+                .fold(trained.clone(), |s, node| step(&s, preview(&s, node)));
+            let saved = paid.clone();
+            let home = view(&paid, None);
+            let receipt = view(&paid, Some(id));
+            assert_eq!(
+                home["lesson"],
+                json!({"training":true,"watch":true,"infirmary":true,"action_ids":[]})
+            );
+            assert_eq!(
+                home["summary"],
+                "Теперь здесь хлопают, когда оба снова поднимают мечи."
+            );
+            assert_eq!(receipt["lesson"], home["lesson"]);
+            assert_eq!(receipt["outcome_text"], "Отряд победил.");
+            assert_eq!(home["outcome_text"], "");
+            assert_eq!(paid, saved);
+            homes.push(home);
+        }
+        assert_eq!(homes[0], homes[1]);
+    }
+
     #[test]
     fn развилка_должна_оставить_другую_сторону_после_повтора_в_любом_порядке() {
         let s = at_gate();
