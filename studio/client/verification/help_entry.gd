@@ -8,6 +8,7 @@ func _account(move := "", revision := "7") -> Dictionary:
 	home.hero_id = "5"
 	for row in home.heroes:
 		row.role.active_specialty = ""
+		row.role.effect = "Описание роли героя"
 	var ids := ["cover","mend"]
 	ids.erase(move)
 	home.briefing = {"title":"Глава","text":"Обычная строка","stage":"complete",
