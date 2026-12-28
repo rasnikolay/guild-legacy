@@ -489,11 +489,13 @@ func present(view: Dictionary, origin := {}) -> void:
 		target = heroes
 	if previous in [_fit,_others,_undo]:
 		target = previous
-	if fresh or previous == _undo: _board.result = ""
+	# Только подтверждение текущего плана возвращает ключ его отмены.
+	# Новый ответ по набору или герою заменяет и прежнее описание.
+	_clear_fit_result()
 	if _confirmed:
 		_confirmed = false
 		if not _undo_key.is_empty():
-			_board.result = "Заменено вещей · %d" % _offer.get("rows",[]).size()
+			_board.result = _fit_summary()
 			_fit_result = "\n\n".join(_fit_lines())
 			_catalog.held = ""
 			_stock = false
@@ -1124,7 +1126,7 @@ func _grid() -> void:
 
 func _clear_hold() -> void:
 	_catalog.held = ""
-	_board.result = ""
+	_clear_fit_result()
 
 
 func _pick(row: Dictionary) -> void:
@@ -1157,7 +1159,7 @@ func _hover(index: int) -> void:
 func _toggle_hold() -> void:
 	if _pending != null or not _stock: return
 	var id: String = _chosen().id
-	_board.result = ""
+	_clear_fit_result()
 	_catalog.held = "" if _catalog.held == id else id
 	_display()
 
@@ -1192,7 +1194,7 @@ func _catalog_key(event: InputEventKey, focused: Control) -> bool:
 				_restore()
 				return true
 			_catalog.held = id
-			_board.result = ""
+			_clear_fit_result()
 			_pick(_rows[index]._item)
 			_display()
 			_cycle(1)
@@ -1232,7 +1234,7 @@ func _choose(index: int, kind: String) -> void:
 	if kind != "goal":
 		var held := _catalog.held
 		_catalog.refresh()
-		_board.result = ""
+		_clear_fit_result()
 		if _catalog.reveal(_selected_id):
 			_pick(_catalog.by_id[_selected_id])
 		elif _stock or (kind == "filter" and not _catalog.rows.is_empty()):
@@ -1286,10 +1288,28 @@ func _fit_preview(others: bool) -> void:
 		loadout_requested.emit({"op":"fit_preview","key":_fit_key,"goal":Stock.KEYS[_catalog.goal],"others":others})
 
 
+func _clear_fit_result() -> void:
+	_board.result = ""
+	_fit_result = ""
+
+
+func _recipient(row: Dictionary) -> String:
+	if not row.has("hero_id"): return row.hero_name
+	return "№%s · %s" % [row.hero_id,row.hero_name]
+
+
+func _fit_summary() -> String:
+	var names := PackedStringArray()
+	for row: Dictionary in _offer.rows:
+		var name := _recipient(row)
+		if name not in names: names.append(name)
+	return "%s · заменено вещей — %d" % [", ".join(names),_offer.rows.size()]
+
+
 func _fit_lines() -> PackedStringArray:
 	var lines := PackedStringArray()
 	for row: Dictionary in _offer.get("rows",[]):
-		lines.append("%s · %s\n%s → %s" % [row.hero_name,Board.SLOTS[int(row.slot)],row.before,row.after])
+		lines.append("%s · %s\n%s → %s" % [_recipient(row),Board.SLOTS[int(row.slot)],row.before,row.after])
 	return lines
 
 

@@ -164,7 +164,7 @@ func _draw() -> void:
 		_table()
 	else:
 		_art.caption(792,406,"Подбор применён",20,SHINE)
-		_art.caption(792,440,result,17,Art.PAPER)
+		_art.caption(792,440,_fit(result,466,17),17,Art.PAPER)
 		_art.caption(792,474,"Выберите вещь для нового сравнения.",16,Art.SOFT)
 	draw_set_transform(Vector2.ZERO)
 	if not narrow: _art.caption(20,675,"Цель",18,Art.GOLD)
