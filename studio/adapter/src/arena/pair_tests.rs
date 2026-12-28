@@ -313,6 +313,7 @@ fn равный_контакт_не_должен_давать_прерывани
     a.visible.heroes[0].secondary_until = 102;
     a.encounter = Simulation::new(
         Combat {
+            unpublished: false,
             state: a.visible.clone(),
             clocks: vec![enemy, h],
             next_id: 3,

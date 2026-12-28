@@ -196,6 +196,7 @@ fn два_обхода_на_одном_шаге_должны_разделить_
     });
     a.encounter = Simulation::new(
         Combat {
+            unpublished: false,
             state: a.visible.clone(),
             clocks: clocks.into(),
             next_id: 15,

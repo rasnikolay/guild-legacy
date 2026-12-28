@@ -88,6 +88,7 @@ fn contacts(hp: [u32; 2], moves: &[(u32, Move, u32)], last_hp: u32) -> Advance {
         .collect();
     a.encounter = Simulation::new(
         Combat {
+            unpublished: false,
             state: a.visible.clone(),
             clocks,
             next_id: 10,

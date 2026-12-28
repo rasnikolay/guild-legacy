@@ -189,3 +189,75 @@ fn остаток_должен_восстановиться_без_округл�
 fn остаток_не_должен_принимать_лишний_шаг() {
     assert!(Budget::restore(Some(17), 4, 240, 241).is_err());
 }
+
+#[test]
+fn фон_должен_копировать_только_последний_снимок_порции_трёх_групп() {
+    use scenario_tests::{plan_for, starter};
+    let plan = |id| {
+        plan_for(
+            scenario_tests::rules(5, 0).with_tactics(),
+            2,
+            vec![starter(id)],
+        )
+    };
+    let [mut a, mut b, mut c] = [1, 2, 3].map(|id| plan(id).start().unwrap());
+    let mut x = Budget::live(4, FAST).unwrap();
+    let mut y = x;
+    let mut z = x;
+    let rows = advance_until_boundary(
+        &mut [
+            lane(1, &mut a, &mut x),
+            lane(2, &mut b, &mut y),
+            lane(3, &mut c, &mut z),
+        ],
+        None,
+    )
+    .unwrap();
+    assert!(rows.iter().all(|r| r.used == 16 && r.events.is_empty()));
+    for (id, mut hidden) in [(1, a), (2, b), (3, c)] {
+        let p = plan(id);
+        let mut reference = p.start().unwrap();
+        for _ in 0..16 {
+            reference.run(1, None);
+        }
+        assert_eq!((reference.published, hidden.published), (2, 1));
+        assert_eq!(hidden.view(), reference.view());
+        let mut resumed = p.restore(&hidden.checkpoint()).unwrap();
+        let next = reference.pulse(4).unwrap();
+        assert_eq!(hidden.pulse(4).unwrap(), next);
+        assert_eq!(resumed.pulse(4).unwrap(), next);
+    }
+}
+
+#[test]
+fn досрочный_исход_должен_сразу_закрыть_тихую_порцию() {
+    let mut hidden = fixture(&state(1), 30, &[(1, 1)], 0);
+    let mut watched = fixture(&state(1), 30, &[(1, 1)], 0);
+    assert_eq!(hidden.run(20, None), 17);
+    watched.run(20, Some(&mut Vec::new()));
+    assert_eq!((hidden.published, watched.published), (1, 2));
+    assert_eq!(hidden.report(), watched.report());
+    assert_eq!(hidden.view(), watched.view());
+    assert_eq!(hidden.run(3, None), 0);
+}
+
+#[test]
+fn перерыв_должен_передать_тот_же_отчёт_и_остаток_после_одной_копии() {
+    let clock = Elapsed::default().propose(9, Event::Enable).next;
+    let mut hidden = fixture(&state(1), 30, &[(1, 1)], 0);
+    let mut watched = fixture(&state(1), 30, &[(1, 1)], 0);
+    let run = batch::Run::away(1, 1, &mut hidden, clock, 10, Event::Continue, FAST);
+    let row = batch::advance(vec![run], None).unwrap().pop().unwrap();
+    let control = batch::Run::live(1, 1, &mut watched, 60, FAST).unwrap();
+    let live = batch::advance(vec![control], Some(1))
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!((row.used, row.remaining_budget.remaining()), (17, 223));
+    assert_eq!(row.proposal.unwrap().next.confirmed_through(), 10);
+    assert_eq!((hidden.published, watched.published), (1, 2));
+    assert!(row.events.is_empty());
+    assert_eq!(row.checkpoint, live.checkpoint);
+    assert_eq!(row.member_reports, live.member_reports);
+    assert_eq!(hidden.volley_hits(), watched.volley_hits());
+}

@@ -84,6 +84,8 @@ impl Uses {
 }
 
 pub struct Arena {
+    #[cfg(test)]
+    published: usize,
     encounter: Simulation<Combat>,
     windups: Vec<Action>,
     plan: Plan,
@@ -108,6 +110,7 @@ struct Snapshot {
 }
 
 struct Combat {
+    unpublished: bool,
     stats: Vec<Stats>,
     state: Snapshot,
     clocks: Vec<Clock>,
@@ -209,6 +212,7 @@ impl Arena {
             clocks.push(Clock::new(hero.actor, RECOVERY_TICKS + delay).delayed(delay));
         }
         let combat = Combat {
+            unpublished: false,
             stats,
             state: visible.clone(),
             clocks,
@@ -218,6 +222,8 @@ impl Arena {
             tactical,
         };
         Ok(Self {
+            #[cfg(test)]
+            published: 0,
             preview: None,
             encounter: Simulation::new(combat, plan.seed),
             plan,
@@ -339,7 +345,10 @@ impl Arena {
     }
 }
 
-struct Quiet;
+enum Quiet {
+    Defer,
+    Flush,
+}
 
 impl Mechanic for Combat {
     type Command = Quiet;
@@ -350,7 +359,15 @@ impl Mechanic for Combat {
             return None;
         }
         let tick = step.tick.0;
-        let mut events = self.advance(step, mode.is_empty())?;
+        let changes = self.advance(step, mode.is_empty());
+        self.unpublished |= changes.is_some();
+        // Внутри порции никто не читает промежуточный снимок. Исход
+        // публикуем сразу, даже если выделенные шаги ещё не исчерпаны.
+        if !self.unpublished || (matches!(mode, [Quiet::Defer]) && self.state.result.is_none()) {
+            return None;
+        }
+        self.unpublished = false;
+        let mut events = changes.unwrap_or_default();
         for event in &mut events {
             event["tick"] = tick.into();
         }
