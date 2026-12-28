@@ -35,6 +35,8 @@ func _directions() -> String:
 		return "Оба замаха должны смотреть на первого героя до контакта"
 
 	var flank := _start(3, 26, "flank")
+	# Обход длится 20 шагов. В снимке 44 контакт на 46 ещё впереди.
+	flank.contact_tick = 46
 	flank.victim_id = 102
 	var direct := _start(1, 38, "pressure")
 	var before := _snapshot(8, 44, [flank,direct], [])
