@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Interface := preload("res://r02/insignia/interface.gd")
+const Gates := preload("res://r02/insignia/gates.gd")
 const Role := preload("res://r02/insignia/role.gd")
 const Yard := preload("res://places/a/yard.gd")
 const Runs := preload("res://studio/runs.gd")
@@ -20,6 +21,8 @@ func _check() -> void:
 	_rows(page)
 	_role(page)
 	_marks()
+	_gate_layout(page)
+	_gate_progress(page)
 	page.free()
 	if not _failed:
 		print("STUDIO_INTERFACE_OK")
@@ -93,6 +96,42 @@ func _marks() -> void:
 	yard.set_briefing(null)
 	_expect(yard._mark == Yard.Mark.NONE, "Смена кампании должна убрать прошлую отметку")
 	yard.free()
+
+
+func _gate_layout(page: Control) -> void:
+	var gate := Gates.new()
+	page.add_child(gate)
+	gate.position = Vector2(448,86)
+	for stage in ["vaults","pass","promises","eyes"]:
+		gate.present({"stage":stage,"left_done":stage == "eyes","right_done":false})
+		var bounds := gate.get_global_rect()
+		_expect(gate.visible and bounds.position.x - 424 == 24 and 856 - bounds.end.x == 24
+			and bounds.end.y == 426 and bounds.encloses(gate._question.get_global_rect()),
+			"Вопрос должен остаться между панорамами над нижним рядом")
+		_expect(gate.mouse_filter == Control.MOUSE_FILTER_IGNORE and gate.focus_mode == Control.FOCUS_NONE
+			and gate._question.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"Рисунок не должен перехватывать выбор пути")
+	gate.free()
+
+
+func _gate_progress(page: Control) -> void:
+	var gate := Gates.new()
+	page.add_child(gate)
+	for left in [true,false]:
+		gate.present({"stage":"promises","left_done":false,"right_done":false})
+		_expect(gate.visible and not gate._left_done and not gate._right_done,
+			"Выбор двух дорог не должен подсвечивать ни одну пройденной")
+		gate.present({"stage":"eyes","left_done":left,"right_done":not left,"outcome_text":"—"})
+		_expect(gate.visible and gate._left_done == left and gate._right_done != left,
+			"Прогресс должен отражать текущую сторону независимо от архивного исхода")
+		gate.present({"stage":"complete","left_done":true,"right_done":true})
+		_expect(not gate.visible and gate.accessibility_name.is_empty(), "После обеих побед должна остаться обычная карта")
+	for stale in [{}, {"stage":"eyes"}, {"stage":"eyes","left_done":true,"right_done":true}]:
+		gate.present({"stage":"eyes","left_done":true,"right_done":false})
+		gate.present(stale)
+		_expect(not gate.visible and not gate._left_done and gate._question.text.is_empty(),
+			"Отсутствие основания должно убрать прошлую отметку и вопрос")
+	gate.free()
 
 
 func _expect(condition: bool, message: String) -> void:
