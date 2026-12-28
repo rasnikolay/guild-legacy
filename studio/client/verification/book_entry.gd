@@ -1,6 +1,7 @@
 extends "res://verification/adjust_entry.gd"
 
-const LINK := {"route_id":10,"difficulty":0,"grant_version":7,"index":0,"label":"Образец","color":"#96caff"}
+const FIRST := {"route_id":10,"difficulty":0,"grant_version":7,"index":0,"label":"Первый","color":"#9ce3b9"}
+const LINK := {"route_id":10,"difficulty":0,"grant_version":7,"index":1,"label":"Образец","color":"#96caff"}
 var _book = preload("res://journal/journal.tscn").instantiate()
 
 
@@ -14,7 +15,7 @@ class EmptyBag extends Control:
 
 func _entries_for_test() -> Array:
 	return [{"id":"other","title":"Запись"},
-		{"id":"supply","title":"Запись","observations":["Подтверждена выдача"],"sources":["Источник"],"compare":[LINK]}]
+		{"id":"supply","title":"Запись","observations":["Первая","Вторая"],"sources":["Источник"],"compare":[FIRST,LINK]}]
 
 
 func _fresh() -> Dictionary:
@@ -26,8 +27,10 @@ func _fresh() -> Dictionary:
 	second.merge({"id":10,"grant_version":7,"key":"fresh","payout":{"gold":6,"xp":30}},true)
 	view.routes.append(second)
 	for row in view.routes:
-		row.loot = [{"name":"Образец","chance":"35 %","percent":35,"color":LINK.color,"goal_key":"goal-"+row.key,
-			"alternatives":[{"route_id":4 if row.id == 10 else 10,"difficulty":0,"index":0}]}]
+		row.loot = []
+		for link in [FIRST,LINK]:
+			row.loot.append({"name":"Образец","chance":"65 %" if link == FIRST else "35 %","percent":65 if link == FIRST else 35,"color":link.color,"goal_key":"goal-"+row.key,
+			"alternatives":[{"route_id":4 if row.id == 10 else 10,"difficulty":0,"index":link.index}]})
 	view.selected = 4
 	return view
 
@@ -39,7 +42,7 @@ func _read_book(rows: Array) -> void:
 
 func _inspect_book() -> bool:
 	var result := _loss()
-	result.merge({"won":true,"journal_id":"supply","title":"Образец","find_id":"9","has_find":false,
+	result.merge({"won":true,"journal_id":"supply","journal_link":LINK,"color":LINK.color,"difficulty":0,"title":"Образец","find_id":"9","has_find":false,
 		"room":3,"route_id":10,"grant_version":7,"slot":2},true)
 	result.battle.room = 3
 	result.battle.hero_hp = 8
@@ -50,7 +53,7 @@ func _inspect_book() -> bool:
 	if _game.calls != [{"op":"journal"}]:
 		return false
 	_read_book(_entries_for_test())
-	if _book._current != 1 or not _book._rows[1].has_focus() or not _book._stamp.visible:
+	if _book._source.selected != 1 or _book._current != 1 or not _book._rows[1].has_focus() or not _book._stamp.visible:
 		return false
 	_game.pending = "settle"
 	_book._compare.pressed.emit()
@@ -60,8 +63,13 @@ func _inspect_book() -> bool:
 	_reply("run_ack",_home(""))
 	if _game.calls != [{"op":"journal"},{"op":"map"}]:
 		return false
-	_reply("map",_home(""),_fresh())
-	if not _map._places.visible or _map._places._selected != 1 or not _map._goal.is_empty() or _map.selection() != Vector2i(4,0):
+	var busy := _fresh()
+	for route in busy.routes:
+		route.key = ""
+		for item in route.loot:
+			item.goal_key = ""
+	_reply("map",_home(""),busy)
+	if not _map._places.visible or _map._places._context.get("inspect_index") != 1 or not _map._depart.disabled or _map._places._selected != 1 or not _map._goal.is_empty() or _map.selection() != Vector2i(4,0):
 		return false
 	if not _book._entries.is_empty() or _book._stamp.visible:
 		return false
@@ -70,8 +78,9 @@ func _inspect_book() -> bool:
 		return false
 	var rows := _entries_for_test()
 	rows.reverse()
+	rows[0].compare.reverse()
 	_read_book(rows)
-	if _book._current != 0 or not _book._compare.has_focus():
+	if _book._source.selected != 0 or _book._current != 0 or not _book._compare.has_focus():
 		return false
 	_key(KEY_ESCAPE)
 	if _game.calls != [{"op":"journal"},{"op":"map"},{"op":"journal"},REPORT]:
@@ -84,12 +93,10 @@ func _invalid_link(reason: String) -> bool:
 	var view := _fresh()
 	var route: Dictionary = view.routes[1]
 	match reason:
-		"key": route.key = ""
-		"item": route.loot[0].goal_key = ""
 		"version": route.grant_version += 1
-		"color": route.loot[0].color = "#9ce3b9"
+		"color": route.loot[1].color = "#9ce3b9"
 		"other": view.routes[0].unlocked = false
-		"index": route.loot[0].alternatives[0].index = 1
+		"index": route.loot[1].alternatives[0].index = 2
 	_map.present(view)
 	return not _map.inspect_source(LINK) and not _map._places.visible and _map._goal.is_empty()
 
@@ -134,7 +141,7 @@ func _run() -> void:
 		push_error("Другая кампания не должна получать ссылку из прежней")
 		ok = false
 	else:
-		for reason in ["key","item","version","color","other","index"]:
+		for reason in ["version","color","other","index"]:
 			if not _invalid_link(reason):
 				push_error("Отказ при изменении источника · " + reason)
 				ok = false

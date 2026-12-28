@@ -18,13 +18,13 @@ static func terms(pay: Dictionary, risk: Variant) -> String:
 	return text
 
 
-static func _available(route: Dictionary, i: int) -> bool:
-	if not route.get("unlocked",false) or route.get("key","").is_empty() or not route.get("payout") is Dictionary:
+static func _available(route: Dictionary, i: int, inspect := false) -> bool:
+	if not route.get("unlocked",false) or (not inspect and route.get("key","").is_empty()) or not route.get("payout") is Dictionary:
 		return false
 	if i < 0 or i >= route.get("loot",[]).size():
 		return false
 	var item: Dictionary = route.loot[i]
-	return not item.get("goal_key","").is_empty() and _integer(item.get("percent")) and item.percent > 0 and item.percent <= 100
+	return (inspect or not item.get("goal_key","").is_empty()) and _integer(item.get("percent")) and item.percent > 0 and item.percent <= 100
 
 
 static func repeat_options(routes: Array, current: Dictionary, index: int, links: Array, revision: String) -> Array:
@@ -104,11 +104,12 @@ static func compare(routes: Array, current: Dictionary, context: Dictionary) -> 
 	var origin: Vector2i = context.get("protected_pair",context.get("inspect_pair",Navigator.pair(current)))
 	var marked: int = context.get("protected_index",context.get("inspect_index",-1))
 	var focus: Dictionary = context.focus if context.get("focus") is Dictionary else {}
+	var inspect := context.has("inspect_pair") and not context.has("protected_pair")
 	var best := {}
 	var spread := -1
 	var minimum := 101
 	for i in current.get("loot",[]).size():
-		if not _available(current,i):
+		if not _available(current,i,inspect):
 			continue
 		var item: Dictionary = current.loot[i]
 		var relevant: bool = marked < 0 or (origin == Navigator.pair(current) and i == marked)
@@ -123,7 +124,7 @@ static func compare(routes: Array, current: Dictionary, context: Dictionary) -> 
 			for route in routes:
 				if route.id != link.get("route_id") or route.difficulty != link.get("difficulty") or route.location_id != current.location_id:
 					continue
-				if not _available(route,int(link.index)) or Navigator.pair(route) == Navigator.pair(current):
+				if not _available(route,int(link.index),inspect) or Navigator.pair(route) == Navigator.pair(current):
 					continue
 				var caption := terms(route.payout,route.get("risk"))
 				if caption.is_empty():

@@ -50,6 +50,14 @@ func _ready() -> void:
 	_rebuild()
 
 
+func same_source(a: Dictionary, b: Dictionary) -> bool:
+	for field in ["route_id","difficulty","grant_version","index"]:
+		var value: Variant = a.get(field)
+		if not (value is int or value is float) or value < 0 or int(value) != value or value != b.get(field):
+			return false
+	return true
+
+
 func present(entries: Array, bookmark := {}) -> void:
 	_entries.clear()
 	for item in entries:
@@ -77,16 +85,30 @@ func present(entries: Array, bookmark := {}) -> void:
 			if _entries[i].id == bookmark.get("id"):
 				_select(i,false)
 				_restore_focus()
-				if bookmark.has("link") and _compare.visible:
-					var index: int = _entries[i].compare.find(bookmark.link)
+				var expected: Variant = bookmark.get("link",bookmark.get("issued"))
+				if expected is Dictionary and _compare.visible:
+					var index := -1
+					for j in _entries[i].compare.size():
+						if same_source(expected,_entries[i].compare[j]):
+							index = j
+							break
 					if index >= 0:
 						_source.select(index)
 						_describe(index)
-						_compare.grab_focus()
+						if bookmark.has("link"):
+							_compare.grab_focus()
+					else:
+						_source.select(-1)
+						_source.disabled = false
+						_source.tooltip_text = "Выберите доступную находку"
+						_compare.disabled = true
+						_compare.tooltip_text = ""
+						_compare.accessibility_description = ""
 				break
 
 
 func _describe(index: int) -> void:
+	_compare.disabled = false
 	_source.tooltip_text = _source.get_item_text(index)
 	_compare.tooltip_text = "Осмотреть пути на карте · " + _source.tooltip_text
 	_compare.accessibility_description = _compare.tooltip_text
