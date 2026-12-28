@@ -13,6 +13,7 @@ var participant := -1
 
 func _init() -> void:
 	name = "Overview"
+	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", 8)
 	var contact := HBoxContainer.new()
 	contact.add_theme_constant_override("separation", 14)
@@ -69,7 +70,7 @@ func present(view: Dictionary, moment: Dictionary) -> void:
 				break
 	elif view.get("battle") is Dictionary:
 		event = view.battle.get("reason", "")
-	if event.is_empty() and not str(view.get("attempt_id", "")).is_empty():
+	if event.is_empty() and view.get("attempt_id") is String and not view.attempt_id.is_empty():
 		event = briefing.get("outcome_text", "")
 	_show_line(_event, event if not event.is_empty() else view.get("message", ""))
 	_show_line(_reward, _earned(view))

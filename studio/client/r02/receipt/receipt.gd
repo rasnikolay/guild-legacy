@@ -408,7 +408,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 			jump.text = _resume.text
 			jump.show()
 		elif _overview.participant >= 0 and _overview.participant < _tabs.size():
-			jump.text = "Личный итог · " + _tabs[_overview.participant].text
+			jump.text = "Личный итог · %s №%s" % [_tabs[_overview.participant].text, _moment.hero]
 			jump.show()
 		jump.tooltip_text = jump.text
 	_arrange_actions(won, view.get("has_find", true), active)
@@ -961,7 +961,9 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	for i in actions.size():
 		var button := actions[i]
 		if i > first_footer:
-			Interface.button(button, "primary" if button == _primary else "secondary")
+			var role := "primary" if button == _primary else "secondary"
+			if button.get_meta("guild_role", "") != role:
+				Interface.button(button, role)
 		button.theme_type_variation = &"Primary" if button == _primary else &""
 		button.focus_previous = button.get_path_to(actions[i - 1])
 		button.focus_next = button.get_path_to(actions[(i + 1) % actions.size()])
@@ -974,6 +976,7 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 				button.focus_neighbor_left = button.get_path_to(actions[-1])
 			button.focus_neighbor_right = button.get_path_to(actions[i + 1 if i + 1 < actions.size() else first_footer])
 			button.focus_neighbor_top = button.get_path_to(actions[0])
+			button.focus_neighbor_bottom = button.get_path_to(actions[1 if actions[0] == _overview.jump else 0])
 
 
 func _on_visibility() -> void:
