@@ -7,7 +7,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -40,6 +40,13 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "timing" in OS.get_cmdline_user_args():
+		view.merge({"id":"8","assignment_id":"8","run_id":"8","difficulty":1,
+			"steps":"1071","seconds":"17,9 с","timing":{"cycles":"1","steps":"1071","active_units":"2142"}}, true)
+		if _active_time(page, view) and _series_time(page, view.duplicate(true)) and _missing_time(page, view):
+			print("GL_RECEIPT_TIMING_OK")
+			quit(0)
+		return
 	if "journal" in OS.get_cmdline_user_args():
 		if await _journal_trip(page, view):
 			print("GL_RECEIPT_JOURNAL_OK")
@@ -114,6 +121,78 @@ func _overview() -> void:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
 		return
 	_training(page)
+
+
+func _active_time(page: Receipt, view: Dictionary) -> bool:
+	page.present(view)
+	var stats: Label = page.get_node("%Stats")
+	var first := stats.text
+	var credit := page._overview._reward.text
+	if not first.contains("В бою 8,9 с") or first.contains(view.seconds) or first.contains("Серия"):
+		_fail("Одиночный поход должен показывать фактическое время с учётом темпа")
+		return false
+	var closed := view.duplicate(true)
+	closed.timing.activity = {"active_units":"2142","paused_units":"120","other_units":"960"}
+	closed.away_seconds = "13"
+	page.present(closed)
+	if stats.text != first or page._overview._reward.text != credit or page._sent:
+		_fail("Закрытие общего окна не должно прибавлять время или доход вернувшемуся отряду")
+		return false
+	return true
+
+
+func _series_time(page: Receipt, view: Dictionary) -> bool:
+	view.income = {"cycles":"3","wins":"3","losses":"0","gold":"18","metal":"1","auto_metal":"1",
+		"loot":"3","kept":"2","salvaged":"1","targets":"0","recent_ids":[],"members":[]}
+	view.timing = {"active_units":"6426","steps":"3213","cycles":"3"}
+	page.present(view)
+	var stats: Label = page.get_node("%Stats")
+	var width := stats.get_theme_font("font").get_string_size(stats.text, HORIZONTAL_ALIGNMENT_LEFT,
+		-1, stats.get_theme_font_size("font_size")).x
+	if (not stats.text.contains("Серия · в бою 26,8 с") or width > stats.size.x
+			or not stats.accessibility_description.contains("Последний поход · шагов 1071")):
+		_fail("Сумму серии нужно округлить один раз, отдельно от шагов последнего похода")
+		return false
+	view.won = false
+	view.steps = "15"
+	view.seconds = "0,3 с"
+	view.income.merge({"cycles":"2","wins":"1","losses":"1","gold":"6","loot":"1","kept":"0",
+		"members":[{"hero_id":"2","name":"А","xp":"30","mastery":{"cover":"1"}}]}, true)
+	view.until_personal = {"hero_id":"2","id":"rally"}
+	view.members[0].path = {"hero_id":"2","id":"rally","skill_title":"Прикрытие",
+		"milestones":[{"id":"rally","reached":false,"missing_level":0,"missing_uses":1}]}
+	view.timing = {"active_units":"240","steps":"60","cycles":"2",
+		"activity":{"active_units":"240","paused_units":"0","other_units":"0"}}
+	page.present(view)
+	if (not stats.text.contains("Серия · в бою 1,0 с")
+			or not page._overview._series.text.contains("№2 · Прикрытие +1 · опыт +30")
+			or not page.income._goal.text.contains("Сейчас осталось · зачётов «Прикрытие» 1")
+			or page._overview._reward.text != "Зачислено отрядом за серию · золото +6 · металл +1"):
+		_fail("Поражение входит во время серии, доход и металл за разбор учитываются один раз")
+		return false
+	view.timing.cycles = "3"
+	page.present(view)
+	if stats.text.contains("в бою") or stats.text.contains("В бою"):
+		_fail("Время другой серии не должно попадать в итог")
+		return false
+	return true
+
+
+func _missing_time(page: Receipt, view: Dictionary) -> bool:
+	var stats: Label = page.get_node("%Stats")
+	for timing in [null, {}, {"steps":"1070","cycles":"1","active_units":"2142"},
+			{"steps":"1071","cycles":"1","active_units":"0"},
+			{"steps":"1071","cycles":"1","active_units":"4285"},
+			{"steps":"1071","cycles":"1","active_units":2142}]:
+		view.timing = timing
+		if timing == null:
+			view.erase("timing")
+		page.present(view)
+		if (stats.text != "Зал 3 из 3    ·    Повышенная сложность" or stats.tooltip_text.contains(view.seconds)
+				or stats.accessibility_description.contains("бою")):
+			_fail("При отсутствии наблюдения нельзя подставлять длительность при ×1")
+			return false
+	return true
 
 
 func _treasury(page: Receipt, view: Dictionary) -> bool:
