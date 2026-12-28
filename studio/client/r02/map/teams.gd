@@ -247,7 +247,8 @@ func receive(op: String, data: Dictionary) -> void:
 	if _token.is_empty() and reason.is_empty():
 		reason = "Нет ключа общей отправки."
 	if reason.is_empty() and not _token.is_empty():
-		reason = _last_split(data.get("last_split"))
+		var student := _split_student()
+		reason = _last_split(data.get("last_split"), student)
 	_controls(reason)
 
 
@@ -302,9 +303,37 @@ func _show_forecast(team: Dictionary, rooms: Array) -> void:
 	_details[_index].scroll_to_line(0)
 
 
+# В режиме 2+1 Б — выбранный одиночка. При входе из личной цели
+# следим за её владельцем, даже если его оставили в паре.
+func _split_student() -> String:
+	if _original.size() != 5 or _teams.size() != 2:
+		return ""
+	var solo := ""
+	var count := 0
+	for i in 5:
+		var a: String = _teams[0].slots[i]
+		var b: String = _teams[1].slots[i]
+		var id: String = _original[i]
+		if id.is_empty():
+			if not a.is_empty() or not b.is_empty():
+				return ""
+			continue
+		if _original.count(id) != 1 or not _people.has(id):
+			return ""
+		count += 1
+		if b == id and a.is_empty() and solo.is_empty():
+			solo = id
+		elif a != id or not b.is_empty():
+			return ""
+	if count != 3 or solo.is_empty():
+		return ""
+	var hero: Variant = personal.get("hero_id", solo)
+	return hero if hero is String and not hero.is_empty() and hero in _original else ""
+
+
 # Строка живёт только в ответе на текущий выбор. Общее время окна
 # включает паузы и не заменяет время каждого отряда в бою.
-func _last_split(rows: Variant) -> String:
+func _last_split(rows: Variant, student := "") -> String:
 	if not rows is Array or rows.size() != 2:
 		return ""
 	var parts := PackedStringArray(["Прошлый выход"])
@@ -318,8 +347,7 @@ func _last_split(rows: Variant) -> String:
 				or row.room != int(row.room) or int(row.room) not in [1, 2, 3]):
 			return ""
 		for field in ["active_units", "xp"]:
-			var n: Variant = row.get(field)
-			if not n is String or not n.is_valid_int() or int(n) < 0 or str(int(n)) != n:
+			if not Income._counter(row.get(field)):
 				return ""
 		if row.active_units == "0" or (row.won and row.room != 3) or (not row.won and row.xp != "0"):
 			return ""
@@ -330,8 +358,12 @@ func _last_split(rows: Variant) -> String:
 			result = "выбыл в зале %d" % int(row.room)
 			if ids.size() == 1:
 				result = "№%s один %s" % [ids[0], result]
-			result += ", опыт +" + str(row.xp)
-		parts.append("%s %s · в бою %s" % [side, result, Income._clock(int(row.active_units))])
+			if ids.size() == 1 or student not in ids:
+				result += ", опыт +" + str(row.xp)
+		var line := "%s %s · в бою %s" % [side, result, Income._clock(int(row.active_units))]
+		if student in ids and (row.won or ids.size() > 1):
+			line += " · №%s опыт +%s" % [student, row.xp]
+		parts.append(line)
 	return " · ".join(parts)
 
 
