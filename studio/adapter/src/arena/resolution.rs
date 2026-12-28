@@ -154,9 +154,10 @@ impl Combat {
                 if let Some(out) = events {
                     hit_event(hit, event, out);
                 }
-                if let Some(cover) = source {
+                if let Some(cover) = source.credit() {
                     self.state.credit_cover(cover);
                 }
+                source.record(&mut self.state, index, action, blocked, hit.hp_loss);
                 continue;
             }
             let index = self

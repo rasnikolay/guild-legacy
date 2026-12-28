@@ -74,7 +74,7 @@ fn передача_заряда_должна_сохранить_суммарн�
     assert_eq!(event["cover_charges"], json!([1, 1]));
     for i in [2, 0] {
         let (_, source) = s.heroes[i].receive(3, &mut false, false, false, None, &mut Value::Null);
-        if let Some(source) = source {
+        if let Some(source) = source.credit() {
             s.credit_cover(source);
         }
         assert_eq!(s.heroes[i].blocked, 2);

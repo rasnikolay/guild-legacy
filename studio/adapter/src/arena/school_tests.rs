@@ -41,7 +41,7 @@ fn counter(snapshot: &mut Snapshot, index: usize, damage: u32) -> Value {
     let mut event = json!({});
     let (_, source) =
         snapshot.heroes[index].receive(damage, &mut false, false, false, None, &mut event);
-    if let Some(source) = source {
+    if let Some(source) = source.credit() {
         snapshot.credit_cover(source);
     }
     event

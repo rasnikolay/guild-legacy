@@ -145,7 +145,7 @@ impl Member {
         flank: bool,
         ally: Option<&mut Member>,
         event: &mut Value,
-    ) -> (guild_systems::stats::Contact, Option<schools::Cover>) {
+    ) -> (guild_systems::stats::Contact, schools::Protection) {
         let brace = self.brace.absorb(
             if self.hero.hp == 0 { 0 } else { damage },
             &mut self.useful,
@@ -154,7 +154,11 @@ impl Member {
         self.brace_blocked += brace;
         let automatic = u32::from(*guard && damage - brace > 1);
         *guard &= automatic == 0;
-        let (extra, source) = self.school_block(damage - brace - automatic, simultaneous, event);
+        let (extra, cover) = self.school_block(damage - brace - automatic, simultaneous, event);
+        let mut protection = schools::Protection {
+            cover,
+            shared: None,
+        };
         let mut blocked = brace + automatic + extra;
         if flank && self.hero.hp > 0 {
             blocked += self.pair.absorb(damage - blocked, event);
@@ -162,6 +166,9 @@ impl Member {
                 && let Some(owner) = ally
             {
                 let saved = owner.share_brace(damage - blocked, event);
+                if saved > 0 {
+                    protection.shared = Some((owner.actor, owner.brace.action_id, saved));
+                }
                 blocked += saved;
                 self.brace_blocked += saved;
             }
@@ -172,7 +179,7 @@ impl Member {
         }
         let hit = self.hero.hit(damage - blocked);
         self.damage_taken += hit.hp_loss;
-        (hit, source)
+        (hit, protection)
     }
 
     pub fn credit(&mut self, action: &Action, useful: bool) {

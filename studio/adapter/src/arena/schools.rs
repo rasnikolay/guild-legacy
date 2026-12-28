@@ -58,18 +58,69 @@ impl Cover {
     }
 }
 
+/// Источники поглощения одного контакта, в том числе в фоновом расчёте.
+#[derive(Default)]
+pub(super) struct Protection {
+    pub cover: Option<(Cover, u32)>,
+    pub shared: Option<(u32, u64, u32)>,
+}
+
+impl Protection {
+    pub fn credit(&self) -> Option<Cover> {
+        self.cover.map(|(source, _)| source).filter(|c| !c.credited)
+    }
+
+    pub fn record(
+        self,
+        state: &mut Snapshot,
+        victim: usize,
+        action: &Action,
+        blocked: u32,
+        hp_loss: u32,
+    ) {
+        if self.cover.is_none() && self.shared.is_none() {
+            return;
+        }
+        let cover = self
+            .cover
+            .map(|(c, n)| (c.actor, c.action, Secondary::Cover, n));
+        let brace = self
+            .shared
+            .map(|(actor, id, n)| (actor, id, Secondary::BraceHit, n));
+        let victim_id = Recipient(state.heroes[victim].id());
+        for (actor, by_action_id, by_attack, absorbed) in [cover, brace].into_iter().flatten() {
+            let Some(i) = state.hero_index(actor) else {
+                continue;
+            };
+            let best = &mut state.heroes[i].facts.best_guard;
+            if i != victim && best.is_none_or(|old| absorbed > old.absorbed) {
+                *best = Some(BestGuard {
+                    tick: action.contact,
+                    action_id: action.id,
+                    by_action_id,
+                    by_attack,
+                    victim_id,
+                    absorbed,
+                    blocked,
+                    hp_loss,
+                });
+            }
+        }
+    }
+}
+
 impl Member {
     pub(super) fn school_block(
         &mut self,
         incoming: u32,
         simultaneous: bool,
         event: &mut Value,
-    ) -> (u32, Option<Cover>) {
+    ) -> (u32, Option<(Cover, u32)>) {
         if self.hero.hp == 0 {
             return (0, None);
         }
         let cover = self.cover.absorb(incoming, event);
-        let source = (cover > 0 && !self.cover.credited).then_some(self.cover);
+        let source = (cover > 0).then_some((self.cover, cover));
         let formation = simultaneous
             && incoming > cover
             && self

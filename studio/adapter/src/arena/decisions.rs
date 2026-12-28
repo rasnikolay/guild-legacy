@@ -54,6 +54,33 @@ pub struct ShieldBreak {
     pub hp: u32,
 }
 
+/// Один контакт с союзником. absorbed уже входит в blocked у получателя.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BestGuard {
+    pub tick: u64,
+    pub action_id: u64,
+    pub by_action_id: u64,
+    pub by_attack: Secondary,
+    pub victim_id: Recipient,
+    pub absorbed: u32,
+    pub blocked: u32,
+    pub hp_loss: u32,
+}
+
+impl BestGuard {
+    fn valid(self) -> bool {
+        self.tick >= WINDUP_TICKS * 2 + RECOVERY_TICKS
+            && self.action_id > 0
+            && self.by_action_id > 0
+            && self.action_id != self.by_action_id
+            && matches!(self.by_attack, Secondary::BraceHit | Secondary::Cover)
+            && (1..=2).contains(&self.absorbed)
+            && self.absorbed <= self.blocked
+            && self.blocked.checked_add(self.hp_loss).is_some()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DecisionFacts {
@@ -72,6 +99,8 @@ pub struct DecisionFacts {
     pub shield_break: Option<ShieldBreak>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub best_heal: Option<BestHeal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_guard: Option<BestGuard>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heavy_stagger: Option<HeavyStagger>,
     pub simultaneous_loss: u32,
@@ -96,6 +125,11 @@ impl DecisionFacts {
                 .is_none_or(|r| options::valid_reserve(self.secondary, r))
             && self.rear_reply.is_none_or(|reply| reply.valid(self))
             && self.best_heal.is_none_or(|heal| heal.valid())
+            && self.best_guard.is_none_or(|guard| {
+                guard.valid()
+                    && (self.secondary == Some(guard.by_attack)
+                        || self.reserve == Some(guard.by_attack))
+            })
             && self.heavy_stagger.is_none_or(HeavyStagger::valid)
             && u64::from(self.simultaneous_loss) <= loss
             && (self.simultaneous_loss == 0 || contacts >= 2)

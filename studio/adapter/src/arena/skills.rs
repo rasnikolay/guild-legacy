@@ -121,7 +121,7 @@ impl Build {
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Brace {
-    action_id: u64,
+    pub(super) action_id: u64,
     pub remaining: u8,
     credited: bool,
 }

@@ -446,3 +446,123 @@ fn вклад_защитника_должен_различать_автора_с
         None
     );
 }
+
+fn contribution_window(
+    plan: &Plan,
+    speed: Speed,
+    frames: u64,
+    restore: bool,
+) -> (Arena, Vec<Value>) {
+    let mut a = plan.start().unwrap();
+    a.run(73, None);
+    if restore {
+        let checkpoint = serde_json::from_value(json!(a.checkpoint())).unwrap();
+        a = plan.restore(&checkpoint).unwrap();
+    }
+    let run = Run::live(
+        1,
+        1,
+        &mut a,
+        frames,
+        Playback {
+            speed,
+            paused: false,
+        },
+    )
+    .unwrap();
+    let row = batch::advance(vec![run], Some(1)).unwrap().remove(0);
+    assert_eq!(a.tick(), 133);
+    (a, row.events)
+}
+
+#[test]
+fn вклад_защитника_должен_совпасть_по_порядку_контактов_после_переноса() {
+    let mut first = starter(1);
+    first.1.secondary = Some(Secondary::Sweep);
+    let mut second = starter(2);
+    second.1.secondary = Some(Secondary::Cover);
+    let p = plan_for(approach_tests::data(9), 1, vec![first, second]);
+    let (a, events) = contribution_window(&p, Speed::Normal, 60, false);
+    let (restored, replay) = contribution_window(&p, Speed::Quad, 15, true);
+    assert_eq!(events, replay);
+    let hits = events
+        .iter()
+        .filter(|e| e["kind"] == "contact" && e["attack"] == "sweep")
+        .collect::<Vec<_>>();
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0]["action_id"], hits[1]["action_id"]);
+    assert_ne!(hits[0]["victim_id"], hits[1]["victim_id"]);
+    let guards = events
+        .iter()
+        .filter(|e| e.get("cover_action_id").is_some())
+        .collect::<Vec<_>>();
+    assert_eq!(guards.len(), 2);
+    let fact = a.visible.heroes[1].facts.best_guard.unwrap();
+    assert_eq!(fact.victim_id, Recipient(FOUNDER));
+    assert_eq!(fact.by_attack, Secondary::Cover);
+    assert_eq!(guards[0]["action_id"], fact.action_id);
+    assert_eq!(guards[0]["cover_action_id"], fact.by_action_id);
+    assert_eq!(guards[1]["cover_action_id"], fact.by_action_id);
+    assert_eq!(guards[0]["tick"], fact.tick);
+    assert_eq!(guards[0]["blocked"], fact.blocked);
+    assert_eq!(guards[0]["damage"], fact.hp_loss);
+    assert_eq!(fact.absorbed, 2);
+    for state in [a, restored] {
+        let h = &state.visible.heroes;
+        assert_eq!((h[0].useful.sweep, h[1].school_uses[0]), (1, 1));
+        assert_eq!(h[1].facts.best_guard, Some(fact));
+        assert!(h[0].facts.best_guard.is_none());
+    }
+}
+
+#[test]
+fn вклад_защитника_должен_отделить_переданный_заряд_от_потери_союзника() {
+    use guild_systems::formation::{Formation, Roster};
+    let mut front = starter(1);
+    front.1.secondary = Some(Secondary::BraceHit);
+    front.1.branch = Some(Branch::Defense);
+    let back = starter(2);
+    let ids = [front.1.hero_id, back.1.hero_id];
+    let formation = Formation::restore(
+        [Some(ids[0]), None, Some(ids[1]), None, None],
+        Roster {
+            available: &ids,
+            limit: 3,
+        },
+    )
+    .unwrap();
+    let p = Plan::with_scenario(
+        approach_tests::data(8),
+        1,
+        57,
+        &formation,
+        vec![front, back],
+    )
+    .unwrap()
+    .with_reactions(vec![(FOUNDER, Reaction::Defense)])
+    .unwrap();
+    let (observed, events) = contribution_window(&p, Speed::Quad, 15, true);
+    let mut quiet = p.start().unwrap();
+    quiet.run(133, None);
+    let fact = observed.visible.heroes[0].facts.best_guard.unwrap();
+    assert_eq!(fact.victim_id, Recipient(ids[1]));
+    assert_eq!(fact.by_attack, Secondary::BraceHit);
+    assert_eq!((fact.absorbed, fact.blocked, fact.hp_loss), (2, 2, 4));
+    assert!(events.iter().any(|e| e["kind"] == "contact"
+        && e["action_id"] == fact.action_id
+        && e["brace_action_id"] == fact.by_action_id
+        && e["brace_actor_id"] == HERO
+        && e["victim_id"] == observed.visible.heroes[1].actor));
+    assert_eq!(quiet.visible.heroes[0].facts.best_guard, Some(fact));
+    assert_eq!(quiet.visible.heroes[1].damage_taken, 10);
+    assert_eq!(quiet.visible.heroes[1].blocked, 2);
+    assert_eq!(quiet.visible.heroes[0].useful.brace_hit, 1);
+    quiet.run(600, None);
+    let rows = quiet.decision_facts();
+    assert_eq!(rows[0].best_guard, Some(fact));
+    let mut stored: DecisionFacts = serde_json::from_value(json!(rows[0])).unwrap();
+    let threats = quiet.threat_reports();
+    assert!(stored.consistent_with(&threats[0]));
+    stored.best_guard.as_mut().unwrap().absorbed = 3;
+    assert!(!stored.consistent_with(&threats[0]));
+}
