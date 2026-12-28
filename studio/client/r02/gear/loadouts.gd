@@ -287,7 +287,7 @@ func present(view: Dictionary) -> void:
 	if not _offer.is_empty():
 		var impact: Dictionary = _offer.get("impact", {})
 		var preset := "first" if _index == 0 else "second"
-		var wrong_target := not hero_id.is_empty() and (impact.get("hero_id") != hero_id or impact.get("preset") != preset)
+		var wrong_target: bool = not hero_id.is_empty() and (impact.get("hero_id") != hero_id or impact.get("preset") != preset)
 		if hero_id != _expected_hero or wrong_target or _offer.save != _saving or _offer.get("replacement", false):
 			show_error("Герой или набор изменился.")
 			return
