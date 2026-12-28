@@ -73,6 +73,9 @@ fn start(s: &State, d: Departure, t: Option<Target>, personal: Option<Goal>) -> 
     next
 }
 fn sample(hit: bool, credit: bool) -> State {
+    with_mastery(hit, credit, 11)
+}
+fn with_mastery(hit: bool, credit: bool, uses: u64) -> State {
     let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
     s = apply(&s, Command::Company(Change::Join(HeroId::new(2).unwrap())));
     for route in [0].into_iter().chain(std::iter::repeat_n(4, 10)) {
@@ -91,7 +94,7 @@ fn sample(hit: bool, credit: bool) -> State {
         .unwrap();
     s.skills.training = true;
     s.loadouts[0].set_selection(Selection::from_ids([2, 0, 0]).unwrap());
-    s.skills.heroes.entry(FOUNDER).or_default().mastery[3] = 11;
+    s.skills.heroes.entry(FOUNDER).or_default().mastery[3] = uses;
     s.treasury = Treasury::from_validated(Amount { gold: 53, metal: 6 }, s.treasury.wins());
     s.trails.company.focus = Some(Research::GuildDrill);
     let mut d = Departure {
@@ -215,4 +218,106 @@ fn подмена_источника_героя_или_вещи_должна_о�
     assert_eq!(continuation(&s, n)["loot"]["available"], false);
     assert!(resume(&s, n, n, &cmd, Some(GOAL)).is_err());
     assert!(resume(&s, n, n, &cmd, None).is_err());
+}
+
+#[test]
+fn личная_остановка_должна_сохранить_первую_находку_через_смену_попытки() {
+    let s = sample(false, false);
+    let n = s.sequence();
+    let plan = Plan::new(&s, &s.skills, FOUNDER, Research::GuildDrill.action()).unwrap();
+    let s = apply(&s, Command::Skill(Box::new(plan)));
+    let mut d = Source::read(&s, n).unwrap().loot(&s).unwrap();
+    let t = resume(&s, n, n, &command(d), Some(GOAL)).unwrap();
+    let mut next = start(&s, d, t, Some(GOAL));
+    let assignment = next.sequence();
+    let mut first = None;
+    for _ in 0..8 {
+        let attempt = next.sequence();
+        let ctx = next.context(attempt).unwrap();
+        let credit = first.is_some() && Some(d.draw(next.campaign, attempt).unwrap()) == d.goal;
+        next = finish(next, credit);
+        if first.is_none()
+            && let Some(item) = next.last.unwrap().reward
+            && Some(item.spec) == d.goal
+        {
+            first = Some(item.id);
+        }
+        let order = &next.trails.company.series.orders[&attempt];
+        if credit {
+            assert_eq!(order.halt, Some(Halt::Personal));
+            assert_eq!(order.id, assignment);
+            assert_eq!(order.income.snapshot().targets, 2);
+            assert!(next.inventory.item(first.unwrap()).unwrap().pinned());
+            let v = continuation(&next, attempt);
+            assert_eq!(v["loot"]["found_id"], number(first));
+            assert_eq!(v["personal"]["missing_uses"], 0);
+            assert!(continuation(&next, assignment).is_null());
+            return;
+        }
+        assert_eq!(order.halt, None);
+        d.completed += 1;
+        next.repeat_cycle(attempt, Mission::new(d).unwrap(), ctx.playback, ctx.rules)
+            .unwrap();
+    }
+    panic!("В контрольной партии не было целевой выдачи");
+}
+
+#[test]
+fn обычная_цель_не_должна_переехать_в_личное_назначение() {
+    let mut s = sample(false, false);
+    let n = s.sequence();
+    s.trails.company.targets.remove(&n);
+    s.validate().unwrap();
+    let mut d = Source::read(&s, n).unwrap().loot(&s).unwrap();
+    assert_eq!(continuation(&s, n)["personal"]["keep_target"], false);
+    assert!(resume(&s, n, n, &command(d), None).unwrap().is_none());
+    assert!(resume(&s, n, n, &command(d), Some(GOAL)).is_err());
+    d.goal = None;
+    assert!(resume(&s, n, n, &command(d), Some(GOAL)).unwrap().is_none());
+    assert!(resume(&s, n, n, &command(d), None).is_err());
+}
+
+#[test]
+fn расход_и_занятость_должны_менять_доступность_без_нового_зачёта() {
+    let s = sample(false, false);
+    let n = s.sequence();
+    let id = s.trails.company.targets[&n].previous.unwrap();
+    let ticket = guild_systems::forge::preview(
+        &s.inventory,
+        &s.treasury,
+        s.revision,
+        id,
+        guild_systems::forge::Action::Sharpen,
+    )
+    .unwrap();
+    let s = apply(&s, Command::Forge(Box::new(ticket)));
+    let view = continuation(&s, n);
+    assert_eq!(view["focus"]["missing"], json!({"gold":3,"metal":2}));
+    assert_eq!(view["focus"]["reached"], false);
+    assert_eq!(view["stop_reason"], Halt::Funded.message());
+    let d = Source::read(&s, n).unwrap().loot(&s).unwrap();
+    let busy = apply(&s, command(d));
+    let fresh = continuation(&busy, n);
+    assert_eq!(fresh["personal"]["available"], false);
+    assert_eq!(fresh["personal"]["missing_uses"], 1);
+    assert_eq!(fresh["loot"]["available"], false);
+    assert!(resume(&busy, n, n, &command(d), Some(GOAL)).is_err());
+    assert!(continuation(&busy, busy.sequence()).is_null());
+}
+
+#[test]
+fn остаток_после_зачёта_должен_совпасть_с_личной_строкой_без_повторного_вычитания() {
+    let paid = with_mastery(false, true, 10);
+    let attempt = paid.sequence();
+    let row = continuation(&paid, attempt);
+    let path = crate::company::milestones::view(&paid, FOUNDER).unwrap();
+    let personal = path["alternatives"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == GOAL.milestone.id())
+        .unwrap();
+    assert_eq!(personal["hero_id"], row["personal"]["hero_id"]);
+    assert_eq!(personal["milestones"][0]["missing_uses"], 1);
+    assert_eq!(row["personal"]["missing_uses"], 1);
 }
