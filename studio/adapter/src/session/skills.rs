@@ -200,7 +200,7 @@ fn details(
         Action::Branch(Branch::Warden) => (format!("Школа Стража. {}",branch("Прикрытие",cover)), "Прикрытие защитит ещё одного живого участника строя. Заменяет прежнюю ветвь.".into()),
         Action::Branch(Branch::Breaker) => (format!("Школа Пробойника. {}",branch("Пробой",sunder)), "Пробой снимет до 10 щита вместо 6. Остаток усиления не переходит в урон по здоровью. Заменяет прежнюю ветвь.".into()),
         Action::Secondary(Secondary::Sweep) => (training.into(),format!("Против пары без щитов — {group} и {second} урона. Займёт вторую активную ячейку.")),
-        Action::Secondary(Secondary::BraceHit) => (training.into(),format!("Против одной цели со щитом — {} урона. Ослабляет {block} на 2, до нуля. Займёт вторую активную ячейку.",after.single_damage(stats.basic(1,true)))),
+        Action::Secondary(Secondary::BraceHit) => (training.into(),format!("Против пары без щитов — {group} урона одной цели. Ослабляет {block} на 2, до нуля. Займёт вторую активную ячейку.")),
         Action::Passive(Passive::Momentum) => (training.into(),format!("Против группы +1 к обычному урону до деления, без щитов получится {group}. Заменяет прежнее пассивное умение.")),
         Action::Passive(Passive::Vigor) => (training.into(),"Начальное здоровье +5. Заменяет прежнее пассивное умение.".into()),
         Action::Branch(Branch::Assault) => (branch("Размах",mastery[2]),format!("Размах нанесёт второй цели без щита {group} вместо {}. Заменяет прежнюю ветвь.",group/2)),
@@ -387,6 +387,33 @@ mod tests {
     use super::*;
     use guild_systems::{campaign::FOUNDER, loadouts::Preset};
     use std::num::NonZeroU128;
+
+    #[test]
+    fn приёмы_должны_сравниваться_на_одной_паре_без_щитов() {
+        let mut s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s.skills.training = true;
+        let item = s
+            .inventory
+            .issue(guild_systems::drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap();
+        s.inventory.equip(FOUNDER, item.id).unwrap();
+        s.loadouts[0].set_selection(Selection {
+            passive: Some(Passive::Momentum),
+            ..Default::default()
+        });
+        for (skill, damage) in [
+            (Secondary::Sweep, "12 и 6 урона."),
+            (Secondary::BraceHit, "12 урона одной цели."),
+        ] {
+            let action = Action::Secondary(skill);
+            let plan = Plan::new(&s, &s.skills, FOUNDER, action).unwrap();
+            let (_, effect) = details(&s, FOUNDER, action, plan.after()).unwrap();
+            assert!(
+                effect.starts_with(&format!("Против пары без щитов — {damage}")),
+                "{effect}"
+            );
+        }
+    }
 
     #[test]
     fn снимок_должен_сохранить_обе_школы_и_отдельный_текущий_выбор() {
