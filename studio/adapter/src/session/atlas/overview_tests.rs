@@ -183,3 +183,107 @@ fn прогноз_карты_должен_совпасть_с_контактом
         }
     }
 }
+
+fn repeat_team() -> State {
+    use guild_systems::{drops, ids::HeroId, roster::company::Change, skills::Selection};
+    let mut s = state(&[]);
+    for n in 2..=3 {
+        s = s
+            .apply(
+                s.revision,
+                Command::Company(Change::Join(HeroId::new(n).unwrap())),
+            )
+            .unwrap()
+            .unwrap();
+    }
+    for n in 1..=3 {
+        let item = s
+            .inventory
+            .issue(drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap();
+        s.inventory.equip(HeroId::new(n).unwrap(), item.id).unwrap();
+    }
+    for route in [0, 1, 2, 7] {
+        s.trails.history.wins.insert(latest(route, 0).unwrap(), 1);
+    }
+    s.skills.training = true;
+    s.skills.guild_drill = true;
+    s.skills.schools.nodes[0] = true;
+    s.loadouts[0].set_selection(Selection::from_ids([3, 0, 0]).unwrap());
+    s.skills.heroes.entry(FOUNDER).or_default().last = Some((9, 3));
+    s.skills.schools.uses_by_hero.insert(FOUNDER, [23, 0]);
+    s.progress.gain_experience(375).unwrap();
+    s.skills.validate(&s.loadouts, s.progress.level()).unwrap();
+    s
+}
+
+#[test]
+fn смена_пути_должна_сверить_те_же_места_для_личной_цели() {
+    let s = repeat_team();
+    let slots = ["2", "1", "3", "", ""].map(String::from);
+    for id in [7, 2] {
+        let path = offer(&s, "map", get(id, 0).unwrap()).unwrap();
+        assert!(path.unlocked && path.wins > 0 && path.repeat_reason.is_empty());
+        let exact = opening(&s, "map", &path.key, slots.clone()).unwrap();
+        assert_eq!(exact["slots"], json!(slots));
+        assert_eq!(exact["hero_ids"], json!(["2", "1", "3"]));
+        let rooms = exact["opening"].as_array().unwrap();
+        assert_eq!(
+            rooms
+                .iter()
+                .map(|r| r["room"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+        let alerts = &exact["personal_warnings"];
+        let compared = compare(&s, "map", &path.key, slots.clone(), "1", 1).unwrap();
+        assert_eq!(compared["personal_warnings"], *alerts);
+        if id == 7 {
+            assert!(rooms.iter().all(|r| r["targets"] == 1));
+            assert_eq!(alerts.as_array().unwrap().len(), 1);
+            assert_eq!(alerts[0]["hero_id"], "1");
+            assert_eq!(alerts[0]["id"], "rally");
+            assert_eq!(alerts[0]["skill"], "cover");
+            assert_eq!(alerts[0]["missing_uses"], 1);
+        } else {
+            assert_eq!(
+                rooms
+                    .iter()
+                    .map(|r| r["targets"].as_u64().unwrap())
+                    .collect::<Vec<_>>(),
+                [1, 4, 1]
+            );
+            assert_eq!(*alerts, json!([]));
+        }
+    }
+}
+
+#[test]
+fn смена_пути_не_должна_подменять_зачёт_опытом() {
+    use guild_systems::skills::milestones::{Milestone, Progress};
+    for (id, count, total) in [(7, 5, 600), (2, 4, 615)] {
+        let mut s = repeat_team();
+        let reward = offer(&s, "map", get(id, 0).unwrap()).unwrap().reward;
+        assert_eq!(count * reward.gold, 40);
+        s.progress
+            .gain_experience(count * reward.experience)
+            .unwrap();
+        assert_eq!(s.progress.total_experience(), total);
+        let progress = Progress::for_goal(&s, FOUNDER, Milestone::Rally).unwrap();
+        assert_eq!((progress.level, progress.uses), (7, 23));
+        assert!(!progress.reached(Milestone::Rally));
+    }
+}
+
+#[test]
+fn смена_пути_должна_совпасть_с_готовой_строкой_того_же_строя() {
+    let s = repeat_team();
+    let path = offer(&s, "map", get(2, 0).unwrap()).unwrap();
+    let rows = openings(&s, &path).unwrap();
+    let slots = ["1", "2", "3", "", ""];
+    let ready = rows.iter().find(|r| r["slots"] == json!(slots)).unwrap();
+    let exact = opening(&s, "map", &path.key, slots.map(String::from)).unwrap();
+    for field in ["opening", "personal_warnings", "hero_ids"] {
+        assert_eq!(ready[field], exact[field]);
+    }
+}
