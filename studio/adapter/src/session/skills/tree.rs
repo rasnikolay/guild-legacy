@@ -162,7 +162,11 @@ impl Sources {
         (id, title, action): (&str, &str, Action),
     ) -> Result<Value, String> {
         let p = Plan::new(s, &s.skills, hero, action)?;
-        let (condition, effect) = details(s, hero, action, p.after())?;
+        let super::Details {
+            condition,
+            effect,
+            sweep_pair,
+        } = details(s, hero, action, p.after())?;
         let missing = p.missing();
         let cost = p.cost();
         let reason = if p.ready() && p.busy_reason().is_none() && missing != Amount::default() {
@@ -200,6 +204,9 @@ impl Sources {
             "gold":cost.gold,"metal":cost.metal,"missing_gold":missing.gold,"missing_metal":missing.metal,
             "source":source["text"],"source_route":source.get("route_id"),"source_difficulty":source.get("difficulty"),
             "resource_source":source});
+        if let Some(pair) = sweep_pair {
+            row["sweep_pair"] = pair;
+        }
         if available && !p.selected() && matches!(action, Action::Secondary(_)) {
             row["role_after"] = crate::company::identity::combat_role(p.after().secondary);
         }

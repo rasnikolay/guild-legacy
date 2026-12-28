@@ -139,18 +139,31 @@ fn unavailable(action: Action) -> Option<&'static str> {
     }
 }
 
+struct Details {
+    condition: String,
+    effect: String,
+    sweep_pair: Option<Value>,
+}
+
 fn details(
     state: &State,
     hero: HeroId,
     action: Action,
     after: Selection,
-) -> Result<(String, String), String> {
+) -> Result<Details, String> {
     let progress = state.roster()?.hero(hero).map_err(|_| STALE)?.progress;
     let stats = stats(state.inventory.equipped(hero).ok_or(STALE)?, &progress);
     let mastery = state.skills.record(hero).mastery;
     let [cover, sunder] = state.skills.schools.uses(hero);
     let watch = "Нужна школа Стража. Смена бесплатна.";
     let breach = "Нужна школа Пробойника. Смена бесплатна.";
+    let sets = state
+        .loadouts
+        .iter()
+        .find(|set| set.owner() == hero)
+        .ok_or(STALE)?;
+    let current = sets.selection();
+    let mut sweep_pair = None;
     let (group, second) = after.sweep_damage(&stats);
     let block = if after.branch == Some(Branch::Defense) {
         "два следующих удара"
@@ -181,7 +194,7 @@ fn details(
         Action::PairStudy=>("После победы у воды или у мастерских.".into(),"В каждом наборе можно выбрать защиту или темп. Две первые заточки отдельно стоят 6 золота и 4 металла.".into()),
         Action::Study(node)=>crate::company::specialties::study(node),
         Action::Training => ("Первая полная победа. Один раз для гильдии.".into(),"Откроет два приёма на выбор и два пассивных умения. Первая заточка стоит 3 золота и 2 металла.".into()),
-        Action::GuildDrill => ("Сначала тренировка. Один раз для гильдии.".into(),"Откроет выбор ветви при достаточном уровне и владении.".into()),
+        Action::GuildDrill => ("Сначала тренировка. Один раз для гильдии.".into(),"Откроет ветви для всей гильдии. Урон не изменится. Герой выбирает ветвь отдельно и бесплатно при достаточном уровне и владении.".into()),
         Action::Watch => ("После тренировки. Один раз для гильдии.".into(),
             "Откроет «Прикрытие» и «Защиту строя». Для ветви Стража потребуются учения и личное владение.".into()),
         Action::Breach => ("После тренировки. Один раз для гильдии.".into(),
@@ -203,14 +216,20 @@ fn details(
         Action::Secondary(Secondary::BraceHit) => (training.into(),format!("Против пары без щитов — {group} урона одной цели. Ослабляет {block} на 2, до нуля. Займёт вторую активную ячейку.")),
         Action::Passive(Passive::Momentum) => (training.into(),format!("Против группы +1 к обычному урону до деления, без щитов получится {group}. Заменяет прежнее пассивное умение.")),
         Action::Passive(Passive::Vigor) => (training.into(),"Начальное здоровье +5. Заменяет прежнее пассивное умение.".into()),
-        Action::Branch(Branch::Assault) => (branch("Размах",mastery[2]),format!("Размах нанесёт второй цели без щита {group} вместо {}. Заменяет прежнюю ветвь.",group/2)),
+        Action::Branch(Branch::Assault) => {
+            let effect = if current.secondary != Some(Secondary::Sweep) {
+                "Усиливает второе попадание Размаха. Ветвь сменится бесплатно. Основной приём останется прежним. Против одного врага Размах не срабатывает.".to_owned()
+            } else if current.branch == Some(Branch::Assault) {
+                format!("Размах уже усилен. По паре без щитов — {group} + {second}. Против одного врага не срабатывает.")
+            } else {
+                let (first, other) = current.sweep_damage(&stats);
+                sweep_pair = Some(json!({"before":[first,other],"after":[group,second]}));
+                format!("Размах по двум врагам без щитов · {first} + {other} → {group} + {second}, если хватает здоровья. Против одного не срабатывает. Смена ветви бесплатна.")
+            };
+            (branch("Размах",mastery[2]),effect)
+        },
         Action::Branch(Branch::Defense) => (branch("Защитный удар",mastery[3]),"Защитный удар прикроет от двух следующих ударов вместо одного. Заменяет прежнюю ветвь.".into()),
     };
-    let sets = state
-        .loadouts
-        .iter()
-        .find(|set| set.owner() == hero)
-        .ok_or(STALE)?;
     let changed = sets.selection().secondary != after.secondary;
     if changed && sets.reserve().is_some() {
         effect.push_str(" Текущий резерв снимется.");
@@ -218,7 +237,11 @@ fn details(
     if (changed || sets.selection().branch != after.branch) && sets.reaction().is_some() {
         effect.push_str(" Текущая реакция снимется.");
     }
-    Ok((condition, effect))
+    Ok(Details {
+        condition,
+        effect,
+        sweep_pair,
+    })
 }
 
 impl Session {
@@ -337,7 +360,7 @@ impl Session {
         if let Some(reason) = plan.reason() {
             return Err(reason.into());
         }
-        let (_, effect) = details(&self.state, self.selected_hero, action, plan.after())?;
+        let effect = details(&self.state, self.selected_hero, action, plan.after())?.effect;
         let cost = plan.cost();
         let mut reply = self.development("")?;
         let key = format!("{}:skill_confirm", self.prefix);
@@ -407,7 +430,7 @@ mod tests {
         ] {
             let action = Action::Secondary(skill);
             let plan = Plan::new(&s, &s.skills, FOUNDER, action).unwrap();
-            let (_, effect) = details(&s, FOUNDER, action, plan.after()).unwrap();
+            let effect = details(&s, FOUNDER, action, plan.after()).unwrap().effect;
             assert!(
                 effect.starts_with(&format!("Против пары без щитов — {damage}")),
                 "{effect}"
@@ -437,7 +460,7 @@ mod tests {
     fn подсказка_ветви_должна_брать_личное_владение_её_приёмом() {
         let mut s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
         s.skills.schools.uses_by_hero.insert(FOUNDER, [9, 4]);
-        let (condition, _) = details(
+        let Details { condition, .. } = details(
             &s,
             FOUNDER,
             Action::Branch(Branch::Breaker),
