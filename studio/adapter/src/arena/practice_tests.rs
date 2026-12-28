@@ -462,3 +462,49 @@ fn выбор_приёма_не_должен_приписывать_ячейку
     let facts: DecisionFacts = serde_json::from_value(old).unwrap();
     assert_eq!((facts.secondary, facts.reserve), (None, None));
 }
+
+#[test]
+fn предел_зала_должен_отличаться_от_победы_на_залпе_и_неизвестного_выбора() {
+    let team = (1..=3)
+        .map(|id| preview_tests::early(id, id == 1))
+        .collect();
+    let mut a = plan_for(practice(0), 1, team).start().unwrap();
+    a.run(25, None);
+    let facts = a.decision_facts()[0];
+    let row = a.member_reports()[0];
+    assert_eq!((row.useful.sweep, row.mastery.sweep), (0, 0));
+    let reason = |facts: DecisionFacts, remaining: Option<&[Remaining]>| {
+        facts.mastery_reason(
+            Secondary::Sweep,
+            row.useful.sweep,
+            row.mastery.sweep,
+            remaining,
+        )
+    };
+    assert_eq!(reason(facts, a.volley_remaining()), Some("volley_end"));
+    assert_eq!(reason(facts, None), None);
+    assert_eq!(reason(facts, Some(&[])), None);
+    assert_eq!(reason(DecisionFacts::default(), a.volley_remaining()), None);
+}
+
+#[test]
+fn предел_зала_не_должен_подменять_расход_резерва_или_неполный_зачёт() {
+    let mut facts = DecisionFacts {
+        secondary: Some(Secondary::BraceHit),
+        reserve: Some(Secondary::Sweep),
+        ..Default::default()
+    };
+    assert_eq!(
+        facts.mastery_reason(Secondary::Sweep, 1, 1, None),
+        Some("reserve_spent")
+    );
+    assert_eq!(facts.mastery_reason(Secondary::Sweep, 2, 2, None), None);
+    facts.secondary = Some(Secondary::Sweep);
+    facts.reserve = None;
+    assert_eq!(facts.mastery_reason(Secondary::Sweep, 3, 0, None), None);
+    assert_eq!(facts.mastery_reason(Secondary::Sweep, 2, 2, None), None);
+    assert_eq!(
+        facts.mastery_reason(Secondary::Sweep, 3, 3, None),
+        Some("room_limit")
+    );
+}

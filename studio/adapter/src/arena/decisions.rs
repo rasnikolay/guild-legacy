@@ -114,6 +114,42 @@ pub struct DecisionFacts {
 }
 
 impl DecisionFacts {
+    /// Только обычный зал, одна личная строка. Для нулевого счётчика
+    /// нужны полные фактические остатки его залпа, не прогноз следующего.
+    pub fn mastery_reason(
+        &self,
+        skill: Secondary,
+        useful: u32,
+        gained: u32,
+        remaining: Option<&[Remaining]>,
+    ) -> Option<&'static str> {
+        let reserve = self.reserve == Some(skill);
+        if gained != useful.min(MASTERY_LIMIT)
+            || (self.secondary != Some(skill) && !reserve)
+            || (reserve && (!options::valid_reserve(self.secondary, skill) || useful > 1))
+        {
+            return None;
+        }
+        if useful > 0 {
+            return if reserve {
+                Some("reserve_spent")
+            } else {
+                (gained == MASTERY_LIMIT).then_some("room_limit")
+            };
+        }
+        let rows = remaining?;
+        if !(1..=5).contains(&rows.len())
+            || rows.iter().enumerate().any(|(i, r)| {
+                !(1..=5).contains(&r.id)
+                    || rows[..i].iter().any(|other| other.id == r.id)
+                    || (r.hp == 0 && r.shield > 0)
+            })
+        {
+            return None;
+        }
+        Opening::exclusion_for(rows.iter().filter(|r| r.hp > 0).count(), skill)
+    }
+
     /// Локальные границы для дополнительной строки при чтении личного отчёта.
     pub fn consistent_with(&self, report: &ThreatReport) -> bool {
         let rows = [report.pressure, report.flank, report.heavy];

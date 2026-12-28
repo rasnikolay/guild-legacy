@@ -65,9 +65,13 @@ impl Opening {
 
     /// Причина невозможности применения в зале. None не гарантирует контакт.
     pub fn exclusion(&self, skill: Secondary) -> Option<&'static str> {
+        Self::exclusion_for(self.targets, skill)
+    }
+
+    pub(super) fn exclusion_for(targets: usize, skill: Secondary) -> Option<&'static str> {
         match skill {
-            Secondary::Sweep | Secondary::Cover => Self::sweep_reason(self.targets),
-            _ if self.targets == 0 => Some("volley_end"),
+            Secondary::Sweep | Secondary::Cover => Self::sweep_reason(targets),
+            _ if targets == 0 => Some("volley_end"),
             _ => None,
         }
     }
