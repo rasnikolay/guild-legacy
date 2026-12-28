@@ -6,6 +6,7 @@ const Income := preload("res://r02/receipt/income.gd")
 const Sweep := preload("res://r02/insignia/sweep_preview.gd")
 const Episodes := preload("res://r02/receipt/episodes.gd")
 const Decisions := preload("res://r02/receipt/decisions.gd")
+const PartyIntent := preload("res://r02/insignia/party_intent.gd")
 const Interface := preload("res://r02/insignia/interface.gd")
 var _sign := preload("res://r02/insignia/moment.gd").new()
 var _event := Label.new()
@@ -33,6 +34,7 @@ func _init() -> void:
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", 8)
 	_line(self, _personal, "title", 1)
+	_personal.draw.connect(_draw_pair)
 	var contact := HBoxContainer.new()
 	contact.add_theme_constant_override("separation", 14)
 	add_child(contact)
@@ -189,6 +191,12 @@ static func _pressure_pair(view: Dictionary, member: Dictionary) -> bool:
 			and Decisions.counter(report.get("heavy"), "contacts") == 0)
 
 
+func _draw_pair() -> void:
+	if _pair_width > 0.0 and _personal.size.x >= _pair_width + 48:
+		var left: float = (_personal.size.x - _pair_width) * 0.5
+		PartyIntent.draw_mark(_personal, Vector2(left - 15, _personal.size.y * 0.5), "pair", 1.0)
+
+
 func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	_error.hide()
 	jump.hide()
@@ -241,6 +249,7 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	_personal.add_theme_font_size_override("font_size", 17 if _pair_width > 0 or personal.length() > 52 else 21)
 	_show_line(_personal, personal)
 	_personal.accessibility_name = personal
+	_personal.queue_redraw()
 	_show_line(_event, event if not event.is_empty() else view.get("message", ""))
 	var progress := Income.series_progress(view)
 	_show_line(_series, progress)
