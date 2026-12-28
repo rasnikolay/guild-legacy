@@ -38,6 +38,8 @@ var _rain := 0.0
 var _wind := 0.0
 enum Mark { NONE, PASSAGE, PAIR, LEFT, RIGHT, ROOF }
 var _mark := Mark.NONE
+var _paired := false
+var _bench := false
 
 
 func set_briefing(briefing: Variant) -> void:
@@ -55,8 +57,14 @@ func set_briefing(briefing: Variant) -> void:
 					next = Mark.LEFT if left else Mark.RIGHT
 				"complete" when left and right:
 					next = Mark.ROOF
-	if _mark != next:
+	var lesson: Variant = briefing.get("lesson") if next == Mark.ROOF else null
+	var trained := lesson is Dictionary and lesson.get("training") == true
+	var paired := trained and lesson.get("watch") == true
+	var bench := trained and lesson.get("infirmary") == true
+	if _mark != next or _paired != paired or _bench != bench:
 		_mark = next
+		_paired = paired
+		_bench = bench
 		queue_redraw()
 
 
@@ -87,6 +95,10 @@ func _draw() -> void:
 	if _mark != Mark.NONE:
 		_threshold(shade, day)
 	_fountain(shade, day)
+	if _paired:
+		_practice_rack(shade)
+	if _bench:
+		_bandages(shade)
 	_flock(day)
 	if infirmary:
 		draw_texture_rect(AID, Rect2(603, 180, 98, 98), false, shade)
@@ -113,6 +125,50 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if _forge:
 		_wet_stone(day)
+
+
+func _practice_rack(shade: Color) -> void:
+	# Два одинаковых деревянных меча по краю круга, вне траектории героя.
+	draw_set_transform(Vector2(768,495),-0.09)
+	draw_line(Vector2(-35,3),Vector2(22,2),Color("10172999"),8,true)
+	for x in [-22,22]:
+		draw_line(Vector2(x,1),Vector2(x,-40),IRON,7,true)
+		draw_line(Vector2(x-1,0),Vector2(x-1,-40),Color("ba7843")*shade,3,true)
+		draw_line(Vector2(x-6,1),Vector2(x+6,1),IRON,5,true)
+	for y in [-31,-7]:
+		draw_line(Vector2(-27,y),Vector2(27,y),IRON,9,true)
+		draw_line(Vector2(-26,y-1),Vector2(26,y-1),Color("875433")*shade,5,true)
+	for side in [-1,1]:
+		var grip := Vector2(15*side,-45)
+		var tip := Vector2(-14*side,-4)
+		var cross := Vector2(9,6*side)
+		draw_line(grip,tip,IRON,9,true)
+		draw_line(grip,tip,Color("d99954")*shade,6,true)
+		draw_line(grip,tip,Color("ffe0a2")*shade,2,true)
+		draw_line(grip-cross,grip+cross,IRON,7,true)
+		draw_line(grip-cross,grip+cross,Color("f7c37a")*shade,3,true)
+		draw_line(grip,grip + Vector2(8*side,-12),IRON,5,true)
+		draw_circle(grip + Vector2(8*side,-12),3,Color("ffd888")*shade)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _bandages(shade: Color) -> void:
+	draw_set_transform(Vector2(994,520),0.11)
+	draw_line(Vector2(-49,3),Vector2(33,2),Color("10172999"),9,true)
+	for x in [-26,26]:
+		draw_line(Vector2(x,2),Vector2(x,-19),IRON,9,true)
+		draw_line(Vector2(x-1,1),Vector2(x-1,-16),Color("a87242")*shade,4,true)
+	draw_rect(Rect2(-36,-25,72,12),IRON)
+	draw_rect(Rect2(-35,-24,70,6),Color("cc8d53")*shade)
+	draw_line(Vector2(-36,-24),Vector2(34,-24),Color("ffdaa2")*shade,2)
+	var cloth := Color("fbefcb")*shade
+	draw_colored_polygon(PackedVector2Array([Vector2(-20,-26),Vector2(-4,-26),
+		Vector2(-6,-6),Vector2(-17,-8)]),cloth)
+	draw_line(Vector2(-18,-12),Vector2(-6,-10),Color("ac4933")*shade,3,true)
+	draw_line(Vector2(-13,-31),Vector2(14,-31),cloth,13,true)
+	draw_circle(Vector2(14,-31),7,Color("b8baa9")*shade)
+	draw_circle(Vector2(14,-31),3,IRON)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _threshold(shade: Color, day: float) -> void:
