@@ -353,7 +353,14 @@ impl Session {
                 self.insert_copy(state)
             }
             Open { key } => {
-                let (id, state) = self.checked_entry(&key)?;
+                let (id, state) = match self.checked_entry(&key) {
+                    // Esc закрыт до явного выбора. При повторной внешней
+                    // записи выдаём свежие ключи, но не открываем слот за игрока.
+                    Err(error) if self.profiles.unavailable && error == CHANGED => {
+                        return self.catalogue(CHANGED);
+                    }
+                    result => result?,
+                };
                 self.select_copy(id, state)
                     .or_else(|_| self.catalogue(NEED_CHOICE))
             }

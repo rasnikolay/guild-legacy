@@ -271,3 +271,32 @@ fn выбор_при_выходе_должен_учитывать_смену_у�
     let response = game.request(json!({"op":"home"}));
     require_selection(&mut game, &response);
 }
+
+#[test]
+fn повторная_смена_единственной_записи_должна_обновить_обязательный_выбор() {
+    let (_, state, _) = ready();
+    let tmp = tempfile::tempdir().unwrap();
+    Store::open(tmp.path()).unwrap().initialize(&state).unwrap();
+    let mut game = Session::open(tmp.path()).unwrap();
+    let _ = preview(&mut game);
+    let mut other = Session::open(tmp.path()).unwrap();
+    assert_eq!(
+        dispatch(&mut other, 4, 0, ["1", "", "", "", ""])["ok"],
+        true
+    );
+    let first = game.request(json!({"op":"cancel_copy"}));
+    assert_eq!(first["view"]["requires_selection"], true);
+    let old = &first["view"]["rows"][0]["key"];
+    complete(&mut other);
+    let refreshed = game.request(json!({"op":"open","key":old}));
+    assert_eq!(refreshed["page"], "saves");
+    assert_eq!(refreshed["view"]["requires_selection"], true);
+    assert_eq!(refreshed["view"]["message"], CHANGED);
+    let rows = refreshed["view"]["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    let key = &rows[0]["key"];
+    assert_ne!(key, old);
+    assert_eq!(game.request(json!({"op":"map"}))["ok"], false);
+    assert_eq!(game.request(json!({"op":"open","key":key}))["page"], "home");
+    assert_eq!(game.state, other.state);
+}
