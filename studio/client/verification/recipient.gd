@@ -27,6 +27,9 @@ func _check() -> void:
 		var member := report.duplicate(true)
 		member.merge({"hero_id":id, "name":"А", "xp":1})
 		members.append(member)
+	if "cover_return" in OS.get_cmdline_user_args():
+		_cover_return(page, report, members)
+		return
 	if "cover" in OS.get_cmdline_user_args():
 		_cover(page, report, members)
 		return
@@ -129,6 +132,65 @@ func _cover(page: Receipt, report: Dictionary, members: Array) -> void:
 		_fail("Общий блок не должен подменять поглощение от Прикрытия")
 		return
 	print("GL_RECEIVED_COVER_OK")
+	quit(0)
+
+
+# Фрагмент best_guard из проверки cover_contact в observation.rs.
+# Две похожие записи одного состава, без запуска боя.
+func _cover_return(page: Receipt, report: Dictionary, members: Array) -> void:
+	var record: Dictionary = JSON.parse_string("""{
+		"run_id":"8","attempt_id":"81","cycle":2,"battle":{"room":2,"ticks":100},
+		"members":[
+			{"hero_id":"2","name":"А","actor_id":0,"room":2,"useful":{"cover":1},"mastery":{"cover":1},
+			 "facts":{"secondary":"cover","best_guard":{"tick":84,"action_id":3,"by_action_id":2,
+			 "by_attack":"cover","victim_id":"1","absorbed":2,"blocked":2,"hp_loss":4}}},
+			{"hero_id":"1","name":"А","actor_id":101,"room":2,"blocked":2,"damage_taken":4}
+		]}""")
+	members.remove_at(1)
+	for i in members.size():
+		members[i].actor_id = record.members[i].actor_id
+	var first := record.duplicate(true)
+	first.battle.room = 1
+	for member in first.members:
+		member.room = 1
+	page._attempt = {"id":"8","run_id":"8","assignment_id":"8","attempt_id":"81","cycle":2,"room":3,
+		"won":true,"members":members,"battle":report,"last_room":record,"action_room":first,
+		"watched_room":record.duplicate(true)}
+	page.show()
+	page._tabs[1].pressed.emit()
+	var rows := _rows(page)
+	if (rows.size() != 2 or rows[0].hero_id != "2" or not rows[0].get_child(1).text.begins_with("Зал 2 · шаг 84")
+			or not rows[1].get_child(1).text.begins_with("Зал 1 · шаг 84")):
+		_fail("Один контакт из двух источников должен появиться один раз рядом с похожим из другого зала")
+		return
+	for index in [0,1,0]:
+		rows[0].button.pressed.emit()
+		rows = _rows(page)
+		if (page._person != index or rows.size() != 2 or not rows[0].button.has_focus()
+				or not rows[0].get_child(1).text.begins_with("Зал 2 · шаг 84")):
+			_fail("Фокус должен возвращаться к контакту второго зала между тёзками")
+			return
+	page._attempt.erase("watched_room")
+	for field in ["attempt_id","run_id","hero_id","facts"]:
+		var other := record.duplicate(true)
+		match field:
+			"hero_id":
+				other.members[0].hero_id = "3"
+			"facts":
+				other.members[0].erase("facts")
+			_:
+				other[field] = "99"
+		page._attempt.last_room = other
+		rows[0].button.pressed.emit()
+		if page._person != 0:
+			_fail("Устаревшая ссылка не должна открыть соседний зал при изменении " + field)
+			return
+	page._tabs[1].pressed.emit()
+	rows = _rows(page)
+	if rows.size() != 1 or not rows[0].get_child(1).text.begins_with("Зал 1 · шаг 84"):
+		_fail("После исчезновения записи должна остаться только подтверждённая помощь в первом зале")
+		return
+	print("GL_COVER_RETURN_OK")
 	quit(0)
 
 
