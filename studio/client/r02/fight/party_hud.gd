@@ -17,6 +17,7 @@ var _heroes: Array = []
 var _colors := {}
 var _warned := {}
 var _aims := {}
+var _landed := {}
 var _finished := false
 
 
@@ -39,14 +40,18 @@ func present(view: Dictionary, contacts: Node2D) -> void:
 	# Те же контакты, что и у клинка. Пока след на поле, выбор следующей
 	# цели в расчёте ещё не является новым замахом.
 	_aims.clear()
+	_landed.clear()
 	for hit: Contact in contacts.get_children():
 		if hit.restored > 0 or hit.victim_id not in range(1, 6):
 			continue
 		if not _aims.has(hit.actor_id):
 			_aims[hit.actor_id] = []
 		_aims[hit.actor_id].append(hit.victim_id)
+		if hit.hp_loss > 0 or hit.shield_loss > 0:
+			_landed[hit.actor_id] = true
 	for intent in view.get("windups", []):
 		if intent.get("attack") not in ["counter", "mend"] and intent.has("actor_id"):
+			_landed.erase(int(intent.actor_id))
 			_aims[int(intent.actor_id)] = intent.get("victim_ids", [])
 		if intent.get("attack") == "counter" and intent.has("threat") and intent.has("victim_id"):
 			_warned[int(intent.victim_id)] = intent.threat
@@ -102,6 +107,13 @@ func _readiness(hero: Dictionary) -> String:
 	return text
 
 
+func changed_target(id: int) -> bool:
+	# Нижний прицел принадлежит первому участнику. Он может уже
+	# переключиться, пока верхняя строка ещё показывает адресата удара.
+	return (not _finished and _heroes.size() == 1 and _landed.has(0)
+			and id not in _aims.get(0, []) and int(_heroes[0].hp) > 0)
+
+
 func _target(hero: Dictionary) -> String:
 	if int(hero.hp) <= 0 or _finished:
 		return ""
@@ -142,8 +154,14 @@ func _draw() -> void:
 		draw_string(font, Vector2(bar, line + 5), "%d / %d" % [hp, total], HORIZONTAL_ALIGNMENT_CENTER, width, 15, ink)
 		var seat: String = SLOTS[int(hero.slot)]
 		if solo:
-			draw_string(font, Vector2(402, line + 5), seat + (" → " + target if not target.is_empty() else ""), HORIZONTAL_ALIGNMENT_LEFT, 160, 16, ink)
-			draw_string(font, Vector2(left, y + 20), _readiness(hero), HORIZONTAL_ALIGNMENT_LEFT, 460, 17, ink)
+			var caption := ""
+			if target == "Группа":
+				caption = "Удар по группе"
+			elif not target.is_empty():
+				caption = ("Попал по №" if _landed.has(int(hero.actor_id)) else "Цель №") + target
+			draw_string(font, Vector2(402, line + 5), caption, HORIZONTAL_ALIGNMENT_LEFT, 160, 16, ink)
+			draw_string(font, Vector2(402, y + 20), seat, HORIZONTAL_ALIGNMENT_LEFT, 160, 16, FADED)
+			draw_string(font, Vector2(left, y + 20), _readiness(hero), HORIZONTAL_ALIGNMENT_LEFT, 306, 17, ink)
 		else:
 			var place: String = seat.left(1) + seat.right(1)
 			if not target.is_empty():

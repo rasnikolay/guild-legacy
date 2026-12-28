@@ -535,6 +535,7 @@ func _present(view: Dictionary) -> void:
 
 
 func _show_hud() -> void:
+	_party_hud.present(_view, _field._contacts)
 	var crossing := _phase == Phase.CROSSING
 	var targets: Array[Dictionary] = []
 	var selected: Dictionary = {}
@@ -542,8 +543,9 @@ func _show_hud() -> void:
 		var id := int(target.id)
 		if id == int(_view.selected):
 			selected = target
+		var next_target: bool = id == int(_view.selected) and int(target.hp) > 0 and _party_hud.changed_target(id)
 		targets.append({
-			"id": id, "name": "Цель %d" % id,
+			"id": id, "name": ("Далее №%d" if next_target else "Цель %d") % id,
 			"hp": int(target.hp), "max_hp": int(target.max_hp),
 		})
 	_guard.present(selected, targets.size() == 1)
@@ -588,7 +590,6 @@ func _show_hud() -> void:
 			amount.custom_minimum_size.x = 112
 			amount.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_mark_tempo(_speed, _resume)
-	_party_hud.present(_view, _field._contacts)
 	$HUD/Top/Hero.visible = not _party_hud.visible
 	$HUD/Bottom/Action.visible = not _party_hud.visible
 	# В старых одиночных снимках справа остаётся прежняя шкала.
