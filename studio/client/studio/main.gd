@@ -368,12 +368,12 @@ func _process(delta: float) -> void:
 				if row.id == _blade_trip.item and row.owner_id == _blade_trip.hero and row.can_forge and row.rank == "+%d" % _blade_trip.level and not row.key.is_empty():
 					_send({"op":"forge", "key":row.key})
 					return
-			_blade_trip.error = "Клинок изменился или занят. Проверьте набор заново."
+			_blade_trip.error = "Вещь №%s изменилась или занята. Проверьте набор заново." % _blade_trip.item
 			_send({"op":"map", "refresh":true})
 			return
 		if destination == "forge":
 			if answer.view.get("item_id") != _blade_trip.item or answer.view.get("owner_id") != _blade_trip.hero:
-				_blade_trip.error = "Изменился клинок или его владелец."
+				_blade_trip.error = "Изменилась вещь №%s или её владелец." % _blade_trip.item
 				_send({"op":"map", "refresh":true})
 				return
 			answer.view.from_comparison = true
