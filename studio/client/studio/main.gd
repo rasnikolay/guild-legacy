@@ -1268,11 +1268,11 @@ func _journal_from_report(id: String) -> void:
 	var row: Dictionary = $Receipt._attempt
 	if page != "receipt" or pending not in ["","settle"] or _closing:
 		return
-	if id.is_empty() or row.get("journal_id") != id or row.get("run_id") != _report_id or _report_id.is_empty() or not row.get("attempt_id") is String:
+	if not row.get("journal_link") is Dictionary or id.is_empty() or row.get("journal_id") != id or row.get("run_id") != _report_id or _report_id.is_empty() or not row.get("attempt_id") is String:
 		$Receipt.show_error("Откройте свежий итог для этой записи.")
 		return
-	_journal_report = {"id":id,"run_id":_report_id,"attempt_id":row.attempt_id}
-	_journal_bookmark = {"id":id}
+	_journal_report = {"id":id,"run_id":_report_id,"attempt_id":row.attempt_id,"issued":row.journal_link.duplicate(true)}
+	_journal_bookmark = {"id":id,"issued":_journal_report.issued}
 	_send({"op":"journal"})
 
 
@@ -1604,7 +1604,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if not origin.is_empty() and answer.view.get("run_id") == _report_id and not answer.get("running",false):
 				answer.view.study_origin = origin
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
-			if former == "journal" and not reset and not returning_report.is_empty():
+			if (former == "journal" and not reset and not returning_report.is_empty()
+					and answer.view.get("journal_link") is Dictionary
+					and $Journal.same_source(returning_report.issued,answer.view.journal_link)):
 				$Receipt.resume_journal(returning_report.id,returning_report.run_id,returning_report.attempt_id)
 			if former == "receipt" and not _delayed_error.is_empty():
 				$Receipt.show_error(_delayed_error)
