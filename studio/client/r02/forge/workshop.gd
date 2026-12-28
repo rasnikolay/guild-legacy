@@ -4,6 +4,7 @@ signal requested(command: Dictionary)
 signal travel(source: Dictionary, item_id: String)
 signal closed()
 
+const GoalStrip := preload("res://r02/insignia/goal_strip.gd")
 const GuildUI := preload("res://r02/insignia/interface.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Nav := preload("res://studio/navigation.gd")
@@ -161,6 +162,15 @@ static func remainder(row: Dictionary) -> String:
 	return "Останется · золото %s, металл %s, сплав %s" % [funds.gold, funds.metal, funds.alloy]
 
 
+static func _cost_line(row: Dictionary, missing := false) -> String:
+	var keys := ["missing_gold", "missing_metal", "missing_alloy"] if missing else ["gold", "metal", "alloy_cost"]
+	var values: Array[String] = []
+	for key in keys:
+		var amount: int = GoalStrip._amount(row, key)
+		values.append(str(amount) if amount >= 0 else "—")
+	return ("Не хватает" if missing else "Цена") + " · золото %s, металл %s, сплав %s" % values
+
+
 static func alternative(view: Dictionary) -> String:
 	if not view.get("workshop_enabled", false) or not view.has_all(["id", "item_id", "sources", "reforge", "alloy_sharpen", "alloy"]):
 		return ""
@@ -176,8 +186,8 @@ static func alternative(view: Dictionary) -> String:
 	var left := remainder(row)
 	if left.is_empty():
 		return ""
-	return "Мастерская · 1 сплав вместо 1 металла · есть %s\nЦена · золото %s, металл %s, сплав %s\n%s" % [
-		view.alloy, row.gold, row.metal, row.alloy_cost, left]
+	return "Мастерская · 1 сплав вместо 1 металла · есть %s\n%s\n%s" % [
+		view.alloy, _cost_line(row), left]
 
 
 func _render(message := "") -> void:
@@ -203,12 +213,12 @@ func _render(message := "") -> void:
 		var context: String = "Если надеть" if _view.get("owner_id") == "" else "На герое"
 		lines.append("%s · №%s %s\nДо изменения   %s\nПосле изменения   %s" % [
 			context, row.hero_id, row.hero, _strike(row.before), _strike(row.after)])
-		lines.append("Цена · золото %s, металл %s, сплав %s" % [row.gold, row.metal, row.alloy_cost])
+		lines.append(_cost_line(row))
 		var left := remainder(row)
 		if not left.is_empty():
 			lines.append(left)
 		elif not row.allowed:
-			lines.append("Не хватает · золото %s, металл %s, сплав %s" % [row.missing_gold, row.missing_metal, row.missing_alloy])
+			lines.append(_cost_line(row, true))
 		var impact := Details.set_impact(_view, row.allowed)
 		if not impact.is_empty():
 			if review:
