@@ -209,6 +209,8 @@ func _clear() -> void:
 	for panel in _columns:
 		panel.position.y = 168
 		panel.size.y = 518
+		panel.accessibility_name = ""
+		panel.accessibility_description = ""
 		panel.clear()
 		panel.scroll_to_line(0)
 
@@ -255,7 +257,15 @@ func invalidate(message: String) -> void:
 		_back.grab_focus()
 
 
-static func _append_role(panel: RichTextLabel, row: Dictionary) -> void:
+static func _setting(row: Dictionary, key: String) -> String:
+	var preview: Variant = row.get("preview")
+	if row.get("reason", "") != "" or not preview is Dictionary or not preview.get("opening") is Dictionary:
+		return ""
+	var value: Variant = row.get(key)
+	return value.strip_edges() if value is String else ""
+
+
+static func _append_role(panel: RichTextLabel, row: Dictionary, other: Dictionary) -> void:
 	var role: Variant = row.get("role")
 	if role is Dictionary:
 		if row.get("matches_current") == true:
@@ -266,22 +276,28 @@ static func _append_role(panel: RichTextLabel, row: Dictionary) -> void:
 			panel.push_color(Color("#ffda99"))
 			panel.add_text("\n" + role.title)
 			panel.pop()
-	var preview: Variant = row.get("preview")
-	var valid: bool = preview is Dictionary and preview.get("opening") is Dictionary and row.get("reason", "") == ""
-	var automatic: Variant = row.get("automatic")
-	var passive: Variant = row.get("passive")
-	if valid and automatic is String and not automatic.strip_edges().is_empty():
+	var automatic: String = _setting(row, "automatic")
+	var passive: String = _setting(row, "passive")
+	if not automatic.is_empty():
 		panel.push_color(Color("#bcdbe6"))
 		panel.add_text("\nСам выберет · ")
 		panel.pop()
 		panel.add_text(automatic)
 	elif role is Dictionary and role.get("effect") is String and not role.effect.is_empty():
 		panel.add_text("  ·  " + role.effect)
-	if valid and passive is String and not passive.strip_edges().is_empty():
+	if not passive.is_empty():
+		var alternative: String = _setting(other, "passive")
+		var different: bool = not alternative.is_empty() and alternative != passive
 		panel.push_color(Color("#9be1bb"))
 		panel.add_text("\nПассивно · ")
 		panel.pop()
+		if different:
+			panel.push_bgcolor(Color("#284e56"))
+			panel.push_color(Color("#fff0bc"))
 		panel.add_text(passive)
+		if different:
+			panel.pop()
+			panel.pop()
 
 
 func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bool:
@@ -316,7 +332,12 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 		panel.push_color(Color("#ffda99"))
 		panel.add_text("%d · %s" % [int(row.preset) + 1, row.name])
 		panel.pop()
-		_append_role(panel, row)
+		_append_role(panel, row, view.sets[1 - i])
+		var reason: String = row.reason if row.get("reason") is String else ""
+		panel.accessibility_name = "№%s %s · набор %d" % [_request.hero_id, _who, int(row.preset) + 1]
+		panel.accessibility_description = panel.get_parsed_text()
+		if not reason.is_empty():
+			panel.accessibility_description += "\n" + reason
 		panel.add_text("\n\n")
 		var sweep := _sweep(row, _request, _route)
 		if (_watch_enabled and not sweep.is_empty() and (row.preset == 0 or row.preset == 1)
@@ -334,7 +355,12 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 		var leader := _leader(_request, _route)
 		if not leader.is_empty():
 			panel.push_font_size(17)
-		panel.add_text(_description(row, not sweep.is_empty(), leader))
+		if not reason.is_empty():
+			panel.push_color(Color("#ffbc99"))
+			panel.add_text(reason)
+			panel.pop()
+		else:
+			panel.add_text(_description(row, not sweep.is_empty(), leader))
 		if not leader.is_empty():
 			panel.pop()
 		if not sweep.is_empty():
