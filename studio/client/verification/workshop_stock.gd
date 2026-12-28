@@ -104,9 +104,53 @@ func _placement(panel: Workshop) -> bool:
 			and panel._stock.mouse_filter == Control.MOUSE_FILTER_IGNORE)
 
 
+func _pair(panel: Workshop) -> bool:
+	var strip := preload("res://r02/insignia/workshop_pair.gd").new()
+	panel.add_child(strip)
+	strip.position = Vector2(40,624)
+	var plan: Dictionary = JSON.parse_string(JSON.stringify({
+		"campaign_id":"17","revision":"33","hero_id":"1","item_id":"8","preset":0,"pair":"guard",
+		"parts":[{"item_id":"12","level":0,"gold":3,"metal":1,"alloy":1},
+			{"item_id":"13","level":0,"gold":3,"metal":1,"alloy":1}],
+		"study":{"id":"pair_study","gold":24,"metal":3},
+		"routes":[{"route_id":8,"difficulty":0,"grant_version":5,"gold":12,"xp":65},
+			{"route_id":9,"difficulty":0,"grant_version":5,"gold":12,"xp":65}],
+		"after_win":{"gold":"30","metal":"5","alloy":"2"},
+		"after_study":{"gold":"6","metal":"2","alloy":"2"},
+		"remaining":{"gold":"0","metal":"0","alloy":"0"}}))
+	for change in ["item","price","reward","balance","reset"]:
+		strip.present(plan)
+		if (not strip.visible or not strip.accessibility_description.contains("№12 и №13 · при победе +12")
+				or not strip.accessibility_description.contains("Каждая заточка · золото 3, металл 1, сплав 1")
+				or not strip.accessibility_description.contains("После трат · золото 0, металл 0, сплав 0")
+				or strip.get_rect().intersects(panel._apply.get_rect())
+				or strip.get_rect().intersects(panel._stock.get_rect())):
+			return false
+		var changed: Dictionary = plan.duplicate(true)
+		match change:
+			"item": changed.parts[1].item_id = "12"
+			"price": changed.parts[1].metal = 2
+			"reward": changed.routes[1].gold = 7
+			"balance": changed.remaining.erase("alloy")
+			"reset": changed.clear()
+		strip.present(changed)
+		if strip.visible or not strip.accessibility_description.is_empty():
+			return false
+	return true
+
+
 func _run() -> void:
 	var panel := Workshop.new()
 	root.add_child(panel)
+	if "pair" in OS.get_cmdline_user_args():
+		var ok := _pair(panel)
+		panel.free()
+		if ok:
+			print("GL_WORKSHOP_PAIR_OK")
+		else:
+			push_error("Строка связки должна отличать две вещи и скрываться без общей цены и награды")
+		quit(0 if ok else 1)
+		return
 	var failure := ""
 	if not _replacement(panel._stock):
 		failure = "Смена вещи должна очистить прежний остаток и восстановить только свой"
