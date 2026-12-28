@@ -184,7 +184,12 @@ fn offer(
           "level":item.level(),"health":st.start_hp(30).saturating_add(selection.health_bonus())}),
         )
     };
-    let reason = review.payment().err().unwrap_or("");
+    let payment = review.payment();
+    let reason = payment.err().unwrap_or("");
+    let remaining = payment.ok().map(|(treasury, workshop)| {
+        let funds = treasury.balance();
+        json!({"gold":funds.gold.to_string(),"metal":funds.metal.to_string(),"alloy":workshop.alloy.to_string()})
+    });
     let mode = match action {
         Action::Alloy => "alloy_sharpen",
         Action::Reforge => "reforge",
@@ -205,7 +210,7 @@ fn offer(
     Ok((
         review,
         json!({"key":key,"id":mode,"hero":person.name,"hero_id":owner.get().to_string(),
-        "allowed":reason.is_empty(),"reason":reason,"before":hit(review.before())?,"after":hit(review.after())?,
+        "remaining":remaining,"allowed":reason.is_empty(),"reason":reason,"before":hit(review.before())?,"after":hit(review.after())?,
         "alloy_cost":review.alloy_cost(),"gold":cost.gold,"metal":cost.metal,
         "missing_gold":cost.gold.saturating_sub(balance.gold),"missing_metal":cost.metal.saturating_sub(balance.metal),
         "missing_alloy":review.alloy_cost().saturating_sub(w.alloy)}),

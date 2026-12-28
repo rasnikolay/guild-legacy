@@ -495,3 +495,36 @@ fn сравнение_заточки_должно_требовать_отдел�
     assert_eq!(s.treasury.balance(), Amount { gold: 3, metal: 0 });
     assert_eq!(s.inventory.item(id).unwrap().level(), 1);
 }
+
+#[test]
+fn замена_металла_должна_показать_фактический_остаток_по_этому_экземпляру() {
+    let (mut s, id) = one_short();
+    s.inventory.equip(FOUNDER, id).unwrap();
+    s.treasury = Treasury::from_validated(Amount { gold: 5, metal: 1 }, 1);
+    let mut wallet = Workshop {
+        alloy: 1,
+        ..Default::default()
+    };
+    let before = s.clone();
+    let mut page = super::super::view(&s, id, "a").unwrap();
+    attach(&mut page, &s, wallet, FOUNDER, id, "a");
+    assert_eq!(page["sharpen"]["shortages"], json!([false, true]));
+    let row = &page["alloy_sharpen"];
+    let (review, confirm) =
+        preview(&s, wallet, FOUNDER, id, "a", row["key"].as_str().unwrap()).unwrap();
+    assert_eq!(row, &confirm);
+    assert_eq!(
+        row["remaining"],
+        json!({"gold":"2","metal":"0","alloy":"0"})
+    );
+    assert_eq!(row["hero_id"], page["owner_id"]);
+    assert_eq!(s, before);
+    review.confirm(&mut s, &mut wallet).unwrap();
+    assert_eq!(s.treasury.balance(), Amount { gold: 2, metal: 0 });
+    assert_eq!(wallet.alloy, 0);
+    assert_eq!(s.inventory.item(id).unwrap().level(), 1);
+    assert!(review.confirm(&mut s, &mut wallet).is_err());
+    let (_, new) = offer(&s, wallet, FOUNDER, id, "b", Action::Alloy).unwrap();
+    assert!(new["remaining"].is_null());
+    assert_eq!(new["key"], "");
+}
