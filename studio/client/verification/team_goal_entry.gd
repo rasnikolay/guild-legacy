@@ -89,8 +89,11 @@ func _launch_pair() -> bool:
 	event.keycode = KEY_ESCAPE
 	event.pressed = true
 	root.push_input(event,true)
-	if not await _wait("map") or not _check(not board.visible and party.slots == _original
-			and _game.snapshot.revision == revision and _game.snapshot.runs.is_empty(),"Esc должен сохранить все пять мест"):
+	if not await _wait("map") or not _check(not board.visible and party.visible
+			and _sent.back() == {"op":"map","refresh":true},"Esc должен закрыть сравнение через обновление карты"):
+		return false
+	if not _check(party.slots == _original and _game.snapshot.revision == revision
+			and _game.snapshot.runs.is_empty(),"Esc должен сохранить все пять мест"):
 		return false
 	if not await _open_board() or not await _pick_goal(0,0) or not await _pick_goal(1,0):
 		return false
@@ -151,6 +154,11 @@ func _arrange() -> bool:
 	var index := _route_index(_map._routes, 2)
 	if not _check(index >= 0, "Нет первого пути"):
 		return false
+	# После завершения главы карта сама открывает панораму поверх карточек.
+	if _map._places.visible:
+		_map._places.choose.pressed.emit()
+		if not await _wait("map") or not _check(not _map._places.visible,"Панорама должна вернуть выбор пути"):
+			return false
 	_map._choose_path(index)
 	_map.get_node("%Company").pressed.emit()
 	var party = _map._party
