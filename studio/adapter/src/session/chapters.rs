@@ -6,7 +6,7 @@ use guild_systems::{
     campaign::FOUNDER,
     chapters::{COUNT, END, INVALID, Road, Stage, capacity},
     ids::HeroId,
-    inventory::{IssuedItem, Location},
+    inventory::{IssuedItem, Item, ItemSpec, Location, Property, Quality},
     roster::company::{Change, RECRUITS},
 };
 use serde::Deserialize;
@@ -27,6 +27,39 @@ pub(super) enum Order {
     Choose { ids: Vec<u64> },
     Recruit { id: u64 },
     Continue,
+}
+
+// Кольцо в каталоге одно. Конкретную руку выбирают позже в снаряжении.
+fn drop_item(spec: ItemSpec, shape: &str) -> Value {
+    let slot = spec.def.slot();
+    let kind = if slot.is_ring() {
+        "Кольцо"
+    } else {
+        crate::names::slot_name(slot)
+    };
+    let quality = match spec.quality {
+        Quality::Gray => "Обычная",
+        Quality::Green => "Необычная",
+        Quality::Blue => "Редкая",
+    };
+    let property = match spec.property {
+        Some(Property::Group(n)) => format!("Урон +{n} при двух и более врагах"),
+        Some(Property::Shield(n)) => format!("Урон +{n} по цели со щитом"),
+        None => String::new(),
+    };
+    json!({
+        "slot": slot as usize, "kind": kind, "power": spec.base,
+        "quality": quality, "color": crate::gear::color(spec.quality),
+        "shape": shape, "property": property,
+    })
+}
+
+fn loot_row(item: &Item, stage: Stage, win: u32) -> Value {
+    json!({
+        "item_id": item.id().get().to_string(), "title": crate::names::title(item),
+        "stage": stage.number(), "win": win,
+        "item": drop_item(item.issued().spec, crate::names::shape(item)),
+    })
 }
 
 fn battle(
@@ -64,10 +97,7 @@ fn battle(
         xp += reward.xp;
         for grant in reward.items {
             let item = next.inventory.item(grant.id).ok_or(INVALID)?;
-            loot.push(
-                json!({"item_id":grant.id.get().to_string(),"title":crate::names::title(item),
-                "stage":current.number(),"win":reward.win}),
-            );
+            loot.push(loot_row(item, current, reward.win));
             issued.push(grant);
         }
         wins += 1;
@@ -84,6 +114,8 @@ fn entry(stage: Stage) -> Value {
         let drops = stage.drops().map(|row| {
             json!({
                 "title": views::loot_name(row.spec),
+                // У будущей вещи ещё нет номера, от которого зависит отделка.
+                "item": drop_item(row.spec, ""),
                 "first_pct": row.first_pct,
                 "repeat_pct": row.repeat_pct,
             })

@@ -1,6 +1,6 @@
 use super::*;
 use crate::library::Library;
-use guild_systems::ids::ItemId;
+use guild_systems::{ids::ItemId, inventory::ItemDef};
 use tempfile::TempDir;
 
 // В этой кампании на этапе 10 победы 2…6 дают 1, 0, 3, 0, 0 предметов.
@@ -75,6 +75,66 @@ fn карта_должна_показывать_условия_выдачи_во
 }
 
 #[test]
+fn прогноз_должен_описывать_каждую_вещь_по_каталогу_без_номера_и_отделки() {
+    let (_dir, mut s) = open(&initial());
+    let view = chapters_view(&mut s);
+    for n in (10..=END).step_by(10) {
+        let rows = view["entries"][usize::from(n - 1)]["drops"]
+            .as_array()
+            .unwrap();
+        let stage = Stage::new(n).unwrap();
+        assert_eq!(rows.len(), stage.drops().count());
+        for (row, drop) in rows.iter().zip(stage.drops()) {
+            let spec = drop.spec;
+            let slot = spec.def.slot();
+            let item = &row["item"];
+            assert!(row.get("item_id").is_none());
+            assert_eq!(row["title"], views::loot_name(spec));
+            assert_eq!(item["power"], spec.base);
+            assert_eq!(item["slot"], slot as usize);
+            if spec.def == ItemDef::Ring {
+                assert_eq!(item["slot"], 12);
+                assert_eq!(item["kind"], "Кольцо");
+            } else {
+                assert_eq!(item["kind"], crate::names::slot_name(slot));
+            }
+            assert_eq!(item["shape"], "");
+            assert_eq!(item["color"], crate::gear::color(spec.quality));
+            let quality = match spec.quality {
+                Quality::Gray => "Обычная",
+                Quality::Green => "Необычная",
+                Quality::Blue => "Редкая",
+            };
+            assert_eq!(item["quality"], quality);
+            assert_eq!(
+                item["property"].as_str().unwrap().is_empty(),
+                spec.property.is_none()
+            );
+        }
+    }
+}
+
+#[test]
+fn находка_должна_получить_отделку_экземпляра_и_сохранить_свойство_прогноза() {
+    let mut s = initial();
+    for (n, property) in [
+        (130, "Урон +3 при двух и более врагах"),
+        (170, "Урон +4 по цели со щитом"),
+    ] {
+        let stage = Stage::new(n).unwrap();
+        let mut preview = entry(stage)["drops"][0]["item"].take();
+        assert_eq!(preview["property"], property);
+        let spec = stage.drops().next().unwrap().spec;
+        let grant = s.inventory.issue(spec).unwrap();
+        let item = s.inventory.item(grant.id).unwrap();
+        let shape = crate::names::shape(item);
+        assert!(!shape.is_empty());
+        preview["shape"] = shape.into();
+        assert_eq!(loot_row(item, stage, 1)["item"], preview);
+    }
+}
+
+#[test]
 fn обычная_серия_и_поражение_на_рубеже_не_должны_дать_предметы() {
     let (_dir, mut s) = open(&initial());
     let march = order(&mut s, json!({"kind":"march","stage":1}));
@@ -99,7 +159,9 @@ fn повторный_просмотр_старая_команда_и_перез
     assert_eq!(
         loot[0],
         json!({"stage":10,"win":1,"item_id":item.id().get().to_string(),
-        "title":crate::names::title(item)})
+        "title":crate::names::title(item),
+        "item":{"slot":4,"kind":"Шлем","power":2,"quality":"Редкая",
+            "color":"#96caff","shape":"","property":""}})
     );
     let saved = s.state.clone();
     assert_eq!(saved.revision, ready().revision + 1);
@@ -164,6 +226,14 @@ fn пять_повторов_должны_дать_те_же_экземпляр�
         assert_eq!(row["item_id"], item.id().get().to_string());
         assert_eq!(row["title"], crate::names::title(item));
         assert_eq!(row["stage"], 10);
+        assert_eq!(row["item"]["slot"], item.slot() as usize);
+        assert_eq!(row["item"]["kind"], crate::names::slot_name(item.slot()));
+        assert_eq!(row["item"]["power"], item.value());
+        assert_eq!(
+            row["item"]["color"],
+            crate::gear::color(item.issued().spec.quality)
+        );
+        assert_eq!(row["item"]["shape"], crate::names::shape(item));
     }
 }
 
