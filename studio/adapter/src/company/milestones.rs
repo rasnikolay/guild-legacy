@@ -466,6 +466,39 @@ fn render<const N: usize>(
     }))
 }
 
+/// Во дворе нужна только ветвь действующего приёма. Ни ключ действия,
+/// ни начисления предыдущей попытки сюда не переносятся.
+pub(crate) fn practice(s: &State, hero: HeroId, busy: &str) -> Option<Value> {
+    let sets = s.loadouts.iter().find(|pair| pair.owner() == hero)?;
+    let skill = sets.selection().secondary?;
+    let goal = Milestone::ALL
+        .into_iter()
+        .find(|m| m.mode().is_none() && m.secondary() == skill)?;
+    let path = Path::branch(s, hero, goal).ok()?;
+    let row = crate::session::Session::path_rows(s, hero, Vec::new());
+    let p = render(s, sets, &path, goal, &row, busy).ok()?;
+    let mark = p["milestones"]
+        .as_array()?
+        .iter()
+        .find(|m| m["id"] == goal.id())?;
+    let reason = if busy.is_empty() {
+        p["next"]["reason"].as_str()?
+    } else {
+        busy
+    };
+    let mut result = json!({
+        "hero_id":p["hero_id"],"return_step":p["return_step"],"reason":reason,
+        "skill_title":p["skill_title"],"effect":p["effect"],
+        "uses":path.progress.uses.to_string(),"required_uses":mark["uses"],
+        "missing_level":mark["missing_level"],"missing_xp":mark["missing_xp"],
+        "missing_uses":mark["missing_uses"]
+    });
+    if let Some(cost) = p["next"].get("cost") {
+        result["cost"] = cost.clone();
+    }
+    Some(result)
+}
+
 pub fn view(s: &State, hero: HeroId) -> Result<Value, String> {
     let sets = s
         .loadouts

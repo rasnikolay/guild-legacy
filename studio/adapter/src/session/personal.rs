@@ -143,6 +143,13 @@ fn attach(state: &State, selected: HeroId, page: Page, reply: &mut Value) {
     };
     reply["home"]["hero_id"] = row["id"].clone();
     reply["home"]["hero_name"] = row["name"].clone();
+    if page == Page::Home {
+        reply["home"]["practice"] = row["busy_reason"]
+            .as_str()
+            .filter(|_| row["role"].is_object())
+            .and_then(|busy| crate::company::milestones::practice(state, selected, busy))
+            .unwrap_or(Value::Null);
+    }
     if matches!(
         page,
         Page::Gear | Page::Progress | Page::Bag | Page::Forge | Page::Trial
