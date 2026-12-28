@@ -644,7 +644,9 @@ func _add_row(row: Dictionary) -> void:
 	var inspect := _button(line, Rect2(0, 0, 546, 78), "", _inspect.bind(row.id))
 	inspect.name = "Inspect"
 	inspect.accessibility_name = "%s %s · %s · №%s" % [row.name, row.rank, row.quality, row.id]
-	inspect.tooltip_text = inspect.accessibility_name
+	var protection := Art.set_protection(row)
+	var reason: String = protection if not protection.is_empty() else row.reason
+	inspect.tooltip_text = inspect.accessibility_name + ("\n" + reason if not reason.is_empty() else "")
 	inspect.set_meta("item", row.id)
 	inspect.draw.connect(_icon.bind(inspect, row))
 	var color := Color.from_string(row.color, LIGHT)
@@ -652,7 +654,8 @@ func _add_row(row: Dictionary) -> void:
 	var title := _label(inspect, Rect2(76, 5, 458, 32), 18, color)
 	title.text = ("%s   %s" % [row.name, row.rank]) + ("   ·   Новая" if row["new"] else "")
 	var caption := _label(inspect, Rect2(76, 37, 458, 32), 15, SOFT)
-	caption.text = "%s · %s · %s" % [row.quality, owner, row.reason if not row.can_salvage else "Металл +%d" % int(row.metal)]
+	var status: String = reason if not row.can_salvage else "Металл +%d" % int(row.metal)
+	caption.text = "%s · %s · %s" % [row.quality, owner, Art.set_protection(row, true) if not protection.is_empty() else status]
 	if _can_narrow():
 		var skip := CheckBox.new()
 		skip.text = "Исключить"
@@ -667,7 +670,7 @@ func _add_row(row: Dictionary) -> void:
 		var mark := CheckBox.new()
 		mark.text = "Отмечено" if _chosen.has(row.id) else "Отметить"
 		mark.disabled = not row.can_salvage
-		mark.tooltip_text = row.reason
+		mark.tooltip_text = reason
 		mark.set_pressed_no_signal(_chosen.has(row.id))
 		_place(line, mark, Rect2(562, 10, 178, 58))
 		mark.toggled.connect(_mark.bind(row.id, mark))
@@ -678,7 +681,7 @@ func _add_row(row: Dictionary) -> void:
 	else:
 		var quick := _button(line, Rect2(558, 12, 182, 54), "Разобрать  +%d" % int(row.metal), _quick.bind(row.id))
 		quick.disabled = not row.can_salvage
-		quick.tooltip_text = row.reason if quick.disabled else "Проверить разбор вещи №%s" % row.id
+		quick.tooltip_text = reason if quick.disabled else "Проверить разбор вещи №%s" % row.id
 		if quick.disabled:
 			quick.text = "Защищено"
 
@@ -716,8 +719,9 @@ func _inspect(id: String) -> void:
 		_details.add_text("%s · %s\n" % [row.effect, row.condition])
 	if row.pinned and row.reason != "Закреплено":
 		_details.add_text("Закреплено\n")
-	if not row.get("protected_by", []).is_empty():
-		_details.add_text("Защита наборов\n• " + "\n• ".join(row.protected_by) + "\n")
+	var protection := Art.set_protection(row)
+	if not protection.is_empty():
+		_details.add_text(protection + "\n")
 	elif not row.can_salvage:
 		_details.add_text(row.reason + "\n")
 	if not str(row.get("busy_reason", "")).is_empty():

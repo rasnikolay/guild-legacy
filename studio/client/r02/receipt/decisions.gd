@@ -26,6 +26,8 @@ static func personal(row: Dictionary, won: bool) -> PackedStringArray:
 		return lines
 	var f: Dictionary = row.facts
 	lines.append("Нанесено урона здоровью %d · снято щита %d" % [f.hp_dealt, f.shield_removed])
+	if f.get("shield_contacts") != null:
+		lines.append("Попаданий с уроном по щиту · %d" % f.shield_contacts)
 	if f.simultaneous_loss > 0:
 		lines.append("Потери от одновременных ударов · %d" % f.simultaneous_loss)
 	if f.rear_loss > 0:
@@ -107,4 +109,6 @@ static func comparison(view: Dictionary, index: int) -> String:
 	if old.get("facts") is Dictionary and now.get("facts") is Dictionary:
 		lines.append("Урон здоровью %d → %d · снято щита %d → %d" % [
 			old.facts.hp_dealt, now.facts.hp_dealt, old.facts.shield_removed, now.facts.shield_removed])
+		if old.facts.get("shield_contacts") != null and now.facts.get("shield_contacts") != null:
+			lines.append("Попадания по щиту %d → %d" % [old.facts.shield_contacts, now.facts.shield_contacts])
 	return "\n".join(lines)
