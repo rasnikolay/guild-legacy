@@ -433,10 +433,7 @@ func _show_battle(report: Variant, members: Array) -> void:
 		if int(member.get("shield_bonus", 0)) > 0:
 			lines.append("За вылазку · дополнительно снято щита пробитием %s" % member.shield_bonus)
 		lines.append("Последний зал")
-		var stagger := _stagger(member, ticks)
-		if not stagger.is_empty():
-			lines.append(stagger)
-		lines.append_array(Decisions.personal(member, _attempt.won))
+		lines.append_array(Decisions.personal(member, _attempt.won, members, ticks))
 		lines.append_array(_facts(member))
 		lines.append("Отряд · всего за последний зал")
 		if member.get("facts") is Dictionary:
@@ -526,23 +523,6 @@ func resume_comparison(hero_id: String, forecast := false, personal := false, ad
 			else:
 				_compare.grab_focus()
 			return
-
-
-static func _stagger(member: Dictionary, ticks: int) -> String:
-	if not member.get("facts") is Dictionary or int(member.get("interrupted", 0)) <= 0:
-		return ""
-	var hit: Variant = member.facts.get("heavy_stagger")
-	if not hit is Dictionary or not Income.SKILLS.has(hit.get("by_attack")):
-		return ""
-	var tick := int(hit.get("tick", -1))
-	var due := int(hit.get("contact_tick", -1))
-	if tick < 16 or tick >= ticks or due <= tick or due - tick >= 28:
-		return ""
-	if int(hit.get("action_id", 0)) <= 0 or int(hit.get("by_action_id", 0)) <= 0 or hit.action_id == hit.by_action_id:
-		return ""
-	# Only the interruption happened. The planned strike can lie beyond this room.
-	return "Шаг %d · %s · %s срывает тяжёлый удар, намеченный на шаг %d" % [
-		tick, member.name, Income.SKILLS[hit.by_attack], due]
 
 
 func _facts(report: Dictionary) -> PackedStringArray:

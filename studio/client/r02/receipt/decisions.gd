@@ -7,7 +7,37 @@ const ATTACKS := {"power_strike":"Мощный удар", "sweep":"Размах"
 	"brace_hit":"Защитный удар", "sunder":"Пробой", "cover":"Прикрытие"}
 
 
-static func personal(row: Dictionary, won: bool) -> PackedStringArray:
+static func _recipient(members: Array, hit: Dictionary) -> Dictionary:
+	var id: Variant = hit.get("victim_id")
+	if id is String and not id.is_empty():
+		for member in members:
+			if member.hero_id == id:
+				return member
+	return {}
+
+
+static func _linked(hit: Dictionary, ticks: int) -> bool:
+	var tick := int(hit.get("tick", -1))
+	return (tick >= 16 and tick < ticks and int(hit.get("action_id", 0)) > 0
+			and int(hit.get("by_action_id", 0)) > 0 and hit.action_id != hit.by_action_id)
+
+
+static func _stagger(member: Dictionary, members: Array, ticks: int) -> String:
+	var hit: Variant = member.facts.get("heavy_stagger")
+	if not hit is Dictionary or not ATTACKS.has(hit.get("by_attack")) or not _linked(hit, ticks):
+		return ""
+	var tick := int(hit.tick)
+	var due := int(hit.get("contact_tick", -1))
+	if int(member.get("interrupted", 0)) <= 0 or due <= tick or due - tick >= 28:
+		return ""
+	# Only the interruption happened. The planned strike can lie beyond this room.
+	var victim := _recipient(members, hit)
+	var target := " по герою %s" % victim.name if not victim.is_empty() else ""
+	return "Шаг %d · %s · %s срывает тяжёлый удар%s, намеченный на шаг %d" % [
+		tick, member.name, ATTACKS[hit.by_attack], target, due]
+
+
+static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0) -> PackedStringArray:
 	var lines := PackedStringArray()
 	if row.get("pair") in ["guard", "tempo"] and row.has("pair_spent"):
 		var guard: bool = row.pair == "guard"
@@ -29,6 +59,9 @@ static func personal(row: Dictionary, won: bool) -> PackedStringArray:
 	if not row.get("facts") is Dictionary:
 		return lines
 	var f: Dictionary = row.facts
+	var stagger := _stagger(row, members, ticks)
+	if not stagger.is_empty():
+		lines.append(stagger)
 	lines.append("Нанесено урона здоровью %d · снято щита %d" % [f.hp_dealt, f.shield_removed])
 	var moves := {"sweep":"Размах", "brace_hit":"Защитный удар", "cover":"Прикрытие", "sunder":"Пробой", "mend":"Лечение"}
 	for slot in ["secondary", "reserve"]:
