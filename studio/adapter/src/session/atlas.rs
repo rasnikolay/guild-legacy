@@ -155,6 +155,14 @@ pub(super) struct Retry {
     goal: Option<guild_systems::inventory::ItemSpec>,
 }
 impl Retry {
+    pub(super) fn matches(
+        &self,
+        key: guild_systems::grants::Key,
+        slots: guild_systems::formation::Slots,
+    ) -> bool {
+        self.key == key && self.slots == slots
+    }
+
     pub(super) fn capture(s: &State, n: u64) -> Option<Self> {
         let c = &s.trails.company;
         let (key, slots) = if s.last.is_some_and(|e| e.attempt == n) {
