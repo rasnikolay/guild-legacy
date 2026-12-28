@@ -250,11 +250,10 @@ func _settled(answer: Dictionary) -> void:
 		$Map.refresh_live(snapshot)
 	elif page == "bag":
 		$Bag.income_changed(snapshot)
-	if page == "progress":
-		$Progress.invalidate_path()
+	var guild_open: bool = page == "progress" and $Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
-	if page == "progress" and $Progress._skills._tree.visible and not queued.is_empty() and not _quit_after_save:
+	if guild_open and not queued.is_empty() and not _quit_after_save:
 		# Ввод до выплаты не должен подтверждать старую цену.
 		_salvage_research = {}
 		_send({"op":"progress"})
@@ -1196,6 +1195,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_list_find = {}
 		_return_list = false
 	if reset:
+		$Progress.hide()
+		_salvage_research = {}
+		_study_message = ""
 		$Home.reports.reset()
 		$Home.reset_focus()
 		_comparison = {}

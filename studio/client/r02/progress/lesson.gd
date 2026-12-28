@@ -3,7 +3,7 @@ extends Control
 signal requested(request: Dictionary)
 signal closed()
 signal details()
-signal guild()
+signal guild_requested()
 signal tree(id: String)
 signal save_requested(hero: String, action: String, row: Dictionary)
 
@@ -91,7 +91,7 @@ func _ready() -> void:
 	_cost = _label("",Rect2(536,494,704,56),"body")
 	_note = _label("",Rect2(40,553,1200,66),"body")
 	_other = _button("Бонусы",Rect2(263,24,122,44),details.emit)
-	_guild = _button("Гильдия",Rect2(36,636,252,54),guild.emit)
+	_guild = _button("Гильдия",Rect2(36,636,252,54),guild_requested.emit)
 	_all = _button("Все умения",Rect2(304,636,208,54),_open_tree)
 	_save = _button("",Rect2(804,636,436,54),_save_second,"primary")
 	_cancel = _button("Отмена · Esc",Rect2(528,636,260,54),leave)

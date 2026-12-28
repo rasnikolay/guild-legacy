@@ -74,7 +74,6 @@ func _ready() -> void:
 	for i in BOXES.size():
 		var b := _button(Rect2(0,0,240,76),"",_pick.bind(i))
 		b.add_theme_constant_override("icon_max_width",36)
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.focus_entered.connect(_inspect.bind(i))
 		b.mouse_entered.connect(_inspect.bind(i))
 		_buttons.append(b)
@@ -100,7 +99,8 @@ static func links(row: Dictionary, actions: Dictionary) -> String:
 			if actions.has(id):
 				names.append(("✓ " if actions[id].selected else "") + actions[id].title)
 		if not names.is_empty():
-			requirements.append((" или " if field == "any_of" else " + ").join(names))
+			var group := (" или " if field == "any_of" else " + ").join(names)
+			requirements.append("(" + group + ")" if field == "any_of" and names.size() > 1 else group)
 	return " · ".join(requirements)
 
 
@@ -189,7 +189,11 @@ func open(actions: Dictionary, goal: Dictionary, current: String, account := {},
 			b.position = box.position
 			b.size = box.size
 			b.icon = Marks.texture(row.id)
-			b.text = ("✓  " if row.selected else ("◆  " if row.id == goal.get("id") else "")) + row.title
+			var caption: String = row.title
+			if caption.length() > 16 and caption.contains(" "):
+				caption = caption.left(caption.find(" ")) + "\n" + caption.substr(caption.find(" ") + 1)
+			b.text = ("✓  " if row.selected else ("◆  " if row.id == goal.get("id") else "")) + caption
+			b.accessibility_name = row.title + (" · изучено" if row.selected else "") + (" · цель" if row.id == goal.get("id") else "")
 			b.tooltip_text = row.effect
 	show()
 	if _current.is_empty():
@@ -218,6 +222,7 @@ func _display() -> void:
 	for i in _ids.size():
 		var b := _buttons[i]
 		var item: Dictionary = _rows[_ids[i]]
+		b.add_theme_color_override("font_color",Color("ffda99") if item.id == _current else Interface.IVORY)
 		GuildHall.frame(b,item.selected,item.id == _goal.get("id"),path.has(item.id))
 		b.modulate = Color.WHITE
 	_lines.queue_redraw()
@@ -246,7 +251,9 @@ func _display() -> void:
 	elif source.get("kind") == "node" and source.get("id") in _ids:
 		_kind = "node"
 		_go.text = "К условию · " + _rows[source.id].title
-	elif source.get("kind") == "salvage" and source.get("item_id","") != "" and int(source.get("metal",0)) > 0 and row.get("ready") == true and row.get("busy_reason") == "":
+	elif (source.get("kind") == "salvage" and source.get("item_id") is String and not source.item_id.is_empty()
+			and int(source.get("metal",0)) > 0 and row.get("ready") == true and row.get("busy_reason") == ""
+			and row.get("missing_gold") == 0 and int(row.get("missing_metal",0)) > 0):
 		_kind = "salvage"
 		_go.text = "Проверить разбор №%s  ·  +%s металла" % [source.item_id,source.metal]
 	elif source.get("kind") == "route" and source.has_all(["route_id","difficulty"]):

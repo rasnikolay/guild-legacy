@@ -52,7 +52,7 @@ func _ready() -> void:
 	_lesson.requested.connect(skill_requested.emit)
 	_lesson.closed.connect(_close)
 	_lesson.details.connect(_open_details)
-	_lesson.guild.connect(_guild_entry)
+	_lesson.guild_requested.connect(_guild_entry)
 	_lesson.tree.connect(_all_skills)
 	_lesson.save_requested.connect(_skills.open_follow_up)
 	heroes.mount($Page, Rect2(750, 22, 482, 50), "progress")
@@ -106,6 +106,8 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 	var hall := _skills.visible and _skills._tree.visible
 	if hall and (_view.get("hero_id") != view.get("hero_id") or account.get("hero_id") != view.get("hero_id")):
 		hall = false
+		_skills._reviewed = {}
+		_skills._restore_controls()
 		target = ""
 		view = view.duplicate()
 		view.erase("skill_offer")
@@ -117,7 +119,7 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_from_lesson = hall and direct
 		if not hall:
 			target = ""
-	var training_entry := target == "training" and not _skills.visible
+	var training_entry := not hall and target == "training" and not _skills.visible
 	_prefer_focus = target.is_empty() and not _pairs.visible
 	if _prefer_focus:
 		_skills.selected = "training"
@@ -284,18 +286,20 @@ func _close_path() -> void:
 	path_closed.emit()
 
 
-func invalidate_path() -> void:
+func invalidate_path() -> bool:
 	_lesson.invalidate()
 	_path_stale = true
 	_view.erase("follow_up")
 	_skills._anchor = ""
 	_skills._drill_link.disabled = true
-	if _skills.visible and _skills._tree.visible:
+	var hall := _skills.visible and _skills._tree.visible
+	if hall:
 		_view.erase("skill_offer")
 		_skills.show_error("Казна или состав изменились. Обновите условия.")
 	_skills._follow.hide()
 	if _path.visible:
 		_path.invalidate("Завершён зал. Обновите расчёт, чтобы учесть изменения.")
+	return hall
 
 
 func path_choices() -> Dictionary:
