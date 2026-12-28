@@ -5,8 +5,9 @@ const INK := Color("17242a")
 const IVORY := Color("fff1d2")
 const MUTED := Color("b9ccce")
 const STATES := ["normal", "hover", "pressed", "hover_pressed", "disabled"]
-const FILLS := ["132932", "244753", "0a1a22", "112731", "202d33"]
-const BRASS := ["e7b969", "ffda89", "cc9e53", "ddb665", "37454a"]
+const FILLS := ["152f38", "28505b", "0b1c25", "16343d", "202b30"]
+const BRASS := ["edbd6c", "ffda89", "d3a354", "e4b265", "303c41"]
+const FOCUS := Color("9af8f1")
 static var _skin: Theme
 
 
@@ -46,13 +47,14 @@ static func _shared() -> Theme:
 		var ring := StyleBoxFlat.new()
 		ring.draw_center = false
 		ring.set_border_width_all(3 if primary else 2)
-		ring.border_color = Color("92ffff")
-		ring.set_expand_margin_all(2)
-		ring.set_corner_radius_all(3)
-		ring.corner_radius_top_left = 11
-		ring.corner_radius_bottom_right = 11
-		ring.shadow_color = Color("06141bba")
-		ring.shadow_size = 3
+		# Тёмный просвет отделяет фокус от латуни и остаётся при нажатии.
+		ring.border_color = FOCUS
+		ring.set_expand_margin_all(4 if primary else 3)
+		ring.set_corner_radius_all(5)
+		ring.corner_radius_top_left = 12
+		ring.corner_radius_bottom_right = 12
+		ring.shadow_color = Color("04141ce8")
+		ring.shadow_size = 2
 		_skin.set_stylebox("focus", kind, ring)
 	return _skin
 
@@ -61,12 +63,16 @@ static func _plate(index: int, primary: bool) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	var down := index in [2, 3]
 	box.bg_color = Color(BRASS[index] if primary else FILLS[index])
-	box.border_color = Color("ffe6a9") if primary or index in [1, 3] else Color("67878b")
+	box.border_color = Color("fff0b9") if primary else Color("73949a")
+	if down:
+		box.border_color = Color("9e642e") if primary else Color("ceab6d")
+	elif index == 1:
+		box.border_color = Color("fff6cb") if primary else Color("b0d7d6")
 	if index == 4:
-		box.border_color = Color("506167")
+		box.border_color = Color("54666b")
 	box.set_border_width_all(1)
 	box.border_width_top = 3 if down else 1
-	box.border_width_bottom = 1 if down else 3
+	box.border_width_bottom = 1 if down or index == 4 else 3
 	box.set_corner_radius_all(2)
 	box.corner_radius_top_left = 9
 	box.corner_radius_bottom_right = 9
