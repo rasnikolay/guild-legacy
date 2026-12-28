@@ -604,7 +604,7 @@ mod cover_detour {
 
     // Два независимых продолжения одного состава до выбора пути.
     // 375 опыта ещё не дают личной прибавки. Награду здесь не выдаём.
-    fn expedition(route: u8) -> ([usize; 3], [u64; 3], Vec<(u8, u64)>) {
+    fn prepared(route: u8) -> (State, Formation, Scenario, Vec<(Stats, Build)>) {
         let ids = [2, 1, 3].map(|n| HeroId::new(n).unwrap());
         let formation = Formation::restore(
             [Some(ids[0]), Some(ids[1]), Some(ids[2]), None, None],
@@ -638,8 +638,7 @@ mod cover_detour {
         let members =
             crate::company::members(&s.roster().unwrap(), &s.inventory, &s.loadouts, &formation)
                 .unwrap();
-        let mut book = s.skills;
-        book.validate(&s.loadouts, s.progress.level()).unwrap();
+        s.skills.validate(&s.loadouts, s.progress.level()).unwrap();
         let scenario = Scenario::for_departure(atlas_data::Departure {
             key: atlas_data::latest(route, 0).unwrap(),
             completed: 1,
@@ -648,6 +647,13 @@ mod cover_detour {
         .unwrap()
         .with_tactics()
         .with_focused_power();
+        (s, formation, scenario, members)
+    }
+
+    fn expedition(route: u8) -> ([usize; 3], [u64; 3], Vec<(u8, u64)>) {
+        let (s, formation, scenario, members) = prepared(route);
+        let selected = s.loadouts[0].selection();
+        let mut book = s.skills;
         let rows = scenario.formation_opening(&members, &formation).unwrap();
         assert_eq!(
             Opening::excluded_on_route(&rows, Secondary::Cover),
@@ -702,6 +708,101 @@ mod cover_detour {
             totals[index] = book.schools.uses(FOUNDER)[0];
         }
         (targets, totals, contacts)
+    }
+
+    #[test]
+    fn пауза_после_поглощения_должна_оставить_один_зачёт_автору_при_обоих_темпах() {
+        use guild_systems::tempo::{Playback, Speed};
+        use scheduler::batch::{self, Run};
+
+        let (_, formation, scenario, members) = prepared(2);
+        let plan = Plan::with_scenario(scenario, 2, 17, &formation, members).unwrap();
+        let mut initial = plan.start().unwrap();
+        initial.run(83, None);
+        let mut reference = None;
+        for speed in [Speed::Normal, Speed::Quad] {
+            let mut state = plan.restore(&initial.checkpoint()).unwrap();
+            let mut hits = Vec::new();
+            let mut paused = false;
+            let reports = loop {
+                let run = Run::live(
+                    8,
+                    1,
+                    &mut state,
+                    1,
+                    Playback {
+                        speed,
+                        paused: false,
+                    },
+                )
+                .unwrap();
+                let row = batch::advance(vec![run], Some(8)).unwrap().remove(0);
+                let block = row
+                    .events
+                    .iter()
+                    .any(|e| e["cover_blocked"].as_u64().is_some_and(|n| n > 0));
+                hits.extend(row.events.into_iter().filter(|e| e["kind"] == "contact"));
+                if block && !paused {
+                    let before = state.view();
+                    let pause = Run::live(
+                        8,
+                        1,
+                        &mut state,
+                        1,
+                        Playback {
+                            speed,
+                            paused: true,
+                        },
+                    )
+                    .unwrap();
+                    let still = batch::advance(vec![pause], None).unwrap().remove(0);
+                    assert!(still.events.is_empty() && still.member_reports.is_empty());
+                    assert_eq!(still.used, 0);
+                    assert_eq!(state.tick(), 87);
+                    assert_eq!(state.view(), before);
+                    state = plan.restore(&state.checkpoint()).unwrap();
+                    assert_eq!(state.view(), before);
+                    paused = true;
+                }
+                if !row.member_reports.is_empty() {
+                    break row.member_reports;
+                }
+                assert!(row.used > 0);
+            };
+            assert!(paused);
+            let cast = hits.iter().find(|h| h["attack"] == "cover").unwrap();
+            assert_eq!(cast["cover_ids"], json!([0]));
+            assert_eq!(
+                (
+                    cast["tick"].as_u64(),
+                    cast["actor_id"].as_u64(),
+                    cast["action_id"].as_u64()
+                ),
+                (Some(84), Some(101), Some(10))
+            );
+            let blocks = hits
+                .iter()
+                .filter(|h| {
+                    h["cover_actor_id"] == cast["actor_id"]
+                        && h["cover_action_id"] == cast["action_id"]
+                })
+                .map(|h| {
+                    json!([
+                        h["tick"],
+                        h["action_id"],
+                        h["victim_id"],
+                        h["cover_blocked"]
+                    ])
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(blocks, [json!([86, 11, 0, 2]), json!([181, 19, 0, 1])]);
+            assert_eq!(reports[0].school_uses, [0, 0]);
+            assert_eq!(reports[1].school_uses, [1, 0]);
+            assert_eq!(reports[1].hero_id, FOUNDER);
+            assert_eq!(reports[1].school_mastery, [1, 0]);
+            let current = (hits, reports);
+            assert_eq!(&*reference.get_or_insert_with(|| current.clone()), &current);
+        }
     }
 
     #[test]
