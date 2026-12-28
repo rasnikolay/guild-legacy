@@ -71,3 +71,56 @@ static func available(view: Dictionary, home: Dictionary) -> bool:
 		if not row.has("focus") or (row.focus != null and (not row.focus is Dictionary or row.focus.get("id","") != focus.get("id"))):
 			return false
 	return true
+
+
+static func same(trip: Dictionary, home: Dictionary) -> bool:
+	return (not trip.get("stale",false) and current(trip.steps,home)
+		and home.gold == trip.gold and home.metal == trip.metal)
+
+
+static func bag_key(trip: Dictionary, home: Dictionary, view: Dictionary) -> String:
+	if not same(trip,home) or view.get("hero_id",home.hero_id) != trip.steps.hero_id:
+		return ""
+	for row in view.get("rows",[]):
+		if (row.get("id") == trip.id and row.get("owner_id") == trip.steps.hero_id
+				and row.get("rank") == "+0" and row.get("can_forge") == true and row.get("key") is String):
+			return row.key
+	return ""
+
+
+static func _stock(trip: Dictionary, home: Dictionary, view: Dictionary) -> bool:
+	return (same(trip,home) and view.get("pair_steps") == trip.steps
+		and view.get("item_id") == trip.id and view.get("owner_id") == trip.steps.hero_id
+		and view.get("alloy") == trip.steps.alloy and view.get("workshop_stock") == {"gold":trip.gold,"metal":trip.metal})
+
+
+static func matches_price(trip: Dictionary, home: Dictionary, view: Dictionary) -> bool:
+	if not _stock(trip,home,view) or view.get("rank") != "+0":
+		return false
+	var price := choice(trip.steps,trip.id)
+	var row: Dictionary = view.get("alloy_sharpen",{})
+	return (not price.is_empty() and row.get("allowed") == true and not row.get("key","").is_empty()
+		and row.get("gold") == price.gold and row.get("metal") == price.metal
+		and row.get("alloy_cost") == price.alloy and row.get("remaining") == price.remaining)
+
+
+static func paid(trip: Dictionary, home: Dictionary, view: Dictionary, offer: Dictionary) -> Dictionary:
+	if (offer.get("id") != "alloy_sharpen" or offer.get("key","").is_empty()
+			or view.get("confirmed_token") != offer.key or view.get("rank") != "+1"
+			or not view.get("pair_steps") is Dictionary or not view.pair_steps.get("choices") is Array):
+		return {}
+	var price := choice(trip.steps,trip.id)
+	if price.is_empty():
+		return {}
+	var next := trip.duplicate(true)
+	next.gold = price.remaining.gold
+	next.metal = price.remaining.metal
+	next.steps.alloy = price.remaining.alloy
+	next.steps.focus = price.focus
+	next.steps.revision = str(int(trip.steps.revision) + 1)
+	for part in next.steps.parts:
+		if part.item_id == trip.id:
+			part.level = 1.0 if part.level is float else 1
+	# Новые цены получаем из ответа и затем сверяем с развитием.
+	next.steps.choices = view.pair_steps.choices.duplicate(true)
+	return next if _stock(next,home,view) else {}

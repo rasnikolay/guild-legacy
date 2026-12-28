@@ -59,6 +59,8 @@ var _source_trip := {}
 var _workshop_trips := {}
 var _workshop_report := {}
 var _pair_study := {}
+const PairSteps := preload("res://r02/progress/pair_steps.gd")
+var _alloy_trip := {}
 var _returning := {}
 var _forge_from_bag := false
 var _bag_from_gear := false
@@ -274,6 +276,11 @@ func _settled(answer: Dictionary) -> void:
 	var guild_open: bool = page == "progress" and $Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
+	if page == "forge" and not _alloy_trip.is_empty() and not _quit_after_save and not _closing:
+		_alloy_trip.stale = true
+		_leaving = ""
+		_send({"op":"progress"})
+		return
 	if guild_open and not queued.is_empty() and not _quit_after_save:
 		# Ввод до выплаты не должен подтверждать старую цену.
 		_salvage_research = {}
@@ -482,6 +489,11 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		if not _alloy_trip.is_empty() and op in ["bag","forge","reforge_preview","cancel_reforge","confirm"] and not answer.has("home"):
+			_alloy_trip.stale = true
+			_send({"op":"progress"})
+			return
+		_alloy_trip = {}
 		_pair_study = {}
 		_practice_origin = {}
 		_guild_origin = {}
@@ -769,6 +781,8 @@ func _process(delta: float) -> void:
 		answer.view.open_preset = true
 		if op == "preset_depart":
 			$Fight.clear_entry_speed()
+	if not _alloy_trip.is_empty() and _pair_response(op,destination,answer):
+		return
 	if page == "progress" and destination == "bag" and _skill_return == "forge":
 		var follow: bool = _skill_goal.has("follow") and answer.view.get("hero_id") == _skill_goal.get("hero_id")
 		for row in answer.view.rows:
@@ -1245,7 +1259,34 @@ func _same_salvage_account(home: Dictionary) -> bool:
 	return owner == home.get("hero_id") and home.gold == have.gold and home.metal == have.metal
 
 
+func _pair_response(op: String, destination: String, answer: Dictionary) -> bool:
+	if destination == "bag" and op == "bag" and page == "progress":
+		var key := PairSteps.bag_key(_alloy_trip,answer.home,answer.view)
+		if not key.is_empty():
+			_send({"op":"forge","key":key})
+			return true
+	elif destination == "forge":
+		if op == "confirm":
+			var updated := PairSteps.paid(_alloy_trip,answer.home,answer.view,$Forge._workshop._offer)
+			if not updated.is_empty():
+				_alloy_trip = updated
+				_send({"op":"progress"})
+				return true
+		elif PairSteps.matches_price(_alloy_trip,answer.home,answer.view):
+			return false
+	else:
+		return false
+	_alloy_trip.stale = true
+	_send({"op":"progress"})
+	return true
+
+
 func _skill_travel(destination: String, goal: Dictionary) -> void:
+	if destination == "pair_step":
+		if page == "progress" and pending.is_empty() and PairSteps.same(goal,snapshot):
+			_alloy_trip = goal
+			_send({"op":"bag"})
+		return
 	if pending == "settle" and goal.get("context",{}).has("pair_origin"):
 		$Progress.show_error("Дождитесь итога зала и проверьте набор заново.")
 		return
@@ -1506,7 +1547,7 @@ func _leave() -> void:
 		return
 	if page == "bag" and not _bag_from_gear and not _return_list:
 		$Bag.remember_storage()
-	if page == _skill_return:
+	if page == _skill_return or (page == "forge" and not _alloy_trip.is_empty()):
 		destination = "progress"
 	elif page == "forge" and _forge_from_bag and not _bag_from_gear:
 		destination = "bag"
@@ -1527,6 +1568,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	if reset or next not in ["progress","forge"]:
+		_alloy_trip = {}
 	var returning_report := _journal_report
 	var preparation := _pair_study if former == "receipt" and next == "progress" and not reset else {}
 	_pair_study = {}
@@ -1564,7 +1607,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_find_repeating = false
 	if former == "gear" and next == "progress":
 		_editing_set = $Gear.editing_preset()
-	if reset or (_editing_set >= 0 and next not in ["gear", "progress"]):
+	if reset or (_editing_set >= 0 and next not in ["gear", "progress"] and _alloy_trip.is_empty()):
 		_editing_set = -1
 		$Gear.discard_sets()
 	if reset or next not in ["receipt", "progress", "gear", "forge", "map", "bag", "fight"]:
@@ -1705,7 +1748,17 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				study_context.pair_origin.issued = answer.pair_link
 			if study_context.has("guild_hero") and former != _skill_return and not (former == "receipt" and _receipt_node == _skill_goal.get("id")):
 				study_context = {}
-			if not preparation.is_empty():
+			if not _alloy_trip.is_empty():
+				study_context = {}
+				if (PairSteps.same(_alloy_trip,snapshot) and answer.view.get("pair_steps") == _alloy_trip.steps
+						and PairSteps.available(answer.view,snapshot)):
+					study_context.alloy_return = _alloy_trip
+				else:
+					$Progress._pairs.hide()
+					answer.view.erase("pair_steps")
+					_delayed_error = "Условия изменились. Проверьте набор и цену заново."
+				_alloy_trip = {}
+			elif not preparation.is_empty():
 				study_context = {}
 				if SourceTrip.pair_action(preparation,snapshot,answer.view):
 					target = preparation.pair_plan.study.id
@@ -1870,7 +1923,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			answer.view.workshop_context = {"campaign_id":snapshot.get("campaign_id"),
 				"hero_id":snapshot.get("hero_id"),"revision":snapshot.get("revision")}
 			$Forge.present(answer.view)
-			if former == "progress" and _skill_return == "forge" and _skill_goal.get("kind") == "specialize":
+			if former == "progress" and not _alloy_trip.is_empty():
+				$Forge.resume_workshop(0)
+			elif former == "progress" and _skill_return == "forge" and _skill_goal.get("kind") == "specialize":
 				var preset := int(_skill_goal.context.preset)
 				var id: String = _skill_goal.get("path_id", "")
 				if _skill_goal.has("follow") and (answer.view.get("hero_id") != _skill_goal.hero_id or answer.view.get("item_id") != _skill_goal.item_id or answer.view.get("owner_id") != _skill_goal.hero_id or preload("res://r02/progress/follow_up.gd").choice(answer.view.get("specializations", []), preset, id) < 0):
