@@ -2363,3 +2363,104 @@ fn итог_должен_ссылаться_на_свой_образец_при_
         assert_eq!(&receipt["journal_link"], link);
     }
 }
+
+mod repeat_pair {
+    use super::*;
+    use crate::session::focus;
+    use guild_systems::{drops, ids::HeroId, roster::company::Change, skills::Selection};
+
+    fn prepared() -> (State, Offer) {
+        let mut s = start();
+        for r in [0, 1, 7] {
+            s = win(send(&s, r, 0, false), 30);
+        }
+        for n in 2..=3 {
+            s = step(&s, Command::Company(Change::Join(HeroId::new(n).unwrap())));
+        }
+        s.skills.training = true;
+        for n in 1..=3 {
+            let item = s
+                .inventory
+                .issue(drops::for_win(std::num::NonZeroU64::MIN))
+                .unwrap();
+            s.inventory.equip(HeroId::new(n).unwrap(), item.id).unwrap();
+        }
+        s.loadouts[0].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
+        s.skills.heroes.entry(FOUNDER).or_default().mastery[2] = 11;
+        s.validate().unwrap();
+        let route = offer(&s, "map", drops::atlas_data::get(7, 0).unwrap()).unwrap();
+        (s, route)
+    }
+
+    fn choice() -> focus::Personal {
+        serde_json::from_value(json!({"hero_id":"1","id":"assault"})).unwrap()
+    }
+
+    #[test]
+    fn пара_в_повторе_должна_сохранить_обе_цели_при_смене_строя() {
+        let (s, route) = prepared();
+        let initial = s.clone();
+        let key = &route.loot[0].goal_key;
+        let trio = ["2", "1", "3", "", ""].map(String::from);
+        let pair = ["1", "2", "", "", ""].map(String::from);
+        let before = opening(&s, "map", key, trio).unwrap();
+        let after = opening(&s, "map", key, pair.clone()).unwrap();
+        let targets = |row: &Value| {
+            row["opening"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["targets"].as_u64().unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(targets(&before), [1, 1, 1]);
+        assert_eq!(targets(&after), [2, 2, 1]);
+        let warning = &before["personal_warnings"][0];
+        assert_eq!(warning["hero_id"], "1");
+        assert_eq!(warning["id"], "assault");
+        assert_eq!(warning["missing_uses"], 1);
+        assert_eq!(warning["skill"], "sweep");
+        assert_eq!(after["personal_warnings"], json!([]));
+        assert_eq!(after["slots"], json!(pair));
+        assert_eq!(after["hero_ids"], json!(["1", "2"]));
+        assert_eq!(s, initial);
+
+        let cmd = depart(&s, "map", key, Some(pair)).unwrap();
+        let departure = route.select(key).unwrap();
+        assert_eq!(departure.goal, Some(route.loot[0].spec));
+        crate::company::income::gate(&s, departure).unwrap();
+        let (goal, _) = focus::personal(&s, "map".into(), true, &cmd, Some(choice())).unwrap();
+        let mut next = step(&s, cmd);
+        next.trails.playback = Some(crate::session::Playback::BACKGROUND);
+        next.enable_series(None).unwrap();
+        let n = next.active.unwrap().attempt;
+        next.trails
+            .company
+            .series
+            .orders
+            .get_mut(&n)
+            .unwrap()
+            .until_personal = goal;
+        let restored = copy(&next);
+        assert_eq!(restored.target_departure(n), Some(departure));
+        let saved = restored.trails.company.series.orders[&n]
+            .until_personal
+            .unwrap();
+        assert_eq!(saved.hero, FOUNDER);
+        assert_eq!(saved.milestone.id(), "assault");
+        let formation = &restored.run().unwrap().formation;
+        assert_eq!(
+            formation.slots(),
+            [Some(FOUNDER), HeroId::new(2), None, None, None]
+        );
+        assert!(!saved.reached(&restored, formation).unwrap());
+    }
+
+    #[test]
+    fn пара_в_повторе_не_должна_переносить_рубеж_без_героя() {
+        let (s, route) = prepared();
+        let slots = ["2", "3", "", "", ""].map(String::from);
+        let cmd = depart(&s, "map", &route.loot[0].goal_key, Some(slots)).unwrap();
+        assert!(focus::personal(&s, "map".into(), true, &cmd, Some(choice())).is_err());
+    }
+}
