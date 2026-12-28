@@ -283,8 +283,10 @@ mod tests {
         let current = views::archived(&s, last).unwrap();
         assert_eq!(old["briefing"]["founder_present"], true);
         assert_eq!(current["briefing"]["founder_present"], false);
-        assert_eq!(old["briefing"]["stage"], "complete");
-        assert!(old["briefing"]["next_route_id"].is_null());
+        let today = views::home(&s);
+        for key in ["stage", "next_route_id", "difficulty", "routes"] {
+            assert_eq!(old["briefing"][key], today["briefing"][key]);
+        }
         let rows = heroes(&s).unwrap();
         assert_eq!(rows[0]["last_contribution"]["attempt_id"], n.to_string());
         assert_eq!(rows[1]["last_contribution"]["attempt_id"], last.to_string());
