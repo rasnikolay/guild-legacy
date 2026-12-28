@@ -87,6 +87,9 @@ func _visit() -> void:
 	home.show()
 	home.present(data,true)
 	await process_frame
+	if not await _picker_return(home, data):
+		quit(1)
+		return
 	if not _updated_goal(home, data) or not _equipment_change():
 		quit(1)
 		return
@@ -133,7 +136,10 @@ func _visit() -> void:
 		quit(1)
 		return
 	home.hide()
-	if not _formation(screen,view) or not _exchange() or not _first_payment() or not _inspect():
+	if not _formation(screen,view) or not _chapter_hero(screen,view) or not _tempo_refresh(screen,view):
+		quit(1)
+		return
+	if not _exchange() or not _first_payment() or not _inspect():
 		quit(1)
 		return
 	print("GL_CHAPTER_KEYS_OK")
@@ -313,5 +319,100 @@ func _formation(screen, view: Dictionary) -> bool:
 	if screen._forecast.visible or not screen._personal_opening().is_empty():
 		push_error("Поздний ответ с другими местами не должен открыть прогноз")
 		return false
+	screen.hide()
+	return true
+
+
+func _picker_return(home, data: Dictionary) -> bool:
+	home.heroes.grab_focus()
+	_key(KEY_ENTER)
+	await process_frame
+	var popup: PopupMenu = home.heroes.get_popup()
+	if not popup.visible:
+		push_error("Enter должен открыть выбор героя")
+		return false
+	var updated := data.duplicate(true)
+	updated.heroes[0].busy_reason = ""
+	updated.heroes[0].last_contribution = {"assignment_id":"8","attempt_id":"10","room":1,"damage_dealt":17}
+	home.refresh_live(updated,true)
+	popup.hide()
+	await process_frame
+	_key(KEY_F2)
+	var text: String = home._briefing.body.get_parsed_text()
+	if not home.heroes.current.busy_reason.is_empty() or text.contains("В походе") or not text.contains("Урон 17"):
+		push_error("После отмены выбора сведения должны учитывать возвращение героя")
+		return false
+	_key(KEY_ESCAPE)
+	return true
+
+
+func _chapter_hero(screen, view: Dictionary) -> bool:
+	var changed := view.duplicate(true)
+	changed.runs = []
+	changed.chapter.routes.remove_at(0)
+	var first: Dictionary = changed.company.heroes[0]
+	first.busy_reason = ""
+	first.role = {"id":"swordsman","title":"Мечник"}
+	var second := first.duplicate(true)
+	second.id = "2"
+	second.role = {"id":"guard","title":"Страж"}
+	changed.company.heroes.append(second)
+	changed.party_home = {"hero_id":"1","heroes":[first,second],"yard":{"heroes":[
+		{"hero_id":"1","free":true,"equipment":{}},{"hero_id":"2","free":true,"equipment":{"wide":true}}]}}
+	screen.discard()
+	screen.show()
+	screen.present(changed)
+	var card = screen._chapter
+	if not card._portrait.visible or not card._identity.text.contains("№1"):
+		push_error("Перед сменой строя нужен первый герой")
+		return false
+	if not screen._party.prepare_group(["","","2","",""]):
+		push_error("Не удалось заменить участника")
+		return false
+	screen._return_from_party()
+	if not card._portrait.visible or card._shown_id != "2" or not card._identity.text.contains("Страж") or not card.seats[2].text.contains("№2 Ира"):
+		push_error("После замены одноимённого героя нужны его номер и роль")
+		return false
+	screen.refresh_live(view)
+	if card._portrait.visible or card._identity.visible or card._badge.visible:
+		push_error("После изменения занятости прежняя карточка должна скрыться")
+		return false
+	return true
+
+
+func _tempo_refresh(screen, view: Dictionary) -> bool:
+	for speed in [4,1]:
+		var draft := view.duplicate(true)
+		draft.erase("chapter")
+		var other: Dictionary = draft.company.heroes[0].duplicate(true)
+		other.id = "2"
+		other.busy_reason = ""
+		draft.company.heroes.append(other)
+		draft.company.slots = ["2","","","",""]
+		screen.discard()
+		screen.show()
+		screen.present(draft)
+		_sent.clear()
+		screen.refresh_live({"runs":[]})
+		screen._depart.grab_focus()
+		_key(KEY_ENTER)
+		if _sent != [{"op":"map","refresh":true}]:
+			push_error("После выплаты сначала нужна свежая карта")
+			return false
+		_sent.clear()
+		draft.runs = []
+		draft.routes[1].key = "fresh"
+		draft.routes[1].start_speed = speed
+		draft.routes[1].cleared = true
+		screen.present(draft)
+		if speed == 4:
+			if not _sent.is_empty() or not screen._depart.has_focus() or not screen._depart.text.contains("×4"):
+				push_error("Новый темп требует повторного решения")
+				return false
+			_key(KEY_ENTER)
+		if _sent != [{"op":"depart","key":"fresh","slots":draft.company.slots}]:
+			push_error("При тех же условиях нужна ровно одна отправка со свежим ключом")
+			return false
+	screen.discard()
 	screen.hide()
 	return true
