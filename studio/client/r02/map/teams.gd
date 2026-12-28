@@ -14,6 +14,8 @@ var _pick: Array[Button] = []
 var _start := Button.new()
 var _details: Array[RichTextLabel] = []
 var _route := {}
+var _roads: Array[Dictionary] = []
+var _road := OptionButton.new()
 var _teams := []
 var _original := []
 var _waiting := ""
@@ -44,6 +46,10 @@ func _ready() -> void:
 	_place(_title, Rect2(60, 20, 842, 50), 25)
 	_title.clip_text = true
 	_place(_back, Rect2(920, 20, 300, 50), 18)
+	_place(_road, Rect2(478, 20, 422, 50), 17)
+	_road.fit_to_longest_item = false
+	_road.clip_text = true
+	_road.item_selected.connect(_change_road)
 	_back.text = "Отмена · вернуть А   Esc"
 	_back.pressed.connect(cancel)
 	_place(_picture, Rect2(60, 87, 1160, 150), 17)
@@ -86,17 +92,25 @@ func reset() -> void:
 	_waiting = ""
 	_token = ""
 	_route = {}
+	_roads.clear()
+	_road.clear()
+	_road.hide()
 	_teams = []
 	_original = []
 	_stale = false
 	_reviewed = false
 
 
-func open(route: Dictionary, drafts: Array, people: Array, reason: String, original: Array = []) -> void:
+func open(route: Dictionary, drafts: Array, people: Array, reason: String, original: Array = [], alternatives: Array = []) -> void:
 	reset()
 	_original = original.duplicate()
 	_back.text = "Отмена · вернуть А   Esc" if original.is_empty() else "Вернуть тройку   Esc"
-	_route = route
+	_route = route.duplicate(true)
+	_roads.append(_route)
+	if reason.is_empty() and not preview_only and route.get("cleared", false) and route.get("unlocked", false):
+		for other in alternatives:
+			if other is Dictionary and other.get("cleared") == true and other.get("unlocked") == true and not str(other.get("key", "")).is_empty() and Navigator.pair(other) != Navigator.pair(_route):
+				_roads.append(other.duplicate(true))
 	_reason = reason
 	for hero in people:
 		if hero.has("items"):
@@ -110,6 +124,13 @@ func open(route: Dictionary, drafts: Array, people: Array, reason: String, origi
 		_teams.append({"slots":slots.duplicate(), "heroes":heroes, "reason":""})
 	_title.text = "%s · %s · %s" % [route.title, Navigator.condition(route),
 		"два строя" if original.is_empty() else "пара и одиночка на одном пути"]
+	_title.size.x = 408 if _roads.size() > 1 else 842
+	if _roads.size() > 1:
+		_title.text = "А · " + _caption(_route)
+		for road in _roads:
+			_road.add_item("Б · " + _caption(road))
+		_road.select(0)
+		_road.show()
 	_title.tooltip_text = _title.text
 	_start.text = "Оба в фон ×2"
 	_start.visible = reason.is_empty()
@@ -120,16 +141,50 @@ func open(route: Dictionary, drafts: Array, people: Array, reason: String, origi
 	_next()
 
 
+func choosing_route() -> bool:
+	return _road.get_popup().visible
+
+
+func _caption(route: Dictionary) -> String:
+	return "%s · %s" % [route.title, Navigator.condition(route)]
+
+
+func _path(index: int) -> Dictionary:
+	return _roads[_road.selected] if index == 1 and _road.visible else _route
+
+
+func _change_road(index: int) -> void:
+	if not _road.is_visible_in_tree() or _stale or not _waiting.is_empty():
+		return
+	if index < 0 or index >= _roads.size() or index != _road.selected:
+		invalidate()
+		return
+	_token = ""
+	_index = 1
+	_teams[1].erase("opening")
+	for i in 2:
+		_teams[i].erase("if_won")
+		_teams[i].reason = ""
+		_options[i].hide()
+	_details[1].text = ""
+	_outcome.hide()
+	_picture.present(_teams)
+	_next()
+
+
 func _next() -> void:
 	if _index < 2:
 		_waiting = "opening"
 		_controls("Сверяем пять мест и прогноз каждого зала…")
-		requested.emit({"op":"opening", "key":_route.key, "slots":_teams[_index].slots.duplicate()})
+		requested.emit({"op":"opening", "key":_path(_index).key, "slots":_teams[_index].slots.duplicate()})
 	elif _reason.is_empty() or preview_only:
 		_waiting = "teams_preview"
 		_reviewed = true
 		_controls("Проверяем героев и вещи обоих отрядов…")
-		requested.emit({"op":"teams_preview", "key":_route.key, "slots":[_teams[0].slots.duplicate(), _teams[1].slots.duplicate()]})
+		var request := {"op":"teams_preview", "key":_route.key, "slots":[_teams[0].slots.duplicate(), _teams[1].slots.duplicate()]}
+		if _path(1).key != _route.key:
+			request.second_key = _path(1).key
+		requested.emit(request)
 	else:
 		_controls(_reason)
 
@@ -138,13 +193,14 @@ func receive(op: String, data: Dictionary) -> void:
 	if not visible or op != _waiting:
 		return
 	_waiting = ""
-	if _stale or Vector2i(int(data.get("route_id", -1)), int(data.get("difficulty", -1))) != Navigator.pair(_route):
+	var route := _path(_index if op == "opening" else 0)
+	if _stale or Vector2i(int(data.get("route_id", -1)), int(data.get("difficulty", -1))) != Navigator.pair(route):
 		invalidate()
 		return
 	if op == "opening":
 		var team: Dictionary = _teams[_index]
 		var ids: Array = team.slots.filter(func(id): return id != "")
-		if data.get("slots") != team.slots or data.get("hero_ids") != ids or not Navigator.matches_team(_route, data.hero_ids, ids):
+		if data.get("slots") != team.slots or data.get("hero_ids") != ids or not Navigator.matches_team(route, data.hero_ids, ids):
 			invalidate()
 			return
 		_show_forecast(team, data.get("opening", []))
@@ -158,6 +214,9 @@ func receive(op: String, data: Dictionary) -> void:
 	for i in 2:
 		var row: Variant = data.teams[i]
 		if not row is Dictionary or row.get("slots") != _teams[i].slots or not row.get("reason") is String:
+			invalidate()
+			return
+		if _road.visible and Vector2i(int(row.get("route_id", -1)), int(row.get("difficulty", -1))) != Navigator.pair(_path(i)):
 			invalidate()
 			return
 		_teams[i].reason = row.reason
@@ -238,11 +297,12 @@ func _controls(message: String) -> void:
 		_status.text += "\n«Оба в фон» отправит два отряда одновременно, по одному походу без заказа и повтора."
 	_status.tooltip_text = _status.text
 	_back.disabled = not _waiting.is_empty()
+	_road.disabled = _back.disabled or _stale
 	for button in _pick:
 		button.disabled = _back.disabled or _stale
 	_start.disabled = _back.disabled or _stale or _token.is_empty()
 	if not _back.disabled:
-		Navigation.link([[_back], _details, [_options[0], _outcome], [_options[1]], [_pick[0], _pick[1], _start]])
+		Navigation.link([[_road, _back], _details, [_options[0], _outcome], [_options[1]], [_pick[0], _pick[1], _start]])
 		_back.grab_focus()
 
 

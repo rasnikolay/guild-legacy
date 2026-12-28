@@ -9,6 +9,7 @@ var teams := preload("res://r02/map/teams.gd").new()
 var _trial: Button
 var _split: Button
 var _trial_route := {}
+var _alternatives: Array = []
 var _trial_reason := ""
 var _first := []
 var _cycles: Button
@@ -168,9 +169,10 @@ func _button(parent: Control, caption: String, box: Rect2, callback: Callable) -
 	return button
 
 
-func allow_trial(route: Dictionary, reason: String) -> void:
+func allow_trial(route: Dictionary, reason: String, alternatives: Array = []) -> void:
 	_trial_route = route
 	_trial_reason = reason
+	_alternatives = alternatives if reason.is_empty() and not teams.preview_only else []
 	if visible and _body.visible and _chosen in _ids:
 		_trial.visible = _person().has("items") and not route.is_empty() and not _locked and retry_problem.is_empty() and slots.size() == 5
 		_split.visible = _can_split()
@@ -198,7 +200,7 @@ func _split_team() -> void:
 			single[i] = ""
 	_body.hide()
 	_back.hide()
-	teams.open(_trial_route, [pair, single], _people, "", slots)
+	teams.open(_trial_route, [pair, single], _people, "", slots, _alternatives)
 
 
 func _try_team() -> void:
@@ -210,7 +212,7 @@ func _try_team() -> void:
 		return
 	_body.hide()
 	_back.hide()
-	teams.open(_trial_route, [_first, slots], _people, _trial_reason)
+	teams.open(_trial_route, [_first, slots], _people, _trial_reason, [], _alternatives)
 
 
 func _finish_trial(selected: Array, refresh: bool) -> void:
@@ -229,6 +231,7 @@ func discard() -> void:
 	_loadout.hide()
 	_first = []
 	_trial_route = {}
+	_alternatives = []
 	teams.reset()
 	_back.show()
 	_history = false
@@ -782,6 +785,8 @@ func show_error(message: String) -> void:
 
 func leave() -> void:
 	if teams.visible:
+		if teams.choosing_route():
+			return
 		teams.cancel()
 		return
 	if not _first.is_empty() and not _exchange.get_popup().visible:
