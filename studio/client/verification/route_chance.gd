@@ -4,9 +4,9 @@ extends "res://verification/route_decision.gd"
 func _chance() -> bool:
 	var view := _offer_view()
 	view.routes[0].loot = [{"name":"Вещь","percent":35,"goal_key":"first","chance":"35 %"}]
-	view.routes[1].loot = [{"name":"Вещь","percent":60,"goal_key":"other"},
-		{"name":"Вещь","percent":50,"normal_percent":35,"goal_key":"same"},
-		{"name":"Другая","percent":5,"normal_percent":10,"goal_key":"down"}]
+	view.routes[1].loot = [{"name":"Вещь","percent":60,"chance":"60 %","goal_key":"other"},
+		{"name":"Вещь","percent":50,"chance":"50 %","normal_percent":35,"goal_key":"same"},
+		{"name":"Другая","percent":5,"chance":"5 %","normal_percent":10,"goal_key":"down"}]
 	view.routes[1].repeat_reason = "Нужна победа"
 	_map.present(view)
 	_map._mark_goal(0)
