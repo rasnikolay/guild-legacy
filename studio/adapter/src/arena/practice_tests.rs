@@ -364,3 +364,25 @@ fn две_живые_цели_должны_снять_исключение_бе�
     a.run(1, None);
     assert_eq!(a.visible.heroes[0].useful.sweep, 1);
 }
+
+#[test]
+fn выбор_приёма_должен_различать_исключение_по_залам_и_неизвестность() {
+    let mut team = (1..=3)
+        .map(|id| preview_tests::early(id, false))
+        .collect::<Vec<_>>();
+    team[0].1.secondary = Some(Secondary::Cover);
+    let data = practice(0);
+    let rows = data.opening(&team).unwrap();
+    assert!(Opening::excluded_on_route(&rows, Secondary::Cover));
+    assert!(!Opening::excluded_on_route(&rows[..2], Secondary::Cover));
+    assert!(!Opening::excluded_on_route(&rows, Secondary::BraceHit));
+    assert_eq!(rows[2].exclusion(Secondary::Cover), Some("single_target"));
+    assert_eq!(rows[0].exclusion(Secondary::Mend), Some("volley_end"));
+    let pair = data.opening(&team[..2]).unwrap();
+    assert!(!Opening::excluded_on_route(&pair, Secondary::Cover));
+    assert_eq!(pair[0].exclusion(Secondary::Sunder), None);
+    let preview = plan_for(data, 1, team[..2].to_vec())
+        .comparison(FOUNDER)
+        .unwrap();
+    assert!(json!(preview).get("secondary_excluded").is_none());
+}

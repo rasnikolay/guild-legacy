@@ -61,14 +61,27 @@ impl Opening {
         }
     }
 
+    /// Причина невозможности применения в зале. None не гарантирует контакт.
+    pub fn exclusion(&self, skill: Secondary) -> Option<&'static str> {
+        match skill {
+            Secondary::Sweep | Secondary::Cover => Self::sweep_reason(self.targets),
+            _ if self.targets == 0 => Some("volley_end"),
+            _ => None,
+        }
+    }
+
     /// Только строки одного прогноза для одного состава обычного маршрута.
     /// Неполные данные и повтор одного зала не доказывают отсутствие цели.
-    pub fn sweep_excluded_on_route(rows: &[Self]) -> bool {
+    pub fn excluded_on_route(rows: &[Self], skill: Secondary) -> bool {
         rows.len() == usize::from(ENCOUNTERS)
             && (1..=ENCOUNTERS).all(|room| {
                 rows.iter()
-                    .any(|row| row.room == room && row.sweep_excluded.is_some())
+                    .any(|row| row.room == room && row.exclusion(skill).is_some())
             })
+    }
+
+    pub fn sweep_excluded_on_route(rows: &[Self]) -> bool {
+        Self::excluded_on_route(rows, Secondary::Sweep)
     }
 
     pub(super) fn include_threat(&mut self, mut clock: Clock, foe: &Foe, solo: bool) {

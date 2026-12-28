@@ -101,11 +101,14 @@ impl Plan {
             .iter()
             .find(|row| row.hero_id == h.id())
             .map(|row| row.choice);
-        h.options.reserve = self
-            .reserve_by_hero
+        h.options.reserve = self.reserve_for(h.id());
+    }
+
+    pub(super) fn reserve_for(&self, id: HeroId) -> Option<Secondary> {
+        self.reserve_by_hero
             .iter()
-            .find(|row| row.hero_id == h.id())
-            .map(|row| row.choice);
+            .find(|row| row.hero_id == id)
+            .map(|row| row.choice)
     }
 }
 

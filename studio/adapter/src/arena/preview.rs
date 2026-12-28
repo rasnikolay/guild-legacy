@@ -19,6 +19,10 @@ pub fn strike_preview(stats: &Stats, build: Build) -> StrikePreview {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct ComparisonPreview {
     pub opening: Opening,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secondary_excluded: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reserve_excluded: Option<&'static str>,
     pub max_hp: u32,
     pub group: u32,
     pub shielded: u32,
@@ -91,6 +95,10 @@ impl Plan {
             && (self.route, data.battle_id, data.key().difficulty, self.room) == (1, 1, 0, 1);
         Ok(ComparisonPreview {
             opening,
+            secondary_excluded: build.secondary.and_then(|skill| opening.exclusion(skill)),
+            reserve_excluded: self
+                .reserve_for(id)
+                .and_then(|skill| opening.exclusion(skill)),
             max_hp: hero.hero_max,
             group: base.group,
             shielded: base.shielded,
