@@ -492,8 +492,10 @@ func _wet_stone(day: float) -> void:
 
 
 func _standards(shade: Color) -> void:
+	var left := Vector2(801, 251)
+	var right := Vector2(849, 260)
 	for i in 2:
-		var base := Vector2(801 + 48 * i, 251 + 9 * i)
+		var base := left if i == 0 else right
 		var pin := base + Vector2(0, -89)
 		draw_line(base - Vector2(14, -3), base + Vector2(7, 1), Color(IRON, 0.52), 5, true)
 		draw_line(base, pin, IRON, 5, true)
@@ -508,6 +510,33 @@ func _standards(shade: Color) -> void:
 		draw_colored_polygon(cloth.slice(0, 5), color * shade)
 		draw_polyline(cloth, Color("#d7aa69") * shade, 1.6, true)
 		draw_texture_rect(DRILL, Rect2(sail + Vector2(4, 2), Vector2(25, 25)), false, shade)
+	if _training:
+		_training_bag(left, right, shade)
+
+
+func _training_bag(left: Vector2, right: Vector2, shade: Color) -> void:
+	# Two existing posts carry the load. Keep the crossbeam below the cloth.
+	var a := left + Vector2.UP * 40
+	var b := right + Vector2.UP * 40
+	var pin := a.lerp(b, 0.5)
+	draw_line(a, b, IRON, 8, true)
+	draw_line(a, b, Color("75402b") * shade, 5, true)
+	draw_line(a + Vector2.UP * 2, b + Vector2.UP * 2, Color("dc9d56") * shade, 1.6, true)
+	for end: Vector2 in [a, b]:
+		draw_circle(end, 4.5, IRON)
+		draw_circle(end + Vector2.UP, 2.4, Color("eab977") * shade)
+	draw_set_transform(pin)
+	for side in [-1, 1]:
+		var shoulder := Vector2(8 * side, 12)
+		draw_line(Vector2.ZERO, shoulder, IRON, 4, true)
+		draw_line(Vector2.ZERO, shoulder, Color("e2bc82") * shade, 1.8, true)
+	draw_circle(Vector2.ZERO, 4, IRON)
+	draw_circle(Vector2.ZERO, 2, Color("ffdba0") * shade)
+	draw_rect(Rect2(-13, 10, 26, 23), IRON)
+	draw_rect(Rect2(-11, 12, 22, 19), Color("a45436") * shade)
+	for y in [13, 29]:
+		draw_line(Vector2(-11, y), Vector2(11, y), Color("4a2421") * shade, 3)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _bellows(shade: Color) -> void:
