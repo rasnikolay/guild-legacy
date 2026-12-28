@@ -33,6 +33,22 @@ static func matches(row: Dictionary, option: Dictionary) -> bool:
 	return row.id == option.get("route_id") and row.difficulty == option.get("difficulty") and row.has("grant_version") and row.grant_version == option.get("grant_version")
 
 
+# Esc использует исходный контекст. Для отчёта запоминаем только тот
+# способ, которому соответствует фактическое назначение.
+static func after_departure(source: Dictionary, run: Dictionary) -> Dictionary:
+	var trip := source.duplicate(true)
+	if not trip.has("workshop"):
+		return trip
+	for option in trip.workshop.routes:
+		if option.route_id != run.get("route_id") or option.difficulty != run.get("difficulty") or option.order != run.get("order",""):
+			continue
+		if option.order == "":
+			trip.regular = true
+			trip.tab = "sharpen"
+		return trip
+	return {}
+
+
 static func can_return(trip: Dictionary, row: Dictionary, home: Dictionary) -> bool:
 	if row.id != trip.item_id or not row.can_forge or home.get("hero_id") != trip.hero_id:
 		return false

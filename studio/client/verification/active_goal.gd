@@ -88,6 +88,19 @@ func _yard() -> bool:
 	return Home._goal_caption(focus,rows).contains("Средств хватает") and Runs._assignment(rows[0]).contains("6 зол. / 2 мет.")
 
 
+func _return_mode() -> bool:
+	var source := {"tab":"salvage","workshop":{"routes":[
+		{"route_id":3,"difficulty":0,"order":""},{"route_id":4,"difficulty":0,"order":"mining"}]}}
+	var ordinary := Trip.after_departure(source,{"route_id":3,"difficulty":0})
+	if ordinary.get("regular") != true or ordinary.tab != "sharpen" or source.tab != "salvage" or source.has("regular"):
+		return false
+	var other := {"route_id":4,"difficulty":0}
+	if not Trip.after_departure(source,other).is_empty():
+		return false
+	other.order = "mining"
+	return Trip.after_departure(source,other) == source
+
+
 func _run() -> void:
 	root.add_child(_map)
 	_map.show()
@@ -97,6 +110,8 @@ func _run() -> void:
 	await process_frame
 	if not _joint_is_exact():
 		push_error("Совместный прогноз требует действующей попытки, цены и цели")
+	elif not _return_mode():
+		push_error("Возврат к заточке требует совпадения пути и заказа, а отмена сохраняет прежнюю вкладку")
 	elif not _yard():
 		push_error("Двор должен отличать факт за серию от остатка до цели")
 	elif not _pause():

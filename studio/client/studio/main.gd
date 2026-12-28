@@ -668,12 +668,9 @@ func _process(delta: float) -> void:
 	if page == "map" and op in ["depart", "preset_depart"] and destination in ["home", "fight"] and not _source_trip.is_empty():
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
-				var trip := _source_trip.duplicate(true)
-				if trip.has("workshop"):
-					for option in trip.workshop.routes:
-						if option.route_id == run.get("route_id") and option.difficulty == run.get("difficulty") and option.order == "":
-							trip.regular = true
-				_workshop_trips[run.id] = trip
+				var trip := SourceTrip.after_departure(_source_trip,run)
+				if not trip.is_empty():
+					_workshop_trips[run.id] = trip
 				break
 	if destination == "map" and op in ["preset_open", "preset_save", "preset_depart"]:
 		answer.view.open_preset = true
