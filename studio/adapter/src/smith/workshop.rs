@@ -36,7 +36,7 @@ fn sources(s: &State, prefix: &str) -> Vec<Value> {
         .collect()
 }
 
-fn route(s: &State, prefix: &str, id: u8) -> Option<Offer> {
+pub(crate) fn route(s: &State, prefix: &str, id: u8) -> Option<Offer> {
     let v = atlas_data::get(id, 0)?;
     Offer::with_training(
         prefix,
@@ -194,6 +194,9 @@ pub(crate) fn attach_search(
         })
     {
         row["can_order"] = true.into();
+    }
+    if let Some(plan) = crate::company::pairs::prepare(s, hero, Some((id, prefix))) {
+        view["pair_plan"] = plan;
     }
     if let Some(search) = reforge_search(s, hero, id, prefix) {
         view["reforge_search"] = search;

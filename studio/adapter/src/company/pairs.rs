@@ -1,4 +1,7 @@
 //! Только новый старт. При продолжении связку берут из боевой точки.
+mod preparation;
+pub(crate) use preparation::prepare;
+
 use crate::arena;
 use guild_systems::{
     campaign::State,
@@ -141,7 +144,13 @@ fn rows(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
 /// Только на странице развития, после подготовки целей для обоих наборов.
 /// Здесь нет ключа команды: выбор источника остаётся за игроком.
 pub(crate) fn attach_search(s: &State, hero: HeroId, view: &mut Value) {
-    if !s.skills.pair_study || !study_open(s) {
+    if !study_open(s) {
+        return;
+    }
+    if !s.skills.pair_study {
+        if let Some(plan) = prepare(s, hero, None) {
+            view["pair_plan"] = plan;
+        }
         return;
     }
     let Some(sets) = s.loadouts.iter().find(|sets| sets.owner() == hero) else {
