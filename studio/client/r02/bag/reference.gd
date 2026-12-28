@@ -98,7 +98,10 @@ func leave() -> void:
 
 func finish(view: Dictionary) -> void:
 	view.erase("focus_id")
-	if not _message.is_empty():
+	view.reference_id = link.item_id
+	if not view.rows.any(func(row): return row.id == link.item_id):
+		view.message = "Вещи №%s больше нет в сумке." % link.item_id
+	elif not _message.is_empty():
 		view.message = _message
 	reset()
 

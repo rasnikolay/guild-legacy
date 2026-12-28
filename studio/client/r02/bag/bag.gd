@@ -28,6 +28,8 @@ var _fresh := OptionButton.new()
 var _recent: Array = []
 const Series := preload("res://r02/bag/series.gd")
 var _sources := []
+var _latest := []
+var _update_source := {}
 var _ordinary := {}
 var _base_filter := 0
 var _source := -1
@@ -307,6 +309,8 @@ func begin(new_only: bool, picking: bool) -> void:
 	_recent = []
 	_source = -1
 	_sources = []
+	_latest = []
+	_update_source = {}
 	_ordinary = {}
 	_base_filter = 1 if new_only else 0
 	while _fresh.item_count > 3:
@@ -381,8 +385,10 @@ func present(view: Dictionary) -> void:
 	if view.get("rules") is Dictionary and view.get("history") is Array:
 		_sorting = {"rules":view.rules, "history":view.history, "metal":view.metal, "message":""}
 		_rules_button.text = "Авторазбор · вкл." if view.rules.automatic else "Авторазбор · выкл."
-	if _source < 0 and not _picking:
-		_sources = Series.sources(view.get("groups", []))
+	if not _picking:
+		_latest = Series.sources(view.get("groups", []), _source >= 0)
+		if _source < 0:
+			_sources = _latest.duplicate()
 		_build_sources()
 	_scope_key = view.get("scope_key", "")
 	scope_max_bytes = int(view.get("scope_max_bytes", 16384))
@@ -422,6 +428,9 @@ func present(view: Dictionary) -> void:
 	elif reviewing or not _rows.has(_selected):
 		_selected = _previous_id
 		_page = floori(float(_position) / PAGE)
+	var reference_id: String = view.get("reference_id", "")
+	if not reference_id.is_empty() and _rows.has(reference_id) and _matches(_rows[reference_id]):
+		_selected = reference_id
 	var focus_id: String = view.get("focus_id", "")
 	if not focus_id.is_empty() and _rows.has(focus_id) and _offer.is_empty():
 		if not _matches(_rows[focus_id]):
@@ -513,6 +522,15 @@ func _build_sources() -> void:
 	for entry in _sources:
 		_fresh.add_item(entry.caption)
 		_fresh.get_popup().set_item_tooltip(_fresh.item_count - 1, entry.caption)
+	_update_source = {}
+	if _source >= 0:
+		_update_source = Series.update_for(_sources[_source], _latest)
+		_fresh.select(start + _source)
+		if not _update_source.is_empty():
+			_fresh.set_item_text(start + _source, _update_source.text + " · " + _sources[_source].caption)
+		if _update_source.has("entry"):
+			_fresh.add_item("Обновить · " + _update_source.text)
+			_fresh.get_popup().set_item_tooltip(_fresh.item_count - 1, _update_source.text)
 
 
 func _recent_ids() -> Array:
@@ -532,13 +550,23 @@ func _change_source(index: int) -> void:
 		_base_filter = index
 		_filter(index)
 		return
-	if _source == index - start:
+	if index == start + _sources.size() and _source >= 0 and _update_source.has("entry"):
+		_sources[_source] = _update_source.entry
+		for id in _chosen.keys():
+			if id not in _recent_ids():
+				_chosen.erase(id)
+		_build_sources()
+		_refresh()
+		_fresh.grab_focus()
+		return
+	if index >= start + _sources.size() or _source == index - start:
 		return
 	if _source < 0:
 		_remember()
 		_ordinary = forge_context()
 		_ordinary.fresh = _base_filter
 	_source = index - start
+	_build_sources()
 	_chosen.clear()
 	_search.clear()
 	_slot.select(0)
@@ -550,12 +578,13 @@ func _change_source(index: int) -> void:
 
 func _restore_ordinary(index := -1) -> void:
 	var saved := _ordinary
-	var sources := _sources
+	var sources := _latest if _latest.size() >= 3 else []
 	# Возвращаем фильтры без смены показа. Ключ берём у актуальных строк.
 	var current_scope := _scope_key
 	restore_context(saved)
 	_scope_key = current_scope
-	_sources = sources
+	_latest = sources
+	_sources = sources.duplicate()
 	_build_sources()
 	if index >= 0 and index != _base_filter:
 		_base_filter = index
@@ -805,6 +834,8 @@ func _summary() -> void:
 	_fresh.tooltip_text = _sources[_source].caption if _source >= 0 else "Источник находок"
 	if _source >= 0:
 		_rules_button.text = "Квитанции авторазбора"
+		if not _update_source.is_empty():
+			_fresh.tooltip_text += "\n" + _update_source.text
 	elif not _sorting.is_empty():
 		_rules_button.text = "Авторазбор · вкл." if _sorting.rules.automatic else "Авторазбор · выкл."
 	_title.text = "Проверка разбора" if reviewing else ("Кузница · Выбор вещи" if _picking else "Сумка")
