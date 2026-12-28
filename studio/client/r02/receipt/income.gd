@@ -217,6 +217,47 @@ func _remainder(view: Dictionary, stop: Dictionary) -> void:
 			return
 
 
+# Активная сводка приходит из home.runs. У неё id назначения вместо run_id.
+# Счётчики относятся ко всей серии, без снимка до перерыва разность неизвестна.
+static func _current_run(view: Dictionary) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var id: Variant = view.get("id")
+	if (not _counter(id) or id == "0" or id != view.get("assignment_id")
+			or not _counter(view.get("attempt_id")) or view.attempt_id == "0"
+			or view.has("won") or not view.get("income") is Dictionary
+			or not view.get("paused") is bool or not view.get("away") is bool
+			or not view.get("repeat") is bool or view.get("speed") not in [1, 2, 4]):
+		return lines
+	var tally: Dictionary = view.income
+	if not view.get("slots") is Array or view.slots.size() != 5:
+		return lines
+	var party := PackedStringArray()
+	for member in tally.members:
+		if not _counter(member.hero_id) or view.slots.count(member.hero_id) != 1:
+			return lines
+		party.append("№" + member.hero_id)
+	if party.is_empty() or party.size() != 5 - view.slots.count(""):
+		return lines
+	var current := "В строю %s · поход №%s" % [", ".join(party), view.attempt_id]
+	if (view.get("cycle") == 1 and tally.get("cycles") == "0"
+			and tally.get("wins") == "0" and tally.get("losses") == "0"):
+		current += " · первый поход ещё не завершён"
+	lines.append(current)
+	if view.get("goal_selected") == true and view.get("goal_name") is String and not view.goal_name.is_empty():
+		lines.append("Цель · " + view.goal_name)
+	if view.paused:
+		lines.append("Чтобы продолжить, во дворе выберите «Смотреть» → «▶ ×%d»." % int(view.speed))
+	if not view.away:
+		lines.append("После закрытия игры этот отряд не продвинется.")
+	elif view.paused:
+		lines.append("Пока стоит пауза, АФК тоже ждёт.")
+	elif view.repeat:
+		lines.append("АФК с повтором включён и после закрытия игры.")
+	else:
+		lines.append("АФК действует только до конца этого похода.")
+	return lines
+
+
 func present(view: Dictionary, active: bool) -> void:
 	remaining.hide()
 	_goal.hide()
@@ -224,9 +265,9 @@ func present(view: Dictionary, active: bool) -> void:
 	recent = []
 	var income: Variant = view.get("income")
 	var reason: String = view.get("stop_reason", "")
-	var seconds: String = view.get("away_seconds", "0")
-	var last: String = view.get("last_away_seconds", "0")
-	var units := int(view.get("last_away_units", "0"))
+	var seconds: String = view.away_seconds if _counter(view.get("away_seconds")) else "0"
+	var last: String = view.last_away_seconds if _counter(view.get("last_away_seconds")) else "0"
+	var units: int = int(view.last_away_units) if _counter(view.get("last_away_units")) else 0
 	var personal: Variant = view.get("until_personal")
 	visible = personal is Dictionary or income is Dictionary or not reason.is_empty() or int(seconds) > 0 or units > 0 or int(last) > 0
 	if not visible:
@@ -244,10 +285,12 @@ func present(view: Dictionary, active: bool) -> void:
 				who = "№%s %s" % [personal.hero_id, member.name]
 		lines.append("Условие серии · %s · %s" % [who, Personal.title(personal)])
 	if units > 0 or int(last) > 0:
-		var elapsed := duration(last)
+		var elapsed := duration(str(units / 240) if units > 0 else last)
 		if units % 240 != 0:
 			elapsed += " + %d/240 с" % (units % 240)
 		lines.append("Последний перерыв · " + elapsed)
+	if active:
+		lines.append_array(_current_run(view))
 	if int(seconds) > 0:
 		lines.append("Все перерывы серии · " + duration(seconds))
 	_people.text = ""
