@@ -2464,3 +2464,150 @@ mod repeat_pair {
         assert!(focus::personal(&s, "map".into(), true, &cmd, Some(choice())).is_err());
     }
 }
+
+mod shift_reports {
+    use super::*;
+    use guild_systems::drops::atlas_data;
+
+    fn two(campaign: u128, order: [u8; 2], retreat: bool) -> State {
+        let start = State::new(NonZeroU128::new(campaign).unwrap(), "test", "А", "Б").unwrap();
+        let mut s = win(send(&start, 0, 0, false), 100);
+        for route in order {
+            let previous = s;
+            let o = offer(&previous, "map", atlas_data::get(route, 0).unwrap()).unwrap();
+            let key = if route == 3 {
+                &o.loot[1].goal_key
+            } else {
+                &o.key
+            };
+            let active = step(&previous, depart(&previous, "map", key, None).unwrap());
+            s = if retreat && route == 3 {
+                step(&active, report(&active, false, 100))
+            } else {
+                win(active, 100)
+            };
+            crate::session::update_journal(&previous, &mut s);
+        }
+        copy(&s)
+    }
+
+    fn note(s: &State) -> Value {
+        let home = views::home(s);
+        let mut rows = home["reports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["shift"].is_object());
+        let Some(row) = rows.next() else {
+            return Value::Null;
+        };
+        assert!(rows.next().is_none());
+        let v = &row["shift"];
+        assert_eq!(v["campaign_id"], s.campaign.to_string());
+        assert_eq!(v["revision"], s.revision.to_string());
+        assert_eq!(v["compare"][0]["attempt_id"], row["attempt_id"]);
+        assert_eq!(v["compare"][0]["run_id"], row["id"]);
+        v.clone()
+    }
+
+    #[test]
+    fn промах_должен_сохранить_ссылку_на_цель_и_обе_попытки_в_любом_порядке() {
+        for order in [[3, 4], [4, 3]] {
+            let s = two(1, order, false);
+            let before = encode(&s).unwrap();
+            let v = note(&s);
+            assert_eq!(
+                v["text"],
+                "В обеих строках перчатки, а стрелку к нагруднику оставим?"
+            );
+            let map = view(&s, "fresh").unwrap();
+            for (i, r) in [3, 4].into_iter().enumerate() {
+                let link = &v["compare"][i];
+                let n = if order[0] == r { 2 } else { 3 };
+                assert_eq!(link["attempt_id"], n.to_string());
+                assert_eq!(link["run_id"], n.to_string());
+                let receipt = views::archived(&s, n).unwrap();
+                assert_eq!(link["route_id"], r);
+                assert_eq!(link["tasks"], true);
+                assert_eq!(link["grant_version"], receipt["grant_version"]);
+                let route = map["routes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["id"] == r && row["difficulty"] == link["difficulty"])
+                    .unwrap();
+                assert_eq!(route["grant_version"], link["grant_version"]);
+                let loot = &route["loot"][link["index"].as_u64().unwrap() as usize];
+                let cmd = depart(&s, "fresh", loot["goal_key"].as_str().unwrap(), None).unwrap();
+                let Command::Dispatch(mission, _) = cmd else {
+                    unreachable!()
+                };
+                if r == 3 {
+                    assert_eq!(link["index"], 1);
+                    assert_eq!(receipt["journal_link"]["index"], 0);
+                    assert_eq!(mission.departure.goal, s.target_departure(n).unwrap().goal);
+                } else {
+                    assert_eq!(link["index"], receipt["journal_link"]["index"]);
+                    let original = s.target_departure(n).unwrap();
+                    assert_eq!(
+                        mission.departure.goal,
+                        Some(original.draw(s.campaign, n).unwrap())
+                    );
+                }
+            }
+            assert_eq!(note(&s), v);
+            assert_eq!(encode(&s).unwrap(), before);
+        }
+    }
+
+    #[test]
+    fn поражение_должно_оставить_цель_без_выдачи() {
+        for order in [[3, 4], [4, 3]] {
+            let s = two(1, order, true);
+            let v = note(&s);
+            assert_eq!(
+                v["text"],
+                "Здесь отступили — стрелку оставить или перенести к перчаткам?"
+            );
+            let n = v["compare"][0]["attempt_id"]
+                .as_str()
+                .unwrap()
+                .parse()
+                .unwrap();
+            let row = views::archived(&s, n).unwrap();
+            assert_eq!(row["won"], false);
+            assert_eq!(row["find_id"], "");
+            assert_eq!(v["compare"][0]["index"], 1);
+        }
+    }
+
+    #[test]
+    fn совпадение_должно_подтверждаться_выдачей_этой_попытки() {
+        let s = two(4, [3, 4], false);
+        assert_eq!(views::archived(&s, 2).unwrap()["goal_met"], true);
+        assert_eq!(note(&s)["text"], "Нагрудник — в графу „нашли“");
+    }
+
+    #[test]
+    fn запись_журнала_не_должна_заменять_утраченный_итог() {
+        let mut s = two(1, [3, 4], false);
+        assert!(s.journal.is_some());
+        s.trails.company.previous.clear();
+        assert!(note(&s).is_null());
+    }
+
+    #[test]
+    fn подмена_версии_или_экземпляра_не_должна_давать_сравнение() {
+        let s = two(1, [4, 3], false);
+        let mut stale = s.clone();
+        stale.trails.company.previous[0].key.version += 1;
+        assert!(note(&stale).is_null());
+        let mut stale = s.clone();
+        stale.trails.history.last_grant.as_mut().unwrap().item_id =
+            s.trails.company.previous[0].end.reward.unwrap().id;
+        assert!(note(&stale).is_null());
+        let mut stale = s.clone();
+        stale.trails.last_selection.as_mut().unwrap().goal = None;
+        assert!(note(&stale).is_null());
+    }
+}
