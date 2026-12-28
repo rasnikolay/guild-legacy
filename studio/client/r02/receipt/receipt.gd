@@ -6,11 +6,13 @@ var _overview := Overview.new()
 var adjust_origin := {}
 var _quick := {}
 var _details := Button.new()
+var _journal := Button.new()
 var _training := Button.new()
 var _chapter_text := Label.new()
 
 signal adjust_requested(hero_id: String, attempt: String)
 signal chapter_requested(pair: Vector2i)
+signal journal_requested(id: String)
 signal forecast_requested(hero_id: String, room: int)
 signal path_requested(hero_id: String, path_id: String)
 
@@ -213,6 +215,13 @@ func _ready() -> void:
 	_grant_title.add_theme_color_override("font_color", Art.PAPER)
 	_grant_row.hide()
 	_icon.draw.connect(_draw_icon)
+	_icon.get_parent().add_child(_journal)
+	_journal.text = "В журнале"
+	_journal.custom_minimum_size = Vector2(136, 48)
+	_journal.size_flags_vertical = SIZE_SHRINK_CENTER
+	Interface.button(_journal, "secondary")
+	_journal.hide()
+	_journal.pressed.connect(_open_journal)
 	_back.pressed.connect(_request.bind(close_requested))
 	_retry.pressed.connect(_request.bind(retry_requested))
 	_body.add_child(_keep)
@@ -400,6 +409,9 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	if _grant_row.visible:
 		_grant_title.text = "Зачислено за эту вылазку · " + _grant_party.names
 	_attempt = view
+	_journal.visible = not _journal_id().is_empty()
+	_journal.tooltip_text = "Открыть запись о находке №%s · %s" % [view.find_id, view.title] if _journal.visible else ""
+	_journal.accessibility_description = _journal.tooltip_text
 	_show_episodes()
 	find_origin = {} if active else preload("res://r02/gear/find_trip.gd").capture(view, hero_id)
 	_moment = Decisions.moment(view)
@@ -1131,6 +1143,41 @@ func _toggle_details() -> void:
 		_scroll.scroll_vertical = 0 if _scroll.scroll_vertical > 0 else int(_overview.size.y) + _body.get_theme_constant("separation")
 
 
+# Право на запись приходит вместе с выдачей этой попытки. Вещи
+# в сумке уже может не быть, и выбор героя здесь ничего не меняет.
+func _journal_id() -> String:
+	if _running or _attempt.get("won") != true or not journal_requested.has_connections():
+		return ""
+	var id: Variant = _attempt.get("journal_id")
+	if not id is String or id.strip_edges().is_empty() or not %Item.visible:
+		return ""
+	for key in ["run_id", "attempt_id", "find_id"]:
+		var number: Variant = _attempt.get(key)
+		if not number is String or not number.is_valid_int() or number.left(1) in ["0", "+", "-"]:
+			return ""
+	return id
+
+
+func _open_journal() -> void:
+	if _sent or not _journal.is_visible_in_tree():
+		return
+	var id := _journal_id()
+	if not id.is_empty():
+		_sent = true
+		journal_requested.emit(id)
+
+
+func resume_journal(id: String, run_id: String, attempt_id: String) -> void:
+	if (_sent or not _journal.is_visible_in_tree() or id.is_empty() or id != _journal_id()
+			or _attempt.run_id != run_id or _attempt.attempt_id != attempt_id):
+		return
+	_journal.grab_focus()
+	# Вёрстка описания и строки выдачи завершается после present.
+	await get_tree().process_frame
+	if _journal.has_focus() and _journal.is_visible_in_tree():
+		_scroll.ensure_control_visible(_journal)
+
+
 func _open_chapter(pair: Vector2i) -> void:
 	if _sent or _running or not _overview.is_visible_in_tree() or not chapter_requested.has_connections():
 		return
@@ -1222,6 +1269,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	if _metal.visible:
 		actions.append(_metal)
 	actions.append(%Develop)
+	if _journal.visible:
+		actions.append(_journal)
 	for tab in _tabs:
 		if tab.visible:
 			actions.append(tab)
