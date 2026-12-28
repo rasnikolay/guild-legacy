@@ -16,6 +16,7 @@ var _rows: Array = []
 var _placements: Dictionary[String, int] = {}
 var _occupied := false
 var _chosen := -1
+var _brace_capacity := [0, 0, 0]
 var _arrivals: Dictionary[int, float] = {}
 var _departures: Dictionary[int, float] = {}
 var _time := -1.0
@@ -68,6 +69,7 @@ func present(rows: Array, reset: bool, seconds: float, selected: Variant = null)
 		_free.clear()
 	_placements = palette
 	_occupied = false
+	_brace_capacity.fill(0)
 	for figure in _figures:
 		figure.hide()
 	for row: Dictionary in rows:
@@ -85,10 +87,15 @@ func present(rows: Array, reset: bool, seconds: float, selected: Variant = null)
 		if not available:
 			continue
 		_occupied = true
+		# Capacity of this worn selection, not charges remaining in a fight.
+		var capacity: Variant = row.get("brace_capacity")
+		if (capacity is int or capacity is float) and (capacity == 1 or capacity == 2):
+			_brace_capacity[i] = int(capacity)
 		var figure := _figures[i]
 		figure.wear_snapshot(row.get("equipment", {}))
 		figure.show()
 	_free = next
+	queue_redraw()
 	_focus_member(selected)
 	_time = -1.0
 	visible = not rows.is_empty()
@@ -168,6 +175,14 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO)
 			if _sky.y > 0.05 and _arrivals.has(i):
 				_land(i, _time - _arrivals[i])
+			if i == _chosen:
+				# Notches straddle the central focus diamond on the near arc.
+				for n in range(_brace_capacity[i]):
+					var side := -1.0 if n == 0 else 1.0
+					var inner := base + Vector2(8 * side, 5.6) * size
+					var outer := base + Vector2(11 * side, 9.6) * size
+					draw_line(inner, outer, INK, 4.0 * size, true)
+					draw_line(inner, outer, Color("fff0c4"), 2.0 * size, true)
 		elif _departures.has(i):
 			_tracks(i, clampf((_time - _departures[i]) / TRAIL, 0.0, 1.0))
 
