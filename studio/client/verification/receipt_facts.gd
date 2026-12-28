@@ -6,7 +6,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "health" in args or "benefit" in args or "treasury" in args:
+	if "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -39,6 +39,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "shield" in OS.get_cmdline_user_args():
+		if _shield(page, view):
+			print("GL_RECEIPT_SHIELD_OK")
+			quit(0)
+		return
 	if "treasury" in OS.get_cmdline_user_args():
 		if _treasury(page, view):
 			print("GL_RECEIPT_TREASURY_OK")
@@ -387,6 +392,48 @@ func _return_to_author(page: Receipt, index: int, line: String) -> bool:
 	if page._volley.visible or not page._tabs[index].has_focus() or page._sent:
 		_fail("Отмена разбора должна вернуть фокус автору без отправки")
 		return false
+	return true
+
+
+func _shield(page: Receipt, view: Dictionary) -> bool:
+	view.merge({"run_id":"8", "id":"8", "cycle":2})
+	view.members[0].actor_id = 0
+	view.members[1].actor_id = 101
+	view.last_room = {"run_id":"8", "attempt_id":"81", "cycle":2, "members":[
+		{"hero_id":"2", "name":"А", "actor_id":0, "room":2},
+		{"hero_id":"3", "name":"А", "actor_id":101, "room":2}],
+		"battle":{"room":2, "ticks":77, "volley_hits":[
+			{"actor_id":0, "action_id":5, "tick":16, "victim_id":1,
+				"damage":8, "hp":12, "shield_loss":0, "shield":0},
+			{"actor_id":0, "action_id":5, "tick":16, "victim_id":2,
+				"damage":4, "hp":16, "shield_loss":4, "shield":0}],
+			"volley_remaining":[{"id":2,"hp":16,"shield":36},{"id":1,"hp":12,"shield":0}]}}
+	page.present(view)
+	page._overview.jump.pressed.emit()
+	var panel := page._volley
+	var text := panel._columns[1].get_parsed_text()
+	if (page._person != 0 or not panel._stamp.visible or panel._stamp.texture == null
+			or not text.contains("Цель №2 · щит −4 → 0 · Щит разбит")
+			or text.contains("Цель №1 · щит −0 → 0 · Щит разбит")
+			or not text.contains("щит 36") or not text.contains("действие №5")):
+		_fail("Раскол должен остаться у цели второго контакта до восстановления защиты")
+		return false
+	if not _return_to_author(page, 0, "Зал 2 · шаг 16 · залп по цели №2"):
+		return false
+	if panel._stamp.texture != null or not panel._back.accessibility_description.is_empty():
+		_fail("При выходе разбор должен отпустить знак и описание удара")
+		return false
+	for field in ["shield_loss", "action_id", "attempt_id"]:
+		var stale := view.duplicate(true)
+		if field == "attempt_id":
+			stale.last_room.attempt_id = "80"
+		else:
+			stale.last_room.battle.volley_hits[1].erase(field)
+		page.present(stale)
+		page._overview.jump.pressed.emit()
+		if panel.visible or page._overview._personal.text.contains("щит разбит") or page._sent:
+			_fail("Неполный или чужой контакт не должен открывать разбор при утрате " + field)
+			return false
 	return true
 
 
