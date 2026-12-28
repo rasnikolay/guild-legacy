@@ -18,8 +18,8 @@ func _init() -> void:
 	clip_contents = true
 	for i in 3:
 		var number := Label.new()
-		number.position = Vector2(i * STEP + 37, 0)
-		number.size = Vector2(36, 48)
+		number.position = Vector2(i * STEP + 41, 0)
+		number.size = Vector2(32, 48)
 		number.clip_text = true
 		number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
