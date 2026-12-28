@@ -631,6 +631,7 @@ mod cover_detour {
         }
         s.skills.training = true;
         s.skills.schools.nodes[0] = true;
+        s.skills.heroes.entry(FOUNDER).or_default().last = Some((9, 3));
         s.skills.schools.uses_by_hero.insert(FOUNDER, [23, 0]);
         let selected = Selection::from_ids([3, 0, 0]).unwrap();
         s.loadouts[0].set_selection(selected);
@@ -706,5 +707,15 @@ mod cover_detour {
     #[test]
     fn три_одиночных_остатка_должны_сохранить_счётчик_прикрытия() {
         assert_eq!(expedition(7), ([1; 3], [23; 3], vec![]));
+    }
+
+    #[test]
+    fn смена_пути_должна_дать_недостающее_прикрытие_в_зале_группы() {
+        // Второй участник начинает на 4-м такте и восстанавливается 44 + 4.
+        let required = guild_systems::skills::milestones::Milestone::Rally.uses();
+        assert_eq!(
+            expedition(2),
+            ([1, 4, 1], [23, required, required], vec![(2, 84)])
+        );
     }
 }
