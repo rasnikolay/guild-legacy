@@ -134,7 +134,15 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 	if not actions.has_all(["training","sweep","brace_hit"]) or not view.skills.get("training") is bool:
 		clear()
 		return false
-	heroes.present(account)
+	# Номер тёзки должен быть виден и в меню, и после Esc. Снимок двора не меняем.
+	var picker := account.duplicate()
+	var roster: Array = account.get("heroes",[])
+	picker.heroes = []
+	for person: Dictionary in roster:
+		var option := person.duplicate()
+		option.name = Portrait.display_name(person,roster)
+		picker.heroes.append(option)
+	heroes.present(picker)
 	if heroes.current.is_empty():
 		clear()
 		return false
@@ -200,11 +208,43 @@ func _allowed(row: Dictionary) -> bool:
 	return _busy.is_empty() and row.available and not row.selected and not row.key.is_empty()
 
 
+func _price(action: Dictionary) -> String:
+	var gold := int(action.gold)
+	var metal := int(action.metal)
+	if gold == 0 and metal == 0:
+		return "Смена бесплатна" if _training else "Бесплатно"
+	var price := "Цена   ·   %d золота   ·   %d металла" % [gold,metal]
+	if _stale or not _allowed(action):
+		return price
+	var purse := str(_account.get("gold",""))
+	var stock := str(_account.get("metal",""))
+	if not purse.is_valid_int() or not stock.is_valid_int():
+		return price
+	if str(int(purse)) != purse or str(int(stock)) != stock or int(purse) < gold or int(stock) < metal:
+		return price
+	return price + "\nОстанется   ·   %d золота   ·   %d металла" % [int(purse)-gold,int(stock)-metal]
+
+
+func _comparison(action: Dictionary) -> String:
+	if not _training:
+		return "Откроются два приёма и два пассивных умения. Роль героя сохранится.\nПосле оплаты можно бесплатно примерить и выбрать приём."
+	var before: Dictionary = _actions.get(_saved_move,{})
+	var change: String = "Выбран приём · " + action.title
+	if before.get("selected") == true and before.get("category") == "secondary":
+		change = "%s → %s" % [before.title,action.title]
+	elif _saved_move.is_empty() and heroes.current.get("role") is Dictionary and heroes.current.role.get("id") == "swordsman":
+		change = "Без второго приёма → " + action.title
+	var benefit: String = action.role_after.get("effect","") if action.get("role_after") is Dictionary else ""
+	return change + ("   ·   " + benefit if not benefit.is_empty() else "") + "\nЗапись в набор — отдельное действие."
+
+
 func _render(message: String) -> void:
 	var reviewing := not _offer.is_empty()
 	var action: Dictionary = _actions[_selected]
 	var locked := reviewing or _pending or _stale
-	_mission.text = "Выберите приём на время восстановления мощного удара" if _training else "Тренировка · Для всей гильдии"
+	_mission.text = "Тренировка · Для всей гильдии"
+	if _training:
+		_mission.text = "Примерка · " + action.title if reviewing else "Выберите приём на время восстановления мощного удара"
 	_portrait.present(_account,_hero,action.get("role_after") if reviewing else null,_branch)
 	for i in 2:
 		var row: Dictionary = _actions[IDS[i]]
@@ -229,16 +269,16 @@ func _render(message: String) -> void:
 	_apply.text = "Примерить приём" if _training else "Проверить стоимость"
 	if reviewing:
 		_apply.text = "Сменить приём" if _training else "Оплатить тренировку"
-	_cost.text = "Смена бесплатна" if action.gold == 0 and action.metal == 0 else "Цена   ·   %d золота   ·   %d металла" % [int(action.gold),int(action.metal)]
 	_cost.position = Vector2(40,635) if reviewing else Vector2(400,494)
 	_cost.size = Vector2(470,56) if reviewing else Vector2(840,56)
+	_cost.text = _price(action)
 	_note.text = message
 	if _note.text.is_empty():
-		_note.text = "Смена приёма меняет роль героя. Запись в набор — отдельное действие." if _training else action.condition + " " + action.effect
+		_note.text = _comparison(action) if _training else action.condition + " " + action.effect
 	if not _allowed(action):
 		_note.text = _busy if not _busy.is_empty() else action.reason
 	if reviewing:
-		_note.text = _offer.effect if not _training else "Примерка · " + action.title + ". Подтвердите смену или нажмите Esc для отмены."
+		_note.text = _comparison(action)
 	if _stale:
 		_apply.text = "Обновить"
 		_note.text = message if not message.is_empty() else "Условия изменились. Обновите выбор."

@@ -57,6 +57,14 @@ func _caption(node: Label, box: Rect2, kind: String) -> void:
 	add_child(node)
 
 
+static func display_name(person: Dictionary, roster: Array) -> String:
+	var title: String = person.get("name","")
+	for other in roster:
+		if other.get("id") != person.id and other.get("name") == title:
+			return "№%s · %s" % [person.id,title]
+	return title
+
+
 func present(account: Dictionary, hero_id: String, role_after: Variant = null, branch := "") -> void:
 	hide()
 	_badge.present(null)
@@ -88,7 +96,7 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null, b
 				_figure.pose("idle",0.0,Vector2(2,-1))
 				_figure.show()
 				break
-	_name.text = person.get("name","")
+	_name.text = display_name(person,account.heroes)
 	if _compact:
 		accessibility_name = _name.text
 		show()
@@ -103,7 +111,7 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null, b
 	_trying = role_after is Dictionary and Badge.ROLES.has(role_after.get("id")) \
 		and role_after.get("title") == Badge.ROLES[role_after.id] and person.get("busy_reason") == ""
 	_badge.present(role_after.id if _trying else role.get("id"))
-	_current.text = "Примерка · сейчас " + current if _trying else "Боевая роль"
+	_current.text = ("Примерка" if current.is_empty() else "Примерка · сейчас " + current) if _trying else "Боевая роль"
 	_role.text = role_after.title if _trying else current
 	if _trying:
 		_role.add_theme_color_override("font_color",GOLD)
