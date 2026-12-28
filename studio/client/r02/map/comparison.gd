@@ -239,9 +239,13 @@ static func _description(row: Dictionary, has_sweep: bool) -> String:
 	var first := Navigator.first_threat(p.opening)
 	if not first.is_empty():
 		lines.append(first)
+	var exclusion := _exclusion(p)
 	if p.get("early_win", false) or p.opening.targets == 0:
-		lines.append("Залп завершает зал. Следующего приёма нет.")
-	elif has_sweep:
+		lines.append("Залп завершает зал. Следующего приёма нет." if exclusion.is_empty() else exclusion)
+		return "\n".join(lines)
+	if not exclusion.is_empty():
+		lines.append(exclusion)
+	if has_sweep:
 		return "\n".join(lines)
 	elif p.get("exchange") is Dictionary:
 		var e: Dictionary = p.exchange
@@ -249,9 +253,26 @@ static func _description(row: Dictionary, has_sweep: bool) -> String:
 		lines.append("Шаг 16 · у каждой цели осталось %d здоровья" % e.hp_after_volley)
 		lines.append("Шаг 76 · %s · урон %d и %d" % [attack, e.damage[0], e.damage[1]])
 		lines.append("Шаг 86 · здоровье %d/%d · заблокировано %d" % [e.hp_after_pair, p.max_hp, e.blocked])
-	else:
+	elif exclusion.is_empty():
 		lines.append("После залпа точного прогноза нет.")
 	return "\n".join(lines)
+
+
+static func _exclusion(preview: Dictionary) -> String:
+	var targets := int(preview.opening.targets)
+	if targets != 0 and targets != 1:
+		return ""
+	var reason := "volley_end" if targets == 0 else "single_target"
+	var secondary: bool = preview.get("secondary_excluded") == reason
+	var reserve: bool = preview.get("reserve_excluded") == reason
+	if not secondary and not reserve:
+		return ""
+	var which := "второго приёма" if secondary else "запасного приёма"
+	if secondary and reserve:
+		which = "второго и запасного приёмов"
+	if targets == 0:
+		return "Залп завершает зал до %s." % which
+	return "Одна цель. Для %s нужны две." % which
 
 
 func leave() -> void:
