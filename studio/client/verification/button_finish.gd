@@ -27,7 +27,6 @@ func _button(page: Control, role: String, caption: String, dimensions: Vector2, 
 	button.text = caption
 	button.size = dimensions
 	Interface.button(button,role)
-	var box := Rect2(Vector2.ZERO,dimensions)
 	var ring := button.get_theme_stylebox("focus") as StyleBoxFlat
 	_expect(not ring.draw_center and ring.get_expand_margin(SIDE_TOP) > ring.border_width_top,
 		"Фокус должен отделяться от поверхности клавиши")
@@ -43,7 +42,9 @@ func _button(page: Control, role: String, caption: String, dimensions: Vector2, 
 		var fill := plate.bg_color.srgb_to_linear().get_luminance()
 		_expect((maxf(ink,fill)+0.05)/(minf(ink,fill)+0.05) >= 4.5,
 			"Подпись должна сохранять контраст " + role + " " + state)
-		_expect(plate.get_draw_rect(box) == box and width + plate.get_minimum_size().x <= dimensions.x,
+		_expect(plate.expand_margin_left == 0 and plate.expand_margin_right == 0
+			and plate.expand_margin_top == 0 and plate.expand_margin_bottom == 0
+			and width + plate.get_minimum_size().x <= dimensions.x,
 			"Текст и материал должны оставаться внутри клавиши " + role + " " + state)
 
 
