@@ -27,6 +27,9 @@ func _check() -> void:
 		var member := report.duplicate(true)
 		member.merge({"hero_id":id, "name":"А", "xp":1})
 		members.append(member)
+	if "shared_brace" in OS.get_cmdline_user_args():
+		_shared_brace(page, report, members)
+		return
 	if "cover_return" in OS.get_cmdline_user_args():
 		_cover_return(page, report, members)
 		return
@@ -201,3 +204,57 @@ func _cover_return(page: Receipt, report: Dictionary, members: Array) -> void:
 func _fail(reason: String) -> void:
 	push_error(reason)
 	quit(1)
+
+
+# Модель по arena/decision_tests.rs, 8/0, зал 1. Вклад 2 из 2, потеря 4,
+# одно полезное применение. Номера действий и шаг условные.
+func _shared_brace(page: Receipt, report: Dictionary, members: Array) -> void:
+	var record: Dictionary = JSON.parse_string("""{
+		"run_id":"8","attempt_id":"81","cycle":1,"battle":{"room":1,"ticks":133},
+		"members":[
+			{"hero_id":"1","name":"А","actor_id":0,"room":1,"useful":{"brace_hit":1},
+			 "facts":{"secondary":"brace_hit","best_guard":{"tick":132,"action_id":19,"by_action_id":12,
+			 "by_attack":"brace_hit","victim_id":"2","absorbed":2,"blocked":2,"hp_loss":4}}},
+			{"hero_id":"2","name":"А","actor_id":101,"room":1,"blocked":2,"brace_blocked":2,"damage_taken":10}
+		]}""")
+	members.resize(2)
+	for i in members.size():
+		members[i].hero_id = record.members[i].hero_id
+		members[i].actor_id = record.members[i].actor_id
+	page._attempt = {"run_id":"8","attempt_id":"81","cycle":1,"room":3,"won":true,
+		"members":members,"slots":["1","","2","",""],"battle":report,"action_room":record}
+	page.show()
+	page._pick_person(1)
+	var rows := _rows(page)
+	if (rows.size() != 1 or rows[0].hero_id != "1"
+			or not rows[0].get_child(1).text.contains("Защитный удар от А №1 · поглощено 2 из 2")):
+		_fail("Получатель должен видеть вклад союзника в один блок")
+		return
+	rows[0].button.pressed.emit()
+	rows = _rows(page)
+	if (page._person != 0 or rows.size() != 1 or not rows[0].button.has_focus()
+			or not rows[0].get_child(1).text.contains("А №1 → А №2. Блок 2, из него 2 от приёма. Потеря здоровья 4.")):
+		_fail("Возврат к автору должен сохранить потерю этого контакта")
+		return
+	var current: Dictionary = record.members[0].facts.best_guard
+	current.by_action_id = 13
+	rows[0].button.pressed.emit()
+	if page._person != 0:
+		_fail("Ссылка на другое действие не должна переключать героя")
+		return
+	current.by_action_id = 12
+	for field in ["self","absent","personal","expired","missing"]:
+		var other := record.duplicate(true)
+		match field:
+			"self": other.members[0].facts.best_guard.victim_id = "1"
+			"absent": other.members[0].useful.brace_hit = 0
+			"personal": other.members[1].brace_blocked = 0
+			"expired": other.attempt_id = "82"
+			"missing": other.members[0].erase("facts")
+		page._attempt.action_room = other
+		page._pick_person(1)
+		if not _rows(page).is_empty():
+			_fail("Передача требует подтверждения · " + field)
+			return
+	print("GL_SHARED_BRACE_OK")
+	quit(0)
