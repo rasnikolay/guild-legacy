@@ -9,6 +9,8 @@ const EDGE := 6.0
 const SPLIT := 176.0
 
 var _selected := false
+var _front := false
+var _back := false
 
 
 func _init() -> void:
@@ -18,12 +20,23 @@ func _init() -> void:
 	size = Vector2(348, 352)
 
 
-func present(_opening: Dictionary, selected: bool) -> void:
+func present(opening: Dictionary, selected: bool) -> void:
+	# TaskOpening already validates the formation and returns integer totals.
+	# The first contact may cover only part of the room's opening threats.
+	var known := opening.get("room") == 1 and opening.get("front") is int and opening.get("back") is int
+	_front = known and opening.front > 0
+	_back = known and opening.back > 0
 	_selected = selected
 	queue_redraw()
 
 
 func _draw() -> void:
+	# Match the formation on the map: rear on the left, front on the right.
+	# Heavy has no row of its own. Leave it to the host's explicit text.
+	if _back:
+		_hook(-EDGE)
+	if _front:
+		_point(size.x + EDGE)
 	var center := size.x * 0.5
 	var metal := Ledger.LIGHT if _selected else BRASS
 	# Cold upper bevel, warm lower bevel. The open ends under the payout
@@ -44,3 +57,23 @@ func _draw() -> void:
 			draw_colored_polygon(shoulder, metal)
 			draw_line(Vector2(5, 0), Vector2(25, 0), Ledger.INK, 2)
 			draw_set_transform(Vector2.ZERO)
+
+
+# Fixed silhouettes, never a count of heroes hit or remaining health.
+func _point(x: float) -> void:
+	var y := SPLIT - 36
+	draw_rect(Rect2(x - 2, y - 22, 4, 46), Ledger.INK)
+	draw_rect(Rect2(x - 1, y - 21, 2, 43), Ledger.LIGHT)
+	var tip := PackedVector2Array([Vector2(x, y - 12), Vector2(x + 4, y),
+			Vector2(x, y + 12), Vector2(x - 4, y)])
+	draw_colored_polygon(tip, Ledger.LIGHT)
+	draw_line(Vector2(x, y - 5), Vector2(x, y + 5), Ledger.INK, 2)
+
+
+func _hook(x: float) -> void:
+	var y := SPLIT - 36
+	var bend := PackedVector2Array([Vector2(x + 2, y - 22), Vector2(x + 2, y - 12),
+			Vector2(x - 2, y - 5), Vector2(x - 2, y + 14),
+			Vector2(x + 2, y + 14), Vector2(x + 2, y + 5)])
+	draw_polyline(bend, Ledger.INK, 4)
+	draw_polyline(bend, Ledger.ICE, 2)
