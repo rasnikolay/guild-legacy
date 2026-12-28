@@ -111,7 +111,7 @@ static func skill_note(row: Dictionary, goal: String) -> String:
 	if f.has("sunder_equipped") and main != null and f.sunder_equipped != (main == "sunder"):
 		return ""
 	var key: String = goal if not goal.is_empty() else str(main)
-	if goal.is_empty() and reserve != null and counter(row.get("useful"), key) != 0:
+	if goal.is_empty() and reserve != null and counter(row.get("useful"), key) > 0:
 		key = reserve
 	if not MOVES.has(key) or counter(row.get("useful"), key) != 0:
 		return ""
@@ -170,7 +170,8 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 		lines.append("Наибольшие потери здоровья · " + ", ".join(leaders))
 	if f.is_empty():
 		return lines
-	lines.append("Нанесено урона здоровью %d · снято щита %d" % [f.hp_dealt, f.shield_removed])
+	if counter(f, "hp_dealt") >= 0 and counter(f, "shield_removed") >= 0:
+		lines.append("Нанесено урона здоровью %d · снято щита %d" % [f.hp_dealt, f.shield_removed])
 	for slot in ["secondary", "reserve"]:
 		var id: Variant = f.get(slot)
 		if not MOVES.has(id) or (slot == "reserve" and not _paired(f.get("secondary"), id)):
@@ -179,12 +180,12 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 		lines.append("%s в этом зале · %s" % [label, MOVES[id]])
 	if f.get("shield_contacts") != null:
 		lines.append("Попаданий с уроном по щиту · %d" % f.shield_contacts)
-	if f.simultaneous_loss > 0:
+	if counter(f, "simultaneous_loss") > 0:
 		lines.append("Потери от одновременных ударов · %d" % f.simultaneous_loss)
 	var rear := _rear_loss(row)
 	if rear > 0 and (reply.is_empty() or rear != int(f.rear_reply.rear_loss)):
 		lines.append("От обходов в тылу за весь зал · %d" % rear)
-	if f.shielded_followups > 0:
+	if counter(f, "shielded_followups") > 0:
 		lines.append("Повторные удары, после которых остался щит · %d" % f.shielded_followups)
 	if won or int(row.hero_hp) > 0:
 		return lines
@@ -194,10 +195,10 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 				if rear > 0:
 					lines.append("Проверьте поддержку заднего ряда.")
 			"guard_victim":
-				if f.simultaneous_loss > 0 and f.get("guard_equipped") == false:
+				if counter(f, "simultaneous_loss") > 0 and f.get("guard_equipped") == false:
 					lines.append("Сравните набор с защитой строя для этого героя.")
 			"compare_sunder":
-				if (f.shielded_followups > 0 and f.shield_left > 0 and f.get("sunder_equipped") == false
+				if (counter(f, "shielded_followups") > 0 and counter(f, "shield_left") > 0 and f.get("sunder_equipped") == false
 						and f.get("secondary") != "sunder" and f.get("reserve") != "sunder"
 						and counter(row.get("useful"), "sunder") == 0):
 					lines.append("Пробой не был выбран. Проверьте приёмы в наборах.")
@@ -287,7 +288,8 @@ static func comparison(view: Dictionary, index: int) -> String:
 			var seat := after if after >= 2 else before
 			lines.append("Заднее место %d · потери от обходов · %s → %s" % [
 				seat - 1, _rear_seat(prior, seat), _rear_seat(view, seat)])
-	if old.get("facts") is Dictionary and now.get("facts") is Dictionary:
+	if (counter(old.get("facts"), "hp_dealt") >= 0 and counter(old.facts, "shield_removed") >= 0
+			and counter(now.get("facts"), "hp_dealt") >= 0 and counter(now.facts, "shield_removed") >= 0):
 		lines.append("Урон здоровью %d → %d · снято щита %d → %d" % [
 			old.facts.hp_dealt, now.facts.hp_dealt, old.facts.shield_removed, now.facts.shield_removed])
 		if old.facts.get("shield_contacts") != null and now.facts.get("shield_contacts") != null:

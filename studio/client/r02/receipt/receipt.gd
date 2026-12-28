@@ -772,7 +772,7 @@ func _show_battle(report: Variant, members: Array) -> void:
 						lines.append("При открытии итога · %s · осталось зачётов %d" % [Personal.title(current), int(mark.missing_uses)])
 						break
 		lines.append("Отряд · всего за последний зал")
-		if member.get("facts") is Dictionary:
+		if Decisions.counter(member.get("facts"), "shield_left") >= 0:
 			lines.append("Щит у оставшихся врагов · %d" % member.facts.shield_left)
 	lines.append_array(_facts(report))
 	_fill(%Battle.get_node("Summary"), "\n".join(lines))

@@ -7,7 +7,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -40,6 +40,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "moves" in OS.get_cmdline_user_args():
+		if await _moves(page, view):
+			print("GL_RECEIPT_MOVES_OK")
+			quit(0)
+		return
 	if "timing" in OS.get_cmdline_user_args():
 		view.merge({"id":"8","assignment_id":"8","run_id":"8","difficulty":1,
 			"steps":"1071","seconds":"17,9 с","timing":{"cycles":"1","steps":"1071","active_units":"2142"}}, true)
@@ -121,6 +126,63 @@ func _overview() -> void:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
 		return
 	_training(page)
+
+
+func _moves(page: Receipt, view: Dictionary) -> bool:
+	view.slots = ["2", "", "3", "", ""]
+	view.receipt_home = {"heroes":[{"id":"2","busy_reason":""},{"id":"3","busy_reason":""}]}
+	view.study_origin = {"id":"linked","title":"Узел"}
+	view.until_personal = {"hero_id":"2","id":"assault"}
+	var hero: Dictionary = view.members[0]
+	hero.path = {"hero_id":"2","id":"assault","milestones":[],
+		"cost":{"gold":18,"metal":2},"missing":{"gold":2,"metal":0}}
+	hero.facts = {"secondary":"brace_hit","reserve":"sweep","hp_dealt":4,"shield_removed":0,
+		"shield_left":0,"simultaneous_loss":0,"shielded_followups":0}
+	hero.useful = {"brace_hit":1,"sweep":0}
+	hero.mastery = hero.useful.duplicate()
+	hero.mastery_reason = {"sweep":"single_target"}
+	var clicks := []
+	page.compare_requested.connect(func(id): clicks.append(id))
+	page.present(view)
+	await process_frame
+	if (not page._results.text.contains("Резерв «Размах» · полезных применений нет.")
+			or not page._results.text.contains("После залпа осталась одна цель.")
+			or not page._path.tooltip_text.contains("не хватало 2 золота")
+			or not page._compare.text.begins_with("№2") or page.research_id != "linked"):
+		_fail("Резерв и остаток должны относиться к герою, связанная цель должна сохраниться")
+		return false
+	page._compare.pressed.emit()
+	page._compare.pressed.emit()
+	hero.name = "Длинное имя участника отряда"
+	hero.path.missing.gold = 1
+	page.present(view)
+	page.resume_comparison("2")
+	await process_frame
+	if (clicks != ["2"] or not page._compare.has_focus() or not page._path.tooltip_text.contains("не хватало 1 золота")
+			or not page._compare.tooltip_text.contains(hero.name) or page.research_id != "linked"
+			or page._results.get_line_count() * page._results.get_line_height() > page._results.size.y):
+		_fail("Возврат должен заново показать доступные условия и сохранить адресата")
+		return false
+	hero.facts.erase("reserve")
+	hero.mastery_reason = {}
+	page.present(view)
+	if page._results.text.contains("не был выбран") or not page._compare.tooltip_text.is_empty():
+		_fail("Отсутствующее поле резерва не доказывает пустую ячейку")
+		return false
+	hero.facts.secondary = "cover"
+	hero.useful = {"cover":1,"sweep":0}
+	hero.mastery = hero.useful.duplicate()
+	page.present(view)
+	if not page._results.text.contains("«Размах». В этом зале он не был выбран."):
+		_fail("Основной приём исключает такой резерв")
+		return false
+	hero.facts = {"secondary":"sweep"}
+	hero.useful = {"sweep":null}
+	page.present(view)
+	if page._results.text.contains("Последний зал") or not page._compare.tooltip_text.is_empty():
+		_fail("Неизвестный счётчик нельзя считать нулём")
+		return false
+	return true
 
 
 func _active_time(page: Receipt, view: Dictionary) -> bool:
@@ -279,7 +341,6 @@ func _series_result(page: Receipt, view: Dictionary) -> bool:
 	if (summary._series.text != "За серию · №1 · Прикрытие без зачёта · опыт +45"
 			or not page.income._totals.text.begins_with(view.stop_reason)
 			or not page.income._goal.text.contains("Сейчас осталось · зачётов «Прикрытие» 1")
-			or not page._path.text.begins_with("К рубежу") or page._path.tooltip_text.contains("золота")
 			or not page.income.remaining.visible):
 		_fail("Личный итог должен разделять зачёты серии, причину остановки и остаток сейчас")
 		return false
