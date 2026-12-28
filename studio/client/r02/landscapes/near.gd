@@ -241,7 +241,7 @@ func _thicket(t: float, side: int) -> void:
 	var flutter := pow(maxf(0.0, sin(1.03 * t)), 8) * sin(10.0 * t)
 	for wing: float in [-1, 1]:
 		var tilt := -1.32 + wing * (0.60 + 0.33 * flutter)
-		draw_set_transform_matrix(stem * Transform2D(tilt, Vector2(1, wing), rest))
+		draw_set_transform_matrix(stem * Transform2D(tilt, Vector2(1, wing), 0.0, rest))
 		draw_texture_rect(SAMARA, Rect2(0, -6, 21, 12), false, Color(shade, _opacity))
 	for i in 3:
 		var branch := Vector2(51 + 42 * i, 86 + 9 * i)
