@@ -380,7 +380,7 @@ func _pair_search(preset: int, id: String, slot: int) -> void:
 		return
 	_pairs.hide()
 	_open_targets({"preset":preset,"slot":slot,"pair_origin":{
-		"hero":_view.hero_id,"preset":preset,"id":id,"slot":slot,"from_sets":_from_sets}})
+		"hero":_view.hero_id,"preset":preset,"id":id,"slot":slot,"from_sets":_from_sets,"from_lesson":_from_lesson}})
 
 
 func _target_travel(destination: String, goal: Dictionary) -> void:
@@ -436,6 +436,7 @@ func _return_to_targets_button() -> void:
 					_message("Состав набора изменился. Проверьте его заново.", ERROR)
 					break
 				_from_sets = origin.from_sets
+				_from_lesson = origin.get("from_lesson",false)
 				_pairs.present(_view,true,"К наборам" if _from_sets else "К умениям",origin.preset)
 				_pairs._pick(i)
 				if _path_stale:
