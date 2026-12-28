@@ -197,19 +197,12 @@ pub fn view(
     });
     // Обе стороны берут текущие умения. Не применяем одну из примерок к другой.
     // Подсказка для текущего строя, без применения наборов или заточки.
-    let personal_warnings = super::members(
+    let (_, personal_warnings) = super::milestones::forecast(
+        s,
         &comparison.roster,
-        &s.inventory,
-        &s.loadouts,
         &comparison.formation,
-    )
-    .and_then(|members| {
-        comparison
-            .scenario
-            .formation_opening(&members, &comparison.formation)
-    })
-    .map(|rows| super::milestones::warnings(s, &comparison.formation, &rows))
-    .unwrap_or_default();
+        &comparison.scenario,
+    )?;
     let mut sharpen_options = Vec::new();
     if let Ok(before) = forecast(s) {
         for (slot, key) in [(Slot::Blade, "blade"), (Slot::Gloves, "gloves")] {

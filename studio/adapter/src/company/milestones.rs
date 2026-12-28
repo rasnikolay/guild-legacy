@@ -263,9 +263,23 @@ fn sweep_warning(goal: Milestone, progress: Progress) -> String {
         "в основной ячейке"
     };
     format!(
-        "Размах {slot}. До рубежа осталось {missing} из {} зачётов. Во всех трёх залах после залпа останется меньше двух целей. Для зачёта смените состав или маршрут.",
+        "Размах {slot}. До рубежа осталось {missing} из {} зачётов. Во всех трёх залах после залпа останется меньше двух целей. Ищите путь с двумя целями после залпа.",
         goal.uses()
     )
+}
+
+/// Для карты и сравнения берём тот же строй до примерки. Не подменяем
+/// отсутствующий расчёт отсутствием предупреждения.
+pub(crate) fn forecast(
+    s: &State,
+    roster: &guild_systems::roster::Roster,
+    formation: &Formation,
+    scenario: &crate::arena::Scenario,
+) -> Result<(Vec<Opening>, Vec<Value>), String> {
+    let members = super::members(roster, &s.inventory, &s.loadouts, formation)?;
+    let rows = scenario.formation_opening(&members, formation)?;
+    let alerts = warnings(s, formation, &rows);
+    Ok((rows, alerts))
 }
 
 /// Строки должны относиться к тому же строю и обычному маршруту.
@@ -319,8 +333,13 @@ pub fn warnings(s: &State, formation: &Formation, rows: &[Opening]) -> Vec<Value
                 } else {
                     "Залп завершит все три зала до применения приёма."
                 };
+                let hint = if matches!(attack, Attack::Cover | Attack::Sweep) {
+                    "Ищите путь с двумя целями после залпа."
+                } else {
+                    "Для зачёта смените состав или маршрут."
+                };
                 format!(
-                    "{title} {position}. До рубежа осталось {missing} из {} зачётов. {cause} Для зачёта смените состав или маршрут.",
+                    "{title} {position}. До рубежа осталось {missing} из {} зачётов. {cause} {hint}",
                     goal.uses()
                 )
             };

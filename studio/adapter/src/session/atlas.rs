@@ -54,20 +54,30 @@ pub(super) fn opening(
     key: &str,
     slots: [String; 5],
 ) -> Result<Value, String> {
-    let cmd = depart(s, prefix, key, Some(slots.clone()))?;
+    let cmd = depart(s, prefix, key, Some(slots))?;
     let (offer, formation) = super::orders::options(s, prefix, &cmd)?;
     let d = offer.select(key).ok_or(super::STALE)?;
-    let members = crate::company::members(&s.roster()?, &s.inventory, &s.loadouts, &formation)?;
-    let rows = manual_scenario(d)?.formation_opening(&members, &formation)?;
-    let warnings = crate::company::milestones::warnings(s, &formation, &rows);
+    let mut row = opening_row(s, &s.roster()?, &formation, &manual_scenario(d)?)?;
+    row["route_id"] = json!(d.key.route);
+    row["difficulty"] = json!(d.key.difficulty);
+    Ok(row)
+}
+
+fn opening_row(
+    s: &State,
+    roster: &guild_systems::roster::Roster,
+    formation: &guild_systems::formation::Formation,
+    scenario: &Scenario,
+) -> Result<Value, String> {
+    let (rows, warnings) = crate::company::milestones::forecast(s, roster, formation, scenario)?;
+    let slots = formation
+        .slots()
+        .map(|id| id.map_or_else(String::new, |id| id.get().to_string()));
     let ids = formation
         .participants()
         .map(|h| h.get().to_string())
         .collect::<Vec<_>>();
-    Ok(
-        json!({"route_id":d.key.route,"difficulty":d.key.difficulty,"slots":slots,"hero_ids":ids,
-        "opening":rows,"personal_warnings":warnings}),
-    )
+    Ok(json!({"slots":slots,"hero_ids":ids,"opening":rows,"personal_warnings":warnings}))
 }
 
 pub(super) fn compare(
@@ -369,19 +379,8 @@ fn openings(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
             .collect()
     };
     for slots in orders {
-        let ids = slots
-            .iter()
-            .flatten()
-            .map(|id| id.get().to_string())
-            .collect::<Vec<_>>();
         let (formation, _) = locks.prepare(&roster, &s.inventory, slots)?;
-        let members = crate::company::members(&roster, &s.inventory, &s.loadouts, &formation)?;
-        let opening = scenario.formation_opening(&members, &formation)?;
-        let warnings = crate::company::milestones::warnings(s, &formation, &opening);
-        let places = slots.map(|id| id.map_or_else(String::new, |id| id.get().to_string()));
-        rows.push(
-            json!({"slots":places,"hero_ids":ids,"opening":opening,"personal_warnings":warnings}),
-        );
+        rows.push(opening_row(s, &roster, &formation, &scenario)?);
     }
     Ok(rows)
 }
@@ -481,7 +480,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         } else {
             HINT.get(usize::from(id)).copied().unwrap_or(v.location)
         };
-        let previews = if available && matches!(id, 2 | 6..=9) {
+        let previews = if !key.is_empty() && matches!(id, 2 | 6..=9) {
             openings(s, &offer)?
         } else {
             Vec::new()
