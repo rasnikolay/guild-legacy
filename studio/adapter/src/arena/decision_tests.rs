@@ -566,3 +566,38 @@ fn вклад_защитника_должен_отделить_переданн�
     stored.best_guard.as_mut().unwrap().absorbed = 3;
     assert!(!stored.consistent_with(&threats[0]));
 }
+
+#[test]
+fn вклад_защитника_при_двух_срывах_должен_дать_одно_применение_размаха() {
+    let mut hero = approach_tests::member(2, 8);
+    hero.1.secondary = Some(Secondary::Sweep);
+    let p = plan_for(
+        approach_tests::data(9),
+        2,
+        vec![hero, approach_tests::member(1, 8)],
+    );
+    let (a, events) = contribution_window(&p, Speed::Normal, 60, false);
+    let (b, restored) = contribution_window(&p, Speed::Quad, 15, true);
+    assert_eq!(events, restored);
+    let order = events
+        .iter()
+        .filter(|e| e["tick"] == 76 && (e["kind"] == "contact" || e["reason"] == "stagger"))
+        .collect::<Vec<_>>();
+    assert_eq!(order.len(), 4);
+    let first = a.visible.heroes[0].facts.heavy_stagger.unwrap();
+    for i in 0..2 {
+        assert_eq!(order[i]["attack"], "sweep");
+        assert_eq!(order[i]["action_id"], first.by_action_id);
+        assert_eq!(order[i + 2]["by_action_id"], first.by_action_id);
+        assert_eq!(order[i + 2]["actor_id"], order[i]["victim_id"]);
+    }
+    assert_eq!(order[2]["action_id"], first.action_id);
+    for mut state in [a, b] {
+        state.run(160, None);
+        let reports = state.member_reports();
+        assert_eq!(reports[0].hero_id.get(), 2);
+        assert_eq!((reports[0].useful.sweep, reports[0].interrupted), (1, 2));
+        assert_eq!(reports[1].interrupted, 0);
+        assert_eq!(state.decision_facts()[0].heavy_stagger, Some(first));
+    }
+}
