@@ -33,6 +33,11 @@ static var _folded_rim := PackedVector2Array([Vector2(-5, 0), Vector2(-3, -2.5),
 		Vector2(3, -2.5), Vector2(5, 0), Vector2(4, 5), Vector2(0, 7),
 		Vector2(-4, 5)])
 
+# The short folded plate keeps a flat end behind the boss at rear-row scale.
+static var _rear_fold := PackedVector2Array([Vector2(-5, 0), Vector2(-4, -2.5),
+		Vector2(4, -2.5), Vector2(5, 0), Vector2(4, 5), Vector2(2, 6),
+		Vector2(-2, 6), Vector2(-4, 5)])
+
 const SIZE := 1.90
 const STEP := 40.0 / SIZE
 const EDGE := Vector2(6.0, 2.7)
@@ -785,7 +790,7 @@ func _sword_cuff() -> void:
 	if _gloves_trim != GLOVES_TRIM["j"] and _gloves_trim != GLOVES_TRIM["k"]:
 		return
 	var ribbed := _gloves_trim == GLOVES_TRIM["j"]
-	var rim := _ribbed_rim if ribbed else _folded_rim
+	var rim := _ribbed_rim if ribbed else (_rear_fold if _rear else _folded_rim)
 	draw_colored_polygon(rim, (BLUE if ribbed else RUST) * _tint)
 	draw_polyline(rim, OUTLINE * _tint, 1.2, true)
 	_line(rim[-1], rim[0], 1.2, OUTLINE)
