@@ -234,3 +234,35 @@ fn отказ_трёх_групп_должен_сохранить_общую_г�
     recover_write(&mut current, &next, copy(&s));
     assert_eq!(current, s);
 }
+
+#[test]
+fn две_серии_должны_сохранить_свои_версии_после_смены_зала_и_цикла() {
+    let mut s = assign(recruited(), 1);
+    let first = s.sequence();
+    s.trails.company.runs.get_mut(&first).unwrap().focused_power = false;
+    s.enable_series(None).unwrap();
+    s = assign(copy(&s), 2);
+    let second = s.sequence();
+    s.enable_series(None).unwrap();
+    for room in [2, 3, 1] {
+        s = copy(&results(&s).settle(&s).unwrap());
+        let live = Live::restore(&s).unwrap();
+        for (id, focused) in [(first, false), (second, true)] {
+            let n = s.attempt_for(id).unwrap();
+            let run = &s.trails.company.runs[&n];
+            assert_eq!((run.room, run.focused_power), (room, focused));
+            assert_eq!(s.cycle(n), if room == 1 { 2 } else { 1 });
+            let point = live.fleet.get(id).unwrap().checkpoint();
+            let expected =
+                crate::arena::Scenario::for_departure(run.mission.as_ref().unwrap().departure)
+                    .unwrap()
+                    .with_tactics();
+            let expected = if focused {
+                expected.with_focused_power()
+            } else {
+                expected
+            };
+            assert_eq!(point.scenario().unwrap(), &expected);
+        }
+    }
+}

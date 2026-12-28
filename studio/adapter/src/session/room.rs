@@ -127,6 +127,9 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
             let mut scenario = super::atlas::scenario(mission)?;
             if state.trails.rules == Rules::Tactics {
                 scenario = scenario.with_tactics();
+                if run.focused_power {
+                    scenario = scenario.with_focused_power();
+                }
             }
             Plan::with_scenario(scenario, point.encounter, 17, &run.formation, members)?
                 .with_specializations(saved_choices(state, point.attempt))?

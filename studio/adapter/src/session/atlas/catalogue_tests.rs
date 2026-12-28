@@ -168,8 +168,30 @@ fn неверная_позиция_выдачи_должна_отклонять�
 }
 
 #[test]
+fn первый_контакт_должен_следовать_версии_назначения_после_чтения() {
+    let fresh = send(&start(), 0, 0, false);
+    assert!(fresh.run().unwrap().focused_power);
+    let mut old = fresh.clone();
+    old.trails.company.runs.get_mut(&1).unwrap().focused_power = false;
+    for (state, expected) in [(old, [12, 12]), (fresh, [18, 12])] {
+        let saved = copy(&state);
+        assert_eq!(saved.run(), state.run());
+        let mut arena = room::open(&saved).unwrap();
+        for _ in 0..4 {
+            arena.pulse(4).unwrap();
+        }
+        let hit = arena.pulse(1).unwrap();
+        assert_eq!(
+            [0, 1].map(|i: usize| hit["targets"][i]["hp"].as_u64().unwrap()),
+            expected
+        );
+    }
+}
+
+#[test]
 fn прежняя_отправка_должна_остаться_на_пятых_правилах() {
     let mut s = send(&start(), 0, 0, false);
+    s.trails.company.runs.get_mut(&1).unwrap().focused_power = false;
     s.trails.rules = guild_systems::room::Rules::Scenario;
     let loaded = copy(&s);
     assert_eq!(room::open(&loaded).unwrap().view()["rules_version"], 5);
