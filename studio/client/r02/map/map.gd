@@ -7,6 +7,8 @@ var _forecast := preload("res://r02/map/forecast.gd").new()
 var _all_paths := Button.new()
 var _places := preload("res://r02/map/places.gd").new()
 var _edges: Array = []
+var _place_queries := {}
+signal inspect_opening(request: Dictionary)
 var _resume_place := Vector2i(-1,-1)
 var _more := Button.new()
 var _free := Button.new()
@@ -216,6 +218,7 @@ func _ready() -> void:
 	_nav.selected.connect(_navigate)
 	_nav.browse.connect(_expand_paths)
 	$Page.add_child(_places)
+	_places.inspected.connect(_inspect_opening)
 	_places.picked.connect(_choose_path)
 	_places.dismissed.connect(_leave_places)
 	_places.edit_requested.connect(_edit_places)
@@ -1881,7 +1884,48 @@ func _expand_paths() -> void:
 
 func _show_places(index: int) -> void:
 	$Page.move_child(_places,-1)
-	_places.open(_routes,index,_edges,_party.members(),_party._snapshot,%Company.visible and not %Company.disabled)
+	_place_queries = {}
+	var context := {"focus":_party.teams.focus,"slots":_party.slots.duplicate(),"members":_party.members()}
+	if _stale:
+		context.focus = {}
+	if _stale or not _party.retry_problem.is_empty() or not _order.is_empty():
+		context.slots = []
+	_places.open(_routes,index,_edges,_party.members(),_party._snapshot,%Company.visible and not %Company.disabled,context)
+
+
+func _inspect_opening(index: int) -> void:
+	if not _opening_enabled or _stale or not _places.visible or _places._context.slots.size() != 5 or _party.members().is_empty():
+		return
+	var route: Dictionary = _routes[index]
+	for row: Dictionary in [route,_places.normal_route(route)]:
+		if not row.get("risk") is Dictionary or not row.unlocked or row.key.is_empty() or _places.final_shield(row) >= 0:
+			continue
+		if "pending" in _place_queries.values():
+			return
+		if _place_queries.has(row.key):
+			continue
+		_place_queries[row.key] = "pending"
+		inspect_opening.emit({"op":"opening","key":row.key,"slots":_party.slots.duplicate()})
+		return
+
+
+func inspected_opening(request: Dictionary, data: Dictionary) -> void:
+	if _stale or not _places.visible or _place_queries.get(request.key) != "pending" or _party.slots != request.slots:
+		return
+	_place_queries[request.key] = "done"
+	var route: Dictionary = _routes[_places._selected]
+	if route.key != request.key and _places.normal_route(route).get("key") != request.key:
+		_place_queries.erase(request.key)
+	for row: Dictionary in [route,_places.normal_route(route)]:
+		if row.get("key") != request.key:
+			continue
+		if data.get("route_id") == row.id and data.get("difficulty") == row.difficulty and data.get("slots") == request.slots and data.get("hero_ids") == _party.members() and data.get("opening") is Array:
+			var entries: Array = row.get("openings",[])
+			entries.push_front(data)
+			row.openings = entries
+			_places._show_facts(route)
+		break
+	_inspect_opening(_places._selected)
 
 
 func _edit_places(pair: Vector2i) -> void:

@@ -47,6 +47,8 @@ var _blade_trip := {}
 var _personal_trip := {}
 var _editing_set := -1
 var _leaving := ""
+var _inspection := {}
+var _after_inspection := {}
 var _source_trip := {}
 var _workshop_trips := {}
 var _returning := {}
@@ -105,6 +107,7 @@ func _ready() -> void:
 	$Saves.requested.connect(_send)
 	$Map.tempo_requested.connect(_send)
 	$Map.party_requested.connect(_send)
+	$Map.inspect_opening.connect(_inspect_opening)
 	$Map.blade_requested.connect(_visit_blade)
 	$Fight.tempo_requested.connect(_save_run)
 	$Map.depart_requested.connect(_by_key.bind("depart"))
@@ -272,6 +275,9 @@ func _settled(answer: Dictionary) -> void:
 	if not _desired_run.is_empty():
 		_save_run(_desired_run)
 	elif not queued.is_empty():
+		if queued.op == "opening" and not _inspection.is_empty() and (page != "map" or not $Map._places.visible or $Map._stale):
+			_inspection = {}
+			return
 		if page == "map" and queued.op == "confirm" and $Map.confirming_teams():
 			$Map.show_error("Зал завершён. Вернитесь к отряду и проверьте оба состава заново.")
 			return
@@ -366,6 +372,16 @@ func _process(delta: float) -> void:
 		_live_dirty = true
 		$Home.message("Восстанавливаем походы после ошибки записи…")
 		_send({"op":"catch_up"})
+		return
+	if op == "opening" and not _inspection.is_empty():
+		var request := _inspection
+		var queued := _after_inspection
+		_inspection = {}
+		_after_inspection = {}
+		if not queued.is_empty():
+			_send(queued)
+		elif page == "map":
+			$Map.inspected_opening(request,answer.view if ok and answer.get("page") == "opening" else {})
 		return
 	if op == "settle":
 		_settled(answer)
@@ -700,7 +716,26 @@ func _process(delta: float) -> void:
 				and not str(answer.view.get("confirmed_token", "")).is_empty())
 
 
+func _inspect_opening(request: Dictionary) -> void:
+	if page != "map" or _closing:
+		return
+	if pending == "settle" and _after_settle.is_empty():
+		_inspection = request
+		_send(request)
+		return
+	if not pending.is_empty():
+		# Осмотр не занимает очередь команды игрока.
+		$Map.inspected_opening(request,{})
+		return
+	_inspection = request
+	_send(request)
+
+
 func _send(request: Dictionary) -> void:
+	if pending == "opening" and not _inspection.is_empty():
+		if _after_inspection.is_empty():
+			_after_inspection = request.duplicate(true)
+		return
 	if pending == "settle" and _after_settle.is_empty():
 		_after_settle = request.duplicate(true)
 		if page == "home":

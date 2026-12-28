@@ -1,5 +1,6 @@
 extends ColorRect
 
+signal inspected(index: int)
 signal picked(index: int)
 signal dismissed()
 signal edit_requested(pair: Vector2i)
@@ -20,6 +21,9 @@ var _heading := Label.new()
 var _objective := Label.new()
 var _facts := RichTextLabel.new()
 var _caption := Label.new()
+const Ledger := preload("res://r02/insignia/ledger.gd")
+var _strip := preload("res://r02/insignia/goal_strip.gd").new()
+var _context := {}
 var _hint := Label.new()
 const Briefing := preload("res://studio/briefing.gd")
 const Marks := preload("res://r02/insignia/marks.gd")
@@ -96,7 +100,7 @@ func _ready() -> void:
 	_facts.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_facts.tooltip_text = "Page Up / Page Down · прокрутить сведения"
 	_facts.add_theme_font_size_override("normal_font_size",18)
-	_facts.add_theme_constant_override("line_separation",4)
+	_facts.add_theme_constant_override("line_separation",2)
 	for i in 3:
 		var picture := Portrait.new(true)
 		picture.position = Vector2(40+264*i,508)
@@ -149,6 +153,7 @@ func _ready() -> void:
 	Interface.button(choose,"primary")
 	choose.text = "Выбрать путь"
 	choose.pressed.connect(_accept)
+	_put(_strip,Rect2(40,622,792,58))
 	_put(_hint,Rect2(40,622,792,58))
 	Interface.label(_hint,"body")
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -161,11 +166,12 @@ func _put(node: Control, area: Rect2) -> void:
 	node.size = area.size
 
 
-func open(routes: Array, current: int, edges: Array, members: Array, home: Dictionary = {}, editable := false) -> void:
+func open(routes: Array, current: int, edges: Array, members: Array, home: Dictionary = {}, editable := false, context := {}) -> void:
 	clear()
 	_indices = Navigator.options(routes,current,0)
 	if _indices.is_empty():
 		return
+	_context = context
 	_routes = routes
 	_edges = edges
 	_selected = current if current in _indices else _indices[0]
@@ -243,9 +249,14 @@ func _current_pin() -> Button:
 	return _pins[_place()]
 
 
-func _line(text: String, tint: Color) -> void:
+func _line(text: String, tint: Color, kind := "", forecast := false) -> void:
 	if text.is_empty():
 		return
+	if not kind.is_empty():
+		var icon := Ledger.icon(kind,forecast)
+		if icon != null:
+			_facts.add_image(icon,24,24)
+			_facts.add_text(" ")
 	_facts.push_color(tint)
 	_facts.add_text(text + "\n")
 	_facts.pop()
@@ -305,35 +316,83 @@ func _show_outcomes(route: Dictionary) -> void:
 	queue_redraw()
 
 
+func normal_route(route: Dictionary) -> Dictionary:
+	if route.get("unlocked") == true and int(route.difficulty) > 0:
+		for row in _routes:
+			if row.unlocked and row.id == route.id and row.difficulty == 0:
+				return row
+	return {}
+
+
+static func _amount(value: int, base: Variant) -> String:
+	return "%d → %d" % [base,value] if base is int or base is float else str(value)
+
+
+func final_shield(route: Dictionary) -> int:
+	var slots: Array = _context.get("slots",[])
+	if slots.size() != 5 or slots.count("") == 5:
+		return -1
+	for entry in route.get("openings",[]):
+		if entry.get("slots") != slots or entry.get("hero_ids") != _context.members:
+			continue
+		for room in entry.get("opening",[]):
+			if room.get("room") == 3 and (room.get("shield") is int or room.get("shield") is float):
+				return int(room.shield)
+	return -1
+
+
 func _show_facts(route: Dictionary) -> void:
 	_facts.clear()
+	var base := normal_route(route)
+	var risk: Variant = route.get("risk")
+	if risk is Dictionary and risk.has("final_shield") and risk.has("hp_bonus_percent"):
+		_line("Условия пути" if base.is_empty() else "Что изменится · к обычной",GOLD,"danger")
+		_line("Здоровье врагов +%d%%" % risk.hp_bonus_percent if risk.hp_bonus_percent else "Обычное здоровье врагов",Interface.IVORY)
+		var prior: Variant = base.get("risk")
+		_line("Щит в финале " + _amount(risk.final_shield,prior.get("final_shield") if prior is Dictionary else null),Interface.IVORY,"shield")
+		var left := final_shield(route)
+		var previous := final_shield(base)
+		if left >= 0 and (base.is_empty() or previous >= 0):
+			_line("После вашего залпа " + _amount(left,previous if previous >= 0 else null),GREEN,"shield",true)
+	else:
+		_line(route.get("danger",""),Interface.IVORY,"danger")
 	var pay: Variant = route.get("payout")
 	if pay is Dictionary:
+		var old: Dictionary = base.payout if base.get("payout") is Dictionary else {}
+		_line("При победе",GOLD)
 		if pay.get("gold") != null:
-			_line("За победу · %d золота" % pay.gold, GOLD)
+			_line("В казну %s золота" % _amount(pay.gold,old.get("gold")),GOLD,"gold",true)
 		if _positive_number(pay.get("xp")) > 0:
-			_line("Каждому герою · %d опыта" % pay.xp, Interface.IVORY)
+			_line("Каждому %s опыта" % _amount(pay.xp,old.get("xp")),Interface.IVORY,"xp",true)
 		if int(pay.get("metal",0)) > 0:
-			_line("Гильдии за первую победу · %d металла" % pay.metal, GOLD)
+			_line("Первая победа · %d металла" % pay.metal,GOLD,"metal",true)
+		if not base.is_empty():
+			for item in route.get("loot",[]):
+				if item.get("normal_percent") != null and item.get("percent") != null and item.normal_percent != item.percent:
+					_line("%s · %s%%" % [item.name,_amount(item.percent,item.normal_percent)],GREEN,"focus",true)
+					break
 		if pay.get("missing_after") is Dictionary:
-			var left: Dictionary = pay.missing_after
-			if left.gold or left.metal:
-				_line("До цели после победы · %d золота, %d металла" % [left.gold,left.metal], GREEN)
-			else:
-				_line("На цель хватит после победы", GREEN)
+			var need: Dictionary = pay.missing_after
+			var parts := PackedStringArray()
+			if need.gold:
+				parts.append("%d золота" % need.gold)
+			if need.metal:
+				parts.append("%d металла" % need.metal)
+			_line("Останется добыть " + ", ".join(parts) if not parts.is_empty() else "На цель хватит после победы",GREEN,"focus",true)
 	else:
 		_line(route.get("reward",""), GOLD)
+	if route.key.is_empty():
+		_line(route.get("locked_reason","") if route.get("locked_reason","") else "Отправка недоступна", COPPER)
+	elif not str(route.get("repeat_reason","")).is_empty():
+		_line("Повтор · " + route.repeat_reason, COPPER)
 	if not _objective.visible:
 		_line(route.get("goal",""), Interface.IVORY)
-	_line(route.get("danger",""), Interface.IVORY)
+	if risk is Dictionary:
+		_line(route.get("danger",""),Interface.IVORY)
 	var record := "Побед · " + str(route.get("wins","0"))
 	if not str(route.get("best","")).is_empty():
 		record += "     Рекорд · " + route.best
 	_line(record, Interface.MUTED)
-	if route.key.is_empty():
-		_line("Отправка недоступна", COPPER)
-	elif not str(route.get("repeat_reason","")).is_empty():
-		_line("Повтор · " + route.repeat_reason, COPPER)
 	_facts.scroll_to_line(0)
 
 
@@ -347,7 +406,7 @@ func _update() -> void:
 	for i in 2:
 		var button := _steps[i]
 		button.disabled = Navigator.options(_routes,_selected,i+1).size() < 2
-		var title: String = route.title if i == 0 else Navigator.condition(route)
+		var title: String = route.title if i == 0 else "Сложность · " + Navigator.condition(route)
 		button.text = title if button.disabled else "‹    %s    ›" % title
 		button.tooltip_text = title
 		button.add_theme_color_override("font_disabled_color", Interface.IVORY if i == 0 else Interface.MUTED)
@@ -357,6 +416,11 @@ func _update() -> void:
 	_steps[0].visible = not _objective.visible
 	_show_facts(route)
 	_show_outcomes(route)
+	_hint.visible = not _strip.present(_context.get("focus",{}),route)
+	choose.accessibility_description = _hint.text
+	if not _hint.visible:
+		choose.accessibility_description += " " + _strip.accessibility_description
+	inspected.emit(_selected)
 
 
 func _pick(index: int) -> void:
@@ -403,6 +467,13 @@ func cancel() -> void:
 
 func clear() -> void:
 	hide()
+	_context = {}
+	_strip.present({})
+	_facts.clear()
+	choose.accessibility_description = ""
+	for button in _steps:
+		button.text = ""
+		button.tooltip_text = ""
 	_participants.clear()
 	_per_level = 0
 	for line in _outcomes:
