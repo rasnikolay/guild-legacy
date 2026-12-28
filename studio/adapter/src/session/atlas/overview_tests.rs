@@ -82,11 +82,11 @@ fn обзор_должен_отделить_остаток_по_сложност
     let map = view(&s, "a").unwrap();
     assert_eq!(
         row(&map, 4, 0)["payout"],
-        json!({"gold":7,"xp":40,"missing_after":{"gold":2,"metal":0}})
+        json!({"gold":7,"xp":40,"metal":0,"missing_after":{"gold":2,"metal":0}})
     );
     assert_eq!(
         row(&map, 4, 1)["payout"],
-        json!({"gold":9,"xp":50,"missing_after":{"gold":0,"metal":0}})
+        json!({"gold":9,"xp":50,"metal":0,"missing_after":{"gold":0,"metal":0}})
     );
     assert_eq!(s, initial);
     s.treasury = s.treasury.pay(Amount { gold: 3, metal: 2 }).unwrap();
@@ -108,15 +108,15 @@ fn обзор_должен_отделить_остаток_по_сложност
 fn обзор_должен_учесть_металл_только_первой_победы() {
     let mut s = state(&[]);
     s.trails.company.focus = Some(Research::Training);
-    assert_eq!(
-        row(&view(&s, "p").unwrap(), 0, 0)["payout"]["missing_after"],
-        json!({"gold":0,"metal":0})
-    );
+    let map = view(&s, "p").unwrap();
+    let payout = &row(&map, 0, 0)["payout"];
+    assert_eq!(payout["metal"], 2);
+    assert_eq!(payout["missing_after"], json!({"gold":0,"metal":0}));
     s.treasury = Treasury::from_validated(Amount::default(), 1);
-    assert_eq!(
-        row(&view(&s, "p").unwrap(), 0, 0)["payout"]["missing_after"],
-        json!({"gold":0,"metal":2})
-    );
+    let map = view(&s, "p").unwrap();
+    let payout = &row(&map, 0, 0)["payout"];
+    assert_eq!(payout["metal"], 0);
+    assert_eq!(payout["missing_after"], json!({"gold":0,"metal":2}));
 }
 
 #[test]

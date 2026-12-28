@@ -386,7 +386,11 @@ fn openings(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
 }
 
 pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
-    let total = s.treasury.wins();
+    let first_metal = if s.treasury.wins() == 0 {
+        FIRST_WIN_METAL
+    } else {
+        0
+    };
     let selected = s.trails.history.started.or_else(|| s.trails.last_key());
     let focus = s
         .trails
@@ -450,11 +454,11 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
                     "metal":goal.cost.metal.saturating_sub(have.metal)
                 }))
             });
-            json!({"gold":earned.gold,"xp":earned.experience,"missing_after":missing_after})
+            json!({"gold":earned.gold,"xp":earned.experience,"metal":first_metal,"missing_after":missing_after})
         });
         let mut reward = format!("{} золота · {} опыта", earned.gold, earned.experience);
-        if total == 0 && unlocked {
-            reward.push_str(&format!(" · {FIRST_WIN_METAL} металла"))
+        if first_metal > 0 && unlocked {
+            reward.push_str(&format!(" · {first_metal} металла"))
         }
         let best = match s
             .trails
