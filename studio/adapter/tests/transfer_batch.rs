@@ -172,3 +172,75 @@ fn отказ_записи_последнего_зала_должен_остав
     assert_eq!(reopened.read().unwrap(), Some(saved));
     assert_eq!(reopened.backup().unwrap(), Some(point));
 }
+
+#[test]
+fn два_перерыва_должны_сохранить_личную_паузу_и_учесть_каждую_секунду_лишь_раз() {
+    use guild_systems::{
+        campaign::{FOUNDER, mission::Mission},
+        drops::atlas_data::Departure,
+        ids::HeroId,
+        roster::company::Change,
+        tempo::Playback,
+    };
+
+    // Два уже закрытых интервала из очереди. Граница впереди настенных
+    // часов, поэтому открытие файла не добавит времени выполнения теста.
+    const AT: u64 = 4_000_000_000;
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+    for route in [0, 1] {
+        s = apply(&s, Command::Depart(route));
+        for _ in 0..ENCOUNTERS {
+            s = apply(&s, finish(&s));
+        }
+    }
+    let companion = HeroId::new(2).unwrap();
+    s = apply(&s, Command::Company(Change::Join(companion)));
+    let mission = Mission::new(Departure {
+        key: s.trails.last_key().unwrap(),
+        completed: 1,
+        goal: None,
+    })
+    .unwrap();
+    for (hero, speed, paused) in [
+        (FOUNDER, Speed::Quad, true),
+        (companion, Speed::Normal, false),
+    ] {
+        let slots = [Some(hero), None, None, None, None];
+        s = apply(&s, Command::Dispatch(mission.clone(), slots));
+        s.trails.playback = Some(Playback { speed, paused });
+        s.enable_series(Some(AT)).unwrap();
+    }
+    let [still, moving]: [u64; 2] = s.run_ids().try_into().unwrap();
+    s.trails.company.series.breaks = vec![(AT, Some(AT + 1)), (AT + 5, Some(AT + 6))];
+    store.initialize(&s).unwrap();
+
+    let reopen = || {
+        let mut session = Session::open(dir.path()).unwrap();
+        let reply = session.request(json!({"op":"catch_up"}));
+        assert_eq!(reply["ok"], true, "{}", reply["error"]);
+        assert_eq!(reply["home"]["away_pending"], false);
+        store.read().unwrap().unwrap()
+    };
+    let saved = reopen();
+    let c = &saved.trails.company;
+    assert!(c.series.pending.is_empty() && c.series.breaks.is_empty());
+    for (id, ticks, units) in [(still, 0, 0), (moving, 120, 480)] {
+        assert_eq!(
+            saved.context(id).unwrap().playback,
+            s.context(id).unwrap().playback
+        );
+        assert_eq!(c.runs[&id].tick, ticks);
+        let order = &c.series.orders[&id];
+        assert_eq!(order.clock.confirmed_through(), AT + 6);
+        assert_eq!(
+            (order.away_units, order.last_away_units),
+            (units, units / 2)
+        );
+        assert_eq!(order.income.cycles(), 0);
+    }
+    assert_eq!(saved.treasury, s.treasury);
+    assert_eq!(saved.inventory, s.inventory);
+    assert_eq!(reopen(), saved);
+}
