@@ -202,6 +202,9 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 	_health = clampf(float(hp) / maxi(1, maximum), 0.0, 1.0)
 	_guard = clampf(float(shield) / maxi(1, capacity), 0.0, 1.0)
 	if _armored:
+		# Щит и текущая атака независимы. При срыве замаха убираем
+		# верхний удар, при продолжении его снова задаст advance.
+		_model.overhand = false
 		_model.set_guard(shield > 0)
 		if _leader and _raised_at >= 0:
 			_model.unfold = 1.0 - smoothstep(0.0, 14.0, tick - _raised_at)
