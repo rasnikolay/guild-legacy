@@ -6,9 +6,16 @@ static func _address(home: Dictionary, view: Dictionary, preset: int) -> Diction
 	for field in ["campaign_id","revision","hero_id"]:
 		if not home.get(field) is String or home[field].is_empty():
 			return {}
-	if (view.get("hero_id") != home.hero_id or view.get("busy_reason","") != ""
+	if (view.get("hero_id") != home.hero_id or view.get("busy_reason") != ""
 			or not view.get("pairs_enabled",false) or not view.get("loadouts") is Array
 			or view.loadouts.size() != 2 or preset not in [0,1]):
+		return {}
+	var free := false
+	for hero in home.get("heroes",[]):
+		if hero.get("id") == home.hero_id:
+			free = hero.get("busy_reason") == ""
+			break
+	if not free:
 		return {}
 	var row: Dictionary = view.loadouts[preset]
 	if (row.get("pair") not in ["guard","tempo"] or not row.get("name") is String

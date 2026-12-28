@@ -882,6 +882,15 @@ func _send(request: Dictionary) -> void:
 		return
 	if not pending.is_empty() or _closing:
 		return
+	if page == "gear" and request.op == "confirm" and not _pair_trial.is_empty():
+		var trial: Dictionary = _pair_trial.address
+		var sets = $Gear._sets
+		if (not sets._direct_pair or not sets._committing or request.get("key") != sets._offer.get("key")
+				or snapshot.get("campaign_id") != trial.campaign_id or snapshot.get("revision") != trial.revision
+				or snapshot.get("hero_id") != trial.hero_id or sets.hero_id != trial.hero_id
+				or sets._index != trial.preset or sets._rows[trial.preset].get("item_ids") != trial.ids):
+			_pair_trial.stale = true
+			request = {"op":"progress"}
 	if page == "forge" and not _alloy_trip.is_empty():
 		# Другое действие кузницы продолжает собственный сценарий.
 		if request.op not in ["progress","reforge_preview","cancel_reforge","confirm"] or (
