@@ -1160,6 +1160,7 @@ mod capacity {
         let cmd =
             atlas::depart(&s, "map", paths["routes"][0]["key"].as_str().unwrap(), None).unwrap();
         s = s.apply(s.revision, cmd).unwrap().unwrap();
+        s.revision = 99;
         let fill = |count: usize| {
             let mut stock = s.inventory.storage().to_vec();
             for n in 0..count {
@@ -1189,6 +1190,13 @@ mod capacity {
             .unwrap();
         storage::hold(&mut next).unwrap();
         let unpinned = encode_commit(&s, &bytes, &next).unwrap();
+        assert_eq!(unpinned.len(), bytes.len() + 1);
+        let mut unrelated = s.clone();
+        unrelated.revision += 1;
+        assert_eq!(
+            encode_commit(&s, &bytes, &unrelated).unwrap_err(),
+            crate::store::NO_SPACE
+        );
         let saved = decode(&unpinned).unwrap();
         assert!(Live::restore(&saved).unwrap().storage_hold);
         assert_eq!(saved.treasury, s.treasury);

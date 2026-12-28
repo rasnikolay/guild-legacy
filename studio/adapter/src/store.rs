@@ -50,6 +50,34 @@ pub(crate) fn outcome_reserve(s: &State) -> usize {
         + pending * 8192
         + c.bonuses.len() * 512
 }
+
+// 99 → 100 удлиняет JSON на один байт даже при неизменном размере вещи.
+// Уступаем этот байт только доказанному снятию одной доступной булавки.
+// Жёсткий предел encode и остановка по размеру остаются обязательными.
+fn release_digit(current: &State, next: &State) -> bool {
+    if current.revision.checked_add(1) != Some(next.revision)
+        || current.revision.to_string().len() >= next.revision.to_string().len()
+    {
+        return false;
+    }
+    let Some((old, _)) = current
+        .inventory
+        .storage()
+        .iter()
+        .zip(next.inventory.storage())
+        .find(|(old, new)| old.pinned() && !new.pinned() && old.id() == new.id())
+    else {
+        return false;
+    };
+    guild_systems::salvage::release_candidates(current).contains(&old.id())
+        && current
+            .apply(
+                current.revision,
+                guild_systems::campaign::Command::Pin(old.id(), false),
+            )
+            .is_ok_and(|v| v.as_ref() == Some(next))
+}
+
 pub(crate) fn encode_commit(
     current: &State,
     bytes: &[u8],
@@ -65,7 +93,12 @@ pub(crate) fn encode_commit(
         && current.last == next.last;
     let reserve = outcome_reserve(next);
     if encoded.len() > MAX_BYTES.saturating_sub(reserve)
-        && (entering || (same_checkpoint && encoded.len() > bytes.len()))
+        && (entering
+            || (same_checkpoint
+                && encoded.len() > bytes.len()
+                && !(bytes.len() > MAX_BYTES.saturating_sub(reserve)
+                    && encoded.len() == bytes.len() + 1
+                    && release_digit(current, next))))
     {
         return Err(NO_SPACE.into());
     }
