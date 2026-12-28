@@ -23,6 +23,20 @@ func _prepared() -> Dictionary:
 	return JSON.parse_string(JSON.stringify(view))
 
 
+func _wire_preset() -> bool:
+	var view := _prepared()
+	for preset in [0,1,0.5,1.5,"0",null]:
+		view.pair_plan.preset = preset
+		var wire: Dictionary = JSON.parse_string(JSON.stringify(view))
+		var offer := Trip.pair_offer(wire)
+		if preset is int:
+			if not wire.pair_plan.preset is float or offer.get("preset") != preset:
+				return false
+		elif not offer.is_empty():
+			return false
+	return true
+
+
 func _roads() -> bool:
 	var view := _prepared()
 	panel.present(view,1)
@@ -94,8 +108,11 @@ func _run() -> void:
 	panel.requested.connect(func(command): calls.append(command))
 	panel.travel.connect(func(source,id): travel.append({"source":source,"id":id}))
 	await process_frame
-	var ok := _roads()
+	var ok := _wire_preset()
 	if not ok:
+		push_error("Номер набора из JSON должен быть целым и соответствовать вкладке")
+	elif not _roads():
+		ok = false
 		push_error("Оба пути должны открываться отдельно без оплаты")
 	elif not _study():
 		ok = false

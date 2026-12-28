@@ -140,7 +140,11 @@ static func search_index(trip: Dictionary, offer: Variant, home: Dictionary, rou
 static func pair_offer(view: Dictionary) -> Dictionary:
 	var plan: Variant = view.get("pair_plan")
 	var home: Dictionary = view.get("workshop_context",{})
-	if (not plan is Dictionary or plan.get("pair") != "guard" or plan.get("preset") not in [0,1]
+	if not plan is Dictionary:
+		return {}
+	var preset: Variant = plan.get("preset")
+	# Числа ответа JSON имеют тип float. Не округляем номер набора.
+	if (not (preset is int or preset is float) or (preset != 0 and preset != 1) or plan.get("pair") != "guard"
 			or not plan.get("name") is String or plan.name.is_empty() or not plan.get("study") is Dictionary
 			or plan.study.get("id") != "pair_study" or not plan.study.has_all(["gold","metal"])
 			or plan.get("item_id") != view.get("item_id") or plan.get("hero_id") != view.get("owner_id")
