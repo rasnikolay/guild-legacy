@@ -80,10 +80,10 @@ func _preview() -> bool:
 	view.routes[1].openings.clear()
 	_open(view)
 	var panel = _map._repeat
-	if _calls != [{"op":"opening","key":"2","slots":SLOTS}] or not panel._start.disabled:
+	if _calls != [{"op":"opening","key":"2","slots":SLOTS}] or not panel._start.disabled or panel._lights.get_child(1).text != "?":
 		return false
 	_map.receive_teams("opening",_forecast(2))
-	if not panel._title.text.contains("23/24") or panel._lights[1].text != "● 4" or not panel._start.text.contains("Путь 2"):
+	if not panel._title.text.contains("23/24") or panel._lights.get_child(1).text != "4" or not panel._start.text.contains("Путь 2"):
 		return false
 	if not panel._details.text.contains("1 / 4 / 1") or _map.selection() != Vector2i(7,0):
 		return false
@@ -91,7 +91,7 @@ func _preview() -> bool:
 	esc.keycode = KEY_ESCAPE
 	esc.pressed = true
 	root.push_input(esc,true)
-	if panel._lights[1].text != "● 1" or not panel._start.text.contains("Путь 7"):
+	if panel._lights.get_child(1).text != "1" or not panel._start.text.contains("Путь 7"):
 		return false
 	if not panel.visible or not panel.paths.has_focus() or not panel.preview.is_empty() or panel.personal_goal() != GOAL or not panel._away.button_pressed:
 		return false

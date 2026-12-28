@@ -23,7 +23,7 @@ var _warnings := {}
 var _description := ""
 var _terms := ""
 var _title := Label.new()
-var _lights: Array[Label] = []
+var _lights := preload("res://r02/insignia/room_lights.gd").new()
 var _badges := {}
 var _route_name := ""
 var _remaining := false
@@ -46,13 +46,7 @@ func _ready() -> void:
 	_title.clip_text = true
 	_title.add_theme_color_override("font_color", Color("#f6d69d"))
 	_place(_title, Rect2(36, 20, 510, 48))
-	for i in 3:
-		var light := Label.new()
-		light.add_theme_font_size_override("font_size", 22)
-		light.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		light.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_place(light, Rect2(552 + i * 78, 20, 76, 48))
-		_lights.append(light)
+	_place(_lights, Rect2(552, 20, 232, 48))
 	_place(_details, Rect2(36, 82, 748, 242))
 	_details.add_theme_font_size_override("normal_font_size", 19)
 	_details.focus_mode = FOCUS_ALL
@@ -183,25 +177,18 @@ static func _condition(condition: String, best: String) -> String:
 	return condition + (" · рекорд " + best if not best.is_empty() else "")
 
 
-func _heading(index: int, rooms := []) -> void:
+func _heading(index: int, rooms: Array) -> void:
 	var badge: Dictionary = _badges.get(index,{})
-	var counts: Array = rooms if not rooms.is_empty() else badge.get("rooms",[])
-	var active := counts.size() == 3 and not badge.is_empty()
-	_title.text = badge.title if active else "Повтор похода"
+	var hero: String = personal_goal().get("hero_id","") if not badge.is_empty() else ""
+	_title.text = badge.title if not hero.is_empty() else "Повтор похода"
 	_title.tooltip_text = _title.text
-	_title.add_theme_font_size_override("font_size", 24 if active else 32)
-	for i in 3:
-		var light := _lights[i]
-		light.visible = active
-		if active:
-			light.text = "● %d" % counts[i]
-			light.accessibility_name = "Зал %d · целей после залпа %d" % [i+1,counts[i]]
-			light.add_theme_color_override("font_color", Color("8eedbe") if counts[i] >= 2 else Color("efbc8a"))
+	_title.add_theme_font_size_override("font_size", 32 if hero.is_empty() else 24)
+	_lights.present(hero, rooms)
 
 
 func _warn(index: int) -> void:
 	preview = {}
-	_heading(index)
+	_heading(index, _badges.get(index,{}).get("rooms",[]))
 	_caption(_away.button_pressed)
 	_back.text = "К карте   Esc"
 	show_paths([])
@@ -245,6 +232,7 @@ func checking(value: bool) -> void:
 	for button in [personal, paths, _start, _back]:
 		button.disabled = value
 	if value:
+		_heading(personal.selected, [])
 		_details.text = "Проверяем три зала для выбранного строя…"
 
 
