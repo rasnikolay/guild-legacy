@@ -17,10 +17,12 @@ var _tone := GOLD
 var _trying := false
 var _compact := false
 var _practice := false
+var _live := false
 
 
-func _init(compact := false, practice := false) -> void:
+func _init(compact := false, practice := false, live := false) -> void:
 	_compact = compact
+	_live = compact and live
 	_practice = practice and not compact
 	size = Vector2(476 if _practice else 340,292 if compact else 450)
 	clip_contents = true
@@ -36,6 +38,12 @@ func _init(compact := false, practice := false) -> void:
 	_figure.position = Vector2(184,250) if _practice else Vector2(90,378)
 	_figure.scale = Vector2.ONE * (2.76 if _practice else 4.4)
 	_figure.tailored = true
+	if _live:
+		_figure.position = Vector2(138,222)
+		_figure.scale = Vector2.ONE * 2.26
+		var shadow := preload("res://r02/insignia/idle.gd").new(_figure)
+		framing.add_child(shadow)
+		framing.move_child(shadow,0)
 	_badge.position = Vector2(14,375)
 	_badge.size = Vector2(62,62)
 	add_child(_badge)
@@ -76,7 +84,7 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null, b
 	for caption: Label in [_name,_rank,_current,_role,_branch]:
 		caption.text = ""
 	accessibility_name = ""
-	if hero_id.is_empty() or (not _compact and account.get("hero_id") != hero_id):
+	if hero_id.is_empty() or ((_live or not _compact) and account.get("hero_id") != hero_id):
 		return
 	var person := {}
 	var ids: Array[String] = []
@@ -141,7 +149,9 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null, b
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),INK)
 	draw_rect(Rect2(Vector2.ONE,size - Vector2(2,2)),Color("536b73"),false,2)
-	if _practice:
+	if _live and _figure.visible:
+		draw_texture_rect(preload("res://r02/insignia/entrance.png"),Rect2(6,6,328,280),false)
+	elif _practice:
 		draw_texture_rect(preload("res://r02/progress/practice.png"),Rect2(6,6,464,280),false)
 		if _figure.visible:
 			_figure.cast_on(self,Vector2(190,256),Vector2(0.52,0.07),0.18,0.0)
