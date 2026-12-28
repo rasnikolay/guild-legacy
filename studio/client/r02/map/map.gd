@@ -75,6 +75,7 @@ var _watch_return := false
 var _can_measure := false
 var _can_compare := false
 var _opening_enabled := false
+var _opening_request := {}
 var _teams_enabled := false
 var _teams_routes_enabled := false
 var _blade_enabled := false
@@ -345,6 +346,7 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_opening_request = {}
 	_resume_place = Vector2i(-1,-1)
 	_places.clear()
 	_edges = []
@@ -393,6 +395,7 @@ func discard() -> void:
 
 
 func present(view: Dictionary) -> void:
+	_opening_request = {}
 	if not is_node_ready():
 		await ready
 	if _preset.visible:
@@ -804,7 +807,48 @@ func confirming_teams() -> bool:
 
 
 func receive_teams(op: String, data: Dictionary) -> void:
+	if op == "opening" and not _opening_request.is_empty():
+		_receive_opening(data)
+		return
 	_party.teams.receive(op, data)
+
+
+func _request_opening(destination: String) -> bool:
+	if not _opening_enabled or not _can_depart() or _stale or _party.slots.size() != 5:
+		return false
+	var route: Dictionary = _routes[_selected]
+	var current := _personal_opening()
+	if current.has("slots") and current.get("opening") is Array:
+		return false
+	_opening_request = {"pair":selection(),"key":route.key,"slots":_party.slots.duplicate(),"destination":destination}
+	_pending = true
+	_refresh()
+	party_requested.emit({"op":"opening","key":route.key,"slots":_party.slots.duplicate()})
+	return true
+
+
+func _receive_opening(data: Dictionary) -> void:
+	var expected := _opening_request
+	_opening_request = {}
+	_pending = false
+	_refresh()
+	if _stale or selection() != expected.pair or _party.slots != expected.slots or _routes[_selected].key != expected.key:
+		_status("Изменились условия похода. Проверьте строй.",true)
+		_focus_selection()
+		return
+	var route: Dictionary = _routes[_selected]
+	if data.get("route_id") != route.id or data.get("difficulty") != route.difficulty or data.get("slots") != expected.slots or data.get("hero_ids") != _party.members() or not data.get("opening") is Array:
+		_status("Прогноз не совпадает с выбранными местами. Проверьте отряд.",true)
+		_focus_selection()
+		return
+	var entries: Array = route.get("openings",[])
+	entries.push_front(data)
+	route.openings = entries
+	_show_opening(route)
+	if expected.destination == "repeat":
+		_open_repeat_panel()
+	else:
+		_show_forecast()
 
 
 func _open_party(hero_id := "") -> void:
@@ -846,6 +890,7 @@ func _return_from_party() -> void:
 
 
 func show_error(text: String) -> void:
+	_opening_request = {}
 	if _comparison.visible:
 		_comparison.receive({}, text)
 		return
@@ -968,9 +1013,8 @@ func _show_opening(route: Dictionary) -> void:
 	if _stale or not _party.retry_problem.is_empty() or team.is_empty():
 		%Danger.text += "\nУточните состав для прогноза."
 		return
-	for entry in route.openings:
-		if not Navigator.matches_team(route, entry.hero_ids, team):
-			continue
+	var entry := _personal_opening()
+	if entry.get("opening") is Array:
 		var lines := PackedStringArray(["После первых мощных ударов", ", ".join(_party.member_names())])
 		if int(route.id) == 2:
 			lines.append("Пять целей · остаток здоровья по номерам")
@@ -1315,8 +1359,12 @@ func _mode(id: int) -> void:
 	if id == 0:
 		_confirm(true)
 		return
-	if _refresh_before("repeat"):
+	if _refresh_before("repeat") or (_personal_enabled and _request_opening("repeat")):
 		return
+	_open_repeat_panel()
+
+
+func _open_repeat_panel() -> void:
 	var route: Dictionary = _routes[_selected]
 	var group := _party.member_names()
 	var allowed := _can_depart()
@@ -1329,11 +1377,18 @@ func _personal_opening() -> Dictionary:
 		return {}
 	var route: Dictionary = _routes[_selected]
 	var team := _party.members()
-	if route.unlocked and not team.is_empty():
-		for entry in route.get("openings", []):
-			if Navigator.matches_team(route, entry.hero_ids, team):
+	if not route.unlocked or team.is_empty():
+		return {}
+	var legacy := {}
+	var exact := false
+	for entry in route.get("openings", []):
+		if entry.has("slots"):
+			exact = true
+			if _party.slots.size() == 5 and entry.slots == _party.slots and Navigator.matches_team(route,entry.hero_ids,team):
 				return entry
-	return {}
+		elif Navigator.matches_team(route,entry.hero_ids,team):
+			legacy = entry
+	return {} if exact else legacy
 
 
 func _personal_goals() -> Array:
@@ -1730,4 +1785,9 @@ func _choose_path(index: int) -> void:
 func _open_forecast() -> void:
 	if not _more.is_visible_in_tree() or _more.disabled or _routes.is_empty():
 		return
+	if not _request_opening("forecast"):
+		_show_forecast()
+
+
+func _show_forecast() -> void:
 	_forecast.open(_routes[_selected], %Goal.text, %Reward.text, %Danger.text)
