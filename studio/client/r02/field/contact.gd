@@ -23,6 +23,7 @@ var tick: int
 var shown := false
 # Active presentation time supplied by the field. This never drives the trail.
 var response := -1.0
+var facet := -1
 var fan := false
 var _path := PackedVector2Array()
 var restored := 0
@@ -222,7 +223,7 @@ func space_guard(members: Dictionary, reserved: Array[Vector2]) -> void:
 
 func paint_below(layer: Node2D) -> void:
 	# Keep the transfer behind HP and the hands, even after the edge fades.
-	if _move == "cover" and school != null:
+	if _move == "cover" and school != null and _age < END:
 		layer.draw_set_transform(position)
 		school.links_below(layer, _age / float(END))
 		layer.draw_set_transform(Vector2.ZERO)
@@ -282,23 +283,6 @@ func _draw() -> void:
 				var arm := Vector2(3.2, 3.2 * sign_y)
 				draw_line(-arm, arm, Color("#321d22", energy), 4, true)
 				draw_line(-arm, arm, Color("#fff3cd", energy), 2, true)
-		elif stopped:
-			draw_arc(Vector2.ZERO, 4.5, 0, TAU, 12, Color(ICE, energy), 2.5, true)
-		elif fan and not redirected:
-			# Paired notches need a dark cut against the bright shell.
-			var wing := tangent.orthogonal() * (7.0 if secondary else 9.0)
-			var fork := -tangent * 11.0
-			var split_cut := PackedVector2Array([fork + wing, Vector2.ZERO, fork - wing])
-			draw_polyline(split_cut, Color(Intent.INK, energy), 6.0, true)
-			draw_polyline(split_cut, Color(PAPER, energy), 2.8, true)
-		elif slot >= 0 and not tangent.is_zero_approx():
-			var edge := tangent.orthogonal() * 3.5 * energy
-			var heel := -tangent * 5.0
-			draw_line(-tangent * extent, Vector2.ZERO, Color(Intent.INK, energy), 8.0 * energy, true)
-			draw_colored_polygon(PackedVector2Array([-tangent * extent, heel + edge,
-					Vector2.ZERO, heel - edge]), Color(PAPER, energy))
-		else:
-			draw_circle(Vector2.ZERO, (3.4 if crowded else 7.0) * energy, Color(Color.WHITE, energy))
 		if redirected:
 			var fork := -_axis * 8.0
 			draw_polyline(PackedVector2Array([fork + side * 6.0, Vector2.ZERO,
@@ -309,12 +293,12 @@ func _draw() -> void:
 			for depth: float in [9.0, 15.0]:
 				var at := -along * depth
 				draw_line(at - notch, at + notch, Color(1.0, 0.79, 0.36, energy), 2.5, true)
-		if _brace or (_absorbed and not crowded):
+		if (_brace or _absorbed) and not crowded and facet < 0:
 			# The straight crossbar is reserved for an actual brace and its block.
 			var length := 23.0 if _absorbed else 14.0
 			draw_line(-side * length, side * length, Color(ICE, energy), 5.0, true)
 			draw_line(-side * length, side * length, Color(Color.WHITE, energy), 1.5, true)
-		if crowded and guarded:
+		if (crowded or facet >= 0) and guarded:
 			# Keep the deflection on the incoming side of its own contact.
 			var edge := -tangent * 4.0
 			var across := tangent.orthogonal() * 3.6
@@ -329,7 +313,7 @@ func _draw() -> void:
 				var center := a + sign_y * (0.53 + gap)
 				draw_arc(Vector2.ZERO, 36.0 - 13.0 * energy, center - 0.52, center + 0.52,
 						12, Color(ICE, energy), 3.0, true)
-	if massive or (_threat == "heavy" and not fan):
+	if _age < END and (massive or (_threat == "heavy" and not fan)):
 		var ripple := _age / float(END)
 		draw_set_transform(Vector2.DOWN * 19.0, 0.0, Vector2(1.0, 0.38))
 		draw_arc(Vector2.ZERO, 14.0 + 41.0 * ripple, 0.2, PI - 0.2, 24,
@@ -338,6 +322,11 @@ func _draw() -> void:
 	var life := clampf(_age / float(END), 0.0, 1.0)
 	if school != null:
 		school.paint(self, _axis, life, response)
+	var weight := energy if response < 0.0 else response
+	if weight > 0.0 and not (_move == "counter" and fatal()):
+		_imprint(-_path[11].normalized(), weight)
+	if _age >= END:
+		return
 	if pair_emblem >= 0:
 		_pair_response(life)
 	# Keep sparks inside the struck silhouette. A deflection sheds them
@@ -365,9 +354,42 @@ func _draw() -> void:
 			var start := angle - 1.9 + life * 0.6
 			draw_arc(Vector2.ZERO, 5.0, start, start + 3.8, 14, ink, 4, true)
 			draw_arc(Vector2.ZERO, 5.0, start, start + 3.8, 14, hook, 2, true)
-	var weight := energy if response < 0.0 else response
-	if weight > 0.0 and broken:
-		_fracture(-_path[11].normalized(), weight)
+
+
+func _imprint(tangent: Vector2, strength: float) -> void:
+	if tangent.is_zero_approx():
+		tangent = _axis if not _axis.is_zero_approx() else Vector2.RIGHT
+	# Two bevels open in opposite directions, each around its real contact.
+	# Keep the underlying trail and its endpoint absolutely unchanged.
+	if facet >= 0:
+		tangent = tangent.rotated(-0.45 if facet == 0 else 0.45)
+	var ink := Color(Intent.INK, strength)
+	var light := Color(ICE if guarded else PAPER, strength)
+	var side := tangent.orthogonal()
+	if broken:
+		_fracture(tangent, strength)
+	elif facet >= 0:
+		var bevel := PackedVector2Array([-side * 5 - tangent * 3, Vector2.ZERO,
+				side * 5 - tangent * 3])
+		draw_polyline(bevel, ink, 5, true)
+		draw_polyline(bevel, light, 2.4, true)
+	elif stopped:
+		draw_arc(Vector2.ZERO, 4.5, 0, TAU, 12, ink, 5, true)
+		draw_arc(Vector2.ZERO, 4.5, 0, TAU, 12, light, 2.5, true)
+	elif fan and not redirected:
+		var wing := side * (7.0 if secondary else 9.0)
+		var fork := -tangent * 11.0
+		var cut := PackedVector2Array([fork + wing, Vector2.ZERO, fork - wing])
+		draw_polyline(cut, ink, 6, true)
+		draw_polyline(cut, light, 2.8, true)
+	elif slot >= 0:
+		var edge := side * 3.5
+		var heel := -tangent * 5.0
+		var tip := -tangent * (9.0 if secondary else 13.0 if fan else 21.0)
+		draw_line(tip, Vector2.ZERO, ink, 8, true)
+		draw_colored_polygon(PackedVector2Array([tip, heel + edge, Vector2.ZERO, heel - edge]), light)
+	else:
+		draw_circle(Vector2.ZERO, (3.4 if crowded else 7.0) * strength, light)
 
 
 func _fracture(tangent: Vector2, strength: float) -> void:
@@ -379,7 +401,7 @@ func _fracture(tangent: Vector2, strength: float) -> void:
 	draw_polyline(seam, Color(PAPER, strength), 2, true)
 	for direction: float in [-1, 1]:
 		var outward := side * direction
-		var point := outward * (6 + 4 * (1.0 - strength))
+		var point := outward * (6 + 4 * (1.0 - strength)) - tangent * 4
 		var chip := PackedVector2Array([point, point + outward * 4 - tangent * 3,
 				point + outward * 3 + tangent * 2])
 		draw_colored_polygon(chip, Color(ICE, strength))
