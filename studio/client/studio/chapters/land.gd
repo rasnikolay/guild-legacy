@@ -9,23 +9,28 @@ const PALETTES := [
 	["3c467b","fccabc","fff0be","877baa","4c7f87","2c505c","efd389","96cbd3","1c2847"],
 	["152951","92dce3","e2fffc","718fbc","47689b","294669","b6e4ff","3c8cb7","142743"]
 ]
-const RIVER := [
-	[56,78,78,57,79,63,38,33,59,45], [73,55,50,73,71,41,38,63,56,35],
-	[57,76,68,39,51,74,60,44,65,58], [76,54,49,71,55,38,61,73,52,36],
-	[68,79,63,48,69,76,57,36,49,66], [77,58,66,79,55,40,67,61,41,34],
-	[51,68,76,54,38,56,72,48,34,52], [74,56,67,78,54,40,61,66,45,33],
-	[60,44,63,74,51,38,55,77,64,40], [76,62,38,51,72,76,54,43,61,48],
-	[63,77,62,44,61,75,58,38,50,70], [76,51,42,70,72,55,34,55,68,49],
-	[72,50,57,75,57,40,63,71,54,38], [55,71,60,40,56,74,58,37,48,68],
-	[77,52,37,60,74,50,42,67,59,36], [76,64,45,64,78,56,34,55,61,35],
-	[56,77,67,43,58,72,52,40,63,47], [71,49,64,76,51,34,51,73,57,38],
-	[58,43,62,76,56,39,62,77,62,42], [74,62,44,59,72,55,37,62,52,35]
+const Trail := preload("trail.gd")
+# Настилы между берегами, сваями и островами. Индекс указывает начало пролёта.
+const SPANS := {
+	4:[1,4,7], 5:[2,5,7], 6:[1,4,6], 7:[2,5,7], 8:[0,3],
+	12:[2,5,8], 13:[2,5,8], 14:[2,5,8], 15:[2,5,8], 17:[0,3,6], 18:[1,4,7]
+}
+# У островов в боевом фоне сохраняем прежние опоры в точности Vector2
+# независимо от разметки маршрута.
+const ISLAND_HEIGHTS := [
+	[232.5,265.05,330.15,176.7],[330.15,260.4,172.05,316.2],
+	[241.8,344.1,311.55,167.4],[297.6,362.7,255.75,162.75]
+]
+const NARROW_HEIGHTS := [
+	[232.5,304.5,220.95001,176.7],[330.15,260.4,172.05,316.2],
+	[241.8,351,311.55,167.4],[280,225.6,255.75,162.75]
 ]
 const FAR := [670,148,340,715,632,162,700,683,164,338,694,440,146,682,308,703,652,174,334,705]
 var place := 0
 var complete := 0
 var battle := false
-var route := PackedVector2Array()
+var trail: Trail
+var crossings: Dictionary[int,Dictionary]={}
 var ink: Array[Color] = []
 var rng := RandomNumberGenerator.new()
 
@@ -36,23 +41,8 @@ func setup(index: int, victories: int, fighting := false) -> void:
 	ink.clear()
 	for html: String in PALETTES[index / 4]:
 		ink.append(Color(html))
-	route.clear()
-	for i in 10:
-		var y := 4.65 * float(RIVER[index][i])
-		var x := 51.0 + 81.5 * i
-		if size.x<520:
-			# В узкой панораме соседние этапы расходятся по высоте.
-			# Дорога, фигуры и области нажатия следуют одной линии.
-			x=69.0+78.0*i
-			y=clampf(y,152.0,352.0)
-			if i>0:
-				var previous := route[i-1].y
-				if absf(y-previous)<72:
-					var direction := 1 if y>=previous else -1
-					if previous+direction*72>352 or previous+direction*72<152:
-						direction=-direction
-					y=previous+direction*72
-		route.append(Vector2(x,y))
+	trail=null if battle else Trail.new(PackedVector2Array(Trail.STOPS[index]))
+	crossings.clear()
 	queue_redraw()
 
 func _poly(points: Array, color: Color) -> void:
@@ -112,7 +102,55 @@ func _ridge(level: float, phase: float, high: float, tone: Color) -> void:
 	points.append(Vector2(852,490))
 	draw_colored_polygon(points,tone)
 
-func _river(path: Array, width: float) -> void:
+# Переправа проходит через середину пролёта. Река подходит к ней
+# поперёк тропы, затем расширяется к переднему плану.
+func _stream(source: Vector2, mouth: Vector2, width: float, segment: int) -> void:
+	var at := trail.middle(segment)
+	var center := trail.curve.sample_baked(at)
+	var slope := -trail.normal(at)
+	var flow := Vector2(clampf(slope.x/maxf(0.1,slope.y),-0.7,0.7),1)
+	var upstream := center.y-source.y
+	var downstream := mouth.y-center.y
+	var bank_a := PackedVector2Array()
+	var bank_b := PackedVector2Array()
+	var gleam := PackedVector2Array()
+	var shade := PackedVector2Array()
+	var reach := minf(0.32*width+2.0,33.0)
+	for i in 65:
+		var t := float(i%32)/32
+		var point: Vector2
+		var radius: float
+		if i<32:
+			point=source.bezier_interpolate(source+Vector2((center.x-source.x)*0.46,upstream*0.1),
+					center-flow*upstream*0.53,center,t)
+			radius=lerpf(0.5,reach,t)
+		else:
+			t=(i-32)/32.0
+			point=center.bezier_interpolate(center+flow*downstream*0.42,
+					mouth+Vector2((mouth.x-center.x)*0.22,-downstream*0.5),mouth,t)
+			radius=lerpf(reach,width*0.94,t)
+		bank_a.append(point-Vector2(radius*(1.0+0.037*sin(i*0.72)),0))
+		bank_b.append(point+Vector2(radius*(1.0+0.04*cos(i*0.59)),0))
+		gleam.append(point-Vector2(radius*0.54,0))
+		shade.append(point+Vector2(radius*0.71,0))
+	var outline := bank_a.duplicate()
+	for j in range(bank_b.size()-1,-1,-1): outline.append(bank_b[j])
+	crossings[segment]={"water":outline,"half_span":reach+12}
+	draw_colored_polygon(outline,ink[7])
+	for bank in [bank_a,bank_b]:
+		draw_polyline(bank,Color(ink[8],0.42),7,true)
+		draw_polyline(bank,ink[6].darkened(0.24),2.6,true)
+	draw_polyline(shade,Color(ink[8],0.24),4,true)
+	draw_polyline(gleam,Color(ink[2],0.25),2,true)
+	for j in range(10,64):
+		var a := bank_a[j].lerp(bank_b[j],rng.randf_range(0.12,0.63))
+		_line(a,a.lerp(bank_b[j],rng.randf_range(0.14,0.58)),Color(ink[2],rng.randf_range(0.12,0.48)),1.4)
+
+func _river(path: Array, width: float, segment: int) -> void:
+	if not battle:
+		_stream(path[0],path[-1],width,segment)
+		return
+	# Сцена боя не зависит от новой разметки дороги.
 	var points := PackedVector2Array(path)
 	for edge in [[ink[8],width+14],[ink[6],width+4],[ink[7].darkened(0.22),width],[ink[7],width*0.85]]:
 		draw_polyline(points,edge[0],edge[1],true)
@@ -211,8 +249,13 @@ func _scene() -> void:
 		_grad(Rect2(0,180,840,320),ink[1],ink[0])
 		for j in 8:
 			_island(Vector2(j*123,190+63*sin(j+place)),rng.randf_range(35,83),rng.randf_range(80,165))
-		for j in [1,4,7,9]:
-			_island(route[j]+Vector2(0,24),96,150)
+		for i in 4:
+			var j: int=[1,4,7,9][i]
+			var anchor: Vector2
+			if not battle: anchor=trail.stops[j]
+			elif size.x<520: anchor=Vector2(69+78*j,NARROW_HEIGHTS[place-12][i])
+			else: anchor=Vector2(51+81.5*j,ISLAND_HEIGHTS[place-12][i])
+			_island(anchor+Vector2(0,24),96,150)
 	else:
 		_ridge(278,1.3*place,57,ink[5])
 		for i in 114:
@@ -220,14 +263,15 @@ func _scene() -> void:
 			_oval(t,rng.randf_range(4,49),rng.randf_range(1,10),Color(ink[6],rng.randf_range(0.02,0.12)))
 	match place:
 		0:
-			_river([Vector2(515,192),Vector2(390,260),Vector2(450,334),Vector2(170,518)],68)
-			for i in 7:
-				_oval(Vector2(396+i*14,289+5*cos(i)),8,5,ink[2].lerp(ink[4],0.5))
+			_river([Vector2(515,192),Vector2(390,260),Vector2(450,334),Vector2(170,518)],68,4)
+			if battle:
+				for i in 7:
+					_oval(Vector2(396+i*14,289+5*cos(i)),8,5,ink[2].lerp(ink[4],0.5))
 			for j in 8:
 				_pine(p+Vector2(10*j,j*4),1.2+j%3*0.6)
 		1:
-			_river([Vector2(222,168),Vector2(479,300),Vector2(490,510)],62)
-			_bridge(Vector2(310,215),Vector2(475,250),14)
+			_river([Vector2(222,168),Vector2(479,300),Vector2(490,510)],62,4)
+			if battle: _bridge(Vector2(310,215),Vector2(475,250),14)
 			_tower(p,1.4,false)
 			var hub := p-Vector2(0,76)
 			for i in 4:
@@ -258,7 +302,7 @@ func _scene() -> void:
 				for i in [-1,1]:
 					_line(hut+Vector2(i*14,0),hut+Vector2(i*14,-57),ink[8],5)
 				_tower(hut-Vector2(0,46),0.7,complete==10)
-			_bridge(Vector2(374,212),Vector2(775,311),31)
+			if battle: _bridge(Vector2(374,212),Vector2(775,311),31)
 		6:
 			for i in 15:
 				var a := Vector2(420,285)+Vector2(415*cos(PI*i/14),-226*sin(PI*i/14))
@@ -275,12 +319,12 @@ func _scene() -> void:
 				_oval(Vector2(388,249+i*14),339-i*41,91-i*10,ink[4].lerp(ink[8],i/7.0))
 				draw_arc(Vector2(388,249+i*14),89-i*10,0.0,PI,28,ink[6],1.3,true)
 			_tower(p,1.15,false)
-			_bridge(Vector2(116,214),Vector2(451,333),22)
+			if battle: _bridge(Vector2(116,214),Vector2(451,333),22)
 		9:
-			_river([Vector2(414,180),Vector2(355,301),Vector2(535,510)],105)
+			_river([Vector2(414,180),Vector2(355,301),Vector2(535,510)],105,4)
 			for x in [188,613]:
 				_crag(x,296,145,206,ink[5],false)
-			_bridge(Vector2(185,154),Vector2(618,158),36)
+			if battle: _bridge(Vector2(185,154),Vector2(618,158),36)
 		10:
 			for i in 6:
 				var tip := Vector2(421+i*62,148-57*sin(i*1.6))
@@ -288,11 +332,11 @@ func _scene() -> void:
 				_line(tip,tip+Vector2(0,144),ink[5],16)
 				_oval(tip,19,6,ink[7])
 				_oval(tip-Vector2(0,26),24,23,Color(ink[8],0.58))
-			_river([Vector2(645,264),Vector2(360,337),Vector2(259,513)],37)
+			_river([Vector2(645,264) if battle else Vector2(531,190),Vector2(360,337),Vector2(259,513)],37,4)
 		11:
 			_spire(Vector2(424,260),1.78,complete==10)
 			for i in [-1,1]:
-				_river([Vector2(421+i*68,216),Vector2(411+i*107,307),Vector2(415+i*261,516)],39)
+				_river([Vector2(421+i*68,216),Vector2(411+i*107,307),Vector2(415+i*261,516)],39,2 if i<0 else 5)
 		12:
 			for i in 9:
 				var q := Vector2(54+90*i,195+sin(i)*34)
@@ -317,12 +361,12 @@ func _scene() -> void:
 				_line(stair,stair+Vector2(55,0),ink[6],14)
 			_spire(p-Vector2(0,36),1.03,complete==10)
 		16:
-			_river([Vector2(175,192),Vector2(392,225),Vector2(277,282),Vector2(628,393),Vector2(557,500)],71)
+			_river([Vector2(175,192),Vector2(392,225),Vector2(277,282),Vector2(628,393),Vector2(557,500)],71,4)
 			for i in 11:
 				_crag(480+i*35,233,38,108+62*sin(i),ink[7],true)
 		17:
 			_ship(p+Vector2(133,75),1.25,false)
-			_bridge(Vector2(448,205),Vector2(762,211),27)
+			if battle: _bridge(Vector2(448,205),Vector2(762,211),27)
 			for j in 5:
 				_tower(Vector2(523+49*j,190),0.82+j*0.11,complete==10)
 		18:
@@ -385,27 +429,69 @@ func _memory() -> void:
 func stretch() -> Vector2:
 	return size/Vector2(840,480)
 
+# Доски и перила идут вдоль той же дуги, что и шаги отряда.
+func _deck(segment: int, half: float) -> void:
+	var center := trail.middle(segment)
+	var count := maxi(6,roundi(half*2/7.0))
+	var far := PackedVector2Array()
+	var near := PackedVector2Array()
+	for i in count+1:
+		var at := center+lerpf(-half,half,float(i)/count)
+		var point := trail.curve.sample_baked(at)
+		var normal := trail.normal(at)
+		far.append(point+normal*11)
+		near.append(point-normal*11)
+		if i==0: continue
+		var beam := Color("bd8853").lerp(ink[6],rng.randf_range(0.08,0.64))
+		_poly([far[i-1],far[i],near[i],near[i-1]],beam)
+		_line(far[i],near[i],Color("59351ed9"),1.6)
+		_line(far[i].lerp(far[i-1],0.27),near[i].lerp(near[i-1],0.27),Color("fff1b65e"))
+	draw_polyline(near,Color("3c271b"),5,true)
+	for edge in [far,near]:
+		var rail := PackedVector2Array()
+		for i in count+1:
+			var top: Vector2=edge[i]+Vector2.UP*8
+			rail.append(top)
+			if i==0 or i==count or (i%4==0 and i<count-1):
+				_line(edge[i]+Vector2.DOWN*3,top+Vector2.UP*3,Color("422a20"),4.5)
+				_line(top+Vector2(-2,-3),top+Vector2(2,-3),Color("f1cc86"),2)
+		draw_polyline(rail,Color("4b3121"),3.2,true)
+		draw_polyline(rail,Color("eac58c"),1.3,true)
+
 func _road() -> void:
-	var curve := Curve2D.new()
-	for i in route.size():
-		var tangent := Vector2(38,0)
-		curve.add_point(route[i],-tangent,tangent)
-	if place>0:
-		var start := route[0]-Vector2(68,26)
-		_line(start,route[0],ink[8],12)
-		_line(start,route[0],ink[6],7)
-	var way := curve.get_baked_points()
-	for edge in [[Color("0a141987"),22],[Color("201c1a"),13],[Color("917357"),9]]:
-		draw_polyline(way,edge[0],edge[1],true)
-	for i in range(0,way.size(),3):
-		var done := complete>0 and way[i].x<=route[complete-1].x
-		draw_circle(way[i],3.1 if done else 2.2,Color("ffdc87") if done else Color("f6e1bb"))
-	if complete==10:
-		_line(route[9],Vector2(856,route[9].y-26),Color("ffda86"),6)
-		for j in [0,4,8]:
-			var p := route[j]+Vector2(27,-28)
-			_line(p+Vector2(0,32),p-Vector2(0,18),ink[8],4)
-			_poly([p-Vector2(0,18),p+Vector2(19,-13),p+Vector2(0,-4)],Color("ffd57e"))
+	var way := trail.curve.get_baked_points()
+	var sand := Color("e1be83").lerp(ink[6],0.32)
+	var shade := sand.darkened(0.36)
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	var shadow := PackedVector2Array()
+	var length := trail.curve.get_baked_length()
+	# Две кромки грунта различаются по ширине и фактуре. Неровности
+	# отсчитываем в единицах рисунка, независимо от разбиения кривой.
+	for i in ceili(length/4.0)+1:
+		var at := minf(4.0*i,length)
+		var center := trail.curve.sample_baked(at)
+		var normal := trail.normal(at)
+		var width := 6.0+sin(at*0.045+place)*0.82
+		left.append(center+normal*(width+rng.randf_range(-0.9,1.1)))
+		right.append(center-normal*(width+rng.randf_range(-1,1)))
+		shadow.append(center+Vector2(1,4))
+	# На открытой воде и между островами под тропой — каменная насыпь.
+	if place in [4,5,6,7,12,13,14,15,17,18]:
+		draw_polyline(shadow,ink[8].lightened(0.05),29,true)
+		draw_polyline(way,ink[4].lerp(ink[6],0.25),24,true)
+	draw_polyline(shadow,Color("110e1c45"),26,true)
+	draw_polyline(shadow,Color("170f164d"),20,true)
+	for edge in [left,right]:
+		draw_polyline(edge,Color(ink[8],0.56),8,true)
+		draw_polyline(edge,shade,5.2,true)
+	draw_polyline(way,shade,14,true)
+	draw_polyline(left,sand.lightened(0.17),3.2,true)
+	draw_polyline(right,sand.darkened(0.12),3.2,true)
+	draw_polyline(way,sand,11,true)
+	for segment in crossings: _deck(segment,crossings[segment].half_span)
+	for segment: int in SPANS.get(place,[]):
+		_deck(segment,0.34*(trail.distances[segment+1]-trail.distances[segment]))
 
 func _draw() -> void:
 	if ink.is_empty() or size.x<=0: return

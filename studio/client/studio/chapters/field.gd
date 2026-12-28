@@ -22,7 +22,8 @@ var frame := 0.0
 var speed := 2.0
 var paused := false
 var marching := false
-var path := PackedVector2Array()
+var _first_stop := 0
+var _last_stop := 0
 var map_hero: Node2D
 var goal := -1
 var target := -1
@@ -35,7 +36,8 @@ signal node_picked(index: int)
 func _ready() -> void:
 	clip_contents=true
 	mouse_filter=MOUSE_FILTER_IGNORE
-	for child in [land,layer,pieces,overlay]:
+	# Вывески стоят на переднем плане. Ни идущий отряд, ни погода не закрывают цифры.
+	for child in [land,pieces,overlay,layer]:
 		add_child(child)
 		if child is Control:
 			child.mouse_filter=MOUSE_FILTER_IGNORE
@@ -68,27 +70,83 @@ func _clear() -> void:
 	paused=false
 	last_time=0
 
+# Каменный щиток с гранёной кромкой, на рубеже — зубцы над воротами.
+func _plate(b: Button, center: Vector2, r: float, gate: bool, top: Color, bottom: Color) -> void:
+	var shape := PackedVector2Array([
+		Vector2(-1,-0.43),Vector2(-0.67,-0.79),Vector2(0,-0.94),Vector2(0.67,-0.79),Vector2(1,-0.43)])
+	if gate:
+		shape=PackedVector2Array([
+			Vector2(-1,-0.98),Vector2(-0.62,-0.98),Vector2(-0.62,-0.68),Vector2(-0.23,-0.68),
+			Vector2(-0.23,-1.1),Vector2(0.23,-1.1),Vector2(0.23,-0.68),Vector2(0.62,-0.68),
+			Vector2(0.62,-0.98),Vector2(1,-0.98)])
+	shape.append_array(PackedVector2Array([Vector2(0.95,0.44),Vector2(0.66,0.76),Vector2(0,0.98),
+			Vector2(-0.66,0.76),Vector2(-0.95,0.44)]))
+	var colors := PackedColorArray()
+	for i in shape.size():
+		colors.append(top.lerp(bottom,clampf(0.5+shape[i].y*0.46+shape[i].x*0.16,0,1)))
+		shape[i]=center+shape[i]*r
+	b.draw_polygon(shape,colors)
+	shape.append(shape[0])
+	b.draw_polyline(shape,Color(bottom,0.6),1,true)
+
+# На крутом повороте разворачиваем полотнище от соседнего знака.
+func _flag_box(b: Button) -> Rect2:
+	var box := Rect2(b.position+Vector2(b.size.x/2+7,-14),Vector2(15,20))
+	for neighbor in layer.get_children():
+		if neighbor!=b and box.intersects(neighbor.get_rect()):
+			box.position.x=b.get_rect().get_center().x-22
+			break
+	return box
+
+func _flag(b: Button) -> void:
+	var box := _flag_box(b)
+	var side := 1 if box.position.x>b.get_rect().get_center().x else -1
+	b.draw_set_transform(b.size*0.5,0,Vector2(side,1))
+	var foot := Vector2(9,6-b.size.y/2)
+	var tip := foot+Vector2(0,-16)
+	b.draw_line(foot,tip,Color("3b2519"),3.5,true)
+	b.draw_line(foot,tip,GOLD,1.5,true)
+	var cloth := PackedVector2Array([tip,tip+Vector2(6,-1),tip+Vector2(11,2),tip+Vector2(8,6),
+			tip+Vector2(11,11),tip+Vector2(6,8),tip+Vector2(0,9),tip])
+	b.draw_polyline(cloth,Color("522719"),2.7,true)
+	b.draw_colored_polygon(cloth.slice(0,7),Color("ffb735"))
+	b.draw_line(tip,tip+Vector2(6,-1),Color("fff1a7"),2,true)
+	b.draw_line(tip+Vector2(6,0),tip+Vector2(6,8),Color("cb6b25"),1.6,true)
+	b.draw_set_transform(Vector2.ZERO)
+
 func _stamp(b: Button,i: int) -> void:
 	if land.ink.is_empty(): return
 	var p := b.size*0.5
-	var final := i==9
-	var stage := land.place*10+i+1
+	var r := p.x-4
+	var gate := i==9
 	var done := i<land.complete
-	var tone := GREEN if done else GOLD if i==goal else Color("f5b09c") if final else Color("c2d0d5")
-	var radius := p.x-6
-	var fill := Color("17433d") if done else Color("542433") if final else DARK
-	if i==goal:
-		fill=Color("80552b")
-	if final:
-		for j in [-1,0,1]:
-			b.draw_colored_polygon(PackedVector2Array([p+Vector2(j*11-6,-radius+3),p+Vector2(j*15,-radius-10+(5 if j!=0 else 0)),p+Vector2(j*11+6,-radius+3)]),tone)
-	b.draw_circle(p,radius+4,Color("07141ede"),true,-1,true)
-	b.draw_circle(p,radius+1,fill,true,-1,true)
-	b.draw_arc(p,radius,0,TAU,40,tone,2,true)
-	if b.has_focus() or i==target or b.is_hovered():
-		b.draw_arc(p,radius+5,0,TAU,48,Color.WHITE if b.has_focus() else GOLD,2,true)
+	var next := i==goal
+	var chosen := i==target or b.is_hovered()
+	var face := Color("244441") if done else Color("532e33") if gate else Color("263340")
+	var rim := Color("aa9566") if done else Color("d4ae70")
+	if chosen: rim=Color("ffe39d")
+	if next:
+		face=Color("975326")
+		rim=Color("ffcc55")
+		_flag(b)
+	_plate(b,p+Vector2(0,2),r+1.5,gate,Color("303131"),Color("08131b"))
+	_plate(b,p,r,gate,rim.lightened(0.36),rim.darkened(0.45))
+	_plate(b,p,r-(3.4 if next or chosen else 2.2),gate,face.lightened(0.12),face.darkened(0.44))
+	if chosen:
+		b.draw_line(p+Vector2(-6,r-5),p+Vector2(6,r-5),GOLD,1.6,true)
 	var font := get_theme_font("font","Button")
-	b.draw_string(font,p+Vector2(-radius,6),str((stage-1)%40+1),HORIZONTAL_ALIGNMENT_CENTER,2*radius,17,tone)
+	var number := str((land.place%4)*10+i+1)
+	var base := p+Vector2(-r,6)
+	var tone := Color("bed6c8") if done and not chosen else Color("fff5d5")
+	b.draw_string_outline(font,base,number,HORIZONTAL_ALIGNMENT_CENTER,2*r,17,3,DARK)
+	b.draw_string(font,base,number,HORIZONTAL_ALIGNMENT_CENTER,2*r,17,tone)
+	if b.has_focus():
+		for x in [-1,1]:
+			for y in [-1,1]:
+				var corner := p+Vector2(x,y)*(p.x-2)
+				var mark := PackedVector2Array([corner-Vector2(7*x,0),corner,corner-Vector2(0,7*y)])
+				b.draw_polyline(mark,DARK,3.8,true)
+				b.draw_polyline(mark,Color.WHITE,2,true)
 
 func chart(index: int, cleared: int, current: int, selected: int, start: int, team: Array) -> void:
 	_clear()
@@ -101,29 +159,37 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 		var b := layer.get_child(i) as Button
 		var d := clampf(76*stretch.x,44,58 if i==9 else 52)
 		b.size=Vector2.ONE*d
-		b.position=land.route[i]*stretch-b.size*0.5
+		b.position=land.trail.stops[i]*stretch-b.size*0.5
 		b.tooltip_text="Этап %d%s"%[(index%4)*10+i+1," · пройден" if i<land.complete else " · цель" if goal==i else ""]
 		b.queue_redraw()
 	if goal in range(10) or (goal==10 and land.complete==10):
-		var last := mini(goal,9)
-		var first := clampi(start-index*10-1,0,last) if start>0 else last
-		path=PackedVector2Array()
-		for j in range(first,last+1):
-			path.append(land.route[j]*stretch+Vector2(0,-29))
-		marching=path.size()>1
+		_last_stop=mini(goal,9)
+		_first_stop=clampi(start-index*10-1,0,_last_stop) if start>0 else _last_stop
+		marching=_first_stop<_last_stop
 		elapsed=0.0
 		for j in team.size():
 			var actor: Node2D=(Knight if int(team[j])==1 else Ally).instantiate()
 			pieces.add_child(actor)
 			actor.scale=Vector2.ONE*clampf(stretch.x*0.85,0.52,0.94)
-			actor.position=_map_position(path[0],j,team.size())
+			actor.position=_map_position(0,j,team.size())
 			if j==0: map_hero=actor
 	overlay.queue_redraw()
 
-# В начале дороги оставляем край карты свободным под задний ряд.
-func _map_position(point: Vector2,index: int,count: int) -> Vector2:
-	var front := maxf(point.x,24.0*count)
-	return Vector2(front-index*24,point.y+index*4)
+# На тропе отряд идёт след в след. Только при выходе и остановке
+# разворачивается в строй над знаком, с запасом у левого края карты.
+func _map_position(step: float,index: int,count: int) -> Vector2:
+	var trail := land.trail
+	var length := _last_stop-_first_stop
+	var from := trail.distances[_first_stop]
+	var to := trail.distances[_last_stop]
+	var at := lerpf(from,to,step/maxi(1,length))
+	var point := trail.curve.sample_baked(maxf(from,at-32*index))*land.stretch()
+	var near := minf(step,length-step)
+	if near>=0.36: return point
+	var stop := _first_stop if step<length*0.5 else _last_stop
+	var center := trail.stops[stop]*land.stretch()
+	var rest := Vector2(maxf(center.x,24.0*count)-index*24,center.y-31+index*3)
+	return rest.lerp(point,smoothstep(0.0,0.36,near))
 
 func play(row: Dictionary, enemy: Dictionary) -> void:
 	_clear()
@@ -234,15 +300,11 @@ func _process(delta: float) -> void:
 			_simulate()
 	elif map_hero!=null:
 		elapsed+=delta
-		var step := minf(elapsed*5.2,path.size()-1)
-		var k := floori(step)
-		var next := path[mini(k+1,path.size()-1)]
-		var tangent := Vector2(38*land.stretch().x,0.0)
-		var point := path[k].bezier_interpolate(path[k]+tangent,next-tangent,next,step-k)
-		marching=step<path.size()-1
+		var step := minf(elapsed*5.2,_last_stop-_first_stop)
+		marching=step<_last_stop-_first_stop
 		for j in pieces.get_child_count():
 			var sprite=pieces.get_child(j)
-			sprite.position=_map_position(point,j,pieces.get_child_count())
+			sprite.position=_map_position(step,j,pieces.get_child_count())
 			sprite.pose("walk" if marching else "idle",fmod(elapsed*(3.3 if marching else 0.6),1.0),Vector2.RIGHT)
 	if replay.is_empty() and glow-last_time>0.033:
 		overlay.queue_redraw()
@@ -251,11 +313,6 @@ func _process(delta: float) -> void:
 func _effects() -> void:
 	if land.ink.is_empty(): return
 	if replay.is_empty():
-		if land.complete==10:
-			var p := land.route[9]*land.stretch()+Vector2(0,-29)
-			for j in 3:
-				var phase := fmod(glow+j*0.45,1.35)/1.35
-				overlay.draw_arc(p,7+phase*39,0,TAU,36,Color(GOLD,0.54*(1-phase)),1.6,true)
 		for i in 34:
 			var drift := Vector2(fposmod(i*187.0+glow*14,size.x),fposmod(i*91.0+(glow*20 if land.place>=16 else -glow*8),size.y))
 			var color := Color(land.ink[2],0.44+0.28*sin(glow*2+i))
@@ -265,9 +322,6 @@ func _effects() -> void:
 				2: overlay.draw_line(drift,drift+Vector2(-1,4),color,1.3,true)
 				3: overlay.draw_arc(drift,7,0.06,2.1,8,color,1.2,true)
 				_: overlay.draw_circle(drift,1.2+0.6*sin(i+glow),color)
-		if goal in range(10):
-			var b := layer.get_child(goal) as Button
-			overlay.draw_arc(b.position+b.size*0.5,b.size.x*0.5+4+3*sin(glow*3),0,TAU,48,Color(GOLD,0.8),2.2,true)
 		return
 	for a: Dictionary in actors.values():
 		var r := _bar(a)
