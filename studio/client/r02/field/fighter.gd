@@ -435,6 +435,11 @@ func advance(destination: Vector2, phase: float, preparing: bool, skill: String,
 		_model.pose("strike", t, facing)
 
 
+func press(response: float, multiple: bool) -> void:
+	if _hero and not down and response > 0.0:
+		_model.press(clampf(response, 0.0, 1.0), multiple)
+
+
 func clear_impact() -> void:
 	_cuts.clear()
 	_inks.clear()

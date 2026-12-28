@@ -66,6 +66,8 @@ var _belt: float
 var dash := Vector2.ZERO
 var stroke := ""
 var broad_cut := false
+var _pressure := 0.0
+var _wide_press := false
 var _defensive := false
 var _ready_blocks := 0
 var _school_move := ""
@@ -162,6 +164,8 @@ func _pulse(t: float, start: float, peak: float, end: float) -> float:
 
 func pose(action: String, phase: float, facing: Vector2) -> void:
 	super.pose(action, phase, facing)
+	_pressure = 0.0
+	_wide_press = false
 	_sign_x = -1.0 if facing.x < 0.0 else 1.0
 	_direction = Vector2(absf(facing.x), facing.y).normalized()
 	if _direction.is_zero_approx():
@@ -264,6 +268,16 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 		_fist = _fist.lerp(_torso + Vector2(-18, -6), _offer)
 	_weapon(t)
 	_cloth_motion(t, cycle)
+
+
+# One value per pose, independent of how many recipients share the stroke.
+# Neither the hand nor the blade tip moves at the contact key.
+func press(response: float, multiple: bool) -> void:
+	if _action != "strike":
+		return
+	_pressure = response
+	_wide_press = multiple and broad_cut
+	queue_redraw()
 
 
 static func contact_pose(direction: Vector2) -> Vector3:
@@ -422,6 +436,8 @@ func _draw() -> void:
 	_cape()
 	_stepping_leg(far_step, false)
 	_stepping_leg(near_step, true)
+	var shoulder := _near + Vector2(4, -2 if _wide_press else 2) * _pressure
+	var elbow := _elbow + Vector2(3, -4 if _wide_press else 2) * _pressure
 	var rear_elbow := _far + Vector2(-1, 15) + Vector2(6, -2) * _load
 	rear_elbow += Vector2(-6, -2) * _drive + Vector2(-12, -16) * _down
 	_sleeve(_far, rear_elbow)
@@ -440,8 +456,8 @@ func _draw() -> void:
 		draw_polyline(ridge, OUTLINE, 4.0, true)
 		draw_polyline(ridge, Color("#b1d6e0") * _tint, 2.1, true)
 		_stud(Vector2(2, 3), 2.0)
-	_sleeve(_near, _elbow)
-	_axes(_near, (_elbow - _near).angle() * 0.36 - 0.53)
+	_sleeve(shoulder, elbow)
+	_axes(shoulder, (elbow - shoulder).angle() * 0.36 - 0.53)
 	if _chest:
 		_paint(LAMES, Rect2(-13, -12, 30, 24))
 		_shoulder_finish()
@@ -451,7 +467,7 @@ func _draw() -> void:
 		_paint(SHOULDER, Rect2(-11.5, -10.5, 23, 21))
 	if _emblem >= 0:
 		# The brooch follows the near shoulder, but its crest stays upright.
-		_axes(_near, 0.0)
+		_axes(shoulder, 0.0)
 		Company.stamp(self, Vector2.ZERO, _emblem, 5.4)
 	_axes(_head, _nod)
 	_paint(VISOR, Rect2(-11.5, -11.5, 23, 23))
@@ -461,7 +477,7 @@ func _draw() -> void:
 			# on the visor and let the soft material trail behind it.
 			_axes(_head, _nod * _down, Vector2(1.0, 0.88))
 		_crest()
-	_plate(_elbow, _grip, 0.94)
+	_plate(elbow, _grip, 0.94)
 	_axes(_grip, _angle, Vector2(POINT.x / TIP, 1.0))
 	if _blade_trim == Vector2.ZERO:
 		_original_sword(_drive)
