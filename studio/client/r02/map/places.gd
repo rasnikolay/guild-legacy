@@ -22,6 +22,8 @@ var _places: Array
 var _indices: Array[int]
 var _selected := 0
 var _heading := Label.new()
+const Atlas := preload("res://r02/landscapes/atlas.gd")
+var _scene := TextureRect.new()
 var _objective := Label.new()
 var _facts := RichTextLabel.new()
 var _caption := Label.new()
@@ -80,6 +82,11 @@ func _ready() -> void:
 	_heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_heading.clip_text = true
 	_heading.mouse_filter = MOUSE_FILTER_PASS
+	_scene.mouse_filter = MOUSE_FILTER_IGNORE
+	_scene.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_scene.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_put(_scene,Rect2(704,20,120,52))
+	_scene.hide()
 	_put(_caption,Rect2(884,20,356,52))
 	Interface.label(_caption,"note")
 	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -543,6 +550,13 @@ func _update() -> void:
 	var route: Dictionary = _routes[_selected]
 	_heading.text = "Все пути   /   " + route.location
 	_heading.tooltip_text = _heading.text
+	_scene.texture = null
+	if tasks.visible and route.unlocked and not _context.get("stale",false) and route.has("scene_id"):
+		var font := _heading.get_theme_font("font")
+		var points := _heading.get_theme_font_size("font_size")
+		if font.get_string_size(_heading.text,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x <= 576:
+			_scene.texture = Atlas.preview(int(route.scene_id))
+	_scene.visible = _scene.texture != null
 	for i in 2:
 		var button := _steps[i]
 		button.disabled = Navigator.options(_routes,_selected,i+1).size() < 2
@@ -671,6 +685,8 @@ func cancel() -> void:
 
 func clear() -> void:
 	hide()
+	_scene.texture = null
+	_scene.hide()
 	tasks.clear()
 	terrain.show()
 	_context = {}
