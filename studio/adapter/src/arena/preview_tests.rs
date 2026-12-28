@@ -347,3 +347,54 @@ fn заточка_первого_должна_снять_остаток_щита
         );
     }
 }
+
+#[test]
+fn перестановка_должна_различать_смену_жертвы_и_фактическое_снижение_потерь() {
+    use std::collections::BTreeMap;
+    let mut s = state(3);
+    equip(&mut s, ItemDef::Blade, 9, None);
+    let gear = stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress);
+    let a = starter(1).1;
+    let mut b = starter(2).1;
+    b.secondary = Some(Secondary::BraceHit);
+
+    let compare = |order: [Build; 2]| {
+        let plan = example(3, order.map(|build| (gear.clone(), build)).to_vec());
+        let mut battle = plan.start().unwrap();
+        let mut events = Vec::new();
+        battle.run(149, Some(&mut events));
+        let reports = battle.member_reports();
+        assert_eq!(reports.len(), 2);
+        let mut personal = BTreeMap::new();
+        let mut total = 0;
+        for row in reports {
+            total += row.damage_taken;
+            personal.insert(row.hero_id.get(), (row.damage_taken, row.brace_blocked));
+        }
+        let blocks: Vec<_> = events
+            .iter()
+            .filter(|e| e["kind"] == "contact" && e["brace_blocked"] != Value::Null)
+            .collect();
+        if order[0] == b {
+            assert_eq!(blocks.len(), 1);
+            let block = blocks[0];
+            assert_eq!(block["victim_id"], HERO);
+            assert_eq!(block["brace_blocked"], 2);
+            assert!(events.iter().any(|e| e["kind"] == "contact"
+                && e["attack"] == "brace_hit"
+                && e["actor_id"] == HERO
+                && e["action_id"] == block["brace_action_id"]));
+        } else {
+            assert!(blocks.is_empty());
+        }
+        (personal, total)
+    };
+    assert_eq!(
+        compare([a, b]),
+        (BTreeMap::from([(1, (8, 0)), (2, (0, 0))]), 8)
+    );
+    assert_eq!(
+        compare([b, a]),
+        (BTreeMap::from([(1, (0, 0)), (2, (6, 2))]), 6)
+    );
+}
