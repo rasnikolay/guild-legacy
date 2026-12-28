@@ -52,6 +52,7 @@ impl Watch {
 #[derive(Default)]
 pub(in crate::session) struct Memory {
     pub(in crate::session) watch: Option<Watch>,
+    bound: BTreeMap<u64, Watch>,
     staged: BTreeMap<u64, Record>,
     confirmed: BTreeMap<u64, Record>,
 }
@@ -64,23 +65,20 @@ struct Record {
 }
 impl Memory {
     pub(in crate::session) fn bind(&mut self, s: &State) {
-        let Some(w) = &mut self.watch else { return };
-        if w.source.is_some() {
+        let Some(mut w) = self.watch.take() else {
             return;
-        }
+        };
         let Some(n) = s.active.map(|p| p.attempt) else {
             return;
         };
         if room::open(s).is_ok_and(|a| w.matches(s, n, &a)) {
-            w.source = Some((s.assignment(n), n, s.cycle(n)));
-        } else {
-            self.watch = None;
+            let id = s.assignment(n);
+            w.source = Some((id, n, s.cycle(n)));
+            self.bound.insert(id, w);
         }
     }
     pub(in crate::session) fn cancel_unbound(&mut self) {
-        if self.watch.as_ref().is_some_and(|w| w.source.is_none()) {
-            self.watch = None;
-        }
+        self.watch = None;
     }
     pub(super) fn stage(&mut self, s: &State, n: u64, row: &Row, a: &Arena) -> Option<()> {
         if row.tick != a.tick()
@@ -103,7 +101,7 @@ impl Memory {
             }
             members.push(json!({"hero_id":h["hero_id"],"actor_id":h["actor_id"],"name":roster.hero(r.hero_id).ok()?.name}));
         }
-        let watched = self.watch.as_ref().filter(|w| {
+        let watched = self.bound.get(&row.run_id).filter(|w| {
             w.source == Some((row.run_id, n, row.cycle))
                 && w.preview.opening.room == row.room
                 && w.matches(s, n, a)
@@ -159,6 +157,10 @@ impl Memory {
                 old.terminal = new.terminal;
             }
         }
+        self.bound.retain(|&id, w| {
+            w.source
+                .is_some_and(|(_, n, cycle)| s.attempt_for(id) == Some(n) && s.cycle(n) == cycle)
+        });
         self.confirmed.retain(|&id, r| {
             s.attempt_for(id) == Some(r.attempt)
                 || views::report_for(s, id).is_some_and(|e| e.attempt == r.attempt)

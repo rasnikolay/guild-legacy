@@ -41,7 +41,9 @@ fn выбранный_зал_должен_появиться_только_пос
     let mut live = Live::restore(&s).unwrap();
     live.memory.watch = Some(w);
     live.memory.bind(&s);
-    assert!(live.memory.watch.is_some());
+    // Просмотр второй группы и его отмена не должны стереть уже отправленную.
+    live.memory.watch = Some(chosen(true).1);
+    live.memory.cancel_unbound();
     for _ in 0..500 {
         if live.pulse(&s, 1).unwrap()["settle"] == true {
             break;
@@ -73,5 +75,16 @@ fn сдвиг_без_смены_очерёдности_должен_снять_�
     let mut live = Live::restore(&s).unwrap();
     live.memory.watch = Some(w);
     live.memory.bind(&s);
-    assert!(live.memory.watch.is_none());
+    let n = s.sequence();
+    for _ in 0..500 {
+        if live.pulse(&s, 1).unwrap()["settle"] == true {
+            break;
+        }
+    }
+    let next = live.settle(&s).unwrap();
+    live.memory.confirm(&next);
+    let mut view = json!({});
+    live.memory.attach(n, n, &mut view);
+    assert!(view["last_room"].is_object());
+    assert!(view["watched_room"].is_null());
 }
