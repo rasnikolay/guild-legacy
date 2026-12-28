@@ -51,6 +51,11 @@ func configure(route: Dictionary, picture: Texture2D, face: Font) -> void:
 	queue_redraw()
 
 
+func clear_picture() -> void:
+	hide()
+	$Picture.texture = null
+
+
 func mark(selected: bool) -> void:
 	_selected = selected
 	queue_redraw()

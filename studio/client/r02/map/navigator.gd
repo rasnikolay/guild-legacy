@@ -175,6 +175,7 @@ func present(routes: Array, index: int) -> void:
 	_index = index
 	visible = not routes.is_empty() and routes[index].has("difficulty")
 	if not visible:
+		_picture.texture = null
 		return
 	_count.text = "%d / %d" % [sequence(routes).find(index) + 1, routes.size()]
 	var current: Dictionary = routes[index]

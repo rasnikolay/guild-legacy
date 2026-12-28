@@ -259,6 +259,9 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_nav.present([], 0)
+	for card in _cards:
+		card.clear_picture()
 	_comparison.hide()
 	_from_report = false
 	_orders.hide()
@@ -385,8 +388,6 @@ func present(view: Dictionary) -> void:
 						break
 		if route.active and not _live:
 			_active = i
-		var picture := Atlas.preview(int(route.get("scene_id", route.id)))
-		_cards[i].configure(route, picture, $Page/Title.get_theme_font(&"font"))
 	if view.has("retry_slots") and (_routes.is_empty() or Navigator.pair(_routes[choice]) != selected):
 		view.erase("retry_slots")
 	if not keep:
@@ -580,12 +581,18 @@ func _select(index: int) -> void:
 		_comparison_note.text = "Две победы на обычной сложности\n%s\nЗаказы не нужны" % " + ".join(gates)
 		if route.unlocked:
 			_comparison_note.text += "\n\nУ воды · прикройте тыл от обхода.\nУ мастерских · два удара разом\nпо переднему ряду.\n\nПосле щита в последнем зале\nвозможен тяжёлый замах."
+	# Сначала передаём картины новой странице. Несколько строк могут делить один оригинал.
+	for slot in indices.size():
+		var i: int = indices[slot]
+		var row: Dictionary = _routes[i]
+		var picture := Atlas.preview(int(row.get("scene_id", row.id)))
+		_cards[i].configure(row, picture, $Page/Title.get_theme_font(&"font"))
+		var x := 40 + (3 - indices.size()) * 204 + slot * 408
+		_cards[i].position = Vector2(40 + slot * 816 if _comparison_note.visible else x, 86)
+		_cards[i].show()
 	for i in _cards.size():
-		var slot := indices.find(i)
-		_cards[i].visible = slot >= 0
-		if slot >= 0:
-			var x := 40 + (3 - indices.size()) * 204 + slot * 408
-			_cards[i].position = Vector2(40 + slot * 816 if _comparison_note.visible else x, 86)
+		if i not in indices:
+			_cards[i].clear_picture()
 	if not _tempo.is_empty() and not route.is_empty():
 		var kind := "Пройденное" if route.cleared else "Новое"
 		if not _live and route.active and route.get("run") is Dictionary:
