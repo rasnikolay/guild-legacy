@@ -1175,13 +1175,19 @@ impl Session {
     }
     fn persist_inner(&mut self, mut next: State, resumed: Option<u64>) -> Result<bool, String> {
         self.profiles.check_compatibility(&self.state, &next)?;
+        // selected получен из проверенного каталога. Версии пройденных
+        // маршрутов не определяют, где игрок решил продолжить кампанию.
+        let legacy = self.profiles.legacy_selected();
         // Разгрузка и снятие остановки не меняют журнал, часы и поход.
         if !self.live.storage_hold {
             prepare_progress(&self.state, &mut next)?;
+            if legacy {
+                book::retain_legacy(&mut next);
+            }
         }
         if let Err(error) =
             self.store
-                .commit_with_hold(&self.state, &next, self.live.storage_hold, resumed)
+                .commit_with_hold(&self.state, &next, self.live.storage_hold, resumed, legacy)
         {
             let held = self.live.storage_hold;
             let opening = self.live.held_opening();

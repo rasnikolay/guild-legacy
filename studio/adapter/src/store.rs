@@ -99,7 +99,7 @@ pub(crate) fn checkpoint_limit(s: &State) -> usize {
 
 // При паузе такт не растёт. Сверяем полный ожидаемый снимок, допуская
 // лишь ход часов, запись времени наблюдения и снятие самой паузы.
-fn paused_checkpoint(before: &State, next: &State, n: u64) -> bool {
+fn paused_checkpoint(before: &State, next: &State, n: u64, legacy: bool) -> bool {
     use guild_systems::elapsed::Event;
     let Some(mut playback) = before.playback().filter(|v| v.paused) else {
         return false;
@@ -143,10 +143,19 @@ fn paused_checkpoint(before: &State, next: &State, n: u64) -> bool {
         return false;
     }
     crate::session::update_journal(before, &mut expected);
+    if legacy {
+        crate::book::retain_legacy(&mut expected);
+    }
     expected == *next
 }
 
-fn continued_tick(before: &State, next: &State, attempt: Option<u64>, size: usize) -> bool {
+fn continued_tick(
+    before: &State,
+    next: &State,
+    attempt: Option<u64>,
+    size: usize,
+    legacy: bool,
+) -> bool {
     let Some(n) = attempt else { return false };
     size <= checkpoint_limit(next)
         && !before.trails.company.storage_hold
@@ -161,7 +170,7 @@ fn continued_tick(before: &State, next: &State, attempt: Option<u64>, size: usiz
             .run()
             .zip(next.run())
             .is_some_and(|(a, b)| b.tick > a.tick)
-            || paused_checkpoint(before, next, n))
+            || paused_checkpoint(before, next, n, legacy))
         && before.inventory == next.inventory
         && before.loadouts == next.loadouts
         && before.treasury == next.treasury
@@ -178,12 +187,24 @@ pub(crate) fn encode_commit(
     encode_checkpoint(current, bytes, next, held, None)
 }
 
+#[cfg(test)]
 pub(crate) fn encode_checkpoint(
     current: &State,
     bytes: &[u8],
     next: &State,
     held: bool,
     resumed: Option<u64>,
+) -> Result<Vec<u8>, String> {
+    encode_for_slot(current, bytes, next, held, resumed, false)
+}
+
+pub(crate) fn encode_for_slot(
+    current: &State,
+    bytes: &[u8],
+    next: &State,
+    held: bool,
+    resumed: Option<u64>,
+    legacy: bool,
 ) -> Result<Vec<u8>, String> {
     let encoded = encode(next)?;
     // Если склад почти полон, оставляем место для итога, ещё одной вещи
@@ -199,7 +220,7 @@ pub(crate) fn encode_checkpoint(
             || (same_checkpoint
                 && encoded.len() > bytes.len()
                 && !(held && exact_release(current, next))
-                && !continued_tick(current, next, resumed, encoded.len())))
+                && !continued_tick(current, next, resumed, encoded.len(), legacy)))
     {
         return Err(NO_SPACE.into());
     }
@@ -269,7 +290,7 @@ impl Store {
     /// Допустимость команды проверяет State::apply. Здесь сравниваем весь
     /// снимок, включая имущество, и не отпускаем блокировку до конца записи.
     pub fn commit(&self, expected: &State, next: &State) -> Result<(), String> {
-        self.commit_with_hold(expected, next, false, None)
+        self.commit_with_hold(expected, next, false, None, false)
     }
 
     pub(crate) fn commit_with_hold(
@@ -278,6 +299,7 @@ impl Store {
         next: &State,
         held: bool,
         resumed: Option<u64>,
+        legacy: bool,
     ) -> Result<(), String> {
         let _lock = self.lock()?;
         let (current, bytes) = self
@@ -301,7 +323,7 @@ impl Store {
         {
             return Err("Резерв не соответствует текущей копии".into());
         }
-        let encoded = encode_checkpoint(&current, &bytes, next, held, resumed)?;
+        let encoded = encode_for_slot(&current, &bytes, next, held, resumed, legacy)?;
         let pending = self.stage(&encoded)?;
         let previous = self.stage(&bytes)?;
         // Перед первой заменой оставляем прежние байты именно этого слота.

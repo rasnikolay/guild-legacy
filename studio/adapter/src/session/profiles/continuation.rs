@@ -300,3 +300,53 @@ fn повторная_смена_единственной_записи_долж�
     assert_eq!(game.request(json!({"op":"open","key":key}))["page"], "home");
     assert_eq!(game.state, other.state);
 }
+
+#[test]
+fn журнал_должен_сохранять_новые_отметки_только_в_отдельном_слоте() {
+    let (tmp, original, mut game) = ready();
+    let source = tmp.path().join("slot-1/studio-current.bin");
+    let bytes = std::fs::read(&source).unwrap();
+    let request = preview(&mut game);
+    assert_eq!(game.request(request)["page"], "home");
+    for r in [3, 4] {
+        assert_eq!(
+            dispatch(&mut game, r, 0, ["1", "2", "3", "", ""])["ok"],
+            true
+        );
+        complete(&mut game);
+    }
+    let mut reopened = Session::open(tmp.path()).unwrap();
+    let mut filtered = reopened.state.clone();
+    crate::book::retain_legacy(&mut filtered);
+    assert_ne!(filtered.journal, reopened.state.journal);
+    let known = |s: &State| {
+        s.journal
+            .as_ref()
+            .unwrap()
+            .rows
+            .iter()
+            .find(|r| r.entry.get() == 4)
+            .unwrap()
+            .evidence
+            .observations
+            .len()
+    };
+    assert!(known(&reopened.state) >= 2);
+    let before = reopened.state.clone();
+    let mut stale = Session::open(tmp.path()).unwrap();
+    assert_eq!(
+        dispatch(&mut reopened, 0, 0, ["1", "", "", "", ""])["ok"],
+        true
+    );
+    assert_eq!(
+        dispatch(&mut stale, 4, 0, ["1", "", "", "", ""])["ok"],
+        false
+    );
+    assert_eq!(stale.state, reopened.state);
+    assert_eq!(known(&stale.state), known(&before));
+    assert_eq!(std::fs::read(&source).unwrap(), bytes);
+    assert_eq!(crate::wire::decode(&bytes).unwrap(), original);
+    let mut compatible = original.clone();
+    crate::book::retain_legacy(&mut compatible);
+    assert_eq!(compatible, original);
+}

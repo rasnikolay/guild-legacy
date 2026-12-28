@@ -56,6 +56,10 @@ pub(super) struct Profiles {
 }
 
 impl Profiles {
+    pub(super) fn legacy_selected(&self) -> bool {
+        !self.unavailable && (self.selected == DEMO_ID || self.selected.starts_with("slot-"))
+    }
+
     pub(super) fn open(root: &Path) -> Result<(Self, Store, State), String> {
         let library = Library::open(root)?;
         let requested = library.selected();

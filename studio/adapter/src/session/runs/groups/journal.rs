@@ -108,3 +108,68 @@ fn соседняя_группа_не_должна_вытеснить_откры
     assert!(batch.trails.completed(10, 0).unwrap() >= 2);
     assert!(batch.trails.completed(3, 0).unwrap() > 0);
 }
+
+#[test]
+fn журнал_на_пределе_должен_сверять_паузу_по_типу_слота() {
+    use crate::store::{encode_for_slot, exhausted_attempt, outcome_reserve};
+    use guild_systems::{
+        ids::ItemId,
+        inventory::{Inventory, IssuedItem, Item},
+        salvage,
+    };
+    let mut s = start(recruited(), 4, 0, "3");
+    while s.active.is_some() {
+        let mut live = Live::restore(&s).unwrap();
+        assert!((0..5000).any(|_| live.pulse(&s, 1).unwrap()["settle"] == true));
+        let mut next = live.settle(&s).unwrap();
+        update_journal(&s, &mut next);
+        s = next;
+    }
+    let reward = s.last.unwrap().reward.unwrap();
+    let ids: Vec<_> = salvage::prices(&s)
+        .filter(|(_, p)| p.is_ok())
+        .map(|(i, _)| i.id())
+        .collect();
+    let plan = salvage::Review::new(&s, &ids).unwrap();
+    s = s
+        .apply(s.revision, Command::Salvage(Box::new(plan)))
+        .unwrap()
+        .unwrap();
+    s = start(s, 0, 0, "3");
+    s.trails.playback.as_mut().unwrap().paused = true;
+    book::retain_legacy(&mut s);
+    let fill = |count: usize| {
+        let mut stock = s.inventory.storage().to_vec();
+        for n in 0..count {
+            let id = ItemId::new(1_000_000 + n as u128).unwrap();
+            stock.push(Item::restore(IssuedItem { id, ..reward }, 0, true).unwrap());
+        }
+        let mut draft = s.clone();
+        draft.inventory = Inventory::restore(
+            ItemId::new(100_000_000).unwrap(),
+            s.inventory.heroes().map(|(h, e)| (h, e.clone())),
+            stock,
+        )
+        .unwrap();
+        draft
+    };
+    let limit = guild_profiles::MAX_BYTES - outcome_reserve(&s);
+    let one = encode(&fill(1)).unwrap().len();
+    let width = encode(&fill(2)).unwrap().len() - one;
+    let bytes = encode(&fill(2 + (limit - one) / width)).unwrap();
+    assert!(bytes.len() > limit);
+    let ready = decode(&bytes).unwrap();
+    let id = exhausted_attempt(&ready).unwrap();
+    let mut next = ready.clone();
+    next.revision += 1;
+    next.trails.playback.as_mut().unwrap().paused = false;
+    update_journal(&ready, &mut next);
+    let mut old = next.clone();
+    book::retain_legacy(&mut old);
+    assert_ne!(old.journal, next.journal);
+    for (legacy, valid, wrong) in [(true, &old, &next), (false, &next, &old)] {
+        let write = |v| encode_for_slot(&ready, &bytes, v, false, Some(id), legacy);
+        assert!(write(wrong).is_err());
+        assert_eq!(&decode(&write(valid).unwrap()).unwrap(), valid);
+    }
+}
