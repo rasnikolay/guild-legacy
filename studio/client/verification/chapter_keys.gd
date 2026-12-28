@@ -123,7 +123,7 @@ func _visit() -> void:
 		quit(1)
 		return
 	home.hide()
-	if not _first_payment() or not _inspect():
+	if not _exchange() or not _first_payment() or not _inspect():
 		quit(1)
 		return
 	print("GL_CHAPTER_KEYS_OK")
@@ -184,4 +184,24 @@ func _inspect() -> bool:
 	if choices != [2] or board.visible:
 		push_error("Подтверждение должно передать исходный индекс выбранной сложности")
 		return false
+	return true
+
+
+func _exchange() -> bool:
+	const Comparison := preload("res://r02/map/comparison.gd")
+	var preview := {"max_hp":30, "group":12, "shielded":8, "opening":{"targets":2, "shield":0}}
+	var row := {"preview":preview}
+	if Comparison.summary(row).contains("Шаг 16"):
+		push_error("Без расчёта не должно быть строки остатков")
+		return false
+	preview.exchange = {"attack":"sweep", "hp_after_volley":18, "damage":[12,6], "hp_after_pair":27, "blocked":1}
+	if not Comparison.summary(row).contains("у каждой цели осталось 18"):
+		push_error("Прежний прогноз должен сохранить общий остаток")
+		return false
+	for second in [8,18]:
+		preview.exchange.second_hp_after_volley = second
+		var text := Comparison.summary(row)
+		if not text.contains("№1 — 18, №2 — %d" % second) or text.contains("у каждой"):
+			push_error("Два значения нужно показать отдельно в порядке целей")
+			return false
 	return true
