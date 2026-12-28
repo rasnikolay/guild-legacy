@@ -129,3 +129,71 @@ fn победа_на_другом_пути_не_должна_открыть_дв
             .contains("победите")
     );
 }
+
+#[test]
+fn две_примерки_должны_различать_личный_опыт_при_одинаковой_награде() {
+    use guild_systems::{
+        skills::focus::Research,
+        treasury::{Amount, Treasury},
+    };
+    let (mut s, o, [a, mut b]) = sample(3);
+    b[1] = a[1];
+    s.skills.training = true;
+    s.trails.company.focus = Some(Research::Infirmary);
+    s.treasury = Treasury::from_validated(Amount { gold: 15, metal: 2 }, 3);
+    s.trails.company.companions[0]
+        .progress
+        .gain_experience(75)
+        .unwrap();
+    let before = s.clone();
+    let result = Review::new(&s, &o, [a, b]).unwrap().view();
+    assert_eq!(result["allowed"], false);
+    for team in result["teams"].as_array().unwrap() {
+        let win = &team["if_won"];
+        assert_eq!(win["have_after"], json!({"gold":20,"metal":2}));
+        assert_eq!(
+            win["focus"],
+            json!({"id":"infirmary","missing_after":{"gold":0,"metal":0}})
+        );
+        assert!(win.get("contribution").is_none());
+    }
+    assert_eq!(
+        result["teams"][0]["if_won"]["members"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        result["teams"][1]["if_won"]["members"][1],
+        json!({"hero_id":"2","xp_before":"75","xp":"25","xp_after":"100"})
+    );
+    assert_eq!(s, before);
+}
+
+#[test]
+fn смена_цели_должна_пересчитать_остаток_и_отменить_старое_сравнение() {
+    use guild_systems::skills::focus::Research;
+    let (mut s, o, slots) = sample(6);
+    s.skills.training = true;
+    s.trails.company.focus = Some(Research::Infirmary);
+    let old = Review::new(&s, &o, slots).unwrap();
+    assert!(old.commands(&s).is_ok());
+    s.trails.company.focus = Some(Research::GuildDrill);
+    assert!(old.commands(&s).is_err());
+    let current = Review::new(&s, &o, slots).unwrap().view();
+    assert_eq!(
+        current["teams"][0]["if_won"]["focus"],
+        json!({"id":"guild_drill","missing_after":{"gold":25,"metal":4}})
+    );
+}
+
+#[test]
+fn отсутствие_цели_и_пустой_строй_не_должны_давать_ложный_остаток() {
+    let (s, o, [_, b]) = sample(6);
+    let v = Review::new(&s, &o, [b, Slots::default()]).unwrap().view();
+    let projection = &v["teams"][0]["if_won"];
+    assert_eq!(projection["members"][0]["hero_id"], "2");
+    assert_eq!(projection["focus"], Value::Null);
+    assert_eq!(v["teams"][1]["if_won"], Value::Null);
+}

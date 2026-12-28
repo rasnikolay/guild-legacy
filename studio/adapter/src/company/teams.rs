@@ -22,10 +22,11 @@ struct Member {
 struct Team {
     slots: Slots,
     heroes: Vec<Member>,
+    if_won: Option<Value>,
     reason: String,
 }
 impl Team {
-    fn read(s: &State, roster: &Roster, locks: &Locks, slots: Slots) -> Self {
+    fn read(s: &State, roster: &Roster, locks: &Locks, slots: Slots, offer: &Offer) -> Self {
         let mut heroes: Vec<Member> = Vec::new();
         let mut reason = String::new();
         for hero in slots.into_iter().flatten() {
@@ -52,14 +53,24 @@ impl Team {
                 items: gear.items().copied().collect(),
             });
         }
-        if reason.is_empty()
-            && let Err(message) = locks.prepare(roster, &s.inventory, slots)
-        {
-            reason = message.into();
-        }
+        let if_won = if reason.is_empty() {
+            match locks.prepare(roster, &s.inventory, slots) {
+                Ok((formation, _)) => {
+                    super::milestones::experience(roster, &formation, offer.reward.experience)
+                        .and_then(|members| Review::if_won(s, offer, members))
+                }
+                Err(message) => {
+                    reason = message.into();
+                    None
+                }
+            }
+        } else {
+            None
+        };
         Self {
             slots,
             heroes,
+            if_won,
             reason,
         }
     }
@@ -74,7 +85,7 @@ impl Team {
                 })
             })
             .collect::<Vec<_>>();
-        json!({"slots":self.slots.map(|id|id.map(|h|h.get().to_string()).unwrap_or_default()),"heroes":heroes,"reason":self.reason})
+        json!({"slots":self.slots.map(|id|id.map(|h|h.get().to_string()).unwrap_or_default()),"heroes":heroes,"reason":self.reason,"if_won":self.if_won})
     }
 }
 
@@ -95,7 +106,7 @@ impl Review {
         }
         let roster = s.roster()?;
         let locks = s.locks()?;
-        let teams = slots.map(|row| Team::read(s, &roster, &locks, row));
+        let teams = slots.map(|row| Team::read(s, &roster, &locks, row, &current));
         let mut review = Self {
             campaign: s.campaign,
             revision: s.revision,

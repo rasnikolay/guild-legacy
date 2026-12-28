@@ -136,6 +136,31 @@ fn token(s: &State, node: Research, i: usize, g: &Group) -> String {
     )
 }
 
+fn missing_after(status: Status, have: Amount) -> Amount {
+    Amount {
+        gold: status.cost.gold.saturating_sub(have.gold),
+        metal: status.cost.metal.saturating_sub(have.metal),
+    }
+}
+
+// Отдельная примерка не получает group_key и не входит в Tracking.
+impl crate::company::teams::Review {
+    pub(crate) fn if_won(s: &State, offer: &Offer, members: Vec<Value>) -> Option<Value> {
+        let reward = offer.reward;
+        let have = s.treasury.after_victory(reward.gold).ok()?.balance();
+        let focus = s
+            .trails
+            .company
+            .focus
+            .filter(|node| !node.selected(&s.skills))
+            .map(|node| {
+                let status = node.status(s);
+                json!({"id":node.id(),"missing_after":amount(missing_after(status,have))})
+            });
+        Some(json!({"gold":reward.gold,"have_after":amount(have),"focus":focus,"members":members}))
+    }
+}
+
 fn projection(s: &State, node: Research, plan: &Tracking) -> Result<Value, &'static str> {
     let roster = s.roster()?;
     let status = node.status(s);
@@ -187,10 +212,7 @@ fn projection(s: &State, node: Research, plan: &Tracking) -> Result<Value, &'sta
         );
     }
     let have = balance.balance();
-    let left = Amount {
-        gold: status.cost.gold.saturating_sub(have.gold),
-        metal: status.cost.metal.saturating_sub(have.metal),
-    };
+    let left = missing_after(status, have);
     let text = match proposed {
         2 => format!(
             "Если оба отряда победят, в казне будет {} золота и {} металла. Разбор вещей не учтён.",

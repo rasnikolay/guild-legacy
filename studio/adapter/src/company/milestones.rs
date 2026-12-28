@@ -16,6 +16,20 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
+/// Одна условная победа, без предположений о полезных применениях приёма.
+pub(super) fn experience(
+    roster: &guild_systems::roster::Roster,
+    formation: &Formation,
+    each: u64,
+) -> Option<Vec<Value>> {
+    let mut after = roster.clone();
+    after.gain_experience(formation, each).ok()?;
+    formation.participants().map(|hero| {
+        let xp=|r:&guild_systems::roster::Roster| r.hero(hero).ok().map(|h|h.progress.total_experience().to_string());
+        Some(json!({"hero_id":hero.get().to_string(),"xp_before":xp(roster)?,"xp":each.to_string(),"xp_after":xp(&after)?}))
+    }).collect()
+}
+
 fn money(a: Amount) -> Value {
     json!({"gold":a.gold,"metal":a.metal})
 }
