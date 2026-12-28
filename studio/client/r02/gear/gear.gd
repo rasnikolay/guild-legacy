@@ -3,8 +3,18 @@ extends Control
 const GuildUI := preload("res://r02/insignia/interface.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Nav := preload("res://studio/navigation.gd")
-const HeroPicker := preload("res://r02/hero_picker.gd")
-var heroes := HeroPicker.new()
+# Используем тот же подтверждённый снимок, что и выбор героя.
+class GearPicker:
+	extends "res://r02/hero_picker.gd"
+
+	var portrait_data := {}
+
+	func present(home: Dictionary) -> void:
+		super.present(home)
+		portrait_data = {"hero_id":home.get("hero_id"), "heroes":home.get("heroes", []), "yard":home.get("yard")}
+
+
+var heroes := GearPicker.new()
 
 signal close_requested()
 signal retry_requested()
@@ -231,6 +241,8 @@ func present(view: Dictionary, origin := {}) -> void:
 	_retry.text = "К повтору"
 	_retry.tooltip_text = "Сверить итог и открыть карту без отправки."
 	ItemUI.back(_back, "К итогу · Esc" if not _origin.is_empty() else "Назад · Esc")
+	_sets.account = heroes.portrait_data
+	_sets.hero_id = view.get("hero_id", "")
 	_sets.hero_name = view.get("hero_name", "")
 	_sets.pairs_enabled = view.get("pairs_enabled", false)
 	_loadouts = view.get("loadouts", [])

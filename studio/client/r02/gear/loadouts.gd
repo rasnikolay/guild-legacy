@@ -11,7 +11,13 @@ const Board := preload("res://r02/gear/board.gd")
 const Art := preload("res://r02/gear/art.gd")
 
 const Specialties := preload("res://r02/forge/specialties.gd")
+const Portrait := preload("res://r02/progress/portrait.gd")
+var account := {}
+var hero_id := ""
 var hero_name := ""
+var _portrait := Portrait.new()
+var _expected_hero := ""
+var _saving := false
 var _refresh := false
 var pairs_enabled := false
 var _pairs: Button
@@ -44,24 +50,26 @@ func _ready() -> void:
 	_label("Наборы снаряжения", Rect2(112, 24, 514, 54), 26)
 	_pairs = _button("Связка набора", Rect2(942, 26, 290, 50), _open_pairs)
 	_back = _button("К снаряжению    Esc", Rect2(48, 28, 48, 44), leave)
+	_place(_portrait, Rect2(48, 96, 340, 450))
 	for i in 2:
-		_tabs.append(_button("", Rect2(48 + 602 * i, 102, 582, 54), _select.bind(i)))
-	_heading = _label("", Rect2(48, 166, 1184, 48), 20)
+		_tabs.append(_button("", Rect2(406 + 422 * i, 96, 404, 52), _select.bind(i)))
+	_heading = _label("", Rect2(406, 154, 826, 44), 20)
+	_heading.mouse_filter = MOUSE_FILTER_STOP
 	for i in 2:
 		var list: RichTextLabel = [_current, _next][i]
-		_place(list, Rect2(48 + 602 * i, 226, 582, 260))
-		list.add_theme_font_size_override("normal_font_size", 19)
+		_place(list, Rect2(406 + 422 * i, 204, 404, 342))
+		list.add_theme_font_size_override("normal_font_size", 17)
 		list.add_theme_stylebox_override("normal", _style(Color("10212b"), Color("546b70")))
 		list.focus_mode = FOCUS_ALL
 	_name.placeholder_text = "Имя набора, от 1 до 40 символов"
 	_name.accessibility_name = "Имя для сохранения набора"
 	_name.add_theme_font_size_override("font_size", 19)
 	_name.text_changed.connect(_validate_name)
-	_place(_name, Rect2(48, 508, 528, 54))
-	_save = _button("Сохранить надетое", Rect2(594, 508, 302, 54), _preview.bind(true))
-	_apply = _button("Применить набор", Rect2(914, 508, 318, 54), _preview.bind(false), true)
-	_confirm = _button("", Rect2(48, 508, 528, 54), _commit, true)
-	_reason = _label("", Rect2(48, 574, 1184, 122), 18)
+	_place(_name, Rect2(48, 562, 528, 54))
+	_save = _button("Сохранить надетое", Rect2(594, 562, 302, 54), _preview.bind(true))
+	_apply = _button("Применить набор", Rect2(914, 562, 318, 54), _preview.bind(false), true)
+	_confirm = _button("", Rect2(48, 562, 528, 54), _commit, true)
+	_reason = _label("", Rect2(48, 628, 1184, 78), 18)
 	_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_reason.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 
@@ -119,15 +127,22 @@ func _select(index: int) -> void:
 		return
 	_index = index
 	_name.text = _rows[index].name
+	_draft = _name.text
 	_render()
 	_tabs[index].grab_focus()
 
 
-func _list(panel: RichTextLabel, caption: String, items: Array, skills: String, before: Array = []) -> void:
+func _list(panel: RichTextLabel, caption: String, items: Array, skills: String, before: Array = [], role: Variant = null) -> void:
 	panel.clear()
 	panel.push_color(Art.GOLD)
 	panel.add_text(caption + "\n")
 	panel.pop()
+	if role is Dictionary:
+		panel.push_color(Color("99ebc7"))
+		panel.add_text(role.title + " · " + role.effect + "\n")
+		panel.pop()
+		if not role.get("active_specialty", "").is_empty():
+			panel.add_text(role.active_specialty + "\n")
 	if not skills.is_empty():
 		panel.push_color(Art.SOFT)
 		panel.add_text(skills + "\n")
@@ -156,10 +171,11 @@ func _summary(row: Dictionary) -> String:
 func _render() -> void:
 	var reviewing := not _offer.is_empty()
 	var row: Dictionary = _rows[_index]
+	_portrait.present(account, hero_id, _offer.get("role_after") if reviewing and not _offer.save else null)
 	var caption := "Отмена    Esc" if reviewing else ("К развитию    Esc" if from_skills else "К снаряжению    Esc")
 	for i in 2:
 		var tab := _tabs[i]
-		tab.text = "%d   ·   %s" % [i + 1, _rows[i].name]
+		tab.text = ("Выбран  ·  " if i == _index else "") + "№%d   ·   %s" % [i + 1, _rows[i].name]
 		tab.tooltip_text = tab.text
 		tab.disabled = reviewing
 		tab.add_theme_stylebox_override("normal", _style(Color("293e45"), Art.GOLD if i == _index else Art.STEEL))
@@ -173,27 +189,31 @@ func _render() -> void:
 	_confirm.visible = reviewing
 	if reviewing:
 		_heading.text = ("Сохранить в №%d «%s»?" if _offer.save else "Надеть №%d «%s»?") % [_index + 1, _offer.name]
-		if not hero_name.is_empty():
+		if not _portrait.visible and not hero_name.is_empty():
 			_heading.text = hero_name + " · " + _heading.text
-		_heading.tooltip_text = _heading.text
-		_list(_current, "В наборе сейчас" if _offer.save else "Сейчас надето", _offer.before, _offer.get("before_skills", ""))
-		_list(_next, "Будет сохранено" if _offer.save else "Будет надето", _offer.after, _offer.get("after_skills", ""), _offer.before)
+		_heading.tooltip_text = (hero_name + " · " if _portrait.visible else "") + _heading.text
+		_list(_current, "В наборе сейчас" if _offer.save else "Сейчас надето", _offer.before, _offer.get("before_skills", ""), [], _offer.get("role_before"))
+		_list(_next, "Будет сохранено" if _offer.save else "Будет надето", _offer.after, _offer.get("after_skills", ""), _offer.before, _offer.get("role_after"))
 		_confirm.text = ("Подтвердить запись в №%d" if _offer.save else "Подтвердить набор №%d") % (_index + 1)
-		_reason.text = "Старый состав набора будет заменён." if _offer.save else "Снятые вещи вернутся в сумку."
+		if _offer.save:
+			_reason.text = "Бесплатная запись в №%d. Герой сохранит свою роль и снаряжение. Владельцы вещей останутся прежними." % (_index + 1)
+		else:
+			_reason.text = "Бесплатно. Изученные умения останутся. "
+			_reason.text += "Вещи и владельцы прежние." if _offer.before == _offer.after else "Снятые вещи вернутся на склад."
 		if _offer.get("impact") is Dictionary and not _offer.impact.items.is_empty():
 			_current.add_text("\nВладельцы и наборы сейчас\n" + Impact.side(_offer.impact, false))
 			_next.add_text("\nПосле подтверждения\n" + Impact.side(_offer.impact, true))
 			_reason.text += "\nПрокрутите списки, чтобы проверить номера вещей, владельцев и защиту наборами."
 	else:
-		_heading.text = "Сравните оба набора. Для сохранения выберите, какой из них заменить."
-		if not hero_name.is_empty():
+		_heading.text = "Выберите набор для примерки или записи. Оба действия бесплатны."
+		if not _portrait.visible and not hero_name.is_empty():
 			_heading.text = hero_name + " · " + _heading.text
-		_heading.tooltip_text = _heading.text
+		_heading.tooltip_text = (hero_name + " · " if _portrait.visible else "") + _heading.text
 		_list(_current, _rows[0].name, _rows[0].items, _summary(_rows[0]))
 		_list(_next, _rows[1].name, _rows[1].items, _summary(_rows[1]))
 		_apply.disabled = not _refresh and row.apply_key.is_empty()
-		_apply.text = "Обновить наборы" if _refresh else "Применить набор"
-		_name.editable = not row.save_key.is_empty()
+		_apply.text = "Обновить наборы" if _refresh else "Проверить набор №%d" % (_index + 1)
+		_name.editable = not _refresh and not row.save_key.is_empty()
 		_validate_name(_name.text)
 		return
 	_navigation()
@@ -229,6 +249,8 @@ func _preview(save: bool) -> void:
 		return
 	var row: Dictionary = _rows[_index]
 	_draft = _name.text
+	_expected_hero = hero_id
+	_saving = save
 	var request := {"op":"loadout_preview", "key":row.save_key if save else row.apply_key}
 	if save:
 		request.name = _draft.strip_edges()
@@ -262,6 +284,13 @@ func present(view: Dictionary) -> void:
 	_refresh = false
 	_rows = view.loadouts
 	_offer = view.get("loadout_offer", {})
+	if not _offer.is_empty():
+		var impact: Dictionary = _offer.get("impact", {})
+		var preset := "first" if _index == 0 else "second"
+		var wrong_target := not hero_id.is_empty() and (impact.get("hero_id") != hero_id or impact.get("preset") != preset)
+		if hero_id != _expected_hero or wrong_target or _offer.save != _saving or _offer.get("replacement", false):
+			show_error("Герой или набор изменился.")
+			return
 	_name.text = _draft if view.get("message", "").is_empty() else _rows[_index].name
 	_render()
 	if not _offer.is_empty():
