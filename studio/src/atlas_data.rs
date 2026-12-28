@@ -74,6 +74,8 @@ pub const RETINUE: Variant = Variant {
 };
 pub const APPROACHES_ENABLED: bool = true;
 
+const APPROACH_WINS: [Route; 2] = [(7, 0), (4, 0)];
+
 const fn approach(
     route: u8,
     condition: &'static str,
@@ -84,7 +86,7 @@ const fn approach(
         location_id: 14,
         location: "Речная застава",
         condition,
-        ..original(route, title, danger, Some((7, 0)))
+        ..original(route, title, danger, Some(APPROACH_WINS[0]))
     }
 }
 pub const APPROACHES: [Variant; 2] = [
@@ -102,9 +104,9 @@ pub const APPROACHES: [Variant; 2] = [
     ),
 ];
 pub fn approaches_open(wins: &Wins) -> bool {
-    [7, 4]
+    APPROACH_WINS
         .into_iter()
-        .all(|route| completed(wins, route, 0).is_some_and(|n| n > 0))
+        .all(|(r, d)| completed(wins, r, d).is_some_and(|n| n > 0))
 }
 
 const CROSSFIRE_VERSION: u16 = 4;
@@ -245,6 +247,29 @@ pub fn variants() -> impl Iterator<Item = Variant> {
         .chain(CROSSFIRE_ENABLED.then_some(CROSSFIRE))
         .chain(APPROACHES.into_iter().filter(|_| APPROACHES_ENABLED))
         .chain(RETINUE_ENABLED.then_some(RETINUE))
+}
+
+/// На карте соединяются места, а не варианты сложности одного места.
+/// Концы берём только из открытой части текущего снимка.
+pub fn open_edges(open: &[Variant]) -> Vec<(u8, u8)> {
+    let mut edges = Vec::new();
+    for target in open {
+        let required = if APPROACHES.contains(target) {
+            APPROACH_WINS.as_slice()
+        } else {
+            target.unlock.as_slice()
+        };
+        for &pair in required {
+            let Some(source) = open.iter().find(|v| (v.route, v.difficulty) == pair) else {
+                continue;
+            };
+            let edge = (source.location_id, target.location_id);
+            if edge.0 != edge.1 && !edges.contains(&edge) {
+                edges.push(edge);
+            }
+        }
+    }
+    edges
 }
 
 pub fn get(route: u8, difficulty: u8) -> Option<Variant> {
@@ -420,6 +445,8 @@ pub struct Offer {
     pub grant: Key,
     pub wins: u64,
     pub reward: Reward,
+    /// Временный запрет отправки не закрывает уже открытое место.
+    pub unlocked: bool,
     pub locked_reason: &'static str,
     pub repeat_reason: &'static str,
     pub key: String,
@@ -521,6 +548,7 @@ impl Offer {
             grant,
             wins: count,
             reward: reward(grant).ok_or(INVALID)?,
+            unlocked: !hidden,
             locked_reason,
             repeat_reason,
             key,
