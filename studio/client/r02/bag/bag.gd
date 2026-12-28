@@ -65,6 +65,8 @@ var _next: Button
 var _rows: Dictionary = {}
 var _filtered: Array = []
 var _chosen: Dictionary = {}
+var _manual := {}
+var _hidden := RichTextLabel.new()
 var _offer: Dictionary = {}
 var _selected := ""
 var _page := 0
@@ -123,6 +125,10 @@ func _ready() -> void:
 	_fresh.custom_minimum_size.x = 236
 	_fresh.add_theme_font_size_override("font_size", 16)
 	_options(_sort, ["Сначала новые", "По названию", "По редкости", "По заточке", "По металлу"])
+	_place(_stage, _hidden, Rect2(36, 82, 770, 56))
+	_hidden.add_theme_font_size_override("normal_font_size", 17)
+	_hidden.focus_mode = FOCUS_ALL
+	_hidden.hide()
 	_place(_stage, _scroll, Rect2(36, 150, 770, 392))
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
@@ -297,6 +303,7 @@ func begin(new_only: bool, picking: bool) -> void:
 	_pin_id = ""
 	_excluded.clear()
 	_scope_key = ""
+	_manual.clear()
 	_recent = []
 	_source = -1
 	_sources = []
@@ -392,10 +399,19 @@ func present(view: Dictionary) -> void:
 	_prune(_chosen)
 	if not _ordinary.is_empty():
 		_prune(_ordinary.chosen)
+	var old_key: String = _offer.get("key", "")
 	_offer = view.offer if view.get("offer") is Dictionary else {}
+	var refused := false
+	if not _manual.is_empty() and not _offer.is_empty():
+		if view.code != "preview" or _offer.get("key", "").is_empty() or _offer.key == old_key or not _same_batch(_offer):
+			refused = true
+			_offer = {}
+	if _offer.is_empty():
+		_manual.clear()
+	_hidden.visible = not _manual.is_empty()
 	_balance.text = "Металл   %s" % view.metal
 	_changed = view.code == "changed"
-	_message.text = view.message
+	_message.text = "Партия изменилась. Проверьте отметки заново." if refused else view.message
 	if not pin_id.is_empty() and _rows.has(pin_id) and _rows[pin_id].pinned and marked:
 		_chosen.erase(pin_id)
 		_message.text = "Вещь №%s закреплена. Отметка разбора снята, остальные сохранены." % pin_id
@@ -475,6 +491,8 @@ func show_error(message: String) -> void:
 		return
 	_selected = _previous_id
 	_pending = false
+	_manual.clear()
+	_hidden.hide()
 	_offer = {}
 	_page = floori(float(_position) / PAGE)
 	_refresh()
@@ -767,7 +785,18 @@ func _inspect(id: String) -> void:
 			_details.add_text("%s\n%s → %s  (%s)\n" % [stat.label, stat.before, stat.after, stat.delta])
 
 
+func _hidden_selection() -> void:
+	if _hidden.visible:
+		var hidden := PackedStringArray()
+		for id in _offer.ids:
+			if not _excluded.has(id) and not _matches(_rows[id]):
+				hidden.append("№" + id)
+		_hidden.text = "Скрыто фильтром · %d   %s" % [hidden.size(), ", ".join(hidden)]
+		_hidden.scroll_to_line(0)
+
+
 func _summary() -> void:
+	_hidden_selection()
 	var reviewing := not _offer.is_empty()
 	heroes.visible = not heroes.current.is_empty() and not reviewing and not _picking
 	_rules_button.visible = not reviewing and not _picking and not _sorting.is_empty()
@@ -821,8 +850,9 @@ func _summary() -> void:
 			_review.text = "Пересчитать выбор" if left > 0 else "Нет выбранных вещей"
 			_review.disabled = left == 0
 			_message.text = "После пересчёта проверьте новую цену и подтвердите разбор отдельно."
-			_review.size.x = 340
-			_review.position.x = 468
+			if _manual.is_empty():
+				_review.size.x = 340
+				_review.position.x = 468
 		return
 	_review.text = "Проверить выбор"
 	var total := 0
@@ -879,7 +909,27 @@ func _remember() -> void:
 			break
 
 
+func _same_batch(offer: Dictionary) -> bool:
+	if offer.has("keep") or not offer.get("ids") is Array or offer.ids.size() != _manual.size():
+		return false
+	var seen := {}
+	for id in offer.ids:
+		if seen.has(id) or not _manual.has(id) or not _rows.has(id) or not _rows[id].can_salvage:
+			return false
+		seen[id] = true
+	return true
+
+
+func _manual_preview(ids: Array) -> void:
+	_manual.clear()
+	for id in ids:
+		_manual[id] = true
+	_send({"op":"salvage_preview", "ids":ids})
+
+
 func _can_narrow() -> bool:
+	if not _manual.is_empty():
+		return not _offer.is_empty()
 	return not _scope_key.is_empty() and _offer.has("keep") and _offer.has("scope_count")
 
 
@@ -926,13 +976,15 @@ func _review_selection() -> void:
 		for id in _offer.ids:
 			if not _excluded.has(id):
 				ids.append(id)
-		if not ids.is_empty():
+		if not ids.is_empty() and not _manual.is_empty():
+			_manual_preview(ids)
+		elif not ids.is_empty():
 			_send({"op":"surplus_preview", "scope_key":_offer.key, "keep":int(_offer.keep), "ids":ids})
 	elif not _offer.is_empty():
 		_send({"op":"confirm", "key":_offer.key})
 	elif not _chosen.is_empty():
 		_remember()
-		_send({"op":"salvage_preview", "ids":_chosen.keys()})
+		_manual_preview(_chosen.keys())
 
 
 func _pick(id: String) -> void:
