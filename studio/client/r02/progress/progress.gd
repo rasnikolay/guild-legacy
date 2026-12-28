@@ -73,6 +73,7 @@ func _ready() -> void:
 	add_child(_pairs)
 	_pairs.requested.connect(skill_requested.emit)
 	_pairs.closed.connect(_close_pairs)
+	_skills.pair_review.connect(_review_pair)
 	_skills.pairs_requested.connect(open_pairs)
 	_skills.closed.connect(_return_to_bonus)
 	_skills.requested.connect(skill_requested.emit)
@@ -120,6 +121,18 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 					target = "sweep"
 		_skills.selected = target
 		_open_skills()
+
+
+func _review_pair(preset: int, id: String) -> void:
+	var index := preload("res://r02/progress/follow_up.gd").choice(_view.get("pairs", []), preset, id)
+	if index < 0 or not Specialties.available(_view) or _account.get("hero_id") != _view.get("hero_id"):
+		show_error("Условия изменились. Обновите выбор.")
+		return
+	_from_sets = false
+	_skills.hide()
+	_pairs.present(_view, true, "К умениям", preset)
+	_pairs._pick(index)
+	_pairs._submit()
 
 
 func open_pairs(preset := -1) -> void:
@@ -187,6 +200,9 @@ func _close_path() -> void:
 
 func invalidate_path() -> void:
 	_path_stale = true
+	_view.erase("follow_up")
+	_skills._anchor = ""
+	_skills._follow.hide()
 	if _path.visible:
 		_path.invalidate("Завершён зал. Обновите расчёт, чтобы учесть изменения.")
 

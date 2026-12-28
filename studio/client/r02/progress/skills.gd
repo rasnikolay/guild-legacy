@@ -4,6 +4,12 @@ signal requested(request: Dictionary)
 signal travel(destination: String, goal: Dictionary)
 signal closed()
 signal pairs_requested()
+signal pair_review(preset: int, id: String)
+const FollowUp := preload("res://r02/progress/follow_up.gd")
+var _follow := ScrollContainer.new()
+var _steps := HBoxContainer.new()
+var _anchor := ""
+var _hero_id := ""
 const Specialties := preload("res://r02/forge/specialties.gd")
 var pairs_button: Button
 
@@ -121,6 +127,10 @@ func _ready() -> void:
 		draft.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		draft.hide()
 		_groups_on_map.append(draft)
+	_place(_follow, Rect2(636, 552, 604, 66))
+	_follow.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_follow.follow_focus = true
+	_follow.add_child(_steps)
 	_tree.hide()
 	add_child(_tree)
 	_tree.picked.connect(_jump)
@@ -195,6 +205,9 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 		_groups[category].append(action.id)
 	selected = target if _actions.has(target) else "training"
 	_offer = view.skill_offer if view.get("skill_offer") is Dictionary else {}
+	_prepare_follow_up(view)
+	if view.get("follow_up") is Dictionary and view.follow_up.hero_id == _hero_id and not view.follow_up.reason.is_empty():
+		view.message = view.get("message", "") + " " + view.follow_up.reason
 	_balance.text = "Золото  %s     •     Металл  %s" % [account.gold, account.metal]
 	_category = _group_of(selected)
 	_pairs_enabled = Specialties.available(view)
@@ -227,6 +240,48 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 		_choices[_groups[CATEGORIES[_category]].find(selected)].grab_focus()
 	else:
 		_preview.grab_focus()
+
+
+func _prepare_follow_up(view: Dictionary) -> void:
+	_anchor = selected
+	_hero_id = view.get("hero_id", "")
+	for button in _steps.get_children():
+		_steps.remove_child(button)
+		button.queue_free()
+	_follow.scroll_horizontal = 0
+	if _hero_id.is_empty() or not _offer.is_empty():
+		return
+	for row in FollowUp.rows(view, _actions):
+		var button := Button.new()
+		button.text = row.title
+		button.custom_minimum_size = Vector2(294, 44)
+		button.add_theme_font_size_override("font_size", 16)
+		if row.kind == "save":
+			button.tooltip_text = row.save.name + " · " + row.save.before_skills + " → " + row.save.after_skills
+		button.pressed.connect(_follow_action.bind(button, row))
+		_steps.add_child(button)
+
+
+func _follow_action(button: Button, row: Dictionary) -> void:
+	if _pending or _refresh or not button.is_visible_in_tree() or selected != _anchor:
+		return
+	if row.kind == "skill":
+		var action: Dictionary = _actions[row.id]
+		if action.available and not action.selected and not action.key.is_empty():
+			selected = row.id
+			_category = _group_of(selected)
+			_send({"op":"skill_preview", "key":action.key})
+	elif row.kind == "pair":
+		pair_review.emit(row.preset, row.id)
+	else:
+		var goal := {"hero_id":_hero_id, "id":selected, "title":row.title, "selected":true,
+			"context":{"preset":row.preset}, "item_id":"", "kind":"specialize" if row.kind == "specialization" else "save",
+			"follow":row}
+		if row.kind == "specialization":
+			goal.path_id = row.id
+		_pending = true
+		_render("")
+		travel.emit("gear" if row.kind == "save" else "forge", goal)
 
 
 func _option_lines(action: Dictionary) -> PackedStringArray:
@@ -302,6 +357,8 @@ func _render(message: String) -> void:
 	_distribution(lines, reviewing)
 	_detail.text = "\n\n".join(lines)
 	_detail.scroll_to_line(0)
+	_follow.visible = selected == _anchor and _steps.get_child_count() > 0 and not reviewing and not _pending and not _refresh
+	_notice.size.y = 42 if _follow.visible else 100
 	_notice.text = message if not message.is_empty() else str(action.reason)
 	if reviewing:
 		_notice.text = "Применить этот выбор?" if int(shown.gold) == 0 else "Списать указанную цену из казны гильдии?"

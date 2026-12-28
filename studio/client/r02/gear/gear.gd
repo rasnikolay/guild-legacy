@@ -151,7 +151,22 @@ func editing_preset() -> int:
 	return _sets._index if _sets.visible and _sets.pairs_enabled else -1
 
 
+const FollowUp := preload("res://r02/progress/follow_up.gd")
+var _suggestion := {}
+
+
+func review_save(view: Dictionary, hero: String, save: Dictionary) -> void:
+	if not FollowUp.same_set(view, hero, save):
+		show_error("Герой или набор изменился. Проверьте оба набора вручную.")
+		return
+	open_skill_sets(int(save.preset))
+	if _sets.visible and not _sets._save.disabled:
+		_suggestion = {"hero":hero, "save":save}
+		_sets._preview(true)
+
+
 func discard_sets() -> void:
+	_suggestion = {}
 	_sets.hide()
 	_sets.process_mode = PROCESS_MODE_INHERIT
 	_sets.from_skills = false
@@ -269,6 +284,12 @@ func present(view: Dictionary, origin := {}) -> void:
 	var message: String = view.get("message", "")
 	_display(view.get("busy_reason", "") if message.is_empty() else message)
 	if _sets.visible:
+		var expected := _suggestion
+		_suggestion = {}
+		if not expected.is_empty() and not FollowUp.matches(view, expected.hero, expected.save):
+			_sets.present({"loadouts":_loadouts})
+			_sets.show_error("Вещи или умения изменились. Сверьте полный состав заново.")
+			return
 		_sets.present(view)
 		return
 	if _retry.visible and previous == _equip and not _stock and _selected_id == _origin.item_id:
@@ -282,6 +303,7 @@ func present(view: Dictionary, origin := {}) -> void:
 
 
 func show_error(text: String) -> void:
+	_suggestion = {}
 	if _sets.visible:
 		_sets.show_error(text)
 		return

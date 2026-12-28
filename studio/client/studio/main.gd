@@ -526,11 +526,19 @@ func _process(delta: float) -> void:
 		if op == "preset_depart":
 			$Fight.clear_entry_speed()
 	if page == "progress" and destination == "bag" and _skill_return == "forge":
+		var follow: bool = _skill_goal.has("follow") and answer.view.get("hero_id") == _skill_goal.get("hero_id")
 		for row in answer.view.rows:
-			if row.id == _skill_goal.item_id and row.can_forge:
+			if follow and row.owner_id == _skill_goal.hero_id and row.can_forge and not row.key.is_empty():
+				_skill_goal.item_id = row.id
+				_send({"op":"forge", "key":row.key})
+				return
+			if not _skill_goal.has("follow") and row.id == _skill_goal.item_id and row.can_forge:
 				_send({"op":"forge", "key":row.key})
 				return
 		_delayed_error = "Вещь недоступна для заточки. Проверьте владельца и состав."
+		if _skill_goal.has("follow"):
+			_skill_goal.erase("follow")
+			_delayed_error = "Для входа в кузницу проверьте героя и доступность его снаряжения."
 		_send({"op":"progress"})
 		return
 	var catching: bool = destination == "home" and not answer.home.get("storage_hold", false) and answer.home.get("away_pending", false)
@@ -1130,7 +1138,13 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		"forge":
 			$Forge.present(answer.view)
 			if former == "progress" and _skill_return == "forge" and _skill_goal.get("kind") == "specialize":
-				$Forge.open_mode(int(_skill_goal.context.preset), _skill_goal.get("path_id", ""))
+				var preset := int(_skill_goal.context.preset)
+				var id: String = _skill_goal.get("path_id", "")
+				if _skill_goal.has("follow") and (answer.view.get("hero_id") != _skill_goal.hero_id or answer.view.get("item_id") != _skill_goal.item_id or answer.view.get("owner_id") != _skill_goal.hero_id or preload("res://r02/progress/follow_up.gd").choice(answer.view.get("specializations", []), preset, id) < 0):
+					$Forge.show_error("Состав набора или доступный выбор изменился. Проверьте настройки вручную.")
+				else:
+					$Forge.open_mode(preset, id)
+				_skill_goal.erase("follow")
 			if not _returning.is_empty():
 				$Forge.resume_workshop(_returning.mode)
 				_returning = {}
@@ -1196,7 +1210,12 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			elif former == "receipt" and not _comparison.is_empty():
 				$Gear.open_skill_sets(0, true)
 			elif _skill_return == "gear" and former == "progress" and _skill_goal.get("kind") != "equip":
-				$Gear.open_skill_sets(int(_skill_goal.get("context", {}).get("preset", 0)))
+				if _skill_goal.has("follow") and _skill_goal.kind == "save":
+					var save: Dictionary = _skill_goal.follow.save
+					_skill_goal.erase("follow")
+					$Gear.review_save(answer.view, _skill_goal.hero_id, save)
+				else:
+					$Gear.open_skill_sets(int(_skill_goal.get("context", {}).get("preset", 0)))
 		"fight":
 			_ticket=answer.key
 			$Fight.balance = {"gold": snapshot.gold, "metal": snapshot.metal}
