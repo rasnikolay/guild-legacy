@@ -84,7 +84,7 @@ fn карта_должна_разделять_рекорды_скорости_и
     s = win(send(&s, 3, 0, false), 80);
     let screen = view(&s, "map").unwrap();
     let rows = screen["routes"].as_array().unwrap();
-    assert_eq!(rows.len(), 13);
+    assert_eq!(rows.len(), 14);
     assert_eq!(rows[3]["start_speed"], 2);
     assert_eq!(rows[5]["start_speed"], 1);
     assert!(rows[5]["unlocked"].as_bool().unwrap());
@@ -1037,5 +1037,126 @@ mod volley {
             old["members"][0]["actor_id"],
             arena.volley_hits()[0].actor_id
         );
+    }
+}
+
+mod ordered {
+    use super::*;
+    use guild_systems::{drops::atlas_data::RETINUE, ids::HeroId, roster::company::Change};
+
+    fn base() -> State {
+        let mut s = start();
+        for r in [0, 1, 2] {
+            s = win(send(&s, r, 0, false), 30);
+        }
+        copy(&s)
+    }
+
+    #[test]
+    fn карта_должна_различать_очерёдность_занятых_мест() {
+        let mut s = base();
+        for i in [2, 3] {
+            s = step(&s, Command::Company(Change::Join(HeroId::new(i).unwrap())));
+        }
+        let map = view(&s, "p").unwrap();
+        let row = map["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["condition"] == "retinue")
+            .unwrap();
+        let rows = row["openings"].as_array().unwrap();
+        assert_eq!(rows.len(), 15);
+        for ids in [json!(["1", "2", "3"]), json!(["3", "2", "1"])] {
+            let item = rows.iter().find(|r| r["hero_ids"] == ids).unwrap();
+            assert_eq!(item["opening"][2]["remaining"].as_array().unwrap().len(), 5);
+        }
+        let slots = ["3", "", "2", "", "1"].map(String::from);
+        let cmd = depart(&s, "p", row["key"].as_str().unwrap(), Some(slots)).unwrap();
+        let mut active = copy(&step(&s, cmd));
+        let ids = active
+            .run()
+            .unwrap()
+            .formation
+            .participants()
+            .map(|h| h.get())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, [3, 2, 1]);
+        active.trails.rules = guild_systems::room::Rules::Scenario;
+        assert!(encode(&active).is_err());
+    }
+
+    #[test]
+    fn фоновая_точка_не_должна_терять_правила_после_смены_наблюдения() {
+        let s = step(
+            &base(),
+            Command::Company(Change::Join(HeroId::new(2).unwrap())),
+        );
+        let first = send(&s, 2, 1, false);
+        let id = first.active.unwrap().attempt;
+        let o = offer(&first, "p", RETINUE).unwrap();
+        let cmd = depart(
+            &first,
+            "p",
+            &o.key,
+            Some(["", "2", "", "", ""].map(String::from)),
+        )
+        .unwrap();
+        let mut both = copy(&step(&first, cmd));
+        let mut damaged = both.clone();
+        damaged.trails.company.others.get_mut(&id).unwrap().rules =
+            guild_systems::room::Rules::Scenario;
+        assert!(encode(&damaged).is_err());
+        both.focus_run(id).unwrap();
+        assert_eq!(
+            copy(&both).trails.rules,
+            guild_systems::room::Rules::Tactics
+        );
+    }
+    #[test]
+    fn отдельная_сложность_должна_защитить_выдачу_при_потере_ответа() {
+        let mut s = base();
+        let old = s.last.unwrap().reward.unwrap();
+        let before = s.treasury.balance().gold;
+        let o = offer(&s, "p", RETINUE).unwrap();
+        assert!(!o.repeat_reason.is_empty());
+        let d = o.select(&o.key).unwrap();
+        assert_eq!(d.key.version, 6);
+        let spec = d.draw(NonZeroU128::MIN, s.latest_attempt() + 1).unwrap();
+        let goal = &o.loot.iter().find(|l| l.spec == spec).unwrap().goal_key;
+        s.sort_rules = Rules {
+            automatic: true,
+            gray: Rule::Salvage,
+            green: Rule::Salvage,
+            blue: Rule::Salvage,
+        };
+        let mut a = copy(&step(&s, depart(&s, "p", goal, None).unwrap()));
+        assert!(
+            room::open(&a)
+                .unwrap()
+                .checkpoint()
+                .scenario()
+                .unwrap()
+                .key()
+                == d.key
+        );
+        for _ in 0..2 {
+            a = copy(&step(&a, report(&a, true, 30)));
+        }
+        let cmd = report(&a, true, 30);
+        let next = step(&a, cmd.clone());
+        let old_point = copy(&a);
+        recover_write(&mut a, &next, old_point.clone());
+        assert_eq!(a, old_point);
+        recover_write(&mut a, &next, copy(&next));
+        assert!(a.apply(a.revision, cmd).is_err());
+        assert_eq!(a.treasury.balance().gold, before + 13);
+        assert_eq!(a.trails.completed(2, 0), Some(1));
+        assert_eq!(a.trails.completed(2, 1), Some(1));
+        assert!(offer(&a, "p", RETINUE).unwrap().repeat_reason.is_empty());
+        let issued = a.last.unwrap().reward.unwrap();
+        assert_eq!(issued.spec, spec);
+        assert_eq!(a.inventory.item(issued.id).unwrap().issued(), issued);
+        assert_eq!(a.inventory.item(old.id).unwrap().issued(), old);
     }
 }

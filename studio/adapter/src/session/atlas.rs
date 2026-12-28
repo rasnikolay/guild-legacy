@@ -183,7 +183,7 @@ fn loot(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
     }).collect()
 }
 
-// Сила общего открытия зависит от состава, порядок мест её не меняет.
+// Если защита меняется между попаданиями, нужен каждый порядок занятых мест.
 fn openings(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
     let mut rows = Vec::new();
     let Some(d) = offer.select(&offer.key) else {
@@ -198,15 +198,29 @@ fn openings(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
         .map(|h| h.id)
         .filter(|id| !locks.busy().heroes.contains(id))
         .collect::<Vec<_>>();
-    for mask in 1..1usize << free.len() {
-        let mut slots = [None; 5];
-        let mut ids = Vec::new();
-        for (index, &id) in free.iter().enumerate() {
-            if mask & (1 << index) != 0 {
-                slots[ids.len()] = Some(id);
-                ids.push(id.get().to_string());
-            }
-        }
+    let orders = if (d.key.route, d.key.difficulty) == (2, 1) {
+        crate::company::comparison::orders(&free)
+    } else {
+        (1..1usize << free.len())
+            .map(|mask| {
+                let mut slots = [None; 5];
+                let selected = free
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| mask & (1 << i) != 0);
+                for (slot, (_, id)) in slots.iter_mut().zip(selected) {
+                    *slot = Some(*id);
+                }
+                slots
+            })
+            .collect()
+    };
+    for slots in orders {
+        let ids = slots
+            .iter()
+            .flatten()
+            .map(|id| id.get().to_string())
+            .collect::<Vec<_>>();
         let (formation, _) = locks.prepare(&roster, &s.inventory, slots)?;
         let members = crate::company::members(&roster, &s.inventory, &s.loadouts, &formation)?;
         rows.push(json!({"hero_ids":ids,"opening":scenario.opening(&members)?}));
@@ -281,6 +295,8 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         };
         let detail = if !unlocked {
             locked
+        } else if (id, difficulty) == (2, 1) {
+            "Сравните порядок участников перед отправкой."
         } else {
             HINT.get(usize::from(id)).copied().unwrap_or(v.location)
         };

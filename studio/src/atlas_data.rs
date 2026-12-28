@@ -63,7 +63,7 @@ const EXPANSION: u16 = 2;
 const PRACTICE_VERSION: u16 = 3;
 const APPROACH_VERSION: u16 = 5;
 const RETINUE_VERSION: u16 = 6;
-pub const RETINUE_ENABLED: bool = false;
+pub const RETINUE_ENABLED: bool = true;
 pub const RETINUE: Variant = Variant {
     difficulty: 1,
     condition: "retinue",
