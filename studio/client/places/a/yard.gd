@@ -36,6 +36,11 @@ var _time := -1.0
 var _sun := 1.0
 var _rain := 0.0
 var _wind := 0.0
+var pass_visible := false:
+	set(value):
+		if pass_visible != value:
+			pass_visible = value
+			queue_redraw()
 
 
 func configure(forge: bool, training: bool, drill: bool) -> void:
@@ -62,6 +67,8 @@ func _draw() -> void:
 	var day := _sun * (1.0 - 0.54 * _rain)
 	var shade := Color("#6582a6").lerp(Color.WHITE, day)
 	draw_texture_rect(PAVING, Rect2(577, 317, 576, 264), false, Color(shade, 0.79))
+	if pass_visible:
+		_threshold(shade, day)
 	_fountain(shade, day)
 	_flock(day)
 	if infirmary:
@@ -89,6 +96,31 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if _forge:
 		_wet_stone(day)
+
+
+func _threshold(shade: Color, day: float) -> void:
+	# Низ внешней створки в перспективе мостовой. По направлению шага во двор.
+	draw_set_transform(Vector2(872, 494), 0.16, Vector2(1, 0.66))
+	var wood := PackedVector2Array([Vector2(-61,15),Vector2(-25,-20),Vector2(62,-20),Vector2(27,15)])
+	draw_colored_polygon(wood, Color("291e1a") * shade)
+	draw_line(Vector2(-60,16),Vector2(27,16),Color("161821b8"),5,true)
+	for i in 3:
+		var a := Vector2(-54 + 11 * i, 9 - 11 * i)
+		draw_line(a, a + Vector2(84,0), Color("785139").lerp(Color("ac7748"),i * 0.18) * shade,9,true)
+		draw_line(a, a + Vector2(59,0), Color("402d2499"),1,true)
+	for x in [-42, 24]:
+		var pin := Vector2(x, 12)
+		draw_line(pin, pin + Vector2(30,-30), IRON * shade,7,true)
+		draw_circle(pin + Vector2(5,-5),2,Color("d6b780") * shade)
+		draw_circle(pin + Vector2(24,-24),2,Color("d6b780") * shade)
+	var glow := 0.28 + 0.05 * sin(_time * 2.0)
+	draw_texture_rect(GLOW, Rect2(-57,-38,114,76),false,Color(EMBER,glow * (1.0 - day)))
+	var chalk := Color("bed9ec").lerp(Color("fff9e1"), day)
+	var barb := PackedVector2Array([Vector2(-11,-5),Vector2(-17,10),Vector2(5,9)])
+	draw_line(Vector2(18,-15),Vector2(-16,9),chalk,4,true)
+	draw_polyline(barb, chalk,4,true)
+	draw_line(Vector2(14,-15),Vector2(-6,-2),Color(chalk,0.54),1.4,true)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _flock(day: float) -> void:
