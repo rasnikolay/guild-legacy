@@ -152,7 +152,7 @@ static func source_summary(source: Dictionary) -> String:
 	if metal > 0 and kind == "route":
 		if wins > 1:
 			lines.append("Даже тогда без разбора не хватит металла · %d" % metal)
-		lines.append("Разбор свободных вещей требует подтверждения")
+		lines.append("Для металла отдельно подтвердите разбор свободной вещи.")
 	return "\n".join(lines)
 
 
@@ -191,10 +191,12 @@ func _render(index: int) -> void:
 	var titles := {}
 	var benefit := ""
 	var current: bool = not _stale and view.path.hero_id == view.hero_id
+	var only_metal := false
 	for action in view.skills.actions:
 		titles[action.id] = action.title
 		if _step.kind == "skill" and action.id == _step.id and current:
 			benefit = str(action.get("effect", ""))
+			only_metal = action.get("ready") == true and _count(action.get("missing_gold")) == 0 and _count(action.get("missing_metal")) > 0
 	var left := PackedStringArray(["Осталось оплатить · " + _price(p.cost),
 		"Исследования · " + _price(p.study_cost), "Заточка · " + _price(p.gear_cost),
 		"В казне · " + _price(p.have), "Не хватает · " + _price(p.missing), "\nИсследования гильдии"])
@@ -261,8 +263,19 @@ func _render(index: int) -> void:
 	var busy: bool = p.get("return_step", {}).get("status") == "busy"
 	if busy:
 		_go.disabled = true
-	_source.disabled = _stale or busy
+	_source.disabled = not current or busy
 	_source.text = {"route":"Источник на карте", "salvage":"Проверить разбор", "node":"К условию"}.get(kind, "")
+	if kind == "salvage":
+		var number: Variant = source.get("item_id")
+		if (not number is String or not number.is_valid_int() or number.left(1) in ["0", "-", "+"]
+				or _count(source.get("metal")) <= 0):
+			_source.disabled = true
+		else:
+			_source.text = "Проверить разбор №" + number
+	elif kind == "route" and only_metal and _count(source.get("first_win_metal")) == 0:
+		_source.text = "Искать вещь на карте"
+	_source.clip_text = true
+	_source.tooltip_text = _source.text
 	var hint: String = source.get("text", "")
 	if source.get("missing_after") is Dictionary:
 		hint = "Расчёт для ближайшего шага. Оплата отдельно."
