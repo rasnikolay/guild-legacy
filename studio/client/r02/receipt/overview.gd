@@ -24,7 +24,6 @@ func _init() -> void:
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", 8)
 	_line(self, _personal, "title", 1)
-	_personal.add_theme_font_size_override("font_size", 21)
 	var contact := HBoxContainer.new()
 	contact.add_theme_constant_override("separation", 14)
 	add_child(contact)
@@ -104,10 +103,14 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	var personal := ""
 	if participant >= 0:
 		var member: Dictionary = view.members[participant]
-		if int(member.get("interrupted", 0)) > 0:
+		var action := preload("res://r02/receipt/episodes.gd").personal(view, member)
+		if not action.is_empty():
+			personal = "№%s %s   ·   %s" % [member.hero_id, member.name, action]
+		elif int(member.get("interrupted", 0)) > 0:
 			personal = "№%s %s   ·   сорвано атак за зал %d" % [member.hero_id, member.name, member.interrupted]
 		elif typeof(member.get("hero_hp")) in [TYPE_INT, TYPE_FLOAT] and member.hero_hp >= 0:
 			personal = "№%s %s   ·   здоровье в конце зала %d" % [member.hero_id, member.name, member.hero_hp]
+	_personal.add_theme_font_size_override("font_size", 17 if personal.length() > 52 else 21)
 	_show_line(_personal, personal)
 	_show_line(_event, event if not event.is_empty() else view.get("message", ""))
 	_show_line(_reward, _earned(view))

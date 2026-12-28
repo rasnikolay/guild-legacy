@@ -423,7 +423,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 			jump.text = _resume.text
 			jump.show()
 		elif _overview.participant >= 0 and _overview.participant < _tabs.size():
-			jump.text = "Личный итог · №%s %s" % [_moment.hero, _tabs[_overview.participant].text]
+			jump.text = "Личный итог · " + _tabs[_overview.participant].text
 			jump.show()
 		jump.tooltip_text = jump.text
 	_training.visible = not active and won and goal.is_empty() and not _auto and not _resume.visible and _can_train(view, hero_id)
@@ -517,8 +517,8 @@ func _show_battle(report: Variant, members: Array) -> void:
 	for i in _tabs.size():
 		_tabs[i].visible = %Battle.visible and i < members.size()
 		if _tabs[i].visible:
-			_tabs[i].text = members[i].name
-			_tabs[i].tooltip_text = members[i].name
+			_tabs[i].text = "№%s %s" % [members[i].hero_id, members[i].name]
+			_tabs[i].tooltip_text = _tabs[i].text
 			_tabs[i].modulate = Color("#ffda99") if i == _person else Color.WHITE
 	_compare.visible = %Battle.visible and not members.is_empty()
 	_path.hide()
@@ -557,6 +557,10 @@ func _show_battle(report: Variant, members: Array) -> void:
 		_forecast.text = "Сравнить в зале %d · %s" % [int(report.room), member.name]
 		_compare.clip_text = true
 		lines.append("%s №%s · +%d опыта за вылазку" % [member.name, member.hero_id, int(member.xp)])
+		if not _running:
+			var action := Episodes.personal(_attempt, member)
+			if not action.is_empty():
+				lines.append(action)
 		var healing := Income.healing_line(member)
 		if not healing.is_empty():
 			lines.append("За вылазку · " + healing)
