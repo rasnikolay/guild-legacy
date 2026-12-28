@@ -61,6 +61,8 @@ func _overview() -> void:
 		return
 	if not _find_recipient(page, view.duplicate(true)):
 		return
+	if not _series_result(page, view.duplicate(true)):
+		return
 	var loss := _loss(view.duplicate(true))
 	if not _last_hit(page, loss) or not _incompatible(page, loss) or not _prepare(page, loss):
 		return
@@ -72,6 +74,59 @@ func _overview() -> void:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
 		return
 	_training(page)
+
+
+func _series_result(page: Receipt, view: Dictionary) -> bool:
+	var owner := {"hero_id":"1", "name":"А", "xp":"45", "mastery":{"cover":"0"}}
+	view.until_personal = {"hero_id":"1","id":"rally"}
+	view.stop_reason = "Серия остановлена."
+	view.income = {"cycles":"1","wins":"1","losses":"0","gold":"8","metal":"0","auto_metal":"0",
+		"loot":"1","kept":"1","salvaged":"0","targets":"0","recent_ids":[],
+		"members":[{"hero_id":"2","name":"А","xp":"45","mastery":{"cover":"9"}}, owner]}
+	view.members[1].hero_id = "1"
+	view.members[1].mastery = {"cover":3}
+	view.members[1].path = {"hero_id":"1","id":"rally","skill_title":"Прикрытие",
+		"milestones":[{"id":"rally","reached":false,"missing_level":0,"missing_uses":1}]}
+	var summary := page._overview
+	summary.present(view, {})
+	page.income.present(view, false)
+	if (summary._series.text != "За серию · №1 · Прикрытие без зачёта · опыт +45"
+			or not page.income._totals.text.begins_with(view.stop_reason)
+			or not page.income._goal.text.contains("Сейчас осталось · зачётов «Прикрытие» 1")
+			or not page.income.remaining.visible):
+		_fail("Личный итог должен разделять зачёты серии, причину остановки и остаток сейчас")
+		return false
+	owner.mastery.cover = "1"
+	owner.xp = "60"
+	summary.present(view, {})
+	if summary._series.text != "За серию · №1 · Прикрытие +1 · опыт +60":
+		_fail("Одна победа должна показать фактический зачёт участника")
+		return false
+	view.income.merge({"wins":"4","cycles":"4","gold":"40","loot":"4","kept":"4"}, true)
+	owner.xp = "240"
+	owner.mastery.cover = "2"
+	view.members[1].path.milestones[0].merge({"reached":true,"missing_uses":0}, true)
+	page.income.present(view, false)
+	summary.present(view, {})
+	if (summary._series.text != "За серию · №1 · Прикрытие +2 · опыт +240"
+			or not summary._reward.text.begins_with("Последний поход")
+			or not page.income._goal.text.begins_with("Сейчас · личный рубеж достигнут")):
+		_fail("Несколько побед должны показать уже суммированный прогресс один раз")
+		return false
+	for old in [null, {}, {"cover":null}, {"cover":0}]:
+		owner.mastery = old
+		page.income.present(view, false)
+		summary.present(view, {})
+		if summary._series.visible or page.income._people.text.contains("без изменений"):
+			_fail("Неизвестный счётчик нельзя выдавать за отсутствие зачёта")
+			return false
+	owner.mastery = {"cover":"2"}
+	view.income.members.append(owner.duplicate(true))
+	summary.present(view, {})
+	if summary._series.visible:
+		_fail("Две строки одного героя не должны давать личный итог")
+		return false
+	return true
 
 
 # Условный удар на шаге 173, независимо от общей длины похода.
