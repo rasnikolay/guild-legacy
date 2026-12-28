@@ -85,6 +85,28 @@ pub struct Exchange {
     pub blocked: u32,
 }
 
+impl ComparisonPreview {
+    /// Для выбранной попытки. Сравниваем только прогноз по тем же двум
+    /// целям без щита. Более поздний Размах не заменяет первый.
+    pub fn matches_sweep(&self, pair: &SweepPair) -> Option<bool> {
+        let expected = self.sweep?;
+        let [a, b] = pair.hits;
+        if pair.room != self.opening.room
+            || pair.hero_id != expected.hero_id
+            || a.action_id != b.action_id
+            || a.actor_id != b.actor_id
+            || pair.hits.map(|h| h.victim_id) != expected.hits.map(|h| h.victim_id)
+            || pair
+                .hits
+                .iter()
+                .any(|h| h.tick != expected.tick || h.shield_loss != 0 || h.shield != 0)
+        {
+            return None;
+        }
+        Some(pair.hits.map(|h| (h.damage, h.hp)) == expected.hits.map(|h| (h.damage, h.hp)))
+    }
+}
+
 impl Plan {
     /// Сравниваются два готовых плана с одинаковым залом. Заказ с отдельной
     /// встречей не подменяем обычным третьим залом.
