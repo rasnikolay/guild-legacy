@@ -196,6 +196,7 @@ pub(crate) fn set_row(s: &State, sets: &loadouts::Loadouts, preset: Preset) -> V
     })
 }
 
+#[cfg(test)]
 pub fn view(
     s: &State,
     offer: &Offer,

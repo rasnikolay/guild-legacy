@@ -777,6 +777,7 @@ impl Session {
                     slots.clone(),
                     &hero_id,
                     room,
+                    watch_preset.is_none().then_some(&self.live.memory),
                 )?;
                 if let Some(preset) = watch_preset {
                     self.live.memory.watch = None;

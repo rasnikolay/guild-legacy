@@ -1342,8 +1342,8 @@ fn сравнение_должно_сохранить_ключ_и_профиль
     let id = FOUNDER.get().to_string();
     let mut slots: [String; 5] = Default::default();
     slots[0] = id.clone();
-    assert!(compare(&s, "q", key, slots.clone(), &id, 1).is_err());
-    let row = compare(&s, "p", key, slots.clone(), &id, 1).unwrap();
+    assert!(compare(&s, "q", key, slots.clone(), &id, 1, None).is_err());
+    let row = compare(&s, "p", key, slots.clone(), &id, 1, None).unwrap();
     assert_eq!(row["sets"].as_array().unwrap().len(), 2);
     assert_eq!(before, encode(&s).unwrap());
     assert!(depart(&s, "p", key, Some(slots)).is_ok());

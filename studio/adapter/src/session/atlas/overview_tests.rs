@@ -236,7 +236,7 @@ fn смена_пути_должна_сверить_те_же_места_для_�
             [1, 2, 3]
         );
         let alerts = &exact["personal_warnings"];
-        let compared = compare(&s, "map", &path.key, slots.clone(), "1", 1).unwrap();
+        let compared = compare(&s, "map", &path.key, slots.clone(), "1", 1, None).unwrap();
         assert_eq!(compared["personal_warnings"], *alerts);
         if id == 7 {
             assert!(rooms.iter().all(|r| r["targets"] == 1));

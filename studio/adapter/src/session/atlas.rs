@@ -87,9 +87,19 @@ pub(super) fn compare(
     slots: [String; 5],
     hero: &str,
     room: u8,
+    memory: Option<&super::runs::observation::Memory>,
 ) -> Result<Value, String> {
     let (offer, formation, id) = comparison_input(s, prefix, key, slots, hero)?;
-    crate::company::comparison::view(s, &offer, formation.slots(), id, room)
+    let slots = formation.slots();
+    let confirmed = memory
+        .filter(|_| {
+            key == offer.key
+                && offer.variant.difficulty == 0
+                && offer.variant.condition == "normal"
+                && !offer.loot.iter().any(|row| row.goal_key == key)
+        })
+        .and_then(|m| m.confirmed_plan(s, offer.grant, slots, room));
+    crate::company::comparison::compared(s, &offer, slots, id, room, confirmed)
 }
 
 pub(super) fn comparison_input(
