@@ -380,6 +380,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	%Emblem.texture = VICTORY if won else DEFEAT
 	%Outcome.text = "Победа" if won else "Поражение"
 	%Outcome.modulate = Color("#ffdd9d") if won else Color("#ffad94")
+	%Stats.accessibility_description = ""
 	var hall := "Зал %d из 3" % view.room if int(view.room) in [1, 2, 3] else "Зал %d" % view.room
 	if active:
 		%Outcome.text = "Поход на паузе" if view.paused else "Поход продолжается"
@@ -387,8 +388,12 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		%Stats.text = "%s   ·   %s   ·   ×%d" % [view.title, hall, int(view.speed)]
 		%Stats.tooltip_text = %Stats.text
 	else:
-		%Stats.text = "%s     ·     %s" % [hall, view.seconds]
-		%Stats.tooltip_text = "%s\nШагов %s" % [%Stats.text, view.steps]
+		var duration := Income.combat_time(view)
+		%Stats.text = hall if duration.is_empty() else hall + " · " + duration
+		%Stats.tooltip_text = %Stats.text
+		if view.get("steps") is String and view.steps.is_valid_int() and int(view.steps) > 0:
+			%Stats.accessibility_description = "Последний поход · шагов " + view.steps
+			%Stats.tooltip_text += "\n" + %Stats.accessibility_description
 	var message: String = view.get("message", "")
 	if view.has("difficulty"):
 		%Stats.text += "    ·    " + ("Повышенная сложность" if int(view.difficulty) > 0 else "Базовая сложность")

@@ -68,14 +68,61 @@ static func _counter(value: Variant) -> bool:
 	return value is String and value.is_valid_int() and int(value) >= 0 and str(int(value)) == value
 
 
+static func _same_assignment(view: Dictionary) -> bool:
+	var run: Variant = view.get("run_id")
+	return (run is String and not run.is_empty() and view.get("assignment_id") == run
+			and view.get("id") == run and view.get("attempt_id") is String and not view.attempt_id.is_empty())
+
+
+# В секунде 240 единиц. Округляем общую сумму один раз, до десятых.
+static func _clock(units: int) -> String:
+	var tenths := units / 24 + int(units % 24 >= 12)
+	if tenths == 0:
+		return "менее 0,1 с"
+	if tenths < 600:
+		return "%d,%d с" % [tenths / 10, tenths % 10]
+	var minutes := tenths / 600
+	var prefix := "%d ч %02d мин" % [minutes / 60, minutes % 60] if minutes >= 60 else "%d мин" % minutes
+	return "%s %02d,%d с" % [prefix, (tenths / 10) % 60, tenths % 10]
+
+
+# Сеанс сверяет попытку с наблюдением. Время общего окна может расти
+# после завершения этого отряда, поэтому читаем только его active_units.
+static func combat_time(view: Dictionary) -> String:
+	var timing: Variant = view.get("timing")
+	if (not timing is Dictionary or not _same_assignment(view) or not view.get("won") is bool
+			or not _counter(view.get("steps")) or view.steps == "0"):
+		return ""
+	for field in ["steps", "cycles", "active_units"]:
+		if not _counter(timing.get(field)) or timing[field] == "0":
+			return ""
+	var steps := int(timing.steps)
+	var units := int(timing.active_units)
+	var cycles := int(timing.cycles)
+	# Каждый шаг на доступных скоростях занимает от 1 до 4 единиц.
+	if units < steps or (units - 1) / 4 >= steps or steps - int(view.steps) < cycles - 1:
+		return ""
+	if cycles == 1 and timing.steps != view.steps:
+		return ""
+	var activity: Variant = timing.get("activity")
+	if activity != null and (not activity is Dictionary or activity.get("active_units") != timing.active_units):
+		return ""
+	var report: Variant = view.get("income")
+	if report == null:
+		return "В бою " + _clock(units) if cycles == 1 else ""
+	if (not report is Dictionary or report.get("cycles") != timing.cycles
+			or not _counter(report.get("wins")) or not _counter(report.get("losses"))
+			or cycles - int(report.wins) != int(report.losses)
+			or int(report.losses) != int(not view.won)):
+		return ""
+	return "Серия · в бою " + _clock(units)
+
+
 # Доход одной группы по завершённому назначению. Вклад в цель гильдии
 # может включать другие группы и не участвует в этом расчёте.
 static func credited(view: Dictionary) -> String:
 	var report: Variant = view.get("income")
-	var run: Variant = view.get("run_id")
-	if (not report is Dictionary or not run is String or run.is_empty()
-			or view.get("assignment_id") != run or view.get("id") != run
-			or not view.get("attempt_id") is String or view.attempt_id.is_empty()
+	if (not report is Dictionary or not _same_assignment(view)
 			or not _counter(report.get("cycles")) or report.cycles == "0"
 			or not _counter(report.get("gold")) or not _counter(report.get("metal"))):
 		return ""
