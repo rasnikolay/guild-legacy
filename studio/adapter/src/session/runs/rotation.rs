@@ -279,6 +279,7 @@ impl Live {
         {
             return Ok(());
         }
+        crate::book::stage_cycle(draft, n);
         let mut d = draft.trails.last_selection.ok_or(STALE)?;
         d.completed = draft
             .trails

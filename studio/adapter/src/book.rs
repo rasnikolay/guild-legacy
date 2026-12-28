@@ -179,8 +179,28 @@ pub fn restore(s: &State, saved: Option<Snapshot>) -> Bestiary {
     Bestiary::restore(s.campaign, saved, &CATALOG)
 }
 
+/// Следующий цикл может заменить last до общей записи. Берём только факт
+/// завершённой попытки, архив соседей обработает обычная запись порции.
+pub(crate) fn stage_cycle(draft: &mut State, attempt: u64) {
+    if !draft
+        .last
+        .is_some_and(|end| end.attempt == attempt && end.reward.is_some())
+    {
+        return;
+    }
+    let saved = draft.journal.take();
+    let mut book = restore(draft, saved);
+    observe_rows(draft, &mut book, false);
+    let snapshot = book.snapshot();
+    draft.journal = (!snapshot.rows.is_empty()).then_some(snapshot);
+}
+
 /// Вызывать после подтверждения результата. Возвращает признак изменения журнала.
 pub fn observe(s: &State, book: &mut Bestiary) -> bool {
+    observe_rows(s, book, true)
+}
+
+fn observe_rows(s: &State, book: &mut Bestiary, include_archive: bool) -> bool {
     if s.inventory.equipped(FOUNDER).is_none() {
         return false;
     }
@@ -256,7 +276,7 @@ pub fn observe(s: &State, book: &mut Bestiary) -> bool {
     });
     let observations = last_supply(s)
         .into_iter()
-        .chain(previous)
+        .chain(include_archive.then_some(previous).into_iter().flatten())
         .collect::<std::collections::BTreeSet<_>>();
     if !observations.is_empty() {
         changed |= book.observe(

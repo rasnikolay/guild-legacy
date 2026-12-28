@@ -524,6 +524,7 @@ mod groups {
         s
     }
     mod contracts;
+    mod journal;
     mod observation;
     mod research;
     mod samples;
