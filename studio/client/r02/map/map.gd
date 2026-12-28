@@ -73,6 +73,7 @@ var _can_measure := false
 var _can_compare := false
 var _opening_enabled := false
 var _teams_enabled := false
+var _teams_routes_enabled := false
 var _blade_enabled := false
 var _watch_enabled := false
 var _blade := {}
@@ -434,6 +435,7 @@ func present(view: Dictionary) -> void:
 	_can_compare = view.get("compare_enabled", false)
 	_opening_enabled = view.get("opening_enabled", false)
 	_teams_enabled = view.get("teams_enabled", false)
+	_teams_routes_enabled = _teams_enabled and view.get("teams_routes_enabled", false) == true
 	_party.teams.focus = view.focus if view.get("focus") is Dictionary else {}
 	_party.teams.personal = view.get("personal_choice", {})
 	_blade_enabled = view.get("sharpen_return_enabled", false)
@@ -763,7 +765,15 @@ func _trial_route() -> void:
 	elif not _party.teams.personal.is_empty() or _retrying:
 		_party.teams.preview_only = true
 		reason = "Для общей отправки откройте обычную карту из двора."
-	_party.allow_trial(route, reason)
+	var alternatives := []
+	if _teams_routes_enabled and not route.is_empty() and reason.is_empty() and _ordinary_draft and not _stale and _active < 0:
+		for candidate: Dictionary in _routes:
+			if not candidate.has_all(["id", "difficulty", "title", "key"]) or not candidate.get("cleared", false) or not candidate.get("unlocked", false):
+				continue
+			if not candidate.key is String or candidate.key.is_empty() or _goal_index(candidate) >= 0:
+				continue
+			alternatives.append(candidate)
+	_party.allow_trial(route, reason, alternatives)
 
 
 func confirming_teams() -> bool:
