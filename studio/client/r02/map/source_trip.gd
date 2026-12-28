@@ -152,7 +152,7 @@ static func pair_offer(view: Dictionary) -> Dictionary:
 			return {}
 	var ids := []
 	for part in plan.parts:
-		if (not part is Dictionary or not part.get("item_id") is String or part.item_id.is_empty()
+		if (not part is Dictionary or not part.get("item_id") is String or part.item_id.is_empty() or part.item_id == plan.item_id
 				or part.item_id in ids or part.get("level") != 0 or not part.has_all(["gold","metal","alloy"])):
 			return {}
 		ids.append(part.item_id)
@@ -162,7 +162,9 @@ static func pair_offer(view: Dictionary) -> Dictionary:
 	for route in plan.routes:
 		if not route is Dictionary or not route.has_all(["route_id","difficulty","grant_version","gold","xp"]):
 			return {}
-	if plan.routes[0].route_id == plan.routes[1].route_id:
+	if plan.focus != null and (not plan.focus is Dictionary or not plan.focus.has_all(["id","missing_gold","missing_metal"])):
+		return {}
+	if plan.routes[0].route_id == plan.routes[1].route_id or plan.routes[0].gold != plan.routes[1].gold:
 		return {}
 	return plan
 
@@ -185,7 +187,7 @@ static func pair_routes(plan: Dictionary, home: Dictionary, view: Dictionary) ->
 
 
 static func pair_result(trip: Dictionary, home: Dictionary, result: Dictionary) -> bool:
-	if not trip.has("pair_plan") or not trip.has("started"):
+	if not trip.has("pair_plan") or not trip.has("started") or not home.get("revision") is String or home.revision.is_empty():
 		return false
 	var plan: Dictionary = trip.pair_plan
 	var run: Dictionary = trip.started

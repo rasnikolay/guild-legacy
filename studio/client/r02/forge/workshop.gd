@@ -312,7 +312,7 @@ func _render(message := "") -> void:
 		lines.append("После всех трат · золото %s, металл %s, сплав %s. Выбор связки и применение набора отдельно." % [
 			plan.remaining.gold,plan.remaining.metal,plan.remaining.alloy])
 		if plan.focus is Dictionary:
-			lines.append("До закреплённой цели после трат не хватит %d золота и %d металла." % [
+			lines.append("До закреплённой цели после трат останется добыть %d золота и %d металла." % [
 				plan.focus.missing_gold,plan.focus.missing_metal])
 	elif not trip.is_empty():
 		_compare.text = "Сравнить пути для №" + _view.item_id

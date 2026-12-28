@@ -58,6 +58,7 @@ const SourceTrip := preload("res://r02/map/source_trip.gd")
 var _source_trip := {}
 var _workshop_trips := {}
 var _workshop_report := {}
+var _pair_study := {}
 var _returning := {}
 var _forge_from_bag := false
 var _bag_from_gear := false
@@ -481,6 +482,7 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		_pair_study = {}
 		_practice_origin = {}
 		_guild_origin = {}
 		_lesson_id = ""
@@ -704,7 +706,11 @@ func _process(delta: float) -> void:
 			_leaving = "return_report"
 			_send({"op":"home"})
 			return
-		if answer.home.get("hero_id") != _returning.hero_id and op != "select_hero" and not _returning.has("workshop") and not _returning.has("reforge_search"):
+		if _returning.has("campaign") and answer.home.get("campaign_id") != _returning.campaign:
+			_returning = {}
+			_send({"op":"home"})
+			return
+		if answer.home.get("hero_id") != _returning.hero_id and not _returning.has("pair_plan") and not _returning.get("mining",false) and op != "select_hero" and not _returning.has("workshop") and not _returning.has("reforge_search"):
 			_send({"op":"select_hero", "id":_returning.hero_id, "page":"bag"})
 			return
 		$Bag.restore_context(_returning.bag)
@@ -750,6 +756,11 @@ func _process(delta: float) -> void:
 	if page == "map" and op in ["depart", "preset_depart"] and destination in ["home", "fight"] and not _source_trip.is_empty():
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
+				if _source_trip.has("pair_plan"):
+					var plan: Dictionary = _source_trip.pair_plan
+					if (op != "depart" or plan.revision != snapshot.get("revision") or plan.hero_id != snapshot.get("hero_id")
+							or plan.campaign_id != snapshot.get("campaign_id") or not _source_trip.get("checked",false)):
+						break
 				var trip := SourceTrip.after_departure(_source_trip,run)
 				if not trip.is_empty():
 					_workshop_trips[run.id] = trip
@@ -1206,6 +1217,16 @@ static func _study_origin(goal: Dictionary, home: Dictionary) -> Dictionary:
 
 
 func _research_from_report() -> void:
+	if $Receipt._study_origin.has("preparation"):
+		var trip: Dictionary = _workshop_trips.get(_report_id,{})
+		if (not SourceTrip.pair_result(trip,snapshot,$Receipt._attempt)
+				or $Receipt._study_origin.preparation != snapshot.get("revision")):
+			$Receipt.show_error("Откройте свежий итог и проверьте набор.")
+			return
+		_pair_study = trip.duplicate(true)
+		_pair_study.review_revision = snapshot.revision
+		_send({"op":"progress"})
+		return
 	var saved: Dictionary = _route_nodes.get(_report_id,{})
 	var origin := _study_origin(saved,snapshot)
 	_receipt_node = origin.get("id",$Receipt.research_id)
@@ -1276,7 +1297,13 @@ func _visit_source(source: Dictionary, item_id: String, mode: int) -> void:
 		"hero_id":snapshot.hero_id, "item_id":item_id, "mode":mode, "tab":$Forge.current_mode(),
 		"bag":$Bag.forge_context() if _forge_from_bag else {}, "from_bag":_forge_from_bag,
 		"from_gear":_bag_from_gear}
-	if source.get("reforge_search") is Dictionary:
+	if snapshot.get("campaign_id") is String:
+		_source_trip.campaign = snapshot.campaign_id
+	if source.get("pair_plan") is Dictionary:
+		_source_trip.pair_plan = source.pair_plan.duplicate(true)
+	elif mode == 1 and source.get("order") == "mining":
+		_source_trip.mining = source.get("can_order") == true
+	elif source.get("reforge_search") is Dictionary:
 		_source_trip.reforge_search = source.reforge_search.duplicate(true)
 	elif source.get("workshop") is Dictionary:
 		_source_trip.workshop = source.workshop.duplicate(true)
@@ -1501,6 +1528,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
 	var returning_report := _journal_report
+	var preparation := _pair_study if former == "receipt" and next == "progress" and not reset else {}
+	_pair_study = {}
 	if reset or next not in ["map","forge","receipt"] or (not _workshop_report.is_empty()
 			and answer.home.get("campaign_id") != _workshop_report.campaign_id):
 		_workshop_report = {}
@@ -1676,7 +1705,14 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				study_context.pair_origin.issued = answer.pair_link
 			if study_context.has("guild_hero") and former != _skill_return and not (former == "receipt" and _receipt_node == _skill_goal.get("id")):
 				study_context = {}
-			if not guild.is_empty():
+			if not preparation.is_empty():
+				study_context = {}
+				if SourceTrip.pair_action(preparation,snapshot,answer.view):
+					target = preparation.pair_plan.study.id
+					study_context = {"guild_hero":snapshot.hero_id,"direct_entry":true}
+				else:
+					_delayed_error = "Набор, герой или цена изменились. Проверьте условия заново."
+			elif not guild.is_empty():
 				if (preload("res://studio/guild_goal.gd").fresh(guild,snapshot,answer.view)
 						and (former != "map" or answer.view.focus.get("source") == guild.salvage)):
 					target = guild.id
@@ -1773,9 +1809,14 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			$Receipt.path_choices = paths
 			answer.view.receipt_home = snapshot
 			var origin := _study_origin(_skill_goal,snapshot)
-			if not origin.is_empty() and answer.view.get("run_id") == _report_id and not answer.get("running",false):
+			var trip: Dictionary = _workshop_trips.get(_report_id,{})
+			if not answer.get("running",false) and SourceTrip.pair_result(trip,snapshot,answer.view):
+				answer.view.study_origin = {"id":trip.pair_plan.study.id,"title":"Связки · набор №%d" % (int(trip.pair_plan.preset)+1),
+					"preparation":snapshot.revision}
+			elif not origin.is_empty() and answer.view.get("run_id") == _report_id and not answer.get("running",false):
 				answer.view.study_origin = origin
-			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
+			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false),
+				not trip.is_empty() and not trip.has("pair_plan"))
 			if not _workshop_report.is_empty():
 				if (_workshop_origin_available(snapshot) and answer.view.get("attempt_id") == _workshop_report.attempt_id
 						and answer.view.get("find_id") == _workshop_report.item_id):
@@ -1849,7 +1890,17 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if not comparing:
 				answer.view.erase("workshop")
 			var searching := former == "forge" and _source_trip.has("reforge_search")
-			if searching:
+			var preparing := former == "forge" and _source_trip.has("pair_plan")
+			if preparing:
+				var plan: Dictionary = _source_trip.pair_plan
+				_source_trip.checked = SourceTrip.pair_routes(plan,snapshot,answer.view)
+				if _source_trip.checked:
+					answer.view.selected = plan.routes[0].route_id
+					answer.view.selected_difficulty = plan.routes[0].difficulty
+					answer.view.message = "Сравните работы для связки. Цель и отправка выбираются отдельно."
+				else:
+					answer.view.message = "Условия изменились. Сверьте набор и цены в мастерской."
+			elif searching:
 				for route in answer.view.routes:
 					if SourceTrip.search_index(_source_trip,answer.view.get("reforge_search"),snapshot,route) >= 0:
 						answer.view.selected = _source_trip.route
@@ -1860,7 +1911,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			elif former == "forge" and not _source_trip.is_empty() and _blade_trip.is_empty():
 				answer.view.selected = _source_trip.route
 				answer.view.selected_difficulty = _source_trip.difficulty
-				if answer.view.get("orders_enabled", false):
+				if answer.view.get("orders_enabled", false) and _source_trip.get("mining",true):
 					answer.view.message = "Выберите заказ гильдии для сплава. Без заказа — обычная вылазка."
 			if former == "home" and _map_pair.x >= 0:
 				answer.view.selected = _map_pair.x
@@ -1919,6 +1970,11 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_leave()
 					return
 			$Map.present(answer.view)
+			if preparing and _source_trip.checked:
+				$Map._expand_paths()
+				if $Map._places.visible:
+					$Map._places.toggle_tasks()
+				return
 			if searching:
 				if not $Map.inspect_search(_source_trip,answer.view.get("reforge_search"),snapshot):
 					$Map.show_error("Поиск изменился. Вернитесь в кузницу и проверьте вещь заново.")
