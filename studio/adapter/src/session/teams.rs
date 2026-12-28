@@ -186,4 +186,105 @@ mod tests {
         assert_eq!(r.view()["allowed"], false);
         assert!(confirm(&s, Some(("a".into(), r)), "a").is_err());
     }
+
+    fn two_roads(s: &State) -> Review {
+        let [a, b] = [0, 3].map(|id| {
+            atlas::offer(s, "map", atlas_data::get(id, 0).unwrap())
+                .unwrap()
+                .key
+        });
+        preview(
+            s,
+            "map",
+            &a,
+            [["", "1", "", "", ""], ["", "", "", "", "2"]].map(|r| r.map(String::from)),
+            Some(&b),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn две_дороги_должны_сохранить_свои_места_и_общее_начало() {
+        use guild_systems::{
+            campaign::FOUNDER,
+            room::{Impact, Summary, ThreatReport},
+        };
+        let (mut s, _) = setup(1);
+        let key = atlas::offer(&s, "map", atlas_data::get(3, 0).unwrap())
+            .unwrap()
+            .key;
+        let cmd = atlas::depart(&s, "map", &key, None).unwrap();
+        s = s.apply(s.revision, cmd).unwrap().unwrap();
+        for _ in 0..3 {
+            s = s
+                .apply(
+                    s.revision,
+                    Command::TeamReport {
+                        point: s.active.unwrap(),
+                        won: true,
+                        steps: 100,
+                        healing: vec![[0; 4]],
+                        school_uses: vec![[0; 2]],
+                        threats: vec![ThreatReport {
+                            pressure: Impact {
+                                contacts: 5,
+                                hp_loss: 20,
+                                ..Default::default()
+                            },
+                            flank: Impact::default(),
+                            heavy: Impact::default(),
+                            fatal: None,
+                        }],
+                        reports: vec![(
+                            FOUNDER,
+                            Summary {
+                                hero_hp: 10,
+                                damage_taken: 20,
+                                blocked: 0,
+                                brace_blocked: 0,
+                                interrupted: 0,
+                                useful: [1, 0, 0, 0],
+                            },
+                        )],
+                    },
+                )
+                .unwrap()
+                .unwrap();
+        }
+        let review = two_roads(&s);
+        let view = review.view();
+        assert_eq!(view["allowed"], true, "{view}");
+        let mut next = confirm(&s, Some(("two".into(), review)), "two").unwrap();
+        runs::cycles::start(&s, &mut next).unwrap();
+        let next = decode(&encode(&next).unwrap()).unwrap();
+        assert_eq!(next.revision, s.revision + 1);
+        assert_eq!(next.treasury, s.treasury);
+        assert_eq!(next.inventory, s.inventory);
+        assert_eq!(next.trails.history.wins, s.trails.history.wins);
+        assert_eq!(next.trails.history.last_grant, s.trails.history.last_grant);
+        assert_eq!(next.trails.history.started.unwrap().route, 3);
+        for (i, (road, slots)) in [(0, [0, 1, 0, 0, 0]), (3, [0, 0, 0, 0, 2])]
+            .into_iter()
+            .enumerate()
+        {
+            let id = s.sequence() + 1 + i as u64;
+            let ctx = next.context(id).unwrap();
+            assert_eq!(view["teams"][i]["route_id"], road);
+            assert_eq!(ctx.key.route, road);
+            assert_eq!(ctx.playback, Playback::BACKGROUND);
+            let sample = &next.trails.company.samples[&id];
+            assert_eq!(sample.slots, slots);
+            assert_eq!(sample.window, s.sequence() + 1);
+        }
+    }
+
+    #[test]
+    fn непройденная_дорога_б_должна_отменить_обе_отправки() {
+        let (s, _) = setup(1);
+        let before = encode(&s).unwrap();
+        let review = two_roads(&s);
+        assert_eq!(review.view()["allowed"], false);
+        assert!(confirm(&s, Some(("two".into(), review)), "two").is_err());
+        assert_eq!(encode(&s).unwrap(), before);
+    }
 }
