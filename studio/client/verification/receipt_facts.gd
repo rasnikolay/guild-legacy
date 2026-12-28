@@ -139,6 +139,8 @@ func _tempo(page: Receipt, view: Dictionary) -> bool:
 		"receipt_home":{"heroes":[{"id":"2","busy_reason":""},{"id":"3","busy_reason":""}]}})
 	view.battle.merge({"rules_version":1, "focused_power":true})
 	var hero: Dictionary = view.members[0]
+	view.battle.interrupted = 1
+	hero.interrupted = 1
 	hero.merge({"pair":"tempo","pair_spent":true,"pair_ticks":0,"pair_blocked":0})
 	var previous := view.duplicate(true)
 	previous.attempt_id = "80"
