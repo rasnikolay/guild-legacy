@@ -68,8 +68,10 @@ func _ready() -> void:
 		add_child(badge)
 		_badges.append(badge)
 		_titles.append(_label("",Rect2(x+80,211,254,58),"title"))
-		_effects.append(_label("",Rect2(x+18,278,306,128),"body"))
-		_states.append(_label("",Rect2(x+18,413,306,60),"note"))
+		_effects.append(_label("",Rect2(x+18,284,306,122),"body"))
+		_effects[i].vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		_states.append(_label("",Rect2(x+18,421,306,56),"note"))
+		_states[i].vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_cost = _label("",Rect2(536,494,704,56),"body")
 	_note = _label("",Rect2(40,553,1200,66),"body")
 	_other = _button("Гильдия и бонусы",Rect2(36,636,252,54),details.emit)
