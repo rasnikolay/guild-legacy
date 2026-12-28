@@ -17,13 +17,13 @@ func _init() -> void:
 
 # The host supplies the current fitting only while its pair button is hidden.
 # Identical equipment and skills can still change the effective pair.
-func present(offer: Dictionary) -> bool:
+func present(offer: Dictionary, exchange := false) -> bool:
 	hide()
 	_ids.clear()
 	_titles.clear()
 	accessibility_name = ""
 	accessibility_description = ""
-	if offer.get("save") != false or offer.get("replacement", false) != false:
+	if not exchange and (offer.get("save") != false or offer.get("replacement", false) != false):
 		return false
 	if size.x < 594 or size.y < 64:
 		return false
@@ -40,7 +40,10 @@ func present(offer: Dictionary) -> bool:
 			return false
 		if art.width(CAPTIONS[i], 17) > 208:
 			return false
-	if sides[0].id == sides[1].id:
+	# In an exchange the unchanged participant supplies the other half
+	# of the comparison. A standalone fitting still hides equal pairs.
+	var unchanged: bool = sides[0].id == sides[1].id
+	if unchanged and (not exchange or sides[0] != sides[1]):
 		return false
 	var lines := PackedStringArray()
 	for i in 2:
@@ -48,7 +51,7 @@ func present(offer: Dictionary) -> bool:
 		_ids.append(side.id)
 		_titles.append(side.title)
 		lines.append("%s · %s. %s" % [CAPTIONS[i], side.title, side.effect])
-	accessibility_name = "Смена связки"
+	accessibility_name = "Связка без изменений" if unchanged else "Смена связки"
 	accessibility_description = "\n".join(lines)
 	show()
 	queue_redraw()
@@ -77,6 +80,7 @@ func _draw() -> void:
 			draw_texture_rect(icon, seal.grow(-3), false)
 		else:
 			draw_line(seal.get_center() - Vector2(10, 0), seal.get_center() + Vector2(10, 0), Art.PAPER, 3)
-		art.caption(x + 60, 23, CAPTIONS[i], 17, Art.SOFT)
+		var caption: String = "Без изменений" if i == 1 and _ids[0] == _ids[1] else CAPTIONS[i]
+		art.caption(x + 60, 23, caption, 17, Art.SOFT)
 		art.caption(x + 60, 50, _titles[i], 22)
 	draw_polyline(PackedVector2Array([Vector2(285, 23), Vector2(294, 32), Vector2(285, 41)]), Art.GOLD, 3, true)
