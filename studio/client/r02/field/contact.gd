@@ -216,11 +216,7 @@ func paint_below(layer: Node2D) -> void:
 		var link := PackedVector2Array([guard_origin, via, position])
 		layer.draw_polyline(link, Color(ICE, 0.68 * alpha), 3.5, true)
 		if alpha >= 0.32:
-			layer.draw_rect(Rect2(via - Vector2(25, 10), Vector2(50, 20)), Company.INK)
-			Company.stamp(layer, via - Vector2(16, 0), guard_emblem, 9.0)
-			Company.stamp(layer, via + Vector2(16, 0), recipient_emblem, 9.0)
-			layer.draw_polyline(PackedVector2Array([via + Vector2(-3, -5),
-					via + Vector2(3, 0), via + Vector2(-3, 5)]), ICE, 2, true)
+			Company.transfer(layer, via, guard_emblem, recipient_emblem)
 	var tint := threat_color() if _move == "counter" else _pigment()
 	# After a four-step packet the next drawn sample can already be
 	# seven steps old. Let the tail recede first, keeping the cut legible.

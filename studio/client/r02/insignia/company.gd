@@ -59,6 +59,14 @@ static func stamp(canvas: CanvasItem, at: Vector2, style: int, radius: float) ->
 					tone, pen, true)
 
 
+static func transfer(canvas: CanvasItem, at: Vector2, donor: int, recipient: int) -> void:
+	canvas.draw_rect(Rect2(at - Vector2(25, 10), Vector2(50, 20)), INK)
+	stamp(canvas, at - Vector2(16, 0), donor, 9.0)
+	stamp(canvas, at + Vector2(16, 0), recipient, 9.0)
+	canvas.draw_polyline(PackedVector2Array([at + Vector2(-3, -5),
+			at + Vector2(3, 0), at + Vector2(-3, 5)]), Color("#97e2f2"), 2, true)
+
+
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
