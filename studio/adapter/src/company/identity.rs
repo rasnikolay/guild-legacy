@@ -3,6 +3,7 @@
 use guild_systems::{
     campaign::{FOUNDER, State},
     ids::HeroId,
+    inventory::Slot,
     skills::Secondary,
 };
 use serde_json::{Value, json};
@@ -11,36 +12,43 @@ pub fn role(s: &State, hero: HeroId) -> Value {
     let Some(sets) = s.loadouts.iter().find(|sets| sets.owner() == hero) else {
         return Value::Null;
     };
+    if s.inventory
+        .equipped(hero)
+        .and_then(|gear| gear.get(Slot::Blade))
+        .is_none()
+    {
+        return Value::Null;
+    }
     let (id, title, effect) = match sets.selection().secondary {
         None => (
             "swordsman",
             "Мечник",
-            "Бьёт клинком и наносит мощный удар по одной цели.",
+            "Обычным ударом бьёт одну цель. Готовый мощный удар задевает всех живых врагов.",
         ),
         Some(Secondary::Sweep) => (
             "sweeper",
             "Рубака",
-            "Размах задевает второго противника, пока в строю врага есть двое.",
+            "Размах бьёт двоих, когда есть вторая цель.",
         ),
         Some(Secondary::BraceHit) => (
             "defender",
             "Защитник",
-            "Защитный удар ослабляет ответный удар врага.",
+            "После защитного удара получает меньше урона от следующего попадания.",
         ),
         Some(Secondary::Cover) => (
             "guard",
             "Страж",
-            "Прикрывает союзника или себя от следующих попаданий.",
+            "Против нескольких врагов прикрывает союзника или себя.",
         ),
         Some(Secondary::Sunder) => (
             "breaker",
             "Пробойник",
-            "Пробой снимает дополнительную прочность щита.",
+            "Против одного врага пробой сильнее повреждает щит.",
         ),
         Some(Secondary::Mend) => (
             "healer",
             "Лекарь",
-            "Вместо удара лечит раненого союзника или себя.",
+            "Может вылечить себя или союзника, если недостаёт хотя бы 3 здоровья.",
         ),
     };
     let active = sets
