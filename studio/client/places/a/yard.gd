@@ -23,6 +23,7 @@ const HEARTH := ORIGIN + Vector2(149, 129)
 const IRON := Color("#20242b")
 const EMBER := Color("#ff9a42")
 const ANVIL := Vector2(88, 136)
+const RAYS := preload("res://places/a/particles/effect_2.png")
 const STATION := preload("res://places/a/bench.svg")
 const DRAWINGS := [preload("res://r02/insignia/plan_escort.svg"),
 		preload("res://r02/insignia/plan_mining.svg")]
@@ -434,6 +435,16 @@ func _smith(shade: Color) -> void:
 	draw_line(hammer - side, hammer, Color("#a3b6b9") * shade, 1.5, true)
 	if t >= 1.08 and t < 1.52:
 		var age := (t - 1.08) / 0.44
+		# A brief fan above the workpiece, followed by the existing falling sparks.
+		# The lower half is occluded by the anvil. No independent animation clock.
+		if age < 0.5:
+			var flash := 1.0 - smoothstep(0.06, 0.5, age)
+			var reach := lerpf(19, 39, smoothstep(0.0, 0.48, age))
+			var extent := Vector2(reach, reach * 0.78)
+			var heat := Color("ff9c45").lerp(Color("fff7bc"), flash)
+			draw_texture_rect_region(RAYS, Rect2(ANVIL - extent, Vector2(2 * reach, extent.y)),
+					Rect2(0,0,256,128), Color(heat, flash))
+			draw_line(ANVIL - Vector2(7,0), ANVIL + Vector2(5,-1), Color("fff3af", flash), 2.4, true)
 		for i in 7:
 			var speed := Vector2(16 + 4 * i, -28 - (i * 13) % 31)
 			var point := ANVIL + speed * age + Vector2.DOWN * 53.0 * age * age
