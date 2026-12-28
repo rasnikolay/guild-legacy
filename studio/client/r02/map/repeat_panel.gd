@@ -22,6 +22,10 @@ var _sent := false
 var _warnings := {}
 var _description := ""
 var _terms := ""
+var _title := Label.new()
+var _lights: Array[Label] = []
+var _badges := {}
+var _route_name := ""
 var _remaining := false
 
 
@@ -39,11 +43,16 @@ func _ready() -> void:
 	box.border_color = Color("#c59f67")
 	box.set_border_width_all(2)
 	_panel.add_theme_stylebox_override("panel", box)
-	var title := Label.new()
-	title.text = "Повтор похода"
-	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", Color("#f6d69d"))
-	_place(title, Rect2(36, 20, 748, 48))
+	_title.clip_text = true
+	_title.add_theme_color_override("font_color", Color("#f6d69d"))
+	_place(_title, Rect2(36, 20, 510, 48))
+	for i in 3:
+		var light := Label.new()
+		light.add_theme_font_size_override("font_size", 22)
+		light.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		light.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_place(light, Rect2(552 + i * 78, 20, 76, 48))
+		_lights.append(light)
 	_place(_details, Rect2(36, 82, 748, 242))
 	_details.add_theme_font_size_override("normal_font_size", 19)
 	_details.focus_mode = FOCUS_ALL
@@ -69,6 +78,7 @@ func _ready() -> void:
 	_back.text = "К карте   Esc"
 	_back.pressed.connect(cancel)
 	_place(_start, Rect2(298, 600, 486, 56))
+	_start.clip_text = true
 	_start.pressed.connect(_submit)
 	_away.toggled.connect(_caption)
 	hide()
@@ -88,8 +98,8 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 	_until.visible = not _node_id.is_empty()
 	_until.set_pressed_no_signal(false)
 	_details.size.y = 188 if _until.visible else 242
+	_route_name = route.title
 	_away.set_pressed_no_signal(false)
-	_caption(false)
 	var reason: String = route.repeat_reason
 	if order.get("id") == "blueprint":
 		reason = "За чертежом можно идти только один раз. Снимите заказ для повтора."
@@ -97,17 +107,17 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 		reason = route.get("locked_reason", "")
 		if reason.is_empty():
 			reason = "Выберите свободных героев в разделе «Отряд»." if team.is_empty() else "Отправка недоступна."
-	var target := "Без выбранной цели. Защитить вещь можно в разделе «Добыча и шансы»."
+	var target := ""
 	if goal >= 0:
 		var item: Dictionary = route.loot[goal]
 		target = "%s · %s · защищена от авторазбора" % [item.name, item.chance]
 	var lines := PackedStringArray([
-		"%s · %s · фон ×2" % [route.title, Navigator.condition(route)],
 		"Отряд   " + (", ".join(team) if not team.is_empty() else "не выбран"),
-		"Условие   " + route.repeat_condition,
-		"Цель   " + target,
 		"Поражение завершает серию. Повтор можно отключить во дворе.",
 	])
+	if not target.is_empty():
+		lines.insert(1, "Цель   " + target)
+	_badges.clear()
 	_warnings.clear()
 	personal.clear()
 	personal.visible = not goals.is_empty()
@@ -118,6 +128,7 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 			personal.add_item(row.caption)
 			var i := personal.item_count - 1
 			personal.set_item_metadata(i, row.goal)
+			_badges[i] = row.get("badge", {})
 			_warnings[i] = row.get("warning", "")
 			personal.get_popup().set_item_tooltip(i, row.caption)
 			personal.set_item_disabled(i, not row.reason.is_empty())
@@ -142,8 +153,8 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 		lines.insert(1, "Находка завершит повтор." if stop_on_goal else "Находка не завершает повтор.")
 	if not reason.is_empty():
 		lines.insert(1, "Недоступно · " + reason)
-	_terms = "\n\n".join(lines.slice(1))
-	_description = "\n\n".join(lines)
+	_terms = "\n\n".join(lines)
+	_description = "%s · %s · фон ×2\n%s\n%s" % [route.title, Navigator.condition(route), _condition(route.repeat_condition, route.get("best","")), _terms]
 	_warn(0)
 	_start.disabled = not reason.is_empty()
 	_away.disabled = _start.disabled
@@ -168,8 +179,30 @@ func open_remaining(route: Dictionary, team: Array, source: Dictionary, choices:
 	_warn(0)
 
 
+static func _condition(condition: String, best: String) -> String:
+	return condition + (" · рекорд " + best if not best.is_empty() else "")
+
+
+func _heading(index: int, rooms := []) -> void:
+	var badge: Dictionary = _badges.get(index,{})
+	var counts: Array = rooms if not rooms.is_empty() else badge.get("rooms",[])
+	var active := counts.size() == 3 and not badge.is_empty()
+	_title.text = badge.title if active else "Повтор похода"
+	_title.tooltip_text = _title.text
+	_title.add_theme_font_size_override("font_size", 24 if active else 32)
+	for i in 3:
+		var light := _lights[i]
+		light.visible = active
+		if active:
+			light.text = "● %d" % counts[i]
+			light.accessibility_name = "Зал %d · целей после залпа %d" % [i+1,counts[i]]
+			light.add_theme_color_override("font_color", Color("8eedbe") if counts[i] >= 2 else Color("efbc8a"))
+
+
 func _warn(index: int) -> void:
 	preview = {}
+	_heading(index)
+	_caption(_away.button_pressed)
 	_back.text = "К карте   Esc"
 	show_paths([])
 	if _remaining:
@@ -187,7 +220,8 @@ func show_paths(options: Array) -> void:
 	_away.size.x = 316 if paths.visible else 748
 	if not paths.visible:
 		return
-	paths.add_item("Сменить путь · " + options[0].title if options.size() == 1 else "Сменить путь…")
+	var action := "Проверить путь" if options[0].rooms.is_empty() else "Сменить путь"
+	paths.add_item(action + " · " + options[0].title if options.size() == 1 else action + "…")
 	for option in options:
 		var caption: String = ("Проверить · " if option.rooms.is_empty() else "Осмотреть · ") + option.title
 		paths.add_item(caption)
@@ -223,10 +257,12 @@ func describe_path(option: Dictionary, problem := "") -> void:
 		(paths if paths.visible else personal).grab_focus()
 		return
 	var route: String = option.title + " · фон ×2"
+	_heading(personal.selected, option.rooms)
+	_caption(_away.button_pressed)
 	paths.set_item_text(0, "Вернуться к исходному пути")
 	paths.tooltip_text = route
 	_back.text = "К прежнему пути   Esc"
-	_details.text = route + "\nПосле залпа по залам · %d / %d / %d. Есть зал с двумя или более целями. Зачёт зависит от применения приёма.\n" % option.rooms + _terms
+	_details.text = route + "\nПосле залпа по залам · %d / %d / %d. Есть зал с двумя или более целями. Зачёт зависит от применения приёма.\n" % option.rooms + _condition(option.condition,option.best) + "\n" + _terms
 	_details.scroll_to_line(0)
 	_start.grab_focus()
 
@@ -238,7 +274,10 @@ func personal_goal() -> Dictionary:
 
 
 func _caption(away: bool) -> void:
-	_start.text = "Начать повтор и продолжать вне игры" if away else "Начать повтор в игре"
+	var destination: String = preview.get("title",_route_name)
+	_start.text = ("Начать и продолжать вне игры" if away else "Начать повтор в игре") + " · " + destination
+	_start.tooltip_text = _start.text
+	_start.accessibility_name = _start.text
 
 
 func _submit() -> void:

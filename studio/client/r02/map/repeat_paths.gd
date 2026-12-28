@@ -51,6 +51,7 @@ static func choices(routes: Array, selected: int, slots: Array, members: Array, 
 		var candidate := exact(route,slots,members)
 		var rooms := targets(candidate)
 		var option := {"index":i, "pair":Navigator.pair(route), "key":route.key, "origin":origin.key,
+			"condition":route.get("repeat_condition",""), "best":route.get("best",""),
 			"goal":goal.duplicate(), "warning":warning.duplicate(), "slots":slots.duplicate(), "rooms":rooms,
 			"title":route.title + " · " + Navigator.condition(route)}
 		if candidate.is_empty() and query:
