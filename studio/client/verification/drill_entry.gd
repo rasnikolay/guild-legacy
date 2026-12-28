@@ -172,10 +172,42 @@ func _list() -> void:
 	_expect(page._skills.visible and page.current_skill() == "assault" and sent.is_empty(),"Возврат на тот же пункт")
 
 
+func _fresh_list(changed: bool) -> void:
+	_start(_view(true),_home(true))
+	page._lesson._all.pressed.emit()
+	page.invalidate_path()
+	var skills = page._skills
+	skills._tabs[1].pressed.emit()
+	skills._choices[0].pressed.emit()
+	_expect(skills.selected == "sweep" and not skills._drill_link.disabled,"Повторный выбор после выплаты")
+	skills._drill_link.pressed.emit()
+	skills._drill_link.pressed.emit()
+	_expect(sent == [{"op":"progress"}],"Обновить условия один раз без примерки")
+	var view := _view(true)
+	view.skills.actions[-1].key = "after-income"
+	if changed:
+		view.hero_id = "5"
+	page.present(view,_home(true,view.hero_id),page.current_skill())
+	if changed:
+		_expect(not page._lesson._studying and sent.size() == 1,"Не продолжать за тёзку")
+	else:
+		_expect(page._lesson._drill.result.has_focus() and sent.size() == 1,"Вернуть того же героя без применения")
+		_key(KEY_ENTER)
+		_expect(sent.slice(1) == [{"op":"skill_preview","key":"after-income"}],"Только новый ключ")
+
+
 func _run() -> void:
 	root.add_child(page)
 	page.skill_requested.connect(func(request: Dictionary): sent.append(request))
 	await process_frame
+	if "refresh" in OS.get_cmdline_user_args():
+		_fresh_list(false)
+		_fresh_list(true)
+		page.free()
+		if not failed:
+			print("GL_DRILL_REFRESH_OK")
+		quit(1 if failed else 0)
+		return
 	await _payment()
 	_threshold()
 	_owner()

@@ -39,6 +39,7 @@ var _skills := Skills.new()
 var _lesson := preload("res://r02/progress/lesson.gd").new()
 var _from_lesson := false
 var _restore_drill := false
+var _refresh_drill := {}
 const Specialties := preload("res://r02/forge/specialties.gd")
 var _pairs := Specialties.new()
 var _from_sets := false
@@ -103,6 +104,14 @@ func _ready() -> void:
 func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
 	if not is_node_ready():
 		await ready
+	var refresh := _refresh_drill
+	_refresh_drill = {}
+	if not refresh.is_empty():
+		if refresh.hero == view.get("hero_id") and refresh.hero == account.get("hero_id"):
+			target = refresh.id
+		else:
+			target = ""
+			refresh = {}
 	var hall := _skills.visible and _skills._tree.visible
 	if hall and (_view.get("hero_id") != view.get("hero_id") or account.get("hero_id") != view.get("hero_id")):
 		hall = false
@@ -159,7 +168,9 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 					target = "sweep"
 		_skills.selected = target
 		_open_skills()
-		if hall and _skills.selected == target and _skills._actions.get(target,{}).get("category") == "guild":
+		if not refresh.is_empty() and _skills.selected == refresh.id and not view.get("skill_offer") is Dictionary:
+			_open_drill()
+		elif hall and _skills.selected == target and _skills._actions.get(target,{}).get("category") == "guild":
 			if not (view.get("follow_up") is Dictionary and view.follow_up.get("research_id") == target
 					and view.follow_up.get("hero_id") == view.hero_id and _skills._actions[target].selected):
 				_skills._open_tree(direct,view.get("message",""))
@@ -174,7 +185,11 @@ func _guild_entry() -> void:
 
 
 func _open_drill() -> void:
-	if not _skills._drill_link.is_visible_in_tree() or _skills._drill_link.disabled or _path_stale:
+	if not _skills._drill_link.is_visible_in_tree() or _skills._drill_link.disabled or _skills._pending:
+		return
+	if _path_stale:
+		_refresh_drill = {"hero":_view.hero_id,"id":_skills.selected}
+		_skills._send({"op":"progress"})
 		return
 	if _lesson.present(_view, _account):
 		_skills.hide()
@@ -291,7 +306,7 @@ func invalidate_path() -> bool:
 	_path_stale = true
 	_view.erase("follow_up")
 	_skills._anchor = ""
-	_skills._drill_link.disabled = true
+	_skills._drill_link.tooltip_text = "Сначала обновим условия для этого героя"
 	var hall := _skills.visible and _skills._tree.visible
 	if hall:
 		_view.erase("skill_offer")
@@ -415,6 +430,7 @@ func _set_view(view: Dictionary) -> void:
 
 
 func show_error(text: String) -> void:
+	_refresh_drill = {}
 	if _lesson.visible:
 		_view.erase("skill_offer")
 		_lesson.show_error(text)
@@ -647,6 +663,7 @@ func _visibility_changed() -> void:
 		_lesson.clear()
 		_skills._restore_controls()
 		_skills._reviewed = {}
+		_refresh_drill = {}
 		_skills.hide()
 		_from_lesson = false
 		_restore_drill = false

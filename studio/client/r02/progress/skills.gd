@@ -192,6 +192,7 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_restore_controls()
 	_direct = false
 	_account = account
+	_drill_link.tooltip_text = ""
 	_pending = false
 	_refresh = false
 	_who = view.get("hero_name", account.get("hero_name", ""))
