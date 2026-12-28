@@ -15,14 +15,14 @@ pub struct HealTarget {
     pub restored: u32,
 }
 
-fn read_hero<'de, D: serde::Deserializer<'de>>(d: D) -> Result<HeroId, D::Error> {
+pub(super) fn read_hero<'de, D: serde::Deserializer<'de>>(d: D) -> Result<HeroId, D::Error> {
     let value = String::deserialize(d)?;
     value
         .parse()
         .ok()
         .and_then(HeroId::new)
         .filter(|id| id.get().to_string() == value)
-        .ok_or_else(|| serde::de::Error::custom("Нет получателя лечения"))
+        .ok_or_else(|| serde::de::Error::custom("Нет получателя"))
 }
 
 /// Одно действие автора личной строки, даже если получателей двое.

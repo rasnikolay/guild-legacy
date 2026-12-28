@@ -20,7 +20,9 @@ mod decisions;
 mod rear;
 pub use rear::RearReply;
 mod moment;
-pub use decisions::{DecisionFacts, HeavyStagger, ShieldBreak, decision_hints, leading_threats};
+pub use decisions::{
+    DecisionFacts, HeavyStagger, Recipient, ShieldBreak, decision_hints, leading_threats,
+};
 pub use moment::Moment;
 mod orders;
 mod preview;

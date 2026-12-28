@@ -314,11 +314,17 @@ impl Combat {
             } else if let Some((index, source)) = interrupter {
                 self.state.heroes[index].interrupted += 1;
                 if let Some(intent) = pending.intent {
+                    let victim = self
+                        .state
+                        .hero_index(pending.victims[0])
+                        .expect("цель замаха");
                     if intent.threat == Threat::Heavy {
+                        let victim_id = Some(Recipient(self.state.heroes[victim].id()));
                         self.state.heroes[index]
                             .facts
                             .heavy_stagger
                             .get_or_insert(HeavyStagger {
+                                victim_id,
                                 tick,
                                 contact_tick: pending.contact,
                                 action_id: pending.id,
@@ -335,10 +341,6 @@ impl Combat {
                     {
                         pair_ticks = self.state.heroes[index].accelerate(tick);
                     }
-                    let victim = self
-                        .state
-                        .hero_index(pending.victims[0])
-                        .expect("цель замаха");
                     self.state.heroes[victim].evidence.interrupted(intent);
                 }
                 "stagger"

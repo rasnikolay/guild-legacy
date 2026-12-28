@@ -417,3 +417,32 @@ fn остаток_щита_должен_исключать_запись_о_ег�
     });
     assert!(!row.consistent_with(&lost.threat_reports()[0]));
 }
+
+#[test]
+fn вклад_защитника_должен_различать_автора_срыва_и_цель_замаха() {
+    let team = vec![approach_tests::member(2, 8), approach_tests::member(1, 12)];
+    let plan = plan_for(approach_tests::data(8), 3, team);
+    let mut a = plan.start().unwrap();
+    let mut events = vec![];
+    a.run(89, Some(&mut events));
+    let fact = a.visible.heroes[0].facts.heavy_stagger.unwrap();
+    assert_eq!(a.visible.heroes[0].id().get(), 2);
+    assert_eq!(fact.victim_id, Some(Recipient(FOUNDER)));
+    assert_eq!(fact.tick, 76);
+    assert!(a.visible.heroes[1].facts.heavy_stagger.is_none());
+    assert!(events.iter().any(|e| e["kind"] == "interrupted"
+        && e["action_id"] == fact.action_id
+        && e["by_actor_id"] == HERO
+        && e["by_action_id"] == fact.by_action_id));
+    let mut old = json!(fact);
+    assert_eq!(
+        old.as_object_mut().unwrap().remove("victim_id"),
+        Some(json!("1"))
+    );
+    assert_eq!(
+        serde_json::from_value::<HeavyStagger>(old)
+            .unwrap()
+            .victim_id,
+        None
+    );
+}

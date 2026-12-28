@@ -4,11 +4,23 @@ use super::*;
 use guild_systems::room::ThreatReport;
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Recipient(
+    #[serde(
+        serialize_with = "hero_string",
+        deserialize_with = "support::read_hero"
+    )]
+    pub guild_systems::ids::HeroId,
+);
+
 /// Первый срыв тяжёлого замаха этим героем. contact_tick — план врага,
 /// не состоявшийся контакт и не оценка предотвращённого урона.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HeavyStagger {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub victim_id: Option<Recipient>,
     pub tick: u64,
     pub contact_tick: u64,
     pub action_id: u64,
