@@ -1,7 +1,12 @@
 //! Условные две полные победы. Строй и маршрут игрок проверяет на карте.
 //! Не переносим ключи экрана и не приписываем будущей вещи цену разбора.
 use super::{Amount, Offer, State, Value, amount, atlas_data, json};
-use guild_systems::{formation::Slots, roster::company::LIMIT, skills::focus::Status};
+use crate::company::income::{CHANGED, Group, Tracking};
+use guild_systems::{
+    formation::Slots,
+    roster::company::LIMIT,
+    skills::focus::{Research, Status},
+};
 
 fn routes(s: &State, gold: u64) -> Option<[Offer; 2]> {
     let offers: Vec<_> = atlas_data::variants()
@@ -47,7 +52,8 @@ fn routes(s: &State, gold: u64) -> Option<[Offer; 2]> {
     Some([offers.swap_remove(i), second])
 }
 
-fn estimate(s: &State, status: Status) -> Result<Value, &'static str> {
+fn estimate(s: &State, node: Research) -> Result<Tracking, &'static str> {
+    let status = node.status(s);
     if status.selected || status.funded {
         return Err("Дополнительная добыча не требуется.");
     }
@@ -71,7 +77,7 @@ fn estimate(s: &State, status: Status) -> Result<Value, &'static str> {
     }
     let offers = routes(s, status.missing.gold).ok_or("Нужны два доступных маршрута.")?;
     let mut groups = Vec::new();
-    let mut balance = s.treasury;
+
     let mut used = Vec::new();
     for (offer, heroes) in offers.into_iter().zip([&available[..1], &available[1..]]) {
         let slots: Slots = std::array::from_fn(|i| heroes.get(i).copied());
@@ -80,24 +86,104 @@ fn estimate(s: &State, status: Status) -> Result<Value, &'static str> {
             return Err("У отрядов общая вещь.");
         }
         used.extend(items);
-        let names = heroes
-            .iter()
-            .map(|&id| {
+        groups.push(Group::new(offer.grant, slots, offer.reward.gold));
+    }
+    Ok(Tracking::new(
+        s,
+        node,
+        groups.try_into().map_err(|_| CHANGED)?,
+    ))
+}
+
+fn available(s: &State, g: &Group, status: Status) -> Result<Offer, &'static str> {
+    if g.started()
+        || !status.ready
+        || status.selected
+        || status.funded
+        || status.missing.gold == 0
+        || !s.can_dispatch()
+    {
+        return Err(CHANGED);
+    }
+    let key = g.key();
+    let v = atlas_data::get(key.route, key.difficulty).ok_or(CHANGED)?;
+    let offer = Offer::with_training(
+        "estimate",
+        &s.trails.history.wins,
+        v,
+        s.skills.guild_drill,
+        s.training_busy(),
+        s.skills.training,
+    )?;
+    if offer.key.is_empty() || offer.grant != key || offer.reward.gold != g.expected {
+        return Err(CHANGED);
+    }
+    s.locks()?.prepare(&s.roster()?, &s.inventory, g.slots())?;
+    Ok(offer)
+}
+
+fn token(s: &State, node: Research, i: usize, g: &Group) -> String {
+    let key = g.key();
+    let slots = g.slots().map(|id| id.map_or(0, |h| h.get()));
+    format!(
+        "group:{}:{}:{}:{i}:{}:{}:{}:{slots:?}",
+        s.campaign,
+        s.revision,
+        node.id(),
+        key.route,
+        key.difficulty,
+        key.version
+    )
+}
+
+fn projection(s: &State, node: Research, plan: &Tracking) -> Result<Value, &'static str> {
+    let roster = s.roster()?;
+    let status = node.status(s);
+    let mut balance = s.treasury;
+    let mut groups = Vec::new();
+    let mut proposed = 0;
+    for (i, g) in plan.groups.iter().enumerate() {
+        let key = g.key();
+        let v = atlas_data::get(key.route, key.difficulty).ok_or(CHANGED)?;
+        let names = g
+            .slots()
+            .into_iter()
+            .flatten()
+            .map(|id| {
                 roster
                     .hero(id)
                     .map(|h| h.name.as_str())
-                    .map_err(|_| "Герой недоступен.")
+                    .map_err(|_| CHANGED)
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let slots = slots.map(|id| id.map(|h| h.get().to_string()).unwrap_or_default());
-        let v = offer.variant;
-        balance = balance
-            .after_victory(offer.reward.gold)
-            .map_err(|_| "Проверьте вместимость казны.")?;
+        let slots = g
+            .slots()
+            .map(|id| id.map(|h| h.get().to_string()).unwrap_or_default());
+        let (group_key, reason) = if let Ok(offer) = available(s, g, status) {
+            proposed += 1;
+            balance = balance
+                .after_victory(g.expected)
+                .map_err(|_| "Проверьте вместимость казны.")?;
+            let k = if plan.node(s) == Some(node) {
+                token(s, node, i, g)
+            } else {
+                String::new()
+            };
+            (k, offer.repeat_reason)
+        } else {
+            (
+                String::new(),
+                if g.started() {
+                    "Отправка уже учтена."
+                } else {
+                    "Проверьте цель и свободных героев."
+                },
+            )
+        };
         groups.push(
             json!({"hero_id":slots[0],"name":names[0],"names":names,"slots":slots,
-            "route_id":v.route,"difficulty":v.difficulty,"title":v.title,"gold":offer.reward.gold,
-            "repeat_reason":offer.repeat_reason}),
+            "route_id":v.route,"difficulty":v.difficulty,"title":v.title,"gold":g.expected,
+            "repeat_reason":reason,"group_key":group_key}),
         );
     }
     let have = balance.balance();
@@ -105,15 +191,76 @@ fn estimate(s: &State, status: Status) -> Result<Value, &'static str> {
         gold: status.cost.gold.saturating_sub(have.gold),
         metal: status.cost.metal.saturating_sub(have.metal),
     };
-    let text = format!(
-        "Если оба отряда победят, в казне будет {} золота и {} металла. Разбор вещей не учтён.",
-        have.gold, have.metal
-    );
+    let text = match proposed {
+        2 => format!(
+            "Если оба отряда победят, в казне будет {} золота и {} металла. Разбор вещей не учтён.",
+            have.gold, have.metal
+        ),
+        1 => format!(
+            "С учётом одной новой победы получится {} золота и {} металла. Прежние назначения повторно не учитываются.",
+            have.gold, have.metal
+        ),
+        _ => "Новых отправок по плану нет. Остаток рассчитан по текущей казне.".into(),
+    };
     Ok(json!({"groups":groups,"missing_after":amount(left),"reason":"","text":text}))
 }
 
-pub(super) fn view(s: &State, status: Status) -> Value {
-    estimate(s,status).unwrap_or_else(|reason|json!({"groups":[],"missing_after":amount(status.missing),"reason":reason,"text":""}))
+pub(super) fn view(s: &State, node: Research) -> Value {
+    estimate(s,node).and_then(|p|projection(s,node,&p)).unwrap_or_else(|reason|
+        json!({"groups":[],"missing_after":amount(node.status(s).missing),"reason":reason,"text":""}))
+}
+
+impl Tracking {
+    /// Вызвать после Dispatch и настройки серии до записи того же черновика.
+    pub fn start(
+        before: &State,
+        after: &State,
+        group_key: &str,
+        prior: Option<&Self>,
+    ) -> Result<Self, &'static str> {
+        let node = before.trails.company.focus.ok_or(CHANGED)?;
+        let mut plan = match prior {
+            Some(saved) => {
+                saved.validate(before)?;
+                saved.clone()
+            }
+            None => estimate(before, node)?,
+        };
+        if plan.node(after) != Some(node)
+            || before.sequence().checked_add(1) != Some(after.sequence())
+            || before.revision.checked_add(1) != Some(after.revision)
+            || after.active.ok_or(CHANGED)?.attempt != after.sequence()
+        {
+            return Err(CHANGED);
+        }
+        let (_, group) = plan
+            .groups
+            .iter_mut()
+            .enumerate()
+            .find(|(i, g)| token(before, node, *i, g) == group_key)
+            .ok_or(CHANGED)?;
+        available(before, group, node.status(before))?;
+        group.bind(after, after.sequence())?;
+        plan.validate(after)?;
+        Ok(plan)
+    }
+
+    /// Отдельный снимок сохраняет второй состав, даже когда первый уже занят.
+    pub fn attach(&self, s: &State, focus: &mut Value) {
+        if !focus.is_object() {
+            return;
+        }
+        focus["contribution"] = Value::Null;
+        if let Some(node) = self.node(s)
+            && focus["id"] == node.id()
+            && self.validate(s).is_ok()
+        {
+            focus["contribution"] = self.contribution(s);
+            if let Ok(rows) = projection(s, node, self) {
+                focus["distribution"] = rows;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -207,7 +354,7 @@ mod tests {
                 .unwrap()
                 .unwrap();
             budget(&mut s);
-            let d = view(&s, Research::GuildDrill.status(&s));
+            let d = view(&s, Research::GuildDrill);
             if n.is_some() {
                 assert_eq!(d["groups"], json!([]));
                 assert_ne!(d["reason"], "");
@@ -216,5 +363,71 @@ mod tests {
                 assert_eq!(d["groups"][1]["hero_id"], "3");
             }
         }
+    }
+    #[test]
+    fn вторая_отправка_должна_получить_новый_ключ_для_исходных_героев() {
+        use atlas_data::Departure;
+        use guild_systems::campaign::mission::Mission;
+        let mut s = team();
+        s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+        for _ in 0..3 {
+            s = s
+                .apply(
+                    s.revision,
+                    Command::Finish {
+                        point: s.active.unwrap(),
+                        won: true,
+                        steps: 30,
+                    },
+                )
+                .unwrap()
+                .unwrap();
+        }
+        s.skills.training = true;
+        let node = Research::GuildDrill;
+        s.trails.company.focus = Some(node);
+        let plan = estimate(&s, node).unwrap();
+        let initial = view(&s, node);
+        let dispatch = |s: &State, g: &Group, slots| {
+            let key = g.key();
+            let d = Departure {
+                key,
+                completed: s.trails.completed(key.route, key.difficulty).unwrap(),
+                goal: None,
+            };
+            s.apply(
+                s.revision,
+                Command::Dispatch(Mission::new(d).unwrap(), slots),
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let one = dispatch(&s, &plan.groups[0], plan.groups[0].slots());
+        let k0 = initial["groups"][0]["group_key"].as_str().unwrap();
+        let k1 = initial["groups"][1]["group_key"].as_str().unwrap();
+        assert!(Tracking::start(&s, &one, k1, None).is_err());
+        let saved = Tracking::start(&s, &one, k0, None).unwrap();
+        let mut focus = json!({"id":node.id()});
+        saved.attach(&one, &mut focus);
+        let groups = &focus["distribution"]["groups"];
+        assert_eq!(groups[0]["group_key"], "");
+        assert_eq!(focus["contribution"]["groups"][1]["status"], "unstarted");
+        let key = groups[1]["group_key"].as_str().unwrap();
+        assert_ne!(key, k1);
+        let mut slots = plan.groups[1].slots();
+        slots.swap(0, 4);
+        let two = dispatch(&one, &plan.groups[1], slots);
+        assert!(Tracking::start(&one, &two, k1, Some(&saved)).is_err());
+        let both = Tracking::start(&one, &two, key, Some(&saved)).unwrap();
+        assert_eq!(both.groups[1].slots(), slots);
+        assert!(both.validate(&two).is_ok());
+        let mut forged = both.clone();
+        forged.groups[0] = both.groups[1].clone();
+        assert!(forged.validate(&two).is_err());
+        let mut changed = two.clone();
+        changed.trails.company.focus = Some(Research::Watch);
+        assert!(both.validate(&changed).is_err());
+        both.attach(&changed, &mut focus);
+        assert_eq!(focus["contribution"], Value::Null);
     }
 }

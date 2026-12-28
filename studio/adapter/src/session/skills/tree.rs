@@ -220,7 +220,8 @@ pub(super) fn focus(s: &State, hero: HeroId, id: &str, prefix: &str) -> Result<V
     row["cost"] = amount(st.cost);
     row["have"] = amount(st.have);
     row["missing"] = amount(st.missing);
-    row["distribution"] = distribution::view(s, st);
+    row["distribution"] = distribution::view(s, node);
+    row["contribution"] = Value::Null;
     let fields = row.as_object_mut().ok_or(STALE)?;
     let source = fields.remove("resource_source").ok_or(STALE)?;
     fields.insert("source".into(), source);
