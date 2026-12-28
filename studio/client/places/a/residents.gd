@@ -15,6 +15,7 @@ var _free: Dictionary[String, bool] = {}
 var _rows: Array = []
 var _placements: Dictionary[String, int] = {}
 var _occupied := false
+var _chosen := -1
 var _arrivals: Dictionary[int, float] = {}
 var _departures: Dictionary[int, float] = {}
 var _time := -1.0
@@ -49,8 +50,9 @@ func clear_motion() -> void:
 	_time = -1.0
 
 
-func present(rows: Array, reset: bool, seconds: float) -> void:
+func present(rows: Array, reset: bool, seconds: float, selected: Variant = null) -> void:
 	if not reset and rows == _rows:
+		_focus_member(selected)
 		return
 	_rows = rows.duplicate(true)
 	# Keep places reserved for absent members. Only compare two confirmed
@@ -87,8 +89,18 @@ func present(rows: Array, reset: bool, seconds: float) -> void:
 		figure.wear_snapshot(row.get("equipment", {}))
 		figure.show()
 	_free = next
+	_focus_member(selected)
 	_time = -1.0
 	visible = not rows.is_empty()
+
+
+func _focus_member(selected: Variant) -> void:
+	var index := -1
+	if selected is String and not selected.is_empty() and _free.get(selected,false):
+		index = _placements.get(selected,-1)
+	if _chosen != index:
+		_chosen = index
+		queue_redraw()
 
 
 func seek(seconds: float, sky: Vector3, fire: float) -> void:
@@ -133,6 +145,15 @@ func _draw() -> void:
 			var size := figure.scale.x
 			var base := figure.position
 			var sun := _sky.x * (1.0 - 0.74 * _sky.y)
+			if i == _chosen:
+				var tone := Company.TONES[i]
+				draw_set_transform(base,0,Vector2(size,size*0.36))
+				draw_texture_rect(Yard.GLOW,Rect2(-48,-48,96,96),false,Color(tone,0.75))
+				draw_arc(Vector2.ZERO,23,0.18,PI-0.18,30,INK,3,true)
+				draw_arc(Vector2.ZERO,23,0.18,PI-0.18,30,tone,1.6,true)
+				draw_colored_polygon(PackedVector2Array([Vector2(-3,23),Vector2(0,17),
+					Vector2(3,23),Vector2(0,29)]),tone)
+				draw_set_transform(Vector2.ZERO)
 			var cast := Vector2(lerpf(-0.54, 0.39, sun), 0.34)
 			var warm: float = _warmth[i]
 			if warm > 0.0:
