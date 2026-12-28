@@ -56,6 +56,7 @@ func _zoom(value: float) -> void:
 func _bounds() -> void:
 	var canvas := root.get_final_transform()
 	var window := Rect2(Vector2.ZERO, root.size)
+	var frame := (canvas * root.get_visible_rect()).intersection(window)
 	var area := Rect2(540, 0, 740, 640)
 	_expect(home._guild.size.y <= 40 and home._guild.position.y + home._guild.size.y < home._about.position.y,
 			"заголовок не должен заходить на карточку героя")
@@ -75,7 +76,7 @@ func _bounds() -> void:
 		if button.facade.has_area():
 			var facade: Rect2 = button.facade
 			facade.position += rect.position
-			_expect(window.encloses(canvas * facade), "фасад должен оставаться видимым")
+			_expect(frame.encloses(canvas * facade), "фасад должен оставаться видимым")
 			for other: Control in reserved:
 				if other.is_visible_in_tree():
 					_expect(not facade.intersects(other.get_global_rect()),
@@ -85,7 +86,7 @@ func _bounds() -> void:
 			facades.append(facade)
 		if button in [doors.gate, doors.store, doors.smith]:
 			_expect(area.encloses(rect.grow(4)), "вывеска с фокусом должна помещаться на сцене 740")
-		_expect(window.encloses(canvas * rect.grow(4)), "вывеска должна оставаться внутри окна")
+		_expect(frame.encloses(canvas * rect.grow(4)), "вывеска должна оставаться внутри игровой области")
 		_expect((canvas * rect).size.y >= 47.99, "при сжатии должна сохраняться высота цели")
 		var font := button.get_theme_font("font")
 		var text_size := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
@@ -96,6 +97,25 @@ func _bounds() -> void:
 			if other.is_visible_in_tree():
 				_expect(not rect.grow(4).intersects(other.get_global_rect()), "вывески не должны перекрывать управление")
 		reserved.append(button)
+
+
+func _tools() -> void:
+	var canvas := root.get_final_transform()
+	var frame := (canvas * root.get_visible_rect()).intersection(Rect2(Vector2.ZERO, root.size))
+	var previous := Rect2()
+	for button: Button in [home._settings, home._zoom_down, home._zoom_reset, home._zoom_up, home._place, home._weather]:
+		var rect := button.get_global_rect()
+		var pixels := (canvas * rect).size
+		_expect(frame.encloses(canvas * rect.grow(3)) and not previous.intersects(rect),
+				"управление должно помещаться с рамкой фокуса " + button.name)
+		_expect(minf(pixels.x, pixels.y) >= 39.99, "цель щелчка " + button.name + str(pixels))
+		var font := button.get_theme_font("font")
+		var points := button.get_theme_font_size("font_size")
+		var text := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, points)
+		var inner := rect.size - button.get_theme_stylebox("normal").get_minimum_size()
+		_expect(inner.x >= text.x and inner.y >= text.y and points * canvas.get_scale().y >= 13.8,
+				"подпись " + button.text + str(text) + str(inner))
+		previous = rect
 
 
 func _edges() -> void:
@@ -222,17 +242,23 @@ func _run() -> void:
 		root.size = dims
 		await process_frame
 		_expect(root.size == dims, "должен примениться размер окна")
-		for data in [early, resumed, VIEW, runs, busy]:
-			home.present(data, true)
+		for factor in [1.0,1.1,1.25] if dims.x <= 1280 else [1.0]:
+			root.content_scale_factor = factor
 			await process_frame
-			for i in range(8, 21):
-				_zoom(i / 10.0)
-				_bounds()
-			for zoom in [2.0, 1.0]:
-				_zoom(zoom)
-				_edges()
-		print("GL_DESKTOP_SIZE ", root.size, " ", home.size, " ", root.get_final_transform() * doors.gate.get_global_rect())
-		_door()
+			for data in [early, resumed, VIEW, runs, busy]:
+				home.present(data, true)
+				await process_frame
+				for i in range(8, 21):
+					_zoom(i / 10.0)
+					_bounds()
+				for zoom in [2.0, 1.0]:
+					_zoom(zoom)
+					_edges()
+			for i in home.WEATHER.size():
+				_tools()
+				home._switch_weather()
+			print("GL_DESKTOP_SIZE ", root.size, " ", factor, " ", home.size, " ", root.get_final_transform() * doors.gate.get_global_rect())
+			_door()
 	_clicks()
 	_layers()
 	if not failed and not errors.failed:

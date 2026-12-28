@@ -67,6 +67,9 @@ var _zoom_reset: Button
 var _zoom_up: Button
 var _zoom := 1.0
 var _target_zoom := 1.0
+var _yard_window: Window
+var _previous_canvas := Vector2i.ZERO
+var _window_zoom := 0.0
 var _busy := true
 var _storage_hold := false
 
@@ -132,20 +135,18 @@ func _ready() -> void:
 	add_child(_mute)
 	_mute.position = Vector2(1064,24)
 	_mute.toggled.connect(mute_changed.emit)
-	_settings = _make_button("Settings", "Настройки", Rect2(580,650,156,46),false)
-	_zoom_down = _make_button("ZoomOut","−",Rect2(748,650,44,46),false)
-	_zoom_reset = _make_button("ZoomReset","100%",Rect2(794,650,78,46),false)
-	_zoom_up = _make_button("ZoomIn","+",Rect2(874,650,44,46),false)
+	_settings = _make_button("Settings", "Настройки", Rect2(),false)
+	_zoom_down = _make_button("ZoomOut","−",Rect2(),false)
+	_zoom_reset = _make_button("ZoomReset","100%",Rect2(),false)
+	_zoom_up = _make_button("ZoomIn","+",Rect2(),false)
 	_zoom_down.tooltip_text = "Отдалить двор"
 	_zoom_reset.tooltip_text = "К исходному виду · 100%"
 	_zoom_up.tooltip_text = "Приблизить двор"
 	_zoom_down.pressed.connect(func(): _zoom_to(_target_zoom - 0.1))
 	_zoom_reset.pressed.connect(_center.bind(1.0))
 	_zoom_up.pressed.connect(func(): _zoom_to(_target_zoom + 0.1))
-	_place = _make_button("Place",VISTA[0],Rect2(928,650,138,46),false)
-	_weather = _make_button("Weather",WEATHER[0],Rect2(1076,650,180,46),false)
-	_place.add_theme_font_size_override(&"font_size",16)
-	_weather.add_theme_font_size_override(&"font_size",16)
+	_place = _make_button("Place",VISTA[0],Rect2(),false)
+	_weather = _make_button("Weather",WEATHER[0],Rect2(),false)
 	for switcher: Button in [_place, _weather]:
 		for mode: String in ["normal", "hover", "pressed", "disabled"]:
 			var box: StyleBoxFlat = switcher.get_theme_stylebox(mode)
@@ -207,6 +208,61 @@ func _ready() -> void:
 	reports.dismissed.connect(_buttons.receipt.grab_focus)
 	_buttons.receipt.add_theme_font_size_override("font_size", 16)
 	set_busy(true)
+	visibility_changed.connect(_canvas_visibility)
+	tree_exiting.connect(_restore_canvas)
+	_canvas_visibility()
+
+
+func _canvas_visibility() -> void:
+	if not is_visible_in_tree():
+		_restore_canvas()
+	elif _yard_window == null:
+		_yard_window = get_window()
+		_previous_canvas = _yard_window.content_scale_size
+		_yard_window.size_changed.connect(_fit_canvas)
+		_fit_canvas()
+
+
+func _restore_canvas() -> void:
+	if _yard_window == null:
+		return
+	var window := _yard_window
+	_yard_window = null
+	window.size_changed.disconnect(_fit_canvas)
+	if window.content_scale_size != _previous_canvas:
+		window.content_scale_size = _previous_canvas
+
+
+func _fit_canvas() -> void:
+	# Камера и зоны нажатия живут в одном дворе 1280 × 720. При 125%
+	# keep оставил бы от него 1024 × 576. Саму настройку окна сохраняем.
+	_window_zoom = _yard_window.content_scale_factor
+	var canvas := _previous_canvas.max(Vector2i((Panorama.FRAME * _window_zoom).round()))
+	if _yard_window.content_scale_size != canvas:
+		_yard_window.content_scale_size = canvas
+	_entrances.layout()
+	_layout_tools()
+
+
+func _layout_tools() -> void:
+	var factor := _entrances.interface_scale()
+	var compact := factor > 1.06
+	var buttons := [_settings, _zoom_down, _zoom_reset, _zoom_up, _place, _weather]
+	var widths := [156, 70, 92, 70, 138, 150] if compact else [156, 44, 78, 44, 138, 180]
+	var gaps := [8, 4, 4, 8, 8, 0] if compact else [12, 2, 2, 10, 10, 0]
+	var height := minf(70, ceilf(46 * factor))
+	var x := 548 if compact else 580
+	for i in buttons.size():
+		var button: Button = buttons[i]
+		var font := 16 if button in [_place, _weather] else 17
+		button.add_theme_font_size_override("font_size", mini(24, roundi(font * factor)))
+		button.size = Vector2(widths[i], height)
+		button.position = Vector2(x, minf(650, 712 - height))
+		x += widths[i] + gaps[i]
+	_place.text = "Терраса" if compact and _side == 0 else VISTA[_side]
+	_weather.text = "Авто" if compact and _mode == 0 else WEATHER[_mode]
+	_place.accessibility_name = VISTA[_side]
+	_weather.accessibility_name = WEATHER[_mode]
 
 
 func _label(text: String, area: Rect2, points: int, color: Color) -> Label:
@@ -499,13 +555,13 @@ func _request(op: String) -> void:
 
 func _switch_weather() -> void:
 	_mode=(_mode+1)%WEATHER.size()
-	_weather.text=WEATHER[_mode]
+	_layout_tools()
 	weather_changed.emit(_mode)
 
 
 func _switch_place() -> void:
 	_side=1-_side
-	_place.text = VISTA[_side]
+	_layout_tools()
 	_show_entrances()
 	if not _storage_hold:
 		_navigation_hint()
@@ -569,6 +625,8 @@ func _zoom_to(value: float) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	if _yard_window != null and _window_zoom != _yard_window.content_scale_factor:
+		_fit_canvas()
 	if _panorama.advance(delta):
 		requested.emit("bag")
 		return

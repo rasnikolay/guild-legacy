@@ -60,14 +60,13 @@ func _ready() -> void:
 		b.pressed.connect(func():
 			if not b.dragged and not b.disabled and b.is_visible_in_tree():
 				entered.emit(op))
-	get_viewport().size_changed.connect(_layout)
 
 
 func present(forge: bool, camera: Transform2D, road_title: String) -> void:
 	_forge = forge
 	_road_title = road_title
 	_camera = camera
-	_layout()
+	layout()
 
 
 func fit_overlays(bottom: float, forecourt: bool) -> void:
@@ -84,11 +83,16 @@ func _caption(b: Sign, title: String, hint: String) -> void:
 	b.accessibility_name = title + ". " + b.tooltip_text
 
 
-func _layout() -> void:
+func interface_scale() -> float:
 	# keep может сохранить холст 1280 даже в окне 740. Компенсируем
 	# уменьшение надписи и цели щелчка независимо от приближения мира.
-	var pixel := get_viewport().get_final_transform().get_scale().x
-	var factor := 1.0 / clampf(pixel, 0.57, 1.0)
+	var pixel := get_viewport().get_final_transform().get_scale()
+	var unit := minf(pixel.x, pixel.y) / get_window().content_scale_factor
+	return 1.0 / clampf(unit, 1.0 / 1.75, 1.0)
+
+
+func layout() -> void:
+	var factor := interface_scale()
 	var narrow := factor > 1.06
 	_caption(gate, "Главы", "Карта глав")
 	_caption(store, "Склад", "Открыть сумку гильдии")
