@@ -3,14 +3,36 @@
 use guild_core::{expedition::ENCOUNTERS, route};
 use guild_systems::{
     bestiary::{Bestiary, Catalog, Code, Confirmed, Entry, Evidence, Observation, Snapshot},
-    campaign::{FOUNDER, State},
-    inventory::{ItemDef, Source},
+    campaign::{FOUNDER, Outcome, State},
+    drops::atlas_data::{self, Departure},
+    grants::{Grant, Key},
+    inventory::{ItemDef, ItemSpec, Quality, Source},
 };
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
 const ENEMY: Code = Code::MIN;
 const WEAPON: Code = Code::new(2).unwrap();
+const SUPPLY_ID: &str = "supply";
+const SUPPLY_KEY: Key = Key {
+    route: 10,
+    difficulty: 0,
+    version: 7,
+};
+// Коды описывают точную выдачу этой версии. Порядок в новой таблице
+// и номер предмета после повторной находки на них не влияют.
+const SAMPLES: [(Observation, Quality, &str); 2] = [
+    (
+        Observation::Note(Code::MIN),
+        Quality::Green,
+        "Зелёные перчатки",
+    ),
+    (
+        Observation::Note(Code::new(2).unwrap()),
+        Quality::Blue,
+        "Синие перчатки",
+    ),
+];
 const LOCATION: Code = Code::MIN;
 const PAIR: Observation = Observation::Note(Code::MIN);
 const SINGLE: Observation = Observation::Note(Code::new(2).unwrap());
@@ -48,6 +70,48 @@ static CATALOG: LazyLock<Catalog<'static>> = LazyLock::new(|| {
         ),
     ])
 });
+
+fn supply_spec(quality: Quality) -> Option<ItemSpec> {
+    let table = atlas_data::table(SUPPLY_KEY, 0)?;
+    let mut matching = table
+        .entries()
+        .iter()
+        .filter(|(spec, _)| spec.def == ItemDef::Gloves && spec.quality == quality);
+    let spec = matching.next()?.0;
+    matching.next().is_none().then_some(spec)
+}
+
+fn supply_fact(end: Outcome, grant: Grant, selection: Option<Departure>) -> Option<Observation> {
+    let item = end.reward?;
+    if end.attempt == 0
+        || end.encounter != ENCOUNTERS
+        || end.steps < u64::from(ENCOUNTERS)
+        || grant.key != SUPPLY_KEY
+        || grant.item_id != item.id
+        || item.source != Source::Route
+        || selection.is_some_and(|d| d.key != grant.key)
+        || supply_spec(item.spec.quality)? != item.spec
+    {
+        return None;
+    }
+    SAMPLES
+        .iter()
+        .find(|(_, quality, _)| *quality == item.spec.quality)
+        .map(|row| row.0)
+}
+
+fn last_supply(s: &State) -> Option<Observation> {
+    supply_fact(
+        s.last?,
+        s.trails.history.last_grant?,
+        s.trails.last_selection,
+    )
+}
+
+/// Только факт показываемой попытки, даже когда в журнале уже есть запись.
+pub(crate) fn receipt_entry(s: &State) -> Option<&'static str> {
+    last_supply(s).map(|_| SUPPLY_ID)
+}
 
 /// Одноразовая выдача по сохранившимся фактам, без реконструкции прежних попыток.
 pub fn view(s: &State) -> Value {
