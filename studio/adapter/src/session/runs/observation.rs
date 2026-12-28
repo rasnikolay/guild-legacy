@@ -101,12 +101,17 @@ impl Memory {
             }
             // Только этот зал. Счётчики последнего боя не доказывают
             // применение в предыдущем, даже когда состав не менялся.
-            members.push(json!({
+            let mut member = json!({
                 "hero_id": h["hero_id"], "actor_id": h["actor_id"],
                 "name": roster.hero(r.hero_id).ok()?.name, "room": row.room,
                 "useful": r.useful, "mastery": r.mastery,
                 "brace_blocked": r.brace_blocked, "blocked": r.blocked
-            }));
+            });
+            if r.school_uses[0] > 0 {
+                member["useful"]["cover"] = r.school_uses[0].into();
+                member["mastery"]["cover"] = r.school_mastery[0].into();
+            }
+            members.push(member);
         }
         let watched = self.bound.get(&row.run_id).filter(|w| {
             w.source == Some((row.run_id, n, row.cycle))
