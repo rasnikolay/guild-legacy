@@ -25,7 +25,13 @@ LIB = "Contents/Frameworks/" + preview.LIBRARY
 EXE = "Contents/MacOS/" + NAME
 PREVIOUS = "f05870adb7554b51e41baa99685c4ef3c0e219c2d20ddcee2a9f82e2bd6cf5a1"
 UI = {"bag", "automatic", "party", "repeat_panel", "bag_entry"}
-SCENES = UI | {"assets", "field_peak", "story", "return_blade", "tempo_entry", "pause_entry", "upgrade"}
+ENTRY_CHECKS = {
+    "study_entry": (30, "GL_STUDY_ENTRY"),
+    "squad_entry": (50, "GL_SQUAD_ENTRY"),
+}
+SCENES = UI | set(ENTRY_CHECKS) | {
+    "assets", "field_peak", "story", "return_blade", "tempo_entry", "pause_entry", "upgrade",
+}
 # В отличие от бинарника приложения библиотека теста лежит в cwd/native/bin.
 POLICY = PROFILE + """
 (allow file-map-executable (literal (param "LIB")))
@@ -167,7 +173,12 @@ def scene(case, sha):
     parent = Path(tempfile.mkdtemp(prefix=case + "-", dir=T))
     work = fresh(parent / "sandbox")
     cwd = work / "run"
-    limit = (30 if case == "bag_entry" else 15) if case in UI else 120
+    if case in ENTRY_CHECKS:
+        limit = ENTRY_CHECKS[case][0]
+    elif case in UI:
+        limit = 30 if case == "bag_entry" else 15
+    else:
+        limit = 120
     project = case in UI and case != "bag_entry"
     runner = isolated(work, limit, project, 20 if case in {"tempo_entry", "pause_entry"} else limit)
     if project:
@@ -206,6 +217,10 @@ def scene(case, sha):
         require(markers(output) == [expected] and markers(journal) in ([], [expected])
                 and "ERROR:" not in journal, "Не подтверждена проверка интерфейса.")
         print(expected)
+        return
+    if case in ENTRY_CHECKS:
+        preview.MARKERS[case] = ENTRY_CHECKS[case][1]
+        print(preview.run(ENGINE, pack, cwd, root, case, "check", runner=runner))
         return
     if case in ("assets", "field_peak"):
         part = "check" if case == "assets" else "peak"

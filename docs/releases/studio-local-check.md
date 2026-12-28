@@ -43,11 +43,15 @@ python3 -I -B tools/check_studio_binary.py "$T/unpacked/Guild Legacy Studio.app"
 |---|---|---|
 | U | bag, automatic, party, repeat_panel | По одному, каждый до 15 с. Отдельная копия импортированного client, --path client и res://verification/CASE.gd. GL_UI_имя_в_верхнем_регистре_OK. Вымышленные ответы не доказывают начисление. |
 | U | bag_entry | До 30 с. Копии PCK и библиотеки из распаковки, аргумент HOME/gl-studio-bag с единственным пустым .gl-test. Двор, сумка, выход и возврат. GL_BAG_ENTRY_OK. |
+| U | study_entry | Один check, до 19 с внутри и 30 с с пробами изоляции. GL_STUDY_ENTRY_CHECK_OK. |
+| B | squad_entry | Один check, до 40 с внутри и 50 с с пробами изоляции. GL_SQUAD_ENTRY_CHECK_OK. |
 | A | assets, field_peak | До 120 с каждый. check_preview.run на копиях из распаковки, отдельные check и peak, GL_RESOURCES_CHECK_OK и GL_RESOURCES_PEAK_OK. Не проверяют плавность. |
 | I | tempo_entry | Сценарий B. Play и reopen по 20 с на процесс в одном HOME с gl-studio-tempo_entry. Сохранение стартовых скоростей и проверка нового и освоенного пути. GL_TEMPO_ENTRY_PLAY_OK и GL_TEMPO_ENTRY_REOPEN_OK. |
 | I | pause_entry | Отдельный сценарий из tools, до 20 с на процесс. Закрытие во время записи паузы на ×4, сверка номера, зала, шага и здоровья после запуска, продолжение и повторное чтение одного итога. GL_PAUSE_ENTRY_PLAY_OK и GL_PAUSE_ENTRY_REOPEN_OK. |
 | I | story | Одна пара play/reopen в пределах 120 с. Пауза, продолжение в сеансе, выдача, снаряжение и повторное чтение. GL_STUDIO_PLAY_OK и GL_STUDIO_REOPEN_OK. |
 | I | return_blade | До 120 с. Только синтетическая equipped-v3.json под именем old.glsave, текущий PCK в обоих процессах, GL_RETURN_BLADE_PLAY_OK и GL_RETURN_BLADE_REOPEN_OK. |
+
+После первоочередных проверок U и B могут параллельно из T/src/studio выполнить соответственно `python3 -I -B tools/studio_window.py study_entry` и `python3 -I -B tools/studio_window.py squad_entry`. Оба файла client/verification/CASE.gd и их регистрация должны входить в один зафиксированный снимок. Сверить T/revision, T/cargo.sha и revision в T/verified.json. Каждый процесс получает собственные копии PCK и библиотеки, отдельный HOME и аргументы `$HOME/gl-studio-CASE check`. В каталоге кампании изначально только пустой .gl-test.
 
 Для перехода с прежнего бинарника нет подтверждённого пути к архиву. Не искать его в личных каталогах. Только при явной передаче проверенного T/preview4.zip возможен отдельный CASE upgrade, эквивалент return_blade --from. Проверить SHA-256 по readiness.md, использовать только старый PCK и библиотеку в изоляции на вымышленном входе. Принять GL_STUDIO_UPGRADE_OK после побайтовой сверки тестовой кампании. Возврат на текущем PCK и отдельный перенос v6 у P этот результат не заменяют.
 
