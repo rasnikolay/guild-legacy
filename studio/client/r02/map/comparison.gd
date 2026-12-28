@@ -163,14 +163,26 @@ func receive(view: Dictionary, error := "") -> void:
 		panel.push_color(Color("#ffda99"))
 		panel.add_text("%d · %s\n\n" % [int(row.preset) + 1, row.name])
 		panel.pop()
-		panel.add_text(summary(row))
+		panel.add_text(summary(row, _request, _route))
 		panel.add_text("\n\n" + row.skills + "\n\n" + "\n".join(row.items))
 		panel.scroll_to_line(0)
 	_controls()
 	_rooms[int(_request.room) - 1].grab_focus()
 
 
-static func summary(row: Dictionary) -> String:
+static func _can_sweep(preview: Dictionary, request: Dictionary, route: Vector2i) -> bool:
+	if route != Vector2i(1, 0) or request.get("room") != 1 or preview.opening.targets != 2 or not preview.get("sweep") is Dictionary:
+		return false
+	var sweep: Dictionary = preview.sweep
+	if sweep.hero_id != request.hero_id or sweep.tick != 76 or sweep.hits.size() != 2:
+		return false
+	for id in request.slots:
+		if id != "":
+			return id == sweep.hero_id
+	return false
+
+
+static func summary(row: Dictionary, request := {}, route := Vector2i(-1, -1)) -> String:
 	if not str(row.get("reason", "")).is_empty():
 		return row.reason
 	if not row.get("preview") is Dictionary:
@@ -181,8 +193,15 @@ static func summary(row: Dictionary) -> String:
 	var first := Navigator.first_threat(p.opening)
 	if not first.is_empty():
 		lines.append(first)
-	if p.get("early_win", false):
+	if p.get("early_win", false) or p.opening.targets == 0:
 		lines.append("Залп завершает зал. Следующего приёма нет.")
+	elif _can_sweep(p, request, route):
+		lines.append("Прогноз · шаг %d · Размах" % p.sweep.tick)
+		for i in 2:
+			var hit: Dictionary = p.sweep.hits[i]
+			lines.append("%s цель №%d · потеря здоровья %d · останется %d" % [
+				"Основная" if i == 0 else "Вторая", hit.victim_id, hit.damage, hit.hp])
+		lines.append("Полный второй удар даёт ветвь «Натиск».")
 	elif p.get("exchange") is Dictionary:
 		var e: Dictionary = p.exchange
 		var attack: String = {"sweep":"Размах", "brace_hit":"Защитный удар"}.get(e.attack, "Приём")

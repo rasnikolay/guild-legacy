@@ -101,6 +101,7 @@ func _run() -> void:
 	panel._all_free.pressed.emit()
 	_check(panel.slots == prepared, "Устаревший просмотр не должен менять расстановку")
 	_preview()
+	_sweep()
 	_review_attempt()
 	_tracking()
 	_volley()
@@ -274,3 +275,17 @@ func _tracking() -> void:
 	view.contribution_enabled = true
 	group.group_key = "fresh"
 	_check(record.refresh(view) and record.key == "fresh", "После обновления нужен новый ключ")
+
+
+func _sweep() -> void:
+	var preview := {"max_hp":30, "group":12, "shielded":8, "opening":{"targets":2, "shield":0},
+		"sweep":{"hero_id":"2", "tick":76, "hits":[{"victim_id":1,"damage":12,"hp":8},{"victim_id":2,"damage":5,"hp":0}]}}
+	var request := {"room":1,"hero_id":"2","slots":["","2","","1",""]}
+	var row := {"preview":preview}
+	var text := Comparison.summary(row, request, Vector2i(1, 0))
+	_check(text.contains("Вторая цель №2 · потеря здоровья 5 · останется 0"), "Второй удар должен брать потерю из расчёта")
+	request.slots = ["1","","2","",""]
+	_check(not Comparison.summary(row, request, Vector2i(1, 0)).contains("Размах"), "После смены первого героя нужен только залп")
+	request.slots = ["2","","1","",""]
+	preview.opening.targets = 1
+	_check(not Comparison.summary(row, request, Vector2i(1, 0)).contains("Размах"), "При одной цели нельзя обещать второй удар")
