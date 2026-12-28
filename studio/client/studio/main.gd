@@ -650,13 +650,16 @@ func _process(delta: float) -> void:
 			return
 		if page == "receipt":
 			answer.view.receipt_home = answer.home
-			if not answer.view.get("set_target") is Dictionary and Escort.origin(answer.view,answer.home) == _escort_trip:
+			var checked := _escort_at(answer.view,_escort_trip,answer.home)
+			if (not answer.view.get("set_target") is Dictionary and not checked.is_empty()
+					and checked == _escort_at($Receipt._attempt,_escort_trip,snapshot)):
+				_escort_trip = checked
 				_send({"op":"map"})
 				return
 			_escort_trip = {}
 			_delayed_error = "Условия изменились. Проверьте новый итог."
 	if page == "receipt" and destination == "map" and not _escort_trip.is_empty():
-		if Escort.origin($Receipt._attempt,answer.home) != _escort_trip:
+		if _escort_at($Receipt._attempt,_escort_trip,answer.home) != _escort_trip:
 			_escort_trip = {}
 			_delayed_error = "Сведения о вылазке изменились. Проверьте итоги во дворе."
 			_send({"op":"home"})
@@ -1719,13 +1722,25 @@ func _finish() -> void:
 	_send({"op":"finish","key":_ticket})
 
 
+# Сверяем прежнее назначение с обновлённым списком. Только новый report
+# может подтвердить полный итог для перехода к заказам.
+static func _escort_at(view: Dictionary, origin: Dictionary, home: Dictionary) -> Dictionary:
+	if origin.is_empty() or home.get("campaign_id") != origin.campaign_id:
+		return {}
+	var expected := origin.duplicate()
+	expected.revision = home.get("revision")
+	var copy := view.duplicate()
+	copy.receipt_home = home
+	return expected if Escort.origin(copy,home) == expected else {}
+
+
 func _retry_from_report() -> void:
 	if $Receipt.escort_origin.is_empty():
 		_navigate("map")
 		return
 	if (page != "receipt" or pending not in ["","settle"] or not _after_settle.is_empty()
 			or _closing or $Receipt.escort_origin.run_id != _report_id
-			or Escort.origin($Receipt._attempt,snapshot) != $Receipt.escort_origin):
+			or _escort_at($Receipt._attempt,$Receipt.escort_origin,snapshot).is_empty()):
 		$Receipt.show_error("Откройте свежий итог для сравнения заказов.")
 		return
 	_escort_trip = $Receipt.escort_origin.duplicate(true)

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Main := preload("res://studio/main.gd")
 const Escort := preload("res://r02/receipt/escort.gd")
 const Result := preload("res://r02/insignia/escort_result.gd")
 const Receipt := preload("res://r02/receipt/receipt.gd")
@@ -62,6 +63,14 @@ static func _check_page(page: Receipt, view: Dictionary, hero: String, failed: b
 					"escort_failed": row.escort_failed = not failed
 		if not Escort.origin(view, other).is_empty():
 			return "Связь с прежней охраной должна исчезнуть при изменении " + key
+	var updated := Main._escort_at(view,origin,other)
+		if key == "revision":
+			var expected := origin.duplicate()
+			expected.revision = other.revision
+			if updated != expected:
+				return "Смена зала должна разрешить перечитать ту же попытку"
+		elif not updated.is_empty():
+			return "Изменение попытки должно снять переход · " + key
 	page._show_order(view, true)
 	if box.get_child(0) is Result:
 		return "Активная охрана не должна получить итог"
