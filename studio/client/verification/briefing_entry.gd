@@ -2,6 +2,7 @@ extends SceneTree
 
 # Внешний сценарий для PCK. Только свежая кампания в проверенной песочнице.
 const PERSON := "Спутник 1"
+const BASE := Vector2i(1280, 720)
 var _game
 var _home
 var _map
@@ -10,6 +11,7 @@ var _starts: Array[Dictionary] = []
 
 
 func _initialize() -> void:
+	root.unfocusable = true
 	_deadline = Time.get_ticks_msec() + 45000
 	_run.call_deferred()
 
@@ -111,6 +113,7 @@ func _create() -> bool:
 	menu._founder.text = PERSON
 	_tap(KEY_TAB)
 	if not _check(menu._create.has_focus(), "Фокус создания"): return false
+	if not await _layout("form", [menu._guild, menu._founder, menu._create, menu._back]): return false
 	_tap(KEY_ENTER)
 	if not await _wait("home"): return false
 	var s: Dictionary = _game.snapshot
@@ -137,6 +140,12 @@ func _person(index: int) -> bool:
 func _visit() -> bool:
 	var chapter: Dictionary = _game.snapshot.briefing
 	var details = _home._briefing
+	var items := [_home._guild, _home.heroes, _home._about, _home._membership, _home._equipment,
+		_home._goal, _home._summary, _home._info, _home._place, _home._weather]
+	for button: Button in _home._buttons.values():
+		if button.is_visible_in_tree():
+			items.append(button)
+	if not await _layout("home", items): return false
 	_tap(KEY_UP)
 	_tap(KEY_RIGHT)
 	if not _check(_home._about.has_focus(), "Стрелки к карточке героя"): return false
@@ -152,6 +161,7 @@ func _visit() -> bool:
 	if not _check(details.heading.text.contains(PERSON) and text.contains(chapter.title)
 		and text.contains(chapter.role.effect) and text.contains(chapter.role.title)
 		and details.route.visible and not details.other.visible, "Содержание карточки"): return false
+	if not await _layout("briefing", [details.back, details.heading, details.body, details.route]): return false
 	_tap(KEY_TAB)
 	if not _check(details.body.has_focus(), "Фокус описания"): return false
 	_tap(KEY_TAB)
@@ -161,6 +171,8 @@ func _visit() -> bool:
 	if not _check(chapter.next_route_id != null and int(chapter.next_route_id) == 0
 		and int(chapter.difficulty) == 0 and _map.selection() == Vector2i.ZERO
 		and _map._cards[_map._selected].has_focus(), "Точный маршрут и фокус"): return false
+	if not await _layout("map", [_map._back, _map._cards[_map._selected], _map._depart,
+		_map.get_node("%Company")]): return false
 	_tap(KEY_ESCAPE)
 	if not await _wait("home"): return false
 	return _check(_home._about.has_focus() and _game.snapshot.revision == "1"
@@ -187,3 +199,58 @@ func _join() -> bool:
 		if not await _wait("home") or not _person(index): return false
 	return _check(_starts.is_empty() and _game.snapshot.runs.is_empty()
 		and _game.snapshot.wins == "0", "Выбор героя не начинает поход")
+
+
+func _caption(control: Control, context: String) -> bool:
+	if not (control is Label or control is Button or control is RichTextLabel or control is LineEdit):
+		return true
+	var rich := control is RichTextLabel
+	var text: String = control.get_parsed_text() if rich else control.text
+	var face := control.get_theme_font("normal_font" if rich else "font")
+	var points := control.get_theme_font_size("normal_font_size" if rich else "font_size")
+	for i in text.length():
+		var code := text.unicode_at(i)
+		if code >= 0x400 and code <= 0x4ff and not face.has_char(code):
+			return _check(false, context + " нет глифа " + text[i])
+	if rich:
+		return _check(control.get_content_width() <= control.size.x + 1, context + " ширина текста")
+	var room := control.size
+	if control is Button or control is LineEdit:
+		room -= control.get_theme_stylebox("normal").get_minimum_size()
+	if control is Label and control.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		return _check(control.get_line_count() <= control.get_visible_line_count(), context + " скрытые строки")
+	var extent := face.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, points)
+	return _check(extent.x <= room.x + 1 and extent.y <= room.y + 1,
+		"%s надпись %s вне %s" % [context, extent, room])
+
+
+func _layout(stage: String, controls: Array) -> bool:
+	var focus := root.gui_get_focus_owner()
+	for pixels: Vector2i in [BASE, Vector2i(1920, 1080)]:
+		root.size = pixels
+		for i in 4:
+			await process_frame
+		var context := "%s %s " % [stage, pixels]
+		if not _check(root.size == pixels and root.gui_get_focus_owner() == focus
+				and focus != null and focus.is_visible_in_tree(), context + "размер или фокус"): return false
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			var frame := root.get_texture().get_image()
+			var path := OS.get_environment("HOME").path_join("%s-%d.png" % [stage, pixels.x])
+			if not _check(frame != null and frame.get_size() == pixels and frame.save_png(path) == OK,
+					context + "кадр окна игры"): return false
+		var bounds := Rect2(Vector2.ZERO, Vector2(BASE))
+		var seen := {}
+		for control: Control in controls:
+			var rect := control.get_global_rect()
+			var clue := context + str(control.get_path())
+			if not _check(control.is_visible_in_tree() and rect.has_area() and bounds.encloses(rect),
+					clue + " вне рабочей области"): return false
+			for other: Control in seen:
+				if not _check(not rect.intersects(seen[other]), clue + " пересекает " + str(other.get_path())):
+					return false
+			seen[control] = rect
+			if not _caption(control, clue): return false
+	root.size = BASE
+	await process_frame
+	return true
