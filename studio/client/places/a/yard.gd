@@ -493,6 +493,7 @@ func _banner(shade: Color) -> void:
 	draw_line(Vector2(28, 95), Vector2(3, 95), IRON, 2.8)
 	var a := Vector2(6, 96)
 	var b := Vector2(24, 96)
+	var cloth := PackedVector2Array([a, b])
 	for i in range(1, 10):
 		var t := i / 9.0
 		var wave := sin(_time * 3.6 - t * 5.4)
@@ -506,8 +507,11 @@ func _banner(shade: Color) -> void:
 			var width := 0.34 if i in [4, 5] else 0.17
 			draw_line(left.lerp(right, 0.5 - width), left.lerp(right, 0.5 + width),
 					Color("#ffd786") * shade, 4.7)
+		cloth.insert(0, left)
+		cloth.append(right)
 		a = left
 		b = right
+	_cloth_shadow(cloth, Vector2(0, 158))
 
 
 func _wet_stone(day: float) -> void:
@@ -522,21 +526,42 @@ func _wet_stone(day: float) -> void:
 				Color(EMBER, light * (1.0 - t) * 0.39), 1.8, true)
 
 
+func _cloth_shadow(cloth: PackedVector2Array, base: Vector2, pole_height := 0.0) -> void:
+	# Same projected sunlight as the residents. The pole foot remains
+	# fixed and rain softens the cloth's shadow before nightfall.
+	var sun := _sun * (1.0 - 0.74 * _rain)
+	if sun <= 0.06:
+		return
+	var cast := Vector2(lerpf(-0.23, -0.54, sun), 0.29)
+	var shade := Color("182133", 0.35 * smoothstep(0.06, 1.0, sun))
+	var projected := PackedVector2Array()
+	if pole_height > 0.0:
+		draw_line(base, base + cast * pole_height, shade, 2.4, true)
+	for point: Vector2 in cloth:
+		projected.append(Vector2(point.x, base.y) + cast * (base.y - point.y))
+	draw_colored_polygon(projected, shade)
+
+
 func _standards(shade: Color) -> void:
 	for i in 2:
 		var base := Vector2(801 + 48 * i, 251 + 9 * i)
 		var pin := base + Vector2(0, -89)
+		var sail := pin + Vector2(2, 6)
+		# The gust reaches the second standard later and the lower corner
+		# trails the leading one. Leave the badge and hoist anchored.
+		var phase := _time * 3.6 - i * 0.8
+		var breeze := _wind * (1.0 - 0.4 * _rain)
+		var fly := sail + Vector2(31 + breeze * (4 + 3 * sin(phase)), 1.8 * breeze * sin(phase))
+		var tail := sail + Vector2(31 + breeze * (6 + 6 * sin(phase - 1.2)), 33 + 5 * breeze * sin(phase - 0.8))
+		var cloth := PackedVector2Array([sail, fly, tail, sail + Vector2(16, 29), sail + Vector2(0, 35)])
+		_cloth_shadow(cloth, base, base.y - pin.y)
 		draw_line(base - Vector2(14, -3), base + Vector2(7, 1), Color(IRON, 0.52), 5, true)
 		draw_line(base, pin, IRON, 5, true)
 		draw_line(base - Vector2.RIGHT, pin - Vector2.RIGHT, Color("#bd9062") * shade, 2, true)
 		draw_circle(pin, 4, Color("#f0c983") * shade)
-		var sail := pin + Vector2(2, 6)
-		var fly := sail + Vector2(31 + 4 * _wind, 3 * sin(_time * 2.8 - i))
-		var tail := fly + Vector2(2 * _wind, 33 + 4 * sin(_time * 2.6 - i))
-		var cloth := PackedVector2Array([sail, fly, tail, sail + Vector2(16, 29),
-				sail + Vector2(0, 35), sail])
 		var color := Color("#26485a") if i == 0 else Color("#812f27")
-		draw_colored_polygon(cloth.slice(0, 5), color * shade)
+		draw_colored_polygon(cloth, color * shade)
+		cloth.append(sail)
 		draw_polyline(cloth, Color("#d7aa69") * shade, 1.6, true)
 		draw_texture_rect(DRILL, Rect2(sail + Vector2(4, 2), Vector2(25, 25)), false, shade)
 
