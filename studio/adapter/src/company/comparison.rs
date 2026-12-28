@@ -259,7 +259,23 @@ pub(crate) fn compared(
         match comparison.column(p).and_then(|(draft, plan)| {
             let preview = plan.comparison(hero)?;
             super::pairs::attach_change(s, &draft, hero, &mut row)?;
-            describe_choice(&mut row, &draft.loadouts[comparison.index]);
+            let activated = &draft.loadouts[comparison.index];
+            describe_choice(&mut row, activated);
+            use guild_systems::skills::{
+                Branch,
+                milestones::{Milestone, Progress},
+            };
+            if activated.selection().branch == Some(Branch::Defense) {
+                let progress = Progress::for_goal(&draft, hero, Milestone::Defense)?;
+                if progress.selected && progress.reached(Milestone::Defense) {
+                    let reaction = activated.reaction();
+                    row["defense"] = json!({
+                        "reaction": super::options::reaction_id(reaction),
+                        "can_share": reaction == Some(Branch::Defense)
+                            && comparison.formation.participants().any(|id| id != hero)
+                    });
+                }
+            }
             if evidence.is_some()
                 && comparison
                     .formation
@@ -451,6 +467,87 @@ mod tests {
         );
         assert_eq!(b["passive"], "Стойкость · +5 здоровья");
         assert_eq!(s, original);
+    }
+
+    #[test]
+    fn выбор_обороны_должен_сохраниться_в_колонках_и_учесть_одиночный_строй() {
+        use guild_systems::{
+            campaign::Command,
+            roster::company::Change,
+            skills::{Action, Branch, Plan as Skill},
+        };
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        for _ in 0..2 {
+            s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+            for _ in 0..3 {
+                s = s
+                    .apply(
+                        s.revision,
+                        Command::Finish {
+                            point: s.active.unwrap(),
+                            won: true,
+                            steps: 30,
+                        },
+                    )
+                    .unwrap()
+                    .unwrap();
+            }
+        }
+        let ally = HeroId::new(2).unwrap();
+        s = s
+            .apply(s.revision, Command::Company(Change::Join(ally)))
+            .unwrap()
+            .unwrap();
+        s.skills.training = true;
+        s.skills.guild_drill = true;
+        s.progress.gain_experience(400).unwrap();
+        let selection = Selection {
+            secondary: Some(Secondary::BraceHit),
+            passive: Some(Passive::Vigor),
+            branch: None,
+        };
+        for (n, room) in [(1, 1), (1, 2), (1, 3), (2, 1)] {
+            s.skills
+                .credit(FOUNDER, n, room, [0, 0, 0, 3], selection)
+                .unwrap();
+        }
+        s.loadouts[0].set_selection(selection);
+        for (preset, name, action) in [
+            (Preset::First, "А", Action::Branch(Branch::Defense)),
+            (Preset::Second, "Б", Action::Reaction(Some(Branch::Defense))),
+        ] {
+            let plan = Skill::new(&s, &s.skills, FOUNDER, action).unwrap();
+            assert!(plan.action_for(ally).is_err());
+            s = s
+                .apply(s.revision, Command::Skill(Box::new(plan)))
+                .unwrap()
+                .unwrap();
+            let set = s.loadouts[0].capture_current(name, s.inventory.equipped(FOUNDER).unwrap());
+            s.loadouts[0].save(preset, set, &s.inventory).unwrap();
+        }
+        let bytes = crate::wire::encode(&s).unwrap();
+        let read = crate::wire::decode(&bytes).unwrap();
+        let offer =
+            super::super::targets::offer(&read, "m", atlas_data::get(0, 0).unwrap()).unwrap();
+        for (slots, shared) in [
+            (SOLO, false),
+            ([Some(FOUNDER), None, Some(ally), None, None], true),
+        ] {
+            let result = view(&read, &offer, slots, FOUNDER, 1).unwrap();
+            let sets = &result["sets"];
+            assert_eq!(sets[0]["reason"], "");
+            assert_eq!(sets[1]["reason"], "");
+            assert_eq!(sets[0]["passive"], sets[1]["passive"]);
+            assert_eq!(
+                sets[0]["defense"],
+                json!({"reaction":"none","can_share":false})
+            );
+            assert_eq!(
+                sets[1]["defense"],
+                json!({"reaction":"defense","can_share":shared})
+            );
+        }
+        assert_eq!(crate::wire::encode(&read).unwrap(), bytes);
     }
 
     fn pair() -> (State, Offer, HeroId) {

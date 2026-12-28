@@ -180,6 +180,8 @@ fn details(
         )
     };
     let (condition,mut effect):(String,String)=match action {
+        Action::Reaction(None) if sets.reaction() == Some(Branch::Defense) =>
+            ("Бесплатно.".into(),"Оба заряда Защитного удара останутся герою. Ветвь сохранится.".into()),
         Action::Reaction(None)=>("Бесплатно.".into(),"Отключить реакцию без смены ветви.".into()),
         Action::Reaction(Some(Branch::Assault))=>(format!("{} Размах и ветвь «Натиск».",branch("Размах",mastery[2])),"Раз за зал Размах выбирает второй целью противника с наименьшим здоровьем. Не занимает пассивную ячейку.".into()),
         Action::Reaction(Some(Branch::Defense))=>(format!("{} Защитный удар и ветвь «Оборона».",branch("Защитный удар",mastery[3])),"Раз за зал один из двух зарядов может защитить союзника от обхода. В одиночку оба остаются герою.".into()),
@@ -393,6 +395,11 @@ impl Session {
         let key = format!("{}:skill_confirm", self.prefix);
         reply["view"]["skill_offer"] =
             json!({"key":key,"title":title,"effect":effect,"gold":cost.gold,"metal":cost.metal});
+        if matches!(plan.action_for(self.selected_hero)?, Action::Reaction(_)) {
+            let offer = &mut reply["view"]["skill_offer"];
+            offer["id"] = id.into();
+            offer["hero_id"] = self.selected_hero.get().to_string().into();
+        }
         self.skill_offer = Some((key, plan));
         Ok(reply)
     }
