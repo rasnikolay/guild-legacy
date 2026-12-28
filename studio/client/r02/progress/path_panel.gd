@@ -4,6 +4,14 @@ signal closed()
 signal refresh()
 signal proceed(step: Dictionary)
 
+const Personal := preload("res://r02/progress/personal.gd")
+const SLOTS := {"blade":"Клинок", "chest":"Нагрудник", "gloves":"Перчатки", "boots":"Обувь"}
+var choices := {}
+var selector := OptionButton.new()
+var _view := {}
+var _paths := []
+var _source := Button.new()
+var _stale := false
 const ACTION := {"skill":"Открыть умение", "train":"Выбрать поход", "find":"К источнику",
 	"sharpen":"К заточке", "equip":"К снаряжению", "save":"К сохранению набора",
 	"specialize":"К специализации", "apply":"К выбору набора", "done":"Уже действует"}
@@ -25,9 +33,14 @@ func _ready() -> void:
 	offset_bottom = 360
 	color = Color("#10242f")
 	var title := Label.new()
-	title.text = "Личный путь · Воодушевление"
+	title.text = "Личный путь"
 	title.add_theme_font_size_override("font_size", 28)
-	_place(title, Rect2(40, 20, 560, 52))
+	_place(title, Rect2(40, 20, 210, 52))
+	selector.fit_to_longest_item = false
+	selector.clip_text = true
+	selector.accessibility_name = "Выбор личного пути"
+	_place(selector, Rect2(258, 20, 336, 52))
+	selector.item_selected.connect(_choose)
 	heroes.mount(self, Rect2(610, 20, 410, 52), "progress")
 	_place(_back, Rect2(1032, 20, 208, 52))
 	_back.text = "Назад   Esc"
@@ -39,10 +52,12 @@ func _ready() -> void:
 	_place(_hero, Rect2(650, 94, 590, 428))
 	_place(_note, Rect2(40, 534, 1200, 86))
 	_note.add_theme_color_override("default_color", Color("#ffda99"))
-	_place(_update, Rect2(40, 634, 420, 58))
+	_place(_update, Rect2(40, 634, 284, 58))
 	_update.text = "Обновить расчёт"
 	_update.pressed.connect(refresh.emit)
-	_place(_go, Rect2(486, 634, 754, 58))
+	_place(_source, Rect2(336, 634, 378, 58))
+	_source.pressed.connect(_open_source)
+	_place(_go, Rect2(726, 634, 514, 58))
 	_go.clip_text = true
 	_go.pressed.connect(func(): proceed.emit(_step))
 
@@ -58,9 +73,35 @@ func _price(sum: Dictionary) -> String:
 
 
 func present(view: Dictionary, account: Dictionary) -> void:
-	var p: Dictionary = view.path
+	_view = view
+	_stale = false
 	heroes.present(account)
-	_step = p.next.duplicate()
+	_paths = Personal.paths(view.path)
+	selector.clear()
+	var current := 0
+	for i in _paths.size():
+		selector.add_item(Personal.title(_paths[i]))
+		if _paths[i].id == choices.get(view.hero_id):
+			current = i
+	selector.disabled = _paths.size() < 2
+	selector.select(current)
+	_render(current)
+	show()
+	(_update if _go.disabled else _go).grab_focus()
+
+
+func _choose(index: int) -> void:
+	choices[_view.hero_id] = _paths[index].id
+	_render(index)
+	selector.grab_focus()
+
+
+func _render(index: int) -> void:
+	var p: Dictionary = _paths[index]
+	var view := _view
+	_step = p.next.duplicate(true)
+	_step.path_id = p.id
+	_step.title = Personal.title(p)
 	var titles := {}
 	for action in view.skills.actions:
 		titles[action.id] = action.title
@@ -72,15 +113,24 @@ func present(view: Dictionary, account: Dictionary) -> void:
 		if not node.ready and not node.selected:
 			state += " · нужны условия"
 		left.append("%s — %s" % [titles.get(node.id, node.id), state])
-	left.append("\nРасчёт при открытии по доступным вещам. Заточка уже включена. Оплата только вручную.")
+	if p.parts.is_empty():
+		left.remove_at(2)
+		left.append("\nЗаточка для ветви не требуется. Оплата только вручную.")
+	else:
+		left.append("\nРасчёт при открытии по доступным вещам. Заточка уже включена. Оплата только вручную.")
 	_cost.text = "\n".join(left)
-	var right := PackedStringArray(["%s · уровень %d · зачётов прикрытия %d" % [view.hero_name, int(p.level), int(p.uses)]])
+	var status := "в резерве" if p.get("in_reserve", false) else "не выбран"
+	if p.get("skill_selected", p.get("cover_selected", false)):
+		status = "выбран"
+	var right := PackedStringArray(["%s · уровень %d" % [view.hero_name, int(p.level)],
+		"%s · %s · зачётов %d" % [p.get("skill_title", "Прикрытие"), status, int(p.uses)]])
 	for mark in p.milestones:
 		var state := "достигнут" if mark.reached else "осталось уровней %d, зачётов %d" % [int(mark.missing_level), int(mark.missing_uses)]
-		right.append("%s · %d / %d — %s" % ["Страж" if mark.id == "warden" else "Воодушевление", int(mark.level), int(mark.uses), state])
+		right.append("%s · %d / %d — %s" % [Personal.title(mark), int(mark.level), int(mark.uses), state])
 	if p.has("branch"):
-		right.append("Ветвь Страж · " + ("выбрана" if p.branch.selected else str(p.branch.reason) if not p.branch.reason.is_empty() else "доступна"))
-	right.append("\nЧасти набора")
+		right.append("Ветвь %s · " % (Personal.title(p.branch) if p.branch.has("id") else "Страж") + ("выбрана" if p.branch.selected else str(p.branch.reason) if not p.branch.reason.is_empty() else "доступна"))
+	if not p.parts.is_empty():
+		right.append("\nЧасти набора")
 	for part in p.parts:
 		var desc := "нужно найти"
 		if not part.item_id.is_empty():
@@ -91,8 +141,10 @@ func present(view: Dictionary, account: Dictionary) -> void:
 				_step.item_id = part.item_id
 		elif part.get("guaranteed_win") != null:
 			desc = "гарантия за победу №%d на первом пути" % int(part.guaranteed_win)
-		right.append(("Нагрудник" if part.slot == "chest" else "Обувь") + " · " + desc)
+		right.append(str(SLOTS.get(part.slot, part.slot)) + " · " + desc)
 	right.append("\n" + p.effect)
+	if _step.get("missing") is Dictionary:
+		right.append("На ближайшую заточку не хватает · " + _price(_step.missing))
 	_hero.text = "\n".join(right)
 	_go.text = ACTION.get(_step.kind, "Недоступно")
 	if _step.kind == "skill":
@@ -101,16 +153,47 @@ func present(view: Dictionary, account: Dictionary) -> void:
 		_go.text += " · набор %d" % (int(_step.preset) + 1)
 	_go.tooltip_text = _go.text
 	_go.disabled = not ACTION.has(_step.kind) or _step.kind == "done" or (not p.busy_reason.is_empty() and _step.kind not in ["skill", "find", "train"])
-	_note.text = (p.busy_reason + " " + _step.reason).strip_edges()
+	var source: Dictionary = _step.source if _step.get("source") is Dictionary else {}
+	var kind: String = source.get("kind", "")
+	_source.visible = _step.kind != "find" and kind in ["route", "salvage", "node"]
+	_source.disabled = _stale
+	_source.text = {"route":"Источник на карте", "salvage":"Проверить разбор", "node":"К условию"}.get(kind, "")
+	_note.text = (p.busy_reason + " " + _step.reason + " " + str(source.get("text", ""))).strip_edges()
+	if _step.kind == "find" and kind != "route" and view.path.has("alternatives"):
+		_go.disabled = true
+		_note.text += " Доступного источника сейчас нет."
+	if not str(view.get("message", "")).is_empty():
+		_note.text = view.message + " " + _note.text
+	if _stale:
+		_go.disabled = true
+		_note.text = "Состояние изменилось. Обновите расчёт."
 	for box in [_cost, _hero, _note]:
 		box.scroll_to_line(0)
-	show()
-	(_update if _go.disabled else _go).grab_focus()
+
+
+func _open_source() -> void:
+	if _stale or not _source.is_visible_in_tree():
+		return
+	var jump := _step.duplicate(true)
+	match jump.source.kind:
+		"node":
+			jump.kind = "skill"
+			jump.id = jump.source.id
+		"salvage":
+			jump.kind = "salvage"
+			jump.item_id = jump.source.item_id
+		"route":
+			jump.kind = "find"
+		_:
+			return
+	proceed.emit(jump)
 
 
 func invalidate(message: String) -> void:
 	_note.text = message
-	var focused := _go.has_focus()
+	_stale = true
+	var focused := _go.has_focus() or _source.has_focus()
+	_source.disabled = true
 	_go.disabled = true
 	if focused and is_visible_in_tree():
 		_update.grab_focus()

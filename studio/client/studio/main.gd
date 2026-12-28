@@ -323,6 +323,7 @@ func _process(delta: float) -> void:
 	var destination: String = answer["page"]
 	if page == "receipt" and destination == "progress" and op == "progress" and _receipt_node == "personal" and _personal_trip.is_empty() and _skill_goal.get("id") == "personal":
 		_receipt_node = ""
+		$Progress.path_choices()[_skill_goal.hero_id] = _skill_goal.get("path_id", "rally")
 		_personal_trip = {"hero":_skill_goal.hero_id, "original":snapshot.hero_id, "run":_report_id}
 		_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
 	if page == "receipt" and destination == "progress" and op == "progress" and not _receipt_node.is_empty():
@@ -517,7 +518,8 @@ func _forecast_hero(id: String, room: int) -> void:
 	_send({"op":"map"})
 
 
-func _path_hero(id: String) -> void:
+func _path_hero(id: String, path_id: String) -> void:
+	$Progress.path_choices()[id] = path_id
 	_personal_trip = {"hero":id, "original":snapshot.hero_id, "run":_report_id}
 	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
 	_send({"op":"progress"})
@@ -570,6 +572,8 @@ func _skill_travel(destination: String, goal: Dictionary) -> void:
 	if destination == "set_target":
 		_skill_return = "map"
 		_send({"op":"set_target", "key":goal.key, "stop":goal.stop})
+	elif destination == "gear" and goal.get("kind") == "equip" and goal.get("path_gear", false):
+		_send({"op":"path_gear", "id":goal.path_id})
 	elif destination == "forge":
 		_bag_from_gear = false
 		$Bag.begin(false, false)
@@ -702,6 +706,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		$Home.reports.reset()
 		_comparison = {}
 		$Bag.clear_storage()
+		$Progress.path_choices().clear()
 		_route_nodes.clear()
 		_source_trip = {}
 		_workshop_trips.clear()
@@ -837,6 +842,14 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					break
 			if _retry_slots.size() != 5 or _retry_pair.x < 0:
 				answer.view.compare_enabled = false
+			var paths: Dictionary = $Progress.path_choices().duplicate()
+			if answer.view.get("until_personal") is Dictionary:
+				var stop: Dictionary = answer.view.until_personal
+				if not paths.has(stop.hero_id):
+					paths[stop.hero_id] = stop.id
+			if _skill_goal.get("id") == "personal" and former != "progress":
+				paths[_skill_goal.hero_id] = _skill_goal.get("path_id", "rally")
+			$Receipt.path_choices = paths
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
 			if former == "progress" and not _personal_trip.is_empty():
 				$Receipt.resume_comparison(_personal_trip.hero, false, true)
@@ -855,7 +868,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		"forge":
 			$Forge.present(answer.view)
 			if former == "progress" and _skill_return == "forge" and _skill_goal.get("kind") == "specialize":
-				$Forge.open_mode(int(_skill_goal.context.preset))
+				$Forge.open_mode(int(_skill_goal.context.preset), _skill_goal.get("path_id", ""))
 			if not _returning.is_empty():
 				$Forge.resume_workshop(_returning.mode)
 				_returning = {}

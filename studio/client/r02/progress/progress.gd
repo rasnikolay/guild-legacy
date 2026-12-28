@@ -175,6 +175,10 @@ func invalidate_path() -> void:
 		_path.invalidate("Завершён зал. Обновите расчёт, чтобы учесть изменения.")
 
 
+func path_choices() -> Dictionary:
+	return _path.choices
+
+
 func _proceed(step: Dictionary) -> void:
 	if step.kind == "skill":
 		_path.hide()
@@ -183,13 +187,17 @@ func _proceed(step: Dictionary) -> void:
 		_skills.selected = step.id
 		_open_skills()
 		return
-	var goal := {"id":"personal", "selected":true, "title":"Личный путь · " + _view.hero_name,
+	var goal := {"id":"personal", "selected":true, "title":step.title + " · " + _view.hero_name,
+		"path_id":step.path_id, "path_gear":_view.get("path_gear_enabled", false),
 		"hero_id":_view.hero_id, "kind":step.kind, "item_id":step.item_id, "context":{"preset":step.get("preset", 0)}}
 	if step.kind == "find":
-		goal.source_route = 0
-		goal.source_difficulty = 0
+		var source: Dictionary = step.source if step.get("source") is Dictionary else {}
+		goal.source_route = source.get("route_id", 0)
+		goal.source_difficulty = source.get("difficulty", 0)
 	if step.kind in ["find", "train"]:
 		travel.emit("map", goal)
+	elif step.kind == "salvage":
+		travel.emit("salvage", goal)
 	elif step.kind in ["sharpen", "specialize"]:
 		travel.emit("forge", goal)
 	else:
@@ -433,6 +441,8 @@ func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
 	if _path.visible:
+		if _path.selector.get_popup().visible:
+			return
 		if not _path.heroes.has_menu_input(event) and event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
 			_close_path()

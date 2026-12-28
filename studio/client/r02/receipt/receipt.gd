@@ -1,7 +1,11 @@
 extends Control
 
 signal forecast_requested(hero_id: String, room: int)
-signal path_requested(hero_id: String)
+signal path_requested(hero_id: String, path_id: String)
+
+const Personal := preload("res://r02/progress/personal.gd")
+var path_choices := {}
+var _path_id := ""
 var _volley := preload("res://r02/map/volley.gd").new()
 var _inspect := Button.new()
 var _saved_scroll := 0
@@ -291,8 +295,9 @@ func _show_battle(report: Variant, members: Array) -> void:
 		var member: Dictionary = members[_person]
 		_path.visible = member.get("path") is Dictionary and member.path.hero_id == member.hero_id
 		if _path.visible:
-			var cost: Dictionary = member.path.cost
-			_path.text = "Путь при открытии · осталось %d золота и %d металла" % [int(cost.gold), int(cost.metal)]
+			var path := Personal.choose(member.path, path_choices.get(member.hero_id, ""))
+			_path_id = path.id
+			_path.text = "%s · при открытии осталось %d золота и %d металла" % [Personal.title(path), int(path.cost.gold), int(path.cost.metal)]
 			_path.tooltip_text = "Актуальная цена при открытии отчёта. Нажмите для пересчёта."
 		_compare.text = ("Настроить наборы · " if _forecast.visible else "Сравнить наборы · ") + member.name
 		_forecast.text = "Сравнить в зале %d · %s" % [int(report.room), member.name]
@@ -344,7 +349,7 @@ func _resume_volley() -> void:
 func _path_hero() -> void:
 	if not _sent and _path.is_visible_in_tree():
 		_sent = true
-		path_requested.emit(_attempt.members[_person].hero_id)
+		path_requested.emit(_attempt.members[_person].hero_id, _path_id)
 
 
 func _forecast_hero() -> void:

@@ -112,6 +112,16 @@ func _pick_set(index: int) -> void:
 	_render()
 
 
+func highlight_mode(id: String) -> void:
+	if _pairs or not visible or not _offer.is_empty() or id.is_empty():
+		return
+	for i in _sets[_preset].choices.size():
+		if _sets[_preset].choices[i].id == id:
+			_pick(i)
+			_choices[i].grab_focus()
+			return
+
+
 func _pick(index: int) -> void:
 	_choice = index
 	_render()
