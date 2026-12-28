@@ -845,3 +845,79 @@ fn возврат_в_зал_не_должен_повторять_отмену_н
     a.run(11, None);
     assert!(a.rear_since(3, FOUNDER, from).is_none());
 }
+
+#[test]
+fn порядок_плана_должен_сохраниться_при_раннем_завершении_и_переносе_залпа() {
+    // В обоих планах цели заданы как 3, 1. В снимке цели отсортированы по ID.
+    for (route, location, version, tick, hp) in [(7, 13, 4, 20, 0), (8, 14, 5, 24, 10)] {
+        let data = Scenario::new(
+            Key {
+                route,
+                difficulty: 0,
+                version,
+            },
+            location,
+            route,
+            route,
+            "Пример",
+        )
+        .unwrap();
+        let first = scenario_tests::fitted(3, false);
+        let second = (first.0.clone(), starter(2).1);
+        let team = vec![first, second, starter(3)];
+        let expected = data.opening(&team).unwrap()[0];
+        let plan = plan_for(data, 1, team);
+        let mut a = plan.restore(&plan.checkpoint(tick)).unwrap();
+        assert!(a.volley_remaining().is_none());
+        assert_eq!(a.visible.targets[0].base.id, 1);
+        assert_eq!(a.volley_hits()[0].victim_id, 3);
+        a.run(1, None);
+        let rows = a.volley_remaining().unwrap();
+        assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [3, 1]);
+        assert_eq!(json!(rows), json!(expected)["remaining"]);
+        assert!(rows.iter().all(|r| r.hp == hp && r.shield == 0));
+        assert_eq!(a.result(), (hp == 0).then_some((true, tick + 1)));
+        assert_eq!(a.volley_hits().iter().any(|h| h.actor_id == 102), hp > 0);
+        let last = a.volley_hits().last().unwrap();
+        assert_eq!(
+            (last.tick, last.victim_id, last.damage),
+            (tick, 1, if hp == 0 { 22 } else { 6 })
+        );
+        if hp > 0 {
+            let resumed = plan.restore(&a.checkpoint()).unwrap();
+            assert_eq!(resumed.volley_remaining(), Some(rows));
+            assert_eq!(resumed.volley_hits(), a.volley_hits());
+        }
+    }
+}
+
+#[test]
+fn порядок_плана_не_должен_позволить_подменить_роль_при_равном_залпе() {
+    let plan = ordered_opening([1, 0, 2, 0, 0], 1);
+    let other = ordered_opening([1, 2, 0, 0, 0], 1);
+    let point = plan.checkpoint(20);
+    assert!(other.restore(&point).is_err());
+    let mut arena = plan.restore(&point).unwrap();
+    arena.run(1, None);
+    assert_eq!(
+        arena.comparison_key().unwrap(),
+        plan.comparison_key().unwrap()
+    );
+    assert_ne!(
+        arena.comparison_key().unwrap(),
+        other.comparison_key().unwrap()
+    );
+    let id = starter(2).1.hero_id;
+    assert_eq!(
+        json!(arena.volley_remaining()),
+        json!(other.comparison(id).unwrap().opening)["remaining"]
+    );
+    let view = arena.view();
+    let actor = &view["heroes"][1];
+    assert_eq!(actor["role"], "back");
+    assert_eq!(actor["hero_id"], "2");
+    assert_eq!(
+        actor["actor_id"],
+        arena.volley_hits().last().unwrap().actor_id
+    );
+}

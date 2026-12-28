@@ -212,7 +212,7 @@ fn новое_отправление_не_должно_принимать_уст
     );
 }
 
-fn fitted(gloves: u32, sharpen: bool) -> (Stats, Build) {
+pub(super) fn fitted(gloves: u32, sharpen: bool) -> (Stats, Build) {
     let mut s = state(1);
     equip(&mut s, ItemDef::Blade, 8, Some(Property::Group(3)));
     let item = s
