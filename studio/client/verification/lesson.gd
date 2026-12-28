@@ -3,6 +3,8 @@ extends SceneTree
 const Lesson := preload("res://r02/progress/lesson.gd")
 const Yard := preload("res://places/a/yard.gd")
 const Founding := preload("res://r02/insignia/founding.tscn")
+const Research := preload("res://r02/progress/research.gd")
+const Skills := preload("res://r02/progress/skills.gd")
 var _failed := false
 var _sent := {}
 
@@ -12,6 +14,7 @@ func _initialize() -> void:
 
 
 func _check() -> void:
+	_headers()
 	var lesson := Lesson.new()
 	root.add_child(lesson)
 	lesson.requested.connect(func(request: Dictionary): _sent = request)
@@ -26,6 +29,11 @@ func _check() -> void:
 	var sweep := _action("sweep","Размах")
 	var brace := _action("brace_hit","Защитный удар")
 	var view := {"hero_id":"4","skills":{"training":false,"secondary":"","actions":[training,sweep,brace]}}
+	view.skill_offer = _offer(training)
+	lesson.present(view,home,true)
+	_expect(lesson._cancel.has_focus() and not lesson._back.visible and lesson._apply.text == "Оплатить тренировку"
+		and lesson._cost.get_rect().end.x < lesson._cancel.position.x, "Цена и единственная отмена должны быть рядом с оплатой при входе из итога")
+	view.erase("skill_offer")
 	lesson.present(view,home)
 	lesson._proceed()
 	_expect(_sent == {"op":"skill_preview","key":"training"}, "Цена должна вести к проверке")
@@ -90,6 +98,29 @@ func _check() -> void:
 	if not _failed:
 		print("STUDIO_LESSON_OK")
 	quit(1 if _failed else 0)
+
+
+func _headers() -> void:
+	var page := Skills.new()
+	root.add_child(page)
+	var found := 0
+	for node in page.get_children():
+		if node is Label and node.text in ["Умения","Сохранённые наборы"]:
+			found += 1
+			var bounds := node.get_rect()
+			if node.text == "Умения":
+				_expect(bounds.end.y < page._tabs[0].position.y, "Заголовок должен быть выше вкладок")
+			else:
+				_expect(bounds.end.y < page._comparisons[0].position.y, "Подпись наборов должна быть выше их содержимого")
+	_expect(found == 2, "Обе подписи должны оставаться на экране")
+	page.free()
+	var actions := {}
+	for category in ["reserve","secondary"]:
+		for title in ["Размах","Защитный удар"]:
+			actions[category + title] = {"title":title,"category":category,"all_of":["training"]}
+	var text := Research.opens("training",actions)
+	_expect(text.count("Размах") == 1 and text.count("Защитный удар") == 1 and text.contains("резервный"),
+		"Одинаковые названия должны быть сгруппированы с сохранением назначения")
 
 
 func _action(id: String, title: String) -> Dictionary:
