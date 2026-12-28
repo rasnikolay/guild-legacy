@@ -125,6 +125,16 @@ pub(crate) fn receipt_entry(s: &State) -> Option<&'static str> {
     last_supply(s).map(|_| SUPPLY_ID)
 }
 
+/// Та же строка сравнения, но только для предмета этой попытки.
+pub(crate) fn receipt_link(s: &State) -> Option<Value> {
+    let fact = last_supply(s)?;
+    let evidence = Evidence {
+        observations: [fact].into(),
+        ..Evidence::default()
+    };
+    supply_comparison(s, &evidence).pop()
+}
+
 fn supply_comparison(s: &State, facts: &Evidence) -> Vec<Value> {
     let Key {
         route, difficulty, ..

@@ -465,6 +465,9 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     let reward = s.trails.history.last_grant.ok_or("Нет записи о выдаче.")?;
     if let Some(id) = crate::book::receipt_entry(s) {
         result["journal_id"] = id.into();
+        if let Some(link) = crate::book::receipt_link(s) {
+            result["journal_link"] = link;
+        }
     }
     result["experience"] = format!("+{} опыта", reward.xp).into();
     result["gold"] = format!("+{} золота", reward.gold).into();

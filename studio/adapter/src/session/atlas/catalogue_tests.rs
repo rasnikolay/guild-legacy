@@ -2332,3 +2332,34 @@ fn справочник_должен_подтвердить_источник_т�
     assert_ne!(row["sources"], partial_rows[0]["sources"]);
     assert_eq!(restored.treasury, paid);
 }
+
+#[test]
+fn итог_должен_ссылаться_на_свой_образец_при_двух_открытых() {
+    let mut s = start();
+    for (r, d) in [(0, 0), (4, 0), (4, 1), (10, 0), (10, 0)] {
+        let mut next = win(send(&s, r, d, false), 100);
+        crate::session::update_journal(&s, &mut next);
+        s = copy(&next);
+    }
+    let view = crate::book::view(&s);
+    let rows = view
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "supply")
+        .unwrap()["compare"]
+        .as_array()
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    for link in rows {
+        let v = guild_systems::drops::atlas_data::get(10, 0).unwrap();
+        let spec = offer(&s, "map", v).unwrap().loot[link["index"].as_u64().unwrap() as usize].spec;
+        let end = [s.last.unwrap()]
+            .into_iter()
+            .chain(s.trails.company.previous.iter().map(|r| r.end))
+            .find(|e| e.reward.is_some_and(|i| i.spec == spec))
+            .unwrap();
+        let receipt = views::archived(&s, end.attempt).unwrap();
+        assert_eq!(&receipt["journal_link"], link);
+    }
+}
