@@ -581,6 +581,7 @@ func reject_oversize() -> void:
 
 
 func show_error(message: String) -> void:
+	_refresh_find = false
 	_pin_id = ""
 	process_mode = PROCESS_MODE_INHERIT
 	if _automatic.visible:

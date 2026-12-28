@@ -65,6 +65,25 @@ func _pictures(screen, shown: bool) -> bool:
 	return (screen._nav._picture.texture != null) == shown and (not shown or count in [1, 2, 3])
 
 
+# Отдельные снимки проверяют только сопоставление. Данные кампании не меняются.
+func _sources() -> bool:
+	const Series := preload("res://r02/bag/series.gd")
+	var row := {"id":"7", "assignment_id":"7", "attempt_id":"8", "title":"А",
+		"slots":["2", "", "", "", ""], "income":{"cycles":"1", "wins":"1", "recent_ids":["41"]}}
+	var saved := Series.report(row)
+	row.income = {"cycles":"2", "wins":"2", "recent_ids":["41","43"]}
+	row.attempt_id = "9"
+	var home := {"runs":[row]}
+	var group := {"assignment_id":"7", "attempt_id":"9", "slots":row.slots.duplicate(),
+		"recent_ids":["41","43"], "cycles":"2", "total":"2", "title":"А"}
+	var groups := [{"assignment_id":"6", "recent_ids":["42"], "title":"Б", "total":"1"}, group]
+	var current := Series.resolve(saved, home, groups)
+	if not _require(current.get("ids") == ["41","43"] and saved.ids == ["41"] and saved.item == "41",
+			"Новые номера должны оставаться отдельно от прежней выборки"): return false
+	group.slots = ["", "2", "", "", ""]
+	return _require(Series.resolve(saved, home, groups).is_empty(), "После перестановки нельзя использовать прежний источник")
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not _require(args.size() == 1 and DisplayServer.get_name() == "headless", "Нужна изолированная проверка"):
@@ -119,5 +138,6 @@ func _run() -> void:
 			"Должны восстановиться выбор и картины"): return
 	_tap(KEY_ESCAPE)
 	if not await _page("home"): return
+	if not _sources(): return
 	print("GL_BAG_ENTRY_OK")
 	quit(0)
