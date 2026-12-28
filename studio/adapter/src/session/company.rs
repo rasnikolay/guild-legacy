@@ -145,6 +145,14 @@ fn take_confirmation(
 
 impl Session {
     pub(super) fn map_page(&mut self) -> Result<Value, String> {
+        // open_page очищает gear_focus. На карте переносим только адрес
+        // уже показанной подготовки, а сам план строим заново.
+        let refresh_item =
+            if self.page == Page::Map && self.target.is_none() && self.retry.is_none() {
+                self.gear_focus
+            } else {
+                None
+            };
         let workshop_item =
             if self.page == Page::Forge && self.target.is_none() && self.retry.is_none() {
                 self.gear_focus
@@ -170,6 +178,15 @@ impl Session {
                 &self.prefix,
                 true,
             );
+        }
+        if let Some(id) = refresh_item
+            && let Some(plan) =
+                company::pairs::prepare(s, self.selected_hero, Some((id, &self.prefix)))
+        {
+            view["pair_plan"] = plan;
+        }
+        if view["pair_plan"].is_object() {
+            self.gear_focus = workshop_item.or(refresh_item);
         }
         if let Some(retry) = &self.retry {
             view["retry"] = retry.view(s, &self.prefix)?;
