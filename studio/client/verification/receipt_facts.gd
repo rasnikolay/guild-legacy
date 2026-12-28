@@ -7,7 +7,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "guard_effect" in args or "pair_credit" in args or "pressure_pair" in args or "team_goals" in args or "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "sweep_credit" in args or "guard_effect" in args or "pair_credit" in args or "pressure_pair" in args or "team_goals" in args or "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -40,6 +40,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "sweep_credit" in OS.get_cmdline_user_args():
+		if _sweep_credit(page, view):
+			print("GL_SWEEP_CREDIT_OK")
+			quit(0)
+		return
 	if "guard_effect" in OS.get_cmdline_user_args():
 		if _guard_effect(page, view):
 			print("GL_GUARD_EFFECT_OK")
@@ -1052,6 +1057,56 @@ func _shield(page: Receipt, view: Dictionary) -> bool:
 		page._overview.jump.pressed.emit()
 		if panel.visible or page._overview._personal.text.contains("щит разбит") or page._sent:
 			_fail("Неполный или чужой контакт не должен открывать разбор при утрате " + field)
+			return false
+	return true
+
+
+# Модель по arena/volley_tests.rs. Две потери по 6, у второй цели
+# осталось 3 ОЗ. Примерка для подтверждения факта не нужна.
+func _sweep_credit(page: Receipt, sample: Dictionary) -> bool:
+	sample.merge({"run_id":"8","id":"8","cycle":2,"route_id":1,"difficulty":0,"slots":["2","","3","",""]})
+	sample.members[0].actor_id = 0
+	sample.members[1].actor_id = 101
+	var pair := {"hero_id":"2","attempt_id":"81","room":1,"hits":[]}
+	for target in [1,2]:
+		pair.hits.append({"actor_id":0,"action_id":5,"tick":76,"victim_id":target,
+			"damage":6,"hp":0 if target == 1 else 3,"shield_loss":0,"shield":0})
+	sample.action_room = {"run_id":"8","attempt_id":"81","cycle":2,"members":[
+		{"hero_id":"2","room":1,"name":"А","actor_id":0,"useful":{"sweep":1},"mastery":{"sweep":1}},
+		{"hero_id":"3","room":1,"name":"А","actor_id":101}],
+		"battle":{"room":1,"ticks":100,"sweep_pair":pair,"volley_hits":[
+			{"actor_id":0,"action_id":1,"tick":16,"victim_id":1,"damage":16,"hp":6,"shield_loss":0,"shield":0}]}}
+	var view: Dictionary = JSON.parse_string(JSON.stringify(sample))
+	page.present(view)
+	page._pick_person(1)
+	page._overview.jump.pressed.emit()
+	var quote := "Один взмах — две отметины"
+	var text: String = page._volley._columns[0].get_parsed_text()
+	if (page._person != 0 or text.count(quote) != 1 or text.count("мастерство Размаха +1") != 1
+			or not text.contains("Вторая цель №2 · здоровье −6 → 3")):
+		_fail("Один подтверждённый Размах должен объяснить один зачёт у его автора")
+		return false
+	if not _return_to_author(page, 0, quote):
+		return false
+	for key in ["second", "action", "mastery", "multiple"]:
+		var other := view.duplicate(true)
+		var room: Dictionary = other.action_room
+		var second: Dictionary = room.battle.sweep_pair.hits[1]
+		var author: Dictionary = room.members[0]
+		match key:
+			"second":
+				second.damage = 0
+			"action":
+				second.action_id = 6
+			"mastery":
+				author.erase("mastery")
+			"multiple":
+				author.useful.sweep = 2
+				author.mastery.sweep = 2
+		var fact := Episodes.fact(other, other.members[0], true)
+		var line: String = fact.get("line", "")
+		if line.contains(quote) or (key == "multiple" and not line.contains("за весь зал")):
+			_fail("Нельзя приписывать отдельный зачёт по неполному основанию · " + key)
 			return false
 	return true
 
