@@ -359,6 +359,97 @@ mod parallel {
         later.trails.company.reserves.remove(&(n, FOUNDER));
         assert!(encode(&later).is_err());
     }
+    fn proposal() -> (State, serde_json::Value) {
+        use guild_systems::treasury::{Amount, Treasury};
+        let mut s = ready();
+        s.skills.training = true;
+        for _ in 1..10 {
+            s = win(send(&s, 0, 0, false), 100);
+        }
+        s.treasury = Treasury::from_validated(Amount { gold: 48, metal: 5 }, 10);
+        let s = crate::session::focus::pin(s, "guild_drill")
+            .unwrap()
+            .unwrap();
+        let mut v = json!({});
+        crate::session::focus::attach(&s, FOUNDER, "p", &mut v).unwrap();
+        assert_eq!(v["contribution_enabled"], true);
+        (s, v["focus"]["distribution"]["groups"].clone())
+    }
+    #[test]
+    fn вклад_должен_перенести_оба_назначения_и_учесть_одну_выдачу() {
+        use crate::session::focus;
+        let (s, g) = proposal();
+        let mut first = step(&s, assign(&s, [0, 1, 0, 0, 0], 3));
+        focus::bind(&s, &mut first, g[0]["group_key"].as_str().unwrap()).unwrap();
+        let first = copy(&first);
+        let v = focus::current(&first, FOUNDER, "").unwrap();
+        let map = view(&first, "p").unwrap();
+        let route = map["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == 6 && r["difficulty"] == 0)
+            .unwrap();
+        let cmd = depart(
+            &first,
+            "p",
+            route["key"].as_str().unwrap(),
+            Some(["3", "", "2", "", ""].map(str::to_owned)),
+        )
+        .unwrap();
+        let mut both = step(&first, cmd);
+        assert!(focus::bind(&first, &mut both, g[1]["group_key"].as_str().unwrap()).is_err());
+        let key = v["distribution"]["groups"][1]["group_key"]
+            .as_str()
+            .unwrap();
+        both.enable_series(None).unwrap();
+        focus::bind(&first, &mut both, key).unwrap();
+        let end = finish(copy(&both), 11);
+        let v = focus::current(&end, FOUNDER, "").unwrap();
+        assert_eq!(v["contribution"]["gold"], "6");
+        let rows = &v["contribution"]["groups"];
+        assert_eq!(rows[0]["status"], "done");
+        assert_eq!(rows[1]["status"], "running");
+        assert_eq!(rows[1]["series"], true);
+        assert_eq!(v, focus::current(&copy(&end), FOUNDER, "").unwrap());
+    }
+    #[test]
+    fn оплата_цели_должна_снять_привязку_до_переноса() {
+        use crate::session::focus;
+        use guild_systems::{
+            skills::{Action, Plan},
+            treasury::{Amount, Treasury},
+        };
+        let (s, g) = proposal();
+        let mut first = single(&s, 1);
+        focus::bind(&s, &mut first, g[0]["group_key"].as_str().unwrap()).unwrap();
+        let end = finish(first, 11);
+        let mut funded = finish(single(&end, 1), 12);
+        funded.treasury = Treasury::from_validated(Amount { gold: 60, metal: 6 }, 12);
+        let plan = Plan::new(&funded, &funded.skills, FOUNDER, Action::GuildDrill).unwrap();
+        let paid = copy(&step(&funded, Command::Skill(Box::new(plan))));
+        assert!(paid.skills.guild_drill && paid.trails.company.focus.is_none());
+        assert!(paid.trails.company.tracking.is_none());
+        assert_eq!(paid.treasury.balance(), Amount::default());
+    }
+    #[test]
+    fn возврат_к_той_же_цели_не_должен_возродить_прежний_вклад() {
+        use crate::session::focus;
+        let (s, g) = proposal();
+        let key = g[0]["group_key"].as_str().unwrap();
+        let mut wrong = single(&s, 2);
+        assert!(focus::bind(&s, &mut wrong, key).is_err());
+        assert!(wrong.trails.company.tracking.is_none());
+        let mut first = single(&s, 1);
+        focus::bind(&s, &mut first, key).unwrap();
+        let old = first.trails.company.tracking.clone();
+        let mut off = focus::pin(copy(&first), "").unwrap().unwrap();
+        assert!(off.trails.company.tracking.is_none());
+        let same = focus::pin(copy(&off), "guild_drill").unwrap().unwrap();
+        assert!(focus::current(&same, FOUNDER, "").unwrap()["contribution"].is_null());
+        off.trails.company.tracking = old;
+        assert!(encode(&off).is_err());
+    }
     fn single(s: &State, id: u64) -> State {
         step(s, assign(s, [id, 0, 0, 0, 0], 3))
     }

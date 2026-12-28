@@ -250,6 +250,8 @@ struct Body {
     moments: Vec<(u64, moments::Saved)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     focus_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tracking: Option<crate::company::income::Tracking>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     until_focus: Vec<(u64, String)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -635,6 +637,7 @@ impl Body {
             decisions: decisions::capture(state)?,
             volleys: volley::capture(state)?,
             moments: moments::capture(state)?,
+            tracking: tracking(state)?,
             retries: state
                 .trails
                 .company
@@ -901,6 +904,9 @@ impl Body {
         }
         samples::restore(&mut state, self.samples)?;
         series::check_links(&state)?;
+        if let Some(plan) = self.tracking {
+            set_tracking(&mut state, plan)?;
+        }
         state.validate_in(catalogue)?;
         Ok(state)
     }
@@ -909,6 +915,26 @@ impl Body {
         let bytes = serde_json::to_vec(self).map_err(|_| INVALID)?;
         Ok(format!("{:x}", Sha256::digest(bytes)))
     }
+}
+
+pub(crate) fn tracking(
+    s: &State,
+) -> Result<Option<crate::company::income::Tracking>, &'static str> {
+    let Some(bytes) = &s.trails.company.tracking else {
+        return Ok(None);
+    };
+    let plan: crate::company::income::Tracking =
+        serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+    plan.validate(s)?;
+    Ok(Some(plan))
+}
+pub(crate) fn set_tracking(
+    s: &mut State,
+    plan: crate::company::income::Tracking,
+) -> Result<(), &'static str> {
+    plan.validate(s)?;
+    s.trails.company.tracking = Some(serde_json::to_vec(&plan).map_err(|_| INVALID)?);
+    Ok(())
 }
 
 pub fn encode(state: &State) -> Result<Vec<u8>, String> {
@@ -966,6 +992,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || !envelope.body.moments.is_empty()
             || !envelope.body.retries.is_empty()
             || envelope.body.focus_id.is_some()
+            || envelope.body.tracking.is_some()
             || !envelope.body.until_focus.is_empty()
             || !envelope.body.until_personal.is_empty()
             || envelope.body.support.is_some()

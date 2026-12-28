@@ -589,6 +589,7 @@ impl State {
             .is_some_and(|r| r.selected(&next.skills))
         {
             next.trails.company.focus = None;
+            next.trails.company.tracking = None;
         }
         next.stop_funded();
         next.revision = revision.checked_add(1).ok_or(Error::Overflow)?;

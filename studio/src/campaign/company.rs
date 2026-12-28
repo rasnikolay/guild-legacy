@@ -41,6 +41,7 @@ pub struct Company {
     // хранения по номеру попытки и не зависит от устройства боевой арены.
     pub contracts: BTreeMap<u64, Vec<u8>>,
     pub focus: Option<crate::skills::focus::Research>,
+    pub tracking: Option<Vec<u8>>,
     pub workshop: crate::forge::workshop::Workshop,
     pub preset: Option<company::preset::Plan>,
     pub retries: BTreeMap<u64, u64>,

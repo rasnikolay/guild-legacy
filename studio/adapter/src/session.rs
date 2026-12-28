@@ -223,6 +223,7 @@ enum Request {
         away: bool,
     },
     Depart {
+        group_key: Option<String>,
         until_personal: Option<focus::Personal>,
         until_focus: Option<String>,
         order_key: Option<String>,
@@ -694,6 +695,7 @@ impl Session {
                 Ok(json!({"ok":true,"page":"orders","view":{"key":key,"orders":rows}}))
             }
             Depart {
+                group_key,
                 until_personal,
                 until_focus,
                 order_key,
@@ -749,6 +751,9 @@ impl Session {
                     }
                     if let Some(retry) = &self.retry {
                         retry.link(&mut next)?;
+                    }
+                    if let Some(key) = group_key {
+                        focus::bind(&draft, &mut next, &key)?;
                     }
                     if start && background {
                         next.trails.playback = Some(Playback::BACKGROUND);
@@ -820,6 +825,10 @@ impl Session {
         };
         let mut reply = json!({"ok":true,"page":page,"home":home});
         reply["view"] = view;
+        if page == "home" && !self.profiles.unavailable {
+            reply["home"]["focus"] =
+                focus::current(&self.state, self.selected_hero, "").unwrap_or(Value::Null);
+        }
         if page == "bag" {
             reply["view"]["pin_enabled"] = true.into();
             reply["view"]["scope_max_bytes"] = crate::worker::SCOPE_MAX_BYTES.into();

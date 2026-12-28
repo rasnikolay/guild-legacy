@@ -13,6 +13,7 @@ pub(super) fn pin(mut s: State, id: &str) -> Result<Option<State>, String> {
         return Ok(None);
     }
     s.trails.company.focus = choice;
+    s.trails.company.tracking = None;
     s.revision = s.revision.checked_add(1).ok_or(STALE)?;
     s.validate()?;
     Ok(Some(s))
@@ -26,10 +27,11 @@ impl Session {
     }
 }
 pub(super) fn attach(s: &State, hero: HeroId, prefix: &str, v: &mut Value) -> Result<(), String> {
+    v["contribution_enabled"] = true.into();
     v["focus"] = Value::Null;
     v["suggested"] = Value::Null;
-    if let Some(node) = s.trails.company.focus {
-        v["focus"] = skills::focus(s, hero, node.id(), prefix)?;
+    if s.trails.company.focus.is_some() {
+        v["focus"] = current(s, hero, prefix)?;
         if !prefix.is_empty() {
             v["skills"]["suggested_id"] = Value::Null;
         }
@@ -37,6 +39,23 @@ pub(super) fn attach(s: &State, hero: HeroId, prefix: &str, v: &mut Value) -> Re
         v["suggested"] = skills::suggested(s, hero)?;
     }
     Ok(())
+}
+
+pub(super) fn current(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
+    let Some(node) = s.trails.company.focus else {
+        return Ok(Value::Null);
+    };
+    let mut row = skills::focus(s, hero, node.id(), prefix)?;
+    if let Some(plan) = crate::wire::tracking(s)? {
+        plan.attach(s, &mut row);
+    }
+    Ok(row)
+}
+
+pub(super) fn bind(before: &State, after: &mut State, key: &str) -> Result<(), &'static str> {
+    let prior = crate::wire::tracking(before)?;
+    let plan = crate::company::income::Tracking::start(before, after, key, prior.as_ref())?;
+    crate::wire::set_tracking(after, plan)
 }
 
 pub(super) fn scope(
