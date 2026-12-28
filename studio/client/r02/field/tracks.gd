@@ -40,7 +40,7 @@ static func paint(layer: Node2D, route: int, rows: Array[Dictionary]) -> void:
 static func _path(origin: Vector2, target: Vector2, flank: bool, radius: float) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	var axis := origin.direction_to(target)
-	var start := origin + axis * (radius + 4.0)
+	var start := origin + axis * (radius + 4.0) + Vector2.DOWN * 8.0
 	# Separate the ends by the incoming side even when one stroke is
 	# filtered out. Both continue to point to the same foot position.
 	var side := -1.0 if origin.y < 390.0 else 1.0
@@ -57,9 +57,11 @@ static func _path(origin: Vector2, target: Vector2, flank: bool, radius: float) 
 		lane = minf(596.0, target.y + 86.0)
 	var span := origin.x - target.x
 	var near := Vector2(origin.x - span * 0.19, lane)
-	var far := Vector2(target.x + span * 0.27, lane)
+	var far := Vector2(target.x + maxf(64.0, span * 0.27), lane)
 	start = origin.move_toward(near, minf(radius, origin.distance_to(near) * 0.7))
-	end = target.move_toward(far, 40.0)
+	# Land outside the straight notch even when the rear seat is the
+	# only occupied one. Keep the lower splash above the health strip.
+	end = target + Vector2(54.0, clampf((lane - target.y) * 0.3, -23.0, 15.0))
 	for i in 17:
 		points.append(start.bezier_interpolate(near, far, end, i / 16.0))
 	return points
