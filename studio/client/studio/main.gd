@@ -1036,6 +1036,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					answer.view.selected_difficulty = _skill_goal.source_difficulty
 			if _skill_return == "map" and _skill_goal.get("id") == "personal" and _skill_goal.get("kind") == "train":
 				answer.view.training_hero = _skill_goal.hero_id
+			if _skill_return == "map" and _skill_goal.get("id") == "personal":
+				answer.view.personal_choice = {"hero_id":_skill_goal.hero_id, "id":_skill_goal.get("path_id", "")}
 			var goal := _goal_text()
 			if answer.view.get("focus") is Dictionary:
 				var research: Dictionary = answer.view.focus

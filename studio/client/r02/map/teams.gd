@@ -19,6 +19,12 @@ var _reviewed := false
 var _token := ""
 var _reason := ""
 var _stale := false
+var focus := {}
+var personal := {}
+var preview_only := false
+var _options: Array[Button] = []
+var _outcome := RichTextLabel.new()
+var _people := {}
 
 
 func _place(node: Control, rect: Rect2, size: int) -> void:
@@ -39,7 +45,7 @@ func _ready() -> void:
 	_place(_picture, Rect2(60, 87, 1160, 150), 17)
 	for i in 2:
 		var column := RichTextLabel.new()
-		_place(column, Rect2(60 + 590 * i, 258, 570, 230), 18)
+		_place(column, Rect2(60 + 590 * i, 252, 570, 168), 18)
 		column.add_theme_font_size_override("normal_font_size", 18)
 		column.focus_mode = FOCUS_ALL
 		_details.append(column)
@@ -48,7 +54,15 @@ func _ready() -> void:
 		button.text = "Оставить строй " + ("А" if i == 0 else "Б")
 		button.pressed.connect(_choose.bind(i))
 		_pick.append(button)
-	_place(_status, Rect2(60, 495, 1160, 108), 18)
+		var option := Button.new()
+		_place(option, Rect2(60, 426 + i * 48, 218, 42), 16)
+		option.text = "Если победит " + ("А" if i == 0 else "Б")
+		option.pressed.connect(_show_outcome.bind(i))
+		_options.append(option)
+	_place(_outcome, Rect2(298, 425, 922, 96), 17)
+	_outcome.add_theme_font_size_override("normal_font_size", 17)
+	_outcome.focus_mode = FOCUS_ALL
+	_place(_status, Rect2(60, 526, 1160, 86), 18)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_start, Rect2(720, 618, 500, 60), 20)
 	_start.pressed.connect(_confirm)
@@ -57,6 +71,10 @@ func _ready() -> void:
 func reset() -> void:
 	hide()
 	_picture.clear()
+	_people.clear()
+	_outcome.hide()
+	for button in _options:
+		button.hide()
 	_waiting = ""
 	_token = ""
 	_route = {}
@@ -69,6 +87,9 @@ func open(route: Dictionary, drafts: Array, people: Array, reason: String) -> vo
 	reset()
 	_route = route
 	_reason = reason
+	for hero in people:
+		if hero.has("items"):
+			_people[hero.id] = hero
 	_index = 0
 	for slots in drafts:
 		var heroes := []
@@ -92,7 +113,7 @@ func _next() -> void:
 		_waiting = "opening"
 		_controls("Сверяем пять мест и прогноз каждого зала…")
 		requested.emit({"op":"opening", "key":_route.key, "slots":_teams[_index].slots.duplicate()})
-	elif _reason.is_empty():
+	elif _reason.is_empty() or preview_only:
 		_waiting = "teams_preview"
 		_reviewed = true
 		_controls("Проверяем героев и вещи обоих отрядов…")
@@ -127,13 +148,53 @@ func receive(op: String, data: Dictionary) -> void:
 			invalidate()
 			return
 		_teams[i].reason = data.teams[i].reason
+		_teams[i].if_won = data.teams[i].get("if_won")
+		_options[i].visible = _teams[i].if_won is Dictionary
+	if _options[0].visible or _options[1].visible:
+		_show_outcome(0 if _options[0].visible else 1)
 	_picture.present(_teams)
 	var reason: String = data.get("reason", "")
-	if data.get("allowed", false) and reason.is_empty():
+	if preview_only:
+		reason = _reason
+	elif data.get("allowed", false) and reason.is_empty():
 		_token = data.get("key", "")
 	if _token.is_empty() and reason.is_empty():
 		reason = "Нет ключа общей отправки."
 	_controls(reason)
+
+
+func _show_outcome(index: int) -> void:
+	if _stale or not _options[index].visible:
+		return
+	var team: Dictionary = _teams[index]
+	var win: Dictionary = team.if_won
+	var lines := PackedStringArray(["Если победит только %s · зачёты зависят от боя" % ("А" if index == 0 else "Б")])
+	var path := {}
+	var student: Dictionary = _people.get(personal.get("hero_id", ""), {})
+	if not student.is_empty() and student.id in team.slots and student.get("path") is Dictionary and student.path.hero_id == student.id:
+		path = preload("res://r02/progress/personal.gd").choose(student.path, personal.id)
+		if path.id != personal.id:
+			path = {}
+	var valid := personal.is_empty() or not path.is_empty()
+	if valid and win.get("focus") is Dictionary and win.focus.id == focus.get("id"):
+		var missing: Dictionary = win.focus.missing_after
+		lines.append("+%s золота · казна %s/%s · до «%s» не хватает %s золота и %s металла" % [
+			win.gold, win.have_after.gold, win.have_after.metal, focus.title, missing.gold, missing.metal])
+	elif valid and win.get("focus") == null and focus.is_empty():
+		lines.append("+%s золота · в казне %s золота и %s металла" % [win.gold, win.have_after.gold, win.have_after.metal])
+	for row in win.members:
+		if row.hero_id not in team.slots or not _people.has(row.hero_id):
+			continue
+		var hero: Dictionary = _people[row.hero_id]
+		var line := "%s · опыт %s + %s → %s" % [hero.name, row.xp_before, row.xp, row.xp_after]
+		if not path.is_empty() and path.hero_id == hero.id:
+			line += " · " + preload("res://r02/progress/personal.gd").title(path)
+		lines.append(line)
+	_outcome.text = "\n".join(lines)
+	_outcome.scroll_to_line(0)
+	_outcome.show()
+	for i in 2:
+		_options[i].modulate = Color("#ffda99") if i == index else Color.WHITE
 
 
 func _show_forecast(team: Dictionary, rooms: Array) -> void:
@@ -170,6 +231,10 @@ func invalidate(message := "Состав или условия изменили�
 	_stale = true
 	_token = ""
 	_picture.clear()
+	_people.clear()
+	_outcome.hide()
+	for button in _options:
+		button.hide()
 	for column in _details:
 		column.text = ""
 	_controls(message)

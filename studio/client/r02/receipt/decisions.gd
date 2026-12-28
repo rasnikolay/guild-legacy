@@ -30,6 +30,15 @@ static func personal(row: Dictionary, won: bool) -> PackedStringArray:
 		return lines
 	var f: Dictionary = row.facts
 	lines.append("Нанесено урона здоровью %d · снято щита %d" % [f.hp_dealt, f.shield_removed])
+	var moves := {"sweep":"Размах", "brace_hit":"Защитный удар", "cover":"Прикрытие", "sunder":"Пробой", "mend":"Лечение"}
+	for slot in ["secondary", "reserve"]:
+		var id: Variant = f.get(slot)
+		if not moves.has(id):
+			continue
+		var label := "Основной приём" if slot == "secondary" else "Резерв"
+		var count: Variant = row.get("useful", {}).get(id)
+		var uses := " · полезных применений %d" % int(count) if count != null else ""
+		lines.append("%s · %s%s" % [label, moves[id], uses])
 	if f.get("shield_contacts") != null:
 		lines.append("Попаданий с уроном по щиту · %d" % f.shield_contacts)
 	if f.simultaneous_loss > 0:

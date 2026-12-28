@@ -385,6 +385,8 @@ func present(view: Dictionary) -> void:
 	_can_compare = view.get("compare_enabled", false)
 	_opening_enabled = view.get("opening_enabled", false)
 	_teams_enabled = view.get("teams_enabled", false)
+	_party.teams.focus = view.focus if view.get("focus") is Dictionary else {}
+	_party.teams.personal = view.get("personal_choice", {})
 	_blade_enabled = view.get("sharpen_return_enabled", false)
 	_research = view.focus if view.get("until_focus_enabled", false) and view.get("focus") is Dictionary else {}
 	if not keep or not _orders_enabled:
@@ -657,6 +659,7 @@ func adjust_party(hero_id: String, expected: Vector2i) -> bool:
 
 
 func _trial_route() -> void:
+	_party.teams.preview_only = false
 	var route: Dictionary = {} if _routes.is_empty() else _routes[_selected]
 	var reason := ""
 	if not _opening_enabled or not route.get("cleared", false) or route.get("key", "").is_empty() or not route.unlocked:
@@ -665,7 +668,8 @@ func _trial_route() -> void:
 		reason = "Доступно сравнение без общей отправки."
 	elif _goal_index(route) >= 0 or not _set_target.is_empty() or not _order.is_empty() or not _tracked.key.is_empty():
 		reason = "Общая отправка доступна без цели вещи, заказа и группового плана."
-	elif not _training_hero.is_empty() or _retrying:
+	elif not _party.teams.personal.is_empty() or _retrying:
+		_party.teams.preview_only = true
 		reason = "Для общей отправки откройте обычную карту из двора."
 	_party.allow_trial(route, reason)
 
