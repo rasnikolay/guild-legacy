@@ -1,7 +1,10 @@
 extends Control
 
 const Interface := preload("res://r02/insignia/interface.gd")
-var _overview := preload("res://r02/receipt/overview.gd").new()
+const Overview := preload("res://r02/receipt/overview.gd")
+var _overview := Overview.new()
+var adjust_origin := {}
+var _quick := {}
 var _details := Button.new()
 var _training := Button.new()
 var _chapter_text := Label.new()
@@ -296,6 +299,8 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_show_order(view, active)
 	_workshop.visible = workshop and not active
 	_running = active
+	adjust_origin = {}
+	_quick = {}
 	income.present(view, active)
 	remaining = {}
 	if not active and view.get("continuation") is Dictionary:
@@ -349,6 +354,8 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	if not active and view.get("goal_selected", false):
 		var outcome := "Цель получена и защищена от авторазбора." if view.goal_met else "Цель не выпала."
 		message = (outcome + "\n" + message).strip_edges()
+	if not active and not Overview.solo_loss(view).is_empty() and not view.get("goal_selected", false):
+		message = "Перед повтором можно изменить строй или набор героя."
 	_fill(%Message, message)
 	_fill_rewards(view if won else {})
 	_grant_party.clear()
@@ -424,13 +431,18 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		if view.get("briefing") is Dictionary and not str(view.briefing.get("text", "")).is_empty():
 			_fill(_chapter_text, "Двор сейчас\n" + view.briefing.text)
 		var jump := _overview.jump
-		if _resume.visible:
+		_quick = _quick_origin()
+		Interface.button(jump, "secondary" if _quick.is_empty() else "primary")
+		if not _quick.is_empty():
+			jump.text = "Подготовить №" + _quick.hero_id
+			jump.show()
+		elif _resume.visible:
 			jump.text = _resume.text
 			jump.show()
 		elif _overview.participant >= 0 and _overview.participant < _tabs.size():
 			jump.text = "Личный итог · " + _tabs[_overview.participant].text
 			jump.show()
-		jump.tooltip_text = jump.text
+		jump.tooltip_text = jump.text if _quick.is_empty() else "Тот же путь и сложность · изменить строй или набор без отправки"
 	_training.visible = not active and won and goal.is_empty() and not _auto and not _resume.visible and _can_train(view, hero_id)
 	_arrange_actions(won, view.get("has_find", true), active)
 	_sent = false
@@ -715,10 +727,60 @@ func _path_hero() -> void:
 		path_requested.emit(_attempt.members[_person].hero_id, _path_id)
 
 
-func _adjust_hero() -> void:
-	if not _sent and _adjust.is_visible_in_tree():
-		_sent = true
-		adjust_requested.emit(_attempt.members[_person].hero_id, _attempt.attempt_id)
+func _origin_for(id: String, quick: bool) -> Dictionary:
+	for key in ["run_id", "attempt_id"]:
+		if not _attempt.get(key) is String or _attempt[key].is_empty():
+			return {}
+	for key in ["route_id", "difficulty"]:
+		var value: Variant = _attempt.get(key)
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value < 0 or value > 255 or value != int(value):
+			return {}
+	if (not _attempt.get("slots") is Array or _attempt.slots.size() != 5
+			or id.is_empty() or _attempt.slots.count(id) != 1):
+		return {}
+	return {"run_id":_attempt.run_id, "attempt_id":_attempt.attempt_id, "hero_id":id,
+		"route_id":_attempt.route_id, "difficulty":_attempt.difficulty,
+		"slots":_attempt.slots.duplicate(), "quick":quick}
+
+
+func _quick_origin() -> Dictionary:
+	if (_running or not _adjust.visible or _resume.visible or _auto or not adjust_requested.has_connections()
+			or _attempt.get("can_adjust") != true or _attempt.get("income") is Dictionary
+			or _attempt.get("repeat", false) or _attempt.get("away", false)):
+		return {}
+	var loss := Overview.solo_loss(_attempt)
+	var home: Variant = _attempt.get("receipt_home")
+	if loss.is_empty() or not home is Dictionary or not home.get("heroes") is Array:
+		return {}
+	var origin := _origin_for(loss.hero_id, true)
+	if origin.is_empty() or _attempt.get("id", origin.run_id) != origin.run_id:
+		return {}
+	var free := false
+	for hero in home.heroes:
+		if hero is Dictionary and hero.get("id") == loss.hero_id:
+			if free or hero.get("busy_reason") != "":
+				return {}
+			free = true
+	if not free or not home.get("reports") is Array:
+		return {}
+	# Порядок отчётов меняется, пока другие отряды завершают походы.
+	for report in home.reports:
+		if report is Dictionary and report.get("id") == origin.run_id and report.get("attempt_id") == origin.attempt_id:
+			if report.get("slots") == origin.slots and report.get("won") == false and report.get("room") == loss.room:
+				return origin
+	return {}
+
+
+func _adjust_hero(quick := false) -> void:
+	if _sent or not _adjust.is_visible_in_tree():
+		return
+	if quick and (_quick.is_empty() or _quick != _quick_origin() or _person != 0):
+		show_error("Условия изменились. Откройте итог заново.")
+		return
+	var id: String = _attempt.members[_person].hero_id
+	adjust_origin = _origin_for(id, quick)
+	_sent = true
+	adjust_requested.emit(id, _attempt.attempt_id)
 
 
 func _forecast_hero() -> void:
@@ -734,7 +796,16 @@ func _compare_hero() -> void:
 	compare_requested.emit(_attempt.members[_person].hero_id)
 
 
-func resume_comparison(hero_id: String, forecast := false, personal := false, adjusting := false) -> void:
+func resume_comparison(hero_id: String, forecast := false, personal := false, adjusting := false, origin := {}) -> void:
+	if adjusting and not origin.is_empty():
+		var quick: bool = origin.get("quick", false)
+		if origin != _origin_for(hero_id, quick) or (quick and origin != _quick_origin()):
+			_retry.grab_focus()
+			return
+		if quick:
+			_scroll.scroll_vertical = 0
+			_overview.jump.grab_focus()
+			return
 	for i in _attempt.get("members", []).size():
 		if _attempt.members[i].hero_id == hero_id:
 			_pick_person(i)
@@ -906,6 +977,9 @@ func show_error(message: String) -> void:
 		message += "\nОткройте итог заново, чтобы проверить замену."
 	_fill(%Message, message)
 	if _overview.visible:
+		if not _quick.is_empty():
+			_quick = {}
+			_overview.jump.hide()
 		_overview.show_error(message)
 		_arrange_actions(_attempt.won, _attempt.get("has_find", true))
 		_primary.grab_focus()
@@ -945,6 +1019,9 @@ func resume_chapter(pair: Vector2i) -> void:
 func _follow_result() -> void:
 	if _sent or not _overview.jump.is_visible_in_tree():
 		return
+	if not _quick.is_empty():
+		_adjust_hero(true)
+		return
 	if _resume.visible:
 		_request(remaining_requested)
 		return
@@ -980,6 +1057,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		for road in _overview.links:
 			actions.append(road)
 	if _overview.visible and _overview.jump.visible:
+		if not _quick.is_empty():
+			_primary = _overview.jump
 		actions.append(_overview.jump)
 	var first_detail := actions.size()
 	for child in _episodes.get_children():
@@ -1056,7 +1135,7 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 			button.focus_neighbor_top = button.get_path_to(actions[0])
 			button.focus_neighbor_bottom = button.get_path_to(actions[first_detail])
 		elif i < first_detail:
-			button.focus_neighbor_bottom = button.get_path_to(_primary)
+			button.focus_neighbor_bottom = button.get_path_to(_retry if button == _primary else _primary)
 			if button == _overview.jump and not _overview.links.is_empty():
 				button.focus_neighbor_top = button.get_path_to(actions[0])
 			elif _overview.jump.visible and _overview.visible and button != _overview.jump:
