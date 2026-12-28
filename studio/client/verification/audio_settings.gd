@@ -16,6 +16,12 @@ func _check() -> void:
 	root.add_child(menu)
 	menu.setup(config, null, false)
 	menu.open(false)
+	await process_frame
+	for id in ["Title", "Subtitle"]:
+		var line: Label = menu._panel.get_node(id)
+		if menu._back.get_global_rect().end.x + 16 > line.get_global_rect().position.x:
+			_fail("Кнопка возврата должна оставлять зазор перед заголовком настроек")
+			return
 	var music := AudioServer.get_bus_index(Mixer.MUSIC)
 	var effects := AudioServer.get_bus_index(Mixer.EFFECTS)
 	if music <= 0 or effects <= 0 or music == effects:

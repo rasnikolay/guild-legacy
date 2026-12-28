@@ -42,10 +42,10 @@ func _ready() -> void:
 	frame.set_border_width_all(2)
 	frame.set_corner_radius_all(10)
 	_panel.add_theme_stylebox_override("panel", frame)
-	_button(_back, "Back", "Назад · Esc", Rect2(36, 30, 48, 44), "back")
+	_button(_back, "Back", "Назад · Esc", Rect2(36, 30, 108, 44), "back")
 	_back.pressed.connect(leave)
-	_label("Настройки", Rect2(108, 24, 680, 54), "title")
-	_label("Для всех кампаний на этом компьютере", Rect2(108, 72, 680, 26), "note")
+	_label("Настройки", Rect2(168, 24, 620, 54), "title").name = "Title"
+	_label("Для всех кампаний на этом компьютере", Rect2(168, 72, 620, 26), "note").name = "Subtitle"
 	_label("Режим окна", Rect2(36, 121, 352, 52), "body")
 	_button(_screen, "Fullscreen", "", Rect2(406, 121, 382, 52))
 	_screen.toggle_mode = true
