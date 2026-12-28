@@ -126,6 +126,8 @@ func _ready() -> void:
 	_summary.add_theme_color_override("font_color", Art.GOLD)
 	_summary.add_theme_font_size_override("font_size", 17)
 	_summary.clip_text = true
+	_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_summary.mouse_filter = MOUSE_FILTER_PASS
 	_board.details.get_v_scroll_bar().focus_mode = Control.FOCUS_NONE
 	$Board/Notice.get_v_scroll_bar().focus_mode = Control.FOCUS_NONE
 	_bar.value_changed.connect(_scroll)
@@ -505,6 +507,7 @@ func _display(notice: String = "") -> void:
 	_summary.size.x = 416 if _wearer.visible else 564
 	_summary.visible = not _summary.text.is_empty()
 	_summary.tooltip_text = _summary.text
+	_summary.accessibility_name = _summary.text
 	_board.details.offset_top = 312 if _summary.visible else 166
 	_compact = not _board.details.visible and not _summary.visible
 	if _summary.visible:
