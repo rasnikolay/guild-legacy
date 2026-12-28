@@ -822,8 +822,8 @@ func _process(delta: float) -> void:
 	if op == "orders" and page == "map":
 		$Map.receive_orders(answer.get("view", {}) if destination == "orders" else {})
 		return
-	if page == "map" and op == "depart" and destination in ["home","fight"]:
-		_remember_find(answer.home)
+	if page == "map" and op in ["depart","confirm","preset_depart"] and destination in ["home","fight"]:
+		_remember_find(answer.home,op == "depart")
 	if page == "map" and op == "depart" and destination in ["home", "fight"] and _forecast.has("attempt"):
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
@@ -1326,7 +1326,7 @@ func _replace_target(item: Dictionary) -> void:
 	_send({"op":"replace_target", "key":item.key})
 
 
-func _remember_find(home: Dictionary) -> void:
+func _remember_find(home: Dictionary, single: bool) -> void:
 	for id in _find_origins.keys():
 		if not (home.get("runs",[]) + home.get("reports",[])).any(func(row): return row.id == id):
 			_find_origins.erase(id)
@@ -1334,7 +1334,7 @@ func _remember_find(home: Dictionary) -> void:
 		if snapshot.get("runs",[]).any(func(old): return old.id == run.id):
 			continue
 		_find_origins[run.id] = {"campaign":snapshot.get("campaign_id"), "attempt":run.get("attempt_id"),
-			"focus":$Map._intent.get("research",{}).duplicate(true)}
+			"focus":$Map._intent.get("research",{}).duplicate(true) if single else {}}
 
 
 func _issued_candidate(view: Dictionary, home: Dictionary) -> Dictionary:

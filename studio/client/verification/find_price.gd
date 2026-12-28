@@ -38,6 +38,16 @@ func _check_price() -> bool:
 		other[field] = {"goal_met":true,"find_id":"4","salvage_find":null}[field]
 		if not _receipt.metal_candidate(other).is_empty():
 			return false
+	var started := {"runs":[{"id":RUN,"attempt_id":RUN}]}
+	_map._intent = {"research":{"id":"watch","cost":report.focus.cost.duplicate()}}
+	_game._remember_find(started,false)
+	if not _game._issued_candidate(report,home).is_empty():
+		return false
+	_game._remember_find(started,true)
+	var changed := report.duplicate(true)
+	changed.focus.cost.gold += 1
+	if not _game._issued_candidate(changed,home).is_empty():
+		return false
 	_receipt._metal.pressed.emit()
 	_reply("receipt",home,report)
 	var bag := _inventory()
