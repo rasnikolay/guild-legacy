@@ -73,6 +73,19 @@ func _study() -> bool:
 			"tasks":[{"route_id":17-option.route_id,"difficulty":0}]})
 	if not Trip.pair_routes(plan,view.workshop_context,atlas):
 		return false
+	var previous: Dictionary = view.workshop_context.duplicate()
+	previous.merge(view.workshop_stock,true)
+	var next := previous.duplicate()
+	next.revision = "34"
+	var updated := atlas.duplicate(true)
+	updated.pair_plan.revision = next.revision
+	if Trip.after_tempo(plan,previous,next,updated) != updated.pair_plan or plan.revision != "33":
+		return false
+	for field in ["hero_id","parts","focus","study"]:
+		var other := updated.duplicate(true)
+		other.pair_plan.erase(field)
+		if not Trip.after_tempo(plan,previous,next,other).is_empty():
+			return false
 	atlas.routes[1].grant_version += 1
 	if Trip.pair_routes(plan,view.workshop_context,atlas):
 		return false

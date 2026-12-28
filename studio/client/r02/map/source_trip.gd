@@ -190,6 +190,21 @@ static func pair_routes(plan: Dictionary, home: Dictionary, view: Dictionary) ->
 	return indices.size() == 2 and preload("res://r02/map/task_compare.gd").partner(view.routes,indices[0]) == indices[1]
 
 
+# Только ответ на смену темпа. Весь новый расчёт должен совпасть, кроме ревизии.
+static func after_tempo(plan: Dictionary, previous: Dictionary, home: Dictionary, view: Dictionary) -> Dictionary:
+	for field in ["campaign_id","hero_id","revision"]:
+		if plan.get(field) != previous.get(field):
+			return {}
+	if not home.get("revision") is String or home.revision.is_empty():
+		return {}
+	for field in ["gold","metal"]:
+		if not previous.has(field) or previous[field] != home.get(field):
+			return {}
+	var fresh := plan.duplicate()
+	fresh.revision = home.revision
+	return fresh if pair_routes(fresh,home,view) else {}
+
+
 static func pair_result(trip: Dictionary, home: Dictionary, result: Dictionary) -> bool:
 	if not trip.has("pair_plan") or not trip.has("started") or not home.get("revision") is String or home.revision.is_empty():
 		return false

@@ -609,6 +609,20 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if page == "map" and destination == "map" and op == "set_tempo" and _source_trip.get("checked",false) and _source_trip.has("pair_plan"):
+		var fresh := SourceTrip.after_tempo(_source_trip.pair_plan,snapshot,answer.home,answer.view)
+		_source_trip.checked = false
+		var goal: Dictionary = $Map._goal.duplicate(true)
+		var slots: Array = $Map._party.slots.duplicate()
+		var route: Vector2i = $Map.selection()
+		_show_page("map",answer)
+		if (not fresh.is_empty() and $Map.selection() == route and slots == $Map._party.slots
+				and goal == $Map._goal and (goal.is_empty() or $Map._goal_index($Map._routes[$Map._selected]) >= 0)):
+			_source_trip.pair_plan = fresh
+			_source_trip.checked = true
+		else:
+			$Map.show_error("Условия изменились. Проверьте подготовку заново в мастерской.")
+		return
 	if destination == "gear" and not _pair_trial.is_empty() and _receive_trial(op,answer):
 		return
 	if op == "replace_target" and page == "receipt" and destination == "progress":
