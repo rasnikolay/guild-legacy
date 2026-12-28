@@ -336,17 +336,21 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     if let Some(entry) = s
         .sort_history
         .entry(issue.id)
-        .filter(|e| e.receipt.item.issued() == issue && !e.returned)
+        .filter(|e| e.receipt.item.issued() == issue)
     {
-        let available = can_return(s, &id);
-        result["auto_metal"] = entry.receipt.metal.get().to_string().into();
-        result["auto_available"] = available.into();
-        result["auto_reason"] = if available {
-            "Вернуть вещь можно до отправления в следующий поход."
-        } else {
-            "Не хватает металла. Возврат доступен до отправления в следующий поход."
+        let info = super::automatic::receipt_view(s, entry);
+        if !entry.returned {
+            result["auto_metal"] = entry.receipt.metal.get().to_string().into();
+            result["auto_available"] = (info["status"] == "available").into();
+            result["auto_reason"] = match info["status"].as_str() {
+                Some("available") => "Вернуть вещь можно до отправления в следующий поход.".into(),
+                Some("missing") => {
+                    "Не хватает металла. Возврат доступен до отправления в следующий поход.".into()
+                }
+                _ => info["reason"].clone(),
+            };
         }
-        .into();
+        result["return_info"] = info;
     }
     let original = Item::restore(issue, 0, false).map_err(|_| "Не удалось прочитать награду.")?;
     let plural = matches!(original.slot(), Slot::Gloves | Slot::Boots);
@@ -610,10 +614,23 @@ mod tests {
         let copy = decode(&encode(&returned).unwrap()).unwrap();
         assert_eq!(receipt(&copy).unwrap()["auto_available"], false);
         assert_eq!(last_item(&copy), Some(id));
-        assert_eq!(
-            receipt(&apply(&s, Command::Begin)).unwrap()["auto_metal"],
-            ""
-        );
+        assert_eq!(receipt(&copy).unwrap()["return_info"]["status"], "returned");
+        let expired = receipt(&apply(&s, Command::Begin)).unwrap();
+        assert_eq!(expired["auto_metal"], "");
+        assert!(expired.get("return_info").is_none());
+    }
+    #[test]
+    fn совпадение_номера_без_совпадения_выдачи_не_должно_показывать_квитанцию() {
+        let mut s = start();
+        s.sort_rules.automatic = true;
+        s.sort_rules.green = guild_systems::sorting::Rule::Salvage;
+        let mut s = won(s);
+        let issue = s.last.as_mut().unwrap().reward.as_mut().unwrap();
+        assert!(s.sort_history.entry(issue.id).is_some());
+        issue.spec.base = if issue.spec.base == 9 { 8 } else { 9 };
+        let view = receipt(&s).unwrap();
+        assert!(view.get("return_info").is_none());
+        assert_eq!(view["auto_available"], false);
     }
     #[test]
     fn повторный_итог_должен_называть_текущего_владельца() {

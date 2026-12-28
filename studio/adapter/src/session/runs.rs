@@ -654,6 +654,48 @@ mod groups {
         assert_eq!(next, saved);
     }
     #[test]
+    fn квитанция_должна_вернуть_только_свою_вещь_при_активной_другой_группе() {
+        use guild_systems::sorting::automatic::Change as Return;
+        let before = boundary();
+        let mut live = results(&before);
+        live.pending[0].member_reports.clear();
+        let s = live.settle(&before).unwrap();
+        assert_eq!(s.run_ids(), vec![4]);
+        let bytes = encode(&s).unwrap();
+        let read = |s: &State, n| views::archived(s, n).unwrap()["return_info"].clone();
+        let info = read(&s, 2);
+        let id = s
+            .trails
+            .company
+            .previous
+            .iter()
+            .find(|r| r.end.attempt == 2)
+            .unwrap()
+            .end
+            .reward
+            .unwrap()
+            .id;
+        assert_eq!(info["id"], id.get().to_string());
+        assert_eq!(info["status"], "available");
+        assert_eq!(info["by_quality"], true);
+        assert_ne!(info["id"], read(&s, 3)["id"]);
+        assert_eq!(bytes, encode(&s).unwrap());
+        let change = Return::restore(&s, &s.sort_history, id).unwrap();
+        let returned = s
+            .apply(s.revision, Command::Sorting(Box::new(change)))
+            .unwrap()
+            .unwrap();
+        let copy = decode(&encode(&returned).unwrap()).unwrap();
+        assert_eq!(read(&copy, 2)["status"], "returned");
+        assert_eq!(read(&copy, 3)["status"], "available");
+        assert_eq!(
+            copy.treasury.balance().metal + info["metal"].as_u64().unwrap(),
+            s.treasury.balance().metal
+        );
+        assert!(Return::restore(&copy, &copy.sort_history, id).is_err());
+        assert_eq!(copy.run_ids(), s.run_ids());
+    }
+    #[test]
     fn отказ_до_записи_должен_вернуть_все_три_точки() {
         let before = boundary();
         let next = results(&before).settle(&before).unwrap();
