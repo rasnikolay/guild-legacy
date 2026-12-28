@@ -45,6 +45,7 @@ const RouteCard := preload("res://r02/map/card.tscn")
 const Contribution := preload("res://r02/map/contribution.gd")
 var _tracked := Contribution.new()
 var _tracking_enabled := false
+const RepeatPaths := preload("res://r02/map/repeat_paths.gd")
 var _repeat := RepeatPanel.new()
 var _preset := preload("res://r02/map/preset.gd").new()
 var _remember := Button.new()
@@ -246,6 +247,8 @@ func _ready() -> void:
 	add_child(_repeat)
 	_repeat.dismissed.connect(_dismiss_repeat)
 	_repeat.started.connect(_start_repeat)
+	_repeat.goal_changed.connect(func(): _repeat.show_paths(_repeat_choices()))
+	_repeat.inspect.connect(_inspect_repeat)
 	GuildUI.button(%LootBack, "back")
 	_style(%ChooseGoal, false)
 	_sheet.goal_changed.connect(_mark_goal)
@@ -832,6 +835,9 @@ func _receive_opening(data: Dictionary) -> void:
 	_opening_request = {}
 	_pending = false
 	_refresh()
+	if expected.destination == "alternative":
+		_receive_repeat_path(expected.option, data)
+		return
 	if _stale or selection() != expected.pair or _party.slots != expected.slots or _routes[_selected].key != expected.key:
 		_status("Изменились условия похода. Проверьте строй.",true)
 		_focus_selection()
@@ -890,6 +896,11 @@ func _return_from_party() -> void:
 
 
 func show_error(text: String) -> void:
+	if _opening_request.get("destination") == "alternative" and _repeat.visible:
+		_opening_request = {}
+		_pending = false
+		_repeat.describe_path({}, text)
+		return
 	_opening_request = {}
 	if _comparison.visible:
 		_comparison.receive({}, text)
@@ -1436,6 +1447,46 @@ func open_remaining(expected: Dictionary, retry: Variant) -> void:
 	_repeat.open_remaining(route, _party.member_names(), retry.continuation, options)
 
 
+func _repeat_choices() -> Array:
+	if _stale or not _ordinary_draft or not _can_depart() or not _order.is_empty() or not _tracked.key.is_empty() or not _goal.is_empty() or not _set_target.is_empty():
+		return []
+	var goal := _repeat.personal_goal()
+	if not _personal_goals().any(func(row): return row.goal == goal and row.reason.is_empty()):
+		return []
+	return RepeatPaths.choices(_routes, _selected, _party.slots, _party.members(), goal, _opening_enabled)
+
+
+func _inspect_repeat(option: Dictionary) -> void:
+	if not _repeat.visible or _pending:
+		return
+	if option not in _repeat_choices():
+		_repeat.describe_path({}, "Условия изменились. Проверьте строй и рубеж.")
+	elif option.rooms.is_empty():
+		_repeat.checking(true)
+		_pending = true
+		_opening_request = {"destination":"alternative","option":option}
+		party_requested.emit({"op":"opening","key":option.key,"slots":option.slots.duplicate()})
+	else:
+		_repeat.describe_path(option)
+
+
+func _receive_repeat_path(option: Dictionary, data: Dictionary) -> void:
+	if not _repeat.visible:
+		return
+	if option not in _repeat_choices() or data.get("route_id") != option.pair.x or data.get("difficulty") != option.pair.y or data.get("slots") != option.slots or data.get("hero_ids") != _party.members() or RepeatPaths.targets(data).is_empty():
+		_repeat.describe_path({}, "Прогноз не совпал с путём или строем. Проверьте отряд.")
+		return
+	var route: Dictionary = _routes[option.index]
+	var entries: Array = route.get("openings", [])
+	entries.push_front(data)
+	route.openings = entries
+	for choice in _repeat_choices():
+		if choice.index == option.index:
+			_repeat.describe_path(choice)
+			return
+	_repeat.describe_path({}, "В каждом зале после залпа меньше двух целей.")
+
+
 func _dismiss_repeat() -> void:
 	_remaining = {}
 	$Page.show()
@@ -1446,6 +1497,8 @@ func _start_repeat(away: bool, until_focus := "") -> void:
 	if not _repeat.visible or not _repeat_enabled:
 		return
 	var source := _remaining
+	var choice := _repeat.preview
+	var changed := not choice.is_empty() and choice not in _repeat_choices()
 	_repeat.hide()
 	_dismiss_repeat()
 	if not source.is_empty():
@@ -1463,7 +1516,12 @@ func _start_repeat(away: bool, until_focus := "") -> void:
 		_refresh()
 		party_requested.emit(command)
 		return
-	_confirm(true, true, away, until_focus, _repeat.personal_goal())
+	if changed:
+		show_error("Условия изменились. Проверьте путь и личный рубеж заново.")
+		return
+	if not choice.is_empty():
+		_choose_path(choice.index)
+	_confirm(true, true, away, until_focus, _repeat.personal_goal(), not choice.is_empty())
 
 
 func refresh_queued_departure() -> bool:
@@ -1479,6 +1537,10 @@ static func _departure_terms(route: Dictionary, background: bool) -> Dictionary:
 
 
 func _resume_departure(intent: Dictionary) -> void:
+	if intent.get("alternative", false):
+		_status("Поход завершён. Проверьте новый прогноз перед повтором.", true)
+		_focus_selection()
+		return
 	var route: Dictionary = _routes[_selected]
 	var index := _goal_index(route)
 	if intent.get("tracked", false) != (not _tracked.key.is_empty()) or not _can_depart() or intent.pair != selection() or intent.slots != _party.slots or (
@@ -1503,7 +1565,7 @@ func _resume_departure(intent: Dictionary) -> void:
 	_confirm(intent.background, intent.repeating, intent.away, intent.until_focus, intent.personal)
 
 
-func _confirm(background := false, repeating := false, away := false, until_focus := "", personal := {}) -> void:
+func _confirm(background := false, repeating := false, away := false, until_focus := "", personal := {}, alternative := false) -> void:
 	if not is_visible_in_tree() or _repeat.visible or not _can_depart():
 		return
 	var route: Dictionary = _routes[_selected]
@@ -1517,7 +1579,7 @@ func _confirm(background := false, repeating := false, away := false, until_focu
 		_status("Личный рубеж или состав изменился. Проверьте условия повтора.", true)
 		_focus_selection()
 		return
-	_intent = {"terms":_departure_terms(route, background), "tracked":not _tracked.key.is_empty(), "personal":personal, "until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
+	_intent = {"alternative":alternative, "terms":_departure_terms(route, background), "tracked":not _tracked.key.is_empty(), "personal":personal, "until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
 		"background":background, "repeating":repeating, "away":away}
 	if _refresh_before("depart"):
 		return
@@ -1583,7 +1645,7 @@ func _input(event: InputEvent) -> void:
 			_preset.leave()
 		return
 	if _repeat.visible:
-		if _repeat.personal.get_popup().visible:
+		if _repeat.personal.get_popup().visible or _repeat.paths.get_popup().visible:
 			return
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()

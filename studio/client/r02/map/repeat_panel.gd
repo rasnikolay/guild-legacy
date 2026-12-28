@@ -1,6 +1,12 @@
 extends ColorRect
 
 signal dismissed()
+signal goal_changed()
+signal inspect(option: Dictionary)
+
+var paths := OptionButton.new()
+var preview := {}
+var _waiting := false
 signal started(away: bool, until_focus: String)
 
 const Navigator := preload("res://r02/map/navigator.gd")
@@ -15,6 +21,7 @@ var _start := Button.new()
 var _sent := false
 var _warnings := {}
 var _description := ""
+var _terms := ""
 var _remaining := false
 
 
@@ -48,6 +55,10 @@ func _ready() -> void:
 	personal.get_popup().max_size = Vector2i(1050, 480)
 	_place(personal, Rect2(36, 332, 748, 46))
 	_place(_away, Rect2(36, 392, 748, 48))
+	_place(paths, Rect2(360, 392, 424, 48))
+	paths.fit_to_longest_item = false
+	paths.clip_text = true
+	paths.item_selected.connect(_inspect)
 	_away.text = "Продолжать при закрытии"
 	var limit := Label.new()
 	limit.text = "До 8 часов за перерыв в личном темпе. На паузе время боя не идёт. На пределе повтор отключится, незавершённый поход останется на паузе. Награды даются за рассчитанные победы."
@@ -71,6 +82,7 @@ func _place(node: Control, rect: Rect2) -> void:
 
 func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true, order := {}, focus := {}, goals: Array = []) -> void:
 	_remaining = false
+	checking(false)
 	_sent = false
 	_node_id = focus.get("id", "")
 	_until.visible = not _node_id.is_empty()
@@ -130,6 +142,7 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 		lines.insert(1, "Находка завершит повтор." if stop_on_goal else "Находка не завершает повтор.")
 	if not reason.is_empty():
 		lines.insert(1, "Недоступно · " + reason)
+	_terms = "\n\n".join(lines.slice(1))
 	_description = "\n\n".join(lines)
 	_warn(0)
 	_start.disabled = not reason.is_empty()
@@ -156,11 +169,66 @@ func open_remaining(route: Dictionary, team: Array, source: Dictionary, choices:
 
 
 func _warn(index: int) -> void:
+	preview = {}
+	_back.text = "К карте   Esc"
+	show_paths([])
 	if _remaining:
 		_start.disabled = _sent or personal.disabled or index <= 0 or personal.is_item_disabled(index)
 	var warning: String = _warnings.get(index, "")
 	_details.text = _description if warning.is_empty() else warning + "\n\n" + _description
 	_details.scroll_to_line(0)
+	if not _remaining and index > 0 and not warning.is_empty():
+		goal_changed.emit()
+
+
+func show_paths(options: Array) -> void:
+	paths.clear()
+	paths.visible = not options.is_empty()
+	_away.size.x = 316 if paths.visible else 748
+	if not paths.visible:
+		return
+	paths.add_item("Сменить путь · " + options[0].title if options.size() == 1 else "Сменить путь…")
+	for option in options:
+		var caption: String = ("Проверить · " if option.rooms.is_empty() else "Осмотреть · ") + option.title
+		paths.add_item(caption)
+		paths.set_item_metadata(paths.item_count - 1, option)
+		paths.get_popup().set_item_tooltip(paths.item_count - 1, caption)
+	paths.select(0)
+	paths.tooltip_text = paths.get_item_text(0)
+
+
+func _inspect(index: int) -> void:
+	if _waiting or _sent or not paths.visible:
+		return
+	if index == 0:
+		_warn(personal.selected)
+		return
+	inspect.emit(paths.get_item_metadata(index))
+
+
+func checking(value: bool) -> void:
+	_waiting = value
+	for button in [personal, paths, _start, _back]:
+		button.disabled = value
+	if value:
+		_details.text = "Проверяем три зала для выбранного строя…"
+
+
+func describe_path(option: Dictionary, problem := "") -> void:
+	checking(false)
+	preview = option
+	if option.is_empty():
+		_warn(personal.selected)
+		_details.text = problem + "\n\n" + _details.text
+		(paths if paths.visible else personal).grab_focus()
+		return
+	var route: String = option.title + " · фон ×2"
+	paths.set_item_text(0, "Вернуться к исходному пути")
+	paths.tooltip_text = route
+	_back.text = "К прежнему пути   Esc"
+	_details.text = route + "\nПосле залпа по залам · %d / %d / %d. Есть зал с двумя или более целями. Зачёт зависит от применения приёма.\n" % option.rooms + _terms
+	_details.scroll_to_line(0)
+	_start.grab_focus()
 
 
 func personal_goal() -> Dictionary:
@@ -182,6 +250,12 @@ func _submit() -> void:
 
 
 func cancel() -> void:
+	if _waiting:
+		return
+	if not preview.is_empty() and not _sent:
+		_warn(personal.selected)
+		(paths if paths.visible else personal).grab_focus()
+		return
 	if not _sent and is_visible_in_tree():
 		hide()
 		dismissed.emit()
