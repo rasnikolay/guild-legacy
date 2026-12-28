@@ -29,6 +29,14 @@ const RAYS := preload("res://places/a/particles/effect_2.png")
 const STATION := preload("res://places/a/bench.svg")
 const DRAWINGS := [preload("res://r02/insignia/plan_escort.svg"),
 		preload("res://r02/insignia/plan_mining.svg")]
+# Packed leather, narrow at the suspension and rounded over the bottom seam.
+static var _bag_shape := PackedVector2Array([Vector2(-9, 9), Vector2(9, 9),
+		Vector2(13, 14), Vector2(13, 26), Vector2(10, 31), Vector2(5, 33),
+		Vector2(-6, 33), Vector2(-11, 30), Vector2(-13, 25), Vector2(-13, 14)])
+static var _bag_face := PackedVector2Array([Vector2(-8, 11), Vector2(2, 11),
+		Vector2(6, 17), Vector2(5, 26), Vector2(1, 30), Vector2(-7, 29),
+		Vector2(-11, 24), Vector2(-11, 16)])
+
 var workshop := false:
 	set(value):
 		if workshop != value:
@@ -516,8 +524,8 @@ func _standards(shade: Color) -> void:
 
 func _training_bag(left: Vector2, right: Vector2, shade: Color) -> void:
 	# Two existing posts carry the load. Keep the crossbeam below the cloth.
-	var a := left + Vector2.UP * 40
-	var b := right + Vector2.UP * 40
+	var a := left + Vector2.UP * 38
+	var b := right + Vector2.UP * 38
 	var pin := a.lerp(b, 0.5)
 	draw_line(a, b, IRON, 8, true)
 	draw_line(a, b, Color("75402b") * shade, 5, true)
@@ -525,17 +533,32 @@ func _training_bag(left: Vector2, right: Vector2, shade: Color) -> void:
 	for end: Vector2 in [a, b]:
 		draw_circle(end, 4.5, IRON)
 		draw_circle(end + Vector2.UP, 2.4, Color("eab977") * shade)
-	draw_set_transform(pin)
+	# Sample the courtyard clock directly. A wet bag moves less in gusts.
+	var swing := _wind * (1.0 - 0.4 * _rain) * (0.105 * sin(2.4 * _time) + 0.025 * sin(4.1 * _time))
+	var shadow := left.lerp(right, 0.5) + Vector2(-2 - 25 * sin(swing), 0)
+	draw_set_transform(shadow, 0.12, Vector2(1, 0.27))
+	draw_circle(Vector2.ZERO, 15, Color("16182b47"))
+	draw_circle(Vector2.ZERO, 10, Color("16182b38"))
+	draw_set_transform(pin, swing)
 	for side in [-1, 1]:
 		var shoulder := Vector2(8 * side, 12)
 		draw_line(Vector2.ZERO, shoulder, IRON, 4, true)
 		draw_line(Vector2.ZERO, shoulder, Color("e2bc82") * shade, 1.8, true)
 	draw_circle(Vector2.ZERO, 4, IRON)
 	draw_circle(Vector2.ZERO, 2, Color("ffdba0") * shade)
-	draw_rect(Rect2(-13, 10, 26, 23), IRON)
-	draw_rect(Rect2(-11, 12, 22, 19), Color("a45436") * shade)
-	for y in [13, 29]:
-		draw_line(Vector2(-11, y), Vector2(11, y), Color("4a2421") * shade, 3)
+	draw_colored_polygon(_bag_shape, Color("693129") * shade)
+	draw_colored_polygon(_bag_face, Color("b65b35") * shade)
+	draw_polyline(_bag_shape, IRON, 2.6, true)
+	draw_line(_bag_shape[-1], _bag_shape[0], IRON, 2.6, true)
+	var rim := Color("ffcb7a") * shade
+	draw_line(Vector2(-9, 12), Vector2(9, 12), Color("43252a") * shade, 4, true)
+	draw_line(Vector2(-9, 11), Vector2(7, 11), rim, 1.6, true)
+	draw_line(Vector2(-10, 16), Vector2(-10, 24), Color("ec9954") * shade, 2, true)
+	draw_line(Vector2(5, 14), Vector2(5, 28), Color("4a2421") * shade, 2, true)
+	for y in [17, 21, 25]:
+		draw_line(Vector2(3, y), Vector2(7, y - 1), rim, 1.3, true)
+	draw_line(Vector2(-10, 27), Vector2(10, 28), IRON, 3.5, true)
+	draw_line(Vector2(-9, 27), Vector2(6, 28), Color("c48c52") * shade, 1.5, true)
 	draw_set_transform(Vector2.ZERO)
 
 
