@@ -61,7 +61,7 @@ func _check() -> void:
 	paused.run.paused = true
 	field.present(paused)
 	field.present(_pair())
-	_expect(mark.age == 0 and field._contacts.get_child_count() == 1,"Пауза и повтор пакета не должны обновлять контакт")
+	_expect(mark.pulses == 0 and field._contacts.get_child_count() == 1,"Пауза и повтор пакета не должны обновлять контакт")
 	for tick in range(23,59,4):
 		field.present(_frame(tick))
 	_expect(field._contacts.get_child_count() == 0 and field._interruptions.has(2),

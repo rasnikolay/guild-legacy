@@ -359,7 +359,7 @@ class Interruption:
 	var emblem: int
 	var threat: String
 	var drawn := false
-	var age := 0.0
+	var pulses := 0.0
 
 	func _init(style: int, kind: String) -> void:
 		emblem = style
@@ -367,8 +367,8 @@ class Interruption:
 
 	func expired(steps: int, speed: int) -> bool:
 		if drawn and speed in [1,2,4]:
-			age += steps / (60.0 * speed)
-		return age >= 10.0 / 60.0
+			pulses += float(steps) / speed
+		return pulses >= 10.0 # 10 из 60 импульсов за секунду, около 167 мс.
 
 	func paint(layer: Node2D, at: Vector2) -> void:
 		drawn = true
