@@ -1,5 +1,22 @@
 extends "res://verification/party_pause.gd"
 
+# Synchronous after draw, before the next snapshot. Pixels of this viewport only.
+signal guard_region(label: String, pixels: Rect2i)
+
+
+func _pixels(item: Node2D, local: Rect2) -> Rect2i:
+	var canvas := item.get_global_transform_with_canvas()
+	var box := root.get_final_transform() * canvas * local
+	var start := Vector2i(box.position.floor())
+	return Rect2i(start, Vector2i(box.end.ceil()) - start).grow(2)
+
+
+func _ring_box(residents: Node2D) -> Rect2i:
+	# Near arc and diamond, including both strokes even at zero capacity.
+	var figure: Node2D = residents._figures[residents._chosen]
+	return _pixels(figure, Rect2(-25, -2, 50, 15))
+
+
 # Reuse the synthetic party snapshot only. No input, profile, audio or clock.
 func _run() -> void:
 	var yard := preload("res://studio/outdoors.tscn").instantiate()
@@ -8,7 +25,10 @@ func _run() -> void:
 	var residents := yard.get_node("Residents")
 	var row := {"hero_id":"2", "free":true, "brace_capacity":1.0}
 	var home := {"hero_id":"2", "yard":{"heroes":[{"hero_id":"1", "free":true}, row]}}
-	for capacity in [1, 2, 0, 1, 2]:
+	var first_box := Rect2i()
+	var capacities := [1, 2, 0, 1, 2]
+	for step in capacities.size():
+		var capacity: int = capacities[step]
 		if capacity == 0:
 			row.erase("brace_capacity")
 		else:
@@ -18,12 +38,26 @@ func _run() -> void:
 		if residents._chosen != 1 or residents._brace_capacity[1] != capacity:
 			_fail("Кольцо должно показывать только текущую ёмкость выбранного героя")
 			return
+		var box := _ring_box(residents)
+		if step == 0:
+			first_box = box
+		if box != first_box or not Rect2i(Vector2i.ZERO, root.size).encloses(box):
+			_fail("При смене ёмкости дуга должна оставаться на месте внутри кадра")
+			return
+		if step < 3:
+			guard_region.emit("ring%d" % capacity, box)
 	home.hero_id = "1"
 	yard.present_home(home)
 	await RenderingServer.frame_post_draw
 	if residents._chosen != 0 or residents._brace_capacity[0] != 0:
 		_fail("Другой герой не должен получать засечки соседа")
 		return
+	var next_box := _ring_box(residents)
+	if first_box.intersects(next_box) or not Rect2i(Vector2i.ZERO, root.size).encloses(next_box):
+		_fail("После смены героя вырезка должна перейти к другой опоре")
+		return
+	guard_region.emit("previous", first_box)
+	guard_region.emit("selected", next_box)
 	row.free = false
 	home.hero_id = "2"
 	yard.present_home(home)
