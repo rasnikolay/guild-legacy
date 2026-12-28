@@ -459,7 +459,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_scroll.scroll_vertical = 0
 	var amount := str(view.get("auto_metal", ""))
 	_auto = not amount.is_empty()
-	_return_id = view.get("find_id", "") if view.get("auto_available", false) else ""
+	_return_id = ""
 	var owner: String = view.get("find_owner_id", "")
 	_gear_hero = "№" + hero_id if not hero_id.is_empty() else ""
 	var home: Variant = view.get("receipt_home")
@@ -471,13 +471,19 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_keep.hide()
 	if not active and view.get("return_info") is Dictionary:
 		var info: Dictionary = view.return_info
-		if info.get("id") == view.get("find_id", "") and not info.id.is_empty() and info.get("by_quality", false):
+		if (_positive_id(info.get("id")) and info.id == view.get("find_id") and info.get("by_quality") == true
+				and info.get("status") is String and info.get("reason") is String and Decisions.counter(info, "metal") > 0):
 			_receipt_info = info
 			_fill(%Recovery, "Авторазбор №%s · %s" % [info.id, Automatic.receipt_caption(info)])
 			_keep.text = Automatic.keep_caption(info)
 			_keep.visible = not _keep.text.is_empty() and (income.recent.is_empty() or info.id in income.recent)
-			if info.status != "available":
-				_return_id = ""
+	# Старая выдача без квитанции использовала только auto_available.
+	# При наличии квитанции чужой или уже возвращённый экземпляр исключён.
+	if (_auto and not active and won and view.get("auto_available") == true
+			and view.get("has_find") == false and _positive_id(view.get("find_id"))):
+		if not view.has("return_info") or (_receipt_info.get("status") == "available"
+				and _receipt_info.get("returned") == false and str(int(_receipt_info.metal)) == amount):
+			_return_id = view.find_id
 	_overview.visible = not active and view.get("won") is bool
 	_details.visible = _overview.visible
 	_details.accessibility_description = ""
@@ -1132,8 +1138,11 @@ func _keep_rule() -> void:
 
 
 func _bag_action() -> void:
-	if _auto and not _return_id.is_empty():
-		_report(_return_id)
+	if not %Bag.is_visible_in_tree():
+		return
+	if _auto:
+		if not _return_id.is_empty():
+			_report(_return_id)
 	else:
 		_request(bag_requested)
 
@@ -1320,7 +1329,7 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	if _auto:
 		_gear.visible = true
 		_gear.text = "Отчёт"
-		%Bag.text = "Вернуть вещь"
+		%Bag.text = "Вернуть №" + _return_id
 		_primary = _gear if _return_id.is_empty() else %Bag
 	var actions: Array[Button] = []
 	if _overview.visible:
