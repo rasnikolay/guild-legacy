@@ -116,6 +116,58 @@ func _resize_window(dims: Vector2i,zoom := 1.0) -> bool:
 func _restored() -> bool:
 	return _check(root.content_scale_size==original and root.content_scale_aspect==aspect and root.content_scale_mode==mode,"масштаб соседнего экрана")
 
+func _gear_geometry(dims: Vector2i,zoom: float) -> bool:
+	# В обоих окнах высотой 720 снаряжение занимает весь экран на своём холсте.
+	var gear=game.get_node("Gear")
+	var narrow := dims.x==740
+	var window := Rect2(Vector2.ZERO,Vector2(dims))
+	var transform := root.get_final_transform()
+	if not _check(root.size==dims and root.content_scale_size==dims and root.content_scale_factor==zoom
+			and root.content_scale_aspect==aspect and root.content_scale_mode==mode
+			and gear._layout.saved==original,"режим и исходный холст снаряжения"): return false
+	var area: Rect2=transform*gear.get_global_rect()
+	var board: Rect2=transform*gear._board.get_global_rect()
+	var design := Vector2(820,770) if narrow else Vector2(1280,720)
+	if not _check(gear._board.is_visible_in_tree() and gear._board.narrow==narrow
+			and gear._board.text_scale==zoom and area.is_equal_approx(window)
+			and board.get_center().distance_to(window.get_center())<1.0
+			and board.size.distance_to(design*(dims.x/design.x))<1.0,"раскладка снаряжения в окне"): return false
+	if not _check(gear._slots.size()==16 and gear._slots.all(func(slot): return not slot.disabled)
+			and not gear._back.disabled,"доступны 16 мест и выход"): return false
+	var used: Array[Rect2]=[]
+	for control in gear._slots+[gear._back,gear._equip,gear._filter,gear._fit]:
+		var rect: Rect2=transform*control.get_global_rect()
+		if not _check(control.is_visible_in_tree() and rect.has_area() and board.encloses(rect),"границы снаряжения "+control.name): return false
+		for other in used:
+			if not _check(not rect.intersects(other),"перекрытие в снаряжении "+control.name): return false
+		used.append(rect)
+	return true
+
+func _preparation(branch: String) -> bool:
+	var dims := root.size
+	var canvas := root.content_scale_size
+	var zoom := root.content_scale_factor
+	var transform := root.get_final_transform()
+	var area: Rect2=screen.get_global_rect()
+	var compact: bool=screen._compact
+	var state: Dictionary=game.snapshot.duplicate(true)
+	var receipt: Dictionary=screen.receipt.duplicate(true)
+	var stage := [screen.chapter,screen.selected,screen.target,screen.view.line.duplicate()]
+	if not _press(branch) or not await _page("gear" if branch=="Gear" else "progress"): return false
+	if branch=="Gear":
+		if not _gear_geometry(dims,zoom) or not _click(game.get_node("Gear")._back): return false
+	else:
+		if not _restored(): return false
+		game._leave()
+	if not await _page("chapters"): return false
+	if not _check(root.size==dims and root.content_scale_size==canvas and root.content_scale_factor==zoom
+			and root.content_scale_aspect==aspect and root.content_scale_mode==mode
+			and root.get_final_transform()==transform and screen.get_global_rect()==area
+			and screen._previous_size==original and screen._compact==compact,"восстановление размеров главы после "+branch): return false
+	return _check(not game._return_chapters and game.snapshot==state and screen.receipt==receipt and not screen._watching
+			and stage==[screen.chapter,screen.selected,screen.target,screen.view.line]
+			and screen.labels.get_node("Action").has_focus(),"возврат к этапу и строю после "+branch)
+
 func _name_fits(sheet: Control,id: int) -> bool:
 	var label := sheet.get_node("Person%d/FullName"%id) as Label
 	var hero: Dictionary=screen.home.heroes.filter(func(h): return int(h.id)==id).front()
@@ -388,11 +440,10 @@ func _run() -> void:
 	if not _press("Target") or not _press("Action") or not await _page("chapters"): return
 	if not _check(screen.view.goal==11 and screen._watching,"продолжение"): return
 	if not _press("Done"): return
-	for branch in ["Gear","Skills"]:
-		if not _press(branch) or not await _page("gear" if branch=="Gear" else "progress"): return
-		if not _restored(): return
-		game._leave()
-		if not await _page("chapters") or not _check(screen._compact,"возврат из подготовки"): return
+	for dims in [WINDOWS[1],WINDOWS[0]]:
+		for zoom in [1.25,1.0]:
+			if not await _resize_window(dims,zoom) or not await _preparation("Gear"): return
+	if not await _preparation("Skills"): return
 	if args.size()==2 and args[1]=="all":
 		if not await _journey(): return
 	if not _press("Back") or not await _page("home") or not _restored(): return

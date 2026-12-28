@@ -66,13 +66,24 @@ func _click(button: Button) -> void:
 		root.push_input(event, true)
 
 
+func _wait_for_camera() -> bool:
+	# Приближение и обратный путь от склада занимают время, а не заданное число кадров.
+	var home = game.get_node("Home")
+	var end := Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < end:
+		if home._zoom == home._target_zoom and home._panorama.travel == home.Panorama.Travel.IDLE:
+			return _check(game.get_node("Outdoors").transform == home._panorama.view
+					and home._entrances._camera == home._panorama.view, "камера и входы должны совпасть")
+		await process_frame
+	return _check(false, "камера не завершила движение")
+
+
 func _return_to(button: Button) -> bool:
 	_key(KEY_ESCAPE)
 	if not await _page("home"):
 		return false
-	if button == game.get_node("Home")._entrances.store:
-		for i in 16:
-			await process_frame
+	if button == game.get_node("Home")._entrances.store and not await _wait_for_camera():
+		return false
 	return _check(button.has_focus(), "Esc должен вернуть фокус к исходному входу")
 
 
@@ -83,6 +94,12 @@ func _forge(home: Control) -> bool:
 	_click(game.get_node("Map")._depart)
 	if not await _page("fight"): return false
 	_key(KEY_4)
+	if not _check(game.get_node("Fight")._speed == 4, "выбрана скорость ×4"): return false
+	# Бой идёт в физическом времени. 600 кадров при 60 Гц дают прежний предел в 10 секунд.
+	var finish := Time.get_ticks_msec() + 10000
+	while game.page == "fight" and game.last_error.is_empty() and Time.get_ticks_msec() < finish:
+		await process_frame
+	if not _check(game.page != "fight", "вылазка не завершилась за 10 секунд"): return false
 	if not await _page("receipt"): return false
 	_key(KEY_ESCAPE)
 	if not await _page("home"): return false
@@ -125,12 +142,13 @@ func _run() -> void:
 	var yard = game.get_node("Outdoors")
 	var doors = home._entrances
 	var hero: String = game.snapshot.hero_id
+	var initial: Vector2 = yard.transform.get_scale()
 	_click(home._zoom_up)
 	_click(home._weather)
-	for frame in 40:
-		await process_frame
+	if not await _wait_for_camera(): return
 	var camera: Transform2D = yard.transform
-	if not _check(home._zoom == 1.1 and yard.weather == 1, "подготовка камеры"): return
+	if not _check(home._zoom == 1.1 and camera.get_scale().is_equal_approx(initial * 1.1)
+			and yard.weather == 1, "подготовка камеры"): return
 
 	_key(KEY_F3)
 	if not _check(doors.gate.has_focus(), "F3 должен выделить вход в главы"): return
