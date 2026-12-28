@@ -75,6 +75,7 @@ class Motion:
 
 
 var _motions: Dictionary[int, Motion] = {}
+var _interruptions: Dictionary[int, Contact.Interruption] = {}
 var _focus := HeroFocus.new()
 var _roster: Dictionary[int, Fighter] = {}
 var _hero: Fighter
@@ -99,6 +100,14 @@ func _ready() -> void:
 	_focus.bind(_stage, _actors, _contacts, _members, _targets)
 	# The parent's draw list sits below every sorted child, including bars.
 	_actors.draw.connect(_cast_figures)
+	_contacts.draw.connect(_paint_interruptions)
+
+
+func _paint_interruptions() -> void:
+	for id in _interruptions:
+		var source := _targets[id]
+		var pin := source.position + Vector2(source._radius + 4, -0.74 * source._radius)
+		_interruptions[id].paint(_contacts, pin)
 
 
 func _cast_figures() -> void:
@@ -115,7 +124,7 @@ func _cast_figures() -> void:
 			continue
 		var source := _targets[id]
 		var target := _members[move.aim]
-		if not source.down and not target.down and move.start <= _tick and _tick < move.due:
+		if not source.down and not target.down and move.start <= _tick + 1 and _tick < move.due:
 			Intent.point_to(_actors, source.position, target.position, source._radius, move.threat,
 					float(_tick - move.start) / (move.due - move.start))
 	var reserved: Array[Vector2] = []
@@ -171,6 +180,8 @@ func stop() -> void:
 
 
 func _clear_contacts() -> void:
+	_interruptions.clear()
+	_contacts.queue_redraw()
 	_actors.queue_redraw()
 	for hit in _contacts.get_children():
 		_contacts.remove_child(hit)
@@ -495,6 +506,12 @@ func present(view: Dictionary) -> void:
 				_targets[owner_id].raise_guard(int(event.tick), _tick)
 		elif event.kind in ["started", "contact", "interrupted", "heal"]:
 			_action(event)
+	var had_marks := not _interruptions.is_empty()
+	var steps := next_tick - previous
+	var rate := int(run.get("speed", steps if steps in [1,2,4] else 1))
+	for id: int in _interruptions.keys():
+		if _motions.has(id) or _targets[id].down or _interruptions[id].expired(steps, rate):
+			_interruptions.erase(id)
 	# Identify a real interception by its source, even if cancellation
 	# precedes that source's contact in the same packet.
 	for event: Dictionary in events:
@@ -513,15 +530,23 @@ func present(view: Dictionary) -> void:
 					hit.exchange = Contact.Exchange.CANCELLED
 					break
 		elif event.kind == "interrupted" and event.get("reason") == "stagger" and event.has("by_action_id"):
+			var enemy := int(event.get("actor_id", -1))
+			if not _targets.has(enemy) or not _members.has(int(event.get("victim_id", -1))):
+				continue
 			for hit: Contact in _contacts.get_children():
-				if (hit.tick == int(event.tick) and hit.action_id == int(event.by_action_id)
-						and hit.actor_id == int(event.get("by_actor_id", -1))
-						and hit.victim_id == int(event.get("actor_id", -1))):
-					hit.intercepted = true
-					if event.get("threat") == "heavy":
-						hit.pair_ticks = clampi(int(event.get("pair_ticks", 0)), 0, 30)
-					break
+				if not _members.has(hit.actor_id):
+					continue
+				var mark := hit.interruption(event, _members[hit.actor_id].emblem)
+				if mark == null:
+					continue
+				if not _motions.has(enemy) and not _targets[enemy].down:
+					_interruptions[enemy] = mark
+				if event.get("threat") == "heavy":
+					hit.pair_ticks = clampi(int(event.get("pair_ticks", 0)), 0, 30)
+				break
 	_render(selected)
+	if had_marks or not _interruptions.is_empty():
+		_contacts.queue_redraw()
 	_focus.present(view)
 
 
@@ -737,8 +762,6 @@ func _render(selected: int) -> void:
 			hit.guard_origin = guardian.position + Vector2(0, -25)
 			hit.guard_emblem = guardian.emblem
 			hit.recipient_emblem = victim.emblem
-		if hit.intercepted and _members.has(hit.actor_id):
-			hit.interrupter = source.emblem
 		if hit.pair_blocked > 0 or hit.pair_ticks > 0:
 			var beneficiary := victim if hit.pair_blocked > 0 else source
 			# A front fighter can recoil over a rear ally's last brace badge.

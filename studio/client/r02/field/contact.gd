@@ -31,8 +31,6 @@ var shield_loss := 0
 var shield_after := 0
 var provider := -1
 var rear_patient := false
-var intercepted := false
-var interrupter := -1
 var pair_blocked := 0
 var pair_ticks := 0
 var pair_origin := Vector2.ZERO
@@ -282,16 +280,6 @@ func _draw() -> void:
 			var length := 23.0 if _absorbed else 14.0
 			draw_line(-side * length, side * length, Color(ICE, energy), 5.0, true)
 			draw_line(-side * length, side * length, Color(Color.WHITE, energy), 1.5, true)
-		if intercepted:
-			# A split ring belongs to the interrupting contact. No second
-			# (fictional) strike is drawn from the cancelled actor.
-			for i in 2:
-				var center := _axis.angle() + i * PI
-				draw_arc(Vector2.ZERO, 19.0 + 8.0 * (1.0 - energy),
-						center - 1.02, center + 1.02, 12, Color(1.0, 0.89, 0.64, energy), 4, true)
-			draw_line(Vector2(-12, 14), Vector2(12, -14), Color(Color.WHITE, energy), 3, true)
-			if interrupter >= 0 and energy > 0.3:
-				Company.stamp(self, Vector2(0, -32), interrupter, 8.0)
 		if crowded and guarded:
 			# Keep the deflection on the incoming side of its own contact.
 			var edge := -tangent * 4.0
@@ -363,3 +351,45 @@ func _pair_response(life: float) -> void:
 				Color(Color.WHITE, fade), 2, true)
 		if fade >= 0.3:
 			Company.stamp(self, at, pair_emblem, 7.0 * fade)
+
+
+# Живёт отдельно от следа клинка. После первого рисунка отсчитываем
+# только принятые игровые шаги в темпе отряда, без таймера во время паузы.
+class Interruption:
+	var emblem: int
+	var threat: String
+	var drawn := false
+	var age := 0.0
+
+	func _init(style: int, kind: String) -> void:
+		emblem = style
+		threat = kind
+
+	func expired(steps: int, speed: int) -> bool:
+		if drawn and speed in [1,2,4]:
+			age += steps / (60.0 * speed)
+		return age >= 10.0 / 60.0
+
+	func paint(layer: Node2D, at: Vector2) -> void:
+		drawn = true
+		var tint: Color = Intent.COLORS.get(threat, Color("#ffd589"))
+		layer.draw_circle(at,18,Intent.INK,true,-1,true)
+		for turn: float in [0.0,PI]:
+			var center := turn + 0.71
+			var offset := at + Vector2.from_angle(center)*2
+			layer.draw_arc(offset,15,center-1.22,center+1.22,18,Intent.INK,7,true)
+			layer.draw_arc(offset,15,center-1.22,center+1.22,18,tint,3,true)
+		var cut := Vector2(14,-16)
+		layer.draw_line(at-cut,at+cut,Intent.INK,6,true)
+		layer.draw_line(at-cut,at+cut,Color.WHITE,3,true)
+		Company.stamp(layer,at,emblem,11)
+
+
+func interruption(event: Dictionary, style: int) -> Interruption:
+	if (event.get("kind") != "interrupted" or event.get("reason") != "stagger"
+			or event.get("attack") != "counter"
+			or restored > 0 or _move == "counter" or style < 0 or style >= Company.TONES.size()
+			or event.get("tick") != tick or event.get("actor_id") != victim_id
+			or event.get("by_actor_id") != actor_id or event.get("by_action_id") != action_id):
+		return null
+	return Interruption.new(style,str(event.get("threat","")))
