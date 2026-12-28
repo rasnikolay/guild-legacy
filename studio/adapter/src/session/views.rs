@@ -30,6 +30,7 @@ pub(super) fn home(s: &State) -> Value {
         json!({"hero_id":hero.get().to_string(),"free":!busy.heroes.contains(&hero),"equipment":equipment(gear)})
     }).collect::<Vec<_>>();
     json!({
+        "briefing":crate::company::chapter::view(s,None),
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8},
         "has_preset":s.trails.company.preset.is_some(),"runs":super::runs::list(s),"reports":super::runs::reports(s),
         "guild":s.guild, "founder_id":FOUNDER.get().to_string(), "founder":s.founder, "revision":s.revision.to_string(),
@@ -133,6 +134,8 @@ pub(super) fn can_return(s: &State, id: &str) -> bool {
 
 pub(super) fn archived(s: &State, id: u64) -> Result<Value, String> {
     let mut v = single(s, id)?;
+    // У архива свой состав, но путь гильдии вычисляется по нынешней записи.
+    v["briefing"] = crate::company::chapter::view(s, Some(id));
     super::company::paths(s, &mut v["members"], "hero_id")?;
     // Очередность завершений может отличаться от нумерации отправок.
     let rows = &s.trails.company.previous;
@@ -635,6 +638,40 @@ mod tests {
         }
         decode(&encode(&s).unwrap()).unwrap()
     }
+    #[test]
+    fn двор_должен_сохранить_первое_поручение_после_отмены_подготовки() {
+        let s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let before = encode(&s).unwrap();
+        let first = home(&s);
+        assert_eq!(first["briefing"]["stage"], "vaults");
+        assert_eq!(first["briefing"]["founder_id"], first["founder_id"]);
+        assert!(first["briefing"]["founder_present"].is_null());
+        let map = super::super::atlas::view(&s, "map").unwrap();
+        let route = map["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| {
+                r["id"] == first["briefing"]["next_route_id"]
+                    && r["difficulty"] == first["briefing"]["difficulty"]
+            })
+            .unwrap();
+        let _draft =
+            super::super::atlas::depart(&s, "map", route["key"].as_str().unwrap(), None).unwrap();
+        assert_eq!(first, home(&s));
+        assert!(before == encode(&s).unwrap());
+    }
+
+    #[test]
+    fn старый_итог_должен_открыть_путь_без_приписывания_участия() {
+        let s = won(start());
+        let view = archived(&s, s.last.unwrap().attempt).unwrap();
+        assert_eq!(home(&s)["briefing"]["stage"], "pass");
+        assert_eq!(view["briefing"]["next_route_id"], 1);
+        assert!(view["briefing"]["founder_present"].is_null());
+        assert_eq!(view["briefing"], home(&s)["briefing"]);
+    }
+
     #[test]
     fn итог_должен_показать_сумму_и_срок_только_до_возврата() {
         use guild_systems::sorting::{Rule, automatic::Change};

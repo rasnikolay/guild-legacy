@@ -30,6 +30,7 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
                 "id":hero.id.get().to_string(),"name":hero.name,
                 "level":hero.progress.level().to_string(),
                 "attack":current.attack().to_string(),"health":health.to_string(),
+                "role":crate::company::identity::role(state,hero.id),
                 "weapon":equipment.get(Slot::Blade).map(crate::gear::item_title),
                 "busy_reason":reason
             }))
@@ -142,6 +143,12 @@ mod tests {
                 .find(|r| r["id"] == home["hero_id"])
                 .unwrap();
             assert_eq!(home["hero_name"], row["name"]);
+            assert_eq!(home["briefing"]["role"], home["heroes"][0]["role"]);
+            assert_eq!(
+                row["role"]["guild_role"] == home["briefing"]["role"]["guild_role"],
+                hero == FOUNDER
+            );
+            assert!(row["role"]["effect"].is_string());
             assert!(row["weapon"].is_string());
             assert_eq!(
                 row["level"],
