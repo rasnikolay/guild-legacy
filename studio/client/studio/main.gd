@@ -1126,6 +1126,9 @@ func _same_salvage_account(home: Dictionary) -> bool:
 
 
 func _skill_travel(destination: String, goal: Dictionary) -> void:
+	if pending == "settle" and goal.get("context",{}).has("pair_origin"):
+		$Progress.show_error("Дождитесь итога зала и проверьте набор заново.")
+		return
 	if pending == "settle" and goal.get("context",{}).has("guild_hero"):
 		_send({"op":"progress"})
 		return

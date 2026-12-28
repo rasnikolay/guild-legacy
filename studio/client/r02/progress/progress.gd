@@ -43,6 +43,7 @@ var _refresh_drill := {}
 const Specialties := preload("res://r02/forge/specialties.gd")
 var _pairs := Specialties.new()
 var _from_sets := false
+var _pair_return := {}
 var _view := {}
 var _account := {}
 
@@ -71,7 +72,7 @@ func _ready() -> void:
 	_path.closed.connect(_close_path)
 	_targets.hide()
 	add_child(_targets)
-	_targets.travel.connect(travel.emit)
+	_targets.travel.connect(_target_travel)
 	_targets.closed.connect(_return_to_targets_button)
 	$Page.add_child(_search)
 	_search.position = Vector2(538, 21)
@@ -83,8 +84,9 @@ func _ready() -> void:
 	add_child(_skills)
 	_pairs.hide()
 	add_child(_pairs)
-	_pairs.requested.connect(skill_requested.emit)
+	_pairs.requested.connect(_pair_request)
 	_pairs.closed.connect(_close_pairs)
+	_pairs.search_requested.connect(_pair_search)
 	_skills.pair_review.connect(_review_pair)
 	_skills.pairs_requested.connect(open_pairs)
 	_skills.closed.connect(_return_to_bonus)
@@ -112,6 +114,13 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		else:
 			target = ""
 			refresh = {}
+	if _pairs.visible and (view.get("hero_id") != _view.get("hero_id") or view.get("hero_id") != account.get("hero_id")):
+		_pairs.hide()
+		_from_sets = false
+		target = ""
+		view = view.duplicate()
+		view.erase("skill_offer")
+		view.message = "Герой изменился. Откройте набор заново."
 	var hall := _skills.visible and _skills._tree.visible
 	if hall and (_view.get("hero_id") != view.get("hero_id") or account.get("hero_id") != view.get("hero_id")):
 		hall = false
@@ -324,7 +333,7 @@ func invalidate_path() -> bool:
 	_skills._follow.hide()
 	if _path.visible:
 		_path.invalidate("Завершён зал. Обновите расчёт, чтобы учесть изменения.")
-	return hall
+	return hall or _pairs.visible
 
 
 func path_choices() -> Dictionary:
@@ -356,12 +365,48 @@ func _proceed(step: Dictionary) -> void:
 		travel.emit("gear", goal)
 
 
+func _pair_request(request: Dictionary) -> void:
+	if _path_stale and request.op != "progress":
+		_pairs.show_error("Состав изменился. Проверьте набор заново.")
+		return
+	skill_requested.emit(request)
+
+
+func _pair_search(preset: int, id: String, slot: int) -> void:
+	if not _pairs.visible or not _search.visible or _closing or _pending:
+		return
+	if _path_stale or _view.hero_id != _account.get("hero_id"):
+		_pairs.show_error("Состав изменился. Проверьте набор заново.")
+		return
+	_pairs.hide()
+	_open_targets({"preset":preset,"slot":slot,"pair_origin":{
+		"hero":_view.hero_id,"preset":preset,"id":id,"from_sets":_from_sets}})
+
+
+func _target_travel(destination: String, goal: Dictionary) -> void:
+	if not _pair_return.is_empty():
+		if _path_stale or _pair_return.hero != _account.get("hero_id") or goal.context.get("hero_id") != _pair_return.hero:
+			_targets.show_error("Условия изменились. Вернитесь к наборам.")
+			return
+		goal.context = goal.context.duplicate()
+		goal.context.pair_origin = _pair_return
+	travel.emit(destination,goal)
+
+
 func _open_targets(context := {}) -> void:
 	if _pending or _closing:
 		return
 	_stop_transition()
 	$Page.hide()
+	_pair_return = context.get("pair_origin",{})
+	if not _pair_return.is_empty() and (_pair_return.hero != _account.get("hero_id") or _pair_return.hero != _view.get("hero_id")):
+		_pair_return = {}
+		$Page.show()
+		_message("Герой изменился. Выберите набор заново.", ERROR)
+		_search.grab_focus()
+		return
 	_targets.present(_view, _account, context)
+	_targets._back.text = "К связкам   Esc" if not _pair_return.is_empty() else "К развитию   Esc"
 
 
 func _open_skills() -> void:
@@ -376,6 +421,21 @@ func _open_skills() -> void:
 
 
 func _return_to_targets_button() -> void:
+	var origin := _pair_return
+	_pair_return = {}
+	if (not origin.is_empty() and Specialties.available(_view) and origin.hero == _view.hero_id
+			and origin.hero == _account.get("hero_id") and _view.pairs[origin.preset].preset == origin.preset):
+		var choices: Array = _view.pairs[origin.preset].choices
+		for i in choices.size():
+			if choices[i].id == origin.id:
+				_from_sets = origin.from_sets
+				_pairs.present(_view,true,"К наборам" if _from_sets else "К умениям",origin.preset)
+				_pairs._pick(i)
+				if _path_stale:
+					_pairs.show_error("Обновляем состав и условия.")
+				else:
+					_pairs._choices[i].grab_focus()
+				return
 	$Page.show()
 	_search.grab_focus()
 
@@ -678,6 +738,7 @@ func _visibility_changed() -> void:
 		_from_lesson = false
 		_restore_drill = false
 		_pairs.hide()
+		_pair_return = {}
 		_path.hide()
 		_from_path = false
 		_stop_transition()

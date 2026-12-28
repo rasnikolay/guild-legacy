@@ -2,6 +2,7 @@ extends ColorRect
 
 signal requested(request: Dictionary)
 signal closed()
+signal search_requested(preset: int, id: String, slot: int)
 
 const GuildUI := preload("res://r02/insignia/interface.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
@@ -131,6 +132,21 @@ func _pick(index: int) -> void:
 	_render()
 
 
+func _search_slot(item: Dictionary) -> int:
+	if (not _progress or not _pairs or not _offer.is_empty() or not item.key.is_empty()
+			or not _view.get("targets_enabled",false) or _view.get("loadouts",[]).size() != 2
+			or _sets[_preset].get("preset") != _preset or _view.get("hero_id","").is_empty()):
+		return -1
+	var slot: Variant = item.get("missing_slot")
+	if not (slot is int or slot is float) or slot < 0 or slot > 3 or slot != int(slot):
+		return -1
+	for row in _view.loadouts[_preset].get("targets",[]):
+		if (row.get("slot") == slot and row.get("hero_id") == _view.hero_id and row.get("preset") == _preset
+				and row.get("previous_id") == "" and not row.get("key","").is_empty() and row.get("reason") == ""):
+			return int(slot)
+	return -1
+
+
 func _render(message := "") -> void:
 	var reviewing := not _offer.is_empty()
 	for i in _tabs.size():
@@ -187,6 +203,10 @@ func _render(message := "") -> void:
 	_back.disabled = _pending
 	_apply.text = "Подтвердить для набора %d" % (_preset + 1) if reviewing else "Проверить выбор"
 	_apply.disabled = _pending or _stale or (not reviewing and (item.key.is_empty() or item.selected))
+	var slot := _search_slot(item)
+	if slot >= 0:
+		_apply.text = "Найти " + ["клинок","броню","перчатки","обувь"][slot]
+		_apply.disabled = _pending or _stale
 	var rows := [[_back, _tabs[0], _tabs[1]]]
 	for choice in _choices:
 		rows.append([choice])
@@ -199,7 +219,12 @@ func _submit() -> void:
 	if _pending or _apply.disabled:
 		return
 	if _offer.is_empty():
-		_send({"op":"skill_preview", "key":_sets[_preset].choices[_choice].key})
+		var item: Dictionary = _sets[_preset].choices[_choice]
+		var slot := _search_slot(item)
+		if slot >= 0:
+			search_requested.emit(_preset,item.id,slot)
+		elif not item.key.is_empty() and not item.selected:
+			_send({"op":"skill_preview", "key":item.key})
 	else:
 		_send({"op":"confirm", "key":_offer.key})
 
