@@ -11,7 +11,8 @@ var _list := VBoxContainer.new()
 var _read := {}
 var _breaks := {}
 var _rows: Array = []
-var _focus := ""
+var _focus := {}
+var _item := ""
 var _offset := 0
 var _busy := false
 
@@ -31,7 +32,8 @@ func reset() -> void:
 	_rows = []
 	_read.clear()
 	_breaks.clear()
-	_focus = ""
+	_focus = {}
+	_item = ""
 	_offset = 0
 	_clear()
 
@@ -45,7 +47,7 @@ func _clear() -> void:
 
 static func _stamp(row: Dictionary) -> String:
 	var cycles := str(row.income.cycles) if row.get("income") is Dictionary else "0"
-	return "%s/%s/%s/%s/%s/%s/%s" % [row.get("can_decline", false), row.get("bonus_won"), cycles, "итог" if row.has("won") else "в пути", row.get("stop_reason", ""),
+	return "%s/%s/%s/%s/%s/%s/%s/%s" % [row.get("attempt_id", ""), row.get("can_decline", false), row.get("bonus_won"), cycles, "итог" if row.has("won") else "в пути", row.get("stop_reason", ""),
 		row.get("away_seconds", "0"), row.get("last_away_units", "0")]
 
 
@@ -158,6 +160,7 @@ func mark(id: String, data: Dictionary = {}) -> void:
 
 
 func update_rows(rows: Array, runs: Array = []) -> String:
+	var previous := _rows
 	_rows = rows.duplicate()
 	for run in runs:
 		var earned: bool = run.get("income") is Dictionary and run.income.cycles != "0"
@@ -175,6 +178,13 @@ func update_rows(rows: Array, runs: Array = []) -> String:
 		if _read.get(row.id) != _stamp(row):
 			unread += 1
 	_breaks = retained
+	if previous != _rows:
+		if not _focus.is_empty() and (not _focus.attempt is String or _focus.attempt.is_empty()):
+			# В старой строке один номер группы не доказывает ту же попытку.
+			_focus.stale = true
+		if visible:
+			_offset = scroll_vertical
+			open()
 	if not _breaks.is_empty():
 		return "За перерыв · %d" % _breaks.size()
 	if unread == 1:
@@ -195,21 +205,41 @@ func toggle() -> void:
 		return
 	if visible:
 		_dismiss()
-	elif _rows.size() == 1 and _breaks.is_empty():
-		_choose(_rows[0].id)
+	elif (_rows.size() == 1 and _breaks.is_empty()
+			and (_focus.is_empty() or _focus == _identity(_rows[0]))):
+		_choose(_identity(_rows[0]))
 	else:
 		open()
 
 
+static func _identity(row: Dictionary) -> Dictionary:
+	return {"id":row.id, "assignment":row.get("assignment_id"), "attempt":row.get("attempt_id"),
+		"slots":row.get("slots", []).duplicate()}
+
+
+func _remember(identity: Dictionary, item := "") -> void:
+	_focus = identity
+	_item = item
+
+
 func open() -> void:
+	var owner := get_viewport().gui_get_focus_owner()
+	var restore := not visible or owner == null or is_ancestor_of(owner)
 	_clear()
-	if _rows.is_empty():
+	if _rows.is_empty() and _focus.is_empty():
 		hide()
 		return
-	var preferred: Button
+	var preferred: Control
+	var first: Button
 	var previous: Button
 	for row in _rows:
+		var identity := _identity(row)
 		var b := Button.new()
+		if first == null:
+			first = b
+		b.focus_entered.connect(_remember.bind(identity, ""))
+		if identity == _focus and _item.is_empty():
+			preferred = b
 		var container: Container = _list
 		if _breaks.has(row.id):
 			var block := VBoxContainer.new()
@@ -237,7 +267,10 @@ func open() -> void:
 			find.clip_text = true
 			find.text = "В сумку\n№" + source.item
 			find.tooltip_text = "Серия №%s · к находке №%s" % [source.assignment_id, source.item]
-			find.pressed.connect(_find.bind(source))
+			find.focus_entered.connect(_remember.bind(identity, source.item))
+			find.pressed.connect(_find.bind(find, identity, source))
+			if identity == _focus and _item == source.item:
+				preferred = find
 			b.focus_neighbor_right = b.get_path_to(find)
 			find.focus_neighbor_left = find.get_path_to(b)
 		if previous != null:
@@ -270,36 +303,62 @@ func open() -> void:
 			detail = "побед %s" % row.income.wins
 		b.text = "%s%s №%s\n%s · %s" % [fresh, outcome, row.id, row.title, detail]
 		b.tooltip_text = b.text
+		if identity.attempt is String and not identity.attempt.is_empty():
+			b.tooltip_text += "\nПопытка №" + identity.attempt
 		var window := preload("res://r02/receipt/episodes.gd").rear(row)
 		var rooms := preload("res://r02/receipt/episodes.gd").rooms(row)
 		if not window.is_empty() or not rooms.is_empty():
 			var hint := "Тыл №%s" % window.hero_id if not window.is_empty() else "Разбор зала %d" % rooms[0].battle.room
 			b.text = "%s%s\n%s · №%s" % [fresh, outcome, hint, row.id]
 			b.tooltip_text += "\n" + (preload("res://r02/receipt/episodes.gd").caption(window) if not window.is_empty() else hint)
-		b.pressed.connect(_choose.bind(row.id))
-		if preferred == null or row.id == _focus:
-			preferred = b
+		b.pressed.connect(_choose.bind(identity, b))
+	if _focus.is_empty():
+		preferred = first
+	if preferred == null:
+		var notice := Label.new()
+		_list.add_child(notice)
+		_list.move_child(notice, 0)
+		notice.focus_mode = FOCUS_ALL
+		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		notice.text = "Итог группы №%s изменился или выбыл из списка. " % _focus.id
+		if not _item.is_empty():
+			notice.text = "Ссылка на находку №%s изменилась. " % _item
+		if first != null:
+			notice.text += "Выберите строку заново ↓ · Esc во двор"
+			notice.focus_neighbor_bottom = notice.get_path_to(first)
+			notice.focus_next = notice.get_path_to(first)
+		else:
+			notice.text += "Esc во двор"
+		preferred = notice
+		_offset = 0
 	show()
-	preferred.grab_focus()
-	set_deferred("scroll_vertical", _offset)
+	if restore:
+		preferred.grab_focus()
+		_restore_scroll.call_deferred(preferred)
 
 
-func _find(source: Dictionary) -> void:
-	if _busy or not is_visible_in_tree():
+func _restore_scroll(control: Control) -> void:
+	if is_instance_valid(control) and control.is_visible_in_tree() and control.has_focus():
+		scroll_vertical = _offset
+		ensure_control_visible(control)
+
+
+func _find(button: Button, identity: Dictionary, source: Dictionary) -> void:
+	if _busy or not button.is_visible_in_tree() or button not in _actions:
 		return
-	_focus = source.assignment_id
+	_remember(identity)
 	_offset = scroll_vertical
 	hide()
 	find_requested.emit(source.duplicate(true))
 
 
-func _choose(id: String) -> void:
-	if _busy:
+func _choose(identity: Dictionary, button: Button = null) -> void:
+	if _busy or (button != null and (not button.is_visible_in_tree() or button not in _actions)):
 		return
-	_focus = id
+	_remember(identity)
 	_offset = scroll_vertical
 	hide()
-	selected.emit(id)
+	selected.emit(identity.id)
 
 
 func _dismiss() -> void:
