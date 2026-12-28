@@ -60,6 +60,49 @@ func _overview() -> void:
 	if summary.jump.visible or summary._chapter.visible or summary._reward.visible or summary._event.text != report.reason:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
 		return
+	_roads(page)
+
+
+func _roads(page: Receipt) -> void:
+	var visits: Array[Vector2i] = []
+	var retries := []
+	page.chapter_requested.connect(func(pair: Vector2i): visits.append(pair))
+	page.retry_requested.connect(func(): retries.append(true))
+	var first := {"title":"А", "route_id":2.0, "difficulty":0.0}
+	var second := {"title":"Б", "route_id":7.0, "difficulty":0.0}
+	var view := {"room":3, "steps":"240", "seconds":"10 с", "won":true,
+		"attempt_id":"81", "run_id":"8", "route_id":1, "difficulty":0,
+		"briefing":{"stage":"promises", "title":"Глава", "routes":[first, second]}}
+	page.present(view)
+	var summary := page._overview
+	var pair := Vector2i(7, 0)
+	if summary.links.size() != 2 or not summary.links.values().has(pair):
+		_fail("Из итога должны быть доступны обе дороги текущей главы")
+		return
+	var button: Button = summary.links.find_key(pair)
+	button.pressed.emit()
+	button.pressed.emit()
+	if visits != [pair] or not retries.is_empty() or view.route_id != 1:
+		_fail("Переход должен один раз открыть выбранную дорогу и сохранить исходный маршрут")
+		return
+	view.briefing = {"stage":"eyes", "title":"Глава", "routes":[second]}
+	page.present(view)
+	page.resume_chapter(pair)
+	if summary.links.size() != 1 or summary.links.get(root.gui_get_focus_owner()) != pair:
+		_fail("После возврата фокус должен следовать за дорогой при смене её позиции")
+		return
+	view.briefing = {"stage":"complete", "title":"Глава", "routes":[]}
+	page.present(view)
+	page.resume_chapter(pair)
+	button.pressed.emit()
+	if not summary.links.is_empty() or not page._primary.has_focus() or visits != [pair]:
+		_fail("Исчезнувшая дорога не должна повторно открываться из архива")
+		return
+	view.briefing = {"stage":"eyes", "title":"Глава", "routes":[{"title":"А", "route_id":2}]}
+	page.present(view)
+	if not summary.links.is_empty():
+		_fail("Без сложности нельзя выбирать маршрут по одному названию")
+		return
 	quit(0)
 
 
