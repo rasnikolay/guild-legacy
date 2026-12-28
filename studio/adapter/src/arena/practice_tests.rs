@@ -254,8 +254,8 @@ fn прогноз_должен_совпасть_с_контактами_отря
         view,
         json!([
             {"room":1,"targets":2,"shield":0},
-            {"room":2,"targets":0,"shield":0},
-            {"room":3,"targets":1,"shield":52}
+            {"room":2,"targets":0,"shield":0,"sweep_excluded":"volley_end"},
+            {"room":3,"targets":1,"shield":52,"sweep_excluded":"single_target"}
         ])
     );
     for row in rows {
@@ -314,4 +314,53 @@ fn отчёт_должен_зачесть_только_фактическую_п
             .sum::<u64>(),
         4
     );
+}
+
+#[test]
+fn исключение_размаха_на_всём_пути_должно_требовать_причину_в_каждом_зале() {
+    let team = (1..=3)
+        .map(|id| preview_tests::early(id, id == 1))
+        .collect::<Vec<_>>();
+    let data = practice(0);
+    let rows = data.opening(&team).unwrap();
+    assert_eq!(
+        rows.iter().map(|r| r.sweep_excluded).collect::<Vec<_>>(),
+        [
+            Some("volley_end"),
+            Some("volley_end"),
+            Some("single_target")
+        ]
+    );
+    assert!(Opening::sweep_excluded_on_route(&rows));
+    assert!(!Opening::sweep_excluded_on_route(&rows[1..]));
+    assert!(!Opening::sweep_excluded_on_route(&[
+        rows[1], rows[2], rows[1]
+    ]));
+    for row in rows {
+        let mut a = plan_for(data.clone(), row.room, team.clone())
+            .start()
+            .unwrap();
+        a.run(25, None);
+        assert_eq!(a.visible.alive().count(), row.targets);
+        assert_eq!(a.visible.heroes[0].useful.sweep, 0);
+        assert_eq!(a.result().is_some(), row.targets == 0);
+    }
+}
+
+#[test]
+fn две_живые_цели_должны_снять_исключение_без_обещания_зачёта() {
+    let team = vec![
+        preview_tests::early(1, true),
+        preview_tests::early(2, false),
+    ];
+    let data = practice(0);
+    let rows = data.opening(&team).unwrap();
+    assert_eq!([0, 1].map(|i| rows[0].remaining[i].unwrap().hp), [8, 8]);
+    assert!(json!(rows[0]).get("sweep_excluded").is_none());
+    assert!(!Opening::sweep_excluded_on_route(&rows));
+    let mut a = plan_for(data, 1, team).start().unwrap();
+    a.run(76, None);
+    assert_eq!(a.visible.heroes[0].useful.sweep, 0);
+    a.run(1, None);
+    assert_eq!(a.visible.heroes[0].useful.sweep, 1);
 }

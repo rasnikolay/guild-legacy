@@ -29,6 +29,9 @@ pub struct Scenario {
 pub struct Opening {
     pub room: u8,
     pub targets: usize,
+    /// Причина невозможности Размаха. Отсутствие причины не обещает зачёта.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sweep_excluded: Option<&'static str>,
     #[serde(serialize_with = "volley::remaining")]
     pub remaining: [Option<Remaining>; 5],
     pub shield: u32,
@@ -48,6 +51,26 @@ pub struct FirstThreat {
 }
 
 impl Opening {
+    // Все усиления приходят раньше первого выбора Размаха. В этих залах
+    // нет подкреплений, а появление щита не меняет число живых целей.
+    pub(super) fn sweep_reason(targets: usize) -> Option<&'static str> {
+        match targets {
+            0 => Some("volley_end"),
+            1 => Some("single_target"),
+            _ => None,
+        }
+    }
+
+    /// Только строки одного прогноза для одного состава обычного маршрута.
+    /// Неполные данные и повтор одного зала не доказывают отсутствие цели.
+    pub fn sweep_excluded_on_route(rows: &[Self]) -> bool {
+        rows.len() == usize::from(ENCOUNTERS)
+            && (1..=ENCOUNTERS).all(|room| {
+                rows.iter()
+                    .any(|row| row.room == room && row.sweep_excluded.is_some())
+            })
+    }
+
     pub(super) fn include_threat(&mut self, mut clock: Clock, foe: &Foe, solo: bool) {
         let Some(risk) = self.risk.as_mut() else {
             return;
@@ -120,6 +143,7 @@ impl Scenario {
                 let mut row = Opening {
                     room,
                     targets: 0,
+                    sweep_excluded: None,
                     remaining: [None; 5],
                     shield: 0,
                     first_threat: None,
@@ -154,6 +178,7 @@ impl Scenario {
                         row.include_threat(self.clock(room, foe.base.id, slot, count), &foe, solo);
                     }
                 }
+                row.sweep_excluded = Opening::sweep_reason(row.targets);
                 Ok(row)
             })
             .collect()

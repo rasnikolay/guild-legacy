@@ -83,9 +83,11 @@ pub(super) fn opening(setup: Setup, members: &[(Stats, Build)]) -> Opening {
         }
         raise(&mut foes);
     }
+    let targets = foes.iter().filter(|f| f.health.hp > 0).count();
     let mut row = Opening {
         room: ENCOUNTERS,
-        targets: foes.iter().filter(|f| f.health.hp > 0).count(),
+        targets,
+        sweep_excluded: Opening::sweep_reason(targets),
         shield: foes.iter().map(|f| f.health.shield).sum(),
         remaining: [None; 5],
         risk: Some(OpeningRisk::default()),
