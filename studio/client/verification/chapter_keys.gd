@@ -123,7 +123,7 @@ func _visit() -> void:
 		quit(1)
 		return
 	home.hide()
-	if not _exchange() or not _first_payment() or not _inspect():
+	if not _formation(screen,view) or not _exchange() or not _first_payment() or not _inspect():
 		quit(1)
 		return
 	print("GL_CHAPTER_KEYS_OK")
@@ -204,4 +204,42 @@ func _exchange() -> bool:
 		if not text.contains("№1 — 18, №2 — %d" % second) or text.contains("у каждой"):
 			push_error("Два значения нужно показать отдельно в порядке целей")
 			return false
+	return true
+
+
+func _formation(screen, view: Dictionary) -> bool:
+	var changed := ["","","1","",""]
+	var initial := {"hero_ids":["1"],"slots":["1","","","",""],
+		"opening":[{"room":1,"targets":9,"shield":0}],"personal_warnings":[{"warning":"старое"}]}
+	var variant := view.duplicate(true)
+	var route: Dictionary = variant.routes[1]
+	variant.company.slots = changed
+	variant.runs = []
+	variant.opening_enabled = true
+	route.openings = [initial]
+	screen.discard()
+	screen.show()
+	screen.present(variant)
+	if not screen._personal_opening().is_empty() or screen.get_node("%Danger").text.contains("целей 9"):
+		push_error("Один герой на другом месте не должен получить прежний прогноз")
+		return false
+	_sent.clear()
+	screen._more.pressed.emit()
+	if _sent != [{"op":"opening","key":"start","slots":changed}]:
+		push_error("Нужен запрос прогноза по всем пяти местам")
+		return false
+	var result := {"hero_ids":["1"],"slots":changed,"route_id":7,"difficulty":0,
+		"opening":[{"room":1,"targets":2,"shield":0}],"personal_warnings":[]}
+	screen.receive_teams("opening",result)
+	if not screen._forecast.visible or not screen._forecast.body.get_parsed_text().contains("целей 2") or screen._personal_opening() != result:
+		push_error("Точный ответ должен обновить прогноз и личную строку")
+		return false
+	screen._forecast.close()
+	screen._party.slots = ["","1","","",""]
+	screen._more.pressed.emit()
+	screen.receive_teams("opening",result)
+	if screen._forecast.visible or not screen._personal_opening().is_empty():
+		push_error("Поздний ответ с другими местами не должен открыть прогноз")
+		return false
+	screen.hide()
 	return true
