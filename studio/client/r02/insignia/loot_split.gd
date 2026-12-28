@@ -62,3 +62,7 @@ func _draw() -> void:
 		art.caption(x, 38, "Цель" if i == 0 else "Другая", 16, Art.SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 		art.caption(x, 60, "%d%%" % _shares[i], 20, Art.PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 	draw_line(Vector2(88, 27), Vector2(88, 60), Art.STEEL, 1)
+	# One pool. The solid and hollow spans share a boundary even at 50/50.
+	var boundary := 4 + roundi(168.0 * _shares[0] / 100.0)
+	draw_rect(Rect2(4, 66, boundary - 4, 8), Art.GOLD)
+	draw_rect(Rect2(boundary, 66, 172 - boundary, 8), Art.SOFT, false, 1)
