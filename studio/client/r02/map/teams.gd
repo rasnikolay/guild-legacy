@@ -49,6 +49,7 @@ func _ready() -> void:
 	_place(_road, Rect2(478, 20, 422, 50), 17)
 	_road.fit_to_longest_item = false
 	_road.clip_text = true
+	Interface.button(_road, "secondary")
 	_road.item_selected.connect(_change_road)
 	_back.text = "Отмена · вернуть А   Esc"
 	_back.pressed.connect(cancel)
@@ -109,8 +110,13 @@ func open(route: Dictionary, drafts: Array, people: Array, reason: String, origi
 	_roads.append(_route)
 	if reason.is_empty() and not preview_only and route.get("cleared", false) and route.get("unlocked", false):
 		for other in alternatives:
-			if other is Dictionary and other.get("cleared") == true and other.get("unlocked") == true and not str(other.get("key", "")).is_empty() and Navigator.pair(other) != Navigator.pair(_route):
-				_roads.append(other.duplicate(true))
+			if not other is Dictionary or not other.has_all(["id", "difficulty", "title", "key"]):
+				continue
+			if other.get("cleared") != true or other.get("unlocked") != true or not other.key is String or other.key.is_empty():
+				continue
+			if _roads.any(func(row): return row.key == other.key or Navigator.pair(row) == Navigator.pair(other)):
+				continue
+			_roads.append(other.duplicate(true))
 	_reason = reason
 	for hero in people:
 		if hero.has("items"):
@@ -146,7 +152,7 @@ func choosing_route() -> bool:
 
 
 func _caption(route: Dictionary) -> String:
-	return "%s · %s" % [route.title, Navigator.condition(route)]
+	return "%s · %s" % [route.title, "Укрепление" if int(route.difficulty) == 1 else "Базовая"]
 
 
 func _path(index: int) -> Dictionary:
@@ -292,6 +298,8 @@ func _show_forecast(team: Dictionary, rooms: Array) -> void:
 
 
 func _controls(message: String) -> void:
+	if _road.visible:
+		_road.tooltip_text = "Сменить дорогу Б · " + _caption(_path(1))
 	_status.text = message + "\nВыбор А или Б меняет только строй на карте. Прогноз не гарантирует победу."
 	if not _token.is_empty():
 		_status.text += "\n«Оба в фон» отправит два отряда одновременно, по одному походу без заказа и повтора."
