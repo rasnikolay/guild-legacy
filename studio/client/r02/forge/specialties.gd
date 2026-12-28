@@ -2,6 +2,7 @@ extends ColorRect
 
 signal requested(request: Dictionary)
 signal closed()
+signal alloy_requested(item_id: String)
 signal sharpen_requested(item_id: String)
 signal search_requested(preset: int, id: String, slot: int)
 
@@ -28,6 +29,9 @@ var _pending := false
 var _refresh_error := ""
 var _stale := false
 var _linked := {}
+var _checks: Array[Button] = []
+var _prices := []
+var _ids := PackedStringArray()
 
 
 func _ready() -> void:
@@ -42,6 +46,16 @@ func _ready() -> void:
 		_tabs.append(_button(Rect2(108 + i * 574, 36, 558, 62), _pick_set.bind(i)))
 	for i in 5:
 		_choices.append(_button(Rect2(40, 138 + i * 88, 384, 68), _pick.bind(i)))
+	for i in 2:
+		var y := 402 + i * 88
+		_checks.append(_button(Rect2(40, y, 384, 68), _check_part.bind(i)))
+		var price := preload("res://r02/insignia/pair_step.gd").new()
+		add_child(price)
+		price.position = Vector2(464, y)
+		price.size = Vector2(776, 68)
+		_prices.append(price)
+	_clear_steps()
+	visibility_changed.connect(_clear_hidden)
 	add_child(_detail)
 	_detail.position = Vector2(464, 138)
 	_detail.size = Vector2(776, 440)
@@ -179,6 +193,60 @@ func _first_sharpen(item: Dictionary) -> String:
 	return _linked.linked_id if _linked.linked_id in needed else needed[0]
 
 
+func _clear_hidden() -> void:
+	if not is_visible_in_tree():
+		_clear_steps()
+
+
+func _clear_steps() -> void:
+	_ids.clear()
+	for i in _checks.size():
+		_checks[i].hide()
+		_prices[i].present({})
+
+
+func _check_part(i: int) -> void:
+	if i < _ids.size() and _checks[i].is_visible_in_tree() and not _pending and not _stale:
+		alloy_requested.emit(_ids[i])
+
+
+func restore_part(id: String) -> void:
+	var i := _ids.find(id)
+	if i >= 0:
+		_checks[i].grab_focus()
+	else:
+		_choices[_choice].grab_focus()
+
+
+func _show_steps(item: Dictionary, lines: PackedStringArray) -> void:
+	_clear_steps()
+	_detail.size.y = 440
+	if (not _progress or not _pairs or _pending or _stale or not _offer.is_empty()
+			or not _linked.is_empty() or not _view.get("pair_steps") is Dictionary):
+		return
+	var steps: Dictionary = _view.pair_steps
+	if steps.preset != _preset or steps.pair != item.id or steps.choices.is_empty():
+		return
+	_detail.size.y = 246
+	for row in steps.choices:
+		var i := _ids.size()
+		var pos: int = item.item_ids.find(row.item_id)
+		var label: String = item.items[pos].get_slice(" №",0)
+		var button := _checks[i]
+		button.text = "Проверить №%s · %s" % [row.item_id,label]
+		button.tooltip_text = button.text
+		button.show()
+		_ids.append(row.item_id)
+		var shown: Dictionary = row.duplicate()
+		if item.get("slots") is Array and pos < item.slots.size():
+			shown.slot = item.slots[pos]
+		if row.focus is Dictionary and _view.get("focus") is Dictionary and row.focus.id == _view.focus.id:
+			shown.focus_title = _view.focus.get("title","")
+		if not _prices[i].present(shown):
+			lines.insert(0,"№%s · золото, металл, сплав · цена %d/%d/%d · останется %s/%s/%s" % [
+				row.item_id,row.gold,row.metal,row.alloy,row.remaining.gold,row.remaining.metal,row.remaining.alloy])
+
+
 func _render(message := "") -> void:
 	var reviewing := not _offer.is_empty()
 	for i in _tabs.size():
@@ -243,6 +311,7 @@ func _render(message := "") -> void:
 		lines.insert(0, "Настройки героя · " + _hero)
 	if not message.is_empty():
 		lines.insert(0, message)
+	_show_steps(item,lines)
 	_detail.text = "\n\n".join(lines)
 	_detail.scroll_to_line(0)
 	ItemUI.back(_back, "Отмена · Esc" if reviewing else _return_text + " · Esc")
@@ -261,6 +330,9 @@ func _render(message := "") -> void:
 	var rows := [[_back, _tabs[0], _tabs[1]]]
 	for choice in _choices:
 		rows.append([choice])
+	for button in _checks:
+		if button.visible:
+			rows.append([button])
 	rows.append([_detail])
 	rows.append([_switch, _apply])
 	Nav.link(rows)

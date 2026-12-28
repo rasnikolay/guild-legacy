@@ -41,6 +41,7 @@ var _from_lesson := false
 var _restore_drill := false
 var _refresh_drill := {}
 const Specialties := preload("res://r02/forge/specialties.gd")
+const PairSteps := preload("res://r02/progress/pair_steps.gd")
 var _pairs := Specialties.new()
 var _from_sets := false
 var _pair_return := {}
@@ -87,6 +88,7 @@ func _ready() -> void:
 	_pairs.requested.connect(_pair_request)
 	_pairs.closed.connect(_close_pairs)
 	_pairs.search_requested.connect(_pair_search)
+	_pairs.alloy_requested.connect(_check_alloy)
 	_pairs.sharpen_requested.connect(_pair_sharpen)
 	_skills.pair_review.connect(_review_pair)
 	_skills.pairs_requested.connect(open_pairs)
@@ -148,12 +150,25 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_from_path = false
 	_path.hide()
 	_path_stale = false
+	if view.has("pair_steps"):
+		view = view.duplicate()
+		if not PairSteps.available(view,account):
+			view.erase("pair_steps")
+		elif (not view.pair_steps.choices.is_empty() and view.get("follow_up") is Dictionary
+				and view.follow_up.get("research_id") == "pair_study" and view.follow_up.get("hero_id") == view.hero_id):
+			view.follow_up = view.follow_up.duplicate()
+			view.follow_up.reason = "Связки наборов · выберите вещь для проверки заточки со сплавом."
 	_view = view
 	_account = account
 	_targets.hide()
 	_skills.hide()
 	$Page.show()
 	_set_view(view)
+	if context.has("alloy_return") and view.has("pair_steps"):
+		var trip: Dictionary = context.alloy_return
+		open_pairs(int(view.pair_steps.preset) if trip.from_sets else -1)
+		_pairs.restore_part(trip.id)
+		return
 	if _pairs.visible and Specialties.available(view):
 		$Page.hide()
 		_pairs.present(view, false, "К наборам" if _from_sets else "К умениям")
@@ -262,7 +277,13 @@ func open_pairs(preset := -1) -> void:
 		return
 	$Page.hide()
 	_skills.hide()
+	var steps: Dictionary = _view.get("pair_steps",{})
+	var offered := not steps.is_empty() and (preset == steps.preset or (preset < 0 and not steps.choices.is_empty()))
+	if offered:
+		preset = int(steps.preset)
 	_pairs.present(_view, true, "К наборам" if _from_sets else "К умениям", maxi(0, preset))
+	if offered:
+		_pairs._pick(PairSteps.index_of(_view.pairs[preset],steps))
 
 
 func _close_pairs() -> void:
@@ -328,6 +349,9 @@ func invalidate_path() -> bool:
 	_lesson.invalidate()
 	_path_stale = true
 	_view.erase("follow_up")
+	if _view.erase("pair_steps") and _pairs.visible and not _pairs._ids.is_empty():
+		_pairs._render("Казна или состав изменились. Откройте связку заново.")
+		_pairs._back.grab_focus()
 	_skills._anchor = ""
 	_skills._drill_link.tooltip_text = "Сначала обновим условия для этого героя"
 	var hall := _skills.visible and (_skills._tree.visible or not _skills._group_origin.is_empty() or not _skills._offer.is_empty())
@@ -379,6 +403,16 @@ func _pair_request(request: Dictionary) -> void:
 		_pairs.show_error("Состав изменился. Проверьте набор заново.")
 		return
 	skill_requested.emit(request)
+
+
+func _check_alloy(id: String) -> void:
+	if not _pairs.visible or _closing or _pending or _path_stale or id not in _pairs._ids:
+		return
+	if not PairSteps.available(_view,_account) or PairSteps.choice(_view.pair_steps,id).is_empty():
+		invalidate_path()
+		return
+	travel.emit("pair_step",{"id":id,"steps":_view.pair_steps.duplicate(true),"from_sets":_from_sets,
+		"gold":_account.gold,"metal":_account.metal})
 
 
 func _pair_sharpen(item_id: String) -> void:
