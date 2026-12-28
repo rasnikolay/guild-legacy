@@ -1,4 +1,5 @@
 //! Снимки одного предложения карты. Обе примерки начинают с исходного имущества.
+use super::{Formation, Locks, Roster};
 use crate::arena::{Plan, Scenario};
 use guild_systems::{
     campaign::{ENCOUNTERS, State},
@@ -34,6 +35,119 @@ pub fn orders(free: &[HeroId]) -> Vec<Slots> {
     rows
 }
 
+const PRESETS: [Preset; 2] = [Preset::First, Preset::Second];
+
+struct Comparison<'a> {
+    state: &'a State,
+    scenario: Scenario,
+    formation: Formation,
+    roster: Roster,
+    locks: Locks,
+    index: usize,
+    hero: HeroId,
+    room: u8,
+}
+
+impl<'a> Comparison<'a> {
+    fn new(
+        s: &'a State,
+        offer: &Offer,
+        slots: Slots,
+        hero: HeroId,
+        room: u8,
+    ) -> Result<Self, String> {
+        if !(1..=ENCOUNTERS).contains(&room) || !slots.contains(&Some(hero)) {
+            return Err(STALE.into());
+        }
+        let d = offer.select(&offer.key).ok_or(STALE)?;
+        let fresh = Offer::with_training(
+            "compare",
+            &s.trails.history.wins,
+            offer.variant,
+            s.skills.guild_drill,
+            s.training_busy(),
+            s.skills.training,
+        )?;
+        if fresh.select(&fresh.key) != Some(d) {
+            return Err(STALE.into());
+        }
+        let scenario = Scenario::for_departure(d)?.with_tactics();
+        let locks = s.locks()?;
+        let roster = s.roster()?;
+        let (formation, _) = locks.prepare(&roster, &s.inventory, slots)?;
+        let index = s
+            .loadouts
+            .iter()
+            .position(|p| p.owner() == hero)
+            .ok_or(STALE)?;
+        Ok(Self {
+            state: s,
+            scenario,
+            formation,
+            roster,
+            locks,
+            index,
+            hero,
+            room,
+        })
+    }
+
+    fn plan(&self, draft: &State) -> Result<Plan, String> {
+        let formation = &self.formation;
+        let members = super::members(&self.roster, &draft.inventory, &draft.loadouts, formation)?;
+        let plan = Plan::with_scenario(self.scenario.clone(), self.room, 1, formation, members)?
+            .with_specializations(super::specialties::choices(draft, formation)?)?
+            .with_pairs(super::pairs::choices(draft, formation)?)?
+            .with_reserves(super::options::reserves(draft, formation)?)?
+            .with_reactions(super::options::reactions(draft, formation)?)?;
+        Ok(plan)
+    }
+
+    fn column(&self, preset: Preset) -> Result<(State, Plan), String> {
+        let s = self.state;
+        let busy = self.locks.busy();
+        let context = Context {
+            hero: self.hero,
+            generation: 0,
+            revision: s.revision,
+            busy_heroes: busy.heroes,
+            busy_items: busy.items,
+        };
+        let mut draft = s.clone();
+        let sets = &mut draft.loadouts[self.index];
+        let preview = sets
+            .preview(preset, &draft.inventory, context)
+            .map_err(loadouts::message)?;
+        sets.confirm(preview, &mut draft.inventory, context)
+            .map_err(loadouts::message)?;
+        sets.activate(preset);
+        draft
+            .skills
+            .validate_roster(&draft.loadouts, &self.roster)?;
+        let plan = self.plan(&draft)?;
+        Ok((draft, plan))
+    }
+}
+
+/// Номера как в Locks::prepare. Сами пять мест сверяются отдельно, включая пропуски.
+pub fn watch(
+    s: &State,
+    offer: &Offer,
+    slots: Slots,
+    hero: HeroId,
+    room: u8,
+    preset: usize,
+) -> Result<(Plan, Vec<u128>), String> {
+    let preset = *PRESETS.get(preset).ok_or(STALE)?;
+    let comparison = Comparison::new(s, offer, slots, hero, room)?;
+    let (draft, plan) = comparison.column(preset)?;
+    plan.comparison(hero)?;
+    let (_, ids) = comparison
+        .locks
+        .prepare(&comparison.roster, &draft.inventory, slots)?;
+    Ok((plan, ids.into_iter().map(|id| id.get()).collect()))
+}
+
 pub fn view(
     s: &State,
     offer: &Offer,
@@ -41,72 +155,30 @@ pub fn view(
     hero: HeroId,
     room: u8,
 ) -> Result<Value, String> {
-    if !(1..=ENCOUNTERS).contains(&room) || !slots.contains(&Some(hero)) {
-        return Err(STALE.into());
-    }
-    let d = offer.select(&offer.key).ok_or(STALE)?;
-    let fresh = Offer::with_training(
-        "compare",
-        &s.trails.history.wins,
-        offer.variant,
-        s.skills.guild_drill,
-        s.training_busy(),
-        s.skills.training,
-    )?;
-    if fresh.select(&fresh.key) != Some(d) {
-        return Err(STALE.into());
-    }
-    let scenario = Scenario::for_departure(d)?.with_tactics();
-    let locks = s.locks()?;
-    let roster = s.roster()?;
-    let (formation, _) = locks.prepare(&roster, &s.inventory, slots)?;
-    let index = s
-        .loadouts
-        .iter()
-        .position(|p| p.owner() == hero)
-        .ok_or(STALE)?;
-    let busy = locks.busy();
-    let context = Context {
-        hero,
-        generation: 0,
-        revision: s.revision,
-        busy_heroes: busy.heroes,
-        busy_items: busy.items,
-    };
+    let comparison = Comparison::new(s, offer, slots, hero, room)?;
     let forecast = |draft: &State| -> Result<Value, String> {
-        let members = super::members(&roster, &draft.inventory, &draft.loadouts, &formation)?;
-        // Сравнение использует исходные формулы без продвижения часов и генератора похода.
-        let plan = Plan::with_scenario(scenario.clone(), room, 1, &formation, members)?
-            .with_specializations(super::specialties::choices(draft, &formation)?)?
-            .with_pairs(super::pairs::choices(draft, &formation)?)?
-            .with_reserves(super::options::reserves(draft, &formation)?)?
-            .with_reactions(super::options::reactions(draft, &formation)?)?;
-        Ok(json!(plan.comparison(hero)?))
+        Ok(json!(comparison.plan(draft)?.comparison(hero)?))
     };
-    let column = |preset| -> Result<Value, String> {
-        let mut draft = s.clone();
-        let sets = &mut draft.loadouts[index];
-        let preview = sets
-            .preview(preset, &draft.inventory, context)
-            .map_err(loadouts::message)?;
-        sets.confirm(preview, &mut draft.inventory, context)
-            .map_err(loadouts::message)?;
-        sets.activate(preset);
-        draft.skills.validate_roster(&draft.loadouts, &roster)?;
-        forecast(&draft)
-    };
-    let sets=[Preset::First,Preset::Second].map(|p|{
- let set=s.loadouts[index].get(p);
- let mut row=json!({"name":set.name,"preset":p as usize,"items":super::set_items(&s.inventory,set),"skills":super::set_skills(set),"reason":""});
- match column(p){Ok(value)=>row["preview"]=value,Err(e)=>row["reason"]=json!(e)}
- row
- });
+    let sets = PRESETS.map(|p| {
+        let set = s.loadouts[comparison.index].get(p);
+        let mut row=json!({"name":set.name,"preset":p as usize,"items":super::set_items(&s.inventory,set),"skills":super::set_skills(set),"reason":""});
+        match comparison.column(p).and_then(|(_, plan)| plan.comparison(hero)) {
+            Ok(value) => row["preview"] = json!(value),
+            Err(e) => row["reason"] = json!(e),
+        }
+        row
+    });
     // Обе стороны берут текущие умения. Не применяем одну из примерок к другой.
     // Подсказка для текущего строя, без применения наборов или заточки.
-    let personal_warnings = super::members(&roster, &s.inventory, &s.loadouts, &formation)
-        .and_then(|members| scenario.opening(&members))
-        .map(|rows| super::milestones::warnings(s, &formation, &rows))
-        .unwrap_or_default();
+    let personal_warnings = super::members(
+        &comparison.roster,
+        &s.inventory,
+        &s.loadouts,
+        &comparison.formation,
+    )
+    .and_then(|members| comparison.scenario.opening(&members))
+    .map(|rows| super::milestones::warnings(s, &comparison.formation, &rows))
+    .unwrap_or_default();
     let mut sharpen_options = Vec::new();
     if let Ok(before) = forecast(s) {
         for (slot, key) in [(Slot::Blade, "blade"), (Slot::Gloves, "gloves")] {
@@ -121,7 +193,7 @@ pub fn view(
     }
     let sharpen = sharpen_options.iter().find(|row| row["slot"] == "blade");
     Ok(
-        json!({"personal_warnings":personal_warnings,"sharpen":sharpen,"sharpen_options":sharpen_options,"hero_id":hero.get().to_string(),"room":room,"route_id":d.key.route,"difficulty":d.key.difficulty,"sets":sets}),
+        json!({"personal_warnings":personal_warnings,"sharpen":sharpen,"sharpen_options":sharpen_options,"hero_id":hero.get().to_string(),"room":room,"route_id":offer.variant.route,"difficulty":offer.variant.difficulty,"sets":sets}),
     )
 }
 fn sharpen_preview(
