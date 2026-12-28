@@ -76,7 +76,7 @@ func _button(box: Rect2, callback: Callable, primary := false) -> Button:
 
 
 func present(view: Dictionary, mode: int) -> void:
-	var returning := not _offer.is_empty() and _view.get("item_id") == view.get("item_id")
+	var returning: bool = not _offer.is_empty() and _view.get("item_id") == view.get("item_id")
 	_view = view
 	_mode = mode
 	_pending = false
