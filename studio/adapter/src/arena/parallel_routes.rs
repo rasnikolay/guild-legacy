@@ -570,3 +570,34 @@ fn новая_запись_должна_сохранить_ход_обычног
     );
     assert_eq!(shield, Some(0));
 }
+
+#[test]
+fn парный_отклик_должен_показать_откат_во_время_двух_попаданий() {
+    let clip = clip_plan(1, 17, 2)
+        .comparison_clip(&clip_plan(2, 17, 2))
+        .unwrap();
+    let frames = clip["left"].as_array().unwrap();
+    let mut frame = frames[0].clone();
+    let mut targets = Vec::new();
+    for delta in &frames[1..=79] {
+        restore_frame(&mut frame, delta);
+        let hero = &frame["heroes"][0];
+        if frame["tick"].as_u64().unwrap() >= 75 {
+            assert_eq!(hero["actor_id"], 0);
+            assert_eq!(
+                hero["secondary_ticks"],
+                150 - frame["tick"].as_u64().unwrap()
+            );
+        }
+        for event in frame["events"].as_array().unwrap() {
+            if event["kind"] == "contact" && event["attack"] == "sweep" && event["actor_id"] == 0 {
+                targets.push(json!([
+                    event["tick"],
+                    event["action_id"],
+                    event["victim_id"]
+                ]));
+            }
+        }
+    }
+    assert_eq!(json!(targets), json!([[76, 8, 1], [76, 8, 3]]));
+}

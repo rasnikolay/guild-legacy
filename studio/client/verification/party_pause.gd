@@ -479,6 +479,8 @@ func _impact() -> void:
 	var start := _frame(["1","2"], 75)
 	start.run.attempt_id = "81"
 	start.heroes[0].build.secondary = "sweep"
+	# Приём начат на 60, его откат заканчивается на 150.
+	start.heroes[0].secondary_ticks = 150 - start.tick
 	start.targets[0].max_shield = 12
 	start.targets[0].shield = 12
 	fight.start(self, 2, start, GEAR, true)
@@ -486,6 +488,7 @@ func _impact() -> void:
 	var frame := start.duplicate(true)
 	frame.tick = 79
 	frame.run.tick = 79
+	frame.heroes[0].secondary_ticks = 150 - frame.tick
 	frame.targets[0].shield = 0
 	frame.targets[0].hp = 14
 	frame.targets[1].hp = 14
@@ -504,6 +507,10 @@ func _impact() -> void:
 		return
 	fight.apply_live(frame)
 	await RenderingServer.frame_post_draw
+	var hud := fight._party_hud
+	if not hud._readiness(hud._heroes[0]).contains("Размах 1,2 с"):
+		_fail("После попадания должен отображаться остаток отката приёма")
+		return
 	var hits := field._contacts.get_children()
 	if hits.size() != 3 or not failures.is_empty():
 		_fail("Нужны три разных попадания без повтора пакета")
