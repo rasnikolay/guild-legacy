@@ -123,8 +123,11 @@ func _find_retry() -> bool:
 	_page.present(view, origin)
 	await _settle()
 	var text: String = _page.get_node("Board/Details/Text").text
-	_expect(text.contains("Первый") and text.contains("Второй") and text.contains("Останется · 4 золота")
+	_expect(text.contains("Первый") and text.contains("Второй") and _page._summary.text.contains("Останется · 4 золота")
 			and _page._equip.has_focus() and _requests.is_empty(), "Находка и обе ссылки должны быть видны до явной смены")
+	_expect(_page._summary.visible and _page._summary.text.contains("Надето №41") and _page._summary.text.contains("Если надеть №42")
+			and _page._summary.text.contains("Заточить и надеть №42") and _page._summary.text.contains("останется на складе"),
+			"Сводка должна различать надетое, примерку и отдельную заточку")
 	_expect(text.contains("Выбрано · Новая +0 №42 · свойство") and text.find("Новая") < text.find("Старая"),
 			"Выбранная находка должна идти первой с одним номером в заголовке")
 	_page._equip.pressed.emit()
@@ -136,6 +139,8 @@ func _find_retry() -> bool:
 	view.find_compare.worn_id = "42"
 	view.find_compare.items = [item]
 	_page.present(view, origin)
+	_expect(_page._summary.text.contains("Надето №42") and not _page._summary.text.contains("Если надеть"),
+			"После надевания прежняя примерка должна исчезнуть")
 	_expect(_page._retry.has_focus(), "После надевания нужен фокус на повторе без отправки")
 	_page._retry.pressed.emit()
 	_page._retry.pressed.emit()
@@ -277,10 +282,16 @@ func _forge() -> bool:
 	_click(review)
 	_expect(message.text == "Отказ Б" and review.disabled and not confirm.visible,
 			"После отказа использованный ключ не должен допускать повтор")
+	view.id = "9007199254740993"
 	view.sharpen = _offer("t9")
+	view.sharpen.summary = "№9007199254740993 · Вещь А +0 → +1\nОстанется на складе · остаток · 4 золота, 0 металла"
 	view.salvage = {"allowed": false, "reason": "Недоступно"}
 	_page.present(view)
 	await _settle()
+	_click(review)
+	_key(KEY_ESCAPE)
+	_expect(review.has_focus() and not confirm.visible and _requests == ["t8"] and message.text == view.sharpen.summary,
+			"Отмена заточки должна сохранить сводку без оплаты")
 	_click(review)
 	_click(confirm)
 	_pending_exit(["t8", "t9"])

@@ -49,6 +49,7 @@ const FindTrip := preload("res://r02/gear/find_trip.gd")
 var _retry: Button
 var _origin := {}
 var _options := {}
+var _summary := Label.new()
 var _problem := ""
 var _back: Button
 var _equip: Button
@@ -110,6 +111,13 @@ func _ready() -> void:
 	_prev.tooltip_text = "Предыдущая часть склада · PgUp"
 	_next.tooltip_text = "Следующая часть склада · PgDn"
 	_bar.focus_mode = Control.FOCUS_NONE
+	_board.add_child(_summary)
+	GuildUI.label(_summary, "body")
+	_summary.position = Vector2(664, 162)
+	_summary.size = Vector2(564, 146)
+	_summary.add_theme_color_override("font_color", Art.GOLD)
+	_summary.add_theme_font_size_override("font_size", 17)
+	_summary.clip_text = true
 	_board.details.get_v_scroll_bar().focus_mode = Control.FOCUS_NONE
 	$Board/Notice.get_v_scroll_bar().focus_mode = Control.FOCUS_NONE
 	_bar.value_changed.connect(_scroll)
@@ -213,7 +221,7 @@ func _hide_sets() -> void:
 
 
 func forge_target() -> Dictionary:
-	return _options.get(_selected_id, {})
+	return {} if _origin.is_empty() else _options.get(_selected_id, {})
 
 
 func _retry_find() -> void:
@@ -237,6 +245,8 @@ func present(view: Dictionary, origin := {}) -> void:
 				_problem = view.find_compare.get("reason", "")
 		if _options.is_empty() and _problem.is_empty() and view.has("focus_id"):
 			_problem = "Сравнение находки недоступно. Откройте итог заново."
+	elif view.get("find_compare") is Dictionary and view.get("hero_id") is String and view.get("focus_id") is String:
+		_options = FindTrip.comparison(view, {"hero_id":view.hero_id, "item_id":view.focus_id})
 	_retry.visible = not _origin.is_empty() and _problem.is_empty() and not _options.is_empty()
 	_retry.text = "К повтору"
 	_retry.tooltip_text = "Сверить итог и открыть карту без отправки."
@@ -408,10 +418,14 @@ func _display(notice: String = "") -> void:
 			row.configure(_slot, "", _items()[index], marked)
 			_surface(row, marked)
 	_board.compare(_slot, count, _worn(), item, _stock, _start(), _total())
-	_compact = not _board.details.visible
-	if _options.has(_selected_id):
+	_summary.text = FindTrip.summary(_options, _selected_id) if _problem.is_empty() else ""
+	_summary.visible = not _summary.text.is_empty()
+	_summary.tooltip_text = _summary.text
+	_board.details.offset_top = 312 if _summary.visible else 166
+	_compact = not _board.details.visible and not _summary.visible
+	if _summary.visible:
 		var text: Label = _board.get_node("Details/Text")
-		text.text = FindTrip.details(_options, _selected_id) + "\n\n" + text.text
+		text.text = FindTrip.details(_options, _selected_id) + "\n" + _board.item_descriptions()
 		_board.details.show()
 		_board.queue_redraw()
 		if notice.is_empty():

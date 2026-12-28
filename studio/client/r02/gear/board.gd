@@ -90,10 +90,15 @@ func _description(title: String, item: Dictionary) -> String:
 	return "\n".join(parts)
 
 
-func _full_text() -> String:
-	var parts := PackedStringArray([_description("Сейчас", _worn)])
+func item_descriptions() -> String:
+	var current := _description("Сейчас", _worn)
 	if _stock:
-		parts.append(_description("После замены", _chosen))
+		return current + "\n\n" + _description("После замены", _chosen)
+	return current
+
+
+func _full_text() -> String:
+	var parts := PackedStringArray([item_descriptions()])
 	if not _lines.is_empty():
 		var table := PackedStringArray([_chosen.get("metric", "")])
 		for line: Dictionary in _lines:

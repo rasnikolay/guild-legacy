@@ -57,28 +57,50 @@ static func comparison(view: Dictionary, trip: Dictionary) -> Dictionary:
 	return items
 
 
+static func summary(items: Dictionary, selected: String) -> String:
+	if not items.has(selected):
+		return ""
+	var item: Dictionary = items[selected]
+	var lines := PackedStringArray()
+	for current: Dictionary in items.values():
+		if not current.owner_id.is_empty():
+			lines.append("Надето №%s   ·   удар %d   ·   здоровье %d" % [current.id, current.basic, current.hp])
+	var stored: bool = item.owner_id.is_empty()
+	if stored:
+		lines.append("Если надеть №%s   ·   удар %d   ·   здоровье %d" % [selected, item.basic, item.hp])
+	var offer: Dictionary = item.sharpen
+	if offer.has_all(["gold", "metal", "basic", "hp"]):
+		var action := "Заточить и надеть" if stored else "Заточить"
+		lines.append("%s №%s   ·   удар %d   ·   здоровье %d" % [action, selected, offer.basic, offer.hp])
+		lines.append("Цена · %d золота, %d металла" % [offer.gold, offer.metal])
+		if offer.get("balance_after") is Dictionary:
+			lines.append("Останется · %s золота, %s металла" % [offer.balance_after.gold, offer.balance_after.metal])
+		elif offer.has_all(["missing_gold", "missing_metal"]):
+			lines.append("Не хватает · %d золота, %d металла" % [offer.missing_gold, offer.missing_metal])
+		if stored:
+			lines.append("После заточки вещь останется на складе.")
+	elif not offer.get("allowed", false):
+		lines.append(offer.get("reason", "Заточка недоступна."))
+	return "\n".join(lines)
+
+
 static func details(items: Dictionary, selected: String) -> String:
-	var lines := PackedStringArray(["Обычный удар по одной цели без щита · здоровье героя"])
+	var lines := PackedStringArray(["Обычный удар по одной цели без щита · здоровье на старте"])
 	var ordered := items.values()
 	if items.has(selected):
 		ordered.erase(items[selected])
 		ordered.push_front(items[selected])
-	for item in ordered:
+	for item: Dictionary in ordered:
 		var marker := "Выбрано · " if item.id == selected else ""
 		lines.append("%s%s · %s" % [marker, ItemUI.numbered_title(item), item.owner_name])
-		lines.append("Удар %d · здоровье %d" % [item.basic, item.hp])
-		var offer: Dictionary = item.sharpen
-		if offer.has_all(["gold", "metal", "basic", "hp"]):
-			lines.append("После заточки · удар %d · здоровье %d\nЦена · %d золота, %d металла" % [
-				offer.basic, offer.hp, offer.gold, offer.metal])
-			if offer.get("balance_after") is Dictionary:
-				lines.append("Останется · %s золота, %s металла" % [offer.balance_after.gold, offer.balance_after.metal])
-			elif offer.has_all(["missing_gold", "missing_metal"]):
-				lines.append("Не хватает · %d золота, %d металла" % [offer.missing_gold, offer.missing_metal])
-		if not offer.allowed:
-			lines.append(offer.reason)
 		if not item.sets.is_empty():
-			lines.append("При применении наденут №%s\n%s" % [item.id, "\n".join(item.sets)])
+			lines.append("Наборы с №%s\n%s" % [item.id, "\n".join(item.sets)])
+		if item.id != selected:
+			var offer: Dictionary = item.sharpen
+			if offer.has_all(["gold", "metal", "basic", "hp"]):
+				lines.append("Заточить №%s за %d золота, %d металла · удар %d · здоровье %d" % [
+					item.id, offer.gold, offer.metal, offer.basic, offer.hp])
+			if not offer.allowed:
+				lines.append(offer.reason)
 		lines.append("")
-	lines.append("Заточка оплачивается отдельно. Надевание не меняет сохранённые наборы.")
 	return "\n".join(lines)
