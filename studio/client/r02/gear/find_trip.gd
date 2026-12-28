@@ -86,13 +86,30 @@ static func summary(items: Dictionary, selected: String) -> String:
 
 static func details(items: Dictionary, selected: String) -> String:
 	var lines := PackedStringArray(["Обычный удар по одной цели без щита · здоровье на старте"])
+	var traits := {"":"нет", "group":"против группы", "shield":"против щита"}
+	var blades := items.size() == 2
+	for row: Dictionary in items.values():
+		if row.get("issued_trait") not in traits or row.get("effective_trait") not in traits:
+			blades = false
+		for field in ["level","group","shielded"]:
+			if typeof(row.get(field)) not in [TYPE_INT,TYPE_FLOAT] or row[field] < 0 or int(row[field]) != row[field]:
+				blades = false
 	var ordered := items.values()
 	if items.has(selected):
 		ordered.erase(items[selected])
 		ordered.push_front(items[selected])
+	if blades:
+		lines.append("С пассивным умением героя · до поглощения")
+		for blade: Dictionary in ordered:
+			lines.append("№%s (+%d) · двое, цель без щита %d · один со щитом %d" % [
+				blade.id, blade.level, blade.group, blade.shielded])
 	for item: Dictionary in ordered:
 		var marker := "Выбрано · " if item.id == selected else ""
 		lines.append("%s%s · %s" % [marker, ItemUI.numbered_title(item), item.owner_name])
+		if blades:
+			lines.append("При выдаче · %s. Сейчас · %s." % [traits[item.issued_trait], traits[item.effective_trait]])
+			if item.sets.is_empty():
+				lines.append("В наборах нет")
 		if not item.sets.is_empty():
 			lines.append("Наборы с №%s\n%s" % [item.id, "\n".join(item.sets)])
 		if item.id != selected:
