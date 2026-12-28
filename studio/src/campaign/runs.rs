@@ -124,7 +124,8 @@ impl State {
                 || ctx.point.completed_steps > MAX_TICK * u64::from(run.room - 1)
                 || run.route != key.route
                 || run.focused_power && ctx.rules != Rules::Tactics
-                || matches!((key.route, key.difficulty), (2, 1) | (7..=9, _))
+                || key.version > 6 && !run.focused_power
+                || matches!((key.route, key.difficulty), (2, 1) | (7.., _))
                     && ctx.rules != Rules::Tactics
                 || key.route == 6 && (!self.skills.training || ctx.rules != Rules::Tactics)
                 || run.tick > MAX_TICK

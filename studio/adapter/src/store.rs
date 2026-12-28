@@ -237,6 +237,22 @@ impl Store {
         }
     }
 
+    pub(crate) fn with_source<T>(
+        &self,
+        expected: &State,
+        version: [u8; 32],
+        create: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        use sha2::{Digest, Sha256};
+        let _lock = self.lock()?;
+        if !self.load(CURRENT)?.is_some_and(|(state, bytes)| {
+            state == *expected && <[u8; 32]>::from(Sha256::digest(bytes)) == version
+        }) {
+            return Err("Исходная кампания изменилась. Откройте её заново.".into());
+        }
+        create()
+    }
+
     pub fn backup(&self) -> Result<Option<State>, String> {
         let _lock = self.lock()?;
         Ok(self.load(BACKUP)?.map(|(state, _)| state))

@@ -13,6 +13,7 @@ use tempfile::NamedTempFile;
 
 const DEMO: &str = "demo";
 const SELECTED: &str = "studio-selected";
+const NEXT_SELECTED: &str = "studio-selected-next";
 const LOCK: &str = "studio-selection.lock";
 const INVALID: &str = "Некорректный выбор кампании.";
 const MAX_ID: u64 = 25; // slot- и до 20 цифр u64
@@ -36,7 +37,10 @@ impl Library {
     /// Отсутствие настройки означает первый запуск. Ошибку чтения решает сеанс.
     pub fn selected(&self) -> Result<String, String> {
         check_dir(&self.root)?;
-        let path = self.root.join(SELECTED);
+        let mut path = self.root.join(NEXT_SELECTED);
+        if !regular_file(&path)? {
+            path = self.root.join(SELECTED);
+        }
         if !regular_file(&path)? {
             return Ok(DEMO.into());
         }
@@ -60,12 +64,19 @@ impl Library {
             if let Some(number) = entry.file_name().to_str().and_then(slot_number)
                 && check_copy(&entry.path()).is_ok()
             {
-                numbers.push(number);
+                numbers.push((
+                    entry.file_name().to_string_lossy().starts_with("next-"),
+                    number,
+                ));
             }
         }
         numbers.sort_unstable();
         let mut ids = vec![DEMO.to_owned()];
-        ids.extend(numbers.into_iter().map(slot_id));
+        ids.extend(
+            numbers
+                .into_iter()
+                .map(|(new, n)| if new { format!("next-{n}") } else { slot_id(n) }),
+        );
         Ok(ids)
     }
 
@@ -74,8 +85,8 @@ impl Library {
         if id == DEMO {
             return Store::open(&self.root);
         }
-        let number = slot_number(id).ok_or(INVALID)?;
-        let path = self.root.join(slot_id(number));
+        slot_number(id).ok_or(INVALID)?;
+        let path = self.root.join(id);
         // Store::open сам создаёт папки. Нельзя создать слот запросом на чтение.
         check_copy(&path)?;
         Store::open(&path)
@@ -101,11 +112,40 @@ impl Library {
         Err("Нет свободного места для новой кампании.".into())
     }
 
+    pub(crate) fn destination(&self) -> Result<String, String> {
+        check_dir(&self.root)?;
+        for n in 1..=u64::MAX {
+            let id = format!("next-{n}");
+            match fs::symlink_metadata(self.root.join(&id)) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(id),
+                Err(e) => return Err(access(e)),
+                Ok(_) => {}
+            }
+        }
+        Err("Нет места для продолжения.".into())
+    }
+
+    pub(crate) fn insert_next(&self, id: &str, state: &State) -> Result<(), String> {
+        check_dir(&self.root)?;
+        if !id.starts_with("next-") || slot_number(id).is_none() {
+            return Err(INVALID.into());
+        }
+        let path = self.root.join(id);
+        fs::create_dir(&path).map_err(access)?;
+        Store::open(&path)?.initialize(state)?;
+        self.sync_root()
+    }
+
     pub fn select(&self, id: &str) -> Result<(), String> {
         let store = self.slot(id)?;
         let _lock = self.lock()?;
         store.read()?.ok_or("Нет записи кампании.")?;
-        let path = self.root.join(SELECTED);
+        // Старый клиент не должен выбрать или перечислить независимое продолжение.
+        let path = if id.starts_with("next-") || regular_file(&self.root.join(NEXT_SELECTED))? {
+            self.root.join(NEXT_SELECTED)
+        } else {
+            self.root.join(SELECTED)
+        };
         regular_file(&path)?;
         let mut temp = NamedTempFile::new_in(&self.root).map_err(access)?;
         temp.write_all(id.as_bytes()).map_err(access)?;
@@ -145,8 +185,11 @@ fn slot_id(number: u64) -> String {
 }
 
 fn slot_number(id: &str) -> Option<u64> {
-    let number = id.strip_prefix("slot-")?.parse::<u64>().ok()?;
-    (number != 0 && id == slot_id(number)).then_some(number)
+    let digits = id
+        .strip_prefix("slot-")
+        .or_else(|| id.strip_prefix("next-"))?;
+    let number = digits.parse::<u64>().ok()?;
+    (number != 0 && digits == number.to_string()).then_some(number)
 }
 
 fn check_dir(path: &Path) -> Result<(), String> {

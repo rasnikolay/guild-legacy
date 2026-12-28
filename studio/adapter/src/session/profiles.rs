@@ -15,6 +15,31 @@ const NEED_CHOICE: &str =
 const CHANGED: &str = "Запись изменилась. Откройте список заново.";
 const NO_BACKUP: &str = "Для этой кампании пока нет резерва.";
 
+pub(super) const NEEDS_COPY: &str = "Для продолжения нужна отдельная копия.";
+
+// До версии каталога 7 прежняя студия знает все ключи. Строка плана
+// может ссылаться на второй путь ещё до отправки второй группы.
+fn needs_current(s: &State) -> Result<bool, String> {
+    let t = &s.trails;
+    let c = &t.company;
+    Ok(t.history.started.is_some_and(|k| k.version > 6)
+        || t.history.wins.keys().any(|k| k.version > 6)
+        || t.loss.is_some_and(|k| k.version > 6)
+        || c.targets.values().any(|target| target.key.version > 6)
+        || c.others.values().any(|ctx| ctx.key.version > 6)
+        || c.previous.iter().any(|row| row.key.version > 6)
+        || c.preset.as_ref().is_some_and(|p| {
+            guild_systems::drops::atlas_data::latest(p.route, p.difficulty)
+                .is_some_and(|k| k.version > 6)
+        })
+        || wire::tracking(s)?.is_some_and(|plan| plan.groups.iter().any(|g| g.key().version > 6)))
+}
+
+struct Continuation {
+    destination: String,
+    version: [u8; 32],
+}
+
 struct Entry {
     id: String,
     version: Option<[u8; 32]>,
@@ -26,6 +51,7 @@ pub(super) struct Profiles {
     entries: Vec<Entry>,
     rows: Vec<Value>,
     preview: Option<(String, State)>,
+    continuation: Option<Continuation>,
     pub(super) unavailable: bool,
 }
 
@@ -57,6 +83,7 @@ impl Profiles {
                 entries: Vec::new(),
                 rows: Vec::new(),
                 preview: None,
+                continuation: None,
                 unavailable,
             },
             store,
@@ -68,6 +95,19 @@ impl Profiles {
         self.entries.clear();
         self.rows.clear();
         self.preview = None;
+        self.continuation = None;
+    }
+
+    pub(super) fn check_compatibility(&self, before: &State, next: &State) -> Result<(), String> {
+        if self.selected.starts_with("next-") || !needs_current(next)? {
+            return Ok(());
+        }
+        if before.active.is_some() || !before.trails.company.bonuses.is_empty() {
+            return Err(
+                "Дождитесь возвращения отрядов, чтобы продолжить в отдельной копии.".into(),
+            );
+        }
+        Err(NEEDS_COPY.into())
     }
 }
 
@@ -125,10 +165,14 @@ impl Session {
                     None,
                 ),
             };
-            let number = id.strip_prefix("slot-").map_or_else(
-                || "Начальная кампания".to_owned(),
-                |n| format!("Кампания №{n}"),
-            );
+            let number = if let Some(n) = id.strip_prefix("next-") {
+                format!("Продолжение №{n}")
+            } else {
+                id.strip_prefix("slot-").map_or_else(
+                    || "Начальная кампания".to_owned(),
+                    |n| format!("Кампания №{n}"),
+                )
+            };
             let entry = json!({
                 "key":format!("{}:{}",self.prefix,list.entries.len()),
                 "number":number,"label":label,"detail":detail,
@@ -183,8 +227,40 @@ impl Session {
         Ok(self.reply("home", Value::Null))
     }
 
+    pub(super) fn preview_continuation(&mut self) -> Result<Value, String> {
+        let (source, version) = self.store.read_versioned()?.ok_or(CHANGED)?;
+        if source != self.state {
+            return Err(CHANGED.into());
+        }
+        let destination = self.profiles.library.destination()?;
+        let number = destination.strip_prefix("next-").ok_or(STALE)?;
+        self.catalogue("")?;
+        let note = format!(
+            "Продолжение №{number} откроется во дворе. Исходная кампания останется доступна в прежней версии. Прогресс копий раздельный. Выберите действие заново."
+        );
+        let reply = self.preview_copy(source, &note)?;
+        self.profiles.continuation = Some(Continuation {
+            destination,
+            version,
+        });
+        Ok(reply)
+    }
+
     fn insert_copy(&mut self, state: State) -> Result<Value, String> {
-        let id = match self.profiles.library.insert(&state) {
+        let library = &self.profiles.library;
+        let result = if let Some(source) = self.profiles.continuation.take() {
+            self.store
+                .with_source(&state, source.version, || {
+                    library.insert_next(&source.destination, &state)
+                })
+                .map(|_| source.destination)
+        } else if needs_current(&state)? {
+            let id = library.destination()?;
+            library.insert_next(&id, &state).map(|_| id)
+        } else {
+            library.insert(&state)
+        };
+        let id = match result {
             Ok(id) => id,
             Err(error) => {
                 return self.catalogue(&format!(
@@ -195,6 +271,11 @@ impl Session {
         match self.select_copy(id.clone(), state) {
             Ok(reply) => Ok(reply),
             Err(_) => {
+                if let Some(n) = id.strip_prefix("next-") {
+                    return self.catalogue(&format!(
+                        "Проверьте выбор кампании. Продолжение №{n} сохранено отдельно."
+                    ));
+                }
                 let number = id.strip_prefix("slot-").unwrap_or(&id);
                 self.catalogue(&format!("Копия сохранена. Автоматический выбор не удался. Откройте из списка «Кампания №{number}»."))
             }
@@ -227,6 +308,7 @@ impl Session {
             return match request {
                 CancelCopy => {
                     self.profiles.preview = None;
+                    self.profiles.continuation = None;
                     Ok(self.saves_reply("Создание копии отменено.", json!({})))
                 }
                 ConfirmCopy { key }
@@ -289,3 +371,6 @@ impl Session {
         }
     }
 }
+
+#[cfg(test)]
+mod continuation;

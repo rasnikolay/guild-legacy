@@ -350,7 +350,16 @@ impl Session {
 
     pub fn request(&mut self, data: Value) -> Value {
         let call = serde_json::from_value(data).map_err(|_| "Неверная команда.".to_owned());
-        match call.and_then(|request| self.dispatch(request)) {
+        let answer = call
+            .and_then(|request| self.dispatch(request))
+            .or_else(|error| {
+                if error == profiles::NEEDS_COPY {
+                    self.preview_continuation()
+                } else {
+                    Err(error)
+                }
+            });
+        match answer {
             Ok(reply) => reply,
             Err(error) if self.profiles.unavailable && self.page == Page::Home => {
                 match self.catalogue(&error) {
@@ -1152,6 +1161,7 @@ impl Session {
         self.persist_inner(next, None)
     }
     fn persist_inner(&mut self, mut next: State, resumed: Option<u64>) -> Result<bool, String> {
+        self.profiles.check_compatibility(&self.state, &next)?;
         // Разгрузка и снятие остановки не меняют журнал, часы и поход.
         if !self.live.storage_hold {
             prepare_progress(&self.state, &mut next)?;
