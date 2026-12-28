@@ -24,6 +24,7 @@ var _routes: Array[Button] = []
 var _plans: Array[TextureRect] = []
 var _title := Label.new()
 var _body := RichTextLabel.new()
+var _stock := preload("res://r02/insignia/workshop_stock.gd").new()
 var _back: Button
 var _apply: Button
 var _compare: Button
@@ -56,6 +57,11 @@ func _ready() -> void:
 		_tabs[i].icon = Art.material(["alloy", "reforge"][i])
 		_routes.append(_button(Rect2(40, 320 + 80 * i, 358, 62), _source.bind(i)))
 	_compare = _button(Rect2(40, 248, 358, 56), _compare_routes, true)
+	add_child(_stock)
+	_stock.position = Vector2(40,480)
+	_stock.size = Vector2(358,132)
+	_stock.mouse_filter = MOUSE_FILTER_IGNORE
+	_stock.focus_mode = FOCUS_NONE
 	add_child(_body)
 	_body.position = Vector2(434, 104)
 	_body.size = Vector2(798, 484)
@@ -96,6 +102,8 @@ func present(view: Dictionary, mode: int) -> void:
 
 
 func _choose(index: int) -> void:
+	if _pending or not _offer.is_empty() or index < 0 or index >= MODES.size():
+		return
 	_mode = index
 	_render()
 
@@ -204,6 +212,10 @@ func _render(message := "") -> void:
 	if not message.is_empty():
 		lines.append(message)
 	var row: Dictionary = _offer if review else _view[MODES[_mode]]
+	if _pending or _stale:
+		_stock.present({}, {})
+	else:
+		_stock.present(_view, row)
 	lines.append(TITLES[_mode] + (" · проверьте расход" if review else ""))
 	if _mode == 0:
 		lines.append("Один сплав заменит один металл только в этой заточке.")
@@ -259,7 +271,7 @@ func _render(message := "") -> void:
 		var source: Dictionary = _view.sources[i]
 		button.text = "Карта · " + source.title
 		button.icon = Art.material(source.order)
-		button.disabled = _pending or not source.locked_reason.is_empty()
+		button.disabled = _pending or _stale or not source.locked_reason.is_empty()
 		button.tooltip_text = source.locked_reason if button.disabled else source.risk
 		lines.append("%s · %s\n%s" % [source.title, source.risk, source.danger])
 		if not source.locked_reason.is_empty():
@@ -284,7 +296,7 @@ func _render(message := "") -> void:
 
 
 func _source(index: int) -> void:
-	if not _pending and _offer.is_empty() and not _routes[index].disabled:
+	if not _pending and _offer.is_empty() and _routes[index].is_visible_in_tree() and not _routes[index].disabled:
 		_pending = true
 		_render()
 		travel.emit(_view.sources[index], _view.item_id)
