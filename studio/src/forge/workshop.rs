@@ -2,6 +2,9 @@
 //! повышает ревизию и отбрасывает оба значения при отказе хранилища.
 use super::{Amount, Item, ItemId, Location, PRICES, Treasury};
 use crate::campaign::State;
+use crate::ids::HeroId;
+use crate::loadouts::{Preset, references};
+use crate::roster::company::LIMIT;
 use std::num::NonZeroU128;
 
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq)]
@@ -36,6 +39,7 @@ pub struct Review {
     revision: u64,
     action: Action,
     location: Location,
+    links: [Option<(HeroId, Preset)>; LIMIT * 2],
     workshop: Workshop,
     treasury: Treasury,
     before: Item,
@@ -81,7 +85,14 @@ impl Review {
                 (after, Amount::default(), 3)
             }
         };
+        // Сверяем адреса наборов, даже если число ссылок не изменилось.
+        let mut linked = references(&s.loadouts, id).map(|(hero, preset, _)| (hero, preset));
+        let links = std::array::from_fn(|_| linked.next());
+        if linked.next().is_some() {
+            return Err(CHANGED);
+        }
         Ok(Self {
+            links,
             campaign: s.campaign,
             revision: s.revision,
             action,

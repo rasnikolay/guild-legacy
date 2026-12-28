@@ -6,6 +6,7 @@ use guild_systems::{
     forge::{self, Action, Change, ForgeError, Preview},
     ids::{HeroId, ItemId},
     inventory::{InventoryError, Item, Location, Property, Quality, Slot, Source},
+    loadouts::Preset,
     skills::{Action as Skill, Plan},
     stats,
     treasury::TreasuryError,
@@ -104,6 +105,29 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
             Err(error) => json!({"allowed": false, "reason": reason(error, item)}),
         }
     };
+    let protected = crate::company::impact::protection(&roster, &s.loadouts, id);
+    let current = if protected.is_empty() {
+        None
+    } else {
+        s.loadouts
+            .iter()
+            .find(|sets| sets.owner() == owner)
+            .map(|sets| {
+                let names: Vec<_> = [Preset::First, Preset::Second]
+                    .into_iter()
+                    .filter(|&p| {
+                        crate::company::comparison::set_row(s, sets, p)["matches_current"] == true
+                    })
+                    .map(|p| format!("{} · {}", p as usize + 1, sets.get(p).name))
+                    .collect();
+                let matches = if names.is_empty() {
+                    "нет совпадений с наборами".into()
+                } else {
+                    names.join(" / ")
+                };
+                format!("Сейчас у №{} · {matches}", owner.get())
+            })
+    };
     Some(json!({
         "id": id.get().to_string(),
         "reason": reason_busy,
@@ -112,7 +136,8 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         "wide": crate::gear::wide(item),
         "rank": format!("+{}", item.level()),
         "pinned": item.pinned(),
-        "protected_by": crate::company::impact::protection(&roster,&s.loadouts,id),
+        "protected_by": protected,
+        "current_sets": current,
         "owner_id": if location == Location::Storage { String::new() } else { owner.get().to_string() },
         "name": name,
         "details": format!("{place} · №{} {}{pinned}\n{source}",owner.get(),person.name),

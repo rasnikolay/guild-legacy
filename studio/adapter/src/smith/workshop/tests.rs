@@ -528,3 +528,77 @@ fn замена_металла_должна_показать_фактическ�
     assert!(new["remaining"].is_null());
     assert_eq!(new["key"], "");
 }
+
+fn linked_twins() -> (State, Workshop, ItemId, ItemId) {
+    use guild_systems::loadouts::Preset;
+    let mut s = state();
+    s.treasury = Treasury::from_validated(Amount { gold: 3, metal: 1 }, 1);
+    let spec = ItemSpec {
+        def: ItemDef::Blade,
+        quality: Quality::Blue,
+        base: 9,
+        property: Some(Property::Group(3)),
+    };
+    let id = s.inventory.issue(spec).unwrap().id;
+    let twin = s.inventory.issue(spec).unwrap().id;
+    s.inventory.equip(FOUNDER, id).unwrap();
+    for (p, name) in [(Preset::First, "Один"), (Preset::Second, "Два")] {
+        let set = s.loadouts[0].capture_current(name, s.inventory.equipped(FOUNDER).unwrap());
+        s.loadouts[0].save(p, set, &s.inventory).unwrap();
+    }
+    (
+        s,
+        Workshop {
+            alloy: 3,
+            plan_escort: true,
+            plan_mining: true,
+        },
+        id,
+        twin,
+    )
+}
+
+#[test]
+fn ссылки_мастерской_должны_различать_одинаковые_экземпляры_при_просмотре_и_оплате() {
+    let (s, w, id, twin) = linked_twins();
+    let original = s.clone();
+    let mut view = super::super::view(&s, id, "one").unwrap();
+    attach(&mut view, &s, w, FOUNDER, id, "one");
+    assert_eq!(view["protected_by"], json!(["А · 1 · Один", "А · 2 · Два"]));
+    assert_eq!(view["current_sets"], "Сейчас у №1 · 1 · Один / 2 · Два");
+    assert_eq!(
+        super::super::view(&s, twin, "twin").unwrap()["protected_by"],
+        json!([])
+    );
+    for action in ["alloy_sharpen", "reforge"] {
+        let key = view[action]["key"].as_str().unwrap();
+        let (review, _) = preview(&s, w, FOUNDER, id, "one", key).unwrap();
+        assert_eq!(s, original);
+        let (mut draft, mut funds) = (s.clone(), w);
+        review.confirm(&mut draft, &mut funds).unwrap();
+        assert_eq!(draft.inventory.item(id), Some(&review.after()));
+        assert_eq!(draft.inventory.item(twin), s.inventory.item(twin));
+        assert_eq!(draft.inventory.location(id), s.inventory.location(id));
+        assert_eq!(draft.loadouts, s.loadouts);
+    }
+}
+
+#[test]
+fn ссылки_мастерской_должны_отклонять_оплату_после_замены_экземпляра_в_наборе() {
+    use guild_systems::{inventory::Slot, loadouts::Preset};
+    let (mut s, mut w, id, twin) = linked_twins();
+    let reviews = [Action::Alloy, Action::Reforge].map(|a| Review::new(&s, w, id, a).unwrap());
+    let mut second = s.loadouts[0].get(Preset::Second).clone();
+    second.slots[Slot::Blade as usize] = Some(twin);
+    s.loadouts[0]
+        .save(Preset::Second, second, &s.inventory)
+        .unwrap();
+    let before = (s.clone(), w);
+    for review in reviews {
+        assert!(review.confirm(&mut s, &mut w).is_err());
+        assert_eq!((&s, w), (&before.0, before.1));
+    }
+    let fresh = super::super::view(&s, twin, "fresh").unwrap();
+    assert_eq!(fresh["protected_by"], json!(["А · 2 · Два"]));
+    assert_eq!(fresh["current_sets"], "Сейчас у №1 · 1 · Один");
+}
