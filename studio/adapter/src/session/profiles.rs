@@ -377,6 +377,11 @@ impl Session {
                     .flatten()
                     .map(|(_, version)| version);
                 if current != entry.version {
+                    // Если прежде строка не читалась, только резерв был доступен.
+                    // Новый ключ даём для явного выбора, не открывая запись.
+                    if self.profiles.unavailable {
+                        return self.catalogue(CHANGED);
+                    }
                     return Err(CHANGED.into());
                 }
                 let previous = store.backup()?.ok_or(NO_BACKUP)?;

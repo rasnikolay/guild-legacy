@@ -421,3 +421,39 @@ fn копия_с_историей_должна_сохранить_отметку
 fn копия_с_историей_должна_сохранить_отметку_из_резерва() {
     copy_with_history(true);
 }
+
+#[test]
+fn резерв_должен_обновить_выбор_после_внешнего_восстановления() {
+    let tmp = tempfile::tempdir().unwrap();
+    let current = tmp.path().join("studio-current.bin");
+    let backup = tmp.path().join("studio-backup.bin");
+    let restored = State::new(NonZeroU128::MIN, "r02", "Тест", "А").unwrap();
+    let bytes = wire::encode(&restored).unwrap();
+    std::fs::write(&backup, &bytes).unwrap();
+    let mut game = Session::open(tmp.path()).unwrap();
+    let before = game.request(json!({"op":"home"}));
+    assert_eq!(before["view"]["requires_selection"], true);
+    let row = &before["view"]["rows"][0];
+    assert_eq!(row["valid"], false);
+    std::fs::copy(&backup, &current).unwrap();
+    let answer = game.request(json!({"op":"backup","key":row["key"]}));
+    assert_eq!(answer["page"], "saves");
+    assert_eq!(answer["view"]["requires_selection"], true);
+    assert_eq!(answer["view"]["message"], CHANGED);
+    assert_eq!(answer["view"]["preview"], json!({}));
+    let fresh = &answer["view"]["rows"][0];
+    assert_eq!(fresh["valid"], true);
+    assert_eq!(fresh["current"], false);
+    assert_ne!(fresh["key"], row["key"]);
+    assert_eq!(
+        game.request(json!({"op":"open","key":row["key"]}))["ok"],
+        false
+    );
+    assert_eq!(
+        game.request(json!({"op":"open","key":fresh["key"]}))["page"],
+        "home"
+    );
+    assert_eq!(game.state, restored);
+    assert_eq!(std::fs::read(current).unwrap(), bytes);
+    assert_eq!(std::fs::read(backup).unwrap(), bytes);
+}
