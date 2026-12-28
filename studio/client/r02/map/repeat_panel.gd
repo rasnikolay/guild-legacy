@@ -180,13 +180,16 @@ static func _condition(condition: String, best: String) -> String:
 func _heading(index: int, rooms: Array) -> void:
 	var badge: Dictionary = _badges.get(index,{})
 	var hero: String = personal_goal().get("hero_id","") if not badge.is_empty() else ""
-	_title.text = badge.title if not hero.is_empty() else "Повтор похода"
+	var owner: String = personal_goal().get("hero_id","")
+	_title.text = badge.title if not hero.is_empty() else ("№%s · Повтор похода" % owner if not owner.is_empty() else "Повтор похода")
 	_title.tooltip_text = _title.text
 	_title.add_theme_font_size_override("font_size", 32 if hero.is_empty() else 24)
 	_lights.present(hero, rooms)
 
 
 func _warn(index: int) -> void:
+	personal.tooltip_text = personal.get_popup().get_item_tooltip(index) if index > 0 else ""
+	personal.accessibility_name = personal.get_item_text(index) if index >= 0 and index < personal.item_count else ""
 	preview = {}
 	_heading(index, _badges.get(index,{}).get("rooms",[]))
 	_caption(_away.button_pressed)

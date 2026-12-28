@@ -149,11 +149,44 @@ func _continuation() -> bool:
 	return ok and _calls.size() == 1
 
 
+func _namesakes() -> bool:
+	var view := _view()
+	view.routes[0].openings[0].personal_warnings = []
+	var heroes: Array = view.company.heroes
+	heroes[1].path = heroes[0].path.duplicate(true)
+	heroes[1].path.hero_id = "2"
+	_map.present(view)
+	_map._mode(1)
+	var panel = _map._repeat
+	var options: OptionButton = panel.personal
+	if not panel.visible or options.item_count != 3:
+		return false
+	for i in [1,2]:
+		var expected := "№%d · Ира" % i
+		if not options.get_item_text(i).begins_with(expected) or not options.get_popup().get_item_tooltip(i).begins_with(expected):
+			return false
+		options.select(i)
+		options.item_selected.emit(i)
+		if panel.personal_goal() != {"hero_id":str(i),"id":"rally"} or not options.tooltip_text.begins_with(expected):
+			return false
+		if not options.accessibility_name.begins_with(expected) or panel._lights.visible:
+			return false
+	return _calls.is_empty()
+
+
 func _run() -> void:
 	root.add_child(_map)
 	_map.show()
 	_map.party_requested.connect(func(command): _calls.append(command))
 	await process_frame
+	if "namesakes" in OS.get_cmdline_user_args():
+		if _namesakes():
+			print("GL_REPEAT_NAMES_OK")
+			quit()
+		else:
+			push_error("Личные рубежи тёзок без предупреждений должны различаться по номеру героя")
+			quit(1)
+		return
 	if not _excluded():
 		push_error("Для смены пути нужны точный рубеж, места и три зала")
 	elif not _editor():

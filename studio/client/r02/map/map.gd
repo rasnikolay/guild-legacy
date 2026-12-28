@@ -1449,20 +1449,21 @@ func _personal_goals() -> Array:
 					var skill: String = data.get("skill_title", "Прикрытие")
 					if data.get("in_reserve", false):
 						skill += " (резерв)"
-					var caption := "%s · %s · ур. %d/%d · %s %d/%d" % [hero.name,
+					var person := "№%s · %s" % [hero.id,hero.name]
+					var caption := "%s · %s · ур. %d/%d · %s %d/%d" % [person,
 						Personal.title(mark), int(data.level), int(mark.level), skill, int(data.uses), int(mark.uses)]
 					var reason: String = data.busy_reason if not data.busy_reason.is_empty() else mark.reason
 					var warning := ""
 					var badge := {}
 					for alert in entry.get("personal_warnings", []):
 						if alert.hero_id == hero.id and alert.id == mark.id and not alert.warning.is_empty():
-							warning = "%s · прогноз · %s" % [hero.name, alert.warning]
+							warning = "%s · прогноз · %s" % [person, alert.warning]
 							if entry.get("slots") == _party.slots and entry.hero_ids == _party.members() and alert.get("skill") in ["cover","sweep"] and alert.get("missing_uses",0) > 0:
 								badge = {"title":"№%s · %s %d/%d" % [hero.id, skill, int(data.uses), int(mark.uses)],
 									"rooms":RepeatPaths.targets(entry)}
 							break
 					if excluded and not mark.get("sweep_warning", "").is_empty():
-						warning = "%s · прогноз · %s" % [hero.name, mark.sweep_warning]
+						warning = "%s · прогноз · %s" % [person, mark.sweep_warning]
 					result.append({"caption":caption, "goal":{"hero_id":hero.id, "id":mark.id}, "reason":reason, "warning":warning, "badge":badge})
 	return result
 
