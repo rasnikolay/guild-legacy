@@ -72,6 +72,8 @@ func present(places: Array, index: int, edges: Array) -> void:
 		var b := _id(edge.get("to"))
 		if a == b or not _ids.has(a) or not _ids.has(b):
 			continue
+		if not _points.has(_ids[a]) or not _points.has(_ids[b]):
+			continue
 		var road := Vector2i(_ids[a],_ids[b])
 		if not road in _roads:
 			_roads.append(road)
@@ -136,9 +138,14 @@ func _path(road: Vector2i) -> void:
 	# Дальние переправы проходят под подписями или в просвете между рядами.
 	if absf(a.x-b.x) > 320:
 		var side := signf(b.x-a.x)
-		var y := 318 if minf(a.y,b.y) > 180 else 164
-		path.append(Vector2(a.x+side*96,y))
-		path.append(Vector2(b.x-side*96,y))
+		var y := 318 if b.y > 180 else 164
+		for p: Vector2 in _points.values():
+			if y == 164 and p.y == 144 and p.x > minf(a.x,b.x) and p.x < maxf(a.x,b.x):
+				y = 80
+		path.append(Vector2(a.x+side*98,a.y+18))
+		path.append(Vector2(a.x+side*98,y))
+		path.append(Vector2(b.x-side*98,y))
+		path.append(Vector2(b.x-side*98,b.y+18))
 	else:
 		path.append(a.lerp(b,0.5) + Vector2(0,-14))
 	path.append(b)
