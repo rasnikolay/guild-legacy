@@ -39,6 +39,7 @@ var _cross_steps := 0
 var _last_step_ms := -STEP_GAP_MS
 var _view: Dictionary
 var _location: String
+var _loot_goal := ""
 var _message: String
 var _speed := 1
 var _resume := 1
@@ -213,8 +214,12 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	_run_id = run.get("id", "")
 	if run.get("repeat", false):
 		_location += " · Повтор %d" % _cycle
-	if run.get("goal_selected", false):
-		_location += " · Цель"
+	_loot_goal = ""
+	if run.get("goal_selected") == true:
+		if run.get("goal_name") is String and not run.goal_name.strip_edges().is_empty():
+			_loot_goal = "Ищем · " + run.goal_name
+		_location += " · " + (_loot_goal if not _loot_goal.is_empty() else "Цель")
+	_pause.accessibility_description = _loot_goal
 	var rate := int(run.get("speed", _resume))
 	var paused: bool = run.get("paused", false)
 	if rate not in [1, 2, 4]:
@@ -592,6 +597,8 @@ func _show_hud() -> void:
 		if not window.is_empty():
 			var outcome := "обход отменён" if window.reply.hp == 0 else "потеря %d" % window.reply.rear_loss
 			caption = "В фоне · зал %d · тыл №%s · %s" % [window.room, window.hero_id, outcome]
+	if caption.is_empty() and _phase == Phase.ACTIVE and _speed > 0:
+		caption = _loot_goal
 	if crossing and caption.is_empty():
 		caption = "Цели следующего зала"
 	elif not _view.has("heroes") and not crossing and not _view.finished and int(_view.get("brace_remaining", 0)) > 0:

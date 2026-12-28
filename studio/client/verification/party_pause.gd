@@ -66,6 +66,9 @@ func _run() -> void:
 	fight.live = true
 	fight.tempo_requested.connect(func(run: Dictionary): requests.append(run))
 	fight.failed.connect(func(reason: String): failures.append(reason))
+	if "loot" in OS.get_cmdline_user_args():
+		_loot()
+		return
 	if "condition" in OS.get_cmdline_user_args():
 		_condition()
 		return
@@ -376,4 +379,24 @@ func _condition() -> void:
 			_fail("Условие должно зависеть только от кадра и не менять темп")
 			return
 	print("GL_PARTY_CONDITION_OK")
+	quit(0)
+
+
+func _loot() -> void:
+	var frame := _frame(["1", "2"], 15)
+	frame.run.goal_name = "Клинок +8 · по группе +3"
+	frame.run.goal_selected = true
+	var info: Label = fight.get_node("HUD/Bottom/Message")
+	fight.start(self, 2, frame, GEAR, true)
+	var text := "Ищем · Клинок +8 · по группе +3"
+	if not info.text.begins_with(text) or fight._pause.accessibility_description != text:
+		_fail("До выдачи нужно показать, что ищет наблюдаемый отряд")
+		return
+	frame.run.id = "9"
+	frame.run.goal_selected = false
+	fight.start(self, 2, frame, GEAR, true)
+	if info.text.contains(text) or not fight._pause.accessibility_description.is_empty() or not failures.is_empty():
+		_fail("Название цели не должно переходить к другому отряду")
+		return
+	print("GL_PARTY_LOOT_OK")
 	quit(0)
