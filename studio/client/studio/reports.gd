@@ -54,7 +54,9 @@ static func before_break(home: Dictionary) -> Dictionary:
 	for row in home.get("runs", []):
 		if row.get("assignment_id", "") != row.id or not row.get("income") is Dictionary or row.get("slots", []).size() != 5:
 			continue
-		saved[row.id] = {"slots":row.slots.duplicate(), "income":row.income.duplicate(true)}
+		saved[row.id] = {"slots":row.slots.duplicate(), "income":row.income.duplicate(true),
+			"campaign":home.get("campaign_id"), "pending":home.get("away_pending"),
+			"attempt":row.get("attempt_id"), "away":row.get("away"), "paused":row.get("paused")}
 	return saved
 
 
@@ -73,22 +75,75 @@ func finish_break(saved: Dictionary, home: Dictionary) -> void:
 	for row in home.get("reports", []) + home.get("runs", []):
 		if not saved.has(row.id) or row.get("assignment_id") != row.id or row.get("slots") != saved[row.id].slots or not row.get("income") is Dictionary:
 			continue
-		var old: Dictionary = saved[row.id].income
+		var start: Dictionary = saved[row.id]
+		if start.campaign != home.get("campaign_id"):
+			continue
+		var old: Dictionary = start.income
 		var current: Dictionary = row.income
 		var cycles := _increase(old, current, "cycles")
-		if cycles <= 0:
-			continue
-		var parts := PackedStringArray(["За перерыв · циклов +%d" % cycles])
 		var wins := _increase(old, current, "wins")
-		if wins >= 0 and wins <= cycles:
-			parts.append("побед +%d" % wins)
 		var gold := _increase(old, current, "gold")
 		var metal := _increase(old, current, "metal")
-		if gold >= 0:
-			parts.append("золото +%d" % gold)
-		if metal >= 0:
-			parts.append("металл +%d" % metal)
-		_breaks[row.id] = {"text":" · ".join(parts), "slots":row.slots.duplicate(), "cycles":current.cycles}
+		if cycles < 0 or wins < 0 or wins > cycles or gold < 0 or metal < 0:
+			continue
+		var parts := PackedStringArray(["За перерыв · циклов +%d" % cycles,
+			"побед +%d" % wins, "золото +%d" % gold, "металл +%d" % metal])
+		var entry := {"text":" · ".join(parts), "slots":row.slots.duplicate(), "cycles":current.cycles}
+		if start.campaign != null:
+			if (not start.campaign is String or start.campaign.is_empty() or start.pending != true
+					or home.get("away_pending") != false or home.get("storage_hold", false)
+					or start.away != true or start.paused != false
+					or not start.attempt is String or start.attempt.is_empty()
+					or not row.get("attempt_id") is String or row.attempt_id.is_empty()
+					or _increase(old, current, "losses") != cycles - wins
+					or _increase({"last_away_units":"0"}, row, "last_away_units") <= 0):
+				continue
+			entry.campaign = start.campaign
+			entry.last_away_units = row.last_away_units
+			entry.away_seconds = row.get("away_seconds")
+			entry.attempt_id = row.attempt_id
+			entry.end = {"cycles":current.cycles, "wins":current.wins, "losses":current.losses,
+				"gold":current.gold, "metal":current.metal}
+		if cycles == 0:
+			if not entry.has("campaign") or row.has("won") or row.attempt_id != start.attempt or gold != 0 or metal != 0:
+				continue
+			entry.text = "За перерыв · поход продвинулся, завершённых циклов нет"
+		_breaks[row.id] = entry
+
+
+# До mark читаем зафиксированную разность. Последующие циклы в игре
+# меняют общие суммы, но не границу уже законченного расчёта.
+func break_text(id: String, home: Dictionary, view: Dictionary) -> String:
+	var entry: Dictionary = _breaks.get(id, {})
+	if (not entry.has("campaign") or entry.campaign != home.get("campaign_id")
+			or home.get("away_pending") != false or home.get("storage_hold", false)
+			or id.is_empty() or view.get("id") != id or view.get("assignment_id") != id
+			or view.get("run_id", id) != id or view.get("slots") != entry.slots
+			or not view.get("income") is Dictionary):
+		return ""
+	for field in ["last_away_units", "away_seconds"]:
+		if not entry[field] is String or view.get(field) != entry[field]:
+			return ""
+	var matches := 0
+	for row in home.get("reports", []) + home.get("runs", []):
+		if row.get("id") != id:
+			continue
+		matches += 1
+		for field in ["assignment_id", "attempt_id", "slots", "last_away_units", "away_seconds", "won"]:
+			if row.get(field) != view.get(field):
+				return ""
+		if row.get("income") != view.income:
+			return ""
+	if matches != 1 or not view.get("attempt_id") is String or view.attempt_id.is_empty():
+		return ""
+	var later := _increase(entry.end, view.income, "cycles")
+	if later == 0 and entry.attempt_id != view.attempt_id:
+		return ""
+	for field in entry.end:
+		var change := _increase(entry.end, view.income, field)
+		if change < 0 or (later == 0 and change != 0):
+			return ""
+	return entry.text
 
 
 func mark(id: String, data: Dictionary = {}) -> void:
