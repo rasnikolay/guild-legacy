@@ -26,7 +26,7 @@ static func choices(retry: Dictionary, route: Dictionary, marks: Array) -> Array
 	var row: Dictionary = retry.continuation
 	var result := []
 	var key: String = retry.get("goal_key", "")
-	var protected_goal := not key.is_empty() and route.loot.any(func(item): return item.goal_key == key)
+	var protected_goal: bool = not key.is_empty() and route.loot.any(func(item): return item.goal_key == key)
 	if row.get("personal") is Dictionary and not row.personal.reached:
 		var p: Dictionary = row.personal
 		var goal := {"hero_id":p.hero_id, "id":p.id}
