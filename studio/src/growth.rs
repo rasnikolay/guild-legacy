@@ -3,7 +3,7 @@
 //! Храним только опыт и решение. Уровень и условные прибавки R02 вычисляем
 //! при чтении, поэтому смена баланса повлияет и на ранее сделанный выбор.
 
-const EXPERIENCE_PER_LEVEL: u64 = 100;
+pub const EXPERIENCE_PER_LEVEL: u64 = 100;
 const CHOICE_LEVEL: u64 = 5;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

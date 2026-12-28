@@ -1,7 +1,9 @@
 //! Выбор действует только в сеансе. Переход на страницу меняет поколение
 //! ключей и удаляет предложения, выданные для предыдущего героя.
 use super::{Page, STALE, Session};
-use guild_systems::{campaign::State, ids::HeroId, inventory::Slot, stats::stats};
+use guild_systems::{
+    campaign::State, growth::EXPERIENCE_PER_LEVEL, ids::HeroId, inventory::Slot, stats::stats,
+};
 use serde_json::{Value, json};
 
 // Итоги идут по времени завершения. Номер отправки параллельной группы
@@ -62,14 +64,24 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
                 .guard(&state.inventory, Some(hero.id), &[])
                 .err()
                 .unwrap_or("");
+            let xp = hero.progress.total_experience();
+            let level = hero.progress.level();
+            // Опыт накопительный. В последнем неполном интервале нового уровня нет.
+            let to_next = level
+                .checked_mul(EXPERIENCE_PER_LEVEL)
+                .map(|bound| bound - xp);
             let mut row = json!({
                 "id":hero.id.get().to_string(),"name":hero.name,
-                "level":hero.progress.level().to_string(),
+                "level":level.to_string(),"xp_to_next":to_next,
                 "attack":current.attack().to_string(),"health":health.to_string(),
                 "role":crate::company::identity::role(state,hero.id),
                 "weapon":equipment.get(Slot::Blade).map(crate::gear::item_title).unwrap_or_default(),
                 "busy_reason":reason
             });
+            // Ограничиваем подсказку у предела счётчика. Сам u64 в JSON-число не переводим.
+            if let Ok(room) = u32::try_from(u64::MAX - xp) {
+                row["xp_capacity"] = room.into();
+            }
             if let Some(value) = last.remove(&hero.id) {
                 row["last_contribution"] = value;
             }
@@ -140,6 +152,7 @@ fn attach(state: &State, selected: HeroId, page: Page, reply: &mut Value) {
         reply["view"]["hero_name"] = row["name"].clone();
         reply["view"]["busy_reason"] = row["busy_reason"].clone();
     }
+    reply["home"]["xp_per_level"] = EXPERIENCE_PER_LEVEL.into();
     reply["home"]["heroes"] = Value::Array(rows);
 }
 
