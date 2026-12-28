@@ -1,6 +1,7 @@
 extends HBoxContainer
 
 signal selected(index: int)
+signal browse()
 signal observe(id: String)
 
 var watch := MenuButton.new()
@@ -16,6 +17,7 @@ var _menus: Array[OptionButton] = []
 var _arrows: Array[Button] = []
 var _count := Label.new()
 var _picture := TextureRect.new()
+var _browse := Button.new()
 
 
 func _ready() -> void:
@@ -27,6 +29,16 @@ func _ready() -> void:
 	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_picture.custom_minimum_size.x = 64
 	add_child(_picture)
+	_picture.add_child(_browse)
+	_browse.text = "Карта"
+	_browse.add_theme_font_size_override("font_size", 15)
+	_browse.add_theme_constant_override("outline_size", 4)
+	_browse.add_theme_color_override("font_outline_color", Color("07141e"))
+	_browse.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_browse.tooltip_text = "Все пути"
+	_browse.accessibility_name = "Все пути"
+	_browse.flat = true
+	_browse.pressed.connect(browse.emit)
 	for i in 3:
 		var menu := OptionButton.new()
 		menu.fit_to_longest_item = false
@@ -130,23 +142,44 @@ static func matches_team(route: Dictionary, hero_ids: Array, team: Array) -> boo
 	return available == selected
 
 
+# Индексы остаются индексами ответа. Отсутствие ключа запрещает отправку, но не осмотр.
+static func options(routes: Array, current: int, level: int) -> Array[int]:
+	var result: Array[int] = []
+	var seen := {}
+	for i in routes.size():
+		var row: Dictionary = routes[i]
+		if row.get("unlocked") != true or not row.has(FIELDS[level]):
+			continue
+		if level > 0 and row.location_id != routes[current].location_id:
+			continue
+		if level > 1 and row.id != routes[current].id:
+			continue
+		var value := int(row[FIELDS[level]])
+		if not seen.has(value):
+			seen[value] = result.size()
+			result.append(i)
+		elif i == current:
+			result[seen[value]] = i
+	return result
+
+
 static func variants(routes: Array) -> Array[int]:
 	var result: Array[int] = []
 	for row in routes:
-		if ordered(row):
+		if ordered(row) and row.get("unlocked", true):
 			for i in routes.size():
-				if routes[i].id == row.id:
+				if routes[i].get("unlocked", true) and routes[i].id == row.id:
 					result.append(i)
 			break
 	return result
 
 
 static func sequence(routes: Array) -> Array:
-	var order := range(routes.size())
+	var order := range(routes.size()).filter(func(i): return routes[i].get("unlocked", true))
 	var linked := variants(routes)
 	if linked.size() == 2:
 		order.erase(linked[1])
-		order.insert(linked[0] + 1, linked[1])
+		order.insert(order.find(linked[0]) + 1, linked[1])
 	return order
 
 
@@ -159,8 +192,10 @@ static func page(routes: Array, index: int) -> Array[int]:
 		return linked
 	var paired := approach(routes[index])
 	for i in routes.size():
-		if approach(routes[i]) == paired and i not in linked:
+		if routes[i].get("unlocked", true) and approach(routes[i]) == paired and i not in linked:
 			indices.append(i)
+	if index not in indices:
+		return []
 	var offset := indices.find(index)
 	offset -= offset % 3
 	return indices.slice(offset, offset + 3)
@@ -177,23 +212,17 @@ func present(routes: Array, index: int) -> void:
 	if not visible:
 		_picture.texture = null
 		return
-	_count.text = "%d / %d" % [sequence(routes).find(index) + 1, routes.size()]
+	_count.text = ""
 	var current: Dictionary = routes[index]
 	_picture.texture = Atlas.location(int(current.location_id))
 	if _picture.texture == null:
-		_picture.texture = Atlas.preview(int(current.scene_id))
+		_picture.texture = Atlas.preview(int(current.get("scene_id", current.id)))
 	for level in _menus.size():
 		var menu := _menus[level]
 		menu.clear()
-		for i in routes.size():
+		for i in options(routes, index, level):
 			var row: Dictionary = routes[i]
-			if level > 0 and row.location_id != current.location_id:
-				continue
-			if level > 1 and row.id != current.id:
-				continue
 			var id := int(row[FIELDS[level]])
-			if menu.get_item_index(id) >= 0:
-				continue
 			var caption: String = [row.location, row.title, condition(row)][level]
 			if level == 2 and approach(row):
 				caption = "Обычная"
@@ -210,7 +239,7 @@ func _choose(row: int, level: int) -> void:
 	if level == 1:
 		# При смене пути оставляем выбранную сложность, если она существует.
 		for i in _routes.size():
-			if _routes[i].id == _routes[index].id and _routes[i].difficulty == _routes[_index].difficulty:
+			if _routes[i].unlocked and _routes[i].id == _routes[index].id and _routes[i].difficulty == _routes[_index].difficulty:
 				index = i
 				break
 	selected.emit(index)
@@ -219,7 +248,9 @@ func _choose(row: int, level: int) -> void:
 func move(step: int) -> void:
 	if not _routes.is_empty():
 		var order := sequence(_routes)
-		selected.emit(order[posmod(order.find(_index) + step, order.size())])
+		var target := order.find(_index) + step
+		if target >= 0 and target < order.size():
+			selected.emit(order[target])
 
 
 func controls(blocked: bool) -> Array[Button]:
@@ -228,7 +259,7 @@ func controls(blocked: bool) -> Array[Button]:
 		watch.disabled = blocked
 		if watch.visible and not blocked:
 			order.append(watch)
-		for button: Button in [_arrows[0], _menus[0], _menus[1], _menus[2], _arrows[1]]:
+		for button: Button in [_arrows[0], _browse, _menus[0], _menus[1], _menus[2], _arrows[1]]:
 			button.disabled = blocked or (button is OptionButton and (button as OptionButton).item_count < 2)
 			if not button.disabled:
 				order.append(button)

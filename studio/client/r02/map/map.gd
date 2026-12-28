@@ -5,6 +5,8 @@ const Navigation := preload("res://studio/navigation.gd")
 var _chapter := preload("res://r02/map/chapter.gd").new()
 var _forecast := preload("res://r02/map/forecast.gd").new()
 var _all_paths := Button.new()
+var _places := preload("res://r02/map/places.gd").new()
+var _edges: Array = []
 var _more := Button.new()
 var _free := Button.new()
 var _suggested := []
@@ -120,7 +122,7 @@ func _ready() -> void:
 	_more.size = Vector2(112, 44)
 	_more.pressed.connect(_open_forecast)
 	_all_paths.text = "Все пути"
-	_all_paths.tooltip_text = "Открыть все маршруты, варианты и настройки"
+	_all_paths.tooltip_text = "Осмотреть открытые места, пути и сложности"
 	_all_paths.position = Vector2(846, 24)
 	_all_paths.size = Vector2(184, 48)
 	_all_paths.pressed.connect(_expand_paths)
@@ -209,6 +211,10 @@ func _ready() -> void:
 		_bind_card(i)
 	$Page.add_child(_nav)
 	_nav.selected.connect(_navigate)
+	_nav.browse.connect(_expand_paths)
+	$Page.add_child(_places)
+	_places.picked.connect(_choose_path)
+	_places.dismissed.connect(_leave_places)
 	_nav.observe.connect(_observe)
 	_nav.hide()
 	GuildUI.button(_back, "back")
@@ -257,7 +263,9 @@ func _bind_card(index: int) -> void:
 
 
 func _navigate(index: int) -> void:
-	if _pending or _closing or _party.visible or _sheet.visible:
+	if _pending or _closing or _party.visible or _sheet.visible or _places.visible:
+		return
+	if index < 0 or index >= _routes.size() or not _routes[index].unlocked:
 		return
 	_select(index)
 	_focus_selection()
@@ -284,6 +292,8 @@ func refresh_live(home: Dictionary, initial := false) -> void:
 			_repeat.cancel()
 			show_error("Походы изменились. Откройте свежий итог.")
 		_stale = true
+		if _places.visible:
+			_places.cancel()
 		if _forecast.visible:
 			_forecast.close()
 		if _single.visible or _chapter.visible:
@@ -333,6 +343,8 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_places.clear()
+	_edges = []
 	_chapter.clear()
 	_forecast.hide()
 	_suggested.clear()
@@ -447,6 +459,8 @@ func present(view: Dictionary) -> void:
 		_order = {}
 	refresh_live(view, true)
 	_message = view.get("message", "")
+	_places.clear()
+	_edges = view.get("edges", [])
 	_routes = view.get("routes", []).duplicate(true)
 	if view.get("set_target") is Dictionary:
 		_set_target = view.set_target
@@ -483,6 +497,10 @@ func present(view: Dictionary) -> void:
 						break
 		if route.active and not _live:
 			_active = i
+	if not _routes.is_empty() and not _routes[choice].unlocked:
+		var opened := Navigator.sequence(_routes)
+		if not opened.is_empty():
+			choice = opened.front()
 	if not keep:
 		_chapter.clear()
 	if _ordinary_draft and _live and not _company.is_empty() and _set_target.is_empty() and _training_hero.is_empty():
@@ -544,6 +562,8 @@ func present(view: Dictionary) -> void:
 			_focus_selection()
 	elif _party.visible:
 		_details.scroll_vertical = scroll
+	elif not keep and _ordinary_draft and view.get("chapter") is Dictionary and view.chapter.get("stage") == "complete":
+		_expand_paths()
 	elif restore >= 0:
 		_details.scroll_vertical = scroll
 		(_speed if _speed.visible else _rates[restore]).grab_focus()
@@ -870,7 +890,7 @@ func _select(index: int) -> void:
 	elif _comparison_note.visible:
 		var gates := PackedStringArray()
 		for row in _routes:
-			if int(row.id) in [4, 7] and int(row.difficulty) == 0:
+			if row.unlocked and int(row.id) in [4, 7] and int(row.difficulty) == 0:
 				gates.append(("✓ " if row.cleared else "") + row.title)
 		_comparison_note.text = "Две победы на обычной сложности\n%s\nЗаказы не нужны" % " + ".join(gates)
 		if route.unlocked:
@@ -1447,6 +1467,10 @@ func _close() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
+	if _places.visible:
+		get_viewport().set_input_as_handled()
+		_places.handle(event)
+		return
 	if _forecast.visible:
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
@@ -1651,11 +1675,36 @@ func _set_rate(index: int) -> void:
 
 
 func _expand_paths() -> void:
-	if not _all_paths.is_visible_in_tree() or _all_paths.disabled:
+	if _pending or _closing or _routes.is_empty() or _places.visible:
 		return
-	_chapter.clear()
-	_select(_selected)
-	_focus_selection()
+	if not _all_paths.is_visible_in_tree() and not _nav.is_visible_in_tree():
+		return
+	_chapter.describe(_company, _party.slots, _stale, _party._occupied)
+	$Page.move_child(_places,-1)
+	_places.open(_routes,_selected,_edges,_chapter.seats)
+
+
+func _leave_places() -> void:
+	if _all_paths.is_visible_in_tree():
+		_all_paths.grab_focus()
+	else:
+		_nav._browse.grab_focus()
+
+
+func _choose_path(index: int) -> void:
+	if _stale or index < 0 or index >= _routes.size() or not _routes[index].unlocked:
+		_status("Карта изменилась. Проверьте отряд.", true)
+		_focus_selection()
+		return
+	if index not in _chapter.indices:
+		_chapter.clear()
+	_select(index)
+	if not _depart.disabled:
+		_depart.grab_focus()
+	elif %Company.visible:
+		%Company.grab_focus()
+	else:
+		_focus_selection()
 
 
 func _open_forecast() -> void:
