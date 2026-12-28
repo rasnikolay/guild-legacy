@@ -6,6 +6,7 @@ use guild_systems::{
     forge::{self, Action, Change, ForgeError, Preview},
     ids::{HeroId, ItemId},
     inventory::{InventoryError, Item, Location, Property, Quality, Slot, Source},
+    skills::{Action as Skill, Plan},
     stats,
     treasury::TreasuryError,
 };
@@ -90,7 +91,16 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
             return json!({"allowed":false,"reason":format!("Нужна набору «{set}».")});
         }
         match forge::preview(&s.inventory, &s.treasury, s.revision, id, action) {
-            Ok(preview) => forecast(s, person, &preview, &name, prefix),
+            Ok(preview) => {
+                let mut row = forecast(s, person, &preview, &name, prefix);
+                if let Some(token) = row["token"].as_str()
+                    && let Some((_, mut choice)) = training(s, hero, &preview)
+                {
+                    choice["key"] = format!("{token}:training").into();
+                    row["training"] = choice;
+                }
+                row
+            }
             Err(error) => json!({"allowed": false, "reason": reason(error, item)}),
         }
     };
@@ -115,6 +125,51 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         "specializations":crate::company::specialties::view(s,hero,prefix).unwrap_or_else(||json!([])),
         "salvage": offer(Action::Salvage),
     }))
+}
+
+/// Сравниваем только две доступные по отдельности траты из одной казны.
+/// Для подтверждения берём ту же заточку, которую сеанс показал игроку.
+pub(crate) fn training(s: &State, hero: HeroId, shown: &Preview) -> Option<(Plan, Value)> {
+    let Change::Sharpen { cost, .. } = shown.change() else {
+        return None;
+    };
+    if s.skills.training
+        || matches!(shown.location(), Location::Equipped(owner, _) if owner != hero)
+    {
+        return None;
+    }
+    let id = shown.item().id();
+    s.locks()
+        .ok()?
+        .guard(&s.inventory, Some(hero), &[id])
+        .ok()?;
+    let current =
+        forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).ok()?;
+    if current != *shown {
+        return None;
+    }
+    current.balance_after().ok()?;
+    let plan = Plan::new(s, &s.skills, hero, Skill::Training).ok()?;
+    if plan.reason().is_some() {
+        return None;
+    }
+    let fee = plan.cost();
+    let left = s.treasury.pay(fee).ok()?.balance();
+    if left.gold >= cost.gold && left.metal >= cost.metal {
+        return None;
+    }
+    let have = current.balance_before();
+    Some((
+        plan,
+        json!({
+            "resources":[
+                ["Золото",have.gold.to_string(),fee.gold.to_string(),left.gold.to_string()],
+                ["Металл",have.metal.to_string(),fee.metal.to_string(),left.metal.to_string()]
+            ],
+            "effect":"Для всей гильдии · выбор второго приёма и пассивного умения в «Развитии».",
+            "summary":format!("Тренировка · {} золота и {} металла. Останется {} золота и {} металла.",fee.gold,fee.metal,left.gold,left.metal)
+        }),
+    ))
 }
 
 fn parameter(item: &Item) -> &'static str {

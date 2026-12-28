@@ -315,7 +315,32 @@ impl Session {
         Ok(())
     }
 
+    fn forge_training(&self, token: &str) -> Result<Plan, String> {
+        let id = self.gear_focus.ok_or(STALE)?;
+        let (_, shown) = self
+            .offers
+            .iter()
+            .find(|(issued, p)| issued == token && p.item().id() == id)
+            .ok_or(STALE)?;
+        crate::smith::training(&self.state, self.selected_hero, shown)
+            .map(|(plan, _)| plan)
+            .ok_or_else(|| STALE.into())
+    }
+
     pub(super) fn skill_preview(&mut self, key: String) -> Result<Value, String> {
+        if self.page == Page::Forge
+            && let Some(token) = key.strip_suffix(":training")
+        {
+            self.skill_offer = None;
+            let plan = self.forge_training(token)?;
+            let id = self.gear_focus.ok_or(STALE)?;
+            let mut reply = self.workshop(id, None)?;
+            let token = reply["view"]["sharpen"]["token"].as_str().ok_or(STALE)?;
+            let key = format!("{token}:confirm_training");
+            reply["view"]["skill_offer"] = json!({"id":"training","key":key});
+            self.skill_offer = Some((key, plan));
+            return Ok(reply);
+        }
         if matches!(self.page, Page::Progress | Page::Forge)
             && self.suffix(&key)?.starts_with("pair:")
         {
@@ -384,9 +409,20 @@ impl Session {
         let action = plan.action_for(self.selected_hero)?;
         if self.page == Page::Forge {
             let id = self.gear_focus.ok_or(STALE)?;
+            if action == Action::Training {
+                let token = key.strip_suffix(":confirm_training").ok_or(STALE)?;
+                if self.forge_training(token)? != plan {
+                    return Err(STALE.into());
+                }
+            }
             self.commit(Command::Skill(Box::new(plan)))?;
             let mut reply = self.workshop(id, None)?;
-            reply["view"]["message"] = json!("Выбор сохранён для набора.");
+            reply["view"]["message"] = if action == Action::Training {
+                "Тренировка оплачена. Выберите умения в «Развитии». Вещь осталась без изменений."
+            } else {
+                "Выбор сохранён для набора."
+            }
+            .into();
             return Ok(reply);
         }
         self.commit(Command::Skill(Box::new(plan)))?;
