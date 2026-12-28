@@ -102,6 +102,35 @@ func _review_split() -> bool:
 	return true
 
 
+func _restore_party() -> bool:
+	var revision: String = _game.snapshot.revision
+	if not await _preview_split():
+		return false
+	var party = _map._party
+	var board = party.teams
+	var line: String = board._status.text.get_slice("\n", 0)
+	if not _check(line.begins_with("Прошлый выход · А победил · в бою " + _times[0])
+			and line.ends_with("Б №%s один выбыл в зале 1, опыт +0 · в бою %s" % [_team[1], _times[1]]),
+			"Подготовка не показала оба итога и их время"):
+		return false
+	board._options[1].pressed.emit()
+	if not _check(board._outcome.is_visible_in_tree() and board._outcome.text.begins_with("Если победит только Б")
+			and board._status.text.begins_with(line), "Условный прогноз подменил прошлый выход"):
+		return false
+	var calls := []
+	party.requested.connect(func(request): calls.append(request))
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	root.push_input(esc, true)
+	if not await _wait("map"):
+		return false
+	return _check(calls == [{"op":"map", "refresh":true}] and not board.visible
+		and party.is_visible_in_tree() and party.slots == _original and party.free_draft() == _original
+		and _game.snapshot.runs.is_empty() and _game.snapshot.revision == revision,
+		"Esc должен вернуть все пять мест без отправки и повторной выдачи")
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not _check(DisplayServer.get_name() == "headless" and args.size() == 2 and args[1] == "check"
@@ -118,10 +147,10 @@ func _run() -> void:
 	_original = [_owner, _team[0], "", "", _team[1]]
 	if not await _clear_road(1) or not await _clear_road(7) or not await _dispatch_split():
 		return
-	if not await _review_split():
+	if not await _review_split() or not await _restore_party():
 		return
 	_game.queue_free()
 	await process_frame
 	await process_frame
-	print("GL_SPLIT_REPORTS_OK")
+	print("GL_SPLIT_ENTRY_OK")
 	quit(0)
