@@ -522,6 +522,7 @@ func present(view: Dictionary) -> void:
 	var events: Array = view.get("events", []) if previous >= 0 else []
 	var impacts := Impacts.collect(events, previous, next_tick, _members, _targets)
 	Contact.match_guards(impacts, view, _members)
+	var tempo := Contact.tempo_event(events, previous, view, _members)
 	_member_status(view, _tick)
 	_target_status(view.targets, selected, _tick)
 	for i in events.size():
@@ -573,8 +574,8 @@ func present(view: Dictionary) -> void:
 					continue
 				if not _motions.has(enemy) and not _targets[enemy].down:
 					_interruptions[enemy] = mark
-				if event.get("threat") == "heavy":
-					hit.pair_ticks = clampi(int(event.get("pair_ticks", 0)), 0, 30)
+				if is_same(event, tempo):
+					hit.pair_ticks = int(event.pair_ticks)
 				break
 	_render(selected, view)
 	if had_marks or not _interruptions.is_empty():

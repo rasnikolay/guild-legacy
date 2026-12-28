@@ -83,6 +83,47 @@ static func match_guards(impacts: Dictionary, view: Dictionary, members: Diction
 			hit.erase("pair_blocked")
 
 
+# Один первый срыв тяжёлого замаха за зал. Снимок ещё не заменил
+# готовую связку владельца, сам контакт проверит interruption().
+static func tempo_event(events: Array, previous: int, view: Dictionary, members: Dictionary) -> Dictionary:
+	var run: Dictionary = view.get("run", {})
+	if (not run.get("attempt_id") is String or run.attempt_id.is_empty()
+			or not run.has_all(["id", "cycle", "room"]) or run.room != view.get("room")):
+		return {}
+	var chosen := {}
+	for event: Dictionary in events:
+		if event.get("kind") != "interrupted" or event.get("threat") != "heavy" or event.get("reason") != "stagger":
+			continue
+		var tick: Variant = event.get("tick")
+		if typeof(tick) not in [TYPE_INT, TYPE_FLOAT] or tick < previous or tick >= view.tick:
+			continue
+		if not chosen.is_empty() and not event.has("pair_ticks"):
+			continue
+		var saved: Variant = event.get("pair_ticks")
+		if (not chosen.is_empty() or typeof(saved) not in [TYPE_INT, TYPE_FLOAT]
+				or saved != int(saved) or saved < 1 or saved > 30):
+			return {}
+		for key in ["action_id", "by_action_id", "by_actor_id", "contact_tick"]:
+			var n: Variant = event.get(key)
+			if typeof(n) not in [TYPE_INT, TYPE_FLOAT] or n != int(n) or n < 0:
+				return {}
+		if (event.action_id == 0 or event.by_action_id == 0 or event.action_id == event.by_action_id
+				or event.contact_tick <= tick or event.contact_tick - tick >= 28):
+			return {}
+		var actor := int(event.by_actor_id)
+		var owner = members.get(actor)
+		if owner == null or owner._spent or owner._pair != Marks.texture("tempo") or owner.hero_id.is_empty():
+			return {}
+		for row: Dictionary in view.get("heroes", []):
+			if row.actor_id != actor and row.hero_id != owner.hero_id:
+				continue
+			if (not chosen.is_empty() or row.hero_id != owner.hero_id or row.actor_id != actor
+					or row.get("pair") != "tempo" or row.get("pair_spent") != true or row.get("pair_ticks") != saved):
+				return {}
+			chosen = event
+	return chosen
+
+
 static func _guard_matches(hit: Dictionary, view: Dictionary, hero: String) -> bool:
 	var run: Dictionary = view.get("run", {})
 	if (not run.get("attempt_id") is String or run.attempt_id.is_empty()
