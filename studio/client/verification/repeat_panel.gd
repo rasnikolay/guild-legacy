@@ -52,4 +52,23 @@ func _check() -> void:
 		push_error("Остановка по цели должна быть независима от перерыва и действовать только для выбранной серии")
 		quit(1)
 		return
+	var choice := {"hero_id":"2", "id":"warden"}
+	var marks := [{"caption":"А", "goal":choice, "reason":""},
+		{"caption":"Б", "goal":{"hero_id":"1", "id":"rally"}, "reason":"Уже достигнут"}]
+	panel.open(route, ["А", "Б"], 0, true, true, {}, node, marks)
+	if not panel.personal_goal().is_empty() or not panel.personal.is_item_disabled(2):
+		push_error("Личная цель должна выбираться явно и только для доступного рубежа")
+		quit(1)
+		return
+	panel.personal.select(1)
+	if panel.personal_goal() != choice:
+		push_error("Личная цель должна сохранять ID героя и рубежа")
+		quit(1)
+		return
+	panel.cancel()
+	panel.open(route, ["А", "Б"], 0, true, true, {}, node, marks)
+	if not panel.personal_goal().is_empty():
+		push_error("Отмена должна сбросить личное условие серии")
+		quit(1)
+		return
 	quit(0)

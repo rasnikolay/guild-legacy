@@ -8,6 +8,7 @@ var _panel := Panel.new()
 var _details := RichTextLabel.new()
 var _until := CheckBox.new()
 var _node_id := ""
+var personal := OptionButton.new()
 var _away := CheckBox.new()
 var _back := Button.new()
 var _start := Button.new()
@@ -21,8 +22,8 @@ func _ready() -> void:
 	_panel.set_anchors_preset(PRESET_CENTER)
 	_panel.offset_left = -410
 	_panel.offset_right = 410
-	_panel.offset_top = -294
-	_panel.offset_bottom = 294
+	_panel.offset_top = -342
+	_panel.offset_bottom = 342
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color("#132732")
 	box.border_color = Color("#c59f67")
@@ -38,17 +39,20 @@ func _ready() -> void:
 	_details.focus_mode = FOCUS_ALL
 	_place(_until, Rect2(36, 280, 748, 46))
 	_until.clip_text = true
-	_place(_away, Rect2(36, 332, 748, 48))
+	personal.fit_to_longest_item = false
+	personal.clip_text = true
+	_place(personal, Rect2(36, 332, 748, 46))
+	_place(_away, Rect2(36, 392, 748, 48))
 	_away.text = "Продолжать при закрытии"
 	var limit := Label.new()
 	limit.text = "До 8 часов за перерыв в личном темпе. На паузе время боя не идёт. На пределе повтор отключится, незавершённый поход останется на паузе. Награды даются за рассчитанные победы."
 	limit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	limit.add_theme_color_override("font_color", Color("#b5d3d9"))
-	_place(limit, Rect2(38, 388, 744, 98))
-	_place(_back, Rect2(36, 506, 246, 56))
+	_place(limit, Rect2(38, 448, 744, 130))
+	_place(_back, Rect2(36, 600, 246, 56))
 	_back.text = "К карте   Esc"
 	_back.pressed.connect(cancel)
-	_place(_start, Rect2(298, 506, 486, 56))
+	_place(_start, Rect2(298, 600, 486, 56))
 	_start.pressed.connect(_submit)
 	_away.toggled.connect(_caption)
 	hide()
@@ -60,7 +64,7 @@ func _place(node: Control, rect: Rect2) -> void:
 	node.size = rect.size
 
 
-func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true, order := {}, focus := {}) -> void:
+func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true, order := {}, focus := {}, goals: Array = []) -> void:
 	_sent = false
 	_node_id = focus.get("id", "")
 	_until.visible = not _node_id.is_empty()
@@ -86,6 +90,21 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 		"Цель   " + target,
 		("Остановка при поражении или получении цели." if goal >= 0 and stop_on_goal else "Остановка при поражении. Находка не завершает повтор.") + " Повтор можно отключить во дворе.",
 	])
+	personal.clear()
+	personal.visible = not goals.is_empty()
+	if personal.visible:
+		personal.add_item("Без остановки у личного рубежа")
+		lines.insert(1, "Личный рубеж учитывает уровень и зачёты прикрытия. Повтор завершится при первом выполненном условии, без покупки.")
+		for row in goals:
+			personal.add_item(row.caption)
+			var i := personal.item_count - 1
+			personal.set_item_metadata(i, row.goal)
+			personal.set_item_disabled(i, not row.reason.is_empty())
+			if not row.reason.is_empty():
+				lines.append(row.caption + " · " + row.reason)
+				personal.get_popup().set_item_tooltip(i, row.reason)
+		personal.select(0)
+		personal.disabled = not reason.is_empty()
 	if _until.visible:
 		_until.text = "До улучшения · " + focus.title
 		_until.tooltip_text = "Когда условий и средств хватит, текущая вылазка завершится без следующего старта. Покупка только вручную."
@@ -104,6 +123,12 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 	_away.disabled = _start.disabled
 	show()
 	_back.grab_focus()
+
+
+func personal_goal() -> Dictionary:
+	if not personal.visible or personal.selected <= 0 or personal.is_item_disabled(personal.selected):
+		return {}
+	return personal.get_item_metadata(personal.selected)
 
 
 func _caption(away: bool) -> void:

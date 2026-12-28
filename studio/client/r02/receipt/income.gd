@@ -78,12 +78,20 @@ func present(view: Dictionary, active: bool) -> void:
 	var seconds: String = view.get("away_seconds", "0")
 	var last: String = view.get("last_away_seconds", "0")
 	var units := int(view.get("last_away_units", "0"))
-	visible = income is Dictionary or not reason.is_empty() or int(seconds) > 0 or units > 0 or int(last) > 0
+	var personal: Variant = view.get("until_personal")
+	visible = personal is Dictionary or income is Dictionary or not reason.is_empty() or int(seconds) > 0 or units > 0 or int(last) > 0
 	if not visible:
 		return
 	var lines := PackedStringArray()
 	if not reason.is_empty():
 		lines.append(reason)
+	if personal is Dictionary:
+		var who := "Герой №" + str(personal.hero_id)
+		var people: Array = income.members if income is Dictionary else view.get("members", [])
+		for member in people:
+			if member.hero_id == personal.hero_id:
+				who = member.name
+		lines.append("Условие серии · %s · %s" % [who, "Страж" if personal.id == "warden" else "Воодушевление"])
 	if units > 0 or int(last) > 0:
 		var elapsed := duration(last)
 		if units % 240 != 0:

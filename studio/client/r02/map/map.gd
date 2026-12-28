@@ -33,6 +33,7 @@ var _company := {}
 var _saved := {}
 var _review_stale := false
 var _modes := MenuButton.new()
+var _personal_enabled := false
 var _repeat_enabled := false
 var _background := Button.new()
 var _live := false
@@ -334,6 +335,7 @@ func present(view: Dictionary) -> void:
 	_closing = false
 	_active = -1
 	_live = view.has("runs")
+	_personal_enabled = view.get("until_personal_enabled", false)
 	_repeat_enabled = view.get("repeat_enabled", false)
 	_orders_enabled = view.get("orders_enabled", false)
 	_can_compare = view.get("compare_enabled", false)
@@ -845,6 +847,8 @@ func _query_orders(key: String, command: Dictionary) -> void:
 	_refresh()
 	var request := {"op":"orders", "key":key, "slots":_party.slots.duplicate(),
 		"repeat":command.get("repeat", false), "away":command.get("away", false)}
+	if command.has("until_personal"):
+		request.until_personal = command.until_personal
 	if command.has("until_focus"):
 		request.until_focus = command.until_focus
 	party_requested.emit(request)
@@ -909,7 +913,23 @@ func _mode(id: int) -> void:
 	var group := _party.member_names()
 	var allowed := _can_depart()
 	$Page.hide()
-	_repeat.open(route, group, _goal_index(route), allowed, _set_target.get("stop", true), _order, _research)
+	_repeat.open(route, group, _goal_index(route), allowed, _set_target.get("stop", true), _order, _research, _personal_goals())
+
+
+func _personal_goals() -> Array:
+	var result := []
+	if _personal_enabled:
+		for hero in _company.get("heroes", []):
+			if hero.id not in _party.slots or not hero.get("path") is Dictionary or hero.path.hero_id != hero.id:
+				continue
+			var data: Dictionary = hero.path
+			for mark in data.milestones:
+				var caption := "%s · %s · уровень %d/%d · зачёты %d/%d" % [hero.name,
+					"Страж" if mark.id == "warden" else "Воодушевление",
+					int(data.level), int(mark.level), int(data.uses), int(mark.uses)]
+				var reason: String = data.busy_reason if not data.busy_reason.is_empty() else mark.reason
+				result.append({"caption":caption, "goal":{"hero_id":hero.id, "id":mark.id}, "reason":reason})
+	return result
 
 
 func _dismiss_repeat() -> void:
@@ -922,7 +942,7 @@ func _start_repeat(away: bool, until_focus := "") -> void:
 		return
 	_repeat.hide()
 	_dismiss_repeat()
-	_confirm(true, true, away, until_focus)
+	_confirm(true, true, away, until_focus, _repeat.personal_goal())
 
 
 func refresh_queued_departure() -> bool:
@@ -937,10 +957,10 @@ func _resume_departure(intent: Dictionary) -> void:
 		_status("Условия изменились. Проверьте отряд, цель и доступность повтора.", true)
 		_focus_selection()
 		return
-	_confirm(intent.background, intent.repeating, intent.away, intent.until_focus)
+	_confirm(intent.background, intent.repeating, intent.away, intent.until_focus, intent.personal)
 
 
-func _confirm(background := false, repeating := false, away := false, until_focus := "") -> void:
+func _confirm(background := false, repeating := false, away := false, until_focus := "", personal := {}) -> void:
 	if not is_visible_in_tree() or _repeat.visible or not _can_depart():
 		return
 	var route: Dictionary = _routes[_selected]
@@ -950,7 +970,11 @@ func _confirm(background := false, repeating := false, away := false, until_focu
 	if not until_focus.is_empty() and (not repeating or _research.get("id") != until_focus or not _research.ready or _research.funded or _research.selected):
 		_status("Цель или остаток изменились. Проверьте условия повтора.", true)
 		return
-	_intent = {"until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
+	if not personal.is_empty() and (not repeating or not _personal_goals().any(func(row): return row.goal == personal and row.reason.is_empty())):
+		_status("Личный рубеж или состав изменился. Проверьте условия повтора.", true)
+		_focus_selection()
+		return
+	_intent = {"personal":personal, "until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
 		"background":background, "repeating":repeating, "away":away}
 	if _refresh_before("depart"):
 		return
@@ -964,6 +988,8 @@ func _confirm(background := false, repeating := false, away := false, until_focu
 		if repeating:
 			command["repeat"] = true
 			command.away = away
+			if not personal.is_empty():
+				command.until_personal = personal
 			if not until_focus.is_empty():
 				command.until_focus = until_focus
 		if not _order.is_empty():
@@ -1001,6 +1027,8 @@ func _input(event: InputEvent) -> void:
 			_preset.leave()
 		return
 	if _repeat.visible:
+		if _repeat.personal.get_popup().visible:
+			return
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
 			_repeat.cancel()
