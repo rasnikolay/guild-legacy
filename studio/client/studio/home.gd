@@ -57,6 +57,7 @@ var _person_name := ""
 var _chapter := {}
 var _focus_name := "begin"
 var _entrances := preload("res://studio/desktop/entrances.gd").new()
+var _transition_click := preload("res://studio/desktop/transition_click.gd").new()
 const Panorama := preload("res://studio/desktop/panorama.gd")
 var _panorama := Panorama.new()
 const Outdoors := preload("res://studio/outdoors.gd")
@@ -399,7 +400,16 @@ func _show_briefing() -> void:
 	_briefing.open(_person_name, _person, _chapter, true, _account)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_transition_click.reset()
+
+
 func _input(event: InputEvent) -> void:
+	# Обе стороны входа проверяем до того, как GUI нового экрана получит щелчок.
+	if _transition_click.consume(event, self):
+		get_viewport().set_input_as_handled()
+		return
 	if not is_visible_in_tree():
 		return
 	if _panorama.travel == Panorama.Travel.IN:

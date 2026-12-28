@@ -1,0 +1,142 @@
+extends "res://verification/desktop_entry.gd"
+
+# Точки всегда заданы в пикселях окна. Между нажатиями главы могут поменять холст.
+var orders := []
+var landed := []
+
+
+func _tap(point: Vector2, twice := false, button := MOUSE_BUTTON_LEFT) -> void:
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.position = point
+		event.global_position = point
+		event.double_click = twice and down
+		event.pressed = down
+		root.push_input(event)
+
+
+func _pixel(button: Button) -> Vector2:
+	return root.get_final_transform() * button.get_global_rect().get_center()
+
+
+func _observe(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		landed.append(event.pressed)
+
+
+func _second(point: Vector2, button := MOUSE_BUTTON_LEFT) -> bool:
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion)
+	var under := root.gui_get_hovered_control()
+	landed.clear()
+	if not _check(under != null, "под указателем должен быть доступный элемент"): return false
+	under.gui_input.connect(_observe)
+	_tap(point, true, button)
+	if is_instance_valid(under):
+		under.gui_input.disconnect(_observe)
+	return true
+
+
+func _prepare(home: Control, page: Control) -> bool:
+	game._send({"op":"saves"})
+	if not await _page("saves"): return false
+	game._send({"op":"create", "guild":"Дом", "founder":"Основатель"})
+	if not await _page("home"): return false
+	_click(home._entrances.gate)
+	if not await _page("chapters"): return false
+	if page.view.copy:
+		_click(page.labels.get_node("Action"))
+		if not await _page("saves"): return false
+		_click(game.get_node("Saves")._confirm)
+		if not await _page("chapters"): return false
+	if not _check(page.cleared == 0 and not page.view.copy, "нужна новая кампания для глав"): return false
+	_key(KEY_ESCAPE)
+	return await _page("home")
+
+
+func _store(home: Control) -> bool:
+	var yard = game.get_node("Outdoors")
+	var before: Transform2D = yard.transform
+	var point := _pixel(home._entrances.store)
+	_tap(point)
+	if not await _page("bag"): return false
+	if not _second(point): return false
+	if not _check(landed.is_empty() and game.pending == "" and game.page == "bag",
+			"продолжение щелчка по складу не должно попадать в сумку"): return false
+	var back := _pixel(game.get_node("Bag")._back)
+	_tap(back)
+	if not await _page("home"): return false
+	if not _second(back): return false
+	for i in 16:
+		await process_frame
+	return _check(landed.is_empty() and game.page == "home" and home._entrances.store.has_focus()
+			and yard.transform == before, "возврат из сумки в ту же точку без сквозного нажатия")
+
+
+func _gate(home: Control, page: Control, point: Vector2, delay: int) -> bool:
+	if not _check(home._entrances.gate.get_global_rect().has_point(root.get_final_transform().affine_inverse() * point),
+			"первая точка должна попадать в ворота"): return false
+	var before := Time.get_ticks_msec()
+	_tap(point)
+	if not await _page("chapters"): return false
+	var single: Button = page.labels.get_node("Single")
+	if root.size.x == 1280 and not _check(single.get_global_rect().has_point(point), "под воротами должен быть один бой"):
+		return false
+	while Time.get_ticks_msec() - before < delay:
+		await process_frame
+	print("GL_DESKTOP_GATE ",root.size," ",point," ",Time.get_ticks_msec()-before," ms")
+	if not _second(point + (Vector2(2,1) if root.size.x == 740 else Vector2.ZERO)): return false
+	if not await _page("chapters"): return false
+	return _check(orders.is_empty() and page.cleared == 0 and not page._watching and landed.is_empty(),
+			"двойной щелчок должен открыть только карту, команд боя %d, пройдено %d" % [orders.size(), page.cleared])
+
+
+func _separate_clicks(page: Control) -> bool:
+	var point := Vector2(900,581)
+	_tap(point)
+	if not await _page("chapters"): return false
+	if not _second(point, MOUSE_BUTTON_RIGHT): return false
+	if not _check(landed == [true,false], "другая кнопка мыши должна пройти"): return false
+	# Даже помеченный повторным щелчок в другой точке должен работать сразу.
+	_tap(_pixel(page.labels.get_node("Back")), true)
+	return await _page("home")
+
+
+func _run() -> void:
+	if not await _start(): return
+	root.size = Vector2i(1280,720)
+	var home = game.get_node("Home")
+	var page = game.get_node("Chapters")
+	if not await _prepare(home, page): return
+	page.requested.connect(func(data):
+		if data.op == "chapter": orders.append(data.order.kind))
+	if not await _gate(home, page, Vector2(900,581), 130): return
+	if not await _return_to(home._entrances.gate): return
+	if not await _separate_clicks(page): return
+
+	for width in [740,1280]:
+		root.size = Vector2i(width,720)
+		await process_frame
+		_click(home._zoom_reset)
+		for i in 40: await process_frame
+		for i in 2: _click(home._zoom_up)
+		for i in 40: await process_frame
+		_key(KEY_W)
+		_key(KEY_A)
+		if not await _store(home): return
+		var point := _pixel(home._entrances.gate)
+		if width == 1280 and not _check(point == Vector2(941,604), "центр ворот при 120% " + str(point)): return
+		if not await _gate(home, page, point, 70): return
+		if not await _return_to(home._entrances.gate): return
+	# Два самостоятельных нажатия в той же точке, без ожидания после открытия.
+	var launch := _pixel(home._entrances.gate)
+	_tap(launch)
+	if not await _page("chapters"): return
+	_tap(launch)
+	if not await _page("chapters"): return
+	if not _check(orders == ["fight"] and page.cleared == 1 and page._watching, "прогресс только после явного боя"): return
+	print("GL_DESKTOP_CLICK_OK")
+	quit(0)
