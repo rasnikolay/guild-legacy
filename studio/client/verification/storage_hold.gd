@@ -81,6 +81,9 @@ func _run() -> void:
 		_game.add_child(stub)
 	root.add_child(_game)
 	_game._bridge = _wire
+	if "resume" in OS.get_cmdline_user_args():
+		_check_resume(home)
+		return
 	_game.pending = "settle"
 	_game._live_dirty = true
 	_game._after_settle = {"op":"begin"}
@@ -118,4 +121,42 @@ func _run() -> void:
 	_check(_game.page == "blocked" and home._buttons.bag.disabled, "Обычная ошибка должна блокировать изменения")
 	if not _failed:
 		print("GL_STORAGE_HOLD_OK")
+	quit(1 if _failed else 0)
+
+
+func _check_resume(home: Control) -> void:
+	var warning := "Запись перечитана, сохранность после выключения не подтверждена."
+	var restored := _snapshot.duplicate(true)
+	restored.storage_hold = false
+	restored.away_pending = true
+	var answer := {"ok":false,"page":"home","home":restored,"code":"resume_recovered","error":warning}
+	_game.pending = "home"
+	_reply({"ok":true,"page":"home","home":_snapshot})
+	home._buttons.begin.pressed.emit()
+	_reply(answer)
+	_game._physics_process(1.0)
+	_check(_wire.pulses == 0 and _game.pending == "catch_up" and _game._delayed_error == warning
+		and _wire.calls == [{"op":"resume_storage"},{"op":"catch_up"}], "Подтверждённое восстановление должно продолжить расчёт один раз")
+	var finished := restored.duplicate(true)
+	finished.away_pending = false
+	_reply({"ok":true,"page":"home","home":finished})
+	_check(_game.page == "home" and home._info.text == warning and _wire.calls.size() == 2,
+		"После расчёта должно остаться предупреждение о записи")
+	for missing in ["code", "storage_hold", "away_pending", "op"]:
+		_game.pending = "home"
+		_reply({"ok":true,"page":"home","home":_snapshot})
+		home._buttons.begin.pressed.emit()
+		var count := _wire.calls.size()
+		var failed := answer.duplicate(true)
+		if missing == "code":
+			failed.erase("code")
+		elif missing == "op":
+			_game.pending = "home"
+		else:
+			failed.home.erase(missing)
+		_reply(failed)
+		_check(_game.page == "blocked" and home._buttons.bag.disabled and _wire.calls.size() == count,
+			"Без подтверждения нужна блокировка · " + missing)
+	if not _failed:
+		print("GL_STORAGE_RESUME_OK")
 	quit(1 if _failed else 0)

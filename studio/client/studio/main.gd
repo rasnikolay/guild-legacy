@@ -336,9 +336,15 @@ func _process(delta: float) -> void:
 		_picking_item = false
 		_show_page("home", answer)
 		return
-	if op == "resume_storage" and (not ok or answer.get("page") != "home" or not answer.get("home") is Dictionary or answer.home.get("storage_hold") != false):
-		_blocked(answer.get("error", "Не удалось подтвердить возобновление походов."))
-		return
+	if op == "resume_storage" or answer.get("code") == "resume_recovered":
+		var released: bool = answer.get("page") == "home" and answer.get("home") is Dictionary and answer.home.get("storage_hold") == false
+		# Только адаптер может подтвердить точную запись и исходную границу перерыва.
+		var recovered: bool = released and op == "resume_storage" and answer.get("ok") == false and answer.get("code") == "resume_recovered" and answer.home.get("away_pending") == true
+		if recovered:
+			_before_break = preload("res://studio/reports.gd").before_break(answer.home)
+		elif not released or not ok or answer.get("code") == "resume_recovered":
+			_blocked(answer.get("error", "Не удалось подтвердить возобновление походов."))
+			return
 	if op == "catch_up" and (not ok or answer.get("page") != "home" or not answer.get("home") is Dictionary):
 		_blocked(answer.get("error", "Не удалось подтвердить расчёт перерыва."))
 		return
