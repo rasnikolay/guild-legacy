@@ -218,13 +218,13 @@ func _change_hero(request: Dictionary) -> void:
 		loadout_requested.emit(request)
 
 
-func _show_sets(preset := 0) -> void:
+func _show_sets(preset := 0, choices: Array = []) -> void:
 	if _pending != null or _loadouts.size() != 2:
 		return
 	_return_slot = _slot
 	_return_index = _start() + int(_indices[_slot]) if _stock and _start() > 0 else -1
 	_board.hide()
-	_sets.open(_loadouts, preset)
+	_sets.open(_loadouts, preset, choices, not _settled_revision.is_empty())
 
 
 func _hide_sets() -> void:
@@ -237,7 +237,7 @@ func _hide_sets() -> void:
 		return
 	if not _sets._reference.is_empty() and _sets._committing and _retry.visible:
 		_restore(_retry)
-	elif not _sets._reference.is_empty() and not _shortcut.is_empty():
+	elif (not _sets._reference.is_empty() or not _sets._choices.is_empty()) and not _shortcut.is_empty():
 		_restore(_equip)
 	else:
 		_restore(_open_sets)
@@ -582,7 +582,7 @@ func _controls() -> void:
 	_equip.text = "Надеть" if _stock or item.is_empty() else ("Снять" if removable else "Надето")
 	if not _shortcut.is_empty():
 		_equip.disabled = busy or conflict
-		_equip.text = "В набор %d…" % (_shortcut.index + 1)
+		_equip.text = "В какой набор?" if _shortcut.has("choices") else "В набор %d…" % (_shortcut.index + 1)
 	_trial.text = "Испытать"
 	_forge.text = "В кузницу"
 	_more.text = ("Сводка" if _options.has(_selected_id) else "Свернуть") if _board.details.visible else "Подробнее"
@@ -631,6 +631,9 @@ func _begin(button: Button) -> bool:
 func _request(action: StringName) -> void:
 	if action == &"change" and not _shortcut.is_empty():
 		if not _equip.disabled and _equip.is_visible_in_tree() and _pending == null:
+			if _shortcut.has("choices"):
+				_show_sets(0, _shortcut.choices)
+				return
 			_show_sets(_shortcut.index)
 			_sets.preview_reference(_shortcut, not _settled_revision.is_empty())
 		return

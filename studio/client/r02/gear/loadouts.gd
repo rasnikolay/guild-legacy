@@ -40,6 +40,7 @@ var _next := RichTextLabel.new()
 var _offer: Dictionary = {}
 var _pending := false
 var _draft := ""
+var _choices: Array = []
 var _reference := {}
 var _committing := false
 var _renewing := false
@@ -57,7 +58,7 @@ func _ready() -> void:
 	_back = _button("К снаряжению    Esc", Rect2(48, 28, 48, 44), leave)
 	_place(_portrait, Rect2(48, 96, 340, 450))
 	for i in 2:
-		_tabs.append(_button("", Rect2(406 + 422 * i, 96, 404, 52), _select.bind(i)))
+		_tabs.append(_button("", Rect2(406 + 422 * i, 96, 404, 52), _pick.bind(i)))
 	_heading = _label("", Rect2(406, 154, 826, 44), 20)
 	_heading.mouse_filter = MOUSE_FILTER_STOP
 	for i in 2:
@@ -119,10 +120,11 @@ func _label(text: String, box: Rect2, points: int) -> Label:
 	return label
 
 
-func open(rows: Array, preset := 0) -> void:
+func open(rows: Array, preset := 0, choices: Array = [], renew := false) -> void:
+	_choices = choices.duplicate(true)
 	_reference = {}
 	_committing = false
-	_renewing = false
+	_renewing = renew and not _choices.is_empty()
 	_expanded = false
 	_rows = rows
 	_expected_hero = hero_id
@@ -133,6 +135,16 @@ func open(rows: Array, preset := 0) -> void:
 	_select(clampi(preset, 0, rows.size() - 1))
 
 
+func _pick(index: int) -> void:
+	if _choices.is_empty():
+		_select(index)
+	elif not _pending and _offer.is_empty():
+		_index = index
+		var link: Dictionary = _choices[index]
+		_choices = []
+		preview_reference(link, _renewing)
+
+
 func _select(index: int) -> void:
 	if _pending or not _offer.is_empty():
 		return
@@ -140,7 +152,10 @@ func _select(index: int) -> void:
 	_name.text = _rows[index].name
 	_draft = _name.text
 	_render()
-	_tabs[index].grab_focus()
+	if _choices.is_empty():
+		_tabs[index].grab_focus()
+	else:
+		_back.grab_focus()
 
 
 func _changed_protection(panel: RichTextLabel) -> void:
@@ -234,10 +249,12 @@ func _render() -> void:
 		var tab := _tabs[i]
 		var mark: String = "Надето · " if _rows[i].get("matches_current", false) else ""
 		tab.text = ("›  " if i == _index else "") + "№%d   ·   %s%s" % [i + 1, mark, _rows[i].name]
-		tab.accessibility_name = ("Выбран · " if i == _index else "") + tab.text
+		if not _choices.is_empty():
+			tab.text = "Проверить №%d · %s" % [i + 1, _rows[i].name]
+		tab.accessibility_name = ("Выбран · " if i == _index and _choices.is_empty() else "") + tab.text
 		tab.tooltip_text = tab.text
 		tab.disabled = reviewing
-		tab.add_theme_stylebox_override("normal", _style(Color("293e45"), Art.GOLD if i == _index else Art.STEEL))
+		tab.add_theme_stylebox_override("normal", _style(Color("293e45"), Art.GOLD if i == _index and _choices.is_empty() else Art.STEEL))
 	if from_receipt and not reviewing:
 		caption = "К итогу    Esc"
 	ItemUI.back(_back, caption)
@@ -281,6 +298,14 @@ func _render() -> void:
 			var option: Dictionary = _rows[i]
 			var panel: RichTextLabel = _current if i == 0 else _next
 			_list(panel, option.name, option.items, _summary(option), [], option.get("role"))
+		if not _choices.is_empty():
+			_heading.text = "В каком наборе заменить №%s на №%s?" % [_choices[0].item_id, _choices[0].new_id]
+			_heading.tooltip_text = _heading.text
+			_reason.text = "Выберите набор сверху. После подтверждения изменится только одна ссылка."
+			for node in [_pairs,_name,_save,_apply]:
+				node.hide()
+			_navigation()
+			return
 		_apply.disabled = not _refresh and row.apply_key.is_empty()
 		_apply.text = "Обновить наборы" if _refresh else "Проверить набор №%d" % (_index + 1)
 		_name.editable = not _refresh and not row.save_key.is_empty()
@@ -331,7 +356,7 @@ func _validate_name(text: String) -> void:
 static func replacement(rows: Array, hero: String, old: String, worn: String) -> Dictionary:
 	if rows.size() != 2 or old.is_empty() or worn.is_empty() or old == worn:
 		return {}
-	var result := {}
+	var choices: Array = []
 	for i in 2:
 		var row: Dictionary = rows[i]
 		if not row.has_all(["mode_change", "replacements"]):
@@ -341,15 +366,18 @@ static func replacement(rows: Array, hero: String, old: String, worn: String) ->
 				return {}
 			if link.new_id != worn or link.key.is_empty():
 				continue
-			if not result.is_empty() or row.mode_change or link.item_id != old or not link.reason.is_empty():
+			if (not choices.is_empty() and choices[0].index == i) or row.mode_change or link.item_id != old or not link.reason.is_empty():
 				return {}
-			result = link.duplicate()
+			var result := link.duplicate()
 			result.index = i
 			result.name = row.name
 			result.items = row.items.duplicate()
 			result.skills = row.skills
 			result.ids = row.replacements.map(func(entry): return entry.item_id)
-	return result
+			choices.append(result)
+	if choices.size() == 2:
+		return {"choices":choices} if choices[0].key != choices[1].key else {}
+	return {} if choices.is_empty() else choices[0]
 
 
 func preview_reference(link: Dictionary, renew := false) -> void:
@@ -417,7 +445,7 @@ func _replacement_notice() -> String:
 
 
 func _preview(save: bool) -> void:
-	if _pending or not _offer.is_empty() or (_save.disabled if save else _apply.disabled):
+	if _pending or not _choices.is_empty() or not _offer.is_empty() or (_save.disabled if save else _apply.disabled):
 		return
 	if _refresh:
 		_draft = _name.text
@@ -434,6 +462,8 @@ func _preview(save: bool) -> void:
 
 
 func invalidate_reference() -> void:
+	if not _choices.is_empty():
+		_renewing = true
 	if _pending or _reference.is_empty() or _offer.is_empty():
 		return
 	_confirm.disabled = true
@@ -477,6 +507,8 @@ func present(view: Dictionary, fresh := {}) -> void:
 		_select(0)
 		show_error("Герой изменился. Выберите его набор заново.")
 		return
+	if fresh.has("choices"):
+		fresh = fresh.choices[_index]
 	if _renewing:
 		_renewing = false
 		if _committing or not _offer.is_empty() or not _same_reference(fresh):
@@ -520,6 +552,7 @@ func present(view: Dictionary, fresh := {}) -> void:
 
 
 func show_error(message: String) -> void:
+	_choices = []
 	_reference = {}
 	_committing = false
 	_renewing = false
