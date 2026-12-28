@@ -572,7 +572,7 @@ func _process(delta: float) -> void:
 			_send({"op":"home"})
 			return
 	if page == "map" and op == "report" and _forecast.has("origin"):
-		if destination != "receipt" or answer.get("running",false) or not _same_report(_forecast.origin,answer.get("view")):
+		if destination != "receipt" or answer.get("running",false) or not _contact_campaign(_forecast.origin,answer.home) or not _same_report(_forecast.origin,answer.get("view")):
 			_forecast = {}
 			_delayed_error = "Исходная попытка больше недоступна. Проверьте итоги во дворе."
 			_send({"op":"home"})
@@ -1082,6 +1082,11 @@ func _visit_blade(context: Dictionary) -> void:
 	_cover()
 
 
+static func _contact_campaign(origin: Dictionary, home: Dictionary) -> bool:
+	return (not origin.has("cover_contact") or (origin.get("campaign_id") is String
+		and not origin.campaign_id.is_empty() and origin.campaign_id == home.get("campaign_id")))
+
+
 static func _same_attempt(origin: Dictionary, row: Variant) -> bool:
 	if not row is Dictionary or origin.get("slots", []).size() != 5:
 		return false
@@ -1107,7 +1112,7 @@ func _adjust_hero(id: String, attempt: String) -> void:
 	if origin.is_empty():
 		origin = {"run_id":_report_id,"attempt_id":attempt,"hero_id":id,"route_id":_retry_pair.x,
 			"difficulty":_retry_pair.y,"slots":_retry_slots.duplicate(),"quick":false}
-	if _report_id.is_empty() or origin.get("run_id") != _report_id or origin.get("hero_id") != id or not _same_report(origin,row):
+	if _report_id.is_empty() or origin.get("run_id") != _report_id or origin.get("hero_id") != id or not _contact_campaign(origin,snapshot) or not _same_report(origin,row):
 		$Receipt.show_error("Запись изменилась. Откройте итог заново.")
 		return
 	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
@@ -1899,6 +1904,11 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				answer.view.chapter = snapshot.briefing
 			if former == "receipt" and _forecast.has("origin"):
 				var source: Dictionary = _forecast.origin
+				if not _contact_campaign(source,snapshot):
+					_forecast = {}
+					_delayed_error = "Кампания изменилась. Выберите итог заново."
+					_send({"op":"home"})
+					return
 				if not _same_attempt(source,answer.view.get("retry")) or not snapshot.get("reports",[]).any(
 						func(row): return row.get("id") == source.run_id and row.get("attempt_id") == source.attempt_id and row.get("slots") == source.slots):
 					_forecast.error = "Исходная попытка или расстановка изменились. Проверьте итог."
@@ -1929,7 +1939,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if former == "receipt" and not _forecast.is_empty():
 				if not _forecast.has("attempt"):
 					$Map.compare(_forecast.hero, _forecast.room, true, _retry_pair, _forecast.get("source_attempt",""))
-				elif not $Map.adjust_party(_forecast.hero, _retry_pair, _forecast.origin.get("quick",false)):
+				elif not $Map.adjust_party(_forecast.hero, _retry_pair, _forecast.origin.get("quick",false) or _forecast.origin.has("cover_contact")):
 					_forecast.error = "Не удалось восстановить строй. Проверьте доступность героя №%s." % _forecast.hero
 					_leave()
 		"gear":
