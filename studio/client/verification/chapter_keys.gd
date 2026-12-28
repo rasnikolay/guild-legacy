@@ -201,7 +201,7 @@ func _exchange() -> bool:
 	for second in [8,18]:
 		preview.exchange.second_hp_after_volley = second
 		var text := Comparison.summary(row)
-		if not text.contains("№1 — 18, №2 — %d" % second) or text.contains("у каждой"):
+		if not text.contains("первая — 18, вторая — %d" % second) or text.contains("у каждой"):
 			push_error("Два значения нужно показать отдельно в порядке целей")
 			return false
 	return true

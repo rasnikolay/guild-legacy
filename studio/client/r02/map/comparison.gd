@@ -356,7 +356,7 @@ static func _description(row: Dictionary, has_sweep: bool, leader: String) -> St
 		var e: Dictionary = p.exchange
 		var attack: String = {"sweep":"Размах", "brace_hit":"Защитный удар"}.get(e.attack, "Приём")
 		if e.get("second_hp_after_volley") != null:
-			lines.append("Шаг 16 · здоровье целей · №1 — %d, №2 — %d" % [e.hp_after_volley, e.second_hp_after_volley])
+			lines.append("Шаг 16 · здоровье целей · первая — %d, вторая — %d" % [e.hp_after_volley, e.second_hp_after_volley])
 		else:
 			lines.append("Шаг 16 · у каждой цели осталось %d здоровья" % e.hp_after_volley)
 		lines.append("Шаг 76 · %s · урон %d и %d" % [attack, e.damage[0], e.damage[1]])
