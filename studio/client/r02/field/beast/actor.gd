@@ -193,6 +193,13 @@ func cast_on(layer: CanvasItem, at: Vector2, shear: Vector2, ink: Color, wet: fl
 	var rect := Rect2(-extent * 0.5, extent)
 	var floor_pose := Transform2D(Vector2.RIGHT * scale.x, Vector2.DOWN * scale.x * 0.77,
 			ground + shear * height * scale.x)
+	# The floor transform starts below the chest. Keep the tip in the
+	# same local frame as the shell, fading with the loaded shoulder.
+	var load_weight := maxf(absf(m.shoulder), m.hook)
+	if habitat in [8, 9] and pair_side != 0.0 and load_weight > 0.0:
+		var axis := _forward.rotated(m.turn + m.vane_angle)
+		Mantle.blades(layer, m.back - m.chest, axis, m.gather - 0.5 * m.reach, m.fold,
+				crested, m.shoulder, floor_pose, Color(ink, ink.a * 0.65 * minf(load_weight, 1.0)))
 	layer.draw_set_transform_matrix(floor_pose * shell)
 	layer.draw_texture_rect(BACK, rect, false, ink)
 	if wet > 0.0:

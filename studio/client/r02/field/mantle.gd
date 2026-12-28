@@ -21,12 +21,11 @@ static func paint(canvas: Node2D, scene_id: int, anchor: Vector2, axis: Vector2,
 		open: float, fold: float, large: bool, shoulder := 0.0) -> void:
 	if scene_id < 0 or fold >= 0.96:
 		return
+	if scene_id in [8, 9]:
+		var enamel := Color("#89fff1") if scene_id == 8 else Color("#ffb06a")
+		blades(canvas, anchor, axis, open, fold, large, shoulder, Transform2D.IDENTITY, enamel)
+		return
 	var scale_factor := (1.0 if large else 0.83) * (1.0 - fold)
-	# Slide the hinge under the shell. Only the upper blade fans out
-	# towards the dial above the shoulder. Both keep their original length.
-	if scene_id == 9 and not large and shoulder != 0.0:
-		var inset := 4.0 + (3.0 + 10.0 * maxf(open, 0.0) if shoulder < 0.0 else 0.0)
-		anchor.x -= inset * smoothstep(0.0, 0.08, absf(shoulder))
 	canvas.draw_set_transform(anchor, (-axis).angle(), Vector2.ONE * scale_factor)
 	match scene_id:
 		0, 1, 2:
@@ -46,17 +45,28 @@ static func paint(canvas: Node2D, scene_id: int, anchor: Vector2, axis: Vector2,
 		5: _horns(canvas, open, large)
 		6: _vanes(canvas, open, large)
 		7: canvas.draw_texture_rect(KEEL, Rect2(0, -18, 42 + 3 * open, 36), false)
-		8, 9:
-			var size := Vector2(41 + 4 * open, 38 + 8 * open)
-			var enamel := Color("#89fff1") if scene_id == 8 else Color("#ffb06a")
-			if large:
-				# Two vanes move with the boss's shoulders.
-				for side: int in [-1, 1]:
-					canvas.draw_set_transform(anchor, (-axis).angle() + side * (0.32 + 0.18 * open),
-							Vector2.ONE * scale_factor)
-					canvas.draw_texture_rect(BLADES, Rect2(0, -10, size.x, 20), false, enamel)
-			else:
-				canvas.draw_texture_rect(BLADES, Rect2(0, -size.y * 0.5, size.x, size.y), false, enamel)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
+# Carry the same hinge, scale and split through the floor projection.
+static func blades(canvas: CanvasItem, anchor: Vector2, axis: Vector2, open: float,
+		fold: float, large: bool, shoulder: float, plane: Transform2D, tint: Color) -> void:
+	# Slide the hinge under the shell. Only the upper blade fans out
+	# towards the dial above the shoulder. Both keep their original length.
+	if not large and shoulder != 0.0:
+		var inset := 4.0 + (3.0 + 10.0 * maxf(open, 0.0) if shoulder < 0.0 else 0.0)
+		anchor.x -= inset * smoothstep(0.0, 0.08, absf(shoulder))
+	var scale_factor := (1.0 if large else 0.83) * (1.0 - fold)
+	var mount := plane * Transform2D((-axis).angle(), Vector2.ONE * scale_factor, 0.0, anchor)
+	var size := Vector2(41 + 4 * open, 38 + 8 * open)
+	if large:
+		for side: int in [-1, 1]:
+			var turn := side * (0.32 + 0.18 * open)
+			canvas.draw_set_transform_matrix(mount * Transform2D(turn, Vector2.ZERO))
+			canvas.draw_texture_rect(BLADES, Rect2(0, -10, size.x, 20), false, tint)
+	else:
+		canvas.draw_set_transform_matrix(mount)
+		canvas.draw_texture_rect(BLADES, Rect2(0, -size.y * 0.5, size.x, size.y), false, tint)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
