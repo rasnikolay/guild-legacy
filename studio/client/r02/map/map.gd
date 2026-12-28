@@ -346,9 +346,12 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			if price_changed and not _places.tasks.visible and allow_read and not expired and not _pending and not _closing:
 				var viewed: Dictionary = _routes[_places._selected]
 				var comparison := LootSources.compare(_routes,viewed,_places._context)
-				if comparison.has("prices"):
-					_price_return = {"identity":_identity(viewed,comparison.index),"journal":_reading_source,
+				if comparison.has("prices") or not _places.price_hint(viewed).is_empty():
+					_price_return = {"route":Navigator.pair(viewed),"version":viewed.get("grant_version"),
+						"campaign":_party._snapshot.get("campaign_id"),"journal":_reading_source,
 						"control":get_viewport().gui_get_focus_owner()}
+					if comparison.has("prices"):
+						_price_return.identity = _identity(viewed,comparison.index)
 			_places._context.stale = true
 			_places.cancel()
 		if _forecast.visible:
@@ -2125,16 +2128,21 @@ func _expand_paths() -> void:
 func _resume_prices() -> void:
 	var saved := _price_return
 	_price_return = {}
-	var item: Dictionary = saved.identity
 	for i in _routes.size():
 		var route: Dictionary = _routes[i]
-		if Navigator.pair(route) != item.route or not route.unlocked or (not saved.journal and route.key.is_empty()):
+		if Navigator.pair(route) != saved.route or not route.unlocked:
 			continue
-		if item.index >= route.loot.size() or (not saved.journal and route.loot[item.index].goal_key.is_empty()) or _identity(route,item.index) != item:
+		if _party._snapshot.get("campaign_id") != saved.campaign or route.get("grant_version") != saved.version:
 			break
-		var context := {"inspect_pair":item.route,"inspect_index":item.index}
-		if LootSources.compare(_routes,route,context).get("index") != item.index:
-			break
+		var context := {}
+		if saved.has("identity"):
+			var item: Dictionary = saved.identity
+			if (item.index >= route.loot.size() or _identity(route,item.index) != item
+					or (not saved.journal and (route.key.is_empty() or route.loot[item.index].goal_key.is_empty()))):
+				break
+			context = {"inspect_pair":item.route,"inspect_index":item.index}
+			if LootSources.compare(_routes,route,context).get("index") != item.index:
+				break
 		_show_places(i,context)
 		_reading_source = saved.journal and _places.visible
 		var control: Variant = saved.control

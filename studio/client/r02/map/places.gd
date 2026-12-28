@@ -7,6 +7,7 @@ signal dismissed()
 signal edit_requested(pair: Vector2i, comparing: bool)
 
 const Interface := preload("res://r02/insignia/interface.gd")
+const Sources := preload("res://r02/map/loot_sources.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
 var terrain := preload("res://r02/insignia/terrain.gd").new()
 var back := Button.new()
@@ -448,7 +449,44 @@ func _loot_facts(route: Dictionary, base: Dictionary, compared: int) -> void:
 		_line("%s · %s при победе" % [label,odds],COPPER if changed and chance < old else GREEN,"focus",true)
 
 
-func _show_prices(prices: Array) -> void:
+# Число побед относится к награде именно этого пути, без соседнего отряда.
+func price_hint(route: Dictionary) -> String:
+	if tasks.visible or _context.get("stale",false) or _context.has("ordered_pair") or not _context.get("workshop",{}).is_empty():
+		return ""
+	var goal: Dictionary = _context.get("focus",{})
+	if not route.unlocked or not route.get("payout") is Dictionary or Sources.balance(goal,route.payout).is_empty():
+		return ""
+	var pay: Dictionary = route.payout
+	var metal := _positive_number(pay.missing_after.metal)
+	var text := ""
+	if goal.missing.gold > 0 and route.difficulty in [0,1] and _positive_number(pay.get("gold_wins")) > 0:
+		for other in _routes:
+			if (other.id != route.id or other.difficulty != 1-route.difficulty or not other.unlocked
+					or other.get("location_id") != route.location_id or not other.get("payout") is Dictionary
+					or _positive_number(other.payout.get("gold_wins")) == 0 or Sources.balance(goal,other.payout).is_empty()):
+				continue
+			var normal: Dictionary = route if route.difficulty == 0 else other
+			var hard: Dictionary = other if route.difficulty == 0 else route
+			if normal.payout.gold_wins == 1 and hard.payout.gold_wins == 1:
+				text = "По золоту · обе по одной победе"
+			else:
+				text = "Побед до цены по золоту\n%s · %d   %s · %d" % [Navigator.condition(normal),normal.payout.gold_wins,
+					Navigator.condition(hard),hard.payout.gold_wins]
+			break
+	if metal > 0:
+		text = (text + "\nНужен ещё металл · %d" % metal).strip_edges()
+	return text
+
+
+func _price_line(route: Dictionary) -> void:
+	var hint := price_hint(route)
+	if not hint.is_empty():
+		_facts.push_font_size(17)
+		_line(hint,GOLD)
+		_facts.pop()
+
+
+func _show_prices(prices: Array, route: Dictionary) -> void:
 	_facts.push_font_size(17)
 	_line("При победе этого отряда",GOLD,"focus",true)
 	for i in prices.size():
@@ -460,6 +498,8 @@ func _show_prices(prices: Array) -> void:
 			_line("Остаток неизвестен",Interface.MUTED)
 		else:
 			_line(row.balance,COPPER if row.balance.begins_with("Не хватит") else GREEN)
+		if i == 0:
+			_price_line(route)
 	_facts.pop()
 
 
@@ -476,7 +516,7 @@ func _show_facts(route: Dictionary) -> void:
 		_line("Другой путь или сложность · защита вещи не переносится",COPPER)
 	var source := _workshop_facts(route)
 	var base := normal_route(route)
-	var comparison := {} if tasks.visible else preload("res://r02/map/loot_sources.gd").compare(_routes,route,_context)
+	var comparison := {} if tasks.visible else Sources.compare(_routes,route,_context)
 	if not comparison.is_empty():
 		var item: Dictionary = route.loot[comparison.index]
 		var old := _positive_number(item.get("normal_percent")) if not base.is_empty() else 0
@@ -484,7 +524,7 @@ func _show_facts(route: Dictionary) -> void:
 		var prefix := "Цель · " if _context.get("protected_pair") == Navigator.pair(route) else ""
 		_line("%s%s · %s%% за победу" % [prefix,item.name,chance],GOLD,"focus",true)
 		if comparison.has("prices"):
-			_show_prices(comparison.prices)
+			_show_prices(comparison.prices,route)
 	var risk: Variant = route.get("risk")
 	if risk is Dictionary and risk.has("final_shield") and risk.has("hp_bonus_percent"):
 		_line("Условия пути" if base.is_empty() else "Что изменится · к обычной",GOLD,"danger")
@@ -520,9 +560,11 @@ func _show_facts(route: Dictionary) -> void:
 			var parts := PackedStringArray()
 			if need.gold:
 				parts.append("%d золота" % need.gold)
-			if need.metal:
+			if need.metal and price_hint(route).is_empty():
 				parts.append("%d металла" % need.metal)
-			_line("Останется добыть " + ", ".join(parts) if not parts.is_empty() else "На цель хватит после победы",GREEN,"focus",true)
+			if not parts.is_empty() or need.metal == 0:
+				_line("Останется добыть " + ", ".join(parts) if not parts.is_empty() else "На цель хватит после победы",GREEN,"focus",true)
+			_price_line(route)
 		if pay.get("missing_after") is Dictionary and not _context.get("stale",false):
 			var together := joint(_context.get("focus",{}),route,_context.get("runs",[])) if _context.get("ordered_pair") != Navigator.pair(route) else {}
 			if not together.is_empty():
@@ -568,6 +610,9 @@ func _update() -> void:
 	_objective.tooltip_text = _objective.text
 	_objective.visible = _places.size() == 1 and _steps[0].disabled and not _objective.text.is_empty()
 	_steps[0].visible = not _objective.visible
+	_steps[1].accessibility_description = price_hint(route)
+	if not _steps[1].accessibility_description.is_empty():
+		_steps[1].tooltip_text += "\n" + _steps[1].accessibility_description
 	compare.visible = _context.has("tasks") and TaskCompare.partner(_routes,_selected) >= 0
 	compare.text = "К панораме · Esc" if tasks.visible else "Сравнить задачи"
 	choose.text = "Выбрать путь"
