@@ -17,12 +17,12 @@ var break_elapsed := -1:
 			queue_redraw()
 var _spread := 0.0
 var _fold := 0.0
-var _sink := 0.0
+var _chest_offset := Vector2.ZERO
 
 
 func _motion() -> Motion:
 	var m := super._motion()
-	_sink = 0.0
+	_chest_offset = Vector2.ZERO
 	if _action == "cover":
 		# The shield already paid for this blow. Sink into both feet.
 		# Do not replay a recoil or bring back a shield that just broke.
@@ -45,13 +45,20 @@ func _motion() -> Motion:
 		if overhand:
 			# Strike starts on the confirmed contact. Keep the palm on its
 			# authored path: press also moves the hand, so sink the shell alone.
-			_sink = 4.5 * (1.0 - smoothstep(0.16, 0.68, _phase))
+			_chest_offset.y = 4.5 * (1.0 - smoothstep(0.16, 0.68, _phase))
 			m.rattle = _forward.x * 0.84 * m.press
 			m.press *= 1.6
 		else:
 			m.buckle = 0.32 * m.press
 	elif _action == "fall":
 		m.rattle = 0.54 * sin(PI * smoothstep(0.53, 0.86, _phase))
+	# Only an observed break can twist the shoulders back. Its clock
+	# stays independent of a simultaneous downward stroke.
+	if break_elapsed >= 0 and not _guard and _action != "fall":
+		var release := 1.0 - smoothstep(3.0, 13.0, float(break_elapsed))
+		var away := release if _forward.x < 0.0 else -release
+		_chest_offset.x = 4.0 * away
+		m.rattle += 1.4 * away
 	_spread = m.gather - 0.5 * m.drive
 	_fold = m.drop
 	return m
@@ -89,17 +96,17 @@ func _leg(hips: Vector2, side: float, m: Motion) -> void:
 func _arm(chest: Vector2, side: float, lead: bool, m: Motion) -> void:
 	# The striking shoulder follows through while the far arm braces.
 	# The base rig derives the palm and its shadow from the ground.
-	chest.y += _sink * (1.4 if lead else 0.6)
+	chest += _chest_offset * Vector2(1.0, 1.4 if lead else 0.6)
 	super._arm(chest, side, lead, m)
 
 
 func _head(chest: Vector2, m: Motion, roll: float) -> void:
-	super._head(chest + Vector2.DOWN * _sink, m, roll)
+	super._head(chest + _chest_offset, m, roll)
 
 
 func _detail(texture: Texture2D, at: Vector2, size: Vector2, angle: float = 0.0) -> void:
 	if texture == BASE or texture == COVER:
-		at.y += _sink
+		at += _chest_offset
 	if texture == BASE:
 		Mantle.paint(self, habitat, at, (_forward * PLANE).rotated(angle), _spread, _fold, true)
 		if crowned:
