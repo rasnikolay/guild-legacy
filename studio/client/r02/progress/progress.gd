@@ -87,6 +87,7 @@ func _ready() -> void:
 	_pairs.requested.connect(_pair_request)
 	_pairs.closed.connect(_close_pairs)
 	_pairs.search_requested.connect(_pair_search)
+	_pairs.sharpen_requested.connect(_pair_sharpen)
 	_skills.pair_review.connect(_review_pair)
 	_skills.pairs_requested.connect(open_pairs)
 	_skills.closed.connect(_return_to_bonus)
@@ -331,6 +332,11 @@ func invalidate_path() -> bool:
 		_view.erase("skill_offer")
 		_skills.show_error("Казна или состав изменились. Обновите условия.")
 	_skills._follow.hide()
+	if _pairs.visible and not _pairs._linked.is_empty():
+		_pairs._linked = {}
+		_pairs._apply.disabled = true
+		_pairs._detail.text = "Казна или состав изменились. Откройте связку заново."
+		_pairs._back.grab_focus()
 	if _path.visible:
 		_path.invalidate("Завершён зал. Обновите расчёт, чтобы учесть изменения.")
 	return hall or _pairs.visible
@@ -370,6 +376,19 @@ func _pair_request(request: Dictionary) -> void:
 		_pairs.show_error("Состав изменился. Проверьте набор заново.")
 		return
 	skill_requested.emit(request)
+
+
+func _pair_sharpen(item_id: String) -> void:
+	if not _pairs.visible or _closing or _pending or _pairs._linked.is_empty():
+		return
+	var origin := _pairs._linked.duplicate()
+	if _path_stale or origin.hero != _account.get("hero_id") or origin.hero != _view.get("hero_id"):
+		_pairs.show_error("Состав изменился. Проверьте набор заново.")
+		return
+	origin.erase("issued")
+	travel.emit("forge",{"id":"targets","title":"Заточка","item_id":item_id,"hero_id":origin.hero,
+		"revision":_account.revision,"selected":true,"context":{"pair_origin":origin,
+			"preset":origin.preset,"slot":origin.slot}})
 
 
 func _pair_search(preset: int, id: String, slot: int) -> void:
@@ -442,6 +461,8 @@ func _return_to_targets_button() -> void:
 				_pairs._pick(i,origin if origin.has("issued") else {})
 				if _path_stale:
 					_pairs.show_error("Обновляем состав и условия.")
+				elif origin.has("issued") and not _pairs._apply.disabled:
+					_pairs._apply.grab_focus()
 				else:
 					_pairs._choices[i].grab_focus()
 				return

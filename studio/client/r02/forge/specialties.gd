@@ -2,6 +2,7 @@ extends ColorRect
 
 signal requested(request: Dictionary)
 signal closed()
+signal sharpen_requested(item_id: String)
 signal search_requested(preset: int, id: String, slot: int)
 
 const GuildUI := preload("res://r02/insignia/interface.gd")
@@ -166,6 +167,18 @@ func _search_slot(item: Dictionary) -> int:
 	return -1
 
 
+func _first_sharpen(item: Dictionary) -> String:
+	if _linked.is_empty() or not _offer.is_empty() or not item.get("sharpen") is Dictionary:
+		return ""
+	var needed: Array = item.sharpen.get("item_ids",[])
+	if needed.is_empty() or needed.size() > 2 or not linked(_sets[_preset],item,_linked):
+		return ""
+	for number in needed:
+		if number not in item.item_ids or needed.count(number) != 1:
+			return ""
+	return _linked.linked_id if _linked.linked_id in needed else needed[0]
+
+
 func _render(message := "") -> void:
 	var reviewing := not _offer.is_empty()
 	for i in _tabs.size():
@@ -192,6 +205,7 @@ func _render(message := "") -> void:
 		button.disabled = reviewing or _pending
 		button.modulate = Color("#ffda99") if i == _choice else Color.WHITE
 	var item: Dictionary = group.choices[_choice]
+	var next_item := _first_sharpen(item)
 	var lines := PackedStringArray([("Связка · " if _pairs else "Специализация · ") + group.name, item.condition,
 		"Сейчас · " + item.before, "После выбора · " + item.after])
 	if _pairs and item.id != "none":
@@ -204,7 +218,14 @@ func _render(message := "") -> void:
 			lines.insert(1, "Находка №%s записана в набор %d «%s»%s." % [_linked.linked_id,_preset+1,group.name,source])
 		if item.get("sharpen") is Dictionary:
 			var price: Dictionary = item.sharpen
-			if price.gold or price.metal:
+			if not next_item.is_empty():
+				var cost := "До +1 · %d шт. · %d золота, %d металла." % [price.item_ids.size(),price.gold,price.metal]
+				if price.missing_gold or price.missing_metal:
+					cost += " Не хватает %d золота, %d металла." % [price.missing_gold,price.missing_metal]
+				else:
+					cost += " Средств хватает."
+				lines.insert(2,cost + "\nПроверьте заточку №%s в кузнице. Оплата отдельно." % next_item)
+			elif price.gold or price.metal:
 				lines.append("Отдельная заточка имеющихся вещей · золото %d, металл %d. Не хватает %d и %d." % [price.gold, price.metal, price.missing_gold, price.missing_metal])
 	if reviewing:
 		lines.append("%s · золото %s, металл %s\n%s" % [_offer.title, _offer.gold, _offer.metal, _offer.effect])
@@ -226,7 +247,10 @@ func _render(message := "") -> void:
 	_apply.text = "Подтвердить для набора %d" % (_preset + 1) if reviewing else "Проверить выбор"
 	_apply.disabled = _pending or _stale or (not reviewing and (item.key.is_empty() or item.selected))
 	var slot := _search_slot(item)
-	if slot >= 0:
+	if not next_item.is_empty():
+		_apply.text = "К заточке №%s" % next_item
+		_apply.disabled = _pending or _stale
+	elif slot >= 0:
 		_apply.text = "Найти " + ["клинок","броню","перчатки","обувь"][slot]
 		_apply.disabled = _pending or _stale
 	var rows := [[_back, _tabs[0], _tabs[1]]]
@@ -243,7 +267,10 @@ func _submit() -> void:
 	if _offer.is_empty():
 		var item: Dictionary = _sets[_preset].choices[_choice]
 		var slot := _search_slot(item)
-		if slot >= 0:
+		var next_item := _first_sharpen(item)
+		if not next_item.is_empty():
+			sharpen_requested.emit(next_item)
+		elif slot >= 0:
 			search_requested.emit(_preset,item.id,slot)
 		elif not item.key.is_empty() and not item.selected:
 			_send({"op":"skill_preview", "key":item.key})

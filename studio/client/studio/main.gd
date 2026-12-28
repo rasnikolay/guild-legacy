@@ -729,6 +729,10 @@ func _process(delta: float) -> void:
 				_send({"op":"forge", "key":row.key})
 				return
 			if not _skill_goal.has("follow") and row.id == _skill_goal.item_id and row.can_forge:
+				if _skill_goal.has("revision") and (answer.home.get("revision") != _skill_goal.revision
+						or answer.home.get("hero_id") != _skill_goal.hero_id or row.get("rank") != "+0"
+						or row.get("owner_id") not in ["",_skill_goal.hero_id] or row.key.is_empty()):
+					break
 				_send({"op":"forge", "key":row.key})
 				return
 		_delayed_error = "Вещь недоступна для заточки. Проверьте владельца и состав."
@@ -1122,7 +1126,7 @@ func _replace_target(item: Dictionary) -> void:
 		context.pair_origin = origin.duplicate()
 		context.pair_origin.linked_id = item.id
 		context.pair_origin.attempt = $Receipt._attempt.get("attempt_id","")
-		context.pair_origin.source_title = source.get("title","")
+		context.pair_origin.source_title = source.get("title","") if source.get("version") == $Receipt._attempt.get("grant_version") else ""
 	_skill_goal = {"id":"targets", "context":context, "title":"Цель набора", "selected":true}
 	_send({"op":"replace_target", "key":item.key})
 
