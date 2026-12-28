@@ -2089,3 +2089,79 @@ fn общий_прогноз_должен_учесть_только_действ
     s.trails.company.focus = Some(Research::Watch);
     assert!(payout(&s).get("with_active").is_none());
 }
+
+#[test]
+fn условия_карты_должны_сравнить_ту_же_цель_и_выдачу_на_двух_сложностях() {
+    use guild_systems::{
+        skills::focus::Research,
+        treasury::{Amount, Treasury},
+    };
+    let mut s = win(send(&prepared_party(), 4, 0, false), 30);
+    s.skills.training = true;
+    s.trails.company.focus = Some(Research::Infirmary);
+    s.treasury = Treasury::from_validated(Amount { gold: 9, metal: 2 }, s.treasury.wins());
+    let map = view(&s, "map").unwrap();
+    let mut basic = None;
+    for (difficulty, shield, bonus, chance, gold, xp, missing) in
+        [(0, 32, 0, 35, 7, 40, 2), (1, 40, 25, 50, 9, 50, 0)]
+    {
+        let row = map["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == 4 && r["difficulty"] == difficulty)
+            .unwrap();
+        assert_eq!(
+            row["risk"],
+            json!({"final_shield":shield,"hp_bonus_percent":bonus})
+        );
+        let item = row["loot"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| {
+                if difficulty == 0 {
+                    r["percent"] == chance
+                } else {
+                    r["normal_percent"] == 35
+                }
+            })
+            .unwrap();
+        assert_eq!(item["percent"], chance);
+        let cmd = depart(&s, "map", item["goal_key"].as_str().unwrap(), None).unwrap();
+        let Command::Dispatch(mission, _) = &cmd else {
+            panic!()
+        };
+        let spec = mission.departure.goal.unwrap();
+        if difficulty == 0 {
+            basic = Some(spec);
+            assert!(item.get("normal_percent").is_none());
+        } else {
+            assert_eq!(basic, Some(spec));
+            assert_eq!(item["normal_percent"], 35);
+        }
+        let after = win(step(&s, cmd), 30);
+        let grant = after.trails.history.last_grant.unwrap();
+        assert_eq!((grant.gold, grant.xp), (gold, xp));
+        assert_eq!(row["payout"]["gold"], grant.gold);
+        assert_eq!(row["payout"]["xp"], grant.xp);
+        assert_eq!(
+            after.treasury.balance(),
+            Amount {
+                gold: 9 + gold,
+                metal: 2
+            }
+        );
+        assert_eq!(
+            Research::Infirmary.status(&after).missing,
+            Amount {
+                gold: missing,
+                metal: 0
+            }
+        );
+        assert_eq!(
+            row["payout"]["missing_after"],
+            json!({"gold":missing,"metal":0})
+        );
+    }
+}

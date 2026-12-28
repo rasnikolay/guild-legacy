@@ -314,3 +314,16 @@ fn смена_пути_должна_отклонить_прошлый_ключ_�
     assert!(opening(&s, "map", &fresh, slots.clone()).is_ok());
     assert!(check(&s, "map", &fresh).is_err());
 }
+
+#[test]
+fn условия_карты_не_должны_сравнивать_разные_свойства_или_закрытый_путь() {
+    let map = view(&state(&[0, 1, 2]), "map").unwrap();
+    let closed = row(&map, 4, 1);
+    assert_eq!(closed["unlocked"], false);
+    assert!(closed.get("risk").is_none());
+    assert_eq!(closed["loot"], json!([]));
+    let loot = &row(&map, 2, 1)["loot"];
+    // Два клинка одной редкости и базы, только один совпадает свойством.
+    assert!(loot[0].get("normal_percent").is_none());
+    assert_eq!(loot[1]["normal_percent"], 10);
+}
