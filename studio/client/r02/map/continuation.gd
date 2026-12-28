@@ -56,6 +56,23 @@ static func choices(retry: Dictionary, route: Dictionary, marks: Array) -> Array
 	return result
 
 
+static func matches_target(target: Dictionary, retry: Dictionary) -> bool:
+	var loot: Dictionary = retry.continuation.loot
+	if retry.get("reason") != "" or target.get("reason") != "" or target.get("id") != "" or loot.get("found_id") != "":
+		return false
+	if not target.get("previous_id") is String or not target.get("hero_id") is String or target.hero_id.is_empty() or not target.get("stop") is bool:
+		return false
+	if not (target.get("preset") is int or target.get("preset") is float) or (target.preset != 0 and target.preset != 1):
+		return false
+	for field in ["route_id","difficulty","goal_key"]:
+		if target.get(field) != retry.get(field):
+			return false
+	for field in ["hero_id","preset","previous_id","stop"]:
+		if not target.has(field) or target[field] != loot.get(field):
+			return false
+	return not retry.goal_key.is_empty()
+
+
 static func departure(row: Dictionary, choice: Dictionary, away: bool) -> Dictionary:
 	if choice.is_empty() or not choice.reason.is_empty() or choice.key.is_empty():
 		return {}

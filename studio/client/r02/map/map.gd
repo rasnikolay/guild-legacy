@@ -67,6 +67,7 @@ var _personal_enabled := false
 const Continuation := preload("res://r02/map/continuation.gd")
 var _remaining := {}
 var _remaining_options := []
+var _separate := {}
 var _repeat_enabled := false
 var _background := Button.new()
 var _live := false
@@ -259,7 +260,7 @@ func _ready() -> void:
 	_modes.get_popup().id_pressed.connect(_mode)
 	_modes.hide()
 	add_child(_repeat)
-	_repeat.dismissed.connect(_dismiss_repeat)
+	_repeat.dismissed.connect(_cancel_repeat)
 	_repeat.started.connect(_start_repeat)
 	_repeat.goal_changed.connect(func(): _repeat.show_paths(_repeat_choices()))
 	_repeat.inspect.connect(_inspect_repeat)
@@ -328,6 +329,11 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 	if expired:
 		_workshop = {}
 	var outdated: bool = not initial and (not _remaining.is_empty() or _opening_request.get("destination") == "remaining") and _party._snapshot.get("revision") != home.get("revision")
+	if not initial and _separate.get("review",false) and (home.get("revision") != _separate.choice.revision or _cycles != cycles or changed or price_changed):
+		_separate.review = false
+		_repeat.cancel()
+		_status("Условия изменились. Откройте свежий итог.",true)
+		outdated = true
 	if not initial and (_cycles != cycles or expired or changed or outdated or price_changed):
 		if not _remaining.is_empty():
 			_repeat.cancel()
@@ -403,6 +409,7 @@ func discard() -> void:
 	_suggested.clear()
 	_remaining = {}
 	_remaining_options = []
+	_separate = {}
 	_tracked.clear()
 	_adjusting = false
 	_single.hide()
@@ -531,11 +538,16 @@ func present(view: Dictionary) -> void:
 	_routes = view.get("routes", []).duplicate(true)
 	if view.get("set_target") is Dictionary:
 		_set_target = view.set_target
-	elif keep and panel != "clear" and not _set_target.is_empty():
+	elif keep and panel not in ["clear","separate"] and not _set_target.is_empty():
 		_set_target.goal_key = ""
 		_set_target.reason = "Обновите цель в развитии."
 	else:
 		_set_target = {}
+	if panel == "separate":
+		_separate.detached = repeat_view.is_empty() and _set_target.is_empty()
+		_retrying = false
+		_goal = {}
+		_retry_reason = ""
 	if not _set_target.is_empty():
 		selected = Vector2i(int(_set_target.route_id), int(_set_target.difficulty))
 		_goal = {}
@@ -604,6 +616,8 @@ func present(view: Dictionary) -> void:
 		_show_plan(_saved, view.get("message", ""))
 	elif panel == "blade":
 		_party.hide()
+	elif panel == "separate":
+		_review_separate()
 	elif panel == "prices":
 		_resume_prices()
 	elif panel == "paths":
@@ -1586,11 +1600,20 @@ func _remaining_choices(retry: Dictionary) -> Array:
 	var index := _goal_index(route)
 	var loot: Variant = retry.continuation.get("loot")
 	var revision: Variant = _party._snapshot.get("revision")
-	if index < 0 or route.loot[index].goal_key != retry.goal_key or not revision is String or not _set_target.is_empty():
+	if index < 0 or route.loot[index].goal_key != retry.goal_key or not revision is String:
 		return options
-	if not loot is Dictionary or loot.reached or not loot.available or not loot.reason.is_empty() or not loot.get("alternatives") is Array:
+	if not loot is Dictionary or loot.get("reached") != false or loot.get("available") != true or loot.get("reason") != "" or not loot.get("alternatives") is Array:
+		return options
+	var bound := not _set_target.is_empty()
+	if bound and not Continuation.matches_target(_set_target,retry):
+		return options
+	if not bound and not str(loot.get("hero_id","")).is_empty():
 		return options
 	var others := LootSources.repeat_options(_routes,route,index,loot.alternatives,revision)
+	if bound:
+		for other in others:
+			other.separate = true
+			other.warning += "\nОткроется обычная карта. Для старта нужно отдельное подтверждение."
 	if not others.is_empty():
 		var original: Dictionary = options.back()
 		original.caption = "Продолжить · %s · %d%% · %s" % [Navigator.titled(route),route.loot[index].percent,
@@ -1651,6 +1674,63 @@ func _receive_repeat_path(option: Dictionary, data: Dictionary) -> void:
 	_repeat.describe_path({}, "В каждом зале после залпа меньше двух целей.")
 
 
+func _cancel_repeat() -> void:
+	_dismiss_repeat()
+	if _separate.get("review",false):
+		_separate.review = false
+		_close()
+
+
+func _open_separate(source: Dictionary, choice: Dictionary, away: bool) -> void:
+	var route: Dictionary = _routes[_selected]
+	var option := choice.duplicate(true)
+	option.erase("key")
+	option.erase("separate")
+	option.erase("warning")
+	_separate = {"source":source.continuation.duplicate(true),"choice":option,
+		"original":_identity(route,_goal_index(route)),"away":away,"review":false,"expired_key":choice.key}
+	_reopen = "separate"
+	_pending = true
+	_refresh()
+	party_requested.emit({"op":"map"})
+
+
+func _fresh_separate() -> Dictionary:
+	var source: Dictionary = _separate.source
+	var choice: Dictionary = _separate.choice
+	var item: Dictionary = _separate.original
+	if _stale or not _repeat_enabled or not _can_depart() or not _set_target.is_empty() or not _order.is_empty() or not _tracked.key.is_empty():
+		return {}
+	if not _separate.get("detached",false) or _party._snapshot.get("revision") != choice.revision or _party.slots != source.slots or _retry_attempt != "":
+		return {}
+	if not _party._snapshot.get("reports",[]).any(func(row): return row.get("id") == source.assignment_id and row.get("attempt_id") == source.attempt_id and row.get("slots") == source.slots):
+		return {}
+	var route: Dictionary = _routes[_selected]
+	if item.index >= route.loot.size() or _identity(route,item.index) != item:
+		return {}
+	for option in LootSources.repeat_options(_routes,route,item.index,[choice.link],choice.revision):
+		var fresh: Dictionary = option.duplicate()
+		fresh.erase("key")
+		fresh.erase("warning")
+		if fresh == choice and option.key != _separate.expired_key:
+			return option
+	return {}
+
+
+func _review_separate() -> void:
+	var option := _fresh_separate()
+	if not option.is_empty():
+		for route in _routes:
+			if route.id == option.link.route_id and route.difficulty == option.link.difficulty:
+				_separate.review = true
+				_separate.key = option.key
+				$Page.hide()
+				_repeat.review_separate(route,_party.member_names(),int(option.link.index),_separate.away)
+				return
+	_status("Условия изменились. Вернитесь к итогу и выберите путь заново.",true)
+	_focus_selection()
+
+
 func _dismiss_repeat() -> void:
 	_remaining = {}
 	_remaining_options = []
@@ -1667,12 +1747,25 @@ func _start_repeat(away: bool, until_focus := "") -> void:
 	var changed := not choice.is_empty() and choice not in _repeat_choices()
 	_repeat.hide()
 	_dismiss_repeat()
+	if _separate.get("review",false):
+		_separate.review = false
+		var fresh := _fresh_separate()
+		if fresh.is_empty() or fresh.key != _separate.key:
+			show_error("Условия изменились. Откройте свежий итог.")
+			return
+		_pending = true
+		_refresh()
+		party_requested.emit(Continuation.departure(_separate.source,fresh,away))
+		return
 	if not source.is_empty():
 		var route: Dictionary = _routes[_selected]
 		var options := _remaining_choices(source)
 		var index := _repeat.personal.selected - 1
 		if not _can_depart() or _stale or options != displayed or not _order.is_empty() or not _tracked.key.is_empty() or not route.repeat_reason.is_empty() or index < 0 or index >= options.size() or not Continuation.same_source(source.continuation, source, selection(), _party.slots):
 			show_error("Условия изменились. Откройте свежий итог.")
+			return
+		if options[index].get("separate",false):
+			_open_separate(source,options[index],away)
 			return
 		var command := Continuation.departure(source.continuation, options[index], away)
 		if command.is_empty() or options[index].goal != _repeat.personal_goal():

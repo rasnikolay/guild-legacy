@@ -542,6 +542,12 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if page == "map" and op == "report" and not $Map._separate.is_empty():
+		var series: Dictionary = $Map._separate.source
+		if destination != "receipt" or answer.view.get("run_id") != series.assignment_id or answer.view.get("attempt_id") != series.attempt_id:
+			_delayed_error = "Исходная попытка изменилась. Проверьте итоги во дворе."
+			_send({"op":"home"})
+			return
 	if page == "map" and op == "report" and _forecast.has("origin"):
 		if destination != "receipt" or answer.get("running",false) or not _same_report(_forecast.origin,answer.get("view")):
 			_forecast = {}
@@ -1233,6 +1239,14 @@ func _leave() -> void:
 	if page == "journal" and not _journal_report.is_empty():
 		if snapshot.get("reports",[]).any(func(row): return row.get("id") == _journal_report.run_id and row.get("attempt_id") == _journal_report.attempt_id):
 			_send({"op":"report","run_id":_journal_report.run_id})
+		else:
+			_delayed_error = "Исходная попытка больше недоступна. Проверьте итоги во дворе."
+			_send({"op":"home"})
+		return
+	if page == "map" and not $Map._separate.is_empty():
+		var series: Dictionary = $Map._separate.source
+		if snapshot.get("reports",[]).any(func(row): return row.get("id") == series.assignment_id and row.get("attempt_id") == series.attempt_id):
+			_send({"op":"report","run_id":series.assignment_id})
 		else:
 			_delayed_error = "Исходная попытка больше недоступна. Проверьте итоги во дворе."
 			_send({"op":"home"})

@@ -50,7 +50,7 @@ static func repeat_options(routes: Array, current: Dictionary, index: int, links
 			if left is Dictionary and _integer(left.get("gold")) and _integer(left.get("metal")):
 				line += "\nДо общей цели останется %d золота и %d металла." % [left.gold,left.metal]
 			result.append({"caption":"Новая серия · " + line.get_slice("\n",0), "goal":{}, "key":target.goal_key,
-				"reason":"", "revision":revision, "title":title, "link":link.duplicate(),
+				"reason":"", "revision":revision, "title":title, "link":link.duplicate(), "grant":route.get("grant_version"),
 				"warning":"До находки · %s. Без привязки к набору и личного рубежа.\nПри победе · %s" % [item.name,line]})
 			break
 	return result

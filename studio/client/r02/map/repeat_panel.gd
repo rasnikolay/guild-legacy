@@ -28,6 +28,7 @@ var _badges := {}
 var _route_name := ""
 var _remaining := false
 var _destinations := {}
+var _separate_choices := []
 var _remaining_team := ""
 
 
@@ -100,6 +101,7 @@ static func _reward(row: Dictionary) -> String:
 func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true, order := {}, focus := {}, goals: Array = []) -> void:
 	_remaining = false
 	_destinations.clear()
+	_separate_choices.clear()
 	checking(false)
 	_sent = false
 	_node_id = focus.get("id", "")
@@ -187,6 +189,8 @@ func open_remaining(route: Dictionary, team: Array, source: Dictionary, choices:
 	for i in choices.size():
 		if choices[i].has("revision"):
 			_destinations[i+1] = choices[i].title
+			if choices[i].get("separate",false):
+				_separate_choices.append(i+1)
 	if not _destinations.is_empty():
 		personal.set_item_text(0,"Выберите путь или условие остановки")
 		lines[0] = "Пути к цели · %s · фон ×2 · %s" % [source.loot.name,", ".join(team)]
@@ -296,10 +300,24 @@ func personal_goal() -> Dictionary:
 func _caption(away: bool) -> void:
 	var destination: String = preview.get("title",_route_name)
 	_start.text = ("Начать и продолжать вне игры" if away else "Начать повтор в игре") + " · " + destination
-	if _destinations.has(personal.selected):
+	if personal.selected in _separate_choices:
+		_start.text = "Открыть отдельный поход · " + _destinations[personal.selected]
+	elif _destinations.has(personal.selected):
 		_start.text = ("Новая серия вне игры · " if away else "Новая серия · ") + _destinations[personal.selected]
 	_start.tooltip_text = _start.text
 	_start.accessibility_name = _start.text
+
+
+func review_separate(route: Dictionary, team: Array, index: int, away: bool) -> void:
+	open(route,team,index,true)
+	_away.set_pressed_no_signal(away)
+	_route_name = Navigator.titled(route)
+	_caption(away)
+	_title.text = "Отдельная серия"
+	_title.tooltip_text = _title.text
+	_details.text = "Без привязки к набору и личного рубежа.\n" + _details.text
+	_back.text = "К итогу   Esc"
+	_back.grab_focus()
 
 
 func _submit() -> void:
