@@ -87,10 +87,17 @@ func _check() -> void:
 	if Runs._party(["4","1"], {"4":"А","1":"А"}, "4") != "[№4 · А (место 1)]   ·   №1 · А (место 2)":
 		_fail("При перестановке тёзок номер героя должен сохраниться")
 		return
-	var caption := Home._pace_caption(data)
+	var summary: Dictionary = JSON.parse_string(JSON.stringify(data))
+	var caption := Home._pace_caption(summary)
 	if not caption.contains("сейчас 2 · после закрытия 1") or not caption.contains("новое ×2 · пройденное ×4"):
-		_fail("Пауза должна исключать отряд из движения без изменения настроек старта")
+		_fail("Сводка из JSON должна сохранить скорости старта и исключить паузу из движения")
 		return
+	for key: String in ["new_speed", "cleared_speed"]:
+		summary.tempo = data.tempo.duplicate()
+		summary.tempo[key] = 2.5
+		if Home._pace_caption(summary) != caption.get_slice("\n", 0):
+			_fail("Дробная скорость не должна превращаться в настройку старта или скрывать движение")
+			return
 	rows[2].erase("away")
 	rows[0].erase("repeat")
 	yard.present(data)
