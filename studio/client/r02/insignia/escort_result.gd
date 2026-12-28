@@ -34,6 +34,17 @@ func present(view: Dictionary) -> bool:
 	accessibility_description = ""
 	if view.get("order") != "escort" or view.get("won") != true or view.get("secured") != true:
 		return false
+	var home: Variant = view.get("receipt_home")
+	if not home is Dictionary:
+		return false
+	for field in ["campaign_id", "revision"]:
+		if not home.get(field) is String or home[field].is_empty():
+			return false
+	if Amount._amount(view, "route_id") != 7 or Amount._amount(view, "difficulty") != 0 or Amount._amount(view, "grant_version") != 4:
+		return false
+	# Only the detailed receipt retains the issue number after dismantling.
+	if Amount._credited(view, "find_id") in ["", "0"]:
+		return false
 	if not view.get("escort_failed") is bool or view.get("bonus_pending") != false:
 		return false
 	var failed: bool = view.escort_failed
