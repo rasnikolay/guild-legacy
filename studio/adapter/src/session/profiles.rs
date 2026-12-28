@@ -274,7 +274,7 @@ impl Session {
                     library.insert_next(&source.destination, &state)
                 })
                 .map(|_| source.destination)
-        } else if needs_current(&state)? {
+        } else if needs_current(&state)? || crate::book::requires_separate_copy(&state) {
             let id = library.destination()?;
             library.insert_next(&id, &state).map(|_| id)
         } else {

@@ -350,3 +350,74 @@ fn журнал_должен_сохранять_новые_отметки_тол
     crate::book::retain_legacy(&mut compatible);
     assert_eq!(compatible, original);
 }
+
+fn copy_with_history(backup: bool) {
+    let (tmp, _, mut game) = ready();
+    let request = preview(&mut game);
+    assert_eq!(game.request(request)["page"], "home");
+    for r in [3, 4, 0, 0, 0] {
+        assert_eq!(
+            dispatch(&mut game, r, 0, ["1", "2", "3", "", ""])["ok"],
+            true
+        );
+        complete(&mut game);
+    }
+    let saved = game.state.clone();
+    assert!(!needs_current(&saved).unwrap());
+    let mut rebuilt = crate::book::restore(&saved, None);
+    crate::book::observe(&saved, &mut rebuilt);
+    assert!(!rebuilt.snapshot().rows.iter().any(|r| r.entry.get() == 4));
+    let fact = saved
+        .journal
+        .as_ref()
+        .unwrap()
+        .rows
+        .iter()
+        .find(|r| r.entry.get() == 4)
+        .unwrap();
+    assert!(fact.evidence.observations.len() >= 2);
+    let id = saved.last.unwrap().reward.unwrap().id;
+    if backup {
+        game.commit(Command::Pin(id, true)).unwrap();
+    }
+    let original = tmp.path().join("next-1/studio-current.bin");
+    let bytes = std::fs::read(&original).unwrap();
+    let list = game.request(json!({"op":"saves"}));
+    let key = &list["view"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["current"] == true)
+        .unwrap()["key"];
+    let show = if backup {
+        game.request(json!({"op":"backup","key":key}))
+    } else {
+        let path = tmp.path().join("copy.glstudio");
+        let out = game.request(json!({"op":"export","key":key,"path":path}));
+        assert_eq!(out["ok"], true, "{:?}", out["error"]);
+        game.request(json!({"op":"preview","path":path}))
+    };
+    let token = &show["view"]["preview"]["key"];
+    assert!(token.is_string(), "{:?}", show["error"]);
+    assert_eq!(
+        game.request(json!({"op":"confirm_copy","key":token}))["page"],
+        "home"
+    );
+    assert_eq!(game.state, saved);
+    game.commit(Command::Pin(id, true)).unwrap();
+    let again = Session::open(tmp.path()).unwrap();
+    assert_eq!(again.state.journal, saved.journal);
+    assert_eq!(again.profiles.selected, "next-2");
+    assert!(!tmp.path().join("slot-2").exists());
+    assert_eq!(std::fs::read(original).unwrap(), bytes);
+}
+
+#[test]
+fn копия_с_историей_должна_сохранить_отметку_после_импорта() {
+    copy_with_history(false);
+}
+
+#[test]
+fn копия_с_историей_должна_сохранить_отметку_из_резерва() {
+    copy_with_history(true);
+}

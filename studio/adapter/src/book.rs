@@ -18,6 +18,13 @@ const WEAPON: Code = Code::new(2).unwrap();
 const SUPPLY: Code = Code::new(3).unwrap();
 const SHIFT: Code = Code::new(4).unwrap();
 
+/// Копия уже содержит факт, который прежний читатель не сможет сохранить.
+pub(crate) fn requires_separate_copy(s: &State) -> bool {
+    s.journal
+        .as_ref()
+        .is_some_and(|snapshot| snapshot.rows.iter().any(|row| row.entry == SHIFT))
+}
+
 /// Совместимая копия хранит только знакомые прежнему читателю записи.
 /// Свежие квитанции доступны для просмотра независимо от места записи.
 pub(crate) fn retain_legacy(draft: &mut State) {
