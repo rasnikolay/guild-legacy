@@ -45,6 +45,8 @@ var _return_slot := 0
 @onready var _delay: Timer = $Delay
 var _slots: Array[Row] = []
 var _rows: Array[Row] = []
+const Portrait := preload("res://r02/progress/portrait.gd")
+var _receipt := {}
 const FindTrip := preload("res://r02/gear/find_trip.gd")
 var _retry: Button
 var _origin := {}
@@ -245,11 +247,36 @@ func _receipt_notice(change: Variant) -> String:
 		change.gold_after, change.metal_before, change.metal_after]
 
 
+func _receipt_summary() -> String:
+	if _receipt.is_empty() or _receipt_notice(_receipt).is_empty():
+		return ""
+	var data := heroes.portrait_data
+	if data.get("hero_id") != _receipt.hero_id or _origin.item_id != _selected_id:
+		return ""
+	var roster: Array = data.get("heroes", [])
+	var persons := roster.filter(func(person): return person.get("id") == _receipt.hero_id)
+	if persons.size() != 1 or persons[0].get("attack") != _receipt.attack_after:
+		return ""
+	var lines := PackedStringArray([Portrait.display_name(persons[0], roster)])
+	var title := "Клинок" if _slot == 0 else Board.SLOTS[_slot]
+	var cost := " · бесплатно" if _receipt.gold_before == _receipt.gold_after and _receipt.metal_before == _receipt.metal_after else ""
+	lines.append(("%s №%s надет%s" if _slot == 0 else "%s №%s · надето%s") % [title, _selected_id, cost])
+	lines.append("Атака %s → %s" % [_receipt.attack_before, _receipt.attack_after])
+	var item := _worn()
+	if item.get("effective_trait") == "group":
+		lines.append("При 2+ врагах · обычный удар")
+		lines.append("по одной цели · " + item.effect)
+	elif not item.get("effect", "").is_empty():
+		lines.append("%s · %s" % [item.condition, item.effect])
+	return "\n".join(lines)
+
+
 func present(view: Dictionary, origin := {}) -> void:
 	if not is_node_ready():
 		await ready
 	_reset_effect()
 	_delay.stop()
+	_receipt = {}
 	_origin = origin
 	_problem = ""
 	_options = {}
@@ -314,9 +341,11 @@ func present(view: Dictionary, origin := {}) -> void:
 	if previous == heroes:
 		target = heroes
 	var message: String = view.get("message", "")
+	if previous == _equip and from_stock and preferred == selected_id and view.get("receipt_change") is Dictionary:
+		_receipt = view.receipt_change
 	_display(view.get("busy_reason", "") if message.is_empty() else message)
-	if previous == _equip and from_stock and selected_id == _selected_id:
-		var notice := _receipt_notice(view.get("receipt_change"))
+	if not _receipt.is_empty():
+		var notice := _receipt_notice(_receipt)
 		if not notice.is_empty():
 			_message(notice, Art.GOLD)
 	if _sets.visible:
@@ -438,7 +467,11 @@ func _display(notice: String = "") -> void:
 			row.configure(_slot, "", _items()[index], marked)
 			_surface(row, marked)
 	_board.compare(_slot, count, _worn(), item, _stock, _start(), _total())
-	_summary.text = FindTrip.summary(_options, _selected_id) if _problem.is_empty() else ""
+	var forecast := FindTrip.summary(_options, _selected_id) if _problem.is_empty() else ""
+	_summary.text = _receipt_summary()
+	var equipped := not _summary.text.is_empty()
+	if not equipped:
+		_summary.text = forecast
 	_summary.visible = not _summary.text.is_empty()
 	_summary.tooltip_text = _summary.text
 	_board.details.offset_top = 312 if _summary.visible else 166
@@ -446,6 +479,8 @@ func _display(notice: String = "") -> void:
 	if _summary.visible:
 		var text: Label = _board.get_node("Details/Text")
 		text.text = FindTrip.details(_options, _selected_id) + "\n" + _board.item_descriptions()
+		if equipped:
+			text.text = "В кузнице · прогноз\n" + forecast + "\n\n" + text.text
 		_board.details.show()
 		_board.queue_redraw()
 		if notice.is_empty():
