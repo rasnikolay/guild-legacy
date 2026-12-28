@@ -421,7 +421,7 @@ func present(view: Dictionary) -> void:
 		_party.cycles_key = _routes[choice].key if _can_measure and not _routes.is_empty() else ""
 		_party.configure(view, _active, keep)
 		_show_party()
-	var retry := view.has("retry_slots") and %Company.visible
+	var retry: bool = view.has("retry_slots") and %Company.visible
 	if _retrying:
 		_message = _retry_message(_routes[choice])
 	_select(choice)
