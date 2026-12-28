@@ -7,6 +7,7 @@ signal closed()
 const GuildUI := preload("res://r02/insignia/interface.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Nav := preload("res://studio/navigation.gd")
+const Navigator := preload("res://r02/map/navigator.gd")
 const Art := preload("res://r02/gear/art.gd")
 const Details := preload("res://r02/forge/details.gd")
 const MODES := ["alloy_sharpen", "reforge"]
@@ -221,10 +222,17 @@ func _render(message := "") -> void:
 	_compare.disabled = locked or not _compare.visible
 	if not search.is_empty():
 		var traits := {"group":"по группе", "shield":"против щита"}
-		_compare.text = "Искать другой клинок · %s%%" % search.percent
+		var route: String = search.title
+		var action := "Искать другой клинок"
+		if search.get("condition") is String and not search.condition.strip_edges().is_empty():
+			var condition := Navigator.condition(search)
+			action = "Искать · " + condition
+			if condition != route:
+				route = Navigator.titled(search)
+		_compare.text = "%s · %s%%" % [action, search.percent]
 		_compare.tooltip_text = "Осмотреть путь без оплаты. Цель и отправка выбираются отдельно."
 		lines.append("При выдаче №%s · %s. Можно оставить его и все наборы как есть.\n%s · при победе %s%% на другой клинок %s, база %s, заточка +0." % [
-			search.item_id, traits[search.issued_trait], search.title, search.percent, traits[search.wanted_trait], search.base])
+			search.item_id, traits[search.issued_trait], route, search.percent, traits[search.wanted_trait], search.base])
 	elif not trip.is_empty():
 		_compare.text = "Сравнить пути для №" + _view.item_id
 		_compare.tooltip_text = "Открыть карту без отправки. Разбор, заказ и оплата требуют отдельного выбора."
