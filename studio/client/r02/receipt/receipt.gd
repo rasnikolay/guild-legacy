@@ -18,7 +18,8 @@ const Personal := preload("res://r02/progress/personal.gd")
 var path_choices := {}
 var _path_id := ""
 var _running := false
-var _volley := preload("res://r02/map/volley.gd").new()
+const Volley := preload("res://r02/map/volley.gd")
+var _volley := Volley.new()
 var _inspect := Button.new()
 const Episodes := preload("res://r02/receipt/episodes.gd")
 var _episodes := VBoxContainer.new()
@@ -767,11 +768,8 @@ func _open_personal_room() -> void:
 		return
 	var source: Dictionary = fact.entry
 	var hits: Variant = source.battle.get("volley_hits")
-	if not hits is Array or hits.is_empty():
+	if not Volley.valid_hits(hits):
 		return
-	for hit in hits:
-		if not hit is Dictionary or not _numbers_for_volley(hit):
-			return
 	var note: String = fact.line
 	if _attempt.get("income") is Dictionary:
 		note = "Последний поход серии · №%d\n" % int(_attempt.cycle) + note
@@ -782,15 +780,7 @@ func _open_personal_room() -> void:
 	_saved_scroll = _scroll.scroll_vertical
 	$Center.hide()
 	_volley.report(source.battle, source.members, _origin.text, source.attempt_id,
-			{"hero_id":hero.hero_id, "line":note})
-
-
-static func _numbers_for_volley(hit: Dictionary) -> bool:
-	for key in ["actor_id", "action_id", "victim_id", "tick", "hp", "shield", "damage", "shield_loss"]:
-		var value: Variant = hit.get(key)
-		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value < 0 or value != int(value):
-			return false
-	return hit.action_id > 0 and hit.victim_id >= 1 and hit.victim_id <= 5
+			{"hero_id":hero.hero_id, "actor_id":member.actor_id, "line":note})
 
 
 func _open_volley(entry: Dictionary = {}, button: Button = null) -> void:

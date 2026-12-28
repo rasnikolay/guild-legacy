@@ -96,6 +96,46 @@ func compare(sets: Array, room: int, who: String) -> void:
 	_open(room, who, "К сравнению")
 
 
+static func _numbers_for_volley(hit: Dictionary) -> bool:
+	for key in ["actor_id", "action_id", "victim_id", "tick", "hp", "shield", "damage", "shield_loss"]:
+		var value: Variant = hit.get(key)
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value < 0 or value != int(value):
+			return false
+	return hit.action_id > 0 and hit.victim_id >= 1 and hit.victim_id <= 5
+
+
+static func valid_hits(hits: Variant) -> bool:
+	if not hits is Array or hits.is_empty():
+		return false
+	for hit in hits:
+		if not hit is Dictionary or not _numbers_for_volley(hit):
+			return false
+	return true
+
+
+# Один Мощный удар участника в начальном залпе. На старых правилах
+# одно действие могло оставить несколько контактов с разными целями.
+static func shield_hits(battle: Dictionary, actor: int) -> Array:
+	var hits: Variant = battle.get("volley_hits")
+	var ticks: Variant = battle.get("ticks")
+	if not valid_hits(hits) or typeof(ticks) not in [TYPE_INT, TYPE_FLOAT] or ticks != int(ticks):
+		return []
+	var actions := {}
+	var targets := {}
+	var losses := []
+	for hit in hits:
+		var author := int(hit.actor_id)
+		var action := Vector2i(int(hit.tick), int(hit.action_id))
+		var key := Vector2i(author, int(hit.victim_id))
+		if hit.tick >= ticks or actions.get(author, action) != action or targets.has(key):
+			return []
+		targets[key] = true
+		actions[author] = action
+		if author == actor and hit.shield_loss > 0:
+			losses.append(hit)
+	return losses
+
+
 static func contacts(hits: Array, members: Array) -> String:
 	var names := {}
 	for member in members:
@@ -159,7 +199,7 @@ func report(battle: Dictionary, members: Array, who: String, attempt := "", pers
 		rows = []
 	var hits: Variant = battle.get("volley_hits")
 	var after := _ordered_after(rows, battle.get("volley_remaining"))
-	if opening == null and hits is Array and not hits.is_empty():
+	if opening == null and valid_hits(hits):
 		# Memory of a finished room carries no forecast. Only the target IDs
 		# come from contacts, never the HP or shield after the step.
 		var ids := {}
@@ -183,7 +223,7 @@ func report(battle: Dictionary, members: Array, who: String, attempt := "", pers
 	if not personal.is_empty() and not rows.is_empty():
 		_columns[0].add_text("\n\nПрогноз при входе · после залпа\n" + forecast(rows))
 	var body := "Остаток после залпа не записан." if after.is_empty() else forecast(after)
-	if hits is Array and not hits.is_empty():
+	if valid_hits(hits):
 		body += "\n\nПри последнем попадании · в скобках потери за залп\n" + contacts(hits, members)
 	_column(1, "Факт после залпа · с эффектами шага", body)
 	_open(room, who, "К итогу" if personal.is_empty() else "К герою")

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Volley := preload("res://r02/map/volley.gd")
 const Sweep := preload("res://r02/insignia/sweep_preview.gd")
 
 
@@ -157,6 +158,7 @@ static func fact(source: Dictionary, hero: Dictionary, contact_only := false) ->
 	var fallback := ""
 	var guard := _guard(source, owner)
 	var guarded := {}
+	var shield := {}
 	for entry in entries:
 		var battle: Dictionary = entry.battle
 		var member := _participant(entry.members, hero.hero_id, actor)
@@ -182,6 +184,13 @@ static func fact(source: Dictionary, hero: Dictionary, contact_only := false) ->
 				else:
 					label += " · две цели · вторая −%d ОЗ, −%d щита" % [second.damage, second.shield_loss]
 				return {"line":label, "entry":entry, "member":member}
+		for hit in Volley.shield_hits(battle, actor):
+			if not shield.is_empty() and hit.shield > 0:
+				continue
+			var result := "щит разбит" if hit.shield == 0 else "щит −%d" % hit.shield_loss
+			var caption_text := "Зал %d · шаг %d · залп по цели №%d · %s" % [
+				battle.room, hit.tick, hit.victim_id, result]
+			shield = {"entry":entry, "member":member, "line":caption_text}
 		if contact_only:
 			continue
 		# В последнем зале эти счётчики уже показаны в личном разборе.
@@ -199,4 +208,6 @@ static func fact(source: Dictionary, hero: Dictionary, contact_only := false) ->
 			fallback = "Зал %d · защита поглотила %d урона по герою" % [battle.room, saved]
 	if not guarded.is_empty():
 		return guarded
+	if not shield.is_empty() and guard.is_empty():
+		return shield
 	return {"line":fallback if guard.is_empty() else guard}
