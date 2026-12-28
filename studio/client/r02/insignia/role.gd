@@ -7,7 +7,19 @@ const ROLES := {
 const RIM := Color("ebc581")
 const STEEL := Color("f6f0da")
 const SHADE := Color("91b9bc")
+const SECONDARY := {"sweep":"sweeper", "brace_hit":"defender", "cover":"guard",
+	"sunder":"breaker", "mend":"healer"}
 var _id := ""
+
+
+static func from_build(hero: Dictionary) -> String:
+	var build: Variant = hero.get("build")
+	var id: Variant = hero.get("hero_id")
+	if not id is String or id.is_empty() or not build is Dictionary:
+		return ""
+	if build.get("hero_id") != id or not build.has("secondary"):
+		return ""
+	return "swordsman" if build.secondary == null else SECONDARY.get(build.secondary, "")
 
 
 func _init() -> void:
