@@ -174,7 +174,8 @@ static func _guard(source: Dictionary, owner: Dictionary) -> String:
 
 
 static func personal(source: Dictionary, hero: Dictionary, contact_only := false) -> String:
-	return fact(source, hero, contact_only).get("line", "")
+	var result := fact(source, hero, contact_only)
+	return result.get("brief", result.get("line", ""))
 
 
 static func fact(source: Dictionary, hero: Dictionary, contact_only := false) -> Dictionary:
@@ -218,12 +219,21 @@ static func fact(source: Dictionary, hero: Dictionary, contact_only := false) ->
 				var first: Dictionary = pair.hits[0]
 				var second: Dictionary = pair.hits[1]
 				var label := "Зал %d · шаг %d · Размах ×1" % [battle.room, first.tick]
-				if first.damage > 0 and second.damage > 0:
+				if first.shield_loss == 0 and second.shield_loss == 0:
 					label += " · две цели −%d и −%d ОЗ (всего %d)" % [
 						first.damage, second.damage, first.damage + second.damage]
 				else:
-					label += " · две цели · вторая −%d ОЗ, −%d щита" % [second.damage, second.shield_loss]
-				return {"line":label, "entry":entry, "member":member}
+					label += " · две цели · −%d и −%d ОЗ · щит −%d и −%d" % [
+						first.damage, second.damage, first.shield_loss, second.shield_loss]
+				# В разборе есть место для пояснения. Счётчики относятся
+				# ко всему залу, даже если записан лишь первый двойной удар.
+				var detail := label
+				if _same_party(source, entry):
+					if uses == 1 and gain == 1:
+						detail += "\n«Один взмах — две отметины» · мастерство Размаха +1"
+					else:
+						detail += "\nРазмах за весь зал · полезных применений %d · мастерство +%d" % [uses, gain]
+				return {"line":detail, "brief":label, "entry":entry, "member":member}
 		for hit in Volley.shield_hits(battle, actor):
 			if not shield.is_empty() and hit.shield > 0:
 				continue
