@@ -39,7 +39,11 @@ func _run() -> void:
 		"Сохранение должно сначала запросить сравнение")
 	view.loadout_offer = {"name":"Новый", "key":"old", "save":true, "before":second.items,
 		"after":first.items, "before_skills":"", "after_skills":"Приём A"}
+	view.loadout_offer.impact = {"items":[{"id":"9007199254740993", "title":"Клинок",
+		"owner_before":"Герой", "owner_after":"Герой", "sets_before":["Первый"], "sets_after":["Первый", "Новый"]}]}
 	_screen.present(view)
+	_check(_screen._current.get_parsed_text().contains("№9007199254740993") and _screen._next.get_parsed_text().contains("Первый, Новый"),
+		"Один экземпляр должен сохранить номер и обе ссылки после записи")
 	_check(_screen._next.get_parsed_text().contains("Приём A"), "Сравнение должно включать приёмы")
 	_screen.leave()
 	_check(_calls.back() == {"op":"gear"}, "Отмена не должна применять набор")
@@ -55,5 +59,10 @@ func _run() -> void:
 	_screen._confirm.pressed.emit()
 	_check(_calls.size() == 4 and _calls.back() == {"op":"confirm", "key":"fresh"},
 		"Подтверждение должно использовать новый ключ один раз")
+	_screen.show_error("Условия изменились")
+	_check(_screen._current.get_parsed_text().contains(first.name) and _screen._next.get_parsed_text().contains(second.name)
+		and not _screen._confirm.visible and _screen._apply.has_focus(), "После отказа нужны оба набора и обновление")
+	_screen._apply.pressed.emit()
+	_check(_calls.back() == {"op":"gear"}, "Обновление не должно повторять оплату или применение")
 	_screen.queue_free()
 	quit(1 if _failed else 0)

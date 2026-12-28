@@ -112,9 +112,12 @@ func _check_pin() -> void:
 	_bag.present(view)
 	_expect(_bag._chosen.keys() == ["12"] and _bag._message.text.contains("снята"), "Нужно снять только защищённую отметку")
 	_expect(_bag._search.text == "№2" and _bag._pin.has_focus(), "Ответ должен сохранить поиск и фокус закрепления")
+	blade.protected_by = ["А · 1 · Первый", "Б · 2 · Второй"]
 	blade.busy_reason = "Занято"
 	_bag.present(view)
 	_expect(_bag._pin.disabled, "Занятую вещь нельзя открепить")
+	_expect(_bag._details.get_parsed_text().contains("А · 1 · Первый") and _bag._details.get_parsed_text().contains("Б · 2 · Второй"),
+		"Сумка должна показать оба набора, защищающих одну вещь")
 
 
 func _check_series() -> void:
@@ -206,4 +209,20 @@ func _check_receipt() -> void:
 	view.suggested = goal
 	goal.missing.metal = 1
 	_expect(receipt.metal_candidate(view).is_empty(), "Рекомендация не должна заменять явную цель")
+	var replacements := []
+	receipt.replacement.connect(func(item): replacements.append(item.key))
+	view.set_target = {"hero":"А", "preset":0, "set_name":"Первый", "previous":"Клинок", "name":"Клинок",
+		"id":"42", "before":"Атака 1", "after":"Атака 2", "owner":"", "key":"target", "reason":"",
+		"impact":{"items":[{"id":"42","title":"Клинок","owner_before":"Склад","owner_after":"Склад",
+			"sets_before":["Второй"],"sets_after":["Первый","Второй"]}]}}
+	receipt.present(view)
+	receipt._replace.pressed.emit()
+	_expect(receipt._impact._cancel.has_focus() and receipt._impact._details.text.contains("Первый, Второй")
+		and replacements.is_empty(), "Проверка должна показать ссылки и оставить фокус на отмене")
+	receipt._impact._cancel.pressed.emit()
+	_expect(receipt._replace.has_focus() and replacements.is_empty(), "Отмена должна вернуть к той же находке")
+	receipt._replace.pressed.emit()
+	receipt._impact._confirm.pressed.emit()
+	receipt._impact._confirm.pressed.emit()
+	_expect(replacements == ["target"], "Явное подтверждение должно использовать ключ один раз")
 	receipt.queue_free()

@@ -3,6 +3,7 @@ extends Control
 signal requested(request: Dictionary)
 signal closed()
 
+const Impact := preload("res://r02/gear/impact.gd")
 const Board := preload("res://r02/gear/board.gd")
 const Art := preload("res://r02/gear/art.gd")
 
@@ -174,6 +175,10 @@ func _render() -> void:
 		_list(_next, "Будет сохранено" if _offer.save else "Будет надето", _offer.after, _offer.get("after_skills", ""), _offer.before)
 		_confirm.text = "Подтвердить сохранение" if _offer.save else "Подтвердить смену"
 		_reason.text = "Старый состав набора будет заменён." if _offer.save else "Снятые вещи вернутся в сумку."
+		if _offer.get("impact") is Dictionary and not _offer.impact.items.is_empty():
+			_current.add_text("\nВладельцы и наборы сейчас\n" + Impact.side(_offer.impact, false))
+			_next.add_text("\nПосле подтверждения\n" + Impact.side(_offer.impact, true))
+			_reason.text += "\nПрокрутите списки, чтобы проверить номера вещей, владельцев и защиту наборами."
 	else:
 		_heading.text = "Сравните оба набора. Для сохранения выберите, какой из них заменить."
 		if not hero_name.is_empty():
@@ -261,5 +266,5 @@ func show_error(message: String) -> void:
 	_offer = {}
 	_refresh = true
 	_render()
-	_reason.text = message
-	_tabs[_index].grab_focus()
+	_reason.text = message + "\nПеред повторной проверкой обновите оба набора."
+	_apply.grab_focus()

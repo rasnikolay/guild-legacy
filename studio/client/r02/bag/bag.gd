@@ -716,7 +716,9 @@ func _inspect(id: String) -> void:
 		_details.add_text("%s · %s\n" % [row.effect, row.condition])
 	if row.pinned and row.reason != "Закреплено":
 		_details.add_text("Закреплено\n")
-	if not row.can_salvage:
+	if not row.get("protected_by", []).is_empty():
+		_details.add_text("Защита наборов\n• " + "\n• ".join(row.protected_by) + "\n")
+	elif not row.can_salvage:
 		_details.add_text(row.reason + "\n")
 	if not str(row.get("busy_reason", "")).is_empty():
 		_details.add_text(row.busy_reason + "\n")

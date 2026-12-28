@@ -60,6 +60,7 @@ var _slot := -1
 var _appearance: Dictionary = {}
 var _primary: Button
 var _target := {}
+var _impact := preload("res://r02/gear/impact.gd").new()
 var _comparison := Label.new()
 var _order := VBoxContainer.new()
 var _decline := Button.new()
@@ -114,6 +115,9 @@ func _ready() -> void:
 	_adjust.clip_text = true
 	_adjust.custom_minimum_size.y = 46
 	_adjust.pressed.connect(_adjust_hero)
+	add_child(_impact)
+	_impact.cancelled.connect(_cancel_target)
+	_impact.accepted.connect(_accept_target)
 	add_child(_volley)
 	_volley.closed.connect(_resume_volley)
 	_body.add_child(income)
@@ -141,7 +145,7 @@ func _ready() -> void:
 	_workshop.pressed.connect(_request.bind(workshop_requested))
 	_replace.custom_minimum_size.y = 48
 	_replace.text = "Подтвердить замену только в этом наборе"
-	_replace.pressed.connect(_accept_target)
+	_replace.pressed.connect(_review_target)
 	income.finds.pressed.connect(_request.bind(bag_requested))
 	income.returns.pressed.connect(_report.bind(""))
 	%Amounts.get_node("gold/Icon").texture = Art.material("gold")
@@ -193,13 +197,18 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	if not is_node_ready():
 		await ready
 	_volley.hide()
+	_impact.hide()
 	$Center.show()
 	_show_order(view, active)
 	_workshop.visible = workshop and not active
 	income.present(view, active)
 	_target = view.set_target if not active and view.get("set_target") is Dictionary else {}
 	_comparison.visible = not _target.is_empty()
+	_replace.disabled = false
 	_replace.visible = not str(_target.get("key", "")).is_empty()
+	_replace.text = "Проверить замену в наборе" if _target.has("impact") else "Подтвердить замену только в этом наборе"
+	if _target.has("impact") and not _target.impact is Dictionary:
+		_replace.hide()
 	if _comparison.visible:
 		var t := _target
 		var lines := PackedStringArray(["%s · набор %d · %s" % [t.hero, int(t.preset) + 1, t.set_name]])
@@ -211,6 +220,8 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		if not t.before.is_empty() and not t.id.is_empty():
 			lines.append("Было · " + t.before + "\nСтанет · " + t.after)
 		lines.append(t.reason if not t.reason.is_empty() else "Экипировка изменится только после применения набора.")
+		if t.has("impact") and not t.impact is Dictionary:
+			lines.append("Не удалось проверить затронутые вещи. Откройте свежий итог.")
 		_comparison.text = "\n".join(lines)
 	var won: bool = view.get("won", false)
 	%Emblem.visible = not active
@@ -553,14 +564,41 @@ func _report(id: String) -> void:
 		report_requested.emit(id)
 
 
+func _review_target() -> void:
+	if _sent or not _replace.is_visible_in_tree():
+		return
+	if not _target.has("impact"):
+		_accept_target()
+		return
+	_saved_scroll = _scroll.scroll_vertical
+	$Center.hide()
+	_impact.open(_target)
+
+
+func _cancel_target() -> void:
+	if _sent or not _impact.visible:
+		return
+	_impact.hide()
+	$Center.show()
+	_replace.grab_focus()
+	_scroll.set_deferred("scroll_vertical", _saved_scroll)
+
+
 func _accept_target() -> void:
-	if not _sent and _replace.is_visible_in_tree():
+	var checking: bool = _impact.is_visible_in_tree() if _target.has("impact") else _replace.is_visible_in_tree()
+	if not _sent and checking:
 		_sent = true
 		replacement.emit(_target)
 
 
 func show_error(message: String) -> void:
 	_sent = false
+	if _impact.visible:
+		_impact.hide()
+		$Center.show()
+		_replace.disabled = true
+		_primary.grab_focus()
+		message += "\nОткройте итог заново, чтобы проверить замену."
 	_fill(%Message, message)
 	_scroll.scroll_vertical = 0
 
@@ -649,6 +687,11 @@ func _request(action: Signal) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
+		return
+	if _impact.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_cancel_target()
 		return
 	if _volley.visible:
 		if event.is_action_pressed(&"ui_cancel"):

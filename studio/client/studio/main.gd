@@ -300,6 +300,11 @@ func _process(delta: float) -> void:
 		return
 	if not ok:
 		if page == "receipt":
+			if op == "replace_target" and not answer.has("home") and not _report_id.is_empty():
+				_skill_goal = {}
+				_delayed_error = last_error
+				_send({"op":"report", "run_id":_report_id})
+				return
 			_personal_trip = {}
 			_receipt_check = {}
 			if op in ["bag", "salvage_preview"] and _salvage_research.get("direct", false) and not answer.has("home"):
@@ -919,6 +924,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				paths[_skill_goal.hero_id] = _skill_goal.get("path_id", "rally")
 			$Receipt.path_choices = paths
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
+			if former == "receipt" and not _delayed_error.is_empty():
+				$Receipt.show_error(_delayed_error)
+				_delayed_error = ""
 			if former == "progress" and not _personal_trip.is_empty():
 				$Receipt.resume_comparison(_personal_trip.hero, false, true)
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
