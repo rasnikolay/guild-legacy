@@ -25,7 +25,7 @@ LIB = "Contents/Frameworks/" + preview.LIBRARY
 EXE = "Contents/MacOS/" + NAME
 PREVIOUS = "f05870adb7554b51e41baa99685c4ef3c0e219c2d20ddcee2a9f82e2bd6cf5a1"
 UI = {"bag", "automatic", "party", "repeat_panel", "bag_entry"}
-SCENES = UI | {"assets", "field_peak", "story", "return_blade", "tempo_entry", "upgrade"}
+SCENES = UI | {"assets", "field_peak", "story", "return_blade", "tempo_entry", "pause_entry", "upgrade"}
 # В отличие от бинарника приложения библиотека теста лежит в cwd/native/bin.
 POLICY = PROFILE + """
 (allow file-map-executable (literal (param "LIB")))
@@ -169,7 +169,7 @@ def scene(case, sha):
     cwd = work / "run"
     limit = (30 if case == "bag_entry" else 15) if case in UI else 120
     project = case in UI and case != "bag_entry"
-    runner = isolated(work, limit, project, 20 if case == "tempo_entry" else limit)
+    runner = isolated(work, limit, project, 20 if case in {"tempo_entry", "pause_entry"} else limit)
     if project:
         source = T / "mac/sandbox/run/client"
         copy_tree(source, cwd / "client")
@@ -178,7 +178,8 @@ def scene(case, sha):
         native.mkdir(parents=True)
         lib = native / preview.LIBRARY
         script = work / ("bag_entry.gd" if case == "bag_entry" else "verify.gd")
-        shutil.copyfile(checked(ROOT / "client/verification" / (case + ".gd")), script)
+        scripts = TOOLS if case == "pause_entry" else ROOT / "client/verification"
+        shutil.copyfile(checked(scripts / (case + ".gd")), script)
         root = fresh(work / ("gl-studio-bag" if case == "bag_entry" else "gl-studio-" + case))
         (root / ".gl-test").touch(exist_ok=False)
         pack = work / "current.pck"
@@ -210,6 +211,8 @@ def scene(case, sha):
         part = "check" if case == "assets" else "peak"
         print(preview.run(ENGINE, pack, cwd, root, "assets", part, runner=runner))
         return
+    if case == "pause_entry":
+        preview.MARKERS[case] = "GL_PAUSE_ENTRY"
     if upgrade:
         shutil.copyfile(work / "previous.dylib", lib)
     first = work / "previous.pck" if upgrade else pack
