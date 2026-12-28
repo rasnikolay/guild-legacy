@@ -1210,7 +1210,7 @@ func _journal_from_report(id: String) -> void:
 
 
 func _journal_compare(id: String, link: Dictionary) -> void:
-	if page != "journal" or not pending.is_empty() or _closing:
+	if page != "journal" or pending not in ["","settle"] or not _after_settle.is_empty() or _closing:
 		return
 	_journal_bookmark = {"id":id,"link":link.duplicate(true)}
 	_send({"op":"map"})

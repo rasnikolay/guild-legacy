@@ -48,8 +48,12 @@ func _inspect_book() -> bool:
 	_read_book(_entries_for_test())
 	if _book._current != 1 or not _book._rows[1].has_focus() or not _book._stamp.visible:
 		return false
+	_game.pending = "settle"
 	_book._compare.pressed.emit()
 	_book._compare.pressed.emit()
+	if _game.calls != [{"op":"journal"}]:
+		return false
+	_reply("run_ack",_home(""))
 	if _game.calls != [{"op":"journal"},{"op":"map"}]:
 		return false
 	_reply("map",_home(""),_fresh())
