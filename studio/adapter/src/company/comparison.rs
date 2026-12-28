@@ -158,6 +158,62 @@ mod tests {
         .unwrap();
         (s, offer)
     }
+    fn pair() -> (State, Offer, HeroId) {
+        use guild_systems::{campaign::Command, roster::company::Change};
+        let (s, _) = example();
+        let ally = HeroId::new(2).unwrap();
+        let mut s = s
+            .apply(s.revision, Command::Company(Change::Join(ally)))
+            .unwrap()
+            .unwrap();
+        s.trails
+            .history
+            .wins
+            .insert(atlas_data::latest(0, 0).unwrap(), 1);
+        let offer = super::super::targets::offer(&s, "m", atlas_data::get(1, 0).unwrap()).unwrap();
+        (s, offer, ally)
+    }
+
+    #[test]
+    fn перестановка_должна_убрать_прогноз_второго_удара_из_сравнения() {
+        let (s, o, ally) = pair();
+        let mut slots = SOLO;
+        slots[2] = Some(ally);
+        let lead = view(&s, &o, slots, FOUNDER, 1).unwrap();
+        let hit = &lead["sets"][0]["preview"]["sweep"];
+        assert_eq!(hit["hero_id"], FOUNDER.get().to_string());
+        assert_eq!(hit["tick"], 76);
+        assert_eq!(hit["hits"][1]["hp"], 3);
+        assert!(lead["sets"][1]["preview"].get("sweep").is_none());
+        slots.swap(0, 2);
+        let back = view(&s, &o, slots, FOUNDER, 1).unwrap();
+        for i in 0..2 {
+            let p = &back["sets"][i]["preview"];
+            assert_eq!(p["opening"]["targets"], 2);
+            assert_eq!(p["max_hp"], [30, 35][i]);
+            assert!(p.get("sweep").is_none());
+        }
+    }
+
+    #[test]
+    fn ранний_исход_должен_исключить_приём_в_обеих_колонках() {
+        let (mut s, o, ally) = pair();
+        let blade = s
+            .inventory
+            .issue(drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap();
+        s.inventory.equip(ally, blade.id).unwrap();
+        let mut slots = SOLO;
+        slots[1] = Some(ally);
+        let v = view(&s, &o, slots, FOUNDER, 1).unwrap();
+        for i in 0..2 {
+            let p = &v["sets"][i]["preview"];
+            assert_eq!(p["opening"]["targets"], 0);
+            assert_eq!(p["early_win"], true);
+            assert!(p.get("sweep").is_none());
+        }
+    }
+
     #[test]
     fn один_клинок_должен_дать_два_прогноза_без_смены_набора() {
         let (s, o) = example();
