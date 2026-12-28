@@ -46,7 +46,7 @@ func _draw() -> void:
 					("Перед " + str(i + 1)) if i < 2 else ("Тыл " + str(i - 1)),
 					HORIZONTAL_ALIGNMENT_LEFT, 70, 15, MUTED)
 			if colors.has(id):
-				Company.stamp(self, Vector2(x + 85, y + 22), colors[id], 11)
+				Company.portrait(self, Vector2(x + 89, y + 22), colors[id], 12)
 			var caption: String = names.get(id, "—" if id.is_empty() else "№" + id)
 			draw_string(get_theme_default_font(), Vector2(x + 102, y + 28), caption,
 					HORIZONTAL_ALIGNMENT_LEFT, 110, 17, TEXT)

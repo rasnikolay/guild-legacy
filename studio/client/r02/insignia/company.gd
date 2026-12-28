@@ -59,6 +59,16 @@ static func stamp(canvas: CanvasItem, at: Vector2, style: int, radius: float) ->
 					tone, pen, true)
 
 
+static func portrait(canvas: CanvasItem, at: Vector2, style: int, radius: float) -> void:
+	var half_size: Vector2 = Vector2.ONE * radius
+	canvas.draw_circle(at, radius - 0.5, INK, true, -1.0, true)
+	canvas.draw_arc(at, radius - 1.5, 0, TAU, 28, Color(TONES[style], 0.62), 1.5, true)
+	canvas.draw_texture_rect(PORTRAITS[style], Rect2(at - half_size, half_size * 2.0), false)
+	# Keep the seal legible inside the smaller combat row without hiding the visor.
+	var seal: float = maxf(5.5, radius * 0.425)
+	stamp(canvas, at + Vector2(-1, 1) * minf(radius - seal, radius * 0.5625), style, seal)
+
+
 static func transfer(canvas: CanvasItem, at: Vector2, donor: int, recipient: int) -> void:
 	canvas.draw_rect(Rect2(at - Vector2(25, 10), Vector2(50, 20)), INK)
 	stamp(canvas, at - Vector2(16, 0), donor, 9.0)
@@ -94,13 +104,10 @@ func present(hero_ids: Array, roster: Array = []) -> void:
 
 func _draw() -> void:
 	if _portrait >= 0:
-		draw_circle(Vector2(16, 16), 15.5, INK, true, -1.0, true)
-		draw_arc(Vector2(16, 16), 14.5, 0, TAU, 28, Color(TONES[_portrait], 0.62), 1.5, true)
-		draw_texture_rect(PORTRAITS[_portrait], Rect2(0, 0, 32, 32), false)
-		stamp(self, Vector2(7, 25), _portrait, 6.8)
+		portrait(self, Vector2(16, 16), _portrait, 16.0)
 		return
 	if _members.size() > 1:
 		draw_line(Vector2(16, 16), Vector2(32 * _members.size() - 16, 16), INK, 6.0)
 		draw_line(Vector2(16, 16), Vector2(32 * _members.size() - 16, 16), Color("#e5c692"), 2.0)
 	for i in _members.size():
-		stamp(self, Vector2(16 + 32 * i, 16), _members[i], 13.0)
+		portrait(self, Vector2(16 + 32 * i, 16), _members[i], 15.0)
