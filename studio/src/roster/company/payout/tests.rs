@@ -39,6 +39,7 @@ fn assign(s: &mut State, id: u64, slots: [u64; 5], route: u8, target: bool) {
     s.trails.company.runs.insert(
         id,
         Run {
+            focused_power: true,
             mission: Some(Mission::new(departure).unwrap()),
             formation,
             item_ids,
