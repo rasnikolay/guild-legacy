@@ -91,6 +91,39 @@ func _lesson_links() -> bool:
 		"Без актуальных условий не должно быть ссылок на уроки")
 
 
+func _battle_role(fight) -> bool:
+	var party = fight._party_hud
+	if not _check(party.is_visible_in_tree() and party._heroes.size() == 1
+			and party._badges[0].is_visible_in_tree() and party._badges[0].accessibility_name == "Мечник",
+			"Первый бой должен показать класс участника до тренировки"): return false
+	var member: Dictionary = party._heroes[0].duplicate(true)
+	member.build = {"hero_id":member.hero_id, "secondary":"mend"}
+	if not _check(party._class_id(member) == "healer", "Класс должен определяться набором боя"): return false
+	member.build.hero_id = "99"
+	if not _check(party._class_id(member) == "", "Чужой набор не должен менять класс героя"): return false
+	member.build = {"hero_id":member.hero_id}
+	return _check(party._class_id(member) == "", "Старый снимок без приёма не доказывает класс")
+
+
+func _interrupt_target(fight) -> bool:
+	var event := {"attack":"counter", "tick":16, "actor_id":2, "target_id":2,
+		"victim_id":101, "by_actor_id":0, "by_action_id":7}
+	var hit := {"kind":"contact", "tick":16, "actor_id":0, "action_id":7,
+		"attack":"power_strike", "victim_id":2, "target_id":2}
+	var frame := {"heroes":[{"actor_id":0,"hero_id":"3","selected":1},
+		{"actor_id":101,"hero_id":"1"}], "events":[event,hit]}
+	event.kind = "interrupted"
+	event.reason = "stagger"
+	if not _check(fight._interrupt_caption(frame,event) == "№3 сорвал замах цели 2",
+			"Подпись должна различать автора, союзника и прежнюю цель"): return false
+	for field in ["tick", "action_id", "actor_id", "victim_id"]:
+		hit[field] += 1
+		if not _check(fight._interrupt_caption(frame,event) == "",
+				"Чужой контакт не должен подтверждать срыв по полю " + field): return false
+		hit[field] -= 1
+	return true
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var home := OS.get_environment("HOME")
@@ -119,6 +152,8 @@ func _run() -> void:
 	if not await _wait("map"): return
 	if not _click(_game.get_node("Map")._depart): return
 	if not await _wait("fight"): return
+	if not _battle_role(_game.get_node("Fight")): return
+	if not _interrupt_target(_game.get_node("Fight")): return
 	_tap(KEY_4)
 	if not await _wait("receipt"): return
 	var receipt = _game.get_node("Receipt")
