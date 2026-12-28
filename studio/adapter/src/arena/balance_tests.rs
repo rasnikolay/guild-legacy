@@ -477,3 +477,95 @@ mod focused_routes {
         assert_eq!(path(2, 3, Some(Secondary::BraceHit)), (863, [20, 24, 26]));
     }
 }
+
+mod split_routes {
+    use super::*;
+    use guild_systems::{
+        campaign::Command,
+        drops,
+        formation::{Formation, Roster},
+        roster::company::Change,
+        stats::Target,
+    };
+    use std::num::NonZeroU64;
+
+    // Сохраняем исходные места даже при отправке одного спутника.
+    fn expedition(route: u8, ids: &[u64]) -> (bool, u64, Vec<Vec<u32>>) {
+        let available = [1, 2, 3].map(|n| HeroId::new(n).unwrap());
+        let slots = std::array::from_fn(|i| {
+            available
+                .get(i)
+                .copied()
+                .filter(|id| ids.contains(&id.get()))
+        });
+        let formation = Formation::restore(
+            slots,
+            Roster {
+                available: &available,
+                limit: 3,
+            },
+        )
+        .unwrap();
+        let mut s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let item = s.inventory.issue(drops::for_win(NonZeroU64::MIN)).unwrap();
+        for cmd in [
+            Command::Equip(item.id),
+            Command::Company(Change::Join(available[1])),
+            Command::Company(Change::Join(available[2])),
+        ] {
+            s = s.apply(s.revision, cmd).unwrap().unwrap();
+        }
+        let mut members =
+            crate::company::members(&s.roster().unwrap(), &s.inventory, &s.loadouts, &formation)
+                .unwrap();
+        for (stats, build) in &mut members {
+            if build.hero_id == FOUNDER {
+                build.secondary = Some(Secondary::BraceHit);
+                let mut target = Target { shield: 0, hp: 30 };
+                assert_eq!(stats.basic_contact(2, &mut target).hp_loss, 11);
+                assert_eq!(stats.basic_contact(1, &mut target).hp_loss, 8);
+            } else {
+                assert_eq!(stats.attack(), 3);
+            }
+        }
+        let scenario = Scenario::for_departure(atlas_data::Departure {
+            key: atlas_data::latest(route, 0).unwrap(),
+            completed: 0,
+            goal: None,
+        })
+        .unwrap()
+        .with_tactics()
+        .with_focused_power();
+        let mut steps = 0;
+        let mut hp = Vec::new();
+        for room in 1..=3 {
+            let plan = Plan::with_scenario(scenario.clone(), room, 17, &formation, members.clone())
+                .unwrap();
+            let mut arena = plan.start().unwrap();
+            arena.run(2500, None);
+            let report = arena.report().unwrap();
+            let rows = arena.member_reports();
+            assert!(rows.iter().map(|r| r.hero_id.get()).eq(ids.iter().copied()));
+            steps += report.steps;
+            hp.push(rows.iter().map(|r| r.hero_hp).collect());
+            if !report.won {
+                return (false, steps, hp);
+            }
+        }
+        (true, steps, hp)
+    }
+
+    #[test]
+    fn основатель_и_два_спутника_должны_пройти_разные_дороги_с_одним_клинком() {
+        // Первые отправки раздельные. Проверяем только бой, без выдачи
+        // добычи одной группы и её использования другой группой.
+        assert_eq!(
+            expedition(7, &[1]),
+            (true, 1371, vec![vec![13], vec![23], vec![26]])
+        );
+        assert_eq!(
+            expedition(2, &[2, 3]),
+            (true, 2063, vec![vec![10, 18], vec![2, 17], vec![14, 30]])
+        );
+    }
+}
