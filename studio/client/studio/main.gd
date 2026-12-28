@@ -481,6 +481,12 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if page == "map" and op == "report" and _forecast.has("origin"):
+		if destination != "receipt" or answer.get("running",false) or not _same_report(_forecast.origin,answer.get("view")):
+			_forecast = {}
+			_delayed_error = "Исходная попытка больше недоступна. Проверьте итоги во дворе."
+			_send({"op":"home"})
+			return
 	if destination == "map" and page in ["receipt", "home"] and not _chapter_trip.is_empty():
 		if not _has_chapter_route(answer.home, answer.view, _chapter_trip.pair):
 			_delayed_error = "Цель изменилась. Выберите открытый путь заново."
@@ -903,9 +909,36 @@ func _visit_blade(context: Dictionary) -> void:
 	_cover()
 
 
+static func _same_attempt(origin: Dictionary, row: Variant) -> bool:
+	if not row is Dictionary or origin.get("slots", []).size() != 5:
+		return false
+	for field in ["attempt_id","route_id","difficulty","slots"]:
+		if not origin.has(field) or row.get(field) != origin[field]:
+			return false
+	return true
+
+
+static func _same_report(origin: Dictionary, row: Variant) -> bool:
+	return _same_attempt(origin, row) and row.get("run_id") == origin.run_id and not row.get("bonus", false) and (
+		row.get("members", []).any(func(member): return member.get("hero_id") == origin.hero_id))
+
+
 func _adjust_hero(id: String, attempt: String) -> void:
+	if page != "receipt" or pending not in ["","settle"] or not _forecast.is_empty():
+		return
+	var row: Dictionary = $Receipt._attempt
+	var origin: Dictionary = $Receipt.adjust_origin.duplicate(true)
+	if not row.get("can_adjust",false) or id.is_empty() or attempt.is_empty() or row.get("attempt_id") != attempt or _retry_slots.count(id) != 1:
+		$Receipt.show_error("Откройте свежий итог и проверьте участника.")
+		return
+	if origin.is_empty():
+		origin = {"run_id":_report_id,"attempt_id":attempt,"hero_id":id,"route_id":_retry_pair.x,
+			"difficulty":_retry_pair.y,"slots":_retry_slots.duplicate(),"quick":false}
+	if _report_id.is_empty() or origin.get("run_id") != _report_id or origin.get("hero_id") != id or not _same_report(origin,row):
+		$Receipt.show_error("Запись изменилась. Откройте итог заново.")
+		return
 	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
-	_forecast = {"hero":id, "attempt":attempt}
+	_forecast = {"hero":id, "attempt":attempt, "origin":origin}
 	_send({"op":"map"})
 
 
@@ -1071,6 +1104,9 @@ func _leave() -> void:
 		return
 	if page == "map" and _chapter_trip.has("run"):
 		_send({"op":"report", "run_id":_chapter_trip.run})
+		return
+	if page == "map" and _forecast.has("origin"):
+		_send({"op":"report","run_id":_forecast.origin.run_id})
 		return
 	if page == "map" and not _forecast.is_empty():
 		_leaving = "return_report"
@@ -1308,7 +1344,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if _retry_slots.size() != 5 or _retry_pair.x < 0:
 				answer.view.compare_enabled = false
 			var review: Dictionary = _review_runs.get(_report_id, {})
-			if not review.is_empty() and review.attempt == answer.view.get("retry_attempt_id"):
+			if review.has("origin") and review.attempt == answer.view.get("retry_attempt_id") and answer.view.get("comparable") == true and (
+				_same_attempt(review.origin,answer.view.get("previous")) and review.hero in _retry_slots):
 				answer.view.review_hero = review.hero
 			var paths: Dictionary = $Progress.path_choices().duplicate()
 			if answer.view.get("until_personal") is Dictionary:
@@ -1331,7 +1368,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 			_personal_trip = {}
 			if former == "map" and not _forecast.is_empty():
-				$Receipt.resume_comparison(_forecast.hero, true, false, _forecast.has("attempt"))
+				$Receipt.resume_comparison(_forecast.hero, true, false, _forecast.has("attempt"), _forecast.get("origin",{}))
 				if _forecast.has("error"):
 					$Receipt.show_error(_forecast.error)
 				else:
@@ -1417,8 +1454,11 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if former == "receipt" and not _forecast.is_empty():
 				if not _forecast.has("attempt"):
 					$Map.compare(_forecast.hero, _forecast.room, true, _retry_pair)
-				elif not answer.view.get("retry") is Dictionary or answer.view.retry.get("attempt_id") != _forecast.attempt or not $Map.adjust_party(_forecast.hero, _retry_pair):
-					_forecast.error = "Не удалось восстановить исходный поход. Откройте свежий итог."
+				elif not _same_attempt(_forecast.origin, answer.view.get("retry")):
+					_forecast.error = "Исходная попытка или расстановка изменились. Проверьте итог."
+					_leave()
+				elif not $Map.adjust_party(_forecast.hero, _retry_pair, _forecast.origin.get("quick",false)):
+					_forecast.error = "Не удалось восстановить строй. Проверьте доступность героя №%s." % _forecast.hero
 					_leave()
 		"gear":
 			$Gear.present(answer.view, _find_origin)
