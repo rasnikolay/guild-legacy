@@ -10,7 +10,7 @@ signal requested(request: Dictionary)
 
 const Automatic := preload("res://r02/bag/automatic.gd")
 const Art := preload("res://r02/gear/art.gd")
-const SLOTS := ["Оружие", "Нагрудник", "Перчатки", "Сапоги"]
+const SLOTS := preload("res://r02/gear/board.gd").SLOTS
 const PAGE := 8
 const GOLD := Color("f1c986")
 const LIGHT := Color("f7efde")
@@ -71,6 +71,7 @@ var _all: Button
 var _clear: Button
 var _review: Button
 var _forge: Button
+var _gear: Button
 var _goal_art := preload("res://r02/insignia/metal_goal.gd").new()
 var _narrow: Button
 var _goal := {}
@@ -202,6 +203,8 @@ func _ready() -> void:
 	_forge = _button(panel, Rect2(18, 322, 378, 52), "В кузницу", _open_forge, "primary")
 	_narrow = _button(panel, Rect2(18, 322, 378, 52), "", _check_goal, "primary")
 	_narrow.hide()
+	_gear = _button(panel, Rect2(18,322,120,52), "Сравнить", _open_gear)
+	_gear.hide()
 	_pin = _button(panel, Rect2(212, 322, 184, 52), "Закрепить", _toggle_pin)
 	_pin.hide()
 	_prev = _button(_stage, Rect2(36, 556, 58, 44), "‹", _turn.bind(-1))
@@ -319,7 +322,7 @@ func remember_storage() -> void:
 
 
 func forge_context() -> Dictionary:
-	return {"ordinary":_ordinary.duplicate(true), "sources":_sources.duplicate(true) if _source >= 0 else [],
+	return {"list_source":_list_source.duplicate(true), "ordinary":_ordinary.duplicate(true), "sources":_sources.duplicate(true) if _source >= 0 else [],
 		"source":_source, "recent":_recent.duplicate(), "search":_search.text, "slot":_slot.selected, "quality":_quality.selected,
 		"fresh":_fresh.selected, "sort":_sort.selected, "selected":_selected, "scroll":_scroll_y,
 		"position":_position, "page":_page, "batch":_batch, "chosen":_chosen.duplicate()}
@@ -335,6 +338,7 @@ func restore_context(saved: Dictionary) -> void:
 		return
 	if not saved.recent.is_empty():
 		open_recent(saved.recent)
+	_list_source = saved.get("list_source",{}).duplicate(true)
 	_ordinary = saved.get("ordinary", {}).duplicate(true)
 	_source = int(saved.get("source", -1))
 	_sources = saved.get("sources", []).duplicate(true)
@@ -838,7 +842,8 @@ static func search_matches(row: Dictionary, query: String) -> bool:
 func _matches(row: Dictionary) -> bool:
 	if _fresh.selected >= 3 and row.id not in _recent_ids():
 		return false
-	return (_slot.selected == 0 or int(row.slot) == _slot.selected - 1) \
+	var ring: bool = _slot.selected in [13,14] and int(row.slot) in [12,13] and row.get("owner_id","") == ""
+	return (_slot.selected == 0 or ring or int(row.slot) == _slot.selected - 1) \
 		and (_quality.selected == 0 or _quality.selected == _rarity(row)) \
 		and (_fresh.selected == 0 or _fresh.selected >= 3 or bool(row["new"]) == (_fresh.selected == 1)) \
 		and search_matches(row, _search.text)
@@ -1060,6 +1065,7 @@ func _inspect(id: String) -> void:
 	_estimate.hide()
 	_details.size.y = 300
 	_details.clear()
+	_gear_actions()
 	if id.is_empty():
 		_details.add_text("Нет вещей по этому фильтру. Измените поиск или выберите «Все вещи».")
 		return
@@ -1096,10 +1102,14 @@ func _inspect(id: String) -> void:
 		_details.add_text(row.busy_reason + "\n")
 	if row.owner.is_empty() and not _held and _offer.is_empty():
 		_details.add_text("\nСравнение с надетым  ·  %s\n" % heroes.current.get("name", "Герой"))
-		if row.comparison.is_empty():
-			_details.add_text(row.note)
-		for stat in row.comparison:
-			_details.add_text("%s\n%s → %s  (%s)\n" % [stat.label, stat.before, stat.after, stat.delta])
+		var hands: Array = row.get("ring_comparisons",[])
+		for part in (hands if not hands.is_empty() else [row]):
+			if not hands.is_empty():
+				_details.add_text(SLOTS[int(part.slot)] + " · " + ("Свободно" if part.worn_id.is_empty() else "№"+part.worn_id) + "\n")
+			if part.comparison.is_empty():
+				_details.add_text(part.note+"\n")
+			for stat in part.comparison:
+				_details.add_text("%s\n%s → %s  (%s)\n" % [stat.label, stat.before, stat.after, stat.delta])
 	_show_estimate(row)
 	_navigation()
 
@@ -1122,7 +1132,7 @@ func _navigation() -> void:
 		rows.append(line.get_children())
 	rows.append([_details])
 	rows.append([_links])
-	rows.append([_forge, _pin])
+	rows.append([_gear,_forge, _pin])
 	rows.append([_prev, _next])
 	if _offer.is_empty():
 		rows.append([_mode, _reserve, _surplus, _filtered_surplus, _all, _clear, _review])
@@ -1165,6 +1175,7 @@ func _summary() -> void:
 	_forge.visible = not reviewing and not _held
 	_pin.visible = (_pin_enabled or (_rows.has(_selected) and _can_release(_rows[_selected]))) and not reviewing and not _picking
 	_forge.size.x = 184 if _pin.visible else 378
+	_gear_actions()
 	var tools := _surplus_enabled and not reviewing and not _picking and not _batch
 	_filtered_surplus.visible = tools and not _scope_key.is_empty()
 	_filtered_surplus.disabled = _filtered.is_empty()
@@ -1494,6 +1505,29 @@ func _toggle_pin() -> void:
 		_send({"op":"pin", "key":row.release_key, "pinned":false})
 		return
 	_send({"op":"pin", "key":row.key, "pinned":not row.pinned})
+
+
+func _gear_actions() -> void:
+	var row: Dictionary = _rows.get(_selected,{})
+	_gear.visible = not _held and not _picking and not _batch and _offer.is_empty() and row.get("can_gear",false)
+	_gear.disabled = not _gear.visible or row.get("key","").is_empty() or row.get("owner_id","") not in ["",_hero_id]
+	_gear.text = "Сравнить" if row.get("owner_id","") == "" else "На герое"
+	_forge.position.x = 146 if _gear.visible else 18
+	_forge.size.x = (120 if _pin.visible else 250) if _gear.visible else (184 if _pin.visible else 378)
+	_forge.add_theme_font_size_override("font_size",17 if _gear.visible else 21)
+	if not _held:
+		_pin.position.x = 274 if _gear.visible else 212
+		_pin.size.x = 122 if _gear.visible else 184
+
+
+func _open_gear() -> void:
+	if _pending or _gear.disabled or not _gear.is_visible_in_tree() or not _rows.has(_selected): return
+	var row: Dictionary = _rows[_selected]
+	var request := {"op":"bag_gear","key":row.key}
+	if row.slot in [12,13] and row.get("owner_id","") == "":
+		request.slot = 13 if _slot.selected == 14 else 12
+	_remember()
+	_send(request)
 
 
 func _open_forge() -> void:

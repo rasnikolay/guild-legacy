@@ -141,3 +141,11 @@ static func details(items: Dictionary, selected: String) -> String:
 				lines.append(offer.reason)
 		lines.append("")
 	return "\n".join(lines)
+
+
+static func for_slot(view: Dictionary, slot: int) -> Dictionary:
+	var hands: Array = view.get("ring_find_compare",[])
+	if hands.size() != 2 or slot not in [12,13]: return view
+	var result := view.duplicate()
+	result.find_compare = hands[slot-12]
+	return result

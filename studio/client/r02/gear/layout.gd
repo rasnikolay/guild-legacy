@@ -1,0 +1,121 @@
+extends RefCounted
+
+# Две сетки на одном наборе кнопок. При смене ширины остаются фокус,
+# удерживаемая вещь и открытая панель, меняется только геометрия.
+var host: Control
+var window: Window
+var saved: Vector2i
+var changing := false
+var physical: Vector2i
+var zoom: float
+
+
+func attach(control: Control) -> void:
+	host = control
+	control.resized.connect(arrange)
+	control.visibility_changed.connect(update)
+	control.tree_exiting.connect(release)
+	update()
+	arrange()
+
+
+func release() -> void:
+	if not is_instance_valid(window): return
+	var old := window
+	window = null
+	old.size_changed.disconnect(update)
+	old.content_scale_size = saved
+
+
+func update() -> void:
+	if changing or not host.is_inside_tree(): return
+	if not host.is_visible_in_tree():
+		release()
+		return
+	if host.get_viewport() != host.get_window(): return
+	if window == null:
+		window = host.get_window()
+		saved = window.content_scale_size
+		window.size_changed.connect(update)
+	physical = window.size
+	if physical.y <= 0 or physical.x <= 0: return
+	zoom = window.content_scale_factor
+	var width := clampi(roundi(720.0*physical.x/physical.y),740,1280)
+	var canvas := Vector2i(width,720)
+	if window.content_scale_size != canvas:
+		changing = true
+		window.content_scale_size = canvas
+		changing = false
+	arrange()
+
+
+static func place(node: Control, rect: Rect2) -> void:
+	node.position = rect.position
+	node.size = rect.size
+
+
+static func center(host_size: Vector2, page: Control, extent: Vector2) -> void:
+	page.size = extent
+	page.pivot_offset = extent/2
+	page.position = (host_size-extent)/2
+	page.scale = Vector2.ONE*minf(host_size.x/extent.x,host_size.y/extent.y)
+
+
+func arrange() -> void:
+	var g = host
+	if not g.is_inside_tree() or not g._review.is_inside_tree() or g.size.y <= 0 or g.size.x <= 0: return
+	var b = g._board
+	var narrow: bool = g.size.x/g.size.y < 1.48
+	b.narrow = narrow
+	center(g.size,b,Vector2(820,770) if narrow else Vector2(1280,720))
+	g._review.layout(narrow)
+	if g._review.visible:
+		# Освобождённые кнопки получат новые координаты при release().
+		return
+	for i in g._slots.size():
+		var left: bool = i in b.LEFT
+		var row: int = (b.LEFT if left else b.RIGHT).find(i)
+		place(g._slots[i], Rect2(5 if left else 271,74+row*53,56,48) if narrow
+			else Rect2(32 if left else 382,75+row*68,78,60))
+	place(g._back,Rect2(12 if narrow else 32,16,48,44))
+	place(g.heroes,Rect2(388,12,201,46) if narrow else Rect2(745,16,248,46))
+	place(g._open_sets,Rect2(598,12,98,46) if narrow else Rect2(1002,16,123,46))
+	place(g._undo,Rect2(704,12,108,46) if narrow else Rect2(1135,16,113,46))
+	for i in 3:
+		place(g._party[i],Rect2(69+i*106,12,98,46) if narrow else Rect2(295+i*148,16,140,46))
+	place(g._filter,Rect2(7,505,179,42) if narrow else Rect2(488,123,151,43))
+	place(g._sort,Rect2(193,505,134,42) if narrow else Rect2(647,123,118,43))
+	place(g._prev,Rect2(7,716,53,43) if narrow else Rect2(490,515,50,43))
+	place(g._next,Rect2(274,716,53,43) if narrow else Rect2(714,515,50,43))
+	place(g._pin,Rect2(339,703,149,50) if narrow else Rect2(489,566,147,44))
+	place(g._more,Rect2(498,703,150,50) if narrow else Rect2(644,566,120,44))
+	place(g._retry,Rect2(658,703,150,50) if narrow else Rect2(641,79,123,38))
+	place(g._goal,Rect2(339,637,149,51) if narrow else Rect2(82,637,183,51))
+	place(g._fit,Rect2(498,637,150,51) if narrow else Rect2(278,637,196,51))
+	place(g._others,Rect2(658,637,150,51) if narrow else Rect2(488,637,178,51))
+	place(g._hold,Rect2(658,703,150,50) if narrow else Rect2(797,637,182,51))
+	place(g._status,Rect2(340,615,460,17) if narrow else Rect2(992,639,271,65))
+	var dx := -451 if narrow else 0
+	place(g._trial,Rect2(790+dx,558,138,50))
+	place(g._forge,Rect2(937+dx,558,135,50))
+	place(g._equip,Rect2(1081+dx,558,167,50))
+	for i in 2:
+		place(g._rings[i],Rect2(1001+dx+i*134,321,125,41))
+	place(b.get_node("Notice"),Rect2(790+dx,490,470,60))
+	place(g._stroke,Rect2(790+dx,612,470,2))
+	place(b.details,Rect2(790+dx,86,470,398))
+	place(g._bar,Rect2(312,551,14,156) if narrow else Rect2(749,177,14,313))
+	var stock = g._catalog
+	stock.columns = 6 if narrow else 5
+	stock.count = 18 if narrow else 30
+	for i in g._rows.size():
+		var col: int = i%stock.columns
+		var row: int = i/stock.columns
+		place(g._rows[i],Rect2(8+col*54,554+row*53,48,47) if narrow
+			else Rect2(490+col*55,176+row*55,47,47))
+	if stock.full:
+		if not stock.reveal(g._selected_id): stock.start -= stock.start%stock.count
+		g._grid()
+	if g._choice.visible: g._choice.sheet.position = (b.size-g._choice.sheet.size)/2
+	g._controls()
+	b.queue_redraw()

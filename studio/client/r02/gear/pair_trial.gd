@@ -19,8 +19,8 @@ static func _address(home: Dictionary, view: Dictionary, preset: int) -> Diction
 		return {}
 	var row: Dictionary = view.loadouts[preset]
 	if (row.get("pair") not in ["guard","tempo"] or not row.get("name") is String
-			or not row.get("item_ids") is Array or row.item_ids.size() != 4
-			or not row.get("items") is Array or row.items.size() != 4 or not row.get("skills") is String):
+			or not row.get("item_ids") is Array or row.item_ids.size() not in [4,16]
+			or not row.get("items") is Array or row.items.size() != row.item_ids.size() or not row.get("skills") is String):
 		return {}
 	for id in row.item_ids:
 		if id != null and (not id is String or id.is_empty() or row.item_ids.count(id) != 1):
@@ -46,7 +46,7 @@ static func capture(home: Dictionary, view: Dictionary, preset: int, active := f
 			return {}
 		for i in 2:
 			var slot: Variant = row.slots[i]
-			if (not (slot is int or slot is float) or slot != int(slot) or slot < 0 or slot >= 4
+			if (not (slot is int or slot is float) or slot != int(slot) or slot < 0 or slot >= address.ids.size()
 					or row.item_ids[i] == null or row.item_ids[i] != address.ids[int(slot)] or row.slots.count(slot) != 1):
 				return {}
 		address.before = "none"

@@ -206,7 +206,7 @@ func _list(panel: RichTextLabel, caption: String, items: Array, skills: String, 
 		panel.push_color(Art.SOFT)
 		panel.add_text(skills + "\n")
 		panel.pop()
-	for i in Board.SLOTS.size():
+	for i in mini(Board.SLOTS.size(), items.size()):
 		if _full.visible and not _expanded and _offer.before[i] == _offer.after[i]:
 			continue
 		var changed: bool = not before.is_empty() and items[i] != before[i]

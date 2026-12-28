@@ -170,10 +170,10 @@ func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 	_empty = item.is_empty()
 	var color := tint(item) if not _empty else Color("#72909a")
 	_socket(at, radius, color)
-	if slot < 0 or slot >= SHAPES.size():
+	if slot < 0 or slot >= 16:
 		return
 	var shape: Variant = item.get("shape", "")
-	var known: bool = shape is String and shape in SHAPES[slot]
+	var known: bool = slot < SHAPES.size() and shape is String and shape in SHAPES[slot]
 	var trait_key: Variant = item.get("effective_trait")
 	var has_trait: bool = slot == 0 and radius >= 26.0 and trait_key is String and trait_key in ["group", "shield"]
 	var factor := radius / 32.0
@@ -205,6 +205,7 @@ func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 			1: _chest(color, wide)
 			2: _glove(color, wide)
 			3: _boot(color, wide)
+			_: _accessory(slot, color)
 	_canvas.draw_set_transform(Vector2.ZERO)
 	if not _empty:
 		_marks(at, radius, item, color)
@@ -253,10 +254,8 @@ func _marks(at: Vector2, radius: float, item: Dictionary, color: Color) -> void:
 		_canvas.draw_set_transform(Vector2.ZERO)
 		_set_badge(at, radius, references, pinned)
 		if pinned:
-			pin_at.x = at.x + radius + 2
-	# gear/row paints its own larger pin outside the socket.
-	var external_pin := pinned and not item.has("slot") and radius <= 31.0
-	if not external_pin and (pinned or (references == 0 and _guarded(item))):
+			pin_at.x = at.x + radius - 5
+	if pinned or (references == 0 and _guarded(item)):
 		_canvas.draw_set_transform(pin_at, 0.0, Vector2.ONE * unit)
 		_canvas.draw_circle(Vector2.ZERO, 8, INK)
 		_canvas.draw_texture_rect(material("pin" if pinned else "guard"), Rect2(-8, -8, 16, 16), false)
@@ -586,3 +585,62 @@ func _form_lm(color: Color, soft: bool) -> void:
 		_plate(STEEL, [-24,6, -15,9, -11,13, -19,14, -23,11])
 		_edge(GLINT, [-24,6, -15,9, -11,13], 2)
 	_edge(color, [-6,-9, 7,-10, 12,-12], 2.4)
+
+
+func _accessory(slot: int, color: Color) -> void:
+	match slot:
+		4:
+			_plate(STEEL, [-20,12,-18,-11,-12,-19,0,-24,13,-18,19,-9,20,13,10,20,12,0,3,4,0,22,-4,4,-13,0,-10,20])
+			_plate(SLATE, [0,-22,14,-16,19,-5,2,-1])
+			_edge(color, [-18,-8,0,-3,19,-8],3)
+			_edge(PALE, [0,-23,0,17],2)
+		5:
+			_plate(HIDE, [-24,-8,23,-12,23,8,-23,12])
+			_edge(TAN, [-23,-7,22,-11,22,6,-23,11,-23,-7],3)
+			_edge(GOLD, [-10,-10,9,-11,9,10,-10,11,-10,-10],4)
+			_edge(color, [1,0,15,-1],3)
+		6:
+			_plate(SLATE, [-13,-16,0,-24,13,-16,23,20,0,16,-25,22])
+			_plate(color, [-12,-15,0,-11,-9,15,-23,21])
+			_edge(GOLD, [-21,16,0,11,21,15],2)
+			_edge(STEEL, [3,-11,8,7],3)
+			_stud(0,-13,4)
+		7,11,15:
+			if slot == 7:
+				_edge(GOLD, [-21,-20,-16,-7,0,3,16,-7,21,-20],3)
+			elif slot == 11:
+				_edge(STEEL, [-21,20,21,-20],3)
+				_edge(PALE, [-22,-9,0,1,22,-9],5)
+			else:
+				_edge(GOLD, [-10,-15,-19,-22,-18,9,0,23,18,9,19,-22,10,-15],3)
+			var y := 10 if slot == 7 else 0
+			_plate(BRASS, [0,y-15,12,y,0,y+15,-12,y])
+			_plate(color, [0,y-11,8,y,0,y+11,-8,y])
+			_plate(GLINT, [0,y-9,0,y,-6,y])
+			_stud(0,y-14)
+		8:
+			_plate(SLATE, [-20,-16,0,-23,20,-16,17,7,0,24,-17,7])
+			_edge(color, [-20,-16,0,-23,20,-16,17,7,0,24,-17,7,-20,-16],3)
+			_plate(STEEL, [0,-17,13,-12,11,5,0,17])
+			_stud(0,-1,6)
+		9:
+			_plate(HIDE, [-18,-16,14,-23,20,13,-5,22])
+			for i in 3:
+				var x := i*4
+				var y := i*13
+				_edge(color, [-17+x,-11+y,14+x,-18+y],5)
+				_stud(-10+x,-12+y,2)
+		10:
+			_plate(STEEL, [-24,1,-17,-14,-2,-21,14,-15,24,1,17,14,-12,20])
+			_plate(SLATE, [-23,2,4,-6,23,1,16,15,-13,20])
+			_edge(color, [-22,2,4,-6,23,1],3)
+			_edge(GOLD, [-13,11,5,4,17,9],3)
+			_stud(4,-6,3)
+		12,13,14:
+			_edge(GOLD, [-14,-8,-16,5,-11,17,0,22,11,17,16,5,14,-8,0,-16,-14,-8],5)
+			if slot == 14:
+				_plate(RUST, [-16,-19,16,-19,16,-3,-16,-3])
+				_edge(PALE, [-6,-8,0,-15,6,-8],3)
+			else:
+				_plate(color, [-12,-14,0,-24,12,-14,0,-4])
+				_edge(GLINT, [-9,-14,0,-21,6,-16],2)

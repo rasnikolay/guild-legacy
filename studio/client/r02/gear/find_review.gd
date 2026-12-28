@@ -15,6 +15,8 @@ var _labels := Control.new()
 var _buttons := {}
 var _order: Array[Button] = []
 var _slot := 0
+var _narrow := false
+var _rings: Array[Button] = []
 var _left := {}
 var _right := {}
 var _note: Label
@@ -28,7 +30,7 @@ func _ready() -> void:
 	set_offsets_preset(PRESET_CENTER, PRESET_MODE_KEEP_SIZE)
 	size = Vector2(1280,720)
 	position = (get_parent().size - size) / 2
-	preload("res://studio/loot.gd").mount(get_parent(), self)
+
 	_art = Art.new(self)
 	add_child(_face)
 	_face.position = Vector2(470,155)
@@ -43,9 +45,51 @@ func _ready() -> void:
 	UI.button(_full, "secondary")
 	_full.add_theme_font_size_override("font_size", 25)
 	_full.pressed.connect(_open_stock)
+	for i in 2:
+		var b := Button.new()
+		b.text = ["Кольцо I","Кольцо II"][i]
+		add_child(b)
+		UI.button(b,"secondary")
+		b.pressed.connect(get_parent()._choose_ring.bind(12+i))
+		_rings.append(b)
+
+
+func layout(narrow: bool) -> void:
+	var gear = get_parent()
+	var refresh := visible and _narrow != narrow
+	var focus := get_viewport().gui_get_focus_owner()
+	_narrow = narrow
+	preload("res://r02/gear/layout.gd").center(gear.size,self,Vector2(800,760) if narrow else Vector2(1280,720))
+	if refresh:
+		release()
+		present(gear._problem)
+		if is_instance_valid(focus) and focus.is_visible_in_tree(): focus.grab_focus()
 
 
 func _text(value: String, x: int, y: int, w: int, px: int, color: Color, h := 42) -> Label:
+	if _narrow:
+		if x in [43,51,827,835,37,839]:
+			x = 21 if x < 640 else 410
+			w = 368
+			px = mini(px,23)
+			y += 6
+		elif y == 450:
+			x = 103
+			y = 83
+			w = 590
+			px = 22
+		elif y == 502:
+			x = 21
+			y = 558
+			w = 758
+			h = 105
+			px = 21
+		else:
+			x = 90
+			w = 620
+			if y == 88: y = 48
+			else: y = 4
+			px = mini(px,30)
 	var label := Label.new()
 	_labels.add_child(label)
 	label.position = Vector2(x,y)
@@ -108,6 +152,14 @@ func present(problem: String) -> void:
 		subtitle = "Попытка №%s" % gear._origin.attempt_id
 	_text(subtitle,330,88,620,23,DIM)
 	_text(gear._sets.hero_name,462,450,356,28,Art.PAPER)
+	_face.visible = not _narrow
+	var ring := not equipped and not _blocked and _slot in [12,13]
+	for i in 2:
+		var b := _rings[i]
+		b.visible = ring
+		b.position = Vector2(147+260*i,507) if _narrow else Vector2(469+175*i,402)
+		b.size = Vector2(246 if _narrow else 166,45)
+		gear._surface(b,gear._catalog.explicit_ring and _slot == 12+i)
 	var note := problem
 	if _blocked:
 		_text("№"+id,37,266,404,28,Art.GOLD)
@@ -134,6 +186,8 @@ func present(problem: String) -> void:
 		if not old.is_empty():
 			note = "Изменение  ·  удар %+d     здоровье %+d     ·     прежняя вещь останется на складе" % [
 				int(options[id].basic)-int(old.basic),int(options[id].hp)-int(old.hp)]
+	if ring:
+		note = ("Выберите место. " if not gear._catalog.explicit_ring else "") + _rings[_slot-12].text + " · " + note
 	_note = _text(note,45,502,1190,25,Color("ffb29c") if _blocked else DIM,84)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	gear._board.hide()
@@ -148,7 +202,24 @@ func present(problem: String) -> void:
 	gear._forge.visible = not _blocked and not chapter
 	gear._retry.visible = not _blocked
 	_full.visible = not _blocked and not chapter
-	_order = [gear._back,_full,gear._forge,gear._retry,gear._equip]
+	if _narrow:
+		gear._back.position = Vector2(20,18)
+		gear._back.size = Vector2(66,56)
+		for i in 4:
+			var button: Button = [_full,gear._forge,gear._retry,gear._equip][i]
+			button.position = Vector2(16+193*i,669)
+			button.size = Vector2(186,65)
+			button.add_theme_font_size_override("font_size",21)
+		if chapter:
+			gear._retry.position = Vector2(85,669)
+			gear._retry.size = Vector2(295,65)
+			gear._equip.position = Vector2(420,669)
+			gear._equip.size = Vector2(295,65)
+	else:
+		_full.position = Vector2(48,606)
+		_full.size = Vector2(235,76)
+		_full.add_theme_font_size_override("font_size",25)
+	_order = [gear._back,_full,gear._forge,gear._retry,_rings[0],_rings[1],gear._equip]
 	show()
 	queue_redraw()
 
@@ -169,6 +240,7 @@ func release() -> void:
 	_order.clear()
 	hide()
 	gear._board.show()
+	gear._layout.arrange()
 
 
 func _open_stock() -> void:
@@ -202,16 +274,16 @@ func handle(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(18,10,1244,700),Color("0a1a22"))
+	draw_rect(Rect2(10,4,780,747) if _narrow else Rect2(18,10,1244,700),Color("0a1a22"))
 	draw_rect(Rect2(18,10,1244,700),Art.BRASS,false,2)
 	for x in [43,827]:
 		var color := Art.GOLD if x==43 else LIT
-		var card := Rect2(x,119,410,370)
+		var card := Rect2(21 if x==43 else 410,125,368,370) if _narrow else Rect2(x,119,410,370)
 		draw_rect(card,SEA)
 		draw_rect(card,Color(color,0.5),false,1.5)
-		for corner in [card.position,card.end,Vector2(card.end.x,119),Vector2(x,489)]:
+		for corner in [card.position,card.end,Vector2(card.end.x,card.position.y),Vector2(card.position.x,card.end.y)]:
 			draw_colored_polygon(PackedVector2Array([corner+Vector2.UP*6,corner+Vector2.RIGHT*6,corner+Vector2.DOWN*6,corner+Vector2.LEFT*6]),color)
 		if _blocked: continue
 		var item := _left if x==43 else _right
-		if not item.is_empty(): _art.icon(Vector2(x+205,237),_slot,item,64)
-	draw_line(Vector2(51,592),Vector2(1229,592),Art.BRASS,1.5)
+		if not item.is_empty(): _art.icon(Vector2(card.get_center().x,237),_slot,item,64)
+	if not _narrow: draw_line(Vector2(51,592),Vector2(1229,592),Art.BRASS,1.5)

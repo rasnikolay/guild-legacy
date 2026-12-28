@@ -1,0 +1,181 @@
+extends Control
+
+# Панель целиком занимает рабочую область. Оба края жеста должны
+# попасть на фон одного окна, а не на кнопку под ним.
+const UI := preload("res://r02/insignia/interface.gd")
+const Art := preload("res://r02/gear/art.gd")
+var sheet := Panel.new()
+var heading := Label.new()
+var scroll := ScrollContainer.new()
+var list := VBoxContainer.new()
+var buttons: Array[Button] = []
+var source: Button
+var callback: Callable
+var cancel: Callable
+var _outside := -1
+var _prefix := ""
+var _typed_at := 0
+
+
+func _ready() -> void:
+	hide()
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_STOP
+	add_child(sheet)
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color("0d222e")
+	frame.border_color = Art.GOLD
+	frame.set_border_width_all(2)
+	frame.set_corner_radius_all(9)
+	sheet.add_theme_stylebox_override("panel",frame)
+	sheet.add_child(heading)
+	heading.position = Vector2(26,18)
+	UI.label(heading,"title")
+	sheet.add_child(scroll)
+	scroll.position = Vector2(24,70)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.get_v_scroll_bar().focus_mode = FOCUS_NONE
+	scroll.add_child(list)
+	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation",7)
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO,size),Color("01070ce0"))
+
+
+func _open(anchor: Button, title: String, extent: Vector2, accept: Callable, reject: Callable) -> void:
+	for button in buttons:
+		button.get_parent().remove_child(button)
+		button.queue_free()
+	for child in list.get_children():
+		list.remove_child(child)
+		child.queue_free()
+	buttons.clear()
+	move_to_front()
+	source = anchor
+	callback = accept
+	cancel = reject
+	_outside = -1
+	_prefix = ""
+	heading.text = title
+	sheet.size = extent
+	sheet.position = (size - extent) / 2
+	scroll.size = extent - Vector2(48,94)
+	scroll.scroll_vertical = 0
+	show()
+
+
+func _button(parent: Control, title: String, index: int, primary := false) -> Button:
+	var button := Button.new()
+	parent.add_child(button)
+	button.text = title
+	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	UI.button(button,"primary" if primary else "secondary")
+	button.custom_minimum_size = Vector2(0,49)
+	button.pressed.connect(finish.bind(index))
+	buttons.append(button)
+	return button
+
+
+func choose(anchor: Button, title: String, values: Array, current: int, action: Callable) -> void:
+	_open(anchor,title,Vector2(402,mini(610,94+56*values.size())),action,Callable())
+	for i in values.size():
+		var button := _button(list,("  ✓   " if i == current else "       ")+values[i],i)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.set_meta("name",values[i])
+		button.accessibility_name = values[i] + (" · выбрано" if i == current else "")
+		if i == current:
+			button.add_theme_color_override("font_color",Art.GOLD)
+	buttons[current].grab_focus()
+	_reveal.call_deferred()
+
+
+func _reveal() -> void:
+	if not is_visible_in_tree(): return
+	var target := get_viewport().gui_get_focus_owner()
+	if target in buttons and list.is_ancestor_of(target):
+		scroll.ensure_control_visible(target)
+
+
+func explain(anchor: Button, title: String, body: String, accept := Callable(), reject := Callable()) -> void:
+	_open(anchor,title,Vector2(696,596),accept,reject)
+	scroll.size.y -= 72
+	var label := Label.new()
+	list.add_child(label)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size",20)
+	label.add_theme_constant_override("line_spacing",5)
+	label.text = body
+	var back := _button(sheet,"Назад" if accept.is_valid() else "Закрыть",-1)
+	back.position = Vector2(24,519)
+	back.size = Vector2(310 if accept.is_valid() else 648,53)
+	if accept.is_valid():
+		var apply := _button(sheet,"Применить",0,true)
+		apply.position = Vector2(360,519)
+		apply.size = Vector2(312,53)
+	back.grab_focus()
+
+
+func finish(index := -1) -> void:
+	if not visible: return
+	hide()
+	var selection := callback
+	var close := cancel
+	callback = Callable()
+	cancel = Callable()
+	if is_instance_valid(source) and not source.disabled and source.is_visible_in_tree():
+		source.grab_focus()
+	if index >= 0 and selection.is_valid(): selection.call(index)
+	elif close.is_valid(): close.call()
+
+
+func handle(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var outside := not sheet.get_global_rect().has_point(event.position)
+		if event.pressed:
+			_outside = event.device if outside and not event.canceled else -1
+		else:
+			var dismiss: bool = _outside == event.device and _outside != -1 and outside and not event.canceled
+			_outside = -1
+			if dismiss:
+				get_viewport().set_input_as_handled()
+				finish()
+		return
+	if not event is InputEventKey or not event.pressed: return
+	get_viewport().set_input_as_handled()
+	var index := buttons.find(get_viewport().gui_get_focus_owner())
+	match event.keycode:
+		KEY_ESCAPE:
+			if not event.echo: finish()
+			return
+		KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:
+			if not event.echo and index >= 0: buttons[index].pressed.emit()
+			return
+		KEY_PAGEUP, KEY_PAGEDOWN:
+			scroll.scroll_vertical += (1 if event.keycode==KEY_PAGEDOWN else -1)*350
+			return
+		KEY_HOME: index = 0
+		KEY_END: index = buttons.size()-1
+		KEY_TAB,KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT:
+			var step := -1 if event.keycode in [KEY_LEFT,KEY_UP] or event.shift_pressed else 1
+			if buttons[0].get_parent() == sheet and event.keycode in [KEY_UP,KEY_DOWN]:
+				scroll.scroll_vertical += 48*step
+				return
+			index = posmod(index+step,buttons.size())
+		_:
+			if event.unicode < 32 or event.ctrl_pressed or event.meta_pressed: return
+			var now := Time.get_ticks_msec()
+			if now-_typed_at > 800: _prefix = ""
+			_prefix += String.chr(event.unicode).to_lower()
+			_typed_at = now
+			for i in buttons.size():
+				if buttons[i].get_meta("name","").to_lower().begins_with(_prefix):
+					index = i
+					break
+	if index >= 0:
+		buttons[index].grab_focus()
+		if buttons[index].get_parent() == list:
+			_reveal()
+			_reveal.call_deferred()

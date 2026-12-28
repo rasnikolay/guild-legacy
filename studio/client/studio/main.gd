@@ -77,6 +77,7 @@ var _forge_from_bag := false
 var _bag_from_gear := false
 var _picking_item := false
 var _trial_from_gear := false
+var _gear_bag_context := {}
 var _receipt_node := ""
 var _receipt_check := {}
 var _find_origins := {}
@@ -949,6 +950,8 @@ func _process(delta: float) -> void:
 	if op == "catch_up" and catching:
 		snapshot = answer.home
 	else:
+		if op == "bag_gear" and page == "bag" and destination == "gear":
+			_gear_bag_context = $Bag.forge_context()
 		var back_to_chapters: bool=_chapters_copy and op=="confirm_copy" and destination=="home"
 		_show_page(destination, answer, op in ["init", "open", "create", "confirm_copy"])
 		if back_to_chapters and not _quit_after_save:
@@ -1765,7 +1768,10 @@ func _pick_for_forge() -> void:
 func _by_key(key: String, op: String) -> void:
 	if op=="trial":
 		_trial_from_gear=true
-	_send({"op":op,"key":key})
+	if page == "gear" and op in ["equip","trial"]:
+		_send($Gear.item_request(key,op))
+	else:
+		_send({"op":op,"key":key})
 
 
 func _pin(key: String, value: bool) -> void:
@@ -1917,6 +1923,9 @@ func _leave() -> void:
 	if page == "map" and _journal_bookmark.has("link"):
 		_send({"op":"journal"})
 		return
+	if page == "gear" and not _gear_bag_context.is_empty():
+		_send({"op":"bag"})
+		return
 	if page == "gear" and not _find_origin.is_empty():
 		# В отличие от повтора, просмотр итога разрешён и при занятости.
 		_leaving = "return_report"
@@ -2030,6 +2039,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_chapter_trip = {}
 	var remaining := _remaining
 	_remaining = {}
+	if reset or next not in ["gear","bag","forge","trial","progress"]:
+		_gear_bag_context = {}
 	if reset or next not in ["receipt", "gear", "forge"]:
 		_find_origin = {}
 		_find_forge = {}
@@ -2558,6 +2569,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			$Fight.start(_bridge,room,answer.view,snapshot.equipment,muted)
 			$Fight.refresh_live(snapshot)
 		"bag":
+			if former == "gear" and not _gear_bag_context.is_empty():
+				$Bag.restore_context(_gear_bag_context)
+				_gear_bag_context = {}
 			$Bag.present(answer.view, snapshot)
 		"journal":
 			$Journal.present(answer.view,_journal_bookmark)
