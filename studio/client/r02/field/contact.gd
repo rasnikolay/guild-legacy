@@ -21,6 +21,8 @@ var slot := -1
 var victim_id: int
 var tick: int
 var shown := false
+# Active presentation time supplied by the field. This never drives the trail.
+var response := -1.0
 var fan := false
 var _path := PackedVector2Array()
 var restored := 0
@@ -99,7 +101,7 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 		guardian = int(event.get("brace_actor_id", -1))
 	guarded = int(event.get("shield_loss", 0)) > 0 or int(event.get("blocked", 0)) > 0
 	stopped = guarded and int(event.get("damage", 0)) == 0
-	broken = int(event.get("shield_loss", 0)) > 0 and int(event.get("shield", 0)) == 0
+	broken = shield_loss > 0 and shield_after == 0
 
 
 func place(tip: Vector2, mark: Vector2, axis: Vector2, now: int) -> void:
@@ -319,7 +321,7 @@ func _draw() -> void:
 			draw_line(edge - across, edge + across, Color(ICE, energy), 2.2, true)
 		elif guarded:
 			var a := (-_axis).angle()
-			var gap := 0.65 * (1.0 - energy) if broken else 0.0
+			var gap := 0.25 + 0.4 * (1.0 - energy) if broken else 0.0
 			if _blocked_fraction > 0.0:
 				draw_arc(Vector2.ZERO, 19, a - _blocked_fraction, a + _blocked_fraction,
 						12, Color(Color.WHITE, energy), 2.5, true)
@@ -333,9 +335,9 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 14.0 + 41.0 * ripple, 0.2, PI - 0.2, 24,
 				Color(tint, 0.72 * (1.0 - ripple)), 3.0 - 2.0 * ripple, true)
 		draw_set_transform(Vector2.ZERO)
-	var life := _age / float(END)
+	var life := clampf(_age / float(END), 0.0, 1.0)
 	if school != null:
-		school.paint(self, _axis, life)
+		school.paint(self, _axis, life, response)
 	if pair_emblem >= 0:
 		_pair_response(life)
 	# Keep sparks inside the struck silhouette. A deflection sheds them
@@ -363,6 +365,24 @@ func _draw() -> void:
 			var start := angle - 1.9 + life * 0.6
 			draw_arc(Vector2.ZERO, 5.0, start, start + 3.8, 14, ink, 4, true)
 			draw_arc(Vector2.ZERO, 5.0, start, start + 3.8, 14, hook, 2, true)
+	var weight := energy if response < 0.0 else response
+	if weight > 0.0 and broken:
+		_fracture(-_path[11].normalized(), weight)
+
+
+func _fracture(tangent: Vector2, strength: float) -> void:
+	# The jagged seam stays on this attacker's facet, even in a volley.
+	var side := tangent.orthogonal()
+	var seam := PackedVector2Array([-side * 6, -tangent * 2 - side,
+			tangent * 2 + side, side * 6])
+	draw_polyline(seam, Color(Intent.INK, strength), 4.5, true)
+	draw_polyline(seam, Color(PAPER, strength), 2, true)
+	for direction: float in [-1, 1]:
+		var outward := side * direction
+		var point := outward * (6 + 4 * (1.0 - strength))
+		var chip := PackedVector2Array([point, point + outward * 4 - tangent * 3,
+				point + outward * 3 + tangent * 2])
+		draw_colored_polygon(chip, Color(ICE, strength))
 
 
 func _pair_response(life: float) -> void:

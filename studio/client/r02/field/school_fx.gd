@@ -74,7 +74,7 @@ func capture(mark: Vector2, members: Dictionary) -> void:
 		# Keep the bonus marks on the acting side of the stroke. When three
 		# allies strike one target, the target silhouette stays unobscured.
 		_strike_mark = members[_striker].position + Vector2(24, 14) - mark
-	if _action < 0 or not members.has(_source):
+	if _action < 0 or (_cover > 0 and _action == 0) or not members.has(_source):
 		return
 	_emblem = members[_source].emblem
 	if members.has(_recipient):
@@ -94,21 +94,28 @@ func capture(mark: Vector2, members: Dictionary) -> void:
 		_to[id] = recipient.position + Vector2(-25, -20) - mark
 
 
-func paint(canvas: Node2D, axis: Vector2, life: float) -> void:
+func paint(canvas: Node2D, axis: Vector2, life: float, response: float) -> void:
 	var fade := 1.0 - smoothstep(0.35, 1.0, life)
 	for id: int in _to:
 		_seal(canvas, id, life, fade)
-	if _cover > 0 and _emblem >= 0:
+	var weight := fade if response < 0.0 else response
+	if _cover > 0 and _emblem >= 0 and weight > 0.0:
 		# The original provider is carried by this hit even on the last charge.
-		var at := -axis * (27 + 8 * life)
+		var at := -axis * (23 + 5 * (1.0 - weight))
+		canvas.draw_set_transform(at)
+		var shield := PackedVector2Array([Vector2(0,-12), Vector2(10,-8), Vector2(8,4),
+				Vector2(0,12), Vector2(-8,4), Vector2(-10,-8), Vector2(0,-12)])
+		canvas.draw_colored_polygon(shield.slice(0,6), Color(INK, weight))
+		canvas.draw_polyline(shield, Color(JADE, weight), 2.2, true)
+		if weight > 0.4:
+			Company.stamp(canvas, Vector2.ZERO, _emblem, 7.0)
+		canvas.draw_set_transform(Vector2.ZERO)
 		var side := axis.orthogonal()
 		for i in mini(_cover, 2):
-			var point := at - axis * (6 * i)
-			var line := PackedVector2Array([point - side * 11, point - axis * 5, point + side * 11])
-			canvas.draw_polyline(line, Color(INK, fade), 5, true)
-			canvas.draw_polyline(line, Color(JADE, fade), 2.5, true)
-		if life < 0.6:
-			Company.stamp(canvas, at - axis * 18, _emblem, 7.0)
+			var point := at - axis * (14 + 6 * i)
+			var line := PackedVector2Array([point - side * 8, point - axis * 4, point + side * 8])
+			canvas.draw_polyline(line, Color(INK, weight), 5, true)
+			canvas.draw_polyline(line, Color(JADE, weight), 2.5, true)
 	if _formation:
 		var center := (-axis).angle()
 		for sign_y: float in [-1.0, 1.0]:
@@ -116,7 +123,7 @@ func paint(canvas: Node2D, axis: Vector2, life: float) -> void:
 			canvas.draw_arc(Vector2.ZERO, 15 + life * 10, a - 0.25, a + 0.25,
 					7, Color(JADE, fade), 4, true)
 	if _bonus > 0:
-		_split(canvas, axis, life, fade)
+		_wedge(canvas, axis, fade)
 	if _receipt != Vector2.INF:
 		_receipt_mark(canvas, life, fade)
 	if _extra > 0 and _strike_mark != Vector2.INF:
@@ -186,10 +193,9 @@ func _seal(canvas: Node2D, id: int, life: float, fade: float) -> void:
 	var end := _to[id]
 	var size := 1.0 + 0.26 * sin(PI * life)
 	canvas.draw_set_transform(end, 0, Vector2.ONE * size)
-	var guard := PackedVector2Array([Vector2(0, -11), Vector2(10, -7), Vector2(8, 4),
-			Vector2(0, 12), Vector2(-8, 4), Vector2(-10, -7), Vector2(0, -11)])
-	canvas.draw_colored_polygon(guard.slice(0, 6), Color(INK, fade))
-	canvas.draw_polyline(guard, Color(JADE, fade), 2.2, true)
+	# A round seal acknowledges delivery. Only the incoming blow earns a shield.
+	canvas.draw_circle(Vector2.ZERO, 9.5, Color(INK, fade), true, -1, true)
+	canvas.draw_arc(Vector2.ZERO, 9, 0, TAU, 22, Color(JADE, fade), 1.8, true)
 	if life < 0.6:
 		Company.stamp(canvas, Vector2.ZERO, _emblem, 6.5)
 	if _charges.has(id):
@@ -201,14 +207,11 @@ func _seal(canvas: Node2D, id: int, life: float, fade: float) -> void:
 	canvas.draw_set_transform(Vector2.ZERO)
 
 
-func _split(canvas: Node2D, axis: Vector2, life: float, fade: float) -> void:
-	var side := axis.orthogonal()
-	var width := 1.9 + minf(10, _bonus) * 0.22
-	var split := PackedVector2Array([-side * 19, -axis * 6 - side * 2,
-			axis * 5 + side * 2, side * 20])
-	canvas.draw_polyline(split, Color(INK, fade), width + 3, true)
-	canvas.draw_polyline(split, Color(COPPER, fade), width, true)
-	for direction: float in [-1.0, 1.0]:
-		var shard := side * direction * (12 + life * 25) - axis * 14 * life
-		canvas.draw_colored_polygon(PackedVector2Array([shard - axis * 6,
-				shard + side * direction * 9, shard + axis * 3]), Color(0.81, 0.96, 1.0, fade))
+func _wedge(canvas: Node2D, axis: Vector2, fade: float) -> void:
+	# Extra pressure can leave the shield intact.
+	var side := axis.orthogonal() * 4.0
+	var tip := -axis * 8.0
+	var heel := -axis * 16.0
+	var wedge := PackedVector2Array([heel + side, tip, heel - side])
+	canvas.draw_polyline(wedge, Color(INK, fade), 5, true)
+	canvas.draw_polyline(wedge, Color(COPPER, fade), 2.5, true)
