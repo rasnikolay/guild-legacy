@@ -34,11 +34,59 @@ fn check(s: &State, n: u64, facts: &[DecisionFacts]) -> Result<(), &'static str>
             }
         }
     }
+    let recipient = |id: crate::arena::Recipient| {
+        team.participants()
+            .position(|hero| hero == id.0)
+            .ok_or(INVALID)
+    };
+    if facts.iter().any(|f| f.best_guard.is_some()) {
+        let ticks = super::moments::read(s, n)?.1;
+        let mut contacts = std::collections::BTreeMap::new();
+        let mut totals = vec![(0u64, 0u64, 0u64); reports.len()];
+        for (i, f) in facts.iter().enumerate() {
+            let Some(g) = f.best_guard else { continue };
+            let j = recipient(g.victim_id)?;
+            let r = reports.get(j).ok_or(INVALID)?;
+            if i == j || g.tick >= ticks {
+                return Err(INVALID);
+            }
+            // Прикрытие и защита строя могут помочь на одном контакте.
+            let (blocked, loss, brace) = &mut totals[j];
+            let (first, sum) = contacts.entry(g.action_id).or_insert_with(|| {
+                *blocked += u64::from(g.blocked);
+                *loss += u64::from(g.hp_loss);
+                (g, 0u64)
+            });
+            *sum += u64::from(g.absorbed);
+            if g.by_attack == crate::arena::Secondary::BraceHit {
+                *brace += u64::from(g.absorbed);
+            }
+            if first.tick != g.tick
+                || first.victim_id != g.victim_id
+                || first.blocked != g.blocked
+                || first.hp_loss != g.hp_loss
+                || *sum > u64::from(g.blocked)
+                || *blocked > u64::from(r.blocked)
+                || *loss > u64::from(r.damage_taken)
+                || *brace > u64::from(r.brace_blocked)
+            {
+                return Err(INVALID);
+            }
+        }
+    }
     if facts.iter().any(|f| f.heavy_stagger.is_some()) {
+        let mut remaining = threats
+            .iter()
+            .map(|t| t.heavy.interrupted)
+            .collect::<Vec<_>>();
         let ticks = super::moments::read(s, n)?.1;
         let mut interrupted = std::collections::BTreeSet::new();
         for (i, f) in facts.iter().enumerate() {
             let Some(hit) = f.heavy_stagger else { continue };
+            if let Some(target) = hit.victim_id {
+                let left = remaining.get_mut(recipient(target)?).ok_or(INVALID)?;
+                *left = left.checked_sub(1).ok_or(INVALID)?;
+            }
             // Время отменённого контакта может быть позже исхода.
             if hit.tick >= ticks
                 || reports.get(i).ok_or(INVALID)?.interrupted == 0

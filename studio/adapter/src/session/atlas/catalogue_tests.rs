@@ -1523,11 +1523,66 @@ mod ordered {
         assert_eq!(v["members"][1]["facts"]["shield_contacts"], 0);
         assert!(v["battle"].get("moment").is_none());
     }
+    fn guarded(a: &State) -> State {
+        use crate::arena::{BestGuard, Recipient, Secondary};
+        let mut end = finish(a);
+        let n = end.last.unwrap().attempt;
+        let mut rows = crate::wire::decisions::read(&end, n).unwrap();
+        let c = &mut end.trails.company;
+        c.decisions.remove(&n);
+        let reports = &mut c.last_team.as_mut().unwrap().1;
+        reports[0].blocked = 4;
+        reports[0].brace_blocked = 2;
+        c.threats[0].pressure.blocked = 4;
+        reports[2].interrupted = 1;
+        c.threats[1].heavy.interrupted = 1;
+        rows[2].heavy_stagger=Some(serde_json::from_value(json!({"victim_id":"2","tick":95,"contact_tick":104,"action_id":16,"by_action_id":17,"by_attack":"brace_hit"})).unwrap());
+        for (i, by_attack) in [(1, Secondary::Cover), (2, Secondary::BraceHit)] {
+            rows[i].secondary = Some(by_attack);
+            rows[i].best_guard = Some(BestGuard {
+                tick: 98,
+                action_id: 19,
+                by_action_id: 15 + i as u64,
+                by_attack,
+                victim_id: Recipient(FOUNDER),
+                absorbed: 2,
+                blocked: 4,
+                hp_loss: 1,
+            });
+        }
+        crate::wire::decisions::record(&mut end, n, &rows).unwrap();
+        end
+    }
+
+    #[test]
+    fn отчёт_должен_проверять_общего_получателя_двух_защит_без_удвоения() {
+        let mut end = copy(&guarded(&triple().1));
+        let n = end.last.unwrap().attempt;
+        let v = views::archived(&end, n).unwrap();
+        assert_eq!(v["members"][2]["facts"]["heavy_stagger"]["victim_id"], "2");
+        assert_eq!(v["members"][1]["facts"]["best_guard"]["victim_id"], "1");
+        assert_eq!(v["members"][0]["blocked"], 4);
+        let rows = crate::wire::decisions::read(&end, n).unwrap();
+        end.trails.company.decisions.remove(&n);
+        for id in [1, 3, 4] {
+            let mut bad = rows.clone();
+            bad[2].heavy_stagger.as_mut().unwrap().victim_id =
+                Some(crate::arena::Recipient(HeroId::new(id).unwrap()));
+            assert!(crate::wire::decisions::record(&mut end, n, &bad).is_err());
+        }
+        for id in [2, 3, 4] {
+            let mut bad = rows.clone();
+            bad[1].best_guard.as_mut().unwrap().victim_id =
+                crate::arena::Recipient(HeroId::new(id).unwrap());
+            assert!(crate::wire::decisions::record(&mut end, n, &bad).is_err());
+        }
+    }
     #[test]
     fn запас_должен_вместить_итог_тройки_с_контактами_по_пяти_целям() {
         let (start, mut a) = triple();
         a.trails.company.runs.values_mut().next().unwrap().tick = 25;
-        let size = encode(&finish(&a)).unwrap().len();
+        let end = guarded(&a);
+        let size = encode(&end).unwrap().len();
         assert!(
             size <= start + crate::store::outcome_reserve(&a),
             "{}",
