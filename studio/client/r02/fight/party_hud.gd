@@ -1,6 +1,7 @@
 extends Control
 
 const Role := preload("res://r02/insignia/role.gd")
+const Contact := preload("res://r02/field/contact.gd")
 const CLASSES := {"sweep":"sweeper", "brace_hit":"defender", "cover":"guard",
 	"sunder":"breaker", "mend":"healer"}
 const SKILLS := {"sweep":"Размах", "brace_hit":"Защита", "cover":"Прикрытие",
@@ -15,6 +16,7 @@ var _badges: Array[Role] = []
 var _heroes: Array = []
 var _colors := {}
 var _warned := {}
+var _aims := {}
 var _finished := false
 
 
@@ -27,14 +29,25 @@ func _ready() -> void:
 		_badges.append(badge)
 
 
-func present(view: Dictionary) -> void:
+func present(view: Dictionary, contacts: Node2D) -> void:
 	_heroes = view.get("heroes", [])
 	visible = not _heroes.is_empty()
 	if not visible:
 		return
 	_finished = view.finished
 	_warned.clear()
+	# Те же контакты, что и у клинка. Пока след на поле, выбор следующей
+	# цели в расчёте ещё не является новым замахом.
+	_aims.clear()
+	for hit: Contact in contacts.get_children():
+		if hit.restored > 0 or hit.victim_id not in range(1, 6):
+			continue
+		if not _aims.has(hit.actor_id):
+			_aims[hit.actor_id] = []
+		_aims[hit.actor_id].append(hit.victim_id)
 	for intent in view.get("windups", []):
+		if intent.get("attack") not in ["counter", "mend"] and intent.has("actor_id"):
+			_aims[int(intent.actor_id)] = intent.get("victim_ids", [])
 		if intent.get("attack") == "counter" and intent.has("threat") and intent.has("victim_id"):
 			_warned[int(intent.victim_id)] = intent.threat
 	for event in view.get("events", []):
@@ -89,6 +102,17 @@ func _readiness(hero: Dictionary) -> String:
 	return text
 
 
+func _target(hero: Dictionary) -> String:
+	if int(hero.hp) <= 0 or _finished:
+		return ""
+	var ids: Array = _aims.get(int(hero.actor_id), [])
+	if ids.size() > 2:
+		return "Группа"
+	if ids.size() == 2:
+		return "%d+%d" % [int(ids[0]), int(ids[1])]
+	return str(int(ids[0])) if ids.size() == 1 else ""
+
+
 func _draw() -> void:
 	var font := get_theme_default_font()
 	var solo := _heroes.size() == 1
@@ -107,7 +131,7 @@ func _draw() -> void:
 			draw_rect(Rect2(18, y - 12, 29, 24), Color("#f3a185"), false, 1)
 		Crest.stamp(self, Vector2(32, y), style, 11)
 		var title := "№%s %s" % [hero.hero_id, Role.ROLES.get(_class_id(hero), "")]
-		var target := "Цель %d" % int(hero.selected) if hp > 0 and not _finished else ""
+		var target := _target(hero)
 		var line := y - 14 if solo else y
 		var left := 88 if solo else 74
 		var bar := 250 if solo else 204
@@ -118,11 +142,11 @@ func _draw() -> void:
 		draw_string(font, Vector2(bar, line + 5), "%d / %d" % [hp, total], HORIZONTAL_ALIGNMENT_CENTER, width, 15, ink)
 		var seat: String = SLOTS[int(hero.slot)]
 		if solo:
-			draw_string(font, Vector2(402, line + 5), seat + "   " + target, HORIZONTAL_ALIGNMENT_LEFT, 160, 16, ink)
+			draw_string(font, Vector2(402, line + 5), seat + (" → " + target if not target.is_empty() else ""), HORIZONTAL_ALIGNMENT_LEFT, 160, 16, ink)
 			draw_string(font, Vector2(left, y + 20), _readiness(hero), HORIZONTAL_ALIGNMENT_LEFT, 460, 17, ink)
 		else:
 			var place: String = seat.left(1) + seat.right(1)
 			if not target.is_empty():
-				place += " → %d" % int(hero.selected)
+				place += " → " + target
 			draw_string(font, Vector2(292, y + 5), place, HORIZONTAL_ALIGNMENT_LEFT, 66, 14, ink)
 			draw_string(font, Vector2(360, y + 5), _readiness(hero), HORIZONTAL_ALIGNMENT_LEFT, 225, 14, ink)

@@ -352,7 +352,7 @@ func _apply_frame(view: Dictionary, rate: int) -> void:
 	if rate != 0 and not view.finished and view.get("events", []).is_empty():
 		_view = view
 		if view.has("heroes"):
-			_party_hud.present(view)
+			_party_hud.present(view, _field._contacts)
 		else:
 			_hud.cooldown(int(view.get("cooldown_ticks", 0)), int(view.get("cooldown_total", 0)))
 		return
@@ -588,7 +588,7 @@ func _show_hud() -> void:
 			amount.custom_minimum_size.x = 112
 			amount.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_mark_tempo(_speed, _resume)
-	_party_hud.present(_view)
+	_party_hud.present(_view, _field._contacts)
 	$HUD/Top/Hero.visible = not _party_hud.visible
 	$HUD/Bottom/Action.visible = not _party_hud.visible
 	# В старых одиночных снимках справа остаётся прежняя шкала.
