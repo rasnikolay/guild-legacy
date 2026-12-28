@@ -112,11 +112,14 @@ func update_rows(rows: Array, runs: Array = []) -> String:
 		if not _rows.any(func(row: Dictionary): return row.id == run.id):
 			_rows.append(run)
 	var unread := 0
+	var retained := {}
 	for row in _rows:
-		if _breaks.has(row.id) and (row.get("slots") != _breaks[row.id].slots or not row.get("income") is Dictionary or row.income.cycles != _breaks[row.id].cycles):
-			_breaks.erase(row.id)
+		if _breaks.has(row.id) and row.get("assignment_id") == row.id and row.get("slots") == _breaks[row.id].slots:
+			if row.get("income") is Dictionary and _increase(_breaks[row.id], row.income, "cycles") >= 0:
+				retained[row.id] = _breaks[row.id]
 		if _read.get(row.id) != _stamp(row):
 			unread += 1
+	_breaks = retained
 	if not _breaks.is_empty():
 		return "За перерыв · %d" % _breaks.size()
 	if unread == 1:

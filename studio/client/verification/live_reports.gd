@@ -74,6 +74,22 @@ func _verify() -> void:
 		push_error("За перерыв нужна разность дохода без повторного прибавления авторазбора")
 		quit(1)
 		return
+	var delta: String = reports._breaks[route.id].text
+	route.income.merge({"cycles":"7","wins":"7","gold":"39","metal":"11"}, true)
+	if not reports.update_rows([route]).contains("За перерыв") or reports._breaks.get(route.id, {}).get("text") != delta:
+		push_error("Новый цикл не должен менять непрочитанную сводку перерыва")
+		quit(1)
+		return
+	reports.mark(route.id)
+	if not reports._breaks.is_empty():
+		push_error("Прочитанная сводка не должна остаться в счётчике")
+		quit(1)
+		return
+	reports.finish_break(before, {"reports":[route]})
+	if reports.update_rows([rows[0]]).contains("За перерыв") or not reports._breaks.is_empty():
+		push_error("Вытесненная строка не должна оставаться в счётчике")
+		quit(1)
+		return
 	route.slots.reverse()
 	reports.finish_break(before, {"reports":[route]})
 	if not reports._breaks.is_empty():
