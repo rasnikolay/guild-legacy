@@ -59,6 +59,41 @@ func _initialize() -> void:
 		elif preview != image:
 			_fail("Не открылось превью поля %d" % scene_id)
 			return
+	_check_strip.call_deferred(catalog.painting(3))
+
+
+func _check_strip(shared: Texture2D) -> void:
+	# Keep the original alive, as a second visible card would. Only the
+	# strip's own reference should disappear when its parent is hidden.
+	var strip_class = load("res://r02/insignia/party_strip.gd")
+	if strip_class == null or shared == null:
+		_fail("Не загрузились ресурсы строки двора")
+		return
+	var host := Control.new()
+	host.hide()
+	root.add_child(host)
+	var strip = strip_class.new()
+	host.add_child(strip)
+	strip.present(["1"], ["1"], 3, false, false)
+	if strip._picture != null:
+		host.free()
+		_fail("Скрытая строка получила картину до показа")
+		return
+	for pass_index in 2:
+		# No new snapshot on return. Let the actual draw notification run.
+		host.show()
+		await process_frame
+		await process_frame
+		if not strip._picture is AtlasTexture or strip._picture.atlas != shared:
+			host.free()
+			_fail("Строка не получила общую картину при показе %d" % (pass_index + 1))
+			return
+		host.hide()
+		if strip._picture != null:
+			host.free()
+			_fail("Скрытая строка удерживает картину")
+			return
+	host.free()
 	print("GL_RESOURCES_CHECK_OK")
 	quit(0)
 
