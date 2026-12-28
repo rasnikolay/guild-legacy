@@ -2,8 +2,10 @@ extends ColorRect
 
 signal dismissed()
 signal route_requested(pair: Vector2i)
+signal help_requested(origin: Dictionary)
 signal lesson_requested(id: String)
 
+const HELP := {"cover":"К прикрытию","mend":"К лечению"}
 const LESSONS := {"training":"Тренировка", "watch":"Школа Стража", "infirmary":"Лазарет"}
 
 const GuildUI := preload("res://r02/insignia/interface.gd")
@@ -161,6 +163,43 @@ static func fresh_lesson(id: String, home: Dictionary, view: Dictionary) -> bool
 	return false
 
 
+static func help_origin(home: Dictionary) -> Dictionary:
+	for field in ["campaign_id","revision","hero_id"]:
+		if not home.get(field) is String or home[field].is_empty():
+			return {}
+	var chapter: Variant = home.get("briefing")
+	if (home.get("storage_hold",false) or not home.get("heroes") is Array
+			or not chapter is Dictionary or chapter.get("stage") != "complete"
+			or not chapter.get("lesson") is Dictionary or not chapter.get("help") is Dictionary
+			or not chapter.help.get("heroes") is Dictionary or not chapter.help.get("text") is String
+			or chapter.help.text.strip_edges().is_empty()):
+		return {}
+	for id in LESSONS:
+		if chapter.lesson.get(id) != true:
+			return {}
+	var roster: Array = home.heroes.filter(func(row): return row.get("id") == home.hero_id)
+	if roster.size() != 1 or roster[0].get("busy_reason") != "":
+		return {}
+	var row: Variant = chapter.help.heroes.get(home.hero_id)
+	if not row is Dictionary or row.get("selected") not in ["","cover","mend"] or not row.get("action_ids") is Array:
+		return {}
+	var ids := HELP.keys()
+	ids.erase(row.selected)
+	if row.action_ids.size() != ids.size() or not ids.all(func(id): return id in row.action_ids):
+		return {}
+	return {"hero_id":home.hero_id,"revision":home.revision,"campaign_id":home.campaign_id,
+		"selected":row.selected,"action_ids":ids}
+
+
+func restore_help(id: String, message: String) -> void:
+	if not message.is_empty():
+		_hint.text = message
+		_hint.show()
+		_arrange()
+	var button := route if id == "cover" else other
+	(button if button.visible and not button.disabled else back).grab_focus()
+
+
 func open(name_text: String, person: Dictionary, chapter: Dictionary, available: bool, account: Dictionary = {}) -> void:
 	var previous: Control = get_viewport().gui_get_focus_owner() if visible else null
 	var choice: Variant = _links.get(previous) if previous != null else null
@@ -169,6 +208,7 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	_hero_id = person.get("id", "")
 	if not visible:
 		_held.clear()
+	var origin := help_origin(account) if available and chapter == account.get("briefing") and _hero_id == account.get("hero_id") else {}
 	_portrait.present(account, _hero_id)
 	_badge.present(null)
 	_rank.text = ""
@@ -180,7 +220,7 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	body.clear()
 	_has_text = false
 	if not chapter.is_empty():
-		var story: String = chapter.text.replace(" у ворот", " у\u00a0ворот")
+		var story: String = (chapter.text if origin.is_empty() else chapter.help.text).replace(" у ворот", " у\u00a0ворот")
 		if chapter.stage == "vaults":
 			story = story.replace(". Пройдите три зала", ".\n\nПройдите три зала")
 		_section(chapter.title, story)
@@ -205,11 +245,16 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	_links.clear()
 	var paths: Array = chapter.get("routes", [])
 	var actions := lessons(chapter)
-	var dual := actions.size() == 2 if not actions.is_empty() else paths.size() == 2
+	var dual := not origin.is_empty() or (actions.size() == 2 if not actions.is_empty() else paths.size() == 2)
 	route.size.x = 324 if dual else 660
 	route.add_theme_font_size_override("font_size", 17 if dual else 21)
 	GuildUI.button(route, "secondary" if dual else "primary")
-	if available and not actions.is_empty():
+	if not origin.is_empty():
+		for id in HELP:
+			var button := route if id == "cover" else other
+			button.text = HELP[id] + (" · Выбрано" if origin.selected == id else "")
+			_links[button] = origin.merged({"id":id})
+	elif available and not actions.is_empty():
 		for i in actions.size():
 			var button: Button = [route, other][i]
 			button.text = "К уроку · " + LESSONS[actions[i]]
@@ -225,10 +270,16 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 		_links[route] = Vector2i(int(chapter.next_route_id), int(chapter.difficulty))
 	for button: Button in [route, other]:
 		button.visible = _links.has(button)
+		button.disabled = not origin.is_empty() and origin.selected == _links[button].id
+		if not origin.is_empty():
+			button.tooltip_text = button.text if button.disabled else button.text + " · Проверить бесплатную смену"
+			continue
 		button.tooltip_text = button.text + (" · Проверить условия и цену" if _links.get(button) is String else " · Только просмотр маршрута и отряда")
 	show()
 	_hint.visible = route.visible
 	_hint.text = "Сначала условия и цена. Оплата отдельно." if not actions.is_empty() else "На карте выберете отряд. Отправка отдельно."
+	if not origin.is_empty():
+		_hint.text = "Бесплатная смена только для героя №%s. Подтверждение отдельно." % _hero_id
 	body.size.y = 402 if route.visible else 496
 	_arrange()
 	_arrange.call_deferred()
@@ -271,9 +322,11 @@ func _visit(button: Button) -> void:
 		if expected != [_hero_id, _links.get(button)]:
 			back.grab_focus()
 			return
-	if button.is_visible_in_tree() and _links.has(button):
+	if button.is_visible_in_tree() and not button.disabled and _links.has(button):
 		hide()
-		if _links[button] is String:
+		if _links[button] is Dictionary:
+			help_requested.emit(_links[button])
+		elif _links[button] is String:
 			lesson_requested.emit(_links[button])
 		else:
 			route_requested.emit(_links[button])
