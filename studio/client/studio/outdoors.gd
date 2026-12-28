@@ -56,8 +56,21 @@ func present_home(snapshot: Dictionary, reset := false) -> void:
 	$Yard.workshop = yard.get("workshop", false) == true
 	$Yard.infirmary = yard.get("infirmary", false) == true
 	$Yard.configure(snapshot.get("forge", false), yard.get("training", false),
-			yard.get("guild_drill", false))
+			yard.get("guild_drill", false), _founder_role(snapshot))
 	_apply()
+
+
+static func _founder_role(snapshot: Dictionary) -> String:
+	var founder: Variant = snapshot.get("founder_id")
+	if not founder is String or founder.is_empty() or not snapshot.get("heroes") is Array:
+		return ""
+	for hero in snapshot.heroes:
+		if hero is Dictionary and hero.get("id") == founder:
+			var role: Variant = hero.get("role")
+			if role is Dictionary and role.get("id") is String:
+				return role.id
+			return ""
+	return ""
 
 
 func set_gear(gear: Dictionary) -> void:

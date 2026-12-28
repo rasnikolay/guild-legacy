@@ -5,6 +5,15 @@ const PAVING := preload("res://places/a/paving.svg")
 const BASIN := preload("res://places/a/basin.svg")
 const AID := preload("res://places/a/aid.svg")
 const POST := preload("res://places/a/post.svg")
+# Single-stroke chalk versions of the role insignia, centred on the board.
+const CHALK := {
+	"swordsman": [[-8,8, -4,4, -3,0, 6,-9, 9,-9, 9,-6, 0,3, -4,4], [-8,0, 0,8]],
+	"sweeper": [[-5,9, 2,-7], [-9,-9, 7,-5, 11,-1, 7,5, 0,-1, -9,-4, -9,-9]],
+	"defender": [[-9,-8, 9,-8, 7,3, 0,9, -7,3, -9,-8], [0,-5, 0,5]],
+	"guard": [[0,9, 0,-9, -4,-4, 4,-4, 0,-9], [-6,0, 6,0], [-9,-5, -8,4], [9,-5, 8,4]],
+	"breaker": [[-6,9, 1,-4], [-5,-9, 10,-2, 7,3, -8,-4, -5,-9]],
+	"healer": [[-3,-9, 3,-9, 3,-3, 9,-3, 9,3, 3,3, 3,9, -3,9, -3,3, -9,3, -9,-3, -3,-3, -3,-9]],
+}
 const SHUTTER := preload("res://places/a/shutter.svg")
 const DRILL := preload("res://r02/insignia/guild_drill.svg")
 const SHOP := preload("res://places/a/workshop.svg")
@@ -31,6 +40,7 @@ var infirmary := false:
 
 var _forge := false
 var _training := false
+var _chalk := ""
 var _drill := false
 var _time := -1.0
 var _sun := 1.0
@@ -84,9 +94,11 @@ static func _confirmed_pair(data: Variant) -> bool:
 	return false
 
 
-func configure(forge: bool, training: bool, drill: bool) -> void:
-	if _forge == forge and _training == training and _drill == drill:
+func configure(forge: bool, training: bool, drill: bool, founder_role := "") -> void:
+	var chalk := founder_role if training and CHALK.has(founder_role) else ""
+	if _forge == forge and _training == training and _drill == drill and _chalk == chalk:
 		return
+	_chalk = chalk
 	_forge = forge
 	_training = training
 	_drill = drill
@@ -138,6 +150,8 @@ func _draw() -> void:
 				Color(EMBER, pulse * (1.0 - 0.78 * day)))
 	if _training:
 		draw_texture_rect(POST, Rect2(701, 161, 90, 110), false, shade)
+		if not _chalk.is_empty():
+			_founder_board(shade)
 	if _drill:
 		_standards(shade)
 	if _forge:
@@ -156,6 +170,26 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if _forge:
 		_wet_stone(day)
+
+
+func _founder_board(shade: Color) -> void:
+	draw_set_transform(Vector2(746, 246))
+	draw_rect(Rect2(-32, -11, 64, 28), Color("17172299"))
+	draw_rect(Rect2(-32, -14, 64, 28), Color("342125") * shade)
+	draw_rect(Rect2(-31, -13, 62, 25), Color("79462e") * shade)
+	draw_rect(Rect2(-30, -11, 60, 22), Color("492d25") * shade)
+	draw_line(Vector2(-30,-12), Vector2(30,-12), Color("efbd77") * shade, 1.8)
+	for side in [-1, 1]:
+		var nail := Vector2(25 * side, 0)
+		draw_line(nail + Vector2(-4,6), nail + Vector2(4,5), Color("91603e") * shade, 1.3)
+		draw_circle(nail, 3, IRON)
+		draw_circle(nail + Vector2(0,-1), 1.7, Color("f1c479") * shade)
+	for stroke: Array in CHALK[_chalk]:
+		var points := PackedVector2Array()
+		for i in range(0, stroke.size(), 2):
+			points.append(Vector2(stroke[i], stroke[i+1]))
+		draw_polyline(points, Color("fff7d9") * shade.lerp(Color.WHITE, 0.6), 2.4, true)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _footing(at: Vector2, width: float, day: float) -> void:
