@@ -8,11 +8,13 @@ const Interface := preload("res://r02/insignia/interface.gd")
 const Navigation := preload("res://studio/navigation.gd")
 const Mixer := preload("res://features/sound/mixer.gd")
 var muted := false
+var _silent_launch := false
 var _config: ConfigFile
 var _ambience: Node
 var _panel := Panel.new()
 var _back := Button.new()
 var _screen := Button.new()
+var _unmute := Button.new()
 var _status: Label
 var _levels: Dictionary[String, HSlider] = {}
 var _switches: Dictionary[String, Button] = {}
@@ -54,6 +56,9 @@ func _ready() -> void:
 	_status.name = "Status"
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(_unmute, "Unmute", "Включить общий звук", Rect2(492, 446, 296, 50), "primary")
+	_unmute.pressed.connect(_enable_sound)
+	_unmute.hide()
 
 
 func _put(node: Control, rect: Rect2) -> void:
@@ -113,6 +118,7 @@ func _row(key: String, caption: String, detail: String, y: int) -> void:
 func setup(config: ConfigFile, ambience: Node, silent: bool) -> void:
 	_config = config
 	_ambience = ambience
+	_silent_launch = silent
 	set_muted(silent)
 	for key in _levels:
 		_levels[key].set_value_no_signal(Mixer.level(config, key))
@@ -121,13 +127,22 @@ func setup(config: ConfigFile, ambience: Node, silent: bool) -> void:
 
 
 func set_muted(value: bool) -> void:
-	muted = value
+	muted = value or _silent_launch
 	if _config == null:
 		return
 	Mixer.apply(_config, muted)
 	if is_instance_valid(_ambience):
 		_ambience.call("set_muted", muted)
 	_message()
+
+
+func _enable_sound() -> void:
+	if _silent_launch or not muted or not _unmute.is_visible_in_tree():
+		return
+	set_muted(false)
+	_navigate()
+	_levels.music.grab_focus()
+	changed.emit()
 
 
 func _caption(key: String) -> void:
@@ -172,6 +187,8 @@ func saved(ok: bool) -> void:
 
 
 func _message() -> void:
+	_unmute.visible = muted and not _silent_launch
+	_status.size.x = 436 if _unmute.visible else 752
 	if not _saved:
 		_status.text = "Не удалось сохранить настройки. Изменения действуют до выхода из игры."
 	elif muted:
@@ -186,8 +203,12 @@ func open(fullscreen: bool) -> void:
 	_mode(fullscreen)
 	_message()
 	show()
-	Navigation.link([[_back], [_screen], [_levels.music, _switches.music], [_levels.effects, _switches.effects]])
+	_navigate()
 	_back.grab_focus()
+
+
+func _navigate() -> void:
+	Navigation.link([[_back], [_screen], [_levels.music, _switches.music], [_levels.effects, _switches.effects], [_unmute]])
 
 
 func leave() -> void:
