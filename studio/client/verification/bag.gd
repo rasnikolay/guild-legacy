@@ -68,13 +68,18 @@ func _check_bag() -> void:
 	_bag.present(view)
 	_expect(_bag._fresh.selected == 1 and _bag._chosen.size() == 10, "Отмена должна вернуть фильтр и выбор")
 	_bag._review.pressed.emit()
-	view.offer = {"key":"second", "ids":ids, "count":10, "metal":19}
 	view.code = "changed"
 	_bag.present(view)
-	_expect(_calls.size() == 3 and _bag._total.text.contains("+19"), "Новый расчёт должен ждать подтверждения")
+	_expect(_bag._offer.is_empty() and _bag._chosen.size() == 10, "Отказ должен вернуть черновик")
+	_bag._review.pressed.emit()
+	view.offer = {"key":"second", "ids":ids, "count":10, "metal":19}
+	view.code = "preview"
+	_bag.present(view)
+	_expect(_calls.size() == 4 and _bag._total.text.contains("+19"), "Новый расчёт должен ждать подтверждения")
 	_bag._review.pressed.emit()
 	_bag._review.pressed.emit()
-	_expect(_calls.size() == 4 and _calls.back() == {"op":"confirm", "key":"second"}, "Двойное нажатие должно отправить новый ключ один раз")
+	_expect(_calls.size() == 5 and _calls.back() == {"op":"confirm", "key":"second"}, "Двойное нажатие должно отправить новый ключ один раз")
+	_check_manual()
 	_check_pin()
 	_check_series()
 	_check_reference()
@@ -88,6 +93,52 @@ func _check_bag() -> void:
 func _unmark_first() -> void:
 	var mark: CheckBox = _bag._list.get_child(0).get_child(1)
 	mark.button_pressed = false
+
+
+func _check_manual() -> void:
+	var rows := []
+	for id in range(2, 15):
+		var row := _row(id)
+		row.metal = 1
+		row.pinned = id == 2
+		row.can_salvage = not row.pinned
+		rows.append(row)
+	var view := {"rows":rows, "metal":"5", "message":"", "code":"ready"}
+	_bag.begin(false, false)
+	_bag.present(view)
+	_bag._mode.pressed.emit()
+	_bag._all.pressed.emit()
+	_bag._search.text = "№3"
+	_bag._filter(0)
+	for cancel in [true, false]:
+		_bag._review.pressed.emit()
+		var ids: Array = _calls.back().ids
+		_expect(ids.size() == 12 and "2" not in ids, "Защищённая вещь не должна попасть в ручную проверку")
+		view.code = "preview"
+		view.offer = {"key":"initial", "ids":ids, "count":12, "metal":12}
+		_bag.present(view)
+		_expect(_bag._hidden.text.contains("· 11") and _bag._hidden.text.contains("№4") and _bag._hidden.text.contains("№12"),
+			"Проверка должна назвать скрытые номера")
+		_bag._exclude(true, "4")
+		_bag._exclude(true, "12")
+		_bag._review.pressed.emit()
+		var left := ids.filter(func(id): return id != "4" and id != "12")
+		_expect(_calls.back() == {"op":"salvage_preview","ids":left}, "Пересчёт должен использовать только оставшиеся номера")
+		view.offer = {"key":"revised", "ids":left, "count":10, "metal":10}
+		_bag.present(view)
+		if cancel:
+			_bag._back.pressed.emit()
+			_expect(_calls.back() == {"op":"bag"}, "Отмена должна перечитать сумку")
+			view.offer = null
+			view.code = "ready"
+			_bag.present(view)
+			_expect(_bag._chosen.size() == 12 and _bag._search.text == "№3", "Отмена должна вернуть полный выбор и поиск")
+		else:
+			var before := _calls.size()
+			_bag._review.pressed.emit()
+			_bag._review.pressed.emit()
+			_expect(_calls.size() == before + 1 and _calls.back() == {"op":"confirm","key":"revised"},
+				"Подтверждение должно отправить только свежий ключ один раз")
 
 
 func _check_pin() -> void:
@@ -286,7 +337,11 @@ func _check_reference() -> void:
 	item.protected_links = [{"item_id":"17", "hero_id":"1", "preset":"first"}, target]
 	var bag := {"rows":[_row(11), _row(12), item], "hero_id":"1", "metal":"0", "message":"", "code":"ready"}
 	_bag.begin(false, false)
+	bag.groups = [{"assignment_id":"81","title":"А","recent_ids":["11","12","17"],"total":"3"},
+		{"assignment_id":"82","title":"Б","recent_ids":["19"],"total":"1"}]
 	_bag.present(bag)
+	_bag._fresh.select(4)
+	_bag._fresh.item_selected.emit(4)
 	_bag._mode.pressed.emit()
 	_bag._all.pressed.emit()
 	_bag._search.text = "№17"
@@ -314,7 +369,20 @@ func _check_reference() -> void:
 	_expect(_calls.back() == {"op":"select_hero","id":"1","page":"bag"}, "Возврат должен восстановить исходного героя")
 	item.protected_by = old.sets_after
 	item.protected_links.resize(1)
+	var incoming := _row(15)
+	incoming.can_salvage = false
+	bag.rows.append(incoming)
+	bag.groups[0].recent_ids.append("15")
+	bag.groups[0].total = "4"
+	bag.groups.reverse()
 	_bag.receive_reference("select_hero", {"page":"bag","ok":true,"view":bag})
 	_bag.present(bag)
 	_expect(_bag._chosen.size() == 2 and _bag._chosen.has("11") and _bag._chosen.has("12") and _bag._search.text == "№17",
 		"Возврат должен сохранить скрытые отметки, не отмечая изменённую вещь")
+
+	_expect(_bag._selected == "17" and _bag._links.get_popup().item_count == 1 and "15" not in _bag._recent_ids(),
+		"Нужно сохранить номер и оставшуюся защиту из исходной серии")
+	_expect(_bag._fresh.tooltip_text.contains("№15"), "Новая находка должна быть показана отдельно")
+	_bag._fresh.item_selected.emit(_bag._fresh.item_count - 1)
+	_expect("15" in _bag._recent_ids() and "19" not in _bag._recent_ids() and _bag._chosen.size() == 2 and not _bag._chosen.has("15"),
+		"Обновление должно найти серию по ID и не расширять ручной выбор")
