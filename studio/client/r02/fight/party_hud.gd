@@ -131,6 +131,21 @@ func _recipient(actor: int) -> String:
 	return ""
 
 
+func _healing_line(first: Contact, contacts: Node2D) -> String:
+	var recipients := PackedStringArray()
+	for hit: Contact in contacts.get_children():
+		if (not hit.visible or hit.restored <= 0 or hit.actor_id != first.actor_id
+				or hit.action_id != first.action_id or hit.tick != first.tick
+				or hit.victim_id not in [first.victim_id, first.second_patient]):
+			continue
+		var label := _recipient(hit.victim_id)
+		if not label.is_empty():
+			recipients.append("%s +%d ОЗ" % [label, hit.restored])
+	if recipients.is_empty():
+		return "Лечение"
+	return "Лечение · " + " · ".join(recipients)
+
+
 func paused_line(hero: Dictionary, contacts: Node2D, windups: Array) -> String:
 	var actor := int(hero.actor_id)
 	if _finished or hero.hp <= 0:
@@ -169,7 +184,7 @@ func paused_line(hero: Dictionary, contacts: Node2D, windups: Array) -> String:
 			if not recipients.is_empty():
 				return "Прикрытие для " + ", ".join(recipients)
 		if hit.restored > 0:
-			return "Лечение · восстановлено %d ОЗ" % hit.restored
+			return _healing_line(hit, contacts)
 		if hit.hp_loss > 0 or hit.shield_loss > 0:
 			return "Удар по группе" if hit.fan else "Попал по цели №%d" % hit.victim_id
 	var facts := contribution(hero)
