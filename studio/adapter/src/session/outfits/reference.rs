@@ -229,6 +229,26 @@ mod tests {
     }
 
     #[test]
+    fn возврат_к_номеру_должен_сохранить_оставшуюся_ссылку_и_ручной_выбор() {
+        use guild_systems::treasury::{Amount, Treasury};
+        let mut s = shared();
+        s.treasury = Treasury::from_validated(Amount { gold: 5, metal: 5 }, 1);
+        let draft = Review::new(&s, &[id(11), id(12)]).unwrap();
+        let before = links(&s, id(17));
+        let old = row(&s);
+        let p = preview(&s, "gear", FOUNDER, old["key"].as_str().unwrap()).unwrap();
+        assert!(p.apply(&mut s).unwrap());
+        s.revision += 1;
+        assert_eq!(links(&s, id(17)), json!([before[0]]));
+        assert_eq!(links(&s, id(24))[0]["preset"], "second");
+        assert!(Review::new(&s, &[id(17)]).is_err());
+        let current = draft.refresh(&s).unwrap().unwrap();
+        assert_ne!(draft, current);
+        assert_eq!(current.ids(), [id(11), id(12)]);
+        assert_eq!(s.treasury.balance().metal, 5);
+    }
+
+    #[test]
     fn отличие_умения_должно_оставить_только_просмотр() {
         let mut s = shared();
         s.loadouts[0].set_selection(Selection {
