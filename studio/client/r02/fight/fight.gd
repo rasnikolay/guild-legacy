@@ -11,6 +11,7 @@ signal failed(message: String)
 enum Phase { OFF, ACTIVE, SETTLING, WAITING, CROSSING }
 
 const Runs := preload("res://studio/runs.gd")
+const Interface := preload("res://r02/insignia/interface.gd")
 var runs := Runs.new()
 const PartyHUD := preload("res://r02/fight/party_hud.gd")
 const FALL_TICKS := 24
@@ -25,6 +26,9 @@ const INVALID_VIEW := "Не удалось получить состояние �
 @onready var _back: Button = $Back
 @onready var _mute: Button = $Mute
 @onready var _sound = $Sound
+@onready var _tempo: HBoxContainer = $HUD/Top/Tempo
+@onready var _pause: Button = $HUD/Top/Tempo/Pause
+@onready var _rates: Array[Button] = [$HUD/Top/Tempo/Normal, $HUD/Top/Tempo/Double, $HUD/Top/Tempo/Fast]
 
 var _party_hud := PartyHUD.new()
 var _bridge: Object
@@ -45,16 +49,67 @@ var _entry_rate := -1
 var _entry_paused := false
 var _remaining := 0
 var balance: Dictionary = {}
+var _shown_rate := -1
+var _shown_resume := -1
 
 
 func _ready() -> void:
 	runs.mount(self, true)
 	_hud.add_child(_party_hud)
+	_layout_watch()
 	_hud.speed_requested.connect(_set_speed)
 	_back.pressed.connect(_leave)
 	_mute.toggled.connect(_set_muted)
 	visibility_changed.connect(_sync_activity)
 	stop()
+
+
+func _layout_watch() -> void:
+	Interface.apply(self)
+	Interface.apply(_hud)
+	Interface.button(_back, "back")
+	_back.position = Vector2(12, 18)
+	_back.size = Vector2(48, 44)
+	Interface.button(_mute, "secondary")
+	# Сдвигаем только левый край. Подписи приёмов привязаны к правому.
+	_party_hud.offset_left = 68
+	$HUD/Top/Hero.position.x = 72
+	for row: Control in [$HUD/Top/Location, $HUD/Top/Resources]:
+		row.offset_left = 438
+		row.offset_right = -322
+	Interface.label($HUD/Top/Location, "title")
+	for label: Label in [$HUD/Top/Resources/Gold, $HUD/Top/Resources/Metal,
+			$HUD/Bottom/Status, $HUD/Bottom/Message, $HUD/Bottom/Action/Skill, $HUD/Bottom/Action/Time]:
+		Interface.label(label, "body")
+	$HUD/Top/Resources/Gold.add_theme_color_override("font_color", Color("#ffda95"))
+	$HUD/Top/Resources/Metal.add_theme_color_override("font_color", Color("#c6dced"))
+	$HUD/Bottom/Status.add_theme_color_override("font_color", Color("#ffda95"))
+	_tempo.offset_left = -308
+	_tempo.offset_right = -14
+	_tempo.offset_top = 14
+	_tempo.offset_bottom = 66
+	_tempo.add_theme_constant_override("separation", 6)
+	_pause.custom_minimum_size = Vector2(96, 52)
+	for rate: Button in _rates:
+		rate.custom_minimum_size = Vector2(60, 52)
+	for node: Button in [_pause, _rates[0], _rates[1], _rates[2]]:
+		node.add_theme_font_size_override("font_size", 19)
+		Interface.button(node, "secondary")
+	_pause.text = "Пауза"
+
+
+func _mark_tempo(speed: int, resume: int) -> void:
+	# Tempo управляет вводом и доступностью. Обновляем оформление только
+	# при смене состояния, включая выбор во время перехода между залами.
+	var shown := -1 if _pause.disabled else speed
+	if shown == _shown_rate and resume == _shown_resume:
+		return
+	_shown_rate = shown
+	_shown_resume = resume
+	_pause.text = "▶ ×%d" % resume if shown == 0 else "Пауза"
+	Interface.button(_pause, "primary" if shown == 0 else "secondary")
+	for i in _rates.size():
+		Interface.button(_rates[i], "primary" if shown == [1, 2, 4][i] else "secondary")
 
 
 static func valid_stage(room: int, view: Dictionary) -> bool:
@@ -475,6 +530,7 @@ func _show_hud() -> void:
 		panel.gold = str(balance.gold)
 		panel.metal = str(balance.metal)
 	_hud.present(panel)
+	_mark_tempo(_speed, _resume)
 	_party_hud.present(_view)
 	$HUD/Top/Hero.visible = not _party_hud.visible
 	$HUD/Bottom/Action.visible = not _party_hud.visible
@@ -567,7 +623,9 @@ func _queue_entry(rate: int) -> void:
 		_entry_paused = false
 	if between_rooms():
 		var resume := _entry_rate if _entry_rate > 0 else _resume
-		_hud.show_tempo(0 if _entry_paused else resume, resume)
+		var speed := 0 if _entry_paused else resume
+		_hud.show_tempo(speed, resume)
+		_mark_tempo(speed, resume)
 
 
 func _input(event: InputEvent) -> void:
