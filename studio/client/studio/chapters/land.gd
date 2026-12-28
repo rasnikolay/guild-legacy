@@ -321,6 +321,9 @@ func _scene() -> void:
 			for x in [410,542,765,814]:
 				_crag(x,244,102,197+42*cos(x),ink[5],true)
 			_spire(p,1.31,complete==10)
+	# На новом участке за плечом остаётся знакомый силуэт предыдущего.
+	if place%4!=0:
+		_memory()
 	if place<4 or place>=16:
 		for i in 38:
 			_pine(Vector2(i*24,364+sin(i*0.56+place)*34),rng.randf_range(0.35,1.04))
@@ -331,6 +334,40 @@ func _scene() -> void:
 		else:
 			_crag(x,480,63,rng.randf_range(47,103),ink[8],false)
 
+func _memory() -> void:
+	var p := Vector2(89,191)
+	_island(p,70,69)
+	match place-1:
+		0,12:
+			for i in 4:
+				_pine(p+Vector2(-32+i*21,2),1.2+i%2*0.4)
+		1:
+			_tower(p,0.83,false)
+			for i in 4:
+				var center := p-Vector2(0,44)
+				_line(center,center+Vector2.UP.rotated(0.65+PI*i/2)*41,ink[2],4)
+		2:
+			for i in 7:
+				var base := p+Vector2(45*cos(i),7*sin(i))
+				_line(base,base-Vector2(0,22),ink[8],7)
+		4,17:
+			_ship(p,0.89,place==5)
+		5,10:
+			for i in [-1,0,1]:
+				_tower(p+Vector2(i*28,-11),0.54,false)
+		6,16:
+			for i in 4: _crag(42+i*27,192,24,33+i*7,ink[5],place>16)
+		8,13,18:
+			for i in 3:
+				_oval(p-Vector2(0,8*i),45-i*6,10,ink[7])
+				_oval(p-Vector2(0,8*i+2),37-i*6,8,ink[4])
+		9:
+			_bridge(p-Vector2(82,30),p+Vector2(63,-18),15)
+		14:
+			_spire(p,0.56,true)
+	_line(p+Vector2(53,0),p+Vector2(53,-42),ink[8],2)
+	_poly([p+Vector2(53,-41),p+Vector2(72,-36),p+Vector2(53,-28)],Color("ffd57e"))
+
 func stretch() -> Vector2:
 	return size/Vector2(840,480)
 
@@ -339,6 +376,10 @@ func _road() -> void:
 	for i in route.size():
 		var tangent := Vector2(38,0)
 		curve.add_point(route[i],-tangent,tangent)
+	if place>0:
+		var start := route[0]-Vector2(68,26)
+		_line(start,route[0],ink[8],12)
+		_line(start,route[0],ink[6],7)
 	var way := curve.get_baked_points()
 	for edge in [[Color("0a141987"),22],[Color("201c1a"),13],[Color("917357"),9]]:
 		draw_polyline(way,edge[0],edge[1],true)

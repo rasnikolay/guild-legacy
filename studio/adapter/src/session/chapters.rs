@@ -4,7 +4,7 @@ use super::{Command, Page, STALE, Session, State, explain};
 use crate::arena::chapters::{self, fight};
 use guild_systems::{
     campaign::FOUNDER,
-    chapters::{END, INVALID, Road, Stage, capacity},
+    chapters::{COUNT, END, INVALID, Road, Stage, capacity},
     ids::HeroId,
     roster::company::{Change, RECRUITS},
 };
@@ -85,11 +85,42 @@ impl Session {
         let entries: Vec<_> = (1..=END)
             .map(|id| Stage::new(id).map(chapters::describe))
             .collect::<Result<_, _>>()?;
-        let view = json!({"key":self.prefix,"chapter":r.entered,"cleared":r.cleared(),"goal":r.goal().map_or(0,Stage::number),
-   "regions":chapters::REGION,"places":chapters::SITES,"entries":entries,
-   "gold":s.treasury.balance().gold.to_string(),"prices":prices,"lessons":r.lessons,"limit":r.limit(),"guard":r.guard,
-   "line":r.line.iter().map(|id|id.get()).collect::<Vec<_>>(),"capacity":capacity(r.entered),"recruits":recruits,
-   "copy":self.profiles.legacy_selected(),"income":income(s),"receipt":receipt});
+        // Из одного правила получаем и места для обзора прежних глав, и
+        // характеристики, которые получит основатель на арене.
+        let mut lines = Vec::new();
+        for chapter in 1..=COUNT {
+            let end = Stage::new(chapter * guild_systems::chapters::LENGTH)?;
+            lines.push(
+                r.line_at(end)
+                    .into_iter()
+                    .map(HeroId::get)
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let gear = s.inventory.equipped(FOUNDER).ok_or(INVALID)?;
+        let stats = guild_systems::stats::stats(gear, &s.progress).for_chapter(
+            s.progress.level(),
+            r.lessons,
+            r.guard,
+        );
+        let bonus = s
+            .loadouts
+            .iter()
+            .find(|pair| pair.owner() == FOUNDER)
+            .ok_or(INVALID)?
+            .selection()
+            .health_bonus();
+        let view = json!({
+            "key":self.prefix, "chapter":r.entered, "cleared":r.cleared(),
+            "goal":r.goal().map_or(0,Stage::number),
+            "regions":chapters::REGION, "places":chapters::SITES, "entries":entries,
+            "gold":s.treasury.balance().gold.to_string(), "prices":prices,
+            "lessons":r.lessons, "limit":r.limit(), "guard":r.guard,
+            "attack":stats.attack(), "health":stats.start_hp(30).saturating_add(bonus),
+            "line":lines[usize::from(r.entered-1)], "lines":lines,
+            "capacity":capacity(r.entered), "recruits":recruits,
+            "copy":self.profiles.legacy_selected(), "income":income(s), "receipt":receipt
+        });
         Ok(self.reply("chapters", view))
     }
 

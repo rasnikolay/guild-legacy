@@ -25,7 +25,6 @@ var layer := Control.new()
 var overlay := Control.new()
 var glow := 0.0
 var last_time := 0.0
-var sound_enabled := false
 signal node_picked(index: int)
 
 func _ready() -> void:
@@ -213,9 +212,11 @@ func _process(delta: float) -> void:
 			_simulate()
 	elif map_hero!=null:
 		elapsed+=delta
-		var step := minf(elapsed*6.6,path.size()-1)
+		var step := minf(elapsed*5.2,path.size()-1)
 		var k := floori(step)
-		var point := path[k].lerp(path[mini(k+1,path.size()-1)],step-k)
+		var next := path[mini(k+1,path.size()-1)]
+		var tangent := Vector2(38*land.stretch().x,0.0)
+		var point := path[k].bezier_interpolate(path[k]+tangent,next-tangent,next,step-k)
 		marching=step<path.size()-1
 		for j in pieces.get_child_count():
 			var sprite=pieces.get_child(j)
@@ -228,9 +229,20 @@ func _process(delta: float) -> void:
 func _effects() -> void:
 	if land.ink.is_empty(): return
 	if replay.is_empty():
+		if land.complete==10:
+			var p := land.route[9]*land.stretch()+Vector2(0,-29)
+			for j in 3:
+				var phase := fmod(glow+j*0.45,1.35)/1.35
+				overlay.draw_arc(p,7+phase*39,0,TAU,36,Color(GOLD,0.54*(1-phase)),1.6,true)
 		for i in 34:
 			var drift := Vector2(fposmod(i*187.0+glow*14,size.x),fposmod(i*91.0+(glow*20 if land.place>=16 else -glow*8),size.y))
-			overlay.draw_circle(drift,1.2+0.6*sin(i+glow),Color(land.ink[2],0.44+0.28*sin(glow*2+i)))
+			var color := Color(land.ink[2],0.44+0.28*sin(glow*2+i))
+			match land.place/4:
+				1:
+					if drift.y>size.y*0.42: overlay.draw_line(drift,drift+Vector2(10,0),color,1.2,true)
+				2: overlay.draw_line(drift,drift+Vector2(-1,4),color,1.3,true)
+				3: overlay.draw_arc(drift,7,0.06,2.1,8,color,1.2,true)
+				_: overlay.draw_circle(drift,1.2+0.6*sin(i+glow),color)
 		if goal in range(10):
 			var b := layer.get_child(goal) as Button
 			overlay.draw_arc(b.position+b.size*0.5,b.size.x*0.5+4+3*sin(glow*3),0,TAU,48,Color(GOLD,0.8),2.2,true)

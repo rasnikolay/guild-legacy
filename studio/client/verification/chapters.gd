@@ -5,6 +5,7 @@ var game
 var screen
 var failed := false
 var deadline := 0
+var drawn := {}
 
 class Errors extends Logger:
 	var failed := false
@@ -15,7 +16,7 @@ var errors := Errors.new()
 
 func _initialize() -> void:
 	OS.add_logger(errors)
-	deadline=Time.get_ticks_msec()+36000
+	deadline=Time.get_ticks_msec()+60000
 	_run.call_deferred()
 
 func _process(_delta: float) -> bool:
@@ -93,6 +94,13 @@ func _dialogs() -> bool:
 	_mouse(outside,true)
 	_mouse(outside,false,true)
 	if not _check(dialog.visible,"отмена"): return false
+	for index in [3,5]:
+		var touch := InputEventScreenTouch.new()
+		touch.position=outside
+		touch.pressed=index==3
+		touch.index=index
+		root.push_input(touch,true)
+	if not _check(dialog.visible,"другой указатель"): return false
 	_mouse(outside,true)
 	var drag := InputEventMouseMotion.new()
 	drag.button_mask=MOUSE_BUTTON_MASK_LEFT
@@ -137,6 +145,7 @@ func _run() -> void:
 		if not _press("Action") or not await _page("saves"): return
 		if not _click(game.get_node("Saves")._confirm) or not await _page("chapters"): return
 	if not _check(not screen.view.copy and screen.view.goal==1,"начало"): return
+	screen.field.land.draw.connect(func(): drawn[screen.field.land.place]=true)
 	for width in [1280,740,1280]:
 		screen.size=Vector2(width,720)
 		await process_frame
@@ -148,14 +157,27 @@ func _run() -> void:
 				await process_frame
 				if not _check(screen.field.land.place==i*4+j and screen.selected>=i*40+1,"участок"): return
 		if not _press("Target") or not _check(screen.selected==1 and screen.view.cleared==0,"возврат"): return
-	if not _press("Action") or not await _page("chapters"): return
+	if not _check(drawn.size()==20,"показаны все участки"): return
+	if not _click(screen.field.layer.get_child(3)) or not _check(screen.selected==4,"нажатие этапа"): return
+	_key(KEY_RIGHT)
+	if not _check(screen.selected==5,"следующий этап клавишей"): return
+	if not _press("Target") or not _press("Action") or not await _page("chapters"): return
 	if not _check(screen.view.goal==10 and screen.receipt.wins==9,"первая остановка"): return
 	if not _press("Action") or not await _page("chapters"): return
 	if not _check(screen._watching and screen.receipt.last.status=="timeout","время"): return
+	if not _press("Pause"): return
+	if not _check(screen.field.paused,"пауза"): return
+	if not _press("Speed") or not _check(screen.field.speed==4.0,"скорость"): return
 	for t in [4,16,19,64,200,600]:
 		screen.field.frame=t
 		screen.field._simulate()
+		if t==4 and not _check(screen.field.actors[0].pose=="windup","замах"): return
+		if t==16 and not _check(screen.field.actors[1].flash>0,"контакт"): return
+		if t==600 and not _check(screen.field.actors[1].hp==screen.receipt.last.rest,"остаток здоровья"): return
 		await process_frame
+	var balance=screen.view.gold
+	if not _press("Done") or not _press("Replay"): return
+	if not _check(screen.view.gold==balance and game.pending=="","запись не начисляет деньги"): return
 	if not _press("Done") or not _press("Lessons"): return
 	if not _press("Train0") or not await _page("chapters"): return
 	if not _check(screen.modal.visible and screen.view.lessons[0]==1,"обучение"): return

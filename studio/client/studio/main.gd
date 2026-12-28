@@ -1970,6 +1970,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	if reset:
+		$Chapters.reset_profile()
 	_chapters_copy = next=="saves" and former=="chapters"
 	_return_chapters = not reset and (former=="chapters" or _return_chapters) and next in ["gear","progress","forge","trial","bag"]
 	var escort_return := not reset and former == "map" and next == "receipt" and not _escort_trip.is_empty()

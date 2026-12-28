@@ -345,3 +345,16 @@ fn награда_за_групповой_бой_должна_попасть_в_
             .all(|hero| hero.progress.total_experience() == exp + more)
     );
 }
+
+#[test]
+fn стойка_должна_изменить_показанное_и_фактическое_здоровье() {
+    let mut x = Trip::new();
+    let before = x.view["health"].as_u64().unwrap();
+    x.act(json!({"kind":"guard","on":true}));
+    assert_eq!(x.view["health"], before + 10);
+    x.act(json!({"kind":"fight","stage":1}));
+    assert_eq!(
+        x.view["health"],
+        x.view["receipt"]["last"]["heroes"][0]["max_hp"]
+    );
+}

@@ -22,7 +22,6 @@ var cleared := 0
 var _panel := ""
 var _origin := ""
 var _started := 0
-var _moving := false
 var _controls: Array[Control] = []
 var _clock := 0.0
 var _notice: Label
@@ -40,6 +39,7 @@ var _b := 0.0
 var _gutter := 0.0
 var _center := 0.0
 var _entry := -1
+var _slide: Tween
 
 func _ready() -> void:
 	add_child(board)
@@ -52,9 +52,13 @@ func _ready() -> void:
 	labels.mouse_filter=MOUSE_FILTER_IGNORE
 	labels.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(modal)
-	modal.closed.connect(func(): _panel="")
+	modal.closed.connect(_dismissed)
 	resized.connect(_resize)
 	visibility_changed.connect(_hidden)
+
+func _dismissed() -> void:
+	_panel=""
+	if _pending: _origin=""
 
 func _hidden() -> void:
 	if not visible:
@@ -85,6 +89,15 @@ func _frame() -> void:
 		board.draw_line(center+dir*71,center+dir*(82 if j%3==0 else 76),UI.BRONZE,1,true)
 	for y in [panel.position.y,panel.end.y]:
 		board.draw_colored_polygon(PackedVector2Array([Vector2(_center-7,y),Vector2(_center,y-4),Vector2(_center+7,y),Vector2(_center,y+4)]),UI.GOLD)
+
+func reset_profile() -> void:
+	receipt={}
+	view={}
+	home={}
+	campaign=""
+	_entry=-1
+	_watching=false
+	field._clear()
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or view.is_empty(): return
@@ -133,7 +146,7 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 		receipt=view.receipt
 		selected=target if receipt.first else int(receipt.last.stage)
 		_started=int(receipt.from) if receipt.first else 0
-		_watching=receipt.last.status!="win" or (int(receipt.last.stage)%10==0 and receipt.first)
+		_watching=receipt.last.status!="win" or (receipt.first and (int(receipt.last.stage)%10==0 or receipt.wins==1))
 		_focus="Done" if _watching else "Action"
 	elif not refresh and (_entry<0 or before!=cleared or _origin=="Advance"):
 		selected=target
@@ -213,14 +226,16 @@ func _draw_page() -> void:
 	var current := int(receipt.last.stage) if _watching else selected
 	var item: Dictionary=view.entries[current-1]
 	var place := (current-1)/10
+	if is_instance_valid(_slide): _slide.kill()
+	field.modulate.a=1
 	if _entry!=place:
 		var direction := 1.0 if _entry<place else -1.0
 		_entry=place
 		field.modulate.a=0.25
 		field.position.x+=direction*14
-		var slide := create_tween().set_parallel()
-		slide.tween_property(field,"modulate:a",1.0,0.28)
-		slide.tween_property(field,"position:x",_gutter,0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_slide=create_tween().set_parallel()
+		_slide.tween_property(field,"modulate:a",1.0,0.28)
+		_slide.tween_property(field,"position:x",_gutter,0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	face.dress(current,int(item.art),item.shield>0)
 	face.position=Vector2(_center,306)
 	face.scale=Vector2.ONE*1.16
@@ -265,7 +280,11 @@ func _chart_controls(place: int) -> void:
 	var caption := "%d–%d   ·   %s"%[(place%4)*10+1,(place%4+1)*10,view.places[place]]
 	_label(Rect2(_gutter+17,88,_w-32,40),caption,20 if _compact else 24,UI.TITLE,false,true)
 	var next := "Пройдено" if local==40 else "Рубеж %d"%((local/10+1)*10)
-	_label(Rect2(_gutter+17,82+_h-53,_w-34,30),"%d / 40   ·   %s"%[local,next],17,UI.TITLE)
+	var lineup := "Основатель  ·  спутник с IV"
+	if chapter>3:
+		lineup="В строю %d/%d"%[_line_for(selected).size(),chapter-2]
+		if chapter==4: lineup+="  ·  ещё место с V"
+	_label(Rect2(_gutter+17,82+_h-53,_w-34,30),"%d / 40   ·   %s    ·    %s"%[local,next,lineup],14 if _compact else 17,UI.TITLE)
 	for i in 40:
 		var step := (_w-32)/40.0
 		UI.line(labels,Rect2(_gutter+16+i*step,82+_h-19,step-2,7),UI.GOOD if i<local else UI.GOLD if (i+1)%10==0 else UI.RULE)
@@ -284,6 +303,7 @@ func _chart_controls(place: int) -> void:
 		var btn:=_button(["Gear","Skills","Lessons","Party"][i],Rect2(_gutter+i*(width+8),_b-56,width,52),titles[i],commands[i])
 		if i>=2: btn.disabled=view.copy
 		if _compact and team: btn.add_theme_font_size_override("font_size",14)
+		if i==3 and view.line.size()<view.capacity and not _compact: btn.text="Спутники"
 		if i==3: btn.tooltip_text="Выбрать спутника · свободно мест %d"%(int(view.capacity)-view.line.size())
 
 func _play_controls() -> void:
@@ -354,6 +374,7 @@ func _details(n: int,item: Dictionary) -> void:
 	_label(Rect2(_x,414,_a,23),"%s  ·  %d зол.  ·  %d опыта"%[prize,prizes[0],prizes[1]],15,UI.GOLD,true)
 	UI.line(labels,Rect2(_x,446,_a,1))
 	var notice := ""
+	var occupied := false
 	var tone := UI.MUTED
 	var result_visible := not receipt.is_empty() and (selected==target or int(receipt.last.stage)==selected or _watching)
 	if view.copy:
@@ -377,6 +398,7 @@ func _details(n: int,item: Dictionary) -> void:
 		for hero in home.heroes:
 			if int(hero.id) in _line_for(n) and not str(hero.busy_reason).is_empty():
 				notice=hero.busy_reason
+				occupied=true
 				tone=UI.WARN
 				break
 	_notice=_label(Rect2(_x,452,_a,_b-589),notice,16,tone,true,false,true)
@@ -385,7 +407,7 @@ func _details(n: int,item: Dictionary) -> void:
 	var extra := ""
 	var extra_cmd: Callable
 	if _watching:
-		_label(Rect2(_x,_b-113,_a,82),"Просмотр последней встречи\nне выдаёт наград.",16,UI.MUTED,true,false,true)
+		_label(Rect2(_x,_b-113,_a,82),"Пауза и скорость меняют\nтолько воспроизведение.",16,UI.MUTED,true,false,true)
 		return
 	if view.copy:
 		action="Создать продолжение"
@@ -407,8 +429,8 @@ func _details(n: int,item: Dictionary) -> void:
 		action="В бой  ·  "+_number(n)
 		cmd=_order.bind({"kind":"fight","stage":n})
 		if view.income is Dictionary:
-			extra="Добыча  +%d"%int(5*view.income.gold)
-			extra_cmd=_open.bind("Lessons")
+			extra="Где добыть"
+			extra_cmd=_open.bind("Lessons","Single")
 	else:
 		action="До рубежа  ·  %d боёв"%(10-n%10)
 		cmd=_order.bind({"kind":"march","stage":n})
@@ -419,18 +441,13 @@ func _details(n: int,item: Dictionary) -> void:
 	if extra!="":
 		var more:=_button("Single",Rect2(_x,_b-124,width,44),extra,extra_cmd)
 		if boss and not played: more.tooltip_text="Показать источник, доход и цену обучения"
+		elif occupied: more.disabled=true
 	if has_replay:
 		_button("Replay",Rect2(_x+_a-width,_b-124,width,44),"Запись "+_number(int(receipt.last.stage)),_watch)
-	_button("Action",Rect2(_x,_b-68,_a,52),action,cmd,"primary")
+	_button("Action",Rect2(_x,_b-68,_a,52),action,cmd,"primary").disabled=occupied
 
 func _line_for(n: int) -> Array:
-	var result := []
-	var remaining := maxi(0,(n-1)/40-2)
-	for id in view.line:
-		if int(id)==1 or remaining>0:
-			result.append(int(id))
-			if int(id)!=1: remaining-=1
-	return result
+	return view.lines[(n-1)/40].map(func(id): return int(id))
 
 func _repeat(n: int,count: int) -> void:
 	if _line_for(n).size()<view.line.size():
@@ -447,9 +464,9 @@ func _repeat(n: int,count: int) -> void:
 	else:
 		_order({"kind":"repeat","stage":n,"count":count})
 
-func _open(which: String) -> void:
+func _open(which: String,source := "") -> void:
 	if _pending: return
-	var origin := labels.get_node_or_null(NodePath(which)) as Button
+	var origin := labels.get_node_or_null(NodePath(which if source.is_empty() else source)) as Button
 	if not origin: return
 	_panel=which
 	modal.open_panel("Обучение" if which=="Lessons" else "Отряд",origin,board,580 if which=="Lessons" else 478)
@@ -460,9 +477,8 @@ func _open(which: String) -> void:
 func _training() -> void:
 	var p := modal.sheet
 	var lead: Dictionary=home.heroes[0]
-	var rank := mini((int(lead.level)-1)/3,10)
-	var attack := int(lead.attack)+rank+int(view.lessons[0])+int(not view.guard)
-	var life := int(lead.health)+2*rank+6*int(view.lessons[1])+10*int(view.guard)
+	var attack := int(view.attack)
+	var life := int(view.health)
 	UI.text(p,Rect2(32,99,560,28),"%s  ·  ур. %s  ·  атака %d  ·  здоровье %d"%[lead.name,lead.level,attack,life],17,UI.INK)
 	UI.text(p,Rect2(32,128,560,28),"Только в главах  ·  казна %s зол."%view.gold,16,UI.MUTED)
 	for i in 2:
