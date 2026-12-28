@@ -405,6 +405,7 @@ impl Session {
         let n = views::report_for(&self.state, id).ok_or(STALE)?.attempt;
         let mut view = views::archived(&self.state, n)?;
         rotation::describe(&mut view, &self.state, n);
+        cycles::attach_timing(&mut view, &self.state, n);
         view["room"] = view["battle"]["room"].clone();
         self.live.memory.attach(id, n, &mut view);
         view["continuation"] = crate::company::targets::continuation(&self.state, n);

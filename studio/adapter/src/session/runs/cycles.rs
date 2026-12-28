@@ -241,6 +241,11 @@ fn group(s: &State, a: &Sample) -> Result<Value, String> {
         "mastery":{"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace,"cover":cover,"sunder":sunder,"mend":mend}}));
     }
     let mut group = json!({"title":names.join(", "),"slots":a.slots.map(|id| if id==0{String::new()}else{id.to_string()}),"elapsed_units":a.elapsed.to_string(),"active_units":a.active.to_string(),"steps":a.ticks.to_string(),"cycles":(a.wins+a.losses).to_string(),"wins":a.wins.to_string(),"losses":a.losses.to_string(),"gold":a.gold.to_string(),"metal":a.metal.to_string(),"loot":a.wins.to_string(),"members":members});
+    attach_activity(s, a, &mut group);
+    Ok(group)
+}
+
+fn attach_activity(s: &State, a: &Sample, group: &mut Value) {
     if let Some(p) = a.paused
         && !s
             .trails
@@ -256,8 +261,100 @@ fn group(s: &State, a: &Sample) -> Result<Value, String> {
     {
         group["activity"] = json!({"active_units":a.active.to_string(),"paused_units":p.to_string(),"other_units":other.to_string()});
     }
-    Ok(group)
 }
+
+// У отчёта свой номер назначения. Похожий строй или свежее наблюдение
+// на карте не заменяют утраченное время уже оплаченного похода.
+fn timing(s: &State, n: u64) -> Option<Value> {
+    let c = &s.trails.company;
+    let id = s.assignment(n);
+    let a = c.samples.get(&id)?;
+    let end = views::report_for(s, id)?;
+    if end.attempt != n
+        || s.attempt_for(id).is_some()
+        || crate::session::orders::choice(s, n).ok()?.is_some()
+        || a.rooms != 0
+        || a.pending_ticks != 0
+        || a.members.iter().any(|m| m.pending != [0; 7])
+        || a.window == 0
+        || a.window > id
+        || a.ticks == 0
+        || a.ticks > a.active
+        || a.active > a.elapsed
+        || a.paused? > a.elapsed - a.active
+    {
+        return None;
+    }
+    let (key, team, grant) = if s.last.as_ref() == Some(end) {
+        (
+            s.trails.last_key()?,
+            &c.last_team.as_ref()?.0,
+            s.trails.history.last_grant,
+        )
+    } else {
+        let row = c.previous.iter().find(|row| row.end.attempt == n)?;
+        (row.key, &row.team.0, row.grant)
+    };
+    let slots = team.slots();
+    if a.grant != (key.route, key.difficulty, key.version)
+        || s.target_departure(n)?.key != key
+        || a.slots != slots.map(|h| h.map_or(0, HeroId::get))
+        || a.members.len() != team.participants().count()
+        || a.losses != u64::from(end.reward.is_none())
+        || grant.map(|g| (g.key, g.item_id)) != end.reward.map(|item| (key, item.id))
+    {
+        return None;
+    }
+    let cycles = a.wins.checked_add(a.losses)?;
+    if cycles == 0 || a.ticks < end.steps || (cycles == 1 && a.ticks != end.steps) {
+        return None;
+    }
+    if let Some(order) = c.series.orders.get(&n) {
+        order.halt?;
+        let income = order.income.snapshot();
+        if income.campaign != Some(s.campaign)
+            || income.slots != slots
+            || (
+                income.wins,
+                income.losses,
+                income.gold,
+                income.metal,
+                income.xp,
+            ) != (a.wins, a.losses, a.gold, a.metal, a.xp)
+            || end
+                .reward
+                .is_some_and(|item| income.recent_ids.last() != Some(&item.id))
+        {
+            return None;
+        }
+    } else {
+        let (gold, metal, xp) = if let Some(g) = grant {
+            let item = end.reward?;
+            let auto = match s.sort_history.entry(item.id) {
+                Some(e) if e.receipt.item.issued() == item => e.receipt.metal.get(),
+                Some(_) => return None,
+                None => 0,
+            };
+            (g.gold, g.metal.checked_add(auto)?, g.xp)
+        } else {
+            (0, 0, 0)
+        };
+        if cycles != 1 || (a.gold, a.metal, a.xp) != (gold, metal, xp) {
+            return None;
+        }
+    }
+    let mut result = json!({"active_units":a.active.to_string(),"steps":a.ticks.to_string(),"cycles":cycles.to_string()});
+    // Время всего окна продолжает расти после возвращения этого отряда.
+    attach_activity(s, a, &mut result);
+    Some(result)
+}
+
+pub(super) fn attach_timing(view: &mut Value, s: &State, n: u64) {
+    if let Some(value) = timing(s, n) {
+        view["timing"] = value;
+    }
+}
+
 pub(in crate::session) fn view(
     s: &State,
     prefix: &str,
