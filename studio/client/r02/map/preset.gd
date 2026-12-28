@@ -12,7 +12,7 @@ var _body := RichTextLabel.new()
 var _notice := Label.new()
 var _menus: Array[OptionButton] = []
 var _names: Array[Label] = []
-var _goal := OptionButton.new()
+var _goal: OptionButton
 var _background := CheckBox.new()
 var _save: Button
 var _current: Button
