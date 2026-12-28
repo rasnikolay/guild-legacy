@@ -401,7 +401,7 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			_briefing.close()
-		elif Navigation.details(event, _briefing.back, _briefing.body, _briefing.route):
+		elif Navigation.details(event, _briefing.back, _briefing.body, _briefing.other if _briefing.route.disabled else _briefing.route):
 			get_viewport().set_input_as_handled()
 		return
 	if event.keycode == KEY_F2 and not event.echo and not _about.disabled:

@@ -108,6 +108,11 @@ func _run() -> void:
 	_reply("home",updated,{})
 	_check(card.visible and card.route.disabled and not card.other.disabled and card._hint.text.contains("№5")
 		and menu.snapshot.briefing.help.heroes["4"].selected == "mend","Смена для №5 оставляет приём №4")
+	var down := InputEventKey.new()
+	down.keycode = KEY_DOWN
+	down.pressed = true
+	menu.get_node("Home")._input(down)
+	_check(card.other.has_focus(),"Стрелка вниз должна пропускать уже выбранный приём")
 	menu.free()
 	if not failed:
 		print("GL_HELP_ENTRY_OK")
