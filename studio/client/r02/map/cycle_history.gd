@@ -22,6 +22,9 @@ static func describe(view: Dictionary, fallback: String) -> String:
 			var active := int(row.active_units)
 			if active >= 0 and active <= units:
 				lines.append("Активное время отряда · " + _duration(active))
+		var steps := str(row.get("steps", ""))
+		if steps.is_valid_int() and int(steps) > 0:
+			lines.append("Шагов за полные циклы · " + steps)
 		lines.append("Всему отряду · золото +%s · металл +%s · вещей %s" % [row.gold, row.metal, row.loot])
 		lines.append(Income.progress(row.members))
 	return "\n".join(lines)
