@@ -81,6 +81,13 @@ func _leg(hips: Vector2, side: float, m: Motion) -> void:
 		_stroke(root.lerp(tip, 0.56), tip, 2.5, 0.55, Color("#c1926c"))
 
 
+func _arm(chest: Vector2, side: float, lead: bool, m: Motion) -> void:
+	# The striking shoulder follows through while the far arm braces.
+	# The base rig derives the palm and its shadow from the ground.
+	chest.y += _sink * (1.4 if lead else 0.6)
+	super._arm(chest, side, lead, m)
+
+
 func _head(chest: Vector2, m: Motion, roll: float) -> void:
 	super._head(chest + Vector2.DOWN * _sink, m, roll)
 
