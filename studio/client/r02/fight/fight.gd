@@ -459,6 +459,33 @@ func _numbers(data: Dictionary, keys: Array) -> bool:
 	return true
 
 
+# Номер цели в подписи относится к сорванному замаху. Текущая цель
+# героя могла смениться за оставшиеся шаги ускоренного кадра.
+func _interrupt_caption(view: Dictionary, event: Dictionary) -> String:
+	if event.get("attack") != "counter" or event.get("actor_id") != event.target_id:
+		return ""
+	if not _numbers(event, ["by_actor_id", "by_action_id", "victim_id"]):
+		return ""
+	var source := ""
+	var recipient := false
+	for hero in view.get("heroes", []):
+		if hero.actor_id == event.by_actor_id:
+			source = hero.hero_id
+		if hero.actor_id == event.victim_id:
+			recipient = true
+	if source.is_empty() or not recipient:
+		return ""
+	for hit in view.events:
+		if (hit.kind == "contact" and hit.attack != "counter" and hit.tick == event.tick
+				and hit.get("actor_id") == event.by_actor_id and hit.get("action_id") == event.by_action_id
+				and hit.get("victim_id") == event.actor_id and hit.target_id == event.actor_id):
+			var line := "№%s сорвал замах цели %d" % [source, int(event.actor_id)]
+			if int(event.get("pair_ticks", 0)) > 0:
+				line += " · откат −%d" % int(event.pair_ticks)
+			return line
+	return ""
+
+
 func _present(view: Dictionary) -> void:
 	_view = view
 	var outcome := ""
@@ -476,12 +503,9 @@ func _present(view: Dictionary) -> void:
 					outcome = "Герой №%s прикрыл союзника · %d" % [guardian.hero_id, event.brace_blocked]
 					break
 		elif event.kind == "interrupted" and event.get("reason") == "stagger" and event.has("by_actor_id"):
-			for hero in view.get("heroes", []):
-				if hero.actor_id == event.by_actor_id:
-					outcome = "Герой №%s сорвал удар" % hero.hero_id
-					if int(event.get("pair_ticks", 0)) > 0:
-						outcome += " · откат −%d" % int(event.pair_ticks)
-					break
+			var interruption := _interrupt_caption(view, event)
+			if not interruption.is_empty():
+				outcome = interruption
 		elif event.kind == "contact" and int(event.get("pair_blocked", 0)) > 0:
 			outcome = "Связка поглотила %d урона" % int(event.pair_blocked)
 		if event.kind == "started" and event.attack == "mend":
@@ -534,8 +558,6 @@ func _show_hud() -> void:
 			caption = "В фоне · зал %d · тыл №%s · %s" % [window.room, window.hero_id, outcome]
 	if crossing and caption.is_empty():
 		caption = "Цели следующего зала"
-	elif _view.has("heroes") and caption.is_empty():
-		caption = "Отряд выбирает цели и приёмы"
 	elif not _view.has("heroes") and not crossing and not _view.finished and int(_view.get("brace_remaining", 0)) > 0:
 		caption = "Прикрытие · осталось ударов %d" % int(_view.brace_remaining)
 	if _view.get("escort_failed", false) and not _view.finished:
@@ -555,6 +577,10 @@ func _show_hud() -> void:
 		panel.gold = str(balance.gold)
 		panel.metal = str(balance.metal)
 	_hud.present(panel)
+	if _view.has("heroes") and caption.is_empty() and not _view.finished:
+		# Оставляем штатную подсказку управления без общей фразы о выборе цели.
+		var message: Label = $HUD/Bottom/Message
+		message.text = message.text.get_slice("\n", 1)
 	# У общего HUD широкая строка сумм. Здесь часть её занимает отряд.
 	# Полные значения остаются в подсказках общего HUD.
 	for amount: Label in [$HUD/Top/Resources/Gold, $HUD/Top/Resources/Metal]:
