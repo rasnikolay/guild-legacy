@@ -60,8 +60,15 @@ static func choices(page: Control, index: int, initial: bool) -> void:
 		var b := UI.button(sheet,"Item%d"%i,Rect2(32+inset,y,560-inset,50),"",page.inspect_reward.bind(i))
 		b.tooltip_text=desc+"  ·  "+win
 		b.accessibility_name=b.tooltip_text
-		UI.text(b,Rect2(14,1,396-inset,48),desc,16,UI.TITLE,false,false,true)
-		UI.text(b,Rect2(411-inset,1,144,48),win,15,UI.GOLD,true)
+		# У номера победы до десяти цифр. Оставляем ему одну полную строку,
+		# а у названия сохраняем перенос и зазор до номера.
+		var description := UI.text(b,Rect2(14,1,396-inset,48),desc,16,UI.TITLE,false,false,true)
+		var count := UI.text(b,Rect2(0,1,144,48),win,15,UI.GOLD,true)
+		var font := count.get_theme_font("font")
+		var measured := font.get_string_size(win,HORIZONTAL_ALIGNMENT_LEFT,-1,count.get_theme_font_size("font_size"))
+		count.size.x=maxf(144,ceilf(measured.x)+8)
+		count.position.x=b.size.x-5-count.size.x
+		description.size.x=count.position.x-15
 	if many:
 		var y := h-75
 		UI.button(sheet,"Previous",Rect2(32,y,159,46),"‹  Назад",choices.bind(page,maxi(0,start-PAGE),false)).disabled=start==0

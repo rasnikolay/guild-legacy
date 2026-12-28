@@ -62,6 +62,12 @@ func _preview(b: Button, row: Dictionary) -> void:
 	if _returning or pinned or not b.is_visible_in_tree(): return
 	_delay.stop()
 	if source==b: return
+	# При переходе клавиатурой Godot убирает подсказку другой строки
+	# только в конце кадра. Скрываем её до появления нового номера.
+	var hovered := get_viewport().gui_get_hovered_control()
+	if hovered and hovered!=b and hovered.get_parent()==b.get_parent() and not hovered.tooltip_text.is_empty():
+		for hint in hovered.get_children(true):
+			if hint is PopupPanel: hint.hide()
 	source=b
 	_fill(row)
 	place()
