@@ -6,6 +6,8 @@ signal observed_actor_changed(actor_id: int)
 const Fighter := preload("res://r02/field/fighter.gd")
 const Contact := preload("res://r02/field/contact.gd")
 const Company := preload("res://r02/insignia/company.gd")
+const Role := preload("res://r02/insignia/role.gd")
+const BADGE := Rect2(-72, -90, 30, 30)
 const INK := Color("#121625")
 const DANGER := Color("#ff9063")
 
@@ -16,6 +18,8 @@ var _contacts: Node2D
 var _windups: Array = []
 var _actor := -1
 var _faint := Node2D.new()
+var _badge := Role.new()
+var _roles: Dictionary[int, String] = {}
 
 
 func bind(stage: Node2D, actors: Node2D, contacts: Node2D,
@@ -36,10 +40,13 @@ func bind(stage: Node2D, actors: Node2D, contacts: Node2D,
 	add_child(_faint)
 	_faint.modulate.a = 0.32
 	_faint.draw.connect(_draw_faint)
+	add_child(_badge)
+	_badge.size = BADGE.size
 
 
 func reset() -> void:
 	_windups = []
+	_roles.clear()
 	_select(-1)
 	hide()
 
@@ -49,9 +56,15 @@ func present(view: Dictionary) -> void:
 		reset()
 		return
 	_windups = view.get("windups", [])
+	_roles.clear()
+	for row: Dictionary in view.heroes:
+		var id := int(row.actor_id)
+		if _members.has(id) and _members[id].hero_id == row.get("hero_id"):
+			_roles[id] = Role.from_build(row)
 	show()
 	if _actor >= 0:
-		if not _members.has(_actor) or _members[_actor].down:
+		if not _roles.has(_actor) or _members[_actor].down:
+			_select(-1)
 			release_focus()
 		else:
 			_refresh()
@@ -59,9 +72,11 @@ func present(view: Dictionary) -> void:
 
 func _pick(point: Vector2) -> int:
 	var found := -1
+	var hand := -1
+	var nearest := 14.0
 	for id: int in _members:
 		var hero := _members[id]
-		if hero.down:
+		if hero.down or not _roles.has(id):
 			continue
 		# Include the torso above the footprint used for ground interaction.
 		var enlarged: bool = (_members.size() == 1 and hero.slot in [0, 1]
@@ -71,7 +86,17 @@ func _pick(point: Vector2) -> int:
 		if hero.contains_point(point) or torso.has_point(point):
 			if found < 0 or hero.position.y >= _members[found].position.y:
 				found = id
-	return found
+		# Prefer a visible body over a neighbouring grip. Never pick by blade tip.
+		var grip: Vector2 = hero.position + hero._model.transform * hero._model.blade_base()
+		var distance := point.distance_to(grip)
+		if distance < nearest:
+			nearest = distance
+			hand = id
+	if found >= 0:
+		return found
+	if _badge.visible and _badge.get_rect().has_point(point):
+		return _actor
+	return hand
 
 
 func _has_point(point: Vector2) -> bool:
@@ -87,7 +112,7 @@ func _enter() -> void:
 func _move(direction: int) -> void:
 	var ids: Array[int] = []
 	for id: int in _members:
-		if not _members[id].down:
+		if _roles.has(id) and not _members[id].down:
 			ids.append(id)
 	if ids.is_empty():
 		return
@@ -138,6 +163,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _select(id: int) -> void:
+	if id >= 0 and (not _roles.has(id) or not _members.has(id) or _members[id].down):
+		return
 	if id == _actor:
 		return
 	_actor = id
@@ -147,11 +174,22 @@ func _select(id: int) -> void:
 
 
 func muted(hit: Contact) -> bool:
+	if _actor >= 0 and hit.school != null and hit.school._action > 0:
+		if hit.school._cover > 0 and hit.school._source == _actor:
+			return false
+		if (hit.school._action == hit.action_id and hit.school._source == hit.actor_id
+				and _actor in hit.school._ids):
+			return false
 	return (_actor >= 0 and hit.actor_id != _actor and hit.victim_id != _actor
 			and hit.guardian != _actor and hit.second_patient != _actor)
 
 
 func _refresh() -> void:
+	var role: String = _roles.get(_actor, "")
+	if _badge._id != role:
+		_badge.present(role)
+	if _badge.visible:
+		_badge.position = _members[_actor].position + BADGE.position
 	for hit: Contact in _contacts.get_children():
 		hit.self_modulate.a = 0.5 if muted(hit) else 1.0
 	_faint.queue_redraw()
@@ -176,13 +214,16 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 44, angle - 1.33, angle + 1.33, 24, INK, 9.0, true)
 		draw_arc(Vector2.ZERO, 44, angle - 1.33, angle + 1.33, 24, tone, 4.0, true)
 	draw_set_transform(Vector2.ZERO)
-	Company.stamp(self, hero.position + Vector2(-54, 0), hero.emblem, 9)
+	# The compact formation already carries a personal seal beside HP.
+	if not _badge.visible:
+		Company.stamp(self, hero.position + Vector2(-54, 0), hero.emblem, 9)
 	for windup: Dictionary in _windups:
 		var source := int(windup.get("actor_id", -1))
 		if source == _actor and windup.get("attack") != "mend":
 			for victim in windup.get("victim_ids", []):
 				_mark(int(victim), tone, 1)
-		elif int(windup.get("victim_id", -1)) == _actor and _targets.has(source):
+		elif _targets.has(source) and (int(windup.get("victim_id", -1)) == _actor
+				or _actor in windup.get("victim_ids", [])):
 			_mark(source, DANGER, -1)
 
 
