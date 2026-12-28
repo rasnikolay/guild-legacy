@@ -243,7 +243,7 @@ pub fn view(
                 };
                 exchanges.push(
                     json!({"key":key,"preview":true,"item_id":item_id,"title":label(*item),
-                    "owner":from.name,"reason":reason}),
+                    "owner":from.name,"owner_id":owner.get().to_string(),"reason":reason}),
                 );
             }
         }
