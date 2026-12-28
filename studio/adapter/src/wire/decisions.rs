@@ -15,6 +15,25 @@ fn check(s: &State, n: u64, facts: &[DecisionFacts]) -> Result<(), &'static str>
             .ok_or(INVALID)?;
         (&row.threats, &row.team)
     };
+    if facts.iter().any(|f| f.rear_reply.is_some()) {
+        let ticks = super::moments::read(s, n)?.1;
+        let mut actions = std::collections::BTreeSet::new();
+        let places = team.slots();
+        for (i, f) in facts.iter().enumerate() {
+            let Some(reply) = f.rear_reply else { continue };
+            let hero = team.participants().nth(i).ok_or(INVALID)?;
+            // При гибели врага остаётся время отменённого, а не состоявшегося удара.
+            if !places[2..].contains(&Some(hero))
+                || !actions.insert(reply.action_id)
+                || reply.tick >= ticks
+                || (reply.hp != 0
+                    && (reply.contact_tick >= ticks
+                        || threats.get(i).ok_or(INVALID)?.flank.contacts == 0))
+            {
+                return Err(INVALID);
+            }
+        }
+    }
     if facts.iter().any(|f| f.heavy_stagger.is_some()) {
         let ticks = super::moments::read(s, n)?.1;
         let mut interrupted = std::collections::BTreeSet::new();

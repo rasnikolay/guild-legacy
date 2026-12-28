@@ -1427,6 +1427,63 @@ mod ordered {
         assert!(crate::wire::decisions::record(&mut end, n, &facts).is_err());
     }
     #[test]
+    fn ответ_тылового_героя_должен_сохранить_своё_место_и_план_отменённого_обхода() {
+        let (_, a) = triple();
+        let mut end = finish(&a);
+        let n = end.last.unwrap().attempt;
+        let mut rows = crate::wire::decisions::read(&end, n).unwrap();
+        end.trails.company.decisions.remove(&n);
+        let hit = crate::arena::RearReply {
+            actor_id: 1,
+            action_id: 16,
+            by_action_id: 17,
+            tick: 98,
+            contact_tick: 103,
+            damage: 5,
+            hp: 0,
+            rear_loss: 0,
+        };
+        rows[0].rear_reply = Some(hit);
+        assert!(crate::wire::decisions::record(&mut end, n, &rows).is_err());
+        rows[0].rear_reply = None;
+        rows[2].rear_reply = Some(hit);
+        crate::wire::decisions::record(&mut end, n, &rows).unwrap();
+        let v = views::archived(&copy(&end), n).unwrap();
+        assert_eq!(v["members"][2]["hero_id"], v["slots"][2]);
+        assert_eq!(v["members"][2]["facts"]["rear_reply"]["contact_tick"], 103);
+        assert!(v["members"][0]["facts"].get("rear_reply").is_none());
+    }
+    #[test]
+    fn потеря_от_обхода_должна_входить_в_пределы_зала_и_общую_потерю_героя() {
+        let (_, a) = triple();
+        let mut end = finish(&a);
+        let n = end.last.unwrap().attempt;
+        let mut rows = crate::wire::decisions::read(&end, n).unwrap();
+        end.trails.company.decisions.remove(&n);
+        let t = &mut end.trails.company.threats[2];
+        t.pressure.hp_loss -= 6;
+        t.flank.contacts = 2;
+        t.flank.hp_loss = 6;
+        rows[2].rear_loss = 6;
+        rows[2].rear_reply = Some(crate::arena::RearReply {
+            actor_id: 1,
+            action_id: 16,
+            by_action_id: 17,
+            tick: 94,
+            contact_tick: 100,
+            damage: 5,
+            hp: 1,
+            rear_loss: 3,
+        });
+        assert!(crate::wire::decisions::record(&mut end, n, &rows).is_err());
+        rows[2].rear_reply.as_mut().unwrap().contact_tick = 99;
+        crate::wire::decisions::record(&mut end, n, &rows).unwrap();
+        let saved = copy(&end);
+        let f = crate::wire::decisions::read(&saved, n).unwrap()[2];
+        assert_eq!((f.rear_loss, f.rear_reply.unwrap().rear_loss), (6, 3));
+    }
+
+    #[test]
     fn срыв_должен_учесть_автора_и_другую_цель_после_переноса() {
         let (_, a) = triple();
         let mut end = finish(&a);
