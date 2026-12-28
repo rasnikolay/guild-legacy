@@ -72,8 +72,10 @@ func _check() -> void:
 	lesson.present(view,home)
 	_expect(lesson._portrait._trying and lesson._portrait._role.text == "Защитник"
 		and home.heroes[0].role.id == "swordsman", "Примерка не должна менять текущую роль")
-	_expect(lesson._cost.text == "Смена бесплатна" and lesson._note.text.contains(brace.role_after.effect),
-		"Примерка должна показывать бесплатную смену и эффект выбранной роли")
+	_expect(lesson._cost.text == "Смена бесплатна" and lesson._apply.text == "Выбрать " + brace.title
+		and lesson._titles[1].text == brace.title and lesson._effects[1].text == brace.effect
+		and not lesson._note.text.contains(brace.title),
+		"Примерка должна сохранить название и эффект карточки и назвать бесплатное действие")
 	lesson.leave()
 	_expect(_sent == {"op":"progress"}, "Esc при примерке должен вернуть развитие без подтверждения")
 	view.erase("skill_offer")

@@ -256,13 +256,14 @@ func _comparison(action: Dictionary) -> String:
 	if not _training:
 		return "Откроются два приёма и два пассивных умения. Роль героя сохранится.\nПосле оплаты можно бесплатно примерить и выбрать приём."
 	var before: Dictionary = _actions.get(_saved_move,{})
-	var change: String = "Выбран приём · " + action.title
+	var change := "Вторая активная ячейка"
 	if before.get("selected") == true and before.get("category") == "secondary":
-		change = "%s → %s" % [before.title,action.title]
+		change = "Заменит приём «%s»" % before.title
 	elif _saved_move.is_empty() and heroes.current.get("role") is Dictionary and heroes.current.role.get("id") == "swordsman":
-		change = "Без второго приёма → " + action.title
-	var benefit: String = action.role_after.get("effect","") if action.get("role_after") is Dictionary else ""
-	return change + ("   ·   " + benefit if not benefit.is_empty() else "") + "\nЗапись в набор — отдельное действие."
+		change = "Займёт свободную вторую ячейку"
+	if action.get("role_after") is Dictionary and not _offer.is_empty() and _portrait._trying:
+		change += "   ·   Новая роль — " + _portrait._role.text
+	return change + ". Запись в набор — отдельное действие."
 
 
 func _render(message: String) -> void:
@@ -271,7 +272,7 @@ func _render(message: String) -> void:
 	var locked := reviewing or _pending or _stale
 	_mission.text = "Тренировка · Для всей гильдии"
 	if _training:
-		_mission.text = "Примерка · " + action.title if reviewing else "Приём на время восстановления мощного удара"
+		_mission.text = "На время восстановления мощного удара"
 	_portrait.present(_account,_hero,action.get("role_after") if reviewing else null,_branch)
 	for i in 2:
 		var row: Dictionary = _actions[IDS[i]]
@@ -280,9 +281,7 @@ func _render(message: String) -> void:
 			role = heroes.current.role
 		_badges[i].present(role.get("id"))
 		_titles[i].text = row.title
-		if _badges[i].visible:
-			_titles[i].text = role.title
-		_effects[i].text = (row.title + "\n" if _badges[i].visible else "") + row.effect
+		_effects[i].text = row.effect
 		var state := "Против одного не применяется" if i == 0 else "Защита действует после попадания по врагу"
 		if row.selected:
 			state = "Сейчас у героя   ·   " + state
@@ -296,9 +295,10 @@ func _render(message: String) -> void:
 		_cards[i].queue_redraw()
 	_apply.text = "Примерить приём" if _training else "Проверить стоимость"
 	if reviewing:
-		_apply.text = "Сменить приём" if _training else "Оплатить тренировку"
+		_apply.text = "Выбрать " + action.title if _training else "Оплатить тренировку"
 	_cost.position = Vector2(40,635) if reviewing else Vector2(536,494)
 	_cost.size = Vector2(470,56) if reviewing else Vector2(704,56)
+	_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if reviewing else HORIZONTAL_ALIGNMENT_LEFT
 	_cost.text = _price(action)
 	_note.text = message
 	if _note.text.is_empty():
@@ -324,7 +324,7 @@ func _render(message: String) -> void:
 	_apply.visible = not _save.visible
 	_save.tooltip_text = _record.get("title","")
 	if _save.visible:
-		_mission.text = "Действующий приём · " + action.title
+		_mission.text = "Запись действующего приёма"
 		_cost.text = _save.tooltip_text
 		_note.text = "В набор войдёт текущая экипировка героя. Чтобы примерить другой приём, выберите его карточку."
 		_save.text = "В набор №2 · " + action.title
