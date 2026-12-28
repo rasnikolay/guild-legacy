@@ -239,6 +239,7 @@ impl Live {
         s: &State,
         work: &mut Catch,
         flush: bool,
+        legacy: bool,
     ) -> Result<Option<State>, String> {
         if flush && work.draft.is_none() && !more(s) {
             return Ok(None);
@@ -256,7 +257,7 @@ impl Live {
                 if draft.sequence() != previous
                     && (previous == s.sequence() || previous / 32 != draft.sequence() / 32)
                 {
-                    if rotation::reserve(&mut draft)? {
+                    if rotation::reserve(&mut draft, legacy)? {
                         self.reset_cursors(&draft)?;
                     }
                 }
@@ -277,15 +278,25 @@ impl Live {
     }
     // До подтверждения записи сохраняем исходное время входа. На отказе
     // переносим только его: черновик и курсоры будут восстановлены с основы.
+    #[cfg(test)]
     pub(super) fn stage_portion(
         &mut self,
         s: &State,
         flush: bool,
     ) -> Result<Option<State>, String> {
+        self.stage_for_slot(s, flush, false)
+    }
+
+    fn stage_for_slot(
+        &mut self,
+        s: &State,
+        flush: bool,
+        legacy: bool,
+    ) -> Result<Option<State>, String> {
         let Some(mut work) = self.catch.take() else {
             return Ok(None);
         };
-        let saved = self.portion(s, &mut work, flush)?;
+        let saved = self.portion(s, &mut work, flush, legacy)?;
         self.catch = Some(work);
         Ok(saved)
     }
@@ -294,7 +305,10 @@ impl Session {
     pub(in crate::session) fn catch_up(&mut self, flush: bool) -> Result<Value, String> {
         if !(flush && self.prefix.is_empty()) {
             let opening = self.live.held_opening();
-            match self.live.stage_portion(&self.state, flush) {
+            match self
+                .live
+                .stage_for_slot(&self.state, flush, self.profiles.legacy_selected())
+            {
                 Ok(Some(saved)) => {
                     let more = more(&saved);
                     self.persist_checkpoint(saved)?;
@@ -518,12 +532,24 @@ pub(in crate::session) mod first_portion {
         assert!(!Live::after_write_error(&end, Some(101)).unwrap().waiting());
     }
     fn full(base: State) -> State {
-        let fill = |count: usize, extra: u32| {
+        let limit = guild_profiles::MAX_BYTES - outcome_reserve(&base);
+        fill_to(base, limit)
+    }
+
+    fn fill_to(base: State, limit: usize) -> State {
+        let fill = |count: usize, extra: usize| {
             let mut s = base.clone();
             let mut stock = s.inventory.storage().to_vec();
             for i in 0..count {
                 let issued = IssuedItem {
-                    id: ItemId::new(1_000_000 + i as u128).unwrap(),
+                    id: ItemId::new(
+                        if i < count - extra {
+                            1_000_000
+                        } else {
+                            10_000_000
+                        } + i as u128,
+                    )
+                    .unwrap(),
                     source: Source::Legacy,
                     spec: ItemSpec {
                         def: ItemDef::LegacyBlade,
@@ -535,21 +561,83 @@ pub(in crate::session) mod first_portion {
                 stock.push(Item::restore(issued, 0, false).unwrap());
             }
             s.inventory = Inventory::restore(
-                ItemId::new(10u128.pow(7 + extra)).unwrap(),
+                ItemId::new(100_000_000).unwrap(),
                 base.inventory.heroes().map(|(h, e)| (h, e.clone())),
                 stock,
             )
             .unwrap();
             s
         };
-        let limit = guild_profiles::MAX_BYTES - outcome_reserve(&base);
         let two = encode(&fill(2, 0)).unwrap().len();
         let width = encode(&fill(3, 0)).unwrap().len() - two;
-        let s = fill(2 + (limit - two) / width, ((limit - two) % width) as u32);
+        let s = fill(2 + (limit - two) / width, (limit - two) % width);
         let bytes = encode(&s).unwrap();
         assert_eq!(bytes.len(), limit);
         s
     }
+    fn check_slot_limit(pair: bool) {
+        use crate::{book, session::atlas};
+        let mut s = away_order();
+        if pair {
+            let v = guild_systems::drops::atlas_data::get(3, 0).unwrap();
+            let key = atlas::offer(&s, "map", v).unwrap().key;
+            let cmd = atlas::depart(
+                &s,
+                "map",
+                &key,
+                Some(["3", "", "", "", ""].map(str::to_owned)),
+            )
+            .unwrap();
+            s = s.apply(s.revision, cmd).unwrap().unwrap();
+            s.trails.playback = Some(Playback::BACKGROUND);
+            s.enable_series(Some(100)).unwrap();
+        }
+        let mut live = Live::default();
+        live.ensure(&s).unwrap();
+        let initial = s.sequence();
+        for _ in 0..100 {
+            live.away_step(&mut s, 200, 60).unwrap();
+            if s.sequence() != initial {
+                break;
+            }
+        }
+        assert!(s.sequence() > initial && book::requires_separate_copy(&s));
+        let series = s.trails.company.series.clone();
+        assert_eq!(
+            series.pending.values().filter(|b| b.3 > 0).count(),
+            if pair { 2 } else { 1 }
+        );
+        let journal = s.journal.clone();
+        book::retain_legacy(&mut s);
+        let limit = guild_profiles::MAX_BYTES - 64 * 1024;
+        for extra in [0, 1] {
+            let mut draft = fill_to(s.clone(), limit + extra);
+            draft.journal = journal.clone();
+            assert!(encode(&draft).unwrap().len() > limit);
+            let mut separate = draft.clone();
+            assert!(rotation::reserve(&mut separate, false).unwrap());
+            assert!(separate.trails.company.series.pending.is_empty());
+            assert_eq!(separate.journal, journal);
+            assert_eq!(rotation::reserve(&mut draft, true).unwrap(), extra > 0);
+            if extra == 0 {
+                assert_eq!(draft.trails.company.series, series);
+                assert_eq!(draft.journal, s.journal);
+            } else {
+                assert!(draft.trails.company.series.pending.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn порог_слота_должен_учитывать_записываемый_журнал() {
+        check_slot_limit(false);
+    }
+
+    #[test]
+    fn порог_слота_должен_сохранять_остатки_двух_групп() {
+        check_slot_limit(true);
+    }
+
     pub(in crate::session) fn check_repeat_limit(base: State) {
         let s = full(base);
         let bytes = encode(&s).unwrap();

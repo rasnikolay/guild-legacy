@@ -288,7 +288,12 @@ impl Live {
         }
         Ok(draft)
     }
+    #[cfg(test)]
     fn settle(&mut self, s: &State) -> Result<State, String> {
+        self.settle_for_slot(s, false)
+    }
+
+    fn settle_for_slot(&mut self, s: &State, legacy: bool) -> Result<State, String> {
         let mut draft = s.clone();
         std::mem::take(&mut self.time).apply(&mut draft);
         let mut rows = std::mem::take(&mut self.pending);
@@ -320,7 +325,7 @@ impl Live {
                 let mut saved = self.snapshot(&draft)?;
                 saved.revision = s.revision.checked_add(1).ok_or(STALE)?;
                 if saved.sequence() != s.sequence() {
-                    rotation::reserve(&mut saved)?;
+                    rotation::reserve(&mut saved, legacy)?;
                 }
                 return Ok(saved);
             }
@@ -367,7 +372,10 @@ impl Session {
     }
     pub(super) fn settle(&mut self) -> Result<Value, String> {
         if !self.live.pending.is_empty() {
-            match self.live.settle(&self.state) {
+            match self
+                .live
+                .settle_for_slot(&self.state, self.profiles.legacy_selected())
+            {
                 Ok(draft) => {
                     self.persist(draft)?;
                 }
