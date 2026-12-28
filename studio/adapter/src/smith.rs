@@ -5,7 +5,7 @@ use guild_systems::{
     campaign::{FOUNDER, State},
     forge::{self, Action, Change, ForgeError, Preview},
     ids::{HeroId, ItemId},
-    inventory::{InventoryError, Item, Location, Property, Quality, Slot, Source},
+    inventory::{InventoryError, Item, Location, Property, Slot, Source},
     loadouts::Preset,
     skills::{Action as Skill, Plan},
     stats,
@@ -50,15 +50,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         Source::Legacy => "Из прежнего сохранения",
         Source::Route => "Награда за вылазку",
     };
-    let plural = matches!(item.slot(), Slot::Gloves | Slot::Boots);
-    let quality = match (issued.spec.quality, plural) {
-        (Quality::Gray, false) => "Серый",
-        (Quality::Green, false) => "Зелёный",
-        (Quality::Blue, false) => "Синий",
-        (Quality::Gray, true) => "Серые",
-        (Quality::Green, true) => "Зелёные",
-        (Quality::Blue, true) => "Синие",
-    };
+    let quality = crate::gear::quality(item);
     let mut property = format!("{} +{}", parameter(item), item.value());
     match item.effective_property() {
         Some(Property::Group(n)) => property.push_str(&format!(
@@ -198,10 +190,7 @@ pub(crate) fn training(s: &State, hero: HeroId, shown: &Preview) -> Option<(Plan
 }
 
 fn parameter(item: &Item) -> &'static str {
-    match item.slot() {
-        Slot::Blade | Slot::Gloves => "Атака",
-        Slot::Chest | Slot::Boots => "Здоровье",
-    }
+    crate::gear::stat(item.slot())
 }
 
 fn forecast(
@@ -366,8 +355,8 @@ fn comparison(
     let mut add = |title: &str, before: u32, after: u32| {
         rows.push([title.into(), before.to_string(), after.to_string()]);
     };
-    match item.slot() {
-        Slot::Chest | Slot::Boots => {
+    match item.slot().is_attack() {
+        false => {
             let hp = diff.start_hp(30);
             add(
                 "Здоровье на старте",
@@ -375,7 +364,7 @@ fn comparison(
                 hp.after.saturating_add(selection.health_bonus()),
             );
         }
-        Slot::Blade | Slot::Gloves => {
+        true => {
             let mut single = |title: &str, shielded: bool| {
                 let hit = diff.basic(1, shielded);
                 add(

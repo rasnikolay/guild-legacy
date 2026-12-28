@@ -18,7 +18,7 @@ use crate::{arena::Build, names::title};
 use guild_systems::{
     formation::{Formation, Slots},
     ids::{HeroId, ItemId},
-    inventory::{Inventory, Item},
+    inventory::{Inventory, Item, Slot},
     loadouts::{Loadout, Loadouts, Preset},
     roster::{
         Roster,
@@ -102,14 +102,14 @@ pub(crate) fn set_skills(set: &Loadout) -> String {
         Some(Secondary::BraceHit) => names.push("Резерв — Защитный удар"),
         _ => {}
     }
-    if set.slots == [None; 4] {
+    if set.slots == [None; Slot::COUNT] {
         String::new()
     } else {
         names.join(" · ")
     }
 }
 
-pub(crate) fn set_items(inventory: &Inventory, set: &Loadout) -> [String; 4] {
+pub(crate) fn set_items(inventory: &Inventory, set: &Loadout) -> [String; Slot::COUNT] {
     set.slots.map(|slot| match slot {
         None => "—".into(),
         Some(id) => match inventory.item(id) {
@@ -155,13 +155,32 @@ pub fn exchange(
         .strip_prefix("exchange:")
         .and_then(|pair| pair.split_once(':'))
         .ok_or(STALE)?;
+    let (item, target) = match item.split_once(':') {
+        Some((item, "12")) => (item, Some(Slot::Ring1)),
+        Some((item, "13")) => (item, Some(Slot::Ring2)),
+        Some(_) => return Err(STALE.into()),
+        None => (item, None),
+    };
     let id = item
         .parse()
         .ok()
         .and_then(ItemId::new)
         .filter(|id| id.get().to_string() == item)
         .ok_or(STALE)?;
-    Exchange::new(roster, inventory, locks, revision, hero(to)?, id).map_err(str::to_owned)
+    let slot = inventory.item(id).ok_or(STALE)?.slot();
+    if slot.is_ring() != target.is_some() {
+        return Err(STALE.into());
+    }
+    Exchange::new_at(
+        roster,
+        inventory,
+        locks,
+        revision,
+        hero(to)?,
+        id,
+        target.unwrap_or(slot),
+    )
+    .map_err(str::to_owned)
 }
 
 pub fn offer(exchange: &Exchange, key: &str) -> Value {
@@ -170,7 +189,10 @@ pub fn offer(exchange: &Exchange, key: &str) -> Value {
         .previous_owner()
         .map(|(_, name)| name)
         .unwrap_or("Склад");
-    let to = preview.recipient().1;
+    let mut to = preview.recipient().1.to_owned();
+    if preview.slot().is_ring() {
+        to.push_str(&format!(" · {}", crate::names::slot_name(preview.slot())));
+    }
     let incoming = label(preview.incoming());
     let outgoing = preview
         .replaced()
@@ -233,18 +255,22 @@ pub fn view(
             let from = roster.hero(owner).map_err(|_| STALE)?;
             for item in other.items() {
                 let item_id = item.id().get().to_string();
-                let reason = Exchange::new(roster, inventory, locks, 0, id, item.id())
-                    .err()
-                    .unwrap_or("");
-                let key = if reason.is_empty() {
-                    format!("{prefix}:company:exchange:{number}:{item_id}")
-                } else {
-                    String::new()
-                };
-                exchanges.push(
-                    json!({"key":key,"preview":true,"item_id":item_id,"title":label(*item),
-                    "owner":from.name,"owner_id":owner.get().to_string(),"reason":reason}),
-                );
+                for &slot in crate::gear::destinations(item) {
+                    let reason = Exchange::new_at(roster, inventory, locks, 0, id, item.id(), slot)
+                        .err()
+                        .unwrap_or("");
+                    let mut title = label(*item);
+                    let mut key = format!("{prefix}:company:exchange:{number}:{item_id}");
+                    if slot.is_ring() {
+                        title.push_str(&format!(" → {}", crate::names::slot_name(slot)));
+                        key.push_str(&format!(":{}", slot as usize));
+                    }
+                    if !reason.is_empty() {
+                        key.clear();
+                    }
+                    exchanges.push(json!({"key":key,"preview":true,"item_id":item_id,"title":title,"slot":slot as usize,
+                        "owner":from.name,"owner_id":owner.get().to_string(),"reason":reason}));
+                }
             }
         }
         heroes.push(json!({"id":number.to_string(),"name":member.name,"level":member.progress.level().to_string(),
@@ -341,6 +367,43 @@ mod tests {
             .unwrap();
         assert_eq!(set["items"][0], label(*blade));
         assert_eq!(set["skills"], "Мощный удар · Стойкость");
+    }
+
+    #[test]
+    fn кольцо_спутника_должно_требовать_выбор_места_для_обмена() {
+        let (roster, mut inventory, pairs) = pair();
+        let locks = Locks::default();
+        let spec = guild_systems::chapters::Stage::new(90)
+            .unwrap()
+            .drops()
+            .next()
+            .unwrap()
+            .spec;
+        let id = inventory.issue(spec).unwrap().id;
+        inventory
+            .equip_at(pairs[1].owner(), id, Slot::Ring1)
+            .unwrap();
+        let data = view(&roster, &inventory, &pairs, &locks, "2:2").unwrap();
+        let rows = data["heroes"][0]["exchanges"].as_array().unwrap();
+        let choices: Vec<_> = rows
+            .iter()
+            .filter(|row| row["item_id"] == id.get().to_string())
+            .collect();
+        assert_eq!(choices.len(), 2);
+        assert_ne!(choices[0]["title"], choices[1]["title"]);
+        for (row, slot) in choices.iter().zip([Slot::Ring1, Slot::Ring2]) {
+            let key = row["key"].as_str().unwrap();
+            let missing = key.rsplit_once(':').unwrap().0;
+            assert!(exchange("2:2", missing, 2, &roster, &inventory, &locks).is_err());
+            let plan = exchange("2:2", key, 2, &roster, &inventory, &locks).unwrap();
+            assert_eq!(plan.preview().slot(), slot);
+            assert!(
+                offer(&plan, "confirm")["after"][1]
+                    .as_str()
+                    .unwrap()
+                    .contains(crate::names::slot_name(slot))
+            );
+        }
     }
 
     #[test]

@@ -13,6 +13,27 @@ pub fn shape(item: &Item) -> &'static str {
     labels(item).2
 }
 
+pub(crate) fn slot_name(slot: Slot) -> &'static str {
+    match slot {
+        Slot::Blade => "Клинок",
+        Slot::Chest => "Нагрудник",
+        Slot::Gloves => "Перчатки",
+        Slot::Boots => "Сапоги",
+        Slot::Helm => "Шлем",
+        Slot::Belt => "Пояс",
+        Slot::Cloak => "Плащ",
+        Slot::Amulet => "Амулет",
+        Slot::Offhand => "Вторая рука",
+        Slot::Bracers => "Наручи",
+        Slot::Shoulders => "Наплечники",
+        Slot::Brooch => "Брошь",
+        Slot::Ring1 => "Кольцо 1",
+        Slot::Ring2 => "Кольцо 2",
+        Slot::Seal => "Печать",
+        Slot::Relic => "Реликвия",
+    }
+}
+
 fn labels(item: &Item) -> (&'static str, &'static str, &'static str) {
     use ItemDef::{Blade, Boots, Chest, Gloves, LegacyBlade, StarterBlade};
     use Source::{Legacy, Route, Starter};
@@ -37,13 +58,9 @@ fn labels(item: &Item) -> (&'static str, &'static str, &'static str) {
         (Gloves, Route, None) => ("Краги с гребнем", "Краги", "j"),
         (Boots, Route, None) if alternate => ("Меховые сапоги", "Сапоги", "m"),
         (Boots, Route, None) => ("Бродни рыбака", "Бродни", "l"),
+        (ItemDef::Ring, _, _) => ("Кольцо", "Кольцо", ""),
         _ => {
-            let category = match item.slot() {
-                Slot::Blade => "Клинок",
-                Slot::Chest => "Нагрудник",
-                Slot::Gloves => "Перчатки",
-                Slot::Boots => "Сапоги",
-            };
+            let category = slot_name(item.slot());
             (category, category, "")
         }
     }

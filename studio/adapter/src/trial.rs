@@ -18,7 +18,7 @@ use guild_systems::{
     campaign::{FOUNDER, State},
     growth::PersonalProgress,
     ids::{HeroId, ItemId},
-    inventory::{Inventory, InventoryError, Item, ItemDef, ItemSpec, Property, Quality},
+    inventory::{Inventory, InventoryError, Item, ItemDef, ItemSpec, Property, Quality, Slot},
     stats::{self, Change, Comparison, Stats, Target},
 };
 use serde::Serialize;
@@ -43,6 +43,15 @@ pub fn view(s: &State, candidate: Option<ItemId>) -> Result<Value, String> {
 }
 
 pub fn view_for(s: &State, hero: HeroId, candidate: Option<ItemId>) -> Result<Value, String> {
+    view_at(s, hero, candidate, None)
+}
+
+pub(crate) fn view_at(
+    s: &State,
+    hero: HeroId,
+    candidate: Option<ItemId>,
+    slot: Option<Slot>,
+) -> Result<Value, String> {
     let roster = s.roster()?;
     let person = roster.hero(hero).map_err(|_| "Герой недоступен.")?;
     let (mode, before_label, after_label, comparison) = match candidate {
@@ -56,7 +65,7 @@ pub fn view_for(s: &State, hero: HeroId, candidate: Option<ItemId>) -> Result<Va
             "candidate",
             "Надето",
             "После замены",
-            replacement(&s.inventory, hero, &person.progress, id)
+            replacement(&s.inventory, hero, &person.progress, id, slot)
                 .map_err(|_| "Для сравнения выберите вещь со склада.")?,
         ),
     };
@@ -69,7 +78,10 @@ pub fn view_for(s: &State, hero: HeroId, candidate: Option<ItemId>) -> Result<Va
         ),
         Some(id) => {
             let next = s.inventory.item(id).ok_or("Вещь не найдена.")?;
-            let current = comparison.before.equipment().get(next.slot());
+            let current = comparison
+                .before
+                .equipment()
+                .get(slot.unwrap_or(next.slot()));
             (
                 current.map_or_else(|| "Место свободно".to_owned(), label),
                 label(next),
@@ -135,6 +147,7 @@ fn replacement(
     hero: HeroId,
     progress: &PersonalProgress,
     id: ItemId,
+    slot: Option<Slot>,
 ) -> Result<Comparison, InventoryError> {
     let equipped = inventory
         .equipped(hero)
@@ -144,7 +157,7 @@ fn replacement(
         .iter()
         .find(|item| item.id() == id)
         .ok_or(InventoryError::NotInStorage)?;
-    stats::stats(equipped, progress).compare_item(item)
+    stats::stats(equipped, progress).compare_item_at(item, slot.unwrap_or(item.slot()))
 }
 
 // Только учебный инвентарь. Обе вещи проходят те же проверки, что и при выдаче.
@@ -159,7 +172,13 @@ fn control() -> Result<Comparison, InventoryError> {
     let first = inventory.issue(blade(Quality::Green, Property::Group(3)))?;
     inventory.equip(FOUNDER, first.id)?;
     let other = inventory.issue(blade(Quality::Blue, Property::Shield(4)))?;
-    replacement(&inventory, FOUNDER, &PersonalProgress::default(), other.id)
+    replacement(
+        &inventory,
+        FOUNDER,
+        &PersonalProgress::default(),
+        other.id,
+        None,
+    )
 }
 
 #[derive(Serialize)]

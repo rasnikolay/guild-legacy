@@ -6,7 +6,7 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
-const SLOTS: [Slot; 4] = [Slot::Blade, Slot::Chest, Slot::Gloves, Slot::Boots];
+const SLOTS: [Slot; Slot::COUNT] = Slot::ALL;
 const BASE_HP: u32 = 30;
 
 pub fn view(s: &State, prefix: &str) -> Value {
@@ -22,7 +22,9 @@ pub fn view(s: &State, prefix: &str) -> Value {
     // У каждой строки уже есть ссылка на вещь. Не ищем её снова по ID.
     let mut storage: [Vec<Value>; SLOTS.len()] = Default::default();
     for item in s.inventory.storage() {
-        storage[item.slot() as usize].push(card(item, &current, prefix, true, forge));
+        for &slot in destinations(item) {
+            storage[slot as usize].push(card_at(item, &current, prefix, true, forge, slot));
+        }
     }
 
     // Переносим готовые строки в ответ без повторной сериализации всего склада.
@@ -43,6 +45,14 @@ pub fn view(s: &State, prefix: &str) -> Value {
     let mut result = json!({});
     result["slots"] = Value::Array(slots.into());
     result
+}
+
+pub(crate) fn destinations(item: &Item) -> &'static [Slot] {
+    if item.slot().is_ring() {
+        &[Slot::Ring1, Slot::Ring2]
+    } else {
+        &Slot::ALL[item.slot() as usize..=item.slot() as usize]
+    }
 }
 
 pub fn item_title(item: &Item) -> String {
@@ -66,24 +76,49 @@ pub(crate) fn color(quality: Quality) -> &'static str {
 }
 
 pub(crate) fn lock_card(row: &mut Value) {
-    for field in ["can_pin", "can_forge", "can_unequip"] {
+    for field in ["can_pin", "can_forge", "can_unequip", "can_equip"] {
         row[field] = false.into();
     }
     row["busy_reason"] = "Вещь используется в походе.".into();
 }
 
+pub(crate) fn quality(item: &Item) -> &'static str {
+    let labels = match item.issued().spec.quality {
+        Quality::Gray => ["Серый", "Серые", "Серая", "Серое"],
+        Quality::Green => ["Зелёный", "Зелёные", "Зелёная", "Зелёное"],
+        Quality::Blue => ["Синий", "Синие", "Синяя", "Синее"],
+    };
+    match item.slot() {
+        Slot::Gloves | Slot::Boots | Slot::Bracers | Slot::Shoulders => labels[1],
+        Slot::Offhand | Slot::Brooch | Slot::Seal | Slot::Relic => labels[2],
+        Slot::Ring1 | Slot::Ring2 => labels[3],
+        _ => labels[0],
+    }
+}
+
+pub(crate) fn stat(slot: Slot) -> &'static str {
+    if slot.is_attack() {
+        "Атака"
+    } else {
+        "Здоровье"
+    }
+}
+
 pub(crate) fn card(item: &Item, current: &Stats, prefix: &str, stored: bool, forge: bool) -> Value {
+    card_at(item, current, prefix, stored, forge, item.slot())
+}
+
+pub(crate) fn card_at(
+    item: &Item,
+    current: &Stats,
+    prefix: &str,
+    stored: bool,
+    forge: bool,
+    slot: Slot,
+) -> Value {
     let issued = item.issued();
     let spec = issued.spec;
-    let (singular, plural) = match spec.quality {
-        Quality::Gray => ("Серый", "Серые"),
-        Quality::Green => ("Зелёный", "Зелёные"),
-        Quality::Blue => ("Синий", "Синие"),
-    };
-    let quality = match item.slot() {
-        Slot::Blade | Slot::Chest => singular,
-        Slot::Gloves | Slot::Boots => plural,
-    };
+    let quality = quality(item);
     let source = match issued.source {
         Source::Starter => "Начальное снаряжение",
         Source::Legacy => "Из прежнего сохранения",
@@ -94,9 +129,9 @@ pub(crate) fn card(item: &Item, current: &Stats, prefix: &str, stored: bool, for
         Some(Property::Group(n)) => (format!("Урон +{n}"), "Живы 2+ врага"),
         Some(Property::Shield(n)) => (format!("Урон +{n}"), "У цели есть щит"),
     };
-    let change = current.compare_item(item).ok();
-    let (stat, metric, rows) = match item.slot() {
-        Slot::Blade | Slot::Gloves => (
+    let change = current.compare_item_at(item, slot).ok();
+    let (stat, metric, rows) = match slot.is_attack() {
+        true => (
             "Атака",
             "Урон до поглощения",
             change.as_ref().map(|c| {
@@ -107,7 +142,7 @@ pub(crate) fn card(item: &Item, current: &Stats, prefix: &str, stored: bool, for
                 ]
             }),
         ),
-        Slot::Chest | Slot::Boots => (
+        false => (
             "Здоровье",
             "Герой",
             change
@@ -117,13 +152,13 @@ pub(crate) fn card(item: &Item, current: &Stats, prefix: &str, stored: bool, for
     };
     let note = if change.is_none() {
         "Сравнение недоступно."
-    } else if stored && current.equipment().get(item.slot()).is_some() {
+    } else if stored && current.equipment().get(slot).is_some() {
         "Прежняя вещь вернётся на склад."
     } else {
         ""
     };
     let mut result = json!({
-        "id": item.id().get().to_string(),"effective_trait":crate::smith::workshop::trait_key(item),
+        "slot":slot as usize, "id": item.id().get().to_string(),"effective_trait":crate::smith::workshop::trait_key(item),
         "key": format!("{prefix}:{}", item.id().get()),
         "name": item_title(item),
         "short": crate::names::short(item),
@@ -149,6 +184,27 @@ pub(crate) fn card(item: &Item, current: &Stats, prefix: &str, stored: bool, for
     });
     result["comparison"] = Value::Array(rows.unwrap_or_default());
     result
+}
+
+/// Одна строка в описи, две разные замены при примерке кольца.
+pub(crate) fn inventory_card(
+    item: &Item,
+    current: &Stats,
+    prefix: &str,
+    stored: bool,
+    forge: bool,
+) -> Value {
+    let mut row = card(item, current, prefix, stored, forge);
+    if stored && item.slot().is_ring() {
+        let other = card_at(item, current, prefix, true, forge, Slot::Ring2);
+        let compare = |slot: Slot, value: &Value| {
+            let worn = current.equipment().get(slot);
+            json!({"slot":slot as usize, "comparison":value["comparison"],"note":value["note"],
+                "worn_id":worn.map(|i|i.id().get().to_string()).unwrap_or_default()})
+        };
+        row["ring_comparisons"] = json!([compare(Slot::Ring1, &row), compare(Slot::Ring2, &other)]);
+    }
+    row
 }
 
 fn row(label: &str, change: Change) -> Value {
@@ -268,7 +324,7 @@ mod tests {
         }
         let data = view(&s, "g");
         let slots = data["slots"].as_array().unwrap();
-        assert_eq!(slots.len(), 4);
+        assert_eq!(slots.len(), Slot::COUNT);
         assert_eq!(slots[0]["items"], json!([]));
         assert_eq!(slots[1]["items"][0]["id"], "4");
         assert_eq!(slots[2]["items"][0]["id"], "3");

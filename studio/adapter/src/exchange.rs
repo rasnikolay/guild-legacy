@@ -202,7 +202,7 @@ fn slot_name(slot: Slot) -> &'static str {
         Slot::Blade => "Клинок",
         Slot::Chest => "Нагрудник",
         Slot::Gloves => "Перчатки",
-        Slot::Boots => "Сапоги",
+        slot => crate::names::slot_name(slot),
     }
 }
 
@@ -221,6 +221,7 @@ fn preview_view(p: &Preview, roster: &Roster, prefix: &str) -> Result<Value, Str
                 Slot::Chest => "нагрудника",
                 Slot::Gloves => "перчаток",
                 Slot::Boots => "сапог",
+                _ => "этой вещи",
             };
             format!("{from} останется без {item}.")
         }

@@ -352,17 +352,14 @@ fn loot(s: &State, offer: &Offer, offers: &[Offer]) -> Result<Vec<Value>, String
         let chance=row.percent;
         let goal_key=if s.can_dispatch(){row.goal_key.as_str()}else{""};
         let item = s.reward_preview(spec).map_err(|_| "На складе больше нет свободных номеров.")?;
-        let stat = match item.slot() {
-            Slot::Blade|Slot::Gloves=>"Атака",
-            Slot::Chest|Slot::Boots=>"Здоровье",
-        };
+        let stat = gear::stat(item.slot());
         let quality = match spec.quality {
             Quality::Gray => "Обычная",
             Quality::Green => "Необычная",
             Quality::Blue => "Редкая",
         };
         let part = match item.slot() {
-            Slot::Blade => "Оружие", Slot::Chest => "Нагрудник", Slot::Gloves => "Перчатки", Slot::Boots => "Обувь",
+            Slot::Blade => "Оружие", Slot::Boots => "Обувь", slot => names::slot_name(slot),
         };
         let detail = match spec.property {
             Some(Property::Group(n)) => format!("{part} · +{n} к урону обычного удара, пока живы обе цели."),

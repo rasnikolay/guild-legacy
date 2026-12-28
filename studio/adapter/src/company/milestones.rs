@@ -74,6 +74,18 @@ fn slot(p: Part) -> &'static str {
         Slot::Boots => "boots",
         Slot::Blade => "blade",
         Slot::Gloves => "gloves",
+        Slot::Helm => "helm",
+        Slot::Belt => "belt",
+        Slot::Cloak => "cloak",
+        Slot::Amulet => "amulet",
+        Slot::Offhand => "offhand",
+        Slot::Bracers => "bracers",
+        Slot::Shoulders => "shoulders",
+        Slot::Brooch => "brooch",
+        Slot::Ring1 => "ring1",
+        Slot::Ring2 => "ring2",
+        Slot::Seal => "seal",
+        Slot::Relic => "relic",
     }
 }
 fn item_id(p: Part) -> String {

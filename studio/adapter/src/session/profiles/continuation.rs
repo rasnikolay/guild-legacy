@@ -567,3 +567,19 @@ fn прежняя_активная_копия_должна_перенести_п
     assert_eq!(reopened.request(home)["page"], "home");
     assert_eq!(std::fs::read(source).unwrap(), bytes);
 }
+
+#[test]
+fn расширенный_склад_без_глав_должен_остаться_в_новой_копии_после_разбора() {
+    let mut state = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+    assert!(!needs_current(&state).unwrap());
+    let spec = guild_systems::chapters::Stage::new(10)
+        .unwrap()
+        .drops()
+        .next()
+        .unwrap()
+        .spec;
+    let id = state.inventory.issue(spec).unwrap().id;
+    state.inventory.remove_from_storage(id).unwrap();
+    let state = wire::decode(&wire::encode(&state).unwrap()).unwrap();
+    assert!(needs_current(&state).unwrap());
+}

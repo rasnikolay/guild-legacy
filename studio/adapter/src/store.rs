@@ -25,6 +25,7 @@ const BEFORE_ATLAS: &str = "studio-before-atlas.glstudio";
 const BEFORE_TEMPO: &str = "studio-before-tempo.glstudio";
 const BEFORE_LOADOUTS: &str = "studio-before-loadouts.glstudio";
 const BEFORE_CATALOGUE: &str = "studio-before-catalogue.glstudio";
+const BEFORE_EQUIPMENT: &str = "studio-before-equipment.glstudio";
 const BEFORE_GRANTS: &str = "studio-before-grants.glstudio";
 const LOCK: &str = "studio-write.lock";
 
@@ -333,30 +334,36 @@ impl Store {
             } else {
                 BEFORE_CATALOGUE
             };
-            match self.load(name)? {
-                Some((old, previous))
-                    if old.campaign == current.campaign
-                        && old.story == current.story
-                        && crate::wire::version(&previous) == Some(version) => {}
-                Some(_) => return Err("Место для копии до обновления занято.".into()),
-                None => {
-                    self.stage(&bytes)?
-                        .persist_noclobber(self.root.join(name))
-                        .map_err(|e| io_error(e.error))?;
-                }
-            }
+            self.preserve(name, &current, &bytes, |_, previous| {
+                crate::wire::version(previous) == Some(version)
+            })?;
         }
         // Сохраняем отдельные рубежи переноса.
         // Обычный резерв продолжает двигаться вслед за текущей ревизией.
+        if crate::wire::version(&bytes) != Some(crate::wire::EXTENDED_FORMAT)
+            && crate::wire::version(&encoded) == Some(crate::wire::EXTENDED_FORMAT)
+        {
+            // Совместимость определяют исходные байты, повторное кодирование
+            // старого снимка может выбрать уже другой формат.
+            self.preserve(BEFORE_EQUIPMENT, &current, &bytes, |_, previous| {
+                matches!(
+                    crate::wire::version(previous),
+                    Some(4 | 6 | crate::wire::FORMAT)
+                )
+            })?;
+        }
         if current.trails.chapters == Default::default()
             && next.trails.chapters != Default::default()
         {
-            self.preserve("studio-before-chapters.glstudio", &current, &bytes, |s| {
-                s.trails.chapters == Default::default()
-            })?;
+            self.preserve(
+                "studio-before-chapters.glstudio",
+                &current,
+                &bytes,
+                |s, _| s.trails.chapters == Default::default(),
+            )?;
         }
         if implicit(&current) && current.trails == Default::default() {
-            self.preserve(BEFORE_ATLAS, &current, &bytes, |s| {
+            self.preserve(BEFORE_ATLAS, &current, &bytes, |s, _| {
                 implicit(s) && s.trails == Default::default()
             })?;
         }
@@ -366,10 +373,10 @@ impl Store {
         if legacy(&current)
             && (next.trails.defaults != Default::default() || next.trails.playback.is_some())
         {
-            self.preserve(BEFORE_TEMPO, &current, &bytes, legacy)?;
+            self.preserve(BEFORE_TEMPO, &current, &bytes, |s, _| legacy(s))?;
         }
         if implicit(&current) && !implicit(next) {
-            self.preserve(BEFORE_LOADOUTS, &current, &bytes, implicit)?;
+            self.preserve(BEFORE_LOADOUTS, &current, &bytes, |s, _| implicit(s))?;
         }
         self.publish(previous, BACKUP)?;
         self.publish(pending, CURRENT)
@@ -380,13 +387,13 @@ impl Store {
         name: &str,
         current: &State,
         bytes: &[u8],
-        compatible: fn(&State) -> bool,
+        compatible: impl FnOnce(&State, &[u8]) -> bool,
     ) -> Result<(), String> {
         match self.load(name)? {
-            Some((old, _))
+            Some((old, previous))
                 if old.campaign == current.campaign
                     && old.story == current.story
-                    && compatible(&old) => {}
+                    && compatible(&old, &previous) => {}
             Some(_) => return Err("Место для копии до обновления занято.".into()),
             None => {
                 self.stage(bytes)?

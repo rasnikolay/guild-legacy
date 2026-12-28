@@ -22,11 +22,11 @@ fn issue(s: &mut State, def: ItemDef) -> ItemId {
 }
 
 #[test]
-fn пустой_склад_должен_сохранить_четыре_места_и_надетую_вещь() {
+fn пустой_склад_должен_сохранить_шестнадцать_мест_и_надетую_вещь() {
     let data = view(&state(), "g", None, Some((3, usize::MAX))).unwrap();
     assert!(data.get("focus_id").is_none());
     let slots = data["slots"].as_array().unwrap();
-    assert_eq!(slots.len(), 4);
+    assert_eq!(slots.len(), 16);
     assert_eq!(slots[0]["worn"]["id"], "1");
     for slot in slots {
         assert_eq!(slot["start"], 0);
@@ -165,7 +165,7 @@ fn склад_должен_отклонить_неизвестный_экзем�
 #[test]
 fn склад_должен_отклонить_неизвестное_место_даже_при_фокусе() {
     let s = state();
-    assert!(view(&s, "g", ItemId::new(1), Some((4, 0))).is_err());
+    assert!(view(&s, "g", ItemId::new(1), Some((16, 0))).is_err());
 }
 
 mod find_compare {

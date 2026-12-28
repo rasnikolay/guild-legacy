@@ -26,6 +26,9 @@ fn apply(session: &mut Session, op: &str, key: &Value) -> Value {
 fn pulse_until(session: &mut Session, reached: impl Fn(&Value) -> bool) -> Value {
     for _ in 0..1800 {
         let frame = session.pulse(4).unwrap();
+        if frame["settle"] == true {
+            assert_eq!(action(session, "settle")["page"], "run_ack");
+        }
         if reached(&frame) {
             return frame;
         }
@@ -160,7 +163,7 @@ fn встреча_должна_учесть_прибавки_всех_четыр
         win(&mut session);
     }
     let mut gear = action(&mut session, "gear");
-    assert_eq!(gear["view"]["slots"].as_array().unwrap().len(), 4);
+    assert_eq!(gear["view"]["slots"].as_array().unwrap().len(), 16);
     for slot in 0..4 {
         let item = if slot == 0 {
             stored_blade(&gear, blade_id)
@@ -171,20 +174,39 @@ fn встреча_должна_учесть_прибавки_всех_четыр
         assert_eq!(equipped["view"]["slots"][slot]["worn"]["id"], item["id"]);
         gear = equipped;
     }
-    for slot in gear["view"]["slots"].as_array().unwrap() {
-        assert!(slot["worn"]["id"].is_string());
+    for (i, slot) in gear["view"]["slots"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(slot["worn"]["id"].is_string(), i < 4);
     }
 
+    // Обычный удар до смены клинка проверяем при двух живых целях.
+    let other = &gear["view"]["slots"][0]["items"][0];
+    let trial = apply(&mut session, "trial", &other["key"]);
+    let group = &trial["view"]["scenarios"][1];
+    assert_eq!(group["id"], "group");
+    assert_eq!(group["before"]["contacts"][0]["hp_loss"], 8 + 1 + 3);
     action(&mut session, "home");
     let fight = action(&mut session, "begin");
-    // Две прибавки к здоровью, оружие и перчатки, затем свойство при двух целях.
+    // Две прибавки к здоровью, оружие и перчатки.
     assert_eq!(fight["view"]["hero_max"], 30 + 1 + 1);
     assert_eq!(fight["view"]["hero_hp"], fight["view"]["hero_max"]);
     assert_eq!(fight["home"]["attack"], "9");
-    let initial = fight["view"]["targets"][0]["hp"].as_u64().unwrap();
-    let hit = pulse_until(&mut session, |frame| frame["targets"][0]["hp"] != initial);
-    assert_eq!(
-        initial - hit["targets"][0]["hp"].as_u64().unwrap(),
-        8 + 1 + 3
+    // Сильный удар по любой из двух целей удваивает атаку.
+    let health = |frame: &Value| {
+        let targets = frame["targets"].as_array().unwrap();
+        assert_eq!(targets.len(), 2);
+        targets
+            .iter()
+            .map(|t| t["hp"].as_u64().unwrap())
+            .sum::<u64>()
+    };
+    let initial = health(&fight["view"]);
+    let hit = pulse_until(&mut session, |frame| health(frame) != initial);
+    assert!(
+        hit["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["attack"] == "power_strike" && e["kind"] == "contact")
     );
+    assert_eq!(initial - health(&hit), 2 * (8 + 1));
 }

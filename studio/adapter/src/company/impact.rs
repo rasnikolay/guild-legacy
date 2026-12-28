@@ -4,7 +4,7 @@ use super::{HeroId, ItemId, Loadouts, Preset, Roster, STALE, Value, json, label}
 use guild_systems::{
     campaign::State,
     forge::{self, Action, Change as ForgeChange, ForgeError},
-    inventory::{InventoryError, Item, Location},
+    inventory::{InventoryError, Item, Location, Slot},
     loadouts::{Plan, references},
     roster::company::{Exchange, Locks},
     skills::Selection,
@@ -25,7 +25,7 @@ pub(crate) fn protection(roster: &Roster, sets: &[Loadouts], id: ItemId) -> Vec<
 }
 
 // Здесь нет ключа оплаты. При переходе кузница заново проверит именно этот ID.
-fn sharpen(s: &State, item: &Item, current: &Stats, selection: Selection) -> Value {
+fn sharpen(s: &State, item: &Item, current: &Stats, selection: Selection, slot: Slot) -> Value {
     let preview = match forge::preview(
         &s.inventory,
         &s.treasury,
@@ -46,7 +46,7 @@ fn sharpen(s: &State, item: &Item, current: &Stats, selection: Selection) -> Val
         }
     };
     let (ForgeChange::Sharpen { after, cost, .. }, Ok(diff)) =
-        (preview.change(), current.preview_sharpen(item))
+        (preview.change(), current.preview_sharpen_at(item, slot))
     else {
         return json!({"allowed":false,"reason":"Сравнение недоступно."});
     };
@@ -67,9 +67,10 @@ pub(crate) fn find_compare(
     hero: HeroId,
     current: &Stats,
     focus: ItemId,
+    slot: Slot,
 ) -> Result<Value, String> {
     let found = s.inventory.item(focus).ok_or(STALE)?;
-    let worn = current.equipment().get(found.slot());
+    let worn = current.equipment().get(slot);
     let person = roster.hero(hero).map_err(|_| STALE)?;
     let selection = s
         .loadouts
@@ -101,9 +102,12 @@ pub(crate) fn find_compare(
             }
             _ => return Err("Вещь сменила владельца. Обновите отчёт.".into()),
         };
-        let stats = current.compare_item(item).map_err(|_| STALE)?.after;
+        let stats = current
+            .compare_item_at(item, slot)
+            .map_err(|_| STALE)?
+            .after;
         let offer = match locks.guard(&s.inventory, None, &[id]) {
-            Ok(()) => sharpen(s, item, current, selection),
+            Ok(()) => sharpen(s, item, current, selection, slot),
             Err(message) => json!({"allowed":false,"reason":message}),
         };
         let mut row = json!({"id":id.get().to_string(),"title":label(*item),"owner_id":owner_id,"owner_name":owner_name,
@@ -120,7 +124,7 @@ pub(crate) fn find_compare(
         items.push(row);
     }
     Ok(
-        json!({"hero_id":hero.get().to_string(),"hero_name":person.name,"focus_id":focus.get().to_string(),
+        json!({"hero_id":hero.get().to_string(),"hero_name":person.name,"focus_id":focus.get().to_string(),"slot":slot as usize,
         "worn_id":worn.map(|i|i.id().get().to_string()).unwrap_or_default(),"reason":reason,"items":items}),
     )
 }

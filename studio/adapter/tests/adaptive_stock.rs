@@ -72,7 +72,13 @@ fn focused<'a>(reply: &'a Value, index: usize, id: &str) -> &'a Value {
 fn win(s: &mut Session) -> Value {
     let mut fight = request(s, json!({"op":"begin"}), "fight");
     for room in 1..=ENCOUNTERS {
-        assert!((0..1800).any(|_| s.pulse(4).unwrap()["finished"] == true));
+        assert!((0..1800).any(|_| {
+            let frame = s.pulse(4).unwrap();
+            if frame["settle"] == true {
+                request(s, json!({"op":"settle"}), "run_ack");
+            }
+            frame["finished"] == true
+        }));
         let next = if room == ENCOUNTERS {
             "receipt"
         } else {

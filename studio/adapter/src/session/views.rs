@@ -3,7 +3,7 @@ use guild_systems::{
     campaign::{FOUNDER, State},
     chapters::{LENGTH, Stage},
     ids::ItemId,
-    inventory::{Equipment, Item, Property, Quality, Slot},
+    inventory::{Equipment, Item, Property, Slot},
     stats::stats,
 };
 use serde_json::{Value, json};
@@ -103,10 +103,8 @@ pub(super) fn loot_name(spec: guild_systems::inventory::ItemSpec) -> String {
     // Отделка будущей вещи зависит от следующего номера выдачи, который
     // может занять другая группа. Цель фиксирует только характеристики.
     let slot = match spec.def.slot() {
-        Slot::Blade => "Клинок",
-        Slot::Gloves => "Перчатки",
-        Slot::Chest => "Нагрудник",
         Slot::Boots => "Обувь",
+        slot => names::slot_name(slot),
     };
     let mut title = format!("{slot} +{}", spec.base);
     match spec.property {
@@ -455,19 +453,8 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         result["return_info"] = info;
     }
     let original = Item::restore(issue, 0, false).map_err(|_| "Не удалось прочитать награду.")?;
-    let plural = matches!(original.slot(), Slot::Gloves | Slot::Boots);
-    let quality = match (issue.spec.quality, plural) {
-        (Quality::Gray, false) => "Серый",
-        (Quality::Green, false) => "Зелёный",
-        (Quality::Blue, false) => "Синий",
-        (Quality::Gray, true) => "Серые",
-        (Quality::Green, true) => "Зелёные",
-        (Quality::Blue, true) => "Синие",
-    };
-    let stat = match original.slot() {
-        Slot::Blade | Slot::Gloves => "Атака",
-        Slot::Chest | Slot::Boots => "Здоровье",
-    };
+    let quality = gear::quality(&original);
+    let stat = gear::stat(original.slot());
     let property = match issue.spec.property {
         Some(Property::Group(n)) => format!(" · +{n} к урону при двух и более врагах"),
         Some(Property::Shield(n)) => format!(" · +{n} к урону против щита"),
@@ -695,7 +682,7 @@ mod tests {
         let goal = ItemSpec {
             def: ItemDef::Gloves,
             base: 4,
-            quality: Quality::Blue,
+            quality: guild_systems::inventory::Quality::Blue,
             property: None,
         };
         assert_eq!(loot_name(goal), "Перчатки +4");

@@ -1,5 +1,5 @@
 //! Фильтры и страницы принадлежат клиенту. Ключ подтверждения живёт один показ.
-use super::{Page, STALE, Session, views};
+use super::{Page, STALE, Session};
 use crate::gear;
 use guild_systems::{
     campaign::Command,
@@ -271,7 +271,7 @@ impl Session {
             .heroes()
             .flat_map(|(hero, gear)| gear.items().map(move |item| (item.id(), hero)))
             .collect();
-        let latest = views::last_item(state);
+        let latest = self.recent_items();
         let forge = state.treasury.progress().forge_unlocked();
         let mut rows = Vec::new();
         let mut salvage_count = 0usize;
@@ -289,14 +289,8 @@ impl Session {
             let id = item.id();
             self.visible_items.insert(id);
             let owner = owners.get(&id).copied();
-            let worn = owner.map(stats_for).transpose()?;
-            let mut row = gear::card(
-                item,
-                worn.as_ref().unwrap_or(&current),
-                &self.prefix,
-                owner.is_none(),
-                forge,
-            );
+            let mut row =
+                gear::inventory_card(item, &current, &self.prefix, owner.is_none(), forge);
             row["owner"] = match owner {
                 None => "".into(),
                 Some(hero) => roster.hero(hero).map_err(|_| STALE)?.name.clone().into(),
@@ -308,9 +302,14 @@ impl Session {
             if owner.is_some_and(|h| h != self.selected_hero) {
                 row["can_unequip"] = false.into();
             }
-            row["effective_trait"] = crate::smith::workshop::trait_key(item).into();
+            row["can_gear"] = (!self.live.storage_hold
+                && review.is_none()
+                && self.sort_offer.is_none()
+                && owner.is_none_or(|hero| hero == self.selected_hero))
+            .into();
             if locks.busy().heroes.contains(&self.selected_hero) {
                 row["can_equip"] = false.into();
+                row["busy_reason"] = "Герой уже в походе.".into();
             }
             if locks.busy().items.contains(&id) {
                 gear::lock_card(&mut row);
@@ -319,7 +318,7 @@ impl Session {
             if item.level() < MAX_LEVEL && item.sharpened().is_err() {
                 row["sharpen_blocked"] = "Характеристику больше нельзя повысить.".into();
             }
-            row["new"] = (latest == Some(id)).into();
+            row["new"] = latest.contains(&id).into();
             let protected = crate::company::impact::protection(&roster, &state.loadouts, id);
             row["reason"] = if protected.is_empty() {
                 price.err().map(reason).unwrap_or("").into()

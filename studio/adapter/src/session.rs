@@ -6,7 +6,7 @@ use guild_systems::{
     forge::{self, Action, Change, Preview},
     growth::{GrowthError, PersonalChoice},
     ids::ItemId,
-    inventory::{InventoryError, Location},
+    inventory::{InventoryError, Location, Slot},
     tempo::{Defaults, Playback},
 };
 use serde::Deserialize;
@@ -20,6 +20,7 @@ mod bag;
 pub(crate) mod bonus;
 mod chapters;
 mod company;
+mod fit;
 mod focus;
 pub(crate) mod orders;
 mod outfits;
@@ -125,6 +126,20 @@ enum Request {
         name: Option<String>,
     },
     Gear,
+    BagGear {
+        key: String,
+        #[serde(default, deserialize_with = "supplied")]
+        slot: Option<usize>,
+    },
+    FitPreview {
+        key: String,
+        goal: fit::Goal,
+        #[serde(default)]
+        others: bool,
+    },
+    UndoFit {
+        key: String,
+    },
     PathGear {
         id: String,
     },
@@ -154,12 +169,16 @@ enum Request {
     },
     Trial {
         key: Option<String>,
+        #[serde(default, deserialize_with = "supplied")]
+        slot: Option<usize>,
     },
     Forge {
         key: String,
     },
     Equip {
         key: String,
+        #[serde(default, deserialize_with = "supplied")]
+        slot: Option<usize>,
     },
     Unequip {
         key: String,
@@ -313,6 +332,9 @@ pub struct Session {
     path_items: path_gear::Shown,
     chapter_loot: Vec<guild_systems::inventory::IssuedItem>,
     gear_focus: Option<ItemId>,
+    gear_slot: Option<Slot>,
+    fit_offer: Option<fit::Plan>,
+    undo_fit: Option<fit::Plan>,
     visible_items: std::collections::HashSet<ItemId>,
     page: Page,
     prefix: String,
@@ -349,6 +371,9 @@ impl Session {
             path_items: Default::default(),
             chapter_loot: Vec::new(),
             gear_focus: None,
+            gear_slot: None,
+            fit_offer: None,
+            undo_fit: None,
             visible_items: Default::default(),
             page: Page::Home,
             prefix: String::new(),
@@ -551,7 +576,23 @@ impl Session {
             LoadoutPreview { key, name } if self.page == Page::Gear => {
                 self.loadout_preview(key, name)
             }
+            FitPreview { key, goal, others } if self.page == Page::Gear => {
+                self.fit_preview(&key, goal, others)
+            }
+            UndoFit { key } if self.page == Page::Gear => self.apply_fit(&key, true),
+            Confirm { key } if self.page == Page::Gear && self.fit_offer.is_some() => {
+                self.apply_fit(&key, false)
+            }
             Confirm { key } if self.page == Page::Gear => self.confirm_loadout(key),
+            BagGear { key, slot }
+                if self.page == Page::Bag
+                    && self.bag_offer.is_none()
+                    && self.sort_offer.is_none() =>
+            {
+                let id = self.visible_item_key(&key)?;
+                let place = self.destination(id, slot, false)?;
+                self.stock_at(id, place, "")
+            }
             PathGear { id } if self.page == Page::Progress => {
                 let item = self
                     .path_items
@@ -589,9 +630,12 @@ impl Session {
                     reply["view"]["focus_id"] = id.get().to_string().into();
                     return Ok(reply);
                 }
+                if let (Some(id), Some(place)) = (focus, self.gear_slot) {
+                    return self.stock_at(id, place, "");
+                }
                 self.stock(focus, "")
             }
-            StockPage { slot, index } if self.page == Page::Gear && slot < 4 => {
+            StockPage { slot, index } if self.page == Page::Gear && slot < Slot::COUNT => {
                 self.stock_page(None, "", Some((slot, index)))
             }
             Journal => {
@@ -627,34 +671,50 @@ impl Session {
                 self.confirm_skill(key)
             }
             Confirm { key } if self.page == Page::Progress => self.confirm_skill(key),
-            Trial { key } => {
+            Trial { key, slot } => {
                 let id = key.as_deref().map(|k| self.item_key(k)).transpose()?;
-                let view = trial::view_for(&self.state, self.selected_hero, id)?;
+                if id.is_none() && slot.is_some() {
+                    return Err(STALE.into());
+                }
+                let place = id.map(|id| self.destination(id, slot, true)).transpose()?;
+                let view = trial::view_at(&self.state, self.selected_hero, id, place)?;
                 self.open_page(Page::Trial)?;
                 self.gear_focus = id;
+                self.gear_slot = place;
                 Ok(self.reply("trial", view))
             }
-            Equip { ref key } | Unequip { ref key } => {
+            Equip { ref key, .. } | Unequip { ref key } => {
                 let id = self.item_key(key)?;
                 let stored = self.state.inventory.location(id) == Some(Location::Storage);
                 if matches!(request, Equip { .. }) != stored {
                     return Err(STALE.into());
                 }
+                let index = match request {
+                    Equip { slot, .. } => slot,
+                    _ => None,
+                };
+                let place = self.destination(id, index, stored)?;
+                self.state.locks()?.guard(
+                    &self.state.inventory,
+                    Some(self.selected_hero),
+                    &[id],
+                )?;
                 use guild_systems::roster::company::Change as Personal;
                 let command = if self.selected_hero != guild_systems::campaign::FOUNDER {
                     Command::Company(if stored {
-                        Personal::Equip(self.selected_hero, id)
+                        Personal::EquipAt(self.selected_hero, id, place)
                     } else {
                         Personal::Unequip(self.selected_hero, id)
                     })
                 } else if stored {
-                    Command::Equip(id)
+                    Command::EquipAt(id, place)
                 } else {
                     Command::Unequip(id)
                 };
                 self.commit(command)?;
-                self.stock(
-                    Some(id),
+                self.stock_at(
+                    id,
+                    place,
                     if stored {
                         "Вещь надета."
                     } else {
@@ -1022,6 +1082,9 @@ impl Session {
         self.outfit_offer = None;
         self.profiles.clear();
         self.gear_focus = None;
+        self.gear_slot = None;
+        self.fit_offer = None;
+        self.undo_fit = None;
         self.path_items = Default::default();
         self.visible_items.clear();
         self.offers.clear();
@@ -1083,12 +1146,75 @@ impl Session {
 
     fn visible_item_key(&self, key: &str) -> Result<ItemId, String> {
         let suffix = self.suffix(key)?;
+        // Общая опись и отдельное окно места имеют разные ключи показа.
+        if self.page == Page::Gear
+            && let Some(raw) = suffix.strip_prefix("stock:")
+        {
+            if !self.prefix.ends_with(&format!(":{}", self.state.revision)) {
+                return Err(STALE.into());
+            }
+            return raw
+                .parse()
+                .ok()
+                .and_then(ItemId::new)
+                .filter(|id| {
+                    id.get().to_string() == raw
+                        && self.state.inventory.location(*id) == Some(Location::Storage)
+                })
+                .ok_or_else(|| STALE.into());
+        }
         let id = suffix
             .parse::<u128>()
             .ok()
             .and_then(ItemId::new)
             .filter(|id| id.get().to_string() == suffix && self.visible_items.contains(id));
         id.ok_or_else(|| STALE.into())
+    }
+
+    fn destination(
+        &self,
+        id: ItemId,
+        index: Option<usize>,
+        explicit_ring: bool,
+    ) -> Result<Slot, String> {
+        let item = self.state.inventory.item(id).ok_or(STALE)?;
+        let slot = match index {
+            Some(index) => *Slot::ALL.get(index).ok_or(STALE)?,
+            None if explicit_ring && item.slot().is_ring() => {
+                return Err("Выберите место для кольца.".into());
+            }
+            None => item.slot(),
+        };
+        match self.state.inventory.location(id) {
+            Some(Location::Storage) if item.fits(slot) => Ok(slot),
+            Some(Location::Equipped(owner, place))
+                if owner == self.selected_hero && slot == place =>
+            {
+                Ok(slot)
+            }
+            _ => Err(STALE.into()),
+        }
+    }
+
+    fn stock_at(&mut self, id: ItemId, slot: Slot, message: &str) -> Result<Value, String> {
+        let mut reply = self.stock(Some(id), message)?;
+        let view = &mut reply["view"];
+        if slot == Slot::Ring2
+            && view["focus_id"] == id.get().to_string()
+            && view["ring_find_compare"].is_array()
+        {
+            view["focus_slot"] = (slot as usize).into();
+            view["find_compare"] = view["ring_find_compare"][1].clone();
+        }
+        Ok(reply)
+    }
+
+    fn recent_items(&self) -> std::collections::HashSet<ItemId> {
+        if self.chapter_loot.is_empty() {
+            views::last_item(&self.state).into_iter().collect()
+        } else {
+            self.chapter_loot.iter().map(|item| item.id).collect()
+        }
     }
 
     fn stock(&mut self, focus: Option<ItemId>, message: &str) -> Result<Value, String> {
@@ -1106,7 +1232,17 @@ impl Session {
     ) -> Result<Value, String> {
         self.open_page(Page::Gear)?;
         let mut view =
-            gear_page::view_for(&self.state, self.selected_hero, &self.prefix, focus, window)?;
+            gear_page::desktop(&self.state, self.selected_hero, &self.prefix, focus, window)?;
+        view["fit_key"] = format!("{}:fit", self.prefix).into();
+        let latest = self.recent_items();
+        for (row, item) in view["rows"]
+            .as_array_mut()
+            .ok_or(STALE)?
+            .iter_mut()
+            .zip(self.state.inventory.storage())
+        {
+            row["new"] = latest.contains(&item.id()).into();
+        }
         self.add_outfits(&mut view)?;
         if let Some(find) = &self.find_retry {
             view["find_retry"] = find.view(&self.state, self.selected_hero);

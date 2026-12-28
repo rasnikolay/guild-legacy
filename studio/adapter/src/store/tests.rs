@@ -249,3 +249,40 @@ fn запись_не_должна_следовать_ссылке_на_файл_
     assert!(store.initialize(&initial()).is_err());
     assert!(!target.exists());
 }
+
+fn first_extended(s: &State) -> State {
+    let mut next = s.clone();
+    for number in 1..=10 {
+        next.earn_road(guild_systems::chapters::Stage::new(number).unwrap())
+            .unwrap();
+    }
+    next.finish_road_change().unwrap();
+    next
+}
+
+#[test]
+fn расширение_должно_сохранить_байты_v7_после_смены_обычного_резерва() {
+    let (_dir, store, old) = saved();
+    let bytes = fs::read(store.root.join(CURRENT)).unwrap();
+    assert_eq!(crate::wire::version(&bytes), Some(7));
+    let next = first_extended(&old);
+    store.commit(&old, &next).unwrap();
+    let encoded = fs::read(store.root.join(CURRENT)).unwrap();
+    assert_eq!(crate::wire::version(&encoded), Some(8));
+    store.commit(&next, &pin(&next)).unwrap();
+    assert_eq!(fs::read(store.root.join(BACKUP)).unwrap(), encoded);
+    assert_eq!(fs::read(store.root.join(BEFORE_EQUIPMENT)).unwrap(), bytes);
+}
+
+#[test]
+fn занятое_место_до_расширения_не_должно_менять_файлы() {
+    let (_dir, store, old) = saved();
+    let bytes = fs::read(store.root.join(CURRENT)).unwrap();
+    let other = State::new(NonZeroU128::MIN, "test", "Тест", "Имя").unwrap();
+    let other = encode(&other).unwrap();
+    fs::write(store.root.join(BEFORE_EQUIPMENT), &other).unwrap();
+    assert!(store.commit(&old, &first_extended(&old)).is_err());
+    assert_eq!(fs::read(store.root.join(CURRENT)).unwrap(), bytes);
+    assert_eq!(fs::read(store.root.join(BEFORE_EQUIPMENT)).unwrap(), other);
+    assert!(!store.root.join(BACKUP).exists());
+}

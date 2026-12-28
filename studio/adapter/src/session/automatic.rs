@@ -181,6 +181,9 @@ impl Session {
         offer["key"] = token.clone().into();
         offer["rows"] = Value::Array(rows);
         reply["view"]["sort_offer"] = offer;
+        for row in reply["view"]["rows"].as_array_mut().ok_or(STALE)? {
+            row["can_gear"] = false.into();
+        }
         self.sort_offer = Some((token, change));
         Ok(reply)
     }
