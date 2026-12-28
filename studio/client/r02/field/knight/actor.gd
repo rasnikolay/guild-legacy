@@ -478,13 +478,38 @@ func _draw() -> void:
 		# A dark fuller and a brass heel, always inside the existing bevel.
 		_line(Vector2(9, 0), Vector2(22, 0), 2.2, OUTLINE)
 		_line(Vector2(9, -2.6), Vector2(9, 2.6), 2.6, BRONZE)
-	if _blade_trim == BLADE_TRIM["d"]:
+	if _blade_trim == BLADE_TRIM["a"]:
+		# Вилка и тонкий медный дол хорошо видны даже в общем строю.
+		_line(Vector2(9,0),Vector2(29,0),2.1,OUTLINE)
+		_line(Vector2(10,0),Vector2(24,0),0.9,BRONZE)
+		for side: float in [-1,1]:
+			_stud(Vector2(15,side*10),1.9)
+	elif _blade_trim == BLADE_TRIM["b"]:
+		_line(Vector2(8,0),Vector2(22,0),1.3,OUTLINE)
+		_stud(Vector2(6,-8),1.8)
+	elif _blade_trim == BLADE_TRIM["c"]:
+		_line(Vector2(10,-2),Vector2(29,-2),1.2,SILVER)
+		_line(Vector2(12,2),Vector2(19,2),1.0,BRONZE)
+	elif _blade_trim == BLADE_TRIM["d"]:
+		# Дол изгибается вместе с обухом. Блик зависит от наклона кисти,
+		# поэтому не бежит по оружию, когда бой остановлен.
+		var crest := PackedVector2Array([Vector2(7,0),Vector2(14,3.3),Vector2(21,5.4),
+			Vector2(27,5.6),Vector2(32,4),Vector2(35,1.9)])
+		draw_polyline(crest,OUTLINE*_tint,2.6,true)
+		draw_polyline(crest,Color("65d9ce")*_tint,1.25,true)
+		var glint := clampf(0.5+0.5*sin(6.0*_angle),0.0,1.0)
+		_line(crest[2],crest[3],1.6,SILVER.lerp(Color.WHITE,glint))
+		_stud(Vector2(5,-3),2.8)
+		_disc(Vector2(5,-3),1.5,Color("72e2d7"))
 		# Two brass tails on the curved grip.
 		for i in 2:
 			var end := Vector2(-20 - 3 * i + _belt * 3.0, 7 + 4 * i - _follow * 7.0)
 			_line(Vector2(-9, 0), end, 2.3, Color("#ca693a"))
 			_stud(end, 1.1)
 	elif _blade_trim == BLADE_TRIM["e"]:
+		draw_colored_polygon(PackedVector2Array([Vector2(18,1),Vector2(33,1),
+			Vector2(29,8),Vector2(21,6)]),Color("274664")*_tint)
+		_line(Vector2(21,5),Vector2(29,7),1.5,LIGHT)
 		_line(Vector2(-10, -4), Vector2(-10, 4), 3.8, Color("#8ab6ca"))
 		_stud(Vector2(-10, 0), 2.4)
 	if _school_move == "sunder":
