@@ -3,6 +3,7 @@ extends ColorRect
 signal requested(command: Dictionary)
 signal chosen(slots: Array, refresh: bool)
 
+const Income := preload("res://r02/receipt/income.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
 const Interface := preload("res://r02/insignia/interface.gd")
 const Navigation := preload("res://studio/navigation.gd")
@@ -85,6 +86,8 @@ func _ready() -> void:
 
 func reset() -> void:
 	hide()
+	_status.text = ""
+	_status.tooltip_text = ""
 	_picture.clear()
 	_people.clear()
 	_outcome.hide()
@@ -243,6 +246,8 @@ func receive(op: String, data: Dictionary) -> void:
 			_token = data.key
 	if _token.is_empty() and reason.is_empty():
 		reason = "Нет ключа общей отправки."
+	if reason.is_empty() and not _token.is_empty():
+		reason = _last_split(data.get("last_split"))
 	_controls(reason)
 
 
@@ -295,6 +300,39 @@ func _show_forecast(team: Dictionary, rooms: Array) -> void:
 		lines.append("Нет прогноза для этих мест.")
 	_details[_index].text = "\n".join(lines)
 	_details[_index].scroll_to_line(0)
+
+
+# Строка живёт только в ответе на текущий выбор. Общее время окна
+# включает паузы и не заменяет время каждого отряда в бою.
+func _last_split(rows: Variant) -> String:
+	if not rows is Array or rows.size() != 2:
+		return ""
+	var parts := PackedStringArray(["Прошлый выход"])
+	for i in 2:
+		var row: Variant = rows[i]
+		var route := _path(i)
+		if (not row is Dictionary or row.get("slots") != _teams[i].slots
+				or row.get("route_id") != route.id or row.get("difficulty") != route.difficulty
+				or route.get("grant_version") == null or row.get("grant_version") != route.grant_version
+				or not row.get("won") is bool or typeof(row.get("room")) not in [TYPE_INT, TYPE_FLOAT]
+				or row.room != int(row.room) or int(row.room) not in [1, 2, 3]):
+			return ""
+		for field in ["active_units", "xp"]:
+			var n: Variant = row.get(field)
+			if not n is String or not n.is_valid_int() or int(n) < 0 or str(int(n)) != n:
+				return ""
+		if row.active_units == "0" or (row.won and row.room != 3) or (not row.won and row.xp != "0"):
+			return ""
+		var ids: Array = _teams[i].slots.filter(func(id): return id != "")
+		var side := "А" if i == 0 else "Б"
+		var result := "победил"
+		if not row.won:
+			result = "выбыл в зале %d" % int(row.room)
+			if ids.size() == 1:
+				result = "№%s один %s" % [ids[0], result]
+			result += ", опыт +" + str(row.xp)
+		parts.append("%s %s · в бою %s" % [side, result, Income._clock(int(row.active_units))])
+	return " · ".join(parts)
 
 
 func _controls(message: String) -> void:
