@@ -127,6 +127,19 @@ func _inspect_places(tag: String) -> bool:
 			_press(board._pins[i])
 		if not _check(board._place() == i and board._pins[i].has_focus(), "Выбор места не переместил фокус"): return false
 	await _picture("places_" + tag)
+	var preview: int = board._selected
+	var displayed := 0
+	for i in board._names.size():
+		if board._names[i].visible:
+			displayed += 1
+			if not _check(board._portraits[i].visible, "Не показан портрет участника"): return false
+	if not _check(displayed == _map._party.members().size(), "Осмотр должен показывать только участников"): return false
+	_press(board.edit)
+	if not _check(_map._party.visible and not board.visible, "Не открыт редактор строя"): return false
+	_tap(KEY_ESCAPE)
+	await process_frame
+	if not _check(board.visible and board._selected == preview and board.edit.has_focus(),
+			"После редактора нужен тот же осмотр и фокус"): return false
 	_tap(KEY_ESCAPE)
 	return _check(button.has_focus() and not board.visible and _map.selection() == original
 		and _map._party.slots == slots and _map._order == order, "Осмотр изменил путь, строй или заказ")
