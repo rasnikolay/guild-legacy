@@ -1636,6 +1636,9 @@
 <ellipse cx="1226" cy="421" rx="5" ry="5" fill="#ce9462" opacity="1"/>
 <ellipse cx="1226" cy="515" rx="5" ry="5" fill="#ce9462" opacity="1"/>
 <ellipse cx="1226" cy="609" rx="5" ry="5" fill="#ce9462" opacity="1"/>
+<!-- Cast shadow below the raised bundle, confined to the back lip of the deck. -->
+<path fill="none" stroke="#171725" stroke-width="28" opacity=".19" d="M264 224Q312 212 397 208L890 190Q968 186 1025 216"/>
+<path fill="none" stroke="#1b1621" stroke-width="13" opacity=".38" d="M255 220Q323 202 394 201L888 184Q960 181 1024 211"/>
 <path fill="none" stroke="#38271f" stroke-width="12" opacity="1" d="M100 313Q136 183 383 173L880 152Q1150 132 1151 396"/>
 <path fill="none" stroke="#bb854c" stroke-width="7" opacity="1" d="M100 313Q136 183 383 173L880 152Q1150 132 1151 396"/>
 <path fill="none" stroke="#f9cd7e" stroke-width="2" opacity="1" d="M100 313Q136 183 383 173L880 152Q1150 132 1151 396"/>
@@ -1666,6 +1669,22 @@
 <path fill="none" stroke="#38271f" stroke-width="12" opacity="1" d="M107 361Q136 219 383 197L880 180Q1150 168 1151 392"/>
 <path fill="none" stroke="#bb854c" stroke-width="7" opacity="1" d="M107 361Q136 219 383 197L880 180Q1150 168 1151 392"/>
 <path fill="none" stroke="#f9cd7e" stroke-width="2" opacity="1" d="M107 361Q136 219 383 197L880 180Q1150 168 1151 392"/>
+<!-- Hide collars gather the strands. Keep the deck below the lashings clear. -->
+<g transform="translate(391 185) rotate(-2.5)">
+<path fill="#291d20" d="M-25 -22L20 -21 27 -12 23 19 14 23 -21 20 -26 11Z"/>
+<path fill="url(#ore)" d="M-21 -19L17 -18 21 -10 17 18 -17 17 -22 8Z"/>
+<path fill="none" stroke="#c7ab73" stroke-width="3" d="M-16 -18L-12 17M12 -18L10 17"/>
+<path fill="#ca8143" stroke="#28222a" stroke-width="2" d="M-11 -10H12V9H-10Z"/>
+<path fill="#412e2a" d="M-7 -6H8V5H-7Z"/>
+<path fill="none" stroke="#ffe0a6" stroke-width="2" d="M-10 -2V-9H11M-9 0H2"/>
+</g>
+<g transform="translate(868 167) rotate(-3)">
+<path fill="#251e22" d="M-21 -22L21 -21 25 -14 22 17 15 23 -19 20 -24 9Z"/>
+<path fill="url(#ore)" d="M-17 -19L18 -17 19 -9 16 18 -16 16 -20 8Z"/>
+<path fill="none" stroke="#d3a367" stroke-width="3" d="M-14 -18L-11 17M13 -17L11 17"/>
+<path fill="#42312f" stroke="#d29355" stroke-width="4" d="M-9 -7H9V7H-9Z"/>
+<path fill="none" stroke="#ffe0a6" stroke-width="2" d="M-10 -2V-8H10M-9 0H3"/>
+</g>
 <!-- Only the six arms painted by Details rotate. The wound core has no fixed spokes. -->
 <g transform="translate(118 289) rotate(0) scale(1.4)">
 <ellipse cx="7" cy="8" rx="90" ry="81" fill="url(#shade)" opacity="1"/>
