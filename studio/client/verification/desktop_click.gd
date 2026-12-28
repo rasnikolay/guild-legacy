@@ -82,7 +82,8 @@ func _gate(home: Control, page: Control, point: Vector2, delay: int) -> bool:
 	_tap(point)
 	if not await _page("chapters"): return false
 	var single: Button = page.labels.get_node("Single")
-	if root.size.x == 1280 and not _check(single.get_global_rect().has_point(point), "под воротами должен быть один бой"):
+	if root.size.x == 1280 and not _check((root.get_final_transform() * single.get_global_rect()).has_point(point)
+			and not single.disabled, "под воротами должен быть доступен один бой"):
 		return false
 	while Time.get_ticks_msec() - before < delay:
 		await process_frame
@@ -99,9 +100,28 @@ func _separate_clicks(page: Control) -> bool:
 	if not await _page("chapters"): return false
 	if not _second(point, MOUSE_BUTTON_RIGHT): return false
 	if not _check(landed == [true,false], "другая кнопка мыши должна пройти"): return false
-	# Даже помеченный повторным щелчок в другой точке должен работать сразу.
-	_tap(_pixel(page.labels.get_node("Back")), true)
+	# Главы отсекают обе фазы double_click. Выход в другой точке — самостоятельное нажатие.
+	var back: Button = page.labels.get_node("Back")
+	landed.clear()
+	back.gui_input.connect(_observe)
+	_tap(_pixel(back))
+	if is_instance_valid(back): back.gui_input.disconnect(_observe)
+	if not _check(landed == [true,false], "кнопка выхода должна получить нажатие и отпускание"): return false
 	return await _page("home")
+
+
+func _other_target(home: Control) -> bool:
+	# На переходе во двор из сумки проверяем именно радиус защиты двора.
+	# Помеченное повторным нажатие вдали от входа должно пройти сразу.
+	var point := _pixel(home._entrances.store)
+	_tap(point)
+	if not await _page("bag"): return false
+	var back := _pixel(game.get_node("Bag")._back)
+	if not _check(back.distance_to(point) > home._transition_click.RADIUS, "выход должен быть вдали от склада"): return false
+	if not _second(back): return false
+	if not _check(landed == [true,false], "помеченный щелчок в другой точке должен пройти целиком"): return false
+	if not await _page("home") or not await _wait_for_camera(): return false
+	return _check(home._entrances.store.has_focus(), "возврат к складу по одному щелчку в другой точке")
 
 
 func _run() -> void:
@@ -115,14 +135,15 @@ func _run() -> void:
 	if not await _gate(home, page, Vector2(900,581), 130): return
 	if not await _return_to(home._entrances.gate): return
 	if not await _separate_clicks(page): return
+	if not await _other_target(home): return
 
 	for width in [740,1280]:
 		root.size = Vector2i(width,720)
 		await process_frame
 		_click(home._zoom_reset)
-		for i in 40: await process_frame
+		if not await _wait_for_camera(): return
 		for i in 2: _click(home._zoom_up)
-		for i in 40: await process_frame
+		if not await _wait_for_camera(): return
 		_key(KEY_W)
 		_key(KEY_A)
 		if not await _store(home): return
@@ -134,8 +155,17 @@ func _run() -> void:
 	var launch := _pixel(home._entrances.gate)
 	_tap(launch)
 	if not await _page("chapters"): return
+	var single: Button = page.labels.get_node("Single")
+	if not _check((root.get_final_transform() * single.get_global_rect()).has_point(launch) and not single.disabled,
+			"для второго самостоятельного щелчка в той же точке должен быть доступен один бой"): return
 	_tap(launch)
 	if not await _page("chapters"): return
 	if not _check(orders == ["fight"] and page.cleared == 1 and page._watching, "прогресс только после явного боя"): return
+	var revision: String = game.snapshot.revision
+	if not _second(launch): return
+	if not await _page("chapters"): return
+	if not _check(landed.is_empty() and game.pending == "" and orders == ["fight"] and page._watching
+			and page.cleared == 1 and game.snapshot.revision == revision,
+			"продолжение двойного щелчка не должно запустить второй бой или изменить результат"): return
 	print("GL_DESKTOP_CLICK_OK")
 	quit(0)
