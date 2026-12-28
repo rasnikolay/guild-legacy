@@ -20,6 +20,9 @@ signal close_requested()
 signal gear_requested()
 signal bag_requested()
 signal retry_requested()
+signal remaining_requested()
+var remaining := {}
+var _resume := Button.new()
 signal progress_requested()
 signal metal_requested()
 signal report_requested(id: String)
@@ -144,8 +147,13 @@ func _ready() -> void:
 	_impact.accepted.connect(_accept_target)
 	add_child(_volley)
 	_volley.closed.connect(_resume_volley)
+	_body.add_child(_resume)
+	_resume.custom_minimum_size.y = 48
+	_resume.text = "К оставшимся целям"
+	_resume.pressed.connect(_request.bind(remaining_requested))
 	_body.add_child(income)
 	_body.move_child(income, 1)
+	_body.move_child(_resume, 2)
 	_body.add_child(_comparison)
 	_body.move_child(_comparison, 1)
 	_comparison.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -242,6 +250,14 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_workshop.visible = workshop and not active
 	_running = active
 	income.present(view, active)
+	remaining = {}
+	if not active and view.get("continuation") is Dictionary:
+		var source: Dictionary = view.continuation
+		if source.get("assignment_id", "") != "" and source.assignment_id == view.get("run_id") and source.get("attempt_id", "") != "" and source.attempt_id == view.get("attempt_id") and source.get("slots", []).size() == 5 and source.slots == view.get("slots") and source.get("route_id") == view.get("route_id") and source.get("difficulty") == view.get("difficulty"):
+			for kind in ["personal", "loot"]:
+				if source.get(kind) is Dictionary and not source[kind].reached:
+					remaining = source.duplicate(true)
+	_resume.visible = not remaining.is_empty()
 	_target = view.set_target if not active and view.get("set_target") is Dictionary else {}
 	_comparison.visible = not _target.is_empty()
 	_replace.disabled = false
@@ -745,6 +761,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		actions.append(_workshop)
 	if _replace.visible:
 		actions.append(_replace)
+	if _resume.visible:
+		actions.append(_resume)
 	if income.visible and income.remaining.visible:
 		actions.append(income.remaining)
 	if income.visible and income.finds.visible:
