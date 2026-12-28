@@ -199,3 +199,116 @@ fn достигнутый_рубеж_должен_сохранить_ожида�
     assert_eq!(ready["return_step"]["action_id"], "guild_drill");
     assert!(!s.skills.guild_drill);
 }
+
+fn prepared_choice(xp: u64, uses: u64) -> (State, HeroId, Plan) {
+    let second = HeroId::new(2).unwrap();
+    let mut s = apply(&state(), Command::Company(Change::Join(second)));
+    s = apply(&s, Command::Company(Change::Join(HeroId::new(3).unwrap())));
+    s.skills.training = true;
+    s.trails.company.companions[0]
+        .progress
+        .gain_experience(xp)
+        .unwrap();
+    s.founder = s.trails.company.companions[0].name.clone();
+    s.loadouts
+        .iter_mut()
+        .find(|p| p.owner() == second)
+        .unwrap()
+        .set_selection(Selection::from_ids([2, 0, 0]).unwrap());
+    s.skills.heroes.entry(second).or_default().mastery[3] = uses;
+    s.treasury =
+        guild_systems::treasury::Treasury::from_validated(Amount { gold: 60, metal: 6 }, 5);
+    let plan = Plan::new(&s, &s.skills, second, Action::GuildDrill).unwrap();
+    assert!(plan.reason().is_none());
+    (s, second, plan)
+}
+
+#[test]
+fn подсказка_двора_должна_различать_личный_остаток_и_общую_цену() {
+    let (mut s, hero, plan) = prepared_choice(390, 11);
+    let current = practice(&s, hero, "").unwrap();
+    assert_eq!(current["hero_id"], "2");
+    assert_eq!(current["missing_xp"], 10);
+    assert_eq!(current["missing_uses"], 1);
+    assert_eq!(current["return_step"]["action_id"], "guild_drill");
+    assert_eq!(current["cost"], json!({"gold":60,"metal":6}));
+    assert!(practice(&s, FOUNDER, "").is_none());
+    assert!(practice(&s, HeroId::new(3).unwrap(), "").is_none());
+    plan.apply(&mut s).unwrap();
+    s.trails.company.companions[0]
+        .progress
+        .gain_experience(10)
+        .unwrap();
+    let now = practice(&s, hero, "").unwrap();
+    assert_eq!(now["missing_xp"], 0);
+    assert_eq!(now["missing_uses"], 1);
+    assert_eq!(now["return_step"]["kind"], "train");
+    assert!(now.get("cost").is_none());
+}
+
+#[test]
+fn подсказка_двора_должна_менять_защиту_только_после_личного_выбора() {
+    let (mut s, hero, plan) = prepared_choice(400, 12);
+    let hits = |s: &State| crate::company::identity::role(s, hero)["brace_hits"].clone();
+    assert_eq!(hits(&s), 1);
+    plan.apply(&mut s).unwrap();
+    assert_eq!(s.treasury.balance(), Amount::default());
+    let paid = s.clone();
+    assert!(plan.apply(&mut s).is_err());
+    let step = practice(&s, hero, "").unwrap();
+    assert_eq!(step["cost"], json!({"gold":0,"metal":0}));
+    assert_eq!(step["return_step"]["status"], "ready");
+    assert_eq!(step["return_step"]["action_id"], "defense");
+    let choose = || Plan::new(&paid, &paid.skills, hero, Action::Branch(Branch::Defense)).unwrap();
+    assert!(choose().reason().is_none());
+    assert_eq!(hits(&s), 1);
+    assert_eq!(s, paid);
+    choose().apply(&mut s).unwrap();
+    assert_eq!(hits(&s), 2);
+    assert_eq!(
+        practice(&s, hero, "").unwrap()["return_step"]["status"],
+        "done"
+    );
+    assert_eq!(s.treasury.balance(), Amount::default());
+}
+
+#[test]
+fn подсказка_двора_не_должна_оплачивать_после_смены_набора() {
+    let (mut s, hero, plan) = prepared_choice(400, 12);
+    s.loadouts
+        .iter_mut()
+        .find(|p| p.owner() == hero)
+        .unwrap()
+        .set_selection(Selection::from_ids([1, 0, 0]).unwrap());
+    let before = s.clone();
+    assert!(plan.apply(&mut s).is_err());
+    assert_eq!(
+        practice(&s, hero, "").unwrap()["return_step"]["id"],
+        "assault"
+    );
+    assert_eq!(s, before);
+}
+
+#[test]
+fn подсказка_двора_не_должна_оплачивать_после_траты() {
+    let (mut s, hero, plan) = prepared_choice(400, 12);
+    s.treasury = s.treasury.pay(Amount { gold: 3, metal: 2 }).unwrap();
+    let before = s.clone();
+    assert!(plan.apply(&mut s).is_err());
+    assert_eq!(
+        practice(&s, hero, "").unwrap()["return_step"]["status"],
+        "pending"
+    );
+    assert_eq!(s, before);
+}
+
+#[test]
+fn подсказка_двора_не_должна_переносить_подтверждение_тёзке() {
+    let (s, _, plan) = prepared_choice(400, 12);
+    assert!(plan.action_for(FOUNDER).is_err());
+    let mut other = s.clone();
+    other.campaign = std::num::NonZeroU128::new(2).unwrap();
+    let before = other.clone();
+    assert!(plan.apply(&mut other).is_err());
+    assert_eq!(other, before);
+}
