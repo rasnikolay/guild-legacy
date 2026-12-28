@@ -3,6 +3,7 @@ extends Node2D
 const Company := preload("res://r02/insignia/company.gd")
 const Fighter := preload("res://r02/field/fighter.gd")
 const BOUNDS := Rect2(0, 80, 1280, 540)
+const Mend := preload("res://r02/field/mend.gd")
 const Contact := preload("res://r02/field/contact.gd")
 const RECOVERY := 14.0
 const HERO_MARK := Vector2(508, 410)
@@ -472,11 +473,11 @@ func present(view: Dictionary) -> void:
 			continue
 		if event.kind == "interrupted" and event.get("reason") == "stagger" and event.has("by_action_id"):
 			for hit: Contact in _contacts.get_children():
-				if (hit.action_id == int(event.by_action_id)
+				if (hit.tick == int(event.tick) and hit.action_id == int(event.by_action_id)
 						and hit.actor_id == int(event.get("by_actor_id", -1))
 						and hit.victim_id == int(event.get("actor_id", -1))):
 					hit.intercepted = true
-					if hit.tick == int(event.tick) and event.get("threat") == "heavy":
+					if event.get("threat") == "heavy":
 						hit.pair_ticks = clampi(int(event.get("pair_ticks", 0)), 0, 30)
 					break
 	_render(selected)
@@ -546,7 +547,7 @@ func _action(event: Dictionary) -> void:
 				hit.rear_patient = _members[hit.victim_id].slot >= 2
 				return
 			var victim := _roster[hit.victim_id]
-			if victim.down and int(event.get("hp", 0)) == 0 and victim.fall_tick < 0:
+			if victim.down and hit.fatal() and victim.fall_tick < 0:
 				victim.fall_tick = hit.tick
 
 
@@ -562,9 +563,15 @@ func _render(selected: int) -> void:
 			pending[hit.actor_id] = hit.action_id
 		if hit.restored > 0:
 			continue
+		if hit.empty_contact():
+			continue
 		# Keep a damaging hit visible if a second simultaneous blow was fully stopped.
 		var other: Contact = incoming.get(hit.victim_id)
-		if other == null or other.tick != hit.tick or not hit.stopped:
+		if (other != null and _members.has(hit.victim_id)
+				and (not other.shown or _tick - other.tick < Contact.EDGE_TICKS)):
+			other.crowded = true
+			hit.crowded = true
+		if other == null or other.tick != hit.tick or (not hit.stopped and not other.fatal()):
 			incoming[hit.victim_id] = hit
 
 	for id: int in _motions.keys():
@@ -635,14 +642,16 @@ func _render(selected: int) -> void:
 	for hit: Contact in _contacts.get_children():
 		var source := _roster[hit.actor_id]
 		var victim := _roster[hit.victim_id]
+		var elapsed := _tick - hit.tick if hit.shown else 0
 		if hit.restored > 0:
+			victim.remember_cut(hit.hp_after - hit.restored, hit.restored, false, Mend.HERB, elapsed, true)
 			# Unlike a spark on the floor, the receipt follows its recipient.
 			hit.place(Vector2.ZERO, victim.position, Vector2.UP, _tick)
 			continue
-		if _route_id == 2 and _targets.has(hit.victim_id):
-			var elapsed := _tick - hit.tick if hit.shown else 0
-			victim.remember_cut(hit.hp_after, hit.hp_loss, false, source.emblem, elapsed)
-			victim.remember_cut(hit.shield_after, hit.shield_loss, true, source.emblem, elapsed)
+		var tint := hit.threat_color() if _members.has(hit.victim_id) else Company.TONES[source.emblem]
+		victim.remember_cut(hit.hp_after, hit.hp_loss, false, tint, elapsed)
+		if hit.shield_loss > 0:
+			victim.remember_cut(hit.shield_after, hit.shield_loss, true, tint, elapsed)
 		if hit.redirected and not hit.shown:
 			source.using_reaction = true
 		if hit.guardian >= 0 and not hit.shown:

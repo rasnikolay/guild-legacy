@@ -21,6 +21,7 @@ var shown := false
 var fan := false
 var _path := PackedVector2Array()
 var restored := 0
+var crowded := false
 var hp_loss := 0
 var hp_after := 0
 var shield_loss := 0
@@ -62,11 +63,11 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	victim_id = int(event.victim_id)
 	tick = int(event.tick)
 	_move = event.attack
+	hp_after = int(event.get("hp", -1))
 	if event.get("kind") == "heal":
 		restored = int(event.restored)
 		return
 	hp_loss = int(event.get("damage", 0))
-	hp_after = int(event.get("hp", -1))
 	shield_loss = int(event.get("shield_loss", 0))
 	shield_after = int(event.get("shield", -1))
 	if (_move in ["cover", "sunder"] or int(event.get("cover_blocked", 0)) > 0
@@ -105,6 +106,19 @@ func place(tip: Vector2, mark: Vector2, axis: Vector2, now: int) -> void:
 	else:
 		_age = now - tick
 	queue_redraw()
+
+
+func fatal() -> bool:
+	# A later contact with an already fallen recipient may also carry hp=0.
+	return hp_loss > 0 and hp_after == 0
+
+
+func empty_contact() -> bool:
+	return hp_after == 0 and hp_loss == 0 and not guarded
+
+
+func threat_color() -> Color:
+	return Intent.COLORS.get(_threat, STEEL)
 
 
 func _pigment() -> Color:
@@ -165,7 +179,7 @@ func paint_below(layer: Node2D) -> void:
 		layer.draw_polyline(link, Color(ICE, 0.68 * alpha), 3.5, true)
 		if alpha >= 0.32:
 			Company.stamp(layer, via, guard_emblem, 9.0)
-	var tint := _pigment()
+	var tint := threat_color() if _move == "counter" else _pigment()
 	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
 	var width := 2.2 if secondary else 3.4 if fan else (7.0 if heavy or _move == "sunder" else 4.8)
 	var colors := PackedColorArray()
@@ -185,6 +199,9 @@ func _draw() -> void:
 	if _move == "mend":
 		Mend.restore(self, provider, rear_patient, restored, _age / float(END))
 		return
+	if empty_contact():
+		# The committed swing still has a trail below the actors, but no second impact.
+		return
 	var tint := _pigment()
 	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
 	var side := _axis.orthogonal()
@@ -196,7 +213,16 @@ func _draw() -> void:
 		if fan:
 			draw_line(-side * 6.0, side * 6.0, Color(tint, energy), 2.0, true)
 		var radius := 3.3 if fan else (4.0 if secondary else 7.0)
-		draw_circle(Vector2.ZERO, radius * energy, Color(Color.WHITE, energy))
+		if _move == "counter" and fatal():
+			# Tie the final cut to this particular trail, not the last event in the packet.
+			for sign_y: float in [-1, 1]:
+				var arm := Vector2(3.2, 3.2 * sign_y)
+				draw_line(-arm, arm, Color("#321d22", energy), 4, true)
+				draw_line(-arm, arm, Color("#fff3cd", energy), 2, true)
+		elif _move == "counter" and stopped:
+			draw_arc(Vector2.ZERO, 4.5, 0, TAU, 12, Color(ICE, energy), 2.5, true)
+		else:
+			draw_circle(Vector2.ZERO, (3.4 if crowded else radius) * energy, Color(Color.WHITE, energy))
 		if redirected:
 			var fork := -_axis * 8.0
 			draw_polyline(PackedVector2Array([fork + side * 6.0, Vector2.ZERO,
@@ -207,7 +233,7 @@ func _draw() -> void:
 			for depth: float in [9.0, 15.0]:
 				var at := -along * depth
 				draw_line(at - notch, at + notch, Color(1.0, 0.79, 0.36, energy), 2.5, true)
-		if _brace or _absorbed:
+		if _brace or (_absorbed and not crowded):
 			# The straight crossbar is reserved for an actual brace and its block.
 			var length := 23.0 if _absorbed else 14.0
 			draw_line(-side * length, side * length, Color(ICE, energy), 5.0, true)
@@ -222,7 +248,12 @@ func _draw() -> void:
 			draw_line(Vector2(-12, 14), Vector2(12, -14), Color(Color.WHITE, energy), 3, true)
 			if interrupter >= 0 and energy > 0.3:
 				Company.stamp(self, Vector2(0, -32), interrupter, 8.0)
-		if guarded:
+		if crowded and guarded:
+			# Keep the deflection on the incoming side of its own contact.
+			var edge := -tangent * 4.0
+			var across := tangent.orthogonal() * 3.6
+			draw_line(edge - across, edge + across, Color(ICE, energy), 2.2, true)
+		elif guarded:
 			var a := (-_axis).angle()
 			var gap := 0.65 * (1.0 - energy) if broken else 0.0
 			if _blocked_fraction > 0.0:

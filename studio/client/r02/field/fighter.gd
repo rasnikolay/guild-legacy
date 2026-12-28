@@ -641,15 +641,19 @@ func _draw_charge() -> void:
 
 # Adjacent pieces are the exact intervals lost to different contacts. Keep
 # these local to the moving bar, never infer a wound from a snapshot delta.
-func remember_cut(after: int, loss: int, armor: bool, source: int, age: int) -> void:
+func remember_cut(after: int, loss: int, armor: bool, tone: Color, age: int, healing := false) -> void:
 	var limit := _guard_limit if armor else _hp_limit
 	if loss <= 0 or after < 0 or after + loss > limit or (armor and _guard <= 0.0):
 		return
 	var bar := _bar_rect()
 	var unit := bar.size.x / limit
 	var start := bar.position + Vector2(after * unit, 8 if armor else 0)
-	_cuts.append(Rect2(start, Vector2(loss * unit, 5)))
-	var ink := Company.TONES[source].lerp(GuardFlash.ICE if armor else Color.WHITE, 0.32)
+	# A wound and its treatment can cover the same interval on one tick.
+	# Keep the middle of the hero's bar free for the latest confirmed HP.
+	if _hero and not healing:
+		start.y += 4.0
+	_cuts.append(Rect2(start, Vector2(loss * unit, 2 if _hero else 5)))
+	var ink := tone.lerp(GuardFlash.ICE if armor else Color.WHITE, 0.32)
 	_inks.append(Color(ink, 0.9 * (1.0 - smoothstep(2.0, 15.0, age))))
 
 
