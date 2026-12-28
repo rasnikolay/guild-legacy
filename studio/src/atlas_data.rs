@@ -242,6 +242,7 @@ pub const VARIANTS: [Variant; 8] = [
 
 // Дополнительные предложения используют существующие сцены и таблицы.
 // Версию уже выданного назначения разрешаем только по полному ключу.
+#[derive(Clone, Copy)]
 struct Addition {
     variant: Variant,
     version: u16,
@@ -250,6 +251,10 @@ struct Addition {
 }
 
 impl Addition {
+    fn pool(&self) -> Option<Table> {
+        super::expansion_pool(self.variant.pool_id)
+    }
+
     fn key(&self) -> Key {
         Key {
             route: self.variant.route,
@@ -275,18 +280,69 @@ const ADDITIONS: &[Addition] = &[Addition {
     detail: "В тюках чаще попадаются редкие перчатки. Но плата ниже.",
 }];
 
-fn addition(key: Key) -> Option<&'static Addition> {
-    ADDITIONS.iter().find(|row| row.key() == key)
+// Разрешены только ссылки назад. Если запись ошибочна, она не должна
+// попасть на карту даже как закрытая строка или вытеснить прежнюю пару.
+fn checked_additions(
+    base: impl Iterator<Item = Variant>,
+    reserved_through: u16,
+    rows: &[Addition],
+) -> Option<&[Addition]> {
+    let mut pairs: std::collections::BTreeSet<_> = base.map(|v| (v.route, v.difficulty)).collect();
+    for (index, row) in rows.iter().enumerate() {
+        let v = row.variant;
+        let known_scene = VARIANTS.iter().any(|base| {
+            (
+                base.location_id,
+                base.scene_id,
+                base.battle_id,
+                base.condition,
+                base.difficulty,
+            ) == (
+                v.location_id,
+                v.scene_id,
+                v.battle_id,
+                v.condition,
+                v.difficulty,
+            )
+        });
+        if !known_scene
+            || v.title.trim().is_empty()
+            || row.version <= reserved_through
+            || rows[..index]
+                .iter()
+                .any(|prior| prior.version == row.version)
+            || !v.unlock.is_some_and(|required| pairs.contains(&required))
+            || !pairs.insert((v.route, v.difficulty))
+        {
+            return None;
+        }
+        row.pool()?;
+    }
+    Some(rows)
 }
 
-pub fn variants() -> impl Iterator<Item = Variant> {
+fn additions() -> &'static [Addition] {
+    static VALID: std::sync::LazyLock<&[Addition]> = std::sync::LazyLock::new(|| {
+        checked_additions(base_variants(), RETINUE_VERSION, ADDITIONS).unwrap_or_default()
+    });
+    *VALID
+}
+
+fn resolve(rows: &[Addition], key: Key) -> Option<&Addition> {
+    rows.iter().find(|row| row.key() == key)
+}
+
+fn base_variants() -> impl Iterator<Item = Variant> {
     VARIANTS
         .into_iter()
         .chain(PRACTICE.into_iter().filter(|_| PRACTICE_ENABLED))
         .chain(CROSSFIRE_ENABLED.then_some(CROSSFIRE))
         .chain(APPROACHES.into_iter().filter(|_| APPROACHES_ENABLED))
         .chain(RETINUE_ENABLED.then_some(RETINUE))
-        .chain(ADDITIONS.iter().map(|row| row.variant))
+}
+
+pub fn variants() -> impl Iterator<Item = Variant> {
+    base_variants().chain(additions().iter().map(|row| row.variant))
 }
 
 /// На карте соединяются места, а не варианты сложности одного места.
@@ -321,7 +377,7 @@ pub fn latest(route: u8, difficulty: u8) -> Option<Key> {
 }
 
 fn grant_key(v: Variant) -> Key {
-    if let Some(row) = ADDITIONS.iter().find(|row| row.variant == v) {
+    if let Some(row) = additions().iter().find(|row| row.variant == v) {
         return row.key();
     }
     let Variant {
@@ -342,7 +398,7 @@ fn grant_key(v: Variant) -> Key {
 }
 
 pub fn reward(key: Key) -> Option<Reward> {
-    if let Some(row) = addition(key) {
+    if let Some(row) = resolve(additions(), key) {
         return Some(row.reward);
     }
     match (key.version, key.route, key.difficulty) {
@@ -395,8 +451,8 @@ pub fn reward(key: Key) -> Option<Reward> {
 
 /// Позиция выдачи — число полных побед именно на этой сложности до отправки.
 pub fn table(key: Key, completed: u64) -> Option<Table> {
-    if let Some(row) = addition(key) {
-        return super::expansion_pool(row.variant.pool_id);
+    if let Some(row) = resolve(additions(), key) {
+        return row.pool();
     }
     reward(key)?;
     match key.version {
@@ -511,11 +567,11 @@ pub struct Loot {
 impl Offer {
     /// Дополнительные работы не занимают строку карты до выполнения условия.
     pub fn visible_on_map(&self) -> bool {
-        self.unlocked || addition(self.grant).is_none()
+        self.unlocked || resolve(additions(), self.grant).is_none()
     }
 
     pub fn detail(&self) -> Option<&'static str> {
-        addition(self.grant)
+        resolve(additions(), self.grant)
             .filter(|_| self.unlocked)
             .map(|row| row.detail)
     }
@@ -540,17 +596,30 @@ impl Offer {
         training_busy: bool,
         training: bool,
     ) -> Result<Self, &'static str> {
+        let extra = additions().iter().find(|row| row.variant == v);
         if prefix.is_empty()
             || !(VARIANTS.contains(&v)
                 || PRACTICE.contains(&v)
                 || v == CROSSFIRE
                 || APPROACHES.contains(&v)
                 || v == RETINUE
-                || ADDITIONS.iter().any(|row| row.variant == v))
+                || extra.is_some())
         {
             return Err(INVALID);
         }
-        let grant = grant_key(v);
+        Self::build(prefix, wins, v, drill, training_busy, training, extra)
+    }
+
+    fn build(
+        prefix: &str,
+        wins: &Wins,
+        v: Variant,
+        drill: bool,
+        training_busy: bool,
+        training: bool,
+        extra: Option<&Addition>,
+    ) -> Result<Self, &'static str> {
+        let grant = extra.map_or_else(|| grant_key(v), Addition::key);
         let count = completed(wins, v.route, v.difficulty).ok_or(INVALID)?;
         let mut locked_reason = "";
         if APPROACHES.contains(&v) && !approaches_open(wins) {
@@ -590,7 +659,11 @@ impl Offer {
         };
         let mut loot = Vec::new();
         if !hidden {
-            let pool = table(grant, count).ok_or(INVALID)?;
+            let pool = match extra {
+                Some(row) => row.pool(),
+                None => table(grant, count),
+            }
+            .ok_or(INVALID)?;
             for (index, &(spec, percent)) in pool.entries().iter().enumerate() {
                 let goal_key = if key.is_empty() {
                     String::new()
@@ -608,7 +681,10 @@ impl Offer {
             variant: v,
             grant,
             wins: count,
-            reward: reward(grant).ok_or(INVALID)?,
+            reward: match extra {
+                Some(row) => row.reward,
+                None => reward(grant).ok_or(INVALID)?,
+            },
             unlocked: !hidden,
             locked_reason,
             repeat_reason,

@@ -893,3 +893,105 @@ fn дополнение_каталога_должно_открывать_пов�
     wins.insert(next.grant, 1);
     assert!(offer(&wins).repeat_reason.is_empty());
 }
+
+#[test]
+fn конструктор_добавок_должен_воспроизвести_обычный_вариант_без_старого_обработчика() {
+    use crate::inventory::{ItemDef, Quality};
+    let key = Key {
+        route: 3,
+        difficulty: 0,
+        version: 2,
+    };
+    let base = || base_variants().filter(|v| (v.route, v.difficulty) != (3, 0));
+    assert!(
+        resolve(
+            checked_additions(base(), grants::ORIGINAL, &[]).unwrap(),
+            key
+        )
+        .is_none()
+    );
+    let rows = [Addition {
+        variant: VARIANTS[3],
+        version: 2,
+        reward: Reward {
+            gold: 6,
+            experience: 30,
+        },
+        detail: "",
+    }];
+    let row = resolve(
+        checked_additions(base(), grants::ORIGINAL, &rows).unwrap(),
+        key,
+    )
+    .unwrap();
+    let v = row.variant;
+    assert_eq!(
+        (
+            v.route,
+            v.difficulty,
+            v.condition,
+            v.location_id,
+            v.scene_id,
+            v.battle_id
+        ),
+        (3, 0, "normal", 10, 3, 3)
+    );
+    let build = |wins: &Wins| Offer::build("map", wins, v, false, false, false, Some(row)).unwrap();
+    let mut wins = Wins::new();
+    assert!(build(&wins).key.is_empty());
+    wins.insert(
+        Key {
+            route: 0,
+            difficulty: 0,
+            version: 1,
+        },
+        1,
+    );
+    let offer = build(&wins);
+    assert_eq!(offer.select(&offer.key).unwrap().key, key);
+    assert_eq!(
+        offer.reward,
+        Reward {
+            gold: 6,
+            experience: 30
+        }
+    );
+    assert!(!offer.repeat_reason.is_empty());
+    let pool = row.pool().unwrap();
+    assert_eq!(
+        offer
+            .loot
+            .iter()
+            .map(|l| (l.spec, l.percent))
+            .collect::<Vec<_>>(),
+        pool.entries()
+    );
+    for ticket in 0..100 {
+        let expected = if ticket < 70 {
+            (ItemDef::Gloves, Quality::Gray)
+        } else {
+            (ItemDef::Chest, Quality::Green)
+        };
+        let spec = pool.by_ticket(ticket);
+        assert_eq!(
+            (spec.def, spec.quality, spec.base, spec.property),
+            (expected.0, expected.1, 2, None)
+        );
+    }
+    wins.insert(key, 1);
+    assert!(build(&wins).repeat_reason.is_empty());
+}
+
+#[test]
+fn конструктор_добавок_должен_отклонить_несуществующую_ссылку_до_показа() {
+    let mut invalid = ADDITIONS[0];
+    invalid.variant.unlock = Some((u8::MAX, 0));
+    assert!(checked_additions(base_variants(), RETINUE_VERSION, &[invalid]).is_none());
+}
+
+#[test]
+fn конструктор_добавок_должен_отклонить_зарезервированную_версию() {
+    let mut invalid = ADDITIONS[0];
+    invalid.version = RETINUE_VERSION;
+    assert!(checked_additions(base_variants(), RETINUE_VERSION, &[invalid]).is_none());
+}
