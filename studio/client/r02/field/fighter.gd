@@ -36,6 +36,7 @@ var _arrest_tick := -1
 var _arrest_span := 0.0
 var _arrest_offset := Vector2.ZERO
 var _model
+var _bar_above := false
 var _leader := false
 var _raised_at := -1
 var _ambient := Color.WHITE
@@ -162,6 +163,8 @@ func opponent(at: Vector2, founder_at: Vector2, armored: bool, solo: bool,
 		direction = -LOW
 	_armored = armored or solo
 	_compact = compact
+	# Reserve the space between the two rows for the crossing sword arm.
+	_bar_above = not compact and not solo and at.y < founder_at.y - 60.0
 	if _armored:
 		_setup(ARMORED, at, direction, 1.04 if compact else 2.3, 48.0 if compact else 92.0)
 	elif compact:
@@ -481,6 +484,8 @@ func _bar_rect() -> Rect2:
 		return Rect2(-34, 34, 58, 6)
 	var offset := -22.0 if _hero else (0.0 if _compact else 14.0)
 	var center := Vector2(offset, 46.0 if _compact else _radius * 0.66 + 19.0).round()
+	if _bar_above:
+		center.y = -148.0 if _armored else -112.0
 	var span := 58.0 if _compact else (92.0 if _hero or _armored else 72.0)
 	var height := 14.0 if _guard > 0.0 else 6.0
 	return Rect2(center - Vector2(span * 0.5, 3), Vector2(span, height))
@@ -655,7 +660,7 @@ func _draw_charge() -> void:
 	# Invert the floor projection when aiming. Keep the lower edge above
 	# the compact hero's gauge even when the target is far downstage.
 	var outer := _radius + (24.5 if _threat == "heavy" else 18.5)
-	var floor_scale := Vector2(1.0, minf(0.66, (_bar_rect().position.y - 5.0) / outer))
+	var floor_scale := Vector2(1.0, minf(0.66, (absf(_bar_rect().position.y) - 5.0) / outer))
 	draw_set_transform(Vector2.ZERO, 0.0, floor_scale)
 	var a := (aim / floor_scale).angle()
 	var spread := 0.9 * _charge
