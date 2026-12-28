@@ -194,7 +194,7 @@ func _settled(answer: Dictionary) -> void:
 				_desired_run = {}
 	elif page == "map":
 		$Map.refresh_live(snapshot)
-	elif page == "bag" and _return_list:
+	elif page == "bag":
 		$Bag.income_changed(snapshot)
 	if page == "progress":
 		$Progress.invalidate_path()
@@ -1279,6 +1279,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			var room := int(answer.view.get("run", {}).get("room", snapshot.room))
 			$Fight.start(_bridge,room,answer.view,snapshot.equipment,muted)
 			$Fight.refresh_live(snapshot)
+		"bag":
+			$Bag.present(answer.view, snapshot)
 		_:
 			_screens[next].present(answer.view)
 
