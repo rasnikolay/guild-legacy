@@ -155,8 +155,10 @@ func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem:
 	_back.text = "К итогу   Esc" if report else "К отряду   Esc"
 	var current := _current_role(home, hero.get("id", ""))
 	var label: String = hero.get("name", "Герой")
+	if hero.get("id") is String and not hero.id.is_empty():
+		label = "№%s %s" % [hero.id, label]
 	if not current.is_empty():
-		label = "№%s %s · сейчас %s" % [hero.id, label, current]
+		label += " · сейчас " + current
 	_heading.text = "Сравнение · %s · %s · %s" % [label, route.title, Navigator.condition(route)]
 	_heading.tooltip_text = _heading.text
 	_route = Vector2i(int(route.id), int(route.difficulty))
@@ -253,6 +255,35 @@ func invalidate(message: String) -> void:
 		_back.grab_focus()
 
 
+static func _append_role(panel: RichTextLabel, row: Dictionary) -> void:
+	var role: Variant = row.get("role")
+	if role is Dictionary:
+		if row.get("matches_current") == true:
+			panel.push_color(Color("#9be1bb"))
+			panel.add_text("   ·   Как сейчас")
+			panel.pop()
+		if role.get("title") is String and not role.title.is_empty():
+			panel.push_color(Color("#ffda99"))
+			panel.add_text("\n" + role.title)
+			panel.pop()
+	var preview: Variant = row.get("preview")
+	var valid: bool = preview is Dictionary and preview.get("opening") is Dictionary and row.get("reason", "") == ""
+	var automatic: Variant = row.get("automatic")
+	var passive: Variant = row.get("passive")
+	if valid and automatic is String and not automatic.strip_edges().is_empty():
+		panel.push_color(Color("#bcdbe6"))
+		panel.add_text("\nСам выберет · ")
+		panel.pop()
+		panel.add_text(automatic)
+	elif role is Dictionary and role.get("effect") is String and not role.effect.is_empty():
+		panel.add_text("  ·  " + role.effect)
+	if valid and passive is String and not passive.strip_edges().is_empty():
+		panel.push_color(Color("#9be1bb"))
+		panel.add_text("\nПассивно · ")
+		panel.pop()
+		panel.add_text(passive)
+
+
 func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bool:
 	if not _waiting:
 		return false
@@ -285,15 +316,7 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 		panel.push_color(Color("#ffda99"))
 		panel.add_text("%d · %s" % [int(row.preset) + 1, row.name])
 		panel.pop()
-		if row.get("role") is Dictionary:
-			if row.get("matches_current") == true:
-				panel.push_color(Color("#9be1bb"))
-				panel.add_text("   ·   Как сейчас")
-				panel.pop()
-			panel.push_color(Color("#ffda99"))
-			panel.add_text("\n" + row.role.title)
-			panel.pop()
-			panel.add_text("  ·  " + row.role.effect)
+		_append_role(panel, row)
 		panel.add_text("\n\n")
 		var sweep := _sweep(row, _request, _route)
 		if (_watch_enabled and not sweep.is_empty() and (row.preset == 0 or row.preset == 1)
