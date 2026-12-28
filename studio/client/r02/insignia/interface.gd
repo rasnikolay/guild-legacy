@@ -1,0 +1,135 @@
+extends RefCounted
+
+# Литая кромка и два срезанных угла повторяют оправу герба.
+const INK := Color("17242a")
+const IVORY := Color("fff1d2")
+const MUTED := Color("b9ccce")
+const STATES := ["normal", "hover", "pressed", "hover_pressed", "disabled"]
+const FILLS := ["132932", "244753", "0a1a22", "112731", "202d33"]
+const BRASS := ["e7b969", "ffda89", "cc9e53", "ddb665", "37454a"]
+static var _skin: Theme
+
+
+static func apply(root: Control) -> void:
+	root.theme = _shared()
+
+
+static func _face(weight: int) -> SystemFont:
+	var face := SystemFont.new()
+	face.font_names = PackedStringArray(["Arial", "Liberation Sans", "DejaVu Sans"])
+	face.font_weight = weight
+	return face
+
+
+static func _shared() -> Theme:
+	if _skin != null:
+		return _skin
+	_skin = Theme.new()
+	_skin.default_font = _face(400)
+	_skin.default_font_size = 17
+	_skin.set_color("font_color", "Label", IVORY)
+	_skin.set_font("font", "Button", _face(700))
+	_skin.set_constant("outline_size", "Button", 0)
+	_skin.set_color("font_color", "TooltipLabel", IVORY)
+	_skin.set_stylebox("panel", "TooltipPanel", _plate(0, false))
+	for kind in ["Button", "GuildPrimary"]:
+		var primary: bool = kind == "GuildPrimary"
+		if primary:
+			_skin.set_type_variation(kind, "Button")
+		for i in STATES.size():
+			_skin.set_stylebox(STATES[i], kind, _plate(i, primary))
+		for state in ["", "hover_", "pressed_", "hover_pressed_", "focus_", "disabled_"]:
+			var tone := INK if primary else IVORY
+			if state == "disabled_":
+				tone = MUTED
+			_skin.set_color("font_" + state + "color", kind, tone)
+		var ring := StyleBoxFlat.new()
+		ring.draw_center = false
+		ring.set_border_width_all(2)
+		ring.border_color = Color("92ffff")
+		ring.set_expand_margin_all(2)
+		ring.set_corner_radius_all(3)
+		ring.corner_radius_top_left = 11
+		ring.corner_radius_bottom_right = 11
+		_skin.set_stylebox("focus", kind, ring)
+	return _skin
+
+
+static func _plate(index: int, primary: bool) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	var down := index in [2, 3]
+	box.bg_color = Color(BRASS[index] if primary else FILLS[index])
+	box.border_color = Color("ffe6a9") if primary or index in [1, 3] else Color("67878b")
+	if index == 4:
+		box.border_color = Color("506167")
+	box.set_border_width_all(1)
+	box.border_width_top = 3 if down else 1
+	box.border_width_bottom = 1 if down else 3
+	box.set_corner_radius_all(2)
+	box.corner_radius_top_left = 9
+	box.corner_radius_bottom_right = 9
+	box.content_margin_left = 6
+	box.content_margin_right = 6
+	box.content_margin_top = 2
+	box.content_margin_bottom = 2
+	return box
+
+
+static func label(node: Label, role: String) -> void:
+	var skin := _shared()
+	node.add_theme_font_override("font", skin.get_font("font", "Button") if role == "title" else skin.default_font)
+	node.add_theme_font_size_override("font_size", 26 if role == "title" else (15 if role == "note" else 17))
+	node.add_theme_color_override("font_color", MUTED if role == "note" else IVORY)
+
+
+static func button(node: Button, role: String) -> void:
+	var skin := _shared()
+	var kind := "GuildPrimary" if role == "primary" else "Button"
+	var inset: StyleBox
+	if node.has_theme_stylebox_override("normal"):
+		inset = node.get_theme_stylebox("normal")
+	for state in STATES + ["focus"]:
+		var plate := skin.get_stylebox(state, kind)
+		if inset != null and state != "focus":
+			plate = plate.duplicate() as StyleBox
+			for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+				plate.set_content_margin(side, inset.get_margin(side))
+		node.add_theme_stylebox_override(state, plate)
+	for key in skin.get_color_list(kind):
+		node.add_theme_color_override(key, skin.get_color(key, kind))
+	node.add_theme_font_override("font", skin.get_font("font", "Button"))
+	if not node.has_theme_font_size_override("font_size"):
+		node.add_theme_font_size_override("font_size", 21 if role == "primary" else 17)
+	node.focus_mode = Control.FOCUS_ALL
+	if role == "back":
+		if node.tooltip_text.is_empty():
+			node.tooltip_text = node.text if not node.text.is_empty() else "Назад"
+		if node.accessibility_name.is_empty():
+			node.accessibility_name = node.tooltip_text
+		node.text = ""
+		node.icon = null
+	node.set_meta("guild_role", role)
+	var paint := _engrave.bind(node)
+	if not node.draw.is_connected(paint):
+		node.draw.connect(paint)
+	node.queue_redraw()
+
+
+static func _engrave(node: Button) -> void:
+	var role: String = node.get_meta("guild_role")
+	var center := node.size * 0.5
+	if node.is_pressed():
+		center.y += 1
+	if role == "back":
+		var tone := MUTED if node.disabled else IVORY
+		node.draw_line(center + Vector2(-11, 0), center + Vector2(11, 0), tone, 3, true)
+		node.draw_polyline(PackedVector2Array([center + Vector2(-2, -9), center + Vector2(-12, 0),
+			center + Vector2(-2, 9)]), tone, 3, true)
+		node.draw_line(center + Vector2(8, -4), center + Vector2(8, 4), tone, 2, true)
+	if role == "primary" and not node.disabled:
+		var y := 5.0 if node.is_pressed() else node.size.y - 6
+		node.draw_line(Vector2(10, y), Vector2(node.size.x - 12, y), Color("784821"), 1)
+	if node.has_focus():
+		for x in [4.0, node.size.x - 4.0]:
+			node.draw_line(Vector2(x, center.y - 7), Vector2(x, center.y + 7),
+				INK if role == "primary" else Color("92ffff"), 2)
