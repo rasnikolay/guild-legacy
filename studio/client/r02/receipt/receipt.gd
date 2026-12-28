@@ -1052,7 +1052,7 @@ func _follow_result() -> void:
 		_request(remaining_requested)
 		return
 	var i := _overview.participant
-	if i >= 0 and i < _tabs.size() and _tabs[i].visible and _attempt.members[i].hero_id == _moment.get("hero"):
+	if i >= 0 and i < _tabs.size() and _tabs[i].visible and _attempt.members[i].hero_id == _overview.participant_id:
 		_pick_person(i)
 		_tabs[i].grab_focus()
 

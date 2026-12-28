@@ -105,7 +105,32 @@ static func _count(value: Variant) -> bool:
 	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and value >= 0 and value == int(value)
 
 
-static func personal(source: Dictionary, hero: Dictionary) -> String:
+static func _guard(source: Dictionary, owner: Dictionary) -> String:
+	var entry: Variant = owner.get("first_brace")
+	if (not _belongs(source, entry) or entry.get("cycle") != source.cycle
+			or entry.get("hero_id") != owner.hero_id or not entry.get("block") is Dictionary
+			or not _count(entry.get("room")) or entry.room < 1 or entry.room > source.room
+			or not _count(entry.get("ticks"))
+			or (entry.room == source.room and entry.ticks != source.battle.get("ticks"))):
+		return ""
+	var hit: Dictionary = entry.block
+	for key in ["tick", "action_id", "counter_id", "blocked_at", "absorbed"]:
+		if not _count(hit.get(key)) or hit[key] == 0:
+			return ""
+	if (hit.get("actor_id") != owner.actor_id or hit.action_id == hit.counter_id
+			or hit.tick < 16 or hit.blocked_at < hit.tick or hit.blocked_at >= entry.ticks
+			or hit.absorbed > 2 or not hit.get("victim_id") is String or hit.victim_id.is_empty()):
+		return ""
+	for row in source.members:
+		if row.get("hero_id") == hit.victim_id and _count(row.get("actor_id")):
+			if _participant(source.members, row.hero_id, int(row.actor_id)).is_empty():
+				return ""
+			return "Зал %d · Защитный удар ×1 · шаг %d → %d · блок %d для №%s" % [
+				entry.room, hit.tick, hit.blocked_at, hit.absorbed, hit.victim_id]
+	return ""
+
+
+static func personal(source: Dictionary, hero: Dictionary, contact_only := false) -> String:
 	if (not source.get("won") is bool or not source.get("battle") is Dictionary
 			or not source.get("members") is Array
 			or not source.get("run_id") is String or source.run_id.is_empty()
@@ -118,10 +143,12 @@ static func personal(source: Dictionary, hero: Dictionary) -> String:
 			or not _count(hero.get("actor_id")) or int(hero.actor_id) not in [0, 101, 102]):
 		return ""
 	var actor := int(hero.actor_id)
-	if _participant(source.members, hero.hero_id, actor).is_empty():
+	var owner := _participant(source.members, hero.hero_id, actor)
+	if owner.is_empty() or owner.get("room") != source.room:
 		return ""
-	var entries: Array[Dictionary] = [source]
-	entries.append_array(rooms(source))
+	var entries := rooms(source)
+	entries.append(source)
+	var fallback := ""
 	for entry in entries:
 		var battle: Dictionary = entry.battle
 		var member := _participant(entry.members, hero.hero_id, actor)
@@ -135,7 +162,15 @@ static func personal(source: Dictionary, hero: Dictionary) -> String:
 			var uses: Variant = member.useful.get("sweep")
 			var gain: Variant = member.mastery.get("sweep")
 			if _count(uses) and _count(gain) and gain > 0 and gain <= uses:
-				return "Зал %d · 2 цели за Размах · мастерство за зал +%d" % [battle.room, gain]
+				var first: Dictionary = pair.hits[0]
+				var second: Dictionary = pair.hits[1]
+				var label := "Зал %d · шаг %d · Размах ×1" % [battle.room, first.tick]
+				if first.damage > 0 and second.damage > 0:
+					return label + " · две цели −%d и −%d ОЗ (всего %d)" % [
+						first.damage, second.damage, first.damage + second.damage]
+				return label + " · две цели · вторая −%d ОЗ, −%d щита" % [second.damage, second.shield_loss]
+		if contact_only:
+			continue
 		# В последнем зале эти счётчики уже показаны в личном разборе.
 		# Предыдущий зал подтверждает зачёт, но не имя получателя или число блоков.
 		if (battle.room < source.room and member.get("useful") is Dictionary
@@ -143,10 +178,11 @@ static func personal(source: Dictionary, hero: Dictionary) -> String:
 			var covers: Variant = member.useful.get("cover")
 			var earned: Variant = member.mastery.get("cover")
 			if _count(covers) and _count(earned) and earned > 0 and earned <= covers:
-				return "Зал %d · Прикрытие · мастерство за зал +%d" % [battle.room, earned]
+				fallback = "Зал %d · Прикрытие · мастерство за зал +%d" % [battle.room, earned]
 		# Включает защиту, переданную союзником. Это часть общего блока
 		# получателя, а не свидетельство ещё одного личного действия.
 		var saved: Variant = member.get("brace_blocked")
 		if _count(saved) and saved > 0 and _count(member.get("blocked")) and saved <= member.blocked:
-			return "Зал %d · защита поглотила %d урона по герою" % [battle.room, saved]
-	return ""
+			fallback = "Зал %d · защита поглотила %d урона по герою" % [battle.room, saved]
+	var guard := _guard(source, owner)
+	return fallback if guard.is_empty() else guard

@@ -2,6 +2,8 @@ extends VBoxContainer
 
 signal selected(pair: Vector2i)
 
+const Sweep := preload("res://r02/insignia/sweep_preview.gd")
+const Episodes := preload("res://r02/receipt/episodes.gd")
 const Decisions := preload("res://r02/receipt/decisions.gd")
 const Interface := preload("res://r02/insignia/interface.gd")
 var _sign := preload("res://r02/insignia/moment.gd").new()
@@ -16,6 +18,7 @@ var links: Dictionary[Button, Vector2i] = {}
 var _error := Label.new()
 var jump := Button.new()
 var participant := -1
+var participant_id := ""
 
 
 func _init() -> void:
@@ -134,10 +137,37 @@ func _loss_event(view: Dictionary, row: Dictionary) -> String:
 	return line
 
 
+# Сначала совпавшая примерка, затем выбранный герой и автор события финала.
+func _beneficiary(view: Dictionary) -> int:
+	if not view.get("members") is Array:
+		return -1
+	var watched := ""
+	for entry in Episodes.rooms(view):
+		if not Sweep.report(entry.battle, entry.members, entry.attempt_id).is_empty() and entry.battle.sweep_pair.get("same_plan") == true:
+			watched = entry.battle.sweep_pair.hero_id
+			break
+	var best := -1
+	var priority := -1
+	for i in view.members.size():
+		var member: Dictionary = view.members[i]
+		if Episodes.personal(view, member, true).is_empty():
+			continue
+		var rank := int(i == participant)
+		if member.hero_id == view.get("review_hero"):
+			rank = 2
+		if member.hero_id == watched:
+			return i
+		if rank > priority:
+			best = i
+			priority = rank
+	return best
+
+
 func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	_error.hide()
 	jump.hide()
 	participant = -1
+	participant_id = ""
 	var briefing: Dictionary = view.briefing if view.get("briefing") is Dictionary else {}
 	var event := ""
 	if _sign.present(view, moment.get("hero", "")):
@@ -152,6 +182,13 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 		event = briefing.get("outcome_text", "")
 	var personal := ""
 	var loss := solo_loss(view)
+	var author := _beneficiary(view) if loss.is_empty() else -1
+	if author >= 0:
+		if participant >= 0:
+			event = "Зал %d · №%s · %s" % [view.room, moment.hero, event]
+		participant = author
+	if participant >= 0:
+		participant_id = view.members[participant].hero_id
 	if not loss.is_empty():
 		var seat: int = view.slots.find(loss.hero_id)
 		var place := "Перед %d" % (seat + 1) if seat < 2 else "Тыл %d" % (seat - 1)
@@ -159,7 +196,7 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 		event = _loss_event(view, loss)
 	elif participant >= 0:
 		var member: Dictionary = view.members[participant]
-		var action := preload("res://r02/receipt/episodes.gd").personal(view, member)
+		var action := Episodes.personal(view, member)
 		if not action.is_empty():
 			personal = "№%s %s   ·   %s" % [member.hero_id, member.name, action]
 		elif int(member.get("interrupted", 0)) > 0:
