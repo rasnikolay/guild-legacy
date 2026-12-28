@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashSet};
 // Владелец dispatch включает вместе с Request::SurplusPreview.
 pub(super) const SURPLUS_ENABLED: bool = true;
 // Включается вместе с полями scope_key и ids в dispatch.
-pub(super) const FILTERED_ENABLED: bool = false;
+pub(super) const FILTERED_ENABLED: bool = true;
 
 fn checked_ids(visible: &HashSet<ItemId>, ids: Vec<String>) -> Result<HashSet<ItemId>, String> {
     if ids.is_empty() || ids.len() > visible.len() {

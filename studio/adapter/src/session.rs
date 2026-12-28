@@ -35,6 +35,17 @@ const STALE: &str = "Экран изменился. Откройте дейст�
 const DEMO: &[u8] = include_bytes!("../tests/fixtures/equipped-v3.json");
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 
+fn surplus_scope(
+    scope_key: Option<String>,
+    ids: Option<Vec<String>>,
+) -> Result<Option<(String, Vec<String>)>, &'static str> {
+    match (scope_key, ids) {
+        (None, None) => Ok(None),
+        (Some(key), Some(ids)) => Ok(Some((key, ids))),
+        _ => Err(STALE),
+    }
+}
+
 // Явный null не должен расширять фильтр на весь склад.
 fn supplied<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     d: D,
@@ -397,14 +408,12 @@ impl Session {
             SortConfirm { key } => self.sort_confirm(key),
             SurplusPreview {
                 keep,
-                scope_key: None,
-                ids: None,
-            } => self.surplus_preview(keep),
-            SurplusPreview {
-                keep,
-                scope_key: Some(scope),
-                ids: Some(ids),
-            } => self.filtered_surplus(keep, scope, ids),
+                scope_key,
+                ids,
+            } => match surplus_scope(scope_key, ids)? {
+                None => self.surplus_preview(keep),
+                Some((scope, ids)) => self.filtered_surplus(keep, scope, ids),
+            },
             SalvagePreview { ids } => self.salvage_preview(ids),
             Confirm { key } if self.page == Page::Bag => self.confirm_salvage(key),
             LoadoutPreview { key, name } if self.page == Page::Gear => {

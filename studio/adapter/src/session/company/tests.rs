@@ -244,3 +244,15 @@ fn пустой_фильтр_не_должен_становиться_коман
         matches!(serde_json::from_value::<Request>(v), Ok(Request::SurplusPreview{scope_key:Some(_),ids:Some(ids),..}) if ids==["9007199254740993"])
     );
 }
+
+#[test]
+fn неполный_фильтр_не_должен_допускать_разбор_всего_склада() {
+    use super::super::surplus_scope;
+    assert!(surplus_scope(None, Some(vec!["1".into()])).is_err());
+    assert!(surplus_scope(Some("p".into()), None).is_err());
+    assert_eq!(surplus_scope(None, None), Ok(None));
+    assert_eq!(
+        surplus_scope(Some("p".into()), Some(vec![])),
+        Ok(Some(("p".into(), vec![])))
+    );
+}
