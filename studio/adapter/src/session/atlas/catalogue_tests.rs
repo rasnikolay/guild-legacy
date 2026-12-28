@@ -375,6 +375,23 @@ mod parallel {
     }
 
     #[test]
+    fn две_квитанции_должны_сохранить_свои_места_после_возврата_к_подготовке() {
+        let s = finish(single(&ready(), 2), 2);
+        let retry = Retry::capture(&s, 2).unwrap().view(&s, "new").unwrap();
+        let second = step(&s, assign(&s, [0, 0, 2, 0, 0], 3));
+        let s = finish(second, 3);
+        let v = views::archived(&s, 3).unwrap();
+        assert_eq!(v["attempt_id"], "3");
+        assert_eq!(v["slots"], json!(["", "", "2", "", ""]));
+        let prior = &v["previous"];
+        assert_eq!(prior["attempt_id"], "2");
+        assert_eq!(prior["slots"], retry["slots"]);
+        assert_eq!(prior["members"][0]["hero_id"], v["members"][0]["hero_id"]);
+        assert_eq!(prior["steps"], "300");
+        assert_eq!(prior["won"], true);
+    }
+
+    #[test]
     fn возврат_из_архива_должен_сохранить_состав_и_обновить_ключ_цели() {
         let s = ready();
         let key = view(&s, "a").unwrap()["routes"][3]["loot"][0]["goal_key"]

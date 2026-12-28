@@ -138,7 +138,11 @@ pub(super) fn archived(s: &State, id: u64) -> Result<Value, String> {
         .find(|a| v["route_id"] == a.key.route && v["difficulty"] == a.key.difficulty)
     {
         let prior = single(s, old.end.attempt)?;
-        v["previous"] = json!({"route_id":old.key.route,"difficulty":old.key.difficulty,"grant_version":old.key.version,"battle":prior["battle"],"members":prior["members"]});
+        v["previous"] = json!({
+            "route_id":old.key.route,"difficulty":old.key.difficulty,"grant_version":old.key.version,
+            "attempt_id":prior["attempt_id"],"slots":prior["slots"],"won":prior["won"],
+            "steps":prior["steps"],"battle":prior["battle"],"members":prior["members"]
+        });
     }
     Ok(v)
 }
@@ -192,8 +196,15 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         .trails
         .last_battle
         .map_or(Value::Null, |summary| battle(end.encounter, summary));
+    // run_id у серии общий, а эта квитанция принадлежит одной попытке.
+    result["attempt_id"] = end.attempt.to_string().into();
     result["members"] = json!([]);
     if let Some((formation, reports)) = &s.trails.company.last_team {
+        result["slots"] = json!(
+            formation
+                .slots()
+                .map(|id| id.map_or_else(String::new, |id| id.get().to_string()))
+        );
         let roster = s.roster()?;
         let xp = s.trails.history.last_grant.map_or(0, |grant| grant.xp);
         let decisions = crate::wire::decisions::read(s, end.attempt)?;
