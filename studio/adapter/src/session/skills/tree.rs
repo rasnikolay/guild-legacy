@@ -59,7 +59,7 @@ fn salvage_source(s: &State, keep: &[guild_systems::ids::ItemId]) -> Option<Valu
 }
 
 // Это число полных побед при неизменной выдаче, а не разрешение на серию.
-fn gold_wins(s: &State, offer: &Offer, gold: u64) -> Option<u64> {
+pub(in crate::session) fn gold_wins(s: &State, offer: &Offer, gold: u64) -> Option<u64> {
     let v = offer.variant;
     if gold == 0
         || offer.reward.gold == 0

@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 mod follow_up;
 mod tree;
+pub(super) use tree::gold_wins;
 
 pub(super) fn research_title(node: Research) -> &'static str {
     ACTIONS

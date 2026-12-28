@@ -493,7 +493,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
     let active_contribution = focus.and_then(|goal| active_contribution(s, goal));
     let mut open = Vec::new();
     let mut routes = Vec::new();
-    let mut tasks = Vec::new();
+    let mut shown = Vec::new();
     let offers = variants()
         .map(|v| offer(s, prefix, v))
         .collect::<Result<Vec<_>, _>>()?;
@@ -513,7 +513,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         let available = s.can_dispatch() && offer.locked_reason.is_empty();
         let pool = loot(s, offer, &offers);
         if offer.unlocked && pool.as_ref().is_ok_and(|rows| !rows.is_empty()) {
-            tasks.push((routes.len(), offer));
+            shown.push((routes.len(), offer));
         }
         let key = if available && pool.is_ok() {
             offer.key.clone()
@@ -623,9 +623,23 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         }
         routes.push(row);
     }
-    // Только адреса уже показанных работ. Источники одной вещи остаются в alternatives.
-    for &(index, a) in &tasks {
-        let links: Vec<_> = tasks
+    for &(index, a) in &shown {
+        // Один снимок казны для обеих сложностей. Доход соседей и возможный разбор не входят.
+        if a.grant.difficulty == 0
+            && let Some(goal) = focus.filter(|g| g.ready && g.missing.gold > 0)
+            && let Some(&(other, b)) = shown.iter().find(|(_, b)| {
+                b.grant.route == a.grant.route
+                    && b.grant.difficulty == 1
+                    && b.variant.location_id == a.variant.location_id
+            })
+            && let Some(normal) = super::skills::gold_wins(s, a, goal.missing.gold)
+            && let Some(hard) = super::skills::gold_wins(s, b, goal.missing.gold)
+        {
+            routes[index]["payout"]["gold_wins"] = normal.into();
+            routes[other]["payout"]["gold_wins"] = hard.into();
+        }
+        // Только адреса уже показанных работ. Источники одной вещи остаются в alternatives.
+        let links: Vec<_> = shown
             .iter()
             .map(|&(_, b)| b)
             .filter(|b| {
@@ -663,6 +677,51 @@ mod tests {
         tempo::{Playback, Speed},
     };
     use std::num::NonZeroU128;
+
+    #[test]
+    fn порог_золота_должен_обновлять_обе_сложности_по_одной_казне() {
+        use guild_systems::{
+            drops::atlas_data::latest,
+            skills::focus::Research,
+            treasury::{Amount, Treasury},
+        };
+        let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+        s.skills.training = true;
+        s.trails.company.focus = Some(Research::GuildDrill);
+        s.treasury = Treasury::from_validated(Amount { gold: 43, metal: 5 }, 3);
+        s.trails.history.wins.insert(latest(0, 0).unwrap(), 1);
+        let pair = |s: &State| {
+            let v = view(s, "map").unwrap();
+            [0, 1].map(|d| {
+                v["routes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["id"] == 4 && r["difficulty"] == d)
+                    .unwrap()
+                    .clone()
+            })
+        };
+        assert!(pair(&s)[0]["payout"].get("gold_wins").is_none());
+        s.trails.history.wins.insert(latest(4, 0).unwrap(), 1);
+        let before = s.clone();
+        let [a, b] = pair(&s);
+        assert_eq!(a["payout"]["gold_wins"], 3);
+        assert_eq!(b["payout"]["gold_wins"], 2);
+        assert_ne!(b["repeat_reason"], "");
+        assert_eq!(s, before);
+        s.treasury = s.treasury.after_victory(10).unwrap();
+        for row in pair(&s) {
+            assert_eq!(row["payout"]["gold_wins"], 1);
+            assert_eq!(row["payout"]["missing_after"], json!({"gold":0,"metal":1}));
+        }
+        s.treasury = s.treasury.after_victory(7).unwrap();
+        assert!(
+            pair(&s)
+                .iter()
+                .all(|row| row["payout"].get("gold_wins").is_none())
+        );
+    }
 
     #[test]
     fn сравнение_задач_должно_связывать_только_открытые_работы_с_разной_добычей() {
