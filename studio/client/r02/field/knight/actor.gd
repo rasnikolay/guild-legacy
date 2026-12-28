@@ -122,7 +122,7 @@ func set_light(mode: int) -> void:
 
 # Project the live pose onto one floor draw list. The shoulders and weapon
 # follow the rig even when an ally is turned left in the courtyard.
-func cast_on(layer: Node2D, at: Vector2, shear: Vector2, density: float, wet: float) -> void:
+func cast_on(layer: CanvasItem, at: Vector2, shear: Vector2, density: float, wet: float) -> void:
 	var unit := scale.x
 	var flip := Vector2(_sign_x, 1)
 	var projection := Transform2D(Vector2.RIGHT * unit, -shear * unit, at)

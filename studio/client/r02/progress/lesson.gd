@@ -81,7 +81,7 @@ func _ready() -> void:
 
 func _card_face(i: int) -> void:
 	var card := _cards[i]
-	var selected := _training and _selected == IDS[i] and not _stale and _allowed(_actions[_selected])
+	var selected: bool = _training and _selected == IDS[i] and not _stale and _allowed(_actions[_selected])
 	var tone := Color("78dabc") if i == 0 else Color("94ccee")
 	var trim := Portrait.GOLD if selected else tone
 	card.draw_polygon(PackedVector2Array([Vector2(4,12),Vector2(337,4),Vector2(337,81),Vector2(4,81)]),
