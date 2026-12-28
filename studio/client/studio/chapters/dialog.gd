@@ -87,7 +87,9 @@ func _input(e: InputEvent) -> void:
 			var back: bool=e.shift_pressed or e.keycode in [KEY_LEFT,KEY_UP]
 			focusables[posmod(index+(-1 if back else 1),focusables.size())].grab_focus()
 	elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.device!=InputEvent.DEVICE_ID_EMULATION:
-		_edge(-1,e.position,e.pressed,e.canceled)
+		# Окно получает ввод раньше страницы, которая поглощает второй щелчок.
+		# За это время кнопка открытия уже могла оказаться под подложкой.
+		_edge(-1,e.position,e.pressed,e.canceled or (e.pressed and e.double_click))
 	elif e is InputEventScreenTouch:
 		_edge(e.index,e.position,e.pressed,e.canceled)
 	elif e is InputEventMouseMotion and pointer==-1:
