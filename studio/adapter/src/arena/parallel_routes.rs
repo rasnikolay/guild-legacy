@@ -81,7 +81,7 @@ fn finish_route(s: &State, route: u8, difficulty: u8, ids: &[u64]) -> Finish {
     trace_route(s, route, difficulty, ids, None, None)
 }
 
-type Record<'a> = dyn FnMut(u8, &[Value], &[BattleReport]) + 'a;
+type Record<'a> = dyn FnMut(u8, &[Value], &[BattleReport], &Arena) + 'a;
 
 fn trace_route(
     s: &State,
@@ -141,7 +141,7 @@ fn trace_route(
                 .eq(ids.iter().copied())
         );
         if let Some(record) = &mut record {
-            record(room, &row.events, &reports);
+            record(room, &row.events, &reports, &state);
         }
         hp.push(reports.iter().map(|r| r.hero_hp).collect());
         if !result.won {
@@ -270,7 +270,7 @@ fn два_приёма_должны_сопоставляться_в_одном_�
                 0,
                 &[1, 2],
                 order,
-                Some(&mut |room, events, reports| {
+                Some(&mut |room, events, reports, _| {
                     let owner = &reports[0];
                     assert_eq!(owner.hero_id, FOUNDER);
                     assert_eq!(
@@ -345,4 +345,87 @@ fn два_приёма_должны_сопоставляться_в_одном_�
             assert_eq!(json!(&contacts[..2]), first);
         }
     }
+}
+
+#[test]
+fn риск_должен_различать_две_сложности_для_одной_пары_без_заказа() {
+    let mut s = prepared();
+    s.loadouts[0].set_selection(Selection::from_ids([2, 0, 0]).unwrap());
+    let samples = [0, 1].map(|difficulty| {
+        let mut shield = None;
+        let result = trace_route(
+            &s,
+            4,
+            difficulty,
+            &[1, 2],
+            None,
+            Some(&mut |room, _, _, arena| {
+                if room == 3 {
+                    let [target] = arena.volley_remaining().unwrap() else {
+                        panic!()
+                    };
+                    shield = Some(target.shield);
+                }
+            }),
+        );
+        (result, shield)
+    });
+    assert_eq!(
+        samples,
+        [
+            (
+                Finish {
+                    won: true,
+                    steps: 603,
+                    hp: vec![vec![25, 27], vec![24, 26], vec![24, 30]]
+                },
+                Some(0)
+            ),
+            (
+                Finish {
+                    won: true,
+                    steps: 695,
+                    hp: vec![vec![25, 24], vec![23, 26], vec![24, 30]]
+                },
+                Some(8)
+            ),
+        ]
+    );
+}
+
+#[test]
+fn первый_блок_должен_связать_два_действия_с_одним_зачётом() {
+    let mut s = prepared();
+    s.loadouts[0].set_selection(Selection::from_ids([2, 0, 0]).unwrap());
+    let (formation, members) = party(&s, &[1, 2]);
+    let scenario = Scenario::for_departure(atlas_data::Departure {
+        key: atlas_data::latest(3, 0).unwrap(),
+        completed: 1,
+        goal: None,
+    })
+    .unwrap()
+    .with_tactics()
+    .with_focused_power();
+    let mut a = Plan::with_scenario(scenario, 1, 17, &formation, members)
+        .unwrap()
+        .start()
+        .unwrap();
+    a.run(80, None);
+    assert!(a.brace_block(FOUNDER).is_none());
+    a.run(1, None);
+    let b = a.brace_block(FOUNDER).unwrap();
+    assert_eq!(
+        (
+            b.actor_id,
+            b.action_id,
+            b.tick,
+            b.victim_id.0,
+            b.counter_id,
+            b.blocked_at,
+            b.absorbed
+        ),
+        (0, 5, 76, FOUNDER, 6, 80, 2)
+    );
+    a.run(500, None);
+    assert_eq!(a.member_reports()[0].mastery.brace_hit, 1);
 }
