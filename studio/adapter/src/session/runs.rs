@@ -1062,6 +1062,24 @@ mod capacity {
     }
 
     #[test]
+    fn полная_защита_должна_оставить_точку_и_закрепление_без_изменений() {
+        let mut s = point();
+        let id = s
+            .inventory
+            .issue(s.last.unwrap().reward.unwrap().spec)
+            .unwrap()
+            .id;
+        s.inventory.set_pinned(id, true).unwrap();
+        s.trails.company.storage_hold = true;
+        let bytes = encode(&s).unwrap();
+        let mut live = Live::restore(&s).unwrap();
+        assert!(guild_systems::salvage::prices(&s).all(|(_, p)| p.is_err()));
+        assert!(Review::new(&s, &[id]).is_err());
+        assert_eq!(live.pulse(&s, 1).unwrap()["storage_hold"], true);
+        assert!(encode(&live.snapshot(&s).unwrap()).unwrap() == bytes);
+    }
+
+    #[test]
     fn переполнение_должно_остановить_последний_такт_до_разгрузки_и_ручного_возобновления() {
         let mut s = point();
         let count = (guild_profiles::MAX_BYTES - encode(&s).unwrap().len() - 128) / 32;

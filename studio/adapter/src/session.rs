@@ -399,6 +399,7 @@ impl Session {
                 (ResumeStorage, Page::Home) => return self.resume_storage(),
                 (Home | Saves, _)
                 | (Bag, Page::Home | Page::Bag)
+                | (Pin { pinned: false, .. }, Page::Bag)
                 | (SalvagePreview { .. } | SurplusPreview { .. } | Confirm { .. }, Page::Bag) => {}
                 _ => return Err(crate::store::NO_SPACE.into()),
             }
@@ -605,7 +606,7 @@ impl Session {
                     && self.bag_offer.is_none()
                     && self.sort_offer.is_none() =>
             {
-                let id = self.visible_item_key(&key)?;
+                let id = self.bag_pin_item(&key, pinned)?;
                 if self.state.inventory.item(id).ok_or(STALE)?.pinned() == pinned {
                     return Err(STALE.into());
                 }
@@ -614,7 +615,7 @@ impl Session {
                 reply["view"]["focus_id"] = id.get().to_string().into();
                 Ok(reply)
             }
-            Pin { key, pinned } => {
+            Pin { key, pinned } if self.page == Page::Gear => {
                 let id = self.item_key(&key)?;
                 if self.state.inventory.item(id).ok_or(STALE)?.pinned() == pinned {
                     return Err("Состояние уже установлено.".into());
