@@ -10,7 +10,6 @@ const PAPER := Color("#ede3c8")
 enum State { TRAVELLING, PAUSED, REPORT }
 
 var _slots: Array = []
-var _roster: Array = []
 var _members: Array[int] = []
 var _scene := -1
 var _picture: Texture2D
@@ -33,26 +32,25 @@ func _on_strip_visibility() -> void:
 		_picture = null
 
 
-func present(hero_ids: Array, roster: Array, scene_id: int, paused: bool, returning: bool) -> void:
-	# Use the full roster for colours, the five slots for order. Reports
-	# without a roster or a route must not inherit either from the last run.
+func present(hero_ids: Array, _roster: Array, scene_id: int, paused: bool, returning: bool) -> void:
+	# Only the party travels with this report. Resolve colour collisions
+	# within that group, independent of absent or newly recruited heroes.
 	var status := State.PAUSED if paused else State.TRAVELLING
 	if returning:
 		status = State.REPORT
-	if _shown and _scene == scene_id and _slots == hero_ids and _roster == roster and _status == status:
+	if _shown and _scene == scene_id and _slots == hero_ids and _status == status:
 		return
 	_slots = hero_ids.duplicate()
-	_roster = roster.duplicate()
 	var ids: Array[String] = []
 	for id in hero_ids:
 		if id is String and not id.is_empty() and id not in ids:
 			ids.append(id)
 		if ids.size() == 3:
 			break
-	var colors := Company.palette(roster if not roster.is_empty() else ids)
+	var colors := Company.palette(ids)
 	var members: Array[int] = []
 	for id in ids:
-		members.append(colors.get(id, Company.crest(id)))
+		members.append(colors[id])
 	if _scene != scene_id:
 		_scene = scene_id
 		_picture = null
