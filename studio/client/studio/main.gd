@@ -132,6 +132,7 @@ func _ready() -> void:
 	$Receipt.peer_requested.connect(_peer_from_report)
 	$Map.tempo_requested.connect(_send)
 	$Map.party_requested.connect(_send)
+	$Map._party.can_request = _can_request_party
 	$Map.inspect_opening.connect(_inspect_opening)
 	$Map.metal_requested.connect(_map_metal)
 	$Map.blade_requested.connect(_visit_blade)
@@ -967,6 +968,12 @@ func _inspect_opening(request: Dictionary) -> void:
 		return
 	_inspection = request
 	_send(request)
+
+
+func _can_request_party() -> bool:
+	return page == "map" and not _closing and (pending.is_empty()
+		or (pending == "opening" and not _inspection.is_empty() and _after_inspection.is_empty())
+		or (pending == "settle" and _after_settle.is_empty()))
 
 
 func _send(request: Dictionary) -> void:

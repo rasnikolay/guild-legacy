@@ -76,6 +76,7 @@ var _diff := RichTextLabel.new()
 var _pairs := preload("res://r02/insignia/exchange_pairs.gd").new()
 var _exchange_origin := {}
 var swap_address: Callable
+var can_request: Callable
 var _swap_buttons: Array[Button] = []
 var _swap := Control.new()
 var _swap_art := preload("res://r02/insignia/party_swap.gd").new()
@@ -804,15 +805,31 @@ func _clear_swap() -> void:
 
 
 func _cancel_swap(message := "") -> void:
+	var partner: String = _proposed[slots.find(_chosen)] if _chosen in slots and slots.size() == _proposed.size() else ""
 	_clear_swap()
 	_result = message
 	_render()
-	if not _swap_buttons[0].disabled:
-		_swap_buttons[0].grab_focus()
+	var others := members()
+	others.erase(_chosen)
+	var index := others.find(partner)
+	if index >= 0 and index < _swap_buttons.size() and not _swap_buttons[index].disabled:
+		_swap_buttons[index].grab_focus()
+	else:
+		_back.grab_focus()
+
+
+func _ready_to_send() -> bool:
+	if _pending:
+		return false
+	if can_request.is_valid() and not can_request.call():
+		_result = "Завершается прежняя проверка. Повторите выбор."
+		_render()
+		return false
+	return true
 
 
 func _preview_swap(index: int) -> void:
-	if _swap.visible or not _swap_buttons[index].is_visible_in_tree() or _swap_buttons[index].disabled:
+	if _swap.visible or not _swap_buttons[index].is_visible_in_tree() or _swap_buttons[index].disabled or not _ready_to_send():
 		return
 	var others := members()
 	others.erase(_chosen)
@@ -1048,7 +1065,7 @@ func _accept() -> void:
 
 
 func _send(request: Dictionary, result: String) -> void:
-	if _pending or str(request.get("key", "map")).is_empty():
+	if not _ready_to_send() or str(request.get("key", "map")).is_empty():
 		return
 	_on_success = result
 	_exchange_layout({})
@@ -1058,6 +1075,8 @@ func _send(request: Dictionary, result: String) -> void:
 
 
 func open_cycles(opening: String) -> void:
+	if not _ready_to_send():
+		return
 	_pending = true
 	_history = true
 	_opening = opening
