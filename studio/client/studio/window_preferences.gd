@@ -49,7 +49,7 @@ func _place() -> void:
 		return
 	var frame := _window.get_size_with_decorations() - _window.size
 	var usable := area.size - Vector2i(maxi(0, frame.x - 24), maxi(0, frame.y - 48))
-	var desired := fitted(usable, config.get_value("window", "size", null))
+	var desired := fitted(usable, config.get_value("window", "size", Vector2i.ZERO))
 	_window.size = desired
 	var inset := _window.position - _window.get_position_with_decorations()
 	_window.position = area.position + (area.size - _window.get_size_with_decorations()) / 2 + inset
