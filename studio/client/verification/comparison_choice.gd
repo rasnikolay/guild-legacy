@@ -51,8 +51,14 @@ func _check() -> void:
 			_fail("Условие и резерв должны помещаться без прокрутки")
 			return
 		column.grab_focus()
-		if not column.has_focus() or page.return_preset != i or not page._back.text.begins_with("К набору №%d" % (i + 1)):
-			_fail("Фокус должен возвращать к выбранному набору")
+		if not column.has_focus():
+			_fail("Колонка %d должна получить фокус" % (i + 1))
+			return
+		if page.return_preset != i:
+			_fail("После разбора JSON выбран набор %d вместо %d" % [page.return_preset, i])
+			return
+		if not page._back.text.begins_with("К набору №%d" % (i + 1)):
+			_fail("Подпись возврата должна соответствовать выбранному набору")
 			return
 	page.leave()
 	if calls.size() != 1 or calls[0].op != "compare_sets" or calls[0].hero_id != "2" or page.return_preset != 1:

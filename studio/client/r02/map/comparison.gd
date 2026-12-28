@@ -186,7 +186,11 @@ static func _current_role(home: Dictionary, hero_id: String) -> String:
 func _mark_column(i: int) -> void:
 	if not _waiting and not _stale and _rows.size() == 2:
 		var preset: Variant = _rows[i].get("preset")
-		if preset in [0,1] and preset != _rows[1-i].get("preset"):
+		# JSON may carry 0 and 1 as floats. Compare before converting so
+		# a fractional value cannot select a different preset by truncation.
+		var other: Variant = _rows[1 - i].get("preset")
+		if ((preset is int or preset is float) and (preset == 0 or preset == 1)
+				and (other is int or other is float) and other == 1 - int(preset)):
 			return_preset = int(preset)
 			if _from_editor:
 				_back.text = "К набору №%d   Esc" % (return_preset + 1)
