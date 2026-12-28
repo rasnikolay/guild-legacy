@@ -332,8 +332,9 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			if not before.is_empty() and before != Places.joint(fresh,route,rows):
 				changed = true
 				break
-	if not initial and _party.visible and (_party.teams.goals_enabled or _opening_enabled):
-		# Даже при тех же пяти местах прогноз принадлежит прежней ревизии.
+	if not initial and ((_ordinary_draft and _teams_goals_enabled) or (_party.visible and _opening_enabled)):
+		# В соседнем походе может смениться только зал. Вход в редактор
+		# должен обновить ключи даже при тех же местах и номере цикла.
 		for field in ["campaign_id","revision"]:
 			if home.get(field) != _party._snapshot.get(field):
 				changed = true
