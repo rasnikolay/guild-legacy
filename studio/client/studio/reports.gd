@@ -1,5 +1,6 @@
 extends ScrollContainer
 
+signal shift_requested(shift: Dictionary)
 signal selected(id: String)
 signal dismissed()
 signal find_requested(source: Dictionary)
@@ -15,6 +16,9 @@ var _focus := {}
 var _item := ""
 var _offset := 0
 var _busy := false
+var _note_button: Button
+var _note
+var _note_focus := {}
 
 
 func _ready() -> void:
@@ -30,6 +34,7 @@ func _ready() -> void:
 func reset() -> void:
 	hide()
 	_rows = []
+	_note_focus = {}
 	_read.clear()
 	_breaks.clear()
 	_focus = {}
@@ -39,6 +44,10 @@ func reset() -> void:
 
 
 func _clear() -> void:
+	if _note != null:
+		_note.present("")
+		_note = null
+		_note_button = null
 	_actions.clear()
 	for child in _list.get_children():
 		_list.remove_child(child)
@@ -218,9 +227,96 @@ static func _identity(row: Dictionary) -> Dictionary:
 		"slots":row.get("slots", []).duplicate()}
 
 
+static func shift_in(rows: Array) -> Dictionary:
+	var source := {}
+	for row in rows:
+		if row.get("shift") is Dictionary:
+			if not source.is_empty():
+				return {}
+			source = row
+	if source.is_empty():
+		return {}
+	var shift: Dictionary = source.shift
+	if not shift.get("compare") is Array or shift.compare.size() != 2:
+		return {}
+	for field in ["campaign_id","revision","text"]:
+		if not shift.get(field) is String or shift[field].strip_edges().is_empty():
+			return {}
+	for link in shift.compare:
+		if not link is Dictionary or link.get("tasks") != true:
+			return {}
+		for field in ["run_id","attempt_id","label","color"]:
+			if not link.get(field) is String or link[field].strip_edges().is_empty():
+				return {}
+		for field in ["route_id","difficulty","grant_version","index"]:
+			var n: Variant = link.get(field)
+			if not (n is int or n is float) or n < 0 or int(n) != n:
+				return {}
+		var matches := 0
+		for row in rows:
+			if (row.get("id") == link.run_id and row.get("attempt_id") == link.attempt_id
+					and row.get("assignment_id") == link.run_id and row.get("won") is bool
+					and row.get("slots") is Array and row.slots.size() == 5):
+				matches += 1
+		if matches != 1:
+			return {}
+	var a: Dictionary = shift.compare[0]
+	var b: Dictionary = shift.compare[1]
+	if (source.get("id") != a.run_id or source.get("attempt_id") != a.attempt_id
+			or a.run_id == b.run_id or a.attempt_id == b.attempt_id or a.route_id == b.route_id):
+		return {}
+	return shift
+
+
+static func same_shift(home: Dictionary, shift: Dictionary) -> bool:
+	return (not shift.is_empty() and home.get("campaign_id") == shift.get("campaign_id")
+		and home.get("revision") == shift.get("revision") and shift_in(home.get("reports",[])) == shift)
+
+
 func _remember(identity: Dictionary, item := "") -> void:
+	_note_focus = {}
 	_focus = identity
 	_item = item
+
+
+func _remember_shift(identity: Dictionary, shift: Dictionary) -> void:
+	_remember(identity)
+	_note_focus = shift
+
+
+func _compare(button: Button, identity: Dictionary, shift: Dictionary) -> void:
+	if _busy or button != _note_button or not button.is_visible_in_tree() or shift_in(_rows) != shift:
+		return
+	_remember_shift(identity,shift)
+	_offset = scroll_vertical
+	hide()
+	shift_requested.emit(shift.duplicate(true))
+
+
+func _append_note(identity: Dictionary, shift: Dictionary) -> Button:
+	var button := Button.new()
+	_list.add_child(button)
+	button.custom_minimum_size = Vector2(464,84)
+	button.text = "→  "
+	button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	button.add_theme_font_size_override("font_size",26)
+	button.accessibility_name = "Сравнить задачи"
+	button.accessibility_description = shift.text
+	button.tooltip_text = "Сравнить задачи · выбор цели отдельно"
+	var note := preload("res://r02/insignia/report_note.gd").new()
+	button.add_child(note)
+	note.position = Vector2(4,2)
+	note.size = Vector2(398,80)
+	if not note.present(shift.text):
+		button.free()
+		return null
+	_note = note
+	_note_button = button
+	button.disabled = _busy
+	_actions.append(button)
+	button.focus_entered.connect(_remember_shift.bind(identity,shift))
+	button.pressed.connect(_compare.bind(button,identity,shift))
+	return button
 
 
 func open() -> void:
@@ -233,6 +329,7 @@ func open() -> void:
 	var preferred: Control
 	var first: Button
 	var previous: Button
+	var shift := shift_in(_rows).duplicate(true)
 	for row in _rows:
 		var identity := _identity(row)
 		var b := Button.new()
@@ -313,6 +410,14 @@ func open() -> void:
 			b.text = "%s%s\n%s · №%s" % [fresh, outcome, hint, row.id]
 			b.tooltip_text += "\n" + (preload("res://r02/receipt/episodes.gd").caption(window) if not window.is_empty() else hint)
 		b.pressed.connect(_choose.bind(identity, b))
+		if not shift.is_empty() and row.get("shift") == shift:
+			var action := _append_note(identity,shift)
+			if action != null:
+				b.focus_neighbor_bottom = b.get_path_to(action)
+				action.focus_neighbor_top = action.get_path_to(b)
+				previous = action
+				if identity == _focus and _note_focus == shift:
+					preferred = action
 	if _focus.is_empty():
 		preferred = first
 	if preferred == null:
