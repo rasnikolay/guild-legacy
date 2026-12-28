@@ -3,6 +3,19 @@ extends "res://verification/repeat_paths.gd"
 const DUO := ["1","2","","",""]
 
 
+func _click(at: Vector2, twice := false) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	root.push_input(motion, true)
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = at
+		click.double_click = twice and pressed
+		click.pressed = pressed
+		root.push_input(click, true)
+
+
 func _trial(change: String) -> bool:
 	_map.discard()
 	_calls.clear()
@@ -31,16 +44,26 @@ func _trial(change: String) -> bool:
 	match change:
 		"goal": panel.personal.select(0)
 		"late": answer.slots = SLOTS
+		"route_id", "difficulty": answer.erase(change)
 		"excluded": answer.opening[0].targets = 1; answer.opening[1].targets = 1
 	_map.receive_teams("opening",JSON.parse_string(JSON.stringify(answer)))
 	if _map._party.slots != SLOTS or _map._goal != original or _calls.size() != 1:
 		return false
-	if change in ["goal","late","excluded"]:
+	if change in ["goal","late","excluded","route_id","difficulty"]:
 		return not panel._waiting and panel.preview.is_empty() and not panel._home.visible
 	if not panel._home.visible or panel.preview.get("rooms") != [2,2,1] or panel._applied:
 		return false
-	panel._start.pressed.emit()
-	if not panel._applied or _calls.size() != 1 or not panel._back.has_focus():
+	await process_frame
+	var apply_at: Vector2 = panel._apply.get_global_rect().get_center()
+	if (not panel._start.disabled or not panel._apply.is_visible_in_tree()
+			or panel._apply.get_global_rect().intersects(panel._start.get_global_rect())):
+		return false
+	_click(apply_at)
+	if not panel._applied or panel._start.disabled or _calls.size() != 1 or not panel._back.has_focus():
+		return false
+	_click(apply_at, true)
+	if (not panel._back.has_focus() or not panel._apply.disabled or not panel._applied
+			or _calls.size() != 1 or _map._party.slots != SLOTS or _map._goal != original):
 		return false
 	if change == "cancel":
 		var esc := InputEventKey.new()
@@ -48,10 +71,11 @@ func _trial(change: String) -> bool:
 		esc.pressed = true
 		root.push_input(esc,true)
 		return (panel.visible and not panel._home.visible and panel.preview.is_empty()
+			and not panel._apply.visible and not panel._start.disabled and panel.paths.has_focus()
 			and panel.personal_goal() == GOAL and _map._goal == original and _map._party.slots == SLOTS and _calls.size() == 1)
 	if change == "revision":
 		_map._party._snapshot.revision = "19"
-	panel._start.pressed.emit()
+	_click(panel._start.get_global_rect().get_center())
 	if change == "revision":
 		return _calls.size() == 1 and _map._party.slots == SLOTS and _map._goal == original
 	return _calls.size() == 2 and _calls.back() == {"op":"depart","key":"selected","revision":"18",
@@ -63,8 +87,11 @@ func _run() -> void:
 	_map.show()
 	_map.party_requested.connect(func(command): _calls.append(command))
 	await process_frame
-	for change in ["goal","late","excluded","cancel","revision","start"]:
-		if not _trial(change):
+	var cases := ["route_id","difficulty","cancel","revision","start"]
+	if "pointer" not in OS.get_cmdline_user_args():
+		cases.append_array(["goal","late","excluded"])
+	for change in cases:
+		if not await _trial(change):
 			push_error("Проверка строя перед повтором · " + change)
 			_map.free()
 			quit(1)
