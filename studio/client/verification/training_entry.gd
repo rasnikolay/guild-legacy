@@ -116,6 +116,11 @@ func _prepare() -> bool:
 	for i in 13:
 		if not _press(_home._buttons.begin) or not await _wait("map"):
 			return false
+		if _map.selection() != Vector2i(0, 0):
+			if _map._all_paths.visible and not _press(_map._all_paths):
+				return false
+			if not _press(_map._nav._arrows[0]):
+				return false
 		if not _check(_map.selection() == Vector2i(0, 0) and _map._party.members() == [_owner], "Нужен первый путь соло"):
 			return false
 		if not _press(_map._depart) or not await _wait("fight"):

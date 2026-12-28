@@ -121,6 +121,9 @@ func _run() -> void:
 	var screen = _game.get_node("Map")
 	if not _click(home._buttons.begin): return
 	if not await _page("map"): return
+	if screen._all_paths.visible:
+		if not _click(screen._all_paths): return
+		await process_frame
 	if not _require(_pictures(screen, true), "Картины нужны только видимым строкам"): return
 	var first: int = screen._selected
 	for step in 3:

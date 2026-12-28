@@ -107,6 +107,7 @@ func _run() -> void:
 	_volley()
 	_trial_teams()
 	await _quick_map()
+	await _chapter_routes()
 	panel.queue_free()
 	if not _failed:
 		print("GL_UI_PARTY_OK")
@@ -381,3 +382,58 @@ func _trial_teams() -> void:
 	board._start.pressed.emit()
 	_check(calls.size() == n + 1 and calls.back() == {"op":"confirm","key":"fresh"}, "Подтверждение должно быть однократным")
 	panel.queue_free()
+
+
+func _chapter_routes() -> void:
+	var screen = preload("res://r02/map/map.tscn").instantiate()
+	root.add_child(screen)
+	var sent := []
+	screen.party_requested.connect(func(request): sent.append(request))
+	var chapter := {"stage":"promises", "title":"Выбор", "left_done":false, "right_done":false,
+		"routes":[{"route_id":2, "difficulty":0}, {"route_id":7, "difficulty":0}]}
+	var view := {"company":{"limit":3, "slots":["","","1","",""], "heroes":[_hero("1"),_hero("2")],
+		"recruits":[]}, "runs":[], "routes":[], "chapter":chapter, "repeat_enabled":true}
+	for id in [2, 7]:
+		view.routes.append({"id":id, "scene_id":0, "difficulty":0, "location_id":0, "location":"Двор",
+			"title":"Путь", "active":false, "key":"start", "unlocked":true, "cleared":false,
+			"wins":"", "best":"", "detail":"", "loot":[], "start_speed":1})
+	screen.present(view)
+	await process_frame
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_RIGHT
+	screen._input(key)
+	screen._input(key)
+	_check(screen._selected == 1 and screen._cards[1].has_focus(), "Выбор должен остановиться у правой дороги")
+	key.keycode = KEY_DOWN
+	screen._input(key)
+	_check(screen._free.has_focus(), "Стрелка вниз должна перейти к свободным героям")
+	key.keycode = KEY_ENTER
+	screen._input(key)
+	_check(screen._party.slots == ["2","","1","",""] and screen._depart.has_focus() and sent.is_empty(),
+		"Примерка должна сохранить место героя и ждать отдельной отправки")
+	screen._more.pressed.emit()
+	key.keycode = KEY_ESCAPE
+	screen._input(key)
+	_check(screen._more.has_focus() and not screen._forecast.visible, "Esc должен вернуться к прогнозу")
+	for done in [0, 1]:
+		chapter.stage = "eyes"
+		chapter.left_done = done == 0
+		chapter.right_done = done == 1
+		chapter.routes = [{"route_id":7 if done == 0 else 2, "difficulty":0}]
+		screen.present(view)
+		_check(screen._selected == 1 - done and not screen._cards[done].visible
+			and screen._cards[1 - done].position.x == (856 if done == 0 else 40),
+			"Пройденная сторона должна уступить место подсказке")
+	screen.refresh_live({"runs":[{"id":"8", "slots":["2","","","",""], "title":"Путь", "room":1, "paused":false, "speed":2}]})
+	screen._free.pressed.emit()
+	_check(not screen._free.visible and screen._party.members() == ["1"] and sent.is_empty(),
+		"Смена занятости должна отменить прежнюю подсказку без замены")
+	view.routes[0].unlocked = false
+	screen.present(view)
+	_check(not screen._chapter.visible, "Закрытая дорога не должна открывать поручение")
+	chapter.stage = "complete"
+	chapter.routes = []
+	screen.present(view)
+	_check(not screen._chapter.visible and screen._nav.visible, "После прохождения должна открыться полная карта")
+	screen.queue_free()
