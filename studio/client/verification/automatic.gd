@@ -41,6 +41,7 @@ func _run() -> void:
 	_bag.present(view)
 	_check(screen._list.get_child_count() == 2 and screen._heading.text.contains("+3"),
 		"Проба должна показать обе причины и сумму")
+	_check(screen._back.has_focus(), "Сразу после пробы фокус должен оставаться на отмене")
 	screen.leave()
 	_check(_calls.back() == {"op":"bag"}, "Отмена не должна сохранять настройки")
 	view.erase("sort_offer")
@@ -63,7 +64,8 @@ func _run() -> void:
 	_bag.present(view)
 	_check(screen._confirm.text.contains("3") and _calls.size() == 5, "Цена должна быть видна до возврата")
 	screen._confirm.pressed.emit()
-	_check(_calls.back() == {"op":"sort_confirm", "key":"restore"}, "Возврат должен использовать свой ключ")
+	screen._confirm.pressed.emit()
+	_check(_calls.size() == 6 and _calls.back() == {"op":"sort_confirm", "key":"restore"}, "Возврат должен использовать свой ключ")
 	view.erase("sort_offer")
 	item.returned = true
 	item.reason = "Уже возвращено"
@@ -74,4 +76,6 @@ func _run() -> void:
 	screen.leave()
 	_check(_bag._stage.visible and not screen.visible, "Экран должен вернуться в сумку")
 	_bag.queue_free()
+	if not _failed:
+		print("GL_UI_AUTOMATIC_OK")
 	quit(1 if _failed else 0)

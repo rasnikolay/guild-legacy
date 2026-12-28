@@ -85,9 +85,11 @@ func _run() -> void:
 	view.company.slots = ["", "", "", "", "2"]
 	panel.configure(view, -1, false)
 	panel._all_free.pressed.emit()
+	_check(panel._all_free.has_focus(), "После заполнения фокус должен остаться на кнопке группы")
 	_check(panel.slots == ["3","","","","2"], "Свободные должны сохранить занятые ими места без героя в пути")
 	panel._tabs[1].pressed.emit()
 	panel._solo.pressed.emit()
+	_check(panel._solo.has_focus(), "После выбора одного героя фокус должен остаться на действии")
 	_check(panel.slots == ["","","","","2"], "Выбранный должен сохранить заднее место")
 	_check(_calls.size() == calls_before, "Быстрая расстановка не должна принимать или отправлять героев")
 	panel.invalidate()
@@ -96,6 +98,8 @@ func _run() -> void:
 	_preview()
 	_volley()
 	panel.queue_free()
+	if not _failed:
+		print("GL_UI_PARTY_OK")
 	quit(1 if _failed else 0)
 
 func _preview() -> void:

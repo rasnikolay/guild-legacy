@@ -52,10 +52,14 @@ func _check() -> void:
 		push_error("Остановка по цели должна быть независима от перерыва и действовать только для выбранной серии")
 		quit(1)
 		return
-	var choice := {"hero_id":"2", "id":"warden"}
+	var choice := {"hero_id":"2", "id":"relay"}
 	var marks := [{"caption":"А", "goal":choice, "reason":""},
 		{"caption":"Б", "goal":{"hero_id":"1", "id":"rally"}, "reason":"Уже достигнут"}]
 	panel.open(route, ["А", "Б"], 0, true, true, {}, node, marks)
+	if not panel._back.has_focus():
+		push_error("Открытие условий должно переводить фокус на отмену")
+		quit(1)
+		return
 	if not panel.personal_goal().is_empty() or not panel.personal.is_item_disabled(2):
 		push_error("Личная цель должна выбираться явно и только для доступного рубежа")
 		quit(1)
@@ -71,4 +75,5 @@ func _check() -> void:
 		push_error("Отмена должна сбросить личное условие серии")
 		quit(1)
 		return
+	print("GL_UI_REPEAT_PANEL_OK")
 	quit(0)

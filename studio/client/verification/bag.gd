@@ -38,6 +38,7 @@ func _check_bag() -> void:
 	_bag.begin(false, false)
 	_bag.present(view)
 	await process_frame
+	_expect(_bag._list.get_child_count() == 8 and not _bag._next.disabled, "Первая страница должна вести к оставшимся пяти вещам")
 	_bag._mode.pressed.emit()
 	_bag._all.pressed.emit()
 	_expect(_bag._chosen.size() == 12 and not _bag._chosen.has("1"), "Выбор должен пропустить защиту на второй странице")
@@ -45,6 +46,8 @@ func _check_bag() -> void:
 	_expect(_bag._chosen.size() == 12, "Осмотр не должен менять отметки")
 	_unmark_first()
 	_bag._next.pressed.emit()
+	_expect(_bag._list.get_child_count() == 5 and _bag._next.disabled and not _bag._prev.disabled,
+		"Вторая страница должна показывать последние пять вещей")
 	_unmark_first()
 	_bag._fresh.select(1)
 	_bag._fresh.item_selected.emit(1)
@@ -57,6 +60,7 @@ func _check_bag() -> void:
 	view.code = "preview"
 	_bag.present(view)
 	_expect(_bag._filtered.size() == 10 and not _bag._chosen.has("14"), "Новая вещь не должна попасть в партию")
+	_expect(_bag._back.has_focus(), "Проверка должна начинаться с фокуса на отмене")
 	_bag._back.pressed.emit()
 	_expect(_calls.back().op == "bag", "Отмена должна только запросить сумку")
 	view.offer = null
@@ -73,7 +77,10 @@ func _check_bag() -> void:
 	_expect(_calls.size() == 4 and _calls.back() == {"op":"confirm", "key":"second"}, "Двойное нажатие должно отправить новый ключ один раз")
 	_check_pin()
 	_check_series()
+	_check_receipt()
 	_bag.queue_free()
+	if not _failed:
+		print("GL_UI_BAG_OK")
 	quit(1 if _failed else 0)
 
 
@@ -144,6 +151,12 @@ func _check_series() -> void:
 	_bag._review.pressed.emit()
 	_expect(_calls.back() == {"op":"surplus_preview", "scope_key":"review", "keep":1, "ids":ids.slice(1)},
 		"Сокращение должно передать только оставшиеся номера с ключом проверки")
+	var retry: Dictionary = _calls.back()
+	_bag.reject_oversize()
+	_expect(_bag._review.has_focus() and _bag._excluded.keys() == ["3"] and _bag._offer.key == "review",
+		"Отказ до отправки должен сохранить исключения, ключ и фокус пересчёта")
+	_bag._review.pressed.emit()
+	_expect(_calls.back() == retry and _bag._pending, "Повтор не должен менять состав или дробить запрос")
 	view.offer.ids = ids.slice(1)
 	view.offer.key = "narrow"
 	view.offer.count = 6
@@ -161,3 +174,36 @@ func _check_series() -> void:
 	_expect(_bag._filtered.size() == 5, "Новая выдача не должна добавляться в открытую выборку")
 	_bag._leave()
 	_expect(_bag._chosen.keys() == ["12"] and _bag._search.text == "№12", "Esc должен восстановить независимый черновик")
+
+
+
+func _check_receipt() -> void:
+	var receipt = preload("res://r02/receipt/receipt.tscn").instantiate()
+	root.add_child(receipt)
+	var source := {"kind":"salvage", "item_id":"9007199254740993", "metal":1, "text":"Проверка вещи"}
+	var goal := {"id":"training", "title":"Цель", "effect":"Пример", "ready":true, "selected":false,
+		"available":false, "busy_reason":"", "cost":{"gold":5,"metal":2}, "have":{"gold":5,"metal":1},
+		"missing":{"gold":0,"metal":1}, "source":source}
+	var view := {"room":3, "steps":"100", "seconds":"2", "won":true, "focus":goal}
+	var checks := []
+	receipt.metal_requested.connect(func(): checks.append(receipt.metal_goal.duplicate(true)))
+	receipt.present(view)
+	_expect(receipt._metal.is_visible_in_tree() and receipt.get_node("%Develop").is_visible_in_tree(),
+		"При нехватке единицы должны остаться оба действия")
+	receipt._metal.pressed.emit()
+	receipt._metal.pressed.emit()
+	_expect(checks.size() == 1 and checks[0].item_id == source.item_id,
+		"Повторный ввод должен запросить проверку исходного номера ровно один раз")
+	source.item_id = "9007199254740994"
+	_expect(receipt.metal_candidate(view) != checks[0], "Другой экземпляр должен отличаться от показанного")
+	goal.busy_reason = "Занято"
+	receipt.present(view)
+	_expect(not receipt._metal.visible, "При занятости прямой переход должен быть скрыт")
+	goal.busy_reason = ""
+	goal.missing.metal = 0
+	_expect(receipt.metal_candidate(view).is_empty(), "После выплаты лишний разбор не нужен")
+	view.erase("focus")
+	view.suggested = goal
+	goal.missing.metal = 1
+	_expect(receipt.metal_candidate(view).is_empty(), "Рекомендация не должна заменять явную цель")
+	receipt.queue_free()
