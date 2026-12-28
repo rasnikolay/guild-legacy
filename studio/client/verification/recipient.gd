@@ -27,6 +27,9 @@ func _check() -> void:
 		var member := report.duplicate(true)
 		member.merge({"hero_id":id, "name":"А", "xp":1})
 		members.append(member)
+	if "cover" in OS.get_cmdline_user_args():
+		_cover(page, report, members)
+		return
 	var facts := {"secondary":"brace_hit", "hp_dealt":4, "shield_removed":0, "shield_left":0,
 		"simultaneous_loss":0, "shielded_followups":0,
 		"best_guard":{"tick":98, "action_id":19, "by_action_id":17, "by_attack":"brace_hit",
@@ -66,6 +69,45 @@ func _check() -> void:
 		_fail("Без подтверждённого адресата перехода быть не должно")
 		return
 	print("recipient OK")
+	quit(0)
+
+
+func _cover(page: Receipt, report: Dictionary, members: Array) -> void:
+	var author: Dictionary = members[1]
+	var hit := {"tick":84.0, "action_id":19.0, "by_action_id":17.0, "by_attack":"cover",
+		"victim_id":"1", "absorbed":2.0, "blocked":3.0, "hp_loss":1.0}
+	author.facts = {"secondary":"cover", "hp_dealt":4, "shield_removed":0, "shield_left":0,
+		"simultaneous_loss":0, "shielded_followups":0, "best_guard":hit}
+	author.useful.cover = 1.0
+	author.mastery.cover = 1.0
+	page._attempt = {"members":members, "battle":report, "won":true, "attempt_id":"81"}
+	page.show()
+	page._pick_person(1)
+	var summary: Label = page.get_node("%Battle").get_node("Summary")
+	var rows := _rows(page)
+	if (rows.size() != 1 or rows[0].hero_id != "1"
+			or summary.text.count("мастерство +1") != 1 or summary.text.contains("Шаг 84")):
+		_fail("Прикрытие должно вести к одному союзнику и учитывать применение один раз")
+		return
+	rows[0].button.pressed.emit()
+	if (page._person != 2 or not page._tabs[2].has_focus() or not _rows(page).is_empty()
+			or summary.text.count("Шаг 84 · Прикрытие от А №3 · поглощено 2 из 3") != 1
+			or summary.text.contains("мастерство +1")):
+		_fail("Получатель должен видеть вклад автора в этот удар без второго зачёта")
+		return
+	author.facts.erase("best_guard")
+	author.facts.cover_ids = [102]
+	page._pick_person(2)
+	if summary.text.contains("Прикрытие от"):
+		_fail("Одного списка адресатов и счётчика недостаточно для подтверждения удара")
+		return
+	author.facts.best_guard = hit
+	hit.absorbed = 0.0
+	page._pick_person(1)
+	if not _rows(page).is_empty():
+		_fail("Общий блок не должен подменять поглощение от Прикрытия")
+		return
+	print("GL_RECEIVED_COVER_OK")
 	quit(0)
 
 
