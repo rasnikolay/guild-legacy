@@ -250,6 +250,14 @@ func paint_below(layer: Node2D) -> void:
 		var trail := smoothstep(t * 4.0, EDGE_TICKS, _age) if across else 1.0 - energy
 		colors.append(Color(tint, (1.0 - trail) * lerpf(0.13, 0.72, t)))
 	layer.draw_set_transform(position)
+	# Only the confirmed breaker gets a split edge along its own frozen path.
+	# Facet order and skill colour cannot identify the author.
+	if broken and facet >= 0 and slot >= 0 and response > 0.0:
+		layer.draw_polyline(_path, Color(Intent.INK, energy), 7.0 * energy, true)
+		layer.draw_polyline(_path, Color(PAPER, energy), 5.0 * energy, true)
+		layer.draw_polyline(_path, Color(Intent.INK, energy), 2.0 * energy, true)
+		layer.draw_set_transform(Vector2.ZERO)
+		return
 	if across:
 		if fan and slot >= 0:
 			layer.draw_polyline(_path, Color(tint, 0.20 * energy), (width + 7.0) * energy, true)
