@@ -192,6 +192,10 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_follow = _pulse(t, 0.0, 0.14, 0.38)
 	if broad_cut:
 		_follow = _pulse(t, 0.0, 0.29, 0.72)
+	elif stroke == "power_strike":
+		# Keep the point in the cut briefly, then let the shoulders take
+		# the weight. Neither the contact key nor the planted foot moves.
+		_follow = _pulse(t, 0.04, 0.25, 0.65)
 	_kick = _pulse(t, 0.12, 0.34, 0.73)
 	var guard_weight := (1.0 - _down) * (1.0 - _drive) * (1.0 - _hurt)
 	var crouch := guard_weight * (1.6 if _defensive else 0.0) + _parry * 3.2

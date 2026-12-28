@@ -57,6 +57,7 @@ var pair_side := 0.0
 var gait := 1.0
 var dash := Vector2.ZERO
 var sidestep := 0.0
+var impact_weight := 1.0
 
 
 func _ready() -> void:
@@ -108,12 +109,16 @@ func _motion() -> Motion:
 			m.settle = 1.0 - smoothstep(0.07, 0.71, t)
 			m.roll = -0.80 * m.settle
 		"hit", "fall":
-			m.recoil = smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.17, 0.69, t))
 			m.lag = smoothstep(0.04, 0.24, t) * (1.0 - smoothstep(0.27, 0.84, t))
 			m.chip = smoothstep(0.0, 0.047, t) * (1.0 - smoothstep(0.53, 0.96, t))
 			if _action == "fall":
+				m.recoil = smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.17, 0.69, t))
 				m.fold = smoothstep(0.11, 0.67, t)
 			else:
+				# At ×4 the first visible pose is t=0 and the next may be
+				# halfway through recovery. Load the joints on contact.
+				m.recoil = impact_weight * (0.36 + 0.64 * smoothstep(0.0, 0.14, t))
+				m.recoil *= 1.0 - smoothstep(0.24, 0.81, t)
 				m.settle = smoothstep(0.39, 0.66, t) * (1.0 - smoothstep(0.66, 1.0, t))
 
 	# Rear limbs coil asymmetrically, then close on the same contact

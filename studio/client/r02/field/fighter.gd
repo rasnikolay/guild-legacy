@@ -389,7 +389,7 @@ func advance(destination: Vector2, phase: float, preparing: bool, skill: String,
 	_skill = skill
 	if _hero:
 		_model.stroke = skill
-		_model.broad_cut = multiple and skill == "power_strike"
+		_model.broad_cut = multiple and (skill == "power_strike" or (skill == "sweep" and not preparing))
 	var t := clampf(phase, 0.0, 1.0)
 	if skill == "mend":
 		_model.pose("offer" if preparing else "release", t, facing)
@@ -452,6 +452,12 @@ func react(phase: float, strong: bool, stopped: bool, secondary: bool) -> void:
 		_landing = maxf(_landing, 1.0 - smoothstep(0.0, 0.56, phase))
 	if stopped:
 		_model.pose("cover", phase, facing)
+		return
+	if not _hero and not _armored:
+		# The shell recoils over planted hind legs. Translating the root also
+		# pulled the contact shadow and the gauge away from the actual hit.
+		_model.impact_weight = 1.48 if strong else (0.62 if secondary else 1.0)
+		_model.pose("hit", phase, facing)
 		return
 	var recoil := smoothstep(0.0, 0.22, phase) * (1.0 - smoothstep(0.27, 1.0, phase))
 	var distance := 16.0 if strong else (5.0 if secondary else 8.0)
