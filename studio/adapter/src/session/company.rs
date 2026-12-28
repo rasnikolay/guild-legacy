@@ -2,6 +2,18 @@ use super::{Command, Page, STALE, Session, Value, atlas};
 use crate::company;
 use guild_systems::roster::company::Change;
 
+pub(super) fn paths(s: &super::State, rows: &mut Value, id: &str) -> Result<(), String> {
+    for row in rows.as_array_mut().ok_or(STALE)? {
+        let hero = row[id]
+            .as_str()
+            .and_then(|value| value.parse().ok())
+            .and_then(guild_systems::ids::HeroId::new)
+            .ok_or(STALE)?;
+        row["path"] = company::milestones::view(s, hero)?;
+    }
+    Ok(())
+}
+
 impl Session {
     pub(super) fn map_page(&mut self) -> Result<Value, String> {
         self.open_page(Page::Map)?;
@@ -28,6 +40,7 @@ impl Session {
             &s.locks()?,
             &self.prefix,
         )?;
+        paths(s, &mut view["company"]["heroes"], "id")?;
         view["company"]["slots"] = super::views::slots(s);
         super::focus::attach(&self.state, self.selected_hero, "", &mut view)?;
         Ok(self.reply("map", view))

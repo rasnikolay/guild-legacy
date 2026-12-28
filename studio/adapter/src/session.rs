@@ -391,6 +391,22 @@ impl Session {
                         .gear_focus
                         .filter(|id| self.state.inventory.item(*id).is_some()),
                     Page::Forge | Page::Trial => self.gear_focus,
+                    Page::Progress => {
+                        let path =
+                            crate::company::milestones::view(&self.state, self.selected_hero)?;
+                        let next = &path["next"];
+                        if next["kind"] == "equip" {
+                            Some(
+                                next["item_id"]
+                                    .as_str()
+                                    .and_then(|v| v.parse().ok())
+                                    .and_then(ItemId::new)
+                                    .ok_or(STALE)?,
+                            )
+                        } else {
+                            None
+                        }
+                    }
                     _ => None,
                 };
                 if let Some(id) = focus

@@ -219,3 +219,18 @@ fn двор_должен_показать_свободных_и_занятых_�
     assert_eq!(home["yard"]["training"], true);
     assert_eq!(home["yard"]["guild_drill"], false);
 }
+
+#[test]
+fn личная_строка_должна_получить_текущий_путь_своего_героя() {
+    let s = party([3, 0, 2, 0, 0]);
+    let end = step(&s, report(&s, false));
+    let before = encode(&end).unwrap();
+    let v = views::archived(&end, end.last.unwrap().attempt).unwrap();
+    for (i, n) in [3, 2].into_iter().enumerate() {
+        assert_eq!(
+            v["members"][i]["path"],
+            crate::company::milestones::view(&end, id(n)).unwrap()
+        );
+    }
+    assert_eq!(before, encode(&end).unwrap());
+}

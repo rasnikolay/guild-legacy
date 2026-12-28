@@ -124,6 +124,7 @@ pub(super) fn can_return(s: &State, id: &str) -> bool {
 
 pub(super) fn archived(s: &State, id: u64) -> Result<Value, String> {
     let mut v = single(s, id)?;
+    super::company::paths(s, &mut v["members"], "hero_id")?;
     // Очередность завершений может отличаться от нумерации отправок.
     let rows = &s.trails.company.previous;
     let skip = rows
