@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self' file:; style-src 'unsafe-inline' 'self' file:; img-src 'self' file:; connect-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Двор гильдии · Guild Legacy</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overscroll-behavior:none;overflow:hidden;background:#100e0b}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:15px;line-height:1.32;color:#fff4db;--gold:#ffdaa0;--faint:#e4c690;--plate:linear-gradient(180deg,rgba(23,36,35,.95),rgba(8,19,21,.96));--line:rgba(222,185,119,.63);--rim:0 2px 6px #0006,0 0 0 2px #0e1719de,inset 0 0 0 2px #09141782;--pad:clamp(16px,2.1vw,42px)}
+h1,h2,p{margin:0}
+svg{display:block;width:1.25em;height:1.25em;flex:none;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+button{color:inherit;cursor:pointer;background:none;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;user-select:none;transition:background .12s,color .12s,border-color .12s,filter .12s}
+button:focus-visible{outline:2px solid #fff4bc;outline-offset:4px}
+button:disabled{opacity:.55;cursor:default}
+kbd{font:500 12px -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:.04em;border:1px solid #dcc59a66;background:#0b1415a8;color:#ffe4ad;border-radius:4px;box-shadow:0 1px 0 #fcd19470;padding:3px 7px;display:inline-flex;justify-content:center;align-items:center;white-space:nowrap;line-height:1.1}
+#app{position:fixed;inset:0;isolation:isolate;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+#view,#vista,#effects,#shade,#markers,#veil,#loading{position:absolute;inset:0}
+#view{outline:none;cursor:grab;overflow:hidden;overflow:clip}
+#view.over{cursor:pointer}
+#view.hold,#view.hold *{cursor:grabbing!important}
+#vista{width:1672px;height:941px;transform-origin:0 0;will-change:transform;pointer-events:none}
+#vista img{display:block;position:absolute;left:0;top:0;width:100%;height:100%;user-select:none;-webkit-user-drag:none}
+#effects{width:100%;height:100%;pointer-events:none;mix-blend-mode:screen;opacity:.87}
+#shade{pointer-events:none;background:radial-gradient(ellipse 96% 87% at 50% 45%,transparent 42%,#0a0a092d 74%,#06080585 100%),linear-gradient(180deg,#07121290,transparent 17%,transparent 78%,#070d0dbd)}
+#markers{pointer-events:none;transition:opacity .15s}
+#veil{background:#100e0b;pointer-events:none;opacity:0;z-index:5}
+#loading{z-index:8;display:grid;place-content:center;background:#101a19;color:#f5d399;font:20px Georgia,serif;letter-spacing:.05em}
+[hidden]{display:none!important}
+.hud{transition:opacity .16s}
+#app.moving .hud,#app.moving #markers{opacity:0;pointer-events:none}
+#app.moving button{pointer-events:none}
+.head{position:absolute;inset:max(env(safe-area-inset-top),var(--pad)) var(--pad) auto;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;gap:18px}
+.title{display:flex;align-items:center;gap:13px;text-shadow:0px 2px 4px #000,0px 1px 18px #000}
+.title:before{content:'';position:absolute;z-index:-1;top:calc(-1 * var(--pad));left:calc(-1 * var(--pad));background:radial-gradient(ellipse at 9% 9%,#030f12bf,transparent 72%);height:156px;width:min(460px,85vw)}
+.crest{width:55px;height:65px;color:#edc379;stroke-width:1.4;filter:drop-shadow(0 3px 6px #0008)}
+.wordmark{display:flex;gap:11px;align-items:center;text-transform:uppercase;letter-spacing:.26em;color:#ffe0ac;font-weight:600;font-size:10px}
+.wordmark:after{content:'';height:1px;width:40px;display:inline-block;background:linear-gradient(90deg,#f3d09e8c,transparent)}
+h1{font:normal clamp(23px,2.15vw,36px)/1.24 Georgia,"Times New Roman",serif;color:#fff2d6;letter-spacing:.016em;margin-top:3px}
+.topActions,.zoom,.foot,.quick{display:flex;align-items:center;gap:12px}
+.topActions{padding-top:4px}
+.topActions>button,.zoom,.small,.confirm{background:var(--plate);border:1px solid var(--line);border-radius:5px;box-shadow:var(--rim);pointer-events:auto}
+.topActions>button,.small{min-height:40px;min-width:40px;color:var(--gold)}
+.topActions>button:hover,.small:hover,.confirm:hover{filter:brightness(1.23);border-color:#ffdd91}
+button.pressed{background:linear-gradient(#493a26,#312215);color:#fff3d4}
+#back{padding:0 11px;font-size:15px;color:#ffefcc}
+#back kbd{color:#d8b786;border-color:#deb1714f}
+.foot{position:absolute;inset:auto var(--pad) max(var(--pad),env(safe-area-inset-bottom)) var(--pad);justify-content:space-between;align-items:flex-end;pointer-events:none;gap:14px}
+.quick,.how{color:#f7e8d0;text-shadow:0 1px 4px #000;white-space:nowrap}
+.quick{gap:16px;flex-wrap:wrap;font-size:13px;margin:0 0 3px;width:fit-content;padding:6px 12px 6px 0}
+.quick span{display:inline-flex;align-items:center;gap:7px;filter:drop-shadow(1px 1px 4px #0008)}
+.quick svg{color:#ffdc9f;width:20px;height:20px}
+.quick kbd{background:#0d1919b8;min-height:22px}
+.quick b{font-weight:500;letter-spacing:.02em}
+.zoom{gap:0;pointer-events:auto}
+.zoom button{height:38px;min-width:40px;color:#ffdfa8}
+.zoom button:not(:disabled):hover{background:#c891402c;color:#fff1b8}
+#zoomNum{font-size:13px;font-variant-numeric:tabular-nums;letter-spacing:.03em;min-width:63px;height:25px;border-inline:1px solid #f1d68b49}
+#zoomHome{border-right:1px solid #f1d68b49}
+.marker{position:absolute;top:0;left:0;pointer-events:auto;transform:translate(-50%,calc(-100% - 14px));opacity:1;transition:opacity .16s;flex-direction:column;white-space:nowrap;line-height:1.15;z-index:1}
+.marker:before{content:'';width:1px;height:13px;background:linear-gradient(#e9b55d,#fee79a);position:absolute;top:100%;box-shadow:0 0 6px #1c0c04}
+.marker:after{content:'';position:absolute;top:calc(100% + 10px);width:6px;height:6px;transform:rotate(45deg);background:#ffd381;border:1px solid #49301c;box-shadow:0 0 9px 3px #fa971269}
+.plate{display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:var(--plate);box-shadow:var(--rim);border-radius:4px;padding:8px 13px;color:#fff1d2;font:normal clamp(16px,1.3vw,22px)/1.16 Georgia,serif;letter-spacing:.02em;transition:all .16s;text-shadow:0 1px 4px #000}
+.plate svg{width:1.17em;height:1.17em;color:#ffd691}
+#view.hold .marker{opacity:.6}
+#app.hide .marker:not(.lit):not(:focus-visible){opacity:0;pointer-events:none}
+.marker.lit .plate,.marker:focus-visible .plate{border-color:#ffe4a0;box-shadow:0 0 0 2px #402615e8,0 0 18px 4px #f4a74556;background:linear-gradient(#463627,#211c15);transform:translateY(-3px);color:white}
+.marker.lit:after{background:#fff8ce;box-shadow:0 0 12px 4px #ffc14c}
+.marker.ghost{opacity:0;pointer-events:none}
+.marker.lit{z-index:2}
+#compass{position:absolute;left:50%;bottom:calc(var(--pad) + 10px);transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:9px;color:#ffe0a6;pointer-events:none;filter:drop-shadow(0 1px 3px #0009)}
+#compass svg{width:13px;height:13px}
+#rail{position:relative;width:clamp(90px,11vw,200px);height:2px;border-radius:2px;background:#eddab765}
+#handle{height:4px;position:absolute;top:-1px;background:#ffe2ae;border-radius:2px;box-shadow:0 1px 5px #0004}
+dialog{background:linear-gradient(145deg,#172728,#0c1618);color:#fff2d4;border:1px solid #c59b5f;border-radius:8px;box-shadow:0 0 0 4px #101a1a,0 30px 90px #000b;padding:clamp(22px,3vw,40px);width:min(490px,90%);max-height:92%;overflow:auto;touch-action:pan-y}
+dialog::backdrop{background:#09111287;backdrop-filter:blur(4px)}
+dialog h2{font:normal 28px Georgia,serif;margin:8px 0 16px}
+dialog p{font-size:15px;color:#e3ddcf}
+dialog dl{display:grid;grid-template-columns:1fr auto;align-items:center;margin:20px 0 24px;font-size:14px;row-gap:12px}
+dt{color:#efe4d3}dd{margin:0;justify-self:end;text-align:right}
+.confirm{color:#ffe8b6;padding:10px 24px;min-height:40px;width:100%}
+#work{overflow:hidden;width:1px;height:1px;position:absolute;clip-path:inset(50%);pointer-events:none}
+@media(min-width:1650px){.quick,#back{font-size:16px}.topActions>button,.zoom button{min-width:46px;height:46px}.wordmark{font-size:12px}.title{gap:18px}.crest{height:75px;width:62px}}
+@media(max-width:1160px){.quick{gap:10px}.quick span:last-child{display:none}.plate{padding:7px 10px}.topActions{gap:10px}.crest{width:45px;height:54px}.wordmark{font-size:9px}.title{gap:10px}}
+@media(max-width:890px){#compass{display:none}.wordmark:after{display:none}.topActions>button,.zoom button{min-width:36px;height:36px;min-height:36px}.quick{font-size:12px}#back kbd{display:none}.plate{font-size:16px;gap:5px}#back{font-size:14px}}
+@media(max-width:630px){.wordmark{font-size:8px}.quick span:nth-child(2){display:none}.quick b{font-size:12px}.topActions{gap:7px}.title .crest{display:none}.title h1{font-size:21px}.head{gap:5px}.plate{font-size:15px;padding:7px 10px}.topActions #full{display:none}#back{padding:0 8px}#back span{display:none}#zoomNum{min-width:52px}#compass{display:none}.zoom button{min-width:34px}.title{max-width:48%}.quick{padding-right:0}#app{--pad:14px}}
+@media(max-width:370px){.quick svg{display:none}.quick span{white-space:normal}.wordmark{letter-spacing:.16em}.title h1{font-size:18px}}
+@media(max-height:460px){#app{--pad:12px}.title .crest,.wordmark,.quick span:nth-child(2),#compass{display:none}.title h1{font-size:20px}.plate{font-size:14px;padding:6px 9px}.topActions{padding:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(min-width:730px) and (max-width:890px) and (min-height:461px){#compass{display:flex}}
+@media(max-width:729px) and (min-height:500px){
+#compass{display:flex;bottom:calc(var(--pad) + 52px)}
+#compass #rail{width:128px}
+}
+#zoomNum{min-width:89px;gap:7px;padding:0 10px}
+#zoomNum:before{content:'Обзор';font-size:13px;color:#ffefce;letter-spacing:0}
+.marker.edge{transform:translate(0,-50%);transition:opacity .12s}
+.marker.edge.right{transform:translate(-100%,-50%)}
+.marker.edge .plate{font-size:14px;gap:6px;border-color:#c8964e;padding:8px 11px;min-height:40px;background:linear-gradient(180deg,#193c38f7,#0b241ff7);outline:1px dashed #e6c2868c;outline-offset:-4px}
+.marker.edge .plate svg{width:20px;height:20px}
+.marker.edge:before,.marker.edge:after{display:none}
+.marker.edge .plate:before{content:'';position:relative;display:block;width:6px;height:6px;border:solid #ffd78a;border-width:2px 2px 0 0;transform:rotate(-135deg)}
+.marker.edge.right .plate:before{transform:rotate(45deg);order:3}
+.marker.edge.lit .plate{transform:none;background:linear-gradient(#785a27,#463419)}
+.marker.edge .plate{border-radius:3px 8px 8px 3px}
+.marker.edge.right .plate{border-radius:8px 3px 3px 8px}
+@media(max-width:440px){.marker.edge .plate{font-size:13px;padding:8px 9px}.marker.edge .plate svg{width:15px;height:15px}#zoomNum{min-width:63px;font-size:0;gap:0}#zoomNum:before{font-size:13px}}
+</style><link rel="stylesheet" href="ui/guild.css">
+<style>#guide .gl-btn{width:100%}#guide{touch-action:pan-y}#guide .gl-copy{font:var(--gl-text);color:var(--gl-muted)}#guide dt,#guide dd{font:var(--gl-note);margin:0}#guide dl{gap:12px;align-items:center}@media(max-width:410px){#guide dl{grid-template-columns:1fr;gap:6px}#guide dd{margin-bottom:6px}}</style></head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="i-crest" viewBox="0 0 54 64"><path fill="#102c2b" stroke="#f4cb85" d="M3 4Q27 8 51 4L49 43 27 60 5 43Z"/><path d="M7 6l2 35 18 14 18-14 2-35" opacity=".56"/><path d="M24 24l-4-4 7-7 7 7-12 12 5 5 5-5m-2-3 5-5 7 7-8 8-7-7M21 25l-8 7 7 7 8-8-7-6m1 12 5 7 7-6M3 4h48" stroke-width="2.1"/><circle cx="3" cy="4" r="2" fill="#ffe5ab"/><circle cx="51" cy="4" r="2" fill="#ffe5ab"/></symbol>
+<symbol id="i-inn" viewBox="0 0 24 24"><path d="M5 8h12l-1 12H6zM17 10h2.5a2 2 0 0 1 2 2.4l-.6 2.5c-.3 1.1-1 1.7-2.4 1.7H17M8.8 11v5m4-5v5M5 8C1.5 6 4.3 2 8 4a3.5 3.5 0 0 1 6 0c3.6-1.6 6 2.6 3 4"/></symbol>
+<symbol id="i-forge" viewBox="0 0 24 24"><path d="M3 6h12v3h7q-2 5-8 5-1 3 3 4v2H5v-2q3-1 3-4L4 11H2V6zM4 10h10"/></symbol>
+<symbol id="i-depot" viewBox="0 0 24 24"><path d="M2 9a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v10H2zM7 5v14M17 5v14M2 11h20"/><path fill="#183635" d="M10 10h4v5h-4z"/></symbol>
+<symbol id="i-gate" viewBox="0 0 24 24"><path d="M2 21h20M6 21l1-11-3-3V3h4v3h2V3h4v3h2V3h4v4l-3 3 1 11M7 10h10M10 21v-4c0-4 4-4 4 0v4"/></symbol>
+<symbol id="i-yard" viewBox="0 0 24 24"><path d="M4 21h16M6 21V6l10-3v18M16 5h3v16M12.5 13h.3M3 11l-2 2 2 2M1 13h8"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M11 5l-7 7 7 7M4 12h16"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><path d="M7 8c0-6.7 10-6.7 10-.4 0 4-5 3.6-5 7.4M12 19h.1" stroke-width="2.2"/></symbol>
+<symbol id="i-labels" viewBox="0 0 24 24"><path d="M3 5h14l4 4-4 4H3zM10 2v3m0 8v9m4-9v9M7 22h10M6 9h8"/><path id="slash" d="M3 3L21 21" stroke-width="2.1" style="opacity:var(--slash,0)"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+<symbol id="i-in" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M2 12h5m5 5v5m5-10h5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 13V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-7a1.5 1.5 0 0 1 3 0v8-5.5a1.5 1.5 0 0 1 3 0V15q0 7-7 7c-3 0-5-2-7-5l-3-5c0-3 3-2 5 1z"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7" stroke-width="2.8"/></symbol>
+</svg>
+<main id="app">
+<div id="view" tabindex="0" role="region" aria-label="Свободный обзор. Перемещайтесь стрелками или перетаскивайте мышью.">
+<div id="vista">
+<img draggable="false" data-id="yard" alt="Каменные террасы гильдии с видом на горы" src="art/yard.png">
+<img draggable="false" data-id="inn" alt="Таверна с очагом и выходом справа" hidden src="art/inn.png">
+<img draggable="false" data-id="depot" alt="Склад с выходом справа" hidden src="art/depot.png">
+<img draggable="false" data-id="forge" alt="Кузница с выходом слева" hidden src="art/forge.png">
+<img draggable="false" data-id="gate" alt="Дозорная башня с аркой слева" hidden src="art/gate.png">
+</div>
+<canvas id="effects" aria-hidden="true"></canvas>
+<div id="shade"></div>
+<nav id="markers" aria-label="Входы"></nav>
+</div>
+<header class="head hud">
+<div class="title"><svg class="crest" aria-hidden="true"><use href="#i-crest"/></svg><div><div class="wordmark">Guild Legacy</div><h1 id="where" aria-live="polite">Двор гильдии</h1></div></div>
+<div class="topActions">
+<button type="button" id="back" title="Во двор (Esc)" aria-label="Во двор" hidden><svg><use href="#i-back"/></svg><span>Во двор</span><kbd>Esc</kbd></button>
+<button type="button" id="labels" title="Скрыть подписи (H)" aria-label="Подписи зданий" aria-pressed="true"><svg><use href="#i-labels"/></svg></button>
+<button type="button" id="full" title="Во весь экран (F)" aria-label="Во весь экран"><svg><use href="#i-full"/></svg></button>
+<button type="button" id="help" title="Управление (?)" aria-label="Управление"><svg><use href="#i-help"/></svg></button>
+</div>
+</header>
+<div id="compass" class="hud" aria-hidden="true"><svg><use href="#i-left"/></svg><div id="rail"><div id="handle"></div></div><svg style="transform:rotate(180deg)"><use href="#i-left"/></svg></div>
+<footer class="foot hud">
+<div class="quick"><span><svg><use href="#i-hand"/></svg><b id="moveText">Зажми и тяни</b></span><span><kbd>WASD</kbd> или <kbd>← ↑ ↓ →</kbd></span><span id="hint">Нажми на здание</span></div>
+<div class="zoom" aria-label="Масштаб">
+<button type="button" id="zoomHome" aria-label="Исходный ракурс" title="Исходный ракурс (Home)"><svg><use href="#i-home"/></svg></button>
+<button type="button" id="zoomOut" aria-label="Отдалить" title="Отдалить (−)"><svg><use href="#i-out"/></svg></button>
+<button type="button" id="zoomNum" aria-label="Общий вид" title="Общий вид (0)">135%</button>
+<button type="button" id="zoomIn" aria-label="Приблизить" title="Приблизить (+)"><svg><use href="#i-in"/></svg></button>
+</div>
+</footer>
+<div id="veil"></div>
+<div id="loading" role="status">Гильдия</div>
+<dialog class="gl-panel gl-compare" id="guide" aria-labelledby="guideTitle">
+<div class="gl-head"><h2 id="guideTitle">Управление</h2><button class="gl-close" aria-label="Закрыть"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button></div>
+<p class="gl-copy">Нажми на само здание или его вывеску. Внутри тоже можно осмотреться. Знак у края ведёт к зданию. Нажми на открытый проём, чтобы вернуться в ту же точку двора.</p>
+<dl>
+<dt>Сдвинуть вид</dt><dd><kbd>WASD</kbd> <kbd>← ↑ ↓ →</kbd></dd>
+<dt>Тянуть за сцену</dt><dd>Зажми кнопку мыши</dd>
+<dt>Изменить масштаб</dt><dd>Колесо, щипок или <kbd>−</kbd> <kbd>+</kbd></dd>
+<dt>Общий вид</dt><dd><kbd>0</kbd></dd>
+<dt>Выбрать вход</dt><dd><kbd>Tab</kbd> <kbd>Enter</kbd></dd>
+<dt>Подписи зданий</dt><dd><kbd>H</kbd></dd>
+<dt>Вернуться во двор</dt><dd><kbd>Esc</kbd></dd>
+</dl>
+<button class="gl-btn gl-primary" id="done" type="button">Продолжить</button>
+</dialog>
+</main>
+<script src="ui/dialog.js"></script>
+<script>'use strict';
+const byId=id=>document.getElementById(id);
+const app=byId('app'),view=byId('view'),vista=byId('vista'),markers=byId('markers'),where=byId('where'),guide=byId('guide'),veil=byId('veil'),back=byId('back'),labels=byId('labels'),loading=byId('loading'),canvas=byId('effects'),ctx=canvas.getContext('2d',{alpha:true});
+const W=1672,H=941,MIN=1,MAX=2.65;
+const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+const scenes={
+  yard:{title:'Двор гильдии',center:[850,439,1.35],doors:[
+    {to:'inn',x:896,y:216,focus:[893,259],shape:[[575,179],[690,60],[820,49],[894,5],[994,51],[1156,33],[1282,155],[1175,197],[1175,304],[992,310],[967,389],[758,390],[777,304],[593,290]]},
+    {to:'depot',x:426,y:361,focus:[428,408],shape:[[109,410],[251,337],[252,300],[288,271],[433,240],[567,300],[515,351],[619,390],[612,453],[430,461],[353,494],[121,497]]},
+    {to:'forge',x:1285,y:383,focus:[1293,445],shape:[[1049,364],[1291,278],[1360,300],[1385,227],[1465,217],[1486,304],[1585,366],[1591,489],[1525,542],[1116,494],[1079,465]]},
+    {to:'gate',x:838,y:690,focus:[836,764],shape:[[591,611],[671,548],[758,612],[917,611],[1005,548],[1091,611],[1079,755],[942,820],[748,821],[607,761]]}
+  ],fire:[[894,240,41,0],[796,274,18,5],[960,276,19,5],[1322,433,44,9],[1283,465,19,4],[672,790,18,6],[971,789,17,6],[1112,539,16,5],[484,543,13,4]],dust:0},
+  inn:{title:'Таверна',center:[688,385,1.46],doors:[{to:'yard',x:1507,y:365,focus:[1485,300],shape:[[1323,96],[1464,47],[1624,82],[1647,490],[1318,543]]}],fire:[[900,367,110,25],[20,582,34,2],[813,199,24,3],[1004,208,23,3],[345,81,18,0],[1092,168,24,0]],dust:24},
+  forge:{title:'Кузница',center:[893,458,1.49],doors:[{to:'yard',x:229,y:536,focus:[216,399],shape:[[63,175],[185,103],[354,177],[438,271],[438,663],[79,661]]}],fire:[[878,480,131,22],[923,529,66,34],[696,478,42,10],[1080,472,43,9],[242,175,46,3],[482,364,31,3]],dust:16},
+  depot:{title:'Склад',center:[833,482,1.48],doors:[{to:'yard',x:1327,y:535,focus:[1326,447],shape:[[1147,304],[1255,238],[1390,225],[1512,267],[1510,613],[1143,626]]}],fire:[[896,461,71,0],[612,391,31,3],[1059,486,34,3],[1603,329,46,4],[107,400,34,0]],dust:45},
+  gate:{title:'Дозорная башня',center:[893,428,1.38],doors:[{to:'yard',x:165,y:475,focus:[172,431],shape:[[33,257],[97,191],[230,195],[274,540],[240,752],[48,793]]}],fire:[[388,285,45,3],[123,494,21,5],[228,567,17,3]],dust:17}
+};
+const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
+const mix=(a,b,t)=>a+(b-a)*t;
+const ease=t=>t*t*(3-2*t);
+let id='yard',vw=1,vh=1,base=1,dpr=1,camera={x:850,y:439,z:1.35},saved=null;
+let doors=[],active=null,mouse=null,ready=false,fly=null,transition=null,drag=null,pinch=null,frame=0,last=0;
+const keys=new Set(), fingers=new Map();
+const keyX=['KeyA','KeyD','ArrowLeft','ArrowRight'],keyY=['KeyW','KeyS','ArrowUp','ArrowDown'];
+function preset(which=id){
+  const [x,y,z]=scenes[which].center;
+  if(vh>vw){
+    let pivot=({inn:542,depot:757,forge:893,gate:960,yard:850})[which];
+    return {x:pivot,y,z:Math.min(z,1.18)}
+  }
+  if(which==='yard'&&vw/vh>1.17){
+    return {x,y,z:clamp((vw/2-72)/(base*435),1.04,z)}
+  }
+  return {x,y,z};
+}
+function limit(c){
+  const z=clamp(c.z,MIN,MAX);
+  const a=Math.min(W/2,vw/(2*z*base)),b=Math.min(H/2,vh/(2*z*base));
+  return {x:clamp(c.x,a,W-a),y:clamp(c.y,b,H-b),z};
+}
+function matrix(c=camera){let s=base*c.z;return {s,l:vw*.5-c.x*s,t:vh*.5-c.y*s}}
+function toWorld(x,y,c=camera){let {l,t,s}=matrix(c);return [(x-l)/s,(y-t)/s]}
+function inside(x,y,points){
+  let on=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+    let [a,b]=points[i],[c,d]=points[j];
+    if((b>y)!=(d>y)&&x<(c-a)*(y-b)/(d-b)+a)on=!on;
+  }
+  return on;
+}
+function targetAt(x,y,el){
+  let button=el?.closest?.('.marker');
+  if(button)return doors.find(t=>t.to===button.dataset.to)||null;
+  let [u,v]=toWorld(x,y);
+  return doors.find(t=>inside(u,v,t.shape))||null;
+}
+function light(t){
+  if(active===t)return;
+  active=t;
+  view.classList.toggle('over',!!t);
+  for(let f of doors)f.el.classList.toggle('lit',f===t);
+}
+function setScene(which){
+  id=which;
+  const scene=scenes[id];
+  for(let image of vista.children)image.hidden=image.dataset.id!==id;
+  where.textContent=scene.title;document.title=scene.title+' · Guild Legacy';
+  app.dataset.scene=id;
+  back.hidden=id==='yard';
+  byId('hint').textContent=id==='yard'?'Нажми на здание':'Выход через дверь или Esc';
+  markers.setAttribute('aria-label',id==='yard'?'Входы в здания':'Выход');
+  markers.replaceChildren();
+  active=null; mouse=null;
+  view.classList.remove('over');
+  doors=scene.doors.map(d=>{
+    let el=document.createElement('button');
+    el.type='button'; el.className='marker';el.dataset.to=d.to;
+    const label=d.to==='yard'?'Во двор':scenes[d.to].title;
+    el.setAttribute('aria-label',d.to==='yard'?'Через дверь во двор':'Войти · '+label);
+    el.innerHTML='<span class="plate"><svg aria-hidden="true"><use href="#i-'+d.to+'"/></svg>'+label+'</span>';
+    let f={...d,el};
+    el.addEventListener('focus',()=>{
+      if(f.el.matches(':focus-visible')&&!transition){
+        let {s,l,t}=matrix(),x=d.x*s+l,y=d.y*s+t;
+        if(x<112||y<130||x>vw-112||y>vh-70)slide({x:d.x,y:d.y,z:camera.z},270);
+      }
+    });
+    el.addEventListener('click',e=>{if(e.detail===0)go(f)});
+    markers.append(el);
+    return f;
+  });
+  setParticles();
+}
+function render(){
+  const {s,l,t}=matrix();
+  vista.style.transform='matrix('+s+',0,0,'+s+','+l+','+t+')';
+  const off=[[],[]];
+  for(let d of doors){
+    const x=d.x*s+l,y=d.y*s+t;
+    let edge=d.to==='gate'?98:62;
+    d.el.style.left=(x>35&&x<vw-35?clamp(x,edge+4,vw-edge-4):x)+'px';d.el.style.top=y+'px';
+    const out=x<36||x>vw-36||y<60||y>vh+8;
+    if(id!=='yard'){
+      const dir=x<36?'слева':x>vw-36?'справа':y<60?'выше':y>vh+8?'ниже':'через дверь';
+      byId('hint').textContent='Выход '+dir+' или Esc'
+    }
+    const side=x<36||x>vw-36;
+    d.el.classList.toggle('edge',side);
+    d.el.classList.toggle('right',side&&x>vw-36);
+    d.el.classList.toggle('ghost',out&&!side);
+    const label=d.to==='yard'?'выход':scenes[d.to].title;
+    d.el.title=side?('Камера к входу · '+label):'';
+    if(side)off[x<36?0:1].push({f:d,y});
+  }
+  off.forEach((list,i)=>{
+    const hi=vh-86,lo=vh>510?117:78;
+    const slot=Math.min(56,(hi-lo)/Math.max(1,list.length-1));
+    let prev=lo-slot;
+    list.sort((a,b)=>a.y-b.y).forEach(({f,y},k)=>{
+      const pos=clamp(y,prev+slot,hi-slot*(list.length-k-1));prev=pos;
+      f.el.style.left=(i?vw-4:4)+'px';f.el.style.top=pos+'px'
+    })
+  });
+  let n=Math.round(camera.z*100)+'%';
+  if(byId('zoomNum').textContent!==n) byId('zoomNum').textContent=n;
+  byId('zoomOut').disabled=camera.z<=MIN+.001;
+  byId('zoomIn').disabled=camera.z>=MAX-.001;
+  byId('handle').style.width=Math.min(100,vw/(W*s)*100)+'%';
+  byId('handle').style.left=Math.max(0,-l/(W*s)*100)+'%';
+  if(!drag&&!transition&&mouse)light(targetAt(mouse.x,mouse.y,document.elementFromPoint(mouse.x,mouse.y)));
+}
+function resize(){
+  vw=Math.max(1,app.clientWidth);vh=Math.max(1,app.clientHeight);
+  base=Math.max((vw+.3)/W,(vh+.3)/H);dpr=Math.max(1,Math.min(1.65,devicePixelRatio||1));
+  canvas.width=Math.round(vw*dpr); canvas.height=Math.round(vh*dpr);
+  if(!ready)return;
+  if(fly){camera=fly.to;fly=null}
+  camera=limit(camera);
+  if(transition)transition.end=limit(transition.end);
+  render();illuminate(performance.now());
+}
+function slide(dest,ms=210){
+  if(!ready||transition||guide.open)return;
+  let to=limit(dest);
+  if(reduce.matches){camera=to;fly=null;render();illuminate(performance.now());return}
+  fly={start:performance.now(),from:{...camera},to,ms};wake();
+}
+function approach(a,b,t){
+  let z=1/mix(1/a.z,1/b.z,t);
+  return limit({x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z});
+}
+function magnify(mult,x=vw/2,y=vh/2,instant=false){
+  if(!ready||transition||guide.open)return;
+  const c=fly?fly.to:camera,z=clamp(c.z*mult,MIN,MAX);
+  let [u,v]=toWorld(x,y,c);
+  let dest=limit({x:u-(x-vw/2)/(z*base),y:v-(y-vh/2)/(z*base),z});
+  if(instant){fly=null;camera=dest;render();wake()}else slide(dest,160);
+}
+function pan(dx,dy){
+  let s=camera.z*base;
+  fly=null;camera=limit({x:camera.x+dx/s,y:camera.y+dy/s,z:camera.z});render();wake()
+}
+function pointTo(d){
+  slide({x:d.x,y:d.y,z:camera.z},350)
+}
+function overview(){slide({x:W*.5,y:H*.5,z:1},290)}
+function home(){slide(preset(),300)}
+function clearInput(){
+  keys.clear();fingers.clear();drag=null;pinch=null;mouse=null;
+  view.classList.remove('hold');light(null)
+}
+function go(entry){
+  if(!ready||transition||guide.open||!entry)return;
+  const outward=entry.to==='yard';
+  if(!outward)saved={...camera};
+  const point=outward?scenes.yard.doors.find(d=>d.to===id):entry;
+  let end=limit(outward?(saved||preset('yard')):preset(entry.to));
+  let push=limit({x:entry.focus[0],y:entry.focus[1],z:Math.max(camera.z,2.52)});
+  let start=outward?limit({x:point.focus[0],y:point.focus[1],z:Math.max(2.40,end.z)}):limit({...end,z:end.z*1.12});
+  transition={from:{...camera},push,start,end,next:entry.to,swap:false,time:performance.now(),ms:reduce.matches?0:outward?615:730};
+  fly=null;clearInput();app.classList.add('moving');view.focus({preventScroll:true});wake()
+}
+function animateDoor(now){
+  const tr=transition,p=tr.ms?clamp((now-tr.time)/tr.ms,0,1):1;
+  let split=tr.next==='yard' ? .39 : .54;
+  if(p<split){
+    let u=p/split;
+    camera=approach(tr.from,tr.push,ease(u));
+    veil.style.opacity=ease(clamp((u-.35)/.65,0,1));
+  }else{
+    if(!tr.swap){tr.swap=true;setScene(tr.next)}
+    let u=(p-split)/(1-split);
+    camera=approach(tr.start,tr.end,1-Math.pow(1-u,3));
+    veil.style.opacity=1-ease(clamp(u*1.22,0,1));
+  }
+  if(p>=1){camera=limit(tr.end);veil.style.opacity=0;transition=null;app.classList.remove('moving')}
+  render()
+}
+
+view.addEventListener('contextmenu',e=>e.preventDefault());
+view.addEventListener('pointerdown',e=>{
+  if(!ready||transition||guide.open||e.button>2)return;
+  e.preventDefault();fly=null;
+  view.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(fingers.size>1){
+    const [a,b]=[...fingers.values()];
+    const mid=[(a.x+b.x)*.5,(a.y+b.y)*.5];
+    pinch={dist:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),center:toWorld(...mid),z:camera.z};
+    drag=null;light(null);return;
+  }
+  view.focus({preventScroll:true});
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,prevX:e.clientX,prevY:e.clientY,move:false,peek:!!e.target.closest?.('.marker.edge'),target:e.button===0?targetAt(e.clientX,e.clientY,e.target):null};
+  mouse=null;
+});
+view.addEventListener('pointermove',e=>{
+  if(!ready||transition||guide.open)return;
+  if(fingers.has(e.pointerId))fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&fingers.size>=2){
+    let [a,b]=[...fingers.values()];
+    let z=clamp(pinch.z*Math.hypot(b.x-a.x,b.y-a.y)/pinch.dist,MIN,MAX);
+    camera=limit({x:pinch.center[0]-((a.x+b.x)*.5-vw/2)/(z*base),y:pinch.center[1]-((a.y+b.y)*.5-vh/2)/(z*base),z});
+    render();wake();return
+  }
+  if(drag&&drag.id===e.pointerId){
+    if(!drag.move&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;
+    drag.move=true;light(null);view.classList.add('hold');
+    pan(drag.prevX-e.clientX,drag.prevY-e.clientY);
+    drag.prevX=e.clientX;drag.prevY=e.clientY;return
+  }
+  if(e.pointerType!=='touch'){mouse={x:e.clientX,y:e.clientY};light(targetAt(e.clientX,e.clientY,e.target))}
+});
+function pointerEnd(e){
+  const valid=e.type==='pointerup';
+  fingers.delete(e.pointerId);
+  if(pinch){if(fingers.size<2){pinch=null;drag=null;view.classList.remove('hold')}return}
+  if(!drag||drag.id!==e.pointerId)return;
+  let d=drag;drag=null;view.classList.remove('hold');
+  if(valid&&!d.move&&d.target&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<5){if(d.peek)pointTo(d.target);else go(d.target);return}
+  if(valid&&e.pointerType!=='touch'){mouse={x:e.clientX,y:e.clientY};light(targetAt(e.clientX,e.clientY,document.elementFromPoint(e.clientX,e.clientY)))}
+}
+for(const type of ['pointerup','pointercancel','lostpointercapture'])view.addEventListener(type,pointerEnd);
+view.addEventListener('pointerleave',()=>{if(!drag){mouse=null;light(null)}});
+view.addEventListener('wheel',e=>{
+  e.preventDefault();
+  if(!ready||transition||guide.open||drag||pinch)return;
+  let k=e.deltaMode===1?18:e.deltaMode===2?vh:.95;
+  if((Math.abs(e.deltaX)>Math.abs(e.deltaY)*.6||e.shiftKey)&&!e.ctrlKey){
+    pan((e.shiftKey&&!e.deltaX?e.deltaY:e.deltaX)*k,e.shiftKey?0:e.deltaY*k);return
+  }
+  const amount=clamp(-e.deltaY*k*(e.ctrlKey?.009:.00165),-.34,.34);
+  magnify(Math.exp(amount),e.clientX,e.clientY,e.ctrlKey||Math.abs(e.deltaY)<20)
+},{passive:false});
+let lastGesture=1;
+view.addEventListener('gesturestart',e=>{e.preventDefault();lastGesture=e.scale||1},{passive:false});
+view.addEventListener('gesturechange',e=>{e.preventDefault();if(!pinch)magnify(e.scale/lastGesture,e.clientX||vw/2,e.clientY||vh/2,true);lastGesture=e.scale},{passive:false});
+function legend(){
+  if(transition)return;
+  let hidden=app.classList.toggle('hide');
+  labels.title=hidden?'Показать подписи (H)':'Скрыть подписи (H)';
+  labels.setAttribute('aria-pressed',String(!hidden));labels.style.setProperty('--slash',hidden?'1':'0');
+}
+function help(){
+  if(transition||guide.open)return;
+  clearInput();fly=null;guide.showModal()
+}
+async function full(){
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else if(document.fullscreenEnabled)await app.requestFullscreen()
+  }catch{byId('full').hidden=true}
+}
+if(!document.fullscreenEnabled)byId('full').hidden=true;
+document.addEventListener('fullscreenchange',()=>{
+  let t=document.fullscreenElement?'Выйти из полного экрана':'Во весь экран';
+  byId('full').title=t+' (F)';byId('full').setAttribute('aria-label',t);resize()
+});
+byId('done').onclick=()=>guide.close();bindGuildDialog(guide,()=>byId('help'));
+guide.addEventListener('close',()=>{wake()});
+byId('zoomIn').onclick=()=>magnify(1.17);
+byId('zoomOut').onclick=()=>magnify(1/1.17);
+byId('zoomHome').onclick=home;
+byId('zoomNum').onclick=overview;
+byId('full').onclick=full;byId('help').onclick=help;
+labels.onclick=legend;
+back.onclick=()=>{if(id!=='yard')go(doors[0])};
+addEventListener('keydown',e=>{
+  if(!ready||e.metaKey||e.altKey||e.ctrlKey||guide.open)return;
+  if(transition){if(e.code==='Tab')e.preventDefault();return}
+  const code=e.code;
+  if(keyX.includes(code)||keyY.includes(code)){
+    e.preventDefault();
+    if(drag||pinch)return;
+    if(document.activeElement!==view)view.focus({preventScroll:true});
+    fly=null;keys.add(code);
+    if(!e.repeat){
+      let dx=Number(code==='KeyD'||code==='ArrowRight')-Number(code==='KeyA'||code==='ArrowLeft');
+      let dy=Number(code==='KeyS'||code==='ArrowDown')-Number(code==='KeyW'||code==='ArrowUp');
+      pan(dx*10,dy*10);
+    }
+    wake();return;
+  }
+  if(code==='Equal'||code==='NumpadAdd'){e.preventDefault();magnify(1.15);return}
+  if(code==='Minus'||code==='NumpadSubtract'){e.preventDefault();magnify(1/1.15);return}
+  if(e.repeat)return;
+  if(code==='Escape'&&id!=='yard'){e.preventDefault();go(doors[0])}
+  else if(code==='Home'){e.preventDefault();home()}
+  else if(code==='Digit0'||code==='Numpad0'){e.preventDefault();overview()}
+  else if(code==='KeyH')legend();
+  else if(code==='KeyF')full();
+  else if(code==='Slash'||e.key==='?'){e.preventDefault();help()}
+});
+addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',clearInput);
+addEventListener('resize',resize);
+document.addEventListener('visibilitychange',()=>{clearInput();last=0;if(!document.hidden)wake()});
+
+let particles=[],lastFX=0;
+function setParticles(){
+  particles=[];
+  let seed=29847;
+  const rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
+  for(const [x,y,r,n] of scenes[id].fire){
+    for(let i=0;i<n;i++){
+      const spark=id==='forge'&&x===923;
+      particles.push({x,y,r,spark,phase:rand(),life:(spark?.45:.76)+rand()*.84,k:rand()*6.28,dx:(rand()-.5)*(spark?330:r*.65),dy:(spark?85:35)+rand()*(spark?160:r*.59),w:.65+rand()*1.5})
+    }
+  }
+  for(let i=0;i<scenes[id].dust;i++){
+    particles.push({dust:true,x:rand()*W,y:rand()*H,w:.55+rand(),k:rand()*6.28,phase:rand()});
+  }
+}
+function illuminate(now){
+  lastFX=now;
+  let time=reduce.matches?0:now/1000;
+  let {s,l,t}=matrix();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.setTransform(s*dpr,0,0,s*dpr,l*dpr,t*dpr);
+  function lightAt(x,y,r,alpha,hot){
+    if(x*s+l < -r*s||x*s+l>vw+r*s||y*s+t< -r*s||y*s+t>vh+r*s)return;
+    const g=ctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,hot?'#ffcd76':'#ffb457');g.addColorStop(.31,hot?'#f8882d77':'#f0883375');g.addColorStop(1,'#d2601600');
+    ctx.fillStyle=g;ctx.globalAlpha=alpha;ctx.fillRect(x-r,y-r,2*r,2*r);
+  }
+  for(const [x,y,r] of scenes[id].fire){
+    let f=.51+.20*Math.sin(time*5.7+x)+.15*Math.sin(time*10.1+y)+.07*Math.sin(time*16.4);
+    lightAt(x,y,r*(1+.25*f),.22+.25*f,true)
+  }
+  if(active&&!transition&&!drag)lightAt(active.focus[0],active.focus[1],id==='yard'?76:130,.23,false);
+  for(let p of particles){
+    let x,y,alpha;
+    if(p.dust){
+      x=p.x+21*Math.sin(time*.23+p.k);
+      y=(p.y+time*(2+3*p.phase))%H;
+      alpha=.28*(.6+.4*Math.sin(time*.64+p.k));ctx.fillStyle='#ffedb9'
+    }else{
+      let age=(time/p.life+p.phase)%1,sec=age*p.life;
+      x=p.x+p.dx*sec+Math.sin(7*sec+p.k)*(p.spark?2:5);
+      y=p.y-p.dy*sec+(p.spark?255:5)*sec*sec;
+      if(p.spark&&y>p.y+5)continue;
+      alpha=(1-age)*Math.min(1,age*14)*.92;ctx.fillStyle=(p.k>3?'#ffc856':'#ffebb1')
+    }
+    if(x*s+l<0||x*s+l>vw||y*s+t<0||y*s+t>vh)continue;
+    ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,p.w,0,Math.PI*2);ctx.fill()
+  }
+  ctx.globalAlpha=1
+}
+let backup=0;
+function wake(){
+  if(!ready||document.hidden)return;
+  if(!frame)frame=requestAnimationFrame(tick);
+  if(!backup&&(transition||fly||keys.size)){
+    backup=setTimeout(()=>{
+      backup=0;
+      if(document.hidden||!(transition||fly||keys.size))return;
+      if(performance.now()-last>84){
+        if(frame)cancelAnimationFrame(frame);
+        tick(performance.now());
+      }
+      wake()
+    },100)
+  }
+}
+function tick(now){
+  frame=0;if(!ready||document.hidden)return;
+  let dt=last?Math.min(.042,Math.max(0,(now-last)/1000)):0;last=now;
+  let changed=!!(transition||fly||keys.size||drag||pinch);
+  if(transition)animateDoor(now);
+  else if(fly){
+    const t=clamp((now-fly.start)/fly.ms,0,1);
+    camera=approach(fly.from,fly.to,1-Math.pow(1-t,3));
+    if(t>=1){camera=fly.to;fly=null}
+    render();
+  }else if(keys.size&&!drag&&!pinch){
+    let dx=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+    let dy=Number(keys.has('KeyS')||keys.has('ArrowDown'))-Number(keys.has('KeyW')||keys.has('ArrowUp'));
+    let ds=clamp(Math.min(vw*.6,vh*.88),370,965)*dt/Math.max(1,Math.hypot(dx,dy));
+    if(dx||dy)pan(dx*ds,dy*ds);
+  }
+  if(changed||now-lastFX>=50||reduce.matches)illuminate(now);
+  if(!guide.open&&(transition||fly||keys.size||!reduce.matches))wake()
+}
+async function start(){
+  try{
+    await Promise.all([...vista.children].map(el=>el.decode()));
+    if(![...vista.children].every(el=>el.naturalWidth===W&&el.naturalHeight===H))throw new Error('Проверь формат панорам');
+    resize();camera=limit(preset());setScene('yard');
+    if(matchMedia('(pointer:coarse)').matches)byId('moveText').textContent='Тяни пальцем';
+    ready=true;loading.hidden=true;view.focus({preventScroll:true});render();wake()
+  }catch(e){loading.textContent='Не удалось открыть панорамы. Открой файл целиком в браузере.';console.error(e)}
+}
+start();</script>
+</body></html>

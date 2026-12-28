@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self' file:;style-src 'unsafe-inline' 'self' file:; img-src data:">
+<title>Боевой набор Ивара · Эскиз</title>
+<link rel="stylesheet" href="ui/guild.css">
+<style>
+
+</style>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--gl-ink);font:var(--gl-text);font-variant-numeric:tabular-nums;background:#030c14}
+html:has(dialog[open]){overflow:hidden}
+main{position:relative;max-width:1440px;margin:auto;background:var(--gl-bg);border-block:3px double var(--gl-bronze);box-shadow:0 12px 40px #000b}
+svg{display:block;overflow:visible;pointer-events:none}
+.defs{position:absolute;width:0;height:0}
+button,select{cursor:pointer;font:var(--gl-control);color:inherit;background:none;border:0;padding:0;text-align:left;touch-action:manipulation}
+button:hover:enabled{filter:brightness(1.13)}
+button:disabled{cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gl-focus);outline-offset:3px}
+h1,h2,h3,p{margin:0}
+h1{font:var(--gl-page);color:var(--gl-title-ink)}
+h2{font:var(--gl-title);color:var(--gl-title-ink)}
+h3,.skill-name{font:var(--gl-item);color:var(--gl-title-ink)}
+strong,b{font-weight:600}
+[hidden]{display:none!important}
+.good{color:var(--gl-good)}
+.gold{color:var(--gl-gold)}
+.key{font:var(--gl-key)}
+.note{font:var(--gl-note);color:var(--gl-muted)}
+header,footer{position:relative;display:flex;align-items:center;padding:16px var(--gl-pad);gap:24px;background:linear-gradient(115deg,#102632,#0e202c 48%,#0a1a25)}
+header:after,footer:before{content:"";position:absolute;inset:auto 0 0;height:1px;background:linear-gradient(90deg,#503d29,#e4b975 20%,#745937 43%,#f4d493 50%,#745937 57%,#d1a96a 80%,#503d29);z-index:3;box-shadow:0 2px 6px #0007}
+footer:before{top:0;bottom:auto}
+header .heading{display:flex;align-items:center;gap:16px}
+#badge{width:52px;color:var(--gl-gold);filter:drop-shadow(0 3px 4px #0009)}
+#lead{max-width:480px;margin-left:auto;text-wrap:pretty;color:#e5ebe8}
+#room{display:grid;min-height:500px;grid-template-columns:30% minmax(0,1fr);background:radial-gradient(ellipse at 30% 0%,#1a3944,transparent 58%),linear-gradient(115deg,#0d2130,#081722)}
+aside{position:relative;isolation:isolate;overflow:hidden;text-align:center;border-right:1px solid var(--gl-bronze);background:radial-gradient(ellipse at 40% 24%,#247880,#103544 42%,#081421 79%);display:flex;flex-direction:column;justify-content:flex-end}
+#land,#dust,#portrait,aside:after{position:absolute;inset:0;width:100%;height:100%;z-index:-3}
+#portrait{height:92%;z-index:-2}
+#dust{z-index:-2}
+aside:after{content:"";z-index:-1;background:linear-gradient(transparent 35%,#06121b73 48%,#07131d 76%)}
+#hero{margin-top:242px;text-shadow:0 2px 5px #000}
+#hero h2{font:var(--gl-page)}
+#hero .key{display:inline-flex;gap:8px;align-items:center;color:var(--gl-gold)}
+#hero .key:before,#hero .key:after{content:"";width:32px;height:1px;background:linear-gradient(90deg,transparent,#efc987)}
+#hero .key:after{transform:rotate(180deg)}
+#stars{height:28px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 8px #bbe0ff66);margin:8px 0 16px}
+#stars svg{height:100%;width:156px}
+#growth{display:grid;grid-template-columns:1fr 1.15fr;gap:12px;padding:0 16px 16px;align-items:center}
+.select{position:relative;display:block}
+.select:after{content:'';position:absolute;right:14px;top:calc(50% - 6px);width:8px;height:8px;border-right:2px solid var(--gl-gold);border-bottom:2px solid var(--gl-gold);transform:rotate(45deg);pointer-events:none}
+select{appearance:none;display:block;width:100%;min-height:48px;background:linear-gradient(135deg,#193640,#0e232f);border:1px solid #8e7856;border-radius:4px;padding:8px 32px 8px 12px;color:var(--gl-title-ink)}
+option{background:var(--gl-field)}
+#aside-note{min-height:44px;padding:0 16px 16px;text-wrap:balance}
+#build,#replay{display:flex;flex-direction:column;padding:0 var(--gl-pad);min-width:0}
+#totals,.fore{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:68px;border-bottom:1px solid var(--gl-rule)}
+#totals h2{font:var(--gl-item)}
+#counts{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.act{--light:#f5ce85;--base:#694227;--well:#2d231e}
+.pass{--light:#98e3cc;--base:#18525c;--well:#0b2836}
+.kind{font:var(--gl-key);color:var(--light)}
+.symbol{width:56px;flex-shrink:0;color:var(--light);filter:drop-shadow(0 2px 4px #0009)}
+#slots{display:grid;grid-template-rows:repeat(5,minmax(84px,auto));flex:1}
+.slot{width:100%;position:relative;display:grid;grid-template-columns:24px auto minmax(145px,1fr) minmax(180px,1.35fr) 24px;align-items:center;background:transparent;gap:16px;border-bottom:1px solid var(--gl-rule);padding:12px 0;font:var(--gl-text)}
+button.slot:hover{background:linear-gradient(90deg,transparent,#efd29b10 20%,#efd29b0a 95%,transparent)}
+.slot:last-child{border-bottom:0}
+.ordinal{font:var(--gl-key);color:var(--gl-muted);text-align:center}
+.slot .skill-name,.slot .kind{display:block}
+.slot .skill-name{margin-bottom:4px}
+.explain{color:var(--gl-ink);text-wrap:pretty}
+.arrow{justify-self:center;width:10px;height:10px;border-right:2px solid var(--gl-gold);border-top:2px solid var(--gl-gold);transform:rotate(45deg)}
+.slot.locked{--light:#9baeb7;--base:#374450;--well:#0b1722}
+.locked .skill-name{color:#d1dadc}
+.locked .condition{grid-column:4/-1;color:var(--gl-muted);display:flex;gap:8px;align-items:center;justify-content:space-between}
+#meet{flex-shrink:0}
+.empty{--light:var(--gl-good);--base:#105347;--well:#102531}
+.empty .explain{color:var(--gl-good)}
+#base{display:flex;align-items:center;gap:12px}
+#base>svg{width:48px;flex-shrink:0;color:#d7e2ee}
+#base p{margin-top:4px}
+#primary{margin:0 0 0 auto;width:min(48%,480px)}
+#trainingMark{font:var(--gl-key);color:var(--gl-good)}
+#replay{padding-block:16px}
+#foes{display:grid;grid-template-columns:1fr 56px 1fr;gap:16px;align-items:center;margin-bottom:16px}
+#foes .symbol{width:52px}
+#foes>div{min-width:0}
+.hp-head{display:flex;align-items:baseline;gap:8px;justify-content:space-between}
+.hp-head strong{font:var(--gl-item)}
+.hp-bar{margin-top:8px;height:10px;border:1px solid #907a57;background:#050e17;overflow:hidden}
+.hp-bar i{display:block;height:100%;background:linear-gradient(#b8f4e3,#428990)}
+#foes>div:last-child .hp-bar i{background:linear-gradient(#ffbd87,#ac4336)}
+#verdict{border-block:1px solid var(--gl-rule);padding:12px 0;display:flex;gap:12px;align-items:center;justify-content:space-between}
+#verdict strong{font:var(--gl-item);color:var(--gl-good)}
+#verdict .loss{color:var(--gl-warn)}
+#events{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-auto-rows:minmax(32px,auto);flex:1}
+#events li{display:flex;align-items:center;gap:12px;padding:4px 0;border-bottom:1px solid #344d555e}
+#events li:last-child{border:0}
+#events time{width:36px;font:var(--gl-note);color:var(--gl-muted);flex-shrink:0}
+#events b{color:var(--gl-gold)}
+#events .harm{color:var(--gl-warn)}
+#events .help{color:var(--gl-good)}
+#events li{animation:appear .24s both;animation-delay:calc(var(--n)*60ms)}
+@keyframes appear{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+#replayNote{margin-top:12px;color:var(--gl-muted);text-wrap:balance;font:var(--gl-note)}
+.dialogTitle{display:flex;align-items:baseline;gap:8px 16px;flex-wrap:wrap}
+#catalog .gl-head{margin-bottom:16px}
+.catalog-body{display:grid;grid-template-columns:46% 54%}
+.list{border-right:1px solid var(--gl-rule);padding:0 16px 0 0}
+.list .cap{display:block;font:var(--gl-key);color:var(--light);margin:8px 0}.list>div:first-child .cap{margin-top:0}
+.entry{display:flex;gap:12px;align-items:center;width:100%;padding:4px 8px;min-height:48px;border-bottom:1px solid var(--gl-rule);border-radius:3px}
+.entry .symbol{width:40px}
+.entry .skill-name{display:block}
+.entry[aria-selected=true]{outline:1px solid var(--gl-gold);background:linear-gradient(120deg,#322f25,#1b2b30)}
+.entry[aria-disabled=true]{color:var(--gl-muted);cursor:default}
+.entry[aria-disabled=true] .skill-name{color:var(--gl-muted)}
+.entry[aria-disabled=true] .symbol{filter:grayscale(.8);opacity:.64}
+.entry:hover{background-color:#ffffff08}
+.entry .note{display:block}
+.detail{display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:center;padding:0 0 0 24px;gap:12px}
+.detail .symbol{width:80px}
+.detail .skill-name{display:block;margin-bottom:4px}
+.detail .gl-btn{width:100%}
+.detail .separator{padding-top:12px;border-top:1px solid var(--gl-rule);width:100%}
+.detail p{text-wrap:balance}
+#presets .gl-head{margin-bottom:16px}
+#examples{display:grid;gap:12px;margin:16px 0}
+.example{display:grid;width:100%;grid-template-columns:auto 1fr;align-items:center;gap:16px;padding:8px 16px;background:var(--gl-field);border:1px solid #637984;border-radius:4px}
+.example.current{background:linear-gradient(105deg,#382f20,#192732);border-color:var(--gl-gold)}
+.example .symbol{width:44px}
+.example .skill-name{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+.example p,.example .row{font:var(--gl-text);display:block;margin-top:4px}
+.example .note{display:block;margin-top:4px}
+.example .result{color:var(--gl-good)}
+.example .result.fail{color:var(--gl-warn)}
+#presets .gl-actions{margin-top:16px}
+#presets .explanation{color:var(--gl-muted);font:var(--gl-note)}
+@media(max-width:1050px){
+ #growth{grid-template-columns:1fr;padding:0 24px 12px;gap:8px}
+ #hero{margin-top:176px}
+ #portrait{height:76%}
+ .slot{gap:12px;grid-template-columns:20px auto minmax(132px,1fr) minmax(160px,1.4fr) 16px}
+ .slot .symbol{width:48px}
+ .locked .condition{flex-direction:column;align-items:flex-start;gap:4px}
+ .locked .gl-btn{width:100%}
+ header,footer{gap:16px}
+ #lead{max-width:44%}
+ #primary{width:49%}
+ #base{max-width:48%}
+ footer #base>svg{width:36px}
+}
+@media(max-width:860px){
+ #room{grid-template-columns:27% 73%}
+ #build,#replay{padding-inline:16px}
+ #totals{min-height:60px;gap:8px}
+ #totals h2{font:var(--gl-item)}
+ #counts{gap:12px}
+ .slot{gap:8px;padding-block:8px}
+ #portrait{height:72%}
+ #hero{margin-top:184px}
+ #growth{padding-inline:16px}
+ #lead{max-width:48%}
+ #badge{width:44px}
+ #aside-note{padding-inline:12px}
+ .hp-head{flex-wrap:wrap;gap:0 8px}
+ #foes{gap:8px;grid-template-columns:1fr 44px 1fr}
+ #foes .symbol{width:44px}
+ .example .symbol{width:40px}
+ #verdict{flex-wrap:wrap}
+ #primary{width:52%}
+ footer #base>svg{display:none}
+}
+@media(max-width:675px){
+ header{flex-wrap:wrap;gap:8px}
+ #lead{margin:0;max-width:none}
+ #room{display:block}
+ aside{display:grid;grid-template-columns:38% 1fr;min-height:184px;border-right:none;border-bottom:1px solid var(--gl-bronze);padding:12px 16px 8px;align-items:center}
+ #portrait{height:100%;width:38%}
+ #hero{margin-top:0;grid-column:2}
+ #stars{display:none}
+ #growth{display:flex;padding:0;grid-column:2;justify-content:center;gap:8px;flex-wrap:wrap}
+ #aside-note{grid-column:2;padding:4px 0 0}
+ aside:after{background:linear-gradient(90deg,transparent,#07131d75 40%,#07131d)}
+ #totals{flex-wrap:wrap;gap:4px 12px;padding:8px 0}
+ .slot{grid-template-columns:20px 44px 1fr 16px}
+ .slot .symbol{width:44px;grid-row:1/3;grid-column:2}
+ .ordinal{grid-row:1/3}
+ .slot .explain,.locked .condition{grid-column:3/5}
+ .slot .arrow{grid-column:4;grid-row:1}
+ footer{flex-direction:column;align-items:stretch}
+ #primary,#base{max-width:none;width:100%}
+ .catalog-body{grid-template-columns:1fr}
+ .list{border:0;max-height:232px;overflow:auto;padding-right:4px}
+ .detail{padding:16px 0 0;gap:8px}
+ .detail .symbol{width:56px}
+ .example{padding:12px;gap:8px}
+ .example .symbol{width:32px}
+ #events{grid-auto-rows:auto}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<svg class="defs" aria-hidden="true"><defs>
+<linearGradient id="gold" x2=".3" y2="1"><stop stop-color="#fffad4"/><stop offset=".26" stop-color="#d6a553"/><stop offset=".48" stop-color="#875432"/><stop offset=".65" stop-color="#ffe7a4"/><stop offset="1" stop-color="#a56c38"/></linearGradient>
+<linearGradient id="silver" x2=".2" y2="1"><stop stop-color="#fff"/><stop offset=".5" stop-color="#91a2ae"/><stop offset="1" stop-color="#55646f"/></linearGradient>
+<linearGradient id="gem" x2=".15" y2="1"><stop stop-color="#fff"/><stop offset=".35" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity=".48"/></linearGradient>
+<filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
+<filter id="paper"><feTurbulence baseFrequency=".64" type="fractalNoise" numOctaves="3" stitchTiles="stitch"/></filter>
+<path id="ray" d="M0 -12L2 -2L9 0L2 2L0 12L-2 2L-9 0L-2 -2Z"/>
+<path id="star" d="M0 -14L3.2 -5L12.9 -4.4L5.5 2L8.3 11.6L0 6L-8.3 11.6L-5.5 2L-12.9 -4.4L-3.2 -5Z"/>
+<path id="shield" d="M0 -24Q10 -17 22 -17L19 4Q17 18 0 27Q-17 18 -19 4L-22 -17Q-10 -17 0 -24Z"/>
+<g id="blade"><path fill="url(#silver)" stroke="#fffae4" d="M-5 9L-4 -21L0 -31L4 -21L5 9Z"/><path fill="#294462" d="M0 -26L3 -20L3 7L0 6Z"/><path fill="url(#gold)" d="M-15 13L-13 6L-4 8L0 5L4 8L13 6L15 13L4 12L2 21L5 25L0 31L-5 25L-2 21L-4 12Z"/><path fill="currentColor" d="M0 7L4 10L0 15L-4 10Z"/></g>
+<g id="wings"><path d="M-9 -5Q-28 -7 -42 -26Q-41 -16 -32 -9L-39 -13Q-35 -5 -24 -2L-33 -3Q-27 4 -19 4L-25 6L-10 10Z" fill="url(#gold)" stroke="#ffd98b" stroke-width=".6"/><path d="M-37 -19L-14 -3M-34 -8L-13 0M-28 0L-12 3" fill="none" stroke="#432a17" stroke-width="1"/></g>
+<g id="leftPortrait"></g><g id="rightPortrait"></g>
+
+<g id="basics"><use href="#blade" transform="rotate(35)"/><path d="M-25 8Q-29 -17 -1 -26Q-20 -13 -25 8" fill="url(#gold)"/></g>
+<g id="lock"><path d="M-13 0V-10A13 13 0 0 1 13 -10V0" fill="none" stroke="url(#silver)" stroke-width="6"/><path d="M-20 -3H20V20L0 27L-20 20Z" fill="url(#silver)" stroke="#d7e7ec"/><path d="M-3 10A5 5 0 1 1 3 10L5 18H-5Z" fill="#162734"/></g>
+<g id="golem"><path d="M-25 -14L-9 -28L15 -25L28 -9L21 18L4 29L-19 20Z" fill="url(#silver)" stroke="#fdd287"/><path d="M-19 -13L-8 -22L1 -3L13 -19L22 -8L13 20L-9 22Z" fill="#383641"/><path d="M-19 -7L0 2L22 -4L14 3L1 8L-11 3Z" fill="#ff956b"/><path d="M0 -19L6 -11L0 -3L-6 -11Z" fill="url(#gold)"/><path d="M-10 13L4 11L13 14L-2 17Z" fill="#d9935e"/></g>
+<g id="plus"><path d="M-24 0H24M0 -24V24" stroke="url(#gold)" stroke-width="6"/></g>
+</defs></svg>
+<main>
+<header>
+ <div class="heading"><svg id="badge" viewBox="-45 -45 90 90" aria-hidden="true"><use href="#wings"/><use href="#wings" transform="scale(-1 1)"/><use href="#shield" transform="scale(1.23 1.35)" stroke="url(#gold)" fill="#232834" stroke-width="2"/><use href="#shield" fill="#121828" stroke="#ca9953"/><use href="#blade"/><path d="M-16 -23L-20 -36L-10 -30L0 -43L10 -30L20 -36L16 -23L0 -28Z" fill="url(#gold)"/></svg>
+ <div><h1 id="pageTitle" tabindex="-1">Боевой набор</h1><p class="note" id="location">Двор · Эскиз</p></div></div>
+ <p id="lead">Выбери навыки во дворе. Ивар сам применит их в каждом бою и повторе.</p>
+</header>
+<section id="room">
+ <aside aria-label="Ивар и его рост">
+  <svg id="land" viewBox="0 0 430 450" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <svg id="dust" viewBox="0 0 440 450" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <svg id="portrait" viewBox="0 0 324 424" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><use href="#leftPortrait"/></svg>
+  <div id="hero"><span class="key">Воин</span><h2>Ивар</h2><div id="stars"></div></div>
+  <div id="growth"><label class="select"><select id="level" aria-label="Уровень спутников в примере"></select></label><label class="select"><select id="metal" aria-label="Ранг Ивара"></select></label></div>
+  <p id="aside-note" class="note"></p>
+ </aside>
+ <section id="build" aria-label="Пять мест для навыков">
+  <div id="totals"><h2 id="occupied"></h2><div id="counts"></div></div>
+  <div id="slots"></div>
+ </section>
+ <section id="replay" hidden aria-label="Итог примера">
+  <div id="foes"></div><div id="verdict" aria-live="polite"></div><ol id="events" aria-label="События боя"></ol><p id="replayNote"></p>
+ </section>
+</section>
+<footer><div id="base"><svg viewBox="-34 -34 68 68" aria-hidden="true"><use href="#basics"/></svg><div><h3>Базовый удар</h3><p class="note">Всегда доступен · Не занимает место</p></div></div>
+ <div class="gl-actions" id="primary"><button id="options" class="gl-btn">Сравнить наборы</button><button id="fight" class="gl-btn gl-primary">Пример боя</button></div>
+</footer>
+</main>
+<dialog id="catalog" class="gl-panel gl-catalog" aria-labelledby="modalName" aria-describedby="seat">
+ <div class="gl-head"><div class="dialogTitle"><h2 id="modalName">Заменить навык</h2><span class="gl-meta" id="seat"></span></div><button class="gl-close" aria-label="Закрыть"><svg viewBox="0 0 20 20"><path d="M4 4L16 16M4 16L16 4"/></svg></button></div>
+ <div class="catalog-body">
+ <div id="choices" class="list" role="listbox" aria-label="Известные навыки"></div>
+ <div class="detail" id="info" aria-live="polite"></div>
+ </div>
+</dialog>
+<dialog id="presets" class="gl-panel gl-compare" aria-labelledby="preName">
+ <div class="gl-head"><div class="dialogTitle"><h2 id="preName">Сравнить наборы</h2><span class="gl-meta" id="presetNum"></span></div><button class="gl-close" aria-label="Закрыть"><svg viewBox="0 0 20 20"><path d="M4 4L16 16M4 16L16 4"/></svg></button></div>
+ <p class="gl-copy">Один и тот же противник. Выбери набор для сравнения.</p>
+ <div id="examples"></div><p class="explanation" id="lesson"></p>
+</dialog>
+<script src="ui/dialog.js"></script>
+<script>
+
+</script>
+<script>
+
+'use strict';
+const $=s=>document.querySelector(s), seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+let seed=547;
+const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+function landscape(){
+ let layers='';
+ for(let k=0;k<4;k++){
+   let x=-30,y=100+k*70,d='M-40 460';
+   while(x<1320){
+     let h=y+rand()*55+62*Math.sin(x/90+k*.8);
+     d+=' L'+x+' '+h+' l5 10 5 -2 5 7';x+=18+rand()*45;
+   }
+   layers+='<path d="'+d+'V460Z" fill="#060c16" opacity="'+(.12+k*.09)+'"/>';
+ }
+ let pillar='<path d="M37 0V450H0V0M344 0V450H320V0M458 0V450H443V0M564 0V450H554V0" fill="#030911" opacity=".23"/>';
+ pillar+='<path d="M21 0V450M328 0V450M338 0V450M450 0V450M558 0V450M340 450V183Q342 82 454 0M459 450V161Q466 71 558 0M566 450V108Q569 41 640 12" fill="none" stroke="#fbe8a3" opacity=".12"/>';
+ pillar+=seq(22,i=>'<path transform="translate('+(i*29+rand()*16)+' '+(215+rand()*130)+') scale('+(rand()+.7)+')" fill="#060a13" opacity=".4" d="M-23 200V8H-16V0L-12 -4L-9 -32L-5 -3L-2 0V9L4 5L8 -15L11 7L15 10V200"/>');
+ $('#land').innerHTML=layers+'<g id="hall">'+pillar+'</g><use href="#hall" transform="translate(1280) scale(-1 1)"/><rect width="1280" height="450" filter="url(#paper)" opacity=".10"/>';
+ $('#dust').innerHTML=seq(340,i=>'<circle cx="'+(rand()*1280)+'" cy="'+(rand()*450)+'" r="'+(.2+rand()*1.25)+'" fill="'+(i%2?'#ffcd79':'#fffadf')+'" opacity="'+rand()*.65+'"/>')+seq(30,i=>'<use href="#ray" fill="#ffefba" opacity=".65" transform="translate('+(rand()*1280)+' '+(rand()*425)+') scale('+(.16+rand()*.35)+')"/>');
+}
+function portrait(right){
+ const id=right?'d':'g', light=right?'#ffb276':'#a6ffff', base=right?'#803126':'#206776',dark=right?'#250f19':'#061927', rim=right?'#f67642':'#43dbe1',
+ gradient=(name,colors,coords='x2="1" y2=".3"')=>'<linearGradient id="'+id+name+'" '+coords+'>'+colors.map((c,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>',
+ fill=name=>'url(#'+id+name+')';
+ let S=fill('steel'),M=fill('mask'),F=fill('fold'),B=fill('black'),G=fill('trim'),J=fill('jewel');
+ let s='<defs>'+gradient('steel',[dark,base,dark,'#273343','#52606d',light,base])+gradient('mask',['#0b1120','#394754',dark,'#1c2432',base,light])+gradient('fold',[dark,base,dark,base,rim])+gradient('black',[dark,'#090e18','#192631',dark])+gradient('trim',['#704021','#f5bf69','#603618','#bb8043','#fff4ba','#b88342'])+gradient('jewel',[light,rim,base,dark],'x2=".6" y2="1"')+'<linearGradient id="'+id+'fade" x2="0" y2="1"><stop stop-color="white"/><stop offset=".58" stop-color="white"/><stop offset="1" stop-color="#181818"/></linearGradient><mask id="'+id+'fall"><rect width="340" height="450" fill="'+fill('fade')+'"/></mask></defs>';
+ function p(d,f='none',stroke='none',w=1,opacity=1){return '<path d="'+d+'" fill="'+f+'" stroke="'+stroke+'" stroke-width="'+w+'" opacity="'+opacity+'"/>'}
+ function c(x,y,r,f,stroke='none',w=1){return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+f+'" stroke="'+stroke+'" stroke-width="'+w+'"/>'}
+ s+='<g mask="url(#'+id+'fall)"><g opacity=".6">'+c(126,149,121,'none',light,.6)+c(126,149,127,'none','#fae0aa',1)+c(126,149,137,'none','#dfac68',.7);
+ s+=seq(84,i=>'<g transform="translate(126 149) rotate('+i*360/84+')">'+p(i%7?'M0 -123V-130':'M0 -100L4 -127L0 -152L-4 -127Z',i%7?'none':base,light,.8)+'</g>')+'</g>';
+ s+=p('M0 128Q72 105 85 81Q120 44 156 85L234 244L306 357L326 450H0Z',B);
+ if(right){
+ s+=p('M160 112Q129 20 52 100T-61 163Q29 118 36 85Q25 123 -25 114Q23 82 37 56Q57 17 111 32Q97 22 68 20Q162 7 172 83Z',F,rim);
+ s+=seq(23,i=>p('M'+(rand()*25+132)+' '+(76+rand()*13)+' Q'+(90+rand()*60)+' '+(-30+rand()*88)+' '+(42+rand()*34)+' '+(55+rand()*35)+' Q29 '+(112+rand()*25)+' -10 '+(77+rand()*98),'none',i%4?rim:'#ffe396',rand()*2,.46));
+ s+=p('M72 142Q45 173 5 178L38 181Q9 204 -20 206L-42 296Q42 280 111 189Z',F);
+ for(let i=0;i<11;i++)s+=p('M92 '+(100+rand()*95)+'Q32 '+(240+rand()*42)+' -20 '+(171+rand()*130),'none',rim,.8,.44);
+ } else {
+ s+=p('M68 134L60 112L76 87Q105 52 156 63L173 76L170 102Z',G);
+ s+=p('M113 82L78 37L62 -4Q117 30 157 83Z',S,light);
+ s+=p('M119 69L102 27L105 4L139 43L160 82Z',G);
+ s+=p('M133 61L143 17L164 63L161 84Z',S,light);
+ }
+ // Gorget and mail
+ s+=p('M68 125L65 202L17 237L139 383L228 261L156 212L190 170Z',B,G,2);
+ for(let j=0;j<7;j++)s+=p('M67 '+(150+j*9)+'Q87 '+(198+j*8)+' 167 '+(192+j*9)+'L176 '+(199+j*9)+'Q78 '+(207+j*9)+' 67 '+(150+j*9),M,'#587078',.55);
+ // Helm and visor
+ s+=p('M70 154Q54 110 87 85Q110 58 154 71Q203 76 213 135L190 147L123 164Z',S,light,1.8);
+ s+=p('M88 94Q128 67 179 93Q138 50 88 94',light,'none',1,.34);
+ s+=p('M81 132L93 99L122 86L146 102L179 94L201 128L163 139Z',B,G,1);
+ s+=p('M147 69Q182 78 196 121L181 126L150 103L120 84L149 92L171 106Z',M,G,1.7);
+ s+=p('M101 131L207 127L216 154L199 164L134 166Z','#02070d');
+ s+=p('M152 138L208 134L181 147Z',rim,'none',1,.82)+p('M155 140L202 136L179 143Z','#ffffe4');
+ s+='<g filter="url(#soft)">'+p('M162 140L199 137','none',rim,4)+'</g>';
+ if(right){
+ s+=p('M95 128L130 134L215 113L225 98L219 127L185 130L143 140Z',G,light);
+ s+=p('M112 139L151 153L201 142L219 135L244 183L194 173L177 213L140 191Z',M,light,1.3);
+ s+=p('M207 143L242 181L219 165L185 158Z',G);
+ s+=p('M114 127L155 167L186 166L196 178L182 211L153 196L141 171L106 154Z',S,G,2);
+ s+=p('M134 156L179 185L185 173L191 175L180 200Z',B);
+ s+=p('M196 117L211 80L214 110L222 119L196 131L166 125Z',G);
+ s+=p('M114 114L83 75L45 66L73 100L23 92L63 119L37 122L91 150Z',G);
+ s+=p('M104 117L63 78L88 108L47 100L85 122L54 122L91 141Z',B);
+ s+=p('M123 144L79 217L81 175L53 199L76 158L55 162L88 127Z',M,G);
+ }else{
+ s+=p('M75 132L148 118L193 116L215 105L219 130L161 135L130 143L93 155Z',M,G,2);
+ s+=p('M124 143L157 153L219 142L231 178L198 214L143 198L108 169Z',M,light,1.6);
+ s+=p('M213 145L229 178L198 212L201 165Z',S);
+ s+=p('M119 143L156 151L220 141L224 148L155 159L112 151Z',G);
+ s+=p('M106 132L146 163L160 202L103 183L81 160Z',S,G,1.4);
+ s+=p('M103 144L132 169L143 192L96 166Z',B);
+ s+=seq(6,i=>p('M'+(155+i*9)+' '+(164-i)+'l5 -1 4 '+(15+i*4)+' -6 -3Z','#02070e','#7997a5',.7));
+ s+=p('M57 77L9 8L24 72L43 95L13 75L21 99L54 127L26 118L56 150L101 157L116 135Z',G,light);
+ s+=p('M16 28L79 112L29 69ZM29 92L86 129L33 103ZM49 132L90 142L67 143Z',S);
+ s+=p('M88 135L34 47L45 39L94 106L65 37L84 54L115 121Z',M,G,1.4);
+ }
+ s+=c(105,135,19,B,G,2.4)+c(105,135,14,G)+p('M105 119L116 135L105 151L94 135Z',J,'#fff5b0')+p('M105 120V145L96 135Z',light,'none',1,.52);
+ s+=seq(5,i=>c(116+i*17,124-i*1.3,1.35,'#fef4bd'));
+ // Mantle
+ s+=p('M-16 189Q43 171 86 200L167 250Q193 247 232 219L224 254L269 295L299 410L266 461H-9Z',F,rim,1.5);
+ s+=p('M0 188Q100 206 158 255L213 237L193 268L145 300L23 318Z',F);
+ s+=p('M3 189Q78 191 152 255L187 266L152 280L86 235Z',G);
+ s+=p('M218 231Q225 288 138 311L75 433L179 321Q266 266 218 231Z',M,G,2.5);
+ s+=p('M197 317Q254 287 250 267Q289 352 253 450H116Z',S,light);
+ s+=p('M263 321L174 363L259 344L275 407L280 345Z',G);
+ s+=p('M-12 222Q45 192 99 230L152 309L82 440L-6 447Z',S,G,3);
+ s+=p('M-4 244Q30 202 86 239L134 306L83 398L-2 413Z',B,G,1.5);
+ s+=p('M-18 252Q31 200 94 245L123 290L71 267L54 249L-8 273Z',S,'#d7c37a');
+ s+=p('M-9 260L55 237L97 254L60 248L15 263Z',G);
+ s+=p('M33 384L81 282L47 304L26 279L11 350Z',M,G);
+ s+=p('M41 365L59 303L46 316L31 306Z',J);
+ if(right){
+ s+=p('M72 449L284 113L321 78L305 132L122 450Z',M,light,2);
+ s+=p('M87 449L320 80L300 128Z',G);
+ s+=p('M84 412L229 196L172 303Z',light);
+ }else{
+ s+=p('M-23 394L40 327L178 277L273 308L237 451L-15 459Z',G,light,1.5);
+ s+=p('M-26 410L45 341L180 288L260 318L223 459H-24Z',M,B,2);
+ s+=p('M42 358L174 301L222 351L95 450L17 454Z',B,G,3);
+ s+=p('M135 340L165 315L181 403L163 384L101 451Z',G);
+ }
+ s+=seq(43,i=>{let x=rand()*164,y=rand()*108+85;return p('M'+x+' '+y+'l'+rand()*9+' -3','none',light,.7,.25)});
+ s+='</g>';
+ let el=$(right?'#rightPortrait':'#leftPortrait');
+ el.setAttribute('preserveAspectRatio','none');
+ el.innerHTML=s;
+}
+const glyphs={
+ stance:'<path fill="url(#gold)" d="M-23 23L-16 16H16L23 23ZM-18 10L0 -29L18 10L8 4L0 -10L-8 4Z"/><path fill="url(#silver)" d="M-26 16L-20 -17L-14 -23L-16 8ZM26 16L20 -17L14 -23L16 8Z"/><use href="#ray" fill="currentColor" y="6"/>',
+ step:'<path fill="url(#silver)" d="M-7 -26H15L11 -5L18 6L28 10L27 17H-5L-7 11L-15 12L-17 4L-6 -4Z"/><path fill="#233344" d="M-3 -18L14 -21L13 -15L-4 -11ZM-3 -7L12 -11L11 -6L-5 -3Z"/><path fill="url(#gold)" d="M-29 -15L-9 -10L-10 -6L-23 -7L-14 -4L-17 0L-27 -5ZM-23 22L26 19L25 24Z"/>',
+ thrust:'<use href="#blade" transform="rotate(42) scale(1.12)"/><path fill="currentColor" d="M-24 0Q-16 -23 12 -23L-3 -18ZM3 25L22 1Q22 18 3 25Z"/>',
+ wall:'<use href="#shield" fill="url(#gold)"/><use href="#shield" transform="scale(.82)" fill="#112735"/><path fill="url(#gem)" d="M0 -16L4 -1L15 2L4 5L0 19L-4 5L-15 2L-4 -1Z"/><path fill="currentColor" d="M-14 -9L-4 -14L-7 -5L-12 -2ZM14 -9L4 -14L7 -5L12 -2Z"/>',
+ echo:'<path fill="url(#silver)" d="M-27 4L-7 -15L-12 -20L4 -21L2 -6L-3 -10L-17 4L-2 17L-7 23Z"/><path fill="url(#gem)" d="M-8 4L18 -20L13 -25L29 -26L27 -10L22 -15L4 4L16 15L12 21Z"/><use href="#ray" fill="url(#gold)" x="22" y="10"/>',
+ dodge:'<path d="M-22 24Q-24 -6 21 -27L17 -10L7 -4L18 -6L9 4L-4 8L6 10L-5 16L-14 15L-15 23Z" fill="url(#silver)"/><path d="M-25 29Q-5 -2 17 -22Q-7 -8 -25 29" fill="#844224"/><path fill="currentColor" d="M-29 -3Q-27 -21 3 -23Q-14 -17 -29 -3ZM-3 24Q18 20 25 -4Q28 21 -3 24Z"/>',
+ rush:'<path fill="url(#gem)" d="M-25 16L-19 -3L13 -26L-8 -4L-12 6ZM-19 27L23 -21L18 -1Z"/><path fill="url(#gold)" d="M2 20L23 -4L15 14L-8 26Z"/><use href="#ray" fill="#fff2b0" x="-14" y="-13"/>',
+ guard:'<use href="#wings" transform="scale(.82)"/><use href="#wings" transform="scale(-.82 .82)"/><use href="#shield" stroke="url(#gold)" fill="#112431" stroke-width="2"/><path d="M-13 9V-12H-6V-6H-3V-17H3V-6H6V-12H13V9L4 16V4Q0 -2 -4 4V16Z" fill="url(#gem)"/><path d="M-11 0H11" stroke="url(#gold)" stroke-width="3"/>',
+ duel:'<use href="#blade" transform="rotate(40)"/><use href="#blade" transform="rotate(-40)"/><path fill="url(#gold)" d="M-20 1L0 -14L20 1L0 17Z"/><path fill="#502026" d="M-15 1L0 -10L15 1L0 12Z"/><use href="#ray" fill="currentColor"/>',
+ bastion:'<use href="#shield" stroke="url(#gold)" stroke-width="2.4" fill="#142338"/><path fill="url(#gem)" d="M0 19L-15 6V-13L-4 -11ZM0 19L4 -11L15 -13V6Z"/><use href="#blade" transform="scale(.86)"/><use href="#ray" transform="translate(-19 -15) scale(.7)" fill="#fff4ba"/><use href="#ray" transform="translate(21 -2) scale(.6)" fill="#fff4ba"/>',
+ riposte:'<path d="M-24 13Q-40 -26 11 -27Q-22 -18 -24 13ZM-13 25Q29 28 26 -18Q17 15 -13 25Z" fill="url(#gem)"/><path fill="url(#gold)" d="M-11 5L-21 -10L-5 -4L2 -24L6 -6L24 0L5 5L1 22L-4 8L-26 9Z"/><use href="#blade" transform="rotate(39) scale(1.09)"/>'
+};
+
+landscape();portrait(false);
+const book={
+ start:{name:'Рывок',glyph:'rush',rule:'В начале боя',effect:'Наносит 20 урона.'},
+ thrust:{name:'Выпад',glyph:'thrust',rule:'После первого базового удара',effect:'Наносит ещё 20 урона.'},
+ cut:{name:'Подсечка',glyph:'step',rule:'После первого удара врага',effect:'Наносит 20 урона.'},
+ spin:{name:'Вихрь',glyph:'duel',rule:'После второго базового удара',effect:'Наносит ещё 20 урона.'},
+ spark:{name:'Искра',glyph:'riposte',rule:'Перед тяжёлым ударом врага',effect:'Наносит 20 урона.'},
+ shield:{name:'Бастион',glyph:'wall',passive:true,rule:'При тяжёлом ударе врага',effect:'Блокирует 45 урона.'},
+ reply:{name:'Шипы',glyph:'echo',passive:true,rule:'После каждого ранения',effect:'Наносит 12 урона в ответ.'},
+ health:{name:'Закалка',glyph:'stance',passive:true,rule:'С начала боя',effect:'Даёт ещё 30 здоровья на бой.'}
+};
+const known=Object.keys(book);
+const gates=[[1,1],[5,1],[10,3],[20,6],[35,11]];
+const rankName=n=>['Медь','Серебро','Золото'][Math.floor((n-1)/5)]+' '+['I','II','III','IV','V'][(n-1)%5];
+const level=$('#level'),metal=$('#metal'),catalog=$('#catalog'),presets=$('#presets');
+level.innerHTML=seq(35,i=>'<option value="'+(i+1)+'">Ур. '+(i+1)+'</option>');level.value=34;
+metal.innerHTML=seq(15,i=>'<option value="'+(i+1)+'">'+rankName(i+1)+'</option>');metal.value=10;
+const basicSet=['start','shield','thrust','reply',null];
+let assigned=basicSet.slice(),selectedSlot=0,proposed=null,exampleSets=[],fightSet=null,runNumber=0,previous=null;
+const missing=i=>{
+ const [l,m]=gates[i],parts=[];
+ if(+level.value<l)parts.push('ур. '+l);
+ if(+metal.value<m)parts.push(rankName(m));
+ return parts;
+};
+const capacity=()=>gates.filter((g,i)=>!missing(i).length).length;
+const equipped=()=>assigned.slice(0,capacity()).filter(Boolean);
+const type=id=>book[id].passive?'Пассивный':'Активный';
+const kind=id=>book[id].passive?'pass':'act';
+const mix=ids=>{const p=ids.filter(id=>book[id].passive).length;return [ids.length-p,p]};
+const phrase=(n,isPassive=false)=>n+' '+(isPassive?(n===1?'пассивный':'пассивных'):(n===1?'активный':'активных'));
+const mixText=ids=>mix(ids).map((v,i)=>v?phrase(v,i):'').filter(Boolean).join(' · ');
+const shape=(id,cls='')=>{
+ const code=book[id]?.glyph||id;
+ return '<svg class="symbol '+cls+'" viewBox="-45 -45 90 90" aria-hidden="true"><path d="M0 -43L35 -22V22L0 43L-35 22V-22Z" fill="var(--well)" stroke="url(#gold)" stroke-width="2"/><circle r="35" fill="var(--base)" stroke="currentColor"/><circle r="31" fill="var(--well)" stroke="#fff1d340"/><g transform="scale(.86)">'+(glyphs[code]||'<use href="#'+code+'"/>')+'</g></svg>';
+};
+function stars(){
+ const r=+metal.value,lit=(r-1)%5+1;
+ $('#stars').innerHTML='<svg viewBox="-16 -16 160 32" aria-hidden="true" style="color:'+['#ffac80','#d5ecff','#ffdb83'][Math.floor((r-1)/5)]+'">'+seq(5,i=>'<use href="#star" x="'+32*i+'" fill="'+(i<lit?'url(#gem)':'#091724')+'" stroke="currentColor" stroke-width="1.6"/>')+'</svg>';
+}
+function showSet(){
+ const slots=capacity(),all=equipped(),[a,p]=mix(all);
+ stars();
+ $('#occupied').textContent='Занято '+all.length+' из 5 мест';
+ $('#counts').innerHTML='<span class="act kind">'+phrase(a)+'</span><span class="pass kind">'+phrase(p,true)+'</span>';
+ $('#slots').innerHTML=assigned.map((id,i)=>{
+  const num='<span class="ordinal">'+(i+1)+'</span>';
+  if(i>=slots){
+   const req=missing(i),label=req.length===2?'Нужны '+req.join(' и '):req[0].startsWith('ур.')?'Нужен '+req[0]:'Нужен ранг «'+req[0]+'»';
+   return '<div class="slot locked">'+num+shape('lock')+'<span><span class="skill-name">Закрыто</span><span class="kind">'+(i===slots?'Следующее место':'Место '+(i+1))+'</span></span><span class="condition"><span>'+label+'</span>'+(i===slots?'<button id="meet" class="gl-btn" aria-label="Достичь условий и открыть место '+(i+1)+'">Открыть</button>':'')+'</span></div>';
+  }
+  const action=id?'Заменить навык':'Выбрать навык';
+  const content=id?'<span class="skill-name">'+book[id].name+'</span><span class="kind">'+type(id)+'</span>':'<span class="skill-name">Свободно</span><span class="kind">Место '+(i+1)+'</span>';
+  const desc=id?book[id].rule:'Выбрать навык';
+  return '<button class="slot '+(id?kind(id):'empty')+'" data-slot="'+i+'" aria-haspopup="dialog" aria-label="Место '+(i+1)+'. '+(id?book[id].name+'. '+type(id)+'. '+desc+'. ':'')+action+'">'+num+shape(id||'plus')+'<span>'+content+'</span><span class="explain">'+desc+'</span><span class="arrow" aria-hidden="true"></span></button>';
+ }).join('');
+ const remembered=assigned.slice(slots).filter(Boolean).length;
+ $('#aside-note').textContent=remembered?'Закрытые места сохраняют выбор.':'Для пробы · Общий уровень и ранг Ивара.';
+ $('#options').textContent='Сравнить наборы';$('#fight').textContent='Пример боя';
+}
+function grant(){
+ const slot=capacity();if(slot===5)return;
+ const [l,m]=gates[slot];
+ level.value=Math.max(l,+level.value);metal.value=Math.max(m,+metal.value);
+ showSet();$('[data-slot="'+slot+'"]').focus({preventScroll:true});
+}
+level.onchange=metal.onchange=showSet;
+// Один расчёт используется в списке, сравнении и каждом прогоне боя.
+function battle(set){
+ const has=id=>set.includes(id);
+ const max=has('health')?130:100;
+ let me=max,foe=140,end=0,log=[];
+ for(let t=0;t<=9&&me>0&&foe>0;t++){
+  const items=[];
+  function attack(id,amount){
+   if(me<=0||foe<=0||(id!=='base'&&!has(id)))return;
+   const name=id==='base'?'Базовый удар':book[id].name;
+   foe=Math.max(0,foe-amount);
+   items.push(name+' <b>−'+amount+'</b>');
+  }
+  if(t===0){
+   if(has('health'))items.push('<span class="help">Закалка +30 здоровья</span>');
+   attack('start',20);
+  }
+  if(t%2===1)attack('base',15);
+  if(t===1)attack('thrust',20);
+  if(t===3)attack('spin',20);
+  if(t===4)attack('spark',20);
+  if(foe>0&&[2,4,8].includes(t)){
+   const hard=t===4,block=hard&&has('shield')?45:0;
+   const hit=(hard?90:25)-block;
+   if(block)items.push('<span class="help">Бастион поглотил 45</span>');
+   items.push('<span class="harm">'+(hard?'Тяжёлый удар':'Удар голема')+' −'+hit+'</span>');
+   me=Math.max(0,me-hit);
+   if(me>0){attack('reply',12);if(t===2)attack('cut',20)}
+  }
+  if(items.length)log.push({t,items});
+  end=t;
+ }
+ return {me,max,foe,end,win:foe===0,log};
+}
+const verdict=b=>b.win?'Победа за '+b.end+' с':b.me===0?'Поражение на '+b.end+'-й секунде':'Время вышло';
+const result=b=>verdict(b)+' · '+(b.win?'Здоровье '+b.me+' из '+b.max:'У голема осталось '+b.foe);
+function setLoadout(ids){
+ const n=capacity();
+ if(ids.length>n||!ids.every(id=>!id||known.includes(id)))return;
+ const chosen=ids.filter(Boolean);if(new Set(chosen).size!==chosen.length)return;
+ const reserve=assigned.slice(n).map(id=>chosen.includes(id)?null:id);
+ assigned=Array.from({length:n},(_,i)=>ids[i]||null).concat(reserve);
+ showSet();
+}
+function slotProposal(id){
+ const list=assigned.slice(0,capacity());list[selectedSlot]=id;
+ return list.filter(Boolean);
+}
+function available(id){const index=assigned.indexOf(id);return index===-1||index===selectedSlot||index>=capacity()}
+function showChoice(id){
+ if(!available(id))return;
+ proposed=id;
+ const options=Array.from($('#choices').querySelectorAll('[data-id]'));
+ for(const el of options){el.tabIndex=el.dataset.id===id?0:-1;el.setAttribute('aria-selected',String(el.tabIndex===0))}
+ const current=assigned[selectedSlot],same=current===id,option=book[id];
+ const info=option.rule+'. '+option.effect;
+ const before=battle(equipped()),after=battle(slotProposal(id));
+ const occupied=assigned.indexOf(id)>=capacity();
+ const notice=occupied?'Перейдёт из закрытого места '+(assigned.indexOf(id)+1)+'.':same?'Сейчас в наборе':current?'Замена · «'+book[current].name+'» → «'+option.name+'»':'Свободное место';
+ $('#info').innerHTML=shape(id,kind(id))+'<div><div class="skill-name">'+option.name+'</div><span class="kind '+kind(id)+'">'+type(id)+'</span></div><p>'+info+'</p><div class="separator"><p class="note">'+notice+'</p><p class="key gold">Пример боя</p>'+(same?'':'<p class="note">Сейчас · '+result(before)+'</p>')+'<p class="'+(after.win?'good':'')+'">'+(same?'':'С выбором · ')+result(after)+'</p></div><button id="use" class="gl-btn gl-primary" '+(same?'disabled':'')+'>'+(same?'Выбран':current?'Заменить бесплатно':'Выбрать бесплатно')+'</button>';
+ $('#use').onclick=()=>{
+  if(assigned[selectedSlot]===id||!available(id))return;
+  const list=assigned.slice(0,capacity());list[selectedSlot]=id;
+  catalog.close();setLoadout(list);
+ };
+}
+function openChoice(i){
+ if(i<0||i>=capacity())return;
+ selectedSlot=i;
+ const held=assigned[i],first=held||known.find(available);
+ $('#modalName').textContent=held?'Заменить навык':'Выбрать навык';
+ $('#seat').textContent='Ивар · Место '+(i+1)+' из 5';
+ $('#choices').innerHTML=[false,true].map(passive=>{
+ const group=known.filter(id=>!!book[id].passive===passive);
+ return '<div role="group" aria-label="'+(passive?'Пассивные':'Активные')+'"><span class="cap '+(passive?'pass':'act')+'">'+(passive?'Пассивные':'Активные')+'</span>'+group.map(id=>{
+ const used=!available(id),heldHere=id===held;
+ return '<button class="entry '+kind(id)+'" data-id="'+id+'" role="option" aria-selected="false" tabindex="'+(first===id?0:-1)+'" aria-disabled="'+used+'">'+shape(id)+'<span><span class="skill-name">'+book[id].name+'</span>'+((used||heldHere)?'<span class="note">'+(heldHere?'Выбран':'Место '+(assigned.indexOf(id)+1))+'</span>':'')+'</span></button>';
+ }).join('')+'</div>';
+ }).join('');
+ if(held)showChoice(held);
+ else{
+  proposed=null;
+  $('#info').innerHTML=shape('plus','pass')+'<h3>Выбери навык</h3><p>Активный или пассивный займёт одно место.</p><p class="good">Выбор бесплатный</p>';
+ }
+ catalog.showModal();catalog.scrollTop=0;$('#choices').scrollTop=0;
+}
+$('#choices').onclick=e=>{
+ const option=e.target.closest('[data-id]');if(!option)return;
+ if(available(option.dataset.id))showChoice(option.dataset.id);
+ else $('#choices [tabindex="0"]').focus({preventScroll:true});
+};
+$('#choices').onkeydown=e=>{
+ const keys=['ArrowDown','ArrowUp','Home','End'];
+ if(!keys.includes(e.key))return;
+ e.preventDefault();
+ const ids=known.filter(available),pos=ids.indexOf(e.target.dataset.id);
+ const id=ids[e.key==='Home'?0:e.key==='End'?ids.length-1:(pos+(e.key==='ArrowDown'?1:-1)+ids.length)%ids.length];
+ showChoice(id);$('#choices [tabindex="0"]').focus();
+};
+$('#slots').onclick=e=>{
+ const el=e.target.closest('button');if(!el)return;
+ if(el.id==='meet')grant();else openChoice(+el.dataset.slot);
+};
+function compare(){
+ const n=capacity();
+ const resultSets=[
+  ['start','shield','thrust','reply','health'],
+  ['start','shield','thrust','reply','spin'],
+  ['start','thrust','cut','spin','spark'],
+  ['start','thrust','cut','spin','shield']
+ ];
+ if(n<5){
+  resultSets[0]=['shield','reply','health','start'];
+  resultSets[1]=['start','shield','thrust','reply'];
+  resultSets[3]=[...resultSets[2].slice(0,n-1),'shield'];
+ }
+ const unique=new Set();
+ exampleSets=resultSets.map(s=>s.slice(0,n)).filter(set=>{
+   const hash=set.slice().sort().join();
+   if(unique.has(hash))return false;
+   unique.add(hash);return true;
+ });
+ $('#presetNum').textContent='Ивар · '+n+' '+(n===1?'место':n===5?'мест':'места');
+ $('#examples').innerHTML=exampleSets.map((set,i)=>{
+  const b=battle(set),here=set.every(id=>equipped().includes(id)),id=set.at(-1);
+  return '<button class="example '+(here?'current':'')+'" data-set="'+i+'">'+shape(id,kind(id))+'<span><span class="skill-name">'+mixText(set)+'<span class="key '+(here?'good':'gold')+'">'+(here?'Выбран':'Взять набор →')+'</span></span><span class="note">'+set.map(k=>book[k].name).join(' · ')+'</span><span class="row result '+(b.win?'':'fail')+'">'+result(b)+'</span></span></button>';
+ }).join('');
+ $('#lesson').textContent=n===5?'Замени «Искру» на «Бастион». Ивар переживёт удар на 90 и победит.':'На 4-й секунде голем бьёт на 90. «Бастион» поглощает половину удара.';
+ presets.showModal();presets.scrollTop=0;
+}
+$('#examples').onclick=e=>{
+ const b=e.target.closest('[data-set]');if(!b)return;
+ const list=exampleSets[+b.dataset.set];presets.close();
+ if(!list.every(id=>equipped().includes(id)))setLoadout(list);
+};
+bindGuildDialog(catalog,()=>$('[data-slot="'+selectedSlot+'"]'));
+bindGuildDialog(presets,()=>$('#options'));
+function hp(name,now,top){
+ return '<div><div class="hp-head"><strong>'+name+'</strong><span class="note">'+now+' / '+top+'</span></div><div class="hp-bar" aria-hidden="true"><i style="width:'+100*now/top+'%"></i></div></div>';
+}
+function fight(){
+ const repeat=!!fightSet;
+ if(!repeat){
+  fightSet=Object.freeze(equipped());
+  runNumber=0;
+ }
+ runNumber++;
+ const b=battle(fightSet);
+ $('#pageTitle').textContent='Пример боя';
+ $('#location').textContent=repeat?'Повтор '+(runNumber-1)+' · Эскиз':'Без затрат и наград · Эскиз';
+ $('#lead').textContent='Ивар сражается сам. В повторе он использует тот же набор.';
+ $('#build').hidden=true;$('#replay').hidden=false;$('#growth').hidden=true;
+ $('#aside-note').innerHTML='<span class="key gold">Ур. '+level.value+' · '+rankName(+metal.value)+'</span><br>'+mixText(fightSet);
+ $('#foes').innerHTML=hp('Ивар',b.me,b.max)+shape('golem','act')+hp('Голем',b.foe,140);
+ $('#verdict').innerHTML='<strong class="'+(b.win?'':'loss')+'">'+verdict(b)+'</strong><span class="note">'+(b.win?'Побеждён голем':b.me===0?'Ивар выбыл':'Голем устоял')+'</span>';
+ $('#events').innerHTML=b.log.map(({t,items},i)=>'<li style="--n:'+i+'"><time>'+t+' с</time><span>'+items.join(' · ')+'</span></li>').join('');
+ const changed=previous&&previous.set.join()!==fightSet.join();
+ $('#replayNote').textContent=repeat?'Набор тот же. Здоровье восстановлено перед повтором.':changed?'Прошлый набор · '+result(previous.b):'Ивар наносит 15 урона базовым ударом каждые 2 секунды.';
+ previous={set:fightSet,b};
+ $('#options').textContent='К набору';$('#fight').textContent='Повторить бой';
+}
+function back(){
+ fightSet=null;
+ $('#pageTitle').textContent='Боевой набор';$('#location').textContent='Двор · Эскиз';
+ $('#lead').textContent='Выбери навыки во дворе. Ивар сам применит их в каждом бою и повторе.';
+ $('#build').hidden=false;$('#replay').hidden=true;$('#growth').hidden=false;showSet();
+}
+$('#options').onclick=()=>fightSet?back():compare();
+$('#fight').onclick=fight;
+showSet();
+</script></body></html>

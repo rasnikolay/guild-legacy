@@ -1,0 +1,1116 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ирма Вейр · Выбор класса</title>
+
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#e9c384;--pale:#ffefcd;--line:#ba986857;--sub:#bcc6bf;--mint:#9aefdf;--ink:#07131a;--serif:Georgia,'Times New Roman',serif}
+body{margin:0;background:#071219;color:#fff4db;font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button{color:inherit;cursor:pointer;background:none;padding:0;border:0;font:inherit;line-height:1.2;transition:filter .2s,background .2s,color .2s}
+button:hover:enabled{filter:brightness(1.23)}
+button:focus-visible{outline:2px solid #fff4bf;outline-offset:3px}
+button:active:enabled{transform:translateY(1px)}
+button:disabled{cursor:default}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0;font-weight:400}
+svg{display:block}
+.ic{width:24px;height:24px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linejoin:round;stroke-linecap:round}
+.row{display:flex;align-items:center;gap:8px}
+.between{justify-content:space-between}
+.small{font-size:13px;color:var(--sub)}
+.cap{text-transform:uppercase;letter-spacing:2px;font:12px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:600;color:var(--gold)}
+.game{--a:#ffbb70;--sky:#79aeb9;--halo:#f6cb8d;--plume:#ab492e;--cloud:#436277;--night:#132635;isolation:isolate;overflow:hidden;position:relative;max-width:1620px;margin:auto;background:#08141c;border-bottom:1px solid var(--line)}
+.game[data-look="mage"]{--a:#99eaff;--halo:#acd6ff;--sky:#998acc;--cloud:#685291;--night:#14172f;--plume:#5988e2}
+.game[data-look="archer"]{--a:#c2f59b;--halo:#f5e996;--sky:#69b3a5;--cloud:#507c67;--night:#0d2527;--plume:#97ba4d}
+header{height:74px;padding:0 3.2%;background:linear-gradient(180deg,#07141c,#08151ee8);position:relative;border-bottom:1px solid var(--line)}
+header:after,.fine:after,.flourish:after,.flourish:before{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,#aa8753)}
+header:after{position:absolute;bottom:-2px;height:3px;width:42%;left:29%;background:linear-gradient(90deg,transparent,#e1bc79,transparent);opacity:.7}
+.brand{gap:16px}.brand>.ic{width:41px;height:48px;color:var(--gold)}
+h1{font:normal 28px var(--serif);letter-spacing:1.4px}
+.resources{gap:23px}.resources>.cap{font-size:11px;color:#b1bfbe}
+.resources .row{gap:8px;font-size:15px;color:#e3e3da}
+.resources .ic{width:29px;height:31px}
+.resources b{font:21px var(--serif);color:var(--pale)}
+#gold{color:#ffd68b;min-width:45px}
+.divider{width:1px;height:26px;background:linear-gradient(transparent,var(--gold),transparent);opacity:.55}
+.stage{display:grid;grid-template-columns:23% 1fr clamp(330px,30.5%,420px);align-items:center;min-height:624px;position:relative;padding:22px 3.2% 36px}
+.scenery,.art,.shade,.mist,.stars{position:absolute;inset:0;pointer-events:none;z-index:-3;width:100%;height:100%}
+.scenery{background:radial-gradient(ellipse at 45% 37%,var(--sky),var(--cloud) 34%,var(--night) 69%)}
+.shade{z-index:-2;background:linear-gradient(90deg,#06121bf7,#06131dd9 12%,#06131d00 36%,transparent 55%,#07111980 71%,#071119d9),linear-gradient(0deg,#060e14 0%,transparent 44%,transparent 84%,#07121b70)}
+.art{z-index:-1;left:45%;width:auto;transform:translateX(-50%);overflow:visible;mask-image:linear-gradient(black 68%,#000a 81%,transparent 94%)}
+.stars{z-index:-1}
+.paths{align-self:center;max-width:275px;position:relative}
+.fine{display:flex;align-items:center;gap:13px;margin:0 0 17px 5px}
+.fine:after,.flourish:after{transform:scaleX(-1)}
+.path{display:flex;align-items:center;gap:17px;width:100%;position:relative;text-align:left;min-height:98px;padding:8px 0 8px 12px;color:#e6dfce}
+.path:before,.path:after{content:'';position:absolute;left:0;top:0;width:95%;height:1px;background:linear-gradient(90deg,transparent,#b29c7061,transparent)}
+.path:after{top:auto;bottom:0;display:none}
+.path:last-child:after,.path[aria-pressed=true]:after{display:block}
+.path[aria-pressed=true]:before,.path[aria-pressed=true]:after{background:linear-gradient(90deg,#e1b572,#cba66a85,transparent)}
+.path[aria-pressed=true]{color:var(--pale);background:linear-gradient(90deg,#f6bb5e33,transparent);box-shadow:inset 3px 0 #f6d69b}
+.path:hover:enabled{background-color:#e4c0870d}
+.path .medal{position:relative;width:65px;height:65px;display:grid;place-items:center;flex:none;color:var(--c);background:radial-gradient(ellipse,currentColor -260%,#081820 67%,transparent 69%);border-radius:50%;border:1px solid color-mix(in srgb,currentColor 60%,transparent)}
+.medal:after,.medal:before{content:'';position:absolute;inset:9px;transform:rotate(45deg);border:1px solid currentColor;opacity:.5}
+.medal:before{inset:4px;transform:none;border-radius:100%;border:1px dashed currentColor;opacity:.36}
+.medal .ic{width:45px;height:45px;filter:drop-shadow(0 0 6px currentColor)}
+.path[aria-pressed=true] .medal{box-shadow:0 0 18px #fbc97a47;border-color:#ffe4a6}
+.path strong{display:block;font:25px/1.1 var(--serif);margin-bottom:6px;letter-spacing:.7px}
+.path span span{display:block;color:#cad3ce;font-size:14px}
+.path em{font-style:normal;color:var(--mint);margin-left:7px;font-size:13px}
+.path[aria-pressed=true] em{color:var(--gold)}
+.path:disabled:not([aria-pressed=true]){opacity:.55}
+.free{margin:15px 0 0 7px;font-size:14px;max-width:215px;color:#c0cbc7;line-height:1.5}
+.hero{align-self:end;text-align:center;padding:0 0 12px;position:relative;text-shadow:0 2px 6px #020508,0 0 18px #020508}
+.hero:before{content:'';position:absolute;inset:-60px -22% -60px;z-index:-1;background:radial-gradient(ellipse,#06101bed,transparent 71%);pointer-events:none}
+.hero h2{font:clamp(34px,3.8vw,58px)/1.16 var(--serif);letter-spacing:2px;color:#ffefcf;margin:6px 0}
+.flourish{display:flex;align-items:center;justify-content:center;gap:10px;max-width:310px;margin:auto}
+.flourish .ic{width:33px;height:24px;color:var(--gold)}
+.story{font:italic 18px var(--serif);color:#e4cd9d;display:inline-flex;align-items:center;gap:8px;padding:4px}
+.story .ic{width:19px;height:19px}
+.panel{padding:24px clamp(19px,2.1vw,32px);width:100%;position:relative;background:linear-gradient(153deg,#1d3035ef,#08151df5 38%,#0a161df7 86%,#1b2c30ef);box-shadow:0 14px 36px #0006,inset 0 0 0 4px #0e171c,inset 0 0 0 5px #b48d4538;border:1px solid #ab9463b3}
+.corner{position:absolute;width:42px;height:42px;top:-2px;left:-2px;color:#f6d49a}
+.corner:nth-child(2){left:auto;right:-2px;transform:scaleX(-1)}.corner:nth-child(3){top:auto;bottom:-2px;transform:scaleY(-1)}.corner:nth-child(4){inset:auto -2px -2px auto;transform:rotate(180deg)}
+.panel h2{font:38px/1.15 var(--serif);color:#ffebc5;letter-spacing:1px}
+.level{font:22px var(--serif);color:#f3cb8f}
+.gear{padding:14px 0 17px;display:grid;gap:8px;color:#e3e5dc}
+.gear .ic{color:var(--a);width:25px;height:25px}
+.gear .row{gap:12px}
+.gear span{font-size:13px;color:#b7c1bc;min-width:49px}
+.log,.under{color:#ddc593;font-size:14px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#c49b5b75;padding:4px 0}
+.log .ic{width:18px;height:18px}
+.hr{height:1px;background:linear-gradient(90deg,#bc955950,#b59867bd,#bc955950);position:relative;margin:0 0 15px}
+.hr:before{content:'';position:absolute;left:50%;top:-3px;width:5px;height:5px;transform:rotate(45deg);background:#162632;border:1px solid var(--gold)}
+.bar{display:flex;gap:5px;margin:10px 0}
+.bar i{height:8px;flex:1;background:#27373c;transform:skewX(-22deg);border:1px solid #6e858444}
+.bar i.on{background:linear-gradient(#fff0af,#ce9743);box-shadow:0 0 10px #e6b15a4f}
+.tempo{color:var(--mint);font-size:14px}
+#rate{color:var(--sub);font-size:14px}
+.hint{color:#c6d3d0;font-size:14px;line-height:1.45;min-height:43px;margin:9px 0 13px}
+.hint b{font-weight:500;color:var(--pale)}
+.segment{display:flex;border:1px solid #89744398;margin-bottom:10px}
+.segment button{flex:1;min-height:34px;color:#c7c9bc;font-size:14px}
+.segment button+button{border-left:1px solid #88744969}
+.segment button[aria-pressed=true]{background:#e8bc6829;color:#ffdfa4;box-shadow:inset 0 -2px var(--gold)}
+.buy,.go{display:flex;width:100%;gap:8px;justify-content:center;align-items:center;font:19px/1.1 var(--serif);letter-spacing:.35px;min-height:49px;position:relative;padding:7px 10px}
+.buy{color:#2c1b09;background:linear-gradient(110deg,#b98945,#f7dda1 42%,#c59a53);border:1px solid #ffe6aa;box-shadow:inset 0 0 0 2px #62320f99,0 2px 16px #fbc05410}
+.buy:disabled{filter:grayscale(.7);opacity:.67}
+.buy .row{gap:4px;font:600 16px sans-serif;border-left:1px solid #77552d77;padding-left:10px}
+.buy .ic{width:21px;height:21px}
+.price{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0 14px;font-size:13px;color:var(--sub)}
+.price .ic{width:16px;height:16px}
+.go{border:1px solid #ba9a5c;color:#f9d99d;background:linear-gradient(100deg,#132831,#22363a,#132831);box-shadow:inset 0 0 0 2px #0a161c}
+.go .ic{width:24px;height:24px}
+.foot{position:absolute;bottom:8px;left:3.3%;right:3.3%;color:#96a5a9;font-size:12px;letter-spacing:1.2px;text-transform:uppercase}
+.foot button{font-size:13px;letter-spacing:0;padding:2px 0}.foot svg{width:16px;height:16px}
+.notice{position:absolute;bottom:131px;left:50%;transform:translateX(-50%);width:max-content;max-width:100%;background:#08151df0;padding:9px 20px;color:#fff0c8;border-block:1px solid #b39255;box-shadow:0 6px 18px #0005;font-size:15px;animation:notify 3.8s both;pointer-events:none}
+@keyframes notify{0%{opacity:0;translate:0 10px}9%,82%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -8px}}
+.trip{min-height:260px;display:flex;flex-direction:column;justify-content:center;gap:14px;text-align:center;align-items:center}
+.trip p{max-width:240px;color:var(--sub)}
+.trip svg{width:88px;height:88px;color:var(--gold)}
+dialog{background:linear-gradient(145deg,#193038,#0b171f);width:min(410px,94%);color:#edebdb;border:1px solid #ae925e;box-shadow:0 10px 60px #000b;padding:27px 28px;max-height:90%;font-size:16px;line-height:1.5}
+dialog::backdrop{background:#010a10b8;backdrop-filter:blur(4px)}
+dialog h2{font:29px var(--serif);padding-right:26px;margin:6px 0 16px;color:#f5d599}
+dialog p+p{margin-top:12px}
+dialog .close{position:absolute;right:13px;top:11px;font-size:26px;color:var(--gold);width:36px;height:36px}
+dialog .go{margin-top:20px}
+.logseq{max-height:245px;overflow:auto;margin-top:8px}
+.logseq p{margin:0;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
+dialog b{color:var(--mint);font-weight:500}
+@media(min-width:1380px){.stage{min-height:680px}.paths{margin-left:5%}.panel{padding-block:32px}.gear{padding-block:20px}}
+@media(max-width:1110px){.stage{padding-inline:2.4%}.path{gap:13px;padding-left:7px}.path .medal{width:51px;height:51px}.medal:after{inset:7px}.medal .ic{width:36px;height:36px}.art{left:43%;height:94%;top:6%}.hero{left:-3%}.path strong{font-size:22px}.resources{gap:15px}}
+@media(max-width:955px){
+header{padding-inline:2.4%;height:62px}h1{font-size:24px}.brand{gap:8px}.brand>.ic{width:32px}.resources{gap:12px}.resources>.cap{font-size:10px;letter-spacing:1px}.resources .row{gap:5px;font-size:14px}.resources .ic{width:25px}.resources b{font-size:18px}
+.stage{grid-template-columns:1fr clamp(318px,42%,360px);grid-template-rows:auto 1fr;gap:12px 0;padding:0 2% 36px;min-height:0}
+.paths{grid-column:1/-1;max-width:none;display:flex;background:linear-gradient(90deg,#071620cb,#142332d9,#081823e6);border-bottom:1px solid var(--line);margin:0 -2.1%;padding:0 2%}
+.path{flex:1;gap:12px;justify-content:center;min-height:76px;padding:6px 0}
+.path[aria-pressed=true]{box-shadow:inset 0 -2px #f2c275;background:radial-gradient(ellipse at bottom,#daa95c40,transparent 80%)}
+.path:after,.path:before,.paths .fine,.free{display:none!important}.path strong{margin-bottom:3px;font-size:21px}
+.path span span,.path em{font-size:13px}
+.art{left:calc((100% - clamp(318px,42%,360px))/2 + 5px);height:calc(100% - 78px);top:77px}
+.shade{background:linear-gradient(0deg,#060e14 0%,transparent 49%),linear-gradient(90deg,transparent 33%,#071119d9)}
+.hero{left:0;padding-right:3%;padding-bottom:10px}.panel{padding:19px 20px}.panel h2{font-size:34px}.gear{padding:12px 0 14px}.flourish{max-width:220px}
+}
+@media(max-width:755px){.resources .title{font-size:12px}.resources>.cap{font-size:0;letter-spacing:0}.resources>.cap:after{content:"Общие";font-size:11px;letter-spacing:1px}.resources{gap:10px}.path{gap:10px}.path .medal{width:46px;height:46px}.path strong{font-size:20px}.medal .ic{width:32px;height:32px}.hero h2{font-size:32px}.hero .story{font-size:16px}.art{left:calc((100% - 318px)/2 + 7px);height:calc(100% - 106px);top:95px}.gear{font-size:14px}}
+@media(min-width:641px) and (max-width:680px){.resources>.cap{display:none}.path{gap:6px}}@media(max-width:640px){.stage{display:block;padding:0 14px 38px}.paths{margin:0 -14px;padding:0}.path{flex-direction:column;gap:5px;text-align:center;min-height:115px}.path em{display:block;margin:2px 0 0}.path strong{font-size:19px}.path .medal{width:38px;height:38px}.art{top:116px;height:444px;left:51%}.hero{height:427px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:0 0 15px}.hero .flourish{margin:0;width:210px}.hero:before{inset:auto -10px -30px;height:180px}.panel{max-width:450px;margin:auto}.resources .row{gap:3px}.resources .ic{width:23px}.resources .title,.divider,.resources>.cap{display:none}.resources b{font-size:16px}#gold{min-width:auto}.resources{gap:7px}.brand>.ic{width:25px}h1{font-size:19px;letter-spacing:0}.brand{gap:5px}header{height:54px}.gear{font-size:14px}.notice{bottom:113px}.shade{background:linear-gradient(0deg,#07131a 47%,transparent 70%)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style><style>
+.paths{min-width:0;width:100%;margin-left:0}
+.path{gap:12px;padding:8px;min-height:88px}
+.path .medal{width:53px;height:53px}
+.path .medal:after{inset:7px}.path .medal .ic{width:36px;height:36px}
+.path strong{font-size:clamp(18px,1.56vw,22px);letter-spacing:0}
+.path em{margin-left:2px;font-size:12px}
+.path span span{font-size:13px}
+#owned{overflow:auto;scrollbar-width:none;max-height:352px;overscroll-behavior:contain}
+#owned::-webkit-scrollbar{display:none}
+#owned button:focus-visible{outline-offset:-3px}
+#prev,#next{width:100%;height:25px;display:grid;place-items:center;color:#f6d69b;background:linear-gradient(90deg,transparent,#11232cee,transparent)}
+#prev:disabled,#next:disabled{opacity:.33}
+#prev .ic,#next .ic{width:21px;height:21px}
+#next .ic{transform:rotate(180deg)}
+#add{background:linear-gradient(110deg,#5d492b,#28261ebd);color:#ffe0a2;display:flex;align-items:center;justify-content:center;gap:7px;font:19px var(--serif);border:1px solid #d5ab64;box-shadow:inset 0 0 0 2px #151e1c,0 3px 14px #0e162a70;width:96%;margin:16px 0 0;min-height:49px}
+#add span{font:24px Georgia}
+#add:disabled{opacity:.58}
+#free{white-space:pre-line;font-size:14px;line-height:1.55;margin-top:12px}
+#className{font-size:clamp(26px,2.4vw,36px);letter-spacing:0}#owned .path strong{overflow-wrap:anywhere}
+.level{font-size:19px;white-space:nowrap}
+dialog{overscroll-behavior:contain}
+dialog.catalog{width:min(704px,96%);padding:24px 25px 26px;background:radial-gradient(ellipse at 82% 30%,#243a43,transparent 58%),linear-gradient(145deg,#13232c,#08141c);box-shadow:inset 0 0 0 4px #0c171d,inset 0 0 0 5px #8f754351,0 15px 44px #000b}
+.catalog h2{margin-bottom:14px}
+.catalogBody{display:grid;grid-template-columns:45% 1fr;border-top:1px solid var(--line);margin-top:4px}
+#classList{max-height:423px;overflow:auto;overscroll-behavior:contain;padding-right:10px;scrollbar-color:#82683e #11212b;scrollbar-width:thin}
+.catGroup{font-size:11px;padding:16px 8px 8px;color:#afd5d1}
+.catalogItem{width:100%;padding:7px 8px;border-block:1px solid transparent;border-bottom-color:#af976849;gap:12px;font:19px var(--serif);text-align:left}
+.catalogItem[aria-pressed=true]{background:linear-gradient(90deg,#ac7d354a,#97703215);box-shadow:inset 2px 0 #f4d18c;color:#ffe1a0;border-block-color:#b591548c}
+.catalogItem small{display:block;color:#bbc8c7;font:13px/1.35 -apple-system,sans-serif;margin-top:3px}
+.catalogItem .medal,.emblem .medal{display:grid;place-items:center;position:relative;width:42px;height:42px;border-radius:100%;background:#10232b;color:var(--c);flex:none;border:1px solid #bd975981}
+.catalogItem .medal .ic{width:30px;height:30px}
+#preview{padding:18px 0 0 22px;display:flex;flex-direction:column;align-items:center;text-align:center;border-left:1px solid var(--line)}
+#preview .cap{font-size:11px}
+.emblem{margin:18px auto 13px}.emblem .medal{width:99px;height:99px;background:radial-gradient(ellipse,#24414c,#07141c);box-shadow:0 0 28px #dca35f30}
+.emblem .medal:after{inset:13px}.emblem .medal .ic{width:69px;height:69px}
+#preview h3{font:28px var(--serif);color:var(--pale)}
+.gearline{font-size:14px;color:var(--sub);margin-top:3px}
+.gift{width:100%;padding:12px 4px 9px;border-block:1px solid var(--line);margin:14px 0 8px;font-size:15px;line-height:1.36}
+.gift strong{font:19px/1.25 var(--serif);color:var(--gold);display:block;margin-bottom:3px}
+.costInfo{font-size:14px;color:var(--sub);margin:0 0 9px}
+#accept{margin-top:auto;font-size:18px}
+@media(min-width:956px) and (max-width:1100px){
+.path{gap:8px;padding:8px 6px}.path .medal{width:43px;height:43px}.path .medal .ic{width:30px;height:30px}.path strong{font-size:17px}
+}
+@media(max-width:955px){
+.paths{margin:0 -2.1%;width:104.2%;display:flex;align-items:center;gap:9px;min-height:76px}
+#rail{display:flex;align-items:center;min-width:0;flex:1}
+#owned{display:flex;flex-direction:row;align-items:center;min-width:0;max-height:none;flex:1}
+#prev,#next{width:26px;height:55px;flex-shrink:0}
+#prev .ic{transform:rotate(-90deg)}#next .ic{transform:rotate(90deg)}
+#add{width:auto;margin:0;padding:7px 15px;min-height:46px;font-size:17px;flex:none}
+.path{min-width:162px;flex:1;min-height:74px;padding:4px 8px;gap:9px}
+.path .medal{width:43px;height:43px}
+.path .medal .ic{width:32px;height:32px}
+.path strong{font-size:18px}
+.path span span{font-size:13px}
+#className{font-size:25px}.level{font-size:18px}
+}
+@media(max-width:755px){
+#add{padding:6px 12px;font-size:16px}
+.path{min-width:153px;gap:7px;padding:4px 2px}.path strong{font-size:16px}
+.path .medal{width:40px;height:40px}.path .medal .ic{width:28px;height:28px}
+#className{font-size:24px}.level{font-size:17px}
+}
+@media(max-width:640px){
+.paths{width:calc(100% + 28px);margin:0 -14px;padding:0 7px;gap:5px}
+.path{min-width:132px;min-height:115px;gap:4px}
+#add{font-size:15px;width:91px;min-height:81px;flex-direction:column;padding:4px 5px;gap:1px}
+#prev,#next{width:20px}
+dialog.catalog{padding:17px 13px}
+.catalogBody{grid-template-columns:42% 1fr}
+#classList{padding-right:3px;max-height:456px}
+.catalogItem{gap:3px;font-size:15px;padding:7px 3px;flex-direction:column;text-align:center}
+.catalogItem small{font-size:12px}.catGroup{font-size:10px;letter-spacing:0}
+#preview{padding-left:9px}.emblem .medal{width:68px;height:68px}.emblem .medal .ic{width:47px;height:47px}
+#preview h3{font-size:20px}.gift,.costInfo,.gearline{font-size:13px}#accept{font-size:15px}
+}
+.hero{min-width:0}
+.hero h2{display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%;margin-inline:auto}
+#heroName{min-width:0;overflow-wrap:anywhere;line-height:1.04;text-wrap:balance}
+.hero .long{font-size:clamp(23px,2.4vw,36px);letter-spacing:1px}
+#rename{cursor:pointer;background:#11212de3;flex:0 0 34px;height:34px;color:#edce95;border:1px solid #ba965b94;border-radius:50%;display:grid;place-items:center}
+#rename .ic{width:18px;height:18px}
+#rename:hover{background:#304840}
+</style><link rel="stylesheet" href="ui/guild.css">
+<style>
+#modal.gl-panel{margin:auto;box-shadow:0 24px 80px #000b}
+#modal.gl-panel::backdrop{background:var(--gl-scrim);backdrop-filter:blur(4px)}
+#modal .gl-heading{min-width:0}
+#modal .gl-heading .gl-meta{margin-top:4px}
+#modal.gl-catalog .gl-head{margin-bottom:0}
+#modal.gl-catalog .catalogBody{margin-top:0;border-top:0}
+#modal.gl-catalog .catGroup{font:var(--gl-key);color:var(--gl-good);text-transform:none;letter-spacing:normal;padding:var(--gl-inset) 8px 8px}
+#modal.gl-catalog .catalogItem{font:var(--gl-item);font-size:20px;line-height:24px;padding:8px;gap:12px}
+#modal.gl-catalog .catalogItem small{font:var(--gl-note);margin:0;color:var(--gl-muted)}
+#modal.gl-catalog .catalogItem:focus-visible{outline-offset:-3px}
+#preview .cap{font:var(--gl-key);letter-spacing:normal;text-transform:none;color:var(--gl-gold)}
+#preview h3{font:var(--gl-title)}
+#preview .gift strong{font:var(--gl-item)}
+#modal #accept,#modal .gl-btn{font:var(--gl-control);letter-spacing:0}
+#modal .gl-meta:empty{display:none}
+#modal #nameForm{margin:0}
+#modal #nameHint{font:var(--gl-note);color:var(--gl-warn);margin-top:8px}
+#modal #nameHint:empty{display:none}
+#modal #nameForm label.gl-field{margin:var(--gl-inset) 0 0}
+#modal .gl-copy{color:var(--gl-muted)}
+#modal.gl-catalog .gl-heading{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:baseline}
+#modal.gl-catalog .gl-heading .gl-meta{margin-top:0}
+#modal.gl-panel button:enabled:hover{filter:brightness(1.12)}
+#modal:not(.gl-catalog) #content p{font:var(--gl-text);color:var(--gl-muted)}
+#modal:not(.gl-catalog) #content .small{font:var(--gl-note)}
+#modal:not(.gl-catalog) #content .go{font:var(--gl-control);min-height:var(--gl-action)}
+#modal .gl-heading h2{padding:0;font:var(--gl-title);line-height:36px;margin:0}
+#modal #nameForm input{border:0;outline:0;min-width:0;width:100%;padding:0;color:var(--gl-ink);background:transparent;font:400 18px/24px var(--gl-sans)}
+#modal #nameForm input:focus{outline:none}
+@media(max-width:640px){#modal.gl-catalog .catalogBody{grid-template-columns: minmax(0,1fr)}#modal.gl-catalog #classList{max-height:192px}#modal.gl-catalog #preview{border:0;border-top:1px solid var(--gl-rule);padding:16px 0 0}#modal.gl-catalog .emblem{display:none}}
+
+
+#journey{min-width:0}
+#journey .row{gap:4px 12px;flex-wrap:wrap}
+#journey button.under{font:var(--gl-note);color:var(--gl-gold);text-underline-offset:4px}
+#experience{font:var(--gl-text);padding:4px 0 16px}
+#journey .tempo{color:var(--gl-muted);font:var(--gl-note)}
+#journey .tempo.fast{color:var(--gl-good)}
+#journey :is(.xp-track,.road-track){border:1px solid #687c7e77;height:8px;margin:10px 0;background:#081822;overflow:hidden;border-radius:4px}
+#journey :is(.xp-track,.road-track) i{display:block;width:0;height:100%;background:var(--gl-brass);border-radius:4px}
+#journey .road-track i{background:linear-gradient(90deg,#398977,var(--gl-good))}
+#journey :is(#outing,#onRoad){background:linear-gradient(120deg,#1c3239,#10232e99);border:1px solid #47616b;border-radius:4px;padding:14px 16px;display:grid;align-content:center;gap:4px;margin-bottom:12px}
+#journey #onRoad[hidden],#journey #outing[hidden],#journey[hidden],#experience[hidden],#recent:empty{display:none!important}
+#journey :is(#land,#place){font:var(--gl-item);color:var(--gl-title-ink)}
+#journey :is(#yield,#result){font:var(--gl-text);color:var(--gl-good)}
+#journey #yield{display:grid;grid-template-columns:repeat(3,1fr);margin:7px 0;padding-top:8px;border-top:1px solid var(--gl-rule)}
+#journey #yield span{font:var(--gl-note);color:var(--gl-ink);text-align:center;min-width:0}
+#journey #yield span+span{border-left:1px solid var(--gl-rule)}
+#journey #yield b{display:block;color:var(--gl-good);font:600 19px/24px var(--gl-sans)}
+#journey #yield span:nth-child(2) b{color:var(--gl-gold)}
+#journey #yield span:nth-child(3) b{color:#abd9ff}
+#journey :is(#safeExit,#stock),#recent{font:var(--gl-note);color:var(--gl-muted)}
+#journey #timeLeft{font:var(--gl-key);color:var(--gl-gold)}
+#go{width:100%;font:var(--gl-control);min-height:48px;display:flex;align-items:center;margin-top:0}
+#go .ic{width:22px;height:22px;color:inherit}
+#go.travelling{background:var(--gl-panel);color:var(--gl-gold);border-color:#9c7948}
+#master{margin-bottom:12px}
+#recent{display:block;text-wrap:pretty;text-align:center;margin:10px 0 0;max-width:100%}
+#recent strong{color:var(--gl-good)}
+#modal.road-panel{--gl-width:var(--gl-choice)}
+#modal .travel-choice{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 12px;min-height:72px;width:100%;text-align:left;background:var(--gl-field);color:var(--gl-ink);padding:14px 16px;margin-top:12px;border:1px solid #506973;border-radius:4px}
+#modal .travel-choice strong{font:var(--gl-item);color:var(--gl-title-ink)}
+#modal .travel-choice b{font:var(--gl-key);color:var(--gl-gold)}
+#modal .travel-choice span{grid-column:1/-1;font:var(--gl-text)}
+#modal .travel-choice[aria-pressed=true]{border-color:#e4bd7e;background:linear-gradient(114deg,#373631,#172831)}
+#modal .travel-choice[aria-pressed=true] b{color:var(--gl-good)}
+#modal .travel-choice:hover{border-color:var(--gl-gold)}
+#modal .milestone-next{padding-top:16px;border-top:1px solid var(--gl-rule);margin:16px 0 0}
+#modal .route-accept{width:100%;margin-top:16px}
+#modal .reward{color:var(--gl-good)}
+#modal .trip-log{max-height:230px;overflow:auto;padding-right:10px}
+#game .panel{font-variant-numeric:tabular-nums}
+@media(min-width:950px) and (max-width:1379px){
+ .panel{padding-block:20px}.gear{padding-block:10px}.panel .hr{margin-bottom:12px}
+}
+@media(max-width:840px){
+ #journey :is(#onRoad,#outing){padding:12px}
+ #journey :is(#place,#land){font-size:20px}
+ #journey .row{gap:3px 8px}#experience{padding-bottom:12px}
+}
+@media(max-width:430px){
+ #modal .travel-choice{padding:10px;display:flex;align-items:flex-start;flex-direction:column}
+}
+
+#journey #repeatToggle{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--gl-ink);font:var(--gl-note);min-height:32px}
+#journey #repeatToggle[hidden]{display:none}
+#journey #repeat{margin:0;width:17px;height:17px;accent-color:var(--gl-gold)}
+#journey .tempo.slow{color:var(--gl-gold)}
+#journey #routes{font-weight:600}
+#modal .travel-choice:disabled{opacity:.68;cursor:default}
+#modal .travel-choice span.gl-meta{font:var(--gl-note);color:var(--gl-muted)}
+#modal .xp-band{display:grid;grid-template-columns:1fr auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--gl-rule)}
+#modal .xp-band.now{color:var(--gl-good);font-weight:600}
+#modal .xp-intro{margin:0 0 10px}
+#modal .xp-band b{color:inherit}
+@media(min-width:950px) and (max-width:1379px){
+ #journey :is(#outing,#onRoad){padding-block:10px;gap:3px}
+ #journey #yield{margin-block:4px;padding-top:6px}
+ #journey #experience{padding-bottom:10px}
+}
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<linearGradient id="au" x2=".95" y2=".38"><stop stop-color="#925c29"/><stop offset=".18" stop-color="#fff0ad"/><stop offset=".38" stop-color="#c88a44"/><stop offset=".62" stop-color="#764022"/><stop offset=".79" stop-color="#eab466"/><stop offset="1" stop-color="#fff4b8"/></linearGradient>
+
+<symbol id="seal" viewBox="0 0 40 48">
+<path d="M20 2l6 10 11-2-4 21-13 14L7 31 3 10l11 2zM3 10l17 28 17-28M20 2v36M6 17l-5-3 5 10 14 16 14-16 5-10-5 3"/>
+<path d="M20 5l5 14-5 8-5-8zM13 18L4 13l11 15zm14 0 9-5-11 15z" fill="url(#au)" stroke="none"/></symbol>
+<symbol id="coin" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13.8" fill="url(#au)" stroke="#ffdda3"/><circle cx="16" cy="16" r="10.5" fill="#93531e" stroke="#673a12"/><path d="M16 5l7 11-7 11-7-11zm0 6-3 5 3 5 3-5z" fill="#ffe398" fill-rule="evenodd" stroke="none"/><circle cx="16" cy="16" r="10" stroke="#ffd889" stroke-dasharray="1 3"/></symbol>
+<symbol id="attack" viewBox="0 0 32 32"><path d="M16 1L29 10 26 24 16 31 5 24 3 10Z" fill="#542527" stroke="#d87e63"/><path d="M16 1v30L26 24 29 10z" fill="#ae4237" stroke="none"/><path d="M9 17l7-10 7 10-7-4zM16 13v12m-5-4 5 4 5-4" stroke="#ffe0bd" stroke-width="2"/></symbol>
+<symbol id="defense" viewBox="0 0 32 32"><path d="M16 1L29 10 26 24 16 31 5 24 3 10Z" fill="#173955" stroke="#76c1e3"/><path d="M16 1v30L26 24 29 10z" fill="#3275a5" stroke="none"/><path d="M9 10l7-3 7 3-2 10-5 5-5-5zm0 0 7 6 7-6m-7 6v9" stroke="#ccf6ff" stroke-width="2"/></symbol>
+<symbol id="war" viewBox="0 0 48 48"><path d="M24 2l4 9-2 22-2 3-2-3-2-22zM24 11v17m-11-2 3 7h16l3-7-5 4H18zM24 33v10m-3 0 3-3 3 3-3 3z" fill="currentColor" fill-opacity=".26"/><path d="M19 18L4 10l5 10 10 5-7 1 4 5m13-13 15-8-5 10-10 5 7 1-4 5M6 15l13 6m23-6-13 6"/></symbol>
+<symbol id="mage" viewBox="0 0 48 48"><path d="M24 1l8 17-8 12-8-12zm0 1v28M9 12c-8 23 38 23 30 0 10 11 2 21-11 23l-4 11-4-11C7 33-1 23 9 12Z" fill="currentColor" fill-opacity=".22"/><path d="M4 23l20-12 20 12m-27-5h14m-19 21 5-5m19 5-5-5"/></symbol>
+<symbol id="archer" viewBox="0 0 48 48"><path d="M5 8Q39 9 40 43M4 5l38 39M9 39 42 6l-12 4 8 1 1 7 3-12M10 31v8h8m-4-12v8h8m-4-12v8h8M5 8Q35 13 40 43"/><path d="M11 9l2 5 7 2 8 6-4-8z" fill="currentColor"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15M5 8l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1"/></symbol>
+<symbol id="camp" viewBox="0 0 28 28"><path d="M3 26V4l8-2 8 4 6-2v13l-6 2-8-5-8 2m8-14v12m8-8v13M6 25l9-10m-2 10 8-6 4 6Z"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M5 12a8 8 0 1 1 1 5M2 7l3 5 5-3"/></symbol>
+<symbol id="star" viewBox="0 0 32 32"><path d="M16 1l3 11 12 4-12 3-3 12-3-12-12-3 12-4zM7 6l18 20M7 26 25 6"/></symbol>
+<symbol id="corner" viewBox="0 0 40 40"><path d="M2 38V2h36M2 25 25 2M8 16l9-9 5 7-8 8z" fill="none" stroke="currentColor" stroke-width=".9"/><path d="M2 2l9 1-8 8zm9 10 8 3-4 4z" fill="currentColor"/></symbol>
+</defs></svg>
+<main class="game" id="game" data-look="war">
+<header class="row between">
+<div class="brand row"><svg class="ic"><use href="#seal"/></svg><h1>Пути героя</h1></div>
+<div class="row resources" aria-label="Общий кошелёк и руны всех классов">
+<span class="cap">Для всех путей</span>
+<div class="row"><svg class="ic"><use href="#coin"/></svg><b id="gold">1 280</b></div><i class="divider"></i>
+<div class="row"><svg class="ic"><use href="#attack"/></svg><span class="title">Руна атаки</span><b>+8</b></div>
+<div class="row"><svg class="ic"><use href="#defense"/></svg><span class="title">Руна защиты</span><b>+6</b></div>
+</div></header>
+<section class="stage">
+<svg class="scenery" viewBox="0 0 1280 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<linearGradient id="haze" x2="0" y2="1"><stop stop-color="var(--cloud)" stop-opacity="0"/><stop offset=".6" stop-color="var(--sky)"/><stop offset="1" stop-color="var(--halo)" stop-opacity=".5"/></linearGradient>
+<linearGradient id="distance" x2="0" y2="1"><stop stop-color="var(--night)"/><stop offset="1" stop-color="var(--cloud)"/></linearGradient>
+<filter id="fog"><feTurbulence baseFrequency=".009 .024" numOctaves="5" seed="3"/><feColorMatrix type="saturate" values="0"/></filter>
+<g id="spire" fill="currentColor"><path d="M-19 126l4-87-3-5 6-4L-8 1-5 11 0-19 6 12 10 4 13 30 18 35 14 40 19 126Z"/><path d="M-13 56v-9m6 7v-9m12 7v-9m6 8v-9M0 10v17" stroke="var(--halo)" stroke-width="1.5"/><path d="M-21 35h40L0-17Z" fill="#071b27" opacity=".65"/></g>
+</defs>
+<rect width="1280" height="505" fill="url(#haze)"/>
+<g id="mountains"></g>
+<g style="color:var(--night)" opacity=".75"><use href="#spire" transform="translate(814 132) scale(1.5 2.2)"/><use href="#spire" transform="translate(859 88) scale(1.3 2.7)"/><use href="#spire" transform="translate(788 185) scale(.7 1.6)"/><use href="#spire" transform="translate(898 158) scale(1.1 2.3)"/>
+<path d="M255 420V248L280 301 315 282 347 337 370 318 482 371 758 326 818 249 842 228 889 204 997 188 988 497Z" fill="url(#distance)"/>
+<use href="#spire" transform="translate(281 134) scale(1.2 1.8)"/><use href="#spire" transform="translate(311 198) scale(.9 1.3)"/>
+</g>
+<rect width="1280" height="570" filter="url(#fog)" opacity=".26" style="mix-blend-mode:screen"/>
+<g id="forest"></g></svg>
+<div class="shade"></div>
+<svg class="art" id="art" viewBox="0 0 600 640" xmlns="http://www.w3.org/2000/svg" aria-label="Ирма с серебряной прядью и серьгой из колокольной бронзы">
+<defs>
+<linearGradient id="gem" x2=".3" y2="1"><stop stop-color="#fff8d5"/><stop offset=".2" stop-color="var(--a)"/><stop offset="1" stop-color="var(--plume)"/></linearGradient><radialGradient id="sun"><stop stop-color="#ffeac1"/><stop offset=".56" stop-color="var(--halo)" stop-opacity=".7"/><stop offset=".93" stop-color="var(--halo)" stop-opacity=".1"/><stop offset="1" stop-color="var(--halo)" stop-opacity="0"/></radialGradient>
+<linearGradient id="disc" x2=".24" y2=".98"><stop stop-color="var(--halo)" stop-opacity=".88"/><stop offset=".58" stop-color="var(--halo)" stop-opacity=".09"/><stop offset="1" stop-color="var(--sky)" stop-opacity=".04"/></linearGradient>
+<linearGradient id="skin" x1="0" x2="1" y1=".15" y2=".45"><stop stop-color="#ffdfae"/><stop offset=".3" stop-color="#f8b77c"/><stop offset=".64" stop-color="#d07a56"/><stop offset=".9" stop-color="#954338"/><stop offset="1" stop-color="#56232b"/></linearGradient>
+<linearGradient id="hair" x2=".52" y2=".89"><stop stop-color="#e69050"/><stop offset=".16" stop-color="#93391f"/><stop offset=".42" stop-color="#5a1a1b"/><stop offset=".77" stop-color="#2a121d"/><stop offset="1" stop-color="#151020"/></linearGradient>
+<linearGradient id="white" x2=".75" y2=".5"><stop stop-color="#fff4d1"/><stop offset=".47" stop-color="#ecd7bb"/><stop offset=".78" stop-color="#a99385"/><stop offset="1" stop-color="#68545b"/></linearGradient>
+<linearGradient id="steel" x2=".85" y2=".48"><stop stop-color="#d8eff1"/><stop offset=".15" stop-color="#81a4ac"/><stop offset=".25" stop-color="#436072"/><stop offset=".43" stop-color="#122532"/><stop offset=".69" stop-color="#071424"/><stop offset=".88" stop-color="#29485b"/><stop offset="1" stop-color="#bbd4d7"/></linearGradient>
+<linearGradient id="steel2" x2=".4" y2="1"><stop stop-color="#f1dbb9"/><stop offset=".09" stop-color="#99babe"/><stop offset=".27" stop-color="#49687a"/><stop offset=".56" stop-color="#203446"/><stop offset=".9" stop-color="#061421"/><stop offset="1" stop-color="#698292"/></linearGradient>
+<linearGradient id="cape" x2=".5" y2=".93"><stop stop-color="#fc8850"/><stop offset=".25" stop-color="#ba3127"/><stop offset=".6" stop-color="#6f1920"/><stop offset="1" stop-color="#240c1b"/></linearGradient>
+<linearGradient id="robe" x2=".85" y2=".48"><stop stop-color="var(--a)"/><stop offset=".2" stop-color="var(--cloud)"/><stop offset=".5" stop-color="var(--night)"/><stop offset=".8" stop-color="#0b1222"/><stop offset="1" stop-color="var(--cloud)"/></linearGradient>
+<linearGradient id="hide" x2=".72" y2=".5"><stop stop-color="#dc9661"/><stop offset=".18" stop-color="#824029"/><stop offset=".66" stop-color="#361b20"/><stop offset="1" stop-color="#160f1c"/></linearGradient>
+<filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="5"/></filter>
+<filter id="rough"><feTurbulence type="fractalNoise" baseFrequency=".68" numOctaves="3" seed="22" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+<g id="spark"><path d="M0-17 1-2 12 0 1 2 0 17-1 2-12 0-1-2Z" fill="#ffefbc"/></g>
+<g id="ruby"><path d="M0-18 12 0 0 18-12 0Z" fill="#1b1319" stroke="url(#au)" stroke-width="3"/><path d="M0-14 8 0 0 14-8 0Z" fill="url(#gem)"/><path d="M0-14V3L-8 0Z" fill="#fff5c9" opacity=".75"/><path d="M0 3 8 0 0 14Z" fill="#280b22" opacity=".6"/></g>
+<g id="plait"><path d="M-9-7Q13-6 13 7T4 24Q4 14-6 9T-9-7Z" fill="url(#hair)" stroke="#240f18"/><path d="M-7-6Q9-2 11 8Q4 0-7 1" fill="#a74524"/><path d="M-9-7Q10-4 12 6" stroke="#ffc282" fill="none"/></g>
+</defs>
+<circle cx="293" cy="234" r="285" fill="url(#sun)" opacity=".9"/>
+<circle cx="293" cy="234" r="179" fill="url(#disc)" stroke="var(--halo)" stroke-width="1.5"/>
+<g transform="translate(293 234)" stroke="var(--halo)" fill="none"><circle r="206" opacity=".83"/><circle r="200" stroke-width="4" stroke-dasharray="1 6" opacity=".8"/><circle r="188" opacity=".85"/><circle r="150" opacity=".45"/><g id="dial"></g></g>
+<g id="backlook"></g>
+<!-- Хвост и дальняя часть волос -->
+<g id="backhair">
+<path d="M356 138Q371 68 424 91C459 96 451 152 491 160Q463 159 454 147C478 204 561 150 572 232Q548 189 504 201Q537 210 541 251C505 209 476 255 437 217L461 246Q392 224 372 176Z" fill="url(#hair)" stroke="#3d171a" stroke-width="2"/>
+<path d="M365 118Q404 60 448 109Q409 81 388 122Q432 77 453 139T532 189Q486 188 466 161T424 130Q449 142 449 167Q413 126 391 148Z" fill="#943720"/>
+<path d="M362 130Q397 55 441 104M399 121Q433 95 460 154T556 204M392 149Q419 128 445 171T529 215M429 98C459 104 457 165 508 147" fill="none" stroke="#f8b368" stroke-width="1.6"/>
+<path d="M375 145C412 130 408 208 462 233S556 242 563 299C532 246 474 287 437 245Q470 280 500 285Q425 282 399 230Z" fill="url(#hair)"/>
+<path d="M384 146C418 129 433 243 500 241S567 300 599 274M418 160C424 229 515 211 535 251M408 174Q421 245 487 260" stroke="#e68955" stroke-width="1.2" fill="none"/>
+<path d="M368 113 393 100 412 157 381 174Z" fill="url(#au)" stroke="#552327" stroke-width="2"/>
+<path d="M373 122 391 116 403 146 386 158Z" fill="#68231e"/>
+</g>
+<path d="M266 71Q203 99 222 173C207 218 175 196 160 245Q174 224 205 226Q234 218 234 182Q229 228 193 239Q244 236 248 185L278 232 376 263Q351 231 388 172Q418 112 362 80Z" fill="url(#hair)"/>
+<g id="coat"></g>
+<!-- Шея -->
+<path d="M278 200 275 253 236 278 293 329 370 266Q335 254 342 185Z" fill="url(#skin)" stroke="#361524" stroke-width="2"/>
+<path d="M276 248 278 214 340 187 347 251 325 229 285 290 294 248Z" fill="#642734"/>
+<path d="M276 246 265 263 290 294 304 245 288 276Z" fill="#ffca86" opacity=".55"/>
+<path d="M269 255Q296 276 345 239L353 255Q302 296 265 267Z" fill="#21151d" stroke="#a36737" stroke-width="2"/>
+<path d="M273 265Q302 281 349 247" fill="none" stroke="url(#au)" stroke-width="3"/>
+<g id="armor"></g>
+
+<!-- Лицо -->
+<g id="face">
+<path d="M238 121Q270 74 333 101L358 143 343 192 319 217 284 239Q269 244 261 238L236 204 232 179Z" fill="url(#skin)" stroke="#401924" stroke-width="2.3"/>
+<path d="M236 122 313 98 350 145 330 199 303 225 321 177 303 161 279 150 263 125Q252 140 234 154Z" fill="#723036" opacity=".58"/>
+<path d="M234 154 244 143 260 121 248 154 260 168 263 192 250 198 238 185Z" fill="#ffdd9c" opacity=".6"/>
+<path d="M277 183 309 175 320 177 292 193Z" fill="#ffce91" opacity=".74"/>
+<path d="M238 181 246 203 261 228 284 232 308 220 284 239 268 241 260 236 236 204Z" fill="#9a4137" opacity=".6"/>
+<path d="M258 166 248 157 235 160 235 174 253 179ZM271 166 303 152 321 158 306 173 279 178Z" fill="#7b3330" opacity=".86"/>
+<path d="M234 154Q240 148 246 151L259 160 255 161 246 157 235 157ZM269 160 295 149Q307 145 317 153L303 151 279 162 271 163Z" fill="#36141a"/>
+<path d="M237 167Q241 162 253 172L249 175Q241 177 237 167ZM276 172Q290 160 307 163L295 174Q285 178 276 172Z" fill="#ffe5c7"/>
+<ellipse cx="245" cy="170" rx="4.3" ry="5.3" fill="#4a2013"/><ellipse cx="287" cy="169.8" rx="5.6" ry="6.1" fill="#301519"/>
+<path d="M242 170q3 7 6 0M283 170q4 8 8 0" fill="#f3a332" stroke="#fdc467" stroke-width=".8"/>
+<path d="M233 164Q245 160 254 172L243 167 237 169ZM275 172Q288 158 303 161L313 158 300 170 303 164 287 166Z" fill="#290e19"/>
+<circle cx="243" cy="168" r="1.4" fill="white"/><circle cx="285" cy="168" r="1.6" fill="white"/>
+<path d="M251 179l-11-3m43 2 17-3M282 160l18-4" stroke="#67262a" fill="none" stroke-width="1.3"/>
+<path d="M260 166 260 183 253 195 260 199 271 196 264 194Z" fill="#aa5140"/>
+<path d="M259 170 252 194 258 195 262 187Z" fill="#ffe4ae"/>
+<path d="M252 195 259 200 262 200 258 197ZM264 198q4-6 10-2Z" fill="#5b2228"/>
+<path d="M257 214 264 209 268 210 272 208 289 210 276 217 265 218Z" fill="#a43c36"/>
+<path d="M256 213Q263 211 272 212L290 209 281 212 269 214Z" fill="#481726"/>
+<path d="M262 215 277 214 269 218Z" fill="#ffab77"/>
+<path d="M265 222 279 221 268 225Z" fill="#aa5037"/>
+<path d="M258 229 267 237 276 236 282 231Z" fill="#ffbf86"/>
+<path d="M234 159 233 181 237 204 253 226" fill="none" stroke="#ffe0a2" stroke-width="2.1"/>
+<path d="M307 177l-9 20 11-16" fill="#ae4e40"/><path d="M306 180l-9 19" stroke="#ffd19e" stroke-width=".8"/>
+<g fill="#87342b" opacity=".75"><circle cx="277" cy="186" r="1.1"/><circle cx="286" cy="183" r="1.2"/><circle cx="292" cy="185" r=".9"/><circle cx="282" cy="188" r=".7"/><circle cx="269" cy="185" r=".8"/><circle cx="244" cy="183" r=".9"/></g>
+<path d="M333 171Q357 142 359 164Q356 190 338 197L329 194Z" fill="url(#skin)" stroke="#551f25" stroke-width="2"/>
+<path d="M335 183Q349 152 353 165L346 179 345 172 339 185Z" fill="#70302e"/>
+<!-- Серебряная прядь и серьга -->
+<path d="M220 161Q205 117 234 87Q257 57 306 68C344 55 382 90 383 130Q388 178 354 211L368 170 347 166 332 185 318 155Q289 149 264 111Q245 142 220 161Z" fill="url(#hair)" stroke="#411524" stroke-width="2"/>
+<path d="M215 170C216 134 253 126 262 90Q227 129 220 134Q226 88 277 75Q244 74 226 91Q256 52 312 69Q272 72 269 99Q263 128 226 151Q228 184 197 197Q213 188 215 170Z" fill="url(#white)"/>
+<path d="M232 124Q271 81 273 87Q257 113 223 142M233 89Q278 57 311 72M242 111Q275 68 309 74" fill="none" stroke="#fff9d4" stroke-width="2.4"/>
+<path d="M264 99Q305 49 360 91Q319 69 289 91Q342 67 371 127Q348 108 321 110L353 135Q305 117 287 97Q287 115 320 143Q284 137 264 99Z" fill="#973a22"/>
+<path d="M272 91Q305 66 339 80M272 101Q295 128 336 145M296 91Q346 74 375 123M300 97Q356 93 378 146M348 144Q368 150 371 160" fill="none" stroke="#f59850" stroke-width="1.8"/>
+<path d="M267 98Q287 131 315 138Q341 152 327 204Q332 166 315 153Q278 135 267 98Z" fill="#43141a"/>
+<path d="M266 99Q286 128 315 139Q338 154 330 182M256 109Q211 162 227 194M217 135Q207 84 268 67M309 68Q367 52 385 124" stroke="#ffce84" fill="none" stroke-width="1.5"/>
+<path d="M333 198C319 290 418 237 443 274Q421 238 380 240Q347 235 366 194L354 183Q351 197 333 198Z" fill="url(#hair)"/>
+<path d="M346 203Q335 258 396 249T454 302" stroke="#c56438" fill="none" stroke-width="1.5"/>
+<g fill="none" stroke="url(#au)" stroke-width="3"><circle cx="339" cy="195" r="5"/><path d="M339 201 337 212M331 210l5 22 9-21-9 6Z"/></g><path d="M336 215 341 217 336 231Z" fill="#fff5a8"/><use href="#spark" transform="translate(340 198) scale(.6)"/>
+</g>
+<g id="forelook"></g>
+<g id="weapon" transform="rotate(-7 174 410)"></g>
+<g id="hand" transform="rotate(-7 174 410)">
+<path d="M163 414L144 399Q133 392 126 404L109 448 126 473 202 479 218 439 197 409Z" fill="#231820" stroke="#14131a" stroke-width="3"/>
+<path d="M187 408Q155 392 141 405L130 422 150 428 168 415 184 427 199 443Z" fill="url(#steel2)" stroke="#111923" stroke-width="2"/>
+<path d="M127 413 112 439 126 457 140 423 157 408 146 403Z" fill="url(#steel)" stroke="url(#au)" stroke-width="2"/>
+<g id="fingers"></g>
+<path d="M111 441 133 449 159 477 146 511 94 476Z" fill="url(#steel)" stroke="url(#au)" stroke-width="3"/>
+<path d="M113 452 145 479 105 465Z" fill="url(#au)"/>
+</g>
+<g id="effects"></g>
+<rect x="0" y="0" width="600" height="640" filter="url(#rough)" style="mix-blend-mode:soft-light;mask-image:radial-gradient(ellipse closest-side,#000 66%,transparent)" opacity=".26"/>
+</svg>
+<canvas class="stars" id="stars" aria-hidden="true"></canvas>
+<nav class="paths" aria-label="Мои классы">
+<div class="fine cap" id="count"></div>
+<div id="rail"><button id="prev" aria-label="Предыдущие классы"><svg class="ic" viewBox="0 0 24 24"><path d="M4 16 12 8 20 16"/></svg></button><div id="owned"></div><button id="next" aria-label="Следующие классы"><svg class="ic" viewBox="0 0 24 24"><path d="M4 16 12 8 20 16"/></svg></button></div>
+<button id="add"></button>
+<div class="free" id="free"></div>
+</nav>
+<div class="hero">
+<div class="flourish"><svg class="ic"><use href="#seal"/></svg></div>
+<h2><span id="heroName">Ирма Вейр</span><button id="rename" aria-label="Сменить имя" title="Сменить имя"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4M5 15l4 4"/></svg></button></h2>
+<button class="story" id="story"><svg class="ic"><use href="#book"/></svg>Звонарка перевала</button>
+<output class="notice" hidden id="notice"></output>
+</div>
+<section class="panel">
+<svg class="corner"><use href="#corner"/></svg><svg class="corner"><use href="#corner"/></svg><svg class="corner"><use href="#corner"/></svg><svg class="corner"><use href="#corner"/></svg>
+<div class="row between"><span class="cap" id="active">Активный путь</span><button id="log" class="row log"><svg class="ic"><use href="#book"/></svg>Хроника</button></div>
+<div class="row between" style="margin-top:5px"><h2 id="className"></h2><span class="level" id="level"></span></div>
+<div class="gear"><div class="row"><svg class="ic"><use id="gearIcon" href="#war"/></svg><span>Набор</span><div id="gear"></div></div><div class="row"><svg class="ic"><use href="#star"/></svg><span>Навык</span><div id="skill"></div></div></div>
+<div class="hr"></div>
+<div id="journey">
+ <div id="experience">
+  <div class="row between"><span id="target"></span><button class="under" id="details">Как растёт опыт</button></div>
+  <div class="xp-track" role="progressbar" aria-label="Опыт уровня" aria-valuemin="0" aria-valuemax="100" id="bar"><i></i></div>
+  <div class="row between"><span class="tempo" id="tempo"></span><button class="under" id="milestone"></button></div>
+ </div>
+ <div id="outing">
+  <div class="row between"><strong id="land"></strong><button class="under" id="routes" aria-label="Сменить маршрут">Сменить</button></div>
+  <div id="yield"></div>
+  <div id="stock"></div><label id="repeatToggle"><input type="checkbox" id="repeat"><span id="repeatLabel"></span></label>
+ </div>
+ <div id="onRoad" hidden>
+  <div class="row between"><strong id="place"></strong><span id="timeLeft"></span></div>
+  <div class="road-track"><i></i></div><div id="result" aria-live="polite"></div><div id="safeExit"></div>
+ </div>
+</div>
+<div id="master" hidden></div>
+<button class="gl-btn gl-primary" id="go"><svg class="ic"><use href="#camp"/></svg><span id="depart"></span></button>
+<output id="recent" aria-live="polite"></output>
+</section>
+<div class="foot row between"><span><button class="under" id="stages">Рубежи воплощения · 5–60 ур.</button></span><button class="row" id="restart"><svg class="ic"><use href="#reset"/></svg>Сначала</button></div>
+</section>
+</main>
+<dialog id="modal" class="gl-panel">
+  <div class="gl-head"><div class="gl-heading"><h2 id="modalTitle"></h2><div id="modalMeta" class="gl-meta"></div></div><button class="close gl-close" aria-label="Закрыть"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button></div>
+  <div id="content"></div></dialog>
+<style>
+#master{min-height:256px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:4px 0 17px}
+#master .slot{border:1px solid #86764c8c;padding:12px;background:linear-gradient(125deg,#b5854024,transparent)}
+#master h3{font:23px var(--serif);color:var(--pale);margin-bottom:5px}
+#master p{font-size:14px;color:#d0d5cc}
+#master .slot p{color:var(--mint)}
+#master .buy{font-size:18px}
+#stages{font-size:14px;color:#e3c489}
+.option{width:100%;text-align:left;padding:13px 10px;border-top:1px solid var(--line);font:20px var(--serif);color:#f4d293}
+.option:enabled:hover{background:#e8bc681c}
+.option:disabled{opacity:.55}
+.option span{display:block;color:#cad5cf;font:14px/1.35 -apple-system,sans-serif;margin-top:5px}
+#stages:before{content:'◇ ';font-family:Georgia}@media(max-width:425px){#stages{font-size:12px}.foot{font-size:10px;letter-spacing:0}}
+.foot{bottom:5px}
+#mode button:disabled{opacity:.4}
+#backhair{transform-origin:383px 138px;animation:breeze 6s ease-in-out infinite alternate}
+@keyframes breeze{to{transform:rotate(-3deg)}}
+@media(prefers-reduced-motion:reduce){#backhair{animation:none}}
+</style>
+<script src="ui/dialog.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const rep=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
+let seed=197;
+const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+$('dial').innerHTML=rep(48,i=>'<g transform="rotate('+i*7.5+')"><path d="M0 -179v-'+(i%4?8:27)+'"/>'+(i%4?'':'<path d="M0-222 7-201 0-189-7-201Z" fill="var(--halo)" opacity=".8"/><path d="M-26-177 0-201 26-177" opacity=".8"/>')+'</g>');
+$('mountains').innerHTML=rep(3,i=>{
+let y=167+i*70;
+return '<path d="M0 605 '+rep(180,j=>{y=Math.max(60,Math.min(430,y+(rnd()-.49)*34));return j*8+' '+(y+70*Math.sin(j/9))+' '})+' 1400 605Z" fill="url(#distance)" opacity="'+(.25+i*.12)+'"/>'});
+$('forest').innerHTML=rep(3,i=>'<g fill="'+['#263d49','#132637','#0b1b25'][i]+'" opacity="'+(.5+i*.22)+'">'+rep(110,j=>{
+let x=j*12,y=346+i*73-95*Math.cos(j*.05),h=29+rnd()*93;
+return '<path transform="translate('+x+' '+y+') scale('+h/90+')" d="M0-90 6-54 4-56 12-36 6-39 16-13 9-17 23 7 9 2 22 34 8 26 19 70 15 430-14 430-13 55-22 34-8 26-22 12-11 0-21-1-8-28-14-26-4-48-8-45Z"/>'})+'</g>');
+$('fingers').innerHTML=rep(4,i=>'<g transform="translate('+(i*1.6)+' '+(i*14)+')"><path d="M168 412Q180 398 200 407L215 419 201 432 178 426Z" fill="url(#steel2)" stroke="#12151e" stroke-width="2"/><path d="M175 410 192 407 207 415" fill="none" stroke="url(#au)" stroke-width="2"/></g>');
+
+const back=[
+'<path d="M296 285Q389 168 468 293C511 352 604 281 654 406Q574 358 546 389Q584 384 613 455Q537 421 516 476L646 640H59L173 320Z" fill="url(#cape)" stroke="#791f1f" stroke-width="2"/><path d="M375 251Q431 226 468 311T611 357Q456 324 454 348Z" fill="#c93b26"/><path d="M409 251Q484 347 532 325T650 406M427 257Q470 343 516 335T631 381" stroke="url(#au)" fill="none" stroke-width="3"/>',
+'<g transform="translate(296 216)" fill="none" stroke="var(--a)"><circle r="164" stroke-dasharray="54 16 7 11" stroke-width="3"/><path d="M0-212 184 106H-184ZM0 212 184-106H-184Z"/>'+rep(12,i=>'<use href="#ruby" transform="rotate('+30*i+') translate(0 -164) scale(.8)"/>')+'</g>',
+'<g transform="rotate(32 402 267)">'+rep(6,i=>'<g transform="translate('+(360+i*12)+' '+(94+rnd()*40)+')"><path d="M0 0V287" stroke="#43281c" stroke-width="5"/><path d="M0 0 7 13 7 66 0 54-7 66-7 12Z" fill="url(#gem)" stroke="#473c26"/><path d="M0 0V66" stroke="#714b29" stroke-width="3"/></g>')+'</g>'
+];
+const coats=[
+'<path d="M63 642Q118 322 168 289L217 271 224 224 270 261 301 294 368 218 411 278Q484 309 521 641Z" fill="url(#cape)" stroke="url(#au)" stroke-width="4"/><path d="M197 324 224 249 253 273 234 339ZM354 266 398 238 344 321Z" fill="#470e19"/>',
+'<path d="M37 643 156 302 188 284 144 178Q212 198 263 267L297 312 358 224 453 160 424 264 496 335 554 644Z" fill="url(#robe)" stroke="url(#au)" stroke-width="5"/><path d="M156 192 244 264 199 274ZM387 228 436 189 404 270Z" fill="#292443" stroke="url(#gem)" stroke-width="2"/>',
+'<path d="M54 636 146 313 190 265Q168 75 293 34Q411 53 416 216L421 267 484 310 545 640Z" fill="url(#robe)" stroke="url(#au)" stroke-width="3"/><path d="M197 244Q196 75 294 53Q396 89 407 255L325 304Z" fill="#071d20"/><path d="M175 284Q204 223 274 265L301 314 388 243 427 252 369 344 232 368Z" fill="url(#robe)" stroke="url(#gem)" stroke-width="3"/>'
+];
+const plates=rep(3,i=>'<g transform="translate('+(i*3)+' '+(i*40)+')"><path d="M180 411Q248 473 294 464Q340 444 376 412L391 440Q337 489 297 501Q249 498 177 451Z" fill="url(#steel)" stroke="url(#au)" stroke-width="2"/></g>');
+const armor=[
+'<path d="M117 385Q146 279 230 265L284 310 366 251 458 319 499 672 75 671Z" fill="url(#steel)" stroke="#081625" stroke-width="3"/>'+plates+
+'<path d="M188 288 228 271 284 313 355 254 415 299 368 418Q340 454 297 471Q230 454 177 401L162 344Z" fill="url(#steel2)" stroke="url(#au)" stroke-width="4"/>'+
+'<path d="M209 290 264 330 248 353 193 320 241 377 303 452 341 402 388 303 310 349 328 310 282 325Z" fill="url(#steel)"/>'+
+'<path d="M205 291 280 339 362 281 308 356 341 335 308 391 300 440 280 380 234 336 270 349Z" fill="url(#au)" stroke="#e4b46a"/>'+
+'<path d="M228 285 284 326 358 268M210 326 282 391 299 447 317 388 365 318" fill="none" stroke="url(#au)" stroke-width="3"/>'+
+'<use href="#ruby" transform="translate(289 350) scale(1.38)"/>'+
+rep(3,i=>'<g transform="translate('+(i*-8)+' '+(-i*34)+')"><path d="M358 365Q446 277 485 386L497 437Q443 393 377 435Z" fill="url(#steel2)" stroke="url(#au)" stroke-width="3"/><path d="M391 419Q444 392 489 420" stroke="#bf955f" stroke-width="2" fill="none"/></g>')+
+'<path d="M327 300Q393 219 458 298L504 376Q421 335 351 377Z" fill="url(#steel2)" stroke="url(#au)" stroke-width="5"/><path d="M346 303Q406 237 468 328L411 298 384 311Z" fill="url(#steel)"/>'+
+'<path d="M343 293 384 314 443 280 428 307 473 296 444 325 485 317 456 342 397 338 364 358 371 324Z" fill="url(#au)" stroke="#62361f" stroke-width="2"/>'+
+'<path d="M397 329 439 306 419 324 462 311 436 331Z" fill="#3c3540"/><use href="#ruby" transform="translate(387 326) rotate(25)"/>'+
+'<path d="M352 368Q422 332 490 365M198 279Q184 305 198 344" stroke="#fff1ba" stroke-width="2" fill="none"/>'+
+'<path d="M221 254Q169 222 129 317L112 359Q149 327 216 329L245 275Z" fill="url(#steel)" stroke="url(#au)" stroke-width="4"/><path d="M131 339 173 293 224 272 182 318Z" fill="url(#au)"/>',
+'<path d="M60 639 148 311 227 259 297 327 367 243 455 290 538 638Z" fill="url(#robe)" stroke="url(#au)" stroke-width="5"/>'+
+'<path d="M147 632 192 288 276 326 299 403 325 311 409 275 487 642Z" fill="#14152c" stroke="url(#gem)" stroke-width="3"/>'+
+rep(5,i=>'<path d="M210 '+(285+i*14)+'Q294 '+(465+i*17)+' 402 '+(271+i*17)+'" stroke="url(#au)" stroke-width="2.5" fill="none"/>')+
+'<path d="M93 456 128 275 211 261 286 320 178 316ZM304 322 386 241 466 212 436 272 493 258 446 308 513 293 476 341 512 372 425 344Z" fill="url(#robe)" stroke="url(#au)" stroke-width="4"/>'+
+'<path d="M363 300 453 228 421 279 478 268 428 304 491 303 450 322 473 347 391 327Z" fill="url(#gem)" opacity=".76"/>'+
+'<path d="M284 293 297 351 330 293 312 352 298 446 279 356 247 308Z" fill="url(#au)"/><use href="#ruby" transform="translate(296 355) scale(2)"/>'+
+rep(5,i=>'<use href="#ruby" transform="translate('+(381+i*22)+' '+(307+i*10)+') rotate(-23) scale(.56)"/>'),
+'<path d="M126 630 150 334 209 268 301 316 386 261 463 339 482 640Z" fill="url(#hide)" stroke="#422519" stroke-width="4"/>'+
+rep(4,i=>'<path d="M155 '+(342+42*i)+' 295 '+(396+42*i)+' 419 '+(318+42*i)+'" stroke="url(#au)" stroke-width="2" fill="none"/>')+
+'<path d="M61 617 134 288 210 246 300 310 389 240 455 260 555 646 453 627 407 334 306 371 196 326 128 632Z" fill="url(#robe)" stroke="url(#gem)" stroke-width="3"/>'+
+'<path d="M145 266 306 335 396 237 478 262 431 288 479 290 433 313 488 321 457 341 492 365 399 342 297 380 164 331Z" fill="url(#robe)" stroke="url(#au)" stroke-width="4"/>'+
+'<path d="M170 315 411 532 428 491 194 286ZM384 283 166 480 175 523 414 319Z" fill="url(#hide)" stroke="url(#au)" stroke-width="3"/><use href="#ruby" transform="translate(296 386) scale(1.8)"/>'
+];
+const front=['','<g stroke="var(--a)" fill="none" opacity=".8"><path d="M432 215 389 295 462 385 532 324Z"/><path d="M398 370 504 286 512 394Z"/></g>',
+'<path d="M191 247Q158 76 292 31Q440 52 415 251L445 271 390 260 361 226 371 155Q370 104 281 81Q224 86 205 171L218 264Z" fill="url(#robe)" stroke="url(#au)" stroke-width="3"/><path d="M183 192Q177 59 289 38L250 58 292 50 259 78Q207 87 183 192ZM304 48Q402 73 405 188L371 131 385 139Z" fill="url(#gem)" opacity=".76"/><use href="#ruby" transform="translate(286 66)"/>'];
+const weapons=[
+'<path d="M167 371H181V487H167Z" fill="#382536" stroke="url(#au)" stroke-width="4"/><path d="M174 21 199 113 190 324 200 358 174 389 148 358 158 324 149 113Z" fill="url(#steel)" stroke="#fff4cb" stroke-width="2"/><path d="M174 21V360L158 324 149 113Z" fill="#e1f4ec" opacity=".8"/><path d="M174 76 184 139 174 310 165 136Z" fill="#1e3341"/><path d="M174 115 178 146 174 231 171 146Z" fill="url(#au)"/>'+
+rep(4,i=>'<path d="M166 '+(244+i*13)+'l8 9 8-9" stroke="#ffe0a2" stroke-width="2.5" fill="none"/>')+
+'<path d="M74 332 144 358 174 341 203 358 274 331 254 362 210 377 174 395 132 375 94 362Z" fill="url(#au)" stroke="#492422" stroke-width="3"/><path d="M90 345 150 370 174 359 196 370 259 342 242 360 199 374 176 389 141 373 104 358Z" fill="#112639"/><path d="M86 345 144 367 174 311 204 367 262 341 197 376 174 358 154 376Z" fill="url(#au)"/><use href="#ruby" transform="translate(174 366) scale(1.44)"/><use href="#spark" transform="translate(148 116) scale(1.6)"/>',
+'<path d="M165 178 181 178 186 630 165 630Z" fill="url(#steel)" stroke="url(#au)" stroke-width="4"/><path d="M174 308 158 192 123 161 105 93 138 136 153 89 152 156 174 178 198 154 214 59 226 146 191 199Z" fill="url(#au)" stroke="#573031" stroke-width="2"/><path d="M114 116 135 147 170 185 206 151 215 98 215 149 184 198 174 239 164 194Z" fill="#322142"/><circle cx="175" cy="114" r="85" fill="url(#sun)"/><circle cx="175" cy="114" r="51" fill="none" stroke="#e0edff" stroke-width="2"/><path d="M174 43 201 118 174 160 148 117Z" fill="#76e5ff" filter="url(#glow)"/><use href="#ruby" transform="translate(174 109) scale(2 3.2)"/><use href="#spark" transform="translate(175 69) scale(1.8)"/>'+rep(6,i=>'<path d="M165 '+(221+i*19)+'l9 23 10-23" stroke="url(#au)" stroke-width="3" fill="none"/>'),
+'<path d="M215 17Q119 123 175 393L175 455Q118 604 223 714" fill="none" stroke="#150f19" stroke-width="23"/><path d="M215 17Q119 123 175 393L175 455Q118 604 223 714" fill="none" stroke="url(#au)" stroke-width="17"/><path d="M215 17Q119 123 175 393L175 455Q118 604 223 714" fill="none" stroke="#763c28" stroke-width="9"/><path d="M216 18 215 720" stroke="#fff1be" stroke-width="1.8"/><path d="M224 4 204 104 184 83 165 128 151 75 192 53ZM135 179 158 237 188 201 171 276 178 338 190 374 147 335 130 282 152 293Z" fill="url(#au)" stroke="#5b3122" stroke-width="2"/><path d="M156 254 177 233 163 293 148 221Z" fill="url(#gem)"/><use href="#ruby" transform="translate(163 317) scale(1.2)"/>'
+];
+function look(i,change){
+ const pieces={backlook:back,coat:coats,armor,forelook:front,weapon:weapons};
+ $('game').dataset.look=i<3?paths[i].key:shapes[roles[i-3][9]];
+ for(const name of ['--a','--halo','--plume','--cloud'])$('game').style.removeProperty(name);
+ if(i>=3){
+  $('game').style.setProperty('--a',tints[i]);$('game').style.setProperty('--halo',tints[i]);
+  $('game').style.setProperty('--plume','hsl('+(i*49%360)+' 51% 38%)');
+  $('game').style.setProperty('--cloud','hsl('+(i*49%360)+' 34% 35%)');
+ }
+ $('armor').style.filter=i>=3?'hue-rotate('+(i*49%360)+'deg)':'';
+ for(const [id,p] of Object.entries(pieces)){
+  $(id).innerHTML=p[i];
+  if(change&&!reduced)$(id).animate([{clipPath:'polygon(0 100%,100% 100%,100% 120%,0 120%)',filter:'brightness(3)'},{clipPath:'polygon(0 -34%,100% -30%,100% 120%,0 120%)',filter:'brightness(1)'}],{duration:570,easing:'cubic-bezier(.16,.76,.32,1)'});
+ }
+ if(!change||reduced){$('effects').getAnimations().forEach(a=>a.cancel());$('effects').replaceChildren();return;}
+ const fx=$('effects');fx.getAnimations().forEach(a=>a.cancel());
+ fx.innerHTML='<g stroke="var(--a)" fill="none" stroke-width="3"><ellipse cx="296" cy="387" rx="242" ry="65" transform="rotate(-16 296 387)"/><ellipse cx="296" cy="389" rx="254" ry="57" transform="rotate(-9 296 389)"/></g>'+rep(62,i=>'<use href="#spark" transform="translate('+(63+rnd()*455)+' '+(272+rnd()*204)+') scale('+(.25+rnd())+')"/>');
+ const flash=fx.animate([{transform:'translateY(225px)',opacity:0},{opacity:1,offset:.21},{transform:'translateY(-320px)',opacity:0}],{duration:780,easing:'ease-out'});flash.onfinish=()=>fx.replaceChildren();
+}
+
+const paths=[
+ {key:'war',name:'Воин',gear:'Палаш и латы',skills:[['Заслон','Первый удар врага слабее на 30% (100 → 70).'],['Натиск','Первый удар героя сильнее на 25% (100 → 125).']],start:'На перевале я научилась держать строй у цепи подъёмного моста.'},
+ {key:'mage',name:'Маг',gear:'Посох и мантия',skills:[['Ледяное эхо','Первый удар замедляет врага на 2 с.'],['Свет маяка','В начале боя щит на 12% здоровья.']],start:'Я повторила звон в чаше с водой. По краям проступил лёд.'},
+ {key:'archer',name:'Лучница',gear:'Лук и колчан',skills:[['Метка ветра','Первый выстрел союзника сильнее на 20%.'],['Шаг в тень','Первый выстрел врага проходит мимо.']],start:'Училась брать поправку на ветер по лентам над дорогой.'}
+];
+const roles=[
+ ['Копейщица',6,'Пика и латный ворот','Дальний выпад','Первый удар достаёт второй ряд.','Упор','Первый рывок врага остановлен.','На мосту длина древка важнее остроты клинка.','#ffd38d',0,'pike','M24 1 32 19 24 15 16 19ZM24 15v31M8 11l14 15L9 22l13 12m18-23L26 26l13-4-13 12'],
+ ['Целительница',6,'Жезл и белый шёлк','Живой свет','Первое исцеление восстанавливает ещё 20% здоровья.','Тёплый круг','В начале боя отряд лечит 5% здоровья.','Ритм колокола помогает раненым дышать ровнее.','#9bf5cd',1,'orb','M20 5h8v13h13v8H28v14h-8V26H7v-8h13zM4 28q2 13 20 17 18-4 20-17'],
+ ['Дуэлянтка',6,'Рапира и плащ','Рипост','После первого блока герой наносит ответный удар.','Финт','Первый удар игнорирует 15% брони.','На тесной лестнице башни я научилась уходить от клинка на полшага.','#ffabbd',2,'foil','M5 41 41 5 35 17 12 38M4 24q21-1 20 19M13 34q11 6 14-7M7 6l12 9m-15-1 9 5'],
+ ['Хранительница',12,'Секира и латы','Оплот','Герой принимает на себя первый удар по союзнику.','Каменная кожа','В первые 3 секунды броня выше на 20%.','Я держала дверь хранилища, пока люди выходили.','#bcd7ff',0,'axe','M24 3 43 12 37 32 24 45 11 32 5 12ZM24 9v29L13 28 10 16 24 9 38 16 35 28 24 38'],
+ ['Чародейка',12,'Кристалл и парча','Разряд','Первый удар задевает ещё одну цель на 30% силы.','Гроза','Первая молния оглушает на секунду.','Грозу слышно задолго до первого раската.','#c2aaff',1,'staff','M31 2 10 28l13-3-7 21 22-29-14 3ZM8 10l7 5m21 19 6 6M2 19l7 1m30 7 6 1'],
+ ['Следопыт',18,'Длинный лук и мех','Засада','Первый выстрел замедляет врага на 3 секунды.','Сокол','Первый удар по заднему ряду сильнее на 15%.','Снег хранит каждый шаг. Надо только успеть прочесть след.','#99dfb8',2,'bow','M24 44 14 31 5 28 9 19 5 5 18 13 24 10 30 13 43 5 39 19 43 28 34 31ZM9 19l12 6-7 1zm30 0-12 6 7 1zM20 34h8l-4 5z'],
+ ['Жрица',18,'Скипетр и вуаль','Клятва','Первый союзник на грани гибели сохраняет 1 ОЗ.','Утренняя звезда','Первое исцеление снимает один яд.','Храм доверил мне колокольню на рассвете.','#ffda95',1,'orb','M24 1 30 17 45 24 30 30 24 47 18 30 3 24 18 17ZM24 9v30M9 24h30M8 8l7 7M40 8l-7 7M8 40l7-7m25 7-7-7'],
+ ['Берсерк',24,'Секира и кольчуга','Раскол','Первый удар снимает 10% брони цели.','Гнев','При падении здоровья ниже половины урон растёт на 10% на 5 с.','Привыкла колоть мокрые брёвна с одного замаха.','#ff9670',0,'axe','M21 5h6v39h-6ZM21 12Q8 16 6 5L2 29Q12 21 21 24M27 12Q40 16 42 5L46 29Q36 21 27 24'],
+ ['Ловчая',24,'Копьё и капюшон','Петля','Первый быстрый враг задержан на 2 секунды.','Гон','Урон по замедленным целям повышен на 10%.','Сначала я научилась ждать, потом бросать копьё.','#e0e598',2,'pike','M24 43Q9 40 14 29L24 22 34 29Q39 40 24 43ZM5 20q4-8 9 3-3 9-9-3M43 20q-4-8-9 3 3 9 9-3M15 5q6-3 7 10-7 6-7-10M33 5q-6-3-7 10 7 6 7-10'],
+ ['Солнцевед',36,'Солнечный жезл','Зенит','Первый луч ослепляет на 2 секунды.','Восход','Первый щит поглощает на 20% больше урона.','В полдень мой колокол не отбрасывает тени.','#ffbc78',1,'orb','M24 12a12 12 0 1 0 .1 0M24 1v7m0 32v7M1 24h7m32 0h7M8 8l5 5m22 22 5 5M8 40l5-5m22-22 5-5M24 16l5 8-5 8-5-8z']
+];
+const tints=['#ffd48d','#b9cbff','#c5ee9e',...roles.map(r=>r[8])];
+const openAt=[1,6,6,...roles.map(r=>r[1])];
+const shapes=['war','mage','archer'];
+const extraWeapon={
+ shaft:'<path d="M167 145H182V590H167Z" fill="url(#hide)" stroke="url(#au)" stroke-width="3"/>'+rep(12,i=>'<path d="M166 '+(166+i*19)+'l17 9" stroke="url(#au)" stroke-width="3"/>'),
+ pike:'<path d="M174 7 202 132 174 189 146 132Z" fill="url(#steel)" stroke="url(#au)" stroke-width="3"/><path d="M174 13V162L150 129Z" fill="url(#gem)"/><path d="M138 123 174 152 211 122 199 149 174 174 146 149Z" fill="url(#au)"/><use href="#ruby" transform="translate(174 153)"/><path d="M169 166Q132 192 147 227T111 288L129 234Q117 172 169 166" fill="url(#cape)"/>',
+ axe:'<path d="M173 69Q120 97 103 41L81 163Q125 121 173 151Q219 124 257 162L236 45Q221 91 173 69Z" fill="url(#steel)" stroke="url(#au)" stroke-width="5"/><path d="M103 44 114 125 82 162ZM236 46 226 127 255 161Z" fill="url(#gem)"/><path d="M174 21 193 108 174 170 155 108Z" fill="url(#au)"/><use href="#ruby" transform="translate(174 107) scale(1.3)"/>',
+ orb:'<path d="M174 191 119 117 126 86 143 122 174 139 209 121 225 71 226 109Z" fill="url(#au)" stroke="var(--a)" stroke-width="2"/><circle cx="174" cy="93" r="79" fill="url(#sun)"/><circle cx="174" cy="93" r="35" fill="url(#gem)" stroke="#fff4e2" stroke-width="2"/><use href="#spark" transform="translate(168 86) scale(2.6)"/><path d="M174 25 239 91 174 160 108 91Z" stroke="var(--a)" stroke-width="2" fill="none"/>'
+};
+roles.forEach(([name,required,gear,s,f,t,e,start,tint,base,wp,d],j)=>{
+ const key='role'+j;
+ paths.push({name,gear,skills:[[s,f],[t,e]],start,key});
+ document.querySelector('svg defs').insertAdjacentHTML('beforeend','<symbol id="'+key+'" viewBox="0 0 48 48"><path d="'+d+'" stroke-width="2.1" fill="currentColor" fill-opacity=".12"/></symbol>');
+ back.push(back[base]);coats.push(coats[base]);armor.push(armor[base]);
+ front.push(front[base]+'<g transform="translate(383 316)"><circle r="26" fill="#19242b" stroke="url(#au)" stroke-width="4"/><use href="#'+key+'" x="-20" y="-20" width="40" height="40" fill="none" stroke="'+tint+'" color="'+tint+'"/></g>');
+ weapons.push(wp==='bow'?weapons[2]:wp==='staff'?weapons[1]:wp==='foil'?weapons[0].replace('199 113','184 113').replace('149 113','164 113'):extraWeapon.shaft+extraWeapon[wp]);
+});
+const known=()=>classes.filter(c=>c.lvl>0).length;
+function pathIcon(i){
+ return '<span class="medal" style="--c:'+tints[i]+'"><svg class="ic"><use href="#'+paths[i].key+'"/></svg></span>';
+}
+function available(){
+ return paths.map((p,i)=>i).filter(i=>!classes[i].lvl&&unlocked(i));
+}
+function catalog(){
+ if(away)return;
+ const free=available(),locked=paths.map((_,i)=>i).filter(i=>!classes[i].lvl&&!unlocked(i));
+ let ids=free.concat(locked);
+ const group=(title,arr,blocked)=>!arr.length?'':'<div class="cap catGroup">'+title+' · '+arr.length+'</div>'+arr.map(i=>'<button class="catalogItem row" data-class="'+i+'" aria-pressed="false">'+pathIcon(i)+'<span>'+paths[i].name+'<small>'+(blocked?'Нужен '+openAt[i]+'-й уровень':paths[i].skills[0][0])+'</small></span></button>').join('');
+ $('modal').classList.add('catalog','gl-catalog');
+ modal(heroName+' · лучший уровень '+peak(),'Освоить класс','<div class="catalogBody"><div id="classList">'+group('Доступные',free,false)+group('Закрытые',locked,true)+'</div><div id="preview"></div></div>');
+ function preview(i){
+ const p=paths[i],ok=unlocked(i);
+ $('classList').querySelectorAll('[data-class]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.class===i)));
+ $('preview').innerHTML='<div class="cap">'+(ok?'Доступен · ур. 1':'Пока закрыт')+'</div><div class="emblem">'+pathIcon(i)+'</div><h3>'+p.name+'</h3><div class="gearline">'+p.gear+'</div><div class="gift"><strong>'+p.skills[0][0]+'</strong><div>'+p.skills[0][1]+'</div></div><div class="costInfo">'+(ok?'Бесплатно. Опыт ×2 до '+peak()+'-го уровня. Золото и руны общие.':'Достигни '+openAt[i]+'-го уровня любым классом. Сейчас лучший уровень — '+peak()+'.')+'</div><button id="accept" class="gl-btn gl-primary" '+(ok?'':'disabled')+'>'+(ok?'Освоить · '+p.name:'Нужен '+openAt[i]+'-й уровень')+'</button>';
+ $('accept').onclick=()=>{
+ if(!unlocked(i)||classes[i].lvl||away)return;
+ classes[i].lvl=1;$('modal').close();choose(i);
+ };
+ }
+ const options=[...$('classList').querySelectorAll('[data-class]')];
+ const setTab=btn=>options.forEach(row=>row.tabIndex=btn===row?0:-1);
+ $('classList').setAttribute('role','group');
+ $('classList').setAttribute('aria-label','Новые классы. Перемещайтесь стрелками вверх и вниз.');
+ $('classList').setAttribute('aria-keyshortcuts','ArrowUp ArrowDown Home End');
+ options.forEach((b,index)=>{
+  b.onclick=()=>{setTab(b);preview(+b.dataset.class);b.focus({preventScroll:true})};
+  b.onkeydown=e=>{
+   if(e.altKey||e.ctrlKey||e.metaKey||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+   const dest=e.key==='Home'?0:e.key==='End'?options.length-1:Math.max(0,Math.min(options.length-1,index+(e.key==='ArrowDown'?1:-1)));
+   e.preventDefault();
+   const button=options[dest];
+   button.click();button.scrollIntoView({block:'nearest'});
+  };
+ });
+ setTab(options[0]);
+ if(ids.length===1||!free.length)preview(ids[0]);
+ else $('preview').innerHTML='<div class="cap">Свободный выбор</div><div class="emblem"><span class="medal" style="--c:var(--gold)"><svg class="ic"><use href="#seal"/></svg></span></div><h3>Выберите класс</h3><div class="gearline">Сравните оружие и навыки</div><div class="gift"><strong>Старт с 1-го уровня</strong><div>Освоенные классы, золото и руны сохранятся.</div></div><div class="costInfo">До '+peak()+'-го уровня опыт за победу удваивается. Освоение бесплатно.</div><div class="gl-meta" style="margin-top:auto">↑ ↓ Выбор класса</div>';
+}
+$('add').onclick=catalog;
+$('modal').addEventListener('close',()=>{if(!$('modal').open)$('modal').classList.remove('catalog')});
+const narrow=matchMedia('(max-width:955px)');
+function arrows(){
+ const list=$('owned'),horizontal=narrow.matches;
+ const value=horizontal?list.scrollLeft:list.scrollTop;
+ const end=horizontal?list.scrollWidth-list.clientWidth:list.scrollHeight-list.clientHeight;
+ $('prev').hidden=$('next').hidden=end<=2;
+ $('prev').disabled=value<1||away;$('next').disabled=end-value<2||away;
+}
+function shift(n){
+ $('owned').scrollBy({left:narrow.matches?158*n:0,top:narrow.matches?0:88*n,behavior:reduced?'instant':'smooth'});
+}
+$('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
+$('owned').onscroll=arrows;
+function reveal(){
+ const b=$('pick'+active),list=$('owned');
+ if(!b)return;
+ const box=b.getBoundingClientRect(),scroll=list.getBoundingClientRect();
+ const delta=narrow.matches?box.left-scroll.left+(box.width-scroll.width)/2:box.top-scroll.top+(box.height-scroll.height)/2;
+ if(narrow.matches)list.scrollLeft+=delta;else list.scrollTop+=delta;
+ arrows();
+}
+new ResizeObserver(()=>{arrows();reveal()}).observe($('owned'));
+function roster(){
+ const ids=paths.map((_,i)=>i).filter(i=>classes[i].lvl);
+ const list=$('owned');
+ if(list.dataset.set!==ids.join(',')){
+  list.dataset.set=ids.join(',');
+  list.innerHTML=ids.map(i=>'<button class="path" id="pick'+i+'" style="--c:'+tints[i]+'">'+pathIcon(i)+'<span><strong>'+paths[i].name+'</strong><span></span></span></button>').join('');
+  ids.forEach(i=>$('pick'+i).onclick=()=>choose(i));
+ }
+ ids.forEach(i=>{
+ const b=$('pick'+i);
+ b.disabled=away;b.setAttribute('aria-pressed',String(i===active));
+ b.querySelector('span span').innerHTML='Ур. '+classes[i].lvl+' <em>'+(i===active?(away?'В походе':'Активен'):classes[i].lvl<peak()?'×2':classes[i].lvl===60?'Мастер':'')+'</em>';
+ });
+ $('count').textContent='Мои классы · '+ids.length;
+ $('add').disabled=away||known()===paths.length;
+ $('add').innerHTML=known()===paths.length?'Все классы изучены':'<span>+</span> Освоить класс';
+ $('free').textContent=away?'Смена пути доступна после возвращения.':known()===paths.length?'Все классы изучены.':available().length?'Доступно классов · '+available().length+'\nСмена бесплатна.':'Новые классы с ур. '+(openAt.find(n=>n>peak())||60)+'.';
+ arrows();
+}
+
+const fmt=n=>n.toLocaleString('ru-RU');
+const scenes=[
+ ['До воплощения','Воин 5 · 25 опыта до выбора нового класса.',[5],0,3],
+ ['Первое воплощение','Воин 6 и лучница 2 · четыре класса на выбор.',[6,0,2],0,0],
+ ['На пороге наследия','Воин 60 · маг 59. Доведи мага до 60.',[60,59,12],1,0],
+ ['Три пути на пике','Воин, маг и лучница 60. Выбери навык и смени его.',[60,60,60],1,0],
+ ['Перед испытанием','Воин 9 · ещё 25 опыта до личного пути.',[9,0,3],0,3],
+ ['Двенадцать классов','Прокрути список и вернись к изученному классу.',[60,60,40,7,9,22,17,45,33,12,31,40],10,0]
+,
+ ['Меньше опыта','Лес · уровень 7, +1 к опыту за победу.',[7,0,3],0,0],
+ ['Добыча без опыта','Лес · уровень 8. Сравните с рудником.',[8,0,3],0,0],
+ ['У порога','Лес · ещё 25 опыта до замедления.',[5],0,3]
+];
+let active,classes,gold,bond,away,timer;
+const peak=()=>Math.max(...classes.map(c=>c.lvl));
+const unlocked=i=>peak()>=openAt[i];
+const finished=()=>classes.filter(c=>c.lvl===60).length;
+const allowed=(a,b)=>a!==b&&classes[a]?.lvl===60&&classes[b]?.lvl===60;
+const passing=()=>bond&&bond.to===active;
+function note(msg){
+ $('notice').hidden=true;clearTimeout(timer);
+ if(!msg)return;
+ $('notice').textContent=msg;void $('notice').offsetHeight;
+ $('notice').hidden=false;timer=setTimeout(()=>$('notice').hidden=true,3750);
+}
+function start(i){
+ const [, ,levels,chosen,rem]=scenes[i];
+ active=chosen;away=false;bond=null;gold=9800;
+ classes=paths.map((path,k)=>({lvl:levels[k]||0,xp:k===active?rem:0,count:0,log:levels[k]?[path.start]:[]}));
+ resetRoad(i);note('');look(active,false);render();reveal();
+}
+function choose(i){
+ if(away||active===i||!classes[i]?.lvl)return;
+ active=i;
+ const c=classes[i],first=!c.log.length;
+ if(first)c.log.push(paths[i].start);
+ look(i,true);render();reveal();note((first?'Новый путь':'Возвращение')+' · '+paths[i].name+' '+c.lvl);
+}
+// Рубежи заданы для местности. Порог не сдвигается при повторном входе.
+const resources=[
+ {kind:'Брёвна',verb:'За брёвнами',loot:3,coins:12,times:4,ms:3000},
+ {kind:'Металл',verb:'За металлом',loot:2,coins:18,times:3,ms:4000}
+];
+const runs=[
+ ['Сосновый бор','I–3'],['Медный рудник','I–7'],['Роща у моста','I–19'],
+ ['Каменоломня','I–32'],['Пихтовый склон','II–5'],['Северная шахта','II–18'],
+ ['Лесная гряда','III–7'],['Старые штольни','III–26'],['Заливной луг','IV–6'],
+ ['Железная жила','IV–31'],['Дальний лес','V–5'],['Высокий карьер','V–32']
+].map(([name,code],i)=>({...resources[i%2],material:i%2,name,code,normal:Math.min(60,i*5+6),cap:Math.min(60,i*5+8)}));
+let cleared=1;
+function rateAt(level,route,best=peak()){
+ if(level>=route.cap)return 0;
+ if(level===route.normal+1)return 1;
+ if(level===route.normal)return 5;
+ return level<best?50:25;
+}
+function rateNote(level,r){
+ const n=rateAt(level,r);
+ if(!n)return 'Только добыча';
+ if(n===1||n===5)return 'Мало опыта · +'+n+' за победу';
+ return n===50?'Опыт ×2 до ур. '+Math.min(peak(),r.normal):'До ур. '+r.normal+' · +25 за победу';
+}
+function previewGain(c,r,best=peak()){
+ return Math.min(100-c.xp,rateAt(c.lvl,r,best));
+}
+function duration(s){
+ return s>=60?Math.floor(s/60)+' мин'+(s%60?' '+s%60+' с':''):s+' с';
+}
+function forecast(c,i,repeat=c.repeat){
+ const r=runs[i],extra=c.bonuses.filter(x=>x==='coins').length;
+ const loot=r.loot+c.bonuses.length-extra,coins=r.coins+extra*3;
+ const sim={lvl:c.lvl,xp:c.xp};
+ const best=peak();
+ let xp=0,times=0;
+ const untilLimit=repeat&&c.lvl<r.cap;
+ while(untilLimit?sim.lvl<r.cap:times<r.times){
+  const earned=previewGain(sim,r,best);
+  xp+=earned;sim.xp+=earned;times++;
+  if(sim.xp===100){sim.xp=0;sim.lvl++}
+ }
+ return {loot,coins,xp,times,seconds:r.ms*times/1000};
+}
+function summaryOf(c,i){
+ const r=runs[i],f=forecast(c,i,false);
+ return '+'+f.loot*r.times+(r.material?' металла':' брёвен')+
+  ' · +'+f.coins*r.times+' золота'+(f.xp?' · +'+f.xp+' опыта':' · Без опыта');
+}
+function routePicker(){
+ if(away)return;
+ const c=classes[active];
+ const content='<p class="gl-copy">Добыча за 12 секунд · '+paths[active].name+', ур. '+c.lvl+'</p>'+
+  runs.slice(0,cleared+1).map((r,i)=>{
+   const behind=i>Math.floor((c.lvl-1)/5);
+   const recommended=i===Math.floor((c.lvl-1)/5);
+   return '<button class="travel-choice" data-route="'+i+'" aria-pressed="'+(c.route===i)+'" '+(behind?'disabled':'')+'><strong>'+r.code+' · '+r.name+'</strong><b>'+
+    (behind?'С уровня '+(1+i*5):c.route===i?'Выбран':recommended?'По уровню':'Выбрать')+'</b><span>'+(behind?r.kind+' · Золото':summaryOf(c,i))+'</span><span class="gl-meta">'+
+    (behind?'Сначала повысьте уровень класса.':rateNote(c.lvl,r)+' · Предел '+r.cap)+'</span></button>';
+  }).join('')+(cleared+1<runs.length?'<p class="gl-meta milestone-next">Следующий маршрут откроется после этапа '+runs[cleared+1].code+'.</p>':'');
+ modal('Пройденные этапы','Куда отправиться?',content);
+ $('content').querySelectorAll('[data-route]').forEach(btn=>btn.onclick=()=>{
+  if(away||btn.disabled)return;
+  c.route=Number(btn.dataset.route);c.repeat=false;$('modal').close();render();
+ });
+}
+const trials=['Удержать переправу','Остановить погоню','Защитить дозор'];
+let inventory=[0,0],trip=null,ticker=0;
+function resetRoad(scene){
+ cleared=[0,1,11,11,2,11,1,1,1][scene]??1;
+ clearInterval(ticker);ticker=0;trip=null;inventory=[0,0];
+ for(const c of classes){
+  c.xp*=25;c.repeat=false;
+  c.route=Math.max(0,Math.min(cleared,Math.floor((c.lvl-1)/5)));
+  if(scene===1||scene>=6)c.route=0;c.income=0;c.recent='';
+  c.bonuses=[];c.trials=[];c.choices=[];
+  for(let n=5;n<=c.lvl;n+=5){
+   if(n<c.lvl-1){if(n%10)c.bonuses.push('coins');else c.trials.push(n)}
+   else c.choices.push(n);
+  }
+ }
+}
+function grow(c,amount){
+ if(c.lvl===60)return 0;
+ c.xp+=amount;
+ if(c.xp>=100){
+  c.lvl++;c.xp-=100;
+  if(c.lvl%5===0)c.choices.push(c.lvl);
+  if(c.lvl===60)c.xp=0;
+ }
+ return amount;
+}
+function depart(kind='gather'){
+ if(away)return;
+ const c=classes[active],challenge=kind==='trial',i=c.route,r=runs[i];
+ if(challenge&&(!c.choices.length||c.choices[0]%10))return;
+ const f=forecast(c,i);
+ trip={challenge,i,done:0,coins:0,xp:0,loot:0,start:performance.now(),beginLevel:c.lvl,
+  interval:challenge?5000:r.ms,total:challenge?1:f.times,unitLoot:f.loot,unitGold:f.coins,
+  name:challenge?(trials[active]||'Личный путь')+' · '+c.choices[0]:r.name};
+ away=true;c.recent='';render();updateTrip();
+ ticker=setInterval(updateTrip,100);
+}
+function report(j){
+ return j.challenge?'Испытание пройдено · '+paths[active].skills[0][0]+' +1':
+  runs[j.i].kind+' +'+j.loot+' · Золото +'+j.coins+(j.xp?' · Опыт +'+j.xp:'');
+}
+function updateTrip(){
+ if(!trip)return;
+ const j=trip,c=classes[active],elapsed=Math.max(0,performance.now()-j.start);
+ while(j.done<j.total && elapsed >= (j.done+1)*j.interval){
+  j.done++;
+  if(j.challenge){
+   c.trials.push(c.choices.shift());
+  }else{
+   const xp=grow(c,previewGain(c,runs[j.i]));
+   inventory[runs[j.i].material]+=j.unitLoot;gold+=j.unitGold;c.income+=j.unitGold;
+   j.coins+=j.unitGold;j.xp+=xp;j.loot+=j.unitLoot;c.count++;
+  }
+  $('gold').textContent=fmt(gold);
+  $('result').textContent=report(j);
+  $('level').textContent='Ур. '+c.lvl+' / 60';
+  displayXP(c);
+  roster();
+ }
+ if(j.done===j.total){finishTrip();return}
+ const left=Math.ceil((j.interval*j.total-elapsed)/1000);
+ $('timeLeft').textContent=duration(left)+' до возврата';
+ $('place').textContent=j.name;
+ $('onRoad').querySelector('i').style.width=Math.min(100,elapsed*100/(j.total*j.interval))+'%';
+ $('result').textContent=j.done?report(j):j.challenge?'Личное испытание · '+paths[active].skills[0][0]:'Первая добыча через '+Math.ceil((j.interval-elapsed)/1000)+' с';
+ $('safeExit').textContent=j.challenge?'Если уйти раньше, испытание можно повторить.':'Завершено '+j.done+' из '+j.total+' · При отзыве добыча сохранится.';
+}
+function finishTrip(){
+ if(!trip)return;
+ clearInterval(ticker);ticker=0;
+ const j=trip,c=classes[active],full=j.done===j.total;
+ away=false;trip=null;c.repeat=false;
+ c.recent=j.done?report(j):'Поход прерван до первой награды';
+ c.log.unshift(j.name+' · '+(full?'Завершено':'Возврат раньше срока')+' · '+c.recent);
+ render();
+ note(c.lvl!==j.beginLevel?'Уровень '+j.beginLevel+' → '+c.lvl:(full&&!j.challenge?'Возвращение с добычей':'Возвращение во двор'));
+}
+function displayXP(c){
+ const fast=rateAt(c.lvl,runs[c.route])===50,next=c.choices[0]||Math.ceil((c.lvl+1)/5)*5;
+ $('experience').hidden=c.lvl===60;
+ $('target').textContent='Опыт · '+c.xp+' / 100';
+ $('bar').setAttribute('aria-valuenow',c.xp);
+ $('bar').firstElementChild.style.width=c.xp+'%';
+ $('tempo').classList.toggle('fast',fast);
+ $('tempo').textContent=rateNote(c.lvl,runs[c.route]);
+ $('milestone').textContent=c.choices.length?(next%10?'Выбрать улучшение':'Пройти испытание'):(next%10?'Улучшение':'Испытание')+' · ур. '+next;
+ $('milestone').disabled=away;
+}
+function progressDialog(){
+ if(away)return;
+ const c=classes[active],ready=c.choices.length>0;
+ const n=ready?c.choices[0]:Math.ceil((c.lvl+1)/5)*5,quest=n%10===0;
+ let html;
+ if(!ready){
+  html='<p>На '+n+'-м уровне '+(quest?'откроется личное испытание класса. Победа усилит навык «'+paths[active].skills[0][0]+'».':'можно выбрать прибавку к добыче или к золоту.')+'</p>'+
+   '<p class="milestone-next">До рубежа осталось '+((n-c.lvl)*100-c.xp)+' опыта. Его дают походы за ресурсами.</p>';
+ }else if(!quest){
+  html='<p class="gl-copy">Выберите одно улучшение для класса «'+paths[active].name+'». Оно действует в следующих походах.</p>'+
+   '<button class="travel-choice" data-perk="cargo"><strong>Вместительный ранец</strong><b>+1 за вылазку</b><span>Больше брёвен или металла за победу.</span></button>'+
+   '<button class="travel-choice" data-perk="coins"><strong>Выгодный заказ</strong><b>+3 за вылазку</b><span>Больше золота за каждую победу.</span></button>';
+ }else{
+  html='<p class="gl-copy">Только '+paths[active].name.toLowerCase()+' · '+(trials[active]||'Личный путь')+'.</p>'+
+   '<p class="reward">Награда за победу — «'+paths[active].skills[0][0]+'» +1.</p><p>Это отдельный путь класса. Опыт можно продолжать получать в обычных походах.</p>'+
+
+   '<button class="gl-btn gl-primary route-accept" id="takeTrial">Пройти испытание · 5 с</button>';
+ }
+ modal('Ур. '+n+' · '+paths[active].name,quest?'Личное испытание':'Улучшение добычи',html);
+ $('content').querySelectorAll('[data-perk]').forEach(btn=>btn.onclick=()=>{
+  if(c.choices[0]!==n||away)return;
+  c.choices.shift();c.bonuses.push(btn.dataset.perk);
+  c.log.unshift('Ур. '+n+' · '+btn.querySelector('strong').textContent);
+  $('modal').close();render();
+ });
+ if($('takeTrial'))$('takeTrial').onclick=()=>{$('modal').close();depart('trial')};
+}
+function inherit(from,k){
+ if(away||!allowed(from,active)||!paths[from].skills[k])return;
+ if(passing()&&bond.from===from&&bond.k===k)return;
+ if(bond)classes[bond.to].log.unshift('Освобождена ячейка наследия.');
+ bond={from,to:active,k};
+ classes[active].log.unshift('Принят навык «'+paths[from].skills[k][0]+'» · '+paths[from].name+'.');
+ $('modal').close();render();note('Наследие · '+paths[from].skills[k][0]);
+}
+function selectSkill(){
+ if(away||classes[active].lvl!==60||finished()<2)return;
+ let html='<p class="small">Только родной навык другого пути 60-го уровня. Новое умение занимает одно из пяти мест. '+(bond?'Новый выбор заменит «'+paths[bond.from].skills[bond.k][0]+'» у получателя «'+paths[bond.to].name+'».':'Навык действует лишь на пути получателя.')+'</p>';
+ paths.forEach((p,i)=>{
+ if(i===active||!classes[i].lvl)return;
+ if(!allowed(i,active)){html+='<p class="small" style="padding-block:8px">'+p.name+' · '+classes[i].lvl+'/60 · пока недоступно</p>';return;}
+ html+=p.skills.map(([s,fx],k)=>'<button class="option" data-from="'+i+'" data-k="'+k+'" '+(passing()&&bond.from===i&&bond.k===k?'disabled':'')+'>'+s+' · '+p.name+'<span>'+fx+'</span></button>').join('');
+ });
+ modal('Наследие · '+paths[active].name,'Выбрать навык',html);
+ $('content').querySelectorAll('[data-from]').forEach(btn=>btn.onclick=()=>inherit(+btn.dataset.from,+btn.dataset.k));
+}
+function master(){
+ const ready=finished()>=2;
+ const effect=passing()?paths[bond.from].skills[bond.k]:null;
+ $('master').innerHTML='<div class="row between"><span class="cap">Наследие</span><span class="tempo">На ур. 60 · '+finished()+'</span></div><div class="slot"><h3>'+(effect?effect[0]:'Навык другого класса')+'</h3><p>'+(effect?paths[bond.from].name+' → '+paths[active].name+' · '+effect[1]:ready?bond?'Навык «'+paths[bond.from].skills[bond.k][0]+'» ждёт на пути «'+paths[bond.to].name+'».':'Доступен один дополнительный навык.':'Нужен ещё один путь 60-го уровня.')+'</p></div><p>'+(ready?'Действует только у получателя. Новый навык заменяет прежний.':'Перейди на другой путь. С полученным опытом он растёт вдвое быстрее до 60-го уровня.')+'</p>'+(ready?'<button class="buy" id="select">'+(effect?'Сменить навык':'Выбрать навык')+'</button>':'<button class="buy" id="nextClass">Сменить путь</button>');
+ if(ready)$('select').onclick=selectSkill;
+ else $('nextClass').onclick=()=>{
+ const next=classes.findIndex((c,i)=>i!==active&&c.lvl);
+ if(next<0)catalog();else choose(next);
+ };
+}
+function render(){
+ const p=paths[active],c=classes[active],done=c.lvl===60;
+ $('gold').textContent=fmt(gold);
+ $('active').textContent=away?'В походе':done?'Путь освоен':'Активный путь';
+ roster();
+ $('className').textContent=p.name;$('level').textContent='Ур. '+c.lvl+' / 60';
+ $('gearIcon').setAttribute('href','#'+p.key);$('gear').textContent=p.gear;$('skill').textContent=p.skills[0][0];
+ $('journey').hidden=done&&!away;$('master').hidden=away||!done;
+ $('outing').hidden=away;$('onRoad').hidden=!away;
+ $('go').classList.toggle('travelling',away||done);
+ $('recent').textContent=away||!c.recent?'':'Итог · '+c.recent;
+ $('skill').textContent=p.skills[0][0]+(c.trials.length?' +'+c.trials.length:'');
+ displayXP(c);
+ $('depart').textContent=away?'Отозвать героя':done?'Выбрать поход':runs[c.route].verb+' · '+duration(forecast(c,c.route).seconds);
+ $('details').disabled=away;
+ $('stages').disabled=away; $('restart').disabled=away;
+ if(away)return;
+ if(done){master();return}
+ const route=runs[c.route];
+ $('land').textContent=route.name;
+ const gain=forecast(c,c.route);
+ const noXp=c.lvl>=route.cap;
+ $('repeatToggle').hidden=noXp;
+ $('repeat').checked=!!c.repeat;
+ $('repeatLabel').textContent='Повторять до '+route.cap+'-го уровня';
+ $('routes').textContent=c.lvl>=route.normal&&c.route<cleared?'Где быстрее?':'Сменить';
+ $('tempo').classList.toggle('slow',c.lvl>=route.normal);
+ const column=(label,quantity)=>'<span><b>+'+quantity+'</b>'+label+'</span>';
+ $('yield').innerHTML=column(route.kind,gain.loot*gain.times)+column('Золото',gain.coins*gain.times)+column('Опыт',gain.xp);
+ $('stock').textContent=route.code+' · Вылазок '+gain.times+' · На складе '+fmt(inventory[route.material]);
+}
+function modal(pre,title,html){
+ $('content').innerHTML=html;
+ $('modalTitle').textContent=title;
+ $('modalMeta').textContent=pre;
+ $('modal').setAttribute('aria-labelledby','modalTitle');
+ $('modal').classList.toggle('road-panel', !!$('content').querySelector('.travel-choice'));
+ $('modal').classList.toggle('catalog',!!$('classList'));
+ $('modal').classList.toggle('gl-catalog',!!$('classList'));
+ $('modal').showModal();$('modal').scrollTop=0;
+}
+bindGuildDialog($('modal'),()=>document.querySelector('[aria-pressed=true]:not([disabled])'));
+let heroName='Ирма Вейр';
+function showName(){
+ $('heroName').textContent=heroName;
+ $('heroName').classList.toggle('long',[...heroName].length>12);
+ $('art').setAttribute('aria-label','Портрет · '+heroName);
+ document.title=heroName+' · Выбор класса';
+}
+showName();
+$('rename').onclick=()=>{
+ modal('','Сменить имя','<form id="nameForm"><p class="gl-copy" id="nameScope">Это имя будет у героя во всех классах.</p><label class="gl-field"><input id="proposedName" type="text" autocomplete="off" spellcheck="false" aria-label="Новое имя" aria-describedby="nameScope nameHint nameCount"><output id="nameCount" for="proposedName"></output></label><div id="nameHint" role="status"></div><div class="gl-actions"><button id="leaveName" type="button" class="gl-btn">Отмена</button><button id="keepName" type="submit" class="gl-btn gl-primary">Сохранить</button></div></form>');
+ const field=$('proposedName'),keep=$('keepName');
+ field.value=heroName;
+ function validate(){
+  const v=field.value.normalize('NFC').trim().replace(/\s+/gu,' ');
+  const error=!v?'Введи имя.':[...v].length>24?'Сократи имя до 24 знаков.':!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ’'‑–-]*$/u.test(v)?'Используй буквы, цифры, пробел, апостроф или дефис.':'';
+  field.setAttribute('aria-invalid',String(!!error));
+  $('nameCount').textContent=[...v].length+' / 24'; $('nameHint').textContent=error;
+  keep.disabled=!!error||v===heroName;
+  return v;
+ }
+ field.oninput=validate;
+ $('leaveName').onclick=()=>$('modal').close();
+ $('nameForm').onsubmit=e=>{
+  e.preventDefault();const name=validate();
+  if(keep.disabled)return;
+  heroName=name;showName();$('modal').close();
+ };
+ validate();field.focus({preventScroll:true});field.setSelectionRange(field.value.length,field.value.length);
+};
+
+$('story').onclick=()=>modal(heroName,'Звонарка перевала','<p>Когда лавина снесла дозорную башню, звонарка вывела караван из белой мглы. Она отбивала дорогу по ободу разбитого колокола.</p><p>Из отколовшегося края мастер выковал серьгу. Перед каждым боем она касается её и отсчитывает три удара.</p><p class="small">Один кошелёк и две руны на все пути. Смена пути и первое воплощение бесплатны.</p>');
+$('log').onclick=()=>{
+ const c=classes[active],p=paths[active];
+ modal(heroName+' · '+p.name,'Хроника','<p>'+p.gear+'</p><p><b>'+p.skills[0][0]+'</b> · '+p.skills[0][1]+'</p><p>Уровень '+c.lvl+' · '+(c.lvl<60?c.xp+'/100 опыта':'путь освоен')+'</p><p>Завершено вылазок за ресурсы — '+c.count+'. Доход — '+fmt(c.income)+' золота.</p><div class="trip-log">'+c.log.map(t=>'<p class="gl-meta">'+t+'</p>').join('')+'</div>');
+};
+$('details').onclick=()=>{
+ if(away)return;
+ const c=classes[active],r=runs[c.route];
+ const bands=[[0,r.normal,'Обычный темп','+25']];
+ if(r.normal<60)bands.push([r.normal,r.normal+1,'Первый уровень сверх нормы','+5'],[r.normal+1,r.cap,'Второй уровень сверх нормы','+1'],[r.cap,61,'Только добыча','0']);
+ const rows=bands.map(([a,b,label,y])=>'<div class="xp-band '+(c.lvl>=a&&c.lvl<b?'now':'')+'"><span>'+(a===0?'До ур. '+b:a===r.cap?'С ур. '+a:'Ур. '+a+' → '+b)+' · '+label+'</span><b>'+y+'</b></div>').join('');
+ const catchup=c.lvl<peak()&&c.lvl<r.normal?'<p>До уровня '+Math.min(peak(),r.normal)+' опыт за обычную победу удваивается. Золото и материалы не меняются.</p>':'';
+ const next=runs[c.route+1],offer=c.lvl>=r.normal&&next&&c.route<cleared;
+ modal('За одну победу',r.name,'<p class="xp-intro">'+paths[active].name+' · ур. '+c.lvl+' · до повышения '+(100-c.xp)+' опыта</p>'+rows+catchup+
+  (offer?'<button id="quicker" class="gl-btn gl-primary route-accept">Сменить на «'+next.name+'»</button>':next&&c.lvl>=r.normal?'<p>Откройте более сильных врагов на этапе '+next.code+'.</p>':''));
+ if($('quicker'))$('quicker').onclick=()=>{c.route++;c.repeat=false;$('modal').close();render()};
+};
+$('repeat').onchange=()=>{
+ const c=classes[active];
+ c.repeat=!away&&c.lvl<runs[c.route].cap&&$('repeat').checked;
+ render();
+};
+$('routes').onclick=routePicker;
+$('milestone').onclick=progressDialog;
+$('go').onclick=()=>{
+ if(away){updateTrip();if(away)finishTrip();return}
+ if(classes[active].lvl===60){
+  const c=classes[active];
+  modal(paths[active].name,'Поход за ресурсами','<p>Опыт на 60-м уровне больше не растёт. Добыча и золото поступят в гильдию.</p>'+
+   runs.slice(0,cleared+1).map((r,i)=>'<button class="travel-choice" data-peak="'+i+'"><strong>'+r.name+'</strong><b>'+forecast(c,i).seconds+' с</b><span>'+summaryOf(c,i)+'</span></button>').join('')+
+   (c.choices.length?'<button class="gl-btn route-accept" id="peakTrial">Рубеж · ур. '+c.choices[0]+'</button>':''));
+  $('content').querySelectorAll('[data-peak]').forEach(btn=>btn.onclick=()=>{c.route=Number(btn.dataset.peak);$('modal').close();depart()});
+  if($('peakTrial'))$('peakTrial').onclick=()=>{$('modal').close();progressDialog()};
+  return;
+ }
+ depart();
+};
+$('stages').onclick=()=>{
+ modal('Состояния героя','Рубежи воплощения','<p class="small" style="margin-bottom:12px">Выбор новых классов доступен с 6-го уровня. Два пути на 60-м дают один навык. При выборе заменится текущий прогресс.</p>'+scenes.map(([name,desc],i)=>'<button class="option" data-scene="'+i+'">'+name+'<span>'+desc+'</span></button>').join(''));
+ $('content').querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{$('modal').close();start(+b.dataset.scene)});
+};
+$('restart').onclick=()=>{
+ modal('','Начать сначала?','<p>Вернуть воина 6-го уровня, лучницу 2-го и исходное золото? Текущий прогресс будет потерян.</p><button class="go" id="yes">Начать сначала</button>');
+ $('yes').onclick=()=>{$('modal').close();start(1)};
+};
+start(1);
+const dust=$('stars'),ctx=dust.getContext('2d');
+const sparks=Array.from({length:84},()=>[rnd(),rnd(),rnd()*1.7+.3,rnd()*6]);
+function paint(t=0){
+ const w=dust.width,h=dust.height;
+ ctx.clearRect(0,0,w,h);
+ ctx.fillStyle=getComputedStyle($('game')).getPropertyValue('--halo');
+ for(const [x,y,r,p] of sparks){
+ ctx.globalAlpha=.5+.4*Math.sin(p+t*.0015);
+ const u=x*w+Math.sin(p+t*.0006)*14,v=(y*h-t*.008*r%h+h)%h;
+ ctx.beginPath();ctx.arc(u,v,r,0,Math.PI*2);ctx.fill();
+ }
+ if(!reduced)requestAnimationFrame(paint);
+}
+new ResizeObserver(()=>{dust.width=dust.clientWidth;dust.height=dust.clientHeight;if(reduced)paint()}).observe(dust);
+paint();
+const firstAction={ '#name':'rename', '#catalog':'add' }[location.hash]; if(firstAction) { $(firstAction).focus({preventScroll:true}); $(firstAction).click() }
+</script>
+</body></html>

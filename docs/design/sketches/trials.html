@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Испытания гильдии</title>
+<link rel="stylesheet" href="ui/guild.css">
+<style>
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+body{background:var(--gl-bg);color:var(--gl-ink);font:var(--gl-text);font-variant-numeric:tabular-nums}
+button{color:inherit;border:0;background:transparent;padding:0;cursor:pointer;font:inherit;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--gl-focus);outline-offset:3px}
+button:enabled:hover{filter:brightness(1.13)}
+main{max-width:1460px;margin:0 auto;border-bottom:1px solid var(--gl-bronze);background:radial-gradient(ellipse at 70% 0,#173440,transparent 58%),#0a1923}
+header,nav,.brand,.tabs,.limit,.action,.answer{display:flex;align-items:center}
+header{height:80px;padding:0 var(--gl-pad);justify-content:space-between;border-bottom:1px solid var(--gl-bronze);background:linear-gradient(100deg,#08131d,#142833 70%,#10202c)}
+.brand{gap:16px}
+h1,.legend h2{color:var(--gl-title-ink);font:var(--gl-page)}
+nav{height:100%;gap:8px}
+nav button{font:var(--gl-control);padding:0 24px;height:100%;color:var(--gl-muted);border-block:3px solid transparent}
+nav [aria-pressed=true]{color:var(--gl-gold);border-bottom-color:currentColor;background:linear-gradient(0deg,#edbe6724,transparent 78%)}
+nav button:focus-visible{outline-offset:-5px}
+.card:disabled{opacity:.64;cursor:default}
+.canvas{display:grid;grid-template-columns:37% minmax(0,1fr);min-height:624px}
+.vista{position:relative;overflow:hidden;border-right:1px solid #9a7b49}
+.land{position:absolute;background-image:url("art/orders.png");background-size:301% auto;background-position:0 0;background-repeat:no-repeat;inset:0;background-color:#08141e}
+.vista:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#06121c 1%,#06121cf8 14%,#06121c9c 26%,transparent 55%)}
+[data-mode="1"] .land{background-position:50% 0}
+[data-mode="2"] .land{background-position:100% 0}
+[data-mode="1"] .vista:after,[data-mode="2"] .vista:after,.away .vista:after{background:linear-gradient(0deg,#06121c 10%,#06121cfd 45%,transparent 75%)}
+.legend{position:absolute;z-index:1;bottom:40px;left:var(--gl-pad);right:var(--gl-pad);text-shadow:0 2px 6px #000b}
+.legend span{font:var(--gl-key);color:var(--gl-gold);letter-spacing:1.75px;text-transform:uppercase}
+.legend h2{font-size:clamp(30px,3vw,44px);line-height:1.15;margin:10px 0}
+.legend p{font:var(--gl-text);color:var(--gl-ink);text-wrap:pretty}
+article{min-width:0;padding:var(--gl-block) var(--gl-pad);display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+article h2{font:var(--gl-title);color:var(--gl-title-ink);text-wrap:balance}
+article p{color:var(--gl-muted);text-wrap:pretty}
+#brief p{margin-top:8px}
+#brief .tabs{margin-top:20px}
+.tabs{gap:0;flex-wrap:wrap;border:1px solid #47616b;background:#06131d85;border-radius:4px;padding:3px}
+.tabs button{flex:1;padding:8px 6px;font:var(--gl-control);color:var(--gl-muted);min-height:42px}
+.tabs [aria-pressed=true]{color:var(--gl-title-ink);background:#29434a;box-shadow:inset 0 0 0 1px #b89a65;border-radius:2px}
+.limit{margin:0 0 12px;justify-content:space-between;gap:12px}
+.limit strong{font:var(--gl-control);color:var(--gl-ink)}
+.limit span{font:var(--gl-note);color:var(--gl-muted)}
+.roster{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.card,.ability{border-radius:4px;border:1px solid #3c5862;background:linear-gradient(145deg,#172e38,#0d1f2c);text-align:left;overflow:hidden;position:relative}
+.card .art{display:block;aspect-ratio:1/1;background-image:url("art/roster.png");background-size:400% 400%;background-position:var(--left) var(--top);margin:0;box-shadow:inset 0 -12px 18px #091a224d}
+.card strong,.ability strong{display:block;color:var(--gl-title-ink);font:var(--gl-item)}
+.card strong{margin:10px 12px 0}
+.card small{display:block;color:var(--gl-muted);font:var(--gl-note);margin:0 12px 12px}
+.card[aria-pressed=true],.ability[aria-pressed=true]{border-color:#f2c47a;background:linear-gradient(140deg,#214044,#1e3338);box-shadow:0 0 0 1px #f4c57855}
+.card[aria-pressed=true]:after{content:'✓';position:absolute;top:8px;right:8px;display:grid;place-items:center;background:var(--gl-gold);border-radius:50%;width:26px;height:26px;color:#15232b;font-size:17px;font-weight:700;box-shadow:0 1px 5px #0007}
+#bottom{border-top:1px solid var(--gl-rule);padding-top:20px}
+.action{gap:16px;justify-content:space-between;flex-wrap:wrap}
+.action>div{flex:1;min-width:185px}
+.action strong{font:var(--gl-item);color:var(--gl-title-ink)}
+.action p{margin-top:4px;font:var(--gl-note)}
+.action .gl-btn{min-width:186px;padding-inline:20px}
+.ok,.good{color:var(--gl-good)!important}
+.warn{color:var(--gl-warn)!important}
+#live{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+.choice{display:grid;gap:12px;margin-top:12px}
+.ability{display:grid;grid-template-columns:56px 1fr auto;align-items:center;gap:16px;padding:20px 16px}
+.ability .medal{display:grid;place-items:center;aspect-ratio:1;background:radial-gradient(circle,#2f5962,#13232c);border-radius:50%;border:1px solid var(--gl-bronze);color:var(--gl-gold)}
+.ability small{font:var(--gl-note);color:var(--gl-muted)}
+.ability em{font:var(--gl-key);color:var(--gl-good)}
+.ability svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#cursor{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+#cursor .tabs{flex:1}
+#cursor span{font:var(--gl-note);color:var(--gl-muted)}
+#options .tabs{margin-bottom:12px}
+[data-mode="1"] .card small{margin-bottom:4px}
+.card .value{display:block;margin:0 12px 10px;color:var(--gl-gold);font:var(--gl-key)}
+@media(max-width:1050px){
+ .canvas{grid-template-columns:32% minmax(0,1fr)}
+ .roster{gap:8px}.card strong,.card small,.card .value{margin-inline:8px}
+ article{padding:24px;gap:20px}.action{gap:12px}.action .gl-btn{min-width:155px}
+ .legend{left:20px;right:20px}
+}
+@media(max-width:870px){
+ header{height:66px}.brand{gap:8px}nav button{padding-inline:13px}.brand h1{font-size:26px}
+ .canvas{grid-template-columns:30% minmax(0,1fr);min-height:580px}
+ .legend{left:16px;right:16px;bottom:26px}.legend h2{font-size:29px}
+ .tabs button{font:var(--gl-key);min-width:0;padding:8px 4px}
+ article{padding:20px 16px}
+ .card strong{font-size:19px}
+ .card small,.card .value{font-size:13px}
+ .action .gl-btn{padding-inline:12px;min-width:146px}
+ .ability{padding:12px;gap:10px;grid-template-columns:44px 1fr auto}
+}
+@media(max-width:670px){
+ header{display:grid;height:auto;justify-content:normal;padding:0}.brand{padding:14px 16px 6px}.brand svg{width:26px;height:32px}
+ nav{height:48px;display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:0}nav button{font:var(--gl-key);padding:4px}
+ .canvas{display:block}.vista{height:166px;border:0}.land{background-position-y:14%!important}
+ .vista:after,.away .vista:after,[data-mode="1"] .vista:after,[data-mode="2"] .vista:after{background:linear-gradient(90deg,#06121cf0, #06121cd6 32%,#06121c40 82%),linear-gradient(0deg,#081823,transparent 42%)}
+ .legend{bottom:18px}.legend h2{font-size:26px;margin:6px 0}.legend p{font-size:15px;max-width:300px}
+ .tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .roster{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .card .art{aspect-ratio:1/1}
+ .action .gl-btn{width:100%}
+ .limit{flex-wrap:wrap;gap:4px}
+ .ability{grid-template-columns:34px 1fr}.ability em{grid-column:2}
+}
+
+</style>
+</head>
+<body>
+<main data-mode="0" id="board">
+ <header>
+  <div class="brand">
+   <svg viewBox="0 0 52 56" width="38" height="42" aria-hidden="true"><path fill="#12363d" stroke="#dcaf68" stroke-width="1.5" d="M26 3 48 13 43 37 26 53 9 37 4 13Z"/><path fill="#9b733b" d="m26 7 3 15 13 3-13 3-3 17-3-17-13-3 13-3Z"/><path fill="#ffdfa1" d="m26 7 3 15-3 3-3-3Zm-16 18 13-3 3 3-3 3Zm32 0-13 3-3-3 3-3ZM26 45l-3-17 3-3 3 3Z"/></svg>
+   <h1>Испытания</h1>
+  </div>
+  <nav aria-label="Вид испытания">
+   <button data-mode="0">Народы</button>
+   <button data-mode="1">Орден</button>
+   <button data-mode="2">Личный путь</button>
+  </nav>
+ </header>
+ <section class="canvas">
+  <aside class="vista">
+    <div class="land"></div>
+    <div class="legend"><span id="place"></span><h2 id="landmark"></h2><p id="entryRule"></p></div>
+  </aside>
+  <article>
+   <div id="brief"></div>
+   <div id="options"></div>
+   <div id="bottom"></div>
+   <p role="status" id="live"></p>
+  </article>
+ </section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const folk=['Гномы','Люди','Лесовики','Зверолюды'];
+const crew=[
+ ['Руна','Страж',64,28],['Борн','Стрелок',24,54],['Ида','Целитель',52,26],['Хрод','Берсерк',36,62],
+ ['Кир','Рыцарь',58,42],['Нира','Чернокнижник',26,60],['Эрвин','Целитель',56,30],['Уна','Лучница',22,58],
+ ['Эйр','Рыцарь',60,38],['Лея','Лучница',26,62],['Ильва','Маг',40,56],['Вельд','Друид',54,34],
+ ['Руг','Страж',62,27],['Роан','Лучник',24,56],['Яра','Целитель',58,31],['Сив','Маг',36,64]
+];
+const modes=[
+ ['Испытание народа','Зал колокола','Вход для трёх спутников одного народа. Основатель остаётся во дворе.'],
+ ['Орден','Обсерватория','Один спутник любого народа. Перед каждой попыткой можно сменить героя.'],
+ ['Личный путь','Маяк у рифа','Сюда отправляется только основатель. Можно взять навык другого освоенного класса.']
+];
+const challenges=[['Удержать врата','Нужно поглотить не меньше 50 урона.','Защита'],['Разбить печать','Нужно нанести не меньше 50 урона.','Атака']];
+let mode=0,nation=0,filter=0,test=0,champion=0,borrowed=false,finished=false;
+const parties=folk.map((name,i)=>new Set([4*i,4*i+1]));
+const button=(txt,field,n,active)=>`<button data-${field}="${n}" aria-pressed="${active}">${txt}</button>`;
+const list=(items,field,index,label)=>`<div role="group" aria-label="${label}" class="tabs">${items.map((name,i)=>button(name,field,i,index===i)).join('')}</div>`;
+function card(index,selected){
+ const [name,role,shield,attack]=crew[index];
+ const value=mode===1?`<span class="value">${challenges[test][2]} ${test?attack:shield}</span>`:'';
+ return `<button ${mode===0&&!selected&&parties[nation].size===3?'disabled':''} data-id="${index}" class="card" aria-pressed="${selected}" style="--left:${(index%4)*100/3}%;--top:${Math.floor(index/4)*100/3}%">
+ <span class="art" aria-hidden="true"></span><strong>${name}</strong><small>${role}</small>${value}</button>`;
+}
+const picture=i=>`<span class="medal"><svg viewBox="0 0 40 40" aria-hidden="true">${i?'<path d="M20 3 35 9 32 25 20 37 8 25 5 9Z M12 14h16m-8-6v22m-9-9h18"/>':'<path d="M20 4 25 15 36 20 25 25 20 36 15 25 4 20 15 15Z M20 14l6 6-6 6-6-6Z"/>'}</svg></span>`;
+function action(title,details,label,ready,success){
+ $('bottom').innerHTML=`<div class="action"><div><strong class="${finished?(success?'ok':'warn'):''}">${title}</strong><p>${details}</p></div><button id="submit" class="gl-btn ${finished?'':'gl-primary'}" ${ready?'':'disabled'}>${label}</button></div>`;
+ $('live').textContent=title+'. '+details;
+}
+function render(){
+ const party=parties[nation];
+ $('board').dataset.mode=mode;
+ $('board').classList.toggle('away',mode===0&&nation!==0);
+ for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(+b.dataset.mode===mode));
+ ['place','landmark','entryRule'].forEach((id,i)=>{$(id).textContent=modes[mode][i]});
+ if(mode===0){
+  $('brief').innerHTML='<h2>Соберите отряд</h2><p>Выберите народ и трёх его героев. Подойдёт любой класс.</p>'+list(folk,'nation',nation,'Народ отряда');
+  $('options').innerHTML=`<div class="limit"><strong>${folk[nation]} · ${party.size} из 3</strong><span>${party.size===3?'Нажмите на героя, чтобы убрать его':'Нажмите на портрет, чтобы выбрать'}</span></div><div class="roster">${[0,1,2,3].map(i=>card(i+4*nation,party.has(i+4*nation))).join('')}</div>`;
+  const ready=party.size===3;
+  const title=finished?'Врата открыты':ready?'Отряд готов':['Выберите трёх героев','Выберите ещё двоих','Выберите третьего героя'][party.size];
+  action(title,[...party].map(i=>crew[i][0]).join(' · ')||'Пока никто не выбран',finished?'К составу':'Войти в зал',ready,true);
+ }else if(mode===1){
+  const [name,role,shield,attack]=crew[champion],power=test?attack:shield,passed=power>=50;
+  $('brief').innerHTML='<h2>Кого отправить в Орден?</h2><p>'+challenges[test][1]+'</p>'+list(challenges.map(x=>x[0]),'test',test,'Испытание Ордена');
+  $('options').innerHTML=list(folk,'filter',filter,'Показать спутников народа')+'<div class="roster">'+[0,1,2,3].map(j=>card(4*filter+j,champion===4*filter+j)).join('')+'</div>';
+  const total=name+' · '+challenges[test][2].toLowerCase()+' '+power;
+  const lead=finished?(passed?'Испытание пройдено':'Попытка не удалась'):total;
+  const need=passed?(finished?'Задача выполнена':(test?'Разобьёт печать':'Удержит врата')+' · запас '+(power-50)):'Не хватает '+(50-power)+(test?' атаки':' защиты');
+  action(lead,finished?total+'. '+need:need,finished?'К выбору':'Отправить · '+name,true,passed);
+ }else{
+  $('brief').innerHTML='<h2>Пройдите сквозь огонь</h2><p>У Ирмы 80 здоровья. На пути к маяку огонь нанесёт 100 урона.</p>';
+  const options=[['Без наследия','Только навыки мага'],['Заслон · от воина','Первый удар слабее на 30%']];
+  $('options').innerHTML='<div class="limit"><strong>Ирма Вейр · Маг</strong><span>Маг 60 · Воин 60</span></div><div class="choice">'+options.map(([title,hint],i)=>`<button class="ability" data-skill="${i}" aria-pressed="${!!i===borrowed}">${picture(i)}<span><strong>${title}</strong><small>${hint}</small></span><em>${!!i===borrowed?'Выбрано':'Выбрать'}</em></button>`).join('')+'</div>';
+  const damage=borrowed?70:100,rem=Math.max(0,80-damage);
+  action(finished?(rem?'Маяк достигнут':'Огонь остановил Ирму'):'После удара · '+rem+' здоровья',borrowed?'Заслон снимет 30 урона. Ирма потеряет 70.':'Без щита Ирма не выдержит удара.',finished?'К выбору':'Пройти к маяку',true,rem>0);
+ }
+}
+$('board').addEventListener('click',e=>{
+ const b=e.target.closest('button');
+ if(!b||b.disabled)return;
+ const d=b.dataset;
+ let target='';
+ if(b.id==='submit'){
+  if(mode===0&&(parties[nation].size!==3||[...parties[nation]].some(i=>Math.floor(i/4)!==nation)))return;
+  if(mode===1&&!crew[champion])return;
+  finished=!finished;target='#submit';
+ }else{
+  finished=false;
+  if('mode'in d){mode=+d.mode;filter=Math.floor(champion/4)}
+  if('nation'in d)nation=+d.nation;
+  if('filter'in d)filter=+d.filter;
+  if('test'in d){test=+d.test;filter=Math.floor(champion/4)}
+  if('skill'in d)borrowed=!!+d.skill;
+  if('id'in d){
+   const i=+d.id;
+   if(!crew[i])return;
+   if(!mode){
+    if(Math.floor(i/4)!==nation)return;
+    const set=parties[nation];
+    if(set.has(i))set.delete(i);
+    else if(set.size<3)set.add(i);
+    else{$('live').textContent='Отряд полон. Сначала уберите одного героя.';return}
+   }else if(mode===1)champion=i;
+  }
+  const k=Object.keys(d)[0];
+  target=`button[data-${k}="${d[k]}"]`;
+ }
+ const keys=e.detail===0;
+ render();
+ if(keys)document.querySelector(target)?.focus({preventScroll:true});
+});
+render();
+</script>
+</body></html>

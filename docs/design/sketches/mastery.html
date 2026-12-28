@@ -1,0 +1,1836 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self' file:; style-src 'unsafe-inline' 'self' file:; img-src data:">
+
+<title>Круг героя · Школы мастерства</title>
+<link rel="stylesheet" href="ui/guild.css">
+<style>
+
+</style>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0e161d;--gold:#e5c28a;--cream:#f6e8ca;--muted:#a9b5b9;--line:#c5ab7440;--cool:#93cfce;--loss:#ffa98f;--book:Georgia,"Times New Roman",serif}
+body{margin:0;background:#090e13;color:#e5e3d9;font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button{color:inherit;font:inherit;cursor:pointer;background:none;border:0;padding:0;transition:background .18s,color .18s,border-color .18s}
+button:disabled{opacity:.42;cursor:default}
+button:not(:disabled):hover{color:var(--cream)}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid #e8c486;outline-offset:2px}
+button:active:not(:disabled){filter:brightness(.91)}
+h1,h2,h3,p{margin:0}
+svg{display:block;flex-shrink:0}
+b,strong{font-weight:550}
+h1,h2,h3{font-family:var(--book);font-weight:400;color:var(--cream)}
+.small{font-size:10px;font-weight:550;text-transform:uppercase;letter-spacing:.18em;color:var(--gold)}
+.row{display:flex;align-items:center;gap:8px}.grow{flex:1}
+.gold{color:var(--gold)}.gain{color:#9fe0c6}.loss{color:var(--loss)}.dim{color:var(--muted)}
+[hidden]{display:none!important}
+main{position:relative;max-width:1750px;margin:auto;isolation:isolate;overflow:clip;background:radial-gradient(ellipse at 42% 30%,#1b2b30,#101c23 49%,#0a1119 95%)}
+main::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:repeating-linear-gradient(124deg,transparent 0 2px,#e6cab405 2px 3px);opacity:.52}
+header{display:flex;align-items:center;height:74px;padding:0 clamp(16px,2.4vw,36px);gap:clamp(14px,1.9vw,31px)!important;background:linear-gradient(180deg,#121c23,#0f191f);border-bottom:1px solid var(--line);position:relative}
+.brand{gap:13px;flex:1}.brand .small{margin-bottom:3px}
+#crest{width:53px;height:60px;color:var(--gold)}
+h1{font-size:clamp(22px,2.1vw,33px);line-height:1.13}
+#points{gap:8px;color:#c2ccca;font-size:12px;line-height:1.18}
+#points svg{width:23px}
+#free{font:29px/1 var(--book);color:var(--cream);font-variant-numeric:lining-nums}
+#gain,.secondary,#network,#back{border:1px solid #b89a6266;border-radius:4px;padding:8px 13px;color:var(--gold);background:#bb935312}
+#gain:hover,.secondary:hover,#network:hover,#back:hover{background:#aa905127}
+#undo,#reset{font-size:13px;color:#cbd2d0}
+#help,#close{display:grid;place-items:center;border:1px solid var(--line);height:30px;width:30px;border-radius:50%;font:18px var(--book);color:var(--gold)}
+nav{display:flex;align-items:center;padding:0 clamp(14px,2.4vw,36px);gap:14px;height:53px;background:#0c1419aa;border-bottom:1px solid #f1d29a21}
+#network,#back{font-size:13px;padding:6px 12px;gap:6px}
+#network{color:#d9dedb;background:transparent;border-color:#879e9c61}
+#network[aria-pressed=true]{color:var(--gold);border-color:#b99a66}
+#crumbs{gap:11px;font-size:14px;letter-spacing:.015em}
+#crumbs button{color:#b1bfbe}
+#crumbs .now{color:var(--cream)}
+#crumbs .slash{color:#998763;font:18px var(--book)}
+#count{color:#b9c5c6;font-size:13px}
+#circle{height:clamp(488px,45.6vw,754px);max-width:1410px;position:relative;margin:0 auto;width:100%;isolation:isolate;overflow:hidden}
+#circle:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 49%,#47878012 5%,#0000 50%,#03080d33 88%);pointer-events:none}
+#chain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#seals{position:absolute;inset:0}
+.school{position:absolute;display:flex;align-items:center;flex-direction:column;justify-content:center;transform:translate(-50%,-50%);width:23%;text-align:center;line-height:1.2;isolation:isolate}
+.school .sealArt{position:relative;width:clamp(94px,9vw,150px);aspect-ratio:1;transition:transform .28s}
+.sealArt>svg{width:100%;height:100%;overflow:visible}
+.school .sealArt::before{content:"";position:absolute;inset:-25%;background:radial-gradient(circle,#e8ba6540,transparent 68%);opacity:0;transition:opacity .28s;z-index:-1}
+.school[aria-current=true] .sealArt::before{opacity:1}
+.school[aria-current=true] .sealArt{transform:scale(1.075)}
+.school[aria-current=true] .plaque{fill:#4c3824;stroke:#ecc576}
+.school[aria-current=true] .metal{color:#ffdc91}
+.school[aria-current=true] .inner{fill:url(#emboss)}
+.school[aria-current=true] .rim{stroke:#f3cc83}
+.school[aria-current=true] .schoolname{color:#f8d494}
+.schoolname{display:block;color:#ede2c9;font:clamp(21px,1.87vw,32px)/1.07 var(--book);margin:5px 0 4px;letter-spacing:.018em}
+.essence{color:#b7c5c6;font-size:clamp(12px,1.1vw,16px);text-wrap:balance}
+.school .learn{font-size:11px;color:#a5b4b1;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.school[aria-current=true] .learn{color:var(--gold)}
+#center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(27%,300px);display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px}
+#centralMark{width:clamp(61px,6.7vw,106px);aspect-ratio:1}
+#center .small{font-size:10px;color:#b9cbc8}
+#center h2{font-size:clamp(25px,2.4vw,39px);line-height:1.04}
+#center p{color:#c6d0cc;font-size:13px}
+#enter{min-width:170px;width:80%;max-width:220px;margin-top:8px}
+.primary{min-height:40px;padding:9px 16px;box-shadow:inset 0 0 0 2px #66492190,0 3px 16px #0004;border:1px solid #ffe2a6;border-radius:4px;color:#2d2215;background:linear-gradient(113deg,#ba9357,#ecd3a2 44%,#e0be82 76%,#c9a263);font:600 16px var(--book)}
+.primary:hover:not(:disabled){color:#22170c;filter:brightness(1.1)}
+#workspace{display:grid;grid-template-columns:minmax(0,1fr) clamp(335px,28vw,424px)}
+#board{min-width:0;position:relative;display:flex;flex-direction:column}
+#pan{position:relative;overflow:hidden;touch-action:none;cursor:grab;user-select:none;outline-offset:-3px;flex:1;min-height:clamp(450px,40.5vw,715px);background:radial-gradient(ellipse at 45% 45%,#34433a24,transparent 68%)}
+#pan.drag{cursor:grabbing}
+#map{position:absolute;inset:0;height:100%;width:100%}
+#map text{text-anchor:middle;pointer-events:none}
+#routes{pointer-events:none;fill:none;stroke-width:1.8}
+#routes .line{stroke:#687777;opacity:.72}
+#routes .lit{stroke:#d9af66;opacity:.93;stroke-width:2.7}
+#routes .road{stroke:#a8e4de;opacity:1;stroke-width:3}
+#routes .lost{stroke:#f6a28d;opacity:1;stroke-width:3}
+.node{color:#c9d3cf;cursor:pointer;outline:none}
+.node .orb{fill:#13252b;stroke:#80918e;stroke-width:1.7}
+.node .jewel{transition:transform .17s;transform-origin:0 0}
+.node .aura{opacity:0}
+.node .edge{stroke:#8b9b93;fill:none;opacity:.76}
+.node.on{color:#ffdd98}
+.node.on .orb{stroke:#dbb575;fill:#362e21}
+.node.on .edge{stroke:#dfbb75}
+.node.ready{color:#c4f6ed}
+.node.ready .orb{fill:#1f3a40;stroke:#9cdbce}
+.node.ready .edge{stroke:#9de3d5}
+.node.removed .orb{stroke:var(--loss)}
+.node .brackets{opacity:0;fill:none;stroke:#f9e7bc;stroke-width:2.5}
+.node.chosen .brackets,.node:hover .brackets,.node:focus-visible .brackets{opacity:1}
+.node.chosen .aura{opacity:.68}
+.node.chosen .orb,.node:focus-visible .orb{stroke:#fff1cd;stroke-width:2.7}
+.node:hover .jewel,.node:focus-visible .jewel{transform:scale(1.06)}
+.node .subtitle{font-size:17px;fill:#b9cbc9}
+.node .title{font:21px var(--book);fill:#f1e4c9}
+.node .title,.node .subtitle{stroke:#121e23;paint-order:stroke;stroke-linejoin:round;stroke-width:5}
+.node .detail{display:none}
+#scene.near .detail{display:block}
+#scene.near .far{display:none}
+#tip{position:absolute;pointer-events:none;z-index:7;color:#e9efea;line-height:1.35;font-size:13px;background:linear-gradient(123deg,#1d3035fc,#0a1219fc);border:1px solid #bd9c66;padding:13px 15px 12px;border-radius:5px;box-shadow:0 5px 22px #0008,inset 0 0 0 3px #101a20}
+#tip h3{margin:4px 0 7px;font-size:20px;line-height:1.2}
+#tip p{margin:4px 0}
+#tip hr{border:0;border-bottom:1px solid var(--line);margin:8px 0}
+#tip .measure{margin:3px 0;gap:8px}
+#tip .right{white-space:nowrap}
+#tip .cost{margin-top:7px}
+#tip .context{color:#a8d7d1;font-size:12px}
+#tip b{color:#f5e5c4}
+#tip b.loss{color:var(--loss)}#tip b.gain{color:#91dabb}
+#bar{display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 18px;font-size:13px;background:#0d171bcc;border-top:1px solid var(--line)}
+#controls{gap:5px;color:var(--cream)}
+#controls button{font-size:21px;width:31px;height:31px;display:grid;place-items:center;border:1px solid #c3ae783e;border-radius:4px}
+#controls #overview{font-size:12px;width:auto;padding:0 10px;margin-left:4px}
+#percent{min-width:40px;text-align:center;color:#c0ccca;font-size:12px}
+#boardHint{color:var(--muted);font-size:12px}
+#origin{color:var(--gold);white-space:nowrap}
+#status{position:absolute;left:50%;top:15px;transform:translateX(-50%);background:#0e191fed;color:var(--cream);border-radius:4px;padding:8px 15px;border:1px solid var(--line);pointer-events:none;z-index:4;font-size:13px;white-space:nowrap}
+#panel{background:linear-gradient(160deg,#19282d,#0e181f 80%);box-shadow:-4px 0 15px #080f132e;border-left:1px solid var(--line);display:flex;flex-direction:column}
+#sheet{padding:16px 24px 13px;display:flex;flex:1;flex-direction:column}
+#schoolHeading{gap:14px}
+#medal{width:62px;height:62px;flex-shrink:0}
+#medal svg{width:100%;height:100%;overflow:visible}
+#name{font-size:clamp(23px,2vw,33px);line-height:1.15;margin:5px 0 2px}
+#category{font-size:10px;letter-spacing:.13em}
+#effect{margin:10px 0 9px;font-size:15px;line-height:1.43;color:#dce4df;min-height:43px;text-wrap:pretty}
+#requirements{border-top:1px solid var(--line);padding-top:8px;font-size:13px;color:#c5cecc}
+.measure{display:flex;gap:6px;align-items:baseline;margin:6px 0}
+.measure .right{margin-left:auto;text-align:right;font-variant-numeric:tabular-nums}
+.choice{display:flex;gap:6px;margin:9px 0}
+.choice button{flex:1;color:#bccdc7;border:1px solid #809c944b;border-radius:3px;padding:6px 2px}
+.choice button.live{border-color:var(--gold);color:var(--gold)}
+.choice button.inspect{background:#456d7259;color:#b4e3de;box-shadow:inset 0 -2px 0 #9ad6ce}
+.link{color:#a9d8d1;border-bottom:1px dotted #81b7ab96}
+#act{padding-top:8px}
+#practice{display:block;margin:0 auto 10px}
+#apply{width:100%}
+#inspect{margin:10px auto 0;color:#dabc86;font-size:13px;display:block}
+#trial{padding:10px 24px 12px;border-top:1px solid var(--line)}
+#trial h3{font-size:20px}
+#statsNote{font-size:12px;color:var(--muted)}
+#traits{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 6px;margin:10px 0 11px}
+#traits>div{display:grid;grid-template-columns:22px 1fr;grid-template-rows:auto auto;column-gap:5px;align-items:center}
+#traits svg{grid-row:1/3;align-self:center}
+#traits span{font-size:11px;color:#aabeba}
+#traits b{white-space:nowrap;font:17px/1.18 var(--book);font-variant-numeric:lining-nums;color:#fceccc}
+#traits b i{font:11px -apple-system,sans-serif;margin-left:3px}
+#results{border-top:1px solid var(--line);padding-top:9px;display:grid;grid-template-columns:1fr auto 23px auto;align-items:center;gap:5px 0;font-size:13px}
+#results b{text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+#results .head{text-align:right;font-size:11px;color:#acb9b6}
+#results .head:first-child{text-align:left}
+#results .arrow{text-align:center;color:#879d9c}
+#readStats{display:none}
+dialog{background:linear-gradient(135deg,#203338,#101e25 70%);border:1px solid #b3945e;box-shadow:0 18px 90px #000e,inset 0 0 0 4px #0e171c,inset 0 0 0 5px #b69e6c45;padding:28px 30px;width:min(510px,94%);color:#e4e9e5;max-height:calc(100% - 24px);overflow:auto;border-radius:5px}
+dialog::backdrop{background:#02070bc9;backdrop-filter:blur(4px)}
+dialog h2{margin-bottom:13px;font-size:26px;padding-right:24px}
+dialog p{margin:10px 0}
+dialog strong{color:var(--gold)}
+dialog .row button{flex:1}
+#close{position:absolute;top:15px;right:15px}
+#modalBody{line-height:1.5}
+@media(min-width:1450px){#sheet,#trial{padding:26px 30px}#medal{width:82px;height:82px}#effect{font-size:16px;margin-block:21px}#traits{gap:14px 9px}#results{row-gap:10px}#requirements{font-size:14px}}
+@media(max-width:1110px){#sheet,#trial{padding:15px 18px}#medal{height:54px;width:54px}#name{font-size:23px}#effect{font-size:14px;margin:11px 0 8px}#boardHint{display:none}}
+@media(max-width:979px){
+ header{height:62px;padding:0 15px;gap:15px!important}#crest{width:41px;height:48px}.brand{gap:9px}.brand .small{font-size:9px;letter-spacing:.12em}h1{font-size:22px}
+ #undo span,#reset span{display:none}#undo svg,#reset svg{width:19px;height:19px}
+ #gain{font-size:12px;padding:6px 10px}#points{gap:5px;font-size:11px}#free{font-size:25px}#points svg{width:19px}
+ nav{padding:0 15px;height:46px;gap:11px}#crumbs{gap:8px;font-size:13px}
+ #circle{height:clamp(447px,64vw,580px)}
+ .school{width:27%}.school .sealArt{width:clamp(78px,11.3vw,110px)}
+ .schoolname{font-size:20px}.essence{font-size:12px}.school .learn{font-size:11px}
+ #center{width:27%;gap:6px}#center h2{font-size:24px}#centralMark{width:56px}#enter{min-width:142px;font-size:14px;padding:7px 10px;margin-top:5px;min-height:36px}
+ #workspace{display:flex;flex-direction:column}#panel{border:0}
+ #pan{min-height:0;height:clamp(335px,50vw,456px);flex:none}
+ #bar{min-height:42px;padding:5px 15px;font-size:12px}#controls button{height:28px}
+ #sheet{padding:14px 18px;display:grid;grid-template-columns:1.03fr 1fr;column-gap:25px;grid-template-rows:auto auto 1fr;border-top:1px solid var(--line)}
+ #schoolHeading{grid-column:1;grid-row:1;gap:10px}#effect{grid-column:1;grid-row:2;margin:7px 0 2px;min-height:0}
+ #requirements{grid-column:2;grid-row:1/3;border-top:0;padding-top:0;font-size:12px}
+ #requirements .measure{margin:4px 0}.choice{margin:6px 0}.choice button{padding:4px 2px}
+ #medal{width:47px;height:47px}#category{font-size:9px}#name{font-size:22px;margin-top:3px}
+ #act{grid-row:3;grid-column:2;padding-top:6px}#apply{font-size:15px;min-height:36px;padding:7px 12px}
+ #practice{margin:0 auto 7px;font-size:12px}
+ #trial{padding:12px 18px 15px;display:grid;grid-template-columns:1.03fr 1fr;column-gap:25px;row-gap:6px}
+ #trial .head.row{grid-column:1;grid-row:1}#traits{grid-column:1;grid-row:2;margin:0}#results{grid-column:2;grid-row:1/3;border:none;padding:0;row-gap:3px}
+ #inspect{grid-column:1;grid-row:3;margin:6px auto 0 0;align-self:start}#boardHint{display:block}
+}
+@media(max-width:679px){#points span,#count,#boardHint,#undo,#reset{display:none}#pan{height:310px}#sheet,#trial{column-gap:14px;padding-inline:12px}#center .small{display:none}#enter{min-width:115px}#crumbs{font-size:12px}#network,#back{font-size:12px;padding:5px 7px}}
+@media(max-width:540px){
+ #crest,#crumbs .slash,#crumbs button,#center p{display:none}#gain{font-size:11px}#points{gap:3px}header{gap:10px!important;padding:0 11px}h1{font-size:18px}
+ nav{gap:8px;padding:0 10px}#circle{height:490px}.school{width:32%}.school .sealArt{width:73px}.schoolname{font-size:18px}.essence{font-size:11px}
+ #center{width:30%}#enter{min-width:100px;font-size:13px}#center h2{font-size:21px}#centralMark{width:46px}
+ #sheet,#trial{display:flex;flex-direction:column;padding:13px 17px}#schoolHeading{align-self:start}#effect{margin:8px 0 4px}#act{width:100%}#bar{padding:5px 9px;gap:5px}#controls{gap:3px}#controls button{width:25px}#controls #overview{padding:0 6px}
+ #tip{font-size:11px;padding:8px 10px}#tip h3{font-size:17px}#tip .measure{margin:2px 0}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(min-width:980px) and (max-width:1449px){
+#sheet{padding-block:14px 10px}#trial{padding-block:10px}#medal{width:53px;height:53px}#effect{font-size:14px;min-height:38px;margin-block:8px}#requirements .measure{margin:4px 0}.choice{margin:6px 0}#inspect{margin-top:7px}#traits{gap:8px 4px}#results{padding-top:7px;row-gap:4px}}
+@media(max-width:979px){.node .title{font-size:22px}.node .subtitle{font-size:18px}}
+@media(max-width:779px){#tip{font-size:12px;padding:8px 11px}#tip h3{font-size:18px}#tip hr{margin-block:5px}}
+
+.node .tag{display:none;fill:#d7dfdc;paint-order:stroke;stroke-width:4;stroke:#122127;stroke-linejoin:round;font-size:12px}
+#scene.explore .tag{display:block}
+#requirements .right{font-variant-numeric:tabular-nums}
+#requirements .measure>span:first-child{flex-shrink:0}
+#tip h3{margin-block:2px 6px}
+@media(min-width:980px) and (max-width:1449px){#sheet{padding-top:12px}#requirements{padding-top:5px}#trial{padding-block:8px}#traits{margin-block:7px 9px}#act{padding-top:6px}#statsNote{font-size:11px}}
+
+
+.school:disabled{opacity:1;cursor:default}
+.school:disabled .sealArt{background:radial-gradient(circle,#122027 62%,transparent 63%)}
+.school:disabled .sealArt svg{filter:grayscale(1);opacity:.42}
+.school:disabled .schoolname{color:#93a4a6}
+.school:disabled .essence{color:#c6b598;display:flex;align-items:center;justify-content:center;gap:4px}
+.lockMark{width:12px;height:14px;display:inline-block}
+
+#crumbs{white-space:nowrap}#network,#back{flex-shrink:0}
+#count{white-space:nowrap}
+#status{max-width:96%}
+@media(min-width:680px) and (max-width:810px){#count{font-size:12px}nav{gap:9px}}
+@media(max-width:980px){
+
+ nav[data-depth="inside"] #count{display:none}
+ .schoolLock{font-size:15px;padding:11px 16px}
+ .schoolLock>span{font-size:11px}
+}
+@media(max-width:790px){
+ #back{font-size:0;gap:0;padding:7px}
+ #crumbs{gap:6px;font-size:12px}
+ #count{font-size:12px}
+ nav{gap:9px}
+}
+@media(max-width:680px){
+ #crumbs .slash,#crumbs button{display:none}
+
+
+ #network{padding-inline:7px}
+}
+@media(max-width:542px){
+ nav{padding-inline:10px;height:auto;min-height:47px;gap:5px}
+ #crumbs{display:none}
+ #network svg{display:none}
+ .schoolLock{padding:8px;font-size:13px}
+ .schoolLock>span{font-size:10px}
+ .schoolLock .lockMark{display:none}
+}
+@media(min-width:980px) and (max-width:1449px){
+ #sheet{padding-block:10px 8px}#trial{padding-block:6px 7px}
+ #practice{margin-bottom:6px}#inspect{margin-top:5px}
+ #traits{margin-block:5px 7px}
+}
+#catalog{white-space:nowrap;flex-shrink:0;font-size:13px;font-weight:450;padding:6px 12px;color:#dfc495;background:#8b6d2e0c;gap:7px}
+
+#crumbs b{font-variant-numeric:tabular-nums}
+
+.school .sealArt{width:clamp(94px,10.4vw,160px)}
+#circle[data-size="3"] .school:not(:disabled) .sealArt{width:clamp(116px,12.4vw,186px)}
+#circle[data-size="4"] .school .sealArt{width:clamp(104px,11vw,168px)}
+#circle[data-size="3"] #center,#circle[data-size="5"] #center{top:39.6%}
+#circle[data-size="4"] #center{top:48%}
+#circle[data-size="5"] #centralMark{width:clamp(46px,4.2vw,70px)}
+#circle[data-size="5"] #center{gap:7px}
+.school .schoolname,.school .essence,.unlockInfo{text-shadow:0 0 4px #0e1a20,0 0 10px #0e1a20,0 0 8px #0e1a20}
+.school .expert{position:absolute;bottom:2%;left:77%;color:#ffdc91;display:block;filter:drop-shadow(0 1px 5px #090f14)}
+.expert svg{width:clamp(21px,2.2vw,34px);height:auto}
+.nearby{position:absolute;display:flex;flex-direction:column;align-items:center;width:27%;transform:translate(-50%,-46%)}
+.nearby .school{position:relative;transform:none;width:100%}
+.nearby .school .sealArt{width:clamp(78px,7vw,114px)}
+.nearby .school .schoolname{color:#b4c1bf;font-size:clamp(20px,1.7vw,27px);margin-top:3px}
+.nearby .school:disabled .sealArt svg{opacity:.6}
+.nearby .school:disabled .essence{color:#cfbf9e}
+.unlockInfo{font-size:14px;min-height:26px;margin-top:3px;line-height:20px}
+.lockMark{flex:none}
+#modal{padding:32px;background:linear-gradient(133deg,#23353e,#101f29 67%,#0b1720);border:1px solid #98794d;color:#f5f0e5;box-shadow:0 28px 80px #000b;border-radius:4px;width:min(624px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:var(--room);font-size:16px;line-height:24px;overflow:hidden}
+#modal[open]{display:flex;flex-direction:column}
+#modal::backdrop{background:#010710d4;backdrop-filter:blur(3px)}
+html:has(#modal[open]){overflow:hidden}
+#modal.directory{width:min(752px,calc(100% - 24px))}
+#modal.compact{width:min(480px,calc(100% - 24px))}
+.dialogHead{display:flex;gap:12px;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid #aeb8ac45;flex-shrink:0}
+#caption h2{color:#fff0d1;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin:0;padding:0;font:28px/36px var(--book)}
+#caption span{font:500 14px/20px -apple-system,sans-serif;color:#b6c6ca;overflow-wrap:anywhere}
+#modal #close{width:40px;height:40px;border:0;color:#efc987;position:static;flex-shrink:0;border-radius:3px}
+#modal #close:hover{background:#efc98712}
+#modalBody{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#826b46 #0c171c;overflow-wrap:anywhere}
+#modalBody>p{margin:16px 0 0}
+#modalBody>.row{gap:12px;margin-top:24px}
+#modalBody .primary,#modalBody .secondary{min-height:48px;font:600 16px/24px -apple-system,sans-serif;padding:10px 12px;border-radius:3px}
+#modalBody .secondary{border-color:#b48071;color:#ffb099}
+#modalBody .primary{background:linear-gradient(#f7daa3,#e7bd7a);color:#281b0e;box-shadow:none}
+#modalBody .gain{color:#98e3cc}#modalBody .loss{color:#ffb099}
+#modalBody :focus-visible,#modal #close:focus-visible{outline:2px solid #ffe2a3;outline-offset:-3px}
+.catalogGrid{display:grid;grid-template-columns:45% 55%;height:min(484px,calc(var(--room) - 125px));min-height:260px}
+#entries,#about{overflow:auto;min-width:0;overscroll-behavior:contain;scrollbar-color:#916f3f #101d24}
+#entries{border-right:1px solid #b5986d55;padding:0 12px 12px 0;scrollbar-gutter:stable;scroll-padding-block:4px}
+#entries .group{color:#98e3cc;margin:16px 8px 8px;font:600 14px/20px -apple-system,sans-serif}
+#entries .group:not(:first-child){color:#d5c7ac}
+.entry{display:flex;gap:12px;width:100%;text-align:left;align-items:center;padding:7px 8px;border-bottom:1px solid #b4956f4a;color:#fff0d1}
+.entry:hover,.entry[aria-pressed=true]{background:#e2b87512;color:#efc987}
+.entry[aria-pressed=true]{box-shadow:inset 3px 0 #efc987}
+.entry .mini{width:44px;flex-shrink:0}
+.entry .copy,#about .catalogNote b{font:22px/28px var(--book)}
+.entry .copy>span,#about .hint{display:block;color:#b6c6ca;font:500 14px/20px -apple-system,sans-serif}
+#about{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 0 0 23px}
+#about>*{flex-shrink:0}
+#about .kicker,#about .footnote{color:#efc987;font-weight:600;font-size:14px;line-height:20px}
+#about .sealPreview{width:96px;margin:12px auto;filter:drop-shadow(0 0 16px #f4cb7524)}
+#about .sealPreview svg,.entry svg{width:100%;height:auto}
+#about .homeSign{padding:5px;border-radius:50%;border:1px solid #bd9a6044}
+#about h3{font:28px/36px var(--book);color:#fff0d1}
+#about p{margin:6px 0 0;font-size:15px;line-height:21px}
+#about .catalogNote{width:100%;padding:12px 4px;margin:14px 0 5px;border-block:1px solid #b4956f4a}
+#about .catalogNote b{color:#efc987}
+#about .footnote,#visit{margin-top:auto}
+#visit{width:100%}
+#about p:last-of-type{margin-bottom:12px}
+#about .catalogNote p:last-of-type{margin-bottom:0}
+#about .change{font-variant-numeric:tabular-nums}
+@media(max-height:632px){
+ #about{padding-top:10px}#about .sealPreview{width:62px;margin:7px auto}#about .catalogNote{padding:8px;margin:8px 0 2px}
+}
+@media(max-width:1110px){
+ #count{display:none}nav{gap:10px}
+ #crumbs{font-size:13px}
+}
+@media(max-width:979px){
+ .school .sealArt{width:clamp(87px,12.3vw,110px)}
+ #circle[data-size="3"] .school:not(:disabled) .sealArt{width:clamp(96px,15vw,135px)}
+ #circle[data-size="4"] .school .sealArt{width:clamp(95px,13.2vw,137px)}
+ .nearby .school .sealArt{width:clamp(66px,9vw,85px)}
+ .nearby{width:32%;transform:translate(-50%,-44%)}
+ .nearby .unlockInfo{font-size:13px;margin-top:1px;min-height:24px}
+ #circle[data-size="5"] #center{top:39%;gap:5px}
+ #circle[data-size="5"] #centralMark{width:38px}
+ #catalog,#network{font-size:12px;padding:7px 10px}
+ #crumbs{font-size:12px;gap:7px}
+
+}
+@media(max-width:830px){
+ nav{gap:8px}
+ #catalog svg,#network svg{display:none}
+
+ #catalog,#network{padding-inline:9px}
+}
+@media(max-width:760px){
+ #modal{padding:24px}
+ .catalogGrid{height:min(470px,calc(var(--room) - 108px))}
+}
+@media(max-width:690px){
+
+
+
+}
+@media(max-width:620px){
+ nav{flex-wrap:wrap;height:auto;min-height:47px;padding-block:6px}
+ #crumbs{order:6;width:100%;justify-content:center;display:flex}
+
+
+ .entry{padding-inline:4px;gap:6px}
+ #entries{padding-right:4px;scrollbar-gutter:auto}
+ .entry .mini{display:none}
+ #about{padding-left:12px}
+ .school .schoolname{font-size:18px}
+ .nearby{width:46%}
+ #circle{height:530px}
+ #circle[data-size="5"] #center{top:40%}
+}
+@media(max-width:520px){
+ #modal{padding:16px}
+ #caption h2,#about h3{font-size:24px;line-height:32px}
+ .catalogGrid{height:auto;display:block}
+ #entries{height:184px;border-right:0;border-bottom:1px solid #b5986d55}
+ #about{padding:12px 0 0}
+ #about .sealPreview{width:54px;margin-block:6px}
+ .entry .copy,#about .catalogNote b{font-size:20px;line-height:24px}
+ #catalog,#network{padding-inline:5px}
+
+ #circle[data-size="5"] .schoolname{font-size:16px}
+ .school .sealArt{max-width:82%}
+ .school .essence{font-size:12px}
+}
+@media(max-width:359px){#modalBody>.row{flex-direction:column;align-items:stretch}}
+
+#about:has(.change) .sealPreview{width:80px;margin-block:8px}
+#about:has(.change) .catalogNote{margin:11px 0 3px;padding-block:10px}
+#about .hint{font:500 14px/20px -apple-system,sans-serif}
+#about .catalogNote p{font-size:16px;line-height:24px}
+@media(max-width:732px){
+
+}
+@media(max-height:650px){
+ #about:has(.change) .sealPreview{width:62px;margin-block:5px}
+ #about:has(.change) .catalogNote{margin:6px 0 0;padding-block:6px}
+ #about:has(.change) .hint:last-of-type{margin-bottom:6px}
+}
+@media(max-height:585px){
+ #about .sealPreview,#about:has(.change) .sealPreview{display:none}
+}
+@media(min-width:660px){
+ #circle[data-size="5"] #center{width:min(24%,292px)}
+ #circle[data-size="5"] #seals>.school:nth-child(3),#circle[data-size="5"] #seals>.school:nth-child(4){width:20.5%}
+ #circle[data-size="4"] #seals>.school,#circle[data-size="4"] .nearby{width:24.6%}
+}
+/* Личный круг */
+header{height:60px}
+#crest{width:44px;height:50px}
+h1{font-size:clamp(23px,2vw,29px)}
+#party{--face:48px;display:flex;align-items:center;gap:8px;position:relative;padding:4px clamp(14px,2.4vw,36px);background:linear-gradient(180deg,#0d181f,#12232b);border-bottom:1px solid #edcd9036}
+#portraits{display:flex;align-items:center;position:relative;gap:5px;flex:1;min-width:0;overflow:auto hidden;scrollbar-width:thin;scrollbar-color:#826643 #162329;overscroll-behavior-x:contain}
+.member{min-width:103px;flex:1 0 0;display:flex;align-items:center;justify-content:center;gap:9px;min-height:calc(var(--face) + 6px);position:relative;border-radius:4px;color:#c5d0cf;font:18px/1.1 var(--book);border:1px solid transparent;letter-spacing:.015em}
+.member .cameo{width:var(--face);height:var(--face)}
+.member:not([aria-pressed=true]) .cameo{opacity:.83;filter:saturate(.76)}
+.member:hover{background:#a7d8c509}
+.member[aria-pressed=true]{color:#ffdc95;border-color:#c49c5ea6;background:radial-gradient(ellipse at 38% 70%,#6b472740,#41291a35),#252820;box-shadow:inset 0 0 0 2px #121e21}
+.member[aria-pressed=true]:after{content:'';position:absolute;bottom:0;left:22%;right:22%;height:2px;background:linear-gradient(90deg,transparent,#f1c880,transparent)}
+.member[aria-pressed=true] .bezel{stroke:#ffe499;stroke-opacity:1;stroke-width:2}
+.member:focus-visible{outline-offset:-3px}
+#noHero{color:var(--gl-muted);font-size:14px;margin:auto}
+.stepHero,#clearHero{width:32px;min-height:40px;color:var(--gold);display:grid;place-items:center;flex-shrink:0}
+.stepHero:not(:disabled):hover{background:#ffffff0b}
+.stepHero svg,.lookup svg,#clearHero svg{stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.stepHero:disabled{opacity:.33}
+.lookup{display:flex;align-items:center;gap:8px;border:1px solid #78919475;border-radius:4px;padding-inline:11px;width:clamp(148px,13vw,206px);color:#bfcdc9;background:#08151bb0;min-height:38px;flex-shrink:0;cursor:text}
+.lookup input{background:none;color:#f6e8cd;border:0;outline:0;min-width:0;width:100%;padding:0;font:14px/24px var(--gl-sans)}
+.lookup input::placeholder{color:#b4c3c4;opacity:1}
+.lookup:focus-within{border-color:var(--gold);box-shadow:0 0 0 1px #ffdb9240}
+#clearHero{position:absolute;right:clamp(14px,2.4vw,36px)}
+.searching .lookup{padding-right:33px}
+#party.searching #portraits,.lookup{min-height:38px}
+#trail{min-height:54px;height:auto;padding-block:4px;gap:16px;background:#0d191fd4}
+#heroInfo{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:150px;flex-shrink:0}
+#heroInfo b{font:18px/21px var(--book);color:#f5e5c4}
+#heroInfo b small{font:13px/18px var(--gl-sans);color:#bacacb}
+#heroInfo span{color:#c3d1d1;font-size:13px}
+#heroInfo i{font-style:normal}#heroInfo .rare{color:#94dcea}
+#special{color:#f1ce8a;display:flex;align-items:center;gap:10px;text-align:left;border-left:1px solid #adbcb444;padding:0 12px 0 18px;font-size:13px}
+#special>span{display:flex;flex-direction:column;gap:2px}
+#special b{font-size:14px;color:#f4d296}
+#special>span>span{color:#c8d6d4}
+#special i,.roleRow i{font:26px/1 var(--book);color:#bdae88}
+#special:hover b,#special:hover i{color:#ffe8b6}
+#special:hover>span>span{color:white}
+#crumbs:empty{display:none}
+#circle{height:clamp(498px,42.15vw,720px)}
+#circle[data-size="3"] #center{top:39%;gap:7px}
+#circle[data-size="3"] #centralMark{width:clamp(52px,5.8vw,91px)}
+#pan{min-height:clamp(435px,38.2vw,690px)}
+#bar{min-height:47px;padding-block:6px}
+#orbits{fill:none;pointer-events:none}
+#core{pointer-events:none}
+#sectorNames{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#sectorNames button{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;display:flex;align-items:center;gap:6px;color:#e5e9dd;font:17px/1.2 var(--book);min-height:26px;padding:2px 6px;pointer-events:auto;background:#102027e8;border:1px solid #b1dacf45;border-radius:4px}
+#sectorNames button:before{content:'';width:5px;height:5px;transform:rotate(45deg);background:var(--ink)}
+#sectorNames button:hover,#sectorNames button[aria-pressed=true]{border-color:#d6b77c98;color:#ffe4ae;background:#302d22}
+#routes .line:not(.lit,.road,.lost){stroke:#739193}
+#routes .line.road{stroke:#9ae3d9}
+.polar .orb{stroke-width:3;fill:#16282f}
+.polar.on .orb{stroke-width:4;stroke:#e6c27b;fill:#453522}
+.polar.chosen .orb,.polar.ready .orb{stroke-width:4}
+.polar.chosen .brackets,.polar:hover .brackets{stroke-width:4}
+#status{top:6px;padding:8px 14px;box-shadow:0 4px 16px #081218}
+#modal .gl-head{margin-bottom:0}
+#modal .roleIntro{margin-top:20px;font:var(--gl-key);color:var(--gl-good);padding-bottom:10px;border-bottom:1px solid var(--gl-rule)}
+.roleRow{display:grid;grid-template-columns:58px 1fr 16px;align-items:center;gap:16px;text-align:left;border-bottom:1px solid var(--gl-rule);padding:14px 0;width:100%}
+.roleRow>span>svg{width:100%;height:auto}
+.roleRow>span>span{display:block;color:var(--gl-ink);font:var(--gl-note)}
+.roleRow b{font:var(--gl-item);color:var(--gl-title-ink)}
+.roleRow>span>span.roleWay{color:var(--gl-gold);margin:2px 0 4px}
+#special:focus-visible{outline-offset:1px}
+@media(min-width:980px) and (max-width:1450px){
+ #sheet{padding-block:8px}#trial{padding-block:6px}#effect{margin-block:6px}
+ #traits{margin-block:6px}#requirements .measure{margin-block:3px}
+}
+@media(max-width:1110px){
+ #party{--face:43px;gap:5px}
+ .member{font-size:16px;gap:5px;min-width:97px}
+ #trail{gap:12px}
+ #boardHint{display:none}
+}
+@media(max-width:979px){
+ header{height:54px}#crest{width:36px;height:44px}
+ h1{font-size:21px}
+ .brand .small{font-size:9px}
+ #party{--face:37px;gap:4px;padding:4px 11px}
+ #portraits{gap:3px}
+ .member{min-width:86px;font-size:15px;gap:4px;letter-spacing:0}
+ .lookup{width:114px;padding-inline:8px;gap:6px;min-height:34px}
+ .lookup input{font-size:13px}
+ .stepHero{width:24px}
+ #clearHero{right:11px}
+ #trail{gap:10px;min-height:52px;padding-inline:15px}
+ #heroInfo{min-width:133px}
+ #heroInfo b{font-size:16px;line-height:18px}
+ #heroInfo span,#heroInfo b small{font-size:12px}
+ #special{gap:8px;font-size:12px;padding:0 0 0 12px}
+ #special b{font-size:13px}
+ #special .badge{width:26px}
+ #special>span{gap:1px}
+ #circle{height:clamp(438px,61.4vw,572px)}
+ #center #enter{min-width:139px}
+ #pan{min-height:0;height:clamp(295px,44vw,319px)}
+ #bar{min-height:40px;padding-block:4px}
+ #sectorNames button{font-size:15px;min-height:24px}
+ #sheet{padding-block:10px}
+ #trial{padding-block:10px}
+ #boardHint{display:block}
+}
+@media(max-width:790px){
+ #party{--face:36px}
+ .member{min-width:83px;font-size:14px}
+ .lookup{width:102px}
+ .lookup:focus-within,.searching .lookup{width:150px}
+ #trail{gap:8px}
+ #special>span{max-width:265px}
+ #boardHint{display:none}
+}
+@media(max-width:717px){
+ #party{--face:34px;padding-inline:6px}
+ .member{min-width:80px}
+ #clearHero{right:6px}
+ #special .badge{display:none}
+ #trail{padding-inline:10px}
+}
+@media(max-width:660px){
+ #trail{flex-wrap:wrap}
+ #special>span{max-width:none}
+ #trail[data-depth=home] #special{order:6;border:0;border-top:1px solid #aeb8ac45;width:100%;padding:6px 0 3px}
+ #special .badge{display:block}
+ #crumbs{flex-wrap:wrap}
+ #circle{height:510px}
+ #heroInfo{min-width:114px}
+ #sectorNames button{font-size:13px}
+}
+@media(max-width:540px){
+ #bar{flex-wrap:wrap}
+ #trial{padding-block:12px}
+ .lookup{width:98px}
+ #party{--face:32px}
+ .member{min-width:78px}
+ .roleRow{grid-template-columns:42px 1fr 14px;gap:10px}
+}
+
+.polar .facet{display:none}
+#scene.distant .polar .facet{display:inline}
+#scene.distant .polar .far{display:none}
+#scene.distant .polar .orb{stroke-width:4}
+#scene.distant .polar.on .orb{stroke-width:5}
+#scene.distant #routes .line{stroke-width:1px!important;vector-effect:non-scaling-stroke;opacity:.76}
+#scene.distant #routes .lit,#scene.distant #routes .road,#scene.distant #routes .lost{stroke-width:1.55px!important;opacity:.95}
+@media(min-width:980px) and (max-width:1450px){
+ #sheet{padding-block:8px}#trial{padding-block:7px}
+ #traits{margin-block:5px}
+ #bar{min-height:44px}
+}
+@media(min-width:680px) and (max-width:979px){#boardHint{display:block;font-size:12px}}
+@media(min-width:980px) and (max-width:1449px){
+ #sheet{padding-block:7px}
+ #trial{padding-block:6px}
+ #results{padding-top:7px}
+}
+</style>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs id="defs">
+<linearGradient id="metal" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#ffecbd"/><stop offset=".27" stop-color="#ad7940"/><stop offset=".51" stop-color="#ffe4a5"/><stop offset=".75" stop-color="#a67132"/><stop offset="1" stop-color="#f8d796"/></linearGradient>
+<linearGradient id="silver" x2="0" y2="1"><stop stop-color="#ebfbff"/><stop offset=".64" stop-color="#a5ceec"/><stop offset="1" stop-color="#6285ab"/></linearGradient>
+<radialGradient id="cold"><stop stop-color="#253559"/><stop offset=".8" stop-color="#101b33"/><stop offset="1" stop-color="#344562"/></radialGradient>
+<radialGradient id="live"><stop stop-color="#29618a"/><stop offset=".8" stop-color="#0b2446"/><stop offset="1" stop-color="#547d9e"/></radialGradient>
+<radialGradient id="warm"><stop stop-color="#9f6325"/><stop offset=".78" stop-color="#47260f"/><stop offset="1" stop-color="#c88a38"/></radialGradient>
+<radialGradient id="sun"><stop stop-color="#fff5a8"/><stop offset=".32" stop-color="#ffac27" stop-opacity=".74"/><stop offset=".6" stop-color="#ef7815" stop-opacity=".24"/><stop offset="1" stop-color="#f69022" stop-opacity="0"/></radialGradient>
+<radialGradient id="ice"><stop stop-color="#eaffff"/><stop offset=".32" stop-color="#61d9ff" stop-opacity=".78"/><stop offset=".62" stop-color="#56aeff" stop-opacity=".28"/><stop offset="1" stop-color="#559dff" stop-opacity="0"/></radialGradient>
+<path id="star" d="M0 -16L2 -3L11 0L2 3L0 16L-2 3L-11 0L-2 -3Z" fill="currentColor"/>
+<g id="dummy" fill="#192943" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
+<path d="M-23 -21L-8 -15L0 -24L8 -15L23 -21L19 -11L22 -2L16 10L0 22L-16 10L-22 -2L-19 -11Z"/>
+<path d="M0 -24V-7L-9 -12L-16 -9L-23 -21M0 -7L9 -12L16 -9L23 -21M0 -7V14L-5 9L-8 14L-12 6L-16 -9L-3 -3L0 4L3 -3L16 -9L12 6L8 14L5 9L0 14M-12 6L-5 9M12 6L5 9"/>
+<path fill="currentColor" d="M-11 -4L-4 -1L-7 1ZM11 -4L4 -1L7 1ZM0 -16L2 -12L0 -9L-2 -12Z"/>
+</g><linearGradient id="emboss" x1="0" x2="0.8" y1="0" y2="1"><stop stop-color="#61472b"/><stop offset="1" stop-color="#35281c"/></linearGradient></defs></svg>
+<main>
+<header>
+<div class="brand row">
+<svg id="crest" viewBox="-38 -41 76 82" aria-hidden="true">
+<circle r="30" fill="#10182d" stroke="#997246"/><circle r="27" fill="none" stroke="#886849" stroke-dasharray="1 3"/>
+<g stroke="url(#metal)" stroke-linejoin="round" fill="url(#cold)">
+<path d="M0 -29L6 -19Q19 -14 18 2L22 7L13 6L12 20L0 33L-12 20L-13 6L-22 7L-18 2Q-19 -14 -6 -19Z" stroke-width="1.8"/>
+<path id="plume" d="M-5 1Q-9 -9 -19 -13L-35 -26Q-33 -15 -19 -8L-31 -13Q-26 -5 -17 -3L-25 -5Q-22 2 -12 3L-3 9Z" fill="url(#metal)"/>
+<use href="#plume" transform="scale(-1 1)"/>
+<path d="M0 -27L4 -11L0 0L-4 -11Z" fill="#a2e8ff"/>
+<path d="M0 1L4 6L14 3L7 10L5 20L0 27L-5 20L-7 10L-14 3L-4 6ZM0 1V27M-12 13L-5 20M12 13L5 20" fill="#060c18" stroke-width="1.4"/>
+</g><use href="#star" transform="translate(0 -32) scale(.5)"/></svg>
+<div><div class="small">Личное развитие</div><h1>Школы мастерства</h1></div>
+</div>
+
+<button id="undo" aria-label="Отменить последнее изменение" title="Отменить последнее изменение" class="row"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3L2 8L7 13M2 8H12A5 5 0 0 1 12 18H9"/></svg><span>Отменить</span></button>
+<button id="reset" aria-label="Сбросить все таланты" title="Сбросить все таланты" class="row"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 9A7 7 0 1 1 4 14M3 3V9H9"/></svg><span>Сбросить</span></button>
+
+<button id="gain" title="Получить 20 очков для примерки. Предел — 160.">+20 очков</button>
+<div class="row" id="points" aria-live="polite">
+<svg width="27" height="35" viewBox="-15 -19 30 38" aria-hidden="true"><circle r="15" fill="url(#ice)" opacity=".55"/><path d="M0 -16L10 -1L0 16L-10 -1Z" stroke="#fbe0a4" stroke-width="1.5" fill="#244165"/><path d="M0 -12L5 0L0 12L-5 0Z" fill="#90dbff"/><use href="#star" color="white" transform="scale(.67)"/></svg>
+<div id="free"></div><span>Свободные<br>очки</span></div>
+<button id="help" aria-label="Правила развития">?</button>
+</header>
+<section id="party" aria-label="Выбор героя">
+<button id="priorHero" class="stepHero" aria-label="Предыдущий герой" title="Предыдущий герой"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M12 4L6 10L12 16"/></svg></button>
+<div id="portraits" role="group" aria-label="Герои"><span id="noHero" role="status" hidden>Нет совпадений</span></div>
+<button id="nextHero" class="stepHero" aria-label="Следующий герой" title="Следующий герой"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M8 4L14 10L8 16"/></svg></button>
+<label class="lookup"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M12 12L17 17"/></svg><input type="text" id="findHero" placeholder="По имени" maxlength="48" autocomplete="off" spellcheck="false" aria-label="Найти героя по имени" aria-controls="portraits"></label>
+<button id="clearHero" aria-label="Очистить поиск" title="Очистить поиск" hidden><svg width="18" height="18" viewBox="0 0 20 20"><path d="M5 5L15 15M5 15L15 5"/></svg></button>
+</section>
+<nav id="trail"><div id="heroInfo" aria-live="polite"></div><button id="special" aria-haspopup="dialog"></button><button id="back" class="row"><svg width="15" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.6"><path d="M7 2L1 8L7 14M1 8H16"/></svg>Назад</button><div id="crumbs" class="row"></div><span class="grow"></span><span id="count"></span><button id="catalog" class="secondary row" aria-haspopup="dialog"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 6Q7 3 2 4V19Q7 18 12 21Q17 18 22 19V4Q17 3 12 6V21M5 8L9 9M15 9L19 8M5 12L9 13M15 13L19 12"/></svg>Все школы</button>
+<button id="network" class="row"><svg width="18" height="18" viewBox="-12 -12 24 24" stroke="currentColor" fill="none" stroke-width="1.4"><circle r="3"/><circle cx="-8" cy="-6" r="2"/><circle cx="8" cy="-6" r="2"/><circle cy="9" r="2"/><path d="M-6 -5L-2 -1M6 -5L2 -1M0 3V7M-6 -6H6M-7 -4L-1 7M7 -4L1 7"/></svg><span>Моя сеть</span></button></nav>
+<section id="circle" aria-label="Школы героя">
+<svg id="chain" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
+<ellipse cx="500" cy="267" rx="339" ry="187" fill="none" stroke="#998562" opacity=".72" stroke-width="1.35"/>
+<ellipse cx="500" cy="267" rx="333" ry="181" fill="none" stroke="#76674e" opacity=".50" stroke-width=".8"/>
+<path d="M500 68L508 80L500 92L492 80Z" stroke="#ae915d" fill="#192329" stroke-width="1.8"/><path d="M500 75L503 80L500 85L497 80Z" fill="#eece86"/>
+</svg>
+<div id="seals"></div>
+<div id="center"><svg id="centralMark" viewBox="-52 -52 104 104" aria-hidden="true"></svg>
+<div class="small">Выбрана школа</div><h2 id="schoolName"></h2><p id="schoolGrade"></p><button id="enter" class="primary">Открыть школу</button></div>
+</section>
+<section id="workspace" hidden>
+<section id="board" aria-label="Пути развития">
+<div id="pan" tabindex="0" aria-label="Стрелки для движения, плюс и минус для масштаба, 0 для обзора">
+<svg id="map"><g id="scene"><g id="orbits" aria-hidden="true"></g><g id="routes"></g><g id="core" aria-hidden="true"></g><g id="talents"></g></g></svg><div id="sectorNames"></div>
+<div id="tip" hidden></div></div>
+<div id="bar"><button id="origin"></button><span class="grow"></span><span id="boardHint"></span><div id="controls" class="row">
+<button id="minus" aria-label="Отдалить">−</button><span id="percent"></span><button id="plus" aria-label="Приблизить">+</button><button id="overview">В центр</button></div></div>
+</section>
+<aside id="panel"><section id="sheet" aria-label="Выбранный талант">
+<div id="schoolHeading" class="row"><div id="medal"></div><div><div id="category" class="small"></div><h2 id="name"></h2></div></div>
+<p id="effect"></p><div id="requirements"></div>
+<div class="grow" hidden></div><div id="act"><button class="link" id="practice"></button><button id="apply" class="primary"></button></div><button id="inspect">Все таланты школы →</button></section>
+<section id="trial"><div class="head row"><h3 class="grow">Герой</h3><span id="statsNote"></span></div><div id="traits"></div><div id="results"></div></section></aside>
+</section>
+<div id="status" role="status" hidden></div>
+<dialog id="modal" class="gl-panel" aria-labelledby="modalName"><div class="dialogHead gl-head"><div id="caption"></div><button id="close" class="gl-close" aria-label="Закрыть"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4L16 16M4 16L16 4"/></svg></button></div><div id="modalBody"></div></dialog>
+</main><script src="ui/dialog.js"></script>
+<script>
+
+</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const pi=Math.PI;
+const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+function rng(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
+const glyphs=[
+ // Искра
+ 'M0 -20L4 -6L15 -11L9 -2L21 0L8 4L13 13L3 7L0 21L-3 7L-13 13L-8 4L-21 0L-9 -2L-15 -11L-4 -6Z M0 -11L4 0L0 11L-4 0Z',
+ 'M-14 16L10 -15L17 -18L15 -9L-11 13M-17 4L-5 17M-17 17L-12 12M-8 6L10 -10',
+ 'M-17 8Q1 8 15 -14Q11 3 2 9Q-6 15 -17 15L-11 12ZM-15 2Q2 0 7 -14Q-9 -5 -15 -5',
+ 'M-15 -11L0 -16L15 -11Q16 7 0 17Q-16 7 -15 -11ZM0 -11V11M-8 -3L0 3L8 -3',
+ 'M0 -18L8 -7L6 0L14 -4Q20 11 0 17Q-21 10 -12 -9L-8 1Q0 -7 0 -18ZM0 14L-4 7L1 1L4 9Z',
+ 'M-16 -5Q0 -19 16 -5Q0 15 -16 -5ZM0 -9A5 5 0 1 1 -.1 -9M-10 6L0 14L10 6M0 5V14',
+ 'M-17 4L-22 -13L-10 -5L0 -20L10 -5L22 -13L17 4L0 13ZM-16 10L0 19L16 10M0 -10L5 0L0 7L-5 0Z',
+ 'M-4 -17H4V0L12 -7L16 -2L0 14L-16 -2L-12 -7L-4 0ZM-14 15H14',
+ 'M-13 3Q-6 -13 14 -14Q-3 -8 0 9L12 3L-2 17L-14 8M-5 -14L-15 -5',
+ 'M-15 -12L-7 -16L9 0L-7 16L-15 12L-4 0ZM6 -14L17 0L6 14',
+ 'M-16 0L0 -16L16 0L0 16ZM-9 0L0 -7L9 0L0 7ZM-17 -12L-12 -17M12 17L17 12',
+ 'M-16 -15L-2 -10L-6 -4L10 12L14 8L17 16L8 17L10 12M-16 -15L-11 -1L-6 -4M3 -12L13 -12L13 -2M13 -12L3 -2',
+ 'M0 16V-2M0 0L-13 -13M0 0L13 -13M-14 -4V-14H-4M14 -4V-14H4M-5 12L0 17L5 12',
+ // Правила
+ 'M0 -24L6 -11L3 9H-3L-6 -11ZM0 -18V6M-16 5L-9 10L0 12L9 10L16 5M0 12V19M-3 21L0 18L3 21L0 24ZM-14 -14L-12 -4L-18 1M14 -14L12 -4L18 1M-22 -8L-11 -7M22 -8L11 -7',
+ 'M10 -21A22 22 0 1 0 21 5Q17 16 4 11Q-13 3 10 -21ZM-19 6Q-10 16 2 15M9 -14L11 -7L18 -5L11 -3L9 4L7 -3L0 -5L7 -7ZM-1 -22L-7 -17M-8 -23L-3 -20',
+ 'M-16 -9L0 -15L16 -9L0 -3ZM-16 -1L0 6L16 -1M-16 8L0 15L16 8',
+ 'M-9 -17L-2 -10L-10 -2L-2 6L-9 15M2 -17L10 -10L2 -2L10 6L2 15',
+ 'M-16 6Q-5 -14 15 -15L11 -3L3 -3L8 1L0 7L-7 7L-15 16M-12 9L7 -8',
+ 'M0 -17L12 -6L0 15L-12 -6ZM-12 -6H12M0 -17L-4 -6L0 15L4 -6ZM-17 4L-9 14M17 4L9 14',
+ 'M0 -15A15 15 0 1 0 15 0M0 -9A9 9 0 1 0 9 0M0 0L17 -17M9 -9V-15L17 -18L15 -10Z',
+ 'M0 -17Q0 -6 -16 -4L-9 4L-13 14L0 8L13 14L9 4L16 -4Q0 -6 0 -17ZM0 -6V7M-9 -1L0 4L9 -1',
+ 'M-15 -16H15Q14 -6 3 0Q15 6 15 16H-15Q-15 6 -3 0Q-14 -6 -15 -16ZM-9 -10H9L0 -3ZM-9 12L0 6L9 12Z',
+ 'M-13 12L8 -16L17 -9L-6 17ZM-7 4L7 -8M-8 -14L-15 -5M-2 -15L-15 1',
+ 'M-17 3Q-4 -15 12 -14Q12 4 0 11L-15 14L-3 6ZM-9 -12V-3M-14 -8H-5M8 8V17M3 12H13'
+];
+function glyph(i,size,stroke=2){return `<g transform="scale(${size/48})" stroke="currentColor" fill="none" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[i]}" /></g>`}
+glyphs.push(
+'M-17 8L-11 -7L0 -16L11 -7L17 8L8 16L0 12L-8 16ZM-8 -3L0 3L8 -3M0 3V12M-12 -6L-19 -15L-6 -11M12 -6L19 -15L6 -11',
+'M0 18V-14M-12 17L0 13L12 17M-9 10L0 4L9 10M0 -16Q-9 -18 -11 -10Q-21 -10 -17 1Q-15 6 -7 4L0 9L7 4Q15 6 17 1Q21 -10 11 -10Q9 -18 0 -16M-8 -6L0 0L8 -6',
+'M-17 -9Q-14 -19 -4 -12L0 -6L4 -12Q14 -19 17 -9Q21 2 0 17Q-21 2 -17 -9ZM-13 0H-6L-3 -5L2 6L5 0H13',
+'M-18 -9L-8 -16L0 -12L8 -16L18 -9L12 0L16 15L0 10L-16 15L-12 0ZM0 -12V10M-12 0L-4 3M12 0L4 3',
+'M-16 -9C-7 -16 3 -5 11 -13Q15 -17 10 -19M-18 2C-6 -9 12 7 17 -8M-10 10Q-3 7 6 11Q16 15 13 3M-4 17L1 15',
+'M0 -18Q10 -15 12 -5Q15 8 0 16Q-15 8 -12 -5Q-10 -15 0 -18ZM0 -18L5 -5L0 16L-5 -5ZM-16 1L0 6L16 1M-15 7L0 18L15 7',
+'M-18 -15L0 -10L18 -15L15 11L0 16L-15 11ZM0 -10V16M-12 -8L-5 -6M12 -8L5 -6M-12 -2L-5 0M12 -2L5 0M-12 4L-5 6M12 4L5 6',
+'M-17 6Q-10 -14 0 -17Q10 -14 17 6L0 17ZM0 -17V17M-11 0L-4 4L-8 9M11 0L4 4L8 9',
+'M-17 16L-9 2L-14 -7L-1 -16L9 -13L17 -4L9 8L1 5L-5 16ZM-7 0L5 -4L0 -10M-9 2L-2 9',
+'M-17 -8L-6 -13L0 -19L6 -13L17 -8L12 6L0 17L-12 6ZM0 -11V10M-9 -3H9M-14 -10L-17 -17M14 -10L17 -17',
+'M-16 16L-5 -1L-14 -5L13 -18L4 -2L13 2ZM-16 -14V-6M-20 -10H-12M13 8V16M9 12H17',
+'M-16 5L-4 4L3 -15L11 -12L4 6L15 8L7 14L-14 16Z M-16 -12L-2 -8M-18 -4L-6 -2',
+'M-15 -11L0 -4L15 -11L12 7L0 14L-12 7ZM-15 -11L-8 -15L0 -12L8 -15L15 -11M0 -4V14M-9 -2L-4 1M9 -2L4 1',
+'M-12 16Q-10 -2 8 -17Q17 -9 11 2L3 1L7 6L-12 16ZM-12 16L8 -8M-14 -10L-7 -4M-16 -3L-10 2',
+'M-18 0L-8 -6L0 -18L8 -6L18 0L8 6L0 18L-8 6ZM-8 0L0 -8L8 0L0 8Z M-14 -14L-10 -10M14 -14L10 -10M-14 14L-10 10M14 14L10 10',
+'M-18 12L-15 -7L-5 -13L0 -18L5 -13L15 -7L18 12L0 18ZM-12 8L0 13L12 8M0 -9V7M-8 -3L0 1L8 -3'
+,'M0 -21V21M-18 -10L18 10M18 -10L-18 10M-5 -16L0 -11L5 -16M-5 16L0 11L5 16M-16 -3L-10 -6L-10 -13M16 3L10 6L10 13M-16 3L-10 6L-10 13M16 -3L10 -6L10 -13M0 -6L5 -3V3L0 6L-5 3V-3Z'
+);
+const schools=['Заря','Сокол','Дуб','Сталь','Ветер','Луна','Иней','Горный гром','Струны','Эхо','Тигель','Живая вода'];
+const colors=['#ffab79','#ffdc91','#89ebbc','#8bdcfc','#b1b1ff','#ebadff','#bcedff','#ffc299','#fedb95','#b3c2ff','#ffb18e','#87d9cc'];
+const attributes=['Сила','Меткость','Стойкость','Броня','Ловкость','Мудрость'];
+const statIcons=[1,19,26,27,28,30],symbols=[4,17,25,3,2,14];
+const base=[40,25,40,30,30,40];
+const numbers=['Удар','Добавка к 3-му удару','Здоровье','Входящий удар','Ударов за 10 с','Лечение за 6 атак'];
+const starNames=['Медь','Серебро','Золото'],starInk=['#f5ad7f','#dce9ff','#ffe291'];
+const roster=[
+ {name:'Бран',role:'Воин',folk:'Горец',rare:false,rank:1,signature:3,levels:[15,0,0,15,0,0]},
+ {name:'Орен',role:'Воин',folk:'Лесовик',rare:true,rank:3,signature:3,levels:[15,0,11,15,6,0]},
+ {name:'Тир',role:'Лучник',folk:'Лесовик',rare:false,rank:2,signature:1,levels:[15,12,11,0,0,0]},
+ {name:'Лиор',role:'Маг',folk:'Горец',rare:true,rank:4,signature:5,levels:[15,0,0,0,6,12,9,7]},
+ {name:'Мирон',role:'Бард',folk:'Горец',rare:true,rank:3,signature:8,levels:[15,0,0,0,6,0,0,0,12,9]},
+ {name:'Лев',role:'Алхимик',folk:'Лесовик',rare:false,rank:2,signature:11,levels:[15,0,11,0,0,0,0,0,0,0,9,12]}
+];
+let heroIndex=0;
+const requirements=['Для всех героев','Только для лучников','Только для лесовиков','Только для воинов','Для редких героев','Только для магов','Только для магов','Горец · ранг героя 4','Только для бардов','Только для бардов','Только для алхимиков','Только для алхимиков'];
+const classes=[null,'Лучник',null,'Воин',null,'Маг','Маг',null,'Бард','Бард','Алхимик','Алхимик'];
+function reason(s,h=roster[heroIndex]){
+ if(!Number.isInteger(s)||s<0||s>=schools.length)return 'Нет школы';
+ if(classes[s])return h.role===classes[s]?'':requirements[s];
+ if(s===2&&h.folk!=='Лесовик')return requirements[s];
+ if(s===4&&!h.rare)return 'Нужен редкий герой';
+ if(s===7){
+  if(h.folk!=='Горец')return 'Только для горцев';
+  if(h.rank<4)return 'Нужен ранг героя 4';
+ }
+ return ''
+}
+const allowed=s=>!reason(s);
+const nearSchool=(s,h=roster[heroIndex])=>(s===4&&!h.rare)||(s===7&&h.folk==='Горец'&&h.rank===3);
+const activeSchools=()=>schools.map((_,s)=>s).filter(allowed);
+const personalOrder=()=>[...new Set([roster[heroIndex].signature,...activeSchools(),...schools.map((_,s)=>s).filter(s=>nearSchool(s))])];
+const specialties=()=>[...known].filter(id=>nodes[id].apex);
+const roles=[
+ [['Дуэлянт','Одна цель, урон +55%'],['Жнец','Две цели, урон −15%'],['Громобой','Повтор каждого 3-го удара']],
+ [['Снайпер','Бонус на каждом 2-м ударе']],
+ [['Исполин','Здоровье +45%'],['Шипоносец','В урон 3% здоровья'],['Хранитель','Входящий урон −25%']],
+ [['Защитник','Блок 2 из 6 ударов']],
+ [['Быстрый клинок','Скорость +50%'],['Танцор','Уклон от 3 из 6 атак'],['Вихревой боец','Соседу +65% урона']],
+ [['Звездочёт','Лечение вдвое сильнее']],
+ [['Чародей льда','Двойной бонус 3-го удара']],
+ [['Горный страж','К 3-му удару 8% здоровья']],
+ [['Виртуоз','Скорость +15%']],
+ [['Певец','К удару 40% бонуса']],
+ [['Златокузнец','К удару 35% силы']],
+ [['Целитель','Лечение +60%']]
+];
+const roleOf=n=>roles[n.s][n.k-25][0];
+const roleEffect=n=>roles[n.s][n.k-25][1];
+function roleChoices(){
+ const active=specialties().map(id=>nodes[id]);
+ return active.length?active.sort((a,b)=>Number(b.s===roster[heroIndex].signature)-Number(a.s===roster[heroIndex].signature)):[schoolNodes[0][25]]
+}
+function renderRole(){
+ const all=roleChoices(),n=all[0],owned=known.has(n.id);
+ $('special').hidden=view!=='circle';
+ $('special').innerHTML=`<svg class="badge" viewBox="-16 -16 32 32" width="32" height="32" aria-hidden="true"><path d="M0 -15L15 0L0 15L-15 0Z" fill="#30291f" stroke="#d4ae6e"/><path d="M-8 -5L-4 0L0 -7L4 0L8 -5L5 4H-5ZM-4 6H4" fill="currentColor" stroke="currentColor"/></svg>
+ <span><b>${owned?'Специализация · '+roleOf(n):'Как стать дуэлянтом'}${all.length>1?' и ещё '+(all.length-1):''}</b>
+ <span>${schools[n.s]} → ${n.name} · ${roleEffect(n)}</span></span><i aria-hidden="true">›</i>`;
+ $('special').title='Школа — ветка талантов. Специализация — роль, которую даёт ключевой талант. Нажмите для подробностей.'
+}
+$('special').onclick=()=>{
+ const owner=heroIndex,rows=roleChoices(),example=rows[0];
+ dialog(`<h2 id="modalName">Школа и специализация</h2>
+ <p><strong>Школа</strong> — ветка талантов. В «Заре» талант «Замах» даёт +10 силы.</p>
+ <p><strong>Специализация</strong> — роль, которую даёт ключевой талант. «Зенит» на вершине «Зари» делает героя дуэлянтом.</p>
+ <div class="roleRows"><div class="roleIntro">${known.has(example.id)?roster[owner].name+' · освоенные роли':'Пример пути'}</div>
+ ${rows.map(n=>`<button data-role-id="${n.id}" class="roleRow"><span>${artPiece(n)}</span><span><b>${roleOf(n)}</b><span class="roleWay">${schools[n.s]} → ${n.name}</span><span>${n.desc}</span></span><i aria-hidden="true">›</i></button>`).join('')}</div>
+ <p class="dim">Выберите роль, чтобы увидеть путь. В каждой школе можно изучить только одну вершину.</p>`,'roles');
+ for(const b of modal.querySelectorAll('[data-role-id]'))b.onclick=()=>{
+  const id=+b.dataset.roleId;
+  if(!modal.open||owner!==heroIndex||!allowedNode(id))return;
+  modal.close();openDetail(id);pan.focus({preventScroll:true})
+ }
+};
+const rarity=h=>h.rare?'Редкий':'Обычный';
+const allowedNode=id=>Number.isInteger(id)&&!!nodes[id]&&allowed(nodes[id].s);
+const lockMark='<svg class="lockMark" aria-hidden="true" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="7" width="11" height="9" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v3"/></svg>';
+const faces=[
+ // Бран
+ ['#f1bd76','#683519',`<path fill="currentColor" d="M-15 -11Q-14 -24 2 -26Q15 -26 18 -15Q8 -21 3 -14L-6 -9Z"/>
+ <path fill="#24323b" d="M-14 -3Q-14 -18 0 -18Q13 -16 14 -3L13 12L7 17L6 2L2 4L0 14L-3 5L-7 2L-7 17L-13 12Z"/>
+ <path d="M-15 -1L0 -5L15 -1L0 2ZM0 -18L-3 -8L0 -4L3 -8ZM-12 0L-10 10M12 0L10 10M-6 10L0 18L6 10" fill="currentColor"/>
+ <path d="M-22 20L-14 14L0 22L14 14L22 20L0 30Z" fill="#795333"/>`],
+ // Орен
+ ['#a7d6b8','#234d41',`<path d="M-9 -5Q-21 -23 -25 -17Q-24 -8 -9 -3M9 -5Q21 -23 25 -17Q24 -8 9 -3" fill="#1c3934"/>
+ <path fill="#253b36" d="M-17 -2L-11 -7L-8 -15L0 -19L8 -15L11 -7L17 -2L11 0L10 11L4 14L5 2L0 6L-5 2L-4 14L-10 11L-11 0Z"/>
+ <path d="M-13 -2L0 -5L13 -2L0 1ZM0 -22L4 -14L0 -7L-4 -14Z" fill="currentColor"/>
+ <path d="M-9 12L0 21L9 12L0 28ZM-23 21L-20 13L-12 10L-9 18L-5 25M23 21L20 13L12 10L9 18L5 25" fill="#345246"/>`],
+ // Тир
+ ['#ced67e','#3f502c',`<path d="M-22 12L18 -22L21 -21L19 -15L-17 18ZM-13 0L-24 -17L-16 -14L-9 -3" fill="#61642f"/>
+ <path d="M-17 13Q-13 7 -14 0L-10 -14L-2 -21L11 -12L15 9L22 17L4 15L0 21Z" fill="#45522e"/>
+ <path fill="#152221" d="M-10 -2L0 -13L10 -3L7 9L0 14L-7 9Z"/>
+ <path d="M-9 -2L-3 0L-5 1ZM9 -2L3 0L5 1Z" fill="currentColor"/>
+ <path d="M-10 2L0 6L10 2L0 15ZM-20 15L12 24M20 14L-2 26" fill="#606035"/>`],
+ // Лиор
+ ['#c5bdf9','#392a62',`<path d="M-19 13Q-12 3 -16 -3Q-18 -14 -5 -17L5 -24L7 -17L15 -14L12 -7Q19 -4 13 3L17 13L10 17L2 0L-9 14Z" fill="#534d79"/>
+ <path d="M-10 -8L0 -2L10 -8L8 4L1 11L-7 4Z" fill="#222936"/>
+ <path d="M-13 -19L-10 -7L0 -2L10 -7L13 -19L6 -11L0 -20L-6 -11ZM0 -12V-5M-6 -3L-2 -1M6 -3L2 -1" fill="#2c294e"/>
+ <path d="M-20 5L0 15L20 5L11 24L-13 24ZM0 11L4 18L0 23L-4 18Z" fill="#574975"/>`],
+ // Мирон
+ ['#f4af9b','#663537',`<path d="M-9 -13Q-12 -26 19 -24Q10 -15 4 -14L12 -13L-8 -7Z" fill="currentColor"/>
+ <path d="M-14 -4Q-16 0 -11 4Q-16 11 -9 15L0 11L9 14Q16 10 11 5L13 -5Z" fill="#713f32"/>
+ <path d="M-10 -5L10 -8L7 6L0 12L-7 5Z" fill="#322427"/>
+ <path d="M-6 0H-3M4 -1H7M-2 6H2M-20 -1L-14 -9L-13 -16L3 -19L12 -11L20 -10Q0 1 -20 -1Z" fill="#904449"/>
+ <path d="M-22 18L-12 10L1 18L12 9L22 17L0 28ZM-10 13L8 22M16 -8L-11 -6"/>`],
+ // Лев
+ ['#87d8d6','#1b4960',`<path d="M-17 -5L-18 -15L-11 -12L-6 -22L-1 -16L11 -22L11 -15L21 -13L14 -5L13 11L-13 11Z" fill="#417478"/>
+ <path d="M-11 -9L0 -12L11 -9L10 5L3 14L-5 14L-10 5Z" fill="#202c39"/>
+ <circle cx="-6" cy="-2" r="5" fill="#294f5e"/><circle cx="6" cy="-2" r="5" fill="#294f5e"/>
+ <path d="M-8 -2L-6 -4M4 -2L6 -4M-16 -3H-11M11 -3H16M-7 8L0 3L7 8L0 16ZM-21 17L-17 7L0 19L17 7L22 17L0 27Z" fill="#417478"/>`]
+];
+function portrait(i,hub=false){
+ const [ink,shade,face]=faces[i%faces.length],key='cameo'+(hub?'Hub':'')+i;
+ return `<svg class="cameo" viewBox="-32 -32 64 64" aria-hidden="true" color="${ink}"><defs>
+ <radialGradient id="${key}"><stop stop-color="${shade}"/><stop offset="1" stop-color="#0b181e"/></radialGradient>
+ <clipPath id="${key}Clip"><circle r="27"/></clipPath></defs>
+ <circle class="bezel" r="30" fill="#0d171d" stroke="currentColor" stroke-opacity=".62" stroke-width="1.5"/>
+ <circle r="27" fill="url(#${key})" stroke="currentColor" stroke-opacity=".4"/>
+ <g clip-path="url(#${key}Clip)" fill="#17262d" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.55">${face}</g>
+ </svg>`
+}
+const party=$('party'),track=$('portraits'),findHero=$('findHero');
+const members=roster.map((h,i)=>{
+ const b=document.createElement('button');b.type='button';b.className='member';b.dataset.hero=i;
+ b.innerHTML=portrait(i)+'<span>'+h.name+'</span>';
+ b.addEventListener('click',()=>pickHero(i));
+ track.append(b);return b
+});
+const matches=()=>members.filter(b=>!b.hidden);
+function updateRoster(){
+ members.forEach((b,i)=>{
+  b.setAttribute('aria-pressed',String(i===heroIndex));
+  b.tabIndex=i===heroIndex?0:-1
+ });
+ const hero=roster[heroIndex];
+ $('heroInfo').innerHTML=`<b>${hero.role} <small>· ${activeSchools().length} ${activeSchools().length===5?'школ':'школы'}</small></b><span>${hero.folk} · <i class="${hero.rare?'rare':''}">${rarity(hero)}</i></span>`;
+ updateSteps()
+}
+function updateSteps(){
+ const list=matches(),i=list.indexOf(members[heroIndex]);
+ $('priorHero').disabled=!list.length||i===0;
+ $('nextHero').disabled=!list.length||i===list.length-1;
+ if(i<0&&list.length)list[0].tabIndex=0;
+ $('noHero').hidden=list.length>0;
+ $('clearHero').hidden=!findHero.value;
+ party.classList.toggle('searching',!!findHero.value)
+}
+function bringMember(b,smooth=true){
+ if(!b||b.hidden)return;
+ const left=b.offsetLeft,right=left+b.offsetWidth;
+ const pos=left<track.scrollLeft?left:right>track.scrollLeft+track.clientWidth?right-track.clientWidth:track.scrollLeft;
+ track.scrollTo({left:pos,behavior:smooth&&!reduce()?'smooth':'instant'})
+}
+function filterHeroes(){
+ const q=findHero.value.trim().toLocaleLowerCase('ru').replaceAll('ё','е');
+ members.forEach((b,i)=>{b.hidden=!roster[i].name.toLowerCase().replaceAll('ё','е').includes(q);b.tabIndex=i===heroIndex?0:-1});
+ updateSteps();track.scrollLeft=0;
+ if(!q)bringMember(members[heroIndex],false)
+}
+function pickHero(i){
+ if(modal.open||!members[i])return;
+ const filtered=!!findHero.value;
+ if(filtered){findHero.value='';filterHeroes()}
+ switchHero(i);members[i].focus({preventScroll:true});bringMember(members[i],!filtered)
+}
+function stepHero(delta){
+ const list=matches(),i=list.indexOf(members[heroIndex]);
+ const b=list[i<0?(delta>0?0:list.length-1):i+delta];if(b)pickHero(+b.dataset.hero)
+}
+$('priorHero').onclick=()=>stepHero(-1);
+$('nextHero').onclick=()=>stepHero(1);
+findHero.oninput=filterHeroes;
+$('clearHero').onclick=()=>{findHero.value='';filterHeroes();findHero.focus()};
+party.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
+ if(e.key==='Escape'){e.preventDefault();pickHero(heroIndex);return}
+ if(e.target===findHero){
+  if(e.key==='Enter'||e.key==='ArrowDown'){const b=matches()[0];if(b){e.preventDefault();if(e.key==='Enter')pickHero(+b.dataset.hero);else b.focus()}}
+  return
+ }
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();stepHero(e.key==='ArrowLeft'?-1:1)}
+ if(e.key==='Home'||e.key==='End'){e.preventDefault();const b=matches().at(e.key==='Home'?0:-1);if(b)pickHero(+b.dataset.hero)}
+};
+track.addEventListener('wheel',e=>{
+ if(e.ctrlKey||!e.deltaY||Math.abs(e.deltaX)>=Math.abs(e.deltaY)||track.scrollWidth<=track.clientWidth)return;
+ const prev=track.scrollLeft;track.scrollLeft+=e.deltaY*(e.deltaMode===1?20:1);if(prev!==track.scrollLeft)e.preventDefault()
+},{passive:false});
+new ResizeObserver(()=>{if(!findHero.value)bringMember(members[heroIndex],false)}).observe(track);
+const rankName=n=>starNames[Math.floor((n-1)/5)]+' '+((n-1)%5+1)+' ★';
+const rankTag=n=>`<span style="color:${starInk[Math.floor((n-1)/5)]}">${rankName(n)}</span>`;
+const majors=[
+ [['Рассечение','К каждому удару прибавляется 6 урона.',13],['Красный жар','Обычный удар сильнее на 12%.',4],['Вспышка','По второй цели проходит 20% урона.',34],['Горн','За каждые 10 силы удар получает ещё 2 урона.',32],
+ ['Зенит','Все удары только в одну цель. Урон по ней выше на 55%.',6,'Зенит'],['Лунный серп','Удар задевает обоих врагов. Урон по каждой цели ниже на 15%.',14,'Серп'],['Двойной гром','Каждый 3-й удар повторяется. Скорость ниже на 10%.',12,'Гром']],
+ [['Прицел','К каждому третьему удару прибавляется 12 урона.',19],['Пикирование','Третий удар получает ещё 25% от обычного.',7],['Опахало','По второй цели проходит ещё 18% урона.',17],['Глаз сокола','Бонус третьего удара выше на 40%.',5],
+ ['Стая','Бонус третьего удара действует на каждом втором. По второй цели проходит ещё 35% урона.',37,'Стая']],
+ [['Живая кора','Максимум здоровья выше на 70.',25],['Корни','Прибавляет по 1 здоровью за каждую единицу брони.',27],['Омоложение','За шесть вражеских атак герой восстанавливает ещё 65 здоровья.',26],['Крона','Запас здоровья больше на 15%.',20],
+ ['Древний ствол','Здоровье выше на 45%, скорость атак ниже на 10%.',39,'Ствол'],['Шипы','Каждый удар наносит ещё 3% от максимума здоровья. Лечение слабее на 25%.',22,'Шипы'],['Переплетение','Урон от каждого врага ниже на 25%. Удары задевают соседа ещё на 25% урона.',16,'Связь']],
+ [['Прикрытие','Каждый входящий удар наносит на 8% меньше урона.',3],['Клёпка','При расчёте защиты броня выше на 18%.',27],['Противовес','За каждые 10 брони обычный удар получает 1 урон.',15],['Бронзовый вал','Каждый входящий удар слабее ещё на 12%.',33],
+ ['Крепость','Блокирует два из шести входящих ударов. К удару прибавляется 20% от брони.',31,'Крепость']],
+ [['Рывок','Скорость атак выше на 6%.',35],['Сквозняк','По второй цели проходит ещё 12% урона.',28],['Поворот','Герой успевает нанести ещё один удар за 10 секунд.',9],['Попутный ветер','Скорость атак выше ещё на 12%.',2],
+ ['Шквал','Скорость атак выше на 50%, обычные удары слабее на 20%.',34,'Шквал'],['Зеркальный шаг','Герой уходит от трёх атак из шести. Скорость атак выше на 8%.',10,'Шаг'],['Вихрь','Вторая цель получает ещё 65% урона. Бонус третьего удара слабее на 20%.',8,'Вихрь']],
+ [['Лунный свет','За шесть вражеских атак возвращает ещё 40 здоровья.',14],['Руны','Каждая единица мудрости даёт 0,15 урона к удару.',30],['Прилив','Лечение усиливается на 35%.',23],['Отлив','Бонус третьего удара растёт на 60% от мудрости.',29],
+ ['Звездопад','Лечение удваивается. Каждому удару добавляется 12% от лечения за шесть атак.',38,'Звездопад']]
+,
+ [['Ледяная игла','Бонус третьего удара выше на 14.',11],['Искристый лёд','Входящие удары слабее на 7%.',10],['Изморозь','Каждая единица мудрости даёт 0,3 урона к третьему удару.',30],['Наст','Максимум здоровья выше на 100.',3],['Вечная зима','Бонус третьего удара удваивается. Скорость атак ниже на 8%.',40,'Зима']],
+ [['Раскат','К каждому удару прибавляется 5 урона.',15],['Камнепад','Бонус третьего удара выше на 22.',7],['Перевал','Входящие удары слабее на 6%.',27],['Гряда','За каждые 10 стойкости обычный удар получает 2 урона.',32],['Лавина','Каждый третий удар наносит ещё 8% от запаса здоровья.',33,'Лавина']],
+ [['Перебор','Скорость атак выше на 5%.',2],['Настрой','К обычному удару прибавляется 8 урона.',1],['Трель','Бонус третьего удара выше на 30%.',28],['Созвучие','К обычному удару прибавляется 20% от ловкости.',4],['Крещендо','Бонус третьего удара действует на каждом втором. Скорость атак выше на 15%.',12,'Крещендо']],
+ [['Отзвук','Бонус третьего удара выше на 12.',19],['Реверс','За шесть вражеских атак герой восстанавливает ещё 45 здоровья.',26],['Дуэт','К удару прибавляется 15% от меткости.',5],['Резонанс','Скорость атак выше на 9%.',16],['Канон','Каждый удар наносит ещё 40% от бонуса третьего удара.',37,'Канон']],
+ [['Уголья','К каждому удару прибавляется 7 урона.',4],['Выпарка','Лечение усиливается на 20%.',23],['Перегонка','Максимум здоровья выше на 95.',25],['Закаливание','Входящие удары слабее на 9%.',3],['Красное злато','К каждому удару прибавляется 35% от силы. Лечение слабее на 15%.',6,'Злато']],
+ [['Настой','За шесть вражеских атак герой восстанавливает ещё 50 здоровья.',23],['Капля','Максимум здоровья выше на 80.',26],['Родник','К лечению прибавляется 40% от стойкости.',25],['Поток жизни','Скорость атак выше на 10%.',28],['Бессмертник','Лечение усиливается на 60%. К каждому удару прибавляется 15% от лечения.',30,'Бессмертник']]
+];
+// У каждого навыка пятнадцать ступеней владения.
+const layout=[
+ [112,0,1],[194,-14,2],[194,14,2],[271,0,5],[275,-22,3],[275,22,4],
+ [353,-16,6],[359,0,6],[353,16,6],[435,-23,7],[437,-8,8],[437,8,8],[435,23,7],
+ [522,0,10],[514,-14,9],[514,14,9],[538,-24,8],[538,24,8],
+ [612,-6,11],[612,6,11],[618,-16,11],[618,16,11],[693,-22,12],[693,22,12],[697,0,14],
+ [807,-10,15],[812,0,15],[807,10,15]
+];
+const needs=[[],[0],[0],[1,2],[1],[2],[3,4],[3],[3,5],[6],[6,7],[7,8],[8],[10,11],[9,10],[11,12],[9,14],[12,15],[13],[13],[14,16],[15,17],[20],[21],[18,19],[24],[24],[24]];
+const boosts=[0,10,10,0,10,10,20,20,20,20,20,20,20,0,30,30,30,30,30,30,30,30,30,30,0];
+const rankMap=[1,2,2,5,3,4,6,6,6,7,8,8,7,10,9,9,9,9,11,11,12,12,13,13,14,15,15,15];
+const names=[
+ 'Замах|Темп|Закалка|Наковальня|Выброс|Остриё|Клин|Выпад|Плечо|Кромка|Пламя|Уголь|Искры|Порыв|Тяга|Натиск|Прорыв|Мужество|Огненная дуга|Кузнец|Белый жар',
+ 'Зрачок|Оперение|След|Ветерок|Наблюдение|Высота|Коготь|Захват|Сосредоточение|Полёт|Стрела|Зов|Гребень|Дозор|Охотник|Меткий бросок|Захлёст|Крыло|Вольный выстрел|Небесный глаз|Ловчая сеть',
+ 'Сок|Лист|Мох|Семя|Ветвь|Побег|Лоза|Дождь|Почки|Грибница|Камбий|Ствол|Роса|Пыльца|Жёлудь|Глубина|Роща|Чаща|Лесной покров|Сплетение корней|Древний лес',
+ 'Кольца|Кожа|Пластина|Стык|Упор|Латы|Шип|Отражение|Кольчуга|Навес|Бастион|Петля|Узел|Щит|Предел|Рубеж|Караул|Форпост|Каменная спина|Страж ворот|Железный пояс',
+ 'Вдох|Выдох|Взлёт|Бриз|Лёгкая поступь|Круг|Скольжение|Финт|Вольный шаг|Перекат|Разбег|Прыжок|Падение|Высота|Срез|Уклон|Касание|Полёт|Дыхание бури|Око урагана|Голос высоты',
+ 'Блик|Тень|Рябь|Круги|Волна|Сумрак|Тишина|Грань|Отражение|Сон|Поток|Светлячок|Комета|Ночь|Сияние|Созерцание|Пульс|Ореол|Память неба|Серп рассвета|Полярный свет',
+ 'Пыльца|Кристалл|Снег|Сугроб|Зеркало|Склон|Крупа|Обвал|Пурга|Пролом|Занос|Ледник|Грань|Холод|Затишье|Корка|Хлопья|Полынья|Снежный плен|Северный луч|Белый шторм',
+ 'Гул|Гранит|Сдвиг|Сотрясение|Трещина|Галька|Скала|Рудник|Подъём|Оползень|Забой|Щебень|Штольня|Обломок|Хребет|Пик|Глубь|Уступ|Каменный зов|Зубцы гор|Голос недр',
+ 'Лад|Гриф|Дека|Смычок|Ритм|Штрих|Акцент|Пауза|Высота|Унисон|Мотив|Квинта|Октава|Напев|Метр|Тон|Такты|Хор|Тихая песнь|Вольный лад|Весенний зов',
+ 'Слух|Даль|Плеск|Пещера|Волна|Шорох|Звон|Горло|Речь|Гудок|Тишина|Вызов|Слово|Ответ|Голос|Шёпот|Клич|Вдох|Медный рог|Дальний зов|Отклик скал',
+ 'Сплав|Жар|Огонь|Плавка|Уголь|Искра|Руда|Литьё|Примесь|Стекло|Резьба|Кварц|Серебро|Медь|Пепел|Мерило|Пресс|Проба|Белый металл|Жар огня|Чистое золото',
+ 'Листок|Побег|Сбор|Пыльца|Корень|Стебель|Колба|Масло|Семена|Сок|Отвар|Зелье|Вытяжка|Плоды|Зёрна|Кора|Вера|Пузыри|Вечный цвет|Ранняя роса|Горный мёд'
+].map(s=>s.split('|'));
+const wiring=[
+ [0,1,3,4,0,0,4,1,0,2,0,4,2,3,0,1,0,4,0,1,3],
+ [1,4,5,0,4,1,1,5,1,0,4,1,3,1,4,1,0,5,1,4,2],
+ [2,3,5,2,2,5,3,0,2,2,3,2,5,2,3,5,2,0,2,3,5],
+ [3,0,2,3,2,3,0,2,3,4,3,2,0,3,0,2,3,5,3,2,0],
+ [4,1,4,0,1,4,4,3,4,1,0,5,4,4,1,4,0,1,4,1,0],
+ [5,2,1,5,5,1,2,4,5,3,2,5,1,5,2,4,5,1,5,2,1]
+,
+ [5,1,3,2,5,1,2,5,4,1,5,1,2,3,5,4,1,5,1,3,5],
+ [2,0,3,0,2,4,2,3,0,2,1,0,4,1,2,0,2,3,2,0,1],
+ [4,1,5,4,0,4,1,2,4,0,5,4,1,4,0,1,4,5,4,1,0],
+ [1,4,2,5,1,0,1,4,1,3,5,1,0,1,5,4,1,0,1,5,4],
+ [0,2,3,5,0,5,0,2,0,3,4,0,1,5,2,0,3,4,0,2,5],
+ [5,2,3,5,2,5,4,1,2,5,3,2,5,2,4,2,5,3,5,2,4]
+];
+const deg=pi/180,wide=1.42;
+function position(s,k){
+ let [r,a]=layout[k];
+ const part=r/820,mid=Math.sin(part*pi);
+ const twist=[3*Math.sin(r/111),-9*mid,4.5*Math.cos(r/116),0,12*Math.sin(r/88)*mid,-10*mid][s%6];
+ a+=twist*Math.max(0,1-Math.abs(a)/27);
+ const t=Math.abs(a)/25;
+ r+=[Math.cos(a*deg*8)*14,(t-.4)*57,-42*t,0,Math.sin(a*deg*6)*18,48*(t-.5)][s%6]*mid;
+ if(s===3){a+=a===0?0:Math.sign(a)*.5;r+=k===6||k===8?-14:0}
+ if(s===4&&k===1)a=-10;if(s===1&&k===1)r-=10;
+ if(s===2&&k===22)r-=15;
+ if(k===25&&majors[s].length===5)a=0;
+ const angle=(s*60+a)*deg;
+ return {x:r*Math.cos(angle)*wide,y:r*Math.sin(angle),angle,rho:r}
+}
+const schoolNodes=schools.map(()=>[]),nodes=[];
+for(let s=0;s<schools.length;s++){
+ let j=0;
+ for(let k=0;k<25+majors[s].length-4;k++){
+  const mi=k>=25?k-21:[0,3,13,24].indexOf(k);
+  const primary=mi>=0,apex=k>=25;
+  const stat=primary?[0,1,2,3,4,5,5,2,4,1,0,5][s]:wiring[s][j];
+  const dual=k===22||k===23,extra=dual?(stat+(k===22?1:5))%6:-1;
+  let [name,desc,icon,short]=primary?majors[s][mi]:[names[s][j++],attributes[stat]+' +'+boosts[k]+(dual?' · '+attributes[extra]+' +10':''),statIcons[stat]];
+  const n={s,k,mi,id:nodes.length,stat,extra,name,desc,icon,short,primary,apex,dual,rank:rankMap[k],amount:boosts[k]||0,cost:apex?4:primary&&k!==0?2:dual?2:1,rad:apex?42:primary?34:dual?28:25,...position(s,k)};
+  schoolNodes[s].push(n);nodes.push(n)
+ }
+}
+for(const n of nodes){
+ const {s,k}=n;
+ n.prev=needs[k].map(p=>schoolNodes[s][p].id);
+ if(k===22&&s<6)n.prev.push(schoolNodes[(s+5)%6][17].id);
+ if(k===23&&s<6)n.prev.push(schoolNodes[(s+1)%6][16].id);
+ if(k===22&&s>=6)for(const link of ({6:[0],7:[6,9],8:[0],9:[8],10:[2],11:[10]})[s])n.prev.push(schoolNodes[link][17].id);
+ if(k===23&&s===7)n.prev.push(schoolNodes[4][16].id);
+ if(k===6&&s%2===0)n.prev=[schoolNodes[s][4].id];
+ if(k===8&&s%2===1)n.prev=[schoolNodes[s][5].id];
+ if(k===10&&[1,4].includes(s))n.prev=[schoolNodes[s][6].id];
+ if(k===11&&[0,3].includes(s))n.prev=[schoolNodes[s][8].id];
+ if(k===18&&s%2===0)n.prev.push(schoolNodes[s][14].id);
+ if(k===19&&s%2===1)n.prev.push(schoolNodes[s][15].id);
+}
+const ids=(s,ks)=>ks.map(k=>schoolNodes[s][k].id);
+const initial=[...ids(0,[0,1,2,3,4,6,7,9,10,13,14,16,18,24,25]),...ids(1,[0,1,3,7]),...ids(2,[0,2,3,5,8,11,13]),...ids(3,[0,1,3,6,7,10,13,18,24]),...ids(4,[0,1]),...ids(5,[0,2,3,7,11])];
+const records=roster.map((hero,index)=>{
+ const chosen=initial.filter(id=>!reason(nodes[id].s,hero));
+ if(index===1)chosen.push(...ids(3,[19,25]));
+ if(index===2)chosen.push(...ids(1,[2,5,8,11,13,19]));
+ if(index===3)chosen.push(...ids(5,[13,19]));
+ if(index>=4)chosen.push(...ids(hero.signature,[0,1,3,7,10,13]));
+
+ return {known:new Set(chosen),capacity:72,ranks:schools.map((_,s)=>hero.levels[s]||1),previous:[],selected:schoolNodes[hero.signature][0].id,school:hero.signature,view:'circle',returnSpot:null,zoom:1,cx:0,cy:0}
+});
+let {known,capacity,selected,previous,ranks}=records[0];
+const sum=set=>Array.from(set).reduce((a,id)=>a+nodes[id].cost,0);
+const free=()=>capacity-sum(known);
+const grade=n=>allowed(n.s)&&ranks[n.s]>=n.rank;
+const access=(n,set)=>allowed(n.s)&&(n.k===0||set.has(schoolNodes[n.s][0].id)&&n.prev.some(p=>allowedNode(p)&&set.has(p))&&(![13,24].includes(n.k)||set.has(schoolNodes[n.s][n.k===13?3:13].id)));
+const apexes=s=>schoolNodes[s].filter(n=>n.apex);
+function legal(set){
+ return [...set].every(id=>allowedNode(id)&&access(nodes[id],set)&&grade(nodes[id]))&&schools.every((_,s)=>apexes(s).filter(n=>set.has(n.id)).length<=1)
+}
+function pathTo(id,set,memo){
+ if(!allowedNode(id))return null;
+ if(set.has(id))return [];
+ if(memo.has(id))return memo.get(id);
+ const n=nodes[id],local=schoolNodes[n.s],first=local[0].id;
+ if(n.k===0)return [id];
+ const common=[first];
+ if(n.k===13)common.push(...pathTo(local[3].id,set,memo));
+ if(n.k===24)common.push(...pathTo(local[13].id,set,memo));
+ const paths=n.prev.filter(p=>allowedNode(p)&&(nodes[p].s===n.s||set.has(p))).map(p=>[...new Set([...common,...pathTo(p,set,memo),id])].filter(x=>!set.has(x)));
+ const path=paths.sort((a,b)=>sum(a)-sum(b)||a.length-b.length)[0];
+ memo.set(id,path);return path
+}
+function plan(id){
+ if(!allowedNode(id))return null;
+ const owned=known.has(id),n=nodes[id],after=new Set(known);
+ const add=owned?[]:pathTo(id,known,new Map());
+ if(owned)after.delete(id);
+ if(!owned&&n.apex)for(const alt of apexes(n.s))after.delete(alt.id);
+ for(const x of add)after.add(x);
+ let changed=true;
+ while(changed){
+  changed=false;
+  for(const x of after)if(!access(nodes[x],after)){after.delete(x);changed=true}
+ }
+ const remove=[...known].filter(x=>!after.has(x)),swap=!owned&&remove.length?nodes[remove[0]]:null;
+ const cost=sum(add),refund=sum(remove),delta=refund-cost,short=Math.max(0,-delta-free());
+ const need=Math.max(0,...add.map(x=>nodes[x].rank)),blocked=need>ranks[n.s];
+ return {owned,add,remove,swap,cost,refund,delta,short,need,blocked,after}
+}
+
+function model(set){
+ const stats=base.slice(),on=(s,k)=>set.has(schoolNodes[s][k].id);
+ for(const id of set){
+  const n=nodes[id];
+  stats[n.stat]+=n.amount;if(n.dual)stats[n.extra]+=10
+ }
+ const [power,aim,vigor,armor,speed,wisdom]=stats;
+ const health=(800+vigor*4+(on(6,24)?100:0)+(on(10,13)?95:0)+(on(11,3)?80:0)+(on(2,0)?70:0)+(on(2,3)?armor:0))*(on(2,24)?1.15:1)*(on(2,25)?1.45:1);
+ const heal=(wisdom+(on(9,3)?45:0)+(on(11,0)?50:0)+(on(11,13)?vigor*.4:0)+(on(5,0)?40:0)+(on(2,13)?65:0))*(on(5,13)?1.35:1)*(on(5,25)?2:1)*(on(2,26)?.75:1)*(on(10,3)?1.2:1)*(on(10,25)?.85:1)*(on(11,25)?1.6:1);
+ const hit=100*100/(100+armor*(on(3,3)?1.18:1))*(on(3,0)?.92:1)*(on(3,24)?.88:1)*(on(2,27)?.75:1)*(on(6,3)?.93:1)*(on(7,13)?.94:1)*(on(10,24)?.91:1);
+ const hp=health-hit*(6-(on(3,25)?2:0)-(on(4,26)?3:0))+heal;
+ const normal=(40+power/2+(on(7,0)?5:0)+(on(7,24)?Math.floor(vigor/10)*2:0)+(on(8,3)?8:0)+(on(8,24)?speed*.2:0)+(on(9,13)?aim*.15:0)+(on(10,0)?7:0)+(on(10,25)?power*.35:0)+(on(11,25)?heal*.15:0)+(on(0,0)?6:0)+(on(0,24)?Math.floor(power/10)*2:0)+(on(3,13)?Math.floor(armor/10):0)+(on(3,25)?armor*.2:0)+(on(2,26)?health*.03:0)+(on(5,3)?wisdom*.15:0)+(on(5,25)?heal*.12:0))*(on(0,3)?1.12:1)*(on(4,25)?.8:1);
+ const crit=(aim+30+(on(6,0)?14:0)+(on(6,13)?wisdom*.3:0)+(on(7,3)?22:0)+(on(7,25)?health*.08:0)+(on(9,0)?12:0)+(on(1,0)?12:0)+(on(1,3)?normal*.25:0)+(on(5,24)?wisdom*.6:0))*(on(1,24)?1.4:1)*(on(4,27)?.8:1)*(on(6,25)?2:1)*(on(8,13)?1.3:1);
+ const attack=normal+(on(9,25)?crit*.4:0);
+ const rate=(1+speed/200+(on(4,13)?.1:0))*(on(4,0)?1.06:1)*(on(4,24)?1.12:1)*(on(4,25)?1.5:1)*(on(4,26)?1.08:1)*(on(0,27)?.9:1)*(on(2,25)?.9:1)*(on(6,25)?.92:1)*(on(8,0)?1.05:1)*(on(8,25)?1.15:1)*(on(9,24)?1.09:1)*(on(11,24)?1.1:1);
+ const spread=on(0,25)?0:on(0,26)?1:(on(0,13)?.2:0)+(on(1,13)?.18:0)+(on(1,25)?.35:0)+(on(2,27)?.25:0)+(on(4,3)?.12:0)+(on(4,27)?.65:0);
+ const burst=seqNumber(6,i=>(attack+((i+1)%(on(1,25)||on(8,25)?2:3)===0?crit:0))*(on(0,27)&&(i+1)%3===0?2:1));
+ const single=burst*rate/6*(on(0,25)?1.55:on(0,26)?.85:1);
+ return {stats,detail:[attack,crit,health,hit,rate*10,heal],results:[single,single*(1+spread),hp]}
+}
+function seqNumber(n,fn){let a=0;for(let i=0;i<n;i++)a+=fn(i);return a}
+const fmt=x=>(Math.round(x*10)/10).toLocaleString('ru-RU',{maximumFractionDigits:1});
+const label=['Урон по цели / с','Урон по двум / с','Здоровье после 6 атак'];
+const count=v=>v+' '+(v%10===1&&v%100!==11?'очко':v%10>=2&&v%10<=4&&!(v%100>=12&&v%100<=14)?'очка':'очков');
+const metric=(a,b,invert=false)=>Math.abs(a-b)<.00001?'dim':(b>a)!==invert?'gain':'loss';
+const moveStat=(a,b,invert=false)=>`<b>${fmt(a)}</b> → <b class="${metric(a,b,invert)}">${fmt(b)}</b>`;
+function localEffect(n,p){
+ const next=new Set(known);
+ if(p.owned)next.delete(n.id);
+ else{
+  if(p.swap)next.delete(p.swap.id);
+  next.add(n.id)
+ }
+ return model(next)
+}
+function starNeed(n,p){
+ return p.blocked?`<span class="loss">Нужно ${rankName(p.need)}</span> · есть ${rankName(ranks[n.s])}`:
+  `${rankTag(n.rank)} <span class="gain">✓</span>`
+}
+const sides=(left,right,cls='')=>`<div class="measure ${cls}"><span>${left}</span><span class="right">${right}</span></div>`;
+function expense(n,p){
+ if(p.owned)return `Вложено ${count(n.cost)}${p.remove.length>1?' · возврат всего '+p.refund:''}`;
+ if(p.swap)return `Цена ${n.cost} · возврат ${p.refund} · ${p.cost===p.refund?'без доплаты':'доплата '+(p.cost-p.refund)}`;
+ return p.add.length>1?`Узел ${n.cost} · путь целиком ${count(p.cost)}`:`Цена · ${count(n.cost)}`
+}
+function exclusion(n,p){
+ if(!n.apex||apexes(n.s).length===1)return '';
+ if(p.swap)return 'Вместо «'+p.swap.name+'» · 1 из 3';
+ return (p.owned?'Выбрано 1 из 3':'Только 1 из 3')+' · исключает '+apexes(n.s).filter(k=>k!==n).map(k=>'«'+k.name+'»').join(' и ')
+}
+function preview(id){
+ const p=plan(id),n=nodes[id],a=model(known),b=localEffect(n,p);
+ const stat=n.stat,o=n.extra;
+ const line=(name,v,w,inv=false)=>sides(name,moveStat(v,w,inv));
+ const skill=schoolNodes[n.s][0].name;
+ let text=`<div class="small" style="color:${colors[n.s]}">${schools[n.s]} · ${p.owned?'Изучено · при снятии':n.apex?'Вершина':n.k===0?'Навык':'При изучении'}</div><h3>${n.name}</h3>`;
+ if(n.apex)text+=`<p class="gold">Специализация · ${roleOf(n)}</p>`;
+ if(p.add.length>1||p.remove.length>1)text+='<div class="context">Эффект одного узла</div>';
+ if(n.primary)text+=`<p>${n.desc}</p>`;
+ else{
+  text+=line(attributes[stat]+' '+(p.owned?'−':'+')+n.amount,a.stats[stat],b.stats[stat]);
+  if(n.dual)text+=line(attributes[o]+(p.owned?' −10':' +10'),a.stats[o],b.stats[o]);
+  text+=line(numbers[stat],a.detail[stat],b.detail[stat],stat===3)
+ }
+ const results=label.map((t,i)=>Math.abs(a.results[i]-b.results[i])>.001?line(t,a.results[i],b.results[i]):'');
+ if(!n.primary&&results[0]&&results[1])results[1]='';
+ text+=results.join('')||'<p class="loss">«Зенит» запрещает удар по соседу.</p>';
+ text+='<hr>';
+ if(n.apex&&apexes(n.s).length>1)text+=`<p class="loss">${exclusion(n,p)}</p>`;
+ if(!p.owned&&p.add.length>1)text+=`<p class="dim">Сначала «${nodes[p.add[0]].name}»${p.add.length>2?' и ещё '+(p.add.length-2):''}</p>`;
+ if(p.owned&&p.remove.length>1)text+=`<p class="loss">Отсоединится ещё узлов · ${p.remove.length-1}</p>`;
+ text+=`<div class="dim">${skill} · ${starNeed(n,p)}</div>
+ <div class="cost gold">${expense(n,p)}${p.short?'<span class="loss"> · не хватает '+p.short+'</span>':''}</div>`;
+ return text
+}
+const link=n=>`<button class="link" data-choice="${n.id}">${n.name}</button>`;
+
+const pan=$('pan'),scene=$('scene'),tip=$('tip');
+const essence=['Сила удара','Каждый третий удар','Здоровье и стойкость','Броня и блок','Скорость атак','Лечение и мудрость','Холод и меткость','Удар от стойкости','Скорость и ритм','Сила повторного удара','Сила и защита','Лечение и стойкость'];
+
+const art=[
+ `<g fill="none">
+ <circle r="17" cy="-4" opacity=".8"/><circle r="14" cy="-4" opacity=".55"/>
+ ${seq(15,i=>`<path transform="translate(0 -4) rotate(${i*24})" d="M0 -19L0 -${i%3===0?28:23}"/>`)}
+ <path d="M-26 16Q-15 17 -8 12L0 18L8 12Q15 17 26 16L14 21L6 20L0 24L-6 20L-14 21Z" fill="currentColor" stroke="none"/>
+ <path d="M0 -32L5 -16L3 13L0 20L-3 13L-5 -16Z" fill="#192329" stroke-width="2.2"/>
+ <path d="M0 -25L3 -15L0 13Z" fill="currentColor"/>
+ <path d="M-15 7L0 13L15 7M0 19V28" stroke-width="2.8"/><circle cy="29" r="2" fill="currentColor"/></g>`,
+ `<path d="M-30 -16Q-15 -13 -10 -23Q8 -32 22 -17L29 -9L21 -6L16 2L5 7L-4 23L-18 29L-12 15L-25 20L-16 5L-28 7L-17 -5Z" fill="none" stroke-width="2.1"/>
+ <path d="M-25 -14L-5 -11L11 -17L21 -15L14 -9L-4 -5L-16 5M-24 6L-11 0L6 -3L-9 5L-20 15M-13 13L-4 10L7 3L-4 15L-13 23M21 -15L18 -8L21 -6L27 -9L15 -11"/>
+ <path d="M-3 -10L13 -15L7 -9L1 -8Z" fill="currentColor"/>
+ <path d="M-11 -17Q-5 -24 6 -21L-9 -16Z" fill="currentColor" stroke="none"/>`,
+ `<path d="M-15 27L-6 20L-3 8L-11 1L-14 8Q-28 10 -24 -2Q-34 -11 -22 -16Q-19 -28 -10 -23Q0 -37 10 -23Q19 -28 22 -16Q34 -11 24 -2Q28 10 14 8L11 1L3 8L6 20L15 27L0 24Z" stroke-width="2"/>
+ <path d="M0 24V-19M-4 9L-18 -5M4 9L18 -5M0 3L-11 -11M0 3L11 -11M0 -8L-7 -16M0 -8L7 -16M-21 -10L-14 -7M21 -10L14 -7M-8 22L-22 23L-11 17L-7 12M8 22L22 23L11 17L7 12"/>
+ ${[-1,1].map(a=>`<g transform="scale(${a} 1)" fill="currentColor" stroke="none"><path d="M13 -11Q11 -20 17 -20Q19 -14 13 -11ZM16 0Q24 -7 23 2Q19 7 16 0ZM6 -18Q2 -23 6 -24Q10 -23 6 -18Z"/></g>`).join('')}`,
+ `<path d="M-25 -22L0 -30L25 -22L22 3Q19 20 0 31Q-19 20 -22 3Z" stroke-width="2.3"/>
+ <path d="M-20 -19L0 -25L20 -19L18 3Q16 16 0 25Q-16 16 -18 3Z"/>
+ <path d="M-12 10L-9 -4L-13 -8V-15H-8V-10H-3V-17H3V-10H8V-15H13V-8L9 -4L12 10H4V4Q0 -2 -4 4V10Z" fill="currentColor" fill-opacity=".29" stroke-width="1.8"/>
+ <path d="M-9 -4H9M-9 0H-5M9 0H5M-3 15L0 18L3 15"/>
+ <path d="M-22 -13L-24 -17L-20 -16ZM22 -13L24 -17L20 -16Z" fill="currentColor"/>`,
+ `<path d="M-26 -13C-11 -28 -8 0 9 -15C16 -21 8 -27 3 -23C1 -21 3 -19 5 -19M-28 -7C-11 -22 -3 8 15 -13C25 -25 8 -35 2 -27M-31 1C-5 -15 -3 22 22 -10Q27 -17 22 -23M-24 9C-11 -1 3 19 18 2Q24 -4 29 -4" stroke-width="2.1"/>
+ <path d="M-22 16Q-8 9 -1 18C7 29 18 18 12 14Q8 11 6 16M-13 22Q-7 20 -4 24Q7 34 17 22M17 11L24 6"/>
+ <path d="M-11 -29L-9 -24L-4 -22L-9 -20L-11 -15L-13 -20L-18 -22L-13 -24Z" fill="currentColor" stroke="none"/>`,
+ `<path d="M8 -29A29 29 0 1 0 28 8C15 18 0 14 -5 1Q-11 -18 8 -29Z" stroke-width="2.2"/>
+ <path d="M-1 -22A25 25 0 0 0 22 14Q-19 21 -10 -14M-23 3L-15 14L-6 18M-16 -12L-17 -8"/>
+ <path d="M13 -21L16 -11L25 -8L16 -5L13 5L10 -5L1 -8L10 -11Z" fill="currentColor" stroke-width="1"/>
+ <circle cx="23" cy="-20" r="1.7" fill="currentColor"/><circle cx="-24" cy="-2" r="1.3"/><circle cx="1" cy="24" r="1.6"/>`
+,
+ `${seq(6,i=>`<path transform="rotate(${i*60})" d="M0 -6V-32M-7 -26L0 -19L7 -26M-6 -15L0 -10L6 -15M0 -35L2 -31L0 -27L-2 -31Z"/>`)}<path d="M0 -7L6 -3V3L0 7L-6 3V-3Z" fill="currentColor"/>`,
+ '<path d="M-32 19L-15 -13L-8 -5L3 -26L13 -3L19 -11L31 19ZM-25 7L-14 -4L-11 0M-8 -5L-9 10L0 -4L7 -2L3 -26M12 -3L21 6M-27 24H-6M6 24H27"/><path d="M-1 -15L-11 9H-2L-6 27L11 3H1L6 -10" fill="#17272c"/>',
+ '<path d="M22 -26C7 -40 -16 -12 -23 -25Q-26 -21 -16 -8Q-4 3 -9 13L-18 25H19L15 19L21 -19L26 -23ZM-14 20H15M-12 15H15M-13 -16L3 -20L19 -29M-11 -7L-9 15M-7 -13L-4 15M0 -15L1 15M7 -18V15M13 -21L11 15"/><circle cx="-19" cy="-19" r="2" fill="currentColor"/>',
+ '<path d="M0 -20L9 0L0 20L-9 0ZM0 -9L3 0L0 9L-3 0Z"/><path d="M-12 -14Q-22 0 -12 14M12 -14Q22 0 12 14M-17 -20Q-32 0 -17 20M17 -20Q32 0 17 20M-21 -24Q-43 0 -21 24M21 -24Q43 0 21 24"/>',
+ '<path d="M-26 -4H26L22 1H-22ZM-21 1Q-21 18 0 19Q21 18 21 1M-10 18L-16 24H16L10 18M-12 -5Q-19 -15 -10 -21L-9 -14Q-1 -20 -3 -32Q11 -25 6 -13L14 -19Q21 -10 12 -5M-4 -5L1 -14L4 -5M-14 5L0 13L14 5M0 4L4 7L0 10L-4 7Z"/>',
+ '<path d="M0 -31Q-6 -20 -13 -10C-36 26 15 34 19 10Q21 -2 0 -31ZM0 -17Q-5 -9 -7 -3M-24 19Q-20 1 -3 8Q0 24 -24 19ZM24 19Q20 1 3 8Q0 24 24 19ZM-13 13Q0 15 0 30Q0 15 13 13" fill="#17272c"/><circle cy="1" r="2"/>'
+];
+function stamp(s){
+ const total=schoolNodes[s].length,own=schoolNodes[s].filter(n=>known.has(n.id)).length;
+ return `<svg viewBox="-61 -61 122 122" aria-hidden="true">
+ <circle r="54" fill="#101b20" stroke="#887d63" stroke-width="1" class="rim"/>
+ <circle r="49" fill="#17272c" stroke="#64675e" stroke-width="1.2" class="inner"/>
+ <circle r="44" stroke="#bfa773" stroke-width=".8" opacity=".66" fill="none"/>
+ <circle transform="rotate(-90)" r="51.6" fill="none" stroke="#e4bd7b" stroke-width="2.5" pathLength="100" stroke-dasharray="${own*100/total} 100"/>
+ ${seq(4,i=>`<g transform="rotate(${90*i})"><path class="plaque" d="M0 -60L5 -53L0 -46L-5 -53Z" fill="#233233" stroke="#ab9368" stroke-width="1.1"/><circle cy="-53" r="1.6" fill="#f3d9a8"/></g>`)}
+ <g class="metal" color="#c6c6b3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="scale(1.09)">${art[s]}</g>
+ </svg>`
+}
+function artPiece(n){
+ return `<svg viewBox="-35 -35 70 70" color="${known.has(n.id)?'#f2cf89':'#afded3'}"><circle r="32" fill="#112023" stroke="#ab9168"/><circle r="28" fill="none" stroke="currentColor" opacity=".5"/><g>${glyph(n.icon,46,2)}</g></svg>`
+}
+let view='circle',school=records[0].school,returnSpot=null,activeNodes=[];
+function chooseSchool(s){
+ if(!allowed(s))return;
+ school=s;
+ for(const el of $('seals').children)el.setAttribute('aria-current',String(+el.dataset.pick===s));
+ $('schoolName').textContent=schools[s];
+ $('schoolGrade').textContent=rankName(ranks[s])+'  ·  '+schoolNodes[s].filter(n=>known.has(n.id)).length+' из '+schoolNodes[s].length;
+ $('schoolGrade').title='Владение навыком «'+schoolNodes[s][0].name+'» и изученные таланты';
+ $('enter').setAttribute('aria-label','Открыть школу «'+schools[s]+'»')
+}
+function circle(){
+ const order=personalOrder(),size=order.length;
+ const angles={2:[180,0],3:[192,348,90],4:[218,322,142,38],5:[156,24,228,312,90]}[size];
+ $('circle').dataset.size=size;
+ $('seals').innerHTML=order.map((i,j)=>{
+ const angle=angles[j]*deg,x=50+33.9*Math.cos(angle),y=44.5+31.15*Math.sin(angle)+4.2;
+ const style=`style="top:${y}%;left:${x}%"`,blocked=reason(i);
+ const learned=apexes(i).find(n=>known.has(n.id));
+ const seal=`<button class="school" data-pick="${i}" ${blocked?'disabled':style} aria-label="${schools[i]} · ${blocked||essence[i]+(learned?' · специализация «'+roleOf(learned)+'»':'')+' · открыть школу'}">
+ <span class="sealArt">${stamp(i)}${learned?`<span class="expert" title="Специализация · ${roleOf(learned)}"><svg width="24" height="24" viewBox="-15 -15 30 30" aria-hidden="true"><path d="M0 -14L14 0L0 14L-14 0Z" fill="#30291f" stroke="#eac67e"/><path d="M-7 -4L-3 0L0 -7L3 0L7 -4L5 4H-5ZM-4 6H4" fill="currentColor" stroke="currentColor"/></svg></span>`:''}</span>
+ <span class="schoolname">${schools[i]}</span><span class="essence">${blocked?lockMark+blocked:essence[i]}</span></button>`;
+ return blocked?`<div class="nearby" ${style}>${seal}<button class="unlockInfo link" data-unlock="${i}" aria-haspopup="dialog" aria-label="Как открыть школу «${schools[i]}»">Как открыть</button></div>`:seal
+ }).join('');
+ $('centralMark').innerHTML=`<g fill="none" stroke="url(#metal)" stroke-width="1.2">
+ <circle r="34" stroke-opacity=".62"/><circle r="39" stroke-opacity=".44"/>
+ ${seq(8,i=>`<path transform="rotate(${45*i})" d="M0 -${i%2===0?51:36}L6 -18L0 -9L-6 -18Z" fill="#263330"/>`)}
+ <path d="M0 -24L15 0L0 24L-15 0Z" fill="#111b20" stroke-width="2"/>
+ <path d="M0 -16L8 0L0 16L-8 0ZM0 -16V16" stroke="#f9d79c" fill="#77572b"/>
+ </g>`;
+ chooseSchool(school)
+}
+const shortEffects=[
+ ['Удар +6','Удар +12%','Соседу 20%','Сила в урон','Одна цель +55%','По двум −15%','Повтор 3-го'],
+ ['3-й удар +12','3-й удар +25%','Соседу +18%','Бонус +40%','Каждый 2-й'],
+ ['Здоровье +70','Броня в здоровье','Лечение +65','Здоровье +15%','Здоровье +45%','Шипы 3%','Защита 25%'],
+ ['Урон врага −8%','Броня +18%','Броня в урон','Урон врага −12%','Блок 2 из 6'],
+ ['Скорость +6%','Соседу +12%','Ещё 1 за 10 с','Скорость +12%','Скорость +50%','Уклон 3 из 6','Соседу +65%'],
+ ['Лечение +40','Мудрость в урон','Лечение +35%','Сильнее 3-й','Лечение ×2']
+,
+ ['3-й удар +14','Урон врага −7%','Мудрость в урон','Здоровье +100','Бонус ×2'],
+ ['Удар +5','3-й удар +22','Урон врага −6%','Стойкость в урон','8% здоровья'],
+ ['Скорость +5%','Удар +8','Бонус +30%','Ловкость в урон','Каждый 2-й'],
+ ['3-й удар +12','Лечение +45','Меткость в урон','Скорость +9%','40% бонуса'],
+ ['Удар +7','Лечение +20%','Здоровье +95','Урон врага −9%','35% силы'],
+ ['Лечение +50','Здоровье +80','40% стойкости','Скорость +10%','Лечение +60%']
+];
+const basicTitle=n=>n.primary?shortEffects[n.s][n.mi]:attributes[n.stat]+' +'+n.amount;
+const landmarks=[0,3,13,22,23,24,25,26,27];
+const stopXY={0:[-415,0],3:[-240,0],13:[-43,0],22:[-147,-169],23:[-147,169],24:[148,0],25:[367,-173],26:[367,0],27:[367,173]};
+const branches={0:[],3:[0],13:[3],22:[0],23:[0],24:[13],25:[24],26:[24],27:[24]};
+const coords=[[-450,0],[-355,-87],[-355,87],[-255,0],[-256,-176],[-256,176],[-157,-110],[-153,0],[-157,110],[-59,-218],[-56,-59],[-56,59],[-59,218],[51,0],[53,-138],[53,138],[151,-227],[151,227],[164,-57],[164,57],[245,-145],[245,145],[347,-226],[347,226],[270,0],[432,-101],[432,0],[432,101]];
+// Центр и девять колец. Граф талантов остаётся тем же на любом масштабе.
+const orbitRadius=[190,294,294,390,390,390,488,488,488,586,586,586,586,684,684,684,684,684,782,782,782,782,880,880,880,990,990,990];
+const sweep=[0,-.44,.44,0,-.71,.71,-.56,0,.56,-.77,-.24,.24,.77,0,-.42,.42,-.85,.85,-.16,.16,-.56,.56,-.70,.70,0,-.30,0,.30];
+let wheel=[],stretch=1,webX=1650,webY=1040;
+const polar=(r,a)=>({x:r*Math.cos(a)*stretch,y:r*Math.sin(a)});
+function webPoint(n){
+ const sector=wheel.find(t=>t.s===n.s),distance=orbitRadius[n.k];
+ const angle=sector.angle+(n.apex&&apexes(n.s).length===1?0:sweep[n.k])*sector.half;
+ const r=n.k===0?48:n.apex?42:n.primary?37:n.dual?35:32;
+ return {n,r,angle,distance,...polar(distance,angle)}
+}
+function radialWidth(size){
+ if(size===2)return 1.28;
+ if(size===4)return 1.82;
+ return Math.max(1.63,Math.min(2.42,(pan.clientWidth-180)/(pan.clientHeight-20)*1.12))
+}
+function drawWheel(web){
+ const orbit=$('orbits'),core=$('core'),names=$('sectorNames');
+ if(!web){wheel=[];orbit.replaceChildren();core.replaceChildren();names.replaceChildren();return}
+ const group=[0,1,2,10,11,3,6,8,9,7,4,5].filter(allowed);
+ const size=group.length,start=[0,0,0,-30,-45,-18][size],half=[0,0,78,55,43,35][size]*deg;
+ if(size===5){
+  const pole=group.findLastIndex(s=>apexes(s).length===1);
+  if(pole!==-1)group.push(...group.splice(0,pole+1))
+ }
+ stretch=radialWidth(size);
+ wheel=group.map((s,i)=>{
+  const angle=(start+i*360/size)*deg,learned=known.has(schoolNodes[s][0].id);
+  return {s,angle,half,learned,side:Math.abs(Math.cos(angle))>.78||Math.abs(Math.cos(angle))<.01}
+ });
+ const rings=size===2?[190,390,586,684]:[190,390,684,880,990];
+ orbit.innerHTML=rings.map((r,i)=>{
+  const arc=wheel.map(t=>{
+   const a=polar(r,t.angle-t.half*.9),b=polar(r,t.angle+t.half*.9);
+   return `<path d="M${a.x} ${a.y} A${r*stretch} ${r} 0 0 1 ${b.x} ${b.y}" stroke="${t.learned?'#caba97':'#94b7bc'}" stroke-opacity="${i===4?.43:.36}" stroke-width="${i===4?3:2.6}"/>`
+  }).join('');
+  return `<ellipse rx="${r*stretch}" ry="${r}" stroke="#809998" stroke-opacity=".26" stroke-width="2.6" stroke-dasharray="5 10"/>${arc}`
+ }).join('')+wheel.map(t=>{
+  const p=polar(190,t.angle);
+  return `<path d="M0 0L${p.x} ${p.y}" stroke="${t.learned?'#e1ba72':'#8ca9ae'}" stroke-width="7"/>`
+ }).join('');
+ core.innerHTML=`<circle r="124" fill="#101c22" stroke="#ad9a79" stroke-width="2"/><circle r="112" fill="#1e2827" stroke="#e6bf7c" stroke-width="4"/>
+ ${seq(4,i=>`<path transform="rotate(${45+i*90})" d="M0 -142L11 -117L0 -100L-11 -117Z" stroke="#edcd93" stroke-width="3" fill="#5a472b"/>`)}
+ ${portrait(heroIndex,true).replace('<svg ','<svg x="-104" y="-104" width="208" height="208" ')}`;
+ names.innerHTML=wheel.map(t=>`<button data-sector="${t.s}" aria-label="Приблизить школу «${schools[t.s]}»" aria-pressed="${school===t.s}" style="--ink:${colors[t.s]}">${schools[t.s]}</button>`).join('');
+ wheel.forEach((t,i)=>{
+  t.button=names.children[i];t.dx=t.side?(Math.abs(Math.cos(t.angle))<.01?1:Math.sign(Math.cos(t.angle)))*(t.button.offsetWidth/2+11):0;
+  t.dy=t.side?0:Math.sign(Math.sin(t.angle))*(t.button.offsetHeight/2+11);
+  t.tip=polar(990,t.angle)
+ })
+}
+function webFit(){
+ webX=Math.max(...activeNodes.map(t=>Math.abs(t.x)+t.r+18));
+ webY=Math.max(...activeNodes.map(t=>Math.abs(t.y)+t.r+18));
+ let scale=Math.min((w-16)/(2*webX),(h-16)/(2*webY));
+ for(const t of wheel){
+  const limitX=(w/2-Math.abs(t.dx)-t.button.offsetWidth/2-5)/(Math.abs(t.tip.x)+49);
+  const limitY=(h/2-Math.abs(t.dy)-t.button.offsetHeight/2-5)/(Math.abs(t.tip.y)+49);
+  scale=Math.min(scale,limitX,limitY)
+ }
+ return Math.max(.075,scale)
+}
+function positionNames(s){
+ for(const t of wheel){
+  const x=w/2+tx+t.tip.x*s+t.dx+(t.side?Math.sign(t.dx)*48*s:0);
+  const y=h/2+ty+t.tip.y*s+t.dy+(t.side?0:Math.sign(t.dy)*48*s);
+  const el=t.button;
+  el.style.left=x+'px';el.style.top=y+'px';
+  el.style.visibility=x<el.offsetWidth/2||y<el.offsetHeight/2||x>w-el.offsetWidth/2||y>h-el.offsetHeight/2?'hidden':'visible'
+ }
+}
+function zoomSchool(s){
+ if(!allowed(s)||view!=='web')return;
+ const id=nodes[selected].s===s?selected:defaultStop(s);
+ select(id);
+ const sector=activeNodes.filter(v=>v.n.s===s),target=sector.find(v=>v.n.id===id);
+ const loX=Math.min(...sector.map(v=>v.x-v.r)),hiX=Math.max(...sector.map(v=>v.x+v.r));
+ const loY=Math.min(...sector.map(v=>v.y-v.r)),hiY=Math.max(...sector.map(v=>v.y+v.r));
+ const z=clamp(Math.min(.67,(w-42)/(hiX-loX),(h-42)/(hiY-loY))/fit,1.87,4.4);
+ const scale=z*fit;
+ const axis=(a,b,c,range)=>clamp(-(a+b)*scale/2,-c*scale-range/2+68,-c*scale+range/2-68);
+ move(axis(loX,hiX,target.x,w),axis(loY,hiY,target.y,h),z,true);pan.focus({preventScroll:true})
+}
+$('sectorNames').onclick=e=>{const b=e.target.closest('[data-sector]');if(b)zoomSchool(+b.dataset.sector)};
+function nodeView(n){
+ if(view==='web')return webPoint(n);
+ let [x,y]=(view==='school'?stopXY:coords)[n.k];
+ if(n.apex&&apexes(n.s).length===1)y=0;
+ const r=view==='school'?(n.apex?39:n.dual?32:35):n.apex?32:n.primary?29:25;
+ return {n,x,y,r}
+}
+function displayNodes(){
+ const web=view==='web',branch=view==='school';
+ drawWheel(web);
+ activeNodes=(web?nodes.filter(n=>allowed(n.s)):schoolNodes[school].filter(n=>!branch||landmarks.includes(n.k))).map(nodeView);
+ const byId=new Map(activeNodes.map(v=>[v.n.id,v]));
+ const p=plan(selected),current=nodes[selected];
+ const trace=new Set();
+ function connect(i){
+  if(trace.has(i))return;trace.add(i);
+  const x=nodes[i],pred=x.prev.find(k=>p.add.includes(k))??x.prev.find(k=>known.has(k));if(pred!==undefined)connect(pred)
+ }
+ connect(selected);p.add.forEach(connect);
+ const edge=(from,to)=>{
+  const a=byId.get(from),b=byId.get(to);if(!a||!b)return '';
+  const lit=known.has(to)&&known.has(from),lost=lit&&p.remove.length>1&&(p.remove.includes(from)||p.remove.includes(to));
+  const road=!lit&&trace.has(to)&&trace.has(from);
+  const cls=!allowedNode(from)||!allowedNode(to)?'closed':lost?'lost':road?'road':lit?'lit':'';
+  const dx=b.x-a.x,dy=b.y-a.y,d=branch?`M${a.x} ${a.y} C${a.x+dx*.54} ${a.y},${a.x+dx*.49} ${b.y},${b.x} ${b.y}`:`M${a.x} ${a.y}L${b.x} ${b.y}`;
+  if(web){
+   const crossing=a.n.s!==b.n.s;
+   let d2=d;
+   if(crossing){
+    const c=polar(707,a.angle),e=polar(759,b.angle);
+    d2=`M${a.x} ${a.y}C${c.x} ${c.y} ${e.x} ${e.y} ${b.x} ${b.y}`
+   }else if(Math.abs(a.angle-b.angle)>.06){
+    const mid=(a.distance+b.distance)/2,c=polar(mid,a.angle),e=polar(mid,b.angle);
+    d2=`M${a.x} ${a.y}C${c.x} ${c.y} ${e.x} ${e.y} ${b.x} ${b.y}`
+   }
+   return `<path class="line ${cls}" d="${d2}" style="stroke-width:${road||lit?6:4.5}" ${crossing?'stroke-dasharray="13 8"':''}/>`
+  }
+  return `<g class="line ${cls}"><path d="${d}"/><path d="M-4 -5L2 0L-4 5" transform="translate(${(a.x+b.x)/2} ${(a.y+b.y)/2}) rotate(${Math.atan2(dy*(branch?1.8:1),dx)*180/pi})" stroke-width="2" /></g>`
+ };
+ $('routes').innerHTML=activeNodes.map(({n})=>{
+  const prev=branch?branches[n.k].map(k=>schoolNodes[school][k].id):n.prev;
+  return prev.map(x=>edge(x,n.id)).join('')
+ }).join('');
+
+ $('talents').innerHTML=activeNodes.map(({n,x,y,r})=>{
+  if(!allowed(n.s))return `<circle class="ghost" aria-hidden="true" cx="${x}" cy="${y}" r="${r}"/>`;
+  const own=known.has(n.id),chosen=n.id===selected,ready=p.add.includes(n.id),removed=p.remove.includes(n.id)&&!chosen;
+  const tag=branch?n.apex?32:29:26;
+  const color=web&&!own&&!ready?colors[n.s]:'';
+  const label=branch?`<text y="${r+tag}" class="title">${n.name}</text><text y="${r+tag+22}" class="subtitle">${n.dual?attributes[n.stat]+' +30':basicTitle(n)}</text>${n.dual?`<text y="${r+tag+42}" class="subtitle">${attributes[n.extra]} +10</text>`:''}`:web?'':`<text class="tag" y="${r+17}">${n.primary?n.name:attributes[n.stat]}</text>`;
+  const icon=web&&n.k===0?`<g stroke="currentColor" stroke-width="2.7" fill="none" stroke-linecap="round" stroke-linejoin="round">${art[n.s]}</g>`:n.primary||branch?glyph(n.icon,r*1.6,2.1):
+   `${web?`<g class="facet"><circle r="19" fill="currentColor" fill-opacity=".26"/><path d="M0 -16L13 0L0 16L-13 0Z" fill="currentColor" stroke="none"/></g>`:''}<g class="far">${glyph(n.icon,1.66*r,2.7)}</g><g class="detail">
+    <g transform="translate(0 -8)">${glyph(n.icon,25,3)}</g>
+    <text y="15" font-size="17" font-weight="600" fill="currentColor">+${n.amount}</text></g>`;
+  return `<g data-id="${n.id}" role="button" class="node ${web?'polar':''} ${own?'on':''} ${ready?'ready':''} ${chosen?'chosen':''} ${removed?'removed':''}" transform="translate(${x} ${y})" tabindex="0" aria-label="${schools[n.s]} · ${n.name} · ${n.desc} · ${own?'изучено':count(n.cost)}" aria-pressed="${chosen}" style="color:${color}">
+   <circle class="aura" r="${r*2.15}" fill="${own?'url(#sun)':'url(#ice)'}" pointer-events="none"/>
+   <g class="jewel">
+   ${n.apex?`<path d="M0 -${r+12}L${r*.81} -${r*.81}L${r+12} 0L${r*.81} ${r*.81}L0 ${r+12}L-${r*.81} ${r*.81}L-${r+12} 0L-${r*.81} -${r*.81}Z" fill="#182529" stroke="currentColor" stroke-width="1.5"/>`:''}
+   <circle r="${r+3}" fill="#101b20"/>
+   <circle class="orb" r="${r}"/>
+   ${n.primary||branch?`<circle r="${r-5}" stroke-width="1" class="edge"/>`:''}
+   ${icon}
+   <g class="brackets">${seq(4,j=>`<path transform="rotate(${90*j+45})" d="M-8 -${r+5}L0 -${r+11}L8 -${r+5}"/>`)}</g>
+   <circle r="${r+8}" fill="transparent"/>
+   </g>${label}
+   ${branch?`<rect x="-82" y="${r+9}" width="164" height="51" fill="transparent"/>`:''}
+  </g>`
+ }).join('');
+}
+function renderTalent(){
+ const n=nodes[selected],s=n.s,p=plan(selected),a=model(known),b=model(p.after),skill=schoolNodes[s][0];
+ $('medal').innerHTML=artPiece(n);
+ $('name').textContent=n.name;
+ $('category').innerHTML=`${schools[s]} · ${n.apex?'Роль · '+roleOf(n):!n.k?'Навык':n.primary?'Рубеж школы':'Талант'}${p.owned?' · изучено':''}`;
+ $('effect').innerHTML=n.primary?n.desc:`<b class="gold">${n.desc}</b><br>${numbers[n.stat]} · ${moveStat(a.detail[n.stat],localEffect(n,p).detail[n.stat],n.stat===3)}`;
+ $('free').textContent=free();$('points').title='Свободно '+free()+' из '+capacity;
+ $('gain').disabled=capacity>=160;
+ $('gain').textContent=capacity>=160?'Предел':'+'+count(Math.min(20,160-capacity));
+
+ $('undo').disabled=!previous.length;$('reset').disabled=!known.size;
+ let content=sides((n.k===0?'Владение':skill.name),starNeed(n,p));
+ if(n.apex&&apexes(s).length>1){
+  content+=`<div class="choice">${apexes(s).map(x=>`<button data-choice="${x.id}" class="${known.has(x.id)?'live ':''}${x===n?'inspect':''}">${x.short}</button>`).join('')}</div>`;
+ }
+ if(p.swap)content+=sides('Будет снят','«'+p.swap.name+'»','loss');
+ if(p.owned&&p.remove.length>1){
+  const rest=p.remove.slice(1);
+  content+=sides('Также уйдут',link(nodes[rest[0]])+(rest.length>1?' и ещё '+(rest.length-1):''),'loss')
+ }
+ if(p.add.length>1)content+=sides('Сначала',link(nodes[p.add[0]])+(p.add.length>2?' и ещё '+(p.add.length-2):'')+' · '+(p.cost-n.cost));
+ content+=sides(expense(n,p),p.short?'Не хватает '+p.short:free()+' → '+(free()+p.delta),p.short?'loss':'gold');
+ $('requirements').innerHTML=content;
+ $('practice').hidden=!p.blocked;
+ $('practice').textContent='Тренировать · '+rankName(p.need);
+ if(!p.owned&&a.results.every((x,j)=>Math.abs(x-localEffect(n,p).results[j])<.001)&&known.has(schoolNodes[0][25].id))$('effect').innerHTML+='<span class="loss"> «Зенит» блокирует этот эффект.</span>';
+ const btn=$('apply');
+ btn.className=p.owned?'secondary':'primary';
+ btn.disabled=p.blocked||p.short>0;
+ btn.textContent=p.owned?'Вернуть '+count(p.refund):p.swap?'Сменить талант':p.add.length>1?'Изучить путь · '+count(p.cost):'Изучить · '+count(n.cost);
+ $('traits').innerHTML=attributes.map((t,i)=>{
+  const change=b.stats[i]-a.stats[i];
+  return `<div><svg width="22" height="22" viewBox="-23 -23 46 46" color="${colors[i]}">${glyph(statIcons[i],48,2.4)}</svg><span>${t}</span><b>${a.stats[i]}${change?'<i class="'+(change>0?'gain':'loss')+'">'+(change>0?'+':'')+change+'</i>':''}</b></div>`
+ }).join('');
+ $('statsNote').textContent=p.owned?'При возврате':p.swap?'После обмена':p.add.length>1?'За весь путь':'После изучения';
+ $('results').innerHTML=`<span class="head">Испытание</span><span class="head">Сейчас</span><span></span><span class="head">После</span>`+
+ ['Урон / с · один','Урон / с · двое','Здоровье после 6 атак'].map((t,i)=>`<span>${t}</span><b>${fmt(a.results[i])}</b><span class="arrow">→</span><b class="${metric(a.results[i],b.results[i])}">${fmt(b.results[i])}</b>`).join('');
+
+ $('inspect').textContent=view==='school'?'Показать все таланты · '+schoolNodes[s].length+' →':view==='web'?'Открыть школу «'+schools[s]+'» →':'К развилкам школы';
+}
+let zoom=1,tx=0,ty=0,w=0,h=0,fit=1,drag=null,anim=0,noticeTimer,tooltipId=null,queueUntil=0;
+const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function announce(text){
+ clearTimeout(noticeTimer);$('status').textContent=text;$('status').hidden=false;
+ noticeTimer=setTimeout(()=>$('status').hidden=true,1600)
+}
+function hideTip(){tooltipId=null;tip.hidden=true}
+function placeTip(id){
+ const found=activeNodes.find(v=>v.n.id===id);if(!found){hideTip();return}
+ const {x,y,r}=found,bounds=pan.getBoundingClientRect(),s=fit*zoom;
+ const cx=w/2+tx+x*s,cy=h/2+ty+y*s;
+ const x0=Math.max(6,-bounds.left+6),x1=Math.min(w-6,innerWidth-bounds.left-6);
+ const y0=Math.max(6,-bounds.top+6),y1=Math.min(h-6,innerHeight-bounds.top-6);
+ const side=cx<(x0+x1)/2;
+ tip.style.width=Math.max(230,Math.min(315,(side?x1-cx:cx-x0)-r*s-13))+'px';
+ tip.style.fontSize='';tip.style.lineHeight='';tip.style.padding='';
+ if(tip.offsetHeight>y1-y0){
+  tip.style.fontSize='12px';tip.style.lineHeight='1.22';tip.style.padding='7px 10px'
+ }
+ const left=side?cx+r*s+12:cx-r*s-12-tip.offsetWidth;
+ tip.style.left=clamp(left,x0,Math.max(x0,x1-tip.offsetWidth))+'px';
+ tip.style.top=clamp(cy-tip.offsetHeight/2,y0,Math.max(y0,y1-tip.offsetHeight))+'px';
+}
+function showTip(id){
+ if(view==='circle'||!allowedNode(id))return;
+ if(tooltipId!==id){tooltipId=id;tip.innerHTML=preview(id)}
+ $('status').hidden=true;tip.hidden=false;placeTip(id)
+}
+function updateCamera(){
+ const s=fit*zoom;
+ tx=clamp(tx,-(view==='web'?webX:467)*s,(view==='web'?webX:467)*s);
+ ty=clamp(ty,-(view==='web'?webY:251)*s,(view==='web'?webY:251)*s);
+ scene.setAttribute('transform',`translate(${w/2+tx} ${h/2+ty}) scale(${s})`);
+ if(view==='web')positionNames(s);
+ scene.classList.toggle('near',view==='detail'||s>.41);scene.classList.toggle('explore',view==='detail'&&s>.9);
+ scene.classList.toggle('distant',view==='web'&&s<.28);
+ $('percent').textContent=Math.round(100*zoom)+'%';
+ $('plus').disabled=zoom>=(view==='web'?7:3.6);$('minus').disabled=view==='web'&&zoom<=.8;
+ hideTip()
+}
+function move(x,y,z,smooth){
+ cancelAnimationFrame(anim);
+ const ox=tx,oy=ty,oz=zoom;
+ if(!smooth||reduce()){tx=x;ty=y;zoom=z;updateCamera();return}
+ const start=performance.now();
+ function frame(time){
+  let f=1-(1-clamp((time-start)/310,0,1))**3;
+  tx=ox+(x-ox)*f;ty=oy+(y-oy)*f;zoom=oz+(z-oz)*f;
+  updateCamera();
+  if(f<1)anim=requestAnimationFrame(frame)
+ }
+ anim=requestAnimationFrame(frame)
+}
+function resetCamera(){move(0,0,1,true)}
+function center(id,fast=false){
+ if(!allowedNode(id))return;
+ const v=activeNodes.find(v=>v.n.id===id);if(!v)return;
+ const z=clamp(Math.max(zoom,view==='web'?.94/fit:1.55),1,view==='web'?7:3.6);
+ const mx=Math.max(0,(view==='web'?webX:495)*fit*z-w/2+45),my=Math.max(0,(view==='web'?webY:267)*fit*z-h/2+35);
+ move(clamp(-v.x*z*fit,-mx,mx),clamp(-v.y*z*fit,-my,my),z,!fast)
+}
+function resize(){
+ if(view==='circle')return;
+ const prev=fit,shown=tooltipId,nw=pan.clientWidth,nh=pan.clientHeight;
+ if(!nw||!nh)return;
+ w=nw;h=nh;
+ if(view==='web'&&wheel.length&&Math.abs(radialWidth(wheel.length)-stretch)>.01)displayNodes();
+ fit=view==='web'?webFit():Math.min(w/1040,h/565);
+ tx*=fit/prev;ty*=fit/prev;updateCamera();if(shown!==null)showTip(shown)
+}
+function crumb(id,label){return `<button data-go="${id}">${label}</button><span class="slash">›</span>`}
+function render(){
+ hideTip();
+ const home=view==='circle',all=view==='web';
+ $('circle').hidden=!home;$('workspace').hidden=home;
+ $('back').hidden=home;
+ updateRoster();renderRole();
+ $('trail').dataset.depth=home?'home':'inside';
+ const total=nodes.filter(n=>allowed(n.s)).length;
+ $('count').textContent=known.size+' из '+total+' изучено';
+ $('count').title=total+' талантов в доступных школах героя';
+ $('network').setAttribute('aria-pressed',String(all));
+ $('network').querySelector('span').textContent=all?'Вернуться':'Моя сеть';
+ $('crumbs').innerHTML=home?'':crumb('circle','Школы')+(all?'<span class="now">Моя сеть</span>':view==='school'?`<span class="now">${schools[school]}</span>`:crumb('school',schools[school])+'<span class="now">Таланты</span>');
+ $('free').textContent=free();$('points').title='Свободно '+free()+' из '+capacity;
+ $('gain').disabled=capacity>=160;
+ $('gain').textContent=capacity>=160?'Предел':'+'+count(Math.min(20,160-capacity));
+ $('undo').disabled=!previous.length;$('reset').disabled=!known.size;
+ if(home){activeNodes=[];drawWheel(false);$('talents').replaceChildren();$('routes').replaceChildren();circle();return}
+ $('origin').textContent=view==='school'?'Приблизить выбор':'К таланту';
+ $('overview').textContent=all?'Обзор':'В центр';
+ $('boardHint').textContent=all?'Нажмите название школы для приближения':view==='school'?'Выберите развилку':'Потяните карту';
+ renderTalent();displayNodes();resize()
+}
+function fly(el,ox=50,oy=50){
+ if(reduce())return;
+ el.animate([{opacity:.32,transform:'scale(.955)'},{opacity:1,transform:'scale(1)'}],{duration:280,easing:'ease-out'});
+ el.style.transformOrigin=ox+'% '+oy+'%'
+}
+function transition(mode,id=selected,animate=true){
+ if(!allowedNode(id))return;
+ cancelAnimationFrame(anim);
+ if(mode!=='web'&&view!=='web')returnSpot=null;
+ const old=view;
+ view=mode;selected=id;school=nodes[id].s;zoom=1;tx=0;ty=0;fit=1;hideTip();
+ render();
+ if(animate&&old!==mode)fly(mode==='circle'?$('circle'):$('map'));
+ if(mode==='detail')center(id,!animate)
+}
+function openSchools(s=school){
+ if(!allowed(s))return;
+ returnSpot=null;
+ transition('circle',schoolNodes[s][0].id);
+}
+function defaultStop(s){
+ if(!allowed(s))return null;
+ const roots=schoolNodes[s].filter(n=>landmarks.includes(n.k));
+ return (roots.find(n=>!known.has(n.id)&&!plan(n.id).blocked)||roots.find(n=>!known.has(n.id))||roots[roots.length-1]).id
+}
+function openSchool(s,id){
+ if(!allowed(s)||(id!==undefined&&(!allowedNode(id)||nodes[id].s!==s)))return;
+ returnSpot=null;
+ transition('school',id===undefined||!landmarks.includes(nodes[id].k)?defaultStop(s):id)
+}
+function openDetail(id){if(!allowedNode(id))return;returnSpot=null;transition('detail',id)}
+function network(){
+ if(view==='web'){
+  const dst=returnSpot;returnSpot=null;
+  if(!dst||dst.owner!==heroIndex||!allowedNode(dst.selected)){openSchools();return}
+  transition(dst.view,dst.selected,false);
+  if(view!=='circle')move(dst.x*fit,dst.y*fit,dst.z,false);
+  fly(view==='circle'?$('circle'):$('map'));return
+ }
+ const id=view==='circle'?defaultStop(school):selected;
+ returnSpot={owner:heroIndex,view,selected:view==='circle'?schoolNodes[school][0].id:selected,x:tx/fit,y:ty/fit,z:zoom};
+ transition('web',id)
+}
+function back(){
+ if(view==='web')network();
+ else if(view==='detail')openSchool(school,selected);
+ else if(view==='school')openSchools()
+}
+function select(id,bring=false){
+ if(!allowedNode(id))return;
+ if(view==='school'||view==='detail'&&nodes[id].s!==school){openDetail(id);return}
+ selected=id;school=nodes[id].s;render();if(bring)center(id)
+}
+function changeZoom(f,x,y,smooth=true){
+ if(view==='circle'){if(f>1)openSchool(school);return}
+ if(view==='school'){
+  if(f<1){back();return}
+  const nearest=x===undefined?null:activeNodes.reduce((a,b)=>Math.hypot(b.x*fit+tx-x,b.y*fit+ty-y)<Math.hypot(a.x*fit+tx-x,a.y*fit+ty-y)?b:a);
+  openDetail(nearest?.n.id??selected);return
+ }
+ if(f<1&&view==='detail'&&zoom<=1.015){back();return}
+ if(x===undefined){x=0;y=0}
+ const z=clamp(zoom*f,view==='web'?.8:1,view==='web'?7:3.6);
+ move(x+(tx-x)*z/zoom,y+(ty-y)*z/zoom,z,smooth)
+}
+$('plus').onclick=()=>changeZoom(1.34);$('minus').onclick=()=>changeZoom(.745);
+$('overview').onclick=resetCamera;$('network').onclick=network;$('back').onclick=back;
+$('crumbs').onclick=e=>{
+ const b=e.target.closest('[data-go]');if(!b)return;
+ if(b.dataset.go==='circle')openSchools();else openSchool(school,selected)
+};
+$('origin').onclick=()=>view==='school'?openDetail(selected):center(selected);
+$('inspect').onclick=()=>{if(view==='school'){transition('detail',selected,false);move(0,0,1,false);fly($('map'))}else openSchool(school,selected)};
+$('requirements').onclick=e=>{
+ const b=e.target.closest('[data-choice]');if(!b)return;
+ const id=+b.dataset.choice;if(!allowedNode(id))return;
+ if(view==='school'&&landmarks.includes(nodes[id].k)){selected=id;render();return}
+ select(id,true)
+};
+$('seals').onpointerover=e=>{const el=e.target.closest('[data-pick]');if(el)chooseSchool(+el.dataset.pick)};
+$('seals').addEventListener('focusin',e=>{const el=e.target.closest('[data-pick]');if(el)chooseSchool(+el.dataset.pick)});
+$('seals').onclick=e=>{const el=e.target.closest('[data-pick]'),learn=e.target.closest('[data-unlock]');if(learn)catalog(+learn.dataset.unlock);else if(el)openSchool(+el.dataset.pick)};
+$('enter').onclick=()=>openSchool(school);
+$('circle').addEventListener('wheel',e=>{
+ if(e.ctrlKey||Math.abs(e.deltaY)<3||e.deltaY>=0)return;
+ e.preventDefault();if(performance.now()<queueUntil)return;
+ if(e.target.closest('.nearby'))return;const button=e.target.closest('[data-pick]');queueUntil=performance.now()+430;
+ openSchool(button?+button.dataset.pick:school)
+},{passive:false});
+pan.addEventListener('wheel',e=>{
+ if(e.ctrlKey||Math.abs(e.deltaY)<.3)return;
+ e.preventDefault();
+ if(performance.now()<queueUntil)return;
+ const b=pan.getBoundingClientRect(),old=view;
+ changeZoom(Math.exp(clamp(-e.deltaY*(e.deltaMode===1?.06:.003),-.37,.37)),e.clientX-b.left-w/2,e.clientY-b.top-h/2,false);
+ if(view!==old)queueUntil=performance.now()+410
+},{passive:false});
+pan.addEventListener('pointerdown',e=>{
+ if(e.button!==0||drag||e.target.closest('[data-sector]'))return;
+ cancelAnimationFrame(anim);hideTip();
+ drag={x:e.clientX,y:e.clientY,tx,ty,id:e.pointerId,node:e.target.closest('.node'),moved:false};
+ pan.setPointerCapture(e.pointerId);pan.classList.add('drag');pan.focus({preventScroll:true})
+});
+pan.addEventListener('pointermove',e=>{
+ if(drag){
+  if(e.pointerId!==drag.id)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;
+  if(drag.moved){tx=drag.tx+dx;ty=drag.ty+dy;updateCamera()}
+ }else if(e.pointerType!=='touch'){
+  const node=e.target.closest('.node');
+  if(node)showTip(+node.dataset.id);else hideTip()
+ }
+});
+let lastTouch=0,lastNode=null;
+function stopDrag(e){
+ if(!drag||drag.id!==e.pointerId)return;
+ const current=drag;drag=null;pan.classList.remove('drag');
+ if(e.type==='pointerup'&&!current.moved&&current.node){
+  const id=+current.node.dataset.id;
+  const drill=view==='school';
+  select(id);
+  if(drill){if(e.pointerType==='touch'){center(id,true);showTip(id)}return}
+  if(lastNode===id&&performance.now()-lastTouch<345){center(id);lastTouch=0}
+  else {showTip(id);lastTouch=performance.now();lastNode=id}
+ }
+}
+['pointerup','pointercancel','lostpointercapture'].forEach(event=>pan.addEventListener(event,stopDrag));
+pan.onpointerleave=e=>{if(e.pointerType!=='touch')hideTip()};
+$('talents').addEventListener('focusin',e=>{
+ cancelAnimationFrame(anim);
+ const el=e.target.closest('.node');if(!el)return;
+ const id=+el.dataset.id,n=activeNodes.find(v=>v.n.id===id);
+ const x=n.x*fit*zoom+tx,y=n.y*fit*zoom+ty;
+ if(Math.abs(x)>w/2-25||Math.abs(y)>h/2-24)center(id,true);
+ showTip(id)
+});
+$('talents').addEventListener('focusout',hideTip);
+document.addEventListener('pointerdown',e=>{if(!pan.contains(e.target))hideTip()});
+window.addEventListener('scroll',()=>{if(tooltipId!==null)placeTip(tooltipId)},{passive:true});
+document.addEventListener('keydown',e=>{
+ if($('modal').open||e.metaKey||e.altKey||e.ctrlKey||e.target.closest('#party'))return;
+ if(e.key==='/'){e.preventDefault();findHero.focus();findHero.select();return}
+ const node=e.target.closest('.node');
+ if(node&&(e.key===' '||e.key==='Enter')){e.preventDefault();const id=+node.dataset.id;select(id);document.querySelector('[data-id="'+id+'"]')?.focus({preventScroll:true});return}
+ const dir={ArrowLeft:[86,0],ArrowRight:[-86,0],ArrowUp:[0,86],ArrowDown:[0,-86]}[e.key];
+ if(dir){
+  if(view==='circle'){
+   const order=personalOrder().filter(allowed),step=dir[0]+dir[1]>0?-1:1;
+   const next=order[(order.indexOf(school)+step+order.length)%order.length];chooseSchool(next);document.querySelector('[data-pick="'+next+'"]').focus({preventScroll:true})
+  }else move(tx+dir[0],ty+dir[1],zoom,true)
+ }else if(e.key==='+'||e.key==='=')changeZoom(1.34);
+ else if(e.key==='-')changeZoom(.745);
+ else if(e.key==='0'||e.key==='Home')openSchools();
+ else if(e.key==='Escape'){if(tooltipId!==null)hideTip();else back()}
+ else if(/^[1-5]$/.test(e.key))openSchool(personalOrder()[+e.key-1]);
+ else return;
+ e.preventDefault()
+});
+
+const modal=$('modal');
+bindGuildDialog(modal,()=>view==='circle'?$('enter'):$('pan'));
+function fitModal(){
+ modal.style.setProperty('--room',Math.max(120,window.innerHeight-24)+'px')
+}
+window.addEventListener('resize',fitModal);
+function dialog(content,mode=''){
+ hideTip();fitModal();modal.className='gl-panel '+(mode==='directory'?'gl-catalog ':mode==='compact'?'':'gl-compare ')+mode;
+ const body=$('modalBody');body.innerHTML=content;
+ for(const b of body.querySelectorAll('button.primary,button.secondary'))b.classList.add('gl-btn',b.classList.contains('primary')?'gl-primary':'gl-danger');
+ $('caption').replaceChildren(body.querySelector('h2'));
+ if(!modal.open)modal.showModal();
+ body.scrollTop=0;($('cancel')||$('close')).focus({preventScroll:true})
+}
+function catalog(previewId){
+ const owner=heroIndex,h=roster[owner],available=personalOrder().filter(allowed);
+ const next=schools.map((_,s)=>s).filter(s=>nearSchool(s));
+ const rest=schools.map((_,s)=>s).filter(s=>!allowed(s)&&!nearSchool(s));
+ const order=[...available,...next,...rest];
+ const describe=(s)=>allowed(s)?essence[s]:reason(s);
+ const group=(title,ids)=>ids.length?`<h3 class="group">${title} · ${ids.length}</h3>${ids.map(i=>`<button class="entry" data-info="${i}" tabindex="-1" aria-pressed="false"><span class="mini">${stamp(i)}</span><span class="copy">${schools[i]}<span>${describe(i)}</span></span></button>`).join('')}`:'';
+ dialog(`<h2 id="modalName">Все школы <span>${h.name} · ${h.role} · ранг героя ${h.rank}</span></h2>
+ <div class="catalogGrid"><div id="entries" role="group" aria-label="Школы. Стрелки вверх и вниз для выбора">${group('Доступные',available)}${group('Следующий шаг',next)}${group('Закрытые',rest)}</div>
+ <div id="about" aria-live="polite">
+ <div class="kicker">Личный круг</div><div class="sealPreview homeSign">${$('centralMark').outerHTML.replace('id="centralMark"','')}</div>
+ <h3>Выберите школу</h3><p class="hint">Сравните навыки и условия доступа.</p>
+ <div class="catalogNote"><b>Школа и роль</b><p>«Заря» — ветка талантов. На её вершине «Зенит» даёт специализацию «Дуэлянт».</p></div>
+ <p class="hint">Просмотр школы не расходует очки.</p><div class="footnote">Открыто ${available.length} из ${schools.length}</div></div></div>`,'directory');
+ const entries=[...$('entries').querySelectorAll('button')],aside=$('about');
+ let index=0;
+ function choose(i){
+  if(!modal.open||owner!==heroIndex||!entries[i])return;
+  index=i;
+  entries.forEach((b,k)=>{b.tabIndex=k===i?0:-1;b.setAttribute('aria-pressed',String(i===k))});
+  const s=order[i],near=nearSchool(s),ok=allowed(s),skill=schoolNodes[s][0],peak=apexes(s).find(n=>known.has(n.id));
+  const training=s===4?'Редкость героя':'Ранг героя',before=s===4?rarity(h):h.rank,after=s===4?'Редкий':4;
+  aside.innerHTML=`<div class="kicker ${ok?'gain':''}">${ok?'Доступна':near?'Следующий шаг':'Закрыта'}</div>
+   <div class="sealPreview">${stamp(s)}</div>
+   <h3>${schools[s]}</h3><p class="hint">${ok?requirements[s]:reason(s)}</p>
+   <div class="catalogNote"><b>${skill.name}</b><p>${skill.desc}</p></div>
+   ${ok?`<p class="hint">${peak?'Специализация · '+roleOf(peak):apexes(s).length>1?'На вершине — один из трёх талантов.':'Вершина · '+apexes(s)[0].name}</p>`:near?`<p class="change">${training}<br>${before} → <strong>${after}</strong></p><p class="hint">Откроется школа «${schools[s]}».<br>Очки и таланты сохранятся.</p>`:`<p class="hint">${s===7?'Условие · '+requirements[s]+'<br>':''}${h.name} · ${h.role} · ${h.folk} · ранг героя ${h.rank}</p>`}
+   ${ok||near?`<button id="visit" class="primary gl-btn gl-primary">${ok?'Открыть школу':s===4?'Повысить редкость героя':'Повысить ранг героя до 4'}</button>`:(s===7&&h.folk==='Горец'?'<div class="footnote">До открытия · ещё '+(4-h.rank)+' ранга</div>':'<div class="footnote">Недоступна этому герою</div>')}`;
+  $('about').scrollTop=0;
+  if($('visit'))$('visit').onclick=()=>{
+   if(!modal.open||owner!==heroIndex||order[index]!==s)return;
+   if(allowed(s)){modal.close();openSchool(s);$('pan').focus({preventScroll:true})}
+   else if(nearSchool(s)){
+    modal.close();growHero(s,owner)
+   }
+  };
+  const b=entries[i];b.focus({preventScroll:true});b.scrollIntoView({block:'nearest',inline:'nearest'})
+ }
+ entries.forEach((b,i)=>b.onclick=()=>choose(i));
+ $('entries').onkeydown=e=>{
+  let step={ArrowUp:index-1,ArrowDown:index+1,Home:0,End:order.length-1}[e.key];
+  if(step===undefined)return;
+  e.preventDefault();choose(clamp(step,0,order.length-1))
+ };
+ $('entries').scrollTop=0;
+ if(previewId!==undefined&&next.includes(previewId))choose(order.indexOf(previewId));
+ else{entries[0].tabIndex=0;entries[0].focus({preventScroll:true})}
+}
+$('catalog').onclick=()=>catalog();
+function growHero(s,owner){
+ if(owner!==heroIndex||!nearSchool(s)||allowed(s))return;
+ const hero=roster[owner];
+ previous.push({owner,known,selected,growth:{rank:hero.rank,rare:hero.rare,school,unlocked:s,training:ranks[s]}});
+ if(previous.length>100)previous.shift();
+ if(s===4)hero.rare=true;else hero.rank=4;
+ updateRoster();openSchools(s);
+ document.querySelector('[data-pick="'+s+'"]').focus({preventScroll:true});
+ announce('Открыта школа «'+schools[s]+'»')
+}
+
+$('help').onclick=()=>dialog(`<h2 id="modalName">Школы мастерства</h2>
+<p><strong>Личный круг.</strong> У каждого героя свои таланты, очки и история. «Все школы» показывает требования. Ссылка «Как открыть» позволит повысить редкость или ранг героя на один шаг. Рост героя можно отменить.</p>
+<p><strong>Школа</strong> — ветка талантов. <strong>Специализация</strong> — роль, которую даёт ключевой талант на вершине. «Зенит» в школе «Заря» делает героя дуэлянтом. Он бьёт одну цель на 55% сильнее. Корона на печати отмечает освоенную роль.</p>
+<p><strong>Таланты.</strong> Наведите указатель или коснитесь знака. В подсказке виден эффект одного таланта, в панели героя — результат за весь путь. На некоторых вершинах действует только один из трёх талантов.</p>
+<p><strong>Звёзды.</strong> Ранг героя открывает школы. У каждого навыка отдельно пять медных, пять серебряных и пять золотых звёзд. В эскизе тренировка сразу даёт нужную ступень. Можно добавить очки до 160. Сброс сохраняет тренировки.</p>
+<p><strong>Испытания.</strong> Урон в секунду усреднён за шесть ударов. Для пары он суммарный. Запас здоровья учитывает шесть ударов врага по 100, броню и лечение.</p>
+<p><strong>Карта.</strong> «Моя сеть» показывает школы героя. Название приближает ветку, двойное нажатие — талант. Тяните карту или используйте стрелки. Колесо и + / − меняют масштаб. Клавиша 0 открывает школы, Esc возвращает на шаг назад.</p><p class="dim">Эскиз · Без сохранения.</p>`);
+function commit(set,msg){
+ if(!legal(set)||sum(set)>capacity)return false;
+ previous.push({known,selected,owner:heroIndex});if(previous.length>100)previous.shift();
+ known=set;hideTip();render();announce(msg);return true
+}
+function apply(id,confirmed=false){
+ if(id!==selected||!allowedNode(id))return;
+ const p=plan(id),n=nodes[id];
+ if(p.short||p.blocked||!legal(p.after))return;
+ if(!confirmed&&(p.swap||p.remove.length>1)){
+  const content=p.swap?`<p>В школе «${schools[n.s]}» можно изучить одну вершину. Роль «${roleOf(p.swap)}» сменится на «${roleOf(n)}».</p>
+  <p class="loss">Уйдёт «${p.swap.name}» · возврат ${p.refund}</p><p>${p.swap.desc}</p>
+  <p class="gain">Вступит в силу «${n.name}» · цена ${p.cost}</p><p>${n.desc}</p>`:
+  `<p>Снятие «${n.name}» отсоединит ещё узлов · ${p.remove.length-1}.</p><p class="dim">${p.remove.slice(1).map(x=>nodes[x].name).join(', ')}</p>`;
+  dialog(`<h2 id="modalName">${p.swap?'Смена таланта':'Вернуть очки?'}</h2>${content}<p>Свободные очки · ${free()} → ${free()+p.delta}</p><div class="row"><button id="cancel" class="primary">Отмена</button><button id="confirm" class="secondary">${p.swap?'Сменить':'Вернуть '+p.refund}</button></div>`);
+  $('cancel').onclick=()=>$('modal').close();
+  const owner=heroIndex;
+  $('confirm').onclick=()=>{if(owner!==heroIndex||!modal.open)return;modal.close();apply(id,true)};
+  return
+ }
+ commit(p.after,p.owned?'Возвращено '+count(p.refund):'Изучено · '+n.name)
+}
+$('apply').onclick=()=>{if(view!=='circle')apply(selected)};
+$('practice').onclick=()=>{
+ if(!allowedNode(selected)||view==='circle')return;
+ const p=plan(selected),s=nodes[selected].s;
+ if(!p.blocked)return;
+ ranks[s]=p.need;render();announce(schoolNodes[s][0].name+' · '+rankName(p.need))
+};
+$('gain').onclick=()=>{
+ if(capacity>=160)return;
+ const was=capacity;capacity=Math.min(160,capacity+20);render();announce('Получено '+count(capacity-was))
+};
+$('reset').onclick=()=>{
+ if(!known.size)return;
+ const owner=heroIndex;
+ dialog(`<h2 id="modalName">Вернуть все очки?</h2><p>${roster[heroIndex].name} забудет изученные таланты. Редкость, ранг героя и звёзды навыков сохранятся.</p><p>Свободные очки · ${free()} → <strong>${capacity}</strong></p><div class="row"><button id="cancel" class="primary">Отмена</button><button id="confirm" class="secondary">Вернуть ${sum(known)}</button></div>`,'compact');
+ $('cancel').onclick=()=>modal.close();
+ $('confirm').onclick=()=>{if(owner!==heroIndex||!modal.open)return;modal.close();commit(new Set(),'Свободно '+count(capacity));openSchools();$('enter').focus({preventScroll:true})}
+};
+$('undo').onclick=()=>{
+ const back=previous.at(-1);if(!back||back.owner!==heroIndex||!allowedNode(back.selected)||!legal(back.known)||sum(back.known)>capacity)return;
+ if(back.growth){
+  const h=roster[heroIndex],old=back.growth;
+  if([...back.known].some(id=>reason(nodes[id].s,{...h,rank:old.rank,rare:old.rare})))return;
+  previous.pop();known=back.known;h.rare=old.rare;h.rank=old.rank;ranks[old.unlocked]=old.training;
+  updateRoster();openSchools(old.school);announce('Рост героя отменён');return
+ }
+ previous.pop();known=back.known;if(view==='circle')render();else if(view==='web')select(back.selected,true);else openDetail(back.selected);announce('Прежний путь восстановлен')
+};
+
+function switchHero(index){
+ if(index===heroIndex||!Number.isInteger(index)||!records[index]||modal.open){
+  return
+ }
+ cancelAnimationFrame(anim);
+ if(drag){const pointer=drag.id;drag=null;if(pan.hasPointerCapture(pointer))pan.releasePointerCapture(pointer);pan.classList.remove('drag')}
+ lastTouch=0;lastNode=null;queueUntil=0;
+ hideTip();clearTimeout(noticeTimer);$('status').hidden=true;
+ const from=view;
+ Object.assign(records[heroIndex],{known,capacity,ranks,previous,school,selected:view==='circle'?schoolNodes[school][0].id:selected,view,returnSpot,zoom,cx:tx/fit,cy:ty/fit});
+ heroIndex=index;
+ const dst=records[index];
+ ({known,capacity,ranks,previous,selected,school,view,returnSpot,zoom}=dst);
+ fit=1;tx=dst.cx;ty=dst.cy;
+ if(from==='web'&&view!=='web'){network();return}
+ if(from==='circle'&&view!=='circle'){openSchools(school);return}
+ if(view==='circle'){
+  $('talents').replaceChildren();$('routes').replaceChildren();activeNodes=[]
+ }
+ render();fly(view==='circle'?$('circle'):$('map'))
+}
+
+render();
+new ResizeObserver(resize).observe(pan);
+</script>
+</body></html>

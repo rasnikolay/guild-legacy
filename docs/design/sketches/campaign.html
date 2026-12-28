@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Дорога гильдии · Эскиз кампании</title>
+
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#08171d;--gold:#eac383;--cream:#fff0d4;--dim:#b3c5bf;--line:#977d50a6;--jade:#8fe5cd;--rose:#ffab88;--serif:Georgia,'Times New Roman',serif}
+body{margin:0;background:#071219;color:var(--cream);font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button{color:inherit;cursor:pointer;background:none;padding:0;border:0;font:inherit;line-height:1.2;transition:filter .2s,box-shadow .2s,background-color .2s}
+button:hover:enabled{filter:brightness(1.2)}
+button:focus-visible{outline:2px solid #fff4bf;outline-offset:3px}
+button:active:enabled{translate:0 1px}
+button:disabled{cursor:default}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0;font-weight:400}
+svg{display:block}
+.ic{width:24px;height:24px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.row{display:flex;align-items:center;gap:8px}
+.between{justify-content:space-between}
+.small{font-size:13px;color:var(--dim)}
+.cap{font-size:12px;line-height:1.3;text-transform:uppercase;letter-spacing:1.85px;font-weight:600;color:var(--gold)}
+.game{isolation:isolate;overflow:hidden;position:relative;max-width:1600px;margin:auto;background:#08151c;border-block:1px solid #bba06a6b}
+header{height:60px;padding:0 2.4%;background:linear-gradient(180deg,#17292f,#07151be8);position:relative;border-bottom:1px solid var(--line);z-index:2;box-shadow:0 3px 15px #16120d44}
+.brand{font:23px var(--serif);letter-spacing:.7px;gap:12px}
+.brand .ic{width:38px;height:40px;color:var(--gold)}
+header nav{display:flex;height:100%}
+.chapter{height:100%;padding:0 24px;color:var(--dim);position:relative;justify-content:center;gap:10px;font:18px var(--serif)}
+.chapter[aria-pressed=true]{color:#ffe8b9;box-shadow:inset 0 -2px #e6ba71;background:radial-gradient(ellipse at bottom,#bc8d4936,transparent 71%)}
+.chapter[aria-pressed=true]:after{content:'';position:absolute;bottom:-4px;width:7px;height:7px;background:#ffe4a0;transform:rotate(45deg);box-shadow:0 0 11px #ffd36b}
+.chapter .ic{width:15px;height:17px}
+.chapter b{color:var(--gold);font:20px var(--serif)}
+.wallet{gap:9px;font:22px var(--serif);color:var(--gold);position:relative;min-width:110px;justify-content:flex-end}
+.wallet>.ic{width:30px;height:30px}
+#balance{min-width:33px;text-align:left;color:#ffdd91}
+#reset{display:grid;place-items:center;color:#bbbcae;margin-left:12px;width:30px;height:32px}
+#reset .ic{width:20px;height:20px}
+.frame{display:grid;grid-template-columns:1fr clamp(360px,30.5%,420px)}
+.map{position:relative;isolation:isolate;min-width:0;overflow:hidden;--sky:#468f9e;--cloud:#fee0a1;--sun:#ffca77;--air:#f1ad6e;--peak:#668893;--peakShade:#3e6075;--rock:#735044;--shadow:#263844;--light:#df9a55;--ice:#fff0bd;--land:#899449;--grass:#dcc35d;--landDark:#486047;--tree:#c05627;--leaf:#ffc449;--trunk:#743329;--pine:#21483e;--branch:#42806a;--river:#22878e;--sea:#0a3b50;--foam:#92fff1;--roof:#b33a22;--bright:#ee8751;--stone:#e4b979;--shade:#6c5250;--flag:#b82e22;--magic:#ff912e}
+.map.winter{--sky:#081d41;--cloud:#5cb3bc;--sun:#bfedff;--air:#5183bb;--peak:#5378a3;--peakShade:#273e6a;--rock:#3c557d;--shadow:#172947;--light:#89b5df;--ice:#e7feff;--land:#80a8cf;--grass:#e0f6ff;--landDark:#37628f;--tree:#547ba6;--leaf:#d8f6ff;--trunk:#203d62;--pine:#1e355c;--branch:#4a89a0;--river:#2a79af;--sea:#0e2955;--foam:#a8ffff;--roof:#305292;--bright:#739cda;--stone:#c1e0ee;--shade:#475783;--flag:#ca4647;--magic:#53faff}
+.art{width:100%;height:100%;position:absolute;inset:0;z-index:-3;background:var(--sky)}
+.map:before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(ellipse 52% 43% at 3% 3%,#08151df0,#08151d94 53%,transparent 100%),linear-gradient(0deg,#031322a8,transparent 24%),radial-gradient(ellipse at center,transparent 50%,#10192433 90%)}
+.heading{position:absolute;left:4%;top:5%;text-shadow:0 2px 6px #0e1621,0 1px 15px #0b1822;pointer-events:none}
+.heading .cap{color:#ffe1a1}
+h1{font:clamp(34px,3.55vw,57px)/1.14 var(--serif);letter-spacing:.6px;margin:6px 0}
+.goal{color:#fff4da;font-size:16px;gap:7px}
+.goal .ic{height:21px;width:21px;color:#ffda8d}
+#markers{position:absolute;inset:0;pointer-events:none}
+.node{--size:clamp(43px,4.1vw,64px);position:absolute;transform:translate(-50%,-50%);pointer-events:auto;font:26px var(--serif);border-radius:100%;width:var(--size);height:var(--size);display:grid;place-items:center;background:radial-gradient(circle at 38% 24%,#39645c,#0b393a 60%,#0a1b29);border:2px solid #ffe4a3;box-shadow:0 0 0 2px #321e17,0 5px 8px #0819239c,inset 0 0 0 3px #162426,inset 0 0 0 4px #dcb973cb;color:#ffedc5}
+.node .stamp{position:absolute;bottom:-6px;right:-5px;background:#0b453e;border:1px solid #cce5be;color:#b1ffe2;width:22px;height:22px;border-radius:20px;padding:3px;box-shadow:0 2px 5px #0e1925}
+.node.farm:before{content:'';position:absolute;inset:-9px;border-radius:100%;border:2px dashed #bbffe8;filter:drop-shadow(0 0 2px #0f292a)}
+.node.here{--size:clamp(57px,5.1vw,75px);background:radial-gradient(circle at 48% 24%,#c05126,#731f24 60%,#321720);box-shadow:0 0 0 3px #411e1b,inset 0 0 0 3px #5e2812,inset 0 0 0 4px #ffbe6b,0 0 24px 6px #ff9528;font-size:32px;border-color:#ffeda3}
+.node.here:before{content:'';position:absolute;inset:-12px;border-radius:100%;border:2px solid #ffe79e;animation:ripple 2.4s ease-out infinite}
+@keyframes ripple{from{transform:scale(.8);opacity:1}to{transform:scale(1.28);opacity:0}}
+.node.gated{background:linear-gradient(#424453,#202734);box-shadow:0 0 0 2px #111f2a,0 4px 8px #0a1620,inset 0 0 0 3px #1a1c29,inset 0 0 0 4px #b4a694;border-color:#c3b39f;color:#f5e5ce}
+.node.gated .stamp{color:#e4d7bf;background:#1a2531;border-color:#c8b391;padding:2px}
+.node .wings{position:absolute;width:185%;height:115%;pointer-events:none;overflow:visible}
+.node .tag{position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);font:600 11px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:1.6px;color:#ffe59c;background:linear-gradient(90deg,transparent,#47171ad9 12%,#47171af2 87%,transparent);text-transform:uppercase;padding:4px 20px;text-shadow:0 1px 3px black;white-space:nowrap}
+.node.gated .tag{background:linear-gradient(90deg,transparent,#0b1c2ccc 12%,#0b1c2cde 87%,transparent);color:#e7dfd1}
+.camp{position:absolute;bottom:5%;left:3.7%;display:flex;gap:18px;align-items:center;padding:11px 13px 11px 16px;border:1px solid #d5b571b5;background:linear-gradient(120deg,#091823f2,#0e2830f2);box-shadow:inset 0 0 0 3px #142329,0 4px 27px #0623358a}
+.camp .ic.tent{width:44px;height:44px;color:#f2c789}
+.camp h3{font:19px var(--serif);margin-bottom:3px}
+#yieldRate{color:#a7e4cb;font-size:14px}
+#farm{border:1px solid #77af9a;color:#c7fae6;background:linear-gradient(#294d46,#103236);padding:10px 12px;font-size:15px;justify-content:center}
+#farm .ic{width:19px;height:19px}
+#farmEarn{font-weight:600;color:#ffdf98}
+#mapHint{position:absolute;bottom:21%;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;background:#08191ff2;box-shadow:0 3px 18px #0113;border:1px solid var(--line);padding:11px 18px;text-align:center;pointer-events:none;z-index:3}
+#mapHint:empty{display:none}
+.sketch{position:absolute;right:13px;bottom:8px;font-size:11px;letter-spacing:1.7px;color:#d4dfdbbd;text-transform:uppercase}
+.panel{padding:21px clamp(19px,2vw,30px) 20px;position:relative;background:radial-gradient(ellipse 90% 60% at 30% 0%,#1d363c,transparent),linear-gradient(130deg,#0d1e26,#07131a 77%,#112932);border-left:1px solid #d2ad71;box-shadow:-6px 0 19px #06141d66,inset 4px 0 #111d23,inset 5px 0 #bd9e633d;min-height:624px;display:grid;align-content:space-between;gap:14px}
+.panel:before,.panel:after{content:'';position:absolute;width:22px;height:22px;left:4px;top:4px;background:linear-gradient(135deg,#d9ba84 25%,transparent 26%,transparent 44%,#d9ba84 46%,transparent 51%);pointer-events:none}
+.panel:after{top:auto;bottom:4px;transform:scaleY(-1)}
+.headline{margin-bottom:10px}
+h2{font:clamp(28px,2.4vw,36px)/1.15 var(--serif);letter-spacing:.4px;margin:4px 0;color:#ffefcf}
+#difficulty{letter-spacing:1.3px;font-size:11px;text-transform:uppercase;color:#ffb390;gap:5px;font-weight:600}
+#difficulty svg{height:19px;width:19px}
+.monster{position:relative;isolation:isolate;overflow:hidden;min-height:101px;display:flex;align-items:center;justify-content:flex-end;padding:11px 0 11px 44%;border-block:1px solid #ac925f66;background:linear-gradient(95deg,#07151d00,#0e1c24 70%)}
+.monster svg.portrait{position:absolute;left:-9px;top:0;width:49%;height:100%;z-index:-1}
+.enemy{font-size:15px;color:#f2e7d5;flex:1}
+#foe{font:20px var(--serif);margin-bottom:5px}
+.enemy .ic{width:17px;height:17px;color:#f79c7e}
+.enemy .row{gap:6px}
+.enemy .small{margin-top:3px}
+.loot{font-size:13px;gap:5px;margin-top:8px;color:#d4d8c8;justify-content:space-between}
+.loot .ic{width:18px;height:18px}
+.loot strong{color:#ffdc91;font-weight:500}
+.loot span{gap:5px}
+.tactics .row.cap{margin-bottom:9px}
+.choices{display:flex;gap:9px}
+.stance{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;color:#cbd6cf;border:1px solid #485b5b;padding:9px 5px;background:#12242c;position:relative}
+.stance[aria-pressed=true]{background:linear-gradient(110deg,#5b4a2d83,#2d3127);border-color:#e0bb71;color:#ffe0a2;box-shadow:inset 0 0 0 2px #151e1c}
+.stance[aria-pressed=true]:before{content:'';position:absolute;width:6px;height:6px;bottom:-4px;transform:rotate(45deg);background:#ffdf91}
+.stance .ic{width:27px;height:27px}
+.stats{padding:12px 0;color:#d9e3da;font-size:14px}
+.stats .ic,.lesson .ic{width:21px;height:21px;color:var(--gold)}
+.stats .row{gap:5px}
+.stats b{font-weight:600;color:var(--cream)}
+.learn{border-top:1px solid #ac925f52;padding-top:12px}
+.lesson{display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:14px;color:#c4d2cb;min-height:37px}
+.lesson strong{font-weight:500;color:var(--jade)}
+.lesson button{border:1px solid #997948aa;background:linear-gradient(#34372b,#1a2420);justify-content:center;gap:5px;padding:5px 9px;width:80px;color:#ffda8f}
+.lesson button .ic{width:17px;height:17px}
+.lesson button:disabled{border-color:transparent;background:none;color:#b2bcb5;font-size:12px;padding:3px}
+.lesson button.need{border-color:#636553;color:#d6c6a9;background:#15262c}
+.lesson button.need .ic{opacity:.68}
+.caption{margin-bottom:5px}
+#budget{color:#9ed6c4;font-size:13px}
+#budget.low{color:#d9c9b0}
+.under{font-size:13px;letter-spacing:0;font-weight:400;text-transform:none;color:#e3c184;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#937442;padding:3px 0}
+.result{padding:11px 12px 12px;min-height:84px;background:linear-gradient(100deg,#7c2d222b,transparent);border-left:2px solid #cb7659}
+.result.good{border-color:#72dfbf;background:linear-gradient(100deg,#21795f44,transparent)}
+.result.fresh{border-color:#ccae70;background:linear-gradient(100deg,#b8893c24,transparent)}
+.result .small{font-size:13px}
+#cause{font-size:16px;line-height:1.32;color:var(--rose);margin-top:4px}
+.good #cause{color:#a5edd2}.fresh #cause{color:#f3deaf}
+#fight,.confirm{display:flex;width:100%;min-height:49px;align-items:center;justify-content:center;gap:9px;color:#281a09;background:linear-gradient(110deg,#b98945,#f7dda1 42%,#c59a53);border:1px solid #ffe6aa;box-shadow:inset 0 0 0 2px #62320f99,0 2px 16px #fbc05410;font:20px var(--serif);letter-spacing:.4px;margin-top:12px}
+#fight .ic{width:27px;height:27px}
+dialog{background:linear-gradient(145deg,#193038,#0b171f);width:min(425px,94%);color:#edebdb;border:1px solid #ae925e;box-shadow:0 10px 60px #000b;padding:26px 26px;max-height:92%;font-size:15px;line-height:1.5}
+dialog::backdrop{background:#010a10b8;backdrop-filter:blur(4px)}
+dialog h2{font:28px var(--serif);padding-right:26px;margin:6px 0 14px;color:#f5d599}
+dialog p+p{margin-top:12px}
+dialog .close{position:absolute;right:13px;top:11px;font-size:26px;color:var(--gold);width:36px;height:36px}
+dialog b{color:var(--jade);font-weight:500}
+table{width:100%;text-align:right;border-collapse:collapse;font-size:14px;margin:14px 0}
+td,th{padding:3px 7px;border-bottom:1px solid #be936537}
+th{font-weight:500;color:var(--gold)}
+tr:last-child td{color:#ffda93}
+@media(min-width:1450px){.panel{min-height:675px}.monster{min-height:116px}}
+@media(max-width:1130px){.chapter{padding-inline:13px;font-size:16px}.heading{left:3.5%;top:4%}.camp{gap:9px;padding:10px}.camp .ic.tent{width:34px}.brand{font-size:20px}.panel{padding-inline:20px}.map .node{font-size:23px}.map .node.here{font-size:28px}.node .tag{font-size:10px}}
+@media(max-width:1000px){
+header{height:54px}.brand{font-size:18px;letter-spacing:0;gap:6px}.brand .ic{width:30px;height:35px}.chapter{gap:6px;font-size:16px;padding:0 11px}.chapter b{font-size:16px}.wallet{min-width:auto;font-size:19px;gap:6px}.wallet>.ic{width:25px}#reset{margin-left:3px}
+.frame{display:block}.map{height:clamp(416px,58vw,525px)}
+.heading{top:5%;left:3.5%}.heading .cap{font-size:11px}.goal{font-size:14px}h1{font-size:34px}
+.node{--size:44px}.node.here{--size:54px}.node .tag{top:calc(100% + 7px)}
+.camp{bottom:3.2%;left:3%;gap:13px;padding:8px 11px}.camp h3{font-size:17px}.camp .ic.tent{width:36px;height:35px}#yieldRate{font-size:13px}#farm{padding:9px 11px;font-size:14px}
+.panel{display:grid;grid-template-columns:1fr 1fr;grid-template-areas:'intro tactics' 'result tactics';gap:11px 26px;align-items:start;min-height:0;padding:16px 3%;border-left:0;border-top:1px solid #cfa86b;box-shadow:0 -4px 18px #06243577,inset 0 3px #131c22,inset 0 4px #ac88554d}
+.panel:after{left:auto;top:4px;right:4px;transform:scaleX(-1)}
+.intro{grid-area:intro}.tactics{grid-area:tactics;align-self:stretch;border-left:1px solid var(--line);padding-left:22px;display:flex;flex-direction:column;justify-content:space-evenly}.action{grid-area:result}
+.headline{margin-bottom:5px}h2{font-size:26px;margin:2px 0}
+.monster{min-height:75px;padding:5px 0 5px 38%}.monster svg.portrait{width:46%}.enemy{font-size:14px}#foe{font-size:18px;margin-bottom:2px}.enemy .small{margin-top:2px}.loot{margin-top:6px}
+.result{min-height:68px;padding:7px 10px}#cause{font-size:15px;margin-top:2px}#fight{margin-top:8px;min-height:43px;font-size:19px}.cap{font-size:11px}
+.stats{padding-block:14px}.learn{padding-top:16px}.lesson{min-height:42px}
+}
+@media(max-width:804px){.chapter{font-size:15px;padding-inline:8px}.brand{font-size:17px}.chapter b{display:none}.brand .ic{width:27px}.wallet{gap:4px}#balance{min-width:25px}.panel{gap:11px 16px}.tactics{padding-left:16px}.lesson{font-size:14px}.stats{font-size:13px}.stats .row{gap:4px}}
+@media(max-width:690px){.brand span{display:none}.chapter b{display:inline}.map{height:405px}.node{--size:39px}.node.here{--size:49px}.node .stamp{width:19px;height:19px}.map .node{font-size:21px}.node .tag{font-size:9px;letter-spacing:.8px}.panel{padding-inline:2%}.lesson button{width:68px}.tactics{padding-left:11px}.stats .ic{display:none}.stance{font-size:14px}.cap{letter-spacing:1.2px}.loot{font-size:12px}#budget{font-size:12px}}
+@media(max-width:610px){header{padding-inline:10px}.chapter{font-size:14px;gap:3px;padding-inline:6px}.chapter b,.brand{display:none}.map{height:385px}.frame .heading h1{font-size:26px}.goal{font-size:13px}.camp .ic.tent{display:none}.camp{gap:8px}.camp h3{font-size:16px}#farm{font-size:13px;padding:8px}.sketch{display:none}
+.panel{display:flex;flex-direction:column;align-items:stretch;padding:18px;gap:12px}.tactics{border:0;padding-left:0}.stats{padding-block:10px}.learn{padding-top:10px}.lesson{min-height:37px}.lesson button{width:90px}.monster{min-height:88px}.stats .ic{display:block}.cap{font-size:12px}.node .tag{display:none}#difficulty{font-size:10px}
+}
+@media(max-width:450px){.chapter{font-size:12px}.chapter .ic{width:12px}.wallet>.ic{width:19px}#balance{font-size:16px;min-width:19px}#reset{margin:0;width:22px}.map{height:338px}.node{--size:36px}.node.here{--size:45px}.heading .cap{font-size:10px}h1{margin:3px 0}.camp{padding:6px 8px}.camp h3{font-size:14px}.camp #yieldRate{font-size:12px}#farm{padding:6px;font-size:12px}.heading{top:4%;right:3.5%}#return{position:absolute;right:0;top:-7px}.frame .heading h1{font-size:22px}.goal{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style><style>
+.map[data-zone="1"] .art{filter:sepia(.14) saturate(1.23) hue-rotate(-16deg)}
+.map[data-zone="2"] .art{filter:hue-rotate(26deg) brightness(.98)}
+.map[data-zone="3"] .art{filter:saturate(1.27) contrast(1.05)}
+.node{--size:clamp(35px,3.55vw,53px);font-size:21px}
+.node .stamp{width:18px;height:18px;z-index:2}
+.node.here{--size:clamp(46px,4.3vw,60px);font-size:25px;z-index:2}
+.node.boss{--size:clamp(49px,4.8vw,68px);font-size:26px}
+.node.elite{box-shadow:0 0 0 3px #371831,inset 0 0 0 3px #432047,inset 0 0 0 4px #ffbe6b,0 0 24px 6px #cd6188;background:radial-gradient(circle at 48% 24%,#ac3f65,#6b1841 60%,#321720)}
+.node.gated.elite{filter:saturate(.64)}
+.node .tag{font-size:10px;letter-spacing:1.2px;top:calc(100% + 6px);padding:4px 13px}
+.node.done .tag{background:linear-gradient(90deg,transparent,#0b352ff5 15%,#0b352ff5 85%,transparent)}
+.node .wings{width:175%}
+#mapHint{bottom:22%}
+#return{border:1px solid #e6ba71;background:linear-gradient(#2c3f43,#0a1a21);color:#ffe0a3;padding:8px 13px;pointer-events:auto;font-size:15px;margin-top:8px;box-shadow:0 2px 6px #0006}
+#return .ic{width:20px;height:20px}
+.strip{position:absolute;bottom:5%;right:3.7%;width:39%;background:linear-gradient(120deg,#091823f2,#0e2830f2);box-shadow:0 4px 27px #0623358a;border:1px solid #d5b571b5;padding:7px 10px 10px}
+.strip .cap{font-size:11px;letter-spacing:1px}
+.strip .row{justify-content:space-between}
+#viewRange{color:#d9e7db;font-size:12px}
+.tens{display:flex;gap:6px;margin-top:5px}
+.tens button{font:18px var(--serif);color:#e6d3ad;flex:1;display:flex;align-items:center;justify-content:center;gap:4px;position:relative;background:#23333a;border:1px solid #445153;padding:3px 4px}
+.tens button:after{content:'';position:absolute;left:0;right:0;bottom:-4px;height:3px;background:linear-gradient(to right,#89e9ca var(--done),#425257 var(--done))}
+.tens button[aria-pressed=true]{color:#ffe39c;border-color:#e4b56d;background:#533e2a}
+.tens .ic{width:18px;height:18px;color:#efa380}
+.tens button:nth-child(even) .ic{color:#f5aed6}
+.tens .cleared .ic{color:var(--jade)!important}
+.camp{left:3.7%;width:51%;gap:10px;min-height:74px;padding:8px 11px}
+#farm{margin-left:auto;white-space:nowrap;padding-inline:9px}
+.camp h3{font-size:17px}
+#journal,#single{display:block;color:#ffdd9c}
+#journal{font-size:14px}
+#single{margin:5px auto 0}
+.result{min-height:77px;padding-block:8px}
+#fight{margin-top:9px}
+#cause{font-size:15px}
+.panel{min-height:644px;gap:10px}
+.heading{top:4%;right:3.5%}#return{position:absolute;right:0;top:-7px}
+@media(min-width:1001px) and (max-width:1190px){.camp{left:2%;width:52%;gap:5px}.camp .ic.tent{display:none}.strip{right:2%;width:42%}#farm{font-size:14px;padding-inline:6px}.node .tag{font-size:9px;padding-inline:9px}.map .node{font-size:19px}.map .node.here{font-size:23px}}
+@media(max-width:1000px){
+.map{height:clamp(350px,49vw,480px)}
+header{height:49px}
+.panel{min-height:0;padding:12px 2.7%;gap:8px 20px}
+.heading{top:4%;right:3.5%}#return{position:absolute;right:0;top:-7px}.heading h1{font-size:30px;margin:2px 0}
+.node{--size:35px}.map .node{font-size:18px}
+.node.here,.node.boss{--size:43px}.map .node.here{font-size:22px}
+.node .stamp{width:15px;height:15px;bottom:-3px;right:-3px;padding:2px}
+.node.farm:before{inset:-6px}
+.node .tag{font-size:9px;letter-spacing:1px;top:calc(100% + 3px);padding:3px 9px}
+.camp,.strip{bottom:3.5%;min-height:62px;padding:6px 9px}
+.camp{left:2.5%;width:52%;gap:7px}.strip{right:2.5%;width:41%}
+.camp .ic.tent{display:none}
+#farm{padding:9px 7px;font-size:14px}
+.tens button{font-size:16px;padding:1px 3px;gap:2px}.tens .ic{width:16px;height:16px}
+.tens{margin-top:4px}.strip .cap{font-size:10px}.sketch{bottom:0;font-size:9px}
+.monster{min-height:69px}.result{min-height:62px;padding:5px 9px}
+#fight{min-height:42px;margin-top:7px}.stats{padding-block:10px}
+#single{margin-top:2px}#return{font-size:13px;padding:4px 10px}
+#cause{font-size:14px}
+}
+@media(max-width:785px){.tactics{padding-left:14px}.panel{gap:7px 14px}.lesson{min-height:37px}.learn{padding-top:12px}.camp h3{font-size:15px}.loot{font-size:12px}.heading h1{font-size:28px}.node .tag{font-size:8px}.result{min-height:59px}}
+@media(max-width:690px){.camp{width:53%}.strip{width:40%}#farm{font-size:13px;padding-inline:5px}.node .tag{font-size:8px}.node{--size:32px}.node.here,.node.boss{--size:39px}.camp h3{font-size:14px}}
+@media(max-width:610px){
+.map{height:385px}
+.camp,.strip{width:95%;bottom:3%;min-height:41px;padding:3px 8px}
+.strip{bottom:16%;display:flex;align-items:center;gap:8px;padding:4px 9px 7px}
+.strip .row .cap{display:none}.tens{margin:0;flex:1}
+.map .art{height:87%}#return{font-size:12px;padding:3px 5px}#return .ic{display:none}#markers{height:87%}
+.panel{align-items:stretch}
+#mapHint{bottom:29%;font-size:13px}
+.frame .heading h1{font-size:23px}.goal{font-size:12px}
+.node .tag{display:none}.node .stamp{width:13px;height:13px}
+.node{--size:29px}.map .node{font-size:15px}.node.boss,.node.here{--size:33px}.map .node.here{font-size:17px}
+}
+</style></head>
+<body>
+<svg style="position:absolute" width="0" height="0" aria-hidden="true"><defs>
+<linearGradient id="goldMetal" x2=".28" y2="1"><stop stop-color="#fff5c3"/><stop offset=".28" stop-color="#ffdf8a"/><stop offset=".57" stop-color="#ae6b2b"/><stop offset=".81" stop-color="#fad27b"/><stop offset="1" stop-color="#7a3918"/></linearGradient>
+<symbol id="compass" viewBox="0 0 42 42"><circle cx="21" cy="21" r="15"/><circle cx="21" cy="21" r="12" stroke-dasharray="1 3" stroke-width="2"/><path d="M21 0l4 16 16 5-16 4-4 16-4-16-16-4 16-5Z" fill="#192329" stroke-width="1"/><path d="M21 2v19l-4-5zm18 19H21l4-5zM21 40V21l4 4zM2 21h19l-4 4Z" fill="url(#goldMetal)" stroke="none"/><circle cx="21" cy="21" r="3" fill="#122636"/></symbol>
+<symbol id="coin" viewBox="0 0 28 28"><ellipse cx="14" cy="14" rx="12" ry="13" fill="url(#goldMetal)" stroke="#ffedac" stroke-width=".8"/><ellipse cx="14" cy="14" rx="9" ry="10" fill="#a56423" stroke="#794017"/><path d="M14 5l6 9-6 9-6-9zM14 10l-2 4 2 4 2-4z" fill="#ffe999" fill-rule="evenodd" stroke="none"/><ellipse cx="14" cy="14" rx="8" ry="9" stroke="#ffd98c" stroke-dasharray="1 2"/></symbol>
+<symbol id="key" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3" stroke-width="2.1"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M3 12l6 6L21 5" stroke-width="3.3"/></symbol>
+<symbol id="resetIcon" viewBox="0 0 24 24"><path d="M5 12a8 8 0 1 1 1 5M2 7l3 5 5-3"/></symbol>
+<symbol id="banner" viewBox="0 0 24 24"><path d="M5 22V2m1 2q4-3 8-1t7-1v11q-3 2-7 0t-8 1z" fill="currentColor" fill-opacity=".29"/><path d="M2 22h7"/></symbol>
+<symbol id="threat" viewBox="0 0 32 32"><path d="M10 19 5 16 2 4l8 7 6-7 6 7 8-7-3 12-5 3v5l-6 5-6-5zM11 14l3 4-4-1zm10 0-3 4 4-1zm-7 8 2-2 2 2m-2 3v3" fill="currentColor" fill-opacity=".24"/></symbol>
+<symbol id="lord" viewBox="0 0 32 32"><path d="M3 5l8 6 5-10 5 10 8-6-4 12-9 12-9-12ZM6 15h20M12 19l2 2m6-2-2 2" stroke-width="2.1" fill="currentColor" fill-opacity=".26"/></symbol><symbol id="blade" viewBox="0 0 24 24"><path d="M8 13 18 2h4v4L11 16zm-4-2 9 9M9 15l-6 6m-2-2 4 4M18 6l-9 9" fill="currentColor" fill-opacity=".29"/></symbol>
+<symbol id="charge" viewBox="0 0 28 28"><path d="M4 20 18 3l6-1-1 6L7 23m2-6 1 2M2 14l10 11M5 21l-3 4m15-11 8 10M6 4l3 1 4 5m2 6 7 8m-5 1 9-10M9 13 5 7 4 3l4 1" fill="currentColor" fill-opacity=".16"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 1 3 5l1 10 8 8 8-8 1-10Z" fill="currentColor" fill-opacity=".18"/><path d="M12 5 6 8l1 6 5 5 5-5 1-6zm0 0v14M6 8l6 4 6-4"/></symbol>
+<symbol id="camp" viewBox="0 0 44 44"><path d="m2 35 17-28m6 0L7 37h30L19 7m3 5L40 35H29L22 23 14 35m8-11v13M2 39h40M23 10V1l13 3-13 3" fill="currentColor" fill-opacity=".17"/><path d="m13 13-9 10h5L3 30h5m21-17 10 10h-5l7 7h-5"/></symbol>
+<symbol id="life" viewBox="0 0 24 24"><path d="M12 21C-8 8 7-2 12 7c5-9 20 1 0 14Z" fill="currentColor" fill-opacity=".6"/></symbol>
+<symbol id="wing" viewBox="0 0 120 66"><g fill="url(#goldMetal)" stroke="#51301d" stroke-width="1.25"><path d="M31 19 2 5l6 18 9 4-9 1 12 15 13 3-6-15 3-4-12-7 13 4zM89 19l29-14-6 18-9 4 9 1-12 15-13 3 6-15-3-4 12-7-13 4z"/><path d="M60-10 70 4 60 15 50 4Z"/></g><path d="M60-5 65 4 60 10 55 4Z" fill="#be3926"/></symbol>
+</defs></svg>
+<main class="game">
+<header class="row between">
+<div class="brand row"><svg class="ic"><use href="#compass"/></svg><span>Дорога гильдии</span></div>
+<nav aria-label="Главы"><button id="ch0" class="chapter row"><b>I</b>Янтарная долина<svg class="ic" hidden><use href="#check"/></svg></button><button id="ch1" class="chapter row"><b>II</b>Ледяной венец<svg class="ic"><use href="#key"/></svg></button></nav>
+<div class="wallet row" aria-label="Золото"><svg class="ic"><use href="#coin"/></svg><span id="balance" aria-live="polite"></span><button id="reset" title="Начать сначала" aria-label="Начать сначала"><svg class="ic"><use href="#resetIcon"/></svg></button></div>
+</header>
+<div class="frame"><section class="map" id="map" aria-label="Карта похода">
+<svg class="art" viewBox="0 0 900 640" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-label="Горная дорога от пристани через долину к вершине">
+<defs>
+<linearGradient id="sky" x2=".12" y2="1"><stop stop-color="var(--sky)"/><stop offset=".63" stop-color="var(--cloud)"/><stop offset="1" stop-color="var(--air)"/></linearGradient>
+<linearGradient id="mist" x2="0" y2="1"><stop stop-color="var(--air)" stop-opacity="0"/><stop offset="1" stop-color="var(--air)" stop-opacity=".8"/></linearGradient>
+<linearGradient id="field" x2=".3" y2="1"><stop stop-color="var(--grass)"/><stop offset=".48" stop-color="var(--land)"/><stop offset="1" stop-color="var(--landDark)"/></linearGradient>
+<linearGradient id="cliff" x2=".2" y2="1"><stop stop-color="var(--light)"/><stop offset=".3" stop-color="var(--rock)"/><stop offset="1" stop-color="var(--shadow)"/></linearGradient>
+<linearGradient id="water" x2=".14" y2="1"><stop stop-color="var(--cloud)"/><stop offset=".31" stop-color="var(--river)"/><stop offset=".93" stop-color="var(--sea)"/></linearGradient>
+<linearGradient id="falls" x2="0" y2="1"><stop stop-color="var(--foam)"/><stop offset=".3" stop-color="#dcfff8"/><stop offset=".8" stop-color="var(--river)"/><stop offset="1" stop-color="var(--foam)"/></linearGradient>
+<radialGradient id="light"><stop stop-color="#fff7c0" stop-opacity=".98"/><stop offset=".38" stop-color="var(--sun)" stop-opacity=".56"/><stop offset="1" stop-color="var(--sun)" stop-opacity="0"/></radialGradient>
+<radialGradient id="flame"><stop stop-color="#ffffcd"/><stop offset=".24" stop-color="var(--magic)"/><stop offset="1" stop-color="var(--magic)" stop-opacity="0"/></radialGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".67" numOctaves="3" seed="12" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+<g id="fir"><path d="M-1 2 0-46 5-23 3-24 10-13 6-14 14-4 2-2 1 2Z" fill="var(--pine)"/><path d="M0-46-7-24-4-25-10-15-6-16-14-5 1-3 5-5-3-12 1-12-3-20 1-18-1-29 2-28Z" fill="var(--branch)"/><path d="M0-44-5-29-2-31-8-19-3-24-6-22-9-17 0-21-3-25 1-28Z" fill="var(--grass)" opacity=".74"/></g>
+<g id="maple"><path d="M0 2v-32m1 22-10-12M1-7l10-17" stroke="var(--trunk)" stroke-width="3"/><path d="M-17-17-13-24-14-31-7-34-4-40 7-37 12-32 16-22 12-13 4-12-1-15-7-10-14-13Z" fill="var(--trunk)"/><path d="M-17-18-14-31-5-40 4-38 10-34 7-29 14-29 10-19 2-20 0-15-7-18-11-14Z" fill="var(--tree)"/><path d="M-13-23-15-32-8-33-6-40 3-42 9-37 2-36 4-32-6-32-8-23Z" fill="var(--leaf)"/><path d="M-14-29-9-39-5-36ZM-4-36 3-41 0-37Z" fill="var(--ice)"/></g>
+<g id="boulder"><path d="M-16-2-11-12 1-17 13-12 17-2 4 3Z" fill="var(--shadow)"/><path d="M-16-2-11-12 1-17 13-12 2-9-4 2Z" fill="var(--rock)"/><path d="M-16-2-11-12 1-17 13-12 1-14-6-10Z" fill="var(--light)"/></g>
+<g id="flag"><path d="M0 2V-42" stroke="#342534" stroke-width="2"/><path d="M1-40Q11-43 19-38T34-37L25-31 31-23Q23-21 17-25T1-26Z" fill="var(--flag)" stroke="#ffe0a4" stroke-width="1.5"/><path d="M7-38 13-33 8-28Z" fill="#ffda76"/></g>
+<g id="cottage">
+<path d="M-24-2v-28l40-5 12 5v27L3 4Z" fill="var(--shade)" stroke="var(--shadow)" stroke-width="2"/>
+<path d="M-24-2v-28l12-18 17 20v31Z" fill="var(--stone)"/>
+<path d="M-33-24-15-55 16-51 35-26 4-21-14-48-28-24Z" fill="var(--roof)" stroke="var(--shadow)" stroke-width="2"/>
+<path d="M-33-24-15-55 16-51 21-45-13-49-25-23ZM-10-45 19-41 25-35-5-39Z" fill="var(--bright)"/>
+<path d="M-33-24-15-55 15-51" stroke="var(--ice)" stroke-width="2" fill="none"/>
+<path d="M-17 0v-15q5-7 10 0V1M-22-25l25 4M-13-39v12M8-21V1" fill="var(--shadow)" stroke="var(--rock)" stroke-width="3"/>
+<path d="M13-15v8m8-9v8m-35-20v6" stroke="#ffdd76" stroke-width="4"/>
+<path d="M9-46V-60h7v16" fill="var(--shade)" stroke="var(--shadow)" stroke-width="1"/>
+</g>
+<g id="spire">
+<path d="M-21-2-17-74 17-77 22-1 0 4Z" fill="var(--shade)" stroke="var(--shadow)" stroke-width="2"/>
+<path d="M-21-2-17-74 1-72 0 4Z" fill="var(--stone)"/>
+<path d="M-16-3-13-61-8-58-10-2ZM-3 0-2-53 3-53 5 0Z" fill="var(--rock)" opacity=".44"/>
+<path d="M-20-62-23-72 23-75 21-63 2-59Z" fill="var(--light)" stroke="var(--shadow)" stroke-width="2"/>
+<path d="M-27-70-9-98 0-130 11-95 28-70 2-65Z" fill="var(--roof)" stroke="var(--shadow)" stroke-width="2"/>
+<path d="M-26-71-9-98 0-130 1-92 6-84-5-86-3-80-15-78-11-75Z" fill="var(--bright)"/>
+<path d="M-25-70 2-65 27-70M-18-82 1-79 16-84M-10-98 0-96 9-98" stroke="#ffda8b" stroke-width="2" fill="none"/>
+<path d="M9-51v10m3 10v12M-8-52v8" stroke="#ffd96d" stroke-width="4"/>
+</g>
+<g id="bridge">
+<path d="M-80-11Q-8-48 83-16L88 26 59 20Q49-1 34 14L27 25 20 27Q0-17-23 26L-32 27Q-49 2-59 26L-80 32Z" fill="var(--shade)" stroke="var(--shadow)" stroke-width="3"/>
+<path d="M-82-9Q-14-45 85-16L82-2Q0-29-82 6Z" fill="var(--stone)"/>
+<path d="M-80-12Q0-52 85-18M-82 6Q-10-26 84-3" stroke="var(--ice)" stroke-width="3" fill="none"/>
+<path d="M-66 26Q-49-11-29 25M-23 27Q1-22 23 26M30 22Q51-11 65 21" stroke="var(--light)" stroke-width="6" fill="none"/>
+<path d="M-72-9V2m12-16V-3m12-15v10m12-14v11m12-15v13m12-14v11m24-10v10m14-10v12m12-10v10m14-7v10m14-7v10" stroke="var(--rock)" stroke-width="2"/>
+<use href="#flag" transform="translate(-69 -13) scale(.8)"/><use href="#flag" transform="translate(68 -22) scale(.8)"/>
+</g>
+<g id="mill">
+<path d="M-30 0-18-77 19-77 32-2 0 6Z" fill="var(--shade)" stroke="var(--shadow)" stroke-width="2"/>
+<path d="M-30 0-18-77 5-73 2 5Z" fill="var(--stone)"/>
+<path d="M-31-68 0-110 32-68 2-62Z" fill="var(--roof)" stroke="var(--shadow)" stroke-width="2"/>
+<path d="M-31-68 0-110 2-62Z" fill="var(--bright)"/>
+<path d="M-33-28 1-23 33-29M-32-36 2-32 32-39M-26-36v9m12-7v8m12-7v9m14-9v8m12-12v9" fill="none" stroke="#49322b" stroke-width="3"/>
+<path d="M-15 0v-15q6-8 13 0V1M12-47v8" stroke="#35242a" stroke-width="4" fill="var(--roof)"/>
+<g transform="translate(-8 -71)"><g id="vanes"></g><circle r="7" fill="url(#goldMetal)" stroke="#4e2a1c" stroke-width="3"/></g>
+</g>
+<g id="gate">
+<use href="#spire" transform="translate(-59 -6) scale(.79 .82)"/><use href="#spire" transform="translate(58 -12) scale(.79 .98)"/>
+<path d="M-67 3-58-60-42-85-19-87 0-116 21-89 40-91 56-76 66 3Z" fill="var(--rock)" stroke="var(--shadow)" stroke-width="3"/>
+<path d="M-57 0-47-77-24-80 0-111 0-18Z" fill="var(--light)"/>
+<path d="M-41 0-34-58 0-91 35-60 43 2Z" fill="var(--shadow)" stroke="var(--stone)" stroke-width="5"/>
+<path d="M-24 0-21-45 0-68 21-44 25 1Z" fill="#421621" stroke="#131d28" stroke-width="5"/>
+<path d="M-18 1-15-39 0-58 14-40 17 0Z" fill="var(--magic)"/><ellipse cy="-19" rx="62" ry="55" fill="url(#flame)" opacity=".98"/>
+<path d="M-38-102-16-86 0-94 16-86 39-108 32-78 13-65 0-48-15-67-35-78Z" fill="var(--shadow)" stroke="var(--light)" stroke-width="3"/>
+<path d="M-21-79-6-76-5-70ZM21-79 6-76 5-70Z" fill="var(--magic)"/>
+<path d="M-57 5-57-32-46-45-37-35-34 4M35 2l1-38 9-12 12 16V4" fill="var(--shade)" stroke="var(--shadow)" stroke-width="3"/>
+<use href="#flag" transform="translate(56 -134) scale(.68)"/>
+</g>
+<g id="tower">
+<use href="#spire" transform="translate(-32 0) scale(.53 .63)"/>
+<use href="#spire" transform="translate(33 -8) scale(.53 .78)"/>
+<path d="M-27 4-12-99 14-99 26 1Z" fill="var(--shade)" stroke="var(--shadow)" stroke-width="2"/>
+<path d="M-27 4-12-99 0-99V5Z" fill="var(--stone)"/>
+<path d="M-17-38 14-55 18-39-20-21ZM-12-76 13-89 16-76-16-60Z" fill="var(--flag)"/>
+<path d="M-28-96-19-115 18-115 28-96 12-86-14-86Z" fill="var(--rock)" stroke="var(--shadow)" stroke-width="3"/>
+<path d="M-23-96H20m-35-6v-32m15 27v-47m15 53v-33" stroke="var(--ice)" stroke-width="3"/>
+<path d="M-23-132 0-160 23-132 0-136Z" fill="var(--roof)" stroke="var(--shadow)" stroke-width="2"/>
+<path d="M-20-110H21L13-100H-13Z" fill="url(#goldMetal)"/>
+<g id="beacon"></g>
+</g>
+<g id="shard">
+<path d="M-16 0-26-60-8-107 14-76 16-15Z" fill="var(--river)" stroke="var(--foam)" stroke-width="2"/>
+<path d="M-16 0-26-60-8-107-5-68Z" fill="var(--ice)"/><path d="M-5-68 14-76 16-15-15 0Z" fill="var(--peakShade)"/>
+<path d="M-25-58-5-68 14-76M-5-68-15 0" fill="none" stroke="var(--foam)" stroke-width="3"/>
+</g>
+</defs>
+<rect width="900" height="253" fill="url(#sky)"/>
+<g id="skyline"></g>
+<g id="valley">
+<g id="mountains"></g>
+<rect y="103" width="900" height="134" fill="url(#mist)"/>
+<path d="M0 130 170 142 288 168 388 178 429 190 489 185 580 166 766 139 900 117V640H0Z" fill="url(#water)"/>
+<g id="waves"></g>
+<path d="M0 127 143 149 264 154 358 183 422 181 471 201 480 216 432 221 431 252 489 278 486 304 449 326 427 351 401 398 382 447 278 472 248 528 187 568 0 581Z" fill="url(#cliff)"/>
+<path d="M900 110 726 142 647 165 524 179 490 196 533 223 524 240 546 277 528 306 504 342 490 400 534 449 562 477 600 515 629 591 710 641 900 641Z" fill="url(#cliff)"/>
+<g id="basalt"></g>
+<path d="M0 108 150 140 270 152 372 176 453 195 480 210 416 216 407 236 343 231 372 254 433 252 485 274 482 293 438 310 421 345 391 380 342 387 361 420 385 426 344 446 254 450 227 504 170 527 88 521 0 547Z" fill="url(#field)" stroke="var(--light)" stroke-width="3"/>
+<path d="M900 93 710 118 638 148 523 176 508 188 549 211 535 228 557 247 553 276 533 309 508 331 493 377 574 412 515 425 586 449 595 473 657 522 712 588 805 625 900 639Z" fill="url(#field)" stroke="var(--light)" stroke-width="3"/>
+<g id="pastures"></g>
+<path d="M411 352Q466 327 511 355L500 393 391 394Z" fill="url(#falls)" opacity=".98"/>
+<path d="M410 351Q465 334 509 354M422 346 407 383M432 344 425 380M460 342 458 388M488 343 491 384M500 348 502 377" fill="none" stroke="var(--ice)" stroke-width="3"/>
+<g id="spray"></g>
+<path d="M0 487Q98 466 171 488L250 462 315 496 371 509 380 556 341 605 316 640H0Z" fill="url(#field)"/>
+<path d="M900 459 823 468 757 463 715 441 617 459 625 490 537 524 522 575 575 640H900Z" fill="url(#field)"/>
+<g id="land"></g>
+<g id="places"></g><g id="roads"></g>
+<g id="foreground"></g>
+</g>
+<rect width="900" height="640" filter="url(#grain)" opacity=".27" style="mix-blend-mode:soft-light"/>
+<g id="birds"></g>
+</svg>
+<div class="heading"><span class="cap" id="progress"></span><h1 id="area"></h1><div class="goal row"><svg class="ic"><use href="#banner"/></svg><span id="goal"></span></div><button hidden id="return" class="row"><svg class="ic"><use href="#compass"/></svg><span></span></button></div>
+<div id="markers"></div>
+<div class="camp"><svg class="ic tent"><use href="#camp"/></svg><div><h3 id="repeat"></h3><div id="yieldRate"></div></div><button id="farm" class="row">Вылазка 1 мин <span id="farmEarn"></span><svg class="ic"><use href="#coin"/></svg></button></div>
+<div class="strip"><div class="row"><span class="cap">Рубежи главы</span><span id="viewRange"></span></div><div class="tens"><button id="seg0" aria-label="Этапы 1–10, мини-босс"><svg class="ic"><use href="#threat"/></svg>10</button><button id="seg1" aria-label="Этапы 11–20, элитный босс"><svg class="ic"><use href="#lord"/></svg>20</button><button id="seg2" aria-label="Этапы 21–30, мини-босс"><svg class="ic"><use href="#threat"/></svg>30</button><button id="seg3" aria-label="Этапы 31–40, элитный босс"><svg class="ic"><use href="#lord"/></svg>40</button></div></div><output id="mapHint" aria-live="polite"></output><div class="sketch">эскиз</div>
+</section>
+
+<section class="panel">
+<div class="intro">
+<div class="headline"><div class="row between"><span class="cap" id="stage"></span><span class="row" id="difficulty"><svg class="ic"><use href="#threat"/></svg><span></span></span></div>
+<h2 id="stageTitle"></h2></div>
+<div class="monster">
+<svg class="portrait" viewBox="0 0 180 110" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+<defs>
+<radialGradient id="aura"><stop stop-color="#f89748"/><stop offset=".46" stop-color="#bf4327"/><stop offset="1" stop-color="#a52622" stop-opacity="0"/></radialGradient>
+<linearGradient id="iron" x2=".6" y2="1"><stop stop-color="#ffe4a0"/><stop offset=".23" stop-color="#b9562d"/><stop offset=".45" stop-color="#5a2c31"/><stop offset=".68" stop-color="#30212a"/><stop offset="1" stop-color="#111725"/></linearGradient>
+<g id="halfMask">
+<path d="M92 37 63 29 44 14 29-8 31 25 48 53 73 70Z" fill="url(#iron)" stroke="#220f15" stroke-width="2"/>
+<path d="M31 0 43 23 62 37 72 43 48 43 58 51 41 36Z" fill="#331b25"/>
+<path d="M32 6 36 25 50 42 46 32 67 44 70 36Z" fill="#894126"/>
+<path d="M90 105 63 72 65 45 90 18Z" fill="url(#iron)" stroke="#130f19" stroke-width="2"/>
+<path d="M93 26 70 39 61 74 80 96 87 70 91 61Z" fill="#12101a"/>
+<path d="M90 59 64 37 54 28 62 55 80 58 87 66Z" fill="url(#iron)" stroke="#ffac59" stroke-width="1.4"/>
+<path d="M67 59 84 65 81 70 71 67Z" fill="#ff531b"/><path d="M70 60 83 65 80 68 73 65Z" fill="#fff49c"/>
+<path d="M61 58 66 77 77 91 64 88 54 69 44 62 58 65Z" fill="url(#iron)" stroke="#dc7a3d" stroke-width="1.3"/>
+<path d="M35 88 18 74 24 96 9 111H81L64 94 45 77 56 96Z" fill="url(#iron)" stroke="#c06c40" stroke-width="2"/>
+</g></defs>
+<ellipse cx="90" cy="61" rx="89" ry="76" fill="url(#aura)"/>
+<circle cx="90" cy="56" r="48" stroke="#f59a51" stroke-dasharray="2 6" stroke-width="3" fill="none"/>
+<g id="faceMask"><use href="#halfMask"/><use href="#halfMask" transform="translate(180) scale(-1 1)"/>
+<path d="M90-3 100 33 90 61 80 33Z" fill="url(#iron)" stroke="#fbba63" stroke-width="1.5"/><path d="M90 14 94 32 90 42 86 32Z" fill="#ffd46a"/>
+<path d="M90 53 98 77 94 91 90 84 86 91 82 77Z" fill="url(#iron)" stroke="#bf6c40" stroke-width="1.5"/>
+<path d="M78 80 86 105 90 97 94 105 102 80 101 99 90 112 79 99Z" fill="url(#iron)" stroke="#af5a36"/></g>
+<g id="crown" style="display:none"><path d="M43 7 72 26 68 2 82 22 90 1 98 22 112 2 108 26 137 7 122 39 106 48 90 58 74 48 58 39Z" fill="url(#goldMetal)" stroke="#401126" stroke-width="2"/><path d="M53 19 76 37 90 18 105 37 127 19 111 42 90 51 68 42Z" fill="#35142b"/><path d="M90 13 98 35 90 53 82 35Z" fill="#ff7145" stroke="#ffe0a6" stroke-width="2"/></g>
+</svg>
+<div class="enemy"><h3 id="foe"></h3><div class="row"><svg class="ic"><use href="#life"/></svg><span id="hp"></span><svg class="ic"><use href="#blade"/></svg><span id="enemyHit"></span></div><div class="small">На бой 10 секунд</div></div></div>
+<div class="loot row"><span class="row" id="first"></span><span id="future"></span></div></div>
+<div class="tactics">
+<div><div class="row cap between">Строй отряда<button class="under" id="rules">Как идёт бой</button></div>
+<div class="choices"><button class="stance" id="wall"><svg class="ic"><use href="#shield"/></svg>Стена</button><button class="stance" id="rush"><svg class="ic"><use href="#charge"/></svg>Натиск</button></div>
+<div class="row between stats"><span class="row"><svg class="ic"><use href="#blade"/></svg>Урон <b id="damage"></b>/с</span><span class="row"><svg class="ic"><use href="#shield"/></svg>Защитник <b id="guard"></b> ОЗ</span></div></div>
+<div class="learn"><div class="row between caption"><span class="cap">Обучение</span><span id="budget"></span></div>
+<div class="lesson"><span class="row"><svg class="ic"><use href="#blade"/></svg>Урон отряда <strong>+2</strong></span><button class="row" id="learn0" aria-label="Обучить отряд атаке"></button></div>
+<div class="lesson"><span class="row"><svg class="ic"><use href="#shield"/></svg>Защитник <strong>+30 ОЗ</strong></span><button class="row" id="learn1" aria-label="Обучить защитника"></button></div></div>
+</div>
+<div class="action"><div class="result" id="result"><div class="row between"><span class="small" id="last"></span><button class="under" id="history">По секундам</button></div><button class="under" id="journal" hidden></button><p id="cause" aria-live="polite"></p></div>
+<button id="fight"><svg class="ic"><use href="#charge"/></svg><span></span></button><button class="under" id="single" hidden></button></div>
+</section>
+</div></main>
+<dialog id="modal"><button class="close" aria-label="Закрыть">×</button><div id="content"></div></dialog>
+<style>
+#vanes{animation:wind 25s linear infinite}
+#birds{animation:soar 16s ease-in-out infinite alternate}
+#firelight{animation:pulse 2.8s ease-in-out infinite alternate}
+#flow{animation:travel 15s linear infinite}
+@keyframes wind{to{transform:rotate(360deg)}}
+@keyframes soar{to{transform:translate(31px,-9px)}}
+@keyframes pulse{to{opacity:.52}}
+@keyframes travel{to{stroke-dashoffset:-234}}
+</style>
+<script>
+'use strict';
+const $=s=>document.getElementById(s);
+function installModalGuard(panel){
+ let press=null,origin=null;
+ const outside=e=>{const box=panel.getBoundingClientRect();return e.clientX<box.left||e.clientX>=box.right||e.clientY<box.top||e.clientY>=box.bottom};
+ const start=panel.showModal.bind(panel);
+ panel.showModal=()=>{if(!panel.open){origin=document.activeElement;press=null;start();panel.querySelector('.close').focus({preventScroll:true})}};
+ panel.addEventListener('keydown',e=>{
+  if(e.key!=='Tab'||e.ctrlKey||e.altKey||e.metaKey||!panel.open)return;
+  const buttons=[...panel.querySelectorAll('button:enabled')].filter(b=>b.tabIndex>=0&&b.getClientRects().length);
+  e.preventDefault();
+  const i=buttons.indexOf(document.activeElement);
+  const next=i<0?(e.shiftKey?buttons.length-1:0):(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length;
+  buttons[next]?.focus();
+ });
+ const moved=e=>Math.hypot(e.clientX-press.x,e.clientY-press.y)>5;
+ panel.addEventListener('pointerdown',e=>{
+  if(press||e.button!==0||e.isPrimary===false||!outside(e)){press=null;return}
+  press={id:e.pointerId,x:e.clientX,y:e.clientY};
+  if(panel.hasPointerCapture?.(e.pointerId)===false&&e.isTrusted)try{panel.setPointerCapture(e.pointerId)}catch{}
+ },true);
+ panel.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.id&&(moved(e)||!outside(e)))press=null},true);
+ panel.addEventListener('pointercancel',()=>press=null,true);
+ panel.addEventListener('lostpointercapture',()=>press=null,true);
+ panel.addEventListener('pointerup',e=>{
+  const dismiss=press&&e.button===0&&e.pointerId===press.id&&!moved(e)&&outside(e);
+  press=null;
+  if(dismiss){e.preventDefault();panel.close()}
+ },true);
+ panel.addEventListener('close',()=>{press=null;if(panel.open)return;if(origin?.isConnected&&!origin.disabled&&origin.getClientRects().length)origin.focus({preventScroll:true});else document.querySelector('[aria-pressed=true]:not([disabled])')?.focus({preventScroll:true});origin=null});
+ panel.querySelector('.close').onclick=()=>panel.close();
+}
+installModalGuard($('modal'));
+
+const rep=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('');
+const use=(name,x,y,s=1,t=s)=>'<use href="#'+name+'" transform="translate('+x+' '+y+') scale('+s+' '+t+')"/>';
+const P=(d,c,o=1)=>'<path d="'+d+'" fill="'+c+'" opacity="'+o+'"/>';
+const L=(d,c,w,o=1)=>'<path d="'+d+'" stroke="'+c+'" stroke-width="'+w+'" opacity="'+o+'" fill="none"/>';
+const dot=(x,y,r,c,o=1)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'" opacity="'+o+'"/>';
+let seed=19;
+const random=()=>((seed=seed*16807%2147483647)/2147483647);
+const int=n=>Math.floor(random()*n);
+$('vanes').innerHTML=rep(4,i=>'<g transform="rotate('+(i*90+27)+')"><path d="M0 0V-64H16V-21H0Z" fill="#ffdd91" stroke="#472c29" stroke-width="3"/><path d="M0-57h15M0-49h15M0-41h15M0-33h15M0-25h15M8-63v41" stroke="#96592b" stroke-width="1.5"/></g>');
+function trees(x,y,n,s,spread,kind){
+ return Array.from({length:n},()=>[x+int(spread)-spread/2,y+int(spread*.46)-spread*.23,s*(.42+.77*random())]).sort((a,b)=>a[1]-b[1]).map(([a,b,k])=>'<ellipse cx="'+(a+5*k)+'" cy="'+b+'" rx="'+(15*k)+'" ry="'+(4*k)+'" fill="var(--shadow)" opacity=".34"/>'+use(kind||(['fir','fir','maple','maple','boulder'][int(5)]),a,b,k)).join('')
+}
+function mountain(x,y,w,h){
+ return '<g transform="translate('+x+' '+y+') scale('+w/100+' '+h/100+')">'+P('M-100 100-54 57-40 56-23 23 0 0 21 24 32 48 50 47 93 100Z','var(--peakShade)')+P('M-100 100-54 57-40 56-23 23 0 0-7 32-18 46-22 70-32 66-57 96Z','var(--peak)')+P('M-48 59-23 23 0 0 22 26 35 50 16 32 12 35 1 19-1 35-8 31-23 50-17 33-31 50-31 43Z','var(--ice)')+P('M0 0 10 16 12 28 6 20 1 17-3 33-9 30-7 21Z','var(--cloud)')+P('M0 40 14 64 11 55 24 63 43 96 13 83Z','var(--peak)',.62)+P('M-9 48-38 91-50 86-47 73-36 59-39 72-23 58-26 67Z','var(--cloud)',.46)+'</g>';
+}
+function drawMap(wintry){
+ seed=wintry?236:722;
+ $('map').classList.toggle('winter',wintry);
+ $('skyline').innerHTML=dot(508,99,224,'url(#light)')+dot(508,99,45,'var(--ice)')+(wintry?dot(492,80,40,'#337294')+rep(100,()=>dot(int(900),int(147),random()*1.7,'white',random()))+rep(32,i=>L('M70 '+(i*2)+'Q290 170 467 '+(41-i)+'T886 '+(42+i),'#55f9de',3,.11)):rep(25,i=>{let x=int(900),y=int(120);return P('M'+x+' '+y+'q25-10 48-6l30-6 10 5 41 3-88 5Z','#fff2c7',.38)}));
+ $('birds').innerHTML=rep(7,i=>L('M'+(338+i*18)+' '+(72-int(34))+'q6-3 10 4 4-9 12-6','var(--shadow)',1.8,.89));
+ $('valley').setAttribute('transform',wintry?'translate(900) scale(-1 1)':'translate(0)');
+ $('mountains').innerHTML=rep(12,i=>mountain(i*83,47+int(70),120,145))+
+ mountain(345,24,138,178)+mountain(253,60,172,140)+mountain(607,41,108,155)+mountain(718,19,161,167)+mountain(427,108,85,87);
+ $('waves').innerHTML=rep(460,()=>{let x=160+int(590),y=186+int(460);return L('M'+x+' '+y+'l'+(3+int(38))+' -1','var(--foam)',1+random()*1.8,.16+random()*.55)});
+ const edges=[[0,173,449,199],[353,255,480,275],[480,275,367,427],[367,427,193,500],[506,191,852,110],[557,250,493,369],[507,396,760,571],[618,151,895,102]];
+ $('basalt').innerHTML=edges.map(([x,y,a,b])=>rep(18,i=>{
+  let t=i/18,u=Math.round(x+(a-x)*t),v=Math.round(y+(b-y)*t),h=19+int(36);
+  return '<g transform="translate('+u+' '+v+')">'+P('M-14 0L-10 '+h+' 2 '+(h+5)+' 13 '+(h-10)+' 16 0Z','var(--shadow)')+P('M-14 0L-10 '+h+' 1 '+(h+5)+' 5 0Z','var(--rock)')+P('M-14 0L-8 '+(h-8)+' -3 8 7 0Z','var(--light)',.67)+'</g>'
+ })).join('');
+ $('pastures').innerHTML=P('M0 208Q246 148 350 211L384 237Q280 196 218 272T0 296Z','var(--landDark)',.77)+P('M125 327Q260 260 366 292L453 280Q437 326 404 355Q306 291 125 327Z','var(--grass)',.75)+P('M0 372Q181 277 317 359L379 388Q252 329 156 413L0 436Z','var(--landDark)',.54)+P('M704 231Q789 139 926 214L897 280Q827 224 716 270L625 261Z','var(--landDark)',.63)+P('M556 293Q656 188 796 352L932 366V480Q824 407 660 415L530 383Z','var(--grass)',.58)+P('M695 398Q786 342 929 371V519L751 460Z','var(--landDark)',.8)+rep(900,()=>{let x=int(890),y=213+int(241);return (x<326||x>609)?L('M'+x+' '+y+'l'+(4+int(15))+' -2','var(--ice)',1+int(3),.25):''});
+ $('spray').innerHTML=rep(70,()=>dot(392+int(115),373+int(24),1+int(7),'var(--foam)',random()*.8));
+ $('land').innerHTML=[[71,164,50,1,190],[238,186,38,.85,123],[371,198,28,.53,97],[569,194,26,.55,87],[663,192,21,.69,87],[854,189,39,1.3,137],[46,251,31,1.25,145],[152,266,25,.92,94],[382,264,16,.47,66],[781,253,23,.83,94],[842,319,38,1.24,109],[567,287,8,.64,60],[49,351,26,.84,116],[349,342,17,.6,66],[691,310,13,.63,48],[747,366,21,.81,88],[262,393,17,.66,66],[556,411,15,.53,69],[46,462,28,.73,89],[682,448,27,.69,123],[840,437,45,1.08,155],[239,496,19,.78,84]].map(a=>trees(...a)).join('');
+ $('places').innerHTML=use('cottage',133,347,.87)+use('spire',105,388,.92,.96)+use('cottage',166,382,.97)+use('cottage',79,418,.74)+use('cottage',192,411,.65)+use('flag',102,264,.7)+
+ (wintry?use('shard',286,248,1.1)+use('shard',311,262,.75)+use('shard',254,251,.61):use('cottage',343,255,.63)+use('mill',285,255,1.02))+
+ use('bridge',439,400,1.18,.99)+use('gate',635,327,1.02,.98)+
+ (wintry?use('shard',762,198,.74)+use('shard',727,192,.64)+use('shard',788,201,.52):use('tower',754,153,.9,.86))+
+ use('flag',322,429,.75)+use('flag',526,401,.77);
+ $('foreground').innerHTML=trees(121,586,53,1.46,238)+trees(24,640,30,2,170)+trees(290,615,23,1.11,105)+trees(652,564,36,1.15,170)+trees(811,570,50,1.65,186)+trees(854,652,42,2.4,222)+
+ '<g transform="translate(455 544) rotate(6)">'+P('M-42-10Q-12 1 46-13L27 8-24 8Z','var(--rock)')+L('M-46-11Q-12-3 44-14M-21 4H24','var(--light)',3)+L('M2-5V-74','var(--shadow)',3)+P('M-3-69Q-22-49-34-22L-4-16Z','var(--ice)')+P('M6-64 33-28 7-20Z','var(--flag)')+P('M7-64 15-30 30-30Z','var(--bright)')+L('M-42 9Q-19 18 29 11M-35 15 0 19','var(--foam)',1.6)+use('flag',2,-57,.44)+'</g>';
+}
+
+const terrain=[
+ [89,447,''],[192,470,'C122 441 133 488 192 470'],[263,399,'C245 466 208 429 263 399'],
+ [207,296,'C322 362 170 348 207 296'],[315,297,'C239 259 277 317 315 297'],
+ [372,353,'C394 259 343 343 372 353'],[443,411,'C407 369 374 434 443 411'],
+ [546,412,'Q498 387 546 412'],[770,409,'C613 441 695 476 770 409'],[632,356,'C863 320 684 315 632 356']
+];
+const captains=[
+ ['Багровые врата','Страж врат',120,12],
+ ['Пепельный форт','Владыка пепла',145,15],
+ ['Каменный зуб','Бронзовый клык',157,22],
+ ['Маяк на скале','Хозяин огня',196,23],
+ ['Белый дозор','Снежный дух',200,30],
+ ['Мёрзлый вал','Ледолом',232,30],
+ ['Северный вход','Горный великан',224,38],
+ ['Корона льда','Хранитель льда',270,39]
+];
+const names=['Пристань','Старый тракт','Роща','Застава','Мельница','Перевал','Мост','Склон','Подступы'];
+const chapters=['Янтарная долина','Ледяной венец'].map((name,c)=>({
+ name,goal:c?'Пробудить кристаллы':'Зажечь маяк',
+ steps:Array.from({length:40},(_,i)=>{
+ const segment=Math.floor(i/10),tier=c*4+segment,j=i%10,boss=j===9;
+ const [place,foe,hp,hit]=boss?captains[tier]:[names[j],(c?['Дозорный','Белый волк','Лучник']:['Латник','Разбойник','Стрелок'])[j%3],66+18*tier+(j%3)*6,6+3*tier+(j%3)];
+ let [x,y,d]=terrain[j];
+ if(segment===3&&j===8){x=653;y=355;d='Q627 445 653 355'}
+ if(segment===3&&j===9){x=758;y=c?216:187;d='C812 390 812 266 722 275S712 200 758 '+y}
+ return [place,foe,hp,hit,boss?30+tier*10:4+2*tier,12+10*tier+j,x,y,d,boss?(segment%2?'Элитный босс':'Мини-босс'):''];
+ })
+}));
+const coin='<svg class="ic"><use href="#coin"/></svg>';
+let view,chapter,stage,passed,balance,formation,lessons,last,source,noticeTimer,page,journey;
+const current=()=>chapters[chapter].steps[stage];
+const victory=()=>passed[chapter]>stage;
+const complete=()=>passed[chapter]===40;
+const party=()=>({attack:[10,14][formation]+lessons[0]*2,hp:[150,90][formation]+lessons[1]*30});
+const stance=()=>['Стена','Натиск'][formation];
+const price=k=>30+15*lessons[k];
+const rank=()=>1+4*chapter+Math.floor(stage/10);
+const income=()=>chapters[source[0]].steps[source[1]][5];
+const mark=c=>c?'II':'I';
+const targetPage=()=>Math.floor(stage/10);
+const atTarget=()=>view===chapter&&page===targetPage();
+function battle(){
+ const [, ,max,hit]=current(),team=party();
+ let hp=max,guard=team.hp,log=[];
+ for(let i=1;i<=10;i++){
+  hp=Math.max(0,hp-team.attack);
+  if(hp)guard=Math.max(0,guard-hit);
+  log.push([i,hp,guard]);
+  if(!hp||!guard)break;
+ }
+ return {hp,guard,max,hit,team,log,stance:stance(),won:!hp,reason:hp?(guard?'Время вышло. Осталось '+hp+' из '+max+' ОЗ.':'Защитник пал на '+log.length+'-й секунде. У врага '+hp+' ОЗ.'):'Победа за '+log.length+' с. Защитник сохранил '+guard+' ОЗ.'};
+}
+function hint(text){
+ clearTimeout(noticeTimer);$('mapHint').textContent=text;
+ noticeTimer=setTimeout(()=>$('mapHint').textContent='',3200);
+}
+function show(pre,title,body){
+ $('content').innerHTML='<div class="cap">'+pre+'</div><h2>'+title+'</h2>'+body;
+ $('modal').showModal();$('modal').scrollTop=0;
+}
+function start(){
+ view=chapter=page=0;stage=9;passed=[9,0];balance=10;formation=0;lessons=[0,0];source=[0,8];journey=[];
+ last=battle();hint('');drawMap(false);update();
+}
+function navigate(n,segment){
+ if(n>chapter){hint(complete()?'Маяк зажжён. Нажми «В главу II».':'Главу II откроет победа на этапе I–40.');return}
+ if(n!==view)drawMap(n===1);
+ view=n;page=segment;mapState();hint('');
+}
+function mapState(){
+ const book=chapters[view],done=passed[view]===40,winter=view===1,seen=passed[view],base=10*page;
+ const steps=book.steps.slice(base,base+10);
+ $('area').textContent=book.name;
+ $('progress').textContent='Глава '+mark(view)+' · '+seen+' / 40';
+ const next=Math.min(40,10*(1+Math.floor(seen/10)));
+ $('goal').textContent=done?(winter?'Кристаллы пробуждены':'Маяк зажжён'):book.steps[next-1][9]+' на '+next+'-м этапе';
+ $('beacon').innerHTML=done?dot(0,-120,92,'url(#flame)')+dot(0,-120,13,'#fff9b4')+L('M-236-108 0-122 153-111','var(--ice)',7,.6):dot(0,-120,10,'#412d2c');
+ $('ch0').setAttribute('aria-pressed',String(!winter));$('ch1').setAttribute('aria-pressed',String(winter));
+ for(let k=0;k<2;k++){
+  const ico=$('ch'+k).querySelector('svg'),finished=passed[k]===40;
+  ico.toggleAttribute('hidden',!finished&&(k<=chapter||chapter===0&&complete()));
+  ico.querySelector('use').setAttribute('href',finished?'#check':'#key');
+ }
+ $('return').hidden=atTarget();
+ $('return').querySelector('span').textContent='К цели · '+mark(chapter)+'–'+(stage+1);
+ $('viewRange').textContent='Этапы '+(base+1)+'–'+(base+10);
+ for(let k=0;k<4;k++){
+  const btn=$('seg'+k);
+  btn.setAttribute('aria-pressed',String(k===page));
+  btn.style.setProperty('--done',Math.max(0,Math.min(100,(seen-k*10)*10))+'%');
+  btn.classList.toggle('cleared',seen>=(k+1)*10);
+ }
+ $('map').dataset.zone=page;
+ const route=(from,to)=>{if(to<=from)return '';let pt=steps[from];return 'M'+pt[6]+' '+pt[7]+' '+steps.slice(from+1,to+1).map(s=>s[8]).join(' ')};
+ const n=Math.min(10,Math.max(0,seen-base));
+ const full=route(0,9),trail=route(0,n-1),now=n===0||n===10?'':route(n-1,n);
+ $('roads').innerHTML='<g stroke-linecap="round" stroke-linejoin="round">'+L(full,'#482822',14,.78)+L(full,'#c7a46f',9,.8)+L(full,'#493526',5,.8)+L(trail,'#422a18',15)+L(trail,'#ea9e3b',10)+L(trail,'#fff3b1',5)+L(now,'#794421',12)+
+ '<path d="'+now+'" fill="none" stroke="#ffe59e" stroke-width="7" stroke-dasharray="6 12" id="flow"/>'+
+ (n>=9?'':'<path d="'+route(n,9)+'" fill="none" stroke="#e9ddbd" stroke-width="4" stroke-dasharray="1 11"/>')+'</g>'+
+ (winter&&done?dot(757,164,92,'url(#flame)'):'');
+ $('markers').innerHTML=steps.map((s,j)=>{
+ const i=base+j,cleared=i<seen,here=i===seen;
+ const farm=source[0]===view&&source[1]===i;
+ const description=s[0]+' · '+(cleared?'Пройдено · '+s[5]+' за 1 мин':here?'Текущий этап':'Закрыто');
+ return '<button class="node '+(cleared?'done':here?'here':'gated')+(farm?' farm':'')+(s[9]?' boss':'')+(j===9&&page%2?' elite':'')+'" id="node'+(i+1)+'" title="'+description+'" aria-label="Этап '+(i+1)+' · '+description+'" style="left:'+(winter?100-s[6]/9:s[6]/9)+'%;top:'+s[7]/6.4+'%">'+(i+1)+(here||s[9]?'<svg class="wings"><use href="#wing"/></svg>':'')+(!here?'<svg class="ic stamp"><use href="#'+(cleared?'check':'key')+'"/></svg>':'')+(s[9]?'<span class="tag">'+s[9]+'</span>':'')+'</button>';
+ }).join('');
+ steps.forEach((s,j)=>{
+ const i=base+j;
+ $('node'+(i+1)).onclick=()=>{
+ if(i<seen){source=[view,i];mapState();hint('Вылазка · '+s[0]+' · +'+s[5]+' за 1 мин');$('node'+(i+1)).focus({preventScroll:true});return}
+ if(i===seen){hint(s[0]+' · первый приз '+s[4]+' золотых');return}
+ hint('Путь закрыт. Сначала пройди этап '+(seen+1)+'.');
+ }});
+ $('repeat').textContent=mark(source[0])+'–'+(source[1]+1)+' · '+chapters[source[0]].steps[source[1]][0];
+ $('yieldRate').textContent='Доход · +'+income()+'/мин';
+ $('farmEarn').textContent='+'+income();
+}
+function controls(){
+ const s=current(),p=party(),done=victory();
+ $('balance').textContent=balance;
+ $('stage').textContent= 'Глава '+(chapter?'II':'I')+' · Этап '+(stage+1);
+ $('difficulty').querySelector('span').textContent=done?'Пройдено':s[9]||'Обычный';
+ $('difficulty').querySelector('use').setAttribute('href',done?'#check':s[9]==='Элитный босс'?'#lord':s[9]?'#threat':'#banner');
+ $('crown').style.display=s[9]==='Элитный босс'?'':'none';$('stageTitle').textContent=s[0];$('foe').textContent=s[1];$('hp').textContent=s[2]+' ОЗ';$('enemyHit').textContent=s[3]+'/с';
+ document.querySelector('.portrait').style.filter='hue-rotate('+((chapter?171:0)+targetPage()*16)+'deg) saturate('+(s[9]?'1.25':'.38')+')';
+ $('first').innerHTML=(done?'Приз получен':'Первая победа')+' <strong>+'+s[4]+'</strong>'+coin;
+ $('future').textContent='Затем +'+s[5]+'/мин';
+ $('wall').setAttribute('aria-pressed',String(formation===0));$('rush').setAttribute('aria-pressed',String(formation===1));
+ $('damage').textContent=p.attack;$('guard').textContent=p.hp;
+ const low=Math.min(...lessons),fee=30+low*15,limit=low>=rank();
+ $('budget').textContent=limit?(rank()===8?'Всё изучено':'До нового рубежа'):balance<fee?'Нужно ещё '+(fee-balance):'Можно обучить';
+ $('budget').classList.toggle('low',balance<fee);
+ for(let i=0;i<2;i++){
+  let b=$('learn'+i),ready=lessons[i]<rank();
+  b.disabled=!ready;b.classList.toggle('need',balance<price(i));
+  b.innerHTML=ready?price(i)+' '+coin:'Изучено';
+  b.title=ready?(i?'Здоровье защитника +30':'Урон отряда +2')+' за '+price(i)+' золотых':'Лимит обучения для этого отрезка';
+ }
+ const changed=last&&(last.stance!==stance()||p.attack!==last.team.attack||p.hp!==last.team.hp);
+ const report=journey.length>0;
+ $('last').textContent=last?(done?'Победа':changed?'Прошлый бой':'Поражение')+' · '+last.stance:report?'Отряд у рубежа':'Новый этап';
+ $('cause').textContent=last?last.reason:report?'Босс ждёт твоего приказа.':s[9]?'Бой с боссом начнётся по твоему приказу.':'До босса отряд сражается по порядку.';
+ $('history').hidden=!last;
+ $('journal').hidden=!report;
+ if(report)$('journal').textContent='Этапы '+journey[0].index+'–'+journey.at(-1).index+' · +'+journey.reduce((sum,r)=>sum+r.earn,0)+' золота · журнал';
+ $('result').className='result'+(done?' good':!last?' fresh':'');
+ $('fight').querySelector('span').textContent=complete()?(chapter?'Завершить путь':'В главу II'):done||!s[9]?'До препятствия':last?'Повторить бой':'Бой с боссом';
+ $('single').hidden=complete()||(!done&&!!s[9]);
+ $('single').textContent=done?'К этапу '+(stage+2):'Один бой';
+ $('fight').querySelector('use').setAttribute('href',done?'#banner':'#charge');
+}
+function update(){mapState();controls()}
+function pulse(id){
+ if(!matchMedia('(prefers-reduced-motion:reduce)').matches)$(id).animate([{filter:'brightness(1.7)'},{filter:'brightness(1)'}],{duration:500});
+}
+$('farm').onclick=()=>{
+ if(passed[source[0]]<=source[1])return;
+ balance+=income();controls();pulse('balance');hint('Вылазка за 1 минуту · +'+income()+' золота');
+};
+for(let i=0;i<2;i++){
+ $('ch'+i).onclick=()=>i===1&&chapter===0&&complete()?onward():navigate(i,i===chapter?targetPage():3);
+ $(['wall','rush'][i]).onclick=()=>{formation=i;controls();pulse('guard');pulse('damage')};
+ $('learn'+i).onclick=()=>{
+ if(lessons[i]>=rank())return;
+ if(balance<price(i)){hint('Не хватает '+(price(i)-balance)+'. Собери золото на пройденном этапе.');pulse('farm');return}
+ balance-=price(i);lessons[i]++;controls();pulse(i?'guard':'damage');hint(i?'Защитник · +30 здоровья':'Отряд · +2 к урону');
+ };
+}
+function onward(){
+ if(!complete()||!victory())return;
+ if(chapter===1){show('Гильдия · две главы','Путь завершён','<p>Пройдено 80 этапов. Маяк зажжён, кристаллы пробуждены. Все места вылазок открыты.</p><p>В кошельке <b>'+balance+' золотых</b>.</p><button class="confirm" id="replay">Начать сначала</button>');$('replay').onclick=()=>{$('modal').close();start()};return}
+ chapter=1;stage=0;last=null;journey=[];navigate(1,0);controls();
+}
+function attempt(){
+ if(passed[chapter]!==stage)return false;
+ last=battle();
+ if(!last.won)return false;
+ passed[chapter]++;balance+=current()[4];source=[chapter,stage];
+ return true;
+}
+function moveForward(){
+ if(!victory()||complete())return false;
+ stage++;last=null;return true;
+}
+function autoMarch(){
+ if((current()[9]&&!victory())||complete())return;
+ journey=[];
+ if(victory())moveForward();
+ while(!current()[9]&&stage===passed[chapter]){
+  const win=attempt();
+  journey.push({index:stage+1,name:current()[1],fight:last,earn:win?current()[4]:0});
+  if(!win||!moveForward())break;
+ }
+ if(view!==chapter)drawMap(chapter===1);
+ view=chapter;page=targetPage();hint('');update();pulse('balance');pulse('result');
+}
+$('return').onclick=()=>navigate(chapter,targetPage());
+for(let j=0;j<4;j++)$('seg'+j).onclick=()=>navigate(view,j);
+$('single').onclick=()=>{
+ if(complete())return;
+ if(victory()){moveForward();journey=[];navigate(chapter,targetPage());controls()}
+ else if(!current()[9])manual();
+};
+function manual(){
+ if(victory())return;
+ journey=[];
+ if(!atTarget())navigate(chapter,targetPage());
+ const win=attempt();
+ if(win){hint('Первая победа · +'+current()[4]+' золота');pulse('balance')}else hint('');
+ update();pulse('result');
+}
+$('fight').onclick=()=>{
+ if(complete()){onward();return}
+ if(victory()||!current()[9])autoMarch();else manual();
+};
+$('journal').onclick=()=>{
+ if(!journey.length)return;
+ show('Глава '+mark(chapter)+' · '+journey[0].fight.stance,'Журнал похода','<p>Бои по порядку. За каждый пройденный этап получен только первый приз.</p><table><thead><tr><th>Этап</th><th>Враг</th><th>Время</th><th>Приз</th></tr></thead><tbody>'+journey.map(r=>'<tr><td>'+r.index+'</td><td>'+r.name+'</td><td>'+r.fight.log.length+' с</td><td>'+(r.fight.won?'+'+r.earn:'Поражение')+'</td></tr>').join('')+'</tbody></table><p>Всего <b>+'+journey.reduce((sum,r)=>sum+r.earn,0)+' золота</b>. '+(last?'Поход прерван из-за поражения.':'Бой с боссом начнётся по твоему приказу.')+'</p>');
+};
+$('history').onclick=()=>{
+ if(!last)return;
+ show('Этап '+(stage+1)+' · '+last.stance,'Ход боя','<p>Отряд бьёт первым. Урон '+last.team.attack+'/с, ответный удар '+last.hit+'/с. На бой отведено 10 секунд.</p><table><thead><tr><th>Секунда</th><th>Враг · ОЗ</th><th>Защитник · ОЗ</th></tr></thead><tbody>'+[[0,last.max,last.team.hp],...last.log].map(a=>'<tr>'+a.map(n=>'<td>'+n+'</td>').join('')+'</tr>').join('')+'</tbody></table><p>'+last.reason+'</p>');
+};
+$('rules').onclick=()=>show('Дорога гильдии','Правила похода','<p>Каждую секунду отряд бьёт первым. Выживший враг бьёт защитника. Нужно победить за 10 секунд и сохранить защитника.</p><p><b>Стена</b> даёт 150 здоровья и 10 урона в секунду. <b>Натиск</b> даёт 90 здоровья и 14 урона. Каждые десять этапов можно ещё раз улучшить урон и здоровье обоих строёв.</p><p>«До препятствия» проводит бои по порядку до поражения или встречи с боссом. На 10-м и 30-м этапах ждут мини-боссы, на 20-м и 40-м — элитные.</p><p>Выбери пройденный этап на карте и проведи минутную вылазку одним нажатием. За неё получишь только доход за минуту. Приз за первую победу выдаётся один раз.</p>');
+$('reset').onclick=()=>{
+ show('Эскиз','Начать сначала?','<p>Вернуться к Багровым вратам с 10 золотыми? Текущая проба завершится.</p><button class="confirm" id="again">Начать сначала</button>');
+ $('again').onclick=()=>{$('modal').close();start()};
+};
+start();
+</script></body></html>
