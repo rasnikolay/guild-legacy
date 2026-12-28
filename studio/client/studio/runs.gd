@@ -69,11 +69,15 @@ func present(home: Dictionary, current := "") -> void:
 		b.visible = i < runs.size() and (not _compact or runs.size() > 1)
 		if not _compact:
 			var bonus: bool = b.visible and runs[i].get("bonus", false) and runs[i].get("can_decline", false)
-			_stop[i].visible = b.visible and (bonus or runs[i].get("repeat", false))
+			var away_only: bool = b.visible and runs[i].get("away", false) and not runs[i].get("repeat", false)
+			_stop[i].visible = b.visible and (bonus or away_only or runs[i].get("repeat", false))
 			if bonus:
 				_bonus[runs[i].id] = true
 			_stop[i].text = "Итог или\nотказ" if bonus else "Остановить\nповтор"
 			_stop[i].tooltip_text = "Проверить выдачу и отказаться от добавки" if bonus else "Отключить повтор и АФК после этой вылазки."
+			if away_only and not bonus:
+				_stop[i].text = "Снять АФК"
+				_stop[i].tooltip_text = "Повтор уже остановлен. Не продолжать эту вылазку после закрытия игры."
 		if not b.visible:
 			continue
 		var row: Dictionary = runs[i]
@@ -97,6 +101,8 @@ func present(home: Dictionary, current := "") -> void:
 			where += " · за чертежом"
 		if row.get("repeat", false):
 			status += " · %s %d" % ["АФК" if row.get("away", false) else "Повтор", int(row.cycle)]
+		elif row.get("away", false):
+			status += " · АФК без повтора"
 		b.tooltip_text = "%s · %s · %s" % [who, where, status]
 		if _compact:
 			b.text = "%s · зал %d · %s" % [who, int(row.room), status.get_slice(" · ", 0)]

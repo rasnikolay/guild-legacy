@@ -58,6 +58,7 @@ var _crest := Crest.new()
 var _tempo: Dictionary = {}
 var _editing := -1
 var _routes: Array = []
+var _training_hero := ""
 var _selected := 0
 var _active := -1
 var _pending := false
@@ -323,6 +324,7 @@ func present(view: Dictionary) -> void:
 	_review_stale = false
 	_saved = view.preset if view.get("preset") is Dictionary else {}
 	_company = view.company if view.get("company") is Dictionary else {}
+	_training_hero = view.get("training_hero", "")
 	_remember.visible = view.get("preset_enabled", false) and not _company.is_empty()
 	$Page/Tempo/Summary.visible = not _remember.visible
 	var show_plan: bool = view.get("open_preset", false) and not _saved.is_empty() and _remember.visible
@@ -723,6 +725,14 @@ func _show_opening(route: Dictionary) -> void:
 
 
 func _status(text: String, error: bool = false) -> void:
+	if not error and _needs_trainee():
+		var who := "№" + _training_hero
+		for hero in _company.get("heroes", []):
+			if hero.id == _training_hero:
+				who = hero.name
+				break
+		text = "Для обучения добавьте героя в «Отряд» · %s. Esc — к развитию." % who
+		error = true
 	%Message.text = text
 	%Message.visible = not text.is_empty()
 	%Message.add_theme_color_override(&"font_color", Color("#ffb299") if error else Color("#dee9df"))
@@ -780,7 +790,13 @@ func _return_to_map() -> void:
 		_loot.grab_focus()
 
 
+func _needs_trainee() -> bool:
+	return not _training_hero.is_empty() and _active < 0 and _training_hero not in _party.slots
+
+
 func _can_depart() -> bool:
+	if _needs_trainee():
+		return false
 	if _party.visible or _sheet.visible or _pending or _closing or _routes.is_empty():
 		return false
 	var route: Dictionary = _routes[_selected]
@@ -817,7 +833,7 @@ func _refresh() -> void:
 		_depart.size.x = 212
 		_notice.size.x = 458
 	_depart.disabled = not _can_depart()
-	_modes.disabled = blocked or _routes.is_empty()
+	_modes.disabled = blocked or _routes.is_empty() or _needs_trainee()
 	_modes.get_popup().set_item_disabled(0, _depart.disabled)
 	var popup := _modes.get_popup()
 	if _saved.is_empty() or not _remember.visible:
@@ -871,6 +887,8 @@ func _focus_selection() -> void:
 		return
 	if _sheet.visible:
 		_sheet.focus_current()
+	elif _needs_trainee() and %Company.visible:
+		%Company.grab_focus()
 	elif _routes.is_empty():
 		_back.grab_focus()
 	else:
@@ -920,7 +938,9 @@ func refresh_queued_plan() -> void:
 
 
 func _preset_request(request: Dictionary) -> void:
-	if request.op == "preset_depart" and _review_stale:
+	if request.op == "preset_depart" and not _training_hero.is_empty() and _training_hero not in _saved.get("slots", []):
+		_preset.show_error("В связке нет героя для обучения. Вернитесь к отряду.")
+	elif request.op == "preset_depart" and _review_stale:
 		refresh_queued_plan()
 	else:
 		party_requested.emit(request)

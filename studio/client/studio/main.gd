@@ -419,7 +419,8 @@ func _process(delta: float) -> void:
 	if page == "map" and op in ["depart", "preset_depart"] and destination in ["home", "fight"] and _skill_return == "map" and not _skill_goal.is_empty():
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
-				_route_nodes[run.id] = _skill_goal.duplicate(true)
+				if _skill_goal.get("id") != "personal" or _skill_goal.get("kind") != "train" or _skill_goal.hero_id in run.get("slots", []):
+					_route_nodes[run.id] = _skill_goal.duplicate(true)
 				break
 	if page == "map" and op in ["depart", "preset_depart"] and destination in ["home", "fight"] and not _source_trip.is_empty():
 		for run in answer.home.get("runs", []):
@@ -935,6 +936,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				if snapshot.has("runs") or not answer.view.routes.any(func(route: Dictionary): return route.active):
 					answer.view.selected = _skill_goal.source_route
 					answer.view.selected_difficulty = _skill_goal.source_difficulty
+			if _skill_return == "map" and _skill_goal.get("id") == "personal" and _skill_goal.get("kind") == "train":
+				answer.view.training_hero = _skill_goal.hero_id
 			var goal := _goal_text()
 			if answer.view.get("focus") is Dictionary:
 				var research: Dictionary = answer.view.focus
