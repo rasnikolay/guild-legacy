@@ -42,6 +42,9 @@ func open(route: Dictionary, goal := -1, fixed := false) -> void:
 	_goal = goal
 	_items = route.loot
 	$Ledger/Route.text = route.title
+	if route.has("difficulty"):
+		$Ledger/Route.text += " · " + preload("res://r02/map/navigator.gd").condition(route)
+	$Ledger/Route.tooltip_text = $Ledger/Route.text
 	$Ledger/Note.text = route.get("loot_note", "")
 	var half := (HEADER + ROW_HEIGHT * _items.size() + FOOTER) * 0.5
 	_ledger.offset_top = -half

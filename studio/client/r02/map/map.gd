@@ -555,8 +555,22 @@ func _select(index: int) -> void:
 	_nav.present(_routes, index)
 	var route: Dictionary = _routes[index] if not _routes.is_empty() else {}
 	var indices := Navigator.page(_routes, index)
-	_comparison_note.visible = Navigator.approach(route) and indices.size() == 2
-	if _comparison_note.visible:
+	var paired := indices.size() == 2 and indices.any(func(i): return Navigator.ordered(_routes[i]))
+	_comparison_note.visible = (Navigator.approach(route) or paired) and indices.size() == 2
+	if paired:
+		var harder: Dictionary = _routes[indices[1]] if Navigator.ordered(_routes[indices[1]]) else _routes[indices[0]]
+		_comparison_note.text = "Обычная → Свита\nПервые два зала одинаковы."
+		if not harder.unlocked:
+			_comparison_note.text += "\n\n" + harder.locked_reason
+		else:
+			var chances := PackedStringArray()
+			for item in harder.loot:
+				chances.append(item.chance)
+			_comparison_note.text += "\n\n" + harder.danger
+			if not chances.is_empty():
+				_comparison_note.text += "\n\nСвита · " + " / ".join(chances)
+			_comparison_note.text += "\nПовтор после победы со свитой."
+	elif _comparison_note.visible:
 		var gates := PackedStringArray()
 		for row in _routes:
 			if int(row.id) in [4, 7] and int(row.difficulty) == 0:
@@ -613,15 +627,16 @@ func _show_opening(route: Dictionary) -> void:
 	if _stale or not _party.retry_problem.is_empty() or team.is_empty():
 		%Danger.text += "\nУточните состав для прогноза."
 		return
-	team.sort()
 	for entry in route.openings:
-		var ids: Array = entry.hero_ids.duplicate()
-		ids.sort()
-		if ids != team:
+		if not Navigator.matches_team(route, entry.hero_ids, team):
 			continue
 		var lines := PackedStringArray(["После первых мощных ударов", ", ".join(_party.member_names())])
 		for room in entry.opening:
 			lines.append("Зал %d · осталось целей %d · щит %d" % [int(room.room), int(room.targets), int(room.shield)])
+			if Navigator.ordered(route) and int(room.room) == 3:
+				for target in room.get("remaining", []):
+					if int(target.id) == 1:
+						lines.append("Предводитель · здоровье %d · щит %d" % [int(target.hp), int(target.shield)])
 			if room.get("risk") is Dictionary:
 				var risk: Dictionary = room.risk
 				lines.append("Перед %d · обход %d · тяжёлый %d" % [risk.front, risk.back, risk.heavy])
@@ -1084,7 +1099,7 @@ func _input(event: InputEvent) -> void:
 		KEY_LEFT, KEY_RIGHT:
 			if not _routes.is_empty():
 				var step := 1 if event.keycode == KEY_RIGHT else -1
-				_navigate(posmod(_selected + step, _routes.size()))
+				_nav.move(step)
 		KEY_UP:
 			_focus_selection()
 		KEY_DOWN:

@@ -318,7 +318,12 @@ func _valid_view(view: Dictionary, previous: Array) -> bool:
 	for event in view.get("events", []):
 		if not event is Dictionary or not event.has("kind"):
 			return false
-		if event.kind in ["started", "contact", "interrupted", "heal"]:
+		if event.kind == "shield_raised":
+			if not _numbers(event, ["tick", "actor_id", "target_id", "shield"]):
+				return false
+			if event.actor_id != event.target_id or int(event.target_id) not in ids or event.shield <= 0:
+				return false
+		elif event.kind in ["started", "contact", "interrupted", "heal"]:
 			if not _numbers(event, ["target_id", "tick"]) or not _valid_recipient(event, ids, view.get("heroes", [])):
 				return false
 			if not event.get("attack") is String:
@@ -379,7 +384,9 @@ func _present(view: Dictionary) -> void:
 	var outcome := ""
 	for event: Dictionary in view.get("events", []):
 		_sound.play_event(event)
-		if event.kind == "started" and event.get("slot") == "reserve":
+		if event.kind == "shield_raised":
+			outcome = "Цель №%d подняла щит · %d" % [int(event.target_id), int(event.shield)]
+		elif event.kind == "started" and event.get("slot") == "reserve":
 			outcome = "Резерв · Размах" if event.attack == "sweep" else "Резерв · Защитный удар"
 		elif event.kind == "started" and event.get("reaction") == "assault" and event.get("victim_ids", []).size() == 2:
 			outcome = "Натиск · вторая цель №%d" % int(event.victim_ids[1])

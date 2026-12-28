@@ -92,6 +92,7 @@ func _arrow(caption: String, step: int) -> void:
 
 static func condition(route: Dictionary) -> String:
 	match route.get("condition", ""):
+		"retinue": return "Свита"
 		"water": return "У воды"
 		"workshop": return "У мастерских"
 		"normal": return "Обычная"
@@ -107,13 +108,50 @@ static func approach(route: Dictionary) -> bool:
 	return route.get("condition") in ["water", "workshop"]
 
 
+static func ordered(route: Dictionary) -> bool:
+	return route.get("condition") == "retinue"
+
+
+static func matches_team(route: Dictionary, hero_ids: Array, team: Array) -> bool:
+	if ordered(route):
+		return hero_ids == team
+	var available := hero_ids.duplicate()
+	var selected := team.duplicate()
+	available.sort()
+	selected.sort()
+	return available == selected
+
+
+static func variants(routes: Array) -> Array[int]:
+	var result: Array[int] = []
+	for row in routes:
+		if ordered(row):
+			for i in routes.size():
+				if routes[i].id == row.id:
+					result.append(i)
+			break
+	return result
+
+
+static func sequence(routes: Array) -> Array:
+	var order := range(routes.size())
+	var linked := variants(routes)
+	if linked.size() == 2:
+		order.erase(linked[1])
+		order.insert(linked[0] + 1, linked[1])
+	return order
+
+
 static func page(routes: Array, index: int) -> Array[int]:
 	var indices: Array[int] = []
 	if routes.is_empty():
 		return indices
+	var linked := variants(routes)
+	if index in linked:
+		return linked
 	var paired := approach(routes[index])
 	for i in routes.size():
-		if approach(routes[i]) == paired:
+		if approach(routes[i]) == paired and i not in linked:
 			indices.append(i)
 	var offset := indices.find(index)
 	offset -= offset % 3
@@ -130,7 +168,7 @@ func present(routes: Array, index: int) -> void:
 	visible = not routes.is_empty() and routes[index].has("difficulty")
 	if not visible:
 		return
-	_count.text = "%d / %d" % [index + 1, routes.size()]
+	_count.text = "%d / %d" % [sequence(routes).find(index) + 1, routes.size()]
 	var current: Dictionary = routes[index]
 	_picture.texture = Atlas.location(int(current.location_id))
 	if _picture.texture == null:
@@ -171,7 +209,8 @@ func _choose(row: int, level: int) -> void:
 
 func move(step: int) -> void:
 	if not _routes.is_empty():
-		selected.emit(posmod(_index + step, _routes.size()))
+		var order := sequence(_routes)
+		selected.emit(order[posmod(order.find(_index) + step, order.size())])
 
 
 func controls(blocked: bool) -> Array[Button]:
