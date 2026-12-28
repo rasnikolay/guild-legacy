@@ -33,6 +33,13 @@ func _check() -> void:
 		push_error("Новая попытка должна заменить участника и исход условия.")
 		quit(1)
 		return
+	# All outcome fields remain valid, but the row belongs to another group.
+	var stale := view.duplicate()
+	stale["id"] = "7"
+	if line.present(stale) or line.visible or not line.accessibility_description.is_empty():
+		push_error("При несовпадении номера группы прежняя строка должна очиститься.")
+		quit(1)
+		return
 	view.erase("escort_failed")
 	if line.present(view) or line.visible or line._icon.texture != null or not line._who.text.is_empty() or not line._outcome.text.is_empty() or not line.accessibility_description.is_empty():
 		push_error("Без факта об условии прежняя строка должна полностью очиститься.")
