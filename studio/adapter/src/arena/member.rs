@@ -29,6 +29,7 @@ pub(super) struct Member {
     pub pair: pairs::Effect,
     pub facts: DecisionFacts,
     pub pending_reply: Option<RearReply>,
+    pub sweep: Option<std::sync::Arc<[VolleyHit; 2]>>,
 }
 
 impl Member {
@@ -76,6 +77,7 @@ impl Member {
                 ..Default::default()
             },
             pending_reply: None,
+            sweep: None,
         })
     }
 

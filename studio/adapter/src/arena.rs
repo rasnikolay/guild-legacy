@@ -57,7 +57,7 @@ mod tactics;
 pub use tactics::TACTICS_RULES;
 use tactics::{Intent, Threat};
 mod volley;
-pub use volley::{Remaining, VolleyHit};
+pub use volley::{Remaining, SweepPair, VolleyHit};
 mod timeline;
 use timeline::{Action, Clock, HERO, Move};
 

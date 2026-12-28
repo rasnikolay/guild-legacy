@@ -179,6 +179,8 @@ impl Combat {
             };
             let mut useful = false;
             let mut shattered = false;
+            // Первый контакт живёт только до конца этого действия.
+            let mut first_sweep = None;
             for (position, &victim) in action.victims.iter().enumerate() {
                 if !live.contains(&victim) {
                     continue;
@@ -246,7 +248,18 @@ impl Combat {
                 }
                 shattered |=
                     action.skill == Move::Sunder && before.shield > 0 && hit.remaining.shield == 0;
-                useful |= useful_change(before, hit.remaining);
+                let changed = useful_change(before, hit.remaining);
+                useful |= changed;
+                if changed && action.skill == Move::Sweep && hero.sweep.is_none() {
+                    let row = VolleyHit::contact(action, victim, hit);
+                    if position == 0 {
+                        first_sweep = Some(row);
+                    } else if let Some(first) = first_sweep
+                        && first.victim_id != victim
+                    {
+                        hero.sweep = Some([first, row].into());
+                    }
+                }
                 if let Some(out) = events {
                     let mut event = action.event("contact", victim);
                     if extra > 0 {

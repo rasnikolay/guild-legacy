@@ -1,6 +1,7 @@
-//! Только фактические контакты начального усиления. Одни и те же строки
+//! Фактические контакты начального усиления и Размаха. Одни и те же строки
 //! доступны наблюдателю и фону без сериализации событий или записи в точку.
 use super::*;
+use guild_systems::ids::HeroId;
 use guild_systems::stats::Contact;
 use serde::{Serialize, Serializer};
 use std::sync::Arc;
@@ -31,6 +32,29 @@ pub struct VolleyHit {
     pub shield: u32,
 }
 
+impl VolleyHit {
+    pub(super) fn contact(action: &Action, victim_id: u32, hit: Contact) -> Self {
+        Self {
+            tick: action.contact,
+            action_id: action.id,
+            actor_id: action.actor,
+            victim_id,
+            damage: hit.hp_loss,
+            hp: hit.remaining.hp,
+            shield_loss: hit.shield_loss,
+            shield: hit.remaining.shield,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub struct SweepPair {
+    pub room: u8,
+    #[serde(serialize_with = "hero_string")]
+    pub hero_id: HeroId,
+    pub hits: [VolleyHit; 2],
+}
+
 #[derive(Clone, Default)]
 pub(super) struct Volley {
     hits: Arc<Vec<VolleyHit>>,
@@ -40,16 +64,7 @@ pub(super) struct Volley {
 impl Volley {
     pub fn record(&mut self, action: &Action, victim_id: u32, hit: Contact) {
         if action.skill == Move::Power && action.contact < COOLDOWN_TICKS {
-            Arc::make_mut(&mut self.hits).push(VolleyHit {
-                tick: action.contact,
-                action_id: action.id,
-                actor_id: action.actor,
-                victim_id,
-                damage: hit.hp_loss,
-                hp: hit.remaining.hp,
-                shield_loss: hit.shield_loss,
-                shield: hit.remaining.shield,
-            });
+            Arc::make_mut(&mut self.hits).push(VolleyHit::contact(action, victim_id, hit));
         }
     }
 
@@ -79,6 +94,17 @@ impl Volley {
 }
 
 impl Arena {
+    /// Первый Размах героя с потерями у обеих целей в этом зале.
+    /// Снять до замены арены, привязав к попытке вызывающей стороны.
+    pub fn sweep_pair(&self, id: HeroId) -> Option<SweepPair> {
+        let hero = self.visible.heroes.iter().find(|h| h.id() == id)?;
+        Some(SweepPair {
+            room: self.plan.room,
+            hero_id: id,
+            hits: *hero.sweep.as_deref()?,
+        })
+    }
+
     /// До удаления арены из Fleet. Пока идёт залп, видны только дошедшие удары.
     pub fn volley_hits(&self) -> &[VolleyHit] {
         &self.visible.volley.hits
