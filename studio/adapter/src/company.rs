@@ -1,6 +1,7 @@
 //! Карта получает стабильные ID и одноразовые ключи конкретного показа.
 //! Команды принимаются владельцем карты только с текущим префиксом.
 pub mod comparison;
+pub(crate) mod impact;
 pub mod income;
 pub mod milestones;
 pub mod options;
@@ -267,7 +268,7 @@ pub fn view(
         };
         recruits.push(json!({"id":number.to_string(),"name":name,"key":key,"reason":reason}));
     }
-    Ok(json!({"limit":LIMIT,"heroes":heroes,"recruits":recruits}))
+    Ok(json!({"set_preview_enabled":true,"limit":LIMIT,"heroes":heroes,"recruits":recruits}))
 }
 
 pub fn members(

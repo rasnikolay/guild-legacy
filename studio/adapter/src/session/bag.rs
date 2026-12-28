@@ -236,10 +236,13 @@ impl Session {
             }
             row["slot"] = (item.slot() as usize).into();
             row["new"] = (latest == Some(id)).into();
-            row["reason"] = guild_systems::loadouts::protected_by(&state.loadouts, id)
-                .map(|name| format!("Нужна набору «{name}»."))
-                .unwrap_or_else(|| price.err().map(reason).unwrap_or("").to_owned())
-                .into();
+            let protected = crate::company::impact::protection(&roster, &state.loadouts, id);
+            row["reason"] = if protected.is_empty() {
+                price.err().map(reason).unwrap_or("").into()
+            } else {
+                format!("Защита наборов — {}.", protected.join(", ")).into()
+            };
+            row["protected_by"] = json!(protected);
             row["can_salvage"] = price.is_ok().into();
             row["metal"] = price.unwrap_or(0).into();
             rows.push(row);

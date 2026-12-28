@@ -66,6 +66,7 @@ impl Session {
         let token = format!("{}:outfit", self.prefix);
         reply["view"]["loadout_offer"] = json!({
             "key":token,"name":plan.after().name,"save":plan.saving(),
+            "impact":crate::company::impact::loadout(&self.state,&plan)?,
             "before_skills":set_skills(plan.before()),"after_skills":set_skills(plan.after()),
             "before":set_items(&self.state.inventory,plan.before()),"after":set_items(&self.state.inventory,plan.after())
         });

@@ -256,3 +256,34 @@ fn неполный_фильтр_не_должен_допускать_разбо
         Ok(Some(("p".into(), vec![])))
     );
 }
+
+#[test]
+fn отмена_просмотра_на_карте_должна_оставить_набор_и_закрыть_старый_ключ() {
+    use crate::company;
+    use guild_systems::loadouts::Preset;
+    let s = party([1, 0, 0, 0, 0]);
+    let before = s.clone();
+    let data = company::view(
+        &s.roster().unwrap(),
+        &s.inventory,
+        &s.loadouts,
+        &s.locks().unwrap(),
+        "map",
+    )
+    .unwrap();
+    let heroes = &data["heroes"];
+    assert_eq!(heroes[0]["sets"][1]["save_key"], "");
+    assert!(super::set_plan(&s, Change::Capture(FOUNDER, Preset::Second)).is_err());
+    let key = heroes[1]["sets"][1]["save_key"].as_str().unwrap();
+    let plan = super::set_plan(&s, company::command("map", key).unwrap()).unwrap();
+    let impact = company::impact::loadout(&s, &plan).unwrap();
+    assert_eq!(impact["hero_id"], "2");
+    assert_eq!(impact["preset"], "second");
+    assert_eq!(
+        impact["items"][0]["sets_after"].as_array().unwrap().len(),
+        2
+    );
+    drop(plan);
+    assert!(company::command("refreshed", key).is_err());
+    assert_eq!(s, before);
+}

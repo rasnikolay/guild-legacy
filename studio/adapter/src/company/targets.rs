@@ -301,18 +301,25 @@ pub fn map(s: &State, prefix: &str, t: &Target) -> Value {
     view
 }
 
-fn confirmation(s: &State, prefix: &str, t: &Target) -> Result<String, &'static str> {
+fn confirmation(
+    s: &State,
+    prefix: &str,
+    t: &Target,
+) -> Result<(String, guild_systems::loadouts::Plan), &'static str> {
     if prefix.is_empty() {
         return Err(STALE);
     }
-    t.plan(s)?;
-    Ok(format!(
-        "{prefix}:replace:{}:{}:{}:{}:{}",
-        s.revision,
-        t.hero.get(),
-        t.preset as usize,
-        number(t.previous),
-        number(t.found)
+    let plan = t.plan(s)?;
+    Ok((
+        format!(
+            "{prefix}:replace:{}:{}:{}:{}:{}",
+            s.revision,
+            t.hero.get(),
+            t.preset as usize,
+            number(t.previous),
+            number(t.found)
+        ),
+        plan,
     ))
 }
 
@@ -325,7 +332,10 @@ pub fn receipt(s: &State, prefix: &str, t: &Target) -> Value {
             .unwrap_or_default()
     );
     match confirmation(s, prefix, t) {
-        Ok(key) => view["key"] = json!(key),
+        Ok((key, plan)) => {
+            view["key"] = json!(key);
+            view["impact"] = super::impact::loadout(s, &plan).unwrap_or(Value::Null);
+        }
         Err(reason) => {
             view["key"] = json!("");
             if view["reason"] == "" {
@@ -343,10 +353,11 @@ pub fn receipt_for(s: &State, prefix: &str, t: &Target, attempt: u64) -> Value {
 }
 
 pub fn replace(s: &State, prefix: &str, t: &Target, key: &str) -> Result<Command, String> {
-    if key != confirmation(s, prefix, t)? {
+    let (expected, plan) = confirmation(s, prefix, t)?;
+    if key != expected {
         return Err(STALE.into());
     }
-    Ok(Command::Loadout(Box::new(t.plan(s)?)))
+    Ok(Command::Loadout(Box::new(plan)))
 }
 
 #[cfg(test)]

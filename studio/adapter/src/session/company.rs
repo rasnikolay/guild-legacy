@@ -1,6 +1,26 @@
 use super::{Command, Page, STALE, Session, Value, atlas};
 use crate::company;
-use guild_systems::roster::company::Change;
+use guild_systems::{loadouts::Plan, roster::company::Change};
+use serde_json::json;
+
+fn set_plan(s: &super::State, change: Change) -> Result<Plan, String> {
+    let (hero, preset, save) = match change {
+        Change::Apply(id, p) => (id, p, false),
+        Change::Capture(id, p) => (id, p, true),
+        _ => return Err(STALE.into()),
+    };
+    let pair = s.loadouts.iter().find(|p| p.owner() == hero).ok_or(STALE)?;
+    let plan = Plan::new(
+        s,
+        hero,
+        preset,
+        save.then_some(pair.get(preset).name.as_str()),
+    )?;
+    if save && plan.before() == plan.after() {
+        return Err("Состав набора не изменился.".into());
+    }
+    Ok(plan)
+}
 
 pub(super) fn paths(s: &super::State, rows: &mut Value, id: &str) -> Result<(), String> {
     for row in rows.as_array_mut().ok_or(STALE)? {
@@ -56,6 +76,22 @@ impl Session {
 
     pub(super) fn preview_company(&mut self, key: String) -> Result<Value, String> {
         let s = &self.state;
+        if let Ok(change) = company::command(&self.prefix, &key) {
+            let plan = set_plan(s, change)?;
+            let describe = |set| {
+                let mut lines = company::set_items(&s.inventory, set).to_vec();
+                lines.push(company::set_skills(set));
+                lines
+            };
+            let mut offer = json!({"before":describe(plan.before()),"after":describe(plan.after()),
+                "save":plan.saving(),"impact":company::impact::loadout(s,&plan)?});
+            let mut reply = self.map_page()?;
+            let token = format!("{}:outfit", self.prefix);
+            offer["key"] = json!(token);
+            reply["view"]["company_offer"] = offer;
+            self.outfit_offer = Some((token, plan));
+            return Ok(reply);
+        }
         let exchange = company::exchange(
             &self.prefix,
             &key,
@@ -67,11 +103,20 @@ impl Session {
         let mut reply = self.map_page()?;
         let token = format!("{}:exchange", self.prefix);
         reply["view"]["company_offer"] = company::offer(&exchange, &token);
+        reply["view"]["company_offer"]["impact"] =
+            company::impact::exchange(&self.state, &exchange)?;
         self.company_offer = Some((token, exchange));
         Ok(reply)
     }
 
     pub(super) fn confirm_company(&mut self, key: String) -> Result<Value, String> {
+        if let Some((token, plan)) = self.outfit_offer.take() {
+            if key != token {
+                return Err(STALE.into());
+            }
+            self.commit(Command::Loadout(Box::new(plan)))?;
+            return self.map_page();
+        }
         let (token, exchange) = self.company_offer.take().ok_or(STALE)?;
         if key != token || exchange.revision() != self.state.revision {
             return Err(STALE.into());
