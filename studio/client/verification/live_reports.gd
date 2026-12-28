@@ -5,7 +5,89 @@ var _requests: Array[String] = []
 
 
 func _initialize() -> void:
-	_verify.call_deferred()
+	if "reorder" in OS.get_cmdline_user_args():
+		_reorder.call_deferred()
+	else:
+		_verify.call_deferred()
+
+
+func _reorder() -> void:
+	var reports := Reports.new()
+	root.add_child(reports)
+	reports.selected.connect(func(id: String): _requests.append(id))
+	var picked: Array[Dictionary] = []
+	reports.find_requested.connect(func(data: Dictionary): picked.append(data))
+	var neighbor := {"id":"7","assignment_id":"7","attempt_id":"17","title":"Путь","room":2,
+		"slots":["2","","","",""],"income":{"cycles":"1","wins":"1","recent_ids":[]}}
+	var current := {"id":"8","assignment_id":"8","attempt_id":"18","title":"Путь","room":1,
+		"slots":["3","","","",""],"income":{"cycles":"2","wins":"2","recent_ids":["23"]}}
+	reports.update_rows([], [current, neighbor])
+	reports.open()
+	var old: Button = reports._actions[0]
+	var item: Button = reports._actions[1]
+	item.grab_focus()
+	var done := neighbor.duplicate(true)
+	done.merge({"won":false, "steps":"90", "cycles":"2"})
+	done.income.cycles = "2"
+	reports.update_rows([done], [current])
+	old.pressed.emit()
+	item.pressed.emit()
+	var fresh: Button = reports._actions[2]
+	if (not fresh.has_focus() or not fresh.text.contains("№23") or not reports._actions[0].text.contains("Поражение")
+			or not _requests.is_empty() or not picked.is_empty() or not reports._read.is_empty()):
+		push_error("При завершении соседней группы выбор должен остаться на находке той же попытки")
+		quit(1)
+		return
+	fresh.pressed.emit()
+	if picked.size() != 1 or picked[0].assignment_id != "8" or picked[0].attempt_id != "18":
+		push_error("Ссылка должна вести к выдаче выбранной попытки")
+		quit(1)
+		return
+	reports.open()
+	var primary: Button = reports._actions[1]
+	if not primary.has_focus() or not primary.text.contains("побед 2"):
+		push_error("Возврат из сумки должен выделить тот же отряд")
+		quit(1)
+		return
+	var next := current.duplicate(true)
+	next.attempt_id = "19"
+	next.income.merge({"cycles":"3","wins":"3","recent_ids":["23","24"]}, true)
+	reports.update_rows([done], [next])
+	primary.pressed.emit()
+	var notice := root.gui_get_focus_owner() as Label
+	if notice == null or not notice.text.contains("Выберите строку заново"):
+		push_error("Смена попытки должна объяснить потерю выбора")
+		quit(1)
+		return
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = KEY_ENTER
+		key.pressed = pressed
+		root.push_input(key, true)
+	if not reports.visible or not _requests.is_empty() or not reports._read.is_empty() or picked.size() != 1:
+		push_error("Enter не должен подменять исчезнувшую попытку соседним итогом")
+		quit(1)
+		return
+	reports._actions[1].grab_focus()
+	reports._actions[1].pressed.emit()
+	if _requests != ["8"] or not reports._read.is_empty():
+		push_error("После явного выбора должен открыться только нужный отряд")
+		quit(1)
+		return
+	reports.mark("8")
+	if reports._read.has("7") or not reports._read.has("8"):
+		push_error("Чтение выбранного итога не должно затрагивать соседний")
+		quit(1)
+		return
+	reports.reset()
+	reports.update_rows([done], [next])
+	reports.open()
+	if not reports._actions[0].has_focus() or not reports._actions[1].text.contains("Новое"):
+		push_error("В новую кампанию не должны переноситься выбор и отметки чтения")
+		quit(1)
+		return
+	print("GL_REPORT_REORDER_OK")
+	quit(0)
 
 
 func _verify() -> void:
