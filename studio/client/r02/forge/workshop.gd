@@ -25,6 +25,7 @@ var _routes: Array[Button] = []
 var _plans: Array[TextureRect] = []
 var _title := Label.new()
 var _body := RichTextLabel.new()
+var _pair := preload("res://r02/insignia/workshop_pair.gd").new()
 var _stock := preload("res://r02/insignia/workshop_stock.gd").new()
 var _back: Button
 var _apply: Button
@@ -58,6 +59,8 @@ func _ready() -> void:
 		_tabs[i].icon = Art.material(["alloy", "reforge"][i])
 		_routes.append(_button(Rect2(40, 320 + 80 * i, 358, 62), _source.bind(i)))
 	_compare = _button(Rect2(40, 248, 358, 56), _compare_routes, true)
+	add_child(_pair)
+	_pair.position = Vector2(40,624)
 	add_child(_stock)
 	_stock.position = Vector2(40,480)
 	_stock.size = Vector2(358,132)
@@ -160,6 +163,13 @@ func _search() -> Dictionary:
 	return search
 
 
+func _preparation() -> Dictionary:
+	if (_mode != 1 or _pending or _stale or not _offer.is_empty() or not _search().is_empty()
+			or not _view.plan_escort or not _view.plan_mining or _view.reforge.get("missing_alloy") != 1):
+		return {}
+	return preload("res://r02/map/source_trip.gd").pair_offer(_view)
+
+
 func _compare_routes() -> void:
 	if _pending or not _compare.is_visible_in_tree():
 		return
@@ -168,6 +178,14 @@ func _compare_routes() -> void:
 		_pending = true
 		_render()
 		travel.emit({"route_id":search.route_id, "difficulty":search.difficulty, "reforge_search":search}, _view.item_id)
+		return
+	var plan := _preparation()
+	if not plan.is_empty():
+		var road: Dictionary = plan.routes[0].duplicate()
+		road.pair_plan = plan
+		_pending = true
+		_render()
+		travel.emit(road,_view.item_id)
 		return
 	var trip := _comparison()
 	if trip.is_empty():
@@ -267,7 +285,9 @@ func _render(message := "") -> void:
 		lines.append(row.reason)
 	var trip := _comparison()
 	var search := _search()
-	_compare.visible = not trip.is_empty() or not search.is_empty()
+	var plan := _preparation()
+	_pair.present(plan)
+	_compare.visible = not trip.is_empty() or not search.is_empty() or not plan.is_empty()
 	_compare.disabled = locked or not _compare.visible
 	if not search.is_empty():
 		var traits := {"group":"по группе", "shield":"против щита"}
@@ -282,6 +302,18 @@ func _render(message := "") -> void:
 		_compare.tooltip_text = "Осмотреть путь без оплаты. Цель и отправка выбираются отдельно."
 		lines.append("При выдаче №%s · %s. Можно оставить его и все наборы как есть.\n%s · при победе %s%% на другой клинок %s, база %s, заточка +0." % [
 			search.item_id, traits[search.issued_trait], route, search.percent, traits[search.wanted_trait], search.base])
+	elif not plan.is_empty():
+		_compare.text = "Подготовить связку"
+		_compare.tooltip_text = "Сравнить две работы. Выбор пути, учёба и заточки отдельно."
+		lines.append("Набор №%d «%s» · защита. При победе +%d золота. Затем можно проверить учёбу за %d золота и %d металла." % [
+			int(plan.preset)+1,plan.name,plan.routes[0].gold,plan.study.gold,plan.study.metal])
+		for part in plan.parts:
+			lines.append("Заточка №%s · %d золота, %d металла, %d сплава." % [part.item_id,part.gold,part.metal,part.alloy])
+		lines.append("После всех трат · золото %s, металл %s, сплав %s. Выбор связки и применение набора отдельно." % [
+			plan.remaining.gold,plan.remaining.metal,plan.remaining.alloy])
+		if plan.focus is Dictionary:
+			lines.append("До закреплённой цели после трат не хватит %d золота и %d металла." % [
+				plan.focus.missing_gold,plan.focus.missing_metal])
 	elif not trip.is_empty():
 		_compare.text = "Сравнить пути для №" + _view.item_id
 		_compare.tooltip_text = "Открыть карту без отправки. Разбор, заказ и оплата требуют отдельного выбора."

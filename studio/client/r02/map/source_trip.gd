@@ -62,6 +62,19 @@ static func matches(row: Dictionary, option: Dictionary) -> bool:
 # способ, которому соответствует фактическое назначение.
 static func after_departure(source: Dictionary, run: Dictionary) -> Dictionary:
 	var trip := source.duplicate(true)
+	if trip.has("pair_plan"):
+		if (not run.get("id") is String or run.id.is_empty() or not run.get("attempt_id") is String
+				or run.attempt_id.is_empty() or run.get("order","") != "" or run.get("repeat") != false
+				or not run.get("slots") is Array or run.slots.size() != 5):
+			return {}
+		for option in trip.pair_plan.routes:
+			if run.get("route_id") == option.route_id and run.get("difficulty") == option.difficulty:
+				trip.started = {"id":run.id,"attempt_id":run.attempt_id,"slots":run.slots.duplicate(),
+					"route_id":option.route_id,"difficulty":option.difficulty,"grant_version":option.grant_version}
+				return trip
+		return {}
+	if trip.get("mining",false) and (run.get("order") != "mining" or trip.route != run.get("route_id") or trip.difficulty != run.get("difficulty")):
+		return {}
 	if not trip.has("workshop"):
 		return trip
 	for option in trip.workshop.routes:
@@ -77,6 +90,11 @@ static func after_departure(source: Dictionary, run: Dictionary) -> Dictionary:
 static func can_return(trip: Dictionary, row: Dictionary, home: Dictionary) -> bool:
 	if row.id != trip.item_id or not row.can_forge or home.get("hero_id") != trip.hero_id:
 		return false
+	if trip.has("campaign") and home.get("campaign_id") != trip.campaign:
+		return false
+	if trip.has("pair_plan"):
+		return (trip.pair_plan.item_id == row.id and row.get("owner_id") == trip.pair_plan.hero_id
+			and home.get("campaign_id") == trip.pair_plan.campaign_id and not row.get("key","").is_empty())
 	if trip.has("workshop_find"):
 		var link: Dictionary = trip.workshop_find
 		return (same_find(link,home) and row.id == link.item_id and row.get("owner_id") == link.owner_id
@@ -116,3 +134,85 @@ static func search_index(trip: Dictionary, offer: Variant, home: Dictionary, rou
 	if not item is Dictionary or not item.get("goal_key") is String or item.goal_key.is_empty() or item.get("percent") != offer.percent or offer.percent < 1 or offer.percent > 100:
 		return -1
 	return int(offer.index)
+
+
+# Две цены заточки берём из расчётов мастерской. Обычная цена пары сюда не подходит.
+static func pair_offer(view: Dictionary) -> Dictionary:
+	var plan: Variant = view.get("pair_plan")
+	var home: Dictionary = view.get("workshop_context",{})
+	if (not plan is Dictionary or plan.get("pair") != "guard" or plan.get("preset") not in [0,1]
+			or not plan.get("name") is String or plan.name.is_empty() or not plan.get("study") is Dictionary
+			or plan.study.get("id") != "pair_study" or not plan.study.has_all(["gold","metal"])
+			or plan.get("item_id") != view.get("item_id") or plan.get("hero_id") != view.get("owner_id")
+			or not plan.get("parts") is Array or plan.parts.size() != 2 or not plan.get("routes") is Array
+			or plan.routes.size() != 2 or not plan.has("focus")):
+		return {}
+	for field in ["campaign_id","revision","hero_id"]:
+		if not plan.get(field) is String or plan[field].is_empty() or plan[field] != home.get(field):
+			return {}
+	var ids := []
+	for part in plan.parts:
+		if (not part is Dictionary or not part.get("item_id") is String or part.item_id.is_empty()
+				or part.item_id in ids or part.get("level") != 0 or not part.has_all(["gold","metal","alloy"])):
+			return {}
+		ids.append(part.item_id)
+	for funds in ["after_win","after_study","remaining"]:
+		if not plan.get(funds) is Dictionary or not plan[funds].has_all(["gold","metal","alloy"]):
+			return {}
+	for route in plan.routes:
+		if not route is Dictionary or not route.has_all(["route_id","difficulty","grant_version","gold","xp"]):
+			return {}
+	if plan.routes[0].route_id == plan.routes[1].route_id:
+		return {}
+	return plan
+
+
+static func pair_routes(plan: Dictionary, home: Dictionary, view: Dictionary) -> bool:
+	if plan.is_empty() or view.get("pair_plan") != plan:
+		return false
+	for field in ["campaign_id","revision","hero_id"]:
+		if home.get(field) != plan[field]:
+			return false
+	var indices := []
+	for option in plan.routes:
+		for i in view.routes.size():
+			var row: Dictionary = view.routes[i]
+			if matches(row,option) and row.unlocked and not row.key.is_empty() and row.get("payout") is Dictionary:
+				if row.payout.get("gold") != option.gold or row.payout.get("xp") != option.xp:
+					return false
+				indices.append(i)
+	return indices.size() == 2 and preload("res://r02/map/task_compare.gd").partner(view.routes,indices[0]) == indices[1]
+
+
+static func pair_result(trip: Dictionary, home: Dictionary, result: Dictionary) -> bool:
+	if not trip.has("pair_plan") or not trip.has("started"):
+		return false
+	var plan: Dictionary = trip.pair_plan
+	var run: Dictionary = trip.started
+	return (home.get("campaign_id") == plan.campaign_id and home.get("hero_id") == plan.hero_id
+		and home.get("gold") == plan.after_win.gold and home.get("metal") == plan.after_win.metal
+		and result.get("won") == true and result.get("run_id") == run.id and result.get("attempt_id") == run.attempt_id
+		and result.get("route_id") == run.route_id and result.get("difficulty") == run.difficulty
+		and result.get("grant_version") == run.grant_version and result.get("slots") == run.slots
+		and result.get("order","") == "" and not result.get("repeat",false) and not result.get("set_target") is Dictionary)
+
+
+static func pair_action(trip: Dictionary, home: Dictionary, view: Dictionary) -> bool:
+	if (not trip.has("pair_plan") or not view.get("pair_plan") is Dictionary
+			or not view.get("skills") is Dictionary or view.get("skill_offer") is Dictionary):
+		return false
+	var expected: Dictionary = trip.pair_plan.duplicate()
+	if (home.get("hero_id") != expected.hero_id or view.get("hero_id") != expected.hero_id
+			or home.get("campaign_id") != expected.campaign_id or home.get("revision") != trip.get("review_revision")
+			or home.get("gold") != expected.after_win.gold or home.get("metal") != expected.after_win.metal):
+		return false
+	expected.revision = trip.review_revision
+	expected.routes = []
+	if expected != view.pair_plan:
+		return false
+	for action in view.skills.get("actions",[]):
+		if action.get("id") == expected.study.id:
+			return (action.get("category") == "guild" and action.get("available") == true
+				and action.get("selected") == false and action.get("gold") == expected.study.gold
+				and action.get("metal") == expected.study.metal and not action.get("key","").is_empty())
+	return false
