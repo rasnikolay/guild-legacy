@@ -29,6 +29,7 @@ const Ledger := preload("res://r02/insignia/ledger.gd")
 var _strip := preload("res://r02/insignia/goal_strip.gd").new()
 var _context := {}
 var _hint := Label.new()
+var _note := preload("res://r02/insignia/task_note.gd").new()
 const Briefing := preload("res://studio/briefing.gd")
 const Marks := preload("res://r02/insignia/marks.gd")
 const Portrait := preload("res://r02/progress/portrait.gd")
@@ -163,6 +164,7 @@ func _ready() -> void:
 	choose.text = "Выбрать путь"
 	choose.pressed.connect(_accept)
 	_put(_strip,Rect2(40,622,792,58))
+	add_child(_note)
 	_put(_hint,Rect2(40,622,792,58))
 	Interface.label(_hint,"body")
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -566,9 +568,26 @@ func _update() -> void:
 	_show_outcomes(route)
 	_hint.visible = not _strip.present(_context.get("focus",{}),route)
 	choose.accessibility_description = _hint.text
-	if not _hint.visible:
+	var text := _task_text() if _hint.visible else ""
+	if _note.present(text):
+		_hint.hide()
+		choose.accessibility_description += " " + text
+	elif not _hint.visible:
 		choose.accessibility_description += " " + _strip.accessibility_description
 	inspected.emit(_selected)
+
+
+func _task_text() -> String:
+	var note: Dictionary = _context.get("note",{})
+	if not tasks.visible or not note.get("text") is String or _context.get("stale",false):
+		return ""
+	for side in 2:
+		var first: Dictionary = _routes[tasks.indices[side]]
+		var second: Dictionary = _routes[tasks.indices[1-side]]
+		if (first.id == note.get("route_id") and first.difficulty == note.get("difficulty")
+				and second.id == note.get("other_id") and second.difficulty == note.get("other_difficulty")):
+			return note.text
+	return ""
 
 
 func toggle_tasks() -> void:
@@ -588,6 +607,8 @@ func toggle_tasks() -> void:
 	for i in 2:
 		if Navigator.pair(_routes[tasks.indices[i]]) == _context.get("protected_pair"):
 			tasks.items[i] = _context.protected_index
+		elif Navigator.pair(_routes[tasks.indices[i]]) == _context.get("inspect_pair"):
+			tasks.items[i] = _context.inspect_index
 	terrain.hide()
 	tasks.show()
 	tasks.select(0)
@@ -641,7 +662,7 @@ func _accept() -> void:
 
 
 func cancel() -> void:
-	if tasks.visible and not _context.get("stale",false):
+	if tasks.visible and not _context.has("inspect_pair") and not _context.get("stale",false):
 		toggle_tasks()
 		return
 	clear()
@@ -653,6 +674,7 @@ func clear() -> void:
 	tasks.clear()
 	terrain.show()
 	_context = {}
+	_note.present("")
 	_strip.present({})
 	_facts.clear()
 	choose.accessibility_description = ""

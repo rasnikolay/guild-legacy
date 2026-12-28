@@ -13,6 +13,7 @@ var _workshop := {}
 var _edges: Array = []
 var _place_queries := {}
 signal inspect_opening(request: Dictionary)
+var _task_note := {}
 var _resume_comparison := false
 var _resume_place := Vector2i(-1,-1)
 var _more := Button.new()
@@ -401,6 +402,7 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_task_note = {}
 	_opening_request = {}
 	_resume_place = Vector2i(-1,-1)
 	_reading_source = false
@@ -459,6 +461,7 @@ func discard() -> void:
 
 
 func present(view: Dictionary) -> void:
+	_task_note = view.note.duplicate() if view.get("note") is Dictionary else {}
 	_opening_request = {}
 	if not is_node_ready():
 		await ready
@@ -2152,6 +2155,16 @@ func inspect_source(link: Dictionary) -> bool:
 		if not link.get("color") is String or route.loot[int(index)].get("color") != link.color:
 			return false
 		var context := {"inspect_pair":Navigator.pair(route),"inspect_index":int(index)}
+		if link.get("tasks") == true:
+			if Places.TaskCompare.partner(_routes,i) < 0:
+				return false
+			_show_places(i,context)
+			if not _places.compare.is_visible_in_tree():
+				_places.clear()
+				return false
+			_places.toggle_tasks()
+			_reading_source = _places.tasks.visible
+			return _reading_source
 		if LootSources.compare(_routes,route,context).get("index") != index:
 			return false
 		_show_places(i,context)
@@ -2165,8 +2178,10 @@ func _show_places(index: int, inspection := {}) -> void:
 	_place_queries = {}
 	var context := {"workshop":_workshop,"focus":_map_focus,"runs":_map_runs,"slots":_party.slots.duplicate(),"members":_party.members()}
 	context.merge(inspection)
-	if inspection.is_empty() and not _stale and _order.is_empty() and _workshop.is_empty():
+	if not _stale and _order.is_empty() and _workshop.is_empty():
 		context.tasks = _can_choose_task()
+		if _goal.is_empty() and _map_focus.is_empty() and _set_target.is_empty():
+			context.note = _task_note
 	if not _stale and not _goal.is_empty():
 		for candidate in _routes:
 			if candidate.unlocked and _goal_index(candidate) >= 0:

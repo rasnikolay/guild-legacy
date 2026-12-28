@@ -108,6 +108,8 @@ func present(entries: Array, bookmark := {}) -> void:
 
 
 func _describe(index: int) -> void:
+	var link: Dictionary = _entries[_current].compare[index]
+	_compare.text = "Сравнить задачи" if link.get("tasks") == true else "Сравнить источники"
 	_compare.disabled = false
 	_source.tooltip_text = _source.get_item_text(index)
 	_compare.tooltip_text = "Осмотреть пути на карте · " + _source.tooltip_text
