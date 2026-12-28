@@ -419,7 +419,7 @@ func present(view: Dictionary) -> void:
 		_party.cycles_key = _routes[choice].key if _can_measure and not _routes.is_empty() else ""
 		_party.configure(view, _active, keep)
 		_show_party()
-	var retry := view.has("retry_slots") and %Company.visible
+	var retry: bool = view.has("retry_slots") and %Company.visible
 	if _retrying:
 		_message = _retry_message(_routes[choice])
 	_select(choice)
@@ -1155,7 +1155,7 @@ func _input(event: InputEvent) -> void:
 	var owner_control := get_viewport().gui_get_focus_owner()
 	if _nav.handles(event, owner_control):
 		return
-	if owner_control in _rates and event.keycode != KEY_ESCAPE:
+	if owner_control is OptionButton and owner_control in _rates and event.keycode != KEY_ESCAPE:
 		return
 	for button in _rates:
 		if button.get_popup().visible:
@@ -1180,7 +1180,7 @@ func _input(event: InputEvent) -> void:
 		KEY_UP:
 			_focus_selection()
 		KEY_DOWN:
-			if not _loot.disabled and owner_control in _cards:
+			if not _loot.disabled and owner_control is Card and owner_control in _cards:
 				_loot.grab_focus()
 			elif not _depart.disabled:
 				_depart.grab_focus()
@@ -1203,7 +1203,7 @@ func _input(event: InputEvent) -> void:
 				_confirm(true)
 			elif owner_control == _depart:
 				_confirm()
-			elif owner_control in _cards:
+			elif owner_control is Card and owner_control in _cards:
 				_pick(_cards.find(owner_control))
 			else:
 				_focus_selection()
