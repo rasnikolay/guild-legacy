@@ -1393,6 +1393,11 @@ mod ordered {
 
     // Снимок после переноса без архива. Отчёты расчётные, контакты из точки зала.
     fn triple() -> (usize, State) {
+        // Проверка предельного размера сохраняет все 14 контактов старого назначения.
+        assignment(false)
+    }
+
+    fn assignment(focused: bool) -> (usize, State) {
         let mut s = base();
         s.trails.company.previous.clear();
         s.skills.training = true;
@@ -1404,14 +1409,37 @@ mod ordered {
         let key = offer(&s, "p", RETINUE).unwrap().key;
         let slots = ["1", "2", "3", "", ""].map(String::from);
         let mut a = step(&s, depart(&s, "p", &key, Some(slots)).unwrap());
-        let start = encode(&a).unwrap().len();
         let n = a.active.unwrap().attempt;
+        assert!(a.run().unwrap().focused_power);
+        if !focused {
+            a.trails.company.runs.get_mut(&n).unwrap().focused_power = false;
+        }
+        let start = encode(&a).unwrap().len();
         for _ in 0..2 {
             a = step(&a, team(&a));
         }
         a.trails.company.runs.get_mut(&n).unwrap().tick = 24;
 
         (start, a)
+    }
+    #[test]
+    fn новый_залп_должен_сохранить_по_одной_цели_на_участника() {
+        let (_, mut a) = assignment(true);
+        let n = a.active.unwrap().attempt;
+        a.trails.company.runs.get_mut(&n).unwrap().tick = 25;
+        let arena = room::open(&copy(&a)).unwrap();
+        assert_eq!(arena.volley_hits().len(), 3);
+        let v = crate::wire::volley::snapshot(&a, &arena, 3)
+            .unwrap()
+            .unwrap();
+        let mut end = step(&a, team(&a));
+        crate::wire::volley::record(&mut end, n, v).unwrap();
+        let receipt = views::archived(&copy(&end), n).unwrap();
+        assert_eq!(receipt["battle"]["volley_hits"], json!(arena.volley_hits()));
+        assert_eq!(
+            receipt["battle"]["volley_remaining"],
+            json!(arena.volley_remaining().unwrap())
+        );
     }
     fn finish(a: &State) -> State {
         let n = a.active.unwrap().attempt;
