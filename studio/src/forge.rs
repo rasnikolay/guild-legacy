@@ -9,7 +9,8 @@ use crate::ids::ItemId;
 use crate::inventory::{Inventory, InventoryError, Item, Location, MAX_LEVEL};
 use crate::treasury::{Amount, Cost, Treasury, TreasuryError};
 
-const PRICES: [Cost; MAX_LEVEL as usize] = [
+/// Стоимость одного шага по текущей ступени. Оплату проверяет только confirm.
+pub const PRICES: [Cost; MAX_LEVEL as usize] = [
     Cost { gold: 3, metal: 2 },
     Cost { gold: 4, metal: 2 },
     Cost { gold: 5, metal: 2 },

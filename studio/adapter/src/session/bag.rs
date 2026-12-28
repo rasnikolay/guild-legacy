@@ -3,9 +3,9 @@ use super::{Page, STALE, Session, views};
 use crate::gear;
 use guild_systems::{
     campaign::Command,
-    forge::ForgeError,
+    forge::{ForgeError, PRICES},
     ids::ItemId,
-    inventory::InventoryError,
+    inventory::{InventoryError, MAX_LEVEL},
     salvage::{Review, prices, release_candidates},
     stats::stats,
     treasury::TreasuryError,
@@ -17,6 +17,16 @@ use std::collections::{BTreeMap, HashSet};
 pub(super) const SURPLUS_ENABLED: bool = true;
 // Включается вместе с полями scope_key и ids в dispatch.
 pub(super) const FILTERED_ENABLED: bool = true;
+
+fn sharpen_prices() -> Value {
+    let mut by_rank = json!({});
+    for (level, price) in PRICES.iter().enumerate() {
+        by_rank[format!("+{level}")] = json!({
+            "gold":price.gold,"metal":price.metal,"next":format!("+{}",level+1)
+        });
+    }
+    json!({"limit":format!("+{MAX_LEVEL}"),"by_rank":by_rank})
+}
 
 fn checked_ids(visible: &HashSet<ItemId>, ids: Vec<String>) -> Result<HashSet<ItemId>, String> {
     if ids.is_empty() || ids.len() > visible.len() {
@@ -301,6 +311,9 @@ impl Session {
                 gear::lock_card(&mut row);
             }
             row["slot"] = (item.slot() as usize).into();
+            if item.level() < MAX_LEVEL && item.sharpened().is_err() {
+                row["sharpen_blocked"] = "Характеристику больше нельзя повысить.".into();
+            }
             row["new"] = (latest == Some(id)).into();
             let protected = crate::company::impact::protection(&roster, &state.loadouts, id);
             row["reason"] = if protected.is_empty() {
@@ -331,6 +344,7 @@ impl Session {
         if FILTERED_ENABLED && SURPLUS_ENABLED {
             view["scope_key"] = scope_key(&self.prefix).into();
         }
+        view["sharpen_prices"] = sharpen_prices();
         view["rows"] = Value::Array(rows);
         self.add_sorting(&mut view);
         Ok(self.reply("bag", view))
