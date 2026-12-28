@@ -722,3 +722,80 @@ mod retinue {
         }
     }
 }
+
+#[test]
+fn новая_награда_должна_сохранить_надетый_предмет_первой_победы_при_повторе_итога() {
+    use crate::{
+        campaign::{Command, ENCOUNTERS, Error, State},
+        forge::{self, Action},
+        grants::{CURRENT, Catalogue},
+    };
+
+    // Та же вымышленная смена награды, что в wire::grants. Здесь сверяем
+    // прежний экземпляр, когда last_grant уже указывает на другую выдачу.
+    let key = Key {
+        route: 0,
+        difficulty: 0,
+        version: 2,
+    };
+    let changed = Catalogue {
+        additions: &[(
+            key,
+            Reward {
+                experience: 30,
+                gold: 6,
+            },
+        )],
+    };
+    let apply = |s: &State, cmd, rules| s.apply_in(s.revision, cmd, rules).unwrap().unwrap();
+    let win = |s: &State, rules| {
+        let mut next = apply(s, Command::Begin, rules);
+        for _ in 1..ENCOUNTERS {
+            let point = next.active.unwrap();
+            next = apply(
+                &next,
+                Command::Finish {
+                    point,
+                    won: true,
+                    steps: 10,
+                },
+                rules,
+            );
+        }
+        let end = Command::Finish {
+            point: next.active.unwrap(),
+            won: true,
+            steps: 10,
+        };
+        (apply(&next, end.clone(), rules), end)
+    };
+    let start = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+    let (mut old, _) = win(&start, CURRENT);
+    let issued = old.last.unwrap().reward.unwrap();
+    old = apply(&old, Command::Equip(issued.id), CURRENT);
+    old = apply(&old, Command::Pin(issued.id, true), CURRENT);
+    let offer = forge::preview(
+        &old.inventory,
+        &old.treasury,
+        old.revision,
+        issued.id,
+        Action::Sharpen,
+    )
+    .unwrap();
+    old = apply(&old, Command::Forge(Box::new(offer)), CURRENT);
+    let item = *old.inventory.item(issued.id).unwrap();
+    assert_eq!(item.issued(), issued);
+    assert!(item.pinned() && item.level() == 1);
+    let place = old.inventory.location(issued.id);
+    let (saved, end) = win(&old, changed);
+    let grant = saved.trails.history.last_grant.unwrap();
+    assert_eq!((grant.key, grant.xp), (key, 30));
+    assert_ne!(grant.item_id, issued.id);
+    assert_eq!(saved.progress.total_experience(), 55);
+    assert_eq!(saved.inventory.item(issued.id), Some(&item));
+    assert_eq!(saved.inventory.location(issued.id), place);
+    assert_eq!(
+        saved.apply_in(saved.revision, end, changed),
+        Err(Error::StaleResult)
+    );
+}
