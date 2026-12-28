@@ -374,6 +374,22 @@ func _find_recipient(page: Receipt, view: Dictionary) -> bool:
 	return true
 
 
+func _return_to_author(page: Receipt, index: int, line: String) -> bool:
+	if not page._volley.visible or not page._volley._columns[0].get_parsed_text().contains(line):
+		_fail("Личный итог должен открыть зал подтверждённого приёма")
+		return false
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	root.push_input(esc, true)
+	esc.pressed = false
+	root.push_input(esc, true)
+	if page._volley.visible or not page._tabs[index].has_focus() or page._sent:
+		_fail("Отмена разбора должна вернуть фокус автору без отправки")
+		return false
+	return true
+
+
 func _action_facts(page: Receipt, view: Dictionary) -> bool:
 	view.merge({"run_id":"8", "id":"8", "cycle":2})
 	view.members[0].actor_id = 0
@@ -389,7 +405,8 @@ func _action_facts(page: Receipt, view: Dictionary) -> bool:
 		"useful":{"sweep":1}, "mastery":{"sweep":1}}
 	view.last_room = {"run_id":"8", "attempt_id":"81", "cycle":2, "members":[
 		{"hero_id":"2", "name":"А", "actor_id":0, "room":2}, prior],
-		"battle":{"room":2, "ticks":77, "volley_hits":[{}], "sweep_pair":pair}}
+		"battle":{"room":2, "ticks":77, "volley_hits":[{"actor_id":101, "action_id":1,
+			"tick":16, "victim_id":1, "damage":16, "hp":16, "shield_loss":0, "shield":0}], "sweep_pair":pair}}
 	page.present(view)
 	var line := "Зал 2 · шаг 76 · Размах ×1 · две цели −8 и −5 ОЗ (всего 13)"
 	var summary: Label = page.get_node("%Battle/Summary")
@@ -399,6 +416,8 @@ func _action_facts(page: Receipt, view: Dictionary) -> bool:
 	page._overview.jump.pressed.emit()
 	if page._person != 1 or summary.text.count(line) != 1 or page._sent:
 		_fail("Два попадания одного действия должны дать одну строку с одним зачётом")
+		return false
+	if not _return_to_author(page, 1, line):
 		return false
 	var wrong := {"run_id":"9", "attempt_id":"9", "cycle":1}
 	for field in wrong:
@@ -448,6 +467,11 @@ func _transferred(page: Receipt, view: Dictionary) -> bool:
 	owner.first_brace = {"run_id":"8", "attempt_id":"81", "cycle":2, "room":1, "ticks":101,
 		"hero_id":"2", "block":{"actor_id":0, "tick":76, "action_id":5, "counter_id":6,
 		"blocked_at":80, "absorbed":2, "victim_id":"3"}}
+	view.action_room = {"run_id":"8","attempt_id":"81","cycle":2,
+		"battle":{"room":1,"ticks":101,"volley_hits":[{"actor_id":0, "action_id":1, "tick":16,
+			"victim_id":1,"damage":16,"hp":8,"shield_loss":0,"shield":0}]},
+		"members":[{"hero_id":"2","name":"А","actor_id":0,"room":1,"hero_hp":11},
+			{"hero_id":"3","name":"А","actor_id":101,"room":1,"hero_hp":23}]}
 	var line := "Зал 1 · Защитный удар ×1 · шаг 76 → 80 · блок 2 для №3"
 	page.present(view)
 	if page._overview._personal.text != "№2 А   ·   " + line or not Episodes.personal(view, view.members[1]).is_empty():
@@ -456,6 +480,14 @@ func _transferred(page: Receipt, view: Dictionary) -> bool:
 	page._overview.jump.pressed.emit()
 	if page._person != 0 or page.get_node("%Battle/Summary").text.count(line) != 1 or page._sent:
 		_fail("Карточка должна открыть один факт автора защиты")
+		return false
+	if not _return_to_author(page, 0, line + "\nЗдоровье в конце зала · 11"):
+		return false
+	view.action_room.cycle = 1
+	page.present(view)
+	page._overview.jump.pressed.emit()
+	if page._volley.visible or not page._tabs[0].has_focus():
+		_fail("Чужой зал должен оставить игрока в личном итоге")
 		return false
 	var wrong := {"counter_id":5, "actor_id":101, "victim_id":"4", "blocked_at":75, "absorbed":0}
 	for key in wrong:

@@ -14,7 +14,8 @@ static func _belongs(source: Dictionary, record: Variant) -> bool:
 static func rooms(source: Dictionary) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var current := int(source.get("room", 0))
-	for key in ["watched_room", "last_room"]:
+	var seen := {}
+	for key in ["watched_room", "last_room", "action_room"]:
 		var entry: Variant = source.get(key)
 		if not _belongs(source, entry) or not entry.get("battle") is Dictionary or not entry.get("members") is Array:
 			continue
@@ -24,12 +25,13 @@ static func rooms(source: Dictionary) -> Array[Dictionary]:
 		var room := int(battle.get("room", 0))
 		if room < 1 or room >= current or int(battle.get("ticks", 0)) <= 0:
 			continue
-		if not result.is_empty() and result[0].battle.room == room:
+		if seen.has(room) or (key == "action_room" and (room != 1 or current != 3)):
 			continue
 		if key == "watched_room" and Sweep.report(battle, entry.members, entry.attempt_id).is_empty():
 			continue
-		if key == "last_room" and (not battle.get("volley_hits") is Array or battle.volley_hits.is_empty()):
+		if key != "watched_room" and (not battle.get("volley_hits") is Array or battle.volley_hits.is_empty()):
 			continue
+		seen[room] = true
 		result.append(entry)
 	return result
 
@@ -131,6 +133,10 @@ static func _guard(source: Dictionary, owner: Dictionary) -> String:
 
 
 static func personal(source: Dictionary, hero: Dictionary, contact_only := false) -> String:
+	return fact(source, hero, contact_only).get("line", "")
+
+
+static func fact(source: Dictionary, hero: Dictionary, contact_only := false) -> Dictionary:
 	if (not source.get("won") is bool or not source.get("battle") is Dictionary
 			or not source.get("members") is Array
 			or not source.get("run_id") is String or source.run_id.is_empty()
@@ -141,20 +147,25 @@ static func personal(source: Dictionary, hero: Dictionary, contact_only := false
 			or source.room != source.battle.get("room") or source.room != hero.get("room")
 			or not hero.get("hero_id") is String or hero.hero_id.is_empty()
 			or not _count(hero.get("actor_id")) or int(hero.actor_id) not in [0, 101, 102]):
-		return ""
+		return {}
 	var actor := int(hero.actor_id)
 	var owner := _participant(source.members, hero.hero_id, actor)
 	if owner.is_empty() or owner.get("room") != source.room:
-		return ""
+		return {}
 	var entries := rooms(source)
 	entries.append(source)
 	var fallback := ""
+	var guard := _guard(source, owner)
+	var guarded := {}
 	for entry in entries:
 		var battle: Dictionary = entry.battle
 		var member := _participant(entry.members, hero.hero_id, actor)
 		if (member.get("room") != battle.room or not _count(battle.get("ticks"))
 				or battle.ticks == 0 or not _count(battle.room)):
 			continue
+		if (not guard.is_empty() and owner.first_brace.room == battle.room
+				and owner.first_brace.ticks == battle.ticks):
+			guarded = {"line":guard, "entry":entry, "member":member}
 		var pair: Variant = battle.get("sweep_pair")
 		if (pair is Dictionary and pair.get("attempt_id") == source.attempt_id
 				and Sweep.recorded(pair, member, int(battle.room), int(battle.ticks))
@@ -166,9 +177,11 @@ static func personal(source: Dictionary, hero: Dictionary, contact_only := false
 				var second: Dictionary = pair.hits[1]
 				var label := "Зал %d · шаг %d · Размах ×1" % [battle.room, first.tick]
 				if first.damage > 0 and second.damage > 0:
-					return label + " · две цели −%d и −%d ОЗ (всего %d)" % [
+					label += " · две цели −%d и −%d ОЗ (всего %d)" % [
 						first.damage, second.damage, first.damage + second.damage]
-				return label + " · две цели · вторая −%d ОЗ, −%d щита" % [second.damage, second.shield_loss]
+				else:
+					label += " · две цели · вторая −%d ОЗ, −%d щита" % [second.damage, second.shield_loss]
+				return {"line":label, "entry":entry, "member":member}
 		if contact_only:
 			continue
 		# В последнем зале эти счётчики уже показаны в личном разборе.
@@ -184,5 +197,6 @@ static func personal(source: Dictionary, hero: Dictionary, contact_only := false
 		var saved: Variant = member.get("brace_blocked")
 		if _count(saved) and saved > 0 and _count(member.get("blocked")) and saved <= member.blocked:
 			fallback = "Зал %d · защита поглотила %d урона по герою" % [battle.room, saved]
-	var guard := _guard(source, owner)
-	return fallback if guard.is_empty() else guard
+	if not guarded.is_empty():
+		return guarded
+	return {"line":fallback if guard.is_empty() else guard}

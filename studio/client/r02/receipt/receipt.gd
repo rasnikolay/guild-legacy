@@ -760,6 +760,36 @@ func _pick_episode(button: Button, index: int) -> void:
 		_tabs[index].grab_focus()
 
 
+func _open_personal_room() -> void:
+	var hero: Dictionary = _attempt.members[_person]
+	var fact := Episodes.fact(_attempt, hero, true)
+	if not fact.has("entry"):
+		return
+	var source: Dictionary = fact.entry
+	var hits: Variant = source.battle.get("volley_hits")
+	if not hits is Array or hits.is_empty():
+		return
+	for hit in hits:
+		if not hit is Dictionary or not _numbers_for_volley(hit):
+			return
+	var note: String = fact.line
+	var member: Dictionary = fact.member
+	if typeof(member.get("hero_hp")) in [TYPE_INT, TYPE_FLOAT] and member.hero_hp >= 0:
+		note += "\nЗдоровье в конце зала · %d" % member.hero_hp
+	_origin = _tabs[_person]
+	_saved_scroll = _scroll.scroll_vertical
+	$Center.hide()
+	_volley.report(source.battle, source.members, _origin.text, source.attempt_id, note)
+
+
+static func _numbers_for_volley(hit: Dictionary) -> bool:
+	for key in ["actor_id", "action_id", "victim_id", "tick", "hp", "shield", "damage", "shield_loss"]:
+		var value: Variant = hit.get(key)
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value < 0 or value != int(value):
+			return false
+	return hit.action_id > 0 and hit.victim_id >= 1 and hit.victim_id <= 5
+
+
 func _open_volley(entry: Dictionary = {}, button: Button = null) -> void:
 	var origin := _inspect if button == null else button
 	if _sent or not origin.is_visible_in_tree() or (button != null and entry not in Episodes.rooms(_attempt)):
@@ -777,6 +807,10 @@ func _resume_volley() -> void:
 	$Center.show()
 	if is_instance_valid(_origin) and _origin.is_visible_in_tree():
 		_origin.grab_focus()
+		if _origin in _tabs:
+			_scroll.ensure_control_visible(_origin)
+			_origin = null
+			return
 	_origin = null
 	_scroll.set_deferred("scroll_vertical", _saved_scroll)
 
@@ -1102,6 +1136,7 @@ func _follow_result() -> void:
 	if i >= 0 and i < _tabs.size() and _tabs[i].visible and _attempt.members[i].hero_id == _overview.participant_id:
 		_pick_person(i)
 		_tabs[i].grab_focus()
+		_open_personal_room()
 
 
 func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
