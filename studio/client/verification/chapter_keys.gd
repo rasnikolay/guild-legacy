@@ -123,11 +123,33 @@ func _visit() -> void:
 		quit(1)
 		return
 	home.hide()
-	if not _inspect():
+	if not _first_payment() or not _inspect():
 		quit(1)
 		return
 	print("GL_CHAPTER_KEYS_OK")
 	quit(0)
+
+
+func _first_payment() -> bool:
+	var board := preload("res://r02/map/places.gd").new()
+	root.add_child(board)
+	var row := {"key":"ok","payout":{"gold":5,"xp":30,"metal":2}}
+	board._show_facts(row)
+	var text := board._facts.get_parsed_text()
+	if not text.contains("Гильдии за первую победу · 2 металла") or not text.contains("Каждому герою · 30 опыта"):
+		push_error("Разовую выплату гильдии нужно отличать от опыта героя")
+		return false
+	for key in ["zero","absent"]:
+		if key == "zero":
+			row.payout.metal = 0
+		else:
+			row.payout.erase("metal")
+		board._show_facts(row)
+		if board._facts.get_parsed_text().contains("первую победу"):
+			push_error("Без новой выплаты не должно быть строки первой победы")
+			return false
+	board.queue_free()
+	return true
 
 
 func _inspect() -> bool:
