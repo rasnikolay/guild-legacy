@@ -1168,7 +1168,7 @@ func _input(event: InputEvent) -> void:
 	var owner_control := get_viewport().gui_get_focus_owner()
 	if _nav.handles(event, owner_control):
 		return
-	if owner_control in _rates and event.keycode != KEY_ESCAPE:
+	if owner_control is OptionButton and owner_control in _rates and event.keycode != KEY_ESCAPE:
 		return
 	for button in _rates:
 		if button.get_popup().visible:
@@ -1193,7 +1193,7 @@ func _input(event: InputEvent) -> void:
 		KEY_UP:
 			_focus_selection()
 		KEY_DOWN:
-			if not _loot.disabled and owner_control in _cards:
+			if not _loot.disabled and owner_control is Card and owner_control in _cards:
 				_loot.grab_focus()
 			elif not _depart.disabled:
 				_depart.grab_focus()
@@ -1216,7 +1216,7 @@ func _input(event: InputEvent) -> void:
 				_confirm(true)
 			elif owner_control == _depart:
 				_confirm()
-			elif owner_control in _cards:
+			elif owner_control is Card and owner_control in _cards:
 				_pick(_cards.find(owner_control))
 			else:
 				_focus_selection()

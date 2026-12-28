@@ -241,4 +241,4 @@ func handles(event: InputEventKey, owner: Control) -> bool:
 	for menu in _menus:
 		if menu.get_popup().visible:
 			return true
-	return (owner in _menus or owner in _arrows) and event.keycode != KEY_ESCAPE
+	return ((owner is OptionButton and owner in _menus) or (owner is Button and owner in _arrows)) and event.keycode != KEY_ESCAPE

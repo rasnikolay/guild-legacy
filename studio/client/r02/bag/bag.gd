@@ -431,13 +431,18 @@ func present(view: Dictionary) -> void:
 			if inspect.get_meta("item") == _selected:
 				inspect.grab_focus()
 				if not focus_id.is_empty():
-					_scroll.ensure_control_visible.call_deferred(inspect)
+					_reveal_row.call_deferred(inspect)
 		if _selected.is_empty():
 			_search.grab_focus()
 		if not pin_id.is_empty() and pin_id == _selected and _pin.visible and not _pin.disabled:
 			_pin.grab_focus()
 		if focus_id.is_empty() or pin_id == focus_id:
 			_scroll.set_deferred("scroll_vertical", _scroll_y)
+
+
+func _reveal_row(row: Button) -> void:
+	if is_instance_valid(row) and _scroll.is_ancestor_of(row) and row.has_focus():
+		_scroll.ensure_control_visible(row)
 
 
 func reject_oversize() -> void:
