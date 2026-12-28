@@ -3,8 +3,21 @@ extends RefCounted
 const DARK := Color("10252b")
 const BRASS := Color("e6bb72")
 const PALE := Color("f5e3b8")
+const BUNDLE_ROUTE := 10
+const BUNDLE_FIELDS := {"location_id":10, "scene_id":4, "battle_id":4,
+		"difficulty":0, "condition":"normal", "grant_version":7}
 const TILE := Color("bc5d3b")
 const SHALE := Color("779699")
+
+
+# Only the departure identifies the work. Neither the scenery nor the
+# location alone is a key, and a header cannot override the battle.
+static func matches_bundle(row: Dictionary, run: Dictionary = {}) -> bool:
+	for key: String in BUNDLE_FIELDS:
+		var expected: Variant = BUNDLE_FIELDS[key]
+		if row.get(key) != expected or run.get(key, expected) != expected:
+			return false
+	return true
 
 
 # Draw only the selected, open departure. The same seal fits a 76×76
@@ -13,7 +26,10 @@ static func harbor(canvas: CanvasItem, route: Dictionary, center: Vector2) -> bo
 	if route.get("unlocked") != true or route.get("location_id") != 10:
 		return false
 	var task: Variant = route.get("id")
-	if task != 3 and task != 4:
+	if task == BUNDLE_ROUTE:
+		if not matches_bundle(route):
+			return false
+	elif task != 3 and task != 4:
 		return false
 	var level: Variant = route.get("difficulty")
 	harbor_seal(canvas, center, int(task), int(level) if level == 0 or level == 1 else -1)
@@ -23,7 +39,7 @@ static func harbor(canvas: CanvasItem, route: Dictionary, center: Vector2) -> bo
 # The live field has an assignment, not a browsing row. Share the artwork
 # without inventing an "unlocked" flag or turning an assignment ID into a route.
 static func harbor_seal(canvas: CanvasItem, center: Vector2, task: int, rank: int) -> void:
-	if task not in [3, 4]:
+	if task not in [3, 4, BUNDLE_ROUTE]:
 		return
 	canvas.draw_set_transform(center)
 	canvas.draw_circle(Vector2.ZERO, 36, DARK, true, -1, true)
@@ -42,12 +58,39 @@ static func harbor_seal(canvas: CanvasItem, center: Vector2, task: int, rank: in
 			var cut := PackedVector2Array([top + Vector2(-9,4),top,top + Vector2(9,4)])
 			canvas.draw_polyline(cut, DARK, 6, true)
 			canvas.draw_polyline(cut, PALE if rank == 0 else Color("ff9961"), 3, true)
-	canvas.draw_set_transform(center + Vector2(13, 9))
-	if task == 3:
-		_cargo(canvas)
+	if task == BUNDLE_ROUTE:
+		canvas.draw_set_transform(center + Vector2(10, 7))
+		_bundle(canvas)
 	else:
-		_coil(canvas)
+		canvas.draw_set_transform(center + Vector2(13, 9))
+		if task == 3:
+			_cargo(canvas)
+		else:
+			_coil(canvas)
 	canvas.draw_set_transform(Vector2.ZERO)
+
+
+static func _bundle(canvas: CanvasItem) -> void:
+	# A bound bale, with an ivory maker’s mark. No rarity or reward colour.
+	var sack := PackedVector2Array([Vector2(-13,-10), Vector2(-7,-14), Vector2(9,-13),
+			Vector2(14,-7), Vector2(13,9), Vector2(8,13), Vector2(-10,13), Vector2(-14,8)])
+	canvas.draw_colored_polygon(sack, Color("a46542"))
+	canvas.draw_polyline(sack + PackedVector2Array([sack[0]]), DARK, 3, true)
+	canvas.draw_line(Vector2(-11,-9), Vector2(9,-10), BRASS, 2, true)
+	for side: int in [-1,1]:
+		var binding := PackedVector2Array([Vector2(7*side,-12), Vector2(10*side,-5),
+				Vector2(10*side,7), Vector2(7*side,12)])
+		canvas.draw_polyline(binding, PALE, 2, true)
+	canvas.draw_rect(Rect2(-8,-9,16,20), DARK)
+	# Four raised fingers, folded thumb and a separate brass cuff.
+	for i in 4:
+		var x := -3 + 3*i
+		var top: int = [-5,-8,-7,-4][i]
+		canvas.draw_rect(Rect2(x,top,2,1-top), PALE)
+	canvas.draw_line(Vector2(-6,-1), Vector2(-3,4), PALE, 2.5, true)
+	canvas.draw_colored_polygon(PackedVector2Array([Vector2(-3,0), Vector2(8,0),
+			Vector2(5,6), Vector2(-2,6)]), PALE)
+	canvas.draw_rect(Rect2(-3,7,9,2), BRASS)
 
 
 static func _cargo(canvas: CanvasItem) -> void:
