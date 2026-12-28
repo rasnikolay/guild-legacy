@@ -6,6 +6,10 @@ pub(in crate::session) fn describe(view: &mut Value, s: &State, n: u64) {
     orders::describe(view, s, n);
     let order = s.trails.company.series.orders.get(&n);
     view["id"] = s.assignment(n).to_string().into();
+    view["until_personal"] = order.and_then(|o| o.until_personal).map_or(
+        Value::Null,
+        |g| json!({"hero_id":g.hero.get().to_string(),"id":g.milestone.id()}),
+    );
     view["until_focus"] = order.and_then(|o| o.until_focus).map(|g| g.id()).into();
     view["repeat"] = order.is_some_and(|o| o.halt.is_none()).into();
     view["away"] = order

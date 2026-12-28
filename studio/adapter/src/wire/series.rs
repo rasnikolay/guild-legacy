@@ -113,6 +113,7 @@ impl SavedSeries {
                         Some(Halt::Capacity) => 6,
                         Some(Halt::Escort) => 7,
                         Some(Halt::Funded) => 8,
+                        Some(Halt::Personal) => 9,
                     };
                     SavedOrder(
                         n,
@@ -156,12 +157,14 @@ impl SavedSeries {
                 6 => Some(Halt::Capacity),
                 7 => Some(Halt::Escort),
                 8 => Some(Halt::Funded),
+                9 => Some(Halt::Personal),
                 _ => return Err(INVALID),
             };
             let order = Order {
                 id,
                 income: income::restore(saved)?,
                 alloy: 0,
+                until_personal: None,
                 until_focus: None,
                 clock: Elapsed::restore(through, start).ok_or(INVALID)?,
                 away_units,

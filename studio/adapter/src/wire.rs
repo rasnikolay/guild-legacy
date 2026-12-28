@@ -243,6 +243,8 @@ struct Body {
     focus_id: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     until_focus: Vec<(u64, String)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    until_personal: Vec<(u64, u64, String)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pairs: Option<pairs::Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -619,6 +621,17 @@ impl Body {
             support: crate::company::support::capture(&state.skills),
             support_runs: support_runs(state),
             decisions: decisions::capture(state)?,
+            until_personal: state
+                .trails
+                .company
+                .series
+                .orders
+                .iter()
+                .filter_map(|(&n, o)| {
+                    let goal = o.until_personal?;
+                    Some((n, goal.hero.get(), goal.milestone.id().to_owned()))
+                })
+                .collect(),
             until_focus: state
                 .trails
                 .company
@@ -820,6 +833,26 @@ impl Body {
             .focus_id
             .map(|id| guild_systems::skills::focus::Research::parse(&id).ok_or(INVALID))
             .transpose()?;
+        for (n, hero, id) in self.until_personal {
+            use guild_systems::{
+                ids::HeroId,
+                skills::milestones::{Goal, Milestone},
+            };
+            let o = state
+                .trails
+                .company
+                .series
+                .orders
+                .get_mut(&n)
+                .ok_or(INVALID)?;
+            if o.until_personal.is_some() {
+                return Err(INVALID.into());
+            }
+            o.until_personal = Some(Goal {
+                hero: HeroId::new(hero).ok_or(INVALID)?,
+                milestone: Milestone::parse(&id).ok_or(INVALID)?,
+            });
+        }
         for (n, id) in self.until_focus {
             let order = state
                 .trails
@@ -898,6 +931,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || !envelope.body.decisions.is_empty()
             || envelope.body.focus_id.is_some()
             || !envelope.body.until_focus.is_empty()
+            || !envelope.body.until_personal.is_empty()
             || envelope.body.support.is_some()
             || !envelope.body.support_runs.is_empty()
             || !envelope.body.healing.is_empty()

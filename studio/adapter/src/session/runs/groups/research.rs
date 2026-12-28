@@ -134,3 +134,130 @@ fn суммарный_расчёт_должен_учесть_только_дей
             .all(|o| o.halt == Some(Halt::Funded))
     );
 }
+
+fn personal() -> State {
+    use guild_systems::skills::{
+        Selection,
+        milestones::{Goal, Milestone},
+    };
+    let mut s = away_order();
+    s.progress.gain_experience(400).unwrap();
+    s.skills.training = true;
+    s.skills.schools.nodes[0] = true;
+    s.skills.schools.uses_by_hero.insert(FOUNDER, [9, 0]);
+    s.loadouts[0].set_selection(Selection::from_ids([3, 0, 0]).unwrap());
+    let mut s = assign(s, 1);
+    let goal = Goal {
+        hero: FOUNDER,
+        milestone: Milestone::Warden,
+    };
+    goal.admit(&s, &s.run().unwrap().formation).unwrap();
+    s.enable_series(Some(100)).unwrap();
+    let n = s.active.unwrap().attempt;
+    s.trails
+        .company
+        .series
+        .orders
+        .get_mut(&n)
+        .unwrap()
+        .until_personal = Some(goal);
+    decode(&encode(&s).unwrap()).unwrap()
+}
+fn credit(s: &State) -> State {
+    let mut live = results(s);
+    for row in &mut live.pending {
+        let r = &mut row.member_reports[0];
+        if r.hero_id == FOUNDER {
+            r.school_uses = [1, 0];
+            r.school_mastery = [1, 0];
+        }
+    }
+    let next = live.settle(s).unwrap();
+    decode(&encode(&next).unwrap()).unwrap()
+}
+
+#[test]
+fn личный_рубеж_должен_остановить_только_свою_серию_после_выдачи() {
+    let s = personal();
+    let id = s.active.unwrap().attempt;
+    let mut s = credit(&credit(&s));
+    let before = s.clone();
+    let after = credit(&s);
+    recover_write(&mut s, &after, before.clone());
+    assert_eq!(s, before);
+    recover_write(&mut s, &after, after.clone());
+    assert_eq!(s.treasury.wins(), before.treasury.wins() + 2);
+    assert_eq!(s.skills.schools.uses(FOUNDER), [12, 0]);
+    assert_eq!(
+        s.trails.company.series.orders[&id].halt,
+        Some(Halt::Personal)
+    );
+    assert_eq!(s.sequence(), before.sequence() + 1);
+    assert_eq!(list(&s).len(), 1);
+    let s = part(&s, 101);
+    assert_eq!(list(&s)[0]["cycle"], 2);
+    assert_eq!(s.treasury, after.treasury);
+    assert_eq!(
+        reports(&s)
+            .iter()
+            .find(|r| r["id"] == id.to_string())
+            .unwrap()["until_personal"]["id"],
+        "warden"
+    );
+}
+
+#[test]
+fn чужой_рубеж_должен_отклоняться_при_переносе() {
+    let mut s = personal();
+    let n = s.active.unwrap().attempt;
+    s.trails
+        .company
+        .series
+        .orders
+        .get_mut(&n)
+        .unwrap()
+        .until_personal
+        .as_mut()
+        .unwrap()
+        .hero = HeroId::new(2).unwrap();
+    assert!(encode(&s).is_err());
+}
+
+#[test]
+fn пауза_соседа_должна_пережить_личную_остановку() {
+    let mut s = personal();
+    let n = s.active.unwrap().attempt;
+    let other = s.run_ids().into_iter().find(|&id| id != n).unwrap();
+    s.trails
+        .company
+        .others
+        .get_mut(&other)
+        .unwrap()
+        .playback
+        .paused = true;
+    for _ in 0..3 {
+        let mut live = results(&s);
+        live.pending.retain(|r| r.run_id == n);
+        let mut paused = results(&s)
+            .pending
+            .into_iter()
+            .find(|r| r.run_id == other)
+            .unwrap();
+        paused.member_reports.clear();
+        paused.threats.clear();
+        paused.used = 0;
+        paused.tick = 0;
+        live.pending.push(paused);
+        live.pending[0].member_reports[0].school_uses = [1, 0];
+        live.pending[0].member_reports[0].school_mastery = [1, 0];
+        s = live.settle(&s).unwrap();
+    }
+    let restored = part(&s, 101);
+    assert_eq!(restored.run_ids(), vec![other]);
+    assert!(restored.context(other).unwrap().playback.paused);
+    assert_eq!(restored.trails.company.runs[&other].tick, 0);
+    assert_eq!(
+        restored.trails.company.series.orders[&n].halt,
+        Some(Halt::Personal)
+    );
+}

@@ -60,3 +60,44 @@ pub(super) fn scope(
     }
     Ok((Some(node), format!("{prefix}:until:{id}")))
 }
+
+use guild_systems::skills::milestones::{Goal, Milestone};
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Personal {
+    hero_id: String,
+    id: String,
+}
+
+pub(super) fn personal(
+    s: &State,
+    prefix: String,
+    repeat: bool,
+    cmd: &super::Command,
+    choice: Option<Personal>,
+) -> Result<(Option<Goal>, String), String> {
+    let Some(choice) = choice else {
+        return Ok((None, prefix));
+    };
+    let super::Command::Dispatch(_, slots) = cmd else {
+        return Err(STALE.into());
+    };
+    if !repeat {
+        return Err(STALE.into());
+    }
+    let hero = choice
+        .hero_id
+        .parse()
+        .ok()
+        .and_then(HeroId::new)
+        .filter(|id| id.get().to_string() == choice.hero_id)
+        .ok_or(STALE)?;
+    let milestone = Milestone::parse(&choice.id).ok_or(STALE)?;
+    let goal = Goal { hero, milestone };
+    let (formation, _) = s.locks()?.prepare(&s.roster()?, &s.inventory, *slots)?;
+    goal.admit(s, &formation)?;
+    Ok((
+        Some(goal),
+        format!("{prefix}:personal:{}:{}", hero.get(), milestone.id()),
+    ))
+}

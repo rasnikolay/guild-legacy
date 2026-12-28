@@ -185,6 +185,7 @@ enum Request {
         room: u8,
     },
     Orders {
+        until_personal: Option<focus::Personal>,
         until_focus: Option<String>,
         key: String,
         slots: [String; 5],
@@ -192,6 +193,7 @@ enum Request {
         away: bool,
     },
     Depart {
+        until_personal: Option<focus::Personal>,
         until_focus: Option<String>,
         order_key: Option<String>,
         #[serde(default)]
@@ -613,6 +615,7 @@ impl Session {
                 Ok(json!({"ok":true,"page":"compare_sets","view":view}))
             }
             Orders {
+                until_personal,
                 until_focus,
                 key,
                 slots,
@@ -622,11 +625,13 @@ impl Session {
                 let cmd = atlas::depart(&self.state, &self.prefix, &key, Some(slots))?;
                 let (_, scope) =
                     focus::scope(&self.state, &self.prefix, repeat, until_focus.as_deref())?;
+                let (_, scope) = focus::personal(&self.state, scope, repeat, &cmd, until_personal)?;
                 let (offer, formation) = orders::options(&self.state, &scope, &cmd)?;
                 let rows = orders::rows(&offer, &formation, repeat, away);
                 Ok(json!({"ok":true,"page":"orders","view":{"key":key,"orders":rows}}))
             }
             Depart {
+                until_personal,
                 until_focus,
                 order_key,
                 key,
@@ -653,6 +658,8 @@ impl Session {
                 }
                 let (goal, scope) =
                     focus::scope(&self.state, &self.prefix, repeat, until_focus.as_deref())?;
+                let (personal, scope) =
+                    focus::personal(&self.state, scope, repeat, &cmd, until_personal)?;
                 let choice = order_key
                     .map(|token| orders::select(&self.state, &scope, &cmd, repeat, away, &token))
                     .transpose()?;
@@ -667,13 +674,9 @@ impl Session {
                     if repeat {
                         next.enable_series(if away { Some(runs::away::now()?) } else { None })?;
                         let n = next.active.ok_or(STALE)?.attempt;
-                        next.trails
-                            .company
-                            .series
-                            .orders
-                            .get_mut(&n)
-                            .ok_or(STALE)?
-                            .until_focus = goal;
+                        let order = next.trails.company.series.orders.get_mut(&n).ok_or(STALE)?;
+                        order.until_focus = goal;
+                        order.until_personal = personal;
                     }
                     if let Some(choice) = choice {
                         orders::begin(&mut next, choice)?;

@@ -22,10 +22,12 @@ pub enum Halt {
     Capacity,
     Escort,
     Funded,
+    Personal,
 }
 impl Halt {
     pub fn message(self) -> &'static str {
         match self {
+            Self::Personal => "Личный рубеж достигнут.",
             Self::Funded => "Средств для выбранного исследования достаточно.",
             Self::Manual => "Повтор выключен.",
             Self::Defeat => "Поход завершился поражением.",
@@ -42,6 +44,7 @@ impl Halt {
 pub struct Order {
     pub id: u64,
     pub income: Income,
+    pub until_personal: Option<crate::skills::milestones::Goal>,
     pub until_focus: Option<crate::skills::focus::Research>,
     pub alloy: u64,
     pub clock: Elapsed,
@@ -143,6 +146,7 @@ impl State {
             Order {
                 id,
                 income,
+                until_personal: None,
                 until_focus: None,
                 alloy: 0,
                 clock,
@@ -180,6 +184,12 @@ impl State {
             && !self.trails.company.targets.contains_key(&attempt)
         {
             order.stop(Halt::Target)
+        }
+        if order.halt.is_none()
+            && let Some(goal) = order.until_personal
+            && goal.reached(self, formation).map_err(Error::Invalid)?
+        {
+            order.stop(Halt::Personal);
         }
         if order.halt == Some(Halt::Funded) {
             order.stop(Halt::Funded);
@@ -314,6 +324,17 @@ impl State {
                     .team
                     .0
             };
+            if let Some(goal) = o.until_personal {
+                let reached = goal.reached(self, formation)?;
+                if o.halt == Some(Halt::Personal) && (!reached || c.runs.contains_key(&attempt)) {
+                    return Err(BAD);
+                }
+                if o.halt.is_none() && !reached {
+                    goal.admit(self, formation)?;
+                }
+            } else if o.halt == Some(Halt::Personal) {
+                return Err(BAD);
+            }
             o.income.validate(formation, self)?;
         }
         Ok(())
