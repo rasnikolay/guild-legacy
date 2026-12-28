@@ -138,6 +138,10 @@ func _find_retry() -> bool:
 	_page._retry.pressed.emit()
 	_page._retry.pressed.emit()
 	_expect(_requests == ["fresh","retry"], "Проверка повтора должна запрашиваться один раз")
+	view.focus_id = "41"
+	_page.present(view, origin)
+	_expect(not _page._retry.visible and _page._equip.disabled and _page._forge.disabled, "Номер карточки должен совпадать с находкой")
+	view.focus_id = "42"
 	retry.reason = "Герой занят"
 	_page.present(view, origin)
 	_page._retry.pressed.emit()

@@ -378,6 +378,7 @@ func _process(delta: float) -> void:
 			_comparison = {}
 		_returning = {}
 		if page == "receipt" and op == "map":
+			_remaining = {}
 			_forecast = {}
 		if page == "map" and op == "report" and not _forecast.is_empty():
 			_forecast = {}

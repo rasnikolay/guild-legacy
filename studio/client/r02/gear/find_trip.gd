@@ -41,7 +41,7 @@ static func gear_problem(trip: Dictionary, view: Dictionary) -> String:
 
 static func comparison(view: Dictionary, trip: Dictionary) -> Dictionary:
 	var data: Variant = view.get("find_compare")
-	if not data is Dictionary or data.get("hero_id") != trip.hero_id or data.get("focus_id") != trip.item_id:
+	if view.get("focus_id") != trip.item_id or not data is Dictionary or data.get("hero_id") != trip.hero_id or data.get("focus_id") != trip.item_id:
 		return {}
 	var items := {}
 	for item in data.items:

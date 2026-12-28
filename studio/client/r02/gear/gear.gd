@@ -423,12 +423,13 @@ func _controls() -> void:
 	heroes.disabled = busy
 	_open_sets.disabled = busy
 	var blocked: bool = busy or item.get("key", "") == ""
+	var conflict := not _origin.is_empty() and not _problem.is_empty()
 	var removable: bool = not _stock and _slot != 0 and item.get("can_unequip", false)
-	_equip.disabled = blocked or not (removable or (_stock and item.get("can_equip", false)))
+	_equip.disabled = blocked or conflict or not (removable or (_stock and item.get("can_equip", false)))
 	_trial.visible = _board.shows_trial()
 	_trial.disabled = blocked or not _trial.visible
 	_pin.disabled = blocked or not item.get("can_pin", false)
-	_forge.disabled = blocked or not item.get("can_forge", false)
+	_forge.disabled = blocked or conflict or not item.get("can_forge", false)
 	_pin.tooltip_text = item.get("busy_reason", "")
 	_pin.icon = Art.material("pin") if _pin.tooltip_text.is_empty() else Art.material("guard")
 	_forge.tooltip_text = _pin.tooltip_text
