@@ -4,7 +4,7 @@ use crate::{
     campaign::State,
     forge::{ForgeError, salvage_yield},
     ids::ItemId,
-    inventory::{Inventory, InventoryError, Item},
+    inventory::{Inventory, InventoryError, Item, Source},
     loadouts::check_salvage,
     treasury::Treasury,
 };
@@ -35,16 +35,63 @@ pub fn prices(state: &State) -> impl Iterator<Item = (&Item, Result<u64, ForgeEr
                 Ok(())
             })
             .map_err(|_| ForgeError::StalePreview)
-            .and_then(|_| salvage_yield(item, stored, || blades > 1))
-            .and_then(|metal| {
-                state
-                    .treasury
-                    .after_salvage(metal)
-                    .map_err(ForgeError::Treasury)?;
-                Ok(metal)
-            });
+            .and_then(|_| price_for(state, item, stored, blades));
         (item, price)
     })
+}
+
+fn price_for(state: &State, item: &Item, stored: bool, blades: usize) -> Result<u64, ForgeError> {
+    let metal = salvage_yield(item, stored, || blades > 1)?;
+    state
+        .treasury
+        .after_salvage(metal)
+        .map_err(ForgeError::Treasury)?;
+    Ok(metal)
+}
+
+/// Только для разгрузки при отсутствии свободной строки. Происхождение
+/// булавки не записывается: без исходного итога цель исключить нельзя.
+pub fn release_candidates(state: &State) -> HashSet<ItemId> {
+    let company = &state.trails.company;
+    let ordinary: Vec<_> = state
+        .last
+        .iter()
+        .map(|end| (end, state.trails.last_selection))
+        .chain(company.previous.iter().map(|row| (&row.end, row.selection)))
+        .filter_map(|(end, selection)| {
+            let reward = end.reward?;
+            (selection.and_then(|d| d.goal) != Some(reward.spec)).then_some(reward)
+        })
+        .collect();
+    let blades = state
+        .inventory
+        .items()
+        .filter(|item| item.usable_blade())
+        .count();
+    let mut ids = HashSet::new();
+    for (item, price) in prices(state) {
+        match price {
+            Ok(_) => return HashSet::new(),
+            // Склад, занятость и оба набора уже проверены в prices.
+            Err(ForgeError::Inventory(InventoryError::Pinned)) => {}
+            Err(_) => continue,
+        }
+        if (item.issued().source == Source::Route && !ordinary.contains(&item.issued()))
+            || company
+                .targets
+                .values()
+                .any(|target| target.found == Some(item.id()))
+        {
+            continue;
+        }
+        if let Ok(copy) =
+            Item::restore_with_reforge(item.issued(), item.level(), false, item.reforged())
+            && price_for(state, &copy, true, blades).is_ok()
+        {
+            ids.insert(item.id());
+        }
+    }
+    ids
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -183,6 +230,70 @@ mod tests {
 
     fn id(n: u128) -> ItemId {
         ItemId::new(n).unwrap()
+    }
+
+    fn pinned_stock() -> State {
+        let mut s = stock();
+        s.inventory = Inventory::migrate(FOUNDER, (1, 10), [(2, 9)]).unwrap();
+        s.inventory.set_pinned(id(2), true).unwrap();
+        s
+    }
+
+    #[test]
+    fn разгрузка_не_должна_предлагать_булавку_при_свободной_строке() {
+        assert!(release_candidates(&stock()).is_empty());
+    }
+
+    #[test]
+    fn разгрузка_должна_учесть_защиту_второго_набора_под_булавкой() {
+        use crate::loadouts::{Loadout, Preset};
+        let mut s = pinned_stock();
+        assert_eq!(release_candidates(&s), HashSet::from([id(2)]));
+        let mut set = Loadout::empty("Запас");
+        set.slots[0] = Some(id(2));
+        s.loadouts[0]
+            .save(Preset::Second, set, &s.inventory)
+            .unwrap();
+        assert!(release_candidates(&s).is_empty());
+    }
+
+    #[test]
+    fn разгрузка_не_должна_предлагать_последний_пригодный_клинок() {
+        let mut s = pinned_stock();
+        s.inventory = Inventory::migrate(FOUNDER, (1, 1), [(2, 9)]).unwrap();
+        s.inventory.set_pinned(id(2), true).unwrap();
+        assert!(release_candidates(&s).is_empty());
+    }
+
+    #[test]
+    fn разгрузка_не_должна_предлагать_переполнение_казны() {
+        let mut s = pinned_stock();
+        s.treasury = Treasury::from_validated(
+            Amount {
+                gold: 3,
+                metal: u64::MAX,
+            },
+            1,
+        );
+        assert!(release_candidates(&s).is_empty());
+    }
+
+    #[test]
+    fn разгрузка_не_должна_снимать_защиту_цели_или_неизвестной_выдачи() {
+        use crate::{drops::atlas_data::Departure, grants::CURRENT};
+        let mut s = stock();
+        s.inventory = Inventory::migrate_with_reward(FOUNDER, (1, 10), [(14, 9)], 14).unwrap();
+        s.inventory.set_pinned(id(14), true).unwrap();
+        assert_eq!(release_candidates(&s), HashSet::from([id(14)]));
+        s.trails.last_selection = Some(Departure {
+            key: CURRENT.latest(0, 0).unwrap(),
+            completed: 0,
+            goal: Some(s.inventory.item(id(14)).unwrap().issued().spec),
+        });
+        assert!(release_candidates(&s).is_empty());
+        s.last = None;
+        s.trails.last_selection = None;
+        assert!(release_candidates(&s).is_empty());
     }
 
     pub(super) fn stock() -> State {
