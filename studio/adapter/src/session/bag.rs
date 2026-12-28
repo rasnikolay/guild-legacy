@@ -360,6 +360,104 @@ mod tests {
         treasury::{Amount, Treasury},
     };
 
+    #[test]
+    fn справочник_сумки_должен_совпасть_с_пробой_при_нехватке_металла() {
+        use guild_systems::forge::{self, Action};
+        let s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let money = Treasury::from_validated(Amount { gold: 6, metal: 1 }, 1);
+        let id = s.inventory.last_item_id();
+        let preview =
+            forge::preview(&s.inventory, &money, s.revision, id, Action::Sharpen).unwrap();
+        let table = sharpen_prices();
+        assert_eq!(
+            table["by_rank"]["+0"],
+            json!({"gold":3,"metal":2,"next":"+1"})
+        );
+        assert_eq!(table["limit"], "+3");
+        assert!(table["by_rank"].get("+3").is_none());
+        assert_eq!(
+            preview.balance_after(),
+            Err(TreasuryError::InsufficientFunds {
+                missing: Amount { gold: 0, metal: 1 }
+            })
+        );
+    }
+
+    #[test]
+    fn справочник_сумки_должен_сохранить_выбор_номера_в_двух_наборах_при_пересчёте() {
+        use guild_systems::{
+            forge::{self, Action},
+            inventory::{Inventory, Slot},
+            loadouts::{Preset, references},
+        };
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let spec = ItemSpec {
+            def: ItemDef::Gloves,
+            base: 3,
+            quality: Quality::Green,
+            property: None,
+        };
+        for _ in 2..=112 {
+            s.inventory.issue(spec).unwrap();
+        }
+        let id = ItemId::new(12).unwrap();
+        let other = ItemId::new(112).unwrap();
+        s.inventory = Inventory::restore(
+            other,
+            s.inventory.heroes().map(|(hero, e)| (hero, e.clone())),
+            s.inventory
+                .storage()
+                .iter()
+                .copied()
+                .filter(|item| item.id() == id || item.id().get() >= 102)
+                .collect(),
+        )
+        .unwrap();
+        assert_eq!(s.inventory.storage().len(), 12);
+        for item in [id, other, other] {
+            s.inventory.sharpen(item).unwrap();
+        }
+        for preset in [Preset::First, Preset::Second] {
+            let mut set = s.loadouts[0].get(preset).clone();
+            set.slots[Slot::Gloves as usize] = Some(id);
+            s.loadouts[0].save(preset, set, &s.inventory).unwrap();
+        }
+        s.treasury = Treasury::from_validated(Amount { gold: 4, metal: 2 }, 1);
+        let table = sharpen_prices();
+        let quote = |s: &State, id| {
+            forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).unwrap()
+        };
+        for item in [id, other] {
+            let preview = quote(&s, item);
+            let step = &table["by_rank"][format!("+{}", preview.item().level())];
+            let forge::Change::Sharpen { after, cost, .. } = preview.change() else {
+                unreachable!()
+            };
+            assert_eq!(
+                step,
+                &json!({"gold":cost.gold,"metal":cost.metal,"next":format!("+{}",after.level())})
+            );
+            assert_eq!(preview.balance_after().is_ok(), item == id);
+        }
+        let before = s.clone();
+        let shown = quote(&s, id);
+        assert!(Review::new(&s, &[id]).is_err());
+        assert_eq!(s, before);
+        let mut credited = s.treasury.after_salvage(1).unwrap();
+        assert_eq!(
+            forge::confirm(&mut s.inventory, &mut credited, s.revision, &shown),
+            Err(ForgeError::StalePreview)
+        );
+        assert_eq!(s.inventory, before.inventory);
+        forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &shown).unwrap();
+        assert!(forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &shown).is_err());
+        assert_eq!(s.treasury.balance(), Amount::default());
+        assert_eq!(s.inventory.item(other), before.inventory.item(other));
+        assert_eq!(s.inventory.item(id).unwrap().level(), 2);
+        assert_eq!(references(&s.loadouts, id).count(), 2);
+        assert!(Review::new(&s, &[id]).is_err());
+    }
+
     fn held_stock() -> (State, ItemId) {
         let step = |s: &State, cmd| s.apply(s.revision, cmd).unwrap().unwrap();
         let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
