@@ -162,6 +162,27 @@ func _motion() -> Motion:
 	return m
 
 
+# Cast only the raised shell. The eight feet already shade their own
+# contact points and must not slide when the shoulders turn or recoil.
+func cast_on(layer: CanvasItem, at: Vector2, shear: Vector2, ink: Color, wet: float) -> void:
+	var m := _motion()
+	var height := m.ground.y - m.chest.y
+	var ground := at + position + m.ground * scale.x
+	var shell := Transform2D(_across.angle() + m.turn + m.tilt, m.back - m.chest)
+	var extent := Vector2(40, 45) * (1.0 + 0.024 * m.breath)
+	var rect := Rect2(-extent * 0.5, extent)
+	var floor_pose := Transform2D(Vector2.RIGHT * scale.x, Vector2.DOWN * scale.x * 0.77,
+			ground + shear * height * scale.x)
+	layer.draw_set_transform_matrix(floor_pose * shell)
+	layer.draw_texture_rect(BACK, rect, false, ink)
+	if wet > 0.0:
+		var mirror := Transform2D(Vector2.RIGHT * scale.x, Vector2.UP * scale.x * 0.52,
+				ground + Vector2.DOWN * height * scale.x * 0.6)
+		layer.draw_set_transform_matrix(mirror * shell)
+		layer.draw_texture_rect(BACK, rect, false, Color(0.63, 0.75, 0.86, wet))
+	layer.draw_set_transform(Vector2.ZERO)
+
+
 func _draw() -> void:
 	var m := _motion()
 	# All eight legs fit behind the flared rim. Draw the far fan first.

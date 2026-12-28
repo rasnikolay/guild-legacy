@@ -545,9 +545,14 @@ func cast_on(floor_layer: Node2D) -> void:
 	var cut := Rect2(-extent * 0.5, extent)
 	var image := MASS if _armored else LIMBS
 	var ink := Color(0.055, 0.037, 0.08, (0.32 + 0.06 * _light) * _grounded)
+	# Keep the broad leg silhouette on the floor. Split its former opacity
+	# between the footprint and the shell instead of stacking two full shadows.
+	if not _armored:
+		_model.cast_on(floor_layer, position, _shadow, Color(ink, ink.a * 0.72), wet)
+		ink.a *= 0.38
 	floor_layer.draw_set_transform(center, tilt, Vector2(unit, unit * 0.77))
 	floor_layer.draw_texture_rect(image, cut, false, ink)
-	if wet > 0.0:
+	if _armored and wet > 0.0:
 		floor_layer.draw_set_transform(position + Vector2.DOWN * rise * 0.6,
 				-tilt, Vector2(unit, -unit * 0.52))
 		floor_layer.draw_texture_rect(image, cut, false, Color(0.16, 0.25, 0.34, wet))
