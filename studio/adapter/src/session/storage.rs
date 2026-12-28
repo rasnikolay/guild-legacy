@@ -50,6 +50,33 @@ pub(super) fn resume(s: &State, saved: &State) -> Result<Option<State>, String> 
     Ok(Some(next))
 }
 
+// Только точное перечитывание снятой остановки с прежней границей входа
+// позволяет продолжить расчёт. Долговечность замены всё ещё не подтверждена.
+pub(super) fn recovered_resume(
+    next: &State,
+    current: &State,
+    opening: Option<u64>,
+    live: &super::runs::Live,
+    mut reply: Value,
+    error: String,
+) -> Result<Value, String> {
+    if current != next
+        || !live.waiting()
+        || live.held_opening() != opening
+        || reply["home"]["away_pending"] != true
+        || reply["home"]["storage_hold"] != false
+    {
+        return Err(error);
+    }
+    reply["ok"] = false.into();
+    reply["code"] = "resume_recovered".into();
+    reply["error"] = format!(
+        "Продолжение перечитано. Сохранность при отключении питания не подтверждена. {error}"
+    )
+    .into();
+    Ok(reply)
+}
+
 impl Session {
     // Переполнение может обнаружиться ещё при расчёте места для повтора.
     pub(super) fn storage_error(&mut self, error: String) -> String {
@@ -67,7 +94,20 @@ impl Session {
     pub(super) fn resume_storage(&mut self) -> Result<Value, String> {
         let saved = self.store.read()?.ok_or(STALE)?;
         if let Some(next) = resume(&self.state, &saved)? {
-            self.persist(next)?;
+            let opening = self.live.held_opening();
+            if let Err(error) = self.persist(next.clone()) {
+                if self.profiles.unavailable || self.page != Page::Home {
+                    return Err(error);
+                }
+                return recovered_resume(
+                    &next,
+                    &self.state,
+                    opening,
+                    &self.live,
+                    self.reply("home", Value::Null),
+                    error,
+                );
+            }
         }
         self.live.time = Default::default();
         self.live.storage_hold = false;

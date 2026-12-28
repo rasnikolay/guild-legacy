@@ -316,6 +316,37 @@ mod tests {
     use crate::wire::{decode, encode};
 
     #[test]
+    fn перечитанное_возобновление_должно_сохранить_перерыв_и_предупреждение() {
+        use crate::session::storage;
+        let mut held = away_order();
+        held.trails.company.storage_hold = true;
+        let next = storage::resume(&held, &held).unwrap().unwrap();
+        let bytes =
+            crate::store::encode_commit(&held, &encode(&held).unwrap(), &next, true).unwrap();
+        let saved = decode(&bytes).unwrap();
+        let opening = Some(101);
+        let mut live = Live::after_write_error(&saved, opening).unwrap();
+        let mut reply = serde_json::json!({"page":"home","ok":true,"home":{"storage_hold":false}});
+        live.progress(&mut reply["home"]);
+        let error = "Не подтверждена синхронизация каталога".to_string();
+        let result = |current: &State, at| {
+            storage::recovered_resume(&next, current, at, &live, reply.clone(), error.clone())
+        };
+        assert!(result(&held, opening).is_err());
+        assert!(result(&saved, Some(102)).is_err());
+        let reply = result(&saved, opening).unwrap();
+        assert_eq!(reply["code"], "resume_recovered");
+        assert_eq!(reply["ok"], false);
+        assert_eq!(reply["home"]["away_pending"], true);
+        assert!(reply["error"].as_str().unwrap().contains(&error));
+        let end = live.stage_portion(&saved, false).unwrap().unwrap();
+        let order = &end.trails.company.series.orders[&held.sequence()];
+        assert_eq!(order.clock.confirmed_through(), 101);
+        assert_eq!(end.treasury.wins(), held.treasury.wins());
+        assert!(!Live::recover(&end).unwrap().waiting());
+    }
+
+    #[test]
     fn разгрузка_должна_сохранить_час_до_входа_при_отказе_и_потере_ответа() {
         use crate::session::storage;
         use guild_systems::salvage::Review;
