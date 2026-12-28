@@ -132,11 +132,27 @@ func _select(index: int) -> void:
 	_tabs[index].grab_focus()
 
 
+func _changed_protection(panel: RichTextLabel) -> void:
+	if not _offer.get("save", false) or not _offer.get("impact") is Dictionary:
+		return
+	for entry: Dictionary in _offer.impact.get("items", []):
+		var old_count: int = entry.sets_before.size()
+		var new_count: int = entry.sets_after.size()
+		if old_count <= new_count:
+			continue
+		var consequence := "Защита наборами исчезнет" if new_count == 0 else "Защита другим набором останется"
+		panel.push_color(Color("ffb092"))
+		panel.add_text("№%s · ссылок %d → %d\n%s\n" % [entry.id, old_count, new_count, consequence])
+		panel.pop()
+
+
 func _list(panel: RichTextLabel, caption: String, items: Array, skills: String, before: Array = [], role: Variant = null) -> void:
 	panel.clear()
 	panel.push_color(Art.GOLD)
 	panel.add_text(caption + "\n")
 	panel.pop()
+	if panel == _next:
+		_changed_protection(panel)
 	if role is Dictionary:
 		panel.push_color(Color("99ebc7"))
 		panel.add_text(role.title + " · " + role.effect + "\n")
