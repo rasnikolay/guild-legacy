@@ -6,6 +6,7 @@ const FADE_SECONDS := 0.55
 const PAUSE_GAIN := 0.38
 
 var _home := AudioStreamPlayer.new()
+var _music := preload("res://features/ambience/music.gd").new()
 var _dungeon := AudioStreamPlayer.new()
 var _rain := AudioStreamPlayer.new()
 var _rainfall := 0.0
@@ -23,6 +24,8 @@ func _ready() -> void:
 	_silent_scene = owner != null and DisplayServer.get_name() == "headless"
 	if _silent_scene:
 		_muted = true
+	_music.name = "Music"
+	add_child(_music)
 	_home.stream = Clips.HEARTH
 	_dungeon.stream = Clips.DRAFT
 	_rain.stream = Clips.SHOWER
@@ -62,6 +65,7 @@ func set_rain(value: float) -> void:
 func set_paused(value: bool) -> void:
 	if value != _paused:
 		_paused = value
+		_music.set_paused(value)
 		if _paused:
 			_detail.stop()
 		set_process(not _muted)
@@ -86,6 +90,7 @@ func equipped(sharpened := false) -> void:
 func _switch_background() -> void:
 	if not _detail.is_inside_tree():
 		return
+	_music.play_place(_place, _muted)
 	_detail.stop()
 	if _muted or _place == "silent":
 		for bed in [_home, _dungeon, _rain]:
