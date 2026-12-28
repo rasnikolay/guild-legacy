@@ -179,6 +179,11 @@ func _trace() -> void:
 		# Send the back row above or below the front pair, keeping
 		# separate lanes even at the same tick.
 		bend.y += [-14.0, 14.0, -68.0, 0.0, 68.0][slot]
+		# A steep branch drawn through the first body looks like an attack
+		# from that body. Bow towards the sword, keeping both keys exact.
+		if fan and absf(_tip.y) > absf(_tip.x) and not redirected:
+			bend.x = _tip.x * 0.5 - minf(110.0, absf(_tip.y) * 0.64)
+			bend.y = _tip.y * 0.48
 	_path.resize(13)
 	for i in 13:
 		var t := i / 12.0
@@ -243,6 +248,8 @@ func paint_below(layer: Node2D) -> void:
 		colors.append(Color(tint, (1.0 - trail) * lerpf(0.13, 0.72, t)))
 	layer.draw_set_transform(position)
 	if across:
+		if fan and slot >= 0:
+			layer.draw_polyline(_path, Color(tint, 0.20 * energy), (width + 7.0) * energy, true)
 		layer.draw_polyline(_path, Color(Intent.INK, 0.54 * energy), width * energy + 2.4, true)
 	layer.draw_polyline_colors(_path, colors, width * energy, true)
 	layer.draw_polyline(_path, Color(Color.WHITE, energy * (0.36 if fan else 0.78)), 1.4, true)
@@ -276,14 +283,16 @@ func _draw() -> void:
 		elif stopped:
 			draw_arc(Vector2.ZERO, 4.5, 0, TAU, 12, Color(ICE, energy), 2.5, true)
 		elif fan and not redirected:
-			# The two lips end on this facet, not in the gap between bodies.
-			var wing := tangent.orthogonal() * (5.0 if secondary else 7.0)
-			var fork := -tangent * 7.0
-			draw_polyline(PackedVector2Array([fork + wing, Vector2.ZERO, fork - wing]),
-					Color(PAPER, energy), 2.4, true)
+			# Paired notches need a dark cut against the bright shell.
+			var wing := tangent.orthogonal() * (7.0 if secondary else 9.0)
+			var fork := -tangent * 11.0
+			var split_cut := PackedVector2Array([fork + wing, Vector2.ZERO, fork - wing])
+			draw_polyline(split_cut, Color(Intent.INK, energy), 6.0, true)
+			draw_polyline(split_cut, Color(PAPER, energy), 2.8, true)
 		elif slot >= 0 and not tangent.is_zero_approx():
 			var edge := tangent.orthogonal() * 3.5 * energy
 			var heel := -tangent * 5.0
+			draw_line(-tangent * extent, Vector2.ZERO, Color(Intent.INK, energy), 8.0 * energy, true)
 			draw_colored_polygon(PackedVector2Array([-tangent * extent, heel + edge,
 					Vector2.ZERO, heel - edge]), Color(PAPER, energy))
 		else:
