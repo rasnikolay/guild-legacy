@@ -282,6 +282,7 @@ pub struct Session {
     teams_offer: Option<(String, crate::company::teams::Review)>,
     preset_offer: Option<crate::company::preset::Review>,
     retry: Option<atlas::Retry>,
+    find_retry: Option<atlas::FindRetry>,
     target: Option<guild_systems::loadouts::target::Target>,
     path_items: path_gear::Shown,
     gear_focus: Option<ItemId>,
@@ -316,6 +317,7 @@ impl Session {
             teams_offer: None,
             preset_offer: None,
             retry: None,
+            find_retry: None,
             target: None,
             path_items: Default::default(),
             gear_focus: None,
@@ -389,6 +391,23 @@ impl Session {
         if self.live.waiting() && !matches!(request, Home | CatchUp) {
             return Err(STALE.into());
         }
+        if matches!(
+            (&request, self.page),
+            (Equip { .. } | Unequip { .. } | Forge { .. }, Page::Gear)
+                | (Confirm { .. }, Page::Forge)
+        ) && let Some(find) = &self.find_retry
+        {
+            let reason = find
+                .check(&self.state, self.selected_hero, find.run)
+                .err()
+                .or_else(|| {
+                    (!self.prefix.ends_with(&format!(":{}", self.state.revision)))
+                        .then(|| STALE.to_string())
+                });
+            if let Some(reason) = reason {
+                return self.stock(find.focus(&self.state), &reason);
+            }
+        }
         match request {
             CatchUp if self.page == Page::Home => self.catch_up(false),
             Home if self.live.waiting() => self.catch_up(true),
@@ -411,6 +430,14 @@ impl Session {
             }
             Observe { run_id } if matches!(self.page, Page::Home | Page::Map | Page::Fight) => {
                 self.observe(run_id.parse().map_err(|_| STALE)?)
+            }
+            Report { run_id } if self.page == Page::Gear => {
+                let id = run_id.parse().map_err(|_| STALE)?;
+                let find = self.find_retry.as_ref().ok_or(STALE)?;
+                if let Err(reason) = find.check(&self.state, self.selected_hero, id) {
+                    return self.stock(find.focus(&self.state), &reason);
+                }
+                self.report(id)
             }
             Report { run_id } if matches!(self.page, Page::Home | Page::Receipt) => {
                 self.report(run_id.parse().map_err(|_| STALE)?)
@@ -456,6 +483,9 @@ impl Session {
                     Page::Receipt => self
                         .gear_focus
                         .filter(|id| self.state.inventory.item(*id).is_some()),
+                    Page::Forge if self.find_retry.is_some() => {
+                        self.find_retry.as_ref().and_then(|f| f.focus(&self.state))
+                    }
                     Page::Forge | Page::Trial => self.gear_focus,
                     Page::Progress => {
                         let path =
@@ -822,6 +852,9 @@ impl Session {
             self.retry = None;
             self.target = None;
         }
+        if !matches!(page, Page::Gear | Page::Forge) {
+            self.find_retry = None;
+        }
         self.page = page;
         if page == Page::Saves {
             self.selected_hero = guild_systems::campaign::FOUNDER;
@@ -910,6 +943,9 @@ impl Session {
         let mut view =
             gear_page::view_for(&self.state, self.selected_hero, &self.prefix, focus, window)?;
         self.add_outfits(&mut view)?;
+        if let Some(find) = &self.find_retry {
+            view["find_retry"] = find.view(&self.state, self.selected_hero);
+        }
         for group in view["slots"].as_array().ok_or(STALE)? {
             for card in group["items"]
                 .as_array()

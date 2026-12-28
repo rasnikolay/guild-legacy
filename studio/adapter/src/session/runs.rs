@@ -388,21 +388,17 @@ impl Session {
         }
     }
     pub(super) fn report(&mut self, id: u64) -> Result<Value, String> {
-        let n = self
-            .state
-            .last
-            .iter()
-            .filter(|_| !self.state.trails.company.series.continuing)
-            .chain(self.state.trails.company.previous.iter().map(|r| &r.end))
-            .find(|e| self.state.assignment(e.attempt) == id)
-            .ok_or(STALE)?
-            .attempt;
+        let n = views::report_for(&self.state, id).ok_or(STALE)?.attempt;
         let mut view = views::archived(&self.state, n)?;
         rotation::describe(&mut view, &self.state, n);
         view["compare_enabled"] = true.into();
         view["run_id"] = id.to_string().into();
         self.open_page(Page::Receipt)?;
         self.retry = super::atlas::Retry::capture(&self.state, n);
+        self.find_retry = self.retry.as_ref().and_then(|r| {
+            super::atlas::FindRetry::capture(&self.state, r, id, self.selected_hero, &view)
+        });
+        view["find_retry_enabled"] = self.find_retry.is_some().into();
         self.target = self.state.trails.company.targets.get(&n).copied();
         if let Some(t) = self.target {
             view["set_target"] =

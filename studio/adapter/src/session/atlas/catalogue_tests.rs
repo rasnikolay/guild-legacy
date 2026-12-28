@@ -548,6 +548,56 @@ mod parallel {
         assert_eq!(mission.departure.goal, s.target_departure(2).unwrap().goal);
     }
     #[test]
+    fn заточка_надетой_должна_вернуть_сравнение_к_исходной_находке() {
+        use guild_systems::forge::{self, Action};
+        let mut s = ready();
+        let item = s.last.unwrap().reward.unwrap();
+        let old = s.inventory.issue(item.spec).unwrap().id;
+        let s = step(&s, Command::Equip(old));
+        let view = views::archived(&s, 1).unwrap();
+        let find =
+            FindRetry::capture(&s, &Retry::capture(&s, 1).unwrap(), 1, FOUNDER, &view).unwrap();
+        let cmd = Command::Forge(Box::new(
+            forge::preview(&s.inventory, &s.treasury, s.revision, old, Action::Sharpen).unwrap(),
+        ));
+        let paid = step(&s, cmd.clone());
+        assert!(paid.apply(paid.revision, cmd).is_err());
+        let gear = crate::gear_page::view(&paid, "new", find.focus(&paid), None).unwrap();
+        assert_eq!(gear["focus_id"], view["find_id"]);
+        assert_eq!(gear["find_compare"]["worn_id"], old.get().to_string());
+        assert_eq!(gear["find_compare"]["items"][0]["level"], 1);
+        assert_eq!(gear["find_compare"]["items"][1]["level"], 0);
+        let worn = step(&paid, Command::Equip(item.id));
+        assert_eq!(worn.treasury, paid.treasury);
+        assert!(find.check(&worn, FOUNDER, 1).is_ok());
+    }
+    #[test]
+    fn находка_должна_вернуть_исходный_строй_после_фоновой_выдачи() {
+        let s = finish(single(&single(&ready(), 2), 3), 2);
+        let hero = HeroId::new(2).unwrap();
+        let v = views::archived(&s, 2).unwrap();
+        let r = Retry::capture(&s, 2).unwrap();
+        let find = FindRetry::capture(&s, &r, 2, hero, &v).unwrap();
+        let after = finish(s, 3);
+        assert!(find.check(&after, hero, 2).is_ok());
+        assert_eq!(find.view(&after, hero)["slots"], v["slots"]);
+        assert!(find.check(&after, hero, 3).is_err());
+        assert!(find.check(&after, FOUNDER, 2).is_err());
+        let mut changed = find.clone();
+        changed.retry.slots.swap(0, 1);
+        assert!(changed.check(&after, hero, 2).is_err());
+        changed.retry = r.clone();
+        changed.retry.key.difficulty += 1;
+        assert!(changed.check(&after, hero, 2).is_err());
+        changed.retry = r.clone();
+        changed.item = after.last.unwrap().reward.unwrap();
+        assert!(changed.check(&after, hero, 2).is_err());
+        let mut next = single(&after, 2);
+        assert!(find.check(&next, hero, 2).is_err());
+        r.link(&mut next).unwrap();
+        assert_eq!(copy(&next).trails.company.retries[&4], 2);
+    }
+    #[test]
     fn заточка_должна_сохранить_повтор_без_повторной_оплаты() {
         use crate::session::Page::*;
         use guild_systems::{

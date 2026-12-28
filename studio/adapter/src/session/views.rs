@@ -96,6 +96,14 @@ pub(super) fn run_by_id(s: &State, id: u64) -> Option<Value> {
     Some(view)
 }
 
+pub(super) fn report_for(s: &State, id: u64) -> Option<&guild_systems::campaign::Outcome> {
+    s.last
+        .iter()
+        .filter(|_| !s.trails.company.series.continuing)
+        .chain(s.trails.company.previous.iter().map(|r| &r.end))
+        .find(|e| s.assignment(e.attempt) == id)
+}
+
 pub(super) fn last_item(s: &State) -> Option<ItemId> {
     s.last
         .and_then(|end| end.reward)

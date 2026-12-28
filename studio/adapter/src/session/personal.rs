@@ -53,6 +53,9 @@ impl Session {
             .ok_or(STALE)?;
         self.state.roster()?.hero(hero).map_err(|_| STALE)?;
         let previous = self.selected_hero;
+        if hero != previous {
+            self.find_retry = None;
+        }
         self.selected_hero = hero;
         let result = match page.as_str() {
             "gear" => self.stock(None, ""),

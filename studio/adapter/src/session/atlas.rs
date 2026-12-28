@@ -120,6 +120,7 @@ pub(super) fn depart(
 
 // Сохраняем исходные ссылки открытого отчёта, даже когда его вытесняет
 // завершившийся в фоне отряд. Ключ по ним пересобираем на каждой новой карте.
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct Retry {
     attempt: u64,
     key: guild_systems::grants::Key,
@@ -183,6 +184,76 @@ impl Retry {
         Ok(
             json!({"attempt_id":self.attempt.to_string(),"route_id":self.key.route,"difficulty":self.key.difficulty,"slots":self.slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string())),"goal_key":key,"reason":reason}),
         )
+    }
+}
+
+// Привязка живёт только до выхода из снаряжения и кузницы.
+#[derive(Clone)]
+pub(super) struct FindRetry {
+    retry: Retry,
+    pub(super) run: u64,
+    hero: guild_systems::ids::HeroId,
+    item: guild_systems::inventory::IssuedItem,
+}
+impl FindRetry {
+    pub(super) fn capture(
+        s: &State,
+        retry: &Retry,
+        run: u64,
+        hero: guild_systems::ids::HeroId,
+        view: &Value,
+    ) -> Option<Self> {
+        if !retry.slots.contains(&Some(hero)) || !view["has_find"].as_bool()? {
+            return None;
+        }
+        let id = guild_systems::ids::ItemId::new(view["find_id"].as_str()?.parse().ok()?)?;
+        let item = s.inventory.item(id)?.issued();
+        Some(Self {
+            retry: retry.clone(),
+            run,
+            hero,
+            item,
+        })
+    }
+    pub(super) fn focus(&self, s: &State) -> Option<guild_systems::ids::ItemId> {
+        s.inventory
+            .item(self.item.id)
+            .filter(|i| i.issued() == self.item)
+            .map(|i| i.id())
+    }
+    pub(super) fn check(
+        &self,
+        s: &State,
+        hero: guild_systems::ids::HeroId,
+        run: u64,
+    ) -> Result<(), String> {
+        let n = self.retry.attempt;
+        if hero != self.hero
+            || run != self.run
+            || s.assignment(n) != run
+            || Retry::capture(s, n).as_ref() != Some(&self.retry)
+        {
+            return Err("Исходный отчёт или состав изменился. Откройте итог заново.".into());
+        }
+        let reward = super::views::report_for(s, run)
+            .filter(|e| e.attempt == n)
+            .and_then(|e| e.reward);
+        if reward != Some(self.item)
+            || self.focus(s).is_none()
+            || super::views::foreign_owner(s, self.item.id, hero)
+        {
+            return Err("Находка недоступна этому герою. Проверьте склад и владельца.".into());
+        }
+        s.locks()?
+            .prepare(&s.roster()?, &s.inventory, self.retry.slots)?;
+        Ok(())
+    }
+    pub(super) fn view(&self, s: &State, hero: guild_systems::ids::HeroId) -> Value {
+        let r = &self.retry;
+        json!({"run_id":self.run.to_string(),"attempt_id":r.attempt.to_string(),"hero_id":self.hero.get().to_string(),
+           "item_id":self.item.id.get().to_string(),"route_id":r.key.route,"difficulty":r.key.difficulty,
+           "slots":r.slots.map(|h|h.map_or_else(String::new,|v|v.get().to_string())),
+           "reason":self.check(s,hero,self.run).err().unwrap_or_default()})
     }
 }
 
