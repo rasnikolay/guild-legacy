@@ -270,12 +270,15 @@ func _check_receipt() -> void:
 	root.add_child(receipt)
 	var source := {"kind":"salvage", "item_id":"9007199254740993", "metal":1, "text":"Проверка вещи"}
 	var goal := {"id":"training", "title":"Цель", "effect":"Пример", "ready":true, "selected":false,
-		"available":false, "busy_reason":"", "cost":{"gold":5,"metal":2}, "have":{"gold":5,"metal":1},
+		"available":false, "reason":"Нужен 1 металл.", "busy_reason":"",
+		"cost":{"gold":5,"metal":2}, "have":{"gold":5,"metal":1},
 		"missing":{"gold":0,"metal":1}, "source":source}
 	var view := {"room":3, "steps":"100", "seconds":"2", "won":true, "focus":goal}
 	var checks := []
 	receipt.metal_requested.connect(func(): checks.append(receipt.metal_goal.duplicate(true)))
 	receipt.present(view)
+	_expect(receipt._study.is_visible_in_tree() and receipt._study.text.contains("металл 1/2 · Нужен 1 металл"),
+		"До выдачи итог должен показывать запас и нехватку одного металла")
 	_expect(receipt._metal.is_visible_in_tree() and receipt.get_node("%Develop").is_visible_in_tree(),
 		"При нехватке единицы должны остаться оба действия")
 	receipt._metal.pressed.emit()
@@ -284,22 +287,36 @@ func _check_receipt() -> void:
 		"Повторный ввод должен запросить проверку исходного номера ровно один раз")
 	source.item_id = "9007199254740994"
 	_expect(receipt.metal_candidate(view) != checks[0], "Другой экземпляр должен отличаться от показанного")
-	goal.busy_reason = "Занято"
-	receipt.present(view)
+	var busy := view.duplicate(true)
+	busy.focus.busy_reason = "Занято"
+	busy.focus.reason = busy.focus.busy_reason
+	receipt.present(busy)
 	_expect(not receipt._metal.visible, "При занятости прямой переход должен быть скрыт")
-	goal.busy_reason = ""
+	var before := goal.duplicate(true)
+	goal.have.metal += 1
 	goal.missing.metal = 0
+	goal.available = true
+	goal.reason = ""
+	goal.source = {"kind":"none", "text":"Средств достаточно."}
 	_expect(receipt.metal_candidate(view).is_empty(), "После выплаты лишний разбор не нужен")
 	view.contribution_enabled = true
 	goal.contribution = {"expected_gold":"18","gold":"6","metal":"1","groups":[
 		{"status":"done","assignment_id":"81","series":false,"wins":"1","losses":"0","gold":"6","metal":"1"},
 		{"status":"unknown","assignment_id":"82","series":true}],"reason":"Часть данных недоступна"}
 	receipt.present(view)
+	_expect(receipt._study.text.contains("металл 2/2 · Можно изучить") and not receipt._metal.visible,
+		"После выдачи итог должен показывать полный запас и доступность цели")
 	_expect(receipt._study.text.contains("Подтверждено · золото 6") and receipt._study.text.contains("нет подтверждённых данных"),
 		"Текущий вклад должен отличать недоступные итоги от нулевых")
+	# Без недостачи и занятости пояснение приходит непосредственно в reason.
+	var blocked := view.duplicate(true)
+	blocked.focus.available = false
+	blocked.focus.reason = "Действие временно недоступно."
+	receipt.present(blocked)
+	_expect(receipt._study.is_visible_in_tree() and receipt._study.text.contains("металл 2/2 · " + blocked.focus.reason),
+		"Итог должен показывать причину недоступности при полном запасе")
 	view.erase("focus")
-	view.suggested = goal
-	goal.missing.metal = 1
+	view.suggested = before
 	_expect(receipt.metal_candidate(view).is_empty(), "Рекомендация не должна заменять явную цель")
 	var replacements := []
 	receipt.replacement.connect(func(item): replacements.append(item.key))
