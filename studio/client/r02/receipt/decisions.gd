@@ -296,11 +296,13 @@ static func _recorded(view: Dictionary, member: Dictionary) -> bool:
 
 # pair_results относится к последнему залу. Ни выбор пассивной защиты
 # строя, ни best_guard союзника не дают числа поглощения связки владельца.
-static func _guard_effect(member: Dictionary) -> String:
+static func _guard_effect(view: Dictionary, member: Dictionary) -> String:
 	var amount := counter(member, "pair_blocked")
 	var total := counter(member, "blocked")
 	var report: Variant = member.get("threat_report")
-	if not report is Dictionary or amount < 0 or amount > 3 or amount > total:
+	if (not report is Dictionary or amount < 0 or amount > 3 or amount > total
+			or member.get("attempt_id", view.attempt_id) != view.attempt_id
+			or view.battle.get("attempt_id", view.attempt_id) != view.attempt_id):
 		return ""
 	var incoming := counter(report.get("flank"), "contacts")
 	var blocked := counter(report.get("flank"), "blocked")
@@ -315,7 +317,16 @@ static func _guard_effect(member: Dictionary) -> String:
 		return ""
 	if amount == 0:
 		return label + " · первый обход дошёл, дополнительного поглощения нет."
-	return label + " · первый обход · поглощено %d из %d ед. общего блока за зал." % [amount, total]
+	# Проверяем только известные части блока за зал. Лучшее прикрытие
+	# могло прийтись на другой удар. Помощь через brace уже в brace_blocked.
+	var remaining := total - amount - maxi(0, counter(member, "brace_blocked"))
+	for author in view.members:
+		var victim := _guard_target(author, view.members, counter(view.battle, "ticks"))
+		if victim == member and author.facts.best_guard.by_attack == "cover":
+			remaining -= int(author.facts.best_guard.absorbed)
+	if remaining < 0:
+		return ""
+	return label + " · первый обход · поглощено %d из %d ед. общего блока за зал (1 пластина в бою = 1 ед.)." % [amount, total]
 
 
 static func pair_effect(view: Dictionary, member: Dictionary) -> String:
@@ -325,7 +336,7 @@ static func pair_effect(view: Dictionary, member: Dictionary) -> String:
 		for key in ["id", "assignment_id"]:
 			if view.has(key) and view[key] != view.get("run_id"):
 				return ""
-		return _guard_effect(member)
+		return _guard_effect(view, member)
 	if member.get("pair") != "tempo":
 		return ""
 	var id: String = member.hero_id
