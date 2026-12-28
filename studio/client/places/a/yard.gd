@@ -36,11 +36,28 @@ var _time := -1.0
 var _sun := 1.0
 var _rain := 0.0
 var _wind := 0.0
-var pass_visible := false:
-	set(value):
-		if pass_visible != value:
-			pass_visible = value
-			queue_redraw()
+enum Mark { NONE, PASSAGE, PAIR, LEFT, RIGHT, ROOF }
+var _mark := Mark.NONE
+
+
+func set_briefing(briefing: Variant) -> void:
+	var next := Mark.NONE
+	if briefing is Dictionary:
+		var left: Variant = briefing.get("left_done")
+		var right: Variant = briefing.get("right_done")
+		if briefing.get("stage") == "pass":
+			next = Mark.PASSAGE
+		elif left is bool and right is bool:
+			match briefing.get("stage"):
+				"promises" when not left and not right:
+					next = Mark.PAIR
+				"eyes" when left != right:
+					next = Mark.LEFT if left else Mark.RIGHT
+				"complete" when left and right:
+					next = Mark.ROOF
+	if _mark != next:
+		_mark = next
+		queue_redraw()
 
 
 func configure(forge: bool, training: bool, drill: bool) -> void:
@@ -67,7 +84,7 @@ func _draw() -> void:
 	var day := _sun * (1.0 - 0.54 * _rain)
 	var shade := Color("#6582a6").lerp(Color.WHITE, day)
 	draw_texture_rect(PAVING, Rect2(577, 317, 576, 264), false, Color(shade, 0.79))
-	if pass_visible:
+	if _mark != Mark.NONE:
 		_threshold(shade, day)
 	_fountain(shade, day)
 	_flock(day)
@@ -116,11 +133,33 @@ func _threshold(shade: Color, day: float) -> void:
 	var glow := 0.28 + 0.05 * sin(_time * 2.0)
 	draw_texture_rect(GLOW, Rect2(-57,-38,114,76),false,Color(EMBER,glow * (1.0 - day)))
 	var chalk := Color("bed9ec").lerp(Color("fff9e1"), day)
+	if _mark != Mark.PASSAGE:
+		_leaf(-1, _mark in [Mark.LEFT, Mark.ROOF], chalk, shade)
+		_leaf(1, _mark in [Mark.RIGHT, Mark.ROOF], chalk, shade)
+		draw_set_transform(Vector2.ZERO)
+		return
 	var barb := PackedVector2Array([Vector2(-11,-5),Vector2(-17,10),Vector2(5,9)])
 	draw_line(Vector2(18,-15),Vector2(-16,9),chalk,4,true)
 	draw_polyline(barb, chalk,4,true)
 	draw_line(Vector2(14,-15),Vector2(-6,-2),Color(chalk,0.54),1.4,true)
 	draw_set_transform(Vector2.ZERO)
+
+
+func _leaf(side: int, done: bool, chalk: Color, shade: Color) -> void:
+	# Обе линии сходятся на шве. Белила появляются лишь на пройденной стороне.
+	var peak := Vector2(4, -15)
+	var end := Vector2(side * 28, 1)
+	draw_line(end, peak, Color("2c201b"), 6, true)
+	draw_line(end, peak, chalk if done else Color("b99362") * shade, 3.5 if done else 1.5, true)
+	if done:
+		draw_polyline(PackedVector2Array([peak + Vector2(10 * side, 1),peak,
+			peak + Vector2(5 * side, 8)]), chalk, 2.5, true)
+	var x := 12 * side - 5
+	var paper := PackedVector2Array([Vector2(x-7,1),Vector2(x+10,1),
+		Vector2(x+6,12),Vector2(x-10,13)])
+	draw_colored_polygon(paper, Color("f5d399") * shade)
+	draw_polyline(PackedVector2Array([Vector2(x-6,9),Vector2(x-2,4),
+		Vector2(x,8),Vector2(x+5,5)]),IRON,1.4,true)
 
 
 func _flock(day: float) -> void:

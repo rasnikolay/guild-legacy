@@ -52,8 +52,7 @@ func present_home(snapshot: Dictionary, reset := false) -> void:
 	_two_groups = plan is Dictionary and plan.get("groups") is Array and plan.groups.size() == 2
 	_frame_residents()
 	$Residents.present(roster, reset, seconds)
-	var briefing: Variant = snapshot.get("briefing")
-	$Yard.pass_visible = briefing is Dictionary and briefing.get("stage") == "pass"
+	$Yard.set_briefing(snapshot.get("briefing"))
 	$Yard.workshop = yard.get("workshop", false) == true
 	$Yard.infirmary = yard.get("infirmary", false) == true
 	$Yard.configure(snapshot.get("forge", false), yard.get("training", false),
