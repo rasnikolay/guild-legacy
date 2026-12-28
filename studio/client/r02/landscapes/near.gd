@@ -23,6 +23,7 @@ const Landmark := preload("res://r02/landscapes/landmark.gd")
 const Ledger := preload("res://r02/insignia/ledger.gd")
 var _sign := Node2D.new()
 var _assigned := false
+var _task := -1
 var _seal := ""
 var _secured := false
 var _scene := 0
@@ -45,6 +46,7 @@ func place(scene_id: int, reinforced: bool, view: Dictionary = {}) -> void:
 	_scene = scene_id
 	_hard = reinforced
 	_assigned = false
+	_task = -1
 	_sign.visible = _harbor_run(view)
 	if _sign.visible:
 		_assigned = view.run.get("goal_selected") == true
@@ -70,11 +72,20 @@ func _harbor_run(view: Dictionary) -> bool:
 	var condition: Variant = view.get("condition", run.get("condition"))
 	if condition != ("fortified" if _hard else "normal"):
 		return false
+	var route: Variant = run.get("route_id")
+	if route == Landmark.BUNDLE_ROUTE:
+		if (_hard or _scene != Landmark.BUNDLE_FIELDS.scene_id or view.get("route_id") != route
+				or view.get("room") != run.room or view.get("order") != null or run.get("order") != null
+				or not Landmark.matches_bundle(view, run)):
+			return false
+		_task = Landmark.BUNDLE_ROUTE
+		return true
 	var expected := {"location_id":10, "scene_id":_scene, "route_id":_scene,
 			"condition":condition, "difficulty":1 if _hard else 0}
 	for key: String in expected:
 		if view.get(key,run.get(key)) != expected[key] or run.get(key,expected[key]) != expected[key]:
 			return false
+	_task = _scene
 	return true
 
 
@@ -138,7 +149,7 @@ func _harbor() -> void:
 		_sign.draw_line(Vector2.ZERO,foot,RIM,1,true)
 	_sign.draw_circle(hub,40,DARK,true,-1,true)
 	_sign.draw_arc(hub,38,0,TAU,48,BRONZE,2,true)
-	Landmark.harbor_seal(_sign,hub,_scene,1 if _hard else 0)
+	Landmark.harbor_seal(_sign,hub,_task,1 if _hard else 0)
 	if _hard:
 		Ledger.mark(_sign,Vector2(0,13),"shield",false)
 	if _assigned:
