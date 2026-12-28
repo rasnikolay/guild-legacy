@@ -76,12 +76,7 @@ impl Session {
         } else {
             format!("{}:outfit", self.prefix)
         };
-        reply["view"]["loadout_offer"] = json!({
-            "key":token,"replacement":replacement,"name":plan.after().name,"save":plan.saving(),
-            "impact":crate::company::impact::loadout(&self.state,&plan)?,
-            "before_skills":set_skills(plan.before()),"after_skills":set_skills(plan.after()),
-            "before":set_items(&self.state.inventory,plan.before()),"after":set_items(&self.state.inventory,plan.after())
-        });
+        reply["view"]["loadout_offer"] = loadout_offer(&self.state, &plan, &token, replacement)?;
         self.outfit_offer = Some((token, plan));
         Ok(reply)
     }
@@ -108,4 +103,26 @@ impl Session {
         };
         self.stock(None, message)
     }
+}
+
+fn loadout_offer(
+    state: &guild_systems::campaign::State,
+    plan: &Plan,
+    token: &str,
+    replacement: bool,
+) -> Result<Value, String> {
+    let mut offer = json!({
+        "key":token,"replacement":replacement,"name":plan.after().name,"save":plan.saving(),
+        "impact":crate::company::impact::loadout(state,plan)?,
+        "before_skills":set_skills(plan.before()),"after_skills":set_skills(plan.after()),
+        "before":set_items(&state.inventory,plan.before()),"after":set_items(&state.inventory,plan.after())
+    });
+    if !plan.saving() {
+        let (hero, _) = plan.destination();
+        let mut next = state.clone();
+        plan.apply(&mut next)?;
+        offer["role_before"] = crate::company::identity::role(state, hero);
+        offer["role_after"] = crate::company::identity::role(&next, hero);
+    }
+    Ok(offer)
 }
