@@ -81,7 +81,8 @@ void fragment() {
 			beam_color = vec3(0.55, 0.96, 0.91);
 			float tide = sin(0.76 * p.y + 13.0 * wisp + 1.4 * seconds);
 			paint += beam_color * smoothstep(0.76, 1.0, tide) * cloud * 0.29
-					* (1.0 - smoothstep(156.0, 181.0, p.y));
+					* smoothstep(147.0, 155.0, p.y) * (1.0 - smoothstep(160.0, 174.0, p.y))
+					* (1.0 - join);
 		} else if (scene_id == 4) {
 			beam_color = vec3(1.0, 0.59, 0.24);
 			float lamp = bell(distance(local_p, vec2(118.0, 289.0)) / 123.0)

@@ -71,10 +71,10 @@ func _room_detail(number: int, offset: float) -> void:
 
 
 func _water(t: float, weight: float) -> void:
-	for i in 36:
+	for i in 16:
 		var age := fposmod(t * 0.34 + 0.618 * i, 1.0)
 		var x := 396.0 + fposmod(177.0 * i + age * 29.0, 506.0)
-		var y := 96.0 + fmod(37.0 * i, 62.0) + 2.0 * sin(t * 2.2 + i)
+		var y := 140.0 + fmod(7.0 * i, 20.0) + 2.0 * sin(t * 2.2 + i)
 		var length := 3.0 + 29.0 * sin(PI * age)
 		var tint := Color("#ffefb9") if i % 4 == 0 else Color("#81e2d5")
 		draw_line(Vector2(x, y), Vector2(x + length, y - 2),

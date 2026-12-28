@@ -1478,6 +1478,14 @@
 <ellipse cx="9" cy="14" rx="2.2" ry="2.2" fill="#221d1e" opacity="0.7"/>
 <ellipse cx="337" cy="14" rx="2.2" ry="2.2" fill="#221d1e" opacity="0.7"/>
 </g>
+<!-- Broken reflected light, then the short shadows of the existing posts. -->
+<g id="wetEdge">
+<path fill="#315862" opacity=".54" d="M253 136L501 130 423 137 463 138 320 144 374 146 218 152ZM798 133L1051 136 1083 150 973 143 1001 147 876 143 916 141Z"/>
+<path fill="#f3d9a1" opacity=".57" d="M535 134L668 130 615 135ZM580 142L715 136 693 140 622 141ZM475 149L561 146 576 149ZM664 151L734 147 784 150ZM586 160L651 156 676 158Z"/>
+<path fill="#edb46e" opacity=".18" d="M304 195L966 195 937 205 865 203 746 221 547 219 604 211 336 213Z"/>
+<path fill="#ffdb99" opacity=".48" d="M407 195H627L520 199ZM656 195H858L714 198ZM511 225H676L584 227Z"/>
+<path fill="#162435" opacity=".43" d="M332 194H364L403 217 368 219ZM506 194H538L573 216 541 219ZM680 194H712L745 216 713 219ZM854 194H886L915 215 886 218Z"/>
+</g>
 <ellipse cx="16" cy="195" rx="53" ry="24" fill="url(#shade)" opacity="1"/>
 <ellipse cx="0" cy="173" rx="16" ry="14" fill="#201e22" opacity="1"/>
 <path fill="url(#timber)" opacity="1" d="M-16 171h32v24h-32Z"/>
