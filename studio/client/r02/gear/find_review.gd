@@ -177,7 +177,11 @@ func _name(role: String, label: Label) -> void:
 
 func _read_names(source: Button) -> void:
 	if not _names.visible or _reader.visible or get_parent()._pending != null: return
+	# При F1 без движения мыши Godot оставляет окно подсказки поверх текста.
+	# Сбрасываем наведение и возвращаем подписи в том же кадре уже под окном.
+	_labels.hide()
 	_reader.explain(source,"Имена целиком","\n\n".join(_long_names))
+	_labels.show()
 
 
 func _plate(x: int, heading: String, item: Dictionary, stats: Dictionary, color: Color) -> void:

@@ -7,7 +7,7 @@ const NAMES := [
 ]
 
 
-func _hover_label(label: Label, limited := false) -> bool:
+func _hover_label(label: Label, limited := false, keep_open := false) -> bool:
 	var start := _bounds(label).get_center()
 	var focus := root.gui_get_focus_owner()
 	var motion := InputEventMouseMotion.new()
@@ -31,9 +31,20 @@ func _hover_label(label: Label, limited := false) -> bool:
 			and (tooltip.get_visible_line_count() < tooltip.get_line_count()) == limited
 			and tooltip.size.x <= (520 if limited or label.text.length() == 180 else 360),
 			"обычные имена помещаются целиком, для предельных нужен просмотр"): return false
-	_mouse(start)
+	if not keep_open: _mouse(start)
 	return _check(gear._review.visible and commands.is_empty() and focus.has_focus(),
 			"подсказка не должна перехватывать действия или фокус")
+
+
+func _hint_closed(value: String, step: String) -> bool:
+	for window in root.get_embedded_subwindows():
+		if not window.visible: continue
+		for node in window.find_children("*","Label",true,false):
+			if node.text == value:
+				var hint := Rect2(Vector2(window.position),Vector2(window.size))
+				var overlap := hint.intersection(gear._review._reader.scroll.get_global_rect())
+				return _check(false,"после %s осталась подсказка, перекрытие %s" % [step,overlap.size])
+	return true
 
 
 func _read_full(value: String) -> bool:
@@ -43,6 +54,7 @@ func _read_full(value: String) -> bool:
 	if not _check(_visible(review._names),"для сокращённого имени нужен доступ без мыши"): return false
 	_key(KEY_F1)
 	for i in 3: await process_frame
+	if not _hint_closed(value,"F1"): return false
 	if not _check(reader.visible and reader.buttons[0].has_focus() and
 			Rect2(Vector2.ZERO,root.size).encloses(_bounds(reader.sheet)),"окно имён и фокус"): return false
 	var body: Label = reader.list.get_child(0)
@@ -56,8 +68,11 @@ func _read_full(value: String) -> bool:
 	if not _check(reader.scroll.scroll_vertical > 0,"прокрутка с клавиатуры"): return false
 	_key(KEY_END)
 	for i in 2: await process_frame
+	if not _hint_closed(value,"End"): return false
 	if not _check(_bounds(body).end.y <= area.end.y,"видна последняя строка"): return false
 	_key(KEY_HOME)
+	await create_timer(0.65).timeout
+	if not _hint_closed(value,"Home"): return false
 	_key(KEY_ESCAPE)
 	if not _check(not reader.visible and owner.has_focus() and commands.is_empty(),"возврат к прежнему действию"): return false
 	if not _tap(review._names): return false
@@ -94,8 +109,10 @@ func _limits(view: Dictionary, origin: Dictionary) -> bool:
 		gear.present(view,origin)
 		await process_frame
 		var label: Label = gear._review._labels.get_child(2)
-		if not await _hover_label(label,value.length() > 180): return false
-		if value.length() == 1024 and not await _read_full(value): return false
+		# Перед F1 указатель остаётся над подписью, без щелчка и движения.
+		var keep_open := value.length() == 1024
+		if not await _hover_label(label,value.length() > 180,keep_open): return false
+		if keep_open and not await _read_full(value): return false
 	gear.present(_view(12),origin)
 	_key(KEY_F1)
 	return _check(not gear._review._names.visible and not gear._review._reader.visible and commands.is_empty(),
