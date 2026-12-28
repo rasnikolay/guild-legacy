@@ -275,3 +275,45 @@ fn сумка_должна_разделять_выданные_номера_ме
     assert_eq!(groups[0]["total"], "1");
     assert!(groups[1]["recent_ids"][0].is_string());
 }
+
+#[test]
+fn семь_личных_рубежей_должны_сохранить_свой_выбор_на_одном_формате() {
+    use guild_systems::skills::{
+        Selection,
+        milestones::{Goal, Milestone},
+    };
+    let mut before = away_order();
+    before.skills.training = true;
+    before.skills.schools.nodes = [true, true];
+    before.skills.support.infirmary = true;
+    for milestone in Milestone::ALL {
+        let mut s = before.clone();
+        s.loadouts[0].set_selection(Selection {
+            secondary: Some(milestone.secondary()),
+            ..Default::default()
+        });
+        let mut s = assign(s, 1);
+        let goal = Goal {
+            hero: FOUNDER,
+            milestone,
+        };
+        goal.admit(&s, &s.run().unwrap().formation).unwrap();
+        s.enable_series(Some(100)).unwrap();
+        let n = s.active.unwrap().attempt;
+        s.trails
+            .company
+            .series
+            .orders
+            .get_mut(&n)
+            .unwrap()
+            .until_personal = Some(goal);
+        let read = decode(&encode(&s).unwrap()).unwrap();
+        assert_eq!(read, s, "{}", milestone.id());
+        let mut row = serde_json::json!({});
+        rotation::describe(&mut row, &read, n);
+        assert_eq!(
+            row["until_personal"],
+            serde_json::json!({"hero_id":"1","id":milestone.id()})
+        );
+    }
+}

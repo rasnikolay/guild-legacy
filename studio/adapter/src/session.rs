@@ -22,6 +22,7 @@ mod company;
 mod focus;
 pub(crate) mod orders;
 mod outfits;
+mod path_gear;
 mod personal;
 mod preset;
 mod profiles;
@@ -111,6 +112,9 @@ enum Request {
         name: Option<String>,
     },
     Gear,
+    PathGear {
+        id: String,
+    },
     StockPage {
         slot: usize,
         index: usize,
@@ -261,6 +265,7 @@ pub struct Session {
     preset_offer: Option<crate::company::preset::Review>,
     retry: Option<atlas::Retry>,
     target: Option<guild_systems::loadouts::target::Target>,
+    path_items: path_gear::Shown,
     gear_focus: Option<ItemId>,
     visible_items: std::collections::HashSet<ItemId>,
     page: Page,
@@ -293,6 +298,7 @@ impl Session {
             preset_offer: None,
             retry: None,
             target: None,
+            path_items: Default::default(),
             gear_focus: None,
             visible_items: Default::default(),
             page: Page::Home,
@@ -420,6 +426,12 @@ impl Session {
                 self.loadout_preview(key, name)
             }
             Confirm { key } if self.page == Page::Gear => self.confirm_loadout(key),
+            PathGear { id } if self.page == Page::Progress => {
+                let item = self
+                    .path_items
+                    .resolve(&self.state, self.selected_hero, &id)?;
+                self.stock(Some(item), "")
+            }
             Gear => {
                 let focus = match self.page {
                     Page::Receipt => self
@@ -787,6 +799,7 @@ impl Session {
         self.outfit_offer = None;
         self.profiles.clear();
         self.gear_focus = None;
+        self.path_items = Default::default();
         self.visible_items.clear();
         self.offers.clear();
         self.live.leave();
@@ -888,6 +901,7 @@ impl Session {
         self.open_page(Page::Progress)?;
         let mut view = progress::view_for(&self.state, self.selected_hero, &self.prefix)?;
         self.add_skills(&mut view)?;
+        self.path_items = path_gear::Shown::attach(&mut view);
         focus::attach(&self.state, self.selected_hero, &self.prefix, &mut view)?;
         view["focus_enabled"] = true.into();
         view["support_enabled"] = crate::company::support::ENABLED.into();
