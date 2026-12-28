@@ -28,14 +28,17 @@ func present(offer: Dictionary) -> bool:
 	if size.x < 594 or size.y < 64:
 		return false
 	var art := Art.new(self)
-	var sides := [offer.get("pair_before"), offer.get("pair_after")]
-	for side: Variant in sides:
+	var sides: Array = [offer.get("pair_before"), offer.get("pair_after")]
+	for i in 2:
+		var side: Variant = sides[i]
 		if not side is Dictionary or side.get("id") not in ["guard", "tempo", "none"]:
 			return false
 		for key in ["title", "effect"]:
 			if not side.get(key) is String or side[key].strip_edges().is_empty():
 				return false
-		if "\n" in side.title or art.width(side.title, 22) > 218:
+		if "\n" in side.title or "\r" in side.title or art.width(side.title, 22) > 208:
+			return false
+		if art.width(CAPTIONS[i], 17) > 208:
 			return false
 	if sides[0].id == sides[1].id:
 		return false
