@@ -17,6 +17,14 @@ const FINERY := [
 const BOOT := preload("res://r02/field/knight/boot.svg")
 const GUARD := preload("res://r02/field/knight/guard.svg")
 
+static var _fleece_edge := PackedVector2Array([Vector2(-10, -5), Vector2(-4, -10),
+		Vector2(4, -10), Vector2(12, -5), Vector2(8, -4), Vector2(7, -6),
+		Vector2(4, -5), Vector2(2, -7), Vector2(-2, -6), Vector2(-5, -7), Vector2(-6, -4)])
+static var _scales_edge := PackedVector2Array([Vector2(-6, 6), Vector2(-2, 9),
+		Vector2(2, 7.5), Vector2(6, 9), Vector2(10, 5)])
+static var _cuff_edge := PackedVector2Array([Vector2(-4, -2), Vector2(-2, -3.4),
+		Vector2(1, -2), Vector2(4, -3.5)])
+
 const SIZE := 1.90
 const STEP := 40.0 / SIZE
 const EDGE := Vector2(6.0, 2.7)
@@ -69,6 +77,14 @@ var _emblem := -1
 var _rear := false
 var _stride_span := STEP
 var _ceiling := INF
+
+
+# Replace all slots together, even across two sets with identical presence flags.
+# The caller supplies only this actor's worn snapshot, never a candidate item.
+func wear_snapshot(gear: Dictionary) -> void:
+	set_blade(gear.get("wide", false))
+	set_gear(gear.get("chest", false), gear.get("gloves", false), gear.get("boots", false))
+	set_shapes(gear.get("shapes", {}))
 
 
 func identify(emblem: int, rear: bool) -> void:
@@ -411,6 +427,7 @@ func _draw() -> void:
 	_axes(_near, (_elbow - _near).angle() * 0.36 - 0.53)
 	if _chest:
 		_paint(LAMES, Rect2(-13, -12, 30, 24))
+		_shoulder_finish()
 	elif _rear:
 		_paint(SHOULDER, Rect2(-10, -8, 20, 16), Color("#e8bf9e"))
 	else:
@@ -471,6 +488,17 @@ func _draw() -> void:
 	if (_ready_blocks > 0 or _parry > 0.0) and _action != "fall":
 		_draw_cover()
 	draw_set_transform(Vector2.ZERO)
+
+
+func _shoulder_finish() -> void:
+	# Leave the brooch in the middle clear. Use the same fleece and
+	# scalloped mail as the inventory collar, following the near arm.
+	if _chest_trim == CHEST_TRIM["h"]:
+		draw_colored_polygon(_fleece_edge, LINING * _tint)
+		_line(Vector2(-4, -9), Vector2(4, -9), 1.7, Color("#bd8554"))
+	elif _chest_trim == CHEST_TRIM["i"]:
+		draw_polyline(_scales_edge, OUTLINE, 4.0, true)
+		draw_polyline(_scales_edge, SILVER * _tint, 1.9, true)
 
 
 func _bowl() -> void:
@@ -615,11 +643,16 @@ func _stepping_leg(foot: Vector4, near_side: bool) -> void:
 	_line(hip + Vector2(-2, 0), knee + Vector2(-2, 0), 2.4, Color("#714135"))
 	_axes(boot, foot.w)
 	_paint(BOOT, Rect2(-5.4, -8.0, 15.0, 10.1), Color.WHITE if _boots else Color("#b28266"))
+	_plate(knee, ankle, 1.02 if near_side else 0.92)
+	# The cuff sits over the greave. The sole and its pivot stay fixed.
 	if _boots_trim != Vector2.ZERO:
 		_axes(ankle, foot.w, Vector2.ONE * 0.56)
 		_trim(_boots_trim)
-	_plate(knee, ankle, 1.02 if near_side else 0.92)
-	if _boots:
+	if _boots_trim == BOOTS_TRIM["m"]:
+		_axes(ankle, foot.w)
+		draw_polyline(_cuff_edge, HIDE * _tint, 4.0, true)
+		draw_polyline(_cuff_edge, LINING * _tint, 2.4, true)
+	elif _boots:
 		_axes(ankle, foot.w)
 		_line(Vector2(2, 1), Vector2(9, 2), 3.8, OUTLINE)
 		_line(Vector2(2, 0), Vector2(8, 1), 2.3, SILVER)
@@ -665,6 +698,13 @@ func _hand(at: Vector2, angle: float) -> void:
 	if _gloves_trim != Vector2.ZERO:
 		_axes(at, angle, Vector2.ONE * 0.52)
 		_trim(_gloves_trim)
+		_axes(at, angle)
+		if _gloves_trim == GLOVES_TRIM["k"]:
+			_line(Vector2(-3, -1), Vector2(3, -1), 4.0, Color("#c77639"))
+			_line(Vector2(-3, -2), Vector2(2, -2), 1.5, LIGHT)
+		else:
+			for x: float in [-2.5, 0, 2.5]:
+				_line(Vector2(x, -3), Vector2(x - 0.6, 0), 1.4, SILVER)
 
 
 func _baldric() -> void:

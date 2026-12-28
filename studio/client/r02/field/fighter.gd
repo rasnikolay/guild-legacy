@@ -111,10 +111,7 @@ func aim_at(target) -> Vector2:
 
 
 func equip(equipment: Dictionary) -> void:
-	_model.set_blade(equipment.get("wide", false))
-	_model.set_gear(equipment.get("chest", false), equipment.get("gloves", false),
-			equipment.get("boots", false))
-	_model.set_shapes(equipment.get("shapes", {}))
+	_model.wear_snapshot(equipment)
 
 
 func style(view: Dictionary, members: Dictionary = {}) -> void:

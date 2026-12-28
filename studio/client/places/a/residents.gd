@@ -71,10 +71,7 @@ func present(rows: Array, reset: bool, seconds: float) -> void:
 			continue
 		_occupied = true
 		var figure := _figures[i]
-		var gear: Dictionary = row.equipment
-		figure.set_blade(gear.get("wide", false))
-		figure.set_gear(gear.get("chest", false), gear.get("gloves", false), gear.get("boots", false))
-		figure.set_shapes(gear.get("shapes", {}))
+		figure.wear_snapshot(row.get("equipment", {}))
 		figure.show()
 	_free = next
 	_time = -1.0
