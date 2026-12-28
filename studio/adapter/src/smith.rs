@@ -413,6 +413,105 @@ mod tests {
     };
     use std::num::NonZeroU128;
 
+    use guild_systems::campaign::Command;
+
+    fn first_return() -> (State, ItemId, Preview) {
+        let mut s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+        for _ in 0..3 {
+            s = s
+                .apply(
+                    s.revision,
+                    Command::Finish {
+                        point: s.active.unwrap(),
+                        won: true,
+                        steps: 30,
+                    },
+                )
+                .unwrap()
+                .unwrap();
+        }
+        let id = s.last.unwrap().reward.unwrap().id;
+        let shown =
+            forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).unwrap();
+        (s, id, shown)
+    }
+
+    #[test]
+    fn выбор_кузницы_должен_дать_обе_цены_на_первой_выдаче_без_расхода() {
+        let (s, id, shown) = first_return();
+        let before = s.clone();
+        let row = view(&s, id, "one").unwrap();
+        assert_eq!(row["owner_id"], "");
+        assert_eq!(
+            row["sharpen"]["resources"],
+            json!([["Золото", "5", "3", "2"], ["Металл", "2", "2", "0"]])
+        );
+        let alt = &row["sharpen"]["training"];
+        assert_eq!(
+            alt["resources"],
+            json!([["Золото", "5", "5", "0"], ["Металл", "2", "2", "0"]])
+        );
+        assert_eq!(alt["key"], format!("one:{}:sharpen:training", id.get()));
+        assert!(training(&s, FOUNDER, &shown).is_some());
+        let again = view(&s, id, "two").unwrap();
+        assert_ne!(again["sharpen"]["training"]["key"], alt["key"]);
+        assert_eq!(again["id"], row["id"]);
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn выбор_кузницы_должен_сохранить_вещь_при_обучении_и_отклонить_повтор() {
+        let (s, id, shown) = first_return();
+        let (plan, _) = training(&s, FOUNDER, &shown).unwrap();
+        let buy = Command::Skill(Box::new(plan));
+        let next = s.apply(s.revision, buy.clone()).unwrap().unwrap();
+        assert_eq!(next.inventory, s.inventory);
+        assert!(next.skills.training);
+        assert_eq!(next.treasury.balance(), Amount::default());
+        let fresh = view(&next, id, "new").unwrap();
+        assert_eq!(fresh["sharpen"]["allowed"], false);
+        assert!(fresh["sharpen"].get("training").is_none());
+        assert!(next.apply(next.revision, buy).is_err());
+        assert!(
+            next.apply(next.revision, Command::Forge(Box::new(shown)))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn выбор_кузницы_должен_снять_обучение_после_заточки() {
+        let (s, id, shown) = first_return();
+        let (plan, _) = training(&s, FOUNDER, &shown).unwrap();
+        let next = s
+            .apply(s.revision, Command::Forge(Box::new(shown)))
+            .unwrap()
+            .unwrap();
+        assert_eq!(next.treasury.balance(), Amount { gold: 2, metal: 0 });
+        assert_eq!(next.inventory.item(id).unwrap().level(), 1);
+        assert!(!next.skills.training);
+        assert!(
+            next.apply(next.revision, Command::Skill(Box::new(plan)))
+                .is_err()
+        );
+        assert!(
+            view(&next, id, "new").unwrap()["sharpen"]
+                .get("training")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn выбор_кузницы_не_должен_переносить_примерку_на_сменившегося_владельца() {
+        let (mut s, id, shown) = first_return();
+        s.inventory.equip(FOUNDER, id).unwrap();
+        assert!(training(&s, FOUNDER, &shown).is_none());
+        let fresh =
+            forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).unwrap();
+        assert!(training(&s, FOUNDER, &fresh).is_some());
+        assert!(training(&s, HeroId::new(2).unwrap(), &fresh).is_none());
+    }
+
     fn sample(gold: u64, metal: u64) -> (State, ItemId) {
         let inventory = Inventory::migrate(FOUNDER, (1, 3), [(u64::MAX, 5)]).unwrap();
         let id = inventory.last_item_id();
