@@ -176,6 +176,8 @@ enum Request {
     Map {
         #[serde(default)]
         refresh: bool,
+        #[serde(default)]
+        chapter: bool,
     },
     Company {
         key: String,
@@ -459,7 +461,7 @@ impl Session {
                 }
                 self.report(id)
             }
-            Report { run_id } if matches!(self.page, Page::Home | Page::Receipt) => {
+            Report { run_id } if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => {
                 self.report(run_id.parse().map_err(|_| STALE)?)
             }
             Bag => self.bag(),
@@ -703,11 +705,21 @@ impl Session {
             PresetDepart { key, background } if self.page == Page::Map => {
                 self.preset_depart(key, background)
             }
-            Map { refresh }
-                if matches!(
-                    self.page,
-                    Page::Home | Page::Receipt | Page::Map | Page::Forge
-                ) || (self.page == Page::Bag && refresh) =>
+            Map {
+                refresh: false,
+                chapter: true,
+            } if self.page == Page::Receipt => {
+                self.target = None;
+                self.retry = None;
+                self.map_page()
+            }
+            Map {
+                refresh,
+                chapter: false,
+            } if matches!(
+                self.page,
+                Page::Home | Page::Receipt | Page::Map | Page::Forge
+            ) || (self.page == Page::Bag && refresh) =>
             {
                 if self.page == Page::Receipt {
                     self.target = self.target.filter(|t| t.found.is_none());

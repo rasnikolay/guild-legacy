@@ -297,6 +297,20 @@ fn confirmation_key(token: &str) -> String {
 }
 
 #[test]
+fn переход_главы_должен_отличаться_от_повтора_и_обновления_карты() {
+    for (data, explicit) in [
+        (json!({"op":"map"}), false),
+        (json!({"op":"map","chapter":true}), true),
+    ] {
+        let Request::Map { chapter, refresh } = serde_json::from_value(data).unwrap() else {
+            panic!()
+        };
+        assert_eq!(chapter, explicit);
+        assert!(!refresh);
+    }
+}
+
+#[test]
 fn обновление_карты_без_записи_должно_отклонить_даже_удержавшийся_ключ_набора() {
     use guild_systems::loadouts::Preset;
     let s = party([1, 0, 0, 0, 0]);
@@ -305,7 +319,13 @@ fn обновление_карты_без_записи_должно_отклон
     let plan = super::set_plan(&s, Change::Capture(id(2), Preset::Second)).unwrap();
     let mut pending = Some((key.clone(), plan));
     let refresh = serde_json::from_value(json!({"op":"map","refresh":true})).unwrap();
-    assert!(matches!(refresh, Request::Map { refresh: true }));
+    assert!(matches!(
+        refresh,
+        Request::Map {
+            refresh: true,
+            chapter: false
+        }
+    ));
     // open_page выдаёт новый префикс и очищает предложение. Проверяем
     // более строгий случай: старая пара ключа и плана ещё на руках.
     let fresh = format!("12:{}", s.revision);
