@@ -1,5 +1,7 @@
 extends Control
 
+signal inspect_requested(actor: int)
+
 const Role := preload("res://r02/insignia/role.gd")
 const Contact := preload("res://r02/field/contact.gd")
 const CLASSES := {"sweep":"sweeper", "brace_hit":"defender", "cover":"guard",
@@ -22,12 +24,35 @@ var _finished := false
 
 
 func _ready() -> void:
-	mouse_filter = MOUSE_FILTER_IGNORE
+	mouse_filter = MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	tooltip_text = "Пауза отряда и обзор героя · Повторный щелчок — весь отряд"
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	for i in 3:
 		var badge := Role.new()
 		add_child(badge)
 		_badges.append(badge)
+
+
+func _row_at(point: Vector2) -> int:
+	if _finished or _heroes.size() < 2 or point.x < 0 or point.x >= 592:
+		return -1
+	for i in _heroes.size():
+		if absf(point.y - row_center(i)) < 12.5 and _heroes[i].hp > 0:
+			return i
+	return -1
+
+
+func _has_point(point: Vector2) -> bool:
+	return _row_at(point) >= 0
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var index := _row_at(event.position)
+		if index >= 0:
+			accept_event()
+			inspect_requested.emit(int(_heroes[index].actor_id))
 
 
 func present(view: Dictionary, contacts: Node2D) -> void:
@@ -108,6 +133,41 @@ static func contribution(hero: Dictionary) -> String:
 	if uses is Dictionary and _positive(uses.get("power_strike")):
 		facts.append("Мощный удар ×%d" % int(uses.power_strike))
 	return "   ·   ".join(facts.slice(0, 2))
+
+
+func _recipient(actor: int) -> String:
+	for row: Dictionary in _heroes:
+		if row.actor_id == actor:
+			return "№" + str(row.hero_id)
+	return ""
+
+
+func paused_line(hero: Dictionary, contacts: Node2D, windups: Array) -> String:
+	var actor := int(hero.actor_id)
+	for intent: Dictionary in windups:
+		if intent.get("actor_id") == actor and intent.get("kind") == "started" and intent.get("attack") is String:
+			var skill: String = SKILLS.get(intent.attack, "Мощный удар" if intent.attack == "power_strike" else "Удар")
+			return "Подготовка · " + skill
+	# След принадлежит полю и очищается вместе с залом. Идентификаторы
+	# получателей взяты из cover_ids именно этого действия.
+	for hit: Contact in contacts.get_children():
+		if hit.actor_id != actor or hit.action_id <= 0 or not hit.visible:
+			continue
+		if hit._move == "cover" and hit.school != null and hit.school._source == actor and hit.school._action == hit.action_id:
+			var recipients := PackedStringArray()
+			for id: int in hit.school._ids:
+				var label := _recipient(id)
+				if label.is_empty():
+					return "Прикрытие"
+				recipients.append(label)
+			if not recipients.is_empty():
+				return "Прикрытие для " + ", ".join(recipients)
+		if hit.restored > 0:
+			return "Лечение · восстановлено %d ОЗ" % hit.restored
+		if hit.hp_loss > 0 or hit.shield_loss > 0:
+			return "Удар по группе" if hit.fan else "Попал по цели №%d" % hit.victim_id
+	var facts := contribution(hero)
+	return "За зал · " + facts if not facts.is_empty() else _readiness(hero)
 
 
 func row_center(index: int) -> float:

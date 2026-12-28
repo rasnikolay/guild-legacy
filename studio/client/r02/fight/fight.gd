@@ -52,6 +52,7 @@ var balance: Dictionary = {}
 var _shown_rate := -1
 var _shown_resume := -1
 var _observed_actor := -1
+var _names := {}
 
 
 func _ready() -> void:
@@ -60,6 +61,7 @@ func _ready() -> void:
 	_layout_watch()
 	_field._focus.observed_actor_changed.connect(_watch_actor)
 	_party_hud.draw.connect(_mark_member)
+	_party_hud.inspect_requested.connect(_inspect)
 	_hud.speed_requested.connect(_set_speed)
 	_back.pressed.connect(_leave)
 	_mute.toggled.connect(_set_muted)
@@ -67,9 +69,23 @@ func _ready() -> void:
 	stop()
 
 
+func _inspect(actor: int) -> void:
+	if _phase != Phase.ACTIVE or not _field._focus.is_visible_in_tree():
+		return
+	if actor == _observed_actor and _speed == 0:
+		_field._focus.release_focus()
+		return
+	_field._focus.grab_focus()
+	if _field._focus.has_focus():
+		_field._focus._select(actor)
+		_set_speed(0)
+
+
 func _watch_actor(id: int) -> void:
 	_observed_actor = id
 	_party_hud.queue_redraw()
+	if _phase == Phase.ACTIVE and not _view.is_empty() and _speed == 0:
+		_show_hud()
 
 
 func _mark_member() -> void:
@@ -80,6 +96,8 @@ func _mark_member() -> void:
 		if int(heroes[i].actor_id) != _observed_actor:
 			continue
 		var tip := Vector2(586, _party_hud.row_center(i))
+		if heroes.size() > 1:
+			_party_hud.draw_rect(Rect2(1, tip.y - 12, 580, 24), Color("#92ffff22"))
 		_party_hud.draw_polyline(PackedVector2Array([
 			tip + Vector2(6, -6), tip, tip + Vector2(6, 6),
 		]), Color("#92ffff"), 3, true)
@@ -121,6 +139,8 @@ func _layout_watch() -> void:
 		node.add_theme_font_size_override("font_size", 19)
 		Interface.button(node, "secondary")
 	_pause.text = "Пауза"
+	$HUD/Bottom/Status.clip_text = true
+	$HUD/Bottom/Status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 
 func _mark_tempo(speed: int, resume: int) -> void:
@@ -166,6 +186,7 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 			clear_entry_speed()
 		if _field.has_method(&"stop"):
 			_field.stop()
+	_names.clear()
 	_cycle = int(run.get("cycle", 0))
 	_bridge = bridge
 	_phase = Phase.CROSSING if crossing else Phase.ACTIVE
@@ -306,6 +327,10 @@ func _pulse(rate: int) -> void:
 
 
 func refresh_live(home: Dictionary) -> void:
+	_names.clear()
+	for person: Dictionary in home.get("heroes", []):
+		if person.get("id") is String and person.get("name") is String:
+			_names[person.id] = person.name
 	balance = {"gold":home.gold, "metal":home.metal}
 	runs.present(home, _run_id)
 	runs.set_busy(not _controls_enabled() or _saving)
@@ -600,6 +625,32 @@ func _show_hud() -> void:
 	_mute.offset_bottom = -28 if grouped else 140
 	for label: Label in [$HUD/Bottom/Message, $HUD/Bottom/Status]:
 		label.offset_right = -226 if grouped else -312
+	_watch_caption()
+
+
+func _watch_caption() -> void:
+	var status: Label = $HUD/Bottom/Status
+	var info: Label = $HUD/Bottom/Message
+	status.tooltip_text = ""
+	info.tooltip_text = info.text
+	if _phase != Phase.ACTIVE or _view.get("heroes", []).size() < 2:
+		return
+	if _speed != 0:
+		if not info.text.contains("\n"):
+			info.text = "Строка героя — пауза отряда\n" + info.text
+			info.tooltip_text = info.text
+		return
+	status.text = "ПАУЗА ОТРЯДА"
+	info.text = "Выберите героя на поле или стрелками\nПробел — продолжить ×%d" % _resume
+	for hero: Dictionary in _view.heroes:
+		if hero.actor_id != _observed_actor or hero.hp <= 0:
+			continue
+		status.text = "ПАУЗА ОТРЯДА · №%s %s" % [hero.hero_id, _names.get(hero.hero_id, "")]
+		status.tooltip_text = status.text
+		var line := _party_hud.paused_line(hero, _field._contacts, _view.get("windups", []))
+		info.text = line + "\n← → герой   ·   Esc обзор   ·   Пробел ×%d" % _resume
+		break
+	info.tooltip_text = info.text
 
 
 func _controls_enabled() -> bool:
@@ -699,6 +750,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
+		if _speed == 0 and _observed_actor >= 0 and _view.get("heroes", []).size() > 1:
+			_field._focus.release_focus()
+			return
 		_leave()
 		return
 	var rate := _tempo_key(event)
