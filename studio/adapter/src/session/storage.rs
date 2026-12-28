@@ -1,0 +1,69 @@
+//! Разрешение только на разгрузку. Отказ ввода-вывода или чужая запись
+//! никогда не подтверждают, что наша исходная точка восстановлена.
+use super::{Page, STALE, Session, State, Value};
+use crate::{
+    store::{NO_SPACE, outcome_reserve},
+    wire::{TOO_LARGE, encode},
+};
+
+fn active(s: &State) -> bool {
+    s.active.is_some() || !s.trails.company.bonuses.is_empty()
+}
+
+pub(super) fn confirmed(before: &State, saved: &State, error: &str) -> bool {
+    matches!(error, NO_SPACE | TOO_LARGE) && active(before) && before == saved
+}
+
+fn tight(s: &State) -> Result<bool, String> {
+    match encode(s) {
+        Ok(bytes) => Ok(bytes.len() > guild_profiles::MAX_BYTES.saturating_sub(outcome_reserve(s))),
+        Err(e) if e == TOO_LARGE => Ok(true),
+        Err(e) => Err(e),
+    }
+}
+
+pub(super) fn required(s: &State) -> Result<bool, String> {
+    Ok(active(s) && (s.trails.company.storage_hold || tight(s)?))
+}
+
+pub(super) fn resume(s: &State, saved: &State) -> Result<Option<State>, String> {
+    if s != saved {
+        return Err(STALE.into());
+    }
+    if tight(s)? {
+        return Err(NO_SPACE.into());
+    }
+    if !s.trails.company.storage_hold {
+        return Ok(None);
+    }
+    let mut next = s.clone();
+    next.trails.company.storage_hold = false;
+    next.revision = next.revision.checked_add(1).ok_or(STALE)?;
+    Ok(Some(next))
+}
+
+impl Session {
+    // Переполнение может обнаружиться ещё при расчёте места для повтора.
+    pub(super) fn storage_error(&mut self, error: String) -> String {
+        if error == TOO_LARGE
+            && let Ok(Some(saved)) = self.store.read()
+            && confirmed(&self.state, &saved, &error)
+            && let Ok(mut live) = super::runs::Live::recover(&saved)
+        {
+            live.storage_hold = true;
+            self.live = live;
+            return NO_SPACE.into();
+        }
+        error
+    }
+    pub(super) fn resume_storage(&mut self) -> Result<Value, String> {
+        let saved = self.store.read()?.ok_or(STALE)?;
+        if let Some(next) = resume(&self.state, &saved)? {
+            self.persist(next)?;
+        }
+        self.live.time = Default::default();
+        self.live.storage_hold = false;
+        self.open_page(Page::Home)?;
+        Ok(self.reply("home", Value::Null))
+    }
+}

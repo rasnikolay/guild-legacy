@@ -102,7 +102,7 @@ impl Live {
         Ok(())
     }
     pub(in crate::session) fn waiting(&self) -> bool {
-        self.catch.is_some()
+        !self.storage_hold && self.catch.is_some()
     }
     pub(in crate::session) fn progress(&self, home: &mut Value) {
         home["away_pending"] = self.waiting().into();
@@ -268,7 +268,7 @@ impl Session {
                 Ok(None) => self.live.catch = Some(work),
                 Err(error) => {
                     self.live = Live::restore(&self.state)?;
-                    return Err(error);
+                    return Err(self.storage_error(error));
                 }
             }
         }

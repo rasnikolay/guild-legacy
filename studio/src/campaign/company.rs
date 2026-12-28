@@ -35,6 +35,7 @@ pub struct Bonus {
 }
 #[derive(Default, Clone, Debug, Eq, PartialEq)]
 pub struct Company {
+    pub storage_hold: bool,
     pub samples: BTreeMap<u64, super::measure::Sample>,
     pub bonuses: BTreeMap<u64, Bonus>,
     // Версионные этапы принадлежат адаптеру. Кампания управляет сроком

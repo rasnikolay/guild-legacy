@@ -29,6 +29,7 @@ mod profiles;
 mod room;
 mod runs;
 mod skills;
+mod storage;
 mod teams;
 mod views;
 mod workshop;
@@ -59,6 +60,7 @@ fn supplied<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
 #[serde(deny_unknown_fields, tag = "op", rename_all = "snake_case")]
 enum Request {
     Home,
+    ResumeStorage,
     SelectHero {
         id: String,
         page: String,
@@ -352,6 +354,9 @@ impl Session {
             Err(error) if self.page == Page::Home => {
                 let mut reply = self.reply("home", Value::Null);
                 reply["ok"] = false.into();
+                if self.live.storage_hold && error == crate::store::NO_SPACE {
+                    reply["code"] = "storage_full".into();
+                }
                 reply["error"] = error.into();
                 reply
             }
@@ -387,6 +392,16 @@ impl Session {
         }
         if self.profiles.unavailable || self.page == Page::Saves && !matches!(request, Home) {
             return self.profile_request(request);
+        }
+        if self.live.storage_hold {
+            // До ручного продолжения разрешены только разгрузка и выбор копии.
+            match (&request, self.page) {
+                (ResumeStorage, Page::Home) => return self.resume_storage(),
+                (Home | Saves, _)
+                | (Bag, Page::Home | Page::Bag)
+                | (SalvagePreview { .. } | SurplusPreview { .. } | Confirm { .. }, Page::Bag) => {}
+                _ => return Err(crate::store::NO_SPACE.into()),
+            }
         }
         if self.live.waiting() && !matches!(request, Home | CatchUp) {
             return Err(STALE.into());
@@ -903,6 +918,7 @@ impl Session {
         }
         self.add_personal(&mut reply);
         self.live.progress(&mut reply["home"]);
+        reply["home"]["storage_hold"] = self.live.storage_hold.into();
         reply
     }
 
@@ -1042,6 +1058,11 @@ impl Session {
         else {
             return Ok(false);
         };
+        if self.live.storage_hold {
+            let mut held = next;
+            held.trails.company.storage_hold = true;
+            return self.persist(held);
+        }
         if start {
             room::check_start(&next)?;
         }
@@ -1049,7 +1070,9 @@ impl Session {
     }
     fn persist(&mut self, mut next: State) -> Result<bool, String> {
         runs::cycles::start(&self.state, &mut next)?;
-        runs::away::mark(&mut next)?;
+        if !self.live.storage_hold {
+            runs::away::mark(&mut next)?;
+        }
         // И предшествующий, и новый подтверждаемый исход могут содержать факты,
         // которых больше не будет в поле last после очередной вылазки.
         let mut journal = book::restore(&self.state, next.journal.take());
@@ -1060,17 +1083,26 @@ impl Session {
             next.journal = Some(snapshot);
         }
         if let Err(error) = self.store.commit(&self.state, &next) {
+            let held = self.live.storage_hold;
             self.live = Default::default();
             // До разрешения неоднозначности не разрешаем повтор команды,
             // не показываем награду и не считаем выдачу потерянной.
             self.open_page(Page::Home)?;
             match self.store.read() {
                 Ok(Some(saved)) => {
+                    let full = storage::confirmed(&self.state, &saved, &error);
                     let message = recover_write(&mut self.state, &next, saved);
                     self.live = runs::Live::recover(&self.state).unwrap_or_else(|_| {
                         self.profiles.unavailable = true;
                         Default::default()
                     });
+                    if !self.profiles.unavailable {
+                        self.live.storage_hold =
+                            full || held || self.state.trails.company.storage_hold;
+                        if full {
+                            return Err(crate::store::NO_SPACE.into());
+                        }
+                    }
                     return Err(format!("{message} {error}"));
                 }
                 _ => {

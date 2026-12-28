@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Live {
+    pub(super) storage_hold: bool,
     fleet: Fleet,
     pub(super) time: cycles::Time,
     catch: Option<away::Catch>,
@@ -176,6 +177,7 @@ impl Live {
         let mut live = Self::default();
         live.ensure(s)?;
         live.resume(s)?;
+        live.storage_hold = super::storage::required(s)?;
         Ok(live)
     }
     fn ensure(&mut self, s: &State) -> Result<(), String> {
@@ -206,6 +208,9 @@ impl Live {
         Ok(view)
     }
     pub(super) fn pulse(&mut self, s: &State, frames: u8) -> Result<Value, String> {
+        if self.storage_hold {
+            return Ok(json!({"storage_hold":true}));
+        }
         // Во время перехода клиент продолжает посылать физические такты.
         // Экран ещё показывает прежний зал, поэтому не отдаём кадр новой арены.
         let transition = frames == 3 && self.observed.is_some();
@@ -343,6 +348,9 @@ impl Live {
 
 impl Session {
     pub(super) fn checkpoint(&mut self) -> Result<(), String> {
+        if self.live.storage_hold {
+            return Ok(());
+        }
         let mut draft = self.live.snapshot(&self.state)?;
         away::mark(&mut draft)?;
         if draft != self.state {
@@ -360,7 +368,7 @@ impl Session {
                 Err(e) => {
                     self.live = Live::default();
                     self.open_page(Page::Home)?;
-                    return Err(e);
+                    return Err(self.storage_error(e));
                 }
             }
         }
@@ -990,5 +998,121 @@ impl Session {
         self.persist(next)?;
         self.live.fleet.remove(id);
         self.report(id)
+    }
+}
+
+#[cfg(test)]
+mod capacity {
+    use super::*;
+    use crate::{
+        session::storage,
+        wire::{decode, encode},
+    };
+    use guild_systems::{campaign::FOUNDER, inventory::Inventory, salvage::Review};
+    fn point() -> State {
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "А", "Б").unwrap();
+        s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+        for _ in 0..3 {
+            s = s
+                .apply(
+                    s.revision,
+                    Command::Finish {
+                        point: s.active.unwrap(),
+                        won: true,
+                        steps: 30,
+                    },
+                )
+                .unwrap()
+                .unwrap();
+        }
+        let blade = s.last.unwrap().reward.unwrap().id;
+        s = s.apply(s.revision, Command::Equip(blade)).unwrap().unwrap();
+        use crate::session::atlas;
+        let key = atlas::view(&s, "m").unwrap()["routes"][0]["key"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let cmd = atlas::depart(&s, "m", &key, None).unwrap();
+        s = s.apply(s.revision, cmd).unwrap().unwrap();
+        for _ in 0..2 {
+            let mut live = Live::recover(&s).unwrap();
+            for _ in 0..2048 {
+                if live.pulse(&s, 1).unwrap()["settle"] == true {
+                    break;
+                }
+            }
+            s = live.settle(&s).unwrap();
+        }
+        let mut arena = room::open(&s).unwrap();
+        for _ in 0..2048 {
+            if arena.result().is_some() {
+                break;
+            }
+            arena.pulse(4).unwrap();
+        }
+        assert!(arena.result().unwrap().0);
+        let id = s.active.unwrap().attempt;
+        s.trails.company.runs.get_mut(&id).unwrap().tick = arena.tick() - 1;
+        s.trails.playback = Some(Playback {
+            speed: guild_systems::tempo::Speed::Normal,
+            paused: false,
+        });
+        assert_eq!(arena.tick() - 1, 196);
+        s
+    }
+
+    #[test]
+    fn переполнение_должно_остановить_последний_такт_до_разгрузки_и_ручного_возобновления() {
+        let mut s = point();
+        let count = (guild_profiles::MAX_BYTES - encode(&s).unwrap().len() - 128) / 32;
+        let old = Inventory::migrate(
+            FOUNDER,
+            (1, 3),
+            (0..count as u64).map(|i| (u64::MAX - i, u32::MAX)),
+        )
+        .unwrap();
+        let mut stock = s.inventory.storage().to_vec();
+        stock.extend_from_slice(old.storage());
+        s.inventory = Inventory::restore(
+            old.last_item_id(),
+            s.inventory.heroes().map(|(h, e)| (h, e.clone())),
+            stock,
+        )
+        .unwrap();
+        let bytes = encode(&s).unwrap();
+        let saved = decode(&bytes).unwrap();
+        // Имитируем уже работающую сессию перед отказом записи.
+        let mut running = Live::recover(&s).unwrap();
+        assert_eq!(running.pulse(&s, 1).unwrap()["settle"], true);
+        let failed = running.settle(&s).unwrap();
+        let error = encode(&failed).unwrap_err();
+        assert!(storage::confirmed(&s, &saved, &error));
+        assert!(!storage::confirmed(&s, &failed, &error));
+        assert!(!storage::confirmed(&s, &saved, "Нет доступа"));
+        let mut blocked = Live::restore(&saved).unwrap();
+        assert_eq!(blocked.pulse(&saved, 1).unwrap()["storage_hold"], true);
+        assert!(blocked.pending.is_empty());
+        assert_eq!(blocked.snapshot(&saved).unwrap(), s);
+        assert!(storage::resume(&s, &saved).is_err());
+        let ids = old.storage()[..128]
+            .iter()
+            .map(|i| i.id())
+            .collect::<Vec<_>>();
+        let review = Review::new(&s, &ids).unwrap();
+        let mut freed = s
+            .apply(s.revision, Command::Salvage(Box::new(review)))
+            .unwrap()
+            .unwrap();
+        freed.trails.company.storage_hold = true;
+        let reopened = decode(&encode(&freed).unwrap()).unwrap();
+        assert!(Live::restore(&reopened).unwrap().storage_hold);
+        assert!(storage::resume(&freed, &s).is_err());
+        let ready = storage::resume(&freed, &reopened).unwrap().unwrap();
+        let mut live = Live::restore(&ready).unwrap();
+        assert_eq!(live.pulse(&ready, 1).unwrap()["settle"], true);
+        let end = decode(&encode(&live.settle(&ready).unwrap()).unwrap()).unwrap();
+        assert_eq!(end.last, failed.last);
+        assert_eq!(end.treasury.wins(), s.treasury.wins() + 1);
+        assert!(end.run_ids().is_empty());
     }
 }
