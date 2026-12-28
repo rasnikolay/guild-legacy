@@ -13,6 +13,7 @@ var _personal := Label.new()
 var _series := Label.new()
 var _reward := Label.new()
 var goal_strip := preload("res://r02/insignia/goal_strip.gd").new()
+var _chapter_caption := ""
 var _chapter := Label.new()
 var _routes := Label.new()
 var _choices := HBoxContainer.new()
@@ -230,18 +231,13 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 		reward = "Последний поход · " + reward
 	# Даже в архиве глава и открытые пути отражают состояние двора сейчас.
 	var title: String = briefing.get("title", "")
-	var chapter := "Двор сейчас · " + title if not title.is_empty() else ""
-	goal_strip.size = Vector2(752, 58)
-	var focus: Dictionary = view.focus if view.get("focus") is Dictionary else {}
-	if goal_strip.present(focus):
-		if view.get("income") == null and not reward.is_empty():
-			reward = "Зачислено отрядом · " + reward
-		var now := "Сейчас в казне"
-		chapter = now if chapter.is_empty() else chapter + "    /    " + now
+	_chapter_caption = "Двор сейчас · " + title if not title.is_empty() else ""
+	refresh_focus(view.focus if view.get("focus") is Dictionary else {})
+	if goal_strip.visible and view.get("income") == null and not reward.is_empty():
+		reward = "Зачислено отрядом · " + reward
 	_show_line(_reward, reward)
 	if not credit.is_empty() and view.won:
 		_reward.tooltip_text = credit + "\nПоследний поход · " + _earned(view)
-	_show_line(_chapter, chapter)
 	var paths := PackedStringArray()
 	var routes: Variant = briefing.get("routes")
 	if routes is Array:
@@ -274,6 +270,14 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 			links[button] = pairs[i]
 	_routes.hide()
 	_choices.show()
+
+
+func refresh_focus(focus: Dictionary) -> void:
+	goal_strip.size = Vector2(752, 58)
+	var caption := _chapter_caption
+	if goal_strip.present(focus):
+		caption += ("    /    " if not caption.is_empty() else "") + "Сейчас в казне"
+	_show_line(_chapter, caption)
 
 
 static func _earned(view: Dictionary) -> String:

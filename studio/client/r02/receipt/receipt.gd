@@ -430,8 +430,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		for key in ["run_id", "attempt_id"]:
 			linked = linked and view.get(key) is String and not view[key].is_empty()
 		_overview.present(view, _moment, linked)
-		if _overview.goal_strip.visible:
-			_details.accessibility_description = "Сейчас в казне при открытии итога\n" + _overview.goal_strip.accessibility_description
+		_describe_focus()
 		_details_caption(0)
 		if view.get("briefing") is Dictionary and not str(view.briefing.get("text", "")).is_empty():
 			_fill(_chapter_text, "Двор сейчас\n" + view.briefing.text)
@@ -455,6 +454,20 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		_on_visibility()
 	else:
 		show()
+
+
+# Выплата другой группы меняет только текущий запас. Снимок открытой
+# попытки, кнопки и выбранный герой остаются прежними.
+func refresh_focus(focus: Dictionary) -> void:
+	if _overview.visible:
+		_overview.refresh_focus(focus)
+		_describe_focus()
+
+
+func _describe_focus() -> void:
+	_details.accessibility_description = ""
+	if _overview.goal_strip.visible:
+		_details.accessibility_description = "Сейчас в казне\n" + _overview.goal_strip.accessibility_description
 
 
 static func _can_train(view: Dictionary, hero_id: String) -> bool:

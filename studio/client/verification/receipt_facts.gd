@@ -109,12 +109,21 @@ func _treasury(page: Receipt, view: Dictionary) -> bool:
 			or not page._details.accessibility_description.contains("в казне 16 из 18 · осталось добыть 2")):
 		_fail("Доход серии уже учтён в казне, включая металл за разбор")
 		return false
-	view.focus.have.gold = 18
-	view.focus.missing.gold = 0
-	view.focus.available = true
-	page.present(view)
+	var current: Dictionary = view.focus.duplicate(true)
+	current.have.gold = 18
+	current.missing.gold = 0
+	current.available = true
+	page._details.grab_focus()
+	page.refresh_focus(current)
+	if page._attempt.focus.have.gold != 16 or not page._details.has_focus():
+		_fail("Выплата соседей не должна менять попытку или перехватывать фокус")
+		return false
 	if summary._reward.text != credit or not page._details.accessibility_description.contains("в казне 18 из 18"):
 		_fail("Состояние цели при открытии не должно менять зачисление за серию")
+		return false
+	page.refresh_focus({})
+	if summary.goal_strip.visible or not page._details.accessibility_description.is_empty():
+		_fail("Снятие общей цели убирает полосу сразу")
 		return false
 	var selected: Dictionary = view.focus
 	view.erase("focus")
