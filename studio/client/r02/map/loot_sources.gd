@@ -61,8 +61,8 @@ static func repeat_options(routes: Array, current: Dictionary, index: int, links
 static func compare(routes: Array, current: Dictionary, context: Dictionary) -> Dictionary:
 	if context.has("ordered_pair") or not context.get("workshop",{}).is_empty() or context.get("stale",false):
 		return {}
-	var origin: Vector2i = context.get("protected_pair",Navigator.pair(current))
-	var marked: int = context.get("protected_index",-1)
+	var origin: Vector2i = context.get("protected_pair",context.get("inspect_pair",Navigator.pair(current)))
+	var marked: int = context.get("protected_index",context.get("inspect_index",-1))
 	var best := {}
 	var spread := -1
 	var minimum := 101
@@ -95,7 +95,7 @@ static func compare(routes: Array, current: Dictionary, context: Dictionary) -> 
 				relevant = relevant or (origin == Navigator.pair(route) and marked == link.index)
 				break
 		# При одинаковой разнице показываем более редкую вещь, если цель ещё не выбрана.
-		if relevant and different and (high - low > spread or (high - low == spread and low < minimum)):
+		if relevant and (different or (context.has("inspect_pair") and not rows.is_empty())) and (high - low > spread or (high - low == spread and low < minimum)):
 			minimum = low
 			best = {"index":i,"rows":rows}
 			spread = high - low

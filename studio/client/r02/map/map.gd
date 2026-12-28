@@ -7,6 +7,7 @@ var _forecast := preload("res://r02/map/forecast.gd").new()
 var _all_paths := Button.new()
 const Places := preload("res://r02/map/places.gd")
 var _places := Places.new()
+var _reading_source := false
 var _workshop := {}
 var _edges: Array = []
 var _place_queries := {}
@@ -376,6 +377,7 @@ func selection() -> Vector2i:
 func discard() -> void:
 	_opening_request = {}
 	_resume_place = Vector2i(-1,-1)
+	_reading_source = false
 	_places.clear()
 	_workshop = {}
 	_edges = []
@@ -501,6 +503,7 @@ func present(view: Dictionary) -> void:
 		_order = {}
 	refresh_live(view, true)
 	_message = view.get("message", "")
+	_reading_source = false
 	_places.clear()
 	_workshop = view.workshop.duplicate(true) if view.get("workshop") is Dictionary else {}
 	_edges = view.get("edges", [])
@@ -1976,10 +1979,31 @@ func _expand_paths() -> void:
 	_show_places(_selected)
 
 
-func _show_places(index: int) -> void:
+# Только осмотр. Выбор пути остаётся за обычной кнопкой карты.
+func inspect_source(link: Dictionary) -> bool:
+	if _pending or _closing or _stale or _places.visible or not _goal.is_empty() or not _order.is_empty():
+		return false
+	for i in _routes.size():
+		var route: Dictionary = _routes[i]
+		if route.id != link.get("route_id") or route.difficulty != link.get("difficulty") or not route.has("grant_version") or route.grant_version != link.get("grant_version"):
+			continue
+		var index: Variant = link.get("index")
+		if not (index is int or index is float) or index < 0 or index >= route.loot.size() or int(index) != index:
+			return false
+		var context := {"inspect_pair":Navigator.pair(route),"inspect_index":int(index)}
+		if LootSources.compare(_routes,route,context).get("index") != index:
+			return false
+		_show_places(i,context)
+		_reading_source = _places.visible
+		return _reading_source
+	return false
+
+
+func _show_places(index: int, inspection := {}) -> void:
 	$Page.move_child(_places,-1)
 	_place_queries = {}
 	var context := {"workshop":_workshop,"focus":_map_focus,"runs":_map_runs,"slots":_party.slots.duplicate(),"members":_party.members()}
+	context.merge(inspection)
 	if not _stale and not _goal.is_empty():
 		for candidate in _routes:
 			if candidate.unlocked and _goal_index(candidate) >= 0:
@@ -2034,11 +2058,17 @@ func inspected_opening(request: Dictionary, data: Dictionary) -> void:
 
 
 func _edit_places(pair: Vector2i) -> void:
+	_reading_source = false
 	_resume_place = pair
 	_open_party()
 
 
 func _leave_places() -> void:
+	if _reading_source and not _stale:
+		_reading_source = false
+		_close()
+		return
+	_reading_source = false
 	if _all_paths.is_visible_in_tree():
 		_all_paths.grab_focus()
 	else:
@@ -2046,6 +2076,7 @@ func _leave_places() -> void:
 
 
 func _choose_path(index: int) -> void:
+	_reading_source = false
 	if _stale or index < 0 or index >= _routes.size() or not _routes[index].unlocked:
 		_status("Карта изменилась. Проверьте отряд.", true)
 		_focus_selection()
