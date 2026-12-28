@@ -97,6 +97,7 @@ var _sent := false
 var _auto := false
 var _return_id := ""
 var _other_owner := false
+var _gear_hero := ""
 var _reveal: Tween
 
 
@@ -394,6 +395,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_auto = not amount.is_empty()
 	_return_id = view.get("find_id", "") if view.get("auto_available", false) else ""
 	var owner: String = view.get("find_owner_id", "")
+	_gear_hero = hero_id
 	_other_owner = not owner.is_empty() and owner != hero_id
 	_fill(%Recovery, ("Авторазбор · металл +%s. %s" % [amount, view.get("auto_reason", "")]) if _auto else "")
 	_receipt_info = {}
@@ -961,6 +963,9 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	_primary = _gear if %Item.visible and has_find else _retry
 	if _other_owner and has_find:
 		_gear.text = "К владельцу"
+	elif won and has_find and not _auto and not _gear_hero.is_empty() and _attempt.get("members", []).size() > 1:
+		_gear.text = "Сравнить для №" + _gear_hero
+		_gear.tooltip_text = "Сравнить находку №%s со снаряжением героя №%s" % [_attempt.get("find_id", ""), _gear_hero]
 	%Bag.text = "Находки"
 	if _auto:
 		_gear.visible = true
