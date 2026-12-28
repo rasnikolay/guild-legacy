@@ -345,6 +345,7 @@ mod practice {
                 + usize::from(CROSSFIRE_ENABLED)
                 + 2 * usize::from(APPROACHES_ENABLED)
                 + usize::from(RETINUE_ENABLED)
+                + ADDITIONS.len()
         );
         for v in PRACTICE {
             assert_eq!(get(v.route, v.difficulty), PRACTICE_ENABLED.then_some(v));
@@ -798,4 +799,97 @@ fn новая_награда_должна_сохранить_надетый_пр
         saved.apply_in(saved.revision, end, changed),
         Err(Error::StaleResult)
     );
+}
+
+#[test]
+fn дополнения_каталога_должны_ссылаться_на_существующие_условия_без_циклов() {
+    let mut pairs = std::collections::BTreeSet::new();
+    for v in variants() {
+        assert!(pairs.insert((v.route, v.difficulty)));
+    }
+    let mut versions = std::collections::BTreeSet::new();
+    for row in ADDITIONS {
+        assert!(row.version > RETINUE_VERSION && versions.insert(row.version));
+        let v = row.variant;
+        assert_eq!(latest(v.route, v.difficulty), Some(row.key()));
+        assert!(table(row.key(), 0).is_some());
+        assert!(VARIANTS.iter().any(|base| (
+            base.location_id,
+            base.scene_id,
+            base.battle_id,
+            base.condition,
+            base.difficulty
+        ) == (
+            v.location_id,
+            v.scene_id,
+            v.battle_id,
+            v.condition,
+            v.difficulty
+        )));
+        let mut path = std::collections::BTreeSet::new();
+        let mut next = Some((v.route, v.difficulty));
+        while let Some((r, d)) = next {
+            assert!(path.insert((r, d)));
+            next = get(r, d).unwrap().unlock;
+        }
+    }
+}
+
+#[test]
+fn дополнение_каталога_должно_проверять_всю_версию_выдачи() {
+    let key = Key {
+        route: 10,
+        difficulty: 0,
+        version: 7,
+    };
+    assert_eq!(latest(10, 0), Some(key));
+    assert_eq!(
+        reward(key),
+        Some(Reward {
+            gold: 6,
+            experience: 30
+        })
+    );
+    check_tickets(10, 0, &[50, 50]);
+    let old = latest(4, 1).unwrap();
+    assert_eq!(
+        table(key, 0).unwrap().entries(),
+        table(old, 0).unwrap().entries()
+    );
+    assert_eq!(
+        reward(old),
+        Some(Reward {
+            gold: 9,
+            experience: 50
+        })
+    );
+    for wrong in [
+        Key { version: 2, ..key },
+        Key {
+            difficulty: 1,
+            ..key
+        },
+        Key { route: 4, ..key },
+    ] {
+        assert!(reward(wrong).is_none());
+        assert!(table(wrong, 0).is_none());
+    }
+}
+
+#[test]
+fn дополнение_каталога_должно_открывать_повтор_после_своей_победы() {
+    let v = get(10, 0).unwrap();
+    let mut wins = Wins::from([(latest(4, 0).unwrap(), 1)]);
+    let offer = |wins: &Wins| Offer::new("map", wins, v, false, false).unwrap();
+    let hidden = offer(&wins);
+    assert!(!hidden.visible_on_map() && hidden.detail().is_none());
+    assert!(hidden.key.is_empty() && hidden.loot.is_empty());
+    wins.insert(latest(4, 1).unwrap(), 1);
+    let next = offer(&wins);
+    assert!(next.visible_on_map() && next.detail().is_some());
+    assert!(hidden.select(&next.key).is_none());
+    assert!(next.select(&next.key).is_some());
+    assert!(!next.repeat_reason.is_empty());
+    wins.insert(next.grant, 1);
+    assert!(offer(&wins).repeat_reason.is_empty());
 }

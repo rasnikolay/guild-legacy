@@ -472,6 +472,9 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         .map(|v| offer(s, prefix, v))
         .collect::<Result<Vec<_>, _>>()?;
     for offer in &offers {
+        if !offer.visible_on_map() {
+            continue;
+        }
         let v = offer.variant;
         let id = v.route;
         let difficulty = v.difficulty;
@@ -569,7 +572,10 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         } else if (id, difficulty) == (2, 1) {
             "Сравните порядок участников перед отправкой."
         } else {
-            HINT.get(usize::from(id)).copied().unwrap_or(v.location)
+            offer
+                .detail()
+                .or_else(|| HINT.get(usize::from(id)).copied())
+                .unwrap_or(v.location)
         };
         let previews = if !key.is_empty() && matches!(id, 2 | 6..=9) {
             openings(s, offer)?

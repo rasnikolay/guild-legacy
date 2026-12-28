@@ -240,6 +240,45 @@ pub const VARIANTS: [Variant; 8] = [
     },
 ];
 
+// Дополнительные предложения используют существующие сцены и таблицы.
+// Версию уже выданного назначения разрешаем только по полному ключу.
+struct Addition {
+    variant: Variant,
+    version: u16,
+    reward: Reward,
+    detail: &'static str,
+}
+
+impl Addition {
+    fn key(&self) -> Key {
+        Key {
+            route: self.variant.route,
+            difficulty: self.variant.difficulty,
+            version: self.version,
+        }
+    }
+}
+
+const ADDITIONS: &[Addition] = &[Addition {
+    variant: Variant {
+        route: 10,
+        title: "Отборная партия",
+        pool_id: 6,
+        unlock: Some((4, 1)),
+        ..VARIANTS[4]
+    },
+    version: 7,
+    reward: Reward {
+        gold: 6,
+        experience: 30,
+    },
+    detail: "В тюках чаще попадаются редкие перчатки. Но плата ниже.",
+}];
+
+fn addition(key: Key) -> Option<&'static Addition> {
+    ADDITIONS.iter().find(|row| row.key() == key)
+}
+
 pub fn variants() -> impl Iterator<Item = Variant> {
     VARIANTS
         .into_iter()
@@ -247,6 +286,7 @@ pub fn variants() -> impl Iterator<Item = Variant> {
         .chain(CROSSFIRE_ENABLED.then_some(CROSSFIRE))
         .chain(APPROACHES.into_iter().filter(|_| APPROACHES_ENABLED))
         .chain(RETINUE_ENABLED.then_some(RETINUE))
+        .chain(ADDITIONS.iter().map(|row| row.variant))
 }
 
 /// На карте соединяются места, а не варианты сложности одного места.
@@ -281,6 +321,9 @@ pub fn latest(route: u8, difficulty: u8) -> Option<Key> {
 }
 
 fn grant_key(v: Variant) -> Key {
+    if let Some(row) = ADDITIONS.iter().find(|row| row.variant == v) {
+        return row.key();
+    }
     let Variant {
         route, difficulty, ..
     } = v;
@@ -299,6 +342,9 @@ fn grant_key(v: Variant) -> Key {
 }
 
 pub fn reward(key: Key) -> Option<Reward> {
+    if let Some(row) = addition(key) {
+        return Some(row.reward);
+    }
     match (key.version, key.route, key.difficulty) {
         (grants::ORIGINAL, 0..=2, 0) => grants::V1.get(usize::from(key.route)).copied(),
         (RETINUE_VERSION, 2, 1) => Some(Reward {
@@ -349,6 +395,9 @@ pub fn reward(key: Key) -> Option<Reward> {
 
 /// Позиция выдачи — число полных побед именно на этой сложности до отправки.
 pub fn table(key: Key, completed: u64) -> Option<Table> {
+    if let Some(row) = addition(key) {
+        return super::expansion_pool(row.variant.pool_id);
+    }
     reward(key)?;
     match key.version {
         grants::ORIGINAL => super::table(key.route, completed),
@@ -460,6 +509,17 @@ pub struct Loot {
 }
 
 impl Offer {
+    /// Дополнительные работы не занимают строку карты до выполнения условия.
+    pub fn visible_on_map(&self) -> bool {
+        self.unlocked || addition(self.grant).is_none()
+    }
+
+    pub fn detail(&self) -> Option<&'static str> {
+        addition(self.grant)
+            .filter(|_| self.unlocked)
+            .map(|row| row.detail)
+    }
+
     pub fn new(
         prefix: &str,
         wins: &Wins,
@@ -485,7 +545,8 @@ impl Offer {
                 || PRACTICE.contains(&v)
                 || v == CROSSFIRE
                 || APPROACHES.contains(&v)
-                || v == RETINUE)
+                || v == RETINUE
+                || ADDITIONS.iter().any(|row| row.variant == v))
         {
             return Err(INVALID);
         }
