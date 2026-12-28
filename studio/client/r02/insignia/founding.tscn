@@ -13,5 +13,5 @@ script = ExtResource("1_frame")
 [node name="Shadow" type="Node2D" parent="."]
 
 [node name="Founder" parent="." instance=ExtResource("2_actor")]
-position = Vector2(229, 366)
+position = Vector2(229, 357)
 scale = Vector2(2.45, 2.45)
