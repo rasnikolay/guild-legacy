@@ -6,7 +6,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -39,6 +39,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "loot" in OS.get_cmdline_user_args():
+		if _loot(page, view):
+			print("GL_RECEIPT_LOOT_OK")
+			quit(0)
+		return
 	if "issued" in OS.get_cmdline_user_args():
 		if _issued(page, view):
 			print("GL_RECEIPT_ISSUED_OK")
@@ -396,6 +401,55 @@ func _return_to_author(page: Receipt, index: int, line: String) -> bool:
 	root.push_input(esc, true)
 	if page._volley.visible or not page._tabs[index].has_focus() or page._sent:
 		_fail("Отмена разбора должна вернуть фокус автору без отправки")
+		return false
+	return true
+
+
+func _loot(page: Receipt, view: Dictionary) -> bool:
+	var slots := ["2", "3", "", "", ""]
+	var alternative := {"route_id":4, "difficulty":1, "index":0}
+	var loot := {"reason":"", "available":true, "reached":false, "alternatives":[alternative]}
+	view.merge({"run_id":"8", "id":"8", "assignment_id":"8", "find_id":"9", "slots":slots,
+		"title":"Краги", "description":"Атака +3", "quality":"Зелёные", "slot":2,
+		"shape":"j", "color":"#9ce3b9", "route_id":10, "difficulty":0, "has_find":true,
+		"goal_selected":true, "goal_met":false, "goal_name":"Перчатки +4",
+		"continuation":{"assignment_id":"8", "attempt_id":"81", "slots":slots,
+			"route_id":10, "difficulty":0, "loot":loot}})
+	var calls := []
+	page.remaining_requested.connect(func(): calls.append(page.remaining.duplicate(true)))
+	page.present(view, "", "2")
+	var reward: Label = page._overview._reward
+	var jump: Button = page._overview.jump
+	if (not reward.text.contains("№9 Краги · Атака +3") or not reward.text.contains("Цель не выпала · Перчатки +4")
+			or page._appearance.shape != "j" or page._appearance.color != "#9ce3b9"
+			or not jump.visible or jump.text != "Выбрать путь к цели" or page._sent):
+		_fail("При другой выдаче рисунок должен принадлежать полученной вещи, а выбор пути исходной цели")
+		return false
+	jump.pressed.emit()
+	jump.pressed.emit()
+	if calls != [view.continuation]:
+		_fail("Выбор пути должен передать только исходные условия и только один раз")
+		return false
+	loot.alternatives = []
+	page.present(view, "", "2")
+	if jump.text != "К оставшимся целям" or not jump.accessibility_description.is_empty():
+		_fail("Без другого доступного пути должна остаться прежняя кнопка")
+		return false
+	loot.alternatives = [alternative]
+	view.continuation.attempt_id = "80"
+	page.present(view, "", "2")
+	if page._resume.visible or not page.remaining.is_empty():
+		_fail("Разрешение другой попытки нельзя переносить в этот итог")
+		return false
+	view.continuation.attempt_id = "81"
+	loot.reached = true
+	view.merge({"goal_met":true,"title":"Перчатки","description":"Атака +4","find_id":"10",
+		"shape":"k","quality":"Синие","color":"#96caff"}, true)
+	page.present(view, "", "2")
+	if (page._resume.visible or not reward.text.contains("Цель получена · Перчатки +4")
+			or not reward.text.contains("№10 Перчатки · Атака +4") or page._appearance.shape != "k"
+			or page._appearance.color != "#96caff" or not page._gear.visible or page._sent):
+		_fail("Найденную цель можно осмотреть без новой отправки или применения")
 		return false
 	return true
 
