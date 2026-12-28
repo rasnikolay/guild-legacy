@@ -41,7 +41,7 @@ static func compare(routes: Array, current: Dictionary, context: Dictionary) -> 
 		if not _available(current,i):
 			continue
 		var item: Dictionary = current.loot[i]
-		var relevant := marked < 0 or (origin == Navigator.pair(current) and i == marked)
+		var relevant: bool = marked < 0 or (origin == Navigator.pair(current) and i == marked)
 		var rows := []
 		var low := int(item.percent)
 		var high := low
