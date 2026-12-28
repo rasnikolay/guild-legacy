@@ -109,6 +109,32 @@ impl<'a> Comparison<'a> {
         Ok(plan)
     }
 
+    // Обе примерки должны оставить содержимое всех слотов и остальные
+    // настройки героя прежними. Активная сторона привязана к факту боя.
+    fn clip_side(&self) -> Option<usize> {
+        use guild_systems::skills::Secondary::{BraceHit, Sweep};
+        let sets = &self.state.loadouts[self.index];
+        let gear = self.state.inventory.equipped(self.hero)?;
+        let choices = PRESETS.map(|p| sets.get(p).selection.secondary);
+        if !matches!(
+            choices,
+            [Some(Sweep), Some(BraceHit)] | [Some(BraceHit), Some(Sweep)]
+        ) {
+            return None;
+        }
+        for p in PRESETS {
+            let saved = sets.get(p);
+            let mut expected = sets.capture_current(&saved.name, gear);
+            expected.selection.secondary = saved.selection.secondary;
+            if sets.mode_change(p) || &expected != saved {
+                return None;
+            }
+        }
+        choices
+            .iter()
+            .position(|choice| *choice == sets.selection().secondary)
+    }
+
     fn column(&self, preset: Preset) -> Result<(State, Plan), String> {
         let s = self.state;
         let busy = self.locks.busy();
@@ -177,7 +203,20 @@ pub fn view(
     hero: HeroId,
     room: u8,
 ) -> Result<Value, String> {
+    compared(s, offer, slots, hero, room, None)
+}
+
+pub(crate) fn compared(
+    s: &State,
+    offer: &Offer,
+    slots: Slots,
+    hero: HeroId,
+    room: u8,
+    confirmed: Option<[u8; 32]>,
+) -> Result<Value, String> {
     let comparison = Comparison::new(s, offer, slots, hero, room)?;
+    let evidence = confirmed.and_then(|key| Some((key, comparison.clip_side()?)));
+    let mut plans = Vec::new();
     let forecast = |draft: &State| -> Result<Value, String> {
         Ok(json!(comparison.plan(draft)?.comparison(hero)?))
     };
@@ -188,6 +227,14 @@ pub fn view(
         match comparison.column(p).and_then(|(draft, plan)| {
             let preview = plan.comparison(hero)?;
             super::pairs::attach_change(s, &draft, hero, &mut row)?;
+            if evidence.is_some()
+                && comparison
+                    .formation
+                    .participants()
+                    .all(|id| draft.inventory.equipped(id) == s.inventory.equipped(id))
+            {
+                plans.push(plan);
+            }
             Ok(preview)
         }) {
             Ok(value) => row["preview"] = json!(value),
@@ -204,7 +251,11 @@ pub fn view(
         &comparison.scenario,
     )?;
     let mut sharpen_options = Vec::new();
-    if let Ok(before) = forecast(s) {
+    let current = comparison.plan(s);
+    if let Ok(plan) = &current
+        && let Ok(preview) = plan.comparison(hero)
+    {
+        let before = json!(preview);
         for (slot, key) in [(Slot::Blade, "blade"), (Slot::Gloves, "gloves")] {
             if let Some(preview) = crate::smith::equipped_sharpen(s, hero, slot)
                 && let Ok(mut row) = sharpen_preview(s, &preview, &before, &forecast)
@@ -216,9 +267,21 @@ pub fn view(
         }
     }
     let sharpen = sharpen_options.iter().find(|row| row["slot"] == "blade");
-    Ok(
-        json!({"personal_warnings":personal_warnings,"sharpen":sharpen,"sharpen_options":sharpen_options,"hero_id":hero.get().to_string(),"room":room,"route_id":offer.variant.route,"difficulty":offer.variant.difficulty,"sets":sets}),
-    )
+    let mut result = json!({"personal_warnings":personal_warnings,"sharpen":sharpen,"sharpen_options":sharpen_options,"hero_id":hero.get().to_string(),"room":room,"route_id":offer.variant.route,"difficulty":offer.variant.difficulty,"sets":sets});
+    if let Some((key, active)) = evidence
+        && let [left, right] = plans.as_slice()
+        && current.as_ref().ok() == Some(&plans[active])
+        && plans[active].comparison_key().ok() == Some(key)
+        && let Ok(other) = plans[1 - active].comparison_key()
+        && other != key
+        && let Ok(mut clip) = left.comparison_clip(right)
+    {
+        clip["key"] = json!(offer.key);
+        clip["slots"] =
+            json!(slots.map(|id| id.map_or_else(String::new, |id| id.get().to_string())));
+        result["clip"] = clip;
+    }
+    Ok(result)
 }
 fn sharpen_preview(
     s: &State,
@@ -326,6 +389,108 @@ mod tests {
             .insert(atlas_data::latest(0, 0).unwrap(), 1);
         let offer = super::super::targets::offer(&s, "m", atlas_data::get(1, 0).unwrap()).unwrap();
         (s, offer, ally)
+    }
+
+    fn clip_example() -> (State, Offer, Slots, [u8; 32]) {
+        use guild_systems::{campaign::Command, roster::company::Change, skills};
+        let apply = |s: &State, cmd| s.apply(s.revision, cmd).unwrap().unwrap();
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s = apply(&s, Command::Begin);
+        for _ in 0..3 {
+            s = apply(
+                &s,
+                Command::Finish {
+                    point: s.active.unwrap(),
+                    won: true,
+                    steps: 30,
+                },
+            );
+        }
+        let blade = s
+            .inventory
+            .items()
+            .find(|i| i.issued().spec == drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap()
+            .id();
+        s = apply(&s, Command::Equip(blade));
+        let ally = HeroId::new(2).unwrap();
+        s = apply(&s, Command::Company(Change::Join(ally)));
+        let skill = |s: &State, action| {
+            let plan = skills::Plan::new(s, &s.skills, FOUNDER, action).unwrap();
+            apply(s, Command::Skill(Box::new(plan)))
+        };
+        s = skill(&s, skills::Action::Training);
+        for (p, name, choice) in [
+            (Preset::First, "А", Secondary::Sweep),
+            (Preset::Second, "Б", Secondary::BraceHit),
+        ] {
+            s = skill(&s, skills::Action::Secondary(choice));
+            let plan = loadouts::Plan::new(&s, FOUNDER, p, Some(name)).unwrap();
+            s = apply(&s, Command::Loadout(Box::new(plan)));
+        }
+        s.validate().unwrap();
+        let offer =
+            super::super::targets::offer(&s, "map", atlas_data::get(3, 0).unwrap()).unwrap();
+        let slots = [Some(FOUNDER), Some(ally), None, None, None];
+        let key = Comparison::new(&s, &offer, slots, FOUNDER, 2)
+            .unwrap()
+            .plan(&s)
+            .unwrap()
+            .comparison_key()
+            .unwrap();
+        (s, offer, slots, key)
+    }
+
+    #[test]
+    fn показ_набора_должен_сохранить_порядок_и_выбранный_зал() {
+        let (s, o, slots, key) = clip_example();
+        let before = s.clone();
+        let start = std::time::Instant::now();
+        let result = compared(&s, &o, slots, FOUNDER, 2, Some(key)).unwrap();
+        let bytes = serde_json::to_vec(&result).unwrap().len();
+        eprintln!(
+            "compare_sets {bytes} bytes, including encoding {:?}",
+            start.elapsed()
+        );
+        let clip = &result["clip"];
+        assert_eq!(clip["room"], 2);
+        assert_eq!(clip["key"], o.key);
+        assert_eq!(clip["slots"], json!(["1", "2", "", "", ""]));
+        assert_eq!(result["sets"][1]["matches_current"], true);
+        for side in ["left", "right"] {
+            assert_eq!(clip[side][0]["events"], json!([]));
+            assert_eq!(clip[side][87]["tick"], 87);
+        }
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn показ_набора_должен_уступить_прогнозу_после_заточки_напарника() {
+        let (mut s, o, slots, key) = clip_example();
+        let blade = s
+            .inventory
+            .equipped(slots[1].unwrap())
+            .unwrap()
+            .items()
+            .next()
+            .unwrap()
+            .id();
+        s.inventory.sharpen(blade).unwrap();
+        let result = compared(&s, &o, slots, FOUNDER, 2, Some(key)).unwrap();
+        assert!(result.get("clip").is_none());
+        assert_eq!(result, view(&s, &o, slots, FOUNDER, 2).unwrap());
+    }
+
+    #[test]
+    fn показ_набора_должен_исключать_разные_пассивные_умения() {
+        let (mut s, o) = example();
+        s.loadouts[0].activate(Preset::First);
+        assert!(
+            Comparison::new(&s, &o, SOLO, FOUNDER, 1)
+                .unwrap()
+                .clip_side()
+                .is_none()
+        );
     }
 
     #[test]
