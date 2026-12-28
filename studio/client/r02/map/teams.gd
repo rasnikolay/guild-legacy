@@ -249,6 +249,9 @@ func receive(op: String, data: Dictionary) -> void:
 	if reason.is_empty() and not _token.is_empty():
 		var student := _split_student()
 		reason = _last_split(data.get("last_split"), student)
+		if not student.is_empty():
+			_controls(reason, _experience_choice(student))
+			return
 	_controls(reason)
 
 
@@ -306,7 +309,7 @@ func _show_forecast(team: Dictionary, rooms: Array) -> void:
 # В режиме 2+1 Б — выбранный одиночка. При входе из личной цели
 # следим за её владельцем, даже если его оставили в паре.
 func _split_student() -> String:
-	if _original.size() != 5 or _teams.size() != 2:
+	if _original.size() != 5 or _teams.size() != 2 or _teams[0].slots.size() != 5 or _teams[1].slots.size() != 5:
 		return ""
 	var solo := ""
 	var count := 0
@@ -329,6 +332,50 @@ func _split_student() -> String:
 		return ""
 	var hero: Variant = personal.get("hero_id", solo)
 	return hero if hero is String and not hero.is_empty() and hero in _original else ""
+
+
+# За победу каждый участник получает одинаковую награду пути.
+# Только в варианте двух последовательных побед тройкой герой участвует дважды.
+func _experience_choice(student: String) -> String:
+	var each: Array[int] = []
+	var before := ""
+	var after := ""
+	var side := ""
+	for i in 2:
+		var team: Dictionary = _teams[i]
+		var win: Variant = team.get("if_won")
+		if not win is Dictionary or not win.get("members") is Array:
+			return ""
+		var ids: Array = team.slots.filter(func(id): return id != "")
+		var reward := -1
+		for member in win.members:
+			if not member is Dictionary or member.get("hero_id") not in ids:
+				return ""
+			ids.erase(member.hero_id)
+			for key in ["xp_before", "xp", "xp_after"]:
+				if not Income._counter(member.get(key)):
+					return ""
+			var amount := int(member.xp)
+			if ((reward >= 0 and reward != amount) or int(member.xp_after) - int(member.xp_before) != amount
+					or member.xp_before != _people[member.hero_id].get("experience")):
+				return ""
+			reward = amount
+			if member.hero_id == student:
+				before = member.xp_before
+				after = member.xp_after
+				side = "А" if i == 0 else "Б"
+		if not ids.is_empty() or reward < 0:
+			return ""
+		each.append(reward)
+	if Navigator.pair(_path(0)) == Navigator.pair(_path(1)):
+		if each[0] != each[1]:
+			return ""
+		return "№%s · опыт за одну победу тройкой или в группе %s · %s → %s" % [student, side, before, after]
+	var total := int(before) + each[0] + each[1]
+	if total < int(after):
+		return ""
+	return "№%s · опыт %s · за две победы тройкой на А и Б → %d · за победу в группе %s → %s" % [
+		student, before, total, side, after]
 
 
 # Строка живёт только в ответе на текущий выбор. Общее время окна
@@ -367,11 +414,14 @@ func _last_split(rows: Variant, student := "") -> String:
 	return " · ".join(parts)
 
 
-func _controls(message: String) -> void:
+func _controls(message: String, forecast := "") -> void:
 	if _road.visible:
 		_road.tooltip_text = "Сменить дорогу Б · " + _caption(_path(1))
 	_status.text = message + "\nВыбор А или Б меняет только строй на карте. Прогноз не гарантирует победу."
-	if not _token.is_empty():
+	if not forecast.is_empty():
+		_status.text = (message + "\n" if not message.is_empty() else "") + forecast
+		_status.text += "\nВыбор А или Б меняет только строй. «Оба в фон» отправит оба отряда разово без заказа."
+	elif not _token.is_empty():
 		_status.text += "\n«Оба в фон» отправит два отряда одновременно, по одному походу без заказа и повтора."
 	_status.tooltip_text = _status.text
 	_back.disabled = not _waiting.is_empty()
