@@ -3,6 +3,12 @@ extends Control
 signal requested(request: Dictionary)
 signal closed()
 signal compare(hero_id: String)
+signal cycles_requested()
+var cycles_key := ""
+var _cycles: Button
+var _heading: Label
+var _history := false
+var _opening := ""
 var _compare: Button
 var compare_enabled := false
 
@@ -77,7 +83,8 @@ func _ready() -> void:
 	_join = _button(_body, "Принять бесплатно", Rect2(40, 322, 310, 52), _recruit)
 	_accept_team = _button(_body, "Оставить свободных", Rect2(360, 322, 210, 52), _accept_free)
 	_panel(_body, _details, Rect2(40, 394, 520, 282))
-	_label(_body, "Наборы вещей и умений", Rect2(582, 326, 358, 42), 21)
+	_heading = _label(_body, "Наборы вещей и умений", Rect2(582, 326, 358, 42), 21)
+	_cycles = _button(_body, "Полные циклы", Rect2(582, 322, 358, 52), cycles_requested.emit)
 	_compare = _button(_body, "Сравнить по залам", Rect2(952, 322, 288, 52), func(): compare.emit(_chosen))
 	for i in 2:
 		_sets.append(_button(_body, "", Rect2(582, 382 + 62 * i, 416, 52), _apply.bind(i)))
@@ -130,6 +137,9 @@ func _button(parent: Control, caption: String, box: Rect2, callback: Callable) -
 
 
 func discard() -> void:
+	_history = false
+	cycles_key = ""
+	_opening = ""
 	retry_problem = ""
 	hide()
 	process_mode = PROCESS_MODE_INHERIT
@@ -283,6 +293,10 @@ func _render() -> void:
 	_solo.disabled = _stale or not can_move
 	_all_free.tooltip_text = "Сохранить места и заполнить свободные. Без приглашений и отправки."
 	_solo.tooltip_text = "Оставить в строю только выбранного свободного героя."
+	_cycles.visible = not cycles_key.is_empty()
+	_heading.visible = not _cycles.visible
+	_cycles.disabled = _stale or _locked or party.is_empty() or slots.size() != 5 or not retry_problem.is_empty()
+	_cycles.tooltip_text = "Сопоставить результаты этого строя за одно время с учётом пауз"
 	_compare.visible = compare_enabled and enrolled
 	_compare.disabled = _stale or not can_move or _chosen not in party or not retry_problem.is_empty()
 	_compare.tooltip_text = "Сначала поставьте свободного героя в строй." if _compare.disabled else "Примерка без смены снаряжения"
@@ -398,6 +412,9 @@ func _select(index: int) -> void:
 
 func invalidate() -> void:
 	_stale = true
+	_cycles.disabled = true
+	if _history:
+		_diff.text = "Данные изменились. Вернитесь на карту и снова откройте отряд."
 	_all_free.disabled = true
 	_solo.disabled = true
 	_compare.disabled = true
@@ -502,7 +519,30 @@ func _send(request: Dictionary, result: String) -> void:
 	requested.emit(request)
 
 
+func open_cycles(opening: String) -> void:
+	_pending = true
+	_history = true
+	_opening = opening
+	_body.hide()
+	_back.text = "К отряду   Esc"
+	_diff.text = "Сверяем завершённые циклы…"
+	_diff.show()
+	_back.grab_focus()
+	requested.emit({"op":"compare_cycles", "key":cycles_key, "slots":slots.duplicate()})
+
+
+func receive_cycles(view: Dictionary) -> void:
+	if _history:
+		_pending = false
+	if _history and not _stale:
+		_diff.text = preload("res://r02/map/cycle_history.gd").describe(view, _opening)
+		_diff.scroll_to_line(0)
+
+
 func show_error(message: String) -> void:
+	if _history:
+		receive_cycles({"reason":message})
+		return
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
 	_offer = {}
@@ -514,6 +554,13 @@ func show_error(message: String) -> void:
 
 func leave() -> void:
 	if _pending or _exchange.get_popup().visible:
+		return
+	if _history:
+		_history = false
+		_diff.hide()
+		_body.show()
+		_back.text = "К карте   Esc"
+		(_back if _cycles.disabled else _cycles).grab_focus()
 		return
 	if not _offer.is_empty():
 		_send({"op":"map", "refresh":true}, "")

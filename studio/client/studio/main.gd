@@ -373,6 +373,9 @@ func _process(delta: float) -> void:
 		_returning = {}
 	elif not _returning.is_empty() and destination != "forge":
 		_returning = {}
+	if op == "compare_cycles" and page == "map":
+		$Map.receive_cycles(answer.get("view", {}) if destination == "compare_cycles" else {})
+		return
 	if op == "compare_sets" and page == "map":
 		$Map.receive_comparison(answer.get("view", {}) if destination == "compare_sets" else {})
 		return

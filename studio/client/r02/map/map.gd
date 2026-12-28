@@ -47,6 +47,7 @@ var _nav := Navigator.new()
 var _party := Party.new()
 var _comparison := preload("res://r02/map/comparison.gd").new()
 var _from_report := false
+var _can_measure := false
 var _can_compare := false
 var _crest := Crest.new()
 var _tempo: Dictionary = {}
@@ -120,6 +121,7 @@ func _ready() -> void:
 	_party.requested.connect(party_requested.emit)
 	_party.closed.connect(_return_from_party)
 	_party.compare.connect(compare)
+	_party.cycles_requested.connect(_open_cycles)
 	_comparison.hide()
 	add_child(_comparison)
 	_comparison.requested.connect(party_requested.emit)
@@ -338,6 +340,7 @@ func present(view: Dictionary) -> void:
 	_personal_enabled = view.get("until_personal_enabled", false)
 	_repeat_enabled = view.get("repeat_enabled", false)
 	_orders_enabled = view.get("orders_enabled", false)
+	_can_measure = view.get("cycles_enabled", false)
 	_can_compare = view.get("compare_enabled", false)
 	_research = view.focus if view.get("until_focus_enabled", false) and view.get("focus") is Dictionary else {}
 	if not keep or not _orders_enabled:
@@ -389,6 +392,7 @@ func present(view: Dictionary) -> void:
 	%Company.visible = view.get("company") is Dictionary
 	if %Company.visible:
 		_party.compare_enabled = _can_compare and not _routes.is_empty() and not _routes[choice].key.is_empty()
+		_party.cycles_key = _routes[choice].key if _can_measure and not _routes.is_empty() else ""
 		_party.configure(view, _active, keep)
 		_show_party()
 	var retry := view.has("retry_slots") and %Company.visible
@@ -466,6 +470,18 @@ func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1
 	_comparison.open(route, _party.slots, hero, room, problem, report)
 
 
+func _open_cycles() -> void:
+	if not _party.visible or _stale or _party.cycles_key.is_empty() or not _can_measure:
+		return
+	var route: Dictionary = _routes[_selected]
+	_show_opening(route)
+	_party.open_cycles("Прогноз · %s\n%s" % [route.title, %Danger.text])
+
+
+func receive_cycles(view: Dictionary) -> void:
+	_party.receive_cycles(view)
+
+
 func receive_comparison(view: Dictionary) -> void:
 	if _comparison.visible:
 		_comparison.receive(view)
@@ -485,6 +501,7 @@ func _open_party() -> void:
 		return
 	$Page.hide()
 	_party.compare_enabled = _can_compare and not _routes.is_empty() and not _routes[_selected].key.is_empty()
+	_party.cycles_key = _routes[_selected].key if _can_measure and not _routes.is_empty() else ""
 	_party.open()
 
 
