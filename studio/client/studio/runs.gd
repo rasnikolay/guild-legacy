@@ -98,13 +98,27 @@ static func _party(slots: Array, names: Dictionary, selected: Variant) -> String
 	return "   ·   ".join(labels)
 
 
-static func _assignment(row: Dictionary) -> String:
+static func numbers(slots: Array) -> String:
+	var ids := PackedStringArray()
+	for id in slots:
+		if id is String and not id.is_empty():
+			ids.append("№" + id)
+	return ", ".join(ids)
+
+
+static func pursuing(row: Dictionary, goal: Dictionary) -> bool:
+	return goal.get("id") is String and not goal.id.is_empty() and not goal.get("selected",false) and row.get("until_focus") == goal.id and row.get("repeat") == true and row.get("assignment_id") == row.get("id") and row.get("id") is String and not row.id.is_empty()
+
+
+static func _assignment(row: Dictionary, goal := {}) -> String:
 	var parts := PackedStringArray()
 	if row.get("goal_name") is String and not row.goal_name.is_empty():
 		parts.append("Цель · " + row.goal_name)
+	if pursuing(row,goal) and goal.get("title") is String:
+		parts.append("До цели · " + goal.title)
 	var paid: Variant = row.get("income")
 	if paid is Dictionary and row.get("assignment_id") == row.get("id") and row.has("id") and paid.get("gold") is String and paid.get("metal") is String:
-		parts.append("Получено %s зол. / %s мет." % [paid.gold,paid.metal])
+		parts.append("За серию · Получено %s зол. / %s мет." % [paid.gold,paid.metal])
 	return " · ".join(parts)
 
 
@@ -150,7 +164,7 @@ func present(home: Dictionary, current := "") -> void:
 			status = ("Пауза ×" if row.paused else "×") + str(int(row.speed))
 		var who := ""
 		var where := "%s · зал %d/3" % [preload("res://r02/map/navigator.gd").titled(row), int(row.room)]
-		var task := _assignment(row)
+		var task := _assignment(row,home.focus if home.get("focus") is Dictionary else {})
 		if row.get("bonus", false) or int(row.room) == 4:
 			where = "%s · за чертежом" % row.title
 		elif row.get("escort_failed", false):
@@ -161,6 +175,7 @@ func present(home: Dictionary, current := "") -> void:
 			where += " · добыча"
 		elif row.get("order") == "blueprint":
 			where += " · за чертежом"
+		var pace := status
 		var mode := ""
 		if row.get("repeat", false):
 			mode = "%s %d" % ["АФК" if row.get("away", false) else "Повтор", int(row.cycle)]
@@ -193,8 +208,15 @@ func present(home: Dictionary, current := "") -> void:
 			if strip.visible:
 				strip.present(row.slots, roster, int(row.scene_id), row.paused, false)
 			who = _party(row.slots, names, home.get("hero_id", ""))
-			_names[i].text = who if task.is_empty() else who + "   ·   " + task
-			b.text = "%s\n%s" % [where, "Смотреть" if status.is_empty() else status + "   ·   Смотреть"]
+			var caption := _names[i]
+			caption.text = who
+			if not task.is_empty():
+				caption.text += " · " + task
+				var font := caption.get_theme_font("font")
+				if font.get_string_size(caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x > caption.size.x:
+					caption.text = numbers(row.slots) + " · " + task
+			var action := pace if not pace.is_empty() else mode
+			b.text = "%s\n%s" % [where, "Смотреть" if action.is_empty() else action + " · Смотреть"]
 		b.tooltip_text = "%s · %s · %s" % [who, where, status]
 		if not task.is_empty():
 			b.tooltip_text += "\n" + task

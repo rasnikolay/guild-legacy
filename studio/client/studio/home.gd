@@ -435,6 +435,54 @@ func message(text: String, failure := false) -> void:
 	_info.add_theme_color_override(&"font_color", Color("ffc5aa") if failure else MUTED)
 
 
+static func _goal_caption(goal: Dictionary, rows: Array) -> String:
+	if goal.get("selected",false) or not goal.get("title") is String or not goal.get("missing") is Dictionary:
+		return ""
+	var need: Dictionary = goal.missing
+	if not need.has("gold") or not need.has("metal"):
+		return ""
+	var left := PackedStringArray()
+	if need.gold:
+		left.append("%d золота" % need.gold)
+	if need.metal:
+		left.append("%d металла" % need.metal)
+	var title := "На что копим · " + str(goal.title)
+	if not goal.get("distribution") is Dictionary:
+		var team := rows.filter(func(row): return Runs.pursuing(row,goal))
+		if team.size() == 1:
+			var ids := Runs.numbers(team[0].get("slots",[]))
+			if not ids.is_empty():
+				title += " · " + ids
+	return title + "\n" + ("Средств хватает" if left.is_empty() else "Осталось добыть · " + ", ".join(left))
+
+
+static func _share_caption(goal: Dictionary, index: int, rows: Array, fallback: String) -> String:
+	var group: Dictionary = goal.distribution.groups[index]
+	var heading := Runs.numbers(group.slots) + " · " + str(goal.title)
+	var facts: Variant = goal.get("contribution")
+	if not facts is Dictionary or not facts.get("groups") is Array or index >= facts.groups.size():
+		return heading + " · план\n" + fallback
+	var fact: Dictionary = facts.groups[index]
+	if fact.status == "unstarted":
+		return heading + " · план\n" + fallback
+	if fact.status not in ["running","done"]:
+		return heading + "\n" + fallback
+	var state := "завершено"
+	if fact.status == "running":
+		var live := rows.filter(func(row): return row.get("assignment_id") == fact.get("assignment_id") and row.get("slots") == group.slots)
+		if live.size() != 1:
+			return heading + "\nПроверьте назначение"
+		state = "пауза" if live[0].get("paused",false) else "в пути"
+	var detail := fallback
+	if fact.status in ["running","done"] and fact.get("gold") is String and fact.get("metal") is String:
+		var period := "за серию" if fact.get("series",false) else "за поход"
+		detail = "Зачислено %s золота" % fact.gold
+		if fact.metal != "0":
+			detail += " / %s металла" % fact.metal
+		detail += " · " + period
+	return heading + " · " + state + "\n" + detail
+
+
 static func _pace_caption(data: Dictionary) -> String:
 	var lines := PackedStringArray()
 	var rows: Variant = data.get("runs")
@@ -540,12 +588,10 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 	_pace.text = _pace_caption(data)
 	_pace.tooltip_text = _pace.text
 	var goal: Dictionary = data.focus if data.get("focus") is Dictionary else {}
-	if not data.get("storage_hold",false) and not goal.get("selected",false) and goal.get("title") is String and goal.get("missing") is Dictionary:
-		var need: Dictionary = goal.missing
-		if need.has("gold") and need.has("metal"):
-			var left := "Хватает на оплату" if not need.gold and not need.metal else "Осталось добыть · %d золота / %d металла" % [need.gold,need.metal]
-			_pace.text = "Цель · %s\n%s" % [goal.title,left]
-			_pace.tooltip_text = _pace.text + "\n" + _pace.tooltip_text
+	var heading := _goal_caption(goal,data.get("runs",[]))
+	if not data.get("storage_hold",false) and not heading.is_empty():
+		_pace.text = heading
+		_pace.tooltip_text = heading + "\n" + _pace.tooltip_text
 	_pace.mouse_filter = MOUSE_FILTER_PASS
 	_pace.visible = not _pace.text.is_empty()
 	for i in _shares.size():
@@ -556,8 +602,11 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		text.text = ""
 		if shown:
 			var group: Dictionary = goal.distribution.groups[i]
-			text.text = share.caption + "\n" + share.names + " · " + str(group.get("title", ""))
-		text.tooltip_text = text.text
+			text.text = _share_caption(goal,i,data.get("runs",[]),share.caption)
+			text.tooltip_text = text.text + "\n" + share.names + " · " + preload("res://r02/map/navigator.gd").titled(group)
+		else:
+			text.tooltip_text = ""
+		text.accessibility_name = text.tooltip_text
 	var active := int(data.room) > 0 and not data.has("runs")
 	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Выбрать путь"
 	_buttons.preset_open.visible = not active and data.get("has_preset", false)
