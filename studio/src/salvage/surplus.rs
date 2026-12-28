@@ -1,6 +1,7 @@
 //! Резерв считаем только среди свободных экземпляров исходного показа.
 //! Пересмотр может уменьшить список, но не отмечает другие номера.
-use super::{ForgeError, ItemId, Review, State, prices};
+use super::{ForgeError, Item, ItemId, Review, State, prices};
+use crate::inventory::{ItemDef, Property, Quality};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -17,6 +18,17 @@ pub struct Summary {
     pub free_count: usize,
     pub reserved_count: usize,
     pub removed_count: usize,
+}
+
+fn group(item: &Item) -> (ItemDef, u32, Quality, Option<Property>, u8) {
+    let spec = item.issued().spec;
+    (
+        spec.def,
+        spec.base,
+        spec.quality,
+        item.effective_property(),
+        item.level(),
+    )
 }
 
 impl Review {
@@ -69,6 +81,69 @@ impl Review {
 
     pub fn summary(&self) -> Option<Summary> {
         self.reserve.as_ref().map(|r| r.summary)
+    }
+
+    /// Только подсказка к выданной партии. Для разбора нужен новый narrow и подтверждение.
+    pub fn sharpening_sources(&self, state: &State) -> HashMap<ItemId, Vec<ItemId>> {
+        let mut result = HashMap::new();
+        if self.campaign != state.campaign
+            || self.revision != state.revision
+            || self.before != state.treasury
+            || !self.before.progress().forge_unlocked()
+            || !self
+                .summary()
+                .is_some_and(|s| s.filtered && s.removed_count == 0)
+        {
+            return result;
+        }
+        let mut groups = HashMap::<_, Vec<_>>::new();
+        for (item, metal) in &self.rows {
+            groups
+                .entry(group(item))
+                .or_default()
+                .push((item.id(), *metal));
+        }
+        for copies in groups.values_mut() {
+            copies.sort_unstable_by_key(|&(id, _)| id);
+        }
+        let have = self.before.balance();
+        let Ok(locks) = state.locks() else {
+            return result;
+        };
+        for item in state.inventory.items() {
+            let Some(price) = crate::forge::PRICES.get(usize::from(item.level())) else {
+                continue;
+            };
+            if have.gold < price.gold
+                || have.metal >= price.metal
+                || item.sharpened().is_err()
+                || locks.busy().items.contains(&item.id())
+            {
+                continue;
+            }
+            let Some(copies) = groups.get(&group(item)) else {
+                continue;
+            };
+            let mut ids = Vec::new();
+            let mut missing = price.metal - have.metal;
+            for &(id, metal) in copies {
+                if id == item.id() {
+                    continue;
+                }
+                let Some(rest) = missing.checked_sub(metal) else {
+                    break;
+                };
+                ids.push(id);
+                missing = rest;
+                if missing == 0 {
+                    if ids.len() < self.rows.len() {
+                        result.insert(item.id(), ids);
+                    }
+                    break;
+                }
+            }
+        }
+        result
     }
 
     /// Повторный просмотр ограничен последним предложением. Снятые номера
@@ -162,15 +237,7 @@ impl Review {
         for item in free {
             let id = item.id();
             scope.insert(id);
-            let spec = item.issued().spec;
-            let group = (
-                spec.def,
-                spec.base,
-                spec.quality,
-                item.effective_property(),
-                item.level(),
-            );
-            let saved = counts.entry(group).or_insert(0u32);
+            let saved = counts.entry(group(item)).or_insert(0u32);
             if *saved < keep {
                 *saved += 1;
                 continue;

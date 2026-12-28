@@ -275,6 +275,11 @@ impl Session {
         let forge = state.treasury.progress().forge_unlocked();
         let mut rows = Vec::new();
         let mut salvage_count = 0usize;
+        let mut sources = review
+            .as_ref()
+            .filter(|_| !self.live.storage_hold)
+            .map(|r| r.sharpening_sources(state))
+            .unwrap_or_default();
         let releases = if self.live.storage_hold && review.is_none() && self.sort_offer.is_none() {
             release_candidates(state)
         } else {
@@ -331,6 +336,13 @@ impl Session {
                 row["release_key"] = release_key(&self.prefix, id).into();
             }
             row["metal"] = price.unwrap_or(0).into();
+            if let Some(ids) = sources.remove(&id) {
+                row["sharpen_ids"] = Value::Array(
+                    ids.into_iter()
+                        .map(|n| json!(n.get().to_string()))
+                        .collect(),
+                );
+            }
             rows.push(row);
         }
         let offer = review.map(|review| {
