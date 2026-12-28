@@ -1,6 +1,7 @@
 extends Node
 
 const Effects := preload("res://features/sound/effects.gd")
+const Mixer := preload("res://features/sound/mixer.gd")
 const FAST_GAP_MS := 200
 
 var _cue := AudioStreamPlayer.new()
@@ -14,6 +15,8 @@ var _counters := 0
 
 
 func _init() -> void:
+	Mixer.route(_cue, Mixer.EFFECTS)
+	Mixer.route(_impact, Mixer.EFFECTS)
 	add_child(_cue)
 	add_child(_impact)
 

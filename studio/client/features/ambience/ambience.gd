@@ -1,6 +1,7 @@
 extends Node
 
 const Clips := preload("res://features/ambience/clips.gd")
+const Mixer := preload("res://features/sound/mixer.gd")
 const FADE_SECONDS := 0.55
 const PAUSE_GAIN := 0.38
 
@@ -26,8 +27,10 @@ func _ready() -> void:
 	_dungeon.stream = Clips.DRAFT
 	_rain.stream = Clips.SHOWER
 	for bed in [_home, _dungeon, _rain]:
+		Mixer.route(bed, Mixer.EFFECTS)
 		bed.volume_linear = 0.0
 		add_child(bed)
+	Mixer.route(_detail, Mixer.EFFECTS)
 	add_child(_detail)
 	_switch_background()
 
