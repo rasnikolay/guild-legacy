@@ -9,6 +9,21 @@ const Portrait := preload("res://r02/progress/portrait.gd")
 const SEA := Color("102b33")
 const LIT := Color("94e6cb")
 const DIM := Color("b0c9cd")
+# Подсказка живёт в собственном окне Godot. Ограничиваем ширину
+# в его координатах, даже когда поле имени шире узкого окна при 125 %.
+class Caption:
+	extends Label
+
+	func _make_custom_tooltip(for_text: String) -> Object:
+		var hint := Label.new()
+		hint.mouse_filter = MOUSE_FILTER_IGNORE
+		hint.custom_minimum_size.x = minf(340.0,get_viewport_rect().size.x - 48.0)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.add_theme_font_size_override("font_size",17)
+		hint.text = for_text
+		return hint
+
+
 var _art: Art
 var _face := Portrait.new(true)
 var _full := Button.new()
@@ -101,12 +116,11 @@ func _text(value: String, x: int, y: int, w: int, px: int, color: Color, h := 42
 	elif y == 28:
 		y = 25
 		h = 61
-	var label := Label.new()
+	var label := Caption.new()
 	_labels.add_child(label)
 	label.position = Vector2(x,y)
 	label.size = Vector2(w,h)
 	label.text = value
-	label.tooltip_text = value
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -125,6 +139,9 @@ func _text(value: String, x: int, y: int, w: int, px: int, color: Color, h := 42
 				font.get_string_size(value,HORIZONTAL_ALIGNMENT_CENTER,-1,points).x > w-4):
 			points -= 1
 	label.add_theme_font_size_override("font_size",points)
+	if h < 80 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_CENTER,-1,points).x > w-4:
+		label.mouse_filter = MOUSE_FILTER_PASS
+		label.tooltip_text = value
 	return label
 
 
