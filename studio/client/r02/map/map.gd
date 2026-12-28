@@ -1158,8 +1158,8 @@ func _personal_goals() -> Array:
 						Personal.title(mark), int(data.level), int(mark.level), skill, int(data.uses), int(mark.uses)]
 					var reason: String = data.busy_reason if not data.busy_reason.is_empty() else mark.reason
 					var warning := ""
-					if excluded and data.get("skill") == "sweep" and mark.get("missing_uses", 0) > 0:
-						warning = "%s · по прогнозу во всех трёх залах после залпа останется меньше двух целей. Для зачёта Размаха смените состав или путь." % hero.name
+					if excluded and not mark.get("sweep_warning", "").is_empty():
+						warning = "%s · прогноз · %s" % [hero.name, mark.sweep_warning]
 					result.append({"caption":caption, "goal":{"hero_id":hero.id, "id":mark.id}, "reason":reason, "warning":warning})
 	return result
 

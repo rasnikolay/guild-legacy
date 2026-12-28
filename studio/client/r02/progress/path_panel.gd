@@ -124,6 +124,9 @@ func _render(index: int) -> void:
 		status = "выбран"
 	var right := PackedStringArray(["%s · уровень %d" % [view.hero_name, int(p.level)],
 		"%s · %s · зачётов %d" % [p.get("skill_title", "Прикрытие"), status, int(p.uses)]])
+	for key in ["change_hint", "resume_hint"]:
+		if not p.get(key, "").is_empty():
+			right.append(p[key])
 	for mark in p.milestones:
 		var state := "достигнут" if mark.reached else "осталось уровней %d, зачётов %d" % [int(mark.missing_level), int(mark.missing_uses)]
 		right.append("%s · %d / %d — %s" % [Personal.title(mark), int(mark.level), int(mark.uses), state])

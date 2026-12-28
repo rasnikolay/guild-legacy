@@ -3,6 +3,10 @@ extends RefCounted
 const THREATS := {"pressure":"давление", "flank":"обход", "heavy":"тяжёлый удар"}
 
 
+const ATTACKS := {"power_strike":"Мощный удар", "sweep":"Размах", "basic":"Обычный удар",
+	"brace_hit":"Защитный удар", "sunder":"Пробой", "cover":"Прикрытие"}
+
+
 static func personal(row: Dictionary, won: bool) -> PackedStringArray:
 	var lines := PackedStringArray()
 	if row.get("pair") in ["guard", "tempo"] and row.has("pair_spent"):
@@ -26,6 +30,11 @@ static func personal(row: Dictionary, won: bool) -> PackedStringArray:
 		return lines
 	var f: Dictionary = row.facts
 	lines.append("Нанесено урона здоровью %d · снято щита %d" % [f.hp_dealt, f.shield_removed])
+	if f.get("heavy_stagger") is Dictionary and int(row.get("interrupted", 0)) > 0:
+		var hit: Dictionary = f.heavy_stagger
+		if ATTACKS.has(hit.by_attack) and hit.contact_tick > hit.tick:
+			lines.append("Шаг %d · %s · первый срыв тяжёлого замаха этим героем. Удар ожидался на шаге %d." % [
+				hit.tick, ATTACKS[hit.by_attack], hit.contact_tick])
 	if f.get("shield_contacts") != null:
 		lines.append("Попаданий с уроном по щиту · %d" % f.shield_contacts)
 	if f.simultaneous_loss > 0:
@@ -66,10 +75,8 @@ static func moment(view: Dictionary) -> Dictionary:
 			text += "%s по герою %s · блок %d · потеря здоровья %d · осталось %d" % [
 				THREATS.get(hit.threat, "удар"), row.name, hit.blocked, hit.damage, hit.hp]
 		else:
-			var attacks := {"power_strike":"Мощный удар", "sweep":"Размах", "basic":"Обычный удар",
-				"brace_hit":"Защитный удар", "sunder":"Пробой", "cover":"Прикрытие"}
 			text += "%s · %s по врагу №%d · урон %d · осталось здоровья %d" % [
-				row.name, attacks.get(hit.attack, "Удар"), hit.victim_id, hit.damage, hit.hp]
+				row.name, ATTACKS.get(hit.attack, "Удар"), hit.victim_id, hit.damage, hit.hp]
 			if hit.shield_loss > 0 or hit.shield > 0:
 				text += " · щит %d → %d" % [hit.shield + hit.shield_loss, hit.shield]
 		return {"hero":row.hero_id, "text":text}

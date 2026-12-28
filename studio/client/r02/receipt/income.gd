@@ -101,7 +101,10 @@ func _remainder(view: Dictionary, stop: Dictionary) -> void:
 				if mark.missing_uses > 0:
 					missing.append("зачётов «%s» %d" % [path.get("skill_title", "Прикрытие"), mark.missing_uses])
 				lines.append("На момент открытия осталось · " + ", ".join(missing))
-				personal_path = {"hero_id":stop.hero_id, "id":stop.id}
+				for key in ["change_hint", "resume_hint"]:
+					if not path.get(key, "").is_empty():
+						lines.append(path[key])
+				personal_path = {"hero_id":path.hero_id, "id":path.id}
 				remaining.text = "К рубежу «%s» · %s" % [Personal.title(path), member.name]
 				remaining.tooltip_text = "Пересчитать путь героя. Отправка и покупка только вручную."
 				remaining.show()
