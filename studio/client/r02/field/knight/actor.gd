@@ -799,6 +799,13 @@ func _sword_cuff() -> void:
 		_line(Vector2(-3, -2), Vector2(-3, 3), 1.65, SILVER)
 		_line(Vector2(0, -3), Vector2(0, 5), 1.8, GLINT)
 		_line(Vector2(3, -2), Vector2(3, 3), 1.65, SILVER)
+	elif _rear:
+		# A dark seat separates the broad cap from the straight fold at 1.12×.
+		_line(Vector2(-3.4, -1.4), Vector2(3.4, -1.4), 1.2, BRONZE)
+		var center := Vector2(0, 2.45)
+		_disc(center, 3.2, OUTLINE)
+		_disc(center, 2.55, BRONZE)
+		_disc(center - Vector2(0.35, 0.35), 1.95, LIGHT)
 	else:
 		_line(Vector2(-3, -1.5), Vector2(3, -1.5), 1.6, LIGHT)
 		_stud(Vector2(0, 2.5), 2.6)
