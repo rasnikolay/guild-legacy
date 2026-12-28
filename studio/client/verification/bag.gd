@@ -173,11 +173,17 @@ func _check_series() -> void:
 	_expect(_calls.size() == before + 1 and _calls.back() == {"op":"confirm", "key":"narrow"}, "После пересчёта подтверждается только новый ключ один раз")
 	view.offer = null
 	view.code = "applied"
+	view.scope_key = "after-review"
 	view.rows = rows.filter(func(row): return row.id not in ids.slice(1))
 	_bag.present(view)
 	_expect(_bag._filtered.size() == 5, "Новая выдача не должна добавляться в открытую выборку")
 	_bag._leave()
 	_expect(_bag._chosen.keys() == ["12"] and _bag._search.text == "№12", "Esc должен восстановить независимый черновик")
+	_expect(_bag._filtered_surplus.is_visible_in_tree() and not _bag._filtered_surplus.disabled,
+		"После выхода из серии должен остаться разбор только по фильтру")
+	_bag._filtered_surplus.pressed.emit()
+	_expect(_calls.back() == {"op":"surplus_preview", "scope_key":"after-review", "keep":1, "ids":["12"]},
+		"После Esc нужен ключ последнего показа и только строки восстановленного поиска")
 
 
 
