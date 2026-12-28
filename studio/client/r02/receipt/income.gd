@@ -274,6 +274,9 @@ func present(view: Dictionary, active: bool) -> void:
 	if not visible:
 		return
 	var lines := PackedStringArray()
+	var interval: Variant = view.get("break_text")
+	if interval is String and not interval.is_empty() and income is Dictionary:
+		lines.append(interval)
 	if not reason.is_empty():
 		lines.append(reason)
 	if personal is Dictionary:
