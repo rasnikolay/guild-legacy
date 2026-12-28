@@ -40,6 +40,7 @@ fn settle(s: &State) -> State {
     let mut live = results(s);
     for (&id, b) in &s.trails.company.bonuses {
         live.pending.push(Row {
+            pause_window_units: 0,
             run_id: id,
             room: 4,
             cycle: 1,

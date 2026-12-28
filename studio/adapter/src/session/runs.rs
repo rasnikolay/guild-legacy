@@ -579,6 +579,7 @@ mod groups {
                 ..Default::default()
             };
             live.pending.push(Row {
+                pause_window_units: 0,
                 run_id: s.assignment(id),
                 room: run.room,
                 cycle: s.cycle(id),
