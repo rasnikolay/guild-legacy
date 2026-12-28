@@ -21,6 +21,8 @@ var _saving := false
 var _refresh := false
 var pairs_enabled := false
 var _pairs: Button
+var _pair_change := preload("res://r02/insignia/pair_change.gd").new()
+var _direct_pair := false
 var from_skills := false
 var from_receipt := false
 var _rows: Array = []
@@ -54,6 +56,8 @@ func _ready() -> void:
 	offset_top = -360
 	offset_bottom = 360
 	_label("Наборы снаряжения", Rect2(112, 24, 514, 54), 26)
+	_place(_pair_change, Rect2(638,18,594,64))
+	visibility_changed.connect(_clear_pair)
 	_pairs = _button("Связка набора", Rect2(942, 26, 290, 50), _open_pairs)
 	_back = _button("К снаряжению    Esc", Rect2(48, 28, 48, 44), leave)
 	_place(_portrait, Rect2(48, 96, 340, 450))
@@ -120,7 +124,20 @@ func _label(text: String, box: Rect2, points: int) -> Label:
 	return label
 
 
+func _clear_pair() -> void:
+	if not is_visible_in_tree():
+		_direct_pair = false
+		_pair_change.present({})
+
+
+func present_trial(view: Dictionary) -> void:
+	_direct_pair = true
+	_saving = false
+	present(view)
+
+
 func open(rows: Array, preset := 0, choices: Array = [], renew := false) -> void:
+	_direct_pair = false
 	_choices = choices.duplicate(true)
 	_reference = {}
 	_committing = false
@@ -241,6 +258,7 @@ func _toggle_full() -> void:
 
 
 func _render() -> void:
+	_pair_change.present({})
 	var reviewing := not _offer.is_empty()
 	var row: Dictionary = _rows[_index]
 	_portrait.present(account, hero_id)
@@ -275,6 +293,11 @@ func _render() -> void:
 		var current_title := "Сейчас · как на портрете" if _portrait.visible else "Сейчас"
 		_list(_current, "В наборе сейчас" if _offer.save else current_title, _offer.before, _offer.get("before_skills", ""), [], _offer.get("role_before"))
 		_list(_next, "Будет сохранено" if _offer.save else "После подтверждения", _offer.after, _offer.get("after_skills", ""), _offer.before, _offer.get("role_after"))
+		if (not _offer.save and _offer.get("preset") == _index and _offer.get("name") == row.name
+				and _offer.get("pair_after") is Dictionary and _offer.pair_after.get("id") == row.get("pair")
+				and _pair_change.present(_offer)):
+			_current.add_text("\n" + _offer.pair_before.title + " · " + _offer.pair_before.effect)
+			_next.add_text("\n" + _offer.pair_after.title + " · " + _offer.pair_after.effect)
 		_confirm.text = ("Подтвердить запись в №%d" if _offer.save else "Подтвердить и надеть №%d") % (_index + 1)
 		if _offer.save:
 			_reason.text = "Бесплатная запись в №%d. Герой сохранит свою роль и снаряжение. Владельцы вещей останутся прежними." % (_index + 1)
@@ -486,10 +509,11 @@ func leave() -> void:
 		hide()
 		closed.emit()
 	else:
-		_send({"op":"gear"})
+		_send({"op":"progress" if _direct_pair else "gear"})
 
 
 func _send(request: Dictionary) -> void:
+	_pair_change.present({})
 	_pending = true
 	process_mode = PROCESS_MODE_DISABLED
 	requested.emit(request)
@@ -552,6 +576,7 @@ func present(view: Dictionary, fresh := {}) -> void:
 
 
 func show_error(message: String) -> void:
+	_direct_pair = false
 	_choices = []
 	_reference = {}
 	_committing = false

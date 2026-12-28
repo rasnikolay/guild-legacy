@@ -53,6 +53,8 @@ var _find_repeating := false
 var _blade_trip := {}
 var _personal_trip := {}
 var _editing_set := -1
+const PairTrial := preload("res://r02/gear/pair_trial.gd")
+var _pair_trial := {}
 var _leaving := ""
 var _inspection := {}
 var _after_inspection := {}
@@ -281,6 +283,12 @@ func _settled(answer: Dictionary) -> void:
 	var guild_open: bool = page == "progress" and $Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
+	if page == "gear" and not _pair_trial.is_empty() and not _quit_after_save and not _closing:
+		_pair_trial.stale = true
+		$Gear._sets._pair_change.present({})
+		$Gear._sets._confirm.disabled = true
+		_send({"op":"progress"})
+		return
 	if page == "forge" and not _alloy_trip.is_empty() and not _quit_after_save and not _closing:
 		_alloy_trip.stale = true
 		_leaving = ""
@@ -494,6 +502,11 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		if not _pair_trial.is_empty() and not answer.has("home") and op in ["gear","loadout_preview","confirm"]:
+			_pair_trial.stale = true
+			_send({"op":"progress"})
+			return
+		_pair_trial = {}
 		_shift = {}
 		if not _alloy_trip.is_empty() and op in ["bag","forge","reforge_preview","cancel_reforge","confirm"] and not answer.has("home"):
 			_alloy_trip.stale = true
@@ -581,6 +594,8 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if destination == "gear" and not _pair_trial.is_empty() and _receive_trial(op,answer):
+		return
 	if op == "replace_target" and page == "receipt" and destination == "progress":
 		var origin: Dictionary = _skill_goal.get("context",{}).get("pair_origin",{})
 		if not origin.is_empty() and _issued_link(origin,$Receipt._attempt,answer.home):
@@ -1302,7 +1317,38 @@ func _pair_response(op: String, destination: String, answer: Dictionary) -> bool
 	return true
 
 
+func _receive_trial(op: String, answer: Dictionary) -> bool:
+	var address: Dictionary = _pair_trial.address
+	if page == "progress" and op == "gear":
+		var key := PairTrial.apply_key(address,answer.home,answer.view)
+		if not key.is_empty():
+			_send({"op":"loadout_preview","key":key})
+			return true
+	elif page == "progress" and op == "loadout_preview" and PairTrial.verified(address,answer.home,answer.view):
+		return false
+	elif page == "gear" and op == "confirm" and $Gear._sets._committing:
+		var applied := address.duplicate()
+		applied.revision = str(int(address.revision) + 1)
+		applied.before = address.pair
+		if (PairTrial.matches(applied,answer.home,answer.view)
+				and answer.view.loadouts[address.preset].get("matches_current") == true):
+			_pair_trial = {"address":applied,"confirmed":true}
+			_send({"op":"progress"})
+			return true
+	_pair_trial.stale = true
+	_send({"op":"progress"})
+	return true
+
+
 func _skill_travel(destination: String, goal: Dictionary) -> void:
+	if destination == "pair_trial":
+		if (page == "progress" and pending.is_empty() and _editing_set < 0
+				and PairTrial.capture(snapshot,$Progress._view,goal.preset) == goal):
+			_pair_trial = {"address":goal}
+			$Progress._pairs._pending = true
+			$Progress._pairs._render()
+			_send({"op":"gear"})
+		return
 	if destination == "pair_step":
 		if page == "progress" and pending.is_empty() and PairSteps.same(goal,snapshot):
 			_alloy_trip = goal
@@ -1591,6 +1637,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	if reset or next not in ["gear","progress"]:
+		_pair_trial = {}
 	var restore_shift: bool = (not reset and former == "map" and next == "home"
 		and not _shift.is_empty() and Reports.same_shift(answer.home,_shift))
 	if reset or former != "home" or next != "map":
@@ -1633,7 +1681,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_find_forge = {}
 		_find_repeating = false
 	if former == "gear" and next == "progress":
-		_editing_set = $Gear.editing_preset()
+		if not _pair_trial.is_empty():
+			$Gear.discard_sets()
+		else:
+			_editing_set = $Gear.editing_preset()
 	if reset or (_editing_set >= 0 and next not in ["gear", "progress"] and _alloy_trip.is_empty()):
 		_editing_set = -1
 		$Gear.discard_sets()
@@ -1775,7 +1826,17 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				study_context.pair_origin.issued = answer.pair_link
 			if study_context.has("guild_hero") and former != _skill_return and not (former == "receipt" and _receipt_node == _skill_goal.get("id")):
 				study_context = {}
-			if not _alloy_trip.is_empty():
+			if not _pair_trial.is_empty():
+				var trial: Dictionary = _pair_trial.address
+				study_context = {}
+				if (not _pair_trial.get("stale",false)
+						and PairTrial.capture(snapshot,answer.view,trial.preset,_pair_trial.get("confirmed",false)) == trial):
+					study_context.trial_return = trial
+				else:
+					$Progress._pairs.hide()
+					_delayed_error = "Условия изменились. Сверьте героя и набор заново."
+				_pair_trial = {}
+			elif not _alloy_trip.is_empty():
 				study_context = {}
 				if (PairSteps.same(_alloy_trip,snapshot) and answer.view.get("pair_steps") == _alloy_trip.steps
 						and PairSteps.available(answer.view,snapshot)):
@@ -2088,6 +2149,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_leave()
 		"gear":
 			$Gear.present(answer.view, _find_origin)
+			if not _pair_trial.is_empty():
+				$Gear.open_skill_sets(_pair_trial.address.preset)
+				$Gear._sets.present_trial(answer.view)
+				return
 			if not _delayed_error.is_empty():
 				$Gear.show_error(_delayed_error)
 				_delayed_error = ""
