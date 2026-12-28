@@ -96,6 +96,7 @@ func _build_form() -> void:
 	_founding.position = Vector2(48, 112)
 	_guild = _board.field(_form, "Название гильдии", 179)
 	_founder = _board.field(_form, "Имя основателя", 302)
+	_board.label(_form, "Как тебя звать, когда суп готов?", Rect2(648, 400, 576, 32), 18, Board.PALE)
 	_board.label(_form, "Другие кампании сохранятся.", Rect2(648, 438, 576, 36), 18, Board.SOFT)
 	var ribbon := ColorRect.new()
 	ribbon.position = Vector2(56, 508)

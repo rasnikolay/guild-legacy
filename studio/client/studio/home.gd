@@ -499,7 +499,7 @@ static func lead(chapter: Dictionary) -> String:
 	return "Проверьте состав отряда перед отправкой. В бою герои действуют сами."
 
 
-func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
+func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := "") -> void:
 	_mute.set_pressed_no_signal(muted)
 	_guild.text = "«%s»" % data.guild
 	_hero.text = "%s     ·     Уровень %s" % [data.founder,data.level]
@@ -583,4 +583,4 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	if focus_entry and is_visible_in_tree():
 		(focus if focus.visible else _buttons.begin).grab_focus()
 	if focus_entry:
-		message("F2 · Герой и цель     Стрелки · выбор     Enter · открыть")
+		message("F2 · Герой и цель     Стрелки · выбор     Enter · открыть" if yard_line.is_empty() else yard_line + "\nF2 · Герой и цель")

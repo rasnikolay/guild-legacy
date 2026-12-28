@@ -5,6 +5,7 @@ extends Control
 var studio_root := ProjectSettings.globalize_path("user://r02-studio-v4")
 # Внешние пробы сами задают размер viewport, кроме пробы восстановления.
 var restore_window := false
+var _founder_story := preload("res://studio/founder_story.gd").new()
 var _preferences := preload("res://studio/window_preferences.gd").new()
 var _settings := preload("res://studio/settings.gd").new()
 var _settings_origin: Control
@@ -319,6 +320,7 @@ func _process(delta: float) -> void:
 		_blocked("Не удалось прочитать ответ игры.")
 		return
 	var answer: Dictionary = parsed.data
+	_founder_story.receive(op,answer)
 	if answer.get("page") == "blocked":
 		_blocked(answer.get("error","Сохранение недоступно."))
 		return
@@ -714,6 +716,7 @@ func _send(request: Dictionary) -> void:
 	if _bridge==null or not _bridge.submit(payload):
 		_blocked("Хранилище недоступно. Откройте студию заново.")
 		return
+	_founder_story.submitted(request,page)
 	pending=request.op
 	if pending in ["begin","depart","preset_depart","observe"]:
 		$Fight.clear_entry_speed()
@@ -1304,7 +1307,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	$Ambience.set_paused(false)
 	match page:
 		"home":
-			$Home.present(snapshot,muted)
+			if answer.has("yard_line"):
+				$Home.present(snapshot,muted,true,answer.yard_line)
+			else:
+				$Home.present(snapshot,muted)
 			if _return_list and former == "bag" and not snapshot.get("storage_hold", false):
 				$Home.reports.open()
 			_list_find = {}
