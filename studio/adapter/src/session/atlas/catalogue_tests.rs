@@ -937,3 +937,20 @@ mod approaches {
         }
     }
 }
+
+#[test]
+fn сравнение_должно_сохранить_ключ_и_профиль_карты() {
+    let s = start();
+    let before = encode(&s).unwrap();
+    let map = view(&s, "p").unwrap();
+    assert_eq!(map["compare_enabled"], true);
+    let key = map["routes"][0]["key"].as_str().unwrap();
+    let id = FOUNDER.get().to_string();
+    let mut slots: [String; 5] = Default::default();
+    slots[0] = id.clone();
+    assert!(compare(&s, "q", key, slots.clone(), &id, 1).is_err());
+    let row = compare(&s, "p", key, slots.clone(), &id, 1).unwrap();
+    assert_eq!(row["sets"].as_array().unwrap().len(), 2);
+    assert_eq!(before, encode(&s).unwrap());
+    assert!(depart(&s, "p", key, Some(slots)).is_ok());
+}

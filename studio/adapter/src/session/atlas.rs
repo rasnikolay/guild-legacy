@@ -47,6 +47,25 @@ pub(super) fn begin(s: &State, prefix: &str) -> Result<Command, String> {
     depart(s, prefix, &offer.key, slots)
 }
 
+pub(super) fn compare(
+    s: &State,
+    prefix: &str,
+    key: &str,
+    slots: [String; 5],
+    hero: &str,
+    room: u8,
+) -> Result<Value, String> {
+    let id = hero
+        .parse()
+        .ok()
+        .and_then(guild_systems::ids::HeroId::new)
+        .filter(|id| id.get().to_string() == hero)
+        .ok_or(super::STALE)?;
+    let cmd = depart(s, prefix, key, Some(slots))?;
+    let (offer, formation) = super::orders::options(s, prefix, &cmd)?;
+    crate::company::comparison::view(s, &offer, formation.slots(), id, room)
+}
+
 pub(super) fn depart(
     s: &State,
     prefix: &str,
@@ -286,7 +305,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         }));
     }
     Ok(
-        json!({"orders_enabled":super::orders::ENABLED,"repeat_enabled":true,"routes":routes,"selected":s.trails.current,"selected_difficulty":selected.map_or(0,|k|k.difficulty),"message":"",
+        json!({"compare_enabled":true,"orders_enabled":super::orders::ENABLED,"repeat_enabled":true,"routes":routes,"selected":s.trails.current,"selected_difficulty":selected.map_or(0,|k|k.difficulty),"message":"",
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8,
             "key":format!("{prefix}:tempo")}}),
     )

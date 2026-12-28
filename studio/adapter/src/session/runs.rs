@@ -378,6 +378,7 @@ impl Session {
             .attempt;
         let mut view = views::archived(&self.state, n)?;
         rotation::describe(&mut view, &self.state, n);
+        view["compare_enabled"] = true.into();
         view["run_id"] = id.to_string().into();
         self.open_page(Page::Receipt)?;
         self.retry = super::atlas::Retry::capture(&self.state, n);

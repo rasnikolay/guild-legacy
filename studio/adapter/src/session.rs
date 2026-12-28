@@ -178,6 +178,12 @@ enum Request {
     StopRepeat {
         run_id: String,
     },
+    CompareSets {
+        key: String,
+        slots: [String; 5],
+        hero_id: String,
+        room: u8,
+    },
     Orders {
         until_focus: Option<String>,
         key: String,
@@ -580,6 +586,15 @@ impl Session {
                     speed: speed.try_into()?,
                     paused,
                 })
+            }
+            CompareSets {
+                key,
+                slots,
+                hero_id,
+                room,
+            } if self.page == Page::Map => {
+                let view = atlas::compare(&self.state, &self.prefix, &key, slots, &hero_id, room)?;
+                Ok(json!({"ok":true,"page":"compare_sets","view":view}))
             }
             Orders {
                 until_focus,
