@@ -42,6 +42,8 @@ func _caption(label: Label, box: Rect2, tint: Color) -> void:
 func present(item: Dictionary, account: Dictionary, have: int, cost: int, preview: int = -1) -> void:
 	hide()
 	_item = {}
+	_have = 0
+	_cost = 0
 	_wearer.present({},"")
 	accessibility_name = ""
 	for label: Label in [_title,_owner,_stock,_forecast]:
@@ -53,11 +55,14 @@ func present(item: Dictionary, account: Dictionary, have: int, cost: int, previe
 	if not (slot is int or slot is float) or slot not in [0,1,2,3]:
 		return
 	var owner: Variant = item.get("owner_id")
-	if owner is String and not owner.is_empty():
+	if owner is String and owner.is_valid_int() and int(owner) > 0:
 		_wearer.present(account,owner)
 		_owner.text = "Герой №" + owner
 	elif owner == "":
 		_owner.text = "На складе"
+	for label: Label in [_title,_owner]:
+		label.position.x = 216 if _wearer.visible else 148
+		label.size.x = size.x - label.position.x
 	_item = item.duplicate(true)
 	_have = have
 	_cost = cost
@@ -82,3 +87,25 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	draw_line(Vector2(142,10),Vector2(142,136),Art.BRASS,1.5,true)
 	draw_line(Vector2(148,104),Vector2(372,104),Art.SLATE,1.5,true)
+	# Заполняет гнёзда только казна. Прогноз живёт под разделителем.
+	var width := _stock.get_theme_font("font").get_string_size(_stock.text,
+			HORIZONTAL_ALIGNMENT_LEFT,-1,_stock.get_theme_font_size("font_size")).x
+	var available := 372.0 - _stock.position.x - width - 8.0
+	if available < 20.0:
+		return
+	var pitch := minf(30.0,available / _cost)
+	if pitch < 16.0:
+		draw_texture_rect(Art.material("metal"),Rect2(352,73,20,20),false)
+		return
+	for i in _cost:
+		var center := Vector2(372 - pitch * (_cost - i - 0.5),83)
+		var radius := pitch * 0.44
+		var socket := PackedVector2Array()
+		for j in 6:
+			socket.append(center + Vector2.from_angle(j * TAU / 6 - PI / 2) * radius)
+		draw_colored_polygon(socket,Art.INK)
+		socket.append(socket[0])
+		draw_polyline(socket,Art.STEEL,1.5,true)
+		if i < _have:
+			draw_texture_rect(Art.material("metal"),Rect2(center - Vector2.ONE * radius,
+					Vector2.ONE * radius * 2),false)
