@@ -5,6 +5,10 @@ const Personal := preload("res://r02/progress/personal.gd")
 const SKILLS := {"basic":"Обычный удар", "power_strike":"Мощный удар", "sweep":"Размах",
 	"brace_hit":"Защитный удар", "cover":"Прикрытие", "sunder":"Пробой"}
 
+# Личная цель серии фиксируется при отправке. Сегодняшний набор мог измениться.
+const GOAL_SKILL := {"rally":"cover", "warden":"cover", "assault":"sweep", "defense":"brace_hit",
+	"breaker":"sunder", "relay":"sunder", "medic":"mend"}
+
 var remaining := Button.new()
 var _goal := Label.new()
 var personal_path := {}
@@ -60,6 +64,34 @@ static func healing_line(member: Dictionary) -> String:
 		h.given, h.received, h.uses, h.mastery]
 
 
+static func _counter(value: Variant) -> bool:
+	return value is String and value.is_valid_int() and int(value) >= 0 and str(int(value)) == value
+
+
+static func series_progress(view: Dictionary) -> String:
+	var goal: Variant = view.get("until_personal")
+	var income: Variant = view.get("income")
+	if (not goal is Dictionary or not GOAL_SKILL.has(goal.get("id"))
+			or not goal.get("hero_id") is String or goal.hero_id.is_empty()
+			or not income is Dictionary or not income.get("members") is Array):
+		return ""
+	var member := {}
+	for row in income.members:
+		if row is Dictionary and row.get("hero_id") == goal.hero_id:
+			if not member.is_empty():
+				return ""
+			member = row
+	if not _counter(member.get("xp")) or not member.get("mastery") is Dictionary:
+		return ""
+	var key: String = GOAL_SKILL[goal.id]
+	var gain: Variant = member.mastery.get(key)
+	if not _counter(gain):
+		return ""
+	var change: String = "без зачёта" if gain == "0" else "+" + str(gain)
+	var skill: String = "Лечение" if key == "mend" else SKILLS[key]
+	return "За серию · №%s · %s %s · опыт +%s" % [goal.hero_id, skill, change, member.xp]
+
+
 static func progress(members: Array) -> String:
 	var lines := PackedStringArray()
 	for member in members:
@@ -74,10 +106,13 @@ static func progress(members: Array) -> String:
 			continue
 		var gains := PackedStringArray()
 		for key in SKILLS:
-			var value: String = member.mastery.get(key, "0")
-			if value != "0":
+			var value: Variant = member.mastery.get(key)
+			if _counter(value) and value != "0":
 				gains.append("%s +%s" % [SKILLS[key], value])
-		lines.append("Мастерство · " + (", ".join(gains) if not gains.is_empty() else "без изменений"))
+		if not gains.is_empty():
+			lines.append("Мастерство · " + ", ".join(gains))
+		elif SKILLS.keys().all(func(key): return member.mastery.get(key) == "0") and member.mastery.get("mend") == "0":
+			lines.append("Мастерство · без изменений")
 	return "\n".join(lines)
 
 
@@ -93,14 +128,14 @@ func _remainder(view: Dictionary, stop: Dictionary) -> void:
 				continue
 			var lines := PackedStringArray()
 			if mark.reached:
-				lines.append("На момент открытия личный рубеж достигнут.")
+				lines.append("Сейчас · личный рубеж достигнут.")
 			else:
 				var missing := PackedStringArray()
 				if mark.missing_level > 0:
 					missing.append("уровней %d" % mark.missing_level)
 				if mark.missing_uses > 0:
 					missing.append("зачётов «%s» %d" % [path.get("skill_title", "Прикрытие"), mark.missing_uses])
-				lines.append("На момент открытия осталось · " + ", ".join(missing))
+				lines.append("Сейчас осталось · " + ", ".join(missing))
 			var target := Personal.return_path(member, stop.id)
 			if not target.is_empty() and (not mark.reached or target.has("return_step")):
 				for key in ["change_hint", "resume_hint"]:
@@ -145,7 +180,7 @@ func present(view: Dictionary, active: bool) -> void:
 		var people: Array = income.members if income is Dictionary else view.get("members", [])
 		for member in people:
 			if member.hero_id == personal.hero_id:
-				who = member.name
+				who = "№%s %s" % [personal.hero_id, member.name]
 		lines.append("Условие серии · %s · %s" % [who, Personal.title(personal)])
 	if units > 0 or int(last) > 0:
 		var elapsed := duration(last)
