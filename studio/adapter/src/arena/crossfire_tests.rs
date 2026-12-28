@@ -77,6 +77,13 @@ fn два_замаха_должны_выбрать_разные_ряды_до_л
     );
     assert_eq!(view["heroes"][0]["hp"], 28);
     assert_eq!(view["heroes"][1]["hp"], 30);
+    let best = a.state.visible.heroes[0].facts.best_heal.unwrap();
+    assert_eq!(
+        json!(best),
+        json!({
+            "tick":76,"action_id":heal["action_id"],"primary":{"hero_id":"2","restored":3}
+        })
+    );
 }
 
 #[test]
@@ -105,6 +112,18 @@ fn лекарь_должен_передать_остаток_переднему_
         .map(|h| (h.hero.hp, h.healing.received, h.healing.uses))
         .collect::<Vec<_>>();
     assert_eq!(rows, [(30, 2, 1), (30, 3, 0), (30, 0, 0)]);
+    let best = a.state.visible.heroes[0].facts.best_heal.unwrap();
+    assert!(best.valid());
+    assert_eq!(best.total(), 5);
+    let targets = a
+        .events
+        .iter()
+        .filter(|e| e["kind"] == "heal" && e["action_id"] == best.action_id)
+        .map(|e| json!([e["tick"], e["victim_id"], e["restored"]]))
+        .collect::<Vec<_>>();
+    assert_eq!(targets, [json!([76, 101, 3]), json!([76, 0, 2])]);
+    assert_eq!(json!(best.primary), json!({"hero_id":"2","restored":3}));
+    assert_eq!(json!(best.extra), json!({"hero_id":"1","restored":2}));
 }
 
 #[test]
@@ -185,7 +204,12 @@ fn сильный_залп_должен_завершить_зал_без_фик�
 
 #[test]
 fn пауза_и_возврат_в_замахе_должны_сохранить_сумму_лечения() {
-    let p = plan(1, team(2, [5, 0, 5]));
+    // Залп оставляет обеим целям по 24 HP в начальной фазе.
+    let mut members = team(2, [5, 0, 5]);
+    let mut s = state(1);
+    equip(&mut s, ItemDef::Gloves, 4, None);
+    members[1].0 = stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress);
+    let p = plan(1, members);
     let mut a = first(&p, 72).state;
     let point = a.checkpoint();
     let paused = a.pulse(0).unwrap();
@@ -212,6 +236,23 @@ fn пауза_и_возврат_в_замахе_должны_сохранить_
     assert!(slice.row.events.is_empty());
     assert_eq!(slice.row.remaining_budget.remaining(), 55);
     assert_eq!(fleet.get(1).unwrap().view(), expected.state.view());
+    let fact = expected.state.visible.heroes[0].facts.best_heal.unwrap();
+    assert_eq!(
+        fleet.get(1).unwrap().visible.heroes[0].facts.best_heal,
+        Some(fact)
+    );
+    let mut rebuilt = p.restore(&expected.state.checkpoint()).unwrap();
+    assert_eq!(rebuilt.visible.heroes[0].facts.best_heal, Some(fact));
+    rebuilt.run(240, None);
+    let facts = rebuilt.decision_facts();
+    assert_eq!(facts.len(), 2);
+    assert_eq!(facts[0].best_heal, Some(fact));
+    assert!(facts[1].best_heal.is_none());
+    let bytes = serde_json::to_vec(&facts).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Vec<DecisionFacts>>(&bytes).unwrap(),
+        facts
+    );
     assert_eq!(
         p.start().unwrap().visible.heroes[0].healing,
         Healing::default()

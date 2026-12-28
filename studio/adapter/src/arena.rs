@@ -28,7 +28,7 @@ mod groups;
 pub use groups::GROUP_RULES;
 mod schools;
 mod support;
-pub use support::{Healing, SUPPORT_RULES};
+pub use support::{BestHeal, HealTarget, Healing, SUPPORT_RULES};
 mod specializations;
 pub use specializations::{SPECIALIZATION_RULES, Specialization};
 mod skills;
@@ -60,6 +60,13 @@ const SHIELD: u32 = 24;
 const COOLDOWN_TICKS: u64 = 180;
 // Пробный предел на один приём в одной встрече. Применение к профилю — у владельца кампании.
 const MASTERY_LIMIT: u32 = 3;
+
+fn hero_string<S: serde::Serializer>(
+    hero: &guild_systems::ids::HeroId,
+    s: S,
+) -> Result<S::Ok, S::Error> {
+    s.collect_str(&hero.get())
+}
 
 #[derive(Default, Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct Uses {

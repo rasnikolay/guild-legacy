@@ -24,6 +24,8 @@ pub struct DecisionFacts {
     pub shield_contacts: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield_break: Option<ShieldBreak>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_heal: Option<BestHeal>,
     pub simultaneous_loss: u32,
     pub rear_loss: u32,
     pub shielded_followups: u32,
@@ -39,6 +41,7 @@ impl DecisionFacts {
         let loss: u64 = rows.iter().map(|r| u64::from(r.hp_loss)).sum();
         let contacts: u64 = rows.iter().map(|r| u64::from(r.contacts)).sum();
         self.rear_loss <= report.flank.hp_loss
+            && self.best_heal.is_none_or(|heal| heal.valid())
             && u64::from(self.simultaneous_loss) <= loss
             && (self.simultaneous_loss == 0 || contacts >= 2)
             && self.shielded_followups <= self.shield_removed

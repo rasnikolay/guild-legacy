@@ -38,10 +38,6 @@ pub struct SweepPreview {
     pub hits: [SweepHit; 2],
 }
 
-fn hero_string<S: serde::Serializer>(hero: &HeroId, s: S) -> Result<S::Ok, S::Error> {
-    s.collect_str(&hero.get())
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct SweepHit {
     pub victim_id: u32,

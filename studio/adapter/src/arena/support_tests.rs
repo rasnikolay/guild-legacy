@@ -118,6 +118,9 @@ fn два_лекаря_должны_вернуть_только_три_и_оди
         }
     );
     assert_eq!(a.state.visible.heroes[1].healing, Healing::default());
+    let first = a.state.visible.heroes[0].facts.best_heal.unwrap();
+    assert_eq!((first.action_id, first.total()), (1, 3));
+    assert!(a.state.visible.heroes[1].facts.best_heal.is_none());
 }
 
 #[test]
@@ -283,6 +286,40 @@ fn полная_основная_цель_не_должна_переносить
     s.mend(&locked(), false, &mut None);
     assert_eq!(s.heroes[2].hero.hp, 20);
     assert_eq!(s.heroes[0].healing, Healing::default());
+    assert!(s.heroes[0].facts.best_heal.is_none());
+}
+
+#[test]
+fn лекарь_должен_сохранить_первое_максимальное_лечение_без_фиктивного_остатка() {
+    let mut s = medic();
+    for (id, missing) in [(7, 3), (8, 4), (9, 4), (10, 3)] {
+        s.heroes[1].hero.hp = 30 - missing;
+        s.mend(
+            &Action {
+                id,
+                contact: 76 + 120 * (id - 7),
+                ..locked()
+            },
+            false,
+            &mut None,
+        );
+    }
+    let h = &s.heroes[0];
+    let best = h.facts.best_heal.unwrap();
+    assert_eq!((best.action_id, best.tick, best.total()), (8, 196, 4));
+    assert!(best.extra.is_none());
+    assert_eq!((h.healing.uses, h.healing.mastery), (4, 3));
+    let mut invalid = best;
+    invalid.extra = Some(HealTarget {
+        restored: 1,
+        ..best.primary
+    });
+    assert!(!invalid.valid());
+    invalid.extra = Some(HealTarget {
+        hero_id: FOUNDER,
+        restored: 2,
+    });
+    assert!(!invalid.valid());
 }
 
 #[test]

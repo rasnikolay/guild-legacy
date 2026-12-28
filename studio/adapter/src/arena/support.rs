@@ -1,9 +1,58 @@
 //! Тактическая поддержка. Решение принимается при замахе, вклад — только
 //! после всех атак этого шага и до единственного итога зала.
 use super::*;
+use guild_systems::ids::HeroId;
+use serde::{Deserialize, Serialize};
 
 pub const SUPPORT_RULES: u8 = 8;
 const MEND: u32 = 5;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HealTarget {
+    #[serde(serialize_with = "hero_string", deserialize_with = "read_hero")]
+    pub hero_id: HeroId,
+    pub restored: u32,
+}
+
+fn read_hero<'de, D: serde::Deserializer<'de>>(d: D) -> Result<HeroId, D::Error> {
+    let value = String::deserialize(d)?;
+    value
+        .parse()
+        .ok()
+        .and_then(HeroId::new)
+        .filter(|id| id.get().to_string() == value)
+        .ok_or_else(|| serde::de::Error::custom("Нет получателя лечения"))
+}
+
+/// Одно действие автора личной строки, даже если получателей двое.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BestHeal {
+    pub tick: u64,
+    pub action_id: u64,
+    pub primary: HealTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<HealTarget>,
+}
+
+impl BestHeal {
+    pub fn total(&self) -> u32 {
+        self.primary
+            .restored
+            .saturating_add(self.extra.map_or(0, |h| h.restored))
+    }
+
+    pub fn valid(&self) -> bool {
+        self.tick >= WINDUP_TICKS * 2 + RECOVERY_TICKS
+            && self.action_id > 0
+            && self.primary.restored > 0
+            && self.total() <= MEND
+            && self
+                .extra
+                .is_none_or(|h| h.restored > 0 && h.hero_id != self.primary.hero_id)
+    }
+}
 
 #[derive(Clone, Copy, Default, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct Healing {
@@ -112,17 +161,36 @@ impl Snapshot {
         }
         // Если основная цель уже получила помощь от другого лекаря, переносить
         // замах целиком нельзя. Распределяем лишь остаток полезного контакта.
-        let mut total = restored;
+        let mut hit = BestHeal {
+            tick: action.contact,
+            action_id: action.id,
+            primary: HealTarget {
+                hero_id: self.heroes[primary].id(),
+                restored,
+            },
+            extra: None,
+        };
         if restored < MEND
             && self.heroes[owner]
                 .build
                 .is_some_and(|b| b.branch == Some(Branch::Medic))
             && let Some(other) = self.patient(1, Some(action.victims[0]))
         {
-            total += self.restore_hp(action, other, MEND - restored, events, None);
+            hit.extra = Some(HealTarget {
+                hero_id: self.heroes[other].id(),
+                restored: self.restore_hp(action, other, MEND - restored, events, None),
+            });
         }
-        let healing = &mut self.heroes[owner].healing;
-        healing.given += total;
+        let author = &mut self.heroes[owner];
+        if author
+            .facts
+            .best_heal
+            .is_none_or(|best| hit.total() > best.total())
+        {
+            author.facts.best_heal = Some(hit);
+        }
+        let healing = &mut author.healing;
+        healing.given += hit.total();
         healing.uses += 1;
         healing.mastery = healing.uses.min(MASTERY_LIMIT);
     }
