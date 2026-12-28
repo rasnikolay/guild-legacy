@@ -362,3 +362,119 @@ fn снятие_афк_после_обеспечения_цели_должно_�
         Some(Halt::Funded)
     );
 }
+
+#[test]
+fn последний_зачёт_на_выбранном_пути_должен_остановить_серию_после_одной_выдачи() {
+    use crate::session::atlas;
+    use guild_systems::{drops, skills::Selection};
+    let mut s = atlas::prepared_party();
+    for n in 1..=3 {
+        let item = s
+            .inventory
+            .issue(drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap();
+        s.inventory.equip(HeroId::new(n).unwrap(), item.id).unwrap();
+    }
+    s.skills.training = true;
+    s.skills.guild_drill = true;
+    s.skills.schools.nodes[0] = true;
+    s.loadouts[0].set_selection(Selection::from_ids([3, 0, 0]).unwrap());
+    s.skills.heroes.entry(FOUNDER).or_default().last = Some((s.sequence(), 3));
+    s.skills.schools.uses_by_hero.insert(FOUNDER, [23, 0]);
+    s.progress
+        .gain_experience(600 - s.progress.total_experience())
+        .unwrap();
+    let s = decode(&encode(&s).unwrap()).unwrap();
+    let slots = ["2", "1", "3", "", ""].map(String::from);
+    let path = atlas::offer(&s, "map", drops::atlas_data::get(2, 0).unwrap()).unwrap();
+    let plan = atlas::opening(&s, "map", &path.key, slots.clone()).unwrap();
+    assert_eq!(plan["slots"], json!(slots));
+    assert_eq!(
+        plan["opening"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["targets"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [1, 4, 1]
+    );
+    let cmd = atlas::depart(&s, "map", &path.key, Some(slots)).unwrap();
+    let Command::Dispatch(mission, _) = &cmd else {
+        panic!()
+    };
+    crate::company::income::gate(&s, mission.departure).unwrap();
+    let choice = json!({"hero_id":"1","id":"rally"});
+    let goal = focus::personal(
+        &s,
+        "map".into(),
+        true,
+        &cmd,
+        Some(serde_json::from_value(choice.clone()).unwrap()),
+    )
+    .unwrap()
+    .0
+    .unwrap();
+    let mut next = s.apply(s.revision, cmd).unwrap().unwrap();
+    next.enable_series(None).unwrap();
+    let id = next.sequence();
+    next.trails
+        .company
+        .series
+        .orders
+        .get_mut(&id)
+        .unwrap()
+        .until_personal = Some(goal);
+    room::check_start(&next).unwrap();
+    cycles::start(&s, &mut next).unwrap();
+    let formation = next.run().unwrap().formation.clone();
+    assert!(!goal.reached(&next, &formation).unwrap());
+    let mut live = Live::restore(&next).unwrap();
+    let mut contacts = Vec::new();
+    for room in 1..=3 {
+        live.observed = Some(id);
+        assert_eq!(next.run().unwrap().room, room);
+        assert!((0..4000).any(|_| {
+            let frame = live.pulse(&next, 1).unwrap();
+            for e in frame["events"].as_array().into_iter().flatten() {
+                if e["kind"] == "contact" && e["attack"] == "cover" {
+                    contacts.push((
+                        room,
+                        e["tick"].as_u64().unwrap(),
+                        e["actor_id"].as_u64().unwrap(),
+                    ));
+                }
+            }
+            frame["settle"] == true
+        }));
+        live.leave();
+        let result = live.settle(&next).unwrap();
+        next = decode(
+            &crate::store::encode_commit(&next, &encode(&next).unwrap(), &result, false).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            next.skills.schools.uses(FOUNDER),
+            [if room == 1 { 23 } else { 24 }, 0]
+        );
+    }
+    assert!(goal.reached(&next, &formation).unwrap());
+    assert_eq!(
+        next.trails.company.series.orders[&id].halt,
+        Some(Halt::Personal)
+    );
+    assert_eq!(next.sequence(), id);
+    assert_eq!(next.treasury.wins(), s.treasury.wins() + 1);
+    assert!(next.active.is_none());
+    let report = &reports(&next)[0];
+    assert_eq!(contacts, [(2, 84, 101)]);
+    assert_eq!(report["income"]["cycles"], "1");
+    assert_eq!(report["income"]["kept"], "1");
+    assert_eq!(report["income"]["gold"], "10");
+    assert_eq!(next.treasury.balance().gold, s.treasury.balance().gold + 10);
+    assert_eq!(report["until_personal"], choice);
+    assert_eq!(report["repeat"], false);
+    assert_eq!(
+        Live::restore(&next).unwrap().pulse(&next, 1).unwrap()["settle"],
+        Value::Null
+    );
+}

@@ -545,6 +545,8 @@ mod tests {
 
 #[cfg(test)]
 mod catalogue_tests;
+#[cfg(test)]
+pub(super) use catalogue_tests::prepared_party;
 
 #[cfg(test)]
 mod overview_tests;

@@ -1979,7 +1979,7 @@ mod ordered {
     }
 }
 
-fn prepared_party() -> State {
+pub(in crate::session) fn prepared_party() -> State {
     use guild_systems::{ids::HeroId, roster::company::Change};
     let mut s = start();
     for r in [0, 1, 2] {
