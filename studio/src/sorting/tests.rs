@@ -496,3 +496,27 @@ fn отчёт_с_повтором_номера_не_должен_загружа�
         Err(Error::WrongOwnership)
     );
 }
+
+#[test]
+fn статус_должен_брать_цену_из_квитанции_до_следующей_отправки() {
+    let (history, inventory, item) = salvaged();
+    let entry = history.entry(item.id()).unwrap();
+    let before = stock(&inventory, 3);
+    assert_eq!(
+        history.return_status(stock(&inventory, 1), entry),
+        ReturnStatus::Missing(2)
+    );
+    assert_eq!(
+        history.return_status(before, entry),
+        ReturnStatus::Available
+    );
+    let shown = history.offer(before, item.id()).unwrap();
+    let after = Stock {
+        last_attempt: 3,
+        ..before
+    };
+    let next = History::new(3);
+    assert_eq!(next.return_status(after, entry), ReturnStatus::Expired);
+    assert_eq!(next.prepare_return(after, &shown), Err(Error::Unavailable));
+    assert!(next.snapshot().entries.is_empty());
+}

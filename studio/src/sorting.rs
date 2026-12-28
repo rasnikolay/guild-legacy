@@ -201,6 +201,16 @@ pub struct Entry {
     pub returned: bool,
 }
 
+/// Доступность по исходной квитанции. Не является разрешением на списание.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReturnStatus {
+    Available,
+    Missing(u64),
+    Returned,
+    Expired,
+    Unavailable,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Snapshot {
     pub attempt: u64,
@@ -423,6 +433,25 @@ impl History {
             balance: stock.metal,
             receipt: entry.receipt,
         })
+    }
+
+    pub fn return_status(&self, stock: Stock<'_>, entry: Entry) -> ReturnStatus {
+        let id = entry.receipt.item.id();
+        let Some(current) = self.entry(id) else {
+            return ReturnStatus::Expired;
+        };
+        if current.receipt != entry.receipt {
+            return ReturnStatus::Unavailable;
+        }
+        match self.offer(stock, id) {
+            Ok(_) => ReturnStatus::Available,
+            Err(Error::AlreadyReturned) => ReturnStatus::Returned,
+            Err(Error::InsufficientMetal { price, available }) => {
+                ReturnStatus::Missing(price - available)
+            }
+            Err(Error::Stale) => ReturnStatus::Expired,
+            Err(_) => ReturnStatus::Unavailable,
+        }
     }
 
     pub fn prepare_return(&self, stock: Stock<'_>, expected: &Offer) -> Result<Plan, Error> {
