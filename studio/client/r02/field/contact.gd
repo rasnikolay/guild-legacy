@@ -86,8 +86,10 @@ static func match_guards(impacts: Dictionary, view: Dictionary, members: Diction
 static func _guard_matches(hit: Dictionary, view: Dictionary, hero: String) -> bool:
 	var run: Dictionary = view.get("run", {})
 	if (not run.get("attempt_id") is String or run.attempt_id.is_empty()
-			or not run.has_all(["id", "cycle", "room"]) or not view.get("heroes") is Array
-			or typeof(hit.pair_blocked) not in [TYPE_INT, TYPE_FLOAT] or hit.pair_blocked not in [1, 2, 3]):
+			or not run.has_all(["id", "cycle", "room"]) or run.room != view.get("room")
+			or not view.get("heroes") is Array
+			or typeof(hit.pair_blocked) not in [TYPE_INT, TYPE_FLOAT]
+			or hit.pair_blocked != int(hit.pair_blocked) or int(hit.pair_blocked) not in [1, 2, 3]):
 		return false
 	var remaining := int(hit.get("blocked", 0))
 	var raw: Variant = hit.get("raw_damage")
