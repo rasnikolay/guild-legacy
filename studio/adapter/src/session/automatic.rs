@@ -3,11 +3,12 @@
 use super::{Page, STALE, Session};
 use crate::{names::title, review};
 use guild_systems::{
-    campaign::Command,
+    campaign::{Command, State},
     ids::ItemId,
+    inventory::Quality,
     loadouts::protected_by,
     sorting::{
-        Rule, Rules,
+        Entry, ReturnStatus, Rule, Rules,
         automatic::{Change, stock},
     },
 };
@@ -30,33 +31,52 @@ fn code(rule: Rule) -> u8 {
     }
 }
 
+/// Общие данные сумки и отчёта. Квитанция не хранит прежние настройки.
+pub(super) fn receipt_view(state: &State, entry: Entry) -> Value {
+    let item = &entry.receipt.item;
+    let quality_key = match item.issued().spec.quality {
+        Quality::Gray => "gray",
+        Quality::Green => "green",
+        Quality::Blue => "blue",
+    };
+    let (status, missing, reason) = match state.sort_history.return_status(stock(state), entry) {
+        ReturnStatus::Available => ("available", 0, String::new()),
+        ReturnStatus::Missing(n) => (
+            "missing",
+            n,
+            format!("Для возврата не хватает металла — {n}."),
+        ),
+        ReturnStatus::Returned => ("returned", 0, "Возвращено".into()),
+        ReturnStatus::Expired => ("expired", 0, "Срок возврата истёк.".into()),
+        ReturnStatus::Unavailable => ("unavailable", 0, "Возврат недоступен.".into()),
+    };
+    let deadline = if matches!(status, "available" | "missing") {
+        "До следующей отправки."
+    } else {
+        ""
+    };
+    json!({"id":item.id().get().to_string(),"title":title(item),"metal":entry.receipt.metal.get(),
+        "returned":status=="returned","reason":reason,"quality_key":quality_key,
+        "status":status,"missing_metal":missing,"deadline":deadline,"by_quality":true})
+}
+
+fn sort_key(prefix: &str, state: &State) -> String {
+    format!("{prefix}:sorting:{}", state.revision)
+}
+
 impl Session {
     pub(super) fn add_sorting(&self, view: &mut Value) {
         let state = &self.state;
         let rules = state.sort_rules;
         view["rules"] = json!({"automatic":rules.automatic,"gray":code(rules.gray),
             "green":code(rules.green),"blue":code(rules.blue)});
-        let current = stock(state);
-        let history = state.sort_history.snapshot();
         view["history"] = Value::Array(
-            history
+            state
+                .sort_history
+                .snapshot()
                 .entries
-                .iter()
-                .map(|entry| {
-                    let item = &entry.receipt.item;
-                    let metal = entry.receipt.metal.get();
-                    let reason = if entry.returned {
-                        "Вещь уже возвращена."
-                    } else if history.attempt != current.last_attempt {
-                        "Срок возврата истёк."
-                    } else if current.metal < metal {
-                        "Для возврата не хватает металла."
-                    } else {
-                        ""
-                    };
-                    json!({"id":item.id().get().to_string(),"title":title(item),"metal":metal,
-                "returned":entry.returned,"reason":reason})
-                })
+                .into_iter()
+                .map(|e| receipt_view(state, e))
                 .collect(),
         );
     }
@@ -134,7 +154,7 @@ impl Session {
         rows: Vec<Value>,
     ) -> Result<Value, String> {
         let mut reply = self.bag()?;
-        let token = format!("{}:sorting", self.prefix);
+        let token = sort_key(&self.prefix, &self.state);
         offer["key"] = token.clone().into();
         offer["rows"] = Value::Array(rows);
         reply["view"]["sort_offer"] = offer;
@@ -143,15 +163,16 @@ impl Session {
     }
 
     pub(super) fn sort_confirm(&mut self, key: String) -> Result<Value, String> {
-        if self.page != Page::Bag
-            || self
-                .sort_offer
-                .as_ref()
-                .is_none_or(|(issued, _)| *issued != key)
-        {
+        if self.page != Page::Bag {
             return Err(STALE.into());
         }
-        let (_, change) = self.sort_offer.take().ok_or(STALE)?;
+        let (issued, change) = self.sort_offer.take().ok_or(STALE)?;
+        if issued != key || issued != sort_key(&self.prefix, &self.state) {
+            let mut reply = self.bag()?;
+            reply["view"]["code"] = "changed".into();
+            reply["view"]["message"] = "Условия изменились. Проверьте сумму и срок заново.".into();
+            return Ok(reply);
+        }
         let restored = change.receipt().map(|r| r.item.id());
         let changed = self.commit(Command::Sorting(Box::new(change)))?;
         let mut reply = self.bag()?;
@@ -165,5 +186,138 @@ impl Session {
         }
         .into();
         Ok(reply)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guild_systems::{
+        inventory::{ItemDef, ItemSpec},
+        sorting::{Decision, History, Keep, automatic::ordinary_r02},
+        treasury::{Amount, Treasury},
+    };
+
+    const GRAY: ItemSpec = ItemSpec {
+        def: ItemDef::Gloves,
+        base: 2,
+        quality: Quality::Gray,
+        property: None,
+    };
+    const GREEN: ItemSpec = ItemSpec {
+        base: 3,
+        quality: Quality::Green,
+        ..GRAY
+    };
+
+    fn sample() -> (State, Entry) {
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s.treasury = Treasury::from_validated(Amount { gold: 0, metal: 0 }, 1);
+        s.sort_rules = Rules {
+            automatic: true,
+            gray: Rule::Salvage,
+            green: Rule::SalvageUnlessSet,
+            blue: Rule::Keep,
+        };
+        for _ in 2..=40 {
+            s.inventory.issue(GRAY).unwrap();
+        }
+        let boundary = s.inventory.last_item_id();
+        let first = s.inventory.issue(GRAY).unwrap();
+        let target = s.inventory.issue(GRAY).unwrap();
+        let result = s
+            .sort_with_evidence(boundary, |item| {
+                let mut evidence = ordinary_r02(item)?;
+                evidence.target = item.id() == target.id;
+                Some(evidence)
+            })
+            .unwrap();
+        assert_eq!(result.rows()[1].decision, Decision::Keep(Keep::Target));
+        s.treasury = s.treasury.pay(Amount { gold: 0, metal: 1 }).unwrap();
+        s.revision += 1;
+        let entry = s.sort_history.entry(first.id).unwrap();
+        (s, entry)
+    }
+
+    // Ещё одна выдача без новой отправки.
+    fn replenish(s: &mut State) {
+        let after = s.inventory.last_item_id();
+        s.inventory.issue(GREEN).unwrap();
+        s.sort_arrivals(after).unwrap();
+        s.revision += 1;
+    }
+
+    #[test]
+    fn квитанция_должна_разрешить_один_возврат_после_пополнения() {
+        let (mut s, e) = sample();
+        let v = receipt_view(&s, e);
+        assert_eq!(v["id"], "41");
+        assert_eq!(v["quality_key"], "gray");
+        assert_eq!(v["metal"], 1);
+        assert_eq!(v["status"], "missing");
+        assert_eq!(v["missing_metal"], 1);
+        assert!(!v["deadline"].as_str().unwrap().is_empty());
+        let id = e.receipt.item.id();
+        assert!(Change::restore(&s, &s.sort_history, id).is_err());
+        replenish(&mut s);
+        assert_eq!(receipt_view(&s, e)["status"], "available");
+        let change = Change::restore(&s, &s.sort_history, id).unwrap();
+        change.apply(&mut s).unwrap();
+        s.revision += 1;
+        assert_eq!(s.treasury.balance().metal, 0);
+        assert_eq!(receipt_view(&s, e)["status"], "returned");
+        let saved = s.clone();
+        assert!(change.apply(&mut s).is_err());
+        assert_eq!(saved, s);
+    }
+
+    #[test]
+    fn проба_должна_сохранить_возврат_и_менять_только_будущую_сортировку() {
+        let (mut s, e) = sample();
+        replenish(&mut s);
+        Change::restore(&s, &s.sort_history, e.receipt.item.id())
+            .unwrap()
+            .apply(&mut s)
+            .unwrap();
+        s.revision += 1;
+        let old = s.clone();
+        let rules = Rules {
+            gray: rule(0).unwrap(),
+            ..s.sort_rules
+        };
+        drop(Change::preview(&s, &s.sort_history, rules).unwrap());
+        assert_eq!(s, old);
+        Change::preview(&s, &s.sort_history, rules)
+            .unwrap()
+            .apply(&mut s)
+            .unwrap();
+        assert_eq!(s.inventory, old.inventory);
+        assert_eq!(s.sort_history, old.sort_history);
+        assert_eq!(s.treasury, old.treasury);
+        let after = s.inventory.last_item_id();
+        s.inventory.issue(GRAY).unwrap();
+        s.inventory.issue(GREEN).unwrap();
+        let pinned = s.inventory.issue(GREEN).unwrap();
+        s.inventory.set_pinned(pinned.id, true).unwrap();
+        let batch = s.sort_arrivals(after).unwrap();
+        assert_eq!(batch.rows()[0].decision, Decision::Keep(Keep::Quality));
+        assert!(matches!(batch.rows()[1].decision, Decision::ByQuality(_)));
+        assert_eq!(batch.rows()[2].decision, Decision::Keep(Keep::Pinned));
+        assert_eq!(s.treasury.balance().metal, 1);
+    }
+
+    #[test]
+    fn отправка_должна_закрыть_уже_показанное_предложение() {
+        let (mut s, e) = sample();
+        replenish(&mut s);
+        let shown = Change::restore(&s, &s.sort_history, e.receipt.item.id()).unwrap();
+        let token = sort_key("old", &s);
+        s.sort_history = History::new(1);
+        s.revision += 1;
+        assert_ne!(token, sort_key("old", &s));
+        assert_eq!(receipt_view(&s, e)["status"], "expired");
+        let saved = s.clone();
+        assert!(shown.apply(&mut s).is_err());
+        assert_eq!(s, saved);
     }
 }
