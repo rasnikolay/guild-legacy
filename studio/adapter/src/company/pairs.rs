@@ -325,4 +325,217 @@ mod tests {
             vec![(FOUNDER, arena::Pair::Guard)]
         );
     }
+
+    use crate::company::targets;
+    use guild_systems::{
+        campaign::{Command, mission::Mission},
+        drops::atlas_data::{self, Departure},
+        inventory::Slot,
+        loadouts::target::Target,
+        room::{Summary, ThreatReport},
+    };
+
+    fn page(s: &State) -> Value {
+        let loadouts = PRESETS.map(|p| json!({"targets":targets::choices(s,"page",FOUNDER,p)}));
+        let mut v = json!({"pairs":view(s,FOUNDER,"page").unwrap(),"loadouts":loadouts});
+        attach_search(s, FOUNDER, &mut v);
+        v
+    }
+
+    fn set_up() -> State {
+        let mut s = sample();
+        for r in [0, 1, 4, 7, 8] {
+            s.trails
+                .history
+                .wins
+                .insert(atlas_data::latest(r, 0).unwrap(), 1);
+        }
+        s.skills.pair_study = true;
+        s
+    }
+
+    #[test]
+    fn поиск_связки_должен_различать_героя_набор_и_место() {
+        let mut s = set_up();
+        let id = s
+            .inventory
+            .issue(ItemSpec {
+                def: ItemDef::Chest,
+                quality: Quality::Blue,
+                base: 5,
+                property: None,
+            })
+            .unwrap()
+            .id;
+        let mut second = s.loadouts[0].get(Preset::Second).clone();
+        second.slots[Slot::Chest as usize] = Some(id);
+        s.loadouts[0]
+            .save(Preset::Second, second, &s.inventory)
+            .unwrap();
+        let before = s.clone();
+        let v = page(&s);
+        let a = &v["pairs"][0]["choices"];
+        let b = &v["pairs"][1]["choices"];
+        assert_eq!(a[2]["missing_slot"], Slot::Gloves as usize);
+        assert_eq!(b[1]["missing_slot"], Slot::Boots as usize);
+        assert!(a[1].get("missing_slot").is_none());
+        assert!(b[2].get("missing_slot").is_none());
+        let target = v["loadouts"][1]["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["slot"] == b[1]["missing_slot"] && t["key"] != "")
+            .unwrap();
+        let key = target["key"].as_str().unwrap();
+        assert_eq!(
+            targets::select(&s, "page", FOUNDER, key, false)
+                .unwrap()
+                .preset,
+            Preset::Second
+        );
+        assert!(targets::select(&s, "page", HeroId::new(2).unwrap(), key, false).is_err());
+        assert!(targets::select(&s, "fresh", FOUNDER, key, false).is_err());
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn поиск_связки_не_должен_предлагать_закрытый_источник() {
+        let mut s = set_up();
+        let mut v = page(&s);
+        v["pairs"] = view(&s, FOUNDER, "page").unwrap();
+        for row in v["loadouts"][0]["targets"].as_array_mut().unwrap() {
+            row["key"] = json!("");
+        }
+        attach_search(&s, FOUNDER, &mut v);
+        assert!(v["pairs"][0]["choices"][2].get("missing_slot").is_none());
+        s.skills.pair_study = false;
+        assert!(
+            page(&s)["pairs"][0]["choices"][2]
+                .get("missing_slot")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn поиск_связки_не_должен_подменять_утраченную_ссылку_пустым_местом() {
+        let mut s = set_up();
+        let id = s
+            .inventory
+            .issue(ItemSpec {
+                def: ItemDef::Gloves,
+                quality: Quality::Blue,
+                base: 4,
+                property: None,
+            })
+            .unwrap()
+            .id;
+        let mut set = s.loadouts[0].get(Preset::First).clone();
+        set.slots[Slot::Gloves as usize] = Some(id);
+        s.loadouts[0]
+            .save(Preset::First, set, &s.inventory)
+            .unwrap();
+        s.inventory.remove_from_storage(id).unwrap();
+        assert!(
+            page(&s)["pairs"][0]["choices"][2]
+                .get("missing_slot")
+                .is_none()
+        );
+    }
+
+    // Готовые отчёты залов, без арены. Выдачу и защиту выполняет обычная кампания.
+    fn complete(s: &mut State, route: u8, target: Option<Target>) {
+        let d = Departure {
+            key: atlas_data::latest(route, 0).unwrap(),
+            completed: s.trails.completed(route, 0).unwrap(),
+            goal: target.map(|t| t.spec),
+        };
+        let cmd = Command::Dispatch(Mission::new(d).unwrap(), formation().slots());
+        *s = s.apply(s.revision, cmd).unwrap().unwrap();
+        if let Some(t) = target {
+            let n = s.sequence();
+            s.trails.company.serial = n;
+            s.trails.company.targets.insert(n, t);
+        }
+        for _ in 0..3 {
+            let cmd = Command::TeamReport {
+                point: s.active.unwrap(),
+                won: true,
+                steps: 30,
+                healing: vec![[0; 4]],
+                school_uses: vec![[0; 2]],
+                reports: vec![(
+                    FOUNDER,
+                    Summary {
+                        hero_hp: 30,
+                        damage_taken: 0,
+                        blocked: 0,
+                        brace_blocked: 0,
+                        interrupted: 0,
+                        useful: [1, 0, 0, 0],
+                    },
+                )],
+                threats: vec![ThreatReport {
+                    pressure: Default::default(),
+                    flank: Default::default(),
+                    heavy: Default::default(),
+                    fatal: None,
+                }],
+            };
+            *s = s.apply(s.revision, cmd).unwrap().unwrap();
+        }
+    }
+
+    #[test]
+    fn поиск_связки_должен_исчезнуть_только_после_подтверждения_найденной_вещи() {
+        let mut s = sample();
+        for r in [0, 1, 4, 7, 8, 0, 0] {
+            complete(&mut s, r, None);
+        }
+        s.treasury = s.treasury.after_salvage(1).unwrap();
+        let study = Plan::new(&s, &s.skills, FOUNDER, Action::PairStudy).unwrap();
+        s = s
+            .apply(s.revision, Command::Skill(Box::new(study)))
+            .unwrap()
+            .unwrap();
+        let v = page(&s);
+        let slot = &v["pairs"][0]["choices"][2]["missing_slot"];
+        assert_eq!(*slot, Slot::Gloves as usize);
+        let row = v["loadouts"][0]["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["route_id"] == 0 && t["difficulty"] == 0 && t["slot"] == *slot)
+            .unwrap();
+        let target =
+            targets::select(&s, "page", FOUNDER, row["key"].as_str().unwrap(), true).unwrap();
+        complete(&mut s, 0, Some(target));
+        let found = s.trails.company.targets[&s.sequence()];
+        let id = found.found.unwrap();
+        assert!(s.inventory.item(id).unwrap().pinned());
+        let before = s.clone();
+        let receipt = targets::receipt(&s, "result", &found);
+        let cmd = targets::replace(&s, "result", &found, receipt["key"].as_str().unwrap()).unwrap();
+        assert_eq!(page(&s)["pairs"][0]["choices"][2]["missing_slot"], *slot);
+        assert_eq!(s, before);
+        let mut other = s.clone();
+        other.campaign = std::num::NonZeroU128::new(2).unwrap();
+        let Command::Loadout(plan) = &cmd else {
+            panic!("Ожидался выбор набора")
+        };
+        let untouched = other.clone();
+        assert!(plan.apply(&mut other).is_err());
+        assert_eq!(other, untouched);
+        let next = s.apply(s.revision, cmd).unwrap().unwrap();
+        let fresh = page(&next);
+        let choice = &fresh["pairs"][0]["choices"][2];
+        assert!(choice.get("missing_slot").is_none());
+        assert_eq!(choice["item_ids"][1], id.get().to_string());
+        assert_eq!(choice["key"], "");
+        assert_eq!(choice["sharpen"]["gold"], 6);
+        assert_eq!(
+            next.loadouts[0].get(Preset::Second),
+            s.loadouts[0].get(Preset::Second)
+        );
+        assert_eq!(next.treasury, s.treasury);
+    }
 }
