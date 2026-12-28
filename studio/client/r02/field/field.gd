@@ -6,6 +6,7 @@ const Intent := preload("res://r02/field/intent.gd")
 const HeroFocus := preload("res://r02/field/hero_focus.gd")
 const BOUNDS := Rect2(0, 80, 1280, 540)
 const Mend := preload("res://r02/field/mend.gd")
+const Impacts := preload("res://r02/field/impacts.gd")
 const Contact := preload("res://r02/field/contact.gd")
 const RECOVERY := 14.0
 const HERO_MARK := Vector2(508, 410)
@@ -84,6 +85,7 @@ var _members: Dictionary[int, Fighter] = {}
 var _targets: Dictionary[int, Fighter] = {}
 var _finished := false
 var _run_id := ""
+var _attempt_id := ""
 var _cycle := 0
 var _scoped := false
 var _room := 0
@@ -166,6 +168,7 @@ func stop() -> void:
 	_tick = 0
 	_room = 0
 	_run_id = ""
+	_attempt_id = ""
 	_cycle = 0
 	_scoped = false
 	_path_id = 0
@@ -194,7 +197,7 @@ func _matches(view: Dictionary, room: int) -> bool:
 	# never accept an unkeyed pulse, even for an identical formation.
 	var run: Dictionary = view.get("run", {})
 	if _scoped or not run.is_empty():
-		if run.get("id", "") != _run_id or int(run.get("cycle", 0)) != _cycle:
+		if run.get("id", "") != _run_id or int(run.get("cycle", 0)) != _cycle or str(run.get("attempt_id", "")) != _attempt_id:
 			return false
 		if _scoped and not run.has_all(["id", "cycle", "room"]):
 			return false
@@ -211,6 +214,7 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	stop()
 	var run: Dictionary = view.get("run", {})
 	_run_id = str(run.get("id", ""))
+	_attempt_id = str(run.get("attempt_id", ""))
 	_cycle = int(run.get("cycle", 0))
 	_scoped = run.has("cycle")
 	_route_id = _route(view)
@@ -517,7 +521,9 @@ func present(view: Dictionary) -> void:
 	_member_status(view, _tick)
 	_target_status(view.targets, selected, _tick)
 	var events: Array = view.get("events", []) if previous >= 0 else []
-	for event: Dictionary in events:
+	var impacts := Impacts.collect(events, previous, next_tick, _members, _targets)
+	for i in events.size():
+		var event: Dictionary = events[i]
 		if int(event.get("tick", -1)) < previous or int(event.tick) >= next_tick:
 			continue
 		if event.kind == "shield_raised":
@@ -525,7 +531,10 @@ func present(view: Dictionary) -> void:
 			if (_targets.has(owner_id) and owner_id == int(event.get("target_id", -1))
 					and int(event.get("shield", 0)) > 0):
 				_targets[owner_id].raise_guard(int(event.tick), _tick)
-		elif event.kind in ["started", "contact", "interrupted", "heal"]:
+		elif event.kind == "contact":
+			if impacts.has(i):
+				_action(impacts[i])
+		elif event.kind in ["started", "interrupted", "heal"]:
 			_action(event)
 	var had_marks := not _interruptions.is_empty()
 	var steps := next_tick - previous
@@ -614,7 +623,6 @@ func _action(event: Dictionary) -> void:
 				# A view can start at the moment of impact.
 				motion = Motion.new(event)
 				_motions[actor] = motion
-			var sibling: Contact
 			for prior: Contact in _contacts.get_children():
 				if prior.actor_id != actor or prior.action_id != motion.id:
 					continue
@@ -627,8 +635,6 @@ func _action(event: Dictionary) -> void:
 						prior.second_patient = int(event.victim_id)
 					else:
 						return
-				if not care and prior.tick == int(event.tick) and not prior.empty_contact():
-					sibling = prior
 			if (not motion.struck and _members.has(actor) and not care and motion.victims.size() == 1
 					and motion.aim != int(event.victim_id)):
 				motion.aim = int(event.victim_id)
@@ -636,12 +642,11 @@ func _action(event: Dictionary) -> void:
 			motion.struck = true
 			var hit := Contact.new()
 			hit.configure(event, motion.aim, _roster[actor].assault)
-			# A row for an already fallen target cannot widen the stroke or
-			# cancel a confirmed pair later in the same packet.
-			if sibling != null and not hit.empty_contact():
-				sibling.fan = true
-				hit.fan = true
-				motion.fan = true
+			hit.response = 1.0 if event.get("active", false) else 0.0
+			hit.facet = int(event.get("facet", -1))
+			hit.broken = event.get("split", false)
+			hit.fan = event.get("wide", false)
+			motion.fan = motion.fan or hit.fan
 			hit.redirected = motion.redirected == hit.victim_id and event.get("reaction") == "assault"
 			if hit.guardian == hit.victim_id or not _members.has(hit.guardian):
 				hit.guardian = -1
@@ -671,13 +676,20 @@ func _action(event: Dictionary) -> void:
 func _render(selected: int) -> void:
 	var incoming: Dictionary[int, Contact] = {}
 	var pending: Dictionary[int, int] = {}
+	var presses: Dictionary[int, float] = {}
 	for hit: Contact in _contacts.get_children():
-		if hit.shown and _tick - hit.tick >= Contact.END:
+		if hit.shown and hit.response > 0.0:
+			hit.response = maxf(0.0, roundf(hit.response * Impacts.FRAMES) - 1.0) / Impacts.FRAMES
+		if hit.shown and hit.response <= 0.0 and _tick - hit.tick >= Contact.END:
 			_contacts.remove_child(hit)
 			hit.queue_free()
 			continue
 		if not hit.shown:
 			pending[hit.actor_id] = hit.action_id
+		var strike: Motion = _motions.get(hit.actor_id)
+		if (hit.response > 0.0 and strike != null and strike.id == hit.action_id
+				and strike.due == hit.tick and _members.has(hit.actor_id)):
+			presses[hit.actor_id] = hit.response
 		if hit.restored > 0:
 			continue
 		if hit.empty_contact():
@@ -694,7 +706,7 @@ func _render(selected: int) -> void:
 	for id: int in _motions.keys():
 		var motion := _motions[id]
 		var peak: bool = pending.get(id, -1) == motion.id
-		if not peak and (_roster[id].down or (motion.struck and _tick - motion.due >= RECOVERY)):
+		if not peak and (_roster[id].down or (motion.struck and not presses.has(id) and _tick - motion.due >= RECOVERY)):
 			_motions.erase(id)
 	var warned: Dictionary[int, bool] = {}
 	for attacker: int in _motions:
@@ -736,7 +748,8 @@ func _render(selected: int) -> void:
 		if _route_id == 2 and _targets.has(id) and _motions.has(id) and not _motions[id].struck:
 			# The body yields under a hit without resetting the announced attack.
 			pressure = 5.0 * (1.0 - smoothstep(0.0, 8.0, age))
-		actor.impact_tint(Color.WHITE.lerp(impact, 1.0 - smoothstep(0.0, 6.0, age)), pressure)
+		var response := hit.response if hit != null else 0.0
+		actor.impact_tint(Color.WHITE.lerp(impact, response), pressure)
 		if _motions.has(id):
 			var motion := _motions[id]
 			var peak: bool = pending.get(id, -1) == motion.id
@@ -769,6 +782,8 @@ func _render(selected: int) -> void:
 			# Announced breadth is only a preparation. Recover from the actual contacts.
 			var multiple := motion.fan if motion.struck else motion.victims.size() > 1
 			actor.advance(motion.destination, phase, not motion.struck, motion.attack, multiple)
+			if presses.has(id):
+				actor.press(presses[id], multiple)
 			if not motion.struck:
 				motion.last_pose = actor.position
 		elif actor.down:

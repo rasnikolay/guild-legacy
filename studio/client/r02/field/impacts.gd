@@ -1,0 +1,74 @@
+extends RefCounted
+
+# Семь кадров активного показа при 60 Гц. Повторный снимок и пауза
+# не расходуют время. Возраст следа клинка по-прежнему измеряется в тактах.
+const FRAMES := 7
+
+
+static func _natural(value: Variant) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and value >= 0 and value == int(value)
+
+
+# Field уже сверил попытку, цикл, зал и состав. Возвращаем копии только
+# для этого пакета, исходные контакты нужны без изменений для HUD и звука.
+static func collect(events: Array, previous: int, end: int, members: Dictionary, targets: Dictionary) -> Dictionary:
+	var actions := {}
+	var incoming := {}
+	var strikes := {}
+	var breaks := {}
+	var result := {}
+	for i in events.size():
+		var hit: Dictionary = events[i]
+		if hit.get("kind") != "contact" or not _natural(hit.get("tick")) or hit.tick < previous or hit.tick >= end:
+			continue
+		if (not _natural(hit.get("actor_id")) or not _natural(hit.get("victim_id"))
+				or not _natural(hit.get("action_id")) or hit.action_id == 0
+				or hit.get("contact_tick", hit.tick) != hit.tick):
+			continue
+		if not hit.get("attack") is String or not _natural(hit.get("damage", 0)) or not _natural(hit.get("shield_loss", 0)) or not _natural(hit.get("blocked", 0)):
+			continue
+		var source := int(hit.actor_id)
+		var victim := int(hit.victim_id)
+		var counter: bool = hit.get("attack") == "counter"
+		if counter:
+			if not targets.has(source) or not members.has(victim):
+				continue
+		elif not members.has(source) or not targets.has(victim):
+			continue
+		var key := [int(hit.tick), source, int(hit.action_id)]
+		var identity := key + [victim]
+		if strikes.has(identity):
+			continue
+		strikes[identity] = true
+		var row := hit.duplicate()
+		result[i] = row
+		row.facet = -1
+		row.wide = false
+		row.split = false
+		row.covered = (counter and _natural(hit.get("cover_blocked")) and hit.cover_blocked > 0
+			and _natural(hit.get("raw_damage")) and hit.cover_blocked <= hit.get("blocked", 0) and hit.blocked <= hit.get("raw_damage", 0)
+			and _natural(hit.get("cover_actor_id")) and members.has(int(hit.cover_actor_id))
+			and hit.cover_actor_id != victim and _natural(hit.get("cover_action_id"))
+			and hit.cover_action_id > 0 and hit.cover_action_id != hit.action_id)
+		if not row.covered:
+			row.erase("cover_blocked")
+		row.active = hit.get("damage", 0) > 0 or hit.get("shield_loss", 0) > 0 or hit.get("blocked", 0) > 0
+		if not row.active:
+			continue
+		if not counter and hit.attack in ["sweep", "power_strike"]:
+			if actions.has(key):
+				actions[key].wide = true
+				row.wide = true
+			else:
+				actions[key] = row
+		var point := [int(hit.tick), victim]
+		if incoming.has(point):
+			incoming[point].facet = 0
+			row.facet = 1
+		else:
+			incoming[point] = row
+		# В пакете хранится остаток сразу после каждого удара.
+		if not counter and hit.get("shield_loss", 0) > 0 and hit.get("shield") == 0 and not breaks.has(point):
+			breaks[point] = true
+			row.split = true
+	return result

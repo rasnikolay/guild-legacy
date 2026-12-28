@@ -370,7 +370,9 @@ func accepts_pulse() -> bool:
 
 func apply_live(view: Dictionary) -> void:
 	var run: Dictionary = view.get("run", {})
-	if run.get("id") != _run_id or int(run.get("cycle", -1)) != _cycle or int(run.get("room", -1)) != _room:
+	if (run.get("id") != _run_id or int(run.get("cycle", -1)) != _cycle
+			or int(run.get("room", -1)) != _room
+			or run.get("attempt_id") != _view.get("run", {}).get("attempt_id")):
 		_fail(INVALID_VIEW)
 		return
 	if _speed != 0 or view.get("finished", false) or int(view.get("tick", -1)) != int(_view.tick):
