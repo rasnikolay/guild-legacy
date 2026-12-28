@@ -698,3 +698,44 @@ fn связанный_поход_не_должен_предлагать_поис
     attach_search(&mut view, &s, FOUNDER, id, "forge", true);
     assert!(view["reforge_search"].is_object());
 }
+
+#[test]
+fn поиск_должен_обойти_занятую_строку_карты() {
+    let mut s = state();
+    let other = HeroId::new(2).unwrap();
+    s = s
+        .apply(s.revision, Command::Company(Change::Join(other)))
+        .unwrap()
+        .unwrap();
+    let (sample, w, blade, _) = linked_twins();
+    s.treasury = sample.treasury;
+    let id = s
+        .inventory
+        .issue(sample.inventory.item(blade).unwrap().issued().spec)
+        .unwrap()
+        .id;
+    s.trails.company.workshop = w;
+    for r in [0, 1, 2, 4, 7] {
+        s.trails
+            .history
+            .wins
+            .insert(atlas_data::latest(r, 0).unwrap(), 1);
+    }
+    let o = route(&s, "map", 9).unwrap();
+    let mission = Mission::new(o.select(&o.key).unwrap()).unwrap();
+    // Снимок для чтения карты, без отправки и расчёта боя.
+    assign(&mut s, 6, other, false);
+    let run = s.trails.company.runs.get_mut(&6).unwrap();
+    run.route = o.grant.route;
+    run.mission = Some(mission);
+    s.active = Some(guild_systems::campaign::Checkpoint {
+        attempt: 6,
+        encounter: ENCOUNTERS,
+        completed_steps: 0,
+    });
+    s.trails.history.started = Some(o.grant);
+    let search = reforge_search(&s, FOUNDER, id, "forge").unwrap();
+    assert_eq!(search["route_id"], 2);
+    assert_eq!(search["difficulty"], 1);
+    assert_eq!(search["percent"], 30);
+}

@@ -189,14 +189,23 @@ fn reforge_search(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<V
     if candidate.level() != 0 || wanted.property.is_none() {
         return None;
     }
+    // Карта не открывает поиск на строке, занятой текущим походом.
+    let active = s.run_ids();
+    let training_busy = s.training_busy();
     let (percent, v, version, index) = atlas_data::variants()
         .filter_map(|v| {
+            if active.iter().any(|&id| {
+                s.context(id)
+                    .is_some_and(|c| (c.key.route, c.key.difficulty) == (v.route, v.difficulty))
+            }) {
+                return None;
+            }
             let o = Offer::with_training(
                 prefix,
                 &s.trails.history.wins,
                 v,
                 s.skills.guild_drill,
-                s.training_busy(),
+                training_busy,
                 s.skills.training,
             )
             .ok()?;
