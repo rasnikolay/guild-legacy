@@ -47,15 +47,49 @@ pub fn view(s: &State, attempt: Option<u64>) -> Value {
         && result
             .as_ref()
             .is_some_and(|r| r.won && r.vaults && r.founder.is_some());
-    let (stage, title, next) = if wins == Some(0) {
-        ("vaults", "Первая черта", Some(0))
-    } else if trails.unlocked(1, 0) && trails.completed(1, 0) == Some(0) {
-        ("pass", "С той стороны ворот", Some(1))
-    } else {
-        ("complete", "Дорога гильдии", None)
+    let fork = trails.unlocked(1, 0) && trails.completed(1, 0).is_some_and(|n| n > 0);
+    let done = |route| {
+        fork && trails.unlocked(route, 0) && trails.completed(route, 0).is_some_and(|n| n > 0)
     };
-    let next = next.filter(|&route| trails.unlocked(route, 0));
+    let (left, right) = (done(2), done(7));
+    let (stage, title, candidates): (_, _, &[u8]) = if fork {
+        match (left, right) {
+            (false, false) => ("promises", "Два обещания", &[2, 7]),
+            (true, false) => ("eyes", "Чужими глазами", &[7]),
+            (false, true) => ("eyes", "Чужими глазами", &[2]),
+            (true, true) => ("complete", "Дом", &[]),
+        }
+    } else if wins == Some(0) {
+        ("vaults", "Первая черта", &[0])
+    } else {
+        ("pass", "С той стороны ворот", &[1])
+    };
+    let routes: Vec<_> = candidates
+        .iter()
+        .copied()
+        .filter(|&r| trails.unlocked(r, 0) && trails.completed(r, 0) == Some(0))
+        .filter_map(|r| atlas_data::get(r, 0))
+        .collect();
+    let next = match routes.as_slice() {
+        [one] => Some(one.route),
+        _ => None,
+    };
+    let outcome_text = match (founder_present, result.as_ref()) {
+        (Some(_), Some(row)) if row.won => "Отряд победил.",
+        (Some(_), Some(_)) => "Отряд отступил.",
+        _ => "",
+    };
     let mut text = match (next, retreat, first) {
+        _ if fork && left && right => "Две белые стрелки сошлись над воротами крышей. Под ними знакомая подпись и приписка «Я хотел, чтобы вы нашли дорогу ко мне. Теперь и я найду её к вам».".to_owned(),
+        _ if fork && (left || right) => "Одна линия дошла до порога. На второй вместо стрелки моё имя. А если меня не будет у ворот?".to_owned(),
+        _ if fork => {
+            let party = match s.trails.company.companions.len() {
+                0 => "Бесплатно примите двоих, чтобы отправить пару и одиночку.",
+                1 => "Бесплатно примите ещё одного героя, чтобы отправить пару и одиночку.",
+                _ => "Можно отправить пару и одиночку.",
+            };
+            format!("На створках две записки одним почерком. На каждой «Пойду с вами». Ниже подпись — {}. «Как мне идти по обеим дорогам сразу?» Ведите отряд по очереди или разделите его на карте. {party} Основатель может остаться во дворе.",s.founder)
+        }
         (Some(0), true, _) => "Отряд отступил. На воротах пока только черта порога. Во дворе снова собирают отряд.".to_owned(),
         (Some(0), false, _) => format!("«Проложу дорогу, по которой другие смогут вернуться домой», — обещает {} у ворот. На схеме пока только черта порога.",s.founder),
         (Some(1), true, _) => "Отряд отступил. У порога стрелку видно, издалека — ещё нет.".to_owned(),
@@ -64,19 +98,24 @@ pub fn view(s: &State, attempt: Option<u64>) -> Value {
         (_, true, _) => "Отряд отступил. На воротах осталась отметка пройденного пути.".to_owned(),
         _ => "На воротах отмечен пройденный путь.".to_owned(),
     };
-    if let Some(route) = next.and_then(|r| atlas_data::get(r, 0)) {
+    if let [route] = routes.as_slice() {
         if next == Some(0) {
             text.push_str(&format!(" Пройдите три зала пути «{}».", route.title));
         } else {
             text.push_str(&format!(" Дальше открыт путь «{}».", route.title));
         }
-    } else {
+    } else if routes.is_empty() {
         text.push_str(" Выберите дальнейший маршрут.");
     }
+    let routes = routes
+        .iter()
+        .map(|r| json!({"route_id":r.route,"difficulty":r.difficulty,"title":r.title}))
+        .collect::<Vec<_>>();
     let role = super::identity::role(s, FOUNDER);
     json!({"founder_id":FOUNDER.get().to_string(),"name":s.founder,
         "level":s.progress.level().to_string(),"active_specialty":role["active_specialty"].as_str().unwrap_or_default(),
         "role":role,"founder_present":founder_present,"stage":stage,"title":title,"text":text,
+        "routes":routes,"left_done":left,"right_done":right,"outcome_text":outcome_text,
         "next_route_id":next,"difficulty":0})
 }
 
@@ -215,7 +254,7 @@ mod tests {
         s.trails.history =
             guild_systems::grants::History::legacy([2, 1, 0], 0, 0, None, false, 3).unwrap();
         let v = view(&s, None);
-        assert_eq!(v["stage"], "complete");
+        assert_eq!(v["stage"], "promises");
         assert!(v["next_route_id"].is_null());
     }
 }
