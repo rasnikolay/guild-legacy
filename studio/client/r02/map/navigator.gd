@@ -242,3 +242,18 @@ func handles(event: InputEventKey, owner: Control) -> bool:
 		if menu.get_popup().visible:
 			return true
 	return ((owner is OptionButton and owner in _menus) or (owner is Button and owner in _arrows)) and event.keycode != KEY_ESCAPE
+
+
+static func sweep_excluded(rows: Array) -> bool:
+	if rows.size() != 3:
+		return false
+	var seen := {}
+	for row in rows:
+		var room := int(row.get("room", 0))
+		var targets := int(row.get("targets", -1))
+		if room not in [1, 2, 3] or seen.has(room) or targets not in [0, 1]:
+			return false
+		if row.get("sweep_excluded") != ("volley_end" if targets == 0 else "single_target"):
+			return false
+		seen[room] = true
+	return true

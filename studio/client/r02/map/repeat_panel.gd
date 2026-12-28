@@ -13,6 +13,8 @@ var _away := CheckBox.new()
 var _back := Button.new()
 var _start := Button.new()
 var _sent := false
+var _warnings := {}
+var _description := ""
 
 
 func _ready() -> void:
@@ -39,6 +41,7 @@ func _ready() -> void:
 	_details.focus_mode = FOCUS_ALL
 	_place(_until, Rect2(36, 280, 748, 46))
 	_until.clip_text = true
+	personal.item_selected.connect(_warn)
 	personal.fit_to_longest_item = false
 	personal.clip_text = true
 	personal.get_popup().max_size = Vector2i(1050, 480)
@@ -89,17 +92,19 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 		"Отряд   " + (", ".join(team) if not team.is_empty() else "не выбран"),
 		"Условие   " + route.repeat_condition,
 		"Цель   " + target,
-		("Остановка при поражении или получении цели." if goal >= 0 and stop_on_goal else "Остановка при поражении. Находка не завершает повтор.") + " Повтор можно отключить во дворе.",
+		"Поражение завершает серию. Повтор можно отключить во дворе.",
 	])
+	_warnings.clear()
 	personal.clear()
 	personal.visible = not goals.is_empty()
 	if personal.visible:
 		personal.add_item("Без остановки у личного рубежа")
-		lines.insert(1, "Личный рубеж учитывает уровень и зачёты указанного приёма. Повтор завершится при первом выполненном условии, без покупки.")
+		lines.append("Личный рубеж учитывает уровень и зачёты указанного приёма.")
 		for row in goals:
 			personal.add_item(row.caption)
 			var i := personal.item_count - 1
 			personal.set_item_metadata(i, row.goal)
+			_warnings[i] = row.get("warning", "")
 			personal.get_popup().set_item_tooltip(i, row.caption)
 			personal.set_item_disabled(i, not row.reason.is_empty())
 			if not row.reason.is_empty():
@@ -117,14 +122,24 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 			lines.insert(1, _until.tooltip_text)
 	if not order.is_empty():
 		lines.insert(1, order.caption + " · " + order.risk)
+	if personal.visible or _until.visible:
+		lines.insert(1, "Первое выполненное условие отменит следующие старты. Начатый поход завершится. Покупка и продолжение только вручную.")
+	if goal >= 0:
+		lines.insert(1, "Находка завершит повтор." if stop_on_goal else "Находка не завершает повтор.")
 	if not reason.is_empty():
 		lines.insert(1, "Недоступно · " + reason)
-	_details.text = "\n\n".join(lines)
-	_details.scroll_to_line(0)
+	_description = "\n\n".join(lines)
+	_warn(0)
 	_start.disabled = not reason.is_empty()
 	_away.disabled = _start.disabled
 	show()
 	_back.grab_focus()
+
+
+func _warn(index: int) -> void:
+	var warning: String = _warnings.get(index, "")
+	_details.text = _description if warning.is_empty() else warning + "\n\n" + _description
+	_details.scroll_to_line(0)
 
 
 func personal_goal() -> Dictionary:

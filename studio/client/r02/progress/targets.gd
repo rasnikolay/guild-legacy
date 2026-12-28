@@ -184,7 +184,8 @@ func _choose(index: int) -> void:
 		lines.append("Было · " + item.before + "\nСтанет · " + item.after)
 	if not item.reason.is_empty():
 		lines.append(item.reason)
-	lines.append("Первая находка закрепится до ручного снятия защиты. Замена в наборе — по подтверждению в итогах.")
+	lines.insert(1, "Первая находка закрепится до ручного снятия защиты. Без отметки она не остановит серию. Замена в наборе — по подтверждению в итогах.")
+	_stop.tooltip_text = "Серия остановится по первому из отмеченных условий. За остальными можно отправиться вручную."
 	if not item.repeat_reason.is_empty():
 		lines.append("Повтор · " + item.repeat_reason)
 	_stop.button_pressed = false

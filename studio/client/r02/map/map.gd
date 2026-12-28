@@ -729,7 +729,7 @@ func _select(index: int) -> void:
 		if marked < 0:
 			%LootNote.text = _set_target.reason if not _set_target.reason.is_empty() else "Выбран другой источник. Esc — к выбору цели набора."
 		else:
-			%LootNote.text += "\n%s · набор %d · первая находка будет закреплена" % [_set_target.hero, int(_set_target.preset) + 1]
+			%LootNote.text += "\n%s · набор %d · первая находка закрепится %s" % [_set_target.hero, int(_set_target.preset) + 1, "и завершит повтор" if _set_target.get("stop", true) else "без остановки повтора"]
 	%LootNote.visible = not %LootNote.text.is_empty()
 	_details.scroll_vertical = 0
 	_refresh()
@@ -1081,9 +1081,22 @@ func _mode(id: int) -> void:
 	_repeat.open(route, group, _goal_index(route), allowed, _set_target.get("stop", true), _order, _research, _personal_goals())
 
 
+func _sweep_excluded() -> bool:
+	if _stale or not _party.retry_problem.is_empty() or _routes.is_empty():
+		return false
+	var route: Dictionary = _routes[_selected]
+	var team := _party.members()
+	if route.unlocked and not team.is_empty():
+		for entry in route.get("openings", []):
+			if Navigator.matches_team(route, entry.hero_ids, team):
+				return Navigator.sweep_excluded(entry.opening)
+	return false
+
+
 func _personal_goals() -> Array:
 	var result := []
 	if _personal_enabled:
+		var excluded := _sweep_excluded()
 		for hero in _company.get("heroes", []):
 			if hero.id not in _party.slots or not hero.get("path") is Dictionary or hero.path.hero_id != hero.id:
 				continue
@@ -1099,7 +1112,10 @@ func _personal_goals() -> Array:
 					var caption := "%s · %s · ур. %d/%d · %s %d/%d" % [hero.name,
 						Personal.title(mark), int(data.level), int(mark.level), skill, int(data.uses), int(mark.uses)]
 					var reason: String = data.busy_reason if not data.busy_reason.is_empty() else mark.reason
-					result.append({"caption":caption, "goal":{"hero_id":hero.id, "id":mark.id}, "reason":reason})
+					var warning := ""
+					if excluded and data.get("skill") == "sweep" and mark.get("missing_uses", 0) > 0:
+						warning = "%s · по прогнозу во всех трёх залах после залпа останется меньше двух целей. Для зачёта Размаха смените состав или путь." % hero.name
+					result.append({"caption":caption, "goal":{"hero_id":hero.id, "id":mark.id}, "reason":reason, "warning":warning})
 	return result
 
 

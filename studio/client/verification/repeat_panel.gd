@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Navigator := preload("res://r02/map/navigator.gd")
 const PanelScript := preload("res://r02/map/repeat_panel.gd")
 var _calls: Array[bool] = []
 var _goals: Array[String] = []
@@ -73,6 +74,32 @@ func _check() -> void:
 	panel.open(route, ["А", "Б"], 0, true, true, {}, node, marks)
 	if not panel.personal_goal().is_empty():
 		push_error("Отмена должна сбросить личное условие серии")
+		quit(1)
+		return
+	var rooms := [{"room":1,"targets":0,"sweep_excluded":"volley_end"},
+		{"room":2,"targets":0,"sweep_excluded":"volley_end"},
+		{"room":3,"targets":1,"sweep_excluded":"single_target"}]
+	if not Navigator.sweep_excluded(rooms) or Navigator.sweep_excluded(rooms.slice(1)) or Navigator.sweep_excluded([rooms[0], rooms[0], rooms[2]]):
+		push_error("Предупреждение требует трёх разных залов с причиной")
+		quit(1)
+		return
+	rooms[1] = {"room":2, "targets":2}
+	if Navigator.sweep_excluded(rooms):
+		push_error("При двух целях нельзя исключать зачёт")
+		quit(1)
+		return
+	marks[0].warning = "Проверьте состав"
+	panel.open(route, ["А", "Б"], 0, true, false, {}, node, marks)
+	panel.personal.select(1)
+	panel.personal.item_selected.emit(1)
+	if panel._start.disabled or not panel._details.text.begins_with(marks[0].warning) or not panel._details.text.contains("Находка не завершает повтор"):
+		push_error("Предупреждение не должно менять условия и блокировать отправку")
+		quit(1)
+		return
+	panel.personal.select(0)
+	panel.personal.item_selected.emit(0)
+	if panel._details.text.contains(marks[0].warning) or not panel.personal_goal().is_empty():
+		push_error("При снятии условия должно исчезнуть предупреждение")
 		quit(1)
 		return
 	print("GL_UI_REPEAT_PANEL_OK")
