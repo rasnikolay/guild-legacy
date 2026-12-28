@@ -402,3 +402,76 @@ fn возврат_перед_выдачей_должен_сохранить_по
             .all(|row| row.used == 0 && row.member_reports.is_empty())
     );
 }
+
+#[test]
+fn остаток_перед_выдачей_должен_дождаться_явного_продолжения_после_отказа() {
+    use guild_systems::drops::atlas_data;
+    let data = Scenario::for_departure(atlas_data::Departure {
+        key: atlas_data::latest(0, 0).unwrap(),
+        completed: 1,
+        goal: None,
+    })
+    .unwrap()
+    .with_tactics();
+    let mut hero = preview_tests::early(1, true);
+    hero.1 = starter(1).1;
+    let p = plan_for(data.clone(), 3, vec![hero]);
+    let q = plan_for(data.clone(), 1, vec![starter(2)]);
+    let mut third = approach_tests::member(3, 9);
+    third.1 = starter(3).1;
+    let r = plan_for(data, 1, vec![third]);
+    let mut inputs = BTreeMap::from([
+        (
+            1,
+            meta(Playback {
+                speed: Speed::Normal,
+                paused: false,
+            }),
+        ),
+        (2, meta(PAUSE)),
+        (3, meta(FAST)),
+    ]);
+    let mut fleet = Fleet::default();
+    for (id, plan, tick) in [(1, &p, 195), (2, &q, 15), (3, &r, 13)] {
+        fleet
+            .insert(id, plan.restore(&plan.checkpoint(tick)).unwrap())
+            .unwrap();
+    }
+    // Третий отряд закрыл зал через один кадр из двух, до исхода первого.
+    let rows = fleet.advance(Interval::Live(2), &inputs, None).unwrap();
+    assert_eq!((rows[2].used, rows[2].member_reports.len()), (4, 1));
+    assert_eq!(
+        (rows[0].tick, rows[0].remaining_budget.remaining()),
+        (196, 1)
+    );
+    inputs.remove(&3);
+    for row in &rows[..2] {
+        let m = inputs.get_mut(&row.run_id).unwrap();
+        m.budget = Some(serde_json::from_value(json!(row.remaining_budget)).unwrap());
+        m.playback.paused = true;
+    }
+    let mut previous = None;
+    for _ in 0..2 {
+        fleet.clear();
+        for (row, plan) in rows.iter().zip([&p, &q]) {
+            fleet
+                .insert(row.run_id, plan.restore(&row.checkpoint).unwrap())
+                .unwrap();
+        }
+        assert!(fleet.advance(Interval::Live(0), &inputs, None).is_err());
+        assert_eq!(fleet.get(1).unwrap().checkpoint(), rows[0].checkpoint);
+        assert!(fleet.get(1).unwrap().result().is_none());
+        let next = fleet.advance(Interval::Resume, &inputs, None).unwrap();
+        assert_eq!(
+            (next[0].used, next[0].tick, next[0].member_reports.len()),
+            (1, 197, 1)
+        );
+        assert_eq!(next[1].checkpoint, rows[1].checkpoint);
+        assert_eq!(next[1].activity(true), batch::Activity::default());
+        if let Some(discarded) = previous {
+            assert_eq!(next[0].member_reports, discarded);
+        }
+        previous = Some(next[0].member_reports.clone());
+        assert!(fleet.advance(Interval::Resume, &inputs, None).is_err());
+    }
+}
