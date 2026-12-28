@@ -11,12 +11,16 @@
 </g>
 <path fill="#bd925c" d="M7 39L83 35L80 37L7 42Z"/>
 <path fill="none" stroke="#38232b" stroke-width="4" d="M15 38L16 47M20 38L21 47M71 34L72 44M76 34L77 44M38 72L50 69M39 78L51 75"/>
-<circle cx="45" cy="43" r="26" fill="#222330"/>
-<circle cx="45" cy="43" r="23" fill="url(#hide)" stroke="#e4b46e" stroke-width="2"/>
-<circle cx="45" cy="43" r="17" stroke="#461f21" fill="none" stroke-width="2"/>
-<circle cx="45" cy="43" r="13" stroke="#ffd99b" fill="none" stroke-width="3"/>
-<path fill="#281d21" d="M45 35L52 43L45 51L38 43Z"/>
-<path fill="#ffd478" d="M45 38L49 43L45 48L41 43Z"/>
-<path stroke="#48272a" stroke-width="1.5" d="M24 49L37 45M52 56L59 61M54 31L61 25M36 28L33 24"/>
-<path stroke="#ffd480" stroke-width="2" d="M25 33L29 29M64 37L66 42M27 55L31 59"/>
+<!-- A broad pale binding keeps the padded face legible against the shaded paving. -->
+<g transform="translate(0 -3)">
+<circle cx="45" cy="43" r="30" fill="#171d28"/>
+<circle cx="45" cy="43" r="26" fill="url(#hide)" stroke="#f6c37c" stroke-width="4"/>
+<path fill="none" stroke="#fff1ba" stroke-width="2" d="M19 43A26 26 0 0 1 53 18"/>
+<circle cx="45" cy="43" r="19" stroke="#461f21" fill="none" stroke-width="3"/>
+<circle cx="45" cy="43" r="14" stroke="#ffdfaa" fill="none" stroke-width="4"/>
+<path fill="#281d21" d="M45 33L54 43L45 53L36 43Z"/>
+<path fill="#ffd478" d="M45 37L50 43L45 49L40 43Z"/>
+<path stroke="#48272a" stroke-width="1.5" d="M21 50L36 45M52 56L61 62M54 31L62 25M36 28L33 24"/>
+<path stroke="#ffd480" stroke-width="2" d="M23 32L29 27M67 37L68 42M26 56L31 61"/>
+</g>
 </svg>
