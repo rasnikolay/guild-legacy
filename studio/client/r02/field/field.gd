@@ -606,7 +606,7 @@ func _action(event: Dictionary) -> void:
 				# A view can start at the moment of impact.
 				motion = Motion.new(event)
 				_motions[actor] = motion
-			var fan := false
+			var sibling: Contact
 			for prior: Contact in _contacts.get_children():
 				if prior.actor_id != actor or prior.action_id != motion.id:
 					continue
@@ -619,21 +619,24 @@ func _action(event: Dictionary) -> void:
 						prior.second_patient = int(event.victim_id)
 					else:
 						return
-				if not care and prior.tick == int(event.tick):
-					prior.fan = true
-					fan = true
+				if not care and prior.tick == int(event.tick) and not prior.empty_contact():
+					sibling = prior
 			if (not motion.struck and _members.has(actor) and not care and motion.victims.size() == 1
 					and motion.aim != int(event.victim_id)):
 				motion.aim = int(event.victim_id)
 				motion.destination = Vector2.INF
 			motion.struck = true
-			motion.fan = fan
 			var hit := Contact.new()
 			hit.configure(event, motion.aim, _roster[actor].assault)
+			# A row for an already fallen target cannot widen the stroke or
+			# cancel a confirmed pair later in the same packet.
+			if sibling != null and not hit.empty_contact():
+				sibling.fan = true
+				hit.fan = true
+				motion.fan = true
 			hit.redirected = motion.redirected == hit.victim_id and event.get("reaction") == "assault"
 			if hit.guardian == hit.victim_id or not _members.has(hit.guardian):
 				hit.guardian = -1
-			hit.fan = fan
 			hit.slot = _roster[actor].slot
 			hit.massive = _roster[actor].is_heavy()
 			_contacts.add_child(hit)

@@ -107,7 +107,7 @@ func place(tip: Vector2, mark: Vector2, axis: Vector2, now: int) -> void:
 	if not shown:
 		_tip = tip - mark
 		_axis = axis.normalized()
-		if _move != "mend":
+		if _move != "mend" and not empty_contact():
 			_trace()
 	else:
 		_age = now - tick
@@ -251,7 +251,7 @@ func _draw() -> void:
 		Mend.restore(self, provider, rear_patient, restored, _age / float(END))
 		return
 	if empty_contact():
-		# The committed swing still has a trail below the actors, but no second impact.
+		# The committed swing remains on the actor, without a false branch.
 		return
 	var tint := _pigment()
 	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
