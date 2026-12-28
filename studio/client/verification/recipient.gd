@@ -90,15 +90,36 @@ func _cover(page: Receipt, report: Dictionary, members: Array) -> void:
 		_fail("Прикрытие должно вести к одному союзнику и учитывать применение один раз")
 		return
 	rows[0].button.pressed.emit()
-	if (page._person != 2 or not page._tabs[2].has_focus() or not _rows(page).is_empty()
-			or summary.text.count("Шаг 84 · Прикрытие от А №3 · поглощено 2 из 3") != 1
-			or summary.text.contains("мастерство +1")):
+	rows = _rows(page)
+	if (page._person != 2 or not page._tabs[2].has_focus() or rows.size() != 1
+			or rows[0].hero_id != "3" or summary.text.contains("мастерство +1")):
 		_fail("Получатель должен видеть вклад автора в этот удар без второго зачёта")
 		return
+	var line: Label = rows[0].get_child(1)
+	if not line.text.contains("шаг 84 · Прикрытие от А №3 · поглощено 2 из 3"):
+		_fail("Нужно показать поглощение этого удара, а не блок за зал")
+		return
+	rows[0].button.pressed.emit()
+	if page._person != 1 or not page._tabs[1].has_focus():
+		_fail("Обратная ссылка должна вернуть фокус к автору прикрытия")
+		return
+	var earlier := members.duplicate(true)
+	for i in members.size():
+		members[i].actor_id = [0,101,102][i]
+		earlier[i].actor_id = members[i].actor_id
+		earlier[i].room = 2.0
 	author.facts.erase("best_guard")
 	author.facts.cover_ids = [102]
+	page._attempt.merge({"room":3,"run_id":"8","cycle":1,"last_room":{
+		"run_id":"8","attempt_id":"81","cycle":1,"battle":{"room":2.0,"ticks":100.0},"members":earlier}})
 	page._pick_person(2)
-	if summary.text.contains("Прикрытие от"):
+	rows = _rows(page)
+	if rows.size() != 1 or rows[0].hero_id != "3" or not rows[0].get_child(1).text.begins_with("Зал 2 · шаг 84"):
+		_fail("Подтверждённый контакт предыдущего зала должен остаться в своём зале")
+		return
+	page._attempt.last_room.attempt_id = "80"
+	page._pick_person(2)
+	if not _rows(page).is_empty():
 		_fail("Одного списка адресатов и счётчика недостаточно для подтверждения удара")
 		return
 	author.facts.best_guard = hit

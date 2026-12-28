@@ -81,8 +81,8 @@ static func _guard(row: Dictionary, members: Array, ticks: int) -> String:
 		return ""
 	var hit: Dictionary = row.facts.best_guard
 	if hit.by_attack == "cover":
-		return "Шаг %d · Прикрытие · %s №%s → %s №%s. Поглощено %d из %d блока удара. Потеря здоровья %d." % [
-			hit.tick, row.name, row.hero_id, victim.name, victim.hero_id, hit.absorbed, hit.blocked, hit.hp_loss]
+		return "Зал %d · шаг %d · Прикрытие · %s №%s → %s №%s. Блок %d, из него %d от приёма. Потеря здоровья %d." % [
+			row.room, hit.tick, row.name, row.hero_id, victim.name, victim.hero_id, hit.blocked, hit.absorbed, hit.hp_loss]
 	return "Шаг %d · %s защищает героя %s. Блок %d, из него %d — %s. Потеря здоровья %d." % [
 		hit.tick, row.name, victim.name, hit.blocked, hit.absorbed, ATTACKS[hit.by_attack], hit.hp_loss]
 
@@ -98,10 +98,10 @@ static func cover_links(hero_id: String, members: Array, ticks: int, links: Arra
 		if not received and (not earlier or hero_id != author.hero_id):
 			continue
 		var hit: Dictionary = author.facts.best_guard
-		var text := "Зал %d · шаг %d · Прикрытие от %s №%s · поглощено %d из %d блока удара" % [
+		var text := "Зал %d · шаг %d · Прикрытие от %s №%s · поглощено %d из %d ед. блока" % [
 			author.room, hit.tick, author.name, author.hero_id, hit.absorbed, hit.blocked]
 		if not received:
-			text = "Зал %d · %s" % [author.room, _guard(author, members, ticks)]
+			text = _guard(author, members, ticks)
 		links.append({"text":text, "hero_id":victim.hero_id, "name":victim.name, "kind":"best_guard",
 			"author_id":author.hero_id, "author_name":author.name})
 
