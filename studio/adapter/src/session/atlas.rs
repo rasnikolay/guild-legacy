@@ -2,12 +2,13 @@
 use crate::{arena::Scenario, gear, names};
 use guild_systems::{
     campaign::{Command, FOUNDER, State, mission::Mission},
-    drops::atlas_data::{Offer, Variant, variants},
-    grants::CURRENT,
+    drops::atlas_data::{Offer, Variant, open_edges, variants},
     inventory::{Property, Quality, Slot},
     treasury::FIRST_WIN_METAL,
 };
 use serde_json::{Value, json};
+#[cfg(test)]
+use guild_systems::grants::CURRENT;
 
 pub(crate) const TITLES: [&str; 3] = ["Каменные своды", "Высокий перевал", "Затопленная роща"];
 const HINT: [&str; 3] = [
@@ -387,6 +388,13 @@ fn openings(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
 pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
     let total = s.treasury.wins();
     let selected = s.trails.history.started.or_else(|| s.trails.last_key());
+    let focus = s
+        .trails
+        .company
+        .focus
+        .map(|node| node.status(s))
+        .filter(|goal| !goal.selected);
+    let mut open = Vec::new();
     let mut routes = Vec::new();
     for v in variants() {
         let id = v.route;
@@ -397,7 +405,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
                 .is_some_and(|c| (c.key.route, c.key.difficulty) == (id, difficulty))
         });
         let active = current.is_some();
-        let unlocked = active || offer.locked_reason.is_empty();
+        let unlocked = active || offer.unlocked;
         let available = s.can_dispatch() && offer.locked_reason.is_empty();
         let pool = loot(s, &offer);
         let key = if available && pool.is_ok() {
@@ -431,7 +439,19 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
             "Пройдите три зала быстрее.".into()
         };
         let grant = offer.grant;
-        let earned = CURRENT.reward(grant).ok_or(super::STALE)?;
+        let earned = offer.reward;
+        // Одна условная победа, без разбора добычи и без вклада других групп.
+        let payout = unlocked.then(|| {
+            open.push(v);
+            let missing_after = focus.and_then(|goal| {
+                let have = s.treasury.after_victory(earned.gold).ok()?.balance();
+                Some(json!({
+                    "gold":goal.cost.gold.saturating_sub(have.gold),
+                    "metal":goal.cost.metal.saturating_sub(have.metal)
+                }))
+            });
+            json!({"gold":earned.gold,"xp":earned.experience,"missing_after":missing_after})
+        });
         let mut reward = format!("{} золота · {} опыта", earned.gold, earned.experience);
         if total == 0 && unlocked {
             reward.push_str(&format!(" · {FIRST_WIN_METAL} металла"))
@@ -461,7 +481,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         } else {
             Vec::new()
         };
-        routes.push(json!({"openings":previews,
+        routes.push(json!({"openings":previews,"payout":payout,
             "id":id,"difficulty":difficulty,"title":v.title,"location":v.location,"location_id":v.location_id,
             "scene_id":v.scene_id,"battle_id":v.battle_id,"condition":v.condition,"grant_version":grant.version,
             "repeat_condition":match v.repeat_gate {
@@ -476,8 +496,12 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
             "loot_note":note,"loot":pool.unwrap_or_default()
         }));
     }
+    let edges: Vec<_> = open_edges(&open)
+        .into_iter()
+        .map(|(from, to)| json!({"from":from,"to":to}))
+        .collect();
     Ok(
-        json!({"compare_enabled":true,"orders_enabled":super::orders::ENABLED,"repeat_enabled":true,"routes":routes,"selected":s.trails.current,"selected_difficulty":selected.map_or(0,|k|k.difficulty),"message":"",
+        json!({"edges":edges,"compare_enabled":true,"orders_enabled":super::orders::ENABLED,"repeat_enabled":true,"routes":routes,"selected":s.trails.current,"selected_difficulty":selected.map_or(0,|k|k.difficulty),"message":"",
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8,
             "key":format!("{prefix}:tempo")}}),
     )
