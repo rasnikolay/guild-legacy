@@ -83,6 +83,10 @@ pub fn view_for(
     let row = |item: &Item, stored| {
         let mut row = card(item, &current, prefix, stored, forge);
         row["effective_trait"] = crate::smith::workshop::trait_key(item).into();
+        let protection = crate::company::impact::protection(&roster, &s.loadouts, item.id());
+        if !protection.is_empty() {
+            row["protected_by"] = json!(protection);
+        }
         if busy {
             row["can_equip"] = false.into();
             if !stored {

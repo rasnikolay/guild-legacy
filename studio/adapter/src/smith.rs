@@ -99,6 +99,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         "wide": crate::gear::wide(item),
         "rank": format!("+{}", item.level()),
         "pinned": item.pinned(),
+        "protected_by": crate::company::impact::protection(&roster,&s.loadouts,id),
         "owner_id": if location == Location::Storage { String::new() } else { owner.get().to_string() },
         "name": name,
         "details": format!("Заточка +{} · {place}{pinned}\n{source}", item.level()),
@@ -308,6 +309,33 @@ mod tests {
             trails: Default::default(),
         };
         (state, id)
+    }
+
+    #[test]
+    fn обе_карточки_должны_сохранить_номер_и_защиту_после_заточки_на_складе() {
+        use guild_systems::loadouts::Preset;
+        let (mut s, id) = sample(3, 2);
+        for preset in [Preset::First, Preset::Second] {
+            let mut set = s.loadouts[0].get(preset).clone();
+            set.slots[Slot::Blade as usize] = Some(id);
+            s.loadouts[0].save(preset, set, &s.inventory).unwrap();
+        }
+        let before = view(&s, id, "old").unwrap();
+        let offer =
+            forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).unwrap();
+        forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &offer).unwrap();
+        let after = view(&s, id, "fresh").unwrap();
+        let gear = crate::gear_page::view(&s, "gear", Some(id), None).unwrap();
+        let card = &gear["slots"][0]["items"][0];
+        assert_eq!(before["protected_by"].as_array().unwrap().len(), 2);
+        assert_eq!(before["protected_by"], after["protected_by"]);
+        assert_eq!(card["protected_by"], after["protected_by"]);
+        assert_eq!(card["id"], id.get().to_string());
+        assert_eq!(card["rank"], "+1");
+        assert_eq!(after["owner_id"], "");
+        assert_eq!(after["salvage"]["allowed"], false);
+        assert!(after["salvage"].get("token").is_none());
+        assert!(gear["slots"][0]["worn"].get("protected_by").is_none());
     }
 
     #[test]
