@@ -226,7 +226,8 @@ static func _current_run(view: Dictionary) -> PackedStringArray:
 			or not _counter(view.get("attempt_id")) or view.attempt_id == "0"
 			or view.has("won") or not view.get("income") is Dictionary
 			or not view.get("paused") is bool or not view.get("away") is bool
-			or not view.get("repeat") is bool or view.get("speed") not in [1, 2, 4]):
+			or not view.get("repeat") is bool or typeof(view.get("speed")) not in [TYPE_INT, TYPE_FLOAT]
+			or view.speed != int(view.speed) or int(view.speed) not in [1, 2, 4]):
 		return lines
 	var tally: Dictionary = view.income
 	if not view.get("slots") is Array or view.slots.size() != 5:
