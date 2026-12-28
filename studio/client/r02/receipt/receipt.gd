@@ -40,6 +40,9 @@ var _compare := Button.new()
 var _person := 0
 const Income := preload("res://r02/receipt/income.gd")
 var income := Income.new()
+var _grant_row := HBoxContainer.new()
+var _grant_party := preload("res://r02/insignia/share.gd").new()
+var _grant_title := Label.new()
 const Art := preload("res://r02/gear/art.gd")
 const GearBoard := preload("res://r02/gear/board.gd")
 const VICTORY := preload("res://r02/receipt/victory.svg")
@@ -151,6 +154,16 @@ func _ready() -> void:
 	%Amounts.get_node("gold/Icon").texture = Art.material("gold")
 	%Amounts.get_node("metal/Icon").texture = Art.material("metal")
 	%Amounts.get_node("experience/Icon").texture = Art.material("xp")
+	_body.add_child(_grant_row)
+	_body.move_child(_grant_row, %Amounts.get_index())
+	_grant_row.add_theme_constant_override("separation", 10)
+	_grant_row.add_child(_grant_party)
+	_grant_row.add_child(_grant_title)
+	_grant_title.size_flags_horizontal = SIZE_EXPAND_FILL
+	_grant_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_grant_title.add_theme_font_size_override("font_size", 17)
+	_grant_title.add_theme_color_override("font_color", Art.PAPER)
+	_grant_row.hide()
 	_icon.draw.connect(_draw_icon)
 	_back.pressed.connect(_request.bind(close_requested))
 	_retry.pressed.connect(_request.bind(retry_requested))
@@ -247,6 +260,11 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		message = (outcome + "\n" + message).strip_edges()
 	_fill(%Message, message)
 	_fill_rewards(view if won else {})
+	_grant_party.clear()
+	_grant_title.text = ""
+	_grant_row.visible = not active and %Amounts.visible and _grant_party.receipt(view)
+	if _grant_row.visible:
+		_grant_title.text = "Зачислено за эту вылазку · " + _grant_party.names
 	_attempt = view
 	_moment = Decisions.moment(view)
 	_person = 0
