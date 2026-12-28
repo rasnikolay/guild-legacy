@@ -4,6 +4,7 @@ var key := ""
 var id := ""
 var index := -1
 var group := {}
+var _cost := {}
 
 
 static func snapshot(plan: Dictionary) -> Dictionary:
@@ -46,11 +47,13 @@ func clear() -> void:
 	id = ""
 	index = -1
 	group = {}
+	_cost = {}
 
 
 func choose(goal: Dictionary, row: Dictionary) -> void:
 	id = goal.id
 	index = goal.group
+	_cost = {"gold":goal.gold,"metal":goal.metal} if goal.has_all(["gold","metal"]) else {}
 	group = row.duplicate(true)
 	key = group.get("group_key", "")
 	group.erase("group_key")
@@ -71,11 +74,19 @@ func refresh(view: Dictionary) -> bool:
 	var focus: Variant = view.get("focus")
 	if not view.get("contribution_enabled", false) or not focus is Dictionary or focus.id != id:
 		return false
-	var rows: Array = focus.get("distribution", {}).get("groups", [])
+	if not focus.get("distribution") is Dictionary or focus.get("funded",false) or focus.get("selected",false):
+		return false
+	if not _cost.is_empty() and focus.get("cost") != _cost:
+		return false
+	var rows: Array = focus.distribution.get("groups", [])
 	if index < 0 or index >= rows.size():
 		return false
 	var row: Dictionary = rows[index]
 	if row.get("group_key", "").is_empty() or not matches(Vector2i(int(row.route_id), int(row.difficulty)), row.slots):
+		return false
+	var current := row.duplicate(true)
+	current.erase("group_key")
+	if current != group:
 		return false
 	key = row.group_key
 	return true

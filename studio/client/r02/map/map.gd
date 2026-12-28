@@ -634,7 +634,7 @@ func _single_choice(blocked: bool) -> void:
 	_single.visible = not _single_id.is_empty()
 	_single.disabled = blocked or not _single.visible
 	$Page/Tempo.offset_left = 566 if _single.visible else 484
-	$Page/Tempo/NewLabel.text = "Новое" if _remember.visible or _single.visible else "Новое подземелье"
+	$Page/Tempo/NewLabel.text = "Темп · новые"
 	if _single.visible:
 		%Company.text = "Отряд"
 		_single.text = "Поставить · %s\n%s" % [Party.PLACES[0], hero.name]
@@ -771,15 +771,25 @@ func _close_comparison() -> void:
 
 func prepare_group(goal: Dictionary, focus: Variant) -> void:
 	var pair := Vector2i(int(goal.source_route), int(goal.source_difficulty))
-	if not focus is Dictionary or focus.id != goal.id or not focus.get("distribution") is Dictionary or (
+	if not focus is Dictionary or focus.get("id") != goal.id or not focus.get("distribution") is Dictionary or (
+		goal.get("group") not in [0,1] or focus.distribution.get("groups",[]).size() != 2 or
+		not focus.get("cost") is Dictionary or focus.cost.get("gold") != goal.gold or focus.cost.get("metal") != goal.metal or
+		focus.get("funded",false) or focus.get("selected",false) or
 		Contribution.snapshot(focus.distribution) != goal.distribution or
 		selection() != pair or not _ordinary_draft or not _live or _stale or _retrying or _active >= 0
 		or not %Company.visible or not _set_target.is_empty() or _routes[_selected].key.is_empty()):
 		_group_changed()
 		return
 	var group: Dictionary = focus.distribution.groups[goal.group]
-	var track: bool = goal.get("track_group", false) and _tracking_enabled
-	if (track and group.get("group_key", "").is_empty()) or not _party.prepare_group(group.slots):
+	var track: bool = goal.get("track_group", false)
+	var owner: Variant = goal.get("context",{}).get("guild_hero")
+	if (owner != null and owner != _party._snapshot.get("hero_id")) or Navigator.pair(_routes[_selected]) != Vector2i(int(group.route_id),int(group.difficulty)):
+		_group_changed()
+		return
+	if track and (not _tracking_enabled or group.get("group_key","").is_empty() or not focus.get("missing") is Dictionary or focus.missing.get("gold",0) <= 0):
+		_group_changed()
+		return
+	if _company.heroes.any(func(hero): return hero.id in group.slots and not hero.get("busy_reason","").is_empty()) or not _party.prepare_group(group.slots):
 		_group_changed()
 		return
 	_message = "Проверьте состав и места. Отправка отдельно."
@@ -789,12 +799,12 @@ func prepare_group(goal: Dictionary, focus: Variant) -> void:
 	_show_party()
 	_show_opening(_routes[_selected])
 	_refresh()
-	_open_party(group.hero_id)
+	_open_party(group.get("hero_id",group.slots[0]))
 
 
 func _drop_group() -> void:
 	_tracked.clear()
-	_message = "Отслеживание снято. Обычная отправка без привязки к плану."
+	_message = "Изменились состав, путь или условия. Отправка больше не связана с планом."
 
 
 func _check_group() -> void:
@@ -899,7 +909,7 @@ func _receive_opening(data: Dictionary) -> void:
 		_focus_selection()
 		return
 	var route: Dictionary = _routes[_selected]
-	if data.get("route_id") != route.id or data.get("difficulty") != route.difficulty or data.get("slots") != expected.slots or data.get("hero_ids") != _party.members() or not data.get("opening") is Array or (expected.destination == "remaining" and RepeatPaths.targets(data).is_empty()):
+	if data.get("route_id") != route.id or data.get("difficulty") != route.difficulty or data.get("slots") != expected.slots or data.get("hero_ids") != _party.members() or not data.get("opening") is Array or (expected.destination in ["remaining","group"] and RepeatPaths.targets(data).is_empty()):
 		_status("Прогноз не совпадает с выбранными местами. Проверьте отряд.",true)
 		_focus_selection()
 		return
@@ -907,7 +917,9 @@ func _receive_opening(data: Dictionary) -> void:
 	entries.push_front(data)
 	route.openings = entries
 	_show_opening(route)
-	if expected.destination == "remaining":
+	if expected.destination == "group":
+		%Company.grab_focus()
+	elif expected.destination == "remaining":
 		_show_remaining(expected.retry)
 	elif expected.destination == "repeat":
 		_open_repeat_panel()
@@ -947,6 +959,8 @@ func _return_from_party() -> void:
 				if _places.edit.is_visible_in_tree():
 					_places.edit.grab_focus()
 					return
+	if not _tracked.key.is_empty() and _order.is_empty() and _request_opening("group"):
+		return
 	if (_adjusting or _chapter.visible) and not _depart.disabled:
 		_depart.grab_focus()
 	else:
@@ -1621,7 +1635,7 @@ func refresh_queued_departure() -> bool:
 # Перевыпуск ключа, новый рекорд и чужой доход не меняют условий этой отправки.
 func _departure_terms(route: Dictionary, background: bool) -> Dictionary:
 	var payout: Dictionary = route.payout if route.get("payout") is Dictionary else {}
-	return {"joint":Places.joint(_map_focus,route,_map_runs),"speed":2 if background else int(route.get("start_speed", 1)),
+	return {"joint":Places.joint(_map_focus,route,_map_runs) if _tracked.key.is_empty() and _order.is_empty() else {},"speed":2 if background else int(route.get("start_speed", 1)),
 		"grant":route.get("grant_version", 1), "gold":payout.get("gold"),
 		"metal":payout.get("metal"), "xp":payout.get("xp")}
 
@@ -1935,6 +1949,8 @@ func _show_places(index: int) -> void:
 	$Page.move_child(_places,-1)
 	_place_queries = {}
 	var context := {"workshop":_workshop,"focus":_map_focus,"runs":_map_runs,"slots":_party.slots.duplicate(),"members":_party.members()}
+	if not _tracked.key.is_empty():
+		context.runs = []
 	if _stale:
 		context.focus = {}
 		context.runs = []
