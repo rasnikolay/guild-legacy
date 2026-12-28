@@ -2,6 +2,7 @@ extends ColorRect
 
 signal picked(index: int)
 signal dismissed()
+signal edit_requested(pair: Vector2i)
 
 const Interface := preload("res://r02/insignia/interface.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
@@ -18,7 +19,11 @@ var _selected := 0
 var _heading := Label.new()
 var _facts := RichTextLabel.new()
 var _caption := Label.new()
-var _seats: Array[Label] = []
+const Portrait := preload("res://r02/progress/portrait.gd")
+var edit := Button.new()
+var _portraits: Array[Portrait] = []
+var _names: Array[Label] = []
+var _empty := Label.new()
 
 const GOLD := Color("ffdb8d")
 const GREEN := Color("a8e7cb")
@@ -29,11 +34,11 @@ func _draw() -> void:
 	# Общая рама листа и полей, координаты те же, что у кнопок на карте.
 	draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(1280,0),Vector2(1280,720),Vector2(0,720)]),
 		PackedColorArray([Color("223942"),Color("10222f"),Color("08151f"),Color("122832")]))
-	draw_rect(Rect2(28,74,816,364),Color("0a1822"))
-	draw_rect(Rect2(28,74,816,364),Color("8b8767"),false,1)
-	draw_rect(Rect2(856,195,384,287),Color("07141edc"))
+	draw_rect(Rect2(28,74,816,424),Color("0a1822"))
+	draw_rect(Rect2(28,74,816,424),Color("8b8767"),false,1)
+	draw_rect(Rect2(856,195,384,303),Color("07141edc"))
 	for x in [28,844]:
-		for y in [74,438]:
+		for y in [74,498]:
 			var at := Vector2(x,y)
 			var dx := 1 if x == 28 else -1
 			var dy := 1 if y == 74 else -1
@@ -47,7 +52,7 @@ func _draw() -> void:
 func _ready() -> void:
 	color = Color("0b1c25")
 	size = Vector2(1280,720)
-	_put(terrain, Rect2(40,86,792,340))
+	_put(terrain, Rect2(40,86,792,400))
 	_put(back, Rect2(40,24,48,44))
 	back.tooltip_text = "К выбору похода · Esc"
 	Interface.button(back,"back")
@@ -69,31 +74,32 @@ func _ready() -> void:
 		button.clip_text = true
 		button.pressed.connect(_cycle.bind(level))
 		_steps.append(button)
-	_put(_facts, Rect2(870,205,356,266))
+	_put(_facts, Rect2(870,205,356,282))
 	_facts.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_facts.tooltip_text = "Page Up / Page Down · прокрутить сведения"
 	_facts.add_theme_font_size_override("normal_font_size",18)
 	_facts.add_theme_constant_override("line_separation",4)
-	var roster := Label.new()
-	_put(roster,Rect2(40,448,792,38))
-	Interface.label(roster,"body")
-	roster.text = "Отряд   /   Пять мест"
-	roster.add_theme_color_override("font_color",GOLD)
-	for i in 5:
-		var seat := Label.new()
-		_put(seat, Rect2(40 + 242*i,495,232,80))
-		Interface.label(seat,"body")
-		seat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		seat.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		seat.clip_text = true
-		seat.mouse_filter = MOUSE_FILTER_PASS
-		var plate := StyleBoxFlat.new()
-		plate.bg_color = Color("19323d")
-		plate.border_width_top = 2
-		plate.border_color = Color("68878a")
-		plate.set_corner_radius_all(4)
-		seat.add_theme_stylebox_override("normal",plate)
-		_seats.append(seat)
+	for i in 3:
+		var picture := Portrait.new(true)
+		picture.position = Vector2(40+264*i,508)
+		picture.scale = Vector2.ONE * 0.275
+		add_child(picture)
+		_portraits.append(picture)
+		var title := Label.new()
+		_put(title, Rect2(144+264*i,508,156,80))
+		Interface.label(title,"body")
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		title.clip_text = true
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.mouse_filter = MOUSE_FILTER_PASS
+		_names.append(title)
+	_put(_empty, Rect2(40,508,792,80))
+	Interface.label(_empty,"body")
+	_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_put(edit,Rect2(856,522,384,52))
+	Interface.button(edit,"secondary")
+	edit.text = "Изменить строй"
+	edit.pressed.connect(_edit)
 	_put(choose,Rect2(856,622,384,58))
 	Interface.button(choose,"primary")
 	choose.text = "Выбрать путь"
@@ -112,7 +118,7 @@ func _put(node: Control, area: Rect2) -> void:
 	node.size = area.size
 
 
-func open(routes: Array, current: int, edges: Array, seats: Array) -> void:
+func open(routes: Array, current: int, edges: Array, members: Array, home: Dictionary = {}, editable := false) -> void:
 	clear()
 	_indices = Navigator.options(routes,current,0)
 	if _indices.is_empty():
@@ -120,14 +126,23 @@ func open(routes: Array, current: int, edges: Array, seats: Array) -> void:
 	_routes = routes
 	_edges = edges
 	_selected = current if current in _indices else _indices[0]
-	for i in seats.size():
-		_seats[i].text = seats[i].text
-		var empty: bool = seats[i].text.ends_with("\n—")
-		_seats[i].add_theme_color_override("font_color", Interface.MUTED if empty else Interface.IVORY)
-		var plate := _seats[i].get_theme_stylebox("normal") as StyleBoxFlat
-		plate.bg_color = Color("10252f") if empty else Color("22404a")
-		plate.border_color = Color("526974") if empty else GOLD
-		_seats[i].tooltip_text = seats[i].text
+	edit.visible = editable
+	_empty.visible = members.is_empty()
+	_empty.text = "В строю пока нет героев. Выберите отряд перед отправкой." if editable else "Состав пока неизвестен"
+	for i in _portraits.size():
+		var id: String = members[i] if i < members.size() else ""
+		_portraits[i].present(home,id)
+		var label := _names[i]
+		label.visible = not id.is_empty()
+		label.position.x = 40 + 264*i + (104 if _portraits[i].visible else 0)
+		label.text = "№" + id
+		for person in home.get("heroes",[]):
+			if person.id == id:
+				label.text = Portrait.display_name(person,home.heroes)
+				if person.get("role") is Dictionary:
+					label.text += "\n" + person.role.title
+				break
+		label.tooltip_text = label.text
 	for i in _indices.size():
 		var row: Dictionary = routes[_indices[i]]
 		_places.append(row)
@@ -183,11 +198,12 @@ func _show_facts(route: Dictionary) -> void:
 		if pay.get("missing_after") is Dictionary:
 			var left: Dictionary = pay.missing_after
 			if left.gold or left.metal:
-				_line("До цели · %d золота, %d металла" % [left.gold,left.metal], GREEN)
+				_line("До цели после победы · %d золота, %d металла" % [left.gold,left.metal], GREEN)
 			else:
 				_line("На цель хватит после победы", GREEN)
 	else:
 		_line(route.get("reward",""), GOLD)
+	_line(route.get("goal",""), Interface.IVORY)
 	_line(route.get("danger",""), Interface.IVORY)
 	var record := "Побед · " + str(route.get("wins","0"))
 	if not str(route.get("best","")).is_empty():
@@ -240,6 +256,14 @@ func _next(level: int) -> void:
 	_accept()
 
 
+func _edit() -> void:
+	if not edit.is_visible_in_tree() or edit.disabled:
+		return
+	var pair := Navigator.pair(_routes[_selected])
+	clear()
+	edit_requested.emit(pair)
+
+
 func _accept() -> void:
 	var index := _selected
 	clear()
@@ -277,6 +301,8 @@ func handle(event: InputEventKey) -> void:
 			for button in _steps:
 				if not button.disabled:
 					order.append(button)
+			if edit.visible:
+				order.append(edit)
 			order.append_array([choose,back])
 			order[posmod(order.find(owner) + (-1 if event.shift_pressed else 1),order.size())].grab_focus()
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
@@ -284,6 +310,8 @@ func handle(event: InputEventKey) -> void:
 				return
 			if owner == back:
 				cancel()
+			elif owner == edit:
+				_edit()
 			elif owner == choose:
 				_accept()
 			else:
@@ -305,5 +333,11 @@ func handle(event: InputEventKey) -> void:
 						best = delta.length_squared()
 				if next >= 0:
 					_pick(next)
+				elif event.keycode == KEY_DOWN:
+					(edit if edit.visible else choose).grab_focus()
+			elif owner == edit and event.keycode == KEY_DOWN:
+				choose.grab_focus()
+			elif owner == choose and event.keycode == KEY_UP and edit.visible:
+				edit.grab_focus()
 			else:
 				_current_pin().grab_focus()

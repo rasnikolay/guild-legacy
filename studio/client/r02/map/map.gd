@@ -7,6 +7,7 @@ var _forecast := preload("res://r02/map/forecast.gd").new()
 var _all_paths := Button.new()
 var _places := preload("res://r02/map/places.gd").new()
 var _edges: Array = []
+var _resume_place := Vector2i(-1,-1)
 var _more := Button.new()
 var _free := Button.new()
 var _suggested := []
@@ -215,6 +216,7 @@ func _ready() -> void:
 	$Page.add_child(_places)
 	_places.picked.connect(_choose_path)
 	_places.dismissed.connect(_leave_places)
+	_places.edit_requested.connect(_edit_places)
 	_nav.observe.connect(_observe)
 	_nav.hide()
 	GuildUI.button(_back, "back")
@@ -343,6 +345,7 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_resume_place = Vector2i(-1,-1)
 	_places.clear()
 	_edges = []
 	_chapter.clear()
@@ -827,6 +830,15 @@ func _return_from_party() -> void:
 	_show_party()
 	_show_opening(_routes[_selected])
 	_refresh()
+	if _resume_place.x >= 0:
+		var pair := _resume_place
+		_resume_place = Vector2i(-1,-1)
+		for i in _routes.size():
+			if not _stale and _routes[i].unlocked and Navigator.pair(_routes[i]) == pair:
+				_show_places(i)
+				if _places.edit.is_visible_in_tree():
+					_places.edit.grab_focus()
+					return
 	if (_adjusting or _chapter.visible) and not _depart.disabled:
 		_depart.grab_focus()
 	else:
@@ -1679,9 +1691,17 @@ func _expand_paths() -> void:
 		return
 	if not _all_paths.is_visible_in_tree() and not _nav.is_visible_in_tree():
 		return
-	_chapter.describe(_company, _party.slots, _stale, _party._occupied)
+	_show_places(_selected)
+
+
+func _show_places(index: int) -> void:
 	$Page.move_child(_places,-1)
-	_places.open(_routes,_selected,_edges,_chapter.seats)
+	_places.open(_routes,index,_edges,_party.members(),_party._snapshot,%Company.visible and not %Company.disabled)
+
+
+func _edit_places(pair: Vector2i) -> void:
+	_resume_place = pair
+	_open_party()
 
 
 func _leave_places() -> void:
