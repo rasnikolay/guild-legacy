@@ -133,6 +133,23 @@ func _recipient(actor: int) -> String:
 
 func paused_line(hero: Dictionary, contacts: Node2D, windups: Array) -> String:
 	var actor := int(hero.actor_id)
+	if _finished or hero.hp <= 0:
+		return _readiness(hero)
+	# У ответного удара свой action_id. Источник блока задаёт исходное
+	# прикрытие, даже когда его последний заряд уже исчез со снимка.
+	var latest := -1
+	var protected_hero := ""
+	for hit: Contact in contacts.get_children():
+		if (not hit.visible or hit.tick <= latest or hit._move != "counter"
+				or hit.school == null or hit.school._cover <= 0
+				or hit.school._source != actor or hit.school._action <= 0):
+			continue
+		var recipient := _recipient(hit.victim_id)
+		if not recipient.is_empty():
+			latest = hit.tick
+			protected_hero = recipient
+	if not protected_hero.is_empty():
+		return "Прикрытие · блок для " + protected_hero
 	for intent: Dictionary in windups:
 		if intent.get("actor_id") == actor and intent.get("kind") == "started" and intent.get("attack") is String:
 			var skill: String = SKILLS.get(intent.attack, "Мощный удар" if intent.attack == "power_strike" else "Удар")
