@@ -6,6 +6,9 @@ signal close_requested
 signal pick_requested()
 signal confirm_requested(token: String)
 
+const GuildUI := preload("res://r02/insignia/interface.gd")
+const ItemUI := preload("res://r02/gear/item_ui.gd")
+const Nav := preload("res://studio/navigation.gd")
 const Art := preload("res://r02/gear/art.gd")
 const Details := preload("res://r02/forge/details.gd")
 const SHARPEN := "sharpen"
@@ -24,7 +27,7 @@ enum State { BROWSE, REVIEW, WAITING, CLOSING }
 @onready var _delay: Timer = $Delay
 @onready var _item: ScrollContainer = $Item/Scroll
 @onready var _forecast: ScrollContainer = $Forecast/Scroll
-@onready var _details := Details.new($Title.get_theme_font(&"font"))
+var _details: Details
 
 var _view: Dictionary
 var _offer: Dictionary
@@ -43,12 +46,16 @@ var _alloy := Button.new()
 
 
 func _ready() -> void:
+	GuildUI.apply(self)
+	GuildUI.label($Title, "title")
+	_details = Details.new($Title.get_theme_font(&"font"))
+	ItemUI.back(_back, "Назад · Esc")
 	add_child(_alloy)
 	_alloy.position = Vector2(892, 21)
 	_alloy.size = Vector2(170, 48)
 	_alloy.text = "Мастерская"
 	_alloy.icon = Art.material("alloy")
-	_style_button(_alloy, false)
+	GuildUI.button(_alloy, "secondary")
 	_alloy.add_theme_constant_override("icon_max_width", 24)
 	_alloy.add_theme_font_size_override("font_size", 17)
 	_alloy.pressed.connect(func(): _workshop.present(_view, 0))
@@ -61,7 +68,7 @@ func _ready() -> void:
 	_configure.position = Vector2(900, 21)
 	_configure.size = Vector2(348, 48)
 	_configure.text = "Специализация наборов"
-	_style_button(_configure, false)
+	GuildUI.button(_configure, "secondary")
 	_configure.pressed.connect(func(): _specialties.present(_view, true))
 	_specialties.hide()
 	add_child(_specialties)
@@ -74,8 +81,8 @@ func _ready() -> void:
 	for button: Button in [_sharpen, _salvage]:
 		button.add_theme_constant_override(&"icon_max_width", 22)
 	$Pick.pressed.connect(pick_requested.emit)
-	for button: Button in [$Pick, _back, _review, _confirm, _sharpen, _salvage]:
-		_style_button(button, button == _review or button == _confirm)
+	for button: Button in [$Pick, _review, _confirm, _sharpen, _salvage]:
+		GuildUI.button(button, "primary" if button in [_review, _confirm] else "secondary")
 	_back.pressed.connect(_go_back)
 	_review.pressed.connect(_open_review)
 	_confirm.pressed.connect(_submit)
@@ -263,7 +270,7 @@ func _buttons() -> void:
 	_alloy.visible = _view.get("workshop_enabled", false) and _view.has_all(["item_id","sources","alloy_sharpen","reforge"])
 	_alloy.disabled = not browsing
 	_configure.text = "Наборы" if paired else ("Специализация" if _alloy.visible else "Специализация наборов")
-	_configure.add_theme_font_size_override("font_size", 17 if _alloy.visible else 20)
+	_configure.add_theme_font_size_override("font_size", 17)
 	_configure.position.x = 1072 if _alloy.visible else 900
 	_configure.size.x = 176 if _alloy.visible else 348
 	$Hint.visible = not _configure.visible and not _alloy.visible
@@ -273,15 +280,22 @@ func _buttons() -> void:
 		_configure.hide()
 		_alloy.hide()
 		$Hint.show()
-	_back.text = "Отмена" if reviewing else ("К снаряжению" if _view.get("from_find", false) else ("К сравнению" if _blade_only else "Назад"))
+	var back_caption := "Отмена" if reviewing else ("К снаряжению" if _view.get("from_find", false) else ("К сравнению" if _blade_only else "Назад"))
+	ItemUI.back(_back, back_caption + " · Esc")
 	_back.disabled = _state == State.CLOSING
+	_review.visible = browsing
+	_review.text = "Проверить разбор" if _mode == SALVAGE else "Проверить заточку"
 	_review.disabled = not browsing or not _reason.is_empty()
 	_review.tooltip_text = _reason
 	_confirm.visible = _reason.is_empty() and (reviewing or waiting)
 	_confirm.disabled = not reviewing or not _reason.is_empty()
 	_confirm.text = "Ожидание…" if waiting else _offer.get("confirm", "")
 	_confirm.tooltip_text = _confirm.text
-	$Hint.text = "Tab  Фокус     ·     Esc  " + _back.text
+	$Hint.text = "Стрелки · выбор     Esc · " + back_caption
+	# Разные места просмотра и оплаты защищают от двойного щелчка.
+	_message.offset_left = 428 if browsing else 32
+	_message.offset_right = -32 if browsing else -428
+	Nav.link([[_back, _sharpen, _salvage, $Pick, _alloy, _configure], [_review, _confirm]])
 
 
 func _open_review() -> void:
@@ -366,6 +380,10 @@ func _input(event: InputEvent) -> void:
 		_stop_effect()
 	if not event is InputEventKey:
 		return
+	if event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN] and event.pressed:
+		if Nav.move(focus, event.keycode):
+			get_viewport().set_input_as_handled()
+		return
 	if event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN] and event.pressed:
 		var pane := _item if event.shift_pressed else _forecast
 		pane.scroll_vertical += 360 if event.keycode == KEY_PAGEDOWN else -360
@@ -421,36 +439,6 @@ func _stop_effect() -> void:
 		_effect.kill()
 		_effect = null
 	_stroke.hide()
-
-
-func _box(fill: Color, edge: Color, width := 1) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = edge
-	style.set_border_width_all(width)
-	return style
-
-
-func _style_button(button: Button, primary: bool) -> void:
-	var dark := Color("#281d12")
-	button.add_theme_font_size_override(&"font_size", 20)
-	button.add_theme_stylebox_override(&"normal", _box(
-		Color("#dfb676") if primary else Color("#182b35"),
-		Color("#ffe1a6") if primary else Color("#617479")))
-	button.add_theme_stylebox_override(&"hover", _box(
-		Color("#f2ce90") if primary else Color("#29434e"), Details.GOLD))
-	button.add_theme_stylebox_override(&"pressed", _box(Color("#483421"), Details.GOLD, 2))
-	button.add_theme_stylebox_override(&"hover_pressed", _box(Color("#62452b"), Details.PAPER, 2))
-	button.add_theme_stylebox_override(&"disabled", _box(Color("#16242b"), Color("#35454c")))
-	var ring := _box(Color.TRANSPARENT, Color("#ffe4aa"), 3)
-	ring.draw_center = false
-	ring.set_expand_margin_all(4)
-	button.add_theme_stylebox_override(&"focus", ring)
-	button.add_theme_color_override(&"font_color", dark if primary else Details.PAPER)
-	button.add_theme_color_override(&"font_hover_color", dark if primary else Color.WHITE)
-	button.add_theme_color_override(&"font_pressed_color", Details.GOLD)
-	button.add_theme_color_override(&"font_hover_pressed_color", Details.PAPER)
-	button.add_theme_color_override(&"font_disabled_color", Color("#93a5a9"))
 
 
 func open_mode(preset: int, mode_id := "") -> void:

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const ItemUI := preload("res://r02/gear/item_ui.gd")
+const Art := preload("res://r02/gear/art.gd")
 const PAPER := Color("#f5ead6")
 const MUTED := Color("#bdcfd1")
 const GOLD := Color("#f1c987")
@@ -18,9 +20,9 @@ func _init(heading: Font) -> void:
 func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result: String) -> void:
 	_clear(body, 1)
 	var title := _row(body, 44)
-	_cell(title, view.get("name", ""), 29, PAPER, 7, false, true)
+	_cell(title, ItemUI.title(view), 23, PAPER, 7, false, true)
 	var tint := Color.from_string(view.get("color", ""), MUTED)
-	_cell(title, view.get("quality", ""), 20, tint, 3, true)
+	_cell(title, view.get("quality", ""), 17, tint, 3, true)
 	if not result.is_empty():
 		var receipt := _row(body, 36)
 		_cell(receipt, result, 22, GAIN).name = "SharpenResult"
@@ -29,7 +31,10 @@ func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result:
 			balances.append("%s %s" % [resource[0], resource[1]])
 		if not balances.is_empty():
 			_cell(receipt, "  ·  ".join(balances), 18, PAPER, 1, true)
-	_cell(body, view.get("details", ""), 18, MUTED)
+	_cell(body, view.get("details", ""), 17, MUTED)
+	var protection := Art.set_protection(view)
+	if not protection.is_empty():
+		_cell(body, protection, 17, GOLD)
 	_line(body)
 	_cell(body, view.get("property", ""), 20, PAPER)
 	if result.is_empty() and not offer.get("consequence", "").is_empty():
@@ -41,15 +46,15 @@ func show_forecast(body: VBoxContainer, offer: Dictionary, salvage: bool,
 	_clear(body)
 	if not error.is_empty():
 		_notice(body, error, WARNING)
-	var title := _row(body, 50)
+	var title := _row(body, 44)
 	var shortages: Array = offer.get("shortages", [])
 	var heading: String = "Разбор" if salvage else offer.get("heading", "Заточка")
 	var next_step := not salvage and offer.has("heading") and (sharpened or shortages.has(true))
 	if next_step:
 		heading = "Следующая " + heading.to_lower()
-	_cell(title, heading, 24 if next_step else 26, PAPER, 3, false, true).name = "ForecastHeading"
+	_cell(title, heading, 22 if next_step else 26, PAPER, 3, false, true).name = "ForecastHeading"
 	if not salvage:
-		_cell(title, offer.get("limit", ""), 20, GOLD, 1, true)
+		_cell(title, offer.get("limit", ""), 17, GOLD, 1, true)
 	var stats: Array = offer.get("stats", [])
 	if salvage and not offer.get("consequence", "").is_empty():
 		_notice(body, offer["consequence"], WARNING)
@@ -59,9 +64,9 @@ func show_forecast(body: VBoxContainer, offer: Dictionary, salvage: bool,
 		_notice(body, reason, WARNING)
 	var resources: Array = offer.get("resources", [])
 	if not resources.is_empty():
-		var caption := _row(body, 50)
-		var cost := "Цена следующей заточки" if next_step else "Расходы"
-		_cell(caption, "Вы получите" if salvage else cost, 25, PAPER, 1, false, true)
+		var caption := _row(body, 44)
+		var cost := "Цена следующей заточки" if next_step else "Цена заточки"
+		_cell(caption, "Вы получите" if salvage else cost, 22, PAPER, 1, false, true)
 		var headers := ["Ресурс", "Было", "Выход", "Станет"] if salvage else [
 			"Ресурс", "Есть", "Цена", "Итог" if shortages.has(true) else "Останется"
 		]
@@ -114,8 +119,8 @@ func _line(body: VBoxContainer) -> void:
 
 
 func _notice(body: VBoxContainer, message: String, tint: Color) -> void:
-	var row := _row(body, 52)
-	_cell(row, message, 19, tint)
+	var row := _row(body, 46)
+	_cell(row, message, 17, tint)
 
 
 func _table(body: VBoxContainer, headers: Array, rows: Array, shortages: Array = []) -> void:
@@ -143,7 +148,7 @@ func _table(body: VBoxContainer, headers: Array, rows: Array, shortages: Array =
 		_notice(body, headers[0], MUTED)
 	for n in rows.size():
 		var values: Array = rows[n]
-		var row := _row(body, 39)
+		var row := _row(body, 36)
 		_cell(row, values[0], 19, PAPER, weights[0])
 		for index in range(1, headers.size()):
 			if stacked:

@@ -4,10 +4,6 @@
 [ext_resource type="Texture2D" path="res://r02/forge/mark.svg" id="2_mark"]
 [ext_resource type="Texture2D" path="res://r02/forge/workshop.svg" id="3_art"]
 
-[sub_resource type="SystemFont" id="Heading"]
-font_names = PackedStringArray("Georgia", "Times New Roman", "Times")
-font_weight = 700
-
 [sub_resource type="Gradient" id="Slate"]
 offsets = PackedFloat32Array(0, 0.52, 1)
 colors = PackedColorArray(0.18, 0.26, 0.29, 1, 0.074, 0.126, 0.16, 1, 0.034, 0.059, 0.082, 1)
@@ -56,22 +52,21 @@ expand_mode = 1
 
 [node name="Mark" type="TextureRect" parent="."]
 layout_mode = 0
-offset_left = 32.0
-offset_top = 16.0
-offset_right = 88.0
-offset_bottom = 74.0
+offset_left = 96.0
+offset_top = 24.0
+offset_right = 136.0
+offset_bottom = 64.0
 mouse_filter = 2
 texture = ExtResource("2_mark")
 
 [node name="Title" type="Label" parent="."]
 layout_mode = 0
-offset_left = 102.0
+offset_left = 148.0
 offset_top = 16.0
 offset_right = 300.0
 offset_bottom = 72.0
 theme_override_colors/font_color = Color(1, 0.908, 0.744, 1)
-theme_override_fonts/font = SubResource("Heading")
-theme_override_font_sizes/font_size = 38
+theme_override_font_sizes/font_size = 26
 text = "Кузница"
 vertical_alignment = 1
 
@@ -203,23 +198,22 @@ color = Color(0.56, 0.437, 0.29, 1)
 
 [node name="Back" type="Button" parent="."]
 layout_mode = 1
-anchor_top = 1.0
-anchor_bottom = 1.0
 offset_left = 32.0
-offset_top = -88.0
-offset_right = 164.0
-offset_bottom = -32.0
+offset_top = 22.0
+offset_right = 80.0
+offset_bottom = 66.0
 text = "Назад"
 
 [node name="Review" type="Button" parent="."]
 layout_mode = 1
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 180.0
+offset_left = 32.0
 offset_top = -88.0
 offset_right = 404.0
 offset_bottom = -32.0
-text = "К подтверждению"
+clip_text = true
+text = "Проверить заточку"
 
 [node name="Confirm" type="Button" parent="."]
 visible = false
