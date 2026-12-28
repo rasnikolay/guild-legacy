@@ -8,6 +8,17 @@ func _initialize() -> void:
 	_check.call_deferred()
 
 
+func _matches(button: Button, status: String) -> bool:
+	var line: String = status + " · Смотреть"
+	var font: Font = button.get_theme_font("font")
+	var width: float = font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			button.get_theme_font_size("font_size")).x
+	var available: float = button.size.x - button.get_theme_stylebox("normal").get_margin(SIDE_LEFT) \
+			- button.get_theme_stylebox("normal").get_margin(SIDE_RIGHT)
+	return button.text.get_slice("\n", 1) == line and button.accessibility_name.contains(status) \
+			and width <= minf(available, 304.0)
+
+
 func _check() -> void:
 	var host := Control.new()
 	root.add_child(host)
@@ -16,10 +27,38 @@ func _check() -> void:
 	var rows := []
 	for i in 3:
 		rows.append({"id":str(21 + i), "slots":[str(i + 1), "", "", "", ""], "scene_id":0,
-			"room":i + 1, "title":"Путь", "speed":[1, 2, 4][i], "paused":i == 1, "away":i != 2})
+			"room":i + 1, "title":"Путь", "speed":[1, 2, 4][i], "paused":i == 1, "away":i != 2,
+			"repeat":i != 2, "cycle":1})
 	rows[0].slots[4] = "4"
+	rows[2].goal_name = "Образец"
 	var data := {"runs":rows, "hero_id":"4", "heroes":[{"id":"4", "name":"А"}, {"id":"1", "name":"А"},
 		{"id":"2", "name":"Б"}, {"id":"3", "name":"В"}], "tempo":{"new_speed":2, "cleared_speed":4}}
+	yard.present(data)
+	if not (_matches(yard.buttons[0], "×1 · и вне игры") and _matches(yard.buttons[1], "Пауза ×2 · АФК ждёт")
+			and _matches(yard.buttons[2], "×4 · только в игре")):
+		_fail("Три строки должны показывать личный режим целиком без наведения")
+		return
+	var unchanged: Array = [yard.buttons[1].text, yard.buttons[2].text]
+	rows[0].speed = 2
+	yard.present(data)
+	if not _matches(yard.buttons[0], "×2 · и вне игры") or unchanged != [yard.buttons[1].text, yard.buttons[2].text]:
+		_fail("Изменение скорости одного похода не должно менять соседние строки")
+		return
+	rows[0].assignment_id = rows[0].id
+	rows[0].income = {"gold":"7", "metal":"2"}
+	rows[0].repeat = false
+	rows[2].paused = true
+	data.hero_id = "3"
+	yard.present(data)
+	if not yard._names[2].text.contains("[В] · Цель · Образец") or not yard._names[0].text.contains("7 зол. / 2 мет."):
+		_fail("При смене героя должны остаться цель и доход своих отрядов")
+		return
+	if not _matches(yard.buttons[0], "×2 · АФК до конца") or not _matches(yard.buttons[2], "Пауза ×4 · только в игре"):
+		_fail("После отмены повтора нужно отличать завершение похода от паузы без АФК")
+		return
+	rows[0].erase("income")
+	rows[2].paused = false
+	data.hero_id = "4"
 	yard.present(data)
 	if not yard._names[0].text.contains("[№4 · А (место 5)]") or not yard.buttons[0].text.contains("зал 1/3"):
 		_fail("При одинаковых именах отряд должен показывать выбранное место и зал")
@@ -32,10 +71,20 @@ func _check() -> void:
 		_fail("Пауза должна исключать отряд из движения без изменения настроек старта")
 		return
 	rows[2].erase("away")
+	rows[0].erase("repeat")
+	yard.present(data)
+	if not _matches(yard.buttons[2], "×4") or not _matches(yard.buttons[0], "×2"):
+		_fail("Без подтверждения режима нужно убрать старое уточнение")
+		return
 	if Home._pace_caption(data).contains("после закрытия"):
 		_fail("Пропуск разрешения не должен подменяться отказом")
 		return
 	data.storage_hold = true
+	yard.present(data)
+	for button: Button in yard.buttons:
+		if not _matches(button, "Остановлено") or button.accessibility_name.contains("АФК"):
+			_fail("Остановка сохранения должна исключить обещание движения")
+			return
 	if Home._pace_caption(data).contains("сейчас"):
 		_fail("При остановке сохранения нельзя показывать движение отрядов")
 		return
@@ -45,6 +94,9 @@ func _check() -> void:
 	yard.buttons[0].button_down.emit()
 	rows.remove_at(0)
 	yard.present(data)
+	if not _matches(yard.buttons[0], "Пауза ×2 · АФК ждёт") or not _matches(yard.buttons[1], "×4"):
+		_fail("После возврата режим должен следовать за походом при смене строки")
+		return
 	yard.buttons[0].pressed.emit()
 	if not seen.is_empty() or yard._names[0].text != "Б" or not yard._names[2].text.is_empty():
 		_fail("После смены назначения старое нажатие не должно открывать другой поход")
