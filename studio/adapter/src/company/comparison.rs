@@ -102,9 +102,14 @@ pub fn view(
  row
  });
     // Обе стороны берут текущие умения. Не применяем одну из примерок к другой.
+    // Подсказка для текущего строя, без применения наборов или заточки.
+    let personal_warnings = super::members(&roster, &s.inventory, &s.loadouts, &formation)
+        .and_then(|members| scenario.opening(&members))
+        .map(|rows| super::milestones::warnings(s, &formation, &rows))
+        .unwrap_or_default();
     let sharpen = blade_preview(s, hero, forecast).ok().flatten();
     Ok(
-        json!({"sharpen":sharpen,"hero_id":hero.get().to_string(),"room":room,"route_id":d.key.route,"difficulty":d.key.difficulty,"sets":sets}),
+        json!({"personal_warnings":personal_warnings,"sharpen":sharpen,"hero_id":hero.get().to_string(),"room":room,"route_id":d.key.route,"difficulty":d.key.difficulty,"sets":sets}),
     )
 }
 fn blade_preview(
@@ -279,6 +284,35 @@ mod tests {
         let mut slots = SOLO;
         slots[1] = Some(ally);
         (s, offer, slots)
+    }
+
+    #[test]
+    fn предупреждение_должно_учитывать_текущий_приём_вне_примерок() {
+        use guild_systems::{campaign::Command, roster::company::Change};
+        let (mut s, o) = example();
+        let mut slots = SOLO;
+        for (n, slot) in [(2, 1), (3, 4)] {
+            let hero = HeroId::new(n).unwrap();
+            s = s
+                .apply(s.revision, Command::Company(Change::Join(hero)))
+                .unwrap()
+                .unwrap();
+            slots[slot] = Some(hero);
+            let blade = s
+                .inventory
+                .issue(drops::for_win(std::num::NonZeroU64::MIN))
+                .unwrap();
+            s.inventory.equip(hero, blade.id).unwrap();
+        }
+        let compare = |state: &State| view(state, &o, slots, FOUNDER, 3).unwrap();
+        assert_eq!(compare(&s)["personal_warnings"], json!([]));
+        s.loadouts[0].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
+        let before = s.clone();
+        let result = compare(&s);
+        assert_eq!(result["personal_warnings"][0]["id"], "assault");
+        assert_eq!(result["personal_warnings"][0]["missing_uses"], 12);
+        assert_eq!(result["sets"][1]["reason"], "");
+        assert_eq!(s, before);
     }
 
     #[test]
