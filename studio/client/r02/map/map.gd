@@ -12,6 +12,9 @@ var _price_return := {}
 var _workshop := {}
 var _search_sheet := false
 var _edges: Array = []
+const TaskOpening := preload("res://r02/map/task_opening.gd")
+var _task_source := {}
+var _place_request := {}
 var _place_queries := {}
 var _party_query := {}
 signal inspect_opening(request: Dictionary)
@@ -241,6 +244,7 @@ func _ready() -> void:
 	_nav.browse.connect(_expand_paths)
 	$Page.add_child(_places)
 	_places.inspected.connect(_inspect_opening)
+	_places.tasks.targets_available = _task_targets_available
 	_places.picked.connect(_choose_path)
 	_places.metal.pressed.connect(_review_metal)
 	_places.task_chosen.connect(_choose_task)
@@ -337,7 +341,7 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			if not before.is_empty() and before != Places.joint(fresh,route,rows):
 				changed = true
 				break
-	if not initial and (_orders.visible or not _order_request.is_empty() or not _order.is_empty()):
+	if not initial and (_orders.visible or not _order_request.is_empty() or not _order.is_empty() or not _task_source.is_empty()):
 		for field in ["campaign_id","revision"]:
 			if home.get(field) != _party._snapshot.get(field):
 				changed = true
@@ -499,6 +503,8 @@ func discard() -> void:
 	_pending = false
 	_closing = false
 	_routes = []
+	_task_source = {}
+	_place_request = {}
 	_selected = 0
 
 
@@ -592,6 +598,7 @@ func present(view: Dictionary) -> void:
 	_workshop = view.workshop.duplicate(true) if view.get("workshop") is Dictionary else {}
 	_edges = view.get("edges", [])
 	_routes = view.get("routes", []).duplicate(true)
+	_task_source = TaskOpening.source(_routes,view.get("party_home",{})) if _opening_enabled else {}
 	if view.get("set_target") is Dictionary:
 		_set_target = view.set_target
 	elif keep and panel not in ["clear","separate"] and not _set_target.is_empty():
@@ -1097,6 +1104,7 @@ func _return_from_party() -> void:
 		if not comparing.is_empty():
 			var indices := _task_indices(comparing.items)
 			if (not _stale and indices.size() == 2 and comparing.campaign == _party._snapshot.get("campaign_id")
+					and comparing.revision == _party._snapshot.get("revision")
 					and _order.is_empty() and _workshop.is_empty()):
 				_reading_source = comparing.journal
 				_show_places(indices[0],comparing.inspection)
@@ -1270,6 +1278,8 @@ func _show_opening(route: Dictionary) -> void:
 		if int(route.id) == 2:
 			lines.append("Пять целей · остаток здоровья по номерам")
 		for room in entry.opening:
+			if not room is Dictionary or not room.has_all(["room","targets","shield"]):
+				continue
 			lines.append("Зал %d · осталось целей %d · щит %d" % [int(room.room), int(room.targets), int(room.shield)])
 			if int(route.id) == 2 and room.get("remaining", []).size() == 5:
 				var hp := PackedStringArray()
@@ -1280,7 +1290,7 @@ func _show_opening(route: Dictionary) -> void:
 				for target in room.get("remaining", []):
 					if int(target.id) == 1:
 						lines.append("Предводитель · здоровье %d · щит %d" % [int(target.hp), int(target.shield)])
-			if room.get("risk") is Dictionary:
+			if room.get("risk") is Dictionary and room.risk.has_all(["front","back","heavy"]):
 				var first := Navigator.first_threat(room)
 				if not first.is_empty():
 					lines.append(first)
@@ -2492,6 +2502,7 @@ func _review_metal() -> void:
 func _show_places(index: int, inspection := {}) -> void:
 	$Page.move_child(_places,-1)
 	_place_queries = {}
+	_place_request = {}
 	var context := {"workshop":_workshop,"focus":_map_focus,"runs":_map_runs,"slots":_party.slots.duplicate(),"members":_party.members()}
 	context.merge(inspection)
 	if not inspection.get("journal",false) and not inspection.has("tasks") and metal_requested.has_connections():
@@ -2657,7 +2668,7 @@ func _inspect_party() -> void:
 	var slots: Array = _party.slots.duplicate()
 	for entry in route.openings:
 		if entry is Dictionary and entry.get("slots") == slots:
-			_party.show_threat(preload("res://r02/map/task_opening.gd").forecast(route,slots))
+			_party.show_threat(TaskOpening.forecast(route,slots))
 			return
 	if not _party_query.is_empty():
 		return
@@ -2668,7 +2679,7 @@ func _inspect_party() -> void:
 
 
 func _party_answer(request: Dictionary, data: Dictionary) -> void:
-	if _party_query.get("request") != request:
+	if not is_same(_party_query.get("request"),request):
 		return
 	var expected := _party_query
 	_party_query = {}
@@ -2695,6 +2706,17 @@ func _party_answer(request: Dictionary, data: Dictionary) -> void:
 	_inspect_party()
 
 
+func _task_targets_available() -> bool:
+	if (_task_source.is_empty() or not _can_choose_task() or _places._context.get("slots") != _party.slots
+			or _task_source != TaskOpening.source(_routes,_party._snapshot)):
+		return false
+	for i in _places.tasks.indices:
+		var row: Dictionary = _routes[i]
+		if row.difficulty != 0 or _task_source.routes.get(int(row.id)) != row.key:
+			return false
+	return true
+
+
 func _inspect_opening(index: int) -> void:
 	if not _opening_enabled or _stale or not _places.visible or _places._context.slots.size() != 5 or _party.members().is_empty():
 		return
@@ -2706,16 +2728,17 @@ func _inspect_opening(index: int) -> void:
 		if row.is_empty() or _places._context.get("ordered_pair") == Navigator.pair(row) or not row.unlocked or row.key.is_empty():
 			continue
 		if _places.tasks.visible:
-			if not preload("res://r02/map/task_opening.gd").forecast(row,_party.slots).is_empty():
+			if not TaskOpening.forecast(row,_party.slots).is_empty():
 				continue
 		elif not row.get("risk") is Dictionary or Places._positive_number(row.risk.get("final_shield")) == 0 or _places.final_shield(row) >= 0:
 			continue
-		if "pending" in _place_queries.values():
+		if not _place_request.is_empty():
 			return
 		if _place_queries.has(row.key):
 			continue
-		_place_queries[row.key] = "pending"
-		inspect_opening.emit({"op":"opening","key":row.key,"slots":_party.slots.duplicate()})
+		_place_queries[row.key] = true
+		_place_request = {"op":"opening","key":row.key,"slots":_party.slots.duplicate()}
+		inspect_opening.emit(_place_request)
 		return
 
 
@@ -2723,14 +2746,22 @@ func inspected_opening(request: Dictionary, data: Dictionary) -> void:
 	if _party.visible:
 		_party_answer(request,data)
 		return
-	if _stale or not _places.visible or _place_queries.get(request.key) != "pending" or _party.slots != request.slots:
+	# Старый запрос может совпасть по содержимому после повторного открытия.
+	if not is_same(request,_place_request):
 		return
-	_place_queries[request.key] = "done"
+	_place_request = {}
+	if _stale or not _places.visible or _party.slots != request.slots or _places._context.slots != request.slots:
+		return
 	var route: Dictionary = _routes[_places._selected]
 	for row: Dictionary in _routes:
 		if not row.unlocked or row.get("key") != request.key:
 			continue
-		if data.get("route_id") == row.id and data.get("difficulty") == row.difficulty and data.get("slots") == request.slots and data.get("hero_ids") == _party.members() and data.get("opening") is Array:
+		if (data.get("route_id") == row.id and data.get("difficulty") == row.difficulty
+				and data.get("slots") == request.slots and data.get("hero_ids") == _party.members()
+				and data.get("opening") is Array and data.get("key",request.key) == request.key
+				and data.get("grant_version",row.get("grant_version")) == row.get("grant_version")
+				and data.get("campaign_id",_party._snapshot.get("campaign_id")) == _party._snapshot.get("campaign_id")
+				and data.get("revision",_party._snapshot.get("revision")) == _party._snapshot.get("revision")):
 			var entries: Array = row.get("openings",[])
 			entries.push_front(data)
 			row.openings = entries
@@ -2752,7 +2783,7 @@ func _edit_places(pair: Vector2i, comparing := false) -> void:
 		var inspection := {}
 		if _places._context.has("inspect_pair"):
 			inspection = {"inspect_pair":_places._context.inspect_pair,"inspect_index":_places._context.inspect_index,"journal":true}
-		_resume_comparison = {"campaign":_party._snapshot.get("campaign_id"),"items":items,
+		_resume_comparison = {"campaign":_party._snapshot.get("campaign_id"),"revision":_party._snapshot.get("revision"),"items":items,
 			"side":tasks.side,"journal":_reading_source,"inspection":inspection}
 	_reading_source = false
 	_resume_place = pair

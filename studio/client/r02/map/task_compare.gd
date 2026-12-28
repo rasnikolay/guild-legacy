@@ -6,6 +6,7 @@ const Opening := preload("res://r02/map/task_opening.gd")
 const Divider := preload("res://r02/insignia/task_divider.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
 
+var targets_available: Callable
 var indices := []
 var items := [0,0]
 var side := 0
@@ -97,15 +98,21 @@ func cycle(index: int) -> void:
 
 
 func render(routes: Array, slots: Array) -> void:
+	var checked: bool = targets_available.is_valid() and targets_available.call()
 	for i in 2:
 		var route: Dictionary = routes[indices[i]]
 		_counts[i] = route.loot.size()
 		var item: Dictionary = route.loot[items[i]]
-		var forecast := Opening.forecast(route,slots)
+		var forecast := Opening.forecast(route,slots,checked)
 		_frames[i].present(forecast,i == side)
 		var lines := Opening.lines(forecast)
 		tabs[i].text = ("А" if i == 0 else "Б") + " · " + Navigator.titled(route)
 		_risk[i].text = route.get("danger","") if lines.is_empty() else "Зал 1 · до защиты\n" + "\n".join(lines)
+		if forecast.has("first_target") and not lines.is_empty():
+			var target: Dictionary = forecast.first_target
+			var place: String = preload("res://r02/map/party.gd").PLACES[int(target.slot)]
+			_risk[i].text = "Зал 1 · замах на №%s · %s\n%s\nШаг %d · ударов %d · до защиты %d" % [
+				target.hero_id,place,lines[0],forecast.contact_tick,forecast.hits,forecast.raw_damage]
 		_risk[i].tooltip_text = _risk[i].text + ("\n" + route.get("danger","") if not lines.is_empty() else "")
 		_pay[i].text = "При победе · %d золота\nКаждому %d опыта" % [route.payout.gold,route.payout.xp]
 		picks[i].text = "%s · %s%s" % [item.name,item.chance,"  ›" if _counts[i] > 1 else ""]
@@ -119,6 +126,7 @@ func render(routes: Array, slots: Array) -> void:
 		_details[i].text = (item.get("stat","") + " · " + item.get("detail","")).strip_edges()
 		_details[i].tooltip_text = _details[i].text
 		tabs[i].tooltip_text = tabs[i].text + "\n" + _risk[i].tooltip_text + "\n" + _pay[i].text
+		tabs[i].accessibility_description = _risk[i].text + "\n" + _pay[i].text + "\nВариант поиска · " + picks[i].text
 
 
 func clear() -> void:
