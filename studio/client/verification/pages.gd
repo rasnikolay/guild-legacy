@@ -21,7 +21,7 @@ func _run() -> void:
 	_viewport.handle_input_locally = true
 	root.add_child(_viewport)
 	_viewport.notify_mouse_entered()
-	for check in [_gear, _find_retry, _forge, _progress]:
+	for check in [_gear, _find_retry, _follow_up, _forge, _progress]:
 		_requests.clear()
 		_closes = 0
 		var completed: Variant = await check.call()
@@ -150,6 +150,48 @@ func _find_retry() -> bool:
 		_expect(not Trip.gear_problem(origin, view).is_empty(), "Подмена недопустима · " + field)
 	_page._back.pressed.emit()
 	_expect(_closes == 1, "Отмена должна вернуть итог без отката")
+	return true
+
+
+func _follow_up() -> bool:
+	const Follow := preload("res://r02/progress/follow_up.gd")
+	_open(Gear)
+	var sent: Array[Dictionary] = []
+	_page.loadout_requested.connect(func(command: Dictionary): sent.append(command))
+	var before := ["№2", "№3", "", ""]
+	var after := ["№2", "№4", "", ""]
+	var save := {"name":"Б", "preset":1, "available":true, "same_items":false, "before":before,
+		"after":after, "before_skills":"А", "after_skills":"Б"}
+	var set_row := {"name":"Б", "skills":"А", "items":before, "save_key":"fresh", "save_reason":"", "apply_key":"", "reason":""}
+	var other := set_row.duplicate(true)
+	other.name = "А"
+	var view := _slots(_item("2", "worn", true), [])
+	view.hero_id = "1"
+	view.loadouts = [other, set_row]
+	var offer := {"key":"review", "name":"Б", "save":true, "before":before, "after":after, "before_skills":"А",
+		"after_skills":"Б", "impact":{"hero_id":"1", "preset":"second", "name":"Б", "items":[]}}
+	_page.present(view)
+	await _settle()
+	_page.review_save(view, "2", save)
+	_expect(sent.is_empty(), "Смена героя должна исключить запрос записи набора")
+	_page.review_save(view, "1", save)
+	_expect(sent == [{"op":"loadout_preview","key":"fresh","name":"Б"}], "Проверка должна использовать новое предложение и прежнее имя")
+	view.loadout_offer = offer
+	_page.present(view)
+	_expect(_page._sets._confirm.visible and _page._sets._back.has_focus(), "Полный просмотр должен открываться с фокусом на отмене")
+	_page._sets.leave()
+	_expect(sent.size() == 2 and sent.back() == {"op":"gear"}, "Отмена не должна записывать набор")
+	view.erase("loadout_offer")
+	_page.present(view)
+	_page.review_save(view, "1", save)
+	view.loadout_offer = offer.duplicate(true)
+	view.loadout_offer.after[1] = "№5"
+	_page.present(view)
+	_page._sets._commit()
+	_expect(sent.size() == 3 and not _page._sets._confirm.visible, "Смена вещи требует обновления и новой проверки")
+	view.loadout_offer = offer.duplicate(true)
+	view.loadout_offer.impact.preset = "first"
+	_expect(not Follow.matches(view, "1", save), "Защита должна относиться к выбранному набору")
 	return true
 
 
