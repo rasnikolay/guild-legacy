@@ -242,6 +242,9 @@ impl Session {
             } else {
                 format!("Защита наборов — {}.", protected.join(", ")).into()
             };
+            if !protected.is_empty() {
+                row["protected_links"] = super::outfits::reference::links(state, id);
+            }
             row["protected_by"] = json!(protected);
             row["can_salvage"] = price.is_ok().into();
             row["metal"] = price.unwrap_or(0).into();

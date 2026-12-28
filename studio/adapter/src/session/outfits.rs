@@ -1,4 +1,5 @@
 //! Наборы используют обычный экран снаряжения и его срок действия ключей.
+pub(super) mod reference;
 use super::{Page, STALE, Session};
 use crate::company::{set_items, set_skills};
 use guild_systems::{
@@ -41,6 +42,7 @@ impl Session {
             let (save_key, save_reason) = key(true);
             let (apply_key, reason) = key(false);
             json!({"name":set.name,"specialization":specialization,"pair":crate::company::pairs::id(sets.pair(preset)),"reserve":crate::company::options::reserve_id(set.reserve),"reaction":crate::company::options::reaction_id(set.reaction),"save_key":save_key,"apply_key":apply_key,
+                "replacements":reference::rows(state,&self.prefix,self.selected_hero,preset,set),
                 "save_reason":save_reason,"reason":reason,"items":set_items(&state.inventory,set),"skills":set_skills(set)})
         });
         view["loadouts"] = Value::Array(rows.into());
@@ -56,16 +58,26 @@ impl Session {
             return Err(STALE.into());
         }
         self.outfit_offer = None;
-        let preset = match (self.suffix(&key)?, name.is_some()) {
-            ("save:0", true) | ("apply:0", false) => Preset::First,
-            ("save:1", true) | ("apply:1", false) => Preset::Second,
-            _ => return Err(STALE.into()),
+        let suffix = self.suffix(&key)?;
+        let replacement = suffix.starts_with("reference:") && name.is_none();
+        let plan = if replacement {
+            reference::preview(&self.state, &self.prefix, self.selected_hero, &key)?
+        } else {
+            let preset = match (suffix, name.is_some()) {
+                ("save:0", true) | ("apply:0", false) => Preset::First,
+                ("save:1", true) | ("apply:1", false) => Preset::Second,
+                _ => return Err(STALE.into()),
+            };
+            Plan::new(&self.state, self.selected_hero, preset, name.as_deref())?
         };
-        let plan = Plan::new(&self.state, self.selected_hero, preset, name.as_deref())?;
         let mut reply = self.stock(None, "")?;
-        let token = format!("{}:outfit", self.prefix);
+        let token = if replacement {
+            format!("{}:replace", self.prefix)
+        } else {
+            format!("{}:outfit", self.prefix)
+        };
         reply["view"]["loadout_offer"] = json!({
-            "key":token,"name":plan.after().name,"save":plan.saving(),
+            "key":token,"replacement":replacement,"name":plan.after().name,"save":plan.saving(),
             "impact":crate::company::impact::loadout(&self.state,&plan)?,
             "before_skills":set_skills(plan.before()),"after_skills":set_skills(plan.after()),
             "before":set_items(&self.state.inventory,plan.before()),"after":set_items(&self.state.inventory,plan.after())
@@ -84,6 +96,9 @@ impl Session {
             return Err(STALE.into());
         }
         let (_, plan) = self.outfit_offer.take().ok_or(STALE)?;
+        if self.suffix(&key)? == "replace" {
+            reference::recheck(&self.state, self.selected_hero, &plan)?;
+        }
         let saving = plan.saving();
         let changed = self.commit(Command::Loadout(Box::new(plan)))?;
         let message = match (changed, saving) {
