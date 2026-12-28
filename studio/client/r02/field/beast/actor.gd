@@ -142,7 +142,7 @@ func _motion() -> Motion:
 		# The outside shoulder stays loaded until contact, even as the claws
 		# close. Recovery starts at exactly the last windup pose.
 		if _action == "windup":
-			m.shoulder = pair_side * smoothstep(0.0, 0.48, t)
+			m.shoulder = pair_side * smoothstep(0.0, 0.40, t)
 		elif _action == "strike":
 			m.shoulder = pair_side * (1.0 - smoothstep(0.02, 0.58, t))
 		m.turn += 0.115 * m.shoulder
