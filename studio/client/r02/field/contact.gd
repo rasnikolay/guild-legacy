@@ -49,6 +49,8 @@ var redirected := false
 var guardian := -1
 var guard_origin := Vector2.ZERO
 var guard_emblem := -1
+var recipient_emblem := -1
+var guard_via := Vector2.INF
 var _absorbed := false
 var broken := false
 var massive := false
@@ -86,9 +88,12 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	_brace = event.attack == "brace_hit"
 	_reserve = (_sweep or _brace) and event.get("slot") == "reserve"
 	secondary = _sweep and victim_id != primary and not assault
-	_absorbed = int(event.get("brace_blocked", 0)) > 0
+	var saved := int(event.get("brace_blocked", 0))
+	_absorbed = saved > 0
 	if (_absorbed and _threat == "flank" and event.get("reaction") == "defense"
-			and int(event.get("brace_action_id", -1)) >= 0):
+			and int(event.get("brace_action_id", 0)) > 0
+			and saved <= int(event.get("blocked", 0))
+			and int(event.blocked) <= int(event.get("raw_damage", 0))):
 		guardian = int(event.get("brace_actor_id", -1))
 	guarded = int(event.get("shield_loss", 0)) > 0 or int(event.get("blocked", 0)) > 0
 	stopped = guarded and int(event.get("damage", 0)) == 0
@@ -166,19 +171,50 @@ func _trace() -> void:
 		_path[i] = tail.lerp(bend, t).lerp(bend.lerp(Vector2.ZERO, t), t)
 
 
+func space_guard(members: Dictionary, reserved: Array[Vector2]) -> void:
+	# Freeze the bend with the first contact. The two seals stay upright.
+	if guard_via != Vector2.INF:
+		reserved.append(guard_via)
+		return
+	var middle := guard_origin.lerp(position, 0.5)
+	for offset: float in [18, -32, 62, -72, 108, -120, 156, -168, -220, -270]:
+		var point := middle + Vector2(offset, 0)
+		if point.x > 630 or point.x < 225:
+			continue
+		var free_space := true
+		for member in members.values():
+			var delta: Vector2 = point - member.position
+			if Rect2(-140, -65, 238, 138).has_point(delta):
+				free_space = false
+				break
+		for other in reserved:
+			if absf(other.x - point.x) < 52 and absf(other.y - point.y) < 22:
+				free_space = false
+		if free_space:
+			guard_via = point
+			break
+	if guard_via == Vector2.INF:
+		# Three party members allow at most two other transfers in the hall.
+		guard_via = Vector2(170 - 54 * reserved.size(), middle.y)
+	reserved.append(guard_via)
+
+
 func paint_below(layer: Node2D) -> void:
 	if _path.is_empty() or _age >= EDGE_TICKS:
 		return
 	if guard_emblem >= 0:
 		# The donor is identified by the incoming event even after the
 		# original brace action and its own trail have left the screen.
-		var alpha := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
-		var chord := position - guard_origin
-		var via := guard_origin + chord * 0.5 + chord.normalized().orthogonal() * 18.0
+		var alpha := 1.0 - smoothstep(5.0, EDGE_TICKS, _age)
+		var via := guard_via
 		var link := PackedVector2Array([guard_origin, via, position])
 		layer.draw_polyline(link, Color(ICE, 0.68 * alpha), 3.5, true)
 		if alpha >= 0.32:
-			Company.stamp(layer, via, guard_emblem, 9.0)
+			layer.draw_rect(Rect2(via - Vector2(25, 10), Vector2(50, 20)), Company.INK)
+			Company.stamp(layer, via - Vector2(16, 0), guard_emblem, 9.0)
+			Company.stamp(layer, via + Vector2(16, 0), recipient_emblem, 9.0)
+			layer.draw_polyline(PackedVector2Array([via + Vector2(-3, -5),
+					via + Vector2(3, 0), via + Vector2(-3, 5)]), ICE, 2, true)
 	var tint := threat_color() if _move == "counter" else _pigment()
 	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
 	var width := 2.2 if secondary else 3.4 if fan else (7.0 if heavy or _move == "sunder" else 4.8)

@@ -100,7 +100,10 @@ func _cast_figures() -> void:
 		var screen_x := figure.position.x + _stage.position.x
 		if screen_x >= -240.0 and screen_x <= BOUNDS.size.x + 240.0:
 			figure.cast_on(_actors)
+	var reserved: Array[Vector2] = []
 	for hit: Contact in _contacts.get_children():
+		if hit.guard_emblem >= 0:
+			hit.space_guard(_members, reserved)
 		hit.paint_below(_actors)
 
 
@@ -659,6 +662,7 @@ func _render(selected: int) -> void:
 			guardian.using_reaction = true
 			hit.guard_origin = guardian.position + Vector2(0, -25)
 			hit.guard_emblem = guardian.emblem
+			hit.recipient_emblem = victim.emblem
 		if hit.intercepted and _members.has(hit.actor_id):
 			hit.interrupter = source.emblem
 		if hit.pair_blocked > 0 or hit.pair_ticks > 0:
