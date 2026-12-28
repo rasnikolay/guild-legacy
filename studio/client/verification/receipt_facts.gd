@@ -1176,6 +1176,7 @@ func _roads(page: Receipt) -> void:
 
 func _pressure_pair(page: Receipt, source: Dictionary) -> bool:
 	source.run_id = "81"
+	source.review_hero = "3"
 	source.slots = ["2", "3", "", "", ""]
 	source.battle.damage_taken = 5
 	var owner: Dictionary = source.members[1]
@@ -1191,13 +1192,14 @@ func _pressure_pair(page: Receipt, source: Dictionary) -> bool:
 	if (summary._pair_width <= 0 or not label.text.begins_with("№3 А")
 			or not label.text.ends_with("удары по герою совпали в зале 3")
 			or label.accessibility_name != label.text or label.text.contains("Потери от")
-			or Receipt.Decisions.personal(view.members[1], true).count("Потери от одновременных ударов · 4") != 1):
+			or page.get_node("%Battle/Summary").text.count("Потери от одновременных ударов · 4") != 1):
 		_fail("Личный итог должен отметить получателя и оставить сумму только в подробностях")
 		return false
 	for change in ["hero", "group", "attempt", "zero", "mixed"]:
 		var other: Dictionary = view.duplicate(true)
 		match change:
 			"hero":
+				other.review_hero = "2"
 				other.battle.moment.hero_id = "2"
 				other.battle.moment.actor_id = 0
 			"group":
