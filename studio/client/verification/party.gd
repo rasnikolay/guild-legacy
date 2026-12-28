@@ -96,6 +96,7 @@ func _run() -> void:
 	panel._all_free.pressed.emit()
 	_check(panel.slots == ["","","","","2"], "Устаревший просмотр не должен менять расстановку")
 	_preview()
+	_review_attempt()
 	_volley()
 	await _quick_map()
 	panel.queue_free()
@@ -114,6 +115,32 @@ func _preview() -> void:
 	_check(not Comparison.summary(row).contains("Шаг 76"), "При победе залпом следующий удар не должен появляться")
 	row.reason = "Герой занят"
 	_check(Comparison.summary(row) == row.reason, "Причина недоступности должна заменять числа")
+
+
+func _review_attempt() -> void:
+	var facts := preload("res://r02/receipt/decisions.gd")
+	var hero := {"hero_id":"2", "name":"Второй", "damage_taken":3, "blocked":2, "interrupted":0, "hero_hp":27}
+	var other := {"hero_id":"1", "damage_taken":9, "blocked":0, "interrupted":0, "hero_hp":21}
+	var end := {"route_id":2, "difficulty":1, "grant_version":6, "attempt_id":"52", "steps":"240",
+		"won":true, "slots":["2","","1","",""], "members":[hero,other], "battle":{"room":3, "rules_version":8}}
+	var old := end.duplicate(true)
+	old.attempt_id = "40"
+	old.members.reverse()
+	old.members[1].damage_taken = 5
+	old.slots = ["1","","2","",""]
+	end.previous = old
+	end.retry_attempt_id = "40"
+	end.comparable = true
+	end.battle.moment = {"hero_id":"2", "attack":"counter", "threat":"flank", "tick":76, "damage":3, "blocked":2, "hp":27}
+	_check(facts.moment(end).get("hero") == "2" and facts.comparison(end, 0).contains("Потери здоровья 5 → 3"),
+		"После перестановки контакт и потери должны относиться к тому же герою")
+	end.retry_attempt_id = "41"
+	_check(not facts.comparison(end, 0).contains("5 → 3"), "Соседняя попытка не должна подменять исходную")
+	end.comparable = false
+	end.compare_reason = "Другие правила"
+	_check(facts.comparison(end, 0).contains(end.compare_reason), "Причина отказа должна заменять сравнение")
+	end.battle.moment.tick = 240
+	_check(facts.moment(end).is_empty(), "Шаг за пределами вылазки нельзя показывать")
 
 
 func _volley() -> void:
@@ -208,4 +235,22 @@ func _quick_map() -> void:
 	view.runs = []
 	screen.present(view)
 	_check(not quick.visible, "При нескольких свободных героях нужен явный выбор")
+	view.company.set_preview_enabled = true
+	view.retry_slots = ["1","","2","",""]
+	screen.present(view)
+	_check(screen.adjust_party("2", Vector2i(0, 0)) and screen._party._tabs[1].has_focus(),
+		"Из итога должен открыться выбранный участник")
+	view.erase("retry_slots")
+	screen._party._places[0].pressed.emit()
+	screen._party._sets[0].pressed.emit()
+	_check(sent == [{"op":"company_preview", "key":"first2"}], "Смена набора должна сначала открыть проверку")
+	view.company_offer = {"save":false, "key":"review", "before":["А"], "after":["Б"]}
+	screen.present(view)
+	screen._party.leave()
+	_check(sent.back() == {"op":"map", "refresh":true}, "Отмена должна сохранить цель")
+	view.erase("company_offer")
+	screen.present(view)
+	screen._party.leave()
+	_check(screen._party.slots == ["2","","1","",""] and screen._depart.has_focus() and sent.size() == 2,
+		"Отмена должна сохранить места и вернуть фокус без отправки")
 	screen.queue_free()

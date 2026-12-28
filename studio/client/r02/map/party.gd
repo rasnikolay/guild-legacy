@@ -31,6 +31,7 @@ var _limit := 3
 var _pending := false
 var _offer := {}
 var _save_key := ""
+var _set_preview := false
 var _incoming := ""
 var _result := ""
 var _on_success := ""
@@ -163,6 +164,7 @@ func configure(view: Dictionary, active: int, keep: bool) -> void:
 	_on_success = ""
 	_stale = false
 	var company: Dictionary = view.company
+	_set_preview = company.get("set_preview_enabled", false)
 	_pending = false
 	process_mode = PROCESS_MODE_INHERIT
 	_save_key = ""
@@ -256,8 +258,9 @@ func _render() -> void:
 	if reviewing:
 		_confirm.text = "Подтвердить обмен" if _save_key.is_empty() else "Заменить набор"
 		if not _offer.is_empty():
-			_diff.text = "Сейчас\n\n%s\n\nПосле обмена\n\n%s" % [
-				"\n".join(_offer.before), "\n".join(_offer.after)]
+			if _offer.has("save"):
+				_confirm.text = "Заменить набор" if _offer.save else "Надеть набор"
+			_diff.text = _describe_offer(_offer)
 		_diff.scroll_to_line(0)
 		_back.grab_focus()
 		return
@@ -510,13 +513,35 @@ func _recruit() -> void:
 	_send({"op":"company", "key":_person().key}, "Герой принят. Выберите место в строю.")
 
 
+static func _describe_offer(offer: Dictionary) -> String:
+	var lines := PackedStringArray()
+	var impact: Dictionary = offer.get("impact", {})
+	if offer.has("save") and not impact.is_empty():
+		var action := "Записать в набор" if offer.save else "Надеть набор"
+		lines.append("%s · %s %d «%s»" % [impact.hero_name, action, 1 if impact.preset == "first" else 2, impact.name])
+	lines.append("Сейчас\n" + "\n".join(offer.before))
+	lines.append("После подтверждения\n" + "\n".join(offer.after))
+	for item in impact.get("items", []):
+		var before := ", ".join(item.sets_before) if not item.sets_before.is_empty() else "нет"
+		var after := ", ".join(item.sets_after) if not item.sets_after.is_empty() else "нет"
+		lines.append("№%s · %s · %s → %s\nВ наборах · %s → %s" % [
+			item.id, item.title, item.owner_before, item.owner_after, before, after])
+	return "\n\n".join(lines)
+
+
 func _apply(index: int) -> void:
+	if _set_preview:
+		_send({"op":"company_preview", "key":_person().sets[index].key}, "")
+		return
 	_send({"op":"company", "key":_person().sets[index].key}, "Набор применён.")
 
 
 func _capture(index: int) -> void:
 	var hero := _person()
 	var row: Dictionary = hero.sets[index]
+	if _set_preview:
+		_send({"op":"company_preview", "key":row.get("save_key", "")}, "")
+		return
 	_save_key = row.get("save_key", "")
 	if _save_key.is_empty():
 		return
@@ -532,7 +557,10 @@ func _preview() -> void:
 
 func _accept() -> void:
 	if not _offer.is_empty():
-		_send({"op":"confirm", "key":_offer.key}, "Вещи переданы.")
+		var message := "Вещи переданы."
+		if _offer.has("save"):
+			message = "Набор сохранён." if _offer.save else "Набор применён."
+		_send({"op":"confirm", "key":_offer.key}, message)
 	elif not _save_key.is_empty():
 		_send({"op":"company", "key":_save_key}, "Набор сохранён.")
 
