@@ -28,6 +28,7 @@ var _badges := {}
 var _route_name := ""
 var _remaining := false
 var _destinations := {}
+var _remaining_team := ""
 
 
 func _ready() -> void:
@@ -172,6 +173,7 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 func open_remaining(route: Dictionary, team: Array, source: Dictionary, choices: Array) -> void:
 	open(route, team, -1, true, true, {}, {}, choices)
 	_remaining = true
+	_remaining_team = ", ".join(team)
 	personal.set_item_text(0, "Выберите одно условие остановки")
 	var lines := PackedStringArray([route.title + " · фон ×2 · " + ", ".join(team),
 		"Продолжение серии №" + source.assignment_id + " · одно условие. Поражение завершит серию."])
@@ -187,7 +189,7 @@ func open_remaining(route: Dictionary, team: Array, source: Dictionary, choices:
 			_destinations[i+1] = choices[i].title
 	if not _destinations.is_empty():
 		personal.set_item_text(0,"Выберите путь или условие остановки")
-		lines[0] = "До находки · %s · фон ×2 · %s" % [source.loot.name,", ".join(team)]
+		lines[0] = "Пути к цели · %s · фон ×2 · %s" % [source.loot.name,", ".join(team)]
 		lines[1] = "При победе · шанс вещи и награда. Поражение завершит серию."
 	_description = ("\n" if not _destinations.is_empty() else "\n\n").join(lines)
 	_warn(0)
@@ -222,7 +224,10 @@ func _warn(index: int) -> void:
 	if _remaining:
 		_start.disabled = _sent or personal.disabled or index <= 0 or personal.is_item_disabled(index)
 	var warning: String = _warnings.get(index, "")
-	_details.text = _description if warning.is_empty() else warning + "\n\n" + _description
+	var description := _description
+	if _remaining and index > 0 and not personal.is_item_disabled(index):
+		description = "%s · фон ×2 · %s\nПоражение завершит серию." % [_destinations.get(index,_route_name),_remaining_team]
+	_details.text = description if warning.is_empty() else warning + "\n\n" + description
 	_details.scroll_to_line(0)
 	if not _remaining and index > 0 and not warning.is_empty():
 		goal_changed.emit()

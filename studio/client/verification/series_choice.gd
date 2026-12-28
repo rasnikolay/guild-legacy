@@ -68,12 +68,32 @@ func _start_series(index: int, expected: String) -> bool:
 	return _calls == [request]
 
 
+func _personal_only() -> bool:
+	var view := _series()
+	view.opening_enabled = false
+	var source: Dictionary = view.retry.continuation
+	source.personal = {"hero_id":"1","id":"rally","available":true,"reached":false,"reason":"",
+		"missing_level":1,"missing_uses":1,"keep_target":false}
+	_map.present(view)
+	_map.open_remaining(source,view.retry)
+	var panel = _map._repeat
+	if not panel.visible or panel.personal.item_count != 5:
+		return false
+	panel.personal.select(1)
+	panel.personal.item_selected.emit(1)
+	var text: String = panel._details.get_parsed_text()
+	panel.cancel()
+	return text.contains("Без цели вещи") and not text.contains("До находки") and not text.contains("Новая серия")
+
+
 func _run() -> void:
 	root.add_child(_map)
 	_map.show()
 	_map.party_requested.connect(func(command): _calls.append(command))
 	await process_frame
-	if not _restore_source():
+	if not _personal_only():
+		push_error("Личная остановка без привязки не должна обещать находку")
+	elif not _restore_source():
 		push_error("Esc должен оставить прежнюю вещь и строй")
 	elif not _expired_series():
 		push_error("Новая ревизия должна закрыть выбор без отправки")
