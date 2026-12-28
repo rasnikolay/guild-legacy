@@ -144,10 +144,11 @@ func _run() -> void:
 		if request.op == "confirm":
 			_confirmations.append(request.key)
 	)
-	var develop: Button = receipt.get_node("%Develop")
-	receipt.get_node("%Scroll").ensure_control_visible(develop)
-	await process_frame
-	if not _click(develop): return
+	var training: Button = receipt._training
+	if not _check(training.text == "К тренировке" and receipt.research_id == "training"
+			and receipt.get_node("%Scroll").scroll_vertical == 0 and not receipt.get_node("%Bag").visible,
+			"После возврата тренировка должна быть доступна сразу в кратком итоге"): return
+	if not _click(training): return
 	if not await _wait("progress"): return
 	var skills = progress._skills
 	if not _check(_price(skills) and not skills._current.training and not skills._actions.sweep.available,
