@@ -34,6 +34,7 @@ var _tabs: Array[Button] = []
 var _adjust := Button.new()
 var _results := Label.new()
 var _moment := {}
+var _sign := preload("res://r02/insignia/moment.gd").new()
 var _forecast := Button.new()
 var _compare := Button.new()
 var _person := 0
@@ -72,6 +73,7 @@ var _reveal: Tween
 
 
 func _ready() -> void:
+	%Battle.get_node("Moment").add_child(_sign)
 	var tabs := HBoxContainer.new()
 	%Battle.add_child(tabs)
 	%Battle.move_child(tabs, 1)
@@ -329,6 +331,7 @@ func _order_line(key: String, text: String) -> void:
 
 
 func _show_battle(report: Variant, members: Array) -> void:
+	_sign.present({}, "")
 	%Battle.visible = report is Dictionary
 	for i in _tabs.size():
 		_tabs[i].visible = %Battle.visible and i < members.size()
@@ -343,9 +346,9 @@ func _show_battle(report: Variant, members: Array) -> void:
 	if not %Battle.visible:
 		return
 	var heading := "Зал %d · %s" % [int(report.room), report.reason]
-	if not _moment.is_empty():
+	if not members.is_empty() and _sign.present(_attempt, members[_person].hero_id) and not _moment.is_empty():
 		heading += "\n" + str(_moment.text)
-	_fill(%Battle.get_node("Heading"), heading)
+	_fill(%Battle.get_node("Moment/Heading"), heading)
 	_results.hide()
 	var lines := PackedStringArray()
 	if not members.is_empty():

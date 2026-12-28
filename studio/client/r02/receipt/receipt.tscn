@@ -360,8 +360,13 @@ layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 10
 
-[node name="Heading" type="Label" parent="Center/Frame/Rows/Scroll/Body/Battle"]
+[node name="Moment" type="HBoxContainer" parent="Center/Frame/Rows/Scroll/Body/Battle"]
 layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Heading" type="Label" parent="Center/Frame/Rows/Scroll/Body/Battle/Moment"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.95, 0.79, 0.53, 1)
 theme_override_font_sizes/font_size = 21
 autowrap_mode = 3
