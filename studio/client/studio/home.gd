@@ -35,7 +35,18 @@ var _place: Button
 var _mode := 0
 var _side := 0
 var _values: Array[Label] = []
-var _face := SystemFont.new()
+signal chapter_requested(pair: Vector2i)
+const Skin := preload("res://r02/insignia/interface.gd")
+const Navigation := preload("res://studio/navigation.gd")
+var _briefing := preload("res://studio/briefing.gd").new()
+var _badge := preload("res://r02/insignia/role.gd").new()
+var _about := Button.new()
+var _membership: Label
+var _goal: Label
+var _summary: Label
+var _person := {}
+var _person_name := ""
+var _chapter := {}
 var _focus_name := "begin"
 var _zoom_down: Button
 var _zoom_reset: Button
@@ -47,34 +58,50 @@ var _storage_hold := false
 
 
 func _ready() -> void:
-	_face.font_names = PackedStringArray(["Georgia", "Times New Roman", "serif"])
-	_label("Н А С Л Е Д И Е    Г И Л Ь Д И И", Rect2(119,59,360,32),15,GOLD)
-	_guild = _label("У ворот гильдии",Rect2(64,115,464,67),47,LIGHT,true)
-	_hero = _label("",Rect2(66,185,468,40),23,LIGHT)
-	heroes.mount(self, Rect2(64, 181, 444, 42), "home")
-	_equipment = _label("",Rect2(66,222,445,29),17,MUTED)
+	_label("Наследие гильдии", Rect2(100, 24, 230, 44), 21, GOLD)
+	_command("saves", "Кампании", Rect2(340, 24, 184, 44))
+	_guild = _label("", Rect2(48, 72, 476, 40), 26, LIGHT)
+	Skin.label(_guild, "title")
+	add_child(_badge)
+	_badge.position = Vector2(48, 120)
+	_badge.size = Vector2(36, 36)
+	_hero = _label("", Rect2(48, 116, 296, 44), 20, LIGHT)
+	heroes.mount(self, Rect2(94, 116, 250, 44), "home")
+	add_child(_about)
+	_about.position = Vector2(356, 116)
+	_about.size = Vector2(168, 44)
+	_about.text = "Герой и цель"
+	Skin.button(_about, "secondary")
+	_about.pressed.connect(_show_briefing)
+	_equipment = _label("", Rect2(48, 162, 232, 30), 18, GOLD)
+	_membership = _label("", Rect2(288, 162, 236, 30), 17, MUTED)
+	_membership.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var captions := ["Атака","Здоровье","Золото","Металл"]
 	for i in captions.size():
-		var x := 65.0+111.0*i
-		_label(captions[i], Rect2(x,276,106,22),15,MUTED)
-		_values.append(_label("",Rect2(x,298,106,37),26,LIGHT))
-	_command("begin","Маршрут и отряд",Rect2(64,369,444,62),true)
-	_command("map","Карта",Rect2(371,369,137,62))
+		var x := 48.0 + 119.0 * i
+		_label(captions[i], Rect2(x, 198, 112, 22), 15, MUTED)
+		_values.append(_label("", Rect2(x, 220, 112, 36), 26, LIGHT))
+	_goal = _label("", Rect2(48, 264, 476, 30), 21, GOLD)
+	_summary = _label("", Rect2(48, 296, 476, 72), 17, LIGHT)
+	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_summary.max_lines_visible = 3
+	_summary.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_command("begin", "Выбрать поход", Rect2(48, 376, 476, 60), true)
+	_command("map", "Карта", Rect2(360, 376, 164, 60))
 	_buttons.map.hide()
-	_command("preset_open", "Связка", Rect2(371, 369, 137, 62))
+	_command("preset_open", "Связка", Rect2(360, 376, 164, 60))
 	_buttons.preset_open.hide()
 	_buttons.preset_open.tooltip_text = "Сравнить сохранённые наборы и подготовить отправку"
-	_command("bag","Сумка",Rect2(64,446,444,42))
-	_command("gear","Снаряжение",Rect2(64,496,215,42))
-	_command("progress","Развитие",Rect2(293,496,215,42))
-	_command("trial","Тренировка",Rect2(64,546,215,42))
-	_command("journal","Справочник",Rect2(293,546,215,42))
-	_command("saves","Кампании",Rect2(64,596,215,42))
-	_command("receipt","Итог вылазки",Rect2(293,596,215,42))
+	_command("bag", "Сумка", Rect2(48, 448, 232, 44))
+	_command("gear", "Снаряжение", Rect2(292, 448, 232, 44))
+	_command("progress", "Развитие", Rect2(48, 500, 232, 44))
+	_command("receipt", "Итоги", Rect2(292, 500, 232, 44))
 	_buttons.receipt.hide()
-	_info = _label("Готовим кампанию…",Rect2(65,645,475,58),15,MUTED)
+	_command("trial", "Тренировка", Rect2(48, 552, 232, 44))
+	_command("journal", "Справочник", Rect2(292, 552, 232, 44))
+	_info = _label("Готовим кампанию…", Rect2(48, 612, 476, 94), 17, MUTED)
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info.max_lines_visible = 3
+	_info.max_lines_visible = 4
 	_info.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_mute = SOUND_TOGGLE.instantiate()
 	_mute.name = "Mute"
@@ -132,12 +159,16 @@ func _ready() -> void:
 		_share_text.append(text)
 		line.hide()
 	add_child(reports)
+	reports.visibility_changed.connect(_show_shares)
+	add_child(_briefing)
+	_briefing.dismissed.connect(_about.grab_focus)
+	_briefing.route_requested.connect(chapter_requested.emit)
 	reports.dismissed.connect(_buttons.receipt.grab_focus)
 	_buttons.receipt.add_theme_font_size_override("font_size", 16)
 	set_busy(true)
 
 
-func _label(text: String, area: Rect2, points: int, color: Color, book := false) -> Label:
+func _label(text: String, area: Rect2, points: int, color: Color) -> Label:
 	var node := Label.new()
 	add_child(node)
 	node.position = area.position
@@ -148,8 +179,6 @@ func _label(text: String, area: Rect2, points: int, color: Color, book := false)
 	node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	node.add_theme_color_override(&"font_color",color)
 	node.add_theme_font_size_override(&"font_size",points)
-	if book:
-		node.add_theme_font_override(&"font",_face)
 	node.text = text
 	return node
 
@@ -175,27 +204,10 @@ func _make_button(id: String, caption: String, area: Rect2, primary: bool, icon 
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	var inset := 49 if icon else 0
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT if icon else HORIZONTAL_ALIGNMENT_CENTER
-	button.add_theme_font_size_override(&"font_size",23 if primary else 18)
-	var base := Color("e3b978") if primary else Color("0d1d25eb")
-	var edge := Color("f6d395") if primary else Color("516267")
-	for state: String in ["normal","hover","pressed","disabled"]:
-		var bg := base
-		var border := edge
-		match state:
-			"hover":
-				bg = Color("f0ca8d") if primary else Color("25333aed")
-				border = GOLD
-			"pressed":
-				bg = base.darkened(0.13)
-				border = GOLD
-			"disabled":
-				bg = base.darkened(0.21)
-		button.add_theme_stylebox_override(state,_style(bg,border,inset))
-	var focus := _style(Color.TRANSPARENT,LIGHT)
-	focus.set_expand_margin_all(3.0)
-	button.add_theme_stylebox_override(&"focus",focus)
-	for state: String in ["font_color","font_focus_color","font_hover_color","font_pressed_color"]:
-		button.add_theme_color_override(state, Color("241b11") if primary else LIGHT)
+	button.clip_text = true
+	if icon or id in ["Weather", "Place"]:
+		button.add_theme_stylebox_override("normal", _style(Color.TRANSPARENT, Color.TRANSPARENT, inset))
+	Skin.button(button, "primary" if primary else "secondary")
 	return button
 
 
@@ -270,7 +282,7 @@ func _draw() -> void:
 	var panel := PackedVector2Array([Vector2.ZERO,Vector2(490,0),Vector2(673,0),
 			Vector2(673,720),Vector2(490,720),Vector2(0,720)])
 	draw_polygon(panel,PackedColorArray([shade,Color("07141edc"),edge,edge,Color("07141edc"),shade]))
-	var center := Vector2(85,75)
+	var center := Vector2(66,46)
 	for radius in [14.0,18.0]:
 		draw_arc(center,radius,0,TAU,48,Color("b49762"),1.1,true)
 	for i in 4:
@@ -279,11 +291,51 @@ func _draw() -> void:
 		var tip := center + axis*(27.0 if i%2==0 else 21.0)
 		draw_colored_polygon(PackedVector2Array([center,tip,center+side*5.0]),GOLD)
 		draw_colored_polygon(PackedVector2Array([center,tip,center-side*5.0]),Color("906332"))
-	for y in [264,349]:
-		draw_line(Vector2(65,y),Vector2(508,y),Color("af946865"),1,true)
+	for y in [194,260]:
+		draw_line(Vector2(48,y),Vector2(524,y),Color("af946865"),1,true)
 	for j in 3:
-		var x:=169.0+111.0*j
-		draw_line(Vector2(x,281),Vector2(x,330),Color("adc8c12d"),1,true)
+		var x:=160.0+119.0*j
+		draw_line(Vector2(x,202),Vector2(x,252),Color("adc8c12d"),1,true)
+
+
+func reset_focus() -> void:
+	_focus_name = "begin"
+	_briefing.hide()
+
+
+func _show_shares() -> void:
+	for i in _shares.size():
+		_shares[i].get_parent().visible = not reports.visible and not _share_text[i].text.is_empty()
+
+
+func _show_briefing() -> void:
+	if _busy or _storage_hold:
+		return
+	reports.hide()
+	_focus_name = "about"
+	_briefing.open(_person_name, _person, _chapter, true)
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or _busy or reports.visible or heroes.get_popup().visible:
+		return
+	if not event is InputEventKey or not event.pressed:
+		return
+	if _briefing.visible:
+		if event.keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			_briefing.close()
+		return
+	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
+		return
+	var rows := [[_buttons.saves, _mute], [heroes, _about], [_buttons.begin, _buttons.map, _buttons.preset_open],
+		[_buttons.bag, _buttons.gear], [_buttons.progress, _buttons.receipt], [_buttons.trial, _buttons.journal]]
+	for i in runs.buttons.size():
+		rows[i + 1].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])
+	rows.append([_zoom_down, _zoom_reset, _zoom_up, _place, _weather])
+	Navigation.link(rows)
+	if Navigation.move(get_viewport().gui_get_focus_owner(), event.keycode):
+		get_viewport().set_input_as_handled()
 
 
 func _request(op: String) -> void:
@@ -318,6 +370,7 @@ func set_busy(busy: bool) -> void:
 	runs.set_busy(busy or _storage_hold)
 	_busy = busy
 	heroes.disabled = busy or _storage_hold
+	_about.disabled = heroes.disabled
 	for op in _buttons:
 		_buttons[op].disabled = busy or (_storage_hold and op not in ["begin", "bag", "saves"])
 	for control: Button in [_zoom_down,_zoom_reset,_zoom_up,_place,_weather]:
@@ -401,13 +454,22 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	_hero.text = "%s     ·     Уровень %s" % [data.founder,data.level]
 	_hero.visible = heroes.current.is_empty()
 	var person: Dictionary = data if _hero.visible else heroes.current
-	_equipment.text = data.weapon
-	if not _hero.visible:
-		if not person.busy_reason.is_empty():
-			_equipment.text = person.busy_reason
-		elif person.id != data.heroes[0].id:
-			_equipment.text = "Свободен  ·  выбор для сравнения и развития"
-	for label: Label in [_guild,_hero,_equipment]:
+	_person = person
+	_person_name = person.get("name", data.founder)
+	_chapter = data.briefing if data.get("briefing") is Dictionary else {}
+	var role: Dictionary = person.role if person.get("role") is Dictionary else {}
+	_badge.present(role.get("id"))
+	heroes.position.x = 94 if _badge.visible else 48
+	heroes.size.x = 344 - heroes.position.x
+	_equipment.text = role.get("title", "")
+	_membership.text = role.get("guild_role", "")
+	_goal.text = _chapter.get("title", "Выберите маршрут")
+	_summary.text = _chapter.get("text", "Проверьте состав отряда перед отправкой. В бою герои действуют сами.")
+	if data.get("storage_hold", false):
+		_briefing.hide()
+		_goal.text = "Походы остановлены"
+		_summary.text = "Откройте сумку и освободите место. Продолжить можно только вручную."
+	for label: Label in [_guild, _hero, _equipment, _membership, _goal, _summary]:
 		label.tooltip_text=label.text
 		label.mouse_filter=MOUSE_FILTER_PASS
 	var amounts := [person.attack,person.health,data.gold,data.metal]
@@ -422,7 +484,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	for i in _shares.size():
 		var share := _shares[i]
 		var shown := share.tracked(goal, i)
-		share.get_parent().visible = shown
+		share.get_parent().visible = shown and not reports.visible
 		var text := _share_text[i]
 		text.text = ""
 		if shown:
@@ -430,9 +492,9 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 			text.text = share.caption + "\n" + share.names + " · " + str(group.get("title", ""))
 		text.tooltip_text = text.text
 	var active := int(data.room) > 0 and not data.has("runs")
-	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Маршрут и отряд"
+	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Выбрать поход"
 	_buttons.preset_open.visible = not active and data.get("has_preset", false)
-	_buttons.begin.size.x = 293 if active or _buttons.preset_open.visible else 444
+	_buttons.begin.size.x = 300 if active or _buttons.preset_open.visible else 476
 	_buttons.begin.tooltip_text = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"
 	_buttons.map.visible = active
 	_buttons.map.tooltip_text = "Отряд, маршруты, добыча и шансы"
@@ -440,7 +502,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	var caption := reports.update_rows(rows, data.get("runs", []))
 	_buttons.receipt.text = caption if reports.has_rows() else "Итог вылазки"
 	_buttons.receipt.visible = data.last or reports.has_rows()
-	_buttons.saves.size.x = 215 if _buttons.receipt.visible else 444
+	_buttons.progress.size.x = 232 if _buttons.receipt.visible else 476
 	_buttons.gear.tooltip_text="Сравнить вещи и открыть кузницу" if data.forge else "Кузница откроется после первой победы"
 	_storage_hold = data.get("storage_hold", false) == true
 	set_busy(false)
@@ -448,15 +510,15 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 		reports.hide()
 		_buttons.preset_open.hide()
 		_buttons.map.hide()
-		_buttons.begin.size.x = 444
+		_buttons.begin.size.x = 476
 		_buttons.begin.text = "Продолжить походы"
 		_buttons.begin.tooltip_text = "Проверить место в сохранении и продолжить с остановленного шага."
 		message("Походы остановлены. Освободите место в сохранении через разбор в сумке. Затем нажмите «Продолжить походы».", true)
 		if focus_entry and is_visible_in_tree():
 			_buttons.bag.grab_focus()
 		return
-	var focus: Button = _buttons.get(_focus_name,_buttons.begin)
+	var focus: Button = _about if _focus_name == "about" else _buttons.get(_focus_name,_buttons.begin)
 	if focus_entry and is_visible_in_tree():
 		(focus if focus.visible else _buttons.begin).grab_focus()
 	if focus_entry:
-		message("")
+		message("Стрелки · выбор     Enter · открыть     Esc · назад")

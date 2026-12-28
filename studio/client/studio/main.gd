@@ -60,6 +60,10 @@ var _screens: Dictionary
 var _delayed_error := ""
 
 
+func _enter_tree() -> void:
+	preload("res://r02/insignia/interface.gd").apply(self)
+
+
 func _ready() -> void:
 	_screens = {
 		"home":$Home, "progress":$Progress, "journal":$Journal, "receipt":$Receipt,
@@ -79,6 +83,7 @@ func _ready() -> void:
 	$Fight.runs.observe.connect(_observe)
 	$Home.heroes.requested.connect(_send)
 	$Home.requested.connect(_navigate)
+	$Home.chapter_requested.connect(_chapter_map)
 	$Home.weather_changed.connect($Outdoors.set_weather)
 	$Home.place_changed.connect($Outdoors.set_place)
 	$Home.zoom_changed.connect($Outdoors.set_zoom)
@@ -665,6 +670,13 @@ func _stock_page(slot: int, index: int) -> void:
 	_send({"op":"stock_page","slot":slot,"index":index})
 
 
+func _chapter_map(pair: Vector2i) -> void:
+	if page != "home" or not pending.is_empty() or snapshot.get("storage_hold", false):
+		return
+	_map_pair = pair
+	_navigate("map")
+
+
 func _navigate(op: String) -> void:
 	if op == "return_report":
 		_show_report()
@@ -980,6 +992,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_return_list = false
 	if reset:
 		$Home.reports.reset()
+		$Home.reset_focus()
 		_comparison = {}
 		$Bag.clear_storage()
 		$Progress.path_choices().clear()

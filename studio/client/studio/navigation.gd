@@ -23,10 +23,10 @@ static func link(rows: Array) -> void:
 		var row: Array = visible_rows[i]
 		for j in row.size():
 			var node: Control = row[j]
-			node.focus_neighbor_left = node.get_path_to(row[j - 1])
-			node.focus_neighbor_right = node.get_path_to(row[(j + 1) % row.size()])
-			node.focus_neighbor_top = node.get_path_to(_near(node, visible_rows[i - 1]))
-			node.focus_neighbor_bottom = node.get_path_to(_near(node, visible_rows[(i + 1) % visible_rows.size()]))
+			node.focus_neighbor_left = node.get_path_to(row[maxi(0, j - 1)])
+			node.focus_neighbor_right = node.get_path_to(row[mini(j + 1, row.size() - 1)])
+			node.focus_neighbor_top = node.get_path_to(_near(node, visible_rows[maxi(0, i - 1)]))
+			node.focus_neighbor_bottom = node.get_path_to(_near(node, visible_rows[mini(i + 1, visible_rows.size() - 1)]))
 
 
 static func _near(node: Control, row: Array) -> Control:
