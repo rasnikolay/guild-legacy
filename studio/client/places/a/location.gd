@@ -33,13 +33,13 @@ func set_environment(seconds: float, daylight: float, rain: float, wind: float) 
 	var sway := 0.012 + 0.073 * breeze
 	var drift := sin(t * 0.18) * (26.0 + 17.0 * breeze)
 
+	$Wet.modulate = Color(far, wet * (0.54 + 0.035 * sin(t * 2.71)))
+	$Sun.position = Vector2(25.0 + 95.0 * sway * gust, 207.0 + 3.0 * sin(t * 0.78))
 	if terrace != null:
 		$Depth.modulate = Color("394e79").lerp(Color.WHITE,day) * cloud
 		$Air.modulate = Color(far,0.12 + 0.39 * wet)
 		$Air.position = Vector2(300 + drift, 18 + 4 * sin(t * 0.23))
-		$Wet.modulate = Color(far, wet * (0.54 + 0.035 * sin(t * 2.71)))
 		$Sun.modulate = Color(Color.WHITE, sun * (0.24 + 0.025 * gust))
-		$Sun.position = Vector2(25 + 95 * sway * gust,207 + 3 * sin(t * 0.78))
 		return
 
 	$Depth.modulate = far
@@ -47,9 +47,7 @@ func set_environment(seconds: float, daylight: float, rain: float, wind: float) 
 	$Air.position = Vector2(46.0 + drift, 118.0 + 5.0 * sin(t * 0.23))
 	$Middle.modulate = mid
 	$Ground.modulate = Color("647fa4").lerp(Color.WHITE, day) * cloud
-	$Wet.modulate = Color(far, wet * (0.54 + 0.035 * sin(t * 2.71)))
 	$Sun.modulate = Color(Color.WHITE, sun * (0.6 + 0.05 * gust))
-	$Sun.position = Vector2(25.0 + 95.0 * sway * gust, 207.0 + 3.0 * sin(t * 0.78))
 
 	$Rear.modulate = mid
 	$Rear.rotation = sway * (0.87 * sin(t * 1.48 - 0.7) + 0.35 * gust)
