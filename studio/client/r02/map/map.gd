@@ -3,6 +3,7 @@ extends Control
 const Personal := preload("res://r02/progress/personal.gd")
 
 signal close_requested()
+signal blade_requested(context: Dictionary)
 signal tempo_requested(request: Dictionary)
 signal depart_requested(key: String)
 signal party_requested(request: Dictionary)
@@ -57,6 +58,8 @@ var _comparison := preload("res://r02/map/comparison.gd").new()
 var _from_report := false
 var _can_measure := false
 var _can_compare := false
+var _blade_enabled := false
+var _blade := {}
 var _crest := Crest.new()
 var _tempo: Dictionary = {}
 var _editing := -1
@@ -135,6 +138,7 @@ func _ready() -> void:
 	add_child(_comparison)
 	_comparison.requested.connect(party_requested.emit)
 	_comparison.closed.connect(_close_comparison)
+	_comparison.sharpen_requested.connect(_visit_blade)
 	_style(%Company, false)
 	%Company.clip_text = true
 	%Company.pressed.connect(_open_party)
@@ -375,6 +379,7 @@ func present(view: Dictionary) -> void:
 	_tracking_enabled = view.get("contribution_enabled", false)
 	_can_measure = view.get("cycles_enabled", false)
 	_can_compare = view.get("compare_enabled", false)
+	_blade_enabled = view.get("sharpen_return_enabled", false)
 	_research = view.focus if view.get("until_focus_enabled", false) and view.get("focus") is Dictionary else {}
 	if not keep or not _orders_enabled:
 		_order = {}
@@ -436,6 +441,8 @@ func present(view: Dictionary) -> void:
 	_select(choice)
 	if show_plan and not _routes.is_empty() and Navigator.pair(_routes[choice]) == selected:
 		_show_plan(_saved, view.get("message", ""))
+	elif panel == "blade":
+		_party.hide()
 	elif panel == "depart":
 		_resume_departure(intent)
 	elif retry and not _party.retry_problem.is_empty():
@@ -530,7 +537,7 @@ func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1
 		problem = hero.reason
 	$Page.hide()
 	_party.hide()
-	_comparison.open(route, _party.slots, hero, room, problem, report)
+	_comparison.open(route, _party.slots, hero, room, problem, report, _blade_enabled)
 
 
 func _open_cycles() -> void:
@@ -547,7 +554,45 @@ func receive_cycles(view: Dictionary) -> void:
 
 func receive_comparison(view: Dictionary) -> void:
 	if _comparison.visible:
+		_blade = {}
+		if _blade_enabled and view.get("sharpen") is Dictionary:
+			_blade = {"item":view.sharpen.item_id, "hero":view.hero_id, "level":int(view.sharpen.level),
+				"room":int(view.room), "route":selection(), "slots":_party.slots.duplicate(), "report":_from_report}
 		_comparison.receive(view)
+
+
+func _visit_blade(id: String) -> void:
+	if _stale or _pending or _closing or not _comparison.is_visible_in_tree() or id.is_empty() or _blade.get("item") != id:
+		return
+	if selection() != _blade.route or _party.slots != _blade.slots:
+		return
+	blade_requested.emit(_blade.duplicate(true))
+
+
+func suspend_blade() -> void:
+	_comparison.hide()
+	_nav.present([], 0)
+	for card in _cards:
+		card.clear_picture()
+
+
+func resume_blade(view: Dictionary, context: Dictionary) -> void:
+	_reopen = "blade"
+	present(view)
+	if _routes.is_empty() or not %Company.visible:
+		$Page.show()
+		show_error("Сравнение больше недоступно.")
+		return
+	if not context.report:
+		_open_party(context.hero)
+	if selection() != context.route or _party.slots != context.slots or context.has("error"):
+		$Page.hide()
+		_party.hide()
+		_comparison.open(_routes[_selected], _party.slots, {}, context.room,
+			context.get("error", "Путь или состав изменился. Проверьте отряд."), context.report)
+		return
+	compare(context.hero, context.room, context.report, context.route)
+	_comparison.restore_sharpen_focus()
 
 
 func _close_comparison() -> void:

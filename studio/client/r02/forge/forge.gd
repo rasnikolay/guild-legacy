@@ -29,6 +29,7 @@ enum State { BROWSE, REVIEW, WAITING, CLOSING }
 var _view: Dictionary
 var _offer: Dictionary
 var _mode := SHARPEN
+var _blade_only := false
 var _state := State.BROWSE
 var _pending_token := ""
 var _sent: Dictionary
@@ -94,6 +95,7 @@ func current_mode() -> String:
 func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
+	_blade_only = view.get("from_comparison", false)
 	var previous_mode := _mode
 	var success: bool = _state == State.WAITING and view.get("confirmed_token") == _pending_token
 	# После _render в _offer уже будет другая цена и другая ступень.
@@ -158,7 +160,7 @@ func _reset() -> void:
 
 
 func _select(mode: String) -> void:
-	if _state != State.BROWSE:
+	if _state != State.BROWSE or (_blade_only and mode != SHARPEN):
 		return
 	_mode = mode
 	_render()
@@ -265,8 +267,13 @@ func _buttons() -> void:
 	_configure.position.x = 1072 if _alloy.visible else 900
 	_configure.size.x = 176 if _alloy.visible else 348
 	$Hint.visible = not _configure.visible and not _alloy.visible
-	$Pick.disabled = not browsing
-	_back.text = "Отмена" if reviewing else "Назад"
+	$Pick.disabled = not browsing or _blade_only
+	_salvage.disabled = not browsing or _blade_only
+	if _blade_only:
+		_configure.hide()
+		_alloy.hide()
+		$Hint.show()
+	_back.text = "Отмена" if reviewing else ("К сравнению" if _blade_only else "Назад")
 	_back.disabled = _state == State.CLOSING
 	_review.disabled = not browsing or not _reason.is_empty()
 	_review.tooltip_text = _reason
@@ -307,7 +314,7 @@ func _show_wait() -> void:
 
 
 func _go_back() -> void:
-	if _state == State.CLOSING:
+	if _state == State.CLOSING or (_blade_only and _state == State.WAITING):
 		return
 	if _state == State.REVIEW:
 		_state = State.BROWSE
@@ -374,7 +381,9 @@ func _input(event: InputEvent) -> void:
 		return
 	var buttons: Array[Button] = [_back]
 	if _state == State.BROWSE:
-		buttons.append_array([_sharpen, _salvage, $Pick])
+		buttons.append(_sharpen)
+		if not _blade_only:
+			buttons.append_array([_salvage, $Pick])
 		if _alloy.visible:
 			buttons.append(_alloy)
 		if _configure.visible:

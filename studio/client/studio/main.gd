@@ -26,6 +26,7 @@ var _receipt_scroll := 0
 var _forecast := {}
 var _review_runs := {}
 var _comparison := {}
+var _blade_trip := {}
 var _personal_trip := {}
 var _editing_set := -1
 var _leaving := ""
@@ -80,6 +81,7 @@ func _ready() -> void:
 	$Saves.requested.connect(_send)
 	$Map.tempo_requested.connect(_send)
 	$Map.party_requested.connect(_send)
+	$Map.blade_requested.connect(_visit_blade)
 	$Fight.tempo_requested.connect(_save_run)
 	$Map.depart_requested.connect(_by_key.bind("depart"))
 	for screen in [$Bag,$Gear,$Forge,$Journal,$Progress,$Trial,$Fight,$Receipt,$Saves,$Map]:
@@ -301,6 +303,17 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		if not _blade_trip.is_empty() and not answer.has("home"):
+			if op in ["forge", "confirm"]:
+				_blade_trip.error = last_error
+				_send({"op":"map", "refresh":true})
+				return
+			if op == "map":
+				_delayed_error = last_error
+				_send({"op":"home"})
+				return
+			if op == "bag":
+				_blade_trip = {}
 		if page == "receipt":
 			if op == "replace_target" and not answer.has("home") and not _report_id.is_empty():
 				_skill_goal = {}
@@ -345,6 +358,21 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if not _blade_trip.is_empty():
+		if destination == "bag" and op == "bag":
+			for row in answer.view.rows:
+				if row.id == _blade_trip.item and row.owner_id == _blade_trip.hero and row.can_forge and row.rank == "+%d" % _blade_trip.level and not row.key.is_empty():
+					_send({"op":"forge", "key":row.key})
+					return
+			_blade_trip.error = "Клинок изменился или занят. Проверьте набор заново."
+			_send({"op":"map", "refresh":true})
+			return
+		if destination == "forge":
+			if answer.view.get("item_id") != _blade_trip.item or answer.view.get("owner_id") != _blade_trip.hero:
+				_blade_trip.error = "Изменился клинок или его владелец."
+				_send({"op":"map", "refresh":true})
+				return
+			answer.view.from_comparison = true
 	if page == "receipt" and destination == "progress" and not _receipt_check.is_empty():
 		var expected := _receipt_check
 		_receipt_check = {}
@@ -566,6 +594,17 @@ func _navigate(op: String) -> void:
 	_send({"op":op})
 
 
+func _visit_blade(context: Dictionary) -> void:
+	if page != "map" or not _blade_trip.is_empty():
+		return
+	if not pending.is_empty():
+		$Map.show_error("Идёт расчёт. Откройте сравнение повторно.")
+		return
+	_blade_trip = context
+	_send({"op":"bag"})
+	_cover()
+
+
 func _adjust_hero(id: String, attempt: String) -> void:
 	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
 	_forecast = {"hero":id, "attempt":attempt}
@@ -716,6 +755,9 @@ func _finish() -> void:
 
 
 func _leave() -> void:
+	if page == "forge" and not _blade_trip.is_empty():
+		_send({"op":"map", "refresh":true})
+		return
 	if page == "bag" and not _salvage_research.is_empty():
 		_send({"op":"progress"})
 		return
@@ -765,7 +807,11 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		$Gear.discard_sets()
 	if reset or next not in ["receipt", "progress", "gear", "forge", "map", "bag", "fight"]:
 		_personal_trip = {}
-	if reset or next not in ["receipt", "map"]:
+	if reset or next not in ["map", "forge"]:
+		if not _blade_trip.is_empty():
+			$Map.discard()
+			_blade_trip = {}
+	if reset or (next not in ["receipt", "map"] and _blade_trip.is_empty()):
 		_forecast = {}
 	if reset:
 		$Home.reports.reset()
@@ -812,7 +858,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			answer.view.focus_id = _report_item
 	if next == "home":
 		_return_report = false
-	if former == "map" and next != "map":
+	if former == "map" and next == "forge" and not _blade_trip.is_empty():
+		$Map.suspend_blade()
+	elif former == "map" and next != "map":
 		if not reset and _forecast.is_empty() and answer.get("ok", false):
 			_map_pair = $Map.selection()
 		$Map.discard()
@@ -838,7 +886,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_ticket=""
 	if next == "saves" or (next == "home" and former == "progress"):
 		_skill_goal = {}
-	if next != _skill_return and next != "progress":
+	if next != _skill_return and next != "progress" and _blade_trip.is_empty():
 		_skill_return = ""
 	snapshot=answer.home
 	if next in ["home", "gear", "progress", "bag"]:
@@ -957,7 +1005,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Forge.resume_workshop(_returning.mode)
 				_returning = {}
 		"map":
-			if former == "forge" and not _source_trip.is_empty():
+			if former == "forge" and not _source_trip.is_empty() and _blade_trip.is_empty():
 				answer.view.selected = _source_trip.route
 				answer.view.selected_difficulty = _source_trip.difficulty
 				if answer.view.get("orders_enabled", false):
@@ -985,6 +1033,11 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				answer.view.message = ("Цель · " + goal + "  " + str(answer.view.get("message", ""))).strip_edges()
 			if snapshot.has("runs"):
 				answer.view.runs = snapshot.runs
+			if not _blade_trip.is_empty():
+				var context := _blade_trip
+				_blade_trip = {}
+				$Map.resume_blade(answer.view, context)
+				return
 			$Map.present(answer.view)
 			if former == "progress" and _skill_return == "map" and _skill_goal.has("distribution"):
 				$Map.prepare_group(_skill_goal, answer.view.get("focus"))
