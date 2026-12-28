@@ -9,14 +9,21 @@ const ATTACKS := {"power_strike":"Мощный удар", "sweep":"Размах"
 
 static func _recipient(members: Array, hit: Dictionary) -> Dictionary:
 	var id: Variant = hit.get("victim_id")
-	if id is String and not id.is_empty():
-		for member in members:
-			if member.hero_id == id:
-				return member
-	return {}
+	if not id is String or id.is_empty():
+		return {}
+	var found := {}
+	for member in members:
+		if member.hero_id == id:
+			if not found.is_empty():
+				return {}
+			found = member
+	return found
 
 
 static func _linked(hit: Dictionary, ticks: int) -> bool:
+	for key in ["tick", "action_id", "by_action_id"]:
+		if typeof(hit.get(key)) not in [TYPE_INT, TYPE_FLOAT] or int(hit[key]) != hit[key]:
+			return false
 	var tick := int(hit.get("tick", -1))
 	return (tick >= 16 and tick < ticks and int(hit.get("action_id", 0)) > 0
 			and int(hit.get("by_action_id", 0)) > 0 and hit.action_id != hit.by_action_id)
@@ -27,8 +34,10 @@ static func _stagger(member: Dictionary, members: Array, ticks: int) -> String:
 	if not hit is Dictionary or not ATTACKS.has(hit.get("by_attack")) or not _linked(hit, ticks):
 		return ""
 	var tick := int(hit.tick)
-	var due := int(hit.get("contact_tick", -1))
-	if int(member.get("interrupted", 0)) <= 0 or due <= tick or due - tick >= 28:
+	if typeof(hit.get("contact_tick")) not in [TYPE_INT, TYPE_FLOAT]:
+		return ""
+	var due := int(hit.contact_tick)
+	if due != hit.contact_tick or int(member.get("interrupted", 0)) <= 0 or due <= tick or due - tick >= 28:
 		return ""
 	# Only the interruption happened. The planned strike can lie beyond this room.
 	var victim := _recipient(members, hit)
@@ -39,11 +48,15 @@ static func _stagger(member: Dictionary, members: Array, ticks: int) -> String:
 
 static func _guard(row: Dictionary, members: Array, ticks: int) -> String:
 	var hit: Variant = row.facts.get("best_guard")
-	if not hit is Dictionary or not _linked(hit, ticks) or hit.get("by_attack") not in ["cover", "brace_hit"]:
+	if (not hit is Dictionary or not _linked(hit, ticks) or hit.tick < 76
+			or hit.get("by_attack") not in ["cover", "brace_hit"]):
 		return ""
 	var victim := _recipient(members, hit)
 	if victim.is_empty() or victim.hero_id == row.hero_id:
 		return ""
+	for key in ["absorbed", "blocked", "hp_loss"]:
+		if typeof(hit.get(key)) not in [TYPE_INT, TYPE_FLOAT] or int(hit[key]) != hit[key]:
+			return ""
 	var absorbed := int(hit.get("absorbed", -1))
 	var blocked := int(hit.get("blocked", -1))
 	var loss := int(hit.get("hp_loss", -1))
@@ -70,19 +83,25 @@ static func _reply(facts: Dictionary, ticks: int) -> String:
 	return line + "У врага осталось %d здоровья. Шаг %d · потеря от обхода %d." % [hp, due, loss]
 
 
-static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0) -> PackedStringArray:
+static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0,
+		links: Variant = null) -> PackedStringArray:
 	var lines := PackedStringArray()
 	var f: Dictionary = row.facts if row.get("facts") is Dictionary else {}
 	var reply := _reply(f, ticks)
 	if not reply.is_empty():
 		lines.append(reply)
 	if not f.is_empty():
-		var guard_line := _guard(row, members, ticks)
-		if not guard_line.is_empty():
-			lines.append(guard_line)
-		var stagger := _stagger(row, members, ticks)
-		if not stagger.is_empty():
-			lines.append(stagger)
+		# A validated line has one owner: the linked row or the plain summary.
+		# Never guess the recipient of an older interruption from formation order.
+		for key in ["best_guard", "heavy_stagger"]:
+			var line := _guard(row, members, ticks) if key == "best_guard" else _stagger(row, members, ticks)
+			if line.is_empty():
+				continue
+			var victim := _recipient(members, f[key])
+			if links is Array and not victim.is_empty() and victim.hero_id != row.hero_id:
+				links.append({"text":line, "hero_id":victim.hero_id, "name":victim.name, "kind":key})
+			else:
+				lines.append(line)
 	if row.get("pair") in ["guard", "tempo"] and row.has("pair_spent"):
 		var guard: bool = row.pair == "guard"
 		var label := "Связка «Защита»" if guard else "Связка «Темп»"
