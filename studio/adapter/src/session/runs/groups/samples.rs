@@ -278,3 +278,126 @@ fn итог_должен_брать_версию_удара_из_завершё�
         assert_eq!(archived["battle"]["focused_power"], focused);
     }
 }
+
+fn report_time(s: &State, n: u64) -> Value {
+    let mut report = crate::session::views::archived(s, n).unwrap();
+    rotation::describe(&mut report, s, n);
+    cycles::attach_timing(&mut report, s, n);
+    report
+}
+
+#[test]
+fn время_отчёта_должно_остаться_личным_пока_вторая_группа_на_паузе() {
+    let mut before = recruited();
+    before.sort_rules = Rules {
+        automatic: true,
+        gray: Rule::Salvage,
+        green: Rule::Salvage,
+        blue: Rule::Salvage,
+    };
+    let path = atlas::offer(
+        &before,
+        "map",
+        guild_systems::drops::atlas_data::get(4, 0).unwrap(),
+    )
+    .unwrap();
+    let slots = ["1", "", "", "", ""].map(str::to_string);
+    let cmd = atlas::depart(&before, "map", &path.key, Some(slots)).unwrap();
+    let mut s = before.apply(before.revision, cmd).unwrap().unwrap();
+    cycles::start(&before, &mut s).unwrap();
+    let first = s.sequence();
+    s = add(s, 2);
+    let second = s.sequence();
+    for _ in 0..3 {
+        s.focus_run(second).unwrap();
+        s.trails.playback = Some(Playback {
+            speed: Speed::Normal,
+            paused: true,
+        });
+        let mut live = results(&s);
+        for row in &mut live.pending {
+            if row.run_id == second {
+                row.used = 0;
+                row.pause_window_units = 60;
+                row.member_reports.clear();
+            } else {
+                row.used = row.tick;
+            }
+        }
+        live.time.add(&s, 60, live.pending.iter());
+        s = copy(&live.settle(&s).unwrap());
+    }
+    let initial = report_time(&s, first);
+    assert!(initial["income"].is_null());
+    assert_eq!(initial["timing"]["cycles"], "1");
+    assert_eq!(initial["timing"]["steps"], initial["steps"]);
+    assert!(initial["timing"].get("activity").is_none());
+    let saved = s.trails.company.samples[&first].clone();
+    assert_eq!(saved.metal, 1);
+    s.focus_run(second).unwrap();
+    s.trails.playback = Some(Playback::BACKGROUND);
+    s = copy(&timed(&s).settle(&s).unwrap());
+    assert_eq!(report_time(&s, first)["timing"], initial["timing"]);
+    for _ in 0..2 {
+        s = copy(&timed(&s).settle(&s).unwrap());
+    }
+    let reopened = report_time(&s, first);
+    assert_eq!(reopened["timing"]["active_units"], saved.active.to_string());
+    assert_eq!(reopened["timing"]["activity"]["paused_units"], "0");
+    assert_eq!(reopened["gold"], initial["gold"]);
+    assert_eq!(reopened["auto_metal"], initial["auto_metal"]);
+    assert_eq!(
+        report_time(&s, second)["timing"]["activity"]["paused_units"],
+        "180"
+    );
+    assert_eq!(s.trails.company.samples[&first].elapsed, 360);
+    assert_eq!(s.trails.company.samples[&second].elapsed, 360);
+    s.trails.company.samples.remove(&first);
+    let missing = report_time(&s, first);
+    assert!(missing.get("timing").is_none());
+    assert_eq!(missing["gold"], initial["gold"]);
+}
+
+#[test]
+fn время_отчёта_должно_включать_поражение_после_выдачи_серии() {
+    let mut s = add(recruited(), 1);
+    let id = s.sequence();
+    s.trails.playback = Some(Playback {
+        speed: Speed::Normal,
+        paused: false,
+    });
+    s.enable_series(None).unwrap();
+    s = finish(s);
+    let n = s.attempt_for(id).unwrap();
+    let mut live = timed(&s);
+    let row = &mut live.pending[0];
+    let r = &mut row.member_reports[0];
+    r.won = false;
+    r.hero_hp = 0;
+    r.damage_taken = 25;
+    row.threats[0].pressure.contacts = 1;
+    row.threats[0].pressure.hp_loss = 25;
+    row.threats[0].fatal = Some(guild_systems::room::Fatal {
+        actor_id: 1,
+        action_id: 1,
+        tick: 14,
+        threat: "pressure".into(),
+        phase: "opening".into(),
+    });
+    let mut end = copy(&live.settle(&s).unwrap());
+    let report = report_time(&end, n);
+    assert_eq!(report["steps"], "15");
+    assert_eq!(
+        report["timing"],
+        json!({"cycles":"2","steps":"60","active_units":"240",
+        "activity":{"active_units":"240","paused_units":"0","other_units":"0"}})
+    );
+    assert_eq!(report["income"]["wins"], "1");
+    assert_eq!(report["income"]["losses"], "1");
+    assert_eq!(report["income"]["gold"], "6");
+    assert_eq!(report["income"]["members"][0]["xp"], "30");
+    end.trails.company.samples.get_mut(&id).unwrap().metal += 1;
+    let mismatched = report_time(&end, n);
+    assert!(mismatched.get("timing").is_none());
+    assert_eq!(mismatched["income"], report["income"]);
+}
