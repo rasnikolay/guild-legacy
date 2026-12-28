@@ -20,10 +20,14 @@ var _heading := Label.new()
 var _objective := Label.new()
 var _facts := RichTextLabel.new()
 var _caption := Label.new()
+var _hint := Label.new()
+const Briefing := preload("res://studio/briefing.gd")
+const Marks := preload("res://r02/insignia/marks.gd")
 const Portrait := preload("res://r02/progress/portrait.gd")
 var edit := Button.new()
 var _portraits: Array[Portrait] = []
 var _names: Array[Label] = []
+var _history: Array[HBoxContainer] = []
 var _empty := Label.new()
 
 const GOLD := Color("ffdb8d")
@@ -103,6 +107,24 @@ func _ready() -> void:
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		title.mouse_filter = MOUSE_FILTER_PASS
 		_names.append(title)
+		var strip := HBoxContainer.new()
+		_put(strip, Rect2(title.position.x, 562, 156, 26))
+		var caption := Label.new()
+		Interface.label(caption, "note")
+		caption.text = "Применял"
+		caption.mouse_filter = MOUSE_FILTER_IGNORE
+		strip.add_child(caption)
+		for move in ["sweep", "brace_hit"]:
+			var icon := TextureRect.new()
+			icon.name = move
+			icon.custom_minimum_size = Vector2(26, 26)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.texture = Marks.texture(move)
+			icon.mouse_filter = MOUSE_FILTER_IGNORE
+			strip.add_child(icon)
+		strip.hide()
+		_history.append(strip)
 	_put(_empty, Rect2(40,508,792,80))
 	Interface.label(_empty,"body")
 	_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -114,11 +136,9 @@ func _ready() -> void:
 	Interface.button(choose,"primary")
 	choose.text = "Выбрать путь"
 	choose.pressed.connect(_accept)
-	var hint := Label.new()
-	_put(hint,Rect2(40,622,792,58))
-	Interface.label(hint,"body")
-	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint.text = "Выбор пути сохранит строй. Отправка — отдельным действием."
+	_put(_hint,Rect2(40,622,792,58))
+	Interface.label(_hint,"body")
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hide()
 
 
@@ -139,6 +159,7 @@ func open(routes: Array, current: int, edges: Array, members: Array, home: Dicti
 	edit.visible = editable
 	_empty.visible = members.is_empty()
 	_empty.text = "В строю пока нет героев. Выберите отряд перед отправкой." if editable else "Состав пока неизвестен"
+	var story := Briefing.yard_story(home.get("briefing"))
 	for i in _portraits.size():
 		var id: String = members[i] if i < members.size() else ""
 		_portraits[i].present(home,id)
@@ -152,7 +173,23 @@ func open(routes: Array, current: int, edges: Array, members: Array, home: Dicti
 				if person.get("role") is Dictionary:
 					label.text += "\n" + person.role.title
 				break
+		var strip := _history[i]
+		strip.hide()
+		label.size.y = 80
 		label.tooltip_text = label.text
+		if _portraits[i].visible:
+			var moves := Briefing.used_moves(story, id)
+			if not moves.is_empty():
+				label.size.y = 54
+				for move in ["sweep", "brace_hit"]:
+					strip.get_node(move).visible = moves.has(move)
+				label.tooltip_text += "\nУже применял, включая резерв · " + ", ".join(moves.values())
+				strip.tooltip_text = label.tooltip_text
+				strip.accessibility_name = label.tooltip_text
+				strip.show()
+	_hint.text = "Выбор пути сохранит строй. Отправка — отдельным действием."
+	if _history.any(func(strip): return strip.visible):
+		_hint.text += "\nЗнаки показывают применённые ранее приёмы, включая резерв."
 	for i in _indices.size():
 		var row: Dictionary = routes[_indices[i]]
 		_places.append(row)

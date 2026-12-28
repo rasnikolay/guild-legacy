@@ -15,7 +15,7 @@ var heading := Label.new()
 var _links := {}
 var _held := {}
 var _hero_id := ""
-var _portrait := preload("res://r02/progress/portrait.gd").new(true)
+var _portrait := preload("res://r02/progress/portrait.gd").new(true, false, true)
 var _badge := preload("res://r02/insignia/role.gd").new()
 var _rank := Label.new()
 var _hint := Label.new()
@@ -112,6 +112,29 @@ static func contribution(row: Dictionary) -> String:
 	return text
 
 
+static func yard_story(chapter: Variant) -> Dictionary:
+	if not chapter is Dictionary or chapter.get("stage") != "complete":
+		return {}
+	if not chapter.get("lesson") is Dictionary or chapter.lesson.get("training") != true:
+		return {}
+	var story: Variant = chapter.get("signal")
+	if not story is Dictionary or not story.get("ready") is bool:
+		return {}
+	if not story.get("sweep_ids") is Array or not story.get("brace_hit_ids") is Array:
+		return {}
+	return story
+
+
+static func used_moves(story: Dictionary, hero_id: String) -> Dictionary:
+	var moves := {}
+	if not hero_id.is_empty():
+		if hero_id in story.get("sweep_ids", []):
+			moves["sweep"] = "Размах"
+		if hero_id in story.get("brace_hit_ids", []):
+			moves["brace_hit"] = "Защитный удар"
+	return moves
+
+
 static func lessons(chapter: Dictionary) -> Array:
 	var result := []
 	if chapter.get("stage") != "complete" or not chapter.get("lesson") is Dictionary:
@@ -161,6 +184,11 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 		if chapter.stage == "vaults":
 			story = story.replace(". Пройдите три зала", ".\n\nПройдите три зала")
 		_section(chapter.title, story)
+		var episode := yard_story(chapter)
+		_section(episode.get("title", "Во дворе"), episode.get("text", ""))
+		var moves := used_moves(episode, _hero_id)
+		if not moves.is_empty():
+			_section("Герой уже применял", ", ".join(moves.values()) + " (включая резерв)", true)
 	if person.get("role") is Dictionary:
 		var role: Dictionary = person.role
 		_badge.present(role.get("id"))
@@ -222,6 +250,7 @@ func _arrange() -> void:
 		return
 	var limit := 402 if route.visible else (464 if _hint.visible else 496)
 	var height := clampi(body.get_content_height() + 2, 32, limit)
+	body.tooltip_text = "Page Up / Page Down · прокрутить" if body.get_content_height() > height else ""
 	body.size.y = height
 	route.position.y = body.position.y + height + 24
 	other.position.y = route.position.y
