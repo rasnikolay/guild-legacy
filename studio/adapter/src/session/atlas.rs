@@ -1,5 +1,7 @@
 //! Выбор в атласе ничего не изменяет. Ключ проверяется при подтверждении.
 use crate::{arena::Scenario, gear, names};
+#[cfg(test)]
+use guild_systems::grants::CURRENT;
 use guild_systems::{
     campaign::{Command, FOUNDER, State, mission::Mission},
     drops::atlas_data::{Offer, Variant, open_edges, variants},
@@ -7,8 +9,6 @@ use guild_systems::{
     treasury::FIRST_WIN_METAL,
 };
 use serde_json::{Value, json};
-#[cfg(test)]
-use guild_systems::grants::CURRENT;
 
 pub(crate) const TITLES: [&str; 3] = ["Каменные своды", "Высокий перевал", "Затопленная роща"];
 const HINT: [&str; 3] = [
@@ -541,3 +541,6 @@ mod tests {
 
 #[cfg(test)]
 mod catalogue_tests;
+
+#[cfg(test)]
+mod overview_tests;
