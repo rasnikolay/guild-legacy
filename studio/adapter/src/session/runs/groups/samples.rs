@@ -1,0 +1,168 @@
+use super::*;
+use crate::session::{atlas, recover_write};
+
+fn copy(s: &State) -> State {
+    decode(&encode(s).unwrap()).unwrap()
+}
+fn add(s: State, hero: u64) -> State {
+    let mut next = assign(s.clone(), hero);
+    cycles::start(&s, &mut next).unwrap();
+    copy(&next)
+}
+fn query(s: &State, hero: u64) -> Value {
+    let map = atlas::view(s, "q").unwrap();
+    let route = map["routes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == 3 && r["difficulty"] == 0)
+        .unwrap();
+    let slots = [hero.to_string(), "".into(), "".into(), "".into(), "".into()];
+    cycles::view(s, "q", route["key"].as_str().unwrap(), slots).unwrap()
+}
+fn timed(s: &State) -> Live {
+    let mut live = results(s);
+    for row in &mut live.pending {
+        row.used = row.tick;
+    }
+    live.time.add(60, live.pending.iter());
+    live
+}
+fn finish(mut s: State) -> State {
+    for _ in 0..3 {
+        s = copy(&timed(&s).settle(&s).unwrap());
+    }
+    s
+}
+#[test]
+fn полные_циклы_должны_сохранить_общее_окно_и_личные_зачёты() {
+    let mut s = add(add(recruited(), 1), 2);
+    s.trails.playback = Some(Playback::BACKGROUND);
+    let mut delta = cycles::Time::default();
+    delta.add(12, std::iter::empty());
+    delta.apply(&mut s);
+    let gold = s.treasury.balance().gold;
+    let end = finish(s);
+    let v = query(&end, 1);
+    let groups = v["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    for g in groups {
+        assert_eq!(g["elapsed_units"], "192");
+        assert_eq!(g["steps"], "45");
+        assert_eq!(g["cycles"], "1");
+        assert_eq!(g["loot"], "1");
+        assert_eq!(g["members"][0]["mastery"]["basic"], "3");
+    }
+    assert_ne!(groups[0]["active_units"], groups[1]["active_units"]);
+    assert_eq!(
+        groups
+            .iter()
+            .map(|g| g["gold"].as_str().unwrap().parse::<u64>().unwrap())
+            .sum::<u64>(),
+        end.treasury.balance().gold - gold
+    );
+}
+#[test]
+fn разные_начала_не_должны_склеиваться_при_одинаковых_выплатах() {
+    let mut s = add(recruited(), 1);
+    let mut delta = cycles::Time::default();
+    delta.add(4, std::iter::empty());
+    delta.apply(&mut s);
+    let end = finish(add(s, 2));
+    assert_eq!(query(&end, 1)["groups"].as_array().unwrap().len(), 1);
+}
+#[test]
+fn неполный_цикл_и_смена_выбора_не_должны_давать_факт() {
+    let s = add(recruited(), 1);
+    let s = copy(&timed(&s).settle(&s).unwrap());
+    assert_eq!(s.trails.company.samples.values().next().unwrap().ticks, 0);
+    let mut end = copy(&timed(&s).settle(&s).unwrap());
+    end = copy(&timed(&end).settle(&end).unwrap());
+    assert_eq!(query(&end, 1)["matched"], true);
+    end.skills.training = true;
+    end.loadouts[0].set_selection(guild_systems::skills::Selection::from_ids([1, 0, 0]).unwrap());
+    assert_eq!(query(&end, 1)["matched"], false);
+    assert_eq!(query(&end, 1)["groups"], json!([]));
+}
+#[test]
+fn потеря_ответа_не_должна_повторить_наблюдение() {
+    let mut s = add(recruited(), 1);
+    s.enable_series(Some(100)).unwrap();
+    let id = s.active.unwrap().attempt;
+    let mut before = copy(&timed(&s).settle(&s).unwrap());
+    before = copy(&timed(&before).settle(&before).unwrap());
+    let mut stale = timed(&before);
+    let next = timed(&before).settle(&before).unwrap();
+    let mut current = before.clone();
+    recover_write(&mut current, &next, copy(&before));
+    assert_eq!(current, before);
+    recover_write(&mut current, &next, copy(&next));
+    assert!(stale.settle(&current).is_err());
+    let after = part(&current, 101);
+    let a = &after.trails.company.samples[&id];
+    assert_eq!((a.wins, a.elapsed), (1, 420));
+    assert_eq!(part(&after, 101).trails.company.samples[&id].elapsed, 420);
+}
+
+#[test]
+fn один_зал_двух_героев_должен_считать_время_группы_один_раз() {
+    let before = recruited();
+    let map = atlas::view(&before, "q").unwrap();
+    let key = map["routes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == 3 && r["difficulty"] == 0)
+        .unwrap()["key"]
+        .as_str()
+        .unwrap();
+    let cmd = atlas::depart(
+        &before,
+        "q",
+        key,
+        Some(["1", "2", "", "", ""].map(str::to_string)),
+    )
+    .unwrap();
+    let mut s = before.apply(before.revision, cmd).unwrap().unwrap();
+    cycles::start(&before, &mut s).unwrap();
+    for _ in 0..3 {
+        let mut live = timed(&s);
+        let row = &mut live.pending[0];
+        let mut other = row.member_reports[0];
+        other.hero_id = HeroId::new(2).unwrap();
+        other.useful.basic = 5;
+        other.mastery = other.useful.mastery();
+        row.member_reports.push(other);
+        row.threats.push(row.threats[0].clone());
+        s = copy(&live.settle(&s).unwrap());
+    }
+    let a = s.trails.company.samples.values().next().unwrap();
+    assert_eq!((a.ticks, a.wins), (45, 1));
+    assert_eq!(a.members[0].earned[0], 3);
+    assert_eq!(a.members[1].earned[0], 9);
+    assert_eq!(a.gold, s.trails.history.last_grant.unwrap().gold);
+}
+
+#[test]
+fn поражение_должно_остаться_без_выдуманной_выдачи() {
+    let s = add(recruited(), 1);
+    let mut live = timed(&s);
+    let row = &mut live.pending[0];
+    let r = &mut row.member_reports[0];
+    r.won = false;
+    r.hero_hp = 0;
+    r.damage_taken = 25;
+    row.threats[0].pressure.contacts = 1;
+    row.threats[0].pressure.hp_loss = 25;
+    row.threats[0].fatal = Some(guild_systems::room::Fatal {
+        actor_id: 1,
+        action_id: 1,
+        tick: 14,
+        threat: "pressure".into(),
+        phase: "opening".into(),
+    });
+    let end = copy(&live.settle(&s).unwrap());
+    let a = end.trails.company.samples.values().next().unwrap();
+    assert_eq!((a.losses, a.wins, a.gold, a.metal, a.xp), (1, 0, 0, 0, 0));
+    assert_eq!(a.members[0].earned[0], 1);
+}

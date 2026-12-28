@@ -24,6 +24,7 @@ mod options;
 mod pairs;
 mod room;
 mod runs;
+mod samples;
 mod series;
 mod skills;
 mod sorting;
@@ -247,6 +248,8 @@ struct Body {
     until_personal: Vec<(u64, u64, String)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pairs: Option<pairs::Saved>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    samples: Vec<samples::Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reserves: Option<options::Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -616,6 +619,7 @@ impl Body {
             targets: targets::capture(state),
             specialties: specialties::capture(state),
             pairs: pairs::capture(state),
+            samples: samples::capture(state)?,
             reserves: options::Kind::Reserve.capture(state),
             reactions: options::Kind::Reaction.capture(state),
             support: crate::company::support::capture(&state.skills),
@@ -867,6 +871,7 @@ impl Body {
             order.until_focus =
                 Some(guild_systems::skills::focus::Research::parse(&id).ok_or(INVALID)?);
         }
+        samples::restore(&mut state, self.samples)?;
         series::check_links(&state)?;
         state.validate_in(catalogue)?;
         Ok(state)
@@ -938,6 +943,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || !envelope.body.shield_bonus.is_empty()
             || envelope.body.specialties.is_some()
             || envelope.body.pairs.is_some()
+            || !envelope.body.samples.is_empty()
             || envelope.body.reserves.is_some()
             || envelope.body.reactions.is_some()
             || !envelope.body.targets.is_empty()

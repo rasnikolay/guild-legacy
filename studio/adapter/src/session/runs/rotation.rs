@@ -185,6 +185,7 @@ impl Live {
         } else {
             Vec::new()
         };
+        let sample = cycles::Room::take(draft, row, self);
         *draft = draft
             .apply_with_cycle(
                 revision,
@@ -194,6 +195,13 @@ impl Live {
             )
             .map_err(explain)?
             .ok_or(STALE)?;
+        if let Some(mut tracked) = draft.trails.company.samples.remove(&row.run_id)
+            && sample
+                .and_then(|sample| sample.record(draft, row, &mut tracked))
+                .is_some()
+        {
+            draft.trails.company.samples.insert(row.run_id, tracked);
+        }
         orders::update(draft, n, failed)?;
         for (hero, effect) in pair_effects {
             if draft

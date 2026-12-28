@@ -139,6 +139,18 @@ impl Live {
         }
         let mut rows = self.fleet.away_slice(at, &inputs, frames)?;
         rows.sort_by_key(|v| (v.row.at, v.row.run_id));
+        if !s.trails.company.samples.is_empty() {
+            // Единая граница часов уже записана при выдаче бюджета. Resume
+            // расходует только боевые шаги из него.
+            let common = rows
+                .iter()
+                .filter_map(|v| v.row.proposal.map(|p| p.credited_secs))
+                .max()
+                .unwrap_or(0);
+            let mut delta = cycles::Time::default();
+            delta.add(common * 240, rows.iter().map(|v| &v.row));
+            delta.apply(s);
+        }
         self.anticipate(s, rows.iter().map(|v| &v.row))?;
         let mut remaining = BTreeMap::new();
         let mut used = 0;

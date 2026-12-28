@@ -178,6 +178,10 @@ enum Request {
     StopRepeat {
         run_id: String,
     },
+    CompareCycles {
+        key: String,
+        slots: [String; 5],
+    },
     CompareSets {
         key: String,
         slots: [String; 5],
@@ -605,6 +609,10 @@ impl Session {
                     paused,
                 })
             }
+            CompareCycles { key, slots } if self.page == Page::Map => {
+                let view = runs::cycles::view(&self.state, &self.prefix, &key, slots)?;
+                Ok(json!({"ok":true,"page":"compare_cycles","view":view}))
+            }
             CompareSets {
                 key,
                 slots,
@@ -896,6 +904,7 @@ impl Session {
         self.persist(next)
     }
     fn persist(&mut self, mut next: State) -> Result<bool, String> {
+        runs::cycles::start(&self.state, &mut next)?;
         runs::away::mark(&mut next)?;
         // И предшествующий, и новый подтверждаемый исход могут содержать факты,
         // которых больше не будет в поле last после очередной вылазки.
@@ -928,6 +937,7 @@ impl Session {
                 }
             }
         }
+        self.live.time = Default::default();
         self.state = next;
         Ok(true)
     }

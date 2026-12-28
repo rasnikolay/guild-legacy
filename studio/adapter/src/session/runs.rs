@@ -1,6 +1,7 @@
 //! Один физический интервал для всех назначений. На потоке интерфейса только
 //! расчёт, подтверждение границы и запись выполняет Worker.
 pub(super) mod away;
+pub(super) mod cycles;
 pub(super) mod rotation;
 use super::{Command, Page, Playback, STALE, Session, State, Value, explain, json, room, views};
 use crate::arena::{
@@ -15,6 +16,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct Live {
     fleet: Fleet,
+    pub(super) time: cycles::Time,
     catch: Option<away::Catch>,
     pending: Vec<Row>,
     observed: Option<u64>,
@@ -220,6 +222,9 @@ impl Live {
             self.observed
         };
         let mut rows = self.fleet.advance(Interval::Live(1), &input, observer)?;
+        if !s.trails.company.samples.is_empty() {
+            self.time.add(4, rows.iter());
+        }
         let mut view = if transition { json!({}) } else { self.view(s)? };
         if let Some(row) = rows.iter_mut().find(|row| Some(row.run_id) == observer) {
             view["events"] = Value::Array(std::mem::take(&mut row.events));
@@ -235,6 +240,7 @@ impl Live {
             return Err(STALE.into());
         }
         let mut draft = s.clone();
+        self.time.apply(&mut draft);
         for id in ids(s) {
             let Some(arena) = self.fleet.get(id) else {
                 continue;
@@ -262,6 +268,7 @@ impl Live {
     }
     fn settle(&mut self, s: &State) -> Result<State, String> {
         let mut draft = s.clone();
+        std::mem::take(&mut self.time).apply(&mut draft);
         let mut rows = std::mem::take(&mut self.pending);
         // Живой кадр даёт не более четырёх шагов. Остаток этого же кадра
         // полностью закрываем до записи и до следующей команды темпа.
@@ -297,6 +304,9 @@ impl Live {
             }
             let observed = self.observed.filter(|_| !self.crossing);
             rows = self.fleet.advance(Interval::Resume, &next, observed)?;
+            let mut time = cycles::Time::default();
+            time.add(0, rows.iter());
+            time.apply(&mut draft);
             if let Some(row) = rows
                 .iter_mut()
                 .find(|r| Some(r.run_id) == observed && r.used > 0)
@@ -482,6 +492,7 @@ mod groups {
     }
     mod contracts;
     mod research;
+    mod samples;
     fn recruited() -> State {
         let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
         s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
