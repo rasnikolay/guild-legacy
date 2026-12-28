@@ -230,8 +230,10 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 	using_reaction = false
 	_landing = 0.0
 	_threat = ""
-	if _scene_id in [2, 7, 8, 9] and not _armored and not _hero:
-		_model.pair_side = 0.0
+	if not _armored and not _hero:
+		_model.rank_lift = 0.0
+		if _scene_id in [2, 7, 8, 9]:
+			_model.pair_side = 0.0
 	if _intent != null:
 		_intent.hide()
 	position = home
@@ -372,8 +374,10 @@ func prepare_aid(provider: int) -> void:
 
 
 func signal_intent(kind: String, phase: float, victim: int, late: bool, preparing: bool,
-		seat := -1, answered := false, pressure_side := 0.0) -> void:
+		seat := -1, answered := false, pressure_side := 0.0, ranked := false) -> void:
 	_threat = kind
+	if ranked and preparing and _compact and not _armored and not _hero:
+		_model.rank_lift = 1.0 if _model.crested else -1.0
 	if _scene_id == 9 and not _armored and not _hero:
 		_model.pair_side = pressure_side if kind == "pressure" else 0.0
 	elif _scene_id in [2, 7, 8] and not _armored and not _hero:

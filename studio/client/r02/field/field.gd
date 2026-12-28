@@ -53,6 +53,7 @@ class Motion:
 	var threat := ""
 	var late := false
 	var struck := false
+	var ranked := false
 	var fan := false
 	var reply_id := 0
 	var reserve := false
@@ -611,7 +612,15 @@ func _action(event: Dictionary) -> void:
 		return
 	match event.kind:
 		"started":
-			_motions[actor] = Motion.new(event)
+			motion = Motion.new(event)
+			# В пятёрке каждый корпус следует своему замаху. Поздний
+			# контакт без начала не восстанавливает подготовку.
+			motion.ranked = (_targets.size() == 5 and _targets.has(actor)
+					and motion.attack == "counter" and motion.threat in ["pressure", "flank"]
+					and motion.id > 0 and motion.id == event.action_id and actor == event.actor_id
+					and motion.aim == event.victim_id and motion.start == event.tick
+					and motion.due == event.contact_tick and motion.due > motion.start)
+			_motions[actor] = motion
 		"interrupted":
 			if motion != null and motion.id == int(event.action_id):
 				if (_route_id == 2 and _targets.size() == 5 and _targets.has(actor) and not motion.struck
@@ -781,7 +790,7 @@ func _render(selected: int, view: Dictionary) -> void:
 				var show_row := _route_id in [7, 8, 9] or (_route_id == 2 and _targets.size() == 5)
 				actor.signal_intent(motion.threat, phase, victim.emblem if victim.slot >= 0 else -1,
 						motion.late, not motion.struck, victim.slot if show_row else -1,
-						motion.reply_id > 0, sides.get(id, 0.0))
+						motion.reply_id > 0, sides.get(id, 0.0), motion.ranked and _tick < motion.due)
 			# Announced breadth is only a preparation. Recover from the actual contacts.
 			var multiple := motion.fan if motion.struck else motion.victims.size() > 1
 			actor.advance(motion.destination, phase, not motion.struck, motion.attack, multiple)
