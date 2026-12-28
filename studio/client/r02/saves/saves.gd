@@ -20,6 +20,8 @@ var _count: Label
 var _empty: Label
 var _title: Label
 var _form: Control
+var _campaigns: Label
+var _founding := preload("res://r02/insignia/founding.tscn").instantiate() as Control
 var _guild: LineEdit
 var _founder: LineEdit
 var _new: Button
@@ -45,7 +47,7 @@ func _ready() -> void:
 	GuildUI.label(_board.label(_board, "Наследие гильдии", Rect2(102, 14, 412, 60), 26, Board.PAPER), "title")
 	_hint = _board.label(_board, "", Rect2(518, 22, 730, 44), 17, Board.SOFT)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_board.label(_board, "Кампании", Rect2(50, 103, 364, 44), 24, Board.PAPER, true)
+	_campaigns = _board.label(_board, "Кампании", Rect2(50, 103, 364, 44), 24, Board.PAPER, true)
 	_count = _board.label(_board, "", Rect2(414, 103, 176, 44), 17, Board.SOFT)
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_empty = _board.label(_board, "Кампаний пока нет", Rect2(48, 402, 544, 40), 22, Board.SOFT)
@@ -57,9 +59,11 @@ func _ready() -> void:
 	_export = _board.action("Экспортировать", Rect2(944, 462, 280, 52), _choose_file.bind(true))
 	_open = _board.action("Открыть кампанию", MAIN, _request_row.bind("open"), true)
 	_confirm = _board.action("Создать отдельную копию", MAIN, _confirm_copy, true)
-	_back = _board.action("Назад · Esc", Rect2(40, 638, 48, 44), _return)
+	_back = _board.action("", Rect2(40, 638, 48, 44), _return)
 	_build_form()
+	_back.tooltip_text = "Назад · Esc"
 	GuildUI.button(_back, "back")
+	_back.size = Vector2(48, 44)
 	for button: Button in [_open, _confirm, _create]:
 		GuildUI.button(button, "primary")
 	for button: Button in [_import, _backup, _export]:
@@ -80,15 +84,27 @@ func _build_form() -> void:
 	_board.add_child(_form)
 	_form.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_form.mouse_filter = MOUSE_FILTER_IGNORE
+	_form.add_child(_founding)
+	_founding.position = Vector2(48, 112)
 	_guild = _board.field(_form, "Название гильдии", 179)
 	_founder = _board.field(_form, "Имя основателя", 302)
-	_board.label(_form, "У каждой кампании свои герои и своё имущество.",
-		Rect2(648, 421, 576, 36), 18, Board.SOFT)
-	_board.label(_form, "Остальные кампании сохранятся.",
-		Rect2(648, 458, 576, 36), 18, Board.SOFT)
+	_board.label(_form, "Другие кампании сохранятся.", Rect2(648, 438, 576, 36), 18, Board.SOFT)
 	_create = _board.action("Создать гильдию", MAIN, _submit_form, true)
 	_guild.text_submitted.connect(_founder.grab_focus.unbind(1))
 	_founder.text_submitted.connect(_submit_form.unbind(1))
+	for control: Control in [_guild, _founder, _create, _back]:
+		control.focus_entered.connect(_form_hint.bind(control))
+
+
+func _form_hint(control: Control) -> void:
+	if not _creating:
+		return
+	var action := "Создать гильдию"
+	if control == _guild:
+		action = "К имени основателя"
+	elif control == _back:
+		action = "Отмена"
+	_hint.text = "Tab · следующее поле      Enter · %s      Esc · назад" % action
 
 
 func present(view: Dictionary) -> void:
@@ -193,8 +209,10 @@ func _refresh(source := "") -> void:
 	_controls()
 	_board.empty = _data.is_empty()
 	_board.queue_redraw()
-	_empty.visible = _board.empty
-	_list.visible = not _board.empty
+	_empty.visible = _board.empty and not _creating
+	_list.visible = not _board.empty and not _creating
+	for control: Control in [_campaigns, _count, _new, _import]:
+		control.visible = not _creating
 	_count.text = "Всего   %d" % _data.size()
 	GuildUI.button(_new, "primary" if _board.empty and _browsing() else "secondary")
 	_details.clear()
@@ -203,7 +221,7 @@ func _refresh(source := "") -> void:
 	_hint.text = "Стрелки · выбор      Enter · открыть      Esc · назад"
 	if _creating:
 		_title.text = "Новая кампания"
-		_hint.text = "Tab   Следующее поле      ·      Enter   Продолжить"
+		_form_hint(get_viewport().gui_get_focus_owner())
 	elif not _preview.is_empty():
 		match source:
 			"backup":
@@ -314,7 +332,7 @@ func _return() -> void:
 		_creating = false
 		_message("")
 		_refresh()
-		_new.grab_focus()
+		_focus_default()
 	else:
 		_pending = "close"
 		_controls()
@@ -429,9 +447,7 @@ func _input(event: InputEvent) -> void:
 		var selected: Button = _buttons[_index] if _index >= 0 else null
 		Navigation.link([[selected, _backup, _export], [_guild], [_founder], [_new, _import, _open, _create, _confirm], [_back]])
 		if owner != null and owner == selected and event.keycode in [KEY_UP, KEY_DOWN]:
-			if event.keycode == KEY_UP or _index + 1 < _buttons.size():
-				pass
-			else:
+			if event.keycode == KEY_DOWN and _index + 1 == _buttons.size():
 				_new.grab_focus()
 				get_viewport().set_input_as_handled()
 				return
