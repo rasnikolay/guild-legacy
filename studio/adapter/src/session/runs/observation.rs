@@ -1,7 +1,27 @@
 //! Короткая память текущего сеанса. Черновики исходов не видны до commit.
 use super::*;
-use crate::arena::{Arena, ComparisonPreview};
+use crate::arena::{Arena, ComparisonPreview, DecisionFacts, Secondary};
 use guild_systems::{formation::Slots, ids::HeroId};
+
+// Один контакт уже входит в blocked получателя. Здесь нет начисления.
+fn cover_contact(
+    facts: &DecisionFacts,
+    author: HeroId,
+    mut party: impl Iterator<Item = HeroId>,
+    tick: u64,
+) -> Option<Value> {
+    let hit = facts.best_guard?;
+    if facts.secondary != Some(Secondary::Cover)
+        || hit.by_attack != Secondary::Cover
+        || hit.tick > tick
+        || hit.absorbed == 0
+        || hit.victim_id.0 == author
+        || !party.any(|id| id == hit.victim_id.0)
+    {
+        return None;
+    }
+    Some(json!({"secondary":facts.secondary,"best_guard":hit}))
+}
 
 pub(in crate::session) struct Watch {
     key: [u8; 32],
@@ -128,8 +148,14 @@ impl Memory {
         if render["room"] != row.room || heroes.len() != row.member_reports.len() {
             return None;
         }
+        let same_checkpoint = row.checkpoint == a.checkpoint();
+        let facts = if same_checkpoint && row.member_reports.iter().any(|r| r.school_uses[0] > 0) {
+            a.decision_facts()
+        } else {
+            Vec::new()
+        };
         let mut members = Vec::new();
-        for (h, r) in heroes.iter().zip(&row.member_reports) {
+        for (index, (h, r)) in heroes.iter().zip(&row.member_reports).enumerate() {
             if h["hero_id"] != r.hero_id.get().to_string() {
                 return None;
             }
@@ -145,6 +171,16 @@ impl Memory {
             if r.school_uses[0] > 0 {
                 member["useful"]["cover"] = r.school_uses[0].into();
                 member["mastery"]["cover"] = r.school_mastery[0].into();
+                if facts.len() == heroes.len()
+                    && let Some(contact) = cover_contact(
+                        &facts[index],
+                        r.hero_id,
+                        row.member_reports.iter().map(|m| m.hero_id),
+                        row.tick,
+                    )
+                {
+                    member["facts"] = contact;
+                }
             }
             members.push(member);
         }
@@ -182,7 +218,7 @@ impl Memory {
             };
         }
         if row.checkpoint.order().is_none()
-            && row.checkpoint == a.checkpoint()
+            && same_checkpoint
             && s.assignment(n) == row.run_id
             && s.cycle(n) == row.cycle
             && s.active
@@ -329,6 +365,36 @@ impl Memory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn прикрытие_в_зале_должно_ссылаться_только_на_другого_участника() {
+        let author = HeroId::new(2).unwrap();
+        let ally = HeroId::new(1).unwrap();
+        let mut facts = DecisionFacts {
+            secondary: Some(Secondary::Cover),
+            best_guard: Some(crate::arena::BestGuard {
+                tick: 84,
+                action_id: 3,
+                by_action_id: 2,
+                by_attack: Secondary::Cover,
+                victim_id: crate::arena::Recipient(ally),
+                absorbed: 2,
+                blocked: 2,
+                hp_loss: 4,
+            }),
+            ..Default::default()
+        };
+        let show = |f: &DecisionFacts| cover_contact(f, author, [author, ally].into_iter(), 100);
+        let row = show(&facts).unwrap();
+        assert_eq!(row["secondary"], "cover");
+        assert_eq!(row["best_guard"]["victim_id"], "1");
+        assert_eq!(row["best_guard"]["tick"], 84);
+        assert_eq!(row["best_guard"]["absorbed"], 2);
+        for id in [author, HeroId::new(3).unwrap()] {
+            facts.best_guard.as_mut().unwrap().victim_id = crate::arena::Recipient(id);
+            assert!(show(&facts).is_none());
+        }
+    }
 
     #[test]
     fn личный_итог_должен_брать_цикл_только_из_подтверждённого_зала() {
