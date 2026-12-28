@@ -285,6 +285,9 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		_study.text = "%s · %s\n%s\nЗолото %s/%s · металл %s/%s · %s" % [title, research.title,
 			research.effect, research.have.gold, research.cost.gold, research.have.metal, research.cost.metal,
 			Research.caption(research)]
+		if view.get("contribution_enabled", false) and view.get("focus") is Dictionary and research.get("contribution") is Dictionary:
+			var totals := preload("res://r02/map/contribution.gd").totals(research.contribution)
+			_study.text += "\nВклад в текущую цель при открытии итога\n" + "\n".join(totals)
 		%Develop.text = ("Проверить цену · " if research.available else "К условиям · ") + research.title
 	metal_goal = {} if active else metal_candidate(view)
 	_metal.visible = not metal_goal.is_empty()

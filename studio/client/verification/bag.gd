@@ -206,6 +206,13 @@ func _check_receipt() -> void:
 	goal.busy_reason = ""
 	goal.missing.metal = 0
 	_expect(receipt.metal_candidate(view).is_empty(), "После выплаты лишний разбор не нужен")
+	view.contribution_enabled = true
+	goal.contribution = {"expected_gold":"18","gold":"6","metal":"1","groups":[
+		{"status":"done","assignment_id":"81","series":false,"wins":"1","losses":"0","gold":"6","metal":"1"},
+		{"status":"unknown","assignment_id":"82","series":true}],"reason":"Часть данных недоступна"}
+	receipt.present(view)
+	_expect(receipt._study.text.contains("Подтверждено · золото 6") and receipt._study.text.contains("нет подтверждённых данных"),
+		"Текущий вклад должен отличать недоступные итоги от нулевых")
 	view.erase("focus")
 	view.suggested = goal
 	goal.missing.metal = 1
