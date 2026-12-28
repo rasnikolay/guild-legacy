@@ -40,6 +40,7 @@ enum Mark { NONE, PASSAGE, PAIR, LEFT, RIGHT, ROOF }
 var _mark := Mark.NONE
 var _paired := false
 var _bench := false
+var _chimes := false
 
 
 func set_briefing(briefing: Variant) -> void:
@@ -61,11 +62,26 @@ func set_briefing(briefing: Variant) -> void:
 	var trained: bool = lesson is Dictionary and lesson.get("training") == true
 	var paired: bool = trained and lesson.get("watch") == true
 	var bench: bool = trained and lesson.get("infirmary") == true
-	if _mark != next or _paired != paired or _bench != bench:
+	var chimes := trained and _confirmed_pair(briefing.get("signal"))
+	if _mark != next or _paired != paired or _bench != bench or _chimes != chimes:
 		_mark = next
 		_paired = paired
 		_bench = bench
+		_chimes = chimes
 		queue_redraw()
+
+
+static func _confirmed_pair(data: Variant) -> bool:
+	if not data is Dictionary or data.get("ready") != true:
+		return false
+	if not data.get("sweep_ids") is Array or not data.get("brace_hit_ids") is Array:
+		return false
+	for first in data.sweep_ids:
+		if first is String and not first.is_empty():
+			for second in data.brace_hit_ids:
+				if second is String and not second.is_empty() and first != second:
+					return true
+	return false
 
 
 func configure(forge: bool, training: bool, drill: bool) -> void:
@@ -94,6 +110,8 @@ func _draw() -> void:
 	draw_texture_rect(PAVING, Rect2(577, 317, 576, 264), false, Color(shade, 0.79))
 	if _mark != Mark.NONE:
 		_threshold(shade, day)
+	if _chimes:
+		_gate_chimes(shade)
 	_fountain(shade, day)
 	if _paired:
 		_practice_rack(shade)
@@ -125,6 +143,30 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if _forge:
 		_wet_stone(day)
+
+
+func _gate_chimes(shade: Color) -> void:
+	draw_set_transform(Vector2(921,471))
+	draw_line(Vector2(-28,3),Vector2(23,1),Color("14213666"),6,true)
+	for x in [-22,22]:
+		draw_rect(Rect2(x-4,-67,8,69),IRON)
+		draw_rect(Rect2(x-3,-66,4,65),Color("ab673d")*shade)
+		draw_rect(Rect2(x-5,-9,10,9),Color("626571")*shade)
+	draw_line(Vector2(-30,-63),Vector2(30,-63),IRON,10,true)
+	draw_line(Vector2(-29,-65),Vector2(29,-65),Color("d99653")*shade,3,true)
+	for i in 2:
+		var length := 37 if i == 0 else 25
+		var hinge := Vector2(-9+18*i,-60)
+		var sway := _wind * 0.045 * sin(_time*(2.1+0.4*i))
+		draw_set_transform(Vector2(921,471)+hinge,sway)
+		draw_line(Vector2.ZERO,Vector2(0,10),IRON,3,true)
+		draw_circle(Vector2(0,8),4,Color("d49854")*shade,false,2,true)
+		draw_rect(Rect2(-7,9,14,length+2),IRON)
+		draw_rect(Rect2(-6,10,12,length),Color("b06431")*shade)
+		draw_rect(Rect2(-4,10,4,length),Color("ffcf74")*shade)
+		draw_rect(Rect2(-6,length+5,12,3),Color("ffedac")*shade)
+		draw_circle(Vector2(0,16),2,IRON)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _practice_rack(shade: Color) -> void:
