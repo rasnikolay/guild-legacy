@@ -120,15 +120,20 @@ func _run() -> void:
 	var work := DirAccess.open(home)
 	var campaign := DirAccess.open(args[0])
 	if not _check(work != null and campaign != null and not work.is_link(args[0]), "Недоступна тестовая папка"): return
-	campaign.include_hidden = true
-	if not _check(campaign.get_directories().is_empty() and campaign.file_exists(".gl-test")
-			and campaign.file_exists("studio-current.bin"), "Нужны метка и тестовая основа"): return
-	for file in campaign.get_files():
-		if not _check(not campaign.is_link(args[0].path_join(file)), "Ссылки не разрешены"): return
+	var folder := args[0].path_join("r02-studio-v4")
+	if not _check(campaign.file_exists(".gl-test") and not campaign.is_link(args[0].path_join(".gl-test"))
+			and not campaign.is_link(folder), "Нужны метка и тестовая основа"): return
+	var profile := DirAccess.open(folder)
+	if not _check(profile != null and profile.file_exists("studio-current.bin"), "Нужна тестовая запись"): return
+	profile.include_hidden = true
+	for file in profile.get_files():
+		if not _check(not profile.is_link(folder.path_join(file)), "Ссылки не разрешены"): return
+	for directory in profile.get_directories():
+		if not _check(not profile.is_link(folder.path_join(directory)), "Ссылки не разрешены"): return
 	var scene := load("res://studio/main.tscn") as PackedScene
 	if not _check(scene != null, "Не загружена обычная сцена"): return
 	_game = scene.instantiate()
-	_game.studio_root = args[0]
+	_game.studio_root = folder
 	_game.muted = true
 	root.add_child(_game)
 	if not await _wait("home"): return
