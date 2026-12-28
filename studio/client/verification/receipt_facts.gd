@@ -7,7 +7,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "team_goals" in args or "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "pressure_pair" in args or "team_goals" in args or "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -40,6 +40,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "pressure_pair" in OS.get_cmdline_user_args():
+		if _pressure_pair(page, view):
+			print("GL_RECEIPT_PRESSURE_PAIR_OK")
+			quit(0)
+		return
 	if "team_goals" in OS.get_cmdline_user_args():
 		if _team_goals(page, view):
 			print("GL_RECEIPT_TEAM_GOALS_OK")
@@ -1095,6 +1100,52 @@ func _roads(page: Receipt) -> void:
 		_fail("Без сложности нельзя выбирать маршрут по одному названию")
 		return
 	quit(0)
+
+
+func _pressure_pair(page: Receipt, source: Dictionary) -> bool:
+	source.run_id = "81"
+	source.slots = ["2", "3", "", "", ""]
+	source.battle.damage_taken = 5
+	var owner: Dictionary = source.members[1]
+	owner.damage_taken = 4
+	owner.facts = {"simultaneous_loss":4}
+	owner.threat_report = {
+		"pressure":{"contacts":2,"hp_loss":4,"blocked":0,"interrupted":0},
+		"heavy":{"contacts":0}, "flank":{"contacts":0}}
+	var view: Dictionary = JSON.parse_string(JSON.stringify(source))
+	var summary := page._overview
+	page.present(view)
+	var label: Label = summary._personal
+	if (summary._pair_width <= 0 or not label.text.begins_with("№3 А")
+			or not label.text.ends_with("удары по герою совпали в зале 3")
+			or label.accessibility_name != label.text or label.text.contains("Потери от")
+			or Receipt.Decisions.personal(view.members[1], true).count("Потери от одновременных ударов · 4") != 1):
+		_fail("Личный итог должен отметить получателя и оставить сумму только в подробностях")
+		return false
+	for change in ["hero", "group", "attempt", "zero", "mixed"]:
+		var other: Dictionary = view.duplicate(true)
+		match change:
+			"hero":
+				other.battle.moment.hero_id = "2"
+				other.battle.moment.actor_id = 0
+			"group":
+				other.slots[0] = "1"
+			"attempt":
+				other.attempt_id = "82"
+				other.members[1].erase("facts")
+			"zero":
+				other.members[1].facts.simultaneous_loss = 0
+			"mixed":
+				other.members[1].threat_report.pressure.contacts = 1
+				other.members[1].threat_report.heavy.contacts = 1
+		page.present(other)
+		var expected := "№2 А" if change == "hero" else "№3 А"
+		if (summary._pair_width != 0 or not label.text.begins_with(expected)
+				or label.text.contains("совпали") or label.accessibility_name != label.text):
+			_fail("Итог должен очищать отметку без подтверждения · " + change)
+			return false
+		page.present(view)
+	return true
 
 
 func _fail(reason: String) -> void:
