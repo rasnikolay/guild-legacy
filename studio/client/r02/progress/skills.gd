@@ -23,6 +23,7 @@ const Research := preload("res://r02/progress/research.gd")
 var _tree := Research.new()
 var _account := {}
 var _direct := false
+var _group_origin := ""
 var _reviewed := {}
 var _hidden: Array[Control] = []
 var _overview: Button
@@ -191,6 +192,7 @@ func _button(caption: String, rect: Rect2, callback: Callable) -> Button:
 func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_restore_controls()
 	_direct = false
+	_group_origin = ""
 	_account = account
 	_drill_link.tooltip_text = ""
 	_pending = false
@@ -438,7 +440,7 @@ func _render(message: String) -> void:
 	pairs_button.disabled = reviewing or _pending
 	_back.disabled = _pending
 	_back.visible = not reviewing
-	_back.tooltip_text = "К развитию · Esc"
+	_back.tooltip_text = "К узлу гильдии · Esc" if not _group_origin.is_empty() else "К развитию · Esc"
 	_back.accessibility_name = _back.tooltip_text
 	_preview.text = "Отмена · Esc" if reviewing else "Проверить выбор"
 	_commit.text = "Оплатить тренировку" if selected == "training" else "Подтвердить"
@@ -465,38 +467,45 @@ func _distribution(lines: PackedStringArray, reviewing: bool) -> void:
 			lines.append("Два отряда · " + plan.reason)
 		return
 	_detail.size.y = 342
-	var description := PackedStringArray(["Два отряда · прогноз"])
+	var description := PackedStringArray(["Два отряда · отправка по одному",plan.text])
 	for i in 2:
 		var group: Dictionary = plan.groups[i]
 		var ready: bool = not _tracking or not group.get("group_key", "").is_empty()
 		var sign := _signs[i]
-		var caption := "%d. %s · %s" % [i + 1, ", ".join(group.names),
-			preload("res://r02/map/navigator.gd").titled(group)]
+		var seats := PackedStringArray()
+		for place in group.slots.size():
+			if group.slots[place] != "":
+				seats.append("место %d · №%s" % [place + 1,group.slots[place]])
+		var caption := "%d. %s · %s" % [i + 1, preload("res://r02/map/navigator.gd").titled(group), ", ".join(seats)]
 		if ready and sign.preview(group):
 			caption += " · " + sign.caption
+		if ready and group.get("danger") is String and not group.danger.is_empty():
+			caption += "\n" + group.danger
 		if not group.repeat_reason.is_empty():
 			caption += "\n" + ("Повтор · " if ready else "") + group.repeat_reason
 		description.append(caption)
 		var button := _groups_on_map[i]
 		button.text = "Отряд %d → карта" % (i + 1) if ready else "Отряд %d недоступен" % (i + 1)
-		button.tooltip_text = caption + "\nТолько подготовка выбранного отряда. Отправка отдельно."
+		button.tooltip_text = caption + "\n" + ", ".join(group.names) + ". Отправка отдельно."
+		button.accessibility_description = button.tooltip_text
 		button.disabled = _pending or _refresh or not ready
 		button.show()
-	description.append(plan.text)
-	description.append("Останется собрать · золото %s · металл %s" % [plan.missing_after.gold, plan.missing_after.metal])
-	description.append("Каждый отряд готовится отдельно. Перед отправкой проверьте строй.")
+	description.append("Пути подобраны по нехватке золота. Силу отрядов проверьте на карте.")
 	if _tracking:
 		description.append("При отправке с тем же составом и маршрутом учтём вклад в цель. Места можно поменять.")
-	lines.insert(2 if _tracking and _focus.get("contribution") is Dictionary else 1, "\n".join(description))
+	lines.insert(1, "\n".join(description))
 
 
 func _draft_group(index: int) -> void:
 	if _pending or not _groups_on_map[index].is_visible_in_tree() or _groups_on_map[index].disabled:
 		return
 	var group: Dictionary = _focus.distribution.groups[index]
+	var context := {}
+	if _group_origin == selected:
+		context = {"guild_hero":_hero_id,"direct_entry":_direct,"group_index":index}
 	_pending = true
 	_render("")
-	travel.emit("map", {"id":selected, "title":_focus.title, "gold":int(_focus.cost.gold),
+	travel.emit("map", {"context":context,"id":selected, "title":_focus.title, "gold":int(_focus.cost.gold),
 		"metal":int(_focus.cost.metal), "selected":false, "source_route":group.route_id,
 		"source_difficulty":group.difficulty, "distribution":Contribution.snapshot(_focus.distribution), "group":index, "track_group":_tracking})
 
@@ -504,6 +513,7 @@ func _draft_group(index: int) -> void:
 func _open_tree(direct := false, message := "") -> void:
 	if _pending or not _enabled:
 		return
+	_group_origin = ""
 	_direct = direct
 	for node in get_children():
 		if node != _tree and node is Control and node.visible:
@@ -521,10 +531,17 @@ func _restore_controls() -> void:
 	_hidden.clear()
 
 
-func _show_card(id: String) -> void:
+func _show_card(id: String, preferred := 0) -> void:
 	_restore_controls()
 	_category = _group_of(id)
+	_group_origin = id if preferred in [0,1] and _tracking and Research.has_pair(_focus,id) else ""
 	_select(id)
+	if not _group_origin.is_empty():
+		for index in [preferred,1-preferred]:
+			var button := _groups_on_map[index]
+			if button.visible and not button.disabled:
+				button.grab_focus()
+				return
 	_choices[_groups[CATEGORIES[_category]].find(id)].grab_focus()
 
 
@@ -534,7 +551,7 @@ func _leave_guild_tree(id: String) -> void:
 		hide()
 		closed.emit()
 	else:
-		_show_card(id)
+		_show_card(id,-1)
 
 
 func _matches_review() -> bool:
@@ -655,6 +672,8 @@ func _choose(index: int) -> void:
 
 func _select(id: String) -> void:
 	if not _pending and _offer.is_empty():
+		if id != _group_origin:
+			_group_origin = ""
 		selected = id
 		_render("")
 
@@ -702,6 +721,11 @@ func leave() -> void:
 		var id := _previous_node
 		_previous_node = ""
 		_jump(id)
+	elif _offer.is_empty() and not _group_origin.is_empty():
+		_group_origin = ""
+		_open_tree(_direct)
+		if _tree._card.visible:
+			_tree._card.grab_focus()
 	elif _offer.is_empty():
 		hide()
 		closed.emit()

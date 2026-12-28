@@ -173,7 +173,11 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		elif hall and _skills.selected == target and _skills._actions.get(target,{}).get("category") == "guild":
 			if not (view.get("follow_up") is Dictionary and view.follow_up.get("research_id") == target
 					and view.follow_up.get("hero_id") == view.hero_id and _skills._actions[target].selected):
-				_skills._open_tree(direct,view.get("message",""))
+				if context.has("group_index") and _skills._tracking and preload("res://r02/progress/research.gd").has_pair(_skills._focus,target):
+					_skills._direct = direct
+					_skills._show_card(target,int(context.group_index))
+				else:
+					_skills._open_tree(direct,view.get("message",""))
 
 
 func _guild_entry() -> void:
@@ -307,7 +311,7 @@ func invalidate_path() -> bool:
 	_view.erase("follow_up")
 	_skills._anchor = ""
 	_skills._drill_link.tooltip_text = "Сначала обновим условия для этого героя"
-	var hall := _skills.visible and _skills._tree.visible
+	var hall := _skills.visible and (_skills._tree.visible or not _skills._group_origin.is_empty())
 	if hall:
 		_view.erase("skill_offer")
 		_skills.show_error("Казна или состав изменились. Обновите условия.")

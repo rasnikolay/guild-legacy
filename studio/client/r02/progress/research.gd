@@ -215,8 +215,32 @@ func _inspect(index: int) -> void:
 	_display()
 
 
+static func has_pair(goal: Dictionary, id: String) -> bool:
+	if goal.get("id") != id or goal.get("funded",false) or goal.get("selected",false) or not goal.get("distribution") is Dictionary:
+		return false
+	var groups: Variant = goal.distribution.get("groups")
+	if not groups is Array or groups.size() != 2:
+		return false
+	var ids := []
+	for group in groups:
+		if not group is Dictionary or not group.has_all(["route_id","difficulty","slots","names","gold","title","repeat_reason"]):
+			return false
+		if not group.slots is Array or group.slots.size() != 5 or group.slots.count("") == 5:
+			return false
+		for hero in group.slots:
+			if hero == "":
+				continue
+			if not hero is String or hero in ids:
+				return false
+			ids.append(hero)
+	return groups[0].route_id != groups[1].route_id and groups.any(func(group): return not group.get("group_key","").is_empty())
+
+
 func _display() -> void:
 	var row: Dictionary = _rows[_current]
+	var pair := not _review and has_pair(_goal,_current)
+	_card.text = "Два отряда" if pair else "Карточка умения"
+	_card.tooltip_text = "Сравнить два предложения. Каждый отряд отправляется отдельно." if pair else "Все умения и наборы"
 	var path := {}
 	_path(_current,_rows,path)
 	for i in _ids.size():
