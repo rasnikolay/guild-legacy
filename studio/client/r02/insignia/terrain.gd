@@ -1,6 +1,9 @@
 extends Control
 
 const VALLEY := preload("res://r02/landscapes/valley.png")
+const PAPER := preload("res://r02/landscapes/paper/Paper004_1K-JPG_Color.jpg")
+const GRAIN := preload("res://r02/landscapes/paper/grain.gdshader")
+const PAINTING_SIZE := Vector2(1184,424)
 const GLOW := preload("res://features/room_details/light.svg")
 const Landmark := preload("res://r02/landscapes/landmark.gd")
 const Ledger := preload("res://r02/insignia/ledger.gd")
@@ -27,7 +30,12 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_paper.centered = false
 	_paper.texture = VALLEY
-	_paper.scale = Vector2(1184,424) / VALLEY.get_size()
+	_paper.scale = PAINTING_SIZE / VALLEY.get_size()
+	var grain := ShaderMaterial.new()
+	grain.shader = GRAIN
+	grain.set_shader_parameter("paper", PAPER)
+	grain.set_shader_parameter("painting_size", PAINTING_SIZE)
+	_paper.material = grain
 	_paper.modulate = Color("c2d2db")
 	_paper.show_behind_parent = true
 	add_child(_paper)
