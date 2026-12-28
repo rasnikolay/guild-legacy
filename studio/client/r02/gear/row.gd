@@ -14,8 +14,8 @@ func configure(slot: int, title: String, item: Dictionary, marked: bool) -> void
 	_title = title
 	_item = item
 	_marked = marked
-	tooltip_text = title if item.is_empty() else "%s\n%s · %s" % [
-		ItemUI.title(item), item.get("quality", ""), item.get("stat", "")]
+	tooltip_text = title if item.is_empty() else "%s  %s  %s\n%s · %s" % [
+		item.get("name", ""), item.get("rank", ""), ItemUI.number(item), item.get("quality", ""), item.get("stat", "")]
 	if item.get("pinned", false):
 		tooltip_text += "\nЗакреплено · защита от разбора"
 	var protection := Art.set_protection(item)

@@ -4,6 +4,9 @@ signal requested(command: Dictionary)
 signal travel(source: Dictionary, item_id: String)
 signal closed()
 
+const GuildUI := preload("res://r02/insignia/interface.gd")
+const ItemUI := preload("res://r02/gear/item_ui.gd")
+const Nav := preload("res://studio/navigation.gd")
 const Art := preload("res://r02/gear/art.gd")
 const MODES := ["alloy_sharpen", "reforge"]
 const TITLES := ["Заточка со сплавом", "Смена свойства"]
@@ -23,6 +26,7 @@ var _apply: Button
 
 
 func _ready() -> void:
+	GuildUI.apply(self)
 	set_anchors_preset(PRESET_CENTER)
 	offset_left = -640
 	offset_right = 640
@@ -30,10 +34,11 @@ func _ready() -> void:
 	offset_bottom = 360
 	color = Color("#101e26")
 	add_child(_title)
-	_title.position = Vector2(40, 22)
-	_title.size = Vector2(1088, 48)
+	_title.position = Vector2(108, 22)
+	_title.size = Vector2(1020, 48)
 	_title.clip_text = true
-	_title.add_theme_font_size_override("font_size", 25)
+	GuildUI.label(_title, "title")
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for i in 2:
 		var plan := TextureRect.new()
 		add_child(plan)
@@ -51,17 +56,17 @@ func _ready() -> void:
 	_body.size = Vector2(798, 484)
 	_body.add_theme_font_size_override("normal_font_size", 19)
 	_body.focus_mode = FOCUS_ALL
-	_back = _button(Rect2(40, 624, 358, 56), leave)
-	_apply = _button(Rect2(698, 624, 534, 56), _submit)
+	_back = _button(Rect2(40, 24, 48, 44), leave)
+	_apply = _button(Rect2(698, 624, 534, 56), _submit, true)
 
 
-func _button(box: Rect2, callback: Callable) -> Button:
+func _button(box: Rect2, callback: Callable, primary := false) -> Button:
 	var button := Button.new()
 	add_child(button)
 	button.position = box.position
 	button.size = box.size
 	button.clip_text = true
-	button.add_theme_font_size_override("font_size", 19)
+	GuildUI.button(button, "primary" if primary else "secondary")
 	button.add_theme_constant_override("icon_max_width", 28)
 	button.pressed.connect(callback)
 	return button
@@ -92,17 +97,14 @@ func _strike(data: Dictionary) -> String:
 func _render(message := "") -> void:
 	var review := not _offer.is_empty()
 	var locked := review or _pending
-	var order: Array[Control] = []
 	var lines := PackedStringArray()
-	_title.text = "Мастерская · %s · сплав %s · чертежи %d/2" % [_view.name, _view.alloy, int(_view.plan_escort) + int(_view.plan_mining)]
+	_title.text = "Мастерская · %s · сплав %s · чертежи %d/2" % [ItemUI.title(_view), _view.alloy, int(_view.plan_escort) + int(_view.plan_mining)]
 	_title.tooltip_text = _title.text
 	_plans[0].visible = _view.plan_escort
 	_plans[1].visible = _view.plan_mining
 	for i in 2:
 		_tabs[i].disabled = locked
 		_tabs[i].modulate = Color("#ffda99") if i == _mode else Color.WHITE
-		if not locked:
-			order.append(_tabs[i])
 	if not message.is_empty():
 		lines.append(message)
 	var row: Dictionary = _offer if review else _view[MODES[_mode]]
@@ -128,8 +130,6 @@ func _render(message := "") -> void:
 		button.icon = Art.material(source.order)
 		button.disabled = _pending or not source.locked_reason.is_empty()
 		button.tooltip_text = source.locked_reason if button.disabled else source.risk
-		if not button.disabled:
-			order.append(button)
 		lines.append("%s · %s\n%s" % [source.title, source.risk, source.danger])
 		if not source.locked_reason.is_empty():
 			lines.append(source.locked_reason)
@@ -144,23 +144,12 @@ func _render(message := "") -> void:
 			lines.append("Повтор · " + source.repeat_reason)
 	_body.text = "\n\n".join(lines)
 	_body.scroll_to_line(0)
-	_back.text = "Отменить   Esc" if review else "К кузнице   Esc"
+	ItemUI.back(_back, "Отмена · Esc" if review else "К кузнице · Esc")
+	_apply.position.x = 40 if review else 698
 	_back.disabled = _pending
 	_apply.text = "Подтвердить расход" if review else "Проверить изменение"
 	_apply.disabled = _pending or _stale or not row.allowed or row.key.is_empty()
-	order.append(_body)
-	if not _pending:
-		order.append(_back)
-	if not _apply.disabled:
-		order.append(_apply)
-	for i in order.size():
-		var control := order[i]
-		control.focus_previous = control.get_path_to(order[i - 1])
-		control.focus_next = control.get_path_to(order[(i + 1) % order.size()])
-		control.focus_neighbor_left = control.focus_previous
-		control.focus_neighbor_top = control.focus_previous
-		control.focus_neighbor_right = control.focus_next
-		control.focus_neighbor_bottom = control.focus_next
+	Nav.link([[_back], [_tabs[0], _body], [_tabs[1]], [_routes[0]], [_routes[1]], [_apply]])
 
 
 func _source(index: int) -> void:

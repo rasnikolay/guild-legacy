@@ -3,6 +3,9 @@ extends Control
 signal requested(request: Dictionary)
 signal closed()
 
+const GuildUI := preload("res://r02/insignia/interface.gd")
+const ItemUI := preload("res://r02/gear/item_ui.gd")
+const Nav := preload("res://studio/navigation.gd")
 const Impact := preload("res://r02/gear/impact.gd")
 const Board := preload("res://r02/gear/board.gd")
 const Art := preload("res://r02/gear/art.gd")
@@ -32,14 +35,15 @@ var _draft := ""
 
 
 func _ready() -> void:
+	GuildUI.apply(self)
 	set_anchors_preset(PRESET_CENTER)
 	offset_left = -640
 	offset_right = 640
 	offset_top = -360
 	offset_bottom = 360
-	_label("Наборы снаряжения", Rect2(48, 24, 560, 54), 34)
-	_pairs = _button("Связка набора", Rect2(630, 26, 290, 50), _open_pairs)
-	_back = _button("К снаряжению    Esc", Rect2(942, 26, 290, 50), leave)
+	_label("Наборы снаряжения", Rect2(112, 24, 514, 54), 26)
+	_pairs = _button("Связка набора", Rect2(942, 26, 290, 50), _open_pairs)
+	_back = _button("К снаряжению    Esc", Rect2(48, 28, 48, 44), leave)
 	for i in 2:
 		_tabs.append(_button("", Rect2(48 + 602 * i, 102, 582, 54), _select.bind(i)))
 	_heading = _label("", Rect2(48, 166, 1184, 48), 20)
@@ -55,8 +59,8 @@ func _ready() -> void:
 	_name.text_changed.connect(_validate_name)
 	_place(_name, Rect2(48, 508, 528, 54))
 	_save = _button("Сохранить надетое", Rect2(594, 508, 302, 54), _preview.bind(true))
-	_apply = _button("Применить набор", Rect2(914, 508, 318, 54), _preview.bind(false))
-	_confirm = _button("", Rect2(48, 508, 528, 54), _commit)
+	_apply = _button("Применить набор", Rect2(914, 508, 318, 54), _preview.bind(false), true)
+	_confirm = _button("", Rect2(48, 508, 528, 54), _commit, true)
 	_reason = _label("", Rect2(48, 574, 1184, 122), 18)
 	_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_reason.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -78,13 +82,11 @@ func _style(bg: Color, edge: Color) -> StyleBoxFlat:
 	return style
 
 
-func _button(title: String, box: Rect2, action: Callable) -> Button:
+func _button(title: String, box: Rect2, action: Callable, primary := false) -> Button:
 	var button := Button.new()
 	button.text = title
 	button.clip_text = true
-	button.add_theme_font_size_override("font_size", 19)
-	button.add_theme_stylebox_override("normal", _style(Color("1d3641"), Art.STEEL))
-	button.add_theme_stylebox_override("hover", _style(Color("27505a"), Art.GOLD))
+	GuildUI.button(button, "primary" if primary else "secondary")
 	button.pressed.connect(action)
 	_place(button, box)
 	return button
@@ -92,7 +94,9 @@ func _button(title: String, box: Rect2, action: Callable) -> Button:
 
 func _label(text: String, box: Rect2, points: int) -> Label:
 	var label := Label.new()
+	GuildUI.label(label, "title" if points >= 26 else "body")
 	label.text = text
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.add_theme_font_size_override("font_size", points)
 	label.add_theme_color_override("font_color", Art.GOLD)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -152,7 +156,7 @@ func _summary(row: Dictionary) -> String:
 func _render() -> void:
 	var reviewing := not _offer.is_empty()
 	var row: Dictionary = _rows[_index]
-	_back.text = "Отмена    Esc" if reviewing else ("К развитию    Esc" if from_skills else "К снаряжению    Esc")
+	var caption := "Отмена    Esc" if reviewing else ("К развитию    Esc" if from_skills else "К снаряжению    Esc")
 	for i in 2:
 		var tab := _tabs[i]
 		tab.text = "%d   ·   %s" % [i + 1, _rows[i].name]
@@ -160,20 +164,21 @@ func _render() -> void:
 		tab.disabled = reviewing
 		tab.add_theme_stylebox_override("normal", _style(Color("293e45"), Art.GOLD if i == _index else Art.STEEL))
 	if from_receipt and not reviewing:
-		_back.text = "К итогу    Esc"
+		caption = "К итогу    Esc"
+	ItemUI.back(_back, caption)
 	_pairs.visible = pairs_enabled and not reviewing
 	_name.visible = not reviewing
 	_save.visible = not reviewing
 	_apply.visible = not reviewing
 	_confirm.visible = reviewing
 	if reviewing:
-		_heading.text = "Сохранить «%s»?" % _offer.name if _offer.save else "Надеть «%s»?" % _offer.name
+		_heading.text = ("Сохранить в №%d «%s»?" if _offer.save else "Надеть №%d «%s»?") % [_index + 1, _offer.name]
 		if not hero_name.is_empty():
 			_heading.text = hero_name + " · " + _heading.text
 		_heading.tooltip_text = _heading.text
 		_list(_current, "В наборе сейчас" if _offer.save else "Сейчас надето", _offer.before, _offer.get("before_skills", ""))
 		_list(_next, "Будет сохранено" if _offer.save else "Будет надето", _offer.after, _offer.get("after_skills", ""), _offer.before)
-		_confirm.text = "Подтвердить сохранение" if _offer.save else "Подтвердить смену"
+		_confirm.text = ("Подтвердить запись в №%d" if _offer.save else "Подтвердить набор №%d") % (_index + 1)
 		_reason.text = "Старый состав набора будет заменён." if _offer.save else "Снятые вещи вернутся в сумку."
 		if _offer.get("impact") is Dictionary and not _offer.impact.items.is_empty():
 			_current.add_text("\nВладельцы и наборы сейчас\n" + Impact.side(_offer.impact, false))
@@ -190,6 +195,12 @@ func _render() -> void:
 		_apply.text = "Обновить наборы" if _refresh else "Применить набор"
 		_name.editable = not row.save_key.is_empty()
 		_validate_name(_name.text)
+		return
+	_navigation()
+
+
+func _navigation() -> void:
+	Nav.link([[_back, _pairs], _tabs, [_current, _next], [_name, _save, _apply, _confirm]])
 
 
 func _validate_name(text: String) -> void:
@@ -201,6 +212,7 @@ func _validate_name(text: String) -> void:
 	if hint.is_empty() and value == _rows[1 - _index].name.strip_edges():
 		hint = "У другого набора уже есть такое имя."
 	_save.disabled = _refresh or row.save_key.is_empty() or not hint.is_empty()
+	_navigation()
 	_reason.text = hint
 	if not row.reason.is_empty() and row.reason != hint:
 		_reason.text += ("\n" if not hint.is_empty() else "") + "Применение · " + row.reason

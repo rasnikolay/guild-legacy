@@ -3,6 +3,9 @@ extends ColorRect
 signal requested(request: Dictionary)
 signal closed()
 
+const GuildUI := preload("res://r02/insignia/interface.gd")
+const ItemUI := preload("res://r02/gear/item_ui.gd")
+const Nav := preload("res://studio/navigation.gd")
 const Marks := preload("res://r02/insignia/marks.gd")
 var _hero := ""
 var _switch: Button
@@ -25,6 +28,7 @@ var _stale := false
 
 
 func _ready() -> void:
+	GuildUI.apply(self)
 	set_anchors_preset(PRESET_CENTER)
 	offset_left = -640
 	offset_right = 640
@@ -32,7 +36,7 @@ func _ready() -> void:
 	offset_bottom = 360
 	color = Color("#101e26")
 	for i in 2:
-		_tabs.append(_button(Rect2(40 + i * 608, 36, 592, 62), _pick_set.bind(i)))
+		_tabs.append(_button(Rect2(108 + i * 574, 36, 558, 62), _pick_set.bind(i)))
 	for i in 5:
 		_choices.append(_button(Rect2(40, 138 + i * 88, 384, 68), _pick.bind(i)))
 	add_child(_detail)
@@ -40,18 +44,18 @@ func _ready() -> void:
 	_detail.size = Vector2(776, 440)
 	_detail.add_theme_font_size_override("normal_font_size", 20)
 	_detail.focus_mode = FOCUS_ALL
-	_back = _button(Rect2(40, 624, 384, 56), leave)
+	_back = _button(Rect2(40, 44, 48, 44), leave)
 	_switch = _button(Rect2(440, 624, 280, 56), _toggle)
-	_apply = _button(Rect2(736, 624, 504, 56), _submit)
+	_apply = _button(Rect2(736, 624, 504, 56), _submit, true)
 
 
-func _button(box: Rect2, callback: Callable) -> Button:
+func _button(box: Rect2, callback: Callable, primary := false) -> Button:
 	var button := Button.new()
 	add_child(button)
 	button.position = box.position
 	button.size = box.size
 	button.clip_text = true
-	button.add_theme_font_size_override("font_size", 19)
+	GuildUI.button(button, "primary" if primary else "secondary")
 	button.add_theme_constant_override("icon_max_width", 36)
 	button.pressed.connect(callback)
 	return button
@@ -129,7 +133,6 @@ func _pick(index: int) -> void:
 
 func _render(message := "") -> void:
 	var reviewing := not _offer.is_empty()
-	var order: Array[Control] = []
 	for i in _tabs.size():
 		var pair: Dictionary = _sets[i]
 		var tab := _tabs[i]
@@ -142,8 +145,6 @@ func _render(message := "") -> void:
 		tab.icon = Marks.texture("preset")
 		tab.modulate = Color("#ffda99") if i == _preset else Color.WHITE
 		tab.disabled = reviewing or _pending
-		if not tab.disabled:
-			order.append(tab)
 	var group: Dictionary = _sets[_preset]
 	for i in _choices.size():
 		var button := _choices[i]
@@ -155,8 +156,6 @@ func _render(message := "") -> void:
 		button.icon = Marks.texture(row.id) if row.id not in ["normal", "none"] else null
 		button.disabled = reviewing or _pending
 		button.modulate = Color("#ffda99") if i == _choice else Color.WHITE
-		if not button.disabled:
-			order.append(button)
 	var item: Dictionary = group.choices[_choice]
 	var lines := PackedStringArray([("Связка · " if _pairs else "Специализация · ") + group.name, item.condition,
 		"Сейчас · " + item.before, "После выбора · " + item.after])
@@ -176,30 +175,24 @@ func _render(message := "") -> void:
 	lines.append("Примените набор в снаряжении. С несовместимыми вещами эффект не действует.")
 	_switch.text = "Специализации" if _pairs else "Связки"
 	_switch.disabled = reviewing or _pending
-	if _switch.visible and not _switch.disabled:
-		order.append(_switch)
 	if not _hero.is_empty():
 		lines.insert(0, "Настройки героя · " + _hero)
 	if not message.is_empty():
 		lines.insert(0, message)
 	_detail.text = "\n\n".join(lines)
 	_detail.scroll_to_line(0)
-	_back.text = "Отменить   Esc" if reviewing else _return_text + "   Esc"
+	ItemUI.back(_back, "Отмена · Esc" if reviewing else _return_text + " · Esc")
+	_apply.position.x = 40 if reviewing else 736
+	_switch.position.x = 960 if reviewing else 440
 	_back.disabled = _pending
 	_apply.text = "Подтвердить для набора %d" % (_preset + 1) if reviewing else "Проверить выбор"
 	_apply.disabled = _pending or _stale or (not reviewing and (item.key.is_empty() or item.selected))
-	order.append(_detail)
-	order.append(_back)
-	if not _apply.disabled:
-		order.append(_apply)
-	for i in order.size():
-		var control := order[i]
-		control.focus_previous = control.get_path_to(order[i - 1])
-		control.focus_next = control.get_path_to(order[(i + 1) % order.size()])
-		control.focus_neighbor_left = control.focus_previous
-		control.focus_neighbor_top = control.focus_previous
-		control.focus_neighbor_right = control.focus_next
-		control.focus_neighbor_bottom = control.focus_next
+	var rows := [[_back, _tabs[0], _tabs[1]]]
+	for choice in _choices:
+		rows.append([choice])
+	rows.append([_detail])
+	rows.append([_switch, _apply])
+	Nav.link(rows)
 
 
 func _submit() -> void:
