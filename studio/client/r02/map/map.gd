@@ -485,7 +485,10 @@ func present(view: Dictionary) -> void:
 		_chapter.clear()
 	if _ordinary_draft and _live and not _company.is_empty() and _set_target.is_empty() and _training_hero.is_empty():
 		var chapter: Dictionary = view.chapter if view.get("chapter") is Dictionary else _chapter.data.duplicate(true)
-		_chapter.configure(chapter, _routes)
+		var home: Dictionary = view.get("party_home", {})
+		if keep and not chapter.is_empty() and home.get("briefing") is Dictionary:
+			chapter = home.briefing
+		_chapter.configure(chapter, _routes, home)
 		if _chapter.visible and choice not in _chapter.indices:
 			choice = _chapter.indices[0]
 	else:
