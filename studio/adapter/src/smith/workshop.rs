@@ -163,7 +163,17 @@ pub(crate) fn attach_search(
     prefix: &str,
     unbound: bool,
 ) {
-    if unbound && let Some(search) = reforge_search(s, hero, id, prefix) {
+    if !unbound {
+        return;
+    }
+    // Карта сверяет сравнение отдельно. В кузнице показываем его только
+    // при таком же свободном переходе, как для поиска замены.
+    if view["workshop_enabled"] == true
+        && let Some(trip) = trip(s, hero, id, prefix)
+    {
+        view["workshop_trip"] = trip;
+    }
+    if let Some(search) = reforge_search(s, hero, id, prefix) {
         view["reforge_search"] = search;
     }
 }
@@ -303,9 +313,6 @@ pub fn attach(view: &mut Value, s: &State, w: Workshop, hero: HeroId, id: ItemId
     view["plan_escort"] = json!(w.plan_escort);
     view["plan_mining"] = json!(w.plan_mining);
     view["sources"] = json!(sources(s, prefix));
-    if let Some(trip) = trip(s, hero, id, prefix) {
-        view["workshop_trip"] = trip;
-    }
     for (field, action) in [
         ("alloy_sharpen", Action::Alloy),
         ("reforge", Action::Reforge),

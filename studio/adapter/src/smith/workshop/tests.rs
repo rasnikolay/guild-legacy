@@ -739,3 +739,46 @@ fn поиск_должен_обойти_занятую_строку_карты()
     assert_eq!(search["difficulty"], 1);
     assert_eq!(search["percent"], 30);
 }
+
+fn alloy_choice(unbound: bool) -> Value {
+    let (mut s, id) = one_short();
+    s.treasury = Treasury::from_validated(Amount { gold: 3, metal: 1 }, 1);
+    let before = s.clone();
+    let mut view = super::super::view(&s, id, "forge").unwrap();
+    attach(
+        &mut view,
+        &s,
+        s.trails.company.workshop,
+        FOUNDER,
+        id,
+        "forge",
+    );
+    attach_search(&mut view, &s, FOUNDER, id, "forge", unbound);
+    assert_eq!(s, before);
+    view
+}
+
+#[test]
+fn выбор_до_разбора_должен_показать_заказ_без_оплаты() {
+    let view = alloy_choice(true);
+    assert_eq!(view["sharpen"]["shortages"], json!([false, true]));
+    assert_eq!(view["salvage"]["allowed"], true);
+    assert_eq!(view["alloy_sharpen"]["key"], "");
+    let trip = &view["workshop_trip"];
+    assert_eq!(trip["item_id"], view["id"]);
+    let order = &trip["routes"][1];
+    assert_eq!(order["order"], "mining");
+    assert_eq!(order["gold_cost"], 3);
+    assert_eq!(order["metal_cost"], 1);
+    assert_eq!(order["alloy_cost"], 1);
+    assert_eq!(order["gold_after"], "7");
+    assert_eq!(order["metal_after"], "0");
+    assert_eq!(order["alloy_after"], "0");
+}
+
+#[test]
+fn выбор_до_разбора_не_должен_заменять_подготовленное_назначение() {
+    let view = alloy_choice(false);
+    assert!(view.get("workshop_trip").is_none());
+    assert_eq!(view["salvage"]["allowed"], true);
+}
