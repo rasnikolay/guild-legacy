@@ -2087,6 +2087,10 @@ func _resume_departure(intent: Dictionary) -> void:
 		return
 	var route: Dictionary = _routes[_selected]
 	var index := _goal_index(route)
+	if intent.get("order",{}) != _order:
+		_status("Заказ изменился. Проверьте участника и подтвердите отправку заново.",true)
+		_focus_selection()
+		return
 	if intent.get("tracked", false) != (not _tracked.key.is_empty()) or not _can_depart() or intent.pair != selection() or intent.slots != _party.slots or (
 			intent.protected != (index >= 0)) or (intent.repeating and not route.repeat_reason.is_empty()):
 		_status("Условия изменились. Проверьте отряд, цель и доступность повтора.", true)
@@ -2114,7 +2118,11 @@ func _resume_departure(intent: Dictionary) -> void:
 
 
 func _confirm(background := false, repeating := false, away := false, until_focus := "", personal := {}, alternative := false, revision := "") -> void:
-	if not is_visible_in_tree() or _repeat.visible or not _can_depart():
+	if not is_visible_in_tree() or _repeat.visible or _orders.visible or not _can_depart():
+		return
+	if not _order.is_empty() and (_order_slots != _party.slots or _order_route != selection()):
+		_refresh()
+		_status("Проверьте заказ для нового строя и пути.",true)
 		return
 	var route: Dictionary = _routes[_selected]
 	var index := _goal_index(route)
@@ -2127,7 +2135,7 @@ func _confirm(background := false, repeating := false, away := false, until_focu
 		_status("Личный рубеж или состав изменился. Проверьте условия повтора.", true)
 		_focus_selection()
 		return
-	_intent = {"alternative":alternative, "terms":_departure_terms(route, background), "tracked":not _tracked.key.is_empty(), "personal":personal, "until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
+	_intent = {"order":_order.duplicate(),"alternative":alternative, "terms":_departure_terms(route, background), "tracked":not _tracked.key.is_empty(), "personal":personal, "until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
 		"background":background, "repeating":repeating, "away":away}
 	if _refresh_before("depart"):
 		return
