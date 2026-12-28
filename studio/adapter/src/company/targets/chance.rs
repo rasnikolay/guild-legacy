@@ -69,6 +69,26 @@ mod tests {
         campaign::{ENCOUNTERS, FOUNDER, Outcome},
         loadouts::Preset,
     };
+    #[test]
+    fn сложность_должна_менять_шанс_одной_и_той_же_цели() {
+        let wins = [1, 2]
+            .map(|id| (atlas_data::latest(id, 0).unwrap(), 1))
+            .into_iter()
+            .collect();
+        let offer = |v| Offer::new("page", &wins, v, false, false).unwrap();
+        let base = offer(atlas_data::get(2, 0).unwrap());
+        let next = offer(atlas_data::RETINUE);
+        let target = base.loot[0].spec;
+        assert_ne!(target, next.loot[0].spec);
+        for (o, expected) in [(&base, 271), (&next, 657)] {
+            let item = o.loot.iter().find(|row| row.spec == target).unwrap();
+            assert_eq!(o.select(&item.goal_key).unwrap().goal, Some(target));
+            assert_eq!(
+                forecast(o, item.percent, &item.goal_key)["success_tenths"][2],
+                expected
+            );
+        }
+    }
     fn state() -> State {
         let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
         for route in [0, 4] {

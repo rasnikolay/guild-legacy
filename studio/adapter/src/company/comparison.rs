@@ -10,6 +10,28 @@ use guild_systems::{
 use serde_json::{Value, json};
 const STALE: &str = "Обновите маршрут, строй и выбранный зал.";
 
+/// Прогноз зависит от очередности контактов. Пустые места при передаче
+/// в Scenario::opening пропускаются, порядок остальных сохраняется.
+pub fn orders(free: &[HeroId]) -> Vec<Slots> {
+    fn extend(free: &[HeroId], slots: Slots, next: usize, rows: &mut Vec<Slots>) {
+        if next == guild_systems::roster::company::LIMIT {
+            return;
+        }
+        for (index, &id) in free.iter().enumerate() {
+            if slots.contains(&Some(id)) || free[..index].contains(&id) {
+                continue;
+            }
+            let mut row = slots;
+            row[next] = Some(id);
+            rows.push(row);
+            extend(free, row, next + 1, rows);
+        }
+    }
+    let mut rows = Vec::new();
+    extend(free, Slots::default(), 0, &mut rows);
+    rows
+}
+
 pub fn view(
     s: &State,
     offer: &Offer,
@@ -88,6 +110,18 @@ mod tests {
         skills::{Passive, Secondary, Selection},
     };
     const SOLO: Slots = [Some(FOUNDER), None, None, None, None];
+    #[test]
+    fn прогноз_должен_различать_перестановки_одних_участников() {
+        let [a, b, c] = [3, 1, 2].map(|n| HeroId::new(n).unwrap());
+        let rows = orders(&[a, b, c]);
+        assert_eq!(rows.len(), 15);
+        for row in [[a, b, c], [c, b, a]] {
+            let [x, y, z] = row.map(Some);
+            assert!(rows.contains(&[x, y, z, None, None]));
+        }
+        assert_eq!(orders(&[a, c]).len(), 4);
+        assert!(orders(&[]).is_empty());
+    }
     fn example() -> (State, Offer) {
         let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
         s.skills.training = true;
