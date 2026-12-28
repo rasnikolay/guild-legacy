@@ -12,6 +12,7 @@ var side := 0
 var tabs: Array[Button] = []
 var picks: Array[Button] = []
 var _frames := []
+var _paging: Array[Label] = []
 var _risk: Array[Label] = []
 var _pay: Array[Label] = []
 var _details: Array[Label] = []
@@ -34,7 +35,9 @@ func _ready() -> void:
 		var tab := _button(panel,14)
 		tab.pressed.connect(select.bind(i))
 		tabs.append(tab)
+		_paging.append(_label(panel,64,24))
 		_risk.append(_label(panel,64,116))
+		_risk[i].vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		_pay.append(_label(panel,200,50))
 		var pick := _button(panel,254)
 		pick.pressed.connect(cycle.bind(i))
@@ -106,7 +109,13 @@ func render(routes: Array, slots: Array) -> void:
 		_risk[i].tooltip_text = _risk[i].text + ("\n" + route.get("danger","") if not lines.is_empty() else "")
 		_pay[i].text = "При победе · %d золота\nКаждому %d опыта" % [route.payout.gold,route.payout.xp]
 		picks[i].text = "%s · %s%s" % [item.name,item.chance,"  ›" if _counts[i] > 1 else ""]
-		picks[i].tooltip_text = picks[i].text + (" · Следующая вещь" if _counts[i] > 1 else "")
+		var paging: bool = _counts[i] > 1
+		_paging[i].visible = paging
+		_paging[i].text = "› Листать вещи без выбора цели · %d из %d" % [items[i]+1,_counts[i]] if paging else ""
+		_risk[i].position.y = 90 if paging else 64
+		_risk[i].size.y = 90 if paging else 116
+		picks[i].tooltip_text = picks[i].text + (" · " + _paging[i].text if paging else "")
+		picks[i].accessibility_description = _paging[i].text
 		_details[i].text = (item.get("stat","") + " · " + item.get("detail","")).strip_edges()
 		_details[i].tooltip_text = _details[i].text
 		tabs[i].tooltip_text = tabs[i].text + "\n" + _risk[i].tooltip_text + "\n" + _pay[i].text
