@@ -1,6 +1,7 @@
 //! Один подтверждённый ответ героя тыла на собственную угрозу.
 //! Пропуск записи не означает, что герой не получал урон.
 use super::*;
+use guild_systems::ids::HeroId;
 use guild_systems::stats::Contact;
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +32,51 @@ impl RearReply {
             && self.hp.checked_add(self.damage).is_some()
             && (self.hp == 0) == (self.rear_loss == 0)
             && self.rear_loss <= facts.rear_loss
+    }
+}
+
+/// Срез уже подтверждённого факта. Не входит в контрольную точку.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub struct RearWindow {
+    pub room: u8,
+    #[serde(serialize_with = "hero_string")]
+    pub hero_id: HeroId,
+    pub hero_actor_id: u32,
+    pub reply: RearReply,
+    pub reply_in_window: bool,
+    pub resolved_tick: u64,
+}
+
+impl Arena {
+    /// Владелец сверяет назначение и попытку. Обе границы — следующий
+    /// необработанный шаг зала, независимо от скорости и личной паузы.
+    pub fn rear_since(&self, room: u8, id: HeroId, from_tick: u64) -> Option<RearWindow> {
+        if room != self.plan.room || !self.plan.tactical() {
+            return None;
+        }
+        let hero = self
+            .visible
+            .heroes
+            .iter()
+            .find(|h| h.id() == id && h.slot >= 2)?;
+        let reply = hero.facts.rear_reply?;
+        // При гибели противника объявленный контакт уже не наступит.
+        let resolved_tick = if reply.hp == 0 {
+            reply.tick
+        } else {
+            reply.contact_tick
+        };
+        if !reply.valid(&hero.facts) || !(from_tick..self.tick()).contains(&resolved_tick) {
+            return None;
+        }
+        Some(RearWindow {
+            room,
+            hero_id: id,
+            hero_actor_id: hero.actor,
+            reply,
+            reply_in_window: reply.tick >= from_tick,
+            resolved_tick,
+        })
     }
 }
 

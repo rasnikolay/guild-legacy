@@ -18,7 +18,7 @@ pub use continuation::{
 };
 mod decisions;
 mod rear;
-pub use rear::RearReply;
+pub use rear::{RearReply, RearWindow};
 mod moment;
 pub use decisions::{
     BestGuard, DecisionFacts, HeavyStagger, Recipient, ShieldBreak, decision_hints, leading_threats,
