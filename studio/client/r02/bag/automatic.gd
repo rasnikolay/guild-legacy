@@ -123,7 +123,7 @@ func _render() -> void:
 	_back.text = "Отмена   Esc" if reviewing else "В сумку   Esc"
 	_hint.text = "Сначала проверьте правила на содержимом сумки. Существующие вещи останутся на месте. Для них доступен ручной разбор."
 	if not reviewing:
-		_heading.text = ("Находки похода" if not _recent.is_empty() else "Отчёт") + " · возврат до следующей отправки"
+		_heading.text = ("Последние находки" if not _recent.is_empty() else "Отчёт") + " · возврат до следующей отправки"
 	elif _record.is_empty():
 		_heading.text = "Проба на сумке · к разбору %d · металл +%d" % [int(_offer.count), int(_offer.metal)]
 		_confirm.text = "Сохранить для новой добычи" if _enabled.button_pressed else "Сохранить и выключить авторазбор"
@@ -156,7 +156,7 @@ func _draw_page() -> void:
 		var empty: Label = bag._label(_list, Rect2(0, 0, 772, 80), 18, SOFT)
 		empty.text = "Автоматически разобранных вещей пока нет." if history else "В сумке пока нет вещей для пробы."
 		if history and not _recent.is_empty():
-			empty.text = "В отчёте нет доступных записей по последним находкам этого похода."
+			empty.text = "В отчёте нет доступных записей по выбранным находкам."
 		return
 	var start := _page * PAGE
 	for i in range(start, mini(start + PAGE, rows.size())):

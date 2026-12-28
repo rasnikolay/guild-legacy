@@ -23,6 +23,11 @@ var _slot := OptionButton.new()
 var _quality := OptionButton.new()
 var _fresh := OptionButton.new()
 var _recent: Array = []
+const Series := preload("res://r02/bag/series.gd")
+var _sources := []
+var _ordinary := {}
+var _base_filter := 0
+var _source := -1
 var _sort := OptionButton.new()
 var _filters := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
@@ -101,6 +106,12 @@ func _ready() -> void:
 	_options(_slot, ["Все места"] + SLOTS)
 	_options(_quality, ["Все редкости", "Серые", "Зелёные", "Синие"])
 	_options(_fresh, ["Все вещи", "Новые", "Остальные"])
+	_fresh.item_selected.disconnect(_filter)
+	_fresh.item_selected.connect(_change_source)
+	_fresh.fit_to_longest_item = false
+	_fresh.clip_text = true
+	_fresh.custom_minimum_size.x = 236
+	_fresh.add_theme_font_size_override("font_size", 16)
 	_options(_sort, ["Сначала новые", "По названию", "По редкости", "По заточке", "По металлу"])
 	_place(_stage, _scroll, Rect2(36, 150, 770, 392))
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -194,7 +205,7 @@ func _show_rules() -> void:
 		return
 	_remember()
 	_stage.hide()
-	_automatic.open(_sorting, _recent if _fresh.selected == 3 else [])
+	_automatic.open(_sorting, _recent_ids())
 
 
 func _hide_rules() -> void:
@@ -220,7 +231,8 @@ func remember_storage() -> void:
 
 
 func forge_context() -> Dictionary:
-	return {"recent":_recent.duplicate(), "search":_search.text, "slot":_slot.selected, "quality":_quality.selected,
+	return {"ordinary":_ordinary.duplicate(true), "sources":_sources.duplicate(true) if _source >= 0 else [],
+		"source":_source, "recent":_recent.duplicate(), "search":_search.text, "slot":_slot.selected, "quality":_quality.selected,
 		"fresh":_fresh.selected, "sort":_sort.selected, "selected":_selected, "scroll":_scroll_y,
 		"position":_position, "page":_page, "batch":_batch, "chosen":_chosen.duplicate()}
 
@@ -233,8 +245,13 @@ func restore_context(saved: Dictionary) -> void:
 	begin(false, false)
 	if saved.is_empty():
 		return
-	if int(saved.fresh) == 3:
+	if not saved.recent.is_empty():
 		open_recent(saved.recent)
+	_ordinary = saved.get("ordinary", {}).duplicate(true)
+	_source = int(saved.get("source", -1))
+	_sources = saved.get("sources", []).duplicate(true)
+	_build_sources()
+	_base_filter = int(_ordinary.get("fresh", saved.fresh))
 	_search.text = saved.search
 	_slot.select(saved.slot)
 	_quality.select(saved.quality)
@@ -254,12 +271,17 @@ func open_recent(ids: Array) -> void:
 	_recent = ids.duplicate()
 	_fresh.add_item("Из похода")
 	_fresh.select(3)
+	_base_filter = 3
 
 
 func begin(new_only: bool, picking: bool) -> void:
 	_pin_id = ""
 	_recent = []
-	if _fresh.item_count > 3:
+	_source = -1
+	_sources = []
+	_ordinary = {}
+	_base_filter = 1 if new_only else 0
+	while _fresh.item_count > 3:
 		_fresh.remove_item(3)
 	_report = false
 	_return_id = ""
@@ -330,18 +352,21 @@ func present(view: Dictionary) -> void:
 	if view.get("rules") is Dictionary and view.get("history") is Array:
 		_sorting = {"rules":view.rules, "history":view.history, "metal":view.metal, "message":""}
 		_rules_button.text = "Авторазбор · вкл." if view.rules.automatic else "Авторазбор · выкл."
+	if _source < 0 and not _picking:
+		_sources = Series.sources(view.get("groups", []))
+		_build_sources()
 	_pin_enabled = view.get("pin_enabled", false)
 	var pin_id := _pin_id
 	_pin_id = ""
-	var marked := _chosen.has(pin_id)
+	var marked := _chosen.has(pin_id) or (not _ordinary.is_empty() and _ordinary.chosen.has(pin_id))
 	_surplus_enabled = view.get("surplus_enabled", false)
 	var reviewing := not _offer.is_empty()
 	_rows.clear()
 	for row: Dictionary in view.rows:
 		_rows[row.id] = row
-	for id in _chosen.keys():
-		if not _rows.has(id) or not _rows[id].can_salvage:
-			_chosen.erase(id)
+	_prune(_chosen)
+	if not _ordinary.is_empty():
+		_prune(_ordinary.chosen)
 	_offer = view.offer if view.get("offer") is Dictionary else {}
 	_balance.text = "Металл   %s" % view.metal
 	_changed = view.code == "changed"
@@ -362,14 +387,16 @@ func present(view: Dictionary) -> void:
 			_search.clear()
 			_slot.select(0)
 			_quality.select(0)
-			_fresh.select(0)
+			if _source < 0:
+				_fresh.select(0)
+				_base_filter = 0
 		_selected = focus_id
 		if pin_id != focus_id:
 			_scroll_y = 0
 		_automatic.hide()
 		_stage.show()
 	_refresh()
-	if _fresh.selected == 3 and _filtered.is_empty() and _message.text.is_empty():
+	if not _recent_ids().is_empty() and _filtered.is_empty() and _message.text.is_empty():
 		_message.text = "Среди последних находок нет подходящих вещей. Проверьте фильтры и отчёт авторазбора."
 	if _report:
 		_report = false
@@ -414,6 +441,70 @@ func show_error(message: String) -> void:
 	_scroll.set_deferred("scroll_vertical", _scroll_y)
 
 
+func _prune(chosen: Dictionary) -> void:
+	for id in chosen.keys():
+		if not _rows.has(id) or not _rows[id].can_salvage:
+			chosen.erase(id)
+
+
+func _build_sources() -> void:
+	var start := 3 if _recent.is_empty() else 4
+	while _fresh.item_count > start:
+		_fresh.remove_item(start)
+	for entry in _sources:
+		_fresh.add_item(entry.caption)
+		_fresh.get_popup().set_item_tooltip(_fresh.item_count - 1, entry.caption)
+
+
+func _recent_ids() -> Array:
+	if _source >= 0:
+		return _sources[_source].ids
+	return _recent if _fresh.selected == 3 else []
+
+
+func _change_source(index: int) -> void:
+	if _pending or not _offer.is_empty():
+		return
+	var start := 3 if _recent.is_empty() else 4
+	if index < start:
+		if _source >= 0:
+			_restore_ordinary(index)
+			return
+		_base_filter = index
+		_filter(index)
+		return
+	if _source == index - start:
+		return
+	if _source < 0:
+		_remember()
+		_ordinary = forge_context()
+		_ordinary.fresh = _base_filter
+	_source = index - start
+	_chosen.clear()
+	_search.clear()
+	_slot.select(0)
+	_quality.select(0)
+	_batch = false
+	_filter(index)
+	_fresh.grab_focus()
+
+
+func _restore_ordinary(index := -1) -> void:
+	var saved := _ordinary
+	var sources := _sources
+	restore_context(saved)
+	_sources = sources
+	_build_sources()
+	if index >= 0 and index != _base_filter:
+		_base_filter = index
+		_fresh.select(index)
+		_filter(index)
+	else:
+		_refresh()
+		_scroll.set_deferred("scroll_vertical", _scroll_y)
+	_fresh.grab_focus()
+
+
 func _filter(_value: Variant) -> void:
 	_page = 0
 	_scroll_y = 0
@@ -439,18 +530,18 @@ static func search_matches(row: Dictionary, query: String) -> bool:
 
 
 func _matches(row: Dictionary) -> bool:
-	if _fresh.selected == 3 and row.id not in _recent:
+	if _fresh.selected >= 3 and row.id not in _recent_ids():
 		return false
 	return (_slot.selected == 0 or int(row.slot) == _slot.selected - 1) \
 		and (_quality.selected == 0 or _quality.selected == _rarity(row)) \
-		and (_fresh.selected in [0, 3] or bool(row["new"]) == (_fresh.selected == 1)) \
+		and (_fresh.selected == 0 or _fresh.selected >= 3 or bool(row["new"]) == (_fresh.selected == 1)) \
 		and search_matches(row, _search.text)
 
 
 func _before(a: Dictionary, b: Dictionary) -> bool:
 	match _sort.selected:
 		0:
-			if _fresh.selected == 3:
+			if _fresh.selected == 3 and _source < 0:
 				return _recent.find(a.id) > _recent.find(b.id)
 			if a["new"] != b["new"]:
 				return a["new"]
@@ -611,13 +702,21 @@ func _summary() -> void:
 	heroes.visible = not heroes.current.is_empty() and not reviewing and not _picking
 	_rules_button.visible = not reviewing and not _picking and not _sorting.is_empty()
 	_filters.visible = not reviewing
+	_fresh.disabled = _picking and not _sources.is_empty()
+	_fresh.tooltip_text = _sources[_source].caption if _source >= 0 else "Источник находок"
+	if _source >= 0:
+		_rules_button.text = "Квитанции авторазбора"
+	elif not _sorting.is_empty():
+		_rules_button.text = "Авторазбор · вкл." if _sorting.rules.automatic else "Авторазбор · выкл."
 	_title.text = "Проверка разбора" if reviewing else ("Кузница · Выбор вещи" if _picking else "Сумка")
 	_back.text = "Отмена   Esc" if reviewing else "Назад   Esc"
+	if _source >= 0 and not reviewing and not _picking:
+		_back.text = "К сумке   Esc"
 	_forge.visible = not reviewing
 	_pin.visible = _pin_enabled and not reviewing and not _picking
 	_forge.size.x = 184 if _pin.visible else 378
 	for node in [_keep_label, _reserve, _surplus, _scope]:
-		node.visible = _surplus_enabled and not reviewing and not _picking and not _batch
+		node.visible = _surplus_enabled and _source < 0 and not reviewing and not _picking and not _batch
 	_mode.visible = not reviewing and not _picking
 	_mode.text = "К просмотру" if _batch else "Разбор"
 	_all.visible = _batch and not reviewing and not _picking
@@ -641,6 +740,8 @@ func _summary() -> void:
 		if _chosen.has(row.id):
 			hidden -= 1
 	_total.text = "Отмечено   %d   ·   Металл +%d   ·   Скрыто фильтром   %d" % [_chosen.size(), total, hidden] if _batch else "Выберите вещь для сравнения"
+	if _source >= 0 and not _batch and not _picking:
+		_total.text = Series.counts(_recent_ids(), _rows, _sorting.get("history", []))
 
 
 func _toggle_mode() -> void:
@@ -734,6 +835,8 @@ func _leave() -> void:
 		_send({"op":"bag"})
 	elif _picking:
 		_cancel_picker()
+	elif _source >= 0:
+		_restore_ordinary()
 	else:
 		close_requested.emit()
 
