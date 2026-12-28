@@ -43,6 +43,7 @@ var _preview_id := ""
 
 func _ready() -> void:
 	size = Vector2(1280,720)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
 	_back = _button("Назад",Rect2(36,24,48,44),leave,"back")
 	_label("Развитие",Rect2(104,22,280,48),"title")
 	heroes.mount(self,Rect2(398,22,400,48),"progress")
@@ -196,11 +197,13 @@ func _render(message: String) -> void:
 	var reviewing := not _offer.is_empty()
 	var action: Dictionary = _actions[_selected]
 	var locked := reviewing or _pending or _stale
-	_mission.text = "Выберите приём на время восстановления мощного удара" if _training else "Одна тренировка откроет приёмы всей гильдии"
+	_mission.text = "Выберите приём на время восстановления мощного удара" if _training else "Исследование гильдии · Тренировка"
 	_portrait.present(_account,_hero,action.get("role_after") if reviewing else null)
 	for i in 2:
 		var row: Dictionary = _actions[IDS[i]]
 		var role: Dictionary = row.role_after if row.get("role_after") is Dictionary else {}
+		if row.selected and row.id == _saved_move and heroes.current.get("role") is Dictionary:
+			role = heroes.current.role
 		_badges[i].present(role.get("id"))
 		_titles[i].text = row.title
 		if _badges[i].visible:
@@ -210,28 +213,28 @@ func _render(message: String) -> void:
 		var state := "Против одного не применяется" if i == 0 else "Защита после удара"
 		if row.selected:
 			state = "Сейчас у героя   ·   " + state
-		elif _selected == row.id:
-			state = ("Примерка" if reviewing else "Выбрано") + "   ·   " + state
+		elif _selected == row.id and _allowed(row):
+			state = ("Примерка" if reviewing else "К примерке") + "   ·   " + state
 		_states[i].text = state
 		_cards[i].accessibility_name = _titles[i].text + ". " + _effects[i].text + ". " + state
 		_cards[i].disabled = locked or not _training or not _allowed(row)
 		_cards[i].set_pressed_no_signal(row.id == _selected)
-	_apply.text = "Примерить приём" if _training else "Проверить тренировку"
+	_apply.text = "Примерить приём" if _training else "Проверить стоимость"
 	if reviewing:
 		_apply.text = "Сменить приём" if _training else "Оплатить тренировку"
 	_cost.text = "Смена бесплатна" if action.gold == 0 and action.metal == 0 else "Цена   ·   %s золота   ·   %s металла" % [action.gold,action.metal]
 	_note.text = message
 	if _note.text.is_empty():
-		_note.text = "Выбор меняет роль героя. Наборы сохраняются отдельно." if _training else action.condition
+		_note.text = "Смена приёма меняет роль героя. Запись в набор — отдельное действие." if _training else action.condition + " " + action.effect
 	if not _allowed(action):
 		_note.text = _busy if not _busy.is_empty() else action.reason
 	if reviewing:
-		_note.text = _offer.effect if not _training else "Примерка · " + action.title + ". Подтвердите смену или вернитесь назад для отмены."
+		_note.text = _offer.effect if not _training else "Примерка · " + action.title + ". Подтвердите смену или нажмите Esc для отмены."
 	if _stale:
 		_apply.text = "Обновить"
 		_note.text = message if not message.is_empty() else "Условия изменились. Обновите выбор."
 	_back.disabled = _pending
-	_back.tooltip_text = "Отменить примерку" if reviewing else "Назад"
+	_back.tooltip_text = "Отменить выбор" if reviewing else "Назад"
 	_back.accessibility_name = _back.tooltip_text
 	_apply.disabled = _pending or (not _stale and not _allowed(action))
 	heroes.disabled = locked
@@ -255,6 +258,10 @@ func _link() -> void:
 		b.focus_neighbor_right = b.focus_next
 		b.focus_neighbor_bottom = b.get_path_to(_apply) if not _apply.disabled else b.focus_next
 		b.focus_neighbor_top = b.get_path_to(_back) if b == _apply else b.focus_previous
+	if not _pending and not _apply.disabled and _offer.is_empty() and _selected in IDS:
+		var card := _cards[IDS.find(_selected)]
+		if not card.disabled:
+			_apply.focus_neighbor_top = _apply.get_path_to(card)
 
 
 func focus_first() -> void:
