@@ -1,6 +1,7 @@
 extends Control
 
 signal close_requested
+signal compare_requested(id: String, link: Dictionary)
 
 const Article := preload("res://journal/article.gd")
 
@@ -18,6 +19,8 @@ var _current := -1
 var _list: ScrollContainer
 var _reader: ScrollContainer
 var _turn: Tween
+var _source := OptionButton.new()
+var _compare := Button.new()
 
 
 func _ready() -> void:
@@ -26,18 +29,38 @@ func _ready() -> void:
 	_close.pressed.connect(close_requested.emit)
 	_close.theme = _button_theme(false)
 	_row_theme = _button_theme(true)
+	_folio.add_child(_source)
+	_source.theme = _close.theme
+	_source.position = Vector2(596,590)
+	_source.size = Vector2(298,46)
+	_source.fit_to_longest_item = false
+	_source.clip_text = true
+	_source.item_selected.connect(_describe)
+	_folio.add_child(_compare)
+	_compare.theme = _close.theme
+	_compare.text = "Сравнить источники"
+	_compare.position = Vector2(902,590)
+	_compare.size = Vector2(234,46)
+	_compare.add_theme_font_size_override("font_size",17)
+	_compare.pressed.connect(_inspect)
 	_fit()
 	_rebuild()
 
 
-func present(entries: Array) -> void:
+func present(entries: Array, bookmark := {}) -> void:
 	_entries.clear()
 	for item in entries:
 		if item is Dictionary and item.get("id") is String and item.get("title") is String:
 			var title: String = item.title.strip_edges()
 			if title.is_empty():
 				continue
+			var links := []
+			if item.get("compare") is Array:
+				for link in item.compare:
+					if link is Dictionary and link.has_all(["route_id","difficulty","grant_version","index"]) and link.get("label") is String and not link.label.strip_edges().is_empty():
+						links.append(link.duplicate(true))
 			_entries.append({
+				"id":item.id, "compare":links,
 				"title": title,
 				"body": item.body.strip_edges() if item.get("body") is String else "",
 				"observations": _lines(item.get("observations")),
@@ -46,6 +69,30 @@ func present(entries: Array) -> void:
 			})
 	if is_node_ready():
 		_rebuild()
+		for i in _entries.size():
+			if _entries[i].id == bookmark.get("id"):
+				_select(i,false)
+				_restore_focus()
+				if bookmark.has("link") and _compare.visible:
+					var index: int = _entries[i].compare.find(bookmark.link)
+					if index >= 0:
+						_source.select(index)
+						_describe(index)
+						_compare.grab_focus()
+				break
+
+
+func _describe(index: int) -> void:
+	_source.tooltip_text = _source.get_item_text(index)
+	_compare.tooltip_text = "Осмотреть пути на карте · " + _source.tooltip_text
+	_compare.accessibility_description = _compare.tooltip_text
+
+
+func _inspect() -> void:
+	if _current < 0 or not _compare.is_visible_in_tree() or _source.selected < 0:
+		return
+	var entry := _entries[_current]
+	compare_requested.emit(entry.id,entry.compare[_source.selected].duplicate(true))
 
 
 func _lines(values: Variant) -> Array[String]:
@@ -120,6 +167,23 @@ func _select(index: int, animate: bool = true) -> void:
 	_close.focus_next = _close.get_path_to(row)
 	_close.focus_previous = _close.focus_next
 	_clear_page()
+	for link in _entries[index].compare:
+		_source.add_item(link.label)
+		_source.get_popup().set_item_tooltip(_source.item_count-1,link.label)
+	if _source.item_count > 0:
+		_source.show()
+		_source.disabled = _source.item_count == 1
+		_compare.show()
+		_source.select(0)
+		_describe(0)
+		var first: Button = _compare if _source.disabled else _source
+		row.focus_next = row.get_path_to(first)
+		first.focus_previous = first.get_path_to(row)
+		_source.focus_next = _source.get_path_to(_compare)
+		if not _source.disabled:
+			_compare.focus_previous = _compare.get_path_to(_source)
+		_compare.focus_next = _compare.get_path_to(_close)
+		_close.focus_previous = _close.get_path_to(_compare)
 	_reader = _new_scroll(_page, Color("865034"))
 	var article := Article.new()
 	_reader.add_child(article)
@@ -132,6 +196,12 @@ func _select(index: int, animate: bool = true) -> void:
 
 
 func _clear_page() -> void:
+	_source.clear()
+	_source.hide()
+	_source.tooltip_text = ""
+	_compare.hide()
+	_compare.tooltip_text = ""
+	_compare.accessibility_description = ""
 	if _turn != null:
 		_turn.kill()
 		_turn = null
@@ -221,12 +291,14 @@ func _input(event: InputEvent) -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus != null and not is_ancestor_of(focus):
 		return
+	if _source.get_popup().visible:
+		return
 	if event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if not event.echo:
 			close_requested.emit()
 		return
-	if _current < 0:
+	if _current < 0 or _source.has_focus():
 		return
 	match event.keycode:
 		KEY_UP, KEY_DOWN:

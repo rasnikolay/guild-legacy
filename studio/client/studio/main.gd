@@ -22,6 +22,7 @@ var _exit_saved := false
 var _after_settle := {}
 var _live_dirty := false
 var _report_id := ""
+var _journal_bookmark := {}
 var _from_reports := false
 var _list_find := {}
 var _return_list := false
@@ -106,6 +107,7 @@ func _ready() -> void:
 	$Fight.paused_changed.connect($Ambience.set_paused)
 	$Fight.step.connect($Ambience.step)
 	$Saves.requested.connect(_send)
+	$Journal.compare_requested.connect(_journal_compare)
 	$Map.tempo_requested.connect(_send)
 	$Map.party_requested.connect(_send)
 	$Map.inspect_opening.connect(_inspect_opening)
@@ -1193,7 +1195,17 @@ func _finish() -> void:
 	_send({"op":"finish","key":_ticket})
 
 
+func _journal_compare(id: String, link: Dictionary) -> void:
+	if page != "journal" or not pending.is_empty() or _closing:
+		return
+	_journal_bookmark = {"id":id,"link":link.duplicate(true)}
+	_send({"op":"map"})
+
+
 func _leave() -> void:
+	if page == "map" and _journal_bookmark.has("link"):
+		_send({"op":"journal"})
+		return
 	if page == "gear" and not _find_origin.is_empty():
 		# В отличие от повтора, просмотр итога разрешён и при занятости.
 		_leaving = "return_report"
@@ -1251,6 +1263,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	if reset or next not in ["journal","map"]:
+		_journal_bookmark = {}
 	if reset or former != "home" or next != "progress":
 		_lesson_id = ""
 	if reset or next not in ["map", "receipt"]:
@@ -1328,7 +1342,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	if former == "map" and next == "forge" and not _blade_trip.is_empty():
 		$Map.suspend_blade()
 	elif former == "map" and next != "map":
-		if not reset and _forecast.is_empty() and not _chapter_trip.has("run") and answer.get("ok", false):
+		if not reset and next != "journal" and _forecast.is_empty() and not _chapter_trip.has("run") and answer.get("ok", false):
 			_map_pair = $Map.selection()
 			if next == "home" and snapshot.get("briefing") is Dictionary:
 				_all_stage = "" if $Map._chapter.visible else snapshot.briefing.stage
@@ -1586,6 +1600,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_leave()
 					return
 			$Map.present(answer.view)
+			if former == "journal" and _journal_bookmark.has("link"):
+				if not $Map.inspect_source(_journal_bookmark.link):
+					$Map.show_error("Источник изменился. Вернитесь в справочник и проверьте запись.")
+				return
 			if comparing and former == "forge":
 				$Map._expand_paths()
 			if former == "receipt" and not remaining.is_empty():
@@ -1626,6 +1644,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			$Fight.refresh_live(snapshot)
 		"bag":
 			$Bag.present(answer.view, snapshot)
+		"journal":
+			$Journal.present(answer.view,_journal_bookmark)
 		_:
 			_screens[next].present(answer.view)
 
