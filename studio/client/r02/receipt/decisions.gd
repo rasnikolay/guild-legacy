@@ -30,11 +30,6 @@ static func personal(row: Dictionary, won: bool) -> PackedStringArray:
 		return lines
 	var f: Dictionary = row.facts
 	lines.append("Нанесено урона здоровью %d · снято щита %d" % [f.hp_dealt, f.shield_removed])
-	if f.get("heavy_stagger") is Dictionary and int(row.get("interrupted", 0)) > 0:
-		var hit: Dictionary = f.heavy_stagger
-		if ATTACKS.has(hit.by_attack) and hit.contact_tick > hit.tick:
-			lines.append("Шаг %d · %s · первый срыв тяжёлого замаха этим героем. Удар ожидался на шаге %d." % [
-				hit.tick, ATTACKS[hit.by_attack], hit.contact_tick])
 	if f.get("shield_contacts") != null:
 		lines.append("Попаданий с уроном по щиту · %d" % f.shield_contacts)
 	if f.simultaneous_loss > 0:
