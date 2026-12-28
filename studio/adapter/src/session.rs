@@ -1137,6 +1137,7 @@ impl Session {
         }
         if let Err(error) = self.store.commit(&self.state, &next) {
             let held = self.live.storage_hold;
+            let opening = self.live.held_opening();
             self.live = Default::default();
             // До разрешения неоднозначности не разрешаем повтор команды,
             // не показываем награду и не считаем выдачу потерянной.
@@ -1144,11 +1145,13 @@ impl Session {
             match self.store.read() {
                 Ok(Some(saved)) => {
                     let full = storage::confirmed(&self.state, &saved, &error);
+                    let opening = opening.filter(|_| saved == self.state || saved == next);
                     let message = recover_write(&mut self.state, &next, saved);
-                    self.live = runs::Live::recover(&self.state).unwrap_or_else(|_| {
-                        self.profiles.unavailable = true;
-                        Default::default()
-                    });
+                    self.live =
+                        runs::Live::after_write_error(&self.state, opening).unwrap_or_else(|_| {
+                            self.profiles.unavailable = true;
+                            Default::default()
+                        });
                     if !self.profiles.unavailable {
                         self.live.storage_hold =
                             full || held || self.state.trails.company.storage_hold;

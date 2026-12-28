@@ -82,9 +82,36 @@ impl Live {
         }
         Ok(live)
     }
+    pub(in crate::session) fn held_opening(&self) -> Option<u64> {
+        self.catch
+            .as_ref()
+            .filter(|_| self.storage_hold)
+            .map(|c| c.at)
+    }
+
+    // Перечитанная разгрузка могла пройти до потери ответа. В обоих случаях
+    // считаем от сохранённых часов до прежнего входа, без черновика и ожидания.
+    pub(in crate::session) fn after_write_error(
+        s: &State,
+        opening: Option<u64>,
+    ) -> Result<Self, String> {
+        let Some(at) = opening else {
+            return Self::recover(s);
+        };
+        let mut live = Self::default();
+        live.ensure(s)?;
+        live.resume_at(s, at)?;
+        Ok(live)
+    }
+
     pub(super) fn resume(&mut self, s: &State) -> Result<(), String> {
         if enabled(s) {
-            let at = now()?;
+            self.resume_at(s, now()?)?;
+        }
+        Ok(())
+    }
+    fn resume_at(&mut self, s: &State, at: u64) -> Result<(), String> {
+        if enabled(s) {
             if !more(s)
                 && s.trails.company.series.orders.values().all(|o| {
                     o.clock.interval_start().is_none() || o.clock.confirmed_through() >= at
@@ -282,6 +309,69 @@ mod tests {
     use super::super::groups::{away_order, part};
     use super::*;
     use crate::wire::{decode, encode};
+
+    #[test]
+    fn разгрузка_должна_сохранить_час_до_входа_при_отказе_и_потере_ответа() {
+        use crate::session::storage;
+        use guild_systems::salvage::Review;
+        let mut before = away_order();
+        let n = before.sequence();
+        use guild_systems::skills::focus::Research;
+        before.skills.training = true;
+        before.trails.company.focus = Some(Research::Watch);
+        before
+            .trails
+            .company
+            .series
+            .orders
+            .get_mut(&n)
+            .unwrap()
+            .until_focus = Some(Research::Watch);
+        before.stop_funded();
+        assert_eq!(
+            before.trails.company.series.orders[&n].halt,
+            Some(Halt::Funded)
+        );
+        before.trails.company.storage_hold = true;
+        let id = before
+            .inventory
+            .issue(before.last.unwrap().reward.unwrap().spec)
+            .unwrap()
+            .id;
+        let mut live = Live::restore(&before).unwrap();
+        live.resume_at(&before, 3700).unwrap();
+        assert!(!live.waiting());
+        let review = Review::new(&before, &[id]).unwrap();
+        let next = before
+            .apply(before.revision, Command::Salvage(Box::new(review)))
+            .unwrap()
+            .unwrap();
+        for saved in [&before, &next] {
+            let saved = decode(&encode(saved).unwrap()).unwrap();
+            let mut restored = Live::after_write_error(&saved, live.held_opening()).unwrap();
+            restored.storage_hold = true;
+            assert_eq!(restored.held_opening(), Some(3700));
+            assert!(!restored.waiting());
+            let freed = if saved == before {
+                let review = Review::new(&saved, &[id]).unwrap();
+                saved
+                    .apply(saved.revision, Command::Salvage(Box::new(review)))
+                    .unwrap()
+                    .unwrap()
+            } else {
+                saved
+            };
+            assert_eq!(freed, next);
+            let ready = storage::resume(&freed, &freed).unwrap().unwrap();
+            restored.storage_hold = false;
+            assert!(restored.waiting());
+            let mut work = restored.catch.take().unwrap();
+            let end = restored.portion(&ready, &mut work, false).unwrap().unwrap();
+            let end = decode(&encode(&end).unwrap()).unwrap();
+            assert_eq!(end.treasury.wins(), before.treasury.wins() + 1);
+            assert!(!Live::restore(&end).unwrap().waiting());
+        }
+    }
 
     #[test]
     fn повторное_закрытие_должно_сначала_дорасходовать_остаток_а_затем_новый_перерыв() {
