@@ -799,10 +799,9 @@ func _show_battle(report: Variant, members: Array) -> void:
 		if not _running and not preferred.is_empty() and member.get("path") is Dictionary and member.path.hero_id == member.hero_id:
 			var current := Personal.choose(member.path, preferred)
 			if current.id == preferred:
-				for mark in current.get("milestones", []):
-					if mark.id == preferred and mark.has("missing_uses"):
-						lines.append("При открытии итога · %s · осталось зачётов %d" % [Personal.title(current), int(mark.missing_uses)])
-						break
+				var progress := _current_progress(current)
+				if not progress.is_empty():
+					lines.append(progress)
 		lines.append("Отряд · всего за последний зал")
 		if Decisions.counter(member.get("facts"), "shield_left") >= 0:
 			lines.append("Щит у оставшихся врагов · %d" % member.facts.shield_left)
@@ -1042,6 +1041,27 @@ func resume_comparison(hero_id: String, forecast := false, personal := false, ad
 			else:
 				_compare.grab_focus()
 			return
+
+
+# Текущий счёт из карточки героя, даже если итог открыли спустя несколько походов.
+static func _current_progress(current: Dictionary) -> String:
+	var marks: Variant = current.get("milestones")
+	if not marks is Array:
+		return ""
+	var matches: Array = marks.filter(func(mark): return mark is Dictionary and mark.get("id") == current.id)
+	if matches.size() != 1:
+		return ""
+	var missing := Decisions.counter(matches[0], "missing_uses")
+	if missing < 0:
+		return ""
+	var uses := Decisions.counter(current, "uses")
+	var required := Decisions.counter(matches[0], "uses")
+	var title := Personal.title(current)
+	if uses >= 0 and required > 0:
+		if missing != maxi(0, required - uses):
+			return ""
+		title += " · зачёты %d/%d" % [uses, required]
+	return "При открытии итога · %s · осталось зачётов %d" % [title, missing]
 
 
 func _facts(report: Dictionary, personal := false, note := "") -> PackedStringArray:
