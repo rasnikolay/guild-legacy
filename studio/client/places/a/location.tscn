@@ -18,7 +18,9 @@ script = ExtResource("1_base")
 texture = ExtResource("2_far")
 centered = false
 
-[node name="Air" type="Sprite2D" parent="."]
+[node name="Haze" type="Node2D" parent="."]
+
+[node name="Air" type="Sprite2D" parent="Haze"]
 position = Vector2(46, 118)
 texture = ExtResource("3_air")
 centered = false
