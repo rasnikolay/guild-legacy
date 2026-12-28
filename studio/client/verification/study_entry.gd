@@ -60,11 +60,17 @@ func _unspent() -> bool:
 	return _game.snapshot.wins == "1" and _game.snapshot.gold == "5" and _game.snapshot.metal == "2" and _confirmations.is_empty()
 
 
-func _price(skills) -> bool:
-	return skills.is_visible_in_tree() and skills.selected == "training" and skills._commit.is_visible_in_tree() \
-		and skills._preview.has_focus() and not skills._offer.get("key", "").is_empty() \
-		and int(skills._offer.gold) == 5 and int(skills._offer.metal) == 2 \
-		and not skills._offer.effect.is_empty() and skills._detail.text.contains(skills._offer.effect) and _unspent()
+func _price(lesson) -> bool:
+	return (lesson.is_visible_in_tree() and lesson._selected == "training" and not lesson._training
+		and lesson._cancel.is_visible_in_tree() and lesson._cancel.has_focus()
+		and lesson._apply.is_visible_in_tree() and not lesson._apply.disabled
+		and lesson._apply.text == "Оплатить тренировку" and not lesson._offer.get("key", "").is_empty()
+		and int(lesson._offer.gold) == 5 and int(lesson._offer.metal) == 2
+		and lesson._cost.is_visible_in_tree() and lesson._cost.text.contains("5 золота")
+		and lesson._cost.text.contains("2 металла") and lesson._cost.text.contains("Останется")
+		and not lesson._offer.effect.is_empty() and lesson._offer.effect == lesson._actions.training.effect
+		and lesson._note.is_visible_in_tree() and lesson._note.text.contains("Откроются два приёма")
+		and not lesson._actions.sweep.available and _unspent())
 
 
 # Только проверка ссылок на вымышленных ответах, без изменения кампании.
@@ -185,26 +191,27 @@ func _run() -> void:
 			"После возврата тренировка должна быть доступна сразу в кратком итоге"): return
 	if not _click(training): return
 	if not await _wait("progress"): return
-	var skills = progress._skills
-	if not _check(_price(skills) and not skills._current.training and not skills._actions.sweep.available,
-			"Первый просмотр должен показать цену до списания"): return
-	var old: String = skills._offer.key
+	var lesson = progress._lesson
+	if not _check(_price(lesson), "Первый просмотр должен показать цену до списания"): return
+	var old: String = lesson._offer.key
 	_tap(KEY_ESCAPE)
 	if not await _wait("progress"): return
-	if not _check(_unspent() and skills._offer.is_empty() and skills.selected == "training"
-			and not skills._current.training and not skills._commit.visible, "Отмена должна сохранить средства и выбор"): return
-	if not _click(skills._preview): return
+	if not _check(_unspent() and lesson._offer.is_empty() and lesson._selected == "training"
+			and not lesson._training and not lesson._cancel.visible and lesson._apply.has_focus()
+			and lesson._apply.text == "Проверить стоимость", "Отмена должна сохранить средства и выбор"): return
+	if not _click(lesson._apply): return
 	if not await _wait("progress"): return
-	if not _check(_price(skills) and skills._offer.key != old, "Нужен повторный просмотр с новым ключом"): return
-	var fresh: String = skills._offer.key
-	if not _click(skills._commit): return
+	if not _check(_price(lesson) and lesson._offer.key != old, "Нужен повторный просмотр с новым ключом"): return
+	var fresh: String = lesson._offer.key
+	if not _click(lesson._apply): return
 	if not await _wait("progress"): return
 	if not _check(_confirmations == [fresh] and _game.snapshot.gold == "0" and _game.snapshot.metal == "0"
-			and _game.snapshot.wins == "1" and skills._current.training and skills._offer.is_empty(),
+			and _game.snapshot.wins == "1" and lesson._training and lesson._offer.is_empty(),
 			"Должно пройти одно подтверждение по свежей цене"): return
-	if not _click(skills._tabs[skills.CATEGORIES.find("secondary")]): return
-	if not _check(skills.selected == "sweep" and skills._actions.sweep.available
-			and skills._preview.is_visible_in_tree() and not skills._preview.disabled,
+	if not _click(lesson._cards[lesson.IDS.find("sweep")]): return
+	if not _check(lesson._selected == "sweep" and lesson._actions.sweep.available
+			and lesson._apply.is_visible_in_tree() and not lesson._apply.disabled
+			and lesson._apply.text == "Примерить приём" and _confirmations == [fresh],
 			"Должна открыться проверка нового действия"): return
 	if not _lesson_links(): return
 	print("GL_STUDY_ENTRY_CHECK_OK")
