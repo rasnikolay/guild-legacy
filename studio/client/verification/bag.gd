@@ -151,6 +151,21 @@ func _check_manual() -> void:
 			view.rows = [rows[0]]
 			_bag.present(view)
 			_expect(_bag._message.text.contains("защищены или заняты"), "Нужна причина отсутствия доступных вещей во всей сумке")
+			view.salvage_count = 0
+			view.rows[0].release_key = "fresh-release"
+			_bag.begin(false, false)
+			_bag.present(view)
+			_bag._inspect("2")
+			var count := _calls.size()
+			_bag._pin.pressed.emit()
+			_bag._pin.pressed.emit()
+			_expect(_calls.size() == count + 1 and _calls.back() == {"op":"pin","key":"fresh-release","pinned":false}, "Снять закрепление можно один раз по отдельному ключу")
+			view.rows[0].pinned = false
+			view.rows[0].can_salvage = true
+			view.salvage_count = 1
+			view.focus_id = "2"
+			_bag.present(view)
+			_expect(_bag._chosen.is_empty() and not _bag._pin.visible, "Освобождение вещи не должно отмечать её для разбора")
 
 
 func _check_pin() -> void:

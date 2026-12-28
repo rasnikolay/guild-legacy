@@ -62,6 +62,7 @@ var _review: Button
 var _forge: Button
 var _pin: Button
 var _pin_enabled := false
+var _release_only := false
 var _pin_id := ""
 var _prev: Button
 var _next: Button
@@ -407,9 +408,13 @@ func present(view: Dictionary) -> void:
 	for row: Dictionary in view.rows:
 		_rows[row.id] = row
 	_hold_notice = ""
-	if view.get("storage_hold", false) and not view.rows.any(func(row): return row.can_salvage):
+	_release_only = view.get("storage_hold", false) and view.get("salvage_count") == 0
+	if view.get("storage_hold", false) and (_release_only or (not view.has("salvage_count") and not view.rows.any(func(row): return row.can_salvage))):
 		_hold_notice = "Сумка пуста." if view.rows.is_empty() else "Все вещи в сумке защищены или заняты."
-		_hold_notice += " Разбор недоступен. Можно выйти, сохранённый шаг останется."
+		if _release_only and view.rows.any(func(row): return _can_release(row)):
+			_hold_notice += " Открепите вещь вручную, затем проверьте разбор."
+		else:
+			_hold_notice += " Разбор недоступен. Можно выйти, сохранённый шаг останется."
 	_prune(_chosen)
 	if not _ordinary.is_empty():
 		_prune(_ordinary.chosen)
@@ -773,6 +778,10 @@ func _icon(button: Button, row: Dictionary) -> void:
 	Art.new(button).icon(Vector2(38, 39), int(row.slot), row, 26.0)
 
 
+func _can_release(row: Dictionary) -> bool:
+	return _release_only and row.pinned and not row.get("release_key", "").is_empty() and row.get("busy_reason", "").is_empty() and row.get("protected_by", []).is_empty()
+
+
 func _inspect(id: String) -> void:
 	_selected = id
 	for line in _list.get_children():
@@ -780,6 +789,10 @@ func _inspect(id: String) -> void:
 		var active: bool = inspect.get_meta("item") == id
 		inspect.add_theme_stylebox_override("normal", _box(Color("28434a") if active else Color("152a33"), GOLD if active else Color("3c5660")))
 	_pin.disabled = id.is_empty() or not _rows[id].get("can_pin", false) or not str(_rows[id].get("busy_reason", "")).is_empty()
+	if _release_only:
+		_pin.disabled = id.is_empty() or not _can_release(_rows[id])
+		_pin.visible = not _pin.disabled and _offer.is_empty() and not _picking
+		_forge.size.x = 184 if _pin.visible else 378
 	_pin.text = "Открепить" if not id.is_empty() and _rows[id].pinned else "Закрепить"
 	_pin.tooltip_text = "" if id.is_empty() else _rows[id].get("busy_reason", "")
 	_forge.disabled = id.is_empty() or not _rows[id].can_forge
@@ -863,7 +876,7 @@ func _summary() -> void:
 	if _source >= 0 and not reviewing and not _picking:
 		_back.text = "К сумке   Esc"
 	_forge.visible = not reviewing
-	_pin.visible = _pin_enabled and not reviewing and not _picking
+	_pin.visible = (_pin_enabled or (_rows.has(_selected) and _can_release(_rows[_selected]))) and not reviewing and not _picking
 	_forge.size.x = 184 if _pin.visible else 378
 	var tools := _surplus_enabled and not reviewing and not _picking and not _batch
 	_filtered_surplus.visible = tools and not _scope_key.is_empty()
@@ -1046,9 +1059,16 @@ func _pick(id: String) -> void:
 func _toggle_pin() -> void:
 	if _pending or _pin.disabled or not _pin.is_visible_in_tree() or not _offer.is_empty():
 		return
+	if not _rows.has(_selected):
+		return
+	var row: Dictionary = _rows[_selected]
+	if not _pin_enabled and not _can_release(row):
+		return
 	_remember()
 	_pin_id = _selected
-	var row: Dictionary = _rows[_selected]
+	if _release_only:
+		_send({"op":"pin", "key":row.release_key, "pinned":false})
+		return
 	_send({"op":"pin", "key":row.key, "pinned":not row.pinned})
 
 
