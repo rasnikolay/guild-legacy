@@ -1,0 +1,166 @@
+extends SceneTree
+
+# Входные кадры вымышленные. Ход соседнего отряда передаёт сеанс.
+const Fight := preload("res://r02/fight/fight.gd")
+const GEAR := {"wide":false, "chest":false, "gloves":false, "boots":false}
+var fight: Fight
+var requests := []
+var failures := []
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func pulse(_speed: int) -> String:
+	_fail("Просмотр не должен сам рассчитывать бой")
+	return "{}"
+
+
+func _fail(reason: String) -> void:
+	push_error(reason)
+	quit(1)
+
+
+func _frame(ids: Array, tick: int, cycle := 1) -> Dictionary:
+	var heroes := []
+	for i in ids.size():
+		var id: String = ids[i]
+		heroes.append({"hero_id":id, "actor_id":[0,101,102][i], "slot":i, "hp":28, "max_hp":30,
+			"build":{"hero_id":id,"secondary":"cover" if id == "1" else null},
+			"equipment":{"shapes":{"blade":"d"}}, "selected":1, "cooldown_ticks":96,
+			"secondary_ticks":0, "brace_remaining":0})
+	return {"run":{"id":"8","room":2,"scene_id":2,"route_id":2,"cycle":cycle,
+			"speed":4,"paused":false,"tick":tick}, "tick":tick, "finished":false, "selected":1,
+		"hero_hp":28,"hero_max":30, "heroes":heroes, "windups":[], "events":[],
+		"targets":[{"id":1,"hp":18,"max_hp":18,"shield":0,"max_shield":0},
+			{"id":2,"hp":19,"max_hp":19,"shield":0,"max_shield":0}]}
+
+
+func _tap(key: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _row(i: int) -> void:
+	var hud := fight._party_hud
+	var point := hud.global_position + Vector2(115, hud.row_center(i))
+	var move := InputEventMouseMotion.new()
+	move.position = point
+	root.push_input(move, true)
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = point
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _run() -> void:
+	fight = preload("res://r02/fight/fight.tscn").instantiate()
+	root.add_child(fight)
+	fight.live = true
+	fight.tempo_requested.connect(func(run: Dictionary): requests.append(run))
+	fight.failed.connect(func(reason: String): failures.append(reason))
+	var ids := ["2","1","3"]
+	var start := _frame(ids, 83)
+	var motion := {"kind":"started","attack":"cover","tick":68,"contact_tick":84,
+		"actor_id":101,"victim_id":1,"victim_ids":[1],"target_id":1,"action_id":17}
+	start.windups = [motion]
+	fight.start(self, 2, start, GEAR, true)
+	await process_frame
+	var info: Label = fight.get_node("HUD/Bottom/Message")
+	var status: Label = fight.get_node("HUD/Bottom/Status")
+	if fight._party_hud.paused_line(start.heroes[1], fight._field._contacts, start.windups) != "Подготовка · Прикрытие":
+		_fail("Замах до контакта не должен сообщать о получателе")
+		return
+	var frame := _frame(ids, 87)
+	var hit := motion.duplicate()
+	hit.merge({"kind":"contact","tick":84,"damage":8,"hp":10,"cover_ids":[0]}, true)
+	frame.events = [hit]
+	frame.targets[0].hp = 10
+	fight.apply_live(frame)
+	fight.refresh_live({"gold":"25","metal":"2","heroes":[{"id":"1","name":"А"},{"id":"2","name":"А"}]})
+	_row(1)
+	if requests != [{"id":"8","speed":4,"paused":true}] or fight._speed != 0:
+		_fail("Выбор должен запросить паузу только у наблюдаемого отряда")
+		return
+	fight.tempo_saved()
+	if not status.text.ends_with("№1 А") or not info.text.begins_with("Прикрытие для №2") or fight._pause.text != "▶ ×4":
+		_fail("Прикрытие должно указывать получателя по cover_ids, включая actor_id 0")
+		return
+	var contact = fight._field._contacts.get_child(0)
+	var age: int = contact._age
+	fight.apply_live(frame)
+	await process_frame
+	if contact._age != age or info.get_line_count() != 2 or info.get_visible_line_count() != 2:
+		_fail("На паузе контакт должен сохраниться, а подпись поместиться в две строки")
+		return
+	_tap(KEY_LEFT)
+	if not status.text.ends_with("№2 А") or info.text.contains("Прикрытие"):
+		_fail("Стрелка должна выбрать тёзку без переноса чужого действия")
+		return
+	_tap(KEY_ESCAPE)
+	if fight._observed_actor != -1 or fight._speed != 0 or requests.size() != 1:
+		_fail("Обзор должен сохранить паузу без второго запроса")
+		return
+	_tap(KEY_SPACE)
+	if requests.back() != {"id":"8","speed":4,"paused":false} or requests.size() != 2 or fight._speed != 4:
+		_fail("Пробел должен вернуть прежний темп")
+		return
+	fight.tempo_saved()
+	if fight._field._contacts.get_children() != [contact]:
+		_fail("Продолжение не должно повторять контакт")
+		return
+	_row(1)
+	fight.tempo_saved()
+	fight.start(self, 2, _frame(ids, 1, 2), GEAR, true)
+	if fight._observed_actor != -1 or fight._field._contacts.get_child_count() != 0:
+		_fail("Новый цикл не должен наследовать обзор и контакт")
+		return
+	_row(1)
+	if info.text.contains("для №2") or not info.text.begins_with("Мощный"):
+		_fail("В новом цикле без контакта должна остаться только готовность")
+		return
+	fight.tempo_saved()
+	_row(1)
+	if fight._observed_actor != -1 or fight._speed != 0:
+		_fail("Повторный выбор строки должен открыть обзор без продолжения")
+		return
+	_pair()
+
+
+func _pair() -> void:
+	var frame := _frame(["2","1"], 64)
+	frame.heroes[0].interrupted = 1
+	frame.heroes[1].hp = 0
+	fight.start(self, 2, frame, GEAR, true)
+	var neighbor := {"id":"9","slots":["","","3","",""],"speed":2,"paused":false,"room":1,"title":"Б"}
+	var own := {"id":"8","slots":["2","1","","",""],"speed":4,"paused":true,"room":2,"title":"А"}
+	var home := {"runs":[own,neighbor],"gold":"25","metal":"2"}
+	_row(0)
+	fight.tempo_saved()
+	fight.refresh_live(home)
+	var count := requests.size()
+	_tap(KEY_RIGHT)
+	neighbor.room = 2
+	fight.refresh_live(home)
+	var info: Label = fight.get_node("HUD/Bottom/Message")
+	if (fight._observed_actor != 0 or not info.text.contains("Сорвано атак 1")
+			or not fight.runs.buttons[1].text.contains("зал 2 · ×2") or fight.runs.buttons[1].disabled
+			or requests.size() != count or fight._speed != 0 or not fight.accepts_pulse()):
+		_fail("Обзор должен пропустить выбывшего и принять ход соседнего отряда")
+		return
+	var other := _frame(["3"], 64)
+	other.run.id = "9"
+	other.run.speed = 2
+	other.heroes[0].slot = 2
+	fight.start(self, 2, other, GEAR, true)
+	if fight._observed_actor != -1 or fight._speed != 2 or info.text.contains("Сорвано") or not failures.is_empty():
+		_fail("Смена группы должна очистить прежнего героя и сохранить её темп")
+		return
+	print("GL_PARTY_PAUSE_OK")
+	quit(0)
