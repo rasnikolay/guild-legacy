@@ -3,6 +3,9 @@ extends Control
 const Reports := preload("res://studio/reports.gd")
 var reports := Reports.new()
 const Runs := preload("res://studio/runs.gd")
+const Share := preload("res://r02/insignia/share.gd")
+var _shares: Array[Share] = []
+var _share_text: Array[Label] = []
 var runs := Runs.new()
 const HeroPicker := preload("res://r02/hero_picker.gd")
 var heroes := HeroPicker.new()
@@ -100,6 +103,29 @@ func _ready() -> void:
 	_place.pressed.connect(_switch_place)
 	_weather.pressed.connect(_switch_weather)
 	runs.mount(self, false)
+	for i in 2:
+		var line := Panel.new()
+		line.mouse_filter = MOUSE_FILTER_IGNORE
+		line.position = Vector2(760, 302 + i * 66)
+		line.size = Vector2(496, 60)
+		line.add_theme_stylebox_override("panel", _style(Color("#0c1c25ed"), Color("#516267")))
+		add_child(line)
+		var share := Share.new()
+		line.add_child(share)
+		share.position = Vector2(8, 16)
+		_shares.append(share)
+		var text := Label.new()
+		line.add_child(text)
+		text.position = Vector2(116, 4)
+		text.size = Vector2(370, 52)
+		text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		text.clip_text = true
+		text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		text.add_theme_font_size_override("font_size", 15)
+		text.add_theme_color_override("font_color", LIGHT)
+		text.mouse_filter = MOUSE_FILTER_PASS
+		_share_text.append(text)
+		line.hide()
 	add_child(reports)
 	reports.dismissed.connect(_buttons.receipt.grab_focus)
 	_buttons.receipt.add_theme_font_size_override("font_size", 16)
@@ -350,6 +376,17 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 		_values[i].tooltip_text=amounts[i]
 		_values[i].mouse_filter=MOUSE_FILTER_PASS
 	runs.present(data)
+	var goal: Dictionary = data.focus if data.get("focus") is Dictionary else {}
+	for i in _shares.size():
+		var share := _shares[i]
+		var shown := share.tracked(goal, i)
+		share.get_parent().visible = shown
+		var text := _share_text[i]
+		text.text = ""
+		if shown:
+			var group: Dictionary = goal.distribution.groups[i]
+			text.text = share.caption + "\n" + share.names + " · " + str(group.get("title", ""))
+		text.tooltip_text = text.text
 	var active := int(data.room) > 0 and not data.has("runs")
 	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Маршрут и отряд"
 	_buttons.preset_open.visible = not active and data.get("has_preset", false)

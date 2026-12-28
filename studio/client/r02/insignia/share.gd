@@ -10,6 +10,7 @@ var names := ""
 var _emblems: Array[int] = []
 var _selected := false
 var _credited := false
+var _pending := false
 
 
 func _init() -> void:
@@ -26,6 +27,7 @@ func clear() -> void:
 	_emblems.clear()
 	_selected = false
 	_credited = false
+	_pending = false
 
 
 # A selected proposal is still conditional. It never supplies a receipt amount.
@@ -40,6 +42,41 @@ func preview(group: Dictionary, selected: bool = false) -> bool:
 	caption = "При победе · %d золота" % int(gold)
 	if selected:
 		caption += " · выбран"
+	show()
+	return true
+
+
+# Tracking emits both arrays in plan order. A running series can already
+# have paid out. Never fill gaps from the estimate or a treasury delta.
+func tracked(focus: Dictionary, index: int) -> bool:
+	clear()
+	if not focus.get("distribution") is Dictionary:
+		return false
+	var groups: Array = focus.distribution.get("groups", [])
+	if groups.size() != 2 or index not in [0, 1]:
+		return false
+	var group: Dictionary = groups[index]
+	var facts: Variant = focus.get("contribution")
+	if facts == null:
+		return preview(group)
+	if not facts is Dictionary or not facts.get("groups") is Array or facts.groups.size() != groups.size():
+		return false
+	var fact: Dictionary = facts.groups[index]
+	if fact.get("expected_gold") != str(int(group.get("gold", -1))):
+		return false
+	if fact.get("status") == "unstarted":
+		return preview(group)
+	if not group.get("names") is Array or not _party(group.get("slots", []), group.names):
+		return false
+	_pending = true
+	caption = "Нет подтверждения"
+	if fact.get("status") in ["running", "done"] and fact.get("gold") is String and fact.get("metal") is String:
+		var running: bool = fact.status == "running"
+		_credited = fact.gold != "0" or fact.metal != "0"
+		if _credited:
+			caption = ("В пути · " if running else "") + "Зачислено · %s золота · %s металла" % [fact.gold, fact.metal]
+		else:
+			caption = "В пути · пока без выдачи" if running else "Завершено без выдачи"
 	show()
 	return true
 
@@ -101,6 +138,9 @@ func _draw() -> void:
 		draw_circle(at, 9, MINT, true, -1, true)
 		draw_polyline(PackedVector2Array([Vector2(8, 14), Vector2(12, 18),
 				Vector2(20, 10)]), Company.INK, 2.5, true)
+	elif _pending:
+		draw_arc(at, 8, 0, TAU, 20, GOLD, 2, true)
+		draw_line(at - Vector2(4, 0), at + Vector2(4, 0), GOLD, 2)
 	else:
 		for i in 4:
 			var start := i * PI / 2.0
