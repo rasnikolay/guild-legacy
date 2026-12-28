@@ -28,13 +28,36 @@ fn preview(
     key: &str,
     [a, b]: [[String; 5]; 2],
     second_key: Option<&str>,
+    goals: [Option<&str>; 2],
 ) -> Result<Review, String> {
     let first = route(s, prefix, key)?;
     let teams = [slots(a)?, slots(b)?];
-    match second_key {
-        None => Review::new(s, &first, teams),
-        Some(other) => Review::pair(s, [&first, &route(s, prefix, other)?], teams),
+    let second = second_key.map(|key| route(s, prefix, key)).transpose()?;
+    let offers = [&first, second.as_ref().unwrap_or(&first)];
+    if goals == [None; 2] {
+        return Review::pair(s, offers, teams);
     }
+    // Ключи карты содержат ревизию показа, но новый зал может завершиться
+    // без смены страницы. Не переносим цель в другое предложение.
+    if prefix
+        .rsplit_once(':')
+        .and_then(|(_, n)| n.parse::<u64>().ok())
+        != Some(s.revision)
+    {
+        return Err(STALE.into());
+    }
+    let mut indices = [None; 2];
+    for (i, key) in goals.into_iter().enumerate() {
+        if let Some(key) = key {
+            let index = offers[i]
+                .loot
+                .iter()
+                .position(|row| !key.is_empty() && row.goal_key == key)
+                .ok_or(STALE)?;
+            indices[i] = Some(index);
+        }
+    }
+    Review::with_goals(s, offers, teams, indices)
 }
 
 fn stage(s: &State, commands: [Command; 2]) -> Result<State, String> {
@@ -132,14 +155,15 @@ impl Session {
         key: &str,
         slots: [[String; 5]; 2],
         second_key: Option<&str>,
+        goals: [Option<&str>; 2],
     ) -> Result<Value, String> {
         self.teams_offer = None;
         self.outfit_offer = None;
         self.company_offer = None;
-        if self.target.is_some() {
+        if self.target.is_some() || (self.retry.is_some() && goals.iter().any(Option::is_some)) {
             return Err(STALE.into());
         }
-        let review = preview(&self.state, &self.prefix, key, slots, second_key)?;
+        let review = preview(&self.state, &self.prefix, key, slots, second_key, goals)?;
         let mut view = presentation(&self.state, &review);
         if view["allowed"] == true {
             let generation = GENERATION
@@ -202,6 +226,7 @@ mod tests {
             &k,
             [["", "1", "", "", ""], ["", "", "", "", "2"]].map(|r| r.map(String::from)),
             None,
+            [None; 2],
         )
         .unwrap();
         (s, review)
@@ -264,12 +289,12 @@ mod tests {
             &a,
             [["", "1", "", "", ""], ["", "", "", "", "2"]].map(|r| r.map(String::from)),
             Some(&b),
+            [None; 2],
         )
         .unwrap()
     }
 
-    #[test]
-    fn две_дороги_должны_сохранить_свои_места_и_общее_начало() {
+    fn cleared_pair() -> State {
         use guild_systems::{
             campaign::FOUNDER,
             room::{Impact, Summary, ThreatReport},
@@ -316,6 +341,12 @@ mod tests {
                 .unwrap()
                 .unwrap();
         }
+        s
+    }
+
+    #[test]
+    fn две_дороги_должны_сохранить_свои_места_и_общее_начало() {
+        let s = cleared_pair();
         let review = two_roads(&s);
         let view = review.view();
         assert_eq!(view["allowed"], true, "{view}");
@@ -351,5 +382,128 @@ mod tests {
         assert_eq!(review.view()["allowed"], false);
         assert!(confirm(&s, Some(("two".into(), review)), "two").is_err());
         assert_eq!(encode(&s).unwrap(), before);
+    }
+
+    fn places() -> [[String; 5]; 2] {
+        [["", "1", "", "", ""], ["", "", "", "", "2"]].map(|r| r.map(String::from))
+    }
+
+    fn offers(s: &State, prefix: &str) -> [atlas_data::Offer; 2] {
+        [0, 3].map(|r| atlas::offer(s, prefix, atlas_data::get(r, 0).unwrap()).unwrap())
+    }
+
+    #[test]
+    fn цели_примерки_должны_сохраниться_раздельно_только_после_подтверждения() {
+        let s = cleared_pair();
+        let prefix = format!("7:{}", s.revision);
+        let [a, b] = offers(&s, &prefix);
+        let before = encode(&s).unwrap();
+        for flags in [[false, false], [true, false], [false, true], [true, true]] {
+            let goals = [
+                flags[0].then_some(a.loot[0].goal_key.as_str()),
+                flags[1].then_some(b.loot[1].goal_key.as_str()),
+            ];
+            let review = preview(&s, &prefix, &a.key, places(), Some(&b.key), goals).unwrap();
+            let shown = review.view();
+            assert_eq!(shown["allowed"], true);
+            assert_eq!(encode(&s).unwrap(), before);
+            let mut token = Some(("check".into(), review));
+            let mut draft = confirm(&s, token.take(), "check").unwrap();
+            runs::cycles::start(&s, &mut draft).unwrap();
+            let next = decode(&encode(&draft).unwrap()).unwrap();
+            assert!(confirm(&next, token.take(), "check").is_err());
+            assert_eq!(next.revision, s.revision + 1);
+            assert!(next.trails.company.series.orders.is_empty());
+            assert!(next.trails.company.targets.is_empty());
+            for (i, offer) in [&a, &b].into_iter().enumerate() {
+                let n = s.sequence() + i as u64 + 1;
+                let d = next.target_departure(n).unwrap();
+                assert_eq!(next.context(n).unwrap().playback, Playback::BACKGROUND);
+                assert_eq!(d.key, offer.grant);
+                assert_eq!(d.goal, flags[i].then_some(offer.loot[i].spec));
+                let row = &shown["teams"][i];
+                assert_eq!(row["grant_version"], d.key.version);
+                assert_eq!(row["goal_index"], json!(flags[i].then_some(i)));
+            }
+        }
+    }
+
+    #[test]
+    fn цели_примерки_должны_отклонить_чужую_пустую_или_устаревшую_ссылку() {
+        let mut s = cleared_pair();
+        let prefix = format!("7:{}", s.revision);
+        let [a, b] = offers(&s, &prefix);
+        let check = |s: &State, key: &str| {
+            preview(
+                s,
+                &prefix,
+                &a.key,
+                places(),
+                Some(&b.key),
+                [None, Some(key)],
+            )
+        };
+        assert!(check(&s, "").is_err());
+        assert!(check(&s, &a.loot[0].goal_key).is_err());
+        assert!(check(&s, &b.key).is_err());
+        s.revision += 1;
+        assert!(check(&s, &b.loot[1].goal_key).is_err());
+        assert!(s.run_ids().is_empty());
+    }
+
+    #[test]
+    fn цели_примерки_не_должны_запустить_первый_отряд_после_смены_вещи_второго() {
+        let mut s = cleared_pair();
+        let prefix = format!("7:{}", s.revision);
+        let [a, b] = offers(&s, &prefix);
+        let review = preview(
+            &s,
+            &prefix,
+            &a.key,
+            places(),
+            Some(&b.key),
+            [Some(&a.loot[0].goal_key), Some(&b.loot[1].goal_key)],
+        )
+        .unwrap();
+        assert_eq!(review.view()["allowed"], true);
+        let id = s.inventory.storage()[0].id();
+        s.inventory.equip(HeroId::new(2).unwrap(), id).unwrap();
+        let before = s.clone();
+        assert!(confirm(&s, Some(("old".into(), review)), "old").is_err());
+        assert_eq!(s, before);
+        assert!(s.run_ids().is_empty());
+    }
+
+    #[test]
+    fn цели_примерки_должны_сбросить_общее_подтверждение_после_смены_цели_б() {
+        let (s, _) = setup(6);
+        let prefix = format!("7:{}", s.revision);
+        let [a, _] = offers(&s, &prefix);
+        let select = |index: usize| {
+            preview(
+                &s,
+                &prefix,
+                &a.key,
+                places(),
+                None,
+                [Some(&a.loot[0].goal_key), Some(&a.loot[index].goal_key)],
+            )
+            .unwrap()
+        };
+        let old = select(1);
+        let next = select(2);
+        assert_ne!(old, next);
+        assert!(confirm(&s, Some(("new".into(), next.clone())), "old").is_err());
+        assert!(s.run_ids().is_empty());
+        let draft = confirm(&s, Some(("new".into(), next)), "new").unwrap();
+        for (i, index) in [0, 2].into_iter().enumerate() {
+            assert_eq!(
+                draft
+                    .target_departure(s.sequence() + 1 + i as u64)
+                    .unwrap()
+                    .goal,
+                Some(a.loot[index].spec)
+            );
+        }
     }
 }

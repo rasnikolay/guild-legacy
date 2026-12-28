@@ -185,6 +185,8 @@ enum Request {
     TeamsPreview {
         key: String,
         second_key: Option<String>,
+        goal_key: Option<String>,
+        second_goal_key: Option<String>,
         slots: [[String; 5]; 2],
     },
     CompanyPreview {
@@ -719,7 +721,14 @@ impl Session {
                 key,
                 slots,
                 second_key,
-            } if self.page == Page::Map => self.preview_teams(&key, slots, second_key.as_deref()),
+                goal_key,
+                second_goal_key,
+            } if self.page == Page::Map => self.preview_teams(
+                &key,
+                slots,
+                second_key.as_deref(),
+                [goal_key.as_deref(), second_goal_key.as_deref()],
+            ),
             Confirm { key } if self.page == Page::Map && self.teams_offer.is_some() => {
                 self.confirm_teams(&key)
             }
@@ -1005,6 +1014,8 @@ impl Session {
             reply["view"]["opening_enabled"] = true.into();
             reply["view"]["teams_enabled"] = self.target.is_none().into();
             reply["view"]["teams_routes_enabled"] = self.target.is_none().into();
+            reply["view"]["teams_goals_enabled"] =
+                (self.target.is_none() && self.retry.is_none()).into();
         }
         if page == "bag" {
             reply["view"]["pin_enabled"] = true.into();
