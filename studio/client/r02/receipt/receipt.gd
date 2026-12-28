@@ -663,6 +663,22 @@ func _forecast_caption(member: Dictionary, room: int) -> void:
 	_forecast.tooltip_text = "Сейчас с надетыми вещами и умениями — до %s ОЗ. Проверить два набора в этом зале без отправки." % hp
 
 
+func _skill_note(member: Dictionary, members: Array) -> String:
+	var id: String = member.hero_id
+	if (_running or id.is_empty() or not _attempt.get("won") is bool
+			or not _attempt.get("attempt_id") is String or _attempt.attempt_id.is_empty()
+			or not _attempt.get("slots") is Array or _attempt.slots.size() != 5
+			or _attempt.slots.count(id) != 1 or members.filter(func(m): return m.hero_id == id).size() != 1):
+		return ""
+	var stop: Variant = _attempt.get("until_personal")
+	var goal := ""
+	if stop is Dictionary and stop.get("hero_id") == id:
+		goal = Income.GOAL_SKILL.get(stop.get("id"), "")
+		if goal.is_empty():
+			return ""
+	return Decisions.skill_note(member, goal)
+
+
 func _show_battle(report: Variant, members: Array) -> void:
 	for child in %Battle.get_children():
 		if child is Recipient:
@@ -705,19 +721,28 @@ func _show_battle(report: Variant, members: Array) -> void:
 		_path.visible = not path.is_empty()
 		if _path.visible:
 			_path_id = path.id
-			var cost: Variant = path.get("cost")
+			var missing: Variant = path.get("missing")
 			var caption := Personal.title(path)
-			var priced := cost is Dictionary and cost.get("gold") != null and cost.get("metal") != null
-			if priced:
-				caption += " · при открытии осталось %d золота и %d металла" % [int(cost.gold), int(cost.metal)]
+			var priced := Decisions.counter(missing, "gold") >= 0 and Decisions.counter(missing, "metal") >= 0
+			if priced and (missing.gold > 0 or missing.metal > 0):
+				caption += " · при открытии не хватало %d золота и %d металла" % [int(missing.gold), int(missing.metal)]
 			_path.text = caption
 			if path.has("return_step") or not priced:
 				_path.text = Personal.caption(path) + " · " + member.name
 			_path.tooltip_text = caption + ". Нажмите для пересчёта."
 		_adjust.text = "Изменить строй или набор · " + member.name
 		_adjust.tooltip_text = "Тот же маршрут и сложность. Отправка отдельно."
-		_fill(_results, Decisions.comparison(_attempt, _person))
+		var note := _skill_note(member, members)
+		var history := Decisions.comparison(_attempt, _person)
+		if not note.is_empty():
+			history += "\nПоследний зал · " + note
+		_fill(_results, history)
 		_compare.text = ("Настроить наборы · " if _forecast.visible else "Сравнить наборы · ") + member.name
+		_compare.tooltip_text = ""
+		if not note.is_empty() and not _free_member(_attempt.get("receipt_home"), member.hero_id).is_empty():
+			_compare.text = "№%s · проверить приёмы в наборах" % member.hero_id
+			_compare.tooltip_text = "%s №%s · сравнить текущие наборы без применения." % [member.name, member.hero_id]
+		_compare.accessibility_description = _compare.tooltip_text
 		_forecast_caption(member, int(report.room))
 		_compare.clip_text = true
 		lines.append("%s №%s · +%d опыта за вылазку" % [member.name, member.hero_id, int(member.xp)])
@@ -738,7 +763,7 @@ func _show_battle(report: Variant, members: Array) -> void:
 			%Battle.add_child(recipient)
 			%Battle.move_child(recipient, %Battle.get_node("Summary").get_index())
 			recipient.button.pressed.connect(_pick_recipient.bind(recipient))
-		lines.append_array(_facts(member, not _running))
+		lines.append_array(_facts(member, not _running, note))
 		if not _running and not preferred.is_empty() and member.get("path") is Dictionary and member.path.hero_id == member.hero_id:
 			var current := Personal.choose(member.path, preferred)
 			if current.id == preferred:
@@ -987,7 +1012,7 @@ func resume_comparison(hero_id: String, forecast := false, personal := false, ad
 			return
 
 
-func _facts(report: Dictionary, personal := false) -> PackedStringArray:
+func _facts(report: Dictionary, personal := false, note := "") -> PackedStringArray:
 	var lines := _threats(report.get("threat_report"))
 	lines.append_array(PackedStringArray([
 		"Здоровье в конце  %d     Получено урона  %d     Своими ударами прервано атак  %d" % [
@@ -1002,11 +1027,15 @@ func _facts(report: Dictionary, personal := false) -> PackedStringArray:
 	var reasons := {"room_limit":"Достигнут предел за зал.", "reserve_spent":"Резерв использован.",
 		"volley_end":"Зал завершился залпом.", "single_target":"После залпа осталась одна цель."}
 	for key in skills:
-		var uses := int(report.useful.get(key, 0))
-		var gain := int(report.mastery.get(key, 0))
+		var uses := Decisions.counter(report.get("useful"), key)
+		var gain := Decisions.counter(report.get("mastery"), key)
+		if uses < 0 or gain < 0:
+			continue
 		var explanation := ""
-		if personal and report.get("mastery_reason") is Dictionary and report.useful.has(key) and report.mastery.has(key):
+		if personal and report.get("mastery_reason") is Dictionary:
 			explanation = reasons.get(report.mastery_reason.get(key, ""), "")
+			if not explanation.is_empty() and note.contains(explanation):
+				explanation = ""
 		if uses > 0 or gain > 0 or not explanation.is_empty():
 			lines.append("%s    ·    полезных применений  %d    ·    мастерство +%d" % [skills[key], uses, gain])
 			if not explanation.is_empty():
