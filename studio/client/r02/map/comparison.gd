@@ -16,6 +16,8 @@ var _player := preload("res://r02/map/clip_player.gd").new()
 var _streams := []
 var _underlay: Array[Control] = []
 var _rows := []
+var _campaign := ""
+var _revision := ""
 var _who := ""
 var return_preset := -1
 var _from_editor := false
@@ -151,6 +153,8 @@ func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem:
 	_preferred_item = ""
 	if _volley.visible:
 		_volley.leave()
+	_campaign = home.get("campaign_id", "")
+	_revision = home.get("revision", "")
 	_who = hero.get("name", "")
 	_back.text = "К итогу   Esc" if report else "К отряду   Esc"
 	var current := _current_role(home, hero.get("id", ""))
@@ -309,6 +313,24 @@ static func _append_role(panel: RichTextLabel, row: Dictionary, other: Dictionar
 	return " ".join(differences)
 
 
+func _append_defense(panel: RichTextLabel, row: Dictionary, view: Dictionary) -> void:
+	var defense: Variant = row.get("defense")
+	if (not defense is Dictionary or not row.get("preview") is Dictionary or row.get("reason") != ""
+			or _campaign.is_empty() or _revision.is_empty() or view.get("campaign_id") != _campaign
+			or view.get("revision") != _revision or view.get("slots") != _request.slots
+			or _request.slots.size() != 5 or _request.slots.count(_request.hero_id) != 1):
+		return
+	var alone: bool = _request.slots.count("") == 4
+	if defense.get("can_share") != (not alone and defense.get("reaction") == "defense"):
+		return
+	if preload("res://r02/insignia/defense_marks.gd").append_to(panel,defense):
+		panel.push_font_size(17)
+		panel.add_text("  Один из двух может защитить союзника от обхода." if defense.can_share
+				else ("  В одиночку оба заряда себе." if alone else "  Оба заряда себе."))
+		panel.pop()
+		panel.newline()
+
+
 func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bool:
 	if not _waiting:
 		return false
@@ -343,13 +365,15 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 		panel.pop()
 		var differences: String = _append_role(panel, row, view.sets[1 - i])
 		var reason: String = row.reason if row.get("reason") is String else ""
+		panel.newline()
+		_append_defense(panel,row,view)
 		panel.accessibility_name = "№%s %s · набор %d" % [_request.hero_id, _who, int(row.preset) + 1]
 		panel.accessibility_description = panel.get_parsed_text()
 		if not differences.is_empty():
 			panel.accessibility_description += "\n" + differences
 		if not reason.is_empty():
 			panel.accessibility_description += "\n" + reason
-		panel.add_text("\n\n")
+		panel.newline()
 		var sweep := _sweep(row, _request, _route)
 		if (_watch_enabled and not sweep.is_empty() and (row.preset == 0 or row.preset == 1)
 				and row.preset != view.sets[1 - i].get("preset")):
