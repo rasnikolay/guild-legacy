@@ -42,6 +42,8 @@ pub struct Opening {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_threat: Option<FirstThreat>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) first_target: Option<FirstTarget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub first_exchange: Option<FirstExchange>,
 }
 
@@ -52,6 +54,13 @@ pub struct FirstThreat {
     pub contact_tick: u64,
     pub hits: u8,
     pub raw_damage: u32,
+}
+
+/// Адрес замаха на момент выбора, без обещания попадания.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub(super) struct FirstTarget {
+    hero_id: Recipient,
+    slot: u8,
 }
 
 impl Opening {
@@ -92,20 +101,41 @@ impl Opening {
         Self::excluded_on_route(rows, Secondary::Sweep)
     }
 
-    pub(super) fn include_threat(&mut self, mut clock: Clock, foe: &Foe, solo: bool) {
+    pub(super) fn include_threat(
+        &mut self,
+        mut clock: Clock,
+        foe: &Foe,
+        solo: bool,
+        heroes: &[Member],
+    ) {
         let Some(risk) = self.risk.as_mut() else {
             return;
         };
         let intent = clock.decide(foe, solo);
         risk.include(intent);
         let contact_tick = clock.first_ready() + intent.duration();
+        let target = || {
+            if heroes.is_empty() {
+                return None;
+            }
+            let actor = intent.victim(heroes);
+            let hero = heroes.iter().find(|h| h.actor == actor)?;
+            Some(FirstTarget {
+                hero_id: Recipient(hero.id()),
+                slot: hero.slot,
+            })
+        };
         match self.first_threat.as_mut() {
             Some(first) if first.contact_tick < contact_tick => {}
             Some(first) if first.contact_tick == contact_tick => {
                 first.hits += 1;
                 first.raw_damage += intent.damage;
+                if self.first_target != target() {
+                    self.first_target = None;
+                }
             }
             _ => {
+                self.first_target = target();
                 self.first_threat = Some(FirstThreat {
                     contact_tick,
                     hits: 1,
@@ -211,10 +241,26 @@ impl Scenario {
                     remaining: [None; 5],
                     shield: 0,
                     first_threat: None,
+                    first_target: None,
                     first_exchange: self.first_exchange(room, &setup, shield, members, &aims),
                     risk: matches!(self.battle_id, CROSSFIRE | WATER | WORKSHOP)
                         .then(OpeningRisk::default),
                 };
+                // Только первый зал новых предложений. У воды выбор на 26 и 38
+                // предшествует контакту на 46, у мастерских оба на 24 до 40.
+                // Залп на 24 уже учтён. Срыв позже не меняет адрес замаха.
+                let mut heroes = Vec::new();
+                if room == 1 && self.focused_power && matches!(self.battle_id, WATER | WORKSHOP) {
+                    for (i, (stats, build)) in members.iter().enumerate() {
+                        heroes.push(Member::new(
+                            party::ACTORS[i],
+                            slots[i],
+                            stats,
+                            Some(*build),
+                            setup.hero_hp,
+                        )?);
+                    }
+                }
                 let count = setup.enemies.len();
                 let solo = count == 1;
                 for (slot, enemy) in setup.enemies.into_iter().enumerate() {
@@ -244,7 +290,12 @@ impl Scenario {
                             health: if simultaneous { initial } else { target },
                             max_shield: shield,
                         };
-                        row.include_threat(self.clock(room, foe.base.id, slot, count), &foe, solo);
+                        row.include_threat(
+                            self.clock(room, foe.base.id, slot, count),
+                            &foe,
+                            solo,
+                            &heroes,
+                        );
                     }
                 }
                 row.sweep_excluded = Opening::sweep_reason(row.targets);

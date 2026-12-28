@@ -99,6 +99,7 @@ pub(super) fn opening(
         remaining: [None; 5],
         risk: Some(OpeningRisk::default()),
         first_threat: None,
+        first_target: None,
         first_exchange: None,
     };
     for (slot, f) in foes.iter().enumerate() {
@@ -108,7 +109,7 @@ pub(super) fn opening(
             shield: f.health.shield,
         });
         if f.health.hp > 0 {
-            row.include_threat(clock(f.base.id), f, false);
+            row.include_threat(clock(f.base.id), f, false, &[]);
         }
     }
     row
