@@ -252,7 +252,7 @@ func paint_below(layer: Node2D) -> void:
 	layer.draw_set_transform(position)
 	# Only the confirmed breaker gets a split edge along its own frozen path.
 	# Facet order and skill colour cannot identify the author.
-	if broken and facet >= 0 and slot >= 0 and response > 0.0:
+	if broken and facet >= 0 and slot >= 0:
 		layer.draw_polyline(_path, Color(Intent.INK, energy), 7.0 * energy, true)
 		layer.draw_polyline(_path, Color(PAPER, energy), 5.0 * energy, true)
 		layer.draw_polyline(_path, Color(Intent.INK, energy), 2.0 * energy, true)
@@ -331,7 +331,9 @@ func _draw() -> void:
 	if school != null:
 		school.paint(self, _axis, life, response)
 	var weight := energy if response < 0.0 else response
-	if weight > 0.0 and not (_move == "counter" and fatal()):
+	# Only the shared fracture needs to sit above its own sparks.
+	var over_sparks := broken and facet >= 0 and _age < END
+	if not over_sparks and weight > 0.0 and not (_move == "counter" and fatal()):
 		_imprint(-_path[11].normalized(), weight)
 	if _age >= END:
 		return
@@ -347,6 +349,8 @@ func _draw() -> void:
 		var drift := ray * (18.0 + (i * 7 % 13)) * (0.72 if secondary else 1.0)
 		var head := ray * 6.0 + drift * life + Vector2.DOWN * 13.0 * life * life
 		draw_line(head - drift * 0.22, head, Color(ICE if guarded else tint, 1.0 - life), 2.2, true)
+	if over_sparks and weight > 0.0:
+		_imprint(-_path[11].normalized(), weight)
 	if exchange != Exchange.NONE:
 		# Keep the hook within this strike's facet even in a five-way volley.
 		var alpha := 1.0 - smoothstep(0.5, 1.0, life)
@@ -404,7 +408,18 @@ func _imprint(tangent: Vector2, strength: float) -> void:
 func _fracture(tangent: Vector2, strength: float) -> void:
 	# The jagged seam stays on this attacker's facet, even in a volley.
 	var side := tangent.orthogonal()
-	var extent := 5.0 if facet >= 0 else 6.0
+	if facet >= 0:
+		# Two light halves with an ink channel, within the 14.86-unit pitch.
+		draw_circle(Vector2.ZERO, 7.0, Color(Intent.INK, strength), true, -1, true)
+		for direction: float in [-1, 1]:
+			var along := tangent * direction
+			var across := side * direction
+			var shard := PackedVector2Array([across * 5 + along, across * 2 + along * 5,
+					along * 5 - across * 2, along * 2 - across * 5,
+					along * 2.5 - across, across + along * 0.6])
+			draw_colored_polygon(shard, Color(PAPER, strength))
+		return
+	var extent := 6.0
 	var seam := PackedVector2Array([-side * extent, -tangent * 2 - side,
 			tangent * 2 + side, side * extent])
 	draw_polyline(seam, Color(Intent.INK, strength), 4.5, true)
@@ -412,11 +427,8 @@ func _fracture(tangent: Vector2, strength: float) -> void:
 	for direction: float in [-1, 1]:
 		var outward := side * direction
 		var point := outward * (6 + 4 * (1.0 - strength)) - tangent * 4
-		if facet >= 0:
-			point = outward * 2 - tangent * 3
-		var scale_chip := 0.6 if facet >= 0 else 1.0
-		var chip := PackedVector2Array([point, point + (outward * 4 - tangent * 3) * scale_chip,
-				point + (outward * 3 + tangent * 2) * scale_chip])
+		var chip := PackedVector2Array([point, point + outward * 4 - tangent * 3,
+				point + outward * 3 + tangent * 2])
 		draw_colored_polygon(chip, Color(ICE, strength))
 
 
