@@ -68,14 +68,12 @@ static func _guard(row: Dictionary, members: Array, ticks: int) -> String:
 
 static func _reply(facts: Dictionary, ticks: int) -> String:
 	var hit: Variant = facts.get("rear_reply")
-	if not hit is Dictionary or not _linked(hit, ticks) or facts.get("rear_loss") == null:
+	if not hit is Dictionary or not preload("res://r02/receipt/episodes.gd").valid_reply(hit) or facts.get("rear_loss") == null:
 		return ""
 	var due := int(hit.get("contact_tick", -1))
 	var hp := int(hit.get("hp", -1))
 	var loss := int(hit.get("rear_loss", -1))
-	if (due <= int(hit.tick) or due - int(hit.tick) >= 20 or int(hit.get("damage", 0)) <= 0
-			or int(hit.get("actor_id", 0)) not in [1, 2, 3, 4, 5] or hp < 0 or loss < 0
-			or loss > int(facts.rear_loss) or (hp == 0) != (loss == 0) or (hp > 0 and due >= ticks)):
+	if hit.tick >= ticks or loss > int(facts.rear_loss) or (hp > 0 and due >= ticks):
 		return ""
 	var line := "Шаг %d · ответ врагу №%d · урон %d. " % [hit.tick, hit.actor_id, hit.damage]
 	if hp == 0:

@@ -157,7 +157,15 @@ func report(battle: Dictionary, members: Array, who: String, attempt := "") -> v
 	var rows := remaining(opening)
 	if opening is Dictionary and opening.get("room", room) != room:
 		rows = []
+	var hits: Variant = battle.get("volley_hits")
 	var after := _ordered_after(rows, battle.get("volley_remaining"))
+	if opening == null and hits is Array and not hits.is_empty():
+		# Memory of a finished room carries no forecast. Only the target IDs
+		# come from contacts, never the HP or shield after the step.
+		var ids := {}
+		for hit in hits:
+			ids[int(hit.victim_id)] = {"id":int(hit.victim_id)}
+		after = _ordered_after(ids.values(), battle.get("volley_remaining"))
 	_column(0, "Прогноз при входе · после залпа", forecast(rows))
 	var action := preload("res://r02/insignia/sweep_preview.gd").report(battle, members, attempt)
 	if not action.is_empty():
@@ -167,7 +175,6 @@ func report(battle: Dictionary, members: Array, who: String, attempt := "") -> v
 		panel.pop()
 		panel.add_text(action)
 	var body := "Остаток после залпа не записан." if after.is_empty() else forecast(after)
-	var hits: Variant = battle.get("volley_hits")
 	if hits is Array and not hits.is_empty():
 		body += "\n\nПри последнем попадании · в скобках потери за залп\n" + contacts(hits, members)
 	_column(1, "Факт после залпа · с эффектами шага", body)
