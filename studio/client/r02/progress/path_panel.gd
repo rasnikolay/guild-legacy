@@ -116,6 +116,46 @@ static func _count(value: Variant) -> int:
 	return -1
 
 
+# Один и тот же прогноз для ближайшего шага пути и выбранного исследования.
+static func source_summary(source: Dictionary) -> String:
+	var fallback: String = source.get("text", "")
+	var kind: String = source.get("kind", "")
+	if kind not in ["route", "salvage"] or not source.get("missing_after") is Dictionary:
+		return fallback
+	var after: Dictionary = source.missing_after
+	var gold := _count(after.get("gold"))
+	var metal := _count(after.get("metal"))
+	if gold < 0 or metal < 0:
+		return fallback
+	var lines := PackedStringArray()
+	if kind == "route":
+		var reward := _count(source.get("gold"))
+		var xp := _count(source.get("xp"))
+		var bonus := _count(source.get("first_win_metal"))
+		if reward <= 0 or xp < 0 or bonus < 0 or _count(source.get("grant_version")) <= 0 or not source.get("title") is String:
+			return fallback
+		var route: String = preload("res://r02/map/navigator.gd").titled(source)
+		lines.append("%s · при победе +%d золота, каждому +%d опыта" % [route, reward, xp])
+		if bonus > 0:
+			lines.append("За первую победу один раз +%d металла" % bonus)
+	else:
+		lines.append(fallback)
+	var left := PackedStringArray()
+	if gold > 0:
+		left.append("%d золота" % gold)
+	if metal > 0:
+		left.append("%d металла" % metal)
+	lines.append("Останется добыть · " + " и ".join(left) if not left.is_empty() else "На этот шаг средств хватит")
+	var wins := _count(source.get("gold_wins"))
+	if kind == "route" and wins > 1:
+		lines.append("До цены в золоте при той же выплате · побед %d" % wins)
+	if metal > 0 and kind == "route":
+		if wins > 1:
+			lines.append("Даже тогда без разбора не хватит металла · %d" % metal)
+		lines.append("Разбор свободных вещей требует подтверждения")
+	return "\n".join(lines)
+
+
 func _milestone(mark: Dictionary) -> String:
 	var title: String = Personal.title(mark)
 	var levels := _count(mark.get("missing_level"))
@@ -149,8 +189,12 @@ func _render(index: int) -> void:
 	_step.path_id = p.id
 	_step.title = Personal.title(p)
 	var titles := {}
+	var benefit := ""
+	var current: bool = not _stale and view.path.hero_id == view.hero_id
 	for action in view.skills.actions:
 		titles[action.id] = action.title
+		if _step.kind == "skill" and action.id == _step.id and current:
+			benefit = str(action.get("effect", ""))
 	var left := PackedStringArray(["Осталось оплатить · " + _price(p.cost),
 		"Исследования · " + _price(p.study_cost), "Заточка · " + _price(p.gear_cost),
 		"В казне · " + _price(p.have), "Не хватает · " + _price(p.missing), "\nИсследования гильдии"])
@@ -164,6 +208,10 @@ func _render(index: int) -> void:
 		left.append("\nЗаточка для ветви не требуется. Оплата только вручную.")
 	else:
 		left.append("\nРасчёт при открытии по доступным вещам. Заточка уже включена. Оплата только вручную.")
+	if not benefit.is_empty():
+		left.insert(0, "%s · %s\n" % [titles[_step.id], benefit])
+	if current and _step.get("source") is Dictionary and _step.source.get("missing_after") is Dictionary:
+		left.insert(1 if not benefit.is_empty() else 0, source_summary(_step.source) + "\n")
 	_cost.text = "\n".join(left)
 	var status := "в резерве" if p.get("in_reserve", false) else "не выбран"
 	if p.get("skill_selected", p.get("cover_selected", false)):
@@ -215,7 +263,10 @@ func _render(index: int) -> void:
 		_go.disabled = true
 	_source.disabled = _stale or busy
 	_source.text = {"route":"Источник на карте", "salvage":"Проверить разбор", "node":"К условию"}.get(kind, "")
-	_note.text = (p.busy_reason + " " + _step.reason + " " + str(source.get("text", ""))).strip_edges()
+	var hint: String = source.get("text", "")
+	if source.get("missing_after") is Dictionary:
+		hint = "Расчёт для ближайшего шага. Оплата отдельно."
+	_note.text = (p.busy_reason + " " + _step.reason + " " + hint).strip_edges()
 	if _step.kind == "find" and kind != "route" and view.path.has("alternatives"):
 		_go.disabled = true
 		_note.text += " Доступного источника сейчас нет."

@@ -378,6 +378,10 @@ func _render(message: String) -> void:
 	var lines := PackedStringArray([shown.title, action.condition, shown.effect, "Цена    " + cost])
 	if not _who.is_empty():
 		lines[0] = _who + " · " + lines[0]
+	var resource: Dictionary = action.get("resource_source", {})
+	var show_source: bool = not reviewing and not action.selected and not _refresh
+	if show_source and resource.get("missing_after") is Dictionary:
+		lines.append(preload("res://r02/progress/path_panel.gd").source_summary(resource))
 	lines.append_array(_option_lines(action))
 	if _enabled:
 		var needs := Research.links(action, _actions)
@@ -394,11 +398,11 @@ func _render(message: String) -> void:
 		lines.append("Следующая ветвь    " + BRANCHES[selected])
 	if int(action.missing_gold) + int(action.missing_metal) > 0:
 		lines.append("Не хватает    золото %d    металл %d" % [int(action.missing_gold), int(action.missing_metal)])
-	if not reviewing and not action.selected:
-		if not action.condition.contains(action.source):
+	if show_source:
+		if not resource.get("missing_after") is Dictionary and not action.condition.contains(action.source):
 			lines.append("Источник    " + action.source)
 		var loot := PackedStringArray()
-		for item in action.get("resource_source", {}).get("loot", []):
+		for item in resource.get("loot", []):
 			loot.append("%s · %s%%" % [item.name, item.percent])
 		if not loot.is_empty():
 			lines.append("За победу · " + ", ".join(loot))
