@@ -195,6 +195,7 @@ impl State {
                 self.trails.company.contracts.remove(&last.attempt);
                 self.trails.company.decisions.remove(&last.attempt);
                 self.trails.company.volleys.remove(&last.attempt);
+                self.trails.company.moments.remove(&last.attempt);
                 self.trails.company.retries.remove(&last.attempt);
                 self.trails
                     .company
@@ -236,6 +237,7 @@ impl State {
             self.trails.company.contracts.remove(&expired.end.attempt);
             self.trails.company.decisions.remove(&expired.end.attempt);
             self.trails.company.volleys.remove(&expired.end.attempt);
+            self.trails.company.moments.remove(&expired.end.attempt);
             self.trails.company.retries.remove(&expired.end.attempt);
             self.trails
                 .company

@@ -409,6 +409,28 @@ mod parallel {
         assert_eq!(prior["members"][0]["hero_id"], v["members"][0]["hero_id"]);
         assert_eq!(prior["steps"], "300");
         assert_eq!(prior["won"], true);
+        assert_eq!(v["comparable"], false);
+        assert!(prior["battle"]["moment"].is_null());
+        let mut current = s;
+        for n in [2, 3] {
+            current
+                .trails
+                .company
+                .moments
+                .insert(n, serde_json::to_vec(&(6, 100, None::<u8>)).unwrap());
+        }
+        let current = copy(&current);
+        assert_eq!(views::archived(&current, 3).unwrap()["comparable"], true);
+        let mut other = finish(single(&current, 1), 4);
+        other
+            .trails
+            .company
+            .moments
+            .insert(4, other.trails.company.moments[&3].clone());
+        assert_eq!(
+            views::archived(&copy(&other), 4).unwrap()["comparable"],
+            false
+        );
     }
 
     #[test]
@@ -1142,23 +1164,82 @@ mod ordered {
             .unwrap();
         let mut end = step(a, team(a));
         crate::wire::volley::record(&mut end, n, v).unwrap();
-        crate::wire::decisions::record(
-            &mut end,
-            n,
-            &[crate::arena::DecisionFacts {
-                hp_dealt: 35,
-                ..Default::default()
-            }; 3],
-        )
-        .unwrap();
+        let hit = crate::arena::Moment {
+            hero_id: "1".into(),
+            tick: 49,
+            action_id: 12,
+            actor_id: 1,
+            victim_id: 0,
+            attack: "counter".into(),
+            threat: Some("pressure".into()),
+            damage: 2,
+            blocked: 1,
+            hp: 28,
+            shield_loss: 0,
+            shield: 0,
+        };
+        end.trails
+            .company
+            .moments
+            .insert(n, serde_json::to_vec(&(8, 50, hit)).unwrap());
+        let mut facts = [crate::arena::DecisionFacts {
+            hp_dealt: 35,
+            shield_removed: 2,
+            shield_contacts: Some(1),
+            ..Default::default()
+        }; 3];
+        facts[1].shield_break = Some(crate::arena::ShieldBreak {
+            tick: 41,
+            action_id: 11,
+            victim_id: 2,
+            hp: 0,
+        });
+        crate::wire::decisions::record(&mut end, n, &facts).unwrap();
         end
+    }
+
+    #[test]
+    fn момент_должен_сохранить_жертву_и_отдельного_автора_снятия_щита() {
+        let (_, a) = triple();
+        let mut end = copy(&finish(&a));
+        let n = end.last.unwrap().attempt;
+        let v = views::archived(&end, n).unwrap();
+        assert_eq!(v["battle"]["moment"]["hero_id"], "1");
+        assert_eq!(v["battle"]["ticks"], 50);
+        assert_eq!(v["members"][1]["facts"]["shield_break"]["hp"], 0);
+        let mut facts = crate::wire::decisions::read(&end, n).unwrap();
+        end.trails.company.decisions.remove(&n);
+        facts[0].shield_break = facts[1].shield_break;
+        assert!(crate::wire::decisions::record(&mut end, n, &facts).is_err());
+        facts[0].shield_break = None;
+        facts[1].shield_break.as_mut().unwrap().tick = 50;
+        assert!(crate::wire::decisions::record(&mut end, n, &facts).is_err());
+        let mut row: serde_json::Value =
+            serde_json::from_slice(&end.trails.company.moments[&n]).unwrap();
+        for (field, val) in [
+            ("tick", serde_json::json!(50)),
+            ("hero_id", serde_json::json!("2")),
+        ] {
+            let saved = row[2][field].take();
+            row[2][field] = val;
+            end.trails
+                .company
+                .moments
+                .insert(n, serde_json::to_vec(&row).unwrap());
+            assert!(encode(&end).is_err());
+            row[2][field] = saved;
+        }
     }
 
     #[test]
     fn запас_должен_вместить_итог_тройки_с_контактами_по_пяти_целям() {
         let (start, a) = triple();
         let size = encode(&finish(&a)).unwrap().len();
-        assert!(size <= start + crate::store::outcome_reserve(&a));
+        assert!(
+            size <= start + crate::store::outcome_reserve(&a),
+            "{}",
+            size - start
+        );
     }
 
     #[test]

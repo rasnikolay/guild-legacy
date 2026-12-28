@@ -247,7 +247,9 @@ impl Live {
             if let Some(v) = volley {
                 crate::wire::volley::record(draft, n, v)?;
             }
-            let facts = self.fleet.get(row.run_id).ok_or(STALE)?.decision_facts();
+            let arena = self.fleet.get(row.run_id).ok_or(STALE)?;
+            crate::wire::moments::finish(draft, n, arena, row.tick)?;
+            let facts = arena.decision_facts();
             if !facts.is_empty() {
                 crate::wire::decisions::record(draft, n, &facts)?;
             }

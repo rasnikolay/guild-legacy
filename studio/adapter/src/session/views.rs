@@ -134,6 +134,11 @@ pub(super) fn archived(s: &State, id: u64) -> Result<Value, String> {
     let origin = s.trails.company.retries.get(&id).copied();
     v["retry_attempt_id"] = origin.map(|n| n.to_string()).into();
     v["previous"] = Value::Null;
+    let mut reason = if origin.is_some() {
+        "Исходная попытка уже вышла из архива."
+    } else {
+        "Нет предыдущей попытки на этом маршруте и сложности."
+    };
     if let Some(old) = rows
         .iter()
         .skip(skip)
@@ -141,13 +146,50 @@ pub(super) fn archived(s: &State, id: u64) -> Result<Value, String> {
         .find(|a| v["route_id"] == a.key.route && v["difficulty"] == a.key.difficulty)
     {
         let prior = single(s, old.end.attempt)?;
+        reason = comparison(s, id, old.end.attempt, &v, &prior);
         v["previous"] = json!({
             "route_id":old.key.route,"difficulty":old.key.difficulty,"grant_version":old.key.version,
             "attempt_id":prior["attempt_id"],"slots":prior["slots"],"won":prior["won"],
             "steps":prior["steps"],"battle":prior["battle"],"members":prior["members"]
         });
     }
+    v["comparable"] = reason.is_empty().into();
+    v["compare_reason"] = reason.into();
     Ok(v)
+}
+
+fn comparison(s: &State, n: u64, old: u64, now: &Value, prior: &Value) -> &'static str {
+    if [n, old]
+        .iter()
+        .any(|id| s.trails.company.contracts.contains_key(id))
+    {
+        return "В одной из попыток был заказ.";
+    }
+    if now["grant_version"] != prior["grant_version"] {
+        return "Изменилась версия наград.";
+    }
+    if [now, prior].iter().any(|v| {
+        v["battle"]["rules_version"].is_null() || v["members"].as_array().is_none_or(Vec::is_empty)
+    }) {
+        return "Нет сохранённых условий боя.";
+    }
+    if now["battle"]["room"] != prior["battle"]["room"]
+        || now["battle"]["rules_version"] != prior["battle"]["rules_version"]
+    {
+        return "Разные залы или правила боя.";
+    }
+    let ids = |v: &Value| {
+        v["members"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|m| m["hero_id"].as_str().unwrap_or_default().to_owned())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    if ids(now) != ids(prior) {
+        return "Изменился состав отряда.";
+    }
+    ""
 }
 fn single(s: &State, id: u64) -> Result<Value, String> {
     if s.last.is_some_and(|end| end.attempt == id) {
@@ -277,6 +319,7 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         result["battle"] = team_battle(end.encounter, end.reward.is_some(), &members);
         result["members"] = Value::Array(members);
         crate::wire::volley::attach(s, end.attempt, &mut result)?;
+        crate::wire::moments::attach(s, end.attempt, &mut result["battle"])?;
     }
     let Some(issue) = end.reward else {
         if !result["battle"].is_null() {

@@ -129,6 +129,12 @@ fn read(s: &State, n: u64) -> Result<Saved, &'static str> {
     v.check(s, n)?;
     Ok(v)
 }
+pub(super) fn actor(s: &State, n: u64, index: usize) -> Result<Option<u32>, &'static str> {
+    if !s.trails.company.volleys.contains_key(&n) {
+        return Ok(None);
+    }
+    Ok(Some(*read(s, n)?.actors.get(index).ok_or(INVALID)?))
+}
 pub(super) fn capture(s: &State) -> Result<Vec<(u64, Saved)>, &'static str> {
     s.trails
         .company

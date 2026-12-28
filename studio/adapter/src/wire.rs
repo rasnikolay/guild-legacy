@@ -20,6 +20,7 @@ mod company;
 pub(crate) mod decisions;
 mod grants;
 mod journal;
+pub(crate) mod moments;
 mod options;
 mod pairs;
 mod room;
@@ -245,6 +246,8 @@ struct Body {
     volleys: Vec<(u64, volley::Saved)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     retries: Vec<(u64, u64)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    moments: Vec<(u64, moments::Saved)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     focus_id: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -631,6 +634,7 @@ impl Body {
             support_runs: support_runs(state),
             decisions: decisions::capture(state)?,
             volleys: volley::capture(state)?,
+            moments: moments::capture(state)?,
             retries: state
                 .trails
                 .company
@@ -851,6 +855,9 @@ impl Body {
         for (n, v) in self.volleys {
             volley::record(&mut state, n, v)?;
         }
+        for (n, moment) in self.moments {
+            moments::record(&mut state, n, moment)?;
+        }
         for (n, facts) in self.decisions {
             decisions::record(&mut state, n, &facts)?;
         }
@@ -956,6 +963,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || !envelope.body.bonuses.is_empty()
             || !envelope.body.decisions.is_empty()
             || !envelope.body.volleys.is_empty()
+            || !envelope.body.moments.is_empty()
             || !envelope.body.retries.is_empty()
             || envelope.body.focus_id.is_some()
             || !envelope.body.until_focus.is_empty()

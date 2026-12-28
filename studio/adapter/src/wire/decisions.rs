@@ -14,6 +14,12 @@ fn check(s: &State, n: u64, facts: &[DecisionFacts]) -> Result<(), &'static str>
             .ok_or(INVALID)?
             .threats
     };
+    let mut breaks = facts.iter().filter_map(|f| f.shield_break);
+    if let Some(hit) = breaks.next()
+        && (breaks.next().is_some() || hit.tick >= super::moments::read(s, n)?.1)
+    {
+        return Err(INVALID);
+    }
     if facts.is_empty()
         || facts.len() != threats.len()
         || facts
