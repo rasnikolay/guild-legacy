@@ -80,18 +80,10 @@ impl Review {
         selected: &HashSet<ItemId>,
     ) -> Result<Option<Self>, ForgeError> {
         let r = self.reserve.as_ref().ok_or(ForgeError::StalePreview)?;
-        if self.campaign != s.campaign
-            || keep != r.keep
-            || selected.is_empty()
-            || self
-                .rows
-                .iter()
-                .filter(|(item, _)| selected.contains(&item.id()))
-                .count()
-                != selected.len()
-        {
+        if keep != r.keep {
             return Err(ForgeError::StalePreview);
         }
+        self.check_subset(s, selected)?;
         Self::collect(
             s,
             keep,
@@ -482,6 +474,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let selected = HashSet::from([ids[3]]);
+        assert!(r.narrow_manual(&s, &selected).is_err());
         assert!(r.narrow(&s, 0, &selected).is_err());
         assert!(r.narrow(&s, 1, &HashSet::from([ids[0]])).is_err());
         let reduced = r.narrow(&s, 1, &selected).unwrap().unwrap();

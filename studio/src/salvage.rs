@@ -8,7 +8,10 @@ use crate::{
     loadouts::check_salvage,
     treasury::Treasury,
 };
-use std::{collections::BTreeSet, num::NonZeroU128};
+use std::{
+    collections::{BTreeSet, HashSet},
+    num::NonZeroU128,
+};
 pub use surplus::Summary;
 
 /// Один проход для всех строк сумки. Итоговый набор проверяем отдельно.
@@ -99,6 +102,35 @@ impl Review {
         })
     }
 
+    fn check_subset(&self, state: &State, selected: &HashSet<ItemId>) -> Result<(), ForgeError> {
+        if self.campaign != state.campaign
+            || selected.is_empty()
+            || self
+                .rows
+                .iter()
+                .filter(|(item, _)| selected.contains(&item.id()))
+                .count()
+                != selected.len()
+        {
+            return Err(ForgeError::StalePreview);
+        }
+        Ok(())
+    }
+
+    /// Повторная ручная проверка не должна обходить запас излишков.
+    /// При смене ревизии выдаём новый расчёт только по оставшимся номерам.
+    pub fn narrow_manual(
+        &self,
+        state: &State,
+        selected: &HashSet<ItemId>,
+    ) -> Result<Self, ForgeError> {
+        if self.reserve.is_some() {
+            return Err(ForgeError::StalePreview);
+        }
+        self.check_subset(state, selected)?;
+        Self::new(state, &selected.iter().copied().collect::<Vec<_>>())
+    }
+
     pub fn ids(&self) -> Vec<ItemId> {
         self.rows.iter().map(|(item, _)| item.id()).collect()
     }
@@ -178,9 +210,16 @@ mod tests {
         let ids = prices(&state)
             .filter(|(_, price)| price.is_ok())
             .map(|(item, _)| item.id())
-            .filter(|n| ![id(4), id(12)].contains(n))
             .collect::<Vec<_>>();
-        let review = Review::new(&state, &ids).unwrap();
+        let before = state.clone();
+        let initial = Review::new(&state, &ids).unwrap();
+        assert_eq!(initial.ids(), (3..=14).map(id).collect::<Vec<_>>());
+        let mut selected = ids.into_iter().collect::<HashSet<_>>();
+        for excluded in [4, 12] {
+            assert!(selected.remove(&id(excluded)));
+        }
+        let review = initial.narrow_manual(&state, &selected).unwrap();
+        assert_eq!(state, before);
         assert_eq!(review.metal(), 10);
         review.apply(&mut state).unwrap();
         assert_eq!(
@@ -195,6 +234,66 @@ mod tests {
         assert_eq!(state.inventory.last_item_id(), id(14));
         assert_eq!(state.treasury.balance().metal, 15);
         state.validate().unwrap();
+        let paid = state.clone();
+        assert!(review.apply(&mut state).is_err());
+        assert_eq!(state, paid);
+    }
+
+    #[test]
+    fn ручной_пересмотр_не_должен_добавлять_снятый_или_новый_номер() {
+        let mut s = stock();
+        let initial = Review::new(&s, &(3..=14).map(id).collect::<Vec<_>>()).unwrap();
+        let selected = (3..=14)
+            .filter(|n| ![4, 12].contains(n))
+            .map(id)
+            .collect::<HashSet<_>>();
+        let review = initial.narrow_manual(&s, &selected).unwrap();
+        let target = s
+            .inventory
+            .issue(crate::drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap();
+        assert_eq!(target.id, id(15));
+        s.trails.company.targets.insert(
+            2,
+            crate::loadouts::target::Target {
+                hero: FOUNDER,
+                preset: crate::loadouts::Preset::First,
+                previous: None,
+                key: crate::grants::CURRENT.latest(0, 0).unwrap(),
+                spec: target.spec,
+                stop: true,
+                found: Some(target.id),
+            },
+        );
+        s.revision += 1;
+        for extra in [id(4), id(12), target.id] {
+            let mut expanded = selected.clone();
+            expanded.insert(extra);
+            assert_eq!(
+                review.narrow_manual(&s, &expanded),
+                Err(ForgeError::StalePreview)
+            );
+        }
+        let before = s.clone();
+        assert_eq!(review.apply(&mut s), Err(ForgeError::StalePreview));
+        assert_eq!(s, before);
+        let fresh = review.narrow_manual(&s, &selected).unwrap();
+        assert_eq!(fresh.ids(), review.ids());
+        fresh.apply(&mut s).unwrap();
+        assert_eq!(s.inventory.item(target.id).unwrap().issued(), target);
+    }
+
+    #[test]
+    fn защита_оставшейся_строки_должна_отменить_пересмотр_без_подстановки() {
+        let mut s = stock();
+        let old = Review::new(&s, &[id(3), id(4), id(5)]).unwrap();
+        s.inventory.set_pinned(id(4), true).unwrap();
+        let before = s.clone();
+        assert_eq!(
+            old.narrow_manual(&s, &HashSet::from([id(3), id(4)])),
+            Err(ForgeError::Inventory(InventoryError::Pinned))
+        );
+        assert_eq!(s, before);
     }
 
     #[test]
