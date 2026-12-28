@@ -1,0 +1,126 @@
+extends SceneTree
+
+# Ввод через viewport. Ответы меню вымышленные, без профиля и адаптера.
+var _sent := []
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _key(code: Key, unicode := 0) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.unicode = unicode
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _type(text: String) -> void:
+	for i in text.length():
+		_key(KEY_SPACE if text[i] == " " else KEY_NONE, text.unicode_at(i))
+
+
+func _run() -> void:
+	var menu = preload("res://r02/saves/saves.tscn").instantiate()
+	root.add_child(menu)
+	menu.show()
+	menu.requested.connect(func(command): _sent.append(command))
+	menu.present({"rows":[]})
+	await process_frame
+	_key(KEY_ENTER)
+	_type("Новый дом")
+	_key(KEY_ENTER)
+	_type("Ира")
+	if not menu._founder.has_focus() or menu._guild.text != "Новый дом" or menu._founder.text != "Ира":
+		push_error("Ввод и Enter должны вести от названия к имени")
+		quit(1)
+		return
+	_key(KEY_ESCAPE)
+	if not menu._new.has_focus() or not _sent.is_empty():
+		push_error("Отмена первой формы должна вернуть кнопку создания")
+		quit(1)
+		return
+	menu.present({"rows":[{"key":"a","label":"Дом","number":"1","current":true,"detail":"","valid":true}]})
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	_key(KEY_ESCAPE)
+	if not menu._buttons[0].has_focus() or not _sent.is_empty():
+		push_error("Отмена должна вернуть выбранную запись")
+		quit(1)
+		return
+	_key(KEY_ENTER)
+	if _sent != [{"op":"open","key":"a"}]:
+		push_error("Enter должен открыть ровно выбранную кампанию")
+		quit(1)
+		return
+	menu.hide()
+	_sent.clear()
+	await _visit()
+
+
+func _visit() -> void:
+	var home := preload("res://studio/home.gd").new()
+	root.add_child(home)
+	var chapter := {"stage":"promises","title":"Выбор","text":"Выберите путь.","routes":[],"left_done":false,"right_done":false}
+	var hero := {"id":"1","name":"Ира","level":"1","attack":"8","health":"40","busy_reason":"В походе",
+		"reason":"","items":[],"sets":[],"exchanges":[],"experience":"0"}
+	var data := {"guild":"Дом","founder":"Ира","level":"1","heroes":[hero],"hero_id":"1",
+		"room":0,"gold":"0","metal":"0","last":false,"forge":false,"briefing":chapter}
+	var seats := ["1","","","",""]
+	var view := {"company":{"slots":seats,"limit":3,"heroes":[hero],"recruits":[]},
+		"runs":[{"id":"8","slots":seats,"title":"Путь","room":1,"paused":false,"speed":2}],
+		"routes":[],"chapter":chapter,"repeat_enabled":true}
+	for id in [2,7]:
+		chapter.routes.append({"route_id":id,"difficulty":0,"title":"Путь %d" % id})
+		view.routes.append({"id":id,"scene_id":0,"difficulty":0,"location_id":0,"location":"Двор",
+			"title":"Путь","active":false,"key":"start","unlocked":true,"cleared":false,
+			"wins":"","best":"","detail":"","loot":[],"start_speed":1})
+	home.chapter_requested.connect(func(pair): _sent.append(pair))
+	home.heroes.present(data)
+	home.show()
+	home.present(data,true)
+	await process_frame
+	for key in [KEY_UP,KEY_RIGHT,KEY_ENTER,KEY_DOWN,KEY_RIGHT,KEY_ENTER]:
+		_key(key)
+	if _sent != [Vector2i(7,0)]:
+		push_error("Из двора должна открыться вторая выбранная дорога")
+		quit(1)
+		return
+	home.hide()
+	var screen = preload("res://r02/map/map.tscn").instantiate()
+	root.add_child(screen)
+	screen.close_requested.connect(func(): _sent.append("close"))
+	screen.party_requested.connect(func(request): _sent.append(request))
+	screen.depart_requested.connect(func(request): _sent.append(request))
+	view.selected = _sent[0].x
+	screen.show()
+	screen.present(view)
+	await process_frame
+	_key(KEY_DOWN)
+	if not screen.get_node("%Company").has_focus() or not screen._depart.disabled or screen._free.visible or not screen._chapter.state.text.contains("в походе"):
+		push_error("При занятом герое должен остаться просмотр отряда без отправки")
+		quit(1)
+		return
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	if not screen._forecast.back.has_focus():
+		push_error("Прогноз должен получать фокус возврата")
+		quit(1)
+		return
+	_key(KEY_ESCAPE)
+	if not screen._more.has_focus():
+		push_error("Esc должен вернуть фокус к прогнозу")
+		quit(1)
+		return
+	_key(KEY_ESCAPE)
+	screen.hide()
+	home.show()
+	home.present(data,true)
+	if not home._about.has_focus() or _sent != [Vector2i(7,0),"close"]:
+		push_error("Возврат к герою не должен отправлять отряд")
+		quit(1)
+		return
+	print("GL_CHAPTER_KEYS_OK")
+	quit(0)
