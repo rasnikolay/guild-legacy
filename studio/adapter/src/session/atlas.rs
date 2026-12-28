@@ -851,6 +851,100 @@ mod tests {
         );
     }
 
+    mod first_target {
+        use super::*;
+        use guild_systems::{
+            drops::atlas_data::{get, latest},
+            ids::HeroId,
+            roster::company::Change,
+            skills::{Passive, Selection},
+        };
+
+        fn team() -> State {
+            let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+            for id in [2, 3] {
+                s = s
+                    .apply(
+                        s.revision,
+                        Command::Company(Change::Join(HeroId::new(id).unwrap())),
+                    )
+                    .unwrap()
+                    .unwrap();
+            }
+            s.founder = s.trails.company.companions[1].name.clone();
+            for route in [0, 1, 7, 4] {
+                s.trails.history.wins.insert(latest(route, 0).unwrap(), 1);
+            }
+            s
+        }
+
+        fn inspect(s: &State, route: u8, slots: [&str; 5]) -> Value {
+            let row = offer(s, "map", get(route, 0).unwrap()).unwrap();
+            opening(s, "map", &row.key, slots.map(String::from)).unwrap()
+        }
+
+        #[test]
+        fn перестановка_тёзок_должна_изменить_адреса_двух_первых_угроз() {
+            let s = team();
+            let before = s.clone();
+            let map = view(&s, "map").unwrap();
+            for (front, back) in [("1", "3"), ("3", "1")] {
+                let slots = [front, "2", back, "", ""];
+                for (route, id, slot, tick, hits, damage) in
+                    [(8, back, 2, 46, 1, 6), (9, front, 0, 40, 2, 8)]
+                {
+                    let row = inspect(&s, route, slots);
+                    assert_eq!(row["slots"], json!(slots));
+                    if front == "1" {
+                        let cached = map["routes"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .find(|r| r["id"] == route && r["difficulty"] == 0)
+                            .unwrap();
+                        assert!(cached["openings"].as_array().unwrap().contains(&row));
+                    }
+                    let rooms = row["opening"].as_array().unwrap();
+                    assert_eq!(
+                        rooms[0]["first_threat"],
+                        json!({"contact_tick":tick,"hits":hits,"raw_damage":damage})
+                    );
+                    assert_eq!(rooms[0]["first_target"], json!({"hero_id":id,"slot":slot}));
+                    assert!(rooms[1..].iter().all(|r| r.get("first_target").is_none()));
+                }
+            }
+            assert_eq!(s, before);
+        }
+
+        #[test]
+        fn обход_должен_учесть_пассивное_здоровье_и_место_при_равенстве() {
+            let mut s = team();
+            s.skills.training = true;
+            let target = |s: &State| {
+                inspect(s, 8, ["1", "", "3", "", "2"])["opening"][0]["first_target"].clone()
+            };
+            assert_eq!(target(&s), json!({"hero_id":"3","slot":2}));
+            let third = s
+                .loadouts
+                .iter_mut()
+                .find(|p| p.owner().get() == 3)
+                .unwrap();
+            third.set_selection(Selection {
+                passive: Some(Passive::Vigor),
+                ..Default::default()
+            });
+            assert_eq!(target(&s), json!({"hero_id":"2","slot":4}));
+        }
+
+        #[test]
+        fn другой_сценарий_должен_сохранить_угрозу_без_адресата() {
+            let row = inspect(&team(), 7, ["1", "", "2", "3", ""]);
+            let room = &row["opening"][0];
+            assert!(room["first_threat"].is_object());
+            assert!(room.get("first_target").is_none());
+        }
+    }
+
     #[test]
     fn сравнение_задач_должно_связывать_только_открытые_работы_с_разной_добычей() {
         use guild_systems::drops::atlas_data::latest;
