@@ -419,6 +419,18 @@ func _process(delta: float) -> void:
 			return
 		if _leaving.is_empty():
 			return
+	# Предпросмотр из игры прерывает и отложенный переход, и продолжение команды.
+	# Решение о совместимости принимает адаптер до записи в кампанию.
+	if page != "saves" and op != "init" and answer.get("page") == "saves" and answer.get("view") is Dictionary and answer.view.get("preview") is Dictionary:
+		_leaving = ""
+		_after_settle = {}
+		_delayed_error = ""
+		_desired_run = {}
+		_live_dirty = false
+		var note := "Исходная кампания сохранится. Продолжения независимы. В новой копии выберите действие заново."
+		answer.view.message = (note + " " + str(answer.view.get("message",""))).strip_edges()
+		_show_page("saves",answer)
+		return
 	if answer.get("page") == "saves" and not ok and answer.has("view"):
 		_leaving = ""
 		_delayed_error = ""
