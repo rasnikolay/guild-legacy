@@ -369,10 +369,11 @@ func _imprint(tangent: Vector2, strength: float) -> void:
 	if broken:
 		_fracture(tangent, strength)
 	elif facet >= 0:
-		var bevel := PackedVector2Array([-side * 5 - tangent * 3, Vector2.ZERO,
-				side * 5 - tangent * 3])
-		draw_polyline(bevel, ink, 5, true)
-		draw_polyline(bevel, light, 2.4, true)
+		# The closest two anchors are 14.86 units apart.
+		var bevel := PackedVector2Array([-side * 4 - tangent * 2.5, Vector2.ZERO,
+				side * 4 - tangent * 2.5])
+		draw_polyline(bevel, ink, 4, true)
+		draw_polyline(bevel, light, 2, true)
 	elif stopped:
 		draw_arc(Vector2.ZERO, 4.5, 0, TAU, 12, ink, 5, true)
 		draw_arc(Vector2.ZERO, 4.5, 0, TAU, 12, light, 2.5, true)
@@ -395,15 +396,19 @@ func _imprint(tangent: Vector2, strength: float) -> void:
 func _fracture(tangent: Vector2, strength: float) -> void:
 	# The jagged seam stays on this attacker's facet, even in a volley.
 	var side := tangent.orthogonal()
-	var seam := PackedVector2Array([-side * 6, -tangent * 2 - side,
-			tangent * 2 + side, side * 6])
+	var extent := 5.0 if facet >= 0 else 6.0
+	var seam := PackedVector2Array([-side * extent, -tangent * 2 - side,
+			tangent * 2 + side, side * extent])
 	draw_polyline(seam, Color(Intent.INK, strength), 4.5, true)
 	draw_polyline(seam, Color(PAPER, strength), 2, true)
 	for direction: float in [-1, 1]:
 		var outward := side * direction
 		var point := outward * (6 + 4 * (1.0 - strength)) - tangent * 4
-		var chip := PackedVector2Array([point, point + outward * 4 - tangent * 3,
-				point + outward * 3 + tangent * 2])
+		if facet >= 0:
+			point = outward * 2 - tangent * 3
+		var scale_chip := 0.6 if facet >= 0 else 1.0
+		var chip := PackedVector2Array([point, point + (outward * 4 - tangent * 3) * scale_chip,
+				point + (outward * 3 + tangent * 2) * scale_chip])
 		draw_colored_polygon(chip, Color(ICE, strength))
 
 
