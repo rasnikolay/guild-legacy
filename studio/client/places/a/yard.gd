@@ -390,12 +390,17 @@ func _fire() -> void:
 	var center := HEARTH - ORIGIN
 	draw_texture_rect(GLOW, Rect2(center - Vector2(65, 50), Vector2(130, 100)),
 			false, Color(EMBER, firelight()))
+	# Show the same air stroke above the coals when the lower boards of
+	# the bellows are behind a party row. Leave the chimney's delay intact.
+	var draft := _bellows_pressure(_time)
+	var flame := Color("#ffb647").lerp(Color("#ffe78b"), draft)
 	for i in range(-2, 3):
 		var base := center + Vector2(i * 3.2, 1.0)
 		var tip := base + Vector2(2.0 * sin(_time * 6.0 + i),
 				-12.0 + absf(i) * 3.0 - 5.0 * sin(_time * 9.0 + i * 1.6))
+		tip += Vector2(-3, -9 + absf(i) * 2) * draft
 		draw_colored_polygon(PackedVector2Array([base + Vector2.LEFT * 3.0, tip,
-				base + Vector2.RIGHT * 3.0]), Color("#ffb647"))
+				base + Vector2.RIGHT * 3.0]), flame)
 		draw_line(base, base.lerp(tip, 0.52), Color("#fff099"), 2.0, true)
 
 
