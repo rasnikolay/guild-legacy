@@ -153,19 +153,36 @@ fn forecast(
                 Err(_) => ("—".to_owned(), "—".to_owned(), ""),
             };
             let stored = preview.location() == Location::Storage;
+            let (rows, worn) = comparison(s, person, &item, &after);
+            let result = if stored {
+                "Останется на складе"
+            } else {
+                "Останется на герое"
+            };
+            let mut summary = format!(
+                "№{} · {name} +{level} → +{next} · золото −{}, металл −{}",
+                item.id().get(),
+                cost.gold,
+                cost.metal
+            );
+            if balance.is_ok() {
+                summary.push_str(&format!(
+                    "\n{result} · остаток · {gold} золота, {metal} металла"
+                ));
+            }
             (
                 "sharpen",
                 json!({
                     "limit": format!("Предел +{limit}"),
                     "heading": format!("Заточка до +{next}"),
                     "context": if stored { "Если надеть" } else { "На герое" },
-                    "stats": comparison(s,person,&item, &after),
+                    "stats": rows, "worn":worn,
                     "resources": [
                         ["Золото", before.gold.to_string(), cost.gold.to_string(), gold],
                         ["Металл", before.metal.to_string(), cost.metal.to_string(), metal],
                     ],
                     "consequence": if stored { "После заточки вещь останется на складе." } else { "После заточки вещь останется на герое." },
-                    "summary": format!("№{} · {name} +{level} → +{next} · золото −{}, металл −{}", item.id().get(), cost.gold, cost.metal),
+                    "summary": summary,
                     "confirm": format!("Заточить до +{next}"),
                     "note": note,
                 }),
@@ -213,7 +230,7 @@ fn comparison(
     person: &guild_systems::roster::Hero,
     item: &Item,
     after: &Item,
-) -> Vec<[String; 3]> {
+) -> (Vec<[String; 3]>, Option<String>) {
     let mut rows = vec![
         [
             "Ступень".into(),
@@ -226,30 +243,68 @@ fn comparison(
             after.value().to_string(),
         ],
     ];
-    if let Some(equipped) = s.inventory.equipped(person.id)
-        && let Ok(diff) = stats::stats(equipped, &person.progress).preview_sharpen(item)
-    {
-        let mut add = |title: &str, change: stats::Change| {
-            rows.push([
-                title.into(),
-                change.before.to_string(),
-                change.after.to_string(),
-            ]);
-        };
-        match item.slot() {
-            Slot::Chest | Slot::Boots => add("Бонус здоровья героя", diff.health_bonus()),
-            Slot::Blade | Slot::Gloves => {
-                add("Обычный удар", diff.basic(1, false));
-                for (_, property) in diff.before.properties() {
-                    match property {
-                        Property::Group(_) => add("Против группы", diff.basic(2, false)),
-                        Property::Shield(_) => add("До поглощения щитом", diff.basic(1, true)),
-                    }
-                }
+    let Some(equipped) = s.inventory.equipped(person.id) else {
+        return (rows, None);
+    };
+    let Some(sets) = s.loadouts.iter().find(|pair| pair.owner() == person.id) else {
+        return (rows, None);
+    };
+    let selection = sets.selection();
+    let current = stats::stats(equipped, &person.progress);
+    let Ok(diff) = current.preview_sharpen(item) else {
+        return (rows, None);
+    };
+    let worn = equipped
+        .get(item.slot())
+        .map(|i| format!("Надето №{}", i.id().get()))
+        .unwrap_or_else(|| "Место свободно".to_string());
+    let worn = format!(
+        "{worn} · удар {} · здоровье {}",
+        selection.single_damage(current.basic(1, false)),
+        current
+            .start_hp(30)
+            .saturating_add(selection.health_bonus())
+    );
+    let mut add = |title: &str, before: u32, after: u32| {
+        rows.push([title.into(), before.to_string(), after.to_string()]);
+    };
+    match item.slot() {
+        Slot::Chest | Slot::Boots => {
+            let hp = diff.start_hp(30);
+            add(
+                "Здоровье на старте",
+                hp.before.saturating_add(selection.health_bonus()),
+                hp.after.saturating_add(selection.health_bonus()),
+            );
+        }
+        Slot::Blade | Slot::Gloves => {
+            let mut single = |title: &str, shielded: bool| {
+                let hit = diff.basic(1, shielded);
+                add(
+                    title,
+                    selection.single_damage(hit.before),
+                    selection.single_damage(hit.after),
+                );
+            };
+            single("Обычный удар", false);
+            if diff
+                .before
+                .properties()
+                .any(|(_, p)| matches!(p, Property::Shield(_)))
+            {
+                single("До поглощения щитом", true);
+            }
+            if diff
+                .before
+                .properties()
+                .any(|(_, p)| matches!(p, Property::Group(_)))
+            {
+                let hit = diff.basic(2, false);
+                add("Против группы", hit.before, hit.after);
             }
         }
     }
-    rows
+    (rows, Some(worn))
 }
 
 fn reason(error: ForgeError, item: &Item) -> String {

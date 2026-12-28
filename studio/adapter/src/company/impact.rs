@@ -300,6 +300,64 @@ mod tests {
     }
 
     #[test]
+    fn кузница_должна_различать_двойников_и_совпасть_с_примеркой_до_и_после_оплаты() {
+        use guild_systems::{
+            skills::Passive,
+            treasury::{Amount, Treasury},
+        };
+        let (mut s, target) = shared();
+        let worn = ItemId::new(16).unwrap();
+        s.inventory.equip(FOUNDER, worn).unwrap();
+        s.treasury = Treasury::from_validated(Amount { gold: 7, metal: 2 }, 1);
+        s.loadouts[0].set_selection(Selection {
+            passive: Some(Passive::Focus),
+            ..Selection::default()
+        });
+        let initial = s.clone();
+        let gear = crate::gear_page::view(&s, "test", Some(target), None).unwrap();
+        let forecast = &gear["find_compare"]["items"][1];
+        let smith = crate::smith::view(&s, target, "new").unwrap();
+        let other = crate::smith::view(&s, worn, "other").unwrap();
+        assert_eq!(smith["name"], other["name"]);
+        assert_ne!(smith["sharpen"]["token"], other["sharpen"]["token"]);
+        let offer = &smith["sharpen"];
+        assert_eq!(offer["worn"], "Надето №16 · удар 8 · здоровье 30");
+        assert_eq!(
+            offer["stats"][2],
+            json!([
+                "Обычный удар",
+                forecast["basic"].to_string(),
+                forecast["sharpen"]["basic"].to_string()
+            ])
+        );
+        let summary = offer["summary"].as_str().unwrap();
+        assert!(
+            summary.contains("№17")
+                && summary.contains("Останется на складе")
+                && summary.contains("4 золота, 0 металла")
+        );
+        assert_eq!(s, initial);
+        let plan = forge::preview(
+            &s.inventory,
+            &s.treasury,
+            s.revision,
+            target,
+            Action::Sharpen,
+        )
+        .unwrap();
+        forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &plan).unwrap();
+        assert_eq!(s.inventory.location(target), Some(Location::Storage));
+        assert_eq!(s.inventory.item(worn), initial.inventory.item(worn));
+        assert_eq!(s.treasury.balance(), Amount { gold: 4, metal: 0 });
+        s.inventory.equip(FOUNDER, target).unwrap();
+        let now = crate::gear_page::view(&s, "next", Some(target), None).unwrap();
+        assert_eq!(
+            now["find_compare"]["items"][0]["basic"],
+            forecast["sharpen"]["basic"]
+        );
+    }
+
+    #[test]
     fn сравнение_должно_учесть_точность_обоих_вариантов_до_и_после_заточки() {
         use guild_systems::{
             skills::Passive,

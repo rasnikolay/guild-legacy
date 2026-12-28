@@ -105,6 +105,9 @@ func present(view: Dictionary) -> void:
 	_blade_only = view.get("from_comparison", false) or view.get("from_find", false)
 	var previous_mode := _mode
 	var success: bool = _state == State.WAITING and view.get("confirmed_token") == _pending_token
+	if success and _mode == SHARPEN and _view.has("id") and view.get("id") != _view.id:
+		show_error("Изменилась вещь. Проверьте снаряжение заново.")
+		return
 	# После _render в _offer уже будет другая цена и другая ступень.
 	var completed_summary: String = _offer["summary"] if success and _mode == SHARPEN else ""
 	_reset()

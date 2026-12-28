@@ -59,7 +59,9 @@ func show_forecast(body: VBoxContainer, offer: Dictionary, salvage: bool,
 	if salvage and not offer.get("consequence", "").is_empty():
 		_notice(body, offer["consequence"], WARNING)
 	elif not stats.is_empty():
-		_table(body, [offer.get("context", ""), "Сейчас", "После заточки"], stats, shortages)
+		if offer.get("worn") is String:
+			_cell(body, offer.worn, 17, MUTED)
+		_table(body, [offer.get("context", ""), "До заточки", "После заточки"], stats, shortages)
 	if not reason.is_empty() and not shortages.has(true):
 		_notice(body, reason, WARNING)
 	var resources: Array = offer.get("resources", [])
