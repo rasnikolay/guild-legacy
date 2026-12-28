@@ -525,10 +525,10 @@ func _standards(shade: Color) -> void:
 
 func _training_bag(shade: Color) -> void:
 	# Continue the target crossbar out to a short oak prop.
-	var a := TRAINING + Vector2(79, 39)
-	var b := TRAINING + Vector2(114, 44)
+	var a := TRAINING + Vector2(76, 39)
+	var b := TRAINING + Vector2(118, 44)
 	var pin := a.lerp(b, 0.5)
-	var foot := b + Vector2(0, 38)
+	var foot := b + Vector2(1, 36)
 	draw_line(foot - Vector2(8, 0), foot + Vector2(4, 1), Color(IRON, 0.65), 5, true)
 	draw_line(foot, b, IRON, 7, true)
 	draw_line(foot - Vector2.RIGHT, b - Vector2.RIGHT, Color("c58854") * shade, 3, true)
@@ -539,7 +539,7 @@ func _training_bag(shade: Color) -> void:
 		draw_circle(end, 4.5, IRON)
 		draw_circle(end + Vector2.UP, 2.4, Color("eab977") * shade)
 	# Sample the courtyard clock directly. A wet bag moves less in gusts.
-	var swing := _wind * (1.0 - 0.4 * _rain) * (0.105 * sin(2.4 * _time) + 0.025 * sin(4.1 * _time))
+	var swing := _wind * (1.0 - 0.4 * _rain) * (0.075 * sin(2.4 * _time) + 0.015 * sin(4.1 * _time))
 	var shadow := Vector2(pin.x - 2 - 25 * sin(swing), foot.y)
 	draw_set_transform(shadow, 0.12, Vector2(1, 0.27))
 	draw_circle(Vector2.ZERO, 15, Color("16182b47"))
