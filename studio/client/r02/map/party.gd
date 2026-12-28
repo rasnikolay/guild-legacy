@@ -7,6 +7,7 @@ signal cycles_requested()
 var cycles_key := ""
 var teams := preload("res://r02/map/teams.gd").new()
 var _trial: Button
+var _split: Button
 var _trial_route := {}
 var _trial_reason := ""
 var _first := []
@@ -17,7 +18,9 @@ var _opening := ""
 var _compare: Button
 var compare_enabled := false
 
-const Crest := preload("res://r02/insignia/company.gd")
+const Card := preload("res://r02/map/party_card.gd")
+const Interface := preload("res://r02/insignia/interface.gd")
+const Navigation := preload("res://studio/navigation.gd")
 const PLACES := ["Передний 1", "Передний 2", "Задний 1", "Задний 2", "Задний 3"]
 const GOLD := Color("#ffda99")
 
@@ -42,7 +45,11 @@ var _result := ""
 var _on_success := ""
 var _body := Control.new()
 var _tabs: Array[Button] = []
-var _badges: Array[Crest] = []
+var _cards: Array[Card] = []
+var _snapshot := {}
+var _loadout := Control.new()
+var _formation := Control.new()
+var _gear: Button
 var _places: Array[Button] = []
 var _home: Button
 var _join: Button
@@ -60,6 +67,7 @@ var _diff := RichTextLabel.new()
 
 
 func _ready() -> void:
+	Interface.apply(self)
 	set_anchors_preset(PRESET_CENTER)
 	offset_left = -640
 	offset_right = 640
@@ -69,44 +77,55 @@ func _ready() -> void:
 	background.color = Color("#101f29")
 	_place(self, background, Rect2(0, 0, 1280, 720))
 	_place(self, _body, Rect2(0, 0, 1280, 720))
-	_label(self, "Отряд", Rect2(40, 16, 154, 54), 32)
+	for layer: Control in [_formation, _loadout]:
+		layer.mouse_filter = MOUSE_FILTER_IGNORE
+		_place(_body, layer, Rect2(0, 0, 1280, 720))
+	_loadout.hide()
+	Interface.label(_label(self, "Отряд", Rect2(40, 16, 154, 54), 32), "title")
 	_all_free = _button(_body, "Все свободные", Rect2(202, 20, 224, 48), _assemble.bind(false))
 	_solo = _button(_body, "Только выбранный", Rect2(438, 20, 236, 48), _assemble.bind(true))
 	_back = _button(self, "К карте   Esc", Rect2(996, 20, 244, 48), leave)
 	_status = _label(_body, "", Rect2(692, 20, 288, 48), 17)
 	for i in 3:
-		var tab := _button(_body, "", Rect2(40 + i * 404, 88, 392, 64), _select.bind(i))
+		var tab := _button(_body, "", Rect2(40 + i * 404, 86, 392, 160), _select.bind(i))
 		tab.toggle_mode = true
-		var badge := Crest.new()
-		_place(tab, badge, Rect2(10, 16, 32, 32))
-		_badges.append(badge)
+		var card := Card.new()
+		_place(tab, card, Rect2(0, 0, 392, 160))
+		_cards.append(card)
 		_tabs.append(tab)
-	_hint = _label(_body, "", Rect2(40, 166, 1200, 56), 18)
+	_hint = _label(_formation, "", Rect2(40, 426, 1200, 68), 18)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in 5:
-		var position_button := _button(_body, "", Rect2(40 + i * 242, 230, 232, 72), _assign.bind(i))
+		var x := 242 + i * 404 if i < 2 else 40 + (i - 2) * 404
+		var position_button := _button(_formation, "", Rect2(x, 266 if i < 2 else 346, 392, 68), _assign.bind(i))
 		position_button.toggle_mode = true
 		_places.append(position_button)
-	_home = _button(_body, "Оставить дома", Rect2(40, 322, 310, 52), _assign.bind(-1))
-	_join = _button(_body, "Принять бесплатно", Rect2(40, 322, 310, 52), _recruit)
-	_accept_team = _button(_body, "Оставить свободных", Rect2(360, 322, 210, 52), _accept_free)
-	_trial = _button(_body, "Запомнить А", Rect2(360, 322, 210, 52), _try_team)
-	_panel(_body, _details, Rect2(40, 394, 520, 282))
-	_heading = _label(_body, "Наборы вещей и умений", Rect2(582, 326, 358, 42), 21)
-	_cycles = _button(_body, "Полные циклы", Rect2(582, 322, 358, 52), cycles_requested.emit)
-	_compare = _button(_body, "Сравнить по залам", Rect2(952, 322, 288, 52), func(): compare.emit(_chosen))
+	_home = _button(_formation, "Оставить дома", Rect2(40, 506, 392, 54), _assign.bind(-1))
+	_join = _button(_formation, "Принять бесплатно", Rect2(444, 506, 392, 54), _recruit)
+	Interface.button(_join, "primary")
+	_accept_team = _button(_formation, "Оставить свободных", Rect2(40, 578, 392, 54), _accept_free)
+	_trial = _button(_formation, "Запомнить А", Rect2(40, 578, 392, 54), _try_team)
+	_split = _button(_formation, "", Rect2(444, 506, 392, 54), _split_team)
+	Interface.button(_split, "primary")
+	_gear = _button(_formation, "Снаряжение и обмен", Rect2(848, 506, 392, 54), _show_loadout)
+	_split.tooltip_text = "Пара и одиночка на одном пути. Сначала проверка обоих отрядов. Esc вернёт тройку."
+	_panel(_loadout, _details, Rect2(40, 280, 520, 396))
+	_heading = _label(_loadout, "Наборы вещей и умений", Rect2(582, 264, 658, 42), 21)
+	_cycles = _button(_formation, "Полные циклы", Rect2(444, 578, 392, 54), cycles_requested.emit)
+	_compare = _button(_formation, "Сравнить по залам", Rect2(848, 578, 392, 54), func(): compare.emit(_chosen))
 	for i in 2:
-		_sets.append(_button(_body, "", Rect2(582, 382 + 62 * i, 416, 52), _apply.bind(i)))
+		_sets.append(_button(_loadout, "", Rect2(582, 326 + 62 * i, 416, 52), _apply.bind(i)))
 		_sets[i].mouse_entered.connect(_show_set.bind(i))
 		_sets[i].focus_entered.connect(_show_set.bind(i))
-		_save.append(_button(_body, "Записать сюда", Rect2(1012, 382 + 62 * i, 228, 52), _capture.bind(i)))
-	_place(_body, _exchange, Rect2(582, 518, 416, 52))
+		_save.append(_button(_loadout, "Записать сюда", Rect2(1012, 326 + 62 * i, 228, 52), _capture.bind(i)))
+	_place(_loadout, _exchange, Rect2(582, 462, 416, 52))
 	_exchange.fit_to_longest_item = false
 	_exchange.clip_text = true
 	_exchange.item_selected.connect(_inspect)
 	_exchange.focus_entered.connect(_show_exchange)
 	_exchange.mouse_entered.connect(_show_exchange)
-	_review = _button(_body, "Сравнить обмен", Rect2(1012, 518, 228, 52), _preview)
-	_reason = _label(_body, "", Rect2(582, 580, 658, 112), 17)
+	_review = _button(_loadout, "Сравнить обмен", Rect2(1012, 462, 228, 52), _preview)
+	_reason = _label(_loadout, "", Rect2(582, 528, 658, 164), 17)
 	_panel(self, _diff, Rect2(86, 116, 1108, 448))
 	_confirm = _button(self, "", Rect2(712, 600, 482, 62), _accept)
 	teams.hide()
@@ -144,6 +163,7 @@ func _button(parent: Control, caption: String, box: Rect2, callback: Callable) -
 	button.clip_text = true
 	button.add_theme_font_size_override("font_size", 18)
 	button.pressed.connect(callback)
+	Interface.button(button, "secondary")
 	_place(parent, button, box)
 	return button
 
@@ -151,8 +171,34 @@ func _button(parent: Control, caption: String, box: Rect2, callback: Callable) -
 func allow_trial(route: Dictionary, reason: String) -> void:
 	_trial_route = route
 	_trial_reason = reason
-	if visible and _body.visible:
-		_trial.visible = not route.is_empty() and not _locked and retry_problem.is_empty() and slots.size() == 5
+	if visible and _body.visible and _chosen in _ids:
+		_trial.visible = _person().has("items") and not route.is_empty() and not _locked and retry_problem.is_empty() and slots.size() == 5
+		_split.visible = _can_split()
+		_navigation()
+
+
+func _can_split() -> bool:
+	if not _first.is_empty() or not _trial_reason.is_empty() or teams.preview_only or _trial_route.get("key", "").is_empty():
+		return false
+	if _trial_route.get("cleared") != true or _trial_route.get("unlocked") != true:
+		return false
+	var ids := members()
+	return ids.size() == 3 and _chosen in ids and free_draft() == slots and ids.all(func(id): return ids.count(id) == 1)
+
+
+func _split_team() -> void:
+	if not _split.is_visible_in_tree() or not _can_split():
+		return
+	var pair := slots.duplicate()
+	var single := slots.duplicate()
+	for i in slots.size():
+		if slots[i] == _chosen:
+			pair[i] = ""
+		else:
+			single[i] = ""
+	_body.hide()
+	_back.hide()
+	teams.open(_trial_route, [pair, single], _people, "", slots)
 
 
 func _try_team() -> void:
@@ -179,6 +225,8 @@ func _finish_trial(selected: Array, refresh: bool) -> void:
 
 
 func discard() -> void:
+	_snapshot = {}
+	_loadout.hide()
 	_first = []
 	_trial_route = {}
 	teams.reset()
@@ -204,6 +252,9 @@ func discard() -> void:
 
 
 func configure(view: Dictionary, active: int, keep: bool) -> void:
+	_snapshot = view.party_home if view.get("party_home") is Dictionary else {}
+	if not keep:
+		_loadout.hide()
 	_first = []
 	teams.reset()
 	_back.show()
@@ -277,6 +328,7 @@ func members() -> Array:
 
 
 func open(hero_id := "") -> void:
+	_loadout.hide()
 	if hero_id in _ids and _people[_ids.find(hero_id)].has("items"):
 		_chosen = hero_id
 		_incoming = ""
@@ -296,6 +348,20 @@ func _person() -> Dictionary:
 	return _people[_ids.find(_chosen)]
 
 
+func _show_loadout() -> void:
+	if not _gear.is_visible_in_tree() or _gear.disabled:
+		return
+	_loadout.show()
+	_render()
+	_details.grab_focus()
+
+
+func _navigation() -> void:
+	Navigation.link([[_all_free, _solo, _back], _tabs, _places.slice(0, 2), _places.slice(2),
+		[_home, _join, _split, _gear], [_trial, _accept_team, _cycles, _compare],
+		[_details, _sets[0], _save[0]], [_sets[1], _save[1]], [_exchange, _review]])
+
+
 func _render() -> void:
 	var reviewing := not _offer.is_empty() or not _save_key.is_empty()
 	_body.visible = not reviewing
@@ -309,10 +375,16 @@ func _render() -> void:
 				_confirm.text = "Заменить набор" if _offer.save else "Надеть набор"
 			_diff.text = _describe_offer(_offer)
 		_diff.scroll_to_line(0)
+		Navigation.link([[_back], [_diff], [_confirm]])
 		_back.grab_focus()
 		return
 	var current := _person()
 	var enrolled := current.has("items")
+	if not enrolled:
+		_loadout.hide()
+	_formation.visible = not _loadout.visible
+	if _loadout.visible:
+		_back.text = "К строю   Esc"
 	var can_move: bool = enrolled and not _locked and slots.size() == 5 and current.reason.is_empty()
 	var party := members()
 	_status.text = "В пути · состав закреплён" if _locked else "В отряде   %d из %d" % [party.size(), _limit]
@@ -328,40 +400,39 @@ func _render() -> void:
 			where = "Пригласить"
 		elif not hero.reason.is_empty() and at < 0:
 			where = "В пути"
-		tab.text = "       %s  ·  %s" % [hero.name, where]
-		if hero.has("active_set_name"):
-			var outfit: String = hero.active_set_name if not hero.active_set_name.is_empty() else "Своё снаряжение"
-			tab.text = "        %s · ур. %s · %s\n        %s" % [hero.name, hero.level, where, outfit]
-			tab.add_theme_font_size_override("font_size", 16)
-		tab.tooltip_text = tab.text
+		tab.tooltip_text = _cards[i].present(hero, where, _ids, _snapshot)
+		tab.accessibility_name = tab.tooltip_text
 		tab.set_pressed_no_signal(_chosen == hero.id)
-		_badges[i].present_portrait(hero.id, _ids)
 	for i in _places.size():
 		var button := _places[i]
 		var id: String = slots[i] if slots.size() == 5 else ""
-		var occupant: String = _people[_ids.find(id)].name if id in _ids else "Свободно"
+		var occupant: String = "№%s %s" % [id, _people[_ids.find(id)].name] if id in _ids else "Свободно"
 		button.text = "%s\n%s" % [PLACES[i], occupant]
 		button.tooltip_text = button.text
 		button.set_pressed_no_signal(_chosen == id)
 		button.disabled = not can_move or (id.is_empty() and _chosen not in party and party.size() >= _limit)
-	_all_free.visible = _people.any(func(person): return person.has("active_set_name"))
+	_all_free.visible = enrolled and _formation.visible and _people.any(func(person): return person.has("active_set_name"))
 	_solo.visible = _all_free.visible
 	_all_free.disabled = _stale or _locked or slots.size() != 5 or _free_ids().is_empty()
 	_solo.disabled = _stale or not can_move
 	_all_free.tooltip_text = "Сохранить места и заполнить свободные. Без приглашений и отправки."
 	_solo.tooltip_text = "Оставить в строю только выбранного свободного героя."
-	_cycles.visible = not cycles_key.is_empty()
-	_heading.visible = not _cycles.visible
+	_cycles.visible = enrolled and not cycles_key.is_empty()
 	_cycles.disabled = _stale or _locked or party.is_empty() or slots.size() != 5 or not retry_problem.is_empty()
 	_cycles.tooltip_text = "Сопоставить результаты этого строя за одно время с учётом пауз"
 	_compare.visible = compare_enabled and enrolled
 	_compare.disabled = _stale or not can_move or _chosen not in party or not retry_problem.is_empty()
 	_compare.tooltip_text = "Сначала поставьте свободного героя в строй." if _compare.disabled else "Примерка без смены снаряжения"
 	_home.visible = enrolled
+	_gear.visible = enrolled
+	_gear.disabled = _stale or not _first.is_empty()
 	_home.disabled = not can_move or _chosen not in party
 	_join.visible = not enrolled
 	_join.disabled = enrolled or current.key.is_empty()
-	_hint.text = "Выберите героя и место. На занятом месте герои поменяются, в том числе с тем, кто дома.\nПередний ряд сдерживает опасных врагов, задний добивает раненых."
+	var benefit := _cards[_ids.find(_chosen)].benefit
+	_hint.text = benefit if not benefit.is_empty() else "Выберите место. На занятом месте герои поменяются."
+	if not _result.is_empty() and not _loadout.visible:
+		_hint.text = _result
 	if not enrolled:
 		_hint.text = "Примите героя в гильдию, затем выберите место. Без назначения герой останется дома."
 	elif _locked:
@@ -372,19 +443,21 @@ func _render() -> void:
 		_hint.text = "Для отправки выберите хотя бы одного героя и укажите место."
 	if not current.reason.is_empty():
 		_hint.text = current.reason
-	_accept_team.visible = not retry_problem.is_empty() and not party.is_empty()
+	_accept_team.visible = enrolled and not retry_problem.is_empty() and not party.is_empty()
 	if not retry_problem.is_empty():
 		_hint.text = retry_problem
 	if _stale:
 		_hint.text = "Состав изменился. Вернитесь на карту и снова откройте отряд."
-	_details.text = str(current.name)
+	_details.text = "№%s %s" % [current.id, current.name]
 	if enrolled:
 		_details.text += "  ·  Уровень %s  ·  Опыт %s\n\nНадето\n%s" % [
 			current.level, current.experience, "\n".join(current.items)]
 	_details.scroll_to_line(0)
 	_render_gear(current)
-	_trial.visible = not _trial_route.is_empty() and not _locked and retry_problem.is_empty() and slots.size() == 5
+	_trial.visible = enrolled and not _trial_route.is_empty() and not _locked and retry_problem.is_empty() and slots.size() == 5
 	_trial.disabled = _stale or party.is_empty() or _pending
+	_split.text = "Отдельно с №%s · 2+1" % _chosen
+	_split.visible = _can_split()
 	_trial.text = "Запомнить А" if _first.is_empty() else "Сравнить А и Б"
 	_trial.tooltip_text = "Запомните первый строй, затем измените места. Esc вернёт А."
 	if not _first.is_empty():
@@ -393,6 +466,10 @@ func _render() -> void:
 			_hint.text = "Строй А запомнен. Расставьте героев для Б. Для сравнения можно использовать тех же героев."
 		for action in [_join, _cycles, _compare, _review, _exchange] + _sets + _save:
 			action.disabled = true
+	_hint.tooltip_text = _hint.text
+	_hint.max_lines_visible = 2
+	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_navigation()
 	_tabs[_ids.find(_chosen)].grab_focus()
 
 
@@ -479,6 +556,8 @@ func _select(index: int) -> void:
 
 func invalidate() -> void:
 	_stale = true
+	_split.hide()
+	_gear.disabled = true
 	_trial.disabled = true
 	if teams.visible:
 		teams.invalidate()
@@ -722,6 +801,11 @@ func leave() -> void:
 	elif not _save_key.is_empty():
 		_save_key = ""
 		_render()
+	elif _loadout.visible:
+		_loadout.hide()
+		_render()
+		if not _gear.disabled:
+			_gear.grab_focus()
 	else:
 		hide()
 		closed.emit()
