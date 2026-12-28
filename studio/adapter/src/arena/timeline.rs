@@ -27,9 +27,9 @@ pub(super) struct Action {
     pub mark: super::options::Mark,
 }
 
-impl Action {
-    pub fn event(&self, kind: &str, victim: u32) -> Value {
-        let attack = match self.skill {
+impl Move {
+    pub fn label(self) -> &'static str {
+        match self {
             Move::Counter => "counter",
             Move::Basic => "basic",
             Move::Power => "power_strike",
@@ -38,7 +38,13 @@ impl Action {
             Move::Cover => "cover",
             Move::Sunder => "sunder",
             Move::Mend => "mend",
-        };
+        }
+    }
+}
+
+impl Action {
+    pub fn event(&self, kind: &str, victim: u32) -> Value {
+        let attack = self.skill.label();
         let mut event = json!({
             "kind":kind, "attack":attack, "action_id":self.id,
             "actor_id":self.actor, "victim_id":victim,

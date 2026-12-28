@@ -634,3 +634,6 @@ mod comparison_tests;
 
 #[path = "volley_tests.rs"]
 mod volley_tests;
+
+#[path = "moment_tests.rs"]
+mod moment_tests;

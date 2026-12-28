@@ -17,7 +17,9 @@ pub use continuation::{
     Advance, BattleCheckpoint, BattleReport, BattleState, CLASSIC_RULES, Plan, advance,
 };
 mod decisions;
+mod moment;
 pub use decisions::{DecisionFacts, decision_hints, leading_threats};
+pub use moment::Moment;
 mod orders;
 mod preview;
 pub use orders::{BONUS_ROOM, ORDER_VERSION, Order};
@@ -104,6 +106,7 @@ struct Foe {
 struct Snapshot {
     retinue: bool,
     volley: volley::Volley,
+    moment: Option<moment::Candidate>,
     heroes: Vec<Member>,
     targets: Vec<Foe>,
     result: Option<(bool, u64)>,
@@ -196,6 +199,7 @@ impl Arena {
             retinue: plan.room == ENCOUNTERS
                 && plan.scenario.as_ref().is_some_and(Scenario::retinue),
             volley: Default::default(),
+            moment: None,
             heroes,
             targets,
             result: None,

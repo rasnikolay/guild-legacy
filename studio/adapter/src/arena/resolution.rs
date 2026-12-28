@@ -134,6 +134,7 @@ impl Combat {
                 let last = hero.cover.last_charge();
                 let (hit, source) =
                     hero.receive(damage, guard, simultaneous[index], flank, ally, &mut event);
+                let blocked = hero.blocked - prior_blocked;
                 if let Some(intent) = action.intent {
                     if simultaneous[index] {
                         hero.facts.simultaneous_loss += hit.hp_loss;
@@ -141,14 +142,14 @@ impl Combat {
                     if intent.threat == Threat::Flank && hero.slot >= 2 {
                         hero.facts.rear_loss += hit.hp_loss;
                     }
-                    hero.evidence
-                        .contact(action, intent, &hit, hero.blocked - prior_blocked);
+                    hero.evidence.contact(action, intent, &hit, blocked);
                 }
                 if let Some(owner) = last
                     && hero.cover.last_charge().is_none()
                 {
                     self.state.rally(owner, index, action.contact, &mut event);
                 }
+                moment::record(&mut self.state.moment, action, victim, hit, blocked);
                 if let Some(out) = events {
                     hit_event(hit, event, out);
                 }
@@ -212,6 +213,7 @@ impl Combat {
                 let (hit, bonus) =
                     schools::strike(&mut foe.health, damage, action.skill, hero.build, finish);
                 self.state.volley.record(action, victim, hit);
+                moment::record(&mut self.state.moment, action, victim, hit, 0);
                 hero.shield_bonus += bonus;
                 if self.tactical {
                     hero.facts.hp_dealt += hit.hp_loss;
