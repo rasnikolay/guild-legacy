@@ -63,7 +63,7 @@ static func _check_page(page: Receipt, view: Dictionary, hero: String, failed: b
 					"escort_failed": row.escort_failed = not failed
 		if not Escort.origin(view, other).is_empty():
 			return "Связь с прежней охраной должна исчезнуть при изменении " + key
-	var updated := Main._escort_at(view,origin,other)
+		var updated := Main._escort_at(view,origin,other)
 		if key == "revision":
 			var expected := origin.duplicate()
 			expected.revision = other.revision

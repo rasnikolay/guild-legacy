@@ -7,6 +7,13 @@ func _run() -> void:
 	_map.party_requested.connect(func(command): _calls.append(command))
 	await process_frame
 	var main := preload("res://studio/main.gd").new()
+	# Не запускаем _ready и настройку окна. Узлы, которые они обычно
+	# присоединяют, должны освободиться вместе с этим образцом.
+	main.add_child(main._preferences)
+	main._preferences.add_child(main._preferences._delay)
+	main.add_child(main._settings)
+	for node in [main._settings._panel,main._settings._back,main._settings._screen,main._settings._unmute]:
+		main._settings.add_child(node)
 	main.page = "map"
 	var party = _map._party
 	party.can_request = main._can_request_party
