@@ -100,7 +100,8 @@ func _refresh(context: Dictionary) -> void:
 	for item in _sets[_preset.selected].targets:
 		if int(item.slot) != _slot.selected:
 			continue
-		if item.route_id == context.get("route_id") and item.difficulty == context.get("difficulty") and item.name == context.get("name"):
+		if item.route_id == context.get("route_id") and item.difficulty == context.get("difficulty") and item.name == context.get("name") and (
+				not context.has("index") or (item.get("index") == context.index and item.get("version") == context.get("version"))):
 			current = _rows.size()
 		var line := "%s · %s · %s%%" % [preload("res://r02/map/navigator.gd").titled(item), item.name, item.percent]
 		_list.add_item(line)
@@ -139,7 +140,23 @@ static func _chance(row: Dictionary) -> String:
 	return " / ".join(values)
 
 
+func _source_row(source: Dictionary) -> int:
+	if source.get("key","").is_empty():
+		return -1
+	for i in _rows.size():
+		var row: Dictionary = _rows[i]
+		if row.key != source.key:
+			continue
+		for field in ["route_id","difficulty","index","version","percent"]:
+			if source.has(field) and row.get(field) != source[field]:
+				return -1
+		return i
+	return -1
+
+
 func _change_source(index: int) -> void:
+	if _waiting or index < 0 or index >= _routes.item_count:
+		return
 	var key: String = _routes.get_item_metadata(index)
 	for i in _rows.size():
 		if not key.is_empty() and _rows[i].key == key:
@@ -154,20 +171,29 @@ func _choose(index: int) -> void:
 	var item := _row
 	var lines := PackedStringArray(["%s · %s · %s%% за победу" % [item.title, item.name, item.percent]])
 	_routes.clear()
-	_routes.visible = not item.get("sources", []).is_empty()
+	var sources: Array = item.get("sources",[]).filter(func(source): return _source_row(source) >= 0)
+	_routes.visible = not sources.is_empty()
 	_detail.position.y = 150 if _routes.visible else 90
 	_detail.size.y = 390 if _routes.visible else 450
 	if _routes.visible:
 		lines.append("Одна и та же вещь · шанс получить хотя бы одну за 1 / 2 / 3 / 4 независимые победы")
 		var current := -1
-		for source in item.sources:
+		for source in sources:
 			var title := "%s · %s%%" % [preload("res://r02/map/navigator.gd").titled(source), source.percent]
 			var i := _routes.item_count
-			_routes.add_item(title)
+			var terms := preload("res://r02/map/loot_sources.gd").terms(source,source.get("risk"))
+			var danger: String = source.get("danger","")
+			var detail := title
+			if not terms.is_empty():
+				detail += "\n" + terms
+			if not danger.is_empty() and not source.get("risk") is Dictionary:
+				detail += "\n" + danger
+			_routes.add_item(title + (" · %d золота" % source.gold if not terms.is_empty() else ""))
+			_routes.get_popup().set_item_tooltip(i,detail)
 			_routes.set_item_metadata(i, source.key)
 			if source.key == item.key:
 				current = i
-			lines.append(title + "\n" + _chance(source))
+			lines.append(detail + "\n" + _chance(source))
 		_routes.select(current)
 		if current < 0:
 			_routes.text = "Выбрать доступный источник"
@@ -199,12 +225,12 @@ func _choose(index: int) -> void:
 	if item.get("pair_sharpen") is Dictionary:
 		var pair: Dictionary = item.pair_sharpen
 		lines.append("Первая заточка двух вещей · золото %s, металл %s. Не хватает %s золота и %s металла." % [pair.gold, pair.metal, pair.missing_gold, pair.missing_metal])
-	_detail.text = "\n\n".join(lines)
+	_detail.text = ("\n" if sources.size() > 1 else "\n\n").join(lines)
 	_detail.scroll_to_line(0)
 
 
 func _go(destination: String) -> void:
-	if _waiting or _row.is_empty():
+	if _waiting or _row.is_empty() or (destination == "set_target" and _source.disabled):
 		return
 	_waiting = true
 	var cost: Dictionary = _row.sharpen if _row.sharpen is Dictionary and destination in ["map", "forge"] else {}
