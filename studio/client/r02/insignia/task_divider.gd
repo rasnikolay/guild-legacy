@@ -23,7 +23,7 @@ func _init() -> void:
 func present(opening: Dictionary, selected: bool) -> void:
 	# TaskOpening already validates the formation and returns integer totals.
 	# The first contact may cover only part of the room's opening threats.
-	var known := opening.get("room") == 1 and opening.get("front") is int and opening.get("back") is int
+	var known: bool = opening.get("room") == 1 and opening.get("front") is int and opening.get("back") is int
 	_front = known and opening.front > 0
 	_back = known and opening.back > 0
 	_selected = selected
