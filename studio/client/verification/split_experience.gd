@@ -3,11 +3,20 @@ extends SceneTree
 # Один модельный выбор с одинаковыми именами. Сначала №3 в паре,
 # после возвращения тройки его отделяют на другой путь.
 const Board := preload("res://r02/map/teams.gd")
-var board := Board.new()
+var board: Board
+var map_page
 
 
 func _initialize() -> void:
-	root.add_child(board)
+	if "inspect" in OS.get_cmdline_user_args():
+		map_page = preload("res://r02/map/map.tscn").instantiate()
+		root.add_child(map_page)
+		map_page.discard()
+		map_page.show()
+		board = map_page._party.teams
+	else:
+		board = Board.new()
+		root.add_child(board)
 	_run.call_deferred()
 
 
@@ -18,7 +27,17 @@ func _preview(pair: Array, solo: Array, past: Array) -> void:
 	var people := []
 	for id in ["1", "2", "3"]:
 		people.append({"id":id, "name":"А", "items":[], "experience":"100" if id in past[0].slots else "40"})
-	board.open(a, [pair, solo], people, "", ["1","2","","","3"], [b])
+	var original := ["1","2","","","3"]
+	if map_page == null:
+		board.open(a, [pair, solo], people, "", original, [b])
+	else:
+		for person in people:
+			person.merge({"level":"1","reason":"","sets":[],"exchanges":[]})
+		var panel = map_page._party
+		panel.configure({"company":{"limit":3,"heroes":people,"slots":original,"recruits":[]}}, -1, false)
+		panel.allow_trial(a, "", [b])
+		panel.open("3")
+		panel._split.pressed.emit()
 	var teams := []
 	for i in 2:
 		var slots: Array = [pair, solo][i]
@@ -49,6 +68,14 @@ func _run() -> void:
 			"room":3,"xp":"60","active_units":"480"},
 		{"route_id":7,"difficulty":0,"grant_version":1,"slots":solo,"won":false,
 			"room":1,"xp":"0","active_units":"240"}]
+	if map_page != null:
+		if _inspect(pair, solo, past):
+			print("GL_SPLIT_INSPECT_OK")
+			quit(0)
+		else:
+			push_error("Осмотр опыта должен сохранить цель, оба строя и выход по Esc без отправки")
+			quit(1)
+		return
 	board.personal = {"hero_id":"3","id":"goal"}
 	_preview(["1","","","","3"], ["","2","","",""], past)
 	if board._status.text.contains("Прошлый выход") or not board._status.text.contains("№3 · опыт 40 · за две победы тройкой на А и Б → 145 · за победу в группе А → 100"):
@@ -70,3 +97,30 @@ func _run() -> void:
 		return
 	print("GL_SPLIT_EXPERIENCE_OK")
 	quit(0)
+
+
+func _inspect(pair: Array, solo: Array, past: Array) -> bool:
+	var goal := {"hero_id":"2","id":"goal"}
+	board.personal = goal.duplicate()
+	_preview(pair, solo, past)
+	var panel = map_page._party
+	var original: Array = panel.slots.duplicate()
+	var calls := []
+	map_page.party_requested.connect(func(request): calls.append(request))
+	var choice := board._student
+	if not choice.is_visible_in_tree() or choice.item_count != 3 or choice.selected != 1:
+		return false
+	var token := board._token
+	choice.grab_focus()
+	choice.select(2)
+	choice.item_selected.emit(2)
+	if (not board._status.text.contains("№3 · опыт 40") or not board._status.text.contains("в группе Б → 85")
+			or not choice.has_focus() or board.personal != goal or board._teams[0].slots != pair
+			or board._teams[1].slots != solo or token.is_empty() or board._token != token or not calls.is_empty()):
+		return false
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	root.push_input(esc, true)
+	return (not board.visible and panel.slots == original and panel._chosen == "3" and board.personal == goal
+			and calls == [{"op":"map","refresh":true}])
