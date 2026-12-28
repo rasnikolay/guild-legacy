@@ -25,6 +25,14 @@ static var _scales_edge := PackedVector2Array([Vector2(-6, 6), Vector2(-2, 9),
 static var _cuff_edge := PackedVector2Array([Vector2(-4, -2), Vector2(-2, -3.4),
 		Vector2(1, -2), Vector2(4, -3.5)])
 
+# Cuff profiles in the forearm plate's local space, with the elbow at zero.
+static var _ribbed_rim := PackedVector2Array([Vector2(-5, 0), Vector2(-3, -3),
+		Vector2(-1.6, -0.5), Vector2(0, -4), Vector2(1.6, -0.5), Vector2(3, -3),
+		Vector2(5, 0), Vector2(4, 5), Vector2(0, 7), Vector2(-4, 5), Vector2(-5, 0)])
+static var _folded_rim := PackedVector2Array([Vector2(-5, 0), Vector2(-3, -2.5),
+		Vector2(3, -2.5), Vector2(5, 0), Vector2(4, 5), Vector2(0, 7),
+		Vector2(-4, 5), Vector2(-5, 0)])
+
 const SIZE := 1.90
 const STEP := 40.0 / SIZE
 const EDGE := Vector2(6.0, 2.7)
@@ -478,6 +486,9 @@ func _draw() -> void:
 			_axes(_head, _nod * _down, Vector2(1.0, 0.88))
 		_crest()
 	_plate(elbow, _grip, 0.94)
+	# Inherit the mirrored, pressure-adjusted plate axes. The grip and blade
+	# still paint over the cuff when the arm folds during a swing.
+	_sword_cuff()
 	_axes(_grip, _angle, Vector2(POINT.x / TIP, 1.0))
 	if _blade_trim == Vector2.ZERO:
 		_original_sword(_drive)
@@ -740,6 +751,15 @@ func _plate(joint: Vector2, end: Vector2, width: float, shade: Color = Color.WHI
 	_axes(joint, (end - joint).angle() - PI * 0.5)
 	_line(Vector2.ZERO, Vector2(0, length), 7.7 * width, OUTLINE)
 	_paint(GUARD, Rect2(-6 * width, -4.7, width * 12.0, length + 5.8), shade)
+
+
+func _sword_cuff() -> void:
+	if _gloves_trim != GLOVES_TRIM["j"] and _gloves_trim != GLOVES_TRIM["k"]:
+		return
+	var ribbed := _gloves_trim == GLOVES_TRIM["j"]
+	var rim := _ribbed_rim if ribbed else _folded_rim
+	draw_colored_polygon(rim, (BLUE if ribbed else RUST) * _tint)
+	draw_polyline(rim, OUTLINE * _tint, 1.8, true)
 
 
 func _sleeve(shoulder: Vector2, joint: Vector2) -> void:
