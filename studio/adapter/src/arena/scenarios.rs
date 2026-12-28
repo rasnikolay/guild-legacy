@@ -139,7 +139,20 @@ pub(super) fn power_damage(stats: &Stats) -> u32 {
     stats.attack().saturating_mul(2)
 }
 
+const FORTIFIED_DIVISOR: u32 = 4;
+
 impl Scenario {
+    /// Щит до залпа и процент прибавки к здоровью с округлением вверх по цели.
+    pub fn risk(&self) -> Result<(u32, u32), String> {
+        let (_, shield) = self.room(ENCOUNTERS)?;
+        let percent = if self.condition() == "fortified" {
+            100 / FORTIFIED_DIVISOR
+        } else {
+            0
+        };
+        Ok((shield, percent))
+    }
+
     /// Участники идут по занятым местам, как в company::members.
     pub fn formation_opening(
         &self,
@@ -411,7 +424,7 @@ impl Scenario {
             // затем возвращаем в сумму прежний щит с прибавкой условия.
             let health = enemy.hp - shield;
             let bonus = if self.difficulty == 1 {
-                health.div_ceil(4)
+                health.div_ceil(FORTIFIED_DIVISOR)
             } else {
                 0
             };
@@ -783,6 +796,12 @@ mod conditions {
         assert_eq!(room.enemies[0].hp, 23);
         assert_eq!(room.enemies[1].hp, 23);
         assert_eq!(shield, 0);
+    }
+
+    #[test]
+    fn риск_должен_показывать_исходный_щит_до_залпа() {
+        assert_eq!(scenario(4, 0).risk().unwrap(), (32, 0));
+        assert_eq!(scenario(4, 1).risk().unwrap(), (40, 25));
     }
 
     #[test]
