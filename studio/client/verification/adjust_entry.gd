@@ -166,6 +166,40 @@ func _changed_party() -> bool:
 	return _game.pending == "home" and _game.calls.size() == 4 and not _receipt.visible
 
 
+func _review() -> bool:
+	var prior := _loss()
+	prior.grant_version = 1
+	prior.battle.rules_version = 1
+	prior.battle.focused_power = false
+	var next := prior.duplicate(true)
+	next.previous = prior
+	next.attempt_id = "95"
+	next.run_id = "94"
+	next.retry_attempt_id = ATTEMPT
+	next.comparable = true
+	_game._review_runs[next.run_id] = {"hero":"3","attempt":ATTEMPT,"origin":prior}
+	var home := _home("")
+	home.reports[0].id = next.run_id
+	home.reports[0].attempt_id = next.attempt_id
+	for change in ["same","rules","team","unrelated"]:
+		var row := next.duplicate(true)
+		if change == "rules":
+			row.battle.rules_version = 2
+			row.comparable = false
+			row.compare_reason = "Другие правила"
+		elif change == "team":
+			row.slots = ["","","","1",""]
+			row.members[0].hero_id = "1"
+			row.comparable = false
+			row.compare_reason = "Другой состав"
+		elif change == "unrelated":
+			row.previous.attempt_id = "99"
+		_game._show_page("receipt",{"home":home,"view":row})
+		if (row.get("review_hero") == "3") != (change == "same"):
+			return false
+	return true
+
+
 func _run() -> void:
 	_game.add_child(preload("res://studio/home.gd").new())
 	_game.get_child(0).name = "Home"
@@ -190,6 +224,8 @@ func _run() -> void:
 		push_error("Нельзя подставлять другие места")
 	elif not _refused(true):
 		push_error("Нельзя подставлять тёзку вместо занятого героя")
+	elif not _review():
+		push_error("Для личного сравнения нужны подтверждённая попытка и сопоставимые условия")
 	elif not _changed_party():
 		push_error("Сравнение должно брать новый строй, а возврат не должен открывать чужую попытку")
 	else:
