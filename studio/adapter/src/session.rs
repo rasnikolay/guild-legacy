@@ -29,6 +29,7 @@ mod profiles;
 mod room;
 mod runs;
 mod skills;
+mod teams;
 mod views;
 mod workshop;
 
@@ -177,6 +178,10 @@ enum Request {
     Company {
         key: String,
     },
+    TeamsPreview {
+        key: String,
+        slots: [[String; 5]; 2],
+    },
     CompanyPreview {
         key: String,
     },
@@ -274,6 +279,7 @@ pub struct Session {
     profiles: profiles::Profiles,
     selected_hero: guild_systems::ids::HeroId,
     reforge_offer: Option<(String, forge::workshop::Review)>,
+    teams_offer: Option<(String, crate::company::teams::Review)>,
     preset_offer: Option<crate::company::preset::Review>,
     retry: Option<atlas::Retry>,
     target: Option<guild_systems::loadouts::target::Target>,
@@ -307,6 +313,7 @@ impl Session {
             profiles,
             selected_hero: guild_systems::campaign::FOUNDER,
             reforge_offer: None,
+            teams_offer: None,
             preset_offer: None,
             retry: None,
             target: None,
@@ -636,6 +643,12 @@ impl Session {
                 })
             }
             Company { key } if self.page == Page::Map => self.change_company(key),
+            TeamsPreview { key, slots } if self.page == Page::Map => {
+                self.preview_teams(&key, slots)
+            }
+            Confirm { key } if self.page == Page::Map && self.teams_offer.is_some() => {
+                self.confirm_teams(&key)
+            }
             CompanyPreview { key } if self.page == Page::Map => self.preview_company(key),
             Confirm { key } if self.page == Page::Map => self.confirm_company(key),
             PresetOpen if matches!(self.page, Page::Home | Page::Map) => self.preset_page(""),
@@ -818,6 +831,7 @@ impl Session {
         self.skill_offer = None;
         self.reforge_offer = None;
         self.preset_offer = None;
+        self.teams_offer = None;
         self.company_offer = None;
         self.outfit_offer = None;
         self.profiles.clear();
@@ -847,6 +861,7 @@ impl Session {
         if page == "map" {
             reply["view"]["sharpen_return_enabled"] = true.into();
             reply["view"]["opening_enabled"] = true.into();
+            reply["view"]["teams_enabled"] = self.target.is_none().into();
         }
         if page == "bag" {
             reply["view"]["pin_enabled"] = true.into();
