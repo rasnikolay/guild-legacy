@@ -27,6 +27,8 @@ var _guild: Label
 var _hero: Label
 var _equipment: Label
 var _pace: Label
+var _practice_lines: Array[Label] = []
+var _pressed_practice := {}
 var _info: Label
 var _buttons := {}
 var _settings: Button
@@ -167,6 +169,15 @@ func _ready() -> void:
 		text.mouse_filter = MOUSE_FILTER_PASS
 		_share_text.append(text)
 		line.hide()
+	var practice := _make_button("Practice","",Rect2(760,92,496,66),false)
+	_buttons.practice = practice
+	practice.hide()
+	for i in 3:
+		var line := _label("",Rect2(12,2+i*20,472,21),15,MUTED if i == 1 else LIGHT)
+		line.reparent(practice,false)
+		_practice_lines.append(line)
+	practice.button_down.connect(func(): _pressed_practice = _account)
+	practice.pressed.connect(_practice_pressed)
 	add_child(reports)
 	reports.visibility_changed.connect(_show_shares)
 	add_child(_briefing)
@@ -318,7 +329,38 @@ func reset_focus() -> void:
 	_briefing.hide()
 
 
+func _show_practice() -> void:
+	var button: Button = _buttons.practice
+	var lines := preload("res://studio/practice.gd").lines(_account,_person)
+	for i in _practice_lines.size():
+		_practice_lines[i].text = lines[i] if i < lines.size() else ""
+	button.accessibility_name = "\n".join(lines)
+	button.tooltip_text = ""
+	button.visible = not lines.is_empty() and not reports.visible
+	if lines.is_empty():
+		return
+	var count := 0
+	for run in runs.buttons:
+		if run.visible:
+			count += 1
+	button.position.y = 434 if count == 3 and not _share_text[0].text.is_empty() else 92 + count * 70
+	button.tooltip_text = (button.accessibility_name + "\n" + _account.practice.effect + "\n" + _account.practice.reason).strip_edges()
+
+
+func _practice_pressed() -> void:
+	var previous := _pressed_practice
+	_pressed_practice = {}
+	if _busy or not _buttons.practice.is_visible_in_tree():
+		return
+	if previous.get("revision") != _account.get("revision") or previous.get("hero_id") != _account.get("hero_id") or previous.get("practice") != _account.get("practice"):
+		message("Условия изменились. Проверьте героя и цену заново.",true)
+		return
+	_focus_name = "practice"
+	requested.emit("progress")
+
+
 func _show_shares() -> void:
+	_show_practice()
 	for i in _shares.size():
 		_shares[i].get_parent().visible = not reports.visible and not _share_text[i].text.is_empty()
 
@@ -351,7 +393,7 @@ func _input(event: InputEvent) -> void:
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
 		return
 	var rows := [[_buttons.saves, _mute], [heroes, _about], [_buttons.begin, _buttons.map, _buttons.preset_open],
-		[_buttons.bag, _buttons.gear], [_buttons.progress, _buttons.receipt], [_buttons.trial, _buttons.journal]]
+		[_buttons.bag, _buttons.gear], [_buttons.progress, _buttons.receipt, _buttons.practice], [_buttons.trial, _buttons.journal]]
 	for i in runs.buttons.size():
 		rows[i + 1].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])
 	rows.append([_settings, _zoom_down, _zoom_reset, _zoom_up, _place, _weather])
@@ -607,6 +649,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		else:
 			text.tooltip_text = ""
 		text.accessibility_name = text.tooltip_text
+	_show_practice()
 	var active := int(data.room) > 0 and not data.has("runs")
 	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Выбрать путь"
 	_buttons.preset_open.visible = not active and data.get("has_preset", false)
