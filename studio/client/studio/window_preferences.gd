@@ -33,16 +33,19 @@ func setup(path: String, manage_window: bool) -> void:
 		_place()
 	if config.get_value("window", "fullscreen", false) == true:
 		_window.mode = Window.MODE_FULLSCREEN
-	_window.size_changed.connect(schedule)
+	_window.size_changed.connect(_resized)
 
 
 func _place() -> void:
 	var area := DisplayServer.screen_get_usable_rect(_window.current_screen)
 	if not area.has_area():
 		return
-	var desired := fitted(area.size, config.get_value("window", "size", null))
+	var frame := _window.get_size_with_decorations() - _window.size
+	var usable := area.size - Vector2i(maxi(0, frame.x - 24), maxi(0, frame.y - 48))
+	var desired := fitted(usable, config.get_value("window", "size", null))
 	_window.size = desired
-	_window.position = area.position + (area.size - desired) / 2
+	var inset := _window.position - _window.get_position_with_decorations()
+	_window.position = area.position + (area.size - _window.get_size_with_decorations()) / 2 + inset
 
 
 func fullscreen() -> bool:
@@ -59,10 +62,28 @@ func set_fullscreen(enabled: bool) -> void:
 	if _window != null:
 		_switching = true
 		_window.mode = Window.MODE_FULLSCREEN if enabled else Window.MODE_WINDOWED
-		if not enabled and _window.mode == Window.MODE_WINDOWED:
-			_place()
-		_delay.start()
+		_resized()
 	_write()
+
+
+func _resized() -> void:
+	# На macOS первый resize может прийти до завершения системного перехода.
+	if _switching:
+		_finish_switch.call_deferred()
+	schedule()
+
+
+func _finish_switch() -> void:
+	if not _switching:
+		return
+	if fullscreen():
+		if _window.mode not in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]:
+			return
+	elif _window.mode == Window.MODE_WINDOWED:
+		_place()
+	else:
+		return
+	_switching = false
 
 
 func schedule() -> void:
@@ -78,13 +99,7 @@ func _capture() -> void:
 
 
 func flush() -> void:
-	if _switching and _window != null:
-		var actual := _window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
-		if actual != fullscreen() and not _delay.is_stopped():
-			_write()
-			return
 	_delay.stop()
-	_switching = false
 	_capture()
 	_write()
 
