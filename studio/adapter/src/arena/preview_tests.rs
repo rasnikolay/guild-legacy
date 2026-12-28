@@ -281,3 +281,69 @@ fn два_отряда_должны_сохранить_личные_итоги_�
     assert_eq!(live, path(true));
     println!("Шаги двух групп по трём залам: {:?}", live.0);
 }
+
+#[test]
+fn заточка_первого_должна_снять_остаток_щита_залпом_а_смена_клинка_вернуть_его() {
+    use guild_systems::drops::for_win;
+    use std::num::NonZeroU64;
+
+    let mut s = state(3);
+    let ally = starter(2).1.hero_id;
+    s.inventory.add_hero(ally).unwrap();
+    let mut issue = |n| {
+        s.inventory
+            .issue(for_win(NonZeroU64::new(n).unwrap()))
+            .unwrap()
+            .id
+    };
+    let blade = issue(1);
+    let spare = issue(2);
+    let other = issue(6);
+    s.inventory.equip(FOUNDER, blade).unwrap();
+    s.inventory.equip(ally, other).unwrap();
+
+    let plan = |inventory: &Inventory| {
+        let team = [FOUNDER, ally].map(|id| {
+            (
+                stats(inventory.equipped(id).unwrap(), &s.progress),
+                starter(id.get()).1,
+            )
+        });
+        example(3, team.to_vec())
+    };
+    let before = plan(&s.inventory);
+    let mut candidate = s.inventory.clone();
+    candidate.sharpen(blade).unwrap();
+    let after = plan(&candidate);
+    assert_eq!(plan(&s.inventory), before);
+    candidate.equip(FOUNDER, spare).unwrap();
+    let swapped = plan(&candidate);
+
+    for (p, left, basic, first_loss) in
+        [(before, 2, 8, 16), (after, 0, 9, 18), (swapped, 2, 12, 16)]
+    {
+        let preview = p.comparison(FOUNDER).unwrap();
+        let target = preview.opening.remaining[0].unwrap();
+        assert_eq!(
+            (preview.opening.shield, target.shield, target.hp),
+            (left, left, 32)
+        );
+        assert_eq!(preview.shielded, basic);
+        assert!(preview.early_win.is_none());
+        // Сверяем только два контакта. Вызов comparison сам бой не запускает.
+        let mut a = p.start().unwrap();
+        a.run(21, None);
+        let hits = a.volley_hits();
+        assert_eq!(hits.len(), 2);
+        assert_eq!((hits[0].tick, hits[0].shield_loss), (16, first_loss));
+        assert_eq!(
+            (
+                hits[1].tick,
+                hits[1].shield_loss,
+                hits[1].shield,
+                hits[1].hp
+            ),
+            (20, 18, left, 32)
+        );
+    }
+}
