@@ -41,6 +41,72 @@ fn set_offer(s: &super::State, plan: &Plan) -> Result<Value, String> {
     Ok(offer)
 }
 
+pub(super) fn exchange_offer(
+    s: &super::State,
+    exchange: &Exchange,
+    key: &str,
+) -> Result<Value, String> {
+    use guild_systems::{ids::HeroId, stats::stats};
+
+    let mut offer = company::offer(exchange, key);
+    offer["impact"] = company::impact::exchange(s, exchange)?;
+    let preview = exchange.preview();
+    let Some((from, _)) = preview.previous_owner() else {
+        return Ok(offer);
+    };
+    let to = preview.recipient().0;
+    let incoming = preview.incoming().id().get().to_string();
+    let back = preview.replaced().map(|item| item.id().get().to_string());
+    let items = offer["impact"]["items"].as_array().ok_or(STALE)?;
+    if items.len() != 1 + usize::from(back.is_some())
+        || items[0]["id"] != incoming
+        || back
+            .as_ref()
+            .is_some_and(|id| items[1]["id"] != id.as_str())
+    {
+        return Err(STALE.into());
+    }
+
+    // У обеих сторон одна и та же примерка. Настройки остаются у героев.
+    let draft = s
+        .apply(
+            s.revision,
+            Command::Company(Change::Exchange(exchange.clone())),
+        )
+        .map_err(super::explain)?
+        .ok_or(STALE)?;
+    let roster = s.roster()?;
+    let side = |hero: HeroId| -> Result<Value, String> {
+        let progress = &roster.hero(hero).map_err(|_| STALE)?.progress;
+        let selection = s
+            .loadouts
+            .iter()
+            .find(|sets| sets.owner() == hero)
+            .ok_or(STALE)?
+            .selection();
+        let build = crate::arena::Build::from_selection(hero, selection);
+        let values = |state: &super::State| -> Result<_, String> {
+            let current = stats(state.inventory.equipped(hero).ok_or(STALE)?, progress);
+            Ok((
+                crate::arena::strike_preview(&current, build).group,
+                current
+                    .start_hp(30)
+                    .saturating_add(selection.health_bonus()),
+            ))
+        };
+        let (group_before, hp_before) = values(s)?;
+        let (group_after, hp_after) = values(&draft)?;
+        let mut row = json!({"hero_id":hero.get().to_string(),
+            "group_before":group_before,"group_after":group_after,
+            "hp_before":hp_before,"hp_after":hp_after});
+        company::pairs::attach_change(s, &draft, hero, &mut row)?;
+        Ok(row)
+    };
+    offer["transfer"] = json!({"item_id":incoming,"replaced_id":back.unwrap_or_default(),
+        "donor":side(from)?,"recipient":side(to)?});
+    Ok(offer)
+}
+
 pub(super) fn paths(s: &super::State, rows: &mut Value, id: &str) -> Result<(), String> {
     for row in rows.as_array_mut().ok_or(STALE)? {
         let hero = row[id]
@@ -162,9 +228,7 @@ impl Session {
         )?;
         let mut reply = self.map_page()?;
         let token = format!("{}:exchange", self.prefix);
-        reply["view"]["company_offer"] = company::offer(&exchange, &token);
-        reply["view"]["company_offer"]["impact"] =
-            company::impact::exchange(&self.state, &exchange)?;
+        reply["view"]["company_offer"] = exchange_offer(&self.state, &exchange, &token)?;
         self.company_offer = Some((token, exchange));
         Ok(reply)
     }
