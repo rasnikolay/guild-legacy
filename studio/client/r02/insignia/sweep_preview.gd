@@ -58,6 +58,53 @@ static func recorded(pair: Variant, member: Dictionary, room: int, ticks: int) -
 	return first.actor_id == member.get("actor_id") and first.tick < ticks
 
 
+static func _comparable(pair: Dictionary) -> bool:
+	var forecast: Variant = pair.get("forecast")
+	if pair.get("same_plan") != true or not forecast is Dictionary:
+		return false
+	if (forecast.get("hero_id") != pair.hero_id or forecast.get("tick") != pair.hits[0].tick
+			or not _valid_hits(forecast.get("hits"), false)):
+		return false
+	for i in 2:
+		var hit: Dictionary = pair.hits[i]
+		if hit.victim_id != forecast.hits[i].victim_id or hit.shield_loss != 0 or hit.shield != 0:
+			return false
+	return true
+
+
+static func report(battle: Dictionary, members: Array, attempt: String) -> String:
+	var pair: Variant = battle.get("sweep_pair")
+	if attempt.is_empty() or not pair is Dictionary or pair.get("attempt_id") != attempt:
+		return ""
+	var author := {}
+	for member in members:
+		if recorded(pair, member, int(battle.room), int(battle.get("ticks", 0))):
+			if not author.is_empty():
+				return ""
+			author = member
+	if author.is_empty():
+		return ""
+	var compare := _comparable(pair)
+	var result := PackedStringArray(["Размах · %s №%s · шаг %d" % [author.name, pair.hero_id, pair.hits[0].tick]])
+	var matched := true
+	for i in 2:
+		var hit: Dictionary = pair.hits[i]
+		result.append("%s цель №%d · здоровье −%d → %d" % [
+			"Основная" if i == 0 else "Вторая", hit.victim_id, hit.damage, hit.hp])
+		if hit.shield_loss > 0 or hit.shield > 0:
+			result.append("Щит −%d → %d" % [hit.shield_loss, hit.shield])
+		if compare:
+			var plan: Dictionary = pair.forecast.hits[i]
+			if hit.damage != plan.damage or hit.hp != plan.hp:
+				matched = false
+				result.append("По примерке · здоровье −%d → %d" % [plan.damage, plan.hp])
+	if compare and matched:
+		result.append("Обе цели совпали с примеркой.")
+	elif not compare:
+		result.append("Нет сопоставимой примерки.")
+	return "\n".join(result)
+
+
 static func lines(sweep: Dictionary) -> PackedStringArray:
 	var result := PackedStringArray([HEADING % int(sweep.tick)])
 	for i in 2:

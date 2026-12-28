@@ -518,7 +518,8 @@ func _open_volley() -> void:
 	_saved_scroll = _scroll.scroll_vertical
 	var members: Array = _attempt.get("members", [])
 	$Center.hide()
-	_volley.report(_attempt.battle, members, members[_person].name if not members.is_empty() else "Отряд")
+	_volley.report(_attempt.battle, members, members[_person].name if not members.is_empty() else "Отряд",
+			_attempt.get("attempt_id", ""))
 
 
 func _resume_volley() -> void:

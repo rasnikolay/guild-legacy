@@ -149,7 +149,7 @@ static func _ordered_after(rows: Array, after: Variant) -> Array:
 	return ordered
 
 
-func report(battle: Dictionary, members: Array, who: String) -> void:
+func report(battle: Dictionary, members: Array, who: String, attempt := "") -> void:
 	# All three records belong to this archived battle only. A last hit
 	# can precede a shield change on the same step.
 	var room := int(battle.room)
@@ -159,6 +159,13 @@ func report(battle: Dictionary, members: Array, who: String) -> void:
 		rows = []
 	var after := _ordered_after(rows, battle.get("volley_remaining"))
 	_column(0, "Прогноз при входе · после залпа", forecast(rows))
+	var action := preload("res://r02/insignia/sweep_preview.gd").report(battle, members, attempt)
+	if not action.is_empty():
+		var panel := _columns[0]
+		panel.push_color(Color("#8de4ca"))
+		panel.add_text("\n\nФакт · отдельное действие\n")
+		panel.pop()
+		panel.add_text(action)
 	var body := "Остаток после залпа не записан." if after.is_empty() else forecast(after)
 	var hits: Variant = battle.get("volley_hits")
 	if hits is Array and not hits.is_empty():
