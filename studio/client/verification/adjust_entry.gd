@@ -236,12 +236,14 @@ func _cover_adjust() -> bool:
 	if _game.calls != [REPORT,{"op":"map"}]:
 		return false
 	var atlas := _atlas(home)
+	# Первый тёзка в списке не должен заменять выбранного получателя.
+	atlas.company.heroes = [home.heroes[1],home.heroes[0],home.heroes[2]]
 	atlas.retry.slots = slots
 	atlas.retry.goal_key = "selected"
 	atlas.routes[0].loot = [{"name":"Вещь","chance":"50 %","percent":50,"goal_key":"selected","stat":"Бонус","detail":"Описание"}]
 	_reply("map",home,atlas)
 	var party = _map._party
-	if (not party.visible or party._chosen != "1" or not party._tabs[0].has_focus()
+	if (not party.visible or party._chosen != "1" or not party._tabs[1].has_focus()
 			or party.slots != slots or _map._goal_index(_map._routes[0]) != 0):
 		return false
 	_key(KEY_ESCAPE)
@@ -252,6 +254,17 @@ func _cover_adjust() -> bool:
 	var focus := root.gui_get_focus_owner()
 	if (_receipt._person != 1 or focus == null or not focus.get_parent().has_meta("cover_contact")
 			or focus.get_parent().get_meta("cover_contact").room != 2):
+		return false
+	var current: Dictionary = _receipt._attempt
+	current.receipt_home.campaign_id = "18"
+	if _receipt._cover_problem("1").is_empty():
+		return false
+	current.receipt_home.campaign_id = home.campaign_id
+	current.slots = ["2","","","1",""]
+	if _receipt._cover_problem("1").is_empty():
+		return false
+	current.slots = slots
+	if not _receipt._cover_problem("1").is_empty():
 		return false
 	# Между просмотром и нажатием этот участник стал занят.
 	_receipt._attempt.receipt_home.heroes[0].busy_reason = "В походе"
