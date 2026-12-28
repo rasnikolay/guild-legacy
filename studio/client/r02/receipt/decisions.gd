@@ -81,6 +81,57 @@ static func _reply(facts: Dictionary, ticks: int) -> String:
 	return line + "У врага осталось %d здоровья. Шаг %d · потеря от обхода %d." % [hp, due, loss]
 
 
+const MOVES := {"sweep":"Размах", "brace_hit":"Защитный удар", "cover":"Прикрытие",
+	"sunder":"Пробой", "mend":"Лечение"}
+
+
+static func counter(values: Variant, key: String) -> int:
+	if not values is Dictionary:
+		return -1
+	var n: Variant = values.get(key)
+	if typeof(n) not in [TYPE_INT, TYPE_FLOAT] or n < 0 or n > 4294967295 or n != int(n):
+		return -1
+	return int(n)
+
+
+# В старом отчёте отсутствие поля не доказывает пустую ячейку.
+# У резерва допустима только пара Размах / Защитный удар.
+static func _paired(main: Variant, reserve: Variant) -> bool:
+	return (main == "sweep" and reserve == "brace_hit") or (main == "brace_hit" and reserve == "sweep")
+
+
+static func skill_note(row: Dictionary, goal: String) -> String:
+	var f: Variant = row.get("facts")
+	if not f is Dictionary:
+		return ""
+	var main: Variant = f.get("secondary")
+	var reserve: Variant = f.get("reserve")
+	if (main != null and not MOVES.has(main)) or (reserve != null and not _paired(main, reserve)):
+		return ""
+	if f.has("sunder_equipped") and main != null and f.sunder_equipped != (main == "sunder"):
+		return ""
+	var key: String = goal if not goal.is_empty() else str(main)
+	if goal.is_empty() and reserve != null and counter(row.get("useful"), key) != 0:
+		key = reserve
+	if not MOVES.has(key) or counter(row.get("useful"), key) != 0:
+		return ""
+	if counter(row.get("mastery"), key) != 0:
+		return ""
+	if key != main and key != reserve:
+		if main == null or _paired(main, key):
+			return ""
+		return "Для цели нужен приём «%s». В этом зале он не был выбран." % MOVES[key]
+	var slot := "Резерв" if key == reserve else "Основной приём"
+	var note := "%s «%s» · полезных применений нет." % [slot, MOVES[key]]
+	if row.get("mastery_reason") is Dictionary:
+		var reason: Variant = row.mastery_reason.get(key)
+		if reason == "single_target" and key in ["sweep", "cover"]:
+			return note + " После залпа осталась одна цель."
+		if reason == "volley_end":
+			return note + " Зал завершился залпом."
+	return note
+
+
 static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0,
 		links: Variant = null) -> PackedStringArray:
 	var lines := PackedStringArray()
@@ -120,15 +171,12 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 	if f.is_empty():
 		return lines
 	lines.append("Нанесено урона здоровью %d · снято щита %d" % [f.hp_dealt, f.shield_removed])
-	var moves := {"sweep":"Размах", "brace_hit":"Защитный удар", "cover":"Прикрытие", "sunder":"Пробой", "mend":"Лечение"}
 	for slot in ["secondary", "reserve"]:
 		var id: Variant = f.get(slot)
-		if not moves.has(id):
+		if not MOVES.has(id) or (slot == "reserve" and not _paired(f.get("secondary"), id)):
 			continue
 		var label := "Основной приём" if slot == "secondary" else "Резерв"
-		var count: Variant = row.get("useful", {}).get(id)
-		var uses := " · полезных применений %d" % int(count) if count != null else ""
-		lines.append("%s · %s%s" % [label, moves[id], uses])
+		lines.append("%s в этом зале · %s" % [label, MOVES[id]])
 	if f.get("shield_contacts") != null:
 		lines.append("Попаданий с уроном по щиту · %d" % f.shield_contacts)
 	if f.simultaneous_loss > 0:
@@ -149,8 +197,10 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 				if f.simultaneous_loss > 0 and f.get("guard_equipped") == false:
 					lines.append("Сравните набор с защитой строя для этого героя.")
 			"compare_sunder":
-				if f.shielded_followups > 0 and f.shield_left > 0 and f.get("sunder_equipped") == false:
-					lines.append("Сравните набор с пробоем щита.")
+				if (f.shielded_followups > 0 and f.shield_left > 0 and f.get("sunder_equipped") == false
+						and f.get("secondary") != "sunder" and f.get("reserve") != "sunder"
+						and counter(row.get("useful"), "sunder") == 0):
+					lines.append("Пробой не был выбран. Проверьте приёмы в наборах.")
 	return lines
 
 
