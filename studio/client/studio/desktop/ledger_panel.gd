@@ -69,7 +69,7 @@ func mount(home: Control) -> void:
 	background.set_content_margin_all(10)
 	_hint.add_theme_stylebox_override("normal", background)
 	strip.focus_entered.connect(_enter_focus)
-	strip.focus_exited.connect(_cancel_hint)
+	strip.focus_exited.connect(_leave_strip)
 	# При наведении Godot сам показывает tooltip_text.
 	strip.mouse_entered.connect(_dismiss_hint)
 	strip.visibility_changed.connect(_cancel_hint)
@@ -247,6 +247,19 @@ func _dismiss_hint() -> void:
 	_cancel_hint()
 
 
+func _leave_strip() -> void:
+	_dismiss_hint()
+	if not is_inside_tree() or not strip.is_visible_in_tree() or get_viewport().gui_get_hovered_control() != strip:
+		return
+	# Неподвижная мышь оставляет штатную подсказку активной при Tab и Enter.
+	# Закрываем её сразу и сбрасываем ещё не истёкшее ожидание Godot.
+	for child in strip.get_children(true):
+		if child is PopupPanel:
+			child.hide()
+	strip.hide()
+	strip.show()
+
+
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.keycode != KEY_ESCAPE:
 		return
@@ -332,7 +345,7 @@ func _details(refresh: bool) -> void:
 func open() -> void:
 	if strip.disabled or _ledger == null:
 		return
-	_cancel_hint()
+	_leave_strip()
 	_pointer.y = -2
 	show()
 	_details(false)

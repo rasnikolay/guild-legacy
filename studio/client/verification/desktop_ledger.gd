@@ -229,6 +229,41 @@ func _mixed_hint(panel: Control) -> bool:
 	return _check(not panel._hint.visible, "после ухода мыши не должна всплыть вторая подсказка")
 
 
+func _native_hint(strip: Button) -> bool:
+	for window in root.get_embedded_subwindows():
+		if window is PopupPanel and window.visible and window.get_parent() == strip:
+			return true
+	return false
+
+
+func _stationary_pointer(home: Control, key: Key, early: bool) -> bool:
+	var panel = home._ledger
+	_move_mouse(Vector2(4,4))
+	if not _focus_stocks(home): return false
+	_move_mouse(_pixel(panel.strip))
+	await create_timer(0.13 if early else 0.8).timeout
+	if not _check(panel.strip.has_focus() and root.gui_get_hovered_control() == panel.strip
+			and _native_hint(panel.strip) != early, "штатная подсказка ожидается или уже открыта"): return false
+	_key(key)
+	if key == KEY_ENTER:
+		if not _check(panel.visible and panel.back.has_focus(), "Enter сразу открывает подробности"): return false
+	elif not _check(not panel.visible and panel.strip.get_node(panel.strip.focus_next).has_focus(),
+			"Tab должен передать фокус следующей кнопке"): return false
+	if not _check(not _native_hint(panel.strip), "подсказка должна исчезнуть в момент смены фокуса"): return false
+	await create_timer(0.79).timeout
+	if not _check(not _native_hint(panel.strip) and not panel._hint.visible,
+			"без движения мыши прежняя подсказка не должна появиться после " + OS.get_keycode_string(key)): return false
+	if key == KEY_ENTER:
+		_key(KEY_ESCAPE)
+		if not _check(not panel.visible and panel.strip.has_focus() and not _native_hint(panel.strip),
+				"Esc возвращает фокус без прежней подсказки"): return false
+		await create_timer(0.79).timeout
+		if not _check(not _native_hint(panel.strip) and not panel._hint.visible,
+				"после возврата без движения мыши подсказка не должна появиться заново"): return false
+	_move_mouse(Vector2(4,4))
+	return true
+
+
 func _explain(home: Control) -> bool:
 	var panel = home._ledger
 	var before: Dictionary = game.snapshot.duplicate(true)
@@ -267,7 +302,11 @@ func _explain(home: Control) -> bool:
 	_key(KEY_ESCAPE)
 	if not _check(panel.strip.has_focus() and not panel.visible and home._entrances.visible,
 			"Esc должен вернуть фокус к плашке"): return false
-	if root.content_scale_factor == 1.0 and not await _escape_hint(home): return false
+	if root.content_scale_factor == 1.0:
+		for key in [KEY_ENTER, KEY_TAB]:
+			for early in [true, false]:
+				if not await _stationary_pointer(home, key, early): return false
+		if not await _escape_hint(home): return false
 	if not await _delayed_hint(home): return false
 	for source in ["Приход  +8/мин", "Расход  -6/мин", "0/мин · Простой"]:
 		if not _check(panel.strip.tooltip_text.contains(source) and panel._hint.is_visible_in_tree()
@@ -372,6 +411,8 @@ func _join(home: Control) -> bool:
 
 
 func _run() -> void:
+	# Дополнительные восемь проверок с неподвижной мышью ждут в сумме 13,2 с.
+	deadline += 15000
 	if not _rates() or not await _start(): return
 	root.size = Vector2i(1280,720)
 	var home = game.get_node("Home")
