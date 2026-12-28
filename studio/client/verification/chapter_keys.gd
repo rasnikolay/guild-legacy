@@ -90,7 +90,7 @@ func _visit() -> void:
 	if not await _picker_return(home, data):
 		quit(1)
 		return
-	if not _updated_goal(home, data) or not _equipment_change():
+	if not _history_card(home, data) or not _updated_goal(home, data) or not _equipment_change():
 		quit(1)
 		return
 	home.refresh_live(data,true)
@@ -466,4 +466,46 @@ func _role_return(screen, view: Dictionary) -> bool:
 		return false
 	screen.discard()
 	screen.hide()
+	return true
+
+
+func _history_card(home, data: Dictionary) -> bool:
+	var changed := data.duplicate(true)
+	var story := {"title":"Заметка","text":"Из двора","summary":"Кратко","ready":false,
+		"sweep_ids":["1"],"brace_hit_ids":["1"]}
+	changed.briefing = {"stage":"complete","title":"Глава","text":"Первая часть",
+		"lesson":{"training":true,"action_ids":[]},"signal":story}
+	var other: Dictionary = changed.heroes[0].duplicate(true)
+	other.id = "2"
+	changed.heroes.append(other)
+	home.refresh_live(changed, true)
+	_key(KEY_F2)
+	var card = home._briefing
+	var text: String = card.body.get_parsed_text()
+	if not card._portrait._live or not text.contains("Первая часть") or not text.contains("Из двора") or not text.contains("Размах, Защитный удар"):
+		push_error("Дополнительная запись должна сохранить главу и оба подтверждённых приёма")
+		return false
+	changed.hero_id = "2"
+	home.refresh_live(changed, true)
+	if card.body.get_parsed_text().contains("Герой уже применял"):
+		push_error("Тёзка не должен наследовать достижения героя")
+		return false
+	_key(KEY_ESCAPE)
+	home.hide()
+	var board := preload("res://r02/map/places.gd").new()
+	root.add_child(board)
+	var route := {"id":2,"scene_id":0,"location_id":2,"location":"А","difficulty":0,"title":"А",
+		"unlocked":true,"key":"open"}
+	board.open([route],0,[],["2","1"],changed)
+	if board._history[0].visible or not board._history[1].visible or board._portraits[1]._live:
+		push_error("Знаки должны следовать за героем независимо от места")
+		return false
+	changed.briefing.lesson.training = false
+	board.open([route],0,[],["1","2"],changed)
+	if board._history.any(func(strip): return strip.visible) or not board._pins[0].has_focus():
+		push_error("При отсутствии условия карта должна скрыть прежние знаки и сохранить выбор")
+		return false
+	board.clear()
+	board.queue_free()
+	home.show()
 	return true
