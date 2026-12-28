@@ -21,6 +21,16 @@ var _shown := false
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(164, 36)
+	visibility_changed.connect(_on_strip_visibility)
+
+
+func _on_strip_visibility() -> void:
+	# The host reuses hidden run buttons and may show the same snapshot
+	# again without calling present. Retain the scene ID, not its atlas.
+	if is_visible_in_tree():
+		queue_redraw()
+	else:
+		_picture = null
 
 
 func present(hero_ids: Array, roster: Array, scene_id: int, paused: bool, returning: bool) -> void:
@@ -45,7 +55,7 @@ func present(hero_ids: Array, roster: Array, scene_id: int, paused: bool, return
 		members.append(colors.get(id, Company.crest(id)))
 	if _scene != scene_id:
 		_scene = scene_id
-		_picture = Atlas.preview(scene_id)
+		_picture = null
 	_members = members
 	_status = status
 	_shown = true
@@ -53,13 +63,16 @@ func present(hero_ids: Array, roster: Array, scene_id: int, paused: bool, return
 
 
 func _draw() -> void:
-	if not _shown:
+	if not _shown or not is_visible_in_tree():
 		return
 	for i in _members.size():
 		var at := Vector2(15 + i * 29, 18)
 		if i > 0:
 			draw_line(at - Vector2(18, 0), at - Vector2(11, 0), PAPER, 2)
 		Company.stamp(self, at, _members[i], 13)
+	# Resolve after the host has set both visibility and the new snapshot.
+	if _picture == null and _scene >= 0:
+		_picture = Atlas.preview(_scene)
 	if _picture != null:
 		var frame := Rect2(91, 6, 46, 24)
 		draw_rect(frame.grow(2), INK)
