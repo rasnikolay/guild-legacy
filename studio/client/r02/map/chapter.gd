@@ -13,6 +13,8 @@ var _identity := Label.new()
 var state := Label.new()
 var indices: Array[int] = []
 var data := {}
+var _home := {}
+var _shown_id := ""
 
 
 func _ready() -> void:
@@ -83,11 +85,15 @@ func configure(briefing: Dictionary, routes: Array, home: Dictionary = {}) -> vo
 	guide.visible = indices.size() == 1
 	guide.position.x = 60 if data.get("left_done", false) else 876
 	if guide.visible:
-		_show_hero(home)
+		_home = home
+		guide.text = data.get("summary", "Проверьте цель и выберите места в отряде.")
+		guide.tooltip_text = guide.text
 	show()
 
 
 func clear() -> void:
+	_home = {}
+	_shown_id = ""
 	data = {}
 	indices.clear()
 	gates.present({})
@@ -101,16 +107,24 @@ func x_for(index: int) -> int:
 	return 856 if data.get("left_done", false) or indices.find(index) == 1 else 40
 
 
-func _show_hero(home: Dictionary) -> void:
+func _show_hero(id: String) -> void:
+	if _shown_id == id:
+		return
+	_shown_id = id
+	_portrait.hide()
+	_identity.hide()
+	_badge.present(null)
+	if id.is_empty():
+		return
 	var x := guide.position.x
-	guide.text = data.get("summary", "Проверьте цель и выберите места в отряде.")
-	guide.tooltip_text = guide.text
-	var id: String = home.get("hero_id", "")
-	if id.is_empty() or not home.get("yard") is Dictionary:
+	var home := _home
+	if not home.get("yard") is Dictionary:
 		return
 	var ids := []
 	var figure := {}
 	for row in home.yard.get("heroes", []):
+		if row.hero_id in ids:
+			return
 		ids.append(row.hero_id)
 		if row.hero_id == id:
 			figure = row
@@ -123,7 +137,7 @@ func _show_hero(home: Dictionary) -> void:
 		_badge.present(role.get("id"))
 		_badge.position = Vector2(x, 294)
 		_identity.position.x = x + (48 if _badge.visible else 0)
-		_identity.text = hero.name + " · ур. " + str(hero.level)
+		_identity.text = "№%s %s · ур. %s" % [id, hero.name, hero.level]
 		if not role.is_empty():
 			_identity.text += "\n" + role.title
 		_identity.tooltip_text = _identity.text + "\n" + str(hero.get("busy_reason", ""))
@@ -142,24 +156,25 @@ func describe(company: Dictionary, slots: Array, stale: bool, occupied: Array) -
 	var names := {}
 	var reasons := PackedStringArray()
 	for hero in company.get("heroes", []):
-		names[hero.id] = hero.name
+		var label := "№%s %s" % [hero.id, hero.name]
+		names[hero.id] = label
 		if not str(hero.get("reason", "")).is_empty():
-			reasons.append(hero.name + " · " + hero.reason)
+			reasons.append(label + " · " + hero.reason)
 		elif hero.id in occupied:
-			reasons.append(hero.name + " · в походе")
-	var empty := true
+			reasons.append(label + " · в походе")
+	var lead := ""
 	for i in 5:
 		var id: String = slots[i] if slots.size() == 5 else ""
 		var who: String = names.get(id, "№" + id) if not id.is_empty() else "—"
-		if not id.is_empty():
-			empty = false
+		if not id.is_empty() and (lead.is_empty() or id == _home.get("hero_id")):
+			lead = id
 		seats[i].text = Party.PLACES[i] + "\n" + who
 		seats[i].tooltip_text = seats[i].text
-	state.text = "Выберите героя и место" if empty else "Герои сражаются сами"
+	state.text = "Выберите героя и место" if lead.is_empty() else "Герои сражаются сами"
 	if not reasons.is_empty():
 		state.text = "  ·  ".join(reasons)
 	if stale:
 		state.text = "Походы изменились. Откройте отряд для проверки состава."
 	state.tooltip_text = state.text
-	if stale:
-		_portrait.hide()
+	if guide.visible:
+		_show_hero("" if stale else lead)

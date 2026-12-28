@@ -48,6 +48,7 @@ var _goal: Label
 var _summary: Label
 var _person := {}
 var _account := {}
+var _picker_dirty := false
 var _person_name := ""
 var _chapter := {}
 var _focus_name := "begin"
@@ -70,6 +71,7 @@ func _ready() -> void:
 	_badge.size = Vector2(36, 36)
 	_hero = _label("", Rect2(48, 116, 296, 44), 20, LIGHT)
 	heroes.mount(self, Rect2(94, 116, 250, 44), "home")
+	heroes.get_popup().popup_hide.connect(_sync_picker, CONNECT_DEFERRED)
 	heroes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	add_child(_about)
 	_about.position = Vector2(356, 116)
@@ -324,6 +326,7 @@ func _show_shares() -> void:
 func _show_briefing() -> void:
 	if _busy or _storage_hold:
 		return
+	_sync_picker()
 	reports.hide()
 	_focus_name = "about"
 	_briefing.open(_person_name, _person, _chapter, true, _account)
@@ -461,8 +464,16 @@ static func _pace_caption(data: Dictionary) -> String:
 	return "\n".join(lines)
 
 
+# Пока список открыт, сохраняем соответствие индекса и номера для item_selected.
+func _sync_picker() -> void:
+	if _picker_dirty and not heroes.get_popup().visible:
+		_picker_dirty = false
+		heroes.present(_account)
+
+
 func refresh_live(data: Dictionary, muted: bool) -> void:
-	if not heroes.get_popup().visible:
+	_picker_dirty = heroes.get_popup().visible
+	if not _picker_dirty:
 		heroes.present(data)
 	present(data, muted, false)
 
@@ -492,8 +503,13 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	_mute.set_pressed_no_signal(muted)
 	_guild.text = "«%s»" % data.guild
 	_hero.text = "%s     ·     Уровень %s" % [data.founder,data.level]
-	_hero.visible = heroes.current.is_empty()
-	var person: Dictionary = data if _hero.visible else heroes.current
+	var person: Dictionary = data
+	_hero.visible = true
+	for row in data.get("heroes", []):
+		if row.get("id") == data.get("hero_id"):
+			person = row
+			_hero.hide()
+			break
 	_person = person
 	_account = data
 	_person_name = person.get("name", data.founder)
