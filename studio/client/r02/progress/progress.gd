@@ -149,7 +149,7 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_pairs.present(view, false, "К наборам" if _from_sets else "К умениям")
 		return
 	_pairs.hide()
-	if (target.is_empty() or training_entry) and %Skills.visible and _lesson.present(view,account,training_entry):
+	if (target.is_empty() or training_entry or view.has("founder_line")) and %Skills.visible and _lesson.present(view,account,training_entry):
 		_stop_transition()
 		$Page.hide()
 		_from_lesson = false

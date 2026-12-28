@@ -230,6 +230,8 @@ func _display() -> void:
 	_effect.text = row.effect
 	var needs := links(row,_rows)
 	_needs.text = "Условия   ·   " + needs if not needs.is_empty() else row.condition
+	if row.has("founder_line"):
+		_needs.text += "\n" + row.founder_line
 	_price.text = _balance + "\n" + ("Уже изучено" if row.selected else
 		"Цена   ·   %s золота   ·   %s металла" % [row.gold,row.metal])
 	_pin.visible = _review or row.get("focusable",false) or _current == _goal.get("id")

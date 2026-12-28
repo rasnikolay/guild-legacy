@@ -410,6 +410,12 @@ func _render(message: String) -> void:
 	_notice.text = message if not message.is_empty() else str(action.reason)
 	if reviewing:
 		_notice.text = "Применить этот выбор?" if int(shown.gold) == 0 else "Списать указанную цену из казны гильдии?"
+		if action.has("founder_line"):
+			_notice.text = action.founder_line + "\n" + _notice.text
+			if action.get("role_after") is Dictionary:
+				_badge.present(action.role_after.id)
+				_role.text = action.role_after.title
+				_membership.text = "Примерка"
 	_map.text = "Повторить путь → Карта" if action.selected else "Источник → Карта"
 	var source: Dictionary = action.get("resource_source", {})
 	if _enabled:

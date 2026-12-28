@@ -402,6 +402,13 @@ func _render(message: String) -> void:
 	_mission.text = "Тренировка · Для всей гильдии"
 	if _training:
 		_mission.text = "На время восстановления мощного удара"
+	if not _stale:
+		if not _training and action.has("founder_line"):
+			_mission.text += "\n" + action.founder_line
+		elif reviewing and action.has("founder_line"):
+			_mission.text = action.founder_line
+		elif not reviewing and _view.has("founder_line"):
+			_mission.text = _view.founder_line
 	_portrait.present(_account,_hero,action.get("role_after") if reviewing else null,_branch)
 	for i in 2:
 		var row: Dictionary = _actions[IDS[i]]
