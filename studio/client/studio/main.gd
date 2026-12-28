@@ -1335,6 +1335,8 @@ func _receive_find(op: String, destination: String, answer: Dictionary) -> bool:
 		else:
 			_find_origin = {}
 			$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
+			if $Receipt._gear.is_visible_in_tree():
+				$Receipt._gear.grab_focus()
 		return true
 	if op == "map" and destination == "map" and _find_repeating:
 		_find_repeating = false

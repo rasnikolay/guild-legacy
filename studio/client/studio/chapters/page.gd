@@ -202,6 +202,10 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 		_started=int(receipt.from) if receipt.first else 0
 		_watching=receipt.last.status!="win" or (receipt.first and (int(receipt.last.stage)%10==0 or receipt.wins==1))
 		_focus="Done" if _watching else "Action"
+	elif not refresh and _entry<0 and same and before==cleared and 1<=selected and selected<=cleared:
+		# При возврате через ворота обновляем снаряжение и строй из ответа.
+		# Выбор на карте сам по себе не запускает повтор.
+		_focus="Stop"
 	elif not refresh and (_entry<0 or before!=cleared or _origin=="Advance"):
 		selected=target
 		_focus="Action"

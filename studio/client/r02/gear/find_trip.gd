@@ -43,10 +43,12 @@ static func gear_problem(trip: Dictionary, view: Dictionary) -> String:
 
 static func comparison(view: Dictionary, trip: Dictionary) -> Dictionary:
 	var data: Variant = view.get("find_compare")
-	if view.get("focus_id") != trip.item_id or not data is Dictionary or data.get("hero_id") != trip.hero_id or data.get("focus_id") != trip.item_id:
+	if (view.get("focus_id") != trip.item_id or not data is Dictionary or data.get("hero_id") != trip.hero_id
+			or data.get("focus_id") != trip.item_id or not data.get("worn_id") is String or not data.get("items") is Array):
 		return {}
 	var items := {}
 	for item in data.items:
+		if not item is Dictionary or not item.has_all(["id","owner_id"]) or item.id == "": return {}
 		if item.id in items or item.id not in [trip.item_id, data.worn_id]:
 			return {}
 		if item.owner_id != (trip.hero_id if item.id == data.worn_id else ""):
@@ -55,6 +57,20 @@ static func comparison(view: Dictionary, trip: Dictionary) -> Dictionary:
 	if not items.has(trip.item_id) or (not data.worn_id.is_empty() and not items.has(data.worn_id)):
 		return {}
 	return items
+
+
+# Если содержимое склада изменилось, _find мог остаться на соседней строке.
+# Подпись и наличие одноимённого предмета не доказывают совпадение номера.
+static func selection_problem(trip: Dictionary, view: Dictionary, chosen: Dictionary, worn: Dictionary) -> String:
+	var data: Dictionary = view.find_compare
+	if chosen.get("id") != trip.item_id or worn.get("id","") != data.worn_id:
+		return "Находка или снаряжение изменились. Откройте итог заново."
+	for item in data.items:
+		if not item.has_all(["basic","hp","sets","sharpen","title","owner_name"]):
+			return "Не хватает сведений для сравнения. Откройте итог заново."
+	if chosen.get("id") != data.worn_id and (not chosen.get("can_equip",false) or chosen.get("key","").is_empty()):
+		return chosen.get("busy_reason","") if not chosen.get("busy_reason","").is_empty() else "Сейчас эту вещь надеть нельзя."
+	return ""
 
 
 static func summary(items: Dictionary, selected: String) -> String:

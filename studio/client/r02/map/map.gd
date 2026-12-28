@@ -138,6 +138,7 @@ var _risk_icons: Array[TextureRect] = []
 
 func _ready() -> void:
 	GuildUI.apply(self)
+	preload("res://studio/loot.gd").mount(self, $Page)
 	GuildUI.label($Page/Title, "title")
 	$Page.add_child(_chapter)
 	for button: Button in [_more, _all_paths, _free, _speed]:

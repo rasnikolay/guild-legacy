@@ -254,6 +254,7 @@ func _ready() -> void:
 	%Stats.mouse_filter = MOUSE_FILTER_PASS
 	_scroll.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_body.resized.connect(_fit_body)
+	resized.connect(_fit_body)
 	_body.add_child(_episodes)
 	_body.move_child(_episodes, 1)
 	_episodes.hide()
@@ -1302,7 +1303,10 @@ func _draw_icon() -> void:
 
 
 func _fit_body() -> void:
-	_scroll.custom_minimum_size.y = minf(_body.size.y, BODY_LIMIT)
+	# Заголовок и нижние действия остаются на месте, прокручивается только итог.
+	var fixed: float = $Center/Frame/Rows/Header.size.y + $Center/Frame/Rows/Footer.get_combined_minimum_size().y
+	var limit := clampf(size.y - fixed - 26, 32, BODY_LIMIT)
+	_scroll.custom_minimum_size.y = minf(_body.size.y, limit)
 
 
 func _keep_rule() -> void:
@@ -1545,7 +1549,7 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	var task_issue: bool = _attempt.get("journal_id") == "shift"
 	if task_issue:
 		has_find = _attempt.get("has_find") == true and _positive_id(_attempt.get("find_id"))
-	_gear.visible = not active and (not won or (%Item.visible and (not task_issue or has_find)))
+	_gear.visible = not active and (not won or (%Item.visible and has_find))
 	_gear.text = "К предмету" if won and has_find else "Снаряжение"
 	_gear.tooltip_text = ""
 	_retry.tooltip_text = ""
@@ -1559,6 +1563,11 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		_gear.text = "Сравнить · " + _gear_hero
 		_gear.tooltip_text = "Сравнить находку №%s · герой %s" % [_attempt.find_id, _gear_hero]
 	%Bag.text = "Находки"
+	if not find_origin.is_empty():
+		if _gear_hero.is_empty() or _gear_hero.length() > 7: _gear.text = "Сравнить"
+		_gear.accessibility_description = _gear.tooltip_text
+	elif not _auto:
+		_gear.accessibility_description = ""
 	if _auto:
 		_gear.visible = true
 		_gear.text = "Отчёт"
@@ -1634,6 +1643,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		actions.append(_training)
 	elif %Bag.visible:
 		actions.append(%Bag)
+	if not find_origin.is_empty() and _gear.visible and _primary in [_training, _retry]:
+		_primary = _gear
 	for i in actions.size():
 		var button := actions[i]
 		if i > first_footer:

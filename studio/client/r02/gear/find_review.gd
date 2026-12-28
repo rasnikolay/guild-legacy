@@ -1,0 +1,211 @@
+extends Control
+
+# Здесь нет копии инвентаря и команд выдачи. Кнопки принадлежат обычному
+# экрану снаряжения, который проверяет ответ, ключ и состояние запроса.
+const Art := preload("res://r02/gear/art.gd")
+const UI := preload("res://r02/insignia/interface.gd")
+const Portrait := preload("res://r02/progress/portrait.gd")
+const SEA := Color("102b33")
+const LIT := Color("94e6cb")
+const DIM := Color("b0c9cd")
+var _art: Art
+var _face := Portrait.new(true)
+var _full := Button.new()
+var _labels := Control.new()
+var _buttons := {}
+var _order: Array[Button] = []
+var _slot := 0
+var _left := {}
+var _right := {}
+var _note: Label
+var _blocked := false
+var _blocked_press: InputEventMouseButton
+
+
+func _ready() -> void:
+	hide()
+	set_anchors_preset(PRESET_CENTER)
+	set_offsets_preset(PRESET_CENTER, PRESET_MODE_KEEP_SIZE)
+	size = Vector2(1280,720)
+	position = (get_parent().size - size) / 2
+	preload("res://studio/loot.gd").mount(get_parent(), self)
+	_art = Art.new(self)
+	add_child(_face)
+	_face.position = Vector2(470,155)
+	add_child(_labels)
+	_labels.mouse_filter = MOUSE_FILTER_IGNORE
+	_labels.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_full)
+	_full.text = "Все вещи"
+	_full.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	_full.position = Vector2(48,606)
+	_full.size = Vector2(235,76)
+	UI.button(_full, "secondary")
+	_full.add_theme_font_size_override("font_size", 25)
+	_full.pressed.connect(_open_stock)
+
+
+func _text(value: String, x: int, y: int, w: int, px: int, color: Color, h := 42) -> Label:
+	var label := Label.new()
+	_labels.add_child(label)
+	label.position = Vector2(x,y)
+	label.size = Vector2(w,h)
+	label.text = value
+	label.tooltip_text = value
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size",px)
+	label.add_theme_color_override("font_color",color)
+	if color == Art.GOLD: label.add_theme_font_override("font", get_theme_font("font","Button"))
+	return label
+
+
+func _plate(x: int, heading: String, item: Dictionary, stats: Dictionary, color: Color) -> void:
+	_text(heading, x,131,410,26,color)
+	if item.is_empty():
+		_text("Свободное место" if not _blocked else "Нет данных", x,354,410,26,DIM)
+		return
+	_text("№" + item.id, x,302,410,25,DIM)
+	_text(item.name + "  " + item.rank, x+8,344,394,28,Art.PAPER)
+	_text("Удар  %s     ·     Здоровье  %s" % [stats.basic,stats.hp], x,392,410,24,color)
+	_text(item.stat, x+8,438,394,24,DIM)
+
+
+func _take(button: Button, area: Rect2, title: String, primary := false) -> void:
+	_buttons[button] = [button.get_rect(),button.text,button.visible,button.get_theme_font_size("font_size"),button.get_meta("guild_role")]
+	button.reparent(self,false)
+	button.position = area.position
+	button.size = area.size
+	button.text = title
+	if button.get_meta("guild_role") != "back":
+		UI.button(button,"primary" if primary else "secondary")
+		button.add_theme_font_size_override("font_size",26)
+
+
+func present(problem: String) -> void:
+	var gear = get_parent()
+	var id: String = gear._origin.item_id
+	var equipped: bool = gear._worn_id == id
+	var options: Dictionary = gear._options
+	_slot = gear._slot
+	_blocked = not problem.is_empty()
+	_left = {}
+	_right = {}
+	for label in _labels.get_children():
+		_labels.remove_child(label)
+		label.queue_free()
+	_face.present(gear.heroes.portrait_data,gear._origin.hero_id)
+	var title := "Находка надета" if equipped else "Сравнить находку"
+	_text("Находка недоступна" if _blocked else title, 130,28,1020,38,Art.GOLD,54)
+	_text("Попытка №%s" % gear._origin.attempt_id,425,88,430,23,DIM)
+	_text(gear._sets.hero_name,462,450,356,28,Art.PAPER)
+	var note := problem
+	if _blocked:
+		_text("№"+id,37,266,404,28,Art.GOLD)
+		_text("Проверьте итог",839,266,404,26,DIM)
+	elif equipped:
+		_right = gear._chosen()
+		_plate(827,"На герое",_right,options[id],LIT)
+		if gear._receipt.get("item_id") == id:
+			_text("Удар героя",43,204,410,28,Art.GOLD)
+			_text("%s   →   %s" % [gear._receipt.attack_before,gear._receipt.attack_after],43,266,410,32,Art.PAPER)
+			if not gear._replaced.is_empty():
+				_text("№%s теперь на складе" % gear._replaced,43,330,410,24,DIM)
+		else:
+			_text("Уже надето",43,234,410,32,Art.GOLD)
+			_text("Можно вернуться к итогу",43,294,410,24,DIM)
+		note = "К маршруту — тот же строй. Отправка отдельно."
+	else:
+		_left = gear._worn()
+		_right = gear._chosen()
+		var old: Dictionary = options.get(gear._worn_id,{})
+		_plate(43,"Сейчас",_left,old,Art.GOLD)
+		_plate(827,"Если надеть",_right,options[id],LIT)
+		note = "Место свободно. Надевание не меняет наборы."
+		if not old.is_empty():
+			note = "Изменение  ·  удар %+d     здоровье %+d     ·     прежняя вещь останется на складе" % [
+				int(options[id].basic)-int(old.basic),int(options[id].hp)-int(old.hp)]
+	_note = _text(note,45,502,1190,25,Color("ffb29c") if _blocked else DIM,84)
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gear._board.hide()
+	_take(gear._back,Rect2(38,23,80,74),"")
+	_take(gear._forge,Rect2(305,606,234,76),"В кузницу")
+	_take(gear._retry,Rect2(561,606,308,76),"К маршруту",equipped)
+	_take(gear._equip,Rect2(891,606,341,76),"Надеть",true)
+	gear._equip.visible = not equipped and not _blocked
+	gear._forge.visible = not _blocked
+	gear._retry.visible = not _blocked
+	_full.visible = not _blocked
+	_order = [gear._back,_full,gear._forge,gear._retry,gear._equip]
+	show()
+	queue_redraw()
+
+
+func release() -> void:
+	if not visible: return
+	var gear = get_parent()
+	for button: Button in _buttons:
+		var old: Array = _buttons[button]
+		button.reparent(gear._board,false)
+		button.position = old[0].position
+		button.size = old[0].size
+		button.text = old[1]
+		button.visible = old[2]
+		button.add_theme_font_size_override("font_size",old[3])
+		UI.button(button,old[4])
+	_buttons.clear()
+	_order.clear()
+	hide()
+	gear._board.show()
+
+
+func _open_stock() -> void:
+	var gear = get_parent()
+	if not is_visible_in_tree() or gear._pending != null or _blocked: return
+	release()
+	gear._display()
+	gear._restore()
+
+
+func handle(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_blocked_press = event if event.double_click else null
+		if _blocked_press != null and _blocked_press.device == event.device:
+			get_viewport().set_input_as_handled()
+			if not event.pressed: _blocked_press = null
+		return
+	if not event is InputEventKey or not event.pressed: return
+	var gear = get_parent()
+	var key: Key = event.keycode
+	if key not in [KEY_ESCAPE,KEY_TAB,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: return
+	get_viewport().set_input_as_handled()
+	if event.echo or gear._pending != null: return
+	if key == KEY_ESCAPE:
+		gear._close()
+		return
+	var actions := _order.filter(func(b): return b.visible and not b.disabled)
+	var focus := get_viewport().gui_get_focus_owner()
+	if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
+		if focus in actions: focus.pressed.emit()
+	elif not actions.is_empty():
+		var step := -1 if key in [KEY_LEFT,KEY_UP] or (key == KEY_TAB and event.shift_pressed) else 1
+		actions[posmod(actions.find(focus)+step,actions.size())].grab_focus()
+
+
+func _draw() -> void:
+	draw_rect(Rect2(18,10,1244,700),Color("0a1a22"))
+	draw_rect(Rect2(18,10,1244,700),Art.BRASS,false,2)
+	for x in [43,827]:
+		var color := Art.GOLD if x==43 else LIT
+		var card := Rect2(x,119,410,370)
+		draw_rect(card,SEA)
+		draw_rect(card,Color(color,0.5),false,1.5)
+		for corner in [card.position,card.end,Vector2(card.end.x,119),Vector2(x,489)]:
+			draw_colored_polygon(PackedVector2Array([corner+Vector2.UP*6,corner+Vector2.RIGHT*6,corner+Vector2.DOWN*6,corner+Vector2.LEFT*6]),color)
+		if _blocked: continue
+		var item := _left if x==43 else _right
+		if not item.is_empty(): _art.icon(Vector2(x+205,237),_slot,item,64)
+	draw_line(Vector2(51,592),Vector2(1229,592),Art.BRASS,1.5)

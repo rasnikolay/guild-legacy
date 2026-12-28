@@ -55,6 +55,7 @@ var _slots: Array[Row] = []
 var _rows: Array[Row] = []
 const Portrait := preload("res://r02/progress/portrait.gd")
 var _receipt := {}
+var _review := preload("res://r02/gear/find_review.gd").new()
 var _replaced := ""
 var _revision := ""
 var _settled_revision := ""
@@ -93,6 +94,8 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	preload("res://studio/loot.gd").mount(self, _board)
+	add_child(_review)
 	for i in Board.SLOTS.size():
 		var place := Row.new()
 		_setup(place, Rect2(48, 160 + i * 108, 228, 96), _select_slot.bind(i))
@@ -197,6 +200,7 @@ func review_save(view: Dictionary, hero: String, save: Dictionary) -> void:
 
 
 func discard_sets() -> void:
+	_review.release()
 	_receipt = {}
 	_wearer.present({}, "")
 	_suggestion = {}
@@ -312,6 +316,8 @@ func present(view: Dictionary, origin := {}) -> void:
 		await ready
 	_reset_effect()
 	_delay.stop()
+	var preview := _review.visible or _origin != origin or _pending == _back
+	_review.release()
 	var reviewing: bool = _sets.visible and not _sets._reference.is_empty()
 	var same_trip: bool = _origin == origin
 	var revision: String = str(heroes.portrait_data.get("revision", ""))
@@ -332,7 +338,7 @@ func present(view: Dictionary, origin := {}) -> void:
 			_options = FindTrip.comparison(view, _origin)
 			if _problem.is_empty():
 				_problem = view.find_compare.get("reason", "")
-		if _options.is_empty() and _problem.is_empty() and view.has("focus_id"):
+		if _options.is_empty() and _problem.is_empty():
 			_problem = "Сравнение находки недоступно. Откройте итог заново."
 	elif view.get("find_compare") is Dictionary and view.get("hero_id") is String and view.get("focus_id") is String:
 		_options = FindTrip.comparison(view, {"hero_id":view.hero_id, "item_id":view.focus_id})
@@ -391,6 +397,11 @@ func present(view: Dictionary, origin := {}) -> void:
 		_receipt = view.receipt_change
 		_replaced = _worn_id
 		_revision = str(heroes.portrait_data.get("revision", ""))
+	if not _origin.is_empty() and preview and _problem.is_empty():
+		_problem = FindTrip.selection_problem(_origin,view,_chosen(),_worn())
+		if _problem.is_empty() and previous == _equip and _stock and not message.is_empty():
+			_problem = message
+		_retry.visible = _problem.is_empty()
 	_display(view.get("busy_reason", "") if message.is_empty() else message)
 	if not _receipt.is_empty() and previous == _equip:
 		var notice := _receipt_notice(_receipt)
@@ -413,6 +424,9 @@ func present(view: Dictionary, origin := {}) -> void:
 		target = _retry
 	elif _retry.visible and _stock and _selected_id == _origin.item_id and previous in [null, _forge, _back]:
 		target = _equip
+	if preview and not _origin.is_empty():
+		_review.present(_problem)
+		target = _back if not _problem.is_empty() else (_equip if _stock and not _equip.disabled else _retry)
 	_restore(target)
 	if previous == _equip and from_stock != _stock and not selected_id.is_empty() \
 			and selected_id == _selected_id and not _reduced_motion and is_visible_in_tree():
@@ -430,6 +444,13 @@ func show_error(text: String) -> void:
 	_delay.stop()
 	var target := _focus if _pending in [_prev, _next] else _pending
 	_pending = null
+	if _review.visible:
+		_review.release()
+		_problem = text
+		_display()
+		_review.present(text)
+		_restore(_back)
+		return
 	_display()
 	_message(text, Color("#ffad94"))
 	_restore(target)
@@ -755,6 +776,9 @@ func _toggle_details() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
+		return
+	if _review.visible:
+		_review.handle(event)
 		return
 	if _sets.visible:
 		if event.is_action_pressed("ui_cancel"):
