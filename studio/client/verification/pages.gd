@@ -21,7 +21,7 @@ func _run() -> void:
 	_viewport.handle_input_locally = true
 	root.add_child(_viewport)
 	_viewport.notify_mouse_entered()
-	for check in [_gear, _forge, _progress]:
+	for check in [_gear, _find_retry, _forge, _progress]:
 		_requests.clear()
 		_closes = 0
 		var completed: Variant = await check.call()
@@ -98,6 +98,58 @@ func _gear() -> bool:
 	await _settle()
 	_expect(equip.disabled and _action("Закрепить").disabled and _action("В кузницу").disabled
 			and notice.text.is_empty(), "Пустое место не должно сохранять команды и текст вещи")
+	return true
+
+
+func _find_retry() -> bool:
+	_open(Gear)
+	const Trip := preload("res://r02/gear/find_trip.gd")
+	var receipt := {"find_retry_enabled":true,"attempt_id":"9007199254740993","run_id":"8","won":true,
+		"slots":["","2","","1",""],"find_id":"42","route_id":2,"difficulty":1}
+	var origin: Dictionary = Trip.capture(receipt, "2")
+	var retry := origin.duplicate(true)
+	var old := _item("41", "old", true)
+	var found := _item("42", "fresh", true)
+	var view := _slots(old, [found])
+	var worn := {"id":"41","owner_id":"2","title":"Старая","owner_name":"А","basic":12,"hp":30,
+		"sets":["А · 1 · Первый","А · 2 · Второй"],"sharpen":{"allowed":true,"gold":4,"metal":2,
+			"balance_after":{"gold":"3","metal":"0"},"basic":13,"hp":30}}
+	var item := {"id":"42","owner_id":"","title":"Новая","owner_name":"Склад","basic":12,"hp":30,
+		"sets":[],"sharpen":{"allowed":true,"gold":3,"metal":2,"balance_after":{"gold":"4","metal":"0"},"basic":13,"hp":30}}
+	view.merge({"focus_id":"42","find_retry":retry,"hero_id":"2",
+		"find_compare":{"hero_id":"2","focus_id":"42","worn_id":"41","items":[worn,item]}})
+	_page.equip_requested.connect(func(key: String): _requests.append(key))
+	_page.retry_requested.connect(func(): _requests.append("retry"))
+	_page.present(view, origin)
+	await _settle()
+	var text: String = _page.get_node("Board/Details/Text").text
+	_expect(text.contains("Первый") and text.contains("Второй") and text.contains("Останется · 4 золота")
+			and _page._equip.has_focus() and _requests.is_empty(), "Находка и обе ссылки должны быть видны до явной смены")
+	_page._equip.pressed.emit()
+	_page._equip.pressed.emit()
+	_expect(_requests == ["fresh"], "Надевание должно отправить свежий ключ один раз")
+	view.slots[0] = {"worn":found,"items":[old]}
+	item.owner_id = "2"
+	item.owner_name = "А"
+	view.find_compare.worn_id = "42"
+	view.find_compare.items = [item]
+	_page.present(view, origin)
+	_expect(_page._retry.has_focus(), "После надевания нужен фокус на повторе без отправки")
+	_page._retry.pressed.emit()
+	_page._retry.pressed.emit()
+	_expect(_requests == ["fresh","retry"], "Проверка повтора должна запрашиваться один раз")
+	retry.reason = "Герой занят"
+	_page.present(view, origin)
+	_page._retry.pressed.emit()
+	_expect(not _page._retry.visible and _page._notice.text == retry.reason and _requests.size() == 2,
+		"При занятости остаётся возврат без повторной команды")
+	for field in ["attempt_id","run_id","hero_id","item_id","route_id","difficulty","slots"]:
+		var other := origin.duplicate(true)
+		other[field] = ["2","","","1",""] if field == "slots" else "другая"
+		view.find_retry = other
+		_expect(not Trip.gear_problem(origin, view).is_empty(), "Подмена недопустима · " + field)
+	_page._back.pressed.emit()
+	_expect(_closes == 1, "Отмена должна вернуть итог без отката")
 	return true
 
 
