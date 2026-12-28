@@ -503,3 +503,67 @@ fn прежняя_копия_с_историей_должна_предложит
         assert_eq!(library.slot(name).unwrap().read().unwrap().unwrap(), saved);
     }
 }
+
+#[test]
+fn прежняя_активная_копия_должна_перенести_перерыв_до_расчёта() {
+    let (tmp, saved, game) = archived_history();
+    let library = &game.profiles.library;
+    let key = atlas::offer(&saved, "p", atlas_data::get(0, 0).unwrap())
+        .unwrap()
+        .key;
+    let command = atlas::depart(
+        &saved,
+        "p",
+        &key,
+        Some(["1", "", "", "", ""].map(String::from)),
+    )
+    .unwrap();
+    let mut active = saved.apply(saved.revision, command).unwrap().unwrap();
+    active.trails.playback = Some(crate::session::Playback::BACKGROUND);
+    let at = crate::session::runs::away::now().unwrap() - 2;
+    active.enable_series(Some(at)).unwrap();
+    assert!(!needs_current(&active).unwrap());
+    let id = library.insert(&active).unwrap();
+    library.select(&id).unwrap();
+    let source = tmp.path().join(&id).join("studio-current.bin");
+    let bytes = std::fs::read(&source).unwrap();
+    let mut session = Session::open(tmp.path()).unwrap();
+    let home = json!({"op":"home"});
+    let first = session.request(home.clone());
+    assert_eq!(first["page"], "saves");
+    assert_eq!(first["view"]["requires_selection"], true);
+    assert!(first["view"]["preview"]["key"].is_string());
+    assert!(session.pulse(1).is_err());
+    let cancelled = session.request(json!({"op":"cancel_copy"}));
+    assert_eq!(cancelled["view"]["requires_selection"], true);
+    let list = session.request(home.clone());
+    assert_eq!(list["page"], "saves");
+    assert_eq!(list["view"]["requires_selection"], true);
+    assert_eq!(library.selected().unwrap(), id);
+    assert!(!tmp.path().join("next-2").exists());
+    let row = list["view"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["current"] == true)
+        .unwrap();
+    let again = session.request(json!({"op":"open","key":row["key"]}));
+    assert_eq!(again["view"]["requires_selection"], true);
+    let key = &again["view"]["preview"]["key"];
+    assert!(key.is_string());
+    let confirmed = session.request(json!({"op":"confirm_copy","key":key}));
+    assert_eq!(confirmed["page"], "home");
+    assert_eq!(confirmed["home"]["away_pending"], true);
+    assert_eq!(session.state, active);
+    assert_eq!(library.selected().unwrap(), "next-2");
+    let result = session.request(json!({"op":"catch_up"}));
+    assert_eq!(result["page"], "home");
+    assert_eq!(result["ok"], true);
+    assert!(session.state.revision > active.revision);
+    assert_eq!(session.state.treasury, active.treasury);
+    assert_eq!(session.state.journal, active.journal);
+    let mut reopened = Session::open(tmp.path()).unwrap();
+    assert_eq!(reopened.state, session.state);
+    assert_eq!(reopened.request(home)["page"], "home");
+    assert_eq!(std::fs::read(source).unwrap(), bytes);
+}

@@ -203,11 +203,24 @@ impl Session {
         Ok(self.saves_reply(message, json!({})))
     }
 
+    // Старый импорт мог сохранить действующую группу в обычном слоте.
+    // После отмены нельзя вернуться к расчёту этого слота через Home.
+    pub(super) fn needs_copy_on_open(&self) -> bool {
+        self.profiles.legacy_selected()
+            && (self.state.active.is_some() || !self.state.trails.company.bonuses.is_empty())
+            && crate::book::requires_separate_copy(&self.state)
+    }
+
+    pub(super) fn opening_preview(&mut self) -> Result<Value, String> {
+        self.preview_continuation()
+            .or_else(|error| self.catalogue(&error))
+    }
+
     fn saves_reply(&self, message: &str, preview: Value) -> Value {
         self.reply(
             "saves",
             json!({"rows":self.profiles.rows,"preview":preview,"message":message,
-                   "requires_selection":self.profiles.unavailable}),
+                   "requires_selection":self.profiles.unavailable || self.needs_copy_on_open()}),
         )
     }
 
@@ -246,6 +259,9 @@ impl Session {
         self.selected_hero = guild_systems::campaign::FOUNDER;
         self.state = state;
         self.open_page(Page::Home)?;
+        if self.needs_copy_on_open() {
+            return self.opening_preview();
+        }
         Ok(self.reply("home", Value::Null))
     }
 

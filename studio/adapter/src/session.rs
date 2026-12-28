@@ -387,7 +387,11 @@ impl Session {
     }
 
     pub fn pulse(&mut self, frames: u8) -> Result<Value, String> {
-        if self.live.waiting() || self.profiles.unavailable || self.page == Page::Saves {
+        if self.live.waiting()
+            || self.profiles.unavailable
+            || self.page == Page::Saves
+            || self.needs_copy_on_open()
+        {
             return Err(STALE.into());
         }
         self.live.pulse(&self.state, frames)
@@ -412,8 +416,14 @@ impl Session {
         {
             return Err("Вернитесь в гильдию, чтобы изменить подготовку.".into());
         }
+        if self.page == Page::Home && self.needs_copy_on_open() {
+            return self.opening_preview();
+        }
         if self.profiles.unavailable
-            || self.page == Page::Saves && (!matches!(request, Home) || !self.check_selection())
+            || self.page == Page::Saves
+                && (!matches!(request, Home)
+                    || self.needs_copy_on_open()
+                    || !self.check_selection())
         {
             return self.profile_request(request);
         }
