@@ -108,6 +108,7 @@ func _run() -> void:
 	_trial_teams()
 	await _quick_map()
 	await _chapter_routes()
+	_watch_from_report()
 	panel.queue_free()
 	if not _failed:
 		print("GL_UI_PARTY_OK")
@@ -436,4 +437,37 @@ func _chapter_routes() -> void:
 	chapter.routes = []
 	screen.present(view)
 	_check(not screen._chapter.visible and screen._nav.visible, "После прохождения должна открыться полная карта")
+	screen.queue_free()
+
+
+func _watch_from_report() -> void:
+	var screen = preload("res://r02/map/map.tscn").instantiate()
+	root.add_child(screen)
+	var sent := []
+	screen.party_requested.connect(func(request): sent.append(request))
+	screen.close_requested.connect(func(): sent.append("exit"))
+	var slots := ["","4","","7",""]
+	var route := {"id":1, "difficulty":0, "title":"Путь", "condition":"normal", "key":"start",
+		"location_id":0, "location":"Двор", "active":false, "unlocked":true, "cleared":true,
+		"wins":"1", "best":"", "detail":"", "loot":[], "start_speed":2}
+	screen.present({"routes":[route], "selected":1, "runs":[], "retry_slots":slots,
+		"company":{"limit":3, "slots":slots, "heroes":[_hero("4"), _hero("7")], "recruits":[]},
+		"compare_enabled":true, "sweep_watch_enabled":true})
+	screen.compare("4", 1, true, Vector2i(1, 0))
+	var view := {"hero_id":"4", "route_id":1, "difficulty":0, "room":1, "sets":[]}
+	for preset in [0, 1]:
+		view.sets.append({"name":"Набор", "preset":preset, "skills":"", "items":[],
+			"preview":{"group":8, "max_hp":30, "shielded":8, "opening":{"targets":2, "room":1, "shield":0},
+				"sweep":{"hero_id":"4", "tick":76, "hits":[{"victim_id":1, "damage":6, "hp":0},
+					{"victim_id":2, "damage":6, "hp":3}]}}})
+	screen.receive_comparison(view)
+	screen._comparison._watch[0].pressed.emit()
+	view.watched_preset = 0
+	screen.receive_comparison(view)
+	screen._comparison._back.pressed.emit()
+	_check(sent.size() == 2 and sent.back().get("watch_preset") == 0 and screen._depart.has_focus()
+		and screen._party.slots == slots, "После выбора сверки нужно вернуться к тем же местам без выхода во двор")
+	screen._depart.pressed.emit()
+	_check(sent.size() == 3 and sent.back().op == "depart" and sent.back().slots == slots,
+		"Только явный старт должен отправить исходный отряд")
 	screen.queue_free()

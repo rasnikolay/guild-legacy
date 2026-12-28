@@ -68,6 +68,7 @@ var _nav := Navigator.new()
 var _party := Party.new()
 var _comparison := preload("res://r02/map/comparison.gd").new()
 var _from_report := false
+var _watch_return := false
 var _can_measure := false
 var _can_compare := false
 var _opening_enabled := false
@@ -180,7 +181,7 @@ func _ready() -> void:
 	_party.cycles_requested.connect(_open_cycles)
 	_comparison.hide()
 	add_child(_comparison)
-	_comparison.requested.connect(party_requested.emit)
+	_comparison.requested.connect(_comparison_request)
 	_comparison.closed.connect(_close_comparison)
 	_comparison.sharpen_requested.connect(_visit_blade)
 	_style(%Company, false)
@@ -594,6 +595,7 @@ func _place_single() -> void:
 
 func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1)) -> void:
 	_from_report = report
+	_watch_return = false
 	var route: Dictionary = _routes[_selected]
 	var hero := {}
 	for member in _company.get("heroes", []):
@@ -626,8 +628,19 @@ func receive_cycles(view: Dictionary) -> void:
 	_party.receive_cycles(view)
 
 
+func _comparison_request(request: Dictionary) -> void:
+	_watch_return = false
+	if _from_report:
+		_comparison._back.text = "К итогу   Esc"
+	party_requested.emit(request)
+
+
 func receive_comparison(view: Dictionary) -> void:
 	if _comparison.visible and _comparison.receive(view, "", _party.slots):
+		if _from_report and _watch_enabled and view.get("watched_preset") in [0, 1]:
+			_watch_return = _comparison._watch.any(func(button): return button.visible and button.disabled)
+			if _watch_return:
+				_comparison._back.text = "К отряду   Esc"
 		_blade = {}
 		var options: Variant = view.get("sharpen_options", [view.get("sharpen")])
 		if _blade_enabled and options is Array:
@@ -675,7 +688,16 @@ func resume_blade(view: Dictionary, context: Dictionary) -> void:
 
 
 func _close_comparison() -> void:
-	if _from_report:
+	if _from_report and _watch_return:
+		_watch_return = false
+		_from_report = false
+		$Page.show()
+		_refresh()
+		if not _depart.disabled and not _stale:
+			_depart.grab_focus()
+		else:
+			%Company.grab_focus()
+	elif _from_report:
 		_close()
 	else:
 		_party.resume_comparison()
