@@ -29,7 +29,7 @@ func bind(stage: Node2D, actors: Node2D, contacts: Node2D,
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	focus_mode = FOCUS_ALL
 	tooltip_text = "Наблюдать за героем · Стрелки — сменить · Повторный щелчок — весь отряд"
-	focus_entered.connect(_enter)
+	focus_entered.connect(_enter, CONNECT_DEFERRED)
 	focus_exited.connect(_select.bind(-1))
 	add_child(_faint)
 	_faint.modulate.a = 0.32
@@ -74,8 +74,8 @@ func _has_point(point: Vector2) -> bool:
 
 
 func _enter() -> void:
-	# GUI фокус при щелчке приходит до выбора фигуры в _gui_input.
-	if _actor < 0 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	# После GUI-события щелчок уже выбрал фигуру. Для Tab берём первую.
+	if has_focus() and _actor < 0:
 		_move(1)
 
 
@@ -113,8 +113,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	grab_focus()
 	if not has_focus():
 		return
-	if direction < 0 or _actor < 0:
-		_move(direction)
+	_move(direction)
 	get_viewport().set_input_as_handled()
 
 

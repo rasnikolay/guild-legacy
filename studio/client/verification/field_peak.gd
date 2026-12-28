@@ -91,6 +91,59 @@ func _peak() -> bool:
 	return _field.find_children("*", "Label", true, false).is_empty()
 
 
+func _tap(key: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = pressed
+		root.push_input(event, true)
+
+
+func _click(actor: int) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = _field._members[actor].to_global(Vector2(0, -26))
+	root.push_input(move, true)
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = move.position
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		root.push_input(event, true)
+
+
+func _focus_case() -> bool:
+	var left := Button.new()
+	var right := Button.new()
+	root.add_child(left)
+	root.add_child(right)
+	left.position = Vector2(30, 12)
+	right.position = Vector2(100, 12)
+	left.focus_neighbor_right = left.get_path_to(right)
+	var team := _snapshot(15)
+	team.heroes.append({"actor_id":101,"hero_id":"2","slot":2,"selected":2,
+			"hp":30,"max_hp":30,"equipment":{}})
+	_field.start(2, team, {})
+	await process_frame
+	_click(0)
+	if _field._focus._actor != 0:
+		return false
+	_tap(KEY_RIGHT)
+	if _field._focus._actor != 101:
+		return false
+	left.grab_focus()
+	_tap(KEY_RIGHT)
+	if not right.has_focus() or _field._focus._actor != -1:
+		return false
+	_click(101)
+	if _field._focus._actor != 101:
+		return false
+	team.run.id = "2"
+	_field.start(2, team, {})
+	left.queue_free()
+	right.queue_free()
+	return _field._focus._actor == -1 and not _field._focus.has_focus()
+
+
 func _run() -> void:
 	var packed := load("res://r02/field/field.tscn") as PackedScene
 	if packed == null:
@@ -98,6 +151,9 @@ func _run() -> void:
 		return
 	_field = packed.instantiate()
 	root.add_child(_field)
+	if not await _focus_case():
+		_fail("Фокус поля, кнопок или смены отряда")
+		return
 	var start := _snapshot(15)
 	start.windups = [{"kind":"started","attack":"power_strike","tick":0,"contact_tick":16,
 			"actor_id":0,"action_id":7,"victim_id":1,"target_id":1,"victim_ids":[1,2,3,4,5]}]
@@ -107,10 +163,14 @@ func _run() -> void:
 	if _field._hero._model._action != "windup" or _field._contacts.get_child_count() != 0:
 		_fail("Вход в замах")
 		return
+	_click(0)
+	if _field._focus._actor != 0:
+		_fail("Фокус героя до контакта")
+		return
 	var packet := _snapshot(19)
 	for id in [3, 5, 1, 4, 2]:
 		packet.events.append({"kind":"contact","attack":"power_strike","tick":16,"contact_tick":16,
-				"actor_id":0,"action_id":7,"victim_id":id,"target_id":id,"damage":16,
+				"actor_id":0,"action_id":7,"victim_id":id,"target_id":id,"damage":16,"start_tick":0,
 				"hp":AFTER[id-1],"shield_loss":0,"shield":0})
 	_field.present(packet)
 	_field._hero._model.draw.connect(_drawn.bind(0), CONNECT_ONE_SHOT)
@@ -124,9 +184,10 @@ func _run() -> void:
 		return
 	var held := _state()
 	_field.present(_snapshot(19, true))
+	_click(0)
 	await process_frame
 	await process_frame
-	if held != _state():
+	if held != _state() or _field._focus._actor != -1:
 		_fail("Пауза изменила пик")
 		return
 	_field.present(_snapshot(23))
