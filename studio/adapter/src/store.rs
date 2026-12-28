@@ -41,7 +41,13 @@ pub(crate) fn outcome_reserve(s: &State) -> usize {
         .keys()
         .filter(|n| c.contracts.contains_key(n))
         .count();
-    2048 + s.run_ids().len().saturating_sub(1) * 4096 + pending * 8192 + c.bonuses.len() * 512
+    // У назначения с карты к квитанции добавляются контакт и личные факты.
+    // Первый итог тройки может превысить прежние 2048 байт ещё до архива.
+    let detailed = c.runs.values().filter(|run| run.mission.is_some()).count();
+    2048 + detailed * 1024
+        + s.run_ids().len().saturating_sub(1) * 4096
+        + pending * 8192
+        + c.bonuses.len() * 512
 }
 impl Store {
     pub fn open(root: &Path) -> Result<Self, String> {

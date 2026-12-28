@@ -1203,7 +1203,7 @@ mod ordered {
     }
 
     fn team(s: &State) -> Command {
-        let mut cmd = report(s, true, 50);
+        let mut cmd = report(s, true, 100);
         let Command::TeamReport {
             reports,
             threats,
@@ -1214,11 +1214,11 @@ mod ordered {
         else {
             unreachable!()
         };
-        healing[0] = [5, 5, 1, 1];
+        healing[0] = [5, 3, 1, 1];
         for i in [2, 3] {
             reports.push((HeroId::new(i).unwrap(), reports[0].1));
             threats.push(threats[0].clone());
-            healing.push([0; 4]);
+            healing.push([0, if i == 2 { 2 } else { 0 }, 0, 0]);
             school_uses.push([0; 2]);
         }
         cmd
@@ -1272,13 +1272,25 @@ mod ordered {
         end.trails
             .company
             .moments
-            .insert(n, serde_json::to_vec(&(8, 50, hit)).unwrap());
+            .insert(n, serde_json::to_vec(&(8, 100, hit)).unwrap());
         let mut facts = [crate::arena::DecisionFacts {
             hp_dealt: 35,
             shield_removed: 2,
             shield_contacts: Some(1),
             ..Default::default()
         }; 3];
+        facts[0].best_heal = Some(crate::arena::BestHeal {
+            tick: 88,
+            action_id: 13,
+            primary: crate::arena::HealTarget {
+                hero_id: FOUNDER,
+                restored: 3,
+            },
+            extra: Some(crate::arena::HealTarget {
+                hero_id: HeroId::new(2).unwrap(),
+                restored: 2,
+            }),
+        });
         facts[1].shield_break = Some(crate::arena::ShieldBreak {
             tick: 41,
             action_id: 11,
@@ -1296,19 +1308,19 @@ mod ordered {
         let n = end.last.unwrap().attempt;
         let v = views::archived(&end, n).unwrap();
         assert_eq!(v["battle"]["moment"]["hero_id"], "1");
-        assert_eq!(v["battle"]["ticks"], 50);
+        assert_eq!(v["battle"]["ticks"], 100);
         assert_eq!(v["members"][1]["facts"]["shield_break"]["hp"], 0);
         let mut facts = crate::wire::decisions::read(&end, n).unwrap();
         end.trails.company.decisions.remove(&n);
         facts[0].shield_break = facts[1].shield_break;
         assert!(crate::wire::decisions::record(&mut end, n, &facts).is_err());
         facts[0].shield_break = None;
-        facts[1].shield_break.as_mut().unwrap().tick = 50;
+        facts[1].shield_break.as_mut().unwrap().tick = 100;
         assert!(crate::wire::decisions::record(&mut end, n, &facts).is_err());
         let mut row: serde_json::Value =
             serde_json::from_slice(&end.trails.company.moments[&n]).unwrap();
         for (field, val) in [
-            ("tick", serde_json::json!(50)),
+            ("tick", serde_json::json!(100)),
             ("hero_id", serde_json::json!("2")),
         ] {
             let saved = row[2][field].take();
@@ -1322,6 +1334,24 @@ mod ordered {
         }
     }
 
+    #[test]
+    fn действие_должно_сохранить_обоих_получателей_из_своего_зала() {
+        let (_, a) = triple();
+        let mut end = copy(&finish(&a));
+        let n = end.last.unwrap().attempt;
+        let v = views::archived(&end, n).unwrap();
+        let heal = &v["members"][0]["facts"]["best_heal"];
+        assert_eq!(heal["primary"]["hero_id"], "1");
+        assert_eq!(heal["extra"]["hero_id"], "2");
+        let mut facts = crate::wire::decisions::read(&end, n).unwrap();
+        end.trails.company.decisions.remove(&n);
+        facts[0].best_heal.as_mut().unwrap().tick = 100;
+        assert!(crate::wire::decisions::record(&mut end, n, &facts).is_err());
+        let h = facts[0].best_heal.as_mut().unwrap();
+        h.tick = 88;
+        h.extra.as_mut().unwrap().hero_id = HeroId::new(3).unwrap();
+        assert!(crate::wire::decisions::record(&mut end, n, &facts).is_err());
+    }
     #[test]
     fn запас_должен_вместить_итог_тройки_с_контактами_по_пяти_целям() {
         let (start, a) = triple();
@@ -1364,7 +1394,9 @@ mod ordered {
         assert!(encode(&a).unwrap() == point);
         let live = crate::session::runs::Live::recover(&a).unwrap();
         assert_eq!(live.snapshot(&a).unwrap().run().unwrap().tick, 24);
-        let ids = old.storage()[..80]
+        // Освобождаем запас под итог и изменение длины счётчиков.
+        let needed = crate::store::outcome_reserve(&a).div_ceil(32);
+        let ids = old.storage()[..needed]
             .iter()
             .map(|item| item.id())
             .collect::<Vec<_>>();

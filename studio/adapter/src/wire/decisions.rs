@@ -5,15 +5,38 @@ use crate::arena::DecisionFacts;
 pub(super) type Saved = (u64, Vec<DecisionFacts>);
 fn check(s: &State, n: u64, facts: &[DecisionFacts]) -> Result<(), &'static str> {
     let c = &s.trails.company;
-    let threats = if s.last.is_some_and(|e| e.attempt == n) {
-        &c.threats
+    let (threats, team) = if s.last.is_some_and(|e| e.attempt == n) {
+        (&c.threats, &c.last_team.as_ref().ok_or(INVALID)?.0)
     } else {
-        &c.previous
+        let row = c
+            .previous
             .iter()
             .find(|r| r.end.attempt == n)
-            .ok_or(INVALID)?
-            .threats
+            .ok_or(INVALID)?;
+        (&row.threats, &row.team.0)
     };
+    if facts.iter().any(|f| f.best_heal.is_some()) {
+        let ticks = super::moments::read(s, n)?.1;
+        let totals = c.healing.get(&n).ok_or(INVALID)?;
+        let mut received = vec![0u64; totals.len()];
+        for (i, f) in facts.iter().enumerate() {
+            let Some(heal) = f.best_heal else { continue };
+            if heal.tick >= ticks || u64::from(heal.total()) > totals.get(i).ok_or(INVALID)?[0] {
+                return Err(INVALID);
+            }
+            for target in std::iter::once(heal.primary).chain(heal.extra) {
+                let j = team
+                    .participants()
+                    .position(|h| h == target.hero_id)
+                    .ok_or(INVALID)?;
+                let sum = received.get_mut(j).ok_or(INVALID)?;
+                *sum += u64::from(target.restored);
+                if *sum > totals[j][1] {
+                    return Err(INVALID);
+                }
+            }
+        }
+    }
     let mut breaks = facts.iter().filter_map(|f| f.shield_break);
     if let Some(hit) = breaks.next()
         && (breaks.next().is_some() || hit.tick >= super::moments::read(s, n)?.1)
