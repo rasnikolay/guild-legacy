@@ -1040,7 +1040,7 @@ func _adjust_hero(id: String, attempt: String) -> void:
 
 func _forecast_hero(id: String, room: int) -> void:
 	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
-	_forecast = {"hero":id, "room":room}
+	_forecast = {"hero":id, "room":room, "source_attempt":$Receipt._attempt.get("attempt_id","")}
 	_send({"op":"map"})
 
 
@@ -1653,7 +1653,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				_skill_goal.erase("group")
 			if former == "receipt" and not _forecast.is_empty():
 				if not _forecast.has("attempt"):
-					$Map.compare(_forecast.hero, _forecast.room, true, _retry_pair)
+					$Map.compare(_forecast.hero, _forecast.room, true, _retry_pair, _forecast.get("source_attempt",""))
 				elif not $Map.adjust_party(_forecast.hero, _retry_pair, _forecast.origin.get("quick",false)):
 					_forecast.error = "Не удалось восстановить строй. Проверьте доступность героя №%s." % _forecast.hero
 					_leave()

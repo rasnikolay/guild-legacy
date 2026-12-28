@@ -104,6 +104,8 @@ var _closing := false
 var _message := ""
 var _adjusting := false
 var _retrying := false
+var _retry_attempt := ""
+var _comparison_attempt := ""
 var _retry_reason := ""
 var _retry_original := []
 var _retry_route := Vector2i(-1, -1)
@@ -477,6 +479,7 @@ func present(view: Dictionary) -> void:
 		_goal = {}
 	var selected := Vector2i(int(view.get("selected", 0)), int(view.get("selected_difficulty", 0)))
 	var repeat_view: Dictionary = view.retry if view.get("retry") is Dictionary else {}
+	_retry_attempt = repeat_view.attempt_id if repeat_view.get("attempt_id") is String else ""
 	if not keep:
 		_ordinary_draft = not show_plan and not view.has("retry_slots") and repeat_view.is_empty()
 	if keep:
@@ -684,7 +687,8 @@ func _place_single() -> void:
 	_return_from_party()
 
 
-func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1)) -> void:
+func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1), attempt: Variant = "") -> void:
+	_comparison_attempt = attempt if attempt is String else ""
 	_from_report = report
 	_watch_return = false
 	var route := _party_route()
@@ -732,6 +736,10 @@ func _comparison_request(request: Dictionary) -> void:
 
 
 func receive_comparison(view: Dictionary) -> void:
+	# Ответ обычного боя не подтверждает заказ или другую архивную попытку.
+	if not _order.is_empty() or (_from_report and (_retry_attempt.is_empty() or _retry_attempt != _comparison_attempt)) or (_retrying and _retry_attempt.is_empty()):
+		view = view.duplicate()
+		view.erase("clip")
 	if _comparison.visible and _comparison.receive(view, "", _party.slots):
 		if _from_report and _watch_enabled and view.get("watched_preset") in [0, 1]:
 			_watch_return = _comparison._watch.any(func(button): return button.visible and button.disabled)
@@ -744,7 +752,7 @@ func receive_comparison(view: Dictionary) -> void:
 				if not offer is Dictionary or not offer.get("item_id") is String or not offer.has("level"):
 					continue
 				_blade[offer.item_id] = {"item":offer.item_id, "hero":view.hero_id, "level":int(offer.level),
-					"room":int(view.room), "route":_party_pair(), "slots":_party.slots.duplicate(), "report":_from_report}
+					"room":int(view.room), "route":_party_pair(), "slots":_party.slots.duplicate(), "report":_from_report,"source_attempt":_comparison_attempt}
 
 
 func _visit_blade(id: String) -> void:
@@ -779,7 +787,7 @@ func resume_blade(view: Dictionary, context: Dictionary) -> void:
 		_comparison.open(_party_route(), _party.slots, {}, context.room,
 			context.get("error", "Путь или состав изменился. Проверьте отряд."), context.report)
 		return
-	compare(context.hero, context.room, context.report, context.route)
+	compare(context.hero, context.room, context.report, context.route, context.get("source_attempt",""))
 	_comparison.restore_sharpen_focus(context.item)
 
 
