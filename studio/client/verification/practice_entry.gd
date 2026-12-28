@@ -75,9 +75,12 @@ func _run() -> void:
 	view.skill_offer = {"title":"Учения гильдии","key":"pay","effect":"Выбор отдельно","gold":60,"metal":6}
 	_reply("progress",changed,view)
 	menu.pending = "settle"
-	progress._skills._confirm()
+	_check(progress._skills._commit.is_visible_in_tree() and not progress._skills._commit.disabled,"Подтверждение доступно до ответа")
+	progress._skills._commit.pressed.emit()
+	_check(menu._after_settle == {"op":"confirm","key":"pay"} and menu.calls.size() == 4,"Подтверждение ждёт результата зала")
 	changed.revision = "21"
-	menu._settled({"ok":true,"page":"run_ack","home":changed})
+	_reply("run_ack",changed,{})
+	_check(menu._after_settle.is_empty() and menu.pending == "progress","Очередь снята, запрошен пересчёт")
 	_check(menu.calls.size() == 5 and menu.calls.back() == {"op":"progress"} and progress._skills._offer.is_empty(),"Отменить подтверждение до пересчёта")
 	residents.free()
 	menu.free()
