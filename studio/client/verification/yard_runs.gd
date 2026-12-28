@@ -31,6 +31,9 @@ func _check() -> void:
 			"repeat":i != 2, "cycle":1})
 	rows[0].slots[4] = "4"
 	rows[2].goal_name = "Образец"
+	# Exercise the same numeric variants as the live snapshot, including the
+	# unpaused, non-repeating run visible in the yard and compact switcher.
+	rows = JSON.parse_string(JSON.stringify(rows))
 	var data := {"runs":rows, "hero_id":"4", "heroes":[{"id":"4", "name":"А"}, {"id":"1", "name":"А"},
 		{"id":"2", "name":"Б"}, {"id":"3", "name":"В"}], "tempo":{"new_speed":2, "cleared_speed":4}}
 	yard.present(data)
@@ -39,11 +42,29 @@ func _check() -> void:
 		_fail("Три строки должны показывать личный режим целиком без наведения")
 		return
 	var unchanged: Array = [yard.buttons[1].text, yard.buttons[2].text]
-	rows[0].speed = 2
+	rows[0].speed = 2.0
 	yard.present(data)
 	if not _matches(yard.buttons[0], "×2 · и вне игры") or unchanged != [yard.buttons[1].text, yard.buttons[2].text]:
 		_fail("Изменение скорости одного похода не должно менять соседние строки")
 		return
+	var compact := Runs.new()
+	compact.mount(host, true)
+	var snapshot: Dictionary = data.duplicate(true)
+	snapshot.runs[2].speed = JSON.parse_string("2.0")
+	yard.present(snapshot)
+	compact.present(snapshot)
+	if not _matches(yard.buttons[2], "×2 · только в игре") or not compact.buttons[2].text.ends_with(" · ×2"):
+		_fail("Число 2.0 из JSON должно показывать темп во дворе и при переключении")
+		return
+	for invalid: Variant in [2.5, 3, "2", true, null]:
+		snapshot.runs[2].speed = invalid
+		yard.present(snapshot)
+		compact.present(snapshot)
+		if (yard.buttons[2].text.get_slice("\n", 1) != "Смотреть" or yard.buttons[2].accessibility_name.contains("×")
+				or not compact.buttons[2].text.ends_with("зал 3")):
+			_fail("Неизвестный темп не должен оставлять режим прежнего похода")
+			return
+	compact.queue_free()
 	rows[0].assignment_id = rows[0].id
 	rows[0].income = {"gold":"7", "metal":"2"}
 	rows[0].repeat = false
