@@ -263,15 +263,15 @@ func _receipt_notice(change: Variant) -> String:
 func _receipt_summary() -> String:
 	if _receipt.is_empty() or _receipt_notice(_receipt).is_empty():
 		return ""
-	var data := heroes.portrait_data
+	var data: Dictionary = heroes.portrait_data
 	if data.get("hero_id") != _receipt.hero_id or _origin.item_id != _selected_id:
 		return ""
 	var roster: Array = data.get("heroes", [])
-	var persons := roster.filter(func(person): return person.get("id") == _receipt.hero_id)
+	var persons: Array = roster.filter(func(person): return person.get("id") == _receipt.hero_id)
 	if persons.size() != 1 or persons[0].get("attack") != _receipt.attack_after:
 		return ""
 	var lines := PackedStringArray([Portrait.display_name(persons[0], roster)])
-	var title := "Клинок" if _slot == 0 else Board.SLOTS[_slot]
+	var title: String = "Клинок" if _slot == 0 else Board.SLOTS[_slot]
 	var cost: String = " · бесплатно" if _receipt.gold_before == _receipt.gold_after and _receipt.metal_before == _receipt.metal_after else ""
 	lines.append(("%s №%s надет%s" if _slot == 0 else "%s №%s · надето%s") % [title, _selected_id, cost])
 	lines.append("Атака %s → %s" % [_receipt.attack_before, _receipt.attack_after])
