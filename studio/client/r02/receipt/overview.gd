@@ -2,6 +2,7 @@ extends VBoxContainer
 
 signal selected(pair: Vector2i)
 
+const Decisions := preload("res://r02/receipt/decisions.gd")
 const Interface := preload("res://r02/insignia/interface.gd")
 var _sign := preload("res://r02/insignia/moment.gd").new()
 var _event := Label.new()
@@ -84,6 +85,51 @@ func show_error(message: String) -> void:
 	_show_line(_error, message)
 
 
+# Только личная строка завершённого зала. Позицию берём из архива,
+# даже если к моменту просмотра герой уже сменил строй или снаряжение.
+static func solo_loss(view: Dictionary) -> Dictionary:
+	if (view.get("won") != false or view.get("bonus", false) or view.get("order", "") != ""
+			or not view.get("battle") is Dictionary or not view.get("members") is Array
+			or view.members.size() != 1 or not view.members[0] is Dictionary
+			or not view.get("slots") is Array or view.slots.size() != 5):
+		return {}
+	var row: Dictionary = view.members[0]
+	if (not row.get("hero_id") is String or row.hero_id.is_empty() or row.get("hero_hp") != 0
+			or view.slots.count("") != 4 or view.slots.count(row.hero_id) != 1
+			or typeof(view.get("room")) not in [TYPE_INT, TYPE_FLOAT]
+			or view.room != view.battle.get("room") or row.get("room") != view.room
+			or view.room < 1 or view.room > 3):
+		return {}
+	return row
+
+
+func _loss_event(view: Dictionary, row: Dictionary) -> String:
+	_sign.hide()
+	var report: Variant = row.get("threat_report")
+	var fatal: Variant = report.get("fatal") if report is Dictionary else null
+	var fallback := "Герой выбыл. Подробности последнего удара не сохранились."
+	if not fatal is Dictionary or not Decisions.THREATS.has(fatal.get("threat")):
+		return fallback
+	for key in ["actor_id", "action_id", "tick"]:
+		var value: Variant = fatal.get(key)
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value != int(value) or value <= 0:
+			return fallback
+	if (fatal.actor_id > 5 or fatal.get("hero_id", row.hero_id) != row.hero_id
+			or (view.battle.has("ticks") and fatal.tick >= view.battle.ticks)):
+		return fallback
+	var line := "Враг №%d · %s · шаг %d" % [fatal.actor_id, Decisions.THREATS[fatal.threat], fatal.tick]
+	var hit: Variant = view.battle.get("moment")
+	if (not hit is Dictionary or hit.get("attack") != "counter" or hit.get("hp") != 0
+			or hit.get("hero_id") != row.hero_id or hit.get("victim_id") != row.get("actor_id")):
+		return line
+	for key in ["actor_id", "action_id", "tick", "threat"]:
+		if hit.get(key) != fatal[key]:
+			return line
+	if _sign.present(view, row.hero_id):
+		line += "\nБлок %d · потеря здоровья %d" % [hit.blocked, hit.damage]
+	return line
+
+
 func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	_error.hide()
 	jump.hide()
@@ -101,7 +147,13 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	if event.is_empty() and view.get("attempt_id") is String and not view.attempt_id.is_empty():
 		event = briefing.get("outcome_text", "")
 	var personal := ""
-	if participant >= 0:
+	var loss := solo_loss(view)
+	if not loss.is_empty():
+		var seat: int = view.slots.find(loss.hero_id)
+		var place := "Перед %d" % (seat + 1) if seat < 2 else "Тыл %d" % (seat - 1)
+		personal = "№%s %s · %s · здоровье 0" % [loss.hero_id, loss.name, place]
+		event = _loss_event(view, loss)
+	elif participant >= 0:
 		var member: Dictionary = view.members[participant]
 		var action := preload("res://r02/receipt/episodes.gd").personal(view, member)
 		if not action.is_empty():
