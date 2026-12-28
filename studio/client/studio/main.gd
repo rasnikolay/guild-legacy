@@ -509,6 +509,9 @@ func _process(delta: float) -> void:
 		_delayed_error = ""
 		_show_page("saves",answer)
 		return
+	# Явный выбор уже внутри снаряжения заменяет временный выбор из строя.
+	if ok and op == "select_hero" and _return_chapters:
+		$Chapters.party_origin.erase("previous")
 	if not _leaving.is_empty():
 		var after := _leaving
 		_leaving=""
@@ -1238,6 +1241,13 @@ func _map_metal(address: Dictionary) -> void:
 
 
 func _navigate(op: String) -> void:
+	if op == "chapters" and _return_chapters and $Chapters.party_origin.has("previous"):
+		var previous: String = $Chapters.party_origin.get("previous","")
+		if not previous.is_empty() and previous != snapshot.hero_id and snapshot.heroes.any(func(h): return h.id == previous):
+			# Через двор очищаются находки главы. Восстанавливаем выбор без показа промежуточного экрана.
+			_leaving = "chapters"
+			_send({"op":"select_hero","id":previous,"page":"gear"})
+			return
 	if op == "guild_goal":
 		if page != "home" or pending not in ["","settle"] or not _after_settle.is_empty() or _closing:
 			return
@@ -1993,6 +2003,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		$Chapters.reset_profile()
 	_chapters_copy = next=="saves" and former=="chapters"
 	_return_chapters = not reset and (former=="chapters" or _return_chapters) and next in ["gear","progress","forge","trial","bag"]
+	if not _return_chapters and next!="chapters":
+		$Chapters.party_origin={}
 	var escort_return := not reset and former == "map" and next == "receipt" and not _escort_trip.is_empty()
 	if reset or next != "map":
 		_escort_trip = {}

@@ -17,6 +17,7 @@ var view := {}
 var home := {}
 var receipt := {}
 var gear_origin := {}
+var party_origin := {}
 var _reviewable := false
 var _return_index := -1
 var _input_guard := preload("res://studio/loot.gd").new()
@@ -150,6 +151,7 @@ func _frame() -> void:
 
 func reset_profile() -> void:
 	gear_origin={}
+	party_origin={}
 	_reviewable=false
 	_return_index=-1
 	receipt={}
@@ -205,6 +207,7 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 	_pending=false
 	if not same:
 		gear_origin={}
+		party_origin={}
 		_reviewable=false
 		receipt={}
 		_entry=-1
@@ -215,6 +218,7 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 	_watching=false
 	_started=0
 	var reopen := -1
+	var member := ""
 	if view.receipt is Dictionary:
 		receipt=view.receipt
 		_reviewable=not receipt.get("loot",[]).is_empty()
@@ -222,6 +226,11 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 		_started=int(receipt.from) if receipt.first else 0
 		_watching=receipt.last.status!="win" or (receipt.first and (int(receipt.last.stage)%10==0 or receipt.wins==1))
 		_focus="Done" if _watching else "Action"
+	elif not refresh and not party_origin.is_empty():
+		selected=party_origin.stage
+		member=party_origin.id
+		party_origin={}
+		_focus="Party"
 	elif not refresh and not gear_origin.is_empty():
 		selected=int(gear_origin.stage)
 		_focus="Loot"
@@ -239,6 +248,12 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 	if not refresh and _origin in ["Lessons","Party","Advance"] and not view.receipt is Dictionary:
 		_reviewable=false
 	_draw_page()
+	if not member.is_empty():
+		if view.capacity>1 and not view.copy and home.heroes.any(func(h): return str(h.id)==member):
+			_open("Party","","Gear"+member)
+		else:
+			show_error("Герой больше недоступен. Проверьте состав отряда.")
+		return
 	if reopen>=0 and _reviewable:
 		_panel="Loot"
 		Rewards.choices(self,reopen,true)
@@ -252,6 +267,7 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 func show_error(message: String) -> void:
 	_pending=false
 	_origin=""
+	party_origin={}
 	if not gear_origin.is_empty():
 		gear_origin={}
 		if modal.visible and _panel=="Loot":
@@ -291,10 +307,23 @@ func _order(order: Dictionary,again := "") -> void:
 	_origin=again
 	requested.emit({"op":"chapter","key":view.key,"order":order})
 
-func _personal(page: String) -> void:
+func _party_gear(id: String) -> void:
+	if _pending or _panel!="Party" or not modal.visible: return
+	party_origin={"id":id,"stage":selected,"previous":home.get("hero_id","")}
+	_personal("gear",id)
+
+func _gear_input(event: InputEvent,button: Button) -> void:
+	if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT or event.pressed: return
+	# Без промежуточного MouseMotion Button считает, что мышь осталась на месте.
+	if event.canceled or not Rect2(Vector2.ZERO,button.size).has_point(event.position):
+		button.disabled=true
+		button.disabled=false
+		button.grab_focus()
+
+func _personal(page: String,id := "1") -> void:
 	if _pending: return
 	_pending=true
-	requested.emit({"op":"select_hero","id":"1","page":page})
+	requested.emit({"op":"select_hero","id":id,"page":page})
 
 func _label(r: Rect2,value: String,points := 16,tone := UI.INK,center := false,title := false,wrap := false) -> Label:
 	return UI.text(labels,r,value,points,tone,center,title,wrap)
@@ -388,7 +417,8 @@ func _chart_controls(place: int) -> void:
 	if chapter>3:
 		lineup="В строю %d/%d"%[_line_for(selected).size(),chapter-2]
 		if chapter==4: lineup+="  ·  ещё место с V"
-	_label(Rect2(_gutter+17,82+_h-53,_w-34,30),"%d / 40   ·   %s    ·    %s"%[local,next,lineup],14 if _compact else 17,UI.TITLE)
+	var progress := "%d / 40 · %s · %s" if _compact else "%d / 40   ·   %s    ·    %s"
+	_label(Rect2(_gutter+17,82+_h-53,_w-34,30),progress%[local,next,lineup],14 if _compact else 17,UI.TITLE)
 	for i in 40:
 		var step := (_w-32)/40.0
 		UI.line(labels,Rect2(_gutter+16+i*step,82+_h-19,step-2,7),UI.GOOD if i<local else UI.GOLD if (i+1)%10==0 else UI.RULE)
@@ -638,7 +668,7 @@ func _repeat(n: int,count: int) -> void:
 	else:
 		_order({"kind":"repeat","stage":n,"count":count})
 
-func _open(which: String,source := "") -> void:
+func _open(which: String,source := "",focus := "") -> void:
 	if _pending: return
 	var origin := labels.get_node_or_null(NodePath(which if source.is_empty() else source)) as Button
 	if not origin: return
@@ -646,7 +676,7 @@ func _open(which: String,source := "") -> void:
 	modal.open_panel("Обучение" if which=="Lessons" else "Отряд",origin,board,548)
 	if which=="Lessons": _training()
 	else: _party()
-	modal.seal()
+	modal.seal(focus)
 
 func _training() -> void:
 	var p := modal.sheet
@@ -704,13 +734,24 @@ func _party() -> void:
 		var id := int(hero.id)
 		var line: Array=view.line.map(func(n): return int(n))
 		var where := line.find(id)
+		var candidate: bool=hero.get("new",false)
 		var busy := not str(hero.get("busy_reason","")).is_empty()
 		var marker := "Впереди" if where==0 else "Тыл" if where>0 else "В гильдии"
-		if hero.get("new",false): marker="Бесплатное приглашение"
+		if candidate: marker="Бесплатное приглашение"
 		elif busy: marker="Уже в походе"
 		else: marker+="  ·  ур. %s"%hero.level
 		UI.line(p,Rect2(32,y-5,560,1))
-		UI.person(p,Rect2(32,y,560,52),hero.name,id)
+		UI.person(p,Rect2(32,y,560 if candidate else 392,52),hero.name,id)
+		if not candidate:
+			var member := str(hero.id)
+			var gear := UI.button(p,"Gear"+member,Rect2(436,y+3,156,46),"Снаряжение",_party_gear.bind(member))
+			gear.gui_input.connect(_gear_input.bind(gear))
+			gear.accessibility_name="Снаряжение · %s · №%s"%[hero.name,member]
+			if busy:
+				gear.tooltip_text=hero.busy_reason
+				gear.accessibility_description=hero.busy_reason
+			if rows.any(func(h): return h.name==hero.name and str(h.id)!=member):
+				gear.text+=" №"+member
 		UI.text(p,Rect2(32,y+54,260,46),marker,16,UI.WARN if busy else UI.MUTED,false,false,true)
 		if where>0:
 			var front := line.duplicate()
@@ -720,7 +761,7 @@ func _party() -> void:
 		if id!=1:
 			var command: Dictionary
 			var title: String
-			if hero.get("new",false):
+			if candidate:
 				title="Пригласить"
 				command={"kind":"recruit","id":id}
 			elif where>=0:
