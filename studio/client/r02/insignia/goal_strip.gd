@@ -9,6 +9,8 @@ const CREDIT := Color("a8e7cb")
 const INK := Color("0b1923")
 var _title := Label.new()
 var _rows: Array[Dictionary] = []
+var _bar_start := 0.0
+var _bar_end := 0.0
 
 
 func _init() -> void:
@@ -46,7 +48,9 @@ static func _credited(data: Variant, key: String) -> String:
 	var amount: Variant = data.get(key)
 	if not amount is String or amount.is_empty() or amount.length() > 39:
 		return ""
-	for code in amount.to_ascii_buffer():
+	if amount.length() > 1 and amount.begins_with("0"):
+		return ""
+	for code in amount.to_utf8_buffer():
 		if code < 48 or code > 57:
 			return ""
 	return amount
@@ -75,22 +79,29 @@ func present(focus: Dictionary, route: Dictionary = {}) -> bool:
 			continue
 		var stock := _amount(focus.get("have"), key)
 		var left := _amount(focus.get("missing"), key)
+		var raw: Variant = focus.have.get(key) if focus.get("have") is Dictionary else null
+		# JSON may already have rounded the upper digits of a u64 balance.
+		var surplus: bool = raw is float and is_finite(raw) and raw > 9007199254740991 and price <= 9007199254740991
+		if surplus and left == 0:
+			stock = price
 		if left < 0 or left > price or stock < 0 or left != maxi(price - stock, 0):
 			return false
 		var future := _amount(after, key)
-		if future > left:
+		var gain := _amount(payout, key)
+		if future > left or (gain >= 0 and future != maxi(0, left - gain)):
 			future = -1
 		var paid := _credited(focus.get("contribution"), key)
 		var name_text: String = MATERIALS[key]
-		var line := "%s · в казне %d из %d · осталось добыть %d" % [name_text, stock, price, left]
+		var amount := "не менее %d" % price if surplus else str(stock)
+		var line := "%s · в казне %s из %d · осталось добыть %d" % [name_text, amount, price, left]
 		if future >= 0:
 			line += " · после победы останется добыть %d" % future
 		if not paid.is_empty():
 			line += " · подтверждённый вклад %s" % paid
 		lines.append(line)
-		rows.append({"kind":key, "price":price, "stock":stock, "left":left,
+		rows.append({"kind":key, "price":price, "stock":stock, "surplus":surplus, "left":left,
 				"future":future, "paid":paid})
-	if rows.is_empty():
+	if rows.is_empty() or not (_fit(rows, false) or _fit(rows, true)):
 		return false
 	_rows = rows
 	_title.text = focus.title
@@ -110,24 +121,60 @@ func _draw() -> void:
 		_row(row,y)
 
 
+func _fit(rows: Array[Dictionary], short: bool) -> bool:
+	var font := get_theme_default_font()
+	var stock_width := 0.0
+	var result_width := 0.0
+	var credit_width := 0.0
+	for row in rows:
+		var material: String = MATERIALS[row.kind]
+		row.balance = "%s %d/%d" % [material, row.stock, row.price]
+		if row.surplus or (short and row.stock > row.price):
+			row.balance = "%s ≥ %d" % [material, row.price]
+		row.need = "Ещё %d" % row.left if row.left > 0 else "Хватает"
+		if row.future >= 0 and row.left > 0:
+			row.need += " → %d при победе" % row.future
+		row.credit = ""
+		if not row.paid.is_empty():
+			row.credit = "Вклад " + str(row.paid)
+			if short and row.paid.length() > 6:
+				row.credit = "Есть вклад"
+		stock_width = maxf(stock_width, font.get_string_size(row.balance,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)
+		result_width = maxf(result_width, font.get_string_size(row.need,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)
+		credit_width = maxf(credit_width, font.get_string_size(row.credit,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x)
+	_bar_start = ceilf(218 + stock_width + 12)
+	_bar_end = floorf(size.x - 22 - result_width - credit_width - (14 if credit_width > 0 else 0))
+	return _bar_end - _bar_start >= 60
+
+
 func _row(row: Dictionary, y: int) -> void:
 	var font := get_theme_default_font()
-	var stock := "%s %d/%d" % [MATERIALS[row.kind],row.stock,row.price]
-	var need := "Нужно %d" % row.left if row.left > 0 else "Хватает"
-	if row.future >= 0 and row.left > 0:
-		need += " · при победе %d" % row.future
-	var credit := "Вклад %s" % row.paid if not row.paid.is_empty() else ""
-	var width := size.x - 228
-	var line := "   ".join(PackedStringArray([stock,need,credit])).strip_edges()
-	if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x > width:
-		# Do not clip a number in the middle or imply that stock is a grant.
-		if row.stock > row.price:
-			stock = "%s ≥ %d" % [MATERIALS[row.kind],row.price]
-		if not credit.is_empty():
-			credit = "Есть вклад" if row.paid != "0" else "Вклад 0"
-	var pos := Vector2(218,y+6)
-	draw_string(font,pos,stock,HORIZONTAL_ALIGNMENT_LEFT,-1,17,PAPER)
-	pos.x += font.get_string_size(stock,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x + 14
-	draw_string(font,pos,need,HORIZONTAL_ALIGNMENT_LEFT,-1,17,LIGHT)
-	if not credit.is_empty():
-		draw_string(font,Vector2(218,y+6),credit,HORIZONTAL_ALIGNMENT_RIGHT,width,17,CREDIT)
+	draw_string(font, Vector2(218,y+6), row.balance, HORIZONTAL_ALIGNMENT_LEFT,-1,17,PAPER)
+	draw_string(font, Vector2(_bar_end+12,y+6), row.need, HORIZONTAL_ALIGNMENT_LEFT,-1,17,LIGHT)
+	if not row.credit.is_empty():
+		draw_string(font,Vector2(218,y+6),row.credit,HORIZONTAL_ALIGNMENT_RIGHT,size.x-228,17,CREDIT)
+	# The solid segment only reflects the treasury, never the tracked income.
+	var span := _bar_end - _bar_start
+	var filled := floorf(span * float(row.price - row.left) / row.price)
+	if row.left > 0:
+		filled = minf(filled, span - 1)
+	draw_rect(Rect2(_bar_start-1,y-7,span+2,14), Color("73929b"))
+	draw_rect(Rect2(_bar_start,y-6,span,12), INK)
+	if filled > 0:
+		draw_rect(Rect2(_bar_start,y-6,filled,12), CREDIT)
+		draw_line(Vector2(_bar_start,y-4),Vector2(_bar_start+filled,y-4),PAPER,1)
+	if row.future < 0 or row.future >= row.left:
+		return
+	var end := _bar_start + floorf(span * float(row.price - row.future) / row.price)
+	if row.future > 0:
+		end = minf(end, _bar_end - 1)
+	var start := _bar_start + filled
+	if end <= start:
+		return
+	# Clip the first and last strokes to the conditional portion.
+	var x := start - 4
+	while x < end:
+		var a := maxf(start, x)
+		var b := minf(end, x+5)
+		draw_line(Vector2(a,y+5-2*(a-x)),Vector2(b,y+5-2*(b-x)),LIGHT,1.8,true)
+		x += 6
