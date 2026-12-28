@@ -399,7 +399,7 @@ fn перестановка_должна_различать_смену_жерт�
     );
 }
 
-fn opening_pair(team: Vec<(Stats, Build)>) -> Plan {
+pub(super) fn opening_pair(team: Vec<(Stats, Build)>) -> Plan {
     let key = guild_systems::grants::Key {
         route: 1,
         difficulty: 0,

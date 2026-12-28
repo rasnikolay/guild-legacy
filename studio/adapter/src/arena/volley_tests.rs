@@ -631,3 +631,116 @@ fn итог_залпа_должен_учесть_подъём_щита_посл�
     assert!(restored.visible.targets[0].health.shield < 36);
     assert_eq!(restored.volley_remaining(), Some(expected.as_slice()));
 }
+
+#[test]
+fn факт_размаха_должен_совпасть_с_контактами_выбранной_ветви_после_личной_паузы() {
+    use guild_systems::tempo::{Playback, Speed};
+    use preview_tests::{early, opening_pair};
+    use scheduler::batch::{self, Run};
+
+    let mut trained = early(3, true);
+    trained.1.branch = Some(Branch::Assault);
+    let plain = opening_pair(vec![early(1, true), starter(2)]);
+    let full = opening_pair(vec![trained, starter(4)]);
+    let mut a = plain.restore(&plain.checkpoint(75)).unwrap();
+    let mut b = full.restore(&full.checkpoint(75)).unwrap();
+    let playback = |paused| Playback {
+        speed: Speed::Quad,
+        paused,
+    };
+    let rows = batch::advance(
+        vec![
+            Run::live(1, 1, &mut a, 1, playback(true)).unwrap(),
+            Run::live(2, 1, &mut b, 1, playback(false)).unwrap(),
+        ],
+        Some(2),
+    )
+    .unwrap();
+    assert_eq!(a.tick(), 75);
+    assert!(a.sweep_pair(FOUNDER).is_none());
+    let mut events = Vec::new();
+    a.run(4, Some(&mut events));
+    for (p, arena, log, loss, hp) in [
+        (&plain, &a, &events, [6, 6], [0, 3]),
+        (
+            &full,
+            &b,
+            &rows.iter().find(|r| !r.events.is_empty()).unwrap().events,
+            [6, 9],
+            [0, 0],
+        ),
+    ] {
+        let id = arena.visible.heroes[0].id();
+        let preview = p.comparison(id).unwrap();
+        let pair = arena.sweep_pair(id).unwrap();
+        assert_eq!(json!(pair)["hero_id"], id.get().to_string());
+        assert_eq!(pair.room, 1);
+        assert_eq!(
+            arena
+                .volley_remaining()
+                .unwrap()
+                .iter()
+                .map(|r| r.hp)
+                .collect::<Vec<_>>(),
+            [6, 9]
+        );
+        assert_eq!(pair.hits.map(|h| h.damage), loss);
+        assert_eq!(pair.hits.map(|h| h.hp), hp);
+        assert_ne!(pair.hits[0].victim_id, pair.hits[1].victim_id);
+        assert_eq!(preview.matches_sweep(&pair), Some(true));
+        for h in pair.hits {
+            assert_eq!(h.tick, 76);
+            assert!(log.iter().any(|e| e["kind"] == "contact"
+                && e["attack"] == "sweep"
+                && e["actor_id"] == h.actor_id
+                && e["action_id"] == h.action_id
+                && e["tick"] == h.tick
+                && e["victim_id"] == h.victim_id
+                && e["damage"] == h.damage
+                && e["hp"] == h.hp
+                && e["shield_loss"] == h.shield_loss
+                && e["shield"] == h.shield));
+        }
+        assert_eq!(arena.visible.heroes[0].useful.sweep, 1);
+        assert!(arena.sweep_pair(arena.visible.heroes[1].id()).is_none());
+        assert_eq!(
+            p.restore(&arena.checkpoint()).unwrap().sweep_pair(id),
+            Some(pair)
+        );
+        let mut shielded = pair;
+        shielded.hits[1].shield_loss = 1;
+        assert_eq!(preview.matches_sweep(&shielded), None);
+    }
+}
+
+#[test]
+fn факт_размаха_не_должен_появиться_после_победы_залпом() {
+    use preview_tests::{early, opening_pair};
+    let p = opening_pair(vec![early(1, true), early(2, true)]);
+    let mut arena = p.start().unwrap();
+    arena.run(24, None);
+    assert!(arena.result().unwrap().0);
+    for hero in &arena.visible.heroes {
+        assert!(arena.sweep_pair(hero.id()).is_none());
+        assert_eq!(hero.useful.sweep, 0);
+    }
+}
+
+#[test]
+fn одна_уцелевшая_цель_должна_дать_один_зачёт_без_пары_контактов() {
+    use preview_tests::{early, opening_pair};
+    let mut second = starter(2);
+    second.1.secondary = Some(Secondary::Sweep);
+    let id = second.1.hero_id;
+    let p = opening_pair(vec![early(1, false), second]);
+    let frame = advance(&p, p.start().unwrap(), 85).unwrap();
+    let hero = &frame.state.visible.heroes[1];
+    let hits = frame
+        .events
+        .iter()
+        .filter(|e| e["actor_id"] == hero.actor && e["kind"] == "contact" && e["attack"] == "sweep")
+        .count();
+    assert_eq!(hits, 1);
+    assert_eq!(hero.useful.sweep, 1);
+    assert!(frame.state.sweep_pair(id).is_none());
+}
