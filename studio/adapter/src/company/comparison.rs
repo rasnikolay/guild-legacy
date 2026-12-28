@@ -3,8 +3,10 @@ use crate::arena::{Plan, Scenario};
 use guild_systems::{
     campaign::{ENCOUNTERS, State},
     drops::atlas_data::Offer,
+    forge::{self, Action, Change},
     formation::Slots,
     ids::HeroId,
+    inventory::Slot,
     loadouts::{self, Context, Preset},
 };
 use serde_json::{Value, json};
@@ -71,6 +73,16 @@ pub fn view(
         busy_heroes: busy.heroes,
         busy_items: busy.items,
     };
+    let forecast = |draft: &State| -> Result<Value, String> {
+        let members = super::members(&roster, &draft.inventory, &draft.loadouts, &formation)?;
+        // Сравнение использует исходные формулы без продвижения часов и генератора похода.
+        let plan = Plan::with_scenario(scenario.clone(), room, 1, &formation, members)?
+            .with_specializations(super::specialties::choices(draft, &formation)?)?
+            .with_pairs(super::pairs::choices(draft, &formation)?)?
+            .with_reserves(super::options::reserves(draft, &formation)?)?
+            .with_reactions(super::options::reactions(draft, &formation)?)?;
+        Ok(json!(plan.comparison(hero)?))
+    };
     let column = |preset| -> Result<Value, String> {
         let mut draft = s.clone();
         let sets = &mut draft.loadouts[index];
@@ -81,14 +93,7 @@ pub fn view(
             .map_err(loadouts::message)?;
         sets.activate(preset);
         draft.skills.validate_roster(&draft.loadouts, &roster)?;
-        let members = super::members(&roster, &draft.inventory, &draft.loadouts, &formation)?;
-        // Сравнение использует исходные формулы без продвижения часов и генератора похода.
-        let plan = Plan::with_scenario(scenario.clone(), room, 1, &formation, members)?
-            .with_specializations(super::specialties::choices(&draft, &formation)?)?
-            .with_pairs(super::pairs::choices(&draft, &formation)?)?
-            .with_reserves(super::options::reserves(&draft, &formation)?)?
-            .with_reactions(super::options::reactions(&draft, &formation)?)?;
-        Ok(json!(plan.comparison(hero)?))
+        forecast(&draft)
     };
     let sets=[Preset::First,Preset::Second].map(|p|{
  let set=s.loadouts[index].get(p);
@@ -96,10 +101,48 @@ pub fn view(
  match column(p){Ok(value)=>row["preview"]=value,Err(e)=>row["reason"]=json!(e)}
  row
  });
+    // Обе стороны берут текущие умения. Не применяем одну из примерок к другой.
+    let sharpen = blade_preview(s, hero, forecast).ok().flatten();
     Ok(
-        json!({"hero_id":hero.get().to_string(),"room":room,"route_id":d.key.route,"difficulty":d.key.difficulty,"sets":sets}),
+        json!({"sharpen":sharpen,"hero_id":hero.get().to_string(),"room":room,"route_id":d.key.route,"difficulty":d.key.difficulty,"sets":sets}),
     )
 }
+fn blade_preview(
+    s: &State,
+    hero: HeroId,
+    forecast: impl Fn(&State) -> Result<Value, String>,
+) -> Result<Option<Value>, String> {
+    let blade = s
+        .inventory
+        .equipped(hero)
+        .and_then(|gear| gear.get(Slot::Blade))
+        .ok_or(STALE)?;
+    let id = blade.id();
+    let Ok(preview) = forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen)
+    else {
+        return Ok(None);
+    };
+    let Change::Sharpen { after, cost, .. } = preview.change() else {
+        return Err(STALE.into());
+    };
+    let balance = preview.balance_before();
+    // При нехватке средств результат тоже можно примерить. Казна остаётся исходной.
+    let mut draft = s.clone();
+    draft.inventory.sharpen(id).map_err(|_| STALE)?;
+    if draft.inventory.item(id) != Some(&after) {
+        return Err(STALE.into());
+    }
+    let before = forecast(s)?;
+    let upgraded = forecast(&draft)?;
+    Ok(Some(json!({
+        "item_id":id.get().to_string(),"level":blade.level(),"next_level":after.level(),
+        "gold":cost.gold,"metal":cost.metal,"affordable":preview.balance_after().is_ok(),
+        "missing_gold":cost.gold.saturating_sub(balance.gold),
+        "missing_metal":cost.metal.saturating_sub(balance.metal),
+        "before":before,"after":upgraded
+    })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,6 +255,86 @@ mod tests {
             assert_eq!(p["early_win"], true);
             assert!(p.get("sweep").is_none());
         }
+    }
+
+    fn workshop(gold: u64, metal: u64) -> (State, Offer, Slots) {
+        use guild_systems::treasury::{Amount, Treasury};
+        let (mut s, offer) = example();
+        let ally = HeroId::new(2).unwrap();
+        s = s
+            .apply(
+                s.revision,
+                guild_systems::campaign::Command::Company(
+                    guild_systems::roster::company::Change::Join(ally),
+                ),
+            )
+            .unwrap()
+            .unwrap();
+        let blade = s
+            .inventory
+            .issue(drops::for_win(std::num::NonZeroU64::new(6).unwrap()))
+            .unwrap();
+        s.inventory.equip(ally, blade.id).unwrap();
+        s.treasury = Treasury::from_validated(Amount { gold, metal }, 1);
+        let mut slots = SOLO;
+        slots[1] = Some(ally);
+        (s, offer, slots)
+    }
+
+    #[test]
+    fn примерка_должна_совпасть_с_оплатой_и_пересчитаться_при_замене() {
+        let (mut s, o, slots) = workshop(3, 2);
+        let replacement = s
+            .inventory
+            .issue(drops::for_win(std::num::NonZeroU64::new(2).unwrap()))
+            .unwrap();
+        let original = s.clone();
+        let preview =
+            |state: &State| view(state, &o, slots, FOUNDER, 3).unwrap()["sharpen"].clone();
+        let q = preview(&s);
+        assert_eq!(
+            (q["gold"].as_u64(), q["metal"].as_u64()),
+            (Some(3), Some(2))
+        );
+        assert_eq!(q["affordable"], true);
+        for (stage, shield) in [("before", 2), ("after", 0)] {
+            let opening = &q[stage]["opening"];
+            assert_eq!(opening["shield"], shield);
+            assert_eq!(opening["remaining"][0]["hp"], 32);
+        }
+        assert_eq!(s, original);
+        assert_eq!(preview(&s), q);
+        let id = s
+            .inventory
+            .equipped(FOUNDER)
+            .unwrap()
+            .get(Slot::Blade)
+            .unwrap()
+            .id();
+        assert_eq!(q["item_id"], id.get().to_string());
+        let ticket =
+            forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).unwrap();
+        forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &ticket).unwrap();
+        assert_eq!(preview(&s)["before"], q["after"]);
+        s.inventory.equip(FOUNDER, replacement.id).unwrap();
+        let changed = preview(&s);
+        assert_eq!(changed["item_id"], replacement.id.get().to_string());
+        assert_eq!(changed["before"]["opening"], q["before"]["opening"]);
+        assert_eq!(changed["before"]["shielded"], 12);
+        assert_eq!(
+            s.treasury.balance(),
+            guild_systems::treasury::Amount { gold: 0, metal: 0 }
+        );
+    }
+
+    #[test]
+    fn нехватка_металла_должна_оставить_прогноз_без_разрешения_на_оплату() {
+        let (s, o, slots) = workshop(3, 1);
+        let q = &view(&s, &o, slots, FOUNDER, 3).unwrap()["sharpen"];
+        assert_eq!(q["affordable"], false);
+        assert_eq!(q["missing_gold"], 0);
+        assert_eq!(q["missing_metal"], 1);
+        assert_eq!(q["after"]["opening"]["shield"], 0);
     }
 
     #[test]
