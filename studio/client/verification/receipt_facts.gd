@@ -7,7 +7,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "team_goals" in args or "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -40,6 +40,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "team_goals" in OS.get_cmdline_user_args():
+		if _team_goals(page, view):
+			print("GL_RECEIPT_TEAM_GOALS_OK")
+			quit(0)
+		return
 	if "task_issue" in OS.get_cmdline_user_args():
 		if _task_issue(page, view):
 			print("GL_RECEIPT_TASK_ISSUE_OK")
@@ -610,6 +615,34 @@ func _return_to_author(page: Receipt, index: int, line: String) -> bool:
 	if page._volley.visible or not page._tabs[index].has_focus() or page._sent:
 		_fail("Отмена разбора должна вернуть фокус автору без отправки")
 		return false
+	return true
+
+
+func _team_goals(page: Receipt, view: Dictionary) -> bool:
+	view.battle.erase("moment")
+	view.merge({"title":"Краги", "description":"Атака +3", "quality":"Зелёные", "slot":2,
+		"route_id":4, "difficulty":0, "has_find":true, "find_retry_enabled":true, "goal_selected":true})
+	for i in [0, 1, 0]:
+		var row: Dictionary = view.duplicate(true)
+		var hero: String = row.members[i].hero_id
+		row.members = [row.members[i]]
+		row.review_hero = hero
+		row.slots = [hero, "", "", "", ""] if i == 0 else ["", hero, "", "", ""]
+		row.run_id = str(71 + i)
+		row.attempt_id = str(81 + i)
+		row.find_id = str(11 + i)
+		row.goal_met = i == 0
+		row.goal_name = "Перчатки +3" if i == 0 else "Перчатки +4"
+		page.present(row, "", hero)
+		var text: String = page._overview._reward.text
+		var outcome: String = "Цель получена" if i == 0 else "Цель не выпала"
+		if (not text.contains("№%s Краги · Атака +3" % row.find_id)
+				or not text.ends_with(outcome + " · " + row.goal_name)
+				or text.contains("№%d " % (12 - i))
+				or page.find_origin.get("item_id") != row.find_id or page.find_origin.get("hero_id") != hero
+				or page.find_origin.get("run_id") != row.run_id or page.find_origin.get("attempt_id") != row.attempt_id):
+			_fail("При смене группы итог должен сохранить её цель и точный номер собственной выдачи")
+			return false
 	return true
 
 
