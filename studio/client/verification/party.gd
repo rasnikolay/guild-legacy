@@ -102,6 +102,7 @@ func _run() -> void:
 	_check(panel.slots == prepared, "Устаревший просмотр не должен менять расстановку")
 	_preview()
 	_review_attempt()
+	_tracking()
 	_volley()
 	await _quick_map()
 	panel.queue_free()
@@ -259,3 +260,17 @@ func _quick_map() -> void:
 	_check(screen._party.slots == ["2","","1","",""] and screen._depart.has_focus() and sent.size() == 2,
 		"Отмена должна сохранить места и вернуть фокус без отправки")
 	screen.queue_free()
+
+
+func _tracking() -> void:
+	var record := preload("res://r02/map/contribution.gd").new()
+	var group := {"route_id":2, "difficulty":1, "slots":["1","","2","",""], "group_key":"old"}
+	record.choose({"id":"training","group":0}, group)
+	_check(record.matches(Vector2i(2, 1), ["2","","","","1"]), "Перестановка мест должна сохранить учёт")
+	_check(not record.matches(Vector2i(2, 0), group.slots) and not record.matches(Vector2i(2, 1), ["3","","2","",""]),
+		"Смена варианта или участника должна снять учёт")
+	var view := {"focus":{"id":"training","distribution":{"groups":[group]}}}
+	_check(not record.refresh(view), "Нужен явный флаг карты")
+	view.contribution_enabled = true
+	group.group_key = "fresh"
+	_check(record.refresh(view) and record.key == "fresh", "После обновления нужен новый ключ")

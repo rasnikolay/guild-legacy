@@ -28,6 +28,9 @@ const RouteCard := preload("res://r02/map/card.tscn")
 
 @onready var _rates: Array[OptionButton] = [$Page/Tempo/New, $Page/Tempo/Cleared]
 
+const Contribution := preload("res://r02/map/contribution.gd")
+var _tracked := Contribution.new()
+var _tracking_enabled := false
 var _repeat := RepeatPanel.new()
 var _preset := preload("res://r02/map/preset.gd").new()
 var _remember := Button.new()
@@ -277,6 +280,7 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_tracked.clear()
 	_adjusting = false
 	_single.hide()
 	_single_id = ""
@@ -368,6 +372,7 @@ func present(view: Dictionary) -> void:
 	_personal_enabled = view.get("until_personal_enabled", false)
 	_repeat_enabled = view.get("repeat_enabled", false)
 	_orders_enabled = view.get("orders_enabled", false)
+	_tracking_enabled = view.get("contribution_enabled", false)
 	_can_measure = view.get("cycles_enabled", false)
 	_can_compare = view.get("compare_enabled", false)
 	_research = view.focus if view.get("until_focus_enabled", false) and view.get("focus") is Dictionary else {}
@@ -421,6 +426,10 @@ func present(view: Dictionary) -> void:
 		_party.cycles_key = _routes[choice].key if _can_measure and not _routes.is_empty() else ""
 		_party.configure(view, _active, keep)
 		_show_party()
+	if not keep:
+		_tracked.clear()
+	elif not _tracked.key.is_empty() and not _tracked.refresh(view):
+		_drop_group()
 	var retry: bool = view.has("retry_slots") and %Company.visible
 	if _retrying:
 		_message = _retry_message(_routes[choice])
@@ -550,20 +559,35 @@ func _close_comparison() -> void:
 
 func prepare_group(goal: Dictionary, focus: Variant) -> void:
 	var pair := Vector2i(int(goal.source_route), int(goal.source_difficulty))
-	if not focus is Dictionary or focus.id != goal.id or focus.get("distribution") != goal.distribution or (
+	if not focus is Dictionary or focus.id != goal.id or not focus.get("distribution") is Dictionary or (
+		Contribution.snapshot(focus.distribution) != goal.distribution or
 		selection() != pair or not _ordinary_draft or not _live or _stale or _retrying or _active >= 0
 		or not %Company.visible or not _set_target.is_empty() or _routes[_selected].key.is_empty()):
 		_group_changed()
 		return
 	var group: Dictionary = focus.distribution.groups[goal.group]
-	if not _party.prepare_group(group.slots):
+	var track: bool = goal.get("track_group", false) and _tracking_enabled
+	if (track and group.get("group_key", "").is_empty()) or not _party.prepare_group(group.slots):
 		_group_changed()
 		return
 	_message = "Проверьте состав и места. Отправка отдельно."
+	if track:
+		_tracked.choose(goal, group)
+		_message = "Отряд %d · вклад в цель «%s». Места можно поменять." % [int(goal.group) + 1, goal.title]
 	_show_party()
 	_show_opening(_routes[_selected])
 	_refresh()
 	_open_party(group.hero_id)
+
+
+func _drop_group() -> void:
+	_tracked.clear()
+	_message = "Отслеживание снято. Обычная отправка без привязки к плану."
+
+
+func _check_group() -> void:
+	if not _tracked.key.is_empty() and not _tracked.matches(selection(), _party.slots):
+		_drop_group()
 
 
 func _group_changed() -> void:
@@ -591,6 +615,7 @@ func _open_party(hero_id := "") -> void:
 
 
 func _return_from_party() -> void:
+	_check_group()
 	if not _party.retry_problem.is_empty():
 		_message = _party.retry_problem
 	elif _retrying:
@@ -640,6 +665,7 @@ func show_error(text: String) -> void:
 
 func _select(index: int) -> void:
 	_selected = index
+	_check_group()
 	_nav.present(_routes, index)
 	var route: Dictionary = _routes[index] if not _routes.is_empty() else {}
 	var indices := Navigator.page(_routes, index)
@@ -1097,7 +1123,7 @@ func refresh_queued_departure() -> bool:
 func _resume_departure(intent: Dictionary) -> void:
 	var route: Dictionary = _routes[_selected]
 	var index := _goal_index(route)
-	if not _can_depart() or intent.pair != selection() or intent.slots != _party.slots or (
+	if intent.get("tracked", false) != (not _tracked.key.is_empty()) or not _can_depart() or intent.pair != selection() or intent.slots != _party.slots or (
 			intent.protected != (index >= 0)) or (intent.repeating and not route.repeat_reason.is_empty()):
 		_status("Условия изменились. Проверьте отряд, цель и доступность повтора.", true)
 		_focus_selection()
@@ -1119,7 +1145,7 @@ func _confirm(background := false, repeating := false, away := false, until_focu
 		_status("Личный рубеж или состав изменился. Проверьте условия повтора.", true)
 		_focus_selection()
 		return
-	_intent = {"personal":personal, "until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
+	_intent = {"tracked":not _tracked.key.is_empty(), "personal":personal, "until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
 		"background":background, "repeating":repeating, "away":away}
 	if _refresh_before("depart"):
 		return
@@ -1128,6 +1154,8 @@ func _confirm(background := false, repeating := false, away := false, until_focu
 	_refresh()
 	if %Company.visible and _active < 0 and _party.slots.size() == 5:
 		var command := {"op":"depart", "key":key, "slots":_party.slots.duplicate()}
+		if _tracking_enabled and not _tracked.key.is_empty() and _tracked.matches(selection(), _party.slots):
+			command.group_key = _tracked.key
 		if background:
 			command.background = true
 		if repeating:

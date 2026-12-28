@@ -12,6 +12,10 @@ var _tree := Research.new()
 var _overview: Button
 var _pin: Button
 var _focus := {}
+const Contribution := preload("res://r02/map/contribution.gd")
+const Share := preload("res://r02/insignia/share.gd")
+var _tracking := false
+var _signs: Array[Share] = []
 var _groups_on_map: Array[Button] = []
 var _enabled := false
 var _suggested := ""
@@ -110,6 +114,11 @@ func _ready() -> void:
 	_pin = _button("", Rect2(950, 630, 290, 58), _set_focus)
 	for i in 2:
 		var draft := _button("Собрать отряд %d на карте" % (i + 1), Rect2(636 + i * 310, 448, 294, 52), _draft_group.bind(i))
+		var sign := Share.new()
+		draft.add_child(sign)
+		sign.position = Vector2(10, 12)
+		_signs.append(sign)
+		draft.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		draft.hide()
 		_groups_on_map.append(draft)
 	_tree.hide()
@@ -150,6 +159,7 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_current = view.skills
 	_tree.hide()
 	_enabled = view.get("focus_enabled", false)
+	_tracking = view.get("contribution_enabled", false)
 	_focus = view.focus if _enabled and view.get("focus") is Dictionary else {}
 	_suggested = str(view.skills.get("suggested_id") if view.skills.get("suggested_id") != null else "")
 	_previous_node = ""
@@ -322,33 +332,44 @@ func _render(message: String) -> void:
 
 
 func _distribution(lines: PackedStringArray, reviewing: bool) -> void:
+	for sign in _signs:
+		sign.clear()
 	for button in _groups_on_map:
 		button.hide()
 	_detail.size.y = 408
 	if reviewing or selected != _focus.get("id") or not _focus.get("distribution") is Dictionary:
 		return
 	var plan: Dictionary = _focus.distribution
+	if _tracking and _focus.get("contribution") is Dictionary:
+		lines.insert(1, "\n".join(Contribution.totals(_focus.contribution)))
 	if plan.groups.size() != 2:
 		if not plan.reason.is_empty() and not _focus.get("funded", false):
 			lines.append("Два отряда · " + plan.reason)
 		return
 	_detail.size.y = 342
-	var description := PackedStringArray(["Два отряда · расчёт за одну победу каждого"])
+	var description := PackedStringArray(["Два отряда · прогноз"])
 	for i in 2:
 		var group: Dictionary = plan.groups[i]
-		var caption := "%d. %s · %s · %s · +%s золота" % [i + 1, ", ".join(group.names),
-			group.title, "базовая" if int(group.difficulty) == 0 else "укрепление", group.gold]
+		var ready: bool = not _tracking or not group.get("group_key", "").is_empty()
+		var sign := _signs[i]
+		var caption := "%d. %s · %s · %s" % [i + 1, ", ".join(group.names),
+			group.title, "базовая" if int(group.difficulty) == 0 else "укрепление"]
+		if ready and sign.preview(group):
+			caption += " · " + sign.caption
 		if not group.repeat_reason.is_empty():
-			caption += "\nПовтор · " + group.repeat_reason
+			caption += "\n" + ("Повтор · " if ready else "") + group.repeat_reason
 		description.append(caption)
 		var button := _groups_on_map[i]
+		button.text = "Отряд %d → карта" % (i + 1) if ready else "Отряд %d недоступен" % (i + 1)
 		button.tooltip_text = caption + "\nТолько подготовка выбранного отряда. Отправка отдельно."
-		button.disabled = _pending or _refresh
+		button.disabled = _pending or _refresh or not ready
 		button.show()
 	description.append(plan.text)
 	description.append("Останется собрать · золото %s · металл %s" % [plan.missing_after.gold, plan.missing_after.metal])
 	description.append("Каждый отряд готовится отдельно. Перед отправкой проверьте строй.")
-	lines.insert(1, "\n".join(description))
+	if _tracking:
+		description.append("При отправке с тем же составом и маршрутом учтём вклад в цель. Места можно поменять.")
+	lines.insert(2 if _tracking and _focus.get("contribution") is Dictionary else 1, "\n".join(description))
 
 
 func _draft_group(index: int) -> void:
@@ -359,7 +380,7 @@ func _draft_group(index: int) -> void:
 	_render("")
 	travel.emit("map", {"id":selected, "title":_focus.title, "gold":int(_focus.cost.gold),
 		"metal":int(_focus.cost.metal), "selected":false, "source_route":group.route_id,
-		"source_difficulty":group.difficulty, "distribution":_focus.distribution.duplicate(true), "group":index})
+		"source_difficulty":group.difficulty, "distribution":Contribution.snapshot(_focus.distribution), "group":index, "track_group":_tracking})
 
 
 func _open_tree() -> void:
