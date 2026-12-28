@@ -92,9 +92,11 @@ static func contacts(hits: Array, members: Array) -> String:
 	for hit in hits:
 		var id := int(hit.victim_id)
 		if not totals.has(id):
-			totals[id] = [0, 0]
+			totals[id] = [0, 0, 0, 0]
 		totals[id][0] += int(hit.damage)
 		totals[id][1] += int(hit.shield_loss)
+		totals[id][2] = int(hit.hp)
+		totals[id][3] = int(hit.shield)
 		var actor := int(hit.actor_id)
 		var action := [int(hit.tick), actor, hit.action_id]
 		if action != last:
@@ -107,17 +109,15 @@ static func contacts(hits: Array, members: Array) -> String:
 	var ids := totals.keys()
 	ids.sort()
 	for id in ids:
-		summary.append("Цель №%d    ·    урон %d    ·    снято щита %d" % [id, totals[id][0], totals[id][1]])
+		summary.append("Цель №%d    ·    здоровье %d (−%d)    ·    щит %d (−%d)" % [id, totals[id][2], totals[id][0], totals[id][3], totals[id][1]])
 	return "\n".join(summary) + "\n\nПо попаданиям · потеря → остаток\n" + "\n".join(lines)
 
 
 func report(battle: Dictionary, members: Array, who: String) -> void:
 	var rows := remaining(battle.get("opening"))
 	var left := forecast(rows)
-	if battle.get("remaining") is Array and not battle.remaining.is_empty():
-		left += "\n\nФакт после залпа\n\n" + forecast(battle.remaining)
 	_column(0, "Прогноз при входе · после залпа", left)
-	var detail := "Показаны потери от залпа. Щит может появиться после попадания.\n\n"
+	var detail := "Остаток при последнем попадании и общие потери. Щит может появиться после удара.\n\n"
 	_column(1, "Факт · все участники", detail + contacts(battle.volley_hits, members))
 	_open(int(battle.room), who, "К итогу")
 

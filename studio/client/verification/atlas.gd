@@ -111,7 +111,7 @@ func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
 	var original: Dictionary = _game.snapshot.duplicate(true)
 	_press(_home._buttons.begin)
 	if not await _page("map"): return false
-	if not _check(_map._routes.size() == 8, "Состав карты"): return false
+	if not _check(_map._routes.size() >= 8, "Состав карты"): return false
 	var seen := {}
 	for i in _map._routes.size():
 		var variant: Dictionary = _map._routes[i]
@@ -126,12 +126,17 @@ func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
 		for row in variant.loot:
 			sum += int(row.percent)
 		if not _check(variant.loot.is_empty() or sum == 100, "Неверная сумма шансов"): return false
+	for key in [Vector2i(0,0), Vector2i(1,0), Vector2i(2,0), Vector2i(3,0),
+			Vector2i(3,1), Vector2i(4,0), Vector2i(4,1), Vector2i(5,0)]:
+		if not _check(seen.has(key), "Пропал исходный вариант карты"): return false
 	_map._navigate(0)
 	for i in 3:
 		if not _check(_map._routes[i].unlocked == (i<unlocked), "Неверные условия доступа"): return false
 	if unlocked<3:
+		_map._navigate(unlocked)
 		_press(_map._cards[unlocked])
 		if not _check(_map._depart.disabled and _map._loot.disabled, "Доступен закрытый маршрут"): return false
+	_map._navigate(route)
 	_press(_map._cards[route])
 	if not _check(_map._selected==route and not _map._depart.disabled, "Выбор маршрута"): return false
 	await _picture("map_"+tag)

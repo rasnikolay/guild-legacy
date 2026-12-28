@@ -631,8 +631,15 @@ func _show_opening(route: Dictionary) -> void:
 		if not Navigator.matches_team(route, entry.hero_ids, team):
 			continue
 		var lines := PackedStringArray(["После первых мощных ударов", ", ".join(_party.member_names())])
+		if int(route.id) == 2:
+			lines.append("Пять целей · остаток здоровья по номерам")
 		for room in entry.opening:
 			lines.append("Зал %d · осталось целей %d · щит %d" % [int(room.room), int(room.targets), int(room.shield)])
+			if int(route.id) == 2 and room.get("remaining", []).size() == 5:
+				var hp := PackedStringArray()
+				for target in room.remaining:
+					hp.append("№%d · %d" % [int(target.id), int(target.hp)])
+				lines.append("   ".join(hp))
 			if Navigator.ordered(route) and int(room.room) == 3:
 				for target in room.get("remaining", []):
 					if int(target.id) == 1:

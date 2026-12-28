@@ -94,6 +94,7 @@ func _run() -> void:
 	panel._all_free.pressed.emit()
 	_check(panel.slots == ["","","","","2"], "Устаревший просмотр не должен менять расстановку")
 	_preview()
+	_volley()
 	panel.queue_free()
 	quit(1 if _failed else 0)
 
@@ -108,3 +109,40 @@ func _preview() -> void:
 	_check(not Comparison.summary(row).contains("Шаг 76"), "При победе залпом следующий удар не должен появляться")
 	row.reason = "Герой занят"
 	_check(Comparison.summary(row) == row.reason, "Причина недоступности должна заменять числа")
+
+
+func _volley() -> void:
+	var nav := preload("res://r02/map/navigator.gd")
+	var detail := preload("res://r02/map/volley.gd")
+	var base := {"id":2, "difficulty":0, "condition":"normal"}
+	var hard := {"id":2, "difficulty":1, "condition":"retinue"}
+	var routes := [base, {"id":3}, hard]
+	_check(nav.page(routes, 2) == [0,2] and nav.sequence(routes) == [0,2,1], "Сложности должны быть рядом")
+	var people := ["3","1","2"]
+	_check(not nav.matches_team(hard, ["1","2","3"], people), "Перестановка должна менять прогноз")
+	_check(nav.matches_team(base, ["1","2","3"], people) and people == ["3","1","2"], "Старый прогноз не должен менять места")
+	var expected := [2,3,0,1,2]
+	var hits := []
+	var rows := []
+	for i in 5:
+		rows.append({"id":i+1, "hp":expected[i], "shield":0})
+		hits.append({"tick":16, "actor_id":0, "action_id":5, "victim_id":i+1,
+			"damage":16, "hp":expected[i], "shield_loss":0, "shield":0})
+	var text := detail.contacts(hits, [{"actor_id":0, "name":"А"}])
+	_check(text.count("Шаг 16") == 1 and text.count("Цель №") == 5, "Один удар должен сохранить пять попаданий")
+	_check(detail.forecast(rows).contains("№3    ·    здоровье 0"), "Павшая цель должна остаться под прежним номером")
+	var panel := Comparison.new()
+	root.add_child(panel)
+	var slots := ["3","","1","","2"]
+	base.title = "Путь"
+	base.key = "key"
+	panel.open(base, slots, _hero("1"), 2, "", false)
+	var row := {"name":"Первый", "preset":0, "reason":"", "items":[], "skills":"",
+		"preview":{"max_hp":30, "group":8, "shielded":8, "opening":{"targets":4, "shield":0, "remaining":rows}}}
+	panel.receive({"hero_id":"1", "room":2, "route_id":2, "difficulty":0, "sets":[row,row]})
+	panel._inspect.pressed.emit()
+	_check(panel._volley.visible and not panel._back.visible, "Подробности должны закрыть управление сравнением")
+	panel.leave()
+	_check(panel.visible and panel._inspect.has_focus() and panel._request.slots == slots and panel._request.room == 2,
+		"Назад должен восстановить строй, зал и кнопку")
+	panel.queue_free()

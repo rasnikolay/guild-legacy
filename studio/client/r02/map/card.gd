@@ -39,6 +39,8 @@ func configure(route: Dictionary, picture: Texture2D, face: Font) -> void:
 		record.append("Рекорд  " + route.best)
 	$Record.text = "    ·    ".join(record)
 	$Detail.text = route.detail
+	if Navigator.ordered(route) and route.unlocked:
+		$Detail.text = "В финале пять целей. Порядок ударов влияет на остаток щита."
 	if Navigator.approach(route) and route.unlocked:
 		var drops := PackedStringArray()
 		for item in route.loot:
