@@ -7,6 +7,61 @@ const TILE := Color("bc5d3b")
 const SHALE := Color("779699")
 
 
+# Draw only the selected, open departure. The same seal fits a 76×76
+# inset on a comparison card and the existing 80×80 map focus.
+static func harbor(canvas: CanvasItem, route: Dictionary, center: Vector2) -> void:
+	if route.get("unlocked") != true or route.get("location_id") != 10:
+		return
+	var task: Variant = route.get("id")
+	if task != 3 and task != 4:
+		return
+	var rank: Variant = route.get("difficulty")
+	canvas.draw_set_transform(center)
+	canvas.draw_circle(Vector2.ZERO, 36, DARK, true, -1, true)
+	canvas.draw_circle(Vector2.ZERO, 34, Color("24475a"), true, -1, true)
+	canvas.draw_arc(Vector2.ZERO, 35, 0, TAU, 56, BRASS, 2, true)
+	for y in [13, 18, 23]:
+		var span := 35 - y / 2.0
+		canvas.draw_line(Vector2(-span,y), Vector2(span,y), Color("589692"), 2, true)
+	canvas.draw_set_transform(center + Vector2(-7, -1), 0, Vector2.ONE * 0.9)
+	draw(canvas, 10)
+	canvas.draw_set_transform(center)
+	canvas.draw_line(Vector2(-19,8), Vector2(3,8), DARK, 2, true)
+	if rank == 0 or rank == 1:
+		for i in range(int(rank) + 1):
+			var top := Vector2(0, -30 + i * 7)
+			var cut := PackedVector2Array([top + Vector2(-9,4),top,top + Vector2(9,4)])
+			canvas.draw_polyline(cut, DARK, 6, true)
+			canvas.draw_polyline(cut, PALE if rank == 0 else Color("ff9961"), 3, true)
+	canvas.draw_set_transform(center + Vector2(13, 9))
+	if task == 3:
+		_cargo(canvas)
+	else:
+		_coil(canvas)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
+static func _cargo(canvas: CanvasItem) -> void:
+	canvas.draw_rect(Rect2(-13,-12,26,25), DARK)
+	canvas.draw_rect(Rect2(-11,-10,22,21), BRASS)
+	canvas.draw_rect(Rect2(-8,-7,16,15), Color("8c4532"))
+	canvas.draw_line(Vector2(-8,-7), Vector2(8,8), PALE, 3, true)
+	canvas.draw_line(Vector2(-8,8), Vector2(8,-7), BRASS, 3, true)
+	canvas.draw_rect(Rect2(-10,-10,20,2), PALE)
+
+
+static func _coil(canvas: CanvasItem) -> void:
+	canvas.draw_circle(Vector2.ZERO, 15, DARK, true, -1, true)
+	for r in [7, 12]:
+		canvas.draw_arc(Vector2.ZERO, r, 0, TAU, 32, BRASS, 3.5, true)
+		canvas.draw_arc(Vector2.ZERO, r, PI, 1.8 * PI, 12, PALE, 2, true)
+	for i in 12:
+		var ray := Vector2.from_angle(i * TAU / 12)
+		canvas.draw_line(ray * 10, ray.rotated(0.13) * 14, Color("854532"), 1.5, true)
+	canvas.draw_line(Vector2(-5,5), Vector2(-16,15), DARK, 6, true)
+	canvas.draw_line(Vector2(-5,5), Vector2(-16,15), PALE, 3, true)
+
+
 # В локальных координатах медальона, после установки масштаба картой.
 static func draw(canvas: CanvasItem, id: int) -> void:
 	match id:
