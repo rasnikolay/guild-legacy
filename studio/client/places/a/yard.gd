@@ -58,9 +58,9 @@ func set_briefing(briefing: Variant) -> void:
 				"complete" when left and right:
 					next = Mark.ROOF
 	var lesson: Variant = briefing.get("lesson") if next == Mark.ROOF else null
-	var trained := lesson is Dictionary and lesson.get("training") == true
-	var paired := trained and lesson.get("watch") == true
-	var bench := trained and lesson.get("infirmary") == true
+	var trained: bool = lesson is Dictionary and lesson.get("training") == true
+	var paired: bool = trained and lesson.get("watch") == true
+	var bench: bool = trained and lesson.get("infirmary") == true
 	if _mark != next or _paired != paired or _bench != bench:
 		_mark = next
 		_paired = paired
