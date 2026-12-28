@@ -114,9 +114,34 @@ func _comparison() -> Dictionary:
 	return trip
 
 
+func _search() -> Dictionary:
+	if _mode != 1 or _stale or not _offer.is_empty() or not _view.get("reforge_search") is Dictionary:
+		return {}
+	var search: Dictionary = _view.reforge_search
+	var row: Dictionary = _view.reforge
+	if (not search.has_all(["campaign_id", "revision", "item_id", "hero_id", "owner_id", "rank",
+			"route_id", "difficulty", "grant_version", "index", "title", "condition", "base",
+			"percent", "issued_trait", "effective_trait", "wanted_trait"])
+			or search.item_id != _view.item_id or search.owner_id != _view.get("owner_id")
+			or search.rank != _view.get("rank") or not row.get("allowed", false)
+			or row.get("key", "").is_empty() or search.issued_trait not in ["group", "shield"]
+			or search.effective_trait != row.before.effective_trait
+			or search.wanted_trait != row.after.effective_trait):
+		return {}
+	return search
+
+
 func _compare_routes() -> void:
+	if _pending or not _compare.is_visible_in_tree():
+		return
+	var search := _search()
+	if not search.is_empty():
+		_pending = true
+		_render()
+		travel.emit({"route_id":search.route_id, "difficulty":search.difficulty, "reforge_search":search}, _view.item_id)
+		return
 	var trip := _comparison()
-	if _pending or trip.is_empty() or not _compare.is_visible_in_tree():
+	if trip.is_empty():
 		return
 	var source: Dictionary = trip.routes[0].duplicate()
 	source.workshop = trip
@@ -191,9 +216,16 @@ func _render(message := "") -> void:
 	if not str(row.get("reason", "")).is_empty():
 		lines.append(row.reason)
 	var trip := _comparison()
-	_compare.visible = not trip.is_empty()
+	var search := _search()
+	_compare.visible = not trip.is_empty() or not search.is_empty()
 	_compare.disabled = locked or not _compare.visible
-	if _compare.visible:
+	if not search.is_empty():
+		var traits := {"group":"по группе", "shield":"против щита"}
+		_compare.text = "Искать другой клинок · %s%%" % search.percent
+		_compare.tooltip_text = "Осмотреть путь без оплаты. Цель и отправка выбираются отдельно."
+		lines.append("При выдаче №%s · %s. Можно оставить его и все наборы как есть.\n%s · при победе %s%% на другой клинок %s, база %s, заточка +0." % [
+			search.item_id, traits[search.issued_trait], search.title, search.percent, traits[search.wanted_trait], search.base])
+	elif not trip.is_empty():
 		_compare.text = "Сравнить пути для №" + _view.item_id
 		_compare.tooltip_text = "Открыть карту без отправки. Разбор, заказ и оплата требуют отдельного выбора."
 		var manual: Dictionary = trip.routes[0]
