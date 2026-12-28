@@ -226,13 +226,18 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	_edge.visible = _route_id == 1
 	if view.has("heroes"):
 		var identities: Array[String] = []
+		var lower_rear := false
 		for row: Dictionary in view.heroes:
 			identities.append(str(row.hero_id))
+			lower_rear = lower_rear or int(row.slot) == 4
 		var colors := Company.palette(identities)
 		for row: Dictionary in view.heroes:
 			var member := Fighter.new()
 			var solo: bool = _route_id == 0 and view.heroes.size() == 1 and int(row.slot) in [0,1]
 			member.join_party(SLOTS[int(row.slot)], row, colors[str(row.hero_id)], solo)
+			# The rear blade and front seal almost touch at rest. Keep the
+			# gap through the swing, recovery and loss of a party member.
+			member.clear_rear_blade = lower_rear and member.slot == 1
 			member.equip(row.get("equipment", {}))
 			_members[int(row.actor_id)] = member
 			_actors.add_child(member)

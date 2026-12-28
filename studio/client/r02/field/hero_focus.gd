@@ -214,8 +214,16 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, 44, angle - 1.33, angle + 1.33, 24, INK, 9.0, true)
 		draw_arc(Vector2.ZERO, 44, angle - 1.33, angle + 1.33, 24, tone, 4.0, true)
 	draw_set_transform(Vector2.ZERO)
-	# The compact formation already carries a personal seal beside HP.
-	if not _badge.visible:
+	# Carry the personal colour behind the role without stamping a second
+	# emblem next to the identical mark beside HP on older snapshots.
+	if _badge.visible:
+		var pin := _badge.get_rect().get_center()
+		var ribbon := PackedVector2Array([pin + Vector2(-10,4), pin + Vector2(10,4),
+				pin + Vector2(9,25), pin + Vector2(0,19), pin + Vector2(-9,25)])
+		draw_colored_polygon(ribbon,INK)
+		draw_polyline(PackedVector2Array([pin + Vector2(-7,13),pin + Vector2(-7,21),
+				pin + Vector2(0,16),pin + Vector2(7,21),pin + Vector2(7,13)]),tone,2.4,true)
+	elif hero.slot < 0:
 		Company.stamp(self, hero.position + Vector2(-54, 0), hero.emblem, 9)
 	for windup: Dictionary in _windups:
 		var source := int(windup.get("actor_id", -1))

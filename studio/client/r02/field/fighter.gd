@@ -91,6 +91,7 @@ var escort := ""
 var slot := -1
 var chosen := 0
 var emblem := 0
+var clear_rear_blade := false
 var _care: Mend
 
 
@@ -487,7 +488,7 @@ func reach() -> Vector2:
 
 func _bar_rect() -> Rect2:
 	if _hero and _compact:
-		return Rect2(-34, 34, 58, 6)
+		return Rect2(-10 if clear_rear_blade else -34, 34, 58, 6)
 	var offset := -22.0 if _hero else (0.0 if _compact else 14.0)
 	var center := Vector2(offset, 46.0 if _compact else _radius * 0.66 + 19.0).round()
 	if _bar_above:
