@@ -1,7 +1,5 @@
 extends "res://verification/squad_entry.gd"
 
-# Оба варианта добычи на этой дороге имеют одно название в первой
-# шестёрке экземпляров. Правило между выходами затронет только новую вещь.
 var _bag
 var _receipt
 var _rules
@@ -105,7 +103,9 @@ func _run() -> void:
 	if not await _wait("home") or not await _prepare():
 		return
 	_slots = [_owner, _team[0], _team[1], "", ""]
-	if not await _win():
+	# У №7 и №8 разная отделка. Оставляем №7 в сумке и сравниваем
+	# №8 и №9 из одной шестёрки по names::labels.
+	if not await _win() or not await _win():
 		return
 	var first: Dictionary = _receipt._attempt.duplicate(true)
 	if not await _enable_sort(first.find_id):
@@ -114,7 +114,7 @@ func _run() -> void:
 	if not await _win():
 		return
 	var second: Dictionary = _receipt._attempt.duplicate(true)
-	if not _check(first.title == second.title and first.find_id != second.find_id
+	if not _check(first.title == second.title and first.find_id == "8" and second.find_id == "9"
 			and first.attempt_id != second.attempt_id, "Нужны разные одноимённые экземпляры"):
 		return
 	var gold: String = _game.snapshot.gold
