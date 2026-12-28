@@ -44,6 +44,9 @@ var _all: Button
 var _clear: Button
 var _review: Button
 var _forge: Button
+var _pin: Button
+var _pin_enabled := false
+var _pin_id := ""
 var _prev: Button
 var _next: Button
 var _rows: Dictionary = {}
@@ -89,7 +92,8 @@ func _ready() -> void:
 	_back = _button(_stage, Rect2(1036, 20, 208, 44), "Назад   Esc", _leave)
 	_place(_stage, _filters, Rect2(36, 84, 1208, 46))
 	_filters.add_theme_constant_override("separation", 12)
-	_search.placeholder_text = "Поиск по названию"
+	_search.placeholder_text = "Название, № или свойство"
+	_search.tooltip_text = "Например, №12, группа или щит. Номер проверяется целиком."
 	_search.clear_button_enabled = true
 	_search.size_flags_horizontal = SIZE_EXPAND_FILL
 	_filters.add_child(_search)
@@ -112,6 +116,8 @@ func _ready() -> void:
 	_details.add_theme_color_override("default_color", LIGHT)
 	_details.focus_mode = FOCUS_ALL
 	_forge = _button(panel, Rect2(18, 328, 378, 46), "В кузницу", _open_forge)
+	_pin = _button(panel, Rect2(212, 328, 184, 46), "Закрепить", _toggle_pin)
+	_pin.hide()
 	_prev = _button(_stage, Rect2(36, 556, 58, 42), "‹", _turn.bind(-1))
 	_page_label = _label(_stage, Rect2(108, 556, 242, 42), 17, SOFT)
 	_next = _button(_stage, Rect2(354, 556, 58, 42), "›", _turn.bind(1))
@@ -251,6 +257,7 @@ func open_recent(ids: Array) -> void:
 
 
 func begin(new_only: bool, picking: bool) -> void:
+	_pin_id = ""
 	_recent = []
 	if _fresh.item_count > 3:
 		_fresh.remove_item(3)
@@ -323,6 +330,10 @@ func present(view: Dictionary) -> void:
 	if view.get("rules") is Dictionary and view.get("history") is Array:
 		_sorting = {"rules":view.rules, "history":view.history, "metal":view.metal, "message":""}
 		_rules_button.text = "Авторазбор · вкл." if view.rules.automatic else "Авторазбор · выкл."
+	_pin_enabled = view.get("pin_enabled", false)
+	var pin_id := _pin_id
+	_pin_id = ""
+	var marked := _chosen.has(pin_id)
 	_surplus_enabled = view.get("surplus_enabled", false)
 	var reviewing := not _offer.is_empty()
 	_rows.clear()
@@ -335,6 +346,9 @@ func present(view: Dictionary) -> void:
 	_balance.text = "Металл   %s" % view.metal
 	_changed = view.code == "changed"
 	_message.text = view.message
+	if not pin_id.is_empty() and _rows.has(pin_id) and _rows[pin_id].pinned and marked:
+		_chosen.erase(pin_id)
+		_message.text = "Вещь №%s закреплена. Отметка разбора снята, остальные сохранены." % pin_id
 	if not _offer.is_empty():
 		_page = 0
 		_selected = _offer.ids[0]
@@ -350,7 +364,8 @@ func present(view: Dictionary) -> void:
 			_quality.select(0)
 			_fresh.select(0)
 		_selected = focus_id
-		_scroll_y = 0
+		if pin_id != focus_id:
+			_scroll_y = 0
 		_automatic.hide()
 		_stage.show()
 	_refresh()
@@ -377,11 +392,14 @@ func present(view: Dictionary) -> void:
 					_scroll.ensure_control_visible.call_deferred(inspect)
 		if _selected.is_empty():
 			_search.grab_focus()
-		if focus_id.is_empty():
+		if not pin_id.is_empty() and pin_id == _selected and _pin.visible and not _pin.disabled:
+			_pin.grab_focus()
+		if focus_id.is_empty() or pin_id == focus_id:
 			_scroll.set_deferred("scroll_vertical", _scroll_y)
 
 
 func show_error(message: String) -> void:
+	_pin_id = ""
 	process_mode = PROCESS_MODE_INHERIT
 	if _automatic.visible:
 		_pending = false
@@ -409,13 +427,24 @@ func _rarity(row: Dictionary) -> int:
 	return ["#c6cfd3", "#9ce3b9", "#96caff"].find(row.color) + 1
 
 
+static func search_matches(row: Dictionary, query: String) -> bool:
+	var term := query.strip_edges().to_lower()
+	if term.is_empty():
+		return true
+	if term.begins_with("№") or term.begins_with("#") or term.is_valid_int():
+		return row.id == term.trim_prefix("№").trim_prefix("#").strip_edges()
+	var traits := {"group":"группа по группе group", "shield":"щит по щиту shield"}
+	var effect: String = traits.get(row.get("effective_trait", ""), "")
+	return row.name.to_lower().contains(term) or effect.contains(term) or str(row.get("effect", "")).to_lower().contains(term)
+
+
 func _matches(row: Dictionary) -> bool:
 	if _fresh.selected == 3 and row.id not in _recent:
 		return false
 	return (_slot.selected == 0 or int(row.slot) == _slot.selected - 1) \
 		and (_quality.selected == 0 or _quality.selected == _rarity(row)) \
 		and (_fresh.selected in [0, 3] or bool(row["new"]) == (_fresh.selected == 1)) \
-		and row.name.to_lower().contains(_search.text.strip_edges().to_lower())
+		and search_matches(row, _search.text)
 
 
 func _before(a: Dictionary, b: Dictionary) -> bool:
@@ -539,6 +568,9 @@ func _inspect(id: String) -> void:
 		var inspect: Button = line.get_node("Inspect")
 		var active: bool = inspect.get_meta("item") == id
 		inspect.add_theme_stylebox_override("normal", _box(Color("28434a") if active else Color("152a33"), GOLD if active else Color("3c5660")))
+	_pin.disabled = id.is_empty() or not _rows[id].get("can_pin", false) or not str(_rows[id].get("busy_reason", "")).is_empty()
+	_pin.text = "Открепить" if not id.is_empty() and _rows[id].pinned else "Закрепить"
+	_pin.tooltip_text = "" if id.is_empty() else _rows[id].get("busy_reason", "")
 	_forge.disabled = id.is_empty() or not _rows[id].can_forge
 	_forge.tooltip_text = ""
 	if not id.is_empty() and _forge.disabled:
@@ -582,6 +614,8 @@ func _summary() -> void:
 	_title.text = "Проверка разбора" if reviewing else ("Кузница · Выбор вещи" if _picking else "Сумка")
 	_back.text = "Отмена   Esc" if reviewing else "Назад   Esc"
 	_forge.visible = not reviewing
+	_pin.visible = _pin_enabled and not reviewing and not _picking
+	_forge.size.x = 184 if _pin.visible else 378
 	for node in [_keep_label, _reserve, _surplus, _scope]:
 		node.visible = _surplus_enabled and not reviewing and not _picking and not _batch
 	_mode.visible = not reviewing and not _picking
@@ -675,6 +709,15 @@ func _review_selection() -> void:
 func _pick(id: String) -> void:
 	_selected = id
 	_open_forge()
+
+
+func _toggle_pin() -> void:
+	if _pending or _pin.disabled or not _pin.is_visible_in_tree() or not _offer.is_empty():
+		return
+	_remember()
+	_pin_id = _selected
+	var row: Dictionary = _rows[_selected]
+	_send({"op":"pin", "key":row.key, "pinned":not row.pinned})
 
 
 func _open_forge() -> void:
