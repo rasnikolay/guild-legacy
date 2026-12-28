@@ -33,7 +33,8 @@ func _run() -> void:
 	panel._home.pressed.emit()
 	_check(panel.members().is_empty(), "Основатель может остаться дома")
 	panel._tabs[1].pressed.emit()
-	_check(_calls.is_empty(), "Просмотр не должен принимать героя")
+	_check(_calls.is_empty() and not panel._gear.visible and not panel._cards[1]._badge.visible
+		and panel._join.is_visible_in_tree(), "Кандидат должен ждать приёма без роли и снаряжения")
 	panel._join.pressed.emit()
 	_check(_calls == [{"op":"company", "key":"join"}], "Требуется явный приём")
 	view.company.recruits.clear()
@@ -48,6 +49,9 @@ func _run() -> void:
 	panel._places[4].pressed.emit()
 	_check(panel.slots == ["2","","","","1"], "Перестановка должна сохранить пустые места")
 	panel._tabs[1].pressed.emit()
+	panel._gear.pressed.emit()
+	_check(panel._save[0].is_visible_in_tree() and not panel._places[0].is_visible_in_tree(),
+		"Снаряжение должно открываться отдельно от выбора места")
 	panel._save[0].pressed.emit()
 	_check(_calls.size() == 1, "Запись должна ждать подтверждения")
 	panel._confirm.pressed.emit()
@@ -106,6 +110,7 @@ func _run() -> void:
 	_tracking()
 	_volley()
 	_trial_teams()
+	_split_party()
 	await _quick_map()
 	await _chapter_routes()
 	_watch_from_report()
@@ -272,6 +277,7 @@ func _quick_map() -> void:
 		"Из итога должен открыться выбранный участник")
 	view.erase("retry_slots")
 	screen._party._places[0].pressed.emit()
+	screen._party._gear.pressed.emit()
 	screen._party._sets[0].pressed.emit()
 	_check(sent == [{"op":"company_preview", "key":"first2"}], "Смена набора должна сначала открыть проверку")
 	view.company_offer = {"save":false, "key":"review", "before":["А"], "after":["Б"]}
@@ -280,6 +286,8 @@ func _quick_map() -> void:
 	_check(sent.back() == {"op":"map", "refresh":true}, "Отмена должна сохранить цель")
 	view.erase("company_offer")
 	screen.present(view)
+	screen._party.leave()
+	_check(screen._party._gear.has_focus(), "Из снаряжения нужно вернуться к выбранному герою")
 	screen._party.leave()
 	_check(screen._party.slots == ["2","","1","",""] and screen._depart.has_focus() and sent.size() == 2,
 		"Отмена должна сохранить места и вернуть фокус без отправки")
@@ -382,6 +390,46 @@ func _trial_teams() -> void:
 	board._start.pressed.emit()
 	board._start.pressed.emit()
 	_check(calls.size() == n + 1 and calls.back() == {"op":"confirm","key":"fresh"}, "Подтверждение должно быть однократным")
+	panel.queue_free()
+
+
+func _split_party() -> void:
+	var panel := Party.new()
+	root.add_child(panel)
+	var calls := []
+	panel.requested.connect(func(command): calls.append(command))
+	var original := ["2", "", "3", "", "1"]
+	var pair := ["2", "", "3", "", ""]
+	var single := ["", "", "", "", "1"]
+	var view := {"company":{"limit":3, "slots":original, "heroes":[_hero("1"), _hero("2"), _hero("3")], "recruits":[]},
+		"party_home":{"heroes":[{"id":"2"}, {"id":"1","role":{"id":"guard","title":"Страж","effect":"Защита"}}]}}
+	view.company.heroes[0].name = "А"
+	view.company.heroes[1].name = "А"
+	var route := {"id":1, "difficulty":0, "title":"Путь", "key":"route", "cleared":true, "unlocked":true}
+	panel.configure(view, -1, false)
+	panel.allow_trial(route, "Есть цель")
+	panel.open("1")
+	_check(panel._places[4].text.contains("№1 А") and panel._places[0].text.contains("№2 А")
+		and panel._hint.text == "Защита" and not panel._cards[1]._badge.visible,
+		"У тёзок место и нынешняя роль должны определяться по номеру")
+	panel._split.pressed.emit()
+	_check(calls.is_empty() and not panel._split.visible, "Запрет общей отправки должен исключить быстрое разделение")
+	panel.allow_trial(route, "")
+	panel._split.pressed.emit()
+	var board := panel.teams
+	_check(calls == [{"op":"opening","key":"route","slots":pair}], "Сначала проверяется пара без перестановки")
+	board.receive("opening", {"route_id":1, "difficulty":0, "slots":pair, "hero_ids":["2","3"]})
+	board.receive("opening", {"route_id":1, "difficulty":0, "slots":single, "hero_ids":["1"]})
+	_check(calls.size() == 3 and calls.back() == {"op":"teams_preview","key":"route","slots":[pair, single]},
+		"Проверка должна сохранить заднее место одиночки")
+	board.receive("teams_preview", {"route_id":1,"difficulty":0,"allowed":true,"key":"ready",
+		"teams":[{"slots":pair,"reason":""},{"slots":single,"reason":""}]})
+	_check(not board._start.disabled, "После проверки нужна отдельная кнопка отправки")
+	panel.leave()
+	_check(panel.slots == original and calls.size() == 4 and calls.back() == {"op":"map","refresh":true},
+		"Отмена до подтверждения должна вернуть тройку без отправки")
+	panel.configure(view, -1, true)
+	_check(panel.slots == original and panel._tabs[0].has_focus(), "Обновление карты должно сохранить героя и места")
 	panel.queue_free()
 
 
