@@ -75,6 +75,7 @@ func _open(view: Dictionary) -> void:
 
 
 func _preview() -> bool:
+	_calls.clear()
 	var view := _view()
 	view.routes[1].openings.clear()
 	_open(view)
@@ -96,6 +97,54 @@ func _preview() -> bool:
 	return _calls.size() == 1 and _map.selection() == Vector2i(7,0)
 
 
+func _editor() -> bool:
+	var view := _view()
+	view.cycles_enabled = true
+	view.teams_enabled = true
+	view.routes[1].location_id = 1
+	_map.present(view)
+	var places = _map._places
+	_map._expand_paths()
+	places._pins[1].pressed.emit()
+	places.edit.pressed.emit()
+	var party = _map._party
+	if not party.visible or party._trial_route.get("key") != "2" or party.cycles_key != "2" or _map.selection() != Vector2i(7,0):
+		return false
+	party.leave()
+	if not places.visible or places._selected != 1 or not places.edit.has_focus():
+		return false
+	places.cancel()
+	if _map.selection() != Vector2i(7,0) or _map._party_pair() != Vector2i(7,0):
+		return false
+	_map._expand_paths()
+	places._pins[1].pressed.emit()
+	places.choose.pressed.emit()
+	return _map.selection() == Vector2i(2,0) and _calls.is_empty()
+
+
+func _continuation() -> bool:
+	var view := _view()
+	var entry: Dictionary = view.routes[0].openings[0]
+	entry.slots = ["1","2","3","",""]
+	entry.hero_ids = ["1","2","3"]
+	entry.personal_warnings = []
+	var source := {"attempt_id":"17","assignment_id":"11","route_id":7,"difficulty":0,"slots":SLOTS,
+		"personal":{"hero_id":"1","id":"rally","missing_level":3,"missing_uses":1,"available":true,
+			"reason":"","reached":false,"keep_target":false}}
+	view.retry = {"attempt_id":"17","route_id":7,"difficulty":0,"slots":SLOTS,"goal_key":"","reason":"","continuation":source}
+	_map.present(view)
+	_map.open_remaining(source, view.retry)
+	if _calls != [{"op":"opening","key":"7","slots":SLOTS}] or _map._repeat.visible:
+		return false
+	_map.receive_teams("opening",_forecast(7))
+	var panel = _map._repeat
+	panel.personal.select(1)
+	panel.personal.item_selected.emit(1)
+	var ok: bool = panel.visible and panel._details.text.contains("Три зала") and not panel.paths.visible
+	panel.cancel()
+	return ok and _calls.size() == 1
+
+
 func _run() -> void:
 	root.add_child(_map)
 	_map.show()
@@ -103,6 +152,10 @@ func _run() -> void:
 	await process_frame
 	if not _excluded():
 		push_error("Для смены пути нужны точный рубеж, места и три зала")
+	elif not _editor():
+		push_error("Редактор должен видеть осматриваемый путь до отмены или явного выбора")
+	elif not _continuation():
+		push_error("Продолжение должно уточнить личный прогноз по пяти местам")
 	elif not _preview():
 		push_error("Осмотр, Esc и смена ключа должны сохранить исходный путь без отправки")
 	else:
