@@ -5,6 +5,7 @@ var _before: Array
 var _source := {}
 var _choice := -1
 var _slot := -1
+var _require_link := false
 
 
 func _isolated(folder: String) -> bool:
@@ -73,6 +74,8 @@ func _select_source() -> bool:
 		var row: Dictionary = targets._rows[i]
 		if (row.hero_id != _owner or row.preset != 1 or row.slot != _slot or row.previous_id != ""
 				or not row.reason.is_empty() or row.key.is_empty() or row.percent <= 0):
+			continue
+		if _require_link and (row.route_id != 7 or row.difficulty != 0 or row.index != 1 or not row.repeat_reason.is_empty()):
 			continue
 		if selected < 0:
 			selected = i
@@ -199,9 +202,10 @@ func _issue() -> bool:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if not _check(DisplayServer.get_name() == "headless" and args.size() == 2 and args[1] == "check"
+	if not _check(DisplayServer.get_name() == "headless" and args.size() == 2 and args[1] in ["check","link"]
 			and _isolated(args[0]),"Нужна одноразовая подготовленная кампания"):
 		return
+	_require_link = args[1] == "link"
 	var scene := load("res://studio/main.tscn") as PackedScene
 	_game = scene.instantiate()
 	_game.studio_root = args[0].path_join("r02-studio-v4")
