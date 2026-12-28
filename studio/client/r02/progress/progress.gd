@@ -38,6 +38,7 @@ var _prefer_focus := false
 var _skills := Skills.new()
 var _lesson := preload("res://r02/progress/lesson.gd").new()
 var _from_lesson := false
+var _restore_drill := false
 const Specialties := preload("res://r02/forge/specialties.gd")
 var _pairs := Specialties.new()
 var _from_sets := false
@@ -85,6 +86,7 @@ func _ready() -> void:
 	_skills.pair_review.connect(_review_pair)
 	_skills.pairs_requested.connect(open_pairs)
 	_skills.closed.connect(_return_to_bonus)
+	_skills.drill_requested.connect(_open_drill)
 	_skills.requested.connect(skill_requested.emit)
 	_skills.travel.connect(travel.emit)
 	%Skills.pressed.connect(_open_skills)
@@ -139,7 +141,16 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_open_skills()
 
 
+func _open_drill() -> void:
+	if not _skills._drill_link.is_visible_in_tree() or _skills._drill_link.disabled or _path_stale:
+		return
+	if _lesson.present(_view, _account):
+		_skills.hide()
+		_lesson.open_drill(_skills.selected)
+
+
 func _open_details() -> void:
+	_restore_drill = _lesson._studying
 	_lesson.clear()
 	_from_lesson = true
 	$Page.show()
@@ -147,6 +158,7 @@ func _open_details() -> void:
 
 
 func _all_skills(id: String) -> void:
+	_restore_drill = _lesson._studying and _lesson._return_skill.is_empty()
 	_lesson.clear()
 	_from_lesson = true
 	_prefer_focus = false
@@ -159,6 +171,11 @@ func _return_to_lesson() -> bool:
 		return false
 	_from_lesson = false
 	$Page.hide()
+	if _path_stale:
+		_lesson.invalidate()
+	elif _restore_drill:
+		_lesson.open_drill()
+	_restore_drill = false
 	return true
 
 
@@ -242,6 +259,7 @@ func invalidate_path() -> void:
 	_path_stale = true
 	_view.erase("follow_up")
 	_skills._anchor = ""
+	_skills._drill_link.disabled = true
 	_skills._follow.hide()
 	if _path.visible:
 		_path.invalidate("Завершён зал. Обновите расчёт, чтобы учесть изменения.")
@@ -590,6 +608,7 @@ func _visibility_changed() -> void:
 		_lesson.clear()
 		_skills.hide()
 		_from_lesson = false
+		_restore_drill = false
 		_pairs.hide()
 		_path.hide()
 		_from_path = false

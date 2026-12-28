@@ -3,6 +3,7 @@ extends Control
 signal requested(request: Dictionary)
 signal travel(destination: String, goal: Dictionary)
 signal closed()
+signal drill_requested()
 signal pairs_requested()
 signal pair_review(preset: int, id: String)
 const FollowUp := preload("res://r02/progress/follow_up.gd")
@@ -54,6 +55,7 @@ var _who := ""
 var _current := {}
 var _balance: Label
 var _mastery: Label
+var _drill_link: Button
 var _tabs: Array[Button] = []
 var _arrows: Array[Button] = []
 var _comparisons: Array[RichTextLabel] = []
@@ -108,6 +110,7 @@ func _ready() -> void:
 		_marks.append(mark)
 		_choices.append(button)
 	_mastery = _label("", Rect2(40, 313, 574, 93), 15, PALE, true)
+	_drill_link = _button("Ветвь Размаха", Rect2(40,358,574,44), drill_requested.emit)
 	_label("Сохранённые наборы", Rect2(40, 408, 278, 30), 18, GOLD)
 	pairs_button = _button("Связки наборов", Rect2(330, 406, 284, 34), pairs_requested.emit)
 	for i in 2:
@@ -350,7 +353,13 @@ func _render(message: String) -> void:
 	var action: Dictionary = _actions[selected]
 	_mastery.text = _mastery.text.get_slice("\n",0)
 	var move: String = BASE_MOVE.get(selected, selected)
-	if BRANCHES.has(move) and _actions.has(move) and _current.mastery.has(move):
+	_drill_link.visible = move == "sweep" and _current.get("secondary") == "sweep" and _current.get("training") == true and (
+		_current.get("guild_drill") is bool and _actions.has_all(["guild_drill","assault","brace_hit","sweep"]) and heroes.current.get("id") == _hero_id)
+	_drill_link.disabled = reviewing or _pending or _refresh
+	_mastery.size.y = 42 if _drill_link.visible else 93
+	if _drill_link.visible:
+		_drill_link.text = "Ветвь Размаха" + (" · владение " + _current.mastery.sweep if _current.mastery.get("sweep") is String else "")
+	elif BRANCHES.has(move) and _actions.has(move) and _current.mastery.has(move):
 		_mastery.text += "\n%s  %s / 12    →    %s" % [_actions[move].title, _current.mastery[move], BRANCHES[move]]
 	var shown: Dictionary = _offer if reviewing else action
 	var cost := "Бесплатно" if int(shown.gold) + int(shown.metal) == 0 else (

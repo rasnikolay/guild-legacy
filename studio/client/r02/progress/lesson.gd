@@ -48,6 +48,7 @@ var _view := {}
 var _studying := false
 var _paid := false
 var _return_move := ""
+var _return_skill := ""
 var _preview_balance := []
 var _follow_missing := false
 
@@ -306,9 +307,10 @@ func _has_drill() -> bool:
 	return _training and _saved_move == "sweep" and _view.skills.get("guild_drill") is bool and _actions.has_all(["guild_drill","assault"])
 
 
-func open_drill() -> void:
+func open_drill(source := "") -> void:
 	if _pending or _stale or _studying or not _offer.is_empty() or not _has_drill():
 		return
+	_return_skill = source
 	_return_move = _selected
 	_studying = true
 	_selected = "assault" if _paid else "guild_drill"
@@ -562,6 +564,9 @@ func leave() -> void:
 		_studying = false
 		_drill.present({})
 		_selected = _return_move
+		if not _return_skill.is_empty():
+			tree.emit(_return_skill)
+			return
 		_render("")
 		_branch_link.grab_focus()
 	else:
