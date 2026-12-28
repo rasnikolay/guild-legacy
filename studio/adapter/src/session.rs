@@ -231,6 +231,8 @@ enum Request {
         room: u8,
     },
     Orders {
+        #[serde(default, deserialize_with = "supplied")]
+        revision: Option<String>,
         until_personal: Option<focus::Personal>,
         until_focus: Option<String>,
         key: String,
@@ -239,6 +241,8 @@ enum Request {
         away: bool,
     },
     Depart {
+        #[serde(default, deserialize_with = "supplied")]
+        revision: Option<String>,
         #[serde(default, deserialize_with = "supplied")]
         continuation_id: Option<String>,
         group_key: Option<String>,
@@ -793,6 +797,7 @@ impl Session {
                 Ok(json!({"ok":true,"page":"compare_sets","view":view}))
             }
             Orders {
+                revision,
                 until_personal,
                 until_focus,
                 key,
@@ -800,6 +805,7 @@ impl Session {
                 repeat,
                 away,
             } if self.page == Page::Map && orders::ENABLED => {
+                check_workshop_revision(self.state.revision, revision)?;
                 let cmd = atlas::depart(&self.state, &self.prefix, &key, Some(slots))?;
                 let (_, scope) =
                     focus::scope(&self.state, &self.prefix, repeat, until_focus.as_deref())?;
@@ -809,6 +815,7 @@ impl Session {
                 Ok(json!({"ok":true,"page":"orders","view":{"key":key,"orders":rows}}))
             }
             Depart {
+                revision,
                 continuation_id,
                 group_key,
                 until_personal,
@@ -820,6 +827,7 @@ impl Session {
                 repeat,
                 away,
             } if self.page == Page::Map => {
+                check_workshop_revision(self.state.revision, revision)?;
                 if away && !repeat {
                     return Err(STALE.into());
                 }
@@ -1241,4 +1249,40 @@ fn prepare_progress(before: &State, next: &mut State) -> Result<(), String> {
         next.journal = Some(snapshot);
     }
     Ok(())
+}
+
+fn check_workshop_revision(current: u64, supplied: Option<String>) -> Result<(), String> {
+    if supplied.is_some_and(|v| v != current.to_string()) {
+        return Err(STALE.into());
+    }
+    Ok(())
+}
+
+#[test]
+fn карта_должна_проверять_переданную_ревизию_мастерской_без_округления() {
+    let current = 9007199254740993;
+    for op in ["orders", "depart"] {
+        let mut req = serde_json::json!({"op":op,"slots":["1","","","",""],"key":"k","repeat":false,"away":false});
+        let check = |v: Value| -> Result<(), String> {
+            let parsed: Request = serde_json::from_value(v).map_err(|e| e.to_string())?;
+            match parsed {
+                Request::Orders { revision, .. } | Request::Depart { revision, .. } => {
+                    check_workshop_revision(current, revision)
+                }
+                _ => unreachable!(),
+            }
+        };
+        assert!(check(req.clone()).is_ok());
+        req["revision"] = current.to_string().into();
+        assert!(check(req.clone()).is_ok());
+        for invalid in [
+            Value::Null,
+            current.into(),
+            "".into(),
+            (current - 1).to_string().into(),
+        ] {
+            req["revision"] = invalid;
+            assert!(check(req.clone()).is_err());
+        }
+    }
 }
