@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:; frame-src 'self' file:; base-uri 'none'">
+<title>Наследие гильдии · Игровые экраны</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#fff1cf;--gold:#edc47a;--mint:#9ae2ce;--dim:#b6c8c9;--line:#35494d;--serif:Georgia,'Times New Roman',serif;color:#f4efe6;background:#071219;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{margin:0;background:radial-gradient(ellipse at 38% 0%,#18313a77,transparent 58%)}
+button,a{font:inherit;cursor:pointer;color:inherit;text-decoration:none}
+button{border:0;background:none}
+button:focus-visible,a:focus-visible,iframe:focus-visible{outline:2px solid #ffe4a9;outline-offset:3px}
+[hidden]{display:none!important}
+main,body>header,body>footer{max-width:1600px;margin:auto;padding-inline:clamp(20px,4vw,70px)}
+body>header{height:72px;display:flex;align-items:center;gap:14px}
+.sigil{width:44px;color:var(--gold);flex:none}
+.brand{font:600 clamp(22px,2.1vw,30px)/1 var(--serif);color:var(--ink);letter-spacing:-.3px}
+.label{margin-left:auto;color:var(--dim);font-size:14px}
+.feature{display:flex;align-items:center;min-height:clamp(244px,21vw,338px);position:relative;overflow:hidden;border:1px solid #876c42;border-radius:6px;isolation:isolate;background:#101e24}
+.feature:before,.feature:after{content:"";position:absolute;inset:0;z-index:-1}
+.feature:before{background:url("sketches/art/yard.png") center 48% / cover}
+.feature:after{background:linear-gradient(90deg,rgba(4,16,24,.98),rgba(4,19,23,.81) 28%,rgba(4,16,24,.08) 71%),linear-gradient(0deg,#05141959,transparent 50%)}
+.copy{max-width:515px;padding:clamp(20px,2.1vw,36px) clamp(24px,3.8vw,60px)}
+.overline{display:flex;gap:10px;align-items:center;color:var(--gold);font-size:12px;font-weight:650;letter-spacing:.14em;text-transform:uppercase}
+.overline:before{content:"";width:6px;height:6px;transform:rotate(45deg);background:var(--gold);box-shadow:0 0 12px #ecb44b99}
+h1,h2,p{margin:0}
+h1{font:600 clamp(40px,4vw,62px)/1.07 var(--serif);color:var(--ink);margin:12px 0}
+.copy p{color:#d5dfe0;max-width:362px}
+.primary{display:inline-flex;align-items:center;gap:22px;border:1px solid #ffdb97;border-radius:4px;padding:10px 19px;margin-top:24px;color:#2b1c0b;font-weight:650;background:linear-gradient(#f6dda6,#dcb16d);box-shadow:0 6px 18px #0004}
+.primary:hover{filter:brightness(1.09)}
+.arrow{font-size:22px;line-height:1}
+.bar{margin:22px 0 16px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+h2{font:600 28px/1.25 var(--serif);color:var(--ink);padding-bottom:10px}
+nav{display:flex;gap:clamp(12px,2vw,32px)}
+nav button{padding:9px 5px 13px;color:var(--dim);border-bottom:2px solid transparent;font-weight:550;margin-bottom:-1px}
+nav button[aria-pressed=true]{color:var(--gold);border-bottom-color:currentColor}
+nav button:hover,.viewhead button:hover,.viewhead a:hover{color:var(--ink)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.card{display:flex;flex-direction:column;background:#10232d;border:1px solid var(--line);border-radius:5px;overflow:hidden;position:relative;isolation:isolate}
+.card:hover,.card:focus-visible{border-color:var(--gold);background:#17313a}
+.card img{width:100%;aspect-ratio:16/9;object-fit:cover;object-position:center;display:block;border-bottom:1px solid #63767577;background:#10232d}
+.title,.caption{display:block;padding-inline:18px}
+.title{display:flex;align-items:baseline;justify-content:space-between;gap:7px;margin:15px 0 6px;font:600 23px/1.17 var(--serif);color:var(--ink)}
+.title span{font:22px/1 sans-serif;color:var(--gold)}
+.caption{font-size:15px;color:var(--dim);padding-bottom:18px}
+body>footer{margin-top:32px;padding-block:22px 40px;color:var(--dim);font-size:14px}
+dialog{background:#07141e;border:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;overflow:hidden;color:inherit;margin:0}
+dialog[open]{display:flex;flex-direction:column}
+body:has(dialog[open]){overflow:hidden}
+.viewhead{display:flex;gap:14px;align-items:center;padding:6px 12px;min-height:52px;background:#10232d;border-bottom:1px solid #796744;flex:none}
+.viewhead strong{font:600 20px/1.2 var(--serif);color:var(--ink)}
+.viewhead button,.viewhead a{display:flex;align-items:center;justify-content:center;height:38px;min-width:42px;padding:0 10px;color:var(--dim);border-radius:4px;font-size:15px}
+.viewhead a{color:var(--gold)}
+.viewhead .scale{margin-left:auto;display:flex;gap:2px;align-items:center;border:1px solid var(--line);border-radius:4px;padding:1px}
+.scale button[aria-pressed=true]{background:#2b4349;color:#ffdd97;box-shadow:inset 0 0 0 1px #957640}
+#close{color:var(--gold)}
+#stage{min-height:0;position:relative;overflow:hidden;flex:1}
+#surface{position:absolute;inset:0 auto auto 0;overflow:hidden}
+iframe{display:block;border:0;transform-origin:top left;background:#08141c}
+@media(min-width:1512px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:940px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.viewhead{gap:6px}.viewhead strong{display:none}.copy{max-width:420px}.feature:after{background:linear-gradient(90deg,#05161df5,#03131edb 30%,#06172218)}}
+@media(max-width:640px){.cards{grid-template-columns:1fr}.label{display:none}body>header{height:68px}.bar{gap:3px;margin-top:20px}h2{font-size:24px}.copy{padding:22px 18px}.copy p{font-size:15px}.feature:after{background:linear-gradient(90deg,#06121be8,#081a23a8)}.viewhead button,.viewhead a{min-width:36px;font-size:13px;padding:0 6px}.viewhead a span,.viewhead #close span{display:none}.viewhead{padding-inline:6px}}
+.balance-link{color:var(--gold);font-size:clamp(14px,1.15vw,18px);font-weight:550;margin-left:auto;padding-block:12px}
+.balance-link:hover{text-decoration:underline;text-underline-offset:5px}
+@media(max-width:500px){.brand{font-size:19px}.balance-link{font-size:13px;text-align:right}body>header{gap:10px}}
+</style>
+</head>
+<body>
+<header>
+<svg class="sigil" viewBox="0 0 48 54" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+<path d="M24 2 45 9 40 33 24 51 8 33 3 9Z"/><path d="M24 7 39 12 35 31 24 44 13 31 9 12Z" opacity=".58"/>
+<path d="m24 10 5 14-5 14-5-14Z" fill="#e1ae5c"/><path d="m12 18 12 20 12-20-7 6M12 18l7 6"/>
+</svg><div class="brand">Наследие гильдии</div><a class="balance-link" href="balance/outfits.html" title="Открыть сравнение трёх вариантов получения снаряжения">Темп комплектов <span aria-hidden="true">→</span></a>
+</header>
+<main>
+<section class="feature"><div class="copy">
+<div class="overline">Мир гильдии</div><h1>Главный двор</h1>
+<p>Зайдите в таверну, поднимитесь в жилые комнаты или выйдите через ворота к землям гильдии.</p>
+<a class="primary" data-open="Двор гильдии" href="sketches/guild.html">Осмотреть двор <span class="arrow" aria-hidden="true">→</span></a>
+</div></section>
+<div class="bar"><h2>Игровые экраны</h2>
+<nav aria-label="Разделы эскизов"><button aria-pressed="true">Все</button><button aria-pressed="false">Мир</button><button aria-pressed="false">Герои</button><button aria-pressed="false">Бой</button></nav>
+</div>
+<div class="cards">
+<a class="card" data-open="Крепость гильдии" data-group="Мир" href="sketches/estate.html"><img loading="lazy" src="screens/stele-guild.png" alt=""><span class="title">Крепость гильдии <span aria-hidden="true">↗</span></span><span class="caption">Расчистите двор, откройте дом и обустройте комнаты.</span></a>
+<a class="card" data-open="Карта земель" data-group="Мир" href="sketches/lands.html"><img loading="lazy" src="screens/lands.png" alt=""><span class="title">Карта земель <span aria-hidden="true">↗</span></span><span class="caption">Назначьте дозорного и соберите отряд в лесу.</span></a>
+<a class="card" data-open="Дорога гильдии" data-group="Мир" href="sketches/campaign.html"><img loading="lazy" src="screens/campaign.png" alt=""><span class="title">Дорога гильдии <span aria-hidden="true">↗</span></span><span class="caption">Сравните два строя и пройдите до следующего рубежа.</span></a>
+<a class="card" data-open="Снаряжение" data-group="Герои" href="sketches/dress.html"><img loading="lazy" src="screens/gear.png" alt=""><span class="title">Снаряжение <span aria-hidden="true">↗</span></span><span class="caption">Сравните находки и подберите вещи для одной цели.</span></a>
+<a class="card" data-open="Герой и руны" data-group="Герои" href="sketches/sheet.html"><img loading="lazy" src="screens/sheet.png" alt=""><span class="title">Герой и руны <span aria-hidden="true">↗</span></span><span class="caption">Усильте руну основателя и смените класс.</span></a>
+<a class="card" data-open="Пути героя" data-group="Герои" href="sketches/hero.html"><img loading="lazy" src="screens/hero.png" alt=""><span class="title">Пути героя <span aria-hidden="true">↗</span></span><span class="caption">Смените класс и отправьтесь за материалами.</span></a>
+<a class="card" data-open="Спутники" data-group="Герои" href="sketches/common.html"><img loading="lazy" src="screens/common.png" alt=""><span class="title">Спутники <span aria-hidden="true">↗</span></span><span class="caption">Повысьте общий уровень и сравните личные пределы.</span></a>
+<a class="card" data-open="Мастерство" data-group="Герои" href="sketches/mastery.html"><img loading="lazy" src="screens/mastery.png" alt=""><span class="title">Мастерство <span aria-hidden="true">↗</span></span><span class="caption">Выберите портрет и проследите путь от круга к таланту.</span></a>
+<a class="card" data-open="Набор навыков" data-group="Бой" href="sketches/skills.html"><img loading="lazy" src="screens/skills-five.png" alt=""><span class="title">Набор навыков <span aria-hidden="true">↗</span></span><span class="caption">Проверьте, как меняется бой с другим набором.</span></a>
+<a class="card" data-open="Боевые школы" data-group="Бой" href="sketches/school.html"><img loading="lazy" src="screens/school.png" alt=""><span class="title">Боевые школы <span aria-hidden="true">↗</span></span><span class="caption">Сравните защиту и ответный удар при одной угрозе.</span></a>
+<a class="card" data-open="Командир" data-group="Бой" href="sketches/leader.html"><img loading="lazy" src="screens/leader.png" alt=""><span class="title">Командир <span aria-hidden="true">↗</span></span><span class="caption">Передайте командование и сравните показатели.</span></a>
+<a class="card" data-open="Испытания" data-group="Бой" href="sketches/trials.html"><img loading="lazy" src="screens/order.png" alt=""><span class="title">Испытания <span aria-hidden="true">↗</span></span><span class="caption">Выберите представителя гильдии для новой задачи.</span></a>
+<a class="card" data-open="Медный кряж" data-group="Мир" href="sketches/ridge.html"><img loading="lazy" src="screens/ridge-build.png" alt=""><span class="title">Медный кряж <span aria-hidden="true">↗</span></span><span class="caption">Запустите стройку и проверьте выпуск ресурсов.</span></a>
+<a class="card" data-open="Камера во дворе" data-group="Мир" href="sketches/yard.html"><img loading="lazy" src="screens/yard.png" alt=""><span class="title">Камера во дворе <span aria-hidden="true">↗</span></span><span class="caption">Смените ракурс и вернитесь к своему месту.</span></a>
+<a class="card" data-open="Движения жителей" data-group="Мир" href="sketches/motion.html"><img loading="lazy" src="screens/motion.png" alt=""><span class="title">Движения жителей <span aria-hidden="true">↗</span></span><span class="caption">Поверните фигуру и разберите движение по кадрам.</span></a>
+</div>
+</main>
+<footer>Двор, дом и земли связаны в одной прогулке. Остальные экраны открывают отдельные примеры. Данные игры не меняются.</footer>
+<dialog id="viewer" aria-labelledby="shown">
+<header class="viewhead">
+<button id="close" aria-label="Закрыть и вернуться к обзору">←<span>&nbsp; К обзору</span></button>
+<strong id="shown"></strong>
+<div class="scale" role="group" aria-label="Масштаб просмотра">
+<button data-scale=".9" aria-pressed="false">90%</button>
+<button data-scale="1" aria-pressed="true">100%</button>
+<button data-scale="1.1" aria-pressed="false">110%</button>
+<button data-scale="1.25" aria-pressed="false">125%</button>
+</div>
+<a id="direct" target="_blank" rel="noopener" aria-label="Открыть исходный эскиз в новой вкладке"><span>Отдельно&nbsp;</span> ↗</a>
+</header>
+<div id="stage"><div id="surface"></div></div>
+</dialog>
+<script>
+'use strict';
+const q=selector=>document.querySelector(selector);
+const viewer=q('#viewer'),stage=q('#stage'),surface=q('#surface');
+const collection=[...document.querySelectorAll('.card')];
+const filters=[...document.querySelectorAll('nav button')];
+const sizes=[...document.querySelectorAll('[data-scale]')];
+let zoom=1,selected,frame;
+for (const tab of filters) tab.onclick=()=>{
+  for (const other of filters) other.setAttribute('aria-pressed',String(other===tab));
+  for (const row of collection) row.hidden=tab!==filters[0]&&row.dataset.group!==tab.textContent;
+};
+function resize(){
+  if(!frame||!viewer.open||!stage.clientWidth||!stage.clientHeight)return;
+  // Единственная прокрутка принадлежит внутреннему экрану. Смена масштаба не перезагружает сцену.
+  const w=Math.floor(stage.clientWidth/zoom);
+  const h=Math.floor(stage.clientHeight/zoom);
+  surface.style.width=Math.ceil(w*zoom)+'px';
+  surface.style.height=Math.ceil(h*zoom)+'px';
+  frame.style.width=w+'px';
+  frame.style.height=h+'px';
+  frame.style.transform='scale('+zoom+')';
+}
+new ResizeObserver(resize).observe(stage);
+for(const control of sizes)control.onclick=()=>{
+  zoom=Number(control.dataset.scale);
+  for(const other of sizes)other.setAttribute('aria-pressed',String(other===control));
+  resize();
+};
+for(const link of document.querySelectorAll('[data-open]'))link.addEventListener('click',event=>{
+  if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  selected=link;
+  q('#shown').textContent=link.dataset.open;
+  q('#direct').href=link.href;
+  frame=document.createElement('iframe');
+  frame.title=link.dataset.open;
+  frame.allowFullscreen=true;
+  surface.replaceChildren(frame);
+  viewer.showModal();
+  stage.scrollTo(0,0);
+  resize();
+  frame.src=link.href;
+  q('#close').focus();
+});
+q('#close').onclick=()=>viewer.close();
+viewer.addEventListener('close',()=>{
+  surface.replaceChildren();
+  frame=null;
+  selected?.focus({preventScroll:true});
+});
+</script>
+</body>
+</html>

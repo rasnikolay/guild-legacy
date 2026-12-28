@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Земли гильдии</title>
+<link rel="stylesheet" href="ui/guild.css">
+<style>
+
+
+*{box-sizing:border-box}
+body{margin:0;color-scheme:dark;font:var(--gl-text);font-variant-numeric:tabular-nums;color:var(--gl-ink);background:var(--gl-bg)}
+body:has(dialog[open]){overflow:hidden}
+button{color:inherit;background:none;border:0;cursor:pointer;font:var(--gl-control);padding:0;touch-action:manipulation}
+button:hover:enabled{filter:brightness(1.14)}
+button:focus-visible{outline:2px solid var(--gl-focus);outline-offset:3px}
+button:disabled{cursor:default}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}h1{font:var(--gl-page)}h2{font:var(--gl-title)}h3{font:var(--gl-item)}
+h1,h2,h3{color:var(--gl-title-ink)}
+small,.meta{font:var(--gl-note);color:var(--gl-muted)}
+.good{color:var(--gl-good)}.gold{color:var(--gl-gold)}.warn{color:var(--gl-warn)}
+#sprite{position:absolute;height:0;width:0;overflow:hidden}
+.ico{height:24px;width:24px;flex-shrink:0;vertical-align:middle}
+.game{max-width:1800px;margin:auto;isolation:isolate;position:relative;background:#0a1a24;box-shadow:0 12px 40px #0008}
+.bar,.dock,.line,.group,.stat,.tag,.label,.badge,.hint,.row,.defence,.leader,.spot,.slot,.member,.purse,.party,.complete,.role{display:flex;align-items:center}
+.group,.defence,.party,.purse{gap:16px}
+.line,.label,.badge,.slot,.tag,.complete,.row,.hint,.leader,.role{gap:8px}
+.bar,.dock{position:absolute;z-index:5;left:0;right:0;gap:12px;justify-content:space-between;padding:12px clamp(16px,2.2vw,40px);background:linear-gradient(112deg,#12303beb,#0b1a26f5 60%,#0a1a25ed);backdrop-filter:blur(8px)}
+.bar{top:0;min-height:74px;border-bottom:1px solid var(--gl-bronze);box-shadow:0 4px 24px #020a1280}
+.dock{bottom:0;border-top:1px solid var(--gl-bronze);box-shadow:0 -4px 24px #020a1259;min-height:82px}
+#heading{min-width:0}
+#heading h1{white-space:nowrap;line-height:36px}
+#heading .emblem{width:42px;height:46px;color:var(--gl-gold)}
+#heading small{padding-left:12px;border-left:1px solid #526976}
+#back{color:var(--gl-gold);min-width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--gl-bronze);border-radius:4px;background:#16323c}
+#back .ico{width:23px}
+.purse{gap:28px;flex-shrink:0}
+.stat{gap:8px;white-space:nowrap}
+.stat .ico{width:30px;height:30px;filter:drop-shadow(0 2px 3px #0007)}
+.stat strong{font:var(--gl-item);font-variant-numeric:tabular-nums;line-height:24px}
+.stat small{display:block;color:var(--gl-good);line-height:18px}
+#roster{min-height:44px}
+.window{width:100%;aspect-ratio:16/9;position:relative;overflow:hidden;background:#162631;isolation:isolate}
+.cam,.scenery,.decor,.shade,.road,.roads{position:absolute;inset:0;width:100%;height:100%}
+.cam{transform-origin:0 0;transition:transform .82s cubic-bezier(.25,.68,.22,1);will-change:transform}
+.scenery{object-fit:fill;user-select:none;pointer-events:none}
+.decor,.shade{pointer-events:none}
+.shade{background:radial-gradient(ellipse at 50% 42%,transparent 42%,#04121a68 100%),linear-gradient(#00182633,transparent 24%,transparent 76%,#00111c52);transition:background .5s}
+.decor .ring{fill:none;stroke:#ffe398;stroke-width:3;transform-box:fill-box;transform-origin:center;animation:ripple 3.2s ease-out infinite}
+.decor .streak{animation:drift 18s linear infinite}
+.decor .spore{animation:sparkle 4s infinite ease-in-out}
+.decor .guarded{fill:none;stroke:#8bffe0;stroke-width:3;stroke-dasharray:6 6}
+.decor .stream{animation:stream 6s linear infinite}
+@keyframes ripple{0%{opacity:.9;transform:scale(.62)}100%{opacity:0;transform:scale(1.68)}}
+@keyframes sparkle{0%,100%{opacity:.1;transform:translate(0,3px)}50%{opacity:1;transform:translate(4px,-12px)}}
+@keyframes drift{from{transform:translate(-36px,0)}to{transform:translate(84px,-20px)}}
+@keyframes stream{to{stroke-dashoffset:-180}}
+#markers{position:absolute;inset:0;z-index:1;pointer-events:none}
+.marker{position:absolute;transform:translate(-50%,-100%);display:flex;align-items:center;justify-content:flex-end;flex-direction:column;pointer-events:auto;min-width:clamp(120px,14vw,208px);height:clamp(94px,12vw,178px);border-radius:8px;line-height:1;text-align:left;filter:drop-shadow(0 4px 5px #0008)}
+.marker::before{content:"";position:absolute;inset:0 13% 22%;border:1px solid transparent;border-radius:50%;transition:.25s}
+.marker:hover::before,.marker:focus-visible::before{border-color:#ffe19b77;box-shadow:0 0 24px #ffda7c55;background:#ffca4922}
+.badge{background:linear-gradient(#183443f5,#0b1927f5);border:1px solid #ceac71;border-radius:4px;box-shadow:inset 0 0 0 2px #09171b,0 4px 10px #0005;padding:6px 12px 7px 9px;white-space:nowrap;position:relative;max-width:none;min-height:46px}
+.badge:before{content:"";position:absolute;left:calc(50% - 5px);top:-6px;background:#192f39;border:1px solid #d5b879;border-width:1px 0 0 1px;transform:rotate(45deg);width:9px;height:9px}
+.badge .ico{height:28px;width:28px;color:var(--gl-gold)}
+.badge b{font:400 19px/22px var(--gl-display);color:var(--gl-title-ink);display:block}
+.badge small{display:block;line-height:18px}
+.current .badge{background:linear-gradient(120deg,#45351e,#35221c 75%);border-color:#ffe4a0;box-shadow:inset 0 0 0 2px #412919,0 0 0 2px #b58b4596,0 0 21px #ffb63182}
+.current .badge:before{background:#47321f}
+.current .badge small{color:#ffe19f}
+.current .arrow{color:#ffe3a2;width:20px;height:20px}
+.safe .badge{border-color:#9cedcd}
+.safe .badge small,.safe .badge .ico{color:var(--gl-good)}
+.closed .badge{border-color:#acb4b1}
+.closed .badge .ico{color:#c3d1ce}
+.marker:hover:enabled{filter:drop-shadow(0 4px 8px #000b) brightness(1.16)}
+#homeIcon .badge{background:linear-gradient(110deg,#133b36,#0c2123)}
+#homeIcon{min-width:clamp(133px,21vw,320px);height:clamp(94px,15vw,258px)}
+#heading .group{gap:12px}
+#landing .marker{height:170px}
+#landing{pointer-events:none}
+#landing,#chapter{position:absolute;inset:0;z-index:2}
+.land .marker .badge{border-color:#f1d090}
+#landing .marker{pointer-events:auto}
+#landing .marker:disabled{pointer-events:none}
+#dockTitle{flex:1}
+#dockTitle .ico{color:var(--gl-gold);width:35px;height:35px}
+#dockTitle h2,.dock h3{line-height:1.2}
+#dockTitle small,.hint small,.party small,.stack small,.line small{display:block}
+.dock small{font-size:14px}
+#mapDock .line{gap:14px}
+#mapDock strong,.leader strong,.slot b{font:var(--gl-control)}
+#mapDock h3{font:var(--gl-item)}
+#mapDock .hint{gap:12px}
+#mapDock .hint>.ico{width:32px;height:32px;color:var(--gl-gold)}
+#mapDock .group{gap:32px}
+#mapDock .group .hint:last-child{padding-left:28px;border-left:1px solid var(--gl-rule)}
+#landDock{padding-block:16px}
+#landDock h3{font:var(--gl-item)}
+#guardCopy{max-width:490px}
+#guardControl{display:flex;align-items:center;gap:12px}
+#enter{min-width:208px}
+#chapter{background:linear-gradient(#05121cb5,#08172370 40%,#041721ad);backdrop-filter:blur(1px)}
+#chapterTop{position:absolute;inset:13% 5% auto;justify-content:space-between;align-items:center;color:#fff4d8;text-shadow:0 2px 4px #000}
+#chapterTop small{display:block;color:#f5e8ce}
+#chapterTop .key{background:#0d202be6;padding:7px 14px;border:1px solid #876d4e;border-radius:4px;color:#ffe4ab}
+.road{inset:26% 3% auto;width:94%;height:47%;z-index:3}
+.roads{overflow:visible}
+.route-line{stroke-width:5;fill:none;stroke-linecap:round;filter:drop-shadow(0 2px 3px #0007)}
+.spot{position:absolute;transform:translate(-50%,-50%);border-radius:50%;font:var(--gl-key);justify-content:center;aspect-ratio:1;width:clamp(31px,3vw,46px);background:#102231ef;border:1px solid #95a7a5;color:#c3d2d7;box-shadow:0 3px 6px #000b,0 0 0 3px #15212acc}
+.spot.done{background:linear-gradient(#316655,#193c35);border-color:#b1d6b8;color:#dbffec}
+.spot.final{border:2px solid #dcb06a;color:#ffe1a3}
+.spot.final:before{content:"";position:absolute;inset:-1px;transform:rotate(45deg);border:1px solid #ffdc91;box-shadow:0 0 0 3px #432c16ad;border-radius:3px;pointer-events:none}
+.spot.final:after{content:"";width:10px;height:10px;position:absolute;top:-11px;background:#f8cc79;border:1px solid #5b4127;transform:rotate(45deg)}
+.spot.next{font:600 19px/24px var(--gl-sans);background:var(--gl-brass);color:#362313;border-color:#ffe2a3;width:clamp(42px,4vw,56px);box-shadow:0 3px 6px #000c,0 0 21px 5px #ffb34299;animation:glow 2.8s ease-in-out infinite}
+.spot.next:focus-visible{outline-offset:7px}
+@keyframes glow{50%{box-shadow:0 3px 6px #000c,0 0 8px 3px #ffb3427a}}
+#recap{position:absolute;bottom:15%;left:5%;right:5%;text-align:center;display:flex;align-items:center;justify-content:center;color:#ffe9ac}
+#recap span{background:#061923e8;padding:6px 16px;border:1px solid #8e744e;border-radius:3px}
+#partyDock{gap:16px}
+.party{flex-wrap:wrap;gap:12px}
+.memberIcon{width:42px;height:42px;flex-shrink:0;border-radius:50%;background:#102330;border:1px solid #ad8b53}
+.leader{padding-right:16px;border-right:1px solid #42626a}
+.slot{border:1px solid var(--gl-bronze);background:#172d39;min-height:48px;padding:4px 12px;border-radius:4px;text-align:left}
+.slot .memberIcon{width:35px;height:35px}
+#gain{color:var(--gl-good)}
+#gain strong{display:block}
+#gain small{display:block}
+#stageLaunch{min-width:178px}
+#people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}
+.member{padding:10px 12px;gap:12px;border-radius:4px;border:1px solid #506772;background:#0b1d27;text-align:left}
+.member[aria-pressed=true]{border-color:#f0ca85;background:linear-gradient(110deg,#393426,#192a33)}
+.member b{font:var(--gl-item);display:block}
+.member:disabled{background:#0e202ae6;color:var(--gl-muted);border-color:#354d54}
+.member .ico{margin-left:auto;color:var(--gl-good)}
+.member .memberIcon{height:44px;width:44px}
+#assignment .notice{margin-top:16px}
+#assignment .gl-actions{margin-top:16px}
+#actionHint{font:var(--gl-note);margin-top:12px;color:var(--gl-muted)}
+#assignment .gl-actions.single{grid-template-columns:1fr}
+#dismiss{margin-top:8px}
+#toast{position:absolute;top:15%;z-index:6;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;background:#081821ec;color:var(--gl-title-ink);border:1px solid #d8b274;box-shadow:0 6px 14px #0008;border-radius:4px;pointer-events:none;padding:9px 18px;font:var(--gl-note);opacity:0;transition:opacity .25s;text-align:center}
+#toast.shown{opacity:1}
+@media(min-width:1500px){.bar,.dock{padding-block:18px}.badge b{font:var(--gl-item)}}
+@media(max-width:1110px){
+ .bar,.dock{position:relative;padding:12px 16px;min-height:72px}
+ .dock{gap:12px}
+ #heading h1{font:var(--gl-title)}
+ #heading .emblem{width:36px;height:38px}
+ #heading small{display:none}
+ .purse{gap:18px}
+ #mapDock .group{gap:18px}
+ #mapDock .group .hint:last-child{padding-left:18px}
+ .badge{padding:5px 8px;gap:6px}
+ .badge b{font:400 17px/21px var(--gl-display)}
+ .badge .ico{width:23px;height:23px}
+ #landing .marker{height:135px}
+ #landDock{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px}
+ #guardCopy{max-width:none;grid-column:1/3;display:flex;align-items:center;gap:16px;justify-content:space-between}
+ #guardCopy small{max-width:62%}
+ #guardCopy h3{font:var(--gl-item)}
+ #chapterTop{top:4%}
+ .road{top:26%;height:53%}
+ #recap{bottom:3%}
+ .party{gap:8px;flex:1}
+ .slot{padding-inline:8px}
+ .leader{padding-right:12px}
+ .leader .memberIcon{width:36px;height:36px}
+ #partyDock{flex-wrap:wrap}
+ #stageLaunch{min-width:160px}
+ .spot{width:32px}
+ .spot.next{width:40px}
+ #chapterTop h2{font:var(--gl-title)}
+}
+@media(max-width:815px){
+ #heading h1{font:var(--gl-item)}.bar{padding:10px 12px}
+ .purse{gap:14px}.stat{gap:5px}.stat .ico{width:25px;height:25px}
+ .stat strong{font:var(--gl-control)}.stat small{font:var(--gl-note)}
+ #roster{padding:8px;gap:5px}.group{gap:8px}
+ .marker{min-width:110px}
+ .badge{padding:4px 7px;min-height:44px}
+ .badge b{font:400 16px/19px var(--gl-display)}
+ .badge .ico{width:19px;height:19px}
+ #mapDock .hint{gap:6px}
+ #mapDock .hint>.ico{width:25px;height:25px}
+ #mapDock .group{gap:12px}
+ #mapDock .group .hint:last-child{padding-left:12px}
+ #mapDock .hint strong{font:var(--gl-key)}
+ #mapDock h3{font:var(--gl-item)}
+ .dock{padding-inline:12px}
+ #partyDock{display:grid;grid-template-columns:1fr auto;gap:8px}
+ .party{grid-column:1/-1}
+ #partyDock .slot{flex-grow:1;justify-content:center}
+ #gain{display:flex;align-items:center;gap:8px}
+ #chapterTop h2{font:var(--gl-item)}
+ #chapterTop .key{font:var(--gl-note)}
+ #recap{font:var(--gl-note)}
+}
+@media(max-width:670px){
+ .bar{flex-wrap:wrap}.bar #heading{flex-basis:100%}.purse{flex:1;justify-content:space-between}
+ .window{aspect-ratio:1.25}
+ .cam{width:120%;left:-10%}
+ #markers{width:120%;left:-10%}
+ .marker{min-width:80px}
+ .badge{padding:4px 6px;gap:4px;flex-direction:column;text-align:center}
+ .badge .ico{display:none}.badge b{font-size:15px}.badge small{white-space:normal;max-width:120px}
+ #homeIcon .badge{margin-left:24px}
+ .dock,.group{flex-wrap:wrap}
+ #mapDock{display:grid;gap:8px}
+ #mapDock .group{gap:10px}
+ #landDock{grid-template-columns:1fr}
+ #guardCopy{display:block;grid-column:auto}
+ #guardCopy small{max-width:none}
+ #guardControl button{flex:1}
+ #people{grid-template-columns:1fr}
+ .party{flex-wrap:wrap}
+ #gain{display:block}
+ .road{top:28%;height:48%}
+ .spot{width:26px;font-size:13px}.spot.next{width:32px}
+ #chapterTop .key{display:none}
+ #recap span{padding:4px 6px}
+}
+@media(max-width:490px){
+ .window{aspect-ratio:.96}.badge b{font-size:14px}.badge small{font-size:12px;max-width:88px}
+ #roster{font-size:14px}.purse{gap:8px}.stat .ico{width:21px;height:21px}
+ .badge{padding-inline:4px;max-width:93px;white-space:normal}
+ #partyDock{display:flex;flex-direction:column;align-items:stretch}
+ .spot{width:23px}.spot.next{width:29px}
+ .stat strong{font:var(--gl-key)}
+ .leader{border:0}.slot{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+@media(min-width:671px) and (max-width:925px){
+ #markers .marker{margin-top:19px}
+ #markers #pin-peaks{margin-top:24px}
+ #markers #pin-forest{margin-top:23px}
+ #markers #pin-crater{margin-top:14px}
+ #markers #homeIcon{margin-top:22px}
+ #markers .marker{height:122px}
+}
+#landing .marker{height:35%;width:30%;min-width:172px}
+
+#heading .emblem{flex-shrink:0}
+#openStage{white-space:nowrap}
+#chapterTop .key{font:var(--gl-key)}
+#roster{white-space:nowrap}
+.chapter .decor{display:none}
+@media(min-width:671px) and (max-width:815px){
+ #mapDock h3{white-space:nowrap}#stageLaunch{min-width:175px}
+ #partyDock .slot{flex-grow:0;min-width:164px}
+ #partyDock .party{gap:16px}
+}
+
+</style></head>
+<body>
+<svg id="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<linearGradient id="brass" x2=".95" y2=".75"><stop stop-color="#fff3c9"/><stop offset=".36" stop-color="#f0c98e"/><stop offset=".7" stop-color="#aa7037"/><stop offset="1" stop-color="#f5cf83"/></linearGradient>
+<symbol id="coin" viewBox="0 0 32 32"><circle cx="16" cy="17" r="13.8" fill="#704215"/><circle cx="16" cy="15.3" r="13.5" stroke="#ffe199" fill="url(#brass)"/><circle cx="16" cy="15.3" r="10.6" stroke="#86531e" fill="#c9873a"/><circle cx="16" cy="15.3" r="9.5" stroke="#fddc97" stroke-width="1.7" stroke-dasharray="1 2" fill="none"/><path d="M16 6 19 13 24 15 19 18 16 24 13 18 8 15 13 13Z" fill="#ffecba" stroke="#965724"/><path d="M16 11 18 15 16 19 14 15Z" fill="#9d6126"/></symbol>
+<symbol id="metal" viewBox="0 0 32 32"><path d="M2 23 5 13 20 5 29 7 31 16 16 26Z" fill="#9ab0b9" stroke="#bcd0d3"/><path d="M2 23 5 13 15 15 16 26Z" fill="#8da7af"/><path d="M16 26 15 15 29 7 31 16Z" fill="#536b79"/><path d="M4 13 15 15 29 7M15 15l1 11" fill="none" stroke="#daeced" stroke-width="1.5"/><path d="M5 19 12 20 10 23Z" fill="#425566"/></symbol>
+<symbol id="sigil" viewBox="0 0 44 48">
+<path d="M2 9 22 2 42 9 38 32 22 46 6 32Z" fill="#203c45" stroke="url(#brass)" stroke-width="1.8"/>
+<path d="M6 12 22 6 38 12 34 30 22 41 10 30Z" fill="#0d242e" stroke="#b48847"/>
+<path d="M22 8 26 20 35 14 32 25 22 37 12 25 9 14 18 20Z" fill="url(#brass)"/><path d="M22 14 26 25 22 32 18 25Z" fill="#573e2a"/><path d="M22 14v18l-4-7Z" fill="#fff3bf"/></symbol>
+<symbol id="groupIcon" viewBox="0 0 30 30"><path d="M4 10Q4 4 9 4T14 10L11 16Q17 17 18 24H0Q1 17 7 16Z" fill="#ab854d"/><path d="M14 12Q14 5 20 5T26 12L23 18Q29 19 30 26H10Q11 19 17 18Z" fill="url(#brass)"/></symbol>
+<symbol id="castle" viewBox="0 0 32 32"><path d="M2 5h4v4h3V5h4v7h6V5h4v4h3V5h4v10l-2 2v10h-8v-6a4 4 0 0 0-8 0v6H4V17l-2-2Z" fill="url(#brass)"/><path d="M16 1v11M16 2h7l-4 3 4 2h-7" stroke="#e2bb79" fill="#97412d" stroke-width="1.3"/></symbol>
+<symbol id="shield" viewBox="0 0 28 28"><path d="M3 5 14 1 25 5 23 18 14 26 5 18Z" fill="#1e483f" stroke="currentColor" stroke-width="2"/><path d="M8 13l4 4 8-8" fill="none" stroke="currentColor" stroke-width="2.5"/></symbol>
+<symbol id="banner" viewBox="0 0 28 28"><path d="M6 2v24m1-21q6-4 11-2t6 0v13q-4 2-8 0t-9 2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 7q4-3 8-1t4 0v7q-2 1-4 0t-8 0Z" fill="url(#brass)"/></symbol>
+<symbol id="lock" viewBox="0 0 20 20"><rect x="4" y="9" width="12" height="9" rx="1" fill="currentColor"/><path d="M6 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="sword" viewBox="0 0 26 26"><path d="M23 1 22 8 11 19 7 15ZM4 12l10 10-2 2-4-4-5 5-2-2 5-5-4-4Z" fill="url(#brass)"/><path d="M22 3 9 16" stroke="#fff1d2" stroke-width="1.6"/></symbol>
+<symbol id="plus" viewBox="0 0 20 20"><path d="M10 2v16M2 10h16" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="arrow" viewBox="0 0 20 20"><path d="M2 10h16M11 3l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+<symbol id="left" viewBox="0 0 20 20"><path d="M19 10H2M9 3l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+<symbol id="tick" viewBox="0 0 20 20"><path d="M2 11l5 4 11-11" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+</defs></svg>
+<main id="world" class="game">
+<header class="bar">
+<div id="heading" class="group">
+<button id="back" aria-label="К карте" hidden><svg class="ico"><use href="#left"/></svg></button>
+<svg class="emblem" id="emblem"><use href="#sigil"/></svg>
+<h1 id="title">Земли гильдии</h1><small id="headNote">Карта мира</small>
+</div>
+<div class="purse">
+<div class="stat"><svg class="ico" aria-label="Золото"><use href="#coin"/></svg><div><strong id="goldAmount"></strong><small id="goldRate"></small></div></div>
+<div class="stat"><svg class="ico" aria-label="Металл"><use href="#metal"/></svg><div><strong id="metalAmount"></strong><small id="metalRate"></small></div></div>
+<button class="gl-btn" id="roster" aria-haspopup="dialog"><svg class="ico"><use href="#groupIcon"/></svg><span id="free"></span></button>
+</div>
+</header>
+<section class="window" id="window" aria-label="Карта мира">
+<div class="cam" id="cam">
+<img src="art/lands.png" class="scenery" alt="Холм гильдии, ледяной перевал, лес, долина с мельницей, руины в песках и огненный кратер" draggable="false">
+<svg class="decor" id="decor" viewBox="0 0 1672 941" preserveAspectRatio="none" aria-hidden="true"></svg>
+</div>
+<div class="shade"></div>
+<div id="markers"></div>
+<div id="landing" hidden></div>
+<section id="chapter" hidden aria-label="Путь главы">
+<div class="line" id="chapterTop"><div><h2 id="chapterTitle"></h2><small id="progress"></small></div><div class="key">Рубежи · 10, 20, 30, 40</div></div>
+<div class="road" id="road"></div>
+<div id="recap" role="status"></div>
+</section>
+<div id="toast" role="status"></div>
+</section>
+<footer class="dock" id="mapDock">
+<div class="line" id="dockTitle"><svg class="ico"><use href="#sword"/></svg><div><h3 id="nextTitle"></h3><small id="nextCopy"></small></div></div>
+<div class="group">
+<div class="hint"><svg class="ico good"><use href="#shield"/></svg><div><strong id="held"></strong><small id="heldGold"></small></div></div>
+<div class="hint"><svg class="ico"><use href="#banner"/></svg><div><strong>Без гарнизона</strong><small>Земля сохраняется</small></div></div>
+</div></footer>
+<footer class="dock" id="landDock" hidden>
+<div id="guardCopy"><h3></h3><small></small></div>
+<div id="guardControl">
+<button class="gl-btn" id="guard" aria-haspopup="dialog">Назначить</button>
+<button class="gl-btn" id="release" hidden>Отозвать</button></div>
+<button class="gl-btn gl-primary" id="enter"></button>
+</footer>
+<footer class="dock" id="partyDock" hidden>
+<div class="party" id="party"></div><div id="gain"></div><button id="stageLaunch" class="gl-btn gl-primary"></button>
+</footer>
+</main>
+<dialog id="assignment" class="gl-panel gl-compare" aria-labelledby="modalName" aria-describedby="reason">
+<div class="gl-head"><h2 id="modalName"></h2><button class="gl-close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button></div>
+<p class="gl-copy" id="reason"></p>
+<div id="people"></div>
+<p id="actionHint"></p>
+<div class="gl-actions" id="actions"><button id="cancel" class="gl-btn" autofocus>Назад</button><button id="apply" class="gl-btn gl-primary" disabled>Назначить</button></div>
+</dialog>
+<script src="ui/realm.js"></script>
+<script src="ui/dialog.js"></script>
+<script>
+
+
+const $=id=>document.getElementById(id)
+const ico=(k,extra='')=>`<svg class="ico ${extra}" aria-hidden="true"><use href="#${k}"/></svg>`
+const lands=[
+ {key:'peaks',name:'Горы',roman:'I',x:358,y:232,bottom:328},
+ {key:'vale',name:'Долина',roman:'II',x:851,y:636,bottom:771},
+ {key:'ruins',name:'Руины',roman:'III',x:1411,y:622,bottom:772},
+ {key:'forest',name:'Лес',roman:'IV',x:858,y:334,bottom:476},
+ {key:'crater',name:'Кратер',roman:'V',x:1319,y:153,bottom:311}
+]
+const realmApi=window.realm
+const members=realmApi.members
+const stored=realmApi.extra.lands
+const data=realmApi.extra.lands={
+ mode:['map','land','chapter'].includes(stored?.mode)?stored.mode:'map',
+ selected:lands.some(l=>l.key===stored?.selected)?stored.selected:'forest',
+ passed:[40,40,40,9,0].map((n,i)=>i<3?40:Number.isInteger(stored?.passed?.[i])?Math.min(40,Math.max(n,stored.passed[i])):n)
+}
+if(data.passed[3]!==40)data.passed[4]=0
+const land=()=>lands.find(l=>l.key===data.selected)
+const indexOf=l=>lands.indexOf(l)
+const passed=l=>data.passed[indexOf(l)]
+const active=()=>lands.find(l=>passed(l)<40)
+const owned=l=>passed(l)>0
+const locked=l=>l.key==='crater'&&data.passed[3]<40
+const slots=l=>Math.max(0,indexOf(l)-2)
+const assigned=job=>members.filter(m=>realmApi.job(m.id)===job)
+const defender=l=>assigned('guard:'+l.key)[0]
+const march=()=>assigned('march')
+const findMember=id=>members.find(m=>m.id===id)
+const gold=()=>realmApi.resources.find(v=>v.id==='gold')
+const px=(v,max)=>v*100/max+'%'
+const pctX=x=>px(x,1672),pctY=y=>px(y,941)
+const clip=(n,a,b)=>Math.max(a,Math.min(n,b))
+const panel=$('assignment')
+let chooser=null,lastRoles='',changing=false,finishing=false,lastMove=0,flash=0
+function notice(msg){
+ clearTimeout(flash)
+ $('toast').textContent=msg
+ $('toast').classList.add('shown')
+ flash=setTimeout(()=>$('toast').classList.remove('shown'),2850)
+}
+function avatar(id){
+ const pos=members.findIndex(m=>m.id===id)+1
+ const skin=['#e3ac7f','#d18c6f','#d79b75','#a8664c','#d49c7a','#b97855','#e9ba8a'][pos]
+ const cloth=['#6c4938','#44546b','#803b36','#307367','#433b75','#6b542d','#206059'][pos]
+ const hair=['#482f21','#322923','#793b22','#46362c','#171f2a','#9da8a0','#72462f'][pos]
+ const helmet=pos===1||pos===2
+ return `<svg class="memberIcon" aria-hidden="true" viewBox="0 0 52 52"><circle cx="26" cy="26" r="25" fill="${cloth}"/><path d="M7 43Q9 36 18 34L34 33Q44 35 46 42Q28 58 7 43Z" fill="#121e2b"/><path d="M15 22Q14 8 26 8T37 21L34 31 26 37 17 30Z" fill="${skin}"/><path d="M25 14 33 17 29 24 31 27 26 29 28 33 33 30 37 18Z" fill="#884538"/><path d="M17 21 24 22 22 24 18 23ZM28 22 35 21 31 24 29 24Z" fill="#24202a"/><path d="M23 29H30L26 31Z" fill="#733937"/><path d="M11 31Q6 10 23 5Q42 3 40 33L33 27 32 15 26 19 28 14 17 19 16 31Z" fill="${hair}"/>${helmet?'<path d="M12 29 11 15 16 8 26 4 38 9 42 17 38 30 35 18 26 21 16 18Z" fill="#405967" stroke="#f8d586"/><path d="M23 4H29L26 23Z" fill="url(#brass)"/>':pos===4||pos===6?`<path d="M14 37 8 29 11 13 27 2 38 8 45 30 35 40 36 21 26 11 16 19Z" fill="${cloth}" stroke="#c39768"/>`:''}<path d="M13 38 26 48 39 38 34 36 26 40 18 36Z" fill="${cloth}" stroke="#e5c27d"/><path d="M26 38 29 42 26 46 23 42Z" fill="#ffd396"/></svg>`
+}
+function texture(){
+ let s='<defs><radialGradient id="spark"><stop stop-color="#fff5c3"/><stop offset="1" stop-color="#ffc464" stop-opacity="0"/></radialGradient></defs>'
+ for(const l of [...lands,{x:296,y:705,key:'gate'}]){
+  for(let j=0;j<16;j++){
+   const x=l.x+Math.sin(j*13.8)*90,y=l.y+Math.cos(j*7.29)*38
+   s+=`<circle class="spore" cx="${x}" cy="${y}" r="${1+j%3}" fill="${l.key==='forest'?'#f2ccff':'#ffe6a5'}" style="animation-delay:-${j*.9}s"/>`
+  }
+ }
+ for(const [x,y] of [[1310,128],[1398,149],[1340,98],[170,204],[222,209],[301,578],[225,555]]){
+  s+=`<ellipse class="streak" cx="${x}" cy="${y}" rx="42" ry="11" fill="url(#spark)" opacity=".22" style="animation-delay:-${x%17}s"/>`
+ }
+ const a=active()
+ if(a)s+=`<ellipse class="ring" cx="${a.x}" cy="${a.y+41}" rx="75" ry="19"/><ellipse class="ring" cx="${a.x}" cy="${a.y+41}" rx="75" ry="19" style="animation-delay:-1.6s"/>`
+ for(const l of lands)if(defender(l))s+=`<ellipse class="guarded stream" cx="${l.x}" cy="${l.y+31}" rx="89" ry="28"/>`
+ $('decor').innerHTML=s
+}
+function badge(icon,title,sub,extra=''){
+ return `<span class="badge">${ico(icon)}<span><b>${title}</b><small>${sub}</small></span>${extra}</span>`
+}
+function marker(l){
+ const current=l===active(),guardian=defender(l),isOurs=owned(l)
+ const kind=guardian?'shield':current?'sword':!isOurs?'lock':'banner'
+ const tag=current?'Глава '+l.roman+' · '+l.name:l.roman+' · '+l.name
+ const status=guardian?'Защищена':isOurs?'Наша · без охраны':'Свободна'
+ const hint=current?`${passed(l)}/40 · ${guardian?'Защищена':isOurs?'Без охраны':'Свободна'}`:status
+ return `<button id="pin-${l.key}" class="marker${current?' current':''}${guardian?' safe':''}${locked(l)?' closed':''}" style="left:${pctX(l.x)};top:${pctY(l.bottom)}" data-land="${l.key}" aria-label="Глава ${l.roman}, ${l.name}. ${status}. ${passed(l)} из 40">${badge(kind,tag,hint,current?ico('arrow','arrow'):'')}</button>`
+}
+function renderMap(){
+ $('markers').innerHTML=`<button class="marker" id="homeIcon" style="left:${pctX(308)};top:${pctY(787)}" aria-label="Ворота гильдии, домой">${badge('castle','Гильдия','Домой')}</button>`+lands.map(marker).join('')
+ $('homeIcon').onclick=()=>realmApi.visit('guild.html','gate')
+ $('markers').querySelectorAll('[data-land]').forEach(el=>el.onclick=()=>navigate('land',el.dataset.land))
+ const current=active(),count=lands.filter(defender).length
+ $('nextTitle').textContent=current?`Глава ${current.roman} · ${current.name}`:'Главы пройдены'
+ $('nextCopy').textContent=current?`Дальше — ${((passed(current)+1)%10===0)?'рубеж':'этап'} ${passed(current)+1} из 40`:'Можно распределить гарнизоны'
+ $('held').textContent=`Под охраной · ${count} из ${lands.filter(owned).length}`
+ $('heldGold').textContent=`+${12*count} золота в минуту`
+}
+function camera(){
+ let l=land(),z=data.mode==='map'?1:data.mode==='land'?2:2.48
+ const tx=clip(.5-z*l.x/1672,1-z,0),ty=clip(.4-z*l.y/941,1-z,0)
+ $('cam').style.transform=`translate(${tx*100}%,${ty*100}%) scale(${z})`
+ if(data.mode!=='land')return
+ const centerX=(tx+z*l.x/1672)*100
+ const centerY=(ty+z*l.y/941)*100
+ const x=innerWidth<=670?centerX*1.2-10:centerX
+ let y=clip(centerY+(l.key==='gate'?22:25),49,72)
+ const g=defender(l)
+ $('landing').innerHTML=`<button class="marker ${g?'safe':l===active()?'current':''}" id="landTarget" style="left:${x}%;top:${y}%">${badge(g?'shield':owned(l)?'banner':locked(l)?'lock':'sword',g?g.name:owned(l)?'Наша земля':'Свободна',g?'Защищена · +12/мин':owned(l)?'Без гарнизона':locked(l)?'После главы IV':'Пройдите этап 1')}</button>`
+ $('landTarget').onclick=()=>{if(l===active())navigate('chapter');else if(owned(l))pickGuard();else notice('Сначала завершите главу IV.')}
+}
+function renderLand(){
+ const l=land(),g=defender(l),busy=locked(l)
+ $('guardCopy').querySelector('h3').textContent=g?`Гарнизон · ${g.name}`:owned(l)?'Наша земля без охраны':'Свободная земля'
+ $('guardCopy').querySelector('small').textContent=g?'Защита даёт +12 золота в минуту. После отзыва земля останется нашей.':owned(l)?'Гарнизон даст +12 золота в минуту. Для похода он не нужен.':busy?'Пройдите рубеж 40 в лесу. Гарнизон для этого не нужен.':'Пройдите первый этап, чтобы закрепиться здесь.'
+ $('guardControl').hidden=!owned(l)
+ $('guard').textContent=g?'Сменить':'Оставить спутника'
+ $('release').hidden=!g
+ $('enter').textContent=busy?'К главе IV':`Глава ${l.roman} · ${passed(l)===40?'40/40':`этап ${passed(l)+1}`}`
+ $('enter').onclick=()=>navigate('chapter',busy?'forest':l.key)
+}
+function pickGuard(){if(owned(land()))openAssignment('guard',defender(land())?.id)}
+$('guard').onclick=pickGuard
+$('release').onclick=()=>{
+ const g=defender(land())
+ if(!g)return
+ if(realmApi.assign(g.id,'free'))notice(`${g.name} свободен. Земля наша, бонус снят.`)
+}
+function resourceBar(){
+ for(const key of ['gold','metal']){
+  const resource=realmApi.resources.find(v=>v.id===key)
+  $(key+'Amount').textContent=resource.amount.toLocaleString('ru-RU')
+  $(key+'Rate').textContent=`${resource.rate>=0?'+':''}${resource.rate}/мин`
+ }
+ $('free').textContent=`Свободно ${realmApi.free().length} из ${members.length}`
+}
+let priorLand=null
+function navigate(mode,key=data.selected){
+ const before=data.mode
+ if(panel.open)return
+ if(!lands.some(l=>l.key===key))return
+ if(mode==='chapter')priorLand=data.selected
+ data.selected=key
+ data.mode=mode
+ clearTimeout(flash);$('toast').classList.remove('shown')
+ paint()
+ if(mode==='map')$('pin-'+data.selected).focus({preventScroll:true})
+ else if(mode==='land'&&before==='chapter')$('enter').focus({preventScroll:true})
+ else $('back').focus({preventScroll:true})
+}
+function back(){
+ if(data.mode==='chapter')navigate('land',priorLand||data.selected)
+ else if(data.mode==='land')navigate('map')
+}
+$('back').onclick=back
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.open&&!e.repeat)back()})
+function paint(){
+ const l=land(),mode=data.mode
+ $('world').className='game '+mode
+ $('title').textContent=mode==='map'?'Земли гильдии':mode==='land'?l.name:`Глава ${l.roman} · ${l.name}`
+ $('emblem').style.display=mode==='map'?'':'none'
+ $('back').hidden=mode==='map'
+ $('back').setAttribute('aria-label',mode==='chapter'?'Вернуться на землю':'Вернуться на карту')
+ $('headNote').textContent=mode==='map'?'Карта мира':mode==='land'?`Глава ${l.roman} · ${passed(l)}/40`:'Путь главы'
+ for(const [section,id] of [['map','markers'],['land','landing'],['chapter','chapter'],['map','mapDock'],['land','landDock'],['chapter','partyDock']])$(id).hidden=section!==mode
+ resourceBar()
+ texture()
+ camera()
+ if(mode==='map')renderMap()
+ if(mode==='land')renderLand()
+ if(mode==='chapter')drawChapter()
+}
+function point(n){
+ const row=Math.floor((n-1)/10),j=(n-1)%10,col=row%2===0?j:9-j
+ return [4+col*92/9,row*31+2+Math.sin(col*.8+row*2)*2.65]
+}
+function drawRoute(){
+ const l=land(),p=passed(l)
+ let d='',done='',nodes=''
+ for(let i=1;i<=40;i++){
+  const [x,y]=point(i)
+  if(i===1)d=`M${x} ${y}`
+  else if(i%10===1){
+   const prev=point(i-1),dir=x>50?1:-1
+   d+=` C${x+4.8*dir} ${prev[1]} ${x+4.8*dir} ${y} ${x} ${y}`
+  }else d+=`L${x} ${y}`
+  if(i===p)done=d
+  const tag=i===p+1?'button':'span'
+  nodes+=`<${tag} class="spot${i===p+1?' next':i<=p?' done':''}${i%10===0?' final':''}" style="left:${x}%;top:${y}%" ${tag==='button'?'id="step"':''} aria-label="${i%10===0?'Рубеж':'Этап'} ${i}${i<=p?', пройден':i===p+1?', пройти':''}">${i}</${tag}>`
+ }
+ $('road').innerHTML=`<svg viewBox="0 0 100 100" class="roads" preserveAspectRatio="none" aria-hidden="true"><path class="route-line" d="${d}" stroke="#0a151d" vector-effect="non-scaling-stroke"/><path class="route-line" d="${d}" stroke="#d2c49c" style="stroke-width:2.5" stroke-dasharray="3 7" vector-effect="non-scaling-stroke"/>${done?`<path class="route-line" d="${done}" stroke="#8acbaa" style="stroke-width:3.5" vector-effect="non-scaling-stroke"/>`:''}</svg>${nodes}`
+ if($('step'))$('step').onclick=doStage
+}
+const partyCount=()=>Math.min(slots(land()),march().length)
+const earnings=()=>({gold:((passed(land())+1)%10===0?30:10)+2*partyCount(),metal:(passed(land())+1)%10===0?3:1})
+function drawChapter(result=''){
+ const l=land(),p=passed(l),max=slots(l),crew=march()
+ const gain=earnings()
+ $('chapterTitle').textContent=p===40?'Глава пройдена':(p+1)%10===0?`Рубеж ${p+1}`:`Этап ${p+1}`
+ $('progress').textContent=`Пройдено ${p} из 40`
+ drawRoute()
+ const overview=max===0?'Главы I–III · только основатель':max===1?'Глава IV · одно место для спутника': 'Глава V · два места для спутников'
+ $('party').innerHTML=`<div class="leader">${avatar('founder')}<div><strong>Основатель</strong><small>${max===0?'Один в главах I–III':max===1?'Второе место с главы V':'До двух спутников'}</small></div></div>`
+ for(let i=0;i<max;i++){
+  const m=crew[i],b=document.createElement('button')
+  b.className='slot'
+  b.innerHTML=m?`${avatar(m.id)}<span>${m.name}<small>${m.role} · +2 золота</small></span>`:`${ico('plus','gold')}<span>${i?'Второй спутник':'Спутник'}<small>Необязательно</small></span>`
+  b.setAttribute('aria-haspopup','dialog')
+  b.onclick=()=>openAssignment('march',m?.id)
+  $('party').append(b)
+ }
+ $('gain').innerHTML=p===40?'<strong>40 из 40</strong><small>Награды получены</small>':`<strong>${ico('coin')} +${gain.gold} &nbsp; ${ico('metal')} +${gain.metal}</strong><small>За этот этап</small>`
+ $('stageLaunch').textContent=p===40?(l===lands[3]?'К главе V':'К земле'):`Пройти ${(p+1)%10===0?'рубеж':'этап'} ${p+1}`
+ $('recap').innerHTML=`<span>${result||overview}</span>`
+ $('stageLaunch').onclick=p===40?()=>l===lands[3]?navigate('land','crater'):back():doStage
+}
+function doStage(e){
+ if(finishing||data.mode!=='chapter'||panel.open||e?.detail>1||performance.now()-lastMove<350)return
+ const l=land(),idx=indexOf(l),p=passed(l)
+ if(locked(l)||p>=40)return
+ finishing=true
+ const gain=earnings()
+ const focused=document.activeElement===$('step')
+ if(realmApi.add(gain)){
+  data.passed[idx]++
+  lastMove=performance.now()
+  $('headNote').textContent='Путь главы'
+  texture()
+  drawChapter(`${(p+1)%10===0?'Рубеж':'Этап'} ${p+1} пройден · +${gain.gold} золота · +${gain.metal} металла`)
+  if(focused)($('step')||$('stageLaunch')).focus({preventScroll:true})
+ }
+ finishing=false
+}
+$('roster').onclick=()=>openAssignment('roster')
+function openAssignment(kind,id){
+ if(panel.open)return
+ const l=land(),current=findMember(id)
+ chooser={kind,id,next:null,job:kind==='guard'?'guard:'+l.key:kind}
+ const isGuard=kind==='guard',isList=kind==='roster'
+ $('modalName').textContent=isList?'Спутники гильдии':isGuard?`Гарнизон · ${l.name}`:'Спутник в походе'
+ $('reason').textContent=isList?'Один спутник выполняет одно задание. Выберите землю для охраны или главу для похода.':isGuard?
+  (current?`${current.name} охраняет землю. При смене защитника доход останется прежним.`:'Защитник даст +12 золота в минуту. Земля останется вашей и после его отзыва.'):
+  'Спутник даёт ещё 2 золота за пройденный этап. Основатель может идти один.'
+ $('people').innerHTML=members.map(m=>{
+  const selected=id===m.id,job=realmApi.job(m.id),free=job==='free'
+  return `<button class="member" data-member="${m.id}" ${free&&!isList?'':'disabled'} aria-pressed="${selected}">${avatar(m.id)}<span><b>${m.name}</b><small class="${free?'good':selected?'gold':''}">${m.role} · ${realmApi.reason(m.id)}</small></span>${selected?ico('tick'):''}</button>`
+ }).join('')
+ $('people').querySelectorAll('button:enabled').forEach(b=>b.onclick=()=>choose(b.dataset.member))
+ $('actionHint').textContent=isList?`Свободно ${realmApi.free().length} из ${members.length}. Для защиты нужен свободный спутник.`:realmApi.free().length?'Выберите свободного спутника.':current?'Свободных спутников для замены нет. Можно отозвать текущего.':'Все заняты. Для назначения сначала освободите спутника.'
+ $('apply').hidden=isList
+ $('apply').disabled=true
+ $('apply').textContent=current?'Сменить':isGuard?'Назначить':'Взять в поход'
+ $('cancel').textContent=current&&!isGuard?'Отозвать':isList?'Закрыть':'Назад'
+ $('actions').classList.toggle('single',isList)
+ $('cancel').onclick=()=>{
+  if(chooser?.kind==='march'&&current&&realmApi.job(current.id)==='march'){
+   realmApi.assign(current.id,'free')
+   notice(`${current.name} свободен.`)
+  }
+  panel.close()
+ }
+ $('cancel').toggleAttribute('autofocus',!(current&&!isGuard))
+ panel.showModal()
+}
+function choose(id){
+ if(!chooser||realmApi.job(id)!=='free')return
+ chooser.next=id
+ for(const b of $('people').querySelectorAll('[data-member]')){
+  b.setAttribute('aria-pressed',String(b.dataset.member===id))
+  b.querySelector('.ico')?.remove()
+  if(b.dataset.member===id)b.insertAdjacentHTML('beforeend',ico('tick'))
+ }
+ const m=findMember(id)
+ $('actionHint').textContent=chooser.kind==='guard'?`${m.name} останется на земле. Общий доход золота будет +${gold().rate+(chooser.id?0:12)} в минуту.`:`${m.name} займёт место в походе.`
+ $('apply').disabled=false
+}
+$('apply').onclick=()=>{
+ if(!chooser||!panel.open||!chooser.next||changing)return
+ const {kind,id,next,job}=chooser
+ if(realmApi.job(next)!=='free'||id&&realmApi.job(id)!==job||kind==='guard'&&!id&&defender(land())||kind==='march'&&!id&&march().length>=slots(land())){
+  $('actionHint').textContent='Назначения сменились. Откройте список заново.'
+  $('apply').disabled=true
+  return
+ }
+ changing=true
+ const freed=!id||realmApi.assign(id,'free')
+ const ok=freed&&realmApi.assign(next,job)
+ if(!ok&&freed&&id)realmApi.assign(id,job)
+ changing=false
+ refresh()
+ if(!ok){$('actionHint').textContent='Спутник занят. Выберите другого.';return}
+ $('apply').disabled=true
+ panel.close()
+ notice(kind==='guard'?`${findMember(next).name} охраняет землю · +12 золота/мин`:`${findMember(next).name} в походе.`)
+}
+panel.addEventListener('close',()=>{if(!panel.open)chooser=null})
+bindGuildDialog(panel,()=>data.mode==='chapter'?$('stageLaunch'):data.mode==='land'?$('guard'):$('roster'))
+function refresh(){
+ if(changing)return
+ const roles=members.map(m=>realmApi.job(m.id)).join('|')
+ if(lastRoles!==roles){lastRoles=roles;paint()}
+ else resourceBar()
+}
+window.addEventListener('resize',()=>{if(data.mode==='land')camera()})
+realmApi.onChange(refresh)
+refresh()
+</script></body></html>

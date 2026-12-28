@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Крепость гильдии</title>
+<link rel="stylesheet" href="ui/guild.css">
+<style>
+
+* { box-sizing:border-box }
+body { margin:0; color:var(--gl-ink); background:var(--gl-bg); font:var(--gl-text); font-variant-numeric:tabular-nums }
+button { font:var(--gl-control); color:inherit; border:0; background:none; padding:0; cursor:pointer; touch-action:manipulation }
+button:focus-visible { outline:2px solid var(--gl-focus); outline-offset:3px }
+button:disabled { cursor:default }
+svg { display:block; pointer-events:none; flex:none }
+.icon { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round }
+.res { width:28px; height:28px; filter:drop-shadow(0 2px 2px #0006) }
+main { --edge:clamp(16px,2.4vw,48px); position:relative; isolation:isolate; overflow:hidden; width:100%; height:100vh; height:100dvh; min-height:420px; background:#0a1a22 }
+#haze, #shade, #spots, .art, #lights { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+#haze { background:center/cover; filter:blur(20px) brightness(.42); transform:scale(1.15); z-index:-1 }
+#world { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%) }
+.art { opacity:0; transition:opacity .55s }
+.art.show { opacity:1 }
+#shade { background:linear-gradient(to bottom,#04101bef,#0818228c 7%,transparent 20%,transparent 73%,#05131c57 86%,#03101ce8),radial-gradient(ellipse at 50% 50%,transparent 55%,#01071244); z-index:1 }
+#spots { z-index:2 }
+#top { position:absolute; z-index:3; top:20px; left:var(--edge); right:var(--edge); display:flex; gap:16px; justify-content:space-between; align-items:center; pointer-events:none }
+#identity { display:flex; align-items:center; gap:12px; color:var(--gl-gold); text-shadow:0 2px 5px #000 }
+#identity .icon { width:48px; height:56px; filter:drop-shadow(0 4px 3px #010811ab) }
+h1 { margin:0; color:var(--gl-title-ink); font:var(--gl-page) }
+#stock { display:flex; align-items:center; background:linear-gradient(#0b1c28ee,#07131dea); border:1px solid #caac727d; box-shadow:inset 0 1px #ffdb9d24,0 4px 16px #04101959; border-radius:4px; padding:8px 0; pointer-events:auto }
+.amount { display:inline-flex; gap:8px; align-items:center; white-space:nowrap; font:var(--gl-key) }
+#stock .amount { position:relative; padding:0 16px; font:var(--gl-control) }
+#stock .amount + .amount:before { content:""; position:absolute; left:0; height:18px; width:1px; background:#d8b57656 }
+#stock .amount:first-child { color:#ffdf91 }
+#lights b { position:absolute; width:var(--size); aspect-ratio:1; transform:translate(-50%,-50%); background:radial-gradient(closest-side,#ffca666e,#ff76172f 52%,transparent); mix-blend-mode:screen; animation:glow 1.6s ease-in-out infinite alternate }
+@keyframes glow { from {opacity:.25;scale:.96} to {opacity:1} }
+.spark { pointer-events:none; background:#ffdf86; box-shadow:0 0 5px #ff9922; position:absolute; border-radius:50%; width:3px; height:3px; animation:fly 2.4s linear infinite both }
+@keyframes fly { 0% { opacity:0 } 30% { opacity:.9 } to { opacity:0; transform:translate(12px,-56px) } }
+.spot { position:absolute; left:var(--x); top:var(--y); transform:translate(-50%,-50%); display:flex; align-items:center; justify-content:center; pointer-events:auto; border-radius:5px; width:max-content; max-width:32vw; min-height:48px; color:var(--gl-title-ink) }
+.spot:before { content:""; position:absolute; min-width:var(--hit,100%); height:var(--reach,100%); border-radius:45%; background:radial-gradient(closest-side,#ffe4a333,transparent); opacity:0; transition:opacity .2s }
+.spot:hover:before,.spot:focus-visible:before { opacity:1 }
+.sign { position:relative; display:flex; align-items:center; gap:10px; padding:10px 16px; min-height:48px; background:linear-gradient(165deg,#19343df7,#071622f7); border:1px solid #e1ba76; box-shadow:0 3px 4px #01091588,0 10px 24px #02091366,inset 0 0 0 3px #0e1e29,inset 0 0 0 4px #cba56545; transition:filter .2s,transform .2s; border-radius:4px; white-space:nowrap; text-shadow:0 1px 3px #000 }
+.sign:after { content:""; position:absolute; left:calc(50% - 5px); bottom:-6px; width:9px; height:9px; transform:rotate(45deg); background:#f6cb80; border:1px solid #6c4922; box-shadow:0 0 0 2px #0b1c28,0 0 9px #f6be67 }
+.sign .icon { color:var(--gl-gold) }
+.spot:is(:hover,:focus-visible) .sign { filter:brightness(1.22); transform:translateY(-3px) }
+.spot:active .sign { transform:translateY(1px) }
+.spot:focus-visible { outline-offset:6px }
+.sign .note { display:block; font:var(--gl-note); color:#c7d6d8; white-space:nowrap }
+.sign:has(.note) { text-align:left }
+.spot.priority .sign { background:linear-gradient(#244943f7,#0b292ff7); border-color:#ffda8b }
+.spot.priority .sign .icon { width:28px;height:28px }
+.spot.work .sign { background:linear-gradient(#594329,#30271e); border-color:#ffdc95 }
+.work .sign { min-width:146px; justify-content:center; box-shadow:0 3px 12px #0108119c, inset 0 0 0 3px #20160f,inset 0 0 0 4px #f4c57859 }
+.work .sign .icon { transform-origin:20% 85%; animation:build 1.15s ease-in-out infinite; color:#ffdf94 }
+@keyframes build { 0%,100% { transform:rotate(0) } 48% { transform:rotate(-40deg) } 62% { transform:rotate(18deg) } 69% { transform:rotate(6deg) } 75% { transform:rotate(15deg) } }
+.work .sign:before { content:""; position:absolute; width:3px; height:3px; top:55%; left:24%; opacity:0; background:#fff0aa; box-shadow:6px -9px 2px #ffc956,-1px -14px #f9cc56,11px -3px 1px #ffc35c; animation:strike 1.15s ease-out infinite }
+@keyframes strike { 62% {opacity:0} 63% {opacity:1} 93% {opacity:0;transform:translate(6px,-16px)} }
+.work [data-seconds] { font-size:22px; color:#ffe7ab }
+#bottom { position:absolute; left:var(--edge); right:var(--edge); bottom:24px; display:flex; gap:12px; align-items:center; justify-content:center; pointer-events:none; z-index:3 }
+#bottom button { pointer-events:auto }
+.order { position:relative; width:min(708px,100%); display:flex; gap:20px; align-items:center; padding:17px 24px; background:linear-gradient(115deg,#112f36fb,#081621fa 73%); border:1px solid var(--gl-bronze); border-radius:5px; box-shadow:inset 0 0 0 3px #0a1d26,inset 0 0 0 4px #b391564d,0 6px 24px #030e19ae; pointer-events:auto }
+.order:before, .order:after { content:""; position:absolute; left:-4px; width:6px;height:6px; transform:rotate(45deg); background:#deba78; box-shadow:0 0 0 3px #172a31,0 0 0 4px #b39357 }
+.order:after { left:auto;right:-4px }
+.emblem { flex:none; position:relative; width:56px; height:56px; color:var(--gl-gold); display:grid;place-items:center; background:#0d222b; border-radius:50%; border:1px solid var(--gl-bronze); box-shadow:inset 0 0 0 3px #0b2028,inset 0 0 0 4px #c4a66a59 }
+.emblem .icon { width:32px; height:32px }
+.detail { flex:1; min-width:0 }
+.subhead { font:var(--gl-item); color:var(--gl-title-ink); margin:0 }
+.price { display:flex; align-items:center; gap:16px; margin-top:4px; min-height:24px }
+.price .res { width:24px; height:24px }
+.price .icon { width:20px;height:20px;color:var(--gl-gold) }
+.price .amount { gap:5px; font:var(--gl-control) }
+.order .gl-btn { min-width:220px; padding-inline:20px }
+.order .gl-btn .icon { width:20px;height:20px }
+.bottomNav { display:flex; justify-content:space-between; align-items:center; width:100%; gap:12px }
+.bottomNav .gl-btn, .back { border:1px solid #ae905f; background:#091b27f2; box-shadow:0 4px 12px #02091066; min-height:48px; border-radius:4px; color:var(--gl-title-ink); padding:10px 16px; display:flex; align-items:center;gap:8px }
+.bottomNav .icon,.back .icon { color:var(--gl-gold) }
+.housing { display:flex; align-items:center; gap:10px; padding:8px 16px; background:#071622dc; border:1px solid #9a7f51; border-radius:4px; font:var(--gl-control); color:var(--gl-title-ink) }
+#toast { position:absolute; z-index:4; left:50%; transform:translateX(-50%); width:max-content; max-width:90%; bottom:16px; background:#091d29f5; color:var(--gl-title-ink); border:1px solid var(--gl-bronze); padding:10px 20px; border-radius:4px; box-shadow:0 4px 16px #03111d80; text-align:center; pointer-events:none }
+main:has(#bottom > *) #toast { bottom:125px }
+#toast:empty { display:none }
+.floating { pointer-events:none; position:absolute; animation:float .72s ease-out forwards; text-shadow:0 1px 3px #000,0 0 8px #000; color:#ffe8b1; font:var(--gl-control) }
+@keyframes float { from { transform:translate(-50%,-32px) } to { transform:translate(-50%,-82px);opacity:0 } }
+
+/* Положение дверей и кроватей задаётся в координатах рисунка. */
+#world { width:min(118vw, max(100vw,177.778dvh)); height:auto; aspect-ratio:1672/941; max-height:125dvh }
+@media (min-aspect-ratio: 16/9) {
+  #world { width:min(100vw,222dvh); height:auto }
+}
+@media (max-aspect-ratio: 3/2) {
+  #world { mask-image:linear-gradient(transparent,#000 7%,#000 93%,transparent) }
+}
+@media (min-aspect-ratio: 20/9) {
+  #world { mask-image:linear-gradient(to right,transparent,#000 6%,#000 94%,transparent) }
+}
+#lower { clip-path:inset(54% 0 0) }
+.bed .sign { padding:7px 12px; min-width:146px; gap:8px; justify-content:flex-start }
+.bed .sign:after { bottom:-5px; width:8px;height:8px }
+.bed .sign .icon { width:32px;height:32px }
+.bed .sign .note { color:var(--gl-good); overflow:hidden; text-overflow:ellipsis; max-width:142px }
+.bed.moved .sign .note { color:var(--gl-muted) }
+.bed.asleep .sign { border-color:#9be2ca; background:linear-gradient(#1b4142,#07282c) }
+.bed.asleep .sign .note { color:var(--gl-good) }
+.bed:before { top:-6%; width:22vw; height:27vh; max-height:15vw }
+.portrait { display:block; width:44px; height:44px; flex:none; border:1px solid #d6b171; border-radius:50%; overflow:hidden; box-shadow:inset 0 0 8px #081218,0 2px 6px #0005 }
+.furniture .sign { padding:8px 12px }
+.spot.install .sign { min-width:126px; padding:6px 12px; min-height:42px }
+.spot.install:before { height:46px;top:1px }
+.spot.install .sign:after { display:none }
+.decor { position:absolute; width:6.4%; transform:translate(-50%,-88%); pointer-events:none; filter:drop-shadow(0 3px 2px #0e0805ac) }
+.installed { position:absolute; right:-8px; top:-11px; display:grid;place-items:center; width:28px; height:28px; background:#0b2732; border:1px solid #e6bb74; border-radius:4px }
+.installed .res { width:22px; height:22px }
+.upgrade { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px; border:1px solid var(--gl-rule); border-radius:4px; background:#0b1c28 }
+.upgrade .gl-meta { display:flex; gap:6px; align-items:center }
+.upgrade .res { width:22px;height:22px }
+.upgrade .gl-btn { margin-left:auto }
+@media (max-width:780px) {
+  .spot.furniture .sign { padding:6px 10px }
+  .spot.furniture .sign .icon { width:22px;height:22px }
+  .spot.install .sign { padding:3px 8px; min-height:40px }
+}
+.floor { position:absolute; pointer-events:none; left:12%; padding:0 6px; border-bottom:1px solid var(--gl-bronze); color:var(--gl-title-ink); text-shadow:0 2px 3px #000; background:#091a26dc; font:var(--gl-control) }
+.catalog { display:grid; grid-template-columns:1.04fr 1fr; gap:24px }
+.list { display:grid; gap:6px; align-content:start }
+.candidate,.event { display:flex; text-align:left; align-items:center; gap:12px; border:1px solid var(--gl-rule); border-radius:4px; background:#091a25; padding:6px 12px; min-height:52px }
+.candidate[aria-pressed=true],.event[aria-pressed=true] { border-color:var(--gl-gold); background:#244044 }
+.candidate .portrait { width:40px;height:40px }
+.candidate:disabled { color:var(--gl-muted); background:#10212c }
+.candidate:disabled .portrait { filter:grayscale(.68) }
+.candidate .gl-meta,.event .gl-meta { display:block }
+.candidate .icon, .event .icon { margin-left:auto; color:var(--gl-gold) }
+.candidate .name { flex:1 }
+#preview { display:flex; flex-direction:column; gap:12px; padding:20px; border:1px solid var(--gl-rule); border-radius:4px; background:linear-gradient(#162f3b,#0d1d28); align-items:center; justify-content:center; text-align:center }
+#preview .portrait { width:112px; height:112px; box-shadow:0 0 0 4px #0e222b,0 0 0 5px #b6955f }
+#preview .icon { width:72px; height:72px; color:var(--gl-gold) }
+#preview .subhead { margin-top:4px }
+#preview p,.panelText p { margin:0 }
+.panelText { display:grid; gap:16px }
+.status { color:var(--gl-good) }
+.problem { color:var(--gl-warn) }
+.bill { background:#081a25; border:1px solid var(--gl-rule); padding:12px 16px; border-radius:4px; display:grid; gap:8px }
+.billRow { display:flex; align-items:center; gap:8px }
+.billRow .name { flex:1 }
+.billRow .res { width:24px; height:24px }
+.billRow strong { color:var(--gl-title-ink) }
+.resident { display:flex; align-items:center; gap:20px }
+.resident .portrait { width:88px; height:88px }
+.resident .subhead { margin-bottom:4px }
+.event { padding:12px 16px }
+.event .subhead { display:block; font-size:20px }
+.event .icon:first-child { margin-left:0; width:32px; height:32px }
+.event .status { margin-left:auto }
+#alert:empty { display:none }
+#alert { margin-top:12px; color:var(--gl-warn) }
+#inside .gl-btn.wide { width:100% }
+@media(max-width:980px) {
+  #top { top:16px }
+  #stock .amount { padding:0 10px; gap:6px }
+  #identity { gap:8px }
+  #identity .icon { width:40px;height:48px }
+  #identity h1 { font:var(--gl-title) }
+  .sign { padding:8px 12px; gap:8px }
+  .bed .sign { padding:6px 10px }
+  .bed .sign .note { max-width:124px }
+  .floor { left:9% }
+  #bottom { bottom:16px }
+}
+@media(max-width:780px) {
+  #top { gap:8px }
+  #stock .amount { padding:0 8px }
+  #stock .res { width:24px; height:24px }
+  .order { gap:16px;padding:14px 20px }
+  .order .gl-btn { min-width:200px; padding-inline:12px }
+  .catalog { gap:16px }
+  .housing { padding:8px 12px; gap:8px }
+  .bed .sign { min-width:134px; padding:6px 8px }
+  .bottomNav .gl-btn { padding:8px 12px }
+}
+@media(max-height:610px) {
+  #top { top:8px }
+  #bottom { bottom:8px }
+  .order { padding:10px 20px }
+  .bed .sign { padding-block:4px }
+  .catalog { gap:12px }
+  .candidate { padding-block:4px }
+  .list { gap:4px }
+  .gl-panel .gl-actions { position:sticky; bottom:0; z-index:1; background:var(--gl-panel); box-shadow:0 12px 0 12px var(--gl-panel),0 -8px 8px var(--gl-panel) }
+  .gl-panel.gl-panel { padding-block:16px }
+  .gl-panel .gl-head { margin-bottom:12px; padding-bottom:8px }
+  .gl-panel .gl-actions { margin-top:12px }
+}
+@media(max-width:680px) {
+  #top { flex-wrap:wrap; justify-content:center }
+  .order .emblem,.housing .icon,.bottomNav .gl-btn .icon,.floor { display:none }
+  .order { flex-wrap:wrap; padding:12px; gap:8px }
+  .order .gl-btn { flex:1 }
+  .order .detail { min-width:226px }
+  .price { gap:8px }
+  .bed .sign .icon,.bed .sign .portrait { display:none }
+  .bed .sign { min-width:0 }
+  .sign { padding-inline:8px }
+  .spot { max-width:33vw }
+  .spot .sign { white-space:normal;line-height:20px }
+  .spot .note { white-space:normal }
+  .spot .sign .icon { display:none }
+  .bottomNav { flex-wrap:wrap; gap:8px }
+  .housing { order:-1; width:100%; justify-content:center }
+  .catalog { grid-template-columns:1fr }
+  #preview { padding:12px }
+  #preview .portrait,#preview .icon { width:56px; height:56px }
+}
+@media(prefers-reduced-motion: reduce) {
+  *,*:before,*:after { transition:none !important; animation:none !important }
+  .spark,.floating { display:none }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="i-crest" viewBox="0 0 54 64"><path fill="#102c2b" stroke="#f4cb85" d="M3 4Q27 8 51 4L49 43 27 60 5 43Z"/><path d="M7 6l2 35 18 14 18-14 2-35" opacity=".56"/><path d="M24 24l-4-4 7-7 7 7-12 12 5 5 5-5m-2-3 5-5 7 7-8 8-7-7M21 25l-8 7 7 7 8-8-7-6m1 12 5 7 7-6M3 4h48" stroke-width="2.1"/><circle cx="3" cy="4" r="2" fill="#ffe5ab"/><circle cx="51" cy="4" r="2" fill="#ffe5ab"/></symbol>
+<symbol id="i-inn" viewBox="0 0 24 24"><path d="M5 8h12l-1 12H6zM17 10h2.5a2 2 0 0 1 2 2.4l-.6 2.5c-.3 1.1-1 1.7-2.4 1.7H17M8.8 11v5m4-5v5M5 8C1.5 6 4.3 2 8 4a3.5 3.5 0 0 1 6 0c3.6-1.6 6 2.6 3 4"/></symbol>
+<symbol id="i-forge" viewBox="0 0 24 24"><path d="M3 6h12v3h7q-2 5-8 5-1 3 3 4v2H5v-2q3-1 3-4L4 11H2V6zM4 10h10"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7" stroke-width="2.8"/></symbol>
+<symbol id="i-rooms" viewBox="0 0 24 24"><path d="M2 19h5v-5h5V9h5V4h5M4 10l6-6H5m5 0v5"/></symbol>
+<symbol id="i-lane" viewBox="0 0 24 24"><path d="M2 12 12 3l10 9M5 10v11h14V10M10 21v-7h4v7"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="m2 6 6-3 8 3 6-3v15l-6 3-8-3-6 3zm6-3v15m8-12v15"/></symbol>
+<symbol id="i-free" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="2.4"/></symbol>
+<linearGradient id="coin" x2=".6" y2="1"><stop stop-color="#fff5a9"/><stop offset=".46" stop-color="#f8c456"/><stop offset="1" stop-color="#ad6417"/></linearGradient>
+<linearGradient id="iron" x2=".2" y2="1"><stop stop-color="#e6f4f3"/><stop offset=".35" stop-color="#a7bacb"/><stop offset="1" stop-color="#435268"/></linearGradient>
+<symbol id="r-gold" viewBox="0 0 32 32"><g fill="url(#coin)" stroke="#91601c"><path d="M2 11Q12 6 22 11V23Q12 29 2 23Z"/><ellipse cx="12" cy="11" rx="10" ry="4"/><path d="M2 15Q12 21 22 15M2 19Q12 25 22 19"/><circle cx="21" cy="20" r="10" stroke="#fddc77"/><circle cx="21" cy="20" r="7.5"/><path d="m21 14 4 6-4 6-4-6z" fill="#b87920"/></g></symbol>
+<symbol id="r-wood" viewBox="0 0 32 32"><g transform="rotate(-20 16 16)" stroke="#663219"><path fill="#b06333" d="M7 23h18V11H7Z"/><path fill="#d58c40" d="M3 19h16v8H3ZM12 17h17v9H12ZM8 7h17v10H8Z"/><path d="M10 11h10M6 22h7m3-2h7m-4 3h5"/><g fill="#f2bc71"><ellipse cx="24" cy="12" rx="4" ry="5"/><ellipse cx="18" cy="23" rx="4" ry="5"/><ellipse cx="28" cy="22" rx="4" ry="5"/></g></g></symbol>
+<symbol id="r-metal" viewBox="0 0 32 32"><g stroke="#3d5264"><path d="m3 17 16-6 9 2 3 8-17 7-13-3z" fill="url(#iron)"/><path d="m3 17 10 2 15-6-11-2z" fill="#cfe4eb"/><path d="M13 19l1 9"/><path d="m6 11 13-6 7 2 2 6-13 6-11-2z" fill="url(#iron)"/><path d="m6 11 7 2 13-6-7-2z" fill="#e1ece9"/><path d="m13 13 2 6"/></g></symbol>
+<symbol id="r-stone" viewBox="0 0 32 32"><path fill="#9a9791" stroke="#363a41" d="m2 19 6-10 12-4 5 3 5 15-8 5-15-1Z"/><path fill="#d9cdb6" stroke="#a59982" d="m8 9 12-4 4 4-8 8-12 1Z"/><path fill="#64656b" stroke="#7f7d7a" d="m16 17 8-8 6 14-8 5-10-3Z"/></symbol>
+<symbol id="r-herbs" viewBox="0 0 32 32"><g stroke="#517744" fill="#92c562"><path d="M16 20Q2 19 3 8 15 10 16 20M16 17Q9 9 16 2q6 6 0 15M17 22Q20 9 30 9q0 11-13 13"/><path d="M16 30V13M9 14l8 9 8-8" stroke="#e2ce7e" fill="none"/></g><g stroke="#a27e45" fill="#f5c064"><circle cx="10" cy="22" r="3"/><circle cx="16" cy="20" r="3"/><circle cx="19" cy="24" r="3"/></g></symbol>
+<symbol id="r-food" viewBox="0 0 32 32"><g stroke="#934c28"><path fill="#b36731" d="M10 11 7 4l16 1-3 6q14 14 5 17H7q-8-5 3-17"/><path fill="#e4a95c" d="m10 11 6 2 5-2q5 6 3 14-15 6-18-1Z"/><path d="M8 11q8-2 14 0M11 24l9-10m-9 5 5 4m-2-8 5 3" fill="none"/></g></symbol>
+<symbol id="r-ink" viewBox="0 0 32 32"><path fill="#524a9e" stroke="#9a94c9" d="M8 17v-4h10v4l5 3v8q-8 3-20 0v-8Z"/><path stroke="#e5ce87" d="M7 13h12M6 23l4 3" stroke-width="2"/><path d="M15 22Q15 6 30 2q-2 16-15 20Z" fill="#dbceae" stroke="#ba9053"/><path d="M13 26 25 9" stroke="#987943"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 22V4m0 1q4-3 8-1t8-1v11q-4 3-8 1t-8 1"/><circle cx="5" cy="3" r="1"/></symbol>
+<symbol id="i-hammer" viewBox="0 0 24 24"><path d="m3 18 11-11 3 3L6 21q-3 .5-3-3ZM8 5l3-3 4 1 7 7-4 4-2-2 1-1-6-6-3 1Z"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="i-bed" viewBox="0 0 24 24"><path d="M2 5v15m20 0v-7q0-3-3-3h-8v6M2 16h20M4 13h4V9H4z"/></symbol>
+<symbol id="i-note" viewBox="0 0 24 24"><path d="M8 17V5l12-3v13M8 9l12-3"/><ellipse cx="5" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></symbol>
+<symbol id="i-meal" viewBox="0 0 24 24"><path d="M2 11h20q-1 8-10 8T2 11ZM7 21h10M7 8c2-2-2-3 0-5m5 5c2-2-2-3 0-6m5 6c2-2-2-3 0-5"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 15A10 10 0 0 1 9 2a10 10 0 1 0 12 13Z"/><path d="M17 3v6m-3-3h6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v18m-7-7 7 7 7-7"/></symbol>
+</defs>
+</svg>
+<main id="stage">
+  <div id="haze"></div>
+  <div id="world">
+    <div id="picture" aria-hidden="true"></div>
+    <div id="lights" aria-hidden="true"></div>
+    <div id="shade"></div>
+    <div id="spots"></div>
+  </div>
+  <header id="top">
+    <div id="identity"><svg class="icon" aria-hidden="true"><use href="#i-crest"/></svg><h1 id="title"></h1></div>
+    <div id="stock" aria-label="Запасы гильдии"></div>
+  </header>
+  <div id="bottom"></div>
+  <div id="toast" role="status"></div>
+</main>
+<dialog class="gl-panel" id="panel" aria-labelledby="heading">
+  <header class="gl-head"><h2 id="heading"></h2><button class="gl-close" aria-label="Закрыть"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4 4 16"/></svg></button></header>
+  <div id="inside"></div>
+  <div id="alert" role="alert"></div>
+  <div id="actions" class="gl-actions"></div>
+</dialog>
+<script src="ui/realm.js"></script>
+<script src="ui/dialog.js"></script>
+<script>
+
+(() => {
+'use strict';
+const $=id=>document.getElementById(id);
+const {members,resources}=realm;
+const goods=Object.fromEntries(resources.map(r=>[r.id,r]));
+const member=id=>members.find(m=>m.id===id);
+const fmt=n=>n.toLocaleString('ru-RU');
+const icon=id=>'<svg class="icon" aria-hidden="true"><use href="#i-'+id+'"/></svg>';
+const res=id=>'<svg class="res" aria-hidden="true"><use href="#r-'+id+'"/></svg>';
+const amount=(id,n)=>'<span class="amount" title="'+goods[id].name+'">'+res(id)+'<span aria-label="'+goods[id].name+'">'+fmt(n)+'</span></span>';
+const button=(key,text,primary=false,disabled=false)=>'<button class="gl-btn'+(primary?' gl-primary':'')+'" data-go="'+key+'"'+(disabled?' disabled':'')+'>'+text+'</button>';
+const artwork=realm.artwork;
+const projects=[
+  {name:'Основать гильдию',icon:'flag',site:'Зал гильдии',time:30,cost:{gold:80,wood:18,stone:10},
+   desc:'Расчистим двор, уберём заросли и заложим первый лагерь гильдии.',done:'Гильдия основана',label:'Первое знамя',x:53.5,y:25},
+  {name:'Укрепить форт',icon:'hammer',site:'Старые ворота',time:35,cost:{gold:90,wood:22,stone:9},
+   desc:'Восстановим ворота и поставим деревянные стены. Двор станет фортом.',done:'Деревянный форт готов',label:'Деревянный форт',x:50,y:69},
+  {name:'Начать кладку',icon:'hammer',site:'Стены форта',time:40,cost:{gold:110,wood:25,stone:22},
+   desc:'Заложим каменные стены и поднимем леса вокруг главного зала.',done:'Каменные стены заложены',label:'Каменные стены',x:53.5,y:25},
+  {name:'Восстановить двор',icon:'hammer',site:'Площадь у ворот',time:45,cost:{gold:120,wood:26,stone:22},
+   desc:'Достроим крепость и откроем ворота. За углом ждут жилой квартал и дом с двумя кроватями.',done:'Двор восстановлен',label:'Путь в жилой квартал',x:50,y:49},
+  {name:'Разбить сады',icon:'hammer',site:'Сады и мельница',time:50,cost:{gold:150,wood:18,stone:9},
+   desc:'Проложим дорожки, посадим сады, восстановим мельницу и акведук за стенами.',done:'Сады расцвели, мельница снова работает',x:29,y:32},
+  {name:'Уложить мрамор',icon:'hammer',site:'Мраморная лестница',time:55,cost:{gold:180,wood:14,stone:19},
+   desc:'Облицуем мрамором ступени и колонны главного зала.',done:'Ступени и колонны отделаны мрамором',x:51,y:43},
+  {name:'Установить стелу',icon:'hammer',site:'Памятная стела',time:60,cost:{gold:240,wood:8,stone:12},
+   desc:'Украсим площадь памятной стелой, зажжём фонари и обновим фасады за стенами.',done:'Стела заняла своё место на площади',x:50,y:52}
+];
+const house=[
+  {name:'Обустроить спальню',icon:'hammer',site:'Кладовая',time:30,cost:{gold:45,wood:12,stone:4},
+   desc:'Обставим первый этаж и превратим кладовую в третью спальню. Жильцы останутся на своих местах.',done:'На первом этаже три спальни'},
+  {name:'Открыть второй этаж',icon:'rooms',site:'Второй этаж',time:45,cost:{gold:100,wood:28,stone:16},
+   desc:'Снимем доски и обставим ещё три спальни. В доме станет шесть мест.',done:'Открыт второй этаж'}
+];
+const fittings=realm.fittings;
+const incoming=['yard','lane','rooms'].includes(realm.scene);
+let scene=incoming?realm.scene:'yard';
+const saved=realm.extra.estate || {};
+const phase=Number.isInteger(saved.phase)&&saved.phase>=0&&saved.phase<=7?saved.phase:incoming?4:0;
+const deadline=v=>Number.isSafeInteger(v)&&v>0?v:0;
+const state=realm.extra.estate={
+  phase, finish:phase<7?deadline(saved.finish):0,
+  house:[0,1,2].includes(saved.house)?saved.house:0,houseFinish:saved.house===2?0:deadline(saved.houseFinish),
+  beds:Array(6).fill(null), meal:saved.meal===true, music:saved.music===true, fittings:{}
+};
+const count=()=>[2,3,6][state.house];
+for(let i=0;i<count();i++){
+  const id=saved.beds?.[i];
+  if(member(id)&&!state.beds.includes(id))state.beds[i]=id;
+}
+for(const {id} of members){
+  const value=saved.fittings?.[id];
+  state.fittings[id]=value===-1?-1:deadline(value);
+}
+function plan(key){
+  if(key==='yard')return projects[state.phase];
+  if(key==='house')return house[state.house];
+  const [name,item,time]=fittings[key];
+  const r=goods[item];
+  return {name,time,item,cost:{gold:25,wood:6,stone:3},done:member(key).name+' · '+name+' · '+r.name+' +1 в минуту',
+    desc:member(key).name+' заберёт обстановку при переезде. Бонус гильдии сохранится даже после выселения. '+r.name+' в минуту · +'+fmt(r.rate)+' → +'+fmt(r.rate+1)+'.'};
+}
+function end(key){
+  return key==='yard'?state.finish:key==='house'?state.houseFinish:state.fittings[key];
+}
+function setEnd(key,value){
+  if(key==='yard')state.finish=value;
+  else if(key==='house')state.houseFinish=value;
+  else state.fittings[key]=value;
+}
+const floor=i=>i<3?1:2;
+const address=i=>floor(i)+' этаж · Комната '+(i+1);
+const home=id=>state.beds.indexOf(id);
+const tenants=()=>state.beds.filter(Boolean);
+const resting=()=>tenants().filter(id=>realm.job(id)==='rest');
+const panel=$('panel');
+let opener='', modal=null, toastTimer, lastPicture='', jobs='';
+const findButton=key=>[...$('stage').querySelectorAll('button')].find(el=>el.dataset.go===key);
+bindGuildDialog(panel,()=>findButton(opener)||$('spots').querySelector('button'));
+panel.addEventListener('close',()=>{ if(!panel.open)modal=null });
+function toast(text){
+  clearTimeout(toastTimer);
+  $('toast').textContent=text;
+  toastTimer=setTimeout(()=>$('toast').textContent='',2500);
+}
+function portrait(id) {
+  // Разные плащи, причёски и знаки профессий сохраняются при переезде.
+  const [field,coat,hair,skin,style]={
+    bran:['#6d4034','#9d4840','#512c1f','#e3a673',0],
+    oren:['#36546b','#446283','#773f23','#e9b584',1],
+    tir:['#335a4c','#26634b','#cc883b','#f2bf89',2],
+    lior:['#544a7a','#51418c','#c9d5ea','#bc8058',3],
+    miron:['#774435','#a25836','#483020','#e4aa74',4],
+    lev:['#375861','#376d76','#48342f','#e2a56b',5]
+  }[id];
+  const hats=[
+    '<path fill="#879ca5" d="M12 32Q8 10 32 6Q52 10 51 31L45 22H19L15 41Z"/><path fill="#d5aa5e" d="M11 20H52V24H11ZM29 7H34V30H29Z"/>',
+    '<path d="M13 34L8 21L15 8L24 10L32 3L49 10L52 21L48 35L44 20L36 16L25 23L18 22Z"/>',
+    '<path d="M5 51Q9 12 30 3Q52 9 59 51L46 44L45 21L31 14L18 22L17 43Z" fill="#204b3a" stroke="#92bb7b" stroke-width="2"/><path d="M17 25L22 14L37 15L44 24L28 21L22 28Z"/>',
+    '<path d="M8 46L15 19L25 9L46 14L53 49L44 43L42 21L19 24L18 38Z"/><path fill="#34295d" stroke="#d4ae68" d="M5 23L16 17L31 1L47 16L60 23L36 20Z"/><path d="M32 13L36 18L32 22L28 18Z" fill="#bffcff"/>',
+    '<path d="M9 35Q5 7 28 8L48 13L55 42L45 35L41 17L19 24L16 42Z"/><path fill="#842e31" d="M9 21C-3 10 26 1 43 7L53 19Z"/><path d="M15 19L6 3L15 7L20 18" fill="#f3cb7c"/>',
+    '<path d="M13 35L9 16L15 19L16 7L31 12L37 4L48 12L52 9L47 34L40 19L23 24L18 19Z"/><g stroke="#cba668" fill="#7cd5ca55" stroke-width="2"><circle cx="25" cy="29" r="6"/><circle cx="39" cy="29" r="6"/><path d="M31 28H33"/></g>'
+  ][style];
+  return '<svg class="portrait" viewBox="0 0 64 64" aria-hidden="true"><path fill="'+field+'" d="M0 0h64v64H0z"/>'+
+   '<circle cx="32" cy="30" r="27" fill="#ffe5aa20"/><path fill="'+coat+'" stroke="#201817" d="M0 64L5 53L27 43H37L59 53L64 64Z"/>'+
+   '<path fill="#552f25" d="M24 36H40V48L32 55L24 48Z"/><path fill="'+skin+'" stroke="#37211b" d="M16 24L19 13H43L48 23L45 38L37 46H27L19 39Z"/>'+
+   '<path fill="#68301c44" d="M32 14L46 22L44 37L36 44H32L33 38L28 35L32 31Z"/>'+
+   '<path stroke="#3b241d" stroke-width="2" d="M21 25L28 26M36 26L43 25M23 29H27M37 29H41M29 39H35"/><g fill="'+hair+'">'+
+   (style<2||style===3?'<path d="M17 31L23 36L29 34H35L41 36L47 31L44 43L32 52L20 43ZM27 38L32 41L37 38Z"/>':'')+hats+
+   '</g><path fill="#161925" opacity=".8" d="M7 50L24 45L33 56L48 46L56 49L44 64H27Z"/><path fill="none" stroke="#edc886" stroke-width="1.5" d="M8 50L24 47L33 57L48 47L56 50"/><circle cx="33" cy="56" r="3" fill="#eec57d"/></svg>';
+}
+function stock(){
+  for(const id of ['gold','wood','stone','food']){
+    const r=goods[id],el=$('stock-'+id);
+    const value=fmt(r.amount);
+    if(el.textContent!==value)el.textContent=value;
+    el.parentElement.title=r.name+' · +'+fmt(r.rate)+' в минуту';
+    el.parentElement.setAttribute('aria-label',r.name+' '+value);
+  }
+  if(panel.open&&modal?.cost) refreshBill();
+}
+$('stock').innerHTML=['gold','wood','stone','food'].map(id=>'<span class="amount">'+res(id)+'<span id="stock-'+id+'"></span></span>').join('');
+function backdrop(){
+  const p=state.phase;
+  const name=scene==='rooms'?(state.house===2?'quarters':'quarters-small'):scene==='lane'?'lane':artwork[p];
+  const key=name+(state.house===1&&scene==='rooms'?'-lower':'');
+  if(key===lastPicture)return;
+  lastPicture=key;
+  let path='art/'+name+'.png';
+  const picture=$('picture');
+  const source=(file,id)=> {
+    const image=new Image();
+    image.className='art';
+    if(id)image.id=id;
+    image.alt='';
+    image.src=file;
+    return image;
+  };
+  const views=[source(path)];
+  if(key.endsWith('-lower'))views.push(source('art/quarters.png','lower'));
+  const load=()=> {
+    if(lastPicture!==key)return;
+    $('haze').style.backgroundImage='url("'+path+'")';
+    const old=[...picture.children];
+    picture.append(...views);
+    requestAnimationFrame(()=>views.forEach(el=>el.classList.add('show')));
+    setTimeout(()=>old.forEach(el=>el.remove()),600);
+  };
+  const fallback=()=>{
+    if(lastPicture!==key)return;
+    const substitute=scene==='yard'&&p<4?'yard-repair':'yard';
+    path='art/'+substitute+'.png';
+    views.splice(0,views.length,source(path));
+    views[0].decode().then(load);
+  };
+  if(views.every(i=>i.complete&&i.naturalWidth))load();
+  else Promise.all(views.map(i=>i.decode())).then(load,fallback);
+  const flames=scene==='rooms'?[[6,44],[94,44],[29,70],[52,70],...(state.house===2?[[29,37],[53,37],[79,37]]:[])]
+    :scene==='lane'?[[23,50],[33,50],[56,36],[79,49],[93,47]]:p===0?[[50.5,54]]:p===1?[[50,54],[54,28]]:[[54,26],[80,46],[41,84],[58,84]];
+  $('lights').innerHTML=flames.map(([x,y],i)=>'<b style="left:'+x+'%;top:'+y+'%;--size:'+(p===0?10:6)+'%;animation-delay:-'+i*.3+'s"></b>').join('')+
+    (scene==='yard'&&p<2?Array.from({length:10},(_,i)=>'<i class="spark" style="left:'+(49.7+i%4*.5)+'%;top:54%;animation-delay:-'+i*.23+'s"></i>').join(''):'');
+}
+function decor(id,x,y){
+  const drawing={
+    oren:'<path d="M8 32q0-13 12-13h34q10 0 10 13v21L52 58 8 53Z" fill="#844628"/><path d="M8 32q0-13 12-13h35Q44 21 47 36Z" fill="#cb8144"/><path d="M8 32l39 4 17-4M47 36v20M8 47l39 4 17-5M17 33q-1-11 7-14M39 36q-2-12 8-17M17 34v19m22-18v20" fill="none" stroke="#432211" stroke-width="4"/><path d="M8 33l40 4 15-4M17 34v18m22-15v18" stroke="#e9b568" fill="none"/><path fill="#f3c878" d="M24 37l8 1v7l-4 3-4-4Z"/>',
+    bran:'<path fill="#6d3922" d="M33 8h6v45h14l5 4H14l4-4h15Z"/><path fill="url(#iron)" d="M24 13l-9 4-6 10 11 5 3-7 3 19 10 6 11-6 3-19 3 7 11-5-7-10-10-4-11 7Z"/><path fill="#8e5027" d="M23 17l13 7 13-7-4 12-9 5-10-5ZM26 39l10 4 10-4v5l-10 5-10-5Z"/><path fill="#ffd47a" d="M36 21l5 7-5 8-5-8Z"/>',
+    tir:'<path fill="#904b24" d="M12 32h6v24h-6ZM51 32h6v24h-6ZM5 28l10-6h45l6 8-6 7H6Z"/><path fill="#c68544" d="M5 28l10-6h45l6 8Z"/><path fill="none" stroke="#e3b46d" d="M9 33h50M17 26Q36 2 58 26Z"/><path fill="#9e3820" d="M9 11l9 5 6-4-3 16-9 2Z"/><path d="M14 19l-2-16m5 17 2-17m1 19 5-17" stroke="#edba67"/>',
+    lior:'<path fill="#814222" d="M7 27h57v7H7ZM12 34h6v22h-6ZM39 35h19v21H39Z"/><path d="M40 43h17m-17 8h17" stroke="#df994b"/><path fill="#ebcf94" d="M12 16q17 1 19 6 3-4 15-6l-1 13q-4-2-15 2-9-5-18-3Z"/><path stroke="#925a32" d="M30 22v8m-14-9 9 2m-9 1 9 2m9-3 8-3"/><path d="M49 28v-6l4-3h5l4 4v5Z" fill="#273c53"/><path d="M53 22Q50 3 62 3q2 8-9 19" fill="#ffe1a0"/>',
+    miron:'<path fill="#ab6732" d="M33 19h6v30l15 7-2 3-16-5-16 5-2-3 15-7Z"/><path d="M10 10h52v29H10Z" fill="#743418"/><path d="M15 12q14-5 21 3 8-8 21-3v22q-9-4-21 1-11-6-21-1Z" fill="#efd299"/><path fill="none" stroke="#65351d" d="M36 15v20M21 25v-6l9-2v7m12 4v-7l9-2v7"/><path d="M17 25h4m5 0h4m8 3h4m5-2h4" stroke-width="3"/>',
+    lev:'<path fill="#733d21" d="M11 8h50v48H11Z"/><path fill="#251a13" d="M16 12h40v17H16ZM16 33h40v18H16Z"/><path stroke="#ca874f" d="M7 8h58M12 31h48M11 54h50"/><path d="M19 48v-9h9v9Zm13 0 4-12h5l4 12Z" fill="#b17037"/><path d="M46 48v-8l3-1v-5h3v5l3 2v7Zm-4-20v-8l4-2v-5h5v5l3 3v7Z" fill="#4a9685"/><path d="M24 28l-6-12 10 5 5-6 4 7-7 6Z" fill="#8b9b41"/>'
+  }[id];
+  return '<svg class="decor" style="left:'+x+'%;top:'+y+'%" viewBox="0 0 72 62" aria-hidden="true"><ellipse cx="36" cy="55" rx="31" ry="5" fill="#150e09aa"/><g stroke="#402213" stroke-width="1.7" stroke-linejoin="round">'+drawing+'</g></svg>';
+}
+function spot(key,x,y,symbol,label,note='',style='',reach=''){
+  return '<button class="spot '+style+'" style="--x:'+x+'%;--y:'+y+'%;'+reach+'" data-go="'+key+'"><span class="sign">'+
+    (symbol.startsWith('<')?symbol:icon(symbol))+'<span>'+label+(note?'<span class="note">'+note+'</span>':'')+'</span></span></button>';
+}
+const seconds=key=>'<span data-seconds="'+key+'"></span> с';
+function site(key,x,y,label,extra=''){
+  const p=plan(key);
+  return spot(end(key)?'help-'+key:'project-'+key,x,y,end(key)?'hammer':p.icon,end(key)?seconds(key)+' · −1 с':label,
+    end(key)?'Помочь строителям':extra,'priority '+(end(key)?'work ':'')+(scene==='rooms'?'furniture':''),'--hit:20vw;--reach:16vh');
+}
+function render(){
+  const p=state.phase, project=projects[p], active=document.activeElement?.dataset.go;
+  const houses=tenants().length, free=count()-houses;
+  const homeNote='Занято '+houses+' из '+count();
+  let title='',spots='',bottom='';
+  backdrop();
+  if(scene==='yard'&&p<4){
+    title=['Старая крепость','Двор гильдии','Деревянный форт','Каменная крепость'][p];
+    spots=site('yard',project.x,project.y,project.site);
+    const detail=state.finish?
+      '<div class="gl-meta">Работы оплачены</div>':
+      '<div class="price">'+Object.entries(project.cost).map(([id,n])=>amount(id,n)).join('')+'<span class="amount">'+icon('clock')+project.time+' с</span></div>';
+    bottom='<div class="order"><div class="emblem">'+icon(project.icon)+'</div><div class="detail"><div class="subhead">'+
+      project.label+'</div>'+detail+
+      '</div>'+button(state.finish?'help-yard':'project-yard',state.finish?icon('hammer')+'Помочь · −1 с':project.name,true)+'</div>';
+  } else if(scene==='yard'){
+    title='Двор гильдии';
+    spots=spot('inn',53.5,22,'inn','Таверна','','','--hit:26vw;--reach:19vh')+
+      spot('lane',22,66,'lane','Жилой квартал','','priority','--hit:25vw;--reach:19vh')+
+      spot('lands',50,80,'map','Земли','','','--hit:18vw;--reach:17vh')+
+      spot('guild',77,43,'forge','Дела гильдии','','','--hit:24vw;--reach:20vh');
+    if(project)spots+=site('yard',project.x,project.y,project.name,project.time+' с · '+(p===4?'Сады и мельница':p===5?'Ступени и колонны':'Свет и украшения'));
+  } else if(scene==='lane'){
+    title='Жилой квартал';
+    spots=spot('rooms',26,48,'bed','Дом спутников',state.houseFinish?'Стройка · '+seconds('house'):homeNote,'priority','--hit:25vw;--reach:30vh')+
+      spot('events',55,40,'note','Беседка','Ужин и музыка','','--hit:18vw;--reach:25vh')+
+      spot('inn',83,49,'inn','Таверна','','','--hit:19vw;--reach:26vh')+
+      spot('yard',50,82,'down','Во двор','','','--hit:35vw;--reach:18vh');
+  } else {
+    title='Дом спутников';
+    if(state.house===0)spots+=site('house',76,65,'Кладовая','+1 место · 30 с');
+    if(state.house===1)spots+=site('house',49,38,'Второй этаж','+3 места · 45 с');
+    for(let i=0;i<count();i++){
+      const id=state.beds[i],m=member(id);
+      const x=[23.5,49,76][i%3];
+      const award=m&&end(id)===-1?'<span class="installed" title="'+fittings[id][0]+'">'+res(fittings[id][1])+'</span>':'';
+      const sign=m?portrait(id)+award:'bed';
+      spots+=spot('bed-'+i,x,i<3?62:31,sign,m?m.name:'Комната '+(i+1),m?realm.reason(id):'Свободно',
+        'bed '+(m?(realm.job(id)==='rest'?'asleep':'moved'):''));
+      if(award)spots+=decor(id,x+7.5,i<3?84:50.5);
+      if(m&&end(id)>0)spots+=spot('help-'+id,x,i<3?77:46,'hammer',seconds(id)+' · −1 с','','work install');
+    }
+    spots+='<span class="floor" style="top:61%">I</span>'+(state.house===2?'<span class="floor" style="top:30%">II</span>':'');
+    bottom='<div class="bottomNav">'+button('lane',icon('left')+'На улицу')+'<div class="housing">'+icon('bed')+
+      'Занято '+houses+' из '+count()+' · Свободно '+free+'</div>'+button('events',icon('note')+'Ужин и музыка')+'</div>';
+  }
+  $('title').textContent=title;
+  document.title=title+' · Гильдия';
+  $('spots').innerHTML=spots;
+  $('bottom').innerHTML=bottom;
+  for(let i=0;i<count()&&scene==='rooms';i++){
+    const el=findButton('bed-'+i);
+    el.setAttribute('aria-label',address(i)+' · '+(state.beds[i]?member(state.beds[i]).name+' · '+realm.reason(state.beds[i]):'Свободно'));
+  }
+  jobs=members.map(m=>realm.job(m.id)).join(',');
+  if(active&&!panel.open)findButton(active)?.focus({preventScroll:true});
+  clock();
+}
+realm.completed(keys=>{
+  const finished=[];
+  for(const key of keys){
+    if(key==='yard')finished.push(projects[state.phase-1].done);
+    else if(key==='house')finished.push(house[state.house-1].done);
+    else if(Object.hasOwn(fittings,key))finished.push(plan(key).done);
+  }
+  if(!finished.length)return;
+  render();
+  if(panel.open&&modal?.type==='tenant'&&end(modal.id)===-1&&$('upgrade-pending'))resident(modal.i);
+  toast(finished.join(' · '));
+});
+function clock(){
+  realm.accrue();
+  const now=Date.now();
+  for(const el of document.querySelectorAll('[data-seconds]')){
+    const value=String(Math.max(0,Math.ceil((end(el.dataset.seconds)-now)/1000)));
+    if(el.textContent!==value)el.textContent=value;
+  }
+}
+function help(target,key){
+  if(end(key)<=0)return;
+  const box=target.getBoundingClientRect();
+  const sparkle=document.createElement('span');
+  sparkle.className='floating';
+  sparkle.textContent='−1 с';
+  sparkle.style.left=box.left+box.width/2+'px';
+  sparkle.style.top=box.top+'px';
+  $('stage').append(sparkle);
+  setTimeout(()=>sparkle.remove(),760);
+  setEnd(key,end(key)-1000);
+  clock();
+}
+function show(title,size,body,actions){
+  $('heading').textContent=title;
+  $('inside').innerHTML=body;
+  $('actions').innerHTML=actions;
+  $('alert').textContent='';
+  panel.className='gl-panel '+size;
+  if(!panel.open)panel.showModal();
+  else panel.querySelector('.gl-close').focus({preventScroll:true});
+  panel.scrollTop=0;
+}
+const cancel=()=>button('cancel','Отмена');
+function bill(){
+  return '<div class="bill">'+Object.keys(modal.cost).map(id=>'<div class="billRow">'+res(id)+'<span class="name">'+goods[id].name+'</span><span id="cost-'+id+'"></span></div>').join('')+
+    '<div class="gl-meta" id="shortage"></div></div>';
+}
+function refreshBill(){
+  let shortage=[];
+  for(const [id,n] of Object.entries(modal.cost)){
+    const after=goods[id].amount-n;
+    const target=$('cost-'+id);
+    target.innerHTML=after<0?'<span class="problem">'+fmt(goods[id].amount)+' из '+fmt(n)+'</span>':
+      fmt(goods[id].amount)+' − '+fmt(n)+' → <strong>'+fmt(after)+'</strong>';
+    if(after<0)shortage.push(goods[id].name+' · не хватает '+fmt(-after));
+  }
+  $('shortage').textContent=shortage.length?shortage.join('. ')+'. Пополните запасы в гильдии.':'';
+  $('shortage').hidden=!shortage.length;
+  panel.querySelector('[data-go="pay"]').disabled=!!shortage.length;
+}
+function confirmProject(key){
+  const p=plan(key);
+  if(!p||end(key))return;
+  modal={type:'project',key,cost:p.cost};
+  show(p.name,'','<div class="panelText"><p>'+p.desc+'</p>'+bill()+
+    '<p class="gl-meta">Работы займут '+p.time+' с. Каждое нажатие на стройку сэкономит секунду.</p></div>',
+    cancel()+button('pay','Начать · '+p.time+' с',true));
+  refreshBill();
+}
+function chooseRoom(i){
+  if(i>=count())return;
+  const id=state.beds[i];
+  if(id)return resident(i);
+  modal={type:'pick',i,choice:null};
+  const available=m=>realm.job(m.id)==='free';
+  const cards=[...members].sort((a,b)=>Number(available(b))-Number(available(a))).map(m=>{
+    const j=home(m.id);
+    const reason=available(m)?(j<0?'Свободен':'Живёт в комнате '+(j+1)):realm.reason(m.id);
+    return '<button class="candidate" data-go="pick-'+m.id+'" aria-pressed="false"'+(available(m)?'':' disabled')+'>'+portrait(m.id)+
+      '<span class="name">'+m.name+'<span class="gl-meta">'+reason+'</span></span><span class="mark"></span></button>';
+  }).join('');
+  show(address(i),'gl-catalog','<div class="catalog"><div class="list">'+cards+'</div>'+
+    '<div id="preview">'+icon('bed')+'<h3 class="subhead">Свободная кровать</h3><p class="gl-meta">'+
+    (realm.free().length?'Выберите свободного спутника. Жильё сохранится и во время работы.':'Все спутники заняты. Завершите отдых или освободите спутника от работы.')+'</p></div></div>',
+    cancel()+button('settle','Поселить',true,true));
+}
+function choose(id){
+  if(modal.type!=='pick'||realm.job(id)!=='free')return;
+  modal.choice=id;
+  const m=member(id), old=home(id);
+  for(const el of panel.querySelectorAll('.candidate')){
+    const checked=el.dataset.go==='pick-'+id;
+    el.setAttribute('aria-pressed',String(checked));
+    el.querySelector('.mark').innerHTML=checked?icon('free'):'';
+  }
+  $('preview').innerHTML=portrait(id)+'<h3 class="subhead">'+m.name+' · '+m.role+'</h3><p>'+address(modal.i)+'</p><p class="gl-meta">'+
+    (old<0?'После заселения можно выбрать отдых. Для работы жильё освобождать не нужно.':'После переезда освободится комната '+(old+1)+'.')+'</p>';
+  const apply=panel.querySelector('[data-go="settle"]');
+  apply.disabled=false;
+  apply.textContent=old<0?'Поселить':'Переселить';
+}
+function settle(){
+  const {choice:id,i}=modal;
+  if(!id||realm.job(id)!=='free'||state.beds[i]||i>=count())return chooseRoom(i);
+  const old=home(id);
+  if(old>=0)state.beds[old]=null;
+  state.beds[i]=id;
+  render();
+  resident(i);
+}
+function resident(i){
+  const id=state.beds[i],m=member(id);
+  const job=realm.job(id), asleep=job==='rest', busy=!asleep&&job!=='free';
+  modal={type:'tenant',i,id};
+  const info=asleep?'Можно устроить ужин или позвать музыканта. Чтобы вернуться к работе, завершите отдых.':
+    busy?'Комната закреплена за жильцом. Для отдыха сначала освободите его от задания в гильдии.':
+    'Во время отдыха спутник не берёт заданий. Отдых можно завершить в любой момент.';
+  const [name,item,time]=fittings[id];
+  const upgrade='<div class="upgrade"><div><b>'+name+'</b><span class="gl-meta">'+res(item)+goods[item].name+' +1 в минуту</span></div>'+
+    (end(id)===-1?'<span class="status">Установлено</span>':end(id)>0?'<span id="upgrade-pending">Сборка · '+seconds(id)+'</span>':
+      button('upgrade','Заказать · '+time+' с'))+'</div>';
+  show(address(i),'','<div class="panelText"><div class="resident">'+portrait(id)+'<div><h3 class="subhead">'+m.name+' · '+m.role+
+    '</h3><span class="'+(busy?'gl-meta':'status')+'">'+realm.reason(id)+'</span></div></div><p>'+info+'</p>'+
+    upgrade+(end(id)>0?'<p class="gl-meta">До конца сборки кровать закреплена за жильцом.</p>':'')+(asleep?button('events',icon('note')+'Ужин и музыка',true):'')+'</div>',
+    button('vacate','Выселить',false,asleep||end(id)>0)+button(asleep?'wake':'rest',asleep?'Завершить отдых':'На отдых',!asleep,busy));
+}
+function changeJob(action){
+  const {i,id}=modal;
+  if(state.beds[i]!==id)return;
+  if(action==='vacate'){
+    if(realm.job(id)==='rest'||end(id)>0)return;
+    state.beds[i]=null;
+    panel.close();
+    render();
+    toast('Комната '+(i+1)+' свободна');
+    return;
+  }
+  const start=action==='rest';
+  if(realm.job(id)!==(start?'free':'rest') || !realm.assign(id,start?'rest':'free'))return resident(i);
+  render();
+  resident(i);
+}
+const evenings={
+  meal:{name:'Общий ужин',icon:'meal',cost:{gold:12},item:'food',pay:'Купить еду',
+    text:'Купим еду для первого ужина. За общим столом жильцы поделятся припасами с гильдией.'},
+  music:{name:'Вечер музыки',icon:'note',cost:{food:2},item:'gold',pay:'Устроить вечер',
+    text:'Угостим музыканта в беседке. Гости будут оставлять монеты для гильдии.'}
+};
+function events(message=''){
+  modal={type:'events'};
+  const hosts=resting(),ready=hosts.length>0;
+  let rows='';
+  for(const [id,e] of Object.entries(evenings)){
+    const [item,n]=Object.entries(e.cost)[0];
+    const label=goods[e.item].name+' +1 в минуту';
+    rows+='<button class="event" data-go="'+id+'"'+(state[id]||!ready?' disabled':'')+'>'+icon(e.icon)+
+     '<span><span class="subhead">'+e.name+'</span><span class="gl-meta">'+label+'</span></span>'+
+     (state[id]?'<span class="status">Уже действует</span>':'<span style="margin-left:auto">'+amount(item,n)+'</span>')+'</button>';
+  }
+  const why=state.meal&&state.music?'В доме прижились обе традиции. Бонусы сохраняются и без отдыха.':ready?'На отдыхе · '+hosts.map(id=>member(id).name).join(', '):
+    tenants().length?'Откройте комнату свободного жильца и выберите «На отдых».':'Поселите спутника в доме и отправьте его на отдых.';
+  show('Ужин и музыка','gl-compare','<div class="panelText">'+(message?'<p class="status" role="status">'+message+'</p>':'')+
+    '<p>'+why+'</p><div class="list">'+rows+'</div><p class="gl-meta">Оба вечера добровольны. Каждый даёт один постоянный бонус всему дому, сколько бы жильцов ни отдыхало.</p></div>',
+    button('cancel','Закрыть')+button('toRooms','К комнатам',true));
+}
+function confirmEvent(id){
+  if(state[id]||!resting().length)return events();
+  const e=evenings[id],r=goods[e.item];
+  modal={type:'event',id,cost:e.cost};
+  show(e.name,'','<div class="panelText"><p>'+e.text+'</p>'+bill()+
+    '<p class="status">'+r.name+' в минуту · +'+fmt(r.rate)+' → +'+fmt(r.rate+1)+'</p>'+
+    '<p class="gl-meta">Бонус останется после отдыха. Повторно покупать не нужно.</p></div>',button('events','Назад')+button('pay',e.pay,true));
+  refreshBill();
+}
+function pay(){
+  if(!modal.cost)return;
+  const {id,type,cost,key}=modal;
+  if(type==='project'&&(!plan(key)||end(key)||(member(key)&&home(key)<0)))return;
+  if(type==='event'&&(state[id]||!resting().length))return events();
+  if(!realm.spend(cost)){refreshBill();return}
+  if(type==='project'){
+    setEnd(key,Date.now()+plan(key).time*1000);
+    opener='help-'+key;
+    panel.close();
+    render();
+  } else {
+    const item=evenings[id].item,r=goods[item],before=r.rate;
+    if(!realm.bonus({[item]:1})){
+      realm.add(cost);
+      $('alert').textContent='Вечер не состоялся. Ресурсы возвращены.';
+      return;
+    }
+    state[id]=true;
+    events(r.name+' в минуту · +'+fmt(before)+' → +'+fmt(r.rate));
+  }
+}
+function go(next){
+  scene=next;
+  toast('');
+  render();
+}
+$('stage').addEventListener('click',e=>{
+  const target=e.target.closest('button');
+  if(!target||panel.open)return;
+  const key=target.dataset.go;
+  opener=key;
+  target.focus({preventScroll:true});
+  if(key.startsWith('help-'))return help(target,key.slice(5));
+  if(key.startsWith('project-'))return confirmProject(key.slice(8));
+  if(key==='guild'||key==='inn')return realm.visit('guild.html',key==='inn'?'inn':'yard');
+  if(key==='lands')return realm.visit('lands.html','map');
+  if(key==='events')return events();
+  if(key.startsWith('bed-'))return chooseRoom(Number(key.slice(4)));
+  if(['yard','lane','rooms'].includes(key))go(key);
+});
+panel.addEventListener('click',e=>{
+  const target=e.target.closest('[data-go]');
+  if(!target||!panel.open||target.disabled)return;
+  const key=target.dataset.go;
+  if(key==='cancel')return panel.close();
+  if(key==='pay')return pay();
+  if(key==='upgrade')return confirmProject(modal.id);
+  if(key==='events')return events();
+  if(key==='toRooms'){
+    panel.close();
+    if(scene!=='rooms'){ opener='bed-0';go('rooms') }
+    return;
+  }
+  if(key==='meal'||key==='music')return confirmEvent(key);
+  if(key.startsWith('pick-'))return choose(key.slice(5));
+  if(key==='settle')return settle();
+  if(['rest','wake','vacate'].includes(key))changeJob(key);
+});
+panel.addEventListener('keydown',e=>{
+  if(!['ArrowDown','ArrowUp'].includes(e.key)||!e.target.matches('.candidate'))return;
+  e.preventDefault();
+  const list=[...panel.querySelectorAll('.candidate:enabled')];
+  const next=list[(list.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)+list.length)%list.length];
+  next.focus();
+  choose(next.dataset.go.slice(5));
+});
+stock();
+render();
+realm.onChange(()=>{
+  stock();
+  if(jobs!==members.map(m=>realm.job(m.id)).join(','))render();
+});
+setInterval(clock,125);
+window.addEventListener('pageshow',clock);
+// При открытии другой ссылки на тот же файл браузер меняет только фрагмент.
+window.addEventListener('hashchange',()=>{
+  const params=new URLSearchParams(location.hash.slice(1)), next=params.get('scene');
+  if(!params.has('realm')&&['yard','lane','rooms'].includes(next)&&state.phase>=4){
+    if(panel.open)panel.close();
+    go(next);
+  } else location.reload();
+});
+document.addEventListener('visibilitychange',clock);
+})();
+</script>
+</body>
+</html>

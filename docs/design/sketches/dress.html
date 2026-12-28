@@ -1,0 +1,1040 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self' file:;style-src 'unsafe-inline' 'self' file:; img-src 'self' data:">
+<title>Общая сумка · Снаряжение</title>
+<link rel="stylesheet" href="ui/guild.css">
+<style>
+
+</style>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--gl-ink);font:var(--gl-text);font-variant-numeric:tabular-nums;background:#030c14}
+html:has(dialog[open]){overflow:hidden}
+main{position:relative;max-width:1450px;margin:auto;background:var(--gl-bg);border-block:3px double var(--gl-bronze);box-shadow:0 12px 40px #000b}
+svg{display:block;overflow:visible;pointer-events:none}
+.defs{position:absolute;width:0;height:0}
+button,select{cursor:pointer;font:var(--gl-control);color:inherit;background:none;border:0;padding:0;text-align:left;touch-action:manipulation}
+button:hover:enabled{filter:brightness(1.16)}
+button:disabled,select:disabled{opacity:.55;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gl-focus);outline-offset:3px;z-index:3}
+h1,h2,h3,p{margin:0}
+h1{font:var(--gl-page);color:var(--gl-title-ink)}
+h2{font:var(--gl-title);color:var(--gl-title-ink)}
+h3,.itemName{font:var(--gl-item);color:var(--gl-title-ink)}
+strong,b{font-weight:600}
+[hidden]{display:none!important}
+.good,.up{color:var(--gl-good)}
+.gold{color:var(--gl-gold)}
+.down{color:var(--gl-warn)}
+.key{font:var(--gl-key)}
+.note,small{font:var(--gl-note);color:var(--gl-muted)}
+header,footer{position:relative;background:linear-gradient(115deg,#112835,#0e202c 48%,#0a1a25)}
+header:after,footer:before{content:"";position:absolute;inset:auto 0 0;height:1px;background:linear-gradient(90deg,#503d29,#e4b975 20%,#745937 43%,#f4d493 50%,#745937 57%,#d1a96a 80%,#503d29);z-index:3;box-shadow:0 2px 6px #0007}
+footer:before{top:0;bottom:auto}
+.select{position:relative;display:block}
+select{appearance:none;display:block;width:100%;min-height:40px;font:var(--gl-key);background:#0b1c26;border:1px solid #5e777c;border-radius:4px;padding:6px 26px 6px 10px;color:var(--gl-ink)}
+option{background:var(--gl-field)}
+.tile{display:block;text-align:center;min-width:0;position:relative;border-radius:4px}
+.art{display:grid;place-items:center;position:relative;isolation:isolate;aspect-ratio:1/1;max-width:88px;margin:auto;background:radial-gradient(ellipse at 50% 70%,color-mix(in srgb,var(--color) 28%,#05111a),#08131d 89%);border:1px solid color-mix(in srgb,var(--color) 76%,#182a34);box-shadow:inset 0 0 0 2px #07151b,inset 0 0 0 3px color-mix(in srgb,var(--color) 24%,#07151b),0 2px 6px #0005;border-radius:4px}
+.art .icon{width:92%;color:var(--color);filter:drop-shadow(0 3px 2px #000a)}
+.tier{position:absolute;left:4px;bottom:2px;display:flex;gap:2px}
+.tier i{width:5px;height:5px;background:var(--color);transform:rotate(45deg);box-shadow:0 1px 3px #000}
+.tag{position:absolute;display:grid;place-items:center;right:-2px;top:-2px;width:22px;height:22px;color:var(--gl-gold);background:#081722;border:1px solid var(--gl-bronze);border-radius:50%}
+.tag svg{width:14px}
+.tile.target .art{outline:2px solid var(--gl-gold);outline-offset:1px;box-shadow:0 0 16px #f6be6f5f}
+.tile.match .art{outline:2px solid #a4d9d4;outline-offset:1px}
+.tile.target.held .art:after{content:'';position:absolute;inset:auto -3px -3px auto;border:7px solid transparent;border-right-color:var(--gl-gold);border-bottom-color:var(--gl-gold)}
+.slotLabel{display:block;font:var(--gl-note);margin-top:4px;color:#e8ddc8}
+.card{min-width:0;background:linear-gradient(135deg,#102732,#0c1e2c);border:1px solid #526770;border-radius:4px;padding:4px 12px 12px}
+.card.foil{background:linear-gradient(130deg,#352f23,#10232e 78%);border-color:#dbb575}
+.cardHead{display:flex;align-items:center;justify-content:space-between;gap:4px;color:var(--gl-muted);font:var(--gl-key)}
+.foil .cardHead{color:var(--gl-gold)}
+.pin{display:flex;align-items:center;justify-content:center;min-height:40px;min-width:40px;gap:5px;font:var(--gl-note);color:var(--gl-muted)}
+.pin svg{width:17px}
+.pin[aria-pressed="true"]{color:var(--gl-gold)}
+.idblock{display:flex;align-items:center;gap:10px;min-height:68px}
+.idblock .icon{color:var(--color);width:54px;flex-shrink:0;filter:drop-shadow(0 2px 3px #01070c)}
+.idblock .note{color:var(--color)}
+.stats{border-block:1px solid var(--gl-rule);padding:4px 0;margin:4px 0}
+.attr{display:flex;justify-content:space-between;gap:6px;align-items:baseline;color:#d0dcdf;font:var(--gl-text)}
+.attr .value{color:var(--gl-ink)}
+.attr .delta{display:inline-block;margin-left:4px;text-align:right;min-width:36px;font:var(--gl-key)}
+.family{font:var(--gl-key);color:var(--gl-title-ink)}
+.fx{font:var(--gl-note);color:var(--gl-muted);display:block;text-wrap:balance}
+
+main{max-width:1512px}
+header,footer,.brand,.member,#party,.toolbar,.packhead,#filters,#picks,.outTitle,.switches{display:flex;align-items:center}
+header{padding:8px 20px;gap:24px;min-height:76px}
+.brand{gap:12px}
+.brand svg{width:44px;filter:drop-shadow(0 3px 4px #0006)}
+#party{gap:4px;flex:auto;justify-content:center}
+.member{position:relative;gap:12px;justify-content:center;width:clamp(125px,14vw,198px);min-height:60px;border:1px solid transparent;border-radius:4px;padding:4px 8px}
+.member svg{width:40px;height:40px}
+.member small{display:block}
+.member[aria-pressed=true]{border-color:#b39461;background:linear-gradient(110deg,#5b402690,#765c3329);color:var(--gl-title-ink)}
+.member[aria-pressed=true]:after{content:'';position:absolute;bottom:-6px;left:calc(50% - 5px);width:9px;height:9px;transform:rotate(45deg);background:var(--gl-gold);border:1px solid #392514}
+.toolbar{gap:12px}
+.toolbar button,.subtle{font:var(--gl-key);color:var(--gl-gold);min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.toolbar button{padding:8px 12px;border:1px solid #7d714e;border-radius:4px}
+.toolbar svg{width:20px}
+#room{display:grid;grid-template-columns:minmax(0,1fr) clamp(276px,23vw,344px) clamp(466px,39vw,550px);min-height:556px}
+#stage{min-width:0;isolation:isolate;display:grid;grid-template-columns:84px minmax(0,1fr) 84px;padding:8px 0;background:radial-gradient(ellipse at 50% 32%,#515450 0,#1f3540 40%,#101f2a 76%,#08131d);position:relative}
+#stage:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#050e18aa,transparent 23% 77%,#050e18aa);z-index:-1}
+#view{position:relative;min-width:0;isolation:isolate;container-type:size;margin:-8px -12px;display:grid;place-items:center;overflow:hidden;z-index:-2}
+#crop{position:relative;aspect-ratio:var(--ratio,.545);width:min(100cqw,calc(100cqh * var(--ratio,.545)));overflow:hidden;mask-image:linear-gradient(to right,transparent,#000 9% 91%,transparent),linear-gradient(to bottom,transparent,#000 4% 96%,transparent);mask-composite:intersect}
+#crop img{display:block;width:300%;height:100%;max-width:none;transform:translateX(calc(var(--i,0) * (-100% / 3)))}
+#phantom{width:100%;height:100%}
+#view:after{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 42% 5% at 50% 96%,color-mix(in srgb,var(--shine) 36%, transparent),transparent 90%);mix-blend-mode:screen;pointer-events:none}
+#view.flare #crop:after{content:'';position:absolute;inset:0;background:linear-gradient(160deg,transparent 38%,var(--shine) 50%,transparent 62%);mix-blend-mode:screen;animation:flash .72s ease-out both}
+@keyframes flash{0%{opacity:0;transform:translateY(62%)}38%{opacity:.42}100%{opacity:0;transform:translateY(-62%)}}
+@keyframes glimmer{0%,100%{}45%{filter:brightness(1.7);transform:scale(1.07)}}
+@media(prefers-reduced-motion:no-preference){.fresh .art{animation:glimmer .65s}}
+@media(prefers-reduced-motion:reduce){#view.flare #crop:after{display:none}}
+.rail{display:grid;grid-template-rows:repeat(8,1fr);gap:2px;min-width:0;z-index:1}
+.rail .tile{display:grid;place-items:center;align-content:center}
+.rail .art{width:45px}
+.rail .slotLabel{margin:0;line-height:20px;white-space:nowrap;text-shadow:0 1px 5px #000}
+.rail .match .slotLabel{color:#acf8ef}
+.rail .match{background:linear-gradient(90deg,transparent,#65e1ce24,transparent)}
+.rail .tile[aria-pressed=true] .art{outline-color:var(--gl-gold)}
+.tile:focus-visible{outline-offset:0}
+.tile:hover .art{border-color:var(--gl-title-ink)}
+#pack{background:linear-gradient(155deg,#102531,#091620 70%);border-inline:1px solid var(--gl-rule);padding:12px 14px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.packhead,.outTitle{justify-content:space-between;gap:6px;min-height:40px}
+.packhead h2{font:var(--gl-item)}
+#filters{gap:6px}
+#filters .select{flex:1;min-width:0}
+#filters select{text-overflow:ellipsis}
+#bag{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;min-width:0;align-content:start}
+#bag .art{width:100%;max-width:54px}
+#bag .empty{grid-column:1/-1;color:var(--gl-muted);text-align:center;padding:20px 4px}
+#bag .empty button{display:block;margin:16px auto 0;color:var(--gl-gold)}
+#pack.loot #filters{display:none}
+#pack.loot #bag{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 8px}
+#pack.loot .art{max-width:88px}
+#pack.loot .slotLabel{font:var(--gl-key)}
+#help{margin-top:auto;min-height:40px;text-wrap:pretty}
+#compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:space-between;gap:12px;min-width:0;padding:16px}
+.card{padding-inline:10px}
+.cardHead{min-height:40px}
+.idblock .icon{width:46px}
+.itemName{overflow-wrap:anywhere}
+.idblock{gap:8px}
+.idblock .note{display:block}
+.stats{padding:6px 0;margin:6px 0}
+.family{display:flex;justify-content:space-between;align-items:center}
+.fx{margin-top:4px}
+.outcome{grid-column:1/-1;display:grid;gap:10px}
+.outTitle{border-bottom:1px solid var(--gl-rule);padding-bottom:4px}
+.outTitle h3{display:flex;gap:8px;align-items:center}
+.outTitle .subtle{min-height:36px}
+.switches{gap:6px}
+.switches button{border:1px solid var(--gl-rule);padding:0 10px;border-radius:4px;min-height:36px;font:var(--gl-key)}
+.switches button[aria-pressed=true]{border-color:var(--gl-bronze);color:var(--gl-gold)}
+.totals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.totals .attr{flex-direction:column;align-items:center;gap:2px;font:var(--gl-note)}
+.totals b{font:var(--gl-control);white-space:nowrap;color:var(--gl-ink)}
+.totals .delta{margin-left:5px;min-width:0}
+.totals .active{color:var(--gl-gold)}
+#equipMsg{font:var(--gl-note);min-height:40px;text-align:center;display:grid;place-content:center;text-wrap:pretty}
+.neutral{grid-column:1/-1}
+footer{padding:12px 20px;gap:16px;min-height:76px}
+#picks{gap:10px}
+#picks .select{width:144px}
+#goal{min-height:48px;font:var(--gl-control)}
+#picks > button{min-width:136px}
+#notice{font:var(--gl-note);margin-left:auto;text-wrap:pretty}
+#notice:not(.up,.down){color:var(--gl-muted)}
+#caption{font:var(--gl-item);color:var(--gl-title-ink)}
+.setrow,.effect{padding:12px 0;border-bottom:1px solid var(--gl-rule)}
+.miniatures{display:grid;grid-template-columns:repeat(16,1fr);gap:4px;margin:6px 0}
+.miniatures .art{width:100%}
+.miniatures .tier{display:none}
+.miniatures .tag{width:16px;height:16px}
+.miniatures .tag svg{width:12px}
+.setrow .gl-actions{margin-top:12px}
+.setrow .outTitle{border:none}
+#panel .note{color:var(--gl-muted)}
+#panel .down{color:var(--gl-warn)}
+.effect b{color:var(--gl-gold)}
+.effect .tiers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.tiers span{border:1px solid var(--gl-rule);padding:6px 4px;text-align:center;border-radius:4px;font:var(--gl-note);color:var(--gl-muted)}
+.tiers .lit{color:var(--gl-good);border-color:#558c87;background:#264b503d}
+#panel .effect:last-child{border:0}
+
+#spot{position:absolute;left:var(--x);top:var(--y);width:15px;height:15px;border:1px solid #fff2c2;box-shadow:0 0 0 2px #33200c66,0 0 10px 4px var(--shine);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;background:radial-gradient(closest-side,#fff 5%,var(--shine) 27%,transparent 62%);opacity:.94}
+#spot:after{content:'';position:absolute;inset:-6px;border:1px solid #fff5cd99;transform:rotate(45deg)}
+#stage{background:radial-gradient(ellipse at 50% 32%,var(--sky) 0,#19202a 52%,#09131d 90%)}
+#crop{mask-image:linear-gradient(to right,transparent,#000 6% 94%,transparent),linear-gradient(to bottom,transparent,#000 2% 96%,transparent)}
+#filters select{padding-left:8px}
+@media(min-width:1380px) and (min-height:766px){
+ #room{min-height:608px}
+ .rail .art{width:50px}
+ #compare{padding:20px;align-content:stretch;grid-template-rows:auto 1fr}
+ .card{padding:8px 14px 16px}
+ .outcome{align-content:space-between}
+ #bag{gap:9px}
+}
+@media(max-width:1210px){
+ #room{grid-template-columns:minmax(0,1fr) 260px 438px}
+ header,footer{gap:12px;padding-inline:12px}
+ .toolbar{gap:6px}
+ .member{gap:6px}
+ .member svg{width:34px}
+ #compare{gap:8px;padding:12px 10px}
+ #stage{grid-template-columns:78px minmax(0,1fr) 78px}
+ #pack{padding-inline:10px}
+ .card{padding-inline:8px}
+ #picks > button{min-width:120px}
+ #caption{font:var(--gl-key)}
+ .idblock .icon{width:40px}
+}
+@media(max-width:1079px){
+ .brand svg,.toolbar #undo span,#caption{display:none}
+ .member{width:clamp(110px,17vw,160px)}
+ #room{grid-template-columns:minmax(0,1fr) minmax(410px,53%);grid-template-rows:auto 1fr}
+ #stage{grid-row:1/3;grid-template-columns:75px minmax(0,1fr) 75px}
+ .rail .art{width:52px}
+ #view{margin-inline:-13px}
+ #pack{border-right:0;border-bottom:1px solid var(--gl-rule);gap:8px;padding:8px 10px}
+ #bag{grid-template-columns:repeat(8,minmax(0,1fr));gap:7px}
+ #pack.loot #bag{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+ #pack.loot .art{max-width:60px}
+ #help{display:none;min-height:20px}
+ #pack.loot #help{display:block}
+ #compare{border-left:1px solid var(--gl-rule);padding:10px;gap:8px}
+ .idblock{min-height:56px;gap:4px}
+ .idblock .icon{width:40px}
+ .idblock .note{line-height:18px}
+ .stats{padding:2px 0;margin:4px 0}
+ .attr{font:var(--gl-note)}
+ .attr .delta{min-width:24px}
+ .card{padding:0 8px 6px}
+ .outcome{gap:4px}
+ .outTitle{min-height:36px}
+ .totals b{font:var(--gl-key)}
+ #equipMsg{min-height:24px}
+ #pack:not(.loot){display:grid;grid-template-columns:max-content 1fr;align-items:center}
+ #pack:not(.loot) .packhead{gap:8px}
+ #pack:not(.loot) #bag{grid-column:1/-1}
+ #pack:not(.loot) .count{display:none}
+ .toolbar button{padding-inline:8px}
+ #notice{max-width:340px}
+}
+@media(max-width:855px){
+ .brand h1{font:var(--gl-title)}
+ .member{width:clamp(94px,14vw,125px);padding-inline:4px}
+ .member svg{display:none}
+ .toolbar{gap:4px}
+ .toolbar button{gap:4px}
+ .toolbar button:first-child svg{display:none}
+ header{gap:6px;padding-inline:8px}
+ #stage{grid-template-columns:70px minmax(0,1fr) 70px}
+ #view{margin-inline:-16px}
+ .rail .art{width:48px}
+ #room{grid-template-columns:minmax(0,1fr) 404px}
+ #pack:not(.loot){grid-template-columns:1fr}
+ #pack:not(.loot) .count{display:inline}
+ #pack:not(.loot) #filters{position:absolute;right:10px;top:8px;width:230px}
+ #pack:not(.loot) .packhead{padding-right:234px}
+ #pack:not(.loot) .count{display:none}
+ #pack{position:relative}
+ #bag{gap:6px}
+ #picks .select{width:126px}
+ #picks{gap:6px}
+ #picks > button{min-width:108px;padding-inline:8px}
+ footer{padding:8px;gap:10px}
+ .miniatures{grid-template-columns:repeat(8,1fr)}
+ .miniatures .art{max-width:40px}
+}
+@media(max-width:698px){
+ #room{display:flex;flex-direction:column}
+ #stage{min-height:570px;grid-template-columns:84px minmax(0,1fr) 84px}
+ .rail .art{width:45px}
+ #pack{border-top:1px solid var(--gl-rule)}
+ #pack:not(.loot) #filters{position:static;width:auto}
+ #pack:not(.loot) .packhead{padding:0}
+ #pack:not(.loot) .count{display:inline}
+ header,footer{flex-wrap:wrap;justify-content:space-between}
+ #party{order:3;flex:0 0 100%}
+ .member{flex:auto}
+ #picks{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}
+ #picks .select{width:auto}
+ #picks > button{min-width:0}
+ #notice{margin:0;max-width:none}
+ #bag{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+ #bag .tile{max-width:64px}
+ .setrow .outTitle{flex-wrap:wrap}
+}
+@media(max-width:410px){
+ .idblock .icon,.ptext{display:none}
+ .attr .delta{min-width:0}
+ .card{padding-inline:5px}
+ .totals b{white-space:normal}
+ .outTitle{flex-wrap:wrap}
+ #picks > button,#goal{font:var(--gl-key)}
+ #view{margin-inline:-12px}
+ .outTitle h3{font:var(--gl-item)}
+}
+
+@media (min-width:699px) and (max-width:1079px){
+ header{padding-block:4px;min-height:68px}
+ footer{padding-block:6px;min-height:68px}
+ .member{min-height:56px}
+ #room{grid-template-rows:152px 1fr;min-height:570px}
+ #pack{display:grid;grid-template-columns:1fr;grid-template-rows:40px 1fr;gap:4px;padding-block:4px 0}
+ #pack:not(.loot){grid-template-columns:1fr}
+ #pack:not(.loot) #filters{position:absolute;right:10px;top:4px;width:calc(100% - 167px);max-width:320px}
+ #pack:not(.loot) .packhead{width:142px}
+ #bag{max-height:102px;overflow-y:auto;scrollbar-color:#ad905c #10212d;scrollbar-width:thin;padding:4px;gap:6px;overscroll-behavior:contain}
+ #bag .art{max-width:43px}
+ #pack.loot #bag{grid-row:2;grid-column:1/-1}
+ #pack.loot #help{display:none}
+ #pack .count{display:none}
+ #pack.loot .count{display:inline}
+ #pack{position:relative}
+ #stage{grid-template-columns:72px minmax(0,1fr) 72px}
+ .rail .art{width:46px}
+ #compare{padding:6px 10px 8px;gap:4px}
+ .idblock{min-height:64px}
+ .stats{margin:0 0 2px}
+ .fx{margin-top:0}
+ .card{padding-bottom:4px}
+ .outcome{gap:2px}
+ .outTitle{padding-bottom:0}
+ .totals .attr{gap:0}
+ #equipMsg{min-height:20px}
+ #view{margin-inline:-18px}
+ #view:after{top:50%;height:28px;transform:translateY(min(244px,40cqh))}
+ #stage .rail .tile{align-content:center}
+}
+@media(min-width:699px) and (max-width:855px){
+ #pack:not(.loot) .packhead{padding:0}
+}
+@media(min-width:1080px) and (max-width:1379px){
+ .idblock{min-height:68px}
+}
+
+#view:after{display:none}
+#crop:before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 42% 5% at 50% 94%,color-mix(in srgb,var(--shine) 35%,transparent),transparent 90%);mix-blend-mode:screen;z-index:1}
+#spot{z-index:2}
+#role{display:none}
+@media(min-width:699px){
+ #role{display:flex;align-items:center;text-shadow:0 1px 5px #000;gap:8px;position:absolute;bottom:15px;left:50%;transform:translateX(-50%);font:var(--gl-key);color:var(--gl-gold)}
+ #role:before,#role:after{content:'';width:26px;height:1px;background:linear-gradient(90deg,transparent,#ae8653)}
+ #role:after{transform:rotate(180deg)}
+}
+@media(min-width:1080px){
+ #bag{max-height:354px;overflow-y:auto;scrollbar-color:#ad905c #10212d;scrollbar-width:thin;padding:4px;margin:-4px;overscroll-behavior:contain}
+}
+@media(min-width:1380px) and (min-height:766px){#bag{max-height:392px}}
+@media(min-width:1380px) and (max-height:765px){#bag{max-height:368px}}
+.cardHead .subtle{padding:0 4px;font:var(--gl-note);min-height:40px}
+.cardHead .spacer{flex:1}
+.void{--color:#758e97;background:#0b1821;aspect-ratio:1;border-style:dashed}
+.void svg{width:50%;color:#96b6bd}
+.vacant{display:grid;align-content:center;justify-items:center;gap:12px}
+.vacant .art{width:56px}
+.miniatures>span{min-width:0}
+#bag .tile:focus-visible{outline-offset:1px}
+@media(min-width:699px){
+ #picks{flex-shrink:0}
+ #picks > button{white-space:nowrap}
+ #role{bottom:10px}
+ #notice{flex:1}
+}
+@media(min-width:699px) and (max-width:855px){
+ #picks .select{width:128px}
+ #notice{line-height:18px}
+}
+@media(min-width:1080px){#notice{margin-right:4px;text-align:right}}
+@media(max-width:410px){.cardHead .spacer{display:none}.cardHead .pin{min-width:30px}}
+#compare .replacements{grid-column:1/-1;min-width:0;padding:6px 12px}
+.replacement{display:grid;grid-template-columns:1fr 1.24fr 16px 1.24fr;gap:8px;align-items:center;font:var(--gl-key);min-height:44px}
+.replacement>span{display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere}
+.replacement .art{width:32px;flex-shrink:0;margin:0}
+.replacement .tier{display:none}
+.replacement.key{min-height:36px;border-bottom:1px solid var(--gl-rule)}
+.swaps,.setSummary{overflow:auto;overscroll-behavior:contain;scrollbar-color:#ad905c #10212d;scrollbar-width:thin}
+.swaps{max-height:220px}
+.swaps:focus-visible,.setSummary:focus-visible{outline:2px solid var(--gl-focus)}
+.teamResult{display:flex;justify-content:space-between;font:var(--gl-control)}
+.setSummary{font:var(--gl-note);text-align:center;align-self:center;max-height:60px;text-wrap:pretty}
+.resultActions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(min-width:699px) and (max-width:1079px){
+ .swaps{max-height:176px}
+ .setSummary{max-height:40px}
+ .replacement{gap:4px;grid-template-columns:.94fr 1.22fr 14px 1.22fr}
+ .replacement .art{width:28px}
+ #compare .replacements{padding:4px 8px}
+ .teamResult{font:var(--gl-key)}
+}
+@media(max-width:440px){
+ .replacement .art{display:none}
+ .replacement{gap:4px}
+ .resultActions{gap:4px}
+ .resultActions .gl-btn{font:var(--gl-key)}
+}
+#picks .select { --choice-height:48px; --choice-font:var(--gl-control) }
+@media (max-width:855px){#picks .select { --choice-font:var(--gl-key) }}
+</style>
+<link rel="stylesheet" href="ui/choice.css">
+<style>
+
+</style></head>
+<body>
+<svg class="defs" aria-hidden="true"><defs>
+<linearGradient id="gold" x2=".3" y2="1"><stop stop-color="#fffad4"/><stop offset=".26" stop-color="#d6a553"/><stop offset=".48" stop-color="#875432"/><stop offset=".65" stop-color="#ffe7a4"/><stop offset="1" stop-color="#a56c38"/></linearGradient>
+<linearGradient id="silver" x2=".2" y2="1"><stop stop-color="#fff"/><stop offset=".5" stop-color="#91a2ae"/><stop offset="1" stop-color="#55646f"/></linearGradient>
+<linearGradient id="gem" x2=".15" y2="1"><stop stop-color="#fff"/><stop offset=".35" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity=".48"/></linearGradient>
+<filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
+<filter id="paper"><feTurbulence baseFrequency=".64" type="fractalNoise" numOctaves="3" stitchTiles="stitch"/></filter>
+<path id="ray" d="M0 -12L2 -2L9 0L2 2L0 12L-2 2L-9 0L-2 -2Z"/>
+<path id="star" d="M0 -14L3.2 -5L12.9 -4.4L5.5 2L8.3 11.6L0 6L-8.3 11.6L-5.5 2L-12.9 -4.4L-3.2 -5Z"/>
+<path id="shield" d="M0 -24Q10 -17 22 -17L19 4Q17 18 0 27Q-17 18 -19 4L-22 -17Q-10 -17 0 -24Z"/>
+<g id="blade"><path fill="url(#silver)" stroke="#fffae4" d="M-5 9L-4 -21L0 -31L4 -21L5 9Z"/><path fill="#294462" d="M0 -26L3 -20L3 7L0 6Z"/><path fill="url(#gold)" d="M-15 13L-13 6L-4 8L0 5L4 8L13 6L15 13L4 12L2 21L5 25L0 31L-5 25L-2 21L-4 12Z"/><path fill="currentColor" d="M0 7L4 10L0 15L-4 10Z"/></g>
+<g id="wings"><path d="M-9 -5Q-28 -7 -42 -26Q-41 -16 -32 -9L-39 -13Q-35 -5 -24 -2L-33 -3Q-27 4 -19 4L-25 6L-10 10Z" fill="url(#gold)" stroke="#ffd98b" stroke-width=".6"/><path d="M-37 -19L-14 -3M-34 -8L-13 0M-28 0L-12 3" fill="none" stroke="#432a17" stroke-width="1"/></g>
+<g id="pin"><path d="M-5 -10H5V-7L4 -6L5 1L8 4H-8L-5 1L-4 -6L-5 -7ZM0 4V11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" transform="rotate(32)"/></g>
+<linearGradient id="iron" x2="1" y2=".21"><stop stop-color="#455971"/><stop offset=".18" stop-color="#e0e9f2"/><stop offset=".46" stop-color="#738a9f"/><stop offset=".58" stop-color="#364a5a"/><stop offset=".84" stop-color="#b6cfde"/><stop offset="1" stop-color="#425874"/></linearGradient>
+<linearGradient id="stone" x2=".7" y2="1"><stop stop-color="#fff"/><stop offset=".3" stop-color="currentColor"/><stop offset=".9" stop-color="#163046"/></linearGradient>
+<g id="satchel">
+ <path d="M-17 -10V-26Q-16 -35 0 -35T17 -26V-10" fill="none" stroke="url(#gold)" stroke-width="6"/>
+ <path d="M-26 -21L-34 25Q-31 34 1 36Q32 34 34 25L27 -21Z" fill="#844925" stroke="url(#gold)" stroke-width="3"/>
+ <path d="M-26 -4L-29 25L-14 28L-9 4ZM26 -4L29 25L14 28L9 4Z" fill="#321b1c" stroke="#dc9855"/>
+ <path d="M-31 -26V-3L-9 8H9L31 -3V-26Z" fill="#b17233" stroke="url(#gold)" stroke-width="3"/>
+ <path d="M-20 -24L-7 -18L0 -23L7 -18L20 -24L12 -8L0 -1L-12 -8Z" fill="url(#gold)"/>
+ <path d="M-9 -6H9V15L0 22L-9 15Z" fill="#36252a" stroke="url(#gold)" stroke-width="2"/>
+ <path d="M0 -3L7 6L0 15L-7 6Z" fill="#92dfd7"/>
+
+</g><g id="crown"><path d="M-17 10L-21 -10L-9 -3L0 -18L9 -3L21 -10L17 10Z" fill="url(#gold)" stroke="#ffdda0"/><path d="M-13 12H13M-10 6H10" stroke="url(#gold)" stroke-width="3"/><path d="M0 -9L5 -2L0 5L-5 -2Z" fill="#6c1a17"/></g>
+<g id="guard"><use href="#shield" fill="url(#silver)" transform="scale(.86)"/><use href="#shield" fill="#204460" transform="scale(.68)"/><path d="M-11 -7L-4 -5L0 -12L4 -5L11 -7L7 3L0 12L-7 3Z" fill="url(#silver)"/></g>
+<g id="rune"><path d="M0 -21L17 0L0 21L-17 0Z" fill="#342243" stroke="url(#gold)" stroke-width="2"/><use href="#blade" transform="scale(.53)" /></g>
+</defs></svg>
+<main>
+<header>
+ <div class="brand"><svg viewBox="-40 -40 80 80" aria-hidden="true"><use href="#satchel"/></svg><h1 id="page">Снаряжение</h1></div>
+ <nav id="party" aria-label="Герои отряда"></nav>
+ <div class="toolbar">
+ <button data-do="kits"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 7L12 2L22 7L12 12Z M2 12L12 17L22 12 M2 17L12 22L22 17"/></svg>Наборы</button>
+ <button id="undo" data-do="undo" aria-label="Отменить последнее изменение" title="Отменить последнее изменение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9H15A6 6 0 1 1 15 21H8M10 2L3 9L10 16"/></svg><span>Отменить</span></button>
+</div>
+</header>
+<section id="room">
+ <aside id="stage" aria-label="Экипировка героя">
+  <div class="rail" id="left"></div>
+  <div id="view">
+   <div id="crop">
+    <svg id="phantom" viewBox="0 0 250 500" aria-hidden="true"><path d="M95 111L48 132L13 450L225 444L198 137L157 103L149 62L125 41L98 59Z" fill="#41282a" stroke="url(#gold)"/><path d="M59 134L126 104L194 134L156 252L152 436L185 463H128L119 290L95 464H40L63 440L80 250Z" fill="url(#iron)" stroke="url(#gold)" stroke-width="4"/><use href="#shield" transform="translate(165 205) scale(3)" fill="#122d43" stroke="url(#gold)"/></svg>
+    <img id="panorama" alt="" hidden>
+    <span id="spot" hidden></span>
+   </div>
+  </div>
+  <div class="rail" id="right"></div><div id="role"></div>
+ </aside>
+ <section id="pack" aria-label="Общая сумка">
+  <div class="packhead"><h2 id="bagTitle"></h2><button class="subtle" id="switchBag" data-do="loot"></button></div>
+  <div id="filters">
+   <div class="select"><select id="filter" aria-label="Показать вещи"><option value="all">Все вещи</option><option value="better">Улучшения</option><option value="pin">Закреплено</option><option value="fit">По классу</option></select></div>
+   <div class="select"><select id="sort" aria-label="Порядок вещей"><option value="new">Новые</option><option value="power">По пользе</option><option value="slot">По месту</option><option value="rare">Редкость</option></select></div>
+  </div>
+  <div id="bag"></div><p class="note" id="help"></p>
+ </section>
+ <section id="compare" aria-label="Сравнение с надетой вещью" aria-live="polite"></section>
+</section>
+<footer>
+ <div id="caption">Цель подбора</div>
+ <div id="picks">
+  <div class="select"><select id="goal" aria-label="Цель подбора"><option value="0">По группе</option><option value="1">По боссу</option><option value="2">Защита</option></select></div>
+  <button class="gl-btn gl-primary" id="best" data-do="best">Подобрать</button>
+  <button class="gl-btn" id="others" data-do="others">Остальным</button>
+ </div>
+ <p id="notice" role="status"></p><button class="subtle" data-do="effects">Бонусы</button>
+</footer>
+<dialog id="panel" class="gl-panel gl-compare" aria-labelledby="modalName">
+ <div class="gl-head"><h2 id="modalName"></h2><button class="gl-close" aria-label="Закрыть"><svg viewBox="0 0 20 20"><path d="M4 4L16 16M4 16L16 4"/></svg></button></div>
+ <div id="inside"></div>
+</dialog>
+<script src="ui/dialog.js"></script>
+<script>
+
+</script>
+<script src="ui/choice.js"></script>
+<script>
+
+</script>
+<script>
+
+'use strict';
+const $=s=>document.querySelector(s), seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+
+const people=[
+ {name:'Арина',role:'Основатель',job:'Рыцарь',badge:'crown',sky:'#653927',stats:[41,32]},
+ {name:'Ивар',role:'Спутник',job:'Воин',badge:'guard',sky:'#184c66',stats:[38,35]},
+ {name:'Бран',role:'Спутник',job:'Мечник',badge:'rune',sky:'#533b6b',stats:[43,28]}
+];
+const slots=['Оружие','Доспех','Перчатки','Сапоги','Шлем','Пояс','Плащ','Амулет','Вторая рука','Наручи','Наплечники','Брошь','Кольцо I','Кольцо II','Печать','Реликвия'];
+const rarity=['Обычное','Добротное','Редкое','Эпическое'],colors=['#c8d2d6','#92e0b0','#8fcaff','#d6aeff'];
+const goals=['По группе','По боссу','Защита'];
+
+const railOrder=[[4,10,1,6,9,2,5,3],[7,11,0,8,12,13,14,15]];
+const labels=slots.slice();labels[8]='Лев. рука';labels[10]='Плечи';
+const type=s=>s===13?12:s;
+const names=['Оружие','Доспех','Перчатки','Сапоги','Шлем','Пояс','Плащ','Амулет','Щит','Наручи','Наплечники','Брошь','Кольцо','Кольцо','Печать','Реликвия'];
+const grade=g=>[['Обычное','Добротное','Редкое','Эпическое'],['Обычный','Добротный','Редкий','Эпический'],['Обычные','Добротные','Редкие','Эпические'],['Обычная','Добротная','Редкая','Эпическая']][[0,1,2,2,1,1,1,1,1,2,2,3,0,0,3,3][g.s]][g.r];
+const families=[
+ {name:'Шторм',hue:'#71ddec',axis:0,bonus:[0,14,30,51,80]},
+ {name:'Пламя',hue:'#ff9470',axis:1,bonus:[0,14,30,51,80]},
+ {name:'Утёс',hue:'#afc8ff',axis:2,bonus:[0,12,26,46,74]},
+ {name:'Заря',hue:'#ffdf77',axis:0,bonus:[0,10,24,44,76]}
+];
+// Координаты на каждой из трёх полос панорамы, в процентах.
+const points=[
+ [[23,51],[56,25],[21,41],[36,86],[57,8],[60,33],[78,51],[56,16],[80,46],[32,32],[44,18],[64,19],[24,42],[80,47],[66,36],[42,37]],
+ [[14,64],[56,25],[16,45],[29,86],[52,7],[61,32],[77,63],[51,17],[83,38],[17,36],[28,18],[43,18],[17,46],[74,36],[58,34],[26,36]],
+ [[61,52],[53,25],[55,32],[29,86],[54,8],[52,39],[78,49],[58,22],[66,31],[42,30],[36,18],[46,17],[54,33],[63,32],[59,44],[44,39]]
+];
+const img=$('#panorama');
+img.onload=()=>{ $('#crop').style.setProperty('--ratio',img.naturalWidth/3/img.naturalHeight);img.hidden=false;$('#phantom').hidden=true;$('#phantom').setAttribute('hidden',''); };
+img.src='art/squad.png';
+const gear=[];
+function item(name,s,r,f,a,d,g,b,job=-1){
+ const id=gear.length;gear.push({name,s:type(s),r,f,a,d,g,b,id,job});return id;
+}
+const starting=[
+ ['Прилив','Шквал','Уголь','Разбег','Клин','Жар','Бриз','Кварц','Порог','Порыв','Пик','Лучи','Свет','Стена','Утро','Солнце'],
+ ['Обвал','Оплот','Ливень','Костёр','Лёд','Норд','Парус','Север','Скала','Латунь','Корни','Лис','Восход','Синь','Кремень','Град'],
+ ['Закат','Свод','Роса','Искры','Свеча','Тропа','Пепел','Узел','Оберег','Сталь','Хребет','Сова','Пыль','Сумрак','Лист','Звезда']
+];
+const firstSets=[
+ [0,0,1,3,2,1,0,2,2,0,2,3,3,2,3,3],
+ [2,2,0,1,2,2,0,2,2,1,2,3,3,0,2,0],
+ [3,2,3,1,1,1,1,0,3,0,2,1,2,1,3,3]
+];
+const bases=[[19,3],[4,19],[7,5],[3,5],[2,11],[3,7],[5,4],[5,2],[3,13],[4,6],[3,6],[2,5],[5,1],[4,2],[4,2],[3,3]];
+let worn=starting.map((arr,h)=>arr.map((name,s)=>{
+ const f=firstSets[h][s],r=1+(h+s)%3,[a,d]=bases[s];
+ return item(name,s,r,f,a+h%2,d+(h+s)%2,f===0?5:f===3?3:0,f===1?6:0,s===0&&h===1?1:-1);
+}));
+// Новые вещи и остальная сумка. У каждого предмета единственный владелец.
+const finds=[
+ item('Клык',0,3,1,28,1,0,12),item('Туман',3,2,0,5,10,7,0),
+ item('Бастион',1,3,2,6,30,0,2),item('Зенит',2,2,3,12,4,8,0)
+];
+[
+ ['Гроза',0,2,0,22,2,11,0],['Гранит',0,2,2,21,14,0,3,1],['Зола',1,1,1,6,14,0,7],
+ ['Иней',2,1,2,3,14,3,0],['Шпоры',3,2,1,6,7,0,9],['Искра',4,3,1,6,8,0,9],
+ ['Венец',4,2,3,5,12,6,1],['Струна',5,1,0,5,6,8,0],['Дозор',5,2,2,1,16,0,3],
+ ['Факел',6,2,1,7,0,0,11],['Склон',6,1,2,3,10,0,0],['Око',7,3,3,9,3,6,2],
+ ['Шип',7,2,1,6,2,0,9],['Заслон',8,3,0,6,12,6,0],['Купол',8,2,2,4,20,0,0,0],
+ ['Волна',9,2,0,6,7,9,0],['Укус',9,2,1,7,4,0,8],['Вихрь',10,3,0,8,7,8,0],
+ ['Сокол',11,2,3,6,3,8,0],['Отлив',12,3,0,8,1,8,0],['Рубин',12,3,1,9,0,0,9],
+ ['Маяк',12,2,3,5,4,6,0],['Риф',13,2,2,3,10,0,1],['Знак',14,2,1,6,3,0,7],
+ ['Луна',15,3,0,7,3,8,0],['Ворон',0,3,1,31,0,0,14,2]
+].forEach(row=>item(...row));
+const kits=worn.map((ids,h)=>[ids.slice(),ids.map((id,s)=>({0:[48,53,77][h],2:51,3:56,7:64,12:72,14:75})[s]??id)]);
+let person=0,peek=48,target=0,fixed=false,log=[],loot=location.hash==='#loot',pins=new Set([5,17,60]);
+let ring=12,silent=false,receipt=null;
+const panel=$('#panel'),hero=()=>people[person],set=()=>worn[person],goal=()=>Number($('#goal').value);
+bindGuildDialog(panel,()=>$('[data-do="kits"]'));
+const owner=id=>worn.findIndex(ids=>ids.includes(id));
+const bagIds=()=>gear.filter(g=>owner(g.id)<0).map(g=>g.id);
+const signed=x=>x>0?'+'+x:x<0?'−'+(-x):'0';
+const delta=x=>'<span class="delta '+(x>0?'up':x<0?'down':'')+'">'+(x?signed(x):'—')+'</span>';
+
+const allowed=(id,h=person)=>gear[id].job<0||gear[id].job===h;
+const score=(id,axis)=>{if(id===null)return 0;const o=gear[id];return axis===0?o.a+o.g:axis===1?o.a+o.b:o.d};
+const familyBonus=(i,n)=>families[i].bonus[Math.min(4,Math.floor(n/2))];
+function total(ids,h=person){
+ const result=[people[h].stats[0],people[h].stats[0],people[h].stats[1]],parts=families.map(()=>new Set());
+ for(const id of ids){
+  const o=gear[id];if(!o)continue;
+  result[0]+=o.a+o.g;result[1]+=o.a+o.b;result[2]+=o.d;parts[o.f].add(o.s);
+ }
+ const pieces=parts.map(set=>set.size),bonuses=pieces.map((n,i)=>familyBonus(i,n));
+ bonuses.forEach((v,f)=>result[families[f].axis]+=v);
+ return {result,pieces,bonuses};
+}
+const dest=id=>gear[id].s===12?ring:gear[id].s;
+const replacing=(id,s=dest(id))=>set().map((old,k)=>k===s?id:old);
+const gain=id=>total(replacing(id)).result[goal()]-total(set()).result[goal()];
+const movable=id=>allowed(id)&&!pins.has(id)&&!pins.has(set()[dest(id)]);
+function problem(ids,h=person){
+ const items=ids.filter(id=>id!==null);if(ids.length!==16||new Set(items).size!==items.length)return 'Одна вещь не может занимать два места.';
+ for(let s=0;s<16;s++){
+  const id=ids[s],o=gear[id],prev=worn[h][s],who=owner(id);
+  if(id===null){if(pins.has(prev))return 'Сначала открепи «'+gear[prev].name+'».';continue}
+  if(!o||o.s!==type(s))return 'Предмет не подходит для этого места.';
+  if(!allowed(id,h))return '«'+o.name+'» может носить только '+people[o.job].job.toLowerCase()+'.';
+  if(who>=0&&who!==h)return '«'+o.name+'» носит '+people[who].name+'.';
+  if(id!==prev&&(pins.has(prev)||pins.has(id)))return 'Сначала открепи «'+gear[pins.has(prev)?prev:id].name+'».';
+ }
+ return '';
+}
+function snapshot(){
+ log.push({worn:worn.map(ids=>ids.slice()),pins:new Set(pins),kits:kits.map(pair=>pair.map(ids=>ids.slice())),person,ring,peek,fixed,target});
+}
+function undo(){
+ if(!log.length)return;
+ const prev=log.pop();
+ worn=prev.worn;pins=prev.pins;prev.kits.forEach((k,i)=>kits[i]=k);
+ person=prev.person;ring=prev.ring;peek=prev.peek;fixed=prev.fixed;target=prev.target;receipt=null;
+ render('Изменение отменено.');
+ if(document.activeElement===document.body)refocus(peek!==undefined?'[data-id="'+peek+'"]':'#best');
+ flash();
+}
+// Одно состояние на сочетание числа разных частей каждого комплекта.
+// Предел 8 на семейство. Кольца рассматриваются совместно.
+// При равном результате оставляем больше надетых вещей.
+function bestFit(h,free,axis){
+ const from=worn[h],groups=[];
+ function options(s){
+  const old=from[s];return pins.has(old)?[old]:[old,...free.filter(id=>!pins.has(id)&&allowed(id,h)&&gear[id].s===type(s))];
+ }
+ for(let s=0;s<16;s++){
+  if(s===13)continue;
+  const choices=s===12?options(s).flatMap(a=>options(13).filter(b=>b===null||b!==a).map(b=>[a,b])):options(s).map(x=>[x]);
+  const variants=new Map();
+  for(const ids of choices){
+   const parts=[...new Set(ids.filter(id=>id!==null).map(id=>gear[id].f))].sort();
+   const v={ids,parts,value:ids.reduce((sum,id)=>sum+score(id,axis),0),cost:ids.filter((id,j)=>id!==from[s+j]).length};
+   const k=parts.join('');if(better(v,variants.get(k)))variants.set(k,v);
+  }
+  groups.push([...variants.values()]);
+ }
+ function better(a,b){return !b||a.value>b.value||(a.value===b.value&&a.cost<b.cost)}
+ let states=new Map([[0,{counts:[0,0,0,0],value:0,cost:0,ids:[]}]]);
+ for(const choices of groups){
+  const next=new Map();
+  for(const state of states.values())for(const option of choices){
+   const c=state.counts.slice();
+   for(const f of option.parts)if(families[f].axis===axis)c[f]=Math.min(8,c[f]+1);
+   const k=c[0]*729+c[1]*81+c[2]*9+c[3];
+   const v={counts:c,value:state.value+option.value,cost:state.cost+option.cost};
+   if(better(v,next.get(k))){v.ids=state.ids.concat(option.ids);next.set(k,v)}
+  }
+  states=next;
+ }
+ let best;
+ for(const v of states.values()){
+  v.value+=v.counts.reduce((sum,n,f)=>sum+familyBonus(f,n),0);
+  if(better(v,best))best=v;
+ }
+ return best.ids;
+}
+function auto(order){
+ const axis=goal(),old=worn.map(ids=>ids.slice());
+ let changed=false;
+ for(const h of order){
+  const free=bagIds().filter(id=>!loot||finds.includes(id)),next=bestFit(h,free,axis),error=problem(next,h);
+  if(error){worn=old;notice(error,true);return}
+  const before=total(worn[h],h).result[axis],after=total(next,h).result[axis];
+  if(after>before){
+   if(!changed)snapshot();
+   changed=true;worn[h]=next;
+  }
+ }
+ if(!changed){notice('По цели «'+goals[axis]+'» улучшений нет.');return}
+ finishChange(order,axis,'auto');
+ render(fixed?'Удержано «'+gear[peek].name+'».':'Подбор завершён. Выбери вещь для сравнения.');
+ if(order.includes(person))flash(old[person]);
+}
+const icon=(symbol,box='-12 -12 24 24')=>'<svg viewBox="'+box+'" aria-hidden="true"><use href="#'+symbol+'"/></svg>';
+function illustration(id){
+ const o=gear[id],kind=o.f,hue=families[kind].hue;
+ const iron=kind===1?'url(#gold)':'url(#iron)',dark=['#13394c','#5c2331','#263557','#614320'][kind];
+ const blade=[
+  'M-6 10L-5 -22L0 -36L5 -22L6 10Z',
+  'M-6 11Q-14 -14 9 -34Q6 -12 8 8Z',
+  'M-6 12L-9 -18L-4 -28L0 -36L4 -28L9 -18L6 12Z',
+  'M-6 11L-6 -19L-13 -23L-6 -30L0 -34L6 -30L13 -23L6 -19L6 11Z'
+ ][kind];
+ let art='';
+ if(o.s===0)art='<g transform="rotate(39)"><path d="'+blade+'" fill="'+iron+'" stroke="#fff1cd"/><path d="M-3 10L0 -24L3 10Z" fill="'+dark+'"/><path d="M-1 6L0 -21L1 6Z" fill="'+hue+'"/><path d="M-4 9H4L3 25L6 30L0 35L-6 30L-3 25Z" fill="url(#gold)" stroke="#ffdfa1"/><path d="M-3 16L4 13M-3 21L4 18M-3 26L4 23" stroke="'+dark+'" stroke-width="2"/><path d="M-3 5L-14 3L-21 -4L-18 9L-4 13H4L18 9L21 -4L14 3L3 5Z" fill="url(#gold)" stroke="#ffd99e"/><path d="M0 -1L8 9L0 18L-8 9Z" fill="'+hue+'" stroke="'+dark+'" stroke-width="2"/></g>';
+ if(o.s===1)art='<path d="M-30 -18L-14 -29Q0 -20 14 -29L30 -18L21 5L17 24L0 32L-17 24L-21 5Z" fill="'+dark+'" stroke="url(#gold)" stroke-width="2"/><path d="M-30 -20L-12 -29L-8 -21L-28 -10L-34 -11ZM30 -20L12 -29L8 -21L28 -10L34 -11Z" fill="'+iron+'" stroke="#fff1bc"/><path d="M-23 -12L-8 -20L0 -14L8 -20L23 -12L18 1L0 14L-18 1Z" fill="url(#stone)" stroke="url(#gold)" stroke-width="2" color="'+hue+'"/><path d="M-17 5L0 15L17 5V12L0 23L-17 12ZM-16 17L0 25L16 17V23L0 31L-16 23Z" fill="'+iron+'"/><path d="M-14 -12L0 -7L14 -12L0 7Z" fill="'+dark+'"/><path d="M0 -16L5 -7L0 4L-5 -7Z" fill="#ffe5ab"/>';
+ if(o.s===2)art='<g transform="rotate(25)"><path d="M-20 1L-14 -6V-21L-9 -27L-5 -24L-4 -32L3 -32L5 -27L12 -30L15 -24L21 -24L22 -8L13 7L16 24L-18 31L-15 10L-26 -2L-25 -14L-19 -15L-15 -9Z" fill="'+iron+'" stroke="#ffe199"/><path d="M-6 -22V-11M4 -25V-13M13 -23V-11M-15 -16L19 -15M-15 -8L19 -7" fill="none" stroke="'+dark+'" stroke-width="2"/><path d="M-16 -5L-1 -11L17 -6L11 7L-11 10Z" fill="'+dark+'" stroke="url(#gold)" stroke-width="2"/><path d="M-13 8L14 3L20 26L-18 33Z" fill="url(#stone)" color="'+hue+'" stroke="#ffdfa0"/><path d="M-14 12L14 7M-16 27L18 20" fill="none" stroke="url(#gold)" stroke-width="4"/><path d="M0 -8L7 -1L0 6L-7 -1Z" fill="'+hue+'"/></g>';
+ if(o.s===3)art='<g transform="rotate(-16)"><path d="M-23 -29L11 -26L8 -6L13 11L26 19L25 26L-16 26L-23 21L-19 2Z" fill="'+dark+'" stroke="#f1ca86" stroke-width="2"/><path d="M-27 -30L15 -31L10 -19L-24 -16ZM-21 -9L10 -15L11 -8L-19 -1Z" fill="'+iron+'" stroke="#ffe9a7"/><path d="M-13 -15L4 -17L1 5L14 14L-7 11Z" fill="url(#stone)" color="'+hue+'"/><path d="M-25 16L-14 20L7 17L18 11L31 21L27 27L-7 26L-21 30Z" fill="'+iron+'" stroke="#ffe8b7"/><path d="M-20 2L-6 7L-13 18L-21 13Z" fill="url(#gold)"/></g>';
+
+ const gold='url(#gold)',silver='url(#silver)',ink='#111922',edge='#ffe6af';
+ const shape=(d,fill=gold,stroke='none',weight=1)=>'<path d="'+d+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+weight+'" stroke-linejoin="round"/>';
+ const line=(d,c=gold,w=2)=>shape(d,'none',c,w);
+ const orb=(x,y,r,f,s='none',w=1)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+f+'" stroke="'+s+'" stroke-width="'+w+'"/>';
+ const jewel=(x,y,z=1)=>'<g transform="translate('+x+' '+y+') scale('+z+')">'+shape('M-9 -1L0 -12L9 -1L0 12Z',hue,gold,2)+shape('M-7 -1L0 -10L0 -2Z','#fffbe7')+shape('M0 10L0 -2H8Z',dark)+'</g>';
+ const halo='<g color="'+hue+'">'+orb(0,0,26,dark,gold,2)+orb(0,0,21,'url(#stone)',hue)+'</g>';
+ if(o.s===0&&o.job===1)art='<g transform="rotate(39)">'+shape('M-3 -18V30L0 35L3 30V-18Z',iron,gold,2)+line('M-5 8H5M-4 14H4M-5 20H5M-5 26H5',gold,3)+shape('M-18 -14L-9 -29L0 -36L10 -29L18 -14L10 -5L0 1L-10 -5Z',iron,edge)+shape('M-12 -14L0 -34L12 -14L0 0Z',dark,gold,2)+jewel(0,-15)+'</g>';
+ if(o.s===4)art=shape('M-25 16L-25 -7Q-20 -32 3 -30Q25 -26 26 -6L22 24L3 32L-9 13Z',iron,edge)+shape('M-26 -5L-9 -11L11 -6L25 -13L24 0L10 6L-23 4Z',ink,gold,2)+shape('M-14 3L-2 10L21 2L19 23L3 31L-8 22Z',dark,gold)+line('M-4 12L-1 23M4 13L6 25M11 11L13 21',silver,2)+shape('M-4 -28L2 -35L11 -27L8 -10L3 0L0 -12Z',gold)+line('M-4 -4L13 -1L19 -5',hue,2)+jewel(3,-18,.54);
+ if(o.s===5)art='<g transform="rotate(-16)">'+shape('M-32 -11Q-19 -28 0 -25Q34 -24 32 -9V13Q4 35 -32 13Z',dark,edge)+shape('M-30 -9Q0 -30 30 -9Q0 5 -30 -9Z',ink,gold,3)+line('M-31 -5Q0 10 31 -5M-31 10Q0 31 31 10',gold,3)+shape('M-14 -7H13L15 10L0 24L-14 13Z',iron,gold,2)+jewel(0,7,.96)+orb(22,4,2,edge)+orb(-22,4,2,edge)+'</g>';
+ if(o.s===6)art=shape('M-13 -29L-26 -19L-16 -7Q-17 16 -34 26L-6 23L11 32L20 26L32 29Q23 3 19 -15L8 -30Z',dark,gold,2)+shape('M-8 -25L-5 -2L-18 17L-6 15L5 23L10 -8L24 20L19 -10L7 -25Z',hue)+shape('M-22 -19L-12 -33L10 -32L20 -19Q7 1 -22 -19Z',iron,edge)+shape('M-16 -25Q-5 -12 13 -25Q-3 -31 -16 -25Z',ink)+jewel(0,-13,.7)+line('M-30 21L-10 19L10 29L20 22L29 25',gold,2);
+ if(o.s===7)art=line('M-26 -29Q-17 2 0 3Q19 2 26 -29',gold,4)+line('M-18 -29Q-8 -2 0 -1Q13 -6 20 -29',silver,1.5)+orb(0,-1,6,dark,edge,2)+shape('M0 -4L20 11L0 34L-19 12Z',iron,gold,2)+jewel(0,13,1.45)+orb(-20,-14,4,hue,gold,2)+orb(21,-14,4,hue,gold,2);
+ if(o.s===8)art=shape('M0 -33L28 -20L23 10Q16 27 0 34Q-20 23 -24 10L-29 -20Z',iron,edge)+shape('M0 -27L22 -17L18 9L0 27L-18 9L-22 -17Z',dark,gold,3)+shape('M-18 -12L-4 -7L0 -23L5 -7L18 -12L4 5L0 23L-6 5Z',gold)+jewel(0,-2,.94);
+ if(o.s===9)art='<g transform="rotate(33)">'+shape('M-22 -23L0 -32L21 -23L13 24L0 33L-13 25Z',dark,gold,2)+shape('M-19 -15L0 -22L19 -15L16 -7L0 -14L-16 -7ZM-14 13L0 8L15 14L12 24L0 29L-13 24Z',iron,edge)+shape('M-6 -19L0 -27L6 -19L4 17L0 22L-4 17Z',gold)+jewel(0,0)+'</g>';
+ if(o.s===10)art=shape('M-32 19L-24 -15Q-10 -29 17 -18L31 -9L32 7L17 4L11 20L-6 31Z',dark,gold,2)+shape('M-33 10L-30 -12Q-21 -31 4 -26L32 -11L21 -3L1 -8L-11 13Z',iron,edge)+shape('M-27 4L-20 -14L-5 -19L10 -17L-5 -9L-14 6Z',dark)+line('M-31 13L-7 21L15 7M-22 21L-5 28L9 22',gold,3)+jewel(-13,-7,.88);
+ if(o.s===11)art=shape('M-3 -10L-32 -23L-26 -5L-15 4L-27 4L-14 16L-4 9L0 33L6 10L15 15L29 4L15 4L27 -6L33 -24L5 -11L0 -29Z',gold,edge)+shape('M-28 -17L-5 -5L-10 1L-20 -4ZM29 -18L8 -6L11 0L22 -4Z',dark)+orb(0,0,14,iron,edge)+jewel(0,0);
+ if(o.s===12)art='<g transform="rotate(-27)">'+orb(0,7,21,'none',gold,8)+orb(0,7,17,'none',edge,1)+shape('M-23 -7L-17 -23L0 -33L16 -23L21 -6L11 0L0 -6L-14 1Z',iron,edge)+jewel(0,-16,1.44)+orb(-15,-11,3,hue,gold)+orb(15,-11,3,hue,gold)+'</g>';
+ if(o.s===14)art=shape('M-17 10L-22 33L-12 28L-4 35L1 11L12 33L18 23L29 27L17 0Z',dark,gold,2)+'<g transform="translate(0 -7) scale(.93)">'+halo+shape('M0 -19L6 -8L17 -6L10 4L13 15L0 10L-12 15L-9 3L-18 -5L-5 -8Z',dark,gold,2)+jewel(0,0,.7)+'</g>';
+ if(o.s===15)art=shape('M-24 -14L0 -34L22 -14L19 24L0 33L-22 25Z',iron,gold,2)+shape('M-14 -13L0 -25L13 -11V18L0 26L-14 18Z',dark,edge)+shape('M-26 -16L-20 16L-7 23L-19 22L-28 15ZM26 -17L25 16L18 22L7 22L19 15Z',gold)+jewel(0,-1,1.44)+line('M-21 -6L-12 -10M-22 11L-12 16M14 -10L21 -7M13 16L20 11',gold,4);
+ const glint=o.r>1?'<use href="#ray" transform="translate(-21 -22) scale(.6)" fill="#fff7c0"/>' :'';
+ return '<svg class="icon" viewBox="-38 -38 76 76" aria-hidden="true">'+art+glint+'</svg>';
+}
+function art(id){
+ if(id===null)return '<span class="art void"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 2L21 12L12 22L3 12Z M6 12H18 M12 6V18"/></svg></span>';
+ const o=gear[id];
+ return '<span class="art" style="--color:'+colors[o.r]+'">'+illustration(id)+'<span class="tier">'+seq(o.r+1,()=>'<i></i>')+'</span>'+(pins.has(id)?'<span class="tag">'+icon('pin')+'</span>':'')+'</span>';
+}
+
+function itemLabel(id){
+ if(id===null)return 'Свободно';
+ const o=gear[id];
+ return o.name+', '+names[o.s]+', '+grade(o)+', '+families[o.f].name+(o.job<0?'':', '+people[o.job].job)+(pins.has(id)?', закреплено':'');
+}
+function list(){
+ const f=$('#filter').value,s=$('#sort').value;
+ let ids=bagIds();
+ if(loot)return finds.filter(id=>ids.includes(id));
+ if(f==='pin')ids=ids.filter(id=>pins.has(id));
+ else if(f==='fit')ids=ids.filter(id=>allowed(id));
+ else if(f==='better')ids=ids.filter(id=>movable(id)&&gain(id)>0);
+ else if(f!=='all')ids=ids.filter(id=>gear[id].s===+f);
+ const orders={new:(a,b)=>Number(finds.includes(b))-Number(finds.includes(a))||a-b,rare:(a,b)=>gear[b].r-gear[a].r,slot:(a,b)=>gear[a].s-gear[b].s,power:(a,b)=>Number(movable(b))-Number(movable(a))||gain(b)-gain(a)};
+ return ids.sort(orders[s]);
+}
+function tile(id,s){
+ const equipped=s!==undefined,txt=(equipped?'Надето · '+slots[s]+' · ':'В сумке · ')+itemLabel(id);
+ return '<button class="tile" data-'+(equipped?'slot="'+s:'id="'+id)+'" aria-label="'+txt+'">'+art(id)+(equipped||loot?'<span class="slotLabel">'+(equipped?labels[s]:gear[id].name)+'</span>':'')+'</button>';
+}
+function notice(msg,warning=false){
+ $('#notice').className=warning?'down':msg?'up':'';
+ $('#notice').textContent=msg||(loot?'Находки уже в сумке. Подбор только из добычи.':'Подбор берёт свободные вещи. Для остальных — по очереди.');
+}
+function persona(){
+ const p=hero();
+ $('#party').innerHTML=people.map((m,i)=>'<button class="member" data-hero="'+i+'" aria-pressed="'+(person===i)+'" aria-label="'+[m.name,m.role,m.job].join(', ')+'">'+icon(m.badge,'-24 -24 48 48')+'<span>'+m.name+'<small>'+m.job+'</small></span></button>').join('');
+ $('#stage').style.setProperty('--sky',p.sky);
+ $('#stage').setAttribute('aria-label',p.name+' · '+p.role+' · '+p.job+' · Надето '+set().filter(id=>id!==null).length+' из 16');
+ $('#role').textContent=p.role;
+ $('#crop').style.setProperty('--i',person);img.alt=p.name+' · '+p.role+' · '+p.job;
+ $('#left').innerHTML=railOrder[0].map(s=>tile(set()[s],s)).join('');
+ $('#right').innerHTML=railOrder[1].map(s=>tile(set()[s],s)).join('');
+}
+function inventory(){
+ const ids=list();
+ $('#page').textContent=loot?'После боя':'Снаряжение';
+ $('#pack').classList.toggle('loot',loot);
+ $('#bagTitle').innerHTML=(loot?'Добыча':'Сумка')+' <span class="count note">· '+ids.length+'</span>';
+ $('#switchBag').textContent=loot?'Вся сумка':'Добыча';
+ $('#others').textContent=loot?'Оставить всё':'Остальным';
+ $('#others').title=loot?'Оставить находки в общей сумке и перейти к снаряжению':'По очереди подобрать вещи остальным героям из общей сумки';
+ $('#best').title=loot?'Подобрать из добычи для героя · '+hero().name:'Подобрать из всей сумки · '+hero().name;
+ $('#bag').innerHTML=ids.map(id=>tile(id)).join('')||'<div class="empty">'+(loot?'Все находки надеты.':'Нет подходящих вещей.')+'<button data-do="all">Вся сумка</button></div>';
+ let released='';
+ if(!ids.includes(peek)){
+  if(fixed&&gear[peek])released=(owner(peek)>=0?'Надето «'+gear[peek].name+'».':'«'+gear[peek].name+'» вне списка.')+' Удержание снято.';
+  fixed=false;peek=receipt?undefined:ids[0];
+ }
+ if(gear[peek])target=dest(peek);
+ const el=$('[data-id="'+peek+'"]'),bag=$('#bag');
+ if(el){
+   const b=bag.getBoundingClientRect(),r=el.getBoundingClientRect();
+   if(r.top<b.top||r.bottom>b.bottom)bag.scrollTop+=r.top-b.top-4;
+ }
+ return released;
+}
+function stat(label,value,change){
+ return '<div class="attr"><span>'+label+'</span><span class="value">'+value+(change===undefined?'':delta(change))+'</span></div>';
+}
+
+function card(id,old,which,before,heading="",slot=target){
+ if(id===null)return '<div class="card vacant">'+art(null)+'<h3>'+slots[slot]+'</h3><span class="note">Свободно</span></div>';
+ before=before||{a:0,d:0,g:0,b:0};
+ const o=gear[id],family=families[o.f],n=which.pieces[o.f],bonus=which.bonuses[o.f],held=pins.has(id);
+ const attr=(k,label)=>stat(label,k==='a'||k==='d'?o[k]:o[k]?'+'+o[k]:'—',old?undefined:o[k]-before[k]);
+ const fx=(bonus?'+'+bonus:'2 части · +'+family.bonus[1])+' '+goals[family.axis].toLowerCase();
+ const pinTitle=(held?'Открепить':'Закрепить')+' '+o.name;
+ const kind=o.job>=0?people[o.job].job:names[o.s].toLowerCase();
+ const activeCard=heading?heading==='Надето'&&receipt.action==='wear':old;
+ const header=heading&&!activeCard?heading:(activeCard?'Надето<span class="spacer"></span><button class="subtle" data-do="remove" '+(held?'disabled':'')+' title="Снять в сумку">Снять</button>':'В сумке')+'<button class="pin" aria-pressed="'+held+'" data-pin="'+id+'" title="'+pinTitle+'" aria-label="'+pinTitle+'">'+icon('pin')+(activeCard?'':'<span class="ptext">'+(held?'Открепить':'Закрепить')+'</span>')+'</button>';
+ return '<div class="card'+(old?'':' foil')+'" style="--color:'+colors[o.r]+'"><div class="cardHead">'+header+'</div><div class="idblock">'+illustration(id)+'<div><div class="itemName">'+o.name+'</div><span class="note">'+grade(o)+' · '+kind+'</span></div></div><div class="stats">'+attr('a','Удар')+attr('d','Защита')+attr('g','По группе')+attr('b','По боссу')+'</div><div class="family"><span>'+family.name+'</span><span>'+Math.min(8,n)+'/8</span></div><span class="fx '+(bonus?'good':'')+'">'+fx+'</span></div>';
+}
+function locate(s,show){
+ const dot=$('#spot'),[x,y]=points[person][s];
+ dot.style.setProperty('--x',x+'%');dot.style.setProperty('--y',y+'%');dot.hidden=!show;
+ $('#view').style.setProperty('--shine',families[gear[set()[s]]?.f??0].hue);
+}
+function flash(old){
+ if(old)old.forEach((v,s)=>{if(v!==set()[s])$('[data-slot="'+s+'"]').classList.add('fresh')});
+ const view=$('#view');view.classList.remove('flare');void view.offsetWidth;view.classList.add('flare');
+}
+function bonusChanges(before,after){
+ return after.bonuses.map((v,i)=>v!==before.bonuses[i]?families[i].name+' '+signed(v-before.bonuses[i])+' '+goals[families[i].axis].toLowerCase():'').filter(Boolean);
+}
+function statRows(a,b,axis){
+ return '<div class="totals">'+goals.map((name,i)=>'<div class="attr total '+(axis===i?'active':'')+'"><span>'+name+'</span><b>'+a[i]+(b?' → '+b[i]+delta(b[i]-a[i]):'')+'</b></div>').join('')+'</div>';
+}
+// Сравнение и итог используют одни расчёты. Итог относится к уже выполненной замене.
+function finishChange(order,axis,action){
+ const before=log.at(-1).worn;
+ const heroes=order.map(h=>{
+  const old=before[h],now=worn[h].slice();
+  return {h,old,now,from:total(old,h),to:total(now,h),changed:now.flatMap((id,s)=>id===old[s]?[]:[s])};
+ }).filter(g=>g.changed.length);
+ if(!heroes.length)return;
+ receipt={heroes,axis,action};
+ if(!fixed)peek=undefined;
+}
+function showResult(){
+ const {heroes,axis,action}=receipt;
+ const focus=heroes[0],single=heroes.length===1;
+ const heading=single?people[focus.h].name:'Отряд';
+ const changes=heroes.flatMap(g=>g.changed.map(s=>({g,s})));
+ const details=changes.map(({g,s})=>{
+  const old=g.old[s],id=g.now[s];
+  return '<div class="replacement"><span class="note">'+(single?slots[s]:people[g.h].name)+'</span><span>'+art(old)+(gear[old]?.name||'Свободно')+'</span><span class="gold">→</span><span>'+art(id)+(gear[id]?.name||'Свободно')+'</span></div>';
+ });
+ let view;
+ if(changes.length===1){
+  const {g,s}=changes[0];
+  view=card(g.old[s],true,g.from,null,'Было',s)+card(g.now[s],false,g.to,gear[g.old[s]],'Надето',s);
+ }else{
+  view='<div class="card replacements"><div class="replacement key"><span>'+(single?'Место':'Герой')+'</span><span>Было</span><span></span><span class="gold">Надето</span></div><div class="swaps" tabindex="0" aria-label="Замены">'+details.join('')+'</div></div>';
+ }
+ const rows=single?statRows(focus.from.result,focus.to.result,axis):heroes.map(g=>'<div class="teamResult"><strong>'+people[g.h].name+'</strong><span>'+g.from.result[axis]+' → '+g.to.result[axis]+' '+delta(g.to.result[axis]-g.from.result[axis])+'</span></div>').join('');
+ const changesByHero=heroes.map(g=>{
+  const parts=bonusChanges(g.from,g.to);
+  return parts.length?(single?'':people[g.h].name+' · ')+parts.join(' · '):'';
+ }).filter(Boolean);
+ const resultText=changesByHero.join(' / ')||'Бонусы комплектов сохранены.';
+ const label=action==='auto'?goals[axis]:action==='kit'?'Набор надет':'Вещь надета';
+ $('#compare').innerHTML=view+'<div class="outcome" id="result"><div class="outTitle"><h3>Итог · '+heading+'</h3><span class="key good">'+label+'</span></div>'+rows+'<p class="setSummary" tabindex="0">'+resultText+'</p><div class="resultActions"><button class="gl-btn" id="undoResult" data-do="undo">Отменить</button><button class="gl-btn gl-primary" data-do="compare">'+(peek!==undefined&&fixed?'К сравнению':'Сравнить ещё')+'</button></div></div>';
+ $('#compare').querySelectorAll('.setSummary,.swaps').forEach(el=>{
+  if(el.scrollHeight<=el.clientHeight)el.removeAttribute('tabindex');
+ });
+ if(!loot)$('#help').textContent=fixed?'Удержано «'+gear[peek].name+'».':'Выбери другую вещь для сравнения.';
+ const current=heroes.find(g=>g.h===person);
+ document.querySelectorAll('[data-slot]').forEach(el=>el.classList.toggle('match',!!current?.changed.includes(+el.dataset.slot)));
+ locate(current?.changed[0]??target,!!current&&current.changed.length===1);
+}
+function resumeComparison(){
+ if(!receipt)return;
+ receipt=null;
+ if(!list().length)mode(false);
+ render();
+ refocus('[data-id="'+peek+'"]');
+}
+function preview(show=true){
+ const when=total(set()),a=when.result,present=gear[peek],current=set()[target];
+ const ids=present?replacing(peek,target):set(),then=total(ids),b=then.result;
+ document.querySelectorAll('[data-id]').forEach(el=>{
+  const selected=+el.dataset.id===peek;
+  el.classList.toggle('target',selected);el.classList.toggle('held',fixed&&selected);
+  el.setAttribute('aria-pressed',String(selected&&fixed));
+ });
+ document.querySelectorAll('[data-slot]').forEach(el=>{
+  const s=+el.dataset.slot;
+  el.classList.toggle('match',s===target);
+  el.setAttribute('aria-pressed',String(s===target&&String(type(s))===$('#filter').value));
+ });
+ const rows=statRows(a,present?b:null,goal());
+ $('#help').textContent=loot?'Найдено 4 · В сумке '+list().length+' · Надето '+(4-list().length):fixed?'Сравнение удержано. Esc — отпустить.':'Нажми на вещь, чтобы удержать сравнение.';
+ if(receipt){showResult();return}
+ locate(target,show);
+ const left=card(current,true,when);
+ const switches=type(target)===12?'<div class="switches">'+[12,13].map(s=>'<button data-ring="'+s+'" aria-pressed="'+(target===s)+'">'+slots[s]+'</button>').join('')+'</div>':'';
+ const title='<div class="outTitle"><h3>'+hero().name+'<span class="note">'+(switches?'':slots[target])+'</span></h3>'+switches+'<button class="subtle" data-do="hold" aria-pressed="'+fixed+'" '+(present?'':'hidden')+'>'+(fixed?'Отпустить':'Удержать')+'</button></div>';
+ if(!present){
+  $('#compare').innerHTML=left+'<div class="neutral" style="grid-column:2;align-self:center;text-align:center"><p class="note">Нет замены в этой подборке.</p><button class="subtle" data-do="all">Вся сумка</button></div><div class="outcome">'+title+rows+'</div>';return;
+ }
+ const status=problem(ids),changes=bonusChanges(when,then);
+ const message=status||changes.join(' · ')||(type(target)===12&&gear[set()[target===12?13:12]]?.f===present.f?'Кольца одного комплекта дают одну часть.':'Бонусы комплектов сохранятся.');
+ $('#compare').innerHTML=left+card(peek,false,then,gear[current])+'<div class="outcome">'+title+rows+'<p id="equipMsg" class="'+(status?'down':'')+'">'+message+'</p><button class="gl-btn gl-primary" id="equip" data-do="equip" '+(status?'disabled':'')+'>Надеть · '+present.name+'</button></div>';
+}
+function refocus(sel){
+ if(!sel)return;
+ silent=true;$(sel)?.focus({preventScroll:true});silent=false;
+}
+function render(msg='',back=''){
+ $('#undo').disabled=!log.length;
+ persona();const released=inventory();
+ choices.forEach(choice=>choice.sync());preview(fixed);notice(released||msg);refocus(back);
+}
+function wear(){
+ if(type(target)===12)ring=target;
+ if(peek===undefined||owner(peek)!==-1||gear[peek].s!==type(target))return;
+ const prev=set(),next=replacing(peek,target),error=problem(next);
+ if(error){notice(error,true);return}
+ const id=peek,off=prev[target];
+ snapshot();worn[person]=next;finishChange([person],goal(),'wear');
+ render('Надето «'+gear[id].name+'».'+(off===null?'':' В сумке — «'+gear[off].name+'».'),'[data-slot="'+target+'"]');
+ flash(prev);
+}
+function takeOff(){
+ if(type(target)===12)ring=target;
+ const prev=set(),s=target,id=prev[s];if(id===null||pins.has(id))return;
+ snapshot();receipt=null;worn[person]=prev.map((v,i)=>i===s?null:v);
+ if(loot&&!finds.includes(id))mode(false);
+ $('#filter').value='all';fixed=false;peek=id;
+ render('«'+gear[id].name+'» теперь в сумке.','[data-slot="'+s+'"]');flash(prev);
+}
+function pin(id){
+ snapshot();receipt=null;
+ if(pins.has(id))pins.delete(id);else pins.add(id);
+ const msg=pins.has(id)?'«'+gear[id].name+'» закреплено. Подбор пропустит эту вещь.':'«'+gear[id].name+'» снова доступно для замены.';
+ render(msg);refocus($('[data-pin="'+id+'"]')?'[data-pin="'+id+'"]':'#filter-choice');
+}
+function mode(on){
+ loot=on;$('#filter').value='all';if(!fixed)peek=undefined;
+}
+function showKits(){
+ panel.className='gl-panel gl-catalog';$('#modalName').textContent='Наборы · '+hero().name;
+ const blocks=kits[person].map((ids,i)=>{
+  const error=problem(ids),same=ids.every((id,s)=>id===set()[s]),sum=total(ids).result;
+  return '<section class="setrow"><div class="outTitle"><h3>'+(i?'Охота на босса':'Зачистка')+'</h3><span class="note">'+goals.map((g,a)=>g+' '+sum[a]).join(' · ')+'</span></div><div class="miniatures">'+ids.map((id,s)=>'<span title="'+slots[s]+' · '+itemLabel(id)+'">'+art(id)+'</span>').join('')+'</div><p class="'+(error?'down':'note')+'">'+(error|| (same?'Надето сейчас.':'Все вещи доступны.'))+'</p><div class="gl-actions"><button class="gl-btn" data-save="'+i+'" '+(same?'disabled':'')+'>Запомнить текущее</button><button class="gl-btn gl-primary" data-load="'+i+'" '+(same||error?'disabled':'')+'>Надеть набор</button></div></section>';
+ });
+ $('#inside').innerHTML='<p class="note">Вещи в наборе остаются общими. Нельзя забрать их у другого героя.</p>'+blocks.join('');
+ panel.showModal();panel.scrollTop=0;
+}
+function applyKit(i,save){
+ const ids=kits[person][i],prev=set();
+ if(!save&&problem(ids))return;
+ snapshot();
+ if(save)kits[person][i]=prev.slice();else worn[person]=ids.slice();
+ panel.close();
+ if(save)receipt=null;else finishChange([person],goal(),'kit');
+ render((save?'Набор обновлён':'Набор надет')+' · '+(i?'Охота на босса':'Зачистка'));
+ if(!save)flash(prev);
+}
+function effects(){
+ panel.className='gl-panel gl-compare';$('#modalName').textContent='Комплекты · '+hero().name;
+ const now=total(set()),after=receipt||peek===undefined?now:total(replacing(peek,target));
+ $('#inside').innerHTML='<p class="note">'+(!receipt&&peek!==undefined?'Сейчас → с вещью «'+gear[peek].name+'». ':'')+'Два кольца одного комплекта считаются одной частью. Бонус растёт до восьми частей.</p>'+families.map((f,i)=>{
+ const n=Math.min(8,now.pieces[i]),p=Math.min(8,after.pieces[i]);
+ return '<section class="effect"><div class="outTitle"><h3>'+f.name+' <span class="note">'+n+(p===n?'':' → '+p)+' / 8</span></h3><span class="key">'+goals[f.axis]+' · <b>+'+now.bonuses[i]+(n===p?'':' → +'+after.bonuses[i])+'</b></span></div><div class="tiers">'+[2,4,6,8].map(v=>'<span class="'+(n>=v?'lit':'')+'">'+v+' шт. · +'+familyBonus(i,v)+'</span>').join('')+'</div></section>';
+ }).join('')+'<p class="note">Для группы и босса к удару прибавляется урон по цели. Подбор учитывает бонусы, пропускает закреплённые вещи и снаряжение других героев.</p>';
+ panel.showModal();panel.scrollTop=0;
+}
+
+function inspect(el,deliberate=false){
+ if(fixed||silent||panel.open||!el||receipt&&!deliberate)return;
+ const fromBag=el.dataset.id!==undefined;
+ const s=fromBag?dest(+el.dataset.id):+el.dataset.slot;
+ if(!fromBag&&/^\d+$/.test($('#filter').value)&&type(s)!==Number($('#filter').value))return;
+ const candidate=fromBag?+el.dataset.id:list().find(id=>gear[id].s===type(s));
+ if(!receipt&&peek===candidate&&s===target){locate(target,true);return}
+ if(receipt){receipt=null;notice()}
+ target=s;peek=candidate;
+ preview();
+}
+function chooseSlot(s){
+ receipt=null;
+ const filter=$('#filter'),typeId=String(type(s));
+ const toggle=filter.value===typeId&&(![12,13].includes(s)||ring===s);
+ if(loot)mode(false);
+ if(type(s)===12)ring=s;
+ filter.value=toggle?'all':typeId;
+ if(!fixed)peek=list().find(id=>gear[id].s===type(s));
+ target=s;
+ render('','[data-slot="'+s+'"]');locate(s,true);
+}
+function examine(id){
+ fixed=!!receipt||!(fixed&&peek===id);peek=id;target=dest(id);
+ if(receipt){receipt=null;notice()}
+ preview();
+}
+document.addEventListener('pointerover',e=>{if(e.pointerType!=='touch')inspect(e.target.closest('.tile'))});
+document.addEventListener('focusin',e=>inspect(e.target.closest('.tile')));
+document.addEventListener('keydown',e=>{
+ if(panel.open)return;
+ if(e.key==='Escape'&&fixed){
+  fixed=false;preview(false);refocus('[data-id="'+peek+'"]');return;
+ }
+ if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+ const el=e.target.closest('.tile');if(!el)return;
+ const rail=el.closest('.rail'),inBag=el.closest('#bag');
+ let next;
+ if(rail){
+  const pos=Array.from(rail.children).indexOf(el);
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft')next=$(e.key==='ArrowRight'?'#right':'#left').children[pos];
+  else next=rail.children[pos+(e.key==='ArrowUp'?-1:1)];
+ }else if(inBag){
+  const keys=Array.from(document.querySelectorAll('#bag .tile')),cols=getComputedStyle(inBag).gridTemplateColumns.split(' ').length;
+  const offset={ArrowLeft:-1,ArrowRight:1,ArrowUp:-cols,ArrowDown:cols}[e.key];
+  next=keys[keys.indexOf(el)+offset];
+ }
+ if(next){e.preventDefault();fixed=false;next.focus();inspect(next,true)}
+});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');
+ if(!b||b.disabled||(panel.open&&!panel.contains(b)))return;
+ const t=b.dataset;
+ if(t.save!==undefined)return applyKit(+t.save,true);
+ if(t.load!==undefined)return applyKit(+t.load,false);
+ if(t.hero!==undefined){if(person!==+t.hero)receipt=null;person=+t.hero;return render('','[data-hero="'+person+'"]')}
+ if(t.slot!==undefined)return chooseSlot(+t.slot);
+ if(t.ring!==undefined){
+  ring=target=+t.ring;fixed=true;preview();refocus('[data-ring="'+ring+'"]');return;
+ }
+ if(t.id!==undefined){
+  examine(+t.id);
+  if(!e.detail&&fixed)($('#equip:enabled')||$('.foil .pin')).focus({preventScroll:true});
+  if(e.detail&&fixed&&innerWidth<699)$('#compare').scrollIntoView({block:'nearest'});
+  return;
+ }
+ if(t.pin!==undefined)return pin(+t.pin);
+ switch(t.do){
+ case 'undo':undo();break;
+ case 'compare':resumeComparison();break;
+ case 'equip':wear();break;
+ case 'remove':takeOff();break;
+ case 'hold':fixed=!fixed;preview();refocus('[data-do="hold"]');break;
+ case 'kits':showKits();break;
+ case 'effects':effects();break;
+ case 'best':auto([person]);break;
+ case 'others':
+   if(loot){mode(false);render('Оставшиеся находки в общей сумке.');break}
+   auto(people.map((p,i)=>i).filter(i=>i!==person));break;
+ case 'loot':mode(!loot);render();break;
+ case 'all':mode(false);render();break;
+ }
+});
+for(const f of ['#filter','#sort','#goal'])$(f).onchange=()=>{
+ if(!fixed)peek=undefined;
+ render(f==='#goal'?'Цель · '+goals[goal()]+'. Учитываются бонусы комплектов.':'');
+};
+window.addEventListener('hashchange',()=>{mode(location.hash==='#loot');render()});
+slots.forEach((s,i)=>{if(i!==13)$('#filter').add(new Option(i===12?'Кольца':s,i))});
+const choiceArt={
+  all:'M3 8H21V20H3ZM7 8V5L9 3H15L17 5V8M3 12L9 14H15L21 12M10 13V16H14V13',
+  better:'M5 18L12 11L19 18M5 11L12 4L19 11',
+  pin:'M7 3H17L16 11L19 15H5L8 11ZM12 15V22',
+  fit:'M6 4Q12 10 18 4L22 9L18 13L17 21H7L6 13L2 9ZM9 11L12 14L15 11',
+  0:'M8 13L18 3L22 2L21 6L11 16M5 11L13 19M3 21L9 15',
+  1:'M7 3Q12 8 17 3L21 7L17 20L12 22L7 20L3 7ZM6 10L12 14L18 10',
+  2:'M7 19L4 12L3 7L6 6L9 10V3L12 2V9L14 3L17 4V10L19 6L22 7L18 19ZM7 19V22H18V19',
+  3:'M4 3H14L13 13L20 17L21 21H4L5 12ZM4 8H13M4 18H20',
+  4:'M4 17V10C4 0 20 0 20 10V18L13 22L12 13L4 10M12 13L20 10M12 3V9',
+  5:'M3 8Q12 12 21 8V16Q12 20 3 16ZM9 10V17H15V10',
+  6:'M9 3H15L17 7L21 20L12 22L3 20L7 7ZM7 7Q12 11 17 7M10 14L8 21',
+  7:'M3 3Q12 20 21 3M12 11L17 16L12 22L7 16Z',
+  8:'M3 5L12 2L21 5L19 16L12 22L5 16ZM12 3V21M5 8H19',
+  9:'M6 4L12 2L18 4L16 20L12 22L8 20ZM7 8L12 11L17 8M8 16L12 18L16 16',
+  10:'M3 16Q3 3 12 3Q19 3 22 11H16L11 18ZM3 19L12 22L18 15M6 11L11 13L15 7',
+  11:'M12 2L15 9L22 8L16 14L18 20L12 17L6 20L8 14L2 8L9 9Z',
+  12:'M8 9A7 7 0 1 0 16 9M6 5L9 2H15L18 5L12 11Z',
+  14:'M12 3A7 7 0 1 1 11.99 3M7 15L5 22L11 19M14 17L19 22L17 15',
+  15:'M4 7L12 2L20 7V18L12 22L4 18ZM12 7L16 12L12 17L8 12Z',
+  new:'M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9Z',
+  power:'M3 18L10 11L14 15L22 5M15 5H22V12',
+  slot:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
+  rare:'M3 10L8 4H16L21 10L12 21ZM3 10H21M9 10L12 4L15 10L12 21Z'
+};
+const choices=[
+ bindGuildChoice($('#filter'),{sign:'filter',icons:choiceArt,breaks:['0']}),
+ bindGuildChoice($('#sort'),{sign:'sort',icons:choiceArt,align:'end'}),
+ bindGuildChoice($('#goal'),{sign:'goal',icons:{
+  0:'M9 8A3 3 0 1 0 15 8A3 3 0 1 0 9 8M6 20Q6 13 12 13Q18 13 18 20M5 7A3 3 0 0 0 5 13M2 19Q2 16 5 16M19 7A3 3 0 0 1 19 13M22 19Q22 16 19 16',
+  1:'M5 15L3 6L8 10L12 3L16 10L21 6L19 15ZM6 19H18',
+  2:choiceArt[8]
+ }})
+];
+render();
+</script></body></html>
