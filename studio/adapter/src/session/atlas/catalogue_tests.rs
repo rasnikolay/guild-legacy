@@ -2027,3 +2027,65 @@ fn жёсткий_предел_повтора_должен_сохранить_п
     crate::session::runs::cycles::start(&s, &mut a).unwrap();
     crate::session::runs::away::first_portion::check_repeat_limit(copy(&a));
 }
+
+#[test]
+fn общий_прогноз_должен_учесть_только_действующую_попытку_для_той_же_цели() {
+    use guild_systems::{
+        skills::focus::Research,
+        treasury::{Amount, Treasury},
+    };
+    let mut s = win(send(&prepared_party(), 2, 1, false), 30);
+    s = win(send(&s, 3, 0, false), 30);
+    s.skills.training = true;
+    s.trails.company.focus = Some(Research::Breach);
+    s.treasury = Treasury::from_validated(Amount { gold: 5, metal: 2 }, s.treasury.wins());
+    s = send(&s, 2, 1, false);
+    let n = s.active.unwrap().attempt;
+    s.enable_series(None).unwrap();
+    s.trails
+        .company
+        .series
+        .orders
+        .get_mut(&n)
+        .unwrap()
+        .until_focus = s.trails.company.focus;
+    let payout = |s: &State| {
+        let map = view(s, "p").unwrap();
+        map["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == 3 && r["difficulty"] == 0)
+            .unwrap()["payout"]
+            .clone()
+    };
+    let p = payout(&s);
+    assert_eq!(p["gold"], 6);
+    assert_eq!(p["missing_after"], json!({"gold":13,"metal":0}));
+    assert_eq!(
+        p["with_active"],
+        json!({"focus_id":"breach","attempt_id":n.to_string(),"assignment_id":n.to_string(),"gold":13})
+    );
+    let mut paused = s.playback().unwrap();
+    paused.paused = true;
+    assert!(
+        payout(&step(&s, Command::SetPlayback(paused)))
+            .get("with_active")
+            .is_none()
+    );
+    let mut legacy = s.clone();
+    legacy
+        .trails
+        .company
+        .series
+        .orders
+        .get_mut(&n)
+        .unwrap()
+        .income = Default::default();
+    assert!(payout(&legacy).get("with_active").is_none());
+    let mut changed = s.clone();
+    changed.treasury = Treasury::from_validated(Amount { gold: 4, metal: 2 }, s.treasury.wins());
+    assert!(payout(&changed).get("with_active").is_none());
+    s.trails.company.focus = Some(Research::Watch);
+    assert!(payout(&s).get("with_active").is_none());
+}

@@ -385,6 +385,51 @@ fn openings(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
     Ok(rows)
 }
 
+// Только одна текущая попытка. Уже выданное входит в казну, будущие
+// повторы, добычу и авторазбор в условный расчёт не включаем.
+fn active_contribution(
+    s: &State,
+    status: guild_systems::skills::focus::Status,
+) -> Option<(u64, u64, &'static str, u64)> {
+    use guild_systems::drops::atlas_data::{latest, reward};
+    let company = &s.trails.company;
+    let node = company.focus?;
+    if !status.ready
+        || status.selected
+        || status.funded
+        || status.missing.metal != 0
+        || !s.can_dispatch()
+        || !company.bonuses.is_empty()
+        || company.runs.len() != 1
+    {
+        return None;
+    }
+    let (&attempt, run) = company.runs.iter().next()?;
+    let context = s.context(attempt)?;
+    let order = company.series.orders.get(&attempt)?;
+    let snapshot = order.income.snapshot();
+    let departure = run.mission.as_ref()?.departure;
+    let key = departure.key;
+    if snapshot.campaign != Some(s.campaign)
+        || snapshot.slots != run.formation.slots()
+        || context.point.attempt != attempt
+        || context.playback.paused
+        || order.until_focus != Some(node)
+        || order.until_personal.is_some()
+        || order.halt.is_some()
+        || order.clock.interval_start().is_some()
+        || departure.goal.is_some()
+        || company.targets.contains_key(&attempt)
+        || company.contracts.contains_key(&attempt)
+        || context.key != key
+        || latest(key.route, key.difficulty)? != key
+    {
+        return None;
+    }
+    let gold = reward(key)?.gold;
+    (gold < status.missing.gold).then_some((attempt, order.id, node.id(), gold))
+}
+
 pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
     let first_metal = if s.treasury.wins() == 0 {
         FIRST_WIN_METAL
@@ -398,6 +443,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         .focus
         .map(|node| node.status(s))
         .filter(|goal| !goal.selected);
+    let active_contribution = focus.and_then(|goal| active_contribution(s, goal));
     let mut open = Vec::new();
     let mut routes = Vec::new();
     for v in variants() {
@@ -447,14 +493,26 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         // Одна условная победа, без разбора добычи и без вклада других групп.
         let payout = unlocked.then(|| {
             open.push(v);
-            let missing_after = focus.and_then(|goal| {
-                let have = s.treasury.after_victory(earned.gold).ok()?.balance();
-                Some(json!({
+            let after = s.treasury.after_victory(earned.gold).ok();
+            let missing_after = focus.zip(after).map(|(goal, treasury)| {
+                let have = treasury.balance();
+                json!({
                     "gold":goal.cost.gold.saturating_sub(have.gold),
                     "metal":goal.cost.metal.saturating_sub(have.metal)
-                }))
+                })
             });
-            json!({"gold":earned.gold,"xp":earned.experience,"metal":first_metal,"missing_after":missing_after})
+            let mut payout = json!({"gold":earned.gold,"xp":earned.experience,"metal":first_metal,"missing_after":missing_after});
+            if !key.is_empty() && offer.repeat_reason.is_empty()
+                && let Some((attempt, assignment, node, gold)) = active_contribution
+                && let Some(goal) = focus
+                && earned.gold < goal.missing.gold
+                && after.and_then(|t| t.after_victory(gold).ok())
+                    .is_some_and(|t| t.balance().gold >= goal.cost.gold)
+            {
+                payout["with_active"] = json!({"focus_id":node,"attempt_id":attempt.to_string(),
+                    "assignment_id":assignment.to_string(),"gold":gold});
+            }
+            payout
         });
         let mut reward = format!("{} золота · {} опыта", earned.gold, earned.experience);
         if first_metal > 0 && unlocked {
