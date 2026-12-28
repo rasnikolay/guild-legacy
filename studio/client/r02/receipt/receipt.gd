@@ -733,7 +733,10 @@ func _show_battle(report: Variant, members: Array) -> void:
 		_adjust.text = "Изменить строй или набор · " + member.name
 		_adjust.tooltip_text = "Тот же маршрут и сложность. Отправка отдельно."
 		var note := _skill_note(member, members)
+		var tempo := "" if _running else Decisions.tempo(_attempt, member)
 		var history := Decisions.comparison(_attempt, _person)
+		if not tempo.is_empty():
+			history += "\n" + tempo
 		if not note.is_empty():
 			history += "\nПоследний зал · " + note
 		_fill(_results, history)

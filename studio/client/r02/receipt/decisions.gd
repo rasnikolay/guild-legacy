@@ -151,17 +151,13 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 				links.append({"text":line, "hero_id":victim.hero_id, "name":victim.name, "kind":key})
 			else:
 				lines.append(line)
-	if row.get("pair") in ["guard", "tempo"] and row.has("pair_spent"):
-		var guard: bool = row.pair == "guard"
-		var label := "Связка «Защита»" if guard else "Связка «Темп»"
+	if row.get("pair") == "guard" and row.has("pair_spent"):
+		var label := "Связка «Защита»"
 		if not row.pair_spent:
 			lines.append(label + " · не израсходована")
-		elif guard:
+		else:
 			var amount := int(row.get("pair_blocked", 0))
 			lines.append(label + " · израсходована. " + ("Поглощено %d (уже в блоке)." % amount if amount > 0 else "Урон не уменьшился."))
-		else:
-			var saved := int(row.get("pair_ticks", 0))
-			lines.append(label + " · израсходована. " + ("Откат короче на %d шагов." % saved if saved > 0 else "Откат не сократился."))
 	var leaders := PackedStringArray()
 	for key in row.get("leading_threats", []):
 		if THREATS.has(key):
@@ -245,6 +241,46 @@ static func _rear_seat(attempt: Dictionary, seat: int) -> String:
 			var loss := _rear_loss(member)
 			return "%s · %s" % [member.get("name", "№" + str(id)), str(loss) if loss >= 0 else "нет данных"]
 	return "нет данных"
+
+
+# pair_results описывает только последний зал этой попытки. Сам факт
+# срыва не доказывает, сколько шагов оставалось до готовности приёма.
+static func tempo(view: Dictionary, member: Dictionary) -> String:
+	var id: Variant = member.get("hero_id")
+	var room := counter(member, "room")
+	if (member.get("pair") != "tempo" or not member.get("pair_spent") is bool
+			or not id is String or id.is_empty() or room not in [1, 2, 3]
+			or not view.get("attempt_id") is String or view.attempt_id.is_empty()
+			or counter(view.get("battle"), "room") != room or view.get("room", room) != room
+			or not view.get("slots") is Array or view.slots.size() != 5 or view.slots.count(id) != 1
+			or not view.get("members") is Array or member not in view.members):
+		return ""
+	var owners := 0
+	for other in view.members:
+		if not other is Dictionary:
+			return ""
+		if other.get("hero_id") == id:
+			owners += 1
+		elif member.pair_spent and other.get("pair") == "tempo" and other.get("pair_spent") == true:
+			return ""
+	var saved := counter(member, "pair_ticks")
+	if owners != 1 or saved > 30 or (member.has("pair_ticks") and saved < 0):
+		return ""
+	var label := "№%s · зал %d · связка «Темп»" % [id, room]
+	if not member.pair_spent:
+		return label + " не израсходована." if saved <= 0 else ""
+	if counter(member, "interrupted") <= 0:
+		return ""
+	if saved < 0:
+		return label + " израсходована. Изменение отката неизвестно."
+	if saved == 0:
+		return label + " · тяжёлый удар сорван, откат второго приёма не сократился."
+	var unit := "шагов"
+	if saved in [1, 21]:
+		unit = "шаг"
+	elif saved in [2, 3, 4, 22, 23, 24]:
+		unit = "шага"
+	return label + " · срыв тяжёлого удара сократил откат второго приёма на %d %s." % [saved, unit]
 
 
 static func comparison(view: Dictionary, index: int) -> String:
