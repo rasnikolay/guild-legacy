@@ -5,10 +5,59 @@ var _requests: Array[String] = []
 
 
 func _initialize() -> void:
-	if "reorder" in OS.get_cmdline_user_args():
+	if "single" in OS.get_cmdline_user_args():
+		_single.call_deferred()
+	elif "reorder" in OS.get_cmdline_user_args():
 		_reorder.call_deferred()
 	else:
 		_verify.call_deferred()
+
+
+func _single() -> void:
+	var reports := Reports.new()
+	root.add_child(reports)
+	reports.selected.connect(func(id: String): _requests.append(id))
+	var read := {"id":"7","assignment_id":"7","attempt_id":"17","title":"Путь","won":true,
+		"slots":["2","","","",""],"steps":"80"}
+	var other := {"id":"8","assignment_id":"8","attempt_id":"18","title":"Путь","won":true,
+		"slots":["3","","","",""],"steps":"80"}
+	reports.update_rows([read, other])
+	reports.toggle()
+	reports._actions[0].pressed.emit()
+	reports.mark("7")
+	reports.update_rows([read])
+	if reports.should_reopen():
+		push_error("Для прежнего единственного итога достаточно возврата во двор")
+		quit(1)
+		return
+	reports.update_rows([other])
+	if not reports.should_reopen():
+		push_error("Если остался другой итог, нужно объяснить смену выбора")
+		quit(1)
+		return
+	reports.open()
+	var notice := root.gui_get_focus_owner() as Label
+	if notice == null or not notice.text.contains("№7") or reports._actions[0].has_focus():
+		push_error("Фокус должен остаться на пояснении о прежней группе")
+		quit(1)
+		return
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape, true)
+	if reports.visible or reports._read.has("8") or _requests != ["7"]:
+		push_error("Esc должен вернуть во двор без чтения соседнего итога")
+		quit(1)
+		return
+	reports.toggle()
+	reports._actions[0].grab_focus()
+	reports._actions[0].pressed.emit()
+	if _requests != ["7", "8"]:
+		push_error("Другой итог должен открываться по явному выбору")
+		quit(1)
+		return
+	print("GL_REPORT_SINGLE_OK")
+	quit(0)
 
 
 func _reorder() -> void:

@@ -192,8 +192,10 @@ func update_rows(rows: Array, runs: Array = []) -> String:
 	return "Итоги · %d новых" % unread if unread > 0 else "Итоги · %d" % _rows.size()
 
 
-func multiple() -> bool:
-	return _rows.size() > 1
+func should_reopen() -> bool:
+	# Пока читали сводку, единственной строкой могла стать другая попытка.
+	return _rows.size() > 1 or (_rows.size() == 1 and not _focus.is_empty()
+			and _focus != _identity(_rows[0]))
 
 
 func has_rows() -> bool:
@@ -205,8 +207,7 @@ func toggle() -> void:
 		return
 	if visible:
 		_dismiss()
-	elif (_rows.size() == 1 and _breaks.is_empty()
-			and (_focus.is_empty() or _focus == _identity(_rows[0]))):
+	elif _rows.size() == 1 and _breaks.is_empty() and not should_reopen():
 		_choose(_identity(_rows[0]))
 	else:
 		open()

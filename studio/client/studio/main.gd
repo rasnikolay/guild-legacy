@@ -1611,7 +1611,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Home.reports.open()
 			_list_find = {}
 			_return_list = false
-			if _from_reports and former == "receipt" and not snapshot.get("storage_hold", false) and $Home.reports.multiple():
+			if _from_reports and former == "receipt" and not snapshot.get("storage_hold", false) and $Home.reports.should_reopen():
 				$Home.reports.open()
 			_from_reports = false
 		"progress":
