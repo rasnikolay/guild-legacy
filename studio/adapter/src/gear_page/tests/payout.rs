@@ -214,7 +214,7 @@ fn settle(mut s: State) -> State {
 fn dispatch(s: &State, route: u8, ids: &[u64]) -> State {
     let mission = Mission::new(Departure {
         key: latest(route, 0).unwrap(),
-        completed: 0,
+        completed: s.trails.completed(route, 0).unwrap(),
         goal: None,
     })
     .unwrap();
@@ -303,4 +303,43 @@ fn штатная_выдача_должна_различать_общий_и_л�
         assert_eq!(totals(&both), actual);
         assert!(both.active.is_none());
     }
+}
+
+#[test]
+fn вторая_выплата_должна_учесть_только_участника_и_сохраниться_один_раз() {
+    use guild_systems::treasury::{Amount, Treasury};
+    let mut s = first_win();
+    let blade = s.last.unwrap().reward.unwrap();
+    s = step(&s, Command::Equip(blade.id));
+    for id in 2..=3 {
+        s = step(&s, Command::Company(Change::Join(HeroId::new(id).unwrap())));
+    }
+    let copy = s.inventory.issue(blade.spec).unwrap();
+    s = step(
+        &s,
+        Command::Company(Change::Equip(HeroId::new(2).unwrap(), copy.id)),
+    );
+    let plan = Plan::new(&s, &s.skills, FOUNDER, Action::Training).unwrap();
+    s = step(&s, Command::Skill(Box::new(plan)));
+    for route in [1, 2, 3] {
+        s = settle(dispatch(&s, route, &[1, 2]));
+    }
+    s.treasury = Treasury::from_validated(Amount { gold: 5, metal: 2 }, s.treasury.wins());
+    let ([a, b, c], _, _) = totals(&s);
+    let mission = Mission::new(Departure {
+        key: latest(2, 1).unwrap(),
+        completed: 0,
+        goal: None,
+    })
+    .unwrap();
+    let slots = [Some(FOUNDER), HeroId::new(2), None, None, None];
+    s = settle(step(&s, Command::Dispatch(mission, slots)));
+    assert_eq!(totals(&s), ([a + 70, b + 70, c], 18, 2));
+    s = dispatch(&s, 2, &[1]);
+    let paused = s.active.unwrap();
+    s = settle(dispatch(&s, 3, &[2]));
+    assert_eq!(totals(&s), ([a + 70, b + 100, c], 24, 2));
+    let restored = crate::wire::decode(&crate::wire::encode(&s).unwrap()).unwrap();
+    assert_eq!(restored.active, Some(paused));
+    assert_eq!(totals(&restored), totals(&s));
 }
