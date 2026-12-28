@@ -96,7 +96,7 @@ func _overview() -> void:
 
 
 func _treasury(page: Receipt, view: Dictionary) -> bool:
-	view.merge({"run_id":"8", "assignment_id":"8", "id":"8"})
+	view.merge({"run_id":"8", "assignment_id":"8", "id":"8", "study_origin":{"id":"linked","title":"Узел"}})
 	view.focus = {"id":"test", "title":"Цель", "effect":"Пример", "selected":false,
 		"have":{"gold":16,"metal":2}, "cost":{"gold":18,"metal":2}, "missing":{"gold":2,"metal":0},
 		"ready":true, "busy_reason":"", "available":false}
@@ -121,7 +121,20 @@ func _treasury(page: Receipt, view: Dictionary) -> bool:
 	if summary._reward.text != credit or not page._details.accessibility_description.contains("в казне 18 из 18"):
 		_fail("Состояние цели при открытии не должно менять зачисление за серию")
 		return false
+	if not page._study.text.contains("18/18") or page.research_id != "linked" or page.get_node("%Develop").text != "К условиям · Узел" or page._training.visible:
+		_fail("Связанное действие должно сохраниться отдельно от обновлённого запаса")
+		return false
+	current.have.metal = 1
+	current.missing.metal = 1
+	current.source = {"kind":"salvage", "metal":1, "item_id":"9", "text":"Проверить"}
+	page.refresh_focus(current)
+	if page.metal_goal.get("item_id") != "9":
+		_fail("Проверить разбор можно только по свежей цели")
+		return false
 	page.refresh_focus({})
+	if page._study.visible or page._metal.visible or not page.metal_goal.is_empty() or page.research_id != "linked":
+		_fail("После снятия цели нельзя оставлять старое предложение разбора")
+		return false
 	if summary.goal_strip.visible or not page._details.accessibility_description.is_empty():
 		_fail("Снятие общей цели убирает полосу сразу")
 		return false

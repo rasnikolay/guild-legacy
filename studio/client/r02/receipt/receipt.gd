@@ -48,6 +48,9 @@ var _receipt_info := {}
 const Research := preload("res://r02/progress/research.gd")
 var research_id := ""
 var _study := Label.new()
+var _default_develop := ""
+var _study_origin := {}
+var _has_focus_goal := false
 var _metal := Button.new()
 var metal_goal := {}
 const Decisions := preload("res://r02/receipt/decisions.gd")
@@ -375,27 +378,13 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 			break
 	_adjust.visible = not active and view.get("can_adjust", false)
 	_show_battle(view.get("battle"), view.get("members", []))
-	%Develop.text = "Изучить и настроить" if goal.is_empty() else goal + "    ·    Изучить и настроить"
-	var research: Variant = view.focus if view.get("focus") is Dictionary else view.get("suggested")
-	research_id = ""
-	_study.visible = research is Dictionary
-	if _study.visible:
-		research_id = research.id
-		var title := "Цель гильдии" if view.get("focus") is Dictionary else "Для текущего набора"
-		_study.text = "%s · %s\n%s\nЗолото %s/%s · металл %s/%s · %s" % [title, research.title,
-			research.effect, research.have.gold, research.cost.gold, research.have.metal, research.cost.metal,
-			Research.caption(research)]
-		if view.get("contribution_enabled", false) and view.get("focus") is Dictionary and research.get("contribution") is Dictionary:
-			var totals := preload("res://r02/map/contribution.gd").totals(research.contribution)
-			_study.text += "\nВклад в текущую цель при открытии итога\n" + "\n".join(totals)
-		%Develop.text = ("Проверить цену · " if research.available else "К условиям · ") + research.title
-	metal_goal = {} if active else metal_candidate(view)
-	_metal.visible = not metal_goal.is_empty()
-	if _metal.visible:
-		_metal.text = "Проверить разбор №%s · +%d металла" % [metal_goal.item_id, metal_goal.metal]
-		_metal.tooltip_text = view.focus.source.text
-		_study.text += "\n" + view.focus.source.text
-	%Develop.tooltip_text = %Develop.text
+	_default_develop = "Изучить и настроить" if goal.is_empty() else goal + "    ·    Изучить и настроить"
+	var origin: Variant = view.get("study_origin")
+	_study_origin = {}
+	if (origin is Dictionary and origin.get("id") is String and not origin.id.is_empty()
+			and origin.get("title") is String and not origin.title.is_empty()):
+		_study_origin = origin
+	_show_study(view)
 	_scroll.show()
 	_scroll.scroll_vertical = 0
 	var amount := str(view.get("auto_metal", ""))
@@ -447,7 +436,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 			jump.text = "Личный итог · " + _tabs[_overview.participant].text
 			jump.show()
 		jump.tooltip_text = jump.text if _quick.is_empty() else "Тот же путь и сложность · изменить строй или набор без отправки"
-	_training.visible = not active and won and goal.is_empty() and not _auto and not _resume.visible and _can_train(view, hero_id)
+	_training.visible = _study_origin.is_empty() and not active and won and goal.is_empty() and not _auto and not _resume.visible and _can_train(view, hero_id)
 	_arrange_actions(won, view.get("has_find", true), active)
 	_sent = false
 	if visible:
@@ -456,12 +445,52 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		show()
 
 
+func _show_study(view: Dictionary) -> void:
+	_has_focus_goal = view.get("focus") is Dictionary
+	%Develop.text = _default_develop
+	_study.text = ""
+	_metal.tooltip_text = ""
+	var research: Variant = view.focus if view.get("focus") is Dictionary else view.get("suggested")
+	research_id = ""
+	_study.visible = research is Dictionary
+	if _study.visible:
+		research_id = research.id
+		var title := "Цель гильдии" if view.get("focus") is Dictionary else "Для текущего набора"
+		_study.text = "%s · %s\n%s\nЗолото %s/%s · металл %s/%s · %s" % [title, research.title,
+			research.effect, research.have.gold, research.cost.gold, research.have.metal, research.cost.metal,
+			Research.caption(research)]
+		if view.get("contribution_enabled", false) and view.get("focus") is Dictionary and research.get("contribution") is Dictionary:
+			var totals := preload("res://r02/map/contribution.gd").totals(research.contribution)
+			_study.text += "\nВклад в текущую цель\n" + "\n".join(totals)
+		%Develop.text = ("Проверить цену · " if research.available else "К условиям · ") + research.title
+	metal_goal = {} if _running else metal_candidate(view)
+	_metal.visible = not metal_goal.is_empty()
+	if _metal.visible:
+		_metal.text = "Проверить разбор №%s · +%d металла" % [metal_goal.item_id, metal_goal.metal]
+		_metal.tooltip_text = view.focus.source.text
+		_study.text += "\n" + view.focus.source.text
+	if not _study_origin.is_empty():
+		research_id = _study_origin.id
+		%Develop.text = "К условиям · " + _study_origin.title
+	%Develop.tooltip_text = %Develop.text
+
+
+
 # Выплата другой группы меняет только текущий запас. Снимок открытой
 # попытки, кнопки и выбранный герой остаются прежними.
 func refresh_focus(focus: Dictionary) -> void:
 	if _overview.visible:
 		_overview.refresh_focus(focus)
 		_describe_focus()
+		if not _has_focus_goal and focus.is_empty():
+			return
+		var restore := _metal.has_focus() or _training.has_focus()
+		_show_study({"focus":null if focus.is_empty() else focus,
+			"contribution_enabled":_attempt.get("contribution_enabled", false)})
+		_training.hide()
+		_arrange_actions(_attempt.won, _attempt.get("has_find", true))
+		if restore and %Develop.is_visible_in_tree():
+			%Develop.grab_focus()
 
 
 func _describe_focus() -> void:
