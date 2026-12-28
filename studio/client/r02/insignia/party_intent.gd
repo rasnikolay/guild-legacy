@@ -22,6 +22,15 @@ func present(raw_damage: int) -> void:
 	visible = raw_damage > 0
 
 
+static func draw_mark(canvas: CanvasItem, center: Vector2, kind: String, response: float) -> void:
+	if kind != "pair":
+		return
+	canvas.draw_rect(Rect2(center - Vector2(8, 10), Vector2(16, 20)), Intent.INK)
+	# The HUD owns event matching, pause and lifetime. Keep the same silhouette
+	# at every positive sample, even on the last frame of the response.
+	_pair(canvas, center, 1.0, response > 0.0)
+
+
 static func _pair(canvas: CanvasItem, center: Vector2, scale_factor: float, landed: bool) -> void:
 	var tone: Color = Intent.COLORS["pressure"]
 	for side: float in [-1.0, 1.0]:
