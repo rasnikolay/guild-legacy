@@ -486,6 +486,8 @@ func present(view: Dictionary) -> void:
 
 
 func _retry_message(route: Dictionary) -> String:
+	if _retry_route.x >= 0 and Navigator.pair(route) != _retry_route:
+		return "Другой путь или сложность · без связи с исходной попыткой."
 	if not _party.retry_problem.is_empty():
 		return _party.retry_problem
 	if not _retry_reason.is_empty() and Navigator.pair(route) == _retry_route and _party.slots == _retry_original:
@@ -1184,22 +1186,23 @@ func _mode(id: int) -> void:
 	_repeat.open(route, group, _goal_index(route), allowed, _set_target.get("stop", true), _order, _research, _personal_goals())
 
 
-func _sweep_excluded() -> bool:
+func _personal_opening() -> Dictionary:
 	if _stale or not _party.retry_problem.is_empty() or _routes.is_empty():
-		return false
+		return {}
 	var route: Dictionary = _routes[_selected]
 	var team := _party.members()
 	if route.unlocked and not team.is_empty():
 		for entry in route.get("openings", []):
 			if Navigator.matches_team(route, entry.hero_ids, team):
-				return Navigator.sweep_excluded(entry.opening)
-	return false
+				return entry
+	return {}
 
 
 func _personal_goals() -> Array:
 	var result := []
 	if _personal_enabled:
-		var excluded := _sweep_excluded()
+		var entry := _personal_opening()
+		var excluded := not entry.has("personal_warnings") and Navigator.sweep_excluded(entry.get("opening", []))
 		for hero in _company.get("heroes", []):
 			if hero.id not in _party.slots or not hero.get("path") is Dictionary or hero.path.hero_id != hero.id:
 				continue
@@ -1216,6 +1219,10 @@ func _personal_goals() -> Array:
 						Personal.title(mark), int(data.level), int(mark.level), skill, int(data.uses), int(mark.uses)]
 					var reason: String = data.busy_reason if not data.busy_reason.is_empty() else mark.reason
 					var warning := ""
+					for alert in entry.get("personal_warnings", []):
+						if alert.hero_id == hero.id and alert.id == mark.id and not alert.warning.is_empty():
+							warning = "%s · прогноз · %s" % [hero.name, alert.warning]
+							break
 					if excluded and not mark.get("sweep_warning", "").is_empty():
 						warning = "%s · прогноз · %s" % [hero.name, mark.sweep_warning]
 					result.append({"caption":caption, "goal":{"hero_id":hero.id, "id":mark.id}, "reason":reason, "warning":warning})

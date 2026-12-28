@@ -281,6 +281,19 @@ func _quick_map() -> void:
 	screen._party.leave()
 	_check(screen._party.slots == ["2","","1","",""] and screen._depart.has_focus() and sent.size() == 2,
 		"Отмена должна сохранить места и вернуть фокус без отправки")
+	screen._retry_route = Vector2i(0, 0)
+	_check(screen._retry_message({"id":0, "difficulty":1}).contains("без связи"), "При смене сложности нужна причина потери связи")
+	screen._personal_enabled = true
+	screen._company.heroes[0].path = {"id":"rally","hero_id":"1","busy_reason":"","level":4,"uses":10,"milestones":[
+		{"id":"warden","level":5,"uses":12,"reason":""},{"id":"rally","level":7,"uses":24,"reason":""}]}
+	var entry := {"hero_ids":["1","2"],"personal_warnings":[
+		{"hero_id":"2","id":"warden","warning":"Другой герой"},{"hero_id":"1","id":"warden","warning":"Прикрытие исключено"}]}
+	screen._routes[screen._selected].openings = [entry]
+	var goals: Array = screen._personal_goals()
+	_check(goals.size() == 2 and goals[0].warning.ends_with("Прикрытие исключено") and goals[1].warning.is_empty()
+		and goals[0].reason.is_empty(), "Прогноз относится к одному герою и рубежу и не блокирует старт")
+	entry.hero_ids = ["1"]
+	_check(screen._personal_goals()[0].warning.is_empty(), "Чужой состав не должен давать предупреждение")
 	screen.queue_free()
 
 
