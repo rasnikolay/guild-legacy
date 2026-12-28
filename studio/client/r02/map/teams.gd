@@ -17,6 +17,8 @@ var _details: Array[RichTextLabel] = []
 var _route := {}
 var _roads: Array[Dictionary] = []
 var _road := OptionButton.new()
+var _student := OptionButton.new()
+var _past: Variant
 var _teams := []
 var _original := []
 var _waiting := ""
@@ -76,6 +78,14 @@ func _ready() -> void:
 	_outcome.focus_mode = FOCUS_ALL
 	_place(_status, Rect2(60, 526, 1160, 86), 18)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_place(_student, Rect2(518, 618, 188, 60), 17)
+	_student.fit_to_longest_item = false
+	_student.clip_text = true
+	_student.accessibility_name = "Чей опыт сравнить"
+	_student.tooltip_text = "Осмотр опыта. Места и личная цель сохранятся."
+	_student.item_selected.connect(_inspect_student)
+	Interface.button(_student, "secondary")
+	_student.hide()
 	_place(_start, Rect2(720, 618, 500, 60), 20)
 	_start.pressed.connect(_confirm)
 	Interface.label(_title, "title")
@@ -98,6 +108,9 @@ func reset() -> void:
 	_route = {}
 	_roads.clear()
 	_road.clear()
+	_student.clear()
+	_student.hide()
+	_past = null
 	_road.hide()
 	_teams = []
 	_original = []
@@ -150,8 +163,8 @@ func open(route: Dictionary, drafts: Array, people: Array, reason: String, origi
 	_next()
 
 
-func choosing_route() -> bool:
-	return _road.get_popup().visible
+func choosing_option() -> bool:
+	return _road.get_popup().visible or _student.get_popup().visible
 
 
 func _caption(route: Dictionary) -> String:
@@ -248,11 +261,32 @@ func receive(op: String, data: Dictionary) -> void:
 		reason = "Нет ключа общей отправки."
 	if reason.is_empty() and not _token.is_empty():
 		var student := _split_student()
-		reason = _last_split(data.get("last_split"), student)
+		_past = data.get("last_split")
+		reason = _last_split(_past, student)
 		if not student.is_empty():
-			_controls(reason, _experience_choice(student))
-			return
+			var forecast := _experience_choice(student)
+			if not forecast.is_empty():
+				if _student.item_count == 0:
+					for id in _original:
+						if id == "":
+							continue
+						var i := _student.item_count
+						_student.add_item("Опыт №" + id)
+						_student.set_item_metadata(i, id)
+						if id == student:
+							_student.select(i)
+				_student.show()
+				_controls(reason, forecast)
+				return
 	_controls(reason)
+
+
+func _inspect_student(index: int) -> void:
+	if (_stale or _token.is_empty() or not _student.is_visible_in_tree() or not _waiting.is_empty()
+			or index < 0 or index >= _student.item_count or index != _student.selected):
+		return
+	var id: String = _student.get_item_metadata(index)
+	_status_lines(_last_split(_past, id), _experience_choice(id))
 
 
 func _show_outcome(index: int) -> void:
@@ -330,6 +364,8 @@ func _split_student() -> String:
 			return ""
 	if count != 3 or solo.is_empty():
 		return ""
+	if _student.selected >= 0:
+		return _student.get_item_metadata(_student.selected)
 	var hero: Variant = personal.get("hero_id", solo)
 	return hero if hero is String and not hero.is_empty() and hero in _original else ""
 
@@ -414,9 +450,7 @@ func _last_split(rows: Variant, student := "") -> String:
 	return " · ".join(parts)
 
 
-func _controls(message: String, forecast := "") -> void:
-	if _road.visible:
-		_road.tooltip_text = "Сменить дорогу Б · " + _caption(_path(1))
+func _status_lines(message: String, forecast: String) -> void:
 	_status.text = message + "\nВыбор А или Б меняет только строй на карте. Прогноз не гарантирует победу."
 	if not forecast.is_empty():
 		_status.text = (message + "\n" if not message.is_empty() else "") + forecast
@@ -424,13 +458,26 @@ func _controls(message: String, forecast := "") -> void:
 	elif not _token.is_empty():
 		_status.text += "\n«Оба в фон» отправит два отряда одновременно, по одному походу без заказа и повтора."
 	_status.tooltip_text = _status.text
+	_student.accessibility_description = _status.text
+
+
+func _controls(message: String, forecast := "") -> void:
+	if _road.visible:
+		_road.tooltip_text = "Сменить дорогу Б · " + _caption(_path(1))
+	if forecast.is_empty():
+		_student.hide()
+		_past = null
+	for i in 2:
+		_pick[i].size.x = 216 if _student.visible else 310
+		_pick[i].position.x = 60 + (229 if _student.visible else 325) * i
+	_status_lines(message, forecast)
 	_back.disabled = not _waiting.is_empty()
 	_road.disabled = _back.disabled or _stale
 	for button in _pick:
 		button.disabled = _back.disabled or _stale
 	_start.disabled = _back.disabled or _stale or _token.is_empty()
 	if not _back.disabled:
-		Navigation.link([[_road, _back], _details, [_options[0], _outcome], [_options[1]], [_pick[0], _pick[1], _start]])
+		Navigation.link([[_road, _back], _details, [_options[0], _outcome], [_options[1]], [_pick[0], _pick[1], _student, _start]])
 		_back.grab_focus()
 
 

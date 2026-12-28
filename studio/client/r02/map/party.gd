@@ -798,7 +798,7 @@ func show_error(message: String) -> void:
 
 func leave() -> void:
 	if teams.visible:
-		if teams.choosing_route():
+		if teams.choosing_option():
 			return
 		teams.cancel()
 		return
