@@ -59,14 +59,14 @@ func _page(expected: String) -> bool:
 	return _check(false, "Нет подтверждения экрана %s" % expected)
 
 
-func _rates(fresh: int, cleared: int) -> bool:
+func _rates(fresh: int, cleared: int, won := false) -> bool:
 	if not _check(_game.snapshot.has("runs") and _game.snapshot.runs.is_empty()
-			and _game.snapshot.wins == "0", "Выбор темпа не должен отправлять отряд"):
+			and _game.snapshot.wins == ("1" if won else "0"), "Изменились победы или есть активный поход"):
 		return false
 	if not _check(_map.selection() == Vector2i(0, 0), "Нужен начальный маршрут"):
 		return false
 	var route: Dictionary = _map._routes[_map._selected]
-	return _check(not route.cleared and int(route.start_speed) == fresh
+	return _check(route.cleared == won and int(route.start_speed) == (cleared if won else fresh)
 			and int(_map._tempo.new_speed) == fresh and int(_map._tempo.cleared_speed) == cleared
 			and _map._rates[0].get_selected_id() == fresh and _map._rates[1].get_selected_id() == cleared,
 			"Выбор на карте и сохранённые стартовые темпы расходятся")
@@ -85,7 +85,7 @@ func _choose(which: int, speed: int) -> bool:
 	return await _page("map")
 
 
-func _applied() -> bool:
+func _applied(speed: int) -> bool:
 	if not _check(_map._depart.is_visible_in_tree() and not _map._depart.disabled,
 			"Отправка недоступна после повторного входа"):
 		return false
@@ -96,13 +96,30 @@ func _applied() -> bool:
 	# Между двумя сигналами physics_frame клиент сам вызывает ровно один pulse.
 	# Не вызываем мост вручную и не меняем темп или паузу после отправки.
 	await physics_frame
-	if not _check(fight.accepts_pulse() and fight._speed == 2 and int(fight._view.run.speed) == 2
-			and not fight._view.run.paused, "Бой не принял стартовый темп нового маршрута"):
+	if not _check(fight.accepts_pulse() and fight._speed == speed and int(fight._view.run.speed) == speed
+			and not fight._view.run.paused and int(fight._view.route_id) == 0 and fight._room == 1,
+			"Бой не принял стартовый темп ×%d начального маршрута" % speed):
 		return false
 	var before := int(fight._view.tick)
 	await physics_frame
-	return _check(_game.page == "fight" and int(fight._view.tick) == before + 2,
-			"Один шаг клиента должен продвинуть бой на два шага")
+	return _check(_game.page == "fight" and int(fight._view.tick) == before + speed,
+			"За один физический кадр ожидалось шагов боя: %d" % speed)
+
+
+func _cleared_entry() -> bool:
+	# Дожидаемся обычного итога на ×2. Второй поход нужен только до первого шага клиента.
+	if not await _page("receipt"):
+		return false
+	if not _check(_game.snapshot.wins == "1" and _game.snapshot.runs.is_empty(),
+			"Первая полная победа не подтверждена"):
+		return false
+	var retry: Button = _game.get_node("Receipt").get_node("%Retry")
+	if not _check(retry.is_visible_in_tree() and not retry.disabled, "Нет возврата на карту из итога"):
+		return false
+	retry.pressed.emit()
+	if not await _page("map") or not _rates(2, 4, true):
+		return false
+	return await _applied(4)
 
 
 func _run() -> void:
@@ -126,7 +143,9 @@ func _run() -> void:
 	if not await _page("map"):
 		return
 	if reopen:
-		if not _rates(2, 4) or not await _applied():
+		if not _rates(2, 4) or not await _applied(2):
+			return
+		if not await _cleared_entry():
 			return
 	else:
 		if not _rates(1, 2) or not await _choose(0, 2):
