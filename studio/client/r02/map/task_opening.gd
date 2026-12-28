@@ -54,3 +54,17 @@ static func _threat(room: Dictionary) -> Dictionary:
 	if result.raw_damage > result.front + result.back + result.heavy:
 		return {}
 	return result
+
+
+# Общий заголовок колонки задаёт зал и условие «до защиты».
+static func lines(forecast: Dictionary) -> PackedStringArray:
+	if forecast.get("room") != 1:
+		return PackedStringArray()
+	for key in ["front", "back", "heavy", "contact_tick", "hits", "raw_damage"]:
+		if not forecast.get(key) is int:
+			return PackedStringArray()
+	var directions := "Фронт %d · тыл %d · тяжёлые %d" % [forecast.front, forecast.back, forecast.heavy]
+	var first := "Шаг %d · ударов %d · урон %d" % [forecast.contact_tick, forecast.hits, forecast.raw_damage]
+	if directions.length() > 32 or first.length() > 32:
+		return PackedStringArray()
+	return PackedStringArray([directions, first])
