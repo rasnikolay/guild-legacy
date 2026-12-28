@@ -12,10 +12,12 @@ var first_fold := false
 var overhand := false
 var _spread := 0.0
 var _fold := 0.0
+var _sink := 0.0
 
 
 func _motion() -> Motion:
 	var m := super._motion()
+	_sink = 0.0
 	if _action == "cover":
 		# The shield already paid for this blow. Sink into both feet.
 		# Do not replay a recoil or bring back a shield that just broke.
@@ -36,6 +38,9 @@ func _motion() -> Motion:
 			m.buckle = 0.72 * sink
 	elif _action == "strike":
 		if overhand:
+			# Strike starts on the confirmed contact. Keep the palm on its
+			# authored path: press also moves the hand, so sink the shell alone.
+			_sink = 4.5 * (1.0 - smoothstep(0.16, 0.68, _phase))
 			m.rattle = _forward.x * 0.84 * m.press
 			m.press *= 1.6
 		else:
@@ -76,7 +81,13 @@ func _leg(hips: Vector2, side: float, m: Motion) -> void:
 		_stroke(root.lerp(tip, 0.56), tip, 2.5, 0.55, Color("#c1926c"))
 
 
+func _head(chest: Vector2, m: Motion, roll: float) -> void:
+	super._head(chest + Vector2.DOWN * _sink, m, roll)
+
+
 func _detail(texture: Texture2D, at: Vector2, size: Vector2, angle: float = 0.0) -> void:
+	if texture == BASE or texture == COVER:
+		at.y += _sink
 	if texture == BASE:
 		Mantle.paint(self, habitat, at, (_forward * PLANE).rotated(angle), _spread, _fold, true)
 		if crowned:
