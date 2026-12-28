@@ -35,18 +35,7 @@ func _draw() -> void:
 	draw_arc(Vector2.ZERO, 14, 0, TAU, 30, Color(color, 0.32), 2, true)
 	if progress > 0.0:
 		draw_arc(Vector2.ZERO, 14, -PI / 2, TAU * progress - PI / 2, 30, color, 3, true)
-	match threat:
-		"pressure":
-			for x in [-2, 5]:
-				draw_polyline(PackedVector2Array([Vector2(x, -6), Vector2(x - 6, 0),
-						Vector2(x, 6)]), color, 2.8, true)
-		"flank":
-			draw_arc(Vector2(-1, 0), 7, -PI, 0.6, 16, color, 2.8, true)
-			draw_polyline(PackedVector2Array([Vector2(-9, -4), Vector2(-8, 3),
-					Vector2(-2, -1)]), color, 2.5, true)
-		"heavy":
-			draw_line(Vector2(0, -6), Vector2(0, 7), color, 3.5, true)
-			draw_rect(Rect2(-8, -7, 16, 8), color)
+	draw_threat(self, threat, color)
 	if late:
 		draw_arc(Vector2.ZERO, 18, -2.35, -0.79, 10, INK, 5, true)
 		draw_arc(Vector2.ZERO, 18, -2.35, -0.79, 10, Color("#ffdf86"), 2, true)
@@ -59,6 +48,21 @@ func _draw() -> void:
 			_formation()
 			if stack:
 				draw_set_transform(Vector2.ZERO)
+
+
+static func draw_threat(canvas: CanvasItem, kind: String, color: Color) -> void:
+	match kind:
+		"pressure":
+			for x in [-2, 5]:
+				canvas.draw_polyline(PackedVector2Array([Vector2(x, -6), Vector2(x - 6, 0),
+						Vector2(x, 6)]), color, 2.8, true)
+		"flank":
+			canvas.draw_arc(Vector2(-1, 0), 7, -PI, 0.6, 16, color, 2.8, true)
+			canvas.draw_polyline(PackedVector2Array([Vector2(-9, -4), Vector2(-8, 3),
+					Vector2(-2, -1)]), color, 2.5, true)
+		"heavy":
+			canvas.draw_line(Vector2(0, -6), Vector2(0, 7), color, 3.5, true)
+			canvas.draw_rect(Rect2(-8, -7, 16, 8), color)
 
 
 func _formation() -> void:
