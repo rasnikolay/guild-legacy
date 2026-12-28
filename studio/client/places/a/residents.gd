@@ -49,6 +49,7 @@ func clear_motion() -> void:
 	_arrivals.clear()
 	_departures.clear()
 	_time = -1.0
+	queue_redraw()
 
 
 func present(rows: Array, reset: bool, seconds: float, selected: Variant = null) -> void:
@@ -65,7 +66,6 @@ func present(rows: Array, reset: bool, seconds: float, selected: Variant = null)
 	var next: Dictionary[String, bool] = {}
 	if reset or palette != _placements:
 		clear_motion()
-	if reset:
 		_free.clear()
 	_placements = palette
 	_occupied = false
@@ -75,6 +75,10 @@ func present(rows: Array, reset: bool, seconds: float, selected: Variant = null)
 	for row: Dictionary in rows:
 		var id := str(row.hero_id)
 		var i := palette[id]
+		if not row.get("free") is bool:
+			_arrivals.erase(i)
+			_departures.erase(i)
+			continue
 		var available: bool = row.free
 		next[id] = available
 		if _free.has(id) and available != _free[id]:
@@ -185,7 +189,7 @@ func _draw() -> void:
 					draw_line(inner, outer, INK, 4.0 * size, true)
 					draw_line(inner, outer, Color("fff0c4"), 2.0 * size, true)
 		elif _departures.has(i):
-			_tracks(i, clampf((_time - _departures[i]) / TRAIL, 0.0, 1.0))
+			_tracks(i, _time - _departures[i])
 
 
 func _glint(figure: Knight, strength: float) -> void:
@@ -218,18 +222,26 @@ func _land(index: int, elapsed: float) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _tracks(index: int, age: float) -> void:
+# Four prints span the same ground as one 64 px walk cycle. Sample
+# from yard time so dropped frames cannot restart or bunch the steps.
+static func _print_age(elapsed: float, step: int) -> float:
+	var start := WALK * 0.25 * step
+	return (elapsed - start) / (TRAIL - start)
+
+
+func _tracks(index: int, elapsed: float) -> void:
 	# Retrace this resident's path to the gate. The toe points outwards.
 	var origin := _place(index)
 	var heading := -DIRECTIONS[index].normalized()
 	var size := float(SIZES[index]) / 1.64
 	var wash := Company.TONES[index].lerp(Color("#b8e3fc"), _sky.y * 0.75)
 	for j in 4:
+		var age := _print_age(elapsed, j)
+		if age < 0.0 or age >= 1.0:
+			continue
 		var side := 1.0 if j % 2 == 0 else -1.0
 		var at := origin + heading * (5.0 + 17.0 * j) + heading.orthogonal() * side * 4.5
-		var strength := maxf(0.0, 1.0 - age * (1.55 - 0.18 * j))
-		if strength <= 0.0:
-			continue
+		var strength := 1.0 - smoothstep(0.08, 1.0, age)
 		draw_set_transform(at, heading.angle() + side * 0.1, Vector2(size, size * 0.8))
 		draw_colored_polygon(PackedVector2Array([Vector2(-1, -4), Vector2(5, -4),
 				Vector2(8, -1), Vector2(6, 3), Vector2(-1, 4)]), Color(INK, 0.78 * strength))
