@@ -13,16 +13,22 @@ var route := Button.new()
 var body := RichTextLabel.new()
 var heading := Label.new()
 var _links := {}
+var _held := {}
+var _hero_id := ""
+var _portrait := preload("res://r02/progress/portrait.gd").new(true)
+var _badge := preload("res://r02/insignia/role.gd").new()
+var _rank := Label.new()
+var _hint := Label.new()
 var _panel := Panel.new()
 var _has_text := false
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	color = Color("#030912df")
+	color = Color("#030912f7")
 	add_child(_panel)
-	_panel.position = Vector2(188, 36)
-	_panel.size = Vector2(904, 638)
+	_panel.position = Vector2(508, 76)
+	_panel.size = Vector2(724, 568)
 	var background := StyleBoxFlat.new()
 	background.bg_color = Color("#0c1c25")
 	background.border_color = Color("#718c94")
@@ -30,33 +36,47 @@ func _ready() -> void:
 	background.set_corner_radius_all(8)
 	_panel.add_theme_stylebox_override("panel", background)
 	mouse_filter = MOUSE_FILTER_STOP
-	for node: Control in [back, heading, body, route, other]:
+	for node: Control in [back, _portrait, heading, _badge, _rank, body, route, other, _hint]:
 		add_child(node)
-	back.position = Vector2(220, 65)
+	back.position = Vector2(48, 36)
+	_portrait.position = Vector2(60, 126)
+	_portrait.scale = Vector2.ONE * 1.2
+	_badge.position = Vector2(60, 542)
+	_badge.size = Vector2(40, 40)
+	_rank.position = Vector2(112, 542)
+	_rank.size = Vector2(356, 40)
+	_hint.position.x = 540
+	_hint.size = Vector2(660, 32)
+	for label: Label in [_rank, _hint]:
+		GuildUI.label(label, "body")
+		label.clip_text = true
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_color_override("font_color", Color("#e6c488"))
 	back.size = Vector2(48, 44)
 	back.text = "←"
 	back.accessibility_name = "Вернуться во двор"
 	back.tooltip_text = "Во двор · Esc"
 	back.pressed.connect(close)
-	heading.position = Vector2(290, 61)
-	heading.size = Vector2(770, 52)
+	heading.position = Vector2(60, 484)
+	heading.size = Vector2(408, 52)
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	heading.clip_text = true
 	heading.mouse_filter = MOUSE_FILTER_PASS
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	body.position = Vector2(220, 146)
-	body.size = Vector2(840, 412)
+	body.position = Vector2(540, 108)
+	body.size = Vector2(660, 412)
 	body.focus_mode = FOCUS_ALL
 	body.add_theme_font_size_override("normal_font_size", 20)
 	body.add_theme_constant_override("line_separation", 6)
-	route.position = Vector2(220, 586)
-	route.size = Vector2(840, 58)
+	route.position = Vector2(540, 548)
+	route.size = Vector2(660, 58)
 	route.text = "Показать цель на карте"
 	route.tooltip_text = "Проверить маршрут и выбрать отряд. Отправка отдельно."
-	other.position = Vector2(646, 586)
-	other.size = Vector2(414, 58)
+	other.position = Vector2(876, 548)
+	other.size = Vector2(324, 58)
 	for button: Button in [route, other]:
 		button.clip_text = true
+		button.button_down.connect(_remember.bind(button))
 		button.pressed.connect(_visit.bind(button))
 	GuildUI.button(back, "back")
 	GuildUI.label(heading, "title")
@@ -118,32 +138,48 @@ static func fresh_lesson(id: String, home: Dictionary, view: Dictionary) -> bool
 	return false
 
 
-func open(name_text: String, person: Dictionary, chapter: Dictionary, available: bool) -> void:
+func open(name_text: String, person: Dictionary, chapter: Dictionary, available: bool, account: Dictionary = {}) -> void:
+	var previous: Control = get_viewport().gui_get_focus_owner() if visible else null
+	var choice: Variant = _links.get(previous) if previous != null else null
+	var scroll := body.get_v_scroll_bar().value if visible else 0.0
+	var changed_hero: bool = visible and _hero_id != person.get("id", "")
+	_hero_id = person.get("id", "")
+	if not visible:
+		_held.clear()
+	_portrait.present(account, _hero_id)
+	_badge.present(null)
+	_rank.text = ""
+	heading.position.y = 484 if _portrait.visible else 304
+	_rank.position.y = heading.position.y + 58
+	_badge.position.y = _rank.position.y
 	heading.text = "%s · уровень %s" % [name_text, person.level]
 	heading.tooltip_text = heading.text
 	body.clear()
 	_has_text = false
-	if person.get("role") is Dictionary:
-		var role: Dictionary = person.role
-		var text: String = role.effect
-		if not role.active_specialty.is_empty():
-			text += "\nСпециализация · " + role.active_specialty
-		_section(role.guild_role + "   /   " + role.title, text)
-	_section("Оружие", person.get("weapon", ""), true)
-	_section("Занятость", person.get("busy_reason", ""), true)
-	if person.get("last_contribution") is Dictionary:
-		var last: Dictionary = person.last_contribution
-		_section("Последний поход №" + str(last.get("assignment_id", "")), contribution(last))
 	if not chapter.is_empty():
 		var story: String = chapter.text.replace(" у ворот", " у\u00a0ворот")
 		if chapter.stage == "vaults":
 			story = story.replace(". Пройдите три зала", ".\n\nПройдите три зала")
 		_section(chapter.title, story)
+	if person.get("role") is Dictionary:
+		var role: Dictionary = person.role
+		_badge.present(role.get("id"))
+		_rank.text = role.guild_role + "   ·   " + role.title
+		var text: String = role.effect
+		if not role.active_specialty.is_empty():
+			text += "\nСпециализация · " + role.active_specialty
+		_section(role.title, text)
+	_section("Оружие", person.get("weapon", ""), true)
+	_section("Занятость", person.get("busy_reason", ""), true)
+	if person.get("last_contribution") is Dictionary:
+		var last: Dictionary = person.last_contribution
+		_section("Последний поход №" + str(last.get("assignment_id", "")), contribution(last))
 	_links.clear()
 	var paths: Array = chapter.get("routes", [])
 	var actions := lessons(chapter)
 	var dual := actions.size() == 2 if not actions.is_empty() else paths.size() == 2
-	route.size.x = 414 if dual else 840
+	route.size.x = 324 if dual else 660
+	route.add_theme_font_size_override("font_size", 17 if dual else 21)
 	GuildUI.button(route, "secondary" if dual else "primary")
 	if available and not actions.is_empty():
 		for i in actions.size():
@@ -163,26 +199,49 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 		button.visible = _links.has(button)
 		button.tooltip_text = button.text + (" · Проверить условия и цену" if _links.get(button) is String else " · Только просмотр маршрута и отряда")
 	show()
-	body.size.y = 416 if route.visible else 496
-	body.scroll_to_line(0)
+	_hint.visible = route.visible
+	_hint.text = "Сначала условия и цена. Оплата отдельно." if not actions.is_empty() else "На карте выберете отряд. Отправка отдельно."
+	body.size.y = 402 if route.visible else 496
 	_arrange()
 	_arrange.call_deferred()
-	back.grab_focus()
+	body.get_v_scroll_bar().value = 0.0 if changed_hero else scroll
+	if changed_hero or (choice != null and not _links.values().has(choice)):
+		_hint.text = "Цель изменилась. Проверьте поручение."
+		_hint.show()
+		_arrange()
+		back.grab_focus()
+	elif choice != null:
+		var retained: Button = _links.find_key(choice)
+		retained.grab_focus()
+	elif previous != body:
+		back.grab_focus()
 
 
 func _arrange() -> void:
 	if not visible:
 		return
-	var limit := 416 if route.visible else 496
-	var height := clampi(body.get_content_height(), 32, limit)
+	var limit := 402 if route.visible else (464 if _hint.visible else 496)
+	var height := clampi(body.get_content_height() + 2, 32, limit)
 	body.size.y = height
 	route.position.y = body.position.y + height + 24
 	other.position.y = route.position.y
-	_panel.size.y = (route.position.y + route.size.y if route.visible else body.position.y + height) + 32 - _panel.position.y
+	_hint.position.y = route.position.y + route.size.y + 10 if route.visible else route.position.y
+	var bottom := _hint.position.y + _hint.size.y if _hint.visible else body.position.y + height
+	_panel.size.y = bottom + 24 - _panel.position.y
 	preload("res://studio/navigation.gd").link([[back], [body], [route, other]])
 
 
+func _remember(button: Button) -> void:
+	_held[button] = [_hero_id, _links.get(button)]
+
+
 func _visit(button: Button) -> void:
+	if _held.has(button):
+		var expected: Array = _held[button]
+		_held.erase(button)
+		if expected != [_hero_id, _links.get(button)]:
+			back.grab_focus()
+			return
 	if button.is_visible_in_tree() and _links.has(button):
 		hide()
 		if _links[button] is String:

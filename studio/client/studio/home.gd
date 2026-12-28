@@ -47,6 +47,7 @@ var _membership: Label
 var _goal: Label
 var _summary: Label
 var _person := {}
+var _account := {}
 var _person_name := ""
 var _chapter := {}
 var _focus_name := "begin"
@@ -69,10 +70,12 @@ func _ready() -> void:
 	_badge.size = Vector2(36, 36)
 	_hero = _label("", Rect2(48, 116, 296, 44), 20, LIGHT)
 	heroes.mount(self, Rect2(94, 116, 250, 44), "home")
+	heroes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	add_child(_about)
 	_about.position = Vector2(356, 116)
 	_about.size = Vector2(168, 44)
 	_about.text = "Герой и цель"
+	_about.tooltip_text = "Герой и цель · F2"
 	GuildUI.button(_about, "secondary")
 	_about.pressed.connect(_show_briefing)
 	_equipment = _label("", Rect2(48, 162, 232, 30), 18, GOLD)
@@ -228,6 +231,11 @@ func _cycle_mark(button: Button) -> void:
 
 func _command(op: String, caption: String, area: Rect2, primary := false) -> void:
 	var button := _make_button(op.capitalize(),caption,area,primary,not primary)
+	if op in ["bag", "gear", "progress", "receipt", "trial", "journal"]:
+		var ink := _style(Color("10222ba8"), Color("7794975e"), 49)
+		ink.set_border_width_all(0)
+		ink.border_width_bottom = 1
+		button.add_theme_stylebox_override("normal", ink)
 	_buttons[op]=button
 	button.pressed.connect(_request.bind(op))
 	button.draw.connect(_mark.bind(button,op))
@@ -318,7 +326,7 @@ func _show_briefing() -> void:
 		return
 	reports.hide()
 	_focus_name = "about"
-	_briefing.open(_person_name, _person, _chapter, true)
+	_briefing.open(_person_name, _person, _chapter, true, _account)
 
 
 func _input(event: InputEvent) -> void:
@@ -332,6 +340,10 @@ func _input(event: InputEvent) -> void:
 			_briefing.close()
 		elif Navigation.details(event, _briefing.back, _briefing.body, _briefing.route):
 			get_viewport().set_input_as_handled()
+		return
+	if event.keycode == KEY_F2 and not event.echo and not _about.disabled:
+		get_viewport().set_input_as_handled()
+		_show_briefing()
 		return
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
 		return
@@ -483,6 +495,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	_hero.visible = heroes.current.is_empty()
 	var person: Dictionary = data if _hero.visible else heroes.current
 	_person = person
+	_account = data
 	_person_name = person.get("name", data.founder)
 	_chapter = data.briefing if data.get("briefing") is Dictionary else {}
 	var role: Dictionary = person.role if person.get("role") is Dictionary else {}
@@ -502,7 +515,6 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 		label.mouse_filter=MOUSE_FILTER_PASS
 	if not _chapter.is_empty() and not data.get("storage_hold", false):
 		_summary.tooltip_text = _chapter.text
-		_about.tooltip_text = "Открыть историю главы и сведения о герое"
 	var amounts := [person.attack,person.health,data.gold,data.metal]
 	for i in amounts.size():
 		_values[i].text=amounts[i]
@@ -548,8 +560,11 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 		if focus_entry and is_visible_in_tree():
 			_buttons.bag.grab_focus()
 		return
+	if _briefing.visible:
+		_briefing.open(_person_name, _person, _chapter, true, _account)
+		return
 	var focus: Button = _about if _focus_name == "about" else _buttons.get(_focus_name,_buttons.begin)
 	if focus_entry and is_visible_in_tree():
 		(focus if focus.visible else _buttons.begin).grab_focus()
 	if focus_entry:
-		message("Стрелки · выбор     Enter · открыть     Esc · назад")
+		message("F2 · Герой и цель     Стрелки · выбор     Enter · открыть")
