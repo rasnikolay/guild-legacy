@@ -177,7 +177,7 @@ fn серия_должна_учесть_только_прирост_без_вт�
     assert_eq!(group.credit(&s, start).unwrap().0.gold, 12);
     start.baseline = Some(base);
     let (delta, running) = group.credit(&s, start).unwrap();
-    assert!(!running);
+    assert_eq!(running, Credit::Done);
     assert_eq!((delta.wins, delta.gold), (1, 6));
     start.baseline.as_mut().unwrap().gold = 13;
     assert!(group.credit(&s, start).is_none());
@@ -206,8 +206,57 @@ fn перестановка_до_старта_должна_закрепить_ф
     assert_eq!(group.slots(), slots);
     assert_eq!(
         group.credit(&after, group.start.unwrap()),
-        Some((Totals::default(), true))
+        Some((Totals::default(), Credit::Running))
     );
     group.slots.swap(1, 3);
     assert!(group.credit(&after, group.start.unwrap()).is_none());
+}
+
+#[test]
+fn новая_отправка_должна_оставить_металл_без_квитанции_неизвестным() {
+    use guild_systems::sorting::{Rule, Rules};
+    let mut s = setup();
+    s.sort_rules = Rules {
+        automatic: true,
+        gray: Rule::Salvage,
+        green: Rule::Salvage,
+        blue: Rule::Salvage,
+    };
+    let first = send(&s, 3, 0, 1);
+    let mut plan = Tracking::new(
+        &s,
+        Research::GuildDrill,
+        [
+            Group::new(
+                latest(3, 0).unwrap(),
+                first.run().unwrap().formation.slots(),
+                6,
+            ),
+            Group::new(
+                latest(6, 1).unwrap(),
+                [HeroId::new(2), None, None, None, None],
+                9,
+            ),
+        ],
+    );
+    plan.groups[0].bind(&first, first.sequence()).unwrap();
+    let paid = finish(first, true);
+    let id = paid.last.unwrap().reward.unwrap().id;
+    assert_eq!(plan.contribution(&paid)["metal"], "1");
+    let started = send(&paid, 6, 1, 2);
+    assert!(started.sort_history.entry(id).is_none());
+    let restored: Tracking = serde_json::from_slice(&serde_json::to_vec(&plan).unwrap()).unwrap();
+    let after = finish(started.clone(), true);
+    for state in [started, after] {
+        let saved = state.clone();
+        let data = restored.contribution(&state);
+        assert_eq!(data["complete"], false);
+        assert_eq!(data["metal"], Value::Null);
+        assert_eq!(data["groups"][0]["metal"], Value::Null);
+        assert_eq!(data["groups"][0]["wins"], "1");
+        assert_eq!(data["groups"][1]["status"], "unstarted");
+        assert_eq!(data["gold"], "6");
+        assert_eq!(restored.contribution(&state), data);
+        assert_eq!(state, saved);
+    }
 }

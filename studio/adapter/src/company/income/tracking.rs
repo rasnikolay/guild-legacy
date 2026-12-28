@@ -46,6 +46,13 @@ struct Totals {
     metal: u64,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Credit {
+    Running,
+    Done,
+    MissingReceipt,
+}
+
 impl Totals {
     fn read(income: &Income) -> Self {
         let v = income.snapshot();
@@ -128,7 +135,7 @@ impl Group {
 
     // Данные профиля уже проверены при чтении. Дополнительно сверяем
     // происхождение суммы с зафиксированной отправкой, включая строй.
-    fn credit(&self, s: &State, start: Start) -> Option<(Totals, bool)> {
+    fn credit(&self, s: &State, start: Start) -> Option<(Totals, Credit)> {
         let c = &s.trails.company;
         if let Some(base) = start.baseline {
             let (&n, order) = c
@@ -146,14 +153,22 @@ impl Group {
             }
             let delta = Totals::read(&order.income).delta(base)?;
             // Последняя квитанция уже входит в накопительные счётчики.
-            return Some((delta, c.runs.contains_key(&n)));
+            return Some((
+                delta,
+                if c.runs.contains_key(&n) {
+                    Credit::Running
+                } else {
+                    Credit::Done
+                },
+            ));
         }
         let n = start.attempt;
         if c.series.orders.contains_key(&n) || s.target_departure(n)?.key != self.key() {
             return None;
         }
         if let Some(run) = c.runs.get(&n) {
-            return (run.formation.slots() == self.slots()).then_some((Totals::default(), true));
+            return (run.formation.slots() == self.slots())
+                .then_some((Totals::default(), Credit::Running));
         }
         let (end, grant, slots) = if let Some(end) = s.last.filter(|e| e.attempt == n) {
             (
@@ -174,14 +189,18 @@ impl Group {
                     losses: 1,
                     ..Default::default()
                 },
-                false,
+                Credit::Done,
             )),
             (Some(item), Some(g)) if g.item_id == item.id && g.key == self.key() => {
-                let auto = s
-                    .sort_history
-                    .entry(item.id)
-                    .filter(|e| e.receipt.item.issued() == item && !e.returned)
-                    .map_or(0, |e| e.receipt.metal.get());
+                // После новой отправки исчезает квитанция. Само отсутствие
+                // вещи не отличает автоматический разбор от ручного.
+                let (auto, status) = match s.sort_history.entry(item.id) {
+                    Some(e) if e.receipt.item.issued() != item => return None,
+                    Some(e) if !e.returned => (e.receipt.metal.get(), Credit::Done),
+                    Some(_) => (0, Credit::Done),
+                    None if s.inventory.item(item.id).is_none() => (0, Credit::MissingReceipt),
+                    None => (0, Credit::Done),
+                };
                 Some((
                     Totals {
                         wins: 1,
@@ -189,7 +208,7 @@ impl Group {
                         metal: g.metal.checked_add(auto)?,
                         losses: 0,
                     },
-                    false,
+                    status,
                 ))
             }
             _ => None,
@@ -286,6 +305,7 @@ impl Tracking {
         let mut expected = 0u128;
         let mut complete = true;
         let mut known = false;
+        let mut missing_receipt = false;
         let mut groups = Vec::new();
         for group in &self.groups {
             expected += u128::from(group.expected);
@@ -297,8 +317,13 @@ impl Tracking {
                     complete = false;
                     "unknown"
                 }
-                (_, Some((_, true))) => "running",
-                (_, Some((_, false))) => "done",
+                (_, Some((_, Credit::Running))) => "running",
+                (_, Some((_, Credit::Done))) => "done",
+                (_, Some((_, Credit::MissingReceipt))) => {
+                    complete = false;
+                    missing_receipt = true;
+                    "done"
+                }
             };
             let totals = evidence.map(|(t, _)| t);
             if let Some(t) = totals {
@@ -310,16 +335,19 @@ impl Tracking {
                 "status":status,"assignment_id":start.map(|a|a.assignment.to_string()),
                 "attempt_id":start.map(|a|a.attempt.to_string()),"series":start.is_some_and(|a|a.baseline.is_some()),
                 "expected_gold":group.expected.to_string(),"gold":totals.map(|t|t.gold.to_string()),
-                "metal":totals.map(|t|t.metal.to_string()),"wins":totals.map(|t|t.wins.to_string()),
+                "metal":evidence.filter(|(_,status)|*status!=Credit::MissingReceipt).map(|(t,_)|t.metal.to_string()),"wins":totals.map(|t|t.wins.to_string()),
                 "losses":totals.map(|t|t.losses.to_string())
             }));
         }
         let reason = match (known, complete) {
             (false, _) => "Итоги отправок больше недоступны.",
+            (_, false) if missing_receipt => {
+                "Часть данных недоступна. После новой отправки нельзя подтвердить металл от разбора."
+            }
             (_, false) => "Часть итогов недоступна. Учтены только подтверждённые выдачи.",
             _ => "",
         };
-        json!({"groups":groups,"gold":known.then(||gold.to_string()),"metal":known.then(||metal.to_string()),
+        json!({"groups":groups,"gold":known.then(||gold.to_string()),"metal":(known && !missing_receipt).then(||metal.to_string()),
             "expected_gold":expected.to_string(),"complete":complete,"reason":reason})
     }
 }
