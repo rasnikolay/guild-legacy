@@ -266,10 +266,25 @@ static func _setting(row: Dictionary, key: String) -> String:
 	if row.get("reason", "") != "" or not preview is Dictionary or not preview.get("opening") is Dictionary:
 		return ""
 	var value: Variant = row.get(key)
-	return value.strip_edges() if value is String else ""
+	return value if value is String and not value.strip_edges().is_empty() else ""
 
 
-static func _append_role(panel: RichTextLabel, row: Dictionary, other: Dictionary) -> void:
+static func _append_setting(panel: RichTextLabel, label: String, tone: Color, value: String, other: String) -> bool:
+	var different: bool = not other.is_empty() and other != value
+	panel.push_color(tone)
+	panel.add_text("\n" + label + " · ")
+	panel.pop()
+	if different:
+		panel.push_bgcolor(Color("#284e56"))
+		panel.push_color(Color("#fff0bc"))
+	panel.add_text(value)
+	if different:
+		panel.pop()
+		panel.pop()
+	return different
+
+
+static func _append_role(panel: RichTextLabel, row: Dictionary, other: Dictionary) -> String:
 	var role: Variant = row.get("role")
 	if role is Dictionary:
 		if row.get("matches_current") == true:
@@ -282,26 +297,16 @@ static func _append_role(panel: RichTextLabel, row: Dictionary, other: Dictionar
 			panel.pop()
 	var automatic: String = _setting(row, "automatic")
 	var passive: String = _setting(row, "passive")
+	var differences := PackedStringArray()
 	if not automatic.is_empty():
-		panel.push_color(Color("#bcdbe6"))
-		panel.add_text("\nСам выберет · ")
-		panel.pop()
-		panel.add_text(automatic)
+		if _append_setting(panel, "Сам выберет", Color("#bcdbe6"), automatic, _setting(other, "automatic")):
+			differences.append("Отличается автоматический выбор.")
 	elif role is Dictionary and role.get("effect") is String and not role.effect.is_empty():
 		panel.add_text("  ·  " + role.effect)
 	if not passive.is_empty():
-		var alternative: String = _setting(other, "passive")
-		var different: bool = not alternative.is_empty() and alternative != passive
-		panel.push_color(Color("#9be1bb"))
-		panel.add_text("\nПассивно · ")
-		panel.pop()
-		if different:
-			panel.push_bgcolor(Color("#284e56"))
-			panel.push_color(Color("#fff0bc"))
-		panel.add_text(passive)
-		if different:
-			panel.pop()
-			panel.pop()
+		if _append_setting(panel, "Пассивно", Color("#9be1bb"), passive, _setting(other, "passive")):
+			differences.append("Отличается пассивное умение.")
+	return " ".join(differences)
 
 
 func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bool:
@@ -336,10 +341,12 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 		panel.push_color(Color("#ffda99"))
 		panel.add_text("%d · %s" % [int(row.preset) + 1, row.name])
 		panel.pop()
-		_append_role(panel, row, view.sets[1 - i])
+		var differences: String = _append_role(panel, row, view.sets[1 - i])
 		var reason: String = row.reason if row.get("reason") is String else ""
 		panel.accessibility_name = "№%s %s · набор %d" % [_request.hero_id, _who, int(row.preset) + 1]
 		panel.accessibility_description = panel.get_parsed_text()
+		if not differences.is_empty():
+			panel.accessibility_description += "\n" + differences
 		if not reason.is_empty():
 			panel.accessibility_description += "\n" + reason
 		panel.add_text("\n\n")

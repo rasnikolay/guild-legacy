@@ -5,6 +5,7 @@ const TEAM := ["1", "2", "", "", ""]
 const ROAD := {"id":9, "difficulty":0, "title":"Путь", "condition":"normal", "key":"fresh"}
 const HERO := {"id":"2", "name":"А"}
 const AUTOMATIC := "По готовности · Мощный удар, Защитный удар по одной цели. Резерв 1 раз за зал · Размах при 2+ врагах"
+const BASIC := "По готовности · Мощный удар, Защитный удар по одной цели"
 const PASSIVES := ["Защита строя · при одновременных ударах по герою −1 к остатку каждого", "Стойкость · +5 здоровья"]
 const REFUSAL := "Сначала сохраните снаряжение."
 
@@ -41,6 +42,8 @@ func _check() -> void:
 		var text: String = column.get_parsed_text()
 		var expected: String = "Защитник\nСам выберет · " + AUTOMATIC + "\nПассивно · " + PASSIVES[i]
 		if (not text.contains(expected) or not column.accessibility_description.contains(expected)
+				or not column.accessibility_description.contains("Отличается пассивное умение.")
+				or column.accessibility_description.contains("Отличается автоматический выбор.")
 				or not column.accessibility_name.begins_with("№2 А · набор %d" % (i + 1))
 				or text.contains(PASSIVES[1 - i]) or text.contains("Общее описание")
 				or text.contains("Как сейчас") != (i == 0)):
@@ -64,6 +67,21 @@ func _check() -> void:
 	if calls.size() != 1 or calls[0].op != "compare_sets" or calls[0].hero_id != "2" or page.return_preset != 1:
 		_fail("Выбор колонки не должен применять набор")
 		return
+	view.sets[1].automatic = BASIC
+	view.sets[1].passive = PASSIVES[0]
+	page.open(ROAD, TEAM, HERO, 1, "", false)
+	if not page.receive(view, "", TEAM):
+		_fail("Нужно открыть сравнение с одинаковым пассивным умением")
+		return
+	for i: int in 2:
+		var details: String = page._columns[i].accessibility_description
+		var choice: String = AUTOMATIC if i == 0 else BASIC
+		if (not details.contains("Сам выберет · " + choice + "\nПассивно · " + PASSIVES[0])
+				or not details.contains("Отличается автоматический выбор.")
+				or details.contains("Отличается пассивное умение.")):
+			_fail("Если совпадает пассивное умение, должен отличаться только автоматический выбор")
+			return
+	page.leave()
 	view.sets[0].erase("automatic")
 	view.sets[0].erase("passive")
 	view.sets[1].reason = REFUSAL
@@ -82,7 +100,7 @@ func _check() -> void:
 		return
 	for column: RichTextLabel in page._columns:
 		var text: String = column.get_parsed_text() + column.accessibility_description
-		if text.contains("Пассивно") or text.contains("Сам выберет"):
+		if text.contains("Пассивно") or text.contains("Сам выберет") or text.contains("Отличается"):
 			_fail("Без подтверждения нельзя оставлять прогноз предыдущего выбора")
 			return
 	print("GL_COMPARISON_CHOICE_OK")
