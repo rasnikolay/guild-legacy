@@ -217,7 +217,11 @@ impl Room {
     }
 }
 
-fn current(s: &State, scenario: crate::arena::Scenario, f: &Formation) -> Result<[u8; 32], String> {
+pub(in crate::session) fn current(
+    s: &State,
+    scenario: crate::arena::Scenario,
+    f: &Formation,
+) -> Result<[u8; 32], String> {
     let members = company::members(&s.roster()?, &s.inventory, &s.loadouts, f)?;
     Plan::with_scenario(scenario, 1, 17, f, members)?
         .with_specializations(company::specialties::choices(s, f)?)?
@@ -265,7 +269,7 @@ fn attach_activity(s: &State, a: &Sample, group: &mut Value) {
 
 // У отчёта свой номер назначения. Похожий строй или свежее наблюдение
 // на карте не заменяют утраченное время уже оплаченного похода.
-fn timing(s: &State, n: u64) -> Option<Value> {
+pub(in crate::session) fn timing(s: &State, n: u64) -> Option<Value> {
     let c = &s.trails.company;
     let id = s.assignment(n);
     let a = c.samples.get(&id)?;

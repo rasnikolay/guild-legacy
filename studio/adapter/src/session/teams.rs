@@ -61,6 +61,71 @@ fn confirm(s: &State, offer: Option<(String, Review)>, key: &str) -> Result<Stat
     stage(s, review.commands(s)?)
 }
 
+// Только последний совместный выход. Более старую похожую пару не ищем.
+// Замеры и закрытые отчёты берём из одного состояния, без кэша между кампаниями.
+fn last_split(s: &State, teams: &[Value]) -> Option<Value> {
+    let samples = &s.trails.company.samples;
+    let second = s.sequence();
+    let first = second.checked_sub(1)?;
+    let a = samples.get(&first)?;
+    let b = samples.get(&second)?;
+    if a.window != first || b.window != first || a.elapsed != b.elapsed {
+        return None;
+    }
+    let mut result = Vec::new();
+    for ((id, sample), team) in [(first, a), (second, b)].into_iter().zip(teams) {
+        let end = super::views::report_for(s, id)?;
+        let (route, difficulty, version) = sample.grant;
+        let places = sample.slots.map(guild_systems::ids::HeroId::new);
+        let ids = sample
+            .slots
+            .map(|n| if n == 0 { String::new() } else { n.to_string() });
+        if end.attempt != id
+            || team["route_id"] != route
+            || team["difficulty"] != difficulty
+            || team["slots"] != json!(ids)
+        {
+            return None;
+        }
+        let timing = runs::cycles::timing(s, id)?;
+        if timing["cycles"] != "1" || !timing["activity"].is_object() {
+            return None;
+        }
+        let offer = atlas::offer(s, "teams", atlas_data::get(route, difficulty)?).ok()?;
+        let departure = offer.select(&offer.key)?;
+        if departure.key.version != version || departure.completed == 0 {
+            return None;
+        }
+        let scenario = crate::company::comparison::manual_scenario(departure).ok()?;
+        let (formation, _) = s
+            .locks()
+            .ok()?
+            .prepare(&s.roster().ok()?, &s.inventory, places)
+            .ok()?;
+        if runs::cycles::current(s, scenario, &formation).ok()? != sample.key {
+            return None;
+        }
+        result.push(
+            json!({"route_id":route,"difficulty":difficulty,"grant_version":version,
+            "slots":ids,"won":end.reward.is_some(),"room":end.encounter,
+            "xp":sample.xp.to_string(),"active_units":timing["active_units"]}),
+        );
+    }
+    (result.len() == 2).then(|| Value::Array(result))
+}
+
+pub(super) fn presentation(s: &State, review: &Review) -> Value {
+    let mut view = review.view();
+    if view["allowed"] == true
+        && let Some(split) = view["teams"]
+            .as_array()
+            .and_then(|rows| last_split(s, rows))
+    {
+        view["last_split"] = split;
+    }
+    view
+}
+
 impl Session {
     pub(super) fn preview_teams(
         &mut self,
@@ -75,7 +140,7 @@ impl Session {
             return Err(STALE.into());
         }
         let review = preview(&self.state, &self.prefix, key, slots, second_key)?;
-        let mut view = review.view();
+        let mut view = presentation(&self.state, &review);
         if view["allowed"] == true {
             let generation = GENERATION
                 .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
