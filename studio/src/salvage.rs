@@ -9,6 +9,7 @@ use crate::{
     treasury::Treasury,
 };
 use std::{collections::BTreeSet, num::NonZeroU128};
+pub use surplus::Summary;
 
 /// Один проход для всех строк сумки. Итоговый набор проверяем отдельно.
 pub fn prices(state: &State) -> impl Iterator<Item = (&Item, Result<u64, ForgeError>)> {

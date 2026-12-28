@@ -7,6 +7,16 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 pub(super) struct Reserve {
     keep: u32,
     scope: BTreeSet<ItemId>,
+    summary: Summary,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Summary {
+    pub filtered: bool,
+    pub scope_count: usize,
+    pub free_count: usize,
+    pub reserved_count: usize,
+    pub removed_count: usize,
 }
 
 impl Review {
@@ -15,10 +25,80 @@ impl Review {
         keep: u32,
         visible: &HashSet<ItemId>,
     ) -> Result<Option<Self>, ForgeError> {
+        Self::start(s, keep, visible, false)
+    }
+
+    pub fn filtered_surplus(
+        s: &State,
+        keep: u32,
+        ids: &HashSet<ItemId>,
+    ) -> Result<Option<Self>, ForgeError> {
+        if ids.is_empty()
+            || s.inventory
+                .items()
+                .filter(|item| ids.contains(&item.id()))
+                .count()
+                != ids.len()
+        {
+            return Err(ForgeError::StalePreview);
+        }
+        Self::start(s, keep, ids, true)
+    }
+
+    fn start(
+        s: &State,
+        keep: u32,
+        visible: &HashSet<ItemId>,
+        filtered: bool,
+    ) -> Result<Option<Self>, ForgeError> {
         if keep > 99 {
             return Err(ForgeError::StalePreview);
         }
-        Self::collect(s, keep, |id| visible.contains(id), None)
+        Self::collect(
+            s,
+            keep,
+            |id| visible.contains(id),
+            None,
+            Summary {
+                filtered,
+                scope_count: visible.len(),
+                ..Summary::default()
+            },
+        )
+    }
+
+    pub fn summary(&self) -> Option<Summary> {
+        self.reserve.as_ref().map(|r| r.summary)
+    }
+
+    /// Повторный просмотр ограничен последним предложением. Снятые номера
+    /// не становятся кандидатами даже при следующем пересчёте.
+    pub fn narrow(
+        &self,
+        s: &State,
+        keep: u32,
+        selected: &HashSet<ItemId>,
+    ) -> Result<Option<Self>, ForgeError> {
+        let r = self.reserve.as_ref().ok_or(ForgeError::StalePreview)?;
+        if self.campaign != s.campaign
+            || keep != r.keep
+            || selected.is_empty()
+            || self
+                .rows
+                .iter()
+                .filter(|(item, _)| selected.contains(&item.id()))
+                .count()
+                != selected.len()
+        {
+            return Err(ForgeError::StalePreview);
+        }
+        Self::collect(
+            s,
+            keep,
+            |id| r.scope.contains(id),
+            Some(selected.iter().copied().collect()),
+            r.summary,
+        )
     }
 
     pub fn keep(&self) -> Option<u32> {
@@ -37,6 +117,7 @@ impl Review {
                 r.keep,
                 |id| r.scope.contains(id),
                 Some(ids.into_iter().collect()),
+                r.summary,
             ),
         }
     }
@@ -46,6 +127,7 @@ impl Review {
         keep: u32,
         in_scope: impl Fn(&ItemId) -> bool,
         selected: Option<BTreeSet<ItemId>>,
+        mut summary: Summary,
     ) -> Result<Option<Self>, ForgeError> {
         s.locks().map_err(|_| ForgeError::StalePreview)?;
         let company = &s.trails.company;
@@ -80,6 +162,8 @@ impl Review {
             .items()
             .filter(|item| item.usable_blade())
             .count();
+        summary.free_count = free.len();
+        summary.removed_count = 0;
         let mut scope = BTreeSet::new();
         let mut counts = HashMap::new();
         let mut ids = Vec::new();
@@ -99,14 +183,15 @@ impl Review {
                 *saved += 1;
                 continue;
             }
-            if selected.as_ref().is_some_and(|old| !old.contains(&id)) {
-                continue;
-            }
             if item.usable_blade() {
                 if blades <= 1 {
                     continue;
                 }
                 blades -= 1;
+            }
+            if selected.as_ref().is_some_and(|old| !old.contains(&id)) {
+                summary.removed_count += 1;
+                continue;
             }
             ids.push(id);
         }
@@ -114,7 +199,12 @@ impl Review {
             return Ok(None);
         }
         let mut review = Self::new(s, &ids)?;
-        review.reserve = Some(Reserve { keep, scope });
+        summary.reserved_count = summary.free_count - summary.removed_count - ids.len();
+        review.reserve = Some(Reserve {
+            keep,
+            scope,
+            summary,
+        });
         Ok(Some(review))
     }
 }
@@ -298,5 +388,123 @@ mod tests {
         let visible = ids.into_iter().collect();
         assert!(Review::surplus(&s, 99, &visible).unwrap().is_none());
         assert!(Review::surplus(&s, 100, &visible).is_err());
+    }
+
+    #[test]
+    fn три_серии_должны_сохранить_защиту_запас_и_снятый_номер() {
+        use crate::{
+            loadouts::target::Target,
+            sorting::{Entry, History, Receipt, Snapshot},
+        };
+        let (mut s, hidden) = stock();
+        let gloves = ItemSpec {
+            def: ItemDef::Gloves,
+            base: 3,
+            ..spec()
+        };
+        let ids: [ItemId; 12] = std::array::from_fn(|_| s.inventory.issue(gloves).unwrap().id);
+        s.inventory.set_pinned(ids[8], true).unwrap();
+        let mut set = Loadout::empty("Запас");
+        set.slots[2] = Some(ids[9]);
+        s.loadouts[0]
+            .save(Preset::Second, set, &s.inventory)
+            .unwrap();
+        s.trails.company.targets.insert(
+            1,
+            Target {
+                hero: FOUNDER,
+                preset: Preset::First,
+                previous: None,
+                key: crate::grants::CURRENT.latest(4, 0).unwrap(),
+                spec: gloves,
+                stop: false,
+                found: Some(ids[10]),
+            },
+        );
+        let item = s.inventory.remove_from_storage(ids[11]).unwrap();
+        s.sort_history = History::restore(
+            1,
+            &s.inventory,
+            Snapshot {
+                attempt: 1,
+                entries: vec![Entry {
+                    receipt: Receipt {
+                        item,
+                        metal: std::num::NonZeroU64::MIN,
+                    },
+                    returned: false,
+                }],
+            },
+        )
+        .unwrap();
+        let scope = ids[..11].iter().copied().collect();
+        let before = s.clone();
+        let review = Review::filtered_surplus(&s, 1, &scope).unwrap().unwrap();
+        assert_eq!(review.ids(), ids[1..8]);
+        assert_eq!(review.metal(), 7);
+        let selected = ids[2..8].iter().copied().collect();
+        let reduced = review.narrow(&s, 1, &selected).unwrap().unwrap();
+        assert_eq!(
+            reduced.summary(),
+            Some(Summary {
+                filtered: true,
+                scope_count: 11,
+                free_count: 8,
+                reserved_count: 1,
+                removed_count: 1
+            })
+        );
+        assert_eq!(reduced.metal(), 6);
+        assert_eq!(s, before);
+        let late = s.inventory.issue(gloves).unwrap();
+        s.revision += 1;
+        assert!(reduced.apply(&mut s).is_err());
+        let current = reduced.refresh(&s).unwrap().unwrap();
+        assert_eq!(current.ids(), ids[2..8]);
+        current.apply(&mut s).unwrap();
+        let after = s.clone();
+        assert!(current.apply(&mut s).is_err());
+        assert_eq!(s, after);
+        assert_eq!(s.treasury.balance().metal, 8);
+        for id in hidden
+            .into_iter()
+            .chain([ids[0], ids[1], ids[8], ids[9], ids[10], late.id])
+        {
+            assert!(s.inventory.item(id).is_some());
+        }
+        assert_eq!(s.sort_history, before.sort_history);
+    }
+
+    #[test]
+    fn сокращение_не_должно_добавлять_скрытое_или_менять_запас() {
+        let (s, ids) = stock();
+        let r = Review::filtered_surplus(&s, 1, &HashSet::from([ids[1], ids[2], ids[3]]))
+            .unwrap()
+            .unwrap();
+        let selected = HashSet::from([ids[3]]);
+        assert!(r.narrow(&s, 0, &selected).is_err());
+        assert!(r.narrow(&s, 1, &HashSet::from([ids[0]])).is_err());
+        let reduced = r.narrow(&s, 1, &selected).unwrap().unwrap();
+        assert!(reduced.narrow(&s, 1, &HashSet::from([ids[2]])).is_err());
+        assert_eq!(reduced.refresh(&s).unwrap(), Some(reduced));
+    }
+
+    #[test]
+    fn смена_цены_в_сокращённом_списке_должна_требовать_новый_просмотр() {
+        let (mut s, ids) = stock();
+        let review = Review::filtered_surplus(&s, 1, &ids.into_iter().collect())
+            .unwrap()
+            .unwrap();
+        let mut reduced = review
+            .narrow(&s, 1, &HashSet::from([ids[2], ids[3]]))
+            .unwrap()
+            .unwrap();
+        reduced.rows[0].1 += 1;
+        let before = s.clone();
+        assert_eq!(reduced.apply(&mut s), Err(ForgeError::StalePreview));
+        assert_eq!(s, before);
+        let fresh = reduced.refresh(&s).unwrap().unwrap();
+        assert_eq!(fresh.metal(), 2);
+        assert_ne!(fresh, reduced);
     }
 }
