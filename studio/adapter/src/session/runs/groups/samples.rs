@@ -401,3 +401,35 @@ fn время_отчёта_должно_включать_поражение_по
     assert!(mismatched.get("timing").is_none());
     assert_eq!(mismatched["income"], report["income"]);
 }
+
+#[test]
+fn прошлый_выход_должен_совпасть_по_обоим_отрядам_и_закрытому_окну() {
+    use crate::{company::teams::Review, session::teams::presentation};
+    use guild_systems::drops::atlas_data;
+    let mut s = add(add(recruited(), 1), 2);
+    s.trails.playback = Some(Playback::BACKGROUND);
+    let mut end = finish(s);
+    let view = |s: &State, road| {
+        let [a, b] =
+            [3, road].map(|id| atlas::offer(s, "map", atlas_data::get(id, 0).unwrap()).unwrap());
+        let places = [1, 2].map(|id| [id, 0, 0, 0, 0].map(HeroId::new));
+        presentation(s, &Review::pair(s, [&a, &b], places).unwrap())
+    };
+    let v = view(&end, 3);
+    let last = &v["last_split"];
+    assert_eq!(last[0]["won"], true, "{v}");
+    assert_eq!(last[1]["room"], 3);
+    assert_eq!(last[0]["active_units"], "180");
+    assert_eq!(last[1]["active_units"], "90");
+    assert_eq!(last[1]["slots"], v["teams"][1]["slots"]);
+    let other = view(&end, 0);
+    assert_eq!(other["allowed"], true);
+    assert!(other.get("last_split").is_none());
+    assert!(other["teams"][1]["if_won"].is_object());
+    let second = end.sequence();
+    let mut changed = end.clone();
+    changed.trails.company.samples.get_mut(&second).unwrap().key[0] ^= 1;
+    assert!(view(&changed, 3).get("last_split").is_none());
+    end.trails.company.samples.get_mut(&second).unwrap().window = second;
+    assert!(view(&end, 3).get("last_split").is_none());
+}
