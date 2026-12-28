@@ -394,8 +394,13 @@ impl Scenario {
         });
         let tick = WINDUP_TICKS + party::start_delay(0);
         let mut clock = self.clock(room, first.id, 0, 2);
+        let mut next = self.clock(room, second.id, 1, 2);
+        let start_tick = next.first_ready();
+        let next_hit = WINDUP_TICKS + party::start_delay(1);
         let intent = clock.decide(&foes[0], false);
-        if clock.first_ready() + intent.duration() != tick {
+        if clock.first_ready() + intent.duration() != tick
+            || !(tick < start_tick && start_tick < next_hit)
+        {
             return None;
         }
         let (stats, build) = members.first()?;
@@ -407,13 +412,37 @@ impl Scenario {
                 shield: foe.health.shield,
             }
         });
+        // Решение второго врага уже принято до следующего усиления.
+        // Как в Combat::cancel, гибель имеет приоритет над срывом.
+        let reply = (foes[1].health.hp > 0).then(|| {
+            let intent = next.decide(&foes[1], false);
+            let contact_tick = start_tick + intent.duration();
+            let reason = members
+                .get(1)
+                .filter(|_| next_hit < contact_tick)
+                .map(|(stats, _)| {
+                    let mut target = foes[1].health;
+                    target.hit(power_damage(stats));
+                    if target.hp == 0 { "death" } else { "stagger" }
+                });
+            OpeningReply {
+                actor_id: second.id,
+                start_tick,
+                contact_tick,
+                threat: intent.threat.into(),
+                stop_tick: reason.map(|_| next_hit),
+                reason,
+            }
+        });
         Some(FirstExchange {
             hero_id: build.hero_id,
             tick,
             remaining,
             incoming: intent.damage,
+            reply,
         })
     }
+
     fn clock(&self, room: u8, id: u32, slot: usize, count: usize) -> Clock {
         // Укрепление не меняет момент контакта или силу удара. Парные атаки
         // противников и поочерёдные атаки различаются только выбором боя.

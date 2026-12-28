@@ -27,7 +27,9 @@ pub use moment::Moment;
 mod orders;
 mod preview;
 pub use orders::{BONUS_ROOM, ORDER_VERSION, Order};
-pub use preview::{ComparisonPreview, Exchange, FirstExchange, StrikePreview, strike_preview};
+pub use preview::{
+    ComparisonPreview, Exchange, FirstExchange, OpeningReply, StrikePreview, strike_preview,
+};
 mod groups;
 pub use groups::GROUP_RULES;
 mod schools;

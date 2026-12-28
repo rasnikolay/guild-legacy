@@ -12,6 +12,22 @@ pub struct FirstExchange {
     pub tick: u64,
     pub remaining: [Remaining; 2],
     pub incoming: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply: Option<OpeningReply>,
+}
+
+/// Замах, объявленный между первым и вторым усилениями. contact_tick
+/// остаётся плановым даже при срыве. Отсутствие срыва не предсказывает урон.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct OpeningReply {
+    pub actor_id: u32,
+    pub start_tick: u64,
+    pub contact_tick: u64,
+    pub threat: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop_tick: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]

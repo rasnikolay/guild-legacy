@@ -278,3 +278,102 @@ fn первый_обмен_должен_отделить_эффект_заточ
         assert_eq!(json!(a.volley_remaining()), json!(row)["remaining"]);
     }
 }
+
+#[test]
+fn первый_обмен_при_перестановке_должен_менять_замах_при_равном_остатке_пары() {
+    let ids = [FOUNDER, HeroId::new(2).unwrap()];
+    for (order, threat, contact, hp) in [
+        ([1, 0, 0, 2, 0], "flank", 38, [6, 9]),
+        ([2, 0, 0, 1, 0], "heavy", 46, [22, 25]),
+    ] {
+        let formation = Formation::restore(
+            order.map(HeroId::new),
+            Roster {
+                available: &ids,
+                limit: 3,
+            },
+        )
+        .unwrap();
+        let data = rules(4, 0).with_tactics();
+        let p = Plan::with_scenario(data, 1, 57, &formation, vec![starter(2), fitted(3, false)])
+            .unwrap();
+        let opening = p.comparison(FOUNDER).unwrap().opening;
+        let first = opening.first_exchange.unwrap();
+        assert_eq!(first.hero_id.get(), order[0]);
+        assert_eq!(first.remaining.map(|r| r.hp), hp);
+        let reply = first.reply.unwrap();
+        assert_eq!(
+            (reply.start_tick, reply.threat, reply.contact_tick),
+            (18, threat, contact)
+        );
+        assert_eq!((reply.stop_tick, reply.reason), (Some(20), Some("stagger")));
+        let out = start(&p, 21);
+        let announced = out
+            .events
+            .iter()
+            .find(|e| e["kind"] == "started" && e["actor_id"] == reply.actor_id)
+            .unwrap();
+        assert_eq!(announced["tick"], reply.start_tick);
+        assert_eq!(announced["threat"], reply.threat);
+        assert_eq!(announced["contact_tick"], reply.contact_tick);
+        let stopped = out
+            .events
+            .iter()
+            .find(|e| e["kind"] == "interrupted" && e["action_id"] == announced["action_id"])
+            .unwrap();
+        assert_eq!(stopped["tick"], reply.stop_tick.unwrap());
+        assert_eq!(stopped["reason"], "stagger");
+        let hit = out.state.volley_hits().last().unwrap();
+        assert_eq!(stopped["by_action_id"], hit.action_id);
+        assert_eq!(hit.tick, 20);
+        assert_eq!(
+            [0, 1].map(|i| out.state.volley_remaining().unwrap()[i].hp),
+            [0, 3]
+        );
+        assert_eq!(
+            json!(out.state.volley_remaining()),
+            json!(opening)["remaining"]
+        );
+    }
+}
+
+#[test]
+fn первый_обмен_без_напарника_не_должен_обещать_срыв() {
+    let p = plan_for(rules(4, 1).with_tactics(), 1, vec![fitted(3, false)]);
+    let row = p.comparison(FOUNDER).unwrap().opening;
+    let reply = row.first_exchange.unwrap().reply.unwrap();
+    assert_eq!((reply.reason, reply.stop_tick), (None, None));
+    let out = start(&p, reply.contact_tick + 1);
+    assert!(out.events.iter().any(|e| e["kind"] == "contact"
+        && e["actor_id"] == reply.actor_id
+        && e["tick"] == reply.contact_tick));
+    assert!(
+        rules(4, 1).opening(&[fitted(3, false)]).unwrap()[0]
+            .first_exchange
+            .is_none()
+    );
+}
+
+#[test]
+fn первый_обмен_при_гибели_цели_не_должен_обещать_зачёт_срыва() {
+    let p = plan_for(
+        rules(4, 1).with_tactics(),
+        1,
+        vec![fitted(3, false), approach_tests::member(2, 9)],
+    );
+    let reply = p
+        .comparison(FOUNDER)
+        .unwrap()
+        .opening
+        .first_exchange
+        .unwrap()
+        .reply
+        .unwrap();
+    assert_eq!(reply.reason, Some("death"));
+    let out = start(&p, 21);
+    assert!(out.events.iter().any(|e| e["kind"] == "interrupted"
+        && e["actor_id"] == reply.actor_id
+        && e["reason"] == "death"
+        && e["tick"] == reply.stop_tick.unwrap()));
+    assert_eq!(out.state.member_reports()[1].interrupted, 0);
+}
