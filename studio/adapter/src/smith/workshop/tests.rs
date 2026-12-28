@@ -357,3 +357,141 @@ fn отправление_после_просмотра_должно_защит�
     assert!(review.confirm(&mut s, &mut w).is_err());
     assert_eq!((s, w), saved);
 }
+
+fn one_short() -> (State, ItemId) {
+    let mut s = state();
+    s.trails
+        .history
+        .wins
+        .insert(atlas_data::latest(0, 0).unwrap(), 1);
+    s.treasury = Treasury::from_validated(Amount { gold: 0, metal: 1 }, 1);
+    let id = s
+        .inventory
+        .issue(guild_systems::drops::for_win(std::num::NonZeroU64::MIN))
+        .unwrap()
+        .id;
+    (s, id)
+}
+
+#[test]
+fn сравнение_заточки_должно_показать_два_условных_остатка_без_выдачи() {
+    let (mut s, id) = one_short();
+    s.inventory.equip(FOUNDER, id).unwrap();
+    let before = s.clone();
+    let quote = trip(&s, FOUNDER, id, "forge").unwrap();
+    assert_eq!(quote, trip(&s, FOUNDER, id, "map").unwrap());
+    assert_eq!(quote["owner_id"], FOUNDER.get().to_string());
+    assert_eq!(quote["item_id"], id.get().to_string());
+    assert_eq!(quote["rank"], "+0");
+    for (row, (r, order, chance, three, metal, alloy, gold)) in
+        quote["routes"].as_array().unwrap().iter().zip([
+            (3, "", 70, 973, 2, 0, "3"),
+            (4, "mining", 35, 725, 1, 1, "4"),
+        ])
+    {
+        assert_eq!(
+            *row,
+            json!({"route_id":r,"difficulty":0,"grant_version":2,"order":order,
+            "percent":chance,"three_tenths":three,"gold_cost":3,"metal_cost":metal,"alloy_cost":alloy,
+            "gold_after":gold,"metal_after":"0","alloy_after":"0"})
+        );
+    }
+    assert_eq!(quote["routes"].as_array().unwrap().len(), 2);
+    assert_eq!(s, before);
+}
+
+#[test]
+fn сравнение_заточки_должно_различать_выдачу_заказа_и_отдельную_оплату() {
+    let (mut s, id) = one_short();
+    assign(&mut s, 1, FOUNDER, false);
+    let result = win(&mut s, 1);
+    let mut stage = Stage::start(1, 1, Order::Mining).unwrap();
+    let mut wallet = Workshop::default();
+    stage
+        .secure(&mut wallet, &s, &result, None)
+        .unwrap()
+        .unwrap();
+    let mut loaded: Stage = serde_json::from_value(serde_json::to_value(stage).unwrap()).unwrap();
+    assert!(
+        loaded
+            .secure(&mut wallet, &s, &result, None)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(wallet.alloy, 1);
+    assert_eq!(s.treasury.balance(), Amount { gold: 7, metal: 1 });
+    assert_eq!(s.progress.total_experience(), 40);
+    assert_eq!(s.inventory.item(id).unwrap().level(), 0);
+    let loot = s.inventory.last_item_id();
+    assert_ne!(loot, id);
+    let plan = Review::new(&s, wallet, id, Action::Alloy).unwrap();
+    plan.confirm(&mut s, &mut wallet).unwrap();
+    assert!(plan.confirm(&mut s, &mut wallet).is_err());
+    assert_eq!(s.treasury.balance(), Amount { gold: 4, metal: 0 });
+    assert_eq!(wallet.alloy, 0);
+    assert_eq!(s.inventory.item(id).unwrap().level(), 1);
+    assert!(s.inventory.item(loot).is_some());
+}
+
+#[test]
+fn сравнение_заточки_должно_отклонить_перенос_вещи_со_склада() {
+    let (mut s, id) = one_short();
+    let old = trip(&s, FOUNDER, id, "forge").unwrap();
+    s.inventory.equip(FOUNDER, id).unwrap();
+    let fresh = trip(&s, FOUNDER, id, "map").unwrap();
+    assert_eq!(old["owner_id"], "");
+    assert_ne!(fresh, old);
+    assert_eq!(fresh["owner_id"], FOUNDER.get().to_string());
+}
+
+#[test]
+fn сравнение_заточки_не_должно_предлагать_заказ_по_старой_версии() {
+    let (mut s, id) = one_short();
+    s.trails.history.wins.clear();
+    assert!(trip(&s, FOUNDER, id, "forge").is_none());
+    let mut o = mining();
+    assign(&mut s, 1, FOUNDER, false);
+    let f = &s.trails.company.runs[&1].formation;
+    let key = orders(&o, f, false, false)[0]["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    o.grant.version = 1;
+    assert!(order(&o, f, false, false, &key).is_err());
+}
+
+#[test]
+fn сравнение_заточки_должно_требовать_отдельного_разбора_свободной_находки() {
+    use guild_systems::{forge, salvage};
+    let (mut s, id) = one_short();
+    let o = route(&s, "map", 3).unwrap();
+    // Условный исход из действующей таблицы, без подбора розыгрыша.
+    let gray = o
+        .loot
+        .iter()
+        .find(|r| r.spec.quality == Quality::Gray)
+        .unwrap();
+    s.treasury = s.treasury.after_victory(o.reward.gold).unwrap();
+    let find = s.inventory.issue(gray.spec).unwrap();
+    assert_eq!(s.treasury.balance(), Amount { gold: 6, metal: 1 });
+    let review = salvage::Review::new(&s, &[find.id]).unwrap();
+    assert_eq!(review.metal(), 1);
+    let mut equipped = s.clone();
+    equipped.inventory.equip(FOUNDER, find.id).unwrap();
+    assert!(review.apply(&mut equipped).is_err());
+    assert_eq!(equipped.treasury, s.treasury);
+    review.apply(&mut s).unwrap();
+    assert!(review.apply(&mut s).is_err());
+    assert_eq!(s.treasury.balance(), Amount { gold: 6, metal: 2 });
+    let offer = forge::preview(
+        &s.inventory,
+        &s.treasury,
+        s.revision,
+        id,
+        forge::Action::Sharpen,
+    )
+    .unwrap();
+    forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &offer).unwrap();
+    assert_eq!(s.treasury.balance(), Amount { gold: 3, metal: 0 });
+    assert_eq!(s.inventory.item(id).unwrap().level(), 1);
+}
