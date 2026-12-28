@@ -808,12 +808,14 @@ func _render(selected: int) -> void:
 			victim.remember_cut(hit.shield_after, hit.shield_loss, true, tint, elapsed)
 		if hit.redirected and not hit.shown:
 			source.using_reaction = true
-		if hit.guardian >= 0 and not hit.shown:
+		if hit.guardian >= 0:
 			var guardian := _members[hit.guardian]
-			guardian.using_reaction = true
-			hit.guard_origin = guardian.position + Vector2(0, -25)
-			hit.guard_emblem = guardian.emblem
-			hit.recipient_emblem = victim.emblem
+			guardian.brace_response(hit.response)
+			if not hit.shown:
+				guardian.using_reaction = true
+				hit.guard_origin = guardian.position + Vector2(0, -25)
+				hit.guard_emblem = guardian.emblem
+				hit.recipient_emblem = victim.emblem
 		if hit.pair_blocked > 0 or hit.pair_ticks > 0:
 			var beneficiary := victim if hit.pair_blocked > 0 else source
 			# A front fighter can recoil over a rear ally's last brace badge.

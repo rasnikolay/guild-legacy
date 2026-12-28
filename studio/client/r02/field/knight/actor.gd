@@ -572,8 +572,10 @@ func _draw() -> void:
 		_draw_vambrace(wrist)
 	if _offer > 0.0:
 		_bowl()
-	if (_ready_blocks > 0 or _parry > 0.0) and _action != "fall":
-		_draw_cover(wrist)
+	# A shared last charge has already disappeared from the new snapshot.
+	var intercept := _brace_response if _defensive else 0.0
+	if (_ready_blocks > 0 or _parry > 0.0 or intercept > 0.0) and _action != "fall":
+		_draw_cover(wrist, intercept)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -656,9 +658,10 @@ func _draw_vambrace(wrist: Vector2) -> void:
 	_stud(Vector2.ZERO, 2.7)
 
 
-func _draw_cover(wrist: Vector2) -> void:
+func _draw_cover(wrist: Vector2, intercept: float) -> void:
 	var extent := 1.0 if _ready_blocks > 0 else smoothstep(0.0, 0.4, _parry)
-	_axes(wrist, -0.18 + 0.28 * _parry, Vector2.ONE * extent)
+	extent = maxf(extent, smoothstep(0.0, 0.5, intercept))
+	_axes(wrist, -0.18 + 0.28 * _parry + 0.4 * intercept, Vector2.ONE * extent)
 	var edge := PackedVector2Array([Vector2(0, -13), Vector2(8, -9),
 			Vector2(7, 5), Vector2(0, 13), Vector2(-6, 5), Vector2(-7, -9)])
 	draw_colored_polygon(edge, Color("#30475d"))

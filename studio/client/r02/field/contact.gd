@@ -93,16 +93,26 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	_brace = event.attack == "brace_hit"
 	_reserve = (_sweep or _brace) and event.get("slot") == "reserve"
 	secondary = _sweep and victim_id != primary and not assault
-	var saved := int(event.get("brace_blocked", 0))
-	_absorbed = saved > 0
-	if (_absorbed and _threat == "flank" and event.get("reaction") == "defense"
-			and int(event.get("brace_action_id", 0)) > 0
-			and saved <= int(event.get("blocked", 0))
-			and int(event.blocked) <= int(event.get("raw_damage", 0))):
-		guardian = int(event.get("brace_actor_id", -1))
+	var saved: Variant = event.get("brace_blocked")
+	_absorbed = (saved is int or saved is float) and (saved == 1 or saved == 2)
+	if _absorbed and _threat == "flank" and event.get("reaction") == "defense":
+		guardian = _interceptor(event)
 	guarded = int(event.get("shield_loss", 0)) > 0 or int(event.get("blocked", 0)) > 0
 	stopped = guarded and int(event.get("damage", 0)) == 0
 	broken = shield_loss > 0 and shield_after == 0
+
+
+# JSON numbers may be floats. Never truncate an absent or partial ID to
+# the first actor, whose ID really can be zero.
+func _interceptor(event: Dictionary) -> int:
+	for key in ["brace_actor_id", "brace_action_id", "blocked", "raw_damage"]:
+		var value: Variant = event.get(key)
+		if not (value is int or value is float) or value < 0 or value != int(value):
+			return -1
+	if (event.brace_action_id == 0 or event.brace_actor_id == victim_id
+			or event.brace_blocked > event.blocked or event.blocked > event.raw_damage):
+		return -1
+	return int(event.brace_actor_id)
 
 
 func place(tip: Vector2, mark: Vector2, axis: Vector2, now: int) -> void:
