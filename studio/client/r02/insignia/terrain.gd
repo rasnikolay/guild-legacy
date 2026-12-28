@@ -20,6 +20,7 @@ var _names := {}
 var _roads: Array[Vector2i] = []
 var _selected := -1
 var _departure: Dictionary = {}
+var _shield_kind := ""
 var _pan: Tween
 var _destination := Vector2.ZERO
 
@@ -56,13 +57,14 @@ static func _id(value: Variant) -> int:
 	return -1
 
 
-func present(places: Array, index: int, edges: Array, route: Dictionary = {}) -> void:
+func present(places: Array, index: int, edges: Array, route: Dictionary = {}, left: int = -1) -> void:
 	var previous := _ids.duplicate()
 	_points.clear()
 	_names.clear()
 	_ids.clear()
 	_roads.clear()
 	_departure = {}
+	_shield_kind = ""
 	_selected = -1
 	for i in places.size():
 		var row: Variant = places[i]
@@ -85,6 +87,13 @@ func present(places: Array, index: int, edges: Array, route: Dictionary = {}) ->
 	# route can identify its task and difficulty, including during inspection.
 	if route.get("unlocked") == true and _ids.get(_id(route.get("location_id")), -1) == index:
 		_departure = route.duplicate()
+		# The owner matches the opening against the current path and lineup.
+		# A missing result or an unshielded room cannot imply a broken shield.
+		var risk: Variant = route.get("risk")
+		if left >= 0 and risk is Dictionary and _id(route.get("id")) >= 0:
+			var initial := _id(risk.get("final_shield"))
+			if initial > 0 and left <= initial:
+				_shield_kind = "shield_open" if left == 0 else "shield"
 	for edge in edges:
 		if not edge is Dictionary:
 			continue
@@ -219,18 +228,21 @@ func _selection(at: Vector2) -> void:
 	# to the inspected departure, never to the last victory or a hover.
 	var danger: Variant = _departure.get("danger")
 	var raised := _id(_departure.get("difficulty")) == 1 and _id(_departure.get("id")) >= 0
-	if not raised or not danger is String or danger.strip_edges().is_empty():
+	if raised and danger is String and not danger.strip_edges().is_empty():
+		for side: float in [0.0, PI]:
+			for i in range(-3,4):
+				var angle := side + i * 0.32
+				draw_arc(at, 44, angle - 0.115, angle + 0.115, 6, INK, 5, true)
+				draw_arc(at, 44, angle - 0.10, angle + 0.10, 6, LIGHT, 2.5, true)
+		if _shield_kind.is_empty():
+			Ledger.mark(self, at - Vector2(0,55), "danger", false)
+			return
+	if not _shield_kind.is_empty():
+		# Three pixels above the 80×80 keyboard focus, even in the top row.
+		Ledger.mark(self, at - Vector2(0,55), _shield_kind, true)
+	else:
 		draw_polyline(PackedVector2Array([at+Vector2(-9,-54),at+Vector2(0,-45),
 				at+Vector2(9,-54)]),LIGHT,4,true)
-		return
-	for side: float in [0.0, PI]:
-		for i in range(-3,4):
-			var angle := side + i * 0.32
-			draw_arc(at, 44, angle - 0.115, angle + 0.115, 6, INK, 5, true)
-			draw_arc(at, 44, angle - 0.10, angle + 0.10, 6, LIGHT, 2.5, true)
-	var shield := Ledger.icon("shield", true)
-	if shield != null:
-		draw_texture_rect(shield, Rect2(at - Vector2(11,63), Vector2(22,22)), false)
 
 
 func _gate(at: Vector2) -> void:
