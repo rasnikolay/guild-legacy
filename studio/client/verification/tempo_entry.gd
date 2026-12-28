@@ -20,22 +20,21 @@ func _check(ok: bool, clue: String) -> bool:
 
 
 func _isolated(folder: String, reopen: bool) -> bool:
-	if not folder.begins_with("/") or folder != folder.simplify_path() or folder.get_file() != "gl-studio-tempo_entry":
+	# studio_window проверяет сам HOME. Предки вне песочницы недоступны.
+	var home := OS.get_environment("HOME")
+	if home.is_empty() or home != home.simplify_path() or home != OS.get_environment("CFFIXED_USER_HOME"):
+		return false
+	if not home.begins_with("/private/tmp/") or home.get_file() != "sandbox" \
+			or not home.get_base_dir().get_file().begins_with("tempo_entry-") \
+			or folder != home.path_join("gl-studio-tempo_entry"):
+		return false
+	var sandbox := DirAccess.open(home)
+	if sandbox == null or sandbox.is_link(folder):
 		return false
 	var studio := folder.path_join("r02-studio-v4")
-	var parts: Array[String] = []
-	var path := folder
-	while path != path.get_base_dir():
-		parts.push_front(path)
-		path = path.get_base_dir()
-	parts.append(folder.path_join(".gl-test"))
-	parts.append(studio)
-	for part in parts:
-		var parent := DirAccess.open(part.get_base_dir())
-		if parent == null or parent.is_link(part):
-			return false
 	var directory := DirAccess.open(folder)
-	if directory == null or not directory.file_exists(".gl-test"):
+	if directory == null or directory.is_link(folder.path_join(".gl-test")) or directory.is_link(studio) \
+			or not directory.file_exists(".gl-test"):
 		return false
 	directory.include_hidden = true
 	if directory.get_files() != PackedStringArray([".gl-test"]):
@@ -44,7 +43,7 @@ func _isolated(folder: String, reopen: bool) -> bool:
 		return directory.get_directories().is_empty()
 	var copy := DirAccess.open(studio)
 	return directory.get_directories() == PackedStringArray(["r02-studio-v4"]) and copy != null \
-			and not copy.is_link("studio-current.bin") and copy.file_exists("studio-current.bin")
+			and not copy.is_link(studio.path_join("studio-current.bin")) and copy.file_exists("studio-current.bin")
 
 
 func _page(expected: String) -> bool:
