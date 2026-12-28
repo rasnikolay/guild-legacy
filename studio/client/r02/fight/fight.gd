@@ -521,7 +521,7 @@ func _set_muted(muted: bool) -> void:
 
 
 func between_rooms() -> bool:
-	var continues := _room < 3 or (_room == 3 and _view.get("order") == "blueprint") or bool(_view.get("run", {}).get("repeat", false))
+	var continues: bool = _room < 3 or (_room == 3 and _view.get("order") == "blueprint") or bool(_view.get("run", {}).get("repeat", false))
 	return continues and _phase in [Phase.SETTLING, Phase.WAITING] and is_visible_in_tree()
 
 

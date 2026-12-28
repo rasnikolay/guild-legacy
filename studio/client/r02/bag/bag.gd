@@ -373,7 +373,7 @@ func present(view: Dictionary) -> void:
 	_pin_enabled = view.get("pin_enabled", false)
 	var pin_id := _pin_id
 	_pin_id = ""
-	var marked := _chosen.has(pin_id) or (not _ordinary.is_empty() and _ordinary.chosen.has(pin_id))
+	var marked: bool = _chosen.has(pin_id) or (not _ordinary.is_empty() and _ordinary.chosen.has(pin_id))
 	_surplus_enabled = view.get("surplus_enabled", false)
 	var reviewing := not _offer.is_empty()
 	_rows.clear()
