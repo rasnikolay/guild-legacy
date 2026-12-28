@@ -401,7 +401,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_details.visible = _overview.visible
 	_chapter_text.hide()
 	if _overview.visible:
-		var linked := chapter_requested.has_connections() and not view.get("bonus", false)
+		var linked: bool = chapter_requested.has_connections() and not view.get("bonus", false)
 		for key in ["run_id", "attempt_id"]:
 			linked = linked and view.get(key) is String and not view[key].is_empty()
 		_overview.present(view, _moment, linked)
