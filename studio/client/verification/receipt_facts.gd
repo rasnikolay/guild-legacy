@@ -61,6 +61,9 @@ func _overview() -> void:
 		return
 	if not _find_recipient(page, view.duplicate(true)):
 		return
+	var loss := _loss(view.duplicate(true))
+	if not _last_hit(page, loss) or not _incompatible(page, loss) or not _prepare(page, loss):
+		return
 	report.erase("moment")
 	view.erase("briefing")
 	view.won = false
@@ -69,6 +72,118 @@ func _overview() -> void:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
 		return
 	_training(page)
+
+
+# Условный удар на шаге 173, независимо от общей длины похода.
+func _loss(view: Dictionary) -> Dictionary:
+	var slots := ["","","3","",""]
+	var member: Dictionary = view.members[1]
+	member.merge({"room":1, "actor_id":0, "hero_hp":0, "threat_report":{"fatal":{
+		"actor_id":1, "action_id":17, "tick":173, "threat":"heavy", "phase":"opening"}}}, true)
+	view.merge({"id":"8", "run_id":"8", "route_id":7, "difficulty":0, "can_adjust":true,
+		"slots":slots, "room":1, "won":false, "has_find":false, "steps":"675", "members":[member],
+		"receipt_home":{"heroes":[{"id":"2","name":"А","busy_reason":"Занят"},
+			{"id":"3","name":"А","busy_reason":""}],
+			"reports":[{"id":"8","attempt_id":"81","room":1,"won":false,"slots":slots.duplicate()}]}}, true)
+	view.battle.merge({"room":1, "ticks":675, "hero_hp":0, "moment":{"attack":"counter",
+		"hp":0,"actor_id":1,"victim_id":0,"hero_id":"3","action_id":17,"tick":173,
+		"threat":"heavy","damage":2,"blocked":1,"shield_loss":0,"shield":0}}, true)
+	return view
+
+
+func _last_hit(page: Receipt, view: Dictionary) -> bool:
+	var summary := page._overview
+	page.present(view)
+	if (summary._personal.text != "№3 А · Тыл 1 · здоровье 0" or not summary._sign.visible
+			or not summary._event.text.contains("шаг 173") or summary._event.text.contains("675")
+			or not summary._event.text.contains("Блок 1 · потеря здоровья 2")):
+		_fail("Поражение должно связать последний удар с местом героя и личным событием")
+		return false
+	var mismatches := {"hero_id":"2","actor_id":2,"victim_id":101,"action_id":18,
+		"hp":1,"tick":174,"threat":"flank","attack":"basic"}
+	for key in mismatches:
+		var wrong := view.duplicate(true)
+		wrong.battle.moment[key] = mismatches[key]
+		summary.present(wrong, {})
+		if summary._sign.visible or summary._event.text.contains("Блок") or not summary._event.text.contains("шаг 173"):
+			_fail("Личный факт не должен получать урон от другого контакта · " + str(key))
+			return false
+	var old := view.duplicate(true)
+	old.members[0].erase("threat_report")
+	old.battle.erase("moment")
+	old.erase("can_adjust")
+	page.present(old)
+	if summary.jump.visible or not page._retry.visible or not summary._event.text.contains("не сохранились"):
+		_fail("Старый итог должен сохранить обычную навигацию без выдуманного события")
+		return false
+	return true
+
+
+func _incompatible(page: Receipt, view: Dictionary) -> bool:
+	for reason in ["Изменился состав отряда.", "Разные залы или правила боя."]:
+		var other := view.duplicate(true)
+		other.previous = view.duplicate(true)
+		other.previous.attempt_id = "80"
+		other.comparable = false
+		other.compare_reason = reason
+		if reason.begins_with("Изменился"):
+			other.previous.members[0].hero_id = "2"
+			other.previous.slots[2] = "2"
+		else:
+			other.previous.battle.focused_power = false
+			other.battle.focused_power = true
+		page.present(other)
+		if page._results.text != "Без сравнения · " + reason:
+			_fail("Карточка должна сохранить отказ от сравнения при смене участника или правил")
+			return false
+	return true
+
+
+func _prepare(page: Receipt, view: Dictionary) -> bool:
+	var requests := []
+	page.adjust_requested.connect(func(id, attempt): requests.append([id, attempt, page.adjust_origin.duplicate(true)]))
+	page.present(view)
+	var jump := page._overview.jump
+	if not jump.has_focus() or jump.text != "Подготовить №3":
+		_fail("Свободный герой должен получить адресную подготовку независимо от занятого тёзки")
+		return false
+	jump.pressed.emit()
+	jump.pressed.emit()
+	var origin := {"run_id":"8","attempt_id":"81","hero_id":"3","route_id":7,
+		"difficulty":0,"slots":["","","3","",""],"quick":true}
+	if requests != [["3", "81", origin]]:
+		_fail("Подготовка должна передать одну попытку и все места ровно один раз")
+		return false
+	view.receipt_home.reports.push_front({"id":"9","attempt_id":"82"})
+	view.receipt_home.heroes[1].weapon = "5"
+	view.speed = 4
+	page.present(view)
+	page._retry.grab_focus()
+	page.resume_comparison("3", true, false, true, origin)
+	if not jump.has_focus() or requests.size() != 1 or not page._overview._event.text.contains("шаг 173"):
+		_fail("Возврат после завершения соседнего похода должен сохранить попытку и фокус")
+		return false
+	var busy := view.duplicate(true)
+	busy.receipt_home.heroes[1].busy_reason = "Занят"
+	page.present(busy)
+	if not page._quick.is_empty() or not page._retry.visible:
+		_fail("Занятому участнику нельзя предлагать быструю подготовку")
+		return false
+	var changed := view.duplicate(true)
+	changed.slots = ["3","","","",""]
+	changed.receipt_home.reports[1].slots = changed.slots.duplicate()
+	page.present(changed)
+	page.resume_comparison("3", true, false, true, origin)
+	if not page._retry.has_focus() or jump.visible:
+		_fail("При смене строя возврат не должен выбирать чужую подготовку")
+		return false
+	page.present(view)
+	view.receipt_home.reports[1].attempt_id = "83"
+	jump.pressed.emit()
+	if requests.size() != 1 or jump.visible or page._sent:
+		_fail("Устаревшая попытка не должна открыть подготовку")
+		return false
+	return true
 
 
 func _find_recipient(page: Receipt, view: Dictionary) -> bool:
