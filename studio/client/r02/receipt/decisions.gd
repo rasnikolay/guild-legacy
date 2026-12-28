@@ -329,6 +329,27 @@ static func _guard_effect(view: Dictionary, member: Dictionary) -> String:
 	return label + " · первый обход · поглощено %d из %d ед. общего блока за зал (1 пластина в бою = 1 ед.)." % [amount, total]
 
 
+# heavy_stagger хранит первый срыв автора. Только первый срыв в зале
+# расходует «Темп», поэтому при подтверждённом расходе это один эпизод.
+static func _tempo_step(view: Dictionary, member: Dictionary) -> String:
+	if not member.get("facts") is Dictionary or _stagger(member, view.members, counter(view.battle, "ticks")).is_empty():
+		return ""
+	var hit: Dictionary = member.facts.heavy_stagger
+	var target := _recipient(view.members, hit)
+	if (target.is_empty() or target.get("room") != member.room or view.slots.count(target.hero_id) != 1
+			or target.get("attempt_id", view.attempt_id) != view.attempt_id
+			or hit.get("attempt_id", view.attempt_id) != view.attempt_id or hit.get("room", member.room) != member.room
+			or not target.get("threat_report") is Dictionary or counter(target.threat_report.get("heavy"), "interrupted") <= 0):
+		return ""
+	for other in view.members:
+		if other.get("hero_id") == member.hero_id or not other.get("facts") is Dictionary:
+			continue
+		var earlier: Variant = other.facts.get("heavy_stagger")
+		if earlier is Dictionary and (counter(earlier, "tick") <= hit.tick or earlier.get("action_id") == hit.action_id):
+			return ""
+	return " · шаг %d" % hit.tick
+
+
 static func pair_effect(view: Dictionary, member: Dictionary) -> String:
 	if not member.get("pair_spent") is bool or not _recorded(view, member):
 		return ""
@@ -337,7 +358,9 @@ static func pair_effect(view: Dictionary, member: Dictionary) -> String:
 			if view.has(key) and view[key] != view.get("run_id"):
 				return ""
 		return _guard_effect(view, member)
-	if member.get("pair") != "tempo":
+	if (member.get("pair") != "tempo" or member.get("attempt_id", view.attempt_id) != view.attempt_id
+			or view.battle.get("attempt_id", view.attempt_id) != view.attempt_id
+			or (member.has("pair_blocked") and counter(member, "pair_blocked") != 0)):
 		return ""
 	var id: String = member.hero_id
 	var room := int(member.room)
@@ -352,6 +375,7 @@ static func pair_effect(view: Dictionary, member: Dictionary) -> String:
 		return label + " не израсходована." if saved <= 0 else ""
 	if counter(member, "interrupted") <= 0:
 		return ""
+	label += _tempo_step(view, member)
 	if saved < 0:
 		return label + " израсходована. Изменение отката неизвестно."
 	if saved == 0:
@@ -361,7 +385,7 @@ static func pair_effect(view: Dictionary, member: Dictionary) -> String:
 		unit = "шаг"
 	elif saved in [2, 3, 4, 22, 23, 24]:
 		unit = "шага"
-	return label + " · срыв тяжёлого удара сократил откат второго приёма на %d %s." % [saved, unit]
+	return label + " · срыв тяжёлого удара сократил откат второго приёма на %d %s. Кольцо в бою показывает долю от максимума." % [saved, unit]
 
 
 # Счётчик относится к приёму за зал, даже если изменилось его место.
