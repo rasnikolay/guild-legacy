@@ -1470,6 +1470,14 @@ func refresh_queued_departure() -> bool:
 	return not _intent.is_empty() and _refresh_before("depart")
 
 
+# Перевыпуск ключа, новый рекорд и чужой доход не меняют условий этой отправки.
+static func _departure_terms(route: Dictionary, background: bool) -> Dictionary:
+	var payout: Dictionary = route.payout if route.get("payout") is Dictionary else {}
+	return {"speed":2 if background else int(route.get("start_speed", 1)),
+		"grant":route.get("grant_version", 1), "gold":payout.get("gold"),
+		"metal":payout.get("metal"), "xp":payout.get("xp")}
+
+
 func _resume_departure(intent: Dictionary) -> void:
 	var route: Dictionary = _routes[_selected]
 	var index := _goal_index(route)
@@ -1477,6 +1485,20 @@ func _resume_departure(intent: Dictionary) -> void:
 			intent.protected != (index >= 0)) or (intent.repeating and not route.repeat_reason.is_empty()):
 		_status("Условия изменились. Проверьте отряд, цель и доступность повтора.", true)
 		_focus_selection()
+		return
+	var terms := _departure_terms(route, intent.background)
+	if terms != intent.terms:
+		var reason := "Изменилась награда. Проверьте условия и подтвердите поход заново."
+		if terms.speed != intent.terms.speed:
+			reason = "Темп изменился с ×%d на ×%d. Подтвердите поход заново." % [intent.terms.speed, terms.speed]
+		_status(reason, true)
+		if _chapter.visible:
+			_chapter.state.text = reason
+			_chapter.state.tooltip_text = reason
+		if intent.background:
+			(_modes if _modes.visible else _background).grab_focus()
+		else:
+			_depart.grab_focus()
 		return
 	_confirm(intent.background, intent.repeating, intent.away, intent.until_focus, intent.personal)
 
@@ -1495,7 +1517,7 @@ func _confirm(background := false, repeating := false, away := false, until_focu
 		_status("Личный рубеж или состав изменился. Проверьте условия повтора.", true)
 		_focus_selection()
 		return
-	_intent = {"tracked":not _tracked.key.is_empty(), "personal":personal, "until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
+	_intent = {"terms":_departure_terms(route, background), "tracked":not _tracked.key.is_empty(), "personal":personal, "until_focus":until_focus, "pair":selection(), "slots":_party.slots.duplicate(), "protected":index >= 0,
 		"background":background, "repeating":repeating, "away":away}
 	if _refresh_before("depart"):
 		return
