@@ -4,6 +4,7 @@ const Interface := preload("res://r02/insignia/interface.gd")
 const Overview := preload("res://r02/receipt/overview.gd")
 var _overview := Overview.new()
 var adjust_origin := {}
+var _cover_choice := {}
 var _quick := {}
 var _details := Button.new()
 var _journal := Button.new()
@@ -367,6 +368,8 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_workshop.tooltip_text = "Открыть мастерскую. Расход подтверждается отдельно."
 	_running = active
 	adjust_origin = {}
+	_cover_choice = {}
+	_adjust.disabled = false
 	_quick = {}
 	income.present(view, active)
 	remaining = {}
@@ -808,7 +811,9 @@ func _show_battle(report: Variant, members: Array) -> void:
 				recipient.button.text = "Итог · %s №%s" % [link.author_name, link.author_id]
 				recipient.button.tooltip_text = recipient.button.text
 			if link.get("previous_room", 0) > 0:
-				recipient.set_meta("cover_contact", Episodes.cover_contact(_attempt, link.previous_room, link.author_id))
+				var contact := Episodes.cover_contact(_attempt, link.previous_room, link.author_id)
+				recipient.set_meta("cover_contact", contact)
+				recipient.button.focus_entered.connect(_choose_cover.bind(contact))
 			%Battle.add_child(recipient)
 			%Battle.move_child(recipient, %Battle.get_node("Summary").get_index())
 			recipient.button.pressed.connect(_pick_recipient.bind(recipient))
@@ -849,8 +854,12 @@ func _pick_recipient(row: Recipient) -> void:
 
 
 func _pick_person(index: int) -> void:
-	if _sent or index >= _attempt.members.size():
+	if _sent or index < 0 or index >= _attempt.members.size():
 		return
+	if not _cover_choice.is_empty():
+		_cover_choice = {}
+		_adjust.disabled = false
+		_adjust.visible = not _running and _attempt.get("can_adjust", false)
 	_person = index
 	_show_battle(_attempt.battle, _attempt.members)
 	_arrange_actions(_attempt.won, _attempt.get("has_find", true), _running)
@@ -1018,6 +1027,45 @@ func _quick_origin() -> Dictionary:
 	return {}
 
 
+func _cover_origin(id: String, contact: Dictionary) -> Dictionary:
+	var origin := _origin_for(id, false)
+	var home: Variant = _attempt.get("receipt_home")
+	if (origin.is_empty() or not home is Dictionary or not home.get("campaign_id") is String or home.campaign_id.is_empty()
+			or contact.is_empty() or id not in [contact.author, contact.hit.victim_id]
+			or Episodes.cover_contact(_attempt, contact.room, contact.author) != contact):
+		return {}
+	var ids := []
+	for member in _attempt.members:
+		if not _positive_id(member.hero_id) or member.hero_id in ids:
+			return {}
+		ids.append(member.hero_id)
+	if origin.slots.filter(func(slot): return slot != "") != ids:
+		return {}
+	origin.cover_contact = contact
+	origin.campaign_id = home.campaign_id
+	return origin
+
+
+func _cover_problem(id: String) -> String:
+	if _cover_choice.get("origin", {}).is_empty() or _cover_choice.origin != _cover_origin(id, _cover_choice.contact):
+		return "Запись изменилась. Откройте итог заново."
+	if _attempt.get("can_adjust") != true or _running:
+		return "Для этого итога доступен только просмотр."
+	if _free_member(_attempt.receipt_home, id).is_empty():
+		return "Герой №%s недоступен для подготовки." % id
+	return ""
+
+
+func _choose_cover(contact: Dictionary) -> void:
+	var id: String = _attempt.members[_person].hero_id
+	_cover_choice = {"contact":contact, "origin":_cover_origin(id, contact)}
+	var reason := _cover_problem(id)
+	_adjust.visible = true
+	_adjust.disabled = not reason.is_empty()
+	_adjust.text = reason if _adjust.disabled else "Изменить строй или набор · %s №%s" % [_attempt.members[_person].name, id]
+	_adjust.tooltip_text = reason if _adjust.disabled else "Тот же маршрут и сложность. Esc вернёт к прикрытию."
+
+
 func _adjust_hero(quick := false) -> void:
 	if _sent or not _adjust.is_visible_in_tree():
 		return
@@ -1025,7 +1073,16 @@ func _adjust_hero(quick := false) -> void:
 		show_error("Условия изменились. Откройте итог заново.")
 		return
 	var id: String = _attempt.members[_person].hero_id
-	adjust_origin = _origin_for(id, quick)
+	if not quick and not _cover_choice.is_empty():
+		var reason := _cover_problem(id)
+		if not reason.is_empty():
+			_fill(%Message, reason)
+			_adjust.text = reason
+			_adjust.disabled = true
+			return
+		adjust_origin = _cover_choice.origin
+	else:
+		adjust_origin = _origin_for(id, quick)
 	_sent = true
 	adjust_requested.emit(id, _attempt.attempt_id)
 
@@ -1044,6 +1101,19 @@ func _compare_hero() -> void:
 
 
 func resume_comparison(hero_id: String, forecast := false, personal := false, adjusting := false, origin := {}) -> void:
+	if adjusting and origin.has("cover_contact"):
+		var contact: Dictionary = origin.cover_contact
+		if origin == _cover_origin(hero_id, contact):
+			for i in _attempt.members.size():
+				if _attempt.members[i].hero_id == hero_id:
+					_pick_person(i)
+					break
+			for child in %Battle.get_children():
+				if child is Recipient and child.get_meta("cover_contact", {}) == contact:
+					child.button.grab_focus()
+					return
+		show_error("Не удалось подтвердить прежнее прикрытие. Проверьте итог.")
+		return
 	if adjusting and not origin.is_empty():
 		var quick: bool = origin.get("quick", false)
 		if origin != _origin_for(hero_id, quick) or (quick and origin != _quick_origin()):
