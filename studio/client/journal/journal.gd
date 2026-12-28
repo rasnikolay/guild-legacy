@@ -19,6 +19,7 @@ var _current := -1
 var _list: ScrollContainer
 var _reader: ScrollContainer
 var _turn: Tween
+var _stamp := preload("res://r02/insignia/record_stamp.gd").new()
 var _source := OptionButton.new()
 var _compare := Button.new()
 
@@ -29,6 +30,8 @@ func _ready() -> void:
 	_close.pressed.connect(close_requested.emit)
 	_close.theme = _button_theme(false)
 	_row_theme = _button_theme(true)
+	_folio.add_child(_stamp)
+	_stamp.position = Vector2(528,586)
 	_folio.add_child(_source)
 	_source.theme = _close.theme
 	_source.position = Vector2(596,590)
@@ -55,15 +58,16 @@ func present(entries: Array, bookmark := {}) -> void:
 			if title.is_empty():
 				continue
 			var links := []
-			if item.get("compare") is Array:
+			var observations := _lines(item.get("observations"))
+			if item.get("compare") is Array and item.compare.size() <= observations.size():
 				for link in item.compare:
-					if link is Dictionary and link.has_all(["route_id","difficulty","grant_version","index"]) and link.get("label") is String and not link.label.strip_edges().is_empty():
+					if link is Dictionary and link.has_all(["route_id","difficulty","grant_version","index"]) and link.get("color") is String and not link.color.is_empty() and link.get("label") is String and not link.label.strip_edges().is_empty():
 						links.append(link.duplicate(true))
 			_entries.append({
 				"id":item.id, "compare":links,
 				"title": title,
 				"body": item.body.strip_edges() if item.get("body") is String else "",
-				"observations": _lines(item.get("observations")),
+				"observations": observations,
 				"sources": _lines(item.get("sources")),
 				"portrait": item.portrait if item.get("portrait") is Texture2D else null,
 			})
@@ -167,6 +171,7 @@ func _select(index: int, animate: bool = true) -> void:
 	_close.focus_next = _close.get_path_to(row)
 	_close.focus_previous = _close.focus_next
 	_clear_page()
+	_stamp.present(_entries[index])
 	for link in _entries[index].compare:
 		_source.add_item(link.label)
 		_source.get_popup().set_item_tooltip(_source.item_count-1,link.label)
@@ -196,6 +201,7 @@ func _select(index: int, animate: bool = true) -> void:
 
 
 func _clear_page() -> void:
+	_stamp.present({})
 	_source.clear()
 	_source.hide()
 	_source.tooltip_text = ""

@@ -1990,6 +1990,8 @@ func inspect_source(link: Dictionary) -> bool:
 		var index: Variant = link.get("index")
 		if not (index is int or index is float) or index < 0 or index >= route.loot.size() or int(index) != index:
 			return false
+		if not link.get("color") is String or route.loot[int(index)].get("color") != link.color:
+			return false
 		var context := {"inspect_pair":Navigator.pair(route),"inspect_index":int(index)}
 		if LootSources.compare(_routes,route,context).get("index") != index:
 			return false
