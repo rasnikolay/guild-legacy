@@ -485,7 +485,8 @@ func _bar_rect() -> Rect2:
 	var offset := -22.0 if _hero else (0.0 if _compact else 14.0)
 	var center := Vector2(offset, 46.0 if _compact else _radius * 0.66 + 19.0).round()
 	if _bar_above:
-		center.y = -148.0 if _armored else -112.0
+		# Leave room for the blade tip at the top of the windup.
+		center.y = -148.0 if _armored else -136.0
 	var span := 58.0 if _compact else (92.0 if _hero or _armored else 72.0)
 	var height := 14.0 if _guard > 0.0 else 6.0
 	return Rect2(center - Vector2(span * 0.5, 3), Vector2(span, height))
