@@ -7,7 +7,7 @@ use guild_systems::{
     inventory::Quality,
     salvage,
     skills::focus::{Requires, Research},
-    treasury::{Amount, FIRST_WIN_METAL},
+    treasury::Amount,
 };
 use std::cell::OnceCell;
 
@@ -58,6 +58,26 @@ fn salvage_source(s: &State, keep: &[guild_systems::ids::ItemId]) -> Option<Valu
     )
 }
 
+// Это число полных побед при неизменной выдаче, а не разрешение на серию.
+fn gold_wins(s: &State, offer: &Offer, gold: u64) -> Option<u64> {
+    let v = offer.variant;
+    if gold == 0
+        || offer.reward.gold == 0
+        || atlas_data::latest(v.route, v.difficulty)? != offer.grant
+        || atlas_data::reward(offer.grant)? != offer.reward
+    {
+        return None;
+    }
+    let count = gold.div_ceil(offer.reward.gold);
+    offer.wins.checked_add(count)?;
+    s.treasury.wins().checked_add(count)?;
+    s.treasury
+        .balance()
+        .gold
+        .checked_add(count.checked_mul(offer.reward.gold)?)?;
+    Some(count)
+}
+
 pub(super) fn route_source(s: &State, missing: Amount, approach: bool) -> Option<Value> {
     let busy = s.training_busy();
     let offer = atlas_data::variants()
@@ -104,20 +124,33 @@ pub(super) fn route_source(s: &State, missing: Amount, approach: bool) -> Option
         let item = s.reward_preview(entry.spec).ok()?;
         loot.push(json!({"name":crate::gear::item_title(&item),"percent":entry.percent,"base":entry.spec.base}));
     }
-    let bonus = if s.treasury.wins() == 0 {
-        FIRST_WIN_METAL
-    } else {
-        0
+    let reward = offer.reward;
+    let balance = s.treasury.after_victory(reward.gold).ok()?.balance();
+    let bonus = balance.metal.checked_sub(s.treasury.balance().metal)?;
+    let after = Amount {
+        gold: missing.gold.saturating_sub(reward.gold),
+        metal: missing.metal.saturating_sub(bonus),
     };
-    let mut text = format!("{} · {} золота за победу.", v.title, offer.reward.gold);
+    let wins = if approach {
+        None
+    } else {
+        gold_wins(s, &offer, missing.gold)
+    };
+    let mut text = format!(
+        "{} · при победе +{} золота, каждому +{} опыта.",
+        v.title, reward.gold, reward.experience
+    );
     if bonus > 0 {
         text.push_str(&format!(" За первую победу +{bonus} металла один раз."));
     }
-    if missing.metal > bonus {
-        text.push_str(" +1 металл за разбор подходящей вещи.");
+    if after.metal > 0 {
+        text.push_str(" Металл — за отдельный разбор свободных вещей.");
     }
     Some(
-        json!({"kind":"route","route_id":v.route,"difficulty":v.difficulty,"gold":offer.reward.gold,"first_win_metal":bonus,"loot":loot,"text":text}),
+        json!({"kind":"route","route_id":v.route,"difficulty":v.difficulty,
+        "title":v.title,"condition":v.condition,"grant_version":offer.grant.version,
+        "gold":reward.gold,"xp":reward.experience,"first_win_metal":bonus,
+        "missing_after":amount(after),"gold_wins":wins,"loot":loot,"text":text}),
     )
 }
 
@@ -144,7 +177,14 @@ impl Sources {
             && missing.metal > 0
             && let Some(source) = self.salvage.get_or_init(|| salvage_source(s, &self.keep))
         {
-            return source.clone();
+            let mut row = source.clone();
+            if let Some(metal) = source["metal"].as_u64() {
+                row["missing_after"] = amount(Amount {
+                    gold: 0,
+                    metal: missing.metal.saturating_sub(metal),
+                });
+            }
+            return row;
         }
         if missing != Amount::default() || p.requires().first_win && s.treasury.wins() == 0 {
             return route_source(s,missing,false).unwrap_or_else(||{
@@ -307,11 +347,67 @@ mod tests {
         assert_eq!(r["source"]["route_id"], 0);
         assert_eq!(r["source"]["difficulty"], 0);
         assert_eq!(r["source"]["first_win_metal"], 2);
+        assert_eq!(r["source"]["missing_after"], json!({"gold":0,"metal":0}));
         assert_eq!(r["source"]["loot"][0]["percent"], 100);
         assert_eq!(r["missing"], json!({"gold":5,"metal":2}));
         assert_eq!(r["have"], json!({"gold":0,"metal":0}));
         assert_eq!(s, original);
     }
+    #[test]
+    fn пять_побед_должны_покрыть_золото_без_зачёта_будущих_вещей() {
+        let mut s = state();
+        s.skills.training = true;
+        for route in 0..=2 {
+            s.trails
+                .history
+                .wins
+                .insert(atlas_data::latest(route, 0).unwrap(), 1);
+        }
+        s.treasury = Treasury::from_validated(Amount::default(), 3);
+        let before = s.clone();
+        let row = focus(&s, FOUNDER, "guild_drill", "").unwrap();
+        let source = &row["source"];
+        let key = atlas_data::latest(2, 1).unwrap();
+        assert_eq!(row["missing"], json!({"gold":60,"metal":6}));
+        assert_eq!(source["route_id"], key.route);
+        assert_eq!(source["difficulty"], key.difficulty);
+        assert_eq!(source["grant_version"], key.version);
+        assert_eq!(
+            source["condition"],
+            atlas_data::get(2, 1).unwrap().condition
+        );
+        assert_eq!(source["xp"], 70);
+        assert_eq!(source["gold"], 13);
+        assert_eq!(source["gold_wins"], 5);
+        assert_eq!(source["missing_after"], json!({"gold":47,"metal":6}));
+        assert_eq!(s, before);
+        for n in 1..=5 {
+            s.treasury = s
+                .treasury
+                .after_victory(atlas_data::reward(key).unwrap().gold)
+                .unwrap();
+            let status = Research::parse("guild_drill").unwrap().status(&s);
+            assert_eq!(status.missing.gold == 0, n == 5);
+            assert_eq!(status.missing.metal, 6);
+        }
+    }
+
+    #[test]
+    fn оценка_побед_не_должна_переноситься_на_чужую_версию_награды() {
+        let s = state();
+        let mut o = Offer::new(
+            "source",
+            &s.trails.history.wins,
+            atlas_data::get(0, 0).unwrap(),
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(gold_wins(&s, &o, o.reward.gold), Some(1));
+        o.grant.version = 0;
+        assert_eq!(gold_wins(&s, &o, o.reward.gold), None);
+    }
+
     #[test]
     fn отчёт_должен_вернуть_к_свежему_просмотру_без_готового_ключа() {
         let mut s = state();
@@ -368,12 +464,15 @@ mod tests {
         assert_eq!(r["reason"], "Нужен 1 металл.");
         assert_eq!(r["source"]["kind"], "salvage");
         assert_eq!(r["source"]["item_id"], free.get().to_string());
+        assert_eq!(r["source"]["missing_after"], json!({"gold":0,"metal":0}));
         assert_eq!(r["funded"], false);
         assert_eq!(s.treasury.balance().metal, 9);
         s.inventory.set_pinned(free, true).unwrap();
         let next = focus(&s, FOUNDER, "joint_study", "").unwrap();
         assert_eq!(next["source"]["kind"], "route");
         assert_eq!(next["missing"]["metal"], 1);
+        assert_eq!(next["source"]["missing_after"]["metal"], 1);
+        assert!(next["source"]["gold_wins"].is_null());
     }
     #[test]
     fn занятость_должна_отключить_только_покупку() {
