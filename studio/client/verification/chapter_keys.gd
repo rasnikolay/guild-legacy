@@ -139,7 +139,7 @@ func _visit() -> void:
 	if not _formation(screen,view) or not _chapter_hero(screen,view) or not _tempo_refresh(screen,view):
 		quit(1)
 		return
-	if not _exchange() or not _first_payment() or not _inspect():
+	if not _role_return(screen,view) or not _exchange() or not _first_payment() or not _inspect():
 		quit(1)
 		return
 	print("GL_CHAPTER_KEYS_OK")
@@ -237,7 +237,9 @@ func _inspect() -> bool:
 	board.picked.connect(func(i): choices.append(i))
 	var row := {"id":2,"scene_id":0,"location_id":2,"location":"А","difficulty":0,"title":"А",
 		"unlocked":true,"key":"","wins":"3","best":"10 с","payout":{"gold":7,"xp":40,"missing_after":{"gold":2,"metal":0}}}
+	row.goal = "Проверьте первый путь"
 	var harder := row.duplicate(true)
+	harder.goal = "Проверьте второй путь"
 	harder.merge({"key":"go","difficulty":1,"condition":"retinue","wins":"0","best":"",
 		"payout":{"gold":9,"xp":50,"missing_after":{"gold":0,"metal":0}}},true)
 	var closed := row.duplicate(true)
@@ -246,13 +248,16 @@ func _inspect() -> bool:
 	if board._pins.size() != 1 or not board._facts.get_parsed_text().contains("2 золота"):
 		push_error("Открытое место без ключа должно остаться видимым с остатком")
 		return false
+	if not board._pins[0].has_focus() or board._steps[0].visible or board._objective.text != row.goal or board._facts.get_parsed_text().contains(row.goal):
+		push_error("При одном месте цель должна заменить повтор названия без смены фокуса")
+		return false
 	for key in [KEY_ENTER,KEY_RIGHT]:
 		var event := InputEventKey.new()
 		event.keycode = key
 		event.pressed = true
 		board.handle(event)
 	var text := board._facts.get_parsed_text()
-	if not choices.is_empty() or not text.contains("9 золота") or text.contains("Рекорд") or not text.contains("хватит"):
+	if board._objective.text != harder.goal or not choices.is_empty() or not text.contains("9 золота") or text.contains("Рекорд") or not text.contains("хватит"):
 		push_error("Осмотр другой сложности должен сменить прогноз и рекорд без применения")
 		return false
 	var accept := InputEventKey.new()
@@ -413,6 +418,52 @@ func _tempo_refresh(screen, view: Dictionary) -> bool:
 		if _sent != [{"op":"depart","key":"fresh","slots":draft.company.slots}]:
 			push_error("При тех же условиях нужна ровно одна отправка со свежим ключом")
 			return false
+	screen.discard()
+	screen.hide()
+	return true
+
+
+func _role_return(screen, view: Dictionary) -> bool:
+	var draft := view.duplicate(true)
+	draft.runs = []
+	draft.compare_enabled = true
+	var hero: Dictionary = draft.company.heroes[0]
+	hero.busy_reason = ""
+	hero.sets = [{"name":"А","reason":"","key":"a"},{"name":"Б","reason":"","key":"b"}]
+	var role := {"id":"guard","title":"Страж","effect":"Охраняет союзника"}
+	draft.party_home = {"hero_id":"2","heroes":[{"id":"2","name":"Ира","role":null},
+		{"id":"1","name":"Ира","role":role}]}
+	screen.show()
+	screen.present(draft)
+	var party = screen._party
+	var panel = screen._comparison
+	_sent.clear()
+	screen.get_node("%Company").pressed.emit()
+	party._compare.pressed.emit()
+	var rows := []
+	for i in 2:
+		rows.append({"preset":i,"name":hero.sets[i].name,"role":role,"matches_current":true,
+			"reason":"","items":[],"skills":""})
+	var answer := {"route_id":7,"difficulty":0,"hero_id":"1","room":1,"sets":rows}
+	screen.receive_comparison(answer)
+	if not panel._heading.text.contains("Страж") or not panel._columns.all(func(node): return node.get_parsed_text().contains("Как сейчас")):
+		push_error("Оба набора могут совпадать с экипировкой выбранного героя")
+		return false
+	panel._rooms[1].pressed.emit()
+	answer.room = 2
+	rows[1].role = null
+	rows[1].matches_current = false
+	rows[1].reason = "Нет клинка"
+	screen.receive_comparison(answer)
+	var text: String = panel._columns[1].get_parsed_text()
+	if not text.contains("Нет клинка") or text.contains("Страж") or not panel._columns[0].get_parsed_text().contains(role.effect):
+		push_error("У пустого набора нужна причина без роли соседнего набора")
+		return false
+	panel._columns[0].grab_focus()
+	_key(KEY_ESCAPE)
+	if not party._sets[0].has_focus() or party._chosen != "1" or _sent.size() != 2 or not _sent.all(func(row): return row.op == "compare_sets"):
+		push_error("Esc должен вернуть к тому же набору без применения")
+		return false
 	screen.discard()
 	screen.hide()
 	return true
