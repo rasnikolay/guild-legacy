@@ -417,7 +417,6 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		message = (outcome + "\n" + message).strip_edges()
 	if not active and not Overview.solo_loss(view).is_empty() and not view.get("goal_selected", false):
 		message = "Перед повтором можно изменить строй или набор героя."
-	_fill(%Message, message)
 	_fill_rewards(view if won else {})
 	_grant_party.clear()
 	_grant_title.text = ""
@@ -427,9 +426,19 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_attempt = view
 	_journal.visible = not _journal_id().is_empty()
 	_journal.tooltip_text = "Открыть запись о находке №%s · %s" % [view.find_id, view.title] if _journal.visible else ""
+	if _journal.visible and view.journal_link.get("tasks") == true:
+		_journal.tooltip_text += ". Сравнить задачи без смены цели."
+		var note: Variant = view.journal_link.get("text")
+		if (view.get("goal_selected") == true and view.get("goal_met") == false
+				and note is String and not note.strip_edges().is_empty()):
+			message = (message + "\n" + note.strip_edges()).strip_edges()
+			_journal.tooltip_text += " " + note.strip_edges()
+	_fill(%Message, message)
 	_journal.accessibility_description = _journal.tooltip_text
 	_show_episodes()
 	find_origin = {} if active else preload("res://r02/gear/find_trip.gd").capture(view, hero_id)
+	if view.get("journal_id") == "shift" and (view.get("has_find") != true or not _positive_id(view.get("find_id"))):
+		find_origin = {}
 	_moment = Decisions.moment(view)
 	_person = 0
 	var preferred: String = view.get("review_hero", _moment.get("hero", ""))
@@ -1130,6 +1139,8 @@ func _bag_action() -> void:
 
 
 func _gear_action() -> void:
+	if not _gear.is_visible_in_tree():
+		return
 	if _auto:
 		_report("")
 	else:
@@ -1199,6 +1210,10 @@ func _toggle_details() -> void:
 
 # Право на запись приходит вместе с выдачей этой попытки. Вещи
 # в сумке уже может не быть, и выбор героя здесь ничего не меняет.
+static func _positive_id(number: Variant) -> bool:
+	return number is String and number.is_valid_int() and number.left(1) not in ["0", "+", "-"]
+
+
 func _journal_id() -> String:
 	if _running or _attempt.get("won") != true or not journal_requested.has_connections():
 		return ""
@@ -1210,6 +1225,8 @@ func _journal_id() -> String:
 	var link: Variant = _attempt.get("journal_link")
 	if not link is Dictionary or Decisions.counter(link, "index") < 0:
 		return ""
+	if (id == "shift") != (link.get("tasks") == true):
+		return ""
 	for field in ["route_id", "difficulty", "grant_version"]:
 		if Decisions.counter(link, field) < 0 or link[field] != _attempt.get(field):
 			return ""
@@ -1219,8 +1236,7 @@ func _journal_id() -> String:
 	if _attempt.has("color") and _attempt.color != link.color:
 		return ""
 	for key in ["run_id", "attempt_id", "find_id"]:
-		var number: Variant = _attempt.get(key)
-		if not number is String or not number.is_valid_int() or number.left(1) in ["0", "+", "-"]:
+		if not _positive_id(_attempt.get(key)):
 			return ""
 	return id
 
@@ -1284,7 +1300,10 @@ func _follow_result() -> void:
 
 func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	_back.show()
-	_gear.visible = not active and (not won or %Item.visible)
+	var task_issue: bool = _attempt.get("journal_id") == "shift"
+	if task_issue:
+		has_find = _attempt.get("has_find") == true and _positive_id(_attempt.get("find_id"))
+	_gear.visible = not active and (not won or (%Item.visible and (not task_issue or has_find)))
 	_gear.text = "К предмету" if won and has_find else "Снаряжение"
 	_gear.tooltip_text = ""
 	_retry.tooltip_text = ""
