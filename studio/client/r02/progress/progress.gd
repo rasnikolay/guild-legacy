@@ -278,7 +278,7 @@ func open_pairs(preset := -1) -> void:
 	$Page.hide()
 	_skills.hide()
 	var steps: Dictionary = _view.get("pair_steps",{})
-	var offered := not steps.is_empty() and (preset == steps.preset or (preset < 0 and not steps.choices.is_empty()))
+	var offered: bool = not steps.is_empty() and (preset == steps.preset or (preset < 0 and not steps.choices.is_empty()))
 	if offered:
 		preset = int(steps.preset)
 	_pairs.present(_view, true, "К наборам" if _from_sets else "К умениям", maxi(0, preset))
