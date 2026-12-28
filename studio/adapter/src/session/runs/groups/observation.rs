@@ -88,3 +88,47 @@ fn сдвиг_без_смены_очерёдности_должен_снять_�
     assert!(view["last_room"].is_object());
     assert!(view["watched_room"].is_null());
 }
+
+#[test]
+fn сравнение_должно_показать_фрагмент_только_после_подтверждения_похода() {
+    let (mut s, offer, places, _) = crate::company::comparison::clip_example();
+    let slots = places.map(|n| n.map_or_else(String::new, |id| id.get().to_string()));
+    let cmd = atlas::depart(&s, "map", &offer.key, Some(slots.clone())).unwrap();
+    s = s.apply(s.revision, cmd).unwrap().unwrap();
+    let mut live = Live::restore(&s).unwrap();
+    for _ in 0..3 {
+        assert!((0..1000).any(|_| live.pulse(&s, 1).unwrap()["settle"] == true));
+        let next = live.settle(&s).unwrap();
+        assert!(
+            live.memory
+                .confirmed_plan(&s, offer.grant, places, 2)
+                .is_none()
+        );
+        s = next;
+        if s.active.is_some() {
+            live.memory.confirm(&s);
+        }
+    }
+    assert!(s.last.unwrap().reward.is_some());
+    let key = atlas::offer(&s, "again", offer.variant).unwrap().key;
+    let lookup = |live: &Live, places| {
+        atlas::compare(&s, "again", &key, places, "1", 2, Some(&live.memory)).unwrap()
+    };
+    assert!(
+        live.memory
+            .confirmed_plan(&s, offer.grant, places, 3)
+            .is_none()
+    );
+    live.memory.confirm(&s);
+    let shown = lookup(&live, slots.clone());
+    assert_eq!(shown["clip"]["room"], 2);
+    assert_eq!(shown["clip"]["key"], key);
+    assert!(
+        lookup(&Live::restore(&s).unwrap(), slots.clone())
+            .get("clip")
+            .is_none()
+    );
+    let mut shifted = slots;
+    shifted.swap(1, 2);
+    assert!(lookup(&live, shifted).get("clip").is_none());
+}

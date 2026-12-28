@@ -318,6 +318,9 @@ fn sharpen_preview(
 }
 
 #[cfg(test)]
+pub(crate) use tests::clip_example;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use guild_systems::{
@@ -392,7 +395,7 @@ mod tests {
         (s, offer, ally)
     }
 
-    fn clip_example() -> (State, Offer, Slots, [u8; 32]) {
+    pub(crate) fn clip_example() -> (State, Offer, Slots, [u8; 32]) {
         use guild_systems::{campaign::Command, roster::company::Change, skills};
         let apply = |s: &State, cmd| s.apply(s.revision, cmd).unwrap().unwrap();
         let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
