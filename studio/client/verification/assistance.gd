@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Decisions := preload("res://r02/receipt/decisions.gd")
 const Assistance := preload("res://r02/receipt/assistance.gd")
 
 
@@ -84,7 +85,25 @@ func _scope() -> String:
 	return ""
 
 
+func _credit() -> bool:
+	var view := _report()
+	# Остальные условия перехода выполнены. Меняем только личный счётчик.
+	view.members[0].damage_taken = 1
+	var links: Array[Dictionary] = []
+	Decisions.cover_links("1", view.members, 100, links)
+	var note := Assistance.note(view)
+	if note.get("kind") != "mutual" or not links.is_empty() or view.members[1].useful.cover != 0:
+		return false
+	view.members[1].useful.cover = 1
+	Decisions.cover_links("1", view.members, 100, links)
+	return links.size() == 1 and links[0].author_id == "2" and Assistance.note(view) == note
+
+
 func _initialize() -> void:
+	if not _credit():
+		push_error("Подпись о встречной помощи не должна давать личный зачёт")
+		quit(1)
+		return
 	if not _directions():
 		push_error("Направления помощи должны принадлежать одной паре без повторного зачёта")
 		quit(1)

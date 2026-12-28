@@ -79,6 +79,8 @@ static func _action(hit: Variant, ticks: int) -> bool:
 	return tick >= 76 and tick < ticks and Amount._amount(hit, "action_id") > 0
 
 
+# best_guard подтверждает поглощение даже без личного зачёта useful.cover.
+# Для перехода к зачтённому приёму Decisions проверяет счётчик отдельно.
 static func _cover(author: String, hit: Variant, names: Dictionary, ticks: int) -> String:
 	if not _action(hit, ticks) or hit.get("by_attack") != "cover":
 		return ""
