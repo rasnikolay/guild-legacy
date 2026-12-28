@@ -736,15 +736,18 @@ func _show_battle(report: Variant, members: Array) -> void:
 		var tempo := "" if _running else Decisions.tempo(_attempt, member)
 		var history := Decisions.comparison(_attempt, _person)
 		if not tempo.is_empty():
-			history += "\n" + tempo
+			history += "\nПопытка №%s · %s" % [_attempt.attempt_id, tempo]
 		if not note.is_empty():
 			history += "\nПоследний зал · " + note
 		_fill(_results, history)
 		_compare.text = ("Настроить наборы · " if _forecast.visible else "Сравнить наборы · ") + member.name
 		_compare.tooltip_text = ""
-		if not note.is_empty() and not _free_member(_attempt.get("receipt_home"), member.hero_id).is_empty():
+		if (not note.is_empty() or not tempo.is_empty()) and not _free_member(_attempt.get("receipt_home"), member.hero_id).is_empty():
 			_compare.text = "№%s · проверить приёмы в наборах" % member.hero_id
 			_compare.tooltip_text = "%s №%s · сравнить текущие наборы без применения." % [member.name, member.hero_id]
+			if note.is_empty():
+				_compare.text = "№%s · проверить связки в наборах" % member.hero_id
+				_compare.tooltip_text += " Проверьте связку и обе вещи перед выбором."
 		_compare.accessibility_description = _compare.tooltip_text
 		_forecast_caption(member, int(report.room))
 		_compare.clip_text = true

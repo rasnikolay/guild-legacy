@@ -330,4 +330,12 @@ static func comparison(view: Dictionary, index: int) -> String:
 			old.facts.hp_dealt, now.facts.hp_dealt, old.facts.shield_removed, now.facts.shield_removed])
 		if old.facts.get("shield_contacts") != null and now.facts.get("shield_contacts") != null:
 			lines.append("Попадания по щиту %d → %d" % [old.facts.shield_contacts, now.facts.shield_contacts])
+	# Колонки относятся к попыткам. Нынешние наборы могли поменяться.
+	if (view.get("comparable") == true and prior.attempt_id != view.get("attempt_id")
+			and view.battle.get("focused_power") is bool
+			and prior.battle.get("focused_power") == view.battle.focused_power
+			and not tempo(view, now).is_empty()):
+		var previous := tempo(prior, old)
+		if not previous.is_empty():
+			lines.append("Попытка №%s · %s" % [prior.attempt_id, previous])
 	return "\n".join(lines)
