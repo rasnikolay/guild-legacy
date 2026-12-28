@@ -3,11 +3,13 @@ extends Control
 signal closed()
 signal travel(destination: String, goal: Dictionary)
 
+const Art := preload("res://r02/gear/art.gd")
 const SLOTS := ["Клинок", "Броня", "Перчатки", "Ботинки"]
 var _sets: Array = []
 var _rows: Array = []
 var _preset := OptionButton.new()
 var _slot := OptionButton.new()
+var _sample := Control.new()
 var _list := ItemList.new()
 var _detail := RichTextLabel.new()
 var _stop := CheckBox.new()
@@ -51,6 +53,11 @@ func _ready() -> void:
 	_preset.fit_to_longest_item = false
 	_place(_preset, Rect2(40, 86, 360, 48))
 	_place(_slot, Rect2(412, 86, 202, 48))
+	_slot.fit_to_longest_item = false
+	_place(_sample, Rect2(566, 86, 48, 48))
+	_sample.mouse_filter = MOUSE_FILTER_IGNORE
+	_sample.hide()
+	_sample.draw.connect(_draw_sample)
 	for title in SLOTS:
 		_slot.add_item(title)
 	_preset.item_selected.connect(_filter)
@@ -126,7 +133,30 @@ func _refresh(context: Dictionary) -> void:
 		_choose(current)
 		_list.grab_focus()
 	else:
+		_refresh_sample()
 		_slot.grab_focus()
+
+
+func _refresh_sample() -> void:
+	var slot: Variant = _row.get("slot")
+	var shape: Variant = _row.get("shape")
+	var tint: Variant = _row.get("color")
+	_sample.visible = ((slot is int or slot is float) and slot == _slot.selected
+			and slot >= 0 and slot < Art.SHAPES.size()
+			and shape is String and shape in Art.SHAPES[int(slot)]
+			and tint is String and Art.TIERS.has(tint)
+			and not _row.get("key", "").is_empty() and not _row.get("name", "").is_empty())
+	_slot.size.x = 146 if _sample.visible else 202
+	_detail.accessibility_description = ("Образец · %s. Отделка находки может отличаться." % _row.name
+			if _sample.visible else "")
+	_sample.queue_redraw()
+
+
+func _draw_sample() -> void:
+	if _sample.visible:
+		# The owner and protection in the row describe the previous item.
+		var sample := {"shape":_row.shape, "color":_row.color}
+		Art.new(_sample).icon(_sample.size * 0.5, _slot.selected, sample, 21.0)
 
 
 static func _chance(row: Dictionary) -> String:
@@ -168,8 +198,11 @@ func _change_source(index: int) -> void:
 
 func _choose(index: int) -> void:
 	_row = _rows[index]
+	_refresh_sample()
 	var item := _row
 	var lines := PackedStringArray(["%s · %s · %s%% за победу" % [item.title, item.name, item.percent]])
+	if _sample.visible:
+		lines[0] = "Образец · " + lines[0] + ". Отделка находки может отличаться."
 	_routes.clear()
 	var sources: Array = item.get("sources",[]).filter(func(source): return _source_row(source) >= 0)
 	_routes.visible = not sources.is_empty()
