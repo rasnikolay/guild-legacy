@@ -128,7 +128,9 @@ func _render(index: int) -> void:
 		var state := "достигнут" if mark.reached else "осталось уровней %d, зачётов %d" % [int(mark.missing_level), int(mark.missing_uses)]
 		right.append("%s · %d / %d — %s" % [Personal.title(mark), int(mark.level), int(mark.uses), state])
 	if p.has("branch"):
-		right.append("Ветвь %s · " % (Personal.title(p.branch) if p.branch.has("id") else "Страж") + ("выбрана" if p.branch.selected else str(p.branch.reason) if not p.branch.reason.is_empty() else "доступна"))
+		var branch := Personal.title(p.branch) if p.branch.has("id") else "Страж"
+		var state := "выбрана" if p.branch.selected else str(p.branch.reason)
+		right.append("Ветвь %s · %s" % [branch, "доступна" if state.is_empty() else state])
 	if not p.parts.is_empty():
 		right.append("\nЧасти набора")
 	for part in p.parts:

@@ -451,7 +451,7 @@ func _send(request: Dictionary) -> void:
 	if pending in ["begin","depart","preset_depart","observe"]:
 		$Fight.clear_entry_speed()
 	_busy_since=Time.get_ticks_msec()
-	if pending in ["decline_bonus","preset_open","preset_depart","gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
+	if pending in ["decline_bonus","preset_open","preset_depart","gear","path_gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
 		_cover()
 	if page=="home" and pending != "settle":
 		$Home.set_busy(true)
@@ -900,7 +900,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			var goal := _goal_text()
 			if answer.view.get("focus") is Dictionary:
 				var research: Dictionary = answer.view.focus
-				goal = research.title + " · " + preload("res://r02/progress/research.gd").caption(research)
+				var study: String = research.title + " · " + preload("res://r02/progress/research.gd").caption(research)
+				goal = goal + " · " + study if _skill_goal.get("id") == "personal" else study
 			if not goal.is_empty():
 				answer.view.message = ("Цель · " + goal + "  " + str(answer.view.get("message", ""))).strip_edges()
 			if snapshot.has("runs"):
