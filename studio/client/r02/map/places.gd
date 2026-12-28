@@ -661,7 +661,7 @@ func _task_text() -> String:
 	return ""
 
 
-func toggle_tasks() -> void:
+func toggle_tasks(saved := {}) -> void:
 	if not compare.is_visible_in_tree():
 		return
 	if tasks.visible:
@@ -676,13 +676,15 @@ func toggle_tasks() -> void:
 		return
 	tasks.indices = [_selected,other]
 	for i in 2:
-		if Navigator.pair(_routes[tasks.indices[i]]) == _context.get("protected_pair"):
+		if not saved.is_empty():
+			tasks.items[i] = saved.items[i].index
+		elif Navigator.pair(_routes[tasks.indices[i]]) == _context.get("protected_pair"):
 			tasks.items[i] = _context.protected_index
 		elif Navigator.pair(_routes[tasks.indices[i]]) == _context.get("inspect_pair"):
 			tasks.items[i] = _context.inspect_index
 	terrain.hide()
 	tasks.show()
-	tasks.select(0)
+	tasks.select(saved.get("side",0))
 
 
 func _change_task() -> void:
@@ -718,8 +720,8 @@ func _edit() -> void:
 		return
 	var pair := Navigator.pair(_routes[_selected])
 	var comparing := tasks.visible
-	clear()
 	edit_requested.emit(pair,comparing)
+	clear()
 
 
 func _accept() -> void:

@@ -17,7 +17,7 @@ var _party_query := {}
 signal inspect_opening(request: Dictionary)
 signal metal_requested(address: Dictionary)
 var _task_note := {}
-var _resume_comparison := false
+var _resume_comparison := {}
 var _resume_place := Vector2i(-1,-1)
 var _more := Button.new()
 var _free := Button.new()
@@ -424,6 +424,7 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_resume_comparison = {}
 	_party_query = {}
 	_teams_goals_enabled = false
 	_party.teams.goals_enabled = false
@@ -517,6 +518,7 @@ func present(view: Dictionary) -> void:
 		keep = false
 		_task_note = {}
 	if not keep:
+		_resume_comparison = {}
 		_resume_place = Vector2i(-1,-1)
 		_changed_goal = false
 		_retry_reason = ""
@@ -1052,13 +1054,26 @@ func _return_from_party() -> void:
 	if _resume_place.x >= 0:
 		var pair := _resume_place
 		var comparing := _resume_comparison
-		_resume_comparison = false
+		_resume_comparison = {}
 		_resume_place = Vector2i(-1,-1)
+		if not comparing.is_empty():
+			var indices := _task_indices(comparing.items)
+			if (not _stale and indices.size() == 2 and comparing.campaign == _party._snapshot.get("campaign_id")
+					and _order.is_empty() and _workshop.is_empty()):
+				_reading_source = comparing.journal
+				_show_places(indices[0],comparing.inspection)
+				if _places.compare.is_visible_in_tree():
+					_places.toggle_tasks(comparing)
+					_places.edit.grab_focus()
+					return
+				_places.clear()
+				_reading_source = false
+			_status("Сравнение изменилось. Выберите задачи и вещи заново.",true)
+			_back.grab_focus()
+			return
 		for i in _routes.size():
 			if not _stale and _routes[i].unlocked and Navigator.pair(_routes[i]) == pair:
 				_show_places(i)
-				if comparing and _places.compare.visible:
-					_places.toggle_tasks()
 				if _places.edit.is_visible_in_tree():
 					_places.edit.grab_focus()
 					return
@@ -2319,20 +2334,26 @@ func _choose_task(indices: Array, items: Array, side: int) -> void:
 	party_requested.emit({"op":"map","refresh":true})
 
 
+func _task_indices(items: Array) -> Array:
+	var indices := []
+	for identity in items:
+		for i in _routes.size():
+			var route: Dictionary = _routes[i]
+			if Navigator.pair(route) != identity.route or identity.index >= route.loot.size():
+				continue
+			if route.unlocked and _identity(route,identity.index) == identity:
+				indices.append(i)
+			break
+	if indices.size() != 2 or Places.TaskCompare.partner(_routes,indices[0]) != indices[1]:
+		return []
+	return indices
+
+
 func _resume_task(intent: Dictionary) -> void:
 	var home: Dictionary = _party._snapshot
 	var same: bool = _can_choose_task() and home.campaign_id == intent.campaign and home.revision == intent.revision
-	var indices := []
-	if same and _party.slots == intent.slots and _goal == intent.previous:
-		for identity in intent.items:
-			for i in _routes.size():
-				var route: Dictionary = _routes[i]
-				if Navigator.pair(route) != identity.route or identity.index >= route.loot.size():
-					continue
-				if _identity(route,identity.index) == identity:
-					indices.append(i)
-				break
-	if indices.size() == 2 and Places.TaskCompare.partner(_routes,indices[0]) == indices[1]:
+	var indices := _task_indices(intent.items) if same and _party.slots == intent.slots and _goal == intent.previous else []
+	if indices.size() == 2:
 		var chosen: int = indices[intent.side]
 		var row: Dictionary = _routes[chosen]
 		var item: int = intent.items[intent.side].index
@@ -2452,7 +2473,17 @@ func inspected_opening(request: Dictionary, data: Dictionary) -> void:
 
 
 func _edit_places(pair: Vector2i, comparing := false) -> void:
-	_resume_comparison = comparing
+	_resume_comparison = {}
+	if comparing:
+		var tasks = _places.tasks
+		var items := []
+		for side in 2:
+			items.append(_identity(_routes[tasks.indices[side]],tasks.items[side]))
+		var inspection := {}
+		if _places._context.has("inspect_pair"):
+			inspection = {"inspect_pair":_places._context.inspect_pair,"inspect_index":_places._context.inspect_index,"journal":true}
+		_resume_comparison = {"campaign":_party._snapshot.get("campaign_id"),"items":items,
+			"side":tasks.side,"journal":_reading_source,"inspection":inspection}
 	_reading_source = false
 	_resume_place = pair
 	_open_party()
