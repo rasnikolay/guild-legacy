@@ -443,6 +443,8 @@ static func _can_train(view: Dictionary, hero_id: String) -> bool:
 	var research: Variant = view.get("suggested")
 	if not research is Dictionary or research.get("id") != "training" or research.get("available") != true:
 		return false
+	if research.get("ready") != true or research.get("funded") != true or research.get("busy_reason") != "":
+		return false
 	var home: Variant = view.get("receipt_home")
 	if not home is Dictionary or home.get("hero_id") != hero_id or home.get("storage_hold", false):
 		return false

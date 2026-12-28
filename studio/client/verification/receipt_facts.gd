@@ -38,6 +38,9 @@ func _overview() -> void:
 	await process_frame
 	await process_frame
 	var summary := page._overview
+	if not summary._personal.text.contains("№3 А") or not summary._personal.text.ends_with("14"):
+		_fail("Личный итог должен показывать здоровье в конце зала отдельно от остатка на контакте")
+		return
 	if not summary._event.text.contains("урон 6") or summary._event.text.contains("шаг") or summary._reward.text != view.gold or summary._routes.text != "На карте · А   /   Б" or page._person != 0:
 		_fail("Итог должен отделить событие и награду попытки от доступных сейчас путей")
 		return
@@ -59,6 +62,35 @@ func _overview() -> void:
 	page.present(view)
 	if summary.jump.visible or summary._chapter.visible or summary._reward.visible or summary._event.text != report.reason:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
+		return
+	_training(page)
+
+
+func _training(page: Receipt) -> void:
+	var view := {"room":3, "steps":"240", "seconds":"10 с", "won":true, "attempt_id":"81",
+		"receipt_home":{"hero_id":"2","heroes":[{"id":"2","busy_reason":""}]},
+		"suggested":{"id":"training","title":"Тренировка","effect":"Пример","available":true,
+			"ready":true,"funded":true,"busy_reason":"","missing":{"gold":0,"metal":0},
+			"have":{"gold":5,"metal":2},"cost":{"gold":5,"metal":2}}}
+	var requests := []
+	page.progress_requested.connect(func(): requests.append(page.research_id))
+	page.present(view, "", "2")
+	if not page._training.has_focus() or not requests.is_empty():
+		_fail("Доступная тренировка должна ждать выбора игрока")
+		return
+	page._training.pressed.emit()
+	if requests != ["training"]:
+		_fail("Кнопка должна открывать проверку стоимости")
+		return
+	view.receipt_home.heroes[0].busy_reason = "Занят"
+	page.present(view, "", "2")
+	if page._training.visible:
+		_fail("Занятому герою нельзя предлагать тренировку")
+		return
+	view.receipt_home.heroes[0].busy_reason = ""
+	page.present(view, "Личная цель", "2")
+	if page._training.visible:
+		_fail("Подсказка тренировки не должна вытеснять личную цель")
 		return
 	_roads(page)
 
