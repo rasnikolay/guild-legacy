@@ -4,9 +4,19 @@ use guild_systems::{
     campaign::{FOUNDER, State},
     ids::HeroId,
     inventory::Slot,
-    skills::Secondary,
+    skills::{Branch, Secondary, Selection},
 };
 use serde_json::{Value, json};
+
+pub(crate) fn brace_capacity(selection: Selection) -> Option<u8> {
+    (selection.secondary == Some(Secondary::BraceHit)).then_some(
+        if selection.branch == Some(Branch::Defense) {
+            2
+        } else {
+            1
+        },
+    )
+}
 
 pub fn role(s: &State, hero: HeroId) -> Value {
     let Some(sets) = s.loadouts.iter().find(|sets| sets.owner() == hero) else {
@@ -26,6 +36,16 @@ pub fn role(s: &State, hero: HeroId) -> Value {
         .map(|mode| super::specialties::labels(Some(mode)).1)
         .unwrap_or_default();
     let mut role = combat_role(sets.selection().secondary);
+    if let Some(hits) = brace_capacity(sets.selection()) {
+        role["brace_hits"] = hits.into();
+        if hits == 2 {
+            role["effect"] = if sets.reaction() == Some(Branch::Defense) {
+                "После приёма поглощает до 2 урона от каждого из двух следующих ударов. Раз за зал заряд может защитить союзника."
+            } else {
+                "После приёма поглощает до 2 урона от каждого из двух следующих ударов по герою."
+            }.into();
+        }
+    }
     role["active_specialty"] = active.into();
     role["guild_role"] = json!(if hero == FOUNDER {
         "Основатель"
@@ -50,7 +70,7 @@ pub(crate) fn combat_role(secondary: Option<Secondary>) -> Value {
         Some(Secondary::BraceHit) => (
             "defender",
             "Защитник",
-            "После защитного удара получает меньше урона от следующего попадания.",
+            "После приёма поглощает до 2 урона от следующего удара.",
         ),
         Some(Secondary::Cover) => (
             "guard",

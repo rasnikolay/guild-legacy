@@ -27,7 +27,14 @@ pub(super) fn home(s: &State) -> Value {
     };
     let busy = locks.busy();
     let heroes=s.inventory.heroes().map(|(hero,gear)|{
-        json!({"hero_id":hero.get().to_string(),"free":!busy.heroes.contains(&hero),"equipment":equipment(gear)})
+        let mut row = json!({"hero_id":hero.get().to_string(),"free":!busy.heroes.contains(&hero),"equipment":equipment(gear)});
+        if gear.get(Slot::Blade).is_some()
+            && let Some(sets) = s.loadouts.iter().find(|pair| pair.owner() == hero)
+            && let Some(hits) = crate::company::identity::brace_capacity(sets.selection())
+        {
+            row["brace_capacity"] = hits.into();
+        }
+        row
     }).collect::<Vec<_>>();
     json!({
         "briefing":crate::company::chapter::view(s,None),
