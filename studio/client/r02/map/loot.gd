@@ -18,9 +18,19 @@ var _rows: Array[Button] = []
 var _current := 0
 var _goal := -1
 var _fixed := false
+var _split := preload("res://r02/insignia/loot_split.gd").new()
+var _single_route := {}
 
 
 func _ready() -> void:
+	_ledger.add_child(_split)
+	_split.anchor_top = 1
+	_split.anchor_bottom = 1
+	_split.offset_left = 88
+	_split.offset_top = -90
+	_split.offset_right = 264
+	_split.offset_bottom = -14
+	hidden.connect(clear_split)
 	_back.pressed.connect(dismissed.emit)
 	%ChooseGoal.pressed.connect(_choose_goal)
 	_ledger.draw.connect(_draw_ledger)
@@ -37,7 +47,8 @@ func _ready() -> void:
 		_ledger.add_child(row)
 
 
-func open(route: Dictionary, goal := -1, fixed := false) -> void:
+func open(route: Dictionary, goal := -1, fixed := false, single := false) -> void:
+	_single_route = route if single and not fixed else {}
 	_fixed = fixed
 	_goal = goal
 	_items = route.loot
@@ -91,6 +102,15 @@ func _select(index: int) -> void:
 	elif not %ChooseGoal.disabled:
 		$Ledger/Explanation/Detail.text += "\nЦель не разбирается автоматически. Шанс прежний."
 	_explanation.scroll_vertical = 0
+	var eligible: bool = index != _goal and not %ChooseGoal.disabled
+	_split.present(_single_route if eligible else {}, index)
+	%ChooseGoal.accessibility_description = _split.accessibility_description
+
+
+func clear_split() -> void:
+	_single_route = {}
+	_split.present({})
+	%ChooseGoal.accessibility_description = ""
 
 
 func _choose_goal() -> void:

@@ -363,6 +363,7 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			_repeat.cancel()
 			show_error("Походы изменились. Откройте свежий итог.")
 		_stale = true
+		_sheet.clear_split()
 		if _repeat.visible and _repeat.preview.has("formation"):
 			_repeat.describe_path({}, "Строй устарел. Откройте карту заново.")
 		if _places.visible:
@@ -1356,7 +1357,8 @@ func _open_loot() -> void:
 		return
 	if _refresh_before("loot"):
 		return
-	_sheet.open(_routes[_selected], _goal_index(_routes[_selected]), not _set_target.is_empty())
+	_sheet.open(_routes[_selected], _goal_index(_routes[_selected]), not _set_target.is_empty(),
+		_can_choose_task() and not _repeat.visible and not _party.teams.visible and not _map_focus.is_empty())
 	_refresh()
 
 
@@ -2034,6 +2036,8 @@ func _confirm(background := false, repeating := false, away := false, until_focu
 		"background":background, "repeating":repeating, "away":away}
 	if _refresh_before("depart"):
 		return
+	if index >= 0 and not repeating and _can_choose_task() and not _party.teams.visible and route.get("payout") is Dictionary and route.payout.get("check_salvage") == true:
+		_intent.research = {"id":_map_focus.get("id"), "cost":_map_focus.get("cost")}
 	var key: String = route.key if index < 0 else route.loot[index].goal_key
 	_pending = true
 	_refresh()
