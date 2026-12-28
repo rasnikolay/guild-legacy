@@ -25,6 +25,7 @@ var _retry_slots := []
 var _remaining := {}
 var _retry_pair := Vector2i(-1, -1)
 var _chapter_trip := {}
+var _lesson_id := ""
 var _all_stage := ""
 var _map_pair := Vector2i(-1, -1)
 var _return_report := false
@@ -86,6 +87,7 @@ func _ready() -> void:
 	$Home.heroes.requested.connect(_send)
 	$Home.requested.connect(_navigate)
 	$Home.chapter_requested.connect(_chapter_map)
+	$Home.lesson_requested.connect(_lesson_requested)
 	$Home.weather_changed.connect($Outdoors.set_weather)
 	$Home.place_changed.connect($Outdoors.set_place)
 	$Home.zoom_changed.connect($Outdoors.set_zoom)
@@ -350,6 +352,7 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		_lesson_id = ""
 		_list_find = {}
 		if not _find_origin.is_empty() and op in ["report", "map"]:
 			_find_repeating = false
@@ -690,6 +693,13 @@ func _stock_page(slot: int, index: int) -> void:
 	_send({"op":"stock_page","slot":slot,"index":index})
 
 
+func _lesson_requested(id: String) -> void:
+	if page != "home" or pending not in ["", "settle"] or snapshot.get("storage_hold", false):
+		return
+	_lesson_id = id
+	_navigate("progress")
+
+
 func _chapter_map(pair: Vector2i) -> void:
 	if page not in ["home", "receipt"] or pending not in ["", "settle"] or snapshot.get("storage_hold", false):
 		return
@@ -1012,6 +1022,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	if reset or former != "home" or next != "progress":
+		_lesson_id = ""
 	if reset or next not in ["map", "receipt"]:
 		_chapter_trip = {}
 	var remaining := _remaining
@@ -1153,7 +1165,13 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			_from_reports = false
 		"progress":
 			var target := ""
-			if former == "receipt" and not _personal_trip.is_empty():
+			if former == "home" and not _lesson_id.is_empty():
+				if preload("res://studio/briefing.gd").fresh_lesson(_lesson_id, snapshot, answer.view):
+					target = _lesson_id
+				else:
+					_delayed_error = "Урок изменился. Проверьте текущие условия развития."
+				_lesson_id = ""
+			elif former == "receipt" and not _personal_trip.is_empty():
 				target = "personal"
 			elif not _receipt_node.is_empty():
 				target = _receipt_node

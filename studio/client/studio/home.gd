@@ -36,6 +36,7 @@ var _mode := 0
 var _side := 0
 var _values: Array[Label] = []
 signal chapter_requested(pair: Vector2i)
+signal lesson_requested(id: String)
 const GuildUI := preload("res://r02/insignia/interface.gd")
 const Navigation := preload("res://studio/navigation.gd")
 var _briefing := preload("res://studio/briefing.gd").new()
@@ -164,6 +165,7 @@ func _ready() -> void:
 	add_child(_briefing)
 	_briefing.dismissed.connect(_about.grab_focus)
 	_briefing.route_requested.connect(chapter_requested.emit)
+	_briefing.lesson_requested.connect(lesson_requested.emit)
 	reports.dismissed.connect(_buttons.receipt.grab_focus)
 	_buttons.receipt.add_theme_font_size_override("font_size", 16)
 	set_busy(true)
@@ -450,6 +452,8 @@ func refresh_live(data: Dictionary, muted: bool) -> void:
 
 
 static func lead(chapter: Dictionary) -> String:
+	if chapter.get("summary") is String and not chapter.summary.is_empty():
+		return chapter.summary
 	var paths: Array = chapter.get("routes", [])
 	match chapter.get("stage"):
 		"vaults":

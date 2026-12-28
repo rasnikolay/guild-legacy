@@ -2,6 +2,9 @@ extends ColorRect
 
 signal dismissed()
 signal route_requested(pair: Vector2i)
+signal lesson_requested(id: String)
+
+const LESSONS := {"training":"Тренировка", "watch":"Школа Стража", "infirmary":"Лазарет"}
 
 const GuildUI := preload("res://r02/insignia/interface.gd")
 var other := Button.new()
@@ -73,6 +76,32 @@ static func contribution(row: Dictionary) -> String:
 	return text
 
 
+static func lessons(chapter: Dictionary) -> Array:
+	var result := []
+	if chapter.get("stage") != "complete" or not chapter.get("lesson") is Dictionary:
+		return result
+	var lesson: Dictionary = chapter.lesson
+	for id in lesson.get("action_ids", []):
+		if not LESSONS.has(id) or lesson.get(id) != false or id in result:
+			continue
+		if id == "training" or lesson.get("training") == true:
+			result.append(id)
+	return result
+
+
+static func fresh_lesson(id: String, home: Dictionary, view: Dictionary) -> bool:
+	if not home.get("briefing") is Dictionary or id not in lessons(home.briefing):
+		return false
+	if not view.get("skills") is Dictionary or view.get("skill_offer") is Dictionary:
+		return false
+	if id == "infirmary" and not view.get("support_enabled", false):
+		return false
+	for action in view.skills.get("actions", []):
+		if action.get("id") == id and action.get("selected") == false:
+			return true
+	return false
+
+
 func open(name_text: String, person: Dictionary, chapter: Dictionary, available: bool) -> void:
 	heading.text = "%s · уровень %s" % [name_text, person.level]
 	heading.tooltip_text = heading.text
@@ -92,10 +121,16 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 		_section(chapter.title, chapter.text)
 	_links.clear()
 	var paths: Array = chapter.get("routes", [])
-	var dual := paths.size() == 2
+	var actions := lessons(chapter)
+	var dual := actions.size() == 2 if not actions.is_empty() else paths.size() == 2
 	route.size.x = 414 if dual else 840
 	GuildUI.button(route, "secondary" if dual else "primary")
-	if available and dual:
+	if available and not actions.is_empty():
+		for i in actions.size():
+			var button: Button = [route, other][i]
+			button.text = "К уроку · " + LESSONS[actions[i]]
+			_links[button] = actions[i]
+	elif available and dual:
 		for i in 2:
 			var button: Button = [route, other][i]
 			var path: Dictionary = paths[i]
@@ -106,7 +141,7 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 		_links[route] = Vector2i(int(chapter.next_route_id), int(chapter.difficulty))
 	for button: Button in [route, other]:
 		button.visible = _links.has(button)
-		button.tooltip_text = button.text + " · Только просмотр маршрута и отряда"
+		button.tooltip_text = button.text + (" · Проверить условия и цену" if _links.get(button) is String else " · Только просмотр маршрута и отряда")
 	show()
 	body.scroll_to_line(0)
 	preload("res://studio/navigation.gd").link([[back], [body], [route, other]])
@@ -116,7 +151,10 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 func _visit(button: Button) -> void:
 	if button.is_visible_in_tree() and _links.has(button):
 		hide()
-		route_requested.emit(_links[button])
+		if _links[button] is String:
+			lesson_requested.emit(_links[button])
+		else:
+			route_requested.emit(_links[button])
 
 
 func close() -> void:
