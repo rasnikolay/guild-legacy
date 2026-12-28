@@ -45,7 +45,9 @@ func _pick_task(change: String) -> bool:
 		"pair": fresh.routes[0].erase("tasks")
 		"item": fresh.routes[1].loot[0].name = "Другая вещь"
 	_map.present(fresh)
-	if _calls.size() != 1 or _map._goal.has("goal_key") or _map._goal.item.has("goal_key"):
+	if change == "campaign":
+		return _map._goal.is_empty() and _map._back.has_focus() and _calls.size() == 1
+	if _calls.size() != 1 or _map._goal.has("goal_key") or _map._goal.get("item",{}).has("goal_key"):
 		return false
 	if not change.is_empty():
 		return _map.selection() == Vector2i(8,0) and _map._goal == original and _map._back.has_focus()

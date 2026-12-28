@@ -485,6 +485,10 @@ func present(view: Dictionary) -> void:
 	_stale = false
 	_cycles.clear()
 	var keep := not show_plan and (restore >= 0 or _party.visible or not panel.is_empty())
+	if panel == "task" and view.get("party_home",{}).get("campaign_id") != intent.get("campaign"):
+		# В других кампаниях возможны те же номера, состав и даже та же ревизия.
+		keep = false
+		_task_note = {}
 	if not keep:
 		_resume_place = Vector2i(-1,-1)
 		_changed_goal = false
