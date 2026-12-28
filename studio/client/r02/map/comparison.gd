@@ -11,6 +11,10 @@ const Opening := preload("res://r02/insignia/opening.gd")
 const Volley := preload("res://r02/map/volley.gd")
 var _volley := Volley.new()
 var _inspect := Button.new()
+var _play := Button.new()
+var _player := preload("res://r02/map/clip_player.gd").new()
+var _streams := []
+var _underlay: Array[Control] = []
 var _rows := []
 var _who := ""
 var return_preset := -1
@@ -81,24 +85,49 @@ func _ready() -> void:
 	_inspect.hide()
 	add_child(_volley)
 	_volley.closed.connect(_resume)
+	_place(_play,Rect2(650,638,590,48))
+	_play.text = "Показать приём"
+	_play.pressed.connect(_show_clip)
+	_play.hide()
+	add_child(_player)
+	_player.closed.connect(_return_clip)
+
+
+func _show_clip() -> void:
+	if _waiting or _stale or _streams.size() != 2 or not _play.is_visible_in_tree():
+		return
+	for node in get_children():
+		if node is Control and node.visible:
+			_underlay.append(node)
+			node.hide()
+	_player.open(_streams,_rows,_request.hero_id,_request.room,maxi(0,return_preset))
+
+
+func _return_clip(index: int) -> void:
+	for node in _underlay:
+		node.show()
+	_underlay.clear()
+	if not _stale and is_visible_in_tree():
+		_columns[index].grab_focus()
 
 
 func _open_volley() -> void:
 	if _stale or _waiting or _rows.size() != 2:
 		return
 	for node in get_children():
-		if node != _volley:
+		if node != _volley and node != _player:
 			node.hide()
 	_volley.compare(_rows, _request.room, _who)
 
 
 func _resume() -> void:
 	for node in get_children():
-		if node != _volley:
+		if node != _volley and node != _player:
 			node.show()
 	for button in _watch:
 		button.visible = not button.text.is_empty() and not _stale
 	_blade.visible = not _blade.item_id.is_empty() and not _stale
+	_play.visible = not _streams.is_empty() and not _stale
 	if _stale:
 		_inspect.hide()
 		_back.grab_focus()
@@ -162,6 +191,11 @@ func _mark_column(i: int) -> void:
 
 
 func _clear() -> void:
+	if _player.visible:
+		_player.leave()
+	_streams = []
+	_play.hide()
+	_inspect.size.x = 1200
 	_blade.reset()
 	_rows = []
 	_request.erase("watch_preset")
@@ -233,6 +267,9 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 		invalidate("Условия изменились. Откройте сравнение заново.")
 		return false
 	_rows = view.sets
+	_streams = preload("res://r02/map/clip_frames.gd").read(view,_request,_route)
+	_play.visible = not _streams.is_empty()
+	_inspect.size.x = 590 if _play.visible else 1200
 	_blade.present(view, int(_request.room), _return_enabled and view.get("sharpen_return_enabled", true) == true,
 			_leader(_request, _route), _preferred_item)
 	_inspect.visible = _rows.any(func(row): return row.get("preview") is Dictionary and not Volley.remaining(row.preview.get("opening")).is_empty())
@@ -244,7 +281,7 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 	for i in 2:
 		var row: Dictionary = view.sets[i]
 		var panel := _columns[i]
-		panel.size.y = 330 if _blade.visible else (458 if _inspect.visible else 518)
+		panel.size.y = 330 if _blade.visible else (458 if _inspect.visible or _play.visible else 518)
 		panel.push_color(Color("#ffda99"))
 		panel.add_text("%d · %s" % [int(row.preset) + 1, row.name])
 		panel.pop()
@@ -426,7 +463,9 @@ static func _exclusion(preview: Dictionary) -> String:
 
 
 func leave() -> void:
-	if _volley.visible:
+	if _player.visible:
+		_player.leave()
+	elif _volley.visible:
 		_volley.leave()
 	elif not _waiting:
 		_clear()

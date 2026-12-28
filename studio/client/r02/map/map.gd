@@ -389,6 +389,7 @@ func discard() -> void:
 	for card in _cards:
 		card.clear_picture()
 	_comparison.hide()
+	_comparison._clear()
 	_from_report = false
 	_orders.hide()
 	_order = {}
@@ -1738,6 +1739,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _comparison.visible:
+		if _comparison._player.visible:
+			_comparison._player.handle(event)
+			return
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
 			_comparison.leave()
