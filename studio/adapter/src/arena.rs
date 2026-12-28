@@ -12,6 +12,7 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
+pub(crate) mod chapters;
 mod continuation;
 pub use continuation::{
     Advance, BattleCheckpoint, BattleReport, BattleState, CLASSIC_RULES, Plan, advance,
@@ -159,6 +160,15 @@ impl Arena {
     }
 
     fn from_setup(plan: Plan, setup: Setup, shield: u32) -> Result<Self, String> {
+        Self::with_clocks(plan, setup, shield, Plan::enemy_clock)
+    }
+
+    fn with_clocks(
+        plan: Plan,
+        setup: Setup,
+        shield: u32,
+        enemy_clock: impl Fn(&Plan, u32, usize, usize) -> Clock,
+    ) -> Result<Self, String> {
         let mut heroes = vec![Member::new(
             HERO,
             plan.first_slot.unwrap_or(0),
@@ -227,7 +237,7 @@ impl Arena {
             .targets
             .iter()
             .enumerate()
-            .map(|(i, foe)| plan.enemy_clock(foe.base.id, i, visible.targets.len()))
+            .map(|(i, foe)| enemy_clock(&plan, foe.base.id, i, visible.targets.len()))
             .collect();
         for (index, hero) in visible.heroes.iter().enumerate() {
             let delay = party::start_delay(index);

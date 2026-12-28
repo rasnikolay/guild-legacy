@@ -47,21 +47,50 @@ impl Stage {
     pub fn elite(self) -> bool {
         self.0.is_multiple_of(20)
     }
-    // Таблица v1. Менять только с переносом начислений старых профилей.
     pub fn prize(self, first: bool) -> (u64, u64) {
-        let base = 2 + u64::from(self.tier()) / 3;
-        let extra = if self.elite() {
+        let win = Victory { stage: self, first };
+        (win.gold_v1(), win.experience_v1())
+    }
+}
+
+/// Факт не зависит от числа героев и источника их уровней. Расчёты v1
+/// нужны также для проверки начислений в уже записанных профилях.
+#[derive(Clone, Copy)]
+struct Victory {
+    stage: Stage,
+    first: bool,
+}
+impl Victory {
+    fn gold_v1(self) -> u64 {
+        let base = 2 + u64::from(self.stage.tier()) / 3;
+        if !self.first {
+            return base;
+        }
+        base + if self.stage.elite() {
             14
-        } else if self.boss() {
+        } else if self.stage.boss() {
             8
         } else {
             1
-        };
-        if first {
-            (base + extra, if self.boss() { 20 } else { 8 })
-        } else {
-            (base, 2)
         }
+    }
+    fn experience_v1(self) -> u64 {
+        if !self.first {
+            2
+        } else if self.stage.boss() {
+            20
+        } else {
+            8
+        }
+    }
+    fn grant_experience(
+        self,
+        roster: &mut crate::roster::Roster,
+        team: &Formation,
+    ) -> Result<u64, &'static str> {
+        let each = self.experience_v1();
+        roster.gain_experience(team, each).map_err(|_| INVALID)?;
+        Ok(each)
     }
 }
 
@@ -187,7 +216,7 @@ impl State {
         let line = road.line_at(stage);
         Road::check_line(stage.chapter(), &line)?;
         let mut slots = [None; 5];
-        for (pos, id) in [0, 2, 1].into_iter().zip(line) {
+        for (pos, id) in [0, 2, 3].into_iter().zip(line) {
             slots[pos] = Some(id)
         }
         Ok(self
@@ -217,11 +246,12 @@ impl State {
         let team = self.road_formation(stage)?;
         let road = &mut self.trails.chapters;
         let first = road.goal() == Some(stage);
-        let (gold, xp) = stage.prize(first);
+        let victory = Victory { stage, first };
+        let gold = victory.gold_v1();
         let mut balance = self.treasury.balance();
         balance.gold = balance.gold.checked_add(gold).ok_or(INVALID)?;
         let mut roster = self.roster()?;
-        roster.gain_experience(&team, xp).map_err(|_| INVALID)?;
+        let xp = victory.grant_experience(&mut roster, &team)?;
         let wins = &mut self.trails.chapters.wins;
         if first {
             wins.push(1)

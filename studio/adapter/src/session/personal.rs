@@ -94,7 +94,7 @@ impl Session {
     pub(super) fn select_hero(&mut self, id: String, page: String) -> Result<Value, String> {
         if !matches!(
             self.page,
-            Page::Home | Page::Gear | Page::Bag | Page::Progress
+            Page::Home | Page::Gear | Page::Bag | Page::Progress | Page::Chapters
         ) || !matches!(page.as_str(), "home" | "gear" | "bag" | "progress")
         {
             return Err(STALE.into());

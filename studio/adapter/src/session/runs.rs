@@ -391,6 +391,11 @@ impl Session {
             }
         }
         let tail = self.live.tail.take().unwrap_or(Value::Null);
+        if self.page == Page::Chapters {
+            let mut answer = self.chapters(Value::Null)?;
+            answer["page"] = "run_ack".into();
+            return Ok(answer);
+        }
         Ok(self.reply("run_ack", tail))
     }
     pub(super) fn observe(&mut self, id: u64) -> Result<Value, String> {

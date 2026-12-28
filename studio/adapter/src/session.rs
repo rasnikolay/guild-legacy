@@ -18,6 +18,7 @@ pub(crate) mod atlas;
 mod automatic;
 mod bag;
 pub(crate) mod bonus;
+mod chapters;
 mod company;
 mod focus;
 pub(crate) mod orders;
@@ -60,6 +61,11 @@ fn supplied<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
 #[serde(deny_unknown_fields, tag = "op", rename_all = "snake_case")]
 enum Request {
     Home,
+    Chapters,
+    Chapter {
+        key: String,
+        order: chapters::Order,
+    },
     ResumeStorage,
     SelectHero {
         id: String,
@@ -269,6 +275,7 @@ enum Request {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Home,
+    Chapters,
     Map,
     Saves,
     Bag,
@@ -459,6 +466,21 @@ impl Session {
             }
         }
         match request {
+            Chapters
+                if matches!(
+                    self.page,
+                    Page::Home | Page::Chapters | Page::Gear | Page::Progress
+                ) =>
+            {
+                self.chapters(Value::Null)
+            }
+            Chapter { key, order }
+                if self.page == Page::Chapters
+                    && key == self.prefix
+                    && key.ends_with(&format!(":{}", self.state.revision)) =>
+            {
+                self.chapter_order(order)
+            }
             CatchUp if self.page == Page::Home => self.catch_up(false),
             Home if self.live.waiting() => self.catch_up(true),
             SelectHero { id, page } => self.select_hero(id, page),
