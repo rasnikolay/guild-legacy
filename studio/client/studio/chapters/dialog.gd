@@ -6,6 +6,7 @@ const UI := preload("skin.gd")
 const Nav := preload("res://studio/navigation.gd")
 signal closed
 var sheet := Panel.new()
+var card := preload("drop_card.gd").new()
 var origin: Control
 var pointer := -2
 var start := Vector2.ZERO
@@ -19,6 +20,7 @@ func _ready() -> void:
 	mouse_filter=MOUSE_FILTER_STOP
 	UI.line(self,Rect2(Vector2.ZERO,size),Color("01080fc4")).set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(sheet)
+	add_child(card)
 	sheet.mouse_filter=MOUSE_FILTER_STOP
 	resized.connect(_center)
 	var skin := UI.box(UI.PANEL,UI.BRONZE)
@@ -37,6 +39,7 @@ func open_panel(title: String, source: Control, area: Control, h: float) -> void
 	reset(title,h)
 
 func reset(title: String,h: float) -> void:
+	card.dismiss()
 	pointer=-2
 	focusables.clear()
 	for node in sheet.get_children():
@@ -53,6 +56,7 @@ func reset(title: String,h: float) -> void:
 func _center() -> void:
 	pointer=-2
 	sheet.position=((size-sheet.size)/2).round()
+	card.place()
 
 func seal(target := "") -> void:
 	focusables.clear()
@@ -67,6 +71,7 @@ func seal(target := "") -> void:
 
 func close() -> void:
 	if not visible: return
+	card.dismiss()
 	pointer=-2
 	hide()
 	background.focus_behavior_recursive=Control.FOCUS_BEHAVIOR_INHERITED
@@ -102,6 +107,9 @@ func _notification(what: int) -> void:
 		pointer=-2
 
 func _edge(id: int,p: Vector2,pressed: bool,canceled: bool) -> void:
+	if card.visible and card.get_global_rect().has_point(p):
+		pointer=-2
+		return
 	var outside := not sheet.get_global_rect().has_point(p)
 	if canceled:
 		pointer=-2

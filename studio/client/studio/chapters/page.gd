@@ -11,6 +11,7 @@ var board := Control.new()
 var field := Field.new()
 var face := Beast.new()
 var labels := Control.new()
+var card := preload("drop_card.gd").new()
 var modal := Modal.new()
 var view := {}
 var home := {}
@@ -63,7 +64,9 @@ func _ready() -> void:
 	board.add_child(labels)
 	labels.mouse_filter=MOUSE_FILTER_IGNORE
 	labels.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	board.add_child(card)
 	add_child(modal)
+	modal.visibility_changed.connect(card.dismiss)
 	modal.closed.connect(_dismissed)
 	resized.connect(_resize)
 	visibility_changed.connect(_visibility)
@@ -81,6 +84,7 @@ func _visibility() -> void:
 			_chapter_window.size_changed.connect(_fit_window)
 			_fit_window()
 	else:
+		card.dismiss()
 		_restore_window()
 		modal.close()
 		_pending=false
@@ -301,6 +305,7 @@ func _button(id: String,r: Rect2,title: String,action: Callable,kind := "normal"
 	return b
 
 func _draw_page(resizing := false) -> void:
+	card.dismiss()
 	_controls.clear()
 	for child in labels.get_children():
 		labels.remove_child(child)
@@ -479,6 +484,12 @@ func inspect_reward(index: int) -> void:
 func return_to_stage() -> void:
 	_return_index=-1
 
+func _single_icon(at: Vector2) -> int:
+	var icon := card.icon(labels,"FoundIcon",at,receipt.loot[0])
+	if not icon: return 0
+	_controls.append(icon)
+	return 50
+
 func _details(n: int,item: Dictionary) -> void:
 	var boss := n%10==0
 	var kind := "Элитный босс" if n%20==0 else "Мини-босс" if boss else "Встреча"
@@ -543,8 +554,11 @@ func _details(n: int,item: Dictionary) -> void:
 	if _watching:
 		if loot_count>0:
 			var caption := "Получено вещей  ·  %d"%loot_count
-			if loot_count==1: caption="№%s  ·  %s"%[receipt.loot[0].item_id,receipt.loot[0].title]
-			_label(Rect2(_x,_b-125,_a,52),caption,16,UI.GOOD,true,false,true).name="Found"
+			var gap := 0
+			if loot_count==1:
+				caption="№%s  ·  %s"%[receipt.loot[0].item_id,receipt.loot[0].title]
+				gap=_single_icon(Vector2(_x,_b-121))
+			_label(Rect2(_x+gap,_b-125,_a-gap,52),caption,16,UI.GOOD,true,false,true).name="Found"
 			_button("Loot",Rect2(_x,_b-68,_a,52),"Сравнить находку" if loot_count==1 else "Выбрать находку",_loot,"selected")
 		else:
 			_label(Rect2(_x,_b-113,_a,82),"Пауза и скорость меняют\nтолько воспроизведение.",16,UI.MUTED,true,false,true)
@@ -585,7 +599,9 @@ func _details(n: int,item: Dictionary) -> void:
 			extra="Повтор" if advance else "×5" if played else "1 бой" if not boss else "Доход"
 		var inset := width+6 if extra!="" else 0.0
 		replay_width=80
-		var found := _button("Loot",Rect2(_x+inset,_b-124,_a-inset-replay_width-6,44),"Находки · %d"%loot_count,_loot,"selected")
+		if loot_count==1: inset+=_single_icon(Vector2(_x+inset,_b-124))
+		var title := "Вещь" if loot_count==1 and _compact else "Находки · %d"%loot_count
+		var found := _button("Loot",Rect2(_x+inset,_b-124,_a-inset-replay_width-6,44),title,_loot,"selected")
 		found.tooltip_text="Находки из боя "+_number(int(receipt.last.stage))+" · Сравнить с надетым"
 	if extra!="":
 		var more:=_button("Single",Rect2(_x,_b-124,width,44),extra,extra_cmd)
