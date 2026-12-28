@@ -4,6 +4,10 @@ const HeroPicker := preload("res://r02/hero_picker.gd")
 var heroes := HeroPicker.new()
 
 signal close_requested()
+signal path_closed()
+var _path := preload("res://r02/progress/path_panel.gd").new()
+var _milestones := Button.new()
+var _from_path := false
 signal choose_requested(key: String)
 
 signal skill_requested(request: Dictionary)
@@ -41,6 +45,17 @@ var _account := {}
 func _ready() -> void:
 	heroes.mount($Page, Rect2(750, 22, 482, 50), "progress")
 	heroes.requested.connect(_change_hero)
+	$Page.add_child(_milestones)
+	_milestones.position = Vector2(684, 21)
+	_milestones.size = Vector2(150, 52)
+	_milestones.text = "Рубежи"
+	_milestones.pressed.connect(_open_path)
+	_path.hide()
+	add_child(_path)
+	_path.heroes.requested.connect(skill_requested.emit)
+	_path.refresh.connect(func(): skill_requested.emit({"op":"progress"}))
+	_path.proceed.connect(_proceed)
+	_path.closed.connect(_close_path)
 	_targets.hide()
 	add_child(_targets)
 	_targets.travel.connect(travel.emit)
@@ -76,6 +91,9 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 	_prefer_focus = target.is_empty() and not _pairs.visible
 	if _prefer_focus:
 		_skills.selected = "training"
+	if view.get("hero_id") != _view.get("hero_id") or not _skills.visible:
+		_from_path = false
+	_path.hide()
 	_view = view
 	_account = account
 	_targets.hide()
@@ -87,7 +105,9 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_pairs.present(view, false, "К наборам" if _from_sets else "К умениям")
 		return
 	_pairs.hide()
-	if target == "targets" and _search.visible:
+	if target == "personal" and _milestones.visible:
+		_open_path()
+	elif target == "targets" and _search.visible:
 		_open_targets(context)
 	elif not target.is_empty() and %Skills.visible:
 		if target == "current":
@@ -127,7 +147,48 @@ func _change_hero(request: Dictionary) -> void:
 
 
 func current_skill() -> String:
+	if _path.visible:
+		return "personal"
 	return _skills.selected if _skills.visible else ""
+
+
+func _open_path() -> void:
+	_stop_transition()
+	$Page.hide()
+	_path.present(_view, _account)
+
+
+func _close_path() -> void:
+	_path.hide()
+	$Page.show()
+	_milestones.grab_focus()
+	path_closed.emit()
+
+
+func invalidate_path() -> void:
+	if _path.visible:
+		_path.invalidate("Завершён зал. Обновите расчёт, чтобы учесть изменения.")
+
+
+func _proceed(step: Dictionary) -> void:
+	if step.kind == "skill":
+		_path.hide()
+		_from_path = true
+		_prefer_focus = false
+		_skills.selected = step.id
+		_open_skills()
+		return
+	var goal := {"id":"personal", "selected":true, "title":"Личный путь · " + _view.hero_name,
+		"hero_id":_view.hero_id, "kind":step.kind, "item_id":step.item_id, "context":{"preset":step.get("preset", 0)}}
+	if step.kind == "find":
+		goal.source_route = 0
+		goal.source_difficulty = 0
+	if step.kind in ["find", "train"]:
+		travel.emit("map", goal)
+	elif step.kind in ["sharpen", "specialize"]:
+		travel.emit("forge", goal)
+	else:
+		travel.emit("gear", goal)
 
 
 func _open_targets(context := {}) -> void:
@@ -155,6 +216,10 @@ func _return_to_targets_button() -> void:
 
 
 func _return_to_bonus() -> void:
+	if _from_path and _milestones.visible:
+		_from_path = false
+		_open_path()
+		return
 	$Page.show()
 	%Skills.grab_focus()
 
@@ -185,6 +250,14 @@ func _set_view(view: Dictionary) -> void:
 	%Skills.text = "Умения" if _search.visible else "Тренировка и умения"
 	%Skills.size.x = 162 if _search.visible else 350
 	%Skills.visible = view.has("skills") and _account.has("gold") and _account.has("metal")
+	_milestones.visible = view.get("path") is Dictionary and view.path.hero_id == view.get("hero_id")
+	heroes.position.x = 844 if _milestones.visible else 750
+	heroes.size.x = 1232 - heroes.position.x
+	_search.position.x = 506 if _milestones.visible else 538
+	_search.size.x = 168 if _milestones.visible else 193
+	if _milestones.visible:
+		%Skills.text = "Умения"
+		%Skills.size.x = 131
 	_read_options(view.get("options", []))
 	%Inactive.visible = _options.is_empty()
 	_preview.visible = not _options.is_empty()
@@ -198,6 +271,9 @@ func _set_view(view: Dictionary) -> void:
 
 
 func show_error(text: String) -> void:
+	if _path.visible:
+		_path.invalidate(text)
+		return
 	if _pairs.visible:
 		_pairs.show_error(text)
 		return
@@ -271,7 +347,8 @@ func _refresh() -> void:
 	_apply.mouse_default_cursor_shape = CURSOR_ARROW if _apply.disabled else CURSOR_POINTING_HAND
 	_back.text = "Закрыть" if _pending else _back_text
 	_back.disabled = _closing
-	%Help.visible = not heroes.visible
+	%Help.visible = not heroes.visible and not _milestones.visible
+	_milestones.disabled = _pending or _closing
 	heroes.disabled = _pending or _closing
 	_search.disabled = _pending or _closing
 	%Skills.disabled = _pending or _closing
@@ -280,7 +357,7 @@ func _refresh() -> void:
 
 func _link_focus() -> void:
 	var order: Array[Button] = []
-	for button in [_buttons[0], _buttons[1], _apply, %Skills, _search, heroes, _back]:
+	for button in [_buttons[0], _buttons[1], _apply, %Skills, _search, _milestones, heroes, _back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	if order.is_empty():
@@ -350,6 +427,11 @@ func _close() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
+	if _path.visible:
+		if not _path.heroes.has_menu_input(event) and event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_close_path()
+		return
 	if _pairs.visible:
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
@@ -386,6 +468,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if owner_control == _back:
 		_close()
+	elif owner_control == _milestones:
+		_open_path()
 	elif owner_control == _search:
 		_open_targets()
 	elif owner_control == %Skills:
@@ -401,6 +485,8 @@ func _visibility_changed() -> void:
 		_focus_first()
 	else:
 		_pairs.hide()
+		_path.hide()
+		_from_path = false
 		_stop_transition()
 
 

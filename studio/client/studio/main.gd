@@ -25,6 +25,7 @@ var _return_report := false
 var _receipt_scroll := 0
 var _forecast := {}
 var _comparison := {}
+var _personal_trip := {}
 var _editing_set := -1
 var _leaving := ""
 var _source_trip := {}
@@ -86,6 +87,8 @@ func _ready() -> void:
 	$Receipt.workshop_requested.connect(_return_to_item)
 	$Forge.pick_requested.connect(_pick_for_forge)
 	$Receipt.compare_requested.connect(_compare_hero)
+	$Receipt.path_requested.connect(_path_hero)
+	$Progress.path_closed.connect(_return_from_path)
 	$Receipt.forecast_requested.connect(_forecast_hero)
 	$Receipt.report_requested.connect(_open_report)
 	$Receipt.bag_requested.connect(_navigate.bind("bag"))
@@ -165,6 +168,8 @@ func _settled(answer: Dictionary) -> void:
 				_desired_run = {}
 	elif page == "map":
 		$Map.refresh_live(snapshot)
+	if page == "progress":
+		$Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
 	if not _desired_run.is_empty() and not snapshot.runs.any(func(row: Dictionary): return row.id == _desired_run.id):
@@ -283,6 +288,8 @@ func _process(delta: float) -> void:
 		_navigate(after)
 		return
 	if not ok:
+		if page == "receipt":
+			_personal_trip = {}
 		_receipt_node = ""
 		if page == "progress":
 			_salvage_research = {}
@@ -314,6 +321,9 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if page == "receipt" and destination == "progress" and op == "progress" and _receipt_node.is_empty() and _personal_trip.is_empty() and _comparison.is_empty() and _skill_goal.get("id") == "personal":
+		_personal_trip = {"hero":_skill_goal.hero_id, "original":snapshot.hero_id, "run":_report_id}
+		_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
 	if page == "receipt" and destination == "progress" and op == "progress" and not _receipt_node.is_empty():
 		for action in answer.view.skills.actions:
 			if action.id == _receipt_node and action.get("available", false) and not action.key.is_empty():
@@ -333,6 +343,14 @@ func _process(delta: float) -> void:
 				_study_message = answer.view.message
 			_send({"op":"progress"})
 			return
+	if not _personal_trip.is_empty() and page == "receipt" and destination == "progress" and op == "progress" and answer.view.hero_id != _personal_trip.hero:
+		_send({"op":"select_hero", "id":_personal_trip.hero, "page":"progress"})
+		return
+	if not _personal_trip.is_empty() and page == "progress" and destination == "home" and op == "select_hero":
+		snapshot = answer.home
+		_report_id = _personal_trip.run
+		_show_report()
+		return
 	if not _comparison.is_empty() and page == "receipt" and destination == "progress":
 		_send({"op":"select_hero", "id":_comparison.hero, "page":"gear"})
 		return
@@ -493,6 +511,17 @@ func _forecast_hero(id: String, room: int) -> void:
 	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
 	_forecast = {"hero":id, "room":room}
 	_send({"op":"map"})
+
+
+func _path_hero(id: String) -> void:
+	_personal_trip = {"hero":id, "original":snapshot.hero_id, "run":_report_id}
+	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
+	_send({"op":"progress"})
+
+
+func _return_from_path() -> void:
+	if not _personal_trip.is_empty():
+		_send({"op":"select_hero", "id":_personal_trip.original, "page":"home"})
 
 
 func _compare_hero(id: String) -> void:
@@ -661,6 +690,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	if reset or (_editing_set >= 0 and next not in ["gear", "progress"]):
 		_editing_set = -1
 		$Gear.discard_sets()
+	if reset or next not in ["receipt", "progress", "gear", "forge", "map", "bag", "fight"]:
+		_personal_trip = {}
 	if reset or next not in ["receipt", "map"]:
 		_forecast = {}
 	if reset:
@@ -757,7 +788,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			_from_reports = false
 		"progress":
 			var target := ""
-			if not _receipt_node.is_empty():
+			if former == "receipt" and not _personal_trip.is_empty():
+				target = "personal"
+			elif not _receipt_node.is_empty():
 				target = _receipt_node
 				_receipt_node = ""
 			elif not _salvage_research.is_empty():
@@ -766,7 +799,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				_study_message = ""
 				_salvage_research = {}
 			elif former == "progress" and _skill_return == "forge":
-				target = "targets"
+				target = _skill_goal.get("id", "targets")
 			elif former == "progress":
 				target = $Progress.current_skill()
 			elif former == "receipt" or former == _skill_return:
@@ -801,6 +834,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if _retry_slots.size() != 5 or _retry_pair.x < 0:
 				answer.view.compare_enabled = false
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
+			if former == "progress" and not _personal_trip.is_empty():
+				$Receipt.resume_comparison(_personal_trip.hero, false, true)
+				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
+			_personal_trip = {}
 			if former == "map" and not _forecast.is_empty():
 				$Receipt.resume_comparison(_forecast.hero, true)
 				_forecast = {}
@@ -813,6 +850,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 		"forge":
 			$Forge.present(answer.view)
+			if former == "progress" and _skill_return == "forge" and _skill_goal.get("kind") == "specialize":
+				$Forge.open_mode(int(_skill_goal.context.preset))
 			if not _returning.is_empty():
 				$Forge.resume_workshop(_returning.mode)
 				_returning = {}
@@ -853,7 +892,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				_editing_set = -1
 			elif former == "receipt" and not _comparison.is_empty():
 				$Gear.open_skill_sets(0, true)
-			elif _skill_return == "gear" and former == "progress":
+			elif _skill_return == "gear" and former == "progress" and _skill_goal.get("kind") != "equip":
 				$Gear.open_skill_sets(int(_skill_goal.get("context", {}).get("preset", 0)))
 		"fight":
 			_ticket=answer.key

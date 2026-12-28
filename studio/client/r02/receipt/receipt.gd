@@ -1,6 +1,8 @@
 extends Control
 
 signal forecast_requested(hero_id: String, room: int)
+signal path_requested(hero_id: String)
+var _path := Button.new()
 signal compare_requested(hero_id: String)
 signal decline_requested()
 signal workshop_requested()
@@ -77,6 +79,11 @@ func _ready() -> void:
 	_forecast.custom_minimum_size.y = 44
 	_forecast.clip_text = true
 	_forecast.pressed.connect(_forecast_hero)
+	%Battle.add_child(_path)
+	%Battle.move_child(_path, 4)
+	_path.custom_minimum_size.y = 46
+	_path.clip_text = true
+	_path.pressed.connect(_path_hero)
 	_body.add_child(income)
 	_body.move_child(income, 1)
 	_body.add_child(_comparison)
@@ -261,6 +268,7 @@ func _show_battle(report: Variant, members: Array) -> void:
 			_tabs[i].tooltip_text = members[i].name
 			_tabs[i].modulate = Color("#ffda99") if i == _person else Color.WHITE
 	_compare.visible = %Battle.visible and not members.is_empty()
+	_path.hide()
 	_forecast.visible = _compare.visible and _attempt.get("compare_enabled", false) and int(report.room) in [1, 2, 3]
 	if not %Battle.visible:
 		return
@@ -268,6 +276,11 @@ func _show_battle(report: Variant, members: Array) -> void:
 	var lines := PackedStringArray()
 	if not members.is_empty():
 		var member: Dictionary = members[_person]
+		_path.visible = member.get("path") is Dictionary and member.path.hero_id == member.hero_id
+		if _path.visible:
+			var cost: Dictionary = member.path.cost
+			_path.text = "Личный путь сейчас · осталось %d золота и %d металла" % [int(cost.gold), int(cost.metal)]
+			_path.tooltip_text = "Актуальная цена при открытии отчёта. Нажмите для пересчёта."
 		_compare.text = ("Настроить наборы · " if _forecast.visible else "Сравнить наборы · ") + member.name
 		_forecast.text = "Сравнить в зале %d · %s" % [int(report.room), member.name]
 		_compare.clip_text = true
@@ -300,6 +313,12 @@ func _pick_person(index: int) -> void:
 	_show_battle(_attempt.battle, _attempt.members)
 
 
+func _path_hero() -> void:
+	if not _sent and _path.is_visible_in_tree():
+		_sent = true
+		path_requested.emit(_attempt.members[_person].hero_id)
+
+
 func _forecast_hero() -> void:
 	if not _sent and _forecast.is_visible_in_tree():
 		_sent = true
@@ -313,11 +332,13 @@ func _compare_hero() -> void:
 	compare_requested.emit(_attempt.members[_person].hero_id)
 
 
-func resume_comparison(hero_id: String, forecast := false) -> void:
+func resume_comparison(hero_id: String, forecast := false, personal := false) -> void:
 	for i in _attempt.get("members", []).size():
 		if _attempt.members[i].hero_id == hero_id:
 			_pick_person(i)
-			if forecast and _forecast.visible:
+			if personal and _path.visible:
+				_path.grab_focus()
+			elif forecast and _forecast.visible:
 				_forecast.grab_focus()
 			else:
 				_compare.grab_focus()
@@ -477,6 +498,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		actions.append(_compare)
 	if _forecast.visible:
 		actions.append(_forecast)
+	if _path.visible:
+		actions.append(_path)
 	if _back.visible:
 		actions.append(_back)
 	actions.append(_retry)

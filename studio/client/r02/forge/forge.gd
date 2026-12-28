@@ -442,3 +442,8 @@ func _style_button(button: Button, primary: bool) -> void:
 	button.add_theme_color_override(&"font_pressed_color", Details.GOLD)
 	button.add_theme_color_override(&"font_hover_pressed_color", Details.PAPER)
 	button.add_theme_color_override(&"font_disabled_color", Color("#93a5a9"))
+
+
+func open_mode(preset: int) -> void:
+	if _configure.visible and not _configure.disabled and _view.get("specialties_enabled", false):
+		_specialties.present(_view, true, "", preset)
