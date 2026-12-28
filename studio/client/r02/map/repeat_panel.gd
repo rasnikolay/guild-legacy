@@ -10,6 +10,7 @@ var _waiting := false
 var _limit := Label.new()
 var _home := preload("res://r02/insignia/repeat_home.gd").new()
 var _applied := false
+var _apply := Button.new()
 var _target := ""
 signal started(away: bool, until_focus: String)
 
@@ -70,6 +71,10 @@ func _ready() -> void:
 	paths.clip_text = true
 	paths.item_selected.connect(_inspect)
 	_away.text = "Продолжать при закрытии"
+	# В примерке АФК скрыт. Место применения никогда не занимает отправка.
+	_place(_apply, Rect2(36, 392, 316, 48))
+	_apply.hide()
+	_apply.pressed.connect(_apply_pair)
 	_place(_home, Rect2(36,448,744,130))
 	_limit.text = "До 8 часов за перерыв в личном темпе. На паузе время боя не идёт. На пределе повтор отключится, незавершённый поход останется на паузе. Награды даются за рассчитанные победы."
 	_limit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -228,6 +233,9 @@ func _heading(index: int, rooms: Array) -> void:
 func _warn(index: int) -> void:
 	_home.present({}, {}, {})
 	_limit.show()
+	if preview.has("formation"):
+		_start.disabled = _sent or _waiting
+	_apply.hide()
 	_applied = false
 	_away.show()
 	personal.tooltip_text = personal.get_popup().get_item_tooltip(index) if index > 0 else ""
@@ -320,7 +328,12 @@ func describe_pair(option: Dictionary, home: Dictionary, focus: Dictionary, appl
 	_home.present(home, goal, focus)
 	_heading(personal.selected, option.rooms)
 	_back.text = "К тройке   Esc"
-	_start.text = "Начать повтор парой" if applied else "Применить этот строй"
+	_apply.text = "Строй применён" if applied else "Применить этот строй"
+	_apply.disabled = applied
+	_apply.focus_mode = FOCUS_NONE if applied else FOCUS_ALL
+	_apply.show()
+	_start.disabled = not applied
+	_start.text = "Начать повтор парой"
 	_start.tooltip_text = _start.text
 	_start.accessibility_name = _start.text
 	var text := "%s · фон ×2 · №%s и №%s" % [_route_name, option.slots[0], option.slots[1]]
@@ -362,11 +375,17 @@ func review_separate(route: Dictionary, team: Array, index: int, away: bool) -> 
 	_back.grab_focus()
 
 
+func _apply_pair() -> void:
+	if (_sent or _waiting or _applied or _apply.disabled or not _apply.is_visible_in_tree()
+			or not preview.has("formation")):
+		return
+	inspect.emit(preview)
+
+
 func _submit() -> void:
 	if _sent or _start.disabled or not is_visible_in_tree() or (_remaining and (personal.selected <= 0 or personal.is_item_disabled(personal.selected))):
 		return
 	if preview.has("formation") and not _applied:
-		inspect.emit(preview)
 		return
 	_sent = true
 	_start.disabled = true
