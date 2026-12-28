@@ -121,6 +121,7 @@ impl Build {
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Brace {
+    pub tick: u64,
     pub(super) action_id: u64,
     pub remaining: u8,
     credited: bool,
@@ -129,6 +130,7 @@ pub(super) struct Brace {
 impl Brace {
     pub fn start(&mut self, action_id: u64, defense: bool, credited: bool) {
         *self = Self {
+            tick: 0,
             action_id,
             remaining: if defense { 2 } else { 1 },
             credited,

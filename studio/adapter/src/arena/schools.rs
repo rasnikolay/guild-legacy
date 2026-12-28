@@ -58,11 +58,34 @@ impl Cover {
     }
 }
 
+/// Первый фактический блок приёма за зал. В профиль не записывается.
+#[derive(serde::Serialize)]
+pub(crate) struct BraceBlock {
+    pub actor_id: u32,
+    pub action_id: u64,
+    pub tick: u64,
+    pub victim_id: Recipient,
+    pub counter_id: u64,
+    pub blocked_at: u64,
+    pub absorbed: u32,
+}
+
+impl Arena {
+    pub(crate) fn brace_block(&self, id: guild_systems::ids::HeroId) -> Option<&BraceBlock> {
+        self.visible
+            .heroes
+            .iter()
+            .find(|h| h.id() == id)?
+            .first_brace
+            .as_deref()
+    }
+}
+
 /// Источники поглощения одного контакта, в том числе в фоновом расчёте.
 #[derive(Default)]
 pub(super) struct Protection {
     pub cover: Option<(Cover, u32)>,
-    pub shared: Option<(u32, u64, u32)>,
+    pub brace: Option<(u32, u64, u32)>,
 }
 
 impl Protection {
@@ -78,21 +101,41 @@ impl Protection {
         blocked: u32,
         hp_loss: u32,
     ) {
-        if self.cover.is_none() && self.shared.is_none() {
+        if self.cover.is_none() && self.brace.is_none() {
             return;
         }
         let cover = self
             .cover
             .map(|(c, n)| (c.actor, c.action, Secondary::Cover, n));
         let brace = self
-            .shared
+            .brace
             .map(|(actor, id, n)| (actor, id, Secondary::BraceHit, n));
         let victim_id = Recipient(state.heroes[victim].id());
         for (actor, by_action_id, by_attack, absorbed) in [cover, brace].into_iter().flatten() {
             let Some(i) = state.hero_index(actor) else {
                 continue;
             };
-            let best = &mut state.heroes[i].facts.best_guard;
+            let owner = &mut state.heroes[i];
+            if by_attack == Secondary::BraceHit
+                && owner.first_brace.is_none()
+                && owner.brace.action_id == by_action_id
+                && owner.brace.tick > 0
+                && owner.brace.tick <= action.contact
+            {
+                owner.first_brace = Some(
+                    BraceBlock {
+                        actor_id: actor,
+                        action_id: by_action_id,
+                        tick: owner.brace.tick,
+                        victim_id,
+                        counter_id: action.id,
+                        blocked_at: action.contact,
+                        absorbed,
+                    }
+                    .into(),
+                );
+            }
+            let best = &mut owner.facts.best_guard;
             if i != victim && best.is_none_or(|old| absorbed > old.absorbed) {
                 *best = Some(BestGuard {
                     tick: action.contact,

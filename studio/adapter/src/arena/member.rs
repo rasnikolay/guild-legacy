@@ -30,6 +30,7 @@ pub(super) struct Member {
     pub pair: pairs::Effect,
     pub facts: DecisionFacts,
     pub pending_reply: Option<RearReply>,
+    pub first_brace: Option<std::sync::Arc<schools::BraceBlock>>,
     pub sweep: Option<std::sync::Arc<[VolleyHit; 2]>>,
 }
 
@@ -79,6 +80,7 @@ impl Member {
                 ..Default::default()
             },
             pending_reply: None,
+            first_brace: None,
             sweep: None,
         })
     }
@@ -168,7 +170,7 @@ impl Member {
         let (extra, cover) = self.school_block(damage - brace - automatic, simultaneous, event);
         let mut protection = schools::Protection {
             cover,
-            shared: None,
+            brace: (brace > 0).then_some((self.actor, self.brace.action_id, brace)),
         };
         let mut blocked = brace + automatic + extra;
         if flank && self.hero.hp > 0 {
@@ -178,7 +180,7 @@ impl Member {
             {
                 let saved = owner.share_brace(damage - blocked, event);
                 if saved > 0 {
-                    protection.shared = Some((owner.actor, owner.brace.action_id, saved));
+                    protection.brace = Some((owner.actor, owner.brace.action_id, saved));
                 }
                 blocked += saved;
                 self.brace_blocked += saved;
@@ -201,6 +203,7 @@ impl Member {
                     .is_some_and(|b| b.branch == Some(Branch::Defense)),
                 useful,
             );
+            self.brace.tick = action.contact;
         }
         if useful {
             match action.skill {
