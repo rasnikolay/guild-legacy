@@ -61,7 +61,8 @@ static func destination(origin: Dictionary, account: Dictionary, view: Dictionar
 	if step.status != "ready":
 		return "personal"
 	if (step.kind != "skill" or not path.get("busy_reason","").is_empty()
-			or not p.get("cost") is Dictionary or path.next.get("cost") != p.cost
+			or not p.get("cost") is Dictionary or not path.next.get("cost") is Dictionary
+			or path.next.cost.gold != p.cost.gold or path.next.cost.metal != p.cost.metal
 			or not path.next.get("available",false) or path.next.id != step.action_id):
 		return ""
 	for person in account.get("heroes",[]):

@@ -39,6 +39,8 @@ func _fresh_view(data: Dictionary) -> Dictionary:
 
 func _run() -> void:
 	_mount()
+	menu.add_child(form)
+	form.hide()
 	root.add_child(residents)
 	var yard = menu.get_node("Home")
 	yard.heroes.requested.connect(menu._send)
@@ -59,7 +61,7 @@ func _run() -> void:
 		var points: int = line.get_theme_font_size("font_size")
 		_check(font.get_string_size(line.text,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x <= line.size.x,"Строка помещается во дворе")
 	button.button_down.emit()
-	var changed := data.duplicate(true)
+	var changed: Dictionary = JSON.parse_string(JSON.stringify(data))
 	changed.revision = "20"
 	menu._settled({"ok":true,"page":"run_ack","home":changed})
 	button.pressed.emit()
@@ -78,8 +80,8 @@ func _run() -> void:
 	menu._settled({"ok":true,"page":"run_ack","home":changed})
 	_check(menu.calls.size() == 5 and menu.calls.back() == {"op":"progress"} and progress._skills._offer.is_empty(),"Отменить подтверждение до пересчёта")
 	residents.free()
-	form.free()
 	menu.free()
+	await process_frame
 	if not failed:
 		print("GL_PRACTICE_ENTRY_OK")
 	quit(1 if failed else 0)
