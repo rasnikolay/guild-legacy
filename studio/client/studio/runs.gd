@@ -172,8 +172,11 @@ func present(home: Dictionary, current := "") -> void:
 		var row: Dictionary = runs[i]
 		_ids.append(row.id)
 		var pace := ""
-		if row.get("paused") is bool and row.get("speed") in [1, 2, 4]:
-			pace = ("Пауза ×" if row.paused else "×") + str(int(row.speed))
+		var speed: Variant = row.get("speed")
+		# JSON may carry a whole speed as a float. Validate before rounding.
+		if (row.get("paused") is bool and (speed is int or speed is float)
+				and (speed == 1 or speed == 2 or speed == 4)):
+			pace = ("Пауза ×" if row.paused else "×") + str(int(speed))
 		var who := ""
 		var where := "%s · зал %d/3" % [preload("res://r02/map/navigator.gd").titled(row), int(row.room)]
 		var task := _assignment(row,home.focus if home.get("focus") is Dictionary else {})
@@ -198,7 +201,9 @@ func present(home: Dictionary, current := "") -> void:
 				if not id.is_empty():
 					group.append(id)
 			who = "Отряд " + "·".join(group)
-			b.text = "%s · зал %d · %s" % [who, int(row.room), status.get_slice(" · ", 0)]
+			b.text = "%s · зал %d" % [who, int(row.room)]
+			if not status.is_empty():
+				b.text += " · " + status.get_slice(" · ", 0)
 		else:
 			var rooms := Episodes.rooms(row)
 			var window := Episodes.rear(row)
