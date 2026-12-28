@@ -243,28 +243,36 @@ static func _rear_seat(attempt: Dictionary, seat: int) -> String:
 	return "нет данных"
 
 
-# pair_results описывает только последний зал этой попытки. Сам факт
-# срыва не доказывает, сколько шагов оставалось до готовности приёма.
-static func tempo(view: Dictionary, member: Dictionary) -> String:
+static func _recorded(view: Dictionary, member: Dictionary) -> bool:
 	var id: Variant = member.get("hero_id")
 	var room := counter(member, "room")
-	if (member.get("pair") != "tempo" or not member.get("pair_spent") is bool
-			or not id is String or id.is_empty() or room not in [1, 2, 3]
+	if (not id is String or id.is_empty() or room not in [1, 2, 3]
 			or not view.get("attempt_id") is String or view.attempt_id.is_empty()
 			or counter(view.get("battle"), "room") != room or view.get("room", room) != room
 			or not view.get("slots") is Array or view.slots.size() != 5 or view.slots.count(id) != 1
 			or not view.get("members") is Array or member not in view.members):
-		return ""
+		return false
 	var owners := 0
 	for other in view.members:
 		if not other is Dictionary:
-			return ""
+			return false
 		if other.get("hero_id") == id:
 			owners += 1
-		elif member.pair_spent and other.get("pair") == "tempo" and other.get("pair_spent") == true:
+	return owners == 1
+
+
+# pair_results описывает только последний зал этой попытки. Сам факт
+# срыва не доказывает, сколько шагов оставалось до готовности приёма.
+static func tempo(view: Dictionary, member: Dictionary) -> String:
+	if member.get("pair") != "tempo" or not member.get("pair_spent") is bool or not _recorded(view, member):
+		return ""
+	var id: String = member.hero_id
+	var room := int(member.room)
+	for other in view.members:
+		if other.get("hero_id") != id and member.pair_spent and other.get("pair") == "tempo" and other.get("pair_spent") == true:
 			return ""
 	var saved := counter(member, "pair_ticks")
-	if owners != 1 or saved > 30 or (member.has("pair_ticks") and saved < 0):
+	if saved > 30 or (member.has("pair_ticks") and saved < 0):
 		return ""
 	var label := "№%s · зал %d · связка «Темп»" % [id, room]
 	if not member.pair_spent:
@@ -281,6 +289,30 @@ static func tempo(view: Dictionary, member: Dictionary) -> String:
 	elif saved in [2, 3, 4, 22, 23, 24]:
 		unit = "шага"
 	return label + " · срыв тяжёлого удара сократил откат второго приёма на %d %s." % [saved, unit]
+
+
+# Счётчик относится к приёму за зал, даже если изменилось его место.
+static func _move_changes(old: Dictionary, now: Dictionary) -> PackedStringArray:
+	var changes := PackedStringArray()
+	for row in [old, now]:
+		var f: Variant = row.get("facts")
+		if not f is Dictionary or not MOVES.has(f.get("secondary")):
+			return changes
+		if f.get("reserve") != null and not _paired(f.secondary, f.reserve):
+			return changes
+	for slot in ["secondary", "reserve"]:
+		var left: Variant = old.facts.get(slot)
+		var right: Variant = now.facts.get(slot)
+		if left == null or right == null or left == right:
+			continue
+		var label := "Основной приём" if slot == "secondary" else "Резерв"
+		var line := "%s · %s → %s" % [label, MOVES[left], MOVES[right]]
+		var a := counter(old.get("useful"), left)
+		var b := counter(now.get("useful"), right)
+		if a >= 0 and b >= 0:
+			line += " · полезных применений %d → %d" % [a, b]
+		changes.append(line)
+	return changes
 
 
 static func comparison(view: Dictionary, index: int) -> String:
@@ -308,11 +340,16 @@ static func comparison(view: Dictionary, index: int) -> String:
 	var lines := PackedStringArray()
 	var before: int = prior.slots.find(now.hero_id)
 	var after: int = view.slots.find(now.hero_id)
-	lines.append("Попытки №%s → №%s · %s → %s · шаги за поход %s → %s" % [
+	var linked := _recorded(view, now) and _recorded(prior, old) and prior.attempt_id != view.get("attempt_id")
+	var title := "Повтор" if linked and view.get("retry_attempt_id") == prior.attempt_id else "Попытки"
+	lines.append("%s №%s → №%s · %s → %s · шаги за поход %s → %s" % [title,
 		prior.attempt_id, view.attempt_id, "победа" if prior.won else "поражение",
 		"победа" if view.won else "поражение", prior.steps, view.steps])
 	lines.append("%s · зал %d · место %d → %d · здоровье в конце %d → %d" % [
 		now.name, view.battle.room, before + 1, after + 1, old.hero_hp, now.hero_hp])
+	if (linked and view.get("comparable") == true and view.battle.get("focused_power") is bool
+			and prior.battle.get("focused_power") == view.battle.focused_power):
+		lines.append_array(_move_changes(old, now))
 	lines.append("Потери здоровья %d → %d · блок %d → %d · прерывания %d → %d" % [
 		old.damage_taken, now.damage_taken, old.blocked, now.blocked, old.interrupted, now.interrupted])
 	var a := _rear_loss(old)
