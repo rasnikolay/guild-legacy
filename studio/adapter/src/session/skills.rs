@@ -470,3 +470,132 @@ mod tests {
         assert!(condition.contains("4/12"));
     }
 }
+
+#[cfg(test)]
+mod branch_preview {
+    use super::*;
+    use guild_systems::{
+        campaign::FOUNDER,
+        inventory::{ItemDef, ItemSpec, Quality},
+        loadouts::Preset,
+        treasury::{Amount, Treasury},
+    };
+
+    const BRANCH: Action = Action::Branch(Branch::Assault);
+
+    fn trained() -> State {
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s.progress.gain_experience(400).unwrap();
+        s.skills.training = true;
+        s.skills.heroes.entry(FOUNDER).or_default().mastery[2] = 11;
+        s.treasury = Treasury::from_validated(Amount { gold: 65, metal: 8 }, 1);
+        let gloves = s
+            .inventory
+            .issue(ItemSpec {
+                def: ItemDef::Gloves,
+                base: 2,
+                quality: Quality::Gray,
+                property: None,
+            })
+            .unwrap();
+        s.inventory.equip(FOUNDER, gloves.id).unwrap();
+        s.loadouts[0].set_selection(Selection {
+            secondary: Some(Secondary::Sweep),
+            ..Default::default()
+        });
+        s
+    }
+
+    fn row(s: &State, action: Action) -> Value {
+        let entry = ACTIONS.into_iter().find(|r| r.2 == action).unwrap();
+        tree::Sources::default()
+            .row(s, FOUNDER, "skills", entry)
+            .unwrap()
+    }
+
+    fn damage(s: &State) -> (u32, u32) {
+        let stats = stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress);
+        s.loadouts[0].selection().sweep_damage(&stats)
+    }
+
+    #[test]
+    fn учения_должны_сохранить_урон_до_бесплатного_выбора() {
+        let mut s = trained();
+        let selection = s.loadouts[0].selection();
+        s.skills
+            .credit(FOUNDER, 1, 1, [0, 0, 1, 0], selection)
+            .unwrap();
+        let locked = row(&s, BRANCH);
+        assert_eq!(locked["key"], "");
+        assert_eq!(locked["sweep_pair"], json!({"before":[5,2],"after":[5,5]}));
+        let price = row(&s, Action::GuildDrill);
+        assert_eq!(price["gold"], 60);
+        assert_eq!(price["metal"], 6);
+        let plan = Plan::new(&s, &s.skills, FOUNDER, Action::GuildDrill).unwrap();
+        let mut paid = s.clone();
+        plan.apply(&mut paid).unwrap();
+        assert_eq!(paid.treasury.balance(), Amount { gold: 5, metal: 2 });
+        assert!(plan.apply(&mut paid).is_err());
+        assert_eq!(paid.treasury.balance(), Amount { gold: 5, metal: 2 });
+        assert_eq!(paid.loadouts, s.loadouts);
+        assert_eq!(damage(&paid), (5, 2));
+        let unchanged = paid.clone();
+        let ready = row(&paid, BRANCH);
+        assert_eq!(ready["key"], "skills:skill:assault");
+        let page = json!({"skills":{"actions":[ready]}});
+        let next = follow_up::view(&paid, FOUNDER, Action::GuildDrill, &page);
+        assert_eq!(next["action_ids"], json!(["assault"]));
+        let branch = Plan::new(&paid, &paid.skills, FOUNDER, BRANCH).unwrap();
+        assert_eq!(branch.cost(), Amount::default());
+        let shown = details(&paid, FOUNDER, BRANCH, branch.after()).unwrap();
+        assert_eq!(shown.sweep_pair.as_ref(), Some(&locked["sweep_pair"]));
+        assert_eq!(shown.effect, page["skills"]["actions"][0]["effect"]);
+        assert_eq!(paid, unchanged);
+        branch.apply(&mut paid).unwrap();
+        assert_eq!(damage(&paid), (5, 5));
+        assert_eq!(paid.treasury, unchanged.treasury);
+        assert_eq!(paid.loadouts[0].selection().secondary, selection.secondary);
+        for preset in [Preset::First, Preset::Second] {
+            assert_eq!(paid.loadouts[0].get(preset), s.loadouts[0].get(preset));
+        }
+        assert!(row(&paid, BRANCH).get("sweep_pair").is_none());
+    }
+
+    #[test]
+    fn последний_зачёт_должен_открыть_личную_ветвь_после_учений() {
+        let mut s = trained();
+        s.skills.guild_drill = true;
+        assert_eq!(row(&s, BRANCH)["key"], "");
+        s.skills
+            .credit(FOUNDER, 1, 1, [0, 0, 1, 0], s.loadouts[0].selection())
+            .unwrap();
+        assert_eq!(row(&s, BRANCH)["available"], true);
+    }
+
+    #[test]
+    fn другой_приём_не_должен_получить_прогноз_размаха() {
+        let mut s = trained();
+        s.loadouts[0].set_selection(Selection {
+            secondary: Some(Secondary::BraceHit),
+            ..Default::default()
+        });
+        assert!(row(&s, BRANCH).get("sweep_pair").is_none());
+    }
+
+    #[test]
+    fn проверка_не_должна_переходить_к_другому_герою() {
+        let s = trained();
+        let plan = Plan::new(&s, &s.skills, FOUNDER, Action::GuildDrill).unwrap();
+        assert!(plan.action_for(HeroId::new(2).unwrap()).is_err());
+    }
+
+    #[test]
+    fn смена_казны_должна_закрыть_старую_проверку() {
+        let mut s = trained();
+        let plan = Plan::new(&s, &s.skills, FOUNDER, Action::GuildDrill).unwrap();
+        s.treasury = Treasury::from_validated(Amount { gold: 66, metal: 8 }, 1);
+        let before = s.clone();
+        assert!(plan.apply(&mut s).is_err());
+        assert_eq!(s, before);
+    }
+}
