@@ -1217,6 +1217,10 @@ mod volley {
         assert_eq!(old["battle"]["opening"]["remaining"], *forecast);
         assert_eq!(old["battle"]["volley_hits"], json!(arena.volley_hits()));
         assert_eq!(
+            old["battle"]["volley_remaining"],
+            json!(arena.volley_remaining().unwrap())
+        );
+        assert_eq!(
             old["members"][0]["actor_id"],
             arena.volley_hits()[0].actor_id
         );
@@ -1282,7 +1286,11 @@ mod ordered {
     fn finish(a: &State) -> State {
         let n = a.active.unwrap().attempt;
         let arena = room::open(a).unwrap();
-        assert_eq!(arena.volley_hits().len(), 10);
+        assert_eq!(
+            arena.volley_hits().len(),
+            // До третьего контакта одна из пяти целей уже выбыла.
+            if a.run().unwrap().tick == 24 { 10 } else { 14 }
+        );
         let v = crate::wire::volley::snapshot(a, &arena, 3)
             .unwrap()
             .unwrap();
@@ -1332,6 +1340,36 @@ mod ordered {
         });
         crate::wire::decisions::record(&mut end, n, &facts).unwrap();
         end
+    }
+
+    #[test]
+    fn остаток_залпа_должен_зависеть_от_факта_в_точке_без_подстановки_прогноза() {
+        let (_, mut a) = triple();
+        let n = a.active.unwrap().attempt;
+        assert!(room::open(&a).unwrap().volley_remaining().is_none());
+        assert!(
+            views::archived(&copy(&finish(&a)), n).unwrap()["battle"]
+                .get("volley_remaining")
+                .is_none()
+        );
+        a.trails.company.runs.get_mut(&n).unwrap().tick = 25;
+        let arena = room::open(&a).unwrap();
+        let mut end = copy(&finish(&a));
+        let before = views::archived(&end, n).unwrap();
+        assert_eq!(
+            before["battle"]["volley_remaining"],
+            json!(arena.volley_remaining().unwrap())
+        );
+        let mut v: serde_json::Value =
+            serde_json::from_slice(&end.trails.company.volleys[&n]).unwrap();
+        v.as_object_mut().unwrap().remove("after");
+        end.trails
+            .company
+            .volleys
+            .insert(n, serde_json::to_vec(&v).unwrap());
+        let old = views::archived(&copy(&end), n).unwrap();
+        assert!(old["battle"].get("volley_remaining").is_none());
+        assert_eq!(old["battle"]["opening"], before["battle"]["opening"]);
     }
 
     #[test]
@@ -1430,7 +1468,8 @@ mod ordered {
     }
     #[test]
     fn запас_должен_вместить_итог_тройки_с_контактами_по_пяти_целям() {
-        let (start, a) = triple();
+        let (start, mut a) = triple();
+        a.trails.company.runs.values_mut().next().unwrap().tick = 25;
         let size = encode(&finish(&a)).unwrap().len();
         assert!(
             size <= start + crate::store::outcome_reserve(&a),

@@ -15,6 +15,8 @@ pub(crate) struct Saved {
     actors: Vec<u32>,
     remaining: Vec<(u32, u32, u32)>,
     hits: Vec<Hit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    after: Option<Vec<(u32, u32, u32)>>,
 }
 
 pub(crate) fn snapshot(s: &State, a: &Arena, room: u8) -> Result<Option<Saved>, String> {
@@ -35,10 +37,15 @@ pub(crate) fn snapshot(s: &State, a: &Arena, room: u8) -> Result<Option<Saved>, 
         .ok_or(INVALID)?;
     let view = a.view();
     let heroes = view["heroes"].as_array().ok_or(INVALID)?;
+    if view["room"] != room || s.active.is_none_or(|p| p.encounter != room) {
+        return Err(INVALID.into());
+    }
     let mut actors = Vec::new();
-    for (i, id) in formation.participants().enumerate() {
+    for (slot, id) in formation.slots().into_iter().enumerate() {
+        let Some(id) = id else { continue };
+        let i = actors.len();
         let hero = heroes.get(i).ok_or(INVALID)?;
-        if hero["hero_id"] != id.get().to_string() {
+        if hero["hero_id"] != id.get().to_string() || hero["slot"] != slot {
             return Err(INVALID.into());
         }
         actors.push(u32::try_from(hero["actor_id"].as_u64().ok_or(INVALID)?).map_err(|_| INVALID)?);
@@ -52,6 +59,9 @@ pub(crate) fn snapshot(s: &State, a: &Arena, room: u8) -> Result<Option<Saved>, 
             .flatten()
             .map(|t| (t.id, t.hp, t.shield))
             .collect(),
+        after: a
+            .volley_remaining()
+            .map(|rows| rows.iter().map(|t| (t.id, t.hp, t.shield)).collect()),
         hits: hits
             .iter()
             .map(|h| {
@@ -96,6 +106,13 @@ impl Saved {
                 .iter()
                 .enumerate()
                 .any(|(i, t)| self.remaining[..i].iter().any(|x| x.0 == t.0))
+            || self.after.as_ref().is_some_and(|rows| {
+                rows.len() != self.remaining.len()
+                    || rows
+                        .iter()
+                        .zip(&self.remaining)
+                        .any(|(actual, forecast)| actual.0 != forecast.0)
+            })
             || self.hits.is_empty()
             || self.hits.len() > self.actors.len() * self.remaining.len()
             || self.hits.windows(2).any(|p| p[0].0 > p[1].0)
@@ -162,6 +179,14 @@ pub(crate) fn attach(s: &State, n: u64, view: &mut Value) -> Result<(), &'static
         .map(|(id, hp, shield)| json!({"id":id,"hp":hp,"shield":shield}))
         .collect::<Vec<_>>();
     view["battle"]["opening"] = json!({"room":v.room,"remaining":remaining});
+    if let Some(after) = v.after {
+        view["battle"]["volley_remaining"] = Value::Array(
+            after
+                .into_iter()
+                .map(|(id, hp, shield)| json!({"id":id,"hp":hp,"shield":shield}))
+                .collect(),
+        );
+    }
     view["battle"]["volley_hits"] = Value::Array(
         v.hits
             .into_iter()
