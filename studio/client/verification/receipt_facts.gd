@@ -167,6 +167,7 @@ func _series_time(page: Receipt, view: Dictionary) -> bool:
 	if (not stats.text.contains("Серия · в бою 1,0 с")
 			or not page._overview._series.text.contains("№2 · Прикрытие +1 · опыт +30")
 			or not page.income._goal.text.contains("Сейчас осталось · зачётов «Прикрытие» 1")
+			or not page._path.text.begins_with("К рубежу") or page._path.tooltip_text.contains("золота")
 			or page._overview._reward.text != "Зачислено отрядом за серию · золото +6 · металл +1"):
 		_fail("Поражение входит во время серии, доход и металл за разбор учитываются один раз")
 		return false
@@ -188,7 +189,9 @@ func _missing_time(page: Receipt, view: Dictionary) -> bool:
 		if timing == null:
 			view.erase("timing")
 		page.present(view)
-		if (stats.text != "Зал 3 из 3    ·    Повышенная сложность" or stats.tooltip_text.contains(view.seconds)
+		var header := stats.text.trim_suffix("    ·    Разбор боя ниже ↓")
+		if (header != "Зал 3 из 3    ·    Повышенная сложность" or stats.tooltip_text.contains(view.seconds)
+				or stats.tooltip_text.contains("бою") or stats.accessibility_description.contains(view.seconds)
 				or stats.accessibility_description.contains("бою")):
 			_fail("При отсутствии наблюдения нельзя подставлять длительность при ×1")
 			return false
@@ -276,6 +279,7 @@ func _series_result(page: Receipt, view: Dictionary) -> bool:
 	if (summary._series.text != "За серию · №1 · Прикрытие без зачёта · опыт +45"
 			or not page.income._totals.text.begins_with(view.stop_reason)
 			or not page.income._goal.text.contains("Сейчас осталось · зачётов «Прикрытие» 1")
+			or not page._path.text.begins_with("К рубежу") or page._path.tooltip_text.contains("золота")
 			or not page.income.remaining.visible):
 		_fail("Личный итог должен разделять зачёты серии, причину остановки и остаток сейчас")
 		return false

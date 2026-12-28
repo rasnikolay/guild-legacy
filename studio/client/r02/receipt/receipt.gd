@@ -694,10 +694,15 @@ func _show_battle(report: Variant, members: Array) -> void:
 		_path.visible = not path.is_empty()
 		if _path.visible:
 			_path_id = path.id
-			_path.text = "%s · при открытии осталось %d золота и %d металла" % [Personal.title(path), int(path.cost.gold), int(path.cost.metal)]
-			if path.has("return_step"):
+			var cost: Variant = path.get("cost")
+			var caption := Personal.title(path)
+			var priced := cost is Dictionary and cost.get("gold") != null and cost.get("metal") != null
+			if priced:
+				caption += " · при открытии осталось %d золота и %d металла" % [int(cost.gold), int(cost.metal)]
+			_path.text = caption
+			if path.has("return_step") or not priced:
 				_path.text = Personal.caption(path) + " · " + member.name
-			_path.tooltip_text = "%s · при открытии осталось %d золота и %d металла. Нажмите для пересчёта." % [Personal.title(path), int(path.cost.gold), int(path.cost.metal)]
+			_path.tooltip_text = caption + ". Нажмите для пересчёта."
 		_adjust.text = "Изменить строй или набор · " + member.name
 		_adjust.tooltip_text = "Тот же маршрут и сложность. Отправка отдельно."
 		_fill(_results, Decisions.comparison(_attempt, _person))
