@@ -133,10 +133,7 @@ impl Sources {
             return json!({"kind":"none","text":"Уже выбрано."});
         }
         if let Some(node) = closest(s, p.requires()) {
-            let title = ACTIONS
-                .iter()
-                .find(|r| r.2 == node.action())
-                .map_or(node.id(), |r| r.1);
+            let title = super::research_title(node);
             return json!({"kind":"node","id":node.id(),"text":format!("Сначала откройте «{title}».")});
         }
         let missing = p.missing();

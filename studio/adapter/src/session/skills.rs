@@ -13,6 +13,13 @@ use serde_json::{Value, json};
 mod follow_up;
 mod tree;
 
+pub(super) fn research_title(node: Research) -> &'static str {
+    ACTIONS
+        .iter()
+        .find(|r| r.2 == node.action())
+        .map_or(node.id(), |r| r.1)
+}
+
 pub(super) fn can_focus(state: &State, id: &str) -> bool {
     Research::parse(id)
         .is_some_and(|node| !node.selected(&state.skills) && unavailable(node.action()).is_none())

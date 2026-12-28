@@ -64,6 +64,36 @@ fn sort_key(prefix: &str, state: &State) -> String {
     format!("{prefix}:sorting:{}", state.revision)
 }
 
+fn return_offer(state: &State, item: ItemId) -> Result<(Change, Value, Value), String> {
+    let change = Change::restore(state, &state.sort_history, item)
+        .map_err(|_| "Проверьте срок возврата и запас металла.")?;
+    let receipt = change.receipt().ok_or(STALE)?;
+    let id = item.get().to_string();
+    let name = title(&receipt.item);
+    let price = receipt.metal.get();
+    // Проверяем ту же квитанцию на копии. Возврат меняет казну, но не доход отряда.
+    let mut draft = state.clone();
+    change.apply(&mut draft)?;
+    let after = draft.treasury.balance().metal;
+    let focus = draft
+        .trails
+        .company
+        .focus
+        .filter(|node| super::skills::can_focus(&draft, node.id()))
+        .map(|node| {
+            let missing = node.status(&draft).missing;
+            json!({"id":node.id(),"title":super::skills::research_title(node),
+                "missing_gold":missing.gold,"missing_metal":missing.metal})
+        });
+    let message =
+        format!("Вернуть «{name}» №{id} за {price} ед. металла? Повторный возврат невозможен.");
+    let offer = json!({"item_id":id,"metal":price,"metal_after":after.to_string(),
+        "focus_after":focus,"count":1,"message":message});
+    let row =
+        json!({"id":id,"title":name,"keep":true,"reason":"Возврат","value":format!("−{price}")});
+    Ok((change, offer, row))
+}
+
 impl Session {
     pub(super) fn add_sorting(&self, view: &mut Value) {
         let state = &self.state;
@@ -136,15 +166,8 @@ impl Session {
             .and_then(ItemId::new)
             .filter(|v| v.get().to_string() == id)
             .ok_or(STALE)?;
-        let change = Change::restore(&self.state, &self.state.sort_history, item)
-            .map_err(|_| "Проверьте срок возврата и запас металла.")?;
-        let receipt = change.receipt().ok_or(STALE)?;
-        let name = title(&receipt.item);
-        let price = receipt.metal.get();
-        let message =
-            format!("Вернуть «{name}» №{id} за {price} ед. металла? Повторный возврат невозможен.");
-        self.sort_proposal(change, json!({"metal":price,"count":1,"message":message}),
-            vec![json!({"id":id,"title":name,"keep":true,"reason":"Возврат","value":format!("−{price}")})])
+        let (change, offer, row) = return_offer(&self.state, item)?;
+        self.sort_proposal(change, offer, vec![row])
     }
 
     fn sort_proposal(
