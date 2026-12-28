@@ -1,6 +1,10 @@
 extends SceneTree
 
 # Только свежая тестовая папка с собственной меткой.
+const WINDOWS := [Vector2i(740,720),Vector2i(1280,720),Vector2i(1440,900),Vector2i(1920,1080)]
+var original: Vector2i
+var aspect: int
+var mode: int
 var game
 var screen
 var failed := false
@@ -54,8 +58,9 @@ func _mouse(pt: Vector2,down: bool,canceled := false) -> void:
 	event.button_index=MOUSE_BUTTON_LEFT
 	event.pressed=down
 	event.canceled=canceled
-	event.position=pt
-	root.push_input(event,true)
+	# Ввод в физических координатах окна с обратным преобразованием в Godot.
+	event.position=root.get_final_transform()*pt
+	root.push_input(event,false)
 
 func _click(b: Button) -> bool:
 	if not _check(b!=null and b.is_visible_in_tree() and not b.disabled,"кнопка недоступна"): return false
@@ -68,16 +73,91 @@ func _press(id: String) -> bool:
 	var parent: Control=screen.modal.sheet if screen.modal.visible else screen.labels
 	return _click(parent.get_node_or_null(NodePath(id)))
 
-func _box() -> bool:
-	for node in screen.labels.get_children():
-		if node is Button:
-			if not _check(screen.get_global_rect().encloses(node.get_global_rect()),"граница "+node.name): return false
-			var width: float=node.get_theme_font("font").get_string_size(node.text,HORIZONTAL_ALIGNMENT_LEFT,-1,node.get_theme_font_size("font_size")).x
-			if not _check(width<=node.size.x-1,"текст "+node.name): return false
-	for i in 10:
-		var b: Button=screen.field.layer.get_child(i)
-		if not _check(screen.field.get_global_rect().grow(15).encloses(b.get_global_rect()),"граница этапа"): return false
+func _fits(parent: Control) -> bool:
+	for item in parent.get_children():
+		if not item is Control or not item.is_visible_in_tree(): continue
+		var place := "%s %s %s"%[parent.name,item.name,root.size]
+		if item is Label:
+			if not _check(item.get_visible_line_count()==item.get_line_count(),"не все строки %s · %s %s · %d/%d"%[place,item.position,item.size,item.get_visible_line_count(),item.get_line_count()]): return false
+			if item.autowrap_mode!=TextServer.AUTOWRAP_OFF: continue
+		elif not item is Button: continue
+		var width: float=item.get_theme_font("font").get_string_size(item.text,HORIZONTAL_ALIGNMENT_LEFT,-1,item.get_theme_font_size("font_size")).x
+		if not _check(width<=item.size.x,"ширина "+place): return false
 	return true
+
+func _box() -> bool:
+	var transform := root.get_final_transform()
+	var used: Array[Rect2]=[]
+	for button: Button in screen._controls:
+		if not button.is_visible_in_tree(): continue
+		var box: Rect2=button.get_global_rect()
+		if not _check(screen.get_global_rect().encloses(box),"граница "+button.name): return false
+		if button.get_parent()==screen.field.layer:
+			if not _check(screen.field.get_global_rect().encloses(box),"граница карты"): return false
+		if not _check((transform*box).size.x>=39.9 and (transform*box).size.y>=39.9,"размер "+button.name): return false
+		for other in used:
+			if not _check(not box.intersects(other),"пересечение "+button.name): return false
+		used.append(box)
+	return _fits(screen.labels)
+
+func _resize_window(dims: Vector2i,zoom := 1.0) -> bool:
+	root.size=dims
+	root.content_scale_factor=zoom
+	await process_frame
+	await process_frame
+	var physical: Rect2=root.get_final_transform()*screen.get_global_rect()
+	if not _check(root.size==dims and physical.size.distance_to(Vector2(dims))<3.0,"размер окна "+str(dims)): return false
+	if not _check(screen.size.x>=739.9 and screen.size.y>=575.9,"размер полотна"): return false
+	if dims.x==740:
+		if not _check(screen._compact and screen.size.is_equal_approx(Vector2(740,720)),"узкое окно"): return false
+	if not _check(is_equal_approx(root.content_scale_factor,zoom),"настройка масштаба"): return false
+	return _box()
+
+func _restored() -> bool:
+	return _check(root.content_scale_size==original and root.content_scale_aspect==aspect and root.content_scale_mode==mode,"масштаб соседнего экрана")
+
+func _name_fits(sheet: Control,id: int) -> bool:
+	var label := sheet.get_node("Person%d/FullName"%id) as Label
+	var hero: Dictionary=screen.home.heroes.filter(func(h): return int(h.id)==id).front()
+	if not _check(label.text==hero.name and not label.clip_text,"полное имя"): return false
+	return _check(label.get_line_count()==label.get_visible_line_count() and
+			label.get_parent().get_global_rect().grow(1).encloses(label.get_global_rect()),"перенос длинного имени")
+
+func _windows() -> bool:
+	for dims: Vector2i in WINDOWS:
+		for zoom: float in [1.0,1.10,1.25]:
+			if not await _resize_window(dims,zoom): return false
+			if not _press("Lessons"): return false
+			await process_frame
+			await process_frame
+			var dialog=screen.modal
+			if not _check(dialog.visible and dialog.get_global_rect().encloses(dialog.sheet.get_global_rect()),"целое окно обучения"): return false
+			if not _check((root.get_final_transform()*dialog.x_button.get_global_rect()).size.x>=40,"размер крестика"): return false
+			if not _name_fits(dialog.sheet,1) or not _fits(dialog.sheet): return false
+			if not _press("Close") or not _check(not dialog.visible,"закрытие после изменения масштаба"): return false
+		if not await _resize_window(dims) or not _dialogs(): return false
+		if not await _sections(): return false
+		if dims==WINDOWS[1]:
+			if not await _resize_window(dims,1.25) or not await _sections(): return false
+	if not _press("Lessons"): return false
+	var focused := root.gui_get_focus_owner()
+	if not await _resize_window(WINDOWS[0]): return false
+	if not _check(screen.modal.visible and root.gui_get_focus_owner()==focused,"окно и фокус при изменении размера"): return false
+	_key(KEY_ESCAPE)
+	return _check(root.gui_get_focus_owner()==screen.labels.get_node("Lessons"),"возврат фокуса после изменения размера")
+
+func _sections() -> bool:
+	for i in 5:
+		if not _press("Chapter%d"%(i+1)): return false
+		for j in 4:
+			if not _press("Section%d"%j): return false
+			await process_frame
+			if not _check(screen.field.land.place==i*4+j and screen.selected>=i*40+1,"участок"): return false
+			if not _box(): return false
+			if not _click(screen.field.layer.get_child(9)): return false
+			await process_frame
+			if not _check(screen.selected==i*40+j*10+10,"последний этап участка") or not _box(): return false
+	return _press("Target") and _check(screen.selected==1 and screen.view.cleared==0,"возврат")
 
 func _dialogs() -> bool:
 	if not _press("Lessons"): return false
@@ -127,6 +207,10 @@ func _run() -> void:
 	if not _check(args.size() in [1,2],"аргументы"): return
 	var dir := args[0].simplify_path()
 	if not _check(dir.is_absolute_path() and dir.get_file().begins_with("gl-studio-") and FileAccess.file_exists(dir.path_join(".gl-test")) and not DirAccess.dir_exists_absolute(dir.path_join("r02-studio-v4")),"изоляция"): return
+	root.size=WINDOWS[1]
+	original=root.content_scale_size
+	aspect=root.content_scale_aspect
+	mode=root.content_scale_mode
 	var scene=load("res://studio/main.tscn")
 	if not _check(scene!=null,"загрузка"): return
 	game=scene.instantiate()
@@ -136,31 +220,25 @@ func _run() -> void:
 	if not await _page("home"): return
 	game._send({"op":"saves"})
 	if not await _page("saves"): return
-	game._send({"op":"create","guild":"Гильдия","founder":"Основатель"})
+	game._send({"op":"create","guild":"Гильдия","founder":"Ш".repeat(36)})
 	if not await _page("home"): return
 	if not _click(game.get_node("Home")._buttons.chapters): return
 	if not await _page("chapters"): return
 	screen=game.get_node("Chapters")
 	if screen.view.copy:
 		if not _press("Action") or not await _page("saves"): return
+		if not _restored(): return
 		if not _click(game.get_node("Saves")._confirm) or not await _page("chapters"): return
 	if not _check(not screen.view.copy and screen.view.goal==1,"начало"): return
 	screen.field.land.draw.connect(func(): drawn[screen.field.land.place]=true)
-	for width in [1280,740,1280]:
-		screen.size=Vector2(width,720)
-		await process_frame
-		if not _box() or not _dialogs(): return
-		for i in 5:
-			if not _press("Chapter%d"%(i+1)): return
-			for j in 4:
-				if not _press("Section%d"%j): return
-				await process_frame
-				if not _check(screen.field.land.place==i*4+j and screen.selected>=i*40+1,"участок"): return
-		if not _press("Target") or not _check(screen.selected==1 and screen.view.cleared==0,"возврат"): return
+	if not await _windows(): return
 	if not _check(drawn.size()==20,"показаны все участки"): return
-	if not _click(screen.field.layer.get_child(3)) or not _check(screen.selected==4,"нажатие этапа"): return
+	if not _click(screen.field.layer.get_child(0)) or not _check(screen.selected==1,"нажатие этапа"): return
+	for i in 6: _key(KEY_TAB)
+	if not await _resize_window(WINDOWS[1]): return
+	if not _check(root.gui_get_focus_owner()==screen.field.layer.get_child(6) and screen.selected==1,"фокус этапа"): return
 	_key(KEY_RIGHT)
-	if not _check(screen.selected==5,"следующий этап клавишей"): return
+	if not _check(screen.selected==8,"следующий этап от фокуса"): return
 	if not _press("Target") or not _press("Action") or not await _page("chapters"): return
 	if not _check(screen.view.goal==10 and screen.receipt.wins==9,"первая остановка"): return
 	if not _press("Action") or not await _page("chapters"): return
@@ -168,6 +246,13 @@ func _run() -> void:
 	if not _press("Pause"): return
 	if not _check(screen.field.paused,"пауза"): return
 	if not _press("Speed") or not _check(screen.field.speed==4.0,"скорость"): return
+	screen.field.frame=97
+	screen.field._simulate()
+	var unit=screen.field.actors[0].unit
+	for dims in WINDOWS:
+		if not await _resize_window(dims,1.25): return
+		if not _check(screen.field.paused and screen.field.frame==97 and screen.field.speed==4 and screen.field.actors[0].unit==unit,"сохранение кадра и паузы"): return
+	if not await _resize_window(WINDOWS[0]): return
 	for t in [4,16,19,64,200,600]:
 		screen.field.frame=t
 		screen.field._simulate()
@@ -188,12 +273,17 @@ func _run() -> void:
 	if not _press("Done"): return
 	for branch in ["Gear","Skills"]:
 		if not _press(branch) or not await _page("gear" if branch=="Gear" else "progress"): return
+		if not _restored(): return
 		game._leave()
-		if not await _page("chapters"): return
+		if not await _page("chapters") or not _check(screen._compact,"возврат из подготовки"): return
 	if args.size()==2 and args[1]=="all":
 		if not await _journey(): return
-	if not _press("Back") or not await _page("home"): return
-	if not _check(true,"конец"): return
+	if not _press("Back") or not await _page("home") or not _restored(): return
+	if not _click(game.get_node("Home")._buttons.chapters) or not await _page("chapters"): return
+	if not _press("Lessons"): return
+	root.remove_child(game)
+	game.free()
+	if not _restored() or not _check(true,"конец"): return
 	print("GL_CHAPTERS_OK")
 	quit()
 
@@ -217,24 +307,59 @@ func _fight() -> bool:
 	if not _press("Done"): return false
 	return true
 
+func _confirmation(ids: Array) -> bool:
+	await process_frame
+	await process_frame
+	var dialog=screen.modal
+	if not _check(dialog.visible,"предупреждение о составе"): return false
+	var sheet: Control=dialog.sheet
+	var people := sheet.get_children().filter(func(node): return node is ScrollContainer)
+	if not _check(people.size()==ids.size(),"число отправляемых героев"): return false
+	for i in ids.size():
+		var marker := sheet.get_node("Row%d"%i) as Label
+		if not _check(marker.text==("Впереди" if i==0 else "Тыл"),"место в походе"): return false
+		if not _check(people[i].name=="Person%d"%ids[i] and people[i].position.y==marker.position.y,"порядок имён"): return false
+		if not _name_fits(sheet,ids[i]): return false
+	return _fits(sheet)
+
+func _shorter_party() -> bool:
+	for front in [2,3]:
+		if screen.view.line[0]!=front:
+			if not _press("Party") or not _press("Front%d"%front) or not await _page("chapters"): return false
+			if not _press("Close"): return false
+		if not _press("Chapter4") or not _press("Action"): return false
+		if not await _confirmation([front,1]): return false
+		if not _press("Go") or not await _page("chapters"): return false
+		var heroes: Array=screen.receipt.last.heroes.map(func(h): return int(h.hero_id))
+		if not _check(heroes==[front,1] and screen.view.line.size()==3,"исполнен показанный состав"): return false
+		if not _press("Target") or not _press("Replay"): return false
+		if not _check(screen.chapter==4 and screen.field.land.place==12 and screen.labels.get_node("Region").text.begins_with("IV "),"глава записи"): return false
+		if not _press("Done") or not _check(screen.chapter==5 and screen.selected==161,"возврат к цели после записи"): return false
+	return true
+
 func _journey() -> bool:
 	for n in range(20,201,10):
 		if not _check(screen.view.goal==n-9,"доступ в десятку"): return false
 		if n in [130,170]:
-			screen.size=Vector2(740,720)
-			await process_frame
+			if not await _resize_window(WINDOWS[0]): return false
 			if not _box() or not _press("Party"): return false
 			if not _press("Pick2" if n==130 else "Pick3") or not await _page("chapters"): return false
 			if not _check(screen.modal.visible and screen.view.line.size()==screen.view.capacity,"набор"): return false
+			for dims in WINDOWS.slice(0,2):
+				if not await _resize_window(dims) or not _name_fits(screen.modal.sheet,1) or not _fits(screen.modal.sheet): return false
+			if not await _resize_window(WINDOWS[0]): return false
+			for member in screen.field.pieces.get_children():
+				if not _check(member.position.x>=23.9,"край карты"): return false
 			if n==130:
 				if not _press("Front2") or not await _page("chapters"): return false
 				if not _check(screen.view.line[0]==2,"порядок"): return false
 			if not _press("Close"): return false
 			if not _press("Chapter1") or not _press("Action"): return false
-			if not _check(screen.modal.visible,"предупреждение о составе"): return false
+			if not await _confirmation([1]): return false
 			if not _press("Go") or not await _page("chapters"): return false
 			if not _check(screen.receipt.last.heroes.size()==1 and screen.view.line.size()==screen.view.capacity,"возврат состава"): return false
 			if not _press("Target"): return false
+			if n==170 and not await _shorter_party(): return false
 		if not _press("Action") or not await _page("chapters"): return false
 		if not _check(screen.view.goal==n and screen.receipt.wins==9,"граница автопохода"): return false
 		if not await _train(0,n/10): return false
@@ -244,6 +369,9 @@ func _journey() -> bool:
 		if not await _train(1,n/10): return false
 		if not await _fight(): return false
 		if not _check(screen.view.cleared==n,"победа %d"%n): return false
+		if n==160:
+			var gain := "+%d зол."%screen.receipt.gold
+			if not _check(gain in screen._notice.text and not "%s" in screen._notice.text,"первый приз в конце IV главы"): return false
 		if n%40==0:
 			if not _check(screen.view.goal==0,"конец главы"): return false
 			if n!=200:

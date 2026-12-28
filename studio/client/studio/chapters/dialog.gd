@@ -20,6 +20,7 @@ func _ready() -> void:
 	UI.line(self,Rect2(Vector2.ZERO,size),Color("01080fc4")).set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(sheet)
 	sheet.mouse_filter=MOUSE_FILTER_STOP
+	resized.connect(_center)
 	var skin := UI.box(UI.PANEL,UI.BRONZE)
 	skin.shadow_color=Color("01080fa4")
 	skin.shadow_size=22
@@ -42,12 +43,16 @@ func reset(title: String,h: float) -> void:
 		sheet.remove_child(node)
 		node.queue_free()
 	sheet.size=Vector2(minf(624,size.x-40),minf(h,size.y-28))
-	sheet.position=((size-sheet.size)/2).round()
+	_center()
 	UI.text(sheet,Rect2(32,26,sheet.size.x-116,44),title,28,UI.TITLE,false,true)
 	x_button=UI.button(sheet,"Close",Rect2(sheet.size.x-74,26,44,44),"×",close,"plain")
 	x_button.add_theme_font_size_override("font_size",26)
 	x_button.tooltip_text="Закрыть · Esc"
 	UI.line(sheet,Rect2(32,86,sheet.size.x-64,1))
+
+func _center() -> void:
+	pointer=-2
+	sheet.position=((size-sheet.size)/2).round()
 
 func seal(target := "") -> void:
 	focusables.clear()

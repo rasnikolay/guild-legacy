@@ -93,7 +93,7 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 	var stretch := land.stretch()
 	for i in 10:
 		var b := layer.get_child(i) as Button
-		var d := clampf(76*stretch.x,39,58 if i==9 else 52)
+		var d := clampf(76*stretch.x,44,58 if i==9 else 52)
 		b.size=Vector2.ONE*d
 		b.position=land.route[i]*stretch-b.size*0.5
 		b.tooltip_text="Этап %d%s"%[(index%4)*10+i+1," · пройден" if i<land.complete else " · цель" if goal==i else ""]
@@ -110,9 +110,14 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 			var actor: Node2D=(Knight if int(team[j])==1 else Ally).instantiate()
 			pieces.add_child(actor)
 			actor.scale=Vector2.ONE*clampf(stretch.x*0.85,0.52,0.94)
-			actor.position=path[0]+Vector2(-j*24,4*j)
+			actor.position=_map_position(path[0],j,team.size())
 			if j==0: map_hero=actor
 	overlay.queue_redraw()
+
+# В начале дороги оставляем край карты свободным под задний ряд.
+func _map_position(point: Vector2,index: int,count: int) -> Vector2:
+	var front := maxf(point.x,24.0*count)
+	return Vector2(front-index*24,point.y+index*4)
 
 func play(row: Dictionary, enemy: Dictionary) -> void:
 	_clear()
@@ -134,13 +139,20 @@ func play(row: Dictionary, enemy: Dictionary) -> void:
 		foe.dress(stage,int(enemy.art),int(e.shield)>0)
 		var anchor := Vector2(554,340) if replay.targets.size()==1 else Vector2(574+79*j,273+119*j)
 		_piece(int(e.id),foe,e,anchor,false)
-	_simulate()
+	fit_replay()
 
 func _piece(id: int, sprite: Node2D, row: Dictionary, anchor: Vector2, friend: bool) -> void:
 	pieces.add_child(sprite)
-	sprite.scale=Vector2.ONE*minf(land.stretch().x,land.stretch().y)*(1.55 if friend else 1.26)
-	actors[id]={"unit":sprite,"anchor":anchor*land.stretch(),"max_hp":row.max_hp,"hp":row.hp,
+	actors[id]={"unit":sprite,"at":anchor,"max_hp":row.max_hp,"hp":row.hp,
 		"shield":row.get("shield",0),"start_shield":row.get("shield",0),"friend":friend}
+
+func fit_replay() -> void:
+	if replay.is_empty(): return
+	var ratio := land.stretch()
+	for a: Dictionary in actors.values():
+		a.anchor=a.at*ratio
+		a.unit.scale=Vector2.ONE*minf(ratio.x,ratio.y)*(1.55 if a.friend else 1.26)
+	_simulate()
 
 func _simulate() -> void:
 	for id in actors:
@@ -220,7 +232,7 @@ func _process(delta: float) -> void:
 		marching=step<path.size()-1
 		for j in pieces.get_child_count():
 			var sprite=pieces.get_child(j)
-			sprite.position=point+Vector2(-j*24,4*j)
+			sprite.position=_map_position(point,j,pieces.get_child_count())
 			sprite.pose("walk" if marching else "idle",fmod(elapsed*(3.3 if marching else 0.6),1.0),Vector2.RIGHT)
 	if replay.is_empty() and glow-last_time>0.033:
 		overlay.queue_redraw()

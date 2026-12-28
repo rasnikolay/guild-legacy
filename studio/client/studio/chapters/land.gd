@@ -38,7 +38,21 @@ func setup(index: int, victories: int, fighting := false) -> void:
 		ink.append(Color(html))
 	route.clear()
 	for i in 10:
-		route.append(Vector2(51.0 + 81.5 * i, 4.65 * RIVER[index][i]))
+		var y := 4.65 * float(RIVER[index][i])
+		var x := 51.0 + 81.5 * i
+		if size.x<520:
+			# В узкой панораме соседние этапы расходятся по высоте.
+			# Дорога, фигуры и области нажатия следуют одной линии.
+			x=69.0+78.0*i
+			y=clampf(y,152.0,352.0)
+			if i>0:
+				var previous := route[i-1].y
+				if absf(y-previous)<72:
+					var direction := 1 if y>=previous else -1
+					if previous+direction*72>352 or previous+direction*72<152:
+						direction=-direction
+					y=previous+direction*72
+		route.append(Vector2(x,y))
 	queue_redraw()
 
 func _poly(points: Array, color: Color) -> void:

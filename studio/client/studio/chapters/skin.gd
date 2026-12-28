@@ -82,3 +82,20 @@ static func line(parent: Control,r: Rect2,color := RULE) -> ColorRect:
 	rect.position=r.position
 	rect.size=r.size
 	return rect
+
+# Для обычного имени хватает строки. Архивные профили допускают гораздо
+# более длинный текст — оставляем перенос и доступ к остальным строкам.
+static func person(parent: Control, rect: Rect2, full_name: String, id: int) -> void:
+	var row := ScrollContainer.new()
+	row.name="Person%d"%id
+	parent.add_child(row)
+	row.position=rect.position
+	row.size=rect.size
+	row.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	row.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	var label := text(row,Rect2(Vector2.ZERO,rect.size),full_name,18,TITLE,false,true,true)
+	label.name="FullName"
+	label.clip_text=false
+	label.text_overrun_behavior=TextServer.OVERRUN_NO_TRIMMING
+	label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	label.size_flags_vertical=Control.SIZE_SHRINK_CENTER
