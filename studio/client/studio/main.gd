@@ -1603,7 +1603,7 @@ func _peer_from_report() -> void:
 		$Receipt.show_error("Откройте свежий итог и проверьте находку.")
 		return
 	_peer_report = {"phase":"check","campaign":campaign,"run_id":_report_id,
-		"attempt_id":row.attempt_id,"link":link.duplicate(true)}
+		"attempt_id":row.attempt_id,"link":link.duplicate(true),"peer":row.has("peer_find")}
 	_send({"op":"report","run_id":_report_id})
 
 
@@ -1626,7 +1626,7 @@ func _receive_peer(answer: Dictionary) -> bool:
 			_send({"op":"report","run_id":trip.run_id})
 			return true
 	elif valid and row.get("run_id") == trip.run_id and row.get("attempt_id") == trip.attempt_id:
-		if (trip.phase == "check" and $Receipt.peer_link(row) == trip.link
+		if (trip.phase == "check" and $Receipt.peer_link(row) == trip.link and row.has("peer_find") == trip.peer
 				and home.get("revision") is String and not home.revision.is_empty()):
 			_peer_report.phase = "open"
 			_peer_report.revision = home.revision
@@ -1634,11 +1634,12 @@ func _receive_peer(answer: Dictionary) -> bool:
 			return true
 		if trip.phase != "return":
 			row.erase("peer_find")
-			_delayed_error = "Не удалось подтвердить находку другого отряда."
+			row.erase("bag_find")
+			_delayed_error = "Не удалось подтвердить находку. Проверьте свежий итог."
 		return false
 	_peer_report = {}
 	if trip.phase == "check" and not answer.get("ok",false) and home.is_empty():
-		$Receipt._peer.hide()
+		$Receipt.clear_peer()
 		$Receipt.show_error("Не удалось проверить находку. Откройте итог заново.")
 	else:
 		_delayed_error = "Исходная попытка больше недоступна. Проверьте итоги во дворе."
@@ -1774,8 +1775,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				and answer.view.get("attempt_id") == _peer_report.link.attempt_id):
 			answer.view = answer.view.duplicate()
 			answer.view.erase("peer_find")
+			answer.view.erase("bag_find")
 		else:
-			peer_return = _peer_report.phase == "return" and answer.view.get("peer_find") == _peer_report.link
+			peer_return = (_peer_report.phase == "return" and $Receipt.peer_link(answer.view) == _peer_report.link
+				and answer.view.has("peer_find") == _peer_report.peer)
 			_peer_report = {}
 	var practice := _practice_origin if former == "home" and next == "progress" and not reset else {}
 	var guild := _guild_origin if former in ["home","map"] and next == "progress" and not reset else {}
