@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://r02/insignia/founding.gd" id="1_frame"]
+[ext_resource type="PackedScene" path="res://r02/field/knight/actor.tscn" id="2_actor"]
+
+[node name="Founding" type="Control"]
+offset_right = 544.0
+offset_bottom = 470.0
+clip_contents = true
+mouse_filter = 2
+script = ExtResource("1_frame")
+
+[node name="Shadow" type="Node2D" parent="."]
+
+[node name="Founder" parent="." instance=ExtResource("2_actor")]
+position = Vector2(225, 380)
+scale = Vector2(2.45, 2.45)
