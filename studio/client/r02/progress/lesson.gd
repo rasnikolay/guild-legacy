@@ -11,8 +11,9 @@ const Portrait := preload("res://r02/progress/portrait.gd")
 const Badge := preload("res://r02/insignia/role.gd")
 const FollowUp := preload("res://r02/progress/follow_up.gd")
 const IDS := ["sweep","brace_hit"]
+const MOVES := [preload("res://r02/insignia/sweep.svg"),preload("res://r02/insignia/brace_hit.svg")]
 var heroes := preload("res://r02/hero_picker.gd").new()
-var _portrait := Portrait.new()
+var _portrait := Portrait.new(false,true)
 var _cards: Array[Button] = []
 var _badges: Array[Control] = []
 var _titles: Array[Label] = []
@@ -54,27 +55,44 @@ func _ready() -> void:
 	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_portrait.position = Vector2(36,94)
 	add_child(_portrait)
-	_mission = _label("",Rect2(400,94,828,84),"title")
+	_mission = _label("",Rect2(536,94,704,84),"title")
 	for i in 2:
-		var x := 400 + i*432
-		var b := _button("",Rect2(x,194,408,292),_choose.bind(i))
+		var x := 536 + i*362
+		var b := _button("",Rect2(x,194,342,292),_choose.bind(i))
 		b.toggle_mode = true
+		b.draw.connect(_card_face.bind(i))
 		_cards.append(b)
 		var badge := Badge.new()
 		badge.position = Vector2(x+16,212)
 		badge.size = Vector2(54,54)
 		add_child(badge)
 		_badges.append(badge)
-		_titles.append(_label("",Rect2(x+82,211,312,58),"title"))
-		_effects.append(_label("",Rect2(x+22,278,364,128),"body"))
-		_states.append(_label("",Rect2(x+22,413,364,60),"note"))
-	_cost = _label("",Rect2(400,494,840,56),"body")
+		_titles.append(_label("",Rect2(x+80,211,254,58),"title"))
+		_effects.append(_label("",Rect2(x+18,278,306,128),"body"))
+		_states.append(_label("",Rect2(x+18,413,306,60),"note"))
+	_cost = _label("",Rect2(536,494,704,56),"body")
 	_note = _label("",Rect2(40,553,1200,66),"body")
 	_other = _button("Гильдия и бонусы",Rect2(36,636,252,54),details.emit)
 	_all = _button("Все умения",Rect2(304,636,208,54),_open_tree)
 	_save = _button("Запись в №2",Rect2(528,636,260,54),_save_second)
 	_cancel = _button("Отмена · Esc",Rect2(528,636,260,54),leave)
 	_apply = _button("",Rect2(804,636,436,54),_proceed,"primary")
+
+
+func _card_face(i: int) -> void:
+	var card := _cards[i]
+	var selected := _training and _selected == IDS[i] and not _stale and _allowed(_actions[_selected])
+	var tone := Color("78dabc") if i == 0 else Color("94ccee")
+	var trim := Portrait.GOLD if selected else tone
+	card.draw_polygon(PackedVector2Array([Vector2(4,12),Vector2(337,4),Vector2(337,81),Vector2(4,81)]),
+		PackedColorArray([Color(trim,0.27),Color(trim,0.04),Color(trim,0.01),Color(trim,0.13)]))
+	card.draw_line(Vector2(15,81),Vector2(327,81),Color(trim,0.55),1)
+	card.draw_line(Vector2(15,214),Vector2(327,214),Color(trim,0.32),1)
+	if not _badges[i].visible:
+		card.draw_texture_rect(MOVES[i],Rect2(16,19,52,52),false)
+	if selected:
+		card.draw_polyline(PackedVector2Array([Vector2(7,28),Vector2(7,13),Vector2(13,7),
+			Vector2(334,7),Vector2(334,278),Vector2(328,284),Vector2(7,284),Vector2(7,28)]),trim,2,true)
 
 
 func _draw() -> void:
@@ -244,7 +262,7 @@ func _render(message: String) -> void:
 	var locked := reviewing or _pending or _stale
 	_mission.text = "Тренировка · Для всей гильдии"
 	if _training:
-		_mission.text = "Примерка · " + action.title if reviewing else "Выберите приём на время восстановления мощного удара"
+		_mission.text = "Примерка · " + action.title if reviewing else "Приём на время восстановления мощного удара"
 	_portrait.present(_account,_hero,action.get("role_after") if reviewing else null,_branch)
 	for i in 2:
 		var row: Dictionary = _actions[IDS[i]]
@@ -255,7 +273,6 @@ func _render(message: String) -> void:
 		_titles[i].text = row.title
 		if _badges[i].visible:
 			_titles[i].text = role.title
-		_titles[i].position.x = _cards[i].position.x + (82 if _badges[i].visible else 22)
 		_effects[i].text = (row.title + "\n" if _badges[i].visible else "") + row.effect
 		var state := "Против одного не применяется" if i == 0 else "Пример без другой защиты · урон 3 → 1"
 		if row.selected:
@@ -266,11 +283,12 @@ func _render(message: String) -> void:
 		_cards[i].accessibility_name = _titles[i].text + ". " + _effects[i].text + ". " + state
 		_cards[i].disabled = locked or not _training or not _allowed(row)
 		_cards[i].set_pressed_no_signal(row.id == _selected)
+		_cards[i].queue_redraw()
 	_apply.text = "Примерить приём" if _training else "Проверить стоимость"
 	if reviewing:
 		_apply.text = "Сменить приём" if _training else "Оплатить тренировку"
-	_cost.position = Vector2(40,635) if reviewing else Vector2(400,494)
-	_cost.size = Vector2(470,56) if reviewing else Vector2(840,56)
+	_cost.position = Vector2(40,635) if reviewing else Vector2(536,494)
+	_cost.size = Vector2(470,56) if reviewing else Vector2(704,56)
 	_cost.text = _price(action)
 	_note.text = message
 	if _note.text.is_empty():

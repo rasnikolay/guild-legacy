@@ -16,31 +16,33 @@ var _branch := Label.new()
 var _tone := GOLD
 var _trying := false
 var _compact := false
+var _practice := false
 
 
-func _init(compact := false) -> void:
+func _init(compact := false, practice := false) -> void:
 	_compact = compact
-	size = Vector2(340,292 if compact else 450)
+	_practice = practice and not compact
+	size = Vector2(476 if _practice else 340,292 if compact else 450)
 	clip_contents = true
 	mouse_filter = MOUSE_FILTER_IGNORE
 	var framing := Control.new()
 	framing.position = Vector2(6,6)
-	framing.size = Vector2(328,280)
+	framing.size = Vector2(size.x-12,280)
 	framing.clip_contents = true
 	framing.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(framing)
 	framing.add_child(_figure)
-	_figure.position = Vector2(122,414)
-	_figure.scale = Vector2.ONE * 4.65
+	_figure.position = Vector2(184,250) if _practice else Vector2(122,414)
+	_figure.scale = Vector2.ONE * (2.76 if _practice else 4.65)
 	_figure.tailored = true
 	_badge.position = Vector2(14,375)
 	_badge.size = Vector2(62,62)
 	add_child(_badge)
-	_caption(_name, Rect2(18,293,304,36), "title")
-	_caption(_rank, Rect2(18,331,304,26), "body")
+	_caption(_name, Rect2(18,293,size.x-36,36), "title")
+	_caption(_rank, Rect2(18,331,size.x-36,26), "body")
 	_caption(_current, Rect2(84,378,244,23), "note")
 	_caption(_role, Rect2(84,402,244,34), "title")
-	_caption(_branch, Rect2(158,12,168,26), "note")
+	_caption(_branch, Rect2(size.x-182,12,168,26), "note")
 	_branch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_branch.add_theme_color_override("font_color", Interface.IVORY)
 	hide()
@@ -132,6 +134,27 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null, b
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),INK)
 	draw_rect(Rect2(Vector2.ONE,size - Vector2(2,2)),Color("536b73"),false,2)
+	if _practice:
+		draw_texture_rect(preload("res://r02/progress/practice.png"),Rect2(6,6,464,280),false)
+		if _figure.visible:
+			_figure.cast_on(self,Vector2(190,256),Vector2(0.52,0.07),0.18,0.0)
+	else:
+		_medallion()
+	if not _figure.visible:
+		draw_texture_rect(Company.PORTRAITS[Company.TONES.find(_tone)],Rect2(size.x/2-96,48,192,192),false)
+	draw_line(Vector2(6,286),Vector2(size.x-6,286),_tone,3)
+	if _compact:
+		return
+	if not _branch.text.is_empty():
+		draw_rect(_branch.get_rect(),INK)
+		draw_line(Vector2(size.x-182,38),Vector2(size.x-14,38),_tone,1)
+	draw_line(Vector2(18,367),Vector2(size.x-18,367),Color(_tone,0.58),1)
+	if _trying:
+		draw_rect(Rect2(7,369,size.x-14,75),Color("a96d2633"))
+		draw_line(Vector2(7,369),Vector2(7,444),GOLD,3)
+
+
+func _medallion() -> void:
 	draw_polygon(PackedVector2Array([Vector2(6,6),Vector2(334,6),Vector2(334,286),Vector2(6,286)]),
 		PackedColorArray([Color("10202e"),Color("465861"),Color("957652"),Color("132634")]))
 	var hub := Vector2(160,144)
@@ -146,15 +169,3 @@ func _draw() -> void:
 		var x := 238 + 22*i
 		draw_colored_polygon(PackedVector2Array([Vector2(x,6),Vector2(x+12,6),
 			Vector2(x-105,286),Vector2(x-143,286)]),Color("fff5d911"))
-	if not _figure.visible:
-		draw_texture_rect(Company.PORTRAITS[Company.TONES.find(_tone)],Rect2(64,48,192,192),false)
-	draw_line(Vector2(6,286),Vector2(334,286),_tone,3)
-	if _compact:
-		return
-	if not _branch.text.is_empty():
-		draw_rect(_branch.get_rect(),INK)
-		draw_line(Vector2(158,38),Vector2(326,38),_tone,1)
-	draw_line(Vector2(18,367),Vector2(322,367),Color(_tone,0.58),1)
-	if _trying:
-		draw_rect(Rect2(7,369,326,75),Color("a96d2633"))
-		draw_line(Vector2(7,369),Vector2(7,444),GOLD,3)
