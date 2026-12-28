@@ -375,6 +375,26 @@ mod parallel {
     }
 
     #[test]
+    fn соседний_итог_не_должен_подменить_выбранную_попытку() {
+        let first = finish(single(&ready(), 2), 2);
+        let retry = Retry::capture(&first, 2).unwrap();
+        let mut both = single(&single(&first, 3), 2);
+        retry.link(&mut both).unwrap();
+        let after = finish(copy(&both), 3);
+        let saved = finish(after, 4);
+        let v = views::archived(&saved, 4).unwrap();
+        assert_eq!(v["retry_attempt_id"], "2");
+        assert_eq!(v["previous"]["attempt_id"], "2");
+        let later = finish(single(&saved, 1), 5);
+        let v = views::archived(&later, 4).unwrap();
+        assert_eq!(v["retry_attempt_id"], "2");
+        assert!(v["previous"].is_null());
+        let mut broken = later;
+        broken.trails.company.retries.insert(4, 4);
+        assert!(encode(&broken).is_err());
+    }
+
+    #[test]
     fn две_квитанции_должны_сохранить_свои_места_после_возврата_к_подготовке() {
         let s = finish(single(&ready(), 2), 2);
         let retry = Retry::capture(&s, 2).unwrap().view(&s, "new").unwrap();

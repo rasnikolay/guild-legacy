@@ -131,10 +131,13 @@ pub(super) fn archived(s: &State, id: u64) -> Result<Value, String> {
         .iter()
         .position(|a| a.end.attempt == id)
         .map_or(0, |i| i + 1);
+    let origin = s.trails.company.retries.get(&id).copied();
+    v["retry_attempt_id"] = origin.map(|n| n.to_string()).into();
     v["previous"] = Value::Null;
     if let Some(old) = rows
         .iter()
         .skip(skip)
+        .filter(|a| origin.is_none_or(|n| n == a.end.attempt))
         .find(|a| v["route_id"] == a.key.route && v["difficulty"] == a.key.difficulty)
     {
         let prior = single(s, old.end.attempt)?;

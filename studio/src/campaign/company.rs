@@ -43,6 +43,7 @@ pub struct Company {
     pub focus: Option<crate::skills::focus::Research>,
     pub workshop: crate::forge::workshop::Workshop,
     pub preset: Option<company::preset::Plan>,
+    pub retries: BTreeMap<u64, u64>,
     pub volleys: BTreeMap<u64, Vec<u8>>,
     pub decisions: BTreeMap<u64, Vec<u8>>,
     pub healing: BTreeMap<u64, Vec<[u64; 4]>>,

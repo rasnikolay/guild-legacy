@@ -747,6 +747,9 @@ impl Session {
                     if start {
                         room::check_start(&next)?;
                     }
+                    if let Some(retry) = &self.retry {
+                        retry.link(&mut next)?;
+                    }
                     if start && background {
                         next.trails.playback = Some(Playback::BACKGROUND);
                     }

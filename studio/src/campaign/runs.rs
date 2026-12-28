@@ -195,6 +195,7 @@ impl State {
                 self.trails.company.contracts.remove(&last.attempt);
                 self.trails.company.decisions.remove(&last.attempt);
                 self.trails.company.volleys.remove(&last.attempt);
+                self.trails.company.retries.remove(&last.attempt);
                 self.trails
                     .company
                     .reactions
@@ -235,6 +236,7 @@ impl State {
             self.trails.company.contracts.remove(&expired.end.attempt);
             self.trails.company.decisions.remove(&expired.end.attempt);
             self.trails.company.volleys.remove(&expired.end.attempt);
+            self.trails.company.retries.remove(&expired.end.attempt);
             self.trails
                 .company
                 .reactions
@@ -263,6 +265,18 @@ impl State {
     }
     pub(super) fn validate_archive(&self) -> Result<(), &'static str> {
         let c = &self.trails.company;
+        for (&attempt, &origin) in &c.retries {
+            let d = self.target_departure(attempt).ok_or(BAD)?;
+            if origin == 0
+                || origin >= attempt
+                || c.runs.contains_key(&origin)
+                || self.target_departure(origin).is_some_and(|o| {
+                    (o.key.route, o.key.difficulty) != (d.key.route, d.key.difficulty)
+                })
+            {
+                return Err(BAD);
+            }
+        }
         if c.previous.len() >= LIMIT
             || !c.previous.is_empty() && (c.serial == 0 || self.last.is_none())
         {

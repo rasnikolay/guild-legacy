@@ -97,6 +97,7 @@ pub(super) fn depart(
 // Сохраняем исходные ссылки открытого отчёта, даже когда его вытесняет
 // завершившийся в фоне отряд. Ключ по ним пересобираем на каждой новой карте.
 pub(super) struct Retry {
+    attempt: u64,
     key: guild_systems::grants::Key,
     slots: guild_systems::formation::Slots,
     goal: Option<guild_systems::inventory::ItemSpec>,
@@ -118,11 +119,21 @@ impl Retry {
             (r.key, r.team.0.slots())
         };
         Some(Self {
+            attempt: n,
             key,
             slots,
             goal: s.target_departure(n).and_then(|d| d.goal),
         })
     }
+    pub(super) fn link(&self, s: &mut State) -> Result<(), String> {
+        let n = s.active.ok_or(super::STALE)?.attempt;
+        let key = s.target_departure(n).ok_or(super::STALE)?.key;
+        if (key.route, key.difficulty) == (self.key.route, self.key.difficulty) {
+            s.trails.company.retries.insert(n, self.attempt);
+        }
+        Ok(())
+    }
+
     pub(super) fn view(&self, s: &State, prefix: &str) -> Result<Value, String> {
         let v = guild_systems::drops::atlas_data::get(self.key.route, self.key.difficulty)
             .ok_or(super::STALE)?;
@@ -146,7 +157,7 @@ impl Retry {
             ""
         };
         Ok(
-            json!({"route_id":self.key.route,"difficulty":self.key.difficulty,"slots":self.slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string())),"goal_key":key,"reason":reason}),
+            json!({"attempt_id":self.attempt.to_string(),"route_id":self.key.route,"difficulty":self.key.difficulty,"slots":self.slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string())),"goal_key":key,"reason":reason}),
         )
     }
 }

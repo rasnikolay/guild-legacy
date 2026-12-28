@@ -243,6 +243,9 @@ impl State {
         if let Some(target) = c.targets.remove(&attempt) {
             c.targets.insert(id, target);
         }
+        if let Some(origin) = c.retries.remove(&attempt) {
+            c.retries.insert(id, origin);
+        }
         c.series.orders.insert(id, order);
         c.series.continuing = true;
         c.series.repeats = c.series.repeats.checked_add(1).ok_or(Error::Overflow)?;
