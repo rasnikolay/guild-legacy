@@ -57,6 +57,7 @@ var _after_inspection := {}
 const SourceTrip := preload("res://r02/map/source_trip.gd")
 var _source_trip := {}
 var _workshop_trips := {}
+var _workshop_report := {}
 var _returning := {}
 var _forge_from_bag := false
 var _bag_from_gear := false
@@ -467,6 +468,11 @@ func _process(delta: float) -> void:
 			after="home"
 		if after == "return_report":
 			snapshot = answer.home
+			if not _workshop_report.is_empty() and not _workshop_origin_available(snapshot):
+				_show_page("home",answer)
+				_delayed_error = ""
+				$Home.message("Исходная попытка больше недоступна.",true)
+				return
 		_navigate(after)
 		return
 	if op == "report" and page == "receipt" and not _peer_report.is_empty() and _peer_report.phase != "shown":
@@ -677,7 +683,27 @@ func _process(delta: float) -> void:
 			if not _report_item.is_empty() and row.id == _report_item:
 				answer.view.focus_id = _report_item
 				break
+	if _returning.has("workshop_find") and destination == "forge":
+		var link: Dictionary = _returning.workshop_find
+		if (not SourceTrip.same_find(link,answer.home) or answer.view.get("item_id") != link.item_id
+				or answer.view.get("owner_id") != link.owner_id or answer.view.get("rank") != link.rank
+				or answer.view.get("alloy_sharpen",{}).get("allowed") != true):
+			_returning = {}
+			_delayed_error = "Вещь или условия изменились. Проверьте находку заново."
+			_leaving = "return_report"
+			_send({"op":"home"})
+			return
 	if not _returning.is_empty() and destination == "bag" and op in ["bag", "select_hero"]:
+		if _returning.has("workshop_find"):
+			for row in answer.view.rows:
+				if not answer.home.get("storage_hold",false) and SourceTrip.can_return(_returning,row,answer.home):
+					_send({"op":"forge","key":row.key})
+					return
+			_returning = {}
+			_delayed_error = "Условия изменились. Проверьте находку в свежем итоге."
+			_leaving = "return_report"
+			_send({"op":"home"})
+			return
 		if answer.home.get("hero_id") != _returning.hero_id and op != "select_hero" and not _returning.has("workshop") and not _returning.has("reforge_search"):
 			_send({"op":"select_hero", "id":_returning.hero_id, "page":"bag"})
 			return
@@ -1252,8 +1278,24 @@ func _visit_source(source: Dictionary, item_id: String, mode: int) -> void:
 	_send({"op":"map"})
 
 
+func _workshop_origin_available(home: Dictionary) -> bool:
+	return (home.get("campaign_id") == _workshop_report.campaign_id and _report_id == _workshop_report.run_id
+		and home.get("reports",[]).any(func(row): return row.get("id") == _report_id
+			and row.get("attempt_id") == _workshop_report.attempt_id))
+
+
 func _return_to_item() -> void:
 	_returning = _source_trip if page == "map" else _workshop_trips.get(_report_id, {})
+	if page == "receipt" and _returning.is_empty():
+		var link: Dictionary = $Receipt.workshop_find
+		if (link.is_empty() or link.run_id != _report_id or link != SourceTrip.from_report($Receipt._attempt,snapshot)
+				or pending not in ["","settle"] or not _after_settle.is_empty() or _closing):
+			$Receipt.show_error("Откройте свежий итог и проверьте находку.")
+			return
+		_workshop_report = link.duplicate(true)
+		_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
+		_returning = {"workshop_find":link,"item_id":link.item_id,"hero_id":link.hero_id,"mode":0,
+			"from_bag":false,"from_gear":false,"tab":"sharpen"}
 	if not _returning.is_empty():
 		_send({"op":"bag"})
 
@@ -1398,6 +1440,10 @@ func _leave() -> void:
 		_report_id = _find_origin.run_id
 		_send({"op":"home"})
 		return
+	if page == "forge" and not _workshop_report.is_empty():
+		_leaving = "return_report"
+		_send({"op":"home"})
+		return
 	if page == "forge" and not _blade_trip.is_empty():
 		_send({"op":"map", "refresh":true})
 		return
@@ -1450,6 +1496,9 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
 	var returning_report := _journal_report
+	if reset or next not in ["map","forge","receipt"] or (not _workshop_report.is_empty()
+			and answer.home.get("campaign_id") != _workshop_report.campaign_id):
+		_workshop_report = {}
 	var peer_return := false
 	if (reset or next not in ["receipt","gear","bag","journal"]
 			or (next == "receipt" and answer.home.get("campaign_id") != _peer_report.get("campaign"))):
@@ -1722,6 +1771,15 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if not origin.is_empty() and answer.view.get("run_id") == _report_id and not answer.get("running",false):
 				answer.view.study_origin = origin
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
+			if not _workshop_report.is_empty():
+				if (_workshop_origin_available(snapshot) and answer.view.get("attempt_id") == _workshop_report.attempt_id
+						and answer.view.get("find_id") == _workshop_report.item_id):
+					$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
+					if $Receipt._workshop.is_visible_in_tree():
+						$Receipt._workshop.grab_focus()
+				else:
+					$Receipt.show_error("Исходная попытка или вещь изменилась.")
+				_workshop_report = {}
 			if peer_return and $Receipt._peer.is_visible_in_tree():
 				$Receipt._peer.grab_focus()
 				$Receipt.get_node("%Scroll").ensure_control_visible($Receipt._peer)
