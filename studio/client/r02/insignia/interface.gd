@@ -126,6 +126,3 @@ static func _engrave(node: Button) -> void:
 		node.draw_polyline(PackedVector2Array([center + Vector2(-2, -9), center + Vector2(-12, 0),
 			center + Vector2(-2, 9)]), tone, 3, true)
 		node.draw_line(center + Vector2(8, -4), center + Vector2(8, 4), tone, 2, true)
-	if role != "primary" and node.has_focus():
-		for x in [4.0, node.size.x - 4.0]:
-			node.draw_line(Vector2(x, center.y - 7), Vector2(x, center.y + 7),Color("92ffff"), 2)

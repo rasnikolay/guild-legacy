@@ -19,7 +19,8 @@ func _ready() -> void:
 
 
 func _shadow() -> void:
-	$Founder.cast_on($Shadow,$Founder.position,Vector2(-0.49,0.28),0.38,0.12)
+	# Сухие плиты заканчиваются на y=418. Тень остаётся на камне.
+	$Founder.cast_on($Shadow,$Founder.position,Vector2(-0.42,0.09),0.31,0.0)
 
 
 func _draw() -> void:
