@@ -1489,6 +1489,24 @@ mod ordered {
     }
 
     #[test]
+    fn точный_прогноз_должен_сохранить_свободные_места_и_отклонить_старый_ключ() {
+        let mut s = base();
+        for i in [2, 3] {
+            s = step(&s, Command::Company(Change::Join(HeroId::new(i).unwrap())));
+        }
+        let before = s.clone();
+        let key = offer(&s, "map", RETINUE).unwrap().key;
+        let slots = ["3", "", "1", "", "2"].map(String::from);
+        let v = opening(&s, "map", &key, slots.clone()).unwrap();
+        assert_eq!(v["slots"], json!(slots));
+        assert_eq!(v["hero_ids"], json!(["3", "1", "2"]));
+        assert_eq!(v["opening"].as_array().unwrap().len(), 3);
+        assert!(opening(&s, "new", &key, slots).is_err());
+        assert!(opening(&s, "map", &key, ["1", "1", "", "", ""].map(String::from)).is_err());
+        assert_eq!(s, before);
+    }
+
+    #[test]
     fn карта_должна_различать_очерёдность_занятых_мест() {
         let mut s = base();
         for i in [2, 3] {

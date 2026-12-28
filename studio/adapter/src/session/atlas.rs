@@ -47,6 +47,30 @@ pub(super) fn begin(s: &State, prefix: &str) -> Result<Command, String> {
     depart(s, prefix, &offer.key, slots)
 }
 
+pub(super) fn opening(
+    s: &State,
+    prefix: &str,
+    key: &str,
+    slots: [String; 5],
+) -> Result<Value, String> {
+    let cmd = depart(s, prefix, key, Some(slots.clone()))?;
+    let (offer, formation) = super::orders::options(s, prefix, &cmd)?;
+    let d = offer.select(key).ok_or(super::STALE)?;
+    let members = crate::company::members(&s.roster()?, &s.inventory, &s.loadouts, &formation)?;
+    let rows = Scenario::for_departure(d)?
+        .with_tactics()
+        .opening(&members)?;
+    let warnings = crate::company::milestones::warnings(s, &formation, &rows);
+    let ids = formation
+        .participants()
+        .map(|h| h.get().to_string())
+        .collect::<Vec<_>>();
+    Ok(
+        json!({"route_id":d.key.route,"difficulty":d.key.difficulty,"slots":slots,"hero_ids":ids,
+        "opening":rows,"personal_warnings":warnings}),
+    )
+}
+
 pub(super) fn compare(
     s: &State,
     prefix: &str,

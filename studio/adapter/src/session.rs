@@ -204,6 +204,10 @@ enum Request {
     StopRepeat {
         run_id: String,
     },
+    Opening {
+        key: String,
+        slots: [String; 5],
+    },
     CompareCycles {
         key: String,
         slots: [String; 5],
@@ -672,6 +676,10 @@ impl Session {
                     paused,
                 })
             }
+            Opening { key, slots } if self.page == Page::Map => {
+                let view = atlas::opening(&self.state, &self.prefix, &key, slots)?;
+                Ok(json!({"ok":true,"page":"opening","view":view}))
+            }
             CompareCycles { key, slots } if self.page == Page::Map => {
                 let view = runs::cycles::view(&self.state, &self.prefix, &key, slots)?;
                 Ok(json!({"ok":true,"page":"compare_cycles","view":view}))
@@ -838,6 +846,7 @@ impl Session {
         }
         if page == "map" {
             reply["view"]["sharpen_return_enabled"] = true.into();
+            reply["view"]["opening_enabled"] = true.into();
         }
         if page == "bag" {
             reply["view"]["pin_enabled"] = true.into();
