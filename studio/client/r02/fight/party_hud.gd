@@ -116,12 +116,12 @@ func _draw() -> void:
 		draw_rect(Rect2(bar, line - 10, width, 20), Color("#080f13"))
 		draw_rect(Rect2(bar, line - 10, width * clampf(float(hp) / total, 0, 1), 20), Color("#22594f"))
 		draw_string(font, Vector2(bar, line + 5), "%d / %d" % [hp, total], HORIZONTAL_ALIGNMENT_CENTER, width, 15, ink)
-		var seat := SLOTS[int(hero.slot)]
+		var seat: String = SLOTS[int(hero.slot)]
 		if solo:
 			draw_string(font, Vector2(402, line + 5), seat + "   " + target, HORIZONTAL_ALIGNMENT_LEFT, 160, 16, ink)
 			draw_string(font, Vector2(left, y + 20), _readiness(hero), HORIZONTAL_ALIGNMENT_LEFT, 460, 17, ink)
 		else:
-			var place := seat.left(1) + seat.right(1)
+			var place: String = seat.left(1) + seat.right(1)
 			if not target.is_empty():
 				place += " → %d" % int(hero.selected)
 			draw_string(font, Vector2(292, y + 5), place, HORIZONTAL_ALIGNMENT_LEFT, 66, 14, ink)
