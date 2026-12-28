@@ -1251,6 +1251,7 @@ fn сравнение_должно_сохранить_ключ_и_профиль
     assert!(depart(&s, "p", key, Some(slots)).is_ok());
 }
 
+mod volley_order;
 mod volley {
     use super::*;
     fn ready() -> State {
