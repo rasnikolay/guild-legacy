@@ -23,6 +23,8 @@ var _title: Label
 var _form: Control
 var _campaigns: Label
 var _founding := preload("res://r02/insignia/founding.tscn").instantiate() as Control
+var _crest_name: Label
+var _crest_guild: Label
 var _guild: LineEdit
 var _founder: LineEdit
 var _new: Button
@@ -95,11 +97,33 @@ func _build_form() -> void:
 	_guild = _board.field(_form, "Название гильдии", 179)
 	_founder = _board.field(_form, "Имя основателя", 302)
 	_board.label(_form, "Другие кампании сохранятся.", Rect2(648, 438, 576, 36), 18, Board.SOFT)
+	var ribbon := ColorRect.new()
+	ribbon.position = Vector2(56, 508)
+	ribbon.size = Vector2(528, 66)
+	ribbon.color = Color("#07161ded")
+	ribbon.mouse_filter = MOUSE_FILTER_IGNORE
+	_form.add_child(ribbon)
+	_crest_name = _board.label(ribbon, "", Rect2(14, 2, 500, 34), 23, Board.PALE, true)
+	_crest_guild = _board.label(ribbon, "", Rect2(14, 36, 500, 26), 17, Board.SOFT)
+	for caption: Label in [_crest_name, _crest_guild]:
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.mouse_filter = MOUSE_FILTER_PASS
+	for edit: LineEdit in [_guild, _founder]:
+		edit.text_changed.connect(_preview_names.unbind(1))
 	_create = _board.action("Создать гильдию", MAIN, _submit_form, true)
 	_guild.text_submitted.connect(_founder.grab_focus.unbind(1))
 	_founder.text_submitted.connect(_submit_form.unbind(1))
 	for control: Control in [_guild, _founder, _create, _back]:
 		control.focus_entered.connect(_form_hint.bind(control))
+
+
+func _preview_names() -> void:
+	var founder := _founder.text.strip_edges()
+	var guild := _guild.text.strip_edges()
+	_crest_name.text = founder if not founder.is_empty() else "Основатель"
+	_crest_guild.text = "Гильдия «%s»" % guild if not guild.is_empty() else "Новая гильдия"
+	for caption: Label in [_crest_name, _crest_guild]:
+		caption.tooltip_text = caption.text
 
 
 func _form_hint(control: Control) -> void:
@@ -301,6 +325,7 @@ func _start_form() -> void:
 	_creating = true
 	_guild.clear()
 	_founder.clear()
+	_preview_names()
 	_message("")
 	_refresh()
 	_guild.grab_focus()
