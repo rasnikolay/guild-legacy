@@ -519,6 +519,8 @@ mod split_routes {
             crate::company::members(&s.roster().unwrap(), &s.inventory, &s.loadouts, &formation)
                 .unwrap();
         for (stats, build) in &mut members {
+            assert_eq!(stats.start_hp(30), 30);
+            assert!(build.passive.is_none() && build.branch.is_none() && build.secondary.is_none());
             if build.hero_id == FOUNDER {
                 build.secondary = Some(Secondary::BraceHit);
                 let mut target = Target { shield: 0, hp: 30 };
