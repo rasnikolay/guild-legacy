@@ -582,6 +582,23 @@ func _loot(page: Receipt, view: Dictionary) -> bool:
 	if calls != [view.continuation]:
 		_fail("Выбор пути должен передать только исходные условия и только один раз")
 		return false
+	# Возврат с карты открывает отчёт заново. Привязка прежней серии остаётся.
+	loot.merge({"hero_id":"2", "preset":0})
+	page.present(view, "", "2")
+	if (page._sent or calls.size() != 1 or page.remaining != view.continuation
+			or jump.text != "Выбрать путь к цели" or jump.tooltip_text != jump.accessibility_description
+			or not jump.tooltip_text.contains("прежнем пути") or not jump.tooltip_text.contains("отдельного похода")):
+		_fail("Возврат должен сохранить условия прежнего повтора и объяснение отдельного похода")
+		return false
+	for unavailable in [{"order":"mining"}, {"loot":{"available":false}},
+			{"loot":{"alternatives":[{"route_id":10,"difficulty":0,"index":1}, {"route_id":4,"difficulty":1}]}}]:
+		var other := view.duplicate(true)
+		other.order = unavailable.get("order", "")
+		other.continuation.loot.merge(unavailable.get("loot", {}), true)
+		page.present(other, "", "2")
+		if jump.text != "К оставшимся целям" or not jump.accessibility_description.is_empty() or page._sent:
+			_fail("Без разрешения на отдельный поход итог не должен предлагать выбор пути")
+			return false
 	loot.alternatives = []
 	page.present(view, "", "2")
 	if jump.text != "К оставшимся целям" or not jump.accessibility_description.is_empty():
