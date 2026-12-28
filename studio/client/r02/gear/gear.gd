@@ -229,6 +229,22 @@ func _retry_find() -> void:
 		retry_requested.emit()
 
 
+# FindTrip.comparison уже проверил номера и владельца по свежему ответу.
+func _receipt_notice(change: Variant) -> String:
+	if not change is Dictionary or not _retry.visible or _stock or _worn_id != _selected_id:
+		return ""
+	if change.get("item_id") != _selected_id or change.get("hero_id") != _origin.hero_id:
+		return ""
+	if not _options.has(_selected_id) or _options[_selected_id].owner_id != _origin.hero_id:
+		return ""
+	for field in ["attack_before", "attack_after", "gold_before", "gold_after", "metal_before", "metal_after"]:
+		if change.get(field) == null:
+			return ""
+	return "Надето №%s   ·   Атака %s → %s\nКазна   ·   Золото %s → %s   ·   Металл %s → %s" % [
+		_selected_id, change.attack_before, change.attack_after, change.gold_before,
+		change.gold_after, change.metal_before, change.metal_after]
+
+
 func present(view: Dictionary, origin := {}) -> void:
 	if not is_node_ready():
 		await ready
@@ -299,6 +315,10 @@ func present(view: Dictionary, origin := {}) -> void:
 		target = heroes
 	var message: String = view.get("message", "")
 	_display(view.get("busy_reason", "") if message.is_empty() else message)
+	if previous == _equip and from_stock and selected_id == _selected_id:
+		var notice := _receipt_notice(view.get("receipt_change"))
+		if not notice.is_empty():
+			_message(notice, Art.GOLD)
 	if _sets.visible:
 		var expected := _suggestion
 		_suggestion = {}
