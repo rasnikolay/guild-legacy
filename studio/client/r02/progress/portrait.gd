@@ -41,6 +41,7 @@ func _init(compact := false, practice := false, live := false) -> void:
 	if _live:
 		_figure.position = Vector2(138,222)
 		_figure.scale = Vector2.ONE * 2.26
+	if _live or _practice:
 		var shadow := preload("res://r02/insignia/idle.gd").new(_figure)
 		framing.add_child(shadow)
 		framing.move_child(shadow,0)
@@ -160,8 +161,6 @@ func _draw() -> void:
 		draw_texture_rect(preload("res://r02/insignia/entrance.png"),Rect2(6,6,328,280),false)
 	elif _practice:
 		draw_texture_rect(preload("res://r02/progress/practice.png"),Rect2(6,6,464,280),false)
-		if _figure.visible:
-			_figure.cast_on(self,Vector2(190,256),Vector2(0.52,0.07),0.18,0.0)
 	else:
 		_medallion()
 	if not _figure.visible:
