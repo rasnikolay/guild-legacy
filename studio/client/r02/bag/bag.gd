@@ -42,6 +42,12 @@ var _filters := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
 var _list := VBoxContainer.new()
 var _details := RichTextLabel.new()
+var _estimate: Label
+var _prices := {}
+var _gold := ""
+var _metal := ""
+var _held := false
+var _available := 0
 var _title: Label
 var _balance: Label
 var _message: Label
@@ -133,6 +139,8 @@ func _ready() -> void:
 	_fresh.custom_minimum_size.x = 236
 	_fresh.add_theme_font_size_override("font_size", 16)
 	_options(_sort, ["Сначала новые", "По названию", "По редкости", "По заточке", "По металлу"])
+	_sort.item_selected.disconnect(_filter)
+	_sort.item_selected.connect(_resort)
 	_place(_stage, _hidden, Rect2(36, 82, 770, 56))
 	_hidden.add_theme_font_size_override("normal_font_size", 17)
 	_hidden.focus_mode = FOCUS_ALL
@@ -150,6 +158,9 @@ func _ready() -> void:
 	_details.add_theme_font_size_override("normal_font_size", 17)
 	_details.add_theme_color_override("default_color", LIGHT)
 	_details.focus_mode = FOCUS_ALL
+	_estimate = _label(panel, Rect2(18, 194, 378, 74), 17, GOLD)
+	_estimate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_estimate.mouse_filter = MOUSE_FILTER_PASS
 	_place(panel, _links, Rect2(18, 272, 378, 44))
 	_links.get_popup().id_pressed.connect(_inspect_link)
 	_links.hide()
@@ -233,7 +244,7 @@ func _options(menu: OptionButton, options: Array) -> void:
 
 
 func _show_rules() -> void:
-	if _pending or _sorting.is_empty() or not _offer.is_empty() or _picking:
+	if _held or _pending or _sorting.is_empty() or not _offer.is_empty() or _picking:
 		return
 	_remember()
 	_stage.hide()
@@ -323,6 +334,10 @@ func open_list_find(saved: Dictionary, home: Dictionary, view: Dictionary) -> bo
 
 
 func income_changed(home: Dictionary) -> void:
+	if home.has("gold") and home.has("metal"):
+		_wallet(str(home.gold), str(home.metal))
+		if _rows.has(_selected):
+			_show_estimate(_rows[_selected])
 	if _list_source.is_empty() or _source < 0 or _pending or not _offer.is_empty() or _picking:
 		return
 	var current := Series.current_report(_list_source, home)
@@ -448,12 +463,20 @@ func return_from_forge() -> void:
 	_picking = false
 
 
-func present(view: Dictionary) -> void:
+func present(view: Dictionary, home: Dictionary = {}) -> void:
+	_prices = view.get("sharpen_prices", {})
+	_held = view.get("storage_hold", false)
+	if _held:
+		_picking = false
+		_report = false
+		_automatic.hide()
+		_reference.reset()
+		_stage.show()
 	_hero_id = view.get("hero_id", "")
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
 	_sorting = {}
-	if view.get("rules") is Dictionary and view.get("history") is Array:
+	if not _held and view.get("rules") is Dictionary and view.get("history") is Array:
 		_sorting = {"rules":view.rules, "history":view.history, "metal":view.metal, "message":""}
 		_rules_button.text = "Авторазбор · вкл." if view.rules.automatic else "Авторазбор · выкл."
 	if not _picking:
@@ -464,7 +487,7 @@ func present(view: Dictionary) -> void:
 	_scope_key = view.get("scope_key", "")
 	scope_max_bytes = int(view.get("scope_max_bytes", 16384))
 	_excluded.clear()
-	_pin_enabled = view.get("pin_enabled", false)
+	_pin_enabled = not _held and view.get("pin_enabled", false)
 	var pin_id := _pin_id
 	_pin_id = ""
 	var marked: bool = _chosen.has(pin_id) or (not _ordinary.is_empty() and _ordinary.chosen.has(pin_id))
@@ -474,8 +497,9 @@ func present(view: Dictionary) -> void:
 	for row: Dictionary in view.rows:
 		_rows[row.id] = row
 	_hold_notice = ""
+	_available = int(view.salvage_count) if view.has("salvage_count") else view.rows.filter(func(row): return row.can_salvage).size()
 	_release_only = view.get("storage_hold", false) and view.get("salvage_count") == 0
-	if view.get("storage_hold", false) and (_release_only or (not view.has("salvage_count") and not view.rows.any(func(row): return row.can_salvage))):
+	if _held and _available == 0:
 		_hold_notice = "Сумка пуста." if view.rows.is_empty() else "Все вещи в сумке защищены или заняты."
 		if _release_only and view.rows.any(func(row): return _can_release(row)):
 			_hold_notice += " Открепите вещь вручную, затем проверьте разбор."
@@ -496,7 +520,7 @@ func present(view: Dictionary) -> void:
 			_chosen.clear()
 		_manual.clear()
 	_hidden.visible = not _manual.is_empty()
-	_balance.text = "Металл   %s" % view.metal
+	_wallet(str(home.get("gold", "")), str(view.metal))
 	_changed = view.code == "changed"
 	_message.text = "Партия изменилась. Проверьте отметки заново." if refused else view.message
 	if not pin_id.is_empty() and _rows.has(pin_id) and _rows[pin_id].pinned and marked:
@@ -531,7 +555,7 @@ func present(view: Dictionary) -> void:
 		_automatic.hide()
 		_stage.show()
 	_refresh()
-	if not _recent_ids().is_empty() and _filtered.is_empty() and _message.text.is_empty():
+	if not _held and not _recent_ids().is_empty() and _filtered.is_empty() and _message.text.is_empty():
 		_message.text = "Среди последних находок нет подходящих вещей. Проверьте фильтры и отчёт авторазбора."
 	if _report:
 		_report = false
@@ -703,6 +727,11 @@ func _filter(_value: Variant) -> void:
 	_refresh()
 
 
+func _resort(_index: int) -> void:
+	_refresh()
+	_remember()
+
+
 func _rarity(row: Dictionary) -> int:
 	return ["#c6cfd3", "#9ce3b9", "#96caff"].find(row.color) + 1
 
@@ -857,6 +886,51 @@ func _can_release(row: Dictionary) -> bool:
 	return _release_only and row.pinned and not row.get("release_key", "").is_empty() and row.get("busy_reason", "").is_empty() and row.get("protected_by", []).is_empty()
 
 
+func _wallet(gold: String, metal: String) -> void:
+	_gold = gold
+	_metal = metal
+	_balance.text = ("Золото  %s     ·     " % gold if not gold.is_empty() else "") + "Металл  " + metal
+	_balance.tooltip_text = _balance.text
+
+
+func _show_estimate(row: Dictionary) -> void:
+	_estimate.hide()
+	var bottom := 260 if _links.visible else 316
+	_details.size.y = bottom - 14
+	if _held or not _offer.is_empty() or _prices.is_empty():
+		return
+	var reason := str(row.get("sharpen_blocked", ""))
+	if not str(row.get("busy_reason", "")).is_empty():
+		reason = row.busy_reason
+	elif row.rank == _prices.get("limit"):
+		reason = "Заточка %s · достигнут предел" % row.rank
+	elif not row.can_forge:
+		reason = "Кузница пока недоступна для этой вещи."
+	var step: Dictionary = _prices.get("by_rank", {}).get(row.rank, {})
+	if not reason.is_empty():
+		_estimate.text = reason
+	elif step.is_empty() or _gold.is_empty() or _metal.is_empty():
+		return
+	else:
+		var stat := "Атака" if int(row.slot) in [0, 2] else "Здоровье"
+		var gold := int(step.gold)
+		var metal := int(step.metal)
+		# Остатки приходят как u64. Для небольшой цены достаточно первых девяти цифр.
+		var lack_gold := maxi(0, gold - int(_gold.left(9)))
+		var lack_metal := maxi(0, metal - int(_metal.left(9)))
+		var missing := PackedStringArray()
+		if lack_gold > 0:
+			missing.append("золото %d" % lack_gold)
+		if lack_metal > 0:
+			missing.append("металл %d" % lack_metal)
+		var status := "Средств хватает · оплата в кузнице" if missing.is_empty() else "Не хватает · " + ", ".join(missing)
+		_estimate.text = "Заточка %s → %s   ·   %s +1\nЦена · золото %d, металл %d\n%s" % [row.rank, step.next, stat, gold, metal, status]
+	_estimate.tooltip_text = _estimate.text
+	_estimate.position.y = bottom - 74
+	_details.size.y = _estimate.position.y - 20
+	_estimate.show()
+
+
 func _inspect(id: String) -> void:
 	_selected = id
 	for line in _list.get_children():
@@ -877,6 +951,7 @@ func _inspect(id: String) -> void:
 		if _forge.tooltip_text.is_empty():
 			_forge.tooltip_text = "Кузница пока недоступна для этой вещи"
 	_links.hide()
+	_estimate.hide()
 	_details.size.y = 300
 	_details.clear()
 	if id.is_empty():
@@ -895,7 +970,7 @@ func _inspect(id: String) -> void:
 	var protection := Art.set_protection(row)
 	if not protection.is_empty():
 		_details.add_text(protection + "\n")
-		if _offer.is_empty() and not _picking and not _hero_id.is_empty() and row.get("protected_links", []).size() == row.protected_by.size():
+		if not _held and _offer.is_empty() and not _picking and not _hero_id.is_empty() and row.get("protected_links", []).size() == row.protected_by.size():
 			_links.get_popup().clear()
 			for i in row.protected_links.size():
 				var link: Dictionary = row.protected_links[i]
@@ -918,6 +993,7 @@ func _inspect(id: String) -> void:
 			_details.add_text(row.note)
 		for stat in row.comparison:
 			_details.add_text("%s\n%s → %s  (%s)\n" % [stat.label, stat.before, stat.after, stat.delta])
+	_show_estimate(row)
 
 
 func _hidden_selection() -> void:
@@ -935,7 +1011,7 @@ func _summary() -> void:
 		_message.text = _hold_notice
 	_hidden_selection()
 	var reviewing := not _offer.is_empty()
-	heroes.visible = not heroes.current.is_empty() and not reviewing and not _picking
+	heroes.visible = not _held and not heroes.current.is_empty() and not reviewing and not _picking
 	_rules_button.visible = not reviewing and not _picking and not _sorting.is_empty()
 	_filters.visible = not reviewing
 	_fresh.disabled = _picking and not _sources.is_empty()
@@ -952,7 +1028,7 @@ func _summary() -> void:
 		_back.text = "К сумке   Esc"
 	if not _list_source.is_empty() and not reviewing and not _picking:
 		_back.text = "К итогам   Esc"
-	_forge.visible = not reviewing
+	_forge.visible = not reviewing and not _held
 	_pin.visible = (_pin_enabled or (_rows.has(_selected) and _can_release(_rows[_selected]))) and not reviewing and not _picking
 	_forge.size.x = 184 if _pin.visible else 378
 	var tools := _surplus_enabled and not reviewing and not _picking and not _batch
@@ -1004,7 +1080,9 @@ func _summary() -> void:
 		if _chosen.has(row.id):
 			hidden -= 1
 	_total.text = "Отмечено   %d   ·   Металл +%d   ·   Скрыто фильтром   %d" % [_chosen.size(), total, hidden] if _batch else "Выберите вещь для сравнения"
-	if _source >= 0 and not _batch and not _picking:
+	if _held and not _batch:
+		_total.text = "Доступно к разбору во всей сумке · %d" % _available
+	elif _source >= 0 and not _batch and not _picking:
 		_total.text = Series.counts(_recent_ids(), _rows, _sorting.get("history", []))
 
 
@@ -1104,6 +1182,8 @@ func _check_surplus() -> void:
 
 
 func _quick(id: String) -> void:
+	if _pending or not _offer.is_empty() or not _rows.has(id) or not _rows[id].can_salvage:
+		return
 	_selected = id
 	_remember()
 	_send({"op":"salvage_preview", "ids":[id]})
@@ -1150,7 +1230,7 @@ func _toggle_pin() -> void:
 
 
 func _open_forge() -> void:
-	if _selected.is_empty() or not _offer.is_empty():
+	if _pending or _held or not _offer.is_empty() or not _rows.has(_selected) or not _rows[_selected].can_forge:
 		return
 	_remember()
 	_send({"op":"forge", "key":_rows[_selected].key})
@@ -1170,7 +1250,7 @@ func _leave() -> void:
 
 
 func _inspect_link(index: int) -> void:
-	if _pending or not _links.is_visible_in_tree() or not _rows.has(_selected):
+	if _held or _pending or not _links.is_visible_in_tree() or not _rows.has(_selected):
 		return
 	var links: Array = _rows[_selected].protected_links
 	if index < 0 or index >= links.size() or links[index].item_id != _selected:
