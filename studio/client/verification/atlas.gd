@@ -305,6 +305,19 @@ func _clear(route: int, gold: String) -> bool:
 	return _check(false, "Полученная вещь отсутствовала в списке")
 
 
+func _return_from_find() -> bool:
+	var source: Dictionary = _game._find_origin.duplicate(true)
+	if not _check(not source.is_empty(), "Нет исходного итога находки"): return false
+	var revision: String = _game.snapshot.revision
+	_tap(KEY_ESCAPE)
+	if not await _page("receipt"): return false
+	if not _check(_game.get_node("Receipt").find_origin == source and _game.snapshot.revision == revision,
+			"После снаряжения нужен тот же итог без повторной отправки"): return false
+	_tap(KEY_ESCAPE)
+	if not await _page("home"): return false
+	return _check(_game.snapshot.revision == revision, "Выход из итога изменил запись")
+
+
 func _play() -> bool:
 	_press(_home._buttons.begin)
 	if not await _page("map"): return false
@@ -326,8 +339,7 @@ func _play() -> bool:
 	if not await _enter(0): return false
 	if not _check(_fight._view.run.goal_selected, "В поход не попала выбранная цель"): return false
 	if not await _clear(0,"5"): return false
-	_tap(KEY_ESCAPE)
-	if not await _page("home"): return false
+	if not await _return_from_find(): return false
 	if not await _offer(0,2,1,"second"): return false
 	if not _check(_map._rates[1].is_visible_in_tree(), "Нет выбора темпа пройденного пути"): return false
 	_map._rates[1].select(2)
@@ -348,8 +360,7 @@ func _play() -> bool:
 	if not await _page("forge"): return false
 	_tap(KEY_ESCAPE)
 	if not await _page("gear"): return false
-	_tap(KEY_ESCAPE)
-	if not await _page("home"): return false
+	if not await _return_from_find(): return false
 	if not _check(_game.snapshot.attack=="9" and _game.snapshot.gold=="7" and _game.snapshot.metal=="0", "Снаряжение"): return false
 	if not await _offer(1,2,6,"high"): return false
 	if not await _enter(1): return false
@@ -374,13 +385,11 @@ func _resume() -> bool:
 	_stock = _map._routes[1].loot
 	if not await _enter(1, true): return false
 	if not await _clear(1,"14"): return false
-	_tap(KEY_ESCAPE)
-	if not await _page("home"): return false
+	if not await _return_from_find(): return false
 	if not await _offer(2,3,6,"grove"): return false
 	if not await _enter(2): return false
 	if not await _clear(2,"24"): return false
-	_tap(KEY_ESCAPE)
-	if not await _page("home"): return false
+	if not await _return_from_find(): return false
 	_press(_home._buttons.begin)
 	if not await _page("map"): return false
 	for i in 3:
