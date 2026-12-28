@@ -44,14 +44,14 @@ pub(super) fn attach(s: &State, hero: HeroId, prefix: &str, v: &mut Value) -> Re
 pub(super) fn home(s: &State, hero: HeroId, page: &str, home: &mut Value) {
     if !matches!(
         page,
-        "home" | "run_ack" | "progress" | "map" | "bag" | "forge" | "receipt"
+        "home" | "run_ack" | "progress" | "map" | "bag" | "forge" | "receipt" | "gear"
     ) || home.get("revision").is_none()
     {
         return;
     }
     // У разных кампаний могут совпасть и номер героя, и ревизия.
     home["campaign_id"] = s.campaign.to_string().into();
-    if matches!(page, "progress" | "map" | "bag" | "forge" | "receipt") {
+    if matches!(page, "progress" | "map" | "bag" | "forge" | "receipt" | "gear") {
         return;
     }
     home["focus"] = current(s, hero, "").unwrap_or(Value::Null);
