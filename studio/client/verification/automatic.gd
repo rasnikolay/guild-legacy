@@ -75,7 +75,57 @@ func _run() -> void:
 	_check(button.disabled and screen._balance.text.contains("4"), "Повторный возврат должен быть заблокирован")
 	screen.leave()
 	_check(_bag._stage.visible and not screen.visible, "Экран должен вернуться в сумку")
+	_check_receipt_rule()
 	_bag.queue_free()
 	if not _failed:
 		print("GL_UI_AUTOMATIC_OK")
 	quit(1 if _failed else 0)
+
+func _check_receipt_rule() -> void:
+	var receipt = preload("res://r02/receipt/receipt.tscn").instantiate()
+	root.add_child(receipt)
+	var calls := []
+	receipt.keep_requested.connect(func(id: String, quality: String): calls.append([id, quality]))
+	var item := {"id":"9007199254740993", "title":"Образец", "metal":1, "returned":false, "reason":"",
+		"quality_key":"gray", "status":"missing", "by_quality":true, "missing_metal":1, "deadline":"До следующей отправки."}
+	var result := {"room":3, "steps":"100", "seconds":"2", "won":true, "find_id":item.id, "return_info":item, "auto_metal":"1"}
+	receipt.present(result)
+	var note: Label = receipt.get_node("%Recovery")
+	_check(note.text.contains("Не хватает металла · 1") and note.text.contains(item.deadline) and not receipt._keep.visible,
+		"При нехватке нужны сумма и срок без перехода к правилу")
+	item.returned = true
+	item.reason = "Возвращено"
+	item.status = "returned"
+	item.deadline = ""
+	result.auto_metal = ""
+	result.find_id = "9007199254740992"
+	receipt.present(result)
+	_check(not receipt._keep.visible, "Чужая квитанция не должна предлагать правило")
+	result.find_id = item.id
+	receipt.present(result)
+	receipt._keep.pressed.emit()
+	receipt._keep.pressed.emit()
+	_check(calls == [[item.id, "gray"]], "Из итога нужен точный строковый номер и цвет одной квитанции")
+	receipt.queue_free()
+	var view := {"rules":{"automatic":false, "gray":1, "green":2, "blue":1},
+		"history":[item], "rows":[], "offer":null, "code":"ready", "message":"", "metal":"0"}
+	_bag.open_recent([item.id])
+	_bag.request_report(item.id, "gray")
+	_bag.present(view)
+	var screen := _bag._automatic
+	_check(_calls.back() == {"op":"sort_preview", "automatic":false, "gray":0, "green":2, "blue":1},
+		"Меняется только одна редкость без включения автоматики")
+	view.sort_offer = {"rows":[], "count":0, "metal":0, "key":"test", "message":"Проба"}
+	_bag.present(view)
+	screen.leave()
+	_check(_calls.back() == {"op":"bag"}, "Esc не должен отменять возврат или записывать правила")
+	view.erase("sort_offer")
+	_bag.present(view)
+	_check(screen._menus[0].selected == 1 and screen._history[0].returned, "После отмены остаются сохранённые правила и возврат")
+	screen._menus[1].select(0)
+	screen._list.get_child(0).get_child(2).pressed.emit()
+	_check(_calls.back().green == 2, "Проба из строки не должна сохранять черновик другой редкости")
+	view.history = []
+	view.sort_offer = {"rows":[], "count":0, "metal":0, "key":"stale", "message":"Проба"}
+	_bag.present(view)
+	_check(not screen._confirm.visible, "Без исходной квитанции нельзя подтверждать пробу")
