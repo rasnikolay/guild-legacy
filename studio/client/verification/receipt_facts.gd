@@ -104,7 +104,7 @@ func _treasury(page: Receipt, view: Dictionary) -> bool:
 		"loot":"2","kept":"1","salvaged":"1","targets":"0","recent_ids":[],"members":[]}
 	page.present(view)
 	var summary := page._overview
-	var credit := "Зачислено отрядом за серию · золото +14 · металл +1"
+	var credit := "Зачислено отрядом за серию · золото +14 · металл +1\nПоследний поход · +5 золота"
 	if (not summary.goal_strip.visible or summary._reward.text != credit
 			or not page._details.accessibility_description.contains("в казне 16 из 18 · осталось добыть 2")):
 		_fail("Доход серии уже учтён в казне, включая металл за разбор")
@@ -116,6 +116,13 @@ func _treasury(page: Receipt, view: Dictionary) -> bool:
 	if summary._reward.text != credit or not page._details.accessibility_description.contains("в казне 18 из 18"):
 		_fail("Состояние цели при открытии не должно менять зачисление за серию")
 		return false
+	var selected: Dictionary = view.focus
+	view.erase("focus")
+	page.present(view)
+	if summary._reward.text != credit or summary.goal_strip.visible:
+		_fail("Снятие цели гильдии не должно менять зачисление и доход последнего похода")
+		return false
+	view.focus = selected
 	view.assignment_id = "9"
 	page.present(view)
 	if summary._reward.text.contains(credit):
