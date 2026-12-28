@@ -554,7 +554,7 @@ mod parallel {
                 .trails
                 .company
                 .moments
-                .insert(n, serde_json::to_vec(&(6, 100, None::<u8>)).unwrap());
+                .insert(n, serde_json::to_vec(&(6, 100, None::<u8>, true)).unwrap());
         }
         let current = copy(&current);
         assert_eq!(views::archived(&current, 3).unwrap()["comparable"], true);
@@ -568,6 +568,36 @@ mod parallel {
             views::archived(&copy(&other), 4).unwrap()["comparable"],
             false
         );
+    }
+
+    #[test]
+    fn сравнение_должно_требовать_известный_одинаковый_мощный_удар() {
+        let first = finish(single(&ready(), 2), 2);
+        let mut s = finish(single(&first, 2), 3);
+        for (old, new, comparable) in [
+            (None, None, false),
+            (None, Some(true), false),
+            (Some(false), Some(true), false),
+            (Some(false), Some(false), true),
+            (Some(true), Some(true), true),
+        ] {
+            for (id, version) in [(2, old), (3, new)] {
+                let row = match version {
+                    Some(flag) => json!([6, 100, null, flag]),
+                    None => json!([6, 100, null]),
+                };
+                s.trails
+                    .company
+                    .moments
+                    .insert(id, serde_json::to_vec(&row).unwrap());
+            }
+            let saved = copy(&s);
+            assert_eq!(saved.trails.company.moments, s.trails.company.moments);
+            let report = views::archived(&saved, 3).unwrap();
+            assert_eq!(report["battle"]["focused_power"], json!(new));
+            assert_eq!(report["previous"]["battle"]["focused_power"], json!(old));
+            assert_eq!(report["comparable"], comparable);
+        }
     }
 
     #[test]

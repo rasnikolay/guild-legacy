@@ -5,7 +5,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 #[derive(Serialize, Deserialize)]
-pub(crate) struct Saved(u8, pub(super) u64, Option<Moment>);
+pub(crate) struct Saved(
+    u8,
+    pub(super) u64,
+    Option<Moment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] Option<bool>,
+);
 
 impl Saved {
     fn check(&self, s: &State, n: u64) -> Result<(), &'static str> {
@@ -22,6 +27,7 @@ impl Saved {
         };
         let prior = u64::from(end.encounter.checked_sub(1).ok_or(INVALID)?);
         if !(5..=8).contains(&self.0)
+            || (self.3 == Some(true) && !matches!(self.0, 6 | 8))
             || !(1..=guild_systems::room::MAX_TICK).contains(&self.1)
             || !(prior..=prior * guild_systems::room::MAX_TICK)
                 .contains(&end.steps.checked_sub(self.1).ok_or(INVALID)?)
@@ -52,14 +58,14 @@ impl Saved {
 }
 
 pub(crate) fn finish(s: &mut State, n: u64, a: &Arena, ticks: u64) -> Result<(), &'static str> {
-    if a.checkpoint().scenario().is_none() {
+    let Some(focused) = a.checkpoint().scenario().map(|plan| plan.focused_power) else {
         return Ok(());
-    }
+    };
     let rules = a.view()["rules_version"]
         .as_u64()
         .and_then(|v| u8::try_from(v).ok())
         .ok_or(INVALID)?;
-    record(s, n, Saved(rules, ticks, a.moment()))
+    record(s, n, Saved(rules, ticks, a.moment(), Some(focused)))
 }
 
 pub(super) fn record(s: &mut State, n: u64, v: Saved) -> Result<(), &'static str> {
@@ -89,7 +95,8 @@ pub(super) fn capture(s: &State) -> Result<Vec<(u64, Saved)>, &'static str> {
 }
 pub(crate) fn attach(s: &State, n: u64, battle: &mut Value) -> Result<(), &'static str> {
     if s.trails.company.moments.contains_key(&n) {
-        let Saved(rules, ticks, hit) = read(s, n)?;
+        let Saved(rules, ticks, hit, focused) = read(s, n)?;
+        battle["focused_power"] = focused.into();
         battle["rules_version"] = rules.into();
         battle["ticks"] = ticks.into();
         if let Some(hit) = hit {

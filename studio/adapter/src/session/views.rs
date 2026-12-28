@@ -181,12 +181,15 @@ fn comparison(s: &State, n: u64, old: u64, now: &Value, prior: &Value) -> &'stat
         return "Изменилась версия наград.";
     }
     if [now, prior].iter().any(|v| {
-        v["battle"]["rules_version"].is_null() || v["members"].as_array().is_none_or(Vec::is_empty)
+        v["battle"]["rules_version"].is_null()
+            || !v["battle"]["focused_power"].is_boolean()
+            || v["members"].as_array().is_none_or(Vec::is_empty)
     }) {
         return "Нет сохранённых условий боя.";
     }
     if now["battle"]["room"] != prior["battle"]["room"]
         || now["battle"]["rules_version"] != prior["battle"]["rules_version"]
+        || now["battle"]["focused_power"] != prior["battle"]["focused_power"]
     {
         return "Разные залы или правила боя.";
     }

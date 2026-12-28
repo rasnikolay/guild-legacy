@@ -266,3 +266,15 @@ fn две_серии_должны_сохранить_свои_версии_по�
         }
     }
 }
+
+#[test]
+fn итог_должен_брать_версию_удара_из_завершённого_назначения() {
+    for focused in [false, true] {
+        let mut s = assign(recruited(), 1);
+        let id = s.sequence();
+        s.trails.company.runs.get_mut(&id).unwrap().focused_power = focused;
+        let done = finish(s);
+        let archived = crate::session::views::archived(&done, id).unwrap();
+        assert_eq!(archived["battle"]["focused_power"], focused);
+    }
+}
