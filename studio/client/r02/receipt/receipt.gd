@@ -7,12 +7,14 @@ var adjust_origin := {}
 var _quick := {}
 var _details := Button.new()
 var _journal := Button.new()
+var _peer := Button.new()
 var _training := Button.new()
 var _chapter_text := Label.new()
 
 signal adjust_requested(hero_id: String, attempt: String)
 signal chapter_requested(pair: Vector2i)
 signal journal_requested(id: String)
+signal peer_requested()
 signal forecast_requested(hero_id: String, room: int)
 signal path_requested(hero_id: String, path_id: String)
 
@@ -258,6 +260,12 @@ func _ready() -> void:
 	Interface.label(_chapter_text, "body")
 	_body.add_child(_chapter_text)
 	_body.move_child(_chapter_text, 1)
+	_body.add_child(_peer)
+	_body.move_child(_peer, 2)
+	_peer.custom_minimum_size.y = 48
+	Interface.button(_peer, "secondary")
+	_peer.pressed.connect(_open_peer)
+	_peer.hide()
 	var footer := _back.get_parent()
 	footer.add_child(_details)
 	footer.add_child(_training)
@@ -424,6 +432,9 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	if _grant_row.visible:
 		_grant_title.text = "Зачислено за эту вылазку · " + _grant_party.names
 	_attempt = view
+	var link := peer_link(view)
+	_peer.visible = not active and not link.is_empty() and peer_requested.has_connections()
+	_peer.text = "Здесь цель не выпала · другой отряд нашёл №%s → к его итогу" % link.find_id if _peer.visible else ""
 	_journal.visible = not _journal_id().is_empty()
 	_journal.tooltip_text = "Открыть запись о находке №%s · %s" % [view.find_id, view.title] if _journal.visible else ""
 	if _journal.visible and view.journal_link.get("tasks") == true:
@@ -1250,6 +1261,23 @@ func _journal_id() -> String:
 	return id
 
 
+static func peer_link(row: Dictionary) -> Dictionary:
+	var link: Variant = row.get("peer_find")
+	if row.get("goal_selected") != true or row.get("goal_met") != false or not link is Dictionary:
+		return {}
+	for field in ["run_id","attempt_id"]:
+		if not _positive_id(row.get(field)) or not _positive_id(link.get(field)) or row[field] == link[field]:
+			return {}
+	if not _positive_id(link.get("find_id")) or link.find_id == row.get("find_id"):
+		return {}
+	return link
+
+
+func _open_peer() -> void:
+	if not _running and _peer.is_visible_in_tree() and not peer_link(_attempt).is_empty():
+		_request(peer_requested)
+
+
 func _open_journal() -> void:
 	if _sent or not _journal.is_visible_in_tree():
 		return
@@ -1340,6 +1368,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 			_primary = _overview.jump
 		actions.append(_overview.jump)
 	var first_detail := actions.size()
+	if _peer.visible:
+		actions.append(_peer)
 	for child in _episodes.get_children():
 		if child is Button:
 			actions.append(child)

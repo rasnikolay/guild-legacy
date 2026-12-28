@@ -24,6 +24,7 @@ var _live_dirty := false
 var _report_id := ""
 var _journal_bookmark := {}
 var _journal_report := {}
+var _peer_report := {}
 var _from_reports := false
 var _list_find := {}
 var _return_list := false
@@ -112,6 +113,7 @@ func _ready() -> void:
 	$Saves.requested.connect(_send)
 	$Journal.compare_requested.connect(_journal_compare)
 	$Receipt.journal_requested.connect(_journal_from_report)
+	$Receipt.peer_requested.connect(_peer_from_report)
 	$Map.tempo_requested.connect(_send)
 	$Map.party_requested.connect(_send)
 	$Map.inspect_opening.connect(_inspect_opening)
@@ -467,6 +469,9 @@ func _process(delta: float) -> void:
 			snapshot = answer.home
 		_navigate(after)
 		return
+	if op == "report" and page == "receipt" and not _peer_report.is_empty() and _peer_report.phase != "shown":
+		if _receive_peer(answer):
+			return
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
@@ -1290,6 +1295,59 @@ func _finish() -> void:
 	_send({"op":"finish","key":_ticket})
 
 
+func _peer_from_report() -> void:
+	var row: Dictionary = $Receipt._attempt
+	var link: Dictionary = $Receipt.peer_link(row)
+	var campaign: Variant = snapshot.get("campaign_id")
+	if (page != "receipt" or pending not in ["","settle"] or not _after_settle.is_empty() or _closing
+			or not _peer_report.is_empty() or link.is_empty() or row.get("run_id") != _report_id
+			or not campaign is String or campaign.is_empty()):
+		$Receipt.show_error("Откройте свежий итог и проверьте находку.")
+		return
+	_peer_report = {"phase":"check","campaign":campaign,"run_id":_report_id,
+		"attempt_id":row.attempt_id,"link":link.duplicate(true)}
+	_send({"op":"report","run_id":_report_id})
+
+
+# Проверка исходного отчёта не должна помечать второй прочитанным.
+# До ответа на второй запрос оставляем первый на экране.
+func _receive_peer(answer: Dictionary) -> bool:
+	var trip := _peer_report
+	var home: Dictionary = answer.home if answer.get("home") is Dictionary else {}
+	var row: Dictionary = answer.view if answer.get("view") is Dictionary else {}
+	var valid: bool = (answer.get("ok") == true and answer.get("page") == "receipt"
+		and home.get("campaign_id") == trip.campaign and not answer.get("running",false))
+	if trip.phase == "open":
+		if (valid and home.get("revision") == trip.revision and row.get("run_id") == trip.link.run_id
+				and row.get("attempt_id") == trip.link.attempt_id and row.get("find_id") == trip.link.find_id
+				and row.get("won") == true and row.get("has_find") == true):
+			_peer_report.phase = "shown"
+			return false
+		if home.get("campaign_id",trip.campaign) == trip.campaign:
+			_peer_report.phase = "restore"
+			_send({"op":"report","run_id":trip.run_id})
+			return true
+	elif valid and row.get("run_id") == trip.run_id and row.get("attempt_id") == trip.attempt_id:
+		if (trip.phase == "check" and $Receipt.peer_link(row) == trip.link
+				and home.get("revision") is String and not home.revision.is_empty()):
+			_peer_report.phase = "open"
+			_peer_report.revision = home.revision
+			_send({"op":"report","run_id":trip.link.run_id})
+			return true
+		if trip.phase != "return":
+			row.erase("peer_find")
+			_delayed_error = "Не удалось подтвердить находку другого отряда."
+		return false
+	_peer_report = {}
+	if trip.phase == "check" and not answer.get("ok",false) and home.is_empty():
+		$Receipt._peer.hide()
+		$Receipt.show_error("Не удалось проверить находку. Откройте итог заново.")
+	else:
+		_delayed_error = "Исходная попытка больше недоступна. Проверьте итоги во дворе."
+		_send({"op":"home"})
+	return true
+
+
 func _journal_from_report(id: String) -> void:
 	var row: Dictionary = $Receipt._attempt
 	if page != "receipt" or pending not in ["","settle"] or _closing:
@@ -1310,6 +1368,10 @@ func _journal_compare(id: String, link: Dictionary) -> void:
 
 
 func _leave() -> void:
+	if page == "receipt" and _peer_report.get("phase") == "shown":
+		_peer_report.phase = "return"
+		_send({"op":"report","run_id":_peer_report.run_id})
+		return
 	if page == "saves" and $Saves.requires_selection:
 		return
 	if page == "journal" and not _journal_report.is_empty():
@@ -1388,6 +1450,18 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
 	var returning_report := _journal_report
+	var peer_return := false
+	if (reset or next not in ["receipt","gear","bag","journal"]
+			or (next == "receipt" and answer.home.get("campaign_id") != _peer_report.get("campaign"))):
+		_peer_report = {}
+	elif next == "receipt" and not _peer_report.is_empty():
+		if (_peer_report.phase == "shown" and answer.view.get("run_id") == _peer_report.link.run_id
+				and answer.view.get("attempt_id") == _peer_report.link.attempt_id):
+			answer.view = answer.view.duplicate()
+			answer.view.erase("peer_find")
+		else:
+			peer_return = _peer_report.phase == "return" and answer.view.get("peer_find") == _peer_report.link
+			_peer_report = {}
 	var practice := _practice_origin if former == "home" and next == "progress" and not reset else {}
 	var guild := _guild_origin if former in ["home","map"] and next == "progress" and not reset else {}
 	_guild_origin = {}
@@ -1648,6 +1722,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if not origin.is_empty() and answer.view.get("run_id") == _report_id and not answer.get("running",false):
 				answer.view.study_origin = origin
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
+			if peer_return and $Receipt._peer.is_visible_in_tree():
+				$Receipt._peer.grab_focus()
+				$Receipt.get_node("%Scroll").ensure_control_visible($Receipt._peer)
 			if (former == "journal" and not reset and not returning_report.is_empty()
 					and answer.view.get("journal_link") is Dictionary
 					and $Journal.same_source(returning_report.issued,answer.view.journal_link)):
