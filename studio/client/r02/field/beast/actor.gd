@@ -127,6 +127,10 @@ func _motion() -> Motion:
 		# gather and lateral bias are zero, including on a resumed stroke.
 		m.turn -= pair_side * 0.26 * m.gather
 		m.roll += pair_side * 1.32 * m.gather
+		if habitat == 2 and _action == "strike":
+			# The outer claw trails the returning shoulder, clear of the contact key.
+			m.turn += pair_side * 0.18 * m.settle
+			m.roll -= pair_side * 0.96 * m.settle
 	var drive := 4.7 * m.reach - 5.8 * m.gather - 8.3 * m.recoil + 1.25 * m.settle
 	var sway := 1.25 * m.roll + 2.3 * m.recoil - 1.1 * m.gather + 3.2 * m.fold
 	m.ground = _forward * drive + _across * sway

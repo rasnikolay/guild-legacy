@@ -9,6 +9,7 @@ var habitat := 0
 var crowned := false
 var unfold := 0.0
 var first_fold := false
+var overhand := false
 var _spread := 0.0
 var _fold := 0.0
 
@@ -25,9 +26,20 @@ func _motion() -> Motion:
 	elif _action == "windup":
 		# Shoulders rise after the knees flex. Release the weight before
 		# the palm reaches the authored strike point.
-		m.buckle = 0.72 * smoothstep(0.02, 0.39, _phase) * (1.0 - smoothstep(0.47, 0.82, _phase))
+		var sink := smoothstep(0.02, 0.39, _phase) * (1.0 - smoothstep(0.47, 0.82, _phase))
+		if overhand:
+			# Buckle widens the feet even when planted. Compress the torso
+			# instead, then unwind the shoulder before the palm lands.
+			m.press = 1.6 * sink
+			m.rattle = -_forward.x * 1.28 * m.gather
+		else:
+			m.buckle = 0.72 * sink
 	elif _action == "strike":
-		m.buckle = 0.32 * m.press
+		if overhand:
+			m.rattle = _forward.x * 0.84 * m.press
+			m.press *= 1.6
+		else:
+			m.buckle = 0.32 * m.press
 	elif _action == "fall":
 		m.rattle = 0.54 * sin(PI * smoothstep(0.53, 0.86, _phase))
 	_spread = m.gather - 0.5 * m.drive
