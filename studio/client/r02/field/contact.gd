@@ -12,6 +12,8 @@ const ICE := Color("#97e2f2")
 const FIRE := Color("#ffb157")
 const STEEL := Color("#b5dfff")
 
+enum Exchange { NONE, REPLY, CANCELLED, RETURNED }
+var exchange := Exchange.NONE
 var action_id: int
 var actor_id: int
 var slot := -1
@@ -318,6 +320,21 @@ func _draw() -> void:
 			drift = drift.bounce(_axis) - _axis * 26.0
 		var head := ray * 7.0 + drift * life + Vector2.DOWN * 34.0 * life * life
 		draw_line(head - drift * 0.15, head, Color(tint, 1.0 - life), 2.2, true)
+	if exchange != Exchange.NONE:
+		# Keep the hook within this strike's facet even in a five-way volley.
+		var alpha := 1.0 - smoothstep(0.5, 1.0, life)
+		var ink := Color(Intent.INK, alpha)
+		var hook := Color(Intent.COLORS.flank, alpha)
+		var angle := _axis.angle()
+		if exchange == Exchange.CANCELLED:
+			for turn in [0.0, PI]:
+				var a: float = angle + turn
+				draw_arc(Vector2.ZERO, 5.5, a - 0.9, a + 0.9, 8, ink, 4, true)
+				draw_arc(Vector2.ZERO, 5.5, a - 0.9, a + 0.9, 8, hook, 2, true)
+		else:
+			var start := angle - 1.9 + life * 0.6
+			draw_arc(Vector2.ZERO, 5.5, start, start + 3.8, 14, ink, 4, true)
+			draw_arc(Vector2.ZERO, 5.5, start, start + 3.8, 14, hook, 2, true)
 
 
 func _pair_response(life: float) -> void:

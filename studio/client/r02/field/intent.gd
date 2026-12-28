@@ -17,6 +17,7 @@ var threat := ""
 var progress := 0.0
 var emblem := -1
 var late := false
+var answered := false
 
 
 func display(kind: String, phase: float, victim: int, last_stand: bool) -> void:
@@ -36,6 +37,8 @@ func _draw() -> void:
 	if progress > 0.0:
 		draw_arc(Vector2.ZERO, 14, -PI / 2, TAU * progress - PI / 2, 30, color, 3, true)
 	draw_threat(self, threat, color)
+	if answered and emblem >= 0:
+		draw_line(Vector2(-4, 4), Vector2(4, -4), Company.TONES[emblem], 3, true)
 	if late:
 		draw_arc(Vector2.ZERO, 18, -2.35, -0.79, 10, INK, 5, true)
 		draw_arc(Vector2.ZERO, 18, -2.35, -0.79, 10, Color("#ffdf86"), 2, true)

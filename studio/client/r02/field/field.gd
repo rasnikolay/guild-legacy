@@ -49,6 +49,7 @@ class Motion:
 	var threat := ""
 	var late := false
 	var struck := false
+	var reply_id := 0
 	var reserve := false
 	var redirected := -1
 	var destination := Vector2.INF
@@ -479,7 +480,19 @@ func present(view: Dictionary) -> void:
 	for event: Dictionary in events:
 		if int(event.get("tick", -1)) < previous or int(event.tick) >= next_tick:
 			continue
-		if event.kind == "interrupted" and event.get("reason") == "stagger" and event.has("by_action_id"):
+		if (event.kind == "interrupted" and event.get("reason") == "death"
+				and event.get("attack") == "counter" and event.get("threat") == "flank"):
+			for hit: Contact in _contacts.get_children():
+				if (hit.tick == int(event.tick) and hit.fatal() and hit.slot >= 2
+						and hit.actor_id == int(event.get("victim_id", -1))
+						and hit.victim_id == int(event.get("actor_id", -1))
+						and int(event.get("start_tick", hit.tick)) < hit.tick
+						and hit.tick < int(event.get("contact_tick", -1))
+						and int(event.get("action_id", 0)) > 0 and hit.action_id > 0
+						and hit.action_id != int(event.action_id)):
+					hit.exchange = Contact.Exchange.CANCELLED
+					break
+		elif event.kind == "interrupted" and event.get("reason") == "stagger" and event.has("by_action_id"):
 			for hit: Contact in _contacts.get_children():
 				if (hit.tick == int(event.tick) and hit.action_id == int(event.by_action_id)
 						and hit.actor_id == int(event.get("by_actor_id", -1))
@@ -562,6 +575,17 @@ func _action(event: Dictionary) -> void:
 				hit.rear_patient = _members[hit.victim_id].slot >= 2
 				return
 			var victim := _roster[hit.victim_id]
+			if hit.hp_loss > 0 and hit.hp_after >= 0:
+				var danger: Motion = _motions.get(hit.victim_id)
+				if (hit.slot >= 2 and not hit.fatal() and danger != null and not danger.struck
+						and danger.threat == "flank" and danger.aim == actor
+						and danger.start < hit.tick and hit.tick < danger.due
+						and danger.id > 0 and hit.action_id > 0 and danger.id != hit.action_id):
+					danger.reply_id = hit.action_id
+					hit.exchange = Contact.Exchange.REPLY
+				elif (motion.reply_id > 0 and motion.aim == hit.victim_id
+						and event.get("threat") == "flank" and motion.due == hit.tick):
+					hit.exchange = Contact.Exchange.RETURNED
 			if victim.down and hit.fatal() and victim.fall_tick < 0:
 				victim.fall_tick = hit.tick
 
@@ -645,7 +669,8 @@ func _render(selected: int) -> void:
 				var victim := _roster[motion.aim]
 				var show_row := _route_id in [7, 8, 9] or (_route_id == 2 and _targets.size() == 5)
 				actor.signal_intent(motion.threat, phase, victim.emblem if victim.slot >= 0 else -1,
-						motion.late, not motion.struck, victim.slot if show_row else -1)
+						motion.late, not motion.struck, victim.slot if show_row else -1,
+						motion.reply_id > 0)
 			actor.advance(motion.destination, phase, not motion.struck, motion.attack)
 		elif actor.down:
 			actor.idle(actor.fall_tick if age == 0.0 else _tick)

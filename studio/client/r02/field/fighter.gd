@@ -335,7 +335,7 @@ func prepare_aid(provider: int) -> void:
 
 
 func signal_intent(kind: String, phase: float, victim: int, late: bool, preparing: bool,
-		seat := -1) -> void:
+		seat := -1, answered := false) -> void:
 	_threat = kind
 	if _scene_id == 7 and not _armored and not _hero:
 		_model.pair_side = signf(home.y - 390.0) if kind == "flank" and preparing else 0.0
@@ -347,6 +347,7 @@ func signal_intent(kind: String, phase: float, victim: int, late: bool, preparin
 		add_child(_intent)
 	_intent.stack = _compact and _scene_id == 2
 	_intent.seat = seat
+	_intent.answered = answered
 	_intent.display(kind, phase, victim, late)
 
 
