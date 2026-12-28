@@ -74,6 +74,7 @@ func _run() -> void:
 		"При ошибке нельзя повторно подтвердить предложение")
 	skills.leave()
 	_check(page.get_node("Page").visible, "Возврат должен открыть личный бонус")
+	_return_step(page, view.duplicate(true), balance)
 	_options(page, view, balance)
 	_distribution(page, view, balance)
 	page.queue_free()
@@ -124,3 +125,27 @@ func _distribution(page, view: Dictionary, account: Dictionary) -> void:
 	page.present(view, account, "training")
 	_check(panel._groups_on_map[0].disabled and not panel._groups_on_map[1].disabled and panel._detail.text.contains("нет подтверждённых данных"),
 		"Пропущенные выплаты нельзя подменять прогнозом или новой отправкой")
+
+
+func _return_step(page, view: Dictionary, account: Dictionary) -> void:
+	view.erase("skill_offer")
+	view.hero_id = "2"
+	view.hero_name = "Б"
+	var zero := {"gold":0,"metal":0}
+	var step := {"hero_id":"2","id":"assault","reached":true,"status":"ready","kind":"skill","action_id":"assault","title":"Натиск"}
+	view.path = {"hero_id":"2","id":"assault","return_step":step,"next":{"kind":"skill","id":"assault","reason":""},
+		"nodes":[],"parts":[],"milestones":[],"effect":"Выбор","busy_reason":"","level":5,"uses":12,
+		"study_cost":zero,"gear_cost":zero,"cost":zero,"have":account,"missing":zero}
+	for row in view.skills.actions:
+		if row.id == "assault":
+			row.merge({"available":true,"key":"fresh","reason":""}, true)
+	var n := _calls.size()
+	page.present(view, account, "personal")
+	page.resume_path("2","assault","assault")
+	_check(page._skills.visible and page._skills.selected == "assault" and _calls.size() == n, "Свежий выбор должен открыться без списания")
+	page._skills.leave()
+	_check(page._path.visible, "Отмена должна вернуть личный путь")
+	step.status = "busy"
+	page.present(view, account, "personal")
+	page.resume_path("2","assault","assault")
+	_check(page._path.visible and page._path._go.disabled and page._path._source.disabled, "Занятость должна оставить только просмотр")

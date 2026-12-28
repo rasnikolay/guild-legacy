@@ -105,6 +105,7 @@ func _run() -> void:
 	_review_attempt()
 	_tracking()
 	_volley()
+	_trial_teams()
 	await _quick_map()
 	panel.queue_free()
 	if not _failed:
@@ -309,3 +310,61 @@ func _sweep() -> void:
 	request.slots = ["2","","1","",""]
 	preview.opening.targets = 1
 	_check(not Comparison.summary(row, request, Vector2i(1, 0)).contains("Размах"), "При одной цели нельзя обещать второй удар")
+
+
+func _trial_teams() -> void:
+	var panel := Party.new()
+	root.add_child(panel)
+	var calls := []
+	panel.requested.connect(func(command): calls.append(command))
+	var a := ["1","","2","",""]
+	var b := ["","3","","",""]
+	var view := {"company":{"limit":3, "slots":a,"heroes":[_hero("1"),_hero("2"),_hero("3")],"recruits":[]}}
+	var route := {"id":1, "difficulty":0, "title":"Путь", "key":"route", "start_speed":4}
+	panel.configure(view, -1, false)
+	panel.open()
+	_check(not panel._trial.visible, "Без разрешения примерка должна быть скрыта")
+	panel.allow_trial(route, "")
+	panel._trial.pressed.emit()
+	panel._tabs[2].pressed.emit()
+	panel._solo.pressed.emit()
+	panel._places[1].pressed.emit()
+	panel._trial.pressed.emit()
+	_check(calls == [{"op":"opening","key":"route","slots":a}], "Первый прогноз должен включать пустые места А")
+	var board := panel.teams
+	var first := {"route_id":1,"difficulty":0,"slots":a,"hero_ids":["1","2"],
+		"opening":[{"room":1,"targets":1,"remaining":[{"id":2,"hp":1,"shield":0}]}]}
+	var second := {"route_id":1,"difficulty":0,"slots":b,"hero_ids":["3"],
+		"opening":[{"room":1,"targets":2,"remaining":[{"id":1,"hp":16,"shield":0},{"id":2,"hp":19,"shield":0}]}]}
+	board.receive("opening", first)
+	_check(calls.back().slots == b, "Второй прогноз должен сохранить второе переднее место")
+	board.receive("opening", second)
+	_check(calls.back() == {"op":"teams_preview","key":"route","slots":[a,b]}, "Проверка двух составов не должна отправлять")
+	var review := {"route_id":1,"difficulty":0,"allowed":false,"reason":"Второй занят",
+		"teams":[{"slots":a,"reason":""},{"slots":b,"reason":"Второй занят"}]}
+	board.receive("teams_preview", review)
+	board._start.pressed.emit()
+	_check(calls.size() == 3 and board._start.disabled and board._back.has_focus(), "Отказ второго исключает обе отправки")
+	panel.leave()
+	_check(panel.slots == a and calls.back() == {"op":"map","refresh":true}, "Отмена должна вернуть А и обновить карту")
+	panel.configure(view, -1, true)
+	board.open(route, [a,b], panel._people, "")
+	var moved := first.duplicate(true)
+	moved.slots = ["","1","2","",""]
+	board.receive("opening", moved)
+	_check(board._start.disabled and board._stale, "Те же герои на других местах не подтверждают прогноз")
+	board.open(route, [a,b], panel._people, "")
+	board.receive("opening", first)
+	board.receive("opening", second)
+	review.merge({"allowed":true,"key":"fresh","reason":""}, true)
+	review.teams[1].reason = ""
+	review.teams[1].if_won = {"gold":5,"focus":null,"have_after":{"gold":10,"metal":2},
+		"members":[{"hero_id":"3","xp_before":"10","xp":"25","xp_after":"35"}]}
+	board.receive("teams_preview", review)
+	_check(board._outcome.text.contains("10 + 25 → 35") and board._start.text.ends_with("×2"),
+		"Опыт должен относиться только к выбранному варианту, фон всегда ×2")
+	var n := calls.size()
+	board._start.pressed.emit()
+	board._start.pressed.emit()
+	_check(calls.size() == n + 1 and calls.back() == {"op":"confirm","key":"fresh"}, "Подтверждение должно быть однократным")
+	panel.queue_free()
