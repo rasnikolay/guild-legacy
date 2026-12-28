@@ -100,18 +100,14 @@ pub struct Progress {
     pub selected: bool,
     pub in_reserve: bool,
     skill: Secondary,
+    experience: u64,
 }
 impl Progress {
     pub fn read(s: &State, hero: HeroId) -> Result<Self, &'static str> {
         Self::for_goal(s, hero, Milestone::Rally)
     }
     pub fn for_goal(s: &State, hero: HeroId, m: Milestone) -> Result<Self, &'static str> {
-        let level = s
-            .roster()?
-            .hero(hero)
-            .map_err(|_| super::STALE)?
-            .progress
-            .level();
+        let progress = s.roster()?.hero(hero).map_err(|_| super::STALE)?.progress;
         let sets = s
             .loadouts
             .iter()
@@ -119,13 +115,21 @@ impl Progress {
             .ok_or(super::STALE)?;
         let selection = sets.selection();
         Ok(Self {
-            level,
+            level: progress.level(),
+            experience: progress.total_experience(),
             skill: m.secondary(),
             uses: s.skills.branch_mastery(hero, m.branch()),
             selected: selection.secondary == Some(m.secondary()),
             in_reserve: sets.reserve() == Some(m.secondary()),
             cover: selection.secondary == Some(Secondary::Cover),
         })
+    }
+    /// Остаток по текущему герою, независимо от начислений конкретного похода.
+    pub fn missing_xp(self, m: Milestone) -> Option<u64> {
+        m.level()
+            .checked_sub(1)?
+            .checked_mul(crate::growth::EXPERIENCE_PER_LEVEL)
+            .map(|threshold| threshold.saturating_sub(self.experience))
     }
     pub fn reached(self, m: Milestone) -> bool {
         self.skill == m.secondary() && self.level >= m.level() && self.uses >= m.uses()

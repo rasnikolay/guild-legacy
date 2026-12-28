@@ -96,6 +96,7 @@ fn skill(row: &Value) -> Value {
     next["source"] = row["resource_source"].clone();
     next["title"] = row["title"].clone();
     next["available"] = row["available"].clone();
+    next["cost"] = json!({"gold":row["gold"],"metal":row["metal"]});
     next
 }
 
@@ -405,7 +406,7 @@ fn render<const N: usize>(
         .filter(|m| m.branch() == goal.branch() && m.level() <= goal.level())
         .map(|m| {
             json!({"id":m.id(),"level":m.level(),"uses":m.uses(),
-            "missing_level":m.level().saturating_sub(p.progress.level),
+            "missing_level":m.level().saturating_sub(p.progress.level),"missing_xp":p.progress.missing_xp(m),
             "missing_uses":m.uses().saturating_sub(p.progress.uses),
             "sweep_warning":sweep_warning(m,p.progress),
             "reached":p.progress.reached(m),"reason":p.progress.admission_reason(m).unwrap_or("")})
