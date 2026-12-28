@@ -385,3 +385,112 @@ fn личный_ритм_должен_оставить_окно_перехват
         [(30, 1), (30, 0), (30, 0)]
     );
 }
+
+#[test]
+fn перестановка_должна_различать_контакт_обхода_и_гибель_врага_до_него() {
+    use guild_systems::formation::{Formation, Roster};
+    let mut s = state(1);
+    let blade = s
+        .inventory
+        .issue(ItemSpec {
+            def: ItemDef::Blade,
+            base: 6,
+            quality: Quality::Gray,
+            property: None,
+        })
+        .unwrap();
+    s.inventory.equip(FOUNDER, blade.id).unwrap();
+    let strong = (
+        stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress),
+        starter(1).1,
+    );
+    let weak = starter(2);
+    for swapped in [false, true] {
+        let mut team = [strong.clone(), weak.clone()];
+        if swapped {
+            team.reverse();
+        }
+        let ids = team.each_ref().map(|(_, b)| b.hero_id);
+        let formation = Formation::restore(
+            [Some(ids[0]), None, Some(ids[1]), None, None],
+            Roster {
+                available: &ids,
+                limit: 3,
+            },
+        )
+        .unwrap();
+        let p = Plan::with_scenario(hard(), 3, 57, &formation, team.to_vec()).unwrap();
+        let mut a = p.start().unwrap();
+        let mut events = Vec::new();
+        a.run(21, Some(&mut events));
+        assert_eq!(
+            a.visible.alive().map(|f| f.health.hp).collect::<Vec<_>>(),
+            [74, 4, 10]
+        );
+        a.run(64, Some(&mut events));
+        let leader = a.visible.targets[0].health.hp;
+        assert_eq!(leader, if swapped { 71 } else { 68 });
+        assert_eq!(a.visible.heroes[0].facts.heavy_stagger.unwrap().tick, 76);
+        let mut restored = p.restore(&a.checkpoint()).unwrap();
+        restored.run(8, None);
+        a.run(8, Some(&mut events));
+        let reply = a.visible.heroes[1].facts.rear_reply.unwrap();
+        assert_eq!(restored.visible.heroes[1].facts.rear_reply, Some(reply));
+        assert_eq!(
+            (reply.actor_id, reply.tick, reply.contact_tick),
+            (2, 84, 92)
+        );
+        assert_eq!(
+            (reply.damage, reply.hp, reply.rear_loss),
+            if swapped { (4, 0, 0) } else { (3, 1, 3) }
+        );
+        assert!(events.iter().any(|e| e["kind"] == "contact"
+            && e["actor_id"] == 101
+            && e["action_id"] == reply.by_action_id
+            && e["victim_id"] == reply.actor_id
+            && e["tick"] == reply.tick
+            && e["hp"] == reply.hp
+            && e["damage"] == reply.damage));
+        assert!(events.iter().any(|e| e["action_id"] == reply.action_id
+            && e["victim_id"] == 101
+            && e["threat"] == "flank"
+            && e["contact_tick"] == reply.contact_tick
+            && if swapped {
+                e["kind"] == "interrupted" && e["reason"] == "death" && e["tick"] == 84
+            } else {
+                e["kind"] == "contact" && e["tick"] == 92 && e["damage"] == 3
+            }));
+        let losses = a
+            .visible
+            .heroes
+            .iter()
+            .map(|h| (h.id().get(), h.facts.rear_loss))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        assert_eq!((losses[&1], losses[&2]), (0, if swapped { 0 } else { 3 }));
+        assert!(a.visible.heroes[0].facts.rear_reply.is_none());
+        assert!(reply.valid(&a.visible.heroes[1].facts));
+    }
+}
+
+#[test]
+fn чужое_добивание_не_должно_считаться_защитой_своим_ударом() {
+    let p = plan_for(hard(), 3, vec![starter(1), starter(2), starter(3)]);
+    let mut a = p.start().unwrap();
+    let rear = &mut a.visible.heroes[2];
+    let mut clock = Clock::new(2, 60);
+    let intent = Intent {
+        threat: Threat::Flank,
+        damage: 3,
+        phase: "opening",
+    };
+    let threat = clock
+        .start(72, 10, Move::Counter, vec![rear.actor], Some(intent))
+        .clone();
+    let mut reply = Clock::new(rear.actor, 44);
+    let hit = reply.start(68, 9, Move::Basic, vec![2], None);
+    let mut target = Target { hp: 4, shield: 0 };
+    rear.note_reply(&[clock], hit, 2, target.hit(3));
+    assert_eq!(rear.pending_reply.unwrap().hp, 1);
+    rear.confirm_reply(&threat, 0, true);
+    assert!(rear.facts.rear_reply.is_none());
+}

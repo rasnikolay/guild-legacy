@@ -141,6 +141,7 @@ impl Combat {
                     }
                     if intent.threat == Threat::Flank && hero.slot >= 2 {
                         hero.facts.rear_loss += hit.hp_loss;
+                        hero.confirm_reply(action, hit.hp_loss, false);
                     }
                     hero.evidence.contact(action, intent, &hit, blocked);
                 }
@@ -217,6 +218,7 @@ impl Combat {
                 hero.shield_bonus += bonus;
                 if self.tactical {
                     hero.facts.hp_dealt += hit.hp_loss;
+                    hero.note_reply(&self.clocks, action, victim, hit);
                     hero.facts.shield_removed += hit.shield_loss;
                     if hit.shield_loss > 0 {
                         *hero.facts.shield_contacts.get_or_insert(0) += 1;
@@ -299,6 +301,11 @@ impl Combat {
             });
             let mut pair_ticks = 0;
             let reason = if !self.state.standing(clock.actor) {
+                if pending.intent.is_some_and(|i| i.threat == Threat::Flank)
+                    && let Some(index) = self.state.hero_index(pending.victims[0])
+                {
+                    self.state.heroes[index].confirm_reply(pending, 0, true);
+                }
                 "death"
             } else if finished {
                 "finished"

@@ -28,6 +28,7 @@ pub(super) struct Member {
     pub options: options::Options,
     pub pair: pairs::Effect,
     pub facts: DecisionFacts,
+    pub pending_reply: Option<RearReply>,
 }
 
 impl Member {
@@ -74,6 +75,7 @@ impl Member {
                 shield_contacts: Some(0),
                 ..Default::default()
             },
+            pending_reply: None,
         })
     }
 

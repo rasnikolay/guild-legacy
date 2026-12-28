@@ -58,6 +58,8 @@ pub struct DecisionFacts {
     pub heavy_stagger: Option<HeavyStagger>,
     pub simultaneous_loss: u32,
     pub rear_loss: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rear_reply: Option<RearReply>,
     pub shielded_followups: u32,
     pub shield_left: u32,
     pub guard_equipped: bool,
@@ -71,6 +73,7 @@ impl DecisionFacts {
         let loss: u64 = rows.iter().map(|r| u64::from(r.hp_loss)).sum();
         let contacts: u64 = rows.iter().map(|r| u64::from(r.contacts)).sum();
         self.rear_loss <= report.flank.hp_loss
+            && self.rear_reply.is_none_or(|reply| reply.valid(self))
             && self.best_heal.is_none_or(|heal| heal.valid())
             && self.heavy_stagger.is_none_or(HeavyStagger::valid)
             && u64::from(self.simultaneous_loss) <= loss
