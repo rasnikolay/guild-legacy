@@ -206,6 +206,7 @@ func _ready() -> void:
 	_party.closed.connect(_return_from_party)
 	_party.formation_drawn.connect(_inspect_party)
 	_party.compare.connect(compare)
+	_party.swap_address = _swap_address
 	_party.cycles_requested.connect(_open_cycles)
 	_comparison.hide()
 	add_child(_comparison)
@@ -799,7 +800,27 @@ func _comparison_request(request: Dictionary) -> void:
 	party_requested.emit(request)
 
 
+func _swap_address() -> Dictionary:
+	if not _can_compare or not _can_choose_task() or not _separate.is_empty() or _resume_place.x >= 0:
+		return {}
+	var route := _party_route()
+	if route.get("unlocked") != true or not route.has("grant_version"):
+		return {}
+	var index := _goal_index(route)
+	if index < 0 and not _goal.is_empty():
+		return {}
+	var key: Variant = route.key if index < 0 else route.loot[index].goal_key
+	if not key is String or key.is_empty():
+		return {}
+	var home: Dictionary = _party._snapshot
+	return {"campaign_id":home.campaign_id,"revision":home.revision,"route_id":route.id,
+		"difficulty":route.difficulty,"grant_version":route.grant_version,"goal_index":index,
+		"key":key,"hero_id":_party._chosen,"room":1,"slots":_party.slots.duplicate()}
+
+
 func receive_comparison(view: Dictionary) -> void:
+	if _party.visible and _party.receive_swap(view):
+		return
 	# Ответ обычного боя не подтверждает заказ или другую архивную попытку.
 	if not _order.is_empty() or (_from_report and (_retry_attempt.is_empty() or _retry_attempt != _comparison_attempt)) or (_retrying and _retry_attempt.is_empty()):
 		view = view.duplicate()

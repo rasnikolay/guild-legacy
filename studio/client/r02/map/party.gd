@@ -25,6 +25,8 @@ var _compare: Button
 var compare_enabled := false
 var quick_return := false
 
+const Sweep := preload("res://r02/insignia/sweep_preview.gd")
+const Amount := preload("res://r02/insignia/goal_strip.gd")
 const Card := preload("res://r02/map/party_card.gd")
 const Interface := preload("res://r02/insignia/interface.gd")
 const Navigation := preload("res://studio/navigation.gd")
@@ -71,6 +73,16 @@ var _review: Button
 var _reason: Label
 var _confirm: Button
 var _diff := RichTextLabel.new()
+var swap_address: Callable
+var _swap_buttons: Array[Button] = []
+var _swap := Control.new()
+var _swap_art := preload("res://r02/insignia/party_swap.gd").new()
+var _columns: Array[RichTextLabel] = []
+var _move: Button
+var _stay: Button
+var _draft := {}
+var _proposed := []
+var _side := 0
 
 
 func _ready() -> void:
@@ -139,6 +151,18 @@ func _ready() -> void:
 	_reason = _label(_loadout, "", Rect2(582, 528, 658, 164), 17)
 	_panel(self, _diff, Rect2(86, 116, 1108, 448))
 	_confirm = _button(self, "", Rect2(712, 600, 482, 62), _accept)
+	_place(_body,_swap,Rect2(0,250,1280,470))
+	_swap.hide()
+	_place(_swap,_swap_art,Rect2(40,50,1200,120))
+	for i in 2:
+		var x := 40 + i * 606
+		_swap_buttons.append(_button(_formation,"",Rect2(x,646,594,54),_preview_swap.bind(i)))
+		_label(_swap,["Сейчас · зал 1","После перестановки · зал 1"][i],Rect2(x,10,594,36),21)
+		var column := RichTextLabel.new()
+		_panel(_swap,column,Rect2(x,178,594,180))
+		_columns.append(column)
+	_move = _button(_swap,"Поменять места",Rect2(646,382,594,58),_apply_swap)
+	_stay = _button(_swap,"Оставить как есть   Esc",Rect2(40,382,594,58),leave)
 	teams.hide()
 	add_child(teams)
 	teams.requested.connect(requested.emit)
@@ -237,6 +261,7 @@ func _finish_trial(selected: Array, refresh: bool) -> void:
 
 
 func discard() -> void:
+	_clear_swap()
 	_clear_threat()
 	quick_return = false
 	_snapshot = {}
@@ -267,6 +292,7 @@ func discard() -> void:
 
 
 func configure(view: Dictionary, active: int, keep: bool) -> void:
+	_clear_swap()
 	_snapshot = view.party_home if view.get("party_home") is Dictionary else {}
 	if not keep:
 		_loadout.hide()
@@ -380,7 +406,7 @@ func _show_loadout() -> void:
 
 func _navigation() -> void:
 	Navigation.link([[_all_free, _solo, _back], _tabs, _places.slice(0, 2), _places.slice(2),
-		[_home, _join, _split, _gear], [_trial, _accept_team, _cycles, _compare],
+		[_home, _join, _split, _gear], [_trial, _accept_team, _cycles, _compare], _swap_buttons,
 		[_details, _sets[0], _save[0]], [_sets[1], _save[1]], [_exchange, _review]])
 
 
@@ -531,6 +557,7 @@ func _render(notify := true) -> void:
 			_hint.text = "Строй А запомнен. Расставьте героев для Б. Для сравнения можно использовать тех же героев."
 		for action in [_join, _cycles, _compare, _review, _exchange] + _sets + _save:
 			action.disabled = true
+	_swap_choices()
 	_hint.tooltip_text = _hint.text
 	_hint.max_lines_visible = 2
 	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -622,8 +649,12 @@ func _select(index: int) -> void:
 
 
 func invalidate() -> void:
-	_clear_threat()
 	_stale = true
+	if _swap.visible:
+		_cancel_swap()
+	for button in _swap_buttons:
+		button.disabled = true
+	_clear_threat()
 	_split.hide()
 	_gear.disabled = true
 	_trial.disabled = true
@@ -727,6 +758,131 @@ func _choose_places(ids: Array) -> void:
 func _accept_free() -> void:
 	retry_problem = ""
 	_render()
+
+
+func _swap_choices() -> void:
+	var others := members()
+	others.erase(_chosen)
+	var allowed: bool = (_first.is_empty() and not _compare.disabled and compare_enabled
+		and swap_address.is_valid() and not swap_address.call().is_empty())
+	for i in _swap_buttons.size():
+		var button := _swap_buttons[i]
+		button.visible = allowed and i < others.size()
+		button.disabled = not button.visible
+		if button.visible:
+			button.text = "Сравнить места · №%s и №%s" % [_chosen,others[i]]
+
+
+func _clear_swap() -> void:
+	_swap.hide()
+	_swap_art.present([],[],[],[])
+	_draft = {}
+	_proposed = []
+	_side = 0
+	for column in _columns:
+		column.text = ""
+	for tab in _tabs:
+		tab.disabled = false
+
+
+func _cancel_swap(message := "") -> void:
+	_clear_swap()
+	_result = message
+	_render()
+	if not _swap_buttons[0].disabled:
+		_swap_buttons[0].grab_focus()
+
+
+func _preview_swap(index: int) -> void:
+	if _swap.visible or not _swap_buttons[index].is_visible_in_tree() or _swap_buttons[index].disabled:
+		return
+	var others := members()
+	others.erase(_chosen)
+	_draft = swap_address.call()
+	if _draft.is_empty() or index >= others.size() or _chosen not in slots:
+		return
+	_proposed = slots.duplicate()
+	_proposed[slots.find(_chosen)] = others[index]
+	_proposed[slots.find(others[index])] = _chosen
+	if not _swap_art.present(slots,_proposed,_people,PLACES):
+		_clear_swap()
+		return
+	_formation.hide()
+	_swap.show()
+	_all_free.hide()
+	_solo.hide()
+	for tab in _tabs:
+		tab.disabled = true
+	_back.text = "К строю   Esc"
+	_move.disabled = true
+	for column in _columns:
+		column.text = "Проверяем строй…"
+	Navigation.link([[_back],_columns,[_stay,_move]])
+	_stay.grab_focus()
+	_read_swap()
+
+
+func _read_swap() -> void:
+	requested.emit({"op":"compare_sets","key":_draft.key,"hero_id":_draft.hero_id,
+		"room":1,"slots":(_draft.slots if _side == 0 else _proposed).duplicate()})
+
+
+func _same_swap() -> bool:
+	return (is_visible_in_tree() and not _stale and not _pending and not _draft.is_empty()
+		and swap_address.call() == _draft and _swap_art.present(slots,_proposed,_people,PLACES))
+
+
+func receive_swap(view: Dictionary) -> bool:
+	if not _swap.visible:
+		return false
+	var expected: Array = _draft.slots if _side == 0 else _proposed
+	var valid: bool = _side < 2 and _same_swap() and view.get("slots") == expected
+	for field in ["campaign_id","revision","route_id","difficulty","grant_version","hero_id","room"]:
+		if view.get(field) != _draft[field]:
+			valid = false
+	if view.get("goal_index",-1) != _draft.goal_index or view.has("watched_preset"):
+		valid = false
+	var text := _swap_text(view,expected) if valid else ""
+	if text.is_empty():
+		_cancel_swap("Не удалось сверить прогноз. Проверьте строй и цель заново.")
+		return true
+	_columns[_side].text = text
+	_side += 1
+	if _side == 1:
+		_read_swap()
+	else:
+		_move.disabled = false
+		Navigation.link([[_back],_columns,[_stay,_move]])
+	return true
+
+
+func _swap_text(view: Dictionary, expected: Array) -> String:
+	if not view.get("current") is Dictionary:
+		return ""
+	var current: Dictionary = view.current
+	var targets := Amount._amount(current.get("opening"),"targets")
+	if targets < 0 or current.opening.get("room",1) != 1 or Amount._amount(current.opening,"shield") < 0:
+		return ""
+	var lines := PackedStringArray(["№%s · после залпа целей · %d" % [_chosen,targets]])
+	var route := Vector2i(int(view.route_id),int(view.difficulty))
+	if Sweep.available(current,{"hero_id":_chosen,"room":1,"slots":expected},route):
+		lines.append_array(Sweep.lines(current.sweep))
+	elif targets == 2:
+		lines[0] = "После залпа — 2 цели, для №%s здесь нет прогноза Размаха" % _chosen
+	if Amount._amount(current,"max_hp") > 0 and Amount._amount(current,"group") >= 0:
+		lines.append("Здоровье %d · удар по группе %d" % [current.max_hp,current.group])
+	return "\n".join(lines)
+
+
+func _apply_swap() -> void:
+	if not _swap.visible or _move.disabled or _side != 2:
+		return
+	if not _same_swap():
+		_cancel_swap("Условия изменились. Проверьте строй заново.")
+		return
+	var index := _proposed.find(_chosen)
+	_clear_swap()
+	_assign(index)
 
 
 func _assign(index: int) -> void:
@@ -833,6 +989,9 @@ func receive_cycles(view: Dictionary) -> void:
 
 
 func show_error(message: String) -> void:
+	if _swap.visible:
+		_cancel_swap(message)
+		return
 	if teams.visible:
 		teams.failed(message)
 		return
@@ -849,6 +1008,9 @@ func show_error(message: String) -> void:
 
 
 func leave() -> void:
+	if _swap.visible:
+		_cancel_swap()
+		return
 	if teams.visible:
 		if teams.choosing_option():
 			return
