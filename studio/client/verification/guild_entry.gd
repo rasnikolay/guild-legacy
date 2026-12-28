@@ -248,6 +248,7 @@ func _route() -> void:
 
 func _mount() -> void:
 	for pair in [["Home",preload("res://studio/home.gd").new()],["Progress",progress],["Bag",bag],
+			["Chapters",preload("res://studio/chapters/page.gd").new()],
 			["Gear",Stub.new()],["Ambience",Stub.new()],["Outdoors",Stub.new()]]:
 		pair[1].name = pair[0]
 		pair[1].hide()
