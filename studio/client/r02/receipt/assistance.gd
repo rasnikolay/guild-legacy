@@ -65,7 +65,7 @@ static func _listed(view: Dictionary, home: Dictionary, cycles: String) -> bool:
 	for row in home.reports:
 		if not row is Dictionary or (row.get("assignment_id") != view.run_id and row.get("attempt_id") != view.attempt_id):
 			continue
-		if found or row.get("cycles") != cycles or not _same(row, view, home, cycles):
+		if found or row.get("id", view.run_id) != view.run_id or row.get("cycles") != cycles or not _same(row, view, home, cycles):
 			return false
 		for field in ["assignment_id", "attempt_id", "room", "slots", "won"]:
 			if row.get(field) != view[field]:

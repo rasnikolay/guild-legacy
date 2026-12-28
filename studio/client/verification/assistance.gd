@@ -47,6 +47,9 @@ func _directions() -> bool:
 	if single.get("kind") != "heal" or single.from_id != "1" or single.to_id != "3":
 		return false
 	heal.primary.hero_id = "1"
+	heal.extra.restored = 0
+	if not Assistance.note(view).is_empty():
+		return false
 	heal.erase("extra")
 	view.last_room = before
 	return Assistance.note(view).is_empty()
@@ -60,7 +63,7 @@ func _scope() -> String:
 	series.receipt_home.reports[0].merge({"attempt_id":"81","won":false,"cycles":"2"}, true)
 	if Assistance.note(series).get("kind") != "mutual":
 		return "отступление"
-	for key in ["stage","watch","cycle","campaign","assignment","attempt","room","slots","duplicate","member","empty"]:
+	for key in ["stage","watch","cycle","campaign","id","assignment","attempt","room","slots","duplicate","member","empty"]:
 		var view := series.duplicate(true)
 		var row: Dictionary = view.receipt_home.reports[0]
 		match key:
@@ -68,6 +71,7 @@ func _scope() -> String:
 			"watch": view.briefing.lesson.watch = false
 			"cycle": view.cycle = 1
 			"campaign": view.campaign_id = "18"
+			"id": row.id = "9"
 			"assignment": row.assignment_id = "9"
 			"attempt": row.attempt_id = "82"
 			"room": view.members[0].room = 2
