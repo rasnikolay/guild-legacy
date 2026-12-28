@@ -341,8 +341,28 @@ func final_shield(route: Dictionary) -> int:
 	return -1
 
 
+func _workshop_facts(route: Dictionary) -> bool:
+	var trip: Dictionary = _context.get("workshop",{})
+	for option in trip.get("routes",[]):
+		if not preload("res://r02/map/source_trip.gd").matches(route,option):
+			continue
+		var mining: bool = option.order == "mining"
+		_line("Для вещи №%s · %s" % [trip.item_id,trip.rank],GOLD,"focus")
+		_line("Нужен заказ «Добыча»" if mining else "Без заказа · ручной разбор",Interface.IVORY)
+		_line("Победа с заказом · +1 сплав" if mining else "Разберите свободную находку",GREEN,"alloy" if mining else "metal",true)
+		var chance := ("%.1f" % (float(option.three_tenths) / 10.0)).replace(".",",")
+		_line("%s перчатки · %d%%" % ["Синие" if mining else "Серые",option.percent],Interface.IVORY,"choice",true)
+		_line("Хотя бы раз за 3 победы · %s%%" % chance,Interface.IVORY)
+		_line("Цена · %d зол. / %d мет. / %d спл." % [option.gold_cost,option.metal_cost,option.alloy_cost],GOLD)
+		if option.gold_after is String and option.metal_after is String and option.alloy_after is String:
+			_line("После оплаты · %s зол. / %s мет. / %s спл." % [option.gold_after,option.metal_after,option.alloy_after],GREEN)
+		return true
+	return false
+
+
 func _show_facts(route: Dictionary) -> void:
 	_facts.clear()
+	var source := _workshop_facts(route)
 	var base := normal_route(route)
 	var risk: Variant = route.get("risk")
 	if risk is Dictionary and risk.has("final_shield") and risk.has("hp_bonus_percent"):
@@ -366,7 +386,7 @@ func _show_facts(route: Dictionary) -> void:
 			_line("Каждому %s опыта" % _amount(pay.xp,old.get("xp")),Interface.IVORY,"xp",true)
 		if int(pay.get("metal",0)) > 0:
 			_line("Первая победа · %d металла" % pay.metal,GOLD,"metal",true)
-		if not base.is_empty():
+		if not source and not base.is_empty():
 			for item in route.get("loot",[]):
 				if item.get("normal_percent") != null and item.get("percent") != null and item.normal_percent != item.percent:
 					_line("%s · %s%%" % [item.name,_amount(item.percent,item.normal_percent)],GREEN,"focus",true)

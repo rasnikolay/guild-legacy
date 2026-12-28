@@ -6,6 +6,7 @@ var _chapter := preload("res://r02/map/chapter.gd").new()
 var _forecast := preload("res://r02/map/forecast.gd").new()
 var _all_paths := Button.new()
 var _places := preload("res://r02/map/places.gd").new()
+var _workshop := {}
 var _edges: Array = []
 var _place_queries := {}
 signal inspect_opening(request: Dictionary)
@@ -296,7 +297,10 @@ func refresh_live(home: Dictionary, initial := false) -> void:
 	var cycles := {}
 	for row in rows:
 		cycles[row.id] = [int(row.get("cycle", 1)), row.get("slots", []).duplicate()]
-	if not initial and _cycles != cycles:
+	var expired: bool = not initial and not _workshop.is_empty() and _workshop.revision != home.get("revision")
+	if expired:
+		_workshop = {}
+	if not initial and (_cycles != cycles or expired):
 		if not _remaining.is_empty():
 			_repeat.cancel()
 			show_error("Походы изменились. Откройте свежий итог.")
@@ -355,6 +359,7 @@ func discard() -> void:
 	_opening_request = {}
 	_resume_place = Vector2i(-1,-1)
 	_places.clear()
+	_workshop = {}
 	_edges = []
 	_chapter.clear()
 	_forecast.hide()
@@ -473,6 +478,7 @@ func present(view: Dictionary) -> void:
 	refresh_live(view, true)
 	_message = view.get("message", "")
 	_places.clear()
+	_workshop = view.workshop.duplicate(true) if view.get("workshop") is Dictionary else {}
 	_edges = view.get("edges", [])
 	_routes = view.get("routes", []).duplicate(true)
 	if view.get("set_target") is Dictionary:
@@ -1885,7 +1891,7 @@ func _expand_paths() -> void:
 func _show_places(index: int) -> void:
 	$Page.move_child(_places,-1)
 	_place_queries = {}
-	var context := {"focus":_party.teams.focus,"slots":_party.slots.duplicate(),"members":_party.members()}
+	var context := {"workshop":_workshop,"focus":_party.teams.focus,"slots":_party.slots.duplicate(),"members":_party.members()}
 	if _stale:
 		context.focus = {}
 	if _stale or not _party.retry_problem.is_empty() or not _order.is_empty():

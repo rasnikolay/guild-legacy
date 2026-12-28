@@ -49,6 +49,7 @@ var _editing_set := -1
 var _leaving := ""
 var _inspection := {}
 var _after_inspection := {}
+const SourceTrip := preload("res://r02/map/source_trip.gd")
 var _source_trip := {}
 var _workshop_trips := {}
 var _returning := {}
@@ -380,6 +381,10 @@ func _process(delta: float) -> void:
 		_after_inspection = {}
 		if not queued.is_empty():
 			_send(queued)
+		elif not _leaving.is_empty():
+			var after_preview := _leaving
+			_leaving = ""
+			_navigate(after_preview)
 		elif page == "map":
 			$Map.inspected_opening(request,answer.view if ok and answer.get("page") == "opening" else {})
 		return
@@ -621,12 +626,12 @@ func _process(delta: float) -> void:
 				answer.view.focus_id = _report_item
 				break
 	if not _returning.is_empty() and destination == "bag" and op in ["bag", "select_hero"]:
-		if answer.home.get("hero_id") != _returning.hero_id and op != "select_hero":
+		if answer.home.get("hero_id") != _returning.hero_id and op != "select_hero" and not _returning.has("workshop"):
 			_send({"op":"select_hero", "id":_returning.hero_id, "page":"bag"})
 			return
 		$Bag.restore_context(_returning.bag)
 		for row in answer.view.rows:
-			if row.id == _returning.item_id and row.can_forge and answer.home.get("hero_id") == _returning.hero_id:
+			if SourceTrip.can_return(_returning,row,answer.home):
 				_send({"op":"forge", "key":row.key})
 				return
 		answer.view.message = "Вещь недоступна для работы. Проверьте владельца и состав."
@@ -663,7 +668,12 @@ func _process(delta: float) -> void:
 	if page == "map" and op in ["depart", "preset_depart"] and destination in ["home", "fight"] and not _source_trip.is_empty():
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
-				_workshop_trips[run.id] = _source_trip
+				var trip := _source_trip.duplicate(true)
+				if trip.has("workshop"):
+					for option in trip.workshop.routes:
+						if option.route_id == run.get("route_id") and option.difficulty == run.get("difficulty") and option.order == "":
+							trip.regular = true
+				_workshop_trips[run.id] = trip
 				break
 	if destination == "map" and op in ["preset_open", "preset_save", "preset_depart"]:
 		answer.view.open_preset = true
@@ -743,6 +753,12 @@ func _send(request: Dictionary) -> void:
 		return
 	if not pending.is_empty() or _closing:
 		return
+	if page == "map" and request.op in ["orders","depart"] and _source_trip.has("workshop"):
+		if not SourceTrip.current(_source_trip,$Map._workshop,snapshot,$Map._routes):
+			$Map.show_error("Условия изменились. Вернитесь в кузницу и сравните пути заново.")
+			return
+		request = request.duplicate()
+		request.revision = _source_trip.workshop.revision
 	var payload := JSON.stringify(request)
 	if _bridge != null and page == "bag" and request.op == "surplus_preview" and request.get("scope_key") is String and request.get("ids") is Array:
 		if payload.to_utf8_buffer().size() > $Bag.scope_max_bytes:
@@ -1104,6 +1120,8 @@ func _visit_source(source: Dictionary, item_id: String, mode: int) -> void:
 		"hero_id":snapshot.hero_id, "item_id":item_id, "mode":mode, "tab":$Forge.current_mode(),
 		"bag":$Bag.forge_context() if _forge_from_bag else {}, "from_bag":_forge_from_bag,
 		"from_gear":_bag_from_gear}
+	if source.get("workshop") is Dictionary:
+		_source_trip.workshop = source.workshop.duplicate(true)
 	_send({"op":"map"})
 
 
@@ -1474,10 +1492,16 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					$Forge.open_mode(preset, id)
 				_skill_goal.erase("follow")
 			if not _returning.is_empty():
-				$Forge.resume_workshop(_returning.mode)
+				if not _returning.get("regular",false):
+					$Forge.resume_workshop(_returning.mode)
 				_returning = {}
 		"map":
-			if former == "forge" and not _source_trip.is_empty() and _blade_trip.is_empty():
+			var comparing := SourceTrip.current(_source_trip,answer.view.get("workshop"),snapshot,answer.view.get("routes",[]))
+			if not comparing:
+				answer.view.erase("workshop")
+			if _source_trip.has("workshop") and not comparing:
+				answer.view.message = "Условия изменились. Вернитесь в кузницу и сравните пути заново."
+			elif former == "forge" and not _source_trip.is_empty() and _blade_trip.is_empty():
 				answer.view.selected = _source_trip.route
 				answer.view.selected_difficulty = _source_trip.difficulty
 				if answer.view.get("orders_enabled", false):
@@ -1529,6 +1553,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_leave()
 					return
 			$Map.present(answer.view)
+			if comparing and former == "forge":
+				$Map._expand_paths()
 			if former == "receipt" and not remaining.is_empty():
 				$Map.open_remaining(remaining, answer.view.get("retry"))
 				return
