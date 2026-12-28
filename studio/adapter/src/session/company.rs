@@ -25,6 +25,22 @@ fn set_plan(s: &super::State, change: Change) -> Result<Plan, String> {
     Ok(plan)
 }
 
+fn set_offer(s: &super::State, plan: &Plan) -> Result<Value, String> {
+    let (hero, preset) = plan.destination();
+    let mut draft = s.clone();
+    plan.apply(&mut draft)?;
+    let describe = |set| {
+        let mut lines = company::set_items(&s.inventory, set).to_vec();
+        lines.push(company::set_skills(set));
+        lines
+    };
+    let mut offer = json!({"hero_id":hero.get().to_string(),"preset":preset as usize,
+        "before":describe(plan.before()),"after":describe(plan.after()),
+        "save":plan.saving(),"impact":company::impact::loadout(s,plan)?});
+    company::pairs::attach_change(s, &draft, hero, &mut offer)?;
+    Ok(offer)
+}
+
 pub(super) fn paths(s: &super::State, rows: &mut Value, id: &str) -> Result<(), String> {
     for row in rows.as_array_mut().ok_or(STALE)? {
         let hero = row[id]
@@ -105,13 +121,7 @@ impl Session {
         let s = &self.state;
         if let Ok(change) = company::command(&self.prefix, &key) {
             let plan = set_plan(s, change)?;
-            let describe = |set| {
-                let mut lines = company::set_items(&s.inventory, set).to_vec();
-                lines.push(company::set_skills(set));
-                lines
-            };
-            let mut offer = json!({"before":describe(plan.before()),"after":describe(plan.after()),
-                "save":plan.saving(),"impact":company::impact::loadout(s,&plan)?});
+            let mut offer = set_offer(s, &plan)?;
             let mut reply = self.map_page()?;
             let token = format!("{}:outfit", self.prefix);
             offer["key"] = json!(token);
