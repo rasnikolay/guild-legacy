@@ -31,6 +31,8 @@ var _apply: Button
 var _save: Button
 var _back: Button
 var _confirm: Button
+var _full: Button
+var _expanded := false
 var _heading: Label
 var _reason: Label
 var _current := RichTextLabel.new()
@@ -71,6 +73,7 @@ func _ready() -> void:
 	_save = _button("Сохранить надетое", Rect2(594, 562, 302, 54), _preview.bind(true))
 	_apply = _button("Проверить набор", Rect2(914, 562, 318, 54), _preview.bind(false), true)
 	_confirm = _button("", Rect2(48, 562, 528, 54), _commit, true)
+	_full = _button("Весь набор", Rect2(594, 562, 302, 54), _toggle_full)
 	_reason = _label("", Rect2(48, 628, 1184, 78), 18)
 	_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_reason.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -118,6 +121,7 @@ func _label(text: String, box: Rect2, points: int) -> Label:
 func open(rows: Array, preset := 0) -> void:
 	_reference = {}
 	_committing = false
+	_expanded = false
 	_rows = rows
 	_expected_hero = hero_id
 	_refresh = false
@@ -169,6 +173,8 @@ func _list(panel: RichTextLabel, caption: String, items: Array, skills: String, 
 		panel.add_text(skills + "\n")
 		panel.pop()
 	for i in Board.SLOTS.size():
+		if _full.visible and not _expanded and _offer.before[i] == _offer.after[i]:
+			continue
 		var changed: bool = not before.is_empty() and items[i] != before[i]
 		panel.push_color(Color("99ebc7") if changed else Art.PAPER)
 		panel.add_text("%s   ·   %s\n" % [Board.SLOTS[i], items[i]])
@@ -209,6 +215,14 @@ func _choice_title(row: Dictionary) -> String:
 	return "Проверьте состав набора перед подтверждением."
 
 
+func _toggle_full() -> void:
+	if _pending or _reference.is_empty() or _offer.is_empty():
+		return
+	_expanded = not _expanded
+	_render()
+	_full.grab_focus()
+
+
 func _render() -> void:
 	var reviewing := not _offer.is_empty()
 	var row: Dictionary = _rows[_index]
@@ -230,6 +244,8 @@ func _render() -> void:
 	_save.visible = not reviewing
 	_apply.visible = not reviewing
 	_confirm.visible = reviewing
+	_full.visible = reviewing and not _reference.is_empty()
+	_full.text = "Только замена" if _expanded else "Весь набор"
 	if reviewing:
 		_heading.text = ("Сохранить в №%d «%s»?" if _offer.save else "Примерка №%d «%s»") % [_index + 1, _offer.name]
 		if not _portrait.visible and not hero_name.is_empty():
@@ -244,12 +260,13 @@ func _render() -> void:
 		else:
 			_reason.text = "Бесплатно. Изученные умения останутся. "
 			_reason.text += "Вещи и владельцы прежние." if _offer.before == _offer.after else "Снятые вещи вернутся на склад."
-		if _offer.get("impact") is Dictionary and not _offer.impact.items.is_empty():
+		if (not _full.visible or _expanded) and _offer.get("impact") is Dictionary and not _offer.impact.items.is_empty():
 			_current.add_text("\nВладельцы и наборы сейчас\n" + Impact.side(_offer.impact, false))
 			_next.add_text("\nПосле подтверждения\n" + Impact.side(_offer.impact, true))
 			_reason.text += "\nПрокрутите списки, чтобы проверить номера вещей, владельцев и защиту наборами."
 		if not _reference.is_empty():
 			_heading.text = "Заменить №%s на №%s в наборе %d?" % [_reference.item_id, _reference.new_id, _index + 1]
+			_heading.tooltip_text = _heading.text
 			_reason.text = _replacement_notice()
 	else:
 		_heading.text = _choice_title(row)
@@ -269,7 +286,7 @@ func _render() -> void:
 
 
 func _navigation() -> void:
-	Nav.link([[_back, _pairs], _tabs, [_current, _next], [_name, _save, _apply, _confirm]])
+	Nav.link([[_back, _pairs], _tabs, [_current, _next], [_name, _save, _apply, _confirm, _full]])
 
 
 func _shared_item() -> String:
@@ -327,6 +344,7 @@ static func replacement(rows: Array, hero: String, old: String, worn: String) ->
 			result.name = row.name
 			result.items = row.items.duplicate()
 			result.skills = row.skills
+			result.ids = row.replacements.map(func(entry): return entry.item_id)
 	return result
 
 
@@ -341,7 +359,7 @@ func preview_reference(link: Dictionary) -> void:
 func _verified(fresh: Dictionary) -> bool:
 	var original := _reference.duplicate()
 	original.erase("key")
-	var next := fresh.duplicate()
+	var next: Dictionary = fresh.duplicate()
 	next.erase("key")
 	if next != original or not _offer.get("replacement", false) or not _offer.get("save", false) or _offer.get("key", "").is_empty():
 		return false
@@ -353,20 +371,22 @@ func _verified(fresh: Dictionary) -> bool:
 	var ids := {}
 	var expected: Array = original.items.duplicate()
 	for entry: Dictionary in impact.get("items", []):
+		if entry.id != original.new_id and not original.ids.has(entry.id):
+			return false
 		if ids.has(entry.id) or entry.owner_before != entry.owner_after:
 			return false
 		ids[entry.id] = entry
 		if entry.id == original.item_id:
-			if entry.sets_before.size() != entry.sets_after.size() + 1:
+			if entry.owner_before != "Склад" or entry.sets_before.size() != entry.sets_after.size() + 1:
 				return false
 		elif entry.id == original.new_id:
-			if entry.sets_after.size() != entry.sets_before.size() + 1:
+			if entry.owner_before != impact.hero_name or entry.sets_after.size() != entry.sets_before.size() + 1:
 				return false
 		elif entry.sets_before != entry.sets_after:
 			return false
-	if not ids.has_all([original.item_id, original.new_id]):
+	if not ids.has_all(original.ids) or not ids.has(original.new_id) or ids.size() != original.ids.size() + 1:
 		return false
-	var index := expected.find(ids[original.item_id].title)
+	var index: int = expected.find(ids[original.item_id].title)
 	if index < 0:
 		return false
 	expected[index] = ids[original.new_id].title
