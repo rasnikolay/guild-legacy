@@ -340,7 +340,7 @@ static func comparison(view: Dictionary, index: int) -> String:
 	var lines := PackedStringArray()
 	var before: int = prior.slots.find(now.hero_id)
 	var after: int = view.slots.find(now.hero_id)
-	var linked := _recorded(view, now) and _recorded(prior, old) and prior.attempt_id != view.get("attempt_id")
+	var linked: bool = _recorded(view, now) and _recorded(prior, old) and prior.attempt_id != view.get("attempt_id")
 	var title := "Повтор" if linked and view.get("retry_attempt_id") == prior.attempt_id else "Попытки"
 	lines.append("%s №%s → №%s · %s → %s · шаги за поход %s → %s" % [title,
 		prior.attempt_id, view.attempt_id, "победа" if prior.won else "поражение",
