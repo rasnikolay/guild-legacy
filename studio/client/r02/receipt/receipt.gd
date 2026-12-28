@@ -6,6 +6,7 @@ var _details := Button.new()
 var _chapter_text := Label.new()
 
 signal adjust_requested(hero_id: String, attempt: String)
+signal chapter_requested(pair: Vector2i)
 signal forecast_requested(hero_id: String, room: int)
 signal path_requested(hero_id: String, path_id: String)
 
@@ -235,6 +236,7 @@ func _ready() -> void:
 	_body.add_child(_overview)
 	_body.move_child(_overview, 0)
 	_overview.jump.pressed.connect(_follow_result)
+	_overview.selected.connect(_open_chapter)
 	_chapter_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	Interface.label(_chapter_text, "body")
 	_body.add_child(_chapter_text)
@@ -399,7 +401,10 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_details.visible = _overview.visible
 	_chapter_text.hide()
 	if _overview.visible:
-		_overview.present(view, _moment)
+		var linked := chapter_requested.has_connections() and not view.get("bonus", false)
+		for key in ["run_id", "attempt_id"]:
+			linked = linked and view.get(key) is String and not view[key].is_empty()
+		_overview.present(view, _moment, linked)
 		_details_caption(0)
 		if view.get("briefing") is Dictionary and not str(view.briefing.get("text", "")).is_empty():
 			_fill(_chapter_text, "Двор сейчас\n" + view.briefing.text)
@@ -863,6 +868,8 @@ func show_error(message: String) -> void:
 	_fill(%Message, message)
 	if _overview.visible:
 		_overview.show_error(message)
+		_arrange_actions(_attempt.won, _attempt.get("has_find", true))
+		_primary.grab_focus()
 	_scroll.scroll_vertical = 0
 
 
@@ -873,6 +880,27 @@ func _details_caption(offset: float) -> void:
 func _toggle_details() -> void:
 	if not _sent and _details.is_visible_in_tree():
 		_scroll.scroll_vertical = 0 if _scroll.scroll_vertical > 0 else int(_overview.size.y) + _body.get_theme_constant("separation")
+
+
+func _open_chapter(pair: Vector2i) -> void:
+	if _sent or _running or not _overview.is_visible_in_tree() or not chapter_requested.has_connections():
+		return
+	if not _overview.links.values().has(pair):
+		return
+	_sent = true
+	chapter_requested.emit(pair)
+
+
+# Экран кампании вызывает после возврата к тому же назначению и попытке.
+func resume_chapter(pair: Vector2i) -> void:
+	if _sent or not _overview.is_visible_in_tree():
+		return
+	_scroll.scroll_vertical = 0
+	for button in _overview.links:
+		if _overview.links[button] == pair:
+			button.grab_focus()
+			return
+	_primary.grab_focus()
 
 
 func _follow_result() -> void:
@@ -906,8 +934,12 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		%Bag.text = "Вернуть вещь"
 		_primary = _gear if _return_id.is_empty() else %Bag
 	var actions: Array[Button] = []
+	if _overview.visible:
+		for road in _overview.links:
+			actions.append(road)
 	if _overview.visible and _overview.jump.visible:
 		actions.append(_overview.jump)
+	var first_detail := actions.size()
 	for child in _episodes.get_children():
 		if child is Button:
 			actions.append(child)
@@ -976,7 +1008,13 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 				button.focus_neighbor_left = button.get_path_to(actions[-1])
 			button.focus_neighbor_right = button.get_path_to(actions[i + 1 if i + 1 < actions.size() else first_footer])
 			button.focus_neighbor_top = button.get_path_to(actions[0])
-			button.focus_neighbor_bottom = button.get_path_to(actions[1 if actions[0] == _overview.jump else 0])
+			button.focus_neighbor_bottom = button.get_path_to(actions[first_detail])
+		elif i < first_detail:
+			button.focus_neighbor_bottom = button.get_path_to(_primary)
+			if button == _overview.jump and not _overview.links.is_empty():
+				button.focus_neighbor_top = button.get_path_to(actions[0])
+			elif _overview.jump.visible and _overview.visible and button != _overview.jump:
+				button.focus_neighbor_bottom = button.get_path_to(_overview.jump)
 
 
 func _on_visibility() -> void:
