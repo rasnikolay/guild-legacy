@@ -572,6 +572,39 @@ mod parallel {
         assert_eq!(mission.departure.goal, s.target_departure(2).unwrap().goal);
     }
     #[test]
+    fn снятие_и_примерка_набора_должны_оставить_фокус_исходной_находки() {
+        use guild_systems::loadouts::{Plan, Preset};
+        let mut s = ready();
+        let item = s.last.unwrap().reward.unwrap();
+        use guild_systems::inventory::{ItemDef, ItemSpec, Quality};
+        let old = s
+            .inventory
+            .issue(ItemSpec {
+                def: ItemDef::Gloves,
+                base: 3,
+                quality: Quality::Gray,
+                property: None,
+            })
+            .unwrap()
+            .id;
+        let s = step(&s, Command::Equip(old));
+        let view = views::archived(&s, 1).unwrap();
+        let find =
+            FindRetry::capture(&s, &Retry::capture(&s, 1).unwrap(), 1, FOUNDER, &view).unwrap();
+        let bare = step(&s, Command::Unequip(old));
+        assert_eq!(FindRetry::stock_focus(None, &bare, Some(old)), Some(old));
+        let worn = step(&bare, Command::Equip(item.id));
+        let plan = Plan::new(&worn, FOUNDER, Preset::First, Some("Тест")).unwrap();
+        let saved = step(&worn, Command::Loadout(Box::new(plan)));
+        for (state, fallback) in [(&bare, Some(old)), (&worn, None), (&saved, None)] {
+            let focus = FindRetry::stock_focus(Some(&find), state, fallback);
+            let page = crate::gear_page::view(state, "v", focus, None).unwrap();
+            assert_eq!(page["focus_id"], view["find_id"]);
+            find.check(state, FOUNDER, 1).unwrap();
+            assert_eq!(state.treasury, s.treasury);
+        }
+    }
+    #[test]
     fn заточка_надетой_должна_вернуть_сравнение_к_исходной_находке() {
         use guild_systems::forge::{self, Action};
         let mut s = ready();

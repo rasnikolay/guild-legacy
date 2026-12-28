@@ -233,6 +233,17 @@ pub(super) struct FindRetry {
     item: guild_systems::inventory::IssuedItem,
 }
 impl FindRetry {
+    pub(super) fn stock_focus(
+        find: Option<&Self>,
+        s: &State,
+        fallback: Option<guild_systems::ids::ItemId>,
+    ) -> Option<guild_systems::ids::ItemId> {
+        match find {
+            Some(find) => find.focus(s),
+            None => fallback,
+        }
+    }
+
     pub(super) fn capture(
         s: &State,
         retry: &Retry,

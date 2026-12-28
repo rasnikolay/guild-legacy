@@ -503,9 +503,6 @@ impl Session {
                     Page::Receipt => self
                         .gear_focus
                         .filter(|id| self.state.inventory.item(*id).is_some()),
-                    Page::Forge if self.find_retry.is_some() => {
-                        self.find_retry.as_ref().and_then(|f| f.focus(&self.state))
-                    }
                     Page::Forge | Page::Trial => self.gear_focus,
                     Page::Progress => {
                         let path =
@@ -998,6 +995,9 @@ impl Session {
     }
 
     fn stock(&mut self, focus: Option<ItemId>, message: &str) -> Result<Value, String> {
+        // Полное обновление снаряжения после примерки, отмены и оплаты
+        // сохраняет находку. Явное листание через stock_page остаётся свободным.
+        let focus = atlas::FindRetry::stock_focus(self.find_retry.as_ref(), &self.state, focus);
         self.stock_page(focus, message, None)
     }
 
