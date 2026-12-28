@@ -66,8 +66,10 @@ var _storage_hold := false
 
 
 func _ready() -> void:
-	_label("Наследие гильдии", Rect2(100, 24, 230, 44), 21, GOLD)
-	_command("saves", "Кампании", Rect2(340, 24, 184, 44))
+	_label("Наследие гильдии", Rect2(98, 24, 151, 44), 16, GOLD)
+	_command("chapters", "Главы", Rect2(250, 24, 117, 44))
+	_buttons.chapters.tooltip_text = "Главы · продолжить путешествие"
+	_command("saves", "Кампании", Rect2(375, 24, 149, 44))
 	_guild = _label("", Rect2(48, 72, 476, 40), 26, LIGHT)
 	GuildUI.label(_guild, "title")
 	add_child(_badge)
@@ -283,6 +285,10 @@ func _mark(b: Button, op: String) -> void:
 			b.draw_arc(center+Vector2(0,-5),5,PI,TAU,16,color,1.5,true)
 		"gear":
 			line=PackedVector2Array([Vector2(0,-11),Vector2(10,-7),Vector2(8,3),Vector2(0,12),Vector2(-8,3),Vector2(-10,-7),Vector2(0,-11),Vector2(0,7)])
+		"chapters":
+			for j in 3:
+				b.draw_circle(center+Vector2(-9+j*9,8-j*7),3,color)
+			line=PackedVector2Array([Vector2(-9,8),Vector2(-9,1),Vector2(9,1),Vector2(9,-10)])
 		"journal":
 			line=PackedVector2Array([Vector2(-11,-9),Vector2(0,-6),Vector2(11,-9),Vector2(11,7),Vector2(0,10),Vector2(-11,7),Vector2(-11,-9)])
 			b.draw_line(center+Vector2(0,-6),center+Vector2(0,10),color,1.5,true)
@@ -410,7 +416,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
 		return
-	var rows := [[_buttons.saves, _buttons.guild_goal, _mute], [heroes, _about], [_buttons.begin, _buttons.map, _buttons.preset_open],
+	var rows := [[_buttons.chapters, _buttons.saves, _buttons.guild_goal, _mute], [heroes, _about], [_buttons.begin, _buttons.map, _buttons.preset_open],
 		[_buttons.bag, _buttons.gear], [_buttons.progress, _buttons.receipt, _buttons.practice], [_buttons.trial, _buttons.journal]]
 	for i in runs.buttons.size():
 		rows[i + 1].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])

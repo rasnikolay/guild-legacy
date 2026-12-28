@@ -5,6 +5,8 @@ extends Control
 var studio_root := ProjectSettings.globalize_path("user://r02-studio-v4")
 # Внешние пробы сами задают размер viewport, кроме пробы восстановления.
 var restore_window := false
+var _return_chapters := false
+var _chapters_copy := false
 var _founder_story := preload("res://studio/founder_story.gd").new()
 var _preferences := preload("res://studio/window_preferences.gd").new()
 var _settings := preload("res://studio/settings.gd").new()
@@ -99,7 +101,7 @@ func _ready() -> void:
 	_screens = {
 		"home":$Home, "progress":$Progress, "journal":$Journal, "receipt":$Receipt,
 		"gear":$Gear, "forge":$Forge, "fight":$Fight, "trial":$Trial, "saves":$Saves,
-		"map":$Map, "bag":$Bag,
+		"map":$Map, "bag":$Bag, "chapters":$Chapters,
 	}
 	get_tree().auto_accept_quit = false
 	get_tree().root.close_requested.connect(_quit)
@@ -115,6 +117,7 @@ func _ready() -> void:
 	$Fight.runs.observe.connect(_observe)
 	$Home.heroes.requested.connect(_send)
 	$Home.requested.connect(_navigate)
+	$Chapters.requested.connect(_send)
 	$Home.chapter_requested.connect(_chapter_map)
 	$Home.lesson_requested.connect(_lesson_requested)
 	$Home._briefing.help_requested.connect(_help_requested)
@@ -283,6 +286,11 @@ func _settled(answer: Dictionary) -> void:
 			if answer.view.finished and not _desired_run.is_empty():
 				$Fight.defer_tempo(_desired_run)
 				_desired_run = {}
+	elif page == "chapters" and answer.view is Dictionary:
+		$Chapters.present(answer.view,snapshot,true)
+		if _after_settle.get("op")=="chapter":
+			_after_settle={}
+			$Chapters.show_error("Поход завершился. Проверьте обновлённый состав и казну.")
 	elif page == "map":
 		var can_read: bool = _after_settle.is_empty() or (_after_settle.get("op") == "opening" and not _inspection.is_empty())
 		$Map.refresh_live(snapshot,false,can_read and _leaving.is_empty() and not _quit_after_save and not _closing)
@@ -937,7 +945,11 @@ func _process(delta: float) -> void:
 	if op == "catch_up" and catching:
 		snapshot = answer.home
 	else:
+		var back_to_chapters: bool=_chapters_copy and op=="confirm_copy" and destination=="home"
 		_show_page(destination, answer, op in ["init", "open", "create", "confirm_copy"])
+		if back_to_chapters and not _quit_after_save:
+			_send({"op":"chapters"})
+			return
 	if catching and not (_quit_after_save and op == "home"):
 		_live_dirty = true
 		if not _quit_after_save:
@@ -1044,7 +1056,7 @@ func _send(request: Dictionary) -> void:
 	if pending in ["begin","depart","preset_depart","observe"]:
 		$Fight.clear_entry_speed()
 	_busy_since=Time.get_ticks_msec()
-	if pending in ["decline_bonus","preset_open","preset_depart","gear","path_gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
+	if pending in ["chapters","decline_bonus","preset_open","preset_depart","gear","path_gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
 		_cover()
 	if page=="home" and pending != "settle":
 		$Home.set_busy(true)
@@ -1941,6 +1953,8 @@ func _leave() -> void:
 		destination = "bag"
 	elif page == "bag" and _bag_from_gear:
 		destination = "gear"
+	if destination=="home" and _return_chapters and page in ["gear","progress"]:
+		destination="chapters"
 	if not pending.is_empty():
 		_leaving=destination
 	else:
@@ -1956,6 +1970,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	_chapters_copy = next=="saves" and former=="chapters"
+	_return_chapters = not reset and (former=="chapters" or _return_chapters) and next in ["gear","progress","forge","trial","bag"]
 	var escort_return := not reset and former == "map" and next == "receipt" and not _escort_trip.is_empty()
 	if reset or next != "map":
 		_escort_trip = {}
@@ -2134,6 +2150,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	$Ambience.set_place("dungeon" if page=="fight" else "home")
 	$Ambience.set_paused(false)
 	match page:
+		"chapters":
+			$Chapters.present(answer.view,snapshot)
 		"home":
 			if answer.has("yard_line"):
 				$Home.present(snapshot,muted,true,answer.yard_line)

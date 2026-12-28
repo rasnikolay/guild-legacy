@@ -1,0 +1,543 @@
+extends Control
+
+const UI := preload("skin.gd")
+const Field := preload("field.gd")
+const Beast := preload("beast.gd")
+const Modal := preload("dialog.gd")
+const ROMAN := ["I","II","III","IV","V"]
+signal requested(data: Dictionary)
+var board := Control.new()
+var field := Field.new()
+var face := Beast.new()
+var labels := Control.new()
+var modal := Modal.new()
+var view := {}
+var home := {}
+var receipt := {}
+var campaign := ""
+var selected := 1
+var target := 1
+var chapter := 1
+var cleared := 0
+var _panel := ""
+var _origin := ""
+var _started := 0
+var _moving := false
+var _controls: Array[Control] = []
+var _clock := 0.0
+var _notice: Label
+var _paused: Button
+var _time: Label
+var _watching := false
+var _focus := "Action"
+var _pending := false
+var _compact := false
+var _w := 0.0
+var _h := 0.0
+var _x := 0.0
+var _a := 0.0
+var _b := 0.0
+var _gutter := 0.0
+var _center := 0.0
+var _entry := -1
+
+func _ready() -> void:
+	add_child(board)
+	board.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	board.draw.connect(_frame)
+	board.add_child(field)
+	field.node_picked.connect(_picked)
+	board.add_child(face)
+	board.add_child(labels)
+	labels.mouse_filter=MOUSE_FILTER_IGNORE
+	labels.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(modal)
+	modal.closed.connect(func(): _panel="")
+	resized.connect(_resize)
+	visibility_changed.connect(_hidden)
+
+func _hidden() -> void:
+	if not visible:
+		modal.close()
+		_pending=false
+		_watching=false
+		_entry=-1
+
+func _resize() -> void:
+	if is_visible_in_tree() and not view.is_empty():
+		modal.close()
+		_draw_page()
+
+func _frame() -> void:
+	if view.is_empty(): return
+	board.draw_rect(Rect2(Vector2.ZERO,size),UI.DARK)
+	board.draw_rect(Rect2(_gutter-1,81,_w+2,_h+2),UI.BRONZE,false,1)
+	var panel := Rect2(_x-18,80,_a+36,_b-80)
+	board.draw_style_box(UI.box(UI.PANEL,UI.BRONZE),panel)
+	board.draw_line(Vector2(_gutter,66),Vector2(size.x-_gutter,66),UI.RULE,1)
+	var center := Vector2(_center,253)
+	for i in 12:
+		board.draw_circle(center,86-i*6,Color("d4a65408"))
+	for i in [68,83]:
+		board.draw_arc(center,i,0,TAU,92,Color("96794e75"),1.2,true)
+	for j in 36:
+		var dir:=Vector2.UP.rotated(j*TAU/36)
+		board.draw_line(center+dir*71,center+dir*(82 if j%3==0 else 76),UI.BRONZE,1,true)
+	for y in [panel.position.y,panel.end.y]:
+		board.draw_colored_polygon(PackedVector2Array([Vector2(_center-7,y),Vector2(_center,y-4),Vector2(_center+7,y),Vector2(_center,y+4)]),UI.GOLD)
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or view.is_empty(): return
+	_clock+=delta
+	face.pose("idle",fmod(_clock*0.56,1.0),Vector2.LEFT)
+	if _watching and is_instance_valid(_time):
+		var now := minf(field.frame,float(receipt.last.ticks))
+		_time.text="Бой %s   ·   %.1f / %.1f с"%[_number(int(receipt.last.stage)),now/60.0,receipt.last.ticks/60.0]
+		_paused.text="Заново" if field.frame>=receipt.last.ticks+25 else "Дальше" if field.paused else "Пауза"
+
+func _input(e: InputEvent) -> void:
+	if not is_visible_in_tree() or modal.visible or _pending: return
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			if _watching: _stop()
+			else: _leave()
+		elif e.keycode in [KEY_LEFT,KEY_RIGHT] and not _watching:
+			var owner := get_viewport().gui_get_focus_owner()
+			if owner!=null and owner.get_parent()==field.layer:
+				get_viewport().set_input_as_handled()
+				_pick(clampi(selected+(1 if e.keycode==KEY_RIGHT else -1),1,200),"Stop")
+		elif e.keycode==KEY_HOME and not _watching:
+			get_viewport().set_input_as_handled()
+			_pick(target)
+
+func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
+	var same := campaign==str(account.get("campaign_id",""))
+	campaign=str(account.get("campaign_id",""))
+	home=account
+	view=data
+	var before := cleared
+	cleared=int(view.cleared)
+	target=int(view.goal) if view.goal>0 else cleared
+	_pending=false
+	if not same:
+		receipt={}
+		_entry=-1
+		selected=target
+		_watching=false
+	if refresh and modal.visible: modal.close()
+	if refresh and _watching: return
+	_watching=false
+	_started=0
+	if view.receipt is Dictionary:
+		receipt=view.receipt
+		selected=target if receipt.first else int(receipt.last.stage)
+		_started=int(receipt.from) if receipt.first else 0
+		_watching=receipt.last.status!="win" or (int(receipt.last.stage)%10==0 and receipt.first)
+		_focus="Done" if _watching else "Action"
+	elif not refresh and (_entry<0 or before!=cleared or _origin=="Advance"):
+		selected=target
+		_focus="Action"
+	if _panel!="" and not refresh:
+		modal.close()
+	_draw_page()
+	if _origin=="Lessons" or _origin=="Party":
+		var previous := _origin
+		_origin=""
+		_open(previous)
+	else:
+		_origin=""
+
+func show_error(message: String) -> void:
+	_pending=false
+	_origin=""
+	modal.close()
+	_notice.text=message
+	_notice.add_theme_color_override("font_color",UI.WARN)
+
+func _number(n: int) -> String:
+	return "%s–%d"%[ROMAN[(n-1)/40],(n-1)%40+1]
+
+func _index() -> int:
+	return (selected-1)/10
+
+func _picked(i: int) -> void:
+	_pick(_index()*10+1+i,"Stop")
+
+func _pick(n: int,focus := "Action") -> void:
+	if _pending: return
+	_started=0
+	_watching=false
+	_focus=focus
+	selected=n
+	_draw_page()
+
+func _leave() -> void:
+	if not _pending: requested.emit({"op":"home"})
+
+func _order(order: Dictionary,again := "") -> void:
+	if _pending: return
+	_pending=true
+	_origin=again
+	requested.emit({"op":"chapter","key":view.key,"order":order})
+
+func _personal(page: String) -> void:
+	if _pending: return
+	_pending=true
+	requested.emit({"op":"select_hero","id":"1","page":page})
+
+func _label(r: Rect2,value: String,points := 16,tone := UI.INK,center := false,title := false,wrap := false) -> Label:
+	return UI.text(labels,r,value,points,tone,center,title,wrap)
+
+func _button(id: String,r: Rect2,title: String,action: Callable,kind := "normal") -> Button:
+	var b := UI.button(labels,id,r,title,action,kind)
+	_controls.append(b)
+	return b
+
+func _draw_page() -> void:
+	_controls.clear()
+	for child in labels.get_children():
+		labels.remove_child(child)
+		child.queue_free()
+	chapter=(selected-1)/40+1
+	_compact=size.x<1030
+	_gutter=12 if _compact else 24
+	_b=size.y-_gutter
+	_a=282 if _compact else 356
+	_x=size.x-_gutter-_a-18
+	_center=_x+_a/2
+	_w=_x-18-2*_gutter
+	_h=_b-82-127
+	field.position=Vector2(_gutter,82)
+	field.size=Vector2(_w,_h)
+	var current := int(receipt.last.stage) if _watching else selected
+	var item: Dictionary=view.entries[current-1]
+	var place := (current-1)/10
+	if _entry!=place:
+		var direction := 1.0 if _entry<place else -1.0
+		_entry=place
+		field.modulate.a=0.25
+		field.position.x+=direction*14
+		var slide := create_tween().set_parallel()
+		slide.tween_property(field,"modulate:a",1.0,0.28)
+		slide.tween_property(field,"position:x",_gutter,0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	face.dress(current,int(item.art),item.shield>0)
+	face.position=Vector2(_center,306)
+	face.scale=Vector2.ONE*1.16
+	board.queue_redraw()
+	_button("Back",Rect2(_gutter,11,115,44),"‹  Во двор",_leave)
+	var nav_w := 43 if _compact else 54
+	var left := size.x-_gutter-5*(nav_w+6)- (118 if _compact else 173)
+	_label(Rect2(_gutter+130,8,left-_gutter-139,48),"%s  ·  %s"%[ROMAN[chapter-1],view.regions[chapter-1]],21 if _compact else 30,UI.TITLE,false,true)
+	for i in 5:
+		var jump := target if i+1==int(view.chapter) else 40*i+1
+		var c := _button("Chapter%d"%(i+1),Rect2(left+i*(nav_w+6),12,nav_w,42),ROMAN[i],_pick.bind(jump),"selected" if i+1==chapter else "normal")
+		c.tooltip_text="Глава %s · %s%s"%[ROMAN[i],view.regions[i]," · обзор" if i+1>view.chapter else ""]
+	_label(Rect2(left+5*(nav_w+6),11,size.x-_gutter-left-5*(nav_w+6),44),"%s зол."%view.gold,16 if _compact else 20,UI.GOLD,true)
+	if _watching:
+		field.play(receipt.last,item)
+		_play_controls()
+	else:
+		field.chart(place,cleared,target,selected,_started,_line_for(selected))
+		_chart_controls(place)
+	_details(current,item)
+	_nav()
+
+func _nav() -> void:
+	var index := 7
+	if not _watching:
+		for b in field.layer.get_children():
+			_controls.insert(index,b)
+			index+=1
+	var enabled := _controls.filter(func(b): return b.visible and not b.disabled)
+	for i in enabled.size():
+		var b: Button=enabled[i]
+		b.focus_previous=b.get_path_to(enabled[i-1])
+		b.focus_next=b.get_path_to(enabled[(i+1)%enabled.size()])
+	if modal.visible: return
+	var focus: Button=field.layer.get_child((selected-1)%10) if _focus=="Stop" and not _watching else labels.get_node_or_null(NodePath(_focus))
+	if not focus or focus.disabled: focus=labels.get_node_or_null("Target")
+	if not focus or focus.disabled: focus=labels.get_node("Back")
+	focus.grab_focus()
+
+func _chart_controls(place: int) -> void:
+	var local := clampi(cleared-40*(chapter-1),0,40)
+	var caption := "%d–%d   ·   %s"%[(place%4)*10+1,(place%4+1)*10,view.places[place]]
+	_label(Rect2(_gutter+17,88,_w-32,40),caption,20 if _compact else 24,UI.TITLE,false,true)
+	var next := "Пройдено" if local==40 else "Рубеж %d"%((local/10+1)*10)
+	_label(Rect2(_gutter+17,82+_h-53,_w-34,30),"%d / 40   ·   %s"%[local,next],17,UI.TITLE)
+	for i in 40:
+		var step := (_w-32)/40.0
+		UI.line(labels,Rect2(_gutter+16+i*step,82+_h-19,step-2,7),UI.GOOD if i<local else UI.GOLD if (i+1)%10==0 else UI.RULE)
+	var w := (_w-112-4*6)/4.0
+	for i in 4:
+		var n := (chapter-1)*40+i*10+1
+		var slot := target if target>=n and target<n+10 else n
+		_button("Section%d"%i,Rect2(_gutter+i*(w+6),_b-114,w,44),"%d–%d"%[1+i*10,10+i*10],_pick.bind(slot),"selected" if i==place%4 else "normal")
+	_button("Target",Rect2(_gutter+_w-112,_b-114,112,44),"К цели",_pick.bind(target)).tooltip_text="Вернуться к текущему этапу · Home"
+	var team := int(view.capacity)>1
+	var count := 4 if team else 3
+	var width := (_w-(count-1)*8)/count
+	for i in count:
+		var commands := [_personal.bind("gear"),_personal.bind("progress"),_open.bind("Lessons"),_open.bind("Party")]
+		var titles := ["Вещи" if _compact else "Снаряжение","Навыки","Обучение","Отряд %d/%d"%[view.line.size(),view.capacity]]
+		var btn:=_button(["Gear","Skills","Lessons","Party"][i],Rect2(_gutter+i*(width+8),_b-56,width,52),titles[i],commands[i])
+		if i>=2: btn.disabled=view.copy
+		if _compact and team: btn.add_theme_font_size_override("font_size",14)
+		if i==3: btn.tooltip_text="Выбрать спутника · свободно мест %d"%(int(view.capacity)-view.line.size())
+
+func _play_controls() -> void:
+	_time=_label(Rect2(_gutter+17,89,_w-34,36),"",18,UI.TITLE)
+	var w := (_w-16)/3
+	_paused=_button("Pause",Rect2(_gutter,_b-112,w,46),"Пауза",_pause)
+	_button("Speed",Rect2(_gutter+w+8,_b-112,w,46),"×%d"%field.speed,_speed)
+	_button("Done",Rect2(_gutter+2*w+16,_b-112,w,46),"К карте",_stop,"primary")
+	_label(Rect2(_gutter,_b-59,_w,55),"Запись боя  ·  итог уже учтён",16,UI.MUTED,true)
+
+func _speed() -> void:
+	field.speed=1 if field.speed>=4 else field.speed*2
+	labels.get_node("Speed").text="×%d"%field.speed
+
+func _pause() -> void:
+	if field.frame>=receipt.last.ticks+25:
+		field.frame=0
+		field.paused=false
+	else:
+		field.paused=not field.paused
+
+func _stop() -> void:
+	_pick(selected)
+
+func _watch() -> void:
+	_watching=true
+	_focus="Done"
+	_draw_page()
+
+func _result() -> String:
+	if receipt.is_empty(): return ""
+	var last: Dictionary=receipt.last
+	var row: Dictionary=view.entries[int(last.stage)-1]
+	var gain := "+%d зол.  ·  +%d опыта каждому"%[receipt.gold,receipt.xp]
+	if last.status=="win":
+		var outcome := "Пройдено" if receipt.first else "Повтор"
+		if int(last.stage)%40==0 and receipt.first:
+			outcome="Глава пройдена"
+			if last.stage==120: return "Победа  ·  %s\nВ главе IV можно взять спутника."%gain
+			if last.stage==160: return "Победа  ·  %s\nВ главе V можно взять ещё одного."
+		return "%s  ·  %s%s\n%s"%[outcome,_number(int(last.stage)),"  ×%d"%receipt.wins if not receipt.first else "",gain]
+	var previous := "+%d зол. до остановки. "%receipt.gold if receipt.wins>0 else ""
+	if last.status=="timeout":
+		return "%sВремя вышло. Осталось %d из %d за %d с.\nНужно ещё %.1f урона/с."%[previous,last.rest,last.total,row.seconds,ceilf(10.0*last.rest/row.seconds)/10.0]
+	if not last.hit is Dictionary: return previous+"Отряд пал."
+	var hit: Dictionary=last.hit
+	var blow: String={"heavy":"Тяжёлый удар","flank":"Удар в тыл","pressure":"Натиск"}.get(hit.threat,"Удар")
+	var fallen := "Основатель пал" if last.heroes.size()==1 else "Отряд пал"
+	return "%s%s на %.2f с.\n%s  ·  −%d здоровья.\nУсильте защиту."%[previous,fallen,hit.contact_tick/60.0,blow,hit.damage]
+
+func _details(n: int,item: Dictionary) -> void:
+	var boss := n%10==0
+	var kind := "Элитный босс" if n%20==0 else "Мини-босс" if boss else "Встреча"
+	var played := n<=cleared
+	var advance: bool=view.goal==0 and selected==cleared and cleared<200
+	var preview := n>cleared and n!=int(view.goal)
+	var ending := cleared==200 and selected==200
+	var status := "Пройдено" if played else "Обзор" if preview else "Цель"
+	_label(Rect2(_x,92,_a,28),"%s   ·   %s   ·   %s"%[_number(n),kind,status],15,UI.GOLD,true)
+	_label(Rect2(_x,120,_a,40),item.name,22 if _compact else 26,UI.TITLE,true,true)
+	var hp := "%d здоровья"%item.hp
+	if item.count>1: hp="Две цели по %d"%item.hp
+	if item.shield>0: hp+=" + %d щит"%item.shield
+	_label(Rect2(_x,341,_a,26),"%s   ·   %d с"%[hp,item.seconds],16,UI.INK,true)
+	_label(Rect2(_x,367,_a,45),item.hint,16,UI.MUTED,true,false,true)
+	var prizes: Array=item.repeat if played else item.first
+	var prize := "Повтор" if played else "Впервые"
+	_label(Rect2(_x,414,_a,23),"%s  ·  %d зол.  ·  %d опыта"%[prize,prizes[0],prizes[1]],15,UI.GOLD,true)
+	UI.line(labels,Rect2(_x,446,_a,1))
+	var notice := ""
+	var tone := UI.MUTED
+	var result_visible := not receipt.is_empty() and (selected==target or int(receipt.last.stage)==selected or _watching)
+	if view.copy:
+		notice="Главы доступны в отдельной копии. Исходная кампания сохранится."
+	elif preview:
+		notice="Сначала пройдите %s."%_number(target) if view.goal!=0 else "Сначала войдите в следующую главу."
+	elif result_visible:
+		notice=_result()
+		tone=UI.GOOD if receipt.last.status=="win" else UI.WARN
+	elif advance:
+		notice="Пройдено 40 из 40.\nДоступна следующая глава."
+	elif ending:
+		notice="Пройдены все пять глав."
+	elif played:
+		notice="Первый приз получен.\nДоступны повторные бои."
+	elif boss:
+		notice="Проверьте навыки и подготовку.\nОдна попытка за раз."
+	else:
+		notice="До рубежа %d  ·  %d боёв.\nПеред боссом отряд остановится."%[((n-1)%40/10+1)*10,10-n%10]
+	if not preview and not _watching and not view.copy and not advance and not ending:
+		for hero in home.heroes:
+			if int(hero.id) in _line_for(n) and not str(hero.busy_reason).is_empty():
+				notice=hero.busy_reason
+				tone=UI.WARN
+				break
+	_notice=_label(Rect2(_x,452,_a,_b-589),notice,16,tone,true,false,true)
+	var action := ""
+	var cmd: Callable
+	var extra := ""
+	var extra_cmd: Callable
+	if _watching:
+		_label(Rect2(_x,_b-113,_a,82),"Просмотр последней встречи\nне выдаёт наград.",16,UI.MUTED,true,false,true)
+		return
+	if view.copy:
+		action="Создать продолжение"
+		cmd=_order.bind({"kind":"continue"})
+	elif preview:
+		action="К текущей цели"
+		cmd=_pick.bind(target)
+	elif advance:
+		action="Войти в главу "+ROMAN[int(view.chapter)]
+		cmd=_order.bind({"kind":"advance"},"Advance")
+		extra="Повторить"
+		extra_cmd=_repeat.bind(n,1)
+	elif played:
+		action="Повторить  ·  1 бой"
+		cmd=_repeat.bind(n,1)
+		extra="Ещё 5 боёв"
+		extra_cmd=_repeat.bind(n,5)
+	elif boss:
+		action="В бой  ·  "+_number(n)
+		cmd=_order.bind({"kind":"fight","stage":n})
+		if view.income is Dictionary:
+			extra="Добыча  +%d"%int(5*view.income.gold)
+			extra_cmd=_open.bind("Lessons")
+	else:
+		action="До рубежа  ·  %d боёв"%(10-n%10)
+		cmd=_order.bind({"kind":"march","stage":n})
+		extra="Один бой"
+		extra_cmd=_order.bind({"kind":"fight","stage":n})
+	var has_replay := not receipt.is_empty() and not preview
+	var width := (_a-10)/2 if has_replay and extra!="" else _a
+	if extra!="":
+		var more:=_button("Single",Rect2(_x,_b-124,width,44),extra,extra_cmd)
+		if boss and not played: more.tooltip_text="Показать источник, доход и цену обучения"
+	if has_replay:
+		_button("Replay",Rect2(_x+_a-width,_b-124,width,44),"Запись "+_number(int(receipt.last.stage)),_watch)
+	_button("Action",Rect2(_x,_b-68,_a,52),action,cmd,"primary")
+
+func _line_for(n: int) -> Array:
+	var result := []
+	var remaining := maxi(0,(n-1)/40-2)
+	for id in view.line:
+		if int(id)==1 or remaining>0:
+			result.append(int(id))
+			if int(id)!=1: remaining-=1
+	return result
+
+func _repeat(n: int,count: int) -> void:
+	if _line_for(n).size()<view.line.size():
+		var origin: Button=labels.get_node("Action" if count==1 else "Single")
+		if modal.visible: origin=modal.origin
+		_panel="Solo"
+		modal.open_panel("Повтор "+_number(n),origin,board,292)
+		UI.text(modal.sheet,Rect2(32,98,558,106),
+			("Пойдёт только основатель." if _line_for(n).size()==1 else "Пойдут основатель и один спутник.")+
+			" Ваш состав для текущей главы сохранится.\nБоёв — %d. Золото за победу — %d."%[count,view.entries[n-1].repeat[0]],17,UI.INK,false,false,true)
+		UI.button(modal.sheet,"Cancel",Rect2(32,216,274,48),"Назад",modal.close)
+		UI.button(modal.sheet,"Go",Rect2(318,216,274,48),"В поход",_order.bind({"kind":"repeat","stage":n,"count":count}),"primary")
+		modal.seal()
+	else:
+		_order({"kind":"repeat","stage":n,"count":count})
+
+func _open(which: String) -> void:
+	if _pending: return
+	var origin := labels.get_node_or_null(NodePath(which)) as Button
+	if not origin: return
+	_panel=which
+	modal.open_panel("Обучение" if which=="Lessons" else "Отряд",origin,board,580 if which=="Lessons" else 478)
+	if which=="Lessons": _training()
+	else: _party()
+	modal.seal()
+
+func _training() -> void:
+	var p := modal.sheet
+	var lead: Dictionary=home.heroes[0]
+	var rank := mini((int(lead.level)-1)/3,10)
+	var attack := int(lead.attack)+rank+int(view.lessons[0])+int(not view.guard)
+	var life := int(lead.health)+2*rank+6*int(view.lessons[1])+10*int(view.guard)
+	UI.text(p,Rect2(32,99,560,28),"%s  ·  ур. %s  ·  атака %d  ·  здоровье %d"%[lead.name,lead.level,attack,life],17,UI.INK)
+	UI.text(p,Rect2(32,128,560,28),"Только в главах  ·  казна %s зол."%view.gold,16,UI.MUTED)
+	for i in 2:
+		var y := 171+i*70
+		var lesson := "Атака  +1" if i==0 else "Здоровье  +6"
+		var level := int(view.lessons[i])
+		var price := int(view.prices[i])
+		var short := maxi(0,price-int(view.gold))
+		var limit := level>=int(view.limit)
+		UI.text(p,Rect2(32,y,333,28),lesson,21,UI.TITLE,false,true)
+		var effect := "Ступень %d / %d"%[level,view.limit]
+		if short>0 and not limit: effect+="   ·   не хватает %d зол."%short
+		UI.text(p,Rect2(32,y+28,344,24),effect,15,UI.WARN if short and not limit else UI.MUTED)
+		var caption := ("Предел" if int(view.limit)==20 else "После рубежа") if limit else "Обучить  ·  %d зол."%price
+		var teach := UI.button(p,"Train%d"%i,Rect2(380,y,212,48),caption,_order.bind({"kind":"train","index":i},"Lessons"))
+		teach.disabled=limit or short>0 or not str(lead.busy_reason).is_empty()
+	UI.line(p,Rect2(32,306,560,1))
+	UI.text(p,Rect2(32,316,560,26),"Стойка основателя  ·  смена бесплатна",16,UI.MUTED)
+	for i in 2:
+		var choice := UI.button(p,"Guard%d"%i,Rect2(32+i*286,352,274,48),
+			"Натиск  ·  +1 к атаке" if i==0 else "Стена  ·  +10 здоровья",
+			_order.bind({"kind":"guard","on":i==1},"Lessons"),"selected" if view.guard==(i==1) else "normal")
+		choice.disabled=not str(lead.busy_reason).is_empty()
+		if view.guard==(i==1): choice.text="✓  "+choice.text
+	UI.line(p,Rect2(32,421,560,1))
+	if view.income is Dictionary:
+		var income: Dictionary=view.income
+		var stage := int(income.stage)
+		var rate := floori(3600.0*income.gold/income.ticks)
+		UI.text(p,Rect2(32,436,560,27),"Этап %s  ·  %d зол. за победу  ·  ≈ %d зол./мин боя"%[_number(stage),income.gold,rate],16,UI.GOOD)
+		UI.text(p,Rect2(32,463,560,24),"Темп следующего боя при ×1. Серия остановится при поражении.",15,UI.MUTED)
+		UI.button(p,"Once",Rect2(32,504,274,48),"Один бой",_repeat.bind(stage,1))
+		UI.button(p,"Earn",Rect2(318,504,274,48),"5 боёв  ·  до %d зол."%(income.gold*5),_repeat.bind(stage,5),"primary")
+	else:
+		UI.text(p,Rect2(32,438,560,84),"Победите в первом бою, чтобы получать добычу на пройденном пути." if cleared==0 else "Нет доступной победы для заработка. Проверьте снаряжение и занятость.",16,UI.MUTED,false,false,true)
+
+func _party() -> void:
+	var p := modal.sheet
+	var cap := int(view.capacity)
+	UI.text(p,Rect2(32,98,560,32),"Глава %s   ·   %d из %d мест   ·   свободно %d"%[ROMAN[int(view.chapter)-1],view.line.size(),cap,cap-view.line.size()],18,UI.TITLE)
+	UI.text(p,Rect2(32,131,560,54),"Первый герой впереди, остальные в тылу. Основатель обязателен.\n"+("Следующее место откроется в главе V." if cap==2 else "Можно идти и в одиночку."),16,UI.MUTED,false,false,true)
+	var rows: Array=home.heroes.duplicate()
+	for add in view.recruits:
+		rows.append({"name":add[1],"id":add[0],"new":true})
+	for i in rows.size():
+		var hero: Dictionary=rows[i]
+		var y := 201+83*i
+		var id := int(hero.id)
+		var line: Array=view.line.map(func(n): return int(n))
+		var where := line.find(id)
+		var busy := not str(hero.get("busy_reason","")).is_empty()
+		var marker := "Впереди" if where==0 else "Тыл" if where>0 else "В гильдии"
+		if hero.get("new",false): marker="Бесплатное приглашение"
+		elif busy: marker="Уже в походе"
+		else: marker+="  ·  ур. %s"%hero.level
+		UI.line(p,Rect2(32,y-9,560,1))
+		UI.text(p,Rect2(32,y,264,31),hero.name,20,UI.TITLE,false,true)
+		UI.text(p,Rect2(32,y+31,264,28),marker,15,UI.WARN if busy else UI.MUTED)
+		if where>0:
+			var front := line.duplicate()
+			front.remove_at(where)
+			front.push_front(id)
+			UI.button(p,"Front%d"%id,Rect2(296,y+5,128,46),"Вперёд",_order.bind({"kind":"choose","ids":front},"Party")).disabled=busy
+		if id!=1:
+			var command: Dictionary
+			var title: String
+			if hero.get("new",false):
+				title="Пригласить"
+				command={"kind":"recruit","id":id}
+			elif where>=0:
+				title="Убрать"
+				line.erase(id)
+				command={"kind":"choose","ids":line}
+			else:
+				title="В отряд"
+				line.append(id)
+				command={"kind":"choose","ids":line}
+			UI.button(p,"Pick%d"%id,Rect2(436,y+5,156,46),title,_order.bind(command,"Party")).disabled=where<0 and (busy or view.line.size()>=cap)
