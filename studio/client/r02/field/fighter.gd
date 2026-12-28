@@ -32,6 +32,9 @@ var charge_aim := Vector2.ZERO
 var sweep_aim := Vector2.ZERO
 var fall_tick := -int(FALL)
 var down := false
+var _arrest_tick := -1
+var _arrest_span := 0.0
+var _arrest_offset := Vector2.ZERO
 var _model
 var _leader := false
 var _raised_at := -1
@@ -223,7 +226,28 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 	if _intent != null:
 		_intent.hide()
 	position = home
+	if _arrest_tick >= 0:
+		var elapsed := tick - _arrest_tick
+		if down:
+			position += _arrest_offset
+		elif elapsed < _arrest_span:
+			var progress := 1.0 - smoothstep(0.0, _arrest_span, elapsed)
+			position += _arrest_offset * progress
+			if _armored:
+				_model.set_footwork(_arrest_offset / _model.scale.x, progress,
+						smoothstep(0.12, 0.74, progress), smoothstep(0.35, 1.0, progress))
+		else:
+			_arrest_tick = -1
 	queue_redraw()
+
+
+func arrest(at: Vector2, tick: int, recovery: float) -> void:
+	# Stop at the last displayed step, even when the frame crossed the
+	# cancellation. A fallen body stays there. Only a survivor steps back.
+	_arrest_tick = tick
+	_arrest_span = recovery
+	_arrest_offset = at - home
+	position = at
 
 
 func mark_leader() -> void:
@@ -356,6 +380,7 @@ func signal_intent(kind: String, phase: float, victim: int, late: bool, preparin
 
 
 func advance(destination: Vector2, phase: float, preparing: bool, skill: String, multiple := false) -> void:
+	_arrest_tick = -1
 	_skill = skill
 	if _hero:
 		_model.stroke = skill

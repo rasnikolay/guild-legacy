@@ -54,6 +54,7 @@ class Motion:
 	var reserve := false
 	var redirected := -1
 	var destination := Vector2.INF
+	var last_pose := Vector2.INF
 
 	func _init(event: Dictionary) -> void:
 		id = int(event.action_id)
@@ -539,6 +540,9 @@ func _action(event: Dictionary) -> void:
 			_motions[actor] = Motion.new(event)
 		"interrupted":
 			if motion != null and motion.id == int(event.action_id):
+				if (_route_id == 2 and _targets.size() == 5 and _targets.has(actor) and not motion.struck
+						and motion.last_pose != Vector2.INF and event.get("reason") in ["death", "stagger"]):
+					_targets[actor].arrest(motion.last_pose, _tick, RECOVERY)
 				_motions.erase(actor)
 		"contact", "heal":
 			if motion == null or motion.id != int(event.action_id):
@@ -684,6 +688,8 @@ func _render(selected: int) -> void:
 			# Announced breadth is only a preparation. Recover from the actual contacts.
 			var multiple := motion.fan if motion.struck else motion.victims.size() > 1
 			actor.advance(motion.destination, phase, not motion.struck, motion.attack, multiple)
+			if not motion.struck:
+				motion.last_pose = actor.position
 		elif actor.down:
 			actor.idle(actor.fall_tick if age == 0.0 else _tick)
 		elif age < RECOVERY:
