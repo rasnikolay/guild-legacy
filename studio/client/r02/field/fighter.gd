@@ -28,6 +28,8 @@ const LOW := Vector2(0.979796, 0.2)
 
 var home: Vector2
 var facing: Vector2
+var charge_aim := Vector2.ZERO
+var sweep_aim := Vector2.ZERO
 var fall_tick := -int(FALL)
 var down := false
 var _model
@@ -209,6 +211,8 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 		_care.providers.clear()
 		_care.hide()
 	_charge = 0.0
+	charge_aim = Vector2.ZERO
+	sweep_aim = Vector2.ZERO
 	_lanes.clear()
 	using_reserve = false
 	using_reaction = false
@@ -612,23 +616,33 @@ func _draw_charge() -> void:
 	elif _skill == "sunder":
 		tint = Color("#ff9754")
 	var light := Vector2(_radius * 1.4, _radius * 0.75)
-	var center := facing * _radius * 0.6
+	var aim := facing if charge_aim.is_zero_approx() else charge_aim.normalized()
+	var center := aim * _radius * 0.6
 	draw_texture_rect(LIGHT, Rect2(center - light, light * 2.0), false, Color(tint, 0.36 * _charge))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.66))
-	var a := facing.angle()
+	# Invert the floor projection when aiming. Keep the lower edge above
+	# the compact hero's gauge even when the target is far downstage.
+	var outer := _radius + (24.5 if _threat == "heavy" else 18.5)
+	var floor_scale := Vector2(1.0, minf(0.66, (_bar_rect().position.y - 5.0) / outer))
+	draw_set_transform(Vector2.ZERO, 0.0, floor_scale)
+	var a := (aim / floor_scale).angle()
 	var spread := 0.9 * _charge
 	var radius := _radius + 15.0 - _charge * 6.0
 	if _threat == "heavy":
 		for offset in [0, 6]:
-			draw_arc(Vector2.ZERO, radius + offset, a - spread, a + spread, 20, Color(tint, _charge), 4, true)
+			_charge_arc(radius + offset, a, spread, tint)
 	elif _threat == "flank":
 		var bend := 0.63 if home.y >= 390.0 else -0.63
-		draw_arc(Vector2.ZERO, radius, a + bend - spread, a + bend + spread, 20, Color(tint, _charge), 4, true)
+		_charge_arc(radius, a + bend * (1.0 - _charge * 0.68), spread, tint)
 	elif _skill == "sweep":
-		for sign_y: float in [-1.0, 1.0]:
-			var center_angle := a + sign_y * 0.64
-			draw_arc(Vector2.ZERO, radius, center_angle - 0.5 * spread, center_angle + 0.5 * spread,
-					12, Color(tint, _charge), 4.0, true)
+		if sweep_aim.is_zero_approx():
+			_charge_arc(radius, a, spread, tint)
+		else:
+			var b := (sweep_aim / floor_scale).angle()
+			var mid := (a + b) * 0.5
+			var gap := maxf(0.31, absf(a - b) * 0.5)
+			var half_span := minf(0.45, gap - 0.10) * _charge
+			_charge_arc(radius, mid - gap, half_span, tint)
+			_charge_arc(radius, mid + gap, half_span, tint)
 	elif _skill == "brace_hit":
 		var normal := Vector2.from_angle(a)
 		var edge := normal * radius
@@ -636,8 +650,13 @@ func _draw_charge() -> void:
 		draw_polyline(PackedVector2Array([edge - cross - normal * 6.0, edge,
 				edge + cross - normal * 6.0]), Color(tint, _charge), 5, true)
 	else:
-		draw_arc(Vector2.ZERO, radius, a - spread, a + spread, 30, Color(tint, _charge), 4.0, true)
+		_charge_arc(radius, a, spread, tint)
 	draw_set_transform(Vector2.ZERO)
+
+
+func _charge_arc(radius: float, angle: float, spread: float, tint: Color) -> void:
+	draw_arc(Vector2.ZERO, radius, angle - spread, angle + spread, 18, Color(INK, 0.82 * _charge), 7, true)
+	draw_arc(Vector2.ZERO, radius, angle - spread, angle + spread, 18, Color(tint, _charge), 3.5, true)
 
 
 # Adjacent pieces are the exact intervals lost to different contacts. Keep

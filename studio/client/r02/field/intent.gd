@@ -35,7 +35,10 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, 16, INK, true, -1, true)
 	draw_arc(Vector2.ZERO, 14, 0, TAU, 30, Color(color, 0.32), 2, true)
 	if progress > 0.0:
-		draw_arc(Vector2.ZERO, 14, -PI / 2, TAU * progress - PI / 2, 30, color, 3, true)
+		var end_angle := TAU * progress - PI / 2
+		draw_arc(Vector2.ZERO, 14, -PI / 2, end_angle, 30, color, 3, true)
+		var edge := Vector2.from_angle(end_angle)
+		draw_line(edge * 10.5, edge * 15.5, Color.WHITE, 2.2, true)
 	draw_threat(self, threat, color)
 	if answered and emblem >= 0:
 		draw_line(Vector2(-4, 4), Vector2(4, -4), Company.TONES[emblem], 3, true)

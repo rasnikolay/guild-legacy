@@ -665,6 +665,14 @@ func _render(selected: int) -> void:
 				continue
 			if motion.destination == Vector2.INF:
 				motion.destination = _destination(id, motion.aim)
+			if not motion.struck and motion.attack != "basic":
+				# Use the announced lanes, independent of the order of animation
+				# updates or a new selection while the blade is already moving.
+				actor.charge_aim = _roster[motion.aim].home - actor.home
+				if motion.attack == "sweep" and motion.victims.size() == 2:
+					for other in motion.victims:
+						if other != motion.aim and _targets.has(other):
+							actor.sweep_aim = _targets[other].home - actor.home
 			if not motion.threat.is_empty():
 				var victim := _roster[motion.aim]
 				var show_row := _route_id in [7, 8, 9] or (_route_id == 2 and _targets.size() == 5)
