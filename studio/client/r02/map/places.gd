@@ -20,6 +20,29 @@ var _facts := RichTextLabel.new()
 var _caption := Label.new()
 var _seats: Array[Label] = []
 
+const GOLD := Color("ffdb8d")
+const GREEN := Color("a8e7cb")
+const COPPER := Color("ffc29a")
+
+
+func _draw() -> void:
+	# Общая рама листа и полей, координаты те же, что у кнопок на карте.
+	draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(1280,0),Vector2(1280,720),Vector2(0,720)]),
+		PackedColorArray([Color("223942"),Color("10222f"),Color("08151f"),Color("122832")]))
+	draw_rect(Rect2(28,74,816,364),Color("0a1822"))
+	draw_rect(Rect2(28,74,816,364),Color("8b8767"),false,1)
+	draw_rect(Rect2(856,195,384,287),Color("07141edc"))
+	for x in [28,844]:
+		for y in [74,438]:
+			var at := Vector2(x,y)
+			var dx := 1 if x == 28 else -1
+			var dy := 1 if y == 74 else -1
+			draw_polyline(PackedVector2Array([at+Vector2(32*dx,0),at,at+Vector2(0,32*dy)]),GOLD,2,true)
+			draw_circle(at+Vector2(6*dx,6*dy),2,GOLD)
+	draw_line(Vector2(40,598),Vector2(1240,598),Color("657672"))
+	draw_line(Vector2(40,598),Vector2(212,598),GOLD,2)
+
+
 
 func _ready() -> void:
 	color = Color("0b1c25")
@@ -46,12 +69,19 @@ func _ready() -> void:
 		button.clip_text = true
 		button.pressed.connect(_cycle.bind(level))
 		_steps.append(button)
-	_put(_facts, Rect2(858,202,382,224))
+	_put(_facts, Rect2(870,205,356,266))
+	_facts.get_v_scroll_bar().focus_mode = FOCUS_NONE
+	_facts.tooltip_text = "Page Up / Page Down · прокрутить сведения"
 	_facts.add_theme_font_size_override("normal_font_size",18)
 	_facts.add_theme_constant_override("line_separation",4)
+	var roster := Label.new()
+	_put(roster,Rect2(40,448,792,38))
+	Interface.label(roster,"body")
+	roster.text = "Отряд   /   Пять мест"
+	roster.add_theme_color_override("font_color",GOLD)
 	for i in 5:
 		var seat := Label.new()
-		_put(seat, Rect2(40 + 242*i,447,232,70))
+		_put(seat, Rect2(40 + 242*i,495,232,80))
 		Interface.label(seat,"body")
 		seat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		seat.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -59,17 +89,20 @@ func _ready() -> void:
 		seat.mouse_filter = MOUSE_FILTER_PASS
 		var plate := StyleBoxFlat.new()
 		plate.bg_color = Color("19323d")
+		plate.border_width_top = 2
+		plate.border_color = Color("68878a")
+		plate.set_corner_radius_all(4)
 		seat.add_theme_stylebox_override("normal",plate)
 		_seats.append(seat)
-	_put(choose,Rect2(856,572,384,58))
+	_put(choose,Rect2(856,622,384,58))
 	Interface.button(choose,"primary")
 	choose.text = "Выбрать путь"
 	choose.pressed.connect(_accept)
 	var hint := Label.new()
-	_put(hint,Rect2(40,572,792,58))
+	_put(hint,Rect2(40,622,792,58))
 	Interface.label(hint,"body")
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint.text = "Состав сохранится. Для начала похода понадобится отдельная команда."
+	hint.text = "Выбор пути сохранит строй. Отправка — отдельным действием."
 	hide()
 
 
@@ -89,6 +122,11 @@ func open(routes: Array, current: int, edges: Array, seats: Array) -> void:
 	_selected = current if current in _indices else _indices[0]
 	for i in seats.size():
 		_seats[i].text = seats[i].text
+		var empty: bool = seats[i].text.ends_with("\n—")
+		_seats[i].add_theme_color_override("font_color", Interface.MUTED if empty else Interface.IVORY)
+		var plate := _seats[i].get_theme_stylebox("normal") as StyleBoxFlat
+		plate.bg_color = Color("10252f") if empty else Color("22404a")
+		plate.border_color = Color("526974") if empty else GOLD
 		_seats[i].tooltip_text = seats[i].text
 	for i in _indices.size():
 		var row: Dictionary = routes[_indices[i]]
@@ -126,27 +164,40 @@ func _current_pin() -> Button:
 	return _pins[_place()]
 
 
-static func facts(route: Dictionary) -> String:
-	var lines := PackedStringArray()
+func _line(text: String, tint: Color) -> void:
+	if text.is_empty():
+		return
+	_facts.push_color(tint)
+	_facts.add_text(text + "\n")
+	_facts.pop()
+
+
+func _show_facts(route: Dictionary) -> void:
+	_facts.clear()
 	var pay: Variant = route.get("payout")
 	if pay is Dictionary:
-		lines.append("За победу · %d золота, по %d опыта" % [pay.gold,pay.xp])
+		_line("За победу · %d золота" % pay.gold, GOLD)
+		_line("Каждому герою · %d опыта" % pay.xp, Interface.IVORY)
+		if int(pay.get("metal",0)) > 0:
+			_line("Гильдии за первую победу · %d металла" % pay.metal, GOLD)
 		if pay.get("missing_after") is Dictionary:
 			var left: Dictionary = pay.missing_after
-			lines.append("До цели останется · %d золота, %d металла" % [left.gold,left.metal] if left.gold or left.metal else "На цель хватит после победы")
-	elif not str(route.get("reward","")).is_empty():
-		lines.append(route.reward)
-	if not str(route.get("danger","")).is_empty():
-		lines.append(route.danger)
+			if left.gold or left.metal:
+				_line("До цели · %d золота, %d металла" % [left.gold,left.metal], GREEN)
+			else:
+				_line("На цель хватит после победы", GREEN)
+	else:
+		_line(route.get("reward",""), GOLD)
+	_line(route.get("danger",""), Interface.IVORY)
 	var record := "Побед · " + str(route.get("wins","0"))
 	if not str(route.get("best","")).is_empty():
 		record += "     Рекорд · " + route.best
-	lines.append(record)
+	_line(record, Interface.MUTED)
 	if route.key.is_empty():
-		lines.append("Отправка недоступна")
+		_line("Отправка недоступна", COPPER)
 	elif not str(route.get("repeat_reason","")).is_empty():
-		lines.append("Повтор · " + route.repeat_reason)
-	return "\n".join(lines)
+		_line("Повтор · " + route.repeat_reason, COPPER)
+	_facts.scroll_to_line(0)
 
 
 func _update() -> void:
@@ -162,9 +213,8 @@ func _update() -> void:
 		var title: String = route.title if i == 0 else Navigator.condition(route)
 		button.text = title if button.disabled else "‹    %s    ›" % title
 		button.tooltip_text = title
-	_facts.clear()
-	_facts.add_text(facts(route))
-	_facts.scroll_to_line(0)
+		button.add_theme_color_override("font_disabled_color", Interface.IVORY if i == 0 else Interface.MUTED)
+	_show_facts(route)
 
 
 func _pick(index: int) -> void:
