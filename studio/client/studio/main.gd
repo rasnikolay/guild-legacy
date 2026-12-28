@@ -26,6 +26,10 @@ var _receipt_scroll := 0
 var _forecast := {}
 var _review_runs := {}
 var _comparison := {}
+const FindTrip := preload("res://r02/gear/find_trip.gd")
+var _find_origin := {}
+var _find_forge := {}
+var _find_repeating := false
 var _blade_trip := {}
 var _personal_trip := {}
 var _editing_set := -1
@@ -102,7 +106,8 @@ func _ready() -> void:
 	$Gear.equip_requested.connect(_by_key.bind("equip"))
 	$Gear.pin_requested.connect(_pin)
 	$Gear.page_requested.connect(_stock_page)
-	$Gear.forge_requested.connect(_by_key.bind("forge"))
+	$Gear.forge_requested.connect(_gear_forge)
+	$Gear.retry_requested.connect(_repeat_find)
 	if $Gear.has_signal("unequip_requested"):
 		$Gear.connect("unequip_requested",_by_key.bind("unequip"))
 	if $Gear.has_signal("trial_requested"):
@@ -307,6 +312,14 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		if not _find_origin.is_empty() and op in ["report", "map"]:
+			_find_repeating = false
+			_find_origin = {}
+			_find_forge = {}
+			if page == "gear" and not answer.has("home"):
+				_delayed_error = last_error
+				_send({"op":"home"})
+				return
 		if page == "map" and op == "confirm" and $Map.confirming_teams() and not answer.has("home"):
 			# Проверяем обе отправки одним чтением. Повторять подтверждение нельзя.
 			_delayed_error = last_error
@@ -367,6 +380,8 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if not _find_origin.is_empty() and _receive_find(op, destination, answer):
+		return
 	if not _blade_trip.is_empty():
 		if destination == "bag" and op == "bag":
 			for row in answer.view.rows:
@@ -601,10 +616,67 @@ func _navigate(op: String) -> void:
 		else:
 			$Bag.begin(true, false)
 	if op == "gear" and page == "receipt":
+		_find_origin = $Receipt.find_origin.duplicate(true)
+		_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
 		$Bag.begin(false, false)
 	if op=="trial":
 		_trial_from_gear=false
 	_send({"op":op})
+
+
+func _gear_forge(key: String) -> void:
+	if not _find_origin.is_empty():
+		_find_forge = $Gear.forge_target().duplicate(true)
+	_send({"op":"forge", "key":key})
+
+
+func _repeat_find() -> void:
+	if page != "gear" or _find_origin.is_empty() or _find_repeating:
+		return
+	_find_repeating = true
+	_send({"op":"report", "run_id":_find_origin.run_id})
+
+
+func _receive_find(op: String, destination: String, answer: Dictionary) -> bool:
+	if destination == "gear":
+		_find_forge = {}
+		_find_repeating = false
+		if answer.home.get("hero_id") != _find_origin.hero_id:
+			_find_origin = {}
+		return false
+	if destination == "forge" and not _find_forge.is_empty():
+		if answer.view.get("item_id") != _find_forge.id or answer.view.get("owner_id") != _find_forge.owner_id or answer.view.get("hero_id") != _find_origin.hero_id:
+			_find_forge = {}
+			_delayed_error = "Вещь или владелец изменились. Проверьте снаряжение."
+			_send({"op":"gear"})
+			return true
+		answer.view.from_find = true
+		return false
+	if op == "report" and destination == "receipt":
+		var repeat_now := _find_repeating
+		_find_repeating = false
+		if answer.get("running", false) or FindTrip.capture(answer.view, answer.home.get("hero_id", "")) != _find_origin:
+			_find_origin = {}
+			_delayed_error = "Исходная попытка, герой или находка изменились. Откройте итоги заново."
+			_send({"op":"home"})
+			return true
+		_show_page("receipt", answer)
+		if repeat_now:
+			_find_repeating = true
+			_send({"op":"map"})
+		else:
+			_find_origin = {}
+			$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
+		return true
+	if op == "map" and destination == "map" and _find_repeating:
+		_find_repeating = false
+		var valid: bool = FindTrip.matches_route(_find_origin, answer.view.get("retry")) and answer.home.get("hero_id") == _find_origin.hero_id
+		_find_origin = {}
+		if not valid:
+			_delayed_error = "Не удалось восстановить маршрут и все пять мест. Поход не отправлен."
+			_send({"op":"home"})
+			return true
+	return false
 
 
 func _visit_blade(context: Dictionary) -> void:
@@ -769,6 +841,12 @@ func _finish() -> void:
 
 
 func _leave() -> void:
+	if page == "gear" and not _find_origin.is_empty():
+		# В отличие от повтора, просмотр итога разрешён и при занятости.
+		_leaving = "return_report"
+		_report_id = _find_origin.run_id
+		_send({"op":"home"})
+		return
 	if page == "forge" and not _blade_trip.is_empty():
 		_send({"op":"map", "refresh":true})
 		return
@@ -814,6 +892,10 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	if reset or next not in ["receipt", "gear", "forge"]:
+		_find_origin = {}
+		_find_forge = {}
+		_find_repeating = false
 	if former == "gear" and next == "progress":
 		_editing_set = $Gear.editing_preset()
 	if reset or (_editing_set >= 0 and next not in ["gear", "progress"]):
@@ -1070,7 +1152,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_forecast.error = "Не удалось восстановить исходный поход. Откройте свежий итог."
 					_leave()
 		"gear":
-			$Gear.present(answer.view)
+			$Gear.present(answer.view, _find_origin)
+			if not _delayed_error.is_empty():
+				$Gear.show_error(_delayed_error)
+				_delayed_error = ""
 			if _editing_set >= 0:
 				_editing_set = -1
 			elif former == "receipt" and not _comparison.is_empty():

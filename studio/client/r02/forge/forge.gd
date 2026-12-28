@@ -95,7 +95,7 @@ func current_mode() -> String:
 func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
-	_blade_only = view.get("from_comparison", false)
+	_blade_only = view.get("from_comparison", false) or view.get("from_find", false)
 	var previous_mode := _mode
 	var success: bool = _state == State.WAITING and view.get("confirmed_token") == _pending_token
 	# После _render в _offer уже будет другая цена и другая ступень.
@@ -273,7 +273,7 @@ func _buttons() -> void:
 		_configure.hide()
 		_alloy.hide()
 		$Hint.show()
-	_back.text = "Отмена" if reviewing else ("К сравнению" if _blade_only else "Назад")
+	_back.text = "Отмена" if reviewing else ("К снаряжению" if _view.get("from_find", false) else ("К сравнению" if _blade_only else "Назад"))
 	_back.disabled = _state == State.CLOSING
 	_review.disabled = not browsing or not _reason.is_empty()
 	_review.tooltip_text = _reason

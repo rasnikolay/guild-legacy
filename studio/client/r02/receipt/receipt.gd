@@ -36,6 +36,7 @@ var _metal := Button.new()
 var metal_goal := {}
 const Decisions := preload("res://r02/receipt/decisions.gd")
 var _attempt := {}
+var find_origin := {}
 var _tabs: Array[Button] = []
 var _adjust := Button.new()
 var _results := Label.new()
@@ -291,6 +292,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	if _grant_row.visible:
 		_grant_title.text = "Зачислено за эту вылазку · " + _grant_party.names
 	_attempt = view
+	find_origin = {} if active else preload("res://r02/gear/find_trip.gd").capture(view, hero_id)
 	_moment = Decisions.moment(view)
 	_person = 0
 	var preferred: String = view.get("review_hero", _moment.get("hero", ""))
@@ -701,6 +703,11 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	_back.visible = won or active
 	_gear.visible = not active and (not won or %Item.visible)
 	_gear.text = "К предмету" if won and has_find else "Снаряжение"
+	_gear.tooltip_text = ""
+	_retry.tooltip_text = ""
+	if not find_origin.is_empty():
+		_gear.tooltip_text = "Сравнить находку №%s с надетой вещью и вернуться к повтору." % find_origin.item_id
+		_retry.tooltip_text = "Открыть карту с прежним строем без смены снаряжения."
 	_primary = _gear if %Item.visible and has_find else _retry
 	if _other_owner and has_find:
 		_gear.text = "К владельцу"
