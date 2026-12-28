@@ -45,6 +45,8 @@ fn skill(row: &Value) -> Value {
         row["reason"].as_str().unwrap_or_default(),
     );
     next["source"] = row["resource_source"].clone();
+    next["title"] = row["title"].clone();
+    next["available"] = row["available"].clone();
     next
 }
 
@@ -318,7 +320,23 @@ fn render<const N: usize>(
     } else {
         String::new()
     };
-    let resume = if !busy.is_empty() && next["kind"] != "done" {
+    // Рубеж останавливает серию. Исследование или выбор ветви остаётся
+    // отдельным действием, которое нужно перечитать в развитии этого героя.
+    let status = if next["kind"] == "done" {
+        "done"
+    } else if !busy.is_empty() {
+        "busy"
+    } else if next["kind"] == "skill" && next["available"] == true {
+        "ready"
+    } else {
+        "pending"
+    };
+    let return_step = json!({
+        "hero_id":sets.owner().get().to_string(), "id":goal.id(),
+        "reached":p.progress.reached(goal), "status":status, "kind":next["kind"],
+        "action_id":next["id"], "title":next.get("title").unwrap_or(&title)
+    });
+    let resume = if status == "busy" {
         format!(
             "После возвращения героя откройте «Развитие» → «{}» и проверьте остаток.",
             title.as_str().unwrap_or_default()
@@ -331,7 +349,7 @@ fn render<const N: usize>(
         "cover_selected":p.progress.cover,"skill_selected":p.progress.selected,"in_reserve":p.progress.in_reserve,
         "effect":effect,"level":p.progress.level,"uses":p.progress.uses,"cost":money(p.cost),"study_cost":money(p.study_cost),
         "gear_cost":money(p.gear_cost),"have":money(p.have),"missing":money(p.missing),
-        "change_hint":change,"resume_hint":resume,
+        "change_hint":change,"resume_hint":resume,"return_step":return_step,
         "nodes":nodes,"parts":parts.as_slice(),"milestones":milestones,"busy_reason":busy,"next":next,
         "branch":{"id":branch["id"],"selected":branch["selected"],"reason":branch["reason"],"requires":Research::GuildDrill.id()}
     }))
@@ -774,3 +792,7 @@ mod warning_tests {
         assert_eq!(free["next"]["id"], "mend");
     }
 }
+
+#[cfg(test)]
+#[path = "milestones/return_tests.rs"]
+mod return_tests;
