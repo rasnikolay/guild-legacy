@@ -22,9 +22,11 @@ var _transition := 1.0
 var _from: Vector3
 var _sky: Vector3
 var _mix := 0.0
+var _warehouse := preload("res://studio/desktop/warehouse.gd").new()
 
 
 func _ready() -> void:
+	$Yard.add_child(_warehouse)
 	visibility_changed.connect(_clear_hidden_motion)
 	set_time(0.0)
 
@@ -89,7 +91,11 @@ static func yard_transform(factor: float) -> Transform2D:
 
 
 func set_zoom(factor: float) -> void:
-	transform = yard_transform(factor)
+	frame_yard(yard_transform(factor))
+
+
+func frame_yard(view: Transform2D) -> void:
+	transform = view
 	$A.frame_haze(scale.x, PIVOT)
 	_frame_residents()
 
@@ -162,6 +168,7 @@ func _apply() -> void:
 	$Yard.visible = home and $A.visible
 	if $Yard.visible:
 		$Yard.set_environment(seconds, _sky)
+		_warehouse.modulate = Color("7488a8").lerp(Color.WHITE, _sky.x * (1.0 - 0.48 * _sky.y))
 	$B.visible = _mix > 0.0
 	for layer in [$A, $B, $Sun, $Rain]:
 		if layer != $A and layer != $B or layer.visible:

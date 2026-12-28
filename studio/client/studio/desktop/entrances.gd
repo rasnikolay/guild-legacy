@@ -1,16 +1,16 @@
 extends Control
 
 ## У фасада и вывески один адрес, один фокус и одна команда.
-const Outdoors := preload("res://studio/outdoors.gd")
+const Warehouse := preload("res://studio/desktop/warehouse.gd")
 const Yard := preload("res://places/a/yard.gd")
 const UI := preload("res://r02/insignia/interface.gd")
 const Art := preload("res://studio/desktop/facades.gd")
 const GATE := Vector2(880, 487)
-const STORE := Vector2(696, 548)
 signal entered(op: String)
 
 class Sign extends Button:
 	var facade := Rect2()
+	var direction := Vector2.ZERO
 	var start := Vector2.ZERO
 	var dragged := false
 
@@ -63,10 +63,10 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 
 
-func present(forge: bool, zoom: float, road_title: String) -> void:
+func present(forge: bool, camera: Transform2D, road_title: String) -> void:
 	_forge = forge
 	_road_title = road_title
-	_camera = Outdoors.yard_transform(zoom)
+	_camera = camera
 	_layout()
 
 
@@ -116,14 +116,32 @@ func _layout() -> void:
 	_arrange()
 
 
-func set_zoom(zoom: float) -> void:
-	_camera = Outdoors.yard_transform(zoom)
+func frame_yard(view: Transform2D) -> void:
+	_camera = view
 	_arrange()
 
 
 func _place(b: Sign, center: Vector2) -> void:
 	var area := Rect2(548, 92, 708, 536)
 	b.position = (center - b.size / 2).clamp(area.position, area.end - b.size).round()
+
+
+func _uncovered(front: Rect2, sign_rect: Rect2) -> Rect2:
+	if not front.intersects(sign_rect):
+		return front
+	# При сдвиге к краю мира вывеска остаётся в кадре и может оказаться
+	# поверх соседнего дома. Подсветка и щелчок занимают одну видимую часть.
+	var cut := front.intersection(sign_rect)
+	var best := Rect2()
+	for piece: Rect2 in [
+		Rect2(front.position, Vector2(front.size.x, cut.position.y - front.position.y)),
+		Rect2(front.position, Vector2(cut.position.x - front.position.x, front.size.y)),
+		Rect2(Vector2(front.position.x, cut.end.y), Vector2(front.size.x, front.end.y - cut.end.y)),
+		Rect2(Vector2(cut.end.x, front.position.y), Vector2(front.end.x - cut.end.x, front.size.y)),
+	]:
+		if piece.get_area() > best.get_area():
+			best = piece
+	return best
 
 
 func _arrange() -> void:
@@ -133,23 +151,38 @@ func _arrange() -> void:
 		_place(gate, Vector2(650, 464))
 		_place(store, Vector2(650, 576))
 	else:
-		_place(store, _camera * STORE)
+		var anchor := _camera * Warehouse.ORIGIN
+		anchor.x = minf(anchor.x, 1256 - store.size.x * 1.5 - 16)
+		anchor.y = minf((_camera * Warehouse.FRONT).position.y - store.size.y / 2 - 6, 330)
+		if _overlay_bottom > 0:
+			anchor.y = 480
+		_place(store, anchor)
 		var threshold := _camera * GATE + Vector2(0, 60)
 		threshold.x = maxf(threshold.x, store.position.x + store.size.x + 16 + gate.size.x / 2)
+		threshold.y = maxf(threshold.y, 496)
 		_place(gate, threshold)
-	for b: Sign in [gate, store]:
-		var height := minf(40, 100 - b.size.y) if _forecourt else 40.0
-		b.facade = Rect2(b.size.x / 2 - 28, -height, 56, height)
-		b.queue_redraw()
+	var height := minf(40, 100 - gate.size.y) if _forecourt else 40.0
+	gate.facade = Rect2(gate.size.x / 2 - 28, -height, 56, height)
+	gate.queue_redraw()
 	var front := _camera * Rect2(Yard.ORIGIN + Vector2(36, 68), Vector2(170, 80))
 	if _overlay_bottom > 0:
 		_place(smith, Vector2(650, 352))
 	else:
 		var roof := _camera * (Yard.ORIGIN + Vector2(100, 25))
-		_place(smith, roof - Vector2(0, 28))
+		roof.x = maxf(roof.x, store.position.x + store.size.x + 16 + smith.size.x / 2)
+		_place(smith, Vector2(roof.x, minf(roof.y - 28, 330)))
 	# Нельзя войти через отрисованную поверх здания сводку.
 	var top := maxf(92, _overlay_bottom + 4)
-	smith.facade = front.intersection(Rect2(540, top, 716, 628 - top))
+	var visible_yard := Rect2(540, top, 716, 640 - top)
+	var arch := gate.get_rect().grow_side(SIDE_TOP, height).grow(4)
+	store.facade = _uncovered((_camera * Warehouse.FRONT).intersection(visible_yard), arch)
+	store.facade = _uncovered(store.facade, smith.get_rect().grow(4))
+	store.facade.position -= store.position
+	var door := _camera * Warehouse.DOOR
+	store.direction = Vector2.ZERO if visible_yard.has_point(door) else store.get_rect().get_center().direction_to(door)
+	store.queue_redraw()
+	smith.facade = _uncovered(front.intersection(visible_yard), arch)
+	smith.facade = _uncovered(smith.facade, store.get_rect().grow(4))
 	smith.facade.position -= smith.position
 	smith.queue_redraw()
 

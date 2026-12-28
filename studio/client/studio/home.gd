@@ -57,6 +57,10 @@ var _person_name := ""
 var _chapter := {}
 var _focus_name := "begin"
 var _entrances := preload("res://studio/desktop/entrances.gd").new()
+const Panorama := preload("res://studio/desktop/panorama.gd")
+var _panorama := Panorama.new()
+const Outdoors := preload("res://studio/outdoors.gd")
+var _yard: Outdoors
 var _zoom_down: Button
 var _zoom_reset: Button
 var _zoom_up: Button
@@ -104,7 +108,12 @@ func _ready() -> void:
 	_entrances.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_buttons.merge(_entrances.actions)
 	_entrances.entered.connect(_request)
-	zoom_changed.connect(_entrances.set_zoom)
+	_panorama.changed.connect(_entrances.frame_yard)
+	_yard = get_node_or_null("../Outdoors") as Outdoors
+	if _yard:
+		_panorama.changed.connect(_yard.frame_yard)
+	_entrances.store.gui_input.connect(_start_drag)
+	visibility_changed.connect(_panorama.release)
 	_command("map", "Карта", Rect2(48, 548, 136, 48))
 	_buttons.map.hide()
 	_command("preset_open", "Связка", Rect2(48, 548, 136, 48))
@@ -127,10 +136,10 @@ func _ready() -> void:
 	_zoom_reset = _make_button("ZoomReset","100%",Rect2(794,650,78,46),false)
 	_zoom_up = _make_button("ZoomIn","+",Rect2(874,650,44,46),false)
 	_zoom_down.tooltip_text = "Отдалить двор"
-	_zoom_reset.tooltip_text = "Вернуться к 100%"
+	_zoom_reset.tooltip_text = "К исходному виду · 100%"
 	_zoom_up.tooltip_text = "Приблизить двор"
 	_zoom_down.pressed.connect(func(): _zoom_to(_target_zoom - 0.1))
-	_zoom_reset.pressed.connect(_zoom_to.bind(1.0))
+	_zoom_reset.pressed.connect(_center.bind(1.0))
 	_zoom_up.pressed.connect(func(): _zoom_to(_target_zoom + 0.1))
 	_place = _make_button("Place",VISTA[0],Rect2(928,650,138,46),false)
 	_weather = _make_button("Weather",WEATHER[0],Rect2(1076,650,180,46),false)
@@ -308,6 +317,8 @@ func _draw() -> void:
 
 
 func reset_focus() -> void:
+	_panorama.stop()
+	_panorama.zoom(_zoom, true)
 	_pressed_goal = {}
 	_focus_name = "begin"
 	_briefing.hide()
@@ -389,7 +400,23 @@ func _show_briefing() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or _busy or reports.visible or heroes.get_popup().visible:
+	if not is_visible_in_tree():
+		return
+	if _panorama.travel == Panorama.Travel.IN:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			_panorama.stop()
+			set_busy(false)
+			_entrances.store.grab_focus()
+		get_viewport().set_input_as_handled()
+		return
+	if _busy or reports.visible or heroes.get_popup().visible:
+		_panorama.release()
+		return
+	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_panorama.release()
+	if event is InputEventMouseMotion and _panorama.drag(event):
+		_entrances.store.dragged = true
+		get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventKey or not event.pressed:
 		return
@@ -400,6 +427,17 @@ func _input(event: InputEvent) -> void:
 		elif Navigation.details(event, _briefing.back, _briefing.body, _briefing.other if _briefing.route.disabled else _briefing.route):
 			get_viewport().set_input_as_handled()
 		return
+	if _panorama.travel == Panorama.Travel.OUT:
+		_panorama.stop()
+	if _entrances.visible and not event.is_command_or_control_pressed() and not event.alt_pressed:
+		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
+		if key == KEY_0:
+			_center(0.8)
+			get_viewport().set_input_as_handled()
+			return
+		if _panorama.step(key):
+			get_viewport().set_input_as_handled()
+			return
 	if event.keycode == KEY_F2 and not event.echo and not _about.disabled:
 		get_viewport().set_input_as_handled()
 		_show_briefing()
@@ -428,8 +466,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _request(op: String) -> void:
+	if _busy:
+		return
 	if _storage_hold:
-		if _busy or op not in ["begin", "bag", "saves"]:
+		if op not in ["begin", "bag", "saves"]:
 			return
 		if op == "begin":
 			requested.emit("resume_storage")
@@ -439,6 +479,11 @@ func _request(op: String) -> void:
 		reports.toggle()
 		return
 	reports.hide()
+	if op == "bag" and _yard and not _storage_hold:
+		_target_zoom = _zoom
+		_panorama.approach()
+		set_busy(true)
+		return
 	requested.emit(op)
 
 
@@ -458,6 +503,10 @@ func _switch_place() -> void:
 
 
 func set_busy(busy: bool) -> void:
+	if _panorama.travel in [Panorama.Travel.IN, Panorama.Travel.INSIDE]:
+		busy = true
+	if busy:
+		_panorama.release()
 	reports.set_busy(busy or _storage_hold)
 	runs.set_busy(busy or _storage_hold)
 	_busy = busy
@@ -470,9 +519,19 @@ func set_busy(busy: bool) -> void:
 	_place.disabled = busy or _storage_hold
 
 
+func _start_drag(event: InputEvent) -> void:
+	if _busy or not _entrances.is_visible_in_tree():
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.global_position.x >= 540:
+		if _panorama.travel == Panorama.Travel.OUT:
+			_panorama.stop()
+		_panorama.press(event.global_position)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if _busy or not is_visible_in_tree():
 		return
+	_start_drag(event)
 	if event is InputEventMagnifyGesture and event.factor > 0.0:
 		_zoom_to(_target_zoom * event.factor)
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [
@@ -484,19 +543,33 @@ func _gui_input(event: InputEvent) -> void:
 	accept_event()
 
 
+func _center(value: float) -> void:
+	_panorama.stop()
+	_panorama.zoom(_zoom, true)
+	_zoom_to(value)
+
+
 func _zoom_to(value: float) -> void:
 	if not _busy and is_visible_in_tree() and is_finite(value):
+		if _panorama.travel == Panorama.Travel.OUT:
+			_panorama.stop()
 		_target_zoom = clampf(value, 0.8, 2.0)
 
 
 func _process(delta: float) -> void:
-	if _busy or not is_visible_in_tree() or _target_zoom == _zoom:
+	if not is_visible_in_tree():
+		return
+	if _panorama.advance(delta):
+		requested.emit("bag")
+		return
+	if _busy or _target_zoom == _zoom:
 		return
 	_zoom = lerpf(_zoom, _target_zoom, 1.0 - exp(-18.0 * delta))
 	if absf(_target_zoom - _zoom) < 0.0001:
 		_zoom = _target_zoom
 	_zoom_reset.text = "%d%%" % roundi(_zoom * 100.0)
 	zoom_changed.emit(_zoom)
+	_panorama.zoom(_zoom)
 
 
 func message(text: String, failure := false) -> void:
@@ -708,7 +781,11 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 	_storage_hold = data.get("storage_hold", false) == true
 	if _storage_hold and _side:
 		_switch_place()
-	_entrances.present(data.forge, _zoom, "Продолжить" if _storage_hold else road)
+	if _storage_hold:
+		_panorama.stop()
+	elif focus_entry:
+		_panorama.back()
+	_entrances.present(data.forge, _panorama.view, "Продолжить" if _storage_hold else road)
 	_show_entrances()
 	set_busy(false)
 	if _storage_hold:
@@ -734,4 +811,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 
 func _navigation_hint(yard_line := "") -> void:
 	var keys := "F2 · Герой и цель     " + ("Esc · Во двор" if _side else "F3 · Фокус на воротах")
-	message(keys + "\nСтрелки · выбор     Enter · открыть     Esc · назад" if yard_line.is_empty() else yard_line + "\n" + keys)
+	var help := keys + "\nСтрелки · выбор     Enter · открыть     Esc · назад"
+	if not _side:
+		help += "\nWASD или перетаскивание · обзор     0 · весь двор"
+	message(help if yard_line.is_empty() else yard_line + "\n" + keys)

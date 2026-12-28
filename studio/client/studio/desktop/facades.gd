@@ -10,15 +10,22 @@ const TILE := Color("264456")
 
 
 static func paint(b: Button, op: String) -> void:
+	if not b.direction.is_zero_approx():
+		# У края кадра направление к двери остаётся частью той же вывески.
+		var radius := b.size.y * 0.11
+		var middle := Vector2(b.size.x - radius * 2.8, b.size.y / 2)
+		var tip: Vector2 = b.direction * radius
+		b.draw_polyline(PackedVector2Array([middle - tip + tip.orthogonal(), middle + tip,
+				middle - tip - tip.orthogonal()]), EDGE if b.disabled else GOLD, 2, true)
 	var area: Rect2 = b.facade
 	if not area.has_area():
 		return
 	var lit := not b.disabled and (b.has_focus() or b.is_hovered())
-	if op == "gear":
+	if op in ["gear", "bag"]:
 		if lit:
 			b.draw_rect(area, GOLD, false, 2, true)
 		return
-	var scale := minf(1, area.size.y / (40 if op in ["bag", "chapters"] else 108))
+	var scale := minf(1, area.size.y / (40 if op == "chapters" else 108))
 	b.draw_set_transform(Vector2(b.size.x * 0.5, 0), 0, Vector2.ONE * scale)
 	var trim := GOLD if lit else EDGE
 	match op:
@@ -32,13 +39,6 @@ static func paint(b: Button, op: String) -> void:
 			b.draw_line(Vector2(-60, -8), Vector2(60, -8), trim, 2)
 		"chapters":
 			_arch(b, 23, 16, trim)
-		"bag":
-			b.draw_rect(Rect2(-27, -32, 54, 32), INK)
-			b.draw_rect(Rect2(-24, -29, 48, 28), Color("8d5434"))
-			for x in [-19, 15]:
-				b.draw_rect(Rect2(x, -30, 4, 30), trim)
-			b.draw_rect(Rect2(-25, -19, 50, 4), INK)
-			b.draw_rect(Rect2(-4, -20, 8, 10), GOLD)
 	b.draw_set_transform(Vector2.ZERO)
 
 

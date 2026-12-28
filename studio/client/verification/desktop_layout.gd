@@ -32,11 +32,11 @@ func _expect(condition: bool, clue: String) -> void:
 func _mouse(pt: Vector2, down: bool, cancel := false) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_LEFT
-	event.position = pt
-	event.global_position = pt
+	event.position = root.get_final_transform() * pt
+	event.global_position = event.position
 	event.pressed = down
 	event.canceled = cancel
-	root.push_input(event, true)
+	root.push_input(event)
 
 
 func _key(code: Key, shift := false) -> void:
@@ -67,15 +67,22 @@ func _bounds() -> void:
 	reserved.append_array(home.runs._stop)
 	for share in home._shares:
 		reserved.append(share.get_parent())
+	var facades := []
 	for button: Button in doors.actions.values():
 		var rect := button.get_global_rect()
+		for earlier: Rect2 in facades:
+			_expect(not rect.intersects(earlier), "вывеска не должна перекрывать другой фасад " + button.name)
 		if button.facade.has_area():
 			var facade: Rect2 = button.facade
 			facade.position += rect.position
 			_expect(window.encloses(canvas * facade), "фасад должен оставаться видимым")
 			for other: Control in reserved:
 				if other.is_visible_in_tree():
-					_expect(not facade.intersects(other.get_global_rect()), "фасад не должен перекрывать управление")
+					_expect(not facade.intersects(other.get_global_rect()),
+							"фасад %s не должен перекрывать %s" % [button.name, other.name])
+			for earlier: Rect2 in facades:
+				_expect(not facade.intersects(earlier), "пересечение фасадов %s %s и %s" % [button.name, facade, earlier])
+			facades.append(facade)
 		if button in [doors.gate, doors.store, doors.smith]:
 			_expect(area.encloses(rect.grow(4)), "вывеска с фокусом должна помещаться на сцене 740")
 		_expect(window.encloses(canvas * rect.grow(4)), "вывеска должна оставаться внутри окна")
@@ -89,6 +96,27 @@ func _bounds() -> void:
 			if other.is_visible_in_tree():
 				_expect(not rect.grow(4).intersects(other.get_global_rect()), "вывески не должны перекрывать управление")
 		reserved.append(button)
+
+
+func _edges() -> void:
+	for key in [KEY_A, KEY_D]:
+		for i in 42:
+			_key(key)
+		for vertical in [KEY_W, KEY_S]:
+			for i in 24:
+				_key(vertical)
+			_bounds()
+	home._center(1.0)
+	home._process(1.0)
+
+
+func _door() -> void:
+	home.present(VIEW, true)
+	sent.clear()
+	var point := home._panorama.view * preload("res://studio/desktop/warehouse.gd").DOOR
+	_mouse(point, true)
+	_mouse(point, false)
+	_expect(sent == ["bag"], "щелчок по двери должен открыть сумку в окне " + str(root.size))
 
 
 func _busy_view() -> Dictionary:
@@ -200,7 +228,11 @@ func _run() -> void:
 			for i in range(8, 21):
 				_zoom(i / 10.0)
 				_bounds()
+			for zoom in [2.0, 1.0]:
+				_zoom(zoom)
+				_edges()
 		print("GL_DESKTOP_SIZE ", root.size, " ", home.size, " ", root.get_final_transform() * doors.gate.get_global_rect())
+		_door()
 	_clicks()
 	_layers()
 	if not failed and not errors.failed:

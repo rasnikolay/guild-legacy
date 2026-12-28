@@ -70,6 +70,9 @@ func _return_to(button: Button) -> bool:
 	_key(KEY_ESCAPE)
 	if not await _page("home"):
 		return false
+	if button == game.get_node("Home")._entrances.store:
+		for i in 16:
+			await process_frame
 	return _check(button.has_focus(), "Esc должен вернуть фокус к исходному входу")
 
 
@@ -97,23 +100,27 @@ func _forge(home: Control) -> bool:
 	return _check(game.snapshot == before, "просмотр кузницы не должен менять кампанию")
 
 
-func _run() -> void:
+func _start() -> bool:
 	var args := OS.get_cmdline_user_args()
 	if not _check(args.size() == 1 and DisplayServer.get_name() == "headless", "режим проверки"):
-		return
+		return false
 	var dir := args[0].simplify_path()
 	var folder := DirAccess.open(dir)
 	if not _check(dir.is_absolute_path() and dir.get_file().begins_with("gl-studio-") and folder != null, "папка проверки"):
-		return
+		return false
 	folder.include_hidden = true
 	if not _check(folder.get_directories().is_empty() and folder.get_files() == PackedStringArray([".gl-test"])
 			and not folder.is_link(".gl-test"), "только новая тестовая папка"):
-		return
+		return false
 	game = load("res://studio/main.tscn").instantiate()
 	game.studio_root = dir.path_join("r02-studio-v4")
 	game.muted = true
 	root.add_child(game)
-	if not await _page("home"): return
+	return await _page("home")
+
+
+func _run() -> void:
+	if not await _start(): return
 	var home = game.get_node("Home")
 	var yard = game.get_node("Outdoors")
 	var doors = home._entrances
