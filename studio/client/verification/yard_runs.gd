@@ -21,8 +21,11 @@ func _check() -> void:
 	var data := {"runs":rows, "hero_id":"4", "heroes":[{"id":"4", "name":"А"}, {"id":"1", "name":"А"},
 		{"id":"2", "name":"Б"}, {"id":"3", "name":"В"}], "tempo":{"new_speed":2, "cleared_speed":4}}
 	yard.present(data)
-	if not yard._names[0].text.contains("[Место 5 · А]") or not yard.buttons[0].text.contains("зал 1/3"):
+	if not yard._names[0].text.contains("[№4 · А (место 5)]") or not yard.buttons[0].text.contains("зал 1/3"):
 		_fail("При одинаковых именах отряд должен показывать выбранное место и зал")
+		return
+	if Runs._party(["4","1"], {"4":"А","1":"А"}, "4") != "[№4 · А (место 1)]   ·   №1 · А (место 2)":
+		_fail("При перестановке тёзок номер героя должен сохраниться")
 		return
 	var caption := Home._pace_caption(data)
 	if not caption.contains("сейчас 2 · после закрытия 1") or not caption.contains("новое ×2 · пройденное ×4"):

@@ -91,7 +91,7 @@ static func _party(slots: Array, names: Dictionary, selected: Variant) -> String
 		if label.is_empty():
 			label = "№" + id
 		elif names.values().count(label) > 1:
-			label = "Место %d · %s" % [seat + 1, label]
+			label = "№%s · %s (место %d)" % [id, label, seat + 1]
 		if id == selected:
 			label = "[" + label + "]"
 		labels.append(label)
