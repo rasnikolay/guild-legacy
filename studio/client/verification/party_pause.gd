@@ -3,6 +3,7 @@ extends SceneTree
 # Входные кадры вымышленные. Ход соседнего отряда передаёт сеанс.
 const Receipt := preload("res://r02/receipt/receipt.gd")
 const Fight := preload("res://r02/fight/fight.gd")
+const Field := preload("res://r02/field/field.gd")
 const GEAR := {"wide":false, "chest":false, "gloves":false, "boots":false}
 var fight: Fight
 var requests := []
@@ -66,6 +67,9 @@ func _run() -> void:
 	fight.live = true
 	fight.tempo_requested.connect(func(run: Dictionary): requests.append(run))
 	fight.failed.connect(func(reason: String): failures.append(reason))
+	if "impact" in OS.get_cmdline_user_args():
+		await _impact()
+		return
 	if "guard_audio" in OS.get_cmdline_user_args():
 		await _guard_audio()
 		return
@@ -466,4 +470,81 @@ func _guard_audio() -> void:
 	await create_timer(0.15).timeout
 	await process_frame
 	print("GL_PARTY_GUARD_AUDIO_OK")
+	quit(0)
+
+
+# Два автора на одном силуэте, один из них задевает ещё одну цель.
+# Проверяется отрисованный кадр в изолированном окне, без расчёта боя.
+func _impact() -> void:
+	var start := _frame(["1","2"], 75)
+	start.run.attempt_id = "81"
+	start.heroes[0].build.secondary = "sweep"
+	start.targets[0].max_shield = 12
+	start.targets[0].shield = 12
+	fight.start(self, 2, start, GEAR, true)
+	var field: Field = fight._field
+	var frame := start.duplicate(true)
+	frame.tick = 79
+	frame.run.tick = 79
+	frame.targets[0].shield = 0
+	frame.targets[0].hp = 14
+	frame.targets[1].hp = 14
+	var first := {"kind":"contact","attack":"sweep","tick":76,"start_tick":60,"contact_tick":76,
+		"actor_id":0,"victim_id":1,"target_id":1,"action_id":5,"damage":0,"hp":18,"shield_loss":8,"shield":4}
+	var next := {"kind":"contact","attack":"basic","tick":76,"start_tick":60,"contact_tick":76,
+		"actor_id":101,"victim_id":1,"target_id":1,"action_id":6,"damage":4,"hp":14,"shield_loss":4,"shield":0}
+	var second := first.duplicate()
+	second.merge({"victim_id":2,"target_id":2,"damage":5,"hp":14,"shield_loss":0,"shield":0}, true)
+	frame.events = [first, next, second, next.duplicate()]
+	var wrong := frame.duplicate(true)
+	wrong.run.attempt_id = "82"
+	field.present(wrong)
+	if field._contacts.get_child_count() != 0:
+		_fail("Чужая попытка не должна запускать отклик")
+		return
+	fight.apply_live(frame)
+	await RenderingServer.frame_post_draw
+	var hits := field._contacts.get_children()
+	if hits.size() != 3 or not failures.is_empty():
+		_fail("Нужны три разных попадания без повтора пакета")
+		return
+	if (not hits[0].fan or hits[1].fan or not hits[2].fan or hits[0].facet != 0
+			or hits[1].facet != 1 or hits[2].facet != -1 or hits[0].broken or not hits[1].broken
+			or hits[2].broken or not field._members[0]._model._wide_press):
+		_fail("Грани и раскол должны совпасть с получателями и последним снятием щита")
+		return
+	var advancing := frame.duplicate(true)
+	advancing.events = []
+	advancing.run.paused = true
+	advancing.tick = 83
+	advancing.run.tick = 83
+	field.present(advancing)
+	field.present(frame)
+	if hits[0].response != 1.0 or field._contacts.get_children() != hits:
+		_fail("Пауза и повторный снимок не меняют отклик")
+		return
+	advancing.run.paused = false
+	for i in range(1, 8):
+		advancing.tick = 79 + 4 * i
+		advancing.run.tick = advancing.tick
+		field.present(advancing)
+		if i < 7 and (field._contacts.get_child_count() != 3 or not is_equal_approx(hits[0].response, (7 - i) / 7.0)):
+			_fail("Отклик должен угасать по активным кадрам")
+			return
+	if field._contacts.get_child_count() != 0:
+		_fail("После седьмого кадра отклик и старый след должны исчезнуть")
+		return
+	var blocked := {"kind":"contact","attack":"counter","tick":108,"start_tick":92,"contact_tick":108,
+		"actor_id":1,"victim_id":101,"target_id":1,"action_id":9,"damage":0,"hp":28,"threat":"pressure",
+		"blocked":2,"raw_damage":2,"cover_blocked":2,"cover_actor_id":0,"cover_action_id":8}
+	advancing.events = [blocked]
+	advancing.tick = 111
+	advancing.run.tick = 111
+	field.present(advancing)
+	var shield = field._contacts.get_child(0)
+	if shield.school == null or shield.school._source != 0 or shield.school._cover != 2 or shield.victim_id != 101:
+		_fail("Поглощение должно остаться у получателя с точным автором")
+		return
+	fight.stop()
+	print("GL_PARTY_IMPACT_OK")
 	quit(0)
