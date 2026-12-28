@@ -1,9 +1,18 @@
 extends Node2D
 
+@export var terrace: Texture2D
 var _configured := false
 
 
 func _ready() -> void:
+	if terrace != null:
+		# Основание стены на y≈250, за дальним рядом построек. Исходная
+		# сцена без подмены сохраняет свои камни, фонари и передний план.
+		$Depth.texture = terrace
+		$Depth.scale = Vector2(1280,820) / terrace.get_size()
+		$Depth.position = Vector2(0,-100)
+		for layer in [$Middle,$Ground,$Rear,$Frame,$Left,$Right,$West,$East,$Reflection,$ReflectionB]:
+			layer.hide()
 	if not _configured:
 		set_environment(0.0, 1.0, 0.0, 0.0)
 
@@ -23,6 +32,15 @@ func set_environment(seconds: float, daylight: float, rain: float, wind: float) 
 	var gust := sin(t * 1.48) + 0.34 * sin(t * 3.09 + 1.2)
 	var sway := 0.012 + 0.073 * breeze
 	var drift := sin(t * 0.18) * (26.0 + 17.0 * breeze)
+
+	if terrace != null:
+		$Depth.modulate = Color("394e79").lerp(Color.WHITE,day) * cloud
+		$Air.modulate = Color(far,0.12 + 0.39 * wet)
+		$Air.position = Vector2(300 + drift, 18 + 4 * sin(t * 0.23))
+		$Wet.modulate = Color(far, wet * (0.54 + 0.035 * sin(t * 2.71)))
+		$Sun.modulate = Color(Color.WHITE, sun * (0.24 + 0.025 * gust))
+		$Sun.position = Vector2(25 + 95 * sway * gust,207 + 3 * sin(t * 0.78))
+		return
 
 	$Depth.modulate = far
 	$Air.modulate = Color(far, 0.45 + 0.36 * wet + 0.08 * sin(t * 0.31))

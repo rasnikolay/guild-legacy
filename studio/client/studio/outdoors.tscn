@@ -12,11 +12,13 @@
 [ext_resource type="Script" path="res://places/a/yard.gd" id="9_yard"]
 
 [ext_resource type="Script" path="res://places/a/residents.gd" id="10_residents"]
+[ext_resource type="Texture2D" path="res://places/a/terrace.png" id="11_terrace"]
 
 [node name="Outdoors" type="Node2D"]
 script = ExtResource("1_outdoors")
 
 [node name="A" parent="." instance=ExtResource("2_far")]
+terrace = ExtResource("11_terrace")
 
 [node name="Yard" type="Node2D" parent="."]
 script = ExtResource("9_yard")
