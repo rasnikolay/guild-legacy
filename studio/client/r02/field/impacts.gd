@@ -155,3 +155,62 @@ static func pressure_sides(view: Dictionary, contacts: Node2D, motions: Dictiona
 			result[actors[0]] = side
 			result[actors[1]] = -side
 	return result
+
+
+# Только первое объявленное действие из scenarios::clock. Само совпадение
+# времени не создаёт ни замаха, ни отпечатка.
+const TRACK_STEPS := 28
+
+
+static func _opening(route: int, actor: int, move) -> bool:
+	if move.attack != "counter" or move.id <= 0:
+		return false
+	if route == 9:
+		return actor in [1, 4] and move.threat == "pressure" and move.start == 24 and move.due == 40
+	if route == 8:
+		return ((actor == 3 and move.threat == "flank" and move.start == 26 and move.due == 46)
+			or (actor == 1 and move.threat == "pressure" and move.start == 38 and move.due == 54))
+	return false
+
+
+# Вызывается после расстановки фигур, только на новом снимке. Сохраняем
+# след на земле независимо от короткой жизни клинка и от фокуса игрока.
+static func opening_tracks(previous: Dictionary, route: int, tick: int, steps: int, motions: Dictionary,
+		targets: Dictionary, members: Dictionary, contacts: Node2D) -> Dictionary:
+	var result := {}
+	for id in previous:
+		var row: Dictionary = previous[id]
+		if not row.landed:
+			continue
+		var left := roundi(row.strength * TRACK_STEPS) - steps
+		if left > 0:
+			result[id] = row.duplicate()
+			result[id].strength = float(left) / TRACK_STEPS
+	for id in targets:
+		var source = targets[id]
+		var move = motions.get(id)
+		if move == null or not _opening(route, id, move):
+			continue
+		var victim: int = move.aim
+		if move.struck:
+			# Только новый принятый контакт. Полный блок тоже оставляет след.
+			var confirmed := false
+			for hit in contacts.get_children():
+				if (hit.actor_id == id and hit.action_id == move.id and hit.tick == move.due
+						and hit.tick > tick - steps and hit.tick <= tick and hit._move == "counter"
+						and hit._threat == move.threat and (hit.hp_loss > 0 or hit.guarded)):
+					victim = hit.victim_id
+					confirmed = true
+					break
+			if not confirmed:
+				continue
+		elif (source.down or not members.has(victim) or members[victim].down
+				or tick < move.start or tick >= move.due):
+			continue
+		if not members.has(victim):
+			continue
+		result[id] = {"actor_id":id, "action_id":move.id, "victim_id":victim,
+			"origin":source.position, "target":members[victim].position, "radius":source._radius,
+			"threat":move.threat, "light":source._light, "landed":move.struck, "strength":1.0,
+			"phase":1.0 if move.struck else float(tick - move.start) / (move.due - move.start)}
+	return result
