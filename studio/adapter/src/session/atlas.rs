@@ -314,7 +314,7 @@ impl FindRetry {
     }
 }
 
-fn loot(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
+fn loot(s: &State, offer: &Offer, normal: Option<&Offer>) -> Result<Vec<Value>, String> {
     offer.loot.iter().map(|row|{
         let spec=row.spec;
         let chance=row.percent;
@@ -337,12 +337,16 @@ fn loot(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
             Some(Property::Shield(n)) => format!("{part} · +{n} к урону обычного удара по цели со щитом."),
             None => format!("{part} · Постоянный бонус после экипировки."),
         };
-        Ok(json!({
+        let mut item_row = json!({
             "name":gear::item_title(&item),"quality":quality,"color":gear::color(spec.quality),
             "slot":item.slot() as usize,"shape":names::shape(&item),"wide":gear::wide(&item),
             "stat":format!("{stat} +{}", item.value()),"detail":detail,"chance":format!("{chance} %"),
             "percent":chance,"goal_key":goal_key
-        }))
+        });
+        if let Some(base) = normal.and_then(|o| o.loot.iter().find(|l| l.spec == spec)) {
+            item_row["normal_percent"] = base.percent.into();
+        }
+        Ok(item_row)
     }).collect()
 }
 
@@ -446,10 +450,13 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
     let active_contribution = focus.and_then(|goal| active_contribution(s, goal));
     let mut open = Vec::new();
     let mut routes = Vec::new();
-    for v in variants() {
+    let offers = variants()
+        .map(|v| offer(s, prefix, v))
+        .collect::<Result<Vec<_>, _>>()?;
+    for offer in &offers {
+        let v = offer.variant;
         let id = v.route;
         let difficulty = v.difficulty;
-        let offer = offer(s, prefix, v)?;
         let current = s.run_ids().into_iter().find(|&n| {
             s.context(n)
                 .is_some_and(|c| (c.key.route, c.key.difficulty) == (id, difficulty))
@@ -457,7 +464,15 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         let active = current.is_some();
         let unlocked = active || offer.unlocked;
         let available = s.can_dispatch() && offer.locked_reason.is_empty();
-        let pool = loot(s, &offer);
+        let normal = offers.iter().find(|other| {
+            offer.unlocked
+                && difficulty > 0
+                && other.unlocked
+                && other.grant.route == id
+                && other.grant.difficulty == 0
+                && other.variant.location_id == v.location_id
+        });
+        let pool = loot(s, offer, normal);
         let key = if available && pool.is_ok() {
             offer.key.clone()
         } else {
@@ -539,11 +554,11 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
             HINT.get(usize::from(id)).copied().unwrap_or(v.location)
         };
         let previews = if !key.is_empty() && matches!(id, 2 | 6..=9) {
-            openings(s, &offer)?
+            openings(s, offer)?
         } else {
             Vec::new()
         };
-        routes.push(json!({"openings":previews,"payout":payout,
+        let mut row = json!({"openings":previews,"payout":payout,
             "id":id,"difficulty":difficulty,"title":v.title,"location":v.location,"location_id":v.location_id,
             "scene_id":v.scene_id,"battle_id":v.battle_id,"condition":v.condition,"grant_version":grant.version,
             "repeat_condition":match v.repeat_gate {
@@ -556,7 +571,20 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
             "wins":offer.wins.to_string(),"best":best,"detail":detail,
             "goal":goal,"reward":reward,"danger":if unlocked {v.danger}else{""},
             "loot_note":note,"loot":pool.unwrap_or_default()
-        }));
+        });
+        // Начальные условия открытого пути доступны и при занятом строе.
+        if unlocked
+            && let Ok((shield, bonus)) =
+                manual_scenario(guild_systems::drops::atlas_data::Departure {
+                    key: grant,
+                    completed: offer.wins,
+                    goal: None,
+                })
+                .and_then(|scenario| scenario.risk())
+        {
+            row["risk"] = json!({"final_shield":shield,"hp_bonus_percent":bonus});
+        }
+        routes.push(row);
     }
     let edges: Vec<_> = open_edges(&open)
         .into_iter()
