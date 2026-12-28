@@ -3,7 +3,7 @@ use crate::gear::card;
 use guild_systems::{
     campaign::{FOUNDER, State},
     ids::{HeroId, ItemId},
-    inventory::{Item, Slot},
+    inventory::{Item, Location, Slot},
     stats::stats,
 };
 use serde_json::{Value, json};
@@ -37,7 +37,8 @@ pub fn view_for(
 ) -> Result<Value, String> {
     let roster = s.roster()?;
     let person = roster.hero(hero).map_err(|_| "Герой недоступен.")?;
-    let busy = s.locks()?.busy().heroes.contains(&hero);
+    let locks = s.locks()?;
+    let busy = locks.busy().heroes.contains(&hero);
     if window.is_some_and(|(slot, _)| slot >= SLOTS.len()) {
         return Err("Неизвестное место снаряжения.".into());
     }
@@ -69,8 +70,12 @@ pub fn view_for(
             group.later.push(item);
         }
     }
-    if seeking.is_some() {
-        return Err("Вещь не найдена.".into());
+    if let Some(id) = seeking {
+        return Err(match s.inventory.location(id) {
+            Some(Location::Equipped(_, _)) => "Вещь надета на другого героя. Обновите отчёт.",
+            _ => "Вещь не найдена.",
+        }
+        .into());
     }
 
     let current = stats(equipped, &person.progress);
@@ -105,6 +110,8 @@ pub fn view_for(
     result["slots"] = Value::Array(slots.into());
     if let Some(id) = focus {
         result["focus_id"] = id.get().to_string().into();
+        result["find_compare"] =
+            crate::company::impact::find_compare(s, &roster, &locks, hero, &current, id)?;
     }
     Ok(result)
 }

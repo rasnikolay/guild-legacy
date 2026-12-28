@@ -3,9 +3,12 @@
 use super::{HeroId, ItemId, Loadouts, Preset, Roster, STALE, Value, json, label};
 use guild_systems::{
     campaign::State,
-    inventory::Location,
+    forge::{self, Action, Change as ForgeChange, ForgeError},
+    inventory::{InventoryError, Item, Location},
     loadouts::{Plan, references},
-    roster::company::Exchange,
+    roster::company::{Exchange, Locks},
+    stats::Stats,
+    treasury::TreasuryError,
 };
 
 pub(crate) fn protection(roster: &Roster, sets: &[Loadouts], id: ItemId) -> Vec<String> {
@@ -18,6 +21,93 @@ pub(crate) fn protection(roster: &Roster, sets: &[Loadouts], id: ItemId) -> Vec<
             format!("{owner} · {} · {name}", preset as usize + 1)
         })
         .collect()
+}
+
+// Здесь нет ключа оплаты. При переходе кузница заново проверит именно этот ID.
+fn sharpen(s: &State, item: &Item, current: &Stats, bonus: u32) -> Value {
+    let preview = match forge::preview(
+        &s.inventory,
+        &s.treasury,
+        s.revision,
+        item.id(),
+        Action::Sharpen,
+    ) {
+        Ok(p) => p,
+        Err(error) => {
+            let reason = match error {
+                ForgeError::Treasury(TreasuryError::ForgeLocked) => {
+                    "Кузница откроется после первой победы."
+                }
+                ForgeError::Inventory(InventoryError::LevelLimit) => "Достигнут предел заточки.",
+                _ => "Заточка недоступна. Обновите снаряжение.",
+            };
+            return json!({"allowed":false,"reason":reason});
+        }
+    };
+    let (ForgeChange::Sharpen { after, cost, .. }, Ok(diff)) =
+        (preview.change(), current.preview_sharpen(item))
+    else {
+        return json!({"allowed":false,"reason":"Сравнение недоступно."});
+    };
+    let balance = preview.balance_after().ok();
+    let have = preview.balance_before();
+    json!({"allowed":balance.is_some(),"reason":if balance.is_some(){""}else{"Для заточки не хватает ресурсов."},
+        "gold":cost.gold,"metal":cost.metal,"level":after.level(),
+        "missing_gold":cost.gold.saturating_sub(have.gold),"missing_metal":cost.metal.saturating_sub(have.metal),
+        "balance_after":balance.map(|b|json!({"gold":b.gold.to_string(),"metal":b.metal.to_string()})),
+        "basic":diff.after.basic(1,false),"hp":diff.after.start_hp(30).saturating_add(bonus)})
+}
+
+/// Сравниваем с фактическим местом героя, включая случай уже надетой находки.
+pub(crate) fn find_compare(
+    s: &State,
+    roster: &Roster,
+    locks: &Locks,
+    hero: HeroId,
+    current: &Stats,
+    focus: ItemId,
+) -> Result<Value, String> {
+    let found = s.inventory.item(focus).ok_or(STALE)?;
+    let worn = current.equipment().get(found.slot());
+    let person = roster.hero(hero).map_err(|_| STALE)?;
+    let bonus = s
+        .loadouts
+        .iter()
+        .find(|pair| pair.owner() == hero)
+        .ok_or(STALE)?
+        .selection()
+        .health_bonus();
+    let reason = locks
+        .guard(&s.inventory, Some(hero), &[focus])
+        .err()
+        .unwrap_or("");
+    let mut items = Vec::new();
+    for item in worn
+        .into_iter()
+        .filter(|old| old.id() != focus)
+        .chain([found])
+    {
+        let id = item.id();
+        let (owner_id, owner_name) = match s.inventory.location(id) {
+            Some(Location::Storage) => (String::new(), "Склад"),
+            Some(Location::Equipped(owner, _)) if owner == hero => {
+                (hero.get().to_string(), person.name.as_str())
+            }
+            _ => return Err("Вещь сменила владельца. Обновите отчёт.".into()),
+        };
+        let stats = current.compare_item(item).map_err(|_| STALE)?.after;
+        let offer = match locks.guard(&s.inventory, None, &[id]) {
+            Ok(()) => sharpen(s, item, current, bonus),
+            Err(message) => json!({"allowed":false,"reason":message}),
+        };
+        items.push(json!({"id":id.get().to_string(),"title":label(*item),"owner_id":owner_id,"owner_name":owner_name,
+            "sets":protection(roster,&s.loadouts,id),"pinned":item.pinned(),"level":item.level(),
+            "basic":stats.basic(1,false),"hp":stats.start_hp(30).saturating_add(bonus),"sharpen":offer}));
+    }
+    Ok(
+        json!({"hero_id":hero.get().to_string(),"hero_name":person.name,"focus_id":focus.get().to_string(),
+        "worn_id":worn.map(|i|i.id().get().to_string()).unwrap_or_default(),"reason":reason,"items":items}),
+    )
 }
 
 fn rows(
