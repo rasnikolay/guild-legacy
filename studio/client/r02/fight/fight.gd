@@ -79,14 +79,10 @@ func _mark_member() -> void:
 	for i in heroes.size():
 		if int(heroes[i].actor_id) != _observed_actor:
 			continue
-		# Общая кромка у строки цели сверху и строки приёмов снизу.
-		# Маркер не меняет выбранную отрядом цель и не заслоняет здоровье.
-		var span := _party_hud.size
-		var ends := [Vector2(350, 15 + i * 24), Vector2(span.x - 12, span.y - 76 + i * 27)]
-		for tip: Vector2 in ends:
-			_party_hud.draw_polyline(PackedVector2Array([
-				tip + Vector2(6, -6), tip, tip + Vector2(6, 6),
-			]), Color("#92ffff"), 3, true)
+		var tip := Vector2(586, _party_hud.row_center(i))
+		_party_hud.draw_polyline(PackedVector2Array([
+			tip + Vector2(6, -6), tip, tip + Vector2(6, 6),
+		]), Color("#92ffff"), 3, true)
 		return
 
 
@@ -97,16 +93,19 @@ func _layout_watch() -> void:
 	_back.position = Vector2(12, 18)
 	_back.size = Vector2(48, 44)
 	Interface.button(_mute, "secondary")
-	# Сдвигаем только левый край. Подписи приёмов привязаны к правому.
 	_party_hud.offset_left = 68
 	$HUD/Top/Hero.position.x = 72
 	for row: Control in [$HUD/Top/Location, $HUD/Top/Resources]:
-		row.offset_left = 438
+		row.offset_left = 666
 		row.offset_right = -322
 	Interface.label($HUD/Top/Location, "title")
+	$HUD/Top/Location.add_theme_font_size_override("font_size", 19)
+	$HUD/Top/Location.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for label: Label in [$HUD/Top/Resources/Gold, $HUD/Top/Resources/Metal,
 			$HUD/Bottom/Status, $HUD/Bottom/Message, $HUD/Bottom/Action/Skill, $HUD/Bottom/Action/Time]:
 		Interface.label(label, "body")
+	$HUD/Top/Resources/Gap.hide()
+	$HUD/Top/Resources.add_theme_constant_override("separation", 4)
 	$HUD/Top/Resources/Gold.add_theme_color_override("font_color", Color("#ffda95"))
 	$HUD/Top/Resources/Metal.add_theme_color_override("font_color", Color("#c6dced"))
 	$HUD/Bottom/Status.add_theme_color_override("font_color", Color("#ffda95"))
@@ -556,10 +555,24 @@ func _show_hud() -> void:
 		panel.gold = str(balance.gold)
 		panel.metal = str(balance.metal)
 	_hud.present(panel)
+	# У общего HUD широкая строка сумм. Здесь часть её занимает отряд.
+	# Полные значения остаются в подсказках общего HUD.
+	for amount: Label in [$HUD/Top/Resources/Gold, $HUD/Top/Resources/Metal]:
+		if amount.custom_minimum_size.x > 112:
+			amount.custom_minimum_size.x = 112
+			amount.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_mark_tempo(_speed, _resume)
 	_party_hud.present(_view)
 	$HUD/Top/Hero.visible = not _party_hud.visible
 	$HUD/Bottom/Action.visible = not _party_hud.visible
+	# В старых одиночных снимках справа остаётся прежняя шкала.
+	var grouped := _party_hud.visible
+	_mute.anchor_top = 1.0 if grouped else 0.0
+	_mute.anchor_bottom = _mute.anchor_top
+	_mute.offset_top = -72 if grouped else 96
+	_mute.offset_bottom = -28 if grouped else 140
+	for label: Label in [$HUD/Bottom/Message, $HUD/Bottom/Status]:
+		label.offset_right = -226 if grouped else -312
 
 
 func _controls_enabled() -> bool:
