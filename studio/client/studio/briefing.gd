@@ -178,7 +178,6 @@ func _arrange() -> void:
 	route.position.y = body.position.y + height + 24
 	other.position.y = route.position.y
 	_panel.size.y = (route.position.y + route.size.y if route.visible else body.position.y + height) + 32 - _panel.position.y
-	body.focus_mode = FOCUS_ALL if height == limit else FOCUS_NONE
 	preload("res://studio/navigation.gd").link([[back], [body], [route, other]])
 
 
