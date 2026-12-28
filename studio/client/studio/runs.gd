@@ -6,6 +6,7 @@ signal stop_repeat(id: String)
 
 const Strip := preload("res://r02/insignia/party_strip.gd")
 const Episodes := preload("res://r02/receipt/episodes.gd")
+const Interface := preload("res://r02/insignia/interface.gd")
 var _reviews: Array[Button] = []
 var _sources: Array = []
 var _held := []
@@ -70,16 +71,14 @@ func mount(host: Control, compact: bool) -> void:
 			b.add_theme_font_size_override("font_size", 15)
 			b.add_theme_constant_override("line_spacing", 0)
 			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			for state in ["normal", "hover", "pressed", "disabled"]:
-				var box := StyleBoxFlat.new()
-				box.bg_color = Color("#18323b") if state == "hover" else Color("#0c1c25ed")
-				box.border_color = Color("#e6c488") if state == "hover" else Color("#516267")
-				box.set_border_width_all(1)
-				box.content_margin_left = 180
-				box.content_margin_right = 12
-				box.content_margin_top = 20
-				box.content_margin_bottom = 0
-				b.add_theme_stylebox_override(state, box)
+			var box := StyleBoxEmpty.new()
+			box.content_margin_left = 180
+			box.content_margin_right = 12
+			box.content_margin_top = 20
+			box.content_margin_bottom = 0
+			b.add_theme_stylebox_override("normal", box)
+			for action in [b, stop, review]:
+				Interface.button(action, "secondary")
 
 
 static func _party(slots: Array, names: Dictionary, selected: Variant) -> String:
@@ -115,7 +114,8 @@ func present(home: Dictionary, current := "") -> void:
 		var b := buttons[i]
 		b.visible = i < runs.size() and (not _compact or runs.size() > 1)
 		if not _compact:
-			_reviews[i].hide()
+			if not b.visible:
+				_reviews[i].hide()
 			var bonus: bool = b.visible and runs[i].get("bonus", false) and runs[i].get("can_decline", false)
 			var away_only: bool = b.visible and runs[i].get("away", false) and not runs[i].get("repeat", false)
 			_stop[i].visible = b.visible and (bonus or away_only or runs[i].get("repeat", false))
@@ -168,14 +168,15 @@ func present(home: Dictionary, current := "") -> void:
 			var rooms := Episodes.rooms(row)
 			var window := Episodes.rear(row)
 			_sources.append([row.id, row.get("attempt_id"), row.get("cycle"), row.room])
-			if not row.get("bonus", false) and (not rooms.is_empty() or not window.is_empty()):
+			_reviews[i].visible = not row.get("bonus", false) and (not rooms.is_empty() or not window.is_empty())
+			if _reviews[i].visible:
 				var review := _reviews[i]
 				review.position = Vector2(-222 if _stop[i].visible else -158, i * 70)
 				review.size = Vector2(58 if _stop[i].visible else 148, 64)
-				review.text = "Разбор\nзала" if window.is_empty() else "Тыл\n№%s" % window.hero_id
+				review.text = ("Залы" if _stop[i].visible else "Разбор зала") if window.is_empty() else "Тыл"
 				review.clip_text = true
 				review.tooltip_text = "Завершённые залы · " + str(row.title) if window.is_empty() else Episodes.caption(window)
-				review.show()
+				review.accessibility_name = review.tooltip_text
 			var strip := b.get_child(0) as Strip
 			strip.visible = row.get("paused") is bool
 			if strip.visible:
@@ -185,7 +186,30 @@ func present(home: Dictionary, current := "") -> void:
 			b.text = "%s\n%s" % [where, "Смотреть" if status.is_empty() else status + "   ·   Смотреть"]
 		b.tooltip_text = "%s · %s · %s" % [who, where, status]
 		b.accessibility_name = "Смотреть · " + b.tooltip_text
+	if not _compact:
+		_link_rows()
 	set_busy(false)
+
+
+func _link_rows() -> void:
+	# Нельзя оставить ссылку на исчезнувший разбор при смене вылазки.
+	var above := {}
+	for i in _ids.size():
+		var left: Button
+		for action: Button in [_reviews[i], _stop[i], buttons[i]]:
+			if not action.visible:
+				continue
+			action.focus_neighbor_left = action.get_path_to(left) if left else NodePath()
+			action.focus_neighbor_right = NodePath()
+			if left:
+				left.focus_neighbor_right = left.get_path_to(action)
+			left = action
+			var upper: Button = above.get(action.position.x)
+			action.focus_neighbor_top = action.get_path_to(upper) if upper else NodePath()
+			action.focus_neighbor_bottom = NodePath()
+			if upper:
+				upper.focus_neighbor_bottom = upper.get_path_to(action)
+			above[action.position.x] = action
 
 
 func set_busy(busy: bool) -> void:
