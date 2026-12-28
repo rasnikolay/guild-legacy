@@ -317,3 +317,48 @@ fn семь_личных_рубежей_должны_сохранить_свой
         );
     }
 }
+
+#[test]
+fn снятие_афк_после_обеспечения_цели_должно_сохранить_выход_без_нового_цикла() {
+    let mut s = linked();
+    s.treasury = guild_systems::treasury::Treasury::from_validated(
+        Amount { gold: 12, metal: 3 },
+        s.treasury.wins(),
+    );
+    let b = s.sequence();
+    let a = b - 1;
+    for _ in 0..2 {
+        s = results(&s).settle(&s).unwrap();
+    }
+    let mut only_b = results(&s);
+    let active = only_b.pending.iter_mut().find(|r| r.run_id == a).unwrap();
+    active.member_reports.clear();
+    active.tick = 0;
+    active.used = 0;
+    let funded = only_b.settle(&s).unwrap();
+    assert_eq!(funded.run_ids(), [a]);
+    let mut row = json!({});
+    rotation::describe(&mut row, &funded, a);
+    assert_eq!(row["repeat"], false);
+    assert_eq!(row["away"], true);
+    assert_eq!(row["stop_reason"], Halt::Funded.message());
+    let mut draft = funded.clone();
+    rotation::stop(&mut draft, a).unwrap();
+    let mut reopened = decode(&encode(&draft).unwrap()).unwrap();
+    assert!(!Live::restore(&reopened).unwrap().waiting());
+    assert_eq!(reopened.trails.company.runs, funded.trails.company.runs);
+    rotation::describe(&mut row, &reopened, a);
+    assert_eq!(row["away"], false);
+    assert_eq!(row["repeat"], false);
+    assert_eq!(row["stop_reason"], Halt::Funded.message());
+    assert!(rotation::stop(&mut reopened, a).is_err());
+    assert_eq!(reopened, draft);
+    let end = results(&reopened).settle(&reopened).unwrap();
+    assert!(end.run_ids().is_empty());
+    assert_eq!(end.sequence(), b);
+    assert_eq!(end.treasury.wins(), s.treasury.wins() + 2);
+    assert_eq!(
+        end.trails.company.series.orders[&a].halt,
+        Some(Halt::Funded)
+    );
+}

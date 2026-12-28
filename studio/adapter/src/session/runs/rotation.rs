@@ -27,22 +27,28 @@ pub(in crate::session) fn describe(view: &mut Value, s: &State, n: u64) {
     });
 }
 
+pub(super) fn stop(next: &mut State, id: u64) -> Result<(), String> {
+    let attempt = next.attempt_for(id).ok_or(STALE)?;
+    let order = next
+        .trails
+        .company
+        .series
+        .orders
+        .get_mut(&attempt)
+        .ok_or(STALE)?;
+    if order.halt.is_some() && order.clock.interval_start().is_none() {
+        return Err(STALE.into());
+    }
+    // После достижения цели остаётся только разрешение на перерыв.
+    order.stop(order.halt.unwrap_or(Halt::Manual));
+    next.revision = next.revision.checked_add(1).ok_or(STALE)?;
+    Ok(())
+}
+
 impl Session {
     pub(in crate::session) fn stop_repeat(&mut self, id: u64) -> Result<Value, String> {
         let mut next = self.live.snapshot(&self.state)?;
-        let attempt = next.attempt_for(id).ok_or(STALE)?;
-        let order = next
-            .trails
-            .company
-            .series
-            .orders
-            .get_mut(&attempt)
-            .ok_or(STALE)?;
-        if order.halt.is_some() {
-            return Err(STALE.into());
-        }
-        order.stop(Halt::Manual);
-        next.revision = next.revision.checked_add(1).ok_or(STALE)?;
+        stop(&mut next, id)?;
         self.persist(next)?;
         self.open_page(Page::Home)?;
         Ok(self.reply("home", Value::Null))
