@@ -48,21 +48,61 @@ static func personal(row: Dictionary, won: bool) -> PackedStringArray:
 	return lines
 
 
+static func moment(view: Dictionary) -> Dictionary:
+	if not view.get("battle") is Dictionary:
+		return {}
+	var hit: Variant = view.battle.get("moment")
+	if not hit is Dictionary or int(hit.tick) < 0 or int(hit.tick) >= int(view.get("steps", 0)):
+		return {}
+	for row in view.get("members", []):
+		if row.hero_id != hit.hero_id:
+			continue
+		var text := "Зал %d · шаг %d · " % [view.battle.room, hit.tick]
+		if hit.attack == "counter":
+			text += "%s по герою %s · блок %d · потеря здоровья %d · осталось %d" % [
+				THREATS.get(hit.threat, "удар"), row.name, hit.blocked, hit.damage, hit.hp]
+		else:
+			var attacks := {"power_strike":"Мощный удар", "sweep":"Размах", "basic":"Обычный удар",
+				"brace_hit":"Защитный удар", "sunder":"Пробой"}
+			text += "%s · %s по врагу №%d · урон %d · осталось здоровья %d" % [
+				row.name, attacks.get(hit.attack, "Удар"), hit.victim_id, hit.damage, hit.hp]
+			if hit.shield_loss > 0 or hit.shield > 0:
+				text += " · щит %d → %d" % [hit.shield + hit.shield_loss, hit.shield]
+		return {"hero":row.hero_id, "text":text}
+	return {}
+
+
 static func comparison(view: Dictionary, index: int) -> String:
-	if not view.get("previous") is Dictionary:
-		return ""
-	var prior: Dictionary = view.previous
-	if not prior.get("battle") is Dictionary or not prior.get("members") is Array:
-		return ""
+	if not view.get("comparable", false):
+		var reason: String = view.get("compare_reason", "")
+		return "Без сравнения · " + (reason if not reason.is_empty() else "нет подтверждённой пары попыток.")
+	var prior: Variant = view.get("previous")
+	if not prior is Dictionary or not prior.get("battle") is Dictionary or not prior.get("members") is Array:
+		return "Нет сохранённого итога для сравнения."
+	if view.has("source_attempt") and view.source_attempt != prior.get("attempt_id"):
+		return "Исходная попытка №%s недоступна для сравнения." % view.source_attempt
 	for field in ["route_id", "difficulty", "grant_version"]:
 		if not view.has(field) or view[field] != prior.get(field):
-			return ""
-	if view.battle.room != prior.battle.room or view.members.size() != prior.members.size():
-		return ""
-	for i in view.members.size():
-		if view.members[i].hero_id != prior.members[i].hero_id:
-			return ""
+			return "Изменился маршрут, сложность или таблица наград."
+	if view.battle.room != prior.battle.room or view.battle.get("rules_version") != prior.battle.get("rules_version"):
+		return "Разные залы или правила боя."
 	var now: Dictionary = view.members[index]
-	var old: Dictionary = prior.members[index]
-	return "Прошлая попытка → эта · тот же зал и состав\nПотери здоровья %d → %d · блок %d → %d · прерывания %d → %d" % [
-		old.damage_taken, now.damage_taken, old.blocked, now.blocked, old.interrupted, now.interrupted]
+	var old := {}
+	for member in prior.members:
+		if member.hero_id == now.hero_id:
+			old = member
+			break
+	if old.is_empty() or now.hero_id not in prior.get("slots", []) or now.hero_id not in view.get("slots", []):
+		return "Нет двух записей этого героя в строю."
+	var lines := PackedStringArray()
+	lines.append("Попытки №%s → №%s · %s → %s · шаги за поход %s → %s" % [
+		prior.attempt_id, view.attempt_id, "победа" if prior.won else "поражение",
+		"победа" if view.won else "поражение", prior.steps, view.steps])
+	lines.append("%s · зал %d · место %d → %d · здоровье в конце %d → %d" % [
+		now.name, view.battle.room, prior.slots.find(now.hero_id) + 1, view.slots.find(now.hero_id) + 1, old.hero_hp, now.hero_hp])
+	lines.append("Потери здоровья %d → %d · блок %d → %d · прерывания %d → %d" % [
+		old.damage_taken, now.damage_taken, old.blocked, now.blocked, old.interrupted, now.interrupted])
+	if old.get("facts") is Dictionary and now.get("facts") is Dictionary:
+		lines.append("Урон здоровью %d → %d · снято щита %d → %d" % [
+			old.facts.hp_dealt, now.facts.hp_dealt, old.facts.shield_removed, now.facts.shield_removed])
+	return "\n".join(lines)
