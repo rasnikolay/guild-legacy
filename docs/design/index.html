@@ -164,6 +164,8 @@ for(const link of document.querySelectorAll('[data-open]'))link.addEventListener
 });
 q('#close').onclick=()=>viewer.close();
 viewer.addEventListener('close',()=>{
+  // Между close() и событием игрок мог открыть другую карточку.
+  if(viewer.open)return;
   surface.replaceChildren();
   frame=null;
   selected?.focus({preventScroll:true});

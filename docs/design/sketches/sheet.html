@@ -326,6 +326,52 @@ button:hover .chev{color:#fff3c9}
 #role{pointer-events:none}
 #sheet[data-screen=gear] .itemDelta p{font-variant-numeric:tabular-nums}
 
+@media (min-width:698px) and (max-height:705px), (min-width:1400px) and (max-height:765px){
+ header{padding-block:4px;min-height:64px}
+ .member{min-height:54px;padding-block:2px}
+ #room{min-height:clamp(592px,100vh - 70px,684px)}
+ #stage .rail .art{width:clamp(48px,12.5vh - 35px,58px)}
+ #sheet{padding-block:12px}
+ #details{gap:8px}
+ #classes{margin-bottom:8px}
+ .companion{min-height:44px}
+ #details>section,#details>.equipmentLink,#details>.bottomLinks{padding-top:8px}
+ .lineTitle{margin-bottom:6px}
+ #sheet[data-screen=gear] .comparison{min-height:74px}
+ #sheet[data-screen=gear] #details{gap:6px}
+}
+
+@media (min-width:819px){
+ #party .member{width:max-content;min-width:168px}
+}
+@media (min-width:1000px) and (max-height:661px){
+ #room{min-height:406px;height:calc(100vh - 70px)}
+ #stage{grid-template-columns:112px minmax(0,1fr) 112px;padding:4px}
+ #view{margin:-4px -6px}
+ #stage .rail .art{width:42px;flex-shrink:0;margin:0}
+ #stage .rail .tile{display:flex;align-items:center;gap:4px}
+ #right .tile{flex-direction:row-reverse}
+ #stage .slotLabel{white-space:normal;line-height:16px}
+ #sheet{padding:10px 18px;min-height:0}
+ #classes button{min-height:40px}
+ #details{min-height:0;overflow-y:auto;scrollbar-color:#ad905c #10212d;scrollbar-width:thin;padding:4px;margin:-4px}
+ #details>section,#details>.equipmentLink,#details>.bottomLinks,#sheet[data-screen=gear] .trial{padding-top:4px}
+ #details .lineTitle{margin-bottom:2px}
+ #details .compInfo h3{margin-bottom:4px}
+ #details .compInfo p{margin-top:4px}
+ #details .statRow{min-height:22px}
+ #details .runeLink,#details .stoneChoice{min-height:68px;padding-block:4px}
+ #details .runeArt{width:46px}
+ #sheet[data-screen=gear] .comparison{min-height:62px}
+ #sheet[data-screen=gear] .itemDelta{min-height:70px}
+ #sheet[data-screen=gear] #details{gap:4px}
+ #sheet[data-screen=gear] .optionRow{min-height:44px}
+ #sheet[data-screen=gear] .optionRow button{flex-direction:row;align-items:center;gap:4px;padding:2px 6px;min-height:40px}
+ #sheet[data-screen=gear] .optionRow .art{width:32px;margin:0}
+ #sheet[data-screen=gear] .statRow{line-height:20px}
+ #sheet[data-screen=gear] .lineTitle{margin-bottom:2px}
+}
+
 </style></head>
 <body>
 <svg class="defs" aria-hidden="true"><defs>
@@ -656,7 +702,7 @@ function parts(a,b){
  return `<div class="setInfo">${[0,2].map(f=>`<span>${families[f].name} <b>${a.parts[f]}${b&&b.parts[f]!==a.parts[f]?' → '+b.parts[f]:''}/8</b></span>`).join('')}</div>`
 }
 function companionInfo(){
- return `<section class="compInfo"><h3>Рост спутника</h3>${dataRow('Общий уровень спутников',16)}${dataRow('Личный предел Ивара',14)}<p class="note">Редкий · 2 звезды. После возвышения Ивар сможет получить ещё 2 уровня без повторной оплаты.</p></section>`
+ return `<section class="compInfo"><h3>Рост спутника</h3>${dataRow('Общий уровень спутников',16)}${dataRow('Личный предел Ивара',14)}<p class="note">Редкий · 2 звезды. После возвышения сразу получит 16-й уровень.</p></section>`
 }
 function overview(){
  const a=model();
