@@ -1343,6 +1343,9 @@ mod ordered {
         let heal = &v["members"][0]["facts"]["best_heal"];
         assert_eq!(heal["primary"]["hero_id"], "1");
         assert_eq!(heal["extra"]["hero_id"], "2");
+        // По одному применению в каждом из трёх залов, включая действие на две цели.
+        assert_eq!(v["members"][0]["healing"]["mastery"], "3");
+        assert_eq!(v["members"][1]["healing"]["mastery"], "0");
         let mut facts = crate::wire::decisions::read(&end, n).unwrap();
         end.trails.company.decisions.remove(&n);
         facts[0].best_heal.as_mut().unwrap().tick = 100;
@@ -1351,6 +1354,24 @@ mod ordered {
         h.tick = 88;
         h.extra.as_mut().unwrap().hero_id = HeroId::new(3).unwrap();
         assert!(crate::wire::decisions::record(&mut end, n, &facts).is_err());
+    }
+    #[test]
+    fn прежний_итог_не_должен_подменять_пропуск_измеренным_нулём() {
+        let (_, a) = triple();
+        let mut end = finish(&a);
+        let n = end.last.unwrap().attempt;
+        end.trails.company.decisions.remove(&n);
+        end.trails.company.moments.remove(&n);
+        let mut rows = [crate::arena::DecisionFacts::default(); 3];
+        rows[1].shield_contacts = Some(0);
+        crate::wire::decisions::record(&mut end, n, &rows).unwrap();
+        let v = views::archived(&copy(&end), n).unwrap();
+        let facts = &v["members"][0]["facts"];
+        assert!(facts.get("shield_contacts").is_none());
+        assert!(facts.get("shield_break").is_none());
+        assert!(facts.get("best_heal").is_none());
+        assert_eq!(v["members"][1]["facts"]["shield_contacts"], 0);
+        assert!(v["battle"].get("moment").is_none());
     }
     #[test]
     fn запас_должен_вместить_итог_тройки_с_контактами_по_пяти_целям() {
