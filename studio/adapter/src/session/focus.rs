@@ -51,7 +51,10 @@ pub(super) fn home(s: &State, hero: HeroId, page: &str, home: &mut Value) {
     }
     // У разных кампаний могут совпасть и номер героя, и ревизия.
     home["campaign_id"] = s.campaign.to_string().into();
-    if matches!(page, "progress" | "map" | "bag" | "forge" | "receipt" | "gear") {
+    if matches!(
+        page,
+        "progress" | "map" | "bag" | "forge" | "receipt" | "gear"
+    ) {
         return;
     }
     home["focus"] = current(s, hero, "").unwrap_or(Value::Null);

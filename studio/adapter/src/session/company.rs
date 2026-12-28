@@ -186,7 +186,7 @@ impl Session {
 mod tests;
 
 #[cfg(test)]
-mod pair_tests {
+pub(super) mod pair_tests {
     use super::*;
     use guild_systems::{
         campaign::{FOUNDER, State},
@@ -196,7 +196,7 @@ mod pair_tests {
         skills::Pair,
     };
 
-    fn prepared() -> State {
+    pub(in crate::session) fn prepared() -> State {
         let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
         s.skills.pair_study = true;
         s.trails

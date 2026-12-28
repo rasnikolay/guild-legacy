@@ -276,3 +276,106 @@ mod role_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod pair_try {
+    use super::*;
+    use crate::{
+        company::pairs,
+        session::{company::pair_tests::prepared, focus},
+    };
+    use guild_systems::{
+        campaign::{FOUNDER, State},
+        inventory::Slot,
+        skills::focus::Research,
+    };
+
+    fn rows(s: &State) -> Value {
+        pairs::view(s, FOUNDER, "progress").unwrap()
+    }
+
+    #[test]
+    fn примерка_из_развития_должна_изменить_только_действующую_связку_после_подтверждения() {
+        let mut s = prepared();
+        s.trails.company.focus = Some(Research::Watch);
+        let original = s.clone();
+        let before = rows(&s);
+        assert_eq!(before[0]["can_try"], false);
+        assert_eq!(before[1]["can_try"], true);
+        let plan = Plan::new(&s, FOUNDER, Preset::Second, None).unwrap();
+        let offer = loadout_offer(&s, &plan, "gear", false).unwrap();
+        assert_eq!(offer["preset"], before[1]["preset"]);
+        assert_eq!(offer["pair_before"]["id"], before[0]["selected"]);
+        assert_eq!(offer["pair_after"]["id"], before[1]["selected"]);
+        assert_ne!(offer["pair_before"], offer["pair_after"]);
+        assert_eq!(offer["role_before"], offer["role_after"]);
+        assert_eq!(offer["before"], offer["after"]);
+        assert_eq!(offer["before_skills"], offer["after_skills"]);
+        assert_eq!(s, original);
+        let mut next = s;
+        assert!(plan.apply(&mut next).unwrap());
+        let after = rows(&next);
+        assert_eq!(after[1]["active"], true);
+        assert_eq!(after[1]["can_try"], false);
+        assert_eq!(after[0]["can_try"], true);
+        assert_eq!(next.trails.company.focus, original.trails.company.focus);
+        assert_eq!(next.inventory, original.inventory);
+        assert_eq!(next.treasury, original.treasury);
+        assert_eq!(next.skills, original.skills);
+    }
+
+    #[test]
+    fn занятость_должна_закрыть_переход_к_сохранённой_связке() {
+        let mut busy = prepared();
+        busy.active = Some(guild_systems::campaign::Checkpoint {
+            attempt: 2,
+            encounter: 1,
+            completed_steps: 0,
+        });
+        assert_eq!(rows(&busy)[1]["can_try"], false);
+    }
+
+    #[test]
+    fn целая_связка_не_должна_открывать_примерку_при_утрате_другой_вещи_набора() {
+        let mut s = prepared();
+        let plan = Plan::new(&s, FOUNDER, Preset::Second, None).unwrap();
+        let id = s.loadouts[0].get(Preset::Second).slots[Slot::Chest as usize].unwrap();
+        s.inventory.unequip(FOUNDER, id).unwrap();
+        s.inventory.remove_from_storage(id).unwrap();
+        let row = &rows(&s)[1];
+        assert_eq!(row["reason"], "");
+        assert_eq!(row["can_try"], false);
+        assert!(loadout_offer(&s, &plan, "old", false).is_err());
+    }
+
+    #[test]
+    fn утрата_части_должна_оставить_снятие_выбора_без_примерки() {
+        let mut s = prepared();
+        let id = s.loadouts[0].get(Preset::Second).slots[Slot::Gloves as usize].unwrap();
+        s.inventory.unequip(FOUNDER, id).unwrap();
+        s.inventory.remove_from_storage(id).unwrap();
+        let row = &rows(&s)[1];
+        assert_eq!(row["can_try"], false);
+        assert_ne!(row["reason"], "");
+        let key = row["choices"][0]["key"].as_str().unwrap();
+        let (remove, _, _) = pairs::preview(&s, FOUNDER, "progress", key).unwrap();
+        let inventory = s.inventory.clone();
+        remove.apply(&mut s).unwrap();
+        assert_eq!(rows(&s)[1]["selected"], "none");
+        assert_eq!(rows(&s)[0]["active"], true);
+        assert_eq!(s.inventory, inventory);
+    }
+
+    #[test]
+    fn примерка_должна_различать_кампании_при_одинаковой_ревизии() {
+        let s = prepared();
+        let mut home = json!({"revision":s.revision.to_string()});
+        focus::home(&s, FOUNDER, "gear", &mut home);
+        assert_eq!(home["campaign_id"], s.campaign.to_string());
+        assert!(home.get("focus").is_none());
+        let plan = Plan::new(&s, FOUNDER, Preset::Second, None).unwrap();
+        let mut other = s.clone();
+        other.campaign = std::num::NonZeroU128::new(2).unwrap();
+        assert!(loadout_offer(&other, &plan, "old", false).is_err());
+    }
+}
