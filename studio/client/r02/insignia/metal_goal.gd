@@ -52,7 +52,7 @@ func present(item: Dictionary, account: Dictionary, have: int, cost: int, previe
 	var slot: Variant = item.get("slot")
 	if not id is String or not id.is_valid_int() or int(id) <= 0 or have < 0 or cost <= 0:
 		return
-	if not (slot is int or slot is float) or slot not in [0,1,2,3]:
+	if not (slot is int or slot is float) or not (slot >= 0 and slot <= 3) or slot != int(slot):
 		return
 	var owner: Variant = item.get("owner_id")
 	if owner is String and owner.is_valid_int() and int(owner) > 0:
