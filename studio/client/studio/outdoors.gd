@@ -10,6 +10,7 @@ const SKY := [
 const PERIOD := 48.0
 const SPAN := 6.4
 const LINE := Vector2(0.986, 0.167)
+const PIVOT := Vector2(854, 412)
 var _has_snapshot := false
 var _has_roster := false
 var _two_groups := false
@@ -80,14 +81,16 @@ func set_gear(gear: Dictionary) -> void:
 	$Actors/Hero.set_shapes(gear.get("shapes", {}))
 
 
-func set_zoom(factor: float) -> void:
+static func yard_transform(factor: float) -> Transform2D:
 	# При 80% пейзаж заполняет всё окно. При приближении остаются на месте
 	# плечи героя, а место, дождь и следы на земле движутся вместе с ним.
-	var pivot := Vector2(854, 412)
 	var framing := clampf(factor, 0.8, 2.0) / 0.8
-	scale = Vector2.ONE * framing
-	position = pivot * (1.0 - framing)
-	$A.frame_haze(framing, pivot)
+	return Transform2D(0.0, Vector2.ONE * framing, 0.0, PIVOT * (1.0 - framing))
+
+
+func set_zoom(factor: float) -> void:
+	transform = yard_transform(factor)
+	$A.frame_haze(scale.x, PIVOT)
 	_frame_residents()
 
 

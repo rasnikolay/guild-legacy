@@ -20,7 +20,7 @@ const GOLD := Color("e6c488")
 const LIGHT := Color("f7edda")
 const MUTED := Color("b0c6c7")
 const WEATHER := ["Погода · Авто", "Ясно", "Облачно", "Дождь", "Ночь"]
-const VISTA := ["Двор", "Терраса"]
+const VISTA := ["На террасу", "Во двор"]
 const SOUND_TOGGLE := preload("res://features/sound_toggle/sound_toggle.tscn")
 
 var _guild: Label
@@ -56,6 +56,7 @@ var _picker_dirty := false
 var _person_name := ""
 var _chapter := {}
 var _focus_name := "begin"
+var _entrances := preload("res://studio/desktop/entrances.gd").new()
 var _zoom_down: Button
 var _zoom_reset: Button
 var _zoom_up: Button
@@ -66,12 +67,12 @@ var _storage_hold := false
 
 
 func _ready() -> void:
-	_label("Наследие гильдии", Rect2(98, 24, 151, 44), 16, GOLD)
-	_command("chapters", "Главы", Rect2(250, 24, 117, 44))
-	_buttons.chapters.tooltip_text = "Главы · продолжить путешествие"
+	_label("Наследие гильдии", Rect2(98, 24, 260, 44), 16, GOLD)
 	_command("saves", "Кампании", Rect2(375, 24, 149, 44))
-	_guild = _label("", Rect2(48, 72, 476, 40), 26, LIGHT)
-	GuildUI.label(_guild, "title")
+	_guild = _label("", Rect2(48, 72, 476, 40), 32, Color("fff0d1"))
+	var title := SystemFont.new()
+	title.font_names = PackedStringArray(["Georgia", "Times New Roman", "DejaVu Serif"])
+	_guild.add_theme_font_override("font", title)
 	add_child(_badge)
 	_badge.position = Vector2(48, 120)
 	_badge.size = Vector2(36, 36)
@@ -99,20 +100,19 @@ func _ready() -> void:
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary.max_lines_visible = 3
 	_summary.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_command("begin", "Выбрать путь", Rect2(48, 376, 476, 60), true)
-	_command("map", "Карта", Rect2(360, 376, 164, 60))
+	add_child(_entrances)
+	_entrances.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_buttons.merge(_entrances.actions)
+	_entrances.entered.connect(_request)
+	zoom_changed.connect(_entrances.set_zoom)
+	_command("map", "Карта", Rect2(48, 548, 136, 48))
 	_buttons.map.hide()
-	_command("preset_open", "Связка", Rect2(360, 376, 164, 60))
+	_command("preset_open", "Связка", Rect2(48, 548, 136, 48))
 	_buttons.preset_open.hide()
 	_buttons.preset_open.tooltip_text = "Сравнить сохранённые наборы и подготовить отправку"
-	_command("bag", "Сумка", Rect2(48, 448, 232, 44))
-	_command("gear", "Снаряжение", Rect2(292, 448, 232, 44))
-	_command("progress", "Развитие", Rect2(48, 500, 232, 44))
-	_command("receipt", "Итоги", Rect2(292, 500, 232, 44))
+	_command("journal", "Справочник", Rect2(196, 548, 144, 48), false)
+	_command("receipt", "Итоги", Rect2(352, 548, 172, 48), false)
 	_buttons.receipt.hide()
-	_command("trial", "Пробный бой", Rect2(48, 552, 232, 44))
-	_buttons.trial.tooltip_text = "Без наград"
-	_command("journal", "Справочник", Rect2(292, 552, 232, 44))
 	_info = _label("Готовим кампанию…", Rect2(48, 612, 476, 94), 17, MUTED)
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_info.max_lines_visible = 4
@@ -190,6 +190,7 @@ func _ready() -> void:
 	add_child(reports)
 	reports.visibility_changed.connect(_show_shares)
 	add_child(_briefing)
+	_briefing.visibility_changed.connect(_show_entrances)
 	_briefing.dismissed.connect(_about.grab_focus)
 	_briefing.route_requested.connect(chapter_requested.emit)
 	_briefing.lesson_requested.connect(lesson_requested.emit)
@@ -251,16 +252,12 @@ func _cycle_mark(button: Button) -> void:
 				tip + Vector2(2,-4) * side]), GOLD, 1.5, true)
 
 
-func _command(op: String, caption: String, area: Rect2, primary := false) -> void:
-	var button := _make_button(op.capitalize(),caption,area,primary,not primary)
-	if op in ["bag", "gear", "progress", "receipt", "trial", "journal"]:
-		var ink := _style(Color("10222ba8"), Color("7794975e"), 49)
-		ink.set_border_width_all(0)
-		ink.border_width_bottom = 1
-		button.add_theme_stylebox_override("normal", ink)
-	_buttons[op]=button
+func _command(op: String, caption: String, area: Rect2, icon := true) -> void:
+	var button := _make_button(op.capitalize(),caption,area,false,icon)
+	_buttons[op] = button
 	button.pressed.connect(_request.bind(op))
-	button.draw.connect(_mark.bind(button,op))
+	if icon:
+		button.draw.connect(_mark.bind(button,op))
 
 
 func _mark(b: Button, op: String) -> void:
@@ -276,37 +273,10 @@ func _mark(b: Button, op: String) -> void:
 			line=PackedVector2Array([Vector2(-11,-7),Vector2(-4,-10),Vector2(4,-7),Vector2(11,-10),Vector2(11,7),Vector2(4,10),Vector2(-4,7),Vector2(-11,10),Vector2(-11,-7)])
 			for x in [-4,4]:
 				b.draw_line(center+Vector2(x,-7),center+Vector2(x,7),color,1.3,true)
-		"begin":
-			center.x=b.size.x-32
-			line=PackedVector2Array([Vector2(-6,-8),Vector2(3,0),Vector2(-6,8)])
-			color=Color("4c331c")
-		"bag":
-			line=PackedVector2Array([Vector2(-9,-5),Vector2(-7,10),Vector2(7,10),Vector2(9,-5),Vector2(-9,-5)])
-			b.draw_arc(center+Vector2(0,-5),5,PI,TAU,16,color,1.5,true)
-		"gear":
-			line=PackedVector2Array([Vector2(0,-11),Vector2(10,-7),Vector2(8,3),Vector2(0,12),Vector2(-8,3),Vector2(-10,-7),Vector2(0,-11),Vector2(0,7)])
-		"chapters":
-			for j in 3:
-				b.draw_circle(center+Vector2(-9+j*9,8-j*7),3,color)
-			line=PackedVector2Array([Vector2(-9,8),Vector2(-9,1),Vector2(9,1),Vector2(9,-10)])
-		"journal":
-			line=PackedVector2Array([Vector2(-11,-9),Vector2(0,-6),Vector2(11,-9),Vector2(11,7),Vector2(0,10),Vector2(-11,7),Vector2(-11,-9)])
-			b.draw_line(center+Vector2(0,-6),center+Vector2(0,10),color,1.5,true)
-		"progress":
-			line=PackedVector2Array([Vector2(-11,3),Vector2(0,-9),Vector2(11,3)])
-			b.draw_line(center+Vector2(0,-9),center+Vector2(0,10),color,1.5,true)
-			b.draw_circle(center+Vector2(0,9),2.5,color)
 		"saves":
 			line=PackedVector2Array([Vector2(-9,-7),Vector2(-9,9),Vector2(9,9),Vector2(9,-7),Vector2(-9,-7)])
 			b.draw_line(center+Vector2(-6,-11),center+Vector2(6,-11),color,1.5,true)
 			b.draw_line(center+Vector2(-4,-2),center+Vector2(4,-2),color,1.5,true)
-		"receipt":
-			b.draw_circle(center,9,color,false,1.6,true)
-			line=PackedVector2Array([Vector2(0,-6),Vector2(0,0),Vector2(5,2)])
-		"trial":
-			b.draw_circle(center,10,color,false,1.5,true)
-			b.draw_circle(center,5,color,false,1.3,true)
-			b.draw_circle(center,1.8,color)
 	if line.size()>1:
 		for i in line.size():
 			line[i]+=center
@@ -387,6 +357,26 @@ func _show_shares() -> void:
 	_show_practice()
 	for i in _shares.size():
 		_shares[i].get_parent().visible = not reports.visible and not _share_text[i].text.is_empty()
+	_show_entrances()
+
+
+func _show_entrances() -> void:
+	_entrances.visible = _side == 0 and not reports.visible and not _briefing.visible
+	if _entrances.visible:
+		_entrances.fit_overlays(_overlay_bottom(), not _share_text[0].text.is_empty())
+
+
+func _overlay_bottom() -> float:
+	var bottom := 0.0
+	for button in runs.buttons:
+		if button.visible:
+			bottom = maxf(bottom, runs.position.y + button.get_rect().end.y)
+	for line in _share_text:
+		if not line.text.is_empty():
+			bottom = maxf(bottom, line.get_parent().get_rect().end.y)
+	if _buttons.practice.visible:
+		bottom = maxf(bottom, _buttons.practice.get_rect().end.y)
+	return bottom
 
 
 func _show_briefing() -> void:
@@ -414,12 +404,23 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_show_briefing()
 		return
+	if event.keycode == KEY_ESCAPE and _side != 0 and not event.echo:
+		get_viewport().set_input_as_handled()
+		_switch_place()
+		_entrances.gate.grab_focus()
+		return
+	if event.keycode == KEY_F3 and not event.echo and _entrances.visible and not _storage_hold:
+		get_viewport().set_input_as_handled()
+		_entrances.gate.grab_focus()
+		return
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
 		return
-	var rows := [[_buttons.chapters, _buttons.saves, _buttons.guild_goal, _mute], [heroes, _about], [_buttons.begin, _buttons.map, _buttons.preset_open],
-		[_buttons.bag, _buttons.gear], [_buttons.progress, _buttons.receipt, _buttons.practice], [_buttons.trial, _buttons.journal]]
+	var rows := [[_buttons.saves, _buttons.guild_goal, _mute], [heroes, _about],
+		[_buttons.begin, _buttons.progress, _buttons.trial],
+		[_buttons.map, _buttons.preset_open, _buttons.journal, _buttons.receipt], [_buttons.practice]]
 	for i in runs.buttons.size():
 		rows[i + 1].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])
+	rows.append_array(_entrances.rows())
 	rows.append([_settings, _zoom_down, _zoom_reset, _zoom_up, _place, _weather])
 	Navigation.link(rows)
 	if Navigation.move(get_viewport().gui_get_focus_owner(), event.keycode):
@@ -449,7 +450,10 @@ func _switch_weather() -> void:
 
 func _switch_place() -> void:
 	_side=1-_side
-	_place.text=VISTA[_side]
+	_place.text = VISTA[_side]
+	_show_entrances()
+	if not _storage_hold:
+		_navigation_hint()
 	place_changed.emit(_side)
 
 
@@ -463,6 +467,7 @@ func set_busy(busy: bool) -> void:
 		_buttons[op].disabled = busy or (_storage_hold and op not in ["begin", "bag", "saves"])
 	for control: Button in [_settings, _zoom_down,_zoom_reset,_zoom_up,_place,_weather]:
 		control.disabled=busy
+	_place.disabled = busy or _storage_hold
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -691,9 +696,8 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		text.accessibility_name = text.tooltip_text
 	_show_practice()
 	var active := int(data.room) > 0 and not data.has("runs")
-	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Выбрать путь"
+	var road := "К бою · %d / 3" % data.room if active else "Выбрать путь"
 	_buttons.preset_open.visible = not active and data.get("has_preset", false)
-	_buttons.begin.size.x = 300 if active or _buttons.preset_open.visible else 476
 	_buttons.begin.tooltip_text = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"
 	_buttons.map.visible = active
 	_buttons.map.tooltip_text = "Отряд, маршруты, добыча и шансы"
@@ -701,18 +705,18 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 	var caption := reports.update_rows(rows, data.get("runs", []))
 	_buttons.receipt.text = caption if reports.has_rows() else "Итог вылазки"
 	_buttons.receipt.visible = data.last or reports.has_rows()
-	_buttons.progress.size.x = 232 if _buttons.receipt.visible else 476
-	_buttons.gear.tooltip_text="Сравнить вещи и открыть кузницу" if data.forge else "Кузница откроется после первой победы"
 	_storage_hold = data.get("storage_hold", false) == true
+	if _storage_hold and _side:
+		_switch_place()
+	_entrances.present(data.forge, _zoom, "Продолжить" if _storage_hold else road)
+	_show_entrances()
 	set_busy(false)
 	if _storage_hold:
 		reports.hide()
 		_buttons.preset_open.hide()
 		_buttons.map.hide()
-		_buttons.begin.size.x = 476
-		_buttons.begin.text = "Продолжить походы"
 		_buttons.begin.tooltip_text = "Проверить место в сохранении и продолжить с остановленного шага."
-		message("Походы остановлены. Освободите место в сохранении через разбор в сумке. Затем нажмите «Продолжить походы».", true)
+		message("Походы остановлены. Откройте склад, освободите место через разбор в сумке и нажмите «Продолжить».", true)
 		if focus_entry and is_visible_in_tree():
 			_buttons.bag.grab_focus()
 		return
@@ -721,6 +725,13 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		return
 	var focus: Button = _about if _focus_name == "about" else _buttons.get(_focus_name,_buttons.begin)
 	if focus_entry and is_visible_in_tree():
-		(focus if focus.visible else _buttons.begin).grab_focus()
+		if not focus.is_visible_in_tree():
+			focus = _buttons.begin if _entrances.visible else _place
+		focus.grab_focus()
 	if focus_entry:
-		message("F2 · Герой и цель     Стрелки · выбор     Enter · открыть" if yard_line.is_empty() else yard_line + "\nF2 · Герой и цель")
+		_navigation_hint(yard_line)
+
+
+func _navigation_hint(yard_line := "") -> void:
+	var keys := "F2 · Герой и цель     " + ("Esc · Во двор" if _side else "F3 · Фокус на воротах")
+	message(keys + "\nСтрелки · выбор     Enter · открыть     Esc · назад" if yard_line.is_empty() else yard_line + "\n" + keys)
