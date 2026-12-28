@@ -141,3 +141,59 @@ fn сравнение_должно_показать_фрагмент_тольк�
     shifted.swap(1, 2);
     assert!(lookup(&live, shifted).get("clip").is_none());
 }
+
+#[test]
+fn архивный_заказ_не_должен_подставить_фрагмент_новой_попытки() {
+    use crate::{arena::Order, session::orders};
+    use guild_systems::inventory::{ItemDef, ItemSpec, Property, Quality};
+    let (mut s, _, places, _) = crate::company::comparison::clip_example();
+    let ally = places[1].unwrap();
+    let blade = s
+        .inventory
+        .issue(ItemSpec {
+            def: ItemDef::Blade,
+            quality: Quality::Green,
+            base: 8,
+            property: Some(Property::Group(3)),
+        })
+        .unwrap();
+    s.inventory.equip(ally, blade.id).unwrap();
+    let slots = places.map(|n| n.map_or_else(String::new, |id| id.get().to_string()));
+    let route = guild_systems::drops::atlas_data::get(4, 0).unwrap();
+    let mut live = Live::restore(&s).unwrap();
+    let mut attempts = Vec::new();
+    for ordered in [true, false] {
+        let key = atlas::offer(&s, "map", route).unwrap().key;
+        let cmd = atlas::depart(&s, "map", &key, Some(slots.clone())).unwrap();
+        s = s.apply(s.revision, cmd).unwrap().unwrap();
+        if ordered {
+            orders::begin(&mut s, Order::Mining).unwrap();
+        }
+        let mut next = Live::restore(&s).unwrap();
+        next.memory = live.memory;
+        live = next;
+        for _ in 0..3 {
+            assert!((0..1000).any(|_| live.pulse(&s, 1).unwrap()["settle"] == true));
+            s = live.settle(&s).unwrap();
+            live.memory.confirm(&s);
+        }
+        attempts.push(atlas::Retry::capture(&s, s.last.unwrap().attempt).unwrap());
+    }
+    let key = atlas::offer(&s, "again", route).unwrap().key;
+    let lookup = |retry| {
+        atlas::compare(
+            &s,
+            "again",
+            &key,
+            slots.clone(),
+            "1",
+            2,
+            Some((&live.memory, Some(retry))),
+        )
+        .unwrap()
+    };
+    assert_eq!(lookup(&attempts[1])["clip"]["room"], 2);
+    let earlier = lookup(&attempts[0]);
+    assert!(earlier.get("clip").is_none());
+    assert_eq!(earlier["sets"].as_array().unwrap().len(), 2);
+}
