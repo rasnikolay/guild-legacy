@@ -1052,6 +1052,125 @@ mod ordered {
         copy(&s)
     }
 
+    fn team(s: &State) -> Command {
+        let mut cmd = report(s, true, 50);
+        let Command::TeamReport {
+            reports,
+            threats,
+            healing,
+            school_uses,
+            ..
+        } = &mut cmd
+        else {
+            unreachable!()
+        };
+        healing[0] = [5, 5, 1, 1];
+        for i in [2, 3] {
+            reports.push((HeroId::new(i).unwrap(), reports[0].1));
+            threats.push(threats[0].clone());
+            healing.push([0; 4]);
+            school_uses.push([0; 2]);
+        }
+        cmd
+    }
+
+    // Снимок после переноса без архива. Отчёты расчётные, контакты из точки зала.
+    fn triple() -> (usize, State) {
+        let mut s = base();
+        s.trails.company.previous.clear();
+        s.skills.training = true;
+        s.skills.support.infirmary = true;
+        s.loadouts[0].set_selection(guild_systems::skills::Selection::from_ids([5, 0, 0]).unwrap());
+        for i in [2, 3] {
+            s = step(&s, Command::Company(Change::Join(HeroId::new(i).unwrap())));
+        }
+        let key = offer(&s, "p", RETINUE).unwrap().key;
+        let slots = ["1", "2", "3", "", ""].map(String::from);
+        let mut a = step(&s, depart(&s, "p", &key, Some(slots)).unwrap());
+        let start = encode(&a).unwrap().len();
+        let n = a.active.unwrap().attempt;
+        for _ in 0..2 {
+            a = step(&a, team(&a));
+        }
+        a.trails.company.runs.get_mut(&n).unwrap().tick = 24;
+
+        (start, a)
+    }
+    fn finish(a: &State) -> State {
+        let n = a.active.unwrap().attempt;
+        let arena = room::open(a).unwrap();
+        assert_eq!(arena.volley_hits().len(), 10);
+        let v = crate::wire::volley::snapshot(a, &arena, 3)
+            .unwrap()
+            .unwrap();
+        let mut end = step(a, team(a));
+        crate::wire::volley::record(&mut end, n, v).unwrap();
+        crate::wire::decisions::record(
+            &mut end,
+            n,
+            &[crate::arena::DecisionFacts {
+                hp_dealt: 35,
+                ..Default::default()
+            }; 3],
+        )
+        .unwrap();
+        end
+    }
+
+    #[test]
+    fn запас_должен_вместить_итог_тройки_с_контактами_по_пяти_целям() {
+        let (start, a) = triple();
+        let size = encode(&finish(&a)).unwrap().len();
+        assert!(size <= start + crate::store::outcome_reserve(&a));
+    }
+
+    #[test]
+    fn отказ_по_размеру_должен_оставить_точку_до_разгрузки_склада() {
+        use guild_systems::{inventory::Inventory, salvage::Review};
+        let (_, mut a) = triple();
+        // Имитируем уже начатый поход с прежним почти полным складом.
+        // В серии каждая пара занимает 32 байта, включая разделители.
+        let count = (guild_profiles::MAX_BYTES - encode(&a).unwrap().len() - 256) / 32;
+        let old = Inventory::migrate(
+            FOUNDER,
+            (1, 3),
+            (0..count as u64).map(|i| (u64::MAX - i, u32::MAX)),
+        )
+        .unwrap();
+        let mut stock = a.inventory.storage().to_vec();
+        stock.extend_from_slice(old.storage());
+        a.inventory = Inventory::restore(
+            old.last_item_id(),
+            a.inventory.heroes().map(|(h, e)| (h, e.clone())),
+            stock,
+        )
+        .unwrap();
+        let point = encode(&a).unwrap();
+        let draft = finish(&a);
+        assert_eq!(
+            encode(&draft).unwrap_err(),
+            "Пробный снимок превышает 1 МиБ"
+        );
+        recover_write(&mut a, &draft, decode(&point).unwrap());
+        assert!(encode(&a).unwrap() == point);
+        let live = crate::session::runs::Live::recover(&a).unwrap();
+        assert_eq!(live.snapshot(&a).unwrap().run().unwrap().tick, 24);
+        let ids = old.storage()[..80]
+            .iter()
+            .map(|item| item.id())
+            .collect::<Vec<_>>();
+        let review = Review::new(&a, &ids).unwrap();
+        let freed = step(&a, Command::Salvage(Box::new(review)));
+        assert!(
+            encode(&freed).unwrap().len() + crate::store::outcome_reserve(&freed)
+                <= guild_profiles::MAX_BYTES
+        );
+        let end = copy(&finish(&freed));
+        assert_eq!(end.last, draft.last);
+        assert_eq!(end.treasury.wins(), a.treasury.wins() + 1);
+        assert!(end.apply(end.revision, team(&freed)).is_err());
+    }
+
     #[test]
     fn карта_должна_различать_очерёдность_занятых_мест() {
         let mut s = base();
