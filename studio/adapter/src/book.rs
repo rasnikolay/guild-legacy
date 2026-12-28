@@ -11,6 +11,8 @@ use guild_systems::{
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
+pub(crate) mod shift;
+
 const ENEMY: Code = Code::MIN;
 const WEAPON: Code = Code::new(2).unwrap();
 const SUPPLY: Code = Code::new(3).unwrap();
@@ -59,6 +61,7 @@ const WEAPON_TITLE: &str = "Клинок";
 // сведения о кампании никогда не входят в общий каталог.
 static CATALOG: LazyLock<Catalog<'static>> = LazyLock::new(|| {
     Catalog::from([
+        (SHIFT,shift::entry()),
         (
             ENEMY,
             Entry {
@@ -135,12 +138,16 @@ fn last_supply(s: &State) -> Option<Observation> {
 
 /// Только факт показываемой попытки, даже когда в журнале уже есть запись.
 pub(crate) fn receipt_entry(s: &State) -> Option<&'static str> {
-    last_supply(s).map(|_| SUPPLY_ID)
+    last_supply(s)
+        .map(|_| SUPPLY_ID)
+        .or_else(|| shift::receipt(s).map(|_| shift::ID))
 }
 
 /// Та же строка сравнения, но только для предмета этой попытки.
 pub(crate) fn receipt_link(s: &State) -> Option<Value> {
-    let fact = last_supply(s)?;
+    let Some(fact) = last_supply(s) else {
+        return shift::receipt(s);
+    };
     let evidence = Evidence {
         observations: [fact].into(),
         ..Evidence::default()
@@ -315,6 +322,7 @@ fn observe_rows(s: &State, book: &mut Bestiary, include_archive: bool) -> bool {
             &CATALOG,
         );
     }
+    changed |= shift::observe(s, book, include_archive);
     changed
 }
 
@@ -332,6 +340,7 @@ pub fn view_from(s: &State, book: &Bestiary) -> Value {
                     ENEMY_TITLE => "encounter",
                     WEAPON_TITLE => "weapon",
                     SUPPLY_TITLE => SUPPLY_ID,
+                    shift::TITLE => return shift::row(s,book),
                     _ => return None,
                 };
                 let mut value = json!({
