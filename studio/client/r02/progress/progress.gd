@@ -188,6 +188,9 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 					_skills._show_card(target,int(context.group_index))
 				else:
 					_skills._open_tree(direct,view.get("message",""))
+					if (context.get("check_price",false) and _skills._tree.is_visible_in_tree()
+							and _skills._tree._current == target and _skills._tree._kind == "skill_preview"):
+						_skills._tree._activate()
 
 
 func _guild_entry() -> void:

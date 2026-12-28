@@ -566,6 +566,8 @@ func _leave_guild_tree(id: String) -> void:
 func _matches_review() -> bool:
 	if _reviewed.get("id") != selected or _reviewed.get("hero") != _hero_id or _account.get("hero_id") != _hero_id:
 		return false
+	if _reviewed.get("campaign") != _account.get("campaign_id") or _reviewed.get("revision") != _account.get("revision"):
+		return false
 	if _reviewed.have != [_account.gold,_account.metal] or _offer.get("key","").is_empty():
 		return false
 	var action: Dictionary = _actions[selected]
@@ -593,7 +595,8 @@ func _guild_action(id: String, kind: String) -> void:
 			command = {"op":"set_focus","id":"" if _focus.get("id") == id else id}
 		"skill_preview":
 			if row.available and not row.selected and row.reason.is_empty() and not row.key.is_empty():
-				_reviewed = {"id":id,"hero":_hero_id,"have":[_account.gold,_account.metal],"row":row.duplicate(true)}
+				_reviewed = {"id":id,"hero":_hero_id,"campaign":_account.get("campaign_id"),
+					"revision":_account.get("revision"),"have":[_account.gold,_account.metal],"row":row.duplicate(true)}
 				command = {"op":"skill_preview","key":row.key}
 		"confirm":
 			if not _matches_review():

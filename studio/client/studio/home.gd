@@ -26,6 +26,8 @@ const SOUND_TOGGLE := preload("res://features/sound_toggle/sound_toggle.tscn")
 var _guild: Label
 var _hero: Label
 var _equipment: Label
+const GuildGoal := preload("res://studio/guild_goal.gd")
+var _pressed_goal := {}
 var _pace: Label
 var _practice_lines: Array[Label] = []
 var _pressed_practice := {}
@@ -143,6 +145,11 @@ func _ready() -> void:
 	_place.pressed.connect(_switch_place)
 	_weather.pressed.connect(_switch_weather)
 	runs.mount(self, false)
+	var goal := _make_button("GuildGoal","",Rect2(602,27,448,55),false)
+	_buttons.guild_goal = goal
+	goal.hide()
+	goal.button_down.connect(func(): _pressed_goal = GuildGoal.capture(_account))
+	goal.pressed.connect(_goal_pressed)
 	_pace = _label("", Rect2(602, 27, 448, 55), 16, LIGHT)
 	_pace.add_theme_color_override("font_shadow_color", Color("#08141e"))
 	_pace.add_theme_constant_override("shadow_outline_size", 4)
@@ -325,6 +332,7 @@ func _draw() -> void:
 
 
 func reset_focus() -> void:
+	_pressed_goal = {}
 	_focus_name = "begin"
 	_briefing.hide()
 
@@ -345,6 +353,17 @@ func _show_practice() -> void:
 			count += 1
 	button.position.y = 434 if count == 3 and not _share_text[0].text.is_empty() else 92 + count * 70
 	button.tooltip_text = (button.accessibility_name + "\n" + _account.practice.effect + "\n" + _account.practice.reason).strip_edges()
+
+
+func _goal_pressed() -> void:
+	var address := _pressed_goal
+	_pressed_goal = {}
+	if _busy or not _buttons.guild_goal.is_visible_in_tree():
+		return
+	if address.is_empty() or address != GuildGoal.capture(_account):
+		message("Условия изменились. Проверьте цель заново.",true)
+		return
+	_request("guild_goal")
 
 
 func _practice_pressed() -> void:
@@ -391,7 +410,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
 		return
-	var rows := [[_buttons.saves, _mute], [heroes, _about], [_buttons.begin, _buttons.map, _buttons.preset_open],
+	var rows := [[_buttons.saves, _buttons.guild_goal, _mute], [heroes, _about], [_buttons.begin, _buttons.map, _buttons.preset_open],
 		[_buttons.bag, _buttons.gear], [_buttons.progress, _buttons.receipt, _buttons.practice], [_buttons.trial, _buttons.journal]]
 	for i in runs.buttons.size():
 		rows[i + 1].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])
@@ -633,7 +652,23 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 	if not data.get("storage_hold",false) and not heading.is_empty():
 		_pace.text = heading
 		_pace.tooltip_text = heading + "\n" + _pace.tooltip_text
+	var address := GuildGoal.capture(data)
+	var button: Button = _buttons.guild_goal
+	button.visible = not address.is_empty()
+	button.tooltip_text = ""
+	button.accessibility_name = ""
 	_pace.mouse_filter = MOUSE_FILTER_PASS
+	_pace.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if button.visible:
+		var title: String = heading.get_slice("\n",0).trim_prefix("На что копим · ") if address.pinned else address.title
+		var trained: bool = data.get("yard",{}).get("training") == true
+		var fact := "Тренировка ✓ · " if trained else ("Есть победа · " if int(data.get("wins",0)) > 0 else "")
+		var purpose := "Цель" if address.pinned else "Совет"
+		_pace.text = fact + purpose + " · " + title + "\n" + GuildGoal.action(address)
+		_pace.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_pace.mouse_filter = MOUSE_FILTER_IGNORE
+		button.tooltip_text = (_pace.text + "\n" + _pace_caption(data)).strip_edges()
+		button.accessibility_name = button.tooltip_text
 	_pace.visible = not _pace.text.is_empty()
 	for i in _shares.size():
 		var share := _shares[i]

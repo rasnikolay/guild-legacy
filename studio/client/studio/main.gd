@@ -35,6 +35,7 @@ var _retry_pair := Vector2i(-1, -1)
 var _chapter_trip := {}
 var _lesson_id := ""
 var _practice_origin := {}
+var _guild_origin := {}
 var _all_stage := ""
 var _map_pair := Vector2i(-1, -1)
 var _return_report := false
@@ -466,6 +467,7 @@ func _process(delta: float) -> void:
 		return
 	if not ok:
 		_practice_origin = {}
+		_guild_origin = {}
 		_lesson_id = ""
 		_list_find = {}
 		if not _find_origin.is_empty() and op in ["report", "map"]:
@@ -907,7 +909,14 @@ static func _has_chapter_route(home: Dictionary, view: Dictionary, pair: Vector2
 
 
 func _navigate(op: String) -> void:
-	if op == "practice":
+	if op == "guild_goal":
+		if page != "home" or pending not in ["","settle"] or not _after_settle.is_empty() or _closing:
+			return
+		_guild_origin = preload("res://studio/guild_goal.gd").capture(snapshot)
+		if _guild_origin.is_empty():
+			return
+		op = "progress"
+	elif op == "practice":
 		if (page != "home" or not snapshot.get("practice") is Dictionary
 				or pending not in ["","settle"] or not _after_settle.is_empty() or _closing):
 			return
@@ -1363,6 +1372,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
 	var returning_report := _journal_report
 	var practice := _practice_origin if former == "home" and next == "progress" and not reset else {}
+	var guild := _guild_origin if former == "home" and next == "progress" and not reset else {}
+	_guild_origin = {}
 	_practice_origin = {}
 	if reset or next not in ["journal","map"]:
 		_journal_bookmark = {}
@@ -1520,7 +1531,13 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				study_context.pair_origin.issued = answer.pair_link
 			if study_context.has("guild_hero") and former != _skill_return and not (former == "receipt" and _receipt_node == _skill_goal.get("id")):
 				study_context = {}
-			if not practice.is_empty():
+			if not guild.is_empty():
+				if preload("res://studio/guild_goal.gd").fresh(guild,snapshot,answer.view):
+					target = guild.id
+					study_context = {"guild_hero":guild.hero,"direct_entry":true,"check_price":guild.available}
+				else:
+					_delayed_error = "Герой, цель или цена изменились. Проверьте развитие заново."
+			elif not practice.is_empty():
 				target = preload("res://studio/practice.gd").destination(practice,snapshot,answer.view)
 				if target.is_empty():
 					_delayed_error = "Условия изменились. Проверьте героя и цену заново."
