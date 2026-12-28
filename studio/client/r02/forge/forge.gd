@@ -401,13 +401,15 @@ func _input(event: InputEvent) -> void:
 	if _state == State.BROWSE:
 		buttons.append(_sharpen)
 		if not _blade_only:
-			buttons.append_array([_salvage, $Pick])
+			buttons.append(_salvage)
+		if not _review.disabled:
+			buttons.append(_review)
+		if not _blade_only:
+			buttons.append($Pick)
 		if _alloy.visible:
 			buttons.append(_alloy)
 		if _configure.visible:
 			buttons.append(_configure)
-		if not _review.disabled:
-			buttons.append(_review)
 	elif _state == State.REVIEW:
 		buttons.append(_confirm)
 	if event.keycode == KEY_TAB:

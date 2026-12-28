@@ -21,7 +21,7 @@ static func matches_route(trip: Dictionary, retry: Variant) -> bool:
 	if trip.is_empty() or not retry is Dictionary:
 		return false
 	for field in ["attempt_id", "route_id", "difficulty", "slots"]:
-		if retry.get(field) != trip[field]:
+		if typeof(retry.get(field)) != typeof(trip.get(field)) or not trip.has(field) or retry.get(field) != trip[field]:
 			return false
 	return true
 
@@ -31,7 +31,7 @@ static func gear_problem(trip: Dictionary, view: Dictionary) -> String:
 	if not matches_route(trip, retry) or view.get("hero_id") != trip.hero_id:
 		return "Герой или поход изменился. Откройте исходный итог заново."
 	for field in ["hero_id", "run_id", "item_id"]:
-		if retry.get(field) != trip[field]:
+		if typeof(retry.get(field)) != typeof(trip.get(field)) or not trip.has(field) or retry.get(field) != trip[field]:
 			return "Изменились герой или находка. Проверьте итог заново."
 	for reason in [view.get("busy_reason", ""), retry.get("reason", "")]:
 		if not reason.is_empty():
