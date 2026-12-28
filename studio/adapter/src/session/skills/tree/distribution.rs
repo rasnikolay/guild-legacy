@@ -327,6 +327,7 @@ mod tests {
     fn две_группы_должны_считать_золото_по_отрядам_а_металл_только_после_разбора() {
         let mut s = team();
         budget(&mut s);
+        s.trails.company.focus = Some(Research::GuildDrill);
         let before = s.clone();
         let row = super::super::focus(&s, FOUNDER, "guild_drill", "").unwrap();
         let d = &row["distribution"];
@@ -375,6 +376,137 @@ mod tests {
         fresh.confirm(&mut s, &mut book).unwrap();
         assert!(book.guild_drill);
         assert_eq!(s.treasury.balance(), Amount::default());
+    }
+
+    // Только подтверждение заданных исходов, без моделирования боя.
+    fn win(s: &mut State) {
+        use guild_systems::room::{Impact, Summary, ThreatReport};
+        for _ in 0..3 {
+            let point = s.active.unwrap();
+            let command = if let Some(run) = s.run() {
+                let reports: Vec<_> = run
+                    .formation
+                    .participants()
+                    .map(|hero| {
+                        (
+                            hero,
+                            Summary {
+                                hero_hp: 30,
+                                damage_taken: 0,
+                                blocked: 0,
+                                brace_blocked: 0,
+                                interrupted: 0,
+                                useful: [1, 0, 0, 0],
+                            },
+                        )
+                    })
+                    .collect();
+                Command::TeamReport {
+                    point,
+                    won: true,
+                    steps: 30,
+                    healing: vec![[0; 4]; reports.len()],
+                    school_uses: vec![[0; 2]; reports.len()],
+                    threats: vec![
+                        ThreatReport {
+                            pressure: Impact {
+                                contacts: 1,
+                                ..Default::default()
+                            },
+                            flank: Default::default(),
+                            heavy: Default::default(),
+                            fatal: None
+                        };
+                        reports.len()
+                    ],
+                    reports,
+                }
+            } else {
+                Command::Finish {
+                    point,
+                    won: true,
+                    steps: 30,
+                }
+            };
+            *s = s.apply(s.revision, command).unwrap().unwrap();
+        }
+    }
+
+    #[test]
+    fn вторая_победа_по_плану_должна_оставить_только_ручной_разбор() {
+        use crate::session::focus;
+        use guild_systems::campaign::mission::Mission;
+        let mut s = team();
+        for _ in 0..10 {
+            s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+            win(&mut s);
+        }
+        s.skills.training = true;
+        s.treasury = Treasury::from_validated(Amount { gold: 48, metal: 5 }, 10);
+        let mut s = focus::pin(s, "guild_drill").unwrap().unwrap();
+        let show = |s: &State| focus::current(s, FOUNDER, "").unwrap();
+        for i in 0..2 {
+            let view = show(&s);
+            let row = &view["distribution"]["groups"][i];
+            if i == 1 {
+                assert_eq!(
+                    view["distribution"]["missing_after"],
+                    json!({"gold":6,"metal":1})
+                );
+                assert!(
+                    view["distribution"]["text"]
+                        .as_str()
+                        .unwrap()
+                        .contains("отряд №2")
+                );
+            }
+            let key = atlas_data::latest([3, 6][i], 0).unwrap();
+            let mission = Mission::new(atlas_data::Departure {
+                key,
+                completed: 0,
+                goal: None,
+            })
+            .unwrap();
+            let slots = if i == 0 {
+                [Some(FOUNDER), None, None, None, None]
+            } else {
+                [HeroId::new(2), HeroId::new(3), None, None, None]
+            };
+            let mut next = s
+                .apply(s.revision, Command::Dispatch(mission, slots))
+                .unwrap()
+                .unwrap();
+            focus::bind(&s, &mut next, row["group_key"].as_str().unwrap()).unwrap();
+            s = next;
+        }
+        let first = s.sequence() - 1;
+        let paused = s.context(first).unwrap().point;
+        win(&mut s);
+        assert_eq!(s.context(first).unwrap().point, paused);
+        let row = show(&s);
+        assert_eq!(row["have"], json!({"gold":54,"metal":5}));
+        assert_eq!(row["missing"], json!({"gold":6,"metal":1}));
+        assert_eq!(row["distribution"]["missing_after"], row["missing"]);
+        assert_eq!(row["contribution"]["gold"], "6");
+        s.focus_run(first).unwrap();
+        win(&mut s);
+        let row = show(&s);
+        assert_eq!(row["have"], json!({"gold":60,"metal":5}));
+        assert_eq!(row["missing"], json!({"gold":0,"metal":1}));
+        assert_eq!(row["contribution"]["gold"], "12");
+        for group in row["distribution"]["groups"].as_array().unwrap() {
+            assert_eq!(group["group_key"], "");
+            assert_eq!(group["danger"], "");
+        }
+        assert_eq!(row["source"]["kind"], "salvage");
+        let id = guild_systems::ids::ItemId::new(
+            row["source"]["item_id"].as_str().unwrap().parse().unwrap(),
+        )
+        .unwrap();
+        let review = Review::new(&s, &[id]).unwrap();
+        assert_eq!(review.metal(), 1);
+        assert_eq!(show(&s), row);
+        assert!(!s.skills.guild_drill);
     }
 
     #[test]
