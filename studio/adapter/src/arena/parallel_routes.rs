@@ -507,3 +507,66 @@ fn парный_фрагмент_не_должен_соединять_разны
             .is_err()
     );
 }
+
+// Используем вариант каталога и сохранённые опоры той же пары.
+// Не подставляем победу в кампанию и не выдаём имущество по результату.
+#[test]
+fn новая_запись_должна_сохранить_ход_обычного_боя() {
+    let base = atlas_data::get(4, 0).unwrap();
+    let variant = atlas_data::get(10, 0).unwrap();
+    let key = atlas_data::latest(variant.route, variant.difficulty).unwrap();
+    assert_eq!(key.version, 7);
+    let mut s = prepared();
+    s.loadouts[0].set_selection(Selection::from_ids([2, 0, 0]).unwrap());
+    s.skills.validate(&s.loadouts, s.progress.level()).unwrap();
+    let (formation, team) = party(&s, &[1, 2]);
+    let (free, _) = s
+        .locks()
+        .unwrap()
+        .prepare(&s.roster().unwrap(), &s.inventory, formation.slots())
+        .unwrap();
+    assert_eq!(free.slots(), formation.slots());
+    assert_eq!(team[0].1.secondary, Some(Secondary::BraceHit));
+    assert_eq!(team[1].1.secondary, None);
+    for (stats, build) in team {
+        assert_eq!(
+            (stats.attack(), stats.basic(2, false), stats.start_hp(30)),
+            (8, 11, 30)
+        );
+        assert!(build.passive.is_none() && build.branch.is_none());
+    }
+    let mut shield = None;
+    let result = trace_route(
+        &s,
+        variant.route,
+        variant.difficulty,
+        &[1, 2],
+        None,
+        Some(&mut |room, _, _, arena| {
+            let frame = arena.view();
+            if room == 1 {
+                assert!(arena.plan.clone().with_order(Order::Mining).is_err());
+            }
+            assert_eq!(frame["route_id"], key.route);
+            assert_eq!(frame["grant_version"], key.version);
+            assert_eq!(frame["battle_id"], base.battle_id);
+            assert_eq!(frame["scene_id"], base.scene_id);
+            assert_eq!(frame["condition"], base.condition);
+            if room == 3 {
+                let [target] = arena.volley_remaining().unwrap() else {
+                    panic!()
+                };
+                shield = Some(target.shield);
+            }
+        }),
+    );
+    assert_eq!(
+        result,
+        Finish {
+            won: true,
+            steps: 603,
+            hp: vec![vec![25, 27], vec![24, 26], vec![24, 30]]
+        }
+    );
+    assert_eq!(shield, Some(0));
+}
