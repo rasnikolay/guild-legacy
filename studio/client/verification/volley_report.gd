@@ -28,6 +28,18 @@ func _check() -> void:
 	if panel.visible or not panel._columns[1].get_parsed_text().is_empty():
 		_fail("При выходе панель должна отпускать предыдущий итог")
 		return
+	var other := battle.duplicate(true)
+	other.volley_remaining[0].hp = 3
+	panel.report(other, [], "Б")
+	fact = panel._columns[1].get_parsed_text()
+	if not fact.contains("№2    ·    здоровье 3") or not fact.contains("№1    ·    здоровье 0"):
+		_fail("При повторе того же зала должны использоваться номера целей новой попытки")
+		return
+	other.volley_remaining[0].id = 1
+	panel.report(other, [], "Б")
+	if panel._columns[1].get_parsed_text().contains("№1    ·    здоровье 3"):
+		_fail("Повторяющийся номер не должен подменять соседнюю цель")
+		return
 	var restored := battle.duplicate(true)
 	restored.room = 3
 	restored.opening = {"room":3, "remaining":[{"id":1, "hp":60, "shield":36}]}
