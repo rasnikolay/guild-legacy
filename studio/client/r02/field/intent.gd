@@ -82,3 +82,25 @@ func _formation() -> void:
 					FRONT if i < 2 else BACK)
 		else:
 			draw_arc(at, 2.4, 0, TAU, 10, Color("#8796a2"), 1.4, true)
+
+
+# Наконечник на полу виден между силуэтами. При сближении не разворачиваем
+# его за спину адресата и не тянем линию через весь строй.
+static func point_to(layer: Node2D, origin: Vector2, target: Vector2,
+		radius: float, kind: String, phase: float) -> void:
+	if not COLORS.has(kind):
+		return
+	var distance := origin.distance_to(target)
+	var axis := origin.direction_to(target)
+	var start := radius / Vector2(axis.x,axis.y / 0.58).length() if distance > 0 else radius
+	var span := minf(54.0,distance - start - 34.0)
+	if span < 12:
+		return
+	var tail := origin + axis * start
+	var tip := tail + axis * lerpf(12.0,span,clampf(phase,0.0,1.0))
+	var wedge := PackedVector2Array([tip-axis.rotated(0.61)*10,tip,tip-axis.rotated(-0.61)*10])
+	var tint: Color = COLORS[kind]
+	layer.draw_line(tail,tip,INK,6,true)
+	layer.draw_polyline(wedge,INK,7,true)
+	layer.draw_line(tail,tip,tint,2,true)
+	layer.draw_polyline(wedge,tint,3,true)

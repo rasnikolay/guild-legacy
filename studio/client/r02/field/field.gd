@@ -2,6 +2,7 @@ extends Node2D
 
 const Company := preload("res://r02/insignia/company.gd")
 const Fighter := preload("res://r02/field/fighter.gd")
+const Intent := preload("res://r02/field/intent.gd")
 const HeroFocus := preload("res://r02/field/hero_focus.gd")
 const BOUNDS := Rect2(0, 80, 1280, 540)
 const Mend := preload("res://r02/field/mend.gd")
@@ -106,6 +107,17 @@ func _cast_figures() -> void:
 		var screen_x := figure.position.x + _stage.position.x
 		if screen_x >= -240.0 and screen_x <= BOUNDS.size.x + 240.0:
 			figure.cast_on(_actors)
+	for id in _motions:
+		var move := _motions[id]
+		if move.struck or move.threat.is_empty() or not _targets.has(id) or not _members.has(move.aim):
+			continue
+		if _focus._actor >= 0 and move.aim != _focus._actor:
+			continue
+		var source := _targets[id]
+		var target := _members[move.aim]
+		if not source.down and not target.down and move.start <= _tick and _tick < move.due:
+			Intent.point_to(_actors, source.position, target.position, source._radius, move.threat,
+					float(_tick - move.start) / (move.due - move.start))
 	var reserved: Array[Vector2] = []
 	for hit: Contact in _contacts.get_children():
 		if hit.second_patient >= 0:
