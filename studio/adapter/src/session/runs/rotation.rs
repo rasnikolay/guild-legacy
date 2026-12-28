@@ -202,6 +202,9 @@ impl Live {
         } else {
             None
         };
+        if let Some(arena) = self.fleet.get(row.run_id) {
+            self.memory.stage(draft, n, row, arena);
+        }
         let sample = cycles::Room::take(draft, row, self);
         *draft = draft
             .apply_with_cycle(

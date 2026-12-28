@@ -2,6 +2,7 @@
 //! расчёт, подтверждение границы и запись выполняет Worker.
 pub(super) mod away;
 pub(super) mod cycles;
+pub(super) mod observation;
 pub(super) mod rotation;
 use super::{Command, Page, Playback, STALE, Session, State, Value, explain, json, room, views};
 use crate::arena::{
@@ -17,6 +18,7 @@ use std::collections::BTreeMap;
 pub(super) struct Live {
     pub(super) storage_hold: bool,
     fleet: Fleet,
+    pub(super) memory: observation::Memory,
     pub(super) time: cycles::Time,
     catch: Option<away::Catch>,
     pending: Vec<Row>,
@@ -115,7 +117,7 @@ pub(super) fn reports(s: &State) -> Vec<Value> {
     last.chain(previous).map(|(end,key,formation)|{
         let variant=key.and_then(|k|guild_systems::drops::atlas_data::get(k.route,k.difficulty));
         let slots=formation.map_or([Some(guild_systems::campaign::FOUNDER),None,None,None,None],|f|f.slots());
-        let mut view=json!({"id":end.attempt.to_string(),"won":end.reward.is_some(),"steps":end.steps.to_string(),"title":variant.map_or("",|v|v.title),
+        let mut view=json!({"id":end.attempt.to_string(),"room":end.encounter,"won":end.reward.is_some(),"steps":end.steps.to_string(),"title":variant.map_or("",|v|v.title),
             "scene_id":variant.map_or(0,|v|v.scene_id),"slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))}); rotation::describe(&mut view,s,end.attempt);
         view["cycles"]=view["income"]["cycles"].as_str().unwrap_or("1").into();
         view["find_id"]=end.reward.filter(|issue|s.inventory.item(issue.id).is_some_and(|item|item.issued()==*issue)).map_or_else(String::new,|issue|issue.id.get().to_string()).into();
@@ -402,6 +404,8 @@ impl Session {
         let n = views::report_for(&self.state, id).ok_or(STALE)?.attempt;
         let mut view = views::archived(&self.state, n)?;
         rotation::describe(&mut view, &self.state, n);
+        view["room"] = view["battle"]["room"].clone();
+        self.live.memory.attach(id, n, &mut view);
         view["continuation"] = crate::company::targets::continuation(&self.state, n);
         view["compare_enabled"] = true.into();
         view["run_id"] = id.to_string().into();
@@ -510,6 +514,7 @@ mod groups {
         s
     }
     mod contracts;
+    mod observation;
     mod research;
     mod samples;
     fn recruited() -> State {

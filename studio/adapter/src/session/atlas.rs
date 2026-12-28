@@ -79,6 +79,24 @@ pub(super) fn compare(
     hero: &str,
     room: u8,
 ) -> Result<Value, String> {
+    let (offer, formation, id) = comparison_input(s, prefix, key, slots, hero)?;
+    crate::company::comparison::view(s, &offer, formation.slots(), id, room)
+}
+
+pub(super) fn comparison_input(
+    s: &State,
+    prefix: &str,
+    key: &str,
+    slots: [String; 5],
+    hero: &str,
+) -> Result<
+    (
+        Offer,
+        guild_systems::formation::Formation,
+        guild_systems::ids::HeroId,
+    ),
+    String,
+> {
     let id = hero
         .parse()
         .ok()
@@ -87,7 +105,7 @@ pub(super) fn compare(
         .ok_or(super::STALE)?;
     let cmd = depart(s, prefix, key, Some(slots))?;
     let (offer, formation) = super::orders::options(s, prefix, &cmd)?;
-    crate::company::comparison::view(s, &offer, formation.slots(), id, room)
+    Ok((offer, formation, id))
 }
 
 pub(super) fn depart(

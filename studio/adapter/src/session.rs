@@ -220,6 +220,8 @@ enum Request {
         slots: [String; 5],
     },
     CompareSets {
+        #[serde(default, deserialize_with = "supplied")]
+        watch_preset: Option<usize>,
         key: String,
         slots: [String; 5],
         hero_id: String,
@@ -746,12 +748,36 @@ impl Session {
                 Ok(json!({"ok":true,"page":"compare_cycles","view":view}))
             }
             CompareSets {
+                watch_preset,
                 key,
                 slots,
                 hero_id,
                 room,
             } if self.page == Page::Map => {
-                let view = atlas::compare(&self.state, &self.prefix, &key, slots, &hero_id, room)?;
+                let mut view = atlas::compare(
+                    &self.state,
+                    &self.prefix,
+                    &key,
+                    slots.clone(),
+                    &hero_id,
+                    room,
+                )?;
+                if let Some(preset) = watch_preset {
+                    self.live.memory.watch = None;
+                    let (offer, f, id) =
+                        atlas::comparison_input(&self.state, &self.prefix, &key, slots, &hero_id)?;
+                    if let Ok(watch) = runs::observation::Watch::select(
+                        &self.state,
+                        &offer,
+                        f.slots(),
+                        id,
+                        room,
+                        preset,
+                    ) {
+                        self.live.memory.watch = Some(watch);
+                        view["watched_preset"] = preset.into();
+                    }
+                }
                 Ok(json!({"ok":true,"page":"compare_sets","view":view}))
             }
             Orders {
@@ -853,6 +879,7 @@ impl Session {
                         next.trails.playback = Some(Playback::BACKGROUND);
                     }
                     self.persist(next)?;
+                    self.live.memory.bind(&self.state);
                 }
                 if background {
                     self.open_page(Page::Home)?;
@@ -908,6 +935,9 @@ impl Session {
         self.path_items = Default::default();
         self.visible_items.clear();
         self.offers.clear();
+        if matches!(page, Page::Home | Page::Saves | Page::Receipt) {
+            self.live.memory.cancel_unbound();
+        }
         self.live.leave();
         if page == Page::Saves {
             self.live = Default::default();
@@ -928,6 +958,7 @@ impl Session {
         }
         if page == "map" {
             reply["view"]["sharpen_return_enabled"] = true.into();
+            reply["view"]["sweep_watch_enabled"] = true.into();
             reply["view"]["opening_enabled"] = true.into();
             reply["view"]["teams_enabled"] = self.target.is_none().into();
         }
@@ -937,6 +968,7 @@ impl Session {
             reply["view"]["groups"] = runs::bag_groups(&self.state);
         }
         self.add_personal(&mut reply);
+        self.live.memory.home(&mut reply["home"]);
         self.live.progress(&mut reply["home"]);
         reply["home"]["storage_hold"] = self.live.storage_hold.into();
         reply
@@ -1133,6 +1165,7 @@ impl Session {
                 }
             }
         }
+        self.live.memory.confirm(&next);
         self.live.time = Default::default();
         self.state = next;
         Ok(true)
