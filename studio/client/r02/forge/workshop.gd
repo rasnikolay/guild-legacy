@@ -15,6 +15,7 @@ const MODES := ["alloy_sharpen", "reforge"]
 const TITLES := ["Заточка со сплавом", "Смена свойства"]
 var _view := {}
 var _offer := {}
+var _expected := {}
 var _mode := 0
 var _pending := false
 var _refresh_error := ""
@@ -83,6 +84,16 @@ func _button(box: Rect2, callback: Callable, primary := false) -> Button:
 	return button
 
 
+# Ключ просмотра и ключ оплаты различаются. Сравниваем сам расход и его адрес.
+static func _quote(view: Dictionary, row: Dictionary) -> Dictionary:
+	var terms := row.duplicate(true)
+	terms.erase("key")
+	for field in ["workshop_context","item_id","owner_id","rank","plan_escort","plan_mining",
+			"alloy","workshop_stock","protected_by","current_sets"]:
+		terms[field] = view.get(field)
+	return terms.duplicate(true)
+
+
 func present(view: Dictionary, mode: int) -> void:
 	var returning: bool = not _offer.is_empty() and _view.get("item_id") == view.get("item_id")
 	_view = view
@@ -91,6 +102,14 @@ func present(view: Dictionary, mode: int) -> void:
 	_offer = view.reforge_offer if view.get("reforge_offer") is Dictionary else {}
 	show()
 	_stale = false
+	if not _offer.is_empty():
+		var current: Dictionary = view[MODES[mode]]
+		_stale = (_expected.is_empty() or _offer.get("id") != MODES[mode]
+			or _offer.get("allowed") != true or _offer.get("key", "").is_empty()
+			or _quote(view,current) != _expected or _quote(view,_offer) != _expected)
+		if _stale:
+			_refresh_error = "Условия изменились. Отмените просмотр и проверьте цену заново."
+	_expected = {}
 	_render(_refresh_error if not _refresh_error.is_empty() else view.get("message", ""))
 	_refresh_error = ""
 	if returning and _offer.is_empty():
@@ -211,11 +230,19 @@ func _render(message := "") -> void:
 		_tabs[i].modulate = Color("#ffda99") if i == _mode else Color.WHITE
 	if not message.is_empty():
 		lines.append(message)
-	var row: Dictionary = _offer if review else _view[MODES[_mode]]
+	var row: Dictionary = _offer if review and not _stale else _view[MODES[_mode]]
 	if _pending or _stale:
 		_stock.present({}, {})
 	else:
 		_stock.present(_view, row)
+		if not _stock.visible:
+			var amounts := PackedStringArray()
+			for field in ["gold","metal","alloy"]:
+				var raw := GoalStrip._credited(_view if field == "alloy" else _view.get("workshop_stock"), field)
+				if not raw.is_empty():
+					amounts.append(raw)
+			if amounts.size() == 3:
+				lines.append("Сейчас · золото %s, металл %s, сплав %s" % Array(amounts))
 	lines.append(TITLES[_mode] + (" · проверьте расход" if review else ""))
 	if _mode == 0:
 		lines.append("Один сплав заменит один металл только в этой заточке.")
@@ -291,7 +318,8 @@ func _render(message := "") -> void:
 	_apply.position.x = 40 if review else 698
 	_back.disabled = _pending
 	_apply.text = "Подтвердить расход" if review else "Проверить изменение"
-	_apply.disabled = _pending or _stale or not row.allowed or row.key.is_empty()
+	_apply.disabled = (_pending or _stale or not row.allowed or row.key.is_empty()
+		or (_mode == 1 and not (_view.plan_escort and _view.plan_mining)))
 	Nav.link([[_back], [_tabs[0], _body], [_tabs[1]], [_compare], [_routes[0]], [_routes[1]], [_apply]])
 
 
@@ -306,6 +334,7 @@ func _submit() -> void:
 	if _pending or _apply.disabled:
 		return
 	if _offer.is_empty():
+		_expected = _quote(_view, _view[MODES[_mode]])
 		_send({"op":"reforge_preview", "key":_view[MODES[_mode]].key})
 	else:
 		_send({"op":"confirm", "key":_offer.key})
@@ -328,6 +357,7 @@ func leave() -> void:
 
 
 func show_error(message: String) -> void:
+	_expected = {}
 	_offer = {}
 	_view.erase("reforge_offer")
 	for mode in MODES:

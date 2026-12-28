@@ -1762,6 +1762,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if former == "bag":
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 		"forge":
+			# Сопоставляем цену до и после проверки без разбора непрозрачного ключа.
+			answer.view.workshop_context = {"campaign_id":snapshot.get("campaign_id"),
+				"hero_id":snapshot.get("hero_id"),"revision":snapshot.get("revision")}
 			$Forge.present(answer.view)
 			if former == "progress" and _skill_return == "forge" and _skill_goal.get("kind") == "specialize":
 				var preset := int(_skill_goal.context.preset)
