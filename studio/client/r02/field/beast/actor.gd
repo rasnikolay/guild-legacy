@@ -62,6 +62,7 @@ var habitat := 0
 var crested := false
 var mineral := false
 var pair_side := 0.0
+var rank_lift := 0.0
 var gait := 1.0
 var dash := Vector2.ZERO
 var sidestep := 0.0
@@ -166,6 +167,8 @@ func _motion() -> Motion:
 	m.ground = _forward * drive + _across * sway
 	var height := 10.0 + 0.87 * m.breath + 4.7 * m.gather - 2.2 * m.reach
 	height += 2.4 * m.recoil - 1.45 * m.lag - 0.8 * m.settle
+	# Only the raised shell changes level. At contact gather is zero.
+	height += 6.0 * rank_lift * m.gather
 	m.chest = m.ground + Vector2.UP * lerpf(height, 2.5, m.fold)
 	m.turn += 0.049 * m.roll + 0.13 * m.gather + 0.26 * m.recoil - 0.09 * m.lag
 	m.turn += 0.46 * m.fold - 0.06 * m.settle
