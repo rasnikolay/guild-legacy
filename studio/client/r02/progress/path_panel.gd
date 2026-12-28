@@ -11,7 +11,6 @@ var selector := OptionButton.new()
 var _view := {}
 var _paths := []
 var _person := {}
-var _per_level := 0
 var _source := Button.new()
 var _stale := false
 const ACTION := {"skill":"Открыть умение", "train":"Выбрать поход", "find":"К источнику",
@@ -82,13 +81,11 @@ func present(view: Dictionary, account: Dictionary) -> void:
 	_stale = false
 	heroes.present(account)
 	_person = {}
-	_per_level = 0
 	if account.get("hero_id") == view.hero_id and view.path.hero_id == view.hero_id and account.get("heroes") is Array:
 		var roster: Array = account.get("heroes", [])
 		var persons: Array = roster.filter(func(row): return row.get("id") == view.hero_id)
 		if persons.size() == 1 and persons[0].get("level") is String and persons[0].level.is_valid_int():
 			_person = persons[0]
-			_per_level = _count(account.get("xp_per_level"))
 	_paths = Personal.paths(view.path)
 	selector.clear()
 	var current := 0
@@ -167,11 +164,8 @@ func _milestone(mark: Dictionary) -> String:
 		return line + " · достигнут"
 	var left := PackedStringArray()
 	if levels > 0:
-		var next := _count(_person.get("xp_to_next"))
-		var current: String = _person.get("level", "")
-		var missing: int = next + (levels - 1) * _per_level if levels <= 2147483647 else -1
-		if not _stale and missing > 0 and current == str(level - levels) and next > 0 and next <= _per_level and (
-				not _person.has("xp_capacity") or missing <= _count(_person.xp_capacity)):
+		var missing := _count(mark.get("missing_xp"))
+		if not _stale and missing > 0:
 			left.append("До уровня — %d опыта" % missing)
 		else:
 			left.append("Осталось уровней — %d" % levels)
@@ -188,17 +182,36 @@ func _render(index: int) -> void:
 	_step.title = Personal.title(p)
 	var titles := {}
 	var benefit := ""
-	var current: bool = not _stale and view.path.hero_id == view.hero_id
+	var step: Dictionary = p.get("return_step", {})
+	var current: bool = (not _stale and view.path.hero_id == view.hero_id and p.hero_id == view.hero_id
+		and (not p.has("return_step") or (step.get("hero_id") == view.hero_id and step.get("id") == p.id
+			and step.get("kind") == _step.kind and step.get("action_id") == _step.id)))
 	var only_metal := false
+	var price := ""
 	for action in view.skills.actions:
 		titles[action.id] = action.title
 		if _step.kind == "skill" and action.id == _step.id and current:
+			var cost: Variant = _step.get("cost")
+			if cost is Dictionary:
+				var gold := _count(cost.get("gold"))
+				var metal := _count(cost.get("metal"))
+				if (gold < 0 or metal < 0 or gold != action.get("gold") or metal != action.get("metal")
+						or (step.get("status") == "ready" and (action.get("available") != true or str(action.get("key", "")).is_empty()))):
+					current = false
+					break
+				price = "бесплатно" if gold == 0 and metal == 0 else _price(cost)
 			benefit = str(action.get("effect", ""))
 			only_metal = action.get("ready") == true and _count(action.get("missing_gold")) == 0 and _count(action.get("missing_metal")) > 0
+	if _step.kind == "skill" and _step.has("cost") and price.is_empty():
+		current = false
 	var left := PackedStringArray()
 	if not benefit.is_empty():
 		left.append("%s · %s" % [titles[_step.id], benefit])
-	left.append("Осталось оплатить · " + _price(p.cost))
+	if not price.is_empty():
+		var label: String = "Можно подтвердить" if step.get("status") == "ready" else "Ближайший шаг"
+		left.append("%s · %s" % [label, price])
+	if price.is_empty() or p.cost != _step.cost:
+		left.append("Осталось оплатить за весь путь · " + _price(p.cost))
 	if not p.parts.is_empty():
 		left.append("Исследования · " + _price(p.study_cost))
 		left.append("Заточка · " + _price(p.gear_cost))
@@ -266,7 +279,7 @@ func _render(index: int) -> void:
 	var source: Dictionary = _step.source if _step.get("source") is Dictionary else {}
 	var kind: String = source.get("kind", "")
 	_source.visible = _step.kind != "find" and kind in ["route", "salvage", "node"]
-	var busy: bool = p.get("return_step", {}).get("status") == "busy"
+	var busy: bool = step.get("status") == "busy"
 	if busy:
 		_go.disabled = true
 	_source.disabled = not current or busy
@@ -291,7 +304,7 @@ func _render(index: int) -> void:
 		_note.text += " Доступного источника сейчас нет."
 	if not str(view.get("message", "")).is_empty():
 		_note.text = view.message + " " + _note.text
-	if _stale:
+	if not current:
 		_go.disabled = true
 		_note.text = "Состояние изменилось. Обновите расчёт."
 	for box in [_cost, _hero, _note]:
