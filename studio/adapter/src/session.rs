@@ -806,6 +806,7 @@ impl Session {
         reply["view"] = view;
         if page == "bag" {
             reply["view"]["pin_enabled"] = true.into();
+            reply["view"]["scope_max_bytes"] = crate::worker::SCOPE_MAX_BYTES.into();
             reply["view"]["groups"] = runs::bag_groups(&self.state);
         }
         self.add_personal(&mut reply);
