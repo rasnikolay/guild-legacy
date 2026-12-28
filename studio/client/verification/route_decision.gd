@@ -97,8 +97,16 @@ func _source() -> bool:
 		rows.append({"id":id,"difficulty":0,"grant_version":1,"unlocked":true,"key":str(id)})
 		offer.routes.append({"route_id":id,"difficulty":0,"grant_version":1,"order":"" if id == 3 else "mining"})
 	var source := {"item_id":"12","hero_id":"1","workshop":offer.duplicate(true)}
-	if not Trip.current(source,offer,home,rows):
-		return false
+	for op in ["orders","depart"]:
+		var original := {"op":op,"key":"4","slots":TEAM}
+		var expected := original.duplicate()
+		expected.revision = home.revision
+		if Trip.command(original,source,offer,home,rows) != expected or original.has("revision"):
+			return false
+		if Trip.command(original,{},offer,home,rows) != original:
+			return false
+		if not Trip.command(original,source,{},home,rows).is_empty():
+			return false
 	offer.routes[0].grant_version = 2
 	if Trip.current(source,offer,home,rows):
 		return false

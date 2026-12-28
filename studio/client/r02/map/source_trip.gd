@@ -19,6 +19,16 @@ static func current(trip: Dictionary, offer: Variant, home: Dictionary, routes: 
 	return true
 
 
+static func command(request: Dictionary, trip: Dictionary, offer: Dictionary, home: Dictionary, routes: Array) -> Dictionary:
+	if not trip.has("workshop") or request.op not in ["orders","depart"]:
+		return request
+	if not current(trip,offer,home,routes):
+		return {}
+	var checked := request.duplicate()
+	checked.revision = offer.revision
+	return checked
+
+
 static func matches(row: Dictionary, option: Dictionary) -> bool:
 	return row.id == option.get("route_id") and row.difficulty == option.get("difficulty") and row.has("grant_version") and row.grant_version == option.get("grant_version")
 

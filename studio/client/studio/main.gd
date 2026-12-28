@@ -753,12 +753,11 @@ func _send(request: Dictionary) -> void:
 		return
 	if not pending.is_empty() or _closing:
 		return
-	if page == "map" and request.op in ["orders","depart"] and _source_trip.has("workshop"):
-		if not SourceTrip.current(_source_trip,$Map._workshop,snapshot,$Map._routes):
+	if page == "map" and _source_trip.has("workshop"):
+		request = SourceTrip.command(request,_source_trip,$Map._workshop,snapshot,$Map._routes)
+		if request.is_empty():
 			$Map.show_error("Условия изменились. Вернитесь в кузницу и сравните пути заново.")
 			return
-		request = request.duplicate()
-		request.revision = _source_trip.workshop.revision
 	var payload := JSON.stringify(request)
 	if _bridge != null and page == "bag" and request.op == "surplus_preview" and request.get("scope_key") is String and request.get("ids") is Array:
 		if payload.to_utf8_buffer().size() > $Bag.scope_max_bytes:
