@@ -126,7 +126,8 @@ var _order := {}
 var _order_slots := []
 var _order_notice := ""
 var _order_route := Vector2i(-1, -1)
-var _order_key := ""
+var _order_request := {}
+var _order_return := false
 var _order_command := {}
 var _comparison_note := Label.new()
 var _risk_icons: Array[TextureRect] = []
@@ -336,6 +337,10 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			if not before.is_empty() and before != Places.joint(fresh,route,rows):
 				changed = true
 				break
+	if not initial and (_orders.visible or not _order_request.is_empty() or not _order.is_empty()):
+		for field in ["campaign_id","revision"]:
+			if home.get(field) != _party._snapshot.get(field):
+				changed = true
 	if not initial and ((_ordinary_draft and _teams_goals_enabled) or ((_party.visible or _repeat.visible) and _opening_enabled)):
 		# В соседнем походе может смениться только зал. Вход в редактор
 		# должен обновить ключи даже при тех же местах и номере цикла.
@@ -364,6 +369,7 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			_repeat.cancel()
 			show_error("Походы изменились. Откройте свежий итог.")
 		_stale = true
+		_orders.invalidate()
 		_sheet.clear_split()
 		if _repeat.visible and _repeat.preview.has("formation"):
 			_repeat.describe_path({}, "Строй устарел. Откройте карту заново.")
@@ -460,6 +466,8 @@ func discard() -> void:
 	_comparison._clear()
 	_from_report = false
 	_orders.hide()
+	_order_request = {}
+	_order_return = false
 	_order = {}
 	_order_command = {}
 	_orders_enabled = false
@@ -1130,6 +1138,8 @@ func show_error(text: String) -> void:
 		_comparison.receive({}, text)
 		return
 	_order_command = {}
+	_order_request = {}
+	_order_return = false
 	if _preset.visible:
 		_preset.show_error(text)
 		return
@@ -1570,12 +1580,16 @@ func _open_orders() -> void:
 
 
 func _query_orders(key: String, command: Dictionary) -> void:
-	_order_key = key
+	_order_request = {"key":key,"slots":_party.slots.duplicate(),"pair":selection(),
+		"revision":_party._snapshot.get("revision"),"campaign":_party._snapshot.get("campaign_id"),
+		"version":_routes[_selected].get("grant_version")}
 	_order_command = command
 	_pending = true
 	_refresh()
 	var request := {"op":"orders", "key":key, "slots":_party.slots.duplicate(),
 		"repeat":command.get("repeat", false), "away":command.get("away", false)}
+	if _order_request.revision is String and not _order_request.revision.is_empty():
+		request.revision = _order_request.revision
 	if command.has("until_personal"):
 		request.until_personal = command.until_personal
 	if command.has("until_focus"):
@@ -1583,23 +1597,51 @@ func _query_orders(key: String, command: Dictionary) -> void:
 	party_requested.emit(request)
 
 
+func _same_order_request() -> bool:
+	if _stale or _order_request.is_empty() or _routes.is_empty() or selection() != _order_request.pair:
+		return false
+	var route: Dictionary = _routes[_selected]
+	var index := _goal_index(route)
+	var key: String = route.key if index < 0 else route.loot[index].goal_key
+	return (_order_request.key == key and not key.is_empty() and _order_request.slots == _party.slots
+		and _party.slots.size() == 5 and _order_request.version == route.get("grant_version")
+		and _order_request.campaign == _party._snapshot.get("campaign_id")
+		and _order_request.revision == _party._snapshot.get("revision"))
+
+
 func receive_orders(view: Dictionary) -> void:
 	var command := _order_command
 	_order_command = {}
 	_pending = false
 	_refresh()
-	if view.get("key") != _order_key or _stale or not view.get("orders") is Array:
+	if not _same_order_request() or view.get("key") != _order_request.key or not view.get("orders") is Array:
 		show_error("Условия изменились. Проверьте заказ ещё раз.")
 		return
+	var keys := []
+	var targets := []
+	for row in view.orders:
+		if (not row is Dictionary or not row.has_all(["id","key","protected_hero_id","allowed","risk","plan","alloy","reason"])
+				or not row.key is String or (row.id == "escort" and (row.protected_hero_id == ""
+				or _party.slots.count(row.protected_hero_id) != 1))):
+			show_error("Участники заказа изменились. Проверьте строй заново.")
+			return
+		keys.append(row.key)
+		targets.append([row.id,row.protected_hero_id])
 	if command.is_empty():
 		$Page.hide()
 		_orders.open(view.orders, _company.heroes, _routes[_selected])
 		return
+	var checked := _order_request
+	_order_request = {}
 	for row in view.orders:
 		if row.id == _order.get("id") and row.protected_hero_id == _order.protected_hero_id:
-			if not row.allowed or row.key.is_empty() or row.risk != _order.risk or row.alloy != _order.alloy or row.plan != _order.plan:
+			if (command.slots != checked.slots or command.key != checked.key or row.allowed != true
+					or row.key.is_empty() or keys.count(row.key) != 1 or targets.count([row.id,row.protected_hero_id]) != 1
+					or row.risk != _order.risk or row.alloy != _order.alloy or row.plan != _order.plan):
 				break
 			command.order_key = row.key
+			if checked.revision is String and not checked.revision.is_empty():
+				command.revision = checked.revision
 			_pending = true
 			_refresh()
 			party_requested.emit(command)
@@ -1608,6 +1650,10 @@ func receive_orders(view: Dictionary) -> void:
 
 
 func _pick_order(row: Dictionary) -> void:
+	if not _orders.visible or not _same_order_request():
+		_orders.invalidate()
+		return
+	_order_return = false
 	_order_notice = ""
 	_order = row
 	_order_slots = _party.slots.duplicate()
@@ -1620,7 +1666,12 @@ func _pick_order(row: Dictionary) -> void:
 
 func _close_orders() -> void:
 	_orders.hide()
+	_order_request = {}
 	$Page.show()
+	if _order_return:
+		_order_return = false
+		_close()
+		return
 	_refresh()
 	_order_button.grab_focus()
 
