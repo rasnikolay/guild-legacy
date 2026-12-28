@@ -1136,24 +1136,20 @@ impl Session {
         }
         self.persist(next)
     }
-    fn persist(&mut self, mut next: State) -> Result<bool, String> {
+    fn persist_checkpoint(&mut self, next: State) -> Result<bool, String> {
+        self.persist_inner(next, self.live.resumed_attempt)
+    }
+    fn persist(&mut self, next: State) -> Result<bool, String> {
+        self.persist_inner(next, None)
+    }
+    fn persist_inner(&mut self, mut next: State, resumed: Option<u64>) -> Result<bool, String> {
         // Разгрузка и снятие остановки не меняют журнал, часы и поход.
         if !self.live.storage_hold {
-            runs::cycles::start(&self.state, &mut next)?;
-            runs::away::mark(&mut next)?;
-            // И предшествующий, и новый подтверждаемый исход могут содержать факты,
-            // которых больше не будет в поле last после очередной вылазки.
-            let mut journal = book::restore(&self.state, next.journal.take());
-            book::observe(&self.state, &mut journal);
-            book::observe(&next, &mut journal);
-            let snapshot = journal.snapshot();
-            if !snapshot.rows.is_empty() {
-                next.journal = Some(snapshot);
-            }
+            prepare_progress(&self.state, &mut next)?;
         }
-        if let Err(error) = self
-            .store
-            .commit_with_hold(&self.state, &next, self.live.storage_hold)
+        if let Err(error) =
+            self.store
+                .commit_with_hold(&self.state, &next, self.live.storage_hold, resumed)
         {
             let held = self.live.storage_hold;
             let opening = self.live.held_opening();
@@ -1230,4 +1226,19 @@ fn explain(error: Error) -> String {
         Error::Funds(_) => "Операция с казной недоступна.",
     }
     .into()
+}
+
+fn prepare_progress(before: &State, next: &mut State) -> Result<(), String> {
+    runs::cycles::start(before, next)?;
+    runs::away::mark(next)?;
+    // И предшествующий, и новый подтверждаемый исход могут содержать факты,
+    // которых больше не будет в поле last после очередной вылазки.
+    let mut journal = book::restore(before, next.journal.take());
+    book::observe(before, &mut journal);
+    book::observe(next, &mut journal);
+    let snapshot = journal.snapshot();
+    if !snapshot.rows.is_empty() {
+        next.journal = Some(snapshot);
+    }
+    Ok(())
 }

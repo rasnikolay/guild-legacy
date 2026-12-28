@@ -77,11 +77,63 @@ fn exact_release(current: &State, next: &State) -> bool {
             })
 }
 
+// Только для явного продолжения единственной попытки без доступной разгрузки.
+// Расходуем не более 512 байт из её запаса. encode по-прежнему проверяет 1 МиБ.
+pub(crate) fn exhausted_attempt(s: &State) -> Option<u64> {
+    let n = s.active?.attempt;
+    if s.run_ids().len() != 1
+        || s.run()?.mission.is_none()
+        || guild_systems::salvage::prices(s).any(|(_, p)| p.is_ok())
+        || !guild_systems::salvage::release_candidates(s).is_empty()
+    {
+        return None;
+    }
+    Some(n)
+}
+
+pub(crate) fn checkpoint_limit(s: &State) -> usize {
+    MAX_BYTES
+        .saturating_sub(outcome_reserve(s))
+        .saturating_add(512)
+}
+
+fn continued_tick(before: &State, next: &State, attempt: Option<u64>, size: usize) -> bool {
+    let Some(n) = attempt else { return false };
+    size <= checkpoint_limit(next)
+        && !before.trails.company.storage_hold
+        && !next.trails.company.storage_hold
+        && before.active.is_some_and(|p| p.attempt == n)
+        && before.active == next.active
+        && before.sequence() == next.sequence()
+        && before.revision.checked_add(1) == Some(next.revision)
+        && before.campaign == next.campaign
+        && before.story == next.story
+        && before
+            .run()
+            .zip(next.run())
+            .is_some_and(|(a, b)| b.tick > a.tick)
+        && before.inventory == next.inventory
+        && before.loadouts == next.loadouts
+        && before.treasury == next.treasury
+        && exhausted_attempt(before) == Some(n)
+}
+
+#[cfg(test)]
 pub(crate) fn encode_commit(
     current: &State,
     bytes: &[u8],
     next: &State,
     held: bool,
+) -> Result<Vec<u8>, String> {
+    encode_checkpoint(current, bytes, next, held, None)
+}
+
+pub(crate) fn encode_checkpoint(
+    current: &State,
+    bytes: &[u8],
+    next: &State,
+    held: bool,
+    resumed: Option<u64>,
 ) -> Result<Vec<u8>, String> {
     let encoded = encode(next)?;
     // Если склад почти полон, оставляем место для итога, ещё одной вещи
@@ -96,7 +148,8 @@ pub(crate) fn encode_commit(
         && (entering
             || (same_checkpoint
                 && encoded.len() > bytes.len()
-                && !(held && exact_release(current, next))))
+                && !(held && exact_release(current, next))
+                && !continued_tick(current, next, resumed, encoded.len())))
     {
         return Err(NO_SPACE.into());
     }
@@ -150,7 +203,7 @@ impl Store {
     /// Допустимость команды проверяет State::apply. Здесь сравниваем весь
     /// снимок, включая имущество, и не отпускаем блокировку до конца записи.
     pub fn commit(&self, expected: &State, next: &State) -> Result<(), String> {
-        self.commit_with_hold(expected, next, false)
+        self.commit_with_hold(expected, next, false, None)
     }
 
     pub(crate) fn commit_with_hold(
@@ -158,6 +211,7 @@ impl Store {
         expected: &State,
         next: &State,
         held: bool,
+        resumed: Option<u64>,
     ) -> Result<(), String> {
         let _lock = self.lock()?;
         let (current, bytes) = self
@@ -181,7 +235,7 @@ impl Store {
         {
             return Err("Резерв не соответствует текущей копии".into());
         }
-        let encoded = encode_commit(&current, &bytes, next, held)?;
+        let encoded = encode_checkpoint(&current, &bytes, next, held, resumed)?;
         let pending = self.stage(&encoded)?;
         let previous = self.stage(&bytes)?;
         // Перед первой заменой оставляем прежние байты именно этого слота.

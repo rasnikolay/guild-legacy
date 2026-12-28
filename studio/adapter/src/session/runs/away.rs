@@ -277,7 +277,11 @@ impl Live {
     }
     // До подтверждения записи сохраняем исходное время входа. На отказе
     // переносим только его: черновик и курсоры будут восстановлены с основы.
-    fn stage_portion(&mut self, s: &State, flush: bool) -> Result<Option<State>, String> {
+    pub(super) fn stage_portion(
+        &mut self,
+        s: &State,
+        flush: bool,
+    ) -> Result<Option<State>, String> {
         let Some(mut work) = self.catch.take() else {
             return Ok(None);
         };
@@ -293,7 +297,7 @@ impl Session {
             match self.live.stage_portion(&self.state, flush) {
                 Ok(Some(saved)) => {
                     let more = more(&saved);
-                    self.persist(saved)?;
+                    self.persist_checkpoint(saved)?;
                     if !more {
                         self.live.catch = None;
                     }

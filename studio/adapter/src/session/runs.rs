@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct Live {
     pub(super) storage_hold: bool,
+    pub(super) resumed_attempt: Option<u64>,
     fleet: Fleet,
     pub(super) memory: observation::Memory,
     pub(super) time: cycles::Time,
@@ -360,7 +361,7 @@ impl Session {
         away::mark(&mut draft)?;
         if draft != self.state {
             draft.revision = draft.revision.checked_add(1).ok_or(STALE)?;
-            self.persist(draft)?;
+            self.persist_checkpoint(draft)?;
         }
         Ok(())
     }
@@ -1157,9 +1158,14 @@ mod capacity {
     }
 
     #[test]
-    fn возобновление_не_должно_съесть_резерв_при_росте_разряда() {
+    fn последний_разбор_должен_дать_первую_запись_при_росте_разряда() {
         // 97 → 98 при снятии защиты, 99 после разбора, 100 при продолжении.
         release_at(97, None, Some(0));
+    }
+
+    #[test]
+    fn последний_разбор_должен_дать_первую_запись_перерыва_на_границе() {
+        release_at(99, None, Some(0));
     }
 
     fn release_at(revision: u64, gap: Option<usize>, freed_gap: Option<usize>) {
@@ -1185,7 +1191,8 @@ mod capacity {
             atlas::depart(&s, "map", paths["routes"][0]["key"].as_str().unwrap(), None).unwrap();
         s = s.apply(s.revision, cmd).unwrap().unwrap();
         s.revision = revision;
-        if gap.is_some() {
+        let away = gap.is_some() || (revision == 99 && freed_gap == Some(0));
+        if away {
             s.enable_series(Some(100)).unwrap();
         }
         let fill = |count: usize, extra: usize| {
@@ -1307,36 +1314,63 @@ mod capacity {
             let mut expected = saved.clone();
             expected.trails.company.storage_hold = false;
             expected.revision += 1;
-            if after == 0 {
-                assert_eq!(encode(&expected).unwrap().len(), limit + 1);
-                assert_eq!(
-                    storage::resume(&saved, &saved).unwrap_err(),
-                    crate::store::NO_SPACE
-                );
-                return;
-            }
-            assert_eq!(encode(&expected).unwrap().len(), limit - after);
+            assert_eq!(
+                encode(&expected).unwrap().len(),
+                limit - after + usize::from(revision == 97)
+            );
         }
         let next = storage::resume(&saved, &saved).unwrap().unwrap();
         let ready = decode(&encode_commit(&saved, &bytes, &next, true).unwrap()).unwrap();
-        assert!(!Live::restore(&ready).unwrap().storage_hold);
+        let mut live = Live::after_write_error(&ready, Some(101)).unwrap();
         assert_eq!(ready.active, s.active);
         assert_eq!(ready.treasury, saved.treasury);
-        if gap.is_some() {
-            let mut live = Live::after_write_error(&ready, Some(101)).unwrap();
-            let mut moved = ready.clone();
-            live.away_step(&mut moved, 101, 60).unwrap();
-            let mut moved = live.snapshot(&moved).unwrap();
+        assert_eq!(saved.inventory, ready.inventory);
+        let id = ready.active.unwrap().attempt;
+        if Live::restore(&ready).unwrap().storage_hold {
+            assert!(storage::resume(&ready, &ready).unwrap().is_none());
+        }
+        let mut moved = if away {
+            live.stage_portion(&ready, false).unwrap().unwrap()
+        } else {
+            for _ in 0..10 {
+                live.pulse(&ready, 1).unwrap();
+            }
+            let mut moved = live.snapshot(&ready).unwrap();
             moved.revision += 1;
-            let stored = encode_commit(&ready, &encode(&ready).unwrap(), &moved, false).unwrap();
-            let committed = decode(&stored).unwrap();
-            assert!(committed.run().unwrap().tick > 0);
+            moved
+        };
+        crate::session::prepare_progress(&ready, &mut moved).unwrap();
+        let bytes = encode(&ready).unwrap();
+        if freed_gap == Some(0) {
+            assert_eq!(
+                encode_commit(&ready, &bytes, &moved, false).err().unwrap(),
+                crate::store::NO_SPACE
+            );
+            assert_eq!(
+                crate::store::encode_checkpoint(&ready, &bytes, &moved, false, Some(id + 1))
+                    .err()
+                    .unwrap(),
+                crate::store::NO_SPACE
+            );
+        }
+        let stored =
+            crate::store::encode_checkpoint(&ready, &bytes, &moved, false, Some(id)).unwrap();
+        let committed = decode(&stored).unwrap();
+        assert!(committed.run().unwrap().tick > 0);
+        assert_eq!(committed.inventory, ready.inventory);
+        assert_eq!(committed.treasury, ready.treasury);
+        if away {
             assert!(
                 !Live::after_write_error(&committed, Some(101))
                     .unwrap()
                     .waiting()
             );
-            assert_eq!(committed.treasury, ready.treasury);
+        }
+        if freed_gap == Some(0) {
+            let reopened = Live::restore(&committed).unwrap();
+            assert!(reopened.storage_hold);
+            assert!(storage::resume(&committed, &committed).unwrap().is_none());
+            assert!(storage::resume(&committed, &ready).is_err());
         }
     }
 
