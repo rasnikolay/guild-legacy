@@ -1,6 +1,7 @@
 extends ColorRect
 
 signal requested(command: Dictionary)
+signal sharpen_requested(item_id: String)
 signal closed()
 
 const Navigator := preload("res://r02/map/navigator.gd")
@@ -20,6 +21,9 @@ var _request := {}
 var _route := Vector2i()
 var _waiting := false
 var _stale := false
+var _blade := preload("res://r02/insignia/sharpen.gd").new()
+var _return_enabled := false
+var _focus_blade := false
 
 
 func _ready() -> void:
@@ -54,6 +58,8 @@ func _ready() -> void:
 		panel.add_theme_stylebox_override("normal", style)
 		panel.focus_mode = FOCUS_ALL
 		_columns.append(panel)
+	_place(_blade, Rect2(40, 510, 1200, 116))
+	_blade.button.pressed.connect(_open_forge)
 	_place(_inspect, Rect2(40, 638, 1200, 48))
 	_inspect.text = "Кого задел залп"
 	_inspect.pressed.connect(_open_volley)
@@ -75,6 +81,7 @@ func _resume() -> void:
 	for node in get_children():
 		if node != _volley:
 			node.show()
+	_blade.visible = not _blade.item_id.is_empty() and not _stale
 	if _stale:
 		_inspect.hide()
 		_back.grab_focus()
@@ -88,7 +95,10 @@ func _place(node: Control, rect: Rect2) -> void:
 	node.size = rect.size
 
 
-func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem: String, report: bool) -> void:
+func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem: String,
+		report: bool, sharpen_return_enabled := false) -> void:
+	_return_enabled = sharpen_return_enabled
+	_focus_blade = false
 	if _volley.visible:
 		_volley.leave()
 	_who = hero.get("name", "")
@@ -109,6 +119,7 @@ func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem:
 
 
 func _clear() -> void:
+	_blade.reset()
 	_rows = []
 	_inspect.hide()
 	for panel in _columns:
@@ -147,6 +158,8 @@ func invalidate(message: String) -> void:
 
 
 func receive(view: Dictionary, error := "") -> void:
+	if not _waiting:
+		return
 	_waiting = false
 	if not error.is_empty():
 		invalidate(error)
@@ -155,12 +168,14 @@ func receive(view: Dictionary, error := "") -> void:
 		invalidate("Условия изменились. Откройте сравнение заново.")
 		return
 	_rows = view.sets
+	_blade.present(view.get("sharpen"), int(_request.room),
+			view.get("sharpen_return_enabled", _return_enabled) == true)
 	_inspect.visible = _rows.any(func(row): return row.get("preview") is Dictionary and not Volley.remaining(row.preview.get("opening")).is_empty())
 	_note.text = "Предварительная оценка без смены вещей. В обоих вариантах остальные герои сохраняют своё снаряжение."
 	for i in 2:
 		var row: Dictionary = view.sets[i]
 		var panel := _columns[i]
-		panel.size.y = 458 if _inspect.visible else 518
+		panel.size.y = 330 if _blade.visible else (458 if _inspect.visible else 518)
 		panel.push_color(Color("#ffda99"))
 		panel.add_text("%d · %s\n\n" % [int(row.preset) + 1, row.name])
 		panel.pop()
@@ -171,7 +186,32 @@ func receive(view: Dictionary, error := "") -> void:
 		panel.add_text("\n\n" + row.skills + "\n\n" + "\n".join(row.items))
 		panel.scroll_to_line(0)
 	_controls()
-	_rooms[int(_request.room) - 1].grab_focus()
+	if _focus_blade:
+		restore_sharpen_focus()
+	else:
+		_rooms[int(_request.room) - 1].grab_focus()
+
+
+func restore_sharpen_focus() -> void:
+	_focus_blade = _waiting
+	if _waiting:
+		return
+	if _stale:
+		_back.grab_focus()
+	elif _blade.visible and _blade.button.visible:
+		_blade.button.grab_focus()
+	else:
+		_rooms[int(_request.room) - 1].grab_focus()
+
+
+func _open_forge() -> void:
+	if _waiting or _stale or not _blade.button.is_visible_in_tree():
+		return
+	var item_id: String = _blade.item_id
+	if item_id.is_empty():
+		return
+	invalidate("Обновите сравнение после возвращения из кузницы.")
+	sharpen_requested.emit(item_id)
 
 
 static func _sweep(row: Dictionary, request: Dictionary, route: Vector2i) -> Dictionary:
@@ -218,5 +258,6 @@ func leave() -> void:
 	if _volley.visible:
 		_volley.leave()
 	elif not _waiting:
+		_clear()
 		hide()
 		closed.emit()
