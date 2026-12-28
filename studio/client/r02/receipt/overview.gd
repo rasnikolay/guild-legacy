@@ -5,6 +5,7 @@ signal selected(pair: Vector2i)
 const Interface := preload("res://r02/insignia/interface.gd")
 var _sign := preload("res://r02/insignia/moment.gd").new()
 var _event := Label.new()
+var _personal := Label.new()
 var _reward := Label.new()
 var _chapter := Label.new()
 var _routes := Label.new()
@@ -22,6 +23,8 @@ func _init() -> void:
 	custom_minimum_size.x = 752
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", 8)
+	_line(self, _personal, "title", 1)
+	_personal.add_theme_font_size_override("font_size", 21)
 	var contact := HBoxContainer.new()
 	contact.add_theme_constant_override("separation", 14)
 	add_child(contact)
@@ -98,6 +101,14 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 		event = view.battle.get("reason", "")
 	if event.is_empty() and view.get("attempt_id") is String and not view.attempt_id.is_empty():
 		event = briefing.get("outcome_text", "")
+	var personal := ""
+	if participant >= 0:
+		var member: Dictionary = view.members[participant]
+		if int(member.get("interrupted", 0)) > 0:
+			personal = "№%s %s   ·   сорвано атак за зал %d" % [member.hero_id, member.name, member.interrupted]
+		elif typeof(member.get("hero_hp")) in [TYPE_INT, TYPE_FLOAT] and member.hero_hp >= 0:
+			personal = "№%s %s   ·   здоровье в конце зала %d" % [member.hero_id, member.name, member.hero_hp]
+	_show_line(_personal, personal)
 	_show_line(_event, event if not event.is_empty() else view.get("message", ""))
 	_show_line(_reward, _earned(view))
 	# Даже в архиве глава и открытые пути отражают состояние двора сейчас.

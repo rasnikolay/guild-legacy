@@ -3,6 +3,7 @@ extends Control
 const Interface := preload("res://r02/insignia/interface.gd")
 var _overview := preload("res://r02/receipt/overview.gd").new()
 var _details := Button.new()
+var _training := Button.new()
 var _chapter_text := Label.new()
 
 signal adjust_requested(hero_id: String, attempt: String)
@@ -243,6 +244,13 @@ func _ready() -> void:
 	_body.move_child(_chapter_text, 1)
 	var footer := _back.get_parent()
 	footer.add_child(_details)
+	footer.add_child(_training)
+	_training.hide()
+	_training.text = "К тренировке"
+	_training.tooltip_text = "Проверить цену тренировки для всей гильдии. Оплата отдельно."
+	_training.size_flags_horizontal = SIZE_EXPAND_FILL
+	_training.add_theme_font_size_override("font_size", 17)
+	_training.pressed.connect(_request.bind(progress_requested))
 	_details.hide()
 	_chapter_text.hide()
 	footer.move_child(_details, _retry.get_index())
@@ -415,15 +423,33 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 			jump.text = _resume.text
 			jump.show()
 		elif _overview.participant >= 0 and _overview.participant < _tabs.size():
-			jump.text = "Личный итог · %s №%s" % [_tabs[_overview.participant].text, _moment.hero]
+			jump.text = "Личный итог · №%s %s" % [_moment.hero, _tabs[_overview.participant].text]
 			jump.show()
 		jump.tooltip_text = jump.text
+	_training.visible = not active and won and goal.is_empty() and not _auto and not _resume.visible and _can_train(view, hero_id)
 	_arrange_actions(won, view.get("has_find", true), active)
 	_sent = false
 	if visible:
 		_on_visibility()
 	else:
 		show()
+
+
+static func _can_train(view: Dictionary, hero_id: String) -> bool:
+	if hero_id.is_empty() or view.get("focus") != null or view.get("set_target") is Dictionary or view.get("goal_selected", false):
+		return false
+	if view.get("until_personal") is Dictionary or view.get("bonus", false) or view.get("order", "") != "":
+		return false
+	var research: Variant = view.get("suggested")
+	if not research is Dictionary or research.get("id") != "training" or research.get("available") != true:
+		return false
+	var home: Variant = view.get("receipt_home")
+	if not home is Dictionary or home.get("hero_id") != hero_id or home.get("storage_hold", false):
+		return false
+	for hero in home.get("heroes", []):
+		if hero.get("id") == hero_id:
+			return hero.get("busy_reason") == ""
+	return false
 
 
 func _show_order(view: Dictionary, active: bool) -> void:
@@ -990,7 +1016,11 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	if _gear.visible:
 		actions.append(_gear)
 	%Bag.visible = not _return_id.is_empty() if _auto else (%Item.visible and has_find and not _other_owner and income.recent.is_empty())
-	if %Bag.visible:
+	if _training.visible:
+		%Bag.hide()
+		_primary = _training
+		actions.append(_training)
+	elif %Bag.visible:
 		actions.append(%Bag)
 	for i in actions.size():
 		var button := actions[i]
