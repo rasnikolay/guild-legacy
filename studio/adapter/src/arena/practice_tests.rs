@@ -508,3 +508,88 @@ fn предел_зала_не_должен_подменять_расход_ре�
         Some("room_limit")
     );
 }
+
+#[test]
+fn предел_зала_должен_сохраниться_после_переноса_в_четвёртом_замахе() {
+    use guild_systems::{
+        loadouts::skills::Selection,
+        skills::milestones::{Milestone, Progress},
+    };
+    let mut s = state(1);
+    s.skills.training = true;
+    equip(&mut s, ItemDef::Gloves, 3, None);
+    equip(&mut s, ItemDef::Chest, 6, None);
+    equip(&mut s, ItemDef::Boots, 5, None);
+    let selection = Selection::from_ids([1, 2, 0]).unwrap();
+    let hero = (
+        stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress),
+        Build::from_selection(FOUNDER, selection),
+    );
+    assert_eq!(hero.0.attack(), 6);
+    let p = plan_for(practice(1), 1, vec![hero]);
+    let mut a = p.start().unwrap();
+    let mut events = Vec::new();
+    a.run(610, Some(&mut events));
+    assert_eq!(a.visible.heroes[0].useful.sweep, 3);
+    let saved = serde_json::from_value(json!(a.checkpoint())).unwrap();
+    let mut resumed = p.restore(&saved).unwrap();
+    resumed.run(7, Some(&mut events));
+    let hits = events
+        .iter()
+        .filter(|e| e["kind"] == "contact" && e["attack"] == "sweep")
+        .collect::<Vec<_>>();
+    assert_eq!(hits.len(), 8);
+    for pair in hits.chunks_exact(2) {
+        assert_eq!(pair[0]["action_id"], pair[1]["action_id"]);
+        assert_ne!(pair[0]["victim_id"], pair[1]["victim_id"]);
+    }
+    assert_eq!(hits[6]["tick"], 616);
+    assert_eq!(resumed.visible.heroes[0].useful.sweep, 4);
+    resumed.run(700, None);
+    assert!(resumed.result().is_some());
+    let row = resumed.member_reports()[0];
+    assert_eq!((row.useful.sweep, row.mastery.sweep), (5, 3));
+    let facts = resumed.decision_facts()[0];
+    assert_eq!(
+        facts.mastery_reason(
+            Secondary::Sweep,
+            row.useful.sweep,
+            row.mastery.sweep,
+            resumed.volley_remaining()
+        ),
+        Some("room_limit")
+    );
+
+    // Тот же отчёт в уже обученной книге с восемью прежними зачётами.
+    s.skills.heroes.entry(FOUNDER).or_default().mastery[2] = 8;
+    for fresh in [true, false] {
+        assert_eq!(
+            s.skills
+                .credit(row.hero_id, 4, 1, row.useful.counts(), selection)
+                .unwrap(),
+            fresh
+        );
+        let goal = Milestone::Assault;
+        let progress = Progress::for_goal(&s, row.hero_id, goal).unwrap();
+        assert_eq!(
+            (progress.uses, goal.uses().saturating_sub(progress.uses)),
+            (11, 1)
+        );
+    }
+}
+
+#[test]
+fn предел_зала_не_должен_объяснять_ноль_при_одной_цели() {
+    let team = (1..=3)
+        .map(|id| preview_tests::early(id, id == 1))
+        .collect();
+    let mut a = plan_for(practice(0), 3, team).start().unwrap();
+    a.run(120, None);
+    let row = a.member_reports()[0];
+    assert_eq!((row.useful.sweep, row.mastery.sweep), (0, 0));
+    let facts = a.decision_facts()[0];
+    assert_eq!(
+        facts.mastery_reason(Secondary::Sweep, 0, 0, a.volley_remaining()),
+        Some("single_target")
+    );
+}
