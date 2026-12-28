@@ -6,6 +6,10 @@ signal closed()
 signal pairs_requested()
 signal pair_review(preset: int, id: String)
 const FollowUp := preload("res://r02/progress/follow_up.gd")
+const Interface := preload("res://r02/insignia/interface.gd")
+var _badge := preload("res://r02/insignia/role.gd").new()
+var _role: Label
+var _membership: Label
 var _follow := ScrollContainer.new()
 var _steps := HBoxContainer.new()
 var _anchor := ""
@@ -33,6 +37,7 @@ const ORDER := ["training", "guild_drill", "watch", "breach", "sweep", "brace_hi
 const CATEGORIES := ["guild", "secondary", "passive", "branch", "study", "reserve", "reaction"]
 const GROUPS := ["Гильдия", "Приём", "Пассивное", "Ветвь", "Наука", "Резерв", "Реакция"]
 const BRANCHES := {"sweep":"Натиск", "brace_hit":"Оборона", "cover":"Страж", "sunder":"Пробойник", "mend":"Медик"}
+const BASE_MOVE := {"assault":"sweep", "defense":"brace_hit", "warden":"cover", "breaker":"sunder", "medic":"mend"}
 const GOLD := Color("#ffda99")
 const PALE := Color("#cee2e7")
 
@@ -72,11 +77,17 @@ func _ready() -> void:
 	var background := ColorRect.new()
 	background.color = Color("#101e26")
 	_place(background, Rect2(0, 0, 1280, 720))
-	_label("Умения", Rect2(40, 16, 158, 52), 32, GOLD)
+	var heading := _label("Умения", Rect2(40, 16, 158, 52), 26, GOLD)
+	Interface.label(heading,"title")
 	heroes.mount(self, Rect2(202, 20, 370, 46), "progress")
 	heroes.requested.connect(_send)
-	_balance = _label("", Rect2(588, 20, 408, 44), 18, PALE)
-	_back = _button("К развитию   Esc", Rect2(1000, 18, 240, 48), leave)
+	_place(_badge,Rect2(590,21,42,42))
+	_role = _label("",Rect2(640,16,215,26),18,GOLD)
+	_membership = _label("",Rect2(640,42,215,24),15,PALE)
+	_balance = _label("", Rect2(866, 20, 310, 44), 17, PALE)
+	_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_back = _button("К развитию", Rect2(1192, 20, 48, 44), leave)
+	Interface.button(_back,"back")
 	_arrows.append(_button("‹", Rect2(40, 84, 40, 46), _turn.bind(-1)))
 	_arrows.append(_button("›", Rect2(574, 84, 40, 46), _turn.bind(1)))
 	for i in GROUPS.size():
@@ -96,7 +107,7 @@ func _ready() -> void:
 		mark.size = Vector2(40, 40)
 		_marks.append(mark)
 		_choices.append(button)
-	_mastery = _label("", Rect2(40, 313, 574, 93), 15, PALE)
+	_mastery = _label("", Rect2(40, 313, 574, 93), 15, PALE, true)
 	_label("Сохранённые наборы", Rect2(40, 408, 278, 30), 18, GOLD)
 	pairs_button = _button("Связки наборов", Rect2(330, 406, 284, 34), pairs_requested.emit)
 	for i in 2:
@@ -110,9 +121,10 @@ func _ready() -> void:
 	_detail.add_theme_font_size_override("normal_font_size", 19)
 	_detail.add_theme_color_override("default_color", PALE)
 	_detail.focus_mode = FOCUS_ALL
-	_notice = _label("", Rect2(636, 508, 604, 100), 18, GOLD)
+	_notice = _label("", Rect2(636, 508, 604, 100), 18, GOLD, true)
 	_preview = _button("Посмотреть выбор", Rect2(636, 630, 286, 58), _review)
 	_commit = _button("Подтвердить", Rect2(950, 630, 290, 58), _confirm)
+	Interface.button(_commit,"primary")
 	_map = _button("", Rect2(40, 630, 268, 58), _source)
 	_sets = _button("Сохранить / сменить набор", Rect2(318, 630, 304, 58), _travel.bind("gear"))
 
@@ -142,14 +154,18 @@ func _place(node: Control, rect: Rect2) -> void:
 	node.size = rect.size
 
 
-func _label(caption: String, rect: Rect2, font_size: int, tint: Color) -> Label:
+func _label(caption: String, rect: Rect2, font_size: int, tint: Color, wrap := false) -> Label:
 	var label := Label.new()
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_place(label, rect)
+	if wrap:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	else:
+		label.clip_text = true
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", tint)
 	label.text = caption
-	_place(label, rect)
 	return label
 
 
@@ -174,6 +190,10 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_suggested = str(view.skills.get("suggested_id") if view.skills.get("suggested_id") != null else "")
 	_previous_node = ""
 	heroes.present(account)
+	var role: Variant = heroes.current.get("role") if view.get("hero_id") == heroes.current.get("id") else null
+	_badge.present(role.get("id") if role is Dictionary else null)
+	_role.text = role.get("title","") if role is Dictionary else ""
+	_membership.text = role.get("guild_role","") if role is Dictionary else ""
 	_actions.clear()
 	_groups.clear()
 	for category in CATEGORIES:
@@ -209,6 +229,7 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	if view.get("follow_up") is Dictionary and view.follow_up.hero_id == _hero_id and not view.follow_up.reason.is_empty():
 		view.message = view.get("message", "") + " " + view.follow_up.reason
 	_balance.text = "Золото  %s     •     Металл  %s" % [account.gold, account.metal]
+	_balance.tooltip_text = _balance.text
 	_category = _group_of(selected)
 	_pairs_enabled = Specialties.available(view)
 	pairs_button.visible = _pairs_enabled
@@ -218,22 +239,20 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 		if i < sets.size():
 			var preset: Dictionary = sets[i]
 			lines.append("%d · %s" % [i + 1, preset.name])
-			lines.append(preset.skills)
+			if not preset.skills.is_empty():
+				lines.append(preset.skills)
 			if pairs_button.visible:
 				lines.append(Specialties.caption(preset.get("pair", "none")))
 			if view.get("specialties_enabled", false):
 				lines.append(preset.get("specialization", ""))
 			for item in preset.items:
-				lines.append(item)
+				if item not in ["", "—"]:
+					lines.append(item)
 		_comparisons[i].text = "\n".join(lines)
 		_comparisons[i].scroll_to_line(0)
 	var m: Dictionary = view.skills.mastery
-	_mastery.text = "Владение · до +3 за зал     Обычный удар %s    Мощный %s\nРазмах %s / 12 → Натиск     Защитный удар %s / 12 → Оборона\nПрикрытие %s / 12 → Страж     Пробой %s / 12 → Пробойник" % [
-		m.basic, m.power_strike, m.sweep, m.brace_hit, m.get("cover", "0"), m.get("sunder", "0")]
-	if view.get("reserves_enabled", false):
-		_mastery.text = _mastery.text.replace("до +3 за зал", "до +3 за приём")
-	if view.get("support_enabled", false):
-		_mastery.text += "\nЛечение %s / 12 → Медик" % m.get("mend", "0")
+	var limit := "до +3 за приём" if view.get("reserves_enabled", false) else "до +3 за зал"
+	_mastery.text = "Владение · %s     Обычный удар %s    Мощный %s" % [limit,m.basic,m.power_strike]
 	show()
 	_render(view.get("message", ""))
 	if _offer.is_empty():
@@ -329,6 +348,10 @@ func _render(message: String) -> void:
 		choice.set_pressed_no_signal(selected == entry.id)
 		choice.modulate = GOLD if selected == entry.id else Color.WHITE
 	var action: Dictionary = _actions[selected]
+	_mastery.text = _mastery.text.get_slice("\n",0)
+	var move: String = BASE_MOVE.get(selected, selected)
+	if BRANCHES.has(move) and _actions.has(move) and _current.mastery.has(move):
+		_mastery.text += "\n%s  %s / 12    →    %s" % [_actions[move].title, _current.mastery[move], BRANCHES[move]]
 	var shown: Dictionary = _offer if reviewing else action
 	var cost := "Бесплатно" if int(shown.gold) + int(shown.metal) == 0 else (
 		"Золото  %d     Металл  %d" % [int(shown.gold), int(shown.metal)])
@@ -339,7 +362,7 @@ func _render(message: String) -> void:
 	if _enabled:
 		var needs := Research.links(action, _actions)
 		var unlocks := Research.opens(selected, _actions)
-		if not needs.is_empty():
+		if not needs.is_empty() and not action.condition.to_lower().contains(needs.to_lower()):
 			lines.append("Условия · " + needs)
 		if not unlocks.is_empty():
 			lines.append("Открывает путь к · " + unlocks)
@@ -347,7 +370,7 @@ func _render(message: String) -> void:
 			lines.insert(0, "◆ Цель · %s · %s" % [_focus.title, Research.caption(_focus)])
 		elif _suggested == selected:
 			lines.insert(0, "Доступно для текущего набора")
-	if BRANCHES.has(selected):
+	if BRANCHES.has(selected) and not _current.mastery.has(selected):
 		lines.append("Следующая ветвь    " + BRANCHES[selected])
 	if int(action.missing_gold) + int(action.missing_metal) > 0:
 		lines.append("Не хватает    золото %d    металл %d" % [int(action.missing_gold), int(action.missing_metal)])
@@ -383,8 +406,11 @@ func _render(message: String) -> void:
 	_sets.disabled = reviewing or _pending
 	pairs_button.disabled = reviewing or _pending
 	_back.disabled = _pending
-	_back.text = "Отмена   Esc" if reviewing else "К развитию   Esc"
-	_preview.text = "Отмена" if reviewing else "Проверить выбор"
+	_back.visible = not reviewing
+	_back.tooltip_text = "К развитию · Esc"
+	_back.accessibility_name = _back.tooltip_text
+	_preview.text = "Отмена · Esc" if reviewing else "Проверить выбор"
+	_commit.text = "Оплатить тренировку" if selected == "training" else "Подтвердить"
 	if _refresh:
 		_preview.text = "Обновить выбор"
 	_preview.disabled = _pending or (not reviewing and not _refresh and action.key.is_empty())

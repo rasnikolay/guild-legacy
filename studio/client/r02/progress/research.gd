@@ -62,10 +62,28 @@ static func links(row: Dictionary, actions: Dictionary) -> String:
 
 static func opens(id: String, actions: Dictionary) -> String:
 	var result := PackedStringArray()
+	var moves := {}
 	for row in actions.values():
-		if id in row.get("all_of", []) or id in row.get("any_of", []):
+		if id not in row.get("all_of", []) and id not in row.get("any_of", []):
+			continue
+		if row.get("category") in ["secondary","reserve"]:
+			if not moves.has(row.title):
+				moves[row.title] = {}
+			moves[row.title][row.category] = true
+		else:
 			result.append(row.title)
-	return ", ".join(result)
+	var lines := PackedStringArray()
+	if not result.is_empty():
+		lines.append(", ".join(result))
+	for kinds in [["secondary","reserve"],["secondary"],["reserve"]]:
+		var names := PackedStringArray()
+		for title in moves:
+			if moves[title].size() == kinds.size() and moves[title].has_all(kinds):
+				names.append(title)
+		if not names.is_empty():
+			var group := "Основной и резервный приём" if kinds.size() == 2 else ("Резерв" if kinds[0] == "reserve" else "Основной приём")
+			lines.append(group + " · " + ", ".join(names))
+	return "\n".join(lines)
 
 
 static func caption(goal: Dictionary) -> String:
