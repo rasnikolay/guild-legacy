@@ -1,0 +1,164 @@
+extends SceneTree
+
+# Вход через команды Studio с вымышленными ответами, без профиля и адаптера.
+const RUN := "9007199254740993"
+const ATTEMPT := "9007199254741007"
+const SLOTS := ["","","","3",""]
+const REPORT := {"op":"report","run_id":RUN}
+
+
+class Stub extends Control:
+	func set_place(_id: String) -> void: pass
+	func set_paused(_value: bool) -> void: pass
+	func set_rain(_value: float) -> void: pass
+	func path_choices() -> Dictionary: return {}
+
+
+class Menu extends "res://studio/main.gd":
+	var calls := []
+	var reply := ""
+
+	func _ready() -> void:
+		set_process(false)
+		set_physics_process(false)
+		add_child(_settings)
+		add_child(_preferences)
+		_preferences.add_child(_preferences._delay)
+		_screens = {"home":$Home,"receipt":$Receipt,"map":$Map}
+		$Receipt.adjust_requested.connect(_adjust_hero)
+		$Map.close_requested.connect(_leave)
+		$Map.party_requested.connect(_send)
+		$Map.depart_requested.connect(_by_key.bind("depart"))
+		_bridge = self
+
+	func _cover() -> void: pass
+
+	func submit(payload: String) -> bool:
+		calls.append(JSON.parse_string(payload))
+		return true
+
+	func poll() -> String:
+		var result := reply
+		reply = ""
+		return result
+
+
+var _game := Menu.new()
+var _receipt = preload("res://r02/receipt/receipt.tscn").instantiate()
+var _map = preload("res://r02/map/map.tscn").instantiate()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _home(busy := "1") -> Dictionary:
+	var heroes := []
+	for id in ["1","2","3"]:
+		var reason := "В походе" if id == busy else ""
+		heroes.append({"id":id,"name":"Ира","reason":reason,"busy_reason":reason,"items":["Клинок"],
+			"level":"1","experience":"0","sets":[],"exchanges":[]})
+	var data := {"hero_id":"1","heroes":heroes,"gold":"9","metal":"2","runs":[],
+		"reports":[{"id":RUN,"attempt_id":ATTEMPT,"room":1,"slots":SLOTS,"won":false,"steps":"675","title":"Путь"}]}
+	if not busy.is_empty():
+		data.runs.append({"id":"8","title":"Соседи","room":2,"paused":false,"speed":2,"slots":[busy,"","","",""]})
+	else:
+		data.reports.push_front({"id":"8","attempt_id":"8","won":true,"title":"Соседи","steps":"50"})
+	return data
+
+
+func _loss() -> Dictionary:
+	var battle := {"room":1,"ticks":120,"hero_hp":0,"reason":"Поражение","advice":"","damage_taken":40,
+		"interrupted":0,"blocked":0,"brace_blocked":0,"mastery":{},"useful":{}}
+	var hero := battle.duplicate(true)
+	hero.merge({"hero_id":"3","actor_id":103,"name":"Ира","xp":0})
+	return {"run_id":RUN,"attempt_id":ATTEMPT,"route_id":7,"difficulty":0,"slots":SLOTS,"won":false,
+		"room":1,"seconds":"11 с","steps":"675","battle":battle,"members":[hero]}
+
+
+func _atlas(home: Dictionary) -> Dictionary:
+	return {"company":{"limit":3,"heroes":home.heroes,"recruits":[],"slots":["2","","","",""]},
+		"compare_enabled":true,"retry":{"route_id":7,"difficulty":0,"attempt_id":ATTEMPT,"slots":SLOTS,"reason":"","goal_key":""},
+		"routes":[{"id":7,"difficulty":0,"scene_id":0,"location_id":0,"title":"Путь","location":"Двор","active":false,
+			"unlocked":true,"cleared":false,"wins":"","best":"","detail":"","loot":[],"key":"here","start_speed":1}]}
+
+
+func _reply(page: String, home: Dictionary, view := {}) -> void:
+	_game.reply = JSON.stringify({"ok":true,"page":page,"home":home,"view":view})
+	_game._process(0)
+
+
+func _key(code: Key) -> void:
+	for down in [true,false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.pressed = down
+		root.push_input(event,true)
+
+
+func _return_to_loss() -> bool:
+	var jump: Button = _receipt._overview.jump
+	if not jump.has_focus() or jump.text != "Подготовить №3" or _receipt._overview._event.text.contains("675"):
+		return false
+	_key(KEY_ENTER)
+	if _game.calls != [REPORT,{"op":"map"}]:
+		return false
+	_reply("map",_home(),_atlas(_home()))
+	var party = _map._party
+	if not party.visible or not party._tabs[2].has_focus() or party.slots != SLOTS or _map.selection() != Vector2i(7,0):
+		return false
+	if party._compare.disabled or party._places[0].disabled or _game.snapshot.hero_id != "1":
+		return false
+	_game.pending = "settle"
+	_reply("run_ack",_home(""))
+	_key(KEY_ESCAPE)
+	if _game.calls != [REPORT,{"op":"map"},REPORT]:
+		return false
+	_reply("receipt",_home(""),_loss())
+	return jump.has_focus() and _game.snapshot.hero_id == "1" and _game.snapshot.gold == "9" and _game.snapshot.metal == "2"
+
+
+func _refused(busy: bool) -> bool:
+	_game.calls.clear()
+	_receipt._overview.jump.pressed.emit()
+	var home := _home("3" if busy else "1")
+	var view := _atlas(home)
+	if not busy:
+		view.retry.slots = ["3","","","",""]
+	_reply("map",home,view)
+	if _game.calls != [{"op":"map"},REPORT]:
+		return false
+	_reply("receipt",home,_loss())
+	return _game.page == "receipt" and _receipt._overview.jump.text != "Подготовить №1" and (
+		not busy or _receipt._quick.is_empty())
+
+
+func _run() -> void:
+	_game.add_child(preload("res://studio/home.gd").new())
+	_game.get_child(0).name = "Home"
+	_receipt.name = "Receipt"
+	_map.name = "Map"
+	_game.add_child(_receipt)
+	_game.add_child(_map)
+	for id in ["Progress","Ambience","Outdoors"]:
+		var node := Stub.new()
+		node.name = id
+		node.hide()
+		_game.add_child(node)
+	root.add_child(_game)
+	_game.snapshot = _home()
+	_game._read_report(RUN)
+	_reply("receipt",_home(),_loss())
+	await process_frame
+	await process_frame
+	if not _return_to_loss():
+		push_error("Enter и Esc должны вернуть ту же попытку и фокус после завершения соседнего похода")
+	elif not _refused(false):
+		push_error("Нельзя подставлять другие места")
+	elif not _refused(true):
+		push_error("Нельзя подставлять тёзку вместо занятого героя")
+	else:
+		print("GL_ADJUST_ENTRY_OK")
+		quit()
+		return
+	quit(1)
