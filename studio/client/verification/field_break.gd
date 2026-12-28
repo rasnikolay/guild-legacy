@@ -29,7 +29,9 @@ func _observed_break() -> bool:
 	_field.present(_frame(32, 1, [], []))
 	if model.break_elapsed != 6:
 		return false
-	_field.present(_frame(60, 1, [], []))
+	# След живёт минимум семь показов, большой скачок тика их не заменяет.
+	for tick in range(36, 61, 4):
+		_field.present(_frame(tick, 1, [], []))
 	if model.break_elapsed != -1:
 		return false
 	# Тот же пакет при входе уже относится к прошлому.
