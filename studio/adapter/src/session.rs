@@ -475,6 +475,13 @@ impl Session {
                 }
                 self.report(id)
             }
+            Report { run_id } if self.page == Page::Journal => {
+                let id = run_id.parse::<u64>().map_err(|_| STALE)?;
+                if id.to_string() != run_id {
+                    return Err(STALE.into());
+                }
+                self.report(id)
+            }
             Report { run_id } if matches!(self.page, Page::Home | Page::Receipt | Page::Map) => {
                 self.report(run_id.parse().map_err(|_| STALE)?)
             }
@@ -735,7 +742,8 @@ impl Session {
             } if matches!(
                 self.page,
                 Page::Home | Page::Receipt | Page::Map | Page::Forge
-            ) || (self.page == Page::Bag && refresh) =>
+            ) || (self.page == Page::Bag && refresh)
+                || (self.page == Page::Journal && !refresh) =>
             {
                 if self.page == Page::Receipt {
                     self.target = self.target.filter(|t| t.found.is_none());
