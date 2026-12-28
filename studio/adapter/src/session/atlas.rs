@@ -381,7 +381,8 @@ fn loot(s: &State, offer: &Offer, offers: &[Offer]) -> Result<Vec<Value>, String
             if offer.grant.difficulty > 0 && grant.route == offer.grant.route && grant.difficulty == 0 {
                 item_row["normal_percent"] = other.loot[index].percent.into();
             }
-            if !goal_key.is_empty() && !other.loot[index].goal_key.is_empty() {
+            // Осмотр двух открытых источников не требует свободного отряда.
+            if offer.unlocked {
                 alternatives.push(json!({"route_id":grant.route,"difficulty":grant.difficulty,"index":index}));
             }
         }
@@ -637,6 +638,37 @@ mod tests {
         tempo::{Playback, Speed},
     };
     use std::num::NonZeroU128;
+
+    #[test]
+    fn осмотр_источников_должен_работать_без_ключей_при_занятом_отряде() {
+        use guild_systems::drops::atlas_data::latest;
+        let s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+        let mut busy = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+        assert!(!busy.can_dispatch());
+        for (r, d) in [(0, 0), (4, 0), (4, 1)] {
+            busy.trails.history.wins.insert(latest(r, d).unwrap(), 1);
+        }
+        let map = view(&busy, "map").unwrap();
+        let rows = map["routes"].as_array().unwrap();
+        let source = rows.iter().find(|r| r["id"] == 10).unwrap();
+        let links = source["loot"][1]["alternatives"].as_array().unwrap();
+        assert_eq!(links.len(), 2);
+        for link in links {
+            let other = rows
+                .iter()
+                .find(|r| r["id"] == link["route_id"] && r["difficulty"] == link["difficulty"])
+                .unwrap();
+            assert_eq!(other["location_id"], source["location_id"]);
+            assert_eq!(link["index"], 1);
+            for row in [source, other] {
+                assert_eq!(row["unlocked"], true);
+                assert!(row["payout"].is_object());
+                assert_eq!(row["key"], "");
+                assert_eq!(row["loot"][1]["goal_key"], "");
+            }
+        }
+        assert!(depart(&busy, "map", "", None).is_err());
+    }
 
     #[test]
     fn карта_должна_показывать_темп_только_активного_похода() {
