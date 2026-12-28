@@ -254,9 +254,13 @@ func _settled(answer: Dictionary) -> void:
 		$Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
+	if page == "progress" and $Progress._skills._tree.visible and not queued.is_empty() and not _quit_after_save:
+		# Ввод до выплаты не должен подтверждать старую цену.
+		_salvage_research = {}
+		_send({"op":"progress"})
+		return
 	if page == "bag" and _salvage_research.get("direct", false) and not _quit_after_save:
-		var have: Dictionary = _salvage_research.have
-		if int(snapshot.gold) != int(have.gold) or int(snapshot.metal) != int(have.metal):
+		if not _same_salvage_account(snapshot):
 			# В том числе отбрасываем подтверждение, пришедшее во время выплаты.
 			_study_message = "Казна изменилась. Разбор отменён."
 			_send({"op":"progress"})
@@ -433,6 +437,10 @@ func _process(delta: float) -> void:
 				return
 			if op == "bag":
 				_blade_trip = {}
+		if page == "progress" and _salvage_research.get("direct",false) and op in ["bag","salvage_preview"] and not answer.has("home"):
+			_study_message = last_error
+			_send({"op":"progress"})
+			return
 		if page == "receipt":
 			if op == "replace_target" and not answer.has("home") and not _report_id.is_empty():
 				_skill_goal = {}
@@ -547,6 +555,10 @@ func _process(delta: float) -> void:
 				return
 	if destination == "bag" and not _salvage_research.is_empty():
 		var direct: bool = _salvage_research.get("direct", false)
+		if direct and op in ["bag","salvage_preview"] and not _same_salvage_account(answer.home):
+			_study_message = "Герой или казна изменились. Проверьте источник заново."
+			_send({"op":"progress"})
+			return
 		if (page == "progress" or (page == "receipt" and direct)) and op == "bag":
 			for row in answer.view.rows:
 				if row.id == _salvage_research.item_id and row.can_salvage and row.reason.is_empty():
@@ -994,7 +1006,20 @@ func _research_from_report() -> void:
 	_send({"op":"progress"})
 
 
+func _same_salvage_account(home: Dictionary) -> bool:
+	var have: Dictionary = _salvage_research.have
+	var owner: Variant = _salvage_research.get("context",{}).get("guild_hero")
+	if not home.has_all(["gold","metal"]):
+		return false
+	if owner == null:
+		return int(home.gold) == int(have.gold) and int(home.metal) == int(have.metal)
+	return owner == home.get("hero_id") and home.gold == have.gold and home.metal == have.metal
+
+
 func _skill_travel(destination: String, goal: Dictionary) -> void:
+	if pending == "settle" and goal.get("context",{}).has("guild_hero"):
+		_send({"op":"progress"})
+		return
 	if destination == "salvage":
 		_study_message = ""
 		_salvage_research = goal
@@ -1285,6 +1310,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			_from_reports = false
 		"progress":
 			var target := ""
+			var study_context: Dictionary = _skill_goal.get("context",{})
+			if study_context.has("guild_hero") and former != _skill_return:
+				study_context = {}
 			if former == "home" and not _lesson_id.is_empty():
 				if preload("res://studio/briefing.gd").fresh_lesson(_lesson_id, snapshot, answer.view):
 					target = _lesson_id
@@ -1298,6 +1326,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				_receipt_node = ""
 			elif not _salvage_research.is_empty():
 				target = _salvage_research.id
+				study_context = _salvage_research.get("context",{})
 				answer.view.message = _study_message
 				_study_message = ""
 				_salvage_research = {}
@@ -1309,7 +1338,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				target = _skill_goal.get("id", "current")
 			if _editing_set < 0:
 				_skill_return = ""
-			$Progress.present(answer.view, snapshot, target, _skill_goal.get("context", {}))
+			$Progress.present(answer.view, snapshot, target, study_context)
 			if former == "receipt" and target == "personal" and _personal_trip.has("path_id"):
 				$Progress.resume_path(_personal_trip.hero, _personal_trip.path_id, _personal_trip.action)
 			if former == "gear" and _editing_set >= 0:
