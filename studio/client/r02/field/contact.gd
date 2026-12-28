@@ -11,6 +11,7 @@ const EDGE_TICKS := 9.0
 const ICE := Color("#97e2f2")
 const FIRE := Color("#ffb157")
 const STEEL := Color("#b5dfff")
+const PAPER := Color("#fff3cd")
 
 enum Exchange { NONE, REPLY, CANCELLED, RETURNED }
 var exchange := Exchange.NONE
@@ -254,26 +255,34 @@ func _draw() -> void:
 		# The committed swing remains on the actor, without a false branch.
 		return
 	var tint := _pigment()
-	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
+	var energy := 1.0 - smoothstep(2.0, EDGE_TICKS, _age)
 	var side := _axis.orthogonal()
 	if energy > 0.0:
 		# Only the cutting edge belongs in front of the silhouettes.
 		var tangent := -_path[11].normalized()
 		var extent := 9.0 if secondary else 13.0 if fan else 21.0
 		draw_line(-tangent * extent, Vector2.ZERO, Color(tint, energy), 4.5 * energy, true)
-		if fan:
-			draw_line(-side * 6.0, side * 6.0, Color(tint, energy), 2.0, true)
-		var radius := 3.3 if fan else (4.0 if secondary else 7.0)
 		if _move == "counter" and fatal():
 			# Tie the final cut to this particular trail, not the last event in the packet.
 			for sign_y: float in [-1, 1]:
 				var arm := Vector2(3.2, 3.2 * sign_y)
 				draw_line(-arm, arm, Color("#321d22", energy), 4, true)
 				draw_line(-arm, arm, Color("#fff3cd", energy), 2, true)
-		elif _move == "counter" and stopped:
+		elif stopped:
 			draw_arc(Vector2.ZERO, 4.5, 0, TAU, 12, Color(ICE, energy), 2.5, true)
+		elif fan and not redirected:
+			# The two lips end on this facet, not in the gap between bodies.
+			var wing := tangent.orthogonal() * (5.0 if secondary else 7.0)
+			var fork := -tangent * 7.0
+			draw_polyline(PackedVector2Array([fork + wing, Vector2.ZERO, fork - wing]),
+					Color(PAPER, energy), 2.4, true)
+		elif slot >= 0 and not tangent.is_zero_approx():
+			var edge := tangent.orthogonal() * 3.5 * energy
+			var heel := -tangent * 5.0
+			draw_colored_polygon(PackedVector2Array([-tangent * extent, heel + edge,
+					Vector2.ZERO, heel - edge]), Color(PAPER, energy))
 		else:
-			draw_circle(Vector2.ZERO, (3.4 if crowded else radius) * energy, Color(Color.WHITE, energy))
+			draw_circle(Vector2.ZERO, (3.4 if crowded else 7.0) * energy, Color(Color.WHITE, energy))
 		if redirected:
 			var fork := -_axis * 8.0
 			draw_polyline(PackedVector2Array([fork + side * 6.0, Vector2.ZERO,
@@ -315,13 +324,16 @@ func _draw() -> void:
 		school.paint(self, _axis, life)
 	if pair_emblem >= 0:
 		_pair_response(life)
-	for i in (3 if fan else (9 if heavy else 5)):
-		var ray := _axis.rotated(2.4 * i)
-		var drift := ray * (30.0 + 6.0 * i) + _axis * 18.0
-		if _absorbed:
-			drift = drift.bounce(_axis) - _axis * 26.0
-		var head := ray * 7.0 + drift * life + Vector2.DOWN * 34.0 * life * life
-		draw_line(head - drift * 0.15, head, Color(tint, 1.0 - life), 2.2, true)
+	# Keep sparks inside the struck silhouette. A deflection sheds them
+	# towards the attacking hand, a cut continues along the final tangent.
+	var axis := -_axis if guarded else -_path[11].normalized()
+	var rays := 3 if fan or crowded else (7 if heavy else 5)
+	for i in rays:
+		var spread := (i / float(rays - 1) - 0.5) * (2.4 if guarded else 1.25)
+		var ray := axis.rotated(spread)
+		var drift := ray * (18.0 + (i * 7 % 13)) * (0.72 if secondary else 1.0)
+		var head := ray * 6.0 + drift * life + Vector2.DOWN * 13.0 * life * life
+		draw_line(head - drift * 0.22, head, Color(ICE if guarded else tint, 1.0 - life), 2.2, true)
 	if exchange != Exchange.NONE:
 		# Keep the hook within this strike's facet even in a five-way volley.
 		var alpha := 1.0 - smoothstep(0.5, 1.0, life)
