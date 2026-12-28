@@ -221,7 +221,12 @@ func _render(message := "") -> void:
 			if not next_item.is_empty():
 				var cost := "До +1 · %d шт. · %d золота, %d металла." % [price.item_ids.size(),price.gold,price.metal]
 				if price.missing_gold or price.missing_metal:
-					cost += " Не хватает %d золота, %d металла." % [price.missing_gold,price.missing_metal]
+					var missing := PackedStringArray()
+					if price.missing_gold:
+						missing.append("%d золота" % price.missing_gold)
+					if price.missing_metal:
+						missing.append("%d металла" % price.missing_metal)
+					cost += " Не хватает " + ", ".join(missing) + "."
 				else:
 					cost += " Средств хватает."
 				lines.insert(2,cost + "\nПроверьте заточку №%s в кузнице. Оплата отдельно." % next_item)

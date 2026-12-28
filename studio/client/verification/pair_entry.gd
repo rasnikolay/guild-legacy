@@ -173,10 +173,25 @@ func _issue() -> bool:
 		return false
 	var pairs = _progress._pairs
 	var choice: Dictionary = _progress._view.pairs[1].choices[_choice]
-	if not _check(pairs.is_visible_in_tree() and pairs._preset == 1 and pairs._choices[_choice].has_focus()
+	if not _check(pairs.is_visible_in_tree() and pairs._preset == 1 and pairs._apply.has_focus()
 			and _game.snapshot.hero_id == _owner and choice.id == "guard" and item.id in choice.item_ids
 			and not choice.has("missing_slot") and _game.snapshot.gold == after[2] and _game.snapshot.metal == after[3]
 			and choice.sharpen.gold > 0 and choice.sharpen.metal > 0,"Вернуться к набору со ссылкой без заточки"):
+		return false
+	if not _check(pairs._detail.text.contains("Находка №" + item.id) and pairs._apply.text == "К заточке №" + item.id,
+			"Подтвердить номер находки перед переходом в кузницу"):
+		return false
+	var linked := _balance()
+	if not _press(pairs._apply) or not await _wait("forge"):
+		return false
+	var forge = _game.get_node("Forge")
+	if not _check(forge._view.item_id == item.id and forge._review.visible and _balance() == linked,
+			"Открыта проверка другой вещи или уже проведена заточка"):
+		return false
+	if not _press(forge._back) or not await _wait("progress"):
+		return false
+	if not _check(pairs.is_visible_in_tree() and pairs._choices[_choice].has_focus() and _balance() == linked
+			and not pairs._detail.text.contains("Находка №"),"Отмена должна вернуть выбор без повтора сообщения"):
 		return false
 	print("GL_PAIR_ENTRY_LINK_OK")
 	return true
