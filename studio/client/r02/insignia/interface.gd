@@ -91,6 +91,9 @@ static func label(node: Label, role: String) -> void:
 
 
 static func button(node: Button, role: String) -> void:
+	# Сравниваем с минимумом до замены гарнитуры и полей.
+	var expanded := role == "back" and not node.text.is_empty() and node.size.y == 44.0 \
+		and node.size.x <= node.get_combined_minimum_size().x
 	var skin := _shared()
 	var kind := "GuildPrimary" if role == "primary" else "Button"
 	var inset: StyleBox
@@ -112,8 +115,6 @@ static func button(node: Button, role: String) -> void:
 	if role == "back":
 		# При присвоении подписи Godot уже мог растянуть кнопку до ширины
 		# текста. Сохраняем явно более широкую область, заданную сценой.
-		var expanded := not node.text.is_empty() and node.size.y == 44.0 \
-			and node.size.x <= node.get_combined_minimum_size().x
 		if node.tooltip_text.is_empty():
 			node.tooltip_text = node.text if not node.text.is_empty() else "Назад"
 		if node.accessibility_name.is_empty():
