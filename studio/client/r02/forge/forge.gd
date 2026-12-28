@@ -44,6 +44,10 @@ var _configure := Button.new()
 const WorkshopUI := preload("res://r02/forge/workshop.gd")
 var _workshop := WorkshopUI.new()
 var _alloy := Button.new()
+var _training := Button.new()
+var _choice := {}
+var _training_key := ""
+var _training_pending := false
 
 
 func _ready() -> void:
@@ -85,6 +89,15 @@ func _ready() -> void:
 	for button: Button in [$Pick, _review, _confirm, _sharpen, _salvage]:
 		GuildUI.button(button, "primary" if button in [_review, _confirm] else "secondary")
 	_back.pressed.connect(_go_back)
+	add_child(_training)
+	_training.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_training.offset_left = 424
+	_training.offset_right = 796
+	_training.offset_top = -88
+	_training.offset_bottom = -32
+	_training.text = "Проверить тренировку"
+	GuildUI.button(_training, "secondary")
+	_training.pressed.connect(_check_training)
 	_review.pressed.connect(_open_review)
 	_confirm.pressed.connect(_submit)
 	_sharpen.pressed.connect(_select.bind(SHARPEN))
@@ -104,8 +117,15 @@ func present(view: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
 	_blade_only = view.get("from_comparison", false) or view.get("from_find", false)
+	var reviewing_training: bool = view.get("skill_offer") is Dictionary and view.skill_offer.get("id") == "training"
+	if _training_pending or reviewing_training:
+		if (not _training_pending or _blade_only or view.get("id") != _view.get("id")
+				or view.get("hero_id") != _view.get("hero_id") or view.get("rank") != _view.get("rank")
+				or view.get("owner_id") != _view.get("owner_id")):
+			show_error("Условия изменились. Откройте вещь заново.")
+			return
 	var previous_mode := _mode
-	var success: bool = _state == State.WAITING and view.get("confirmed_token") == _pending_token
+	var success: bool = _state == State.WAITING and not _pending_token.is_empty() and view.get("confirmed_token") == _pending_token
 	if success and _mode == SHARPEN and _view.has("id") and view.get("id") != _view.id:
 		show_error("Изменилась вещь. Проверьте снаряжение заново.")
 		return
@@ -123,6 +143,12 @@ func present(view: Dictionary) -> void:
 	_item.scroll_vertical = 0
 	var message: String = _view.get("message", "")
 	var sharpened := not completed_summary.is_empty() and _mode == SHARPEN
+	if reviewing_training:
+		if not _has_text(view.skill_offer, "key") or _mode != SHARPEN:
+			show_error("Обновите условия тренировки.")
+			return
+		_training_key = view.skill_offer.key
+		_state = State.REVIEW
 	_render("", message if sharpened else "")
 	_focus(_back)
 	if success and not message.is_empty():
@@ -168,6 +194,8 @@ func _reset() -> void:
 	_stop_effect()
 	_state = State.BROWSE
 	_pending_token = ""
+	_training_pending = false
+	_training_key = ""
 
 
 func _select(mode: String) -> void:
@@ -194,7 +222,26 @@ func _render(error := "", result := "") -> void:
 	if (_mode == SHARPEN and not _blade_only and error.is_empty() and _offer.has("resources")
 			and (_reason.is_empty() or missing_metal)):
 		option = WorkshopUI.alternative(_view)
-	_details.show_item($Item/Scroll/Body, _view, _offer if _mode == SHARPEN else {}, result, option)
+	_choice = {}
+	var choice: Variant = _offer.get("training")
+	if (_mode == SHARPEN and not _blade_only and error.is_empty() and _reason.is_empty()
+			and choice is Dictionary
+			and _has_text(choice, "summary") and _has_text(choice, "effect") and _has_text(choice, "key")
+			and _valid_rows(choice.get("resources"), 4) and choice.resources.size() == 2):
+		_choice = choice
+	var item_offer: Dictionary = _offer.duplicate() if _mode == SHARPEN and _training_key.is_empty() else {}
+	if _choice.is_empty() or _state != State.BROWSE:
+		item_offer.erase("training")
+	_details.show_item($Item/Scroll/Body, _view, item_offer, result, option)
+	if not _training_key.is_empty():
+		if _choice.is_empty():
+			show_error("Обновите условия тренировки.")
+			return
+		_details.show_training($Forecast/Scroll/Inset/Body, _choice, _view.id)
+		_forecast.scroll_vertical = 0
+		_buttons()
+		_status(_choice.summary, Details.GOLD)
+		return
 	var forecast: Dictionary = _offer
 	if not option.is_empty() and missing_metal:
 		forecast = _offer.duplicate()
@@ -203,7 +250,9 @@ func _render(error := "", result := "") -> void:
 			_reason, error, not result.is_empty())
 	_forecast.scroll_vertical = 0
 	_buttons()
-	if _reason.is_empty():
+	if _training.visible:
+		_status("Общая казна · хватит только на одну из двух трат", Details.GOLD)
+	elif _reason.is_empty():
 		_status(_offer["summary"], Details.MUTED)
 	else:
 		_status("Не хватает металла. Откройте мастерскую для заточки со сплавом." if not option.is_empty() else _reason, Details.WARNING)
@@ -299,6 +348,7 @@ func _buttons() -> void:
 	var back_caption := "Отмена" if reviewing else ("К снаряжению" if _view.get("from_find", false) else ("К сравнению" if _blade_only else "Назад"))
 	ItemUI.back(_back, back_caption + " · Esc")
 	_back.disabled = _state == State.CLOSING
+	_training.visible = browsing and not _choice.is_empty()
 	_review.visible = browsing
 	_review.text = "Проверить разбор" if _mode == SALVAGE else "Проверить заточку"
 	_review.disabled = not browsing or not _reason.is_empty()
@@ -306,19 +356,34 @@ func _buttons() -> void:
 	_confirm.visible = _reason.is_empty() and (reviewing or waiting)
 	_confirm.disabled = not reviewing or not _reason.is_empty()
 	_confirm.text = "Ожидание…" if waiting else _offer.get("confirm", "")
+	if not _training_key.is_empty() and reviewing:
+		_confirm.text = "Оплатить тренировку"
 	_confirm.tooltip_text = _confirm.text
 	$Hint.text = "Стрелки · выбор     Esc · " + back_caption
 	# Разные места просмотра и оплаты защищают от двойного щелчка.
-	_message.offset_left = 428 if browsing else 32
+	_message.offset_left = 816 if _training.visible else (428 if browsing else 32)
 	_message.offset_right = -32 if browsing else -428
-	Nav.link([[_back, _sharpen, _salvage, $Pick, _alloy, _configure], [_review, _confirm]])
+	Nav.link([[_back, _sharpen, _salvage, $Pick, _alloy, _configure], [_review, _training, _confirm]])
+
+
+func _check_training() -> void:
+	if _state == State.BROWSE and _training.is_visible_in_tree() and not _choice.is_empty():
+		_request_training({"op":"skill_preview", "key":_choice.key})
+
+
+func _request_training(request: Dictionary) -> void:
+	_training_pending = true
+	_state = State.WAITING
+	_buttons()
+	_focus(_back)
+	skill_requested.emit(request)
 
 
 func _open_review() -> void:
 	if _state != State.BROWSE or not _reason.is_empty():
 		return
 	_state = State.REVIEW
-	if _view.has("confirmed_token"):
+	if _view.has("confirmed_token") or not _choice.is_empty():
 		_render()
 	else:
 		_buttons()
@@ -328,6 +393,9 @@ func _open_review() -> void:
 
 func _submit() -> void:
 	if _state != State.REVIEW or not _unavailable_reason().is_empty():
+		return
+	if not _training_key.is_empty():
+		_request_training({"op":"confirm", "key":_training_key})
 		return
 	_pending_token = _offer["token"]
 	_sent[_pending_token] = true
@@ -344,12 +412,18 @@ func _show_wait() -> void:
 
 
 func _go_back() -> void:
-	if _state == State.CLOSING or (_blade_only and _state == State.WAITING):
+	if _training_pending or _state == State.CLOSING or (_blade_only and _state == State.WAITING):
 		return
 	if _state == State.REVIEW:
+		if not _training_key.is_empty():
+			_request_training({"op":"cancel_skill"})
+			return
 		_state = State.BROWSE
-		_buttons()
-		_status(_offer["summary"], Details.MUTED)
+		if _choice.is_empty():
+			_buttons()
+			_status(_offer["summary"], Details.MUTED)
+		else:
+			_render()
 		_focus(_review)
 		return
 	_state = State.CLOSING
@@ -367,6 +441,7 @@ func _on_visibility_changed() -> void:
 	if is_visible_in_tree():
 		_focus(_back)
 	elif _state == State.REVIEW:
+		_training_key = ""
 		_state = State.BROWSE
 		_buttons()
 
@@ -420,6 +495,8 @@ func _input(event: InputEvent) -> void:
 			buttons.append(_salvage)
 		if not _review.disabled:
 			buttons.append(_review)
+		if _training.visible:
+			buttons.append(_training)
 		if not _blade_only:
 			buttons.append($Pick)
 		if _alloy.visible:

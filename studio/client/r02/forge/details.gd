@@ -39,10 +39,22 @@ func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result:
 	_cell(body, view.get("property", ""), 20, PAPER)
 	if not alternative.is_empty():
 		_cell(body, alternative, 17, GAIN).name = "AlloyOption"
+	if offer.get("training") is Dictionary:
+		_cell(body, offer.training.summary, 19, GOLD)
+		_cell(body, offer.training.effect, 17, PAPER)
 	if offer.get("progression") is String:
 		_cell(body, offer.progression, 17, GOLD)
 	if result.is_empty() and not offer.get("consequence", "").is_empty():
 		_cell(body, offer["consequence"], 18, MUTED)
+
+
+func show_training(body: VBoxContainer, choice: Dictionary, item_id: String) -> void:
+	_clear(body)
+	_cell(_row(body, 44), "Тренировка гильдии", 25, GOLD, 1, false, true)
+	_notice(body, choice.effect, PAPER)
+	_table(body, ["Ресурс", "Есть", "Цена", "Останется"], choice.resources)
+	_notice(body, "Вещь №%s не изменится. На её заточку после оплаты не хватит средств." % item_id, WARNING)
+	_notice(body, "Платите один раз. Умения для каждого героя выбираются отдельно.", MUTED)
 
 
 func show_forecast(body: VBoxContainer, offer: Dictionary, salvage: bool,
