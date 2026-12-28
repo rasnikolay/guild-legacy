@@ -635,13 +635,22 @@ func _crest() -> void:
 
 func _draw_vambrace(wrist: Vector2) -> void:
 	_axes(wrist, -0.22 - 0.31 * _load + 0.19 * _drive + 0.4 * _brace_response)
-	var plate := PackedVector2Array([Vector2(-7, -11), Vector2(-2, -8), Vector2(2, -11),
-			Vector2(7, -8), Vector2(6, 7), Vector2(-1, 12), Vector2(-7, 7)])
+	# The rim turns edge-on and the bright fold closes around the boss.
+	# During preparation the plate keeps its ordinary flat profile.
+	var fold := 3.5 * _brace_response
+	var plate := PackedVector2Array([Vector2(-7 + fold, -11), Vector2(-2, -8), Vector2(2, -11),
+			Vector2(7 - fold, -8), Vector2(6.47, 0), Vector2(6 - fold, 7),
+			Vector2(-1, 12), Vector2(-7 + fold, 7), Vector2(-7, 0)])
 	draw_colored_polygon(plate, Color("#224f5e") * _tint)
 	plate.append(plate[0])
 	draw_polyline(plate, OUTLINE, 3.7, true)
 	draw_polyline(plate, Color("#75eed6") * _tint, 1.9, true)
-	_line(Vector2(0, -6), Vector2(0, 7), 2.1, SILVER)
+	if _brace_response > 0.0:
+		var ridge := Vector2(fold, 0)
+		_line(Vector2(0, -6), ridge, 2.1, GLINT)
+		_line(ridge, Vector2(0, 7), 2.1, GLINT)
+	else:
+		_line(Vector2(0, -6), Vector2(0, 7), 2.1, SILVER)
 	if _branch == "warden":
 		_line(Vector2(-5, -4), Vector2(5, -4), 2.4, LIGHT)
 	_stud(Vector2.ZERO, 2.7)
