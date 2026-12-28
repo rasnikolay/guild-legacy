@@ -1,0 +1,4 @@
+interface:
+  display_name: "Guild Legacy · Ощущение игры"
+  short_description: "Проверить отклик, анимацию, камеру и переходы"
+  default_prompt: "Оцени через $guild-game-feel читаемость приказа и попадания на двух скоростях."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Guild Legacy · Прогрессия"
+  short_description: "Сравнить темп развития, экономику и пользу автоматизации"
+  default_prompt: "Сравни через $guild-progression активный и фоновый доход с учётом времени игрока и занятости героев."

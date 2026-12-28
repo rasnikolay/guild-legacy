@@ -1,0 +1,4 @@
+interface:
+  display_name: "Guild Legacy · Плейтест"
+  short_description: "Спланировать пробу игры и разобрать наблюдения"
+  default_prompt: "Составь через $guild-playtest короткую проверку добровольного повтора без подсказок."

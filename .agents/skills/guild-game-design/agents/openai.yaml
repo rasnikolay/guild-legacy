@@ -1,0 +1,4 @@
+interface:
+  display_name: "Guild Legacy · Геймдизайн"
+  short_description: "Разобрать выбор игрока и смысл повторной вылазки"
+  default_prompt: "Разбери через $guild-game-design, зачем игроку повторять вылазку после награды и где теряется смысл выбора."

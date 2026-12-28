@@ -1,0 +1,4 @@
+interface:
+  display_name: "Guild Legacy · Идеи"
+  short_description: "Найти разные игровые идеи и отобрать одну для пробы"
+  default_prompt: "Предложи через $guild-creativity способы удивить при повторной вылазке без введения новой валюты."
