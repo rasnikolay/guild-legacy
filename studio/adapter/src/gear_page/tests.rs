@@ -167,3 +167,142 @@ fn склад_должен_отклонить_неизвестное_место_
     let s = state();
     assert!(view(&s, "g", ItemId::new(1), Some((4, 0))).is_err());
 }
+
+mod find_compare {
+    use super::*;
+    use guild_systems::{
+        campaign::Command,
+        drops,
+        forge::{self, Action},
+        loadouts::{Plan, Preset},
+        roster::company::Change,
+        treasury::Amount,
+    };
+
+    fn sample() -> (State, ItemId, ItemId) {
+        let mut s = state();
+        let blade = s
+            .inventory
+            .issue(drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap();
+        s.inventory.equip(FOUNDER, blade.id).unwrap();
+        let gloves = ItemSpec {
+            def: ItemDef::Gloves,
+            base: 3,
+            quality: Quality::Green,
+            property: None,
+        };
+        let old = s.inventory.issue(gloves).unwrap().id;
+        s.inventory.sharpen(old).unwrap();
+        s.inventory.equip(FOUNDER, old).unwrap();
+        for (preset, name) in [(Preset::First, "А"), (Preset::Second, "Б")] {
+            let set = s.loadouts[0].capture_current(name, s.inventory.equipped(FOUNDER).unwrap());
+            s.loadouts[0].save(preset, set, &s.inventory).unwrap();
+        }
+        let new = s
+            .inventory
+            .issue(ItemSpec {
+                base: 4,
+                quality: Quality::Blue,
+                ..gloves
+            })
+            .unwrap()
+            .id;
+        s.treasury = Treasury::from_validated(Amount { gold: 7, metal: 2 }, 1);
+        (s, old, new)
+    }
+
+    fn compare(s: &State, id: ItemId) -> Value {
+        view(s, "gear", Some(id), None).unwrap()["find_compare"].take()
+    }
+
+    #[test]
+    fn просмотр_должен_сравнить_две_цены_без_оплаты() {
+        let (s, old, new) = sample();
+        let before = s.clone();
+        let rows = compare(&s, new);
+        assert_eq!(rows["worn_id"], old.get().to_string());
+        assert_eq!(rows["focus_id"], new.get().to_string());
+        for (n, cost, left) in [(0, 4, "3"), (1, 3, "4")] {
+            let row = &rows["items"][n];
+            assert_eq!(row["basic"], 12);
+            let offer = &row["sharpen"];
+            assert_eq!(offer["basic"], 13);
+            assert_eq!(offer["gold"], cost);
+            assert_eq!(offer["metal"], 2);
+            assert_eq!(offer["balance_after"], json!({"gold":left,"metal":"0"}));
+        }
+        assert_eq!(rows["items"][0]["sets"].as_array().unwrap().len(), 2);
+        assert_eq!(rows["items"][1]["owner_id"], "");
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn оплата_должна_остаться_однократной_и_отдельной_от_надевания() {
+        let (mut s, old, new) = sample();
+        let ticket =
+            forge::preview(&s.inventory, &s.treasury, s.revision, new, Action::Sharpen).unwrap();
+        forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &ticket).unwrap();
+        let paid = s.clone();
+        assert!(forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &ticket).is_err());
+        let v = compare(&s, new);
+        assert_eq!(v["worn_id"], old.get().to_string());
+        let offer = &v["items"][1]["sharpen"];
+        assert_eq!(offer["allowed"], false);
+        assert_eq!(offer["gold"], 4);
+        assert_eq!(offer["missing_metal"], 2);
+        assert_eq!(offer["missing_gold"], 0);
+        assert_eq!(s, paid);
+        s.inventory.equip(FOUNDER, new).unwrap();
+        let worn = compare(&s, new);
+        assert_eq!(worn["items"].as_array().unwrap().len(), 1);
+        assert_eq!(worn["items"][0]["basic"], 13);
+        assert_eq!(worn["worn_id"], new.get().to_string());
+        Plan::new(&s, FOUNDER, Preset::Second, None)
+            .unwrap()
+            .apply(&mut s)
+            .unwrap();
+        assert_eq!(compare(&s, new), v);
+        assert_eq!(s.treasury.balance(), Amount { gold: 4, metal: 0 });
+    }
+
+    #[test]
+    fn передача_должна_сменить_владельца_без_подстановки_другого_номера() {
+        let s = state();
+        let hero = HeroId::new(2).unwrap();
+        let mut s = s
+            .apply(s.revision, Command::Company(Change::Join(hero)))
+            .unwrap()
+            .unwrap();
+        let id = issue(&mut s, ItemDef::Gloves);
+        assert_eq!(compare(&s, id)["worn_id"], "");
+        s.inventory.equip(hero, id).unwrap();
+        assert!(view(&s, "x", Some(id), None).is_err());
+        let row = view_for(&s, hero, "y", Some(id), None).unwrap();
+        assert_eq!(
+            row["find_compare"]["items"][0]["owner_id"],
+            hero.get().to_string()
+        );
+    }
+
+    #[test]
+    fn занятость_должна_закрыть_заточку_надетой_вещи() {
+        let s = state();
+        let s = s
+            .apply(
+                s.revision,
+                Command::SendParty(0, [Some(FOUNDER), None, None, None, None]),
+            )
+            .unwrap()
+            .unwrap();
+        let v = compare(&s, ItemId::new(1).unwrap());
+        assert!(!v["reason"].as_str().unwrap().is_empty());
+        assert_eq!(v["items"][0]["sharpen"]["allowed"], false);
+        assert!(
+            !v["items"][0]["sharpen"]["reason"]
+                .as_str()
+                .unwrap()
+                .is_empty()
+        );
+    }
+}
