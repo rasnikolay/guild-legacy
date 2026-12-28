@@ -370,8 +370,10 @@ mod tests {
             let ready = storage::resume(&freed, &freed).unwrap().unwrap();
             restored.storage_hold = false;
             assert!(restored.waiting());
-            let mut work = restored.catch.take().unwrap();
-            let end = restored.portion(&ready, &mut work, false).unwrap().unwrap();
+            // Одна выплата может потребовать нескольких порций расчёта.
+            let end = (0..4)
+                .find_map(|_| restored.stage_portion(&ready, false).unwrap())
+                .expect("Завершение одной вылазки");
             let end = decode(&encode(&end).unwrap()).unwrap();
             assert_eq!(end.treasury.wins(), before.treasury.wins() + 1);
             assert!(!Live::restore(&end).unwrap().waiting());

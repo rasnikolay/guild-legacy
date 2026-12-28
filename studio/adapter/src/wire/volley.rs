@@ -31,7 +31,7 @@ pub(crate) fn snapshot(s: &State, a: &Arena, room: u8) -> Result<Option<Saved>, 
     let formation = &s.run().ok_or(INVALID)?.formation;
     let team = crate::company::members(&s.roster()?, &s.inventory, &s.loadouts, formation)?;
     let forecast = scenario
-        .opening(&team)?
+        .formation_opening(&team, formation)?
         .into_iter()
         .find(|r| r.room == room)
         .ok_or(INVALID)?;

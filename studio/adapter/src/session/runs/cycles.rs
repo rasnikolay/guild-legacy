@@ -267,9 +267,7 @@ pub(in crate::session) fn view(
     use crate::session::{atlas, orders};
     let cmd = atlas::depart(s, prefix, key, Some(slots))?;
     let (offer, f) = orders::options(s, prefix, &cmd)?;
-    let scenario = crate::arena::Scenario::for_departure(offer.select(key).ok_or(STALE)?)?
-        .with_tactics()
-        .with_focused_power();
+    let scenario = crate::company::comparison::manual_scenario(offer.select(key).ok_or(STALE)?)?;
     let wanted = current(s, scenario.clone(), &f)?;
     let rows = &s.trails.company.samples;
     let Some(selected) = rows
