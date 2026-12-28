@@ -136,6 +136,14 @@ static func personal(source: Dictionary, hero: Dictionary) -> String:
 			var gain: Variant = member.mastery.get("sweep")
 			if _count(uses) and _count(gain) and gain > 0 and gain <= uses:
 				return "Зал %d · 2 цели за Размах · мастерство за зал +%d" % [battle.room, gain]
+		# В последнем зале эти счётчики уже показаны в личном разборе.
+		# Предыдущий зал подтверждает зачёт, но не имя получателя или число блоков.
+		if (battle.room < source.room and member.get("useful") is Dictionary
+				and member.get("mastery") is Dictionary):
+			var covers: Variant = member.useful.get("cover")
+			var earned: Variant = member.mastery.get("cover")
+			if _count(covers) and _count(earned) and earned > 0 and earned <= covers:
+				return "Зал %d · Прикрытие · мастерство за зал +%d" % [battle.room, earned]
 		# Включает защиту, переданную союзником. Это часть общего блока
 		# получателя, а не свидетельство ещё одного личного действия.
 		var saved: Variant = member.get("brace_blocked")
