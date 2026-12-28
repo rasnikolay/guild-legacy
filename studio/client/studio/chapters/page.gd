@@ -290,11 +290,12 @@ func _picked(i: int) -> void:
 
 func _pick(n: int,focus := "Action") -> void:
 	if _pending: return
-	_started=0
+	var keep_walk := not _watching and field.marching and _entry==(n-1)/10
+	if not keep_walk: _started=0
 	_watching=false
 	_focus=focus
 	selected=n
-	_draw_page()
+	_draw_page(false,keep_walk)
 
 func _leave() -> void:
 	if not _pending:
@@ -333,7 +334,7 @@ func _button(id: String,r: Rect2,title: String,action: Callable,kind := "normal"
 	_controls.append(b)
 	return b
 
-func _draw_page(resizing := false) -> void:
+func _draw_page(resizing := false,keep_walk := false) -> void:
 	card.dismiss()
 	_controls.clear()
 	for child in labels.get_children():
@@ -384,9 +385,16 @@ func _draw_page(resizing := false) -> void:
 		else: field.play(receipt.last,item)
 		_play_controls()
 	else:
-		var elapsed := field.elapsed if resizing else 0.0
-		field.chart(place,cleared,target,selected,_started,_line_for(selected))
-		field.elapsed=elapsed
+		if keep_walk:
+			# При осмотре соседнего знака меняется только выделение на карте.
+			# Повторный chart пересоздал бы отряд и сбросил его положение.
+			field.layer.get_child(field.target).queue_redraw()
+			field.target=(selected-1)%10
+			field.layer.get_child(field.target).queue_redraw()
+		else:
+			var elapsed := field.elapsed if resizing else 0.0
+			field.chart(place,cleared,target,selected,_started,_line_for(selected))
+			field.elapsed=elapsed
 		_chart_controls(place)
 	_details(current,item)
 	_nav()
