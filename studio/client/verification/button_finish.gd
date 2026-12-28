@@ -27,6 +27,9 @@ func _button(page: Control, role: String, caption: String, dimensions: Vector2, 
 	button.text = caption
 	button.size = dimensions
 	Interface.button(button,role)
+	if role == "back":
+		_expect(button.text.is_empty() and button.tooltip_text == caption and button.accessibility_name == caption,
+			"Стрелка должна сохранить название для подсказки и чтения")
 	var ring := button.get_theme_stylebox("focus") as StyleBoxFlat
 	_expect(not ring.draw_center and ring.get_expand_margin(SIDE_TOP) > ring.border_width_top,
 		"Фокус должен отделяться от поверхности клавиши")

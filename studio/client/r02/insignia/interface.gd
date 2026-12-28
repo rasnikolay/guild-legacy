@@ -110,12 +110,18 @@ static func button(node: Button, role: String) -> void:
 		node.add_theme_font_size_override("font_size", 21 if role == "primary" else 17)
 	node.focus_mode = Control.FOCUS_ALL
 	if role == "back":
+		# При присвоении подписи Godot уже мог растянуть кнопку до ширины
+		# текста. Сохраняем явно более широкую область, заданную сценой.
+		var expanded := not node.text.is_empty() and node.size.y == 44.0 \
+			and node.size.x <= node.get_combined_minimum_size().x
 		if node.tooltip_text.is_empty():
 			node.tooltip_text = node.text if not node.text.is_empty() else "Назад"
 		if node.accessibility_name.is_empty():
 			node.accessibility_name = node.tooltip_text
 		node.text = ""
 		node.icon = null
+		if expanded:
+			node.size.x = 48
 	node.set_meta("guild_role", role)
 	var paint := _engrave.bind(node)
 	if not node.draw.is_connected(paint):
