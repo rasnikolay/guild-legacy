@@ -90,8 +90,20 @@ func _check() -> void:
 	view.follow_up = {"hero_id":"4","research_id":"","action_ids":[],"saves":[
 		{"available":true,"same_items":true,"preset":0},{"available":true,"same_items":true,"preset":1}]}
 	lesson.present(view,home)
-	_expect(lesson._save.visible and lesson._record.preset == 1 and lesson._saved_move == "brace_hit",
+	_expect(lesson._save.visible and lesson._record.preset == 1 and lesson._selected == "brace_hit"
+		and lesson._save.text.contains(brace.title) and not lesson._apply.visible,
 		"Предложение записи должно указывать на второй набор и применённый приём")
+	lesson.save_requested.connect(func(hero: String, move: String, row: Dictionary):
+		_sent = {"hero":hero,"move":move,"preset":row.preset})
+	_sent = {}
+	lesson._choose(0)
+	lesson._save_second()
+	_expect(_sent.is_empty() and not lesson._save.visible and lesson._apply.visible
+		and lesson._selected == "sweep", "При выборе альтернативы запись должна исчезнуть")
+	lesson._choose(1)
+	lesson._save_second()
+	_expect(_sent == {"hero":"4","move":"brace_hit","preset":1},
+		"Повторный выбор действующего приёма должен вернуть запись именно его в №2")
 	home.hero_id = "5"
 	view.hero_id = "5"
 	lesson.present(view,home)
