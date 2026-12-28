@@ -59,6 +59,8 @@ func _overview() -> void:
 		return
 	if not _action_facts(page, view.duplicate(true)):
 		return
+	if not _find_recipient(page, view.duplicate(true)):
+		return
 	report.erase("moment")
 	view.erase("briefing")
 	view.won = false
@@ -67,6 +69,20 @@ func _overview() -> void:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
 		return
 	_training(page)
+
+
+func _find_recipient(page: Receipt, view: Dictionary) -> bool:
+	view.merge({"run_id":"8", "find_id":"9", "has_find":true, "title":"Клинок",
+		"find_retry_enabled":true, "slots":["2","3","","",""], "route_id":2, "difficulty":0,
+		"receipt_home":{"hero_id":"2","hero_name":"А"}})
+	page.present(view, "", "2")
+	page._overview.jump.pressed.emit()
+	if (page._person != 1 or not page._gear.visible or page._gear.text != "Сравнить · №2 А"
+			or not page._gear.tooltip_text.contains("№9") or page.find_origin.get("hero_id") != "2"
+			or page.find_origin.get("item_id") != "9"):
+		_fail("Личный итог тёзки не должен менять адресата сравнения и номер находки")
+		return false
+	return true
 
 
 func _action_facts(page: Receipt, view: Dictionary) -> bool:
