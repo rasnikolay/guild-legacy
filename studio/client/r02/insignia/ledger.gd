@@ -5,42 +5,66 @@ const Marks := preload("res://r02/insignia/marks.gd")
 const INK := Color("091722")
 const LIGHT := Color("ffe3a3")
 const ICE := Color("adede0")
-const ALERT := Color("ffae80")
+const GLYPHS := {
+	"danger": '<path fill="#ffae80" d="M10 1L19 17H1Z"/><path fill="#091722" d="M9 6H11V11H9ZM9 13H11V15H9Z"/>',
+	"choice": '<path stroke="#ffe3a3" stroke-width="2.2" fill="none" d="M10 18V12L4 8V4M10 12L16 8V4"/><circle fill="#ffe3a3" cx="4" cy="4" r="2.4"/><circle fill="#ffe3a3" cx="16" cy="4" r="2.4"/>',
+}
+static var _icons: Dictionary[String, Texture2D] = {}
 
 
 static func mark(canvas: CanvasItem, at: Vector2, kind: String, forecast: bool) -> void:
-	var icon: Texture2D
+	var stamp := icon(kind, forecast)
+	if stamp != null:
+		canvas.draw_texture_rect(stamp, Rect2(at - Vector2(12,12), Vector2(24,24)), false)
+
+
+# RichTextLabel.add_image(stamp, 24, 24). Both hosts sample the same 2× art.
+static func icon(kind: String, forecast: bool) -> Texture2D:
+	var key := kind + ("?" if forecast else "!")
+	if _icons.has(key):
+		return _icons[key]
+	var glyph := _glyph(kind)
+	if glyph == null:
+		return null
+	var face := Image.create_empty(48, 48, false, Image.FORMAT_RGBA8)
+	face.fill(Color.TRANSPARENT)
+	face.fill_rect(Rect2i(2,2,44,44), INK)
+	face.blend_rect(glyph, Rect2i(0,0,40,40), Vector2i(4,4))
+	var rim := LIGHT if forecast else ICE
+	for edge: int in [1,43]:
+		face.fill_rect(Rect2i(1,edge,46,4), rim)
+		face.fill_rect(Rect2i(edge,1,4,46), rim)
+		if forecast:
+			# Restore the backing, leaving an eleven-pixel break at 1×.
+			face.fill_rect(Rect2i(13,edge,22,4), INK)
+			face.fill_rect(Rect2i(edge,13,4,22), INK)
+	var stamp := ImageTexture.create_from_image(face)
+	_icons[key] = stamp
+	return stamp
+
+
+static func _glyph(kind: String) -> Image:
+	if GLYPHS.has(kind):
+		var image := Image.new()
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 20 20">%s</svg>' % GLYPHS[kind]
+		if image.load_svg_from_string(svg) != OK:
+			return null
+		return image
+	var source: Texture2D
 	match kind:
 		"gold", "metal", "alloy", "xp":
-			icon = Art.material(kind)
+			source = Art.material(kind)
 		"focus":
-			icon = Marks.texture(kind)
-		"danger", "choice":
-			pass
+			source = Marks.texture(kind)
 		_:
-			return
-	var frame := Rect2(at - Vector2(11,11), Vector2(22,22))
-	canvas.draw_rect(frame, INK)
-	if forecast:
-		# Four open corners leave gaps even at logical 1×.
-		for side: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
-			var tip := at + side * 10.5
-			canvas.draw_polyline(PackedVector2Array([tip - Vector2(side.x * 6,0),
-					tip, tip - Vector2(0,side.y * 6)]), LIGHT, 2, true)
-	else:
-		canvas.draw_rect(frame.grow(-0.5), ICE, false, 1.8, true)
-	if icon != null:
-		canvas.draw_texture_rect(icon, frame.grow(-1), false)
-	elif kind == "danger":
-		# Без указания типа атаки или оценки вероятности поражения.
-		canvas.draw_colored_polygon(PackedVector2Array([at + Vector2(0,-9),
-				at + Vector2(9,7), at + Vector2(-9,7)]), ALERT)
-		canvas.draw_line(at + Vector2(0,-4), at + Vector2(0,1), INK, 2.4, true)
-		canvas.draw_circle(at + Vector2(0,4), 1.4, INK, true, -1, true)
-	elif kind == "choice":
-		# Two settings of the same departure share the foot of the fork.
-		for sign_x: float in [-1,1]:
-			var end := at + Vector2(6 * sign_x,-6)
-			canvas.draw_polyline(PackedVector2Array([at + Vector2(0,8), at + Vector2(0,2),
-					at + Vector2(6 * sign_x,-2), end]), LIGHT, 2.2, true)
-			canvas.draw_circle(end, 2.4, LIGHT, true, -1, true)
+			return null
+	if source == null:
+		return null
+	var pixels := source.get_image()
+	if pixels == null or pixels.is_empty():
+		return null
+	if pixels.is_compressed() and pixels.decompress() != OK:
+		return null
+	pixels.convert(Image.FORMAT_RGBA8)
+	pixels.resize(40,40,Image.INTERPOLATE_LANCZOS)
+	return pixels
