@@ -177,3 +177,89 @@ fn занятость_должна_отменить_старую_запись_б
         }
     );
 }
+
+fn armor_set() -> State {
+    use guild_systems::inventory::{ItemDef, ItemSpec, Quality};
+    let mut s = first();
+    s.skills.training = true;
+    s.skills.guild_drill = true;
+    s.skills.schools.nodes[0] = true;
+    s.skills.studies[0] = true;
+    s.progress.gain_experience(600).unwrap();
+    s.treasury = Treasury::from_validated(
+        Amount {
+            gold: 90,
+            metal: 10,
+        },
+        1,
+    );
+    for def in [ItemDef::Chest, ItemDef::Boots] {
+        let item = s
+            .inventory
+            .issue(ItemSpec {
+                def,
+                base: 2,
+                quality: Quality::Gray,
+                property: None,
+            })
+            .unwrap();
+        s.inventory.equip(FOUNDER, item.id).unwrap();
+        s.inventory.sharpen(item.id).unwrap();
+    }
+    let mut set =
+        s.loadouts[0].capture_current("Поддержка", s.inventory.equipped(FOUNDER).unwrap());
+    set.selection.secondary = Some(Secondary::Cover);
+    s.loadouts[0]
+        .save(Preset::Second, set, &s.inventory)
+        .unwrap();
+    s
+}
+
+#[test]
+fn совместное_исследование_должно_предлагать_только_доступный_режим_конкретного_набора() {
+    let mut s = armor_set();
+    let action = Research::Joint.action();
+    for count in [23, 24] {
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [count, 0]);
+        let mut paid = s.clone();
+        Skill::new(&s, &s.skills, FOUNDER, action)
+            .unwrap()
+            .apply(&mut paid)
+            .unwrap();
+        assert_eq!(paid.treasury.balance(), Amount::default());
+        let next = view(&paid, FOUNDER, action, &Value::Null);
+        let rows = next["preset_actions"].as_array().unwrap();
+        if count == 23 {
+            assert!(rows.is_empty());
+            assert_ne!(next["reason"], "");
+        } else {
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["preset"], 1);
+            assert_eq!(rows[0]["id"], "rally");
+            assert!(rows[0].get("key").is_none());
+        }
+        assert_eq!(paid.loadouts, s.loadouts);
+    }
+}
+
+#[test]
+fn изучение_связки_должно_использовать_только_предложения_нового_экрана() {
+    let mut s = armor_set();
+    s.trails
+        .history
+        .wins
+        .insert(atlas_data::latest(8, 0).unwrap(), 1);
+    let action = Action::PairStudy;
+    Skill::new(&s, &s.skills, FOUNDER, action)
+        .unwrap()
+        .apply(&mut s)
+        .unwrap();
+    let page = json!({"pairs":crate::company::pairs::view(&s,FOUNDER,"fresh").unwrap()});
+    let next = view(&s, FOUNDER, action, &page);
+    let rows = next["preset_actions"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["preset"], 1);
+    assert_eq!(rows[0]["id"], "guard");
+    assert_eq!(rows[0]["kind"], "pair");
+    assert!(rows[0].get("key").is_none());
+}
