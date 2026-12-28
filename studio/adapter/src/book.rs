@@ -14,6 +14,19 @@ use std::sync::LazyLock;
 const ENEMY: Code = Code::MIN;
 const WEAPON: Code = Code::new(2).unwrap();
 const SUPPLY: Code = Code::new(3).unwrap();
+const SHIFT: Code = Code::new(4).unwrap();
+
+/// Совместимая копия хранит только знакомые прежнему читателю записи.
+/// Свежие квитанции доступны для просмотра независимо от места записи.
+pub(crate) fn retain_legacy(draft: &mut State) {
+    if let Some(snapshot) = &mut draft.journal {
+        snapshot.rows.retain(|row| row.entry != SHIFT);
+        if snapshot.rows.is_empty() {
+            draft.journal = None;
+        }
+    }
+}
+
 const SUPPLY_TITLE: &str = "Перчатки с пристани";
 const SUPPLY_ID: &str = "supply";
 const SUPPLY_KEY: Key = Key {
