@@ -58,15 +58,16 @@ func present(note: Dictionary) -> bool:
 	var px := _author.get_theme_font_size("font_size")
 	if font.get_height(px) > 26:
 		return false
-	for nameplate in [left, right, note.text]:
-		var limit := 748 if nameplate == note.text else 336
-		if font.get_string_size(nameplate, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > limit:
+	for label: Label in [_author, _recipient, _caption]:
+		var line: String = note.text if label == _caption else (left if label == _author else right)
+		if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > label.size.x - 4:
 			return false
 	_author.text = left
 	_recipient.text = right
 	_caption.text = note.text
 	_mutual = kind == "mutual"
-	accessibility_description = left + (" и " if _mutual else " → ") + right + ". " + note.text
+	var relation := " и " if _mutual else ". Помощь для героя "
+	accessibility_description = left + relation + right + ". " + note.text
 	show()
 	queue_redraw()
 	return true
