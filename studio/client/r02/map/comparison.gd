@@ -18,6 +18,8 @@ var _note := Label.new()
 var _back := Button.new()
 var _rooms: Array[Button] = []
 var _columns: Array[RichTextLabel] = []
+var _watch: Array[Button] = []
+var _watch_enabled := false
 var _request := {}
 var _route := Vector2i()
 var _waiting := false
@@ -60,6 +62,12 @@ func _ready() -> void:
 		panel.add_theme_stylebox_override("normal", style)
 		panel.focus_mode = FOCUS_ALL
 		_columns.append(panel)
+		var watch := Button.new()
+		_place(watch, Rect2(40 + 610 * i, 168, 590, 44))
+		watch.clip_text = true
+		watch.pressed.connect(_choose_watch.bind(i))
+		watch.hide()
+		_watch.append(watch)
 	_place(_blade, Rect2(40, 510, 1200, 116))
 	_blade.button.pressed.connect(_open_forge)
 	_place(_inspect, Rect2(40, 638, 1200, 48))
@@ -83,6 +91,8 @@ func _resume() -> void:
 	for node in get_children():
 		if node != _volley:
 			node.show()
+	for button in _watch:
+		button.visible = not button.text.is_empty() and not _stale
 	_blade.visible = not _blade.item_id.is_empty() and not _stale
 	if _stale:
 		_inspect.hide()
@@ -98,7 +108,8 @@ func _place(node: Control, rect: Rect2) -> void:
 
 
 func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem: String,
-		report: bool, sharpen_return_enabled := false) -> void:
+		report: bool, sharpen_return_enabled := false, sweep_watch_enabled := false) -> void:
+	_watch_enabled = sweep_watch_enabled
 	_return_enabled = sharpen_return_enabled
 	_focus_blade = false
 	_preferred_item = ""
@@ -124,19 +135,34 @@ func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem:
 func _clear() -> void:
 	_blade.reset()
 	_rows = []
+	_request.erase("watch_preset")
+	for button in _watch:
+		button.hide()
+		button.text = ""
+		button.tooltip_text = ""
 	_inspect.hide()
 	for panel in _columns:
+		panel.position.y = 168
 		panel.size.y = 518
 		panel.clear()
 		panel.scroll_to_line(0)
 
 
-func _query(room: int) -> void:
+func _choose_watch(index: int) -> void:
+	if not _watch_enabled or not _watch[index].is_visible_in_tree() or _watch[index].disabled:
+		return
+	if _rows.size() == 2 and not _sweep(_rows[index], _request, _route).is_empty():
+		_query(_request.room, int(_rows[index].preset))
+
+
+func _query(room: int, preset := -1) -> void:
 	if _waiting or _stale:
 		return
 	_preferred_item = _blade.item_id
 	_clear()
 	_request.room = room
+	if preset in [0, 1]:
+		_request.watch_preset = preset
 	_waiting = true
 	_note.text = "Проверяем оба набора для одного строя…"
 	_controls()
@@ -181,6 +207,8 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 	_note.text = "Оценка для одного строя. Победа не гарантирована."
 	if _blade.visible:
 		_note.text += " Внизу — заточка надетой вещи без смены набора."
+	var requested_preset: int = _request.get("watch_preset", -1)
+	var confirmed := false
 	for i in 2:
 		var row: Dictionary = view.sets[i]
 		var panel := _columns[i]
@@ -189,6 +217,18 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 		panel.add_text("%d · %s\n\n" % [int(row.preset) + 1, row.name])
 		panel.pop()
 		var sweep := _sweep(row, _request, _route)
+		if (_watch_enabled and not sweep.is_empty() and (row.preset == 0 or row.preset == 1)
+				and row.preset != view.sets[1 - i].get("preset")):
+			var button := _watch[i]
+			var watched: Variant = view.get("watched_preset")
+			var chosen: bool = (watched is int or watched is float) and requested_preset == row.preset and watched == row.preset
+			button.text = ("Выбрано для сверки · набор %d" if chosen else "Сверить Размах в бою · набор %d") % (int(row.preset) + 1)
+			button.tooltip_text = "Сравнить с итогом при том же плане. Набор и строй не меняются."
+			button.disabled = chosen
+			button.show()
+			confirmed = confirmed or chosen
+			panel.position.y += 52
+			panel.size.y -= 52
 		var leader := _leader(_request, _route)
 		if not leader.is_empty():
 			panel.push_font_size(17)
@@ -199,6 +239,10 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 			SweepPreview.append_to(panel, sweep)
 		panel.add_text("\n\n" + row.skills + "\n\n" + "\n".join(row.items))
 		panel.scroll_to_line(0)
+	if requested_preset >= 0:
+		_note.text = ("Выбор подтверждён. Сверка возможна при том же плане и двух попаданиях."
+				if confirmed else "Выбор не подтверждён. Показан только прогноз.")
+		_request.erase("watch_preset")
 	_controls()
 	if _focus_blade:
 		restore_sharpen_focus(_preferred_item)

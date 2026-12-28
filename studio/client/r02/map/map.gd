@@ -63,6 +63,7 @@ var _can_compare := false
 var _opening_enabled := false
 var _teams_enabled := false
 var _blade_enabled := false
+var _watch_enabled := false
 var _blade := {}
 var _crest := Crest.new()
 var _tempo: Dictionary = {}
@@ -394,6 +395,9 @@ func present(view: Dictionary) -> void:
 	_party.teams.focus = view.focus if view.get("focus") is Dictionary else {}
 	_party.teams.personal = view.get("personal_choice", {})
 	_blade_enabled = view.get("sharpen_return_enabled", false)
+	_watch_enabled = view.get("sweep_watch_enabled") == true
+	if _comparison.visible:
+		_comparison.invalidate("Карта обновилась. Проверьте строй и выберите набор заново.")
 	_research = view.focus if view.get("until_focus_enabled", false) and view.get("focus") is Dictionary else {}
 	if not keep or not _orders_enabled:
 		_order = {}
@@ -555,7 +559,7 @@ func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1
 		problem = hero.reason
 	$Page.hide()
 	_party.hide()
-	_comparison.open(route, _party.slots, hero, room, problem, report, _blade_enabled)
+	_comparison.open(route, _party.slots, hero, room, problem, report, _blade_enabled, _watch_enabled)
 
 
 func _open_cycles() -> void:
