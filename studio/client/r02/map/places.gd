@@ -430,6 +430,19 @@ func _loot_facts(route: Dictionary, base: Dictionary, compared: int) -> void:
 		_line("%s · %s при победе" % [label,odds],COPPER if changed and chance < old else GREEN,"focus",true)
 
 
+func _show_prices(prices: Array) -> void:
+	_facts.push_font_size(17)
+	_line("При победе этого отряда",GOLD,"focus",true)
+	for i in prices.size():
+		var row: Dictionary = prices[i]
+		if i > 0:
+			_line("%s · %d%%" % [row.title,row.chance],GOLD)
+		_line(row.reward,Interface.IVORY)
+		if not row.balance.is_empty():
+			_line(row.balance,COPPER if row.balance.begins_with("Не хватит") else GREEN)
+	_facts.pop()
+
+
 func _show_facts(route: Dictionary) -> void:
 	_facts.clear()
 	var shown := -1
@@ -450,6 +463,8 @@ func _show_facts(route: Dictionary) -> void:
 		var chance := _amount(item.percent,old if old > 0 and old <= 100 and old != item.percent else null)
 		var prefix := "Цель · " if _context.get("protected_pair") == Navigator.pair(route) else ""
 		_line("%s%s · %s%% за победу" % [prefix,item.name,chance],GOLD,"focus",true)
+		if comparison.has("prices"):
+			_show_prices(comparison.prices)
 	var risk: Variant = route.get("risk")
 	if risk is Dictionary and risk.has("final_shield") and risk.has("hp_bonus_percent"):
 		_line("Условия пути" if base.is_empty() else "Что изменится · к обычной",GOLD,"danger")
@@ -479,7 +494,7 @@ func _show_facts(route: Dictionary) -> void:
 			_line("Каждому %s опыта" % _amount(pay.xp,old.get("xp")),Interface.IVORY,"xp",true)
 		if int(pay.get("metal",0)) > 0:
 			_line("Первая победа · %d металла" % pay.metal,GOLD,"metal",true)
-		if pay.get("missing_after") is Dictionary:
+		if pay.get("missing_after") is Dictionary and not comparison.has("prices") and not _context.get("stale",false):
 			var need: Dictionary = pay.missing_after
 			var parts := PackedStringArray()
 			if need.gold:
@@ -487,6 +502,7 @@ func _show_facts(route: Dictionary) -> void:
 			if need.metal:
 				parts.append("%d металла" % need.metal)
 			_line("Останется добыть " + ", ".join(parts) if not parts.is_empty() else "На цель хватит после победы",GREEN,"focus",true)
+		if pay.get("missing_after") is Dictionary and not _context.get("stale",false):
 			var together := joint(_context.get("focus",{}),route,_context.get("runs",[])) if _context.get("ordered_pair") != Navigator.pair(route) else {}
 			if not together.is_empty():
 				_line("Две победы покроют цену · ещё %d золота от отряда в пути" % together.gold,GREEN,"focus",true)
