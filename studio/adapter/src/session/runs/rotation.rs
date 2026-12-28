@@ -12,7 +12,15 @@ pub(in crate::session) fn describe(view: &mut Value, s: &State, n: u64) {
         Value::Null,
         |g| json!({"hero_id":g.hero.get().to_string(),"id":g.milestone.id()}),
     );
-    view["until_focus"] = order.and_then(|o| o.until_focus).map(|g| g.id()).into();
+    let goal = order.and_then(|o| o.until_focus);
+    view["until_focus"] = goal.map(|g| g.id()).into();
+    // Отметка дерева может смениться, а условие назначения остаётся прежним.
+    view["series_focus"] = goal.map_or(Value::Null, |node| {
+        let status = node.status(s);
+        json!({"id":node.id(),"title":super::super::skills::research_title(node),
+            "selected":status.selected,"funded":status.funded,
+            "missing":{"gold":status.missing.gold,"metal":status.missing.metal}})
+    });
     view["repeat"] = order.is_some_and(|o| o.halt.is_none()).into();
     view["away"] = order
         .is_some_and(|o| o.clock.interval_start().is_some())
