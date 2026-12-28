@@ -208,6 +208,7 @@ impl Arena {
             targets.sort_unstable_by_key(|e| e.base.id);
         }
         for hero in &mut heroes {
+            hero.focused_power = plan.scenario.as_ref().is_some_and(|s| s.focused_power);
             plan.assign_options(hero);
             hero.selected = hero.priority(&targets).ok_or("Нет живых целей.")?;
         }

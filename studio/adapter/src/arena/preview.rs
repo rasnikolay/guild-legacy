@@ -79,6 +79,8 @@ pub struct SweepHit {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct Exchange {
     pub hp_after_volley: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub second_hp_after_volley: Option<u32>,
     pub attack: Secondary,
     pub damage: [u32; 2],
     pub hp_after_pair: u32,
@@ -125,8 +127,13 @@ impl Plan {
             .iter()
             .find(|(_, b)| b.hero_id == id)
             .ok_or("Герой вне строя.")?;
+        let slots = self
+            .first_slot
+            .into_iter()
+            .chain(self.allies.iter().map(|a| a.slot))
+            .collect::<Vec<_>>();
         let opening = data
-            .opening(&team)?
+            .opening_at(&team, &slots)?
             .into_iter()
             .find(|r| r.room == self.room)
             .ok_or("Нет прогноза для этой встречи.")?;
@@ -158,7 +165,7 @@ impl Plan {
                 None
             },
             exchange: if practice && team.len() == 1 {
-                exchange(hero, stats, *build, &setup)
+                exchange(hero, stats, *build, &setup, opening)
             } else {
                 None
             },
@@ -182,7 +189,7 @@ fn first_sweep(
     let [first, second] = setup.enemies.as_slice() else {
         return None;
     };
-    let targets = [*first, *second].map(|base| Foe {
+    let mut targets = [*first, *second].map(|base| Foe {
         health: Target {
             hp: base.hp,
             shield: 0,
@@ -191,6 +198,9 @@ fn first_sweep(
         max_shield: 0,
     });
     let incoming: u32 = targets.iter().map(|f| f.intent(false).damage).sum();
+    for (foe, row) in targets.iter_mut().zip(opening.remaining) {
+        foe.health.hp = row?.hp;
+    }
     if hero.hero_max <= incoming || hero.priority(&targets)? != first.id {
         return None;
     }
@@ -220,12 +230,17 @@ fn first_sweep(
 
 // На 70-м шаге выбор угрозы уже зависит от оставшихся HP. Ниже порога
 // меняются и момент контакта, и возможность перехвата. Не экстраполируем.
-fn exchange(mut hero: Member, stats: &Stats, build: Build, setup: &Setup) -> Option<Exchange> {
+fn exchange(
+    mut hero: Member,
+    stats: &Stats,
+    build: Build,
+    setup: &Setup,
+    opening: Opening,
+) -> Option<Exchange> {
     let attack = build.secondary?;
-    let hp = setup.enemies[0]
-        .hp
-        .saturating_sub(scenarios::power_damage(stats));
-    if hp <= setup.enemies[0].hp / 2 {
+    let hp = opening.remaining[0]?.hp;
+    let second = opening.remaining[1]?.hp;
+    if hp <= setup.enemies[0].hp / 2 || second <= setup.enemies[1].hp / 2 {
         return None;
     }
     let primary = build.damage(stats, 2, false);
@@ -238,11 +253,11 @@ fn exchange(mut hero: Member, stats: &Stats, build: Build, setup: &Setup) -> Opt
         }
         _ => return None,
     };
-    let damage = [primary.min(hp), secondary.min(hp)];
-    let simultaneous = damage.iter().all(|d| *d < hp);
+    let damage = [primary.min(hp), secondary.min(second)];
+    let simultaneous = damage[0] < hp && damage[1] < second;
     let mut automatic = simultaneous;
-    for (enemy, loss) in setup.enemies.iter().zip(damage) {
-        if loss < hp {
+    for ((enemy, loss), before) in setup.enemies.iter().zip(damage).zip([hp, second]) {
+        if loss < before {
             hero.receive(
                 enemy.damage,
                 &mut automatic,
@@ -255,6 +270,7 @@ fn exchange(mut hero: Member, stats: &Stats, build: Build, setup: &Setup) -> Opt
     }
     Some(Exchange {
         hp_after_volley: hp,
+        second_hp_after_volley: (second != hp).then_some(second),
         attack,
         damage,
         hp_after_pair: hero.hero.hp,

@@ -64,7 +64,11 @@ impl Snapshot {
 
 /// Первые контакты героев приходятся на разные шаги 16, 20 и 24.
 /// До шага 25 противники не действуют, других источников урона нет.
-pub(super) fn opening(setup: Setup, members: &[(Stats, Build)]) -> Opening {
+pub(super) fn opening(
+    setup: Setup,
+    members: &[(Stats, Build)],
+    aims: &[Option<u32>; 3],
+) -> Opening {
     let mut foes = setup
         .enemies
         .into_iter()
@@ -77,8 +81,11 @@ pub(super) fn opening(setup: Setup, members: &[(Stats, Build)]) -> Opening {
             base,
         })
         .collect::<Vec<_>>();
-    for (stats, _) in members {
-        for f in &mut foes {
+    for (i, (stats, _)) in members.iter().enumerate() {
+        for f in foes
+            .iter_mut()
+            .filter(|f| aims[i].is_none_or(|id| id == f.base.id))
+        {
             f.health.hit(scenarios::power_damage(stats));
         }
         raise(&mut foes);

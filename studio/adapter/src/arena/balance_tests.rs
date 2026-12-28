@@ -182,3 +182,211 @@ fn на_ранней_паре_усиление_должно_развести_к�
         [12, 12]
     );
 }
+
+mod focused_power {
+    use super::*;
+    use scenario_tests::starter;
+
+    fn focused(mut plan: Plan) -> Plan {
+        plan.scenario = plan.scenario.map(Scenario::with_focused_power);
+        plan
+    }
+
+    fn five() -> (Stats, Build) {
+        let mut s = state(1);
+        equip(&mut s, ItemDef::Gloves, 2, None);
+        member(1, current(&s), [0; 3])
+    }
+
+    #[test]
+    fn первая_дорога_должна_остаться_проходимой_до_тренировки() {
+        for (members, old, new) in [
+            (vec![starter(1)], [317, 197, 617], [497, 737, 617]),
+            (
+                vec![starter(1), starter(2), starter(3)],
+                [25, 21, 213],
+                [161, 317, 213],
+            ),
+            (vec![five()], [197, 17, 377], [317, 377, 377]),
+        ] {
+            for n in 1..=3 {
+                let plan = room(0, n, members.clone());
+                for (p, steps) in [(plan.clone(), old), (focused(plan), new)] {
+                    let mut a = p.start().unwrap();
+                    a.run(steps[n as usize - 1], None);
+                    assert_eq!(a.result(), Some((true, steps[n as usize - 1])));
+                    let preview = p.comparison(FOUNDER).unwrap();
+                    assert!(
+                        preview
+                            .opening
+                            .remaining
+                            .iter()
+                            .flatten()
+                            .eq(a.volley_remaining().unwrap())
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn перехват_должен_сорвать_только_второй_замах() {
+        let p = focused(room(0, 1, vec![five()]));
+        let first = advance(&p, p.start().unwrap(), 17).unwrap();
+        assert_eq!(first.state.volley_hits().len(), 1);
+        assert_eq!(first.state.volley_hits()[0].victim_id, 2);
+        assert_eq!(first.state.visible.heroes[0].hero.hp, 28);
+        assert_eq!(first.state.visible.heroes[0].interrupted, 1);
+        assert_eq!(first.state.useful_actions().power_strike, 1);
+    }
+
+    #[test]
+    fn парный_приём_должен_сохранить_обе_цели_с_разными_остатками() {
+        let p = focused(preview_tests::example(
+            1,
+            vec![preview_tests::early(1, true)],
+        ));
+        let e = p.comparison(FOUNDER).unwrap().exchange.unwrap();
+        assert_eq!(
+            (e.hp_after_volley, e.second_hp_after_volley),
+            (24, Some(40))
+        );
+        let hits = advance(&p, p.start().unwrap(), 87).unwrap();
+        assert_eq!(hits.state.visible.heroes[0].hero.hp, e.hp_after_pair);
+        assert_eq!(hits.state.useful_actions().sweep, 1);
+        assert_eq!(
+            hits.events
+                .iter()
+                .filter(|v| v["attack"] == "sweep" && v["kind"] == "contact")
+                .map(|v| v["damage"].as_u64().unwrap() as u32)
+                .collect::<Vec<_>>(),
+            e.damage
+        );
+    }
+    #[test]
+    fn пауза_и_перенос_перед_контактом_должны_сохранить_очередь_и_первый_блок() {
+        for (secondary, hp) in [
+            (None, [13, 8]),
+            (Some(Secondary::Sweep), [13, 6]),
+            (Some(Secondary::BraceHit), [13, 8]),
+        ] {
+            let mut hero = five();
+            hero.1.secondary = secondary;
+            let old = room(0, 1, vec![hero]);
+            let p = focused(old.clone());
+            assert_ne!(p.comparison_key().unwrap(), old.comparison_key().unwrap());
+            let mut a = p.start().unwrap();
+            let mut reference = None;
+            let mut old_state = old.start().unwrap();
+            old_state.run(15, None);
+            let bytes = serde_json::to_vec(&old_state.checkpoint()).unwrap();
+            assert!(
+                !std::str::from_utf8(&bytes)
+                    .unwrap()
+                    .contains("focused_power")
+            );
+            let point = serde_json::from_slice(&bytes).unwrap();
+            assert!(p.restore(&point).is_err());
+            assert_eq!(old.restore(&point).unwrap().view(), old_state.view());
+            for rate in [1, 2, 4] {
+                a.run(15, None);
+                let mut events = vec![];
+                for before in [15, 75] {
+                    a.run(before - a.tick(), None);
+                    let saved = a.checkpoint();
+                    assert!(old.restore(&saved).is_err());
+                    a = p.restore(&saved).unwrap();
+                    assert_eq!(a.pulse(0).unwrap()["events"], json!([]));
+                    for _ in 0..4 / rate {
+                        events.extend(
+                            a.pulse(rate).unwrap()["events"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .cloned(),
+                        );
+                    }
+                    assert_eq!(a.tick(), before + 4);
+                    let expected = if before == 15 { [18, 8] } else { hp };
+                    assert!(a.visible.targets.iter().map(|f| f.health.hp).eq(expected));
+                }
+                assert_eq!(a.visible.heroes[0].hero.hp, 28);
+                assert_eq!(a.visible.heroes[0].brace_blocked, 0);
+                if secondary == Some(Secondary::BraceHit) {
+                    let later = advance(&p, a, 60).unwrap();
+                    assert!(
+                        later.events.iter().any(|e| e["tick"] == 80
+                            && e["brace_blocked"] == 2
+                            && e["damage"] == 0)
+                    );
+                    a = later.state;
+                }
+                assert_eq!(reference.get_or_insert_with(|| events.clone()), &events);
+                let mut quiet = p.start().unwrap();
+                quiet.run(1100, None);
+                let _ = finish(&mut a, rate);
+                assert_eq!(a.report(), quiet.report());
+                a = p.start().unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn затяжная_пара_должна_получить_четыре_одиночных_удара() {
+        let p = focused(room(6, 1, vec![five()]));
+        let result = advance(&p, p.start().unwrap(), 197).unwrap();
+        let hits = result
+            .events
+            .iter()
+            .filter(|e| e["kind"] == "contact" && e["actor_id"] == 0)
+            .map(|e| json!([e["tick"], e["damage"]]))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            hits,
+            [
+                json!([16, 10]),
+                json!([76, 5]),
+                json!([136, 5]),
+                json!([196, 10])
+            ]
+        );
+    }
+    #[test]
+    fn прогноз_должен_учитывать_перехват_и_места_до_первого_удара() {
+        use guild_systems::formation::{Formation, Roster};
+        let members = vec![five(), starter(2), starter(3)];
+        let ids = members.iter().map(|(_, b)| b.hero_id).collect::<Vec<_>>();
+        let places = Formation::restore(
+            [Some(ids[0]), None, Some(ids[1]), None, Some(ids[2])],
+            Roster {
+                available: &ids,
+                limit: 3,
+            },
+        )
+        .unwrap();
+        for (r, d, n) in [(0, 0, 1), (4, 0, 1), (2, 1, 3)] {
+            let offer = atlas_data::Departure {
+                key: atlas_data::latest(r, d).unwrap(),
+                completed: 0,
+                goal: None,
+            };
+            let scenario = Scenario::for_departure(offer)
+                .unwrap()
+                .with_tactics()
+                .with_focused_power();
+            assert!(scenario.opening(&members).is_err());
+            let preview = scenario.formation_opening(&members, &places).unwrap()[n as usize - 1];
+            let p = Plan::with_scenario(scenario, n, 17, &places, members.clone()).unwrap();
+            let mut a = p.start().unwrap();
+            a.run(25, None);
+            assert_eq!(preview, p.comparison(FOUNDER).unwrap().opening);
+            assert!(
+                preview
+                    .remaining
+                    .iter()
+                    .flatten()
+                    .eq(a.volley_remaining().unwrap())
+            );
+        }
+    }
+}

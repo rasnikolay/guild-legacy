@@ -11,6 +11,7 @@ pub(super) struct Member {
     pub hero: Target,
     pub hero_max: u32,
     pub selected: u32,
+    pub focused_power: bool,
     pub cooldown_until: u64,
     pub secondary_until: u64,
     pub brace: Brace,
@@ -56,6 +57,7 @@ impl Member {
             },
             hero_max,
             selected: HERO,
+            focused_power: false,
             cooldown_until: 0,
             secondary_until: 0,
             brace: Brace::default(),
@@ -86,9 +88,13 @@ impl Member {
     }
 
     pub fn priority(&self, targets: &[Foe]) -> Option<u32> {
+        Self::priority_at(self.slot, targets)
+    }
+
+    pub(super) fn priority_at(slot: u8, targets: &[Foe]) -> Option<u32> {
         let living = targets.iter().filter(|e| e.health.hp > 0);
         // Передний ряд сдерживает самую опасную цель, задний добивает раненых.
-        if self.slot < 2 {
+        if slot < 2 {
             living.min_by_key(|e| (std::cmp::Reverse(e.base.damage), e.health.hp, e.base.id))
         } else {
             living.min_by_key(|e| (e.health.hp, std::cmp::Reverse(e.base.damage), e.base.id))
@@ -105,6 +111,9 @@ impl Member {
             .map(|e| e.base.id);
         if tick >= self.cooldown_until {
             self.cooldown_until = tick + COOLDOWN_TICKS;
+            if self.focused_power {
+                return (Move::Power, vec![primary]);
+            }
             return (
                 Move::Power,
                 std::iter::once(primary).chain(others).collect(),

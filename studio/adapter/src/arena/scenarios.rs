@@ -15,6 +15,8 @@ const WORKSHOP: u8 = 9;
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
     rules_version: u8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) focused_power: bool,
     route: u8,
     difficulty: u8,
     grant_version: u16,
@@ -138,11 +140,43 @@ pub(super) fn power_damage(stats: &Stats) -> u32 {
 }
 
 impl Scenario {
+    /// Участники идут по занятым местам, как в company::members.
+    pub fn formation_opening(
+        &self,
+        members: &[(Stats, Build)],
+        formation: &Formation,
+    ) -> Result<Vec<Opening>, String> {
+        if !formation
+            .participants()
+            .eq(members.iter().map(|(_, b)| b.hero_id))
+        {
+            return Err("Состав и места для сравнения не совпадают.".into());
+        }
+        let slots = formation
+            .slots()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, id)| id.map(|_| index as u8))
+            .collect::<Vec<_>>();
+        self.opening_at(members, &slots)
+    }
+
     /// Чистое сравнение до отправки. Не создаёт арену и не расходует генератор.
     /// Передавать участников по занятым местам строя. При подъёме щита между
     /// усилениями порядок ударов влияет на остаток даже при равной сумме атак.
     pub fn opening(&self, members: &[(Stats, Build)]) -> Result<Vec<Opening>, String> {
+        self.opening_at(members, &[])
+    }
+
+    pub(super) fn opening_at(
+        &self,
+        members: &[(Stats, Build)],
+        slots: &[u8],
+    ) -> Result<Vec<Opening>, String> {
         self.validate()?;
+        if self.focused_power && slots.len() != members.len() {
+            return Err("Для выбора цели нужны места участников.".into());
+        }
         if !(1..=party::ACTORS.len()).contains(&members.len())
             || members.iter().enumerate().any(|(i, (stats, build))| {
                 stats.attack() == 0 || members[..i].iter().any(|(_, b)| b.hero_id == build.hero_id)
@@ -150,14 +184,12 @@ impl Scenario {
         {
             return Err("Для сравнения нужны разные участники с известной атакой.".into());
         }
-        let volley = members.iter().fold(0u32, |total, (stats, _)| {
-            total.saturating_add(power_damage(stats))
-        });
         (1..=ENCOUNTERS)
             .map(|room| {
                 let (setup, shield) = self.room(room)?;
+                let aims = self.opening_aims(room, &setup, shield, slots);
                 if self.retinue() && room == ENCOUNTERS {
-                    return Ok(retinue::opening(setup, members));
+                    return Ok(retinue::opening(setup, members, &aims));
                 }
                 let mut row = Opening {
                     room,
@@ -166,7 +198,7 @@ impl Scenario {
                     remaining: [None; 5],
                     shield: 0,
                     first_threat: None,
-                    first_exchange: self.first_exchange(room, &setup, shield, members),
+                    first_exchange: self.first_exchange(room, &setup, shield, members, &aims),
                     risk: matches!(self.battle_id, CROSSFIRE | WATER | WORKSHOP)
                         .then(OpeningRisk::default),
                 };
@@ -178,7 +210,11 @@ impl Scenario {
                         shield,
                     };
                     let initial = target;
-                    target.hit(volley);
+                    for (i, (stats, _)) in members.iter().enumerate() {
+                        if aims[i].is_none_or(|id| id == enemy.id) {
+                            target.hit(power_damage(stats));
+                        }
+                    }
                     row.remaining[slot] = Some(Remaining {
                         id: enemy.id,
                         hp: target.hp,
@@ -227,6 +263,7 @@ impl Scenario {
         title: &str,
     ) -> Result<Self, String> {
         let scenario = Self {
+            focused_power: false,
             rules_version: if matches!(battle_id, PRACTICE | CROSSFIRE | WATER | WORKSHOP)
                 || (battle_id, key.difficulty) == (2, 1)
             {
@@ -253,8 +290,16 @@ impl Scenario {
         self
     }
 
+    /// Только для нового назначения. Версия сохраняется в сценарии всех залов.
+    #[must_use]
+    pub fn with_focused_power(mut self) -> Self {
+        self.focused_power = true;
+        self
+    }
+
     fn validate(&self) -> Result<(), String> {
         if !matches!(self.rules_version, SCENARIO_RULES | TACTICS_RULES)
+            || (self.focused_power && self.rules_version != TACTICS_RULES)
             || self.grant_version == 0
             || !self.valid_variant()
             || self.title.trim().is_empty()
@@ -375,12 +420,50 @@ impl Scenario {
         Ok((setup, shield + extra))
     }
 
+    // Все участники начинают на 0/4/8 до первого возможного контакта.
+    // Достаточно исходных приоритетов и уже объявленных к каждому старту угроз.
+    fn opening_aims(&self, room: u8, setup: &Setup, shield: u32, slots: &[u8]) -> [Option<u32>; 3] {
+        let mut aims = [None; 3];
+        if !self.focused_power {
+            return aims;
+        }
+        let mut foes = setup
+            .enemies
+            .iter()
+            .map(|&base| Foe {
+                health: Target {
+                    hp: base.hp - shield,
+                    shield,
+                },
+                base,
+                max_shield: shield,
+            })
+            .collect::<Vec<_>>();
+        foes.sort_unstable_by_key(|f| f.base.id);
+        for (index, &slot) in slots.iter().enumerate() {
+            let tick = party::start_delay(index);
+            let pending = foes.iter().enumerate().filter_map(|(i, foe)| {
+                let mut clock = self.clock(room, foe.base.id, i, foes.len());
+                let start = clock.first_ready();
+                if start > tick {
+                    return None;
+                }
+                let intent = clock.decide(foe, foes.len() == 1);
+                Some((foe.base.id, start + intent.duration(), intent))
+            });
+            aims[index] =
+                tactics::intercept_at(tick, pending).or_else(|| Member::priority_at(slot, &foes));
+        }
+        aims
+    }
+
     fn first_exchange(
         &self,
         room: u8,
         setup: &Setup,
         shield: u32,
         members: &[(Stats, Build)],
+        aims: &[Option<u32>; 3],
     ) -> Option<FirstExchange> {
         if (self.battle_id, room, shield) != (4, 1, 0) || self.rules_version != TACTICS_RULES {
             return None;
@@ -409,7 +492,9 @@ impl Scenario {
         }
         let (stats, build) = members.first()?;
         let remaining = foes.each_mut().map(|foe| {
-            foe.health.hit(power_damage(stats));
+            if aims[0].is_none_or(|id| id == foe.base.id) {
+                foe.health.hit(power_damage(stats));
+            }
             Remaining {
                 id: foe.base.id,
                 hp: foe.health.hp,
@@ -423,7 +508,7 @@ impl Scenario {
             let contact_tick = start_tick + intent.duration();
             let reason = members
                 .get(1)
-                .filter(|_| next_hit < contact_tick)
+                .filter(|_| next_hit < contact_tick && aims[1].is_none_or(|id| id == second.id))
                 .map(|(stats, _)| {
                     let mut target = foes[1].health;
                     target.hit(power_damage(stats));

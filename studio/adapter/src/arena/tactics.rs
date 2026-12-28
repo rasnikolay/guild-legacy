@@ -93,15 +93,25 @@ impl Intent {
 // Перехватываем только замах, который ещё можно сорвать собственным контактом.
 // При равной силе выбираем ближайший контакт и затем устойчивый номер цели.
 pub(super) fn intercept(clocks: &[Clock], tick: u64) -> Option<u32> {
-    clocks
-        .iter()
-        .filter_map(Clock::pending)
-        .filter_map(|a| {
-            let intent = a.intent?;
-            (intent.threat == Threat::Heavy && a.contact > tick + WINDUP_TICKS).then_some((
+    intercept_at(
+        tick,
+        clocks
+            .iter()
+            .filter_map(Clock::pending)
+            .filter_map(|a| Some((a.actor, a.contact, a.intent?))),
+    )
+}
+
+pub(super) fn intercept_at(
+    tick: u64,
+    pending: impl Iterator<Item = (u32, u64, Intent)>,
+) -> Option<u32> {
+    pending
+        .filter_map(|(actor, contact, intent)| {
+            (intent.threat == Threat::Heavy && contact > tick + WINDUP_TICKS).then_some((
                 Reverse(intent.damage),
-                a.contact,
-                a.actor,
+                contact,
+                actor,
             ))
         })
         .min()
