@@ -25,11 +25,12 @@ fn closest(s: &State, requires: Requires) -> Option<Research> {
     Some(next)
 }
 
-fn salvage_source(s: &State) -> Option<Value> {
+fn salvage_source(s: &State, keep: &[guild_systems::ids::ItemId]) -> Option<Value> {
     // Не предлагаем автоматически даже доступный вручную возврат или цель набора.
     let item = salvage::prices(s)
         .filter(|(item, price)| {
             price.is_ok()
+                && !keep.contains(&item.id())
                 && !item.reforged()
                 && s.sort_history.entry(item.id()).is_none()
                 && !s
@@ -56,7 +57,7 @@ fn salvage_source(s: &State) -> Option<Value> {
     )
 }
 
-fn route_source(s: &State, missing: Amount, approach: bool) -> Option<Value> {
+pub(super) fn route_source(s: &State, missing: Amount, approach: bool) -> Option<Value> {
     let busy = s.training_busy();
     let offer = atlas_data::variants()
         .filter_map(|v| {
@@ -123,6 +124,7 @@ fn route_source(s: &State, missing: Amount, approach: bool) -> Option<Value> {
 pub(super) struct Sources {
     // Один обход склада для всего открытого древа. Между экранами не хранится.
     salvage: OnceCell<Option<Value>>,
+    pub(super) keep: Vec<guild_systems::ids::ItemId>,
 }
 impl Sources {
     fn source(&self, s: &State, p: &Plan) -> Value {
@@ -142,7 +144,7 @@ impl Sources {
         }
         if missing.gold == 0
             && missing.metal > 0
-            && let Some(source) = self.salvage.get_or_init(|| salvage_source(s))
+            && let Some(source) = self.salvage.get_or_init(|| salvage_source(s, &self.keep))
         {
             return source.clone();
         }

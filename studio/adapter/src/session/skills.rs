@@ -214,6 +214,28 @@ fn details(
 }
 
 impl Session {
+    /// Тот же расчёт, что в древе, без ключа оплаты. Не предлагаем на металл
+    /// части, которые только что подобрали для пути этого героя.
+    pub(crate) fn path_rows(
+        s: &State,
+        hero: HeroId,
+        keep: Vec<guild_systems::ids::ItemId>,
+    ) -> impl Fn(Action) -> Result<Value, String> + '_ {
+        let mut sources = tree::Sources::default();
+        sources.keep = keep;
+        move |action| {
+            let entry = ACTIONS.iter().find(|row| row.2 == action).ok_or(STALE)?;
+            sources.row(s, hero, "", *entry)
+        }
+    }
+
+    pub(crate) fn path_materials(
+        s: &State,
+        missing: guild_systems::treasury::Amount,
+    ) -> Option<Value> {
+        tree::route_source(s, missing, false)
+    }
+
     pub(super) fn add_skills(&self, view: &mut Value) -> Result<(), String> {
         self.add_outfits(view)?;
         let state = &self.state;

@@ -18,7 +18,7 @@ use guild_systems::{
 use serde_json::{Value, json};
 
 const STALE: &str = "Обновите выбор цели набора.";
-fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, &'static str> {
+pub(super) fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, &'static str> {
     Offer::with_training(
         prefix,
         &s.trails.history.wins,

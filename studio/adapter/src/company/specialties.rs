@@ -63,7 +63,7 @@ const MODES: [(&str, &str, Option<Mode>); 5] = [
     ("relay", "Эстафета", Some(Mode::Relay)),
 ];
 
-fn labels(mode: Option<Mode>) -> (&'static str, &'static str) {
+pub(super) fn labels(mode: Option<Mode>) -> (&'static str, &'static str) {
     MODES
         .into_iter()
         .find(|row| row.2 == mode)
