@@ -52,14 +52,71 @@ func _current_run() -> void:
 		push_error("Повторное открытие должно сохранить сводку без накопления")
 		quit(1)
 		return
-	first.erase("away")
-	receipt.present(first, "", "2", true)
+	var legacy: Dictionary = first.duplicate()
+	legacy.erase("away")
+	receipt.present(legacy, "", "2", true)
 	if label.text.contains("АФК") or label.text.contains("После закрытия") or not label.text.contains("120/240 с"):
 		push_error("Старый снимок должен сохранить время без предположений о режиме")
 		quit(1)
 		return
+	if not _interval(receipt, first, other):
+		quit(1)
+		return
 	print("GL_CURRENT_RUN_OK")
 	quit(0)
+
+
+func _interval(receipt: Variant, first: Dictionary, other: Dictionary) -> bool:
+	var reports := Reports.new()
+	root.add_child(reports)
+	var home := {"campaign_id":"17", "away_pending":true, "runs":[first.duplicate(true), other.duplicate(true)]}
+	for run in home.runs:
+		run.merge({"away":true,"paused":false,"repeat":true,"stop_reason":"",
+			"last_away_units":"0","last_away_seconds":"0"}, true)
+	var saved := Reports.before_break(home)
+	var second: Dictionary = home.runs[1]
+	second.merge({"cycle":3,"attempt_id":"11","last_away_units":"480","last_away_seconds":"2","away_seconds":"8"}, true)
+	second.income.merge({"cycles":"2","wins":"2","gold":"14","metal":"2","auto_metal":"2",
+		"loot":"2","salvaged":"1","recent_ids":["13","12"]}, true)
+	home.away_pending = false
+	home.runs[0] = first
+	reports.finish_break(saved, home)
+	# Пока читали первый итог, соседняя группа закончила поход уже в игре.
+	second.merge({"run_id":"8","won":true,"room":3,"steps":"240","gold":"+7 золота",
+		"find_id":"14","title":"Образец","has_find":true}, true)
+	second.income.merge({"cycles":"3","wins":"3","gold":"21","loot":"3","kept":"2","recent_ids":["14","13","12"]}, true)
+	home.runs = [first]
+	home.reports = [second]
+	reports.update_rows(home.reports, home.runs)
+	var active := first.duplicate()
+	active.break_text = reports.break_text(first.id, home, active)
+	reports.mark(first.id, home)
+	receipt.present(active, "", "2", true)
+	var label: Label = receipt.income._totals
+	if not label.text.contains("завершённых циклов нет") or label.text.contains("золото +7"):
+		push_error("Продвижение до первого цикла не должно получать выплату соседей")
+		return false
+	var changed := home.duplicate()
+	changed.campaign_id = "18"
+	var wrong := second.duplicate()
+	wrong.slots = ["3","","","",""]
+	var stale := second.duplicate()
+	stale.last_away_units = "240"
+	for value in [reports.break_text("8", changed, second), reports.break_text("8", home, wrong),
+			reports.break_text("8", home, stale)]:
+		if not value.is_empty():
+			push_error("При несовпадении кампании, мест или периода прирост должен исчезнуть")
+			return false
+	var completed := second.duplicate()
+	completed.break_text = reports.break_text(second.id, home, completed)
+	reports.mark(second.id, home)
+	receipt.present(completed, "", "3")
+	if (not label.text.contains("За перерыв · циклов +1 · побед +1 · золото +7 · металл +2")
+			or not label.text.contains("Золото +21") or label.text.contains("завершённых циклов нет")
+			or not reports.break_text(second.id, home, completed).is_empty() or second.has("break_text")):
+		push_error("Отметка чтения должна сохранить открытый прирост отдельно от всей серии")
+		return false
+	return true
 
 
 func _check() -> void:
