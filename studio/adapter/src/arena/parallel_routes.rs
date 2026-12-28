@@ -429,3 +429,81 @@ fn первый_блок_должен_связать_два_действия_с_
     a.run(500, None);
     assert_eq!(a.member_reports()[0].mastery.brace_hit, 1);
 }
+
+fn clip_plan(skill: u8, seed: u64, room: u8) -> Plan {
+    let mut s = prepared();
+    s.loadouts[0].set_selection(Selection::from_ids([skill, 0, 0]).unwrap());
+    let (formation, team) = party(&s, &[1, 2]);
+    let scenario = Scenario::for_departure(atlas_data::Departure {
+        key: atlas_data::latest(3, 0).unwrap(),
+        completed: 1,
+        goal: None,
+    })
+    .unwrap()
+    .with_tactics()
+    .with_focused_power();
+    Plan::with_scenario(scenario, room, seed, &formation, team).unwrap()
+}
+
+fn restore_frame(frame: &mut Value, delta: &Value) {
+    for (key, value) in delta.as_object().unwrap() {
+        if matches!(key.as_str(), "heroes" | "targets") {
+            let rows = frame[key].as_array_mut().unwrap();
+            let updates = value.as_array().unwrap();
+            assert_eq!(rows.len(), updates.len());
+            for (row, update) in rows.iter_mut().zip(updates) {
+                restore_frame(row, update);
+            }
+        } else if value.is_null() {
+            frame.as_object_mut().unwrap().remove(key);
+        } else {
+            frame[key] = value.clone();
+        }
+    }
+}
+
+#[test]
+fn парный_фрагмент_должен_сохранить_события_и_места_на_четверной_скорости() {
+    let left = clip_plan(1, 17, 1);
+    let mut right = clip_plan(2, 41, 1);
+    let start = std::time::Instant::now();
+    let clip = left.comparison_clip(&right).unwrap();
+    let elapsed = start.elapsed();
+    let bytes = serde_json::to_vec(&clip).unwrap().len();
+    eprintln!(
+        "clip {bytes} bytes, calculation {elapsed:?}, including encoding {:?}",
+        start.elapsed()
+    );
+    assert_eq!(right.seed, 41);
+    right.seed = left.seed;
+    for (side, plan) in [("left", left), ("right", right)] {
+        let frames = clip[side].as_array().unwrap();
+        let mut actual = frames[0].clone();
+        let mut expected = plan.start().unwrap();
+        assert_eq!(actual, expected.pulse(0).unwrap());
+        for group in frames[1..].chunks(4) {
+            let mut events = Vec::new();
+            for delta in group {
+                restore_frame(&mut actual, delta);
+                events.extend_from_slice(delta["events"].as_array().unwrap());
+            }
+            actual["events"] = Value::Array(events);
+            let mut reference = Vec::new();
+            expected.run(group.len() as u64, Some(&mut reference));
+            let mut full = expected.view();
+            full["events"] = Value::Array(reference);
+            assert_eq!(actual, full);
+        }
+        assert!(expected.tick() == 87 || expected.result().is_some());
+        assert!(frames.len() <= 88);
+    }
+}
+
+#[test]
+fn парный_фрагмент_не_должен_соединять_разные_залы() {
+    assert!(
+        clip_plan(1, 17, 1)
+            .comparison_clip(&clip_plan(2, 17, 2))
+            .is_err()
+    );
+}
