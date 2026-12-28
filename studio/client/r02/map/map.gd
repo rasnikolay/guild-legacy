@@ -332,7 +332,7 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 	if not initial and _separate.get("review",false) and (home.get("revision") != _separate.choice.revision or _cycles != cycles or changed or price_changed):
 		_separate.review = false
 		_repeat.cancel()
-		_status("Условия изменились. Откройте свежий итог.",true)
+		show_error("Условия изменились. Откройте свежий итог.")
 		outdated = true
 	if not initial and (_cycles != cycles or expired or changed or outdated or price_changed):
 		if not _remaining.is_empty():
@@ -1050,7 +1050,11 @@ func show_error(text: String) -> void:
 	_closing = false
 	_refresh()
 	_status(text, true)
-	if restore >= 0 and is_visible_in_tree():
+	if not _separate.is_empty() and is_visible_in_tree():
+		# На странице остался исходный путь, а подтверждали другой.
+		_separate = {}
+		_back.grab_focus()
+	elif restore >= 0 and is_visible_in_tree():
 		(_speed if _speed.visible else _rates[restore]).grab_focus()
 	elif retry and is_visible_in_tree() and not _depart.disabled:
 		_depart.grab_focus()
@@ -1727,8 +1731,7 @@ func _review_separate() -> void:
 				$Page.hide()
 				_repeat.review_separate(route,_party.member_names(),int(option.link.index),_separate.away)
 				return
-	_status("Условия изменились. Вернитесь к итогу и выберите путь заново.",true)
-	_focus_selection()
+	show_error("Условия изменились. Вернитесь к итогу и выберите путь заново.")
 
 
 func _dismiss_repeat() -> void:
