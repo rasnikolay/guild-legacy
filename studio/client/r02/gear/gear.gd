@@ -57,6 +57,7 @@ const Portrait := preload("res://r02/progress/portrait.gd")
 var _receipt := {}
 var _replaced := ""
 var _revision := ""
+var _settled_revision := ""
 var _shortcut := {}
 var _wearer := preload("res://r02/insignia/wearer.gd").new()
 const FindTrip := preload("res://r02/gear/find_trip.gd")
@@ -297,6 +298,13 @@ func _receipt_summary() -> String:
 	return "\n".join(lines)
 
 
+func income_changed(home: Dictionary) -> void:
+	if _receipt.is_empty() or home.get("revision") == _revision:
+		return
+	_settled_revision = str(home.get("revision", ""))
+	_message("Зал завершён. Перед записью заново сверим набор и вещи.", Art.GOLD)
+
+
 func present(view: Dictionary, origin := {}) -> void:
 	if not is_node_ready():
 		await ready
@@ -304,7 +312,13 @@ func present(view: Dictionary, origin := {}) -> void:
 	_delay.stop()
 	var reviewing: bool = _sets.visible and not _sets._reference.is_empty()
 	var same_trip: bool = _origin == origin
-	if not reviewing or not same_trip or heroes.portrait_data.get("revision") != _revision:
+	var revision: String = str(heroes.portrait_data.get("revision", ""))
+	if (reviewing and same_trip and not _sets._committing and not _receipt.is_empty()
+			and not _settled_revision.is_empty() and _settled_revision == revision
+			and view.get("hero_id") == _receipt.hero_id and view.get("focus_id") == _receipt.item_id):
+		_revision = revision
+	_settled_revision = ""
+	if not reviewing or not same_trip or revision != _revision:
 		_receipt = {}
 		_replaced = ""
 	_origin = origin
@@ -376,7 +390,7 @@ func present(view: Dictionary, origin := {}) -> void:
 		_replaced = _worn_id
 		_revision = str(heroes.portrait_data.get("revision", ""))
 	_display(view.get("busy_reason", "") if message.is_empty() else message)
-	if not _receipt.is_empty():
+	if not _receipt.is_empty() and previous == _equip:
 		var notice := _receipt_notice(_receipt)
 		if not notice.is_empty():
 			_message(notice, Art.GOLD)
@@ -616,7 +630,7 @@ func _request(action: StringName) -> void:
 	if action == &"change" and not _shortcut.is_empty():
 		if not _equip.disabled and _equip.is_visible_in_tree() and _pending == null:
 			_show_sets(_shortcut.index)
-			_sets.preview_reference(_shortcut)
+			_sets.preview_reference(_shortcut, not _settled_revision.is_empty())
 		return
 	var button: Button = {&"change": _equip, &"trial": _trial, &"pin": _pin, &"forge": _forge}[action]
 	if not _begin(button):

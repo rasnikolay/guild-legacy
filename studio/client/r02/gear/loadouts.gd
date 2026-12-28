@@ -42,6 +42,7 @@ var _pending := false
 var _draft := ""
 var _reference := {}
 var _committing := false
+var _renewing := false
 
 
 func _ready() -> void:
@@ -121,6 +122,7 @@ func _label(text: String, box: Rect2, points: int) -> Label:
 func open(rows: Array, preset := 0) -> void:
 	_reference = {}
 	_committing = false
+	_renewing = false
 	_expanded = false
 	_rows = rows
 	_expected_hero = hero_id
@@ -348,20 +350,31 @@ static func replacement(rows: Array, hero: String, old: String, worn: String) ->
 	return result
 
 
-func preview_reference(link: Dictionary) -> void:
+func preview_reference(link: Dictionary, renew := false) -> void:
 	if _pending or not _offer.is_empty() or link.index != _index or link.hero_id != hero_id:
 		return
 	_reference = link.duplicate(true)
 	_saving = true
-	_send({"op":"loadout_preview", "key":link.key})
+	_renewing = renew
+	if renew:
+		_send({"op":"gear"})
+	else:
+		_send({"op":"loadout_preview", "key":link.key})
 
 
-func _verified(fresh: Dictionary) -> bool:
+func _same_reference(fresh: Dictionary) -> bool:
+	if fresh.get("key", "").is_empty() or _reference.is_empty():
+		return false
 	var original := _reference.duplicate()
 	original.erase("key")
 	var next: Dictionary = fresh.duplicate()
 	next.erase("key")
-	if next != original or not _offer.get("replacement", false) or not _offer.get("save", false) or _offer.get("key", "").is_empty():
+	return next == original
+
+
+func _verified(fresh: Dictionary) -> bool:
+	var original := _reference
+	if not _same_reference(fresh) or not _offer.get("replacement", false) or not _offer.get("save", false) or _offer.get("key", "").is_empty():
 		return false
 	var impact: Dictionary = _offer.get("impact", {})
 	if impact.get("hero_id") != hero_id or impact.get("preset") != original.preset or impact.get("name") != original.name:
@@ -452,12 +465,19 @@ func present(view: Dictionary, fresh := {}) -> void:
 		_select(0)
 		show_error("Герой изменился. Выберите его набор заново.")
 		return
+	if _renewing:
+		_renewing = false
+		if _committing or not _offer.is_empty() or not _same_reference(fresh):
+			show_error("Вещи или набор изменились. Сверьте полный состав.")
+			return
+		preview_reference(fresh)
+		return
 	if not _reference.is_empty():
 		if not _offer.is_empty():
 			if not _verified(fresh):
 				show_error("Проверьте полный состав набора заново.")
 				return
-		elif _committing or not fresh.is_empty():
+		elif _committing or _same_reference(fresh):
 			var row: Dictionary = _rows[_index]
 			if _committing and (not row.get("matches_current", false) or row.name != _reference.name or row.skills != _reference.skills or not row.replacements.any(
 					func(link): return link.hero_id == hero_id and link.preset == _reference.preset and link.item_id == _reference.new_id)):
@@ -490,6 +510,7 @@ func present(view: Dictionary, fresh := {}) -> void:
 func show_error(message: String) -> void:
 	_reference = {}
 	_committing = false
+	_renewing = false
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
 	_offer = {}
