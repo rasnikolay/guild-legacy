@@ -111,6 +111,7 @@ func _run() -> void:
 	_volley()
 	_trial_teams()
 	_split_party()
+	_change_second_route()
 	await _quick_map()
 	await _chapter_routes()
 	_watch_from_report()
@@ -434,6 +435,45 @@ func _split_party() -> void:
 		"Отмена до подтверждения должна вернуть тройку без отправки")
 	panel.configure(view, -1, true)
 	_check(panel.slots == original and panel._tabs[0].has_focus(), "Обновление карты должно сохранить героя и места")
+	panel.queue_free()
+
+
+func _change_second_route() -> void:
+	var panel := Party.new()
+	root.add_child(panel)
+	var calls := []
+	panel.requested.connect(func(command): calls.append(command))
+	var road := {"id":1, "difficulty":0, "title":"А", "key":"a", "cleared":true, "unlocked":true}
+	var other := {"id":3, "difficulty":0, "title":"Б", "key":"b", "cleared":true, "unlocked":true}
+	var slots := ["2", "", "1", "", "3"]
+	var a := ["2", "", "", "", "3"]
+	var b := ["", "", "1", "", ""]
+	panel.configure({"company":{"limit":3, "slots":slots, "heroes":[_hero("1"), _hero("2"), _hero("3")], "recruits":[]}}, -1, false)
+	panel.allow_trial(road, "", [road, other])
+	panel.open("1")
+	panel._split.pressed.emit()
+	var board := panel.teams
+	board.receive("opening", {"route_id":1, "difficulty":0, "slots":a, "hero_ids":["2","3"]})
+	board.receive("opening", {"route_id":1, "difficulty":0, "slots":b, "hero_ids":["1"]})
+	var review := {"route_id":1, "difficulty":0, "allowed":true, "key":"old",
+		"teams":[{"route_id":1,"difficulty":0,"slots":a,"reason":""},{"route_id":1,"difficulty":0,"slots":b,"reason":""}]}
+	board.receive("teams_preview", review)
+	_check(not calls.back().has("second_key") and not board._start.disabled and board._road.item_count == 2,
+		"Сравнение должно начинаться на исходной дороге без автоматического выбора второй")
+	board._road.select(1)
+	board._road.item_selected.emit(1)
+	board._start.pressed.emit()
+	_check(calls.back() == {"op":"opening","key":"b","slots":b} and board._start.disabled,
+		"После смены дороги старое подтверждение должно стать недоступно")
+	board.receive("opening", {"route_id":3, "difficulty":0, "slots":b, "hero_ids":["1"]})
+	_check(calls.back() == {"op":"teams_preview","key":"a","second_key":"b","slots":[a,b]},
+		"Обе дороги должны быть проверены с прежними местами")
+	review.teams[1].route_id = 3
+	review.key = "fresh"
+	board.receive("teams_preview", review)
+	board._start.pressed.emit()
+	_check(calls.size() == 6 and calls.back() == {"op":"confirm","key":"fresh"},
+		"Отправка должна использовать только новый общий ключ")
 	panel.queue_free()
 
 
