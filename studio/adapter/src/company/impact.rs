@@ -7,6 +7,7 @@ use guild_systems::{
     inventory::{InventoryError, Item, Location},
     loadouts::{Plan, references},
     roster::company::{Exchange, Locks},
+    skills::Selection,
     stats::Stats,
     treasury::TreasuryError,
 };
@@ -24,7 +25,7 @@ pub(crate) fn protection(roster: &Roster, sets: &[Loadouts], id: ItemId) -> Vec<
 }
 
 // Здесь нет ключа оплаты. При переходе кузница заново проверит именно этот ID.
-fn sharpen(s: &State, item: &Item, current: &Stats, bonus: u32) -> Value {
+fn sharpen(s: &State, item: &Item, current: &Stats, selection: Selection) -> Value {
     let preview = match forge::preview(
         &s.inventory,
         &s.treasury,
@@ -55,7 +56,7 @@ fn sharpen(s: &State, item: &Item, current: &Stats, bonus: u32) -> Value {
         "gold":cost.gold,"metal":cost.metal,"level":after.level(),
         "missing_gold":cost.gold.saturating_sub(have.gold),"missing_metal":cost.metal.saturating_sub(have.metal),
         "balance_after":balance.map(|b|json!({"gold":b.gold.to_string(),"metal":b.metal.to_string()})),
-        "basic":diff.after.basic(1,false),"hp":diff.after.start_hp(30).saturating_add(bonus)})
+        "basic":selection.single_damage(diff.after.basic(1,false)),"hp":diff.after.start_hp(30).saturating_add(selection.health_bonus())})
 }
 
 /// Сравниваем с фактическим местом героя, включая случай уже надетой находки.
@@ -70,13 +71,12 @@ pub(crate) fn find_compare(
     let found = s.inventory.item(focus).ok_or(STALE)?;
     let worn = current.equipment().get(found.slot());
     let person = roster.hero(hero).map_err(|_| STALE)?;
-    let bonus = s
+    let selection = s
         .loadouts
         .iter()
         .find(|pair| pair.owner() == hero)
         .ok_or(STALE)?
-        .selection()
-        .health_bonus();
+        .selection();
     let reason = locks
         .guard(&s.inventory, Some(hero), &[focus])
         .err()
@@ -97,12 +97,12 @@ pub(crate) fn find_compare(
         };
         let stats = current.compare_item(item).map_err(|_| STALE)?.after;
         let offer = match locks.guard(&s.inventory, None, &[id]) {
-            Ok(()) => sharpen(s, item, current, bonus),
+            Ok(()) => sharpen(s, item, current, selection),
             Err(message) => json!({"allowed":false,"reason":message}),
         };
         items.push(json!({"id":id.get().to_string(),"title":label(*item),"owner_id":owner_id,"owner_name":owner_name,
             "sets":protection(roster,&s.loadouts,id),"pinned":item.pinned(),"level":item.level(),
-            "basic":stats.basic(1,false),"hp":stats.start_hp(30).saturating_add(bonus),"sharpen":offer}));
+            "basic":selection.single_damage(stats.basic(1,false)),"hp":stats.start_hp(30).saturating_add(selection.health_bonus()),"sharpen":offer}));
     }
     Ok(
         json!({"hero_id":hero.get().to_string(),"hero_name":person.name,"focus_id":focus.get().to_string(),
@@ -297,5 +297,29 @@ mod tests {
         assert_ne!(row["owner_before"], row["owner_after"]);
         assert_eq!(row["sets_after"], row["sets_before"]);
         assert_eq!(s, before);
+    }
+
+    #[test]
+    fn сравнение_должно_учесть_точность_обоих_вариантов_до_и_после_заточки() {
+        use guild_systems::{
+            skills::Passive,
+            treasury::{Amount, Treasury},
+        };
+        let (mut s, id) = shared();
+        s.inventory
+            .equip(FOUNDER, ItemId::new(16).unwrap())
+            .unwrap();
+        s.treasury = Treasury::from_validated(Amount { gold: 3, metal: 2 }, 1);
+        s.loadouts[0].set_selection(Selection {
+            passive: Some(Passive::Focus),
+            ..Selection::default()
+        });
+        let page = crate::gear_page::view(&s, "test", Some(id), None).unwrap();
+        let items = page["find_compare"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        for row in items {
+            assert_eq!(row["basic"], 8);
+            assert_eq!(row["sharpen"]["basic"], 9);
+        }
     }
 }
