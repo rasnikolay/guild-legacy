@@ -1,6 +1,8 @@
 extends SceneTree
 
 const Residents := preload("res://places/a/residents.gd")
+const Outdoors := preload("res://studio/outdoors.gd")
+const Yard := preload("res://places/a/yard.gd")
 
 
 func _initialize() -> void:
@@ -8,16 +10,58 @@ func _initialize() -> void:
 
 
 func _check() -> void:
-	var yard := Residents.new()
-	root.add_child(yard)
-	var error := _transition(yard)
-	yard.free()
+	var scene: Outdoors = preload("res://studio/outdoors.tscn").instantiate()
+	root.add_child(scene)
+	var error := _transition(scene.get_node("Residents"))
+	if error.is_empty():
+		error = _crossing(scene)
+	scene.free()
 	if not error.is_empty():
 		push_error(error)
 		quit(1)
 		return
 	print("GL_YARD_TRACKS_OK")
 	quit(0)
+
+
+func _crossing(scene: Outdoors) -> String:
+	var yard: Yard = scene.get_node("Yard")
+	var lane := {"hero_id":"1", "free":true}
+	var other := {"hero_id":"2", "free":false}
+	var home := {"yard":{"heroes":[lane, other]}, "briefing":{"stage":"pass"}}
+	scene.present_home(home, true)
+	scene.set_zoom(0.8)
+	if yard.threshold_weight != 0.0:
+		return "Первое открытие не должно двигать тень."
+	lane.free = false
+	other.free = true
+	scene.present_home(home)
+	scene.set_time(0.4)
+	var weight := yard.threshold_weight
+	scene.set_zoom(2.0)
+	scene.present_home(home)
+	if weight <= 0.0 or yard.threshold_weight != weight:
+		return "Зум и повтор снимка на паузе не должны менять фазу."
+	scene.set_place(1, true)
+	if yard.threshold_weight != 0.0:
+		return "В другом виде нет створки."
+	scene.set_time(2.0)
+	scene.set_place(0, true)
+	if yard.threshold_weight != 0.0:
+		return "Старый уход не должен повторяться."
+	lane.free = true
+	other.free = false
+	scene.present_home(home)
+	scene.set_time(2.4)
+	var approach := yard.threshold_weight
+	scene.set_time(3.3)
+	if approach <= 0.0 or approach >= weight or yard.threshold_weight <= approach:
+		return "При возвращении кромка должна темнеть к концу шага."
+	home.erase("briefing")
+	scene.present_home(home)
+	if yard.threshold_weight != 0.0:
+		return "Без рисунка створки тень должна исчезнуть."
+	return ""
 
 
 func _transition(yard: Residents) -> String:
