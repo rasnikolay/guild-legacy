@@ -32,12 +32,15 @@ pub struct VolleyHit {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Volley(Arc<Vec<VolleyHit>>);
+pub(super) struct Volley {
+    hits: Arc<Vec<VolleyHit>>,
+    remaining: Option<Arc<[Remaining]>>,
+}
 
 impl Volley {
     pub fn record(&mut self, action: &Action, victim_id: u32, hit: Contact) {
         if action.skill == Move::Power && action.contact < COOLDOWN_TICKS {
-            Arc::make_mut(&mut self.0).push(VolleyHit {
+            Arc::make_mut(&mut self.hits).push(VolleyHit {
                 tick: action.contact,
                 action_id: action.id,
                 actor_id: action.actor,
@@ -49,11 +52,40 @@ impl Volley {
             });
         }
     }
+
+    // Все участники начинают первое усиление до первого контакта. Отменённые
+    // замахи уже сняты, а защита могла измениться после последнего попадания.
+    pub fn finish_step(&mut self, tick: u64, clocks: &[Clock], targets: &[Foe]) {
+        if self.remaining.is_some()
+            || self.hits.last().is_none_or(|hit| hit.tick != tick)
+            || clocks
+                .iter()
+                .filter_map(Clock::pending)
+                .any(|a| a.skill == Move::Power)
+        {
+            return;
+        }
+        self.remaining = Some(
+            targets
+                .iter()
+                .map(|foe| Remaining {
+                    id: foe.base.id,
+                    hp: foe.health.hp,
+                    shield: foe.health.shield,
+                })
+                .collect(),
+        );
+    }
 }
 
 impl Arena {
     /// До удаления арены из Fleet. Пока идёт залп, видны только дошедшие удары.
     pub fn volley_hits(&self) -> &[VolleyHit] {
-        &self.visible.volley.0
+        &self.visible.volley.hits
+    }
+
+    /// Итог начального залпа после эффектов шага. До его завершения — None.
+    pub fn volley_remaining(&self) -> Option<&[Remaining]> {
+        self.visible.volley.remaining.as_deref()
     }
 }

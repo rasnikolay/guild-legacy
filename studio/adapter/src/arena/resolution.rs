@@ -389,6 +389,9 @@ impl Combat {
                 self.state.mend(action, finished, &mut events);
             }
             self.state.finish_contacts(&mut events);
+            self.state
+                .volley
+                .finish_step(tick, &self.clocks, &self.state.targets);
             if finished {
                 self.state.result = Some((standing, tick + 1));
                 if let Some(out) = events.as_mut() {

@@ -494,3 +494,140 @@ fn чужое_добивание_не_должно_считаться_защит
     rear.confirm_reply(&threat, 0, true);
     assert!(rear.facts.rear_reply.is_none());
 }
+
+fn ordered_opening(slots: [u64; 5], room: u8) -> Plan {
+    use guild_systems::{
+        formation::{Formation, Roster},
+        ids::HeroId,
+    };
+    let slots = slots.map(HeroId::new);
+    let ids = [
+        HeroId::FIRST,
+        HeroId::new(2).unwrap(),
+        HeroId::new(3).unwrap(),
+    ];
+    let formation = Formation::restore(
+        slots,
+        Roster {
+            available: &ids,
+            limit: 3,
+        },
+    )
+    .unwrap();
+    let mut s = state(1);
+    let mut team = vec![];
+    for (id, base) in ids.into_iter().zip([8, 7, 6]) {
+        if id != FOUNDER {
+            s.inventory.add_hero(id).unwrap();
+        }
+        let blade = s
+            .inventory
+            .issue(ItemSpec {
+                def: ItemDef::Blade,
+                base,
+                quality: Quality::Gray,
+                property: None,
+            })
+            .unwrap();
+        s.inventory.equip(id, blade.id).unwrap();
+        if slots.contains(&Some(id)) {
+            team.push((
+                stats(s.inventory.equipped(id).unwrap(), &s.progress),
+                starter(id.get()).1,
+            ));
+        }
+    }
+    let data = Scenario::new(
+        Key {
+            route: 1,
+            difficulty: 0,
+            version: 1,
+        },
+        1,
+        1,
+        1,
+        "Пример",
+    )
+    .unwrap()
+    .with_tactics();
+    Plan::with_scenario(data, room, 57, &formation, team).unwrap()
+}
+
+#[test]
+fn два_отряда_должны_сохранить_свои_остатки_после_залпа_в_каждом_зале() {
+    use guild_systems::tempo::{Playback, Speed};
+    use scheduler::fleet::{Fleet, Interval, Meta};
+    use std::collections::BTreeMap;
+    let meta = |speed| Meta {
+        cycle: 1,
+        playback: Playback {
+            speed,
+            paused: false,
+        },
+        clock: Default::default(),
+        budget: None,
+    };
+    let inputs = BTreeMap::from([(9, meta(Speed::Normal)), (3, meta(Speed::Double))]);
+    for room in 1..=3 {
+        let pair = ordered_opening([1, 0, 2, 0, 0], room);
+        let solo = ordered_opening([0, 3, 0, 0, 0], room);
+        let mut fleet = Fleet::default();
+        fleet.insert(9, pair.start().unwrap()).unwrap();
+        fleet.insert(3, solo.start().unwrap()).unwrap();
+        let rows = fleet.advance(Interval::Live(17), &inputs, Some(9)).unwrap();
+        assert!(rows[0].events.is_empty());
+        assert!(fleet.get(3).unwrap().volley_remaining().is_some());
+        let current = fleet.get(9).unwrap();
+        if room == 2 {
+            assert_eq!(current.result(), Some((true, 17)));
+            assert!(current.volley_hits().iter().all(|hit| hit.actor_id == HERO));
+        } else {
+            assert!(current.volley_remaining().is_none());
+            fleet.advance(Interval::Live(4), &inputs, Some(3)).unwrap();
+        }
+        for (run, plan, id) in [(9, &pair, 1), (3, &solo, 3)] {
+            let a = fleet.get(run).unwrap();
+            assert_eq!(a.comparison_key().unwrap(), plan.comparison_key().unwrap());
+            let opening = plan.comparison(starter(id).1.hero_id).unwrap().opening;
+            assert_eq!(opening.room, room);
+            let actual = a.volley_remaining().unwrap();
+            assert_eq!(json!(actual), json!(opening)["remaining"]);
+            if room == 1 {
+                let hp = actual.iter().map(|t| t.hp).collect::<Vec<_>>();
+                assert_eq!(hp, if run == 9 { [0, 1] } else { [16, 19] });
+            }
+        }
+    }
+}
+
+#[test]
+fn равный_залп_не_должен_скрывать_смену_места_или_порядка() {
+    let a = ordered_opening([1, 0, 2, 0, 0], 1);
+    let reversed = ordered_opening([2, 0, 1, 0, 0], 1);
+    let shifted = ordered_opening([0, 1, 2, 0, 0], 1);
+    let before = a.comparison(FOUNDER).unwrap().opening;
+    for other in [&reversed, &shifted] {
+        assert_eq!(other.comparison(FOUNDER).unwrap().opening, before);
+        assert_ne!(other.comparison_key().unwrap(), a.comparison_key().unwrap());
+    }
+    for (plan, first) in [(a, 16), (reversed, 14)] {
+        let mut state = plan.start().unwrap();
+        state.run(21, None);
+        assert_eq!(state.volley_hits()[0].damage, first);
+        assert_eq!(json!(state.volley_remaining()), json!(before)["remaining"]);
+    }
+}
+
+#[test]
+fn итог_залпа_должен_учесть_подъём_щита_после_последнего_контакта() {
+    let p = plan_for(hard(), 3, trio()[..2].to_vec());
+    let mut a = p.start().unwrap();
+    a.run(21, None);
+    assert_eq!(a.volley_hits().last().unwrap().shield, 0);
+    let expected = a.volley_remaining().unwrap().to_vec();
+    assert_eq!(expected[0].shield, 36);
+    let mut restored = p.restore(&a.checkpoint()).unwrap();
+    restored.run(56, None);
+    assert!(restored.visible.targets[0].health.shield < 36);
+    assert_eq!(restored.volley_remaining(), Some(expected.as_slice()));
+}
