@@ -1978,3 +1978,52 @@ mod ordered {
         assert_eq!(a.inventory.item(old.id).unwrap().issued(), old);
     }
 }
+
+fn prepared_party() -> State {
+    use guild_systems::{ids::HeroId, roster::company::Change};
+    let mut s = start();
+    for r in [0, 1, 2] {
+        s = win(send(&s, r, 0, false), 30);
+    }
+    s.trails.company.previous.clear();
+    for n in 2..=3 {
+        s = step(&s, Command::Company(Change::Join(HeroId::new(n).unwrap())));
+    }
+    copy(&s)
+}
+
+#[test]
+fn жёсткий_предел_повтора_должен_сохранить_перерыв_до_входа() {
+    let mut s = win(send(&prepared_party(), 2, 1, false), 30);
+    s.trails.company.previous.clear();
+    s.skills.training = true;
+    s.skills.support.infirmary = true;
+    for l in &mut s.loadouts {
+        l.set_selection(guild_systems::skills::Selection::from_ids([5, 0, 0]).unwrap());
+    }
+    s.skills.schools.nodes[0] = true;
+    s.skills.guild_drill = true;
+    s.progress.gain_experience(600).unwrap();
+    s.loadouts[0].set_selection(guild_systems::skills::Selection::from_ids([3, 0, 0]).unwrap());
+    let key = offer(
+        &s,
+        "map",
+        guild_systems::drops::atlas_data::get(2, 1).unwrap(),
+    )
+    .unwrap()
+    .key;
+    let mut a = step(
+        &s,
+        depart(
+            &s,
+            "map",
+            &key,
+            Some(["2", "", "3", "1", ""].map(String::from)),
+        )
+        .unwrap(),
+    );
+    a.trails.playback = Some(crate::session::Playback::BACKGROUND);
+    a.enable_series(Some(100)).unwrap();
+    crate::session::runs::cycles::start(&s, &mut a).unwrap();
+    crate::session::runs::away::first_portion::check_repeat_limit(copy(&a));
+}

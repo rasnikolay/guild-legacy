@@ -82,15 +82,27 @@ pub(super) fn recovered_resume(
     Ok(reply)
 }
 
+pub(super) fn recover_limit(
+    before: &State,
+    saved: &State,
+    error: &str,
+    opening: Option<u64>,
+) -> Option<super::runs::Live> {
+    if error != TOO_LARGE || !confirmed(before, saved, error) {
+        return None;
+    }
+    let mut live = super::runs::Live::after_write_error(saved, opening).ok()?;
+    live.storage_hold = true;
+    Some(live)
+}
+
 impl Session {
     // Переполнение может обнаружиться ещё при расчёте места для повтора.
-    pub(super) fn storage_error(&mut self, error: String) -> String {
+    pub(super) fn storage_error(&mut self, error: String, opening: Option<u64>) -> String {
         if error == TOO_LARGE
             && let Ok(Some(saved)) = self.store.read()
-            && confirmed(&self.state, &saved, &error)
-            && let Ok(mut live) = super::runs::Live::recover(&saved)
+            && let Some(live) = recover_limit(&self.state, &saved, &error, opening)
         {
-            live.storage_hold = true;
             self.live = live;
             return NO_SPACE.into();
         }

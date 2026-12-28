@@ -289,6 +289,7 @@ impl Live {
 impl Session {
     pub(in crate::session) fn catch_up(&mut self, flush: bool) -> Result<Value, String> {
         if !(flush && self.prefix.is_empty()) {
+            let opening = self.live.held_opening();
             match self.live.stage_portion(&self.state, flush) {
                 Ok(Some(saved)) => {
                     let more = more(&saved);
@@ -300,7 +301,7 @@ impl Session {
                 Ok(None) => {}
                 Err(error) => {
                     self.live = Live::restore(&self.state)?;
-                    return Err(self.storage_error(error));
+                    return Err(self.storage_error(error, opening));
                 }
             }
         }
@@ -450,7 +451,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod first_portion {
+pub(in crate::session) mod first_portion {
     use super::super::groups::away_order;
     use super::*;
     use crate::{
@@ -471,36 +472,8 @@ mod first_portion {
             speed: guild_systems::tempo::Speed::Normal,
             paused: false,
         });
-        let fill = |count: usize, extra: u32| {
-            let mut s = base.clone();
-            let mut stock = s.inventory.storage().to_vec();
-            for i in 0..count {
-                let issued = IssuedItem {
-                    id: ItemId::new(1_000_000 + i as u128).unwrap(),
-                    source: Source::Legacy,
-                    spec: ItemSpec {
-                        def: ItemDef::LegacyBlade,
-                        base: 3,
-                        quality: Quality::Gray,
-                        property: None,
-                    },
-                };
-                stock.push(Item::restore(issued, 0, false).unwrap());
-            }
-            s.inventory = Inventory::restore(
-                ItemId::new(10u128.pow(7 + extra)).unwrap(),
-                base.inventory.heroes().map(|(h, e)| (h, e.clone())),
-                stock,
-            )
-            .unwrap();
-            s
-        };
-        let limit = guild_profiles::MAX_BYTES - outcome_reserve(&base);
-        let two = encode(&fill(2, 0)).unwrap().len();
-        let width = encode(&fill(3, 0)).unwrap().len() - two;
-        let s = fill(2 + (limit - two) / width, ((limit - two) % width) as u32);
+        let s = full(base);
         let bytes = encode(&s).unwrap();
-        assert_eq!(bytes.len(), limit);
         let mut live = Live::after_write_error(&s, Some(101)).unwrap();
         let draft = live.stage_portion(&s, false).unwrap().unwrap();
         assert_eq!(draft.active, s.active);
@@ -539,5 +512,97 @@ mod first_portion {
         assert_eq!(end.treasury, ready.treasury);
         assert_eq!(end.trails.company.series, draft.trails.company.series);
         assert!(!Live::after_write_error(&end, Some(101)).unwrap().waiting());
+    }
+    fn full(base: State) -> State {
+        let fill = |count: usize, extra: u32| {
+            let mut s = base.clone();
+            let mut stock = s.inventory.storage().to_vec();
+            for i in 0..count {
+                let issued = IssuedItem {
+                    id: ItemId::new(1_000_000 + i as u128).unwrap(),
+                    source: Source::Legacy,
+                    spec: ItemSpec {
+                        def: ItemDef::LegacyBlade,
+                        base: 3,
+                        quality: Quality::Gray,
+                        property: None,
+                    },
+                };
+                stock.push(Item::restore(issued, 0, false).unwrap());
+            }
+            s.inventory = Inventory::restore(
+                ItemId::new(10u128.pow(7 + extra)).unwrap(),
+                base.inventory.heroes().map(|(h, e)| (h, e.clone())),
+                stock,
+            )
+            .unwrap();
+            s
+        };
+        let limit = guild_profiles::MAX_BYTES - outcome_reserve(&base);
+        let two = encode(&fill(2, 0)).unwrap().len();
+        let width = encode(&fill(3, 0)).unwrap().len() - two;
+        let s = fill(2 + (limit - two) / width, ((limit - two) % width) as u32);
+        let bytes = encode(&s).unwrap();
+        assert_eq!(bytes.len(), limit);
+        s
+    }
+    pub(in crate::session) fn check_repeat_limit(base: State) {
+        let s = full(base);
+        let bytes = encode(&s).unwrap();
+        let saved = decode(&bytes).unwrap();
+        assert!(!storage::required(&saved).unwrap());
+        let at = 3700;
+        let mut live = Live::after_write_error(&s, Some(at)).unwrap();
+        let opening = live.held_opening();
+        let error = loop {
+            match live.stage_portion(&s, false) {
+                Ok(None) => continue,
+                Ok(Some(_)) => panic!("Ожидался отказ до записи"),
+                Err(error) => break error,
+            }
+        };
+        assert_eq!(error, crate::wire::TOO_LARGE);
+        let mut foreign = saved.clone();
+        foreign.revision += 1;
+        assert!(storage::recover_limit(&s, &foreign, &error, opening).is_none());
+        let mut restored = storage::recover_limit(&s, &saved, &error, opening).unwrap();
+        assert!(restored.storage_hold);
+        assert_eq!(restored.held_opening(), Some(at));
+        assert_eq!(encode(&saved).unwrap(), bytes);
+        let ids = saved
+            .inventory
+            .storage()
+            .iter()
+            .rev()
+            .take(128)
+            .map(Item::id)
+            .collect::<Vec<_>>();
+        let review = Review::new(&saved, &ids).unwrap();
+        let mut freed = saved
+            .apply(saved.revision, Command::Salvage(Box::new(review)))
+            .unwrap()
+            .unwrap();
+        storage::hold(&mut freed).unwrap();
+        let compact = encode_commit(&saved, &bytes, &freed, true).unwrap();
+        let ready = storage::resume(&freed, &decode(&compact).unwrap())
+            .unwrap()
+            .unwrap();
+        let compact = encode_commit(&freed, &compact, &ready, true).unwrap();
+        restored.storage_hold = false;
+        let end = loop {
+            if let Some(next) = restored.stage_portion(&ready, false).unwrap() {
+                break next;
+            }
+        };
+        let end = decode(&encode_commit(&ready, &compact, &end, false).unwrap()).unwrap();
+        assert_eq!(end.sequence(), s.sequence() + 1);
+        assert_eq!(end.treasury.wins(), s.treasury.wins() + 1);
+        assert_eq!(
+            end.trails.company.series.orders[&end.sequence()]
+                .clock
+                .confirmed_through(),
+            at
+        );
+        assert!(!Live::after_write_error(&end, Some(at)).unwrap().waiting());
     }
 }

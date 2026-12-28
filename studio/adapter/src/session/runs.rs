@@ -373,7 +373,7 @@ impl Session {
                 Err(e) => {
                     self.live = Live::default();
                     self.open_page(Page::Home)?;
-                    return Err(self.storage_error(e));
+                    return Err(self.storage_error(e, None));
                 }
             }
         }
