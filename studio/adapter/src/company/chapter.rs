@@ -268,49 +268,57 @@ mod tests {
         )
     }
 
-    fn finish(mut s: State, won: bool) -> State {
-        use guild_systems::room::{Fatal, Impact, ThreatReport};
-        let hero = s.run().unwrap().formation.participants().next().unwrap();
-        for _ in 0..if won { 3 } else { 1 } {
-            s = step(
-                &s,
-                Command::TeamReport {
-                    point: s.active.unwrap(),
-                    won,
-                    steps: 30,
-                    reports: vec![(
-                        hero,
-                        Summary {
-                            hero_hp: if won { 30 } else { 0 },
-                            damage_taken: if won { 0 } else { 30 },
-                            blocked: 0,
-                            brace_blocked: 0,
-                            interrupted: 0,
-                            useful: [1, 0, 0, 0],
-                        },
-                    )],
-                    threats: vec![ThreatReport {
-                        pressure: Impact {
-                            contacts: 1,
-                            hp_loss: if won { 0 } else { 30 },
-                            ..Default::default()
-                        },
-                        flank: Default::default(),
-                        heavy: Default::default(),
-                        fatal: (!won).then(|| Fatal {
-                            actor_id: 1,
-                            action_id: 1,
-                            tick: 20,
-                            threat: "pressure".into(),
-                            phase: "opening".into(),
-                        }),
-                    }],
-                    healing: vec![[0; 4]],
-                    school_uses: vec![[0; 2]],
-                },
-            );
+    fn finish(s: State, won: bool) -> State {
+        finish_with(s, won, [1, 0, 0, 0])
+    }
+
+    fn finish_with(mut s: State, won: bool, first: [u32; 4]) -> State {
+        for i in 0..if won { 3 } else { 1 } {
+            s = room(&s, won, if i == 0 { first } else { [1, 0, 0, 0] });
         }
         s
+    }
+
+    fn room(s: &State, won: bool, useful: [u32; 4]) -> State {
+        use guild_systems::room::{Fatal, Impact, ThreatReport};
+        let hero = s.run().unwrap().formation.participants().next().unwrap();
+        step(
+            s,
+            Command::TeamReport {
+                point: s.active.unwrap(),
+                won,
+                steps: 30,
+                reports: vec![(
+                    hero,
+                    Summary {
+                        hero_hp: if won { 30 } else { 0 },
+                        damage_taken: if won { 0 } else { 30 },
+                        blocked: 0,
+                        brace_blocked: 0,
+                        interrupted: 0,
+                        useful,
+                    },
+                )],
+                threats: vec![ThreatReport {
+                    pressure: Impact {
+                        contacts: 1,
+                        hp_loss: if won { 0 } else { 30 },
+                        ..Default::default()
+                    },
+                    flank: Default::default(),
+                    heavy: Default::default(),
+                    fatal: (!won).then(|| Fatal {
+                        actor_id: 1,
+                        action_id: 1,
+                        tick: 20,
+                        threat: "pressure".into(),
+                        phase: "opening".into(),
+                    }),
+                }],
+                healing: vec![[0; 4]],
+                school_uses: vec![[0; 2]],
+            },
+        )
     }
 
     fn at_gate() -> State {
@@ -333,6 +341,120 @@ mod tests {
     fn preview(s: &State, node: Research) -> Command {
         let plan = guild_systems::skills::Plan::new(s, &s.skills, FOUNDER, node.action()).unwrap();
         Command::Skill(Box::new(plan))
+    }
+
+    mod joint {
+        use super::*;
+        use guild_systems::{
+            loadouts::{Plan as Set, Preset},
+            skills::{
+                Action, Plan,
+                Secondary::{self, BraceHit, Sweep},
+            },
+        };
+
+        fn trained() -> (State, HeroId) {
+            let other = HeroId::new(2).unwrap();
+            let mut s = step(&courtyard(), Command::Company(Change::Join(other)));
+            s.founder = s.trails.company.companions[0].name.clone();
+            (step(&s, preview(&s, Research::Training)), other)
+        }
+
+        fn choose(s: &State, hero: HeroId, skill: Secondary) -> Command {
+            Command::Skill(Box::new(
+                Plan::new(s, &s.skills, hero, Action::Secondary(skill)).unwrap(),
+            ))
+        }
+
+        const LONG: [u32; 4] = [0, 0, 1, 0];
+        const SHORT: [u32; 4] = [0, 0, 0, 1];
+
+        #[test]
+        fn два_зачёта_одного_героя_и_отмена_не_должны_завершать_общее_дело() {
+            let (s, other) = trained();
+            let s = step(&s, choose(&s, FOUNDER, Sweep));
+            let s = finish_with(send(&s, FOUNDER, 1), true, LONG);
+            let s = step(&s, choose(&s, FOUNDER, BraceHit));
+            let s = finish_with(send(&s, FOUNDER, 2), true, SHORT);
+            let before = view(&s, None);
+            assert_eq!(before["signal"]["sweep_ids"], json!(["1"]));
+            assert_eq!(before["signal"]["brace_hit_ids"], json!(["1"]));
+            assert_eq!(before["signal"]["ready"], false);
+            drop(choose(&s, other, BraceHit));
+            assert_eq!(view(&s, None), before);
+            let s = step(&s, choose(&s, other, BraceHit));
+            let idle = finish(send(&s, other, 1), true);
+            assert_eq!(view(&idle, None)["signal"], before["signal"]);
+            let credited = finish_with(send(&idle, other, 1), true, SHORT);
+            assert_eq!(view(&credited, None)["signal"]["ready"], true);
+        }
+
+        #[test]
+        fn тёзки_должны_получить_общий_результат_из_двух_групп_в_любом_порядке() {
+            let (s, other) = trained();
+            let s = step(&s, choose(&s, FOUNDER, Sweep));
+            let s = step(&s, choose(&s, other, BraceHit));
+            for (a, b, first, second) in
+                [(FOUNDER, other, LONG, SHORT), (other, FOUNDER, SHORT, LONG)]
+            {
+                let sent = send(&send(&s, b, 1), a, 2);
+                let n = sent.active.unwrap().attempt;
+                let half = finish_with(sent, true, first);
+                let earlier = view(&half, Some(n));
+                assert_eq!(earlier["signal"]["ready"], false);
+                let done = finish_with(half, true, second);
+                let home = view(&done, None);
+                let archived = view(&done, Some(n));
+                assert_eq!(home["signal"]["sweep_ids"], json!(["1"]));
+                assert_eq!(home["signal"]["brace_hit_ids"], json!(["2"]));
+                assert_eq!(home["signal"]["ready"], true);
+                assert_eq!(archived["signal"], home["signal"]);
+                assert_eq!(archived["founder_present"], a == FOUNDER);
+                assert_eq!(archived["outcome_text"], earlier["outcome_text"]);
+                assert_eq!(home["lesson"], earlier["lesson"]);
+            }
+        }
+
+        #[test]
+        fn завершённый_зал_должен_обновить_двор_до_выплаты() {
+            let (s, other) = trained();
+            let s = step(&s, choose(&s, FOUNDER, Sweep));
+            let s = finish_with(send(&s, FOUNDER, 1), true, LONG);
+            let s = step(&s, choose(&s, other, BraceHit));
+            let sent = send(&s, other, 2);
+            assert_eq!(view(&sent, None)["signal"]["ready"], false);
+            let next = room(&sent, true, SHORT);
+            assert_eq!(next.active.unwrap().encounter, 2);
+            assert_eq!(next.treasury, sent.treasury);
+            assert_eq!(view(&next, None)["signal"]["ready"], true);
+        }
+
+        #[test]
+        fn смена_набора_и_возврат_к_кампании_должны_сохранить_только_её_зачёты() {
+            let mut old = courtyard();
+            old.campaign = std::num::NonZeroU128::new(2).unwrap();
+            assert!(view(&old, None).get("signal").is_none());
+            let (s, other) = trained();
+            let s = step(&s, choose(&s, FOUNDER, Sweep));
+            let s = finish_with(send(&s, FOUNDER, 1), true, LONG);
+            let s = step(&s, choose(&s, other, BraceHit));
+            let s = finish_with(send(&s, other, 2), true, SHORT);
+            let expected = view(&s, None)["signal"].clone();
+            assert_eq!(expected["ready"], true);
+            let set = Set::new(&s, FOUNDER, Preset::First, None).unwrap();
+            let changed = step(&s, Command::Loadout(Box::new(set)));
+            assert_ne!(view(&s, None)["role"], view(&changed, None)["role"]);
+            let back = trip(&changed, FOUNDER, true);
+            let bytes = crate::wire::encode(&back).unwrap();
+            let read = |data: &[u8]| view(&crate::wire::decode(data).unwrap(), None);
+            assert_eq!(read(&bytes)["signal"], expected);
+            assert!(
+                read(&crate::wire::encode(&old).unwrap())
+                    .get("signal")
+                    .is_none()
+            );
+            assert_eq!(read(&bytes)["signal"], expected);
+        }
     }
 
     #[test]
