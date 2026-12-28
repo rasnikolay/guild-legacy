@@ -138,6 +138,10 @@ impl Clock {
         self.ready += ticks;
     }
 
+    pub fn first_ready(&self) -> u64 {
+        self.ready
+    }
+
     pub fn ready(&self, tick: u64) -> bool {
         self.pending.is_none() && tick >= self.ready
     }

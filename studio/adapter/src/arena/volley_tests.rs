@@ -312,3 +312,76 @@ fn одинаковая_сумма_атак_должна_учитывать_по
         team.reverse();
     }
 }
+
+#[test]
+fn первая_пара_должна_задеть_только_первого_занятого_даже_при_пропусках() {
+    use guild_systems::{
+        formation::{Formation, Roster},
+        ids::HeroId,
+    };
+    for places in [[0, 0, 0, 0, 1], [0, 3, 1, 0, 2]] {
+        let slots = places.map(HeroId::new);
+        let ids = slots.into_iter().flatten().collect::<Vec<_>>();
+        let formation = Formation::restore(
+            slots,
+            Roster {
+                available: &ids,
+                limit: 3,
+            },
+        )
+        .unwrap();
+        let team = (1..=ids.len())
+            .map(|n| blade(n as u64, true, false))
+            .collect();
+        let plan = Plan::with_scenario(approach_tests::data(9), 1, 57, &formation, team).unwrap();
+        let row = plan.comparison(ids[0]).unwrap().opening;
+        assert_eq!(
+            json!(row)["first_threat"],
+            json!({"contact_tick":40,"hits":2,"raw_damage":8})
+        );
+        let mut a = plan.start().unwrap();
+        a.run(41, None);
+        for (i, h) in a.visible.heroes.iter().enumerate() {
+            assert_eq!(h.id(), ids[i]);
+            assert_eq!(
+                (h.hero.hp, h.facts.simultaneous_loss),
+                if i == 0 { (23, 7) } else { (30, 0) }
+            );
+        }
+    }
+}
+
+#[test]
+fn личный_ритм_должен_оставить_окно_перехвата_только_первому_из_троих() {
+    let p = plan_for(hard(), 3, trio());
+    let row = p.comparison(FOUNDER).unwrap().opening;
+    assert_eq!(
+        row.first_threat,
+        Some(FirstThreat {
+            contact_tick: 84,
+            hits: 1,
+            raw_damage: 5
+        })
+    );
+    let a = advance(&p, p.start().unwrap(), 93).unwrap();
+    let replies = a
+        .events
+        .iter()
+        .filter(|e| {
+            e["kind"] == "contact" && e["attack"] != "counter" && e["attack"] != "power_strike"
+        })
+        .map(|e| json!([e["actor_id"], e["tick"]]))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        replies,
+        [json!([0, 76]), json!([101, 84]), json!([102, 92])]
+    );
+    let heroes = &a.state.visible.heroes;
+    assert_eq!(
+        heroes
+            .iter()
+            .map(|h| (h.hero.hp, h.interrupted))
+            .collect::<Vec<_>>(),
+        [(30, 1), (30, 0), (30, 0)]
+    );
+}

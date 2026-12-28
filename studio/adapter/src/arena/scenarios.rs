@@ -34,6 +34,42 @@ pub struct Opening {
     pub shield: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub risk: Option<OpeningRisk>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_threat: Option<FirstThreat>,
+}
+
+/// Ближайшие совпадающие контакты без учёта ответов и защиты героев.
+/// Сумма по отряду, не прогноз потери здоровья одного участника.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub struct FirstThreat {
+    pub contact_tick: u64,
+    pub hits: u8,
+    pub raw_damage: u32,
+}
+
+impl Opening {
+    pub(super) fn include_threat(&mut self, mut clock: Clock, foe: &Foe, solo: bool) {
+        let Some(risk) = self.risk.as_mut() else {
+            return;
+        };
+        let intent = clock.decide(foe, solo);
+        risk.include(intent);
+        let contact_tick = clock.first_ready() + intent.duration();
+        match self.first_threat.as_mut() {
+            Some(first) if first.contact_tick < contact_tick => {}
+            Some(first) if first.contact_tick == contact_tick => {
+                first.hits += 1;
+                first.raw_damage += intent.damage;
+            }
+            _ => {
+                self.first_threat = Some(FirstThreat {
+                    contact_tick,
+                    hits: 1,
+                    raw_damage: intent.damage,
+                })
+            }
+        }
+    }
 }
 
 /// Сила первых объявляемых атак по типу угрозы, до блоков и прерываний.
@@ -86,6 +122,7 @@ impl Scenario {
                     targets: 0,
                     remaining: [None; 5],
                     shield: 0,
+                    first_threat: None,
                     risk: matches!(self.battle_id, CROSSFIRE | WATER | WORKSHOP)
                         .then(OpeningRisk::default),
                 };
@@ -108,18 +145,13 @@ impl Scenario {
                     // В финале прямой удар уже готов в момент первого контакта
                     // героя. Даже смертельный залп не отменит его.
                     let simultaneous = matches!(self.battle_id, WATER | WORKSHOP) && solo;
-                    if (target.hp > 0 || simultaneous)
-                        && let Some(risk) = &mut row.risk
-                    {
+                    if (target.hp > 0 || simultaneous) && row.risk.is_some() {
                         let foe = Foe {
                             base: enemy,
                             health: if simultaneous { initial } else { target },
                             max_shield: shield,
                         };
-                        risk.include(
-                            self.clock(room, foe.base.id, slot, count)
-                                .decide(&foe, solo),
-                        );
+                        row.include_threat(self.clock(room, foe.base.id, slot, count), &foe, solo);
                     }
                 }
                 Ok(row)

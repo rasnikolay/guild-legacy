@@ -83,23 +83,23 @@ pub(super) fn opening(setup: Setup, members: &[(Stats, Build)]) -> Opening {
         }
         raise(&mut foes);
     }
-    let mut risk = OpeningRisk::default();
-    let mut remaining = [None; 5];
+    let mut row = Opening {
+        room: ENCOUNTERS,
+        targets: foes.iter().filter(|f| f.health.hp > 0).count(),
+        shield: foes.iter().map(|f| f.health.shield).sum(),
+        remaining: [None; 5],
+        risk: Some(OpeningRisk::default()),
+        first_threat: None,
+    };
     for (slot, f) in foes.iter().enumerate() {
-        remaining[slot] = Some(Remaining {
+        row.remaining[slot] = Some(Remaining {
             id: f.base.id,
             hp: f.health.hp,
             shield: f.health.shield,
         });
         if f.health.hp > 0 {
-            risk.include(clock(f.base.id).decide(f, false));
+            row.include_threat(clock(f.base.id), f, false);
         }
     }
-    Opening {
-        room: ENCOUNTERS,
-        targets: foes.iter().filter(|f| f.health.hp > 0).count(),
-        shield: foes.iter().map(|f| f.health.shield).sum(),
-        remaining,
-        risk: Some(risk),
-    }
+    row
 }
