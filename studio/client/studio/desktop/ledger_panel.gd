@@ -14,7 +14,7 @@ var _free := Label.new()
 var _busy := Label.new()
 var _common := Label.new()
 var _hint := Label.new()
-var _hint_timer := Timer.new()
+var _hint_left := 0.0
 var _window_active := true
 var _keyboard_hint := false
 var _compact_face := FontVariation.new()
@@ -68,19 +68,17 @@ func mount(home: Control) -> void:
 	background.bg_color = Color("0c1c25")
 	background.set_content_margin_all(10)
 	_hint.add_theme_stylebox_override("normal", background)
-	_hint_timer.one_shot = true
-	_hint_timer.ignore_time_scale = true
-	_hint_timer.timeout.connect(_show_hint)
-	add_child(_hint_timer)
 	strip.focus_entered.connect(_enter_focus)
 	strip.focus_exited.connect(_cancel_hint)
-	strip.mouse_entered.connect(_mouse_hint)
+	# При наведении Godot сам показывает tooltip_text.
+	strip.mouse_entered.connect(_dismiss_hint)
 	strip.visibility_changed.connect(_cancel_hint)
 	home.add_child(self)
 
 
 func _ready() -> void:
 	name = "Ledger"
+	set_process(false)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	color = Color("030912cd")
 	mouse_force_pass_scroll_events = false
@@ -244,10 +242,17 @@ func _enter_focus() -> void:
 	_focus_hint()
 
 
-func _mouse_hint() -> void:
-	# При наведении Godot сам показывает tooltip_text, даже если на плашке уже был фокус.
+func _dismiss_hint() -> void:
 	_keyboard_hint = false
 	_cancel_hint()
+
+
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.keycode != KEY_ESCAPE:
+		return
+	if strip.has_focus() and (_hint.visible or is_processing()):
+		_dismiss_hint()
+		get_viewport().set_input_as_handled()
 
 
 func _can_hint() -> bool:
@@ -259,16 +264,27 @@ func _focus_hint() -> void:
 	if not _can_hint():
 		_cancel_hint()
 	# Обновление запасов под тем же фокусом не начинает ожидание заново.
-	elif not _hint.visible and _hint_timer.is_stopped():
-		_hint_timer.start(ProjectSettings.get_setting("gui/timers/tooltip_delay_sec"))
+	elif not _hint.visible and not is_processing():
+		_hint_left = -1.0
+		set_process(true)
 
 
-func _show_hint() -> void:
-	_hint.visible = _can_hint()
+func _process(delta: float) -> void:
+	# Первый кадр включает время до входа на плашку. Показываем после
+	# последнего полного интервала, как в карточке свойств.
+	if not _can_hint():
+		_cancel_hint()
+	elif _hint_left < 0.0:
+		_hint_left = ProjectSettings.get_setting("gui/timers/tooltip_delay_sec")
+	elif _hint_left > 0.0:
+		_hint_left = maxf(0.0, _hint_left - delta)
+	else:
+		set_process(false)
+		_hint.show()
 
 
 func _cancel_hint() -> void:
-	_hint_timer.stop()
+	set_process(false)
 	_hint.hide()
 
 
@@ -327,6 +343,8 @@ func open() -> void:
 func close() -> void:
 	hide()
 	strip.grab_focus()
+	# Возврат к кнопке после чтения не означает новый запрос подсказки.
+	_dismiss_hint()
 
 
 func handle(event: InputEvent) -> void:

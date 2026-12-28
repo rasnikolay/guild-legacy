@@ -70,8 +70,7 @@ func _store(home: Control) -> bool:
 	_tap(back)
 	if not await _page("home"): return false
 	if not _second(back): return false
-	for i in 16:
-		await process_frame
+	if not await _wait_for_camera(): return false
 	return _check(landed.is_empty() and game.page == "home" and home._entrances.store.has_focus()
 			and yard.transform == before, "возврат из сумки в ту же точку без сквозного нажатия")
 

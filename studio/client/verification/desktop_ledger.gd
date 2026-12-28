@@ -144,6 +144,50 @@ func _hint_click(home: Control) -> bool:
 	return true
 
 
+func _focus_stocks(home: Control) -> bool:
+	home.heroes.grab_focus()
+	_key(KEY_UP)
+	_key(KEY_UP)
+	return _check(home._ledger.strip.has_focus(), "от выбора героя стрелками к запасам")
+
+
+func _escape_hint(home: Control) -> bool:
+	var panel = home._ledger
+	_move_mouse(Vector2(4,4))
+	if not _focus_stocks(home): return false
+	await create_timer(0.21).timeout
+	_key(KEY_ESCAPE)
+	home.refresh_live(_sample(), true)
+	await create_timer(0.82).timeout
+	if not _check(not panel._hint.visible and panel.strip.has_focus(),
+			"Esc во время ожидания должен отменить показ даже после обновления"): return false
+
+	# Считаем полные кадры до появления, включая режим с фиксированным шагом.
+	await process_frame
+	if not _focus_stocks(home): return false
+	var elapsed := 0.0
+	while not panel._hint.visible and elapsed < 1.0:
+		await process_frame
+		if not panel._hint.visible:
+			elapsed += home.get_process_delta_time()
+	if not _check(panel._hint.is_visible_in_tree() and elapsed >= 0.7 - 0.000001,
+			"при новом фокусе подсказка должна появиться не раньше 0,7 с, прошло %s" % elapsed): return false
+	_key(KEY_ESCAPE)
+	if not _check(not panel._hint.visible and panel.strip.has_focus(),
+			"Esc должен скрыть открытую подсказку, оставив фокус на запасах"): return false
+	home.refresh_live(_sample(), true)
+	await create_timer(0.82).timeout
+	if not _check(not panel._hint.visible, "обновление не должно снова показать подсказку"): return false
+
+	_key(KEY_ENTER)
+	if not _check(panel.visible and panel.back.has_focus(), "Enter после отмены должен сразу открыть подробности"): return false
+	_key(KEY_ESCAPE)
+	home.refresh_live(_sample(), true)
+	await create_timer(0.77).timeout
+	return _check(not panel.visible and panel.strip.has_focus() and not panel._hint.visible,
+			"возврат из подробностей не должен заново открывать подсказку")
+
+
 func _delayed_hint(home: Control) -> bool:
 	var panel = home._ledger
 	if not _check(not panel._hint.visible, "фокус не должен сразу закрывать двор подсказкой"): return false
@@ -152,6 +196,7 @@ func _delayed_hint(home: Control) -> bool:
 	await create_timer(0.8).timeout
 	if not _check(not panel._hint.visible, "ожидание должно прерваться при открытии подробностей"): return false
 	_key(KEY_ESCAPE)
+	if not _focus_stocks(home): return false
 	await create_timer(0.35).timeout
 	home.heroes.grab_focus()
 	panel.strip.grab_focus()
@@ -222,6 +267,7 @@ func _explain(home: Control) -> bool:
 	_key(KEY_ESCAPE)
 	if not _check(panel.strip.has_focus() and not panel.visible and home._entrances.visible,
 			"Esc должен вернуть фокус к плашке"): return false
+	if root.content_scale_factor == 1.0 and not await _escape_hint(home): return false
 	if not await _delayed_hint(home): return false
 	for source in ["Приход  +8/мин", "Расход  -6/мин", "0/мин · Простой"]:
 		if not _check(panel.strip.tooltip_text.contains(source) and panel._hint.is_visible_in_tree()
@@ -333,7 +379,7 @@ func _run() -> void:
 	if not await _prepare(home, page): return
 	if not _background(home): return
 	_tap(_pixel(home._zoom_up))
-	for i in 40: await process_frame
+	if not await _wait_for_camera(): return
 	_key(KEY_A)
 	for width in [740, 1280]:
 		root.size = Vector2i(width,720)
