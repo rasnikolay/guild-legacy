@@ -174,6 +174,7 @@ func _list() -> void:
 
 func _run() -> void:
 	root.add_child(page)
+	page.skill_requested.connect(func(request: Dictionary): sent.append(request))
 	await process_frame
 	await _payment()
 	_threshold()
