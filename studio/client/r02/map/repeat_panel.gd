@@ -7,6 +7,10 @@ signal inspect(option: Dictionary)
 var paths := OptionButton.new()
 var preview := {}
 var _waiting := false
+var _limit := Label.new()
+var _home := preload("res://r02/insignia/repeat_home.gd").new()
+var _applied := false
+var _target := ""
 signal started(away: bool, until_focus: String)
 
 const Navigator := preload("res://r02/map/navigator.gd")
@@ -66,11 +70,11 @@ func _ready() -> void:
 	paths.clip_text = true
 	paths.item_selected.connect(_inspect)
 	_away.text = "Продолжать при закрытии"
-	var limit := Label.new()
-	limit.text = "До 8 часов за перерыв в личном темпе. На паузе время боя не идёт. На пределе повтор отключится, незавершённый поход останется на паузе. Награды даются за рассчитанные победы."
-	limit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	limit.add_theme_color_override("font_color", Color("#b5d3d9"))
-	_place(limit, Rect2(38, 448, 744, 130))
+	_place(_home, Rect2(36,448,744,130))
+	_limit.text = "До 8 часов за перерыв в личном темпе. На паузе время боя не идёт. На пределе повтор отключится, незавершённый поход останется на паузе. Награды даются за рассчитанные победы."
+	_limit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_limit.add_theme_color_override("font_color", Color("#b5d3d9"))
+	_place(_limit, Rect2(38, 448, 744, 130))
 	_place(_back, Rect2(36, 600, 246, 56))
 	_back.text = "К карте   Esc"
 	_back.pressed.connect(cancel)
@@ -78,6 +82,9 @@ func _ready() -> void:
 	_start.clip_text = true
 	_start.pressed.connect(_submit)
 	_away.toggled.connect(_caption)
+	_away.toggled.connect(func(_value):
+		if not _remaining and preview.is_empty() and not _waiting:
+			_warn(personal.selected))
 	hide()
 
 
@@ -163,6 +170,7 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 		lines.insert(1, "Находка завершит повтор." if stop_on_goal else "Находка не завершает повтор.")
 	if not reason.is_empty():
 		lines.insert(1, "Недоступно · " + reason)
+	_target = target
 	_terms = "\n\n".join(lines)
 	_description = "%s · фон ×2\n%s%s\n%s" % [Navigator.titled(route), _reward(route) if order.is_empty() else "", _condition(route.repeat_condition, route.get("best","")), _terms]
 	_warn(0)
@@ -218,6 +226,10 @@ func _heading(index: int, rooms: Array) -> void:
 
 
 func _warn(index: int) -> void:
+	_home.present({}, {}, {})
+	_limit.show()
+	_applied = false
+	_away.show()
 	personal.tooltip_text = personal.get_popup().get_item_tooltip(index) if index > 0 else ""
 	personal.accessibility_name = personal.get_item_text(index) if index >= 0 and index < personal.item_count else ""
 	preview = {}
@@ -244,9 +256,13 @@ func show_paths(options: Array) -> void:
 	if not paths.visible:
 		return
 	var action := "Проверить путь" if options[0].rooms.is_empty() else "Сменить путь"
-	paths.add_item(action + " · " + options[0].title if options.size() == 1 else action + "…")
+	if options[0].has("formation"):
+		action = "Проверить пару здесь" if options.size() == 1 else "Проверить пару или путь"
+	paths.add_item(action if options[0].has("formation") else (action + " · " + options[0].title if options.size() == 1 else action + "…"))
 	for option in options:
 		var caption: String = ("Проверить · " if option.rooms.is_empty() else "Осмотреть · ") + option.title
+		if option.has("formation"):
+			caption = "Проверить пару здесь"
 		paths.add_item(caption)
 		paths.set_item_metadata(paths.item_count - 1, option)
 		paths.get_popup().set_item_tooltip(paths.item_count - 1, caption)
@@ -291,6 +307,31 @@ func describe_path(option: Dictionary, problem := "") -> void:
 	_start.grab_focus()
 
 
+func describe_pair(option: Dictionary, home: Dictionary, focus: Dictionary, applied: bool) -> void:
+	checking(false)
+	preview = option
+	_applied = applied
+	_limit.hide()
+	_away.hide()
+	paths.hide()
+	var goal := personal_goal().duplicate()
+	goal.missing_uses = option.formation.missing_uses
+	_home.present(home, goal, focus)
+	_heading(personal.selected, option.rooms)
+	_back.text = "К тройке   Esc"
+	_start.text = "Начать повтор парой" if applied else "Применить этот строй"
+	_start.tooltip_text = _start.text
+	_start.accessibility_name = _start.text
+	var text := "%s · фон ×2 · №%s и №%s" % [_route_name, option.slots[0], option.slots[1]]
+	text += "\nПосле залпа по залам · %d / %d / %d" % option.rooms
+	text += "\nВозможен зачёт при применении приёма. Поражение завершит серию."
+	if not _target.is_empty():
+		text += "\nДо находки · " + _target
+	_details.text = text
+	_details.scroll_to_line(0)
+	_back.grab_focus()
+
+
 func personal_goal() -> Dictionary:
 	if not personal.visible or personal.selected <= 0 or personal.is_item_disabled(personal.selected):
 		return {}
@@ -322,6 +363,9 @@ func review_separate(route: Dictionary, team: Array, index: int, away: bool) -> 
 
 func _submit() -> void:
 	if _sent or _start.disabled or not is_visible_in_tree() or (_remaining and (personal.selected <= 0 or personal.is_item_disabled(personal.selected))):
+		return
+	if preview.has("formation") and not _applied:
+		inspect.emit(preview)
 		return
 	_sent = true
 	_start.disabled = true
