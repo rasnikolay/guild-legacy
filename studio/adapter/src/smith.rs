@@ -11,6 +11,18 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
+/// Для примерки выбираем только фактически надетую вещь указанного героя.
+pub(crate) fn equipped_sharpen(s: &State, hero: HeroId, slot: Slot) -> Option<Preview> {
+    let id = s.inventory.equipped(hero)?.get(slot)?.id();
+    s.locks()
+        .ok()?
+        .guard(&s.inventory, Some(hero), &[id])
+        .ok()?;
+    let preview =
+        forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).ok()?;
+    (preview.location() == Location::Equipped(hero, slot)).then_some(preview)
+}
+
 pub fn view(s: &State, id: ItemId, prefix: &str) -> Option<Value> {
     view_for(s, FOUNDER, id, prefix)
 }

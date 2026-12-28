@@ -3,7 +3,7 @@ use crate::arena::{Plan, Scenario};
 use guild_systems::{
     campaign::{ENCOUNTERS, State},
     drops::atlas_data::Offer,
-    forge::{self, Action, Change},
+    forge::Change,
     formation::Slots,
     ids::HeroId,
     inventory::Slot,
@@ -107,26 +107,31 @@ pub fn view(
         .and_then(|members| scenario.opening(&members))
         .map(|rows| super::milestones::warnings(s, &formation, &rows))
         .unwrap_or_default();
-    let sharpen = blade_preview(s, hero, forecast).ok().flatten();
+    let mut sharpen_options = Vec::new();
+    if let Ok(before) = forecast(s) {
+        for (slot, key) in [(Slot::Blade, "blade"), (Slot::Gloves, "gloves")] {
+            if let Some(preview) = crate::smith::equipped_sharpen(s, hero, slot)
+                && let Ok(mut row) = sharpen_preview(s, &preview, &before, &forecast)
+            {
+                row["slot"] = json!(key);
+                row["title"] = json!(crate::gear::item_title(&preview.item()));
+                sharpen_options.push(row);
+            }
+        }
+    }
+    let sharpen = sharpen_options.iter().find(|row| row["slot"] == "blade");
     Ok(
-        json!({"personal_warnings":personal_warnings,"sharpen":sharpen,"hero_id":hero.get().to_string(),"room":room,"route_id":d.key.route,"difficulty":d.key.difficulty,"sets":sets}),
+        json!({"personal_warnings":personal_warnings,"sharpen":sharpen,"sharpen_options":sharpen_options,"hero_id":hero.get().to_string(),"room":room,"route_id":d.key.route,"difficulty":d.key.difficulty,"sets":sets}),
     )
 }
-fn blade_preview(
+fn sharpen_preview(
     s: &State,
-    hero: HeroId,
+    preview: &guild_systems::forge::Preview,
+    before: &Value,
     forecast: impl Fn(&State) -> Result<Value, String>,
-) -> Result<Option<Value>, String> {
-    let blade = s
-        .inventory
-        .equipped(hero)
-        .and_then(|gear| gear.get(Slot::Blade))
-        .ok_or(STALE)?;
-    let id = blade.id();
-    let Ok(preview) = forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen)
-    else {
-        return Ok(None);
-    };
+) -> Result<Value, String> {
+    let item = preview.item();
+    let id = item.id();
     let Change::Sharpen { after, cost, .. } = preview.change() else {
         return Err(STALE.into());
     };
@@ -137,15 +142,19 @@ fn blade_preview(
     if draft.inventory.item(id) != Some(&after) {
         return Err(STALE.into());
     }
-    let before = forecast(s)?;
     let upgraded = forecast(&draft)?;
-    Ok(Some(json!({
-        "item_id":id.get().to_string(),"level":blade.level(),"next_level":after.level(),
+    let left = preview
+        .balance_after()
+        .ok()
+        .map(|amount| json!({"gold":amount.gold.to_string(),"metal":amount.metal.to_string()}));
+    Ok(json!({
+        "balance_after":left,
+        "item_id":id.get().to_string(),"level":item.level(),"next_level":after.level(),
         "gold":cost.gold,"metal":cost.metal,"affordable":preview.balance_after().is_ok(),
         "missing_gold":cost.gold.saturating_sub(balance.gold),
         "missing_metal":cost.metal.saturating_sub(balance.metal),
         "before":before,"after":upgraded
-    })))
+    }))
 }
 
 #[cfg(test)]
@@ -154,6 +163,7 @@ mod tests {
     use guild_systems::{
         campaign::FOUNDER,
         drops::{self, atlas_data},
+        forge::{self, Action},
         loadouts::Loadout,
         skills::{Passive, Secondary, Selection},
     };
@@ -404,5 +414,83 @@ mod tests {
         let (mut s, o) = example();
         s.skills.training = false;
         assert!(view(&s, &o, SOLO, FOUNDER, 1).is_err());
+    }
+
+    #[test]
+    fn примерка_перчаток_должна_учесть_точный_номер_и_число_участников() {
+        use guild_systems::{
+            campaign::Command,
+            inventory::{ItemDef, ItemSpec, Quality},
+            roster::company::Change,
+            treasury::{Amount, Treasury},
+        };
+        let (mut s, _) = example();
+        let second = HeroId::new(2).unwrap();
+        let third = HeroId::new(3).unwrap();
+        for id in [second, third] {
+            s = s
+                .apply(s.revision, Command::Company(Change::Join(id)))
+                .unwrap()
+                .unwrap();
+        }
+        s.trails
+            .history
+            .wins
+            .insert(atlas_data::latest(0, 0).unwrap(), 1);
+        s.trails
+            .history
+            .wins
+            .insert(atlas_data::latest(4, 0).unwrap(), 1);
+        s.treasury = Treasury::from_validated(Amount { gold: 12, metal: 2 }, 1);
+        let mut slots = SOLO;
+        slots[2] = Some(second);
+        slots[4] = Some(third);
+        let read = |s: &State, slots, difficulty| {
+            let o = super::super::targets::offer(s, "m", atlas_data::get(4, difficulty).unwrap())
+                .unwrap();
+            view(s, &o, slots, FOUNDER, 1).unwrap()
+        };
+        let hp = |v: &Value| {
+            let r = &v["opening"]["remaining"];
+            json!([r[0]["hp"], r[1]["hp"]])
+        };
+        let gloves = ItemSpec {
+            def: ItemDef::Gloves,
+            base: 3,
+            quality: Quality::Green,
+            property: None,
+        };
+        let green = s.inventory.issue(gloves).unwrap();
+        s.inventory.equip(FOUNDER, green.id).unwrap();
+        let before = s.clone();
+        let v = read(&s, slots, 1);
+        assert_eq!(v["sharpen"], v["sharpen_options"][0]);
+        let row = &v["sharpen_options"][1];
+        assert_eq!(row["slot"], "gloves");
+        assert_eq!(row["item_id"], green.id.get().to_string());
+        assert_eq!(row["balance_after"], json!({"gold":"9","metal":"0"}));
+        assert_eq!(hp(&row["before"]), json!([1, 5]));
+        assert_eq!(hp(&row["after"]), json!([0, 3]));
+        assert_eq!(
+            row["before"]["opening"]["first_exchange"]["remaining"][0]["hp"],
+            13
+        );
+        assert_eq!(s, before);
+        let mut two = slots;
+        two[4] = None;
+        assert_eq!(hp(&read(&s, two, 0)["sharpen"]["before"]), json!([0, 3]));
+        let blue = s
+            .inventory
+            .issue(ItemSpec {
+                base: 4,
+                quality: Quality::Blue,
+                ..gloves
+            })
+            .unwrap();
+        s.inventory.equip(FOUNDER, blue.id).unwrap();
+        let fresh = read(&s, slots, 1);
+        let current = &fresh["sharpen_options"][1];
+        assert_eq!(current["item_id"], blue.id.get().to_string());
+        assert_eq!(hp(&current["before"]), hp(&row["after"]));
     }
 }
