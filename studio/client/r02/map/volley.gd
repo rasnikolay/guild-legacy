@@ -40,8 +40,23 @@ func _place(node: Control, rect: Rect2) -> void:
 
 static func remaining(opening: Variant) -> Array:
 	if opening is Dictionary and opening.get("remaining") is Array:
+		var seen := {}
+		for target in opening.remaining:
+			if not _valid_target(target) or seen.has(int(target.id)):
+				return []
+			seen[int(target.id)] = true
 		return opening.remaining
 	return []
+
+
+static func _valid_target(target: Variant) -> bool:
+	if not target is Dictionary:
+		return false
+	for field in ["id", "hp", "shield"]:
+		var value: Variant = target.get(field)
+		if not (value is int or value is float) or value < 0 or int(value) != value:
+			return false
+	return target.id >= 1 and target.id <= 5
 
 
 static func forecast(rows: Array) -> String:
@@ -113,15 +128,49 @@ static func contacts(hits: Array, members: Array) -> String:
 	return "\n".join(summary) + "\n\nПо попаданиям · потеря → остаток\n" + "\n".join(lines)
 
 
+static func _ordered_after(rows: Array, after: Variant) -> Array:
+	if not after is Array or after.size() != rows.size():
+		return []
+	var by_id := {}
+	for target in after:
+		if not _valid_target(target):
+			return []
+		var id := int(target.id)
+		if by_id.has(id):
+			return []
+		by_id[id] = target
+	var ordered := []
+	for row in rows:
+		var id := int(row.id)
+		if not by_id.has(id):
+			return []
+		ordered.append(by_id[id])
+		by_id.erase(id)
+	return ordered
+
+
 func report(battle: Dictionary, members: Array, who: String) -> void:
-	var rows := remaining(battle.get("opening"))
-	var left := forecast(rows)
-	_column(0, "Прогноз при входе · после залпа", left)
-	var detail := "Остаток при последнем попадании и общие потери. Щит может появиться после удара.\n\n"
-	_column(1, "Факт · все участники", detail + contacts(battle.volley_hits, members))
-	_open(int(battle.room), who, "К итогу")
+	# All three records belong to this archived battle only. A last hit
+	# can precede a shield change on the same step.
+	var room := int(battle.room)
+	var opening: Variant = battle.get("opening")
+	var rows := remaining(opening)
+	if opening is Dictionary and opening.get("room", room) != room:
+		rows = []
+	var after := _ordered_after(rows, battle.get("volley_remaining"))
+	_column(0, "Прогноз при входе · после залпа", forecast(rows))
+	var body := "Остаток после залпа не записан." if after.is_empty() else forecast(after)
+	var hits: Variant = battle.get("volley_hits")
+	if hits is Array and not hits.is_empty():
+		body += "\n\nПри последнем попадании · в скобках потери за залп\n" + contacts(hits, members)
+	_column(1, "Факт после залпа · с эффектами шага", body)
+	_open(room, who, "К итогу")
 
 
 func leave() -> void:
 	hide()
+	for panel in _columns:
+		panel.clear()
+	_title.text = ""
+	_title.tooltip_text = ""
 	closed.emit()
