@@ -40,7 +40,7 @@ def export(destination):
     verify(app)
 
 
-def verify(app):
+def verify(app, *, run=run):
     run("codesign", "--verify", "--deep", "--strict", app)
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     for key, expected in {"CFBundleIdentifier": "local.guildlegacy.studio.r02",

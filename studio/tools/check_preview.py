@@ -13,6 +13,7 @@ LIBRARY = "libguild_studio.dylib"
 FIXTURE = PROJECT / "adapter/tests/fixtures/equipped-v3.json"
 MARKERS = {
     "story": "GL_STUDIO",
+    "tempo_entry": "GL_TEMPO_ENTRY",
     "atlas": "GL_ATLAS",
     "copies": "GL_COPIES",
     "return_blade": "GL_RETURN_BLADE",
@@ -56,7 +57,7 @@ def inputs(app, scenario):
     return godot, pack, library, script, fixture
 
 
-def run(godot, pack, cwd, root, scenario, part, upgrade=False):
+def run(godot, pack, cwd, root, scenario, part, upgrade=False, *, runner=None):
     env = os.environ.copy()
     # Рабочие файлы Godot не должны попадать в пустую папку сценария восстановления.
     workspace = root.parent
@@ -70,7 +71,7 @@ def run(godot, pack, cwd, root, scenario, part, upgrade=False):
     if upgrade:
         args.append("upgrade")
     try:
-        result = subprocess.run(args, cwd=cwd, env=env, capture_output=True, timeout=120,
+        result = (runner or subprocess.run)(args, cwd=cwd, env=env, capture_output=True, timeout=120,
                                 text=True, encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired:
         raise SystemExit(f"{scenario} {part} превысил лимит 120 с") from None
