@@ -742,7 +742,8 @@ func _controls() -> void:
 		_message("Выберите, какое кольцо заменить.",Art.GOLD)
 	for button in _party:
 		button.disabled = busy
-	_hold.visible = _catalog.full and not (_board.narrow and _retry.visible)
+	_board.has_retry = _retry.visible
+	_hold.visible = _catalog.full and not _review.visible and not (_board.narrow and _retry.visible)
 	_hold.disabled = busy or not _stock
 	_hold.text = "Отпустить" if not _catalog.held.is_empty() else "Удержать"
 	_status.visible = not _board.narrow
@@ -765,6 +766,7 @@ func _controls() -> void:
 	for button: Button in [_back, _more, _equip, _trial, _pin, _forge, _prev, _next]:
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if busy else Control.MOUSE_FILTER_STOP
+	_layout.size_actions()
 	Nav.link([[_back]+_party+[heroes,_open_sets,_undo], [_filter,_sort,_retry], [_active_row()],
 		[_prev,_next,_hold,_pin,_more],_rings,[_trial,_forge,_equip],[_goal,_fit,_others]])
 

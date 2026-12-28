@@ -88,6 +88,24 @@ func _chapter_ring(hand: int) -> bool:
 	return _check(commands.pop_back() == "retry","возврат к этапу без боя")
 
 
+func _stock_route() -> bool:
+	var origin := {"run_id":"3","attempt_id":"4","hero_id":"1","item_id":TARGET,
+		"difficulty":0,"route_id":0,"slots":["1","","","",""]}
+	var view := _view(12)
+	view.find_retry = origin.duplicate(true)
+	gear.present(view,origin)
+	if not _check(gear._retry.visible and not gear._hold.visible,"сравнение показывает только возврат"): return false
+	if not _tap(gear._review._full): return false
+	for width in [740,1280,740]:
+		await _resize(width,1.25)
+		if not _check(_visible(gear._retry) and gear._hold.visible == (width == 1280),
+				"на общей позиции должно остаться только действие возврата"): return false
+		if not _check(not gear._hold.visible or not _bounds(gear._hold).intersects(_bounds(gear._retry)),
+				"управление удержанием не должно перекрывать возврат"): return false
+	gear.present(_view(12))
+	return _check(gear._hold.visible and not gear._retry.visible,"при обычном входе доступно удержание")
+
+
 func _bag_ring(hand: int) -> bool:
 	var view := _view(hand)
 	view.merge({"metal":"0","message":"","code":"ready","pin_enabled":true})
@@ -249,6 +267,7 @@ func _run() -> void:
 				if not _check(_select_ring(hand,action),"выбор руки"): return
 			if not _chapter_ring(hand): return
 		if not await _menus() or not _switch_hero() or not _fit(): return
+		if not await _stock_route(): return
 		gear.free()
 		await process_frame
 	print("WARDROBE_OK")

@@ -62,14 +62,42 @@ static func center(host_size: Vector2, page: Control, extent: Vector2) -> void:
 	page.scale = Vector2.ONE*minf(host_size.x/extent.x,host_size.y/extent.y)
 
 
+# Центрируем всю сетку один раз, а шрифт увеличиваем внутри отведённого
+# места. Подпись действия должна по-прежнему помещаться вместе со значком.
+static func button_size(button: Button, base: int, factor: float) -> void:
+	var points := roundi(base * factor)
+	var font := button.get_theme_font("font")
+	var available := button.size - button.get_theme_stylebox("normal").get_minimum_size()
+	if button.icon != null: available.x -= 24
+	while points > 15 and (font.get_height(points) > available.y or
+			font.get_string_size(button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x > available.x):
+		points -= 1
+	if button.get_theme_font_size("font_size") != points:
+		button.add_theme_font_size_override("font_size",points)
+
+
+func size_actions() -> void:
+	var g = host
+	if g._review.visible: return
+	var factor: float = g._board.text_scale
+	for button: Button in [g._equip,g._trial,g._forge,g._goal,g._fit,g._others,g._hold,g._retry,g._pin,
+			g._more,g._undo,g._open_sets,g._filter,g._sort,g.heroes] + g._rings + g._party:
+		if not button.visible or button.size.x <= 0: continue
+		var base := 21 if button in [g._fit,g._equip] else 17
+		if button in [g._filter,g._sort]: base = 15
+		if button == g._more: base = 18
+		button_size(button,base,factor)
+
+
 func arrange() -> void:
 	var g = host
 	if not g.is_inside_tree() or not g._review.is_inside_tree() or g.size.y <= 0 or g.size.x <= 0: return
 	var b = g._board
 	var narrow: bool = g.size.x/g.size.y < 1.48
 	b.narrow = narrow
+	b.text_scale = clampf(zoom,1.0,1.25)
 	center(g.size,b,Vector2(820,770) if narrow else Vector2(1280,720))
-	g._review.layout(narrow)
+	g._review.layout(narrow,b.text_scale)
 	if g._review.visible:
 		# Освобождённые кнопки получат новые координаты при release().
 		return
@@ -131,5 +159,7 @@ func arrange() -> void:
 			else:
 				g._filter.grab_focus()
 	if g._choice.visible: g._choice.sheet.position = (b.size-g._choice.sheet.size)/2
+	g._notice.add_theme_font_size_override("font_size",b.points(17))
+	b.get_node("Details/Text").add_theme_font_size_override("font_size",b.points(18))
 	g._controls()
 	b.queue_redraw()

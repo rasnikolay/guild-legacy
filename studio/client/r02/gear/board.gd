@@ -9,10 +9,12 @@ const RIGHT := [7,11,0,8,12,13,14,15]
 const SQUAD := preload("res://r02/gear/squad.png")
 const SHINE := Color("9ce3c8")
 var narrow := false
+var text_scale := 1.0
 var member := 0
 var role := ""
 var hero_name := ""
 var inventory_size := 0
+var has_retry := false
 var page_label := ""
 var result := ""
 const TONES := {"gain": Color("#90e0b7"), "loss": Color("#ffad94")}
@@ -122,7 +124,21 @@ func _full_text() -> String:
 	return "\n\n".join(parts)
 
 
-func _heading(x: int, y: int, title: String, px: int) -> void:
+func points(base: int) -> int:
+	return roundi(base * text_scale)
+
+
+func _caption(x: float, y: float, text: String, px: int, tint: Color = Art.PAPER,
+		align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	_art.caption(x,y,text,points(px),tint,align)
+
+
+func _heading(x: int, y: int, title: String, px: int, limit: int) -> void:
+	px = points(px)
+	while px > 17 and _heading_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > limit:
+		px -= 1
+	if _heading_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > limit:
+		title = _fit(title,limit,17)
 	draw_string(_heading_font, Vector2(x, y + 2), title, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Art.INK)
 	draw_string(_heading_font, Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Art.PAPER)
 
@@ -137,7 +153,7 @@ func _draw() -> void:
 	for y in [2,70,size.y-2]:
 		draw_line(Vector2(0,y),Vector2(size.x,y),Color("ab8952"))
 	draw_line(Vector2(337 if narrow else 0,622),Vector2(size.x,622),RULE)
-	if not narrow: _heading(94,45,"Снаряжение",26)
+	if not narrow: _heading(90,47,"Снаряжение",26,198)
 	var slice := SQUAD.get_width()/3.0
 	var frame := Rect2(60,73,211,422) if narrow else Rect2(101,71,276,552)
 	draw_texture_rect_region(SQUAD,frame,Rect2(slice*member,0,slice,SQUAD.get_height()))
@@ -146,32 +162,32 @@ func _draw() -> void:
 		for x in [frame.position.x+i,frame.end.x-i]:
 			draw_line(Vector2(x,71),Vector2(x,frame.end.y),tint)
 	if not role.is_empty() and not narrow:
-		_art.caption(239,611,_fit(role,268,16),16,Art.GOLD,MID)
+		_caption(239,611,_fit(role,268,16),16,Art.GOLD,MID)
 	if not narrow:
-		_heading(494,108,"Сумка · %d" % inventory_size,22)
+		_heading(494,108,"Сумка · %d" % inventory_size,22,142 if has_retry else 267)
 	if inventory_size == 0:
-		_art.caption(bag.get_center().x,bag.get_center().y,"Нет подходящих вещей",17,Art.SOFT,MID)
-	_art.caption(bag.get_center().x,745 if narrow else 544,page_label,16,Art.SOFT,MID)
+		_caption(bag.get_center().x,bag.get_center().y,"Нет подходящих вещей",17,Art.SOFT,MID)
+	_caption(bag.get_center().x,745 if narrow else 544,page_label,16,Art.SOFT,MID)
 	if details.visible: return
 	_card(790,"Надето",_worn)
 	_card(1033,"В сумке",_chosen if _stock else {})
 	if narrow: draw_set_transform(Vector2(-451,0))
-	_heading(792,351,_fit(hero_name,210,20),20)
+	_heading(792,351,hero_name,20,202)
 	if _slot not in [12,13] or not _stock:
-		_art.caption(1258,350,SLOTS[_slot],17,Art.GOLD,END)
+		_caption(1258,350,SLOTS[_slot],17,Art.GOLD,END)
 	draw_line(Vector2(790,370),Vector2(1260,370),RULE)
 	if result.is_empty():
 		_table()
 	else:
-		_art.caption(792,406,"Подбор применён",20,SHINE)
-		_art.caption(792,440,_fit(result,466,17),17,Art.PAPER)
-		_art.caption(792,474,"Выберите вещь для нового сравнения.",16,Art.SOFT)
+		_caption(792,406,"Подбор применён",20,SHINE)
+		_caption(792,440,_fit(result,466,17),17,Art.PAPER)
+		_caption(792,474,"Выберите вещь для нового сравнения.",16,Art.SOFT)
 	draw_set_transform(Vector2.ZERO)
-	if not narrow: _art.caption(20,675,"Цель",18,Art.GOLD)
+	if not narrow: _caption(13,675,"Цель",18,Art.GOLD)
 
 
 func _fit(value: String, limit: float, px: int) -> String:
-	return _art.short_name({"name":value.replace("\n"," ")},limit,px)
+	return _art.short_name({"name":value.replace("\n"," ")},limit,points(px))
 
 
 func _card(x: int, heading: String, item: Dictionary) -> void:
@@ -181,42 +197,46 @@ func _card(x: int, heading: String, item: Dictionary) -> void:
 	var area := Rect2(x,86,230,226)
 	draw_rect(area, Color("2a2923" if bag else "102630"))
 	draw_rect(area, Art.GOLD if bag else Color("506e7b"), false)
-	_art.caption(x+12,112,heading,16,Art.GOLD if bag else Art.SOFT)
+	_caption(x+12,112,heading,16,Art.GOLD if bag else Art.SOFT)
 	if item.is_empty():
 		_art.icon(Vector2(x+115,183),_slot,{},34)
-		_art.caption(x+115,253,"Выберите вещь" if bag else "Свободно",17,Art.SOFT,MID)
+		_caption(x+115,253,"Выберите вещь" if bag else "Свободно",17,Art.SOFT,MID)
 		return
 	var number := ItemUI.number(item)
-	if _art.width(number,15) > 122: number = "№…" + number.right(10)
-	_art.caption(x+218,112,number,15,Art.SOFT,END)
+	var limit := 200.0-_art.width(heading,points(16))
+	if _art.width(number,points(15)) > limit:
+		number = "№…" + number.right(8)
+		while number.length() > 3 and _art.width(number,points(15)) > limit:
+			number = "№…" + number.substr(3)
+	_caption(x+218,112,number,15,Art.SOFT,END)
 	_art.icon(Vector2(x+40,158),_slot,item,29)
-	_art.caption(x+77,151,_art.short_name(item,143,18),18,Art.PAPER)
-	_art.caption(x+77,176,_fit("%s %s" % [item.get("quality",""),item.get("rank","")],145,15),15,_art.tint(item))
+	_caption(x+77,151,_art.short_name(item,143,points(18)),18,Art.PAPER)
+	_caption(x+77,176,_fit("%s %s" % [item.get("quality",""),item.get("rank","")],145,15),15,_art.tint(item))
 	draw_line(Vector2(x+10,197),Vector2(x+220,197),RULE)
 	var y := 223
 	for field in ["stat","effect","condition"]:
 		var value: String = item.get(field,"")
 		if not value.is_empty():
-			_art.caption(x+12,y,_fit(value,208,16),16,Art.PAPER if field=="stat" else Art.SOFT)
+			_caption(x+12,y,_fit(value,208,16),16,Art.PAPER if field=="stat" else Art.SOFT)
 			y+=24
 	var line := Art.set_protection(item,true)
 	if item.get("pinned",false): line = "Закреплено" if line.is_empty() else "Закреплено · " + line
 	if line.is_empty(): line = item.get("source","")
-	_art.caption(x+12,298,_fit(line,206,14),14,Art.GOLD if item.get("pinned",false) else Art.SOFT)
+	_caption(x+12,298,_fit(line,206,14),14,Art.GOLD if item.get("pinned",false) else Art.SOFT)
 
 
 func _table() -> void:
 	if _lines.is_empty():
-		_art.caption(792,411,"Сравнение" if _stock else "Выберите вещь в сумке",18,Art.SOFT)
+		_caption(792,411,"Сравнение" if _stock else "Выберите вещь в сумке",18,Art.SOFT)
 		return
-	_art.caption(792,393,_fit(_chosen.get("metric",""),184,15),15,Art.SOFT)
+	_caption(792,393,_fit(_chosen.get("metric",""),184,15),15,Art.SOFT)
 	var cols := [1048,1147,1258]
 	for j in (3 if _stock else 1):
-		_art.caption(cols[j],393,HEADERS[j],15,Art.SOFT,END)
+		_caption(cols[j],393,HEADERS[j],15,Art.SOFT,END)
 	for i in mini(_lines.size(),3):
 		var line: Dictionary = _lines[i]
 		var y := 421+i*31
-		_art.caption(792,y,_fit(line.get("label",""),178,16),16)
+		_caption(792,y,_fit(line.get("label",""),178,16),16)
 		for j in (3 if _stock else 1):
 			var color: Color = TONES.get(line.get("tone",""),Art.PAPER) if j==2 else Art.PAPER
-			_art.caption(cols[j],y,_fit(str(line.get(FIELDS[j+1],"")),90,17),17,color,END)
+			_caption(cols[j],y,_fit(str(line.get(FIELDS[j+1],"")),90,17),17,color,END)

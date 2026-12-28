@@ -2,16 +2,33 @@ extends "res://verification/chapter_loot.gd"
 
 # Физические размеры, включая поля keep. Сценарий работает только на
 # изолированном профиле из desktop_entry.gd и через обычные команды.
+func _pixels(control: Control, base := 0) -> float:
+	var px := base if base > 0 else control.get_theme_font_size("font_size")
+	return px * _bounds(control).size.x / control.size.x
+
+
 func _scales(button: Button, controls: Array) -> bool:
 	if not await super._scales(button,controls): return false
 	if not gear._review.is_visible_in_tree(): return true
-	for zoom in [1.0,1.25]:
-		await _resize(740,zoom)
-		var rect := _bounds(gear._review)
-		print("REVIEW ",zoom," ",rect)
-		if not _check(rect.size.y >= 680 and Rect2(0,0,740,720).grow(1).encloses(rect),
-				"сравнение должно использовать высоту окна"): return false
-		if not _check(button.has_focus(),"после смены ширины фокус должен остаться на действии"): return false
+	var review = gear._review
+	for width in [1280,740]:
+		var initial := []
+		for zoom in [1.0,1.25]:
+			await _resize(width,zoom)
+			var rect := _bounds(review)
+			var labels: Array = review._labels.get_children()
+			var sizes := [_pixels(labels[0]),_pixels(labels[1]),_pixels(labels[2]),_pixels(labels[3]),_pixels(button)]
+			print("REVIEW ",width," ",zoom," ",rect," px ",sizes)
+			if not _check(rect.size.y >= 680 and Rect2(0,0,width,720).grow(1).encloses(rect)
+					and Rect2(Vector2.ZERO,review.size).encloses(review.frame()),"единая рамка в границах окна"): return false
+			if not _check(button.has_focus() and not gear._hold.visible and gear._retry.visible,
+					"фокус и действия после смены ширины"): return false
+			if zoom == 1.0: initial = sizes
+			for i in sizes.size():
+				if not _check(sizes[i] >= initial[i] * (1.1 if zoom > 1 else 0.99),"увеличение подписи "+str(i)): return false
+			for label: Label in labels:
+				if not _check(review.frame().grow(1).encloses(label.get_rect())
+						and label.get_visible_line_count() == label.get_line_count(),"сравнение без обрезки "+str(label.position)): return false
 	return true
 
 
@@ -45,9 +62,16 @@ func _storage() -> bool:
 	if not _tap(bag._gear) or not await _page("gear"): return false
 	if not _check(gear.selected_item_id() == id and gear._data.size() == 16,"вход по номеру, все места"): return false
 	for width in [1280,740]:
+		var initial := []
 		for zoom in [1.0,1.1,1.25]:
 			await _resize(width,zoom)
 			var box := _bounds(gear._board)
+			var sizes := [_pixels(gear._board,gear._board.points(16)),_pixels(gear._board,gear._board.points(17)),
+				_pixels(gear._equip),_pixels(gear._fit)]
+			print("STOCK ",width," ",zoom," ",box," px ",sizes)
+			if zoom == 1.0: initial = sizes
+			for i in sizes.size():
+				if not _check(sizes[i] >= initial[i] * (1.1 if zoom == 1.25 else 0.99),"увеличение в сумке "+str(i)): return false
 			if not _check(box.size.y >= 675 and Rect2(0,0,width,720).grow(1).encloses(box),"сумка в границах окна"): return false
 			for b in gear._slots + [gear._goal,gear._fit,gear._others,gear._more,gear._undo]:
 				if not _check(box.grow(1).encloses(_bounds(b)), "действие должно оставаться в поле зрения"): return false

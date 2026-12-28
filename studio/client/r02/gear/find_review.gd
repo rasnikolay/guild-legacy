@@ -2,6 +2,7 @@ extends Control
 
 # Здесь нет копии инвентаря и команд выдачи. Кнопки принадлежат обычному
 # экрану снаряжения, который проверяет ответ, ключ и состояние запроса.
+const Layout := preload("res://r02/gear/layout.gd")
 const Art := preload("res://r02/gear/art.gd")
 const UI := preload("res://r02/insignia/interface.gd")
 const Portrait := preload("res://r02/progress/portrait.gd")
@@ -16,6 +17,7 @@ var _buttons := {}
 var _order: Array[Button] = []
 var _slot := 0
 var _narrow := false
+var _zoom := 1.0
 var _rings: Array[Button] = []
 var _left := {}
 var _right := {}
@@ -54,12 +56,13 @@ func _ready() -> void:
 		_rings.append(b)
 
 
-func layout(narrow: bool) -> void:
+func layout(narrow: bool, zoom: float) -> void:
 	var gear = get_parent()
-	var refresh := visible and _narrow != narrow
+	var refresh := visible and (_narrow != narrow or _zoom != zoom)
+	_zoom = zoom
 	var focus := get_viewport().gui_get_focus_owner()
 	_narrow = narrow
-	preload("res://r02/gear/layout.gd").center(gear.size,self,Vector2(800,760) if narrow else Vector2(1280,720))
+	Layout.center(gear.size,self,Vector2(800,760) if narrow else Vector2(1280,720))
 	if refresh:
 		release()
 		present(gear._problem)
@@ -75,7 +78,8 @@ func _text(value: String, x: int, y: int, w: int, px: int, color: Color, h := 42
 			y += 6
 		elif y == 450:
 			x = 103
-			y = 83
+			y = 87
+			h = 36
 			w = 590
 			px = 22
 		elif y == 502:
@@ -87,9 +91,16 @@ func _text(value: String, x: int, y: int, w: int, px: int, color: Color, h := 42
 		else:
 			x = 90
 			w = 620
-			if y == 88: y = 48
-			else: y = 4
+			if y == 88:
+				y = 52
+				h = 35
+			else:
+				y = 4
+				h = 48
 			px = mini(px,30)
+	elif y == 28:
+		y = 25
+		h = 61
 	var label := Label.new()
 	_labels.add_child(label)
 	label.position = Vector2(x,y)
@@ -100,9 +111,20 @@ func _text(value: String, x: int, y: int, w: int, px: int, color: Color, h := 42
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size",px)
 	label.add_theme_color_override("font_color",color)
 	if color == Art.GOLD: label.add_theme_font_override("font", get_theme_font("font","Button"))
+	var font := label.get_theme_font("font")
+	var points := roundi(px*_zoom)
+	if h >= 80:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.add_theme_constant_override("line_spacing",1)
+		while points > 17 and font.get_multiline_string_size(value,HORIZONTAL_ALIGNMENT_CENTER,w-4,points).y > h-3:
+			points -= 1
+	else:
+		while points > 16 and (font.get_height(points) > h or
+				font.get_string_size(value,HORIZONTAL_ALIGNMENT_CENTER,-1,points).x > w-4):
+			points -= 1
+	label.add_theme_font_size_override("font_size",points)
 	return label
 
 
@@ -189,7 +211,7 @@ func present(problem: String) -> void:
 	if ring:
 		note = ("Выберите место. " if not gear._catalog.explicit_ring else "") + _rings[_slot-12].text + " · " + note
 	_note = _text(note,45,502,1190,25,Color("ffb29c") if _blocked else DIM,84)
-	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gear._hold.hide()
 	gear._board.hide()
 	_take(gear._back,Rect2(38,23,80,74),"")
 	_take(gear._forge,Rect2(305,606,234,76),"В кузницу")
@@ -220,6 +242,10 @@ func present(problem: String) -> void:
 		_full.size = Vector2(235,76)
 		_full.add_theme_font_size_override("font_size",25)
 	_order = [gear._back,_full,gear._forge,gear._retry,_rings[0],_rings[1],gear._equip]
+	for button: Button in _order:
+		if button == gear._back or not button.visible: continue
+		var base := 21 if _narrow else (25 if button == _full else 26)
+		Layout.button_size(button,17 if button in _rings else base,_zoom)
 	show()
 	queue_redraw()
 
@@ -273,9 +299,14 @@ func handle(event: InputEvent) -> void:
 		actions[posmod(actions.find(focus)+step,actions.size())].grab_focus()
 
 
+func frame() -> Rect2:
+	return Rect2(10,4,780,747) if _narrow else Rect2(18,10,1244,700)
+
+
 func _draw() -> void:
-	draw_rect(Rect2(10,4,780,747) if _narrow else Rect2(18,10,1244,700),Color("0a1a22"))
-	draw_rect(Rect2(18,10,1244,700),Art.BRASS,false,2)
+	var area := frame()
+	draw_rect(area,Color("0a1a22"))
+	draw_rect(area,Art.BRASS,false,2)
 	for x in [43,827]:
 		var color := Art.GOLD if x==43 else LIT
 		var card := Rect2(21 if x==43 else 410,125,368,370) if _narrow else Rect2(x,119,410,370)
