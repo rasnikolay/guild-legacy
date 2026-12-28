@@ -149,6 +149,20 @@ func seek(seconds: float, sky: Vector3, fire: float) -> void:
 	queue_redraw()
 
 
+# Only this lane touches the upper edge of the wooden threshold. The
+# forecourt uses a different transform and its steps never cross the wood.
+func threshold_weight() -> float:
+	if forecourt or _time < 0.0:
+		return 0.0
+	if _departures.has(0):
+		var elapsed := _time - _departures[0]
+		return smoothstep(0.0, WALK * 0.25, elapsed) * (1.0 - smoothstep(WALK * 0.25, TRAIL, elapsed))
+	if _arrivals.has(0):
+		var elapsed := _time - _arrivals[0]
+		return smoothstep(0.0, WALK, elapsed) * (1.0 - smoothstep(WALK, WALK + 0.4, elapsed))
+	return 0.0
+
+
 func _draw() -> void:
 	for i in _figures.size():
 		var figure := _figures[i]

@@ -65,6 +65,12 @@ var _mark := Mark.NONE
 var _paired := false
 var _bench := false
 var _chimes := false
+var threshold_weight := 0.0:
+	set(value):
+		var weight := value if _mark != Mark.NONE and visible else 0.0
+		if threshold_weight != weight:
+			threshold_weight = weight
+			queue_redraw()
 
 
 func set_briefing(briefing: Variant) -> void:
@@ -316,6 +322,17 @@ func _threshold(shade: Color, day: float) -> void:
 	# Низ внешней створки в перспективе мостовой. По направлению шага во двор.
 	# При максимальном приближении оставить нижнюю кромку выше ряда y=650.
 	draw_set_transform(Vector2(880, 487), 0.16, Vector2(1, 0.66))
+	if threshold_weight > 0.0:
+		# Project the three board ends towards the same lower-left light
+		# fall as the workshop. The hinge stays fixed to the paving.
+		var hinge := Vector2(-61, 15)
+		var lip := Vector2(-25, -20)
+		var cast := Vector2(-40, 23) * threshold_weight
+		var shadow := Color("141924", threshold_weight * (0.18 + 0.44 * day))
+		var heel := hinge + cast * 0.38
+		var tip := lip + cast
+		draw_colored_polygon(PackedVector2Array([hinge, lip, tip, heel]), shadow)
+		draw_line(heel, tip, Color(shadow, shadow.a * 0.45), 4, true)
 	var wood := PackedVector2Array([Vector2(-61,15),Vector2(-25,-20),Vector2(62,-20),Vector2(27,15)])
 	draw_colored_polygon(wood, Color("291e1a") * shade)
 	draw_line(Vector2(-60,16),Vector2(27,16),Color("161821b8"),5,true)

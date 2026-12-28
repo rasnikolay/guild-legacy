@@ -170,6 +170,7 @@ func _apply() -> void:
 	if home and _has_snapshot:
 		if $Residents.visible:
 			$Residents.seek(seconds, _sky, $Yard.firelight() * (1.0 - $B.modulate.a) if $Yard.visible else 0.0)
+		$Yard.threshold_weight = $Residents.threshold_weight() if $Residents.visible else 0.0
 	elif home:
 		$Actors/Hero.contact_adjustment = 0.0
 		$Actors/Hero.brace = 0.0
