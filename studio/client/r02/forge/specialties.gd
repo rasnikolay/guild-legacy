@@ -2,6 +2,7 @@ extends ColorRect
 
 signal requested(request: Dictionary)
 signal closed()
+signal trial_requested(trial: Dictionary)
 signal alloy_requested(item_id: String)
 signal sharpen_requested(item_id: String)
 signal search_requested(preset: int, id: String, slot: int)
@@ -29,6 +30,7 @@ var _pending := false
 var _refresh_error := ""
 var _stale := false
 var _linked := {}
+var trial_home := {}
 var _checks: Array[Button] = []
 var _prices := []
 var _ids := PackedStringArray()
@@ -247,6 +249,13 @@ func _show_steps(item: Dictionary, lines: PackedStringArray) -> void:
 				row.item_id,row.gold,row.metal,row.alloy,row.remaining.gold,row.remaining.metal,row.remaining.alloy])
 
 
+func _trial(item: Dictionary) -> Dictionary:
+	if (not _progress or not _pairs or _pending or _stale or not _offer.is_empty()
+			or not _linked.is_empty() or not item.selected or item.id == "none"):
+		return {}
+	return preload("res://r02/gear/pair_trial.gd").capture(trial_home,_view,_preset)
+
+
 func _render(message := "") -> void:
 	var reviewing := not _offer.is_empty()
 	for i in _tabs.size():
@@ -274,6 +283,7 @@ func _render(message := "") -> void:
 		button.modulate = Color("#ffda99") if i == _choice else Color.WHITE
 	var item: Dictionary = group.choices[_choice]
 	var next_item := _first_sharpen(item)
+	var trial := _trial(item)
 	var lines := PackedStringArray([("Связка · " if _pairs else "Специализация · ") + group.name, item.condition,
 		"Сейчас · " + item.before, "После выбора · " + item.after])
 	if _pairs and item.id != "none":
@@ -302,6 +312,8 @@ func _render(message := "") -> void:
 				lines.append("Отдельная заточка имеющихся вещей · золото %d, металл %d. Не хватает %d и %d." % [price.gold, price.metal, price.missing_gold, price.missing_metal])
 	if reviewing:
 		lines.append("%s · золото %s, металл %s\n%s" % [_offer.title, _offer.gold, _offer.metal, _offer.effect])
+	elif not trial.is_empty():
+		lines.append("Связка выбрана. Сравните с надетым набором перед подтверждением.")
 	elif not item.reason.is_empty():
 		lines.append(item.reason)
 	lines.append("Примените набор в снаряжении. С несовместимыми вещами эффект не действует.")
@@ -321,7 +333,10 @@ func _render(message := "") -> void:
 	_apply.text = "Подтвердить для набора %d" % (_preset + 1) if reviewing else "Проверить выбор"
 	_apply.disabled = _pending or _stale or (not reviewing and (item.key.is_empty() or item.selected))
 	var slot := _search_slot(item)
-	if not next_item.is_empty():
+	if not trial.is_empty():
+		_apply.text = "Примерить набор №%d" % (_preset + 1)
+		_apply.disabled = false
+	elif not next_item.is_empty():
 		_apply.text = "К заточке №%s" % next_item
 		_apply.disabled = _pending or _stale
 	elif slot >= 0:
@@ -345,7 +360,10 @@ func _submit() -> void:
 		var item: Dictionary = _sets[_preset].choices[_choice]
 		var slot := _search_slot(item)
 		var next_item := _first_sharpen(item)
-		if not next_item.is_empty():
+		var trial := _trial(item)
+		if not trial.is_empty():
+			trial_requested.emit(trial)
+		elif not next_item.is_empty():
 			sharpen_requested.emit(next_item)
 		elif slot >= 0:
 			search_requested.emit(_preset,item.id,slot)

@@ -88,6 +88,9 @@ func _ready() -> void:
 	_pairs.requested.connect(_pair_request)
 	_pairs.closed.connect(_close_pairs)
 	_pairs.search_requested.connect(_pair_search)
+	_pairs.trial_requested.connect(func(trial):
+		if _pairs.visible and not _pending and not _closing and not _path_stale and not _from_sets:
+			travel.emit("pair_trial",trial))
 	_pairs.alloy_requested.connect(_check_alloy)
 	_pairs.sharpen_requested.connect(_pair_sharpen)
 	_skills.pair_review.connect(_review_pair)
@@ -164,6 +167,13 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 	_skills.hide()
 	$Page.show()
 	_set_view(view)
+	_pairs.trial_home = {} if _from_sets else account
+	if context.has("trial_return"):
+		var preset: int = context.trial_return.preset
+		open_pairs(preset,true)
+		_pairs._pick_set(preset)
+		_pairs.restore_part("")
+		return
 	if context.has("alloy_return") and view.has("pair_steps"):
 		var trip: Dictionary = context.alloy_return
 		open_pairs(int(view.pair_steps.preset), not trip.from_sets)
@@ -272,6 +282,7 @@ func _review_pair(preset: int, id: String) -> void:
 
 func open_pairs(preset := -1, return_to_skills := false) -> void:
 	_from_sets = preset >= 0 and not return_to_skills
+	_pairs.trial_home = {} if _from_sets or _path_stale else _account
 	if not Specialties.available(_view):
 		_close_pairs()
 		return
@@ -348,6 +359,10 @@ func _close_path() -> void:
 func invalidate_path() -> bool:
 	_lesson.invalidate()
 	_path_stale = true
+	_pairs.trial_home = {}
+	if _pairs.visible and _pairs._sets[_pairs._preset].get("can_try",false):
+		_pairs._render("Состав изменился. Откройте связку заново.")
+		_pairs._back.grab_focus()
 	_view.erase("follow_up")
 	if _view.erase("pair_steps") and _pairs.visible and not _pairs._ids.is_empty():
 		_pairs._render("Казна или состав изменились. Откройте связку заново.")
