@@ -81,14 +81,17 @@ func _run() -> void:
 	root.add_child(_game)
 	if not await _page("init", "home"): return
 	var expected := ""
+	var reports: Array = []
 	if reopen:
 		expected = FileAccess.get_file_as_string(checkpoint)
 	else:
 		if not await _play(): return
 		# В Gear уже новый склад, а в Receipt ещё исходная запись о выдаче.
 		expected = _digest()
+		reports = _game.snapshot.reports.duplicate(true)
 		if not await _go(_gear._back, "home", "home"): return
 	if not await _final_state(reopen): return
+	if not reopen and not _check(_game.snapshot.reports == reports,"Просмотр изменил запись о выдаче"): return
 	if not _check(_digest() == expected, "После входа изменились итог, вещи или состояние гильдии"): return
 	_game.queue_free()
 	await process_frame
@@ -176,7 +179,12 @@ func _record() -> Array:
 
 
 func _digest() -> String:
-	return JSON.stringify([_game.snapshot, _inventory(), _record()]).sha256_text()
+	# observation::attach добавляет последний наблюдаемый зал только
+	# в текущем сеансе. Внутри него полную запись сравниваем в _run.
+	var state: Dictionary = _game.snapshot.duplicate(true)
+	for report: Dictionary in state.reports:
+		report.erase("last_room")
+	return JSON.stringify([state, _inventory(), _record()]).sha256_text()
 
 
 func _win() -> bool:
@@ -188,7 +196,7 @@ func _win() -> bool:
 	var room := 0
 	while _game.page == "fight":
 		if not _check(_game.last_error.is_empty(), "Ошибка во время вылазки"): return false
-		var current := int(_game.snapshot.room)
+		var current := int(fight._room)
 		if current != room:
 			if not _check(current == room + 1, "Нарушена последовательность встреч"): return false
 			room = current
@@ -261,6 +269,10 @@ func _confirm(item: Dictionary, original: Array) -> bool:
 	var expected: Dictionary = _game.snapshot.duplicate(true)
 	expected.revision = str(int(expected.revision) + 1)
 	expected.metal = "3"
+	if not _check(expected.reports.size() == 1 and expected.reports[0].find_id == item.id,
+			"Ссылка отчёта должна вести к выдаче"): return false
+	# Запись о награде остаётся, ссылка на разобранный экземпляр исчезает.
+	expected.reports[0].find_id = ""
 	if not _press(_forge._confirm): return false
 	_click(_forge._confirm)
 	if not _check(_forge._confirm.disabled and _requests == [token], "Повторная отправка разбора"): return false
@@ -271,7 +283,9 @@ func _confirm(item: Dictionary, original: Array) -> bool:
 	if not _press(_gear._slots[0]): return false
 	if not _check(not _gear._stock and _gear._chosen().id == original[0].worn.id,
 			"Не выбрана исходная надетая вещь"): return false
-	if not await _blocked(original[0].worn.id, "снимите"): return false
+	# Для надетой вещи из набора кузница сначала показывает его защиту.
+	var reason := "снимите" if original[0].worn.get("protected_by",[]).is_empty() else "Нужна набору"
+	if not await _blocked(original[0].worn.id,reason): return false
 	# Повторяем принятый ключ на экране другой вещи, минуя защиту кнопки.
 	_forge.confirm_requested.emit(token)
 	if not await _page("confirm", "forge", true): return false
@@ -280,18 +294,31 @@ func _confirm(item: Dictionary, original: Array) -> bool:
 			"Повтор изменил баланс, снаряжение или склад")
 
 
+func _from_yard(id: String) -> bool:
+	# Из сравнения находки доступны только действия без разбора.
+	if not await _go(_gear._back, "home", "receipt"): return false
+	if not await _go(_receipt._back, "home", "home"): return false
+	if not await _go(_home._buttons.gear, "gear", "gear"): return false
+	for row in _gear._rows:
+		if row.is_visible_in_tree() and row._item.get("id") == id and int(row._item.get("slot",-1)) == 0:
+			return _press(row) and _check(_gear._chosen().id == id and _gear._chosen().pinned,
+					"Не сохранилось закрепление при входе из двора")
+	return _check(false,"Награда не найдена в сумке")
+
+
 func _play() -> bool:
 	var start: Dictionary = _game.snapshot
 	if not _check(start.wins == "0" and start.attack == "5" and start.gold == "0"
 			and start.metal == "0" and not start.last, "Неверное начало демо"): return false
 	if not await _go(_home._buttons.gear, "gear", "gear"): return false
 	var original := _inventory()
-	if not _check(original.size() == 4 and _gear._worn().stat == "Атака +5"
-			and not _gear._worn().id.is_empty(), "Нет исходного снаряжения"): return false
+	if not _check(original.size() == 16 and _gear._worn(0).stat == "Атака +5"
+			and not _gear._worn(0).id.is_empty(), "Нет исходного снаряжения"): return false
 	if not await _go(_gear._back, "home", "home"): return false
 	if not await _win(): return false
 	var award: String = _receipt.get_node("%ItemName").text
 	if not await _go(_receipt._gear, "gear", "gear"): return false
+	if not _press(_gear._review._full): return false
 	var item: Dictionary = _gear._chosen().duplicate(true)
 	if not _check(_gear._stock and _gear._slot == 0 and item.source == "Награда за вылазку"
 			and item.name == award and not item.pinned and item.id != original[0].worn.id
@@ -301,6 +328,7 @@ func _play() -> bool:
 	if not await _go(_gear._pin, "pin", "gear"): return false
 	if not _check(_gear._stock and _gear._chosen().id == item.id and _gear._chosen().pinned
 			and _gear._pin.text == "Открепить", "Не закреплена выбранная вещь"): return false
+	if not await _from_yard(item.id): return false
 	if not await _blocked(item.id, "открепите"): return false
 	if not await _picture("pinned"): return false
 	if not await _go(_forge._back, "gear", "gear"): return false
@@ -327,12 +355,17 @@ func _final_state(reopen: bool) -> bool:
 			found = true
 	if not _check(found, "В справочнике потерян источник награды"): return false
 	if not await _go(journal._close, "home", "home"): return false
-	if not await _go(_home._buttons.receipt, "receipt", "receipt"): return false
+	if not await _go(_home._buttons.receipt, "report", "receipt"): return false
+	if not _check(paid.reports.size() == 1 and _receipt._attempt.run_id == paid.reports[0].id
+			and _receipt._attempt.attempt_id == paid.reports[0].attempt_id,"Нет исходного отчёта"): return false
 	if not _check(_receipt.get_node("%ItemName").is_visible_in_tree()
 			and _receipt.get_node("%Message").text.contains("уже разобрана")
 			and _receipt.get_node("%Amounts/metal/Value").text == "+2 металла",
 			"Итог не отличает выданную награду от текущего склада"): return false
-	if not await _go(_receipt._gear, "gear", "gear"): return false
-	if not _check(_game.snapshot == paid and _gear._worn().stat == "Атака +5"
-			and _gear._items().size() == 2, "Повторный вход изменил итог или состав вещей"): return false
+	if not _check(not _receipt._gear.visible, "Не должно быть перехода к разобранной вещи"): return false
+	if not await _go(_receipt._back, "home", "home"): return false
+	if not _check(_game.snapshot == paid,"Изменение кампании при чтении итога"): return false
+	if not await _go(_home._buttons.gear, "gear", "gear"): return false
+	if not _check(_game.snapshot.revision == paid.revision and _gear._worn(0).stat == "Атака +5"
+			and _gear._items(0).size() == 2 and _gear._data.size() == 16, "Повторный вход изменил итог или состав вещей"): return false
 	return await _picture("reopen" if reopen else "play")

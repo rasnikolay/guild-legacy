@@ -8,11 +8,14 @@ const CHECKPOINT := "carry.sha256"
 const OLD_ID := "18446744073709551615"
 const NEW_ID := "18446744073709551616"
 const ORIGINAL := "9223372036854775807"
-const ROOMS := ["9223372036854775808", "9223372036854775809", "9223372036854775810"]
-const WON := "9223372036854775811"
-const PINNED := "9223372036854775812"
-const EQUIPPED := "9223372036854775813"
-const RETURNED := "9223372036854775814"
+
+# После первого удара меняем темп. Сохранение скорости занимает ревизию
+# между входами в первый и второй залы.
+const ROOMS := ["9223372036854775808", "9223372036854775810", "9223372036854775811"]
+const WON := "9223372036854775812"
+const PINNED := "9223372036854775813"
+const EQUIPPED := "9223372036854775814"
+const RETURNED := "9223372036854775815"
 
 var _folder: String
 var _frames := false
@@ -196,10 +199,12 @@ func _catalogue() -> bool:
 
 
 func _import_copy() -> bool:
-	var demo: Dictionary = _game.snapshot.duplicate(true)
+	var initial_revision: String = _game.snapshot.revision
 	if not await _go(_home._buttons.saves, "saves", "saves"): return false
 	if not _check(_menu._data.size() == 1 and _menu._data[0].current
 			and not _dialog.use_native_dialog and not _dialog.visible, "Неверное начало переноса"): return false
+	var catalogue: Dictionary = _game.snapshot.duplicate(true)
+	if not _check(catalogue.revision == initial_revision, "Переход в каталог изменил запись"): return false
 	if not _press(_menu._import): return false
 	await process_frame
 	if not _check(_marked() and _dialog.visible and _dialog.file_mode == FileDialog.FILE_MODE_OPEN_FILE,
@@ -209,7 +214,7 @@ func _import_copy() -> bool:
 	if not await _page("preview", "saves"): return false
 	var preview: String = _menu._details.get_parsed_text()
 	if not _check(preview.contains("Формат 2") and preview.contains("№" + ORIGINAL)
-			and _game.snapshot == demo, "Неверный предпросмотр исходной копии"): return false
+			and _game.snapshot == catalogue, "Неверный предпросмотр исходной копии"): return false
 	if not await _picture("preview"): return false
 	if not await _go(_menu._confirm, "confirm_copy", "home"): return false
 	var state: Dictionary = _game.snapshot
@@ -218,13 +223,13 @@ func _import_copy() -> bool:
 			"Не восстановлена исходная запись"): return false
 	if not await _catalogue(): return false
 	if not await _go(_home._buttons.gear, "gear", "gear"): return false
-	if not _check(_original_worn() and _gear._items().size() == 8,
+	if not _check(_gear._data.size() == 16 and _original_worn() and _gear._items().size() == 8,
 			"Не восстановлено исходное снаряжение"): return false
 	return await _go(_gear._back, "home", "home")
 
 
 func _original_worn() -> bool:
-	var item: Dictionary = _gear._worn()
+	var item: Dictionary = _gear._worn(0)
 	return item.get("id") == OLD_ID and item.rank == "+0" and item.stat == "Атака +9" and not item.pinned
 
 
@@ -239,31 +244,44 @@ func _win() -> bool:
 				"Неверная запись при входе в зал " + str(i + 1)): return false
 		while _game.page == "fight" and _game.snapshot.room == i + 1:
 			if i == 0 and not hit:
-				var target: Dictionary = fight._view.targets[0]
-				if target.hp < target.max_hp:
-					if not _check(target.max_hp - target.hp == 18, "Изменился урон первого автоудара"): return false
+				# Первый усиленный удар на новом маршруте направлен во вторую цель.
+				var hurt: Array = fight._view.targets.filter(func(t): return t.hp < t.max_hp)
+				if not hurt.is_empty():
+					if not _check(hurt.size() == 1 and hurt[0].id == 2 and hurt[0].max_hp - hurt[0].hp == 18, "Изменился урон первого автоудара"): return false
 					hit = true
 					_tap(KEY_4)
 			await _wait_frame()
 			if _failed: return false
+	while _game.page == "fight" and _game.snapshot.room == 0:
+		await _wait_frame()
+		if _failed: return false
 	var receipt = _game.get_node("Receipt")
 	if not _check(hit and _game.page == "receipt"
 			and receipt.get_node("%Outcome").text == "Победа" and _game.snapshot.wins == "1"
 			and _game.snapshot.revision == WON, "Не подтверждена победа или её запись"): return false
 	await process_frame
-	return await _go(receipt._gear, "gear", "gear")
+	if not await _go(receipt._gear, "gear", "gear"): return false
+	return _press(_gear._review._full)
+
+
+func _select_blade(id: String) -> bool:
+	# Фильтр и порядок выдачи различаются. Сверяем номер и тип вещи,
+	# а выбор делаем щелчком по её видимой ячейке.
+	for row in _gear._rows:
+		if row.is_visible_in_tree() and row._item.get("id") == id and int(row._item.get("slot",-1)) == 0:
+			return _press(row)
+	return _check(false,"Клинок с указанным номером не найден в сумке")
 
 
 func _play() -> bool:
 	if not await _import_copy(): return false
 	if not await _win(): return false
-	if not _check(_original_worn() and _gear._items().size() == 9 and _gear._stock
+	if not _check(_gear._data.size() == 16 and _original_worn() and _gear._items(0).size() == 9 and _gear._stock
 			and _gear._chosen().id == NEW_ID and not _gear._chosen().pinned,
 			"После победы не выбрана новая вещь"): return false
-	# Обе вещи по очереди занимают последнюю видимую строку склада.
 	if not _press(_gear._slots[0]): return false
 	if not _check(not _gear._stock and _gear._chosen().id == OLD_ID, "Не выбран исходный предмет"): return false
-	if not _press(_gear._rows[-1]): return false
+	if not _select_blade(NEW_ID): return false
 	if not _check(_gear._stock and _gear._chosen().id == NEW_ID, "Выбрана другая вещь"): return false
 	if not await _go(_gear._pin, "pin", "gear"): return false
 	if not _check(_game.snapshot.revision == PINNED and _gear._chosen().id == NEW_ID
@@ -272,14 +290,15 @@ func _play() -> bool:
 	if not _check(_game.snapshot.revision == EQUIPPED and _gear._worn().id == NEW_ID
 			and _gear._worn().pinned and _game.snapshot.attack == "8",
 			"Не подтверждена замена"): return false
-	if not _press(_gear._rows[-1]): return false
+	if not _select_blade(OLD_ID): return false
 	if not _check(_gear._stock and _gear._chosen().id == OLD_ID,
 			"Исходная вещь не выбрана на складе"): return false
 	if not await _picture("swap"): return false
 	if not await _go(_gear._equip, "equip", "gear"): return false
 	if not _check(_original_worn() and _game.snapshot.revision == RETURNED,
 			"Не подтверждён возврат исходной вещи"): return false
-	return await _go(_gear._back, "home", "home")
+	if not await _go(_gear._back, "home", "receipt"): return false
+	return await _go(_game.get_node("Receipt")._back, "home", "home")
 
 
 func _final_state(reopen: bool) -> bool:
@@ -289,8 +308,8 @@ func _final_state(reopen: bool) -> bool:
 			"Неверные итоговые показатели"): return false
 	if not await _catalogue(): return false
 	if not await _go(_home._buttons.gear, "gear", "gear"): return false
-	_tap(KEY_END)
-	if not _check(_original_worn() and _gear._items().size() == 9 and _gear._stock
+	if not _select_blade(NEW_ID): return false
+	if not _check(_gear._data.size() == 16 and _original_worn() and _gear._items(0).size() == 9 and _gear._stock
 			and _gear._chosen().id == NEW_ID and _gear._chosen().pinned,
 			"Не сохранены обе вещи и закрепление"): return false
 	return await _picture("reopen" if reopen else "play")

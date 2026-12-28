@@ -182,6 +182,7 @@ func _import_copy() -> bool:
 	if not await _go(_home._buttons.saves, "saves", "saves"): return false
 	if not _check(_menu._data.size() == 1 and _menu._data[0].current
 			and not _dialog.use_native_dialog and not _dialog.visible, "Неверное начало переноса"): return false
+	var catalogue: Dictionary = _game.snapshot.duplicate(true)
 	if not _press(_menu._import): return false
 	await process_frame
 	if not _check(_marked() and _dialog.visible and _dialog.file_mode == FileDialog.FILE_MODE_OPEN_FILE,
@@ -190,7 +191,7 @@ func _import_copy() -> bool:
 	_dialog.hide()
 	if not await _page("preview", "saves"): return false
 	if not _check(_menu._details.get_parsed_text().contains("Формат 3")
-			and _game.snapshot == demo, "Неверный предпросмотр исходной копии"): return false
+			and _game.snapshot == catalogue, "Неверный предпросмотр исходной копии"): return false
 	if not await _picture("preview"): return false
 	if not await _go(_menu._confirm, "confirm_copy", "home"): return false
 	if not _check(_game.snapshot == demo and demo.wins == "0" and demo.attack == "5"
@@ -219,7 +220,25 @@ func _win(attack: int, wins: int) -> bool:
 	# Первая фаза может исполняться старой версией без карты.
 	if _game.has_node("Map"):
 		if not await _go(_home._buttons.begin, "map", "map"): return false
-		if not await _go(_game.get_node("Map")._depart, "depart", "fight"): return false
+		# Учебные выдачи обеих побед относятся к первому пути, хотя карта
+		# после первой победы предлагает следующий.
+		var board = _game.get_node("Map")
+		if board.selection() != Vector2i.ZERO:
+			if board._all_paths.visible:
+				if not _press(board._all_paths): return false
+				for key in [KEY_LEFT,KEY_ENTER]:
+					for down in [true,false]:
+						var event := InputEventKey.new()
+						event.keycode = key
+						event.pressed = down
+						root.push_input(event,true)
+			elif not _press(board._nav._arrows[0]): return false
+		while _game.pending == "opening":
+			OS.delay_msec(1)
+			await process_frame
+			if _failed: return false
+		if not _check(board.selection() == Vector2i.ZERO,"Выбран другой маршрут"): return false
+		if not await _go(board._depart, "depart", "fight"): return false
 		attack = mini(18, attack * 2)
 	elif not await _go(_home._buttons.begin, "begin", "fight"): return false
 	var fight = _game.get_node("Fight")
@@ -233,14 +252,16 @@ func _win(attack: int, wins: int) -> bool:
 	var room := 0
 	while _game.page == "fight":
 		if not _check(_game.last_error.is_empty(), "Ошибка во время вылазки"): return false
-		var current := int(_game.snapshot.room)
+		var current := int(fight._room) if _game.has_node("Map") else int(_game.snapshot.room)
 		if current != room:
 			if not _check(current == room + 1, "Нарушена последовательность встреч"): return false
 			room = current
 		if room == 1 and not hit:
-			var target: Dictionary = fight._view.targets[0]
-			if target.hp < target.max_hp:
-				if not _check(target.max_hp - target.hp == attack, "Не применена сила удара"): return false
+			var hurt: Array = fight._view.targets.filter(func(t): return t.hp < t.max_hp)
+			if not hurt.is_empty():
+				if _game.has_node("Map") and not _check(hurt.size() == 1 and hurt[0].id == 2,
+						"Мощный удар должен задеть только вторую цель"): return false
+				if not _check(hurt[0].max_hp - hurt[0].hp == attack, "Не применена сила удара"): return false
 				hit = true
 		if not _game.pending.is_empty():
 			OS.delay_msec(1)
@@ -249,7 +270,8 @@ func _win(attack: int, wins: int) -> bool:
 	if not _check(hit and room == 3 and _game.page == "receipt" and _game.last_error.is_empty()
 			and _game.snapshot.wins == str(wins), "Не подтверждён полный результат"): return false
 	await process_frame
-	return await _go(_game.get_node("Receipt")._gear, "gear", "gear")
+	if not await _go(_game.get_node("Receipt")._gear, "gear", "gear"): return false
+	return _press(_gear._review._full)
 
 
 func _confirm(expected: String) -> bool:
@@ -267,11 +289,13 @@ func _confirm(expected: String) -> bool:
 	return _check(int(_game.snapshot.revision) == revision + 1, "Ожидалась ровно одна запись")
 
 
-func _salvage() -> bool:
-	for i in 2:
-		if not _press(_gear._rows[0]): return false
+func _salvage(ids: Array) -> bool:
+	# Только свободные клинки до вылазки. Награда остаётся в сумке.
+	for i in ids.size():
+		var id: String = ids[i]
+		if not _select_blade(id): return false
 		var spare: Dictionary = _gear._chosen()
-		if not _check(_gear._stock and spare.id == _gear._items()[0].id,
+		if not _check(_gear._stock and _gear._slot == 0 and spare.id == id,
 				"Не выбрана свободная вещь"): return false
 		if not await _go(_gear._forge, "forge", "forge"): return false
 		if not _press(_forge._salvage): return false
@@ -316,7 +340,7 @@ func _preserved(item: Dictionary, old: Dictionary) -> bool:
 
 func _swap_back(old: Dictionary) -> bool:
 	var other: Dictionary = _gear._chosen()
-	if not _check(_gear._stock and other.id != old.id and other.quality == "Синий"
+	if not _check(_gear._stock and _gear._slot == 0 and other.id != old.id and other.quality == "Синий"
 			and not other.effect.is_empty() and not other.condition.is_empty()
 			and _preserved(_gear._worn(), old), "Не выбрана вторая награда"): return false
 	if not _check(other.comparison.size() == 3 and other.comparison[0].after == "8"
@@ -326,9 +350,8 @@ func _swap_back(old: Dictionary) -> bool:
 	if not _check(_gear._worn().id == other.id and _game.snapshot.attack == "8"
 			and _game.snapshot.gold == "7" and _game.snapshot.metal == "2",
 			"Не подтверждена замена"): return false
-	var index: int = _gear._index_of(_gear._items(), old.id)
-	if not _check(index >= 0 and index < _gear._rows.size(), "Исходная вещь не найдена"): return false
-	if not _press(_gear._rows[index]): return false
+	if not _check(_gear._index_of(_gear._items(0), old.id) >= 0, "Исходная вещь не найдена"): return false
+	if not _select_blade(old.id): return false
 	if not _check(_gear._stock and _preserved(_gear._chosen(), old),
 			"Свойства изменились на складе"): return false
 	if not await _picture("swap"): return false
@@ -336,23 +359,40 @@ func _swap_back(old: Dictionary) -> bool:
 	if not _check(_preserved(_gear._worn(), old) and _gear._index_of(_gear._items(), other.id) >= 0
 			and _game.snapshot.attack == "6" and _game.snapshot.gold == "7" and _game.snapshot.metal == "2",
 			"Возврат изменил свойства или остаток"): return false
-	return await _go(_gear._back, "home", "home")
+	return await _return_from_find()
+
+
+func _return_from_find() -> bool:
+	if not await _go(_gear._back, "home", "receipt"): return false
+	return await _go(_game.get_node("Receipt")._back, "home", "home")
+
+
+func _select_blade(id: String) -> bool:
+	# Фильтр и порядок выдачи различаются. Сверяем номер и тип вещи,
+	# а выбор делаем щелчком по её видимой ячейке.
+	for row in _gear._rows:
+		if row.is_visible_in_tree() and row._item.get("id") == id and int(row._item.get("slot",-1)) == 0:
+			return _press(row)
+	return _check(false,"Клинок с указанным номером не найден в сумке")
 
 
 func _play() -> bool:
 	if not await _import_copy(): return false
 	if not await _control_pair(): return false
 	if not await _go(_home._buttons.gear, "gear", "gear"): return false
-	var old: Dictionary = _gear._worn().duplicate(true)
+	if not _check(_gear._data.size() == 16,"После переноса должны быть доступны 16 мест"): return false
+	var old: Dictionary = _gear._worn(0).duplicate(true)
+	var spare_ids: Array = _gear._items(0).map(func(item): return item.id)
+	if not _check(spare_ids.size() == 2 and spare_ids[0] != spare_ids[1],"Нет двух свободных клинков"): return false
 	if not _check(not old.id.is_empty() and old.source == "Из прежнего сохранения"
 			and old.rank == "+0" and old.stat == "Атака +5", "Неверный перенос исходной вещи"): return false
 	if not await _go(_gear._back, "home", "home"): return false
 	if not await _win(5, 1): return false
 	if not _check(_game.snapshot.gold == "5" and _game.snapshot.metal == "2",
 			"Не начислены исходные ресурсы"): return false
-	if not await _salvage(): return false
+	if not await _salvage(spare_ids): return false
 	if not await _sharpen(old): return false
-	if not await _go(_gear._back, "home", "home"): return false
+	if not await _return_from_find(): return false
 	if not await _win(6, 2): return false
 	return await _swap_back(old)
 
@@ -364,7 +404,7 @@ func _final_state(reopen: bool) -> bool:
 	if not await _catalogue(): return false
 	if not await _go(_home._buttons.gear, "gear", "gear"): return false
 	if not _press(_gear._slots[0]): return false
-	if not _check(not _gear._stock and _gear._chosen().rank == "+1"
+	if not _check(_gear._data.size() == 16 and not _gear._stock and _gear._chosen().rank == "+1"
 			and _gear._chosen().stat == "Атака +6", "Не восстановлена прибавка"): return false
 	return await _picture("reopen" if reopen else "play")
 
