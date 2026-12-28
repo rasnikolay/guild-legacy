@@ -524,6 +524,31 @@ mod tests {
     }
 
     #[test]
+    fn вклад_серии_не_должен_терять_остаток_зачётов_на_пределе_опыта() {
+        let mut s = state();
+        s.skills.training = true;
+        s.skills.schools.nodes[0] = true;
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [23, 0]);
+        s.loadouts[0].set_selection(Selection::from_ids([3, 0, 0]).unwrap());
+        for (xp, levels) in [(375, 3), (u64::MAX, 0)] {
+            s.progress = guild_systems::growth::PersonalProgress::restore(xp, None).unwrap();
+            let path = read(&s);
+            let mark = path["milestones"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|m| m["id"] == "rally")
+                .unwrap();
+            assert_eq!(path["hero_id"], "1");
+            assert_eq!(path["uses"], 23);
+            assert_eq!(mark["uses"], 24);
+            assert_eq!(mark["missing_level"], levels);
+            assert_eq!(mark["missing_uses"], 1);
+            assert_eq!(mark["reached"], false);
+        }
+    }
+
+    #[test]
     fn строка_отчёта_должна_пересчитывать_остаток_без_списания() {
         let mut s = state();
         s.treasury = Treasury::from_validated(Amount { gold: 5, metal: 2 }, 1);

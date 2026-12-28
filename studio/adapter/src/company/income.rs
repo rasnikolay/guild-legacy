@@ -291,4 +291,61 @@ mod tests {
         s.skills.guild_drill = true;
         assert!(gate(&s, d).is_ok());
     }
+
+    #[test]
+    fn вклад_серии_должен_различать_тёзок_по_местам_и_номерам() {
+        use guild_systems::{campaign::Command, roster::company::Change};
+        let (s, _) = sample();
+        let other = HeroId::new(2).unwrap();
+        let mut s = s
+            .apply(s.revision, Command::Company(Change::Join(other)))
+            .unwrap()
+            .unwrap();
+        s.trails.company.companions[0].name = s.founder.clone();
+        let f = Formation::restore(
+            [Some(other), None, Some(FOUNDER), None, None],
+            Roster {
+                available: &[FOUNDER, other],
+                limit: 2,
+            },
+        )
+        .unwrap();
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [23, 0]);
+        let mut data = capture(&Income::start(&f, &s).unwrap());
+        // Сохранённая серия из четырёх побед. После неё счётчик героя уже изменился.
+        let reward = CURRENT.reward(departure(2, 0).key).unwrap();
+        data.wins = 4;
+        data.xp = reward.experience * data.wins;
+        data.gold = reward.gold * data.wins;
+        data.recent_ids = (3..=6).map(|id| id.to_string()).collect();
+        data.mastery.as_mut().unwrap()[1][1][4] = 1;
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [26, 0]);
+        let rows = view(&restore(data).unwrap(), &s);
+        assert_eq!(rows["wins"], "4");
+        assert_eq!(rows["gold"], "40");
+        let members = &rows["members"];
+        assert_eq!(members[0]["name"], members[1]["name"]);
+        for (index, id, count) in [(0usize, "2", "0"), (1, "1", "1")] {
+            assert_eq!(members[index]["hero_id"], id);
+            assert_eq!(members[index]["mastery"]["cover"], count);
+            assert_eq!(members[index]["xp"], "240");
+        }
+    }
+
+    #[test]
+    fn вклад_серии_не_должен_восстанавливать_зачёт_без_начального_снимка() {
+        let (mut s, f) = sample();
+        let mut data = capture(&Income::start(&f, &s).unwrap());
+        data.mastery = None;
+        data.wins = 1;
+        let reward = CURRENT.reward(departure(7, 0).key).unwrap();
+        data.xp = reward.experience;
+        data.gold = reward.gold;
+        data.recent_ids = vec!["2".into()];
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [24, 0]);
+        let rows = view(&restore(data).unwrap(), &s);
+        let member = &rows["members"][0];
+        assert_eq!(member["xp"], "45");
+        assert!(member["mastery"].is_null());
+    }
 }
