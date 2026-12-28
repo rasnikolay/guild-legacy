@@ -176,3 +176,26 @@ fn возврат_из_перерыва_должен_предложить_ещё
     .unwrap();
     assert_eq!(action(&restored)["status"], "done");
 }
+
+#[test]
+fn достигнутый_рубеж_должен_сохранить_ожидание_недостающего_металла() {
+    use guild_systems::treasury::{Amount, Treasury};
+    let mut s = state();
+    s.skills.training = true;
+    s.progress.gain_experience(400).unwrap();
+    s.skills.heroes.entry(FOUNDER).or_default().mastery[2] = 12;
+    s.loadouts[0].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
+    s.treasury = Treasury::from_validated(Amount { gold: 60, metal: 5 }, 5);
+    let before = s.clone();
+    let pending = path(&s, FOUNDER, Milestone::Assault);
+    assert_eq!(pending["return_step"]["reached"], true);
+    assert_eq!(pending["return_step"]["status"], "pending");
+    assert_eq!(pending["return_step"]["action_id"], "guild_drill");
+    assert_eq!(pending["missing"]["metal"], 1);
+    assert_eq!(s, before);
+    s.treasury = s.treasury.after_salvage(1).unwrap();
+    let ready = path(&s, FOUNDER, Milestone::Assault);
+    assert_eq!(ready["return_step"]["status"], "ready");
+    assert_eq!(ready["return_step"]["action_id"], "guild_drill");
+    assert!(!s.skills.guild_drill);
+}
