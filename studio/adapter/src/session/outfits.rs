@@ -52,6 +52,11 @@ impl Session {
             row["apply_key"] = apply_key.into();
             row["save_reason"] = save_reason.into();
             row["reason"] = reason.into();
+            // Даже при одинаковых приёмах активная связка может принадлежать
+            // другому набору. Из итога тогда оставляем полное сравнение.
+            if self.find_retry.is_some() {
+                row["mode_change"] = json!(sets.mode_change(preset));
+            }
             row["replacements"] =
                 reference::rows(state, &self.prefix, self.selected_hero, preset, set);
             row
@@ -213,5 +218,58 @@ mod role_tests {
         let busy = s.apply(s.revision, Command::Begin).unwrap().unwrap();
         assert!(Plan::new(&busy, FOUNDER, Preset::Second, None).is_err());
         assert!(loadout_offer(&busy, &plan, "old", false).is_err());
+    }
+
+    #[test]
+    fn находка_должна_перенести_защиту_только_после_проверки() {
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let step = |s: &State, cmd| s.apply(s.revision, cmd).unwrap().unwrap();
+        s = step(&s, Command::Begin);
+        for _ in 0..3 {
+            s = step(
+                &s,
+                Command::Finish {
+                    point: s.active.unwrap(),
+                    won: true,
+                    steps: 30,
+                },
+            );
+        }
+        let item = s.last.unwrap().reward.unwrap().id;
+        s = step(&s, Command::Equip(item));
+        let before = s.clone();
+        let rows = |p| reference::rows(&s, "gear", FOUNDER, p, s.loadouts[0].get(p));
+        assert_eq!(rows(Preset::Second), json!([]));
+        let first = rows(Preset::First);
+        let link = &first[0];
+        assert_eq!(link["item_id"], "1");
+        assert_eq!(link["new_id"], item.get().to_string());
+        assert!(!s.loadouts[0].mode_change(Preset::First));
+        let key = link["key"].as_str().unwrap();
+        assert!(reference::preview(&s, "refreshed", FOUNDER, key).is_err());
+        let plan = reference::preview(&s, "gear", FOUNDER, key).unwrap();
+        let offer = loadout_offer(&s, &plan, "token", true).unwrap();
+        let impact = &offer["impact"];
+        assert_eq!(impact["hero_id"], "1");
+        assert_eq!(impact["preset"], "first");
+        assert_eq!(offer["before_skills"], offer["after_skills"]);
+        let items = impact["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        for (index, entry) in items.iter().enumerate() {
+            assert_eq!(entry["id"], link[["item_id", "new_id"][index]]);
+            assert_eq!(entry["owner_before"], entry["owner_after"]);
+            assert_eq!(entry["sets_before"].as_array().unwrap().len(), 1 - index);
+            assert_eq!(entry["sets_after"].as_array().unwrap().len(), index);
+        }
+        assert_eq!(s, before);
+        reference::recheck(&s, FOUNDER, &plan).unwrap();
+        let after = step(&s, Command::Loadout(Box::new(plan)));
+        assert_eq!(after.inventory, before.inventory);
+        assert_eq!(after.treasury, before.treasury);
+        assert_eq!(after.loadouts[0].get(Preset::First).slots[0], Some(item));
+        assert_eq!(
+            after.loadouts[0].get(Preset::Second),
+            before.loadouts[0].get(Preset::Second)
+        );
     }
 }
