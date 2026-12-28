@@ -10,6 +10,7 @@ const Interface := preload("res://r02/insignia/interface.gd")
 var _sign := preload("res://r02/insignia/moment.gd").new()
 var _event := Label.new()
 var _personal := Label.new()
+var _pair_width := 0.0
 var _series := Label.new()
 var _reward := Label.new()
 var goal_strip := preload("res://r02/insignia/goal_strip.gd").new()
@@ -169,6 +170,25 @@ func _beneficiary(view: Dictionary) -> int:
 	return best
 
 
+# The personal counters describe the whole room, not battle.moment. Only
+# two pressure contacts and no other contacts identify the pictured pair.
+static func _pressure_pair(view: Dictionary, member: Dictionary) -> bool:
+	if (not view.get("won") is bool or not Decisions._recorded(view, member)
+			or not view.get("run_id") is String or view.run_id.is_empty()
+			or view.get("id", view.run_id) != view.run_id or view.get("room") != member.room):
+		return false
+	var ids: Array = view.slots.filter(func(id): return id != "")
+	if ids != view.members.map(func(row): return row.get("hero_id")):
+		return false
+	var loss: int = Decisions.counter(member.get("facts"), "simultaneous_loss")
+	var report: Variant = member.get("threat_report")
+	return (loss > 0 and loss == Decisions.counter(member, "damage_taken")
+			and report is Dictionary and Decisions.counter(report.get("pressure"), "contacts") == 2
+			and Decisions.counter(report.pressure, "hp_loss") == loss
+			and Decisions.counter(report.get("flank"), "contacts") == 0
+			and Decisions.counter(report.get("heavy"), "contacts") == 0)
+
+
 func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	_error.hide()
 	jump.hide()
@@ -209,8 +229,18 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 			personal = "№%s %s   ·   сорвано атак за зал %d" % [member.hero_id, member.name, member.interrupted]
 		elif typeof(member.get("hero_hp")) in [TYPE_INT, TYPE_FLOAT] and member.hero_hp >= 0:
 			personal = "№%s %s   ·   здоровье в конце зала %d" % [member.hero_id, member.name, member.hero_hp]
-	_personal.add_theme_font_size_override("font_size", 17 if personal.length() > 52 else 21)
+	_pair_width = 0.0
+	var owner: Dictionary = loss if not loss.is_empty() else (view.members[participant] if participant >= 0 else {})
+	if not personal.is_empty() and _pressure_pair(view, owner):
+		var line: String = "%s · удары по герою совпали в зале %d" % [personal, owner.room]
+		var font: Font = _personal.get_theme_font("font")
+		var width: float = font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		if width + 48 <= custom_minimum_size.x:
+			_pair_width = width
+			personal = line
+	_personal.add_theme_font_size_override("font_size", 17 if _pair_width > 0 or personal.length() > 52 else 21)
 	_show_line(_personal, personal)
+	_personal.accessibility_name = personal
 	_show_line(_event, event if not event.is_empty() else view.get("message", ""))
 	var progress := Income.series_progress(view)
 	_show_line(_series, progress)
