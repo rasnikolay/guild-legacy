@@ -255,6 +255,26 @@ func _check_receipt() -> void:
 	receipt.present(view)
 	_expect(not receipt.income.remaining.visible and receipt.income._goal.text.contains("ручного поиска"),
 		"После достижения рубежа без находки должен остаться ручной поиск")
+	var step := {"hero_id":"2","id":"assault","reached":true,"kind":"skill","status":"ready","action_id":"assault","title":"Натиск"}
+	view.members[0].path.return_step = step
+	receipt.present(view)
+	_expect(receipt.income.remaining.visible and receipt.expected_action("2", "assault") == "assault",
+		"Достигнутый рубеж должен оставить доступным выбор ветви")
+	step.status = "busy"
+	receipt.present(view)
+	_expect(receipt.income.remaining.visible and receipt.expected_action("2", "assault").is_empty(),
+		"Занятому герою доступен только просмотр")
+	step.status = "done"
+	receipt.present(view)
+	_expect(not receipt.income.remaining.visible, "Завершённый путь не должен предлагать действие")
+	step.status = "ready"
+	step.hero_id = "1"
+	receipt.present(view)
+	_expect(not receipt.income.remaining.visible, "Нельзя подменять участника при том же рубеже")
+	step.hero_id = "2"
+	step.id = "defense"
+	receipt.present(view)
+	_expect(not receipt.income.remaining.visible, "Нельзя подменять рубеж участника")
 	receipt.queue_free()
 
 
