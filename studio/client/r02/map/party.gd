@@ -4,6 +4,11 @@ signal requested(request: Dictionary)
 signal closed()
 signal compare(hero_id: String)
 signal cycles_requested()
+signal formation_drawn()
+
+var _intents := []
+var _threat_slot := -1
+var _plain_caption := ""
 var cycles_key := ""
 var teams := preload("res://r02/map/teams.gd").new()
 var _trial: Button
@@ -102,6 +107,10 @@ func _ready() -> void:
 		var position_button := _button(_formation, "", Rect2(x, 266 if i < 2 else 346, 392, 68), _assign.bind(i))
 		position_button.toggle_mode = true
 		_places.append(position_button)
+		var intent := preload("res://r02/insignia/party_intent.gd").new()
+		position_button.add_child(intent)
+		_intents.append(intent)
+	_formation.visibility_changed.connect(_formation_visibility)
 	_home = _button(_formation, "Оставить дома", Rect2(40, 506, 392, 54), _assign.bind(-1))
 	_join = _button(_formation, "Принять бесплатно", Rect2(444, 506, 392, 54), _recruit)
 	Interface.button(_join, "primary")
@@ -228,6 +237,7 @@ func _finish_trial(selected: Array, refresh: bool) -> void:
 
 
 func discard() -> void:
+	_clear_threat()
 	quick_return = false
 	_snapshot = {}
 	_loadout.hide()
@@ -313,7 +323,7 @@ func configure(view: Dictionary, active: int, keep: bool) -> void:
 		if not missing.is_empty():
 			retry_problem = "Заняты или отсутствуют: %s. Измените строй или подтвердите оставшийся состав." % ", ".join(missing)
 	if visible:
-		_render()
+		_render(false)
 
 
 func member_names() -> Array:
@@ -378,7 +388,46 @@ func _map_caption() -> String:
 	return "К карте · Esc к итогу" if quick_return else "К карте   Esc"
 
 
-func _render() -> void:
+func _formation_visibility() -> void:
+	if not _formation.is_visible_in_tree():
+		_clear_threat()
+
+
+func _clear_threat() -> void:
+	if _threat_slot < 0:
+		return
+	var button := _places[_threat_slot]
+	_intents[_threat_slot].present(0)
+	button.text = _plain_caption
+	button.tooltip_text = button.text
+	button.add_theme_font_size_override("font_size",18)
+	_threat_slot = -1
+
+
+func show_threat(first: Dictionary) -> void:
+	_clear_threat()
+	if (_stale or _locked or not _formation.is_visible_in_tree() or first.get("room") != 1
+			or first.get("hits") != 2 or first.get("back") != 0 or first.get("heavy") != 0
+			or first.get("front",0) <= 0 or first.get("raw_damage") != first.front):
+		return
+	var index := slots.find(members().front()) if not members().is_empty() else -1
+	if index < 0 or slots[index] not in _ids:
+		return
+	_threat_slot = index
+	var button := _places[index]
+	_plain_caption = button.text
+	var line := "Зал 1 · 2 удара · %d до защиты" % first.raw_damage
+	var title := _plain_caption.replace("\n"," · ")
+	button.add_theme_font_size_override("font_size",16)
+	if button.get_theme_font("font").get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x > 268:
+		title = "%s · №%s" % [PLACES[index],slots[index]]
+	button.text = title + "\n" + line
+	button.tooltip_text = _plain_caption + "\nПрогноз · зал 1 · два замаха, суммарный урон до защиты %d" % first.raw_damage
+	_intents[index].present(first.raw_damage)
+
+
+func _render(notify := true) -> void:
+	_clear_threat()
 	var reviewing := not _offer.is_empty() or not _save_key.is_empty()
 	_body.visible = not reviewing
 	_confirm.visible = reviewing
@@ -487,6 +536,8 @@ func _render() -> void:
 	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_navigation()
 	_tabs[_ids.find(_chosen)].grab_focus()
+	if notify and _formation.is_visible_in_tree():
+		formation_drawn.emit()
 
 
 func _render_gear(hero: Dictionary) -> void:
@@ -571,6 +622,7 @@ func _select(index: int) -> void:
 
 
 func invalidate() -> void:
+	_clear_threat()
 	_stale = true
 	_split.hide()
 	_gear.disabled = true

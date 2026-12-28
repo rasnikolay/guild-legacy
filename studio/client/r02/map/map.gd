@@ -13,6 +13,7 @@ var _workshop := {}
 var _search_sheet := false
 var _edges: Array = []
 var _place_queries := {}
+var _party_query := {}
 signal inspect_opening(request: Dictionary)
 signal metal_requested(address: Dictionary)
 var _task_note := {}
@@ -202,6 +203,7 @@ func _ready() -> void:
 	add_child(_party)
 	_party.requested.connect(party_requested.emit)
 	_party.closed.connect(_return_from_party)
+	_party.formation_drawn.connect(_inspect_party)
 	_party.compare.connect(compare)
 	_party.cycles_requested.connect(_open_cycles)
 	_comparison.hide()
@@ -330,8 +332,8 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			if not before.is_empty() and before != Places.joint(fresh,route,rows):
 				changed = true
 				break
-	if not initial and _party.visible and _party.teams.goals_enabled:
-		# Даже при тех же пяти местах общий просмотр привязан к прежней ревизии.
+	if not initial and _party.visible and (_party.teams.goals_enabled or _opening_enabled):
+		# Даже при тех же пяти местах прогноз принадлежит прежней ревизии.
 		for field in ["campaign_id","revision"]:
 			if home.get(field) != _party._snapshot.get(field):
 				changed = true
@@ -421,6 +423,7 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_party_query = {}
 	_teams_goals_enabled = false
 	_party.teams.goals_enabled = false
 	_task_note = {}
@@ -483,6 +486,7 @@ func discard() -> void:
 
 
 func present(view: Dictionary) -> void:
+	_party_query = {}
 	_task_note = view.note.duplicate() if view.get("note") is Dictionary else {}
 	_opening_request = {}
 	if not is_node_ready():
@@ -646,6 +650,7 @@ func present(view: Dictionary) -> void:
 	_select(choice)
 	if _party.visible:
 		_trial_route()
+		_inspect_party()
 	if show_plan and not _routes.is_empty() and Navigator.pair(_routes[choice]) == selected:
 		_show_plan(_saved, view.get("message", ""))
 	elif panel == "blade":
@@ -1030,6 +1035,7 @@ func _open_party(hero_id := "") -> void:
 
 
 func _return_from_party() -> void:
+	_party_query = {}
 	_party.quick_return = false
 	_check_group()
 	if not _party.retry_problem.is_empty():
@@ -2341,6 +2347,62 @@ func _resume_task(intent: Dictionary) -> void:
 	_back.grab_focus()
 
 
+func _formation_route() -> Dictionary:
+	if (not _opening_enabled or not _live or _closing or _pending or _stale or _active >= 0
+			or not _party._formation.is_visible_in_tree() or _party._stale or _party._pending
+			or not _party.retry_problem.is_empty() or not _order.is_empty() or _party.slots.size() != 5
+			or _party.members().is_empty() or _selected < 0 or _selected >= _routes.size()):
+		return {}
+	var home: Dictionary = _party._snapshot
+	for field in ["campaign_id","revision"]:
+		if not home.get(field) is String or home[field].is_empty():
+			return {}
+	var route := _party_route()
+	if (route.get("unlocked") != true or not route.get("key") is String or route.key.is_empty()
+			or not route.has("grant_version") or not route.get("openings") is Array):
+		return {}
+	return route
+
+
+func _inspect_party() -> void:
+	var route := _formation_route()
+	if route.is_empty():
+		return
+	var slots: Array = _party.slots.duplicate()
+	for entry in route.openings:
+		if entry is Dictionary and entry.get("slots") == slots:
+			_party.show_threat(preload("res://r02/map/task_opening.gd").forecast(route,slots))
+			return
+	if not _party_query.is_empty():
+		return
+	var request := {"op":"opening","key":route.key,"slots":slots}
+	_party_query = {"request":request,"campaign":_party._snapshot.campaign_id,
+		"revision":_party._snapshot.revision,"version":route.grant_version,"pair":Navigator.pair(route)}
+	inspect_opening.emit(request)
+
+
+func _party_answer(request: Dictionary, data: Dictionary) -> void:
+	if _party_query.get("request") != request:
+		return
+	var expected := _party_query
+	_party_query = {}
+	var route := _formation_route()
+	if (route.is_empty() or route.key != request.key or Navigator.pair(route) != expected.pair
+			or route.grant_version != expected.version or _party._snapshot.campaign_id != expected.campaign
+			or _party._snapshot.revision != expected.revision):
+		return
+	# Пока шёл осмотр, разрешено менять места. Запрашиваем только последний строй.
+	if request.slots != _party.slots:
+		_inspect_party()
+		return
+	if (data.get("route_id") != route.id or data.get("difficulty") != route.difficulty
+			or data.get("slots") != request.slots or data.get("hero_ids") != _party.members()
+			or not data.get("opening") is Array):
+		return
+	route.openings.push_front(data)
+	_inspect_party()
+
+
 func _inspect_opening(index: int) -> void:
 	if not _opening_enabled or _stale or not _places.visible or _places._context.slots.size() != 5 or _party.members().is_empty():
 		return
@@ -2366,6 +2428,9 @@ func _inspect_opening(index: int) -> void:
 
 
 func inspected_opening(request: Dictionary, data: Dictionary) -> void:
+	if _party.visible:
+		_party_answer(request,data)
+		return
 	if _stale or not _places.visible or _place_queries.get(request.key) != "pending" or _party.slots != request.slots:
 		return
 	_place_queries[request.key] = "done"
