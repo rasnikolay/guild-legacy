@@ -3,6 +3,7 @@ extends Node2D
 const Knight := preload("res://r02/field/knight/actor.gd")
 const Company := preload("res://r02/insignia/company.gd")
 const PLACES := [Vector2(854, 472), Vector2(765, 377), Vector2(994, 478)]
+const FORECOURT := [Vector2(-166, 6), Vector2(0, -18), Vector2(171, -5)]
 const DIRECTIONS: Array[Vector2] = [Vector2(-0.74, 0.62), Vector2(0.78, 0.62), Vector2(0.65, 0.76)]
 const SIZES := [1.95, 1.48, 1.64]
 const INK := Color("#121625")
@@ -17,6 +18,15 @@ var _arrivals: Dictionary[int, float] = {}
 var _departures: Dictionary[int, float] = {}
 var _time := -1.0
 var _sky := Vector3.ZERO
+var forecourt := false:
+	set(value):
+		if value != forecourt:
+			forecourt = value
+			_time = -1.0
+
+
+func _place(index: int) -> Vector2:
+	return FORECOURT[index] if forecourt else PLACES[index]
 
 
 func _ready() -> void:
@@ -92,7 +102,7 @@ func seek(seconds: float, sky: Vector3) -> void:
 		if not figure.visible:
 			continue
 		figure.modulate = light
-		var at: Vector2 = PLACES[i]
+		var at := _place(i)
 		var heading: Vector2 = DIRECTIONS[i].normalized()
 		var age := _time - float(_arrivals.get(i, -10.0))
 		if age < WALK:
@@ -138,7 +148,7 @@ func _land(index: int, elapsed: float) -> void:
 		return
 	var heading := DIRECTIONS[index].normalized()
 	var offset := Vector2(signf(heading.x) * 1.9, 4.7) * float(SIZES[index]) - heading * 16.0
-	var at: Vector2 = PLACES[index] + (offset if near else -offset)
+	var at := _place(index) + (offset if near else -offset)
 	draw_set_transform(at, 0.0, Vector2(1.0, 0.38))
 	var strength := _sky.y * (1.0 - age)
 	draw_arc(Vector2.ZERO, 6 + 22 * age, 0.15, 2.73, 14, Color(INK, strength * 0.54), 4, true)
@@ -148,7 +158,7 @@ func _land(index: int, elapsed: float) -> void:
 
 func _tracks(index: int, age: float) -> void:
 	# Retrace this resident's path to the gate. The toe points outwards.
-	var origin: Vector2 = PLACES[index]
+	var origin := _place(index)
 	var heading := -DIRECTIONS[index].normalized()
 	var size := float(SIZES[index]) / 1.64
 	var wash := Company.TONES[index].lerp(Color("#b8e3fc"), _sky.y * 0.75)

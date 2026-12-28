@@ -12,6 +12,7 @@ const SPAN := 6.4
 const LINE := Vector2(0.986, 0.167)
 var _has_snapshot := false
 var _has_roster := false
+var _two_groups := false
 var home := true
 var location := 0
 var weather := Weather.AUTO
@@ -46,6 +47,10 @@ func present_home(snapshot: Dictionary, reset := false) -> void:
 	var yard: Dictionary = snapshot.get("yard", {})
 	var roster: Array = yard.get("heroes", [])
 	_has_roster = not roster.is_empty()
+	var focus = snapshot.get("focus")
+	var plan = focus.get("distribution") if focus is Dictionary else null
+	_two_groups = plan is Dictionary and plan.get("groups") is Array and plan.groups.size() == 2
+	_frame_residents()
 	$Residents.present(roster, reset, seconds)
 	$Yard.workshop = yard.get("workshop", false) == true
 	$Yard.infirmary = yard.get("infirmary", false) == true
@@ -68,6 +73,21 @@ func set_zoom(factor: float) -> void:
 	var framing := clampf(factor, 0.8, 2.0) / 0.8
 	scale = Vector2.ONE * framing
 	position = pivot * (1.0 - framing)
+	_frame_residents()
+
+
+func _frame_residents() -> void:
+	# The two contribution rows cover the usual standing places through
+	# y=428. Stage the company below them, including the first walking pose.
+	$Residents.forecourt = _two_groups
+	if not _two_groups:
+		$Residents.transform = Transform2D.IDENTITY
+		return
+	var zoom := scale.x
+	var unit := minf(0.63 * zoom, 0.74)
+	var center := Vector2(933, 578 + 20 * (unit - 0.63) / 0.11)
+	$Residents.scale = Vector2.ONE * (unit / zoom)
+	$Residents.position = (center - position) / zoom
 
 
 func rainfall() -> float:
