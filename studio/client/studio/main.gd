@@ -307,6 +307,11 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		if page == "map" and op == "confirm" and $Map.confirming_teams() and not answer.has("home"):
+			# Проверяем обе отправки одним чтением. Повторять подтверждение нельзя.
+			_delayed_error = last_error
+			_send({"op":"home"})
+			return
 		if not _blade_trip.is_empty() and not answer.has("home"):
 			if op in ["forge", "confirm"]:
 				_blade_trip.error = last_error
