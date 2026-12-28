@@ -26,6 +26,7 @@ const SOUND_TOGGLE := preload("res://features/sound_toggle/sound_toggle.tscn")
 var _guild: Label
 var _hero: Label
 var _equipment: Label
+var _pace: Label
 var _info: Label
 var _buttons := {}
 var _mute: Button
@@ -104,6 +105,9 @@ func _ready() -> void:
 	_place.pressed.connect(_switch_place)
 	_weather.pressed.connect(_switch_weather)
 	runs.mount(self, false)
+	_pace = _label("", Rect2(602, 27, 448, 55), 16, LIGHT)
+	_pace.add_theme_color_override("font_shadow_color", Color("#08141e"))
+	_pace.add_theme_constant_override("shadow_outline_size", 4)
 	for i in 2:
 		var line := Panel.new()
 		line.mouse_filter = MOUSE_FILTER_IGNORE
@@ -356,6 +360,35 @@ func message(text: String, failure := false) -> void:
 	_info.add_theme_color_override(&"font_color", Color("ffc5aa") if failure else MUTED)
 
 
+static func _pace_caption(data: Dictionary) -> String:
+	var lines := PackedStringArray()
+	var rows: Variant = data.get("runs")
+	if rows is Array and not rows.is_empty() and not data.get("storage_hold", false):
+		var active := 0
+		var away := 0
+		var known_away := true
+		for row in rows:
+			if not row is Dictionary or not row.get("paused") is bool:
+				active = -1
+				break
+			if row.paused:
+				continue
+			active += 1
+			if not row.get("away") is bool:
+				known_away = false
+			elif row.away:
+				away += 1
+		if active >= 0:
+			var counts := "Отряды в пути · сейчас %d" % active
+			if known_away:
+				counts += " · после закрытия %d" % away
+			lines.append(counts)
+	var tempo: Variant = data.get("tempo")
+	if tempo is Dictionary and tempo.get("new_speed") in [1, 2, 4] and tempo.get("cleared_speed") in [1, 2, 4]:
+		lines.append("Старт · новое ×%d · пройденное ×%d" % [tempo.new_speed, tempo.cleared_speed])
+	return "\n".join(lines)
+
+
 func refresh_live(data: Dictionary, muted: bool) -> void:
 	if not heroes.get_popup().visible:
 		heroes.present(data)
@@ -383,6 +416,8 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 		_values[i].tooltip_text=amounts[i]
 		_values[i].mouse_filter=MOUSE_FILTER_PASS
 	runs.present(data)
+	_pace.text = _pace_caption(data)
+	_pace.visible = not _pace.text.is_empty()
 	var goal: Dictionary = data.focus if data.get("focus") is Dictionary else {}
 	for i in _shares.size():
 		var share := _shares[i]
