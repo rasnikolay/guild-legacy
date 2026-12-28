@@ -10,6 +10,7 @@ pub mod preset;
 pub mod specialties;
 pub mod support;
 pub mod targets;
+pub mod teams;
 
 use crate::{arena::Build, names::title};
 use guild_systems::{
