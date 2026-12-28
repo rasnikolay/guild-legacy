@@ -25,6 +25,7 @@ var _stale := false
 var _blade := preload("res://r02/insignia/sharpen.gd").new()
 var _return_enabled := false
 var _focus_blade := false
+var _preferred_item := ""
 
 
 func _ready() -> void:
@@ -100,6 +101,7 @@ func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem:
 		report: bool, sharpen_return_enabled := false) -> void:
 	_return_enabled = sharpen_return_enabled
 	_focus_blade = false
+	_preferred_item = ""
 	if _volley.visible:
 		_volley.leave()
 	_who = hero.get("name", "")
@@ -132,6 +134,7 @@ func _clear() -> void:
 func _query(room: int) -> void:
 	if _waiting or _stale:
 		return
+	_preferred_item = _blade.item_id
 	_clear()
 	_request.room = room
 	_waiting = true
@@ -158,19 +161,21 @@ func invalidate(message: String) -> void:
 		_back.grab_focus()
 
 
-func receive(view: Dictionary, error := "") -> void:
+func receive(view: Dictionary, error := "") -> bool:
 	if not _waiting:
-		return
+		return false
 	_waiting = false
 	if not error.is_empty():
 		invalidate(error)
-		return
-	if _stale or view.get("hero_id") != _request.hero_id or view.get("room") != _request.room or view.get("sets", []).size() != 2 or Vector2i(int(view.route_id), int(view.difficulty)) != _route:
+		return false
+	if (_stale or view.get("hero_id") != _request.hero_id or view.get("room") != _request.room
+			or not view.get("sets") is Array or view.sets.size() != 2
+			or view.get("route_id") != _route.x or view.get("difficulty") != _route.y):
 		invalidate("Условия изменились. Откройте сравнение заново.")
-		return
+		return false
 	_rows = view.sets
-	_blade.present(view.get("sharpen"), int(_request.room),
-			view.get("sharpen_return_enabled", _return_enabled) == true)
+	_blade.present(view, int(_request.room), _return_enabled and view.get("sharpen_return_enabled", true) == true,
+			_leader(_request, _route), _preferred_item)
 	_inspect.visible = _rows.any(func(row): return row.get("preview") is Dictionary and not Volley.remaining(row.preview.get("opening")).is_empty())
 	_note.text = "Предварительная оценка без смены вещей. В обоих вариантах остальные герои сохраняют своё снаряжение."
 	for i in 2:
@@ -188,15 +193,23 @@ func receive(view: Dictionary, error := "") -> void:
 		panel.scroll_to_line(0)
 	_controls()
 	if _focus_blade:
-		restore_sharpen_focus()
+		restore_sharpen_focus(_preferred_item)
 	else:
 		_rooms[int(_request.room) - 1].grab_focus()
+	return true
 
 
-func restore_sharpen_focus() -> void:
+func restore_sharpen_focus(item_id := "") -> void:
 	_focus_blade = _waiting
+	_preferred_item = item_id
 	if _waiting:
 		return
+	if not item_id.is_empty() and not _stale:
+		_blade.select_item(item_id)
+		if _blade.item_id != item_id:
+			_note.text = "Для прежней вещи больше нет предложения. Проверьте текущий набор."
+			_rooms[int(_request.room) - 1].grab_focus()
+			return
 	if _stale:
 		_back.grab_focus()
 	elif _blade.visible and _blade.button.visible:

@@ -563,20 +563,25 @@ func receive_cycles(view: Dictionary) -> void:
 
 
 func receive_comparison(view: Dictionary) -> void:
-	if _comparison.visible:
+	if _comparison.visible and _comparison.receive(view):
 		_blade = {}
-		if _blade_enabled and view.get("sharpen") is Dictionary:
-			_blade = {"item":view.sharpen.item_id, "hero":view.hero_id, "level":int(view.sharpen.level),
-				"room":int(view.room), "route":selection(), "slots":_party.slots.duplicate(), "report":_from_report}
-		_comparison.receive(view)
+		var options: Variant = view.get("sharpen_options", [view.get("sharpen")])
+		if _blade_enabled and options is Array:
+			for offer in options:
+				if not offer is Dictionary or not offer.get("item_id") is String or not offer.has("level"):
+					continue
+				_blade[offer.item_id] = {"item":offer.item_id, "hero":view.hero_id, "level":int(offer.level),
+					"room":int(view.room), "route":selection(), "slots":_party.slots.duplicate(), "report":_from_report}
 
 
 func _visit_blade(id: String) -> void:
-	if _stale or _pending or _closing or not _comparison.is_visible_in_tree() or id.is_empty() or _blade.get("item") != id:
+	if _stale or _pending or _closing or not _comparison.is_visible_in_tree() or id.is_empty() or not _blade.has(id):
 		return
-	if selection() != _blade.route or _party.slots != _blade.slots:
+	var context: Dictionary = _blade[id]
+	if selection() != context.route or _party.slots != context.slots:
 		return
-	blade_requested.emit(_blade.duplicate(true))
+	_blade.clear()
+	blade_requested.emit(context)
 
 
 func suspend_blade() -> void:
@@ -602,7 +607,7 @@ func resume_blade(view: Dictionary, context: Dictionary) -> void:
 			context.get("error", "Путь или состав изменился. Проверьте отряд."), context.report)
 		return
 	compare(context.hero, context.room, context.report, context.route)
-	_comparison.restore_sharpen_focus()
+	_comparison.restore_sharpen_focus(context.item)
 
 
 func _close_comparison() -> void:
