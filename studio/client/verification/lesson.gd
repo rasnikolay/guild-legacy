@@ -31,6 +31,12 @@ func _check() -> void:
 	var view := {"hero_id":"4","skills":{"training":false,"secondary":"","actions":[training,sweep,brace]}}
 	view.skill_offer = _offer(training)
 	lesson.present(view,home,true)
+	_expect(lesson._portrait._name.text.begins_with("№4") and lesson.heroes.get_item_text(1).begins_with("№5")
+		and home.heroes[0].name == "А", "Тёзки должны отличаться без изменения имён в снимке")
+	_expect(lesson._cost.text.contains("Останется   ·   0 золота   ·   0 металла")
+		and not lesson._portrait._trying, "Общая оплата должна показать остаток без смены героя")
+	_expect(lesson._portrait.get_rect().end.x < lesson._cards[0].position.x
+		and lesson._cards[1].get_rect().end.x <= 1240, "Обе карточки должны помещаться рядом со сценой")
 	_expect(lesson._cancel.has_focus() and not lesson._back.visible and lesson._apply.text == "Оплатить тренировку"
 		and lesson._cost.get_rect().end.x < lesson._cancel.position.x, "Цена и единственная отмена должны быть рядом с оплатой при входе из итога")
 	view.erase("skill_offer")
@@ -54,7 +60,7 @@ func _check() -> void:
 	home.gold = "0"
 	home.metal = "0"
 	sweep.role_after = {"id":"sweeper","title":"Рубака"}
-	brace.role_after = {"id":"defender","title":"Защитник"}
+	brace.role_after = {"id":"defender","title":"Защитник","effect":"Пример защитного эффекта"}
 	view.follow_up = {"hero_id":"4","research_id":"training","action_ids":["sweep","brace_hit"],"saves":[]}
 	lesson.present(view,home)
 	_expect(lesson._selected == "sweep" and not lesson._apply.disabled, "Изученное не должно требовать второй оплаты")
@@ -66,7 +72,10 @@ func _check() -> void:
 	lesson.present(view,home)
 	_expect(lesson._portrait._trying and lesson._portrait._role.text == "Защитник"
 		and home.heroes[0].role.id == "swordsman", "Примерка не должна менять текущую роль")
+	_expect(lesson._cost.text == "Смена бесплатна" and lesson._note.text.contains(brace.role_after.effect),
+		"Примерка должна показывать бесплатную смену и эффект выбранной роли")
 	lesson.leave()
+	_expect(_sent == {"op":"progress"}, "Esc при примерке должен вернуть развитие без подтверждения")
 	view.erase("skill_offer")
 	lesson.present(view,home)
 	_expect(not lesson._portrait._trying and lesson._portrait._role.text == "Мечник", "Отмена должна вернуть прежнюю роль")
@@ -86,7 +95,8 @@ func _check() -> void:
 	home.hero_id = "5"
 	view.hero_id = "5"
 	lesson.present(view,home)
-	_expect(lesson._apply.disabled and not lesson._save.visible and not lesson._portrait._badge.visible,
+	_expect(lesson._apply.disabled and not lesson._save.visible and not lesson._portrait._badge.visible
+		and lesson._portrait._name.text.begins_with("№5") and not lesson._portrait._figure.visible,
 		"Занятому тёзке нельзя передать ключ и герб прежнего героя")
 	lesson.free()
 	_yard()
