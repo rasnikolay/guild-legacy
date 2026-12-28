@@ -99,6 +99,7 @@ func _ready() -> void:
 func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
 	if not is_node_ready():
 		await ready
+	var training_entry := target == "training" and not _skills.visible
 	_prefer_focus = target.is_empty() and not _pairs.visible
 	if _prefer_focus:
 		_skills.selected = "training"
@@ -117,7 +118,7 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_pairs.present(view, false, "К наборам" if _from_sets else "К умениям")
 		return
 	_pairs.hide()
-	if target.is_empty() and %Skills.visible and _lesson.present(view,account):
+	if (target.is_empty() or training_entry) and %Skills.visible and _lesson.present(view,account,training_entry):
 		_stop_transition()
 		$Page.hide()
 		_from_lesson = false
@@ -587,6 +588,7 @@ func _visibility_changed() -> void:
 		_focus_first()
 	else:
 		_lesson.clear()
+		_skills.hide()
 		_from_lesson = false
 		_pairs.hide()
 		_path.hide()

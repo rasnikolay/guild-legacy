@@ -23,6 +23,7 @@ var _cash: Label
 var _note: Label
 var _cost: Label
 var _apply: Button
+var _cancel: Button
 var _all: Button
 var _other: Button
 var _back: Button
@@ -71,6 +72,7 @@ func _ready() -> void:
 	_other = _button("Гильдия и бонусы",Rect2(36,636,252,54),details.emit)
 	_all = _button("Все умения",Rect2(304,636,208,54),_open_tree)
 	_save = _button("Запись в №2",Rect2(528,636,260,54),_save_second)
+	_cancel = _button("Отмена · Esc",Rect2(528,636,260,54),leave)
 	_apply = _button("",Rect2(804,636,436,54),_proceed,"primary")
 
 
@@ -120,7 +122,7 @@ func clear() -> void:
 	_pending = false
 
 
-func present(view: Dictionary, account: Dictionary) -> bool:
+func present(view: Dictionary, account: Dictionary, training_entry := false) -> bool:
 	var id: String = view.get("hero_id","")
 	if id.is_empty() or account.get("hero_id") != id or not view.get("skills") is Dictionary:
 		clear()
@@ -168,7 +170,9 @@ func present(view: Dictionary, account: Dictionary) -> bool:
 	elif _selected not in IDS or _actions[_selected].selected:
 		_selected = "brace_hit" if actions.sweep.selected else "sweep"
 	if view.get("skill_offer") is Dictionary:
-		if _preview_id == _selected and _matches(view.skill_offer,actions[_selected]):
+		# Вход из итога уже проходит через skill_preview в Studio.
+		var direct: bool = training_entry and _selected == "training" and _preview_id.is_empty()
+		if (direct or _preview_id == _selected) and _matches(view.skill_offer,actions[_selected]):
 			_offer = view.skill_offer
 		else:
 			_stale = true
@@ -197,7 +201,7 @@ func _render(message: String) -> void:
 	var reviewing := not _offer.is_empty()
 	var action: Dictionary = _actions[_selected]
 	var locked := reviewing or _pending or _stale
-	_mission.text = "Выберите приём на время восстановления мощного удара" if _training else "Исследование гильдии · Тренировка"
+	_mission.text = "Выберите приём на время восстановления мощного удара" if _training else "Тренировка · Для всей гильдии"
 	_portrait.present(_account,_hero,action.get("role_after") if reviewing else null)
 	for i in 2:
 		var row: Dictionary = _actions[IDS[i]]
@@ -223,6 +227,8 @@ func _render(message: String) -> void:
 	if reviewing:
 		_apply.text = "Сменить приём" if _training else "Оплатить тренировку"
 	_cost.text = "Смена бесплатна" if action.gold == 0 and action.metal == 0 else "Цена   ·   %s золота   ·   %s металла" % [action.gold,action.metal]
+	_cost.position = Vector2(40,635) if reviewing else Vector2(400,494)
+	_cost.size = Vector2(470,56) if reviewing else Vector2(840,56)
 	_note.text = message
 	if _note.text.is_empty():
 		_note.text = "Смена приёма меняет роль героя. Запись в набор — отдельное действие." if _training else action.condition + " " + action.effect
@@ -234,8 +240,11 @@ func _render(message: String) -> void:
 		_apply.text = "Обновить"
 		_note.text = message if not message.is_empty() else "Условия изменились. Обновите выбор."
 	_back.disabled = _pending
-	_back.tooltip_text = "Отменить выбор" if reviewing else "Назад"
-	_back.accessibility_name = _back.tooltip_text
+	_back.visible = not reviewing
+	_cancel.visible = reviewing
+	_cancel.disabled = _pending
+	_other.visible = not reviewing
+	_all.visible = not reviewing
 	_apply.disabled = _pending or (not _stale and not _allowed(action))
 	heroes.disabled = locked
 	_other.disabled = locked
@@ -247,7 +256,7 @@ func _render(message: String) -> void:
 
 func _link() -> void:
 	var chain: Array[Control] = []
-	for b in [_back,heroes,_cards[0],_cards[1],_other,_all,_save,_apply]:
+	for b in [_back,heroes,_cards[0],_cards[1],_other,_all,_save,_cancel,_apply]:
 		if b.visible and not b.disabled:
 			chain.append(b)
 	for i in chain.size():
@@ -257,7 +266,7 @@ func _link() -> void:
 		b.focus_neighbor_left = b.focus_previous
 		b.focus_neighbor_right = b.focus_next
 		b.focus_neighbor_bottom = b.get_path_to(_apply) if not _apply.disabled else b.focus_next
-		b.focus_neighbor_top = b.get_path_to(_back) if b == _apply else b.focus_previous
+		b.focus_neighbor_top = b.get_path_to(_back) if b == _apply and _back.visible else b.focus_previous
 	if not _pending and not _apply.disabled and _offer.is_empty() and _selected in IDS:
 		var card := _cards[IDS.find(_selected)]
 		if not card.disabled:
@@ -266,7 +275,9 @@ func _link() -> void:
 
 func focus_first() -> void:
 	if visible:
-		if not _apply.disabled:
+		if _cancel.visible and not _cancel.disabled:
+			_cancel.grab_focus()
+		elif not _apply.disabled:
 			_apply.grab_focus()
 		else:
 			_all.grab_focus()
