@@ -166,7 +166,7 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 	_set_view(view)
 	if context.has("alloy_return") and view.has("pair_steps"):
 		var trip: Dictionary = context.alloy_return
-		open_pairs(int(view.pair_steps.preset) if trip.from_sets else -1)
+		open_pairs(int(view.pair_steps.preset), not trip.from_sets)
 		_pairs.restore_part(trip.id)
 		return
 	if _pairs.visible and Specialties.available(view):
@@ -270,8 +270,8 @@ func _review_pair(preset: int, id: String) -> void:
 	_pairs._submit()
 
 
-func open_pairs(preset := -1) -> void:
-	_from_sets = preset >= 0
+func open_pairs(preset := -1, return_to_skills := false) -> void:
+	_from_sets = preset >= 0 and not return_to_skills
 	if not Specialties.available(_view):
 		_close_pairs()
 		return
