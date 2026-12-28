@@ -334,12 +334,23 @@ func final_shield(route: Dictionary) -> int:
 	var slots: Array = _context.get("slots",[])
 	if slots.size() != 5 or slots.count("") == 5:
 		return -1
+	var risk: Variant = route.get("risk")
+	var initial := _positive_number(risk.get("final_shield")) if risk is Dictionary else 0
+	if initial == 0:
+		return -1
 	for entry in route.get("openings",[]):
+		if entry.get("route_id",route.id) != route.id or entry.get("difficulty",route.difficulty) != route.difficulty:
+			continue
 		if entry.get("slots") != slots or entry.get("hero_ids") != _context.members:
 			continue
 		for room in entry.get("opening",[]):
-			if room.get("room") == 3 and (room.get("shield") is int or room.get("shield") is float):
-				return int(room.shield)
+			if room.get("room") != 3:
+				continue
+			var shield: Variant = room.get("shield")
+			if (shield is int or shield is float) and shield == 0:
+				return 0
+			var positive := _positive_number(shield)
+			return positive if positive > 0 and positive <= initial else -1
 	return -1
 
 
@@ -401,6 +412,7 @@ static func joint(focus: Dictionary, route: Dictionary, rows: Array) -> Dictiona
 
 func _show_facts(route: Dictionary) -> void:
 	_facts.clear()
+	var shown := -1
 	var source := _workshop_facts(route)
 	var base := normal_route(route)
 	var risk: Variant = route.get("risk")
@@ -415,9 +427,13 @@ func _show_facts(route: Dictionary) -> void:
 		var left := final_shield(route)
 		var previous := final_shield(base)
 		if left >= 0 and (base.is_empty() or previous >= 0):
-			_line("После вашего залпа " + _amount(left,previous if previous >= 0 else null),GREEN,"shield",true)
+			shown = left
+			_line("После вашего залпа " + _amount(left,previous if previous >= 0 else null),GREEN,"shield_open" if left == 0 else "shield",true)
 	else:
 		_line(route.get("danger",""),Interface.IVORY,"danger")
+	terrain.present(_places,_place(),_edges,route,shown)
+	for i in _pins.size():
+		_pins[i].position = terrain.point(i) - Vector2(40,40)
 	var pay: Variant = route.get("payout")
 	if pay is Dictionary:
 		var old: Dictionary = base.payout if base.get("payout") is Dictionary else {}
@@ -465,9 +481,6 @@ func _update() -> void:
 	var route: Dictionary = _routes[_selected]
 	_heading.text = "Все пути   /   " + route.location
 	_heading.tooltip_text = _heading.text
-	terrain.present(_places,_place(),_edges,route)
-	for i in _pins.size():
-		_pins[i].position = terrain.point(i) - Vector2(40,40)
 	for i in 2:
 		var button := _steps[i]
 		button.disabled = Navigator.options(_routes,_selected,i+1).size() < 2

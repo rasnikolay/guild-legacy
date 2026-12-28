@@ -1966,7 +1966,7 @@ func _inspect_opening(index: int) -> void:
 		return
 	var route: Dictionary = _routes[index]
 	for row: Dictionary in [route,_places.normal_route(route)]:
-		if row.is_empty() or _places._context.get("ordered_pair") == Navigator.pair(row) or not row.get("risk") is Dictionary or not row.unlocked or row.key.is_empty() or _places.final_shield(row) >= 0:
+		if row.is_empty() or _places._context.get("ordered_pair") == Navigator.pair(row) or not row.get("risk") is Dictionary or Places._positive_number(row.risk.get("final_shield")) == 0 or not row.unlocked or row.key.is_empty() or _places.final_shield(row) >= 0:
 			continue
 		if "pending" in _place_queries.values():
 			return
