@@ -81,6 +81,12 @@ pub(crate) fn find_compare(
         .guard(&s.inventory, Some(hero), &[focus])
         .err()
         .unwrap_or("");
+    // В фокусе может быть и вещь из сумки. Сравнение не доказывает,
+    // какой клинок был выбран в мастерской перед походом.
+    let blades = (reason.is_empty()
+        && found.slot() == guild_systems::inventory::Slot::Blade
+        && worn.is_some_and(|old| old.id() != focus))
+    .then(|| crate::arena::Build::from_selection(hero, selection));
     let mut items = Vec::new();
     for item in worn
         .into_iter()
@@ -100,9 +106,18 @@ pub(crate) fn find_compare(
             Ok(()) => sharpen(s, item, current, selection),
             Err(message) => json!({"allowed":false,"reason":message}),
         };
-        items.push(json!({"id":id.get().to_string(),"title":label(*item),"owner_id":owner_id,"owner_name":owner_name,
+        let mut row = json!({"id":id.get().to_string(),"title":label(*item),"owner_id":owner_id,"owner_name":owner_name,
             "sets":protection(roster,&s.loadouts,id),"pinned":item.pinned(),"level":item.level(),
-            "basic":selection.single_damage(stats.basic(1,false)),"hp":stats.start_hp(30).saturating_add(selection.health_bonus()),"sharpen":offer}));
+            "basic":selection.single_damage(stats.basic(1,false)),"hp":stats.start_hp(30).saturating_add(selection.health_bonus()),"sharpen":offer});
+        if let Some(build) = blades {
+            let strike = crate::arena::strike_preview(&stats, build);
+            row["issued_trait"] =
+                crate::smith::workshop::property_key(item.issued().spec.property).into();
+            row["effective_trait"] = crate::smith::workshop::trait_key(item).into();
+            row["group"] = strike.group.into();
+            row["shielded"] = strike.shielded.into();
+        }
+        items.push(row);
     }
     Ok(
         json!({"hero_id":hero.get().to_string(),"hero_name":person.name,"focus_id":focus.get().to_string(),

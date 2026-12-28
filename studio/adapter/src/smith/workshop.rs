@@ -21,7 +21,7 @@ pub fn trait_key(item: &Item) -> &'static str {
     property_key(item.effective_property())
 }
 
-fn property_key(property: Option<Property>) -> &'static str {
+pub(crate) fn property_key(property: Option<Property>) -> &'static str {
     match property {
         Some(Property::Group(_)) => "group",
         Some(Property::Shield(_)) => "shield",
