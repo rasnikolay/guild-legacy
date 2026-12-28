@@ -4,6 +4,8 @@ signal requested(command: Dictionary)
 signal close_requested()
 
 const Board := preload("res://r02/saves/board.gd")
+const Skin := preload("res://r02/insignia/interface.gd")
+const Navigation := preload("res://studio/navigation.gd")
 const MAIN := Rect2(648, 530, 576, 52)
 
 @onready var _board: Board = $Board
@@ -39,7 +41,8 @@ var _export_key := ""
 
 
 func _ready() -> void:
-	_board.label(_board, "Сохранения", Rect2(102, 14, 412, 60), 39, Board.PAPER, true)
+	_board.serif.font_names = PackedStringArray(["Arial", "Liberation Sans", "DejaVu Sans"])
+	Skin.label(_board.label(_board, "Наследие гильдии", Rect2(102, 14, 412, 60), 26, Board.PAPER), "title")
 	_hint = _board.label(_board, "", Rect2(518, 22, 730, 44), 17, Board.SOFT)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_board.label(_board, "Кампании", Rect2(50, 103, 364, 44), 24, Board.PAPER, true)
@@ -54,8 +57,15 @@ func _ready() -> void:
 	_export = _board.action("Экспортировать", Rect2(944, 462, 280, 52), _choose_file.bind(true))
 	_open = _board.action("Открыть кампанию", MAIN, _request_row.bind("open"), true)
 	_confirm = _board.action("Создать отдельную копию", MAIN, _confirm_copy, true)
-	_back = _board.action("Назад    Esc", Rect2(32, 632, 160, 56), _return)
+	_back = _board.action("Назад · Esc", Rect2(40, 638, 48, 44), _return)
 	_build_form()
+	Skin.button(_back, "back")
+	for button: Button in [_open, _confirm, _create]:
+		Skin.button(button, "primary")
+	for button: Button in [_import, _backup, _export]:
+		Skin.button(button, "secondary")
+	_backup.tooltip_text = "Проверить предыдущую запись и открыть её отдельной копией"
+	_export.tooltip_text = "Сохранить кампанию в новом файле .glstudio"
 	_file.file_selected.connect(_file_selected)
 	_file.canceled.connect(_file_canceled)
 	visibility_changed.connect(_visibility_changed)
@@ -166,7 +176,8 @@ func _controls() -> void:
 	_open.disabled = busy or not valid
 	_export.disabled = busy or not valid
 	_backup.disabled = busy or not keyed
-	_back.text = "Назад    Esc" if browsing else "Отмена    Esc"
+	_back.tooltip_text = "Назад · Esc" if browsing else "Отмена · Esc"
+	_back.accessibility_name = _back.tooltip_text
 	_back.disabled = busy
 	_confirm.visible = not _preview.is_empty()
 	_confirm.disabled = busy or String(_preview.get("key", "")).is_empty()
@@ -185,11 +196,11 @@ func _refresh(source := "") -> void:
 	_empty.visible = _board.empty
 	_list.visible = not _board.empty
 	_count.text = "Всего   %d" % _data.size()
-	_board.surface(_new, _board.empty)
+	Skin.button(_new, "primary" if _board.empty and _browsing() else "secondary")
 	_details.clear()
 	_details.get_v_scroll_bar().value = 0
 	_details.offset_bottom = 512
-	_hint.text = "Tab   Действия      ·      PgUp / PgDn   Подробности"
+	_hint.text = "Стрелки · выбор      Enter · открыть      Esc · назад"
 	if _creating:
 		_title.text = "Новая кампания"
 		_hint.text = "Tab   Следующее поле      ·      Enter   Продолжить"
@@ -210,11 +221,11 @@ func _refresh(source := "") -> void:
 	elif _board.empty:
 		_title.text = "Первая кампания"
 		_heading("Новая игра")
-		_paragraph("Назовите гильдию и её основателя. Позже здесь можно будет начать и другие кампании.")
+		_paragraph("Дайте имя основателю и назовите гильдию. Первый поход начнётся только по вашей команде.")
 		_heading("Принять файл")
-		_paragraph("Выберите сохранение .glsave или .glstudio. Перед созданием копии вы сможете проверить данные или отменить перенос.")
+		_paragraph("Для готовой кампании выберите файл .glsave или .glstudio. Сначала вы увидите его описание.")
 	else:
-		_hint.text = "↑ ↓   Выбор      ·      Tab   Действия      ·      PgUp / PgDn   Подробности"
+		_hint.text = "Стрелки · выбор      Enter · открыть      Esc · назад"
 		_describe(_data[_index])
 
 
@@ -231,8 +242,6 @@ func _describe(data: Dictionary) -> void:
 		_paragraph("Эта кампания недоступна. Выберите другую или примите файл.", Board.ALERT)
 	elif not data.valid:
 		_paragraph("Проверьте резерв. Его можно открыть отдельной копией.", Board.SOFT)
-	else:
-		_paragraph("Резерв позволяет проверить предыдущую запись. Экспорт сохранит эту кампанию в новом файле .glstudio.", Board.SOFT)
 
 
 func _heading(text: String) -> void:
@@ -415,6 +424,20 @@ func _input(event: InputEvent) -> void:
 	if not _pending.is_empty():
 		get_viewport().set_input_as_handled()
 		return
+	var owner := get_viewport().gui_get_focus_owner()
+	if event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN] and not (owner is LineEdit and event.keycode in [KEY_LEFT, KEY_RIGHT]):
+		var selected: Button = _buttons[_index] if _index >= 0 else null
+		Navigation.link([[selected, _backup, _export], [_guild], [_founder], [_new, _import, _open, _create, _confirm], [_back]])
+		if owner != null and owner == selected and event.keycode in [KEY_UP, KEY_DOWN]:
+			if event.keycode == KEY_UP or _index + 1 < _buttons.size():
+				pass
+			else:
+				_new.grab_focus()
+				get_viewport().set_input_as_handled()
+				return
+		elif Navigation.move(owner, event.keycode):
+			get_viewport().set_input_as_handled()
+			return
 	match event.keycode:
 		KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
@@ -430,7 +453,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				_cycle(1)
 		KEY_UP, KEY_DOWN, KEY_HOME, KEY_END:
-			if _browsing() and _index >= 0:
+			if _browsing() and _index >= 0 and owner == _buttons[_index]:
 				get_viewport().set_input_as_handled()
 				var next := _index + (1 if event.keycode == KEY_DOWN else -1)
 				if event.keycode == KEY_HOME:
