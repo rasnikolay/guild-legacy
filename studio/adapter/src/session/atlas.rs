@@ -363,6 +363,7 @@ fn loot(s: &State, offer: &Offer, offers: &[Offer]) -> Result<Vec<Value>, String
             None => format!("{part} · Постоянный бонус после экипировки."),
         };
         let mut item_row = json!({
+            "goal_name":super::views::loot_name(spec),
             "name":gear::item_title(&item),"quality":quality,"color":gear::color(spec.quality),
             "slot":item.slot() as usize,"shape":names::shape(&item),"wide":gear::wide(&item),
             "stat":format!("{stat} +{}", item.value()),"detail":detail,"chance":format!("{chance} %"),
@@ -677,6 +678,35 @@ mod tests {
         tempo::{Playback, Speed},
     };
     use std::num::NonZeroU128;
+
+    #[test]
+    fn имя_цели_должно_сохраняться_при_смене_отделки_между_выдачами() {
+        use guild_systems::drops::atlas_data::{get, latest};
+        let mut s = State::new(NonZeroU128::new(17).unwrap(), "test", "А", "Б").unwrap();
+        for r in [0, 3] {
+            s.trails.history.wins.insert(latest(r, 0).unwrap(), 1);
+        }
+        let o = offer(&s, "map", get(3, 0).unwrap()).unwrap();
+        let d = o.select(&o.loot[1].goal_key).unwrap();
+        for _ in 2..13 {
+            s.inventory.issue(o.loot[0].spec).unwrap();
+        }
+        let before = loot(&s, &o, &[]).unwrap();
+        let first = s.inventory.issue(d.draw(s.campaign, 3).unwrap()).unwrap();
+        assert_eq!(first.id.get(), 13);
+        assert_ne!(Some(first.spec), d.goal);
+        let after = loot(&s, &o, &[]).unwrap();
+        let second = s.inventory.issue(d.draw(s.campaign, 4).unwrap()).unwrap();
+        assert_eq!(second.id.get(), 14);
+        assert_eq!(Some(second.spec), d.goal);
+        assert_ne!(before[1]["name"], after[1]["name"]);
+        assert_eq!(before[1]["goal_name"], "Нагрудник +2");
+        assert_eq!(before[1]["goal_name"], after[1]["goal_name"]);
+        assert_eq!(
+            before[1]["goal_name"],
+            crate::session::views::loot_name(second.spec)
+        );
+    }
 
     #[test]
     fn порог_золота_должен_обновлять_обе_сложности_по_одной_казне() {

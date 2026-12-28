@@ -81,7 +81,7 @@ pub(super) fn run(s: &State) -> Option<Value> {
     run_by_id(s, s.active?.attempt)
 }
 
-fn loot_name(spec: guild_systems::inventory::ItemSpec) -> String {
+pub(super) fn loot_name(spec: guild_systems::inventory::ItemSpec) -> String {
     // Отделка будущей вещи зависит от следующего номера выдачи, который
     // может занять другая группа. Цель фиксирует только характеристики.
     let slot = match spec.def.slot() {
