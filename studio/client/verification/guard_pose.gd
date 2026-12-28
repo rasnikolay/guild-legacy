@@ -11,7 +11,7 @@ func _pixels(item: Node2D, local: Rect2) -> Rect2i:
 	return Rect2i(start, Vector2i(box.end.ceil()) - start).grow(2)
 
 
-func _ring_box(residents: Node2D) -> Rect2i:
+func _ring_box(residents) -> Rect2i:
 	# Near arc and diamond, including both strokes even at zero capacity.
 	var figure: Node2D = residents._figures[residents._chosen]
 	return _pixels(figure, Rect2(-25, -2, 50, 15))
@@ -70,6 +70,18 @@ func _run() -> void:
 	await _interception()
 
 
+func _arm_region(arm, phase: String) -> bool:
+	# The plate follows the off hand, mirrored inside Knight._draw().
+	var wrist: Vector2 = arm._fist.move_toward(arm._torso + Vector2(6, 1), 5.0 * arm._brace_response)
+	wrist.x *= arm._sign_x
+	var box := _pixels(arm, Rect2(wrist - Vector2(16, 16), Vector2(32, 32)))
+	if not Rect2i(Vector2i.ZERO, root.size).encloses(box):
+		_fail("Кромка защиты должна оставаться внутри кадра")
+		return false
+	guard_region.emit(phase, box)
+	return true
+
+
 func _interception() -> void:
 	var field: Field = preload("res://r02/field/field.tscn").instantiate()
 	root.add_child(field)
@@ -84,6 +96,8 @@ func _interception() -> void:
 	var arm = field._members[0]._model
 	if arm._brace_response != 0.0 or arm._ready_blocks != 1:
 		_fail("Готовность не должна вызывать упор руки")
+		return
+	if not _arm_region(arm, "ready"):
 		return
 	var hit := {"kind":"contact", "attack":"counter", "threat":"flank",
 			"actor_id":1, "victim_id":101, "action_id":11, "tick":20, "start_tick":0,
@@ -106,6 +120,8 @@ func _interception() -> void:
 			or field._members[101]._model._brace_response != 0.0):
 		_fail("Последний заряд должен дать один упор только у автора")
 		return
+	if not _arm_region(arm, "peak"):
+		return
 	var frames := Field.Impacts.FRAMES
 	for i in range(1, frames + 1):
 		frame.tick += 4
@@ -118,9 +134,13 @@ func _interception() -> void:
 			if not is_equal_approx(arm._brace_response, (frames - 1) / float(frames)):
 				_fail("Пауза должна сохранять непиковую позу")
 				return
+			if not _arm_region(arm, "held"):
+				return
 			frame.run.paused = false
 		field.present(frame)
 		await RenderingServer.frame_post_draw
+		if i == frames and not _arm_region(arm, "rest"):
+			return
 		field.present(frame)
 		if not is_equal_approx(arm._brace_response, (frames - i) / float(frames)):
 			_fail("Повтор пакета не должен перезапускать или ускорять возврат руки")
