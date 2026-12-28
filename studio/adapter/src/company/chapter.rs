@@ -133,20 +133,26 @@ mod tests {
     }
 
     fn trip(s: &State, hero: HeroId, won: bool) -> State {
-        use guild_systems::{
-            campaign::mission::Mission,
-            room::{Fatal, Impact, ThreatReport},
-        };
+        finish(send(s, hero, 0), won)
+    }
+
+    fn send(s: &State, hero: HeroId, route: u8) -> State {
+        use guild_systems::campaign::mission::Mission;
         let mission = Mission::new(atlas_data::Departure {
-            key: atlas_data::latest(0, 0).unwrap(),
-            completed: s.trails.completed(0, 0).unwrap(),
+            key: atlas_data::latest(route, 0).unwrap(),
+            completed: s.trails.completed(route, 0).unwrap(),
             goal: None,
         })
         .unwrap();
-        let mut s = step(
+        step(
             s,
             Command::Dispatch(mission, [None, Some(hero), None, None, None]),
-        );
+        )
+    }
+
+    fn finish(mut s: State, won: bool) -> State {
+        use guild_systems::room::{Fatal, Impact, ThreatReport};
+        let hero = s.run().unwrap().formation.participants().next().unwrap();
         for _ in 0..if won { 3 } else { 1 } {
             s = step(
                 &s,
@@ -187,6 +193,74 @@ mod tests {
             );
         }
         s
+    }
+
+    fn at_gate() -> State {
+        let s = trip(&new(), FOUNDER, true);
+        let pass = view(&s, None);
+        assert_eq!(pass["routes"].as_array().unwrap().len(), 1);
+        assert_eq!(pass["routes"][0]["route_id"], 1);
+        finish(send(&s, FOUNDER, 1), true)
+    }
+
+    #[test]
+    fn развилка_должна_оставить_другую_сторону_после_повтора_в_любом_порядке() {
+        let s = at_gate();
+        let start = view(&s, None);
+        assert_eq!(start["stage"], "promises");
+        assert!(start["next_route_id"].is_null());
+        assert_eq!(start["routes"][0]["route_id"], 2);
+        assert_eq!(start["routes"][1]["route_id"], 7);
+        for (first, second) in [(2, 7), (7, 2)] {
+            let one = finish(send(&s, FOUNDER, first), true);
+            let shown = view(&one, None);
+            assert_eq!(shown["stage"], "eyes");
+            assert_eq!(shown["left_done"], first == 2);
+            assert_eq!(shown["right_done"], first == 7);
+            assert_eq!(shown["next_route_id"], second);
+            assert_eq!(
+                shown["routes"],
+                json!([{"route_id":second,"difficulty":0,
+                "title":atlas_data::get(second,0).unwrap().title}])
+            );
+            let repeat = finish(send(&one, FOUNDER, first), true);
+            assert_eq!(view(&repeat, None)["stage"], "eyes");
+            let both = finish(send(&repeat, FOUNDER, second), true);
+            let end = view(&both, None);
+            assert_eq!(end["stage"], "complete");
+            assert_eq!(end["routes"], json!([]));
+            assert!(end["next_route_id"].is_null());
+        }
+    }
+
+    #[test]
+    fn развилка_должна_отделить_архивный_исход_от_двора_после_двух_назначений() {
+        let ally = HeroId::new(2).unwrap();
+        let s = step(&at_gate(), Command::Company(Change::Join(ally)));
+        let sent = send(&send(&s, FOUNDER, 2), ally, 7);
+        let n = sent.active.unwrap().attempt;
+        for won in [false, true] {
+            let s = finish(finish(sent.clone(), won), true);
+            let before = s.clone();
+            let home = view(&s, None);
+            let archived = view(&s, Some(n));
+            assert_eq!(home["left_done"], true);
+            assert_eq!(home["right_done"], won);
+            assert_eq!(home["outcome_text"], "");
+            assert_eq!(archived["founder_present"], false);
+            assert_eq!(
+                archived["outcome_text"],
+                if won {
+                    "Отряд победил."
+                } else {
+                    "Отряд отступил."
+                }
+            );
+            for key in ["stage", "text", "routes", "next_route_id"] {
+                assert_eq!(home[key], archived[key]);
+            }
+            assert_eq!(s, before);
+        }
     }
 
     #[test]
@@ -255,6 +329,9 @@ mod tests {
             guild_systems::grants::History::legacy([2, 1, 0], 0, 0, None, false, 3).unwrap();
         let v = view(&s, None);
         assert_eq!(v["stage"], "promises");
+        assert_eq!(v["routes"].as_array().unwrap().len(), 2);
+        assert_eq!(v["left_done"], false);
+        assert_eq!(v["right_done"], false);
         assert!(v["next_route_id"].is_null());
     }
 }
