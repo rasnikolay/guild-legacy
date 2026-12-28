@@ -13,6 +13,7 @@ var _workshop := {}
 var _edges: Array = []
 var _place_queries := {}
 signal inspect_opening(request: Dictionary)
+signal metal_requested(address: Dictionary)
 var _task_note := {}
 var _resume_comparison := false
 var _resume_place := Vector2i(-1,-1)
@@ -234,6 +235,7 @@ func _ready() -> void:
 	$Page.add_child(_places)
 	_places.inspected.connect(_inspect_opening)
 	_places.picked.connect(_choose_path)
+	_places.metal.pressed.connect(_review_metal)
 	_places.task_chosen.connect(_choose_task)
 	_places.dismissed.connect(_leave_places)
 	_places.edit_requested.connect(_edit_places)
@@ -2140,7 +2142,7 @@ func _resume_prices() -> void:
 			if (item.index >= route.loot.size() or _identity(route,item.index) != item
 					or (not saved.journal and (route.key.is_empty() or route.loot[item.index].goal_key.is_empty()))):
 				break
-			context = {"inspect_pair":item.route,"inspect_index":item.index}
+			context = {"inspect_pair":item.route,"inspect_index":item.index,"journal":saved.journal}
 			if LootSources.compare(_routes,route,context).get("index") != item.index:
 				break
 		_show_places(i,context)
@@ -2166,7 +2168,7 @@ func inspect_source(link: Dictionary) -> bool:
 			return false
 		if not link.get("color") is String or route.loot[int(index)].get("color") != link.color:
 			return false
-		var context := {"inspect_pair":Navigator.pair(route),"inspect_index":int(index)}
+		var context := {"inspect_pair":Navigator.pair(route),"inspect_index":int(index),"journal":true}
 		if link.get("tasks") == true:
 			if Places.TaskCompare.partner(_routes,i) < 0:
 				return false
@@ -2185,11 +2187,41 @@ func inspect_source(link: Dictionary) -> bool:
 	return false
 
 
+func _metal_address() -> Dictionary:
+	if (_stale or _pending or _closing or not _ordinary_draft or not _order.is_empty() or not _tracked.key.is_empty()
+			or not _set_target.is_empty() or not _workshop.is_empty() or not _training_hero.is_empty()
+			or not _map_focus.get("source") is Dictionary or not _map_focus.get("missing") is Dictionary):
+		return {}
+	var source: Dictionary = _map_focus.source
+	if (source.get("kind") != "salvage" or not source.get("item_id") is String or source.item_id.is_empty()
+			or not Places._positive_number(source.get("metal")) or _map_focus.missing.get("gold") != 0
+			or not Places._positive_number(_map_focus.missing.get("metal")) or _map_focus.get("ready") != true
+			or _map_focus.get("busy_reason") != "" or _map_focus.get("available") != false):
+		return {}
+	var home: Dictionary = _party._snapshot.duplicate()
+	home.focus = _map_focus
+	var address := preload("res://studio/guild_goal.gd").capture(home)
+	if not address.is_empty():
+		address.salvage = source.duplicate(true)
+	return address
+
+
+func _review_metal() -> void:
+	if not _places.metal.is_visible_in_tree() or not metal_requested.has_connections():
+		return
+	var address := _metal_address()
+	if address.is_empty() or address.salvage != _places._context.get("salvage"):
+		return
+	metal_requested.emit(address)
+
+
 func _show_places(index: int, inspection := {}) -> void:
 	$Page.move_child(_places,-1)
 	_place_queries = {}
 	var context := {"workshop":_workshop,"focus":_map_focus,"runs":_map_runs,"slots":_party.slots.duplicate(),"members":_party.members()}
 	context.merge(inspection)
+	if not inspection.get("journal",false) and not inspection.has("tasks") and metal_requested.has_connections():
+		context.salvage = _metal_address().get("salvage",{})
 	if not _stale and _order.is_empty() and _workshop.is_empty():
 		context.tasks = _can_choose_task()
 		if _goal.is_empty() and _map_focus.is_empty() and _set_target.is_empty():

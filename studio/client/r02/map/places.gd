@@ -37,6 +37,7 @@ const Briefing := preload("res://studio/briefing.gd")
 const Marks := preload("res://r02/insignia/marks.gd")
 const Portrait := preload("res://r02/progress/portrait.gd")
 var edit := Button.new()
+var metal := Button.new()
 var _portraits: Array[Portrait] = []
 var _names: Array[Label] = []
 var _history: Array[HBoxContainer] = []
@@ -162,6 +163,10 @@ func _ready() -> void:
 	Interface.button(edit,"secondary")
 	edit.text = "Изменить строй"
 	edit.pressed.connect(_edit)
+	_put(metal,Rect2(1044,522,196,52))
+	Interface.button(metal,"secondary")
+	metal.add_theme_font_size_override("font_size",16)
+	metal.hide()
 	_put(compare,Rect2(856,576,384,40))
 	Interface.button(compare,"secondary")
 	compare.pressed.connect(toggle_tasks)
@@ -457,7 +462,7 @@ func price_hint(route: Dictionary) -> String:
 	if not route.unlocked or not route.get("payout") is Dictionary or Sources.balance(goal,route.payout).is_empty():
 		return ""
 	var pay: Dictionary = route.payout
-	var metal := _positive_number(pay.missing_after.metal)
+	var shortfall := _positive_number(pay.missing_after.metal)
 	var text := ""
 	if goal.missing.gold > 0 and route.difficulty in [0,1] and _positive_number(pay.get("gold_wins")) > 0:
 		for other in _routes:
@@ -473,8 +478,8 @@ func price_hint(route: Dictionary) -> String:
 				text = "Побед до цены по золоту\n%s · %d   %s · %d" % [Navigator.condition(normal),normal.payout.gold_wins,
 					Navigator.condition(hard),hard.payout.gold_wins]
 			break
-	if metal > 0:
-		text = (text + "\nНужен ещё металл · %d" % metal).strip_edges()
+	if shortfall > 0:
+		text = (text + "\nНужен ещё металл · %d" % shortfall).strip_edges()
 	return text
 
 
@@ -623,6 +628,13 @@ func _update() -> void:
 		tasks.render(_routes,_context.slots)
 		choose.disabled = not _context.tasks or route.get("active",false) or route.key.is_empty() or route.loot[tasks.items[tasks.side]].goal_key.is_empty()
 		choose.text = "Только осмотр" if choose.disabled else "Выбрать цель " + ("А" if tasks.side == 0 else "Б")
+	var source: Dictionary = _context.get("salvage",{})
+	metal.visible = not source.is_empty() and not price_hint(route).is_empty()
+	edit.size.x = 180 if metal.visible else 384
+	if metal.visible:
+		metal.text = "Проверить разбор"
+		metal.tooltip_text = "№%s · +%d металла после подтверждения" % [source.item_id,source.metal]
+		metal.accessibility_description = metal.tooltip_text
 	_show_facts(route)
 	_show_outcomes(route)
 	_hint.visible = not _strip.present(_context.get("focus",{}),route)
@@ -736,6 +748,9 @@ func clear() -> void:
 	terrain.show()
 	_context = {}
 	_note.present("")
+	metal.hide()
+	metal.tooltip_text = ""
+	metal.accessibility_description = ""
 	_strip.present({})
 	_facts.clear()
 	choose.accessibility_description = ""
@@ -797,6 +812,8 @@ func handle(event: InputEventKey) -> void:
 					order.append(button)
 			if edit.visible:
 				order.append(edit)
+			if metal.visible:
+				order.append(metal)
 			if compare.visible:
 				order.append(compare)
 			order.append_array([choose,back])
@@ -808,6 +825,8 @@ func handle(event: InputEventKey) -> void:
 				cancel()
 			elif owner == edit:
 				_edit()
+			elif owner == metal and metal.visible:
+				metal.pressed.emit()
 			elif owner == compare:
 				toggle_tasks()
 			elif owner == choose:
@@ -833,7 +852,11 @@ func handle(event: InputEventKey) -> void:
 					_pick(next)
 				elif event.keycode == KEY_DOWN:
 					(edit if edit.visible else choose).grab_focus()
-			elif owner == edit and event.keycode == KEY_DOWN:
+			elif owner == edit and metal.visible and event.keycode == KEY_RIGHT:
+				metal.grab_focus()
+			elif owner == metal and event.keycode == KEY_LEFT:
+				edit.grab_focus()
+			elif owner in [edit,metal] and event.keycode == KEY_DOWN:
 				(compare if compare.visible else choose).grab_focus()
 			elif owner == compare:
 				(edit if step < 0 and edit.visible else choose).grab_focus()

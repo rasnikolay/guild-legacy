@@ -115,6 +115,7 @@ func _ready() -> void:
 	$Map.tempo_requested.connect(_send)
 	$Map.party_requested.connect(_send)
 	$Map.inspect_opening.connect(_inspect_opening)
+	$Map.metal_requested.connect(_map_metal)
 	$Map.blade_requested.connect(_visit_blade)
 	$Fight.tempo_requested.connect(_save_run)
 	$Map.depart_requested.connect(_by_key.bind("depart"))
@@ -908,6 +909,17 @@ static func _has_chapter_route(home: Dictionary, view: Dictionary, pair: Vector2
 	return false
 
 
+func _map_metal(address: Dictionary) -> void:
+	if (page != "map" or _closing or pending not in ["","opening","settle"] or not _after_settle.is_empty()
+			or not _after_inspection.is_empty() or not _guild_origin.is_empty()):
+		return
+	_guild_origin = address
+	$Map._places.clear()
+	$Map._pending = true
+	$Map._refresh()
+	_send({"op":"progress"})
+
+
 func _navigate(op: String) -> void:
 	if op == "guild_goal":
 		if page != "home" or pending not in ["","settle"] or not _after_settle.is_empty() or _closing:
@@ -1372,7 +1384,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
 	var returning_report := _journal_report
 	var practice := _practice_origin if former == "home" and next == "progress" and not reset else {}
-	var guild := _guild_origin if former == "home" and next == "progress" and not reset else {}
+	var guild := _guild_origin if former in ["home","map"] and next == "progress" and not reset else {}
 	_guild_origin = {}
 	_practice_origin = {}
 	if reset or next not in ["journal","map"]:
@@ -1532,7 +1544,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if study_context.has("guild_hero") and former != _skill_return and not (former == "receipt" and _receipt_node == _skill_goal.get("id")):
 				study_context = {}
 			if not guild.is_empty():
-				if preload("res://studio/guild_goal.gd").fresh(guild,snapshot,answer.view):
+				if (preload("res://studio/guild_goal.gd").fresh(guild,snapshot,answer.view)
+						and (former != "map" or answer.view.focus.get("source") == guild.salvage)):
 					target = guild.id
 					study_context = {"guild_hero":guild.hero,"direct_entry":true,"check_price":guild.available}
 				else:
@@ -1569,6 +1582,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if _editing_set < 0:
 				_skill_return = ""
 			$Progress.present(answer.view, snapshot, target, study_context)
+			if guild.has("salvage") and target == guild.id:
+				var tree = $Progress._skills._tree
+				if tree.is_visible_in_tree() and tree._current == target and tree._kind == "salvage":
+					tree._activate()
 			if not practice.is_empty() and target not in ["","personal"]:
 				$Progress.review_practice(target)
 			if former == "receipt" and target == "personal" and _personal_trip.has("path_id"):
