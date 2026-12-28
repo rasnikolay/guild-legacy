@@ -45,6 +45,11 @@ func _overview() -> void:
 			print("GL_RECEIPT_PRESSURE_PAIR_OK")
 			quit(0)
 		return
+	if "pair_credit" in OS.get_cmdline_user_args():
+		if _pair_opening() and _pair_credit(page, view):
+			print("GL_PAIR_CREDIT_OK")
+			quit(0)
+		return
 	if "team_goals" in OS.get_cmdline_user_args():
 		if _team_goals(page, view):
 			print("GL_RECEIPT_TEAM_GOALS_OK")
@@ -192,6 +197,73 @@ func _tempo(page: Receipt, view: Dictionary) -> bool:
 	page._compare.pressed.emit()
 	if calls != ["2"] or not page._compare.text.contains("связки"):
 		_fail("Просмотр наборов должен открыть героя этого зала")
+		return false
+	return true
+
+
+func _pair_opening() -> bool:
+	const Pair := preload("res://r02/map/repeat_pair.gd")
+	var goal := {"hero_id":"1", "id":"assault"}
+	var slots := ["2","1","3","",""]
+	var source := {"route_id":7.0,"difficulty":0.0,"slots":slots,"hero_ids":["2","1","3"],
+		"opening":[{"room":1.0,"targets":1.0},{"room":2.0,"targets":0.0},{"room":3.0,"targets":1.0}],
+		"personal_warnings":[{"hero_id":"1","id":"assault","missing_uses":1.0,"skill":"sweep","slot":"secondary"}]}
+	var route := {"id":7.0,"difficulty":0.0,"openings":[source]}
+	var draft := Pair.preview(route, slots, goal)
+	if draft.get("slots") != ["1","2","","",""] or draft.get("home_id") != "3" or draft.get("rooms") != []:
+		_fail("До второго прогноза должны быть известны только места примерки")
+		return false
+	var candidate := {"route_id":7.0,"difficulty":0.0,"slots":draft.slots,"hero_ids":["1","2"],
+		"opening":[{"room":1.0,"targets":2.0},{"room":2.0,"targets":1.0},{"room":3.0,"targets":1.0}],
+		"personal_warnings":[]}
+	route.openings.push_front(candidate)
+	if Pair.preview(route, slots, goal).get("rooms") != [2,1,1] or slots != ["2","1","3","",""]:
+		_fail("Примерка должна показать цели по залам без применения")
+		return false
+	candidate.personal_warnings = source.personal_warnings
+	if not Pair.preview(route, slots, goal).is_empty():
+		_fail("При оставшемся предупреждении рубежа нельзя предлагать пару")
+		return false
+	candidate.personal_warnings = []
+	candidate.hero_ids.reverse()
+	if not Pair.preview(route, slots, goal).get("rooms", []).is_empty():
+		_fail("Чужой порядок участников не должен подтверждать прогноз")
+		return false
+	return true
+
+
+func _pair_credit(page: Receipt, view: Dictionary) -> bool:
+	view.slots = ["1","2","","",""]
+	view.review_hero = "1"
+	view.until_personal = {"hero_id":"1","id":"assault"}
+	view.members[1].hero_id = "2"
+	var hero: Dictionary = view.members[0]
+	hero.hero_id = "1"
+	var mark := {"id":"assault","uses":12.0,"missing_uses":1.0}
+	hero.path = {"hero_id":"1","id":"assault","uses":11.0,"milestones":[mark],"missing":{"gold":0,"metal":0}}
+	hero.facts = {"secondary":"sweep","reserve":null,"hp_dealt":4,"shield_removed":0,
+		"shield_left":0,"simultaneous_loss":0,"shielded_followups":0}
+	hero.useful = {"sweep":0.0}
+	hero.mastery = {"sweep":0.0}
+	page.present(view)
+	var summary: Label = page.get_node("%Battle").get_node("Summary")
+	if not page._results.text.contains("полезных применений нет") or not summary.text.contains("зачёты 11/12"):
+		_fail("Урон и победа не должны засчитывать приём без полезного применения")
+		return false
+	view.attempt_id = "82"
+	hero.useful.sweep = 1.0
+	hero.mastery.sweep = 1.0
+	hero.path.uses = 12.0
+	mark.missing_uses = 0.0
+	page.present(view)
+	if (not summary.text.contains("полезных применений  1    ·    мастерство +1")
+			or not summary.text.contains("зачёты 12/12") or page._results.text.contains("полезных применений нет")):
+		_fail("Нужно различать применение в зале и текущий счёт героя")
+		return false
+	mark.missing_uses = 1.0
+	page.present(view)
+	if summary.text.contains("зачёты 12/12"):
+		_fail("При расхождении остатка нельзя подтверждать счёт")
 		return false
 	return true
 
