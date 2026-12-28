@@ -1,0 +1,207 @@
+extends Control
+
+signal changed()
+signal fullscreen_requested(enabled: bool)
+signal closed()
+
+const Interface := preload("res://r02/insignia/interface.gd")
+const Navigation := preload("res://studio/navigation.gd")
+const Mixer := preload("res://features/sound/mixer.gd")
+var muted := false
+var _config: ConfigFile
+var _ambience: Node
+var _panel := Panel.new()
+var _back := Button.new()
+var _screen := Button.new()
+var _status: Label
+var _levels: Dictionary[String, HSlider] = {}
+var _switches: Dictionary[String, Button] = {}
+var _numbers: Dictionary[String, Label] = {}
+var _saved := true
+var _origin: Control
+
+
+func _ready() -> void:
+	hide()
+	name = "Settings"
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	Interface.apply(self)
+	var shade := ColorRect.new()
+	shade.color = Color("050c13da")
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_panel)
+	_panel.name = "Panel"
+	_panel.size = Vector2(824, 528)
+	_panel.set_anchors_and_offsets_preset(PRESET_CENTER, PRESET_MODE_KEEP_SIZE)
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color("101f29")
+	frame.border_color = Color("bc9357")
+	frame.set_border_width_all(2)
+	frame.set_corner_radius_all(10)
+	_panel.add_theme_stylebox_override("panel", frame)
+	_button(_back, "Back", "Назад · Esc", Rect2(36, 30, 48, 44), "back")
+	_back.pressed.connect(leave)
+	_label("Настройки", Rect2(108, 24, 680, 54), "title")
+	_label("Для всех кампаний на этом компьютере", Rect2(108, 72, 680, 26), "note")
+	_label("Режим окна", Rect2(36, 121, 352, 52), "body")
+	_button(_screen, "Fullscreen", "", Rect2(406, 121, 382, 52))
+	_screen.toggle_mode = true
+	_screen.toggled.connect(_mode_changed)
+	_row("music", "Музыка", "Сопровождение во дворе и в бою", 205)
+	_row("effects", "Звуки", "Удары, шаги, снаряжение и окружение", 315)
+	_status = _label("", Rect2(36, 439, 752, 62), "note")
+	_status.name = "Status"
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func _put(node: Control, rect: Rect2) -> void:
+	_panel.add_child(node)
+	node.position = rect.position
+	node.size = rect.size
+
+
+func _label(text: String, rect: Rect2, role: String) -> Label:
+	var label := Label.new()
+	_put(label, rect)
+	Interface.label(label, role)
+	label.text = text
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return label
+
+
+func _button(button: Button, id: String, text: String, rect: Rect2, role := "secondary") -> void:
+	button.name = id
+	button.text = text
+	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	_put(button, rect)
+	Interface.button(button, role)
+
+
+func _row(key: String, caption: String, detail: String, y: int) -> void:
+	var id := key.capitalize()
+	_label(caption, Rect2(36, y, 195, 40), "body")
+	_label(detail, Rect2(36, y + 46, 560, 30), "note")
+	var slider := HSlider.new()
+	slider.name = id
+	slider.accessibility_name = caption + " · громкость"
+	slider.step = 1
+	slider.focus_mode = FOCUS_ALL
+	slider.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	slider.scrollable = false
+	_put(slider, Rect2(196, y, 334, 44))
+	for state in ["slider", "grabber_area", "grabber_area_highlight"]:
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color("35505c" if state == "slider" else Interface.BRASS[0])
+		track.content_margin_top = 4
+		track.content_margin_bottom = 4
+		track.set_corner_radius_all(4)
+		slider.add_theme_stylebox_override(state, track)
+	_levels[key] = slider
+	var percent := _label("", Rect2(540, y, 66, 44), "body")
+	percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_numbers[key] = percent
+	var toggle := Button.new()
+	_button(toggle, id + "Mute", "", Rect2(624, y, 164, 48))
+	toggle.toggle_mode = true
+	_switches[key] = toggle
+	slider.value_changed.connect(_volume.bind(key))
+	toggle.toggled.connect(_mute_channel.bind(key))
+
+
+func setup(config: ConfigFile, ambience: Node, silent: bool) -> void:
+	_config = config
+	_ambience = ambience
+	set_muted(silent)
+	for key in _levels:
+		_levels[key].set_value_no_signal(Mixer.level(config, key))
+		_switches[key].set_pressed_no_signal(Mixer.disabled(config, key))
+		_caption(key)
+
+
+func set_muted(value: bool) -> void:
+	muted = value
+	if _config == null:
+		return
+	Mixer.apply(_config, muted)
+	if is_instance_valid(_ambience):
+		_ambience.call("set_muted", muted)
+	_message()
+
+
+func _caption(key: String) -> void:
+	var toggle := _switches[key]
+	_numbers[key].text = "%d %%" % int(_levels[key].value)
+	toggle.text = "Выключено" if toggle.button_pressed else "Включено"
+	toggle.tooltip_text = "Включить с прежней громкостью" if toggle.button_pressed else "Выключить без сброса громкости"
+	toggle.accessibility_name = ("Музыка" if key == "music" else "Звуки") + " · " + toggle.text
+
+
+func _volume(value: float, key: String) -> void:
+	_edit(key, key, int(value))
+
+
+func _mute_channel(value: bool, key: String) -> void:
+	_edit(key, key + "_muted", value)
+
+
+func _edit(key: String, field: String, value: Variant) -> void:
+	if _config == null:
+		return
+	_config.set_value("audio", field, value)
+	_caption(key)
+	Mixer.apply(_config, muted)
+	changed.emit()
+
+
+func _mode(enabled: bool) -> void:
+	_screen.set_pressed_no_signal(enabled)
+	_screen.text = "Во весь экран" if enabled else "В окне"
+	_screen.tooltip_text = "Перейти в окно" if enabled else "Развернуть на весь экран"
+
+
+func _mode_changed(enabled: bool) -> void:
+	_mode(enabled)
+	fullscreen_requested.emit(enabled)
+
+
+func saved(ok: bool) -> void:
+	_saved = ok
+	_message()
+
+
+func _message() -> void:
+	if not _saved:
+		_status.text = "Не удалось сохранить настройки. Изменения действуют до выхода из игры."
+	elif muted:
+		_status.text = "Общий звук выключен. Выбранные уровни сохраняются."
+	else:
+		_status.text = "Настройки сохраняются автоматически. Стрелки ← → меняют громкость."
+
+
+func open(fullscreen: bool) -> void:
+	if not visible:
+		_origin = get_viewport().gui_get_focus_owner()
+	_mode(fullscreen)
+	_message()
+	show()
+	Navigation.link([[_back], [_screen], [_levels.music, _switches.music], [_levels.effects, _switches.effects]])
+	_back.grab_focus()
+
+
+func leave() -> void:
+	if not visible:
+		return
+	hide()
+	var previous := _origin
+	_origin = null
+	closed.emit()
+	if is_instance_valid(previous) and previous.is_visible_in_tree() and previous.focus_mode != FOCUS_NONE:
+		previous.grab_focus()
+
+
+func _input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		leave()
