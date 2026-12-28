@@ -6,7 +6,7 @@ use guild_systems::{
     inventory::Slot,
     loadouts::{Loadouts, Preset},
     skills::{
-        Action, Mode,
+        Action,
         focus::Research,
         milestones::{Milestone, Part, Path},
     },
@@ -299,7 +299,7 @@ mod tests {
     use guild_systems::{
         campaign::FOUNDER,
         drops, loadouts,
-        skills::{Plan, Selection},
+        skills::{Mode, Plan, Selection},
         treasury::Treasury,
     };
     fn state() -> State {
