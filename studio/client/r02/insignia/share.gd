@@ -1,6 +1,7 @@
 extends Control
 
 const Company := preload("res://r02/insignia/company.gd")
+const Ledger := preload("res://r02/insignia/ledger.gd")
 const GOLD := Color("#ffcf82")
 const MINT := Color("#87e3cb")
 
@@ -24,6 +25,7 @@ func clear() -> void:
 	hide()
 	caption = ""
 	names = ""
+	accessibility_name = ""
 	_emblems.clear()
 	_selected = false
 	_credited = false
@@ -42,7 +44,7 @@ func preview(group: Dictionary, selected: bool = false) -> bool:
 	caption = "При победе · %d золота" % int(gold)
 	if selected:
 		caption += " · выбран"
-	show()
+	_reveal()
 	return true
 
 
@@ -80,7 +82,7 @@ func tracked(focus: Dictionary, index: int) -> bool:
 			caption = ("В пути · " if running else "") + "Зачислено · %s золота · %s металла" % [fact.gold, fact.metal]
 		else:
 			caption = "В пути · пока без выдачи" if running else "Завершено без выдачи"
-	show()
+	_reveal()
 	return true
 
 
@@ -100,8 +102,13 @@ func receipt(view: Dictionary) -> bool:
 		return false
 	_credited = true
 	caption = "Зачислено · " + view.gold
-	show()
+	_reveal()
 	return true
+
+
+func _reveal() -> void:
+	accessibility_name = caption + " · " + names
+	show()
 
 
 func _party(slots: Array, labels: Array, recorded: Array = []) -> bool:
@@ -145,8 +152,6 @@ func _draw() -> void:
 		draw_arc(at, 8, 0, TAU, 20, GOLD, 2, true)
 		draw_line(at - Vector2(4, 0), at + Vector2(4, 0), GOLD, 2)
 	else:
-		for i in 4:
-			var start := i * PI / 2.0
-			draw_arc(at, 8, start, start + 1.1, 8, GOLD, 2.5, true)
+		Ledger.mark(self, at, "gold", true)
 	for i in _emblems.size():
 		Company.stamp(self, Vector2(38 + i * 24, 14), _emblems[i], 10)
