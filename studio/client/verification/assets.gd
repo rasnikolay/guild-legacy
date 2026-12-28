@@ -25,6 +25,25 @@ func _initialize() -> void:
 			"features/sound_toggle/sound_toggle", "journal/journal"]:
 		if not _scene("res://%s.tscn" % interior):
 			return
+	for path in ["res://places/a/particles/effect_2.png", "res://r02/landscapes/paper/Paper004_1K-JPG_Color.jpg"]:
+		if not load(path) is Texture2D:
+			_fail("Не загрузилась текстура " + path)
+			return
+	var block := load("res://assets/audio/kenney-impact/impactMetal_light_004.ogg") as AudioStreamOggVorbis
+	if block == null or block.get_length() <= 0.0 or block.loop:
+		_fail("Для блока нужен одиночный клип")
+		return
+	for path in [
+		"res://assets/audio/kenney-impact/README.md",
+		"res://assets/audio/kenney-impact/CC0-1.0.txt",
+		"res://places/a/particles/SOURCE.md",
+		"res://places/a/particles/LICENSE",
+		"res://r02/landscapes/paper/SOURCE.md",
+		"res://r02/landscapes/paper/LICENSE",
+	]:
+		if FileAccess.get_file_as_string(path).is_empty():
+			_fail("Отсутствует сопроводительный файл " + path)
+			return
 	var clips := 0
 	var loops := 0
 	for file in ResourceLoader.list_directory("res://assets/audio"):
