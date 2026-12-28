@@ -2233,3 +2233,102 @@ fn дополнительный_источник_должен_появиться
         Some(offer.loot[1].spec)
     );
 }
+
+#[test]
+fn справочник_должен_подтвердить_источник_только_по_его_выдаче_один_раз() {
+    use crate::{book, session::update_journal};
+
+    let first = win(send(&start(), 0, 0, false), 100);
+    let ordinary = win(send(&first, 4, 0, false), 100);
+    let mut completed = win(send(&ordinary, 4, 1, false), 100);
+    update_journal(&ordinary, &mut completed);
+    let completed = copy(&completed);
+    let prior = book::view(&completed);
+    let entries = |rows: &Value| {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["id"] == "supply")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert!(entries(&prior).is_empty());
+    assert_eq!(book::receipt_entry(&completed), None);
+    assert!(
+        views::receipt(&completed)
+            .unwrap()
+            .get("journal_id")
+            .is_none()
+    );
+
+    let active = send(&completed, 10, 0, true);
+    assert!(entries(&book::view(&active)).is_empty());
+    let mut result = win(active, 100);
+    let item = result.last.unwrap().reward.unwrap();
+    let mut wrong = result.clone();
+    wrong.trails.history.last_grant.as_mut().unwrap().item_id =
+        completed.last.unwrap().reward.unwrap().id;
+    assert!(entries(&book::view(&wrong)).is_empty());
+    assert_eq!(book::receipt_entry(&wrong), None);
+    let paid = result.treasury;
+
+    update_journal(&completed, &mut result);
+    let restored = copy(&result);
+    let before = restored.clone();
+    let view = book::view(&restored);
+    assert_eq!(view, book::view(&restored));
+    assert_eq!(restored, before);
+    assert_eq!(
+        view.as_array().unwrap().len(),
+        prior.as_array().unwrap().len() + 1
+    );
+    let rows = entries(&view);
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!(row["sources"].as_array().unwrap().len(), 1);
+    assert_eq!(row["observations"].as_array().unwrap().len(), 1);
+    assert!(row.get("hero_id").is_none());
+    assert_eq!(book::receipt_entry(&restored), Some("supply"));
+    assert_eq!(views::receipt(&restored).unwrap()["journal_id"], "supply");
+    let links = row["compare"].as_array().unwrap();
+    assert_eq!(links.len(), 1);
+    let link = &links[0];
+    assert_eq!(link["route_id"], 10);
+    assert_eq!(link["difficulty"], 0);
+    assert_eq!(link["grant_version"], 7);
+    assert_eq!(link["color"], crate::gear::color(item.spec.quality));
+    let expected = match item.spec.quality {
+        Quality::Green => "Зелёные перчатки",
+        Quality::Blue => "Синие перчатки",
+        _ => panic!("Неизвестный образец"),
+    };
+    assert_eq!(link["label"], expected);
+    assert!(link.get("goal_key").is_none());
+    let selected = offer(
+        &restored,
+        "fresh",
+        guild_systems::drops::atlas_data::get(10, 0).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        selected.loot[link["index"].as_u64().unwrap() as usize].spec,
+        item.spec
+    );
+
+    let saved = book::restore(&restored, restored.journal.clone());
+    assert_eq!(book::view_from(&restored, &saved), view);
+    // Проверяем вывод при неполном свидетельстве о втором пути.
+    let mut partial = restored.clone();
+    partial
+        .trails
+        .history
+        .wins
+        .remove(&guild_systems::drops::atlas_data::latest(0, 0).unwrap());
+    let partial_rows = entries(&book::view_from(&partial, &saved));
+    assert_eq!(partial_rows[0]["compare"], json!([]));
+    let source = partial_rows[0]["sources"][0].as_str().unwrap();
+    assert_eq!(source, "В «Отборной партии» гильдия получила перчатки.");
+    assert!(row["sources"][0].as_str().unwrap().starts_with(source));
+    assert_ne!(row["sources"], partial_rows[0]["sources"]);
+    assert_eq!(restored.treasury, paid);
+}
