@@ -15,6 +15,7 @@ var _shown_link := {}
 var _shown_peer := false
 var _training := Button.new()
 var _chapter_text := Label.new()
+var _assistance := preload("res://r02/insignia/assistance_note.gd").new()
 
 signal adjust_requested(hero_id: String, attempt: String)
 signal chapter_requested(pair: Vector2i)
@@ -266,6 +267,8 @@ func _ready() -> void:
 	Interface.label(_chapter_text, "body")
 	_body.add_child(_chapter_text)
 	_body.move_child(_chapter_text, 1)
+	_body.add_child(_assistance)
+	_body.move_child(_assistance, 2)
 	_overview.add_child(_peer)
 	_overview.move_child(_peer, _overview._reward.get_index() + 1)
 	_peer.custom_minimum_size.y = 48
@@ -537,6 +540,8 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	if not _overview.visible:
 		_overview.goal_strip.present({})
 	_chapter_text.hide()
+	_assistance.present(preload("res://r02/receipt/assistance.gd").note(view)
+		if _overview.visible and view.get("manual_report") == true else {})
 	if _overview.visible:
 		var linked: bool = chapter_requested.has_connections() and not view.get("bonus", false)
 		for key in ["run_id", "attempt_id"]:

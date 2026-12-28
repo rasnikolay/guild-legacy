@@ -2135,6 +2135,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				paths[_skill_goal.hero_id] = _skill_goal.get("path_id", "rally")
 			$Receipt.path_choices = paths
 			answer.view.receipt_home = snapshot
+			answer.view.manual_report = _from_reports and not answer.get("running",false)
 			var origin := _study_origin(_skill_goal,snapshot)
 			var trip: Dictionary = _workshop_trips.get(_report_id,{})
 			if not answer.get("running",false) and SourceTrip.pair_result(trip,snapshot,answer.view):
