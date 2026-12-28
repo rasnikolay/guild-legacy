@@ -3,6 +3,17 @@
 use super::*;
 use guild_systems::ids::HeroId;
 
+/// После усиления первого занятого места. Встречный удар уже готов,
+/// incoming показывает силу до защиты, а не потерю здоровья.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct FirstExchange {
+    #[serde(serialize_with = "hero_string")]
+    pub hero_id: HeroId,
+    pub tick: u64,
+    pub remaining: [Remaining; 2],
+    pub incoming: u32,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
 pub struct StrikePreview {
     pub group: u32,

@@ -39,6 +39,8 @@ pub struct Opening {
     pub risk: Option<OpeningRisk>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_threat: Option<FirstThreat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_exchange: Option<FirstExchange>,
 }
 
 /// Ближайшие совпадающие контакты без учёта ответов и защиты героев.
@@ -160,6 +162,7 @@ impl Scenario {
                     remaining: [None; 5],
                     shield: 0,
                     first_threat: None,
+                    first_exchange: self.first_exchange(room, &setup, shield, members),
                     risk: matches!(self.battle_id, CROSSFIRE | WATER | WORKSHOP)
                         .then(OpeningRisk::default),
                 };
@@ -368,6 +371,49 @@ impl Scenario {
         Ok((setup, shield + extra))
     }
 
+    fn first_exchange(
+        &self,
+        room: u8,
+        setup: &Setup,
+        shield: u32,
+        members: &[(Stats, Build)],
+    ) -> Option<FirstExchange> {
+        if (self.battle_id, room, shield) != (4, 1, 0) || self.rules_version != TACTICS_RULES {
+            return None;
+        }
+        let [first, second] = setup.enemies.as_slice() else {
+            return None;
+        };
+        let mut foes = [*first, *second].map(|base| Foe {
+            health: Target {
+                hp: base.hp,
+                shield: 0,
+            },
+            base,
+            max_shield: 0,
+        });
+        let tick = WINDUP_TICKS + party::start_delay(0);
+        let mut clock = self.clock(room, first.id, 0, 2);
+        let intent = clock.decide(&foes[0], false);
+        if clock.first_ready() + intent.duration() != tick {
+            return None;
+        }
+        let (stats, build) = members.first()?;
+        let remaining = foes.each_mut().map(|foe| {
+            foe.health.hit(power_damage(stats));
+            Remaining {
+                id: foe.base.id,
+                hp: foe.health.hp,
+                shield: foe.health.shield,
+            }
+        });
+        Some(FirstExchange {
+            hero_id: build.hero_id,
+            tick,
+            remaining,
+            incoming: intent.damage,
+        })
+    }
     fn clock(&self, room: u8, id: u32, slot: usize, count: usize) -> Clock {
         // Укрепление не меняет момент контакта или силу удара. Парные атаки
         // противников и поочерёдные атаки различаются только выбором боя.

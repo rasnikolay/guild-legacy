@@ -27,7 +27,7 @@ pub use moment::Moment;
 mod orders;
 mod preview;
 pub use orders::{BONUS_ROOM, ORDER_VERSION, Order};
-pub use preview::{ComparisonPreview, Exchange, StrikePreview, strike_preview};
+pub use preview::{ComparisonPreview, Exchange, FirstExchange, StrikePreview, strike_preview};
 mod groups;
 pub use groups::GROUP_RULES;
 mod schools;
@@ -225,7 +225,7 @@ impl Arena {
             .map(|(i, foe)| plan.enemy_clock(foe.base.id, i, visible.targets.len()))
             .collect();
         for (index, hero) in visible.heroes.iter().enumerate() {
-            let delay = 4 * index as u64;
+            let delay = party::start_delay(index);
             clocks.push(Clock::new(hero.actor, RECOVERY_TICKS + delay).delayed(delay));
         }
         let combat = Combat {

@@ -92,6 +92,7 @@ pub(super) fn opening(setup: Setup, members: &[(Stats, Build)]) -> Opening {
         remaining: [None; 5],
         risk: Some(OpeningRisk::default()),
         first_threat: None,
+        first_exchange: None,
     };
     for (slot, f) in foes.iter().enumerate() {
         row.remaining[slot] = Some(Remaining {

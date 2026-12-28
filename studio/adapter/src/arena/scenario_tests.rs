@@ -211,3 +211,70 @@ fn новое_отправление_не_должно_принимать_уст
         .is_err()
     );
 }
+
+fn fitted(gloves: u32, sharpen: bool) -> (Stats, Build) {
+    let mut s = state(1);
+    equip(&mut s, ItemDef::Blade, 8, Some(Property::Group(3)));
+    let item = s
+        .inventory
+        .issue(ItemSpec {
+            def: ItemDef::Gloves,
+            base: gloves,
+            quality: if gloves == 3 {
+                Quality::Green
+            } else {
+                Quality::Blue
+            },
+            property: None,
+        })
+        .unwrap();
+    s.inventory.equip(FOUNDER, item.id).unwrap();
+    if sharpen {
+        let blade = s
+            .inventory
+            .equipped(FOUNDER)
+            .unwrap()
+            .get(guild_systems::inventory::Slot::Blade)
+            .unwrap()
+            .id();
+        s.inventory.sharpen(blade).unwrap();
+    }
+    (
+        stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress),
+        starter(1).1,
+    )
+}
+
+#[test]
+fn первый_обмен_должен_отделить_эффект_заточки_от_суммы_трёх_усилений() {
+    for (gloves, sharpen, first, final_hp) in [
+        (3, false, [13, 17], [1, 5]),
+        (3, true, [11, 15], [0, 3]),
+        (4, false, [11, 15], [0, 3]),
+    ] {
+        let team = vec![fitted(gloves, sharpen), starter(2), starter(3)];
+        let p = plan_for(rules(4, 1).with_tactics(), 1, team);
+        let row = p.comparison(FOUNDER).unwrap().opening;
+        let exchange = row.first_exchange.unwrap();
+        assert_eq!(exchange.hero_id, FOUNDER);
+        assert_eq!(exchange.remaining.map(|r| r.hp), first);
+        assert_eq!((exchange.tick, exchange.incoming), (16, 5));
+        let mut a = p.start().unwrap();
+        a.run(17, None);
+        assert_eq!(a.visible.heroes[0].damage_taken, 5);
+        assert!(a.volley_remaining().is_none());
+        assert_eq!(a.volley_hits().len(), 2);
+        for (hit, expected) in a.volley_hits().iter().zip(exchange.remaining) {
+            assert_eq!(
+                (hit.tick, hit.victim_id, hit.hp),
+                (exchange.tick, expected.id, expected.hp)
+            );
+        }
+        a.run(8, None);
+        assert_eq!(
+            [0, 1].map(|i| a.volley_remaining().unwrap()[i].hp),
+            final_hp
+        );
+        assert_eq!(json!(a.volley_remaining()), json!(row)["remaining"]);
+    }
+}

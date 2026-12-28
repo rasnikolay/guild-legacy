@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 pub const PARTY_RULES: u8 = 4;
 pub(super) const ACTORS: [u32; 3] = [HERO, 101, 102];
 
+pub(super) fn start_delay(index: usize) -> u64 {
+    4 * index as u64
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Ally {
     pub slot: u8,
