@@ -49,6 +49,7 @@ class Motion:
 	var threat := ""
 	var late := false
 	var struck := false
+	var fan := false
 	var reply_id := 0
 	var reserve := false
 	var redirected := -1
@@ -561,6 +562,7 @@ func _action(event: Dictionary) -> void:
 					prior.fan = true
 					fan = true
 			motion.struck = true
+			motion.fan = fan
 			var hit := Contact.new()
 			hit.configure(event, motion.aim, _roster[actor].assault)
 			hit.redirected = motion.redirected == hit.victim_id and event.get("reaction") == "assault"
@@ -679,7 +681,9 @@ func _render(selected: int) -> void:
 				actor.signal_intent(motion.threat, phase, victim.emblem if victim.slot >= 0 else -1,
 						motion.late, not motion.struck, victim.slot if show_row else -1,
 						motion.reply_id > 0)
-			actor.advance(motion.destination, phase, not motion.struck, motion.attack)
+			# Announced breadth is only a preparation. Recover from the actual contacts.
+			var multiple := motion.fan if motion.struck else motion.victims.size() > 1
+			actor.advance(motion.destination, phase, not motion.struck, motion.attack, multiple)
 		elif actor.down:
 			actor.idle(actor.fall_tick if age == 0.0 else _tick)
 		elif age < RECOVERY:

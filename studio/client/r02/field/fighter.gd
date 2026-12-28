@@ -355,10 +355,11 @@ func signal_intent(kind: String, phase: float, victim: int, late: bool, preparin
 	_intent.display(kind, phase, victim, late)
 
 
-func advance(destination: Vector2, phase: float, preparing: bool, skill: String) -> void:
+func advance(destination: Vector2, phase: float, preparing: bool, skill: String, multiple := false) -> void:
 	_skill = skill
 	if _hero:
 		_model.stroke = skill
+		_model.broad_cut = multiple and skill == "power_strike"
 	var t := clampf(phase, 0.0, 1.0)
 	if skill == "mend":
 		_model.pose("offer" if preparing else "release", t, facing)

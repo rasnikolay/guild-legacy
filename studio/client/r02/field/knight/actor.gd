@@ -65,6 +65,7 @@ var _flutter: float
 var _belt: float
 var dash := Vector2.ZERO
 var stroke := ""
+var broad_cut := false
 var _defensive := false
 var _ready_blocks := 0
 var _school_move := ""
@@ -189,6 +190,8 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_load = smoothstep(-1.0, -0.44, t) * (1.0 - release)
 	_drive = release * (1.0 - smoothstep(0.24, 1.0, t))
 	_follow = _pulse(t, 0.0, 0.14, 0.38)
+	if broad_cut:
+		_follow = _pulse(t, 0.0, 0.29, 0.72)
 	_kick = _pulse(t, 0.12, 0.34, 0.73)
 	var guard_weight := (1.0 - _down) * (1.0 - _drive) * (1.0 - _hurt)
 	var crouch := guard_weight * (1.6 if _defensive else 0.0) + _parry * 3.2
@@ -202,7 +205,9 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	var settle := _pulse(_phase, 0.64, 0.80, 1.0) if action == "fall" else 0.0
 	var swing := _load if stroke == "sweep" else 0.0
 	var brace := _load if stroke == "brace_hit" else 0.0
-	var overhead := _load if stroke == "power_strike" else 0.0
+	var overhead := _load if stroke == "power_strike" and not broad_cut else 0.0
+	if broad_cut:
+		swing += _load
 	_hips = Vector2(1.65 * _step - 3.4 * _load + 4.7 * _drive - 3.8 * _hurt, -29)
 	_hips += Vector2(-9.0 * _down, 25.0 * _down + 5.0 * dip)
 	_hips += Vector2(-4, 3) * _absorb + Vector2(0, -2) * settle
@@ -222,6 +227,8 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 	_tilt += 0.24 * dip - 0.12 * settle - 0.16 * _absorb
 	_tilt -= 0.16 * _offer
 	_tilt += 0.19 * swing - 0.16 * brace - 0.12 * overhead
+	if broad_cut:
+		_tilt += 0.09 * _follow
 	_torso = _hips + Vector2(0, -19 - 0.9 * _breath + 2.0 * _hurt).rotated(_tilt)
 	_nod = 0.08 * _step + 0.13 * _load + 0.26 * _drive - 0.32 * _hurt - 1.37 * _down
 	_nod += 0.28 * _offer
@@ -245,7 +252,7 @@ func pose(action: String, phase: float, facing: Vector2) -> void:
 		_fist = _fist.lerp(_torso + Vector2(18, -4), guard_weight)
 	if stroke == "brace_hit":
 		_fist = _fist.lerp(_torso + Vector2(19, -6), maxf(brace, _drive))
-	elif stroke == "sweep":
+	elif stroke == "sweep" or broad_cut:
 		_fist += Vector2(-10, 4) * swing + Vector2(-5, -6) * _follow
 	if _parry > 0.0:
 		_fist = _fist.lerp(Vector2(14 - 4 * _absorb, -26 + 2 * _absorb), _parry)
@@ -306,6 +313,10 @@ func _weapon(t: float) -> void:
 			angle = -2.32
 		elif stroke == "basic":
 			chamber = Vector2(18, -40)
+	if broad_cut:
+		# Wind across the belt, then let the wrist carry past the same contact key.
+		chamber = Vector2(0, -35)
+		angle = -3.32
 	if _rear:
 		guard += Vector2(3, 5)
 		rest += 0.27

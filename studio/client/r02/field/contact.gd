@@ -160,6 +160,9 @@ func _trace() -> void:
 		bend.y += 52.0 if _tip.y > 0 else -52.0
 	elif _sweep:
 		bend -= side * (28.0 if secondary else 42.0)
+	elif fan and _move == "power_strike":
+		# A waist-high cut opens from one edge. Keep each endpoint on its own mark.
+		bend.y = _tip.y * 0.72
 	elif _brace or _move == "sunder":
 		bend = tail * 0.5
 	elif _move == "cover":
