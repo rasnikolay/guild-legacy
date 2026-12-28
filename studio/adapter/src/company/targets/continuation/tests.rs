@@ -321,3 +321,26 @@ fn остаток_после_зачёта_должен_совпасть_с_ли�
     assert_eq!(personal["milestones"][0]["missing_uses"], 1);
     assert_eq!(row["personal"]["missing_uses"], 1);
 }
+
+#[test]
+fn смена_источника_должна_оставить_прежнее_назначение_неизменным() {
+    let mut s = sample(false, false);
+    let n = s.sequence();
+    assert!(continuation(&s, n)["loot"].get("alternatives").is_none());
+    s.trails
+        .history
+        .wins
+        .insert(atlas_data::latest(4, 1).unwrap(), 1);
+    let before = s.clone();
+    let source = Source::read(&s, n).unwrap();
+    let goal = source.original.goal.unwrap();
+    let other = offer(&s, "map", atlas_data::get(4, 1).unwrap()).unwrap();
+    let index = other.loot.iter().position(|r| r.spec == goal).unwrap();
+    assert_eq!(
+        continuation(&s, n)["loot"]["alternatives"],
+        json!([{"route_id":4,"difficulty":1,"index":index}])
+    );
+    let d = other.select(&other.loot[index].goal_key).unwrap();
+    assert!(resume(&s, n, n, &command(d), None).is_err());
+    assert_eq!(s, before);
+}

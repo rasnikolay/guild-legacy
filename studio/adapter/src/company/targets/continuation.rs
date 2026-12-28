@@ -93,6 +93,30 @@ impl<'a> Source<'a> {
         Ok(d)
     }
 
+    // Только подсказки для нового назначения. Ключ выдаёт свежая карта.
+    fn alternatives(&self, s: &State) -> Vec<Value> {
+        let v = self.current.variant;
+        if self.original.key != self.current.grant || self.original.pool().is_err() {
+            return Vec::new();
+        }
+        atlas_data::variants()
+            .filter(|other| other.location_id == v.location_id && *other != v)
+            .filter_map(|other| {
+                let o = offer(s, "continue", other).ok()?;
+                if !o.repeat_reason.is_empty() || o.key.is_empty() {
+                    return None;
+                }
+                let index = o
+                    .loot
+                    .iter()
+                    .position(|row| Some(row.spec) == self.original.goal)?;
+                let d = o.select(&o.loot[index].goal_key)?;
+                Mission::new(d).ok()?;
+                Some(json!({"route_id":other.route,"difficulty":other.difficulty,"index":index}))
+            })
+            .collect()
+    }
+
     fn keep_target(&self) -> bool {
         self.target.is_some() && !self.found()
     }
@@ -126,11 +150,18 @@ pub fn continuation(s: &State, n: u64) -> Value {
         .map(|node| super::super::milestones::funding(s, node, blocked));
     let loot=source.original.goal.map(|spec|{
         let t=source.target;
-        json!({"hero_id":t.map(|t|t.hero.get().to_string()).unwrap_or_default(),
+        let mut row=json!({"hero_id":t.map(|t|t.hero.get().to_string()).unwrap_or_default(),
             "preset":t.map(|t|t.preset as usize),"previous_id":number(t.and_then(|t|t.previous)),
             "found_id":number(t.and_then(|t|t.found)),"stop":t.is_none_or(|t|t.stop),"reached":source.found(),
             "name":s.reward_preview(spec).map(|item|crate::gear::item_title(&item)).unwrap_or_default(),
-            "reason":loot_reason,"available":loot_reason.is_empty()})
+            "reason":loot_reason,"available":loot_reason.is_empty()});
+        if loot_reason.is_empty() {
+            let alternatives = source.alternatives(s);
+            if !alternatives.is_empty() {
+                row["alternatives"]=Value::Array(alternatives);
+            }
+        }
+        row
     });
     json!({"assignment_id":order.id.to_string(),"attempt_id":n.to_string(),
         "route_id":key.route,"difficulty":key.difficulty,"slots":source.formation.slots().map(|h|h.map(|id|id.get().to_string()).unwrap_or_default()),
