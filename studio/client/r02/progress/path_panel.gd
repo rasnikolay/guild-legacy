@@ -83,7 +83,7 @@ func present(view: Dictionary, account: Dictionary) -> void:
 	heroes.present(account)
 	_person = {}
 	_per_level = 0
-	if account.get("hero_id") == view.hero_id and view.path.hero_id == view.hero_id:
+	if account.get("hero_id") == view.hero_id and view.path.hero_id == view.hero_id and account.get("heroes") is Array:
 		var roster: Array = account.get("heroes", [])
 		var persons: Array = roster.filter(func(row): return row.get("id") == view.hero_id)
 		if persons.size() == 1 and persons[0].get("level") is String and persons[0].level.is_valid_int():
@@ -117,12 +117,12 @@ static func _count(value: Variant) -> int:
 
 
 func _milestone(mark: Dictionary) -> String:
-	var title := Personal.title(mark)
+	var title: String = Personal.title(mark)
 	var levels := _count(mark.get("missing_level"))
 	var needed := _count(mark.get("missing_uses"))
 	var uses := _count(mark.get("uses"))
 	var level := _count(mark.get("level"))
-	if levels < 0 or needed < 0 or uses < needed or level <= levels:
+	if levels < 0 or needed < 0 or uses < needed or level <= levels or not mark.get("reached") is bool:
 		return title
 	var line := "%s · ур. %d · зачёты %d/%d" % [title, level, uses - needed, uses]
 	if mark.reached:
@@ -134,12 +134,12 @@ func _milestone(mark: Dictionary) -> String:
 		var missing: int = next + (levels - 1) * _per_level if levels <= 2147483647 else -1
 		if not _stale and missing > 0 and current == str(level - levels) and next > 0 and next <= _per_level and (
 				not _person.has("xp_capacity") or missing <= _count(_person.xp_capacity)):
-			left.append("%d опыта" % missing)
+			left.append("До уровня — %d опыта" % missing)
 		else:
-			left.append("уровней %d" % levels)
+			left.append("Осталось уровней — %d" % levels)
 	if needed > 0:
-		left.append("зачётов %d" % needed)
-	return line + ("\nЕщё " + " · ".join(left) if not left.is_empty() else "")
+		left.append("Осталось зачётов — %d" % needed)
+	return line + ("\n" + " · ".join(left) if not left.is_empty() else "")
 
 
 func _render(index: int) -> void:
