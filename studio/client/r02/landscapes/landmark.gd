@@ -12,27 +12,48 @@ const SHALE := Color("779699")
 
 # Only the departure identifies the work. Neither the scenery nor the
 # location alone is a key, and a header cannot override the battle.
-static func matches_bundle(row: Dictionary, run: Dictionary = {}) -> bool:
-	for key: String in BUNDLE_FIELDS:
-		var expected: Variant = BUNDLE_FIELDS[key]
-		if row.get(key) != expected or run.get(key, expected) != expected:
-			return false
-	return true
+static func harbor_task(row: Dictionary, run: Dictionary = {}) -> int:
+	var live := not run.is_empty()
+	if not live and row.get("unlocked") != true:
+		return -1
+	var task: Variant = row.get("route_id", run.get("route_id")) if live else row.get("id")
+	if task == BUNDLE_ROUTE:
+		# The arena supplies the whole key. The current assignment repeats
+		# scene, difficulty and condition, but not battle or grant version.
+		if live and (row.get("route_id") != task or run.get("route_id") != task
+				or row.get("room") != run.get("room")
+				or row.get("order") != null or run.get("order") != null):
+			return -1
+		for key: String in BUNDLE_FIELDS:
+			var expected: Variant = BUNDLE_FIELDS[key]
+			if row.get(key) != expected or (run.has(key) and run[key] != expected):
+				return -1
+			if live and key in ["scene_id", "difficulty", "condition"] and not run.has(key):
+				return -1
+		return BUNDLE_ROUTE
+	if task != 3 and task != 4:
+		return -1
+	if not live:
+		return int(task) if row.get("location_id") == 10 else -1
+	# Original departures also work with the shorter historical header.
+	var condition: Variant = row.get("condition", run.get("condition"))
+	var expected_fields := {"location_id":10, "scene_id":task, "route_id":task,
+			"condition":condition, "difficulty":1 if condition == "fortified" else 0}
+	for key: String in expected_fields:
+		if (row.get(key, run.get(key)) != expected_fields[key]
+				or run.get(key, expected_fields[key]) != expected_fields[key]):
+			return -1
+	return int(task)
 
 
 # Draw only the selected, open departure. The same seal fits a 76×76
 # inset on a comparison card and the existing 80×80 map focus.
 static func harbor(canvas: CanvasItem, route: Dictionary, center: Vector2) -> bool:
-	if route.get("unlocked") != true or route.get("location_id") != 10:
-		return false
-	var task: Variant = route.get("id")
-	if task == BUNDLE_ROUTE:
-		if not matches_bundle(route):
-			return false
-	elif task != 3 and task != 4:
+	var task := harbor_task(route)
+	if task < 0:
 		return false
 	var level: Variant = route.get("difficulty")
-	harbor_seal(canvas, center, int(task), int(level) if level == 0 or level == 1 else -1)
+	harbor_seal(canvas, center, task, int(level) if level == 0 or level == 1 else -1)
 	return true
 
 

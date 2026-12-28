@@ -72,21 +72,10 @@ func _harbor_run(view: Dictionary) -> bool:
 	var condition: Variant = view.get("condition", run.get("condition"))
 	if condition != ("fortified" if _hard else "normal"):
 		return false
-	var route: Variant = run.get("route_id")
-	if route == Landmark.BUNDLE_ROUTE:
-		if (_hard or _scene != Landmark.BUNDLE_FIELDS.scene_id or view.get("route_id") != route
-				or view.get("room") != run.room or view.get("order") != null or run.get("order") != null
-				or not Landmark.matches_bundle(view, run)):
-			return false
-		_task = Landmark.BUNDLE_ROUTE
-		return true
-	var expected := {"location_id":10, "scene_id":_scene, "route_id":_scene,
-			"condition":condition, "difficulty":1 if _hard else 0}
-	for key: String in expected:
-		if view.get(key,run.get(key)) != expected[key] or run.get(key,expected[key]) != expected[key]:
-			return false
-	_task = _scene
-	return true
+	if view.get("scene_id", run.get("scene_id")) != _scene:
+		return false
+	_task = Landmark.harbor_task(view, run)
+	return _task >= 0
 
 
 func show_order(key: String, secured: bool) -> void:
