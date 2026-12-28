@@ -149,8 +149,13 @@ func _select(index: int) -> void:
 			for i in 2:
 				var target: Dictionary = first.remaining[i]
 				changes.append("№%d  %d→%d" % [target.id, target.hp, next.remaining[i].hp])
-			_group.text = "Прогноз · здоровье до и после заточки\nШаг %d    %s\nВесь залп    %s" % [
-					first.tick, "   ".join(changes), "   ".join(values)]
+			var heading := "Прогноз · здоровье до и после заточки"
+			if first.remaining == next.remaining and a.remaining == b.remaining:
+				heading = "Здоровье целей не изменится от заточки"
+				changes = PackedStringArray([Opening.pair_hp(first.remaining)])
+				values = PackedStringArray([Opening.pair_hp(a.remaining)])
+			_group.text = "%s\nШаг %d    %s\nВесь залп    %s" % [
+					heading, first.tick, "   ".join(changes), "   ".join(values)]
 	elif not _single.present(a, b):
 		return
 	_strike.text = "Обычный удар по цели со щитом · %d → %d" % [offer.before.shielded, offer.after.shielded]

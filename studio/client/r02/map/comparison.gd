@@ -161,14 +161,15 @@ func invalidate(message: String) -> void:
 		_back.grab_focus()
 
 
-func receive(view: Dictionary, error := "") -> bool:
+func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bool:
 	if not _waiting:
 		return false
 	_waiting = false
 	if not error.is_empty():
 		invalidate(error)
 		return false
-	if (_stale or view.get("hero_id") != _request.hero_id or view.get("room") != _request.room
+	if (_stale or (current_slots != null and current_slots != _request.slots)
+			or view.get("hero_id") != _request.hero_id or view.get("room") != _request.room
 			or not view.get("sets") is Array or view.sets.size() != 2
 			or view.get("route_id") != _route.x or view.get("difficulty") != _route.y):
 		invalidate("Условия изменились. Откройте сравнение заново.")
@@ -177,7 +178,9 @@ func receive(view: Dictionary, error := "") -> bool:
 	_blade.present(view, int(_request.room), _return_enabled and view.get("sharpen_return_enabled", true) == true,
 			_leader(_request, _route), _preferred_item)
 	_inspect.visible = _rows.any(func(row): return row.get("preview") is Dictionary and not Volley.remaining(row.preview.get("opening")).is_empty())
-	_note.text = "Предварительная оценка без смены вещей. В обоих вариантах остальные герои сохраняют своё снаряжение."
+	_note.text = "Оценка для одного строя. Победа не гарантирована."
+	if _blade.visible:
+		_note.text += " Внизу — заточка надетой вещи без смены набора."
 	for i in 2:
 		var row: Dictionary = view.sets[i]
 		var panel := _columns[i]
@@ -186,7 +189,12 @@ func receive(view: Dictionary, error := "") -> bool:
 		panel.add_text("%d · %s\n\n" % [int(row.preset) + 1, row.name])
 		panel.pop()
 		var sweep := _sweep(row, _request, _route)
-		panel.add_text(_description(row, not sweep.is_empty(), _leader(_request, _route)))
+		var leader := _leader(_request, _route)
+		if not leader.is_empty():
+			panel.push_font_size(17)
+		panel.add_text(_description(row, not sweep.is_empty(), leader))
+		if not leader.is_empty():
+			panel.pop()
 		if not sweep.is_empty():
 			SweepPreview.append_to(panel, sweep)
 		panel.add_text("\n\n" + row.skills + "\n\n" + "\n".join(row.items))

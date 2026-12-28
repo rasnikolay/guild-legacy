@@ -563,7 +563,7 @@ func receive_cycles(view: Dictionary) -> void:
 
 
 func receive_comparison(view: Dictionary) -> void:
-	if _comparison.visible and _comparison.receive(view):
+	if _comparison.visible and _comparison.receive(view, "", _party.slots):
 		_blade = {}
 		var options: Variant = view.get("sharpen_options", [view.get("sharpen")])
 		if _blade_enabled and options is Array:
