@@ -74,6 +74,15 @@
 <stop offset="0.50" stop-color="#081421" stop-opacity=".04"/>
 <stop offset="1.00" stop-color="#061322" stop-opacity=".53"/>
 </radialGradient>
+<linearGradient id="riverAir" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#7698a9"/>
+<stop offset=".76" stop-color="#add0c5"/>
+<stop offset="1" stop-color="#70aaa3"/>
+</linearGradient>
+<linearGradient id="bank" x1="0" y1="0" x2=".15" y2="1">
+<stop offset="0" stop-color="#577580"/>
+<stop offset="1" stop-color="#31545b"/>
+</linearGradient>
 </defs>
 <path fill="url(#sea)" opacity="1" d="M0 0H1280V720H0Z"/>
 <ellipse cx="320" cy="125" rx="420" ry="145" fill="url(#pool)" opacity="1"/>
@@ -357,6 +366,25 @@
 <path fill="#fffbbc" opacity="0.1" d="M487.1 81.7 499.9 78.3 520.3 80 496.7 80.8Z"/>
 <path fill="#90d4c8" opacity="0.4" d="M366.3 187.2 379.7 183.8 401.2 185.5 376.4 186.3Z"/>
 <path fill="#90d4c8" opacity="0.2" d="M132 71.7 134.4 69.1 138.2 70.4 133.8 71Z"/>
+<!-- Above the wharf, the river bends back between a wooded spur and sunlit limestone. -->
+<g id="riverBend">
+<path fill="url(#riverAir)" d="M0 0H1280V125L808 132 583 129 0 135Z"/>
+<path fill="#658996" d="M0 0H301L390 47 456 37 543 75 589 61 636 72 746 32 790 42 892 0H1280V111H0Z"/>
+<path fill="#88a8ac" d="M249 52L378 66 453 42 402 68 509 79 545 74 588 81 622 76 717 80 869 41 732 97 474 99Z"/>
+<path fill="#537b82" d="M0 5L207 33 310 78 402 75 459 90 552 94 626 104 492 110 0 119Z"/>
+<path fill="#608786" d="M1280 9L978 56 856 66 783 89 692 92 637 105 728 109 941 106 1280 116Z"/>
+<path fill="#a5ae89" d="M0 104L560 101Q696 105 637 111T669 123L378 128 0 122Z"/>
+<path fill="#c6bd8b" d="M1280 109L641 102Q718 109 657 113T800 123L1280 128Z"/>
+<path fill="#d0dbb7" d="M626 103Q701 107 643 112T730 122Q617 119 650 113T626 103Z"/>
+<path fill="url(#bank)" d="M0 0H116L213 54 285 64 335 92 426 96 486 115 573 124 459 130 271 131 161 143 0 146Z"/>
+<path fill="#758f7a" d="M267 69L334 93 418 97 457 109 372 103 350 108 301 94Z"/>
+<path fill="#284c56" d="M293 121L331 111 340 90 346 106 351 99 356 110 375 107 382 90 385 102 391 96 396 112 426 114 431 103 435 113 441 107 446 116 517 121 551 126 411 128Z"/>
+<path fill="#829086" d="M741 121L815 103 860 81 906 76 960 48 1008 42 1052 0H1280V142L985 131 852 129Z"/>
+<path fill="#d7bb88" d="M758 119L819 101 862 81 905 76 873 88 853 108 854 94 832 104 799 116ZM904 99L928 72 963 48 1009 42 1054 0H1097L1031 61 969 66 950 87 957 64Z"/>
+<path fill="#55716d" d="M838 121L893 96 906 83 901 98 964 78 985 58 980 76 1067 45 1160 10 1280 15V140L1074 137 922 124Z"/>
+<path fill="#304f55" d="M756 125L807 117 823 103 827 115 831 111 838 117 858 113 866 96 871 110 878 104 885 111 938 101 1083 92 1280 45V147L1163 142 959 133Z"/>
+<path fill="#ebda9f" opacity=".77" d="M395 130L573 124 526 129 448 131ZM757 125L933 131 822 130Z"/>
+</g>
 <path fill="url(#timber)" opacity="1" d="M0 199L1280 183V720H0Z"/>
 <g transform="translate(-235 194) rotate(0) scale(1)">
 <path fill="url(#timber)" opacity="1" d="M1 1 415 0 418 25 411 30 3 29Z"/>
