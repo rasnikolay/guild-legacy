@@ -191,13 +191,6 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 				links.append({"text":line, "hero_id":victim.hero_id, "name":victim.name, "kind":key})
 			else:
 				lines.append(line)
-	if row.get("pair") == "guard" and row.has("pair_spent"):
-		var label := "Связка «Защита»"
-		if not row.pair_spent:
-			lines.append(label + " · не израсходована")
-		else:
-			var amount := int(row.get("pair_blocked", 0))
-			lines.append(label + " · израсходована. " + ("Поглощено %d (уже в блоке)." % amount if amount > 0 else "Урон не уменьшился."))
 	var leaders := PackedStringArray()
 	for key in row.get("leading_threats", []):
 		if THREATS.has(key):
@@ -301,10 +294,39 @@ static func _recorded(view: Dictionary, member: Dictionary) -> bool:
 	return owners == 1
 
 
-# pair_results описывает только последний зал этой попытки. Сам факт
-# срыва не доказывает, сколько шагов оставалось до готовности приёма.
-static func tempo(view: Dictionary, member: Dictionary) -> String:
-	if member.get("pair") != "tempo" or not member.get("pair_spent") is bool or not _recorded(view, member):
+# pair_results относится к последнему залу. Ни выбор пассивной защиты
+# строя, ни best_guard союзника не дают числа поглощения связки владельца.
+static func _guard_effect(member: Dictionary) -> String:
+	var amount := counter(member, "pair_blocked")
+	var total := counter(member, "blocked")
+	var report: Variant = member.get("threat_report")
+	if not report is Dictionary or amount < 0 or amount > 3 or amount > total:
+		return ""
+	var incoming := counter(report.get("flank"), "contacts")
+	var blocked := counter(report.get("flank"), "blocked")
+	if (incoming < 0 or blocked < amount or blocked > total
+			or (member.has("pair_ticks") and counter(member, "pair_ticks") != 0)
+			or counter(member, "brace_blocked") > total - amount):
+		return ""
+	var label := "№%s · зал %d · связка «Защита»" % [member.hero_id, member.room]
+	if not member.pair_spent:
+		return label + " не израсходована." if amount == 0 else ""
+	if incoming == 0:
+		return ""
+	if amount == 0:
+		return label + " · первый обход дошёл, дополнительного поглощения нет."
+	return label + " · первый обход · поглощено %d из %d ед. общего блока за зал." % [amount, total]
+
+
+static func pair_effect(view: Dictionary, member: Dictionary) -> String:
+	if not member.get("pair_spent") is bool or not _recorded(view, member):
+		return ""
+	if member.get("pair") == "guard":
+		for key in ["id", "assignment_id"]:
+			if view.has(key) and view[key] != view.get("run_id"):
+				return ""
+		return _guard_effect(member)
+	if member.get("pair") != "tempo":
 		return ""
 	var id: String = member.hero_id
 	var room := int(member.room)
@@ -412,7 +434,7 @@ static func comparison(view: Dictionary, index: int) -> String:
 			and view.battle.get("focused_power") is bool
 			and prior.battle.get("focused_power") == view.battle.focused_power
 			and not tempo(view, now).is_empty()):
-		var previous := tempo(prior, old)
+		var previous := pair_effect(prior, old)
 		if not previous.is_empty():
 			lines.append("Попытка №%s · %s" % [prior.attempt_id, previous])
 	return "\n".join(lines)
