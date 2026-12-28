@@ -406,7 +406,10 @@ func _show_facts(route: Dictionary) -> void:
 	var risk: Variant = route.get("risk")
 	if risk is Dictionary and risk.has("final_shield") and risk.has("hp_bonus_percent"):
 		_line("Условия пути" if base.is_empty() else "Что изменится · к обычной",GOLD,"danger")
-		_line("Здоровье врагов +%d%%" % risk.hp_bonus_percent if risk.hp_bonus_percent else "Обычное здоровье врагов",Interface.IVORY)
+		if risk.hp_bonus_percent > 0:
+			_line("Здоровье врагов +%d%%" % risk.hp_bonus_percent,Interface.IVORY)
+		else:
+			_line(route.get("danger",""),Interface.IVORY)
 		var prior: Variant = base.get("risk")
 		_line("Щит в финале " + _amount(risk.final_shield,prior.get("final_shield") if prior is Dictionary else null),Interface.IVORY,"shield")
 		var left := final_shield(route)
@@ -449,7 +452,7 @@ func _show_facts(route: Dictionary) -> void:
 		_line("Повтор · " + route.repeat_reason, COPPER)
 	if not _objective.visible:
 		_line(route.get("goal",""), Interface.IVORY)
-	if risk is Dictionary:
+	if risk is Dictionary and risk.get("hp_bonus_percent",0) > 0 and risk.has("final_shield"):
 		_line(route.get("danger",""),Interface.IVORY)
 	var record := "Побед · " + str(route.get("wins","0"))
 	if not str(route.get("best","")).is_empty():
