@@ -106,6 +106,17 @@ var _return_id := ""
 var _keep_quality := ""
 
 
+func _fit_stage() -> void:
+	if not is_inside_tree() or size.x <= 0 or size.y <= 0: return
+	# Фиксированная панель центрируется в доступной области склада.
+	var ratio := size / _stage.size
+	_stage.scale = Vector2.ONE * minf(1.0, minf(ratio.x, ratio.y))
+	# С учётом keep сохраняем цель от 40 пикселей в пределах шапки.
+	var pixels := get_viewport().get_final_transform().get_scale() * _stage.scale
+	var height := _back.size.y * minf(pixels.x, pixels.y)
+	_back.scale = Vector2.ONE * clampf(40.0 / maxf(height, 1.0), 1.0, 1.6)
+
+
 func _ready() -> void:
 	GuildUI.apply(self)
 	var bg := ColorRect.new()
@@ -118,6 +129,7 @@ func _ready() -> void:
 	_stage.offset_top = -360
 	_stage.offset_right = 640
 	_stage.offset_bottom = 360
+	_stage.pivot_offset = _stage.size * 0.5
 	_title = _label(_stage, Rect2(100, 16, 356, 50), 26, GOLD)
 	heroes.mount(_stage, Rect2(232, 20, 224, 44), "bag")
 	heroes.requested.connect(_change_hero)
@@ -133,6 +145,10 @@ func _ready() -> void:
 	_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_balance.mouse_filter = MOUSE_FILTER_PASS
 	_back = _button(_stage, Rect2(36, 20, 48, 44), "Назад   Esc", _leave, "back")
+	_back.pivot_offset = _back.size * Vector2(0.75, 0.5)
+	resized.connect(_fit_stage)
+	get_viewport().size_changed.connect(_fit_stage)
+	_fit_stage()
 	_place(_stage, _filters, Rect2(36, 84, 1208, 46))
 	_filters.add_theme_constant_override("separation", 12)
 	_search.placeholder_text = "Название, № или свойство"
