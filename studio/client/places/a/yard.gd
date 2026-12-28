@@ -10,6 +10,7 @@ const DRILL := preload("res://r02/insignia/guild_drill.svg")
 const SHOP := preload("res://places/a/workshop.svg")
 const GLOW := preload("res://features/room_details/light.svg")
 const ORIGIN := Vector2(922, 198)
+const HEARTH := ORIGIN + Vector2(149, 129)
 const IRON := Color("#20242b")
 const EMBER := Color("#ff9a42")
 const ANVIL := Vector2(88, 136)
@@ -77,7 +78,7 @@ func _draw() -> void:
 	draw_set_transform(ORIGIN)
 	draw_texture_rect(SHOP, Rect2(0, 0, 240, 180), false, shade)
 	if _forge:
-		_fire(day)
+		_fire()
 		_smith(shade)
 		_bellows(shade)
 	else:
@@ -113,12 +114,18 @@ func _smoke(day: float) -> void:
 		draw_texture_rect(GLOW, Rect2(point - extent, extent * 2.0), false, Color(tone, fade))
 
 
-func _fire(day: float) -> void:
-	var center := Vector2(149, 129)
+func firelight() -> float:
+	if not _forge:
+		return 0.0
+	var day := _sun * (1.0 - 0.54 * _rain)
 	var pulse := 0.5 + 0.29 * sin(8.0 * _time) + 0.21 * sin(13.0 * _time)
-	var strength := 0.66 - 0.35 * day + 0.16 * pulse
+	return 0.66 - 0.35 * day + 0.16 * pulse
+
+
+func _fire() -> void:
+	var center := HEARTH - ORIGIN
 	draw_texture_rect(GLOW, Rect2(center - Vector2(65, 50), Vector2(130, 100)),
-			false, Color(EMBER, strength))
+			false, Color(EMBER, firelight()))
 	for i in range(-2, 3):
 		var base := center + Vector2(i * 3.2, 1.0)
 		var tip := base + Vector2(2.0 * sin(_time * 6.0 + i),
@@ -194,7 +201,7 @@ func _banner(shade: Color) -> void:
 
 
 func _wet_stone(day: float) -> void:
-	var center := ORIGIN + Vector2(149, 129)
+	var center := HEARTH
 	var light := (0.32 + 0.68 * _rain) * (1.0 - 0.61 * day)
 	for i in 16:
 		var t := i / 16.0

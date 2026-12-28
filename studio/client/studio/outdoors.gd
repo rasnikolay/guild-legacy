@@ -153,7 +153,7 @@ func _apply() -> void:
 	$Actors/Hero.visible = not home or not _has_snapshot
 	if home and _has_snapshot:
 		if $Residents.visible:
-			$Residents.seek(seconds, _sky)
+			$Residents.seek(seconds, _sky, $Yard.firelight() * (1.0 - $B.modulate.a) if $Yard.visible else 0.0)
 	elif home:
 		$Actors/Hero.contact_adjustment = 0.0
 		$Actors/Hero.brace = 0.0

@@ -2,6 +2,7 @@ extends Node2D
 
 const Knight := preload("res://r02/field/knight/actor.gd")
 const Company := preload("res://r02/insignia/company.gd")
+const Yard := preload("res://places/a/yard.gd")
 const PLACES := [Vector2(854, 472), Vector2(765, 377), Vector2(994, 478)]
 const FORECOURT := [Vector2(-166, 6), Vector2(0, -18), Vector2(171, -5)]
 const DIRECTIONS: Array[Vector2] = [Vector2(-0.74, 0.62), Vector2(0.78, 0.62), Vector2(0.65, 0.76)]
@@ -18,6 +19,7 @@ var _arrivals: Dictionary[int, float] = {}
 var _departures: Dictionary[int, float] = {}
 var _time := -1.0
 var _sky := Vector3.ZERO
+var _warmth := [0.0, 0.0, 0.0]
 var forecourt := false:
 	set(value):
 		if value != forecourt:
@@ -90,7 +92,7 @@ func present(rows: Array, reset: bool, seconds: float) -> void:
 	visible = not rows.is_empty()
 
 
-func seek(seconds: float, sky: Vector3) -> void:
+func seek(seconds: float, sky: Vector3, fire: float) -> void:
 	var sample_time := floorf(seconds * 30.0) / 30.0
 	if _time == sample_time or (_time >= 0.0 and not _occupied and _departures.is_empty()):
 		return
@@ -101,7 +103,6 @@ func seek(seconds: float, sky: Vector3) -> void:
 		var figure := _figures[i]
 		if not figure.visible:
 			continue
-		figure.modulate = light
 		var at := _place(i)
 		var heading: Vector2 = DIRECTIONS[i].normalized()
 		var age := _time - float(_arrivals.get(i, -10.0))
@@ -115,6 +116,11 @@ func seek(seconds: float, sky: Vector3) -> void:
 				_arrivals.erase(i)
 			figure.position = at
 			figure.pose("idle", fposmod(_time * (0.50 + i * 0.043) + i * 0.37, 1.0), heading)
+		# Compare in courtyard coordinates, even in the tighter group framing.
+		var distance := (transform * figure.position).distance_to(Yard.HEARTH)
+		var warm := fire * (1.0 - smoothstep(104.0, 344.0, distance))
+		_warmth[i] = warm
+		figure.modulate = light.lerp(Color(1.23, 1.01, 0.89), warm * 0.62)
 	for i: int in _departures.keys():
 		if _time - _departures[i] >= TRAIL:
 			_departures.erase(i)
@@ -129,6 +135,12 @@ func _draw() -> void:
 			var base := figure.position
 			var sun := _sky.x * (1.0 - 0.74 * _sky.y)
 			var cast := Vector2(lerpf(-0.54, 0.39, sun), 0.34)
+			var warm: float = _warmth[i]
+			if warm > 0.0:
+				var away := (transform * base - Yard.HEARTH).normalized()
+				cast = cast.lerp(away * Vector2(0.78, 0.44), warm)
+				if _sky.y > 0.05:
+					_glint(figure, warm * _sky.y)
 			figure.cast_on(self, base, cast, 0.12 + 0.13 * sun, 0.27 * _sky.y)
 			draw_set_transform(base, 0, Vector2(1.0, 0.39))
 			draw_circle(Vector2.ZERO, 16.0 * size, Color(INK, 0.24 + 0.08 * sun), true, -1, true)
@@ -137,6 +149,19 @@ func _draw() -> void:
 				_land(i, _time - _arrivals[i])
 		elif _departures.has(i):
 			_tracks(i, clampf((_time - _departures[i]) / TRAIL, 0.0, 1.0))
+
+
+func _glint(figure: Knight, strength: float) -> void:
+	# Broken reflections follow the actual mirrored blade in Knight.cast_on.
+	var mirror := figure.scale * Vector2(1.0, -0.62)
+	var start := figure.position + mirror * figure.blade_base()
+	var end := figure.position + mirror * figure.blade_tip()
+	for i in 3:
+		var t := 0.28 + i * 0.3 + 0.06 * sin(_time * 4.0 + i)
+		var at := start.lerp(end, t)
+		var span := Vector2.RIGHT * (6 - i)
+		draw_line(at - span, at + span, Color(Yard.EMBER, strength * 0.76), 2.4, true)
+		draw_line(at, at + span * 0.6, Color("#ffe4a3", strength), 1.2, true)
 
 
 func _land(index: int, elapsed: float) -> void:
