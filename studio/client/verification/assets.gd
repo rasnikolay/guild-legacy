@@ -40,6 +40,25 @@ func _initialize() -> void:
 	if clips != 16 or loops != 3:
 		_fail("В архиве осталось записей %d, из них зацикленных %d" % [clips, loops])
 		return
+	# Картины загружаются по запросу. Открытие PackedScene их не проверяет.
+	var catalog = load("res://r02/landscapes/atlas.gd")
+	if catalog == null:
+		_fail("Не найден атлас поля")
+		return
+	for scene_id in range(10):
+		var image: Texture2D = catalog.painting(scene_id)
+		if image == null or image.get_width() <= 0 or image.get_height() <= 0:
+			_fail("Не открылась картина поля %d" % scene_id)
+			return
+		var preview: Texture2D = catalog.preview(scene_id)
+		if preview is AtlasTexture:
+			var bounds := Rect2(Vector2.ZERO, image.get_size())
+			if preview.atlas != image or not preview.region.has_area() or not bounds.encloses(preview.region):
+				_fail("Неверная область превью поля %d" % scene_id)
+				return
+		elif preview != image:
+			_fail("Не открылось превью поля %d" % scene_id)
+			return
 	print("GL_RESOURCES_CHECK_OK")
 	quit(0)
 
