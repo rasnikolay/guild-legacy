@@ -67,6 +67,30 @@ func _price(skills) -> bool:
 		and not skills._offer.effect.is_empty() and skills._detail.text.contains(skills._offer.effect) and _unspent()
 
 
+# Только проверка ссылок на вымышленных ответах, без изменения кампании.
+func _lesson_links() -> bool:
+	const Briefing := preload("res://studio/briefing.gd")
+	var lesson := {"training":false, "watch":false, "infirmary":false, "action_ids":["training"]}
+	var chapter := {"stage":"complete", "lesson":lesson}
+	var home := {"briefing":chapter}
+	var action := {"id":"training", "selected":false, "available":false}
+	var view := {"skills":{"actions":[action]}, "support_enabled":true}
+	if not _check(Briefing.fresh_lesson("training", home, view), "При нехватке средств условия должны остаться видны"):
+		return false
+	lesson.training = true
+	lesson.action_ids = ["watch", "infirmary"]
+	for id in ["watch", "infirmary"]:
+		action.id = id
+		if not _check(Briefing.fresh_lesson(id, home, view), "Нужна точная ссылка на выбранный урок"):
+			return false
+		lesson[id] = true
+		if not _check(not Briefing.fresh_lesson(id, home, view), "Оплаченное действие не должно открыться повторно"):
+			return false
+	lesson.action_ids = []
+	return _check(Briefing.lessons(chapter).is_empty() and Briefing.lessons({}).is_empty(),
+		"Без актуальных условий не должно быть ссылок на уроки")
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var home := OS.get_environment("HOME")
@@ -146,5 +170,6 @@ func _run() -> void:
 	if not _check(skills.selected == "sweep" and skills._actions.sweep.available
 			and skills._preview.is_visible_in_tree() and not skills._preview.disabled,
 			"Должна открыться проверка нового действия"): return
+	if not _lesson_links(): return
 	print("GL_STUDY_ENTRY_CHECK_OK")
 	quit(0)
