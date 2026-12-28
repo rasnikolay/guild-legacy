@@ -110,11 +110,37 @@ static func pursuing(row: Dictionary, goal: Dictionary) -> bool:
 	return goal.get("id") is String and not goal.id.is_empty() and not goal.get("selected",false) and row.get("until_focus") == goal.id and row.get("repeat") == true and row.get("assignment_id") == row.get("id") and row.get("id") is String and not row.id.is_empty()
 
 
+static func series_goal(row: Dictionary, short := false) -> String:
+	var info: Variant = row.get("series_focus")
+	if (not info is Dictionary or not info.get("id") is String or info.id.is_empty()
+			or info.id != row.get("until_focus") or not info.get("title") is String or info.title.is_empty()
+			or not info.get("selected") is bool or not info.get("funded") is bool or not info.get("missing") is Dictionary
+			or not row.get("id") is String or row.id.is_empty() or row.get("assignment_id") != row.id):
+		return ""
+	for field in ["gold","metal"]:
+		var n: Variant = info.missing.get(field)
+		if not (n is int or n is float) or n < 0 or n > 4294967295 or n != int(n):
+			return ""
+	var title: String = "Цель серии · " + info.title
+	if short:
+		return title
+	if info.selected:
+		return title + " · уже оплачено"
+	if info.funded:
+		return title + " · сейчас хватает средств"
+	return title + " · сейчас не хватает %d зол. / %d мет." % [info.missing.gold,info.missing.metal]
+
+
 static func _assignment(row: Dictionary, goal := {}) -> String:
 	var parts := PackedStringArray()
 	if row.get("goal_name") is String and not row.goal_name.is_empty():
 		parts.append("Цель · " + row.goal_name)
-	if pursuing(row,goal) and goal.get("title") is String:
+	var series := series_goal(row)
+	if not series.is_empty():
+		parts.append(series)
+		if goal.get("id") != row.until_focus and goal.get("title") is String:
+			parts.append("Закреплено отдельно · " + goal.title)
+	elif pursuing(row,goal) and goal.get("title") is String:
 		parts.append("До цели · " + goal.title)
 	var paid: Variant = row.get("income")
 	if paid is Dictionary and row.get("assignment_id") == row.get("id") and row.has("id") and paid.get("gold") is String and paid.get("metal") is String:
@@ -223,7 +249,7 @@ func present(home: Dictionary, current := "") -> void:
 			var strip := b.get_child(0) as Strip
 			strip.visible = row.get("paused") is bool
 			if strip.visible:
-				strip.present(row.slots, roster, int(row.scene_id), held or row.paused, false)
+				strip.present(row.slots, roster, int(row.scene_id), row.paused, false)
 			who = _party(row.slots, names, home.get("hero_id", ""))
 			var caption := _names[i]
 			caption.text = who
@@ -231,7 +257,12 @@ func present(home: Dictionary, current := "") -> void:
 				caption.text += " · " + task
 				var font := caption.get_theme_font("font")
 				if font.get_string_size(caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x > caption.size.x:
-					caption.text = numbers(row.slots) + " · " + task
+					var series := series_goal(row,true)
+					caption.text = numbers(row.slots) + " · " + (task if series.is_empty() else series)
+					if not series.is_empty() and task.contains("За серию · Получено "):
+						var with_income := caption.text + " · " + task.substr(task.rfind("Получено "))
+						if font.get_string_size(with_income,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x <= caption.size.x:
+							caption.text = with_income
 			b.text = "%s\n%s" % [where, "Смотреть" if action.is_empty() else action + " · Смотреть"]
 		b.tooltip_text = "%s · %s" % [who, where]
 		if not status.is_empty():

@@ -7,6 +7,7 @@ signal find_requested(source: Dictionary)
 const Series := preload("res://r02/bag/series.gd")
 var _actions: Array[Button] = []
 
+const Runs := preload("res://studio/runs.gd")
 const Strip := preload("res://r02/insignia/party_strip.gd")
 var _list := VBoxContainer.new()
 var _read := {}
@@ -115,6 +116,10 @@ func finish_break(saved: Dictionary, home: Dictionary) -> void:
 			entry.attempt_id = row.attempt_id
 			entry.end = {"cycles":current.cycles, "wins":current.wins, "losses":current.losses,
 				"gold":current.gold, "metal":current.metal}
+			var auto := _increase(old,current,"auto_metal")
+			if auto > 0 and auto <= metal:
+				entry.end.auto_metal = current.auto_metal
+				entry.text += " · из них от авторазбора %d" % auto
 		if cycles == 0:
 			if not entry.has("campaign") or row.has("won") or row.attempt_id != start.attempt or gold != 0 or metal != 0:
 				continue
@@ -429,6 +434,18 @@ func open() -> void:
 			var hint := "Тыл №%s" % window.hero_id if not window.is_empty() else "Разбор зала %d" % rooms[0].battle.room
 			b.text = "%s%s\n%s · №%s" % [fresh, outcome, hint, row.id]
 			b.tooltip_text += "\n" + (preload("res://r02/receipt/episodes.gd").caption(window) if not window.is_empty() else hint)
+		var series := Runs.series_goal(row)
+		if not series.is_empty():
+			b.tooltip_text += "\n" + series
+			if row.get("repeat") == true:
+				b.tooltip_text += " · повтор включён"
+			if row.get("stop_reason") == "На момент остановки условие по средствам было выполнено.":
+				b.tooltip_text += "\n" + row.stop_reason
+				if source.is_empty():
+					b.text = b.text.get_slice("\n",0) + "\nПри остановке хватало"
+			elif source.is_empty() and rooms.is_empty() and window.is_empty():
+				b.text = b.text.get_slice("\n",0) + "\n" + Runs.series_goal(row,true)
+			b.accessibility_description = b.tooltip_text
 		b.pressed.connect(_choose.bind(identity, b))
 		if not shift.is_empty() and row.get("shift") == shift:
 			var action := _append_note(identity,shift)
