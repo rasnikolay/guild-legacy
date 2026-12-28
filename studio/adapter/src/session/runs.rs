@@ -1139,19 +1139,30 @@ mod capacity {
 
     #[test]
     fn первая_булавка_должна_сниматься_при_неявной_остановке_до_разбора() {
-        release_at(99, None);
+        release_at(99, None, None);
     }
 
     #[test]
     fn первая_разгрузка_должна_вместить_булавку_и_метку_на_границе_резерва() {
         for revision in [98, 99] {
             for gap in [0, 1] {
-                release_at(revision, Some(gap));
+                release_at(revision, Some(gap), None);
             }
         }
     }
 
-    fn release_at(revision: u64, gap: Option<usize>) {
+    #[test]
+    fn последний_разбор_должен_освободить_место_с_учётом_снятия_метки() {
+        release_at(99, None, Some(5));
+    }
+
+    #[test]
+    fn возобновление_не_должно_съесть_резерв_при_росте_разряда() {
+        // 97 → 98 при снятии защиты, 99 после разбора, 100 при продолжении.
+        release_at(97, None, Some(0));
+    }
+
+    fn release_at(revision: u64, gap: Option<usize>, freed_gap: Option<usize>) {
         use crate::store::{encode_commit, outcome_reserve};
         use guild_systems::{
             ids::ItemId,
@@ -1200,9 +1211,24 @@ mod capacity {
         let limit = guild_profiles::MAX_BYTES - outcome_reserve(&s);
         let one = encode(&fill(1, 0)).unwrap().len();
         let width = encode(&fill(2, 0)).unwrap().len() - one;
-        let size = limit - gap.unwrap_or(0);
+        // Измеряем экономию без метки на том же предмете и номере ревизии.
+        let size = if let Some(after) = freed_gap {
+            let sample = fill(1, 0);
+            let free = sample
+                .apply(revision, Command::Pin(reward.id, false))
+                .unwrap()
+                .unwrap();
+            let review = Review::new(&free, &[reward.id]).unwrap();
+            let smaller = free
+                .apply(free.revision, Command::Salvage(Box::new(review)))
+                .unwrap()
+                .unwrap();
+            limit - after + (one - encode(&smaller).unwrap().len())
+        } else {
+            limit - gap.unwrap_or(0)
+        };
         let count = 1 + (size - one) / width;
-        let bytes = if gap.is_some() {
+        let bytes = if gap.is_some() || freed_gap.is_some() {
             encode(&fill(count, (size - one) % width)).unwrap()
         } else {
             encode(&fill(count + 1, 0)).unwrap()
@@ -1234,23 +1260,25 @@ mod capacity {
         storage::hold(&mut next).unwrap();
         let unpinned = encode_commit(&s, &bytes, &next, true).unwrap();
         assert!(unpinned.len() > limit);
-        assert_eq!(
-            encode_commit(&s, &bytes, &next, false).unwrap_err(),
-            crate::store::NO_SPACE
-        );
-        let mut unrelated = next.clone();
-        unrelated
-            .trails
-            .company
-            .runs
-            .values_mut()
-            .next()
-            .unwrap()
-            .tick = 1;
-        assert_eq!(
-            encode_commit(&s, &bytes, &unrelated, true).unwrap_err(),
-            crate::store::NO_SPACE
-        );
+        if unpinned.len() > bytes.len() {
+            assert_eq!(
+                encode_commit(&s, &bytes, &next, false).err().unwrap(),
+                crate::store::NO_SPACE
+            );
+            let mut unrelated = next.clone();
+            unrelated
+                .trails
+                .company
+                .runs
+                .values_mut()
+                .next()
+                .unwrap()
+                .tick = 1;
+            assert_eq!(
+                encode_commit(&s, &bytes, &unrelated, true).err().unwrap(),
+                crate::store::NO_SPACE
+            );
+        }
         let saved = decode(&unpinned).unwrap();
         assert!(Live::restore(&saved).unwrap().storage_hold);
         assert_eq!(saved.treasury, s.treasury);
@@ -1259,6 +1287,12 @@ mod capacity {
             .apply(saved.revision, Command::Salvage(Box::new(review)))
             .unwrap()
             .unwrap();
+        if let Some(after) = freed_gap {
+            assert!(bytes.len() > limit);
+            assert_eq!(encode(&freed).unwrap().len(), limit - after);
+            assert!(release_candidates(&freed).is_empty());
+            assert!(guild_systems::salvage::prices(&freed).all(|(_, p)| p.is_err()));
+        }
         storage::hold(&mut freed).unwrap();
         let bytes = encode_commit(&saved, &unpinned, &freed, true).unwrap();
         let saved = decode(&bytes).unwrap();
@@ -1268,6 +1302,21 @@ mod capacity {
             s.treasury.balance().metal + 1
         );
         assert!(Review::new(&saved, &[reward.id]).is_err());
+        if let Some(after) = freed_gap {
+            assert!(bytes.len() > limit);
+            let mut expected = saved.clone();
+            expected.trails.company.storage_hold = false;
+            expected.revision += 1;
+            if after == 0 {
+                assert_eq!(encode(&expected).unwrap().len(), limit + 1);
+                assert_eq!(
+                    storage::resume(&saved, &saved).unwrap_err(),
+                    crate::store::NO_SPACE
+                );
+                return;
+            }
+            assert_eq!(encode(&expected).unwrap().len(), limit - after);
+        }
         let next = storage::resume(&saved, &saved).unwrap().unwrap();
         let ready = decode(&encode_commit(&saved, &bytes, &next, true).unwrap()).unwrap();
         assert!(!Live::restore(&ready).unwrap().storage_hold);

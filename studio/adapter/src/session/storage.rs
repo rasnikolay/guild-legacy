@@ -41,12 +41,17 @@ pub(super) fn resume(s: &State, saved: &State) -> Result<Option<State>, String> 
         return Err(STALE.into());
     }
     // Без записи разгрузки повтор той же порции снова упрётся в резерв.
-    if !s.trails.company.storage_hold || tight(s)? {
+    if !s.trails.company.storage_hold {
         return Err(NO_SPACE.into());
     }
     let mut next = s.clone();
     next.trails.company.storage_hold = false;
     next.revision = next.revision.checked_add(1).ok_or(STALE)?;
+    // В резерв должна войти именно новая запись, без временной метки
+    // остановки, но с возможным дополнительным разрядом ревизии.
+    if tight(&next)? {
+        return Err(NO_SPACE.into());
+    }
     Ok(Some(next))
 }
 
