@@ -84,7 +84,7 @@ static func collect(events: Array, previous: int, end: int, members: Dictionary,
 
 # Снимок такта N ещё не содержит удар на N. Контур живёт только в
 # текущих замахах, заполнение — в принятых полем контактах данного зала.
-static func pressure_pairs(view: Dictionary, contacts: Node2D) -> Dictionary:
+static func _pressure_groups(view: Dictionary, contacts: Node2D) -> Dictionary:
 	var run: Dictionary = view.get("run", {})
 	if (not run.get("attempt_id") is String or run.attempt_id.is_empty()
 			or not _natural(view.get("tick")) or not _natural(run.get("room"))
@@ -120,5 +120,38 @@ static func pressure_pairs(view: Dictionary, contacts: Node2D) -> Dictionary:
 				or pair[0][0] == pair[1][0] or pair[0][1] == pair[1][1]
 				or not enemies.has(pair[0][0]) or not enemies.has(pair[1][0])):
 			continue
+		result[point] = pair
+	return result
+
+
+static func pressure_pairs(view: Dictionary, contacts: Node2D) -> Dictionary:
+	var result := {}
+	for point in _pressure_groups(view, contacts):
 		result[point[1]] = point[0] < view.tick or result.get(point[1], false)
+	return result
+
+
+# Встречный жест принадлежит обеим действующим позам. После прерывания
+# одного участника оставшийся продолжает обычный замах в своей полосе.
+static func pressure_sides(view: Dictionary, contacts: Node2D, motions: Dictionary, targets: Dictionary) -> Dictionary:
+	var result := {}
+	var groups := _pressure_groups(view, contacts)
+	for point in groups:
+		var pair: Array = groups[point]
+		var actors := []
+		for part in pair:
+			var id: int = part[0]
+			if not targets.has(id) or not motions.has(id) or targets[id].is_heavy():
+				break
+			var motion = motions[id]
+			if (motion.id != part[1] or motion.attack != "counter" or motion.threat != "pressure"
+					or motion.due != point[0] or motion.aim != point[1] or motion.struck != (point[0] < view.tick)):
+				break
+			actors.append(id)
+		if actors.size() != 2:
+			continue
+		var side := signf(targets[actors[0]].home.y - targets[actors[1]].home.y)
+		if side != 0.0:
+			result[actors[0]] = side
+			result[actors[1]] = -side
 	return result
