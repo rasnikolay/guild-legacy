@@ -1,0 +1,57 @@
+extends RefCounted
+
+# Строки идут сверху вниз. Невидимые и недоступные действия не занимают место.
+static func link(rows: Array) -> void:
+	var visible_rows := []
+	var order: Array[Control] = []
+	for row in rows:
+		var usable: Array[Control] = []
+		for control in row:
+			if not control is Control or not control.is_visible_in_tree() or control.focus_mode == Control.FOCUS_NONE:
+				continue
+			if control is BaseButton and control.disabled:
+				continue
+			usable.append(control)
+			order.append(control)
+		if not usable.is_empty():
+			visible_rows.append(usable)
+	for i in order.size():
+		var node := order[i]
+		node.focus_previous = node.get_path_to(order[i - 1])
+		node.focus_next = node.get_path_to(order[(i + 1) % order.size()])
+	for i in visible_rows.size():
+		var row: Array = visible_rows[i]
+		for j in row.size():
+			var node: Control = row[j]
+			node.focus_neighbor_left = node.get_path_to(row[j - 1])
+			node.focus_neighbor_right = node.get_path_to(row[(j + 1) % row.size()])
+			node.focus_neighbor_top = node.get_path_to(_near(node, visible_rows[i - 1]))
+			node.focus_neighbor_bottom = node.get_path_to(_near(node, visible_rows[(i + 1) % visible_rows.size()]))
+
+
+static func _near(node: Control, row: Array) -> Control:
+	var x := node.get_global_rect().get_center().x
+	var best: Control = row.front()
+	for other: Control in row:
+		if absf(other.get_global_rect().get_center().x - x) < absf(best.get_global_rect().get_center().x - x):
+			best = other
+	return best
+
+
+static func move(owner: Control, key: Key) -> bool:
+	if not is_instance_valid(owner):
+		return false
+	var path: NodePath
+	match key:
+		KEY_LEFT: path = owner.focus_neighbor_left
+		KEY_RIGHT: path = owner.focus_neighbor_right
+		KEY_UP: path = owner.focus_neighbor_top
+		KEY_DOWN: path = owner.focus_neighbor_bottom
+		_: return false
+	if path.is_empty():
+		return false
+	var target := owner.get_node_or_null(path) as Control
+	if target == null or not target.is_visible_in_tree() or (target is BaseButton and target.disabled):
+		return false
+	target.grab_focus()
+	return true
