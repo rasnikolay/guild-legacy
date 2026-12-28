@@ -107,7 +107,17 @@ func set_environment(seconds: float, sky: Vector3) -> void:
 func _draw() -> void:
 	var day := _sun * (1.0 - 0.54 * _rain)
 	var shade := Color("#6582a6").lerp(Color.WHITE, day)
-	draw_texture_rect(PAVING, Rect2(577, 317, 576, 264), false, Color(shade, 0.79))
+	# Каменные швы просвечивают сквозь дорожку, латунь подхватывает свет справа.
+	draw_texture_rect(PAVING, Rect2(577, 317, 576, 264), false, Color(shade, 0.64))
+	draw_set_transform(Vector2(865,438),0,Vector2(1,0.41))
+	draw_arc(Vector2.ZERO,162,-1.34,-0.21,32,Color("ffe5a7",day*0.68),2.6,true)
+	draw_arc(Vector2.ZERO,162,1.94,2.77,24,Color("362d36",0.48),2.5,true)
+	draw_set_transform(Vector2.ZERO)
+	_footing(ORIGIN+Vector2(117,151),102,day)
+	if infirmary:
+		_footing(Vector2(651,266),43,day)
+	if _training:
+		_footing(Vector2(746,260),35,day)
 	if _mark != Mark.NONE:
 		_threshold(shade, day)
 	if _chimes:
@@ -143,6 +153,14 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if _forge:
 		_wet_stone(day)
+
+
+func _footing(at: Vector2, width: float, day: float) -> void:
+	# Одна плоскость с фигурами. При пасмурном небе остаётся контактная тень.
+	draw_set_transform(at,0,Vector2(width,width*0.22))
+	draw_circle(Vector2(-0.31,0.48),1.08,Color("30273a",0.23*day),true,-1,true)
+	draw_circle(Vector2.ZERO,1.0,Color("151d2a",0.37),true,-1,true)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _gate_chimes(shade: Color) -> void:

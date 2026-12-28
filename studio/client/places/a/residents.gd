@@ -154,7 +154,8 @@ func _draw() -> void:
 				draw_colored_polygon(PackedVector2Array([Vector2(-3,23),Vector2(0,17),
 					Vector2(3,23),Vector2(0,29)]),tone)
 				draw_set_transform(Vector2.ZERO)
-			var cast := Vector2(lerpf(-0.54, 0.39, sun), 0.34)
+			# Направление солнечной тени совпадает с кладкой даже в сумерках.
+			var cast := Vector2(lerpf(-0.23,-0.54,sun),0.29)
 			var warm: float = _warmth[i]
 			if warm > 0.0:
 				var away := (transform * base - Yard.HEARTH).normalized()
