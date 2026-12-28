@@ -663,10 +663,14 @@ func _process(delta: float) -> void:
 				break
 	if page == "map" and op in ["depart", "preset_depart"] and destination in ["home", "fight"] and _skill_return == "map" and not _skill_goal.is_empty():
 		for run in answer.home.get("runs", []):
-			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
-				if _skill_goal.get("id") != "personal" or _skill_goal.get("kind") != "train" or _skill_goal.hero_id in run.get("slots", []):
-					_route_nodes[run.id] = _skill_goal.duplicate(true)
-				break
+			if snapshot.get("runs", []).any(func(old): return old.id == run.id):
+				continue
+			if _skill_goal.get("track_group",false) and (op != "depart" or $Map._tracked.key.is_empty() or
+					not $Map._tracked.matches(Vector2i(int(run.get("route_id",-1)),int(run.get("difficulty",-1))),run.get("slots",[]))):
+				continue
+			if _skill_goal.get("id") != "personal" or _skill_goal.get("kind") != "train" or _skill_goal.hero_id in run.get("slots", []):
+				_route_nodes[run.id] = _skill_goal.duplicate(true)
+			break
 	if page == "map" and op in ["depart", "preset_depart"] and destination in ["home", "fight"] and not _source_trip.is_empty():
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
