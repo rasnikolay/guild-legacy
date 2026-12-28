@@ -1,5 +1,15 @@
 extends Control
 
+const GuildUI := preload("res://r02/insignia/interface.gd")
+const Navigation := preload("res://studio/navigation.gd")
+var _chapter := preload("res://r02/map/chapter.gd").new()
+var _forecast := preload("res://r02/map/forecast.gd").new()
+var _all_paths := Button.new()
+var _more := Button.new()
+var _free := Button.new()
+var _suggested := []
+var _speed := OptionButton.new()
+
 const Personal := preload("res://r02/progress/personal.gd")
 
 signal close_requested()
@@ -95,6 +105,34 @@ var _risk_icons: Array[TextureRect] = []
 
 
 func _ready() -> void:
+	GuildUI.apply(self)
+	GuildUI.label($Page/Title, "title")
+	$Page.add_child(_chapter)
+	for button: Button in [_more, _all_paths, _free, _speed]:
+		$Page.add_child(button)
+		button.clip_text = true
+		GuildUI.button(button, "secondary")
+		button.hide()
+	_more.text = "Прогноз"
+	_more.position = Vector2(100, 635)
+	_more.size = Vector2(112, 44)
+	_more.pressed.connect(_open_forecast)
+	_all_paths.text = "Все пути"
+	_all_paths.tooltip_text = "Открыть все маршруты, варианты и настройки"
+	_all_paths.position = Vector2(846, 24)
+	_all_paths.size = Vector2(184, 48)
+	_all_paths.pressed.connect(_expand_paths)
+	_free.position = Vector2(304, 536)
+	_free.size = Vector2(252, 52)
+	_free.pressed.connect(_fill_party)
+	_speed.fit_to_longest_item = false
+	_speed.position = Vector2(634, 24)
+	_speed.size = Vector2(194, 48)
+	for rate in [1, 2, 4]:
+		_speed.add_item("Темп ×%d" % rate, rate)
+	_speed.item_selected.connect(_set_rate)
+	add_child(_forecast)
+	_forecast.dismissed.connect(_more.grab_focus)
 	$Page.add_child(_comparison_note)
 	_comparison_note.position = Vector2(448, 148)
 	_comparison_note.size = Vector2(384, 270)
@@ -171,7 +209,7 @@ func _ready() -> void:
 	_nav.selected.connect(_navigate)
 	_nav.observe.connect(_observe)
 	_nav.hide()
-	_style(_back, false)
+	GuildUI.button(_back, "back")
 	_style(_depart, true)
 	$Page.add_child(_background)
 	_background.position = Vector2(1088, 628)
@@ -197,7 +235,7 @@ func _ready() -> void:
 	add_child(_repeat)
 	_repeat.dismissed.connect(_dismiss_repeat)
 	_repeat.started.connect(_start_repeat)
-	_style(%LootBack, false)
+	GuildUI.button(%LootBack, "back")
 	_style(%ChooseGoal, false)
 	_sheet.goal_changed.connect(_mark_goal)
 	_style(_loot, false)
@@ -246,8 +284,10 @@ func refresh_live(home: Dictionary, initial := false) -> void:
 			_repeat.cancel()
 			show_error("Походы изменились. Откройте свежий итог.")
 		_stale = true
-		if _single.visible:
-			var focused := _single.has_focus()
+		if _forecast.visible:
+			_forecast.close()
+		if _single.visible or _chapter.visible:
+			var focused := _single.has_focus() or _free.has_focus()
 			_refresh()
 			if focused and not %Company.disabled:
 				%Company.grab_focus()
@@ -293,6 +333,9 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_chapter.clear()
+	_forecast.hide()
+	_suggested.clear()
 	_remaining = {}
 	_tracked.clear()
 	_adjusting = false
@@ -439,6 +482,15 @@ func present(view: Dictionary) -> void:
 						break
 		if route.active and not _live:
 			_active = i
+	if not keep:
+		_chapter.clear()
+	if _ordinary_draft and _live and not _company.is_empty() and _set_target.is_empty() and _training_hero.is_empty():
+		var chapter: Dictionary = view.chapter if view.get("chapter") is Dictionary else _chapter.data.duplicate(true)
+		_chapter.configure(chapter, _routes)
+		if _chapter.visible and choice not in _chapter.indices:
+			choice = _chapter.indices[0]
+	else:
+		_chapter.clear()
 	if view.has("retry_slots") and (_routes.is_empty() or Navigator.pair(_routes[choice]) != selected):
 		view.erase("retry_slots")
 	if not keep:
@@ -490,7 +542,7 @@ func present(view: Dictionary) -> void:
 		_details.scroll_vertical = scroll
 	elif restore >= 0:
 		_details.scroll_vertical = scroll
-		_rates[restore].grab_focus()
+		(_speed if _speed.visible else _rates[restore]).grab_focus()
 	else:
 		_focus_selection()
 
@@ -722,7 +774,7 @@ func _return_from_party() -> void:
 	_show_party()
 	_show_opening(_routes[_selected])
 	_refresh()
-	if _adjusting and not _depart.disabled:
+	if (_adjusting or _chapter.visible) and not _depart.disabled:
 		_depart.grab_focus()
 	else:
 		%Company.grab_focus()
@@ -753,7 +805,7 @@ func show_error(text: String) -> void:
 	_refresh()
 	_status(text, true)
 	if restore >= 0 and is_visible_in_tree():
-		_rates[restore].grab_focus()
+		(_speed if _speed.visible else _rates[restore]).grab_focus()
 	elif retry and is_visible_in_tree() and not _depart.disabled:
 		_depart.grab_focus()
 	else:
@@ -763,11 +815,12 @@ func show_error(text: String) -> void:
 func _select(index: int) -> void:
 	_selected = index
 	_check_group()
-	_nav.present(_routes, index)
+	_chapter_layout()
+	_nav.present([] if _chapter.visible else _routes, index)
 	var route: Dictionary = _routes[index] if not _routes.is_empty() else {}
-	var indices := Navigator.page(_routes, index)
-	var paired := indices.size() == 2 and indices.any(func(i): return Navigator.ordered(_routes[i]))
-	_comparison_note.visible = (Navigator.approach(route) or paired) and indices.size() == 2
+	var indices: Array = _chapter.indices if _chapter.visible else Navigator.page(_routes, index)
+	var paired: bool = not _chapter.visible and indices.size() == 2 and indices.any(func(i): return Navigator.ordered(_routes[i]))
+	_comparison_note.visible = not _chapter.visible and (Navigator.approach(route) or paired) and indices.size() == 2
 	if paired:
 		var harder: Dictionary = _routes[indices[1]] if Navigator.ordered(_routes[indices[1]]) else _routes[indices[0]]
 		_comparison_note.text = "Обычная → Свита\nПервые два зала одинаковы."
@@ -797,6 +850,12 @@ func _select(index: int) -> void:
 		_cards[i].configure(row, picture, $Page/Title.get_theme_font(&"font"))
 		var x := 40 + (3 - indices.size()) * 204 + slot * 408
 		_cards[i].position = Vector2(40 + slot * 816 if _comparison_note.visible else x, 86)
+		if _chapter.visible:
+			_cards[i].position.x = _chapter.x_for(i)
+			_cards[i].get_node("Record").text = "За победу · " + str(row.get("reward", ""))
+			_cards[i].get_node("Detail").text = row.get("danger", "")
+			_cards[i].tooltip_text = "%s\n%s\n%s" % [row.title, row.get("reward", ""), row.get("danger", "")]
+			_cards[i].accessibility_name = _cards[i].tooltip_text
 		_cards[i].show()
 	for i in _cards.size():
 		if i not in indices:
@@ -984,7 +1043,7 @@ func _refresh() -> void:
 	_depart.size.x = 202 if _background.visible else 264
 	_notice.size.x = 370 if _background.visible else 468
 	if (_background.visible or _modes.visible) and not _routes.is_empty():
-		_depart.text = "Наблюдать ×%d" % int(_routes[_selected].start_speed)
+		_depart.text = "В поход ×%d" % int(_routes[_selected].start_speed)
 	if _modes.visible:
 		_depart.position.x = 958
 		_depart.size.x = 212
@@ -1002,7 +1061,8 @@ func _refresh() -> void:
 	if _order_route != selection() or _order_slots != _party.slots:
 		_order = {}
 	_order_button.visible = _orders_enabled and selection() in [Vector2i(4, 0), Vector2i(7, 0)] and _active < 0
-	$Page/GoalTitle.visible = not _order_button.visible
+	$Page/GoalTitle.visible = not _chapter.visible and not _order_button.visible
+	_order_button.position = Vector2(40, 89) if _chapter.visible else Vector2(62, 443)
 	_order_button.text = _order.get("caption", "Заказ гильдии · без заказа")
 	_order_button.tooltip_text = _order.get("risk", "Условия заказа и награда за него")
 	_order_button.disabled = _depart.disabled
@@ -1016,6 +1076,7 @@ func _refresh() -> void:
 	order.append_array(_nav.controls(blocked))
 	%Company.disabled = blocked
 	_single_choice(blocked)
+	_refresh_chapter(blocked)
 	if %Company.visible and not blocked:
 		order.append(%Company)
 		if _single.visible:
@@ -1063,6 +1124,8 @@ func _pick(index: int) -> void:
 	_inspect(index)
 	if not _depart.disabled:
 		_depart.grab_focus()
+	elif _chapter.visible:
+		%Company.grab_focus()
 	elif not _loot.disabled:
 		_loot.grab_focus()
 	else:
@@ -1351,6 +1414,11 @@ func _close() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
+	if _forecast.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_forecast.close()
+		return
 	if _comparison.visible:
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
@@ -1373,7 +1441,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_repeat.cancel()
 		return
-	if _modes.get_popup().visible or (_modes.has_focus() and event.keycode != KEY_ESCAPE):
+	if _modes.get_popup().visible or _speed.get_popup().visible:
 		return
 	if _party.visible:
 		if event.is_action_pressed(&"ui_cancel"):
@@ -1384,6 +1452,36 @@ func _input(event: InputEvent) -> void:
 		_sheet.handle_key(event)
 		return
 	var owner_control := get_viewport().gui_get_focus_owner()
+	if _nav.handles(event, null):
+		return
+	if event.pressed and not _pending and not _closing and event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
+		var selected: Control = _cards[_selected] if not _routes.is_empty() else null
+		var bottom := [_back, _more, _loot, _depart, _background, _modes]
+		if _chapter.visible:
+			Navigation.link([[_speed, _all_paths, _nav.watch], [_order_button], [selected], [%Company, _single, _free], bottom])
+		else:
+			Navigation.link([[%Company, _single, _rates[0], _rates[1], _remember], _nav.controls(false), [selected], [_order_button], bottom])
+		if owner_control is Card and event.keycode in [KEY_LEFT, KEY_RIGHT]:
+			get_viewport().set_input_as_handled()
+			var indices: Array = _chapter.indices if _chapter.visible else Navigator.sequence(_routes)
+			var pos := indices.find(_selected) + (1 if event.keycode == KEY_RIGHT else -1)
+			if pos >= 0 and pos < indices.size():
+				_navigate(indices[pos])
+			return
+		if _chapter.visible and owner_control is Card and event.keycode == KEY_DOWN:
+			get_viewport().set_input_as_handled()
+			if _free.visible:
+				_free.grab_focus()
+			elif _single.visible:
+				_single.grab_focus()
+			else:
+				%Company.grab_focus()
+			return
+		if Navigation.move(owner_control, event.keycode):
+			get_viewport().set_input_as_handled()
+			return
+	if owner_control in [_speed, _modes] and event.keycode != KEY_ESCAPE:
+		return
 	if _nav.handles(event, owner_control):
 		return
 	if owner_control is OptionButton and owner_control in _rates and event.keycode != KEY_ESCAPE:
@@ -1420,6 +1518,12 @@ func _input(event: InputEvent) -> void:
 		KEY_ENTER, KEY_KP_ENTER:
 			if owner_control == _back:
 				_close()
+			elif owner_control == _all_paths:
+				_expand_paths()
+			elif owner_control == _more:
+				_open_forecast()
+			elif owner_control == _free:
+				_fill_party()
 			elif owner_control == _order_button:
 				_open_orders()
 			elif owner_control == _remember:
@@ -1444,20 +1548,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _style(button: Button, primary: bool) -> void:
-	var ink := Color("#281c11") if primary else Color("#f8ecd5")
-	for state in [&"font_color", &"font_hover_color", &"font_focus_color", &"font_pressed_color"]:
-		button.add_theme_color_override(state, ink)
-	var base := Color("#ebc58a") if primary else Color("#1c333d")
-	var edge := Color("#ffe4ac") if primary else Color("#718c94")
-	button.add_theme_stylebox_override(&"normal", _box(base, edge))
-	button.add_theme_stylebox_override(&"hover", _box(base.lightened(0.16), Color("#ffe4ac")))
-	button.add_theme_stylebox_override(&"pressed", _box(base.darkened(0.16), edge))
-	button.add_theme_stylebox_override(&"disabled", _box(Color("#1b2b34"), Color("#495e67")))
-	var ring := _box(Color.TRANSPARENT, Color("#e3ffff"))
-	ring.draw_center = false
-	ring.set_border_width_all(2)
-	ring.set_expand_margin_all(4)
-	button.add_theme_stylebox_override(&"focus", ring)
+	GuildUI.button(button, "primary" if primary else "secondary")
 
 
 func _box(fill: Color, edge: Color) -> StyleBoxFlat:
@@ -1468,3 +1559,81 @@ func _box(fill: Color, edge: Color) -> StyleBoxFlat:
 	box.corner_radius_top_left = 5
 	box.corner_radius_bottom_right = 5
 	return box
+
+
+func _chapter_layout() -> void:
+	var guided := _chapter.visible
+	$Page/Title.text = _chapter.data.title if guided else "Карта"
+	$Page/Title.size.x = 574 if guided else 134
+	$Page/Title.clip_text = true
+	$Page/Tempo.visible = not guided and not _tempo.is_empty()
+	for node in [$Page/DangerTitle, $Page/RewardTitle, _details]:
+		node.visible = not guided
+	%Company.position = Vector2(40, 536) if guided else Vector2(182, 23)
+	_single.position = Vector2(304, 536) if guided else Vector2(304, 23)
+	if guided and _nav.watch.get_parent() == _nav:
+		_nav.watch.reparent($Page, false)
+		_nav.watch.position = Vector2(1050, 24)
+		_nav.watch.size = Vector2(190, 48)
+	elif not guided and _nav.watch.get_parent() != _nav:
+		_nav.watch.reparent(_nav, false)
+
+
+func _refresh_chapter(blocked: bool) -> void:
+	_more.visible = not _routes.is_empty()
+	_more.disabled = blocked
+	_all_paths.visible = _chapter.visible
+	_all_paths.disabled = blocked
+	_speed.visible = _chapter.visible and not _tempo.is_empty()
+	_speed.disabled = blocked
+	_free.hide()
+	_suggested = []
+	if not _chapter.visible:
+		return
+	_nav.watch.disabled = blocked
+	_chapter.describe(_company, _party.slots, _stale)
+	if _speed.visible:
+		var cleared: bool = _routes[_selected].cleared
+		_speed.select(_rates[int(cleared)].selected)
+		_speed.tooltip_text = "Скорость для пройденных путей" if cleared else "Скорость для новых путей"
+	if _stale or not _ordinary_draft or _retrying or _single.visible:
+		return
+	_suggested = _party.free_draft()
+	if not _suggested.is_empty() and _suggested != _party.slots:
+		_free.text = "Все свободные · %d" % (5 - _suggested.count(""))
+		_free.tooltip_text = "Заполнить свободные места. Поход начнётся только после отправки."
+		_free.disabled = blocked
+		_free.show()
+
+
+func _fill_party() -> void:
+	if not _free.is_visible_in_tree() or _free.disabled or _pending or _closing or _stale:
+		return
+	if _suggested.is_empty() or _suggested != _party.free_draft() or not _party.prepare_group(_suggested):
+		_refresh()
+		_status("Состав изменился. Проверьте свободных героев.", true)
+		%Company.grab_focus()
+		return
+	_return_from_party()
+
+
+func _set_rate(index: int) -> void:
+	if not _speed.is_visible_in_tree() or _speed.disabled or _pending or _closing:
+		return
+	var which := int(_routes[_selected].cleared)
+	_rates[which].select(index)
+	_change_tempo(index, which)
+
+
+func _expand_paths() -> void:
+	if not _all_paths.is_visible_in_tree() or _all_paths.disabled:
+		return
+	_chapter.clear()
+	_select(_selected)
+	_focus_selection()
+
+
+func _open_forecast() -> void:
+	if not _more.is_visible_in_tree() or _more.disabled or _routes.is_empty():
+		return
+	_forecast.open(_routes[_selected], %Goal.text, %Reward.text, %Danger.text)

@@ -24,6 +24,7 @@ var _report_item := ""
 var _retry_slots := []
 var _remaining := {}
 var _retry_pair := Vector2i(-1, -1)
+var _all_stage := ""
 var _map_pair := Vector2i(-1, -1)
 var _return_report := false
 var _receipt_scroll := 0
@@ -673,6 +674,7 @@ func _stock_page(slot: int, index: int) -> void:
 func _chapter_map(pair: Vector2i) -> void:
 	if page != "home" or not pending.is_empty() or snapshot.get("storage_hold", false):
 		return
+	_all_stage = ""
 	_map_pair = pair
 	_navigate("map")
 
@@ -1005,6 +1007,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_forge_from_bag = false
 		_picking_item = false
 		_trial_from_gear = false
+		_all_stage = ""
 		_map_pair = Vector2i(-1, -1)
 		_return_report = false
 		_receipt_scroll = 0
@@ -1041,6 +1044,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	elif former == "map" and next != "map":
 		if not reset and _forecast.is_empty() and answer.get("ok", false):
 			_map_pair = $Map.selection()
+			if next == "home" and snapshot.get("briefing") is Dictionary:
+				_all_stage = "" if $Map._chapter.visible else snapshot.briefing.stage
 		$Map.discard()
 		_source_trip = {}
 	if next == "forge" and former != "forge":
@@ -1242,6 +1247,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				_blade_trip = {}
 				$Map.resume_blade(answer.view, context)
 				return
+			if former == "home" and snapshot.get("briefing") is Dictionary and _all_stage != snapshot.briefing.stage:
+				answer.view.chapter = snapshot.briefing
 			$Map.present(answer.view)
 			if former == "receipt" and not remaining.is_empty():
 				$Map.open_remaining(remaining, answer.view.get("retry"))

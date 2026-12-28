@@ -4,7 +4,7 @@ signal requested(command: Dictionary)
 signal close_requested()
 
 const Board := preload("res://r02/saves/board.gd")
-const Skin := preload("res://r02/insignia/interface.gd")
+const GuildUI := preload("res://r02/insignia/interface.gd")
 const Navigation := preload("res://studio/navigation.gd")
 const MAIN := Rect2(648, 530, 576, 52)
 
@@ -42,7 +42,7 @@ var _export_key := ""
 
 func _ready() -> void:
 	_board.serif.font_names = PackedStringArray(["Arial", "Liberation Sans", "DejaVu Sans"])
-	Skin.label(_board.label(_board, "Наследие гильдии", Rect2(102, 14, 412, 60), 26, Board.PAPER), "title")
+	GuildUI.label(_board.label(_board, "Наследие гильдии", Rect2(102, 14, 412, 60), 26, Board.PAPER), "title")
 	_hint = _board.label(_board, "", Rect2(518, 22, 730, 44), 17, Board.SOFT)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_board.label(_board, "Кампании", Rect2(50, 103, 364, 44), 24, Board.PAPER, true)
@@ -59,11 +59,11 @@ func _ready() -> void:
 	_confirm = _board.action("Создать отдельную копию", MAIN, _confirm_copy, true)
 	_back = _board.action("Назад · Esc", Rect2(40, 638, 48, 44), _return)
 	_build_form()
-	Skin.button(_back, "back")
+	GuildUI.button(_back, "back")
 	for button: Button in [_open, _confirm, _create]:
-		Skin.button(button, "primary")
+		GuildUI.button(button, "primary")
 	for button: Button in [_import, _backup, _export]:
-		Skin.button(button, "secondary")
+		GuildUI.button(button, "secondary")
 	_backup.tooltip_text = "Проверить предыдущую запись и открыть её отдельной копией"
 	_export.tooltip_text = "Сохранить кампанию в новом файле .glstudio"
 	_file.file_selected.connect(_file_selected)
@@ -196,7 +196,7 @@ func _refresh(source := "") -> void:
 	_empty.visible = _board.empty
 	_list.visible = not _board.empty
 	_count.text = "Всего   %d" % _data.size()
-	Skin.button(_new, "primary" if _board.empty and _browsing() else "secondary")
+	GuildUI.button(_new, "primary" if _board.empty and _browsing() else "secondary")
 	_details.clear()
 	_details.get_v_scroll_bar().value = 0
 	_details.offset_bottom = 512

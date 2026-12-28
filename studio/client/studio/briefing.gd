@@ -3,7 +3,7 @@ extends ColorRect
 signal dismissed()
 signal route_requested(pair: Vector2i)
 
-const Skin := preload("res://r02/insignia/interface.gd")
+const GuildUI := preload("res://r02/insignia/interface.gd")
 var other := Button.new()
 var back := Button.new()
 var route := Button.new()
@@ -42,9 +42,9 @@ func _ready() -> void:
 	for button: Button in [route, other]:
 		button.clip_text = true
 		button.pressed.connect(_visit.bind(button))
-	Skin.button(back, "back")
-	Skin.label(heading, "title")
-	Skin.button(other, "secondary")
+	GuildUI.button(back, "back")
+	GuildUI.label(heading, "title")
+	GuildUI.button(other, "secondary")
 	hide()
 
 
@@ -94,7 +94,7 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	var paths: Array = chapter.get("routes", [])
 	var dual := paths.size() == 2
 	route.size.x = 414 if dual else 840
-	Skin.button(route, "secondary" if dual else "primary")
+	GuildUI.button(route, "secondary" if dual else "primary")
 	if available and dual:
 		for i in 2:
 			var button: Button = [route, other][i]

@@ -1,6 +1,6 @@
 extends Control
 
-const Skin := preload("res://r02/insignia/interface.gd")
+const GuildUI := preload("res://r02/insignia/interface.gd")
 const Party := preload("res://r02/map/party.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
 
@@ -42,7 +42,7 @@ func _label(node: Label, area: Rect2) -> void:
 	node.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	node.mouse_filter = MOUSE_FILTER_PASS
-	Skin.label(node, "body")
+	GuildUI.label(node, "body")
 
 
 static func paths(briefing: Dictionary, routes: Array) -> Array[int]:

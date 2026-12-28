@@ -6,7 +6,7 @@
 [ext_resource type="Script" path="res://r02/map/loot.gd" id="4_loot"]
 
 [sub_resource type="SystemFont" id="Serif"]
-font_names = PackedStringArray("Georgia", "Cambria", "Times New Roman")
+font_names = PackedStringArray("Arial", "Liberation Sans", "DejaVu Sans")
 
 [sub_resource type="Theme" id="Atlas"]
 default_font_size = 18
@@ -191,11 +191,11 @@ autowrap_mode = 3
 
 [node name="Back" type="Button" parent="Page"]
 offset_left = 40.0
-offset_top = 628.0
-offset_right = 200.0
-offset_bottom = 686.0
+offset_top = 635.0
+offset_right = 88.0
+offset_bottom = 679.0
 mouse_default_cursor_shape = 2
-text = "Назад    Esc"
+tooltip_text = "Назад · Esc"
 
 [node name="Depart" type="Button" parent="Page"]
 unique_name_in_owner = true
@@ -288,11 +288,11 @@ unique_name_in_owner = true
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 28.0
-offset_top = -80.0
-offset_right = 248.0
-offset_bottom = -24.0
+offset_top = -74.0
+offset_right = 76.0
+offset_bottom = -30.0
 mouse_default_cursor_shape = 2
-text = "К карте    Esc"
+tooltip_text = "К карте · Esc"
 
 [node name="ChooseGoal" type="Button" parent="LootSheet/Ledger"]
 unique_name_in_owner = true

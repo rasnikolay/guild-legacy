@@ -36,7 +36,7 @@ var _mode := 0
 var _side := 0
 var _values: Array[Label] = []
 signal chapter_requested(pair: Vector2i)
-const Skin := preload("res://r02/insignia/interface.gd")
+const GuildUI := preload("res://r02/insignia/interface.gd")
 const Navigation := preload("res://studio/navigation.gd")
 var _briefing := preload("res://studio/briefing.gd").new()
 var _badge := preload("res://r02/insignia/role.gd").new()
@@ -61,7 +61,7 @@ func _ready() -> void:
 	_label("Наследие гильдии", Rect2(100, 24, 230, 44), 21, GOLD)
 	_command("saves", "Кампании", Rect2(340, 24, 184, 44))
 	_guild = _label("", Rect2(48, 72, 476, 40), 26, LIGHT)
-	Skin.label(_guild, "title")
+	GuildUI.label(_guild, "title")
 	add_child(_badge)
 	_badge.position = Vector2(48, 120)
 	_badge.size = Vector2(36, 36)
@@ -71,7 +71,7 @@ func _ready() -> void:
 	_about.position = Vector2(356, 116)
 	_about.size = Vector2(168, 44)
 	_about.text = "Герой и цель"
-	Skin.button(_about, "secondary")
+	GuildUI.button(_about, "secondary")
 	_about.pressed.connect(_show_briefing)
 	_equipment = _label("", Rect2(48, 162, 232, 30), 18, GOLD)
 	_membership = _label("", Rect2(288, 162, 236, 30), 17, MUTED)
@@ -207,7 +207,7 @@ func _make_button(id: String, caption: String, area: Rect2, primary: bool, icon 
 	button.clip_text = true
 	if icon or id in ["Weather", "Place"]:
 		button.add_theme_stylebox_override("normal", _style(Color.TRANSPARENT, Color.TRANSPARENT, inset))
-	Skin.button(button, "primary" if primary else "secondary")
+	GuildUI.button(button, "primary" if primary else "secondary")
 	return button
 
 
