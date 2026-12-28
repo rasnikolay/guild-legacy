@@ -99,7 +99,14 @@ impl Memory {
             if h["hero_id"] != r.hero_id.get().to_string() {
                 return None;
             }
-            members.push(json!({"hero_id":h["hero_id"],"actor_id":h["actor_id"],"name":roster.hero(r.hero_id).ok()?.name}));
+            // Только этот зал. Счётчики последнего боя не доказывают
+            // применение в предыдущем, даже когда состав не менялся.
+            members.push(json!({
+                "hero_id": h["hero_id"], "actor_id": h["actor_id"],
+                "name": roster.hero(r.hero_id).ok()?.name, "room": row.room,
+                "useful": r.useful, "mastery": r.mastery,
+                "brace_blocked": r.brace_blocked, "blocked": r.blocked
+            }));
         }
         let watched = self.bound.get(&row.run_id).filter(|w| {
             w.source == Some((row.run_id, n, row.cycle))
@@ -170,18 +177,39 @@ impl Memory {
         let Some(record) = self.confirmed.get(&id).filter(|r| r.attempt == n) else {
             return;
         };
-        if let Some(last) = &record.last {
+        let run = id.to_string();
+        let attempt = n.to_string();
+        if view.get("id").is_some_and(|v| v != &run)
+            || view.get("attempt_id").is_some_and(|v| v != &attempt)
+        {
+            return;
+        }
+        let matches = |entry: &&Value| {
+            entry["run_id"] == run
+                && entry["attempt_id"] == attempt
+                && entry["cycle"].as_u64().is_some_and(|c| c > 0)
+                && view.get("cycle").is_none_or(|c| c == &entry["cycle"])
+        };
+        let last = record.last.as_ref().filter(matches);
+        let watched = record.watched.as_ref().filter(matches);
+        let terminal = record.terminal.as_ref().filter(matches).filter(|t| {
+            view["id"] == t["run_id"]
+                && view["attempt_id"] == t["attempt_id"]
+                && view["room"] == t["battle"]["room"]
+                && view["battle"]["room"] == t["battle"]["room"]
+                && view["battle"]["ticks"] == t["battle"]["ticks"]
+        });
+        if let Some(last) = last {
             view["last_room"] = last.clone();
         }
-        if let Some(w) = &record.watched {
+        if let Some(w) = watched {
             view["watched_room"] = w.clone();
         }
-        if let Some(t) = &record.terminal
-            && view["battle"]["room"] == t["battle"]["room"]
-            && view["battle"]["ticks"] == t["battle"]["ticks"]
-            && let Some(pair) = t["battle"].get("sweep_pair")
-        {
-            view["battle"]["sweep_pair"] = pair.clone();
+        if let Some(t) = terminal {
+            view["cycle"] = t["cycle"].clone();
+            if let Some(pair) = t["battle"].get("sweep_pair") {
+                view["battle"]["sweep_pair"] = pair.clone();
+            }
         }
     }
     pub(in crate::session) fn home(&self, home: &mut Value) {
@@ -196,5 +224,44 @@ impl Memory {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn личный_итог_должен_брать_цикл_только_из_подтверждённого_зала() {
+        let mut memory = Memory::default();
+        let battle = json!({"room":3,"ticks":201});
+        let mut entry = json!({"run_id":"8","attempt_id":"81","cycle":2,"battle":battle});
+        entry["battle"]["sweep_pair"] = json!({"hero_id":"3"});
+        memory.confirmed.insert(
+            8,
+            Record {
+                attempt: 81,
+                terminal: Some(entry),
+                ..Default::default()
+            },
+        );
+        let original = json!({"id":"8","attempt_id":"81","room":3,"battle":battle});
+        for (field, wrong) in [
+            ("id", json!("9")),
+            ("attempt_id", json!("82")),
+            ("cycle", json!(1)),
+            ("room", json!(2)),
+            ("battle", json!({"room":3,"ticks":202})),
+        ] {
+            let mut view = original.clone();
+            view[field] = wrong;
+            let before = view.clone();
+            memory.attach(8, 81, &mut view);
+            assert_eq!(view, before);
+        }
+        let mut view = original;
+        memory.attach(8, 81, &mut view);
+        assert_eq!(view["cycle"], 2);
+        assert_eq!(view["battle"]["sweep_pair"]["hero_id"], "3");
     }
 }
