@@ -8,6 +8,7 @@ const Strip := preload("res://r02/insignia/party_strip.gd")
 var buttons: Array[Button] = []
 var _ids: Array[String] = []
 var _stop: Array[Button] = []
+var _names: Array[Label] = []
 var _bonus := {}
 var _compact := false
 var _current := ""
@@ -44,7 +45,19 @@ func mount(host: Control, compact: bool) -> void:
 			stop.hide()
 			var strip := Strip.new()
 			b.add_child(strip)
-			strip.position = Vector2(8, 14)
+			strip.position = Vector2(8, 24)
+			var names := Label.new()
+			names.position = Vector2(10, 1)
+			names.size = Vector2(476, 21)
+			names.mouse_filter = MOUSE_FILTER_IGNORE
+			names.clip_text = true
+			names.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			names.add_theme_font_size_override("font_size", 15)
+			names.add_theme_color_override("font_color", Color("#ffda99"))
+			b.add_child(names)
+			_names.append(names)
+			b.add_theme_font_size_override("font_size", 15)
+			b.add_theme_constant_override("line_spacing", 0)
 			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			for state in ["normal", "hover", "pressed", "disabled"]:
 				var box := StyleBoxFlat.new()
@@ -53,7 +66,26 @@ func mount(host: Control, compact: bool) -> void:
 				box.set_border_width_all(1)
 				box.content_margin_left = 180
 				box.content_margin_right = 12
+				box.content_margin_top = 20
+				box.content_margin_bottom = 0
 				b.add_theme_stylebox_override(state, box)
+
+
+static func _party(slots: Array, names: Dictionary, selected: Variant) -> String:
+	var labels := PackedStringArray()
+	for seat in slots.size():
+		var id: Variant = slots[seat]
+		if not id is String or id.is_empty():
+			continue
+		var label: String = names.get(id, "")
+		if label.is_empty():
+			label = "№" + id
+		elif names.values().count(label) > 1:
+			label = "Место %d · %s" % [seat + 1, label]
+		if id == selected:
+			label = "[" + label + "]"
+		labels.append(label)
+	return "   ·   ".join(labels)
 
 
 func present(home: Dictionary, current := "") -> void:
@@ -62,8 +94,11 @@ func present(home: Dictionary, current := "") -> void:
 	_bonus.clear()
 	var runs: Array = home.get("runs", [])
 	var roster := []
+	var names := {}
 	for hero in home.get("heroes", []):
 		roster.append(hero.id)
+		if hero.get("name") is String:
+			names[hero.id] = hero.name
 	for i in buttons.size():
 		var b := buttons[i]
 		b.visible = i < runs.size() and (not _compact or runs.size() > 1)
@@ -79,15 +114,18 @@ func present(home: Dictionary, current := "") -> void:
 				_stop[i].text = "Снять АФК"
 				_stop[i].tooltip_text = "Повтор уже остановлен. Не продолжать эту вылазку после закрытия игры."
 		if not b.visible:
+			if not _compact:
+				_names[i].text = ""
+			b.text = ""
+			b.tooltip_text = ""
+			b.accessibility_name = ""
 			continue
 		var row: Dictionary = runs[i]
 		_ids.append(row.id)
-		var status := ("Пауза ×" if row.paused else "×") + str(int(row.speed))
-		var group := PackedStringArray()
-		for id in row.slots:
-			if not id.is_empty():
-				group.append(id)
-		var who := "Отряд " + "·".join(group)
+		var status := ""
+		if row.get("paused") is bool and row.get("speed") in [1, 2, 4]:
+			status = ("Пауза ×" if row.paused else "×") + str(int(row.speed))
+		var who := ""
 		var where := "%s · зал %d/3" % [row.title, int(row.room)]
 		if row.get("bonus", false) or int(row.room) == 4:
 			where = "%s · за чертежом" % row.title
@@ -99,16 +137,29 @@ func present(home: Dictionary, current := "") -> void:
 			where += " · добыча"
 		elif row.get("order") == "blueprint":
 			where += " · за чертежом"
+		var mode := ""
 		if row.get("repeat", false):
-			status += " · %s %d" % ["АФК" if row.get("away", false) else "Повтор", int(row.cycle)]
+			mode = "%s %d" % ["АФК" if row.get("away", false) else "Повтор", int(row.cycle)]
 		elif row.get("away", false):
-			status += " · АФК без повтора"
-		b.tooltip_text = "%s · %s · %s" % [who, where, status]
+			mode = "АФК без повтора"
+		if not mode.is_empty():
+			status = mode if status.is_empty() else status + " · " + mode
 		if _compact:
+			var group := PackedStringArray()
+			for id in row.slots:
+				if not id.is_empty():
+					group.append(id)
+			who = "Отряд " + "·".join(group)
 			b.text = "%s · зал %d · %s" % [who, int(row.room), status.get_slice(" · ", 0)]
 		else:
-			b.get_child(0).present(row.slots, roster, int(row.scene_id), row.paused, false)
-			b.text = "%s\n%s   ·   Смотреть" % [where, status]
+			var strip := b.get_child(0) as Strip
+			strip.visible = row.get("paused") is bool
+			if strip.visible:
+				strip.present(row.slots, roster, int(row.scene_id), row.paused, false)
+			who = _party(row.slots, names, home.get("hero_id", ""))
+			_names[i].text = who
+			b.text = "%s\n%s" % [where, "Смотреть" if status.is_empty() else status + "   ·   Смотреть"]
+		b.tooltip_text = "%s · %s · %s" % [who, where, status]
 		b.accessibility_name = "Смотреть · " + b.tooltip_text
 	set_busy(false)
 
