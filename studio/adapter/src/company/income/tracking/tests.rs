@@ -213,6 +213,66 @@ fn перестановка_до_старта_должна_закрепить_ф
 }
 
 #[test]
+fn цена_возврата_не_должна_переносить_пополнение_между_сериями() {
+    use guild_systems::sorting::{Rule, Rules, automatic::Change as Sort};
+    let mut s = setup();
+    s.sort_rules = Rules {
+        automatic: true,
+        gray: Rule::Salvage,
+        green: Rule::Salvage,
+        blue: Rule::Salvage,
+    };
+    s.treasury = Treasury::from_validated(Amount { gold: 45, metal: 0 }, s.treasury.wins());
+    let mut s = send(&s, 6, 0, 2);
+    s.enable_series(None).unwrap();
+    let other = s.sequence();
+    let mut s = send(&s, 3, 0, 1);
+    s.enable_series(None).unwrap();
+    let first = s.sequence();
+    let mut plan = Tracking::new(
+        &s,
+        Research::GuildDrill,
+        [
+            Group::new(
+                latest(3, 0).unwrap(),
+                [Some(FOUNDER), None, None, None, None],
+                6,
+            ),
+            Group::new(
+                latest(6, 0).unwrap(),
+                [HeroId::new(2), None, None, None, None],
+                6,
+            ),
+        ],
+    );
+    plan.groups[0].bind(&s, first).unwrap();
+    let mut s = finish(s, true);
+    let item = s.last.unwrap().reward.unwrap().id;
+    let income =
+        |s: &State, n| crate::company::income::view(&s.trails.company.series.orders[&n].income, s);
+    let earned = income(&s, first);
+    assert_eq!(earned["auto_metal"], "1");
+    s.treasury = s.treasury.pay(Amount { gold: 0, metal: 1 }).unwrap();
+    s.revision += 1;
+    assert!(Sort::restore(&s, &s.sort_history, item).is_err());
+    let mut s = finish(s, true);
+    let other_earned = income(&s, other);
+    assert_eq!(other_earned["auto_metal"], "1");
+    assert_eq!(s.treasury.balance().metal, 1);
+    let change = Sort::restore(&s, &s.sort_history, item).unwrap();
+    let credit = plan.contribution(&s);
+    assert_eq!(credit["metal"], "1");
+    assert_eq!(credit["groups"][1]["status"], "unstarted");
+    s = step(&s, Command::Sorting(Box::new(change)));
+    assert_eq!(s.treasury.balance().metal, 0);
+    assert_eq!(income(&s, first), earned);
+    assert_eq!(income(&s, other), other_earned);
+    assert_eq!(plan.contribution(&s), credit);
+    s.trails.company.focus = Some(Research::Watch);
+    assert!(plan.contribution(&s).is_null());
+}
+
+#[test]
 fn новая_отправка_должна_оставить_металл_без_квитанции_неизвестным() {
     use guild_systems::sorting::{Rule, Rules};
     let mut s = setup();

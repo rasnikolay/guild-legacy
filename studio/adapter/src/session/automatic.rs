@@ -271,6 +271,72 @@ mod tests {
     }
 
     #[test]
+    fn цена_возврата_должна_показать_нехватку_только_выбранной_цели() {
+        use guild_systems::skills::focus::Research;
+        let (mut s, e) = sample();
+        let id = e.receipt.item.id();
+        assert!(return_offer(&s, id).is_err());
+        replenish(&mut s);
+        assert!(return_offer(&s, id).unwrap().1["focus_after"].is_null());
+        s.trails.company.focus = Some(Research::Training);
+        let before = s.clone();
+        let (cancelled, offer, _) = return_offer(&s, id).unwrap();
+        assert_eq!(offer["item_id"], "41");
+        assert_eq!(offer["metal"], 1);
+        assert_eq!(offer["metal_after"], "0");
+        assert_eq!(
+            offer["focus_after"],
+            json!({"id":"training","title":"Тренировка",
+            "missing_gold":Research::Training.cost().gold,"missing_metal":2})
+        );
+        drop(cancelled);
+        assert_eq!(s, before);
+        let token = sort_key("bag", &s);
+        s.trails.company.focus = Some(Research::GuildDrill);
+        s.revision += 1;
+        assert_ne!(token, sort_key("bag", &s));
+        let (fresh, offer, _) = return_offer(&s, id).unwrap();
+        assert_eq!(offer["focus_after"]["id"], "guild_drill");
+        assert_eq!(offer["focus_after"]["missing_metal"], 6);
+        fresh.apply(&mut s).unwrap();
+        assert_eq!(offer["metal_after"], s.treasury.balance().metal.to_string());
+        assert_eq!(
+            offer["focus_after"]["missing_metal"],
+            Research::GuildDrill.status(&s).missing.metal
+        );
+        assert!(return_offer(&s, id).is_err());
+    }
+
+    #[test]
+    fn цена_возврата_должна_требовать_новой_пробы_после_смены_квитанции() {
+        let (mut s, e) = sample();
+        replenish(&mut s);
+        replenish(&mut s);
+        let id = e.receipt.item.id();
+        let (old, offer, _) = return_offer(&s, id).unwrap();
+        assert_eq!(offer["metal_after"], "1");
+        let mut history = s.sort_history.snapshot();
+        history
+            .entries
+            .iter_mut()
+            .find(|row| row.receipt.item.id() == id)
+            .unwrap()
+            .receipt
+            .metal = std::num::NonZeroU64::new(2).unwrap();
+        s.sort_history = History::restore(history.attempt, &s.inventory, history).unwrap();
+        let before = s.clone();
+        assert!(old.apply(&mut s).is_err());
+        assert_eq!(s, before);
+        let (fresh, offer, _) = return_offer(&s, id).unwrap();
+        assert_eq!(offer["metal"], 2);
+        assert_eq!(offer["metal_after"], "0");
+        fresh.apply(&mut s).unwrap();
+        let saved = s.clone();
+        assert!(fresh.apply(&mut s).is_err());
+        assert_eq!(s, saved);
+    }
+
+    #[test]
     fn квитанция_должна_разрешить_один_возврат_после_пополнения() {
         let (mut s, e) = sample();
         let v = receipt_view(&s, e);
