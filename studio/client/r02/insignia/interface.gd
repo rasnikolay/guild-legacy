@@ -51,6 +51,8 @@ static func _shared() -> Theme:
 		ring.set_corner_radius_all(3)
 		ring.corner_radius_top_left = 11
 		ring.corner_radius_bottom_right = 11
+		ring.shadow_color = Color("06141bba")
+		ring.shadow_size = 3
 		_skin.set_stylebox("focus", kind, ring)
 	return _skin
 
@@ -126,3 +128,19 @@ static func _engrave(node: Button) -> void:
 		node.draw_polyline(PackedVector2Array([center + Vector2(-2, -9), center + Vector2(-12, 0),
 			center + Vector2(-2, 9)]), tone, 3, true)
 		node.draw_line(center + Vector2(8, -4), center + Vector2(8, 4), tone, 2, true)
+	elif not node.disabled and node.size.y >= 40 and node.size.y <= 64:
+		# Полированная кромка в пределах полей кнопки. При нажатии свет
+		# переходит вниз, рамка клавиатурного фокуса остаётся снаружи.
+		var down := node.is_pressed()
+		var gold := role == "primary"
+		var lit := Color("fff3beae") if gold else Color("acd9e258")
+		var shade := Color("65341888") if gold else Color("06131caa")
+		var w := node.size.x
+		var h := node.size.y
+		if w >= 64:
+			node.draw_line(Vector2(11,4),Vector2(w-5,4),shade if down else lit,1,true)
+			node.draw_line(Vector2(5,h-5),Vector2(w-11,h-5),lit if down else shade,1,true)
+			if gold:
+				var sheen := PackedVector2Array([Vector2(12,5),Vector2(w-5,5),
+						Vector2(w-5,7),Vector2(5,10),Vector2(5,9)])
+				node.draw_colored_polygon(sheen,Color("713a0e12") if down else Color("fff4b91f"))
