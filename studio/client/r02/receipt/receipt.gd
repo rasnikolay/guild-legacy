@@ -35,6 +35,7 @@ var _study := Label.new()
 var _metal := Button.new()
 var metal_goal := {}
 const Decisions := preload("res://r02/receipt/decisions.gd")
+const Recipient := preload("res://r02/insignia/recipient.gd")
 var _attempt := {}
 var find_origin := {}
 var _tabs: Array[Button] = []
@@ -401,6 +402,10 @@ func _order_line(key: String, text: String) -> void:
 
 
 func _show_battle(report: Variant, members: Array) -> void:
+	for child in %Battle.get_children():
+		if child is Recipient:
+			%Battle.remove_child(child)
+			child.queue_free()
 	_sign.present({}, "")
 	_care.clear()
 	_care_text.text = ""
@@ -455,7 +460,13 @@ func _show_battle(report: Variant, members: Array) -> void:
 		if int(member.get("shield_bonus", 0)) > 0:
 			lines.append("За вылазку · дополнительно снято щита пробитием %s" % member.shield_bonus)
 		lines.append("Последний зал")
-		lines.append_array(Decisions.personal(member, _attempt.won, members, ticks))
+		var links: Array[Dictionary] = []
+		lines.append_array(Decisions.personal(member, _attempt.won, members, ticks, links))
+		for link in links:
+			var recipient := Recipient.new(link, member.hero_id, members)
+			%Battle.add_child(recipient)
+			%Battle.move_child(recipient, %Battle.get_node("Summary").get_index())
+			recipient.button.pressed.connect(_pick_recipient.bind(recipient))
 		lines.append_array(_facts(member))
 		lines.append("Отряд · всего за последний зал")
 		if member.get("facts") is Dictionary:
@@ -465,6 +476,16 @@ func _show_battle(report: Variant, members: Array) -> void:
 	_fill(%Battle.get_node("Advice"), report.advice)
 	if not %Stats.text.contains("Разбор боя"):
 		%Stats.text += "    ·    Разбор боя ниже ↓"
+
+
+func _pick_recipient(row: Recipient) -> void:
+	if _sent or not row.is_visible_in_tree() or _impact.visible or _volley.visible:
+		return
+	for i in _attempt.members.size():
+		if _attempt.members[i].hero_id == row.hero_id and i < _tabs.size() and _tabs[i].visible:
+			_pick_person(i)
+			_tabs[i].grab_focus()
+			return
 
 
 func _pick_person(index: int) -> void:
@@ -750,6 +771,9 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		actions.append(_path)
 	if _inspect.visible:
 		actions.append(_inspect)
+	for child in %Battle.get_children():
+		if child is Recipient:
+			actions.append(child.button)
 	if _back.visible:
 		actions.append(_back)
 	actions.append(_retry)
