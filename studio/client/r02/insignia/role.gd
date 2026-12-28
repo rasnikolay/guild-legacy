@@ -28,8 +28,9 @@ func _draw() -> void:
 	var unit := minf(size.x, size.y) / 36.0
 	draw_set_transform(size * 0.5, 0, Vector2.ONE * unit)
 	var rim := PackedVector2Array([Vector2(-15,-12), Vector2(0,-16), Vector2(15,-12),
-		Vector2(14,5), Vector2(9,11), Vector2(0,16), Vector2(-9,11), Vector2(-14,5), Vector2(-15,-12)])
+		Vector2(14,5), Vector2(9,11), Vector2(0,16), Vector2(-9,11), Vector2(-14,5)])
 	draw_colored_polygon(rim, Color("10222c"))
+	rim.append(rim[0])
 	draw_polyline(rim, RIM, 1.8, true)
 	match _id:
 		"swordsman":
