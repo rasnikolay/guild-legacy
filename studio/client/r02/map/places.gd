@@ -341,7 +341,7 @@ func _update() -> void:
 	var route: Dictionary = _routes[_selected]
 	_heading.text = "Все пути   /   " + route.location
 	_heading.tooltip_text = _heading.text
-	terrain.present(_places,_place(),_edges)
+	terrain.present(_places,_place(),_edges,route)
 	for i in _pins.size():
 		_pins[i].position = terrain.point(i) - Vector2(40,40)
 	for i in 2:
