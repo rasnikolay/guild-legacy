@@ -34,6 +34,24 @@ var _page := 0
 var _history_page := 0
 var _pending := false
 var _operation := ""
+var _saved := {}
+var _quality := ""
+var _source_id := ""
+
+
+static func keep_caption(entry: Dictionary) -> String:
+	var index := KEYS.find(entry.get("quality_key", ""))
+	if index < 0 or not entry.get("by_quality", false) or not entry.get("returned", false) or entry.get("status") != "returned":
+		return ""
+	return "Впредь оставлять все " + NAMES[index].to_lower()
+
+
+static func receipt_caption(entry: Dictionary) -> String:
+	var detail: String = entry.reason
+	if entry.status == "missing":
+		detail = "Не хватает металла · %d." % int(entry.missing_metal)
+	return ("По редкости · металл +%d. %s %s" % [int(entry.metal), detail, entry.get("deadline", "")]).strip_edges()
+
 
 
 func _ready() -> void:
@@ -76,6 +94,7 @@ func open(view: Dictionary, recent: Array = []) -> void:
 	_page = 0
 	_history_page = 0
 	_operation = ""
+	_quality = ""
 	_record = ""
 	_offer = {}
 	show()
@@ -89,7 +108,18 @@ func present(view: Dictionary) -> void:
 	if not _recent.is_empty():
 		_history = _history.filter(func(row: Dictionary): return row.id in _recent)
 	_offer = view.get("sort_offer", {})
-	if _operation.is_empty() or _operation == "sort_confirm":
+	var stale := false
+	if not _quality.is_empty() and not _offer.is_empty():
+		stale = _saved != view.rules or not _history.any(func(entry):
+			return entry.id == _source_id and entry.get("quality_key") == _quality and not keep_caption(entry).is_empty())
+		if stale:
+			_offer = {}
+	_saved = view.rules.duplicate()
+	var reset_trial := _offer.is_empty() and not _quality.is_empty()
+	if reset_trial:
+		_quality = ""
+		_source_id = ""
+	if reset_trial or _operation.is_empty() or _operation == "sort_confirm" or view.get("code") == "changed":
 		_enabled.set_pressed_no_signal(view.rules.automatic)
 		for i in _menus.size():
 			_menus[i].select(int(view.rules[KEYS[i]]))
@@ -100,10 +130,17 @@ func present(view: Dictionary) -> void:
 		_page = 0
 	_render()
 	_notice.text = view.message if _offer.is_empty() else _offer.message
+	if stale:
+		_notice.text = "Квитанция или правила изменились. Проверьте отчёт заново."
 	_back.grab_focus()
 
 
 func show_error(message: String) -> void:
+	if not _quality.is_empty():
+		_quality = ""
+		_enabled.set_pressed_no_signal(_saved.automatic)
+		for i in KEYS.size():
+			_menus[i].select(int(_saved[KEYS[i]]))
 	_pending = false
 	_offer = {}
 	_record = ""
@@ -128,6 +165,10 @@ func _render() -> void:
 		_heading.text = "Проба на сумке · к разбору %d · металл +%d" % [int(_offer.count), int(_offer.metal)]
 		_confirm.text = "Сохранить для новой добычи" if _enabled.button_pressed else "Сохранить и выключить авторазбор"
 		_hint.text = "Защищённые вещи остаются в сумке. Если сведений для решения недостаточно, вещь тоже остаётся."
+		if not _quality.is_empty():
+			_hint.text = "%s · оставлять все. Остальные правила без изменений. Авторазбор %s." % [
+				NAMES[KEYS.find(_quality)], "включён" if _enabled.button_pressed else "выключен"]
+			_confirm.text = "Сохранить правило для новой добычи"
 	else:
 		_heading.text = "Возврат · стоимость %d ед. металла" % int(_offer.metal)
 		_confirm.text = "Вернуть вещь за %d ед. металла" % int(_offer.metal)
@@ -175,6 +216,16 @@ func _draw_page() -> void:
 		reason.mouse_filter = MOUSE_FILTER_PASS
 		if history:
 			var price := int(row.metal)
+			var keep := keep_caption(row)
+			if not keep.is_empty() and int(_saved[row.quality_key]) != 0:
+				title.size.x = 426
+				reason.size.x = 426
+				var trial: Button = bag._button(panel, Rect2(448, 15, 318, 50), keep,
+					preview_keep.bind(row.id, row.quality_key))
+				trial.add_theme_font_size_override("font_size", 16)
+				reason.text = receipt_caption(row)
+				reason.tooltip_text = reason.text
+				continue
 			var button: Button = bag._button(panel, Rect2(562, 15, 204, 50),
 				"Вернуть за %d" % price, _restore.bind(row.id))
 			button.disabled = row.returned or not row.reason.is_empty()
@@ -182,6 +233,10 @@ func _draw_page() -> void:
 				button.text = "Возвращено"
 			if row.reason.is_empty():
 				reason.text = "Получено металла +%d" % price
+			if row.get("by_quality", false) and row.has("status"):
+				button.disabled = row.status != "available" or button.disabled
+				reason.text = receipt_caption(row)
+				reason.tooltip_text = reason.text
 		else:
 			var action: Label = bag._label(panel, Rect2(562, 15, 204, 50), 17, GREEN if row.keep else GOLD)
 			action.text = "Оставить" if row.keep else "Разобрать  %s" % row.value
@@ -200,13 +255,35 @@ func _preview() -> void:
 	_send(request)
 
 
+func preview_keep(id: String, quality: String) -> void:
+	if _pending or not _offer.is_empty():
+		return
+	for i in _history.size():
+		var entry: Dictionary = _history[i]
+		if entry.id != id or keep_caption(entry).is_empty() or entry.quality_key != quality:
+			continue
+		_page = floori(float(i) / PAGE)
+		_draw_page()
+		if int(_saved[quality]) == 0:
+			_notice.text = "Правило уже сохраняет все вещи этой редкости."
+			return
+		_quality = quality
+		_source_id = id
+		_enabled.set_pressed_no_signal(_saved.automatic)
+		for j in KEYS.size():
+			_menus[j].select(0 if KEYS[j] == quality else int(_saved[KEYS[j]]))
+		_preview()
+		return
+	_notice.text = "Нет подходящей квитанции №%s. Проверьте текущий отчёт." % id
+
+
 func preview_return(id: String) -> void:
 	for i in _history.size():
 		var entry: Dictionary = _history[i]
 		if entry.id == id:
 			_page = floori(float(i) / PAGE)
 			_draw_page()
-			if not entry.returned and entry.reason.is_empty():
+			if not entry.returned and entry.reason.is_empty() and entry.get("status", "available") == "available":
 				_restore(id)
 			return
 	_notice.text = "Срок возврата истёк. Проверьте отчёт."

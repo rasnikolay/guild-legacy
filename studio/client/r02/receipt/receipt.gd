@@ -23,6 +23,11 @@ signal retry_requested()
 signal progress_requested()
 signal metal_requested()
 signal report_requested(id: String)
+signal keep_requested(id: String, quality: String)
+
+const Automatic := preload("res://r02/bag/automatic.gd")
+var _keep := Button.new()
+var _receipt_info := {}
 
 const Research := preload("res://r02/progress/research.gd")
 var research_id := ""
@@ -182,6 +187,10 @@ func _ready() -> void:
 	_icon.draw.connect(_draw_icon)
 	_back.pressed.connect(_request.bind(close_requested))
 	_retry.pressed.connect(_request.bind(retry_requested))
+	_body.add_child(_keep)
+	_body.move_child(_keep, %Recovery.get_index() + 1)
+	_keep.custom_minimum_size.y = 48
+	_keep.pressed.connect(_keep_rule)
 	_body.add_child(_study)
 	_body.move_child(_study, %Develop.get_index())
 	_study.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -320,6 +329,17 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	var owner: String = view.get("find_owner_id", "")
 	_other_owner = not owner.is_empty() and owner != hero_id
 	_fill(%Recovery, ("Авторазбор · металл +%s. %s" % [amount, view.get("auto_reason", "")]) if _auto else "")
+	_receipt_info = {}
+	_keep.hide()
+	if not active and view.get("return_info") is Dictionary:
+		var info: Dictionary = view.return_info
+		if info.get("id") == view.get("find_id", "") and not info.id.is_empty() and info.get("by_quality", false):
+			_receipt_info = info
+			_fill(%Recovery, "Авторазбор №%s · %s" % [info.id, Automatic.receipt_caption(info)])
+			_keep.text = Automatic.keep_caption(info)
+			_keep.visible = not _keep.text.is_empty() and (income.recent.is_empty() or info.id in income.recent)
+			if info.status != "available":
+				_return_id = ""
 	_arrange_actions(won, view.get("has_find", true), active)
 	_sent = false
 	if visible:
@@ -612,6 +632,12 @@ func _fit_body() -> void:
 	_scroll.custom_minimum_size.y = minf(_body.size.y, BODY_LIMIT)
 
 
+func _keep_rule() -> void:
+	if not _sent and _keep.is_visible_in_tree() and not _receipt_info.is_empty():
+		_sent = true
+		keep_requested.emit(_receipt_info.id, _receipt_info.quality_key)
+
+
 func _bag_action() -> void:
 	if _auto and not _return_id.is_empty():
 		_report(_return_id)
@@ -699,6 +725,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		actions.append(income.returns)
 	if active:
 		_primary = _back
+	if _keep.visible:
+		actions.append(_keep)
 	if _metal.visible:
 		actions.append(_metal)
 	actions.append(%Develop)

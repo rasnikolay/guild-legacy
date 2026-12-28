@@ -83,6 +83,7 @@ var _changed := false
 var _report := false
 var _storage := {}
 var _return_id := ""
+var _keep_quality := ""
 
 
 func _ready() -> void:
@@ -240,7 +241,8 @@ func _hide_rules() -> void:
 	_scroll.set_deferred("scroll_vertical", _scroll_y)
 
 
-func request_report(id: String) -> void:
+func request_report(id: String, quality := "") -> void:
+	_keep_quality = quality
 	_report = true
 	_return_id = id
 
@@ -317,6 +319,7 @@ func begin(new_only: bool, picking: bool) -> void:
 		_fresh.remove_item(3)
 	_report = false
 	_return_id = ""
+	_keep_quality = ""
 	_automatic.hide()
 	_stage.show()
 	_picker_context = {}
@@ -432,7 +435,11 @@ func present(view: Dictionary) -> void:
 	if not reference_id.is_empty() and _rows.has(reference_id) and _matches(_rows[reference_id]):
 		_selected = reference_id
 	var focus_id: String = view.get("focus_id", "")
-	if not focus_id.is_empty() and _rows.has(focus_id) and _offer.is_empty():
+	var restored := _automatic.visible and _automatic._record == focus_id and not focus_id.is_empty()
+	if restored:
+		if _rows.has(focus_id) and _matches(_rows[focus_id]):
+			_selected = focus_id
+	elif not focus_id.is_empty() and _rows.has(focus_id) and _offer.is_empty():
 		if not _matches(_rows[focus_id]):
 			_search.clear()
 			_slot.select(0)
@@ -452,8 +459,12 @@ func present(view: Dictionary) -> void:
 		_report = false
 		_show_rules()
 		if _automatic.visible and not _return_id.is_empty():
-			_automatic.preview_return(_return_id)
+			if _keep_quality.is_empty():
+				_automatic.preview_return(_return_id)
+			else:
+				_automatic.preview_keep(_return_id, _keep_quality)
 		_return_id = ""
+		_keep_quality = ""
 		return
 	if _automatic.visible:
 		_automatic.present(view)

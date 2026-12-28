@@ -96,6 +96,7 @@ func _ready() -> void:
 	$Receipt.adjust_requested.connect(_adjust_hero)
 	$Receipt.forecast_requested.connect(_forecast_hero)
 	$Receipt.report_requested.connect(_open_report)
+	$Receipt.keep_requested.connect(_open_report)
 	$Receipt.bag_requested.connect(_navigate.bind("bag"))
 	$Gear.loadout_requested.connect(_send)
 	$Gear.equip_requested.connect(_by_key.bind("equip"))
@@ -643,13 +644,13 @@ func _compare_hero(id: String) -> void:
 	_send({"op":"progress"})
 
 
-func _open_report(id: String) -> void:
+func _open_report(id: String, quality := "") -> void:
 	_bag_from_gear = false
 	if $Receipt.income.recent.is_empty():
 		$Bag.begin(false, false)
 	else:
 		$Bag.open_recent($Receipt.income.recent)
-	$Bag.request_report(id)
+	$Bag.request_report(id, quality)
 	_send({"op":"bag"})
 
 
