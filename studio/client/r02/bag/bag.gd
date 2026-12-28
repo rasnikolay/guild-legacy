@@ -75,6 +75,8 @@ var _goal_art := preload("res://r02/insignia/metal_goal.gd").new()
 var _narrow: Button
 var _goal := {}
 var _account := {}
+var _scope_stale := false
+var _resume_filter := {}
 var _stale_goal := false
 var _pin: Button
 var _pin_enabled := false
@@ -361,6 +363,7 @@ func open_list_find(saved: Dictionary, home: Dictionary, view: Dictionary) -> bo
 
 func income_changed(home: Dictionary) -> void:
 	if not _account.is_empty() and not _same_wallet(home):
+		_scope_stale = true
 		_account = {}
 		if not _goal.is_empty():
 			_stale_goal = true
@@ -416,6 +419,8 @@ func open_recent(ids: Array) -> void:
 
 
 func begin(new_only: bool, picking: bool) -> void:
+	_scope_stale = false
+	_resume_filter = {}
 	_goal = {}
 	_account = {}
 	_stale_goal = false
@@ -500,6 +505,8 @@ func return_from_forge() -> void:
 
 
 func present(view: Dictionary, home: Dictionary = {}) -> void:
+	var saved_filter: Dictionary = _resume_filter
+	_resume_filter = {}
 	_prices = view.get("sharpen_prices", {})
 	_held = view.get("storage_hold", false)
 	if _held:
@@ -563,6 +570,7 @@ func present(view: Dictionary, home: Dictionary = {}) -> void:
 			and home.get("hero_id") == _hero_id and home.get("metal") == _metal
 			and home.get("gold") is String):
 		_account = home
+		_scope_stale = false
 	var to_forge := false
 	if not _goal.is_empty():
 		if not _offer.is_empty():
@@ -589,7 +597,7 @@ func present(view: Dictionary, home: Dictionary = {}) -> void:
 	var reference_id: String = view.get("reference_id", "")
 	if not reference_id.is_empty() and _rows.has(reference_id) and _matches(_rows[reference_id]):
 		_selected = reference_id
-	var focus_id: String = view.get("focus_id", "")
+	var focus_id: String = view.get("focus_id", "") if saved_filter.is_empty() else ""
 	var restored := _automatic.visible and _automatic._record == focus_id and not focus_id.is_empty()
 	if restored:
 		if _rows.has(focus_id) and _matches(_rows[focus_id]):
@@ -608,6 +616,12 @@ func present(view: Dictionary, home: Dictionary = {}) -> void:
 		_automatic.hide()
 		_stage.show()
 	_refresh()
+	if not saved_filter.is_empty() and not _held and _offer.is_empty():
+		if (view.code == "ready" and not _scope_stale and _filtered_surplus.is_visible_in_tree()
+				and not _scope_key.is_empty() and saved_filter == _filter_snapshot()):
+			_preview_filtered()
+			return
+		_message.text = "Сумка изменилась. Проверьте выбранную вещь и фильтр заново."
 	if not _held and not _recent_ids().is_empty() and _filtered.is_empty() and _message.text.is_empty():
 		_message.text = "Среди последних находок нет подходящих вещей. Проверьте фильтры и отчёт авторазбора."
 	if _report:
@@ -660,6 +674,7 @@ func reject_oversize() -> void:
 
 
 func show_error(message: String) -> void:
+	_resume_filter = {}
 	_goal = {}
 	_stale_goal = false
 	_refresh_find = false
@@ -1337,7 +1352,11 @@ func _show_goal() -> void:
 		_details.position.y = 14
 		if not _offer.is_empty():
 			_details.size.y = 300
-	if _goal.is_empty() or _offer.is_empty() or _stale_goal or not _excluded.is_empty():
+	if _offer.is_empty() or _stale_goal or not _excluded.is_empty():
+		return
+	if _goal.is_empty():
+		if _offer.get("filtered", false) and _offer.ids.has(_previous_id):
+			_message.text = "В партии есть выбранная вещь №%s. Чтобы сохранить её, исключите её из разбора." % _previous_id
 		return
 	var item: Dictionary = _rows[_previous_id]
 	var owner_home: Dictionary = _account if item.owner_id == _hero_id else {}
@@ -1368,10 +1387,30 @@ func _check_goal() -> void:
 	_send({"op":"surplus_preview", "scope_key":_offer.key, "keep":_goal.keep, "ids":_goal.ids})
 
 
+# Ключи страницы обновятся. Для повторного просмотра нужны те же
+# экземпляры, доступность разбора и та же цена выбранной вещи.
+func _filter_snapshot() -> Dictionary:
+	var rows := []
+	for row in _filtered:
+		rows.append([row.id, row.get("owner_id"), row.get("rank"), row.can_salvage, row.metal,
+			row.get("pinned"), row.get("protected_by"), row.get("busy_reason"), row.can_forge,
+			row.get("effective_trait"), row.get("sharpen_blocked")])
+	return {"hero":_hero_id, "item":_selected, "keep":_reserve.get_selected_id(),
+		"gold":_gold, "metal":_metal, "prices":_prices, "rows":rows}
+
+
 func _check_filtered() -> void:
 	if _pending or not _filtered_surplus.is_visible_in_tree() or _scope_key.is_empty() or _filtered.is_empty() or not _offer.is_empty():
 		return
 	_remember()
+	if _scope_stale and not _held and _source < 0 and _list_source.is_empty():
+		_resume_filter = _filter_snapshot()
+		_send({"op":"bag"})
+		return
+	_preview_filtered()
+
+
+func _preview_filtered() -> void:
 	_goal = _metal_target()
 	var ids := []
 	for row in _filtered:
