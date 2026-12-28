@@ -15,3 +15,5 @@ const ARMOUR := [
 ]
 const HEAVY := preload("res://assets/audio/heavy.wav")
 const SCUFF := preload("res://assets/audio/scuff.wav")
+
+const BLOCK := preload("res://assets/audio/kenney-impact/impactMetal_light_004.ogg")
