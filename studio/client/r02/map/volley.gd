@@ -232,7 +232,9 @@ func report(battle: Dictionary, members: Array, who: String, attempt := "", pers
 		for member in members:
 			if member is Dictionary and member.has("hero_id") and member.has("name"):
 				member.name = "№%s %s" % [member.hero_id, member.name]
-	if not action.is_empty() and (personal.is_empty() or battle.sweep_pair.hero_id == personal.hero_id):
+	if not action.is_empty() and (personal.is_empty() or (
+			battle.sweep_pair.hero_id == personal.get("hero_id")
+			and battle.sweep_pair.hits[0].actor_id == personal.get("actor_id"))):
 		var panel := _columns[0]
 		panel.push_color(Color("#8de4ca"))
 		panel.add_text("\n\nФакт · отдельное действие\n" if personal.is_empty() else "\n\nПопадания этого приёма\n")

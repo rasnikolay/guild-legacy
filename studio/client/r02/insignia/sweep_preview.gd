@@ -95,12 +95,14 @@ static func report(battle: Dictionary, members: Array, attempt: String) -> Strin
 			result.append("Щит −%d → %d" % [hit.shield_loss, hit.shield])
 		if compare:
 			var plan: Dictionary = pair.forecast.hits[i]
-			if hit.damage != plan.damage or hit.hp != plan.hp:
-				matched = false
-				result.append("По примерке · здоровье −%d → %d" % [plan.damage, plan.hp])
-	if compare and matched:
-		result.append("Обе цели совпали с примеркой.")
-	elif not compare:
+			var same: bool = hit.damage == plan.damage and hit.hp == plan.hp
+			matched = matched and same
+			if not same or i == 1:
+				var expectation := "По примерке · здоровье −%d → %d" % [plan.damage, plan.hp]
+				if same:
+					expectation += " · обе цели совпали" if matched else " · вторая цель совпала"
+				result.append(expectation)
+	if not compare:
 		result.append("Нет сопоставимой примерки.")
 	return "\n".join(result)
 
