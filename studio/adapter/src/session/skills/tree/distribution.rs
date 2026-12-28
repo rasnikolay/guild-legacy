@@ -166,7 +166,7 @@ fn projection(s: &State, node: Research, plan: &Tracking) -> Result<Value, &'sta
     let status = node.status(s);
     let mut balance = s.treasury;
     let mut groups = Vec::new();
-    let mut proposed = 0;
+    let mut proposed = Vec::with_capacity(2);
     for (i, g) in plan.groups.iter().enumerate() {
         let key = g.key();
         let v = atlas_data::get(key.route, key.difficulty).ok_or(CHANGED)?;
@@ -185,7 +185,7 @@ fn projection(s: &State, node: Research, plan: &Tracking) -> Result<Value, &'sta
             .slots()
             .map(|id| id.map(|h| h.get().to_string()).unwrap_or_default());
         let (group_key, reason) = if let Ok(offer) = available(s, g, status) {
-            proposed += 1;
+            proposed.push(i + 1);
             balance = balance
                 .after_victory(g.expected)
                 .map_err(|_| "Проверьте вместимость казны.")?;
@@ -209,22 +209,28 @@ fn projection(s: &State, node: Research, plan: &Tracking) -> Result<Value, &'sta
             json!({"hero_id":slots[0],"name":names[0],"names":names,"slots":slots,
             "route_id":v.route,"difficulty":v.difficulty,"title":v.title,"gold":g.expected,
             "condition":(atlas_data::latest(v.route,v.difficulty)==Some(key)).then_some(v.condition),
+            "danger":if group_key.is_empty(){""}else{v.danger},
             "repeat_reason":reason,"group_key":group_key}),
         );
     }
     let have = balance.balance();
     let left = missing_after(status, have);
-    let text = match proposed {
-        2 => format!(
-            "Если оба отряда победят, в казне будет {} золота и {} металла. Разбор вещей не учтён.",
-            have.gold, have.metal
-        ),
-        1 => format!(
-            "С учётом одной новой победы получится {} золота и {} металла. Прежние назначения повторно не учитываются.",
-            have.gold, have.metal
-        ),
-        _ => "Новых отправок по плану нет. Остаток рассчитан по текущей казне.".into(),
+    // Отправленные группы уже показываются в contribution. Здесь только
+    // прибавка от ещё доступных назначений сверх фактической казны.
+    let extra = have.gold - status.have.gold;
+    let condition = match proposed.as_slice() {
+        [_, _] => format!("Если оба отряда победят, в казну +{extra} золота."),
+        [n] => format!("Если отряд №{n} победит, в казну +{extra} золота."),
+        _ => "Учтена только текущая казна.".to_owned(),
     };
+    let remaining = match (left.gold, left.metal) {
+        (0, 0) => "Средств хватит. Оплата отдельно.".to_owned(),
+        (0, 1) => "Останется добыть 1 металл.".to_owned(),
+        (0, m) => format!("Останется добыть металл · {m}."),
+        (g, 0) => format!("Останется добыть {g} золота."),
+        (g, m) => format!("Останется добыть {g} золота и {m} металла."),
+    };
+    let text = format!("{condition} {remaining}");
     Ok(json!({"groups":groups,"missing_after":amount(left),"reason":"","text":text}))
 }
 
@@ -328,6 +334,10 @@ mod tests {
         assert_eq!(d["missing_after"], json!({"gold":0,"metal":1}));
         let groups = d["groups"].as_array().unwrap();
         assert_eq!(groups.len(), 2);
+        assert_eq!(
+            d["text"],
+            "Если оба отряда победят, в казну +12 золота. Останется добыть 1 металл."
+        );
         assert_eq!(groups[0]["slots"], json!(["1", "", "", "", ""]));
         assert_eq!(groups[1]["slots"], json!(["2", "3", "", "", ""]));
         assert_eq!(s, before);
@@ -335,6 +345,7 @@ mod tests {
             assert_eq!(g["route_id"], route);
             assert_eq!(g["difficulty"], 0);
             assert_eq!(g["condition"], atlas_data::get(route, 0).unwrap().condition);
+            assert_eq!(g["danger"], atlas_data::get(route, 0).unwrap().danger);
             assert_eq!(g["gold"], 6);
             s.treasury = s
                 .treasury
@@ -435,6 +446,8 @@ mod tests {
         saved.attach(&one, &mut focus);
         let groups = &focus["distribution"]["groups"];
         assert_eq!(groups[0]["group_key"], "");
+        assert_eq!(groups[0]["danger"], "");
+        assert_ne!(groups[1]["danger"], "");
         assert_eq!(focus["contribution"]["groups"][1]["status"], "unstarted");
         let key = groups[1]["group_key"].as_str().unwrap();
         assert_ne!(key, k1);
