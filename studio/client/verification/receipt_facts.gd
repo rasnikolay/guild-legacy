@@ -7,7 +7,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -40,6 +40,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "task_issue" in OS.get_cmdline_user_args():
+		if _task_issue(page, view):
+			print("GL_RECEIPT_TASK_ISSUE_OK")
+			quit(0)
+		return
 	if "tempo" in OS.get_cmdline_user_args():
 		if _tempo(page, view):
 			print("GL_RECEIPT_TEMPO_OK")
@@ -604,6 +609,50 @@ func _return_to_author(page: Receipt, index: int, line: String) -> bool:
 	root.push_input(esc, true)
 	if page._volley.visible or not page._tabs[index].has_focus() or page._sent:
 		_fail("Отмена разбора должна вернуть фокус автору без отправки")
+		return false
+	return true
+
+
+func _task_issue(page: Receipt, view: Dictionary) -> bool:
+	var calls := []
+	page.journal_requested.connect(func(id): calls.append(id))
+	page.gear_requested.connect(func(): calls.append("gear"))
+	page.report_requested.connect(func(id): calls.append(id))
+	view.merge({"run_id":"8","title":"Образец","find_id":"9","has_find":true,"find_retry_enabled":true,
+		"slots":["2","","3","",""],"route_id":4,"difficulty":0,"grant_version":2,"color":"#9ce3b9",
+		"goal_selected":true,"goal_met":false,"journal_id":"shift","journal_link":{
+			"tasks":true,"route_id":4,"difficulty":0,"grant_version":2,"index":1,
+			"label":"Образец","color":"#9ce3b9","text":"Текст по выдаче"}})
+	page.present(view, "", "2")
+	var message: Label = page.get_node("%Message")
+	if (page.find_origin.get("item_id") != "9" or not page._gear.visible
+			or not message.text.contains("Текст по выдаче") or not page._journal.visible):
+		_fail("Промах должен сохранить ссылку на выданный экземпляр и строку по факту")
+		return false
+	view.has_find = false
+	page.present(view, "", "2")
+	page._gear.pressed.emit()
+	page._journal.pressed.emit()
+	if calls != ["shift"] or page._gear.visible or not page.find_origin.is_empty() or not page._compare.visible:
+		_fail("После разбора должны остаться запись и осмотр наборов без перехода к другой вещи")
+		return false
+	view.auto_metal = "2"
+	view.auto_available = true
+	page.present(view, "", "2")
+	var restore: Button = page.get_node("%Bag")
+	restore.pressed.emit()
+	if not restore.visible or calls != ["shift","9"]:
+		_fail("Возврат после авторазбора должен открыть отчёт по номеру экземпляра")
+		return false
+	view.goal_met = true
+	page.present(view, "", "2")
+	if message.text.contains("Текст по выдаче") or page._journal.tooltip_text.contains("Текст по выдаче"):
+		_fail("Текст о промахе не должен переноситься на найденную цель")
+		return false
+	view.journal_link.erase("tasks")
+	page.present(view, "", "2")
+	if page._journal.visible:
+		_fail("Без подтверждения связи задач запись не должна вести на другую вещь")
 		return false
 	return true
 
