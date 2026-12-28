@@ -4,7 +4,7 @@ use guild_core::{expedition::ENCOUNTERS, route};
 use guild_systems::{
     bestiary::{Bestiary, Catalog, Code, Confirmed, Entry, Evidence, Observation, Snapshot},
     campaign::{FOUNDER, Outcome, State},
-    drops::atlas_data::{self, Departure},
+    drops::atlas_data::{self, Departure, Offer},
     grants::{Grant, Key},
     inventory::{ItemDef, ItemSpec, Quality, Source},
 };
@@ -13,6 +13,8 @@ use std::sync::LazyLock;
 
 const ENEMY: Code = Code::MIN;
 const WEAPON: Code = Code::new(2).unwrap();
+const SUPPLY: Code = Code::new(3).unwrap();
+const SUPPLY_TITLE: &str = "Перчатки с пристани";
 const SUPPLY_ID: &str = "supply";
 const SUPPLY_KEY: Key = Key {
     route: 10,
@@ -68,6 +70,16 @@ static CATALOG: LazyLock<Catalog<'static>> = LazyLock::new(|| {
                 record_id: None,
             },
         ),
+        (
+            SUPPLY,
+            Entry {
+                title: SUPPLY_TITLE,
+                body: None,
+                observations: SAMPLES.map(|(code, _, label)| (code, label)).into(),
+                sources: [(AWARD, "В «Отборной партии» гильдия получила перчатки. В Канатной мастерской встречаются такие же. Сравните шанс находки, плату и защиту врагов.")].into(),
+                record_id: None,
+            }
+        ),
     ])
 });
 
@@ -111,6 +123,39 @@ fn last_supply(s: &State) -> Option<Observation> {
 /// Только факт показываемой попытки, даже когда в журнале уже есть запись.
 pub(crate) fn receipt_entry(s: &State) -> Option<&'static str> {
     last_supply(s).map(|_| SUPPLY_ID)
+}
+
+fn supply_comparison(s: &State, facts: &Evidence) -> Vec<Value> {
+    let Key {
+        route, difficulty, ..
+    } = SUPPLY_KEY;
+    let Some(variant) = atlas_data::get(route, difficulty) else {
+        return Vec::new();
+    };
+    let Ok(offer) = Offer::with_training(
+        "book",
+        &s.trails.history.wins,
+        variant,
+        s.skills.guild_drill,
+        s.training_busy(),
+        s.skills.training,
+    ) else {
+        return Vec::new();
+    };
+    SAMPLES
+        .iter()
+        .filter_map(|&(fact, quality, label)| {
+            if !facts.observations.contains(&fact) {
+                return None;
+            }
+            let spec = supply_spec(quality)?;
+            let index = offer.loot.iter().position(|row| row.spec == spec)?;
+            Some(json!({
+                "route_id":route, "difficulty":difficulty, "grant_version":offer.grant.version,
+                "index":index, "label":label, "color":crate::gear::color(quality)
+            }))
+        })
+        .collect()
 }
 
 /// Одноразовая выдача по сохранившимся фактам, без реконструкции прежних попыток.
@@ -191,6 +236,33 @@ pub fn observe(s: &State, book: &mut Bestiary) -> bool {
             &CATALOG,
         );
     }
+    // Параллельные группы могут завершиться за одну запись. У каждой
+    // проверяем только её собственные итог, ключ и номер выдачи.
+    let previous = s.trails.company.previous.iter().filter_map(|row| {
+        let grant = row.grant?;
+        if row.key != grant.key {
+            return None;
+        }
+        supply_fact(row.end, grant, row.selection)
+    });
+    let observations = last_supply(s)
+        .into_iter()
+        .chain(previous)
+        .collect::<std::collections::BTreeSet<_>>();
+    if !observations.is_empty() {
+        changed |= book.observe(
+            Confirmed {
+                campaign: s.campaign,
+                entry: SUPPLY,
+                evidence: Evidence {
+                    sources: [AWARD].into(),
+                    observations,
+                    ..Evidence::default()
+                },
+            },
+            &CATALOG,
+        );
+    }
     changed
 }
 
@@ -207,16 +279,35 @@ pub fn view_from(s: &State, book: &Bestiary) -> Value {
                 let id = match row.title {
                     ENEMY_TITLE => "encounter",
                     WEAPON_TITLE => "weapon",
+                    SUPPLY_TITLE => SUPPLY_ID,
                     _ => return None,
                 };
-                Some(json!({
+                let mut value = json!({
                     "id": id,
                     "title": row.title,
                     "body": row.body.unwrap_or_default(),
                     "observations": row.observations,
                     "sources": row.sources,
                     "portrait": null,
-                }))
+                });
+                if id == SUPPLY_ID {
+                    // Прежний снимок с неизвестными кодами сам по себе не
+                    // подтверждает, что эта версия выдачи была у кампании.
+                    if !s.trails.history.wins.contains_key(&SUPPLY_KEY) {
+                        return None;
+                    }
+                    let facts = book
+                        .snapshot()
+                        .rows
+                        .into_iter()
+                        .find(|r| r.entry == SUPPLY)?
+                        .evidence;
+                    if !facts.sources.contains(&AWARD) || facts.observations.is_empty() {
+                        return None;
+                    }
+                    value["compare"] = json!(supply_comparison(s, &facts));
+                }
+                Some(value)
             })
             .collect(),
     )
