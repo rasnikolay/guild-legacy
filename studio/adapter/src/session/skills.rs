@@ -29,7 +29,7 @@ pub(super) fn focus(state: &State, hero: HeroId, id: &str, prefix: &str) -> Resu
     tree::focus(state, hero, id, prefix)
 }
 
-/// Для отчёта без закреплённой цели. Прежние состояния не меняются.
+/// Для двора, развития и отчёта без закреплённой цели. Просмотр без ключа оплаты.
 pub(super) fn suggested(s: &State, hero: HeroId) -> Result<Value, String> {
     let selection = s
         .loadouts

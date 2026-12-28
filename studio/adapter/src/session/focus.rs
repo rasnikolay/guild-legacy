@@ -42,9 +42,20 @@ pub(super) fn attach(s: &State, hero: HeroId, prefix: &str, v: &mut Value) -> Re
 }
 
 pub(super) fn home(s: &State, hero: HeroId, page: &str, home: &mut Value) {
-    if matches!(page, "home" | "run_ack") {
-        home["focus"] = current(s, hero, "").unwrap_or(Value::Null);
+    if !matches!(page, "home" | "run_ack" | "progress") || home.get("revision").is_none() {
+        return;
     }
+    // У разных кампаний могут совпасть и номер героя, и ревизия.
+    home["campaign_id"] = s.campaign.to_string().into();
+    if page == "progress" {
+        return;
+    }
+    home["focus"] = current(s, hero, "").unwrap_or(Value::Null);
+    home["suggested"] = if s.trails.company.focus.is_none() && s.treasury.wins() > 0 {
+        skills::suggested(s, hero).unwrap_or(Value::Null)
+    } else {
+        Value::Null
+    };
 }
 
 pub(super) fn current(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
