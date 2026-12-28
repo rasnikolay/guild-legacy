@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Episodes := preload("res://r02/receipt/episodes.gd")
 const Receipt := preload("res://r02/receipt/receipt.gd")
 
 
@@ -56,6 +57,8 @@ func _overview() -> void:
 	if page._person != 1 or not page._tabs[1].has_focus() or page._sent or not page.get_node("%Battle/Moment/Heading").text.contains("шаг 76"):
 		_fail("Переход должен выбрать героя события по номеру даже при совпадении имён")
 		return
+	if not _action_facts(page, view.duplicate(true)):
+		return
 	report.erase("moment")
 	view.erase("briefing")
 	view.won = false
@@ -64,6 +67,64 @@ func _overview() -> void:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
 		return
 	_training(page)
+
+
+func _action_facts(page: Receipt, view: Dictionary) -> bool:
+	view.merge({"run_id":"8", "id":"8", "cycle":2})
+	view.members[0].actor_id = 0
+	var hero: Dictionary = view.members[1]
+	hero.actor_id = 101.0
+	var hits := []
+	for victim in [1, 2]:
+		hits.append({"actor_id":101, "victim_id":victim, "action_id":5, "tick":76,
+			"damage":5, "hp":8, "shield_loss":0, "shield":0})
+	var pair := {"room":2, "hero_id":"3", "attempt_id":"81", "hits":hits}
+	var prior := {"hero_id":"3", "name":"А", "actor_id":101, "room":2,
+		"useful":{"sweep":1}, "mastery":{"sweep":1}}
+	view.last_room = {"run_id":"8", "attempt_id":"81", "cycle":2, "members":[
+		{"hero_id":"2", "name":"А", "actor_id":0, "room":2}, prior],
+		"battle":{"room":2, "ticks":77, "volley_hits":[{}], "sweep_pair":pair}}
+	page.present(view)
+	var line := "Зал 2 · 2 цели за Размах · мастерство за зал +1"
+	var summary: Label = page.get_node("%Battle/Summary")
+	if page._person != 0 or summary.text.contains(line) or not page._overview._personal.text.ends_with(line):
+		_fail("Личный факт должен принадлежать автору, даже когда выбран его тёзка")
+		return false
+	page._overview.jump.pressed.emit()
+	if page._person != 1 or summary.text.count(line) != 1 or page._sent:
+		_fail("Два попадания одного действия должны дать одну строку с одним зачётом")
+		return false
+	var wrong := {"run_id":"9", "attempt_id":"9", "cycle":1}
+	for field in wrong:
+		var other := view.duplicate(true)
+		other.last_room[field] = wrong[field]
+		if not Episodes.personal(other, hero).is_empty():
+			_fail("Чужая запись не должна давать личный факт при расхождении " + field)
+			return false
+	for field in ["hero_id", "actor_id", "room", "mastery"]:
+		var missing := view.duplicate(true)
+		missing.members[1].mastery.sweep = 2
+		missing.last_room.members[1].erase(field)
+		if not Episodes.personal(missing, missing.members[1]).is_empty():
+			_fail("Нельзя подставлять данные финала вместо личного " + field + " прошлого зала")
+			return false
+	hits[1].action_id = 6
+	if not Episodes.personal(view, hero).is_empty():
+		_fail("Разные действия не должны объединяться в один Размах")
+		return false
+	view.erase("last_room")
+	hero.blocked = 2
+	hero.useful.brace_hit = 1
+	hero.mastery.brace_hit = 1
+	hero.erase("brace_blocked")
+	if not Episodes.personal(view, hero).is_empty():
+		_fail("Общий блок не должен доказывать поглощение от приёма")
+		return false
+	hero.brace_blocked = 2
+	if Episodes.personal(view, hero) != "Зал 3 · защита поглотила 2 урона по герою":
+		_fail("Поглощение должно показываться у получателя без второго зачёта")
+		return false
+	return true
 
 
 func _training(page: Receipt) -> void:
