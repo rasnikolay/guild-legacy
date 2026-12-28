@@ -250,6 +250,8 @@ func _settled(answer: Dictionary) -> void:
 		$Map.refresh_live(snapshot)
 	elif page == "bag":
 		$Bag.income_changed(snapshot)
+	elif page == "gear":
+		$Gear.income_changed(snapshot)
 	var guild_open: bool = page == "progress" and $Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
