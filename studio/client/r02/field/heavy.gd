@@ -10,6 +10,11 @@ var crowned := false
 var unfold := 0.0
 var first_fold := false
 var overhand := false
+var break_elapsed := -1:
+	set(value):
+		if break_elapsed != value:
+			break_elapsed = value
+			queue_redraw()
 var _spread := 0.0
 var _fold := 0.0
 var _sink := 0.0
