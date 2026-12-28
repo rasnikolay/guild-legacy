@@ -214,6 +214,11 @@ func space_guard(members: Dictionary, reserved: Array[Vector2]) -> void:
 
 
 func paint_below(layer: Node2D) -> void:
+	# Keep the transfer behind HP and the hands, even after the edge fades.
+	if _move == "cover" and school != null:
+		layer.draw_set_transform(position)
+		school.links_below(layer, _age / float(END))
+		layer.draw_set_transform(Vector2.ZERO)
 	if _path.is_empty() or _age >= EDGE_TICKS:
 		return
 	if guard_emblem >= 0:

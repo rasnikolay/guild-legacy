@@ -97,7 +97,7 @@ func capture(mark: Vector2, members: Dictionary) -> void:
 func paint(canvas: Node2D, axis: Vector2, life: float) -> void:
 	var fade := 1.0 - smoothstep(0.35, 1.0, life)
 	for id: int in _to:
-		_transfer(canvas, id, life, fade)
+		_seal(canvas, id, life, fade)
 	if _cover > 0 and _emblem >= 0:
 		# The original provider is carried by this hit even on the last charge.
 		var at := -axis * (27 + 8 * life)
@@ -164,9 +164,12 @@ func _notches(canvas: Node2D, life: float, fade: float) -> void:
 		canvas.draw_line(at, b, Color(Color.WHITE, fade), 1.8, true)
 
 
-func _transfer(canvas: Node2D, id: int, life: float, fade: float) -> void:
-	var end := _to[id]
-	if id != _source:
+func links_below(canvas: Node2D, life: float) -> void:
+	var fade := 1.0 - smoothstep(0.35, 1.0, life)
+	for id: int in _to:
+		if id == _source:
+			continue
+		var end := _to[id]
 		var bend := _from.lerp(end, 0.5) + Vector2(-41, -21)
 		var path := PackedVector2Array()
 		for i in 13:
@@ -177,6 +180,10 @@ func _transfer(canvas: Node2D, id: int, life: float, fade: float) -> void:
 		var u := minf(1, life * 1.8)
 		var bead := _from.lerp(bend, u).lerp(bend.lerp(end, u), u)
 		canvas.draw_circle(bead, 4, Color(Company.TONES[_emblem], fade), true, -1, true)
+
+
+func _seal(canvas: Node2D, id: int, life: float, fade: float) -> void:
+	var end := _to[id]
 	var size := 1.0 + 0.26 * sin(PI * life)
 	canvas.draw_set_transform(end, 0, Vector2.ONE * size)
 	var guard := PackedVector2Array([Vector2(0, -11), Vector2(10, -7), Vector2(8, 4),
