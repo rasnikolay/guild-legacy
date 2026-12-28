@@ -296,10 +296,17 @@ func _render(message := "") -> void:
 		if not button.visible:
 			continue
 		var source: Dictionary = _view.sources[i]
-		button.text = "Карта · " + source.title
+		var mining: bool = (_mode == 1 and not _stale and source.get("can_order") == true
+			and source.order == "mining" and source.locked_reason.is_empty()
+			and _view.plan_escort and _view.plan_mining and row.get("missing_alloy") == 1
+			and row.get("missing_gold") == 0 and row.get("missing_metal") == 0)
+		button.text = "К заказу за сплавом" if mining else "Карта · " + source.title
 		button.icon = Art.material(source.order)
 		button.disabled = _pending or _stale or not source.locked_reason.is_empty()
 		button.tooltip_text = source.locked_reason if button.disabled else source.risk
+		if mining:
+			button.tooltip_text = source.title + " · выберите заказ на карте. Отправка отдельно."
+			lines.append("Для смены свойства нужен ещё один сплав. На карте выберите заказ на добычу. При полной победе хватит сплава. Расход подтвердите отдельно.")
 		lines.append("%s · %s\n%s" % [source.title, source.risk, source.danger])
 		if not source.locked_reason.is_empty():
 			lines.append(source.locked_reason)
