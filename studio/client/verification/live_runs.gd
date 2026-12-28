@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Runs := preload("res://studio/runs.gd")
+const History := preload("res://r02/map/cycle_history.gd")
 var _calls: Array[String] = []
 
 
@@ -52,4 +53,43 @@ func _check() -> void:
 		push_error("Остановка должна затрагивать только повтор выбранного отряда один раз")
 		quit(1)
 		return
+	if not _away_only(yard, rows, stopped):
+		push_error("После остановки повтора должно быть можно снять АФК только у выбранного отряда")
+		quit(1)
+		return
+	if not _cycle_work():
+		push_error("За один общий интервал должны быть видны активное время и шаги каждого отряда")
+		quit(1)
+		return
 	quit(0)
+
+
+func _away_only(yard: Runs, rows: Array, stopped: Array) -> bool:
+	rows[1].repeat = false
+	yard.present({"runs":rows})
+	var button := yard._stop[1]
+	if not button.visible or button.disabled or button.text != "Снять АФК" or not yard.buttons[1].text.contains("АФК"):
+		return false
+	stopped.clear()
+	button.button_down.emit()
+	button.pressed.emit()
+	button.pressed.emit()
+	rows[1].away = false
+	yard.present({"runs":rows})
+	return stopped == ["9007199254740993"] and not button.visible and not yard.buttons[1].text.contains("АФК")
+
+
+func _cycle_work() -> bool:
+	var slow := {"elapsed_units":"480","active_units":"244","steps":"61","title":"А",
+		"cycles":"1","wins":"1","losses":"0","gold":"6","metal":"0","loot":"1","members":[]}
+	var fast := slow.duplicate()
+	fast.merge({"active_units":"120","steps":"120","title":"Б"}, true)
+	var view := {"matched":true, "groups":[slow, fast]}
+	var text := History.describe(view, "Прогноз")
+	if text.count("общий интервал с паузами · 2 с") != 1 or not text.contains(
+			"Активное время отряда · 1 с + 4/240 с\nШагов за полные циклы · 61"):
+		return false
+	if not text.contains("Активное время отряда · 0 с + 120/240 с\nШагов за полные циклы · 120"):
+		return false
+	fast.erase("steps")
+	return History.describe(view, "Прогноз").count("Шагов за полные циклы") == 1
