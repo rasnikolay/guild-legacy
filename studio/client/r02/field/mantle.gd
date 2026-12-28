@@ -18,10 +18,15 @@ const CHALK := Color("#fff2cd")
 
 
 static func paint(canvas: Node2D, scene_id: int, anchor: Vector2, axis: Vector2,
-		open: float, fold: float, large: bool) -> void:
+		open: float, fold: float, large: bool, shoulder := 0.0) -> void:
 	if scene_id < 0 or fold >= 0.96:
 		return
 	var scale_factor := (1.0 if large else 0.83) * (1.0 - fold)
+	# Slide the hinge under the shell. Only the upper blade fans out
+	# towards the dial above the shoulder. Both keep their original length.
+	if scene_id == 9 and not large and shoulder != 0.0:
+		var inset := 4.0 + (10.0 * maxf(open, 0.0) if shoulder < 0.0 else 0.0)
+		anchor.x -= inset * smoothstep(0.0, 0.08, absf(shoulder))
 	canvas.draw_set_transform(anchor, (-axis).angle(), Vector2.ONE * scale_factor)
 	match scene_id:
 		0, 1, 2:

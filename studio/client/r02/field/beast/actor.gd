@@ -212,7 +212,7 @@ func _draw() -> void:
 	var back := m.back
 	var tilt := m.tilt
 	var tail: Vector2 = axis.rotated(m.vane_angle) if m.vane_angle != 0.0 else axis
-	Mantle.paint(self, habitat, back, tail, m.gather - 0.5 * m.reach, m.fold, crested)
+	Mantle.paint(self, habitat, back, tail, m.gather - 0.5 * m.reach, m.fold, crested, m.shoulder)
 	if habitat == 2:
 		_wings(back, axis, m)
 	_plate(BACK, back, Vector2(40, 45) * (1.0 + 0.024 * m.breath), angle + tilt)
