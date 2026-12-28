@@ -138,3 +138,120 @@ fn смена_фазы_должна_исключать_прогноз_парно
     let row = p.comparison(FOUNDER).unwrap();
     assert_eq!((row.early_win, row.exchange), (Some(false), None));
 }
+
+#[test]
+#[ignore = "Только по сигналу после экспорта, два условных назначения без профиля и наград"]
+fn два_отряда_должны_сохранить_личные_итоги_пути_при_наблюдении_и_перерыве() {
+    use guild_systems::{
+        elapsed::{Elapsed, Event},
+        tempo::{Playback, Speed},
+    };
+    use scheduler::fleet::{Fleet, Interval, Meta};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let plan = |id, room| example(room, vec![early(id, id == 1)]);
+    let path = |away: bool| {
+        let mut fleet = Fleet::default();
+        let mut inputs = BTreeMap::new();
+        let mut totals = [0u64; 2];
+        let mut reports = BTreeMap::new();
+        let mut sweeps = BTreeSet::new();
+        for id in [1, 2] {
+            fleet.insert(id, plan(id, 1).start().unwrap()).unwrap();
+            let speed = match (away, id) {
+                (true, _) => Speed::Quad,
+                (false, 1) => Speed::Normal,
+                _ => Speed::Double,
+            };
+            inputs.insert(
+                id,
+                Meta {
+                    cycle: 1,
+                    playback: Playback {
+                        speed,
+                        paused: false,
+                    },
+                    clock: Elapsed::default().propose(10, Event::Enable).next,
+                    budget: None,
+                },
+            );
+        }
+        let mut interval = if away {
+            Interval::Away {
+                now: 15,
+                event: Event::Continue,
+            }
+        } else {
+            Interval::Live(1200)
+        };
+        // Не более шести границ исхода. Передаём только остаток того же интервала.
+        for _ in 0..2 * ENCOUNTERS {
+            let rows = fleet
+                .advance(interval, &inputs, (!away).then_some(1))
+                .unwrap();
+            assert!(rows.iter().any(|r| !r.member_reports.is_empty()));
+            for row in rows {
+                let id = row.run_id;
+                let index = (id - 1) as usize;
+                totals[index] += row.used;
+                let m = inputs.get_mut(&id).unwrap();
+                if let Some(proposal) = row.proposal {
+                    m.clock = proposal.next;
+                }
+                m.budget = Some(row.remaining_budget);
+                if away || id != 1 {
+                    assert!(row.events.is_empty());
+                }
+                for e in row.events {
+                    if e["kind"] == "contact"
+                        && e["attack"] == "sweep"
+                        && (e["damage"] != 0 || e["shield_loss"] != 0)
+                    {
+                        sweeps.insert((row.room, e["action_id"].as_u64().unwrap()));
+                    }
+                }
+                if row.member_reports.is_empty() {
+                    continue;
+                }
+                let [h] = row.member_reports.as_slice() else {
+                    panic!("Ожидался один герой")
+                };
+                assert!(h.won);
+                assert_eq!(h.hero_id.get(), id);
+                assert_eq!(h.steps, row.tick);
+                assert_eq!(h.hero_hp + h.damage_taken, if id == 1 { 30 } else { 35 });
+                assert_eq!(h.mastery, h.useful.mastery());
+                if !away && id == 1 {
+                    assert_eq!(
+                        h.useful.sweep as usize,
+                        sweeps.iter().filter(|(room, _)| *room == row.room).count()
+                    );
+                }
+                assert!(reports.insert((id, row.room), *h).is_none());
+                fleet.remove(id).unwrap();
+                if row.room == ENCOUNTERS {
+                    assert_eq!(
+                        totals[index] + row.remaining_budget.remaining(),
+                        row.remaining_budget.parts().2
+                    );
+                    inputs.remove(&id);
+                } else {
+                    fleet
+                        .insert(id, plan(id, row.room + 1).start().unwrap())
+                        .unwrap();
+                }
+            }
+            if inputs.is_empty() {
+                break;
+            }
+            interval = Interval::Resume;
+        }
+        assert_eq!(reports.len(), 2 * usize::from(ENCOUNTERS));
+        assert!(reports[&(1, 1)].useful.sweep > 0);
+        assert!(reports[&(2, 1)].brace_blocked > 0);
+        (totals, reports)
+    };
+    let live = path(false);
+    assert_eq!(live, path(true));
+    println!("Шаги двух групп по трём залам: {:?}", live.0);
+}
