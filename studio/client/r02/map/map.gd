@@ -43,6 +43,8 @@ var _saved := {}
 var _review_stale := false
 var _modes := MenuButton.new()
 var _personal_enabled := false
+const Continuation := preload("res://r02/map/continuation.gd")
+var _remaining := {}
 var _repeat_enabled := false
 var _background := Button.new()
 var _live := false
@@ -239,6 +241,9 @@ func refresh_live(home: Dictionary, initial := false) -> void:
 	for row in rows:
 		cycles[row.id] = [int(row.get("cycle", 1)), row.get("slots", []).duplicate()]
 	if not initial and _cycles != cycles:
+		if not _remaining.is_empty():
+			_repeat.cancel()
+			show_error("Походы изменились. Откройте свежий итог.")
 		_stale = true
 		if _single.visible:
 			var focused := _single.has_focus()
@@ -287,6 +292,7 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_remaining = {}
 	_tracked.clear()
 	_adjusting = false
 	_single.hide()
@@ -1229,7 +1235,22 @@ func _personal_goals() -> Array:
 	return result
 
 
+func open_remaining(expected: Dictionary, retry: Variant) -> void:
+	if not retry is Dictionary or not _retrying or not _repeat_enabled or not _can_depart() or _active >= 0 or not _order.is_empty() or not _tracked.key.is_empty() or not Continuation.same_source(expected, retry, selection(), _party.slots):
+		show_error("Серия или состав изменились. Откройте свежий итог.")
+		return
+	var route: Dictionary = _routes[_selected]
+	var options := Continuation.choices(retry, route, _personal_goals())
+	if options.is_empty():
+		show_error("Оставшихся условий нет.")
+		return
+	_remaining = retry.duplicate(true)
+	$Page.hide()
+	_repeat.open_remaining(route, _party.member_names(), retry.continuation, options)
+
+
 func _dismiss_repeat() -> void:
+	_remaining = {}
 	$Page.show()
 	_modes.grab_focus()
 
@@ -1237,8 +1258,24 @@ func _dismiss_repeat() -> void:
 func _start_repeat(away: bool, until_focus := "") -> void:
 	if not _repeat.visible or not _repeat_enabled:
 		return
+	var source := _remaining
 	_repeat.hide()
 	_dismiss_repeat()
+	if not source.is_empty():
+		var route: Dictionary = _routes[_selected]
+		var options := Continuation.choices(source, route, _personal_goals())
+		var index := _repeat.personal.selected - 1
+		if not _can_depart() or _stale or not route.repeat_reason.is_empty() or index < 0 or index >= options.size() or not Continuation.same_source(source.continuation, source, selection(), _party.slots):
+			show_error("Условия изменились. Откройте свежий итог.")
+			return
+		var command := Continuation.departure(source.continuation, options[index], away)
+		if command.is_empty() or options[index].goal != _repeat.personal_goal():
+			show_error("Проверьте условие заново.")
+			return
+		_pending = true
+		_refresh()
+		party_requested.emit(command)
+		return
 	_confirm(true, true, away, until_focus, _repeat.personal_goal())
 
 

@@ -15,6 +15,7 @@ var _start := Button.new()
 var _sent := false
 var _warnings := {}
 var _description := ""
+var _remaining := false
 
 
 func _ready() -> void:
@@ -69,6 +70,7 @@ func _place(node: Control, rect: Rect2) -> void:
 
 
 func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true, order := {}, focus := {}, goals: Array = []) -> void:
+	_remaining = false
 	_sent = false
 	_node_id = focus.get("id", "")
 	_until.visible = not _node_id.is_empty()
@@ -136,7 +138,26 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 	_back.grab_focus()
 
 
+func open_remaining(route: Dictionary, team: Array, source: Dictionary, choices: Array) -> void:
+	open(route, team, -1, true, true, {}, {}, choices)
+	_remaining = true
+	personal.set_item_text(0, "Выберите одно условие остановки")
+	var lines := PackedStringArray([route.title + " · фон ×2 · " + ", ".join(team),
+		"Продолжение серии №" + source.assignment_id + " · одно условие. Поражение завершит серию."])
+	if not source.get("stop_reason", "").is_empty():
+		lines.append("Прежняя остановка · " + source.stop_reason)
+	for row in choices:
+		lines.append(row.caption + (" · " + row.reason if not row.reason.is_empty() else ""))
+	if source.get("focus") is Dictionary:
+		var focus: Dictionary = source.focus
+		lines.append("Общая цель отдельно · " + (focus.reason if not focus.reason.is_empty() else "не хватает %s золота и %s металла" % [focus.missing.gold, focus.missing.metal]))
+	_description = "\n\n".join(lines)
+	_warn(0)
+
+
 func _warn(index: int) -> void:
+	if _remaining:
+		_start.disabled = _sent or personal.disabled or index <= 0 or personal.is_item_disabled(index)
 	var warning: String = _warnings.get(index, "")
 	_details.text = _description if warning.is_empty() else warning + "\n\n" + _description
 	_details.scroll_to_line(0)
@@ -153,7 +174,7 @@ func _caption(away: bool) -> void:
 
 
 func _submit() -> void:
-	if _sent or _start.disabled or not is_visible_in_tree():
+	if _sent or _start.disabled or not is_visible_in_tree() or (_remaining and (personal.selected <= 0 or personal.is_item_disabled(personal.selected))):
 		return
 	_sent = true
 	_start.disabled = true

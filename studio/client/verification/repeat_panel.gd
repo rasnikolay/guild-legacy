@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Continuation := preload("res://r02/map/continuation.gd")
 const History := preload("res://r02/map/cycle_history.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
 const PanelScript := preload("res://r02/map/repeat_panel.gd")
@@ -103,6 +104,40 @@ func _check() -> void:
 		push_error("При снятии условия должно исчезнуть предупреждение")
 		quit(1)
 		return
+	route.key = "plain"
+	route.loot[0].goal_key = "fresh"
+	var slots := ["2", "", "", "1", ""]
+	var source := {"assignment_id":"7", "attempt_id":"11", "route_id":1, "difficulty":0, "slots":slots,
+		"personal":{"hero_id":"2", "id":"relay", "available":true, "reached":false, "reason":"",
+			"missing_level":0, "missing_uses":2, "keep_target":true},
+		"loot":{"name":"Щит", "available":true, "reached":false, "reason":""}}
+	var retry := {"attempt_id":"11", "slots":slots, "route_id":1, "difficulty":0, "continuation":source, "goal_key":"fresh"}
+	var old := source.duplicate(true)
+	old.assignment_id = "6"
+	if Continuation.same_source(old, retry, Vector2i(1,0), slots) or not Continuation.same_source(source, retry, Vector2i(1,0), slots):
+		push_error("Прежняя кнопка должна отклоняться при смене назначения")
+		quit(1)
+		return
+	var options := Continuation.choices(retry, route, marks)
+	panel.open_remaining(route, ["А", "Б"], source, options)
+	if not panel._start.disabled or panel._until.visible or panel._away.button_pressed:
+		push_error("Продолжение требует отдельного выбора условия")
+		quit(1)
+		return
+	panel.personal.select(1)
+	panel.personal.item_selected.emit(1)
+	var first := Continuation.departure(source, options[0], false)
+	var second := Continuation.departure(source, options[1], false)
+	if panel._start.disabled or first.until_personal != choice or first.key != "fresh" or second.has("until_personal") or second.key != "fresh" or second.continuation_id != "7":
+		push_error("Защита находки и остановка по ней должны различаться")
+		quit(1)
+		return
+	source.personal.keep_target = false
+	if Continuation.choices(retry, route, marks)[0].key != "plain":
+		push_error("Без защиты нужен ключ маршрута")
+		quit(1)
+		return
+	panel.cancel()
 	var history := {"matched":true, "groups":[{"elapsed_units":"480","active_units":"240","title":"А",
 		"cycles":"1","wins":"1","losses":"0","gold":"6","metal":"0","loot":"1","members":[]}]}
 	var summary := History.describe(history, "Прогноз")

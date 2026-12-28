@@ -19,6 +19,7 @@ var _report_id := ""
 var _from_reports := false
 var _report_item := ""
 var _retry_slots := []
+var _remaining := {}
 var _retry_pair := Vector2i(-1, -1)
 var _map_pair := Vector2i(-1, -1)
 var _return_report := false
@@ -121,6 +122,10 @@ func _ready() -> void:
 	$Receipt.metal_requested.connect(_review_metal)
 	$Progress.choose_requested.connect(_by_key.bind("choose"))
 	$Receipt.gear_requested.connect(_navigate.bind("gear"))
+	$Receipt.remaining_requested.connect(func():
+		_remaining = $Receipt.remaining.duplicate(true)
+		_send({"op":"map"})
+	)
 	$Receipt.retry_requested.connect(_navigate.bind("map"))
 	$Fight.finish_requested.connect(_finish)
 	$Fight.failed.connect(_battle_failed)
@@ -201,6 +206,9 @@ func _settled(answer: Dictionary) -> void:
 			return
 		if page == "map" and queued.op == "preset_depart":
 			$Map.refresh_queued_plan()
+			return
+		if page == "map" and queued.has("continuation_id"):
+			$Map.show_error("Зал завершён. Откройте итог серии заново.")
 			return
 		if page == "map" and queued.op == "depart" and $Map.refresh_queued_departure():
 			return
@@ -906,6 +914,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	var remaining := _remaining
+	_remaining = {}
 	if reset or next not in ["receipt", "gear", "forge"]:
 		_find_origin = {}
 		_find_forge = {}
@@ -1163,6 +1173,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Map.resume_blade(answer.view, context)
 				return
 			$Map.present(answer.view)
+			if former == "receipt" and not remaining.is_empty():
+				$Map.open_remaining(remaining, answer.view.get("retry"))
+				return
 			if former == "progress" and _skill_return == "map" and _skill_goal.has("distribution"):
 				$Map.prepare_group(_skill_goal, answer.view.get("focus"))
 				_skill_goal.erase("distribution")
