@@ -63,8 +63,13 @@ func _shortage(stock: Stock) -> bool:
 		"missing_gold":0,"missing_metal":0,"missing_alloy":1}, true)
 	stock.present(other, other.alloy_sharpen)
 	if (not stock.visible or stock._rows.size() != 3
-			or stock._rows[2] != PackedStringArray(["0","1","—"])
+			or stock._headings[2] != "Нехватка" or stock._rows[2] != PackedStringArray(["0","1","1"])
+			or not stock.accessibility_description.contains("не хватает 1")
 			or stock.accessibility_description.contains("после расхода")):
+		return false
+	other.alloy_sharpen.erase("missing_metal")
+	stock.present(other, other.alloy_sharpen)
+	if not stock.visible or stock._headings[2] != "Остаток" or stock.accessibility_description.contains("не хватает"):
 		return false
 	for row in stock._rows:
 		if row[2] != "—":
