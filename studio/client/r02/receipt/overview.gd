@@ -8,6 +8,7 @@ var _chapter := Label.new()
 var _routes := Label.new()
 var _error := Label.new()
 var jump := Button.new()
+var participant := -1
 
 
 func _init() -> void:
@@ -57,10 +58,15 @@ func show_error(message: String) -> void:
 func present(view: Dictionary, moment: Dictionary) -> void:
 	_error.hide()
 	jump.hide()
+	participant = -1
 	var briefing: Dictionary = view.briefing if view.get("briefing") is Dictionary else {}
 	var event := ""
 	if _sign.present(view, moment.get("hero", "")):
 		event = moment.text
+		for i in view.members.size():
+			if view.members[i].hero_id == moment.hero:
+				participant = i
+				break
 	elif view.get("battle") is Dictionary:
 		event = view.battle.get("reason", "")
 	if event.is_empty() and not str(view.get("attempt_id", "")).is_empty():

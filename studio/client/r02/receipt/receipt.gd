@@ -1,5 +1,10 @@
 extends Control
 
+const Interface := preload("res://r02/insignia/interface.gd")
+var _overview := preload("res://r02/receipt/overview.gd").new()
+var _details := Button.new()
+var _chapter_text := Label.new()
+
 signal adjust_requested(hero_id: String, attempt: String)
 signal forecast_requested(hero_id: String, room: int)
 signal path_requested(hero_id: String, path_id: String)
@@ -94,6 +99,7 @@ var _reveal: Tween
 
 
 func _ready() -> void:
+	Interface.apply(self)
 	%Battle.get_node("Moment").add_child(_sign)
 	var tabs := HBoxContainer.new()
 	%Battle.add_child(tabs)
@@ -224,6 +230,29 @@ func _ready() -> void:
 	_body.add_child(_episodes)
 	_body.move_child(_episodes, 1)
 	_episodes.hide()
+	_overview.custom_minimum_size.y = BODY_LIMIT
+	_overview.hide()
+	_body.add_child(_overview)
+	_body.move_child(_overview, 0)
+	_overview.jump.pressed.connect(_follow_result)
+	_chapter_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	Interface.label(_chapter_text, "body")
+	_body.add_child(_chapter_text)
+	_body.move_child(_chapter_text, 1)
+	var footer := _back.get_parent()
+	footer.add_child(_details)
+	_details.hide()
+	_chapter_text.hide()
+	footer.move_child(_details, _retry.get_index())
+	_details.size_flags_horizontal = SIZE_EXPAND_FILL
+	_details.pressed.connect(_toggle_details)
+	_scroll.get_v_scroll_bar().value_changed.connect(_details_caption)
+	_back.custom_minimum_size.x = 48
+	_back.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	Interface.button(_back, "back")
+	for button: Button in [_details, _retry, _gear, %Bag]:
+		button.clip_text = true
+		button.add_theme_font_size_override("font_size", 17)
 	visibility_changed.connect(_on_visibility)
 	_on_visibility()
 
@@ -287,7 +316,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		_comparison.text = "\n".join(lines)
 	var won: bool = view.get("won", false)
 	%Emblem.visible = not active
-	_retry.text = "Карта" if active else "Ещё раз"
+	_retry.text = "Карта" if active else "Карта и повтор"
 	%Emblem.texture = VICTORY if won else DEFEAT
 	%Outcome.text = "Победа" if won else "Поражение"
 	%Outcome.modulate = Color("#ffdd9d") if won else Color("#ffad94")
@@ -366,6 +395,22 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 			_keep.visible = not _keep.text.is_empty() and (income.recent.is_empty() or info.id in income.recent)
 			if info.status != "available":
 				_return_id = ""
+	_overview.visible = not active and view.get("won") is bool
+	_details.visible = _overview.visible
+	_chapter_text.hide()
+	if _overview.visible:
+		_overview.present(view, _moment)
+		_details_caption(0)
+		if view.get("briefing") is Dictionary and not str(view.briefing.get("text", "")).is_empty():
+			_fill(_chapter_text, "Двор сейчас\n" + view.briefing.text)
+		var jump := _overview.jump
+		if _resume.visible:
+			jump.text = _resume.text
+			jump.show()
+		elif _overview.participant >= 0 and _overview.participant < _tabs.size():
+			jump.text = "Личный итог · " + _tabs[_overview.participant].text
+			jump.show()
+		jump.tooltip_text = jump.text
 	_arrange_actions(won, view.get("has_find", true), active)
 	_sent = false
 	if visible:
@@ -816,11 +861,34 @@ func show_error(message: String) -> void:
 		_primary.grab_focus()
 		message += "\nОткройте итог заново, чтобы проверить замену."
 	_fill(%Message, message)
+	if _overview.visible:
+		_overview.show_error(message)
 	_scroll.scroll_vertical = 0
 
 
+func _details_caption(offset: float) -> void:
+	_details.text = "К итогу" if offset > 0 else "Подробности"
+
+
+func _toggle_details() -> void:
+	if not _sent and _details.is_visible_in_tree():
+		_scroll.scroll_vertical = 0 if _scroll.scroll_vertical > 0 else int(_overview.size.y) + _body.get_theme_constant("separation")
+
+
+func _follow_result() -> void:
+	if _sent or not _overview.jump.is_visible_in_tree():
+		return
+	if _resume.visible:
+		_request(remaining_requested)
+		return
+	var i := _overview.participant
+	if i >= 0 and i < _tabs.size() and _tabs[i].visible and _attempt.members[i].hero_id == _moment.get("hero"):
+		_pick_person(i)
+		_tabs[i].grab_focus()
+
+
 func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
-	_back.visible = won or active
+	_back.show()
 	_gear.visible = not active and (not won or %Item.visible)
 	_gear.text = "К предмету" if won and has_find else "Снаряжение"
 	_gear.tooltip_text = ""
@@ -838,6 +906,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		%Bag.text = "Вернуть вещь"
 		_primary = _gear if _return_id.is_empty() else %Bag
 	var actions: Array[Button] = []
+	if _overview.visible and _overview.jump.visible:
+		actions.append(_overview.jump)
 	for child in _episodes.get_children():
 		if child is Button:
 			actions.append(child)
@@ -878,8 +948,10 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	for child in %Battle.get_children():
 		if child is Recipient:
 			actions.append(child.button)
-	if _back.visible:
-		actions.append(_back)
+	var first_footer := actions.size()
+	actions.append(_back)
+	if _details.visible:
+		actions.append(_details)
 	actions.append(_retry)
 	if _gear.visible:
 		actions.append(_gear)
@@ -888,6 +960,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		actions.append(%Bag)
 	for i in actions.size():
 		var button := actions[i]
+		if i > first_footer:
+			Interface.button(button, "primary" if button == _primary else "secondary")
 		button.theme_type_variation = &"Primary" if button == _primary else &""
 		button.focus_previous = button.get_path_to(actions[i - 1])
 		button.focus_next = button.get_path_to(actions[(i + 1) % actions.size()])
@@ -895,6 +969,11 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		button.focus_neighbor_right = button.focus_next
 		button.focus_neighbor_top = NodePath(".")
 		button.focus_neighbor_bottom = NodePath(".")
+		if i >= first_footer:
+			if i == first_footer:
+				button.focus_neighbor_left = button.get_path_to(actions[-1])
+			button.focus_neighbor_right = button.get_path_to(actions[i + 1 if i + 1 < actions.size() else first_footer])
+			button.focus_neighbor_top = button.get_path_to(actions[0])
 
 
 func _on_visibility() -> void:
