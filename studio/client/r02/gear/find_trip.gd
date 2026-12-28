@@ -1,0 +1,78 @@
+extends RefCounted
+
+# Номер серии может сохраниться при смене попытки. Сравниваем и места, включая пустые.
+static func capture(view: Dictionary, hero: String) -> Dictionary:
+	if not view.get("find_retry_enabled", false) or not view.get("won", false) or view.get("bonus", false):
+		return {}
+	if not view.has_all(["run_id", "attempt_id", "find_id", "route_id", "difficulty", "slots"]):
+		return {}
+	for id in [hero, view.run_id, view.attempt_id, view.find_id]:
+		if not id is String or id.is_empty():
+			return {}
+	if not view.slots is Array or view.slots.size() != 5 or view.slots.count(hero) != 1:
+		return {}
+	if view.get("find_owner_id", "") not in ["", hero] or not view.get("has_find", true):
+		return {}
+	return {"run_id":view.run_id, "attempt_id":view.attempt_id, "hero_id":hero, "item_id":view.find_id,
+		"route_id":view.route_id, "difficulty":view.difficulty, "slots":view.slots.duplicate()}
+
+
+static func matches_route(trip: Dictionary, retry: Variant) -> bool:
+	if trip.is_empty() or not retry is Dictionary:
+		return false
+	for field in ["attempt_id", "route_id", "difficulty", "slots"]:
+		if retry.get(field) != trip[field]:
+			return false
+	return true
+
+
+static func gear_problem(trip: Dictionary, view: Dictionary) -> String:
+	var retry: Variant = view.get("find_retry")
+	if not matches_route(trip, retry) or view.get("hero_id") != trip.hero_id:
+		return "Герой или поход изменился. Откройте исходный итог заново."
+	for field in ["hero_id", "run_id", "item_id"]:
+		if retry.get(field) != trip[field]:
+			return "Изменились герой или находка. Проверьте итог заново."
+	for reason in [view.get("busy_reason", ""), retry.get("reason", "")]:
+		if not reason.is_empty():
+			return reason
+	return ""
+
+
+static func comparison(view: Dictionary, trip: Dictionary) -> Dictionary:
+	var data: Variant = view.get("find_compare")
+	if not data is Dictionary or data.get("hero_id") != trip.hero_id or data.get("focus_id") != trip.item_id:
+		return {}
+	var items := {}
+	for item in data.items:
+		if item.id in items or item.id not in [trip.item_id, data.worn_id]:
+			return {}
+		if item.owner_id != (trip.hero_id if item.id == data.worn_id else ""):
+			return {}
+		items[item.id] = item
+	if not items.has(trip.item_id) or (not data.worn_id.is_empty() and not items.has(data.worn_id)):
+		return {}
+	return items
+
+
+static func details(items: Dictionary, selected: String) -> String:
+	var lines := PackedStringArray(["Обычный удар по одной цели без щита · здоровье героя"])
+	for item in items.values():
+		var marker := "Выбрано · " if item.id == selected else ""
+		lines.append("%s№%s · %s · %s" % [marker, item.id, item.title, item.owner_name])
+		lines.append("Удар %d · здоровье %d" % [item.basic, item.hp])
+		var offer: Dictionary = item.sharpen
+		if offer.has_all(["gold", "metal", "basic", "hp"]):
+			lines.append("После заточки · удар %d · здоровье %d\nЦена · %d золота, %d металла" % [
+				offer.basic, offer.hp, offer.gold, offer.metal])
+			if offer.get("balance_after") is Dictionary:
+				lines.append("Останется · %s золота, %s металла" % [offer.balance_after.gold, offer.balance_after.metal])
+			elif offer.has_all(["missing_gold", "missing_metal"]):
+				lines.append("Не хватает · %d золота, %d металла" % [offer.missing_gold, offer.missing_metal])
+		if not offer.allowed:
+			lines.append(offer.reason)
+		if not item.sets.is_empty():
+			lines.append("При применении наденут №%s\n%s" % [item.id, "\n".join(item.sets)])
+		lines.append("")
+	lines.append("Заточка оплачивается отдельно. Надевание не меняет сохранённые наборы.")
+	return "\n".join(lines)

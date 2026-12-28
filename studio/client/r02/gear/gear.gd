@@ -4,6 +4,7 @@ const HeroPicker := preload("res://r02/hero_picker.gd")
 var heroes := HeroPicker.new()
 
 signal close_requested()
+signal retry_requested()
 signal loadout_requested(request: Dictionary)
 signal equip_requested(key: String)
 signal unequip_requested(key: String)
@@ -31,6 +32,11 @@ var _return_slot := 0
 @onready var _delay: Timer = $Delay
 var _slots: Array[Row] = []
 var _rows: Array[Row] = []
+const FindTrip := preload("res://r02/gear/find_trip.gd")
+var _retry: Button
+var _origin := {}
+var _options := {}
+var _problem := ""
 var _back: Button
 var _equip: Button
 var _trial: Button
@@ -71,6 +77,8 @@ func _ready() -> void:
 	_sets.requested.connect(loadout_requested.emit)
 	_sets.closed.connect(_hide_sets)
 	_back = _action("Назад    Esc", Rect2(32, 632, 160, 56), _close)
+	_retry = _action("К повтору", Rect2(856, 106, 196, 40), _retry_find)
+	_retry.hide()
 	_trial = _action("Испытать", Board.TRIAL_BOX, _request.bind(&"trial"))
 	_trial.tooltip_text = "Сравнить с надетым в тренировочном зале"
 	_pin = _action("Закрепить", Rect2(604, 632, 184, 56), _request.bind(&"pin"))
@@ -185,11 +193,35 @@ func _hide_sets() -> void:
 	_return_index = -1
 
 
-func present(view: Dictionary) -> void:
+func forge_target() -> Dictionary:
+	return _options.get(_selected_id, {})
+
+
+func _retry_find() -> void:
+	if _begin(_retry):
+		retry_requested.emit()
+
+
+func present(view: Dictionary, origin := {}) -> void:
 	if not is_node_ready():
 		await ready
 	_reset_effect()
 	_delay.stop()
+	_origin = origin
+	_problem = ""
+	_options = {}
+	if not _origin.is_empty():
+		_problem = FindTrip.gear_problem(_origin, view)
+		if view.get("find_compare") is Dictionary:
+			_options = FindTrip.comparison(view, _origin)
+			if _problem.is_empty():
+				_problem = view.find_compare.get("reason", "")
+		if _options.is_empty() and _problem.is_empty() and view.has("focus_id"):
+			_problem = "Сравнение находки недоступно. Откройте итог заново."
+	_retry.visible = not _origin.is_empty() and _problem.is_empty() and not _options.is_empty()
+	_retry.text = "К повтору"
+	_retry.tooltip_text = "Сверить итог и открыть карту без отправки."
+	_back.text = "К итогу   Esc" if not _origin.is_empty() else "Назад    Esc"
 	_sets.hero_name = view.get("hero_name", "")
 	_sets.pairs_enabled = view.get("pairs_enabled", false)
 	_loadouts = view.get("loadouts", [])
@@ -239,6 +271,10 @@ func present(view: Dictionary) -> void:
 	if _sets.visible:
 		_sets.present(view)
 		return
+	if _retry.visible and previous == _equip and not _stock and _selected_id == _origin.item_id:
+		target = _retry
+	elif _retry.visible and _stock and _selected_id == _origin.item_id and previous in [null, _forge, _back]:
+		target = _equip
 	_restore(target)
 	if previous == _equip and from_stock != _stock and not selected_id.is_empty() \
 			and selected_id == _selected_id and not _reduced_motion and is_visible_in_tree():
@@ -345,6 +381,15 @@ func _display(notice: String = "") -> void:
 			_surface(row, marked)
 	_board.compare(_slot, count, _worn(), item, _stock, _start(), _total())
 	_compact = not _board.details.visible
+	if _options.has(_selected_id):
+		var text: Label = _board.get_node("Details/Text")
+		text.text = FindTrip.details(_options, _selected_id) + "\n\n" + text.text
+		_board.details.show()
+		_board.queue_redraw()
+		if notice.is_empty():
+			notice = "Наборы сохраняют прежние номера. Заточка и надевание — отдельные действия."
+	if not _problem.is_empty():
+		notice = _problem
 	var reason: String = item.get("busy_reason", "")
 	_message(notice if not notice.is_empty() else (item.get("note", "") if reason.is_empty() else reason))
 	_controls()
@@ -372,12 +417,13 @@ func _controls() -> void:
 	_next.disabled = busy or _start() + _items().size() >= _total()
 	_prev.text = "«"
 	_next.text = "»"
-	_back.disabled = _pending == _back
+	_retry.disabled = busy or not _retry.visible
+	_back.disabled = _pending == _back or (busy and not _origin.is_empty())
 	_pin.text = "Открепить" if item.get("pinned", false) else "Закрепить"
 	_equip.text = "Надеть" if _stock or item.is_empty() else ("Снять" if removable else "Надето")
 	_trial.text = "Испытать"
 	_forge.text = "В кузницу"
-	_more.text = "Свернуть" if _board.details.visible else "Подробнее"
+	_more.text = ("Сводка" if _options.has(_selected_id) else "Свернуть") if _board.details.visible else "Подробнее"
 	if not _compact:
 		_more.text = "Shift + PgDn" if _prev.visible else "Текст · PgDn"
 	if busy and _pending != _back:
@@ -436,7 +482,7 @@ func _request(action: StringName) -> void:
 
 
 func _close() -> void:
-	if _pending == _back or not is_visible_in_tree():
+	if _pending == _back or (_pending != null and not _origin.is_empty()) or not is_visible_in_tree():
 		return
 	_delay.stop()
 	_reset_effect()
@@ -473,7 +519,7 @@ func _on_visibility() -> void:
 
 func _cycle(step: int) -> void:
 	var order: Array[Button] = [_active_row()]
-	for button: Button in [_equip, _trial, _pin, _forge, heroes, _open_sets, _more, _prev, _next, _back]:
+	for button: Button in [_equip, _retry, _trial, _pin, _forge, heroes, _open_sets, _more, _prev, _next, _back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	var index := order.find(get_viewport().gui_get_focus_owner())
