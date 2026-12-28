@@ -493,6 +493,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
     let active_contribution = focus.and_then(|goal| active_contribution(s, goal));
     let mut open = Vec::new();
     let mut routes = Vec::new();
+    let mut tasks = Vec::new();
     let offers = variants()
         .map(|v| offer(s, prefix, v))
         .collect::<Result<Vec<_>, _>>()?;
@@ -511,6 +512,9 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         let unlocked = active || offer.unlocked;
         let available = s.can_dispatch() && offer.locked_reason.is_empty();
         let pool = loot(s, offer, &offers);
+        if offer.unlocked && pool.as_ref().is_ok_and(|rows| !rows.is_empty()) {
+            tasks.push((routes.len(), offer));
+        }
         let key = if available && pool.is_ok() {
             offer.key.clone()
         } else {
@@ -619,6 +623,25 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         }
         routes.push(row);
     }
+    // Только адреса уже показанных работ. Источники одной вещи остаются в alternatives.
+    for &(index, a) in &tasks {
+        let links: Vec<_> = tasks
+            .iter()
+            .map(|&(_, b)| b)
+            .filter(|b| {
+                a.variant.location_id == b.variant.location_id && a.grant.route != b.grant.route
+            })
+            .filter(|b| {
+                !a.loot
+                    .iter()
+                    .any(|x| b.loot.iter().any(|y| x.spec == y.spec))
+            })
+            .map(|b| json!({"route_id":b.grant.route,"difficulty":b.grant.difficulty}))
+            .collect();
+        if !links.is_empty() {
+            routes[index]["tasks"] = Value::Array(links);
+        }
+    }
     let edges: Vec<_> = open_edges(&open)
         .into_iter()
         .map(|(from, to)| json!({"from":from,"to":to}))
@@ -638,6 +661,72 @@ mod tests {
         tempo::{Playback, Speed},
     };
     use std::num::NonZeroU128;
+
+    #[test]
+    fn сравнение_задач_должно_связывать_только_открытые_работы_с_разной_добычей() {
+        use guild_systems::drops::atlas_data::latest;
+        let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+        for (r, d) in [(0, 0), (1, 0), (4, 0), (4, 1)] {
+            s.trails.history.wins.insert(latest(r, d).unwrap(), 1);
+        }
+        let prior = view(&s, "prior").unwrap();
+        assert!(prior["routes"].as_array().unwrap().iter().all(|r| {
+            r["tasks"].as_array().is_none_or(|links| {
+                links
+                    .iter()
+                    .all(|l| l["route_id"] != 8 && l["route_id"] != 9)
+            })
+        }));
+        s.trails.history.wins.insert(latest(7, 0).unwrap(), 1);
+        let before = s.clone();
+        let map = view(&s, "show").unwrap();
+        let rows = map["routes"].as_array().unwrap();
+        let linked: Vec<_> = rows
+            .iter()
+            .filter(|row| row.get("tasks").is_some())
+            .collect();
+        for row in &linked {
+            for link in row["tasks"].as_array().unwrap() {
+                let other = rows
+                    .iter()
+                    .find(|r| r["id"] == link["route_id"] && r["difficulty"] == link["difficulty"])
+                    .unwrap();
+                assert_ne!(other["id"], row["id"]);
+                assert_eq!(other["location_id"], row["location_id"]);
+                assert_eq!(other["unlocked"], true);
+                for item in row["loot"].as_array().unwrap() {
+                    assert!(item["alternatives"].as_array().is_none_or(|links| {
+                        links.iter().all(|l| {
+                            l["route_id"] != other["id"] || l["difficulty"] != other["difficulty"]
+                        })
+                    }));
+                }
+            }
+        }
+        for (a, b) in [(8, 9), (9, 8)] {
+            let row = linked.iter().find(|r| r["id"] == a).unwrap();
+            assert_eq!(row["tasks"], json!([{"route_id":b,"difficulty":0}]));
+            assert_eq!(row["unlocked"], true);
+            let loot = row["loot"].as_array().unwrap();
+            let variant = variants()
+                .find(|v| v.route == a && v.difficulty == 0)
+                .unwrap();
+            let expected = offer(&s, "show", variant).unwrap();
+            assert_eq!(row["payout"]["gold"], expected.reward.gold);
+            assert_eq!(row["payout"]["xp"], expected.reward.experience);
+            assert_eq!(loot.len(), expected.loot.len());
+            for (item, target) in loot.iter().zip(expected.loot) {
+                assert!(item.get("alternatives").is_none());
+                let cmd = depart(&s, "show", item["goal_key"].as_str().unwrap(), None).unwrap();
+                let Command::Dispatch(mission, _) = cmd else {
+                    panic!()
+                };
+                assert_eq!(mission.departure.key, latest(a, 0).unwrap());
+                assert_eq!(mission.departure.goal, Some(target.spec));
+            }
+        }
+        assert_eq!(s, before);
+    }
 
     #[test]
     fn осмотр_источников_должен_работать_без_ключей_при_занятом_отряде() {
