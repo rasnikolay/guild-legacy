@@ -106,7 +106,15 @@ pub(super) fn compare(
             }
             m.confirmed_plan(s, offer.grant, slots, room, retry.map(|r| r.attempt))
         });
-    crate::company::comparison::compared(s, &offer, slots, id, room, confirmed)
+    let mut row = crate::company::comparison::compared(s, &offer, slots, id, room, confirmed)?;
+    row["slots"] = json!(slots.map(|id| id.map_or_else(String::new, |id| id.get().to_string())));
+    row["campaign_id"] = s.campaign.to_string().into();
+    row["revision"] = s.revision.to_string().into();
+    row["grant_version"] = offer.grant.version.into();
+    if let Some(index) = offer.loot.iter().position(|item| item.goal_key == key) {
+        row["goal_index"] = index.into();
+    }
+    Ok(row)
 }
 
 pub(super) fn comparison_input(

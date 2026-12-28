@@ -285,13 +285,15 @@ pub(crate) fn compared(
     )?;
     let mut sharpen_options = Vec::new();
     let current = comparison.plan(s);
-    if let Ok(plan) = &current
-        && let Ok(preview) = plan.comparison(hero)
-    {
-        let before = json!(preview);
+    let before = current
+        .as_ref()
+        .ok()
+        .and_then(|plan| plan.comparison(hero).ok())
+        .map(|preview| json!(preview));
+    if let Some(before) = &before {
         for (slot, key) in [(Slot::Blade, "blade"), (Slot::Gloves, "gloves")] {
             if let Some(preview) = crate::smith::equipped_sharpen(s, hero, slot)
-                && let Ok(mut row) = sharpen_preview(s, &preview, &before, &forecast)
+                && let Ok(mut row) = sharpen_preview(s, &preview, before, &forecast)
             {
                 row["slot"] = json!(key);
                 row["title"] = json!(crate::gear::item_title(&preview.item()));
@@ -301,6 +303,9 @@ pub(crate) fn compared(
     }
     let sharpen = sharpen_options.iter().find(|row| row["slot"] == "blade");
     let mut result = json!({"personal_warnings":personal_warnings,"sharpen":sharpen,"sharpen_options":sharpen_options,"hero_id":hero.get().to_string(),"room":room,"route_id":offer.variant.route,"difficulty":offer.variant.difficulty,"sets":sets});
+    if let Some(before) = before {
+        result["current"] = before;
+    }
     if let Some((key, active)) = evidence
         && let [left, right] = plans.as_slice()
         && current.as_ref().ok() == Some(&plans[active])
