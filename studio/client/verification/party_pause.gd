@@ -1,6 +1,7 @@
 extends SceneTree
 
 # Входные кадры вымышленные. Ход соседнего отряда передаёт сеанс.
+const Receipt := preload("res://r02/receipt/receipt.gd")
 const Fight := preload("res://r02/fight/fight.gd")
 const GEAR := {"wide":false, "chest":false, "gloves":false, "boots":false}
 var fight: Fight
@@ -65,6 +66,17 @@ func _run() -> void:
 	fight.live = true
 	fight.tempo_requested.connect(func(run: Dictionary): requests.append(run))
 	fight.failed.connect(func(reason: String): failures.append(reason))
+	if "cover" in OS.get_cmdline_user_args():
+		for speed: int in [1, 4]:
+			if not await _cover_at(speed):
+				_fail("Прикрытие должно сохранить источник, паузу и темп ×%d" % speed)
+				return
+		if not _cover_report():
+			_fail("Прикрытие должно дать одну строку только автору в подтверждённом зале")
+			return
+		print("GL_PARTY_COVER_OK")
+		quit(0)
+		return
 	var ids := ["2","1","3"]
 	var start := _frame(ids, 83)
 	var motion := {"kind":"started","attack":"cover","tick":68,"contact_tick":84,
@@ -164,3 +176,135 @@ func _pair() -> void:
 		return
 	print("GL_PARTY_PAUSE_OK")
 	quit(0)
+
+
+# -- cover. Контакты из arena/balance_tests.rs, остальная сцена модельная.
+func _cover_at(speed: int) -> bool:
+	var start := _frame(["2","1","3"], 83)
+	start.run.speed = speed
+	start.targets[1].id = 4
+	start.targets[1].hp = 6
+	start.hero_hp = 26
+	start.heroes[0].hp = 26
+	var own := {"id":"8","slots":["2","1","3","",""],"speed":speed,"paused":false,"room":2,"title":"А"}
+	var home := {"runs":[own],"gold":"25","metal":"2","heroes":[{"id":"1","name":"А"},{"id":"2","name":"А"}]}
+	var cast := {"kind":"contact","attack":"cover","tick":84,"start_tick":68,"contact_tick":84,
+		"actor_id":101,"victim_id":4,"target_id":4,"action_id":10,"damage":6,"hp":0,"cover_ids":[0]}
+	var block := {"kind":"contact","attack":"counter","tick":86,"start_tick":70,"contact_tick":86,
+		"actor_id":1,"victim_id":0,"target_id":1,"action_id":11,"damage":0,"hp":26,"threat":"pressure",
+		"blocked":2,"raw_damage":2,"cover_blocked":2,"cover_actor_id":101,"cover_action_id":10}
+	requests.clear()
+	fight.start(self, 2, start, GEAR, true)
+	fight.refresh_live(home)
+	await process_frame
+	var frame := start.duplicate(true)
+	for tick in range(83 + speed, 88, speed):
+		frame.tick = tick
+		frame.run.tick = tick
+		frame.events = []
+		if tick > 84:
+			frame.targets[1].hp = 0
+			frame.heroes[1].useful_actions = {"cover":1}
+		if tick - speed <= 84 and tick > 84:
+			frame.events.append(cast)
+		if tick == 87:
+			frame.events.append(block)
+		fight.apply_live(frame.duplicate(true))
+	_row(1)
+	fight.tempo_saved()
+	own.paused = true
+	fight.refresh_live(home)
+	var info: Label = fight.get_node("HUD/Bottom/Message")
+	var status: Label = fight.get_node("HUD/Bottom/Status")
+	var contacts: Node2D = fight._field._contacts
+	var saved := contacts.get_children()
+	if (not failures.is_empty() or saved.size() != 2 or not fight.get_node("Field/Frame").is_visible_in_tree()
+			or not status.text.ends_with("№1 А") or not info.text.begins_with("Прикрытие · блок для №2")
+			or fight._pause.text != "▶ ×%d" % speed):
+		return false
+	var age: int = saved[1]._age
+	fight.apply_live(frame)
+	await process_frame
+	if saved[1]._age != age or info.get_visible_line_count() != 2 or fight._speed != 0:
+		return false
+	_tap(KEY_LEFT)
+	if not status.text.ends_with("№2 А") or info.text.contains("блок для"):
+		return false
+	_tap(KEY_RIGHT)
+	if not info.text.begins_with("Прикрытие · блок для №2"):
+		return false
+	_tap(KEY_SPACE)
+	fight.tempo_saved()
+	own.paused = false
+	fight.refresh_live(home)
+	if (contacts.get_children() != saved or fight._speed != speed or info.text.contains("блок для")
+			or requests != [{"id":"8","speed":speed,"paused":true},{"id":"8","speed":speed,"paused":false}]):
+		return false
+	# Повторное подключение камеры не воспроизводит контакты.
+	frame.events = []
+	fight.start(self, 2, frame, GEAR, true)
+	fight.refresh_live(home)
+	if contacts.get_child_count() != 0 or fight._observed_actor != -1:
+		return false
+	# Старый ответ без номера исходного действия не подтверждает поставщика.
+	block.erase("cover_action_id")
+	block.merge({"tick":87,"contact_tick":87,"start_tick":71}, true)
+	frame.tick = 88
+	frame.run.tick = 88
+	frame.events = [block]
+	fight.apply_live(frame)
+	_row(1)
+	fight.tempo_saved()
+	if contacts.get_child_count() != 1 or info.text.contains("блок для"):
+		return false
+	_tap(KEY_SPACE)
+	fight.tempo_saved()
+	var down := frame.duplicate(true)
+	down.tick = 89
+	down.run.tick = 89
+	down.heroes[1].hp = 0
+	down.events = [{"kind":"contact","tick":88,"actor_id":1,"action_id":12,"victim_id":101,
+		"target_id":1,"attack":"counter","damage":28,"hp":0,"blocked":0}]
+	fight.apply_live(down)
+	var cleared: bool = fight._observed_actor == -1 and not info.text.contains("блок для")
+	fight.stop()
+	return cleared and failures.is_empty()
+
+
+func _cover_report() -> bool:
+	fight.hide()
+	var page: Receipt = preload("res://r02/receipt/receipt.tscn").instantiate()
+	root.add_child(page)
+	var battle := {"room":3,"ticks":100,"reason":"Итог зала","advice":"","hero_hp":14,
+		"damage_taken":1,"interrupted":0,"blocked":0,"brace_blocked":0,"useful":{},"mastery":{}}
+	var members := []
+	var rows := []
+	for i in 3:
+		var hero := {"hero_id":["2","1","3"][i],"actor_id":[0,101,102][i],"name":"А","xp":1}
+		hero.merge(battle)
+		members.append(hero)
+		rows.append({"hero_id":hero.hero_id,"actor_id":hero.actor_id,"name":"А","room":2})
+	rows[0].blocked = 3
+	rows[1].merge({"useful":{"cover":1},"mastery":{"cover":1}})
+	var previous := {"run_id":"8","attempt_id":"8","cycle":1,"battle":{"room":2,"ticks":200,"volley_hits":[{}]},
+		"members":rows}
+	var report := {"run_id":"8","attempt_id":"8","cycle":1,"room":3,"won":true,
+		"seconds":"10 с","steps":"600","has_find":false,"battle":battle,"members":members,"last_room":previous}
+	page.present(report)
+	var summary: Label = page.get_node("%Battle/Summary")
+	var line := "Зал 2 · Прикрытие · мастерство за зал +1"
+	if summary.text.contains(line):
+		return false
+	page._tabs[1].pressed.emit()
+	if summary.text.count(line) != 1 or page._sent:
+		return false
+	previous.cycle = 2
+	page.present(report)
+	page._tabs[1].pressed.emit()
+	if summary.text.contains(line):
+		return false
+	previous.cycle = 1
+	rows[1].erase("mastery")
+	page.present(report)
+	page._tabs[1].pressed.emit()
+	return not summary.text.contains(line)
