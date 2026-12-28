@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Company := preload("res://r02/insignia/company.gd")
+const Sabre := preload("res://actors/a/sabre.gd")
 # Shared presenter colours, independent of grammatical gender and page labels.
 const TIERS := {"#c6cfd3": 1, "#9ce3b9": 2, "#96caff": 3}
 const DIGITS := {
@@ -411,19 +412,32 @@ func _form_bc(color: Color, broad: bool) -> void:
 
 
 func _form_d(color: Color) -> void:
-	_plate(RUST, [-3,4, 3,4, 3,24, 0,28, -3,24])
-	for y in range(12, 24, 4):
-		_edge(HIDE, [-3,y-2, 3,y], 2)
-	_edge(PALE, [-3,24, 3,24], 2)
-	_plate(STEEL, [-4,6, -4,-6, -6,-16, -12,-27, -4,-21, 1,-13, 4,-4, 3,6])
-	_edge(SLATE, [-2,5, -2,-6, -5,-17, -10,-25], 2)
-	_edge(GLINT, [-12,-27, -4,-21, 1,-13, 4,-4, 3,6], 1.8)
-	_plate(BRASS, [-9,3, 5,3, 13,6, 16,12, 15,18, 8,21, 8,17,
-			11,15, 10,10, 4,8, -9,8])
-	_edge(PALE, [-9,3, 5,3, 13,6, 16,12, 15,18, 8,21], 1.8)
-	_plate(color, [-4,5, 0,1, 4,5, 0,10])
-	_edge(TAN, [8,19, 3,23, 7,28], 2.4)
-	_edge(GOLD, [11,18, 8,23, 13,26], 1.8)
+	# Turn the model's grip upright and broaden the bevel for the bag.
+	# Keep the owner's seal, property and rank in their existing corners.
+	var pose := Transform2D(Vector2(-0.08,-1), Vector2(1.33,-0.25), Vector2(-3,10))
+	var steel := pose * PackedVector2Array(Sabre.PROFILE)
+	var bow := pose * PackedVector2Array(Sabre.BOW)
+	_plate(RUST, [-7,6, -1,5, 3,21, 0,25, -4,22])
+	_canvas.draw_colored_polygon(steel, INK if _shade else SLATE)
+	_canvas.draw_polyline(bow, INK, 6, true)
+	if _shade:
+		return
+	_canvas.draw_colored_polygon(pose * Sabre.bevel(), STEEL)
+	_canvas.draw_polyline(steel.slice(5), GLINT, 2.1, true)
+	var ridge := pose * PackedVector2Array(Sabre.RIDGE)
+	_canvas.draw_polyline(ridge, INK, 3.6, true)
+	_canvas.draw_polyline(ridge, Sabre.INLAY, 1.8, true)
+	_canvas.draw_line(ridge[2], ridge[3], Color.WHITE, 2, true)
+	_edge(HIDE, [-5,12, 0,10, -5,16, 1,14, -4,20, 2,18], 1.8)
+	_edge(TAN, [0,20, 6,23, 3,27], 2.4)
+	_edge(GOLD, [1,20, 10,23], 1.8)
+	_stud(0,21,3.3)
+	_canvas.draw_polyline(bow, BRASS, 4.2, true)
+	_canvas.draw_polyline(bow, PALE, 1.7, true)
+	for i in [2,4]:
+		_stud(bow[i].x, bow[i].y, 2)
+	_plate(BRASS, [-12,6, -7,1, -2,6, -7,11])
+	_plate(color, [-10,6, -7,3, -4,6, -7,9])
 
 
 func _form_e(color: Color) -> void:
