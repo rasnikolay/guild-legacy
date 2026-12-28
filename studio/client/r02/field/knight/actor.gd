@@ -497,14 +497,16 @@ func _draw() -> void:
 	elif _blade_trim == BLADE_TRIM["d"]:
 		# Дол изгибается вместе с обухом. Блик зависит от наклона кисти,
 		# поэтому не бежит по оружию, когда бой остановлен.
-		var crest := PackedVector2Array([Vector2(7,0),Vector2(14,3.3),Vector2(21,5.4),
-			Vector2(27,5.6),Vector2(32,4),Vector2(35,1.9)])
+		var crest := PackedVector2Array(Sabre.RIDGE)
 		draw_polyline(crest,OUTLINE*_tint,2.6,true)
-		draw_polyline(crest,Color("65d9ce")*_tint,1.25,true)
+		draw_polyline(crest,Sabre.INLAY*_tint,1.5,true)
 		var glint := clampf(0.5+0.5*sin(6.0*_angle),0.0,1.0)
 		_line(crest[2],crest[3],1.6,SILVER.lerp(Color.WHITE,glint))
 		_stud(Vector2(5,-3),2.8)
 		_disc(Vector2(5,-3),1.5,Color("72e2d7"))
+		# Винты на сгибах гарды читаются даже при неподвижной кисти.
+		_stud(Sabre.BOW[2], 1.65)
+		_stud(Sabre.BOW[4], 1.65)
 		# Two brass tails on the curved grip.
 		for i in 2:
 			var end := Vector2(-20 - 3 * i + _belt * 3.0, 7 + 4 * i - _follow * 7.0)

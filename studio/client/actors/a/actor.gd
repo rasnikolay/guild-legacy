@@ -27,7 +27,8 @@ const RUST := Color("#a35436")
 const GLINT := Color("#e1f3fc")
 const LINING := Color("#fff0cf")
 const BRASS := Color("#aa6937")
-const TIP := 37.0
+const Sabre := preload("res://actors/a/sabre.gd")
+const TIP := Sabre.TIP
 
 var _wide := false
 var _chest := false
@@ -436,15 +437,9 @@ func _shaped_blade(shine: float) -> void:
 	var face: PackedVector2Array
 	var glint: PackedVector2Array
 	if _blade_trim == BLADE_TRIM["d"]:
-		outline = PackedVector2Array([
-			Vector2(5, -3), Vector2(13, 0.5), Vector2(20, 2.8), Vector2(26, 3.5),
-			Vector2(32, 2.5), tip, Vector2(33, 5.3), Vector2(27, 8.4),
-			Vector2(20, 9), Vector2(13, 7.4), Vector2(5, 3)
-		])
+		outline = PackedVector2Array(Sabre.PROFILE)
 		glint = outline.slice(5)
-		face = glint + PackedVector2Array([
-			Vector2(6, 0), Vector2(14, 4), Vector2(21, 5.6), Vector2(28, 5)
-		])
+		face = Sabre.bevel()
 	elif _blade_trim == BLADE_TRIM["e"]:
 		outline = PackedVector2Array([
 			Vector2(5, -2), Vector2(14, -4), tip, Vector2(30, 10),
@@ -495,10 +490,7 @@ func _shaped_hilt() -> void:
 		_stroke(end - Vector2.RIGHT * 3, end + Vector2.RIGHT * 3, 1, 6, BRASS)
 		draw_line(Vector2(-8, -2.5), Vector2(-8, 2.5), GOLD, 1.6, true)
 	elif _blade_trim == BLADE_TRIM["d"]:
-		var hook := PackedVector2Array([
-			Vector2(6, -6), Vector2(6, 4), Vector2(4, 9), Vector2(0, 12),
-			Vector2(-5, 11), Vector2(-8, 6)
-		])
+		var hook := PackedVector2Array(Sabre.BOW)
 		draw_polyline(hook, INK, 5.2, true)
 		draw_polyline(hook, BRASS, 3.4, true)
 		draw_polyline(hook, LINING, 1.3, true)
