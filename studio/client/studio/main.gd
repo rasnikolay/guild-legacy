@@ -727,6 +727,10 @@ func _process(delta: float) -> void:
 				_send({"op":"home"})
 				return
 			_return_list = true
+	if _return_chapters and op=="equip" and destination=="gear" and not $Chapters.gear_origin.is_empty():
+		var change := receipt_change($Chapters.gear_origin, answer.view, snapshot, answer.home)
+		if not change.is_empty():
+			answer.view.receipt_change = change
 	if not _find_origin.is_empty() and _receive_find(op, destination, answer):
 		return
 	if not _blade_trip.is_empty():
@@ -1056,7 +1060,7 @@ func _send(request: Dictionary) -> void:
 	if pending in ["begin","depart","preset_depart","observe"]:
 		$Fight.clear_entry_speed()
 	_busy_since=Time.get_ticks_msec()
-	if pending in ["chapters","decline_bonus","preset_open","preset_depart","gear","path_gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
+	if pending in ["chapters","chapter_gear","decline_bonus","preset_open","preset_depart","gear","path_gear","forge","saves","trial","progress","journal","receipt","home","map","depart","begin","observe","report","open","create","confirm_copy"]:
 		_cover()
 	if page=="home" and pending != "settle":
 		$Home.set_busy(true)
@@ -1273,6 +1277,10 @@ func _gear_forge(key: String) -> void:
 
 
 func _repeat_find() -> void:
+	if page == "gear" and _return_chapters and not $Chapters.gear_origin.is_empty():
+		$Chapters.return_to_stage()
+		_leave()
+		return
 	if page != "gear" or _find_origin.is_empty() or _find_repeating:
 		return
 	_find_repeating = true
@@ -2522,7 +2530,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_forecast.error = "Не удалось восстановить строй. Проверьте доступность героя №%s." % _forecast.hero
 					_leave()
 		"gear":
-			$Gear.present(answer.view, _find_origin)
+			var origin: Dictionary = $Chapters.gear_origin if _return_chapters else _find_origin
+			$Gear.present(answer.view, origin)
 			if not _pair_trial.is_empty():
 				$Gear.open_skill_sets(_pair_trial.address.preset)
 				$Gear._sets.present_trial(answer.view)

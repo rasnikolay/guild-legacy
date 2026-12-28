@@ -29,6 +29,10 @@ static func matches_route(trip: Dictionary, retry: Variant) -> bool:
 
 
 static func gear_problem(trip: Dictionary, view: Dictionary) -> String:
+	if trip.has("stage"):
+		if trip.hero_id != "1" or view.get("hero_id") != trip.hero_id or view.get("focus_id") != trip.item_id:
+			return "Изменились герой или находка. Проверьте итог заново."
+		return view.get("busy_reason","")
 	var retry: Variant = view.get("find_retry")
 	if not matches_route(trip, retry) or view.get("hero_id") != trip.hero_id:
 		return "Герой или поход изменился. Откройте исходный итог заново."

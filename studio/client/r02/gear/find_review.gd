@@ -19,7 +19,7 @@ var _left := {}
 var _right := {}
 var _note: Label
 var _blocked := false
-var _blocked_press: InputEventMouseButton
+var _input_guard := preload("res://studio/loot.gd").new()
 
 
 func _ready() -> void:
@@ -99,7 +99,14 @@ func present(problem: String) -> void:
 	_face.present(gear.heroes.portrait_data,gear._origin.hero_id)
 	var title := "Находка надета" if equipped else "Сравнить находку"
 	_text("Находка недоступна" if _blocked else title, 130,28,1020,38,Art.GOLD,54)
-	_text("Попытка №%s" % gear._origin.attempt_id,425,88,430,23,DIM)
+	var chapter: bool = gear._origin.has("stage")
+	var subtitle: String
+	if chapter:
+		var stage := int(gear._origin.stage)-1
+		subtitle = "Глава %d  ·  Этап %d  ·  Победа №%d" % [stage/40+1,stage%40+1,gear._origin.win]
+	else:
+		subtitle = "Попытка №%s" % gear._origin.attempt_id
+	_text(subtitle,330,88,620,23,DIM)
 	_text(gear._sets.hero_name,462,450,356,28,Art.PAPER)
 	var note := problem
 	if _blocked:
@@ -109,14 +116,14 @@ func present(problem: String) -> void:
 		_right = gear._chosen()
 		_plate(827,"На герое",_right,options[id],LIT)
 		if gear._receipt.get("item_id") == id:
-			_text("Удар героя",43,204,410,28,Art.GOLD)
+			_text("Атака героя",43,204,410,28,Art.GOLD)
 			_text("%s   →   %s" % [gear._receipt.attack_before,gear._receipt.attack_after],43,266,410,32,Art.PAPER)
 			if not gear._replaced.is_empty():
 				_text("№%s теперь на складе" % gear._replaced,43,330,410,24,DIM)
 		else:
 			_text("Уже надето",43,234,410,32,Art.GOLD)
 			_text("Можно вернуться к итогу",43,294,410,24,DIM)
-		note = "К маршруту — тот же строй. Отправка отдельно."
+		note = "Вернитесь к этапу. Бой начнётся только по вашей команде." if chapter else "К маршруту — тот же строй. Отправка отдельно."
 	else:
 		_left = gear._worn()
 		_right = gear._chosen()
@@ -132,12 +139,15 @@ func present(problem: String) -> void:
 	gear._board.hide()
 	_take(gear._back,Rect2(38,23,80,74),"")
 	_take(gear._forge,Rect2(305,606,234,76),"В кузницу")
-	_take(gear._retry,Rect2(561,606,308,76),"К маршруту",equipped)
+	_take(gear._retry,Rect2(411 if chapter else 561,606,458 if chapter else 308,76),"К этапу" if chapter else "К маршруту",equipped)
+	if chapter:
+		gear._retry.tooltip_text = "К тому же этапу без отправки"
+		gear._back.tooltip_text = "К находкам · Esc"
 	_take(gear._equip,Rect2(891,606,341,76),"Надеть",true)
 	gear._equip.visible = not equipped and not _blocked
-	gear._forge.visible = not _blocked
+	gear._forge.visible = not _blocked and not chapter
 	gear._retry.visible = not _blocked
-	_full.visible = not _blocked
+	_full.visible = not _blocked and not chapter
 	_order = [gear._back,_full,gear._forge,gear._retry,gear._equip]
 	show()
 	queue_redraw()
@@ -170,12 +180,8 @@ func _open_stock() -> void:
 
 
 func handle(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			_blocked_press = event if event.double_click else null
-		if _blocked_press != null and _blocked_press.device == event.device:
-			get_viewport().set_input_as_handled()
-			if not event.pressed: _blocked_press = null
+	if _input_guard.second_click(event):
+		get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventKey or not event.pressed: return
 	var gear = get_parent()

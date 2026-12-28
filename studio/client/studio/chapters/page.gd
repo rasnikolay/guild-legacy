@@ -4,6 +4,7 @@ const UI := preload("skin.gd")
 const Field := preload("field.gd")
 const Beast := preload("beast.gd")
 const Modal := preload("dialog.gd")
+const Rewards := preload("rewards.gd")
 const ROMAN := ["I","II","III","IV","V"]
 signal requested(data: Dictionary)
 var board := Control.new()
@@ -14,6 +15,10 @@ var modal := Modal.new()
 var view := {}
 var home := {}
 var receipt := {}
+var gear_origin := {}
+var _reviewable := false
+var _return_index := -1
+var _input_guard := preload("res://studio/loot.gd").new()
 var campaign := ""
 var selected := 1
 var target := 1
@@ -140,6 +145,9 @@ func _frame() -> void:
 		board.draw_colored_polygon(PackedVector2Array([Vector2(_center-7,y),Vector2(_center,y-4),Vector2(_center+7,y),Vector2(_center,y+4)]),UI.GOLD)
 
 func reset_profile() -> void:
+	gear_origin={}
+	_reviewable=false
+	_return_index=-1
 	receipt={}
 	view={}
 	home={}
@@ -162,7 +170,11 @@ func _process(delta: float) -> void:
 		_paused.text="Заново" if field.frame>=receipt.last.ticks+25 else "Дальше" if field.paused else "Пауза"
 
 func _input(e: InputEvent) -> void:
-	if not is_visible_in_tree() or modal.visible or _pending: return
+	if not is_visible_in_tree(): return
+	if _input_guard.second_click(e):
+		get_viewport().set_input_as_handled()
+		return
+	if modal.visible or _pending: return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
@@ -188,6 +200,8 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 	target=int(view.goal) if view.goal>0 else cleared
 	_pending=false
 	if not same:
+		gear_origin={}
+		_reviewable=false
 		receipt={}
 		_entry=-1
 		selected=target
@@ -196,12 +210,19 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 	if refresh and _watching: return
 	_watching=false
 	_started=0
+	var reopen := -1
 	if view.receipt is Dictionary:
 		receipt=view.receipt
+		_reviewable=not receipt.get("loot",[]).is_empty()
 		selected=target if receipt.first else int(receipt.last.stage)
 		_started=int(receipt.from) if receipt.first else 0
 		_watching=receipt.last.status!="win" or (receipt.first and (int(receipt.last.stage)%10==0 or receipt.wins==1))
 		_focus="Done" if _watching else "Action"
+	elif not refresh and not gear_origin.is_empty():
+		selected=int(gear_origin.stage)
+		_focus="Loot"
+		reopen=_return_index
+		gear_origin={}
 	elif not refresh and _entry<0 and same and before==cleared and 1<=selected and selected<=cleared:
 		# При возврате через ворота обновляем снаряжение и строй из ответа.
 		# Выбор на карте сам по себе не запускает повтор.
@@ -211,7 +232,12 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 		_focus="Action"
 	if _panel!="" and not refresh:
 		modal.close()
+	if not refresh and _origin in ["Lessons","Party","Advance"] and not view.receipt is Dictionary:
+		_reviewable=false
 	_draw_page()
+	if reopen>=0 and _reviewable:
+		_panel="Loot"
+		Rewards.choices(self,reopen,true)
 	if _origin=="Lessons" or _origin=="Party":
 		var previous := _origin
 		_origin=""
@@ -222,6 +248,13 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 func show_error(message: String) -> void:
 	_pending=false
 	_origin=""
+	if not gear_origin.is_empty():
+		gear_origin={}
+		if modal.visible and _panel=="Loot":
+			var hint: Label=modal.sheet.get_node("Hint")
+			hint.text=message
+			hint.add_theme_color_override("font_color",UI.WARN)
+			return
 	modal.close()
 	_notice.text=message
 	_notice.add_theme_color_override("font_color",UI.WARN)
@@ -244,7 +277,9 @@ func _pick(n: int,focus := "Action") -> void:
 	_draw_page()
 
 func _leave() -> void:
-	if not _pending: requested.emit({"op":"home"})
+	if not _pending:
+		_reviewable=false
+		requested.emit({"op":"home"})
 
 func _order(order: Dictionary,again := "") -> void:
 	if _pending: return
@@ -418,6 +453,32 @@ func _result() -> String:
 	var fallen := "Основатель пал" if last.heroes.size()==1 else "Отряд пал"
 	return "%s%s на %.2f с.\n%s  ·  −%d здоровья.\nУсильте защиту."%[previous,fallen,hit.contact_tick/60.0,blow,hit.damage]
 
+func _forecast(n: int) -> void:
+	if _pending: return
+	_panel="Drops"
+	Rewards.forecast(modal,view.entries[n-1].drops,labels.get_node("Drops"),board,_number(n),n<=cleared)
+
+func _loot() -> void:
+	if _pending or not _reviewable: return
+	if receipt.loot.size()==1: inspect_reward(0)
+	else:
+		_panel="Loot"
+		Rewards.choices(self,0,true)
+
+func inspect_reward(index: int) -> void:
+	if _pending or not _reviewable or index<0 or index>=receipt.loot.size(): return
+	var row: Dictionary=receipt.loot[index]
+	if not row.item_id is String or row.item_id.is_empty() or row.stage!=receipt.last.stage:
+		show_error("Не удалось определить вещь из этого боя.")
+		return
+	_return_index=index if receipt.loot.size()>1 else -1
+	gear_origin={"item_id":row.item_id,"stage":row.stage,"win":row.win,"hero_id":"1"}
+	_pending=true
+	requested.emit({"op":"chapter_gear","key":view.key,"id":row.item_id})
+
+func return_to_stage() -> void:
+	_return_index=-1
+
 func _details(n: int,item: Dictionary) -> void:
 	var boss := n%10==0
 	var kind := "Элитный босс" if n%20==0 else "Мини-босс" if boss else "Встреча"
@@ -434,10 +495,16 @@ func _details(n: int,item: Dictionary) -> void:
 	if item.shield>0: hp+=" + %d щит"%item.shield
 	var stats_y := 333.0-maxf(0,720-size.y)*0.82
 	_label(Rect2(_x,stats_y,_a,26),"%s   ·   %d с"%[hp,item.seconds],16,UI.INK,true)
-	_label(Rect2(_x,stats_y+26,_a,54),item.hint,16,UI.MUTED,true,false,true)
+	_label(Rect2(_x,stats_y+25,_a,45),item.hint,16,UI.MUTED,true,false,true)
 	var prizes: Array=item.repeat if played else item.first
 	var prize := "Повтор" if played else "Впервые"
-	_label(Rect2(_x,stats_y+80,_a,25),"%s  ·  %d зол.  ·  %d опыта"%[prize,prizes[0],prizes[1]],15,UI.GOLD,true)
+	if not _watching and not item.get("drops",[]).is_empty():
+		var title := "%d зол.  ·  %d опыта  ·  Шансы  ›"%[prizes[0],prizes[1]]
+		var odds := _button("Drops",Rect2(_x,stats_y+70,_a,40),title,_forecast.bind(n),"selected")
+		odds.tooltip_text=prize+" · Посмотреть шансы на вещи"
+		odds.add_theme_font_size_override("font_size",15)
+	else:
+		_label(Rect2(_x,stats_y+80,_a,25),"%s  ·  %d зол.  ·  %d опыта"%[prize,prizes[0],prizes[1]],15,UI.GOLD,true)
 	UI.line(labels,Rect2(_x,stats_y+110,_a,1))
 	var notice := ""
 	var occupied := false
@@ -472,8 +539,15 @@ func _details(n: int,item: Dictionary) -> void:
 	var cmd: Callable
 	var extra := ""
 	var extra_cmd: Callable
+	var loot_count: int = receipt.get("loot",[]).size() if _reviewable and result_visible else 0
 	if _watching:
-		_label(Rect2(_x,_b-113,_a,82),"Пауза и скорость меняют\nтолько воспроизведение.",16,UI.MUTED,true,false,true)
+		if loot_count>0:
+			var caption := "Получено вещей  ·  %d"%loot_count
+			if loot_count==1: caption="№%s  ·  %s"%[receipt.loot[0].item_id,receipt.loot[0].title]
+			_label(Rect2(_x,_b-125,_a,52),caption,16,UI.GOOD,true,false,true).name="Found"
+			_button("Loot",Rect2(_x,_b-68,_a,52),"Сравнить находку" if loot_count==1 else "Выбрать находку",_loot,"selected")
+		else:
+			_label(Rect2(_x,_b-113,_a,82),"Пауза и скорость меняют\nтолько воспроизведение.",16,UI.MUTED,true,false,true)
 		return
 	if view.copy:
 		action="Создать продолжение"
@@ -504,12 +578,22 @@ func _details(n: int,item: Dictionary) -> void:
 		extra_cmd=_order.bind({"kind":"fight","stage":n})
 	var has_replay := not receipt.is_empty() and not preview
 	var width := (_a-10)/2 if has_replay and extra!="" else _a
+	var replay_width := width
+	if loot_count>0:
+		width=78.0 if advance else 62.0
+		if extra!="":
+			extra="Повтор" if advance else "×5" if played else "1 бой" if not boss else "Доход"
+		var inset := width+6 if extra!="" else 0.0
+		replay_width=80
+		var found := _button("Loot",Rect2(_x+inset,_b-124,_a-inset-replay_width-6,44),"Находки · %d"%loot_count,_loot,"selected")
+		found.tooltip_text="Находки из боя "+_number(int(receipt.last.stage))+" · Сравнить с надетым"
 	if extra!="":
 		var more:=_button("Single",Rect2(_x,_b-124,width,44),extra,extra_cmd)
 		if boss and not played: more.tooltip_text="Показать источник, доход и цену обучения"
 		elif occupied: more.disabled=true
 	if has_replay:
-		_button("Replay",Rect2(_x+_a-width,_b-124,width,44),"Запись "+_number(int(receipt.last.stage)),_watch)
+		var replay := "Запись "+_number(int(receipt.last.stage))
+		_button("Replay",Rect2(_x+_a-replay_width,_b-124,replay_width,44),"Запись" if loot_count else replay,_watch).tooltip_text=replay
 	_button("Action",Rect2(_x,_b-68,_a,52),action,cmd,"primary").disabled=occupied
 
 func _line_for(n: int) -> Array:
