@@ -59,11 +59,14 @@ impl Action {
         if self.mark.reserve {
             event["slot"] = "reserve".into();
         }
+        // При смене камеры поле может получить контакт без начала замаха.
+        if kind == "contact" || self.intent.is_some() {
+            event["start_tick"] = self.start_tick().into();
+        }
         if let Some(intent) = self.intent {
             event["threat"] = json!(intent.threat);
             event["raw_damage"] = intent.damage.into();
             event["phase"] = intent.phase.into();
-            event["start_tick"] = self.start_tick().into();
         }
         event
     }
