@@ -42,6 +42,10 @@ var _back: Button
 var _surplus_enabled := false
 var _reserve := OptionButton.new()
 var _surplus: Button
+var _filtered_surplus: Button
+var _scope_key := ""
+var _excluded := {}
+var _breakdown: Label
 var _keep_label: Label
 var _scope: Label
 var _mode: Button
@@ -144,6 +148,11 @@ func _ready() -> void:
 	_reserve.select(1)
 	_surplus = _button(_stage, Rect2(486, 612, 318, 48), "Проверить излишки", _check_surplus)
 	_surplus.tooltip_text = "Со всех страниц, независимо от фильтра и отметок. Сравниваем вид, основу, редкость, свойство и заточку."
+	_filtered_surplus = _button(_stage, Rect2(830, 612, 414, 48), "Излишки только по фильтру", _check_filtered)
+	_filtered_surplus.tooltip_text = "Все страницы текущего фильтра. Запас считается внутри выборки, ручные отметки не меняются."
+	_filtered_surplus.hide()
+	_breakdown = _label(_stage, Rect2(36, 612, 1208, 48), 17, LIGHT)
+	_breakdown.hide()
 	_scope = _label(_stage, Rect2(830, 612, 414, 48), 16, SOFT)
 	_scope.text = "Все страницы · фильтры не учитываются"
 	for node in [_keep_label, _reserve, _surplus, _scope]:
@@ -276,6 +285,8 @@ func open_recent(ids: Array) -> void:
 
 func begin(new_only: bool, picking: bool) -> void:
 	_pin_id = ""
+	_excluded.clear()
+	_scope_key = ""
 	_recent = []
 	_source = -1
 	_sources = []
@@ -355,6 +366,8 @@ func present(view: Dictionary) -> void:
 	if _source < 0 and not _picking:
 		_sources = Series.sources(view.get("groups", []))
 		_build_sources()
+	_scope_key = view.get("scope_key", "")
+	_excluded.clear()
 	_pin_enabled = view.get("pin_enabled", false)
 	var pin_id := _pin_id
 	_pin_id = ""
@@ -627,7 +640,15 @@ func _add_row(row: Dictionary) -> void:
 	title.text = ("%s   %s" % [row.name, row.rank]) + ("   ·   Новая" if row["new"] else "")
 	var caption := _label(inspect, Rect2(76, 37, 458, 32), 15, SOFT)
 	caption.text = "%s · %s · %s" % [row.quality, owner, row.reason if not row.can_salvage else "Металл +%d" % int(row.metal)]
-	if not _offer.is_empty():
+	if _can_narrow():
+		var skip := CheckBox.new()
+		skip.text = "Исключить"
+		skip.tooltip_text = "Оставить №%s в сумке. Металл за разбор +%d." % [row.id, int(row.metal)]
+		skip.set_pressed_no_signal(_excluded.has(row.id))
+		_place(line, skip, Rect2(562, 10, 178, 58))
+		skip.toggled.connect(_exclude.bind(row.id))
+		caption.text = "№%s · металл +%d" % [row.id, int(row.metal)]
+	elif not _offer.is_empty():
 		_label(line, Rect2(562, 8, 180, 62), 17, GOLD).text = "№%s   +%d" % [row.id, int(row.metal)]
 	elif _batch and not _picking:
 		var mark := CheckBox.new()
@@ -715,13 +736,22 @@ func _summary() -> void:
 	_forge.visible = not reviewing
 	_pin.visible = _pin_enabled and not reviewing and not _picking
 	_forge.size.x = 184 if _pin.visible else 378
-	for node in [_keep_label, _reserve, _surplus, _scope]:
-		node.visible = _surplus_enabled and _source < 0 and not reviewing and not _picking and not _batch
+	var tools := _surplus_enabled and not reviewing and not _picking and not _batch
+	_filtered_surplus.visible = tools and not _scope_key.is_empty()
+	_filtered_surplus.disabled = _filtered.is_empty()
+	_filtered_surplus.text = "Излишки только по фильтру · %d" % _filtered.size()
+	_keep_label.visible = tools and (_source < 0 or _filtered_surplus.visible)
+	_reserve.visible = _keep_label.visible
+	_surplus.visible = tools and _source < 0
+	_surplus.text = "Излишки · вся сумка" if _filtered_surplus.visible else "Проверить излишки"
+	_scope.visible = _surplus.visible and not _filtered_surplus.visible
+	_breakdown.visible = reviewing and _offer.has("scope_count")
 	_mode.visible = not reviewing and not _picking
 	_mode.text = "К просмотру" if _batch else "Разбор"
 	_all.visible = _batch and not reviewing and not _picking
 	_clear.visible = _all.visible
 	_clear.disabled = _chosen.is_empty()
+	_review.size.x = 414
 	_review.visible = reviewing or (_batch and not _picking)
 	_review.position = Vector2(36 if _changed else 830, 82) if reviewing else Vector2(830, 612)
 	_review.disabled = not reviewing and _chosen.is_empty()
@@ -729,7 +759,21 @@ func _summary() -> void:
 		_total.text = "К разбору   %d   ·   Металл +%d" % [int(_offer.count), int(_offer.metal)]
 		if _offer.has("keep"):
 			_total.text += "   ·   запас по %d   ·   все страницы" % int(_offer.keep)
+		if _breakdown.visible:
+			_breakdown.text = "%s · всего %d · свободно %d · защищено или недоступно %d · в запасе %d · снято %d" % [
+				"По фильтру" if _offer.filtered else "Вся сумка", int(_offer.scope_count), int(_offer.free_count),
+				int(_offer.excluded_count), int(_offer.reserved_count), int(_offer.removed_count)]
+			_breakdown.tooltip_text = _breakdown.text
+			_breakdown.mouse_filter = MOUSE_FILTER_PASS
 		_review.text = "Подтвердить разбор · +%d" % int(_offer.metal)
+		if _can_narrow() and not _excluded.is_empty():
+			var left: int = _offer.ids.size() - _excluded.size()
+			_total.text = "К пересчёту   %d   ·   исключено вручную   %d" % [left, _excluded.size()]
+			_review.text = "Пересчитать выбор" if left > 0 else "Нет выбранных вещей"
+			_review.disabled = left == 0
+			_message.text = "После пересчёта проверьте новую цену и подтвердите разбор отдельно."
+			_review.size.x = 340
+			_review.position.x = 468
 		return
 	_review.text = "Проверить выбор"
 	var total := 0
@@ -786,6 +830,32 @@ func _remember() -> void:
 			break
 
 
+func _can_narrow() -> bool:
+	return not _scope_key.is_empty() and _offer.has("keep") and _offer.has("scope_count")
+
+
+func _exclude(on: bool, id: String) -> void:
+	if _pending or not _can_narrow() or id not in _offer.ids:
+		return
+	if on:
+		_excluded[id] = true
+	else:
+		_excluded.erase(id)
+	if _excluded.is_empty():
+		_message.text = "Проверьте все вещи перед подтверждением."
+	_summary()
+
+
+func _check_filtered() -> void:
+	if _pending or not _filtered_surplus.is_visible_in_tree() or _scope_key.is_empty() or _filtered.is_empty() or not _offer.is_empty():
+		return
+	_remember()
+	var ids := []
+	for row in _filtered:
+		ids.append(row.id)
+	_send({"op":"surplus_preview", "keep":_reserve.get_selected_id(), "scope_key":_scope_key, "ids":ids})
+
+
 func _check_surplus() -> void:
 	if _pending or not _surplus.is_visible_in_tree() or not _offer.is_empty():
 		return
@@ -800,7 +870,16 @@ func _quick(id: String) -> void:
 
 
 func _review_selection() -> void:
-	if not _offer.is_empty():
+	if _pending or _review.disabled or not _review.is_visible_in_tree():
+		return
+	if _can_narrow() and not _excluded.is_empty():
+		var ids := []
+		for id in _offer.ids:
+			if not _excluded.has(id):
+				ids.append(id)
+		if not ids.is_empty():
+			_send({"op":"surplus_preview", "scope_key":_offer.key, "keep":int(_offer.keep), "ids":ids})
+	elif not _offer.is_empty():
 		_send({"op":"confirm", "key":_offer.key})
 	elif not _chosen.is_empty():
 		_remember()
