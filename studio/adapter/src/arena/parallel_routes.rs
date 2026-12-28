@@ -601,3 +601,99 @@ fn парный_отклик_должен_показать_откат_во_вр�
     }
     assert_eq!(json!(targets), json!([[76, 8, 1], [76, 8, 3]]));
 }
+
+// Каждое назначение стартует с одной и той же исходной экипировкой.
+// На поражении учитываем все затраченные шаги до остановки.
+#[test]
+fn одиночный_поход_должен_связать_остаток_защиты_и_исход_с_контактами_героя() {
+    let mut s = prepared();
+    s.loadouts[0].set_selection(Selection::from_ids([2, 0, 0]).unwrap());
+    s.skills.validate(&s.loadouts, s.progress.level()).unwrap();
+    let (formation, team) = party(&s, &[1]);
+    assert_eq!(formation.slots(), [Some(FOUNDER), None, None, None, None]);
+    s.locks()
+        .unwrap()
+        .prepare(&s.roster().unwrap(), &s.inventory, formation.slots())
+        .unwrap();
+    let (stats, build) = &team[0];
+    assert_eq!(
+        (stats.attack(), stats.basic(2, false), stats.start_hp(30)),
+        (8, 11, 30)
+    );
+    assert_eq!(build.secondary, Some(Secondary::BraceHit));
+    assert!(build.passive.is_none() && build.branch.is_none());
+    for (route, difficulty) in [(10, 0), (4, 1)] {
+        let mut elapsed = 0;
+        let result = trace_route(
+            &s,
+            route,
+            difficulty,
+            &[1],
+            None,
+            Some(&mut |room, events, reports, arena| {
+                let [report] = reports else { panic!() };
+                assert_eq!(report.hero_id, FOUNDER);
+                elapsed += report.steps;
+                let evidence = arena.threat_reports();
+                let fatal = evidence[0].fatal.as_ref();
+                assert_eq!(fatal.is_some(), report.hero_hp == 0);
+                if let Some(hit) = fatal {
+                    assert!(events.iter().any(|e| e["kind"] == "contact"
+                        && e["actor_id"] == hit.actor_id
+                        && e["action_id"] == hit.action_id
+                        && e["victim_id"] == 0
+                        && e["tick"] == hit.tick
+                        && e["hp"] == 0));
+                }
+                let block = arena
+                    .brace_block(FOUNDER)
+                    .map(|b| (b.tick, b.action_id, b.blocked_at, b.counter_id, b.absorbed));
+                eprintln!(
+                    "room {room}, steps {}, hp {}, absorbed {}, first {block:?}, fatal {fatal:?}",
+                    report.steps, report.hero_hp, report.brace_blocked
+                );
+                if room == 3 {
+                    let [target] = arena.volley_remaining().unwrap() else {
+                        panic!()
+                    };
+                    let [first] = arena.volley_hits() else {
+                        panic!()
+                    };
+                    assert_eq!(
+                        (first.actor_id, first.victim_id, first.shield),
+                        (0, target.id, target.shield)
+                    );
+                    let breaks: Vec<_> = events
+                        .iter()
+                        .filter(|e| {
+                            e["kind"] == "contact"
+                                && e["actor_id"] == 0
+                                && e["victim_id"] == target.id
+                                && e["shield_loss"].as_u64().unwrap_or(0) > 0
+                                && e["shield"] == 0
+                        })
+                        .map(|e| {
+                            json!([
+                                e["tick"],
+                                e["action_id"],
+                                e["attack"],
+                                e["shield_loss"],
+                                e["damage"]
+                            ])
+                        })
+                        .collect();
+                    assert!(breaks.len() <= 1 && (!report.won || breaks.len() == 1));
+                    eprintln!(
+                        "shield {} -> {}, break {}",
+                        first.shield + first.shield_loss,
+                        target.shield,
+                        json!(breaks)
+                    );
+                }
+            }),
+        );
+        assert_eq!(elapsed, result.steps);
+        assert_eq!(result.won, result.hp.len() == 3 && result.hp[2][0] > 0);
+        eprintln!("steps {}, won {}", result.steps, result.won);
+    }
+}
