@@ -72,8 +72,21 @@ func _mouse_card(icon: Button, card, row: Dictionary) -> bool:
 
 
 func _keyboard_card(icon: Button, card, row: Dictionary) -> bool:
+	# Tab в начале кадра. Первый неполный интервал в замер не входит.
+	# В --fixed-fps счёт идёт по времени движка, как и для create_timer.
+	await process_frame
+	var clock := {"elapsed":0.0,"shown":-1.0}
+	var tick := func(): clock.elapsed+=root.get_process_delta_time()
+	var mark := func():
+		if card.visible: clock.shown=clock.elapsed
+	process_frame.connect(tick)
+	card.visibility_changed.connect(mark)
 	_key(KEY_TAB)
-	if not _check(icon.has_focus(),"фокус значка") or not await _delayed(icon,card,row): return false
+	var preview := await _delayed(icon,card,row)
+	process_frame.disconnect(tick)
+	card.visibility_changed.disconnect(mark)
+	if not preview or not _check(icon.has_focus(),"фокус значка"): return false
+	if not _check(clock.shown>=0.7,"от Tab до появления прошло не меньше 700 мс · %s"%clock.shown): return false
 	_key(KEY_ENTER)
 	if not _check(card.pinned and card.get_node("Close").has_focus(),"Enter закрепляет, фокус на крестике"): return false
 	_key(KEY_ESCAPE)
@@ -138,6 +151,15 @@ func _switch_preview(modal, chosen: Dictionary) -> bool:
 	_key(KEY_TAB)
 	await create_timer(AFTER).timeout
 	if not _check(sheet.get_node("Item1").has_focus() and not modal.card.visible,"уход фокуса отменил ожидание"): return false
+	# Меняем цель до первого тика, сразу закрепляем и закрываем её.
+	_key(KEY_TAB)
+	_key(KEY_LEFT)
+	_key(KEY_LEFT)
+	_key(KEY_ENTER)
+	if not _check(modal.card.pinned and modal.card.source==next,"Enter закрепил последний значок в том же кадре"): return false
+	_key(KEY_ESCAPE)
+	await create_timer(AFTER).timeout
+	if not _check(next.has_focus() and not modal.card.visible,"прежняя цель не всплыла после Enter и Esc"): return false
 	_move(_bounds(next).get_center())
 	await create_timer(0.12).timeout
 	if not _tap(next) or not _check(modal.card.pinned and modal.card.source==next,"щелчок не ждёт таймера"): return false

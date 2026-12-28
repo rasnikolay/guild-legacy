@@ -11,7 +11,7 @@ var pinned := false
 var _returning := false
 var _waiting: Button
 var _row := {}
-var _preview_timer := Timer.new()
+var _preview_left := 0.0
 var _leave_timer := Timer.new()
 var _close: Button
 var _hint: Label
@@ -22,9 +22,7 @@ func _ready() -> void:
 	focus_mode=FOCUS_NONE
 	mouse_default_cursor_shape=CURSOR_POINTING_HAND
 	hide()
-	add_child(_preview_timer)
-	_preview_timer.one_shot=true
-	_preview_timer.timeout.connect(_reveal)
+	set_process(false)
 	# Небольшой зазор между значком и уже открытой карточкой.
 	add_child(_leave_timer)
 	_leave_timer.one_shot=true
@@ -76,7 +74,8 @@ func _preview(b: Button, row: Dictionary) -> void:
 	_clear_row_hint(b)
 	_waiting=b
 	_row=row
-	_preview_timer.start(ProjectSettings.get_setting("gui/timers/tooltip_delay_sec",0.7))
+	_preview_left=-1.0
+	set_process(true)
 
 
 func _clear_row_hint(b: Button) -> void:
@@ -92,7 +91,15 @@ func _clear_row_hint(b: Button) -> void:
 		hovered.show()
 
 
-func _reveal() -> void:
+func _process(delta: float) -> void:
+	# Первый кадр включает время до наведения или Tab. Считаем только
+	# полные интервалы и открываем карточку уже после последнего из них.
+	if _preview_left<0.0:
+		_preview_left=ProjectSettings.get_setting("gui/timers/tooltip_delay_sec",0.7)
+		return
+	if _preview_left>0.0:
+		_preview_left=maxf(0.0,_preview_left-delta)
+		return
 	if not is_instance_valid(_waiting) or not _waiting.is_visible_in_tree():
 		dismiss()
 		return
@@ -124,7 +131,7 @@ func _pin() -> void:
 
 
 func _cancel_preview() -> void:
-	_preview_timer.stop()
+	set_process(false)
 	_waiting=null
 	_row={}
 
@@ -173,7 +180,7 @@ func place() -> void:
 
 func _fill(row: Dictionary) -> void:
 	for child in get_children():
-		if child==_preview_timer or child==_leave_timer: continue
+		if child==_leave_timer: continue
 		remove_child(child)
 		child.queue_free()
 	var item: Dictionary=row.item
