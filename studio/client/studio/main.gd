@@ -861,6 +861,11 @@ func _send(request: Dictionary) -> void:
 		return
 	if not pending.is_empty() or _closing:
 		return
+	if page == "forge" and not _alloy_trip.is_empty():
+		# Другое действие кузницы продолжает собственный сценарий.
+		if request.op not in ["progress","reforge_preview","cancel_reforge","confirm"] or (
+				request.op != "progress" and (not $Forge._workshop.visible or $Forge._workshop._mode != 0)):
+			_alloy_trip = {}
 	if page == "map" and _source_trip.has("workshop"):
 		request = SourceTrip.command(request,_source_trip,$Map._workshop,snapshot,$Map._routes)
 		if request.is_empty():
@@ -1285,6 +1290,8 @@ func _skill_travel(destination: String, goal: Dictionary) -> void:
 	if destination == "pair_step":
 		if page == "progress" and pending.is_empty() and PairSteps.same(goal,snapshot):
 			_alloy_trip = goal
+			$Progress._pairs._pending = true
+			$Progress._pairs._render()
 			_send({"op":"bag"})
 		return
 	if pending == "settle" and goal.get("context",{}).has("pair_origin"):

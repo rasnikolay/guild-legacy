@@ -29,12 +29,12 @@ static func available(view: Dictionary, home: Dictionary) -> bool:
 		return false
 	var steps: Dictionary = view.pair_steps
 	if (not current(steps,home) or steps.hero_id != view.get("hero_id") or steps.get("pair") != "guard"
-			or not steps.get("item_id") is String or steps.item_id.is_empty() or steps.get("preset") not in [0,1]
+			or not steps.get("item_id") is String or steps.item_id.is_empty() or (steps.get("preset") != 0 and steps.get("preset") != 1)
 			or not steps.get("parts") is Array or steps.parts.size() != 2 or not steps.get("choices") is Array
 			or not view.get("pairs") is Array or view.pairs.size() != 2 or not steps.has("focus")):
 		return false
 	var group: Dictionary = view.pairs[int(steps.preset)]
-	if group.get("preset") != steps.preset or group.get("name") != steps.get("name") or group.choices.size() > 3:
+	if not group.get("choices") is Array or group.choices.size() > 3:
 		return false
 	var focus: Dictionary = view.focus if view.get("focus") is Dictionary else {}
 	if steps.focus != null and (not steps.focus is Dictionary or steps.focus.get("id","") != focus.get("id")):
@@ -68,7 +68,7 @@ static func available(view: Dictionary, home: Dictionary) -> bool:
 		for field in ["gold","metal","alloy"]:
 			if not (row.get(field) is int or row.get(field) is float) or not row.remaining.get(field) is String:
 				return false
-		if not row.has("focus") or (row.focus != null and (not row.focus is Dictionary or row.focus.get("id","") != focus.get("id"))):
+		if not row.has("focus") or (row.focus == null) != (steps.focus == null) or (row.focus != null and (not row.focus is Dictionary or row.focus.get("id","") != focus.get("id"))):
 			return false
 	return true
 
@@ -79,7 +79,7 @@ static func same(trip: Dictionary, home: Dictionary) -> bool:
 
 
 static func bag_key(trip: Dictionary, home: Dictionary, view: Dictionary) -> String:
-	if not same(trip,home) or view.get("hero_id",home.hero_id) != trip.steps.hero_id:
+	if home.get("storage_hold",false) or not same(trip,home) or view.get("hero_id",home.hero_id) != trip.steps.hero_id:
 		return ""
 	for row in view.get("rows",[]):
 		if (row.get("id") == trip.id and row.get("owner_id") == trip.steps.hero_id
