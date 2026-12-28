@@ -78,6 +78,7 @@ fn карта_должна_показывать_условия_выдачи_во
 fn прогноз_должен_описывать_каждую_вещь_по_каталогу_без_номера_и_отделки() {
     let (_dir, mut s) = open(&initial());
     let view = chapters_view(&mut s);
+    let mut rings = 0;
     for n in (10..=END).step_by(10) {
         let rows = view["entries"][usize::from(n - 1)]["drops"]
             .as_array()
@@ -89,13 +90,15 @@ fn прогноз_должен_описывать_каждую_вещь_по_к�
             let slot = spec.def.slot();
             let item = &row["item"];
             assert!(row.get("item_id").is_none());
-            assert_eq!(row["title"], views::loot_name(spec));
             assert_eq!(item["power"], spec.base);
             assert_eq!(item["slot"], slot as usize);
             if spec.def == ItemDef::Ring {
+                rings += 1;
+                assert_eq!(row["title"], format!("Кольцо +{}", spec.base));
                 assert_eq!(item["slot"], 12);
                 assert_eq!(item["kind"], "Кольцо");
             } else {
+                assert_eq!(row["title"], views::loot_name(spec));
                 assert_eq!(item["kind"], crate::names::slot_name(slot));
             }
             assert_eq!(item["shape"], "");
@@ -112,6 +115,7 @@ fn прогноз_должен_описывать_каждую_вещь_по_к�
             );
         }
     }
+    assert_eq!(rings, 6);
 }
 
 #[test]

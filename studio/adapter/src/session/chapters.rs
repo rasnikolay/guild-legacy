@@ -29,11 +29,14 @@ pub(super) enum Order {
     Continue,
 }
 
-// Кольцо в каталоге одно. Конкретную руку выбирают позже в снаряжении.
+// Номер места выбирают только в снаряжении. До этого и строка прогноза,
+// и карточка описывают один вид кольца.
+const RING_KIND: &str = "Кольцо";
+
 fn drop_item(spec: ItemSpec, shape: &str) -> Value {
     let slot = spec.def.slot();
     let kind = if slot.is_ring() {
-        "Кольцо"
+        RING_KIND
     } else {
         crate::names::slot_name(slot)
     };
@@ -112,8 +115,13 @@ fn entry(stage: Stage) -> Value {
     let mut view = chapters::describe(stage);
     if stage.boss() {
         let drops = stage.drops().map(|row| {
+            let title = if row.spec.def.slot().is_ring() {
+                format!("{RING_KIND} +{}", row.spec.base)
+            } else {
+                views::loot_name(row.spec)
+            };
             json!({
-                "title": views::loot_name(row.spec),
+                "title": title,
                 // У будущей вещи ещё нет номера, от которого зависит отделка.
                 "item": drop_item(row.spec, ""),
                 "first_pct": row.first_pct,
