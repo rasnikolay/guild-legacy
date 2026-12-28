@@ -257,6 +257,13 @@ enum Page {
     Receipt,
 }
 
+impl Page {
+    fn keeps_preparation(self, next: Self) -> bool {
+        use Page::*;
+        next == Map || matches!((self, next), (Map, Bag) | (Bag | Forge, Bag | Forge))
+    }
+}
+
 pub struct Session {
     store: Store,
     state: State,
@@ -636,11 +643,11 @@ impl Session {
                 if matches!(
                     self.page,
                     Page::Home | Page::Receipt | Page::Map | Page::Forge
-                ) =>
+                ) || (self.page == Page::Bag && refresh) =>
             {
                 if self.page == Page::Receipt {
                     self.target = self.target.filter(|t| t.found.is_none());
-                } else if !refresh || self.page != Page::Map {
+                } else if !refresh || !matches!(self.page, Page::Map | Page::Bag | Page::Forge) {
                     self.target = None;
                     self.retry = None;
                 }
@@ -790,7 +797,7 @@ impl Session {
         self.prefix = format!("{generation}:{}", self.state.revision);
         self.forge_from_bag =
             page == Page::Forge && (self.page == Page::Bag || self.forge_from_bag);
-        if page != Page::Map {
+        if !self.page.keeps_preparation(page) {
             self.retry = None;
             self.target = None;
         }
@@ -828,6 +835,9 @@ impl Session {
         if page == "home" && !self.profiles.unavailable {
             reply["home"]["focus"] =
                 focus::current(&self.state, self.selected_hero, "").unwrap_or(Value::Null);
+        }
+        if page == "map" {
+            reply["view"]["sharpen_return_enabled"] = true.into();
         }
         if page == "bag" {
             reply["view"]["pin_enabled"] = true.into();

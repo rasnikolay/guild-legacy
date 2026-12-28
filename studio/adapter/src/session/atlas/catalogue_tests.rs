@@ -548,6 +548,39 @@ mod parallel {
         assert_eq!(mission.departure.goal, s.target_departure(2).unwrap().goal);
     }
     #[test]
+    fn заточка_должна_сохранить_повтор_без_повторной_оплаты() {
+        use crate::session::Page::*;
+        use guild_systems::{
+            forge::{self, Action},
+            inventory::Slot,
+        };
+        for pair in [Map, Bag, Forge, Forge, Map].windows(2) {
+            assert!(pair[0].keeps_preparation(pair[1]));
+        }
+        assert!(!Bag.keeps_preparation(Home));
+        assert!(!Receipt.keeps_preparation(Bag));
+        let s = ready();
+        let retry = Retry::capture(&s, 1).unwrap();
+        let id = s
+            .inventory
+            .equipped(FOUNDER)
+            .unwrap()
+            .get(Slot::Blade)
+            .unwrap()
+            .id();
+        let action = Command::Forge(Box::new(
+            forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).unwrap(),
+        ));
+        let paid = step(&s, action.clone());
+        assert!(paid.apply(paid.revision, action).is_err());
+        let shown = retry.view(&paid, "back").unwrap();
+        assert_eq!(shown["slots"][0], "1");
+        let mut next = send(&paid, 0, 0, false);
+        retry.link(&mut next).unwrap();
+        assert_eq!(next.trails.company.retries[&2], 1);
+        assert_eq!(next.treasury.balance(), paid.treasury.balance());
+    }
+    #[test]
     fn три_назначения_должны_сохранить_свои_скорости_и_точки() {
         let mut s = ready();
         for (i, speed) in [Speed::Normal, Speed::Quad, Speed::Double]
