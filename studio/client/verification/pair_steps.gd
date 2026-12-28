@@ -89,7 +89,7 @@ func _pay_one(id: String, paid: Array) -> bool:
 	return progress._pairs.is_visible_in_tree() and menu.calls.back().op == "progress"
 
 
-func _changed() -> void:
+func _changed_parts() -> void:
 	var trip := {"id":"11","steps":_steps_view([]).pair_steps,"gold":"6","metal":"2"}
 	var view := _shop("11",["11"])
 	var offer := {"id":"alloy_sharpen","key":"ok"}
@@ -113,7 +113,7 @@ func _run() -> void:
 	forge.close_requested.connect(menu._leave)
 	forge.skill_requested.connect(menu._send)
 	await process_frame
-	_changed()
+	_changed_parts()
 	menu._show_page("progress",{"home":_funds(0),"view":_steps_view([])})
 	progress._lesson._all.pressed.emit()
 	progress._skills.pairs_button.pressed.emit()
