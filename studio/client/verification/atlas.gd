@@ -383,6 +383,27 @@ func _play() -> bool:
 	return await _page("home")
 
 
+func _assemble_party() -> bool:
+	var party = _map._party
+	if not _check(party.slots == ["1","","","",""] and _map._company.heroes.size() == 1,
+			"После одиночной победы нужен исходный строй"): return false
+	var metal: String = _game.snapshot.metal
+	_press(_map.get_node("%Company"))
+	for i in [1, 2]:
+		_press(party._tabs[i])
+		_press(party._join)
+		if not await _page("map"): return false
+		if not _check(party.visible and _map._company.heroes.size() == i + 1
+				and _game.snapshot.gold == "14" and _game.snapshot.metal == metal
+				and _game.snapshot.runs.is_empty(), "Приём спутника должен быть бесплатным и без отправки"): return false
+	_press(party._all_free)
+	_tap(KEY_ESCAPE)
+	await process_frame
+	return _check(not party.visible and party.slots == ["1","2","3","",""]
+			and _map.selection() == Vector2i(2,0) and not _map._depart.disabled
+			and _game.snapshot.runs.is_empty(), "Трое должны ждать отдельной отправки на выбранном пути")
+
+
 func _resume() -> bool:
 	if not _check(int(_game.snapshot.route_id)==1 and _game.snapshot.room==1, "Изменился маршрут после перезапуска"): return false
 	_press(_home._buttons.begin)
@@ -395,7 +416,10 @@ func _resume() -> bool:
 	if not await _clear(1,"14"): return false
 	if not await _return_from_find(): return false
 	if not await _offer(2,3,6,"grove"): return false
+	if not await _assemble_party(): return false
 	if not await _enter(2): return false
+	if not _check(_game.snapshot.runs.size() == 1 and _game.snapshot.runs[0].slots == ["1","2","3","",""],
+			"В поход должен выйти выбранный отряд"): return false
 	if not await _clear(2,"24"): return false
 	if not await _return_from_find(): return false
 	_press(_home._buttons.begin)
