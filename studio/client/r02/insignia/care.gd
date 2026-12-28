@@ -18,20 +18,28 @@ func _init() -> void:
 	hide()
 
 
-func present(member: Dictionary, members: Array) -> bool:
+func clear() -> void:
 	hide()
 	caption = ""
 	_source = -1
 	_amounts.clear()
-	if not member.get("facts") is Dictionary:
+
+
+func present(member: Dictionary, members: Array, room_ticks: int) -> bool:
+	clear()
+	if not member.get("facts") is Dictionary or not member.get("healing") is Dictionary:
 		return false
 	var hit: Variant = member.facts.get("best_heal")
 	if not hit is Dictionary or int(hit.get("tick", -1)) < 76 or int(hit.get("action_id", 0)) <= 0:
 		return false
-	var names := {}
+	if int(hit.tick) >= room_ticks or int(member.healing.get("uses", 0)) <= 0:
+		return false
+	var party := {}
 	for row in members:
-		names[row.hero_id] = row.name
-	if not names.has(member.get("hero_id")):
+		if row.hero_id in party:
+			return false
+		party[row.hero_id] = row
+	if not party.has(member.get("hero_id")):
 		return false
 	var patients := [hit.get("primary")]
 	if hit.get("extra") != null:
@@ -39,18 +47,24 @@ func present(member: Dictionary, members: Array) -> bool:
 	var labels := PackedStringArray()
 	var total := 0
 	for patient in patients:
-		if not patient is Dictionary or not names.has(patient.get("hero_id")):
+		if not patient is Dictionary or not party.has(patient.get("hero_id")):
 			return false
 		if total > 0 and patient.hero_id == hit.primary.hero_id:
 			return false
 		var amount := int(patient.get("restored", 0))
-		if amount < 1 or total + amount > 5:
+		var recipient: Dictionary = party[patient.hero_id]
+		if amount < 1 or total + amount > 5 or not recipient.get("healing") is Dictionary:
+			return false
+		if amount > int(recipient.healing.get("received", 0)):
 			return false
 		total += amount
 		_amounts.append(amount)
-		labels.append("%s +%d" % [names[patient.hero_id], amount])
-	_source = Company.palette(names.keys())[member.hero_id]
-	caption = "Лечение · шаг %d · %s → %s" % [hit.tick, member.name, ", ".join(labels)]
+		labels.append("%s +%d" % [recipient.name, amount])
+	# Campaign totals include earlier rooms and other applications.
+	if total > int(member.healing.get("given", 0)):
+		return false
+	_source = Company.palette(party.keys())[member.hero_id]
+	caption = "Одно лечение · шаг %d · %s → %s" % [hit.tick, member.name, ", ".join(labels)]
 	show()
 	queue_redraw()
 	return true

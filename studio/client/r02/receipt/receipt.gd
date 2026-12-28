@@ -35,6 +35,9 @@ var _adjust := Button.new()
 var _results := Label.new()
 var _moment := {}
 var _sign := preload("res://r02/insignia/moment.gd").new()
+var _care := preload("res://r02/insignia/care.gd").new()
+var _care_row := HBoxContainer.new()
+var _care_text := Label.new()
 var _forecast := Button.new()
 var _compare := Button.new()
 var _person := 0
@@ -115,6 +118,16 @@ func _ready() -> void:
 	_results.add_theme_font_size_override("font_size", 17)
 	%Battle.add_child(_adjust)
 	%Battle.move_child(_adjust, 3)
+	%Battle.add_child(_care_row)
+	%Battle.move_child(_care_row, 2)
+	_care_row.add_theme_constant_override("separation", 10)
+	_care_row.add_child(_care)
+	_care_row.add_child(_care_text)
+	_care_text.size_flags_horizontal = SIZE_EXPAND_FILL
+	_care_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_care_text.add_theme_font_size_override("font_size", 17)
+	_care_text.add_theme_color_override("font_color", Color("#a0ffbd"))
+	_care_row.hide()
 	_adjust.clip_text = true
 	_adjust.custom_minimum_size.y = 46
 	_adjust.pressed.connect(_adjust_hero)
@@ -365,6 +378,9 @@ func _order_line(key: String, text: String) -> void:
 
 func _show_battle(report: Variant, members: Array) -> void:
 	_sign.present({}, "")
+	_care.clear()
+	_care_text.text = ""
+	_care_row.hide()
 	%Battle.visible = report is Dictionary
 	for i in _tabs.size():
 		_tabs[i].visible = %Battle.visible and i < members.size()
@@ -386,6 +402,10 @@ func _show_battle(report: Variant, members: Array) -> void:
 	var lines := PackedStringArray()
 	if not members.is_empty():
 		var member: Dictionary = members[_person]
+		var ticks := int(report.get("ticks", 0))
+		if _care.present(member, members, ticks):
+			_care_text.text = "Зал %d · %s" % [report.room, _care.caption]
+			_care_row.show()
 		_path.visible = member.get("path") is Dictionary and member.path.hero_id == member.hero_id
 		if _path.visible:
 			var path := Personal.choose(member.path, path_choices.get(member.hero_id, ""))
@@ -405,6 +425,9 @@ func _show_battle(report: Variant, members: Array) -> void:
 		if int(member.get("shield_bonus", 0)) > 0:
 			lines.append("За вылазку · дополнительно снято щита пробитием %s" % member.shield_bonus)
 		lines.append("Последний зал")
+		var stagger := _stagger(member, ticks)
+		if not stagger.is_empty():
+			lines.append(stagger)
 		lines.append_array(Decisions.personal(member, _attempt.won))
 		lines.append_array(_facts(member))
 		lines.append("Отряд · всего за последний зал")
@@ -486,10 +509,27 @@ func resume_comparison(hero_id: String, forecast := false, personal := false, ad
 			return
 
 
+static func _stagger(member: Dictionary, ticks: int) -> String:
+	if not member.get("facts") is Dictionary or int(member.get("interrupted", 0)) <= 0:
+		return ""
+	var hit: Variant = member.facts.get("heavy_stagger")
+	if not hit is Dictionary or not Income.SKILLS.has(hit.get("by_attack")):
+		return ""
+	var tick := int(hit.get("tick", -1))
+	var due := int(hit.get("contact_tick", -1))
+	if tick < 16 or tick >= ticks or due <= tick or due - tick >= 28:
+		return ""
+	if int(hit.get("action_id", 0)) <= 0 or int(hit.get("by_action_id", 0)) <= 0 or hit.action_id == hit.by_action_id:
+		return ""
+	# Only the interruption happened. The planned strike can lie beyond this room.
+	return "Шаг %d · %s · %s срывает тяжёлый удар, намеченный на шаг %d" % [
+		tick, member.name, Income.SKILLS[hit.by_attack], due]
+
+
 func _facts(report: Dictionary) -> PackedStringArray:
 	var lines := _threats(report.get("threat_report"))
 	lines.append_array(PackedStringArray([
-		"Здоровье в конце  %d     Получено урона  %d     Прервано атак  %d" % [
+		"Здоровье в конце  %d     Получено урона  %d     Своими ударами прервано атак  %d" % [
 			int(report.hero_hp), int(report.damage_taken), int(report.interrupted)],
 		"Заблокировано  %d    ·    из них защитным ударом  %d" % [
 			int(report.blocked), int(report.brace_blocked)],
@@ -521,7 +561,7 @@ static func _threats(value: Variant) -> PackedStringArray:
 		var row: Dictionary = value.get(key, {})
 		if int(row.get("contacts", 0)) + int(row.get("interrupted", 0)) == 0:
 			continue
-		lines.append("%s · попаданий %d · потеря здоровья %d · блок %d · сорвано атак врага %d" % [
+		lines.append("Входящие · %s · попаданий %d · потеря здоровья %d · блок %d · сорвано атак врага %d" % [
 			names[key], int(row.contacts), int(row.hp_loss), int(row.blocked), int(row.interrupted)])
 	return lines
 
