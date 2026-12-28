@@ -532,17 +532,13 @@ func _form_jk(color: Color, flat: bool) -> void:
 	_edge(HIDE, [-18,-8, -8,1, -2,2], 2)
 	for x in [-4, 3, 10]:
 		_edge(HIDE, [x,-13, x-2,-5], 2)
-	var left := -4 if flat else 0
-	var right := 8 if flat else 5
-	_plate(HIDE, [-9,-19, 15,-19, 14,-10, -9,-10])
-	var shoulder := -22 if flat else -19
-	_plate(BRASS if flat else STEEL, [-9,-19, left-2,shoulder, left,-25, right,-25,
-			right+2,shoulder, 15,-19, 15,-13, -9,-13])
-	_plate(Color("#42544e") if flat else SLATE, [right,-25, right+2,shoulder, 15,-19,
-			15,-13, -9,-13, -9,-16, right,-18])
-	_edge(PALE if flat else GLINT, [-9,-19, left-2,shoulder, left,-25, right,-25,
-			right+2,shoulder, 15,-19], 2.4)
-	_edge(GOLD if flat else STEEL, [-9,-13, 15,-13], 2)
+	# Keep the crest and the folded rim distinct even without a tier tint.
+	var rim := [-10,-17, -6,-22, 10,-22, 15,-17] if flat else [
+			-9,-17, -6,-23, -2,-18, 2,-26, 6,-18, 10,-23, 15,-17]
+	_plate(BRASS if flat else STEEL, rim + [15,-12, -9,-12])
+	_plate(Color("#42544e") if flat else SLATE, [2,-17, 15,-17, 15,-12, -9,-12, -9,-15])
+	_edge(PALE if flat else GLINT, rim, 2.4)
+	_edge(GOLD if flat else STEEL, [-9,-12, 15,-12], 2)
 	_plate(BRASS, [-10,8, 9,8, 14,22, -15,22])
 	_plate(HIDE, [-10,11, 9,11, 12,20, -13,20])
 	_edge(color, [-10,9, 9,9], 2.6)
