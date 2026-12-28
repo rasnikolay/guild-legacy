@@ -107,21 +107,80 @@ var _gear
 var _stock: Array
 
 
+func _inspect_places(tag: String) -> bool:
+	var original: Vector2i = _map.selection()
+	var slots: Array = _map._party.slots.duplicate()
+	var order: Dictionary = _map._order.duplicate(true)
+	var button: Button = _map._all_paths if _map._all_paths.visible else _map._nav._browse
+	_press(button)
+	await process_frame
+	var board = _map._places
+	var open := {}
+	for row in _map._routes:
+		if row.unlocked:
+			open[int(row.location_id)] = true
+	if not _check(board.visible and board._pins.size() == open.size(), "Число точек не совпадает с открытыми местами"): return false
+	for i in board._pins.size():
+		var row: Dictionary = board._places[i]
+		if not _check(row.unlocked and open.erase(int(row.location_id)), "Закрытое или повторное место"): return false
+		if i != board._place():
+			_press(board._pins[i])
+		if not _check(board._place() == i and board._pins[i].has_focus(), "Выбор места не переместил фокус"): return false
+	await _picture("places_" + tag)
+	_tap(KEY_ESCAPE)
+	return _check(button.has_focus() and not board.visible and _map.selection() == original
+		and _map._party.slots == slots and _map._order == order, "Осмотр изменил путь, строй или заказ")
+
+
+func _choose_place(index: int) -> bool:
+	var row: Dictionary = _map._routes[index]
+	if not _check(row.unlocked, "Нужен открытый путь"): return false
+	if _map._selected == index and _map._cards[index].visible:
+		return true
+	_press(_map._all_paths if _map._all_paths.visible else _map._nav._browse)
+	var board = _map._places
+	if not _check(board.visible, "Не открылся выбор места"): return false
+	for i in board._places.size():
+		if board._places[i].location_id == row.location_id and i != board._place():
+			_press(board._pins[i])
+			break
+	for level in 2:
+		var field: String = ["id","difficulty"][level]
+		for step in _map._routes.size():
+			if _map._routes[board._selected][field] == row[field]:
+				break
+			if board._steps[level].disabled:
+				return _check(false, "Недоступен вариант открытого места")
+			_press(board._steps[level])
+	if not _check(board._selected == index, "Вариант места не совпал"): return false
+	_press(board.choose)
+	return _check(not board.visible and _map._selected == index and _map._cards[index].visible,
+		"Выбор места не перевёл к подготовке похода")
+
+
 func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
 	var original: Dictionary = _game.snapshot.duplicate(true)
 	_press(_home._buttons.begin)
 	if not await _page("map"): return false
 	if not _check(_map._routes.size() >= 8, "Состав карты"): return false
+	if not await _inspect_places(tag): return false
 	var seen := {}
 	for i in _map._routes.size():
 		var variant: Dictionary = _map._routes[i]
 		var pair := Vector2i(int(variant.id), int(variant.difficulty))
 		if not _check(not seen.has(pair), "Повтор варианта карты"): return false
 		seen[pair] = true
-		_map._navigate(i)
-		if not _check(_map._cards[i].visible and _map._selected == i
-				and _map._nav._menus[2].get_selected_id() == pair.y
-				and _map._cards[i].get_node("Picture").texture != null, "Неверный вариант на карте"): return false
+		if variant.unlocked:
+			if not _choose_place(i): return false
+			if not _check(_map.selection() == pair and _map._cards[i].get_node("Picture").texture != null
+					and (not _map._nav.visible or _map._nav._menus[2].get_selected_id() == pair.y),
+					"Неверный вариант на карте"): return false
+		else:
+			var before: Vector2i = _map.selection()
+			_map._navigate(i)
+			if not _check(not _map._cards[i].visible and _map._cards[i].get_node("Picture").texture == null
+					and _map.selection() == before and not variant.get("payout") is Dictionary,
+					"Закрытый вариант не должен появляться или менять выбор"): return false
 		var sum := 0
 		for row in variant.loot:
 			sum += int(row.percent)
@@ -129,14 +188,9 @@ func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
 	for key in [Vector2i(0,0), Vector2i(1,0), Vector2i(2,0), Vector2i(3,0),
 			Vector2i(3,1), Vector2i(4,0), Vector2i(4,1), Vector2i(5,0)]:
 		if not _check(seen.has(key), "Пропал исходный вариант карты"): return false
-	_map._navigate(0)
 	for i in 3:
 		if not _check(_map._routes[i].unlocked == (i<unlocked), "Неверные условия доступа"): return false
-	if unlocked<3:
-		_map._navigate(unlocked)
-		_press(_map._cards[unlocked])
-		if not _check(_map._depart.disabled and _map._loot.disabled, "Доступен закрытый маршрут"): return false
-	_map._navigate(route)
+	if not _choose_place(route): return false
 	_press(_map._cards[route])
 	if not _check(_map._selected==route and not _map._depart.disabled, "Выбор маршрута"): return false
 	await _picture("map_"+tag)
@@ -238,13 +292,12 @@ func _play() -> bool:
 	if not await _page("map"): return false
 	if not _check(_map._rates[0].get_selected_id() == 1 and _map._rates[1].get_selected_id() == 2,
 			"Кампания должна начинаться с ×1 и ×2"): return false
-	_press(_map._cards[1])
-	for i in 2:
-		_map._rates[i].select(i + 1)
-		_map._rates[i].item_selected.emit(i + 1)
-		if not await _page("map"): return false
-		if not _check(_map._selected == 1 and _game.snapshot.room == 0,
-				"Настройка должна сохранить выбор без отправки"): return false
+	if not _check(not _map._cards[1].visible and _map._selected == 0, "Доступен только первый путь"): return false
+	_map._speed.select(1)
+	_map._speed.item_selected.emit(1)
+	if not await _page("map"): return false
+	if not _check(_map._selected == 0 and _map._rates[0].get_selected_id() == 2 and _game.snapshot.room == 0,
+			"Темп нового пути должен сохраниться без отправки"): return false
 	_tap(KEY_ESCAPE)
 	if not await _page("home"): return false
 	if not await _offer(0,1,1,"first"): return false
@@ -258,6 +311,12 @@ func _play() -> bool:
 	_tap(KEY_ESCAPE)
 	if not await _page("home"): return false
 	if not await _offer(0,2,1,"second"): return false
+	if not _check(_map._rates[1].is_visible_in_tree(), "Нет выбора темпа пройденного пути"): return false
+	_map._rates[1].select(2)
+	_map._rates[1].item_selected.emit(2)
+	if not await _page("map"): return false
+	if not _check(_map._selected == 0 and _map._rates[1].get_selected_id() == 4 and _game.snapshot.room == 0,
+			"Темп пройденного пути должен сохраниться без отправки"): return false
 	if not await _enter(0): return false
 	if not await _clear(0,"10"): return false
 	_press(_gear._equip)
@@ -280,6 +339,7 @@ func _play() -> bool:
 	if not await _page("home"): return false
 	_press(_home._buttons.begin)
 	if not await _page("map"): return false
+	if not _choose_place(0): return false
 	_press(_map._cards[0])
 	if not _check(_map._depart.disabled, "Смена маршрута во время вылазки"): return false
 	_tap(KEY_ESCAPE)
