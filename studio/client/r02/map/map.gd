@@ -816,14 +816,14 @@ func receive_teams(op: String, data: Dictionary) -> void:
 	_party.teams.receive(op, data)
 
 
-func _request_opening(destination: String) -> bool:
+func _request_opening(destination: String, retry := {}) -> bool:
 	if not _opening_enabled or not _can_depart() or _stale or _party.slots.size() != 5:
 		return false
 	var route: Dictionary = _routes[_selected]
 	var current := _personal_opening()
-	if current.has("slots") and current.get("opening") is Array:
+	if current.has("slots") and current.get("hero_ids") == _party.members() and not RepeatPaths.targets(current).is_empty():
 		return false
-	_opening_request = {"pair":selection(),"key":route.key,"slots":_party.slots.duplicate(),"destination":destination}
+	_opening_request = {"pair":selection(),"key":route.key,"slots":_party.slots.duplicate(),"destination":destination,"retry":retry.duplicate(true)}
 	_pending = true
 	_refresh()
 	party_requested.emit({"op":"opening","key":route.key,"slots":_party.slots.duplicate()})
@@ -843,7 +843,7 @@ func _receive_opening(data: Dictionary) -> void:
 		_focus_selection()
 		return
 	var route: Dictionary = _routes[_selected]
-	if data.get("route_id") != route.id or data.get("difficulty") != route.difficulty or data.get("slots") != expected.slots or data.get("hero_ids") != _party.members() or not data.get("opening") is Array:
+	if data.get("route_id") != route.id or data.get("difficulty") != route.difficulty or data.get("slots") != expected.slots or data.get("hero_ids") != _party.members() or not data.get("opening") is Array or (expected.destination == "remaining" and RepeatPaths.targets(data).is_empty()):
 		_status("Прогноз не совпадает с выбранными местами. Проверьте отряд.",true)
 		_focus_selection()
 		return
@@ -851,7 +851,9 @@ func _receive_opening(data: Dictionary) -> void:
 	entries.push_front(data)
 	route.openings = entries
 	_show_opening(route)
-	if expected.destination == "repeat":
+	if expected.destination == "remaining":
+		_show_remaining(expected.retry)
+	elif expected.destination == "repeat":
 		_open_repeat_panel()
 	else:
 		_show_forecast()
@@ -1437,6 +1439,13 @@ func open_remaining(expected: Dictionary, retry: Variant) -> void:
 	if not retry is Dictionary or not _retrying or not _repeat_enabled or not _can_depart() or _active >= 0 or not _order.is_empty() or not _tracked.key.is_empty() or not Continuation.same_source(expected, retry, selection(), _party.slots):
 		show_error("Серия или состав изменились. Откройте свежий итог.")
 		return
+	var personal: Variant = retry.continuation.get("personal")
+	if _personal_enabled and personal is Dictionary and not personal.reached and _request_opening("remaining", retry):
+		return
+	_show_remaining(retry)
+
+
+func _show_remaining(retry: Dictionary) -> void:
 	var route: Dictionary = _routes[_selected]
 	var options := Continuation.choices(retry, route, _personal_goals())
 	if options.is_empty():
