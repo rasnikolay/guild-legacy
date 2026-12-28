@@ -165,7 +165,7 @@ fn forecast(
                         ["Металл", before.metal.to_string(), cost.metal.to_string(), metal],
                     ],
                     "consequence": if stored { "После заточки вещь останется на складе." } else { "После заточки вещь останется на герое." },
-                    "summary": format!("{name} +{level} → +{next}"),
+                    "summary": format!("№{} · {name} +{level} → +{next} · золото −{}, металл −{}", item.id().get(), cost.gold, cost.metal),
                     "confirm": format!("Заточить до +{next}"),
                     "note": note,
                 }),
@@ -180,7 +180,7 @@ fn forecast(
                 json!({
                     "resources": [["Металл", before.metal.to_string(), metal_yield.to_string(), metal]],
                     "consequence": format!("Вы потеряете «{name}» +{level}. Отменить разбор нельзя."),
-                    "summary": format!("Разобрать «{name}» +{level} и получить {metal_yield} ед. металла"),
+                    "summary": format!("Разобрать №{} «{name}» +{level} и получить {metal_yield} ед. металла", item.id().get()),
                     "confirm": "Разобрать вещь",
                 }),
             )
@@ -321,6 +321,9 @@ mod tests {
             s.loadouts[0].save(preset, set, &s.inventory).unwrap();
         }
         let before = view(&s, id, "old").unwrap();
+        let summary = before["sharpen"]["summary"].as_str().unwrap();
+        assert!(summary.contains(&format!("№{}", id.get())));
+        assert!(summary.contains("золото −3, металл −2"));
         let offer =
             forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).unwrap();
         forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &offer).unwrap();

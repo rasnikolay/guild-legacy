@@ -73,7 +73,7 @@ func _ready() -> void:
 		_slots.append(place)
 	for i in PAGE:
 		var row := Row.new()
-		_setup(row, Rect2(324, 160 + i * 108, 270, 96), _select_visible.bind(i))
+		_setup(row, Rect2(324, 160 + i * 108, 268, 96), _select_visible.bind(i))
 		_rows.append(row)
 	heroes.mount(_board, Rect2(644, 20, 352, 50), "gear")
 	heroes.requested.connect(_change_hero)
@@ -392,7 +392,7 @@ func _display(notice: String = "") -> void:
 		row.visible = index < count
 		if row.visible:
 			var marked: bool = _stock and index == _indices[_slot]
-			row.size.x = 270 if _bar.visible else 288
+			row.size.x = 268 if _bar.visible else 288
 			row.configure(_slot, "", _items()[index], marked)
 			_surface(row, marked)
 	_board.compare(_slot, count, _worn(), item, _stock, _start(), _total())
@@ -635,15 +635,15 @@ func _input(event: InputEvent) -> void:
 		return
 	if _pending != null:
 		return
-	var owner := get_viewport().gui_get_focus_owner()
-	if event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN] and not owner is Row:
-		if Nav.move(owner, event.keycode):
+	var focused := get_viewport().gui_get_focus_owner()
+	if event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN] and not focused is Row:
+		if Nav.move(focused, event.keycode):
 			return
 	match event.keycode:
 		KEY_TAB:
 			_cycle(-1 if event.shift_pressed else 1)
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-			var button := owner as Button
+			var button := focused as Button
 			if button == null:
 				_restore()
 			elif button is Row:
