@@ -1,5 +1,8 @@
 extends "res://r02/gear/impact.gd"
 
+const Skin := preload("res://r02/insignia/interface.gd")
+const Nav := preload("res://studio/navigation.gd")
+
 signal requested(command: Dictionary)
 
 var link := {}
@@ -12,6 +15,13 @@ var _items := ""
 
 func _ready() -> void:
 	super()
+	Skin.apply(self)
+	Skin.button(_cancel, "back")
+	_cancel.position = Vector2(36, 20)
+	_cancel.size = Vector2(48, 44)
+	_details.position = Vector2(100, 24)
+	_details.size = Vector2(1140, 550)
+	Skin.button(_confirm, "primary")
 	cancelled.connect(leave)
 	accepted.connect(_apply)
 
@@ -44,8 +54,10 @@ func _display(text: String) -> void:
 	_details.text = text
 	_confirm.visible = not _key.is_empty()
 	_confirm.text = "Заменить только эту вещь в наборе"
-	_cancel.text = "К сумке    Esc" if _key.is_empty() else "Отмена    Esc"
+	_cancel.tooltip_text = "К сумке    Esc" if _key.is_empty() else "Отмена    Esc"
+	_cancel.accessibility_name = _cancel.tooltip_text
 	show()
+	Nav.link([[_cancel, _details], [_confirm]])
 	_details.scroll_to_line(0)
 	_cancel.grab_focus()
 

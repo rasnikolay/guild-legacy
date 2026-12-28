@@ -3,6 +3,7 @@ extends Control
 signal requested(request: Dictionary)
 signal closed()
 
+const Nav := preload("res://studio/navigation.gd")
 const GOLD := Color("f1c986")
 const LIGHT := Color("f7efde")
 const SOFT := Color("b8ced1")
@@ -61,9 +62,10 @@ func _ready() -> void:
 	offset_top = -360
 	offset_bottom = 360
 	var bag = get_parent()
-	bag._label(self, Rect2(36, 16, 580, 50), 32, GOLD).text = "Авторазбор"
-	_balance = bag._label(self, Rect2(660, 20, 350, 44), 21, LIGHT)
-	_back = bag._button(self, Rect2(1036, 20, 208, 44), "В сумку   Esc", leave)
+	bag._label(self, Rect2(100, 16, 540, 50), 26, GOLD).text = "Авторазбор"
+	_balance = bag._label(self, Rect2(660, 20, 584, 44), 17, LIGHT)
+	_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_back = bag._button(self, Rect2(36, 20, 48, 44), "В сумку   Esc", leave, "back")
 	_enabled.text = "Разбирать новую добычу"
 	_enabled.add_theme_font_size_override("font_size", 19)
 	bag._place(self, _enabled, Rect2(36, 92, 394, 46))
@@ -78,13 +80,15 @@ func _ready() -> void:
 		_menus.append(menu)
 	_hint = bag._label(self, Rect2(36, 448, 394, 128), 17, SOFT)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_trial = bag._button(self, Rect2(36, 600, 394, 54), "Проверить правила", _preview)
+	_trial = bag._button(self, Rect2(36, 600, 394, 54), "Проверить правила", _preview, "primary")
 	_heading = bag._label(self, Rect2(464, 88, 780, 52), 21, GOLD)
 	bag._place(self, _list, Rect2(464, 150, 780, 430))
 	_prev = bag._button(self, Rect2(464, 600, 50, 54), "‹", _turn.bind(-1))
 	_pages = bag._label(self, Rect2(528, 600, 152, 54), 17, SOFT)
 	_next = bag._button(self, Rect2(684, 600, 50, 54), "›", _turn.bind(1))
-	_confirm = bag._button(self, Rect2(748, 600, 496, 54), "", _commit)
+	_confirm = bag._button(self, Rect2(748, 600, 496, 54), "", _commit, "primary")
+	_prev.accessibility_name = "Предыдущая страница"
+	_next.accessibility_name = "Следующая страница"
 	_notice = bag._label(self, Rect2(36, 658, 1208, 58), 17, LIGHT)
 	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
@@ -163,7 +167,8 @@ func _render() -> void:
 		menu.disabled = reviewing
 	_trial.visible = not reviewing
 	_confirm.visible = reviewing
-	_back.text = "Отмена   Esc" if reviewing else "В сумку   Esc"
+	_back.tooltip_text = "Отмена   Esc" if reviewing else "В сумку   Esc"
+	_back.accessibility_name = _back.tooltip_text
 	_hint.text = "Сначала проверьте правила на содержимом сумки. Существующие вещи останутся на месте. Для них доступен ручной разбор."
 	if not reviewing:
 		_heading.text = ("Последние находки" if not _recent.is_empty() else "Отчёт") + " · возврат до следующей отправки"
@@ -192,9 +197,28 @@ func _render() -> void:
 func _turn(step: int) -> void:
 	_page += step
 	_draw_page()
+	if step > 0 and _next.disabled:
+		_prev.grab_focus()
+	elif step < 0 and _prev.disabled:
+		_next.grab_focus()
+
+
+func _navigation() -> void:
+	var rows := [[_back], [_enabled]]
+	for menu in _menus:
+		rows.append([menu])
+	for panel in _list.get_children():
+		rows.append(panel.get_children())
+	rows.append([_trial, _prev, _next, _confirm])
+	Nav.link(rows)
 
 
 func _draw_page() -> void:
+	_navigation.call_deferred()
+	_heading.tooltip_text = _heading.text
+	_heading.mouse_filter = MOUSE_FILTER_PASS
+	_hint.tooltip_text = _hint.text
+	_hint.mouse_filter = MOUSE_FILTER_PASS
 	var bag = get_parent()
 	for child in _list.get_children():
 		_list.remove_child(child)
@@ -219,7 +243,7 @@ func _draw_page() -> void:
 		panel.add_theme_stylebox_override("panel", bag._box(Color("172d36"), Color("48636b")))
 		bag._place(_list, panel, Rect2(0, (i - start) * 86, 780, 80))
 		var title: Label = bag._label(panel, Rect2(14, 4, 540, 30), 18, LIGHT)
-		title.text = "%s   ·   №%s" % [row.title, row.id]
+		title.text = "№%s   ·   %s" % [row.id, row.title]
 		title.tooltip_text = title.text
 		title.mouse_filter = MOUSE_FILTER_PASS
 		var reason: Label = bag._label(panel, Rect2(14, 34, 540, 43), 15, SOFT)
