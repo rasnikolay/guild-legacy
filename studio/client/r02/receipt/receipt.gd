@@ -421,12 +421,17 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 				_return_id = ""
 	_overview.visible = not active and view.get("won") is bool
 	_details.visible = _overview.visible
+	_details.accessibility_description = ""
+	if not _overview.visible:
+		_overview.goal_strip.present({})
 	_chapter_text.hide()
 	if _overview.visible:
 		var linked: bool = chapter_requested.has_connections() and not view.get("bonus", false)
 		for key in ["run_id", "attempt_id"]:
 			linked = linked and view.get(key) is String and not view[key].is_empty()
 		_overview.present(view, _moment, linked)
+		if _overview.goal_strip.visible:
+			_details.accessibility_description = "Сейчас в казне при открытии итога\n" + _overview.goal_strip.accessibility_description
 		_details_caption(0)
 		if view.get("briefing") is Dictionary and not str(view.briefing.get("text", "")).is_empty():
 			_fill(_chapter_text, "Двор сейчас\n" + view.briefing.text)

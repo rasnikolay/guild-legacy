@@ -68,6 +68,20 @@ static func _counter(value: Variant) -> bool:
 	return value is String and value.is_valid_int() and int(value) >= 0 and str(int(value)) == value
 
 
+# Доход одной группы по завершённому назначению. Вклад в цель гильдии
+# может включать другие группы и не участвует в этом расчёте.
+static func credited(view: Dictionary) -> String:
+	var report: Variant = view.get("income")
+	var run: Variant = view.get("run_id")
+	if (not report is Dictionary or not run is String or run.is_empty()
+			or view.get("assignment_id") != run or view.get("id") != run
+			or not view.get("attempt_id") is String or view.attempt_id.is_empty()
+			or not _counter(report.get("cycles")) or report.cycles == "0"
+			or not _counter(report.get("gold")) or not _counter(report.get("metal"))):
+		return ""
+	return "Зачислено отрядом за серию · золото +%s · металл +%s" % [report.gold, report.metal]
+
+
 static func series_progress(view: Dictionary) -> String:
 	var goal: Variant = view.get("until_personal")
 	var income: Variant = view.get("income")

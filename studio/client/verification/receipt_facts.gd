@@ -5,7 +5,8 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 
 func _initialize() -> void:
-	if "health" in OS.get_cmdline_user_args() or "benefit" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -38,6 +39,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "treasury" in OS.get_cmdline_user_args():
+		if _treasury(page, view):
+			print("GL_RECEIPT_TREASURY_OK")
+			quit(0)
+		return
 	if "benefit" in OS.get_cmdline_user_args():
 		if _action_facts(page, view.duplicate(true)) and _transferred(page, view):
 			print("GL_RECEIPT_BENEFIT_OK")
@@ -87,6 +93,41 @@ func _overview() -> void:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
 		return
 	_training(page)
+
+
+func _treasury(page: Receipt, view: Dictionary) -> bool:
+	view.merge({"run_id":"8", "assignment_id":"8", "id":"8"})
+	view.focus = {"id":"test", "title":"Цель", "effect":"Пример", "selected":false,
+		"have":{"gold":16,"metal":2}, "cost":{"gold":18,"metal":2}, "missing":{"gold":2,"metal":0},
+		"ready":true, "busy_reason":"", "available":false}
+	view.income = {"cycles":"2","wins":"2","losses":"0","gold":"14","metal":"1","auto_metal":"1",
+		"loot":"2","kept":"1","salvaged":"1","targets":"0","recent_ids":[],"members":[]}
+	page.present(view)
+	var summary := page._overview
+	var credit := "Зачислено отрядом за серию · золото +14 · металл +1"
+	if (not summary.goal_strip.visible or summary._reward.text != credit
+			or not page._details.accessibility_description.contains("в казне 16 из 18 · осталось добыть 2")):
+		_fail("Доход серии уже учтён в казне, включая металл за разбор")
+		return false
+	view.focus.have.gold = 18
+	view.focus.missing.gold = 0
+	view.focus.available = true
+	page.present(view)
+	if summary._reward.text != credit or not page._details.accessibility_description.contains("в казне 18 из 18"):
+		_fail("Состояние цели при открытии не должно менять зачисление за серию")
+		return false
+	view.assignment_id = "9"
+	page.present(view)
+	if summary._reward.text.contains(credit):
+		_fail("Доход другого назначения не должен попадать в карточку")
+		return false
+	view.suggested = view.focus
+	view.erase("focus")
+	page.present(view)
+	if summary.goal_strip.visible or not page._details.accessibility_description.is_empty() or summary._reward.text != view.gold:
+		_fail("При снятии цели нужно очистить полосу и описание")
+		return false
+	return true
 
 
 func _series_result(page: Receipt, view: Dictionary) -> bool:

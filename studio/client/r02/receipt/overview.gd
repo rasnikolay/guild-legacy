@@ -2,6 +2,7 @@ extends VBoxContainer
 
 signal selected(pair: Vector2i)
 
+const Income := preload("res://r02/receipt/income.gd")
 const Sweep := preload("res://r02/insignia/sweep_preview.gd")
 const Episodes := preload("res://r02/receipt/episodes.gd")
 const Decisions := preload("res://r02/receipt/decisions.gd")
@@ -11,6 +12,7 @@ var _event := Label.new()
 var _personal := Label.new()
 var _series := Label.new()
 var _reward := Label.new()
+var goal_strip := preload("res://r02/insignia/goal_strip.gd").new()
 var _chapter := Label.new()
 var _routes := Label.new()
 var _choices := HBoxContainer.new()
@@ -40,6 +42,9 @@ func _init() -> void:
 	_reward.add_theme_color_override("font_color", Color("ffda95"))
 	add_child(HSeparator.new())
 	_line(self, _chapter, "body", 1)
+	goal_strip.custom_minimum_size = Vector2(752, 58)
+	goal_strip.size_flags_horizontal = SIZE_SHRINK_CENTER
+	add_child(goal_strip)
 	_line(self, _routes, "note", 2)
 	add_child(_choices)
 	_choices.add_theme_constant_override("separation", 12)
@@ -206,15 +211,28 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	_personal.add_theme_font_size_override("font_size", 17 if personal.length() > 52 else 21)
 	_show_line(_personal, personal)
 	_show_line(_event, event if not event.is_empty() else view.get("message", ""))
-	var progress := preload("res://r02/receipt/income.gd").series_progress(view)
+	var progress := Income.series_progress(view)
 	_show_line(_series, progress)
 	var reward := _earned(view)
 	if not progress.is_empty() and not reward.is_empty():
 		reward = "Последний поход · " + reward
-	_show_line(_reward, reward)
 	# Даже в архиве глава и открытые пути отражают состояние двора сейчас.
 	var title: String = briefing.get("title", "")
-	_show_line(_chapter, "Двор сейчас · " + title if not title.is_empty() else "")
+	var chapter := "Двор сейчас · " + title if not title.is_empty() else ""
+	goal_strip.size = Vector2(752, 58)
+	var focus: Dictionary = view.focus if view.get("focus") is Dictionary else {}
+	if goal_strip.present(focus):
+		var credit := Income.credited(view)
+		if not credit.is_empty():
+			reward = credit
+			if view.get("won") == true and not str(view.get("title", "")).is_empty():
+				reward += "\nПоследний поход · " + str(view.title)
+		elif view.get("income") == null and not reward.is_empty():
+			reward = "Зачислено отрядом · " + reward
+		var now := "Сейчас в казне"
+		chapter = now if chapter.is_empty() else chapter + "    /    " + now
+	_show_line(_reward, reward)
+	_show_line(_chapter, chapter)
 	var paths := PackedStringArray()
 	var routes: Variant = briefing.get("routes")
 	if routes is Array:
