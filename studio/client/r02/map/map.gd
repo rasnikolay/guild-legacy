@@ -58,6 +58,8 @@ var _comparison := preload("res://r02/map/comparison.gd").new()
 var _from_report := false
 var _can_measure := false
 var _can_compare := false
+var _opening_enabled := false
+var _teams_enabled := false
 var _blade_enabled := false
 var _blade := {}
 var _crest := Crest.new()
@@ -381,6 +383,8 @@ func present(view: Dictionary) -> void:
 	_tracking_enabled = view.get("contribution_enabled", false)
 	_can_measure = view.get("cycles_enabled", false)
 	_can_compare = view.get("compare_enabled", false)
+	_opening_enabled = view.get("opening_enabled", false)
+	_teams_enabled = view.get("teams_enabled", false)
 	_blade_enabled = view.get("sharpen_return_enabled", false)
 	_research = view.focus if view.get("until_focus_enabled", false) and view.get("focus") is Dictionary else {}
 	if not keep or not _orders_enabled:
@@ -441,6 +445,8 @@ func present(view: Dictionary) -> void:
 	if _retrying:
 		_message = _retry_message(_routes[choice])
 	_select(choice)
+	if _party.visible:
+		_trial_route()
 	if show_plan and not _routes.is_empty() and Navigator.pair(_routes[choice]) == selected:
 		_show_plan(_saved, view.get("message", ""))
 	elif panel == "blade":
@@ -650,6 +656,28 @@ func adjust_party(hero_id: String, expected: Vector2i) -> bool:
 	return _party.visible
 
 
+func _trial_route() -> void:
+	var route: Dictionary = {} if _routes.is_empty() else _routes[_selected]
+	var reason := ""
+	if not _opening_enabled or not route.get("cleared", false) or route.get("key", "").is_empty() or not route.unlocked:
+		route = {}
+	elif not _teams_enabled:
+		reason = "Доступно сравнение без общей отправки."
+	elif _goal_index(route) >= 0 or not _set_target.is_empty() or not _order.is_empty() or not _tracked.key.is_empty():
+		reason = "Общая отправка доступна без цели вещи, заказа и группового плана."
+	elif not _training_hero.is_empty() or _retrying:
+		reason = "Для общей отправки откройте обычную карту из двора."
+	_party.allow_trial(route, reason)
+
+
+func confirming_teams() -> bool:
+	return _party.teams.confirming()
+
+
+func receive_teams(op: String, data: Dictionary) -> void:
+	_party.teams.receive(op, data)
+
+
 func _open_party(hero_id := "") -> void:
 	if _pending or _closing or _sheet.visible or not %Company.visible:
 		return
@@ -658,6 +686,7 @@ func _open_party(hero_id := "") -> void:
 	$Page.hide()
 	_party.compare_enabled = _can_compare and not _routes.is_empty() and not _routes[_selected].key.is_empty()
 	_party.cycles_key = _routes[_selected].key if _can_measure and not _routes.is_empty() else ""
+	_trial_route()
 	_party.open(hero_id)
 
 

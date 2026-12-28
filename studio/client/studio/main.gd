@@ -190,6 +190,9 @@ func _settled(answer: Dictionary) -> void:
 	if not _desired_run.is_empty():
 		_save_run(_desired_run)
 	elif not queued.is_empty():
+		if page == "map" and queued.op == "confirm" and $Map.confirming_teams():
+			$Map.show_error("Зал завершён. Вернитесь к отряду и проверьте оба состава заново.")
+			return
 		if page == "map" and queued.op == "preset_depart":
 			$Map.refresh_queued_plan()
 			return
@@ -444,6 +447,9 @@ func _process(delta: float) -> void:
 		_returning = {}
 	elif not _returning.is_empty() and destination != "forge":
 		_returning = {}
+	if page == "map" and op in ["opening", "teams_preview"]:
+		$Map.receive_teams(op, answer.get("view", {}) if destination == op else {})
+		return
 	if op == "compare_cycles" and page == "map":
 		$Map.receive_cycles(answer.get("view", {}) if destination == "compare_cycles" else {})
 		return

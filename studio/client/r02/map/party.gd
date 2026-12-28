@@ -5,6 +5,11 @@ signal closed()
 signal compare(hero_id: String)
 signal cycles_requested()
 var cycles_key := ""
+var teams := preload("res://r02/map/teams.gd").new()
+var _trial: Button
+var _trial_route := {}
+var _trial_reason := ""
+var _first := []
 var _cycles: Button
 var _heading: Label
 var _history := false
@@ -84,6 +89,7 @@ func _ready() -> void:
 	_home = _button(_body, "Оставить дома", Rect2(40, 322, 310, 52), _assign.bind(-1))
 	_join = _button(_body, "Принять бесплатно", Rect2(40, 322, 310, 52), _recruit)
 	_accept_team = _button(_body, "Оставить свободных", Rect2(360, 322, 210, 52), _accept_free)
+	_trial = _button(_body, "Запомнить А", Rect2(360, 322, 210, 52), _try_team)
 	_panel(_body, _details, Rect2(40, 394, 520, 282))
 	_heading = _label(_body, "Наборы вещей и умений", Rect2(582, 326, 358, 42), 21)
 	_cycles = _button(_body, "Полные циклы", Rect2(582, 322, 358, 52), cycles_requested.emit)
@@ -103,6 +109,10 @@ func _ready() -> void:
 	_reason = _label(_body, "", Rect2(582, 580, 658, 112), 17)
 	_panel(self, _diff, Rect2(86, 116, 1108, 448))
 	_confirm = _button(self, "", Rect2(712, 600, 482, 62), _accept)
+	teams.hide()
+	add_child(teams)
+	teams.requested.connect(requested.emit)
+	teams.chosen.connect(_finish_trial)
 
 
 func _place(parent: Control, node: Control, box: Rect2) -> void:
@@ -138,7 +148,41 @@ func _button(parent: Control, caption: String, box: Rect2, callback: Callable) -
 	return button
 
 
+func allow_trial(route: Dictionary, reason: String) -> void:
+	_trial_route = route
+	_trial_reason = reason
+	if visible and _body.visible:
+		_trial.visible = not route.is_empty() and not _locked and retry_problem.is_empty() and slots.size() == 5
+
+
+func _try_team() -> void:
+	if _trial.disabled or not _trial.is_visible_in_tree() or _stale or _pending:
+		return
+	if _first.is_empty():
+		_first = slots.duplicate()
+		_render()
+		return
+	_body.hide()
+	_back.hide()
+	teams.open(_trial_route, [_first, slots], _people, _trial_reason)
+
+
+func _finish_trial(selected: Array, refresh: bool) -> void:
+	_first = []
+	slots = selected.duplicate()
+	_back.show()
+	_body.show()
+	if refresh:
+		_send({"op":"map", "refresh":true}, "Строй оставлен в редакторе. Отправка отдельно.")
+	else:
+		_render()
+
+
 func discard() -> void:
+	_first = []
+	_trial_route = {}
+	teams.reset()
+	_back.show()
 	_history = false
 	cycles_key = ""
 	_opening = ""
@@ -160,6 +204,9 @@ func discard() -> void:
 
 
 func configure(view: Dictionary, active: int, keep: bool) -> void:
+	_first = []
+	teams.reset()
+	_back.show()
 	_result = _on_success if keep and _pending else ""
 	_on_success = ""
 	_stale = false
@@ -336,6 +383,16 @@ func _render() -> void:
 			current.level, current.experience, "\n".join(current.items)]
 	_details.scroll_to_line(0)
 	_render_gear(current)
+	_trial.visible = not _trial_route.is_empty() and not _locked and retry_problem.is_empty() and slots.size() == 5
+	_trial.disabled = _stale or party.is_empty() or _pending
+	_trial.text = "Запомнить А" if _first.is_empty() else "Сравнить А и Б"
+	_trial.tooltip_text = "Запомните первый строй, затем измените места. Esc вернёт А."
+	if not _first.is_empty():
+		_back.text = "Вернуть А   Esc"
+		if not _stale:
+			_hint.text = "Строй А запомнен. Расставьте героев для Б. Для сравнения можно использовать тех же героев."
+		for action in [_join, _cycles, _compare, _review, _exchange] + _sets + _save:
+			action.disabled = true
 	_tabs[_ids.find(_chosen)].grab_focus()
 
 
@@ -422,6 +479,9 @@ func _select(index: int) -> void:
 
 func invalidate() -> void:
 	_stale = true
+	_trial.disabled = true
+	if teams.visible:
+		teams.invalidate()
 	_cycles.disabled = true
 	if _history:
 		_diff.text = "Данные изменились. Вернитесь на карту и снова откройте отряд."
@@ -613,6 +673,9 @@ func receive_cycles(view: Dictionary) -> void:
 
 
 func show_error(message: String) -> void:
+	if teams.visible:
+		teams.failed(message)
+		return
 	if _history:
 		receive_cycles({"reason":message})
 		return
@@ -626,6 +689,12 @@ func show_error(message: String) -> void:
 
 
 func leave() -> void:
+	if teams.visible:
+		teams.cancel()
+		return
+	if not _first.is_empty() and not _exchange.get_popup().visible:
+		_finish_trial(_first, _stale)
+		return
 	if _pending or _exchange.get_popup().visible:
 		return
 	if _history:
