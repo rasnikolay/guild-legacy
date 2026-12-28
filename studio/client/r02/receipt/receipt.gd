@@ -658,11 +658,16 @@ func _show_order(view: Dictionary, active: bool) -> void:
 	if not _order.visible:
 		return
 	if kind == "escort":
-		var who := "Охрана · герой №" + str(view.get("protected_hero_id", ""))
-		if view.get("escort_failed", false):
-			_order_line("escort_failed", who + " выбыл. Бонус за охрану потерян.")
+		var result := preload("res://r02/insignia/escort_result.gd").new()
+		if not active and result.present(view):
+			_order.add_child(result)
 		else:
-			_order_line(kind, who + (" под защитой" if active else ""))
+			result.free()
+			var who := "Охрана · герой №" + str(view.get("protected_hero_id", ""))
+			if view.get("escort_failed", false):
+				_order_line("escort_failed", who + " выбыл. Бонус за охрану потерян.")
+			else:
+				_order_line(kind, who + (" под защитой" if active else ""))
 	elif kind == "mining":
 		_order_line(kind, "Заказ гильдии · добыча")
 	else:
