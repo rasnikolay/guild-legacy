@@ -421,6 +421,8 @@ func present(view: Dictionary) -> void:
 			refused = true
 			_offer = {}
 	if _offer.is_empty():
+		if view.code == "applied" and not _manual.is_empty():
+			_chosen.clear()
 		_manual.clear()
 	_hidden.visible = not _manual.is_empty()
 	_balance.text = "Металл   %s" % view.metal

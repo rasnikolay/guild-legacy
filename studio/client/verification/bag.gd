@@ -139,6 +139,18 @@ func _check_manual() -> void:
 			_bag._review.pressed.emit()
 			_expect(_calls.size() == before + 1 and _calls.back() == {"op":"confirm","key":"revised"},
 				"Подтверждение должно отправить только свежий ключ один раз")
+			view.rows = rows.filter(func(row): return row.id not in left)
+			view.offer = null
+			view.code = "applied"
+			_bag.present(view)
+			_expect(_bag._chosen.is_empty() and _bag._review.disabled and _bag._rows.has("4") and _bag._rows.has("12"),
+				"После применения исключённые вещи остаются в сумке без отметок")
+			view.storage_hold = true
+			_bag.present(view)
+			_expect(_bag._filtered.is_empty() and _bag._hold_notice.is_empty(), "Пустой поиск не означает отсутствие доступных вещей")
+			view.rows = [rows[0]]
+			_bag.present(view)
+			_expect(_bag._message.text.contains("защищены или заняты"), "Нужна причина отсутствия доступных вещей во всей сумке")
 
 
 func _check_pin() -> void:
