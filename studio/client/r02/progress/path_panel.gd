@@ -43,6 +43,7 @@ func _ready() -> void:
 	_update.text = "Обновить расчёт"
 	_update.pressed.connect(refresh.emit)
 	_place(_go, Rect2(486, 634, 754, 58))
+	_go.clip_text = true
 	_go.pressed.connect(func(): proceed.emit(_step))
 
 
@@ -98,6 +99,7 @@ func present(view: Dictionary, account: Dictionary) -> void:
 		_go.text += " · " + str(titles.get(_step.id, _step.id))
 	if _step.has("preset"):
 		_go.text += " · набор %d" % (int(_step.preset) + 1)
+	_go.tooltip_text = _go.text
 	_go.disabled = not ACTION.has(_step.kind) or _step.kind == "done" or (not p.busy_reason.is_empty() and _step.kind not in ["skill", "find", "train"])
 	_note.text = (p.busy_reason + " " + _step.reason).strip_edges()
 	for box in [_cost, _hero, _note]:

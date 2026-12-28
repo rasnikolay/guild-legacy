@@ -321,7 +321,8 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
-	if page == "receipt" and destination == "progress" and op == "progress" and _receipt_node.is_empty() and _personal_trip.is_empty() and _comparison.is_empty() and _skill_goal.get("id") == "personal":
+	if page == "receipt" and destination == "progress" and op == "progress" and _receipt_node == "personal" and _personal_trip.is_empty() and _skill_goal.get("id") == "personal":
+		_receipt_node = ""
 		_personal_trip = {"hero":_skill_goal.hero_id, "original":snapshot.hero_id, "run":_report_id}
 		_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
 	if page == "receipt" and destination == "progress" and op == "progress" and not _receipt_node.is_empty():

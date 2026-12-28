@@ -279,7 +279,7 @@ func _show_battle(report: Variant, members: Array) -> void:
 		_path.visible = member.get("path") is Dictionary and member.path.hero_id == member.hero_id
 		if _path.visible:
 			var cost: Dictionary = member.path.cost
-			_path.text = "Личный путь сейчас · осталось %d золота и %d металла" % [int(cost.gold), int(cost.metal)]
+			_path.text = "Путь при открытии · осталось %d золота и %d металла" % [int(cost.gold), int(cost.metal)]
 			_path.tooltip_text = "Актуальная цена при открытии отчёта. Нажмите для пересчёта."
 		_compare.text = ("Настроить наборы · " if _forecast.visible else "Сравнить наборы · ") + member.name
 		_forecast.text = "Сравнить в зале %d · %s" % [int(report.room), member.name]

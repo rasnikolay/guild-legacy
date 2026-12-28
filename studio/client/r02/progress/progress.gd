@@ -8,6 +8,7 @@ signal path_closed()
 var _path := preload("res://r02/progress/path_panel.gd").new()
 var _milestones := Button.new()
 var _from_path := false
+var _path_stale := false
 signal choose_requested(key: String)
 
 signal skill_requested(request: Dictionary)
@@ -94,6 +95,7 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 	if view.get("hero_id") != _view.get("hero_id") or not _skills.visible:
 		_from_path = false
 	_path.hide()
+	_path_stale = false
 	_view = view
 	_account = account
 	_targets.hide()
@@ -156,6 +158,8 @@ func _open_path() -> void:
 	_stop_transition()
 	$Page.hide()
 	_path.present(_view, _account)
+	if _path_stale:
+		invalidate_path()
 
 
 func _close_path() -> void:
@@ -166,6 +170,7 @@ func _close_path() -> void:
 
 
 func invalidate_path() -> void:
+	_path_stale = true
 	if _path.visible:
 		_path.invalidate("Завершён зал. Обновите расчёт, чтобы учесть изменения.")
 
