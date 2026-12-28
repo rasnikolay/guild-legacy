@@ -818,6 +818,8 @@ func _render(selected: int, view: Dictionary) -> void:
 		victim.remember_cut(hit.hp_after, hit.hp_loss, false, tint, elapsed)
 		if hit.shield_loss > 0:
 			victim.remember_cut(hit.shield_after, hit.shield_loss, true, tint, elapsed)
+			if hit.broken:
+				victim.show_break(elapsed)
 		if hit.redirected and not hit.shown:
 			source.using_reaction = true
 		if hit.guardian >= 0:

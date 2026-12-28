@@ -205,6 +205,7 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 		# Щит и текущая атака независимы. При срыве замаха убираем
 		# верхний удар, при продолжении его снова задаст advance.
 		_model.overhand = false
+		_model.break_elapsed = -1
 		_model.set_guard(shield > 0)
 		if _leader and _raised_at >= 0:
 			_model.unfold = 1.0 - smoothstep(0.0, 14.0, tick - _raised_at)
@@ -727,6 +728,11 @@ func _draw_charge() -> void:
 func _charge_arc(radius: float, angle: float, spread: float, tint: Color) -> void:
 	draw_arc(Vector2.ZERO, radius, angle - spread, angle + spread, 18, Color(INK, 0.82 * _charge), 7, true)
 	draw_arc(Vector2.ZERO, radius, angle - spread, angle + spread, 18, Color(tint, _charge), 3.5, true)
+
+
+func show_break(elapsed: int) -> void:
+	if _armored and not down and _guard_limit > 0 and _guard == 0.0:
+		_model.break_elapsed = elapsed
 
 
 # Adjacent pieces are the exact intervals lost to different contacts. Keep
