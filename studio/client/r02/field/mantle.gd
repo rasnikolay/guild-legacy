@@ -25,7 +25,7 @@ static func paint(canvas: Node2D, scene_id: int, anchor: Vector2, axis: Vector2,
 	# Slide the hinge under the shell. Only the upper blade fans out
 	# towards the dial above the shoulder. Both keep their original length.
 	if scene_id == 9 and not large and shoulder != 0.0:
-		var inset := 4.0 + (10.0 * maxf(open, 0.0) if shoulder < 0.0 else 0.0)
+		var inset := 4.0 + (3.0 + 10.0 * maxf(open, 0.0) if shoulder < 0.0 else 0.0)
 		anchor.x -= inset * smoothstep(0.0, 0.08, absf(shoulder))
 	canvas.draw_set_transform(anchor, (-axis).angle(), Vector2.ONE * scale_factor)
 	match scene_id:

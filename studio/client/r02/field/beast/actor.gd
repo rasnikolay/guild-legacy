@@ -365,6 +365,10 @@ func _leg(m: Motion, pair: int, side: float) -> void:
 	if side < 0.0:
 		rise += FAR_RISE[pair]
 	knee += Vector2.UP * rise
+	# On the lower attacker the far spur nearly grazes the intent dial.
+	# Tuck only the joint as the shoulder loads, keeping the planted toe.
+	if pair == 3 and side < 0.0 and m.shoulder > 0.0:
+		knee.x -= 4.5 * m.shoulder
 	knee = knee.lerp(hip + _plane(Vector2(8, 4 - 2 * pair), side).rotated(m.turn), curl)
 	var ankle := knee.lerp(toe, 0.69) + _across * (side * 1.55)
 	if side > 0.0:
