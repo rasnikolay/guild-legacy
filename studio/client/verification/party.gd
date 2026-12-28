@@ -343,6 +343,8 @@ func _trial_teams() -> void:
 	var a := ["1","","2","",""]
 	var b := ["","3","","",""]
 	var view := {"company":{"limit":3, "slots":a,"heroes":[_hero("1"),_hero("2"),_hero("3")],"recruits":[]}}
+	for hero in view.company.heroes:
+		hero.active_set_name = ""
 	var route := {"id":1, "difficulty":0, "title":"Путь", "key":"route", "start_speed":4}
 	panel.configure(view, -1, false)
 	panel.open()
@@ -350,8 +352,10 @@ func _trial_teams() -> void:
 	panel.allow_trial(route, "")
 	panel._trial.pressed.emit()
 	panel._tabs[2].pressed.emit()
+	_check(panel._solo.is_visible_in_tree() and not panel._solo.disabled, "Выбор одиночки должен быть доступен")
 	panel._solo.pressed.emit()
 	panel._places[1].pressed.emit()
+	_check(panel.slots == b, "Перед сравнением в Б должен остаться один герой на втором переднем месте")
 	panel._trial.pressed.emit()
 	_check(calls == [{"op":"opening","key":"route","slots":a}], "Первый прогноз должен включать пустые места А")
 	var board := panel.teams
@@ -496,7 +500,7 @@ func _watch_from_report() -> void:
 	screen.close_requested.connect(func(): sent.append("exit"))
 	var slots := ["","4","","7",""]
 	var route := {"id":1, "difficulty":0, "title":"Путь", "condition":"normal", "key":"start",
-		"location_id":0, "location":"Двор", "active":false, "unlocked":true, "cleared":true,
+		"location_id":0, "scene_id":0, "location":"Двор", "active":false, "unlocked":true, "cleared":true,
 		"wins":"1", "best":"", "detail":"", "loot":[], "start_speed":2}
 	screen.present({"routes":[route], "selected":1, "runs":[], "retry_slots":slots,
 		"company":{"limit":3, "slots":slots, "heroes":[_hero("4"), _hero("7")], "recruits":[]},
