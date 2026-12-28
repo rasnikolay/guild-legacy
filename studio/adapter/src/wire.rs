@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use std::num::NonZeroU128;
 
 mod atlas;
+mod chapters;
 mod company;
 pub(crate) mod decisions;
 mod grants;
@@ -150,6 +151,12 @@ struct Body {
         deserialize_with = "journal::present"
     )]
     journal: Option<Journal>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "chapters::present"
+    )]
+    chapters: Option<chapters::Saved>,
     #[serde(default, skip_serializing_if = "SavedTrails::empty")]
     trails: SavedTrails,
     #[serde(default, skip_serializing_if = "SavedTempo::empty")]
@@ -614,6 +621,7 @@ impl Body {
                 }),
             ),
             journal: state.journal.as_ref().map(Journal::capture).transpose()?,
+            chapters: chapters::Saved::capture(&state.trails.chapters),
             trails: SavedTrails::default(),
             atlas: Some(atlas::Atlas::capture(&state.trails)),
             plans: atlas::Plans::capture(state),
@@ -780,6 +788,11 @@ impl Body {
                 plan_mining,
             };
         }
+        state.trails.chapters = self
+            .chapters
+            .map(chapters::Saved::restore)
+            .transpose()?
+            .unwrap_or_default();
         state.trails.company.companions = companions;
         company::restore_team(self.team, &mut state)?;
         state.trails.last_battle = self.battle.map(Into::into);
@@ -990,7 +1003,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     if envelope.format != FORMAT
-        && (envelope.body.storage_hold
+        && (envelope.body.chapters.is_some()
+            || envelope.body.storage_hold
             || envelope.body.preset.is_some()
             || envelope.body.workshop.is_some()
             || !envelope.body.contracts.is_empty()

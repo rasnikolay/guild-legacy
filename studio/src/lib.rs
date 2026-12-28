@@ -5,6 +5,7 @@ pub mod bestiary;
 pub mod branch;
 pub mod building;
 pub mod campaign;
+pub mod chapters;
 pub mod danger;
 pub mod drops;
 pub mod elapsed;

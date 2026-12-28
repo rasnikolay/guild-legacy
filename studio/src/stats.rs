@@ -42,6 +42,18 @@ impl Stats {
         }
     }
 
+    /// Прибавки действуют лишь на экземпляр для боя в главе.
+    pub fn for_chapter(mut self, level: u64, lessons: [u8; 2], guard: bool) -> Self {
+        let rank = (level.saturating_sub(1) / 3).min(10) as u32;
+        self.attack = self
+            .attack
+            .saturating_add(rank + u32::from(lessons[0]) + u32::from(!guard));
+        self.health_bonus = self
+            .health_bonus
+            .saturating_add(2 * rank + 6 * u32::from(lessons[1]) + 10 * u32::from(guard));
+        self
+    }
+
     pub fn attack(&self) -> u32 {
         self.attack
     }

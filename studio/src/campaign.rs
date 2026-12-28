@@ -264,19 +264,23 @@ impl State {
             .trails
             .validate(catalogue, wins, self.last, self.active.is_some())
             .ok_or("Неверная история маршрутов")?;
+        let (road_gold, road_xp, shared) = self.trails.chapters.income(self)?;
+        let earned = (earned + road_gold)
+            .checked_sub(self.trails.chapters.cost())
+            .ok_or(crate::chapters::INVALID)?;
         let away = self.trails.company.away_xp;
         let companions = &self.trails.company.companions;
         if wins > closed
             || away > required
             || companions
                 .iter()
-                .any(|h| u128::from(h.progress.total_experience()) > required)
+                .any(|h| u128::from(h.progress.total_experience()) > required + shared)
             || away
                 > companions
                     .iter()
                     .map(|h| u128::from(h.progress.total_experience()))
                     .sum::<u128>()
-            || u128::from(self.progress.total_experience()) < required - away
+            || u128::from(self.progress.total_experience()) < required - away + road_xp
             || u128::from(self.treasury.balance().gold) > earned
             || (wins == 0 && self.treasury.balance().metal != 0)
         {
@@ -603,6 +607,13 @@ impl State {
         next.check_remaining_writes()?;
         next.validate_in(catalogue).map_err(Error::Invalid)?;
         Ok(Some(next))
+    }
+
+    pub fn finish_road_change(&mut self) -> Result<(), Error> {
+        self.stop_funded();
+        self.revision = self.revision.checked_add(1).ok_or(Error::Overflow)?;
+        self.check_remaining_writes()?;
+        self.validate().map_err(Error::Invalid)
     }
 
     fn check_remaining_writes(&self) -> Result<(), Error> {

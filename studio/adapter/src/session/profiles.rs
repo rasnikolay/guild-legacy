@@ -22,7 +22,8 @@ pub(super) const NEEDS_COPY: &str = "Для продолжения нужна о
 fn needs_current(s: &State) -> Result<bool, String> {
     let t = &s.trails;
     let c = &t.company;
-    Ok(t.history.started.is_some_and(|k| k.version > 6)
+    Ok(t.chapters != Default::default()
+        || t.history.started.is_some_and(|k| k.version > 6)
         || t.history.wins.keys().any(|k| k.version > 6)
         || t.loss.is_some_and(|k| k.version > 6)
         || c.targets.values().any(|target| target.key.version > 6)

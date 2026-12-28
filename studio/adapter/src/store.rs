@@ -348,6 +348,13 @@ impl Store {
         }
         // Сохраняем отдельные рубежи переноса.
         // Обычный резерв продолжает двигаться вслед за текущей ревизией.
+        if current.trails.chapters == Default::default()
+            && next.trails.chapters != Default::default()
+        {
+            self.preserve("studio-before-chapters.glstudio", &current, &bytes, |s| {
+                s.trails.chapters == Default::default()
+            })?;
+        }
         if implicit(&current) && current.trails == Default::default() {
             self.preserve(BEFORE_ATLAS, &current, &bytes, |s| {
                 implicit(s) && s.trails == Default::default()
