@@ -19,6 +19,10 @@ const SEALS := {
 	"blueprint": preload("res://r02/insignia/blueprint.svg"),
 }
 const SECURED := preload("res://r02/insignia/secured.svg")
+const Landmark := preload("res://r02/landscapes/landmark.gd")
+const Ledger := preload("res://r02/insignia/ledger.gd")
+var _sign := Node2D.new()
+var _assigned := false
 var _seal := ""
 var _secured := false
 var _scene := 0
@@ -28,13 +32,50 @@ var _opacity := 1.0
 var _light := 0.0
 
 
-func place(scene_id: int, reinforced: bool) -> void:
+func _ready() -> void:
+	_sign.position = Vector2(248,80)
+	_sign.hide()
+	_sign.draw.connect(_harbor)
+	add_child(_sign)
+
+
+func place(scene_id: int, reinforced: bool, view: Dictionary = {}) -> void:
 	_seal = ""
 	_secured = false
 	_scene = scene_id
 	_hard = reinforced
+	_assigned = false
+	_sign.visible = _harbor_run(view)
+	if _sign.visible:
+		_assigned = view.run.get("goal_selected") == true
+		_swing()
+		_sign.queue_redraw()
 	visible = scene_id != 1 or reinforced
 	queue_redraw()
+
+
+func _harbor_run(view: Dictionary) -> bool:
+	var run: Variant = view.get("run")
+	if _scene not in [3,4] or not run is Dictionary:
+		return false
+	if not run.get("id") is String or run.id.is_empty():
+		return false
+	var cycle: Variant = run.get("cycle")
+	if not (cycle is int or cycle is float) or cycle < 1 or cycle != int(cycle):
+		return false
+	if run.get("room") != 1 and run.get("room") != 2 and run.get("room") != 3:
+		return false
+	# The arena supplies the condition; older run headers may omit it.
+	# Never infer the condition from the number on a scenery asset.
+	var condition: Variant = view.get("condition", run.get("condition"))
+	if condition != ("fortified" if _hard else "normal"):
+		return false
+	var expected := {"location_id":10, "scene_id":_scene, "route_id":_scene,
+			"condition":condition, "difficulty":1 if _hard else 0}
+	for key: String in expected:
+		if view.get(key,run.get(key)) != expected[key] or run.get(key,expected[key]) != expected[key]:
+			return false
+	return true
 
 
 func show_order(key: String, secured: bool) -> void:
@@ -53,7 +94,14 @@ func seek(seconds: float, light: float, passage: float) -> void:
 	_time = sample_time
 	_light = light
 	_opacity = 1.0 - passage
+	if _sign.visible:
+		_swing()
 	queue_redraw()
+
+
+func _swing() -> void:
+	_sign.rotation = 0.026 * sin(_time * 1.5)
+	_sign.modulate.a = _opacity
 
 
 func _draw() -> void:
@@ -73,10 +121,29 @@ func _draw() -> void:
 				7: _willow(t)
 				8, 9: _tassels(t)
 			draw_set_transform(Vector2.ZERO)
-	if _hard:
+	if _hard and not _sign.visible:
 		_standard()
 	elif SEALS.has(_seal) and _opacity > 0.0:
 		_commission()
+
+
+func _harbor() -> void:
+	# The entire pendant swings from the same pin. Keep the existing order
+	# to the left and the rear fighter's head and health clear to the right.
+	var hub := Vector2(0,62)
+	for side: int in [-1,1]:
+		var foot := Vector2(24 * side,36)
+		_sign.draw_line(Vector2.ZERO,foot,DARK,7,true)
+		_sign.draw_line(Vector2.ZERO,foot,BRONZE,3,true)
+		_sign.draw_line(Vector2.ZERO,foot,RIM,1,true)
+	_sign.draw_circle(hub,40,DARK,true,-1,true)
+	_sign.draw_arc(hub,38,0,TAU,48,BRONZE,2,true)
+	Landmark.harbor_seal(_sign,hub,_scene,1 if _hard else 0)
+	if _hard:
+		Ledger.mark(_sign,Vector2(0,13),"shield",false)
+	if _assigned:
+		_sign.draw_line(Vector2(0,99),Vector2(0,109),BRONZE,5,true)
+		Ledger.mark(_sign,Vector2(0,117),"focus",false)
 
 
 func _commission() -> void:

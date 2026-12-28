@@ -218,7 +218,7 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	_reinforced = int(view.get("difficulty", run.get("difficulty", 0))) == 1
 	if not _matches(view, room):
 		return
-	_near.place(_route_id, _reinforced)
+	_near.place(_route_id, _reinforced, view)
 	_hall.visible = _route_id == 0 and room == 1
 	_hall.position.x = 0
 	_dungeon.visible = _route_id == 0 and room != 1
@@ -359,6 +359,9 @@ func cross_to(room: int, view: Dictionary, equipment: Dictionary) -> void:
 			_members[int(row.actor_id)].equip(row.get("equipment", {}))
 	else:
 		_hero.equip(equipment)
+	# A continuous camera crossing bypasses start(), including entry into
+	# a separate stage whose header may no longer carry the original goal.
+	_near.place(_route_id, _reinforced, view)
 	_member_status(view, 0)
 	_arrival = view.duplicate(true)
 	_finished = false
