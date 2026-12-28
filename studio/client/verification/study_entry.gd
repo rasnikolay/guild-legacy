@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Role := preload("res://r02/insignia/role.gd")
+
 # Внешний сценарий для PCK. Только свежая кампания в проверенной песочнице.
 var _game
 var _deadline: int
@@ -112,11 +114,11 @@ func _battle_role(fight) -> bool:
 			"Первый бой должен показать класс участника до тренировки"): return false
 	var member: Dictionary = party._heroes[0].duplicate(true)
 	member.build = {"hero_id":member.hero_id, "secondary":"mend"}
-	if not _check(party._class_id(member) == "healer", "Класс должен определяться набором боя"): return false
+	if not _check(Role.from_build(member) == "healer", "Класс должен определяться набором боя"): return false
 	member.build.hero_id = "99"
-	if not _check(party._class_id(member) == "", "Чужой набор не должен менять класс героя"): return false
+	if not _check(Role.from_build(member) == "", "Чужой набор не должен менять класс героя"): return false
 	member.build = {"hero_id":member.hero_id}
-	return _check(party._class_id(member) == "", "Старый снимок без приёма не доказывает класс")
+	return _check(Role.from_build(member) == "", "Старый снимок без приёма не доказывает класс")
 
 
 func _interrupt_target(fight) -> bool:

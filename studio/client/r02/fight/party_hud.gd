@@ -4,8 +4,6 @@ signal inspect_requested(actor: int)
 
 const Role := preload("res://r02/insignia/role.gd")
 const Contact := preload("res://r02/field/contact.gd")
-const CLASSES := {"sweep":"sweeper", "brace_hit":"defender", "cover":"guard",
-	"sunder":"breaker", "mend":"healer"}
 const SKILLS := {"sweep":"Размах", "brace_hit":"Защита", "cover":"Прикрытие",
 	"sunder":"Пробой", "mend":"Лечение"}
 const Marks := preload("res://r02/insignia/marks.gd")
@@ -90,7 +88,7 @@ func present(view: Dictionary, contacts: Node2D) -> void:
 		_colors = Crest.palette(ids)
 	for i in _badges.size():
 		var badge := _badges[i]
-		var id := _class_id(_heroes[i]) if i < _heroes.size() else ""
+		var id := Role.from_build(_heroes[i]) if i < _heroes.size() else ""
 		if badge.get_meta("role", "") != id:
 			badge.set_meta("role", id)
 			badge.present(id)
@@ -98,15 +96,6 @@ func present(view: Dictionary, contacts: Node2D) -> void:
 		badge.size = Vector2.ONE * side
 		badge.position = Vector2(48, row_center(i) - side * 0.5)
 	queue_redraw()
-
-
-# Только зафиксированный набор участника. Отсутствие поля у старого
-# снимка отличается от явного пустого слота приёма.
-func _class_id(hero: Dictionary) -> String:
-	var build: Dictionary = hero.get("build", {})
-	if build.get("hero_id") != hero.hero_id or not build.has("secondary"):
-		return ""
-	return "swordsman" if build.secondary == null else CLASSES.get(build.secondary, "")
 
 
 # Счётчики относятся к текущему залу. Не складываем попадания по
@@ -188,7 +177,7 @@ func _readiness(hero: Dictionary) -> String:
 	var text := "Мощный " + _time(int(hero.cooldown_ticks))
 	if int(hero.brace_remaining) > 0:
 		text += "   Блок ×%d" % int(hero.brace_remaining)
-	elif not _class_id(hero).is_empty() and SKILLS.has(hero.build.secondary):
+	elif not Role.from_build(hero).is_empty() and SKILLS.has(hero.build.secondary):
 		text += "   %s %s" % [SKILLS[hero.build.secondary], _time(int(hero.secondary_ticks))]
 	return text
 
@@ -228,7 +217,7 @@ func _draw() -> void:
 			draw_texture_rect(mark, Rect2(1, y - 8, 16, 16), false)
 			draw_rect(Rect2(18, y - 12, 29, 24), Color("#f3a185"), false, 1)
 		Crest.stamp(self, Vector2(32, y), style, 11)
-		var title := "№%s %s" % [hero.hero_id, Role.ROLES.get(_class_id(hero), "")]
+		var title := "№%s %s" % [hero.hero_id, Role.ROLES.get(Role.from_build(hero), "")]
 		var target := _target(hero)
 		var line := y - 14 if solo else y
 		var left := 88 if solo else 74
