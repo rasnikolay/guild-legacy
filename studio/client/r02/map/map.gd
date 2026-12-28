@@ -420,6 +420,7 @@ func present(view: Dictionary) -> void:
 	_cycles.clear()
 	var keep := not show_plan and (restore >= 0 or _party.visible or not panel.is_empty())
 	if not keep:
+		_resume_place = Vector2i(-1,-1)
 		_changed_goal = false
 		_retry_reason = ""
 		_goal = {}
@@ -628,14 +629,17 @@ func _place_single() -> void:
 func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1)) -> void:
 	_from_report = report
 	_watch_return = false
-	var route: Dictionary = _routes[_selected]
+	var route := _party_route()
+	if route.is_empty():
+		show_error("Путь недоступен. Обновите карту.")
+		return
 	var hero := {}
 	for member in _company.get("heroes", []):
 		if member.id == id:
 			hero = member
 			break
 	var problem := _party.retry_problem
-	if not _can_compare or _stale or (report and selection() != expected):
+	if not _can_compare or _stale or (report and Navigator.pair(route) != expected):
 		problem = "Нет актуального предложения для этого пути. Обновите карту."
 	elif route.key.is_empty():
 		problem = "Путь недоступен. Проверьте условия и состав."
@@ -651,7 +655,9 @@ func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1
 func _open_cycles() -> void:
 	if not _party.visible or _stale or _party.cycles_key.is_empty() or not _can_measure:
 		return
-	var route: Dictionary = _routes[_selected]
+	var route := _party_route()
+	if route.is_empty():
+		return
 	_show_opening(route)
 	_party.open_cycles("Прогноз · %s\n%s" % [route.title, %Danger.text])
 
@@ -680,14 +686,14 @@ func receive_comparison(view: Dictionary) -> void:
 				if not offer is Dictionary or not offer.get("item_id") is String or not offer.has("level"):
 					continue
 				_blade[offer.item_id] = {"item":offer.item_id, "hero":view.hero_id, "level":int(offer.level),
-					"room":int(view.room), "route":selection(), "slots":_party.slots.duplicate(), "report":_from_report}
+					"room":int(view.room), "route":_party_pair(), "slots":_party.slots.duplicate(), "report":_from_report}
 
 
 func _visit_blade(id: String) -> void:
 	if _stale or _pending or _closing or not _comparison.is_visible_in_tree() or id.is_empty() or not _blade.has(id):
 		return
 	var context: Dictionary = _blade[id]
-	if selection() != context.route or _party.slots != context.slots:
+	if _party_pair() != context.route or _party.slots != context.slots:
 		return
 	_blade.clear()
 	blade_requested.emit(context)
@@ -703,16 +709,16 @@ func suspend_blade() -> void:
 func resume_blade(view: Dictionary, context: Dictionary) -> void:
 	_reopen = "blade"
 	present(view)
-	if _routes.is_empty() or not %Company.visible:
+	if _party_route().is_empty() or not %Company.visible:
 		$Page.show()
 		show_error("Сравнение больше недоступно.")
 		return
 	if not context.report:
 		_open_party(context.hero)
-	if selection() != context.route or _party.slots != context.slots or context.has("error"):
+	if _party_pair() != context.route or _party.slots != context.slots or context.has("error"):
 		$Page.hide()
 		_party.hide()
-		_comparison.open(_routes[_selected], _party.slots, {}, context.room,
+		_comparison.open(_party_route(), _party.slots, {}, context.room,
 			context.get("error", "Путь или состав изменился. Проверьте отряд."), context.report)
 		return
 	compare(context.hero, context.room, context.report, context.route)
@@ -781,9 +787,26 @@ func adjust_party(hero_id: String, expected: Vector2i) -> bool:
 	return _party.visible
 
 
+# Осмотр в «Все пути» меняет только источник данных редактора. Карта хранит прежний выбор.
+func _party_route() -> Dictionary:
+	if _resume_place.x < 0:
+		return {} if _routes.is_empty() else _routes[_selected]
+	for route in _routes:
+		if route.unlocked and Navigator.pair(route) == _resume_place:
+			return route
+	return {}
+
+
+func _party_pair() -> Vector2i:
+	var route := _party_route()
+	return Navigator.pair(route) if not route.is_empty() else Vector2i(-1,-1)
+
+
 func _trial_route() -> void:
 	_party.teams.preview_only = false
-	var route: Dictionary = {} if _routes.is_empty() else _routes[_selected]
+	var route := _party_route()
+	_party.compare_enabled = _can_compare and not route.get("key","").is_empty()
+	_party.cycles_key = route.get("key","") if _can_measure else ""
 	var reason := ""
 	if not _opening_enabled or not route.get("cleared", false) or route.get("key", "").is_empty() or not route.unlocked:
 		route = {}
@@ -865,8 +888,6 @@ func _open_party(hero_id := "") -> void:
 	if _refresh_before("party"):
 		return
 	$Page.hide()
-	_party.compare_enabled = _can_compare and not _routes.is_empty() and not _routes[_selected].key.is_empty()
-	_party.cycles_key = _routes[_selected].key if _can_measure and not _routes.is_empty() else ""
 	_trial_route()
 	_party.open(hero_id)
 
@@ -1026,7 +1047,7 @@ func _show_opening(route: Dictionary) -> void:
 	if _stale or not _party.retry_problem.is_empty() or team.is_empty():
 		%Danger.text += "\nУточните состав для прогноза."
 		return
-	var entry := _personal_opening()
+	var entry := _personal_opening(route)
 	if entry.get("opening") is Array:
 		var lines := PackedStringArray(["После первых мощных ударов", ", ".join(_party.member_names())])
 		if int(route.id) == 2:
@@ -1385,10 +1406,11 @@ func _open_repeat_panel() -> void:
 	_repeat.open(route, group, _goal_index(route), allowed, _set_target.get("stop", true), _order, _research, _personal_goals())
 
 
-func _personal_opening() -> Dictionary:
+func _personal_opening(route := {}) -> Dictionary:
 	if _stale or not _party.retry_problem.is_empty() or _routes.is_empty():
 		return {}
-	var route: Dictionary = _routes[_selected]
+	if route.is_empty():
+		route = _routes[_selected]
 	var team := _party.members()
 	if not route.unlocked or team.is_empty():
 		return {}
