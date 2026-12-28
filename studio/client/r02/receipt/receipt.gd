@@ -521,6 +521,36 @@ func _order_line(key: String, text: String) -> void:
 	line.add_child(label)
 
 
+# Текущий максимум берём у участника, а не у выбранного во дворе героя.
+static func _free_member(home: Variant, id: String) -> Dictionary:
+	if id.is_empty() or not home is Dictionary or not home.get("heroes") is Array:
+		return {}
+	var found := {}
+	for hero in home.heroes:
+		if hero is Dictionary and hero.get("id") == id:
+			if not found.is_empty() or hero.get("busy_reason") != "":
+				return {}
+			found = hero
+	return found
+
+
+func _forecast_caption(member: Dictionary, room: int) -> void:
+	_forecast.text = "Сравнить в зале %d · %s" % [room, member.name]
+	_forecast.tooltip_text = ""
+	if (_running or not _forecast.visible or _attempt.get("won") != false
+			or _attempt.get("room") != room or member.get("room") != room
+			or member.get("hero_hp") != 0 or _attempt.get("bonus", false)
+			or _attempt.get("order", "") != "" or not member.get("hero_id") is String):
+		return
+	var current := _free_member(_attempt.get("receipt_home"), member.hero_id)
+	var hp: Variant = current.get("health")
+	if not hp is String or not hp.is_valid_int() or int(hp) <= 0 or str(int(hp)) != hp:
+		return
+	_forecast.text = "№%s · зал %d · в конце 0 ОЗ · сейчас до %s ОЗ · сравнить наборы" % [
+		member.hero_id, room, hp]
+	_forecast.tooltip_text = "Сейчас с надетыми вещами и умениями — до %s ОЗ. Проверить два набора в этом зале без отправки." % hp
+
+
 func _show_battle(report: Variant, members: Array) -> void:
 	for child in %Battle.get_children():
 		if child is Recipient:
@@ -571,7 +601,7 @@ func _show_battle(report: Variant, members: Array) -> void:
 		_adjust.tooltip_text = "Тот же маршрут и сложность. Отправка отдельно."
 		_fill(_results, Decisions.comparison(_attempt, _person))
 		_compare.text = ("Настроить наборы · " if _forecast.visible else "Сравнить наборы · ") + member.name
-		_forecast.text = "Сравнить в зале %d · %s" % [int(report.room), member.name]
+		_forecast_caption(member, int(report.room))
 		_compare.clip_text = true
 		lines.append("%s №%s · +%d опыта за вылазку" % [member.name, member.hero_id, int(member.xp)])
 		if not _running:
@@ -750,18 +780,12 @@ func _quick_origin() -> Dictionary:
 		return {}
 	var loss := Overview.solo_loss(_attempt)
 	var home: Variant = _attempt.get("receipt_home")
-	if loss.is_empty() or not home is Dictionary or not home.get("heroes") is Array:
+	if loss.is_empty() or _free_member(home, loss.hero_id).is_empty():
 		return {}
 	var origin := _origin_for(loss.hero_id, true)
 	if origin.is_empty() or _attempt.get("id", origin.run_id) != origin.run_id:
 		return {}
-	var free := false
-	for hero in home.heroes:
-		if hero is Dictionary and hero.get("id") == loss.hero_id:
-			if free or hero.get("busy_reason") != "":
-				return {}
-			free = true
-	if not free or not home.get("reports") is Array:
+	if not home.get("reports") is Array:
 		return {}
 	# Порядок отчётов меняется, пока другие отряды завершают походы.
 	for report in home.reports:
