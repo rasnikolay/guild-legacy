@@ -395,4 +395,117 @@ mod tests {
             assert_eq!(row["sharpen"]["basic"], 9);
         }
     }
+
+    #[test]
+    fn сравнение_клинков_должно_сохранить_обе_ссылки_до_выбора_набора() {
+        let mut s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let win = |mut s: State| {
+            s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+            for _ in 0..guild_systems::campaign::ENCOUNTERS {
+                let cmd = Command::Finish {
+                    point: s.active.unwrap(),
+                    won: true,
+                    steps: 30,
+                };
+                s = s.apply(s.revision, cmd).unwrap().unwrap();
+            }
+            s
+        };
+        s = win(s);
+        let old = s.last.unwrap().reward.unwrap().id;
+        s = s.apply(s.revision, Command::Equip(old)).unwrap().unwrap();
+        for (preset, name) in [(Preset::First, "Один"), (Preset::Second, "Два")] {
+            let plan = Plan::new(&s, FOUNDER, preset, Some(name)).unwrap();
+            s = s
+                .apply(s.revision, Command::Loadout(Box::new(plan)))
+                .unwrap()
+                .unwrap();
+        }
+        s = win(s);
+        let found = s.last.unwrap().reward.unwrap().id;
+        let before = s.clone();
+        let gear = crate::gear_page::view(&s, "test", Some(found), None).unwrap();
+        let pair = &gear["find_compare"];
+        assert_eq!(pair["focus_id"], found.get().to_string());
+        assert_eq!(pair["worn_id"], old.get().to_string());
+        assert_eq!(
+            pair["items"][0]["sets"],
+            json!(["А · 1 · Один", "А · 2 · Два"])
+        );
+        assert_eq!(pair["items"][1]["sets"], json!([]));
+        assert_eq!(pair["items"][0]["group"], 11);
+        assert_eq!(pair["items"][0]["shielded"], 8);
+        assert_eq!(pair["items"][1]["group"], 8);
+        assert_eq!(pair["items"][1]["shielded"], 12);
+        assert_eq!(s, before);
+        s = s.apply(s.revision, Command::Equip(found)).unwrap().unwrap();
+        assert_eq!(s.loadouts, before.loadouts);
+        let plan = Plan::new(&s, FOUNDER, Preset::Second, Some("Два")).unwrap();
+        let saved = s.clone();
+        let preview = loadout(&s, &plan).unwrap();
+        assert_eq!(preview["items"][0]["sets_after"], json!(["А · 1 · Один"]));
+        assert_eq!(s, saved);
+        s = s
+            .apply(s.revision, Command::Loadout(Box::new(plan)))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            s.loadouts[0].get(Preset::First),
+            before.loadouts[0].get(Preset::First)
+        );
+        assert_eq!(
+            s.loadouts[0].get(Preset::Second).slots[Slot::Blade as usize],
+            Some(found)
+        );
+        assert_eq!(s.inventory, saved.inventory);
+        assert_eq!(s.treasury, before.treasury);
+        assert_eq!(s.last, before.last);
+    }
+
+    #[test]
+    fn сравнение_клинков_должно_брать_действующее_свойство_и_пассивное_умение() {
+        use guild_systems::{
+            forge::workshop,
+            inventory::Property,
+            skills::Passive,
+            treasury::{Amount, Treasury},
+        };
+        let mut s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let spec = ItemSpec {
+            def: ItemDef::Blade,
+            base: 9,
+            quality: Quality::Blue,
+            property: Some(Property::Shield(4)),
+        };
+        let old = s.inventory.issue(spec).unwrap().id;
+        let found = s.inventory.issue(spec).unwrap().id;
+        s.inventory.equip(FOUNDER, old).unwrap();
+        s.treasury = Treasury::from_validated(Amount::default(), 1);
+        let mut w = workshop::Workshop {
+            alloy: 3,
+            plan_escort: true,
+            plan_mining: true,
+        };
+        workshop::Review::new(&s, w, old, workshop::Action::Reforge)
+            .unwrap()
+            .confirm(&mut s, &mut w)
+            .unwrap();
+        s.skills.training = true;
+        s.loadouts[0].set_selection(Selection {
+            passive: Some(Passive::Momentum),
+            ..Default::default()
+        });
+        let gear = crate::gear_page::view(&s, "test", Some(found), None).unwrap();
+        let rows = &gear["find_compare"]["items"];
+        assert_eq!(rows[0]["issued_trait"], "shield");
+        assert_eq!(rows[0]["effective_trait"], "group");
+        assert_eq!(rows[0]["group"], 13);
+        assert_eq!(rows[0]["shielded"], 9);
+        assert_eq!(rows[1]["issued_trait"], "shield");
+        assert_eq!(rows[1]["effective_trait"], "shield");
+        assert_eq!(rows[1]["group"], 10);
+        assert_eq!(rows[1]["shielded"], 13);
+        let same = crate::gear_page::view(&s, "test", Some(old), None).unwrap();
+        assert!(same["find_compare"]["items"][0].get("group").is_none());
+    }
 }
