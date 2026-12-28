@@ -351,7 +351,7 @@ fn журнал_должен_сохранять_новые_отметки_тол
     assert_eq!(compatible, original);
 }
 
-fn copy_with_history(backup: bool) {
+fn archived_history() -> (TempDir, State, Session) {
     let (tmp, _, mut game) = ready();
     let request = preview(&mut game);
     assert_eq!(game.request(request)["page"], "home");
@@ -376,6 +376,11 @@ fn copy_with_history(backup: bool) {
         .find(|r| r.entry.get() == 4)
         .unwrap();
     assert!(fact.evidence.observations.len() >= 2);
+    (tmp, saved, game)
+}
+
+fn copy_with_history(backup: bool) {
+    let (tmp, saved, mut game) = archived_history();
     let id = saved.last.unwrap().reward.unwrap().id;
     if backup {
         game.commit(Command::Pin(id, true)).unwrap();
@@ -456,4 +461,45 @@ fn резерв_должен_обновить_выбор_после_внешне
     assert_eq!(game.state, restored);
     assert_eq!(std::fs::read(current).unwrap(), bytes);
     assert_eq!(std::fs::read(backup).unwrap(), bytes);
+}
+
+#[test]
+fn прежняя_копия_с_историей_должна_предложить_перенос_до_первой_записи() {
+    let (tmp, saved, game) = archived_history();
+    // Старый импорт выбирал обычный слот по версиям путей.
+    let library = &game.profiles.library;
+    let id = library.insert(&saved).unwrap();
+    assert_eq!(id, "slot-2");
+    library.select(&id).unwrap();
+    let source = tmp.path().join(&id);
+    let current = source.join("studio-current.bin");
+    let bytes = std::fs::read(&current).unwrap();
+    let mut reopened = Session::open(tmp.path()).unwrap();
+    let first = |session: &mut Session| {
+        let reply = dispatch(session, 0, 0, ["1", "", "", "", ""]);
+        assert_eq!(reply["page"], "saves");
+        let key = &reply["view"]["preview"]["key"];
+        assert!(key.is_string());
+        json!({"op":"confirm_copy","key":key})
+    };
+    let stale = first(&mut reopened);
+    assert_eq!(reopened.request(json!({"op":"cancel_copy"}))["ok"], true);
+    assert_eq!(reopened.request(stale)["ok"], false);
+    assert_eq!(library.selected().unwrap(), id);
+    assert!(!tmp.path().join("next-2").exists());
+    let mut retry = Session::open(tmp.path()).unwrap();
+    let confirm = first(&mut retry);
+    assert_eq!(retry.request(confirm)["page"], "home");
+    assert_eq!(retry.state, saved);
+    assert_eq!(library.selected().unwrap(), "next-2");
+    let reward = saved.last.unwrap().reward.unwrap().id;
+    assert!(retry.commit(Command::Pin(reward, true)).unwrap());
+    let again = Session::open(tmp.path()).unwrap();
+    assert_eq!(again.state, retry.state);
+    assert_eq!(again.state.journal, saved.journal);
+    assert_eq!(std::fs::read(current).unwrap(), bytes);
+    assert!(!source.join("studio-backup.bin").exists());
+    for name in ["slot-2", "next-1"] {
+        assert_eq!(library.slot(name).unwrap().read().unwrap().unwrap(), saved);
+    }
 }
