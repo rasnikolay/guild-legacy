@@ -176,20 +176,39 @@ fn два_отряда_должны_сохранить_личные_итоги_�
                 },
             );
         }
-        let mut interval = if away {
-            Interval::Away {
-                now: 15,
-                event: Event::Continue,
-            }
-        } else {
-            Interval::Live(1200)
-        };
-        // Не более шести границ исхода. Передаём только остаток того же интервала.
-        for _ in 0..2 * ENCOUNTERS {
-            let rows = fleet
-                .advance(interval, &inputs, (!away).then_some(1))
-                .unwrap();
-            assert!(rows.iter().any(|r| !r.member_reports.is_empty()));
+        // Минутный бюджет, без повторов. Останавливаемся после одного пути
+        // каждой группы и показываем только фактически рассчитанные шаги.
+        use std::time::{Duration, Instant};
+        let mut interval = Interval::Live(1200);
+        let mut elapsed = Duration::ZERO;
+        let mut longest = Duration::ZERO;
+        let mut calls = 0;
+        // На каждую секунду одна порция плюс возможные досрочные границы.
+        for _ in 0..60 + 2 * ENCOUNTERS {
+            let rows = if away {
+                let start = Instant::now();
+                let slices = fleet.away_slice(70, &inputs, 60).unwrap();
+                let duration = start.elapsed();
+                calls += 1;
+                elapsed += duration;
+                longest = longest.max(duration);
+                assert!(
+                    longest <= Duration::from_millis(100) && elapsed <= Duration::from_secs(1),
+                    "Остановка пробы: вызовов {calls}, всего {elapsed:?}, максимум {longest:?}"
+                );
+                slices
+                    .into_iter()
+                    .map(|s| {
+                        assert!(s.stop.is_none());
+                        assert_eq!(s.clock.confirmed_through(), 70);
+                        assert_eq!(s.row.remaining_budget.parts().2, 14_400);
+                        s.row
+                    })
+                    .collect::<Vec<_>>()
+            } else {
+                fleet.advance(interval, &inputs, Some(1)).unwrap()
+            };
+            assert!(rows.iter().any(|r| r.used > 0), "Нет продвижения");
             for row in rows {
                 let id = row.run_id;
                 let index = (id - 1) as usize;
@@ -249,6 +268,13 @@ fn два_отряда_должны_сохранить_личные_итоги_�
         assert_eq!(reports.len(), 2 * usize::from(ENCOUNTERS));
         assert!(reports[&(1, 1)].useful.sweep > 0);
         assert!(reports[&(2, 1)].brace_blocked > 0);
+        if away {
+            println!(
+                "Только Fleet::away_slice, без записи и выдачи: шаги {totals:?}, остатки {:?}, порций {calls}, исходов {}, всего {elapsed:?}, максимум {longest:?}",
+                totals.map(|steps| 14_400 - steps),
+                reports.len()
+            );
+        }
         (totals, reports)
     };
     let live = path(false);
