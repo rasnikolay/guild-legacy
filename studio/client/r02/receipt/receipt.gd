@@ -800,6 +800,8 @@ func _show_battle(report: Variant, members: Array) -> void:
 				recipient.hero_id = link.author_id
 				recipient.button.text = "Итог · %s №%s" % [link.author_name, link.author_id]
 				recipient.button.tooltip_text = recipient.button.text
+			if link.get("previous_room", 0) > 0:
+				recipient.set_meta("cover_contact", Episodes.cover_contact(_attempt, link.previous_room, link.author_id))
 			%Battle.add_child(recipient)
 			%Battle.move_child(recipient, %Battle.get_node("Summary").get_index())
 			recipient.button.pressed.connect(_pick_recipient.bind(recipient))
@@ -823,9 +825,18 @@ func _show_battle(report: Variant, members: Array) -> void:
 func _pick_recipient(row: Recipient) -> void:
 	if _sent or not row.is_visible_in_tree() or _impact.visible or _volley.visible:
 		return
+	var contact: Dictionary = row.get_meta("cover_contact", {})
+	if row.has_meta("cover_contact") and (contact.is_empty()
+			or Episodes.cover_contact(_attempt, contact.room, contact.author) != contact):
+		return
 	for i in _attempt.members.size():
 		if _attempt.members[i].hero_id == row.hero_id and i < _tabs.size() and _tabs[i].visible:
 			_pick_person(i)
+			if not contact.is_empty():
+				for child in %Battle.get_children():
+					if child is Recipient and child.get_meta("cover_contact", {}) == contact:
+						child.button.grab_focus()
+						return
 			_tabs[i].grab_focus()
 			return
 

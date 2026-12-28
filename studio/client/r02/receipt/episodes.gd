@@ -42,7 +42,9 @@ static func rooms(source: Dictionary, for_cover := false) -> Array[Dictionary]:
 
 # У прикрытия нет зависимости от залпа. Проверяем тот же цикл и строй.
 static func _same_party(source: Dictionary, entry: Dictionary) -> bool:
-	if (not _count(source.get("cycle")) or source.cycle <= 0 or not source.get("members") is Array
+	var run: Variant = source.get("run_id", source.get("id"))
+	if (source.get("id", run) != run or source.get("assignment_id", run) != run
+			or not _count(source.get("cycle")) or source.cycle <= 0 or not source.get("members") is Array
 			or source.members.size() != entry.members.size() or not _count(entry.battle.room)
 			or not _count(entry.battle.ticks) or not source.get("battle") is Dictionary
 			or source.get("room") != source.battle.get("room")):
@@ -56,6 +58,23 @@ static func _same_party(source: Dictionary, entry: Dictionary) -> bool:
 				or member.actor_id != current.get("actor_id")):
 			return false
 	return true
+
+
+# Для обратного перехода важен тот же удар в том же зале, даже если
+# участники и номера действий повторились в соседнем зале.
+static func cover_contact(source: Dictionary, room: int, author: String) -> Dictionary:
+	for entry in rooms(source, true):
+		if entry.battle.room != room:
+			continue
+		for member in entry.members:
+			if member.hero_id != author or not member.get("facts") is Dictionary:
+				continue
+			var hit: Variant = member.facts.get("best_guard")
+			if member.facts.get("secondary") != "cover" or not hit is Dictionary or hit.get("by_attack") != "cover":
+				return {}
+			return {"run_id":entry.run_id, "attempt_id":entry.attempt_id, "cycle":entry.cycle,
+				"room":room, "author":author, "hit":hit.duplicate(true)}
+	return {}
 
 
 static func valid_reply(hit: Dictionary) -> bool:

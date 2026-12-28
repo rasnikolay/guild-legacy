@@ -103,7 +103,7 @@ static func cover_links(hero_id: String, members: Array, ticks: int, links: Arra
 		if not received:
 			text = _guard(author, members, ticks)
 		links.append({"text":text, "hero_id":victim.hero_id, "name":victim.name, "kind":"best_guard",
-			"author_id":author.hero_id, "author_name":author.name})
+			"author_id":author.hero_id, "author_name":author.name, "previous_room":int(author.room) if earlier else 0})
 
 
 static func _reply(facts: Dictionary, ticks: int) -> String:
