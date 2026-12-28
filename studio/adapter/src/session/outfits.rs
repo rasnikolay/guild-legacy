@@ -126,3 +126,81 @@ fn loadout_offer(
     }
     Ok(offer)
 }
+
+#[cfg(test)]
+mod role_tests {
+    use super::*;
+    use guild_systems::{
+        campaign::{FOUNDER, State},
+        loadouts::Loadout,
+        skills::Secondary,
+    };
+
+    fn trained() -> State {
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s.skills.training = true;
+        for (preset, name, skill) in [
+            (Preset::First, "А", Secondary::Sweep),
+            (Preset::Second, "Б", Secondary::BraceHit),
+        ] {
+            let mut set = Loadout::capture(name, s.inventory.equipped(FOUNDER).unwrap());
+            set.selection.secondary = Some(skill);
+            s.loadouts[0].save(preset, set, &s.inventory).unwrap();
+        }
+        s.loadouts[0].activate(Preset::First);
+        s
+    }
+
+    #[test]
+    fn примерка_должна_совпасть_с_применением_в_обе_стороны() {
+        let mut s = trained();
+        let initial = s.clone();
+        for (preset, before, after) in [
+            (Preset::Second, "sweeper", "defender"),
+            (Preset::First, "defender", "sweeper"),
+        ] {
+            let plan = Plan::new(&s, FOUNDER, preset, None).unwrap();
+            let original = s.clone();
+            let offer = loadout_offer(&s, &plan, "test", false).unwrap();
+            assert_eq!(s, original);
+            assert_eq!(offer["role_before"]["id"], before);
+            assert_eq!(offer["role_after"]["id"], after);
+            assert_eq!(offer["before"], offer["after"]);
+            assert_ne!(offer["before_skills"], offer["after_skills"]);
+            s = s
+                .apply(s.revision, Command::Loadout(Box::new(plan.clone())))
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                offer["role_after"],
+                crate::company::identity::role(&s, FOUNDER)
+            );
+            assert_eq!(s.inventory, initial.inventory);
+            assert_eq!(s.skills, initial.skills);
+            assert_eq!(s.treasury, initial.treasury);
+            assert!(loadout_offer(&s, &plan, "old", false).is_err());
+        }
+    }
+
+    #[test]
+    fn запись_не_должна_предлагать_смену_роли() {
+        let mut s = trained();
+        let plan = Plan::new(&s, FOUNDER, Preset::Second, Some("В")).unwrap();
+        let offer = loadout_offer(&s, &plan, "test", false).unwrap();
+        assert_eq!(offer["save"], true);
+        assert!(offer.get("role_before").is_none() && offer.get("role_after").is_none());
+        let current = crate::company::identity::role(&s, FOUNDER);
+        assert!(plan.apply(&mut s).unwrap());
+        assert_eq!(current, crate::company::identity::role(&s, FOUNDER));
+        assert_eq!(s.loadouts[0].get(Preset::Second).name, "В");
+    }
+
+    #[test]
+    fn занятость_должна_отменить_примерку() {
+        let s = trained();
+        let plan = Plan::new(&s, FOUNDER, Preset::Second, None).unwrap();
+        let busy = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+        assert!(Plan::new(&busy, FOUNDER, Preset::Second, None).is_err());
+        assert!(loadout_offer(&busy, &plan, "old", false).is_err());
+    }
+}
