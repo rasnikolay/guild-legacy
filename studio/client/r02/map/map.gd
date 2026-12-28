@@ -110,6 +110,7 @@ var _orders_enabled := false
 var _research := {}
 var _order := {}
 var _order_slots := []
+var _order_notice := ""
 var _order_route := Vector2i(-1, -1)
 var _order_key := ""
 var _order_command := {}
@@ -409,6 +410,7 @@ func discard() -> void:
 	_cycles.clear()
 	_map_runs = []
 	_map_focus = {}
+	_order_notice = ""
 	_goal = {}
 	_set_target = {}
 	_party.discard()
@@ -490,6 +492,7 @@ func present(view: Dictionary) -> void:
 		_comparison.invalidate("Карта обновилась. Проверьте строй и выберите набор заново.")
 	_research = view.focus if view.get("until_focus_enabled", false) and view.get("focus") is Dictionary else {}
 	if not keep or not _orders_enabled:
+		_order_notice = "Заказ снят · больше недоступен." if keep and not _order.is_empty() else ""
 		_order = {}
 	refresh_live(view, true)
 	_message = view.get("message", "")
@@ -934,6 +937,7 @@ func _return_from_party() -> void:
 	_show_party()
 	_show_opening(_routes[_selected])
 	_refresh()
+	_choice_notice()
 	if _resume_place.x >= 0:
 		var pair := _resume_place
 		_resume_place = Vector2i(-1,-1)
@@ -1065,6 +1069,7 @@ func _select(index: int) -> void:
 	_details.scroll_vertical = 0
 	_refresh()
 	_status(_retry_message(route) if _retrying else _message)
+	_choice_notice()
 
 
 func _show_opening(route: Dictionary) -> void:
@@ -1130,6 +1135,21 @@ func _status(text: String, error: bool = false) -> void:
 	_notice.scroll_vertical = 0
 
 
+func _choice_notice() -> void:
+	var lines := PackedStringArray()
+	if not _order_notice.is_empty():
+		lines.append(_order_notice)
+	if not _goal.is_empty() and not _routes.is_empty() and _goal_index(_routes[_selected]) < 0:
+		lines.append("Защита не действует · другой путь или сложность." if _goal.route != selection() else "Добыча изменилась · выберите цель заново.")
+	if lines.is_empty():
+		return
+	var note := " ".join(lines)
+	_status(note,true)
+	if _chapter.visible and not _depart.disabled:
+		_chapter.state.text = note
+		_chapter.state.tooltip_text = note
+
+
 func _mark_goal(index: int) -> void:
 	if not _set_target.is_empty():
 		_reopen = "clear"
@@ -1151,6 +1171,7 @@ func _identity(route: Dictionary, index: int) -> Dictionary:
 	# Ключ живёт только до следующего ответа карты. Не переносим его в цель.
 	var item: Dictionary = route.loot[index].duplicate()
 	item.erase("goal_key")
+	item.erase("normal_percent")
 	return {"route":Navigator.pair(route), "version":route.get("grant_version", 1),
 		"index":index, "item":item}
 
@@ -1232,7 +1253,8 @@ func _refresh() -> void:
 	elif popup.item_count == 2:
 		popup.add_item("Открыть связку", 2)
 	_remember.disabled = _depart.disabled
-	if _order_route != selection() or _order_slots != _party.slots:
+	if not _order.is_empty() and (_order_route != selection() or _order_slots != _party.slots):
+		_order_notice = "Заказ снят · изменился путь или сложность." if _order_route != selection() else "Заказ снят · изменился строй."
 		_order = {}
 	_order_button.visible = _orders_enabled and selection() in [Vector2i(4, 0), Vector2i(7, 0)] and _active < 0
 	$Page/GoalTitle.visible = not _chapter.visible and not _order_button.visible
@@ -1396,6 +1418,7 @@ func receive_orders(view: Dictionary) -> void:
 
 
 func _pick_order(row: Dictionary) -> void:
+	_order_notice = ""
 	_order = row
 	_order_slots = _party.slots.duplicate()
 	_order_route = selection()
@@ -1915,8 +1938,10 @@ func _show_places(index: int) -> void:
 	if _stale:
 		context.focus = {}
 		context.runs = []
-	if _stale or not _party.retry_problem.is_empty() or not _order.is_empty():
+	if _stale or not _party.retry_problem.is_empty():
 		context.slots = []
+	if not _order.is_empty():
+		context.ordered_pair = _order_route
 	_places.open(_routes,index,_edges,_party.members(),_party._snapshot,%Company.visible and not %Company.disabled,context)
 
 
@@ -1925,7 +1950,7 @@ func _inspect_opening(index: int) -> void:
 		return
 	var route: Dictionary = _routes[index]
 	for row: Dictionary in [route,_places.normal_route(route)]:
-		if not row.get("risk") is Dictionary or not row.unlocked or row.key.is_empty() or _places.final_shield(row) >= 0:
+		if row.is_empty() or _places._context.get("ordered_pair") == Navigator.pair(row) or not row.get("risk") is Dictionary or not row.unlocked or row.key.is_empty() or _places.final_shield(row) >= 0:
 			continue
 		if "pending" in _place_queries.values():
 			return

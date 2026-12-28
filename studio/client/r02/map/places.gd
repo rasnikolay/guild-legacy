@@ -329,6 +329,8 @@ static func _amount(value: int, base: Variant) -> String:
 
 
 func final_shield(route: Dictionary) -> int:
+	if route.is_empty() or _context.get("ordered_pair") == Navigator.pair(route):
+		return -1
 	var slots: Array = _context.get("slots",[])
 	if slots.size() != 5 or slots.count("") == 5:
 		return -1
@@ -348,7 +350,7 @@ func _workshop_facts(route: Dictionary) -> bool:
 			continue
 		var mining: bool = option.order == "mining"
 		_line("Для вещи №%s · %s" % [trip.item_id,trip.rank],GOLD,"focus")
-		_line("Нужен заказ «Добыча»" if mining else "Без заказа · ручной разбор",Interface.IVORY)
+		_line("Заказ «Забрать сплав» вручную" if mining else "Без заказа · ручной разбор",Interface.IVORY)
 		_line("Победа с заказом · +1 сплав" if mining else "Разберите свободную находку",GREEN,"alloy" if mining else "metal",true)
 		var chance := ("%.1f" % (float(option.three_tenths) / 10.0)).replace(".",",")
 		_line("%s перчатки · %d%%" % ["Синие" if mining else "Серые",option.percent],Interface.IVORY,"choice",true)
@@ -436,7 +438,7 @@ func _show_facts(route: Dictionary) -> void:
 			if need.metal:
 				parts.append("%d металла" % need.metal)
 			_line("Останется добыть " + ", ".join(parts) if not parts.is_empty() else "На цель хватит после победы",GREEN,"focus",true)
-			var together := joint(_context.get("focus",{}),route,_context.get("runs",[]))
+			var together := joint(_context.get("focus",{}),route,_context.get("runs",[])) if _context.get("ordered_pair") != Navigator.pair(route) else {}
 			if not together.is_empty():
 				_line("Две победы покроют цену · ещё %d золота от отряда в пути" % together.gold,GREEN,"focus",true)
 	else:

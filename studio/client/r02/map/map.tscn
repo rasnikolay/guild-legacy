@@ -72,7 +72,7 @@ alignment = 2
 
 [node name="NewLabel" type="Label" parent="Page/Tempo"]
 layout_mode = 2
-text = "Новое подземелье"
+text = "Темп · новые"
 
 [node name="New" type="OptionButton" parent="Page/Tempo"]
 custom_minimum_size = Vector2(90, 44)
@@ -81,7 +81,7 @@ accessibility_name = "Скорость нового подземелья"
 
 [node name="ClearedLabel" type="Label" parent="Page/Tempo"]
 layout_mode = 2
-text = "Пройденное"
+text = "Пройденные"
 
 [node name="Cleared" type="OptionButton" parent="Page/Tempo"]
 custom_minimum_size = Vector2(90, 44)
