@@ -28,10 +28,10 @@ static var _cuff_edge := PackedVector2Array([Vector2(-4, -2), Vector2(-2, -3.4),
 # Cuff profiles in the forearm plate's local space, with the elbow at zero.
 static var _ribbed_rim := PackedVector2Array([Vector2(-5, 0), Vector2(-3, -3),
 		Vector2(-1.6, -0.5), Vector2(0, -4), Vector2(1.6, -0.5), Vector2(3, -3),
-		Vector2(5, 0), Vector2(4, 5), Vector2(0, 7), Vector2(-4, 5), Vector2(-5, 0)])
+		Vector2(5, 0), Vector2(4, 5), Vector2(0, 7), Vector2(-4, 5)])
 static var _folded_rim := PackedVector2Array([Vector2(-5, 0), Vector2(-3, -2.5),
 		Vector2(3, -2.5), Vector2(5, 0), Vector2(4, 5), Vector2(0, 7),
-		Vector2(-4, 5), Vector2(-5, 0)])
+		Vector2(-4, 5)])
 
 const SIZE := 1.90
 const STEP := 40.0 / SIZE
@@ -759,7 +759,16 @@ func _sword_cuff() -> void:
 	var ribbed := _gloves_trim == GLOVES_TRIM["j"]
 	var rim := _ribbed_rim if ribbed else _folded_rim
 	draw_colored_polygon(rim, (BLUE if ribbed else RUST) * _tint)
-	draw_polyline(rim, OUTLINE * _tint, 1.8, true)
+	draw_polyline(rim, OUTLINE * _tint, 1.2, true)
+	_line(rim[-1], rim[0], 1.2, OUTLINE)
+	# Repeat the bag relief on the larger surface, clear of the pommel.
+	if ribbed:
+		_line(Vector2(-3, -2), Vector2(-3, 3), 1.65, SILVER)
+		_line(Vector2(0, -3), Vector2(0, 5), 1.8, GLINT)
+		_line(Vector2(3, -2), Vector2(3, 3), 1.65, SILVER)
+	else:
+		_line(Vector2(-3, -1.5), Vector2(3, -1.5), 1.6, LIGHT)
+		_stud(Vector2(0, 2.5), 2.6)
 
 
 func _sleeve(shoulder: Vector2, joint: Vector2) -> void:
@@ -784,13 +793,7 @@ func _hand(at: Vector2, angle: float) -> void:
 	if _gloves_trim != Vector2.ZERO:
 		_axes(at, angle, Vector2.ONE * 0.52)
 		_trim(_gloves_trim)
-		_axes(at, angle)
-		if _gloves_trim == GLOVES_TRIM["k"]:
-			_line(Vector2(-3, -1), Vector2(3, -1), 4.0, Color("#c77639"))
-			_line(Vector2(-3, -2), Vector2(2, -2), 1.5, LIGHT)
-		else:
-			for x: float in [-2.5, 0, 2.5]:
-				_line(Vector2(x, -3), Vector2(x - 0.6, 0), 1.4, SILVER)
+
 
 
 func _baldric() -> void:
