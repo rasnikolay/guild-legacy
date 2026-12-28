@@ -20,6 +20,14 @@ pub enum Reaction {
     Defense,
 }
 
+pub(super) fn valid_reserve(primary: Option<Secondary>, reserve: Secondary) -> bool {
+    use Secondary::{BraceHit, Sweep};
+    matches!(
+        (primary, reserve),
+        (Some(Sweep), BraceHit) | (Some(BraceHit), Sweep)
+    )
+}
+
 impl Plan {
     fn choices<T: Copy>(
         &self,
@@ -61,13 +69,7 @@ impl Plan {
         if !self.reserve_by_hero.is_empty() {
             return Err("Резерв уже закреплён.".into());
         }
-        use Secondary::{BraceHit, Sweep};
-        self.reserve_by_hero = self.choices(input, |b, r| {
-            matches!(
-                (b.secondary, r),
-                (Some(Sweep), BraceHit) | (Some(BraceHit), Sweep)
-            )
-        })?;
+        self.reserve_by_hero = self.choices(input, |b, r| valid_reserve(b.secondary, r))?;
         Ok(self)
     }
 

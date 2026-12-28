@@ -45,6 +45,12 @@ pub struct ShieldBreak {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DecisionFacts {
+    /// Ячейки на момент отправки. Отсутствие в старой строке не доказывает
+    /// пустую ячейку. Количество применений остаётся в BattleReport.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary: Option<Secondary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserve: Option<Secondary>,
     pub hp_dealt: u32,
     pub shield_removed: u32,
     /// None означает прежний отчёт, где количество контактов не измеряли.
@@ -73,6 +79,9 @@ impl DecisionFacts {
         let loss: u64 = rows.iter().map(|r| u64::from(r.hp_loss)).sum();
         let contacts: u64 = rows.iter().map(|r| u64::from(r.contacts)).sum();
         self.rear_loss <= report.flank.hp_loss
+            && self
+                .reserve
+                .is_none_or(|r| options::valid_reserve(self.secondary, r))
             && self.rear_reply.is_none_or(|reply| reply.valid(self))
             && self.best_heal.is_none_or(|heal| heal.valid())
             && self.heavy_stagger.is_none_or(HeavyStagger::valid)
@@ -108,6 +117,8 @@ impl Arena {
             .heroes
             .iter()
             .map(|h| DecisionFacts {
+                secondary: h.build.and_then(|b| b.secondary),
+                reserve: self.plan.reserve_for(h.id()),
                 shield_left,
                 shield_break: last.and_then(|(actor, hit)| (actor == h.actor).then_some(hit)),
                 guard_equipped: h

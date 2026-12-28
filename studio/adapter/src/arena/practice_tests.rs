@@ -386,3 +386,79 @@ fn выбор_приёма_должен_различать_исключение_
         .unwrap();
     assert!(json!(preview).get("secondary_excluded").is_none());
 }
+
+#[test]
+fn выбор_приёма_должен_связать_два_совпавших_блока_с_одним_прикрытием() {
+    let mut second = starter(2);
+    second.1.secondary = Some(Secondary::Cover);
+    let id = second.1.hero_id;
+    let plan = plan_for(practice(0), 1, vec![starter(1), second]);
+    assert_eq!(plan.comparison(id).unwrap().secondary_excluded, None);
+    let mut a = plan.start().unwrap();
+    let mut events = Vec::new();
+    a.run(87, Some(&mut events));
+    let blocks = events
+        .iter()
+        .filter(|e| e["tick"] == 86 && e.get("cover_action_id").is_some())
+        .collect::<Vec<_>>();
+    assert_eq!(blocks.len(), 2);
+    assert_eq!(blocks[0]["cover_action_id"], blocks[1]["cover_action_id"]);
+    assert_eq!(a.visible.heroes[1].school_uses[0], 1);
+    a.run(500, Some(&mut events));
+    // Урон самого Прикрытия тоже полезен. Один action_id учитывается
+    // однажды, даже когда его защита затем поглотила оба удара.
+    let actions = events
+        .iter()
+        .filter_map(|e| {
+            if e["kind"] == "contact" && e["attack"] == "cover" && e["damage"].as_u64()? > 0 {
+                e["action_id"].as_u64()
+            } else {
+                e.get("cover_action_id")?.as_u64()
+            }
+        })
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(actions.len(), 2);
+    let rows = a.member_reports();
+    assert_eq!(rows[1].hero_id, id);
+    assert_eq!(a.decision_facts()[1].secondary, Some(Secondary::Cover));
+    assert_eq!(rows[0].school_uses[0], 0);
+    assert_eq!(rows[1].school_uses[0] as usize, actions.len());
+}
+
+#[test]
+fn выбор_приёма_должен_сохранить_автора_резерва_и_причину_нулевого_счёта() {
+    let team = (1..=3)
+        .map(|id| preview_tests::early(id, id == 1))
+        .collect::<Vec<_>>();
+    for (room, count, reason, uses) in [(1, 3, "volley_end", 0), (3, 2, "single_target", 1)] {
+        let plan = plan_for(practice(0), room, team[..count].to_vec())
+            .with_reserves(vec![(FOUNDER, Secondary::BraceHit)])
+            .unwrap();
+        let preview = plan.comparison(FOUNDER).unwrap();
+        assert_eq!(preview.secondary_excluded, Some(reason));
+        assert_eq!(
+            preview.reserve_excluded,
+            (room == 1).then_some("volley_end")
+        );
+        let mut a = plan.start().unwrap();
+        a.run(15, None);
+        let mut a = plan.restore(&a.checkpoint()).unwrap();
+        a.run(240, None);
+        let facts = a.decision_facts();
+        let row = &a.member_reports()[0];
+        assert_eq!(row.hero_id, FOUNDER);
+        assert_eq!((row.useful.sweep, row.useful.brace_hit), (0, uses));
+        assert_eq!(facts[0].secondary, Some(Secondary::Sweep));
+        assert_eq!(facts[0].reserve, Some(Secondary::BraceHit));
+        assert_eq!(facts[1].reserve, None);
+        assert!(facts[0].consistent_with(&a.threat_reports()[0]));
+    }
+}
+
+#[test]
+fn выбор_приёма_не_должен_приписывать_ячейку_старому_отчёту() {
+    let old = json!(DecisionFacts::default());
+    assert!(old.get("secondary").is_none() && old.get("reserve").is_none());
+    let facts: DecisionFacts = serde_json::from_value(old).unwrap();
+    assert_eq!((facts.secondary, facts.reserve), (None, None));
+}
