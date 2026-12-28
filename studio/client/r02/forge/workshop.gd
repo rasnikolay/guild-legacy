@@ -8,6 +8,7 @@ const GuildUI := preload("res://r02/insignia/interface.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Nav := preload("res://studio/navigation.gd")
 const Art := preload("res://r02/gear/art.gd")
+const Details := preload("res://r02/forge/details.gd")
 const MODES := ["alloy_sharpen", "reforge"]
 const TITLES := ["Заточка со сплавом", "Смена свойства"]
 var _view := {}
@@ -75,6 +76,7 @@ func _button(box: Rect2, callback: Callable, primary := false) -> Button:
 
 
 func present(view: Dictionary, mode: int) -> void:
+	var returning := not _offer.is_empty() and _view.get("item_id") == view.get("item_id")
 	_view = view
 	_mode = mode
 	_pending = false
@@ -83,7 +85,9 @@ func present(view: Dictionary, mode: int) -> void:
 	_stale = false
 	_render(_refresh_error if not _refresh_error.is_empty() else view.get("message", ""))
 	_refresh_error = ""
-	if _compare.visible and not _compare.disabled:
+	if returning and _offer.is_empty():
+		_tabs[_mode].grab_focus()
+	elif _compare.visible and not _compare.disabled:
 		_compare.grab_focus()
 	else:
 		_back.grab_focus()
@@ -168,7 +172,7 @@ func _render(message := "") -> void:
 	if _mode == 0:
 		lines.append("Один сплав заменит один металл только в этой заточке.")
 	else:
-		lines.append("Два разных чертежа открывают смену свойства свободного синего клинка. Заточка и закрепление сохранятся в обоих наборах.")
+		lines.append("Два разных чертежа открывают смену свойства свободного синего клинка. Заточка и закрепление сохранятся.")
 	if row.has("before"):
 		var context: String = "Если надеть" if _view.get("owner_id") == "" else "На герое"
 		lines.append("%s · №%s %s\nДо изменения   %s\nПосле изменения   %s" % [
@@ -179,6 +183,11 @@ func _render(message := "") -> void:
 			lines.append(left)
 		elif not row.allowed:
 			lines.append("Не хватает · золото %s, металл %s, сплав %s" % [row.missing_gold, row.missing_metal, row.missing_alloy])
+		var impact := Details.set_impact(_view, row.allowed)
+		if not impact.is_empty():
+			if review:
+				impact += "\nОтмена оставит вещь и снаряжение без изменений."
+			lines.append(impact)
 	if not str(row.get("reason", "")).is_empty():
 		lines.append(row.reason)
 	var trip := _comparison()

@@ -17,6 +17,17 @@ func _init(heading: Font) -> void:
 	_heading = heading
 
 
+static func set_impact(view: Dictionary, changing: bool) -> String:
+	var protection := Art.set_protection(view)
+	if protection.is_empty():
+		return ""
+	if changing:
+		protection += "\nПосле оплаты вещь %s изменится во всех этих наборах. Копии не будет." % ItemUI.number(view)
+	if view.get("current_sets") is String:
+		protection += "\n" + str(view.current_sets)
+	return protection
+
+
 func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result: String, alternative: String) -> void:
 	_clear(body, 1)
 	var title := _row(body, 44)
@@ -32,7 +43,7 @@ func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result:
 		if not balances.is_empty():
 			_cell(receipt, "  ·  ".join(balances), 18, PAPER, 1, true)
 	_cell(body, view.get("details", ""), 17, MUTED)
-	var protection := Art.set_protection(view)
+	var protection := set_impact(view, result.is_empty() and offer.get("allowed") == true)
 	if not protection.is_empty():
 		_cell(body, protection, 17, GOLD)
 	_line(body)
