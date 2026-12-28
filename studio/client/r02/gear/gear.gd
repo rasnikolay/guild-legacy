@@ -302,6 +302,8 @@ func income_changed(home: Dictionary) -> void:
 	if _receipt.is_empty() or home.get("revision") == _revision:
 		return
 	_settled_revision = str(home.get("revision", ""))
+	if _sets.visible:
+		_sets.invalidate_reference()
 	_message("Зал завершён. Перед записью заново сверим набор и вещи.", Art.GOLD)
 
 

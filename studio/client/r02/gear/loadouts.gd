@@ -246,6 +246,8 @@ func _render() -> void:
 	_save.visible = not reviewing
 	_apply.visible = not reviewing
 	_confirm.visible = reviewing
+	_confirm.disabled = false
+	_full.disabled = false
 	_full.visible = reviewing and not _reference.is_empty()
 	_full.text = "Только замена" if _expanded else "Весь набор"
 	if reviewing:
@@ -431,8 +433,18 @@ func _preview(save: bool) -> void:
 	_send(request)
 
 
+func invalidate_reference() -> void:
+	if _pending or _reference.is_empty() or _offer.is_empty():
+		return
+	_confirm.disabled = true
+	_full.disabled = true
+	_reason.text = "Зал завершён. Вернитесь по Esc и заново проверьте замену."
+	_navigation()
+	_back.grab_focus()
+
+
 func _commit() -> void:
-	if not _pending and not _offer.is_empty():
+	if not _pending and not _confirm.disabled and not _offer.is_empty():
 		_committing = true
 		_send({"op":"confirm", "key":_offer.key})
 
