@@ -339,8 +339,15 @@ func open(hero_id := "") -> void:
 	_render()
 
 
-func resume_comparison() -> void:
+func resume_comparison(hero_id := "", preset := -1) -> void:
 	show()
+	if hero_id == _chosen and preset in [0,1] and not _stale and not _gear.disabled and _sets[preset].visible:
+		_show_loadout()
+		if _sets[preset].disabled:
+			_show_set(preset)
+		else:
+			_sets[preset].grab_focus()
+		return
 	if _compare.disabled:
 		_back.grab_focus()
 	else:

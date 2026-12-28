@@ -642,7 +642,7 @@ func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1
 		problem = hero.reason
 	$Page.hide()
 	_party.hide()
-	_comparison.open(route, _party.slots, hero, room, problem, report, _blade_enabled, _watch_enabled)
+	_comparison.open(route, _party.slots, hero, room, problem, report, _blade_enabled, _watch_enabled, _party._snapshot)
 
 
 func _open_cycles() -> void:
@@ -729,7 +729,7 @@ func _close_comparison() -> void:
 	elif _from_report:
 		_close()
 	else:
-		_party.resume_comparison()
+		_party.resume_comparison(_comparison._request.get("hero_id", ""), _comparison.return_preset)
 
 
 func prepare_group(goal: Dictionary, focus: Variant) -> void:

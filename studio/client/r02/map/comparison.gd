@@ -13,6 +13,8 @@ var _volley := Volley.new()
 var _inspect := Button.new()
 var _rows := []
 var _who := ""
+var return_preset := -1
+var _from_editor := false
 var _heading := Label.new()
 var _note := Label.new()
 var _back := Button.new()
@@ -40,6 +42,7 @@ func _ready() -> void:
 	_place(_heading, Rect2(40, 22, 878, 54))
 	_heading.add_theme_font_size_override("font_size", 25)
 	_heading.clip_text = true
+	_heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_place(_back, Rect2(942, 22, 298, 54))
 	_back.pressed.connect(leave)
 	for i in 3:
@@ -61,10 +64,12 @@ func _ready() -> void:
 		style.set_content_margin_all(18)
 		panel.add_theme_stylebox_override("normal", style)
 		panel.focus_mode = FOCUS_ALL
+		panel.focus_entered.connect(_mark_column.bind(i))
 		_columns.append(panel)
 		var watch := Button.new()
 		_place(watch, Rect2(40 + 610 * i, 168, 590, 44))
 		watch.clip_text = true
+		watch.focus_entered.connect(_mark_column.bind(i))
 		watch.pressed.connect(_choose_watch.bind(i))
 		watch.hide()
 		_watch.append(watch)
@@ -108,7 +113,9 @@ func _place(node: Control, rect: Rect2) -> void:
 
 
 func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem: String,
-		report: bool, sharpen_return_enabled := false, sweep_watch_enabled := false) -> void:
+		report: bool, sharpen_return_enabled := false, sweep_watch_enabled := false, home: Dictionary = {}) -> void:
+	return_preset = -1
+	_from_editor = not report
 	_watch_enabled = sweep_watch_enabled
 	_return_enabled = sharpen_return_enabled
 	_focus_blade = false
@@ -117,7 +124,11 @@ func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem:
 		_volley.leave()
 	_who = hero.get("name", "")
 	_back.text = "К итогу   Esc" if report else "К отряду   Esc"
-	_heading.text = "Сравнение · %s · %s · %s" % [hero.get("name", "Герой"), route.title, Navigator.condition(route)]
+	var current := _current_role(home, hero.get("id", ""))
+	var label: String = hero.get("name", "Герой")
+	if not current.is_empty():
+		label = "№%s %s · сейчас %s" % [hero.id, label, current]
+	_heading.text = "Сравнение · %s · %s · %s" % [label, route.title, Navigator.condition(route)]
 	_heading.tooltip_text = _heading.text
 	_route = Vector2i(int(route.id), int(route.difficulty))
 	_request = {"op":"compare_sets", "key":route.key, "slots":slots.duplicate(), "hero_id":hero.get("id",""), "room":room}
@@ -130,6 +141,24 @@ func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem:
 		_back.grab_focus()
 	else:
 		_query(room)
+
+
+static func _current_role(home: Dictionary, hero_id: String) -> String:
+	if hero_id.is_empty():
+		return ""
+	var found: Array = home.get("heroes", []).filter(func(row): return row.get("id") == hero_id)
+	if found.size() != 1 or not found[0].get("role") is Dictionary:
+		return ""
+	return found[0].role.get("title", "")
+
+
+func _mark_column(i: int) -> void:
+	if not _waiting and not _stale and _rows.size() == 2:
+		var preset: Variant = _rows[i].get("preset")
+		if preset in [0,1] and preset != _rows[1-i].get("preset"):
+			return_preset = int(preset)
+			if _from_editor:
+				_back.text = "К набору №%d   Esc" % (return_preset + 1)
 
 
 func _clear() -> void:
@@ -177,6 +206,9 @@ func _controls() -> void:
 
 
 func invalidate(message: String) -> void:
+	return_preset = -1
+	if _from_editor:
+		_back.text = "К отряду   Esc"
 	_stale = true
 	if _volley.visible:
 		_volley.leave()
@@ -214,8 +246,18 @@ func receive(view: Dictionary, error := "", current_slots: Variant = null) -> bo
 		var panel := _columns[i]
 		panel.size.y = 330 if _blade.visible else (458 if _inspect.visible else 518)
 		panel.push_color(Color("#ffda99"))
-		panel.add_text("%d · %s\n\n" % [int(row.preset) + 1, row.name])
+		panel.add_text("%d · %s" % [int(row.preset) + 1, row.name])
 		panel.pop()
+		if row.get("role") is Dictionary:
+			if row.get("matches_current") == true:
+				panel.push_color(Color("#9be1bb"))
+				panel.add_text("   ·   Как сейчас")
+				panel.pop()
+			panel.push_color(Color("#ffda99"))
+			panel.add_text("\n" + row.role.title)
+			panel.pop()
+			panel.add_text("  ·  " + row.role.effect)
+		panel.add_text("\n\n")
 		var sweep := _sweep(row, _request, _route)
 		if (_watch_enabled and not sweep.is_empty() and (row.preset == 0 or row.preset == 1)
 				and row.preset != view.sets[1 - i].get("preset")):
