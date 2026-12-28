@@ -7,6 +7,8 @@ const LIGHT := Color("ffe3a3")
 const ICE := Color("adede0")
 const GLYPHS := {
 	"shield": '<path fill="#ffe5ae" d="M1 4L10 1L19 4L15 7L19 8L17 14L10 19L3 14Z"/><path fill="#865034" d="M4 6L9 4V15L5 12Z"/><path fill="#35465d" d="M11 4L15 5L12 8L16 10L15 12L11 15Z"/>',
+	# A through-cut remains visible at 1× even without the forecast colour.
+	"shield_open": '<path fill="#ffe5ae" d="M1 4L9 1L6 9L10 10L5 16L2 13ZM14 2L19 4L18 13L10 19L15 9L11 8Z"/><path fill="#865034" d="M3 5L6 4L4 10L7 11L5 13L4 12Z"/><path fill="#35465d" d="M15 5L17 6L16 11L14 7Z"/>',
 	"danger": '<path fill="#ffae80" d="M10 1L19 17H1Z"/><path fill="#091722" d="M9 6H11V11H9ZM9 13H11V15H9Z"/>',
 	"choice": '<path stroke="#ffe3a3" stroke-width="2.2" fill="none" d="M10 18V12L4 8V4M10 12L16 8V4"/><circle fill="#ffe3a3" cx="4" cy="4" r="2.4"/><circle fill="#ffe3a3" cx="16" cy="4" r="2.4"/>',
 }
