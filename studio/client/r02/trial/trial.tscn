@@ -75,8 +75,9 @@ offset_right = 372.0
 offset_bottom = 74.0
 theme_override_colors/font_color = Color(1, 0.908, 0.744, 1)
 theme_override_fonts/font = SubResource("Heading")
-theme_override_font_sizes/font_size = 38
-text = "Тренировка"
+theme_override_font_sizes/font_size = 26
+text = "Пробный бой"
+tooltip_text = "Без наград"
 vertical_alignment = 1
 
 [node name="Single" type="Button" parent="Board"]

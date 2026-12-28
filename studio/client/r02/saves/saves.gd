@@ -51,7 +51,7 @@ func _ready() -> void:
 	_empty = _board.label(_board, "Кампаний пока нет", Rect2(48, 402, 544, 40), 22, Board.SOFT)
 	_empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title = _board.label(_board, "", Rect2(648, 103, 576, 44), 24, Board.PAPER, true)
-	_new = _board.action("Новая игра", Rect2(48, 530, 264, 52), _start_form)
+	_new = _board.action("Новая кампания", Rect2(48, 530, 264, 52), _start_form)
 	_import = _board.action("Принять файл", Rect2(328, 530, 264, 52), _choose_file.bind(false))
 	_backup = _board.action("Проверить резерв", Rect2(648, 462, 280, 52), _request_row.bind("backup"))
 	_export = _board.action("Экспортировать", Rect2(944, 462, 280, 52), _choose_file.bind(true))
@@ -86,7 +86,7 @@ func _build_form() -> void:
 		Rect2(648, 421, 576, 36), 18, Board.SOFT)
 	_board.label(_form, "Остальные кампании сохранятся.",
 		Rect2(648, 458, 576, 36), 18, Board.SOFT)
-	_create = _board.action("Начать игру", MAIN, _submit_form, true)
+	_create = _board.action("Создать гильдию", MAIN, _submit_form, true)
 	_guild.text_submitted.connect(_founder.grab_focus.unbind(1))
 	_founder.text_submitted.connect(_submit_form.unbind(1))
 
@@ -220,7 +220,7 @@ func _refresh(source := "") -> void:
 			_paragraph("Просмотр устарел. Отмените его и выберите источник снова.", Board.ALERT)
 	elif _board.empty:
 		_title.text = "Первая кампания"
-		_heading("Новая игра")
+		_heading("Новая кампания")
 		_paragraph("Дайте имя основателю и назовите гильдию. Первый поход начнётся только по вашей команде.")
 		_heading("Принять файл")
 		_paragraph("Для готовой кампании выберите файл .glsave или .glstudio. Сначала вы увидите его описание.")

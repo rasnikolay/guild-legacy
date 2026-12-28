@@ -86,7 +86,7 @@ func _ready() -> void:
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary.max_lines_visible = 3
 	_summary.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_command("begin", "Выбрать поход", Rect2(48, 376, 476, 60), true)
+	_command("begin", "Выбрать путь", Rect2(48, 376, 476, 60), true)
 	_command("map", "Карта", Rect2(360, 376, 164, 60))
 	_buttons.map.hide()
 	_command("preset_open", "Связка", Rect2(360, 376, 164, 60))
@@ -97,7 +97,8 @@ func _ready() -> void:
 	_command("progress", "Развитие", Rect2(48, 500, 232, 44))
 	_command("receipt", "Итоги", Rect2(292, 500, 232, 44))
 	_buttons.receipt.hide()
-	_command("trial", "Тренировка", Rect2(48, 552, 232, 44))
+	_command("trial", "Пробный бой", Rect2(48, 552, 232, 44))
+	_buttons.trial.tooltip_text = "Без наград"
 	_command("journal", "Справочник", Rect2(292, 552, 232, 44))
 	_info = _label("Готовим кампанию…", Rect2(48, 612, 476, 94), 17, MUTED)
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -492,7 +493,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 			text.text = share.caption + "\n" + share.names + " · " + str(group.get("title", ""))
 		text.tooltip_text = text.text
 	var active := int(data.room) > 0 and not data.has("runs")
-	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Выбрать поход"
+	_buttons.begin.text="Продолжить  ·  %d / 3" % data.room if active else "Выбрать путь"
 	_buttons.preset_open.visible = not active and data.get("has_preset", false)
 	_buttons.begin.size.x = 300 if active or _buttons.preset_open.visible else 476
 	_buttons.begin.tooltip_text = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"

@@ -89,17 +89,18 @@ func describe(company: Dictionary, slots: Array, stale: bool) -> void:
 		names[hero.id] = hero.name
 		if not str(hero.get("reason", "")).is_empty():
 			reasons.append(hero.name + " · " + hero.reason)
-	var team := PackedStringArray()
+	var empty := true
 	for i in 5:
 		var id: String = slots[i] if slots.size() == 5 else ""
 		var who: String = names.get(id, "№" + id) if not id.is_empty() else "—"
 		if not id.is_empty():
-			team.append(who)
+			empty = false
 		seats[i].text = Party.PLACES[i] + "\n" + who
 		seats[i].tooltip_text = seats[i].text
-	var line := "Выберите героев в отряд" if team.is_empty() else "В поход идут · " + ", ".join(team)
-	guide.text = ("Путь пройден" if data.stage == "eyes" else "Перед походом") + "\n\n" + line + "\n\nГерои сражаются сами. Перед отправкой можно изменить места и проверить прогноз."
-	state.text = "Бой идёт сам. Выберите скорость или измените состав." if reasons.is_empty() else "  ·  ".join(reasons)
+	guide.text = ("Путь пройден" if data.stage == "eyes" else "Перед походом") + "\n\nПроверьте угрозы и награду. В отряде можно выбрать места, сменить наборы и принять спутников."
+	state.text = "Выберите героя и место" if empty else "Герои сражаются сами"
+	if not reasons.is_empty():
+		state.text = "  ·  ".join(reasons) + "\n" + state.text
 	if stale:
 		state.text = "Походы изменились. Откройте отряд для проверки состава."
 	state.tooltip_text = state.text
