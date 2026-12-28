@@ -228,6 +228,26 @@ func _quick_map() -> void:
 	_check(sent == [{"op":"depart", "key":"start", "slots":["","","","","3"], "background":true}],
 		"Только явный выбор фона должен передать изменённые места без темпа других групп")
 	sent.clear()
+	var training := view.duplicate(true)
+	training.runs = []
+	training.company.slots = ["1","","","",""]
+	training.training_hero = "2"
+	screen.present(training)
+	screen._confirm()
+	screen._mode(0)
+	_check(company.has_focus() and screen.get_node("%Message").text.contains("Участник 2")
+		and screen._depart.disabled and screen._party.members() == ["1"] and sent.is_empty(),
+		"Для обучения другого героя нужен явный выбор без отправки прежнего строя")
+	company.pressed.emit()
+	screen._party._tabs[1].pressed.emit()
+	screen._party._places[1].pressed.emit()
+	screen._party.leave()
+	_check(not screen._depart.disabled and screen._party.members() == ["1","2"] and sent.is_empty(),
+		"Добавление ученика должно разрешить отдельную отправку")
+	screen._mode(0)
+	_check(sent == [{"op":"depart", "key":"start", "slots":["1","2","","",""], "background":true}],
+		"После выбора должен отправиться только строй с учеником")
+	sent.clear()
 	screen.present(view)
 	quick.grab_focus()
 	screen.refresh_live({"runs":[]})
