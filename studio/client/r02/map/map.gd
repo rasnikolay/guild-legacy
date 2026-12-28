@@ -1,5 +1,7 @@
 extends Control
 
+const Personal := preload("res://r02/progress/personal.gd")
+
 signal close_requested()
 signal tempo_requested(request: Dictionary)
 signal depart_requested(key: String)
@@ -964,13 +966,19 @@ func _personal_goals() -> Array:
 		for hero in _company.get("heroes", []):
 			if hero.id not in _party.slots or not hero.get("path") is Dictionary or hero.path.hero_id != hero.id:
 				continue
-			var data: Dictionary = hero.path
-			for mark in data.milestones:
-				var caption := "%s · %s · уровень %d/%d · зачёты %d/%d" % [hero.name,
-					"Страж" if mark.id == "warden" else "Воодушевление",
-					int(data.level), int(mark.level), int(data.uses), int(mark.uses)]
-				var reason: String = data.busy_reason if not data.busy_reason.is_empty() else mark.reason
-				result.append({"caption":caption, "goal":{"hero_id":hero.id, "id":mark.id}, "reason":reason})
+			var seen := {}
+			for data in Personal.paths(hero.path):
+				for mark in data.milestones:
+					if seen.has(mark.id):
+						continue
+					seen[mark.id] = true
+					var skill: String = data.get("skill_title", "Прикрытие")
+					if data.get("in_reserve", false):
+						skill += " (резерв)"
+					var caption := "%s · %s · ур. %d/%d · %s %d/%d" % [hero.name,
+						Personal.title(mark), int(data.level), int(mark.level), skill, int(data.uses), int(mark.uses)]
+					var reason: String = data.busy_reason if not data.busy_reason.is_empty() else mark.reason
+					result.append({"caption":caption, "goal":{"hero_id":hero.id, "id":mark.id}, "reason":reason})
 	return result
 
 

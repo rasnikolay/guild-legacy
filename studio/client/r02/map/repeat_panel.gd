@@ -41,6 +41,7 @@ func _ready() -> void:
 	_until.clip_text = true
 	personal.fit_to_longest_item = false
 	personal.clip_text = true
+	personal.get_popup().max_size = Vector2i(1050, 480)
 	_place(personal, Rect2(36, 332, 748, 46))
 	_place(_away, Rect2(36, 392, 748, 48))
 	_away.text = "Продолжать при закрытии"
@@ -94,15 +95,16 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 	personal.visible = not goals.is_empty()
 	if personal.visible:
 		personal.add_item("Без остановки у личного рубежа")
-		lines.insert(1, "Личный рубеж учитывает уровень и зачёты прикрытия. Повтор завершится при первом выполненном условии, без покупки.")
+		lines.insert(1, "Личный рубеж учитывает уровень и зачёты указанного приёма. Повтор завершится при первом выполненном условии, без покупки.")
 		for row in goals:
 			personal.add_item(row.caption)
 			var i := personal.item_count - 1
 			personal.set_item_metadata(i, row.goal)
+			personal.get_popup().set_item_tooltip(i, row.caption)
 			personal.set_item_disabled(i, not row.reason.is_empty())
 			if not row.reason.is_empty():
 				lines.append(row.caption + " · " + row.reason)
-				personal.get_popup().set_item_tooltip(i, row.reason)
+				personal.get_popup().set_item_tooltip(i, row.caption + " · " + row.reason)
 		personal.select(0)
 		personal.disabled = not reason.is_empty()
 	if _until.visible:

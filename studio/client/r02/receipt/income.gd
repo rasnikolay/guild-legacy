@@ -1,5 +1,7 @@
 extends VBoxContainer
 
+const Personal := preload("res://r02/progress/personal.gd")
+
 const SKILLS := {"basic":"Обычный удар", "power_strike":"Мощный удар", "sweep":"Размах",
 	"brace_hit":"Защитный удар", "cover":"Прикрытие", "sunder":"Пробой"}
 
@@ -91,7 +93,7 @@ func present(view: Dictionary, active: bool) -> void:
 		for member in people:
 			if member.hero_id == personal.hero_id:
 				who = member.name
-		lines.append("Условие серии · %s · %s" % [who, "Страж" if personal.id == "warden" else "Воодушевление"])
+		lines.append("Условие серии · %s · %s" % [who, Personal.title(personal)])
 	if units > 0 or int(last) > 0:
 		var elapsed := duration(last)
 		if units % 240 != 0:
