@@ -246,6 +246,11 @@ func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
 
 
 func _enter(route: int, paused := false) -> bool:
+	if not _check(_map.selection() == Vector2i(route, 0), "Перед входом изменились маршрут или сложность"): return false
+	# Приём спутника выдаёт клинок. От следующего номера зависят имя и отделка добычи.
+	var fresh: Array = _map._routes[_map._selected].loot
+	if not _check(not fresh.is_empty() and fresh.size() == _stock.size(), "Изменился размер списка выдачи"): return false
+	_stock = fresh.duplicate(true)
 	if paused:
 		_map._nav.watch.get_popup().index_pressed.emit(0)
 	else:
@@ -304,9 +309,16 @@ func _clear(route: int, gold: String) -> bool:
 		if not _check(_game.get_node("Receipt").get_node("%Message").text.contains("Цель получена"),
 				"Гарантированная цель должна быть отмечена в итоге"): return false
 	await _picture("finish_"+str(route))
-	_press(_game.get_node("Receipt")._gear)
+	var receipt = _game.get_node("Receipt")
+	var source: Dictionary = receipt.find_origin.duplicate(true)
+	if not _check(source.get("route_id") == route and source.get("difficulty") == 0
+			and source.get("item_id", "") != "" and source.item_id == receipt._attempt.find_id
+			and source.attempt_id == receipt._attempt.attempt_id, "Находка не связана с исходной попыткой"): return false
+	_press(receipt._gear)
 	if not await _page("gear"): return false
 	var item: Dictionary = _gear._chosen()
+	if not _check(_game._find_origin == source and item.get("id") == source.item_id,
+			"Открыта другая вещь вместо находки из итога"): return false
 	for offer: Dictionary in _stock:
 		if offer.name == item.name and offer.color == item.color and offer.stat == item.stat and offer.shape == item.shape:
 			return true
