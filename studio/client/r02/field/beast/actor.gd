@@ -44,6 +44,7 @@ class Motion:
 	var chest := Vector2.ZERO
 	var turn := 0.0
 	var vane_angle: float = 0.0
+	var shoulder := 0.0
 	var hook: float = 0.0
 	var back := Vector2.ZERO
 	var tilt := 0.0
@@ -137,7 +138,16 @@ func _motion() -> Motion:
 		m.roll += 1.45 * m.gather - 0.64 * m.settle
 		m.raise += 0.42 * m.gather
 		m.turn += 0.23 * m.gather
-	if pair_side != 0.0:
+	if habitat == 9 and pair_side != 0.0:
+		# The outside shoulder stays loaded until contact, even as the claws
+		# close. Recovery starts at exactly the last windup pose.
+		if _action == "windup":
+			m.shoulder = pair_side * smoothstep(0.0, 0.48, t)
+		elif _action == "strike":
+			m.shoulder = pair_side * (1.0 - smoothstep(0.02, 0.58, t))
+		m.turn += 0.115 * m.shoulder
+		m.vane_angle = 0.31 * m.shoulder
+	elif pair_side != 0.0:
 		# Only a real windup opens the outer claw. At the contact both
 		# gather and lateral bias are zero, including on a resumed stroke.
 		m.turn -= pair_side * 0.26 * m.gather
@@ -273,14 +283,16 @@ func _claw(m: Motion, head: Vector2, side: float) -> void:
 	var palm := head + lateral * 7.6
 	var spread := 3.5 + 0.7 * m.breath + 10.5 * m.gather + 4.8 * m.recoil
 	var length := 14.0 - 4.5 * m.gather - 2.4 * m.lag + side * m.roll
-	if pair_side != 0.0:
+	if habitat == 9:
+		spread += 6.0 * side * m.shoulder * m.gather
+	elif pair_side != 0.0:
 		var outer := pair_side * side
 		spread += outer * 7.0 * m.gather
 		length += outer * 3.2 * m.gather
 	var tip := head + lateral * spread + axis * length
 	tip += Vector2.UP * (4.1 * m.gather + 3.1 * m.recoil)
 	var width: float = 0.177
-	if pair_side == side:
+	if habitat != 9 and pair_side == side:
 		width += 0.075 * m.hook
 		tip.y -= 7.0 * m.gather
 		# Open from the wrist before locking the point to the shared contact.
