@@ -176,11 +176,12 @@ func _draw() -> void:
 			if _sky.y > 0.05 and _arrivals.has(i):
 				_land(i, _time - _arrivals[i])
 			if i == _chosen:
-				# Notches straddle the central focus diamond on the near arc.
+				# The resting blade crosses the right half of the arc. Follow
+				# the ellipse outwards from the first notch on the left.
 				for n in range(_brace_capacity[i]):
-					var side := -1.0 if n == 0 else 1.0
-					var inner := base + Vector2(8 * side, 5.6) * size
-					var outer := base + Vector2(11 * side, 9.6) * size
+					var offset: Vector2 = Vector2(-7.5, -1.8) * n
+					var inner: Vector2 = base + (Vector2(-8, 5.6) + offset) * size
+					var outer: Vector2 = base + (Vector2(-11, 9.6) + offset) * size
 					draw_line(inner, outer, INK, 4.0 * size, true)
 					draw_line(inner, outer, Color("fff0c4"), 2.0 * size, true)
 		elif _departures.has(i):
