@@ -993,3 +993,49 @@ fn сравнение_должно_сохранить_ключ_и_профиль
     assert_eq!(before, encode(&s).unwrap());
     assert!(depart(&s, "p", key, Some(slots)).is_ok());
 }
+
+mod volley {
+    use super::*;
+    fn ready() -> State {
+        let s = win(send(&start(), 0, 0, false), 30);
+        win(send(&s, 1, 0, false), 30)
+    }
+    #[test]
+    fn архив_должен_сохранить_прогноз_и_контакты_именно_последнего_зала() {
+        let s = ready();
+        let map = view(&s, "p").unwrap();
+        let forecast = &map["routes"][2]["openings"][0]["opening"][1]["remaining"];
+        assert_eq!(forecast.as_array().unwrap().len(), 5);
+        let first = send(&s, 2, 0, false);
+        let active = step(&first, report(&first, true, 30));
+        let mut point = active.clone();
+        point
+            .trails
+            .company
+            .runs
+            .get_mut(&active.active.unwrap().attempt)
+            .unwrap()
+            .tick = 17;
+        let arena = room::open(&point).unwrap();
+        let n = active.active.unwrap().attempt;
+        let v = crate::wire::volley::snapshot(&active, &arena, 2)
+            .unwrap()
+            .unwrap();
+        let mut end = step(&active, report(&active, false, 50));
+        assert!(
+            views::receipt(&end).unwrap()["battle"]
+                .get("opening")
+                .is_none()
+        );
+        crate::wire::volley::record(&mut end, n, v).unwrap();
+        let next = send(&copy(&end), 2, 0, false);
+        let saved = copy(&step(&next, report(&next, false, 30)));
+        let old = views::archived(&saved, n).unwrap();
+        assert_eq!(old["battle"]["opening"]["remaining"], *forecast);
+        assert_eq!(old["battle"]["volley_hits"], json!(arena.volley_hits()));
+        assert_eq!(
+            old["members"][0]["actor_id"],
+            arena.volley_hits()[0].actor_id
+        );
+    }
+}

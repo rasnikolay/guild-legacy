@@ -185,6 +185,15 @@ impl Live {
         } else {
             Vec::new()
         };
+        let volley = if row.room == 3 || !row.member_reports[0].won {
+            crate::wire::volley::snapshot(
+                draft,
+                self.fleet.get(row.run_id).ok_or(STALE)?,
+                row.room,
+            )?
+        } else {
+            None
+        };
         let sample = cycles::Room::take(draft, row, self);
         *draft = draft
             .apply_with_cycle(
@@ -235,6 +244,9 @@ impl Live {
             }
         }
         if !draft.trails.company.runs.contains_key(&n) {
+            if let Some(v) = volley {
+                crate::wire::volley::record(draft, n, v)?;
+            }
             let facts = self.fleet.get(row.run_id).ok_or(STALE)?.decision_facts();
             if !facts.is_empty() {
                 crate::wire::decisions::record(draft, n, &facts)?;

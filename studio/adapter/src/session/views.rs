@@ -262,6 +262,7 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         }
         result["battle"] = team_battle(end.encounter, end.reward.is_some(), &members);
         result["members"] = Value::Array(members);
+        crate::wire::volley::attach(s, end.attempt, &mut result)?;
     }
     let Some(issue) = end.reward else {
         if !result["battle"].is_null() {

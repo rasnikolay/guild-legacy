@@ -31,6 +31,7 @@ mod sorting;
 mod specialties;
 mod targets;
 pub(crate) mod threat;
+pub(crate) mod volley;
 use guild_systems::grants::{CURRENT, Catalogue};
 pub(crate) mod outfits;
 use guild_systems::{
@@ -240,6 +241,8 @@ struct Body {
     bonuses: Vec<crate::session::bonus::Saved>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     decisions: Vec<decisions::Saved>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    volleys: Vec<(u64, volley::Saved)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     focus_id: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -625,6 +628,7 @@ impl Body {
             support: crate::company::support::capture(&state.skills),
             support_runs: support_runs(state),
             decisions: decisions::capture(state)?,
+            volleys: volley::capture(state)?,
             until_personal: state
                 .trails
                 .company
@@ -830,6 +834,9 @@ impl Body {
             .transpose()?;
         crate::session::orders::restore(&mut state, self.contracts)?;
         crate::session::bonus::capture(&state)?;
+        for (n, v) in self.volleys {
+            volley::record(&mut state, n, v)?;
+        }
         for (n, facts) in self.decisions {
             decisions::record(&mut state, n, &facts)?;
         }
@@ -934,6 +941,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || !envelope.body.contracts.is_empty()
             || !envelope.body.bonuses.is_empty()
             || !envelope.body.decisions.is_empty()
+            || !envelope.body.volleys.is_empty()
             || envelope.body.focus_id.is_some()
             || !envelope.body.until_focus.is_empty()
             || !envelope.body.until_personal.is_empty()

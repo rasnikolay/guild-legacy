@@ -193,6 +193,7 @@ impl State {
             if let Some(last) = self.last {
                 self.trails.company.contracts.remove(&last.attempt);
                 self.trails.company.decisions.remove(&last.attempt);
+                self.trails.company.volleys.remove(&last.attempt);
                 self.trails
                     .company
                     .reactions
@@ -232,6 +233,7 @@ impl State {
             let expired = rows.remove(index);
             self.trails.company.contracts.remove(&expired.end.attempt);
             self.trails.company.decisions.remove(&expired.end.attempt);
+            self.trails.company.volleys.remove(&expired.end.attempt);
             self.trails
                 .company
                 .reactions
