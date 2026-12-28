@@ -257,7 +257,13 @@ func _render(error := "", result := "") -> void:
 		_status(_choice.summary, Details.GOLD)
 		return
 	var forecast: Dictionary = _offer
-	if not option.is_empty() and missing_metal:
+	var compare := (_mode == SHARPEN and not _blade_only and error.is_empty()
+			and missing_metal and option.is_empty() and _can_compare_alloy())
+	_alloy.text = "Где сплав?" if compare else "Мастерская"
+	if compare:
+		forecast = _offer.duplicate()
+		forecast.note = "Можно разобрать свободную вещь или сохранить её и получить сплав за полную победу с заказом."
+	elif not option.is_empty() and missing_metal:
 		forecast = _offer.duplicate()
 		forecast.note = ""
 	_details.show_forecast($Forecast/Scroll/Inset/Body, forecast, _mode == SALVAGE,
@@ -266,10 +272,25 @@ func _render(error := "", result := "") -> void:
 	_buttons()
 	if _training.visible:
 		_status("Общая казна · хватит только на одну из двух трат", Details.GOLD)
+	elif compare:
+		_status("Не хватает 1 металла. «Где сплав?» откроет сравнение без отправки.", Details.WARNING)
 	elif _reason.is_empty():
 		_status(_offer["summary"], Details.MUTED)
 	else:
 		_status("Не хватает металла. Откройте мастерскую для заточки со сплавом." if not option.is_empty() else _reason, Details.WARNING)
+
+
+func _can_compare_alloy() -> bool:
+	if not _view.get("workshop_enabled", false) or not _view.get("workshop_trip") is Dictionary:
+		return false
+	var trip: Dictionary = _view.workshop_trip
+	if (not trip.has_all(["item_id", "owner_id", "rank"])
+			or trip.item_id != _view.get("id") or trip.item_id != _view.get("item_id")
+			or trip.get("owner_id") != _view.get("owner_id") or trip.get("rank") != _view.get("rank")
+			or not trip.get("routes") is Array or trip.routes.size() != 2):
+		return false
+	var ordered: Variant = trip.routes[1]
+	return ordered is Dictionary and ordered.get("order") == "mining" and ordered.get("alloy_cost") == 1
 
 
 func _text_fields(data: Dictionary, keys: Array) -> bool:
