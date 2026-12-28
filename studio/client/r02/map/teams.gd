@@ -7,7 +7,8 @@ const Income := preload("res://r02/receipt/income.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
 const Interface := preload("res://r02/insignia/interface.gd")
 const Navigation := preload("res://studio/navigation.gd")
-var _picture := preload("res://r02/insignia/teams.gd").new()
+const TeamPicture := preload("res://r02/insignia/teams.gd")
+var _picture := TeamPicture.new()
 var _title := Label.new()
 var _status := Label.new()
 var _back := Button.new()
@@ -273,9 +274,11 @@ func _change_road(index: int) -> void:
 	_index = 1
 	_offer_goals(1)
 	_teams[1].erase("opening")
+	_teams[1].erase("rooms")
 	for i in 2:
 		_teams[i].erase("if_won")
 		_teams[i].reason = ""
+		_show_forecast(i)
 		_options[i].hide()
 	_details[1].text = ""
 	_outcome.hide()
@@ -320,7 +323,12 @@ func receive(op: String, data: Dictionary) -> void:
 		if data.get("slots") != team.slots or data.get("hero_ids") != ids or not Navigator.matches_team(route, data.hero_ids, ids):
 			invalidate()
 			return
-		_show_forecast(team, data.get("opening", []))
+		team.rooms = data.get("opening", [])
+		for room in team.rooms:
+			if int(room.room) == 1:
+				team.opening = room
+				break
+		_show_forecast(_index)
 		_picture.present(_teams)
 		_index += 1
 		_next()
@@ -337,6 +345,7 @@ func receive(op: String, data: Dictionary) -> void:
 			invalidate()
 			return
 		_teams[i].reason = row.reason
+		_show_forecast(i)
 		_teams[i].if_won = row.get("if_won")
 		_options[i].visible = _teams[i].if_won is Dictionary
 	if _options[0].visible or _options[1].visible:
@@ -418,21 +427,34 @@ func _show_outcome(index: int) -> void:
 		_options[i].modulate = Color("#ffda99") if i == index else Color.WHITE
 
 
-func _show_forecast(team: Dictionary, rooms: Array) -> void:
-	var lines := PackedStringArray(["Строй " + ("А" if _index == 0 else "Б") + " · прогноз после залпа"])
-	for room in rooms:
-		if int(room.room) == 1:
-			team.opening = room
+func _show_forecast(index: int) -> void:
+	var team: Dictionary = _teams[index]
+	if not team.has("rooms"):
+		return
+	var lines := PackedStringArray()
+	for room in team.rooms:
+		# При отказе сверху вместо первого зала будет причина. Длинная
+		# строка тоже должна остаться доступной в прокручиваемой колонке.
+		if (room == team.get("opening") and team.reason.is_empty()
+				and not room.get("remaining", []).is_empty()
+				and _picture.get_theme_default_font().get_string_size(TeamPicture._detail(team),
+						HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x <= 1096):
+			continue
 		var remains := PackedStringArray()
 		for victim in room.get("remaining", []):
-			remains.append("№%d · %d здоровья / %d щита" % [victim.id, victim.hp, victim.shield])
-		lines.append("Зал %d · целей %d" % [room.room, room.targets])
+			remains.append("№%d  %d / %d" % [victim.id, victim.hp, victim.shield])
+		var line := "Зал %d · в строю %d" % [room.room, room.targets]
 		if not remains.is_empty():
-			lines.append(", ".join(remains))
-	if rooms.is_empty():
+			line += "     " + "    ".join(remains)
+		lines.append(line)
+	if team.rooms.is_empty():
 		lines.append("Нет прогноза для этих мест.")
-	_details[_index].text = "\n".join(lines)
-	_details[_index].scroll_to_line(0)
+	if not lines.is_empty():
+		lines.insert(0, "%s · Прогноз · враги после залпа · здоровье / щит" % ("А" if index == 0 else "Б"))
+	var text := "\n".join(lines)
+	if _details[index].text != text:
+		_details[index].text = text
+		_details[index].scroll_to_line(0)
 
 
 # В режиме 2+1 Б — выбранный одиночка. При входе из личной цели

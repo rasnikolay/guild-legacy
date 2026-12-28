@@ -64,6 +64,6 @@ static func _detail(team: Dictionary) -> String:
 		for row in opening.remaining:
 			targets.append("№%d  %d / %d" % [int(row.id), int(row.hp), int(row.shield)])
 		if not targets.is_empty():
-			return "Прогноз · зал %d · здоровье / щит после залпа      %s" % [
-					int(opening.room), "      ".join(targets)]
+			return "Прогноз · зал %d · враги после залпа · в строю %s · здоровье / щит    %s" % [
+					int(opening.room), str(int(opening.targets)) if opening.has("targets") else "—", "    ".join(targets)]
 	return "Выбранный строй · нет прогноза по целям"
