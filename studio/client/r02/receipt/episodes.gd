@@ -60,6 +60,40 @@ static func _same_party(source: Dictionary, entry: Dictionary) -> bool:
 	return true
 
 
+# Получатель из best_guard, а не из текущего строя. Переданный блок
+# уже входит и в brace_blocked получателя, и в общий блок контакта.
+static func shared_brace(author: Dictionary, members: Array, ticks: int) -> bool:
+	var facts: Variant = author.get("facts")
+	var uses: Variant = author.get("useful")
+	if (not facts is Dictionary or facts.get("secondary") != "brace_hit"
+			or not uses is Dictionary or not _count(uses.get("brace_hit")) or uses.brace_hit == 0):
+		return false
+	var hit: Variant = facts.get("best_guard")
+	if (not hit is Dictionary or hit.get("by_attack") != "brace_hit"
+			or not hit.get("victim_id") is String or hit.victim_id.is_empty() or hit.victim_id == author.hero_id):
+		return false
+	for key in ["tick", "action_id", "by_action_id", "absorbed", "blocked", "hp_loss"]:
+		if not _count(hit.get(key)):
+			return false
+	if (hit.tick < 76 or hit.tick >= ticks or hit.action_id == 0 or hit.by_action_id == 0
+			or hit.action_id == hit.by_action_id or hit.absorbed < 1 or hit.absorbed > 2 or hit.absorbed > hit.blocked):
+		return false
+	var victim := {}
+	var authors := 0
+	for row in members:
+		if row.hero_id == author.hero_id:
+			authors += 1
+		if row.hero_id == hit.victim_id:
+			if not victim.is_empty():
+				return false
+			victim = row
+	return (authors == 1 and _count(author.get("room")) and author.room > 0 and victim.get("room") == author.room
+		and _count(victim.get("blocked")) and victim.blocked >= hit.blocked
+		and _count(victim.get("brace_blocked")) and victim.brace_blocked >= hit.absorbed
+		and victim.brace_blocked <= victim.blocked
+		and _count(victim.get("damage_taken")) and victim.damage_taken >= hit.hp_loss)
+
+
 # Для обратного перехода важен тот же удар в том же зале, даже если
 # участники и номера действий повторились в соседнем зале.
 static func cover_contact(source: Dictionary, room: int, author: String) -> Dictionary:
@@ -70,7 +104,8 @@ static func cover_contact(source: Dictionary, room: int, author: String) -> Dict
 			if member.hero_id != author or not member.get("facts") is Dictionary:
 				continue
 			var hit: Variant = member.facts.get("best_guard")
-			if member.facts.get("secondary") != "cover" or not hit is Dictionary or hit.get("by_attack") != "cover":
+			var cover: bool = member.facts.get("secondary") == "cover" and hit is Dictionary and hit.get("by_attack") == "cover"
+			if not cover and not shared_brace(member, entry.members, int(entry.battle.ticks)):
 				return {}
 			return {"run_id":entry.run_id, "attempt_id":entry.attempt_id, "cycle":entry.cycle,
 				"room":room, "author":author, "hit":hit.duplicate(true)}

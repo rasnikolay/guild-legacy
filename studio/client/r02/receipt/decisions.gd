@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Episodes := preload("res://r02/receipt/episodes.gd")
 const THREATS := {"pressure":"давление", "flank":"обход", "heavy":"тяжёлый удар"}
 
 
@@ -53,6 +54,9 @@ static func _guard_target(row: Dictionary, members: Array, ticks: int) -> Dictio
 	if (not hit is Dictionary or not _linked(hit, ticks) or hit.tick < 76
 			or hit.get("by_attack") not in ["cover", "brace_hit"]):
 		return {}
+	# Старые записи без счётчика оставляют прежнюю строку автора.
+	if hit.by_attack == "brace_hit" and counter(row.get("useful"), "brace_hit") >= 0:
+		return _recipient(members, hit) if Episodes.shared_brace(row, members, ticks) else {}
 	var victim := _recipient(members, hit)
 	if victim.is_empty() or victim.hero_id == row.hero_id:
 		return {}
@@ -80,9 +84,9 @@ static func _guard(row: Dictionary, members: Array, ticks: int) -> String:
 	if victim.is_empty():
 		return ""
 	var hit: Dictionary = row.facts.best_guard
-	if hit.by_attack == "cover":
-		return "Зал %d · шаг %d · Прикрытие · %s №%s → %s №%s. Блок %d, из него %d от приёма. Потеря здоровья %d." % [
-			row.room, hit.tick, row.name, row.hero_id, victim.name, victim.hero_id, hit.blocked, hit.absorbed, hit.hp_loss]
+	if hit.by_attack == "cover" or counter(row.get("useful"), "brace_hit") > 0:
+		return "Зал %d · шаг %d · %s · %s №%s → %s №%s. Блок %d, из него %d от приёма. Потеря здоровья %d." % [
+			row.room, hit.tick, ATTACKS[hit.by_attack], row.name, row.hero_id, victim.name, victim.hero_id, hit.blocked, hit.absorbed, hit.hp_loss]
 	return "Шаг %d · %s защищает героя %s. Блок %d, из него %d — %s. Потеря здоровья %d." % [
 		hit.tick, row.name, victim.name, hit.blocked, hit.absorbed, ATTACKS[hit.by_attack], hit.hp_loss]
 
@@ -92,14 +96,15 @@ static func _guard(row: Dictionary, members: Array, ticks: int) -> String:
 static func cover_links(hero_id: String, members: Array, ticks: int, links: Array[Dictionary], earlier := false) -> void:
 	for author in members:
 		var victim := _guard_target(author, members, ticks)
-		if victim.is_empty() or author.facts.best_guard.by_attack != "cover":
+		if victim.is_empty() or (author.facts.best_guard.by_attack != "cover"
+				and counter(author.get("useful"), "brace_hit") <= 0):
 			continue
 		var received: bool = victim.hero_id == hero_id
 		if not received and (not earlier or hero_id != author.hero_id):
 			continue
 		var hit: Dictionary = author.facts.best_guard
-		var text := "Зал %d · шаг %d · Прикрытие от %s №%s · поглощено %d из %d ед. блока" % [
-			author.room, hit.tick, author.name, author.hero_id, hit.absorbed, hit.blocked]
+		var text := "Зал %d · шаг %d · %s от %s №%s · поглощено %d из %d ед. блока" % [
+			author.room, hit.tick, ATTACKS[hit.by_attack], author.name, author.hero_id, hit.absorbed, hit.blocked]
 		if not received:
 			text = _guard(author, members, ticks)
 		links.append({"text":text, "hero_id":victim.hero_id, "name":victim.name, "kind":"best_guard",
@@ -108,7 +113,7 @@ static func cover_links(hero_id: String, members: Array, ticks: int, links: Arra
 
 static func _reply(facts: Dictionary, ticks: int) -> String:
 	var hit: Variant = facts.get("rear_reply")
-	if not hit is Dictionary or not preload("res://r02/receipt/episodes.gd").valid_reply(hit) or facts.get("rear_loss") == null:
+	if not hit is Dictionary or not Episodes.valid_reply(hit) or facts.get("rear_loss") == null:
 		return ""
 	var due := int(hit.get("contact_tick", -1))
 	var hp := int(hit.get("hp", -1))
