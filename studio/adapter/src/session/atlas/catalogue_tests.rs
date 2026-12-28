@@ -2904,3 +2904,143 @@ mod party_swap {
         }
     }
 }
+
+mod exchange_preview {
+    use super::*;
+    use crate::session::company::exchange_offer;
+    use guild_systems::{
+        forge::{self, Action::Sharpen},
+        ids::{HeroId, ItemId},
+        loadouts::{Plan as Outfit, Preset},
+        roster::company::{Change, Exchange},
+        salvage::Review,
+        skills::{Action, Pair, Plan},
+        treasury::Amount,
+    };
+
+    fn companion() -> HeroId {
+        HeroId::new(2).unwrap()
+    }
+
+    fn preview(s: &State, to: HeroId, item: ItemId) -> (Value, Command) {
+        let plan = Exchange::new(
+            &s.roster().unwrap(),
+            &s.inventory,
+            &s.locks().unwrap(),
+            s.revision,
+            to,
+            item,
+        )
+        .unwrap();
+        let initial = s.clone();
+        let offer = exchange_offer(s, &plan, "map:exchange").unwrap();
+        assert_eq!(s, &initial);
+        assert_eq!(
+            offer["transfer"]["item_id"],
+            offer["impact"]["items"][0]["id"]
+        );
+        assert_eq!(
+            offer["transfer"]["recipient"]["hero_id"],
+            offer["impact"]["hero_id"]
+        );
+        (offer, Command::Company(Change::Exchange(plan)))
+    }
+
+    #[test]
+    fn обмен_клинками_должен_показать_обычный_удар_обоих_до_вступления_связок() {
+        let s = win(send(&start(), 0, 0, false), 30);
+        let blade = s.last.unwrap().reward.unwrap().id;
+        let s = step(&s, Command::Company(Change::Join(companion())));
+        let s = step(&s, Command::Equip(blade));
+        let (offer, cmd) = preview(&s, companion(), blade);
+        let t = &offer["transfer"];
+        assert_eq!(t["replaced_id"], offer["impact"]["items"][1]["id"]);
+        for (side, hero, from, to) in [("donor", "1", 11, 3), ("recipient", "2", 3, 11)] {
+            assert_eq!(t[side]["hero_id"], hero);
+            assert_eq!(t[side]["group_before"], from);
+            assert_eq!(t[side]["group_after"], to);
+            assert_eq!(t[side]["pair_before"]["id"], "none");
+            assert_eq!(t[side]["pair_after"]["id"], "none");
+        }
+        let after = step(&s, cmd);
+        let (back, _) = preview(&after, FOUNDER, blade);
+        assert_eq!(back["transfer"]["donor"]["group_before"], 11);
+        assert_eq!(back["transfer"]["recipient"]["group_before"], 3);
+    }
+
+    fn guard() -> (State, ItemId) {
+        let mut s = start();
+        let mut keep = Vec::new();
+        let mut spare = Vec::new();
+        for r in [0, 1, 7, 4, 8, 3, 0, 0, 0, 0] {
+            s = win(send(&s, r, 0, false), 30);
+            let id = s.last.unwrap().reward.unwrap().id;
+            if r == 0 && matches!(s.trails.completed(0, 0), Some(1 | 3 | 5)) {
+                keep.push(id);
+            } else {
+                spare.push(id);
+            }
+        }
+        assert_eq!(s.treasury.balance(), Amount { gold: 65, metal: 2 });
+        s = step(&s, Command::Company(Change::Join(companion())));
+        for &id in &keep {
+            s = step(&s, Command::Equip(id));
+        }
+        let review = Review::new(&s, &spare).unwrap();
+        s = step(&s, Command::Salvage(Box::new(review)));
+        let study = |s: &State, action| {
+            let plan = Plan::new(s, &s.skills, FOUNDER, action).unwrap();
+            step(s, Command::Skill(Box::new(plan)))
+        };
+        s = study(&s, Action::Training);
+        s = study(&s, Action::PairStudy);
+        for &id in &keep[1..] {
+            let p = forge::preview(&s.inventory, &s.treasury, s.revision, id, Sharpen).unwrap();
+            s = step(&s, Command::Forge(Box::new(p)));
+        }
+        assert_eq!(s.treasury.balance(), Amount { gold: 30, metal: 0 });
+        let preset = Preset::First;
+        let save = Outfit::new(&s, FOUNDER, preset, Some("А")).unwrap();
+        s = step(&s, Command::Loadout(Box::new(save)));
+        s = study(&s, Action::ChoosePair(preset, Some(Pair::Guard)));
+        let apply = Outfit::new(&s, FOUNDER, preset, None).unwrap();
+        s = step(&s, Command::Loadout(Box::new(apply)));
+        (s, keep[2])
+    }
+
+    #[test]
+    fn передача_обуви_должна_приостановить_защиту_до_возврата_того_же_номера() {
+        let (s, boots) = guard();
+        let (offer, cmd) = preview(&s, companion(), boots);
+        let t = &offer["transfer"];
+        assert_eq!(t["replaced_id"], "");
+        assert_eq!(offer["impact"]["items"].as_array().unwrap().len(), 1);
+        assert_eq!(t["donor"]["pair_before"]["id"], "guard");
+        assert_eq!(t["donor"]["pair_after"]["id"], "none");
+        assert_eq!(t["recipient"]["pair_before"]["id"], "none");
+        assert_eq!(t["recipient"]["pair_after"]["id"], "none");
+        let changed = copy(&step(&s, cmd));
+        assert_eq!(changed.loadouts, s.loadouts);
+        let (back, restore) = preview(&changed, FOUNDER, boots);
+        for (a, b, from, to) in [
+            ("donor", "recipient", 34, 32),
+            ("recipient", "donor", 30, 32),
+        ] {
+            let reverse = &back["transfer"][b];
+            assert_eq!(t[a]["hp_before"], from);
+            assert_eq!(t[a]["hp_after"], to);
+            assert_eq!(reverse["hp_before"], to);
+            assert_eq!(reverse["hp_after"], from);
+            assert_eq!(reverse["pair_before"], t[a]["pair_after"]);
+            assert_eq!(reverse["pair_after"], t[a]["pair_before"]);
+        }
+        let restored = step(&changed, restore);
+        assert_eq!(restored.inventory, s.inventory);
+        assert_eq!(restored.loadouts, s.loadouts);
+        assert_eq!(restored.treasury, s.treasury);
+        assert_eq!(
+            restored.loadouts[0].effective_pair(&restored),
+            Ok(Some(Pair::Guard))
+        );
+    }
+}
