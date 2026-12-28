@@ -28,7 +28,7 @@ impl Halt {
     pub fn message(self) -> &'static str {
         match self {
             Self::Personal => "Личный рубеж достигнут.",
-            Self::Funded => "Средств для выбранного исследования достаточно.",
+            Self::Funded => "На момент остановки условие по средствам было выполнено.",
             Self::Manual => "Повтор выключен.",
             Self::Defeat => "Поход завершился поражением.",
             Self::Target => "Нужная вещь найдена.",
