@@ -261,3 +261,17 @@ fn пауза_соседа_должна_пережить_личную_остан
         Some(Halt::Personal)
     );
 }
+
+#[test]
+fn сумка_должна_разделять_выданные_номера_между_сериями() {
+    let mut s = linked();
+    for _ in 0..3 {
+        s = results(&s).settle(&s).unwrap();
+    }
+    let groups = bag_groups(&decode(&encode(&s).unwrap()).unwrap());
+    assert_eq!(groups.as_array().unwrap().len(), 2);
+    assert_ne!(groups[0]["assignment_id"], groups[1]["assignment_id"]);
+    assert_ne!(groups[0]["recent_ids"], groups[1]["recent_ids"]);
+    assert_eq!(groups[0]["total"], "1");
+    assert!(groups[1]["recent_ids"][0].is_string());
+}

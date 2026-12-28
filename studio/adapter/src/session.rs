@@ -35,6 +35,13 @@ const STALE: &str = "Экран изменился. Откройте дейст�
 const DEMO: &[u8] = include_bytes!("../tests/fixtures/equipped-v3.json");
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 
+// Явный null не должен расширять фильтр на весь склад.
+fn supplied<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, tag = "op", rename_all = "snake_case")]
 enum Request {
@@ -80,6 +87,10 @@ enum Request {
     },
     SurplusPreview {
         keep: u32,
+        #[serde(default, deserialize_with = "supplied")]
+        scope_key: Option<String>,
+        #[serde(default, deserialize_with = "supplied")]
+        ids: Option<Vec<String>>,
     },
     SalvagePreview {
         ids: Vec<String>,
@@ -384,7 +395,16 @@ impl Session {
             }
             SortReturn { id } => self.sort_return(id),
             SortConfirm { key } => self.sort_confirm(key),
-            SurplusPreview { keep } => self.surplus_preview(keep),
+            SurplusPreview {
+                keep,
+                scope_key: None,
+                ids: None,
+            } => self.surplus_preview(keep),
+            SurplusPreview {
+                keep,
+                scope_key: Some(scope),
+                ids: Some(ids),
+            } => self.filtered_surplus(keep, scope, ids),
             SalvagePreview { ids } => self.salvage_preview(ids),
             Confirm { key } if self.page == Page::Bag => self.confirm_salvage(key),
             LoadoutPreview { key, name } if self.page == Page::Gear => {
@@ -494,6 +514,20 @@ impl Session {
                         "Вещь возвращена на склад."
                     },
                 )
+            }
+            Pin { key, pinned }
+                if self.page == Page::Bag
+                    && self.bag_offer.is_none()
+                    && self.sort_offer.is_none() =>
+            {
+                let id = self.visible_item_key(&key)?;
+                if self.state.inventory.item(id).ok_or(STALE)?.pinned() == pinned {
+                    return Err(STALE.into());
+                }
+                self.commit(Command::Pin(id, pinned))?;
+                let mut reply = self.bag()?;
+                reply["view"]["focus_id"] = id.get().to_string().into();
+                Ok(reply)
             }
             Pin { key, pinned } => {
                 let id = self.item_key(&key)?;
@@ -761,6 +795,10 @@ impl Session {
         };
         let mut reply = json!({"ok":true,"page":page,"home":home});
         reply["view"] = view;
+        if page == "bag" {
+            reply["view"]["pin_enabled"] = true.into();
+            reply["view"]["groups"] = runs::bag_groups(&self.state);
+        }
         self.add_personal(&mut reply);
         self.live.progress(&mut reply["home"]);
         reply

@@ -82,6 +82,17 @@ pub(super) fn list(s: &State) -> Vec<Value> {
         .filter_map(|id| views::run_by_id(s, id))
         .collect()
 }
+pub(super) fn bag_groups(s: &State) -> Value {
+    let rows=s.trails.company.series.orders.iter().rev().filter_map(|(&n,o)|{
+        let income=o.income.snapshot();
+        if income.recent_ids.is_empty(){return None}
+        let key=s.target_departure(n)?.key;
+        let title=guild_systems::drops::atlas_data::get(key.route,key.difficulty)?.title;
+        let recent=income.recent_ids.iter().map(|id|id.get().to_string()).collect::<Vec<_>>();
+        Some(json!({"assignment_id":o.id.to_string(),"title":title,"recent_ids":recent,"total":income.wins.to_string()}))
+    }).collect();
+    Value::Array(rows)
+}
 pub(super) fn reports(s: &State) -> Vec<Value> {
     let last = s
         .last

@@ -234,3 +234,13 @@ fn личная_строка_должна_получить_текущий_пут
     }
     assert_eq!(before, encode(&end).unwrap());
 }
+
+#[test]
+fn пустой_фильтр_не_должен_становиться_командой_на_всю_сумку() {
+    let v = json!({"op":"surplus_preview","keep":1,"scope_key":null,"ids":null});
+    assert!(serde_json::from_value::<Request>(v).is_err());
+    let v = json!({"op":"surplus_preview","keep":1,"scope_key":"p","ids":["9007199254740993"]});
+    assert!(
+        matches!(serde_json::from_value::<Request>(v), Ok(Request::SurplusPreview{scope_key:Some(_),ids:Some(ids),..}) if ids==["9007199254740993"])
+    );
+}
