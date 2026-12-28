@@ -3,6 +3,7 @@ use guild_systems::{
     campaign::{FOUNDER, State},
     drops::atlas_data,
     formation::Formation,
+    skills::focus::Research,
 };
 use serde_json::{Value, json};
 
@@ -35,6 +36,52 @@ fn outcome(s: &State, attempt: u64) -> Option<ResultRow> {
     })
 }
 
+// Покупки общие для гильдии. Их порядок и выбор конкретного героя здесь неизвестны.
+fn lesson(s: &State, text: &mut String) -> (&'static str, Value) {
+    let training = Research::Training.status(s);
+    let watch = Research::Watch.status(s);
+    let infirmary = Research::Infirmary.status(s);
+    let actions: Vec<_> = [
+        (Research::Training, training),
+        (Research::Watch, watch),
+        (Research::Infirmary, infirmary),
+    ]
+    .into_iter()
+    .filter(|(_, status)| status.ready && !status.selected)
+    .map(|(node, _)| node.id())
+    .collect();
+
+    text.push_str("\n\nВ учебном кругу у ученика выбивают из рук деревянный меч. Двор рукоплещет. Прижав ушибленную кисть к груди, ученик тихо спрашивает «А завтра вы с кем будете тренироваться?»\n\n");
+    let (summary, answer) = match (watch.selected, infirmary.selected) {
+        (true, true) => (
+            "Теперь здесь хлопают, когда оба снова поднимают мечи.",
+            "У помоста стоят стойка для парных упражнений и скамья с перевязью. Теперь здесь хлопают, когда оба снова поднимают мечи.",
+        ),
+        (true, false) => (
+            "Стойка для пар готова. В лазарете можно научиться лечить раны.",
+            "У помоста поставили стойку для парных упражнений. Один замахивается, другой учится прикрывать товарища. А если удар уже пришёлся по руке? В лазарете учат возвращать в строй.",
+        ),
+        (false, true) => (
+            "У помоста скамья с перевязью. Научите пару прикрывать друг друга.",
+            "У помоста появилась скамья с перевязью. Ученик снова берётся за рукоять. «А можно успеть до удара?» В Школе Стража учат прикрывать товарища.",
+        ),
+        (false, false) if !training.selected => (
+            "Ученик выронил меч. Начните с общей тренировки гильдии.",
+            "Прежде чем встать в пары, соберите гильдию на общую тренировку.",
+        ),
+        (false, false) => (
+            "Выберите первый урок для пар. Успеть до удара или вернуть в строй?",
+            "Какой урок провести для пар? «Успеть до удара» — Школа Стража. «Вернуть в строй» — Лазарет. Можно освоить оба урока.",
+        ),
+    };
+    text.push_str(answer);
+    (
+        summary,
+        json!({"training":training.selected,"watch":watch.selected,
+        "infirmary":infirmary.selected,"action_ids":actions}),
+    )
+}
+
 pub fn view(s: &State, attempt: Option<u64>) -> Value {
     let trails = &s.trails;
     let wins = trails.completed(0, 0);
@@ -57,7 +104,7 @@ pub fn view(s: &State, attempt: Option<u64>) -> Value {
             (false, false) => ("promises", "Два обещания", &[2, 7]),
             (true, false) => ("eyes", "Чужими глазами", &[7]),
             (false, true) => ("eyes", "Чужими глазами", &[2]),
-            (true, true) => ("complete", "Дом", &[]),
+            (true, true) => ("complete", "Завтрашний урок", &[]),
         }
     } else if wins == Some(0) {
         ("vaults", "Первая черта", &[0])
@@ -104,19 +151,47 @@ pub fn view(s: &State, attempt: Option<u64>) -> Value {
         } else {
             text.push_str(&format!(" Дальше открыт путь «{}».", route.title));
         }
-    } else if routes.is_empty() {
+    } else if routes.is_empty() && stage != "complete" {
         text.push_str(" Выберите дальнейший маршрут.");
     }
+    let mut extra = None;
+    let summary = match (stage, routes.as_slice()) {
+        ("complete", _) => {
+            let (summary, data) = lesson(s, &mut text);
+            extra = Some(data);
+            summary.to_owned()
+        }
+        ("vaults", [_]) if retreat => {
+            "Отряд отступил. Соберите его снова и пройдите три зала.".into()
+        }
+        ("vaults", [_]) => {
+            "На воротах пока только черта порога. Пройдите три зала первого пути.".into()
+        }
+        ("pass", [route]) => format!(
+            "Дорога к воротам отмечена. Следующий путь — «{}».",
+            route.title
+        ),
+        ("promises", [_, _]) => "У ворот две записки. Выберите дорогу или разделите отряд.".into(),
+        ("eyes", [route]) => format!(
+            "Одна дорога пройдена. Осталось пройти путь «{}».",
+            route.title
+        ),
+        _ => "Выберите доступный путь на карте.".into(),
+    };
     let routes = routes
         .iter()
         .map(|r| json!({"route_id":r.route,"difficulty":r.difficulty,"title":r.title}))
         .collect::<Vec<_>>();
     let role = super::identity::role(s, FOUNDER);
-    json!({"founder_id":FOUNDER.get().to_string(),"name":s.founder,
+    let mut briefing = json!({"summary":summary,"founder_id":FOUNDER.get().to_string(),"name":s.founder,
         "level":s.progress.level().to_string(),"active_specialty":role["active_specialty"].as_str().unwrap_or_default(),
         "role":role,"founder_present":founder_present,"stage":stage,"title":title,"text":text,
         "routes":routes,"left_done":left,"right_done":right,"outcome_text":outcome_text,
-        "next_route_id":next,"difficulty":0})
+        "next_route_id":next,"difficulty":0});
+    if let Some(data) = extra {
+        briefing["lesson"] = data;
+    }
+    briefing
 }
 
 #[cfg(test)]
