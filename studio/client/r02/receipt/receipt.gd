@@ -483,7 +483,14 @@ func _show_battle(report: Variant, members: Array) -> void:
 			%Battle.add_child(recipient)
 			%Battle.move_child(recipient, %Battle.get_node("Summary").get_index())
 			recipient.button.pressed.connect(_pick_recipient.bind(recipient))
-		lines.append_array(_facts(member))
+		lines.append_array(_facts(member, not _running))
+		if not _running and not preferred.is_empty() and member.get("path") is Dictionary and member.path.hero_id == member.hero_id:
+			var current := Personal.choose(member.path, preferred)
+			if current.id == preferred:
+				for mark in current.get("milestones", []):
+					if mark.id == preferred and mark.has("missing_uses"):
+						lines.append("При открытии итога · %s · осталось зачётов %d" % [Personal.title(current), int(mark.missing_uses)])
+						break
 		lines.append("Отряд · всего за последний зал")
 		if member.get("facts") is Dictionary:
 			lines.append("Щит у оставшихся врагов · %d" % member.facts.shield_left)
@@ -585,7 +592,7 @@ func resume_comparison(hero_id: String, forecast := false, personal := false, ad
 			return
 
 
-func _facts(report: Dictionary) -> PackedStringArray:
+func _facts(report: Dictionary, personal := false) -> PackedStringArray:
 	var lines := _threats(report.get("threat_report"))
 	lines.append_array(PackedStringArray([
 		"Здоровье в конце  %d     Получено урона  %d     Своими ударами прервано атак  %d" % [
@@ -597,11 +604,18 @@ func _facts(report: Dictionary) -> PackedStringArray:
 	var skills := {"basic":"Обычный удар", "power_strike":"Мощный удар",
 		"sweep":"Размах", "brace_hit":"Защитный удар",
 		"cover":"Прикрытие", "sunder":"Пробой"}
+	var reasons := {"room_limit":"Достигнут предел за зал.", "reserve_spent":"Резерв использован.",
+		"volley_end":"Зал завершился залпом.", "single_target":"После залпа осталась одна цель."}
 	for key in skills:
 		var uses := int(report.useful.get(key, 0))
 		var gain := int(report.mastery.get(key, 0))
-		if uses > 0 or gain > 0:
+		var explanation := ""
+		if personal and report.get("mastery_reason") is Dictionary and report.useful.has(key) and report.mastery.has(key):
+			explanation = reasons.get(report.mastery_reason.get(key, ""), "")
+		if uses > 0 or gain > 0 or not explanation.is_empty():
 			lines.append("%s    ·    полезных применений  %d    ·    мастерство +%d" % [skills[key], uses, gain])
+			if not explanation.is_empty():
+				lines.append(explanation)
 	return lines
 
 
