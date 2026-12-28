@@ -619,6 +619,23 @@ func _return_to_author(page: Receipt, index: int, line: String) -> bool:
 
 
 func _team_goals(page: Receipt, view: Dictionary) -> bool:
+	var board := preload("res://r02/map/teams.gd").new()
+	root.add_child(board)
+	board.goals_enabled = true
+	var loot := [{"slot":2.0,"name":"Перчатки в меди","quality":"Необычная","stat":"Атака +3",
+		"chance":"65 %","goal_key":"first","goal_name":"Перчатки +3"},
+		{"slot":2.0,"name":"Перчатки в меди","quality":"Редкая","stat":"Атака +4",
+		"chance":"35 %","goal_key":"second","goal_name":"Перчатки +4"}]
+	board.open({"id":4,"title":"Путь","key":"road","difficulty":0,"cleared":true,"unlocked":true,
+			"grant_version":2,"loot":loot}, [["2","","","",""],["","3","","",""]], [], "")
+	for side in 2:
+		var menu := board._goals[side]
+		var label := menu.get_item_text(2 - side)
+		if not label.contains(loot[1 - side].goal_name) or label.contains("в меди"):
+			_fail("Обе цели должны описывать свойства без отделки следующего номера")
+			return false
+	board.reset()
+	board.queue_free()
 	view.battle.erase("moment")
 	view.merge({"title":"Краги", "description":"Атака +3", "quality":"Зелёные", "slot":2,
 		"route_id":4, "difficulty":0, "has_find":true, "find_retry_enabled":true, "goal_selected":true})
@@ -630,15 +647,16 @@ func _team_goals(page: Receipt, view: Dictionary) -> bool:
 		row.slots = [hero, "", "", "", ""] if i == 0 else ["", hero, "", "", ""]
 		row.run_id = str(71 + i)
 		row.attempt_id = str(81 + i)
-		row.find_id = str(11 + i)
-		row.goal_met = i == 0
-		row.goal_name = "Перчатки +3" if i == 0 else "Перчатки +4"
+		row.find_id = str(13 + i)
+		row.title = "Перчатки в меди" if i == 0 else "Краги с гребнем"
+		row.goal_met = i == 1
+		row.goal_name = loot[1 - i].goal_name
 		page.present(row, "", hero)
 		var text: String = page._overview._reward.text
-		var outcome: String = "Цель получена" if i == 0 else "Цель не выпала"
-		if (not text.contains("№%s Краги · Атака +3" % row.find_id)
+		var outcome: String = "Цель получена" if i == 1 else "Цель не выпала"
+		if (not text.contains("№%s %s · Атака +3" % [row.find_id, row.title])
 				or not text.ends_with(outcome + " · " + row.goal_name)
-				or text.contains("№%d " % (12 - i))
+				or text.contains("№%d " % (14 - i))
 				or page.find_origin.get("item_id") != row.find_id or page.find_origin.get("hero_id") != hero
 				or page.find_origin.get("run_id") != row.run_id or page.find_origin.get("attempt_id") != row.attempt_id):
 			_fail("При смене группы итог должен сохранить её цель и точный номер собственной выдачи")
