@@ -1,7 +1,7 @@
 //! Снимок всех походов одной ревизии. Арены остаются у вызывающего кода.
 //! После ошибки записи их нужно отбросить и открыть подтверждённые точки заново.
 use super::{
-    BattleReport, BattleState, Budget, Elapsed, Event, Lane, Playback, Proposal, Value,
+    BattleReport, BattleState, Budget, Elapsed, Event, HZ, Lane, Playback, Proposal, UNITS, Value,
     advance_window,
 };
 use crate::arena::{BattleCheckpoint, Build, Plan};
@@ -85,6 +85,9 @@ pub struct Row {
     pub checkpoint: BattleCheckpoint,
     pub at: u128,
     pub used: u64,
+    // У нулевого темпа Budget не хранит длину интервала. Берём её
+    // только при открытии окна, пока доступен исходный Run.
+    pause_window_units: u128,
     pub events: Vec<Value>,
     /// Для нового перерыва или очередной порции времени. При resume граница уже учтена.
     pub proposal: Option<Proposal>,
@@ -92,6 +95,29 @@ pub struct Row {
     pub member_reports: Vec<BattleReport>,
     /// Только для нового исхода версии 6, в том же порядке, что member_reports.
     pub threats: Vec<ThreatReport>,
+}
+
+/// Вклад одной группы в общее окно, в единицах по 1/240 секунды.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Activity {
+    pub active_units: u128,
+    pub paused_units: u128,
+}
+
+impl Row {
+    /// explicit_pause — личный выбор на входе. Нулевой темп по технической
+    /// причине не означает паузу игрока. При Resume действует прежний бюджет.
+    pub fn activity(&self, explicit_pause: bool) -> Activity {
+        let rate = self.remaining_budget.rate;
+        Activity {
+            active_units: u128::from(self.used) * UNITS / u128::from(rate.max(1)),
+            paused_units: if explicit_pause {
+                self.pause_window_units
+            } else {
+                0
+            },
+        }
+    }
 }
 
 /// Единственный вызов расчёта до ближайшего исхода. Строки идут по run_id,
@@ -137,6 +163,17 @@ pub(super) fn window(
         .zip(progress)
         .map(|(run, row)| {
             debug_assert_eq!(run.run_id, row.run_id);
+            let pause_window_units = if run.budget.rate == 0 && run.state.result().is_none() {
+                match run.interval {
+                    Interval::Live(frames) => u128::from(frames) * UNITS,
+                    Interval::Away(_) => run
+                        .proposal
+                        .map_or(0, |p| u128::from(p.credited_secs) * u128::from(HZ) * UNITS),
+                    Interval::Resume => 0,
+                }
+            } else {
+                0
+            };
             Row {
                 run_id: row.run_id,
                 cycle: row.cycle,
@@ -146,6 +183,7 @@ pub(super) fn window(
                 checkpoint: run.state.checkpoint(),
                 at: row.at,
                 used: row.used,
+                pause_window_units,
                 events: row.events,
                 proposal: run.proposal,
                 threats: if row.result.is_some() {

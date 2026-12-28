@@ -203,3 +203,58 @@ fn восстановление_до_и_после_границы_должно_�
     assert!(after[0].member_reports.is_empty());
     assert_eq!(after[0].remaining_budget, accepted.remaining_budget);
 }
+
+#[test]
+fn время_группы_должно_сохранить_личную_паузу_один_раз_при_ранней_границе() {
+    let mut fast = contact(plan_for(rules(3, 0), 1, vec![starter(1)]), 1);
+    let p = plan_for(rules(5, 0).with_tactics(), 1, vec![starter(2)]);
+    let mut slow = p.start().unwrap();
+    let mut waiting = plan_for(rules(4, 0), 1, vec![starter(3)]).start().unwrap();
+    let first = batch::advance(
+        vec![
+            Run::live(1, 1, &mut fast, 10, FAST).unwrap(),
+            Run::live(2, 1, &mut slow, 10, Playback::BACKGROUND).unwrap(),
+            Run::live(3, 1, &mut waiting, 10, PAUSE).unwrap(),
+        ],
+        None,
+    )
+    .unwrap();
+    assert_eq!(first[0].activity(false).active_units, 17);
+    assert_eq!(first[0].member_reports.len(), 1);
+    assert_eq!(first[1].activity(false).active_units, 16);
+    assert_eq!(
+        first[2].activity(true),
+        batch::Activity {
+            active_units: 0,
+            paused_units: 40
+        }
+    );
+    assert_eq!(first[2].activity(false), batch::Activity::default());
+
+    let mut slow = p.restore(&first[1].checkpoint).unwrap();
+    let next = batch::advance(
+        vec![
+            Run::resume(1, 1, &mut fast, first[0].remaining_budget),
+            Run::resume(2, 1, &mut slow, first[1].remaining_budget),
+            Run::resume(3, 1, &mut waiting, first[2].remaining_budget),
+        ],
+        None,
+    )
+    .unwrap();
+    assert!(next.iter().all(|row| row.member_reports.is_empty()));
+    assert_eq!(next[0].activity(false), batch::Activity::default());
+    assert_eq!(
+        next[1].activity(true),
+        batch::Activity {
+            active_units: 24,
+            paused_units: 0
+        }
+    );
+    assert_eq!(next[2].activity(true), batch::Activity::default());
+    assert_eq!((slow.tick(), waiting.tick()), (20, 0));
+    let finished = Run::live(1, 1, &mut fast, 10, PAUSE).unwrap();
+    assert_eq!(
+        batch::advance(vec![finished], None).unwrap()[0].activity(true),
+        batch::Activity::default()
+    );
+}
