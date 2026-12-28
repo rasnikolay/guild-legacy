@@ -207,6 +207,37 @@ pub fn view(
     compared(s, offer, slots, hero, room, None)
 }
 
+// Читаем активированный набор после проверки всей примерки, включая резерв.
+fn describe_choice(row: &mut Value, sets: &loadouts::Loadouts) {
+    use guild_systems::skills::{Passive, Secondary};
+    let selected = sets.selection();
+    let mut automatic = String::from("По готовности · Мощный удар");
+    automatic.push_str(match selected.secondary {
+        Some(Secondary::Sweep) => ", Размах при 2+ врагах",
+        Some(Secondary::BraceHit) => ", Защитный удар по одной цели",
+        Some(Secondary::Cover) => ", Прикрытие при 2+ врагах",
+        Some(Secondary::Sunder) => ", Пробой против одного врага",
+        Some(Secondary::Mend) => ", Лечение при потере от 3 здоровья",
+        None => ", иначе обычный удар",
+    });
+    automatic.push_str(match sets.reserve() {
+        Some(Secondary::Sweep) => ". Резерв 1 раз за зал · Размах при 2+ врагах",
+        Some(Secondary::BraceHit) => ". Резерв 1 раз за зал · Защитный удар",
+        _ => "",
+    });
+    let passive = match selected.passive {
+        Some(Passive::Momentum) => "Напор · +1 к урону при 2+ врагах",
+        Some(Passive::Vigor) => "Стойкость · +5 здоровья",
+        Some(Passive::FormationGuard) => {
+            "Защита строя · при одновременных ударах по герою −1 к остатку каждого"
+        }
+        Some(Passive::Focus) => "Сосредоточение · +2 к урону против одного врага",
+        None => "умение не выбрано",
+    };
+    row["automatic"] = automatic.into();
+    row["passive"] = passive.into();
+}
+
 pub(crate) fn compared(
     s: &State,
     offer: &Offer,
@@ -228,6 +259,7 @@ pub(crate) fn compared(
         match comparison.column(p).and_then(|(draft, plan)| {
             let preview = plan.comparison(hero)?;
             super::pairs::attach_change(s, &draft, hero, &mut row)?;
+            describe_choice(&mut row, &draft.loadouts[comparison.index]);
             if evidence.is_some()
                 && comparison
                     .formation
@@ -379,6 +411,43 @@ mod tests {
         .unwrap();
         (s, offer)
     }
+    #[test]
+    fn подписи_должны_различать_одинаковые_роли_по_резерву_и_защите() {
+        let (mut s, o) = example();
+        s.progress.gain_experience(100).unwrap();
+        s.skills.schools.nodes[0] = true;
+        let mut first = s.loadouts[0].get(Preset::Second).clone();
+        first.name = "Строй".into();
+        first.selection.passive = Some(Passive::FormationGuard);
+        first.reserve = Some(Secondary::Sweep);
+        s.loadouts[0]
+            .save(Preset::First, first, &s.inventory)
+            .unwrap();
+        let original = s.clone();
+        let comparison = Comparison::new(&s, &o, SOLO, FOUNDER, 1).unwrap();
+        let [a, b] = PRESETS.map(|p| {
+            let (draft, _) = comparison.column(p).unwrap();
+            let mut row = set_row(&s, &s.loadouts[0], p);
+            describe_choice(&mut row, &draft.loadouts[comparison.index]);
+            row
+        });
+        assert_eq!(a["role"], b["role"]);
+        assert_eq!(
+            a["automatic"],
+            "По готовности · Мощный удар, Защитный удар по одной цели. Резерв 1 раз за зал · Размах при 2+ врагах"
+        );
+        assert_eq!(
+            a["passive"],
+            "Защита строя · при одновременных ударах по герою −1 к остатку каждого"
+        );
+        assert_eq!(
+            b["automatic"],
+            "По готовности · Мощный удар, Защитный удар по одной цели"
+        );
+        assert_eq!(b["passive"], "Стойкость · +5 здоровья");
+        assert_eq!(s, original);
+    }
+
     fn pair() -> (State, Offer, HeroId) {
         use guild_systems::{campaign::Command, roster::company::Change};
         let (s, _) = example();
