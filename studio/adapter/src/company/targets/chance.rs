@@ -42,13 +42,24 @@ pub(super) fn actual(s: &State, t: &Target, attempt: u64) -> Option<Value> {
     if d.key != t.key || d.goal != Some(t.spec) {
         return None;
     }
-    let end = s.last.filter(|end| end.attempt == attempt).or_else(|| {
-        company
-            .previous
-            .iter()
-            .find(|r| r.end.attempt == attempt)
-            .map(|r| r.end)
-    })?;
+    let (end, grant) = if let Some(end) = s.last.filter(|end| end.attempt == attempt) {
+        (end, s.trails.history.last_grant)
+    } else {
+        let row = company.previous.iter().find(|r| r.end.attempt == attempt)?;
+        (row.end, row.grant.filter(|g| g.key == row.key))
+    };
+    // В серии первая защищённая находка может отличаться от последней выдачи.
+    let current_find = end.encounter == guild_systems::campaign::ENCOUNTERS
+        && !end.salvaged
+        && end.reward.is_some_and(|item| {
+            t.found == Some(item.id)
+                && item.spec == t.spec
+                && item.source == guild_systems::inventory::Source::Route
+                && grant.is_some_and(|g| g.key == t.key && g.item_id == item.id)
+                && s.inventory
+                    .item(item.id)
+                    .is_some_and(|v| v.issued() == item)
+        });
     let (wins, targets) = if let Some(series) = company.series.orders.get(&attempt) {
         let snapshot = series.income.snapshot();
         (snapshot.wins, snapshot.targets)
@@ -58,7 +69,9 @@ pub(super) fn actual(s: &State, t: &Target, attempt: u64) -> Option<Value> {
             u64::from(end.reward.is_some_and(|i| i.spec == t.spec)),
         )
     };
-    Some(json!({"wins":wins.to_string(),"targets":targets.to_string(),"version":d.key.version}))
+    Some(
+        json!({"wins":wins.to_string(),"targets":targets.to_string(),"version":d.key.version,"current_find":current_find}),
+    )
 }
 
 #[cfg(test)]

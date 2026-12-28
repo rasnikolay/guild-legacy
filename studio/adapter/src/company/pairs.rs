@@ -97,11 +97,13 @@ fn rows(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
             let parts = c
                 .map(|x| x.parts(sets, p, &s.inventory))
                 .unwrap_or_default();
-            let needed = parts
+            let unsharpened: Vec<_> = parts
                 .iter()
                 .flatten()
                 .filter(|item| item.level() == 0)
-                .count() as u64;
+                .map(|item| item.id().get().to_string())
+                .collect();
+            let needed = unsharpened.len() as u64;
             let base = forge::first_pair_cost();
             let gold = base.gold / 2 * needed;
             let metal = base.metal / 2 * needed;
@@ -123,8 +125,9 @@ fn rows(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
             choices.push(json!({
                 "id":id(c),"title":title(c),"key":token,"condition":condition,
                 "reason":invalid.or(plan.reason()).unwrap_or(""),"selected":plan.selected(),
+                "slots":c.map(|pair|pair.slots().map(|slot|slot as usize)),
                 "items":parts.map(|v|v.map(super::label)), "item_ids":parts.map(|v|v.map(|item|item.id().get().to_string())),
-                "sharpen":{"gold":gold,"metal":metal,"missing_gold":gold.saturating_sub(have.gold),"missing_metal":metal.saturating_sub(have.metal)},
+                "sharpen":{"item_ids":unsharpened,"gold":gold,"metal":metal,"missing_gold":gold.saturating_sub(have.gold),"missing_metal":metal.saturating_sub(have.metal)},
                 "before":effect(old),"after":effect(c)
             }));
         }
