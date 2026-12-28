@@ -203,9 +203,36 @@ func _setup_settings() -> void:
 		slider.drag_ended.connect(_preferences.flush.unbind(1))
 	_settings.fullscreen_requested.connect(_preferences.set_fullscreen)
 	_preferences.saved.connect(_settings.saved)
+	_settings.campaigns_requested.connect(_change_campaign)
+	_settings.quit_requested.connect(_quit)
 	_settings.closed.connect(_close_settings)
 	$Home._settings.pressed.connect(_open_settings.bind($Home))
 	$Saves._settings.pressed.connect(_open_settings.bind($Saves))
+	$Saves.resized.connect(_fit_campaign_list)
+	get_window().size_changed.connect(_fit_campaign_list)
+	_fit_campaign_list()
+
+
+func _fit_campaign_list() -> void:
+	# При 125 % нижний ряд с входом в настройки выходит за край холста 1024 × 576.
+	var board: Control = $Saves/Board
+	var available: Vector2 = $Saves.size / board.size
+	board.pivot_offset = board.size * 0.5
+	board.scale = Vector2.ONE * minf(1.0, minf(available.x, available.y))
+	# Оставляем вход читаемым и при вписывании списка в узкое окно.
+	var small := get_window().size.x < 1024
+	var zoom := clampf(get_window().content_scale_factor, 1.0, 1.25)
+	var button: Button = $Saves._settings
+	button.add_theme_font_size_override("font_size", roundi((21 if small else 17) * zoom))
+	button.size = Vector2(180, 70) if small else Vector2(160, roundf(44 * zoom))
+	button.position = Vector2(1144, 660) - button.size / 2
+
+
+func _change_campaign() -> void:
+	var origin := _settings_origin
+	_settings.leave()
+	if origin == $Home:
+		$Home._request("saves")
 
 
 func _open_settings(origin: Control) -> void:

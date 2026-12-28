@@ -2,6 +2,8 @@ extends Control
 
 signal changed()
 signal fullscreen_requested(enabled: bool)
+signal campaigns_requested()
+signal quit_requested()
 signal closed()
 
 const Interface := preload("res://r02/insignia/interface.gd")
@@ -15,12 +17,15 @@ var _panel := Panel.new()
 var _back := Button.new()
 var _screen := Button.new()
 var _unmute := Button.new()
+var _campaigns := Button.new()
+var _exit := Button.new()
 var _status: Label
 var _levels: Dictionary[String, HSlider] = {}
 var _switches: Dictionary[String, Button] = {}
 var _numbers: Dictionary[String, Label] = {}
 var _saved := true
 var _origin: Control
+var _transition_click := preload("res://studio/desktop/transition_click.gd").new()
 
 
 func _ready() -> void:
@@ -34,7 +39,7 @@ func _ready() -> void:
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_panel)
 	_panel.name = "Panel"
-	_panel.size = Vector2(824, 528)
+	_panel.size = Vector2(824, 552)
 	_panel.set_anchors_and_offsets_preset(PRESET_CENTER, PRESET_MODE_KEEP_SIZE)
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = Color("101f29")
@@ -46,19 +51,25 @@ func _ready() -> void:
 	_back.pressed.connect(leave)
 	_label("Настройки", Rect2(168, 24, 620, 54), "title").name = "Title"
 	_label("Для всех кампаний на этом компьютере", Rect2(168, 72, 620, 26), "note").name = "Subtitle"
-	_label("Режим окна", Rect2(36, 121, 352, 52), "body")
-	_button(_screen, "Fullscreen", "", Rect2(406, 121, 382, 52))
+	_label("Режим окна", Rect2(36, 106, 352, 52), "body")
+	_button(_screen, "Fullscreen", "", Rect2(406, 106, 382, 52))
 	_screen.toggle_mode = true
 	_screen.toggled.connect(_mode_changed)
-	_row("music", "Музыка", "Сопровождение во дворе и в бою", 205)
-	_row("effects", "Звуки", "Удары, шаги, снаряжение и окружение", 315)
-	_status = _label("", Rect2(36, 439, 752, 62), "note")
+	_row("music", "Музыка", "Сопровождение во дворе и в бою", 180)
+	_row("effects", "Звуки", "Удары, шаги, снаряжение и окружение", 272)
+	_status = _label("", Rect2(36, 359, 752, 62), "note")
 	_status.name = "Status"
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(_unmute, "Unmute", "Включить общий звук", Rect2(492, 446, 296, 50), "primary")
+	_button(_unmute, "Unmute", "Включить общий звук", Rect2(492, 365, 296, 50), "primary")
 	_unmute.pressed.connect(_enable_sound)
 	_unmute.hide()
+	_button(_campaigns, "Campaigns", "Сменить кампанию", Rect2(36, 450, 364, 72))
+	_button(_exit, "Quit", "Выйти из игры", Rect2(424, 450, 364, 72))
+	for action in [_campaigns, _exit]:
+		action.add_theme_font_size_override("font_size", 21)
+	_campaigns.pressed.connect(campaigns_requested.emit)
+	_exit.pressed.connect(quit_requested.emit)
 
 
 func _put(node: Control, rect: Rect2) -> void:
@@ -208,7 +219,8 @@ func open(fullscreen: bool) -> void:
 
 
 func _navigate() -> void:
-	Navigation.link([[_back], [_screen], [_levels.music, _switches.music], [_levels.effects, _switches.effects], [_unmute]])
+	Navigation.link([[_back], [_screen], [_levels.music, _switches.music], [_levels.effects, _switches.effects],
+			[_unmute], [_campaigns, _exit]])
 
 
 func leave() -> void:
@@ -222,7 +234,20 @@ func leave() -> void:
 		previous.grab_focus()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_transition_click.reset()
+
+
 func _input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed(&"ui_cancel"):
+	# Обе стороны перехода важны: под кнопкой может оказаться выход или импорт.
+	if _transition_click.consume(event, self):
+		get_viewport().set_input_as_handled()
+		return
+	if not is_visible_in_tree():
+		return
+	if event is InputEventKey and event.echo and event.is_action(&"ui_accept"):
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
 		leave()
