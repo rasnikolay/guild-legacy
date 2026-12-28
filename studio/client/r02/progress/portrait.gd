@@ -119,6 +119,13 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null, b
 		show()
 		queue_redraw()
 		return
+	# Два разных длинных имени могут начинаться одинаково. Номер остаётся
+	# видимым и при обрезке, полное имя сохраняется для чтения с экрана.
+	var full_name := _name.text
+	var font := _name.get_theme_font("font")
+	var px := _name.get_theme_font_size("font_size")
+	if full_name == person.get("name") and font.get_string_size(full_name,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > _name.size.x:
+		_name.text = "№%s · %s" % [hero_id,full_name]
 	var role: Dictionary = person.role if person.get("role") is Dictionary else {}
 	var rank: String = role.get("guild_role","")
 	_rank.text = "Уровень %s" % person.get("level","—")
