@@ -60,3 +60,27 @@ pub fn role(s: &State, hero: HeroId) -> Value {
     json!({"id":id,"title":title,"effect":effect,"active_specialty":active,
         "guild_role":if hero == FOUNDER {"Основатель"} else {"Участник гильдии"}})
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guild_systems::loadouts::{Loadout, Preset};
+    #[test]
+    fn боевая_роль_должна_следовать_активному_приёму_а_не_имени_или_записи() {
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "Страж").unwrap();
+        s.skills.training = true;
+        let mut set = Loadout::capture("Страж", s.inventory.equipped(FOUNDER).unwrap());
+        set.selection.secondary = Some(Secondary::Sweep);
+        s.loadouts[0]
+            .save(Preset::Second, set, &s.inventory)
+            .unwrap();
+        assert_eq!(role(&s, FOUNDER)["id"], "swordsman");
+        s.loadouts[0].activate(Preset::Second);
+        let current = role(&s, FOUNDER);
+        assert_eq!(current["id"], "sweeper");
+        assert_eq!(current["guild_role"], "Основатель");
+        assert_eq!(current["active_specialty"], "");
+        s.loadouts.clear();
+        assert!(role(&s, FOUNDER).is_null());
+    }
+}
