@@ -6,6 +6,8 @@ const PLACES := [Vector2(854, 472), Vector2(765, 377), Vector2(994, 478)]
 const DIRECTIONS: Array[Vector2] = [Vector2(-0.74, 0.62), Vector2(0.78, 0.62), Vector2(0.65, 0.76)]
 const SIZES := [1.95, 1.48, 1.64]
 const INK := Color("#121625")
+const WALK := 1.34
+const TRAIL := 1.8
 var _figures: Array[Knight] = []
 var _free: Dictionary[String, bool] = {}
 var _rows: Array = []
@@ -93,17 +95,18 @@ func seek(seconds: float, sky: Vector3) -> void:
 		var at: Vector2 = PLACES[i]
 		var heading: Vector2 = DIRECTIONS[i].normalized()
 		var age := _time - float(_arrivals.get(i, -10.0))
-		if age < 1.34:
+		if age < WALK:
 			# identify() gives the feet a 32 px half-stride independent of size.
-			var progress := smoothstep(0.0, 1.34, age)
+			var progress := smoothstep(0.0, WALK, age)
 			figure.position = at - heading * 64.0 * (1.0 - progress)
 			figure.pose("walk", progress, heading)
 		else:
-			_arrivals.erase(i)
+			if age >= WALK + 0.4:
+				_arrivals.erase(i)
 			figure.position = at
 			figure.pose("idle", fposmod(_time * (0.50 + i * 0.043) + i * 0.37, 1.0), heading)
 	for i: int in _departures.keys():
-		if _time - _departures[i] >= 1.8:
+		if _time - _departures[i] >= TRAIL:
 			_departures.erase(i)
 	queue_redraw()
 
@@ -120,19 +123,47 @@ func _draw() -> void:
 			draw_set_transform(base, 0, Vector2(1.0, 0.39))
 			draw_circle(Vector2.ZERO, 16.0 * size, Color(INK, 0.24 + 0.08 * sun), true, -1, true)
 			draw_set_transform(Vector2.ZERO)
+			if _sky.y > 0.05 and _arrivals.has(i):
+				_land(i, _time - _arrivals[i])
 		elif _departures.has(i):
-			_tracks(i, clampf((_time - _departures[i]) / 1.8, 0.0, 1.0))
+			_tracks(i, clampf((_time - _departures[i]) / TRAIL, 0.0, 1.0))
+
+
+func _land(index: int, elapsed: float) -> void:
+	# Knight._foot plants the near sole halfway through the stride and
+	# the far sole at its end. The water stays where the sole touched.
+	var near := elapsed < WALK
+	var age := (elapsed - (WALK * 0.5 if near else WALK)) / 0.4
+	if age < 0.0 or age >= 1.0:
+		return
+	var heading := DIRECTIONS[index].normalized()
+	var offset := Vector2(signf(heading.x) * 1.9, 4.7) * float(SIZES[index]) - heading * 16.0
+	var at: Vector2 = PLACES[index] + (offset if near else -offset)
+	draw_set_transform(at, 0.0, Vector2(1.0, 0.38))
+	var strength := _sky.y * (1.0 - age)
+	draw_arc(Vector2.ZERO, 6 + 22 * age, 0.15, 2.73, 14, Color(INK, strength * 0.54), 4, true)
+	draw_arc(Vector2.ZERO, 7 + 22 * age, 0.35, 2.54, 14, Color("#c2e9fc", strength), 2, true)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _tracks(index: int, age: float) -> void:
-	# A fading footprint, never a busy hero standing in the courtyard.
+	# Retrace this resident's path to the gate. The toe points outwards.
 	var origin: Vector2 = PLACES[index]
+	var heading := -DIRECTIONS[index].normalized()
+	var size := float(SIZES[index]) / 1.64
+	var wash := Company.TONES[index].lerp(Color("#b8e3fc"), _sky.y * 0.75)
 	for j in 4:
-		var at := origin + Vector2(11 * j, 9 * j - 7 * (j % 2))
+		var side := 1.0 if j % 2 == 0 else -1.0
+		var at := origin + heading * (5.0 + 17.0 * j) + heading.orthogonal() * side * 4.5
 		var strength := maxf(0.0, 1.0 - age * (1.55 - 0.18 * j))
-		draw_set_transform(at, 0.35, Vector2(1.0, 0.52))
-		draw_rect(Rect2(-6, -4, 9, 8), Color(INK, 0.65 * strength))
-		draw_rect(Rect2(-11, -4, 3, 8), Color(INK, 0.53 * strength))
-		draw_arc(Vector2.ZERO, 4.0 + 16 * age, 0, PI, 12,
-				Color(0.72, 0.84, 0.88, _sky.y * strength), 1.4)
+		if strength <= 0.0:
+			continue
+		draw_set_transform(at, heading.angle() + side * 0.1, Vector2(size, size * 0.8))
+		draw_colored_polygon(PackedVector2Array([Vector2(-1, -4), Vector2(5, -4),
+				Vector2(8, -1), Vector2(6, 3), Vector2(-1, 4)]), Color(INK, 0.78 * strength))
+		draw_rect(Rect2(-8, -3, 5, 6), Color(INK, 0.64 * strength))
+		draw_line(Vector2(6, 3), Vector2(0, 4), Color(wash, 0.75 * strength), 1.6, true)
+		if _sky.y > 0.05:
+			draw_set_transform(at, 0.0, Vector2(1.0, 0.38))
+			draw_arc(Vector2.ZERO, 5.0 + 17 * age, 0.1, 2.6, 12, Color(wash, _sky.y * strength), 1.6)
 	draw_set_transform(Vector2.ZERO)
