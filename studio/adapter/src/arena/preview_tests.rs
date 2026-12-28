@@ -398,3 +398,109 @@ fn перестановка_должна_различать_смену_жерт�
         (BTreeMap::from([(1, (0, 0)), (2, (6, 2))]), 6)
     );
 }
+
+fn opening_pair(team: Vec<(Stats, Build)>) -> Plan {
+    let key = guild_systems::grants::Key {
+        route: 1,
+        difficulty: 0,
+        version: 1,
+    };
+    plan_for(
+        Scenario::new(key, 1, 1, 1, "Пример")
+            .unwrap()
+            .with_tactics(),
+        1,
+        team,
+    )
+}
+
+#[test]
+fn первый_размах_должен_совпасть_с_потерями_обеих_целей_с_учётом_остатка() {
+    for (ally, passive, branch, hp, before, loss, after) in [
+        (false, Passive::Vigor, None, 35, [12, 15], [11, 5], [1, 10]),
+        (
+            false,
+            Passive::Momentum,
+            None,
+            30,
+            [12, 15],
+            [12, 6],
+            [0, 9],
+        ),
+        (true, Passive::Momentum, None, 30, [6, 9], [6, 6], [0, 3]),
+        (
+            true,
+            Passive::Momentum,
+            Some(Branch::Assault),
+            30,
+            [6, 9],
+            [6, 9],
+            [0, 0],
+        ),
+    ] {
+        let mut lead = early(2, true);
+        lead.1.passive = Some(passive);
+        lead.1.branch = branch;
+        let id = lead.1.hero_id;
+        let mut team = vec![lead];
+        if ally {
+            team.push(starter(1));
+        }
+        let p = opening_pair(team);
+        let row = p.comparison(id).unwrap();
+        assert_eq!(row.max_hp, hp);
+        assert_eq!([0, 1].map(|i| row.opening.remaining[i].unwrap().hp), before);
+        let sweep = row.sweep.unwrap();
+        assert_eq!(json!(sweep)["hero_id"], "2");
+        assert_eq!(sweep.tick, 76);
+        assert_eq!(sweep.hits.map(|h| h.damage), loss);
+        assert_eq!(sweep.hits.map(|h| h.hp), after);
+        let mut a = p.start().unwrap();
+        let mut events = Vec::new();
+        a.run(77, Some(&mut events));
+        for hit in sweep.hits {
+            assert!(events.iter().any(|e| e["kind"] == "contact"
+                && e["attack"] == "sweep"
+                && e["actor_id"] == HERO
+                && e["tick"] == sweep.tick
+                && e["victim_id"] == hit.victim_id
+                && e["damage"] == hit.damage
+                && e["hp"] == hit.hp));
+        }
+    }
+}
+
+#[test]
+fn перестановка_должна_оставить_залп_без_обещания_чужого_размаха() {
+    let lead = early(1, true);
+    let p = opening_pair(vec![lead.clone(), starter(2)]);
+    let swapped = opening_pair(vec![starter(2), lead]);
+    let row = swapped.comparison(FOUNDER).unwrap();
+    assert_eq!(row.opening, p.comparison(FOUNDER).unwrap().opening);
+    assert!(json!(row).get("sweep").is_none());
+    assert!(
+        swapped
+            .comparison(starter(2).1.hero_id)
+            .unwrap()
+            .sweep
+            .is_none()
+    );
+}
+
+#[test]
+fn залп_по_паре_не_должен_обещать_размах_по_одной_или_нулю_целей() {
+    for (team, left) in [
+        (vec![early(1, true), starter(2), starter(3)], 1),
+        (vec![early(1, true), early(2, true)], 0),
+    ] {
+        let p = opening_pair(team);
+        let row = p.comparison(FOUNDER).unwrap();
+        assert_eq!(row.opening.targets, left);
+        assert_eq!(row.early_win, Some(left == 0));
+        assert!(row.sweep.is_none());
+        let mut a = p.start().unwrap();
+        a.run(25, None);
+        assert_eq!(a.visible.alive().count(), left);
+        assert!(a.visible.heroes.iter().all(|h| h.useful.sweep == 0));
+    }
+}

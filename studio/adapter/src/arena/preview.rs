@@ -26,6 +26,27 @@ pub struct ComparisonPreview {
     pub early_win: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exchange: Option<Exchange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sweep: Option<SweepPreview>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct SweepPreview {
+    #[serde(serialize_with = "hero_string")]
+    pub hero_id: HeroId,
+    pub tick: u64,
+    pub hits: [SweepHit; 2],
+}
+
+fn hero_string<S: serde::Serializer>(hero: &HeroId, s: S) -> Result<S::Ok, S::Error> {
+    s.collect_str(&hero.get())
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct SweepHit {
+    pub victim_id: u32,
+    pub damage: u32,
+    pub hp: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
@@ -61,15 +82,28 @@ impl Plan {
             .find(|r| r.room == self.room)
             .ok_or("Нет прогноза для этой встречи.")?;
         let (setup, _) = self.setup()?;
-        let hero = Member::new(HERO, 0, stats, Some(*build), setup.hero_hp)?;
+        let hero = Member::new(
+            HERO,
+            self.first_slot.unwrap_or(0),
+            stats,
+            Some(*build),
+            setup.hero_hp,
+        )?;
         let base = strike_preview(stats, *build);
         let practice = data.battle_id == 6 && data.key().difficulty == 0 && self.room == 1;
+        let pair = self.tactical()
+            && (self.route, data.battle_id, data.key().difficulty, self.room) == (1, 1, 0, 1);
         Ok(ComparisonPreview {
             opening,
             max_hp: hero.hero_max,
             group: base.group,
             shielded: base.shielded,
-            early_win: practice.then_some(opening.targets == 0),
+            early_win: (practice || pair).then_some(opening.targets == 0),
+            sweep: if pair && self.build == Some(*build) {
+                first_sweep(&hero, stats, *build, &setup, &opening)
+            } else {
+                None
+            },
             exchange: if practice && team.len() == 1 {
                 exchange(hero, stats, *build, &setup)
             } else {
@@ -77,6 +111,58 @@ impl Plan {
             },
         })
     }
+}
+
+// Только эта пара. Первый герой переживает исходные замахи даже без блока.
+// Следующий тяжёлый замах возможен у первой цели, уже выбранной обоими
+// рядами. Союзники бьют повторно позже, поэтому остатки залпа ещё актуальны.
+fn first_sweep(
+    hero: &Member,
+    stats: &Stats,
+    build: Build,
+    setup: &Setup,
+    opening: &Opening,
+) -> Option<SweepPreview> {
+    if build.secondary != Some(Secondary::Sweep) || opening.targets != 2 || opening.shield != 0 {
+        return None;
+    }
+    let [first, second] = setup.enemies.as_slice() else {
+        return None;
+    };
+    let targets = [*first, *second].map(|base| Foe {
+        health: Target {
+            hp: base.hp,
+            shield: 0,
+        },
+        base,
+        max_shield: 0,
+    });
+    let incoming: u32 = targets.iter().map(|f| f.intent(false).damage).sum();
+    if hero.hero_max <= incoming || hero.priority(&targets)? != first.id {
+        return None;
+    }
+    let primary = build.damage(stats, 2, false);
+    let strike = |i: usize, damage| {
+        let row = opening.remaining[i]?;
+        let hit = Target {
+            hp: row.hp,
+            shield: row.shield,
+        }
+        .hit(damage);
+        Some(SweepHit {
+            victim_id: row.id,
+            damage: hit.hp_loss,
+            hp: hit.remaining.hp,
+        })
+    };
+    Some(SweepPreview {
+        hero_id: build.hero_id,
+        tick: WINDUP_TICKS * 2 + RECOVERY_TICKS,
+        hits: [
+            strike(0, primary)?,
+            strike(1, skills::sweep_damage(primary, Some(build)))?,
+        ],
+    })
 }
 
 // На 70-м шаге выбор угрозы уже зависит от оставшихся HP. Ниже порога
