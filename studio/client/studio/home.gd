@@ -449,6 +449,25 @@ func refresh_live(data: Dictionary, muted: bool) -> void:
 	present(data, muted, false)
 
 
+static func lead(chapter: Dictionary) -> String:
+	var paths: Array = chapter.get("routes", [])
+	match chapter.get("stage"):
+		"vaults":
+			return "На воротах пока только черта порога. Пройдите три зала первого пути."
+		"pass":
+			if paths.size() == 1:
+				return "Дорога к воротам отмечена. Следующий путь — «%s»." % paths[0].title
+		"promises":
+			if paths.size() == 2:
+				return "У ворот две записки. Выберите одну из двух дорог или примите спутников в отряд."
+		"eyes":
+			if paths.size() == 1:
+				return "Одна дорога пройдена. Осталось пройти путь «%s»." % paths[0].title
+		"complete":
+			return "Две стрелки сошлись над воротами. Выберите дальнейший путь."
+	return "Проверьте состав отряда перед отправкой. В бою герои действуют сами."
+
+
 func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	_mute.set_pressed_no_signal(muted)
 	_guild.text = "«%s»" % data.guild
@@ -465,7 +484,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	_equipment.text = role.get("title", "")
 	_membership.text = role.get("guild_role", "")
 	_goal.text = _chapter.get("title", "Выберите маршрут")
-	_summary.text = _chapter.get("text", "Проверьте состав отряда перед отправкой. В бою герои действуют сами.")
+	_summary.text = lead(_chapter)
 	if data.get("storage_hold", false):
 		_briefing.hide()
 		_goal.text = "Походы остановлены"
@@ -473,6 +492,9 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	for label: Label in [_guild, _hero, _equipment, _membership, _goal, _summary]:
 		label.tooltip_text=label.text
 		label.mouse_filter=MOUSE_FILTER_PASS
+	if not _chapter.is_empty() and not data.get("storage_hold", false):
+		_summary.tooltip_text = _chapter.text
+		_about.tooltip_text = "Открыть историю главы и сведения о герое"
 	var amounts := [person.attack,person.health,data.gold,data.metal]
 	for i in amounts.size():
 		_values[i].text=amounts[i]
