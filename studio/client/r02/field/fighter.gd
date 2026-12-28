@@ -51,6 +51,7 @@ var _radius: float
 var _health: float
 var _guard: float
 var _selected := false
+var ring_selected := false
 var _targeted := false
 var _lanes: Dictionary[int, String] = {}
 var last_stand := false
@@ -209,6 +210,7 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 		fall_tick = -int(FALL)
 		_grounded = 1.0
 	_selected = selected
+	ring_selected = selected
 	_pulse = 0.5 + 0.5 * sin(tick * TAU / 64.0)
 	if _care != null:
 		_care.providers.clear()
@@ -606,7 +608,7 @@ func _draw() -> void:
 	if down:
 		_draw_cuts()
 		return
-	if _selected:
+	if ring_selected:
 		_draw_selection()
 	elif _targeted:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.66))

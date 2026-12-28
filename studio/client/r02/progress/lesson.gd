@@ -274,7 +274,7 @@ func _render(message: String) -> void:
 		if _badges[i].visible:
 			_titles[i].text = role.title
 		_effects[i].text = (row.title + "\n" if _badges[i].visible else "") + row.effect
-		var state := "Против одного не применяется" if i == 0 else "Пример без другой защиты · урон 3 → 1"
+		var state := "Против одного не применяется" if i == 0 else "Защита действует после попадания по врагу"
 		if row.selected:
 			state = "Сейчас у героя   ·   " + state
 		elif _selected == row.id and _allowed(row):

@@ -622,6 +622,10 @@ func _action(event: Dictionary) -> void:
 				if not care and prior.tick == int(event.tick):
 					prior.fan = true
 					fan = true
+			if (not motion.struck and _members.has(actor) and not care and motion.victims.size() == 1
+					and motion.aim != int(event.victim_id)):
+				motion.aim = int(event.victim_id)
+				motion.destination = Vector2.INF
 			motion.struck = true
 			motion.fan = fan
 			var hit := Contact.new()
@@ -697,6 +701,13 @@ func _render(selected: int) -> void:
 			aim = _motions[id].aim
 		if _targets.has(aim):
 			member.facing = member.aim_at(_targets[aim])
+			# Рамка шкалы отмечает следующий выбор. Кольцо на полу остаётся
+			# под адресатом клинка до конца видимой фазы контакта.
+			if _members.size() == 1 and _motions.has(id) and _motions[id].attack != "mend":
+				var current := _motions[id]
+				if not current.struck or pending.has(id) or _tick-current.due < Contact.EDGE_TICKS:
+					for target_id in _targets:
+						_targets[target_id].ring_selected = target_id == aim
 
 	for id: int in _roster:
 		_roster[id].warn(warned.has(id))
@@ -828,6 +839,11 @@ func _destination(id: int, aim: int) -> Vector2:
 	var destination := _mark(id, aim) - actor.reach()
 	if _hero.slot >= 0:
 		if _members.has(id):
+			if _route_id == 0 and _members.size() == 1 and actor.slot < 2 and _targets.size() <= 2:
+				# При свободном переднем ряду шагнуть в полосу цели. Клинок
+				# доходит до переднего края фигуры, с запасом на встречный шаг.
+				var offset := destination - actor.home
+				return actor.home + Vector2(clampf(offset.x-25,0,118),clampf(offset.y,-135,135))
 			return actor.home + Vector2(20.0 if actor.slot >= 2 else 36.0, 0.0)
 		return actor.home + Vector2(-36.0, 0.0)
 	if _targets.size() >= 3:
