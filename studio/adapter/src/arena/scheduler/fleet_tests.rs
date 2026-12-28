@@ -322,3 +322,83 @@ fn четыре_контакта_должны_сохраниться_при_ра
         assert_eq!(state.checkpoint(), expected.state.checkpoint());
     }
 }
+
+#[test]
+fn возврат_перед_выдачей_должен_сохранить_последний_шаг_и_паузу_соседа() {
+    use guild_systems::drops::atlas_data;
+    let data = Scenario::for_departure(atlas_data::Departure {
+        key: atlas_data::latest(0, 0).unwrap(),
+        completed: 1,
+        goal: None,
+    })
+    .unwrap()
+    .with_tactics();
+    let mut s = state(1);
+    equip(&mut s, ItemDef::Blade, 8, Some(Property::Group(3)));
+    let hero = (
+        stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress),
+        starter(1).1,
+    );
+    let plans = [
+        plan_for(data.clone(), 3, vec![hero]),
+        plan_for(data, 1, vec![starter(2)]),
+    ];
+    let normal = Playback {
+        speed: Speed::Normal,
+        paused: false,
+    };
+    let mut inputs = BTreeMap::from([(1, meta(normal)), (2, meta(normal))]);
+    let mut fleet = Fleet::default();
+    for (id, p) in [1, 2].into_iter().zip(&plans) {
+        fleet.insert(id, p.start().unwrap()).unwrap();
+    }
+    fleet.advance(Interval::Live(15), &inputs, None).unwrap();
+    inputs.get_mut(&2).unwrap().playback.paused = true;
+    let before = fleet.advance(Interval::Live(181), &inputs, None).unwrap();
+    assert_eq!((before[0].tick, before[1].tick), (196, 15));
+    assert!(
+        before
+            .iter()
+            .all(|row| row.member_reports.is_empty() && row.remaining_budget.remaining() == 0)
+    );
+    let points: Vec<BattleCheckpoint> =
+        serde_json::from_value(json!([before[0].checkpoint, before[1].checkpoint])).unwrap();
+
+    // Черновик отклонён целиком. Восстанавливаем обе арены, без такта на входе.
+    let discarded = fleet.advance(Interval::Live(1), &inputs, Some(1)).unwrap();
+    assert!(discarded[0].member_reports[0].won);
+    assert_eq!(
+        (discarded[0].room, discarded[0].tick, discarded[0].used),
+        (3, 197, 1)
+    );
+    fleet.clear();
+    for (id, p) in [1, 2].into_iter().zip(&plans) {
+        let saved = &points[id as usize - 1];
+        fleet.insert(id, p.restore(saved).unwrap()).unwrap();
+        let a = fleet.get(id).unwrap();
+        assert_eq!(a.checkpoint(), *saved);
+        assert!(a.result().is_none());
+    }
+    let retry = fleet.advance(Interval::Live(1), &inputs, None).unwrap();
+    assert_eq!(retry[0].member_reports, discarded[0].member_reports);
+    assert_eq!(retry[0].threats, discarded[0].threats);
+    assert_eq!(retry[0].checkpoint, discarded[0].checkpoint);
+    assert_eq!(retry[1].checkpoint, points[1]);
+    assert_eq!(retry[1].used, 0);
+    assert!(retry[1].member_reports.is_empty());
+    assert_eq!(retry[1].activity(true).paused_units, 4);
+
+    // Даже при повторном открытии уже подтверждённого итога нет второго исхода.
+    fleet.clear();
+    for (row, p) in retry.iter().zip(&plans) {
+        fleet
+            .insert(row.run_id, p.restore(&row.checkpoint).unwrap())
+            .unwrap();
+    }
+    let after = fleet.advance(Interval::Live(1), &inputs, None).unwrap();
+    assert!(
+        after
+            .iter()
+            .all(|row| row.used == 0 && row.member_reports.is_empty())
+    );
+}
