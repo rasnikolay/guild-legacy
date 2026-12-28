@@ -13,6 +13,14 @@ class GearPicker:
 		super.present(home)
 		portrait_data = {"revision":home.get("revision"), "hero_id":home.get("hero_id"), "heroes":home.get("heroes", []), "yard":home.get("yard")}
 
+	func _restore() -> void:
+		super._restore()
+		var marker: String = "№%s · " % current.id
+		text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		text = marker + text
+		tooltip_text = marker + tooltip_text
+		accessibility_name = "Выбор героя. " + tooltip_text
+
 
 var heroes := GearPicker.new()
 
@@ -272,7 +280,10 @@ func _receipt_summary() -> String:
 	var persons: Array = roster.filter(func(person): return person.get("id") == _receipt.hero_id)
 	if persons.size() != 1 or persons[0].get("attack") != _receipt.attack_after:
 		return ""
-	var lines := PackedStringArray([Portrait.display_name(persons[0], roster)])
+	var caption: String = Portrait.display_name(persons[0], roster)
+	if caption == persons[0].name:
+		caption = "№%s · %s" % [_receipt.hero_id, caption]
+	var lines := PackedStringArray([caption])
 	var title: String = "Клинок" if _slot == 0 else Board.SLOTS[_slot]
 	var cost: String = " · бесплатно" if _receipt.gold_before == _receipt.gold_after and _receipt.metal_before == _receipt.metal_after else ""
 	lines.append(("%s №%s надет%s" if _slot == 0 else "%s №%s · надето%s") % [title, _selected_id, cost])
