@@ -281,6 +281,7 @@ func _prepare_room(room: int, targets: Array) -> void:
 		fighter.opponent(at, HERO_MARK, leader or int(target.max_shield) > 0, targets.size() == 1,
 				targets.size() >= 3, at.x > 850.0)
 		fighter.set_region(_route_id, _reinforced)
+		fighter.follow_recipient = room == 1 and _path_id == _route_id and _route_id in [8, 9] and not _reinforced
 		if leader:
 			fighter.mark_leader()
 		_targets[int(target.id)] = fighter
@@ -806,6 +807,20 @@ func _render(selected: int, view: Dictionary) -> void:
 			actor.react(age / RECOVERY, hit.heavy, hit.stopped, hit.secondary)
 		else:
 			actor.idle(_tick)
+
+	# Стрелка на полу и дуга замаха смотрят на одного живого участника.
+	# Обе позиции известны только после шага всех фигур в этом кадре.
+	for id: int in _targets:
+		var enemy := _targets[id]
+		if not enemy.follow_recipient or enemy.down:
+			continue
+		var move: Motion = _motions.get(id)
+		if (move == null or move.struck or move.attack != "counter"
+				or move.threat not in ["pressure", "flank"] or not _members.has(move.aim)):
+			continue
+		var recipient := _members[move.aim]
+		if not recipient.down:
+			enemy.charge_aim = recipient.position - enemy.position
 
 	for hit: Contact in _contacts.get_children():
 		var source := _roster[hit.actor_id]

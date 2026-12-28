@@ -29,6 +29,7 @@ const LOW := Vector2(0.979796, 0.2)
 var home: Vector2
 var facing: Vector2
 var charge_aim := Vector2.ZERO
+var follow_recipient := false
 var sweep_aim := Vector2.ZERO
 var fall_tick := -int(FALL)
 var down := false
@@ -703,7 +704,10 @@ func _draw_charge() -> void:
 			_charge_arc(radius + offset, a, spread, tint)
 	elif _threat == "flank":
 		var bend := 0.63 if home.y >= 390.0 else -0.63
-		_charge_arc(radius, a + bend * (1.0 - _charge * 0.68), spread, tint)
+		# В первом зале обход уже читается по боковому шагу. К концу
+		# замаха ось дуги должна совпасть с направлением стрелки.
+		var turn := 1.0 if follow_recipient else 0.68
+		_charge_arc(radius, a + bend * (1.0 - _charge * turn), spread, tint)
 	elif _skill == "sweep":
 		if sweep_aim.is_zero_approx():
 			_charge_arc(radius, a, spread, tint)
