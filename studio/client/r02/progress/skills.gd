@@ -377,13 +377,19 @@ func _render(message: String) -> void:
 	var shown: Dictionary = _offer if reviewing else action
 	var cost := "Бесплатно" if int(shown.gold) + int(shown.metal) == 0 else (
 		"Золото  %d     Металл  %d" % [int(shown.gold), int(shown.metal)])
-	var lines := PackedStringArray([shown.title, action.condition, shown.effect, "Цена    " + cost])
+	var lines := PackedStringArray([shown.title])
 	if not _who.is_empty():
 		lines[0] = _who + " · " + lines[0]
 	var resource: Dictionary = action.get("resource_source", {})
 	var show_source: bool = not reviewing and not action.selected and not _refresh
-	if show_source and resource.get("missing_after") is Dictionary:
+	var detailed_source: bool = show_source and resource.get("missing_after") is Dictionary
+	if detailed_source:
+		lines.append("Цена    " + cost)
 		lines.append(preload("res://r02/progress/path_panel.gd").source_summary(resource))
+	lines.append(action.condition)
+	lines.append(shown.effect)
+	if not detailed_source:
+		lines.append("Цена    " + cost)
 	lines.append_array(_option_lines(action))
 	if _enabled:
 		var needs := Research.links(action, _actions)
@@ -409,7 +415,8 @@ func _render(message: String) -> void:
 		if not loot.is_empty():
 			lines.append("За победу · " + ", ".join(loot))
 	_distribution(lines, reviewing)
-	_detail.text = "\n\n".join(lines)
+	var compact := detailed_source or _groups_on_map[0].visible
+	_detail.text = ("\n" if compact else "\n\n").join(lines)
 	_detail.scroll_to_line(0)
 	_follow.visible = selected == _anchor and _steps.get_child_count() > 0 and not reviewing and not _pending and not _refresh
 	_notice.size.y = 42 if _follow.visible else 100
