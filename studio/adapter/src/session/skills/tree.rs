@@ -1,5 +1,6 @@
 //! Один расчёт для строки древа и повторного чтения цели из отчёта.
 //! Только экран развития выдаёт ключ. В профиль попадает лишь ID исследования.
+mod distribution;
 use super::{ACTIONS, Action, HeroId, Plan, STALE, State, Value, details, json, unavailable};
 use guild_systems::{
     drops::atlas_data::{self, Offer},
@@ -219,6 +220,7 @@ pub(super) fn focus(s: &State, hero: HeroId, id: &str, prefix: &str) -> Result<V
     row["cost"] = amount(st.cost);
     row["have"] = amount(st.have);
     row["missing"] = amount(st.missing);
+    row["distribution"] = distribution::view(s, st);
     let fields = row.as_object_mut().ok_or(STALE)?;
     let source = fields.remove("resource_source").ok_or(STALE)?;
     fields.insert("source".into(), source);
