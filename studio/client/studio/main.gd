@@ -580,7 +580,7 @@ func _forecast_hero(id: String, room: int) -> void:
 
 func _path_hero(id: String, path_id: String) -> void:
 	$Progress.path_choices()[id] = path_id
-	_personal_trip = {"hero":id, "original":snapshot.hero_id, "run":_report_id}
+	_personal_trip = {"hero":id, "original":snapshot.hero_id, "run":_report_id, "remaining":$Receipt.income.remaining.has_focus()}
 	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
 	_send({"op":"progress"})
 
@@ -930,7 +930,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Receipt.show_error(_delayed_error)
 				_delayed_error = ""
 			if former == "progress" and not _personal_trip.is_empty():
-				$Receipt.resume_comparison(_personal_trip.hero, false, true)
+				if _personal_trip.get("remaining", false) and $Receipt.income.remaining.is_visible_in_tree():
+					$Receipt.income.remaining.grab_focus()
+				else:
+					$Receipt.resume_comparison(_personal_trip.hero, false, true)
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 			_personal_trip = {}
 			if former == "map" and not _forecast.is_empty():

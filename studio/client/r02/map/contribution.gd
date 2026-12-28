@@ -16,7 +16,8 @@ static func snapshot(plan: Dictionary) -> Dictionary:
 static func totals(data: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray()
 	lines.append("План за две победы · %s золота" % data.expected_gold)
-	lines.append("Подтверждено · золото %s · металл %s" % [data.gold, data.metal])
+	if data.gold != null and data.metal != null:
+		lines.append("Подтверждено · золото %s · металл %s" % [data.gold, data.metal])
 	for i in data.groups.size():
 		var row: Dictionary = data.groups[i]
 		var prefix := "Отряд %d" % (i + 1)

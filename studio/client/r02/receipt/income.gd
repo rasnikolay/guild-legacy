@@ -5,6 +5,9 @@ const Personal := preload("res://r02/progress/personal.gd")
 const SKILLS := {"basic":"Обычный удар", "power_strike":"Мощный удар", "sweep":"Размах",
 	"brace_hit":"Защитный удар", "cover":"Прикрытие", "sunder":"Пробой"}
 
+var remaining := Button.new()
+var _goal := Label.new()
+var personal_path := {}
 var finds := Button.new()
 var returns := Button.new()
 var recent: Array = []
@@ -18,6 +21,11 @@ func _ready() -> void:
 	size_flags_horizontal = SIZE_SHRINK_CENTER
 	add_theme_constant_override("separation", 12)
 	_line(_totals, Color("#ffda99"))
+	_line(_goal, Color("#cee2e7"))
+	add_child(remaining)
+	remaining.custom_minimum_size.y = 46
+	remaining.clip_text = true
+	remaining.add_theme_font_size_override("font_size", 17)
 	var actions := HBoxContainer.new()
 	add_child(actions)
 	actions.add_theme_constant_override("separation", 12)
@@ -73,7 +81,45 @@ static func progress(members: Array) -> String:
 	return "\n".join(lines)
 
 
+func _remainder(view: Dictionary, stop: Dictionary) -> void:
+	for member in view.get("members", []):
+		if member.hero_id != stop.hero_id or not member.get("path") is Dictionary:
+			continue
+		var path := Personal.choose(member.path, stop.id)
+		if path.hero_id != stop.hero_id or path.id != stop.id:
+			continue
+		for mark in path.milestones:
+			if mark.id != stop.id:
+				continue
+			var lines := PackedStringArray()
+			if mark.reached:
+				lines.append("На момент открытия личный рубеж достигнут.")
+			else:
+				var missing := PackedStringArray()
+				if mark.missing_level > 0:
+					missing.append("уровней %d" % mark.missing_level)
+				if mark.missing_uses > 0:
+					missing.append("зачётов «%s» %d" % [path.get("skill_title", "Прикрытие"), mark.missing_uses])
+				lines.append("На момент открытия осталось · " + ", ".join(missing))
+				personal_path = {"hero_id":stop.hero_id, "id":stop.id}
+				remaining.text = "К рубежу «%s» · %s" % [Personal.title(path), member.name]
+				remaining.tooltip_text = "Пересчитать путь героя. Отправка и покупка только вручную."
+				remaining.show()
+			if view.get("set_target") is Dictionary:
+				var item: Dictionary = view.set_target
+				if item.id.is_empty():
+					lines.append("Цель набора не найдена. «Ещё раз» откроет карту для ручного поиска.")
+				else:
+					lines.append("Первая находка №%s уже получена." % item.id)
+			_goal.text = "\n".join(lines)
+			_goal.show()
+			return
+
+
 func present(view: Dictionary, active: bool) -> void:
+	remaining.hide()
+	_goal.hide()
+	personal_path = {}
 	recent = []
 	var income: Variant = view.get("income")
 	var reason: String = view.get("stop_reason", "")
@@ -88,6 +134,8 @@ func present(view: Dictionary, active: bool) -> void:
 	if not reason.is_empty():
 		lines.append(reason)
 	if personal is Dictionary:
+		if not active:
+			_remainder(view, personal)
 		var who := "Герой №" + str(personal.hero_id)
 		var people: Array = income.members if income is Dictionary else view.get("members", [])
 		for member in people:

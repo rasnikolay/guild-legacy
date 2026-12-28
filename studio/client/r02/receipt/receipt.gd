@@ -149,6 +149,7 @@ func _ready() -> void:
 	_replace.custom_minimum_size.y = 48
 	_replace.text = "Подтвердить замену только в этом наборе"
 	_replace.pressed.connect(_review_target)
+	income.remaining.pressed.connect(_remaining_path)
 	income.finds.pressed.connect(_request.bind(bag_requested))
 	income.returns.pressed.connect(_report.bind(""))
 	%Amounts.get_node("gold/Icon").texture = Art.material("gold")
@@ -438,6 +439,13 @@ func _resume_volley() -> void:
 	_scroll.set_deferred("scroll_vertical", _saved_scroll)
 
 
+func _remaining_path() -> void:
+	if _sent or not income.remaining.is_visible_in_tree() or income.personal_path.is_empty():
+		return
+	_sent = true
+	path_requested.emit(income.personal_path.hero_id, income.personal_path.id)
+
+
 func _path_hero() -> void:
 	if not _sent and _path.is_visible_in_tree():
 		_sent = true
@@ -644,6 +652,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		actions.append(_workshop)
 	if _replace.visible:
 		actions.append(_replace)
+	if income.visible and income.remaining.visible:
+		actions.append(income.remaining)
 	if income.visible and income.finds.visible:
 		actions.append(income.finds)
 	if income.visible and income.returns.visible:

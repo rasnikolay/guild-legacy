@@ -233,6 +233,22 @@ func _check_receipt() -> void:
 	receipt._impact._confirm.pressed.emit()
 	receipt._impact._confirm.pressed.emit()
 	_expect(replacements == ["target"], "Явное подтверждение должно использовать ключ один раз")
+	var paths := []
+	receipt.path_requested.connect(func(hero, goal_id): paths.append([hero, goal_id]))
+	var mark := {"id":"assault", "missing_level":0, "missing_uses":2, "reached":false}
+	view.until_personal = {"hero_id":"2", "id":"assault"}
+	view.members = [{"hero_id":"2","name":"Б","path":{"hero_id":"2","id":"assault","skill_title":"Размах","milestones":[mark]}}]
+	receipt.present(view)
+	receipt.income.remaining.pressed.emit()
+	receipt.income.remaining.pressed.emit()
+	_expect(paths == [["2", "assault"]] and receipt.income._goal.text.contains("№42"),
+		"После находки должен открыться только оставшийся рубеж участника")
+	mark.reached = true
+	view.set_target.id = ""
+	view.set_target.key = ""
+	receipt.present(view)
+	_expect(not receipt.income.remaining.visible and receipt.income._goal.text.contains("ручного поиска"),
+		"После достижения рубежа без находки должен остаться ручной поиск")
 	receipt.queue_free()
 
 
