@@ -6,7 +6,60 @@ const Bag := preload("res://r02/bag/bag.gd")
 
 
 func _initialize() -> void:
-	_check.call_deferred()
+	if "current_run" in OS.get_cmdline_user_args():
+		_current_run.call_deferred()
+	else:
+		_check.call_deferred()
+
+
+func _current_run() -> void:
+	var receipt = Receipt.instantiate()
+	root.add_child(receipt)
+	# У действующего назначения нет run_id. Счётчики и номера приходят строками.
+	var first: Dictionary = JSON.parse_string("""{
+		"id":"7","assignment_id":"7","attempt_id":"7","cycle":1,"title":"Путь",
+		"room":1,"speed":2,"difficulty":0,"paused":true,"away":true,"repeat":true,
+		"slots":["2","","","",""],"goal_selected":true,"goal_name":"Перчатки +3",
+		"away_seconds":"0","last_away_seconds":"0","last_away_units":"120","stop_reason":"",
+		"income":{"cycles":"0","wins":"0","losses":"0","gold":"0","metal":"0","auto_metal":"0",
+			"loot":"0","salvaged":"0","kept":"0","targets":"0","recent_ids":[],
+			"members":[{"hero_id":"2","name":"А","xp":"0","mastery":null}]}
+	}""")
+	var other: Dictionary = first.duplicate(true)
+	other.merge({"id":"8","assignment_id":"8","attempt_id":"10","cycle":2,"speed":4,
+		"slots":["","","3","",""],"goal_selected":false,"goal_name":null,"paused":false,
+		"away":false,"repeat":false,"stop_reason":"Повтор выключен.","away_seconds":"6",
+		"last_away_seconds":"1","last_away_units":"240"}, true)
+	other.income.merge({"cycles":"1","wins":"1","gold":"7","loot":"1","kept":"1","recent_ids":["12"],
+		"members":[{"hero_id":"3","name":"А","xp":"40","mastery":null}]}, true)
+	var label: Label = receipt.income._totals
+	receipt.present(first, "", "2", true)
+	var before: String = label.text
+	if (not before.contains("120/240 с") or not before.contains("№2 · поход №7 · первый поход ещё не завершён")
+			or not before.contains("Перчатки +3") or not before.contains("▶ ×2") or not before.contains("АФК тоже ждёт")):
+		push_error("До первого итога должны быть видны учтённое время и способ продолжения этого отряда")
+		quit(1)
+		return
+	receipt.present(other, "", "2", true)
+	if (not label.text.contains("№3 · поход №10") or not label.text.contains("Золото +7")
+			or not label.text.contains("После закрытия игры этот отряд не продвинется")
+			or label.text.contains("Перчатки") or label.text.contains("▶") or label.text.contains("первый поход")):
+		push_error("Другой отряд должен показать свои условия и доход серии без цели и паузы соседа")
+		quit(1)
+		return
+	receipt.present(first, "", "2", true)
+	if label.text != before:
+		push_error("Повторное открытие должно сохранить сводку без накопления")
+		quit(1)
+		return
+	first.erase("away")
+	receipt.present(first, "", "2", true)
+	if label.text.contains("АФК") or label.text.contains("После закрытия") or not label.text.contains("120/240 с"):
+		push_error("Старый снимок должен сохранить время без предположений о режиме")
+		quit(1)
+		return
+	print("GL_CURRENT_RUN_OK")
+	quit(0)
 
 
 func _check() -> void:
