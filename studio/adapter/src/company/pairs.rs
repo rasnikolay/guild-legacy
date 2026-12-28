@@ -488,8 +488,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn поиск_связки_должен_исчезнуть_только_после_подтверждения_найденной_вещи() {
+    fn found_part() -> (State, Target) {
         let mut s = sample();
         for r in [0, 1, 4, 7, 8, 0, 0] {
             complete(&mut s, r, None);
@@ -513,12 +512,82 @@ mod tests {
             targets::select(&s, "page", FOUNDER, row["key"].as_str().unwrap(), true).unwrap();
         complete(&mut s, 0, Some(target));
         let found = s.trails.company.targets[&s.sequence()];
+        (s, found)
+    }
+
+    #[test]
+    fn возврат_к_связке_не_должен_засчитать_такую_же_вещь_с_другим_номером() {
+        let (mut s, found) = found_part();
+        let attempt = s.sequence();
+        let receipt = targets::receipt_for(&s, "result", &found, attempt);
+        assert_eq!(receipt["actual"]["current_find"], true);
+        let mut other = found;
+        other.found = Some(s.inventory.issue(found.spec).unwrap().id);
+        s.trails.company.targets.insert(attempt, other);
+        let before = s.clone();
+        let mismatch = targets::receipt_for(&s, "result", &other, attempt);
+        assert_eq!(mismatch["actual"]["current_find"], false);
+        assert!(targets::replace(&s, "result", &other, receipt["key"].as_str().unwrap()).is_err());
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn возврат_к_связке_должен_сверять_архив_по_его_собственной_выдаче() {
+        let (mut s, found) = found_part();
+        let attempt = s.sequence();
+        complete(&mut s, 0, None);
+        assert_ne!(s.last.unwrap().attempt, attempt);
+        let archived = targets::receipt_for(&s, "archive", &found, attempt);
+        assert_eq!(archived["actual"]["current_find"], true);
+        let other = targets::receipt_for(&s, "archive", &found, s.sequence());
+        assert!(other["actual"].is_null());
+        let row = s
+            .trails
+            .company
+            .previous
+            .iter_mut()
+            .find(|r| r.end.attempt == attempt)
+            .unwrap();
+        row.grant = None;
+        let old = targets::receipt_for(&s, "archive", &found, attempt);
+        assert_eq!(old["actual"]["current_find"], false);
+        assert_eq!(old["actual"]["wins"], archived["actual"]["wins"]);
+    }
+
+    #[test]
+    fn возврат_к_связке_должен_учесть_только_оставшуюся_заточку() {
+        let (mut s, found) = found_part();
+        let blade = s.loadouts[0].get(found.preset).slots[Slot::Blade as usize].unwrap();
+        s.inventory.sharpen(blade).unwrap();
+        let receipt = targets::receipt_for(&s, "result", &found, s.sequence());
+        let cmd = targets::replace(&s, "result", &found, receipt["key"].as_str().unwrap()).unwrap();
+        let next = s.apply(s.revision, cmd).unwrap().unwrap();
+        let offer = &page(&next)["pairs"][0]["choices"][2]["sharpen"];
+        let have = s.treasury.balance();
+        assert_eq!(
+            offer,
+            &json!({
+                "item_ids":[receipt["id"]], "gold":3,"metal":2,
+                "missing_gold":3u64.saturating_sub(have.gold),
+                "missing_metal":2u64.saturating_sub(have.metal)
+            })
+        );
+        assert_eq!(next.inventory, s.inventory);
+        assert_eq!(next.treasury, s.treasury);
+    }
+
+    #[test]
+    fn поиск_связки_должен_исчезнуть_только_после_подтверждения_найденной_вещи() {
+        let (s, found) = found_part();
+        let slot = Slot::Gloves as usize;
         let id = found.found.unwrap();
         assert!(s.inventory.item(id).unwrap().pinned());
         let before = s.clone();
-        let receipt = targets::receipt(&s, "result", &found);
+        let receipt = targets::receipt_for(&s, "result", &found, s.sequence());
+        assert_eq!(receipt["actual"]["current_find"], true);
+        assert_eq!(receipt["previous_id"], "");
         let cmd = targets::replace(&s, "result", &found, receipt["key"].as_str().unwrap()).unwrap();
-        assert_eq!(page(&s)["pairs"][0]["choices"][2]["missing_slot"], *slot);
+        assert_eq!(page(&s)["pairs"][0]["choices"][2]["missing_slot"], slot);
         assert_eq!(s, before);
         let mut other = s.clone();
         other.campaign = std::num::NonZeroU128::new(2).unwrap();
@@ -532,7 +601,15 @@ mod tests {
         let fresh = page(&next);
         let choice = &fresh["pairs"][0]["choices"][2];
         assert!(choice.get("missing_slot").is_none());
+        assert_eq!(choice["slots"], json!([Slot::Blade as usize, slot]));
+        assert_eq!(choice["item_ids"][1], receipt["id"]);
         assert_eq!(choice["item_ids"][1], id.get().to_string());
+        assert_eq!(choice["sharpen"]["item_ids"], choice["item_ids"]);
+        assert_eq!(choice["sharpen"]["metal"], 4);
+        assert_eq!(
+            choice["sharpen"]["missing_metal"],
+            4u64.saturating_sub(next.treasury.balance().metal)
+        );
         assert_eq!(choice["key"], "");
         assert_eq!(choice["sharpen"]["gold"], 6);
         assert_eq!(
