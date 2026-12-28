@@ -1,0 +1,108 @@
+extends "res://verification/adjust_entry.gd"
+
+const LINK := {"route_id":10,"difficulty":0,"grant_version":7,"index":0,"label":"Образец","color":"#96caff"}
+var _book = preload("res://journal/journal.tscn").instantiate()
+
+
+class EmptyBag extends Control:
+	func clear_storage() -> void: pass
+
+
+func _entries_for_test() -> Array:
+	return [{"id":"other","title":"Запись"},
+		{"id":"supply","title":"Запись","observations":["Подтверждена выдача"],"sources":["Источник"],"compare":[LINK]}]
+
+
+func _fresh() -> Dictionary:
+	var view := _atlas(_home(""))
+	view.erase("retry")
+	var first: Dictionary = view.routes[0]
+	first.merge({"id":4,"grant_version":1,"condition":"normal","location_id":10,"payout":{"gold":7,"xp":40}},true)
+	var second := first.duplicate(true)
+	second.merge({"id":10,"grant_version":7,"key":"fresh","payout":{"gold":6,"xp":30}},true)
+	view.routes.append(second)
+	for row in view.routes:
+		row.loot = [{"name":"Образец","chance":"35 %","percent":35,"color":LINK.color,"goal_key":"goal-"+row.key,
+			"alternatives":[{"route_id":4 if row.id == 10 else 10,"difficulty":0,"index":0}]}]
+	view.selected = 4
+	return view
+
+
+func _inspect_book() -> bool:
+	_game._show_page("journal",{"home":_home(""),"view":_entries_for_test()})
+	if _book._compare.visible or _book._stamp.visible:
+		return false
+	_book._rows[1].grab_focus()
+	_book._compare.pressed.emit()
+	_book._compare.pressed.emit()
+	if _game.calls != [{"op":"map"}] or not _book._stamp.visible:
+		return false
+	_reply("map",_home(""),_fresh())
+	if not _map._places.visible or _map._places._selected != 1 or not _map._goal.is_empty() or _map.selection() != Vector2i(4,0):
+		return false
+	if not _book._entries.is_empty() or _book._stamp.visible:
+		return false
+	_key(KEY_ESCAPE)
+	if _game.calls != [{"op":"map"},{"op":"journal"}]:
+		return false
+	var rows := _entries_for_test()
+	rows.reverse()
+	_game.reply = JSON.stringify({"ok":true,"page":"journal","home":_home(""),"view":rows})
+	_game._process(0)
+	return _book._current == 0 and _book._compare.has_focus() and _game.calls.size() == 2
+
+
+func _invalid_link(reason: String) -> bool:
+	var view := _fresh()
+	var route: Dictionary = view.routes[1]
+	match reason:
+		"key": route.key = ""
+		"item": route.loot[0].goal_key = ""
+		"version": route.grant_version += 1
+		"color": route.loot[0].color = "#9ce3b9"
+		"other": view.routes[0].unlocked = false
+		"index": route.loot[0].alternatives[0].index = 1
+	_map.present(view)
+	return not _map.inspect_source(LINK) and not _map._places.visible and _map._goal.is_empty()
+
+
+func _changed_campaign() -> bool:
+	_game._show_page("journal",{"home":_home(""),"view":[{"id":"other","title":"Запись"}]},true)
+	return _game._journal_bookmark.is_empty() and not _book._stamp.visible and not _book._compare.visible and _book._source.item_count == 0 and _book._rows[0].has_focus()
+
+
+func _run() -> void:
+	var home := preload("res://studio/home.gd").new()
+	home.name = "Home"
+	_map.name = "Map"
+	_receipt.name = "Receipt"
+	var bag := EmptyBag.new()
+	bag.name = "Bag"
+	for node in [home,_map,_receipt,_book,bag]:
+		_game.add_child(node)
+	for id in ["Progress","Ambience","Outdoors"]:
+		var node := Stub.new()
+		node.name = id
+		node.hide()
+		_game.add_child(node)
+	root.add_child(_game)
+	_game._screens.journal = _book
+	_book.compare_requested.connect(_game._journal_compare)
+	_book.close_requested.connect(_game._leave)
+	await process_frame
+	var ok := _inspect_book()
+	if not ok:
+		push_error("Осмотр и Esc должны вернуть фокус к записи без выбора пути")
+	elif not _changed_campaign():
+		push_error("Другая кампания не должна получать ссылку из прежней")
+		ok = false
+	else:
+		for reason in ["key","item","version","color","other","index"]:
+			if not _invalid_link(reason):
+				push_error("Отказ при изменении источника · " + reason)
+				ok = false
+				break
+	_game.free()
+	if ok:
+		print("GL_BOOK_ENTRY_OK")
+	quit(0 if ok else 1)
