@@ -6,6 +6,9 @@ class Stub extends Control:
 	func set_paused(_value: bool) -> void: pass
 	func set_rain(_value: float) -> void: pass
 	func discard_sets() -> void: pass
+	func set_gear(_data: Dictionary) -> void: pass
+	func advance(_delta: float) -> void: pass
+	func rainfall() -> float: return 0.0
 
 
 class Menu extends "res://studio/main.gd":
@@ -243,7 +246,7 @@ func _route() -> void:
 		and menu.calls == [{"op":"home"}] and menu._leaving == "map","Точное направление без старта")
 
 
-func _run() -> void:
+func _mount() -> void:
 	for pair in [["Home",preload("res://studio/home.gd").new()],["Progress",progress],["Bag",bag],
 			["Gear",Stub.new()],["Ambience",Stub.new()],["Outdoors",Stub.new()]]:
 		pair[1].name = pair[0]
@@ -251,6 +254,10 @@ func _run() -> void:
 		menu.add_child(pair[1])
 	root.add_child(menu)
 	hall = progress._skills._tree
+
+
+func _run() -> void:
+	_mount()
 	await process_frame
 	_choice()
 	_cancel()
