@@ -13,6 +13,7 @@ var _start := Button.new()
 var _details: Array[RichTextLabel] = []
 var _route := {}
 var _teams := []
+var _original := []
 var _waiting := ""
 var _index := 0
 var _reviewed := false
@@ -79,12 +80,15 @@ func reset() -> void:
 	_token = ""
 	_route = {}
 	_teams = []
+	_original = []
 	_stale = false
 	_reviewed = false
 
 
-func open(route: Dictionary, drafts: Array, people: Array, reason: String) -> void:
+func open(route: Dictionary, drafts: Array, people: Array, reason: String, original: Array = []) -> void:
 	reset()
+	_original = original.duplicate()
+	_back.text = "Отмена · вернуть А   Esc" if original.is_empty() else "Вернуть тройку   Esc"
 	_route = route
 	_reason = reason
 	for hero in people:
@@ -95,9 +99,10 @@ func open(route: Dictionary, drafts: Array, people: Array, reason: String) -> vo
 		var heroes := []
 		for person in people:
 			if person.id in slots:
-				heroes.append({"hero_id":person.id, "name":person.name})
+				heroes.append({"hero_id":person.id, "name":"№%s %s" % [person.id, person.name]})
 		_teams.append({"slots":slots.duplicate(), "heroes":heroes, "reason":""})
-	_title.text = "%s · %s · два строя" % [route.title, Navigator.condition(route)]
+	_title.text = "%s · %s · %s" % [route.title, Navigator.condition(route),
+		"два строя" if original.is_empty() else "пара и одиночка на одном пути"]
 	_title.tooltip_text = _title.text
 	_start.text = "Оба в фон ×2"
 	_start.visible = reason.is_empty()
@@ -156,7 +161,7 @@ func receive(op: String, data: Dictionary) -> void:
 	var reason: String = data.get("reason", "")
 	if preview_only:
 		reason = _reason
-	elif data.get("allowed", false) and reason.is_empty():
+	elif data.get("allowed") == true and reason.is_empty() and _teams.all(func(team): return team.reason.is_empty()):
 		_token = data.get("key", "")
 	if _token.is_empty() and reason.is_empty():
 		reason = "Нет ключа общей отправки."
@@ -186,7 +191,7 @@ func _show_outcome(index: int) -> void:
 		if row.hero_id not in team.slots or not _people.has(row.hero_id):
 			continue
 		var hero: Dictionary = _people[row.hero_id]
-		var line := "%s · опыт %s + %s → %s" % [hero.name, row.xp_before, row.xp, row.xp_after]
+		var line := "№%s %s · опыт %s + %s → %s" % [row.hero_id, hero.name, row.xp_before, row.xp, row.xp_after]
 		if not path.is_empty() and path.hero_id == hero.id:
 			line += " · " + preload("res://r02/progress/personal.gd").title(path)
 		lines.append(line)
@@ -261,7 +266,7 @@ func confirming() -> bool:
 
 func cancel() -> void:
 	if visible and _waiting.is_empty():
-		_finish(0)
+		_finish(-1 if not _original.is_empty() else 0)
 
 
 func _choose(index: int) -> void:
@@ -270,7 +275,7 @@ func _choose(index: int) -> void:
 
 
 func _finish(index: int) -> void:
-	var result: Array = _teams[index].slots.duplicate()
+	var result: Array = _original.duplicate() if index < 0 else _teams[index].slots.duplicate()
 	var refresh := _reviewed or _stale
 	reset()
 	chosen.emit(result, refresh)
