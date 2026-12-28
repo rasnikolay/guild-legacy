@@ -4,6 +4,8 @@ signal requested(command: Dictionary)
 signal chosen(slots: Array, refresh: bool)
 
 const Navigator := preload("res://r02/map/navigator.gd")
+const Interface := preload("res://r02/insignia/interface.gd")
+const Navigation := preload("res://studio/navigation.gd")
 var _picture := preload("res://r02/insignia/teams.gd").new()
 var _title := Label.new()
 var _status := Label.new()
@@ -36,6 +38,7 @@ func _place(node: Control, rect: Rect2, size: int) -> void:
 
 
 func _ready() -> void:
+	Interface.apply(self)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	color = Color("#101f29")
 	_place(_title, Rect2(60, 20, 842, 50), 25)
@@ -67,6 +70,10 @@ func _ready() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_place(_start, Rect2(720, 618, 500, 60), 20)
 	_start.pressed.connect(_confirm)
+	Interface.label(_title, "title")
+	Interface.button(_start, "primary")
+	for button: Button in [_back] + _pick + _options:
+		Interface.button(button, "secondary")
 
 
 func reset() -> void:
@@ -145,15 +152,16 @@ func receive(op: String, data: Dictionary) -> void:
 		_index += 1
 		_next()
 		return
-	if data.get("teams", []).size() != 2:
+	if not data.get("teams") is Array or data.teams.size() != 2:
 		invalidate()
 		return
 	for i in 2:
-		if data.teams[i].slots != _teams[i].slots:
+		var row: Variant = data.teams[i]
+		if not row is Dictionary or row.get("slots") != _teams[i].slots or not row.get("reason") is String:
 			invalidate()
 			return
-		_teams[i].reason = data.teams[i].reason
-		_teams[i].if_won = data.teams[i].get("if_won")
+		_teams[i].reason = row.reason
+		_teams[i].if_won = row.get("if_won")
 		_options[i].visible = _teams[i].if_won is Dictionary
 	if _options[0].visible or _options[1].visible:
 		_show_outcome(0 if _options[0].visible else 1)
@@ -161,8 +169,13 @@ func receive(op: String, data: Dictionary) -> void:
 	var reason: String = data.get("reason", "")
 	if preview_only:
 		reason = _reason
-	elif data.get("allowed") == true and reason.is_empty() and _teams.all(func(team): return team.reason.is_empty()):
-		_token = data.get("key", "")
+	elif reason.is_empty():
+		for team in _teams:
+			if not team.reason.is_empty():
+				reason = team.reason
+				break
+		if reason.is_empty() and data.get("allowed") == true and data.get("key") is String:
+			_token = data.key
 	if _token.is_empty() and reason.is_empty():
 		reason = "Нет ключа общей отправки."
 	_controls(reason)
@@ -229,6 +242,7 @@ func _controls(message: String) -> void:
 		button.disabled = _back.disabled or _stale
 	_start.disabled = _back.disabled or _stale or _token.is_empty()
 	if not _back.disabled:
+		Navigation.link([[_back], _details, [_options[0], _outcome], [_options[1]], [_pick[0], _pick[1], _start]])
 		_back.grab_focus()
 
 
