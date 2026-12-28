@@ -12,7 +12,11 @@ var buttons: Array[Button] = []
 var source: Button
 var callback: Callable
 var cancel: Callable
-var _outside := -1
+var _press: InputEventMouseButton
+var _button_down: Button
+var _window_size: Vector2i
+var _zoom: float
+var _invalid := false
 var _prefix := ""
 var _typed_at := 0
 
@@ -57,7 +61,7 @@ func _open(anchor: Button, title: String, extent: Vector2, accept: Callable, rej
 	source = anchor
 	callback = accept
 	cancel = reject
-	_outside = -1
+	_reset_press()
 	_prefix = ""
 	heading.text = title
 	sheet.size = extent
@@ -123,6 +127,7 @@ func explain(anchor: Button, title: String, body: String, accept := Callable(), 
 
 func finish(index := -1) -> void:
 	if not visible: return
+	_reset_press()
 	hide()
 	var selection := callback
 	var close := cancel
@@ -134,20 +139,60 @@ func finish(index := -1) -> void:
 	elif close.is_valid(): close.call()
 
 
+func _reset_press() -> void:
+	_press = null
+	_button_down = null
+	_invalid = false
+
+
+func reposition() -> void:
+	# Пока мышь нажата, уехавшая строка не становится новым выбором.
+	if _press != null: _invalid = true
+	sheet.position = (size - sheet.size) / 2
+
+
+func _at(point: Vector2) -> Button:
+	for button in buttons:
+		if button.disabled or not button.is_visible_in_tree() or not button.get_global_rect().has_point(point):
+			continue
+		if button.get_parent() == list and not scroll.get_global_rect().has_point(point): continue
+		return button
+	return null
+
+
+func _pointer(event: InputEventMouseButton) -> void:
+	var outside := not sheet.get_global_rect().has_point(event.position)
+	if event.pressed:
+		_reset_press()
+		_button_down = null if outside else _at(event.position)
+		# Остальная поверхность панели принадлежит ScrollContainer.
+		if not outside and _button_down == null: return
+		_press = event
+		_window_size = get_window().size
+		_zoom = get_window().content_scale_factor
+		get_viewport().set_input_as_handled()
+		return
+	if _press == null: return
+	get_viewport().set_input_as_handled()
+	var valid := not _invalid and not _press.canceled and not event.canceled and _press.device == event.device \
+			and _window_size == get_window().size and _zoom == get_window().content_scale_factor
+	var button := _button_down
+	_reset_press()
+	if not valid: return
+	# Button обычно сверяет последнюю MouseMotion. Отпускание могло
+	# произойти уже над другой строкой без единого события движения.
+	if outside and button == null:
+		finish()
+	elif not outside and button != null and button == _at(event.position):
+		button.pressed.emit()
+
+
 func handle(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		var outside := not sheet.get_global_rect().has_point(event.position)
-		if event.pressed:
-			_outside = event.device if outside and not event.canceled else -1
-			if outside: get_viewport().set_input_as_handled()
-		else:
-			var began_outside := _outside != -1 and _outside == event.device
-			_outside = -1
-			if began_outside:
-				get_viewport().set_input_as_handled()
-				if outside and not event.canceled: finish()
+		_pointer(event)
 		return
 	if not event is InputEventKey or not event.pressed: return
+	if _press != null: _invalid = true
 	get_viewport().set_input_as_handled()
 	var index := buttons.find(get_viewport().gui_get_focus_owner())
 	match event.keycode:

@@ -158,7 +158,7 @@ func arrange() -> void:
 				g._rows[index].grab_focus()
 			else:
 				g._filter.grab_focus()
-	if g._choice.visible: g._choice.sheet.position = (b.size-g._choice.sheet.size)/2
+	if g._choice.visible: g._choice.reposition()
 	g._notice.add_theme_font_size_override("font_size",b.points(17))
 	b.get_node("Details/Text").add_theme_font_size_override("font_size",b.points(18))
 	g._controls()
