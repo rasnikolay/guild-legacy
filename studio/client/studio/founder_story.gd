@@ -26,7 +26,7 @@ func _person(home: Dictionary) -> Dictionary:
 
 static func _ending(home: Dictionary, person: Dictionary) -> String:
 	var name: String = person.name
-	var unique := home.heroes.filter(func(row): return row.name.nocasecmp_to(name) == 0).size() == 1
+	var unique: bool = home.heroes.filter(func(row): return row.name.nocasecmp_to(name) == 0).size() == 1
 	if name.is_empty() or name.length() > 14 or not unique or Role.ROLES.values().any(func(title): return title.nocasecmp_to(name) == 0):
 		return "От ворот зовут по имени. «Вот теперь иду!»"
 	return "— %s, суп стынет!\n— Вот теперь иду!" % name

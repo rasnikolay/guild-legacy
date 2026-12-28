@@ -154,7 +154,7 @@ func _ready() -> void:
 	_tree.hide()
 	add_child(_tree)
 	_tree.picked.connect(_show_card)
-	_tree.closed.connect(_exit_tree)
+	_tree.closed.connect(_leave_guild_tree)
 	_tree.intent.connect(_guild_action)
 
 
@@ -524,7 +524,7 @@ func _show_card(id: String) -> void:
 	_choices[_groups[CATEGORIES[_category]].find(id)].grab_focus()
 
 
-func _exit_tree(id: String) -> void:
+func _leave_guild_tree(id: String) -> void:
 	if _direct:
 		_restore_controls()
 		hide()
