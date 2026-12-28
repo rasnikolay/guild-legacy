@@ -3,6 +3,7 @@ extends SceneTree
 # Внешний сценарий для PCK. Только свежая кампания в проверенной песочнице.
 const PERSON := "Спутник 1"
 const BASE := Vector2i(1280, 720)
+var _issues := PackedStringArray()
 var _game
 var _home
 var _map
@@ -97,6 +98,7 @@ func _run() -> void:
 	if not await _create(): return
 	if not await _visit(): return
 	if not await _join(): return
+	if not _check(_issues.is_empty(), "\n".join(_issues)): return
 	print("GL_BRIEFING_ENTRY_CHECK_OK")
 	quit(0)
 
@@ -201,6 +203,13 @@ func _join() -> bool:
 		and _game.snapshot.wins == "0", "Выбор героя не начинает поход")
 
 
+func _measure(ok: bool, clue: String) -> bool:
+	if not ok:
+		_issues.append(clue)
+		print("GL_LAYOUT ", clue)
+	return ok
+
+
 func _caption(control: Control, context: String) -> bool:
 	if not (control is Label or control is Button or control is RichTextLabel or control is LineEdit):
 		return true
@@ -211,16 +220,16 @@ func _caption(control: Control, context: String) -> bool:
 	for i in text.length():
 		var code := text.unicode_at(i)
 		if code >= 0x400 and code <= 0x4ff and not face.has_char(code):
-			return _check(false, context + " нет глифа " + text[i])
+			return _measure(false, context + " нет глифа " + text[i])
 	if rich:
-		return _check(control.get_content_width() <= control.size.x + 1, context + " ширина текста")
+		return _measure(control.get_content_width() <= control.size.x + 1, context + " ширина текста")
 	var room := control.size
 	if control is Button or control is LineEdit:
 		room -= control.get_theme_stylebox("normal").get_minimum_size()
 	if control is Label and control.autowrap_mode != TextServer.AUTOWRAP_OFF:
-		return _check(control.get_line_count() <= control.get_visible_line_count(), context + " скрытые строки")
+		return _measure(control.get_line_count() <= control.get_visible_line_count(), context + " скрытые строки %s %d из %d" % [control.position,control.get_visible_line_count(),control.get_line_count()])
 	var extent := face.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, points)
-	return _check(extent.x <= room.x + 1 and extent.y <= room.y + 1,
+	return _measure(extent.x <= room.x + 1 and extent.y <= room.y + 1,
 		"%s надпись %s вне %s" % [context, extent, room])
 
 
@@ -244,13 +253,12 @@ func _layout(stage: String, controls: Array) -> bool:
 		for control: Control in controls:
 			var rect := control.get_global_rect()
 			var clue := context + str(control.get_path())
-			if not _check(control.is_visible_in_tree() and rect.has_area() and bounds.encloses(rect),
-					clue + " вне рабочей области"): return false
+			_measure(control.is_visible_in_tree() and rect.has_area() and bounds.encloses(rect),
+					clue + " вне рабочей области")
 			for other: Control in seen:
-				if not _check(not rect.intersects(seen[other]), clue + " пересекает " + str(other.get_path())):
-					return false
+				_measure(not rect.intersects(seen[other]), clue + " пересекает " + str(other.get_path()))
 			seen[control] = rect
-			if not _caption(control, clue): return false
+			_caption(control, clue)
 	root.size = BASE
 	await process_frame
 	return true
