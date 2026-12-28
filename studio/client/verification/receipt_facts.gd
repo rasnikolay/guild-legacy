@@ -7,7 +7,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "pressure_pair" in args or "team_goals" in args or "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "pair_credit" in args or "pressure_pair" in args or "team_goals" in args or "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -239,8 +239,8 @@ func _pair_credit(page: Receipt, view: Dictionary) -> bool:
 	view.members[1].hero_id = "2"
 	var hero: Dictionary = view.members[0]
 	hero.hero_id = "1"
-	var mark := {"id":"assault","uses":12.0,"missing_uses":1.0}
-	hero.path = {"hero_id":"1","id":"assault","uses":11.0,"milestones":[mark],"missing":{"gold":0,"metal":0}}
+	var mark := {"id":"assault","uses":12.0,"missing_uses":1.0,"missing_level":0,"reached":false}
+	hero.path = {"hero_id":"1","id":"assault","skill_title":"Размах","uses":11.0,"milestones":[mark],"missing":{"gold":0,"metal":0}}
 	hero.facts = {"secondary":"sweep","reserve":null,"hp_dealt":4,"shield_removed":0,
 		"shield_left":0,"simultaneous_loss":0,"shielded_followups":0}
 	hero.useful = {"sweep":0.0}
@@ -255,12 +255,14 @@ func _pair_credit(page: Receipt, view: Dictionary) -> bool:
 	hero.mastery.sweep = 1.0
 	hero.path.uses = 12.0
 	mark.missing_uses = 0.0
+	mark.reached = true
 	page.present(view)
 	if (not summary.text.contains("полезных применений  1    ·    мастерство +1")
 			or not summary.text.contains("зачёты 12/12") or page._results.text.contains("полезных применений нет")):
 		_fail("Нужно различать применение в зале и текущий счёт героя")
 		return false
 	mark.missing_uses = 1.0
+	mark.reached = false
 	page.present(view)
 	if summary.text.contains("зачёты 12/12"):
 		_fail("При расхождении остатка нельзя подтверждать счёт")
@@ -1184,7 +1186,8 @@ func _pressure_pair(page: Receipt, source: Dictionary) -> bool:
 	owner.facts = {"simultaneous_loss":4}
 	owner.threat_report = {
 		"pressure":{"contacts":2,"hp_loss":4,"blocked":0,"interrupted":0},
-		"heavy":{"contacts":0}, "flank":{"contacts":0}}
+		"heavy":{"contacts":0,"hp_loss":0,"blocked":0,"interrupted":0},
+		"flank":{"contacts":0,"hp_loss":0,"blocked":0,"interrupted":0}}
 	var view: Dictionary = JSON.parse_string(JSON.stringify(source))
 	var summary := page._overview
 	page.present(view)
