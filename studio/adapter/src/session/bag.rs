@@ -6,7 +6,7 @@ use guild_systems::{
     forge::ForgeError,
     ids::ItemId,
     inventory::InventoryError,
-    salvage::{Review, prices},
+    salvage::{Review, prices, release_candidates},
     stats::stats,
     treasury::TreasuryError,
 };
@@ -106,7 +106,46 @@ fn reason(error: ForgeError) -> &'static str {
     }
 }
 
+fn release_key(prefix: &str, id: ItemId) -> String {
+    format!("{prefix}:release:{}", id.get())
+}
+
+fn checked_release(
+    state: &guild_systems::campaign::State,
+    prefix: &str,
+    visible: &HashSet<ItemId>,
+    key: &str,
+) -> Result<ItemId, String> {
+    if prefix
+        .rsplit_once(':')
+        .is_none_or(|(_, rev)| rev != state.revision.to_string())
+    {
+        return Err(STALE.into());
+    }
+    let id = key
+        .rsplit_once(':')
+        .and_then(|(_, n)| n.parse().ok())
+        .and_then(ItemId::new)
+        .filter(|id| visible.contains(id) && key == release_key(prefix, *id))
+        .ok_or(STALE)?;
+    if !release_candidates(state).contains(&id) {
+        return Err(STALE.into());
+    }
+    Ok(id)
+}
+
 impl Session {
+    pub(super) fn bag_pin_item(&self, key: &str, pinned: bool) -> Result<ItemId, String> {
+        if !self.live.storage_hold {
+            return self.visible_item_key(key);
+        }
+        if pinned || self.page != Page::Bag || self.bag_offer.is_some() || self.sort_offer.is_some()
+        {
+            return Err(STALE.into());
+        }
+        checked_release(&self.state, &self.prefix, &self.visible_items, key)
+    }
+
     pub(super) fn bag(&mut self) -> Result<Value, String> {
         self.show_bag("ready", "", None)
     }
@@ -225,6 +264,12 @@ impl Session {
         let latest = views::last_item(state);
         let forge = state.treasury.progress().forge_unlocked();
         let mut rows = Vec::new();
+        let mut salvage_count = 0usize;
+        let releases = if self.live.storage_hold && review.is_none() && self.sort_offer.is_none() {
+            release_candidates(state)
+        } else {
+            HashSet::new()
+        };
         for (item, price) in prices(state) {
             let id = item.id();
             self.visible_items.insert(id);
@@ -268,6 +313,10 @@ impl Session {
             }
             row["protected_by"] = json!(protected);
             row["can_salvage"] = price.is_ok().into();
+            salvage_count += usize::from(price.is_ok());
+            if releases.contains(&id) {
+                row["release_key"] = release_key(&self.prefix, id).into();
+            }
             row["metal"] = price.unwrap_or(0).into();
             rows.push(row);
         }
@@ -278,7 +327,7 @@ impl Session {
             offer
         });
         let mut view = json!({"surplus_enabled":SURPLUS_ENABLED,"metal":state.treasury.balance().metal.to_string(),
-            "revision":state.revision.to_string(),"code":code,"message":message,"offer":offer});
+            "salvage_count":salvage_count,"revision":state.revision.to_string(),"code":code,"message":message,"offer":offer});
         if FILTERED_ENABLED && SURPLUS_ENABLED {
             view["scope_key"] = scope_key(&self.prefix).into();
         }
@@ -296,6 +345,78 @@ mod tests {
         inventory::{ItemDef, ItemSpec, Quality},
         treasury::{Amount, Treasury},
     };
+
+    fn held_stock() -> (State, ItemId) {
+        let step = |s: &State, cmd| s.apply(s.revision, cmd).unwrap().unwrap();
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s = step(&s, Command::Begin);
+        for _ in 0..3 {
+            s = step(
+                &s,
+                Command::Finish {
+                    point: s.active.unwrap(),
+                    won: true,
+                    steps: 30,
+                },
+            );
+        }
+        let id = s.last.unwrap().reward.unwrap().id;
+        s = step(&s, Command::Pin(id, true));
+        s = step(&s, Command::Begin);
+        s.trails.company.storage_hold = true;
+        (s, id)
+    }
+
+    #[test]
+    fn разгрузка_должна_требовать_отдельного_просмотра_после_снятия_булавки() {
+        let (s, id) = held_stock();
+        let prefix = format!("8:{}", s.revision);
+        let visible = HashSet::from([id]);
+        assert_eq!(prices(&s).filter(|(_, price)| price.is_ok()).count(), 0);
+        let key = release_key(&prefix, id);
+        let selected = checked_release(&s, &prefix, &visible, &key).unwrap();
+        let next = s
+            .apply(s.revision, Command::Pin(selected, false))
+            .unwrap()
+            .unwrap();
+        assert_eq!(next.treasury, s.treasury);
+        assert_eq!(next.active, s.active);
+        assert!(next.trails.company.storage_hold);
+        assert_eq!(prices(&next).filter(|(_, price)| price.is_ok()).count(), 1);
+        assert_eq!(manual(&next, &visible, None).unwrap().metal(), 1);
+    }
+
+    #[test]
+    fn разгрузка_не_должна_принимать_обычный_ключ_или_чужой_показ() {
+        let (mut s, id) = held_stock();
+        let prefix = format!("8:{}", s.revision);
+        let visible = HashSet::from([id]);
+        let key = release_key(&prefix, id);
+        assert!(checked_release(&s, &prefix, &visible, &format!("{prefix}:{}", id.get())).is_err());
+        assert!(checked_release(&s, &prefix, &HashSet::new(), &key).is_err());
+        assert!(checked_release(&s, &format!("9:{}", s.revision), &visible, &key).is_err());
+        s.revision += 1;
+        assert!(checked_release(&s, &prefix, &visible, &key).is_err());
+    }
+
+    #[test]
+    fn разгрузка_при_отказе_записи_должна_сохранить_булавку_и_остановку() {
+        let (mut s, id) = held_stock();
+        let saved = s.clone();
+        let draft = s
+            .apply(s.revision, Command::Pin(id, false))
+            .unwrap()
+            .unwrap();
+        assert!(!draft.inventory.item(id).unwrap().pinned());
+        assert!(crate::session::storage::confirmed(
+            &s,
+            &saved,
+            crate::store::NO_SPACE
+        ));
+        crate::session::recover_write(&mut s, &draft, saved.clone());
+        assert_eq!(s, saved);
+        assert!(Review::new(&s, &[id]).is_err());
+    }
 
     #[test]
     fn фильтр_должен_принимать_только_разные_номера_строк_показа() {
