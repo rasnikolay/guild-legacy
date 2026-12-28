@@ -192,16 +192,18 @@ impl Sources {
         };
         let req = p.requires();
         let source = self.source(s, &p);
-        Ok(
-            json!({"id":id,"category":category,"title":title,"key":key,"selected":p.selected(),
+        let mut row = json!({"id":id,"category":category,"title":title,"key":key,"selected":p.selected(),
             "condition":condition,"effect":effect,"reason":reason,"available":available,
             "all_of":ids(req.all_of),"any_of":ids(req.any_of),"first_win":req.first_win,"wins_any":req.wins_any,
             "ready":p.ready(),"funded":p.funded(),"focusable":super::can_focus(s,id),
             "busy_reason":p.busy_reason().unwrap_or(""),
             "gold":cost.gold,"metal":cost.metal,"missing_gold":missing.gold,"missing_metal":missing.metal,
             "source":source["text"],"source_route":source.get("route_id"),"source_difficulty":source.get("difficulty"),
-            "resource_source":source}),
-        )
+            "resource_source":source});
+        if available && !p.selected() && matches!(action, Action::Secondary(_)) {
+            row["role_after"] = crate::company::identity::combat_role(p.after().secondary);
+        }
+        Ok(row)
     }
 }
 
@@ -398,5 +400,30 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert_eq!(available, ["sweep", "brace_hit", "momentum", "vigor"]);
+    }
+
+    #[test]
+    fn примерка_должна_показать_будущую_роль_только_при_доступной_смене() {
+        let mut s = state();
+        let src = Sources::default();
+        let row = |s: &State, id: &str| {
+            let entry = ACTIONS.into_iter().find(|r| r.0 == id).unwrap();
+            src.row(s, FOUNDER, "tree", entry).unwrap()
+        };
+        assert!(row(&s, "sweep").get("role_after").is_none());
+        s.skills.training = true;
+        assert_eq!(row(&s, "sweep")["role_after"]["id"], "sweeper");
+        assert_eq!(row(&s, "brace_hit")["role_after"]["id"], "defender");
+        assert!(row(&s, "momentum").get("role_after").is_none());
+        assert_eq!(
+            crate::company::identity::role(&s, FOUNDER)["id"],
+            "swordsman"
+        );
+        Plan::new(&s, &s.skills, FOUNDER, Action::Secondary(Secondary::Sweep))
+            .unwrap()
+            .apply(&mut s)
+            .unwrap();
+        assert!(row(&s, "sweep").get("role_after").is_none());
+        assert_eq!(crate::company::identity::role(&s, FOUNDER)["id"], "sweeper");
     }
 }

@@ -19,7 +19,24 @@ pub fn role(s: &State, hero: HeroId) -> Value {
     {
         return Value::Null;
     }
-    let (id, title, effect) = match sets.selection().secondary {
+    let active = sets
+        .effective(s)
+        .ok()
+        .flatten()
+        .map(|mode| super::specialties::labels(Some(mode)).1)
+        .unwrap_or_default();
+    let mut role = combat_role(sets.selection().secondary);
+    role["active_specialty"] = active.into();
+    role["guild_role"] = json!(if hero == FOUNDER {
+        "Основатель"
+    } else {
+        "Участник гильдии"
+    });
+    role
+}
+
+pub(crate) fn combat_role(secondary: Option<Secondary>) -> Value {
+    let (id, title, effect) = match secondary {
         None => (
             "swordsman",
             "Мечник",
@@ -51,14 +68,7 @@ pub fn role(s: &State, hero: HeroId) -> Value {
             "Может вылечить себя или союзника, если недостаёт хотя бы 3 здоровья.",
         ),
     };
-    let active = sets
-        .effective(s)
-        .ok()
-        .flatten()
-        .map(|mode| super::specialties::labels(Some(mode)).1)
-        .unwrap_or_default();
-    json!({"id":id,"title":title,"effect":effect,"active_specialty":active,
-        "guild_role":if hero == FOUNDER {"Основатель"} else {"Участник гильдии"}})
+    json!({"id":id,"title":title,"effect":effect})
 }
 
 #[cfg(test)]
