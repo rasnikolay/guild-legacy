@@ -51,6 +51,9 @@ func set_speed(value: int) -> void:
 func play_event(event: Dictionary) -> void:
 	if _muted or _speed == 0 or _finished or not is_inside_tree():
 		return
+	var bus := AudioServer.get_bus_index(Mixer.EFFECTS)
+	if bus <= 0 or AudioServer.is_bus_mute(bus) or AudioServer.get_bus_volume_db(bus) <= -80.0:
+		return
 	# Для помощи союзнику нет удара оружием, включая распределённое лечение.
 	if event.get("attack") == "mend" or event.get("kind") == "heal":
 		return

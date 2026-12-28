@@ -377,6 +377,12 @@ func _apply_frame(view: Dictionary, rate: int) -> void:
 		_fail(str(view.get("error", INVALID_VIEW)))
 		return
 	_field.present(view)
+	# Восстановление и переход показывают снимок через _present без звука.
+	# У ускоренного кадра несколько новых шагов, у повторного — ни одного.
+	if rate > 0 and _phase == Phase.ACTIVE and view.tick > _view.tick:
+		for event: Dictionary in view.get("events", []):
+			if event.kind == "finished" or (event.has("tick") and _view.tick <= event.tick and event.tick < view.tick):
+				_sound.play_event(event)
 	# Обратный отсчёт следует за боевыми шагами, включая ускорение.
 	if rate != 0 and not view.finished and view.get("events", []).is_empty():
 		_view = view
@@ -519,7 +525,6 @@ func _present(view: Dictionary) -> void:
 	_view = view
 	var outcome := ""
 	for event: Dictionary in view.get("events", []):
-		_sound.play_event(event)
 		if event.kind == "shield_raised":
 			outcome = "Цель №%d подняла щит · %d" % [int(event.target_id), int(event.shield)]
 		elif event.kind == "started" and event.get("slot") == "reserve":
