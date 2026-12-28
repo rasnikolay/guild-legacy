@@ -5,16 +5,37 @@ use crate::arena::DecisionFacts;
 pub(super) type Saved = (u64, Vec<DecisionFacts>);
 fn check(s: &State, n: u64, facts: &[DecisionFacts]) -> Result<(), &'static str> {
     let c = &s.trails.company;
-    let (threats, team) = if s.last.is_some_and(|e| e.attempt == n) {
-        (&c.threats, &c.last_team.as_ref().ok_or(INVALID)?.0)
+    let (threats, (team, reports)) = if s.last.is_some_and(|e| e.attempt == n) {
+        (&c.threats, c.last_team.as_ref().ok_or(INVALID)?)
     } else {
         let row = c
             .previous
             .iter()
             .find(|r| r.end.attempt == n)
             .ok_or(INVALID)?;
-        (&row.threats, &row.team.0)
+        (&row.threats, &row.team)
     };
+    if facts.iter().any(|f| f.heavy_stagger.is_some()) {
+        let ticks = super::moments::read(s, n)?.1;
+        let mut interrupted = std::collections::BTreeSet::new();
+        for (i, f) in facts.iter().enumerate() {
+            let Some(hit) = f.heavy_stagger else { continue };
+            // Время отменённого контакта может быть позже исхода.
+            if hit.tick >= ticks
+                || reports.get(i).ok_or(INVALID)?.interrupted == 0
+                || !interrupted.insert(hit.action_id)
+            {
+                return Err(INVALID);
+            }
+        }
+        let targets = threats
+            .iter()
+            .map(|t| u64::from(t.heavy.interrupted))
+            .sum::<u64>();
+        if interrupted.len() as u64 > targets {
+            return Err(INVALID);
+        }
+    }
     if facts.iter().any(|f| f.best_heal.is_some()) {
         let ticks = super::moments::read(s, n)?.1;
         let totals = c.healing.get(&n).ok_or(INVALID)?;

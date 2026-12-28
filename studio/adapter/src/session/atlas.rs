@@ -234,7 +234,9 @@ fn openings(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
             .collect::<Vec<_>>();
         let (formation, _) = locks.prepare(&roster, &s.inventory, slots)?;
         let members = crate::company::members(&roster, &s.inventory, &s.loadouts, &formation)?;
-        rows.push(json!({"hero_ids":ids,"opening":scenario.opening(&members)?}));
+        let opening = scenario.opening(&members)?;
+        let warnings = crate::company::milestones::warnings(s, &formation, &opening);
+        rows.push(json!({"hero_ids":ids,"opening":opening,"personal_warnings":warnings}));
     }
     Ok(rows)
 }

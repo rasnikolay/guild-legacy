@@ -1389,6 +1389,28 @@ mod ordered {
         assert!(crate::wire::decisions::record(&mut end, n, &facts).is_err());
     }
     #[test]
+    fn срыв_должен_учесть_автора_и_другую_цель_после_переноса() {
+        let (_, a) = triple();
+        let mut end = finish(&a);
+        let n = end.last.unwrap().attempt;
+        let mut rows = crate::wire::decisions::read(&end, n).unwrap();
+        let c = &mut end.trails.company;
+        c.decisions.remove(&n);
+        c.last_team.as_mut().unwrap().1[2].interrupted = 1;
+        c.threats[1].heavy.interrupted = 1;
+        rows[2].heavy_stagger=Some(serde_json::from_value(json!({"tick":95,"contact_tick":104,"action_id":16,"by_action_id":17,"by_attack":"brace_hit"})).unwrap());
+        crate::wire::decisions::record(&mut end, n, &rows).unwrap();
+        let v = views::archived(&copy(&end), n).unwrap();
+        assert_eq!(
+            v["members"][2]["facts"]["heavy_stagger"]["contact_tick"],
+            104
+        );
+        assert!(v["members"][1]["facts"]["heavy_stagger"].is_null());
+        end.trails.company.decisions.remove(&n);
+        rows[2].heavy_stagger.as_mut().unwrap().tick = 100;
+        assert!(crate::wire::decisions::record(&mut end, n, &rows).is_err());
+    }
+    #[test]
     fn прежний_итог_не_должен_подменять_пропуск_измеренным_нулём() {
         let (_, a) = triple();
         let mut end = finish(&a);
@@ -1483,6 +1505,7 @@ mod ordered {
         assert_eq!(rows.len(), 15);
         for ids in [json!(["1", "2", "3"]), json!(["3", "2", "1"])] {
             let item = rows.iter().find(|r| r["hero_ids"] == ids).unwrap();
+            assert!(item["personal_warnings"].is_array());
             assert_eq!(item["opening"][2]["remaining"].as_array().unwrap().len(), 5);
         }
         let slots = ["3", "", "2", "", "1"].map(String::from);
