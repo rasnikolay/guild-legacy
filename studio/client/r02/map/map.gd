@@ -10,6 +10,7 @@ var _places := Places.new()
 var _reading_source := false
 var _price_return := {}
 var _workshop := {}
+var _search_sheet := false
 var _edges: Array = []
 var _place_queries := {}
 signal inspect_opening(request: Dictionary)
@@ -338,6 +339,11 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 	for row in rows:
 		cycles[row.id] = [int(row.get("cycle", 1)), row.get("slots", []).duplicate()]
 	var expired: bool = not initial and not _workshop.is_empty() and _workshop.revision != home.get("revision")
+	if _search_sheet and not initial and (_party._snapshot.get("revision") != home.get("revision")
+			or _party._snapshot.get("campaign_id") != home.get("campaign_id") or changed or _cycles != cycles):
+		_return_to_map()
+		show_error("Условия изменились. Проверьте вещь в кузнице заново.")
+		expired = true
 	if expired:
 		_workshop = {}
 	var outdated: bool = not initial and (not _remaining.is_empty() or _opening_request.get("destination") == "remaining") and _party._snapshot.get("revision") != home.get("revision")
@@ -466,6 +472,7 @@ func discard() -> void:
 	_goal = {}
 	_set_target = {}
 	_party.discard()
+	_search_sheet = false
 	_sheet.hide()
 	$Page.show()
 	_editing = -1
@@ -530,6 +537,7 @@ func present(view: Dictionary) -> void:
 	_editing = -1
 	_tempo = view.get("tempo", {})
 	_restore_rates()
+	_search_sheet = false
 	_sheet.hide()
 	_pending = false
 	_closing = false
@@ -1077,6 +1085,7 @@ func show_error(text: String) -> void:
 		return
 	if not is_node_ready():
 		await ready
+	_search_sheet = false
 	_sheet.hide()
 	var restore := _editing
 	_editing = -1
@@ -1292,6 +1301,22 @@ func _goal_index(route: Dictionary) -> int:
 	return index if _goal == _identity(route, index) else -1
 
 
+func inspect_search(trip: Dictionary, offer: Variant, home: Dictionary) -> bool:
+	if _pending or _closing or _stale or _retrying or _active >= 0 or not _set_target.is_empty() or not _goal.is_empty() or not _order.is_empty():
+		return false
+	if _selected < 0 or _selected >= _routes.size() or _loot.disabled or _sheet.visible or _party.visible:
+		return false
+	var index := preload("res://r02/map/source_trip.gd").search_index(trip,offer,home,_routes[_selected])
+	if index < 0 or index >= _sheet._rows.size():
+		return false
+	_open_loot()
+	if not _sheet.visible:
+		return false
+	_search_sheet = true
+	_sheet._rows[index].grab_focus()
+	return true
+
+
 func _open_loot() -> void:
 	if not is_visible_in_tree() or _sheet.visible or _loot.disabled:
 		return
@@ -1302,6 +1327,7 @@ func _open_loot() -> void:
 
 
 func _return_to_map() -> void:
+	_search_sheet = false
 	_sheet.hide()
 	_refresh()
 	if is_visible_in_tree() and not _pending:

@@ -673,7 +673,7 @@ func _process(delta: float) -> void:
 				answer.view.focus_id = _report_item
 				break
 	if not _returning.is_empty() and destination == "bag" and op in ["bag", "select_hero"]:
-		if answer.home.get("hero_id") != _returning.hero_id and op != "select_hero" and not _returning.has("workshop"):
+		if answer.home.get("hero_id") != _returning.hero_id and op != "select_hero" and not _returning.has("workshop") and not _returning.has("reforge_search"):
 			_send({"op":"select_hero", "id":_returning.hero_id, "page":"bag"})
 			return
 		$Bag.restore_context(_returning.bag)
@@ -1240,7 +1240,9 @@ func _visit_source(source: Dictionary, item_id: String, mode: int) -> void:
 		"hero_id":snapshot.hero_id, "item_id":item_id, "mode":mode, "tab":$Forge.current_mode(),
 		"bag":$Bag.forge_context() if _forge_from_bag else {}, "from_bag":_forge_from_bag,
 		"from_gear":_bag_from_gear}
-	if source.get("workshop") is Dictionary:
+	if source.get("reforge_search") is Dictionary:
+		_source_trip.reforge_search = source.reforge_search.duplicate(true)
+	elif source.get("workshop") is Dictionary:
 		_source_trip.workshop = source.workshop.duplicate(true)
 	_send({"op":"map"})
 
@@ -1688,14 +1690,24 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					$Forge.open_mode(preset, id)
 				_skill_goal.erase("follow")
 			if not _returning.is_empty():
-				if not _returning.get("regular",false):
+				if _returning.has("reforge_search") and (snapshot.get("campaign_id") != _returning.reforge_search.campaign_id
+						or answer.view.get("item_id") != _returning.item_id):
+					$Forge.show_error("Выбранная вещь изменилась. Проверьте её заново.")
+				elif not _returning.get("regular",false):
 					$Forge.resume_workshop(_returning.mode)
 				_returning = {}
 		"map":
 			var comparing := SourceTrip.current(_source_trip,answer.view.get("workshop"),snapshot,answer.view.get("routes",[]))
 			if not comparing:
 				answer.view.erase("workshop")
-			if _source_trip.has("workshop") and not comparing:
+			var searching := former == "forge" and _source_trip.has("reforge_search")
+			if searching:
+				for route in answer.view.routes:
+					if SourceTrip.search_index(_source_trip,answer.view.get("reforge_search"),snapshot,route) >= 0:
+						answer.view.selected = _source_trip.route
+						answer.view.selected_difficulty = _source_trip.difficulty
+						break
+			elif _source_trip.has("workshop") and not comparing:
 				answer.view.message = "Условия изменились. Вернитесь в кузницу и сравните пути заново."
 			elif former == "forge" and not _source_trip.is_empty() and _blade_trip.is_empty():
 				answer.view.selected = _source_trip.route
@@ -1754,6 +1766,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_leave()
 					return
 			$Map.present(answer.view)
+			if searching:
+				if not $Map.inspect_search(_source_trip,answer.view.get("reforge_search"),snapshot):
+					$Map.show_error("Поиск изменился. Вернитесь в кузницу и проверьте вещь заново.")
+				return
 			if former == "journal" and _journal_bookmark.has("link"):
 				if not $Map.inspect_source(_journal_bookmark.link):
 					$Map.show_error("Источник изменился. Вернитесь в справочник и проверьте запись.")
