@@ -1273,7 +1273,6 @@ func _exclude(on: bool, id: String) -> void:
 	if _excluded.is_empty():
 		_message.text = "Проверьте все вещи перед подтверждением."
 	_summary()
-	_navigation()
 
 
 func _same_wallet(home: Dictionary) -> bool:
@@ -1341,7 +1340,8 @@ func _show_goal() -> void:
 	if _goal.is_empty() or _offer.is_empty() or _stale_goal or not _excluded.is_empty():
 		return
 	var item: Dictionary = _rows[_previous_id]
-	_goal_art.present(item, _account, _goal.have, _goal.cost, int(_offer.metal))
+	var owner_home: Dictionary = _account if item.owner_id == _hero_id else {}
+	_goal_art.present(item, owner_home, _goal.have, _goal.cost, int(_offer.metal))
 	if not _goal_art.visible:
 		return
 	_details.position.y = 168
