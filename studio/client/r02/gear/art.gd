@@ -530,8 +530,7 @@ func _form_jk(color: Color, flat: bool) -> void:
 			-22,-11, -18,-12, -10,-5])
 	_plate(RUST, [-9,-16, 15,-16, 13,0, 8,11, 1,9, -6,4])
 	_edge(HIDE, [-18,-8, -8,1, -2,2], 2)
-	for x in [-4, 3, 10]:
-		_edge(HIDE, [x,-13, x-2,-5], 2)
+	_plate(HIDE, [-9,-17, 15,-17, 14,-10, -9,-10])
 	# Keep the crest and the folded rim distinct even without a tier tint.
 	var rim := [-10,-17, -6,-22, 10,-22, 15,-17] if flat else [
 			-9,-17, -6,-23, -2,-18, 2,-26, 6,-18, 10,-23, 15,-17]
@@ -546,13 +545,19 @@ func _form_jk(color: Color, flat: bool) -> void:
 	_stud(-6, 15)
 	_stud(6, 15)
 	if flat:
-		_plate(BRASS, [-7,-10, 12,-10, 9,2, 1,6, -6,0])
-		_edge(PALE, [-6,-8, 10,-8, 8,0], 1.8)
+		# One hammered shell with a recessed rivet.
+		_plate(BRASS, [-8,-11, 13,-11, 11,1, 2,7, -6,2])
+		_plate(TAN, [-8,-11, 13,-11, 2,-3, 2,7, -6,2])
+		_edge(PALE, [-6,0, -7,-10, 12,-10], 2.2)
+		_plate(HIDE, [-4,-3, 2,-9, 8,-3, 2,3])
 		_stud(2, -3, 2.7)
 	else:
-		for x in [-5, 1, 7]:
-			_plate(STEEL, [x,-10, x+3,-10, x+2,1, x-1,4])
-			_edge(GLINT, [x,-10, x-1,2], 1.6)
+		# Open channels through the three ribs survive the compact bag row.
+		_plate(SLATE, [-9,-11, 14,-11, 10,1, 1,7, -8,2])
+		for x in [-7, 0, 7]:
+			var end := 5 if x == 0 else 2
+			_plate(STEEL, [x,-11, x+4,-11, x+3,end-3, x-1,end])
+			_edge(GLINT, [x+1,-10, x,end-1], 2.2)
 
 
 func _form_lm(color: Color, soft: bool) -> void:
