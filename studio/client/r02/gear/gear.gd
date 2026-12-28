@@ -47,6 +47,7 @@ var _slots: Array[Row] = []
 var _rows: Array[Row] = []
 const Portrait := preload("res://r02/progress/portrait.gd")
 var _receipt := {}
+var _wearer := preload("res://r02/insignia/wearer.gd").new()
 const FindTrip := preload("res://r02/gear/find_trip.gd")
 var _retry: Button
 var _origin := {}
@@ -113,6 +114,8 @@ func _ready() -> void:
 	_prev.tooltip_text = "Предыдущая часть склада · PgUp"
 	_next.tooltip_text = "Следующая часть склада · PgDn"
 	_bar.focus_mode = Control.FOCUS_NONE
+	_board.add_child(_wearer)
+	_wearer.position = Vector2(664, 162)
 	_board.add_child(_summary)
 	GuildUI.label(_summary, "body")
 	_summary.position = Vector2(664, 162)
@@ -180,6 +183,8 @@ func review_save(view: Dictionary, hero: String, save: Dictionary) -> void:
 
 
 func discard_sets() -> void:
+	_receipt = {}
+	_wearer.present({}, "")
 	_suggestion = {}
 	_sets.hide()
 	_sets.process_mode = PROCESS_MODE_INHERIT
@@ -470,8 +475,13 @@ func _display(notice: String = "") -> void:
 	var forecast := FindTrip.summary(_options, _selected_id) if _problem.is_empty() else ""
 	_summary.text = _receipt_summary()
 	var equipped := not _summary.text.is_empty()
-	if not equipped:
+	if equipped:
+		_wearer.present(heroes.portrait_data, _sets.hero_id)
+	else:
+		_wearer.present({}, "")
 		_summary.text = forecast
+	_summary.position.x = 812 if _wearer.visible else 664
+	_summary.size.x = 416 if _wearer.visible else 564
 	_summary.visible = not _summary.text.is_empty()
 	_summary.tooltip_text = _summary.text
 	_board.details.offset_top = 312 if _summary.visible else 166
