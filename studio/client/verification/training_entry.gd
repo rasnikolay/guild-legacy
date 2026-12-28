@@ -145,7 +145,7 @@ func _prepare() -> bool:
 		return false
 	if not _press(bag._review) or not await _wait("bag") or not await _go("home"):
 		return false
-	if not _press(_home._buttons.progress) or not await _wait("progress") or not _press(_progress.get_node("%Skills")):
+	if not _press(_home._buttons.progress) or not await _wait("progress") or not _press(_progress._lesson._all):
 		return false
 	if not await _action(0, 0, "training") or not await _action(0, 1, "guild_drill"):
 		return false
@@ -167,16 +167,16 @@ func _prepare() -> bool:
 func _training() -> bool:
 	if not _press(_home._buttons.progress) or not await _wait("progress"):
 		return false
-	var picker = _progress.heroes
+	var picker = _progress._lesson.heroes
 	if not _check(picker.is_visible_in_tree() and picker.get_item_metadata(1) == _learner, "Недоступен выбор ученика"):
 		return false
 	picker.item_selected.emit(1)
 	if not await _wait("progress") or not _check(_progress._view.hero_id == _learner, "Не выбран ученик"):
 		return false
-	if not _press(_progress.get_node("%Skills")) or not await _action(1, 0, "sweep"):
+	if not _press(_progress._lesson._all) or not await _action(1, 0, "sweep"):
 		return false
 	_progress._skills.leave()
-	if not _press(_progress._milestones):
+	if not _press(_progress._lesson._other) or not _press(_progress._milestones):
 		return false
 	var path = _progress._path
 	for i in path._paths.size():
