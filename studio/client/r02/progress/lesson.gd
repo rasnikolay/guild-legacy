@@ -252,7 +252,7 @@ func _price(action: Dictionary) -> String:
 	return price + "\nОстанется   ·   %d золота   ·   %d металла" % [int(purse)-gold,int(stock)-metal]
 
 
-func _comparison(action: Dictionary) -> String:
+func _comparison() -> String:
 	if not _training:
 		return "Откроются два приёма и два пассивных умения. Роль героя сохранится.\nПосле оплаты можно бесплатно примерить и выбрать приём."
 	var before: Dictionary = _actions.get(_saved_move,{})
@@ -261,8 +261,6 @@ func _comparison(action: Dictionary) -> String:
 		change = "Заменит приём «%s»" % before.title
 	elif _saved_move.is_empty() and heroes.current.get("role") is Dictionary and heroes.current.role.get("id") == "swordsman":
 		change = "Займёт свободную вторую ячейку"
-	if action.get("role_after") is Dictionary and not _offer.is_empty() and _portrait._trying:
-		change += "   ·   Новая роль — " + _portrait._role.text
 	return change + ". Запись в набор — отдельное действие."
 
 
@@ -302,11 +300,11 @@ func _render(message: String) -> void:
 	_cost.text = _price(action)
 	_note.text = message
 	if _note.text.is_empty():
-		_note.text = _comparison(action) if _training else action.condition + " " + action.effect
+		_note.text = _comparison() if _training else action.condition + " " + action.effect
 	if not _allowed(action):
 		_note.text = _busy if not _busy.is_empty() else action.reason
 	if reviewing:
-		_note.text = _comparison(action)
+		_note.text = _comparison()
 	if _stale:
 		_apply.text = "Обновить"
 		_note.text = message if not message.is_empty() else "Условия изменились. Обновите выбор."
@@ -321,7 +319,7 @@ func _render(message: String) -> void:
 	_other.disabled = locked
 	_all.disabled = locked
 	_save.visible = _recording()
-	_apply.visible = not _save.visible
+	_apply.visible = not _save.visible and not (_pending and _selected == _saved_move)
 	_save.tooltip_text = _record.get("title","")
 	if _save.visible:
 		_mission.text = "Запись действующего приёма"
