@@ -76,7 +76,7 @@ static CATALOG: LazyLock<Catalog<'static>> = LazyLock::new(|| {
                 title: SUPPLY_TITLE,
                 body: None,
                 observations: SAMPLES.map(|(code, _, label)| (code, label)).into(),
-                sources: [(AWARD, "В «Отборной партии» гильдия получила перчатки. В Канатной мастерской встречаются такие же. Сравните шанс находки, плату и защиту врагов.")].into(),
+                sources: [(AWARD, "В «Отборной партии» гильдия получила перчатки.")].into(),
                 record_id: None,
             }
         ),
@@ -129,19 +129,25 @@ fn supply_comparison(s: &State, facts: &Evidence) -> Vec<Value> {
     let Key {
         route, difficulty, ..
     } = SUPPLY_KEY;
-    let Some(variant) = atlas_data::get(route, difficulty) else {
+    let open = |r, d| {
+        let v = atlas_data::get(r, d)?;
+        Offer::with_training(
+            "book",
+            &s.trails.history.wins,
+            v,
+            s.skills.guild_drill,
+            s.training_busy(),
+            s.skills.training,
+        )
+        .ok()
+        .filter(|o| o.unlocked)
+    };
+    let (Some(offer), Some(other)) = (open(route, difficulty), open(4, 0)) else {
         return Vec::new();
     };
-    let Ok(offer) = Offer::with_training(
-        "book",
-        &s.trails.history.wins,
-        variant,
-        s.skills.guild_drill,
-        s.training_busy(),
-        s.skills.training,
-    ) else {
+    if offer.variant.location_id != other.variant.location_id {
         return Vec::new();
-    };
+    }
     SAMPLES
         .iter()
         .filter_map(|&(fact, quality, label)| {
@@ -149,6 +155,9 @@ fn supply_comparison(s: &State, facts: &Evidence) -> Vec<Value> {
                 return None;
             }
             let spec = supply_spec(quality)?;
+            if !other.loot.iter().any(|row| row.spec == spec) {
+                return None;
+            }
             let index = offer.loot.iter().position(|row| row.spec == spec)?;
             Some(json!({
                 "route_id":route, "difficulty":difficulty, "grant_version":offer.grant.version,
@@ -305,7 +314,12 @@ pub fn view_from(s: &State, book: &Bestiary) -> Value {
                     if !facts.sources.contains(&AWARD) || facts.observations.is_empty() {
                         return None;
                     }
-                    value["compare"] = json!(supply_comparison(s, &facts));
+                    let links = supply_comparison(s, &facts);
+                    if !links.is_empty() {
+                        let source = row.sources.first()?;
+                        value["sources"][0] = format!("{source} В Канатной мастерской встречаются такие же. Сравните шанс находки, плату и защиту врагов.").into();
+                    }
+                    value["compare"] = Value::Array(links);
                 }
                 Some(value)
             })
