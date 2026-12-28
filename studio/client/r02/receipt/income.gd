@@ -1,5 +1,6 @@
 extends VBoxContainer
 
+const Amount := preload("res://r02/insignia/goal_strip.gd")
 const Personal := preload("res://r02/progress/personal.gd")
 
 const SKILLS := {"basic":"Обычный удар", "power_strike":"Мощный удар", "sweep":"Размах",
@@ -217,6 +218,34 @@ func _remainder(view: Dictionary, stop: Dictionary) -> void:
 			return
 
 
+# Условие закреплено за серией. selected означает оплату, отметка дерева
+# показывается отдельно в обзоре. О причине остановки сообщает только stop_reason.
+static func _series_goal(view: Dictionary) -> String:
+	var goal: Variant = view.get("series_focus")
+	if (not goal is Dictionary or not goal.get("id") is String or goal.id.is_empty()
+			or goal.id != view.get("until_focus") or not goal.get("title") is String
+			or goal.title.strip_edges().is_empty() or not goal.get("selected") is bool
+			or not goal.get("funded") is bool or (goal.selected and goal.funded)):
+		return ""
+	var gold := Amount._amount(goal.get("missing"), "gold")
+	var metal := Amount._amount(goal.get("missing"), "metal")
+	if gold < 0 or metal < 0 or ((goal.selected or goal.funded) and (gold > 0 or metal > 0)):
+		return ""
+	var state := "Сейчас средств хватает"
+	if goal.selected:
+		state = "Уже оплачено"
+	elif gold > 0 or metal > 0:
+		var missing := PackedStringArray()
+		if gold > 0:
+			missing.append("%d золота" % gold)
+		if metal > 0:
+			missing.append("%d металла" % metal)
+		state = "Сейчас не хватает " + " и ".join(missing)
+	elif not goal.funded:
+		state = "Сейчас оплата недоступна"
+	return "Условие серии · накопить на «%s»\n%s" % [goal.title, state]
+
+
 # Активная сводка приходит из home.runs. У неё id назначения вместо run_id.
 # Счётчики относятся ко всей серии, без снимка до перерыва разность неизвестна.
 static func _current_run(view: Dictionary) -> PackedStringArray:
@@ -246,6 +275,8 @@ static func _current_run(view: Dictionary) -> PackedStringArray:
 	lines.append(current)
 	if view.get("goal_selected") == true and view.get("goal_name") is String and not view.goal_name.is_empty():
 		lines.append("Цель · " + view.goal_name)
+	if not view.repeat:
+		lines.append("Текущий поход ещё идёт. Следующий сам не начнётся." if not view.paused else "Поход на паузе. Следующий сам не начнётся.")
 	if view.paused:
 		lines.append("Чтобы продолжить, во дворе выберите «Смотреть» → «▶ ×%d»." % int(view.speed))
 	if not view.away:
@@ -267,7 +298,7 @@ func present(view: Dictionary, active: bool) -> void:
 	var income: Variant = view.get("income")
 	var reason: String = view.get("stop_reason", "")
 	var seconds: String = view.away_seconds if _counter(view.get("away_seconds")) else "0"
-	var last: String = view.last_away_seconds if _counter(view.get("last_away_seconds")) else "0"
+	var last: String = view.last_away_seconds if not view.has("last_away_units") and _counter(view.get("last_away_seconds")) else "0"
 	var units: int = int(view.last_away_units) if _counter(view.get("last_away_units")) else 0
 	var personal: Variant = view.get("until_personal")
 	visible = personal is Dictionary or income is Dictionary or not reason.is_empty() or int(seconds) > 0 or units > 0 or int(last) > 0
@@ -277,6 +308,10 @@ func present(view: Dictionary, active: bool) -> void:
 	var interval: Variant = view.get("break_text")
 	if interval is String and not interval.is_empty() and income is Dictionary:
 		lines.append(interval)
+	if income is Dictionary and personal == null:
+		var condition := _series_goal(view)
+		if not condition.is_empty():
+			lines.append(condition)
 	if not reason.is_empty():
 		lines.append(reason)
 	if personal is Dictionary:
@@ -288,7 +323,7 @@ func present(view: Dictionary, active: bool) -> void:
 			if member.hero_id == personal.hero_id:
 				who = "№%s %s" % [personal.hero_id, member.name]
 		lines.append("Условие серии · %s · %s" % [who, Personal.title(personal)])
-	if units > 0 or int(last) > 0:
+	if (0 < units and units <= 8 * 3600 * 240) or (0 < int(last) and int(last) <= 8 * 3600):
 		var elapsed := duration(str(units / 240) if units > 0 else last)
 		if units % 240 != 0:
 			elapsed += " + %d/240 с" % (units % 240)
