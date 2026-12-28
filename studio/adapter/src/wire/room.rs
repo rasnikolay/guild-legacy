@@ -54,7 +54,7 @@ pub(super) fn restore(saved: Option<SavedRoom>, trails: &mut Trails) -> Result<(
         _ => return Err(INVALID),
     };
     if let Some(Point(attempt, route, room, tick, gear, choice)) = point {
-        if gear.len() > 4 {
+        if gear.len() > super::Slot::COUNT {
             return Err(INVALID);
         }
         let items = gear

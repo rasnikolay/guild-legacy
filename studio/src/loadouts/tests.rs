@@ -35,13 +35,9 @@ fn fixture() -> (Inventory, Loadouts, ItemId, ItemId) {
     let mut sets = Loadouts::migrate(OWNER, &inventory).unwrap();
     let blade = issue(&mut inventory, ItemDef::Blade);
     let boots = issue(&mut inventory, ItemDef::Boots);
-    let set = Loadout {
-        name: "Запасной".into(),
-        selection: Selection::default(),
-        reserve: None,
-        reaction: None,
-        slots: [Some(blade), None, None, Some(boots)],
-    };
+    let mut set = Loadout::empty("Запасной");
+    set.slots[Slot::Blade as usize] = Some(blade);
+    set.slots[Slot::Boots as usize] = Some(boots);
     sets.save(Second, set, &inventory).unwrap();
     (inventory, sets, blade, boots)
 }
@@ -55,10 +51,11 @@ fn перенос_должен_запомнить_текущее_снаряже�
     let before = inventory.clone();
     let sets = Loadouts::migrate(OWNER, &inventory).unwrap();
     assert_eq!(
-        sets.get(First).slots,
+        sets.get(First).slots[..4],
         [ItemId::new(u64::MAX.into()), Some(chest), None, None]
     );
-    assert_eq!(sets.get(Second).slots, [None; 4]);
+    assert!(sets.get(First).slots[4..].iter().all(Option::is_none));
+    assert_eq!(sets.get(Second).slots, [None; Slot::COUNT]);
     let preview = sets.preview(First, &inventory, context()).unwrap();
     assert!(!sets.confirm(preview, &mut inventory, context()).unwrap());
     assert_eq!(inventory, before);

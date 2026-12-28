@@ -7,7 +7,7 @@ use guild_systems::{
     growth::{PersonalChoice, PersonalProgress},
     ids::ItemId,
     inventory::{
-        Equipment, Inventory, IssuedItem, Item, ItemDef, ItemSpec, Property, Quality, Source,
+        Equipment, Inventory, IssuedItem, Item, ItemDef, ItemSpec, Property, Quality, Slot, Source,
     },
     treasury::{Amount, Treasury},
 };
@@ -48,6 +48,7 @@ pub mod squad;
 
 const KIND: &str = "guild-r02-lab";
 pub(crate) const FORMAT: u32 = 7;
+pub(crate) const EXTENDED_FORMAT: u32 = 8;
 const INVALID: &str = "Неверная структура пробного снимка";
 const BAD_ITEM: &str = "Некорректные данные имущества";
 pub(crate) const TOO_LARGE: &str = "Пробный снимок превышает 1 МиБ";
@@ -407,6 +408,17 @@ enum Definition {
     Chest,
     Gloves,
     Boots,
+    Helm,
+    Belt,
+    Cloak,
+    Amulet,
+    Offhand,
+    Bracers,
+    Shoulders,
+    Brooch,
+    Ring,
+    Seal,
+    Relic,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -483,6 +495,9 @@ impl Issue {
     }
 }
 
+// В v8 первые четыре бита сохраняют прежние значения заточки и отметок.
+const SECOND_RING: u8 = 16;
+
 impl From<&Item> for SavedItem {
     fn from(item: &Item) -> Self {
         let issued = item.issued();
@@ -496,7 +511,10 @@ impl From<&Item> for SavedItem {
         }
         Self::Ranked(
             issued.into(),
-            item.level() + 4 * u8::from(item.pinned()) + 8 * u8::from(item.reforged()),
+            item.level()
+                + 4 * u8::from(item.pinned())
+                + 8 * u8::from(item.reforged())
+                + SECOND_RING * u8::from(item.slot() == Slot::Ring2),
         )
     }
 }
@@ -519,8 +537,18 @@ impl SavedItem {
                 false,
             ),
             Self::Full(issue, level, pinned) => Item::restore(issue.restore()?, level, pinned),
-            Self::Ranked(issue, code @ 0..=15) => {
-                Item::restore_with_reforge(issue.restore()?, code % 4, code & 4 != 0, code & 8 != 0)
+            Self::Ranked(issue, code @ 0..=31) => {
+                let item = Item::restore_with_reforge(
+                    issue.restore()?,
+                    code % 4,
+                    code & 4 != 0,
+                    code & 8 != 0,
+                );
+                if code & SECOND_RING != 0 {
+                    item.and_then(|i| i.at_slot(Slot::Ring2))
+                } else {
+                    item
+                }
             }
             Self::Ranked(..) | Self::Series(..) => return Err(BAD_ITEM),
         }
@@ -718,10 +746,12 @@ impl Body {
             skills: skills::capture(&state.skills, &state.loadouts),
             room: room::capture(&state.trails),
             battle: state.trails.last_battle.map(Into::into),
-            loadouts: if outfits::implicit(state) {
+            loadouts: if outfits::extended(state) {
+                outfits::capture_for(&state.loadouts, Slot::COUNT)
+            } else if outfits::implicit(state) {
                 Vec::new()
             } else {
-                outfits::capture(&state.loadouts)
+                outfits::capture_for(&state.loadouts, outfits::LEGACY_COUNT)
             },
         })
     }
@@ -966,7 +996,11 @@ fn encode_in(state: &State, catalogue: Catalogue<'_>) -> Result<Vec<u8>, String>
     let body = Body::capture(state)?;
     let envelope = Envelope {
         kind: KIND.into(),
-        format: FORMAT,
+        format: if outfits::extended(state) {
+            EXTENDED_FORMAT
+        } else {
+            FORMAT
+        },
         checksum: body.checksum()?,
         body,
     };
@@ -996,13 +1030,17 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err(TOO_LARGE.into());
     }
     let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
-    if envelope.kind != KIND || !matches!(envelope.format, 4 | 6 | FORMAT) {
+    if envelope.kind != KIND || !matches!(envelope.format, 4 | 6 | FORMAT | EXTENDED_FORMAT) {
         return Err("Неизвестный формат пробного снимка".into());
     }
     if envelope.checksum != envelope.body.checksum()? {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
-    if envelope.format != FORMAT
+    // До проверки суммы не меняем длину прежних наборов. В v8 даже пустые
+    // дополнительные места учитываются при расчёте контрольной суммы.
+    let extended = envelope.format == EXTENDED_FORMAT;
+    outfits::check_width(&envelope.body.loadouts, extended)?;
+    if envelope.format < FORMAT
         && (envelope.body.chapters.is_some()
             || envelope.body.storage_hold
             || envelope.body.preset.is_some()
@@ -1039,7 +1077,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     {
         return Err(INVALID.into());
     }
-    match (envelope.format, envelope.body.grants.is_some()) {
+    let mut state = match (envelope.format, envelope.body.grants.is_some()) {
         (4, false)
             if envelope.body.sorting.is_none()
                 && envelope.body.skills.is_none()
@@ -1052,11 +1090,21 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             envelope.body.restore_in(CURRENT)
         }
         (6, true) if envelope.body.atlas.is_none() => envelope.body.restore_in(CURRENT),
-        (FORMAT, true) if envelope.body.atlas.is_some() => envelope.body.restore_in(catalogue),
+        (FORMAT | EXTENDED_FORMAT, true) if envelope.body.atlas.is_some() => {
+            envelope.body.restore_in(catalogue)
+        }
         _ => Err(INVALID.into()),
+    }?;
+    if extended {
+        state.inventory.retain_extension();
+    } else if state.inventory.extended() {
+        return Err(BAD_ITEM.into());
     }
+    Ok(state)
 }
 
+#[cfg(test)]
+mod equipment_tests;
 #[cfg(test)]
 mod journal_tests;
 #[cfg(test)]

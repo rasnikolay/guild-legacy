@@ -170,7 +170,9 @@ impl State {
         let guard = |hero, ids: &[ItemId]| locks.guard(&self.inventory, hero, ids);
         match command {
             Command::Finish { .. } | Command::Report { .. } => Err(BAD),
-            Command::Equip(id) | Command::Unequip(id) => guard(Some(FOUNDER), &[*id]),
+            Command::Equip(id) | Command::EquipAt(id, _) | Command::Unequip(id) => {
+                guard(Some(FOUNDER), &[*id])
+            }
             // Для навыков и наборов Plan::confirm повторяет guard с фактическим владельцем.
             Command::Choose(_) => guard(Some(FOUNDER), &[]),
             Command::Pin(id, _) => guard(None, &[*id]),

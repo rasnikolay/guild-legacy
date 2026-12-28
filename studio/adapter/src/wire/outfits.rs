@@ -3,20 +3,48 @@
 use super::{FOUNDER, Inventory, State, item_id};
 use guild_systems::{
     ids::HeroId,
+    inventory::Slot,
     loadouts::{Loadout, Loadouts, Preset},
 };
 use serde::{Deserialize, Serialize};
 
 const BAD: &str = "Некорректные наборы снаряжения.";
+pub(super) const LEGACY_COUNT: usize = 4;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct SavedOwner(u64, [SavedSet; 2]);
 
 #[derive(Serialize, Deserialize)]
-struct SavedSet(String, [Option<String>; 4]);
+struct SavedSet(String, Vec<Option<String>>);
+
+pub(super) fn extended(state: &State) -> bool {
+    state.inventory.extended()
+        || state.loadouts.iter().any(|pair| {
+            [Preset::First, Preset::Second].into_iter().any(|p| {
+                pair.get(p).slots[LEGACY_COUNT..]
+                    .iter()
+                    .any(Option::is_some)
+            })
+        })
+}
+
+pub(super) fn check_width(rows: &[SavedOwner], extended: bool) -> Result<(), &'static str> {
+    let width = if extended { Slot::COUNT } else { LEGACY_COUNT };
+    if (extended && rows.is_empty())
+        || rows
+            .iter()
+            .any(|owner| owner.1.iter().any(|set| set.1.len() != width))
+    {
+        return Err(BAD);
+    }
+    Ok(())
+}
 
 impl SavedSet {
     fn restore(self) -> Result<Loadout, &'static str> {
+        if !matches!(self.1.len(), LEGACY_COUNT | Slot::COUNT) {
+            return Err(BAD);
+        }
         let mut set = Loadout::empty(self.0);
         for (slot, value) in set.slots.iter_mut().zip(self.1) {
             *slot = value.as_deref().map(item_id).transpose()?;
@@ -29,14 +57,22 @@ pub(crate) fn implicit(state: &State) -> bool {
     matches!(&state.loadouts[..], [sets] if Loadouts::migrate(FOUNDER, &state.inventory).as_ref() == Ok(sets))
 }
 
+#[cfg(any(test, feature = "prototypes"))]
 pub(super) fn capture(sets: &[Loadouts]) -> Vec<SavedOwner> {
+    capture_for(sets, LEGACY_COUNT)
+}
+
+pub(super) fn capture_for(sets: &[Loadouts], width: usize) -> Vec<SavedOwner> {
     sets.iter()
         .map(|owner| {
             let pair = [Preset::First, Preset::Second].map(|preset| {
                 let set = owner.get(preset);
                 SavedSet(
                     set.name.clone(),
-                    set.slots.map(|id| id.map(|id| id.get().to_string())),
+                    set.slots[..width]
+                        .iter()
+                        .map(|id| id.map(|id| id.get().to_string()))
+                        .collect(),
                 )
             });
             SavedOwner(owner.owner().get(), pair)
@@ -112,7 +148,7 @@ mod tests {
             sets.get(Preset::First).slots[0],
             ItemId::new(u64::MAX.into())
         );
-        assert_eq!(sets.get(Preset::Second).slots, [None; 4]);
+        assert_eq!(sets.get(Preset::Second).slots, [None; Slot::COUNT]);
         assert!(Body::capture(&restored).unwrap().loadouts.is_empty());
     }
 

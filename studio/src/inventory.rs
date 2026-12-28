@@ -11,13 +11,68 @@ use std::collections::BTreeSet;
 
 pub const MAX_LEVEL: u8 = 3;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[repr(u8)]
 pub enum Slot {
-    Blade,
-    Chest,
-    Gloves,
-    Boots,
+    Blade = 0,
+    Chest = 1,
+    Gloves = 2,
+    Boots = 3,
+    Helm = 4,
+    Belt = 5,
+    Cloak = 6,
+    Amulet = 7,
+    Offhand = 8,
+    Bracers = 9,
+    Shoulders = 10,
+    Brooch = 11,
+    Ring1 = 12,
+    Ring2 = 13,
+    Seal = 14,
+    Relic = 15,
 }
+
+impl Slot {
+    pub const COUNT: usize = 16;
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::Blade,
+        Self::Chest,
+        Self::Gloves,
+        Self::Boots,
+        Self::Helm,
+        Self::Belt,
+        Self::Cloak,
+        Self::Amulet,
+        Self::Offhand,
+        Self::Bracers,
+        Self::Shoulders,
+        Self::Brooch,
+        Self::Ring1,
+        Self::Ring2,
+        Self::Seal,
+        Self::Relic,
+    ];
+
+    pub const fn is_ring(self) -> bool {
+        matches!(self, Self::Ring1 | Self::Ring2)
+    }
+
+    pub const fn is_attack(self) -> bool {
+        matches!(
+            self,
+            Self::Blade
+                | Self::Gloves
+                | Self::Amulet
+                | Self::Offhand
+                | Self::Bracers
+                | Self::Ring1
+                | Self::Ring2
+                | Self::Relic
+        )
+    }
+}
+
+pub type Outfit = [Option<ItemId>; Slot::COUNT];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Location {
@@ -33,6 +88,17 @@ pub enum ItemDef {
     Chest,
     Gloves,
     Boots,
+    Helm,
+    Belt,
+    Cloak,
+    Amulet,
+    Offhand,
+    Bracers,
+    Shoulders,
+    Brooch,
+    Ring,
+    Seal,
+    Relic,
 }
 
 impl ItemDef {
@@ -42,6 +108,17 @@ impl ItemDef {
             Self::Chest => Slot::Chest,
             Self::Gloves => Slot::Gloves,
             Self::Boots => Slot::Boots,
+            Self::Helm => Slot::Helm,
+            Self::Belt => Slot::Belt,
+            Self::Cloak => Slot::Cloak,
+            Self::Amulet => Slot::Amulet,
+            Self::Offhand => Slot::Offhand,
+            Self::Bracers => Slot::Bracers,
+            Self::Shoulders => Slot::Shoulders,
+            Self::Brooch => Slot::Brooch,
+            Self::Ring => Slot::Ring1,
+            Self::Seal => Slot::Seal,
+            Self::Relic => Slot::Relic,
         }
     }
 }
@@ -110,7 +187,8 @@ impl ItemSpec {
                     )
             }
             // Пробные границы для брони. Условные свойства пока только у клинков.
-            Chest | Gloves | Boots => {
+            Chest | Gloves | Boots | Helm | Belt | Cloak | Amulet | Offhand | Bracers
+            | Shoulders | Brooch | Ring | Seal | Relic => {
                 source == Source::Route && (1..=9).contains(&self.base) && self.property.is_none()
             }
         }
@@ -128,6 +206,7 @@ pub struct IssuedItem {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Item {
     issued: IssuedItem,
+    slot: Slot,
     level: u8,
     pinned: bool,
     reforged: bool,
@@ -164,6 +243,7 @@ impl Item {
         }
         Ok(Self {
             issued,
+            slot: issued.spec.def.slot(),
             level,
             pinned,
             reforged,
@@ -172,6 +252,7 @@ impl Item {
 
     fn starter(id: ItemId) -> Self {
         Self {
+            slot: Slot::Blade,
             issued: IssuedItem {
                 id,
                 spec: ItemSpec::STARTER,
@@ -211,7 +292,32 @@ impl Item {
     }
 
     pub fn slot(&self) -> Slot {
-        self.issued.spec.def.slot()
+        self.slot
+    }
+
+    pub fn fits(&self, slot: Slot) -> bool {
+        self.slot == slot || (self.slot.is_ring() && slot.is_ring())
+    }
+
+    /// Расположение не меняет ни исходный вид вещи, ни её номер.
+    pub fn at_slot(mut self, slot: Slot) -> Result<Self, InventoryError> {
+        if !self.fits(slot) {
+            return Err(InventoryError::WrongSlot);
+        }
+        self.slot = slot;
+        Ok(self)
+    }
+
+    fn stored(mut self) -> Self {
+        self.slot = self.issued.spec.def.slot();
+        self
+    }
+
+    pub(crate) fn unambiguous_slot(&self) -> Result<Slot, InventoryError> {
+        if self.slot.is_ring() {
+            return Err(InventoryError::WrongSlot);
+        }
+        Ok(self.slot)
     }
 
     pub fn level(&self) -> u8 {
@@ -228,7 +334,8 @@ impl Item {
     }
 
     pub fn sharpened(&self) -> Result<Self, InventoryError> {
-        Self::restore_with_reforge(self.issued, self.level + 1, self.pinned, self.reforged)
+        Self::restore_with_reforge(self.issued, self.level + 1, self.pinned, self.reforged)?
+            .at_slot(self.slot)
     }
 
     pub fn reforged(&self) -> bool {
@@ -250,28 +357,34 @@ impl Item {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Equipment {
-    slots: [Option<Item>; 4],
+    slots: [Option<Item>; Slot::COUNT],
 }
 
 impl Equipment {
     fn with_blade(blade: Item) -> Self {
-        Self {
-            slots: [Some(blade), None, None, None],
-        }
+        let mut slots = [None; Slot::COUNT];
+        slots[Slot::Blade as usize] = Some(blade);
+        Self { slots }
     }
 
     /// На входе только занятые позиции. Повтор строки нельзя затереть при чтении.
     pub fn restore(
         entries: impl IntoIterator<Item = (Slot, Item)>,
     ) -> Result<Self, InventoryError> {
-        let mut slots = [None; 4];
+        let mut slots = [None; Slot::COUNT];
         for (slot, item) in entries {
-            if slot != item.slot() {
-                return Err(InventoryError::WrongSlot);
-            }
-            if slots[slot as usize].replace(item).is_some() {
+            let item = item.at_slot(slot)?;
+            if slots[slot as usize].is_some() {
                 return Err(InventoryError::DuplicateSlot);
             }
+            if slots
+                .iter()
+                .flatten()
+                .any(|worn: &Item| worn.id() == item.id())
+            {
+                return Err(InventoryError::DuplicateItem);
+            }
+            slots[slot as usize] = Some(item);
         }
         if slots[Slot::Blade as usize].is_none() {
             return Err(InventoryError::MissingBlade);
@@ -281,6 +394,10 @@ impl Equipment {
 
     pub fn get(&self, slot: Slot) -> Option<&Item> {
         self.slots[slot as usize].as_ref()
+    }
+
+    pub fn ids(&self) -> Outfit {
+        Slot::ALL.map(|slot| self.get(slot).map(Item::id))
     }
 
     pub fn items(&self) -> impl Iterator<Item = &Item> {
@@ -323,6 +440,7 @@ pub struct Inventory {
     heroes: Vec<(HeroId, Equipment)>,
     storage: Vec<Item>,
     last_item_id: ItemId,
+    extended: bool,
 }
 
 impl Inventory {
@@ -332,6 +450,7 @@ impl Inventory {
             heroes: vec![(hero, Equipment::with_blade(Item::starter(id)))],
             storage: Vec::new(),
             last_item_id: id,
+            extended: false,
         }
     }
 
@@ -341,11 +460,19 @@ impl Inventory {
         heroes: impl IntoIterator<Item = (HeroId, Equipment)>,
         storage: Vec<Item>,
     ) -> Result<Self, InventoryError> {
-        let inventory = Self {
+        let mut inventory = Self {
             heroes: heroes.into_iter().collect(),
             storage,
             last_item_id,
+            extended: false,
         };
+        if inventory
+            .storage
+            .iter()
+            .any(|item| item.slot() != item.issued.spec.def.slot())
+        {
+            return Err(InventoryError::WrongSlot);
+        }
         if inventory.heroes.is_empty() {
             return Err(InventoryError::NoHeroes);
         }
@@ -364,6 +491,8 @@ impl Inventory {
                 return Err(InventoryError::DuplicateItem);
             }
         }
+        let extended = inventory.items().any(|item| item.slot() > Slot::Boots);
+        inventory.extended = extended;
         Ok(inventory)
     }
 
@@ -410,6 +539,15 @@ impl Inventory {
 
     pub fn last_item_id(&self) -> ItemId {
         self.last_item_id
+    }
+
+    /// Сохраняется и после разбора последней вещи из дополнительных мест.
+    pub fn extended(&self) -> bool {
+        self.extended
+    }
+
+    pub fn retain_extension(&mut self) {
+        self.extended = true;
     }
 
     pub fn heroes(&self) -> impl Iterator<Item = (HeroId, &Equipment)> {
@@ -499,6 +637,7 @@ impl Inventory {
             source: Source::Route,
         };
         let item = Item::restore(issued, 0, false)?;
+        self.extended |= item.slot() > Slot::Boots;
         self.storage.push(item);
         self.last_item_id = issued.id;
         Ok(issued)
@@ -506,12 +645,22 @@ impl Inventory {
 
     /// Только со склада. Уже надетая вещь требует отдельного подтверждения обмена.
     pub fn equip(&mut self, hero: HeroId, id: ItemId) -> Result<(), InventoryError> {
+        let slot = self.storage[self.storage_index(id)?].unambiguous_slot()?;
+        self.equip_at(hero, id, slot)
+    }
+
+    pub fn equip_at(
+        &mut self,
+        hero: HeroId,
+        id: ItemId,
+        target: Slot,
+    ) -> Result<(), InventoryError> {
         let owner = self.hero_index(hero)?;
         let row = self.storage_index(id)?;
-        let item = self.storage[row];
-        let slot = &mut self.heroes[owner].1.slots[item.slot() as usize];
+        let item = self.storage[row].at_slot(target)?;
+        let slot = &mut self.heroes[owner].1.slots[target as usize];
         if let Some(previous) = slot.replace(item) {
-            self.storage[row] = previous;
+            self.storage[row] = previous.stored();
         } else {
             self.storage.remove(row);
         }
@@ -525,9 +674,39 @@ impl Inventory {
         if item.slot() == Slot::Blade {
             return Err(InventoryError::BladeRequired);
         }
-        self.storage.push(item);
+        self.storage.push(item.stored());
         gear.slots[item.slot() as usize] = None;
         Ok(())
+    }
+
+    /// Проверяем всю раскладку до замены. Кольца могут одновременно поменяться местами.
+    pub(crate) fn outfit(&mut self, hero: HeroId, ids: Outfit) -> Result<bool, InventoryError> {
+        let owner = self.hero_index(hero)?;
+        let before = &self.heroes[owner].1;
+        if before.ids() == ids {
+            return Ok(false);
+        }
+        let mut entries = Vec::new();
+        for (slot, id) in Slot::ALL.into_iter().zip(ids) {
+            if let Some(id) = id {
+                let item = before
+                    .items()
+                    .chain(&self.storage)
+                    .find(|i| i.id() == id)
+                    .ok_or(InventoryError::NotInStorage)?;
+                entries.push((slot, *item));
+            }
+        }
+        let after = Equipment::restore(entries)?;
+        self.storage.retain(|i| !ids.contains(&Some(i.id())));
+        self.storage.extend(
+            before
+                .items()
+                .filter(|i| !ids.contains(&Some(i.id())))
+                .map(|i| i.stored()),
+        );
+        self.heroes[owner].1 = after;
+        Ok(true)
     }
 
     /// Подтверждение фиксирует обоих владельцев и обе вещи, включая пустую цель.
@@ -538,19 +717,35 @@ impl Inventory {
         id: ItemId,
         expected_target: Option<ItemId>,
     ) -> Result<(), InventoryError> {
+        let slot = self
+            .item(id)
+            .ok_or(InventoryError::UnknownItem)?
+            .unambiguous_slot()?;
+        self.exchange_at(from, to, id, expected_target, slot)
+    }
+
+    pub fn exchange_at(
+        &mut self,
+        from: HeroId,
+        to: HeroId,
+        id: ItemId,
+        expected_target: Option<ItemId>,
+        target_slot: Slot,
+    ) -> Result<(), InventoryError> {
         let indices = [self.hero_index(from)?, self.hero_index(to)?];
         let [source, target] = self
             .heroes
             .get_disjoint_mut(indices)
             .map_err(|_| InventoryError::SameHero)?;
-        let slot = source.1.worn(id)?.slot();
-        if target.1.get(slot).map(Item::id) != expected_target {
+        let incoming = *source.1.worn(id)?;
+        let old = target.1.get(target_slot).copied();
+        if old.as_ref().map(Item::id) != expected_target {
             return Err(InventoryError::StaleExchange);
         }
-        std::mem::swap(
-            &mut source.1.slots[slot as usize],
-            &mut target.1.slots[slot as usize],
-        );
+        let moved = incoming.at_slot(target_slot)?;
+        source.1.slots[incoming.slot() as usize] =
+            old.map(|item| item.at_slot(incoming.slot())).transpose()?;
+        target.1.slots[target_slot as usize] = Some(moved);
         Ok(())
     }
 

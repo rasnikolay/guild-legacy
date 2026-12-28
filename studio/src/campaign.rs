@@ -14,7 +14,9 @@ use crate::{
     grants::{BASIC, CURRENT, Catalogue, Grant, History, Key},
     growth::{ChoiceChange, ChoiceContext, GrowthError, PersonalChoice, PersonalProgress},
     ids::{HeroId, ItemId},
-    inventory::{Inventory, InventoryError, IssuedItem, Item, ItemSpec, Source},
+    inventory::{
+        Inventory, InventoryError, IssuedItem, Item, ItemSpec, Location, Outfit, Slot, Source,
+    },
     loadouts::{self, Loadouts},
     tempo::{Defaults, Playback},
     trails::{Reward, Trails},
@@ -67,6 +69,8 @@ pub struct State {
 pub enum Command {
     Company(crate::roster::company::Change),
     Equip(ItemId),
+    EquipAt(ItemId, Slot),
+    Outfit(Vec<(HeroId, Box<Outfit>)>),
     Unequip(ItemId),
     Pin(ItemId, bool),
     Choose(PersonalChoice),
@@ -445,6 +449,38 @@ impl State {
                 .inventory
                 .equip(FOUNDER, id)
                 .map_err(Error::Inventory)?,
+            Command::EquipAt(id, slot) => next
+                .inventory
+                .equip_at(FOUNDER, id, slot)
+                .map_err(Error::Inventory)?,
+            Command::Outfit(rows) => {
+                let locks = self.locks().map_err(Error::Invalid)?;
+                let mut changed = false;
+                let mut heroes = std::collections::BTreeSet::new();
+                for (hero, slots) in rows {
+                    if !heroes.insert(hero) {
+                        return Err(Error::Inventory(InventoryError::DuplicateHero));
+                    }
+                    let ids: Vec<_> = slots.iter().flatten().copied().collect();
+                    locks
+                        .guard(&self.inventory, Some(hero), &ids)
+                        .map_err(Error::Invalid)?;
+                    // Другая строка не может снять вещь с владельца и тут же передать.
+                    if ids.iter().any(|&id| {
+                        matches!(self.inventory.location(id),
+                        Some(Location::Equipped(owner, _)) if owner != hero)
+                    }) {
+                        return Err(Error::Inventory(InventoryError::NotInStorage));
+                    }
+                    changed |= next
+                        .inventory
+                        .outfit(hero, *slots)
+                        .map_err(Error::Inventory)?;
+                }
+                if !changed {
+                    return Ok(None);
+                }
+            }
             Command::Unequip(id) => next
                 .inventory
                 .unequip(FOUNDER, id)

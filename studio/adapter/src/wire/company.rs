@@ -37,7 +37,7 @@ pub(super) fn restore(
     let mut heroes = Vec::new();
     let mut equipment = vec![(FOUNDER, founder)];
     for Companion(id, name, xp, choice, gear) in rows {
-        if gear.len() > 4 {
+        if gear.len() > super::Slot::COUNT {
             return Err(INVALID);
         }
         let id = HeroId::new(id).ok_or(INVALID)?;
@@ -196,7 +196,7 @@ pub(super) fn restore_team(saved: Option<Team>, state: &mut State) -> Result<(),
         return Err(INVALID);
     }
     for Assignment(attempt, route, room, tick, paid_cycle, slots, items, focused_power) in runs {
-        if items.len() > LIMIT * 4 {
+        if items.len() > LIMIT * super::Slot::COUNT {
             return Err(INVALID);
         }
         let item_ids = items

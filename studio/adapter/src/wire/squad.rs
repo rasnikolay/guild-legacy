@@ -113,7 +113,11 @@ impl Contents {
 
 impl Campaign {
     pub fn migrate(source: &State, generation: u64) -> Result<Self, String> {
-        if generation < 2 || source.trails.company != Default::default() {
+        // Отдельный формат v5 не должен обрезать расширенный набор до четырёх мест.
+        if generation < 2
+            || source.trails.company != Default::default()
+            || outfits::extended(source)
+        {
             return Err(WRONG.into());
         }
         let party = PartyState::migrate(source, generation).map_err(|_| WRONG)?;
@@ -149,7 +153,7 @@ impl Campaign {
     /// проекция не записывается и никогда не отправляется обратно в Studio.
     fn projection(&self) -> Result<State, String> {
         let saved = self.party.snapshot();
-        if saved.roster.heroes().len() > PARTY_LIMIT {
+        if saved.roster.heroes().len() > PARTY_LIMIT || saved.inventory.extended() {
             return Err(WRONG.into());
         }
         let closed = self.last.map_or(0, |row| row.attempt);
@@ -292,6 +296,7 @@ impl Campaign {
             room,
             battle,
         } = envelope.body;
+        outfits::check_width(&loadouts, false)?;
         let party = crew.restore(generation)?;
         let mut restored = Self {
             loadouts: outfits::restore(loadouts, &party.snapshot().inventory)?,

@@ -63,7 +63,7 @@ impl SavedTrails {
         if let Some(saved) = grants {
             let history = saved.restore()?;
             if history != legacy {
-                return Err(INVALID);
+                return Err("История побед и выдач не совпадает с прежними счётчиками.");
             }
         }
         Ok(legacy)

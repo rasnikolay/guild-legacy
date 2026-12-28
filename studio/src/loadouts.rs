@@ -1,13 +1,12 @@
-//! Два варианта экипировки одного героя на четырёх местах R02. Набор хранит только
-//! ID и ничего не резервирует. При расширении числа мест потребуется перенос ссылок.
+//! Два варианта экипировки одного героя. Набор хранит только
+//! ID и ничего не резервирует. Позиции колец запоминаются раздельно.
 //! Пустой набор применить нельзя. В непустом наборе отсутствие ссылки
 //! снимает броню, но сохраняет обязательное оружие. Потерянная ссылка остаётся до
 //! явной правки. Обмен с другим героем требует отдельного действия вне модуля.
 //!
 //! Владелец кампании передаёт актуальные поколение, ревизию и занятость, сам
 //! фиксирует изменения и повышает ревизию. Просмотр хранит только данные сравнения.
-//! При подтверждении временно копируем Inventory, чтобы даже ошибка последнего
-//! обмена не оставила частичный результат. Новых экземпляров и ID не выдаём.
+//! Перед заменой проверяем всю раскладку. Новых экземпляров и ID не выдаём.
 
 #[path = "skills.rs"]
 pub mod skills;
@@ -18,7 +17,7 @@ use crate::ids::{HeroId, ItemId};
 use crate::inventory::{Equipment, Inventory, InventoryError, Item, Location, Slot};
 use skills::Selection;
 
-const SLOTS: [Slot; 4] = [Slot::Blade, Slot::Chest, Slot::Gloves, Slot::Boots];
+const SLOTS: [Slot; Slot::COUNT] = Slot::ALL;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Preset {
@@ -30,7 +29,7 @@ pub enum Preset {
 pub struct Loadout {
     pub name: String,
     /// Индекс совпадает с `Slot as usize`, как в Equipment.
-    pub slots: [Option<ItemId>; 4],
+    pub slots: crate::inventory::Outfit,
     pub selection: Selection,
     pub reserve: Option<skills::Secondary>,
     pub reaction: Option<skills::Branch>,
@@ -43,7 +42,7 @@ impl Loadout {
             selection: Selection::default(),
             reserve: None,
             reaction: None,
-            slots: [None; 4],
+            slots: [None; Slot::COUNT],
         }
     }
 
@@ -53,7 +52,7 @@ impl Loadout {
             selection: Selection::default(),
             reserve: None,
             reaction: None,
-            slots: SLOTS.map(|slot| equipment.get(slot).map(Item::id)),
+            slots: equipment.ids(),
         }
     }
 
@@ -85,7 +84,7 @@ impl Loadout {
                 return Err(LoadoutError::Unissued(id));
             }
             if let Some(item) = inventory.item(id)
-                && item.slot() != slot
+                && !item.fits(slot)
             {
                 return Err(LoadoutError::WrongSlot { slot, id });
             }
@@ -182,7 +181,7 @@ pub struct Preview {
     revision: u64,
     preset: Preset,
     target: Loadout,
-    slots: [SlotPreview; 4],
+    slots: [SlotPreview; Slot::COUNT],
 }
 
 impl Preview {
@@ -309,7 +308,7 @@ impl Loadouts {
             return Err(LoadoutError::HeroAway(self.owner));
         }
         let target = self.get(preset);
-        if target.slots == [None; 4] {
+        if target.slots == [None; Slot::COUNT] {
             return Err(LoadoutError::Empty);
         }
         target.validate(inventory)?;
@@ -361,21 +360,10 @@ impl Loadouts {
         if !preview.changed() {
             return Ok(false);
         }
-        let mut next = inventory.clone();
-        for change in preview.slots {
-            if change.before == change.after {
-                continue;
-            }
-            if let Some(item) = change.after {
-                next.equip(self.owner, item.id)
-                    .map_err(LoadoutError::Inventory)?;
-            } else if let Some(item) = change.before {
-                next.unequip(self.owner, item.id)
-                    .map_err(LoadoutError::Inventory)?;
-            }
-        }
-        *inventory = next;
-        Ok(true)
+        let ids = preview.slots.map(|slot| slot.after.map(|item| item.id));
+        inventory
+            .outfit(self.owner, ids)
+            .map_err(LoadoutError::Inventory)
     }
 }
 
@@ -446,7 +434,7 @@ pub struct Plan {
     replacement: Option<ItemId>,
     before: Loadout,
     after: Loadout,
-    values: [Option<ItemView>; 4],
+    values: [Option<ItemView>; Slot::COUNT],
 }
 
 impl Plan {

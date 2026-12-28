@@ -459,7 +459,7 @@ impl Book {
             options::check_reserve(self.training, level, pair.selection(), pair.reserve())?;
             for preset in [Preset::First, Preset::Second] {
                 let set = pair.get(preset);
-                if set.slots == [None; 4] && set.selection != Selection::default() {
+                if set.slots.iter().all(Option::is_none) && set.selection != Selection::default() {
                     return Err(STALE);
                 }
                 self.check(pair.owner(), level, set.selection)?;

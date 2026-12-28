@@ -258,7 +258,8 @@ fn после_возврата_надетая_основателем_вещь_д
     let id = &first(&mut s)["loot"][0]["item_id"];
     let view = &gear(&mut s, id)["view"];
     assert_eq!(s.selected_hero, FOUNDER);
-    let card = &view["slots"][0]["items"][0];
+    let slot = guild_systems::inventory::Slot::Helm as usize;
+    let card = &view["slots"][slot]["items"][0];
     assert_eq!(&card["id"], id);
     let answer = s.request(json!({"op":"equip","key":card["key"]}));
     assert_eq!(answer["ok"], true);
@@ -266,7 +267,7 @@ fn после_возврата_надетая_основателем_вещь_д
     let worn = &gear(&mut s, id)["view"];
     assert_eq!(&worn["focus_id"], id);
     assert_eq!(&worn["find_compare"]["worn_id"], id);
-    assert_eq!(&worn["slots"][0]["worn"]["id"], id);
+    assert_eq!(&worn["slots"][slot]["worn"]["id"], id);
 }
 
 fn number(id: &Value) -> ItemId {

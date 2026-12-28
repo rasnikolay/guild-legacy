@@ -238,7 +238,7 @@ mod tests {
         );
         assert_eq!(
             s.loadouts[0].get(Preset::Second).slots,
-            [t.found, None, None, None]
+            Slot::ALL.map(|slot| if slot == Slot::Blade { t.found } else { None })
         );
         let saved = s.clone();
         assert!(plan.apply(&mut s).is_err());

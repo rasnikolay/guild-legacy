@@ -37,30 +37,34 @@ impl Stage {
 }
 
 fn table(stage: Stage) -> [Drop; 3] {
-    use ItemDef::{Blade, Boots, Chest, Gloves};
+    use ItemDef::*;
     use Property::{Group, Shield};
-    let chapter = u32::from(stage.chapter());
-    let (main, other) = match stage.local() {
-        10 => (Blade, Chest),
-        20 => (Chest, Gloves),
-        30 => (Gloves, Boots),
-        40 => (Boots, Blade),
-        _ => unreachable!("Таблица есть только у рубежа"),
+    // В I–III каждая десятка даёт следующую часть. У двух колец разные
+    // экземпляры, место остаётся выбором игрока. Старая победа не повторяется.
+    let rows = match stage.chapter() {
+        1 => [Helm, Belt, Cloak, Amulet],
+        2 => [Offhand, Bracers, Shoulders, Brooch],
+        3 => [Ring, Ring, Seal, Relic],
+        _ => [Blade, Chest, Gloves, Boots],
     };
-    let (base, property) = if main == Blade {
-        match chapter {
-            1 => (8, None),
-            2 => (8, Some(Group(3))),
-            3 => (8, Some(Shield(4))),
-            4 => (9, Some(Group(3))),
-            _ => (9, Some(Shield(4))),
-        }
-    } else {
-        (4 + chapter, None)
+    let i = usize::from(stage.local() / 10 - 1);
+    let main = rows[i];
+    let other = rows[(i + 2) % rows.len()];
+    let (base, property) = match (stage.chapter(), main) {
+        (4, Blade) => (9, Some(Group(3))),
+        (5, Blade) => (9, Some(Shield(4))),
+        (4 | 5, _) => (4 + u32::from(stage.chapter()), None),
+        (3, Ring) if i == 1 => (4, None),
+        (3, _) => (3, None),
+        _ => (2, None),
     };
     let side = |def| ItemSpec {
         def,
-        base: if def == Blade { 7 } else { chapter.min(4) },
+        base: match def {
+            Blade => 7,
+            Chest | Gloves | Boots => 4,
+            _ => 1,
+        },
         quality: Quality::Green,
         property: None,
     };

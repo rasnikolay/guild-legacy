@@ -48,7 +48,7 @@ fn загрузка_трёх_героев_должна_сохранить_сос
                 .next()
                 .map(Item::id)
         );
-        assert_eq!(pair.get(Preset::Second).slots, [None; 4]);
+        assert!(pair.get(Preset::Second).slots.iter().all(Option::is_none));
     }
 }
 

@@ -71,6 +71,7 @@ pub struct Preview {
     previous_owner: Option<(HeroId, String)>,
     recipient: (HeroId, String),
     incoming: Item,
+    slot: Slot,
     replaced: Option<Item>,
 }
 
@@ -88,6 +89,10 @@ impl Preview {
 
     pub fn incoming(&self) -> Item {
         self.incoming
+    }
+
+    pub fn slot(&self) -> Slot {
+        self.slot
     }
 
     pub fn replaced(&self) -> Option<Item> {
@@ -237,6 +242,23 @@ impl Roster {
         to: HeroId,
         item: ItemId,
     ) -> Result<Preview, Error> {
+        let slot = inventory
+            .item(item)
+            .ok_or(Error::Inventory(InventoryError::UnknownItem))?
+            .unambiguous_slot()
+            .map_err(Error::Inventory)?;
+        self.preview_at(inventory, version, busy, to, item, slot)
+    }
+
+    pub fn preview_at(
+        &self,
+        inventory: &Inventory,
+        version: Version,
+        busy: Busy<'_>,
+        to: HeroId,
+        item: ItemId,
+        slot: Slot,
+    ) -> Result<Preview, Error> {
         self.check_owners(inventory)?;
         let owner = |id| {
             let hero = self.hero(id)?;
@@ -257,10 +279,13 @@ impl Roster {
         let incoming = *inventory
             .item(item)
             .ok_or(Error::Inventory(InventoryError::UnknownItem))?;
+        if !incoming.fits(slot) {
+            return Err(Error::Inventory(InventoryError::WrongSlot));
+        }
         let replaced = inventory
             .equipped(to)
             .ok_or(Error::OwnerMismatch)?
-            .get(incoming.slot())
+            .get(slot)
             .copied();
         if incoming.slot() == Slot::Blade && replaced.is_none() {
             return Err(Error::Inventory(InventoryError::BladeRequired));
@@ -278,6 +303,7 @@ impl Roster {
             previous_owner,
             recipient,
             incoming,
+            slot,
             replaced,
         })
     }
@@ -296,14 +322,18 @@ impl Roster {
         }
         let to = preview.recipient.0;
         let item = preview.incoming.id();
-        if self.preview(inventory, version, busy, to, item)? != preview {
+        if self.preview_at(inventory, version, busy, to, item, preview.slot)? != preview {
             return Err(Error::StalePreview);
         }
         match preview.previous_owner {
-            Some((from, _)) => {
-                inventory.exchange(from, to, item, preview.replaced.map(|old| old.id()))
-            }
-            None => inventory.equip(to, item),
+            Some((from, _)) => inventory.exchange_at(
+                from,
+                to,
+                item,
+                preview.replaced.map(|old| old.id()),
+                preview.slot,
+            ),
+            None => inventory.equip_at(to, item, preview.slot),
         }
         .map_err(Error::Inventory)
     }

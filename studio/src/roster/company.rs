@@ -4,7 +4,7 @@ use super::{Busy, Error, JoinFact, Preview, Roster, Version};
 use crate::{
     formation::{self, Formation, Slots},
     ids::{HeroId, ItemId},
-    inventory::{Inventory, Item},
+    inventory::{Inventory, Item, Slot},
     loadouts::{self, Context, Loadouts, Preset},
 };
 
@@ -179,8 +179,25 @@ impl Exchange {
         to: HeroId,
         id: ItemId,
     ) -> Result<Self, &'static str> {
+        let slot = inventory
+            .item(id)
+            .ok_or(INVALID)?
+            .unambiguous_slot()
+            .map_err(|_| "Укажите место для кольца.")?;
+        Self::new_at(roster, inventory, locks, revision, to, id, slot)
+    }
+
+    pub fn new_at(
+        roster: &Roster,
+        inventory: &Inventory,
+        locks: &Locks,
+        revision: u64,
+        to: HeroId,
+        id: ItemId,
+        slot: Slot,
+    ) -> Result<Self, &'static str> {
         let preview = roster
-            .preview(
+            .preview_at(
                 inventory,
                 Version {
                     generation: revision,
@@ -189,6 +206,7 @@ impl Exchange {
                 locks.busy(),
                 to,
                 id,
+                slot,
             )
             .map_err(explain)?;
         if preview.previous_owner().is_none() {
@@ -210,6 +228,7 @@ impl Exchange {
 pub enum Change {
     Join(HeroId),
     Equip(HeroId, ItemId),
+    EquipAt(HeroId, ItemId, Slot),
     Unequip(HeroId, ItemId),
     Choose(HeroId, super::PersonalChoice),
     Apply(HeroId, Preset),
@@ -227,6 +246,12 @@ impl Change {
     ) -> Result<(), &'static str> {
         validate(roster, inventory, sets)?;
         match self {
+            Self::EquipAt(hero, item, slot) => {
+                locks.guard(inventory, Some(hero), &[item])?;
+                inventory
+                    .equip_at(hero, item, slot)
+                    .map_err(|_| "Выберите вещь и подходящее место.")?;
+            }
             Self::Equip(hero, item) | Self::Unequip(hero, item) => {
                 locks.guard(inventory, Some(hero), &[item])?;
                 if matches!(self, Self::Equip(..)) {

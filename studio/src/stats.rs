@@ -27,11 +27,10 @@ impl Stats {
         let mut attack = personal.attack;
         let mut health_bonus = personal.health;
         for item in equipment.items() {
-            match item.slot() {
-                Slot::Blade | Slot::Gloves => attack = attack.saturating_add(item.value()),
-                Slot::Chest | Slot::Boots => {
-                    health_bonus = health_bonus.saturating_add(item.value())
-                }
+            if item.slot().is_attack() {
+                attack = attack.saturating_add(item.value());
+            } else {
+                health_bonus = health_bonus.saturating_add(item.value());
             }
         }
         Self {
@@ -97,31 +96,43 @@ impl Stats {
         target.hit(self.basic(alive, target.shield > 0))
     }
 
-    fn with_item(&self, item: &Item) -> Result<Self, InventoryError> {
+    fn with_item(&self, item: &Item, slot: Slot) -> Result<Self, InventoryError> {
         let others = self
             .equipment
             .items()
-            .filter(|worn| worn.slot() != item.slot())
+            .filter(|worn| worn.slot() != slot && worn.id() != item.id())
             .map(|worn| (worn.slot(), *worn));
-        let equipped = Equipment::restore(others.chain([(item.slot(), *item)]))?;
+        let equipped = Equipment::restore(others.chain([(slot, *item)]))?;
         Ok(Self::calculate(equipped, self.personal))
     }
 
     /// Для прохода по inventory.storage() передавайте каждую строку по ссылке.
     pub fn compare_item(&self, item: &Item) -> Result<Comparison, InventoryError> {
+        self.compare_item_at(item, item.slot())
+    }
+
+    pub fn compare_item_at(&self, item: &Item, slot: Slot) -> Result<Comparison, InventoryError> {
         Ok(Comparison {
             before: self.clone(),
-            after: self.with_item(item)?,
+            after: self.with_item(item, slot)?,
         })
     }
 
     /// Для вещи со склада сравниваем две ступени при условии, что её наденут.
     /// Доступ, цена и оплата проверяются в кузнице.
     pub fn preview_sharpen(&self, item: &Item) -> Result<Comparison, InventoryError> {
+        self.preview_sharpen_at(item, item.slot())
+    }
+
+    pub fn preview_sharpen_at(
+        &self,
+        item: &Item,
+        slot: Slot,
+    ) -> Result<Comparison, InventoryError> {
         let next = item.sharpened()?;
         Ok(Comparison {
-            before: self.with_item(item)?,
-            after: self.with_item(&next)?,
+            before: self.with_item(item, slot)?,
+            after: self.with_item(&next, slot)?,
         })
     }
 }
