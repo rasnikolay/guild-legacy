@@ -172,11 +172,16 @@ func _choose_place(index: int) -> bool:
 
 
 func _offer(route: int, unlocked: int, count: int, tag: String) -> bool:
-	var original: Dictionary = _game.snapshot.duplicate(true)
+	var yard: Dictionary = _game.snapshot.duplicate(true)
 	_press(_home._buttons.begin)
 	if not await _page("map"): return false
 	if not _check(_map._routes.size() >= 8, "Состав карты"): return false
+	for field in ["revision", "runs", "gold", "metal"]:
+		if not _check(yard.has(field) and _game.snapshot.has(field) and yard[field] == _game.snapshot[field],
+				"Переход на карту изменил " + field): return false
+	var original: Dictionary = _game.snapshot.duplicate(true)
 	if not await _inspect_places(tag): return false
+	if not _check(_game.pending.is_empty() and _game.snapshot == original, "Осмотр изменил состояние карты"): return false
 	var seen := {}
 	for i in _map._routes.size():
 		var variant: Dictionary = _map._routes[i]
