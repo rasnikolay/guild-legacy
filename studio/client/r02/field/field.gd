@@ -574,7 +574,7 @@ func present(view: Dictionary) -> void:
 				if event.get("threat") == "heavy":
 					hit.pair_ticks = clampi(int(event.get("pair_ticks", 0)), 0, 30)
 				break
-	_render(selected)
+	_render(selected, view)
 	if had_marks or not _interruptions.is_empty():
 		_contacts.queue_redraw()
 	_focus.present(view)
@@ -673,7 +673,7 @@ func _action(event: Dictionary) -> void:
 				victim.fall_tick = hit.tick
 
 
-func _render(selected: int) -> void:
+func _render(selected: int, view: Dictionary) -> void:
 	var incoming: Dictionary[int, Contact] = {}
 	var pending: Dictionary[int, int] = {}
 	var presses: Dictionary[int, float] = {}
@@ -708,6 +708,9 @@ func _render(selected: int) -> void:
 		var peak: bool = pending.get(id, -1) == motion.id
 		if not peak and (_roster[id].down or (motion.struck and not presses.has(id) and _tick - motion.due >= RECOVERY)):
 			_motions.erase(id)
+	var sides := {}
+	if _route_id == 9 and _path_id == 9 and not _reinforced and _room == 1:
+		sides = Impacts.pressure_sides(view, _contacts, _motions, _targets)
 	var warned: Dictionary[int, bool] = {}
 	for attacker: int in _motions:
 		var move := _motions[attacker]
@@ -778,7 +781,7 @@ func _render(selected: int) -> void:
 				var show_row := _route_id in [7, 8, 9] or (_route_id == 2 and _targets.size() == 5)
 				actor.signal_intent(motion.threat, phase, victim.emblem if victim.slot >= 0 else -1,
 						motion.late, not motion.struck, victim.slot if show_row else -1,
-						motion.reply_id > 0)
+						motion.reply_id > 0, sides.get(id, 0.0))
 			# Announced breadth is only a preparation. Recover from the actual contacts.
 			var multiple := motion.fan if motion.struck else motion.victims.size() > 1
 			actor.advance(motion.destination, phase, not motion.struck, motion.attack, multiple)
