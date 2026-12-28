@@ -64,7 +64,10 @@ func _pick(point: Vector2) -> int:
 		if hero.down:
 			continue
 		# Include the torso above the footprint used for ground interaction.
-		var torso := Rect2(hero.position - Vector2(26, 79), Vector2(52, 80))
+		var enlarged: bool = (_members.size() == 1 and hero.slot in [0, 1]
+				and is_equal_approx(hero._model.scale.y, 1.76))
+		var height := 115 if enlarged else 79
+		var torso := Rect2(hero.position - Vector2(26, height), Vector2(52, height + 1))
 		if hero.contains_point(point) or torso.has_point(point):
 			if found < 0 or hero.position.y >= _members[found].position.y:
 				found = id

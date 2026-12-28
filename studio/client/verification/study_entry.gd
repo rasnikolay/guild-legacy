@@ -97,6 +97,14 @@ func _lesson_links() -> bool:
 		"Без актуальных условий не должно быть ссылок на уроки")
 
 
+func _front_focus(fight) -> bool:
+	var field = fight._field
+	var origin: Vector2 = field._members[0].position
+	return _check(field._focus._pick(origin + Vector2.UP * 114) == 0
+		and field._focus._pick(origin + Vector2.UP * 116) == -1,
+		"Одиночный герой должен выбираться в пределах увеличенной фигуры")
+
+
 func _battle_role(fight) -> bool:
 	var party = fight._party_hud
 	if not _check(party.is_visible_in_tree() and party._heroes.size() == 1
@@ -159,6 +167,7 @@ func _run() -> void:
 	if not _click(_game.get_node("Map")._depart): return
 	if not await _wait("fight"): return
 	if not _battle_role(_game.get_node("Fight")): return
+	if not _front_focus(_game.get_node("Fight")): return
 	if not _interrupt_target(_game.get_node("Fight")): return
 	_tap(KEY_4)
 	if not await _wait("receipt"): return
