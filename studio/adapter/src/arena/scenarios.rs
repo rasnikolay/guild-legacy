@@ -16,7 +16,7 @@ const WORKSHOP: u8 = 9;
 pub struct Scenario {
     rules_version: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(super) focused_power: bool,
+    pub(crate) focused_power: bool,
     route: u8,
     difficulty: u8,
     grant_version: u16,
