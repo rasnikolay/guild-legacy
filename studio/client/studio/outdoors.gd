@@ -84,8 +84,9 @@ func _frame_residents() -> void:
 		$Residents.transform = Transform2D.IDENTITY
 		return
 	var zoom := scale.x
-	var unit := minf(0.63 * zoom, 0.74)
-	var center := Vector2(933, 578 + 20 * (unit - 0.63) / 0.11)
+	var close := inverse_lerp(1.0, 2.5, zoom)
+	var unit := lerpf(0.63, 0.74, close)
+	var center := Vector2(933, lerpf(578.0, 598.0, close))
 	$Residents.scale = Vector2.ONE * (unit / zoom)
 	$Residents.position = (center - position) / zoom
 

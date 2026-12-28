@@ -4,7 +4,7 @@ const Knight := preload("res://r02/field/knight/actor.gd")
 const Company := preload("res://r02/insignia/company.gd")
 const Yard := preload("res://places/a/yard.gd")
 const PLACES := [Vector2(854, 472), Vector2(765, 377), Vector2(994, 478)]
-const FORECOURT := [Vector2(-166, 6), Vector2(0, -18), Vector2(171, -5)]
+const FORECOURT := [Vector2(-188, 6), Vector2(0, -18), Vector2(188, -5)]
 const DIRECTIONS: Array[Vector2] = [Vector2(-0.74, 0.62), Vector2(0.78, 0.62), Vector2(0.65, 0.76)]
 const SIZES := [1.95, 1.48, 1.64]
 const INK := Color("#121625")
@@ -47,7 +47,6 @@ func clear_motion() -> void:
 	_arrivals.clear()
 	_departures.clear()
 	_time = -1.0
-	queue_redraw()
 
 
 func present(rows: Array, reset: bool, seconds: float) -> void:
