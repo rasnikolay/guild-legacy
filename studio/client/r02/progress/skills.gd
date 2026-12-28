@@ -571,7 +571,7 @@ func _guild_action(id: String, kind: String) -> void:
 		return
 	selected = id
 	var row: Dictionary = _actions[id]
-	var source: Dictionary = row.get("resource_source",{})
+	var source := Research.source_for(row,_focus)
 	var context := {"guild_hero":_hero_id, "direct_entry":_direct}
 	var command := {"op":"progress"}
 	match kind:

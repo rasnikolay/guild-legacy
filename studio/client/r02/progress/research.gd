@@ -218,6 +218,8 @@ func _inspect(index: int) -> void:
 static func has_pair(goal: Dictionary, id: String) -> bool:
 	if goal.get("id") != id or goal.get("funded",false) or goal.get("selected",false) or not goal.get("distribution") is Dictionary:
 		return false
+	if not goal.get("missing") is Dictionary or int(goal.missing.get("gold",0)) <= 0:
+		return false
 	var groups: Variant = goal.distribution.get("groups")
 	if not groups is Array or groups.size() != 2:
 		return false
@@ -234,6 +236,12 @@ static func has_pair(goal: Dictionary, id: String) -> bool:
 				return false
 			ids.append(hero)
 	return groups[0].route_id != groups[1].route_id and groups.any(func(group): return not group.get("group_key","").is_empty())
+
+
+static func source_for(row: Dictionary, goal: Dictionary) -> Dictionary:
+	if row.id == goal.get("id") and goal.get("source") is Dictionary and goal.source.get("kind") in ["salvage","route"]:
+		return goal.source
+	return row.resource_source if row.get("resource_source") is Dictionary else {}
 
 
 func _display() -> void:
@@ -259,8 +267,8 @@ func _display() -> void:
 	_price.text = _balance + "\n" + ("Уже изучено" if row.selected else
 		"Цена   ·   %s золота   ·   %s металла" % [row.gold,row.metal])
 	_pin.visible = _review or row.get("focusable",false) or _current == _goal.get("id")
-	_pin.text = "Отмена · Esc" if _review else ("Снять цель" if _current == _goal.get("id") else "Закрепить цель")
-	var source: Dictionary = row.get("resource_source",{})
+	_pin.text = "Отмена · Esc" if _review else ("Снять цель" if _current == _goal.get("id") else ("Закрепить цель" if _goal.is_empty() else "Заменить цель"))
+	var source := source_for(row,_goal)
 	_status.text = row.reason
 	_kind = ""
 	if _review:

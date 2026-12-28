@@ -257,6 +257,8 @@ func _settled(answer: Dictionary) -> void:
 		$Bag.income_changed(snapshot)
 	elif page == "gear":
 		$Gear.income_changed(snapshot)
+	elif page == "receipt":
+		$Receipt.refresh_focus(snapshot.focus if snapshot.get("focus") is Dictionary else {})
 	var guild_open: bool = page == "progress" and $Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
@@ -1050,10 +1052,21 @@ func _review_metal() -> void:
 	_send({"op":"progress"})
 
 
+static func _study_origin(goal: Dictionary, home: Dictionary) -> Dictionary:
+	var context: Dictionary = goal.get("context",{})
+	if not context.get("guild_hero") is String or context.guild_hero.is_empty() or context.guild_hero != home.get("hero_id"):
+		return {}
+	if not goal.has_all(["id","title"]) or goal.id.is_empty():
+		return {}
+	return {"id":goal.id,"title":goal.title}
+
+
 func _research_from_report() -> void:
-	_receipt_node = $Receipt.research_id
-	if _receipt_node.is_empty() and _route_nodes.has(_report_id):
-		_receipt_node = _route_nodes[_report_id].id
+	var saved: Dictionary = _route_nodes.get(_report_id,{})
+	var origin := _study_origin(saved,snapshot)
+	_receipt_node = origin.get("id",$Receipt.research_id)
+	if _receipt_node.is_empty() and not saved.is_empty() and not saved.get("context",{}).has("guild_hero"):
+		_receipt_node = saved.id
 	_send({"op":"progress"})
 
 
@@ -1370,7 +1383,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		"progress":
 			var target := ""
 			var study_context: Dictionary = _skill_goal.get("context",{})
-			if study_context.has("guild_hero") and former != _skill_return:
+			if study_context.has("guild_hero") and former != _skill_return and not (former == "receipt" and _receipt_node == _skill_goal.get("id")):
 				study_context = {}
 			if former == "home" and not _lesson_id.is_empty():
 				if preload("res://studio/briefing.gd").fresh_lesson(_lesson_id, snapshot, answer.view):
@@ -1444,6 +1457,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				paths[_skill_goal.hero_id] = _skill_goal.get("path_id", "rally")
 			$Receipt.path_choices = paths
 			answer.view.receipt_home = snapshot
+			var origin := _study_origin(_skill_goal,snapshot)
+			if not origin.is_empty() and answer.view.get("run_id") == _report_id and not answer.get("running",false):
+				answer.view.study_origin = origin
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
 			if former == "receipt" and not _delayed_error.is_empty():
 				$Receipt.show_error(_delayed_error)
@@ -1524,7 +1540,12 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if answer.view.get("focus") is Dictionary:
 				var research: Dictionary = answer.view.focus
 				var study: String = research.title + " · " + preload("res://r02/progress/research.gd").caption(research)
-				goal = goal + " · " + study if _skill_goal.get("id") == "personal" else study
+				if not _study_origin(_skill_goal,snapshot).is_empty() and _skill_goal.id != research.id:
+					goal += " · Закреплено отдельно · " + str(research.title)
+				elif _skill_goal.get("id") == "personal":
+					goal += " · " + study
+				else:
+					goal = study
 			if not goal.is_empty():
 				answer.view.message = ("Цель · " + goal + "  " + str(answer.view.get("message", ""))).strip_edges()
 			if snapshot.has("runs"):
