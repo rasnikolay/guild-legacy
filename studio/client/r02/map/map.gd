@@ -13,6 +13,7 @@ var _workshop := {}
 var _edges: Array = []
 var _place_queries := {}
 signal inspect_opening(request: Dictionary)
+var _resume_comparison := false
 var _resume_place := Vector2i(-1,-1)
 var _more := Button.new()
 var _free := Button.new()
@@ -232,6 +233,7 @@ func _ready() -> void:
 	$Page.add_child(_places)
 	_places.inspected.connect(_inspect_opening)
 	_places.picked.connect(_choose_path)
+	_places.task_chosen.connect(_choose_task)
 	_places.dismissed.connect(_leave_places)
 	_places.edit_requested.connect(_edit_places)
 	_nav.observe.connect(_observe)
@@ -340,12 +342,13 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			show_error("Походы изменились. Откройте свежий итог.")
 		_stale = true
 		if _places.visible:
-			if price_changed and allow_read and not expired and not _pending and not _closing:
+			if price_changed and not _places.tasks.visible and allow_read and not expired and not _pending and not _closing:
 				var viewed: Dictionary = _routes[_places._selected]
 				var comparison := LootSources.compare(_routes,viewed,_places._context)
 				if comparison.has("prices"):
 					_price_return = {"identity":_identity(viewed,comparison.index),"journal":_reading_source,
 						"control":get_viewport().gui_get_focus_owner()}
+			_places._context.stale = true
 			_places.cancel()
 		if _forecast.visible:
 			_forecast.close()
@@ -620,6 +623,8 @@ func present(view: Dictionary) -> void:
 		_review_separate()
 	elif panel == "prices":
 		_resume_prices()
+	elif panel == "task":
+		_resume_task(intent)
 	elif panel == "paths":
 		_show_places(_selected)
 	elif panel == "depart":
@@ -1004,10 +1009,14 @@ func _return_from_party() -> void:
 	_choice_notice()
 	if _resume_place.x >= 0:
 		var pair := _resume_place
+		var comparing := _resume_comparison
+		_resume_comparison = false
 		_resume_place = Vector2i(-1,-1)
 		for i in _routes.size():
 			if not _stale and _routes[i].unlocked and Navigator.pair(_routes[i]) == pair:
 				_show_places(i)
+				if comparing and _places.compare.visible:
+					_places.toggle_tasks()
 				if _places.edit.is_visible_in_tree():
 					_places.edit.grab_focus()
 					return
@@ -2156,6 +2165,8 @@ func _show_places(index: int, inspection := {}) -> void:
 	_place_queries = {}
 	var context := {"workshop":_workshop,"focus":_map_focus,"runs":_map_runs,"slots":_party.slots.duplicate(),"members":_party.members()}
 	context.merge(inspection)
+	if inspection.is_empty() and not _stale and _order.is_empty() and _workshop.is_empty():
+		context.tasks = _can_choose_task()
 	if not _stale and not _goal.is_empty():
 		for candidate in _routes:
 			if candidate.unlocked and _goal_index(candidate) >= 0:
@@ -2175,12 +2186,75 @@ func _show_places(index: int, inspection := {}) -> void:
 	_places.open(_routes,index,_edges,_party.members(),_party._snapshot,%Company.visible and not %Company.disabled,context)
 
 
+func _can_choose_task() -> bool:
+	var home: Dictionary = _party._snapshot
+	return (_ordinary_draft and not _retrying and not _stale and not _pending and not _closing
+		and _active < 0 and _set_target.is_empty() and _tracked.key.is_empty() and _order.is_empty()
+		and _training_hero.is_empty() and _workshop.is_empty() and _party.retry_problem.is_empty()
+		and _party.slots.size() == 5 and not _party.members().is_empty()
+		and home.get("campaign_id") is String and not home.campaign_id.is_empty()
+		and home.get("revision") is String and not home.revision.is_empty())
+
+
+func _choose_task(indices: Array, items: Array, side: int) -> void:
+	if not _places.tasks.visible or not _can_choose_task() or _places._context.slots != _party.slots:
+		return
+	var home: Dictionary = _party._snapshot
+	var identities := []
+	for i in 2:
+		identities.append(_identity(_routes[indices[i]],items[i]))
+	_intent = {"campaign":home.campaign_id,"revision":home.revision,"slots":_party.slots.duplicate(),
+		"side":side,"items":identities,"previous":_goal.duplicate(true)}
+	_places.clear()
+	_pending = true
+	_reopen = "task"
+	_refresh()
+	party_requested.emit({"op":"map","refresh":true})
+
+
+func _resume_task(intent: Dictionary) -> void:
+	var home: Dictionary = _party._snapshot
+	var same: bool = _can_choose_task() and home.campaign_id == intent.campaign and home.revision == intent.revision
+	var indices := []
+	if same and _party.slots == intent.slots and _goal == intent.previous:
+		for identity in intent.items:
+			for i in _routes.size():
+				var route: Dictionary = _routes[i]
+				if Navigator.pair(route) != identity.route or identity.index >= route.loot.size():
+					continue
+				if _identity(route,identity.index) == identity:
+					indices.append(i)
+				break
+	if indices.size() == 2 and Places.TaskCompare.partner(_routes,indices[0]) == indices[1]:
+		var chosen: int = indices[intent.side]
+		var row: Dictionary = _routes[chosen]
+		var item: int = intent.items[intent.side].index
+		if not row.get("active",false) and not row.key.is_empty() and not row.loot[item].goal_key.is_empty():
+			if chosen not in _chapter.indices:
+				_chapter.clear()
+			_selected = chosen
+			_mark_goal(item)
+			_status("Цель выбрана · " + row.loot[item].name + ". Проверьте строй перед отправкой.")
+			_loot.grab_focus()
+			return
+	_status("Условия изменились. Сравните задачи заново.",true)
+	_back.grab_focus()
+
+
 func _inspect_opening(index: int) -> void:
 	if not _opening_enabled or _stale or not _places.visible or _places._context.slots.size() != 5 or _party.members().is_empty():
 		return
 	var route: Dictionary = _routes[index]
-	for row: Dictionary in [route,_places.normal_route(route)]:
-		if row.is_empty() or _places._context.get("ordered_pair") == Navigator.pair(row) or not row.get("risk") is Dictionary or Places._positive_number(row.risk.get("final_shield")) == 0 or not row.unlocked or row.key.is_empty() or _places.final_shield(row) >= 0:
+	var rows := [route,_places.normal_route(route)]
+	if _places.tasks.visible:
+		rows = [_routes[_places.tasks.indices[0]],_routes[_places.tasks.indices[1]]]
+	for row: Dictionary in rows:
+		if row.is_empty() or _places._context.get("ordered_pair") == Navigator.pair(row) or not row.unlocked or row.key.is_empty():
+			continue
+		if _places.tasks.visible:
+			if not preload("res://r02/map/task_opening.gd").forecast(row,_party.slots).is_empty():
+				continue
+		elif not row.get("risk") is Dictionary or Places._positive_number(row.risk.get("final_shield")) == 0 or _places.final_shield(row) >= 0:
 			continue
 		if "pending" in _place_queries.values():
 			return
@@ -2203,13 +2277,16 @@ func inspected_opening(request: Dictionary, data: Dictionary) -> void:
 			var entries: Array = row.get("openings",[])
 			entries.push_front(data)
 			row.openings = entries
+			if _places.tasks.visible:
+				_places.tasks.render(_routes,_party.slots)
 			if row.key == route.key or row.key == _places.normal_route(route).get("key"):
 				_places._show_facts(route)
 		break
 	_inspect_opening(_places._selected)
 
 
-func _edit_places(pair: Vector2i) -> void:
+func _edit_places(pair: Vector2i, comparing := false) -> void:
+	_resume_comparison = comparing
 	_reading_source = false
 	_resume_place = pair
 	_open_party()

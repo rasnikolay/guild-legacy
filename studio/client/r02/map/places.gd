@@ -2,14 +2,18 @@ extends ColorRect
 
 signal inspected(index: int)
 signal picked(index: int)
+signal task_chosen(indices: Array, items: Array, side: int)
 signal dismissed()
-signal edit_requested(pair: Vector2i)
+signal edit_requested(pair: Vector2i, comparing: bool)
 
 const Interface := preload("res://r02/insignia/interface.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
 var terrain := preload("res://r02/insignia/terrain.gd").new()
 var back := Button.new()
 var choose := Button.new()
+const TaskCompare := preload("res://r02/map/task_compare.gd")
+var tasks := TaskCompare.new()
+var compare := Button.new()
 var _steps: Array[Button] = []
 var _pins: Array[Button] = []
 var _routes: Array
@@ -149,6 +153,11 @@ func _ready() -> void:
 	Interface.button(edit,"secondary")
 	edit.text = "Изменить строй"
 	edit.pressed.connect(_edit)
+	_put(compare,Rect2(856,576,384,40))
+	Interface.button(compare,"secondary")
+	compare.pressed.connect(toggle_tasks)
+	_put(tasks,Rect2(52,96,768,380))
+	tasks.changed.connect(_change_task)
 	_put(choose,Rect2(856,622,384,58))
 	Interface.button(choose,"primary")
 	choose.text = "Выбрать путь"
@@ -458,7 +467,7 @@ func _show_facts(route: Dictionary) -> void:
 		_line("Другой путь или сложность · защита вещи не переносится",COPPER)
 	var source := _workshop_facts(route)
 	var base := normal_route(route)
-	var comparison := preload("res://r02/map/loot_sources.gd").compare(_routes,route,_context)
+	var comparison := {} if tasks.visible else preload("res://r02/map/loot_sources.gd").compare(_routes,route,_context)
 	if not comparison.is_empty():
 		var item: Dictionary = route.loot[comparison.index]
 		var old := _positive_number(item.get("normal_percent")) if not base.is_empty() else 0
@@ -484,6 +493,7 @@ func _show_facts(route: Dictionary) -> void:
 	else:
 		_line(route.get("danger",""),Interface.IVORY,"danger")
 	terrain.present(_places,_place(),_edges,route,shown)
+	terrain.visible = not tasks.visible
 	for i in _pins.size():
 		_pins[i].position = terrain.point(i) - Vector2(40,40)
 	var pay: Variant = route.get("payout")
@@ -542,6 +552,16 @@ func _update() -> void:
 	_objective.tooltip_text = _objective.text
 	_objective.visible = _places.size() == 1 and _steps[0].disabled and not _objective.text.is_empty()
 	_steps[0].visible = not _objective.visible
+	compare.visible = _context.has("tasks") and TaskCompare.partner(_routes,_selected) >= 0
+	compare.text = "К панораме · Esc" if tasks.visible else "Сравнить задачи"
+	choose.text = "Выбрать путь"
+	choose.disabled = false
+	if tasks.visible:
+		for button in _steps:
+			button.disabled = true
+		tasks.render(_routes,_context.slots)
+		choose.disabled = not _context.tasks or route.get("active",false) or route.key.is_empty() or route.loot[tasks.items[tasks.side]].goal_key.is_empty()
+		choose.text = "Только осмотр" if choose.disabled else "Выбрать цель " + ("А" if tasks.side == 0 else "Б")
 	_show_facts(route)
 	_show_outcomes(route)
 	_hint.visible = not _strip.present(_context.get("focus",{}),route)
@@ -549,6 +569,33 @@ func _update() -> void:
 	if not _hint.visible:
 		choose.accessibility_description += " " + _strip.accessibility_description
 	inspected.emit(_selected)
+
+
+func toggle_tasks() -> void:
+	if not compare.is_visible_in_tree():
+		return
+	if tasks.visible:
+		_selected = tasks.indices[0]
+		tasks.clear()
+		terrain.show()
+		_update()
+		compare.grab_focus()
+		return
+	var other := TaskCompare.partner(_routes,_selected)
+	if other < 0:
+		return
+	tasks.indices = [_selected,other]
+	for i in 2:
+		if Navigator.pair(_routes[tasks.indices[i]]) == _context.get("protected_pair"):
+			tasks.items[i] = _context.protected_index
+	terrain.hide()
+	tasks.show()
+	tasks.select(0)
+
+
+func _change_task() -> void:
+	_selected = tasks.indices[tasks.side]
+	_update()
 
 
 func _pick(index: int) -> void:
@@ -578,23 +625,33 @@ func _edit() -> void:
 	if not edit.is_visible_in_tree() or edit.disabled:
 		return
 	var pair := Navigator.pair(_routes[_selected])
+	var comparing := tasks.visible
 	clear()
-	edit_requested.emit(pair)
+	edit_requested.emit(pair,comparing)
 
 
 func _accept() -> void:
+	if tasks.visible:
+		if not choose.disabled:
+			task_chosen.emit(tasks.indices,tasks.items,tasks.side)
+		return
 	var index := _selected
 	clear()
 	picked.emit(index)
 
 
 func cancel() -> void:
+	if tasks.visible and not _context.get("stale",false):
+		toggle_tasks()
+		return
 	clear()
 	dismissed.emit()
 
 
 func clear() -> void:
 	hide()
+	tasks.clear()
+	terrain.show()
 	_context = {}
 	_strip.present({})
 	_facts.clear()
@@ -625,6 +682,27 @@ func handle(event: InputEventKey) -> void:
 		return
 	var owner := get_viewport().gui_get_focus_owner()
 	var step := -1 if event.keycode in [KEY_LEFT,KEY_UP,KEY_PAGEUP] else 1
+	if tasks.visible:
+		var controls := [tasks.tabs[0],tasks.picks[0],tasks.tabs[1],tasks.picks[1]]
+		if edit.visible:
+			controls.append(edit)
+		controls.append(compare)
+		if not choose.disabled:
+			controls.append(choose)
+		match event.keycode:
+			KEY_LEFT, KEY_RIGHT:
+				tasks.select(1-tasks.side)
+			KEY_UP, KEY_DOWN, KEY_TAB:
+				controls[posmod(controls.find(owner) + (-1 if event.shift_pressed else step),controls.size())].grab_focus()
+			KEY_ESCAPE:
+				if not event.echo:
+					cancel()
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				if not event.echo and owner in controls:
+					owner.pressed.emit()
+			KEY_PAGEUP, KEY_PAGEDOWN:
+				_facts.get_v_scroll_bar().value += step * 180
+		return
 	match event.keycode:
 		KEY_ESCAPE:
 			if not event.echo:
@@ -636,6 +714,8 @@ func handle(event: InputEventKey) -> void:
 					order.append(button)
 			if edit.visible:
 				order.append(edit)
+			if compare.visible:
+				order.append(compare)
 			order.append_array([choose,back])
 			order[posmod(order.find(owner) + (-1 if event.shift_pressed else 1),order.size())].grab_focus()
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
@@ -645,6 +725,8 @@ func handle(event: InputEventKey) -> void:
 				cancel()
 			elif owner == edit:
 				_edit()
+			elif owner == compare:
+				toggle_tasks()
 			elif owner == choose:
 				_accept()
 			else:
@@ -669,7 +751,11 @@ func handle(event: InputEventKey) -> void:
 				elif event.keycode == KEY_DOWN:
 					(edit if edit.visible else choose).grab_focus()
 			elif owner == edit and event.keycode == KEY_DOWN:
-				choose.grab_focus()
+				(compare if compare.visible else choose).grab_focus()
+			elif owner == compare:
+				(edit if step < 0 and edit.visible else choose).grab_focus()
+			elif owner == choose and event.keycode == KEY_UP and compare.visible:
+				compare.grab_focus()
 			elif owner == choose and event.keycode == KEY_UP and edit.visible:
 				edit.grab_focus()
 			else:
