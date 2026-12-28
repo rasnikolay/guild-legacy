@@ -87,7 +87,7 @@ pub struct Row {
     pub used: u64,
     // У нулевого темпа Budget не хранит длину интервала. Берём её
     // только при открытии окна, пока доступен исходный Run.
-    pause_window_units: u128,
+    pub pause_window_units: u128,
     pub events: Vec<Value>,
     /// Для нового перерыва или очередной порции времени. При resume граница уже учтена.
     pub proposal: Option<Proposal>,
@@ -102,6 +102,16 @@ pub struct Row {
 pub struct Activity {
     pub active_units: u128,
     pub paused_units: u128,
+}
+
+impl Activity {
+    /// Только для полной суммы одной группы после обработки всех остатков.
+    /// Время параллельных групп складывать нельзя.
+    pub fn idle_units(self, elapsed_units: u128) -> Option<u128> {
+        elapsed_units
+            .checked_sub(self.active_units)?
+            .checked_sub(self.paused_units)
+    }
 }
 
 impl Row {

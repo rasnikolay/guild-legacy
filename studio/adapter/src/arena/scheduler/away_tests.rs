@@ -328,3 +328,75 @@ fn прерывание_после_смены_зала_или_в_замахе_д
     assert_eq!(reference, combine(&[60, 60], Some(0)));
     assert_eq!(reference, combine(&[4, 1, 1, 3, 1], Some(2)));
 }
+
+#[test]
+fn время_группы_должно_отличать_паузу_до_закрытия_от_отключённого_перерыва() {
+    let mut fleet = Fleet::default();
+    let mut inputs = BTreeMap::from([
+        (1, enabled(100, FAST)),
+        (2, enabled(100, PAUSE)),
+        (
+            3,
+            Meta {
+                clock: Elapsed::default(),
+                ..enabled(100, PAUSE)
+            },
+        ),
+    ]);
+    for id in 1..=3 {
+        fleet.insert(id, plan(1).start().unwrap()).unwrap();
+    }
+    let first = fleet.away_slice(110, &inputs, 2).unwrap();
+    assert_eq!(first[0].row.activity(false).active_units, 8);
+    assert_eq!(first[1].row.activity(true).paused_units, 2400);
+    assert_eq!(first[2].row.activity(true), batch::Activity::default());
+    fleet.clear();
+    for slice in first {
+        let id = slice.row.run_id;
+        keep(inputs.get_mut(&id).unwrap(), &slice);
+        fleet
+            .insert(id, plan(1).restore(&slice.row.checkpoint).unwrap())
+            .unwrap();
+    }
+    inputs.get_mut(&1).unwrap().playback = PAUSE;
+    let resumed = fleet.away_slice(120, &inputs, 2).unwrap();
+    assert_eq!(
+        resumed[0].row.activity(true),
+        batch::Activity {
+            active_units: 8,
+            paused_units: 0
+        }
+    );
+    assert_eq!(resumed[1].row.activity(true), batch::Activity::default());
+    assert_eq!(resumed[2].row.activity(true), batch::Activity::default());
+    assert!(
+        resumed
+            .iter()
+            .all(|s| s.row.proposal.is_none() && s.row.member_reports.is_empty())
+    );
+}
+
+#[test]
+fn время_группы_должно_оставлять_простой_после_вычета_личной_паузы() {
+    let units = 240_u128;
+    let sample = batch::Activity {
+        active_units: 45 * units,
+        paused_units: 10 * units,
+    };
+    assert_eq!(sample.idle_units(60 * units), Some(1200));
+    assert_eq!(sample.idle_units(54 * units), None);
+}
+
+#[test]
+fn время_группы_за_девять_часов_должно_ограничиться_одним_бюджетом() {
+    // Только арифметика предложения, без исполнения шагов.
+    let nine = 9 * 3600;
+    let (proposal, budget) = Budget::away(enabled(0, FAST).clock, nine, Event::Continue, FAST);
+    assert_eq!(budget.remaining(), 6_912_000);
+    assert_eq!(
+        (proposal.credited_secs, proposal.excess_secs),
+        (28_800, 3600)
+    );
+    let (again, _) = Budget::away(proposal.next, nine, Event::Continue, FAST);
+    assert_eq!(again.credited_secs, 0);
+}
