@@ -1,12 +1,13 @@
 extends SceneTree
 
 const Episodes := preload("res://r02/receipt/episodes.gd")
+const Journal := preload("res://journal/journal.gd")
 const Receipt := preload("res://r02/receipt/receipt.gd")
 
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -39,6 +40,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "journal" in OS.get_cmdline_user_args():
+		if await _journal_trip(page, view):
+			print("GL_RECEIPT_JOURNAL_OK")
+			quit(0)
+		return
 	if "loot" in OS.get_cmdline_user_args():
 		if _loot(page, view):
 			print("GL_RECEIPT_LOOT_OK")
@@ -401,6 +407,69 @@ func _return_to_author(page: Receipt, index: int, line: String) -> bool:
 	root.push_input(esc, true)
 	if page._volley.visible or not page._tabs[index].has_focus() or page._sent:
 		_fail("Отмена разбора должна вернуть фокус автору без отправки")
+		return false
+	return true
+
+
+func _journal_trip(page: Receipt, view: Dictionary) -> bool:
+	var journal: Journal = preload("res://journal/journal.tscn").instantiate()
+	root.add_child(journal)
+	journal.hide()
+	var opened := []
+	var closed := []
+	page.journal_requested.connect(func(id: String): opened.append(id))
+	journal.close_requested.connect(func(): closed.append(true))
+	view.merge({"run_id":"8", "id":"8", "assignment_id":"8", "journal_id":"supply",
+		"find_id":"9", "has_find":false, "title":"Образец", "description":"Атака +3", "slot":2})
+	page.present(view)
+	await process_frame
+	var button := page._journal
+	if not button.is_visible_in_tree() or not button.accessibility_description.contains("№9"):
+		_fail("Запись подтверждает выдачу, даже когда вещи уже нет в сумке")
+		return false
+	button.grab_focus()
+	button.pressed.emit()
+	button.pressed.emit()
+	if opened != ["supply"]:
+		_fail("Кнопка должна один раз передать только номер записи")
+		return false
+	page.hide()
+	journal.show()
+	journal.present([{"id":"other","title":"Образец"},
+		{"id":"supply","title":"Образец","observations":["Запись"],"sources":["Поход"]}], {"id":opened[0]})
+	await process_frame
+	if journal._current != 1 or not journal._rows[1].has_focus():
+		_fail("При равных заголовках должна открыться запись выдачи")
+		return false
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.pressed = true
+	root.push_input(esc, true)
+	esc.pressed = false
+	root.push_input(esc, true)
+	if closed != [true]:
+		_fail("Esc должен один раз закрыть журнал")
+		return false
+	journal.hide()
+	page.present(view.duplicate(true))
+	await page.resume_journal(opened[0], "8", "81")
+	if not button.has_focus() or not page._scroll.get_global_rect().encloses(button.get_global_rect()) or page._sent:
+		_fail("Возврат должен показать кнопку выдачи и восстановить на ней фокус")
+		return false
+	for field in ["run_id", "attempt_id", "journal_id"]:
+		var other := view.duplicate(true)
+		other[field] = "82"
+		page.present(other)
+		page.resume_journal(opened[0], "8", "81")
+		if button.has_focus():
+			_fail("Нельзя восстановить фокус другой записи при смене " + field)
+			return false
+	var old := view.duplicate(true)
+	old.erase("journal_id")
+	page.present(old)
+	button.pressed.emit()
+	if button.visible or not button.accessibility_description.is_empty() or opened.size() != 1 or page._sent:
+		_fail("Прежний итог без своей записи не должен наследовать действие")
 		return false
 	return true
 
