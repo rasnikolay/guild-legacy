@@ -31,9 +31,16 @@ func setup(path: String, manage_window: bool) -> void:
 	_window = get_window()
 	if _window.mode == Window.MODE_WINDOWED:
 		_place()
-	if config.get_value("window", "fullscreen", false) == true:
-		_window.mode = Window.MODE_FULLSCREEN
 	_window.size_changed.connect(_resized)
+	if _saved_mode():
+		_switching = true
+		_window.mode = Window.MODE_FULLSCREEN
+		_resized()
+
+
+func _saved_mode() -> bool:
+	var value: Variant = config.get_value("window", "fullscreen", false)
+	return value is bool and value
 
 
 func _place() -> void:
@@ -50,7 +57,7 @@ func _place() -> void:
 
 func fullscreen() -> bool:
 	if _window == null or _switching:
-		return config.get_value("window", "fullscreen", false) == true
+		return _saved_mode()
 	return _window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 
 

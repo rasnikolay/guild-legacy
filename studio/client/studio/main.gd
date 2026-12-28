@@ -1438,8 +1438,9 @@ func _reveal() -> void:
 
 
 func _sound(value: bool) -> void:
-	muted=value
 	_settings.set_muted(value)
+	muted = _settings.muted
+	$Home._mute.set_pressed_no_signal(muted)
 
 
 func _battle_failed(text: String) -> void:
