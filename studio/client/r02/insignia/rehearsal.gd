@@ -40,11 +40,26 @@ func _draw() -> void:
 			draw_set_transform(size * corner, 0.0, Vector2.ONE - corner * 2.0)
 			_corner()
 	draw_set_transform(Vector2(_center, 0))
-	for i in _tab + 1:
-		var x := (i - _tab * 0.5) * 18.0
-		draw_colored_polygon(PackedVector2Array([Vector2(x-7, 0), Vector2(x+7, 0),
-				Vector2(x, 7)]), Ledger.LIGHT)
+	_tab_edge()
 	draw_set_transform(Vector2.ZERO)
+
+
+func _tab_edge() -> void:
+	# Под светлым потолком зала насечки читаются по тёмной подложке.
+	# Они привязаны к выбранной вкладке, а не к фокусу или ходу времени.
+	var end := HALF_SPAN
+	var neck := 12.0 + _tab * 9.0
+	for side: float in [-1.0, 1.0]:
+		var strip := PackedVector2Array([Vector2(side * end, 0), Vector2(side * neck, 0),
+				Vector2(side * neck, 6), Vector2(side * (end - 8), 6)])
+		draw_colored_polygon(strip, Ledger.INK)
+		draw_line(Vector2(side * (neck + 2), 3), Vector2(side * (end - 9), 3), BRASS, 2)
+		draw_line(Vector2(side * (neck + 2), 3), Vector2(side * (neck + 14), 3), Ledger.LIGHT, 2)
+	draw_rect(Rect2(-neck, 0, 2 * neck, 8), Ledger.INK)
+	for i in range(_tab + 1):
+		var center := (i - _tab * 0.5) * 18.0
+		draw_colored_polygon(PackedVector2Array([Vector2(center - 7, 0),
+				Vector2(center + 7, 0), Vector2(center, 7)]), Ledger.LIGHT)
 
 
 func _corner() -> void:
