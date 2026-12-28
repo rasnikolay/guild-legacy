@@ -324,6 +324,16 @@ impl Book {
         Ok(true)
     }
 
+    pub fn branch_mastery(&self, hero: HeroId, branch: Branch) -> u64 {
+        match branch {
+            Branch::Assault => self.record(hero).mastery[2],
+            Branch::Defense => self.record(hero).mastery[3],
+            Branch::Warden => self.schools.uses(hero)[0],
+            Branch::Breaker => self.schools.uses(hero)[1],
+            Branch::Medic => self.support.healing(hero).mastery,
+        }
+    }
+
     fn check(&self, hero: HeroId, level: u64, selection: Selection) -> Result<(), &'static str> {
         if selection != Selection::default() && !self.training {
             return Err("Сначала откройте тренировку.");
@@ -356,13 +366,7 @@ impl Book {
             if level < LEVEL {
                 return Err("Нужен 5-й уровень героя.");
             }
-            let mastery = match branch {
-                Branch::Assault => self.record(hero).mastery[2],
-                Branch::Defense => self.record(hero).mastery[3],
-                Branch::Warden => self.schools.uses(hero)[0],
-                Branch::Breaker => self.schools.uses(hero)[1],
-                Branch::Medic => self.support.healing(hero).mastery,
-            };
+            let mastery = self.branch_mastery(hero, branch);
             if mastery < REQUIRED {
                 return Err("Нужно 12 очков владения соответствующим приёмом.");
             }

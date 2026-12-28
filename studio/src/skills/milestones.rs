@@ -1,6 +1,6 @@
 //! Текущая цена, без записи в профиль. Прежняя выдача и частота полезных
 //! контактов не дают оснований обещать число походов до личного рубежа.
-use super::{Amount, HeroId, Mode, Secondary, State, focus::Research};
+use super::{Action, Amount, Branch, HeroId, Mode, Secondary, State, focus::Research};
 use crate::{
     drops::atlas_data,
     forge,
@@ -12,13 +12,67 @@ use crate::{
 pub enum Milestone {
     Warden,
     Rally,
+    Breaker,
+    Relay,
+    Medic,
+    Assault,
+    Defense,
 }
 impl Milestone {
-    pub const ALL: [Self; 2] = [Self::Warden, Self::Rally];
+    pub const ALL: [Self; 7] = [
+        Self::Warden,
+        Self::Rally,
+        Self::Breaker,
+        Self::Relay,
+        Self::Medic,
+        Self::Assault,
+        Self::Defense,
+    ];
+    pub fn branch(self) -> Branch {
+        match self {
+            Self::Warden | Self::Rally => Branch::Warden,
+            Self::Breaker | Self::Relay => Branch::Breaker,
+            Self::Medic => Branch::Medic,
+            Self::Assault => Branch::Assault,
+            Self::Defense => Branch::Defense,
+        }
+    }
+    pub fn secondary(self) -> Secondary {
+        match self.branch() {
+            Branch::Warden => Secondary::Cover,
+            Branch::Breaker => Secondary::Sunder,
+            Branch::Medic => Secondary::Mend,
+            Branch::Assault => Secondary::Sweep,
+            Branch::Defense => Secondary::BraceHit,
+        }
+    }
+    pub fn mode(self) -> Option<Mode> {
+        match self {
+            Self::Relay => Some(Mode::Relay),
+            Self::Rally => Some(Mode::Rally),
+            _ => None,
+        }
+    }
+    pub fn studies(self) -> &'static [Research] {
+        use Research::*;
+        match self {
+            Self::Rally => &STUDIES,
+            Self::Relay => &[Training, Breach, GuildDrill, Finish, Joint],
+            Self::Warden => &[Training, Watch, GuildDrill],
+            Self::Breaker => &[Training, Breach, GuildDrill],
+            Self::Medic => &[Training, Infirmary, GuildDrill],
+            Self::Assault | Self::Defense => &[Training, GuildDrill],
+        }
+    }
     pub const fn id(self) -> &'static str {
         match self {
             Self::Warden => "warden",
             Self::Rally => "rally",
+            Self::Breaker => "breaker",
+            Self::Relay => "relay",
+            Self::Medic => "medic",
+            Self::Assault => "assault",
+            Self::Defense => "defense",
         }
     }
     pub fn parse(id: &str) -> Option<Self> {
@@ -26,14 +80,14 @@ impl Milestone {
     }
     pub const fn level(self) -> u64 {
         match self {
-            Self::Warden => super::LEVEL,
-            Self::Rally => 7,
+            Self::Rally | Self::Relay => 7,
+            _ => super::LEVEL,
         }
     }
     pub const fn uses(self) -> u64 {
         match self {
-            Self::Warden => super::REQUIRED,
-            Self::Rally => 24,
+            Self::Rally | Self::Relay => 24,
+            _ => super::REQUIRED,
         }
     }
 }
@@ -43,29 +97,38 @@ pub struct Progress {
     pub level: u64,
     pub uses: u64,
     pub cover: bool,
+    pub selected: bool,
+    pub in_reserve: bool,
+    skill: Secondary,
 }
 impl Progress {
     pub fn read(s: &State, hero: HeroId) -> Result<Self, &'static str> {
+        Self::for_goal(s, hero, Milestone::Rally)
+    }
+    pub fn for_goal(s: &State, hero: HeroId, m: Milestone) -> Result<Self, &'static str> {
         let level = s
             .roster()?
             .hero(hero)
             .map_err(|_| super::STALE)?
             .progress
             .level();
-        let selection = s
+        let sets = s
             .loadouts
             .iter()
             .find(|set| set.owner() == hero)
-            .ok_or(super::STALE)?
-            .selection();
+            .ok_or(super::STALE)?;
+        let selection = sets.selection();
         Ok(Self {
             level,
-            uses: s.skills.schools.uses(hero)[0],
+            skill: m.secondary(),
+            uses: s.skills.branch_mastery(hero, m.branch()),
+            selected: selection.secondary == Some(m.secondary()),
+            in_reserve: sets.reserve() == Some(m.secondary()),
             cover: selection.secondary == Some(Secondary::Cover),
         })
     }
     pub fn reached(self, m: Milestone) -> bool {
-        self.level >= m.level() && self.uses >= m.uses()
+        self.skill == m.secondary() && self.level >= m.level() && self.uses >= m.uses()
     }
 }
 
@@ -79,10 +142,18 @@ pub struct Goal {
 
 impl Progress {
     pub fn admission_reason(self, m: Milestone) -> Option<&'static str> {
-        if self.reached(m) {
+        if self.skill != m.secondary() {
+            Some(super::STALE)
+        } else if self.reached(m) {
             Some("Личный рубеж уже достигнут.")
-        } else if !self.cover && self.uses < m.uses() {
-            Some("Выберите «Прикрытие» для личного зачёта.")
+        } else if !self.selected && !self.in_reserve && self.uses < m.uses() {
+            Some(match m.secondary() {
+                Secondary::Cover => "Выберите «Прикрытие» для личного зачёта.",
+                Secondary::Sunder => "Выберите «Пробой» для личного зачёта.",
+                Secondary::Mend => "Выберите «Лечение» для личного зачёта.",
+                Secondary::Sweep => "Выберите «Размах» для личного зачёта.",
+                Secondary::BraceHit => "Выберите «Защитный удар» для личного зачёта.",
+            })
         } else {
             None
         }
@@ -93,7 +164,7 @@ impl Goal {
         if !formation.participants().any(|id| id == self.hero) {
             return Err("Выбранного героя нет в этом отряде.");
         }
-        Progress::read(s, self.hero)
+        Progress::for_goal(s, self.hero, self.milestone)
     }
     /// Проверка нового выбора. Занятость и допуск самой серии проверяет отправка.
     pub fn admit(self, s: &State, formation: &Formation) -> Result<(), &'static str> {
@@ -101,10 +172,20 @@ impl Goal {
         if let Some(reason) = progress.admission_reason(self.milestone) {
             return Err(reason);
         }
+        if progress.uses < self.milestone.uses() && !s.skills.training {
+            return Err("Сначала откройте тренировку.");
+        }
         if progress.uses < self.milestone.uses()
-            && (!s.skills.training || !s.skills.schools.nodes[0])
+            && let Some(reason) = Action::Secondary(self.milestone.secondary())
+                .requires()
+                .unmet(&s.skills)
         {
-            return Err("Сначала откройте школу Стража.");
+            return Err(match reason {
+                Research::Watch => "Сначала откройте школу Стража.",
+                Research::Breach => "Сначала откройте школу Пробойника.",
+                Research::Infirmary => "Сначала откройте лазарет.",
+                _ => "Сначала откройте тренировку.",
+            });
         }
         Ok(())
     }
@@ -165,9 +246,9 @@ impl Part {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Path {
+pub struct Path<const N: usize = 2> {
     pub progress: Progress,
-    pub parts: [Part; 2],
+    pub parts: [Part; N],
     pub study_cost: Amount,
     pub gear_cost: Amount,
     pub cost: Amount,
@@ -176,11 +257,36 @@ pub struct Path {
 }
 impl Path {
     pub fn read(s: &State, hero: HeroId) -> Result<Self, &'static str> {
-        let progress = Progress::read(s, hero)?;
-        let (_, [chest, boots], _) = Mode::Rally.requirements();
-        let parts = [Part::find(s, hero, chest)?, Part::find(s, hero, boots)?];
+        Self::specialization(s, hero, Milestone::Rally)
+    }
+    pub fn specialization(s: &State, hero: HeroId, m: Milestone) -> Result<Self, &'static str> {
+        let (_, [first, second], _) = m.mode().ok_or(super::STALE)?.requirements();
+        Self::calculate(
+            s,
+            hero,
+            m,
+            [Part::find(s, hero, first)?, Part::find(s, hero, second)?],
+        )
+    }
+}
+impl Path<0> {
+    pub fn branch(s: &State, hero: HeroId, m: Milestone) -> Result<Self, &'static str> {
+        if m.mode().is_some() {
+            return Err(super::STALE);
+        }
+        Self::calculate(s, hero, m, [])
+    }
+}
+impl<const N: usize> Path<N> {
+    fn calculate(
+        s: &State,
+        hero: HeroId,
+        m: Milestone,
+        parts: [Part; N],
+    ) -> Result<Self, &'static str> {
+        let progress = Progress::for_goal(s, hero, m)?;
         let mut study_cost = Amount::default();
-        for node in STUDIES {
+        for &node in m.studies() {
             if !node.selected(&s.skills) {
                 let cost = node.cost();
                 study_cost.gold += cost.gold;
@@ -344,7 +450,7 @@ mod goal {
     #[test]
     fn рубеж_должен_требовать_оба_личных_условия_даже_при_полной_казне() {
         let f = solo(FOUNDER);
-        for m in Milestone::ALL {
+        for m in [Milestone::Warden, Milestone::Rally] {
             let g = goal(m);
             let mut s = state();
             s.progress
@@ -425,5 +531,101 @@ mod goal {
             assert_eq!(Milestone::parse(m.id()), Some(m))
         }
         assert_eq!(Milestone::parse("cover"), None);
+    }
+
+    #[test]
+    fn лечение_должно_считать_личное_владение_при_общей_нехватке() {
+        use crate::skills::Healing;
+        let other = HeroId::new(2).unwrap();
+        let s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let mut s = s
+            .apply(s.revision, Command::Company(Change::Join(other)))
+            .unwrap()
+            .unwrap();
+        s.skills.training = true;
+        s.skills.support.infirmary = true;
+        s.progress.gain_experience(400).unwrap();
+        s.trails.company.companions[0]
+            .progress
+            .gain_experience(400)
+            .unwrap();
+        s.treasury = Treasury::from_validated(Amount { gold: 60, metal: 5 }, 5);
+        for (hero, n) in [(FOUNDER, 11), (other, 12)] {
+            s.skills
+                .support
+                .by_hero
+                .insert(hero, Healing::from_counts([3 * n, 100, n, n]));
+            s.loadouts
+                .iter_mut()
+                .find(|x| x.owner() == hero)
+                .unwrap()
+                .set_selection(Selection::from_ids([5, 0, 0]).unwrap());
+        }
+        let before = s.clone();
+        for hero in [FOUNDER, other] {
+            let g = Goal {
+                hero,
+                milestone: Milestone::Medic,
+            };
+            let p = Path::branch(&s, hero, g.milestone).unwrap();
+            assert_eq!(p.cost, Research::GuildDrill.cost());
+            assert_eq!(p.missing, Amount { gold: 0, metal: 1 });
+            assert_eq!(g.reached(&s, &solo(hero)).unwrap(), hero == other);
+            assert_eq!(g.admit(&s, &solo(hero)).is_ok(), hero == FOUNDER);
+        }
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn эстафета_должна_учесть_только_пробой_и_свои_части() {
+        let mut s = state();
+        s.skills.training = false;
+        s.skills.schools.nodes = [false, false];
+        s.loadouts[0].set_selection(Selection::default());
+        let g = goal(Milestone::Relay);
+        let path = || Path::specialization(&s, FOUNDER, g.milestone).unwrap();
+        assert_eq!(
+            path().cost,
+            Amount {
+                gold: 221,
+                metal: 28
+            }
+        );
+        assert_eq!(path().parts.map(|p| p.slot), [Slot::Blade, Slot::Gloves]);
+        s.skills.training = true;
+        s.skills.guild_drill = true;
+        s.skills.schools.nodes = [true, true];
+        s.skills.studies = [true, false, true];
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [24, 23]);
+        s.progress.gain_experience(600).unwrap();
+        let f = solo(FOUNDER);
+        assert!(g.admit(&s, &f).is_err());
+        s.loadouts[0].set_selection(Selection::from_ids([4, 0, 0]).unwrap());
+        g.admit(&s, &f).unwrap();
+        assert!(!g.reached(&s, &f).unwrap());
+        assert_eq!(
+            Path::specialization(&s, FOUNDER, g.milestone)
+                .unwrap()
+                .study_cost,
+            Research::Finish.cost()
+        );
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [24, 24]);
+        assert!(g.reached(&s, &f).unwrap());
+    }
+
+    #[test]
+    fn резерв_должен_давать_допуск_только_к_своему_приёму() {
+        let mut s = state();
+        s.progress.gain_experience(400).unwrap();
+        s.loadouts[0].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
+        let f = solo(FOUNDER);
+        let defense = goal(Milestone::Defense);
+        assert!(defense.admit(&s, &f).is_err());
+        s.loadouts[0].restore_reserves([2, 0, 0]).unwrap();
+        defense.admit(&s, &f).unwrap();
+        s.skills.heroes.entry(FOUNDER).or_default().mastery = [0, 0, 12, 11];
+        assert!(goal(Milestone::Assault).reached(&s, &f).unwrap());
+        assert!(!defense.reached(&s, &f).unwrap());
+        assert!(goal(Milestone::Breaker).admit(&s, &f).is_err());
     }
 }
