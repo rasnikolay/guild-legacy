@@ -23,6 +23,7 @@ var _title := Label.new()
 var _body := RichTextLabel.new()
 var _back: Button
 var _apply: Button
+var _compare: Button
 
 
 func _ready() -> void:
@@ -51,6 +52,7 @@ func _ready() -> void:
 		_tabs[i].text = TITLES[i]
 		_tabs[i].icon = Art.material(["alloy", "reforge"][i])
 		_routes.append(_button(Rect2(40, 320 + 80 * i, 358, 62), _source.bind(i)))
+	_compare = _button(Rect2(40, 248, 358, 56), _compare_routes, true)
 	add_child(_body)
 	_body.position = Vector2(434, 104)
 	_body.size = Vector2(798, 484)
@@ -81,7 +83,10 @@ func present(view: Dictionary, mode: int) -> void:
 	_stale = false
 	_render(_refresh_error if not _refresh_error.is_empty() else view.get("message", ""))
 	_refresh_error = ""
-	_back.grab_focus()
+	if _compare.visible and not _compare.disabled:
+		_compare.grab_focus()
+	else:
+		_back.grab_focus()
 
 
 func _choose(index: int) -> void:
@@ -92,6 +97,28 @@ func _choose(index: int) -> void:
 func _strike(data: Dictionary) -> String:
 	var trait_name: String = {"group":"по группе", "shield":"против щита"}.get(data.effective_trait, "без свойства")
 	return "%s · группа %s · цель со щитом %s · здоровье %s · +%s" % [trait_name, data.group, data.shielded, data.health, data.level]
+
+
+func _comparison() -> Dictionary:
+	if _mode != 0 or _stale or not _offer.is_empty() or not _view.get("workshop_trip") is Dictionary:
+		return {}
+	var trip: Dictionary = _view.workshop_trip
+	if trip.get("item_id") != _view.item_id or trip.get("owner_id") != _view.get("owner_id") or trip.get("rank") != _view.get("rank"):
+		return {}
+	if not trip.get("routes") is Array or trip.routes.size() != 2:
+		return {}
+	return trip
+
+
+func _compare_routes() -> void:
+	var trip := _comparison()
+	if _pending or trip.is_empty() or not _compare.is_visible_in_tree():
+		return
+	var source: Dictionary = trip.routes[0].duplicate()
+	source.workshop = trip
+	_pending = true
+	_render()
+	travel.emit(source, _view.item_id)
 
 
 func _render(message := "") -> void:
@@ -120,6 +147,17 @@ func _render(message := "") -> void:
 			lines.append("Не хватает · золото %s, металл %s, сплав %s" % [row.missing_gold, row.missing_metal, row.missing_alloy])
 	if not str(row.get("reason", "")).is_empty():
 		lines.append(row.reason)
+	var trip := _comparison()
+	_compare.visible = not trip.is_empty()
+	_compare.disabled = locked or not _compare.visible
+	if _compare.visible:
+		_compare.text = "Сравнить пути для №" + _view.item_id
+		_compare.tooltip_text = "Открыть карту без отправки. Разбор, заказ и оплата требуют отдельного выбора."
+		var manual: Dictionary = trip.routes[0]
+		var ordered: Dictionary = trip.routes[1]
+		lines.append("Для №%s при полной победе и отдельной заточке" % _view.item_id)
+		lines.append("Серые перчатки · %s%%. Если они свободны, можно разобрать их вручную. После заточки останется %s золота." % [manual.percent, manual.gold_after])
+		lines.append("С заказом · +%s сплав. Вещь останется, после заточки — %s золота." % [ordered.alloy_cost, ordered.gold_after])
 	for i in 2:
 		var button := _routes[i]
 		button.visible = not review and i < _view.sources.size()
@@ -149,7 +187,7 @@ func _render(message := "") -> void:
 	_back.disabled = _pending
 	_apply.text = "Подтвердить расход" if review else "Проверить изменение"
 	_apply.disabled = _pending or _stale or not row.allowed or row.key.is_empty()
-	Nav.link([[_back], [_tabs[0], _body], [_tabs[1]], [_routes[0]], [_routes[1]], [_apply]])
+	Nav.link([[_back], [_tabs[0], _body], [_tabs[1]], [_compare], [_routes[0]], [_routes[1]], [_apply]])
 
 
 func _source(index: int) -> void:

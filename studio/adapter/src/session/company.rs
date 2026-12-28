@@ -79,9 +79,22 @@ fn take_confirmation(
 
 impl Session {
     pub(super) fn map_page(&mut self) -> Result<Value, String> {
+        let workshop_item =
+            if self.page == Page::Forge && self.target.is_none() && self.retry.is_none() {
+                self.gear_focus
+            } else {
+                None
+            };
         self.open_page(Page::Map)?;
         let mut view = atlas::view(&self.state, &self.prefix)?;
         let s = &self.state;
+        if super::orders::ENABLED
+            && let Some(id) = workshop_item
+            && let Some(trip) =
+                crate::smith::workshop::trip(s, self.selected_hero, id, &self.prefix)
+        {
+            view["workshop"] = trip;
+        }
         if let Some(retry) = &self.retry {
             view["retry"] = retry.view(s, &self.prefix)?;
         }
