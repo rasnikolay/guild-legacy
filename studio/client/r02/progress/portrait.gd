@@ -12,6 +12,7 @@ var _name := Label.new()
 var _rank := Label.new()
 var _role := Label.new()
 var _current := Label.new()
+var _branch := Label.new()
 var _tone := GOLD
 var _trying := false
 var _compact := false
@@ -39,6 +40,9 @@ func _init(compact := false) -> void:
 	_caption(_rank, Rect2(18,331,304,26), "body")
 	_caption(_current, Rect2(84,378,244,23), "note")
 	_caption(_role, Rect2(84,402,244,34), "title")
+	_caption(_branch, Rect2(158,12,168,26), "note")
+	_branch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_branch.add_theme_color_override("font_color", Interface.IVORY)
 	hide()
 
 
@@ -53,12 +57,12 @@ func _caption(node: Label, box: Rect2, kind: String) -> void:
 	add_child(node)
 
 
-func present(account: Dictionary, hero_id: String, role_after: Variant = null) -> void:
+func present(account: Dictionary, hero_id: String, role_after: Variant = null, branch := "") -> void:
 	hide()
 	_badge.present(null)
 	_figure.hide()
 	_trying = false
-	for caption: Label in [_name,_rank,_current,_role]:
+	for caption: Label in [_name,_rank,_current,_role,_branch]:
 		caption.text = ""
 	accessibility_name = ""
 	if hero_id.is_empty() or (not _compact and account.get("hero_id") != hero_id):
@@ -107,8 +111,12 @@ func present(account: Dictionary, hero_id: String, role_after: Variant = null) -
 		_role.add_theme_color_override("font_color",Interface.IVORY)
 	if _role.text.is_empty():
 		_current.text = ""
+	if not branch.is_empty():
+		_branch.text = "Ветвь · " + branch
 	accessibility_name = " · ".join([_name.text,_rank.text,_current.text,
 		("Примерка · " if _trying else "") + _role.text])
+	if not _branch.text.is_empty():
+		accessibility_name += ". " + _branch.text
 	show()
 	queue_redraw()
 
@@ -135,6 +143,9 @@ func _draw() -> void:
 	draw_line(Vector2(6,286),Vector2(334,286),_tone,3)
 	if _compact:
 		return
+	if not _branch.text.is_empty():
+		draw_rect(_branch.get_rect(),INK)
+		draw_line(Vector2(158,38),Vector2(326,38),_tone,1)
 	draw_line(Vector2(18,367),Vector2(322,367),Color(_tone,0.58),1)
 	if _trying:
 		draw_rect(Rect2(7,369,326,75),Color("a96d2633"))

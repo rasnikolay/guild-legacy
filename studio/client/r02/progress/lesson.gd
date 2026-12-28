@@ -34,6 +34,7 @@ var _actions := {}
 var _offer := {}
 var _record := {}
 var _saved_move := ""
+var _branch := ""
 var _selected := ""
 var _pending := false
 var _stale := false
@@ -149,6 +150,8 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 	_stale = false
 	_record = {}
 	_saved_move = view.skills.get("secondary","")
+	var branch: Dictionary = actions.get(view.skills.get("branch",""),{})
+	_branch = branch.title if branch.get("category") == "branch" and branch.get("selected") == true else ""
 	_offer = {}
 	var follow: Variant = view.get("follow_up")
 	var choices := []
@@ -202,7 +205,7 @@ func _render(message: String) -> void:
 	var action: Dictionary = _actions[_selected]
 	var locked := reviewing or _pending or _stale
 	_mission.text = "Выберите приём на время восстановления мощного удара" if _training else "Тренировка · Для всей гильдии"
-	_portrait.present(_account,_hero,action.get("role_after") if reviewing else null)
+	_portrait.present(_account,_hero,action.get("role_after") if reviewing else null,_branch)
 	for i in 2:
 		var row: Dictionary = _actions[IDS[i]]
 		var role: Dictionary = row.role_after if row.get("role_after") is Dictionary else {}
