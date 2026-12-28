@@ -67,7 +67,7 @@ func _ready() -> void:
 	_name.text_changed.connect(_validate_name)
 	_place(_name, Rect2(48, 562, 528, 54))
 	_save = _button("Сохранить надетое", Rect2(594, 562, 302, 54), _preview.bind(true))
-	_apply = _button("Применить набор", Rect2(914, 562, 318, 54), _preview.bind(false), true)
+	_apply = _button("Проверить набор", Rect2(914, 562, 318, 54), _preview.bind(false), true)
 	_confirm = _button("", Rect2(48, 562, 528, 54), _commit, true)
 	_reason = _label("", Rect2(48, 628, 1184, 78), 18)
 	_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -187,7 +187,7 @@ func _summary(row: Dictionary) -> String:
 func _render() -> void:
 	var reviewing := not _offer.is_empty()
 	var row: Dictionary = _rows[_index]
-	_portrait.present(account, hero_id, _offer.get("role_after") if reviewing and not _offer.save else null)
+	_portrait.present(account, hero_id)
 	var caption := "Отмена    Esc" if reviewing else ("К развитию    Esc" if from_skills else "К снаряжению    Esc")
 	for i in 2:
 		var tab := _tabs[i]
@@ -204,13 +204,14 @@ func _render() -> void:
 	_apply.visible = not reviewing
 	_confirm.visible = reviewing
 	if reviewing:
-		_heading.text = ("Сохранить в №%d «%s»?" if _offer.save else "Надеть №%d «%s»?") % [_index + 1, _offer.name]
+		_heading.text = ("Сохранить в №%d «%s»?" if _offer.save else "Примерка №%d «%s»") % [_index + 1, _offer.name]
 		if not _portrait.visible and not hero_name.is_empty():
 			_heading.text = hero_name + " · " + _heading.text
 		_heading.tooltip_text = (hero_name + " · " if _portrait.visible else "") + _heading.text
-		_list(_current, "В наборе сейчас" if _offer.save else "Сейчас надето", _offer.before, _offer.get("before_skills", ""), [], _offer.get("role_before"))
-		_list(_next, "Будет сохранено" if _offer.save else "Будет надето", _offer.after, _offer.get("after_skills", ""), _offer.before, _offer.get("role_after"))
-		_confirm.text = ("Подтвердить запись в №%d" if _offer.save else "Подтвердить набор №%d") % (_index + 1)
+		var current_title := "Сейчас · как на портрете" if _portrait.visible else "Сейчас"
+		_list(_current, "В наборе сейчас" if _offer.save else current_title, _offer.before, _offer.get("before_skills", ""), [], _offer.get("role_before"))
+		_list(_next, "Будет сохранено" if _offer.save else "После подтверждения", _offer.after, _offer.get("after_skills", ""), _offer.before, _offer.get("role_after"))
+		_confirm.text = ("Подтвердить запись в №%d" if _offer.save else "Подтвердить и надеть №%d") % (_index + 1)
 		if _offer.save:
 			_reason.text = "Бесплатная запись в №%d. Герой сохранит свою роль и снаряжение. Владельцы вещей останутся прежними." % (_index + 1)
 		else:
