@@ -85,6 +85,27 @@ func _changed(field: String) -> bool:
 	return _game._report_id == RUN and _game._peer_report.is_empty() and not _receipt._peer.visible
 
 
+func _refused_link() -> bool:
+	if not _start_from_first():
+		return false
+	_reply("receipt",_pair_home(),_result_for(false))
+	_game.reply = JSON.stringify({"ok":false,"error":"Итог недоступен"})
+	_game._process(0)
+	if _game.calls != [REPORT,REPORT,SECOND,REPORT] or _receipt._attempt.run_id != RUN:
+		return false
+	_reply("receipt",_pair_home(),_result_for(false))
+	return not _receipt._peer.visible and _game._report_id == RUN and _game._report_item == "11"
+
+
+func _foreign_campaign() -> bool:
+	if not _start_from_first():
+		return false
+	var other := _pair_home()
+	other.campaign_id = "18"
+	_reply("receipt",other,_result_for(false))
+	return _game._peer_report.is_empty() and _game.calls == [REPORT,REPORT,{"op":"home"}]
+
+
 func _run() -> void:
 	_game.add_child(preload("res://studio/home.gd").new())
 	_game.get_child(0).name = "Home"
@@ -114,6 +135,12 @@ func _run() -> void:
 				ok = false
 				push_error("Изменение данных не должно подменять итог · " + field)
 				break
+	if ok and not _refused_link():
+		ok = false
+		push_error("При отказе должен остаться проверенный исходный итог")
+	if ok and not _foreign_campaign():
+		ok = false
+		push_error("Такие же номера в другой кампании не разрешают переход")
 	_game.queue_free()
 	await process_frame
 	await process_frame
