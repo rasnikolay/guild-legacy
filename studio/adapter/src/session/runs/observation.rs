@@ -58,6 +58,7 @@ pub(in crate::session) struct Memory {
 }
 #[derive(Default)]
 struct Record {
+    plans: BTreeMap<u8, [u8; 32]>,
     attempt: u64,
     last: Option<Value>,
     watched: Option<Value>,
@@ -69,6 +70,29 @@ struct Record {
     guards: BTreeMap<HeroId, Value>,
 }
 impl Memory {
+    pub(in crate::session) fn confirmed_plan(
+        &self,
+        s: &State,
+        key: guild_systems::grants::Key,
+        slots: Slots,
+        room: u8,
+    ) -> Option<[u8; 32]> {
+        // Сначала выбираем последнюю подтверждённую попытку. Если в ней
+        // нет нужного зала, более старый бой его заменить не может.
+        let record = self
+            .confirmed
+            .iter()
+            .filter_map(|(&id, record)| {
+                let end = views::report_for(s, id)?;
+                (end.attempt == record.attempt
+                    && s.assignment(end.attempt) == id
+                    && crate::session::atlas::Retry::capture(s, end.attempt)?.matches(key, slots))
+                .then_some(record)
+            })
+            .max_by_key(|r| r.attempt)?;
+        record.plans.get(&room).copied()
+    }
+
     pub(in crate::session) fn bind(&mut self, s: &State) {
         let Some(mut w) = self.watch.take() else {
             return;
@@ -155,6 +179,16 @@ impl Memory {
                 ..Default::default()
             };
         }
+        if row.checkpoint.order().is_none()
+            && row.checkpoint == a.checkpoint()
+            && s.assignment(n) == row.run_id
+            && s.cycle(n) == row.cycle
+            && s.active
+                .is_some_and(|p| p.attempt == n && p.encounter == row.room)
+            && let Ok(key) = a.comparison_key()
+        {
+            entry.plans.insert(row.room, key);
+        }
         for report in &row.member_reports {
             let Some(block) = a.brace_block(report.hero_id) else {
                 continue;
@@ -188,6 +222,7 @@ impl Memory {
             if old.attempt != new.attempt {
                 *old = new;
             } else {
+                old.plans.extend(new.plans);
                 old.last = new.last.or(old.last.take());
                 old.action_room = new.action_room.or(old.action_room.take());
                 old.watched = new.watched.or(old.watched.take());
