@@ -202,6 +202,68 @@ func _dialogs() -> bool:
 	_mouse(outside,false)
 	return _check(not dialog.visible and root.gui_get_focus_owner()==screen.labels.get_node("Lessons"),"подложка и фокус")
 
+# Отдельная запись для одновременных событий. Используем размеры поля,
+# шрифт и актёров настоящего просмотра, не меняя сохранённый результат.
+func _sample(large: bool) -> Dictionary:
+	var hp := 4000000000 if large else 100
+	var shield := 1200000000 if large else 0
+	var row := {"stage":161,"ticks":200,"heroes":[],"targets":[],"events":[]}
+	for i in 3:
+		row.heroes.append({"hero_id":str(i+1),"actor_id":[0,101,102][i],"hp":hp,"max_hp":hp,"shield":shield,
+			"equipment":{"wide":false,"chest":false,"gloves":false,"boots":false,"shapes":{}}})
+	for id in [1,2]:
+		row.targets.append({"id":id,"hp":hp,"max_hp":hp,"shield":shield})
+	for id in ([0,101,102,1,2] if large else [102]):
+		row.events.append({"kind":"contact","tick":150,"actor_id":1 if id>2 or id==0 else 0,
+			"victim_id":id,"hp":hp-(1234567890 if large else 17)})
+	if large:
+		row.events.append({"kind":"contact","tick":160,"actor_id":0,"victim_id":101,"hp":hp})
+	return row
+
+func _fits_numbers(field,large: bool) -> bool:
+	var font: Font=field.get_theme_font("font","Button")
+	var safe := Rect2(2,44,field.size.x-4,field.size.y-46)
+	var used: Array[Rect2]=[]
+	for actor in field.actors.values(): used.append(field._bar(actor).grow(2))
+	var labels: Array=field._captions(font)
+	var where := "%s, кадр %d"%[root.size,field.frame]
+	for label in labels:
+		# Восстанавливаем границы глифов от базовой линии вывода, независимо от раскладки.
+		var width := font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.points).x
+		var top: Vector2=label.at-Vector2(0,font.get_ascent(label.points))
+		var ink := Rect2(top,Vector2(width,font.get_height(label.points))).grow(label.outline)
+		if not _check(safe.encloses(ink),"граница текста %s %s %s"%[where,label.id,ink]): return false
+		for rect in used:
+			if not _check(not ink.intersects(rect),"перекрытие %s %s %s %s"%[where,label.id,ink,rect]): return false
+		used.append(ink)
+	if large:
+		var healing: bool=field.frame>=160 and field.frame<185
+		var damage := 0 if field.frame>=175 else (4 if healing else 5)
+		return _check(labels.size()==5+damage+int(healing) and
+			labels.filter(func(l): return l.text=="-1234567890").size()==damage and
+			labels.any(func(l): return l.id==101 and l.text=="+1234567890")==healing,"соседние события "+where)
+	return _check(labels.size()==6 and labels.any(func(l): return l.id==101 and l.text=="100") and
+		labels.any(func(l): return l.id==102 and l.text=="-17"),"здоровье второго и удар по третьему "+where)
+
+func _numbers() -> bool:
+	var field=screen.field
+	var original_row: Dictionary=field.replay
+	for large in [false,true]:
+		field.play(_sample(large),screen.view.entries[160])
+		field.paused=true
+		for dims in [Vector2i(1024,720),WINDOWS[0],WINDOWS[1],Vector2i(925,720),WINDOWS[2],WINDOWS[3]]:
+			# 925 при 125% даёт самое тесное полотно 740 × 576.
+			if not await _resize_window(dims,1.25 if dims.x==925 else 1.0): return false
+			for tick in range(150,186 if large else 175):
+				field.frame=tick
+				field._simulate()
+				if not _fits_numbers(field,large): return false
+				if dims.x==1024: await process_frame
+			await process_frame
+	field.play(original_row,screen.view.entries[int(original_row.stage)-1])
+	field.paused=true
+	return true
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not _check(args.size() in [1,2],"аргументы"): return
@@ -246,6 +308,7 @@ func _run() -> void:
 	if not _press("Pause"): return
 	if not _check(screen.field.paused,"пауза"): return
 	if not _press("Speed") or not _check(screen.field.speed==4.0,"скорость"): return
+	if not await _numbers(): return
 	screen.field.frame=97
 	screen.field._simulate()
 	var unit=screen.field.actors[0].unit

@@ -8,6 +8,7 @@ const Ally := preload("res://actors/b/actor.tscn")
 const GOLD := Color("ffda8e")
 const GREEN := Color("98e3cc")
 const DARK := Color("0a1a25")
+const HIT_RISE := 23
 var land := Landscape.new()
 var pieces := Node2D.new()
 var actors := {}
@@ -259,26 +260,141 @@ func _effects() -> void:
 			var b := layer.get_child(goal) as Button
 			overlay.draw_arc(b.position+b.size*0.5,b.size.x*0.5+4+3*sin(glow*3),0,TAU,48,Color(GOLD,0.8),2.2,true)
 		return
-	var font := get_theme_font("font","Button")
 	for a: Dictionary in actors.values():
-		var p: Vector2=a.anchor
-		var w := minf(96,size.x*0.137)
-		var r := Rect2(p.x-w*0.5,p.y+9,w,8)
+		var r := _bar(a)
 		overlay.draw_rect(r.grow(2),DARK)
 		overlay.draw_rect(r,Color("492d32"))
-		overlay.draw_rect(Rect2(r.position,Vector2(w*a.hp/a.max_hp,8)),GREEN if a.friend else Color("fa8c73"))
-		var hp_caption := str(int(a.hp))
-		if a.shield>0: hp_caption+=" +%d"%a.shield
-		overlay.draw_string_outline(font,p+Vector2(-w/2,36),hp_caption,HORIZONTAL_ALIGNMENT_CENTER,w,15,4,DARK)
-		overlay.draw_string(font,p+Vector2(-w/2,36),hp_caption,HORIZONTAL_ALIGNMENT_CENTER,w,15,Color.WHITE)
-		var hit_at: Vector2=a.unit.position+Vector2(0,-49*a.unit.scale.x)
-		if a.flash>0.0:
-			var line: Vector2=hit_at-Vector2(35,52-23*a.flash)
-			overlay.draw_string_outline(font,line,a.hit,HORIZONTAL_ALIGNMENT_CENTER,70,21,5,DARK)
-			overlay.draw_string(font,line,a.hit,HORIZONTAL_ALIGNMENT_CENTER,70,21,GOLD)
-			if a.flash>0.5:
-				for i in 9:
-					var v := Vector2.RIGHT.rotated(i*TAU/9)
-					overlay.draw_line(hit_at+v*3,hit_at+v*(8+29*(1-a.flash)),Color(GOLD,a.flash),2,true)
+		overlay.draw_rect(Rect2(r.position,Vector2(r.size.x*a.hp/a.max_hp,8)),GREEN if a.friend else Color("fa8c73"))
+		if a.flash>0.5:
+			var hit_at: Vector2=a.unit.position+Vector2(0,-49*a.unit.scale.x)
+			for i in 9:
+				var v := Vector2.RIGHT.rotated(i*TAU/9)
+				overlay.draw_line(hit_at+v*3,hit_at+v*(8+29*(1-a.flash)),Color(GOLD,a.flash),2,true)
 		if a.winding:
 			overlay.draw_arc(a.unit.position,26,-PI,-PI+PI*a.phase,30,GOLD if a.special else GREEN,3,true)
+	var font := get_theme_font("font","Button")
+	for label in _captions(font):
+		overlay.draw_string_outline(font,label.at,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.points,label.outline,DARK)
+		overlay.draw_string(font,label.at,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.points,label.color)
+
+func _bar(a: Dictionary) -> Rect2:
+	var w := minf(96,size.x*0.137)
+	return Rect2(a.anchor.x-w*0.5,a.anchor.y+9,w,8)
+
+# Рядом с желаемой позицией свободная рамка может упереться в край
+# поля или занятого прямоугольника. Проверяем эти границы без шага по пикселям.
+func _free_box(wanted: Rect2,area: Rect2,used: Array[Rect2]) -> Rect2:
+	var lo := area.position
+	var hi := area.end-wanted.size
+	var preferred := wanted.position.round().clamp(lo,hi)
+	var xs := PackedFloat32Array([preferred.x])
+	var ys := PackedFloat32Array([preferred.y])
+	for box in used:
+		if not area.intersects(box): continue
+		xs.append(floorf(box.position.x-wanted.size.x))
+		xs.append(ceilf(box.end.x))
+		ys.append(floorf(box.position.y-wanted.size.y))
+		ys.append(ceilf(box.end.y))
+	var nearest := Rect2()
+	var best := INF
+	for x in xs:
+		if x<lo.x or x>hi.x: continue
+		for y in ys:
+			if y<lo.y or y>hi.y: continue
+			var rect := Rect2(Vector2(x,y),wanted.size)
+			# Сдвиг вбок предпочтительнее перехода на высоту другого бойца.
+			var cost := ((rect.position-preferred)*Vector2(1,2.5)).length_squared()
+			if cost>=best: continue
+			var free := true
+			for other in used:
+				if rect.intersects(other):
+					free=false
+					break
+			if free:
+				if cost==0: return rect
+				nearest=rect
+				best=cost
+	return nearest
+
+# Координаты относятся ко всей надписи с обводкой. В draw_string
+# передаём начало базовой линии. Один пиксель оставляем на округление.
+class Caption:
+	var id: int
+	var text: String
+	var points: int
+	var outline: int
+	var color: Color
+	var area: Rect2
+	var box: Rect2
+	var offset: Vector2
+	var at: Vector2:
+		get: return box.position+offset
+
+func _caption(font: Font,id: int,value: String,hit: bool) -> Caption:
+	var a: Dictionary=actors[id]
+	var half := floorf(size.x*0.5)
+	var label := Caption.new()
+	label.id=id
+	label.text=value
+	label.points=21 if hit else 15
+	label.outline=5 if hit else 4
+	label.color=GOLD if hit else Color.WHITE
+	# Над полем идут часы записи, на противоположной стороне — другая группа.
+	label.area=Rect2(4 if a.friend else half+2,46,half-6,size.y-50)
+	var pad := label.outline+1
+	while true:
+		var extent := font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,label.points)
+		label.box.size=extent.ceil()+Vector2.ONE*pad*2
+		if label.box.size.x<=label.area.size.x or label.points<=12: break
+		label.points-=1
+	label.offset=Vector2(pad,pad+font.get_ascent(label.points))
+	label.box.position.x=clampf(roundf(a.anchor.x-label.box.size.x/2),label.area.position.x,label.area.end.x-label.box.size.x)
+	return label
+
+func _captions(font: Font) -> Array[Caption]:
+	var used: Array[Rect2]=[]
+	var result: Array[Caption]=[]
+	var hits: Array[Caption]=[]
+	var ceiling := size.y
+	for id in actors:
+		var a: Dictionary=actors[id]
+		var bar := _bar(a).grow(2)
+		used.append(bar)
+		ceiling=minf(ceiling,bar.position.y)
+		var hp := str(int(a.hp))
+		if a.shield>0: hp+=" +%d"%a.shield
+		var label := _caption(font,id,hp,false)
+		label.box.position.y=roundf(bar.end.y+1)
+		used.append(label.box)
+		result.append(label)
+		if a.flash>0: hits.append(_caption(font,id,a.hit,true))
+
+	# Занимаем сразу весь путь всплытия, чтобы при отдаче цифры
+	# не прыгали между сторонами. Считаем от той же точки, что и шкалу.
+	for label in hits:
+		var a: Dictionary=actors[label.id]
+		var wanted := label.box
+		wanted.position.y=a.anchor.y-49*a.unit.scale.x-52-label.offset.y
+		wanted.size.y+=HIT_RISE
+		var box := _free_box(wanted,label.area,used)
+		if not box.has_area():
+			_stack(hits,ceiling)
+			break
+		used.append(box.grow(1))
+		label.box.position=box.position+Vector2(0,roundf(HIT_RISE*a.flash))
+	result.append_array(hits)
+	return result
+
+# Если длинные одновременные числа не помещаются над бойцами,
+# оставляем каждой стороне до трёх строк над верхней шкалой.
+func _stack(hits: Array[Caption],ceiling: float) -> void:
+	hits.sort_custom(func(i,j): return actors[i.id].anchor.y<actors[j.id].anchor.y)
+	var rows := [0,0]
+	var top := hits[0].area.position.y
+	var band := floorf((ceiling-top)/3)
+	for label in hits:
+		var a: Dictionary=actors[label.id]
+		var side := 0 if a.friend else 1
+		var travel := minf(HIT_RISE,band-label.box.size.y-1)
+		label.box.position.y=top+band*rows[side]+roundf(travel*a.flash)
+		rows[side]+=1
