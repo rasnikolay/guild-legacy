@@ -41,7 +41,8 @@ var _effect: Tween
 const Specialties := preload("res://r02/forge/specialties.gd")
 var _specialties := Specialties.new()
 var _configure := Button.new()
-var _workshop := preload("res://r02/forge/workshop.gd").new()
+const WorkshopUI := preload("res://r02/forge/workshop.gd")
+var _workshop := WorkshopUI.new()
 var _alloy := Button.new()
 
 
@@ -188,15 +189,24 @@ func _render(error := "", result := "") -> void:
 	if not _valid_offer():
 		_offer = {}
 	_reason = _unavailable_reason()
-	_details.show_item($Item/Scroll/Body, _view, _offer if _mode == SHARPEN else {}, result)
-	_details.show_forecast($Forecast/Scroll/Inset/Body, _offer, _mode == SALVAGE,
+	var option := ""
+	var missing_metal: bool = _offer.get("shortages", []) == [false, true]
+	if (_mode == SHARPEN and not _blade_only and error.is_empty() and _offer.has("resources")
+			and (_reason.is_empty() or missing_metal)):
+		option = WorkshopUI.alternative(_view)
+	_details.show_item($Item/Scroll/Body, _view, _offer if _mode == SHARPEN else {}, result, option)
+	var forecast: Dictionary = _offer
+	if not option.is_empty() and missing_metal:
+		forecast = _offer.duplicate()
+		forecast.note = ""
+	_details.show_forecast($Forecast/Scroll/Inset/Body, forecast, _mode == SALVAGE,
 			_reason, error, not result.is_empty())
 	_forecast.scroll_vertical = 0
 	_buttons()
 	if _reason.is_empty():
 		_status(_offer["summary"], Details.MUTED)
 	else:
-		_status(_reason, Details.WARNING)
+		_status("Не хватает металла. Откройте мастерскую для заточки со сплавом." if not option.is_empty() else _reason, Details.WARNING)
 
 
 func _text_fields(data: Dictionary, keys: Array) -> bool:
@@ -259,6 +269,9 @@ func _has_text(data: Dictionary, key: String) -> bool:
 
 func _buttons() -> void:
 	var browsing := _state == State.BROWSE
+	var alternative: Label = $Item/Scroll/Body.get_node_or_null("AlloyOption") as Label
+	if alternative != null:
+		alternative.visible = browsing
 	var reviewing := _state == State.REVIEW
 	var waiting := _state == State.WAITING
 	_sharpen.set_pressed_no_signal(_mode == SHARPEN)

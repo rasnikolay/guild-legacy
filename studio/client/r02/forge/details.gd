@@ -17,7 +17,7 @@ func _init(heading: Font) -> void:
 	_heading = heading
 
 
-func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result: String) -> void:
+func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result: String, alternative: String) -> void:
 	_clear(body, 1)
 	var title := _row(body, 44)
 	_cell(title, ItemUI.title(view), 23, PAPER, 7, false, true)
@@ -37,6 +37,10 @@ func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result:
 		_cell(body, protection, 17, GOLD)
 	_line(body)
 	_cell(body, view.get("property", ""), 20, PAPER)
+	if not alternative.is_empty():
+		_cell(body, alternative, 17, GAIN).name = "AlloyOption"
+	if offer.get("progression") is String:
+		_cell(body, offer.progression, 17, GOLD)
 	if result.is_empty() and not offer.get("consequence", "").is_empty():
 		_cell(body, offer["consequence"], 18, MUTED)
 

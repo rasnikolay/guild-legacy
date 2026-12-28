@@ -121,6 +121,35 @@ func _compare_routes() -> void:
 	travel.emit(source, _view.item_id)
 
 
+static func remainder(row: Dictionary) -> String:
+	if row.get("allowed") != true or not row.get("remaining") is Dictionary:
+		return ""
+	var funds: Dictionary = row.remaining
+	for field in ["gold", "metal", "alloy"]:
+		if not funds.get(field) is String or funds[field].is_empty():
+			return ""
+	return "Останется · золото %s, металл %s, сплав %s" % [funds.gold, funds.metal, funds.alloy]
+
+
+static func alternative(view: Dictionary) -> String:
+	if not view.get("workshop_enabled", false) or not view.has_all(["id", "item_id", "sources", "reforge", "alloy_sharpen", "alloy"]):
+		return ""
+	if view.id != view.item_id or not view.alloy_sharpen is Dictionary:
+		return ""
+	var row: Dictionary = view.alloy_sharpen
+	if (row.get("id") != "alloy_sharpen" or row.get("key", "").is_empty()
+			or not row.get("before") is Dictionary or not row.has_all(["hero_id", "gold", "metal", "alloy_cost"])
+			or row.alloy_cost != 1 or not row.before.has("level")
+			or view.get("rank") != ("+%d" % int(row.before.level))
+			or view.get("owner_id") not in ["", row.hero_id]):
+		return ""
+	var left := remainder(row)
+	if left.is_empty():
+		return ""
+	return "Мастерская · 1 сплав вместо 1 металла · есть %s\nЦена · золото %s, металл %s, сплав %s\n%s" % [
+		view.alloy, row.gold, row.metal, row.alloy_cost, left]
+
+
 func _render(message := "") -> void:
 	var review := not _offer.is_empty()
 	var locked := review or _pending
@@ -141,9 +170,14 @@ func _render(message := "") -> void:
 	else:
 		lines.append("Два разных чертежа открывают смену свойства свободного синего клинка. Заточка и закрепление сохранятся в обоих наборах.")
 	if row.has("before"):
-		lines.append("%s · сейчас   %s\nПосле изменения   %s" % [row.hero, _strike(row.before), _strike(row.after)])
+		var context: String = "Если надеть" if _view.get("owner_id") == "" else "На герое"
+		lines.append("%s · №%s %s\nДо изменения   %s\nПосле изменения   %s" % [
+			context, row.hero_id, row.hero, _strike(row.before), _strike(row.after)])
 		lines.append("Цена · золото %s, металл %s, сплав %s" % [row.gold, row.metal, row.alloy_cost])
-		if not row.allowed:
+		var left := remainder(row)
+		if not left.is_empty():
+			lines.append(left)
+		elif not row.allowed:
 			lines.append("Не хватает · золото %s, металл %s, сплав %s" % [row.missing_gold, row.missing_metal, row.missing_alloy])
 	if not str(row.get("reason", "")).is_empty():
 		lines.append(row.reason)
