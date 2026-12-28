@@ -219,10 +219,13 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	if not credit.is_empty():
 		var last := PackedStringArray()
 		if view.won:
-			for key in ["gold", "metal", "title"]:
+			for key in ["gold", "metal"]:
 				if view.get(key) is String and not view[key].is_empty():
 					last.append(view[key])
-			if view.get("goal_selected") == true:
+			var issued := _issued(view)
+			if not issued.is_empty():
+				last.append(issued)
+			if view.get("goal_selected") == true and view.get("goal_met") is bool:
 				last.append("Цель получена" if view.goal_met else "Цель не выпала")
 		reward = credit
 		if not last.is_empty():
@@ -280,6 +283,15 @@ func refresh_focus(focus: Dictionary) -> void:
 	_show_line(_chapter, caption)
 
 
+# Выданный экземпляр до любых последующих изменений в кузнице.
+static func _issued(view: Dictionary) -> String:
+	var title: String = view.get("title", "")
+	var id: Variant = view.get("find_id")
+	if title.is_empty() or not id is String or id.is_empty():
+		return title
+	return "№%s %s" % [id, title]
+
+
 static func _earned(view: Dictionary) -> String:
 	if not view.get("won", false):
 		return ""
@@ -287,11 +299,13 @@ static func _earned(view: Dictionary) -> String:
 	for key in ["gold", "experience", "metal", "fame"]:
 		if not str(view.get(key, "")).is_empty():
 			amounts.append(view[key])
-	var item: String = view.get("title", "")
+	var item := _issued(view)
+	if not item.is_empty() and view.get("description") is String and not view.description.is_empty():
+		item += " · " + view.description
 	if not str(view.get("auto_metal", "")).is_empty():
 		item += " · авторазбор +%s металла" % view.auto_metal
 	if not item.is_empty():
 		amounts.append(item)
-	if view.get("goal_selected", false):
+	if view.get("goal_selected", false) and view.get("goal_met") is bool:
 		amounts.append("Цель получена" if view.goal_met else "Цель не выпала")
 	return "   ·   ".join(amounts)
