@@ -604,7 +604,7 @@ func _show_battle(report: Variant, members: Array) -> void:
 			lines.append("Щит у оставшихся врагов · %d" % member.facts.shield_left)
 	lines.append_array(_facts(report))
 	_fill(%Battle.get_node("Summary"), "\n".join(lines))
-	_fill(%Battle.get_node("Advice"), report.advice)
+	_fill(%Battle.get_node("Advice"), report.advice if Overview.solo_loss(_attempt).is_empty() else "")
 	if not %Stats.text.contains("Разбор боя"):
 		%Stats.text += "    ·    Разбор боя ниже ↓"
 
@@ -800,6 +800,8 @@ func resume_comparison(hero_id: String, forecast := false, personal := false, ad
 	if adjusting and not origin.is_empty():
 		var quick: bool = origin.get("quick", false)
 		if origin != _origin_for(hero_id, quick) or (quick and origin != _quick_origin()):
+			if quick:
+				show_error("Условия изменились. Откройте итог заново.")
 			_retry.grab_focus()
 			return
 		if quick:

@@ -114,8 +114,9 @@ func _loss_event(view: Dictionary, row: Dictionary) -> String:
 		var value: Variant = fatal.get(key)
 		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value != int(value) or value <= 0:
 			return fallback
-	if (fatal.actor_id > 5 or fatal.get("hero_id", row.hero_id) != row.hero_id
-			or (view.battle.has("ticks") and fatal.tick >= view.battle.ticks)):
+	var ticks: Variant = view.battle.get("ticks")
+	if (fatal.actor_id > 5 or fatal.tick < 16 or fatal.get("hero_id", row.hero_id) != row.hero_id
+			or (ticks != null and (typeof(ticks) not in [TYPE_INT, TYPE_FLOAT] or fatal.tick >= ticks))):
 		return fallback
 	var line := "Враг №%d · %s · шаг %d" % [fatal.actor_id, Decisions.THREATS[fatal.threat], fatal.tick]
 	var hit: Variant = view.battle.get("moment")
@@ -125,7 +126,7 @@ func _loss_event(view: Dictionary, row: Dictionary) -> String:
 	for key in ["actor_id", "action_id", "tick", "threat"]:
 		if hit.get(key) != fatal[key]:
 			return line
-	if _sign.present(view, row.hero_id):
+	if ticks != null and _sign.present(view, row.hero_id):
 		line += "\nБлок %d · потеря здоровья %d" % [hit.blocked, hit.damage]
 	return line
 
