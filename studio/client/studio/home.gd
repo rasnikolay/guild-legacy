@@ -29,6 +29,7 @@ var _equipment: Label
 var _pace: Label
 var _info: Label
 var _buttons := {}
+var _settings: Button
 var _mute: Button
 var _weather: Button
 var _place: Button
@@ -110,6 +111,7 @@ func _ready() -> void:
 	add_child(_mute)
 	_mute.position = Vector2(1064,24)
 	_mute.toggled.connect(mute_changed.emit)
+	_settings = _make_button("Settings", "Настройки", Rect2(580,650,156,46),false)
 	_zoom_down = _make_button("ZoomOut","−",Rect2(748,650,44,46),false)
 	_zoom_reset = _make_button("ZoomReset","100%",Rect2(794,650,78,46),false)
 	_zoom_up = _make_button("ZoomIn","+",Rect2(874,650,44,46),false)
@@ -337,7 +339,7 @@ func _input(event: InputEvent) -> void:
 		[_buttons.bag, _buttons.gear], [_buttons.progress, _buttons.receipt], [_buttons.trial, _buttons.journal]]
 	for i in runs.buttons.size():
 		rows[i + 1].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])
-	rows.append([_zoom_down, _zoom_reset, _zoom_up, _place, _weather])
+	rows.append([_settings, _zoom_down, _zoom_reset, _zoom_up, _place, _weather])
 	Navigation.link(rows)
 	if Navigation.move(get_viewport().gui_get_focus_owner(), event.keycode):
 		get_viewport().set_input_as_handled()
@@ -378,7 +380,7 @@ func set_busy(busy: bool) -> void:
 	_about.disabled = heroes.disabled
 	for op in _buttons:
 		_buttons[op].disabled = busy or (_storage_hold and op not in ["begin", "bag", "saves"])
-	for control: Button in [_zoom_down,_zoom_reset,_zoom_up,_place,_weather]:
+	for control: Button in [_settings, _zoom_down,_zoom_reset,_zoom_up,_place,_weather]:
 		control.disabled=busy
 
 

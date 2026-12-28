@@ -3,6 +3,11 @@ extends Control
 # В обычном запуске студия никогда не ищет и не открывает каталоги R01.
 # Тест передаёт пустой изолированный корень до добавления узла в дерево.
 var studio_root := ProjectSettings.globalize_path("user://r02-studio-v4")
+# Внешние пробы сами задают размер viewport, кроме пробы восстановления.
+var restore_window := false
+var _preferences := preload("res://studio/window_preferences.gd").new()
+var _settings := preload("res://studio/settings.gd").new()
+var _settings_origin: Control
 var muted := false
 var page := "home"
 var pending := ""
@@ -76,7 +81,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	get_tree().root.close_requested.connect(_quit)
 	$Outdoors.home = true
-	$Ambience.set_muted(muted)
+	_setup_settings()
 	$Home.reports.find_requested.connect(_open_list_find)
 	$Home.reports.selected.connect(_read_report)
 	$Home.runs.observe.connect(_observe)
@@ -150,9 +155,53 @@ func _ready() -> void:
 	_send({"op":"init","root":studio_root})
 
 
+func _setup_settings() -> void:
+	add_child(_preferences)
+	var path := studio_root.get_base_dir().path_join("studio-settings.cfg")
+	_preferences.setup(path, restore_window or get_tree().current_scene == self or studio_root == ProjectSettings.globalize_path("user://r02-studio-v4"))
+	_settings.name = "Settings"
+	add_child(_settings)
+	_settings.hide()
+	_settings.setup(_preferences.config, $Ambience, muted)
+	_settings.changed.connect(_change_settings)
+	for slider: HSlider in _settings._levels.values():
+		slider.drag_ended.connect(_preferences.flush.unbind(1))
+	_settings.fullscreen_requested.connect(_preferences.set_fullscreen)
+	_preferences.saved.connect(_settings.saved)
+	_settings.closed.connect(_close_settings)
+	$Home._settings.pressed.connect(_open_settings.bind($Home))
+	$Saves._settings.pressed.connect(_open_settings.bind($Saves))
+
+
+func _open_settings(origin: Control) -> void:
+	if _settings_origin != null or not origin.is_visible_in_tree() or _closing or not pending.is_empty():
+		return
+	_settings_origin = origin
+	origin.hide()
+	_settings.open(_preferences.fullscreen())
+
+
+func _change_settings() -> void:
+	muted = _settings.muted
+	$Home._mute.set_pressed_no_signal(muted)
+	_preferences.schedule()
+
+
+func _close_settings() -> void:
+	if _settings_origin == null:
+		return
+	var origin := _settings_origin
+	_settings_origin = null
+	_settings.hide()
+	_preferences.flush()
+	origin.show()
+	var button: Button = $Home._settings if origin == $Home else $Saves._settings
+	button.grab_focus()
+
+
 func _input(event: InputEvent) -> void:
 	# Во время чтения записи экран боя ещё не получает клавиши.
-	if _closing or not _leaving.is_empty() or snapshot.get("away_pending", false):
+	if _settings_origin != null or _closing or not _leaving.is_empty() or snapshot.get("away_pending", false):
 		return
 	if pending in ["begin","depart","preset_depart","observe"] or (page == "fight" and $Fight.between_rooms()):
 		if $Fight.request_entry_speed(event):
@@ -160,7 +209,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if _closing or _quit_after_save or not pending.is_empty() or page in ["saves", "blocked"]:
+	if _settings_origin != null or _closing or _quit_after_save or not pending.is_empty() or page in ["saves", "blocked"]:
 		return
 	if snapshot.get("storage_hold", false) or snapshot.get("away_pending", false):
 		return
@@ -238,7 +287,7 @@ func _settled(answer: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
-	if _closing:
+	if _closing or _settings_origin != null:
 		return
 	if _quit_after_save and pending.is_empty():
 		_quit()
@@ -1390,7 +1439,7 @@ func _reveal() -> void:
 
 func _sound(value: bool) -> void:
 	muted=value
-	$Ambience.set_muted(muted)
+	_settings.set_muted(value)
 
 
 func _battle_failed(text: String) -> void:
@@ -1424,6 +1473,8 @@ func _blocked(text: String) -> void:
 func _quit() -> void:
 	if _closing:
 		return
+	if _settings_origin != null:
+		_settings.leave()
 	if page == "fight" and pending.is_empty():
 		$Fight.finish_if_settling()
 		if page == "blocked":
@@ -1445,6 +1496,7 @@ func _quit() -> void:
 		_send({"op":"home"})
 		return
 	_closing=true
+	_preferences.flush()
 	$Fight.stop()
 	_sound(true)
 	_bridge=null

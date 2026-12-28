@@ -33,7 +33,7 @@ func setup(path: String, manage_window: bool) -> void:
 		_place()
 	if config.get_value("window", "fullscreen", false) == true:
 		_window.mode = Window.MODE_FULLSCREEN
-	_window.size_changed.connect(_resize)
+	_window.size_changed.connect(schedule)
 
 
 func _place() -> void:
@@ -65,7 +65,7 @@ func set_fullscreen(enabled: bool) -> void:
 	_write()
 
 
-func _resize() -> void:
+func schedule() -> void:
 	_delay.start()
 
 
@@ -78,6 +78,11 @@ func _capture() -> void:
 
 
 func flush() -> void:
+	if _switching and _window != null:
+		var actual := _window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+		if actual != fullscreen() and not _delay.is_stopped():
+			_write()
+			return
 	_delay.stop()
 	_switching = false
 	_capture()

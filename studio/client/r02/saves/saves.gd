@@ -15,6 +15,7 @@ const MAIN := Rect2(648, 530, 576, 52)
 @onready var _notice: RichTextLabel = $Board/Notice
 @onready var _file: FileDialog = $File
 
+var _settings := Button.new()
 var _hint: Label
 var _count: Label
 var _empty: Label
@@ -60,6 +61,11 @@ func _ready() -> void:
 	_open = _board.action("Открыть кампанию", MAIN, _request_row.bind("open"), true)
 	_confirm = _board.action("Создать отдельную копию", MAIN, _confirm_copy, true)
 	_back = _board.action("", Rect2(40, 638, 48, 44), _return)
+	_board.add_child(_settings)
+	_settings.text = "Настройки"
+	_settings.position = Vector2(1064, 638)
+	_settings.size = Vector2(160, 44)
+	GuildUI.button(_settings, "secondary")
 	_build_form()
 	_back.tooltip_text = "Назад · Esc"
 	GuildUI.button(_back, "back")
@@ -184,6 +190,9 @@ func _controls() -> void:
 	for button in _buttons:
 		button.disabled = busy or not browsing
 		button.modulate.a = 0.65 if button.disabled else 1.0
+	_notice.offset_right = 1040 if browsing else 1248
+	_settings.visible = browsing
+	_settings.disabled = busy
 	_new.disabled = busy or not browsing
 	_import.disabled = busy or not browsing
 	_open.visible = has_row
@@ -428,7 +437,7 @@ func _cycle(step: int) -> void:
 	if _creating:
 		order.append(_guild)
 		order.append(_founder)
-	for button: Button in [_open, _backup, _export, _new, _import, _create, _confirm, _back]:
+	for button: Button in [_open, _backup, _export, _new, _import, _create, _confirm, _back, _settings]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	var index := order.find(get_viewport().gui_get_focus_owner())
@@ -444,7 +453,7 @@ func _input(event: InputEvent) -> void:
 	var owner := get_viewport().gui_get_focus_owner()
 	if event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN] and not (owner is LineEdit and event.keycode in [KEY_LEFT, KEY_RIGHT]):
 		var selected: Button = _buttons[_index] if _index >= 0 else null
-		Navigation.link([[selected, _backup, _export], [_guild], [_founder], [_new, _import, _open, _create, _confirm], [_back]])
+		Navigation.link([[selected, _backup, _export], [_guild], [_founder], [_new, _import, _open, _create, _confirm], [_back, _settings]])
 		if owner != null and owner == selected and event.keycode in [KEY_UP, KEY_DOWN]:
 			if event.keycode == KEY_DOWN and _index + 1 == _buttons.size():
 				_new.grab_focus()
