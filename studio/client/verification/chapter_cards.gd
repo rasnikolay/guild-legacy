@@ -1,5 +1,9 @@
 extends "res://verification/chapter_loot.gd"
 
+# По обе стороны 700 мс оставляем запас на границу кадра.
+const BEFORE := 0.64
+const AFTER := 0.78
+
 
 func _move(point: Vector2) -> void:
 	var event := InputEventMouseMotion.new()
@@ -33,11 +37,20 @@ func _matches(card, row: Dictionary) -> bool:
 			"прогноз без номера")
 
 
+func _delayed(icon: Button, card, row: Dictionary) -> bool:
+	if not _check(not card.visible,"подсказка не открывается сразу"): return false
+	await create_timer(BEFORE).timeout
+	if not _check(not card.visible,"до 700 мс карточки ещё нет"): return false
+	await create_timer(AFTER-BEFORE).timeout
+	return _check(card.source==icon and not card.pinned,"после 700 мс показан выбранный значок") and _matches(card,row)
+
+
 func _mouse_card(icon: Button, card, row: Dictionary) -> bool:
 	_move(Vector2(3,3))
+	# После перестроения фокус мог вернуться на значок до наведения.
+	if icon.has_focus(): icon.release_focus()
 	_move(_bounds(icon).get_center())
-	await process_frame
-	if not _matches(card,row): return false
+	if not await _delayed(icon,card,row): return false
 	var from := _bounds(icon).get_center()
 	var to := _bounds(card).get_center()
 	for i in range(1,7):
@@ -60,8 +73,7 @@ func _mouse_card(icon: Button, card, row: Dictionary) -> bool:
 
 func _keyboard_card(icon: Button, card, row: Dictionary) -> bool:
 	_key(KEY_TAB)
-	await process_frame
-	if not _check(icon.has_focus() and not card.pinned,"предпросмотр с клавиатуры") or not _matches(card,row): return false
+	if not _check(icon.has_focus(),"фокус значка") or not await _delayed(icon,card,row): return false
 	_key(KEY_ENTER)
 	if not _check(card.pinned and card.get_node("Close").has_focus(),"Enter закрепляет, фокус на крестике"): return false
 	_key(KEY_ESCAPE)
@@ -76,27 +88,62 @@ func _row_hint(row: Button) -> Rect2:
 	return Rect2()
 
 
-func _stationary_pointer(modal, chosen: Dictionary, early: bool) -> bool:
+func _stationary_pointer(modal, chosen: Dictionary, early: bool, wait_for_preview := false) -> bool:
 	var sheet: Control=modal.sheet
 	var other: Button=sheet.get_node("Item3")
 	_move(Vector2(4,4))
 	sheet.get_node("Item0").grab_focus()
 	if not _check(sheet.get_node("Item0").has_focus(),"фокус первой строки до наведения"): return false
 	_move(_bounds(other).position+Vector2(12,9))
-	await create_timer(0.12 if early else 0.7).timeout
+	await create_timer(0.12 if early else AFTER).timeout
 	if not _check(root.gui_get_hovered_control()==other and _row_hint(other).has_area()!=early,
 			"курсор на другой строке, подсказка ожидается или уже видна"): return false
 	# Видимую подсказку проверяем в том же кадре. Для ожидающей
 	# выдерживаем паузу между клавишами, не перемещая указатель.
 	_key(KEY_TAB)
 	if not _check(not _row_hint(other).has_area(),"подсказка исчезла при смене фокуса"): return false
-	if early: await create_timer(0.10).timeout
+	if wait_for_preview:
+		await create_timer(BEFORE).timeout
+		if not _check(not modal.card.visible and not _row_hint(other).has_area(),"старый таймер строки отменён сразу по Tab"): return false
+		await create_timer(AFTER-BEFORE).timeout
+		if not _matches(modal.card,chosen) or not _check(not _row_hint(other).has_area(),"новый номер до Enter"): return false
+	elif early:
+		await create_timer(0.10).timeout
 	_key(KEY_ENTER)
-	if not _check(modal.card.pinned and not _row_hint(other).has_area(),"чужой номер не закрывает выбранный"): return false
-	await create_timer(0.7).timeout
+	if not _check(modal.card.pinned and modal.card.source==sheet.get_node("Icon1")
+			and not _row_hint(other).has_area(),"Enter сразу закрепил выбранный номер"): return false
+	await create_timer(AFTER).timeout
 	if not _matches(modal.card,chosen) or not _check(not _row_hint(other).has_area(),"после закрепления нет подсказки другой строки"): return false
 	_key(KEY_ESCAPE)
 	return _check(sheet.get_node("Icon1").has_focus(),"возврат к выбранной вещи без движения мыши")
+
+
+func _switch_preview(modal, chosen: Dictionary) -> bool:
+	var sheet: Control=modal.sheet
+	var first: Button=sheet.get_node("Icon0")
+	var next: Button=sheet.get_node("Icon1")
+	_move(_bounds(first).get_center())
+	await create_timer(0.12).timeout
+	_move(_bounds(next).get_center())
+	if not await _delayed(next,modal.card,chosen): return false
+	_move(_bounds(first).get_center())
+	if not _check(not modal.card.visible,"старая карточка ушла при смене значка"): return false
+	await create_timer(0.12).timeout
+	_move(Vector2(3,3))
+	await create_timer(AFTER).timeout
+	if not _check(not modal.card.visible,"уход со значка отменил ожидание"): return false
+	sheet.get_node("Item0").grab_focus()
+	_key(KEY_TAB)
+	await create_timer(0.12).timeout
+	_key(KEY_TAB)
+	await create_timer(AFTER).timeout
+	if not _check(sheet.get_node("Item1").has_focus() and not modal.card.visible,"уход фокуса отменил ожидание"): return false
+	_move(_bounds(next).get_center())
+	await create_timer(0.12).timeout
+	if not _tap(next) or not _check(modal.card.pinned and modal.card.source==next,"щелчок не ждёт таймера"): return false
+	_key(KEY_ESCAPE)
+	await create_timer(AFTER).timeout
+	return _check(next.has_focus() and not modal.card.visible,"после Esc отложенная карточка не вернулась")
 
 
 func _long_win_numbers(sheet: Control) -> bool:
@@ -143,6 +190,8 @@ func _identities() -> bool:
 			await _resize(width,scale)
 			for early in [false,true]:
 				if not await _stationary_pointer(modal,view.receipt.loot[1],early): return false
+			if not await _stationary_pointer(modal,view.receipt.loot[1],true,true): return false
+			if not await _switch_preview(modal,view.receipt.loot[1]): return false
 			sheet.get_node("Item0").grab_focus()
 			if not await _keyboard_card(icon,modal.card,view.receipt.loot[1]): return false
 			if not await _mouse_card(icon,modal.card,view.receipt.loot[1]): return false
@@ -204,15 +253,20 @@ func _predictions() -> bool:
 		var rows: Array=screen.view.entries[n-1].drops
 		for i in rows.size():
 			_key(KEY_TAB)
+			_key(KEY_ENTER)
+			if not _check(modal.card.pinned,"явный просмотр прогноза без задержки"): return false
 			await process_frame
 			if not _matches(modal.card,rows[i]): return false
-		_key(KEY_ESCAPE)
+			_key(KEY_ESCAPE)
 		_key(KEY_ESCAPE)
 	screen._pick(10)
 	return _check(game.snapshot==before and game.pending=="","прогноз всех рубежей без боя")
 
 
 func _run() -> void:
+	# В этой проверке ждём реальные интервалы подсказок в четырёх раскладках.
+	deadline=Time.get_ticks_msec()+90000
+	if not _check(is_equal_approx(ProjectSettings.get_setting("gui/timers/tooltip_delay_sec",0.7),0.7),"общая задержка 700 мс"): return
 	if not await _start() or not await _prepare(): return
 	screen=game.get_node("Chapters")
 	gear=game.get_node("Gear")

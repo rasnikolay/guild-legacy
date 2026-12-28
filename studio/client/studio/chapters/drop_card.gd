@@ -9,7 +9,10 @@ const GAP := 6
 var source: Button
 var pinned := false
 var _returning := false
-var _delay := Timer.new()
+var _waiting: Button
+var _row := {}
+var _preview_timer := Timer.new()
+var _leave_timer := Timer.new()
 var _close: Button
 var _hint: Label
 
@@ -19,11 +22,15 @@ func _ready() -> void:
 	focus_mode=FOCUS_NONE
 	mouse_default_cursor_shape=CURSOR_POINTING_HAND
 	hide()
-	add_child(_delay)
-	_delay.one_shot=true
-	_delay.wait_time=0.28
-	_delay.timeout.connect(dismiss)
-	mouse_entered.connect(_delay.stop)
+	add_child(_preview_timer)
+	_preview_timer.one_shot=true
+	_preview_timer.timeout.connect(_reveal)
+	# Небольшой зазор между значком и уже открытой карточкой.
+	add_child(_leave_timer)
+	_leave_timer.one_shot=true
+	_leave_timer.wait_time=0.28
+	_leave_timer.timeout.connect(dismiss)
+	mouse_entered.connect(_leave_timer.stop)
 	mouse_exited.connect(_leave)
 	pressed.connect(_pin)
 	get_parent_control().resized.connect(place)
@@ -48,20 +55,31 @@ func icon(parent: Control, id: String, at: Vector2, row: Dictionary) -> Button:
 	if row.has("item_id"): b.accessibility_name+=" · №"+row.item_id
 	_portrait(b,Rect2(3,3,38,38),item)
 	b.mouse_entered.connect(_preview.bind(b,row))
-	b.mouse_exited.connect(_leave)
+	b.mouse_exited.connect(_leave.bind(b))
 	b.focus_entered.connect(_preview.bind(b,row))
-	b.focus_exited.connect(_leave)
+	b.focus_exited.connect(_leave.bind(b))
 	return b
 
 
-func _leave() -> void:
-	if visible and not pinned: _delay.start()
+func _leave(b: Button=null) -> void:
+	if b!=null and b==_waiting:
+		dismiss()
+	elif visible and not pinned and (b==null or b==source) and _leave_timer.is_inside_tree():
+		_leave_timer.start()
 
 
 func _preview(b: Button, row: Dictionary) -> void:
 	if _returning or pinned or not b.is_visible_in_tree(): return
-	_delay.stop()
-	if source==b: return
+	_leave_timer.stop()
+	if source==b or _waiting==b: return
+	dismiss()
+	_clear_row_hint(b)
+	_waiting=b
+	_row=row
+	_preview_timer.start(ProjectSettings.get_setting("gui/timers/tooltip_delay_sec",0.7))
+
+
+func _clear_row_hint(b: Button) -> void:
 	# При переходе клавиатурой Godot убирает подсказку другой строки
 	# только в конце кадра. Скрываем её до появления нового номера.
 	var hovered := get_viewport().gui_get_hovered_control()
@@ -72,6 +90,19 @@ func _preview(b: Button, row: Dictionary) -> void:
 		# Сбрасываем его в этом же кадре, сохраняя подсказку для следующего наведения.
 		hovered.hide()
 		hovered.show()
+
+
+func _reveal() -> void:
+	if not is_instance_valid(_waiting) or not _waiting.is_visible_in_tree():
+		dismiss()
+		return
+	_show_card(_waiting,_row)
+
+
+func _show_card(b: Button, row: Dictionary) -> void:
+	_cancel_preview()
+	_clear_row_hint(b)
+	if source==b: return
 	source=b
 	_fill(row)
 	place()
@@ -79,22 +110,28 @@ func _preview(b: Button, row: Dictionary) -> void:
 
 
 func _activate(parent: Control, id: String, row: Dictionary) -> void:
-	pinned=false
-	_preview(parent.get_node(NodePath(id)),row)
+	_show_card(parent.get_node(NodePath(id)),row)
 	_pin()
 
 
 func _pin() -> void:
 	if not visible: return
 	pinned=true
-	_delay.stop()
+	_leave_timer.stop()
 	_hint.text="Карточка закреплена  ·  Esc"
 	_hint.add_theme_color_override("font_color",UI.GOLD)
 	_close.grab_focus()
 
 
+func _cancel_preview() -> void:
+	_preview_timer.stop()
+	_waiting=null
+	_row={}
+
+
 func dismiss(restore := false) -> void:
-	_delay.stop()
+	_cancel_preview()
+	_leave_timer.stop()
 	pinned=false
 	var previous := source
 	source=null
@@ -106,7 +143,10 @@ func dismiss(restore := false) -> void:
 
 
 func _input(e: InputEvent) -> void:
-	if not is_visible_in_tree(): return
+	if not is_visible_in_tree():
+		if _waiting and e is InputEventKey and e.pressed and e.keycode in [KEY_ESCAPE,KEY_TAB,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:
+			_cancel_preview()
+		return
 	if e is InputEventKey and e.pressed:
 		if e.keycode==KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
@@ -133,7 +173,7 @@ func place() -> void:
 
 func _fill(row: Dictionary) -> void:
 	for child in get_children():
-		if child==_delay: continue
+		if child==_preview_timer or child==_leave_timer: continue
 		remove_child(child)
 		child.queue_free()
 	var item: Dictionary=row.item
@@ -149,7 +189,7 @@ func _fill(row: Dictionary) -> void:
 	_close=UI.button(self,"Close",Rect2(WIDTH-54,10,44,44),"×",dismiss.bind(true),"plain")
 	_close.accessibility_name="Закрыть карточку"
 	_close.add_theme_font_size_override("font_size",26)
-	_close.mouse_entered.connect(_delay.stop)
+	_close.mouse_entered.connect(_leave_timer.stop)
 	_close.mouse_exited.connect(_leave)
 	var y := 76
 	UI.line(self,Rect2(16,y,WIDTH-32,1),UI.BRONZE)
