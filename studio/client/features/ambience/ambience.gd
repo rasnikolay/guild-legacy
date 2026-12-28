@@ -11,11 +11,17 @@ var _rainfall := 0.0
 var _detail := AudioStreamPlayer.new()
 var _place := "silent"
 var _muted := false
+var _silent_scene := false
 var _paused := false
 var _step := 0
 
 
 func _ready() -> void:
+	# Headless scene checks can free the tree without the normal quit fade.
+	# Keep standalone mixer checks (no scene owner) on the real playback path.
+	_silent_scene = owner != null and DisplayServer.get_name() == "headless"
+	if _silent_scene:
+		_muted = true
 	_home.stream = Clips.HEARTH
 	_dungeon.stream = Clips.DRAFT
 	_rain.stream = Clips.SHOWER
@@ -34,6 +40,8 @@ func set_place(place: String) -> void:
 
 
 func set_muted(value: bool) -> void:
+	if _silent_scene:
+		return
 	if value != _muted:
 		_muted = value
 		_switch_background()
