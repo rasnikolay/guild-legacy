@@ -3,6 +3,7 @@ extends Control
 const VALLEY := preload("res://r02/landscapes/valley.png")
 const GLOW := preload("res://features/room_details/light.svg")
 const Landmark := preload("res://r02/landscapes/landmark.gd")
+const Ledger := preload("res://r02/insignia/ledger.gd")
 const INK := Color("102330")
 const LIGHT := Color("ffdb8d")
 const NONE := Vector2(-100,-100)
@@ -185,7 +186,7 @@ func _pin(at: Vector2, id: int, caption: String, chosen: bool) -> void:
 	if chosen:
 		if not entrance:
 			draw_circle(at,30,Color("334758"))
-		draw_polyline(PackedVector2Array([at+Vector2(-9,-54),at+Vector2(0,-45),at+Vector2(9,-54)]),LIGHT,4,true)
+		_selection(at)
 	if entrance:
 		_gate(at)
 	elif not (chosen and id == 10 and Landmark.harbor(self, _departure, at)):
@@ -203,6 +204,25 @@ func _pin(at: Vector2, id: int, caption: String, chosen: bool) -> void:
 	if chosen:
 		draw_line(at+Vector2(-half,73),at+Vector2(half,73),LIGHT,2)
 	draw_string(font,at+Vector2(-88,64),caption,HORIZONTAL_ALIGNMENT_CENTER,176,px,LIGHT if chosen else Color.WHITE)
+
+
+func _selection(at: Vector2) -> void:
+	# The inner ring belongs to keyboard focus. The outside stitch belongs
+	# to the inspected departure, never to the last victory or a hover.
+	var danger: Variant = _departure.get("danger")
+	var raised := _id(_departure.get("difficulty")) == 1 and _id(_departure.get("id")) >= 0
+	if not raised or not danger is String or danger.strip_edges().is_empty():
+		draw_polyline(PackedVector2Array([at+Vector2(-9,-54),at+Vector2(0,-45),
+				at+Vector2(9,-54)]),LIGHT,4,true)
+		return
+	for side: float in [0.0, PI]:
+		for i in range(-3,4):
+			var angle := side + i * 0.32
+			draw_arc(at, 44, angle - 0.115, angle + 0.115, 6, INK, 5, true)
+			draw_arc(at, 44, angle - 0.10, angle + 0.10, 6, LIGHT, 2.5, true)
+	var shield := Ledger.icon("shield", true)
+	if shield != null:
+		draw_texture_rect(shield, Rect2(at - Vector2(11,63), Vector2(22,22)), false)
 
 
 func _gate(at: Vector2) -> void:
