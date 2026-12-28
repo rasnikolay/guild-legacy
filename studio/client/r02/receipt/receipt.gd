@@ -295,6 +295,28 @@ func _ready() -> void:
 
 
 # Одна выбранная цель и одна конкретная вещь. Предложение без цели сюда не попадает.
+func _issued_metal(view: Dictionary, node: Dictionary) -> Dictionary:
+	if (view.get("won") != true or view.get("goal_met") != false or view.get("has_find") != true
+			or not view.get("salvage_find") is Dictionary or view.get("bonus",false)
+			or view.get("order","") != "" or view.get("repeat",false) or view.get("set_target") is Dictionary):
+		return {}
+	var find: Dictionary = view.salvage_find
+	for field in ["run_id","attempt_id","find_id"]:
+		if not _positive_id(view.get(field)):
+			return {}
+	var metal := preload("res://r02/insignia/goal_strip.gd")._amount(find,"metal")
+	if (metal <= 0 or find.get("item_id") != view.find_id or find.get("focus_id") != node.id
+			or not find.get("remaining") is Dictionary):
+		return {}
+	for field in ["gold","metal"]:
+		var left: Variant = find.remaining.get(field)
+		if not left is String or not left.is_valid_int() or str(int(left)) != left or int(left) < 0:
+			return {}
+	return {"id":node.id, "item_id":view.find_id, "metal":metal, "cost":node.cost, "have":node.have,
+		"effect":node.effect, "direct":true, "remaining":find.remaining,
+		"run_id":view.run_id, "attempt_id":view.attempt_id}
+
+
 func metal_candidate(view: Dictionary) -> Dictionary:
 	if not view.get("focus") is Dictionary:
 		return {}
@@ -303,6 +325,8 @@ func metal_candidate(view: Dictionary) -> Dictionary:
 		return {}
 	if int(node.missing.gold) != 0 or int(node.missing.metal) != 1:
 		return {}
+	if view.get("goal_selected") == true:
+		return _issued_metal(view,node)
 	var source: Dictionary = node.source
 	if source.get("kind") != "salvage" or int(source.get("metal", 0)) <= 0:
 		return {}
@@ -568,8 +592,13 @@ func _show_study(view: Dictionary) -> void:
 	_metal.visible = not metal_goal.is_empty()
 	if _metal.visible:
 		_metal.text = "Проверить разбор №%s · +%d металла" % [metal_goal.item_id, metal_goal.metal]
-		_metal.tooltip_text = view.focus.source.text
-		_study.text += "\n" + view.focus.source.text
+		if metal_goal.has("remaining"):
+			_metal.tooltip_text = "Другая находка №%s. После разбора и отдельной оплаты «%s» останется %s золота и %s металла." % [
+				metal_goal.item_id, view.focus.title, metal_goal.remaining.gold, metal_goal.remaining.metal]
+		else:
+			_metal.tooltip_text = view.focus.source.text
+		_metal.accessibility_description = _metal.tooltip_text
+		_study.text += "\n" + _metal.tooltip_text
 	if not _study_origin.is_empty():
 		research_id = _study_origin.id
 		%Develop.text = "К условиям · " + _study_origin.title
@@ -586,7 +615,7 @@ func refresh_focus(focus: Dictionary) -> void:
 		if not _has_focus_goal and focus.is_empty():
 			return
 		var restore := _metal.has_focus() or _training.has_focus()
-		_show_study({"focus":null if focus.is_empty() else focus,
+		_show_study({"focus":null if focus.is_empty() else focus, "goal_selected":_attempt.get("goal_selected",false),
 			"contribution_enabled":_attempt.get("contribution_enabled", false)})
 		_training.hide()
 		_arrange_actions(_attempt.won, _attempt.get("has_find", true))

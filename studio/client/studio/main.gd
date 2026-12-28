@@ -72,6 +72,7 @@ var _picking_item := false
 var _trial_from_gear := false
 var _receipt_node := ""
 var _receipt_check := {}
+var _find_origins := {}
 var _salvage_research := {}
 var _study_message := ""
 var _route_nodes := {}
@@ -496,6 +497,20 @@ func _process(delta: float) -> void:
 				return
 		_navigate(after)
 		return
+	if op == "report" and page == "receipt" and _receipt_check.has("run_id"):
+		var check := _receipt_check
+		_receipt_check = {}
+		if ok and answer.get("page") == "receipt" and _issued_candidate(answer.view,answer.home) == check:
+			_skill_travel("salvage",check)
+			return
+		if ok:
+			_delayed_error = "Условия изменились. Проверьте свежий итог."
+			if answer.get("page") == "receipt":
+				if (answer.home.get("campaign_id") != check.campaign_id or answer.view.get("run_id") != check.run_id
+						or answer.view.get("attempt_id") != check.attempt_id):
+					_send({"op":"home"})
+					return
+				answer.view.erase("salvage_find")
 	if op == "report" and page == "receipt" and not _peer_report.is_empty() and _peer_report.phase != "shown":
 		if _receive_peer(answer):
 			return
@@ -670,6 +685,22 @@ func _process(delta: float) -> void:
 			if action.id == _receipt_node and action.get("available", false) and not action.key.is_empty():
 				_send({"op":"skill_preview", "key":action.key})
 				return
+	if page == "bag" and _salvage_research.has("run_id"):
+		var find := _salvage_research
+		if op == "bag" and destination == "bag":
+			_send({"op":"home"})
+			return
+		if op == "home" and destination == "home":
+			if (not answer.home.get("away_pending",false) and _same_salvage_account(answer.home)
+					and answer.home.get("reports",[]).any(func(row): return row.id == find.run_id and row.get("attempt_id") == find.attempt_id)):
+				_send({"op":"report","run_id":find.run_id})
+				return
+			_delayed_error = "Итог изменился. Откройте его заново."
+		if op == "report" and (destination != "receipt" or _issued_candidate(answer.view,answer.home) != find):
+			_salvage_research = {}
+			_delayed_error = "Находка или цель изменилась. Откройте свежий итог."
+			_send({"op":"home"})
+			return
 	if destination == "bag" and not _salvage_research.is_empty():
 		var direct: bool = _salvage_research.get("direct", false)
 		if direct and op in ["bag","salvage_preview"] and not _same_salvage_account(answer.home):
@@ -679,7 +710,7 @@ func _process(delta: float) -> void:
 		if (page == "progress" or (page == "receipt" and direct)) and op == "bag":
 			for row in answer.view.rows:
 				if row.id == _salvage_research.item_id and row.can_salvage and row.reason.is_empty():
-					if direct and int(row.metal) != _salvage_research.metal:
+					if direct and row.metal != _salvage_research.metal:
 						break
 					_send({"op":"salvage_preview", "ids":[row.id]})
 					return
@@ -688,7 +719,8 @@ func _process(delta: float) -> void:
 			return
 		if direct and answer.view.get("offer") is Dictionary:
 			var offer: Dictionary = answer.view.offer
-			if answer.view.code != "preview" or offer.ids != [_salvage_research.item_id] or int(offer.metal) != _salvage_research.metal:
+			if (answer.view.code != "preview" or offer.get("ids") != [_salvage_research.item_id]
+					or offer.get("metal") != _salvage_research.metal or offer.get("key","").is_empty()):
 				_study_message = "Состав или цена изменились. Проверьте источник заново."
 				_send({"op":"progress"})
 				return
@@ -768,6 +800,8 @@ func _process(delta: float) -> void:
 	if op == "orders" and page == "map":
 		$Map.receive_orders(answer.get("view", {}) if destination == "orders" else {})
 		return
+	if page == "map" and op == "depart" and destination in ["home","fight"]:
+		_remember_find(answer.home)
 	if page == "map" and op == "depart" and destination in ["home", "fight"] and _forecast.has("attempt"):
 		for run in answer.home.get("runs", []):
 			if not snapshot.get("runs", []).any(func(old): return old.id == run.id):
@@ -882,6 +916,12 @@ func _send(request: Dictionary) -> void:
 		return
 	if not pending.is_empty() or _closing:
 		return
+	if page == "bag" and request.op == "confirm" and _salvage_research.has("run_id"):
+		var offer: Dictionary = $Bag._offer
+		if (not _same_salvage_account(snapshot) or offer.get("ids") != [_salvage_research.item_id]
+				or offer.get("metal") != _salvage_research.metal or request.get("key") != offer.get("key")):
+			_study_message = "Условия изменились. Разбор отменён."
+			request = {"op":"progress"}
 	if page == "gear" and request.op == "confirm" and not _pair_trial.is_empty():
 		var trial: Dictionary = _pair_trial.address
 		var sets = $Gear._sets
@@ -1261,9 +1301,46 @@ func _replace_target(item: Dictionary) -> void:
 	_send({"op":"replace_target", "key":item.key})
 
 
+func _remember_find(home: Dictionary) -> void:
+	for id in _find_origins.keys():
+		if not (home.get("runs",[]) + home.get("reports",[])).any(func(row): return row.id == id):
+			_find_origins.erase(id)
+	for run in home.get("runs",[]):
+		if snapshot.get("runs",[]).any(func(old): return old.id == run.id):
+			continue
+		_find_origins[run.id] = {"campaign":snapshot.get("campaign_id"), "attempt":run.get("attempt_id"),
+			"focus":$Map._intent.get("research",{}).duplicate(true)}
+
+
+func _issued_candidate(view: Dictionary, home: Dictionary) -> Dictionary:
+	if not view.get("salvage_find") is Dictionary or view.get("goal_selected") != true:
+		return {}
+	var goal: Dictionary = $Receipt.metal_candidate(view)
+	if not goal.has("run_id") or goal.run_id != _report_id:
+		return {}
+	for field in ["campaign_id","revision"]:
+		if not home.get(field) is String or home[field].is_empty():
+			return {}
+		goal[field] = home[field]
+	# После перезапуска доступна только текущая цель из проверенного итога.
+	var origin: Dictionary = _find_origins.get(goal.run_id,{})
+	if not origin.is_empty() and (origin.campaign != goal.campaign_id or origin.attempt != goal.attempt_id
+			or origin.focus != {"id":goal.id,"cost":goal.cost}):
+		return {}
+	return goal
+
+
 func _review_metal() -> void:
 	_receipt_check = $Receipt.metal_goal.duplicate(true)
-	_send({"op":"progress"})
+	if _receipt_check.has("run_id"):
+		_receipt_check = _issued_candidate($Receipt._attempt,snapshot)
+		if _receipt_check.is_empty():
+			$Receipt.show_error("Откройте свежий итог для проверки находки.")
+			return
+		_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
+		_send({"op":"report","run_id":_receipt_check.run_id})
+	elif not _receipt_check.is_empty():
+		_send({"op":"progress"})
 
 
 static func _study_origin(goal: Dictionary, home: Dictionary) -> Dictionary:
@@ -1295,6 +1372,9 @@ func _research_from_report() -> void:
 
 
 func _same_salvage_account(home: Dictionary) -> bool:
+	if _salvage_research.has("run_id") and (home.get("campaign_id") != _salvage_research.campaign_id
+			or home.get("revision") != _salvage_research.revision):
+		return false
 	var have: Dictionary = _salvage_research.have
 	var owner: Variant = _salvage_research.get("context",{}).get("guild_hero")
 	if not home.has_all(["gold","metal"]):
@@ -1718,6 +1798,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		$Bag.clear_storage()
 		$Progress.path_choices().clear()
 		_route_nodes.clear()
+		_find_origins.clear()
 		_review_runs.clear()
 		_source_trip = {}
 		_workshop_trips.clear()
@@ -1740,6 +1821,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_desired_run = {}
 		_skill_goal = {}
 		_skill_return = ""
+	var back_to_find: bool = former == "bag" and next == "receipt" and _salvage_research.has("run_id")
 	if next not in ["bag", "progress"]:
 		_salvage_research = {}
 	if next != "progress":
@@ -1887,7 +1969,12 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				target = _receipt_node
 				_receipt_node = ""
 			elif not _salvage_research.is_empty():
-				target = _salvage_research.id
+				if _salvage_research.has("run_id") and (snapshot.get("campaign_id") != _salvage_research.campaign_id
+						or not answer.view.get("focus") is Dictionary or answer.view.focus.id != _salvage_research.id
+						or answer.view.focus.cost != _salvage_research.cost):
+					_study_message = "Цель изменилась. Проверьте текущие условия."
+				else:
+					target = _salvage_research.id
 				study_context = _salvage_research.get("context",{})
 				answer.view.message = _study_message
 				_study_message = ""
@@ -1965,6 +2052,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					"preparation":snapshot.revision}
 			elif not origin.is_empty() and answer.view.get("run_id") == _report_id and not answer.get("running",false):
 				answer.view.study_origin = origin
+			if answer.view.has("salvage_find") and _issued_candidate(answer.view,snapshot).is_empty():
+				answer.view.erase("salvage_find")
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false),
 				not trip.is_empty() and not trip.has("pair_plan"))
 			if not _workshop_report.is_empty():
@@ -1976,6 +2065,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				else:
 					$Receipt.show_error("Исходная попытка или вещь изменилась.")
 				_workshop_report = {}
+			if back_to_find and $Receipt._metal.is_visible_in_tree():
+				$Receipt._metal.grab_focus()
+				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical",_receipt_scroll)
 			if peer_return and $Receipt._peer.is_visible_in_tree():
 				$Receipt._peer.grab_focus()
 				$Receipt.get_node("%Scroll").ensure_control_visible($Receipt._peer)
