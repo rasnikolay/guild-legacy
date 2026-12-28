@@ -7,6 +7,7 @@ const Income := preload("res://r02/receipt/income.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
 const Interface := preload("res://r02/insignia/interface.gd")
 const Navigation := preload("res://studio/navigation.gd")
+const GearBoard := preload("res://r02/gear/board.gd")
 const TeamPicture := preload("res://r02/insignia/teams.gd")
 var _picture := TeamPicture.new()
 var _title := Label.new()
@@ -215,11 +216,17 @@ func _offer_goals(i: int) -> void:
 	menu.add_item(side + " · Искать… (без цели)")
 	var available := false
 	for item in road.loot:
-		if not item is Dictionary or not item.has_all(["name", "quality", "stat", "chance"]):
+		if (not item is Dictionary or not item.has_all(["slot", "quality", "stat", "chance"])
+				or typeof(item.slot) not in [TYPE_INT, TYPE_FLOAT] or item.slot != int(item.slot)
+				or item.slot < 0 or item.slot >= GearBoard.SLOTS.size()):
 			menu.clear()
 			return
 		var index := menu.item_count
-		menu.add_item("%s · Искать %s · %s · %s · %s" % [side, item.name, item.quality, item.stat, item.chance])
+		# Отделка будущего экземпляра зависит от порядка выдачи двух групп.
+		var goal: Variant = item.get("goal_name")
+		if not goal is String or goal.is_empty():
+			goal = "%s · %s" % [GearBoard.SLOTS[int(item.slot)], item.stat]
+		menu.add_item("%s · Искать %s · %s · %s" % [side, goal, item.quality, item.chance])
 		menu.get_popup().set_item_tooltip(index, item.get("detail", ""))
 		if item.get("goal_key") is String and not item.goal_key.is_empty():
 			available = true
@@ -595,7 +602,9 @@ func _controls(message: String, forecast := "") -> void:
 		menu.disabled = _road.disabled
 		if menu.visible:
 			menu.tooltip_text = menu.text
-			labels.append(menu.text)
+			if menu.selected > 0:
+				menu.tooltip_text += "\n" + menu.get_popup().get_item_tooltip(menu.selected)
+			labels.append(menu.tooltip_text)
 	_start.tooltip_text = "\n".join(labels)
 	_start.accessibility_description = _start.tooltip_text
 	for button in _pick:
