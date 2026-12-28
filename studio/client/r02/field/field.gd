@@ -6,6 +6,7 @@ const Intent := preload("res://r02/field/intent.gd")
 const HeroFocus := preload("res://r02/field/hero_focus.gd")
 const BOUNDS := Rect2(0, 80, 1280, 540)
 const Mend := preload("res://r02/field/mend.gd")
+const Tracks := preload("res://r02/field/tracks.gd")
 const Impacts := preload("res://r02/field/impacts.gd")
 const Contact := preload("res://r02/field/contact.gd")
 const RECOVERY := 14.0
@@ -78,6 +79,7 @@ class Motion:
 
 
 var _motions: Dictionary[int, Motion] = {}
+var _tracks := {}
 var _interruptions: Dictionary[int, Contact.Interruption] = {}
 var _focus := HeroFocus.new()
 var _roster: Dictionary[int, Fighter] = {}
@@ -115,6 +117,13 @@ func _paint_interruptions() -> void:
 
 
 func _cast_figures() -> void:
+	if not _tracks.is_empty():
+		var visible_tracks: Array[Dictionary] = []
+		for row in _tracks.values():
+			if _focus._actor < 0 or row.victim_id == _focus._actor:
+				visible_tracks.append(row)
+		if not visible_tracks.is_empty():
+			Tracks.paint(_actors, _route_id, visible_tracks)
 	for figure: Fighter in _actors.get_children():
 		# Offstage opponents remain in the scene until the passage ends.
 		var screen_x := figure.position.x + _stage.position.x
@@ -185,6 +194,7 @@ func stop() -> void:
 
 
 func _clear_contacts() -> void:
+	_tracks.clear()
 	_interruptions.clear()
 	_contacts.queue_redraw()
 	_actors.queue_redraw()
@@ -579,6 +589,9 @@ func present(view: Dictionary) -> void:
 					hit.pair_ticks = int(event.pair_ticks)
 				break
 	_render(selected, view)
+	if (_scoped and not _attempt_id.is_empty() and _room == 1 and not _reinforced
+			and _path_id == _route_id and _route_id in [8, 9]):
+		_tracks = Impacts.opening_tracks(_tracks, _route_id, _tick, steps, _motions, _targets, _members, _contacts)
 	if had_marks or not _interruptions.is_empty():
 		_contacts.queue_redraw()
 	_focus.present(view)
