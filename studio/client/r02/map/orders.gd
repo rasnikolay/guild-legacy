@@ -37,22 +37,41 @@ func open(rows: Array, heroes: Array, route: Dictionary) -> void:
 	for node in _list.get_children():
 		_list.remove_child(node)
 		node.queue_free()
+	_close.text = "Отмена   Esc"
 	_label("Заказ гильдии · " + route.title, 28)
 	_button({}, "Без заказа")
 	_label("Обычная награда и выбранная защита добычи сохраняются. Заказ не входит в запоминаемую связку.")
+	var keys := {}
+	var protected_ids := {}
+	for row in rows:
+		if row.get("key") is String and not row.key.is_empty():
+			keys[row.key] = int(keys.get(row.key, 0)) + 1
+		if row.id == "escort" and row.get("protected_hero_id") is String:
+			var id: String = row.protected_hero_id
+			protected_ids[id] = int(protected_ids.get(id, 0)) + 1
 	for row in rows:
 		var caption := ""
 		match row.id:
 			"mining": caption = "Забрать сплав"
 			"blueprint": caption = "За чертежом · одна вылазка без повтора и АФК"
 			"escort":
+				var target: Variant = row.get("protected_hero_id")
+				if not target is String or not target.is_valid_int() or target.left(1) in ["0","+","-"]:
+					continue
 				for hero in heroes:
-					if hero.id == row.protected_hero_id:
-						caption = "Охрана · " + hero.name
+					if hero.id == target:
+						if not caption.is_empty():
+							caption = ""
+							break
+						caption = "Охрана · №%s · %s" % [target, hero.name]
 		if caption.is_empty():
 			continue
 		var choice: Dictionary = row.duplicate()
 		choice.caption = caption
+		if (choice.get("allowed") != true or keys.get(choice.get("key")) != 1
+				or (choice.id == "escort" and protected_ids.get(choice.protected_hero_id) != 1)):
+			choice.allowed = false
+			choice.key = ""
 		_button(choice, caption)
 		var detail: String = row.risk
 		if row.id == "escort":
@@ -84,4 +103,19 @@ func _button(row: Dictionary, text: String) -> void:
 		button.icon = Art.material(row.id)
 		button.add_theme_constant_override("icon_max_width", 28)
 	_list.add_child(button)
-	button.pressed.connect(picked.emit.bind(row))
+	button.pressed.connect(_pick.bind(button, row))
+
+
+func _pick(button: Button, row: Dictionary) -> void:
+	if button.get_parent() == _list and button.is_visible_in_tree() and not button.disabled:
+		picked.emit(row)
+
+
+func invalidate() -> void:
+	if not visible:
+		return
+	for node in _list.get_children():
+		if node is Button:
+			node.disabled = true
+	_close.text = "Условия изменились · Назад"
+	_close.grab_focus()
