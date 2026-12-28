@@ -122,6 +122,11 @@ static func _assignment(row: Dictionary, goal := {}) -> String:
 	return " · ".join(parts)
 
 
+static func valid_speed(speed: Variant) -> bool:
+	# JSON may carry a whole speed as a float. Validate before conversion.
+	return (speed is int or speed is float) and (speed == 1 or speed == 2 or speed == 4)
+
+
 static func _watch_status(row: Dictionary, pace: String) -> String:
 	if pace.is_empty() or not row.get("away") is bool or not row.get("id") is String or row.id.is_empty():
 		return pace
@@ -173,9 +178,7 @@ func present(home: Dictionary, current := "") -> void:
 		_ids.append(row.id)
 		var pace := ""
 		var speed: Variant = row.get("speed")
-		# JSON may carry a whole speed as a float. Validate before rounding.
-		if (row.get("paused") is bool and (speed is int or speed is float)
-				and (speed == 1 or speed == 2 or speed == 4)):
+		if row.get("paused") is bool and valid_speed(speed):
 			pace = ("Пауза ×" if row.paused else "×") + str(int(speed))
 		var who := ""
 		var where := "%s · зал %d/3" % [preload("res://r02/map/navigator.gd").titled(row), int(row.room)]

@@ -567,8 +567,8 @@ static func _pace_caption(data: Dictionary) -> String:
 				counts += " · после закрытия %d" % away
 			lines.append(counts)
 	var tempo: Variant = data.get("tempo")
-	if tempo is Dictionary and tempo.get("new_speed") in [1, 2, 4] and tempo.get("cleared_speed") in [1, 2, 4]:
-		lines.append("Старт · новое ×%d · пройденное ×%d" % [tempo.new_speed, tempo.cleared_speed])
+	if tempo is Dictionary and Runs.valid_speed(tempo.get("new_speed")) and Runs.valid_speed(tempo.get("cleared_speed")):
+		lines.append("Старт · новое ×%d · пройденное ×%d" % [int(tempo.new_speed), int(tempo.cleared_speed)])
 	return "\n".join(lines)
 
 
