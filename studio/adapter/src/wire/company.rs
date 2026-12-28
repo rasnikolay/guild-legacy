@@ -131,7 +131,17 @@ use guild_systems::{
 };
 
 #[derive(Serialize, Deserialize)]
-struct Assignment(u64, u8, u8, u64, u64, [u64; 5], Vec<String>);
+// Первые семь полей прежние. У старой строки восьмого элемента нет.
+struct Assignment(
+    u64,
+    u8,
+    u8,
+    u64,
+    u64,
+    [u64; 5],
+    Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] bool,
+);
 #[derive(Serialize, Deserialize)]
 pub(super) struct Team(
     String,
@@ -160,6 +170,7 @@ pub(super) fn team(state: &State) -> Option<Team> {
                     r.paid_cycle,
                     positions(&r.formation),
                     r.item_ids.iter().map(|id| id.get().to_string()).collect(),
+                    r.focused_power,
                 )
             })
             .collect(),
@@ -184,7 +195,7 @@ pub(super) fn restore_team(saved: Option<Team>, state: &mut State) -> Result<(),
     if company.away_xp.to_string() != away || runs.len() > LIMIT {
         return Err(INVALID);
     }
-    for Assignment(attempt, route, room, tick, paid_cycle, slots, items) in runs {
+    for Assignment(attempt, route, room, tick, paid_cycle, slots, items, focused_power) in runs {
         if items.len() > LIMIT * 4 {
             return Err(INVALID);
         }
@@ -198,6 +209,7 @@ pub(super) fn restore_team(saved: Option<Team>, state: &mut State) -> Result<(),
         company.runs.insert(
             attempt,
             Run {
+                focused_power,
                 mission: None,
                 route,
                 room,

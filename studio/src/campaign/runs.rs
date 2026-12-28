@@ -123,6 +123,7 @@ impl State {
                 || ctx.point.encounter != run.room
                 || ctx.point.completed_steps > MAX_TICK * u64::from(run.room - 1)
                 || run.route != key.route
+                || run.focused_power && ctx.rules != Rules::Tactics
                 || matches!((key.route, key.difficulty), (2, 1) | (7..=9, _))
                     && ctx.rules != Rules::Tactics
                 || key.route == 6 && (!self.skills.training || ctx.rules != Rules::Tactics)

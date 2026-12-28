@@ -167,6 +167,7 @@ impl Live {
         let n = draft.attempt_for(row.run_id).ok_or(STALE)?;
         draft.focus_run(n).map_err(explain)?;
         let ctx = draft.context(n).ok_or(STALE)?;
+        let focused_power = draft.run().is_some_and(|run| run.focused_power);
         let cmd = outcome(draft, row)?;
         let revision = draft.revision;
         let chosen = orders::choice(draft, n)?;
@@ -295,6 +296,14 @@ impl Live {
             {
                 Some(Halt::Capacity)
             } else {
+                // У повтора новый номер попытки, но версия прежнего назначения.
+                let id = next.active.ok_or(STALE)?.attempt;
+                next.trails
+                    .company
+                    .runs
+                    .get_mut(&id)
+                    .ok_or(STALE)?
+                    .focused_power = focused_power;
                 if let Some(choice) = chosen {
                     next.trails.company.contracts.remove(&n);
                     if orders::begin(&mut next, choice).is_err() {

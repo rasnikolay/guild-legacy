@@ -368,6 +368,13 @@ impl State {
         let mut next = self.clone();
         if let Command::Dispatch(mission, slots) = &command {
             next.prepare_mission(mission, *slots)?;
+            let id = self.sequence().checked_add(1).ok_or(Error::Overflow)?;
+            next.trails
+                .company
+                .runs
+                .get_mut(&id)
+                .ok_or(Error::StaleResult)?
+                .focused_power = true;
             next.preview_victory(catalogue)?;
         } else if matches!(
             command,

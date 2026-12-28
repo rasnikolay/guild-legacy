@@ -14,6 +14,8 @@ pub const BAD: &str = "Некорректный состав похода.";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Run {
+    /// Версия удара зафиксирована на всё назначение, включая следующие залы.
+    pub focused_power: bool,
     pub mission: Option<super::mission::Mission>,
     pub formation: Formation,
     pub item_ids: Vec<ItemId>,
@@ -223,6 +225,7 @@ impl State {
         self.trails.company.runs.insert(
             attempt,
             Run {
+                focused_power: false,
                 mission: None,
                 formation,
                 item_ids,
