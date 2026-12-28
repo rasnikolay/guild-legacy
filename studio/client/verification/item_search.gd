@@ -40,6 +40,14 @@ func _inspect() -> bool:
 	row.goal_key = "new"
 	if not _map.inspect_search(trip,search,home):
 		return false
+	var changed := home.duplicate()
+	changed.revision = "19"
+	_map.refresh_live(changed)
+	if sheet.visible or not _map._goal.is_empty() or not _calls.is_empty():
+		return false
+	_map.present(view)
+	if not _map.inspect_search(trip,search,home):
+		return false
 	sheet.get_node("%ChooseGoal").pressed.emit()
 	if _map._goal_index(_map._routes[0]) != 1 or _map.inspect_search(trip,search,home):
 		return false
