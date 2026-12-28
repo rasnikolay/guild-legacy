@@ -90,7 +90,7 @@ static func _summary(route: Dictionary, chance: int, focus: Dictionary) -> Dicti
 	if risk is Dictionary and _integer(risk.get("final_shield")):
 		reward += " · щит %d" % risk.final_shield
 		if _integer(risk.get("hp_bonus_percent")) and risk.hp_bonus_percent > 0:
-			reward += " · ОЗ +%d%%" % risk.hp_bonus_percent
+			reward += " · ОЗ врагов +%d%%" % risk.hp_bonus_percent
 	else:
 		reward += " · " + str(route.get("danger",""))
 	return {"title":Navigator.titled(route),"chance":chance,"reward":reward,"balance":balance(focus,route.payout)}

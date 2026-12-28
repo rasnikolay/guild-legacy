@@ -438,7 +438,9 @@ func _show_prices(prices: Array) -> void:
 		if i > 0:
 			_line("%s · %d%%" % [row.title,row.chance],GOLD)
 		_line(row.reward,Interface.IVORY)
-		if not row.balance.is_empty():
+		if row.balance.is_empty():
+			_line("Остаток неизвестен",Interface.MUTED)
+		else:
 			_line(row.balance,COPPER if row.balance.begins_with("Не хватит") else GREEN)
 	_facts.pop()
 

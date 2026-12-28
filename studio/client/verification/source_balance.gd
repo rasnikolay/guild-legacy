@@ -36,7 +36,7 @@ func _after_income() -> bool:
 	if not board.visible or board._selected != 2 or not board._steps[0].has_focus() or _map._party.slots != TEAM:
 		return false
 	var text: String = board._facts.get_parsed_text()
-	for expected in ["50% за победу","+6 золота · щит 32","Не хватит 1 золота","+9 золота · щит 40 · ОЗ +25%"]:
+	for expected in ["50% за победу","+6 золота · щит 32","Не хватит 1 золота","+9 золота · щит 40 · ОЗ врагов +25%"]:
 		if not text.contains(expected):
 			return false
 	if text.count("На покупку хватит") != 2 or text.contains("Не хватит 7 золота"):
