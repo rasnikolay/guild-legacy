@@ -818,12 +818,38 @@ func _repeat_find() -> void:
 	_send({"op":"report", "run_id":_find_origin.run_id})
 
 
+static func receipt_change(trip: Dictionary, view: Dictionary, before: Dictionary, after: Dictionary) -> Dictionary:
+	if trip.is_empty() or not FindTrip.gear_problem(trip, view).is_empty():
+		return {}
+	var items := FindTrip.comparison(view, trip)
+	if not items.has(trip.item_id) or items[trip.item_id].owner_id != trip.hero_id:
+		return {}
+	var change := {"hero_id":trip.hero_id, "item_id":trip.item_id}
+	for side in ["before", "after"]:
+		var data := before if side == "before" else after
+		if data.get("hero_id") != trip.hero_id or not data.has_all(["gold", "metal"]):
+			return {}
+		var matches: Array = data.get("heroes", []).filter(func(row): return row.get("id") == trip.hero_id)
+		if matches.size() != 1 or matches[0].get("attack") == null:
+			return {}
+		change["attack_" + side] = matches[0].attack
+		change["gold_" + side] = data.gold
+		change["metal_" + side] = data.metal
+	return change
+
+
 func _receive_find(op: String, destination: String, answer: Dictionary) -> bool:
 	if destination == "gear":
 		_find_forge = {}
 		_find_repeating = false
 		if answer.home.get("hero_id") != _find_origin.hero_id:
 			_find_origin = {}
+		elif op == "equip" and answer.get("ok") == true:
+			var change := receipt_change(_find_origin, answer.view, snapshot, answer.home)
+			if not change.is_empty():
+				answer.view.receipt_change = change
+				_from_reports = false
+				$Home.reset_focus()
 		return false
 	if destination == "forge" and not _find_forge.is_empty():
 		if answer.view.get("item_id") != _find_forge.id or answer.view.get("owner_id") != _find_forge.owner_id or answer.view.get("hero_id") != _find_origin.hero_id:
