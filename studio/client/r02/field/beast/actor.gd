@@ -43,6 +43,8 @@ class Motion:
 	var ground := Vector2.ZERO
 	var chest := Vector2.ZERO
 	var turn := 0.0
+	var vane_angle: float = 0.0
+	var hook: float = 0.0
 	var back := Vector2.ZERO
 	var tilt := 0.0
 
@@ -144,6 +146,11 @@ func _motion() -> Motion:
 			# The outer claw trails the returning shoulder, clear of the contact key.
 			m.turn += pair_side * 0.18 * m.settle
 			m.roll -= pair_side * 0.96 * m.settle
+		elif habitat == 8 and _action in ["windup", "strike"]:
+			# Counterbalance the open claw with the tail. It trails the snap,
+			# then swings back as the legs take the weight.
+			m.vane_angle = -pair_side * (0.96 * m.gather + 0.38 * m.lag - 0.18 * m.settle)
+			m.hook = m.gather + m.reach + 0.52 * m.settle
 	var drive := 4.7 * m.reach - 5.8 * m.gather - 8.3 * m.recoil + 1.25 * m.settle
 	var sway := 1.25 * m.roll + 2.3 * m.recoil - 1.1 * m.gather + 3.2 * m.fold
 	m.ground = _forward * drive + _across * sway
@@ -194,7 +201,8 @@ func _draw() -> void:
 	var axis := _forward.rotated(m.turn)
 	var back := m.back
 	var tilt := m.tilt
-	Mantle.paint(self, habitat, back, axis, m.gather - 0.5 * m.reach, m.fold, crested)
+	var tail: Vector2 = axis.rotated(m.vane_angle) if m.vane_angle != 0.0 else axis
+	Mantle.paint(self, habitat, back, tail, m.gather - 0.5 * m.reach, m.fold, crested)
 	if habitat == 2:
 		_wings(back, axis, m)
 	_plate(BACK, back, Vector2(40, 45) * (1.0 + 0.024 * m.breath), angle + tilt)
@@ -271,8 +279,12 @@ func _claw(m: Motion, head: Vector2, side: float) -> void:
 		length += outer * 3.2 * m.gather
 	var tip := head + lateral * spread + axis * length
 	tip += Vector2.UP * (4.1 * m.gather + 3.1 * m.recoil)
+	var width: float = 0.177
 	if pair_side == side:
+		width += 0.075 * m.hook
 		tip.y -= 7.0 * m.gather
+		# Open from the wrist before locking the point to the shared contact.
+		tip += axis * (6.0 * m.hook) + lateral * (4.0 * m.hook)
 	var mark := COUNTER.rotated(BEARING.angle_to(_forward))
 	if side > 0.0:
 		mark += _across * 8.4 - _forward * 2.0
@@ -280,7 +292,7 @@ func _claw(m: Motion, head: Vector2, side: float) -> void:
 	tip = tip.lerp(head + lateral * 2.6 + axis * 7.2, m.fold)
 	var delta := tip - palm
 	# The base and point in the SVG are (21,9) and (21,77).
-	draw_set_transform(palm, delta.angle() - PI * 0.5, Vector2(side * 0.177, delta.length() / 68.0))
+	draw_set_transform(palm, delta.angle() - PI * 0.5, Vector2(side * width, delta.length() / 68.0))
 	var tint := Color.WHITE if side < 0.0 else Color(0.77, 0.82, 0.89)
 	draw_texture_rect(CLAW, Rect2(-21, -9, 68, 84), false, tint)
 	draw_set_transform(Vector2.ZERO)
