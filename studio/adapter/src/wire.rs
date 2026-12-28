@@ -20,6 +20,7 @@ mod company;
 pub(crate) mod decisions;
 mod grants;
 mod journal;
+mod options;
 mod pairs;
 mod room;
 mod runs;
@@ -244,6 +245,8 @@ struct Body {
     until_focus: Vec<(u64, String)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pairs: Option<pairs::Saved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reserves: Option<options::Saved>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -609,6 +612,7 @@ impl Body {
             targets: targets::capture(state),
             specialties: specialties::capture(state),
             pairs: pairs::capture(state),
+            reserves: options::capture(state),
             support: crate::company::support::capture(&state.skills),
             support_runs: support_runs(state),
             decisions: decisions::capture(state)?,
@@ -783,6 +787,7 @@ impl Body {
         targets::restore(&mut state, self.targets)?;
         specialties::restore(&mut state, self.specialties)?;
         pairs::restore(&mut state, self.pairs)?;
+        options::restore(&mut state, self.reserves)?;
         if self.support_runs != support_runs(&state) {
             return Err(INVALID.into());
         }
@@ -895,6 +900,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || !envelope.body.shield_bonus.is_empty()
             || envelope.body.specialties.is_some()
             || envelope.body.pairs.is_some()
+            || envelope.body.reserves.is_some()
             || !envelope.body.targets.is_empty()
             || !envelope.body.breaks.is_empty()
             || envelope.body.series.is_some()

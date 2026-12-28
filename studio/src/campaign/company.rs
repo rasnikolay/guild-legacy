@@ -45,6 +45,7 @@ pub struct Company {
     pub decisions: BTreeMap<u64, Vec<u8>>,
     pub healing: BTreeMap<u64, Vec<[u64; 4]>>,
     pub shield_bonus: BTreeMap<u64, Vec<u32>>,
+    pub reserves: BTreeMap<(u64, HeroId), crate::skills::Secondary>,
     pub pairs: BTreeMap<u64, Vec<super::pairs::Choice>>,
     pub pair_results: BTreeMap<(u64, HeroId), super::pairs::Effect>,
     pub specializations: BTreeMap<u64, Vec<(HeroId, crate::skills::Mode)>>,
@@ -133,6 +134,7 @@ impl State {
         self.validate_runs(&roster)?;
         self.validate_mission()?;
         self.validate_pairs()?;
+        self.validate_options()?;
         self.locks()?;
         Ok(())
     }
@@ -406,20 +408,7 @@ impl State {
             if company.school_uses.len() != reports.len() || company.threats.is_empty() {
                 return Err(BAD);
             }
-            for ((hero, counts), report) in formation
-                .participants()
-                .zip(&company.school_uses)
-                .zip(reports)
-            {
-                if counts
-                    .iter()
-                    .chain(&report.useful[2..])
-                    .filter(|&&n| n > 0)
-                    .count()
-                    > 1
-                {
-                    return Err(BAD);
-                }
+            for (hero, counts) in formation.participants().zip(&company.school_uses) {
                 for (&n, total) in counts.iter().zip(self.skills.schools.uses(hero)) {
                     if u64::from(n) > last.steps || u64::from(n.min(3)) > total {
                         return Err(BAD);
@@ -499,7 +488,7 @@ impl State {
                 .selection();
             if !self
                 .skills
-                .credit_with_healing(
+                .credit_with_reserve(
                     id,
                     point.attempt,
                     point.encounter,
@@ -507,6 +496,11 @@ impl State {
                     schools,
                     heal,
                     selection,
+                    self.trails
+                        .company
+                        .reserves
+                        .get(&(point.attempt, id))
+                        .copied(),
                 )
                 .map_err(Error::Invalid)?
             {

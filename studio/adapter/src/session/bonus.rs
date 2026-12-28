@@ -46,6 +46,7 @@ fn plan(s: &State, n: u64, stamp: Option<&BattleCheckpoint>) -> Result<Plan, Str
     Plan::with_scenario(scenario, 3, 17, formation, members)?
         .with_specializations(crate::company::specialties::choices(s, formation)?)?
         .with_pairs(crate::company::pairs::choices(s, formation)?)?
+        .with_reserves(super::room::saved_reserves(s, n)?)?
         .with_order(Order::Blueprint)?
         .bonus()
 }

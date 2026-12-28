@@ -320,6 +320,45 @@ mod parallel {
         assert_eq!(members[1]["healing"]["received"], "2");
         assert_eq!(members[1]["healing"]["mastery"], "0");
     }
+    #[test]
+    fn резерв_и_школа_разных_героев_должны_сохраниться_в_архиве() {
+        use guild_systems::skills::Selection;
+        let mut s = ready();
+        for _ in 0..3 {
+            s = win(single(&s, 1), 100);
+        }
+        s.skills.training = true;
+        s.skills.schools.nodes = [true, false];
+        s.loadouts[0].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
+        s.loadouts[0].restore_reserves([2, 0, 0]).unwrap();
+        s.loadouts[1].set_selection(Selection::from_ids([3, 0, 0]).unwrap());
+        let next = copy(&step(&s, assign(&s, [1, 2, 0, 0, 0], 3)));
+        let n = next.active.unwrap().attempt;
+        let mut c = report(&next, false, 300);
+        if let Command::TeamReport {
+            reports,
+            threats,
+            healing,
+            school_uses,
+            ..
+        } = &mut c
+        {
+            reports.push((HeroId::new(2).unwrap(), reports[0].1));
+            reports[0].1.useful = [1, 0, 2, 1];
+            threats.push(threats[0].clone());
+            school_uses.push([2, 0]);
+            healing.push([0; 4]);
+        }
+        let mut end = copy(&step(&next, c.clone()));
+        assert!(end.apply(end.revision, c).is_err());
+        assert_eq!(&end.skills.record(FOUNDER).mastery[2..], &[2, 1]);
+        assert_eq!(end.skills.schools.uses(HeroId::new(2).unwrap()), [2, 0]);
+        end.loadouts[0].restore_reserves([0; 3]).unwrap();
+        let mut later = copy(&win(single(&end, 1), 100));
+        assert_eq!(later.trails.company.previous[0].end.attempt, n);
+        later.trails.company.reserves.remove(&(n, FOUNDER));
+        assert!(encode(&later).is_err());
+    }
     fn single(s: &State, id: u64) -> State {
         step(s, assign(s, [id, 0, 0, 0, 0], 3))
     }

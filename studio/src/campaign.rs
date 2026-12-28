@@ -3,6 +3,7 @@
 //! проверяет сеанс. Интерфейс не может задавать награду или стоимость.
 pub mod company;
 pub mod mission;
+mod options;
 pub mod pairs;
 pub mod runs;
 pub mod series;

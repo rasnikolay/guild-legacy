@@ -195,6 +195,10 @@ impl State {
                 self.trails.company.decisions.remove(&last.attempt);
                 self.trails
                     .company
+                    .reserves
+                    .retain(|(n, _), _| *n != last.attempt);
+                self.trails
+                    .company
                     .pair_results
                     .retain(|(n, _), _| *n != last.attempt);
                 self.trails.company.healing.remove(&last.attempt);
@@ -224,6 +228,10 @@ impl State {
             let expired = rows.remove(index);
             self.trails.company.contracts.remove(&expired.end.attempt);
             self.trails.company.decisions.remove(&expired.end.attempt);
+            self.trails
+                .company
+                .reserves
+                .retain(|(n, _), _| *n != expired.end.attempt);
             self.trails
                 .company
                 .pair_results

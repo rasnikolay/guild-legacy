@@ -311,4 +311,5 @@ fn счётчик_серии_должен_сохранить_три_зачисл
     assert_eq!(old.trails.company.workshop.alloy, 4);
 }
 
+mod options;
 mod pairs;

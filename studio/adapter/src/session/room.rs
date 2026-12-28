@@ -48,8 +48,35 @@ fn saved_pairs(s: &State, n: u64) -> Vec<(guild_systems::ids::HeroId, crate::are
         })
         .collect()
 }
+pub(super) fn saved_reserves(
+    s: &State,
+    n: u64,
+) -> Result<Vec<(guild_systems::ids::HeroId, crate::arena::Secondary)>, String> {
+    s.trails
+        .company
+        .reserves
+        .iter()
+        .filter(|((attempt, _), _)| *attempt == n)
+        .map(|(&(_, id), r)| {
+            Ok((
+                id,
+                match r {
+                    guild_systems::skills::Secondary::Sweep => crate::arena::Secondary::Sweep,
+                    guild_systems::skills::Secondary::BraceHit => crate::arena::Secondary::BraceHit,
+                    _ => return Err(super::STALE.into()),
+                },
+            ))
+        })
+        .collect()
+}
 pub(super) fn check_start(state: &State) -> Result<(), String> {
     let run = state.run().ok_or(super::STALE)?;
+    let n = state.active.ok_or(super::STALE)?.attempt;
+    let mut choices = crate::company::options::reserves(state, &run.formation)?;
+    choices.sort_by_key(|row| row.0);
+    if choices != saved_reserves(state, n)? {
+        return Err(super::STALE.into());
+    }
     if crate::company::specialties::choices(state, &run.formation)?
         != saved_choices(state, state.active.ok_or(super::STALE)?.attempt)
         || crate::company::pairs::choices(state, &run.formation)?
@@ -79,6 +106,7 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
             Plan::with_scenario(scenario, point.encounter, 17, &run.formation, members)?
                 .with_specializations(saved_choices(state, point.attempt))?
                 .with_pairs(saved_pairs(state, point.attempt))?
+                .with_reserves(saved_reserves(state, point.attempt)?)?
         } else {
             Plan::with_party(route, point.encounter, 17, &run.formation, members)?
         };

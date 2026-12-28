@@ -65,6 +65,7 @@ impl State {
             .formation;
         let pairs = self.pair_choices(formation).map_err(Error::Invalid)?;
         let choices = self.modes(formation).map_err(Error::Invalid)?;
+        self.freeze_options(attempt).map_err(Error::Invalid)?;
         if !pairs.is_empty() {
             self.trails.company.pairs.insert(attempt, pairs);
         }
