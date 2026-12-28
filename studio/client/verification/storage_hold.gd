@@ -33,6 +33,10 @@ class Stub extends Control:
 
 class Menu extends "res://studio/main.gd":
 	func _ready() -> void:
+		# Меню подменяет _ready без setup и без обращения к файлам или звуку.
+		add_child(_settings)
+		add_child(_preferences)
+		_preferences.add_child(_preferences._delay)
 		set_process(false)
 		set_physics_process(false)
 		_screens = {"home":$Home, "bag":$Bag}
