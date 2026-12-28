@@ -410,9 +410,33 @@ static func joint(focus: Dictionary, route: Dictionary, rows: Array) -> Dictiona
 		"cost":focus.cost.duplicate(),"missing":focus.missing.duplicate(),"gold":second}
 
 
+func _loot_facts(route: Dictionary, base: Dictionary) -> void:
+	var marked: int = _context.protected_index if _context.get("protected_pair") == Navigator.pair(route) else -1
+	var loot: Array = route.get("loot",[])
+	for i in loot.size():
+		var item: Dictionary = loot[i]
+		var chance := _positive_number(item.get("percent"))
+		if not item.get("name") is String or item.name.is_empty() or chance == 0 or chance > 100:
+			continue
+		# Только адаптер сверяет полную спецификацию. Имя и индекс могут совпасть у разных вещей.
+		var old := _positive_number(item.get("normal_percent")) if not base.is_empty() else 0
+		var changed := old > 0 and old <= 100 and old != chance
+		if not changed and i != marked:
+			continue
+		var label: String = ("Цель · " if i == marked else "") + item.name
+		var odds := "%d → %d%%" % [old,chance] if changed else "%d%%" % chance
+		_line("%s · %s при победе" % [label,odds],COPPER if changed and chance < old else GREEN,"focus",true)
+
+
 func _show_facts(route: Dictionary) -> void:
 	_facts.clear()
 	var shown := -1
+	if route.key.is_empty():
+		_line(route.get("locked_reason","") if route.get("locked_reason","") else "Отправка недоступна", COPPER)
+	elif not str(route.get("repeat_reason","")).is_empty():
+		_line("Повтор · " + route.repeat_reason, COPPER)
+	if _context.has("protected_pair") and _context.protected_pair != Navigator.pair(route):
+		_line("Другой путь или сложность · защита вещи не переносится",COPPER)
 	var source := _workshop_facts(route)
 	var base := normal_route(route)
 	var risk: Variant = route.get("risk")
@@ -444,11 +468,6 @@ func _show_facts(route: Dictionary) -> void:
 			_line("Каждому %s опыта" % _amount(pay.xp,old.get("xp")),Interface.IVORY,"xp",true)
 		if int(pay.get("metal",0)) > 0:
 			_line("Первая победа · %d металла" % pay.metal,GOLD,"metal",true)
-		if not source and not base.is_empty():
-			for item in route.get("loot",[]):
-				if item.get("normal_percent") != null and item.get("percent") != null and item.normal_percent != item.percent:
-					_line("%s · %s%%" % [item.name,_amount(item.percent,item.normal_percent)],GREEN,"focus",true)
-					break
 		if pay.get("missing_after") is Dictionary:
 			var need: Dictionary = pay.missing_after
 			var parts := PackedStringArray()
@@ -462,10 +481,8 @@ func _show_facts(route: Dictionary) -> void:
 				_line("Две победы покроют цену · ещё %d золота от отряда в пути" % together.gold,GREEN,"focus",true)
 	else:
 		_line(route.get("reward",""), GOLD)
-	if route.key.is_empty():
-		_line(route.get("locked_reason","") if route.get("locked_reason","") else "Отправка недоступна", COPPER)
-	elif not str(route.get("repeat_reason","")).is_empty():
-		_line("Повтор · " + route.repeat_reason, COPPER)
+	if not source:
+		_loot_facts(route,base)
 	if not _objective.visible:
 		_line(route.get("goal",""), Interface.IVORY)
 	if risk is Dictionary and risk.get("hp_bonus_percent",0) > 0 and risk.has("final_shield"):

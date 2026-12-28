@@ -1949,6 +1949,12 @@ func _show_places(index: int) -> void:
 	$Page.move_child(_places,-1)
 	_place_queries = {}
 	var context := {"workshop":_workshop,"focus":_map_focus,"runs":_map_runs,"slots":_party.slots.duplicate(),"members":_party.members()}
+	if not _stale and not _goal.is_empty():
+		for candidate in _routes:
+			if candidate.unlocked and _goal_index(candidate) >= 0:
+				context.protected_pair = Navigator.pair(candidate)
+				context.protected_index = _goal.index
+				break
 	if not _tracked.key.is_empty():
 		context.runs = []
 	if _stale:
