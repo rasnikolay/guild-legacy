@@ -592,3 +592,119 @@ mod split_routes {
         );
     }
 }
+
+mod cover_detour {
+    use super::*;
+    use guild_systems::{
+        campaign::Command,
+        drops,
+        formation::{Formation, Roster},
+        roster::company::Change,
+    };
+
+    // Два независимых продолжения одного состава до выбора пути.
+    // 375 опыта ещё не дают личной прибавки. Награду здесь не выдаём.
+    fn expedition(route: u8) -> ([usize; 3], [u64; 3], Vec<(u8, u64)>) {
+        let ids = [2, 1, 3].map(|n| HeroId::new(n).unwrap());
+        let formation = Formation::restore(
+            [Some(ids[0]), Some(ids[1]), Some(ids[2]), None, None],
+            Roster {
+                available: &ids,
+                limit: 3,
+            },
+        )
+        .unwrap();
+        let mut s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        for id in [ids[0], ids[2]] {
+            s = s
+                .apply(s.revision, Command::Company(Change::Join(id)))
+                .unwrap()
+                .unwrap();
+        }
+        s.progress.gain_experience(375).unwrap();
+        for id in ids {
+            let blade = s
+                .inventory
+                .issue(drops::for_win(std::num::NonZeroU64::MIN))
+                .unwrap();
+            s.inventory.equip(id, blade.id).unwrap();
+        }
+        s.skills.training = true;
+        s.skills.schools.nodes[0] = true;
+        s.skills.schools.uses_by_hero.insert(FOUNDER, [23, 0]);
+        let selected = Selection::from_ids([3, 0, 0]).unwrap();
+        s.loadouts[0].set_selection(selected);
+        let members =
+            crate::company::members(&s.roster().unwrap(), &s.inventory, &s.loadouts, &formation)
+                .unwrap();
+        let mut book = s.skills;
+        book.validate(&s.loadouts, s.progress.level()).unwrap();
+        let scenario = Scenario::for_departure(atlas_data::Departure {
+            key: atlas_data::latest(route, 0).unwrap(),
+            completed: 1,
+            goal: None,
+        })
+        .unwrap()
+        .with_tactics()
+        .with_focused_power();
+        let rows = scenario.formation_opening(&members, &formation).unwrap();
+        assert_eq!(
+            Opening::excluded_on_route(&rows, Secondary::Cover),
+            route == 7
+        );
+        let mut targets = [0; 3];
+        let mut totals = [0; 3];
+        let mut contacts = Vec::new();
+        for row in rows {
+            let index = usize::from(row.room - 1);
+            targets[index] = row.targets;
+            let plan =
+                Plan::with_scenario(scenario.clone(), row.room, 17, &formation, members.clone())
+                    .unwrap();
+            let mut arena = plan.start().unwrap();
+            let mut events = Vec::new();
+            arena.run(2500, Some(&mut events));
+            assert!(arena.report().unwrap().won);
+            assert!(
+                row.remaining
+                    .iter()
+                    .flatten()
+                    .eq(arena.volley_remaining().unwrap())
+            );
+            for hit in events
+                .iter()
+                .filter(|e| e["kind"] == "contact" && e["attack"] == "cover")
+            {
+                assert_eq!(hit["actor_id"], 101);
+                assert!(hit["damage"].as_u64().unwrap() > 0);
+                contacts.push((row.room, hit["tick"].as_u64().unwrap()));
+            }
+            for report in arena.member_reports() {
+                if report.hero_id != FOUNDER {
+                    assert_eq!(report.school_uses, [0; 2]);
+                    continue;
+                }
+                let mut credit = || {
+                    book.credit_with_schools(
+                        report.hero_id,
+                        10,
+                        row.room,
+                        report.useful.counts(),
+                        report.school_uses,
+                        selected,
+                    )
+                    .unwrap()
+                };
+                assert!(credit());
+                assert!(!credit());
+            }
+            totals[index] = book.schools.uses(FOUNDER)[0];
+        }
+        (targets, totals, contacts)
+    }
+
+    #[test]
+    fn три_одиночных_остатка_должны_сохранить_счётчик_прикрытия() {
+        assert_eq!(expedition(7), ([1; 3], [23; 3], vec![]));
+    }
+}
