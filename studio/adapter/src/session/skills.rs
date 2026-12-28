@@ -10,6 +10,7 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
+mod follow_up;
 mod tree;
 
 pub(super) fn can_focus(state: &State, id: &str) -> bool {
@@ -348,8 +349,9 @@ impl Session {
         {
             return Err(STALE.into());
         }
+        self.suffix(&key)?;
         let (_, plan) = self.skill_offer.take().ok_or(STALE)?;
-        let paid = plan.cost().gold > 0;
+        let action = plan.action_for(self.selected_hero)?;
         if self.page == Page::Forge {
             let id = self.gear_focus.ok_or(STALE)?;
             self.commit(Command::Skill(Box::new(plan)))?;
@@ -358,13 +360,18 @@ impl Session {
             return Ok(reply);
         }
         self.commit(Command::Skill(Box::new(plan)))?;
-        self.development(if key.ends_with(":pair_confirm") {
+        let mut reply = self.development(if matches!(action, Action::ChoosePair(..)) {
             "Выбор сохранён. Примените набор для нового похода."
-        } else if paid {
-            "Исследование завершено. Выберите умения героя."
+        } else if action.research().is_some() {
+            "Исследование завершено."
         } else {
-            "Выбор сохранён. Его можно записать в набор снаряжения."
-        })
+            "Личный выбор сохранён."
+        })?;
+        let next = follow_up::view(&self.state, self.selected_hero, action, &reply["view"]);
+        if !next.is_null() {
+            reply["view"]["follow_up"] = next;
+        }
+        Ok(reply)
     }
 }
 
