@@ -87,6 +87,7 @@ func set_zoom(factor: float) -> void:
 	var framing := clampf(factor, 0.8, 2.0) / 0.8
 	scale = Vector2.ONE * framing
 	position = pivot * (1.0 - framing)
+	$A.frame_haze(framing, pivot)
 	_frame_residents()
 
 

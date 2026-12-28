@@ -15,27 +15,17 @@ func _ready() -> void:
 		$Depth.position = Vector2(0,-100)
 		for layer in [$Middle,$Ground,$Rear,$Frame,$Left,$Right,$West,$East,$Reflection,$ReflectionB]:
 			layer.hide()
-		set_notify_transform(true)
-		_frame_haze()
 	if not _configured:
 		set_environment(0.0, 1.0, 0.0, 0.0)
 
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSFORM_CHANGED and terrace != null and is_node_ready():
-		_frame_haze()
-
-
-func _frame_haze() -> void:
-	# Outdoors already eases zoom about its pivot. Use its local translation
-	# to keep that pivot exact, independent of window stretch or weather.
-	var yard := get_parent() as Node2D
-	if yard == null:
+func frame_haze(zoom: float, pivot: Vector2) -> void:
+	if terrace == null:
 		return
-	var zoom := yard.scale.x
-	var far := 1.0 + HAZE_RESPONSE * (zoom - 1.0)
-	$Haze.scale = Vector2.ONE * (far / zoom)
-	$Haze.position = yard.position * ((HAZE_RESPONSE - 1.0) / zoom)
+	# Компенсация в локальных координатах сохраняет общую опору двора.
+	var ratio := (1.0 + HAZE_RESPONSE * (zoom - 1.0)) / zoom
+	$Haze.scale = Vector2.ONE * ratio
+	$Haze.position = pivot * (1.0 - ratio)
 
 
 func set_environment(seconds: float, daylight: float, rain: float, wind: float) -> void:
