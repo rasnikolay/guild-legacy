@@ -154,10 +154,17 @@ func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 		return
 	var shape: Variant = item.get("shape", "")
 	var known: bool = shape is String and shape in SHAPES[slot]
+	var trait_key: Variant = item.get("effective_trait")
+	var has_trait: bool = slot == 0 and radius >= 26.0 and trait_key is String and trait_key in ["group", "shield"]
 	var factor := radius / 32.0
 	var angle := 0.69 if slot == 0 else -0.12
-	# Keep the point and hilt clear of the owner's seal and the pin.
-	if item.get("pinned", false) or item.get("owner_id", "") != "" or _guarded(item):
+	# A property occupies the right edge. Hold its blade at the same angle
+	# on the shelf and on the wearer, clear of the pin and the rank.
+	if has_trait:
+		# The curved guard needs extra room opposite the lower right stamp.
+		angle = 0.34 if shape == "d" else 0.10
+		factor *= 0.84 if shape == "d" else 0.91
+	elif item.get("pinned", false) or item.get("owner_id", "") != "" or _guarded(item):
 		angle = 0.14 if slot == 0 else -0.06
 		factor *= 0.91
 	elif _empty:
@@ -181,14 +188,12 @@ func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 	_canvas.draw_set_transform(Vector2.ZERO)
 	if not _empty:
 		_marks(at, radius, item, color)
-		if slot == 0 and radius >= 26.0:
-			var trait_key: Variant = item.get("effective_trait")
-			if trait_key is String and trait_key in ["group", "shield"]:
-				var side := minf(20.0, radius * 0.62)
-				var center := at + Vector2(radius - side * 0.5, 0)
-				_canvas.draw_circle(center, side * 0.5, INK)
-				_canvas.draw_texture_rect(material(trait_key),
-						Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side), false)
+		if has_trait:
+			var side := minf(20.0, radius * 0.62)
+			var center := at + Vector2(radius - side * 0.5, 0)
+			_canvas.draw_circle(center, side * 0.5, INK)
+			_canvas.draw_texture_rect(material(trait_key),
+					Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side), false)
 
 
 func _socket(at: Vector2, radius: float, color: Color) -> void:
@@ -408,13 +413,15 @@ func _form_fg(color: Color, deep: bool) -> void:
 	_bar(color, 18, 2)
 	_plate(BRASS, [-8,top, 8,top, 8,28, -8,28])
 	if deep:
-		_plate(INK, [-3,-24, 3,-24, 3,-8, 0,-3, -3,-8])
-		_edge(color, [0,-21, 0,-9], 1.6)
+		_plate(INK, [-3,-25, 4,-25, 4,-8, 0,-3, -3,-8])
+		_edge(GLINT, [0,-22, 0,-9], 2.4)
+		_plate(color, [-3,-9, 3,-9, 0,-4])
 		_plate(HIDE, [-8,23, 8,21, 8,28, -8,28])
 		_edge(BRASS, [-8,28, 8,28])
 	else:
 		for y in [-22, -15, -8]:
-			_edge(INK, [-4,y, 2,y], 2.2)
+			_edge(INK, [-5,y, 5,y], 3.2)
+			_edge(GLINT, [-4,y+2, 4,y+2], 1.4)
 	_edge(PALE, [-8,top, 8,top], 2)
 
 

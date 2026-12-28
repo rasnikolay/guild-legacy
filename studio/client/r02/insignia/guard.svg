@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 32 32">
-<defs><linearGradient id="ore" x2=".28" y2="1"><stop stop-color="#fff5c4"/><stop offset=".45" stop-color="#ffc866"/><stop offset="1" stop-color="#a35129"/></linearGradient><linearGradient id="iron" x2=".4" y2="1"><stop stop-color="#f8ffff"/><stop offset=".5" stop-color="#abc6d2"/><stop offset="1" stop-color="#526d86"/></linearGradient></defs>
-<path fill="url(#iron)" stroke="#121c28" stroke-width="2" d="M3 7L16 2L29 7L27 20L16 30L5 20Z"/>
-<path fill="#1e3a4b" d="M6 9L16 5L26 9L24 19L16 26L8 19Z"/>
-<path fill="#427b82" d="M16 5L26 9L24 19L16 26Z"/>
-<path fill="none" stroke="#ffe0a2" stroke-width="2.6" d="M12 14V12Q12 6 16 6Q20 6 20 12V14"/>
-<path fill="url(#ore)" d="M10 13H22V21H10Z"/>
-<path fill="#1b2735" d="M15 15H17V19H15Z"/>
+  <path d="M8 16V11a8 8 0 0 1 16 0v5" fill="none" stroke="#101c29" stroke-width="8"/>
+  <path d="M8 16V11a8 8 0 0 1 16 0v5" fill="none" stroke="#e0f6ff" stroke-width="4"/>
+  <path d="M3 13H29V26L26 29H6L3 26Z" fill="#ffc76c" stroke="#101c29" stroke-width="2"/>
+  <path d="M5 23H27V25L25 27H7L5 25Z" fill="#bd712e"/>
+  <path d="M5 15H27" stroke="#fff4be" stroke-width="2"/>
+  <path d="M13 25L14 21a3.5 3.5 0 1 1 4 0l1 4Z" fill="#102030"/>
 </svg>
