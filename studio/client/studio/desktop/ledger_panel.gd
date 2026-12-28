@@ -13,6 +13,10 @@ var _companions := Label.new()
 var _free := Label.new()
 var _busy := Label.new()
 var _common := Label.new()
+var _hint := Label.new()
+var _compact_face := FontVariation.new()
+var _pointer := Vector2i(-1, -2)
+var _start := Vector2.ZERO
 var _panel := Panel.new()
 var _title := Label.new()
 var body := RichTextLabel.new()
@@ -27,6 +31,10 @@ func mount(home: Control) -> void:
 	strip.size = Vector2(476, 84)
 	strip.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	UI.button(strip, "secondary")
+	_compact_face.base_font = strip.get_theme_font("font")
+	_compact_face.spacing_top = -3
+	_compact_face.spacing_bottom = -3
+	_compact_face.spacing_glyph = -1
 	home.add_child(strip)
 	for key: String in Ledger.NAMES:
 		_titles[key] = Label.new()
@@ -43,6 +51,18 @@ func mount(home: Control) -> void:
 		label.mouse_filter = MOUSE_FILTER_IGNORE
 	strip.pressed.connect(open)
 	strip.draw.connect(_dividers)
+	strip.add_child(_hint)
+	_hint.position = Vector2(0, 88)
+	_hint.size.x = strip.size.x
+	_hint.mouse_filter = MOUSE_FILTER_IGNORE
+	_hint.z_index = 1
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color("0c1c25")
+	background.set_content_margin_all(10)
+	_hint.add_theme_stylebox_override("normal", background)
+	strip.focus_entered.connect(_focus_hint)
+	strip.focus_exited.connect(_hint.hide)
 	home.add_child(self)
 
 
@@ -73,7 +93,9 @@ func _ready() -> void:
 
 
 func layout(factor: float) -> void:
+	_pointer.y = -2
 	_scale = factor
+	_hint.add_theme_font_size_override("font_size", roundi(16 * factor))
 	_panel.size = Vector2(minf(1200, 856 * factor), minf(664, 550 * factor)).round()
 	_panel.position = ((Vector2(1280, 720) - _panel.size) / 2).round()
 	back.add_theme_font_size_override("font_size", roundi(17 * factor))
@@ -96,6 +118,11 @@ func _dividers() -> void:
 
 
 func _cell(label: Label, area: Rect2, points: int, color: Color) -> void:
+	# В узком окне оставляем кегль, уменьшая свободное поле над и под строкой.
+	if points >= 23:
+		label.add_theme_font_override("font", _compact_face)
+	else:
+		label.remove_theme_font_override("font")
 	label.clip_text = true
 	label.add_theme_font_size_override("font_size", points)
 	label.add_theme_color_override("font_color", color)
@@ -146,7 +173,7 @@ static func _compact(label: Label, raw: String, suffix := "") -> String:
 func _summary() -> void:
 	var keys := _ledger.stocks.keys()
 	var w := floorf(308.0 / keys.size())
-	var note := mini(20, roundi(15 * _scale))
+	var note := mini(25, roundi(15 * _scale))
 	var font := mini(25, roundi(22 * _scale))
 	var hints := PackedStringArray()
 	var no_flow := true
@@ -167,18 +194,28 @@ func _summary() -> void:
 			_rates[key].text = _compact(_rates[key], rate.net, "/мин")
 		no_flow = no_flow and not rate.is_empty() and rate.sources.is_empty()
 		hints.append("%s  %s · %s" % [Ledger.NAMES[key], Ledger.exact(_ledger.stocks[key]), _ledger.rate_text(key)])
+		for source: String in rate.get("sources", []):
+			hints.append("   " + source)
 	for key: String in keys:
 		_rates[key].visible = not no_flow
 	_cell(_common, Rect2(4, 57, 304, 24), note, UI.MUTED)
 	_common.visible = no_flow
 	_cell(_companions, Rect2(316, 3, 134, 24), note, UI.MUTED)
-	_cell(_free, Rect2(316, 27, 134, 27), mini(21, roundi(17 * _scale)), GOLD)
-	_cell(_busy, Rect2(316, 54, 134, 27), mini(21, roundi(17 * _scale)), UI.IVORY)
+	_cell(_free, Rect2(314, 27, 140, 27), mini(25, roundi(17 * _scale)), GOLD)
+	_cell(_busy, Rect2(314, 54, 140, 27), mini(25, roundi(17 * _scale)), UI.IVORY)
 	_free.text = "Свободно " + (str(_ledger.free) if _ledger.counted else "—")
 	_busy.text = "Занято " + (str(_ledger.busy) if _ledger.counted else "—")
 	hints.append("Спутники · " + _ledger.count_text())
 	strip.tooltip_text = "\n".join(hints) + "\nПоказать подробности"
 	strip.accessibility_name = "Запасы и люди. " + strip.tooltip_text
+	_hint.text = "\n".join(hints)
+	_hint.max_lines_visible = 12
+	_hint.size.y = 0
+	_focus_hint()
+
+
+func _focus_hint() -> void:
+	_hint.visible = strip.has_focus() and not visible and not _common.visible
 
 
 func present(home: Dictionary) -> void:
@@ -225,6 +262,7 @@ func _details(refresh: bool) -> void:
 func open() -> void:
 	if strip.disabled or _ledger == null:
 		return
+	_pointer.y = -2
 	show()
 	_details(false)
 	Navigation.link([[back], [body]])
@@ -237,10 +275,38 @@ func close() -> void:
 
 
 func handle(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_edge(Vector2i(event.device, -1), event.position, event.pressed, event.canceled)
+		else:
+			_pointer.y = -2
+	elif event is InputEventScreenTouch:
+		_edge(Vector2i(event.device, event.index), event.position, event.pressed, event.canceled)
+	elif event is InputEventMouseMotion or event is InputEventScreenDrag or event is InputEventGesture:
+		_pointer.y = -2
 	if not event is InputEventKey or not event.pressed:
 		return
+	_pointer.y = -2
 	if event.keycode == KEY_ESCAPE:
 		close()
 	elif not Navigation.details(event, back, body):
 		return
 	get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_pointer.y = -2
+
+
+func _edge(pointer: Vector2i, point: Vector2, down: bool, canceled: bool) -> void:
+	var outside := not _panel.get_global_rect().has_point(point)
+	var dismiss := not down and not canceled and outside and _pointer == pointer and point == _start
+	if down and outside and not canceled and _pointer.y == -2:
+		_pointer = pointer
+		_start = point
+	else:
+		_pointer.y = -2
+	if dismiss:
+		get_viewport().set_input_as_handled()
+		close()

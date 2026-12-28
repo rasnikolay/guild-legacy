@@ -50,6 +50,9 @@ func _bounds(panel: Control) -> bool:
 				and (canvas * target.get_global_rect()).size.y >= 40, "рамка и размер цели щелчка"): return false
 	if not _check(visible.encloses(canvas * panel._panel.get_global_rect())
 			and panel.body.get_content_width() <= panel.body.size.x + 1, "расшифровка должна помещаться"): return false
+	for label: Label in [panel._free, panel._busy, panel._titles.gold, panel._common]:
+		if not _check(label.get_theme_font_size("font_size") * canvas.get_scale().y >= 14,
+				"подписи и счётчики должны сохранять не менее 14 пикселей"): return false
 	for label: Label in panel.strip.get_children():
 		if not label.visible:
 			continue
@@ -124,9 +127,13 @@ func _explain(home: Control) -> bool:
 			and panel._free.text == "Свободно 1" and panel._busy.text == "Занято 1",
 			"строй и резерв не определяют занятость, имя не определяет человека"): return false
 	if not _bounds(panel) or not await _scroll(panel, data): return false
+	home.refresh_live(_sample(), true)
 	_key(KEY_ESCAPE)
 	if not _check(panel.strip.has_focus() and not panel.visible and home._entrances.visible,
 			"Esc должен вернуть фокус к плашке"): return false
+	for source in ["Приход  +8/мин", "Расход  -6/мин", "0/мин · Простой"]:
+		if not _check(panel.strip.tooltip_text.contains(source) and panel._hint.is_visible_in_tree()
+				and panel._hint.text.contains(source), "при наведении и фокусе должны быть видны источники"): return false
 	_tap(_pixel(panel.strip))
 	if not _check(panel.visible and panel.back.has_focus(), "детали по щелчку"): return false
 	home.refresh_live(game.snapshot, true)
@@ -140,6 +147,45 @@ func _explain(home: Control) -> bool:
 	return _check(landed.is_empty() and not panel.visible and panel.strip.has_focus() and game.pending == ""
 			and game.page == "home" and game.snapshot == before and home._panorama.view == camera
 			and home._target_zoom == home._zoom, "просмотр и повторное нажатие должны оставить двор без изменений")
+
+
+func _edge(at: Vector2, down: bool, device := 0, canceled := false) -> void:
+	var event := InputEventMouseButton.new()
+	event.device = device
+	event.position = at
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	event.canceled = canceled
+	root.push_input(event)
+
+
+func _background(home: Control) -> bool:
+	var panel = home._ledger
+	var outside := Vector2(202,150)
+	var inside := Vector2(620,340)
+	_tap(_pixel(panel.strip))
+	_edge(inside, true)
+	_edge(outside, false)
+	_edge(outside, true)
+	_edge(inside, false)
+	_edge(outside, true)
+	_edge(outside, false, 1)
+	_edge(outside, true)
+	_edge(outside, false, 0, true)
+	_edge(outside, true)
+	_tap(outside, false, MOUSE_BUTTON_WHEEL_UP)
+	_edge(outside, false)
+	_edge(outside, true)
+	var motion := InputEventMouseMotion.new()
+	motion.position = inside
+	root.push_input(motion)
+	_edge(outside, false)
+	if not _check(panel.visible, "смешанный, отменённый или прерванный жест не закрывает окно"): return false
+	_tap(outside)
+	if not _check(not panel.visible and panel.strip.has_focus() and not home.heroes.get_popup().visible,
+			"щелчок по фону закрывает только верхнее окно"): return false
+	if not _second(outside): return false
+	return _check(landed.is_empty() and not home.heroes.get_popup().visible, "продолжение жеста не проходит к герою")
 
 
 func _earned(home: Control, page: Control) -> bool:
@@ -189,6 +235,7 @@ func _run() -> void:
 	var home = game.get_node("Home")
 	var page = game.get_node("Chapters")
 	if not await _prepare(home, page): return
+	if not _background(home): return
 	_tap(_pixel(home._zoom_up))
 	for i in 40: await process_frame
 	_key(KEY_A)
