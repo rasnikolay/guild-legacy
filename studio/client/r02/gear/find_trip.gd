@@ -1,5 +1,7 @@
 extends RefCounted
 
+const ItemUI := preload("res://r02/gear/item_ui.gd")
+
 # Номер серии может сохраниться при смене попытки. Сравниваем и места, включая пустые.
 static func capture(view: Dictionary, hero: String) -> Dictionary:
 	if not view.get("find_retry_enabled", false) or not view.get("won", false) or view.get("bonus", false):
@@ -57,9 +59,13 @@ static func comparison(view: Dictionary, trip: Dictionary) -> Dictionary:
 
 static func details(items: Dictionary, selected: String) -> String:
 	var lines := PackedStringArray(["Обычный удар по одной цели без щита · здоровье героя"])
-	for item in items.values():
+	var ordered := items.values()
+	if items.has(selected):
+		ordered.erase(items[selected])
+		ordered.push_front(items[selected])
+	for item in ordered:
 		var marker := "Выбрано · " if item.id == selected else ""
-		lines.append("%s№%s · %s · %s" % [marker, item.id, item.title, item.owner_name])
+		lines.append("%s%s · %s" % [marker, ItemUI.numbered_title(item), item.owner_name])
 		lines.append("Удар %d · здоровье %d" % [item.basic, item.hp])
 		var offer: Dictionary = item.sharpen
 		if offer.has_all(["gold", "metal", "basic", "hp"]):

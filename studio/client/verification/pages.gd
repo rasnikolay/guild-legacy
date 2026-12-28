@@ -114,7 +114,7 @@ func _find_retry() -> bool:
 	var worn := {"id":"41","owner_id":"2","title":"Старая","owner_name":"А","basic":12,"hp":30,
 		"sets":["А · 1 · Первый","А · 2 · Второй"],"sharpen":{"allowed":true,"gold":4,"metal":2,
 			"balance_after":{"gold":"3","metal":"0"},"basic":13,"hp":30}}
-	var item := {"id":"42","owner_id":"","title":"Новая","owner_name":"Склад","basic":12,"hp":30,
+	var item := {"id":"42","owner_id":"","title":"Новая +0 №42 · свойство","owner_name":"Склад","basic":12,"hp":30,
 		"sets":[],"sharpen":{"allowed":true,"gold":3,"metal":2,"balance_after":{"gold":"4","metal":"0"},"basic":13,"hp":30}}
 	view.merge({"focus_id":"42","find_retry":retry,"hero_id":"2",
 		"find_compare":{"hero_id":"2","focus_id":"42","worn_id":"41","items":[worn,item]}})
@@ -125,6 +125,8 @@ func _find_retry() -> bool:
 	var text: String = _page.get_node("Board/Details/Text").text
 	_expect(text.contains("Первый") and text.contains("Второй") and text.contains("Останется · 4 золота")
 			and _page._equip.has_focus() and _requests.is_empty(), "Находка и обе ссылки должны быть видны до явной смены")
+	_expect(text.contains("Выбрано · Новая +0 №42 · свойство") and text.find("Новая") < text.find("Старая"),
+			"Выбранная находка должна идти первой с одним номером в заголовке")
 	_page._equip.pressed.emit()
 	_page._equip.pressed.emit()
 	_expect(_requests == ["fresh"], "Надевание должно отправить свежий ключ один раз")
@@ -152,6 +154,11 @@ func _find_retry() -> bool:
 		other[field] = ["2","","","1",""] if field == "slots" else "другая"
 		view.find_retry = other
 		_expect(not Trip.gear_problem(origin, view).is_empty(), "Подмена недопустима · " + field)
+	for field in ["route_id", "difficulty"]:
+		var changed := origin.duplicate(true)
+		changed[field] += 1
+		view.find_retry = changed
+		_expect(not Trip.gear_problem(origin, view).is_empty(), "Подмена числа недопустима · " + field)
 	_page._back.pressed.emit()
 	_expect(_closes == 1, "Отмена должна вернуть итог без отката")
 	return true
@@ -254,6 +261,7 @@ func _forge() -> bool:
 	_expect(_page.get_node("Salvage").button_pressed and not review.disabled,
 			"Tab и Enter должны открыть разрешённый режим")
 	_key(KEY_TAB)
+	_expect(review.has_focus(), "После выбора режима Tab должен вести к проверке")
 	_key(KEY_ENTER)
 	_expect(back.has_focus() and confirm.visible and not confirm.disabled and _requests.is_empty(),
 			"Перед отправкой должен открыться отдельный шаг с фокусом на отмене")

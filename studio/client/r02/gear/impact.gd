@@ -1,5 +1,7 @@
 extends ColorRect
 
+const ItemUI := preload("res://r02/gear/item_ui.gd")
+
 signal cancelled()
 signal accepted()
 
@@ -13,7 +15,7 @@ static func side(impact: Dictionary, after: bool) -> String:
 	for item in impact.get("items", []):
 		var owner: String = item.owner_after if after else item.owner_before
 		var sets: Array = item.sets_after if after else item.sets_before
-		lines.append("№%s · %s · %s" % [item.id, item.title, owner])
+		lines.append("%s · %s" % [ItemUI.numbered_title(item), owner])
 		lines.append("В наборах · " + ("нет" if sets.is_empty() else ", ".join(sets)))
 	return "\n".join(lines)
 
