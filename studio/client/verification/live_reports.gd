@@ -42,7 +42,8 @@ func _verify() -> void:
 	reports.open()
 	var primary: Button = reports._list.get_child(1).get_child(0)
 	var find: Button = primary.get_node(primary.focus_neighbor_right)
-	if reports._list.get_child(0).get_node(reports._list.get_child(0).focus_neighbor_bottom) != primary:
+	var first: Button = reports._list.get_child(0)
+	if first.get_node(first.focus_neighbor_bottom) != primary:
 		push_error("Стрелка вниз должна вести к отчёту")
 		quit(1)
 		return
@@ -62,6 +63,21 @@ func _verify() -> void:
 	primary.pressed.emit()
 	if _requests.size() != 2 or _requests.back() != rows[1].id:
 		push_error("Основная кнопка должна по-прежнему открывать отчёт")
+		quit(1)
+		return
+	var route: Dictionary = rows[1]
+	route.income = {"cycles":"4","wins":"4","gold":"21","metal":"7","auto_metal":"3","recent_ids":["41"]}
+	var before := Reports.before_break({"runs":[route]})
+	route.income.merge({"cycles":"6","wins":"6","gold":"33","metal":"9","auto_metal":"5"}, true)
+	reports.finish_break(before, {"reports":[route]})
+	if not reports._breaks.has(route.id) or not reports._breaks[route.id].text.ends_with("золото +12 · металл +2"):
+		push_error("За перерыв нужна разность дохода без повторного прибавления авторазбора")
+		quit(1)
+		return
+	route.slots.reverse()
+	reports.finish_break(before, {"reports":[route]})
+	if not reports._breaks.is_empty():
+		push_error("Другому строю нельзя приписать результат серии")
 		quit(1)
 		return
 	quit(0)

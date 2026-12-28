@@ -19,6 +19,7 @@ var _report_id := ""
 var _from_reports := false
 var _list_find := {}
 var _return_list := false
+var _before_break := {}
 var _report_item := ""
 var _retry_slots := []
 var _remaining := {}
@@ -263,6 +264,8 @@ func _process(delta: float) -> void:
 	else:
 		_quit_after_save = false
 		last_error=answer.get("error","Не удалось выполнить действие.")
+	if not ok or op in ["init", "open", "create", "confirm_copy"]:
+		_before_break = {}
 	if not ok and answer.get("page") == "home" and answer.get("code") == "storage_full" and answer.get("home") is Dictionary and answer.home.get("storage_hold") == true and not answer.home.get("away_pending", false):
 		# Адаптер перечитал сохранённую основу. Команды, ожидавшие расчёта, больше не действуют.
 		_after_settle = {}
@@ -558,6 +561,12 @@ func _process(delta: float) -> void:
 		_send({"op":"progress"})
 		return
 	var catching: bool = destination == "home" and not answer.home.get("storage_hold", false) and answer.home.get("away_pending", false)
+	if catching and op != "catch_up":
+		_before_break = preload("res://studio/reports.gd").before_break(answer.home)
+	elif op == "catch_up" and not catching and destination == "home":
+		if not answer.home.get("storage_hold", false):
+			$Home.reports.finish_break(_before_break, answer.home)
+		_before_break = {}
 	if op == "catch_up" and catching:
 		snapshot = answer.home
 	else:

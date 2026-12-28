@@ -9,6 +9,7 @@ var _actions: Array[Button] = []
 const Strip := preload("res://r02/insignia/party_strip.gd")
 var _list := VBoxContainer.new()
 var _read := {}
+var _breaks := {}
 var _rows: Array = []
 var _focus := ""
 var _offset := 0
@@ -29,6 +30,7 @@ func reset() -> void:
 	hide()
 	_rows = []
 	_read.clear()
+	_breaks.clear()
 	_focus = ""
 	_offset = 0
 	_clear()
@@ -47,6 +49,48 @@ static func _stamp(row: Dictionary) -> String:
 		row.get("away_seconds", "0"), row.get("last_away_units", "0")]
 
 
+static func before_break(home: Dictionary) -> Dictionary:
+	var saved := {}
+	for row in home.get("runs", []):
+		if row.get("assignment_id", "") != row.id or not row.get("income") is Dictionary or row.get("slots", []).size() != 5:
+			continue
+		saved[row.id] = {"slots":row.slots.duplicate(), "income":row.income.duplicate(true)}
+	return saved
+
+
+static func _increase(before: Dictionary, after: Dictionary, field: String) -> int:
+	var old: Variant = before.get(field)
+	var now: Variant = after.get(field)
+	if not old is String or not now is String or not old.is_valid_int() or not now.is_valid_int():
+		return -1
+	if str(int(old)) != old or str(int(now)) != now or int(old) < 0 or int(now) < int(old):
+		return -1
+	return int(now) - int(old)
+
+
+func finish_break(saved: Dictionary, home: Dictionary) -> void:
+	_breaks.clear()
+	for row in home.get("reports", []) + home.get("runs", []):
+		if not saved.has(row.id) or row.get("assignment_id") != row.id or row.get("slots") != saved[row.id].slots or not row.get("income") is Dictionary:
+			continue
+		var old: Dictionary = saved[row.id].income
+		var current: Dictionary = row.income
+		var cycles := _increase(old, current, "cycles")
+		if cycles <= 0:
+			continue
+		var parts := PackedStringArray(["За перерыв · циклов +%d" % cycles])
+		var wins := _increase(old, current, "wins")
+		if wins >= 0 and wins <= cycles:
+			parts.append("побед +%d" % wins)
+		var gold := _increase(old, current, "gold")
+		var metal := _increase(old, current, "metal")
+		if gold >= 0:
+			parts.append("золото +%d" % gold)
+		if metal >= 0:
+			parts.append("металл +%d" % metal)
+		_breaks[row.id] = {"text":" · ".join(parts), "slots":row.slots.duplicate(), "cycles":current.cycles}
+
+
 func mark(id: String, data: Dictionary = {}) -> void:
 	if id.is_empty():
 		return
@@ -54,6 +98,7 @@ func mark(id: String, data: Dictionary = {}) -> void:
 	for row in current:
 		if row.id == id:
 			_read[id] = _stamp(row)
+			_breaks.erase(id)
 			return
 
 
@@ -68,8 +113,12 @@ func update_rows(rows: Array, runs: Array = []) -> String:
 			_rows.append(run)
 	var unread := 0
 	for row in _rows:
+		if _breaks.has(row.id) and (row.get("slots") != _breaks[row.id].slots or not row.get("income") is Dictionary or row.income.cycles != _breaks[row.id].cycles):
+			_breaks.erase(row.id)
 		if _read.get(row.id) != _stamp(row):
 			unread += 1
+	if not _breaks.is_empty():
+		return "За перерыв · %d" % _breaks.size()
 	if unread == 1:
 		return "Итоги · 1 новый"
 	return "Итоги · %d новых" % unread if unread > 0 else "Итоги · %d" % _rows.size()
@@ -88,7 +137,7 @@ func toggle() -> void:
 		return
 	if visible:
 		_dismiss()
-	elif _rows.size() == 1:
+	elif _rows.size() == 1 and _breaks.is_empty():
 		_choose(_rows[0].id)
 	else:
 		open()
@@ -103,13 +152,24 @@ func open() -> void:
 	var previous: Button
 	for row in _rows:
 		var b := Button.new()
+		var container: Container = _list
+		if _breaks.has(row.id):
+			var block := VBoxContainer.new()
+			_list.add_child(block)
+			container = block
+			var label := Label.new()
+			block.add_child(label)
+			label.text = _breaks[row.id].text
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			label.add_theme_font_size_override("font_size", 16)
+			label.add_theme_color_override("font_color", Color("#ffda99"))
 		var source := Series.report(row)
 		_actions.append(b)
 		if source.is_empty():
-			_list.add_child(b)
+			container.add_child(b)
 		else:
 			var line := HBoxContainer.new()
-			_list.add_child(line)
+			container.add_child(line)
 			line.add_child(b)
 			b.size_flags_horizontal = SIZE_EXPAND_FILL
 			var find := Button.new()
