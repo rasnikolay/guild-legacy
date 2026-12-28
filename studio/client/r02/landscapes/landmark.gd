@@ -15,7 +15,16 @@ static func harbor(canvas: CanvasItem, route: Dictionary, center: Vector2) -> bo
 	var task: Variant = route.get("id")
 	if task != 3 and task != 4:
 		return false
-	var rank: Variant = route.get("difficulty")
+	var level: Variant = route.get("difficulty")
+	harbor_seal(canvas, center, int(task), int(level) if level == 0 or level == 1 else -1)
+	return true
+
+
+# The live field has an assignment, not a browsing row. Share the artwork
+# without inventing an "unlocked" flag or turning an assignment ID into a route.
+static func harbor_seal(canvas: CanvasItem, center: Vector2, task: int, rank: int) -> void:
+	if task not in [3, 4]:
+		return
 	canvas.draw_set_transform(center)
 	canvas.draw_circle(Vector2.ZERO, 36, DARK, true, -1, true)
 	canvas.draw_circle(Vector2.ZERO, 34, Color("24475a"), true, -1, true)
@@ -28,7 +37,7 @@ static func harbor(canvas: CanvasItem, route: Dictionary, center: Vector2) -> bo
 	canvas.draw_set_transform(center)
 	canvas.draw_line(Vector2(-19,8), Vector2(3,8), DARK, 2, true)
 	if rank == 0 or rank == 1:
-		for i in range(int(rank) + 1):
+		for i in range(rank + 1):
 			var top := Vector2(0, -30 + i * 7)
 			var cut := PackedVector2Array([top + Vector2(-9,4),top,top + Vector2(9,4)])
 			canvas.draw_polyline(cut, DARK, 6, true)
@@ -39,7 +48,6 @@ static func harbor(canvas: CanvasItem, route: Dictionary, center: Vector2) -> bo
 	else:
 		_coil(canvas)
 	canvas.draw_set_transform(Vector2.ZERO)
-	return true
 
 
 static func _cargo(canvas: CanvasItem) -> void:
