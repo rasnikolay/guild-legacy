@@ -287,3 +287,108 @@ fn отмена_просмотра_на_карте_должна_оставить
     assert!(company::command("refreshed", key).is_err());
     assert_eq!(s, before);
 }
+
+fn confirmation_key(token: &str) -> String {
+    let request = serde_json::from_value(json!({"op":"confirm","key":token})).unwrap();
+    let Request::Confirm { key } = request else {
+        panic!()
+    };
+    key
+}
+
+#[test]
+fn обновление_карты_без_записи_должно_отклонить_даже_удержавшийся_ключ_набора() {
+    use guild_systems::loadouts::Preset;
+    let s = party([1, 0, 0, 0, 0]);
+    let old = format!("11:{}", s.revision);
+    let key = confirmation_key(&format!("{old}:outfit"));
+    let plan = super::set_plan(&s, Change::Capture(id(2), Preset::Second)).unwrap();
+    let mut pending = Some((key.clone(), plan));
+    let refresh = serde_json::from_value(json!({"op":"map","refresh":true})).unwrap();
+    assert!(matches!(refresh, Request::Map { refresh: true }));
+    // open_page выдаёт новый префикс и очищает предложение. Проверяем
+    // более строгий случай: старая пара ключа и плана ещё на руках.
+    let fresh = format!("12:{}", s.revision);
+    assert!(super::take_confirmation(&fresh, s.revision, &key, &mut pending, &mut None).is_err());
+    assert!(pending.is_none());
+    assert!(super::take_confirmation(&old, s.revision, &key, &mut pending, &mut None).is_err());
+}
+
+#[test]
+fn подтверждение_после_передачи_третьему_герою_не_должно_забрать_клинок() {
+    use guild_systems::{inventory::Slot, roster::company::Exchange};
+    let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+    for n in [2, 3] {
+        s = step(&s, Command::Company(Change::Join(id(n))));
+    }
+    let blade = s
+        .inventory
+        .equipped(FOUNDER)
+        .unwrap()
+        .get(Slot::Blade)
+        .unwrap()
+        .id();
+    let preview = |to| {
+        Exchange::new(
+            &s.roster().unwrap(),
+            &s.inventory,
+            &s.locks().unwrap(),
+            s.revision,
+            to,
+            blade,
+        )
+        .unwrap()
+    };
+    let planned = preview(id(2));
+    let changed = step(&s, Command::Company(Change::Exchange(preview(id(3)))));
+    let prefix = format!("7:{}", s.revision);
+    let key = confirmation_key(&format!("{prefix}:exchange"));
+    let mut pending = Some((key.clone(), planned));
+    let mut held = pending.clone();
+    assert!(
+        super::take_confirmation(&prefix, changed.revision, &key, &mut None, &mut pending).is_err()
+    );
+    assert!(pending.is_none());
+    // Даже если команда подготовлена до передачи, модель заново сверяет владельца.
+    let cmd = super::take_confirmation(&prefix, s.revision, &key, &mut None, &mut held).unwrap();
+    assert!(changed.apply(changed.revision, cmd).is_err());
+    assert_eq!(
+        changed
+            .inventory
+            .equipped(id(3))
+            .unwrap()
+            .get(Slot::Blade)
+            .unwrap()
+            .id(),
+        blade
+    );
+    assert_eq!(
+        changed
+            .inventory
+            .items()
+            .filter(|item| item.id() == blade)
+            .count(),
+        1
+    );
+    assert_eq!(changed.loadouts, s.loadouts);
+}
+
+#[test]
+fn действующий_ключ_карты_должен_сохранить_ссылку_один_раз_без_новой_вещи() {
+    use guild_systems::loadouts::Preset;
+    let s = party([1, 0, 0, 0, 0]);
+    let prefix = format!("14:{}", s.revision);
+    let key = confirmation_key(&format!("{prefix}:outfit"));
+    let plan = super::set_plan(&s, Change::Capture(id(2), Preset::Second)).unwrap();
+    let expected = plan.after().clone();
+    let mut pending = Some((key.clone(), plan));
+    let cmd = super::take_confirmation(&prefix, s.revision, &key, &mut pending, &mut None).unwrap();
+    let saved = step(&s, cmd);
+    assert_eq!(saved.revision, s.revision + 1);
+    assert_eq!(saved.inventory, s.inventory);
+    let pair = saved.loadouts.iter().find(|p| p.owner() == id(2)).unwrap();
+    assert_eq!(pair.get(Preset::Second), &expected);
+    assert!(
+        super::take_confirmation(&prefix, saved.revision, &key, &mut pending, &mut None).is_err()
+    );
+}

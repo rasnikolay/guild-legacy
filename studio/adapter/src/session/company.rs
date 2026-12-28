@@ -1,6 +1,9 @@
 use super::{Command, Page, STALE, Session, Value, atlas};
 use crate::company;
-use guild_systems::{loadouts::Plan, roster::company::Change};
+use guild_systems::{
+    loadouts::Plan,
+    roster::company::{Change, Exchange},
+};
 use serde_json::json;
 
 fn set_plan(s: &super::State, change: Change) -> Result<Plan, String> {
@@ -32,6 +35,30 @@ pub(super) fn paths(s: &super::State, rows: &mut Value, id: &str) -> Result<(), 
         row["path"] = company::milestones::view(s, hero)?;
     }
     Ok(())
+}
+
+// Для карты проверяем как одноразовый ключ, так и текущий показ.
+// У обновлённой карты другая метка даже без изменения ревизии профиля.
+fn take_confirmation(
+    prefix: &str,
+    revision: u64,
+    key: &str,
+    outfit: &mut Option<(String, Plan)>,
+    transfer: &mut Option<(String, Exchange)>,
+) -> Result<Command, String> {
+    match (outfit.take(), transfer.take()) {
+        (Some((token, plan)), None) if token == key && key == format!("{prefix}:outfit") => {
+            Ok(Command::Loadout(Box::new(plan)))
+        }
+        (None, Some((token, exchange)))
+            if token == key
+                && key == format!("{prefix}:exchange")
+                && exchange.revision() == revision =>
+        {
+            Ok(Command::Company(Change::Exchange(exchange)))
+        }
+        _ => Err(STALE.into()),
+    }
 }
 
 impl Session {
@@ -110,18 +137,14 @@ impl Session {
     }
 
     pub(super) fn confirm_company(&mut self, key: String) -> Result<Value, String> {
-        if let Some((token, plan)) = self.outfit_offer.take() {
-            if key != token {
-                return Err(STALE.into());
-            }
-            self.commit(Command::Loadout(Box::new(plan)))?;
-            return self.map_page();
-        }
-        let (token, exchange) = self.company_offer.take().ok_or(STALE)?;
-        if key != token || exchange.revision() != self.state.revision {
-            return Err(STALE.into());
-        }
-        self.commit(Command::Company(Change::Exchange(exchange)))?;
+        let command = take_confirmation(
+            &self.prefix,
+            self.state.revision,
+            &key,
+            &mut self.outfit_offer,
+            &mut self.company_offer,
+        )?;
+        self.commit(command)?;
         self.map_page()
     }
 }
