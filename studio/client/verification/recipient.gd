@@ -137,8 +137,8 @@ func _cover(page: Receipt, report: Dictionary, members: Array) -> void:
 
 # Фрагмент best_guard из проверки cover_contact в observation.rs.
 # Две похожие записи одного состава, без запуска боя.
-func _cover_return(page: Receipt, report: Dictionary, members: Array) -> void:
-	var record: Dictionary = JSON.parse_string("""{
+static func cover_record() -> Dictionary:
+	return JSON.parse_string("""{
 		"run_id":"8","attempt_id":"81","cycle":2,"battle":{"room":2,"ticks":100},
 		"members":[
 			{"hero_id":"2","name":"А","actor_id":0,"room":2,"useful":{"cover":1},"mastery":{"cover":1},
@@ -146,6 +146,10 @@ func _cover_return(page: Receipt, report: Dictionary, members: Array) -> void:
 			 "by_attack":"cover","victim_id":"1","absorbed":2,"blocked":2,"hp_loss":4}}},
 			{"hero_id":"1","name":"А","actor_id":101,"room":2,"blocked":2,"damage_taken":4}
 		]}""")
+
+
+func _cover_return(page: Receipt, report: Dictionary, members: Array) -> void:
+	var record := cover_record()
 	members.remove_at(1)
 	for i in members.size():
 		members[i].actor_id = record.members[i].actor_id
