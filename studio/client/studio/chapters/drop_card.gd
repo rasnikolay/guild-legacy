@@ -68,6 +68,10 @@ func _preview(b: Button, row: Dictionary) -> void:
 	if hovered and hovered!=b and hovered.get_parent()==b.get_parent() and not hovered.tooltip_text.is_empty():
 		for hint in hovered.get_children(true):
 			if hint is PopupPanel: hint.hide()
+		# До появления PopupPanel у Godot уже запущен таймер наведения.
+		# Сбрасываем его в этом же кадре, сохраняя подсказку для следующего наведения.
+		hovered.hide()
+		hovered.show()
 	source=b
 	_fill(row)
 	place()

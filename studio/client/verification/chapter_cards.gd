@@ -76,21 +76,25 @@ func _row_hint(row: Button) -> Rect2:
 	return Rect2()
 
 
-func _stationary_pointer(modal, chosen: Dictionary) -> bool:
+func _stationary_pointer(modal, chosen: Dictionary, early: bool) -> bool:
 	var sheet: Control=modal.sheet
 	var other: Button=sheet.get_node("Item3")
+	_move(Vector2(4,4))
+	sheet.get_node("Item0").grab_focus()
 	if not _check(sheet.get_node("Item0").has_focus(),"фокус первой строки до наведения"): return false
 	_move(_bounds(other).position+Vector2(12,9))
-	await create_timer(0.7).timeout
-	if not _check(_row_hint(other).has_area(),"видна подсказка другой строки"): return false
-	# Обе клавиши в одном кадре. К следующему кадру Godot сам убирает
-	# часть подсказок, даже если в момент закрепления номер был закрыт.
+	await create_timer(0.12 if early else 0.7).timeout
+	if not _check(root.gui_get_hovered_control()==other and _row_hint(other).has_area()!=early,
+			"курсор на другой строке, подсказка ожидается или уже видна"): return false
+	# Видимую подсказку проверяем в том же кадре. Для ожидающей
+	# выдерживаем паузу между клавишами, не перемещая указатель.
 	_key(KEY_TAB)
 	if not _check(not _row_hint(other).has_area(),"подсказка исчезла при смене фокуса"): return false
+	if early: await create_timer(0.10).timeout
 	_key(KEY_ENTER)
 	if not _check(modal.card.pinned and not _row_hint(other).has_area(),"чужой номер не закрывает выбранный"): return false
 	await create_timer(0.7).timeout
-	if not _matches(modal.card,chosen) or not _check(not _row_hint(other).has_area(),"старый номер не вернулся"): return false
+	if not _matches(modal.card,chosen) or not _check(not _row_hint(other).has_area(),"после закрепления нет подсказки другой строки"): return false
 	_key(KEY_ESCAPE)
 	return _check(sheet.get_node("Icon1").has_focus(),"возврат к выбранной вещи без движения мыши")
 
@@ -134,10 +138,11 @@ func _identities() -> bool:
 	if not _tap(sample.labels.get_node("Loot")): return false
 	var sheet: Control=modal.sheet
 	var icon: Button=sheet.get_node("Icon1")
-	if not await _stationary_pointer(modal,view.receipt.loot[1]): return false
 	for width in [740,1280]:
 		for scale in [1.0,1.25]:
 			await _resize(width,scale)
+			for early in [false,true]:
+				if not await _stationary_pointer(modal,view.receipt.loot[1],early): return false
 			sheet.get_node("Item0").grab_focus()
 			if not await _keyboard_card(icon,modal.card,view.receipt.loot[1]): return false
 			if not await _mouse_card(icon,modal.card,view.receipt.loot[1]): return false
