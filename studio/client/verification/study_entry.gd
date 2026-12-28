@@ -99,6 +99,22 @@ func _run() -> void:
 	if not await _wait("receipt"): return
 	var receipt = _game.get_node("Receipt")
 	if not _check(_unspent() and receipt.research_id == "training", "Первый итог должен предложить доступное улучшение"): return
+	var origin: Dictionary = receipt._attempt
+	var links: Dictionary = receipt._overview.links
+	if not _check(links.size() == 1, "После первой победы нужно одно доступное направление"): return
+	var choice: Button = links.keys()[0]
+	var pair: Vector2i = links[choice]
+	receipt.get_node("%Scroll").ensure_control_visible(choice)
+	await process_frame
+	if not _click(choice) or not await _wait("map"): return
+	var screen = _game.get_node("Map")
+	if not _check(screen.selection() == pair and not screen._retrying and screen._cards[screen._selected].has_focus()
+			and _game.snapshot.runs.is_empty() and _unspent(), "Цель должна открыть карту без повтора и затрат"): return
+	_tap(KEY_ESCAPE)
+	if not await _wait("receipt"): return
+	if not _check(receipt._attempt.run_id == origin.run_id and receipt._attempt.attempt_id == origin.attempt_id
+			and receipt._overview.links.get(root.gui_get_focus_owner()) == pair and _unspent(),
+			"Esc должен вернуть фокус к направлению исходного итога"): return
 	var progress = _game.get_node("Progress")
 	progress.skill_requested.connect(func(request: Dictionary):
 		if request.op == "confirm":

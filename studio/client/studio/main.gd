@@ -24,6 +24,7 @@ var _report_item := ""
 var _retry_slots := []
 var _remaining := {}
 var _retry_pair := Vector2i(-1, -1)
+var _chapter_trip := {}
 var _all_stage := ""
 var _map_pair := Vector2i(-1, -1)
 var _return_report := false
@@ -110,6 +111,7 @@ func _ready() -> void:
 	$Progress.path_closed.connect(_return_from_path)
 	$Receipt.adjust_requested.connect(_adjust_hero)
 	$Receipt.forecast_requested.connect(_forecast_hero)
+	$Receipt.chapter_requested.connect(_chapter_map)
 	$Receipt.report_requested.connect(_open_report)
 	$Receipt.keep_requested.connect(_open_report)
 	$Receipt.bag_requested.connect(_navigate.bind("bag"))
@@ -392,10 +394,13 @@ func _process(delta: float) -> void:
 		if _editing_set < 0 and (page != "gear" or op == "select_hero"):
 			_comparison = {}
 		_returning = {}
+		if op in ["map", "report"] and page in ["home", "receipt"]:
+			_chapter_trip = {}
 		if page == "receipt" and op == "map":
 			_remaining = {}
 			_forecast = {}
-		if page == "map" and op == "report" and not _forecast.is_empty():
+		if page == "map" and op == "report" and (not _forecast.is_empty() or _chapter_trip.has("run")):
+			_chapter_trip = {}
 			_forecast = {}
 			_delayed_error = last_error
 			_send({"op":"home"})
@@ -418,6 +423,20 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if destination == "map" and page in ["receipt", "home"] and not _chapter_trip.is_empty():
+		if not _has_chapter_route(answer.home, answer.view, _chapter_trip.pair):
+			_delayed_error = "Цель изменилась. Выберите открытый путь заново."
+			if _chapter_trip.has("run"):
+				_chapter_trip.error = _delayed_error
+				_delayed_error = ""
+				_send({"op":"report", "run_id":_chapter_trip.run})
+			else:
+				_send({"op":"home"})
+			return
+		answer.view.selected = _chapter_trip.pair.x
+		answer.view.selected_difficulty = _chapter_trip.pair.y
+		answer.view.chapter = answer.home.briefing
+		_map_pair = _chapter_trip.pair
 	if page == "home" and op == "bag" and not _list_find.is_empty():
 		var selected := _list_find
 		_list_find = {}
@@ -672,11 +691,31 @@ func _stock_page(slot: int, index: int) -> void:
 
 
 func _chapter_map(pair: Vector2i) -> void:
-	if page != "home" or not pending.is_empty() or snapshot.get("storage_hold", false):
+	if page not in ["home", "receipt"] or pending not in ["", "settle"] or snapshot.get("storage_hold", false):
 		return
-	_all_stage = ""
-	_map_pair = pair
-	_navigate("map")
+	_chapter_trip = {"pair":pair}
+	if page == "receipt":
+		var row: Dictionary = $Receipt._attempt
+		if _report_id.is_empty() or row.get("run_id") != _report_id or str(row.get("attempt_id", "")).is_empty():
+			_chapter_trip = {}
+			$Receipt.show_error("Откройте свежий итог похода.")
+			return
+		_chapter_trip.run = _report_id
+		_chapter_trip.attempt = row.attempt_id
+		_send({"op":"map", "chapter":true})
+	else:
+		_all_stage = ""
+		_navigate("map")
+
+
+static func _has_chapter_route(home: Dictionary, view: Dictionary, pair: Vector2i) -> bool:
+	if not home.get("briefing") is Dictionary or view.get("retry") is Dictionary or view.has("retry_slots"):
+		return false
+	var routes: Array = view.get("routes", [])
+	for i in preload("res://r02/map/chapter.gd").paths(home.briefing, routes):
+		if preload("res://r02/map/navigator.gd").pair(routes[i]) == pair:
+			return true
+	return false
 
 
 func _navigate(op: String) -> void:
@@ -934,6 +973,9 @@ func _leave() -> void:
 	if page == "gear" and not _comparison.is_empty():
 		_send({"op":"select_hero", "id":_comparison.original, "page":"home"})
 		return
+	if page == "map" and _chapter_trip.has("run"):
+		_send({"op":"report", "run_id":_chapter_trip.run})
+		return
 	if page == "map" and not _forecast.is_empty():
 		_leaving = "return_report"
 		_send({"op":"home"})
@@ -970,6 +1012,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	if reset or next not in ["map", "receipt"]:
+		_chapter_trip = {}
 	var remaining := _remaining
 	_remaining = {}
 	if reset or next not in ["receipt", "gear", "forge"]:
@@ -1042,7 +1086,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	if former == "map" and next == "forge" and not _blade_trip.is_empty():
 		$Map.suspend_blade()
 	elif former == "map" and next != "map":
-		if not reset and _forecast.is_empty() and answer.get("ok", false):
+		if not reset and _forecast.is_empty() and not _chapter_trip.has("run") and answer.get("ok", false):
 			_map_pair = $Map.selection()
 			if next == "home" and snapshot.get("briefing") is Dictionary:
 				_all_stage = "" if $Map._chapter.visible else snapshot.briefing.stage
@@ -1194,6 +1238,15 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Receipt.resume_comparison(_comparison.hero)
 				_comparison = {}
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
+			if _chapter_trip.has("run"):
+				var source := _chapter_trip
+				_chapter_trip = {}
+				if answer.view.get("run_id") == source.run and answer.view.get("attempt_id") == source.attempt:
+					$Receipt.resume_chapter(source.pair)
+					if source.has("error"):
+						$Receipt.show_error(source.error)
+				else:
+					$Receipt.show_error("Показан свежий итог. Исходная попытка больше недоступна.")
 			if former == "bag":
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical", _receipt_scroll)
 		"forge":
@@ -1218,7 +1271,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if former == "home" and _map_pair.x >= 0:
 				answer.view.selected = _map_pair.x
 				answer.view.selected_difficulty = _map_pair.y
-			if former == "receipt" and _retry_pair.x >= 0:
+			if former == "receipt" and _chapter_trip.is_empty() and _retry_pair.x >= 0:
 				answer.view.selected = _retry_pair.x
 				answer.view.selected_difficulty = _retry_pair.y
 				if not _retry_slots.is_empty():
@@ -1242,6 +1295,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				answer.view.message = ("Цель · " + goal + "  " + str(answer.view.get("message", ""))).strip_edges()
 			if snapshot.has("runs"):
 				answer.view.runs = snapshot.runs
+			answer.view.party_home = snapshot
 			if not _blade_trip.is_empty():
 				var context := _blade_trip
 				_blade_trip = {}
