@@ -149,6 +149,7 @@ func clear() -> void:
 	_drill.present({})
 	_view = {}
 	_studying = false
+	_return_skill = ""
 	_preview_balance = []
 	_follow_missing = false
 	_hero = ""
@@ -185,9 +186,10 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 	if heroes.current.is_empty():
 		clear()
 		return false
-	var just_paid: bool = _studying and not _paid and view.skills.get("guild_drill") == true
+	var just_paid: bool = _hero == id and _studying and not _paid and view.skills.get("guild_drill") == true
 	if _hero != id:
 		_studying = false
+		_return_skill = ""
 		_preview_balance = []
 		_follow_missing = false
 		_drill.present({})
@@ -209,9 +211,12 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 	_offer = {}
 	var follow: Variant = view.get("follow_up")
 	var choices := []
+	var branch_ready := false
 	if follow is Dictionary and follow.get("hero_id") == id:
 		for row in FollowUp.rows(view,actions):
-			if row.kind == "skill" and row.id in IDS:
+			if row.kind == "skill" and row.id == "assault" and follow.research_id == "guild_drill":
+				branch_ready = true
+			elif row.kind == "skill" and row.id in IDS:
 				choices.append(row.id)
 			elif row.kind == "save" and row.preset == 1 and _saved_move in IDS and actions[_saved_move].selected:
 				_record = row
@@ -223,13 +228,11 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 	if _studying and not _has_drill():
 		_studying = false
 		_drill.present({})
+	var following: bool = just_paid or (follow is Dictionary and follow.get("research_id") == "guild_drill")
+	_follow_missing = following and not branch_ready
 	if _studying:
-		if just_paid or (follow is Dictionary and follow.get("research_id") == "guild_drill"):
+		if following:
 			_selected = "assault"
-			_follow_missing = not (follow is Dictionary and follow.get("hero_id") == id and follow.get("research_id") == "guild_drill"
-				and "assault" in follow.get("action_ids", []))
-		else:
-			_follow_missing = false
 		_drill.present(view)
 	elif not _training:
 		_selected = "training"
@@ -248,7 +251,8 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 		else:
 			_stale = true
 	_preview_id = ""
-	_preview_balance = []
+	if _offer.is_empty():
+		_preview_balance = []
 	_cash.text = "В казне   ·   %s золота   ·   %s металла" % [account.gold,account.metal]
 	show()
 	_render(view.get("message",""))
@@ -368,8 +372,6 @@ func _render_drill(message: String, reviewing: bool, locked: bool) -> void:
 			_note.text = _busy
 		elif not examining and not allowed and not action.reason.is_empty():
 			_note.text = action.reason
-		elif _follow_missing and _selected == "assault" and _allowed(action):
-			_note.text = "Обновите умения, чтобы проверить личный выбор."
 	_note.tooltip_text = _note.text
 	_apply.visible = true
 	_save.hide()
@@ -386,6 +388,8 @@ func _render_drill(message: String, reviewing: bool, locked: bool) -> void:
 func _render(message: String) -> void:
 	var reviewing := not _offer.is_empty()
 	var action: Dictionary = _actions[_selected]
+	if _studying and _follow_missing and _paid and _allowed(_actions.assault):
+		_stale = true
 	var locked := reviewing or _pending or _stale
 	_mission.visible = not _studying
 	_branch_link.visible = not _studying and not reviewing and _has_drill()
@@ -424,6 +428,8 @@ func _render(message: String) -> void:
 	_cost.size = Vector2(470,56) if reviewing else Vector2(704,56)
 	_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if reviewing else HORIZONTAL_ALIGNMENT_LEFT
 	_cost.text = _price(action)
+	_note.position = Vector2(536,490) if reviewing and _studying else Vector2(40,553)
+	_note.size = Vector2(704,126) if reviewing and _studying else Vector2(1200,66)
 	_note.tooltip_text = ""
 	_note.text = message
 	if _note.text.is_empty():
@@ -497,7 +503,7 @@ func _link() -> void:
 
 
 func focus_first() -> void:
-	if visible:
+	if visible and not _pending:
 		if _cancel.visible and not _cancel.disabled:
 			_cancel.grab_focus()
 		elif _studying and not _pending and not _stale:
@@ -543,6 +549,9 @@ func _proceed() -> void:
 			_preview_balance = [_account.gold,_account.metal]
 		_preview_id = _selected
 		_send({"op":"skill_preview","key":_actions[_selected].key})
+	elif _studying and (_hero != _account.get("hero_id") or _preview_balance != [_account.gold,_account.metal]
+			or not _can_review(_selected) or not _matches(_offer,_actions[_selected])):
+		show_error("Герой или условия изменились. Проверьте выбор заново.")
 	else:
 		_send({"op":"confirm","key":_offer.key})
 

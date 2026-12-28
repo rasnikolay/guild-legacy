@@ -105,6 +105,8 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 	_prefer_focus = target.is_empty() and not _pairs.visible
 	if _prefer_focus:
 		_skills.selected = "training"
+	if view.get("hero_id") != _view.get("hero_id"):
+		_restore_drill = false
 	if view.get("hero_id") != _view.get("hero_id") or not _skills.visible:
 		_from_path = false
 	_path.hide()
