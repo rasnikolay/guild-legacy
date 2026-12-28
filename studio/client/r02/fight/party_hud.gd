@@ -248,7 +248,7 @@ func _draw() -> void:
 			var mark := Marks.texture("heavy_risk" if _warned[int(hero.actor_id)] == "heavy" else key)
 			draw_texture_rect(mark, Rect2(1, y - 8, 16, 16), false)
 			draw_rect(Rect2(18, y - 12, 29, 24), Color("#f3a185"), false, 1)
-		Crest.stamp(self, Vector2(32, y), style, 11)
+		Crest.portrait(self, Vector2(32, y), style, 11)
 		var title := "№%s %s" % [hero.hero_id, Role.ROLES.get(Role.from_build(hero), "")]
 		var target := _target(hero)
 		var line := y - 14 if solo else y

@@ -154,4 +154,4 @@ func _draw() -> void:
 	else:
 		Ledger.mark(self, at, "gold", true)
 	for i in _emblems.size():
-		Company.stamp(self, Vector2(38 + i * 24, 14), _emblems[i], 10)
+		Company.portrait(self, Vector2(38 + i * 24, 14), _emblems[i], 10)

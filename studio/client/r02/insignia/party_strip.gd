@@ -67,7 +67,7 @@ func _draw() -> void:
 		var at := Vector2(15 + i * 29, 18)
 		if i > 0:
 			draw_line(at - Vector2(18, 0), at - Vector2(11, 0), PAPER, 2)
-		Company.stamp(self, at, _members[i], 13)
+		Company.portrait(self, at, _members[i], 14)
 	# Resolve after the host has set both visibility and the new snapshot.
 	if _picture == null and _scene >= 0:
 		_picture = Atlas.preview(_scene)
