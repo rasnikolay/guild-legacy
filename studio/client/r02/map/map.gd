@@ -1296,7 +1296,7 @@ func _show_opening(route: Dictionary) -> void:
 					lines.append(first)
 				var risk: Dictionary = room.risk
 				lines.append("Перед %d · обход %d · тяжёлый %d" % [risk.front, risk.back, risk.heavy])
-		if entry.opening.any(func(row): return row.get("risk") is Dictionary):
+		if entry.opening.any(func(row): return row is Dictionary and row.get("risk") is Dictionary):
 			$Page/DangerTitle.text = "РИСК РЯДОВ"
 			for icon in _risk_icons:
 				icon.show()
@@ -2668,7 +2668,12 @@ func _inspect_party() -> void:
 	var slots: Array = _party.slots.duplicate()
 	for entry in route.openings:
 		if entry is Dictionary and entry.get("slots") == slots:
-			_party.show_threat(TaskOpening.forecast(route,slots))
+			var comparing := not _resume_comparison.is_empty()
+			var checked := comparing and not _task_source.is_empty() and _task_source == TaskOpening.source(_routes,_party._snapshot)
+			var forecast := TaskOpening.forecast(route,slots,checked)
+			if comparing and forecast.get("first_target",{}).get("hero_id") != _party.members().front():
+				forecast = {}
+			_party.show_threat(forecast)
 			return
 	if not _party_query.is_empty():
 		return
@@ -2694,6 +2699,8 @@ func _party_answer(request: Dictionary, data: Dictionary) -> void:
 		return
 	if (data.get("route_id") != route.id or data.get("difficulty") != route.difficulty
 			or data.get("slots") != request.slots or data.get("hero_ids") != _party.members()
+			or data.get("campaign_id",expected.campaign) != expected.campaign or data.get("revision",expected.revision) != expected.revision
+			or data.get("key",request.key) != request.key or data.get("grant_version",expected.version) != expected.version
 			or not data.get("opening") is Array or data.opening.is_empty()):
 		return
 	# Этот ответ увидит и обычная карта при закрытии редактора.
