@@ -8,6 +8,7 @@ var _all_paths := Button.new()
 const Places := preload("res://r02/map/places.gd")
 var _places := Places.new()
 var _reading_source := false
+var _price_return := {}
 var _workshop := {}
 var _edges: Array = []
 var _place_queries := {}
@@ -296,18 +297,24 @@ func _observe(id: String) -> void:
 	party_requested.emit({"op":"observe", "run_id":id})
 
 
-func refresh_live(home: Dictionary, initial := false) -> void:
+func refresh_live(home: Dictionary, initial := false, allow_read := true) -> void:
 	if _preset.visible:
 		_review_stale = true
 	var rows: Array = home.get("runs", [])
 	_nav.show_runs(rows)
 	var cycles := {}
 	var changed := false
+	var price_changed := false
 	if initial:
 		_map_runs = rows.duplicate(true)
 		_map_focus = home.focus.duplicate(true) if home.get("focus") is Dictionary else {}
 	else:
 		var fresh: Dictionary = home.focus if home.get("focus") is Dictionary else {}
+		if not _map_focus.is_empty() and home.has("focus"):
+			for field in ["id","cost","have","missing","selected"]:
+				if fresh.get(field) != _map_focus.get(field):
+					price_changed = true
+					break
 		for route in _routes:
 			var before := Places.joint(_map_focus,route,_map_runs)
 			if not before.is_empty() and before != Places.joint(fresh,route,rows):
@@ -319,12 +326,18 @@ func refresh_live(home: Dictionary, initial := false) -> void:
 	if expired:
 		_workshop = {}
 	var outdated: bool = not initial and (not _remaining.is_empty() or _opening_request.get("destination") == "remaining") and _party._snapshot.get("revision") != home.get("revision")
-	if not initial and (_cycles != cycles or expired or changed or outdated):
+	if not initial and (_cycles != cycles or expired or changed or outdated or price_changed):
 		if not _remaining.is_empty():
 			_repeat.cancel()
 			show_error("Походы изменились. Откройте свежий итог.")
 		_stale = true
 		if _places.visible:
+			if price_changed and allow_read and not expired and not _pending and not _closing:
+				var viewed: Dictionary = _routes[_places._selected]
+				var comparison := LootSources.compare(_routes,viewed,_places._context)
+				if comparison.has("prices"):
+					_price_return = {"identity":_identity(viewed,comparison.index),"journal":_reading_source,
+						"control":get_viewport().gui_get_focus_owner()}
 			_places.cancel()
 		if _forecast.visible:
 			_forecast.close()
@@ -341,6 +354,8 @@ func refresh_live(home: Dictionary, initial := false) -> void:
 			_show_opening(_routes[_selected])
 		%Company.tooltip_text = "Поход завершён. Откройте отряд, чтобы обновить список свободных героев."
 	_cycles = cycles
+	if not initial and not _price_return.is_empty() and not _pending:
+		_refresh_before("prices")
 
 
 func _refresh_before(panel: String) -> bool:
@@ -413,6 +428,7 @@ func discard() -> void:
 	_repeat.hide()
 	_modes.get_popup().hide()
 	_reopen = ""
+	_price_return = {}
 	_stale = false
 	_cycles.clear()
 	_map_runs = []
@@ -449,6 +465,8 @@ func present(view: Dictionary) -> void:
 	var intent := _intent
 	_intent = {}
 	_reopen = ""
+	if panel != "prices":
+		_price_return = {}
 	_stale = false
 	_cycles.clear()
 	var keep := not show_plan and (restore >= 0 or _party.visible or not panel.is_empty())
@@ -583,6 +601,10 @@ func present(view: Dictionary) -> void:
 		_show_plan(_saved, view.get("message", ""))
 	elif panel == "blade":
 		_party.hide()
+	elif panel == "prices":
+		_resume_prices()
+	elif panel == "paths":
+		_show_places(_selected)
 	elif panel == "depart":
 		_resume_departure(intent)
 	elif retry and not _party.retry_problem.is_empty():
@@ -991,6 +1013,7 @@ func show_error(text: String) -> void:
 		return
 	_intent = {}
 	_reopen = ""
+	_price_return = {}
 	if _party.visible:
 		_party.show_error(text)
 		return
@@ -1976,7 +1999,31 @@ func _expand_paths() -> void:
 		return
 	if not _all_paths.is_visible_in_tree() and not _nav.is_visible_in_tree():
 		return
-	_show_places(_selected)
+	if not _refresh_before("paths"):
+		_show_places(_selected)
+
+
+func _resume_prices() -> void:
+	var saved := _price_return
+	_price_return = {}
+	var item: Dictionary = saved.identity
+	for i in _routes.size():
+		var route: Dictionary = _routes[i]
+		if Navigator.pair(route) != item.route or not route.unlocked or route.key.is_empty():
+			continue
+		if item.index >= route.loot.size() or route.loot[item.index].goal_key.is_empty() or _identity(route,item.index) != item:
+			break
+		var context := {"inspect_pair":item.route,"inspect_index":item.index}
+		if LootSources.compare(_routes,route,context).get("index") != item.index:
+			break
+		_show_places(i,context)
+		_reading_source = saved.journal and _places.visible
+		var control: Variant = saved.control
+		if is_instance_valid(control) and control is Button and control.is_visible_in_tree() and not control.disabled and _places.is_ancestor_of(control):
+			control.grab_focus()
+		return
+	_focus_selection()
+	_status("Источник изменился. Сравните доступные пути заново.",true)
 
 
 # Только осмотр. Выбор пути остаётся за обычной кнопкой карты.

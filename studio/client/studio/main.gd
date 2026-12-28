@@ -256,7 +256,8 @@ func _settled(answer: Dictionary) -> void:
 				$Fight.defer_tempo(_desired_run)
 				_desired_run = {}
 	elif page == "map":
-		$Map.refresh_live(snapshot)
+		var can_read: bool = _after_settle.is_empty() or (_after_settle.get("op") == "opening" and not _inspection.is_empty())
+		$Map.refresh_live(snapshot,false,can_read and _leaving.is_empty() and not _quit_after_save and not _closing)
 	elif page == "bag":
 		$Bag.income_changed(snapshot)
 	elif page == "gear":
