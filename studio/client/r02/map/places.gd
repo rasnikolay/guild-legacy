@@ -557,9 +557,12 @@ func _show_facts(route: Dictionary) -> void:
 		if pay.get("gold") != null:
 			_line("В казну %s золота" % _amount(pay.gold,old.get("gold")),GOLD,"gold",true)
 		if _positive_number(pay.get("xp")) > 0:
-			_line("Каждому %s опыта" % _amount(pay.xp,old.get("xp")),Interface.IVORY,"xp",true)
+			_line("Каждому герою · %s опыта" % _amount(pay.xp,old.get("xp")),Interface.IVORY,"xp",true)
 		if int(pay.get("metal",0)) > 0:
-			_line("Первая победа · %d металла" % pay.metal,GOLD,"metal",true)
+			# В панели шириной 356 оставляем получателя, число и единицу рядом со значком.
+			_facts.push_font_size(16)
+			_line("Гильдии за первую победу · %d металла" % pay.metal,GOLD,"metal",true)
+			_facts.pop()
 		if pay.get("missing_after") is Dictionary and not comparison.has("prices") and not _context.get("stale",false):
 			var need: Dictionary = pay.missing_after
 			var parts := PackedStringArray()

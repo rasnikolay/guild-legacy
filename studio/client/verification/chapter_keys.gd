@@ -211,7 +211,7 @@ func _equipment_change() -> bool:
 func _first_payment() -> bool:
 	var board := preload("res://r02/map/places.gd").new()
 	root.add_child(board)
-	var row := {"key":"ok","payout":{"gold":5,"xp":30,"metal":2}}
+	var row := {"id":2,"difficulty":0,"unlocked":true,"key":"ok","payout":{"gold":5,"xp":30,"metal":2}}
 	board._show_facts(row)
 	var text := board._facts.get_parsed_text()
 	if not text.contains("Гильдии за первую победу · 2 металла") or not text.contains("Каждому герою · 30 опыта"):
@@ -259,6 +259,9 @@ func _inspect() -> bool:
 	var text := board._facts.get_parsed_text()
 	if board._objective.text != harder.goal or not choices.is_empty() or not text.contains("9 золота") or text.contains("Рекорд") or not text.contains("хватит"):
 		push_error("Осмотр другой сложности должен сменить прогноз и рекорд без применения")
+		return false
+	if not text.contains("Каждому герою · 40 → 50 опыта") or not text.contains("В казну 7 → 9 золота"):
+		push_error("Сравнение сложностей должно сохранить получателей и обе величины награды")
 		return false
 	var accept := InputEventKey.new()
 	accept.keycode = KEY_ENTER
