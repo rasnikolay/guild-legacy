@@ -271,7 +271,7 @@ func _ready() -> void:
 	add_child(_repeat)
 	_repeat.dismissed.connect(_cancel_repeat)
 	_repeat.started.connect(_start_repeat)
-	_repeat.goal_changed.connect(func(): _repeat.show_paths(_repeat_choices()))
+	_repeat.goal_changed.connect(_show_repeat_options)
 	_repeat.inspect.connect(_inspect_repeat)
 	GuildUI.button(%LootBack, "back")
 	_style(%ChooseGoal, false)
@@ -332,7 +332,7 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			if not before.is_empty() and before != Places.joint(fresh,route,rows):
 				changed = true
 				break
-	if not initial and ((_ordinary_draft and _teams_goals_enabled) or (_party.visible and _opening_enabled)):
+	if not initial and ((_ordinary_draft and _teams_goals_enabled) or ((_party.visible or _repeat.visible) and _opening_enabled)):
 		# В соседнем походе может смениться только зал. Вход в редактор
 		# должен обновить ключи даже при тех же местах и номере цикла.
 		for field in ["campaign_id","revision"]:
@@ -360,6 +360,8 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			_repeat.cancel()
 			show_error("Походы изменились. Откройте свежий итог.")
 		_stale = true
+		if _repeat.visible and _repeat.preview.has("formation"):
+			_repeat.describe_path({}, "Строй устарел. Откройте карту заново.")
 		if _places.visible:
 			if price_changed and not _places.tasks.visible and allow_read and not expired and not _pending and not _closing:
 				var viewed: Dictionary = _routes[_places._selected]
@@ -1001,6 +1003,9 @@ func _receive_opening(data: Dictionary) -> void:
 	_opening_request = {}
 	_pending = false
 	_refresh()
+	if expected.destination == "pair":
+		_receive_pair(expected.option, data)
+		return
 	if expected.destination == "alternative":
 		_receive_repeat_path(expected.option, data)
 		return
@@ -1086,7 +1091,7 @@ func _return_from_party() -> void:
 
 
 func show_error(text: String) -> void:
-	if _opening_request.get("destination") == "alternative" and _repeat.visible:
+	if _opening_request.get("destination") in ["alternative","pair"] and _repeat.visible:
 		_opening_request = {}
 		_pending = false
 		_repeat.describe_path({}, text)
@@ -1730,8 +1735,88 @@ func _repeat_choices() -> Array:
 	return RepeatPaths.choices(_routes, _selected, _party.slots, _party.members(), goal, _opening_enabled)
 
 
+func _show_repeat_options() -> void:
+	var options := _repeat_choices()
+	var pair := _pair_option()
+	if not pair.is_empty():
+		options.push_front(pair)
+	_repeat.show_paths(options)
+
+
+func _pair_option(answer := {}) -> Dictionary:
+	if (not _ordinary_draft or not _live or _retrying or _stale or not _opening_enabled or not _repeat_enabled
+			or _active >= 0 or not _can_depart() or not _order.is_empty() or not _tracked.key.is_empty()
+			or not _set_target.is_empty() or not _remaining.is_empty() or not _separate.is_empty()
+			or _repeat._away.button_pressed or _party._stale or _party._pending or _party._locked):
+		return {}
+	var snapshot: Dictionary = _party._snapshot
+	for field in ["campaign_id","revision"]:
+		if not snapshot.get(field) is String or snapshot[field].is_empty():
+			return {}
+	var free := _party._free_ids()
+	for id in _party.members():
+		if id not in free:
+			return {}
+	var goal := _repeat.personal_goal()
+	if goal.is_empty() or not _personal_goals().any(func(row): return row.goal == goal and row.reason.is_empty() and not row.warning.is_empty()):
+		return {}
+	var route: Dictionary = _routes[_selected]
+	var index := _goal_index(route)
+	if (not route.get("cleared",false) or not route.has("grant_version") or route.get("repeat_reason") != ""
+			or not route.get("openings") is Array or (index < 0 and not _goal.is_empty())):
+		return {}
+	var key: String = route.key if index < 0 else route.loot[index].goal_key
+	var trial := route.duplicate()
+	if not answer.is_empty():
+		trial.openings = [answer] + route.openings
+	var formation := preload("res://r02/map/repeat_pair.gd").preview(trial,_party.slots,goal)
+	if formation.is_empty():
+		return {}
+	return {"formation":formation,"slots":formation.slots,"rooms":formation.rooms,"goal":goal.duplicate(),
+		"pair":selection(),"original":_party.slots.duplicate(),"version":route.grant_version,"origin":route.key,
+		"key":key,"target":_goal.duplicate(true),"campaign":snapshot.campaign_id,"revision":snapshot.revision,
+		"answer":answer}
+
+
+func _receive_pair(expected: Dictionary, data: Dictionary) -> void:
+	if not _repeat.visible:
+		return
+	if (expected != _pair_option() or data.get("route_id") != expected.pair.x
+			or data.get("difficulty") != expected.pair.y or data.get("slots") != expected.slots
+			or data.get("hero_ids") != expected.slots.slice(0,2) or not data.get("personal_warnings") is Array
+			or RepeatPaths.targets(data).is_empty()):
+		_repeat.describe_path({}, "Прогноз не совпал. Проверьте строй и рубеж.")
+		return
+	var option := _pair_option(data.duplicate(true))
+	if option.is_empty() or option.rooms.is_empty():
+		_repeat.describe_path({}, "Пара не подтверждена. Измените строй в разделе «Отряд».")
+		return
+	_display_pair(option,false)
+
+
+func _display_pair(option: Dictionary, applied: bool) -> void:
+	for hero: Dictionary in _company.heroes:
+		if hero.id == option.formation.home_id:
+			var home := hero.duplicate()
+			home.party_ids = _party.members()
+			_repeat.describe_pair(option,home,_map_focus,applied)
+			return
+	_repeat.describe_path({}, "Состав изменился. Проверьте отряд.")
+
+
 func _inspect_repeat(option: Dictionary) -> void:
 	if not _repeat.visible or _pending:
+		return
+	if option.has("formation"):
+		if option != _pair_option(option.answer):
+			_repeat.describe_path({}, "Условия изменились. Проверьте строй и рубеж.")
+		elif not option.answer.is_empty():
+			_display_pair(option,true)
+		else:
+			_repeat.checking(true)
+			_pending = true
+			_opening_request = {"destination":"pair","option":option}
+			party_requested.emit({"op":"opening","key":option.key,"slots":option.slots.duplicate()})
 		return
 	if option not in _repeat_choices():
 		_repeat.describe_path({}, "Условия изменились. Проверьте строй и рубеж.")
@@ -1830,6 +1915,16 @@ func _start_repeat(away: bool, until_focus := "") -> void:
 	var source := _remaining
 	var displayed := _remaining_options
 	var choice := _repeat.preview
+	if choice.has("formation"):
+		if away or not _repeat._applied or choice != _pair_option(choice.answer) or not _party.prepare_group(choice.slots):
+			_repeat.hide()
+			_dismiss_repeat()
+			show_error("Проверьте состав и личный рубеж заново.")
+			return
+		_repeat.hide()
+		_dismiss_repeat()
+		_confirm(true,true,false,until_focus,choice.goal,true,choice.revision)
+		return
 	var changed := not choice.is_empty() and choice not in _repeat_choices()
 	_repeat.hide()
 	_dismiss_repeat()
@@ -1914,7 +2009,7 @@ func _resume_departure(intent: Dictionary) -> void:
 	_confirm(intent.background, intent.repeating, intent.away, intent.until_focus, intent.personal)
 
 
-func _confirm(background := false, repeating := false, away := false, until_focus := "", personal := {}, alternative := false) -> void:
+func _confirm(background := false, repeating := false, away := false, until_focus := "", personal := {}, alternative := false, revision := "") -> void:
 	if not is_visible_in_tree() or _repeat.visible or not _can_depart():
 		return
 	var route: Dictionary = _routes[_selected]
@@ -1937,6 +2032,8 @@ func _confirm(background := false, repeating := false, away := false, until_focu
 	_refresh()
 	if %Company.visible and _active < 0 and _party.slots.size() == 5:
 		var command := {"op":"depart", "key":key, "slots":_party.slots.duplicate()}
+		if not revision.is_empty():
+			command.revision = revision
 		if _tracking_enabled and not _tracked.key.is_empty() and _tracked.matches(selection(), _party.slots):
 			command.group_key = _tracked.key
 		if background:

@@ -255,14 +255,15 @@ func show_paths(options: Array) -> void:
 	_away.size.x = 316 if paths.visible else 748
 	if not paths.visible:
 		return
-	var action := "Проверить путь" if options[0].rooms.is_empty() else "Сменить путь"
 	if options[0].has("formation"):
-		action = "Проверить пару здесь" if options.size() == 1 else "Проверить пару или путь"
-	paths.add_item(action if options[0].has("formation") else (action + " · " + options[0].title if options.size() == 1 else action + "…"))
+		paths.add_item("Проверить пару здесь" if options.size() == 1 else "Проверить пару или путь")
+	else:
+		var action := "Проверить путь" if options[0].rooms.is_empty() else "Сменить путь"
+		paths.add_item(action + " · " + options[0].title if options.size() == 1 else action + "…")
 	for option in options:
-		var caption: String = ("Проверить · " if option.rooms.is_empty() else "Осмотреть · ") + option.title
-		if option.has("formation"):
-			caption = "Проверить пару здесь"
+		var caption := "Проверить пару здесь"
+		if not option.has("formation"):
+			caption = ("Проверить · " if option.rooms.is_empty() else "Осмотреть · ") + option.title
 		paths.add_item(caption)
 		paths.set_item_metadata(paths.item_count - 1, option)
 		paths.get_popup().set_item_tooltip(paths.item_count - 1, caption)
@@ -281,7 +282,7 @@ func _inspect(index: int) -> void:
 
 func checking(value: bool) -> void:
 	_waiting = value
-	for button in [personal, paths, _start, _back]:
+	for button in [personal, paths, _start, _back, _away]:
 		button.disabled = value
 	if value:
 		_heading(personal.selected, [])
