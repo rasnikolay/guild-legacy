@@ -306,6 +306,8 @@ fn offer(
 }
 
 pub fn attach(view: &mut Value, s: &State, w: Workshop, hero: HeroId, id: ItemId, prefix: &str) {
+    let funds = s.treasury.balance();
+    view["workshop_stock"] = json!({"gold":funds.gold.to_string(),"metal":funds.metal.to_string()});
     view["workshop_enabled"] = json!(true);
     view["item_id"] = json!(id.get().to_string());
     view["alloy"] = json!(w.alloy.to_string());

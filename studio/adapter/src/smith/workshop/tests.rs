@@ -782,3 +782,32 @@ fn выбор_до_разбора_не_должен_заменять_подго�
     assert!(view.get("workshop_trip").is_none());
     assert_eq!(view["salvage"]["allowed"], true);
 }
+
+#[test]
+fn запас_мастерской_должен_сохранить_точность_даже_на_пределе_заточки() {
+    let (mut s, id) = one_short();
+    while s.inventory.item(id).unwrap().sharpened().is_ok() {
+        s.inventory.sharpen(id).unwrap();
+    }
+    s.treasury = Treasury::from_validated(
+        Amount {
+            gold: u64::MAX,
+            metal: 1,
+        },
+        1,
+    );
+    let mut view = super::super::view(&s, id, "forge").unwrap();
+    attach(
+        &mut view,
+        &s,
+        s.trails.company.workshop,
+        FOUNDER,
+        id,
+        "forge",
+    );
+    assert_eq!(
+        view["workshop_stock"],
+        json!({"gold":u64::MAX.to_string(),"metal":"1"})
+    );
+    assert!(view["sharpen"].get("resources").is_none());
+}
