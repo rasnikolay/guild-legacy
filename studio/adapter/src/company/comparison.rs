@@ -162,7 +162,11 @@ pub fn view(
     let sets = PRESETS.map(|p| {
         let set = s.loadouts[comparison.index].get(p);
         let mut row=json!({"name":set.name,"preset":p as usize,"items":super::set_items(&s.inventory,set),"skills":super::set_skills(set),"reason":""});
-        match comparison.column(p).and_then(|(_, plan)| plan.comparison(hero)) {
+        match comparison.column(p).and_then(|(draft, plan)| {
+            let preview = plan.comparison(hero)?;
+            super::pairs::attach_change(s, &draft, hero, &mut row)?;
+            Ok(preview)
+        }) {
             Ok(value) => row["preview"] = json!(value),
             Err(e) => row["reason"] = json!(e),
         }

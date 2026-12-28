@@ -45,6 +45,26 @@ pub fn title(pair: Option<Pair>) -> &'static str {
         Some(Pair::Tempo) => "Темп",
     }
 }
+
+/// Выбор в наборе сам по себе не доказывает, что обе части надеты.
+pub(crate) fn attach_change(
+    before: &State,
+    after: &State,
+    hero: HeroId,
+    row: &mut Value,
+) -> Result<(), String> {
+    let active = |s: &State| -> Result<Value, String> {
+        let sets = s.loadouts.iter().find(|p| p.owner() == hero).ok_or(STALE)?;
+        let pair = sets.effective_pair(s)?;
+        Ok(json!({"id":id(pair),"title":title(pair),"effect":effect(pair)}))
+    };
+    let previous = active(before)?;
+    let next = active(after)?;
+    row["pair_before"] = previous;
+    row["pair_after"] = next;
+    Ok(())
+}
+
 fn effect(pair: Option<Pair>) -> &'static str {
     match pair {
         None => "Без дополнительного эффекта.",
@@ -52,7 +72,7 @@ fn effect(pair: Option<Pair>) -> &'static str {
             "Первый дошедший обход за зал наносит до 3 урона меньше после обычной защиты."
         }
         Some(Pair::Tempo) => {
-            "Кто первым сорвёт тяжёлый удар за зал, сократит текущее восстановление второго приёма максимум на 30 шагов. Не складывается с воодушевлением."
+            "Если этот герой первым за зал сорвёт тяжёлый удар, восстановление его второго приёма сократится максимум на 30 шагов. Не складывается с воодушевлением."
         }
     }
 }
