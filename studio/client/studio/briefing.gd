@@ -197,7 +197,7 @@ func restore_help(id: String, message: String) -> void:
 		_hint.show()
 		_arrange()
 	var button := route if id == "cover" else other
-	(button if button.visible and not button.disabled else back).grab_focus()
+	(button if _links.get(button) is Dictionary and not button.disabled else back).grab_focus()
 
 
 func open(name_text: String, person: Dictionary, chapter: Dictionary, available: bool, account: Dictionary = {}) -> void:

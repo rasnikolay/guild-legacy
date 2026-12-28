@@ -30,6 +30,7 @@ func _options_view(move := "brace_hit", offer := "") -> Dictionary:
 	for id in ["cover","mend","reserve_sweep","reaction_defense"]:
 		var row: Dictionary = view.skills.actions[1].duplicate(true)
 		var primary: bool = id in ["cover","mend"]
+		row.erase("role_after")
 		row.category = "secondary" if primary else id.get_slice("_",0)
 		row.id = id
 		row.selected = move == id if primary else move == "brace_hit"
@@ -89,6 +90,15 @@ func _run() -> void:
 		_check(menu.calls.back() == {"op":"home"} and menu.calls.size() == 3,"Отклонить изменение · " + field)
 		_reply("home",home,{})
 		_check(card.visible and card._hint.visible and card._hint.text.contains("изменились"),"Показать отказ · " + field)
+	_choose_help("cover")
+	_reply("progress",_account(),_options_view("brace_hit","cover"))
+	menu.pending = "settle"
+	skills._commit.pressed.emit()
+	var changed := _account("","8")
+	menu._settled({"ok":true,"page":"run_ack","home":changed})
+	_check(menu.calls.size() == 3 and menu.calls.back() == {"op":"home"} and menu._after_settle.is_empty(),
+		"Завершение соседнего зала снимает отложенное подтверждение")
+	_reply("home",changed,{})
 	_choose_help("cover")
 	_reply("progress",_account(),_options_view("brace_hit","cover"))
 	skills._commit.pressed.emit()
