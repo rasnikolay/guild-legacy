@@ -73,6 +73,25 @@ pub(super) fn slots(s: &State) -> Value {
 pub(super) fn run(s: &State) -> Option<Value> {
     run_by_id(s, s.active?.attempt)
 }
+
+fn loot_name(spec: guild_systems::inventory::ItemSpec) -> String {
+    // Отделка будущей вещи зависит от следующего номера выдачи, который
+    // может занять другая группа. Цель фиксирует только характеристики.
+    let slot = match spec.def.slot() {
+        Slot::Blade => "Клинок",
+        Slot::Gloves => "Перчатки",
+        Slot::Chest => "Нагрудник",
+        Slot::Boots => "Обувь",
+    };
+    let mut title = format!("{slot} +{}", spec.base);
+    match spec.property {
+        Some(Property::Group(n)) => title.push_str(&format!(" · по группе +{n}")),
+        Some(Property::Shield(n)) => title.push_str(&format!(" · по щиту +{n}")),
+        None => (),
+    }
+    title
+}
+
 pub(super) fn run_by_id(s: &State, id: u64) -> Option<Value> {
     if let Some(b) = s.trails.company.bonuses.get(&id) {
         let v = guild_systems::drops::atlas_data::get(4, 0)?;
@@ -93,23 +112,7 @@ pub(super) fn run_by_id(s: &State, id: u64) -> Option<Value> {
     let goal = run
         .and_then(|r| r.mission.as_ref())
         .and_then(|m| m.departure.goal);
-    // Отделка будущей вещи зависит от следующего номера выдачи, который
-    // может занять другая группа. Цель фиксирует только характеристики.
-    let goal_name = goal.map(|spec| {
-        let slot = match spec.def.slot() {
-            Slot::Blade => "Клинок",
-            Slot::Gloves => "Перчатки",
-            Slot::Chest => "Нагрудник",
-            Slot::Boots => "Обувь",
-        };
-        let mut title = format!("{slot} +{}", spec.base);
-        match spec.property {
-            Some(Property::Group(n)) => title.push_str(&format!(" · по группе +{n}")),
-            Some(Property::Shield(n)) => title.push_str(&format!(" · по щиту +{n}")),
-            None => (),
-        }
-        title
-    });
+    let goal_name = goal.map(loot_name);
     let mut view = json!({"id":id.to_string(),"cycle":s.cycle(id),"speed":ctx.playback.speed as u8,"paused":ctx.playback.paused,
         "room":ctx.point.encounter,"tick":tick,"route_id":ctx.key.route,"difficulty":ctx.key.difficulty,
         "scene_id":v.scene_id,"title":v.title,"goal_selected":goal.is_some(),"goal_name":goal_name,
@@ -271,6 +274,7 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     result["grant_version"] = key.version.into();
     let goal = s.trails.last_selection.and_then(|d| d.goal);
     result["goal_selected"] = goal.is_some().into();
+    result["goal_name"] = goal.map(loot_name).into();
     result["goal_met"] = end
         .reward
         .is_some_and(|item| Some(item.spec) == goal)
