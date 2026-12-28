@@ -11,10 +11,66 @@ use guild_systems::{
     treasury::TreasuryError,
 };
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashSet};
 
 // Владелец dispatch включает вместе с Request::SurplusPreview.
 pub(super) const SURPLUS_ENABLED: bool = true;
+// Включается вместе с полями scope_key и ids в dispatch.
+pub(super) const FILTERED_ENABLED: bool = false;
+
+fn checked_ids(visible: &HashSet<ItemId>, ids: Vec<String>) -> Result<HashSet<ItemId>, String> {
+    if ids.is_empty() || ids.len() > visible.len() {
+        return Err("Проверьте количество выбранных вещей.".into());
+    }
+    let mut selected = HashSet::with_capacity(ids.len());
+    for raw in ids {
+        let id = raw.parse().ok().and_then(ItemId::new).ok_or(STALE)?;
+        if raw != id.get().to_string() || !visible.contains(&id) || !selected.insert(id) {
+            return Err(STALE.into());
+        }
+    }
+    Ok(selected)
+}
+
+fn scope_key(prefix: &str) -> String {
+    format!("{prefix}:scope")
+}
+
+fn selection(
+    state: &guild_systems::campaign::State,
+    prefix: &str,
+    key: &str,
+    keep: u32,
+    selected: &HashSet<ItemId>,
+    previous: Option<(String, Review)>,
+) -> Result<Option<Review>, ForgeError> {
+    if key == scope_key(prefix) {
+        return Review::filtered_surplus(state, keep, selected);
+    }
+    let (_, review) = previous
+        .filter(|(issued, _)| issued == key)
+        .ok_or(ForgeError::StalePreview)?;
+    review.narrow(state, keep, selected)
+}
+
+fn proposal(review: &Review, key: &str) -> Value {
+    let ids = review
+        .ids()
+        .iter()
+        .map(|id| id.get().to_string())
+        .collect::<Vec<_>>();
+    let mut offer = json!({"ids":ids,"count":ids.len(),"metal":review.metal(),"key":key});
+    if let Some(summary) = review.summary() {
+        offer["keep"] = json!(review.keep());
+        offer["filtered"] = json!(summary.filtered);
+        offer["scope_count"] = json!(summary.scope_count);
+        offer["free_count"] = json!(summary.free_count);
+        offer["excluded_count"] = json!(summary.scope_count - summary.free_count);
+        offer["reserved_count"] = json!(summary.reserved_count);
+        offer["removed_count"] = json!(summary.removed_count);
+    }
+    offer
+}
 
 fn reason(error: ForgeError) -> &'static str {
     match error {
@@ -41,20 +97,10 @@ impl Session {
             return Err(STALE.into());
         }
         self.bag_offer = None;
-        let mut selected = BTreeSet::new();
-        if ids.is_empty() || ids.len() > self.visible_items.len() {
-            return Err("Проверьте количество выбранных вещей.".into());
-        }
-        for raw in ids {
-            let id = raw.parse().ok().and_then(ItemId::new).ok_or(STALE)?;
-            if raw != id.get().to_string()
-                || !self.visible_items.contains(&id)
-                || !selected.insert(id)
-            {
-                return Err(STALE.into());
-            }
-        }
-        let ids = selected.into_iter().collect::<Vec<_>>();
+        let mut ids = checked_ids(&self.visible_items, ids)?
+            .into_iter()
+            .collect::<Vec<_>>();
+        ids.sort_unstable();
         match Review::new(&self.state, &ids) {
             Ok(review) => self.show_bag("preview", "", Some(review)),
             Err(error) => self.show_bag("changed", reason(error), None),
@@ -66,7 +112,29 @@ impl Session {
             return Err(STALE.into());
         }
         self.bag_offer = None;
-        match Review::surplus(&self.state, keep, &self.visible_items) {
+        self.show_surplus(Review::surplus(&self.state, keep, &self.visible_items))
+    }
+
+    pub(super) fn filtered_surplus(
+        &mut self,
+        keep: u32,
+        scope_key: String,
+        ids: Vec<String>,
+    ) -> Result<Value, String> {
+        if !FILTERED_ENABLED || !SURPLUS_ENABLED || self.page != Page::Bag || keep > 99 {
+            return Err(STALE.into());
+        }
+        let previous = self.bag_offer.take();
+        let ids = checked_ids(&self.visible_items, ids)?;
+        let result = selection(&self.state, &self.prefix, &scope_key, keep, &ids, previous);
+        self.show_surplus(result)
+    }
+
+    fn show_surplus(
+        &mut self,
+        result: Result<Option<Review>, ForgeError>,
+    ) -> Result<Value, String> {
+        match result {
             Ok(Some(review)) => self.show_bag("preview", "", Some(review)),
             Ok(None) => self.show_bag("ready", "Сверх запаса свободных вещей нет.", None),
             Err(error) => self.show_bag("changed", reason(error), None),
@@ -178,22 +246,83 @@ impl Session {
         }
         let offer = review.map(|review| {
             let key = format!("{}:salvage", self.prefix);
-            let ids = review
-                .ids()
-                .iter()
-                .map(|id| id.get().to_string())
-                .collect::<Vec<_>>();
-            let mut offer = json!({"ids":ids,"count":ids.len(),"metal":review.metal(),"key":key});
-            if let Some(keep) = review.keep() {
-                offer["keep"] = json!(keep);
-            }
+            let offer = proposal(&review, &key);
             self.bag_offer = Some((key, review));
             offer
         });
         let mut view = json!({"surplus_enabled":SURPLUS_ENABLED,"metal":state.treasury.balance().metal.to_string(),
             "revision":state.revision.to_string(),"code":code,"message":message,"offer":offer});
+        if FILTERED_ENABLED && SURPLUS_ENABLED {
+            view["scope_key"] = scope_key(&self.prefix).into();
+        }
         view["rows"] = Value::Array(rows);
         self.add_sorting(&mut view);
         Ok(self.reply("bag", view))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use guild_systems::{
+        campaign::State,
+        inventory::{ItemDef, ItemSpec, Quality},
+        treasury::{Amount, Treasury},
+    };
+
+    #[test]
+    fn фильтр_должен_принимать_только_разные_номера_строк_показа() {
+        let visible = HashSet::from([ItemId::new(4).unwrap(), ItemId::new(7).unwrap()]);
+        for ids in [vec![], vec!["4", "4"], vec!["04"], vec!["5"], vec!["-1"]] {
+            assert!(checked_ids(&visible, ids.into_iter().map(String::from).collect()).is_err());
+        }
+        assert_eq!(
+            checked_ids(&visible, vec!["7".into(), "4".into()]).unwrap(),
+            visible
+        );
+    }
+
+    #[test]
+    fn сокращение_должно_проверять_ключ_и_сохранить_границу_фильтра() {
+        let mut state = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        state.treasury = Treasury::from_validated(Amount { gold: 5, metal: 2 }, 1);
+        let ids: [ItemId; 5] = std::array::from_fn(|_| {
+            state
+                .inventory
+                .issue(ItemSpec {
+                    def: ItemDef::Gloves,
+                    base: 3,
+                    quality: Quality::Green,
+                    property: None,
+                })
+                .unwrap()
+                .id
+        });
+        state.inventory.set_pinned(ids[4], true).unwrap();
+        let subset = ids[1..].iter().copied().collect();
+        let before = state.clone();
+        let scope = scope_key("1:2");
+        assert!(selection(&state, "2:2", &scope, 1, &subset, None).is_err());
+        let review = selection(&state, "1:2", &scope, 1, &subset, None)
+            .unwrap()
+            .unwrap();
+        let key = "2:2:salvage";
+        let initial = proposal(&review, key);
+        assert_eq!(initial["count"], 2);
+        let previous = Some((key.to_owned(), review));
+        let remaining = HashSet::from([ids[3]]);
+        assert!(selection(&state, "2:2", "old", 1, &remaining, previous.clone()).is_err());
+        let current = selection(&state, "2:2", key, 1, &remaining, previous)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            proposal(&current, "3:2:salvage"),
+            json!({
+                "key":"3:2:salvage","count":1,"metal":1,"keep":1,"filtered":true,
+                "ids":[ids[3].get().to_string()],"scope_count":4,"free_count":3,
+                "excluded_count":1,"reserved_count":1,"removed_count":1
+            })
+        );
+        assert_eq!(before, state);
     }
 }
