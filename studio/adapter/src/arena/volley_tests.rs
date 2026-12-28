@@ -921,3 +921,156 @@ fn порядок_плана_не_должен_позволить_подмени
         arena.volley_hits().last().unwrap().actor_id
     );
 }
+
+#[test]
+fn смена_темпа_должна_оставить_пик_залпа_и_не_повторить_его_при_возврате() {
+    use guild_systems::tempo::{Playback, Speed};
+    use scheduler::fleet::{Fleet, Interval, Meta};
+    use std::collections::BTreeMap;
+    let meta = |speed, paused| Meta {
+        cycle: 1,
+        playback: Playback { speed, paused },
+        clock: Default::default(),
+        budget: None,
+    };
+    let mut fleet = Fleet::default();
+    let plan = ordered_opening([1, 0, 2, 0, 0], 1);
+    fleet.insert(1, plan.start().unwrap()).unwrap();
+    fleet
+        .insert(2, ordered_opening([0, 3, 0, 0, 0], 1).start().unwrap())
+        .unwrap();
+    let mut input = BTreeMap::from([
+        (1, meta(Speed::Normal, false)),
+        (2, meta(Speed::Normal, false)),
+    ]);
+    fleet.advance(Interval::Live(15), &input, Some(2)).unwrap();
+    let entry = fleet.get(1).unwrap().view();
+    assert_eq!(entry["tick"], 15);
+    input.insert(1, meta(Speed::Quad, false));
+    let rows = fleet.advance(Interval::Live(1), &input, Some(1)).unwrap();
+    assert_eq!(rows[0].tick, 19);
+    let hits = rows[0]
+        .events
+        .iter()
+        .filter(|e| e["kind"] == "contact" && e["actor_id"] == HERO)
+        .collect::<Vec<_>>();
+    assert_eq!(hits.len(), 2);
+    assert_ne!(hits[0]["victim_id"], hits[1]["victim_id"]);
+    assert_eq!(hits[0]["action_id"], hits[1]["action_id"]);
+    for h in hits {
+        assert_eq!(h["tick"], 16);
+        assert_eq!(h["contact_tick"], 16);
+        assert_eq!(h["start_tick"], 0);
+        assert_eq!(h["damage"], 16);
+        assert!(
+            entry["windups"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|w| w["action_id"] == h["action_id"] && w["tick"] == h["start_tick"])
+        );
+    }
+    input.insert(1, meta(Speed::Double, true));
+    let paused = fleet.advance(Interval::Live(1), &input, Some(2)).unwrap();
+    assert!(paused[0].events.is_empty());
+    assert_eq!(paused[0].tick, 19);
+    let returned = fleet.get(1).unwrap().view();
+    let windups = returned["windups"].as_array().unwrap();
+    assert!(!windups.iter().any(|w| w["actor_id"] == HERO));
+    assert!(
+        windups
+            .iter()
+            .any(|w| w["actor_id"] == 101 && w["contact_tick"] == 20)
+    );
+    input.insert(1, meta(Speed::Double, false));
+    let next = fleet.advance(Interval::Live(1), &input, Some(1)).unwrap();
+    assert_eq!(next[0].tick, 21);
+    assert!(
+        next[0]
+            .events
+            .iter()
+            .all(|e| e["tick"].as_u64().unwrap() >= 19)
+    );
+    assert_eq!(
+        next[0]
+            .events
+            .iter()
+            .filter(|e| e["kind"] == "contact"
+                && e["actor_id"] == 101
+                && e["start_tick"] == 4
+                && e["tick"] == 20)
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn смена_темпа_должна_оставить_пик_залпа_в_завершённом_зале() {
+    use guild_systems::tempo::{Playback, Speed};
+    use scheduler::fleet::{Fleet, Interval, Meta};
+    use std::collections::BTreeMap;
+    let mut fleet = Fleet::default();
+    let pair = |room| ordered_opening([1, 0, 2, 0, 0], room);
+    let mut a = pair(2).start().unwrap();
+    a.run(15, None);
+    fleet.insert(1, a).unwrap();
+    let mut input = BTreeMap::from([(
+        1,
+        Meta {
+            cycle: 1,
+            playback: Playback {
+                speed: Speed::Quad,
+                paused: false,
+            },
+            clock: Default::default(),
+            budget: None,
+        },
+    )]);
+    let row = fleet
+        .advance(Interval::Live(1), &input, Some(1))
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        (row.room, row.tick, row.remaining_budget.remaining()),
+        (2, 17, 2)
+    );
+    assert_eq!(row.events.last().unwrap()["kind"], "finished");
+    assert_eq!(row.member_reports.len(), 2);
+    assert_eq!(
+        row.events
+            .iter()
+            .filter(|e| e["kind"] == "contact"
+                && e["actor_id"] == HERO
+                && e["tick"] == 16
+                && e["start_tick"] == 0)
+            .count(),
+        5
+    );
+    assert!(row.events.iter().any(|e| e["kind"] == "interrupted"
+        && e["actor_id"] == 101
+        && e["tick"] == 16
+        && e["contact_tick"] == 20));
+    fleet.remove(1);
+    fleet.insert(1, pair(3).start().unwrap()).unwrap();
+    let m = input.get_mut(&1).unwrap();
+    m.budget = Some(row.remaining_budget);
+    m.playback.paused = true;
+    let next = fleet
+        .advance(Interval::Resume, &input, None)
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        (next.room, next.tick, next.remaining_budget.remaining()),
+        (3, 2, 0)
+    );
+    assert!(next.events.is_empty() && next.member_reports.is_empty());
+    assert!(fleet.advance(Interval::Resume, &input, None).is_err());
+    input.get_mut(&1).unwrap().budget = None;
+    let back = fleet
+        .advance(Interval::Live(1), &input, Some(1))
+        .unwrap()
+        .remove(0);
+    assert_eq!(back.tick, 2);
+    assert!(back.events.is_empty() && back.member_reports.is_empty());
+    assert!(fleet.get(1).unwrap().volley_hits().is_empty());
+}
