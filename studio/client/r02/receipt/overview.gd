@@ -17,6 +17,9 @@ var participant := -1
 
 func _init() -> void:
 	name = "Overview"
+	# Ширина нижнего ряда без полей по 32 пикселя.
+	size_flags_horizontal = SIZE_SHRINK_CENTER
+	custom_minimum_size.x = 752
 	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", 8)
 	var contact := HBoxContainer.new()
@@ -34,7 +37,7 @@ func _init() -> void:
 	for i in 2:
 		var button := Button.new()
 		button.name = "Route%d" % i
-		button.custom_minimum_size.y = 46
+		button.custom_minimum_size.y = 52
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
 		button.clip_text = true
 		button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
@@ -43,7 +46,7 @@ func _init() -> void:
 		_choices.add_child(button)
 	_line(self, _error, "body", 2)
 	_error.add_theme_color_override("font_color", Color("ffad94"))
-	jump.custom_minimum_size.y = 44
+	jump.custom_minimum_size.y = 52
 	jump.clip_text = true
 	Interface.button(jump, "secondary")
 	add_child(jump)
