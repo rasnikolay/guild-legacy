@@ -617,6 +617,8 @@ func _journal_trip(page: Receipt, view: Dictionary) -> bool:
 	page.journal_requested.connect(func(id: String): opened.append(id))
 	journal.close_requested.connect(func(): closed.append(true))
 	view.merge({"run_id":"8", "id":"8", "assignment_id":"8", "journal_id":"supply",
+		"route_id":10, "difficulty":0, "grant_version":7, "color":"#9ce3b9",
+		"journal_link":{"route_id":10,"difficulty":0,"grant_version":7,"index":1,"label":"Образец","color":"#9ce3b9"},
 		"find_id":"9", "has_find":false, "title":"Образец", "description":"Атака +3", "slot":2})
 	page.present(view)
 	await process_frame
@@ -660,6 +662,18 @@ func _journal_trip(page: Receipt, view: Dictionary) -> bool:
 		page.resume_journal(opened[0], "8", "81")
 		if button.has_focus():
 			_fail("Нельзя восстановить фокус другой записи при смене " + field)
+			return false
+	for change in ["missing", "route", "index", "color"]:
+		var incomplete := view.duplicate(true)
+		match change:
+			"missing": incomplete.erase("journal_link")
+			"route": incomplete.journal_link.route_id = 4
+			"index": incomplete.journal_link.index = 0.5
+			"color": incomplete.journal_link.color = "#96caff"
+		page.present(incomplete)
+		button.pressed.emit()
+		if button.visible or opened.size() != 1 or page._sent:
+			_fail("Общий раздел без точной находки не должен открывать первую строку")
 			return false
 	var old := view.duplicate(true)
 	old.erase("journal_id")

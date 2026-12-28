@@ -1205,6 +1205,19 @@ func _journal_id() -> String:
 	var id: Variant = _attempt.get("journal_id")
 	if not id is String or id.strip_edges().is_empty() or not %Item.visible:
 		return ""
+	# Один раздел может содержать несколько находок. Без точной ссылки
+	# журнал выбрал бы первую строку вместо фактически выданной вещи.
+	var link: Variant = _attempt.get("journal_link")
+	if not link is Dictionary or Decisions.counter(link, "index") < 0:
+		return ""
+	for field in ["route_id", "difficulty", "grant_version"]:
+		if Decisions.counter(link, field) < 0 or link[field] != _attempt.get(field):
+			return ""
+	for field in ["label", "color"]:
+		if not link.get(field) is String or link[field].strip_edges().is_empty():
+			return ""
+	if _attempt.has("color") and _attempt.color != link.color:
+		return ""
 	for key in ["run_id", "attempt_id", "find_id"]:
 		var number: Variant = _attempt.get(key)
 		if not number is String or not number.is_valid_int() or number.left(1) in ["0", "+", "-"]:
