@@ -102,6 +102,11 @@ func _cast_figures() -> void:
 			figure.cast_on(_actors)
 	var reserved: Array[Vector2] = []
 	for hit: Contact in _contacts.get_children():
+		if hit.second_patient >= 0:
+			var other := _members[hit.second_patient]
+			Mend.link(_actors, _members[hit.actor_id].position, hit.provider,
+					hit.position, hit.rear_patient, other.position, other.slot >= 2,
+					(_tick - hit.tick) / float(Contact.END) if hit.shown else 0.0)
 		if hit.guard_emblem >= 0:
 			hit.space_guard(_members, reserved)
 		hit.paint_below(_actors)
@@ -532,6 +537,13 @@ func _action(event: Dictionary) -> void:
 					continue
 				if prior.victim_id == int(event.victim_id):
 					return
+				if care and prior.restored > 0 and prior.tick == int(event.tick):
+					# Both positive recipients share one provider and action.
+					# Only the first contact owns the fork, including self-care.
+					if prior.second_patient < 0:
+						prior.second_patient = int(event.victim_id)
+					else:
+						return
 				if not care and prior.tick == int(event.tick):
 					prior.fan = true
 					fan = true

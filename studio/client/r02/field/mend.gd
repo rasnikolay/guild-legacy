@@ -29,11 +29,33 @@ static func prepare(canvas: Node2D, provider: int, rear: bool) -> void:
 			at + Vector2(5, 6)]), LINEN, 2.4, true)
 
 
+static func _offset(provider: int, rear: bool, life: float) -> Vector2:
+	return (REAR if rear else FRONT)[provider] + Vector2.UP * roundf(4 * life)
+
+
+# Draw one fork behind the fighters, ending under their individual receipts.
+# Its first sample survives a packet crossing the contact at x4.
+static func link(canvas: Node2D, source: Vector2, provider: int,
+		first: Vector2, first_rear: bool, second: Vector2, second_rear: bool, life: float) -> void:
+	if life >= 0.8:
+		return
+	var alpha := 1.0 - smoothstep(0.35, 0.8, life)
+	var root := source + Vector2(-52, -34)
+	var a := first + _offset(provider, first_rear, life)
+	var b := second + _offset(provider, second_rear, life)
+	var points := PackedVector2Array([a, a.lerp(root, 0.4) + Vector2(-12, 0),
+			root, b.lerp(root, 0.4) + Vector2(12, 0), b])
+	canvas.draw_polyline(points, Color(INK, 0.7 * alpha), 4, true)
+	canvas.draw_polyline(points, Color(HERB, 0.85 * alpha), 2, true)
+	if alpha > 0.3:
+		Company.stamp(canvas, root, provider, 9)
+
+
 static func restore(canvas: Node2D, provider: int, rear: bool, amount: int, life: float) -> void:
 	if amount <= 0:
 		return
 	var alpha := 1.0 - smoothstep(0.55, 1.0, life)
-	var at: Vector2 = (REAR if rear else FRONT)[provider] + Vector2.UP * roundf(4 * life)
+	var at := _offset(provider, rear, life)
 	var tile := Rect2(at - Vector2(15, 10), Vector2(30, 20))
 	canvas.draw_rect(tile, Color(INK, alpha))
 	var tint: Color = Company.TONES[provider]

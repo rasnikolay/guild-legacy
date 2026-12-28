@@ -21,6 +21,7 @@ var shown := false
 var fan := false
 var _path := PackedVector2Array()
 var restored := 0
+var second_patient := -1
 var crowded := false
 var hp_loss := 0
 var hp_after := 0
