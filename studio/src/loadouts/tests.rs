@@ -500,3 +500,27 @@ mod campaign_sets {
         assert!(validate_all(&state.loadouts, &state.inventory).is_err());
     }
 }
+
+#[test]
+fn снятие_одной_ссылки_должно_сохранить_защиту_второго_набора() {
+    let owner = crate::campaign::FOUNDER;
+    let inventory = Inventory::new(owner);
+    let mut pair = Loadouts::migrate(owner, &inventory).unwrap();
+    let mut copy = pair.get(Preset::First).clone();
+    let id = copy.slots[Slot::Blade as usize].unwrap();
+    copy.name = "Запас".into();
+    pair.save(Preset::Second, copy, &inventory).unwrap();
+    let mut all = [pair];
+    assert_eq!(
+        references(&all, id).collect::<Vec<_>>(),
+        [
+            (owner, Preset::First, "Первый"),
+            (owner, Preset::Second, "Запас")
+        ]
+    );
+    all[0]
+        .save(Preset::First, Loadout::empty("Первый"), &inventory)
+        .unwrap();
+    assert_eq!(protected_by(&all, id), Some("Запас"));
+    assert!(check_salvage(&all, id).is_err());
+}

@@ -394,11 +394,22 @@ pub fn validate_all(all: &[Loadouts], inventory: &Inventory) -> Result<(), &'sta
     Ok(())
 }
 
+/// Ссылки не переходят к новому владельцу при передаче предмета.
+pub fn references(all: &[Loadouts], id: ItemId) -> impl Iterator<Item = (HeroId, Preset, &str)> {
+    all.iter().flat_map(move |pair| {
+        [Preset::First, Preset::Second]
+            .into_iter()
+            .filter_map(move |preset| {
+                let set = pair.get(preset);
+                set.slots
+                    .contains(&Some(id))
+                    .then_some((pair.owner(), preset, set.name.as_str()))
+            })
+    })
+}
+
 pub fn protected_by(all: &[Loadouts], id: ItemId) -> Option<&str> {
-    all.iter()
-        .flat_map(|sets| &sets.sets)
-        .find(|set| set.slots.contains(&Some(id)))
-        .map(|set| set.name.as_str())
+    references(all, id).next().map(|(_, _, name)| name)
 }
 
 pub fn check_salvage(all: &[Loadouts], id: ItemId) -> Result<(), &'static str> {
@@ -500,6 +511,10 @@ impl Plan {
             busy_heroes: busy.heroes,
             busy_items: busy.items,
         }
+    }
+
+    pub fn destination(&self) -> (HeroId, Preset) {
+        (self.owner, self.preset)
     }
 
     pub fn before(&self) -> &Loadout {
