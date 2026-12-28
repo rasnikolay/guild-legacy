@@ -53,6 +53,25 @@ fn selection(
     review.narrow(state, keep, selected)
 }
 
+fn manual(
+    state: &guild_systems::campaign::State,
+    selected: &HashSet<ItemId>,
+    previous: Option<&Review>,
+) -> Result<Review, ForgeError> {
+    match previous {
+        Some(review) => review.narrow_manual(state, selected),
+        None => Review::new(state, &selected.iter().copied().collect::<Vec<_>>()),
+    }
+}
+
+// Чужой ключ не расходует свежее предложение. Действующий принимаем один раз.
+fn take_review(offer: &mut Option<(String, Review)>, key: &str) -> Result<Review, String> {
+    if offer.as_ref().is_none_or(|(issued, _)| issued != key) {
+        return Err(STALE.into());
+    }
+    Ok(offer.take().ok_or(STALE)?.1)
+}
+
 fn proposal(review: &Review, key: &str) -> Value {
     let ids = review
         .ids()
@@ -96,12 +115,19 @@ impl Session {
         if self.page != Page::Bag {
             return Err(STALE.into());
         }
-        self.bag_offer = None;
-        let mut ids = checked_ids(&self.visible_items, ids)?
-            .into_iter()
-            .collect::<Vec<_>>();
-        ids.sort_unstable();
-        match Review::new(&self.state, &ids) {
+        let previous = self.bag_offer.take();
+        let selected = match checked_ids(&self.visible_items, ids) {
+            Ok(ids) => ids,
+            Err(_) if previous.is_some() => {
+                return self.show_bag("changed", reason(ForgeError::StalePreview), None);
+            }
+            Err(message) => return Err(message),
+        };
+        match manual(
+            &self.state,
+            &selected,
+            previous.as_ref().map(|(_, review)| review),
+        ) {
             Ok(review) => self.show_bag("preview", "", Some(review)),
             Err(error) => self.show_bag("changed", reason(error), None),
         }
@@ -142,15 +168,10 @@ impl Session {
     }
 
     pub(super) fn confirm_salvage(&mut self, key: String) -> Result<Value, String> {
-        if self.page != Page::Bag
-            || self
-                .bag_offer
-                .as_ref()
-                .is_none_or(|(issued, _)| *issued != key)
-        {
+        if self.page != Page::Bag {
             return Err(STALE.into());
         }
-        let (_, expected) = self.bag_offer.take().ok_or(STALE)?;
+        let expected = take_review(&mut self.bag_offer, &key)?;
         let ids = expected.ids();
         match expected.refresh(&self.state) {
             Err(error) => return self.show_bag("changed", reason(error), None),
@@ -330,5 +351,35 @@ mod tests {
             })
         );
         assert_eq!(before, state);
+    }
+
+    #[test]
+    fn старый_ключ_не_должен_подтверждать_сокращённый_ручной_список() {
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s.treasury = Treasury::from_validated(Amount { gold: 5, metal: 5 }, 1);
+        let ids: [ItemId; 3] = std::array::from_fn(|_| {
+            s.inventory
+                .issue(ItemSpec {
+                    def: ItemDef::Gloves,
+                    base: 3,
+                    quality: Quality::Green,
+                    property: None,
+                })
+                .unwrap()
+                .id
+        });
+        let first = manual(&s, &HashSet::from(ids), None).unwrap();
+        let old = "1:0:salvage";
+        let latest = "2:0:salvage";
+        let selected = HashSet::from([ids[2], ids[0]]);
+        let mut offer = Some((latest.into(), manual(&s, &selected, Some(&first)).unwrap()));
+        assert!(take_review(&mut offer, old).is_err());
+        let current = take_review(&mut offer, latest).unwrap();
+        assert_eq!(
+            proposal(&current, latest),
+            json!({"key":latest,"count":2,"metal":2,"ids":["2","4"]})
+        );
+        assert!(take_review(&mut offer, latest).is_err());
+        assert_eq!(s.treasury.balance().metal, 5);
     }
 }
