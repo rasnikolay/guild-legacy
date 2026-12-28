@@ -390,3 +390,90 @@ mod focused_power {
         }
     }
 }
+
+mod focused_routes {
+    use super::*;
+    use guild_systems::formation::{Formation, Roster};
+    use scenario_tests::starter;
+
+    // Фиксированный клинок без свойства. За победы ничего не выдаём,
+    // поэтому экипировка и личные прибавки в обоих назначениях одинаковы.
+    fn path(route: u8, size: usize, secondary: Option<Secondary>) -> (u64, [u32; 3]) {
+        let mut s = state(1);
+        equip(&mut s, ItemDef::Blade, 8, None);
+        let mut members = vec![(current(&s), starter(1).1)];
+        members[0].1.secondary = secondary;
+        members.extend((2..=size as u64).map(starter));
+        let ids = members.iter().map(|(_, b)| b.hero_id).collect::<Vec<_>>();
+        let formation = Formation::restore(
+            std::array::from_fn(|i| ids.get(i).copied()),
+            Roster {
+                available: &ids,
+                limit: 3,
+            },
+        )
+        .unwrap();
+        let data = Scenario::for_departure(atlas_data::Departure {
+            key: atlas_data::latest(route, 0).unwrap(),
+            completed: 0,
+            goal: None,
+        })
+        .unwrap()
+        .with_tactics()
+        .with_focused_power();
+        let opening = data.formation_opening(&members, &formation).unwrap();
+        if route == 1 {
+            let pair = opening[0]
+                .remaining
+                .iter()
+                .flatten()
+                .map(|t| t.hp)
+                .collect::<Vec<_>>();
+            assert_eq!(pair, [28, if size == 1 { 15 } else { 3 }]);
+            assert_eq!(opening[2].shield, if size == 1 { 16 } else { 4 });
+        }
+        let mut steps = 0;
+        let mut minimum = [0; 3];
+        for row in opening {
+            let p = Plan::with_scenario(data.clone(), row.room, 17, &formation, members.clone())
+                .unwrap();
+            let mut a = p.start().unwrap();
+            a.run(2500, None);
+            let report = a.report().unwrap();
+            assert!(
+                row.remaining
+                    .iter()
+                    .flatten()
+                    .eq(a.volley_remaining().unwrap())
+            );
+            let remaining = a
+                .member_reports()
+                .iter()
+                .map(|h| h.hero_hp)
+                .collect::<Vec<_>>();
+            assert_eq!(remaining.len(), size);
+            assert!(report.won);
+            steps += report.steps;
+            // Ни один из этих наборов не восстанавливает HP.
+            minimum[usize::from(row.room - 1)] = *remaining.iter().min().unwrap();
+        }
+        (steps, minimum)
+    }
+
+    #[test]
+    fn одиночка_должен_сохранить_пути_к_победе_на_второй_дороге() {
+        assert_eq!(path(1, 1, None), (1071, [7, 11, 13]));
+        assert_eq!(path(1, 1, Some(Secondary::Sweep)), (1071, [7, 12, 13]));
+        assert_eq!(path(1, 1, Some(Secondary::BraceHit)), (1071, [11, 14, 17]));
+    }
+
+    #[test]
+    fn тройка_должна_пройти_обе_дороги_с_тем_же_снаряжением() {
+        assert_eq!(path(1, 3, None), (671, [15, 21, 22]));
+        assert_eq!(path(1, 3, Some(Secondary::Sweep)), (635, [20, 20, 22]));
+        assert_eq!(path(1, 3, Some(Secondary::BraceHit)), (671, [17, 23, 24]));
+        assert_eq!(path(2, 3, None), (863, [18, 21, 22]));
+        assert_eq!(path(2, 3, Some(Secondary::Sweep)), (823, [18, 22, 22]));
+        assert_eq!(path(2, 3, Some(Secondary::BraceHit)), (863, [20, 24, 26]));
+    }
+}
