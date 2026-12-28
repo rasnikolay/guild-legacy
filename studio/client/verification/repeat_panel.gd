@@ -1,5 +1,6 @@
 extends SceneTree
 
+const History := preload("res://r02/map/cycle_history.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
 const PanelScript := preload("res://r02/map/repeat_panel.gd")
 var _calls: Array[bool] = []
@@ -100,6 +101,14 @@ func _check() -> void:
 	panel.personal.item_selected.emit(0)
 	if panel._details.text.contains(marks[0].warning) or not panel.personal_goal().is_empty():
 		push_error("При снятии условия должно исчезнуть предупреждение")
+		quit(1)
+		return
+	var history := {"matched":true, "groups":[{"elapsed_units":"480","active_units":"240","title":"А",
+		"cycles":"1","wins":"1","losses":"0","gold":"6","metal":"0","loot":"1","members":[]}]}
+	var summary := History.describe(history, "Прогноз")
+	history.matched = false
+	if not summary.contains("с паузами · 2 с") or not summary.contains("Активное время отряда · 1 с") or History.describe(history, "Прогноз").contains("Активное время"):
+		push_error("Активное время должно быть отдельно от общего и только при совпадении")
 		quit(1)
 		return
 	print("GL_UI_REPEAT_PANEL_OK")
