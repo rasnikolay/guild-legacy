@@ -324,6 +324,18 @@ impl Scenario {
     }
 
     fn valid_variant(&self) -> bool {
+        // Один бой используется разными предложениями. В сохранённой точке
+        // проверяем историческую пару без обращения к текущей версии карты.
+        if self.route == 10 || self.grant_version == 7 {
+            return (
+                self.route,
+                self.difficulty,
+                self.grant_version,
+                self.location_id,
+                self.scene_id,
+                self.battle_id,
+            ) == (10, 0, 7, 10, 4, 4);
+        }
         let special = |id, location, version| {
             self.route == id
                 && self.battle_id == id
@@ -765,6 +777,35 @@ mod tests {
 #[cfg(test)]
 mod conditions {
     use super::*;
+
+    #[test]
+    fn новая_запись_не_должна_подменять_версию_на_общей_сцене() {
+        let old = scenario(4, 0);
+        let mut data = old.clone();
+        data.route = 10;
+        data.grant_version = 7;
+        assert!(data.validate().is_ok());
+        for (route, difficulty, version) in [(4, 0, 7), (10, 0, 2), (10, 1, 7)] {
+            let key = Key {
+                route,
+                difficulty,
+                version,
+            };
+            assert!(
+                Scenario::for_departure(atlas_data::Departure {
+                    key,
+                    completed: 1,
+                    goal: None
+                })
+                .is_err()
+            );
+            assert!(Scenario::new(key, 10, 4, 4, "Пример").is_err());
+        }
+        let key = data.key();
+        for (place, scene, battle) in [(11, 4, 4), (10, 3, 4), (10, 4, 3)] {
+            assert!(Scenario::new(key, place, scene, battle, "Пример").is_err());
+        }
+    }
 
     fn scenario(route: u8, difficulty: u8) -> Scenario {
         Scenario::new(
