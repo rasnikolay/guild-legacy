@@ -10,6 +10,7 @@ var _speed := 1
 var _muted := false
 var _finished := false
 var _last_contact_ms := -FAST_GAP_MS
+var _last_guard_tick := -1
 var _hits := 0
 var _counters := 0
 
@@ -24,6 +25,7 @@ func _init() -> void:
 func reset() -> void:
 	_stop()
 	_finished = false
+	_last_guard_tick = -1
 
 
 func _stop() -> void:
@@ -73,15 +75,36 @@ func play_event(event: Dictionary) -> void:
 			_finished = true
 
 
+# Ноль урона бывает и без Защитного удара. Учитываем только вклад
+# конкретного действия в поглощение этого встречного удара.
+static func _guard(event: Dictionary) -> bool:
+	if event.get("attack") != "counter":
+		return false
+	for key in ["tick", "action_id", "brace_action_id", "blocked", "brace_blocked", "raw_damage"]:
+		var value: Variant = event.get(key)
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value <= 0 or int(value) != value:
+			return false
+	return (event.get("contact_tick") == event.tick and event.action_id != event.brace_action_id
+			and event.brace_blocked <= 2
+			and event.brace_blocked <= event.blocked and event.blocked <= event.raw_damage)
+
+
 func _contact(event: Dictionary) -> void:
 	var now := Time.get_ticks_msec()
 	var attack: String = event.get("attack", "")
-	var emphatic: bool = event.get("hp") == 0 or attack == "power_strike"
+	var guard := _guard(event)
+	# На одном шаге несколько контактов. Оставляем один звук блока.
+	if event.get("tick") == _last_guard_tick:
+		return
+	var emphatic: bool = guard or event.get("hp") == 0 or attack == "power_strike"
 	if _speed == 4 and not emphatic and now - _last_contact_ms < FAST_GAP_MS:
 		return
 	_last_contact_ms = now
 	var trim := -3.0 if _speed == 4 else 0.0
-	if event.get("damage") == 0:
+	if guard:
+		_last_guard_tick = int(event.tick)
+		_play(_impact, Effects.BLOCK, -15.0 + trim)
+	elif event.get("damage") == 0:
 		_play(_impact, Effects.SCUFF, -17.0 + trim)
 	elif attack == "counter":
 		_play(_impact, Effects.ARMOUR[_counters % Effects.ARMOUR.size()], -14.5 + trim)
