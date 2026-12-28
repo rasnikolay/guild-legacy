@@ -1,11 +1,15 @@
 extends VBoxContainer
 
+signal selected(pair: Vector2i)
+
 const Interface := preload("res://r02/insignia/interface.gd")
 var _sign := preload("res://r02/insignia/moment.gd").new()
 var _event := Label.new()
 var _reward := Label.new()
 var _chapter := Label.new()
 var _routes := Label.new()
+var _choices := HBoxContainer.new()
+var links: Dictionary[Button, Vector2i] = {}
 var _error := Label.new()
 var jump := Button.new()
 var participant := -1
@@ -25,12 +29,29 @@ func _init() -> void:
 	add_child(HSeparator.new())
 	_line(self, _chapter, "body", 1)
 	_line(self, _routes, "note", 2)
+	add_child(_choices)
+	_choices.add_theme_constant_override("separation", 12)
+	for i in 2:
+		var button := Button.new()
+		button.name = "Route%d" % i
+		button.custom_minimum_size.y = 46
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		button.clip_text = true
+		button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		Interface.button(button, "secondary")
+		button.pressed.connect(_select.bind(button))
+		_choices.add_child(button)
 	_line(self, _error, "body", 2)
 	_error.add_theme_color_override("font_color", Color("ffad94"))
 	jump.custom_minimum_size.y = 44
 	jump.clip_text = true
 	Interface.button(jump, "secondary")
 	add_child(jump)
+
+
+func _select(button: Button) -> void:
+	if button.is_visible_in_tree() and links.has(button):
+		selected.emit(links[button])
 
 
 func _line(parent: Control, line: Label, role: String, rows: int) -> void:
@@ -51,12 +72,14 @@ func _show_line(line: Label, value: String) -> void:
 
 
 func show_error(message: String) -> void:
+	_choices.hide()
+	links.clear()
 	_chapter.hide()
 	_routes.hide()
 	_show_line(_error, message)
 
 
-func present(view: Dictionary, moment: Dictionary) -> void:
+func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	_error.hide()
 	jump.hide()
 	participant = -1
@@ -78,10 +101,37 @@ func present(view: Dictionary, moment: Dictionary) -> void:
 	var title: String = briefing.get("title", "")
 	_show_line(_chapter, "Двор сейчас · " + title if not title.is_empty() else "")
 	var paths := PackedStringArray()
-	for route in briefing.get("routes", []):
-		if route is Dictionary and not str(route.get("title", "")).is_empty():
-			paths.append(route.title)
+	var routes: Variant = briefing.get("routes")
+	if routes is Array:
+		for route in routes:
+			if route is Dictionary and route.get("title") is String and not route.title.is_empty():
+				paths.append(route.title)
 	_show_line(_routes, "На карте · " + "   /   ".join(paths) if not paths.is_empty() else briefing.get("text", ""))
+	_choices.hide()
+	links.clear()
+	if not can_open or not routes is Array or paths.size() != routes.size() or paths.size() not in [1, 2]:
+		return
+	if briefing.get("stage") not in ["vaults", "pass", "promises", "eyes"]:
+		return
+	var pairs: Array[Vector2i] = []
+	for route in routes:
+		for key in ["route_id", "difficulty"]:
+			var value: Variant = route.get(key)
+			if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value < 0 or value > 255 or int(value) != value:
+				return
+		var pair := Vector2i(int(route.route_id), int(route.difficulty))
+		if pair in pairs:
+			return
+		pairs.append(pair)
+	for i in _choices.get_child_count():
+		var button: Button = _choices.get_child(i)
+		button.visible = i < pairs.size()
+		if button.visible:
+			button.text = "На карту · " + paths[i]
+			button.tooltip_text = paths[i] + "\nВыбрать отряд. Отправка отдельно."
+			links[button] = pairs[i]
+	_routes.hide()
+	_choices.show()
 
 
 static func _earned(view: Dictionary) -> String:
