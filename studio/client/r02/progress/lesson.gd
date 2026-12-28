@@ -74,14 +74,14 @@ func _ready() -> void:
 	_note = _label("",Rect2(40,553,1200,66),"body")
 	_other = _button("Гильдия и бонусы",Rect2(36,636,252,54),details.emit)
 	_all = _button("Все умения",Rect2(304,636,208,54),_open_tree)
-	_save = _button("Запись в №2",Rect2(528,636,260,54),_save_second)
+	_save = _button("",Rect2(804,636,436,54),_save_second,"primary")
 	_cancel = _button("Отмена · Esc",Rect2(528,636,260,54),leave)
 	_apply = _button("",Rect2(804,636,436,54),_proceed,"primary")
 
 
 func _card_face(i: int) -> void:
 	var card := _cards[i]
-	var selected: bool = _training and _selected == IDS[i] and not _stale and _allowed(_actions[_selected])
+	var selected: bool = _training and _selected == IDS[i] and not _stale and (_allowed(_actions[_selected]) or _recording())
 	var tone := Color("78dabc") if i == 0 else Color("94ccee")
 	var trim := Portrait.GOLD if selected else tone
 	card.draw_polygon(PackedVector2Array([Vector2(4,12),Vector2(337,4),Vector2(337,81),Vector2(4,81)]),
@@ -196,6 +196,8 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 		_selected = "training"
 	elif not choices.is_empty():
 		_selected = choices[0]
+	elif not _record.is_empty() and _busy.is_empty():
+		_selected = _saved_move
 	elif _selected not in IDS or _actions[_selected].selected:
 		_selected = "brace_hit" if actions.sweep.selected else "sweep"
 	if view.get("skill_offer") is Dictionary:
@@ -224,6 +226,11 @@ func _matches(offer: Dictionary, action: Dictionary) -> bool:
 
 func _allowed(row: Dictionary) -> bool:
 	return _busy.is_empty() and row.available and not row.selected and not row.key.is_empty()
+
+
+func _recording() -> bool:
+	return _training and not _record.is_empty() and _selected == _saved_move and _busy.is_empty() \
+		and not _pending and not _stale and _offer.is_empty()
 
 
 func _price(action: Dictionary) -> String:
@@ -281,7 +288,8 @@ func _render(message: String) -> void:
 			state = ("Примерка" if reviewing else "К примерке") + "   ·   " + state
 		_states[i].text = state
 		_cards[i].accessibility_name = _titles[i].text + ". " + _effects[i].text + ". " + state
-		_cards[i].disabled = locked or not _training or not _allowed(row)
+		var applied: bool = row.id == _saved_move and not _record.is_empty() and _busy.is_empty()
+		_cards[i].disabled = locked or not _training or (not _allowed(row) and not applied)
 		_cards[i].set_pressed_no_signal(row.id == _selected)
 		_cards[i].queue_redraw()
 	_apply.text = "Примерить приём" if _training else "Проверить стоимость"
@@ -310,8 +318,15 @@ func _render(message: String) -> void:
 	heroes.disabled = locked
 	_other.disabled = locked
 	_all.disabled = locked
-	_save.visible = not _record.is_empty() and _busy.is_empty() and not locked
+	_save.visible = _recording()
+	_apply.visible = not _save.visible
 	_save.tooltip_text = _record.get("title","")
+	if _save.visible:
+		_mission.text = "Действующий приём · " + action.title
+		_cost.text = _save.tooltip_text
+		_note.text = "В набор войдёт текущая экипировка героя. Чтобы примерить другой приём, выберите его карточку."
+		_save.text = "В набор №2 · " + action.title
+		_save.accessibility_name = _save.text
 	_link()
 
 
@@ -326,9 +341,11 @@ func _link() -> void:
 		b.focus_next = b.get_path_to(chain[mini(chain.size()-1,i+1)])
 		b.focus_neighbor_left = b.focus_previous
 		b.focus_neighbor_right = b.focus_next
-		b.focus_neighbor_bottom = b.get_path_to(_apply) if not _apply.disabled else b.focus_next
+		b.focus_neighbor_bottom = b.get_path_to(_save) if _save.visible else (b.get_path_to(_apply) if not _apply.disabled else b.focus_next)
 		b.focus_neighbor_top = b.get_path_to(_back) if b == _apply and _back.visible else b.focus_previous
-	if not _pending and not _apply.disabled and _offer.is_empty() and _selected in IDS:
+	if _save.visible:
+		_save.focus_neighbor_top = _save.get_path_to(_cards[IDS.find(_saved_move)])
+	elif not _pending and not _apply.disabled and _offer.is_empty() and _selected in IDS:
 		var card := _cards[IDS.find(_selected)]
 		if not card.disabled:
 			_apply.focus_neighbor_top = _apply.get_path_to(card)
@@ -338,6 +355,8 @@ func focus_first() -> void:
 	if visible:
 		if _cancel.visible and not _cancel.disabled:
 			_cancel.grab_focus()
+		elif _save.visible:
+			_save.grab_focus()
 		elif not _apply.disabled:
 			_apply.grab_focus()
 		else:
@@ -356,7 +375,7 @@ func _open_tree() -> void:
 
 
 func _save_second() -> void:
-	if _save.visible and not _pending and not _record.is_empty():
+	if _save.visible and _recording():
 		var row := _record
 		_pending = true
 		_render("")
