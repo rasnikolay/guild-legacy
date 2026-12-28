@@ -147,3 +147,82 @@ fn ручная_партия_после_отмены_и_новой_выдачи_
         assert_eq!(after.inventory.item(item.id()), (!removed).then_some(item));
     }
 }
+
+#[test]
+fn правило_после_открытия_должно_сохранить_запас_и_вернуть_только_новую_выдачу_один_раз() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    store
+        .initialize(&State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap())
+        .unwrap();
+    let initial = award(&store);
+    let old = initial.last.unwrap().reward.unwrap();
+    let metal = initial.treasury.balance().metal;
+    let mut session = Session::open(dir.path()).unwrap();
+    let first = bag(&mut session, json!({"op":"bag"}));
+    assert_eq!(first["rules"]["automatic"], false);
+    let trial = bag(
+        &mut session,
+        json!({"op":"sort_preview","automatic":true,"gray":0,"green":1,"blue":1}),
+    );
+    let offer = &trial["sort_offer"];
+    assert_eq!(offer["count"], 1);
+    assert_eq!(offer["metal"], 1);
+    assert!(
+        offer["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == old.id.get().to_string() && row["keep"] == false)
+    );
+    assert_eq!(store.read().unwrap().unwrap(), initial);
+
+    bag(
+        &mut session,
+        json!({"op":"sort_confirm","key":offer["key"]}),
+    );
+    drop(session);
+    let enabled = store.read().unwrap().unwrap();
+    assert_eq!(enabled.revision, initial.revision + 1);
+    assert!(enabled.sort_rules.automatic);
+    assert_eq!(enabled.inventory, initial.inventory);
+    assert_eq!(enabled.treasury, initial.treasury);
+    assert_eq!(enabled.sort_history, initial.sort_history);
+
+    // Выдача берёт только записанное правило. До возврата больше не отправляем.
+    let paid = award(&store);
+    let reward = paid.last.unwrap().reward.unwrap();
+    assert_ne!(reward.id, old.id);
+    assert_eq!(paid.revision, enabled.revision + 1 + u64::from(ENCOUNTERS));
+    assert_eq!(paid.treasury.balance().metal, metal + 1);
+    assert_eq!(paid.inventory.item(old.id).unwrap().issued(), old);
+    assert!(paid.inventory.item(reward.id).is_none());
+    assert!(paid.last.unwrap().salvaged);
+    let mut reopened = Session::open(dir.path()).unwrap();
+    let view = bag(&mut reopened, json!({"op":"bag"}));
+    let number = reward.id.get().to_string();
+    assert_eq!(view["history"].as_array().unwrap().len(), 1);
+    assert_eq!(view["history"][0]["id"], number);
+    assert_eq!(view["history"][0]["returned"], false);
+    let request = json!({"op":"sort_return","id":number});
+    let preview = bag(&mut reopened, request.clone());
+    assert_eq!(preview["sort_offer"]["metal"], 1);
+    assert_eq!(store.read().unwrap().unwrap(), paid);
+    let confirm = json!({"op":"sort_confirm","key":preview["sort_offer"]["key"]});
+    let restored = bag(&mut reopened, confirm.clone());
+    assert_eq!(restored["focus_id"], number);
+    assert_eq!(reopened.request(confirm)["ok"], false);
+    drop(reopened);
+
+    let mut final_session = Session::open(dir.path()).unwrap();
+    let final_view = bag(&mut final_session, json!({"op":"bag"}));
+    assert_eq!(final_view["history"][0]["returned"], true);
+    assert_eq!(final_session.request(request)["ok"], false);
+    let saved = store.read().unwrap().unwrap();
+    assert_eq!(saved.revision, paid.revision + 1);
+    assert_eq!(saved.treasury.balance().metal, metal);
+    assert_eq!(saved.inventory.item(old.id).unwrap().issued(), old);
+    assert_eq!(saved.inventory.item(reward.id).unwrap().issued(), reward);
+    assert_eq!(saved.inventory.last_item_id(), reward.id);
+    assert!(!saved.last.unwrap().salvaged);
+}
