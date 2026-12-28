@@ -86,7 +86,7 @@ func _ready() -> void:
 	_membership = _label("",Rect2(640,42,215,24),15,PALE)
 	_balance = _label("", Rect2(866, 20, 310, 44), 17, PALE)
 	_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_back = _button("К развитию", Rect2(1192, 20, 48, 44), leave)
+	_back = _button("", Rect2(1192, 20, 48, 44), leave)
 	Interface.button(_back,"back")
 	_arrows.append(_button("‹", Rect2(40, 84, 40, 46), _turn.bind(-1)))
 	_arrows.append(_button("›", Rect2(574, 84, 40, 46), _turn.bind(1)))
@@ -375,7 +375,8 @@ func _render(message: String) -> void:
 	if int(action.missing_gold) + int(action.missing_metal) > 0:
 		lines.append("Не хватает    золото %d    металл %d" % [int(action.missing_gold), int(action.missing_metal)])
 	if not reviewing and not action.selected:
-		lines.append("Источник    " + action.source)
+		if not action.condition.contains(action.source):
+			lines.append("Источник    " + action.source)
 		var loot := PackedStringArray()
 		for item in action.get("resource_source", {}).get("loot", []):
 			loot.append("%s · %s%%" % [item.name, item.percent])

@@ -229,7 +229,7 @@ func _render(message: String) -> void:
 	_apply.text = "Примерить приём" if _training else "Проверить стоимость"
 	if reviewing:
 		_apply.text = "Сменить приём" if _training else "Оплатить тренировку"
-	_cost.text = "Смена бесплатна" if action.gold == 0 and action.metal == 0 else "Цена   ·   %s золота   ·   %s металла" % [action.gold,action.metal]
+	_cost.text = "Смена бесплатна" if action.gold == 0 and action.metal == 0 else "Цена   ·   %d золота   ·   %d металла" % [int(action.gold),int(action.metal)]
 	_cost.position = Vector2(40,635) if reviewing else Vector2(400,494)
 	_cost.size = Vector2(470,56) if reviewing else Vector2(840,56)
 	_note.text = message
