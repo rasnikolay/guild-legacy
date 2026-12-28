@@ -267,11 +267,15 @@ pub fn choices(s: &State, prefix: &str, hero: HeroId, preset: Preset) -> Vec<Val
             row["miss_three_percent"] = json!(miss_three(&o, loot.percent));
             row["title"] = json!(variant.title);
             row["repeat_reason"] = json!(o.repeat_reason);
-            row["name"] = json!(
-                s.reward_preview(spec)
-                    .map(|item| crate::gear::item_title(&item))
-                    .unwrap_or_default()
-            );
+            // Это образец. Отделка фактической выдачи зависит от её номера.
+            if let Ok(item) = s.reward_preview(spec) {
+                row["name"] = crate::gear::item_title(&item).into();
+                row["shape"] = crate::names::shape(&item).into();
+                row["color"] = crate::gear::color(spec.quality).into();
+                row["wide"] = crate::gear::wide(&item).into();
+            } else {
+                row["name"] = json!("");
+            }
             rows.push(row);
         }
     }
@@ -408,6 +412,85 @@ mod tests {
 
     fn state() -> State {
         State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap()
+    }
+
+    #[test]
+    fn источники_одной_вещи_должны_сохранить_свои_индексы_и_условия() {
+        let mut s = state();
+        for (r, d) in [(0, 0), (4, 0), (4, 1)] {
+            s.trails
+                .history
+                .wins
+                .insert(atlas_data::latest(r, d).unwrap(), 1);
+        }
+        let rows = choices(&s, "page", FOUNDER, Preset::First);
+        let row = rows
+            .iter()
+            .find(|r| r["route_id"] == 10 && r["index"] == 1)
+            .unwrap();
+        let sources = row["sources"].as_array().unwrap();
+        assert_eq!(sources.len(), 3);
+        for (r, d, gold, xp, shield, bonus, chance) in [
+            (4, 0, 7, 40, 32, 0, 35),
+            (4, 1, 9, 50, 40, 25, 50),
+            (10, 0, 6, 30, 32, 0, 50),
+        ] {
+            let source = sources
+                .iter()
+                .find(|v| v["route_id"] == r && v["difficulty"] == d)
+                .unwrap();
+            assert_eq!(source["gold"], gold);
+            assert_eq!(source["xp"], xp);
+            assert_eq!(
+                source["risk"],
+                json!({"final_shield":shield,"hp_bonus_percent":bonus})
+            );
+            assert_eq!(source["percent"], chance);
+            assert_eq!(source["index"], 1);
+            let key = source["key"].as_str().unwrap();
+            let selected = select(&s, "page", FOUNDER, key, false).unwrap();
+            assert_eq!(selected.key, atlas_data::latest(r, d).unwrap());
+            assert!(select(&s, "other", FOUNDER, key, false).is_err());
+            let fresh = map(&s, "new", &selected);
+            let o = offer(&s, "new", atlas_data::get(r, d).unwrap()).unwrap();
+            assert_eq!(fresh["goal_key"], o.loot[1].goal_key);
+            assert_eq!(selected.spec, o.loot[1].spec);
+            let sample = s.reward_preview(selected.spec).unwrap();
+            assert_eq!(row["shape"], crate::names::shape(&sample));
+            assert_eq!(row["color"], crate::gear::color(selected.spec.quality));
+            assert_eq!(row["wide"], crate::gear::wide(&sample));
+        }
+    }
+
+    #[test]
+    fn замена_по_источнику_должна_дать_прогноз_только_после_примерки() {
+        let mut s = state();
+        for (r, d) in [(0, 0), (4, 0), (4, 1)] {
+            s.trails
+                .history
+                .wins
+                .insert(atlas_data::latest(r, d).unwrap(), 1);
+        }
+        let o = offer(&s, "page", atlas_data::get(10, 0).unwrap()).unwrap();
+        let item = s.inventory.issue(o.loot[0].spec).unwrap();
+        s.inventory.equip(FOUNDER, item.id).unwrap();
+        let set = s.loadouts[0].capture_current("А", s.inventory.equipped(FOUNDER).unwrap());
+        s.loadouts[0]
+            .save(Preset::First, set, &s.inventory)
+            .unwrap();
+        let before = s.clone();
+        let t = Target::new(
+            &s,
+            FOUNDER,
+            Preset::First,
+            o.select(&o.loot[1].goal_key).unwrap(),
+            false,
+        )
+        .unwrap();
+        let diff = t.compare(&s).unwrap();
+        assert_eq!(diff.after.attack(), diff.before.attack() + 1);
+        assert!(t.plan(&s).is_err());
+        assert_eq!(s, before);
     }
 
     #[test]
