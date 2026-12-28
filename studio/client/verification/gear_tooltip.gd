@@ -7,16 +7,38 @@ const NAMES := [
 ]
 
 
-func _hover_label(label: Label, limited := false, keep_open := false) -> bool:
-	var start := _bounds(label).get_center()
-	var focus := root.gui_get_focus_owner()
+func _move_pointer(start: Vector2) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = start
 	motion.global_position = start
 	root.push_input(motion,false)
-	if not _check(root.gui_get_hovered_control() == label and label.mouse_filter == Control.MOUSE_FILTER_PASS,
-			"длинная подпись должна получать наведение"): return false
-	await create_timer(0.65).timeout
+
+
+func _hover(label: Label) -> bool:
+	_move_pointer(_bounds(label).get_center())
+	return _check(root.gui_get_hovered_control() == label and label.mouse_filter == Control.MOUSE_FILTER_PASS,
+			"длинная подпись должна получать наведение")
+
+
+func _change_target(first: Label, second: Label) -> bool:
+	if not _hover(first): return false
+	await create_timer(0.4).timeout
+	if not _hover(second): return false
+	await create_timer(0.4).timeout
+	if not _hint_closed(first.text,"смены цели") or not _hint_closed(second.text,"перехода с другой подписи"):
+		return false
+	_move_pointer(Vector2(1,1))
+	await create_timer(0.4).timeout
+	return _hint_closed(second.text,"ухода мыши")
+
+
+func _hover_label(label: Label, limited := false, keep_open := false) -> bool:
+	var start := _bounds(label).get_center()
+	var focus := root.gui_get_focus_owner()
+	if not _hover(label): return false
+	await create_timer(0.6).timeout
+	if not _hint_closed(label.text,"0,6 с наведения"): return false
+	await create_timer(0.2).timeout
 	var tooltip: Label
 	for window in root.get_embedded_subwindows():
 		if not window.visible: continue
@@ -71,7 +93,7 @@ func _read_full(value: String) -> bool:
 	if not _hint_closed(value,"End"): return false
 	if not _check(_bounds(body).end.y <= area.end.y,"видна последняя строка"): return false
 	_key(KEY_HOME)
-	await create_timer(0.65).timeout
+	await create_timer(0.8).timeout
 	if not _hint_closed(value,"Home"): return false
 	_key(KEY_ESCAPE)
 	if not _check(not reader.visible and owner.has_focus() and commands.is_empty(),"возврат к прежнему действию"): return false
@@ -120,6 +142,8 @@ func _limits(view: Dictionary, origin: Dictionary) -> bool:
 
 
 func _run() -> void:
+	if not _check(is_equal_approx(ProjectSettings.get_setting("gui/timers/tooltip_delay_sec"),0.7),
+			"общая задержка подсказок должна быть 0,7 с"): return
 	gear = Gear.instantiate()
 	root.add_child(gear)
 	gear.loadout_requested.connect(commands.append)
@@ -139,12 +163,13 @@ func _run() -> void:
 			view.hero_name = NAMES[0]
 			gear.present(view,origin)
 			await process_frame
-			var count := 0
+			var labels: Array[Label] = []
 			for label: Label in gear._review._labels.get_children():
-				if label.text.split("  ")[0] not in NAMES: continue
+				if label.text.split("  ")[0] in NAMES: labels.append(label)
+			if not _check(labels.size() == 3,"нужны имя героя и обе вещи"): return
+			if width == 740 and zoom == 1.25 and not await _change_target(labels[0],labels[1]): return
+			for label in labels:
 				if not await _hover_label(label): return
-				count += 1
-			if not _check(count == 3,"нужны имя героя и обе вещи"): return
 			if not _tap(gear._review._rings[0]) or not _check(gear._equip.has_focus() and commands.is_empty(),
 					"действие после подсказки"): return
 			if not await _limits(view,origin): return

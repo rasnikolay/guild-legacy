@@ -113,12 +113,21 @@ func _counts(panel: Control) -> bool:
 	return _bounds(panel)
 
 
+func _move_mouse(pixel: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = pixel
+	motion.global_position = pixel
+	root.push_input(motion)
+
+
 func _hint_click(home: Control) -> bool:
 	var panel = home._ledger
 	var point := Vector2(219, 168)
 	if not _check(home.heroes.get_global_rect().has_point(point) and panel._hint.get_global_rect().has_point(point),
 			"для проверки подсказка должна перекрывать выбор героя"): return false
 	var pixel := root.get_final_transform() * point
+	_move_mouse(pixel)
+	if not _check(panel._hint.visible, "перемещение на подсказку не должно открывать кнопку под ней"): return false
 	landed.clear()
 	home.heroes.gui_input.connect(_observe)
 	_tap(pixel)
@@ -133,6 +142,46 @@ func _hint_click(home: Control) -> bool:
 	home.heroes.get_popup().hide()
 	panel.strip.grab_focus()
 	return true
+
+
+func _delayed_hint(home: Control) -> bool:
+	var panel = home._ledger
+	if not _check(not panel._hint.visible, "фокус не должен сразу закрывать двор подсказкой"): return false
+	_key(KEY_ENTER)
+	if not _check(panel.visible and panel.back.has_focus(), "Enter должен сразу открыть подробности"): return false
+	await create_timer(0.8).timeout
+	if not _check(not panel._hint.visible, "ожидание должно прерваться при открытии подробностей"): return false
+	_key(KEY_ESCAPE)
+	await create_timer(0.35).timeout
+	home.heroes.grab_focus()
+	panel.strip.grab_focus()
+	await create_timer(0.4).timeout
+	if not _check(not panel._hint.visible, "повторный фокус не должен наследовать срок прежнего"): return false
+	# Обновление суммы во время ожидания не должно откладывать показ той же плашки.
+	var fresh := _sample()
+	fresh.gold = "23"
+	home.refresh_live(fresh, true)
+	await create_timer(0.2).timeout
+	if not _check(not panel._hint.visible, "на 0,6 с подсказка ещё не должна появиться"): return false
+	await create_timer(0.2).timeout
+	return _check(panel._hint.is_visible_in_tree() and panel._hint.text.contains("Золото  23"),
+			"после 0,7 с фокуса подсказка должна показать свежий запас")
+
+
+func _mixed_hint(panel: Control) -> bool:
+	_move_mouse(_pixel(panel.strip))
+	if not _check(panel.strip.has_focus() and root.gui_get_hovered_control() == panel.strip,
+			"для проверки на плашке нужны и фокус, и мышь"): return false
+	await create_timer(0.8).timeout
+	var count := int(panel._hint.is_visible_in_tree())
+	for window in root.get_embedded_subwindows():
+		if not window.visible: continue
+		for node in window.find_children("*", "Label", true, false):
+			if node.text == panel.strip.tooltip_text: count += 1
+	if not _check(count == 1, "при фокусе и наведении ожидается одна подсказка, получено %s" % count): return false
+	_move_mouse(Vector2(1,1))
+	await create_timer(0.8).timeout
+	return _check(not panel._hint.visible, "после ухода мыши не должна всплыть вторая подсказка")
 
 
 func _explain(home: Control) -> bool:
@@ -173,13 +222,16 @@ func _explain(home: Control) -> bool:
 	_key(KEY_ESCAPE)
 	if not _check(panel.strip.has_focus() and not panel.visible and home._entrances.visible,
 			"Esc должен вернуть фокус к плашке"): return false
+	if not await _delayed_hint(home): return false
 	for source in ["Приход  +8/мин", "Расход  -6/мин", "0/мин · Простой"]:
 		if not _check(panel.strip.tooltip_text.contains(source) and panel._hint.is_visible_in_tree()
 				and panel._hint.text.contains(source), "при наведении и фокусе должны быть видны источники"): return false
 	await process_frame
 	if not _hint_click(home): return false
+	if root.size.x == 1280 and root.content_scale_factor == 1.0 and not await _mixed_hint(panel): return false
 	_tap(_pixel(panel.strip))
-	if not _check(panel.visible and panel.back.has_focus(), "детали по щелчку"): return false
+	if not _check(panel.visible and panel.back.has_focus() and not panel._hint.visible,
+			"щелчок должен сразу открыть детали вместо ожидающей подсказки"): return false
 	home.refresh_live(game.snapshot, true)
 	await process_frame
 	if not _check(panel.back.has_focus() and not panel.body.get_parsed_text().contains("№23")

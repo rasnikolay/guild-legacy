@@ -14,6 +14,9 @@ var _free := Label.new()
 var _busy := Label.new()
 var _common := Label.new()
 var _hint := Label.new()
+var _hint_timer := Timer.new()
+var _window_active := true
+var _keyboard_hint := false
 var _compact_face := FontVariation.new()
 var _pointer := Vector2i(-1, -2)
 var _start := Vector2.ZERO
@@ -53,6 +56,7 @@ func mount(home: Control) -> void:
 	strip.pressed.connect(open)
 	strip.draw.connect(_dividers)
 	strip.add_child(_hint)
+	_hint.hide()
 	_hint.position = Vector2(0, 88)
 	_hint.size.x = strip.size.x
 	# Подсказка при фокусе закрывает часть двора, в том числе выбор героя.
@@ -64,8 +68,14 @@ func mount(home: Control) -> void:
 	background.bg_color = Color("0c1c25")
 	background.set_content_margin_all(10)
 	_hint.add_theme_stylebox_override("normal", background)
-	strip.focus_entered.connect(_focus_hint)
-	strip.focus_exited.connect(_hint.hide)
+	_hint_timer.one_shot = true
+	_hint_timer.ignore_time_scale = true
+	_hint_timer.timeout.connect(_show_hint)
+	add_child(_hint_timer)
+	strip.focus_entered.connect(_enter_focus)
+	strip.focus_exited.connect(_cancel_hint)
+	strip.mouse_entered.connect(_mouse_hint)
+	strip.visibility_changed.connect(_cancel_hint)
 	home.add_child(self)
 
 
@@ -229,8 +239,37 @@ func _summary() -> void:
 	_focus_hint()
 
 
+func _enter_focus() -> void:
+	_keyboard_hint = not strip.is_hovered()
+	_focus_hint()
+
+
+func _mouse_hint() -> void:
+	# При наведении Godot сам показывает tooltip_text, даже если на плашке уже был фокус.
+	_keyboard_hint = false
+	_cancel_hint()
+
+
+func _can_hint() -> bool:
+	return _keyboard_hint and _window_active and strip.is_visible_in_tree() and strip.has_focus() \
+			and not strip.disabled and not visible and not _common.visible
+
+
 func _focus_hint() -> void:
-	_hint.visible = strip.has_focus() and not visible and not _common.visible
+	if not _can_hint():
+		_cancel_hint()
+	# Обновление запасов под тем же фокусом не начинает ожидание заново.
+	elif not _hint.visible and _hint_timer.is_stopped():
+		_hint_timer.start(ProjectSettings.get_setting("gui/timers/tooltip_delay_sec"))
+
+
+func _show_hint() -> void:
+	_hint.visible = _can_hint()
+
+
+func _cancel_hint() -> void:
+	_hint_timer.stop()
+	_hint.hide()
 
 
 func present(home: Dictionary) -> void:
@@ -277,6 +316,7 @@ func _details(refresh: bool) -> void:
 func open() -> void:
 	if strip.disabled or _ledger == null:
 		return
+	_cancel_hint()
 	_pointer.y = -2
 	show()
 	_details(false)
@@ -312,6 +352,12 @@ func handle(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_pointer.y = -2
+		_window_active = false
+		_cancel_hint()
+	elif what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		_window_active = true
+		if is_node_ready():
+			_focus_hint()
 
 
 func _edge(pointer: Vector2i, point: Vector2, down: bool, canceled: bool) -> void:

@@ -13,6 +13,9 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 
+[gui]
+timers/tooltip_delay_sec=0.7
+
 [physics]
 common/physics_ticks_per_second=60
 
