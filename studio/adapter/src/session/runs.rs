@@ -90,7 +90,7 @@ pub(super) fn bag_groups(s: &State) -> Value {
         let key=s.target_departure(n)?.key;
         let title=guild_systems::drops::atlas_data::get(key.route,key.difficulty)?.title;
         let recent=income.recent_ids.iter().map(|id|id.get().to_string()).collect::<Vec<_>>();
-        Some(json!({"assignment_id":o.id.to_string(),"title":title,"recent_ids":recent,"total":income.wins.to_string()}))
+        Some(json!({"assignment_id":o.id.to_string(),"attempt_id":n.to_string(),"cycles":o.income.cycles().to_string(),"slots":income.slots.map(|h|h.map_or_else(String::new,|id|id.get().to_string())),"title":title,"recent_ids":recent,"total":income.wins.to_string()}))
     }).collect();
     Value::Array(rows)
 }
@@ -116,7 +116,10 @@ pub(super) fn reports(s: &State) -> Vec<Value> {
         let variant=key.and_then(|k|guild_systems::drops::atlas_data::get(k.route,k.difficulty));
         let slots=formation.map_or([Some(guild_systems::campaign::FOUNDER),None,None,None,None],|f|f.slots());
         let mut view=json!({"id":end.attempt.to_string(),"won":end.reward.is_some(),"steps":end.steps.to_string(),"title":variant.map_or("",|v|v.title),
-            "scene_id":variant.map_or(0,|v|v.scene_id),"slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))}); rotation::describe(&mut view,s,end.attempt); view
+            "scene_id":variant.map_or(0,|v|v.scene_id),"slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))}); rotation::describe(&mut view,s,end.attempt);
+        view["cycles"]=view["income"]["cycles"].as_str().unwrap_or("1").into();
+        view["find_id"]=end.reward.filter(|issue|s.inventory.item(issue.id).is_some_and(|item|item.issued()==*issue)).map_or_else(String::new,|issue|issue.id.get().to_string()).into();
+        view
     }).collect()
 }
 fn summary(r: &BattleReport) -> guild_systems::room::Summary {
@@ -1020,6 +1023,25 @@ mod groups {
             s = results(&s).settle(&s).unwrap();
         }
         decode(&encode(&s).unwrap()).unwrap()
+    }
+    #[test]
+    fn источник_находки_должен_совпасть_в_итогах_и_сумке() {
+        let s = guaranteed(true);
+        let id = s.last.unwrap().reward.unwrap().id.get().to_string();
+        let reports = reports(&s);
+        let groups = bag_groups(&s);
+        let report = reports.iter().find(|r| r["find_id"] == id).unwrap();
+        let group = groups
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["assignment_id"] == report["assignment_id"])
+            .unwrap();
+        for field in ["attempt_id", "slots", "cycles"] {
+            assert_eq!(report[field], group[field]);
+        }
+        assert_eq!(report["income"]["recent_ids"], group["recent_ids"]);
+        assert_eq!(group["recent_ids"], json!([id]));
     }
     #[test]
     fn цель_с_остановкой_должна_завершать_серию_после_первой_находки() {
