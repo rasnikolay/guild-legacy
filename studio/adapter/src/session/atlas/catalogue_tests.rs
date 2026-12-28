@@ -2611,3 +2611,165 @@ mod shift_reports {
         assert!(note(&stale).is_null());
     }
 }
+
+mod salvage_find {
+    use super::*;
+    use crate::session::focus;
+    use guild_systems::{
+        salvage::Review,
+        skills::{Plan, focus::Research},
+        treasury::Amount,
+    };
+
+    fn pay(s: &State, node: Research) -> State {
+        let plan = Plan::new(s, &s.skills, FOUNDER, node.action()).unwrap();
+        step(s, Command::Skill(Box::new(plan)))
+    }
+
+    fn prepared(campaign: u128) -> State {
+        let s = State::new(NonZeroU128::new(campaign).unwrap(), "test", "А", "Б").unwrap();
+        let s = pay(&win(send(&s, 0, 0, false), 30), Research::Training);
+        let first = s.last.unwrap().reward.unwrap().id;
+        let s = win(send(&s, 0, 0, false), 30);
+        let second = s.last.unwrap().reward.unwrap().id;
+        let s = win(send(&s, 4, 0, false), 30);
+        let review = Review::new(&s, &[first, second]).unwrap();
+        let s = step(&s, Command::Salvage(Box::new(review)));
+        focus::pin(s, "watch").unwrap().unwrap()
+    }
+
+    fn route(s: &State, difficulty: u8) -> Value {
+        view(s, "map").unwrap()["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == 4 && row["difficulty"] == difficulty)
+            .unwrap()
+            .clone()
+    }
+
+    fn result(s: &State, difficulty: u8) -> State {
+        let row = route(s, difficulty);
+        let cmd = depart(s, "map", row["loot"][1]["goal_key"].as_str().unwrap(), None).unwrap();
+        copy(&win(step(s, cmd), 30))
+    }
+
+    fn receipt(s: &State, n: u64) -> Value {
+        let mut v = views::archived(s, n).unwrap();
+        focus::attach(s, FOUNDER, "", &mut v).unwrap();
+        attach_salvage(s, n, &mut v);
+        v
+    }
+
+    #[test]
+    fn карта_должна_различать_две_доли_и_не_обещать_металл() {
+        let mut s = prepared(4);
+        let st = Research::Watch.status(&s);
+        assert_eq!(st.have, Amount { gold: 12, metal: 2 });
+        assert_eq!(st.missing, Amount { gold: 6, metal: 1 });
+        for (difficulty, other, wanted) in [(0, 65, 35), (1, 50, 50)] {
+            let v = route(&s, difficulty);
+            assert_eq!(v["loot"][0]["percent"], other);
+            assert_eq!(v["loot"][1]["percent"], wanted);
+            assert_eq!(v["payout"]["check_salvage"], true);
+            assert_eq!(v["payout"]["metal"], 0);
+            assert_eq!(v["payout"]["missing_after"], json!({"gold":0,"metal":1}));
+        }
+        s.sort_rules.automatic = true;
+        assert!(route(&s, 0)["payout"].get("check_salvage").is_none());
+    }
+
+    #[test]
+    fn промах_должен_предложить_только_новый_номер_и_сохранить_две_отдельные_оплаты() {
+        for (campaign, difficulty, left) in [(4, 0, 1), (42, 1, 3)] {
+            let s = prepared(campaign);
+            let old = s.last.unwrap().reward.unwrap();
+            let s = result(&s, difficulty);
+            let item = s.last.unwrap().reward.unwrap();
+            if difficulty == 0 {
+                assert_eq!(old.spec, item.spec);
+                assert_ne!(old.id, item.id);
+            }
+            let before = s.clone();
+            let v = receipt(&s, 4);
+            let find = &v["salvage_find"];
+            assert_eq!(v["goal_met"], false);
+            assert_eq!(
+                find,
+                &json!({"focus_id":"watch","item_id":item.id.get().to_string(),"metal":1,
+                "remaining":{"gold":left.to_string(),"metal":"0"}})
+            );
+            let review = Review::new(&s, &[item.id]).unwrap();
+            assert_eq!(s, before);
+            let freed = step(&s, Command::Salvage(Box::new(review)));
+            assert!(freed.inventory.item(item.id).is_none());
+            assert_eq!(freed.inventory.item(old.id), s.inventory.item(old.id));
+            assert!(Research::Watch.status(&freed).funded);
+            assert!(receipt(&freed, 4).get("salvage_find").is_none());
+            let paid = pay(&freed, Research::Watch);
+            assert_eq!(
+                paid.treasury.balance(),
+                Amount {
+                    gold: left,
+                    metal: 0
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn совпадение_не_должно_предлагать_даже_разрешённый_ручной_разбор() {
+        let s = result(&prepared(1), 0);
+        let v = receipt(&s, 4);
+        assert_eq!(v["goal_met"], true);
+        assert!(v.get("salvage_find").is_none());
+        let id = s.last.unwrap().reward.unwrap().id;
+        assert!(Review::new(&s, &[id]).is_ok());
+    }
+
+    #[test]
+    fn защита_после_просмотра_должна_отменить_разбор_без_подмены_двойником() {
+        let s = result(&prepared(4), 0);
+        let id = s.last.unwrap().reward.unwrap().id;
+        let review = Review::new(&s, &[id]).unwrap();
+        let pinned = step(&s, Command::Pin(id, true));
+        assert!(receipt(&pinned, 4).get("salvage_find").is_none());
+        assert!(
+            pinned
+                .apply(pinned.revision, Command::Salvage(Box::new(review)))
+                .is_err()
+        );
+        assert_eq!(pinned.treasury, s.treasury);
+    }
+
+    #[test]
+    fn другая_цель_должна_закрыть_переход_без_запрета_ручного_разбора() {
+        let s = result(&prepared(4), 0);
+        let id = s.last.unwrap().reward.unwrap().id;
+        let review = Review::new(&s, &[id]).unwrap();
+        let changed = focus::pin(s, "guild_drill").unwrap().unwrap();
+        assert!(receipt(&changed, 4).get("salvage_find").is_none());
+        assert!(
+            changed
+                .apply(changed.revision, Command::Salvage(Box::new(review)))
+                .is_err()
+        );
+        assert!(Review::new(&changed, &[id]).is_ok());
+    }
+
+    #[test]
+    fn квитанция_с_номером_старого_двойника_не_должна_разрешать_переход() {
+        let previous = prepared(4);
+        let old = previous.last.unwrap().reward.unwrap();
+        let mut s = result(&previous, 0);
+        s.trails.history.last_grant.as_mut().unwrap().item_id = old.id;
+        assert!(super::salvage_find(&s, 4).is_none());
+    }
+
+    #[test]
+    fn новая_попытка_должна_закрыть_ссылку_на_прошлый_промах() {
+        let s = result(&prepared(4), 0);
+        let newer = win(send(&s, 4, 0, false), 30);
+        assert!(receipt(&newer, 4).get("salvage_find").is_none());
+    }
+}
