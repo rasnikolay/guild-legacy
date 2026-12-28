@@ -6,7 +6,7 @@ use super::{
 use crate::company::{slots, teams::Review};
 use guild_systems::drops::atlas_data;
 
-fn preview(s: &State, prefix: &str, key: &str, [a, b]: [[String; 5]; 2]) -> Result<Review, String> {
+fn route(s: &State, prefix: &str, key: &str) -> Result<atlas_data::Offer, String> {
     let Command::Dispatch(m, _) = atlas::depart(s, prefix, key, None)? else {
         return Err(STALE.into());
     };
@@ -19,7 +19,22 @@ fn preview(s: &State, prefix: &str, key: &str, [a, b]: [[String; 5]; 2]) -> Resu
     if key != offer.key || m.departure.goal.is_some() {
         return Err(STALE.into());
     }
-    Review::new(s, &offer, [slots(a)?, slots(b)?])
+    Ok(offer)
+}
+
+fn preview(
+    s: &State,
+    prefix: &str,
+    key: &str,
+    [a, b]: [[String; 5]; 2],
+    second_key: Option<&str>,
+) -> Result<Review, String> {
+    let first = route(s, prefix, key)?;
+    let teams = [slots(a)?, slots(b)?];
+    match second_key {
+        None => Review::new(s, &first, teams),
+        Some(other) => Review::pair(s, [&first, &route(s, prefix, other)?], teams),
+    }
 }
 
 fn stage(s: &State, commands: [Command; 2]) -> Result<State, String> {
@@ -51,6 +66,7 @@ impl Session {
         &mut self,
         key: &str,
         slots: [[String; 5]; 2],
+        second_key: Option<&str>,
     ) -> Result<Value, String> {
         self.teams_offer = None;
         self.outfit_offer = None;
@@ -58,7 +74,7 @@ impl Session {
         if self.target.is_some() {
             return Err(STALE.into());
         }
-        let review = preview(&self.state, &self.prefix, key, slots)?;
+        let review = preview(&self.state, &self.prefix, key, slots, second_key)?;
         let mut view = review.view();
         if view["allowed"] == true {
             let generation = GENERATION
@@ -120,6 +136,7 @@ mod tests {
             "map",
             &k,
             [["", "1", "", "", ""], ["", "", "", "", "2"]].map(|r| r.map(String::from)),
+            None,
         )
         .unwrap();
         (s, review)

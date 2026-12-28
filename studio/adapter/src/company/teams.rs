@@ -105,25 +105,37 @@ impl Team {
 pub struct Review {
     campaign: NonZeroU128,
     revision: u64,
-    departure: Departure,
+    departures: [Departure; 2],
     teams: [Team; 2],
     reason: String,
 }
 impl Review {
     pub fn new(s: &State, offer: &Offer, slots: [Slots; 2]) -> Result<Self, String> {
-        let departure = offer.select(&offer.key).ok_or(STALE)?;
-        let current = super::targets::offer(s, "teams", offer.variant)?;
-        if current.select(&current.key) != Some(departure) {
-            return Err(STALE.into());
-        }
+        Self::pair(s, [offer, offer], slots)
+    }
+
+    pub fn pair(s: &State, offers: [&Offer; 2], slots: [Slots; 2]) -> Result<Self, String> {
         let roster = s.roster()?;
         let locks = s.locks()?;
-        let teams = slots.map(|row| Team::read(s, &roster, &locks, row, &current));
+        let read = |i: usize| -> Result<_, String> {
+            let offer = offers[i];
+            let departure = offer.select(&offer.key).ok_or(STALE)?;
+            let current = super::targets::offer(s, "teams", offer.variant)?;
+            if current.select(&current.key) != Some(departure) {
+                return Err(STALE.into());
+            }
+            Ok((
+                departure,
+                Team::read(s, &roster, &locks, slots[i], &current),
+            ))
+        };
+        let (a, first) = read(0)?;
+        let (b, second) = read(1)?;
         let mut review = Self {
             campaign: s.campaign,
             revision: s.revision,
-            departure,
-            teams,
+            departures: [a, b],
+            teams: [first, second],
             reason: String::new(),
         };
         if let Err(message) = review.check(s) {
@@ -133,11 +145,11 @@ impl Review {
     }
 
     fn dispatches(&self) -> Result<[Command; 2], String> {
-        let mission = Mission::new(self.departure)?;
-        Ok(self
-            .teams
-            .each_ref()
-            .map(|t| Command::Dispatch(mission.clone(), t.slots)))
+        let [a, b] = self.departures;
+        Ok([
+            Command::Dispatch(Mission::new(a)?, self.teams[0].slots),
+            Command::Dispatch(Mission::new(b)?, self.teams[1].slots),
+        ])
     }
 
     fn check(&self, s: &State) -> Result<(), String> {
@@ -166,14 +178,15 @@ impl Review {
                 }
             }
         }
-        if self.departure.completed == 0 {
+        if self.departures.iter().any(|d| d.completed == 0) {
             return Err("Сначала победите на выбранной сложности.".into());
         }
         let [first, second] = self.dispatches()?;
         let draft = simulate(s, first)?;
         if let Err(message) = simulate(&draft, second) {
-            if (self.departure.key.route, self.departure.key.difficulty) == (0, 0)
-                && self.departure.completed < atlas_data::INTRO_WINS
+            let second = self.departures[1];
+            if (second.key.route, second.key.difficulty) == (0, 0)
+                && second.completed < atlas_data::INTRO_WINS
                 && draft.training_busy()
             {
                 return Err(
@@ -186,8 +199,15 @@ impl Review {
     }
 
     pub fn view(&self) -> Value {
-        json!({"route_id":self.departure.key.route,"difficulty":self.departure.key.difficulty,
-            "teams":self.teams.each_ref().map(Team::view),"reason":self.reason,"allowed":self.reason.is_empty()})
+        let teams = [0, 1].map(|i| {
+            let mut row = self.teams[i].view();
+            row["route_id"] = self.departures[i].key.route.into();
+            row["difficulty"] = self.departures[i].key.difficulty.into();
+            row
+        });
+        let key = self.departures[0].key;
+        json!({"route_id":key.route,"difficulty":key.difficulty,
+            "teams":teams,"reason":self.reason,"allowed":self.reason.is_empty()})
     }
 
     /// Обе команды применять последовательно к одной копии, без сохранения между ними.
@@ -198,13 +218,11 @@ impl Review {
         if !self.reason.is_empty() {
             return Err(self.reason.clone());
         }
-        let key = self.departure.key;
-        let offer = super::targets::offer(
-            s,
-            "teams",
-            atlas_data::get(key.route, key.difficulty).ok_or(STALE)?,
-        )?;
-        let fresh = Self::new(s, &offer, self.teams.each_ref().map(|t| t.slots))?;
+        let [a, b] = self.departures.map(|d| {
+            let v = atlas_data::get(d.key.route, d.key.difficulty).ok_or(STALE)?;
+            super::targets::offer(s, "teams", v)
+        });
+        let fresh = Self::pair(s, [&a?, &b?], self.teams.each_ref().map(|t| t.slots))?;
         if !fresh.reason.is_empty() {
             return Err(fresh.reason);
         }
