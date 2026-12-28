@@ -399,6 +399,7 @@ impl Session {
         let n = views::report_for(&self.state, id).ok_or(STALE)?.attempt;
         let mut view = views::archived(&self.state, n)?;
         rotation::describe(&mut view, &self.state, n);
+        view["continuation"] = crate::company::targets::continuation(&self.state, n);
         view["compare_enabled"] = true.into();
         view["run_id"] = id.to_string().into();
         self.open_page(Page::Receipt)?;
@@ -947,6 +948,54 @@ mod groups {
                 if id == 2 { 4 } else { 0 }
             );
         }
+    }
+
+    #[test]
+    fn продолжение_должно_проверять_номер_исходного_назначения_и_места() {
+        use crate::session::atlas::{self, Retry};
+        let mut s = away_order();
+        let n = s.sequence();
+        let mut d = s.run().unwrap().mission.as_ref().unwrap().departure;
+        let got = d.draw(s.campaign, n).unwrap();
+        let route = guild_systems::drops::atlas_data::get(d.key.route, d.key.difficulty).unwrap();
+        let offer = atlas::offer(&s, "x", route).unwrap();
+        d.goal = Some(offer.loot.iter().find(|r| r.spec != got).unwrap().spec);
+        s.trails
+            .company
+            .runs
+            .get_mut(&n)
+            .unwrap()
+            .mission
+            .as_mut()
+            .unwrap()
+            .departure = d;
+        rotation::stop(&mut s, n).unwrap();
+        for _ in 0..3 {
+            s = results(&s).settle(&s).unwrap();
+        }
+        let s = decode(&encode(&s).unwrap()).unwrap();
+        let retry = Retry::capture(&s, n).unwrap();
+        let v = retry.view(&s, "again").unwrap();
+        let id = n.to_string();
+        assert_eq!(v["continuation"]["assignment_id"], id);
+        let mut slots: [String; 5] = serde_json::from_value(v["slots"].clone()).unwrap();
+        let cmd = |slots| {
+            atlas::depart(&s, "again", v["goal_key"].as_str().unwrap(), Some(slots)).unwrap()
+        };
+        assert!(
+            retry
+                .resume(&s, &id, &cmd(slots.clone()), None)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            retry
+                .resume(&s, &(n + 1).to_string(), &cmd(slots.clone()), None)
+                .is_err()
+        );
+        slots.swap(0, 1);
+        assert!(retry.resume(&s, &id, &cmd(slots), None).is_err());
+        assert!(s.run_ids().is_empty());
     }
 
     fn guaranteed(stop: bool) -> State {

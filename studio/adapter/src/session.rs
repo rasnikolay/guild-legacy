@@ -234,6 +234,8 @@ enum Request {
         away: bool,
     },
     Depart {
+        #[serde(default, deserialize_with = "supplied")]
+        continuation_id: Option<String>,
         group_key: Option<String>,
         until_personal: Option<focus::Personal>,
         until_focus: Option<String>,
@@ -769,6 +771,7 @@ impl Session {
                 Ok(json!({"ok":true,"page":"orders","view":{"key":key,"orders":rows}}))
             }
             Depart {
+                continuation_id,
                 group_key,
                 until_personal,
                 until_focus,
@@ -783,7 +786,9 @@ impl Session {
                     return Err(STALE.into());
                 }
                 let cmd = atlas::depart(&self.state, &self.prefix, &key, slots)?;
-                if let Some(t) = self.target {
+                if continuation_id.is_none()
+                    && let Some(t) = self.target
+                {
                     let Command::Dispatch(mission, _) = &cmd else {
                         return Err(STALE.into());
                     };
@@ -799,13 +804,28 @@ impl Session {
                     focus::scope(&self.state, &self.prefix, repeat, until_focus.as_deref())?;
                 let (personal, scope) =
                     focus::personal(&self.state, scope, repeat, &cmd, until_personal)?;
+                let target = if let Some(id) = continuation_id {
+                    if !repeat
+                        || until_focus.is_some()
+                        || group_key.is_some()
+                        || order_key.is_some()
+                    {
+                        return Err(STALE.into());
+                    }
+                    self.retry
+                        .as_ref()
+                        .ok_or(STALE)?
+                        .resume(&self.state, &id, &cmd, personal)?
+                } else {
+                    self.target
+                };
                 let choice = order_key
                     .map(|token| orders::select(&self.state, &scope, &cmd, repeat, away, &token))
                     .transpose()?;
                 let start = matches!(cmd, Command::Dispatch(..));
                 let draft = self.live.snapshot(&self.state)?;
                 if let Some(mut next) = draft.apply(draft.revision, cmd).map_err(explain)? {
-                    if let Some(t) = self.target {
+                    if let Some(t) = target {
                         let n = next.active.ok_or(STALE)?.attempt;
                         next.trails.company.serial = n;
                         next.trails.company.targets.insert(n, t);

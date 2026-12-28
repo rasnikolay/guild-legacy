@@ -150,6 +150,25 @@ impl Retry {
             goal: s.target_departure(n).and_then(|d| d.goal),
         })
     }
+    pub(super) fn resume(
+        &self,
+        s: &State,
+        id: &str,
+        cmd: &Command,
+        personal: Option<guild_systems::skills::milestones::Goal>,
+    ) -> Result<Option<guild_systems::loadouts::target::Target>, String> {
+        let assignment = id
+            .parse::<u64>()
+            .ok()
+            .filter(|n| n.to_string() == id)
+            .ok_or(super::STALE)?;
+        if Self::capture(s, self.attempt).as_ref() != Some(self)
+            || super::views::report_for(s, assignment).is_none_or(|e| e.attempt != self.attempt)
+        {
+            return Err(super::STALE.into());
+        }
+        crate::company::targets::resume(s, self.attempt, assignment, cmd, personal)
+    }
     pub(super) fn link(&self, s: &mut State) -> Result<(), String> {
         let n = s.active.ok_or(super::STALE)?.attempt;
         let key = s.target_departure(n).ok_or(super::STALE)?.key;
@@ -182,7 +201,7 @@ impl Retry {
             ""
         };
         Ok(
-            json!({"attempt_id":self.attempt.to_string(),"route_id":self.key.route,"difficulty":self.key.difficulty,"slots":self.slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string())),"goal_key":key,"reason":reason}),
+            json!({"continuation":crate::company::targets::continuation(s,self.attempt),"attempt_id":self.attempt.to_string(),"route_id":self.key.route,"difficulty":self.key.difficulty,"slots":self.slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string())),"goal_key":key,"reason":reason}),
         )
     }
 }
