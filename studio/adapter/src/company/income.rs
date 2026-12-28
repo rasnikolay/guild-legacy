@@ -1,5 +1,6 @@
 //! Снимок хранит только завершённые циклы. Ни чтение, ни показ сводки не
 //! вызывают выдачу, сортировку или зачёт владения.
+mod tracking;
 use guild_systems::{
     campaign::State,
     drops::atlas_data::{self, Departure, Offer},
@@ -9,6 +10,8 @@ use guild_systems::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::num::NonZeroU128;
+pub use tracking::Tracking;
+pub(crate) use tracking::{CHANGED, Group};
 
 const BAD: &str = "Некорректная запись дохода отряда.";
 
