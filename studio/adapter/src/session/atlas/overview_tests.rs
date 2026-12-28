@@ -142,3 +142,44 @@ fn обзор_должен_сохранить_рекорд_пары_при_см�
     assert_eq!(higher["best"], "—");
     assert_ne!(higher["repeat_reason"], "");
 }
+
+#[test]
+fn прогноз_карты_должен_совпасть_с_контактом_на_выбранном_месте() {
+    use crate::{arena, company};
+    let mut s = state(&[0, 1]);
+    s.skills.training = true;
+    let offer = offer(&s, "map", get(6, 0).unwrap()).unwrap();
+    let rows = openings(&s, &offer).unwrap();
+    assert_eq!(rows[0]["slots"], json!(["1", "", "", "", ""]));
+    let roster = s.roster().unwrap();
+    for slots in [["1", "", "", "", ""], ["", "", "", "", "1"]] {
+        let exact = opening(&s, "map", &offer.key, slots.map(String::from)).unwrap();
+        assert_eq!(exact["slots"], json!(slots));
+        if slots[0] == "1" {
+            assert_eq!(rows[0]["opening"], exact["opening"]);
+        }
+        let (formation, _) = s
+            .locks()
+            .unwrap()
+            .prepare(
+                &roster,
+                &s.inventory,
+                company::slots(slots.map(String::from)).unwrap(),
+            )
+            .unwrap();
+        let members = company::members(&roster, &s.inventory, &s.loadouts, &formation).unwrap();
+        let scenario = manual_scenario(offer.select(&offer.key).unwrap()).unwrap();
+        for room in 1..=3 {
+            let plan =
+                arena::Plan::with_scenario(scenario.clone(), room, 1, &formation, members.clone())
+                    .unwrap();
+            let battle = arena::advance(&plan, plan.start().unwrap(), 17)
+                .unwrap()
+                .state;
+            assert_eq!(
+                exact["opening"][usize::from(room - 1)]["remaining"],
+                json!(battle.volley_remaining().unwrap())
+            );
+        }
+    }
+}
