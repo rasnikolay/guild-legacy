@@ -260,8 +260,8 @@ func _ready() -> void:
 	Interface.label(_chapter_text, "body")
 	_body.add_child(_chapter_text)
 	_body.move_child(_chapter_text, 1)
-	_body.add_child(_peer)
-	_body.move_child(_peer, 2)
+	_overview.add_child(_peer)
+	_overview.move_child(_peer, _overview._reward.get_index() + 1)
 	_peer.custom_minimum_size.y = 48
 	Interface.button(_peer, "secondary")
 	_peer.pressed.connect(_open_peer)
@@ -434,7 +434,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_attempt = view
 	var link := peer_link(view)
 	_peer.visible = not active and not link.is_empty() and peer_requested.has_connections()
-	_peer.text = "Здесь цель не выпала · другой отряд нашёл №%s → к его итогу" % link.find_id if _peer.visible else ""
+	_peer.text = "Другой отряд нашёл нужную вещь №%s → открыть его итог" % link.find_id if _peer.visible else ""
 	_journal.visible = not _journal_id().is_empty()
 	_journal.tooltip_text = "Открыть запись о находке №%s · %s" % [view.find_id, view.title] if _journal.visible else ""
 	if _journal.visible and view.journal_link.get("tasks") == true:
@@ -1263,7 +1263,8 @@ func _journal_id() -> String:
 
 static func peer_link(row: Dictionary) -> Dictionary:
 	var link: Variant = row.get("peer_find")
-	if row.get("goal_selected") != true or row.get("goal_met") != false or not link is Dictionary:
+	if (not link is Dictionary or row.get("won") != true or not _positive_id(row.get("find_id"))
+			or row.get("goal_selected") != true or row.get("goal_met") != false):
 		return {}
 	for field in ["run_id","attempt_id"]:
 		if not _positive_id(row.get(field)) or not _positive_id(link.get(field)) or row[field] == link[field]:
@@ -1360,6 +1361,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		%Bag.text = "Вернуть №" + _return_id
 		_primary = _gear if _return_id.is_empty() else %Bag
 	var actions: Array[Button] = []
+	if _peer.visible:
+		actions.append(_peer)
 	if _overview.visible:
 		for road in _overview.links:
 			actions.append(road)
@@ -1368,8 +1371,6 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 			_primary = _overview.jump
 		actions.append(_overview.jump)
 	var first_detail := actions.size()
-	if _peer.visible:
-		actions.append(_peer)
 	for child in _episodes.get_children():
 		if child is Button:
 			actions.append(child)
