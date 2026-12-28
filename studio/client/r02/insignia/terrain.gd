@@ -15,6 +15,7 @@ var _ids := {}
 var _names := {}
 var _roads: Array[Vector2i] = []
 var _selected := -1
+var _departure: Dictionary = {}
 var _pan: Tween
 var _destination := Vector2.ZERO
 
@@ -46,12 +47,13 @@ static func _id(value: Variant) -> int:
 	return -1
 
 
-func present(places: Array, index: int, edges: Array) -> void:
+func present(places: Array, index: int, edges: Array, route: Dictionary = {}) -> void:
 	var previous := _ids.duplicate()
 	_points.clear()
 	_names.clear()
 	_ids.clear()
 	_roads.clear()
+	_departure = {}
 	_selected = -1
 	for i in places.size():
 		var row: Variant = places[i]
@@ -70,6 +72,10 @@ func present(places: Array, index: int, edges: Array) -> void:
 		hide()
 		return
 	_selected = index
+	# places contains one representative per location. Only the current
+	# route can identify its task and difficulty, including during inspection.
+	if route.get("unlocked") == true and _ids.get(_id(route.get("location_id")), -1) == index:
+		_departure = route.duplicate()
 	for edge in edges:
 		if not edge is Dictionary:
 			continue
@@ -182,7 +188,7 @@ func _pin(at: Vector2, id: int, caption: String, chosen: bool) -> void:
 		draw_polyline(PackedVector2Array([at+Vector2(-9,-54),at+Vector2(0,-45),at+Vector2(9,-54)]),LIGHT,4,true)
 	if entrance:
 		_gate(at)
-	else:
+	elif not (chosen and id == 10 and Landmark.harbor(self, _departure, at)):
 		draw_set_transform(at,0,Vector2.ONE*(1.12 if chosen else 0.94))
 		Landmark.draw(self,id)
 	draw_set_transform(Vector2.ZERO,0)

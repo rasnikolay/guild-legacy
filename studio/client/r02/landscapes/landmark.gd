@@ -9,18 +9,18 @@ const SHALE := Color("779699")
 
 # Draw only the selected, open departure. The same seal fits a 76×76
 # inset on a comparison card and the existing 80×80 map focus.
-static func harbor(canvas: CanvasItem, route: Dictionary, center: Vector2) -> void:
+static func harbor(canvas: CanvasItem, route: Dictionary, center: Vector2) -> bool:
 	if route.get("unlocked") != true or route.get("location_id") != 10:
-		return
+		return false
 	var task: Variant = route.get("id")
 	if task != 3 and task != 4:
-		return
+		return false
 	var rank: Variant = route.get("difficulty")
 	canvas.draw_set_transform(center)
 	canvas.draw_circle(Vector2.ZERO, 36, DARK, true, -1, true)
 	canvas.draw_circle(Vector2.ZERO, 34, Color("24475a"), true, -1, true)
 	canvas.draw_arc(Vector2.ZERO, 35, 0, TAU, 56, BRASS, 2, true)
-	for y in [13, 18, 23]:
+	for y: int in [13, 18, 23]:
 		var span := 35 - y / 2.0
 		canvas.draw_line(Vector2(-span,y), Vector2(span,y), Color("589692"), 2, true)
 	canvas.draw_set_transform(center + Vector2(-7, -1), 0, Vector2.ONE * 0.9)
@@ -39,6 +39,7 @@ static func harbor(canvas: CanvasItem, route: Dictionary, center: Vector2) -> vo
 	else:
 		_coil(canvas)
 	canvas.draw_set_transform(Vector2.ZERO)
+	return true
 
 
 static func _cargo(canvas: CanvasItem) -> void:
