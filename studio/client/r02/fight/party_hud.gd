@@ -84,6 +84,32 @@ func _class_id(hero: Dictionary) -> String:
 	return "swordsman" if build.secondary == null else CLASSES.get(build.secondary, "")
 
 
+# Счётчики относятся к текущему залу. Не складываем попадания по
+# разным целям и не приписываем полученный блок автору защиты.
+static func _positive(value: Variant) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and value > 0 and value == int(value)
+
+
+static func contribution(hero: Dictionary) -> String:
+	var facts := PackedStringArray()
+	var healing: Variant = hero.get("healing")
+	if healing is Dictionary and _positive(healing.get("given")):
+		facts.append("Вылечено %d ОЗ" % int(healing.given))
+	var uses: Variant = hero.get("useful_actions")
+	if uses is Dictionary:
+		for key in ["cover", "sweep", "sunder", "brace_hit"]:
+			if _positive(uses.get(key)):
+				facts.append("%s ×%d" % [SKILLS[key], int(uses[key])])
+				break
+	if _positive(hero.get("interrupted")):
+		facts.append("Сорвано атак %d" % int(hero.interrupted))
+	if _positive(hero.get("blocked")):
+		facts.append("Блок %d" % int(hero.blocked))
+	if uses is Dictionary and _positive(uses.get("power_strike")):
+		facts.append("Мощный удар ×%d" % int(uses.power_strike))
+	return "   ·   ".join(facts.slice(0, 2))
+
+
 func row_center(index: int) -> float:
 	return 39.0 + (index - (_heroes.size() - 1) * 0.5) * 25.0
 
