@@ -29,6 +29,9 @@ var _portraits: Array[Portrait] = []
 var _names: Array[Label] = []
 var _history: Array[HBoxContainer] = []
 var _empty := Label.new()
+var _outcomes: Array[Label] = []
+var _participants: Array[Dictionary] = []
+var _per_level := 0
 
 const GOLD := Color("ffdb8d")
 const GREEN := Color("a8e7cb")
@@ -49,8 +52,9 @@ func _draw() -> void:
 			var dy := 1 if y == 74 else -1
 			draw_polyline(PackedVector2Array([at+Vector2(32*dx,0),at,at+Vector2(0,32*dy)]),GOLD,2,true)
 			draw_circle(at+Vector2(6*dx,6*dy),2,GOLD)
-	draw_line(Vector2(40,598),Vector2(1240,598),Color("657672"))
-	draw_line(Vector2(40,598),Vector2(212,598),GOLD,2)
+	var divider := 618 if _outcomes.any(func(line): return line.visible) else 598
+	draw_line(Vector2(40,divider),Vector2(1240,divider),Color("657672"))
+	draw_line(Vector2(40,divider),Vector2(212,divider),GOLD,2)
 
 
 
@@ -125,6 +129,15 @@ func _ready() -> void:
 			strip.add_child(icon)
 		strip.hide()
 		_history.append(strip)
+		var outcome := Label.new()
+		_put(outcome, Rect2(40 + 264*i, 590, 256, 26))
+		Interface.label(outcome, "note")
+		outcome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		outcome.clip_text = true
+		outcome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		outcome.mouse_filter = MOUSE_FILTER_PASS
+		outcome.hide()
+		_outcomes.append(outcome)
 	_put(_empty, Rect2(40,508,792,80))
 	Interface.label(_empty,"body")
 	_empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -160,6 +173,7 @@ func open(routes: Array, current: int, edges: Array, members: Array, home: Dicti
 	_empty.visible = members.is_empty()
 	_empty.text = "В строю пока нет героев. Выберите отряд перед отправкой." if editable else "Состав пока неизвестен"
 	var story := Briefing.yard_story(home.get("briefing"))
+	_per_level = _positive_number(home.get("xp_per_level"))
 	for i in _portraits.size():
 		var id: String = members[i] if i < members.size() else ""
 		_portraits[i].present(home,id)
@@ -167,9 +181,12 @@ func open(routes: Array, current: int, edges: Array, members: Array, home: Dicti
 		label.visible = not id.is_empty()
 		label.position.x = 40 + 264*i + (104 if _portraits[i].visible else 0)
 		label.text = "№" + id
+		_participants.append({})
 		for person in home.get("heroes",[]):
 			if person.id == id:
 				label.text = Portrait.display_name(person,home.heroes)
+				if _portraits[i].visible and members.count(id) == 1:
+					_participants[i] = person
 				if person.get("role") is Dictionary:
 					label.text += "\n" + person.role.title
 				break
@@ -234,12 +251,59 @@ func _line(text: String, tint: Color) -> void:
 	_facts.pop()
 
 
+# JSON передаёт целые значения также в виде float. Неполные сведения пропускаем.
+static func _positive_number(value: Variant) -> int:
+	if value is int and value > 0:
+		return value
+	if value is float and value > 0 and value <= 9007199254740991 and floorf(value) == value:
+		return int(value)
+	return 0
+
+
+func _show_outcomes(route: Dictionary) -> void:
+	var payout: Variant = route.get("payout")
+	var xp := _positive_number(payout.get("xp")) if payout is Dictionary else 0
+	for i in _outcomes.size():
+		var line := _outcomes[i]
+		line.hide()
+		if xp == 0:
+			continue
+		var hero := _participants[i]
+		if hero.has("xp_capacity") and xp > _positive_number(hero.xp_capacity):
+			continue
+		var needed := _positive_number(hero.get("xp_to_next"))
+		if needed == 0 or needed > _per_level:
+			continue
+		if not hero.get("level") is String or not hero.level.is_valid_int():
+			continue
+		var level := int(hero.level)
+		if level < 1:
+			continue
+		var detail: String
+		if xp < needed:
+			line.text = "При победе · до ур. %d — %d опыта" % [level + 1, needed - xp]
+			line.add_theme_color_override("font_color", Interface.IVORY)
+			detail = "До следующего уровня останется %d опыта." % (needed - xp)
+		else:
+			@warning_ignore("integer_division")
+			var reached := level + 1 + (xp - needed) / _per_level
+			line.text = "При победе · ур. %d → %d" % [level, reached]
+			line.add_theme_color_override("font_color", GREEN)
+			detail = "Уровень %d → %d." % [level, reached]
+		line.tooltip_text = "№%s %s · при победе +%d опыта. %s" % [hero.id, hero.name, xp, detail]
+		line.accessibility_name = line.tooltip_text
+		line.show()
+	queue_redraw()
+
+
 func _show_facts(route: Dictionary) -> void:
 	_facts.clear()
 	var pay: Variant = route.get("payout")
 	if pay is Dictionary:
-		_line("За победу · %d золота" % pay.gold, GOLD)
-		_line("Каждому герою · %d опыта" % pay.xp, Interface.IVORY)
+		if pay.get("gold") != null:
+			_line("За победу · %d золота" % pay.gold, GOLD)
+		if _positive_number(pay.get("xp")) > 0:
+			_line("Каждому герою · %d опыта" % pay.xp, Interface.IVORY)
 		if int(pay.get("metal",0)) > 0:
 			_line("Гильдии за первую победу · %d металла" % pay.metal, GOLD)
 		if pay.get("missing_after") is Dictionary:
@@ -283,6 +347,7 @@ func _update() -> void:
 	_objective.visible = _places.size() == 1 and _steps[0].disabled and not _objective.text.is_empty()
 	_steps[0].visible = not _objective.visible
 	_show_facts(route)
+	_show_outcomes(route)
 
 
 func _pick(index: int) -> void:
@@ -329,6 +394,13 @@ func cancel() -> void:
 
 func clear() -> void:
 	hide()
+	_participants.clear()
+	_per_level = 0
+	for line in _outcomes:
+		line.hide()
+		line.text = ""
+		line.tooltip_text = ""
+		line.accessibility_name = ""
 	_objective.hide()
 	terrain.present([],-1,[])
 	for pin in _pins:
