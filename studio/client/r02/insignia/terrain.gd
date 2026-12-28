@@ -1,6 +1,7 @@
 extends Control
 
-const Relief := preload("res://r02/landscapes/relief.gd")
+const VALLEY := preload("res://r02/landscapes/valley.png")
+const GLOW := preload("res://features/room_details/light.svg")
 const Landmark := preload("res://r02/landscapes/landmark.gd")
 const INK := Color("102330")
 const LIGHT := Color("ffdb8d")
@@ -8,7 +9,7 @@ const NONE := Vector2(-100,-100)
 # География определяет только композицию. Связи приходят с текущей картой.
 const COLUMNS := [[0,12],[1,10],[2,13],[14,11]]
 
-var _paper := Relief.new()
+var _paper := Sprite2D.new()
 var _points := {}
 var _ids := {}
 var _names := {}
@@ -19,9 +20,13 @@ var _destination := Vector2.ZERO
 
 
 func _init() -> void:
-	size = Vector2(792,340)
+	size = Vector2(792,400)
 	clip_contents = true
 	mouse_filter = MOUSE_FILTER_IGNORE
+	_paper.centered = false
+	_paper.texture = VALLEY
+	_paper.scale = Vector2(1184,424) / VALLEY.get_size()
+	_paper.modulate = Color("c2d2db")
 	_paper.show_behind_parent = true
 	add_child(_paper)
 	visibility_changed.connect(_settle)
@@ -77,7 +82,7 @@ func present(places: Array, index: int, edges: Array) -> void:
 		var road := Vector2i(_ids[a],_ids[b])
 		if not road in _roads:
 			_roads.append(road)
-	var target := Vector2(-80 - point(index).x, -point(index).y * 0.08)
+	var target := Vector2(-196 - (point(index).x-396)*0.58, -point(index).y * 0.08)
 	if not is_visible_in_tree() or previous != _ids:
 		_destination = target
 		_settle()
@@ -118,17 +123,18 @@ func _arrange() -> void:
 		var x := 396 + (j - (columns.size()-1)*0.5) * minf(316,588.0/maxi(1,columns.size()-1))
 		var column: Array = columns[j]
 		for k in column.size():
-			_points[_ids[column[k]]] = Vector2(x,144 if column.size()==1 else 72+k*148)
+			_points[_ids[column[k]]] = Vector2(x,174 if column.size()==1 else 84+k*180)
 
 
 func _draw() -> void:
 	for road in _roads:
-		_path(road)
+		if _selected in [road.x,road.y]:
+			_path(road)
 	for id in _ids:
 		var i: int = _ids[id]
 		if _points.has(i):
 			_pin(point(i),id,_names[i],i == _selected)
-	draw_rect(Rect2(1,1,790,338),Color("aa986f"),false,2)
+	draw_rect(Rect2(1,1,790,398),Color("aa986f"),false,2)
 
 
 func _path(road: Vector2i) -> void:
@@ -138,10 +144,10 @@ func _path(road: Vector2i) -> void:
 	# Дальние переправы проходят под подписями или в просвете между рядами.
 	if absf(a.x-b.x) > 320:
 		var side := signf(b.x-a.x)
-		var y := 318 if b.y > 180 else 164
+		var y := 368 if b.y > 210 else 188
 		for p: Vector2 in _points.values():
-			if y == 164 and p.y == 144 and p.x > minf(a.x,b.x) and p.x < maxf(a.x,b.x):
-				y = 80
+			if y == 188 and p.y == 174 and p.x > minf(a.x,b.x) and p.x < maxf(a.x,b.x):
+				y = 96
 		path.append(Vector2(a.x+side*98,a.y+18))
 		path.append(Vector2(a.x+side*98,y))
 		path.append(Vector2(b.x-side*98,y))
@@ -149,17 +155,20 @@ func _path(road: Vector2i) -> void:
 	else:
 		path.append(a.lerp(b,0.5) + Vector2(0,-14))
 	path.append(b)
-	var tint := LIGHT if _selected in [road.x,road.y] else Color("cdc29f")
 	draw_polyline(path,INK,9,true)
-	draw_polyline(path,tint,3,true)
+	draw_polyline(path,LIGHT,3,true)
 	var end := b.move_toward(path[-2],56)
 	var axis := end.direction_to(b)
-	draw_polyline(PackedVector2Array([end-axis.rotated(0.65)*10,end,end-axis.rotated(-0.65)*10]),tint,3,true)
+	var arrow := PackedVector2Array([end-axis.rotated(0.65)*10,end,end-axis.rotated(-0.65)*10])
+	draw_polyline(arrow,INK,7,true)
+	draw_polyline(arrow,LIGHT,3,true)
 
 
 func _pin(at: Vector2, id: int, caption: String, chosen: bool) -> void:
 	var rim := LIGHT if chosen else Color("9bb9b9")
 	var radius := 37 if chosen else 30
+	if chosen:
+		draw_texture_rect(GLOW,Rect2(at-Vector2(76,76),Vector2(152,152)),false,Color("ffd67abb"))
 	draw_circle(at+Vector2(0,4),radius+2,Color("08151bc0"))
 	draw_circle(at,radius,INK,true,-1,true)
 	draw_circle(at,radius-2,rim,false,3 if chosen else 1.5,true)

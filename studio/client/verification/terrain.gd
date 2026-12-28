@@ -13,7 +13,7 @@ func _check() -> void:
 	root.add_child(map)
 	var first := {"location_id":0.0,"scene_id":0,"location":"А","key":"","unlocked":true}
 	map.present([first,{"location_id":1,"unlocked":false}],0,[{"from":0,"to":1}])
-	_expect(map.visible and map.point(0) == Vector2(396,144) and map.point(1).x < 0 and map._roads.is_empty(),
+	_expect(map.visible and map.point(0) == Vector2(396,174) and map.point(1).x < 0 and map._roads.is_empty(),
 		"Пустой ключ должен сохранять открытую точку без закрытого соседа")
 	var places := [first]
 	for id in [14,10,1,13,2,12,11]:
@@ -22,7 +22,7 @@ func _check() -> void:
 		{"from":99,"to":14},{"from":13,"to":13}]
 	map.present(places,1,edges)
 	_expect(map._roads == [Vector2i(4,1),Vector2i(2,1)],"Связи должны соответствовать обоим открытым концам по ID")
-	var area := Rect2(0,0,792,340)
+	var area := Rect2(0,0,792,400)
 	var occupied: Array[Rect2] = []
 	for i in places.size():
 		var box := Rect2(map.point(i)-Vector2(92,56),Vector2(184,130))
