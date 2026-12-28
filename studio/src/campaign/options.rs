@@ -4,7 +4,7 @@ use super::{State, company::BAD};
 use crate::{
     formation::Formation,
     room::{Rules, Summary},
-    skills::Secondary,
+    skills::{Branch, Secondary},
 };
 
 impl State {
@@ -12,6 +12,9 @@ impl State {
         let c = &mut self.trails.company;
         for id in c.runs.get(&n).ok_or(BAD)?.formation.participants() {
             let sets = self.loadouts.iter().find(|p| p.owner() == id).ok_or(BAD)?;
+            if let Some(r) = sets.reaction() {
+                c.reactions.insert((n, id), r);
+            }
             if let Some(r) = sets.reserve() {
                 c.reserves.insert((n, id), r);
             }
@@ -26,8 +29,12 @@ impl State {
             for id in run.formation.participants() {
                 let sets = self.loadouts.iter().find(|p| p.owner() == id).ok_or(BAD)?;
                 let saved = c.reserves.get(&(n, id)).copied();
+                let reaction = c.reactions.get(&(n, id)).copied();
+                count += usize::from(reaction.is_some());
                 if saved != sets.reserve()
-                    || saved.is_some() && self.context(n).ok_or(BAD)?.rules != Rules::Tactics
+                    || reaction != sets.reaction()
+                    || (saved.is_some() || reaction.is_some())
+                        && self.context(n).ok_or(BAD)?.rules != Rules::Tactics
                 {
                     return Err(BAD);
                 }
@@ -38,6 +45,27 @@ impl State {
             for (i, (id, r)) in team.0.participants().zip(&team.1).enumerate() {
                 let reserve = c.reserves.get(&(n, id));
                 let school = schools.get(i).copied().unwrap_or_default();
+                if c.bonuses.contains_key(&n) {
+                    let sets = self.loadouts.iter().find(|p| p.owner() == id).ok_or(BAD)?;
+                    if reserve.copied() != sets.reserve()
+                        || c.reactions.get(&(n, id)).copied() != sets.reaction()
+                    {
+                        return Err(BAD);
+                    }
+                }
+                if let Some(branch) = c.reactions.get(&(n, id)) {
+                    count += 1;
+                    if !self.skills.guild_drill
+                        || school != [0; 2]
+                        || !matches!(
+                            (branch, reserve),
+                            (Branch::Assault, None | Some(Secondary::BraceHit))
+                                | (Branch::Defense, None | Some(Secondary::Sweep))
+                        )
+                    {
+                        return Err(BAD);
+                    }
+                }
                 if let Some(choice) = reserve {
                     count += 1;
                     if !self.skills.training
@@ -68,7 +96,7 @@ impl State {
         for a in &c.previous {
             check(a.end.attempt, &a.team, &a.schools)?;
         }
-        if count != c.reserves.len() {
+        if count != c.reserves.len() + c.reactions.len() {
             return Err(BAD);
         }
         Ok(())

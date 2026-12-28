@@ -247,6 +247,8 @@ struct Body {
     pairs: Option<pairs::Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reserves: Option<options::Saved>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reactions: Option<options::Saved>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -612,7 +614,8 @@ impl Body {
             targets: targets::capture(state),
             specialties: specialties::capture(state),
             pairs: pairs::capture(state),
-            reserves: options::capture(state),
+            reserves: options::Kind::Reserve.capture(state),
+            reactions: options::Kind::Reaction.capture(state),
             support: crate::company::support::capture(&state.skills),
             support_runs: support_runs(state),
             decisions: decisions::capture(state)?,
@@ -787,7 +790,8 @@ impl Body {
         targets::restore(&mut state, self.targets)?;
         specialties::restore(&mut state, self.specialties)?;
         pairs::restore(&mut state, self.pairs)?;
-        options::restore(&mut state, self.reserves)?;
+        options::Kind::Reserve.restore(&mut state, self.reserves)?;
+        options::Kind::Reaction.restore(&mut state, self.reactions)?;
         if self.support_runs != support_runs(&state) {
             return Err(INVALID.into());
         }
@@ -901,6 +905,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
             || envelope.body.specialties.is_some()
             || envelope.body.pairs.is_some()
             || envelope.body.reserves.is_some()
+            || envelope.body.reactions.is_some()
             || !envelope.body.targets.is_empty()
             || !envelope.body.breaks.is_empty()
             || envelope.body.series.is_some()

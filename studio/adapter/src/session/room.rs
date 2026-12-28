@@ -69,12 +69,37 @@ pub(super) fn saved_reserves(
         })
         .collect()
 }
+pub(super) fn saved_reactions(
+    s: &State,
+    n: u64,
+) -> Result<Vec<(guild_systems::ids::HeroId, crate::arena::Reaction)>, String> {
+    use crate::arena::Reaction;
+    use guild_systems::skills::Branch;
+    s.trails
+        .company
+        .reactions
+        .iter()
+        .filter(|((attempt, _), _)| *attempt == n)
+        .map(|(&(_, id), r)| {
+            Ok((
+                id,
+                match r {
+                    Branch::Assault => Reaction::Assault,
+                    Branch::Defense => Reaction::Defense,
+                    _ => return Err(super::STALE.into()),
+                },
+            ))
+        })
+        .collect()
+}
 pub(super) fn check_start(state: &State) -> Result<(), String> {
     let run = state.run().ok_or(super::STALE)?;
     let n = state.active.ok_or(super::STALE)?.attempt;
     let mut choices = crate::company::options::reserves(state, &run.formation)?;
     choices.sort_by_key(|row| row.0);
-    if choices != saved_reserves(state, n)? {
+    let mut reactions = crate::company::options::reactions(state, &run.formation)?;
+    reactions.sort_by_key(|row| row.0);
+    if choices != saved_reserves(state, n)? || reactions != saved_reactions(state, n)? {
         return Err(super::STALE.into());
     }
     if crate::company::specialties::choices(state, &run.formation)?
@@ -107,6 +132,7 @@ pub(super) fn open(state: &State) -> Result<Arena, String> {
                 .with_specializations(saved_choices(state, point.attempt))?
                 .with_pairs(saved_pairs(state, point.attempt))?
                 .with_reserves(saved_reserves(state, point.attempt)?)?
+                .with_reactions(saved_reactions(state, point.attempt)?)?
         } else {
             Plan::with_party(route, point.encounter, 17, &run.formation, members)?
         };

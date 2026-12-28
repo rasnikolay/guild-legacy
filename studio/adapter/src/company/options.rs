@@ -3,7 +3,7 @@
 use crate::arena;
 use guild_systems::{campaign::State, formation::Formation, ids::HeroId, skills::Secondary};
 pub const RESERVES_ENABLED: bool = true;
-pub const REACTIONS_ENABLED: bool = false;
+pub const REACTIONS_ENABLED: bool = true;
 pub fn reserve_id(r: Option<Secondary>) -> &'static str {
     match r {
         Some(Secondary::Sweep) => "sweep",
