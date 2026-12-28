@@ -1,0 +1,4 @@
+interface:
+  display_name: "Guild Legacy · Параллакс"
+  short_description: "Проверить плавность движения планов и запас по краям"
+  default_prompt: "Используй $guild-parallax для проверки плавности приближения, разворота, остановки и запаса по краям двора."
