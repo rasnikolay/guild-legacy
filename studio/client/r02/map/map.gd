@@ -33,6 +33,7 @@ const Crest := preload("res://r02/insignia/company.gd")
 const Card := preload("res://r02/map/card.gd")
 const LootSheet := preload("res://r02/map/loot.gd")
 const Atlas := preload("res://r02/landscapes/atlas.gd")
+const LootSources := preload("res://r02/map/loot_sources.gd")
 const Navigator := preload("res://r02/map/navigator.gd")
 const RouteCard := preload("res://r02/map/card.tscn")
 
@@ -63,6 +64,7 @@ var _modes := MenuButton.new()
 var _personal_enabled := false
 const Continuation := preload("res://r02/map/continuation.gd")
 var _remaining := {}
+var _remaining_options := []
 var _repeat_enabled := false
 var _background := Button.new()
 var _live := false
@@ -315,7 +317,8 @@ func refresh_live(home: Dictionary, initial := false) -> void:
 	var expired: bool = not initial and not _workshop.is_empty() and _workshop.revision != home.get("revision")
 	if expired:
 		_workshop = {}
-	if not initial and (_cycles != cycles or expired or changed):
+	var outdated: bool = not initial and (not _remaining.is_empty() or _opening_request.get("destination") == "remaining") and _party._snapshot.get("revision") != home.get("revision")
+	if not initial and (_cycles != cycles or expired or changed or outdated):
 		if not _remaining.is_empty():
 			_repeat.cancel()
 			show_error("Походы изменились. Откройте свежий итог.")
@@ -380,6 +383,7 @@ func discard() -> void:
 	_forecast.hide()
 	_suggested.clear()
 	_remaining = {}
+	_remaining_options = []
 	_tracked.clear()
 	_adjusting = false
 	_single.hide()
@@ -1533,7 +1537,7 @@ func _personal_goals() -> Array:
 
 
 func open_remaining(expected: Dictionary, retry: Variant) -> void:
-	if not retry is Dictionary or not _retrying or not _repeat_enabled or not _can_depart() or _active >= 0 or not _order.is_empty() or not _tracked.key.is_empty() or not Continuation.same_source(expected, retry, selection(), _party.slots):
+	if _stale or not retry is Dictionary or not _retrying or not _repeat_enabled or not _can_depart() or _active >= 0 or not _order.is_empty() or not _tracked.key.is_empty() or not Continuation.same_source(expected, retry, selection(), _party.slots):
 		show_error("Серия или состав изменились. Откройте свежий итог.")
 		return
 	var personal: Variant = retry.continuation.get("personal")
@@ -1542,13 +1546,33 @@ func open_remaining(expected: Dictionary, retry: Variant) -> void:
 	_show_remaining(retry)
 
 
-func _show_remaining(retry: Dictionary) -> void:
+func _remaining_choices(retry: Dictionary) -> Array:
 	var route: Dictionary = _routes[_selected]
 	var options := Continuation.choices(retry, route, _personal_goals())
+	var index := _goal_index(route)
+	var loot: Variant = retry.continuation.get("loot")
+	var revision: Variant = _party._snapshot.get("revision")
+	if index < 0 or route.loot[index].goal_key != retry.goal_key or not revision is String or not _set_target.is_empty():
+		return options
+	if not loot is Dictionary or loot.reached or not loot.available or not loot.reason.is_empty() or not loot.get("alternatives") is Array:
+		return options
+	var others := LootSources.repeat_options(_routes,route,index,loot.alternatives,revision)
+	if not others.is_empty():
+		var original: Dictionary = options.back()
+		original.caption = "Продолжить · %s · %d%% · %s" % [Navigator.titled(route),route.loot[index].percent,
+			LootSources.terms(route.payout,route.get("risk"))]
+		options.append_array(others)
+	return options
+
+
+func _show_remaining(retry: Dictionary) -> void:
+	var route: Dictionary = _routes[_selected]
+	var options := _remaining_choices(retry)
 	if options.is_empty():
 		show_error("Оставшихся условий нет.")
 		return
 	_remaining = retry.duplicate(true)
+	_remaining_options = options.duplicate(true)
 	$Page.hide()
 	_repeat.open_remaining(route, _party.member_names(), retry.continuation, options)
 
@@ -1595,6 +1619,7 @@ func _receive_repeat_path(option: Dictionary, data: Dictionary) -> void:
 
 func _dismiss_repeat() -> void:
 	_remaining = {}
+	_remaining_options = []
 	$Page.show()
 	_modes.grab_focus()
 
@@ -1603,15 +1628,16 @@ func _start_repeat(away: bool, until_focus := "") -> void:
 	if not _repeat.visible or not _repeat_enabled:
 		return
 	var source := _remaining
+	var displayed := _remaining_options
 	var choice := _repeat.preview
 	var changed := not choice.is_empty() and choice not in _repeat_choices()
 	_repeat.hide()
 	_dismiss_repeat()
 	if not source.is_empty():
 		var route: Dictionary = _routes[_selected]
-		var options := Continuation.choices(source, route, _personal_goals())
+		var options := _remaining_choices(source)
 		var index := _repeat.personal.selected - 1
-		if not _can_depart() or _stale or not route.repeat_reason.is_empty() or index < 0 or index >= options.size() or not Continuation.same_source(source.continuation, source, selection(), _party.slots):
+		if not _can_depart() or _stale or options != displayed or not _order.is_empty() or not _tracked.key.is_empty() or not route.repeat_reason.is_empty() or index < 0 or index >= options.size() or not Continuation.same_source(source.continuation, source, selection(), _party.slots):
 			show_error("Условия изменились. Откройте свежий итог.")
 			return
 		var command := Continuation.departure(source.continuation, options[index], away)

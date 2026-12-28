@@ -27,6 +27,35 @@ static func _available(route: Dictionary, i: int) -> bool:
 	return not item.get("goal_key","").is_empty() and _integer(item.get("percent")) and item.percent > 0 and item.percent <= 100
 
 
+static func repeat_options(routes: Array, current: Dictionary, index: int, links: Array, revision: String) -> Array:
+	if revision.is_empty() or not _available(current,index) or not current.repeat_reason.is_empty():
+		return []
+	var item: Dictionary = current.loot[index]
+	var result := []
+	for link in links:
+		if not link is Dictionary or not _integer(link.get("index")) or link not in item.get("alternatives",[]):
+			continue
+		for route in routes:
+			if route.id != link.get("route_id") or route.difficulty != link.get("difficulty") or route.location_id != current.location_id:
+				continue
+			if not _available(route,int(link.index)) or Navigator.pair(route) == Navigator.pair(current) or route.get("repeat_reason") != "":
+				continue
+			var target: Dictionary = route.loot[int(link.index)]
+			var price := terms(route.payout,route.get("risk"))
+			if price.is_empty() or target.goal_key == item.goal_key:
+				continue
+			var title := Navigator.titled(route)
+			var line := "%s · %d%% · %s" % [title,target.percent,price]
+			var left: Variant = route.payout.get("missing_after")
+			if left is Dictionary and _integer(left.get("gold")) and _integer(left.get("metal")):
+				line += "\nДо общей цели останется %d золота и %d металла." % [left.gold,left.metal]
+			result.append({"caption":"Новая серия · " + line.get_slice("\n",0), "goal":{}, "key":target.goal_key,
+				"reason":"", "revision":revision, "title":title, "link":link.duplicate(),
+				"warning":"До находки · %s. Без привязки к набору и личного рубежа.\nПри победе · %s" % [item.name,line]})
+			break
+	return result
+
+
 # Ссылку на совпавшую вещь выдаёт адаптер. Её индекс имеет смысл только
 # внутри выдачи, в которой получена ссылка. Не переносим ключ защиты.
 static func compare(routes: Array, current: Dictionary, context: Dictionary) -> Dictionary:

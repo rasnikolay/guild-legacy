@@ -287,7 +287,7 @@ func _settled(answer: Dictionary) -> void:
 		if page == "map" and queued.op == "preset_depart":
 			$Map.refresh_queued_plan()
 			return
-		if page == "map" and queued.has("continuation_id"):
+		if page == "map" and (queued.has("continuation_id") or (queued.op == "depart" and queued.get("repeat",false) and queued.has("revision") and queued.revision != snapshot.get("revision"))):
 			$Map.show_error("Зал завершён. Откройте итог серии заново.")
 			return
 		if page == "map" and queued.op == "depart" and $Map.refresh_queued_departure():

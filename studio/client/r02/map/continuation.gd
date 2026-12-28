@@ -61,6 +61,9 @@ static func departure(row: Dictionary, choice: Dictionary, away: bool) -> Dictio
 		return {}
 	var command := {"op":"depart", "key":choice.key, "slots":row.slots.duplicate(),
 		"continuation_id":row.assignment_id, "background":true, "repeat":true, "away":away}
-	if not choice.goal.is_empty():
+	if choice.has("revision"):
+		command.erase("continuation_id")
+		command.revision = choice.revision
+	elif not choice.goal.is_empty():
 		command.until_personal = choice.goal
 	return command
