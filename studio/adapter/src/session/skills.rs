@@ -303,6 +303,7 @@ impl Session {
         view["reserves_enabled"] = json!(options::RESERVES_ENABLED);
         view["reactions_enabled"] = json!(options::REACTIONS_ENABLED);
         view["pairs"] = pairs::view(state, self.selected_hero, &self.prefix)?;
+        pairs::attach_search(state, self.selected_hero, view);
         view["skills"] = json!({"training":book.training,"guild_drill":book.guild_drill,
             "reserve":options::reserve_id(sets.reserve()),"reaction":options::reaction_id(sets.reaction()),
             "secondary":current.secondary.map(Action::Secondary).map(selected).unwrap_or(""),

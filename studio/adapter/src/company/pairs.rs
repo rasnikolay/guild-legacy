@@ -6,7 +6,7 @@ use guild_systems::{
     formation::Formation,
     ids::HeroId,
     loadouts::Preset,
-    skills::{Action, Pair, Plan},
+    skills::{Action, Pair, Plan, study_open},
 };
 use serde_json::{Value, json};
 pub const ENABLED: bool = true;
@@ -134,6 +134,56 @@ fn rows(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
     }
     Ok(Value::Array(rows))
 }
+
+/// Только на странице развития, после подготовки целей для обоих наборов.
+/// Здесь нет ключа команды: выбор источника остаётся за игроком.
+pub(crate) fn attach_search(s: &State, hero: HeroId, view: &mut Value) {
+    if !s.skills.pair_study || !study_open(s) {
+        return;
+    }
+    let Some(sets) = s.loadouts.iter().find(|sets| sets.owner() == hero) else {
+        return;
+    };
+    let owner = hero.get().to_string();
+    for preset in PRESETS {
+        let index = preset as usize;
+        for pair in OPTIONS.into_iter().flatten() {
+            let slot = match pair.parts(sets, preset, &s.inventory) {
+                [None, Some(_)] => pair.slots()[0],
+                [Some(_), None] => pair.slots()[1],
+                _ => continue,
+            } as usize;
+            // Утраченная ссылка тоже даёт None в parts, но место занято.
+            if sets.get(preset).slots[slot].is_some() {
+                continue;
+            }
+            let available = view["loadouts"][index]["targets"]
+                .as_array()
+                .is_some_and(|targets| {
+                    targets.iter().any(|t| {
+                        t["hero_id"] == owner
+                            && t["preset"] == index
+                            && t["slot"] == slot
+                            && t["previous_id"] == ""
+                            && t["reason"] == ""
+                            && t["percent"]
+                                .as_u64()
+                                .is_some_and(|n| (1..=100).contains(&n))
+                            && t["key"].as_str().is_some_and(|key| !key.is_empty())
+                    })
+                });
+            if available
+                && view["pairs"][index]["preset"] == index
+                && let Some(choice) = view["pairs"][index]["choices"]
+                    .as_array_mut()
+                    .and_then(|rows| rows.iter_mut().find(|r| r["id"] == id(Some(pair))))
+            {
+                choice["missing_slot"] = slot.into();
+            }
+        }
+    }
+}
+
 pub fn preview(
     s: &State,
     hero: HeroId,
