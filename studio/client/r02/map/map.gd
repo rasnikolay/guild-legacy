@@ -1577,7 +1577,7 @@ func _input(event: InputEvent) -> void:
 		KEY_ENTER, KEY_KP_ENTER:
 			if owner_control == _back:
 				_close()
-			elif owner_control == _all_paths:
+			elif owner_control in [_all_paths, _nav._browse]:
 				_expand_paths()
 			elif owner_control == _more:
 				_open_forecast()
