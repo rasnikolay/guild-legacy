@@ -395,6 +395,15 @@ func _render(message: String) -> void:
 	var lines := PackedStringArray([shown.title])
 	if not _who.is_empty():
 		lines[0] = _who + " · " + lines[0]
+	if reviewing and _offer.get("id") in ["cover","mend"] and _offer.id == selected and _offer.get("hero_id") == _hero_id:
+		var old: String = _current.get("secondary","")
+		if _actions.has(old) and old != selected:
+			lines.append("Основной приём · %s → %s" % [_actions[old].title, shown.title])
+		for field in ["reserve","reaction"]:
+			var option: String = _current.get(field,"none")
+			var key: String = field + "_" + option
+			if option != "none" and _actions.has(key):
+				lines.append(("Снимется резерв · " if field == "reserve" else "Снимется реакция · ") + _actions[key].title)
 	var resource: Dictionary = action.get("resource_source", {})
 	var show_source: bool = not reviewing and not action.selected and not _refresh
 	var detailed_source: bool = show_source and resource.get("missing_after") is Dictionary

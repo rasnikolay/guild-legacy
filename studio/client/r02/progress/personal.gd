@@ -94,3 +94,58 @@ static func reaction_address(view: Dictionary, account: Dictionary, id: String) 
 	return {"campaign_id":account.campaign_id,"revision":account.revision,"hero_id":account.hero_id,
 		"id":id,"secondary":skills.secondary,"branch":skills.branch,"reaction":skills.reaction,
 		"title":action.title,"effect":action.effect}
+
+
+# Карточка двора не хранит ключей. На каждом ответе сверяем обе стороны выбора.
+static func help_review(origin: Dictionary, home: Dictionary, view: Dictionary) -> Dictionary:
+	if (preload("res://studio/briefing.gd").help_origin(home) != origin.address
+			or view.get("hero_id") != origin.address.hero_id or view.get("busy_reason","") != "" or view.get("support_enabled") != true
+			or not view.get("skills") is Dictionary or not view.skills.get("actions") is Array):
+		return {}
+	var skills: Dictionary = view.skills
+	var state := {}
+	for field in ["secondary","passive","branch","reserve","reaction"]:
+		if not skills.get(field) is String:
+			return {}
+		state[field] = skills[field]
+	if (state.secondary if state.secondary in ["cover","mend"] else "") != origin.address.selected:
+		return {}
+	var rows := {}
+	for action: Dictionary in skills.actions:
+		if action.get("id") not in ["cover","mend"]:
+			continue
+		var active: bool = action.id == state.secondary
+		if (rows.has(action.id) or action.get("category") != "secondary" or action.get("selected") != active
+				or action.get("busy_reason") != "" or action.get("gold") != 0 or action.get("metal") != 0
+				or (not active and (action.get("available") != true or not free_choice(action)))):
+			return {}
+		rows[action.id] = action
+	if rows.size() != 2 or origin.id not in origin.address.action_ids:
+		return {}
+	var row: Dictionary = rows[origin.id]
+	if not row.get("effect") is String or not row.get("title") is String:
+		return {}
+	state.title = row.title
+	state.effect = row.effect
+	var offer: Variant = view.get("skill_offer")
+	if origin.has("state"):
+		if (state != origin.state or not offer is Dictionary or not free_choice(offer)
+				or offer.get("hero_id") != view.hero_id or offer.get("id") != origin.id
+				or offer.get("effect") != state.effect or offer.get("title") != state.title):
+			return {}
+		return {"key":offer.key,"state":state}
+	return {} if offer != null else {"key":row.key,"state":state}
+
+
+static func help_applied(origin: Dictionary, home: Dictionary, view: Dictionary) -> bool:
+	var address := preload("res://studio/briefing.gd").help_origin(home)
+	if (address.get("selected") != origin.id or address.get("campaign_id") != origin.address.campaign_id
+			or address.hero_id != origin.address.hero_id or address.revision != str(int(origin.address.revision) + 1)
+			or view.get("hero_id") != address.hero_id or view.get("skill_offer") != null
+			or not view.get("skills") is Dictionary or not view.skills.get("actions") is Array):
+		return false
+	var skills: Dictionary = view.skills
+	var chosen: Array = skills.actions.filter(func(row): return row.get("category") == "secondary" and row.get("selected") == true)
+	return (chosen.size() == 1 and chosen[0].get("id") == origin.id and skills.get("secondary") == origin.id
+		and skills.get("passive") == origin.state.passive and skills.get("branch") == origin.state.branch
+		and skills.get("reserve") == "none" and skills.get("reaction") == "none")

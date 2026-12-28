@@ -39,6 +39,9 @@ var _remaining := {}
 var _retry_pair := Vector2i(-1, -1)
 var _chapter_trip := {}
 var _lesson_id := ""
+const HelpChoice := preload("res://r02/progress/personal.gd")
+const HELP_CHANGED := "Состав или доступность изменились. Проверьте приём заново."
+var _help_trip := {}
 var _practice_origin := {}
 var _guild_origin := {}
 var _all_stage := ""
@@ -114,6 +117,7 @@ func _ready() -> void:
 	$Home.requested.connect(_navigate)
 	$Home.chapter_requested.connect(_chapter_map)
 	$Home.lesson_requested.connect(_lesson_requested)
+	$Home._briefing.help_requested.connect(_help_requested)
 	$Home.weather_changed.connect($Outdoors.set_weather)
 	$Home.place_changed.connect($Outdoors.set_place)
 	$Home.zoom_changed.connect($Outdoors.set_zoom)
@@ -290,6 +294,9 @@ func _settled(answer: Dictionary) -> void:
 	var guild_open: bool = page == "progress" and $Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
+	if page == "progress" and not _help_trip.is_empty() and not _quit_after_save and not _closing:
+		_help_back(HELP_CHANGED)
+		return
 	if page == "gear" and not _pair_trial.is_empty() and not _quit_after_save and not _closing:
 		_pair_trial.stale = true
 		$Gear._sets._pair_change.present({})
@@ -506,6 +513,8 @@ func _process(delta: float) -> void:
 				$Home.message("Исходная попытка больше недоступна.",true)
 				return
 		_navigate(after)
+		return
+	if not _help_trip.is_empty() and op in ["progress","skill_preview","confirm"] and _help_reply(op,answer):
 		return
 	if op == "report" and page == "receipt" and _receipt_check.has("run_id"):
 		var check := _receipt_check
@@ -972,6 +981,17 @@ func _send(request: Dictionary) -> void:
 		return
 	if not pending.is_empty() or _closing:
 		return
+	if page == "progress" and _help_trip.get("phase") == "review":
+		if request.op == "progress":
+			_help_back("")
+			return
+		var check := HelpChoice.help_review(_help_trip,snapshot,$Progress._view)
+		if (request.op != "confirm" or not $Progress._skills.is_visible_in_tree() or not $Progress._skills._pending
+				or $Progress.current_skill() != _help_trip.id or check.get("key") != _help_trip.key
+				or request.get("key") != _help_trip.key):
+			_help_back(HELP_CHANGED)
+			return
+		_help_trip.phase = "confirm"
 	if (page == "progress" and request.op in ["skill_preview","confirm"]
 			and not $Progress._skills.accepts_request(request,snapshot)):
 		$Progress.show_error("Условия изменились. Проверьте реакцию заново.")
@@ -1079,6 +1099,67 @@ func _observe(id: String) -> void:
 
 func _stock_page(slot: int, index: int) -> void:
 	_send({"op":"stock_page","slot":slot,"index":index})
+
+
+func _help_requested(link: Dictionary) -> void:
+	if page != "home" or pending not in ["","settle"] or not _after_settle.is_empty() or _closing:
+		return
+	var address := preload("res://studio/briefing.gd").help_origin(snapshot)
+	if address.is_empty() or link.get("id") not in address.action_ids or link != address.merged({"id":link.id}):
+		$Home.message(HELP_CHANGED,true)
+		return
+	_help_trip = {"address":address,"id":link.id,"phase":"read"}
+	_send({"op":"progress"})
+
+
+func _help_back(message: String) -> void:
+	_help_trip.phase = "back"
+	_help_trip.message = message
+	_send({"op":"home"})
+
+
+func _help_reply(op: String, answer: Dictionary) -> bool:
+	var trip := _help_trip
+	var home: Dictionary = answer.home if answer.get("home") is Dictionary else {}
+	var view: Dictionary = answer.view if answer.get("view") is Dictionary else {}
+	if not answer.get("ok",false) or answer.get("page") != "progress":
+		trip.message = last_error if not last_error.is_empty() else HELP_CHANGED
+		if answer.get("page") == "home" and not home.is_empty():
+			return false
+		_help_back(trip.message)
+		return true
+	if op == "confirm" and trip.phase == "confirm":
+		var applied := HelpChoice.help_applied(trip,home,view)
+		if applied:
+			trip.address = preload("res://studio/briefing.gd").help_origin(home)
+		_help_back("Приём выбран для героя №%s." % trip.address.hero_id if applied else "Сверьте выбор в обновлённой карточке.")
+		return true
+	var check := HelpChoice.help_review(trip,home,view)
+	if not check.is_empty():
+		if op == "progress" and trip.phase == "read":
+			trip.state = check.state
+			trip.phase = "preview"
+			_send({"op":"skill_preview","key":check.key})
+			return true
+		if op == "skill_preview" and trip.phase == "preview":
+			trip.phase = "review"
+			trip.key = check.key
+			return false
+	_help_back(HELP_CHANGED)
+	return true
+
+
+func _restore_help() -> void:
+	var trip := _help_trip
+	_help_trip = {}
+	if snapshot.get("storage_hold",false):
+		return
+	if snapshot.get("campaign_id") != trip.address.campaign_id or snapshot.get("hero_id") != trip.address.hero_id:
+		$Home.message("Кампания или герой изменились. Проверьте выбор заново.",true)
+		return
+	$Home._show_briefing()
+	var same: bool = preload("res://studio/briefing.gd").help_origin(snapshot) == trip.address
+	$Home._briefing.restore_help(trip.id,trip.get("message","") if same else HELP_CHANGED)
 
 
 func _lesson_requested(id: String) -> void:
@@ -1814,6 +1895,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var escort_return := not reset and former == "map" and next == "receipt" and not _escort_trip.is_empty()
 	if reset or next != "map":
 		_escort_trip = {}
+	if reset or next not in ["home","progress"]:
+		_help_trip = {}
 	if reset or next not in ["gear","progress"]:
 		_pair_trial = {}
 	var restore_shift: bool = (not reset and former == "map" and next == "home"
@@ -1992,6 +2075,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Home.present(snapshot,muted,true,answer.yard_line)
 			else:
 				$Home.present(snapshot,muted)
+			if not _help_trip.is_empty():
+				_restore_help()
 			if (restore_shift or (_return_list and former == "bag")) and not snapshot.get("storage_hold", false):
 				$Home.reports.open()
 			_list_find = {}
@@ -2047,6 +2132,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_delayed_error = "Условия изменились. Проверьте героя и цену заново."
 				elif target == "personal":
 					$Progress.path_choices()[snapshot.hero_id] = practice.practice.return_step.id
+			elif former == "home" and _help_trip.get("phase") == "review":
+				target = _help_trip.id
+				study_context = {}
 			elif former == "home" and not _lesson_id.is_empty():
 				if preload("res://studio/briefing.gd").fresh_lesson(_lesson_id, snapshot, answer.view):
 					target = _lesson_id
