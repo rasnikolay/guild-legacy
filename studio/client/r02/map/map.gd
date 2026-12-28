@@ -93,6 +93,7 @@ var _pending := false
 var _closing := false
 var _message := ""
 var _adjusting := false
+var _quick_adjust := false
 var _retrying := false
 var _retry_reason := ""
 var _retry_original := []
@@ -359,6 +360,7 @@ func discard() -> void:
 	_remaining = {}
 	_tracked.clear()
 	_adjusting = false
+	_quick_adjust = false
 	_single.hide()
 	_single_id = ""
 	_ordinary_draft = false
@@ -779,12 +781,17 @@ func _group_changed() -> void:
 	_back.grab_focus()
 
 
-func adjust_party(hero_id: String, expected: Vector2i) -> bool:
-	if not _retrying or selection() != expected or not %Company.visible:
+func adjust_party(hero_id: String, expected: Vector2i, quick := false) -> bool:
+	if not _retrying or _stale or selection() != expected or not %Company.visible or hero_id.is_empty():
+		return false
+	if _party.slots.size() != 5 or _party.slots.count(hero_id) != 1 or not _party.retry_problem.is_empty():
+		return false
+	if not _company.heroes.any(func(hero): return hero.id == hero_id and hero.has("items") and hero.reason.is_empty() and hero.get("busy_reason","").is_empty()):
 		return false
 	_adjusting = true
+	_quick_adjust = quick
 	_open_party(hero_id)
-	return _party.visible
+	return _party.visible and _party._chosen == hero_id
 
 
 # Осмотр в «Все пути» меняет только источник данных редактора. Карта хранит прежний выбор.
@@ -893,6 +900,7 @@ func _open_party(hero_id := "") -> void:
 
 
 func _return_from_party() -> void:
+	_quick_adjust = false
 	_check_group()
 	if not _party.retry_problem.is_empty():
 		_message = _party.retry_problem
@@ -1691,7 +1699,11 @@ func _input(event: InputEvent) -> void:
 	if _party.visible:
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
+			# Вложенные просмотры закрываются первыми. Кнопка «К карте» оставляет строй для отправки.
+			var quick := _quick_adjust
 			_party.leave()
+			if quick and not _party.visible:
+				_close()
 		return
 	if _sheet.visible:
 		_sheet.handle_key(event)
