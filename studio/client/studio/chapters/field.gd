@@ -9,10 +9,14 @@ const GOLD := Color("ffda8e")
 const GREEN := Color("98e3cc")
 const DARK := Color("0a1a25")
 const HIT_RISE := 23
+const HIT_TICKS := 25
+const INTERRUPT_TICKS := 16
+const INTERRUPT_TEXT := "Срыв"
 var land := Landscape.new()
 var pieces := Node2D.new()
 var actors := {}
 var replay := {}
+var _paths: Dictionary[int,Rect2]={}
 var elapsed := 0.0
 var frame := 0.0
 var speed := 2.0
@@ -56,6 +60,7 @@ func _clear() -> void:
 		pieces.remove_child(a)
 		a.queue_free()
 	actors.clear()
+	_paths.clear()
 	replay={}
 	map_hero=null
 	marching=false
@@ -153,6 +158,7 @@ func fit_replay() -> void:
 	for a: Dictionary in actors.values():
 		a.anchor=a.at*ratio
 		a.unit.scale=Vector2.ONE*minf(ratio.x,ratio.y)*(1.55 if a.friend else 1.26)
+	_plan_hits()
 	_simulate()
 
 func _simulate() -> void:
@@ -168,7 +174,8 @@ func _simulate() -> void:
 		a.action=0
 		a.hit=""
 		a.special=false
-	for e in replay.events:
+	for i in replay.events.size():
+		var e: Dictionary=replay.events[i]
 		var age := frame-float(e.tick)
 		if age<0: break
 		if not e.has("victim_id"): continue
@@ -187,20 +194,22 @@ func _simulate() -> void:
 			source.winding=false
 			source.pose="idle"
 			if e.reason=="stagger":
-				source.hit="Срыв"
-				source.flash=maxf(0,1-age/16)
+				source.hit=INTERRUPT_TEXT
+				source.hit_index=i
+				source.flash=maxf(0,1-age/INTERRUPT_TICKS)
 		elif e.kind=="contact":
 			if age<17 and source.hp>0:
 				source.pose="strike"
 				source.phase=age/17.0
 				source.move=(victim.anchor-source.anchor)*0.59*(1-smoothstep(0.07,0.91,source.phase))
 			if not e.has("hp"): continue
-			var diff := int(e.hp)-int(victim.hp)-int(e.get("shield_loss",0))
+			var diff := _hit_delta(e,victim.hp)
 			victim.hp=e.hp
 			victim.shield=e.get("shield",victim.shield)
 			if diff!=0 or e.hp<=0:
 				victim.hit="%+d"%diff
-				victim.flash=maxf(0,1.0-age/25)
+				victim.hit_index=i
+				victim.flash=maxf(0,1.0-age/HIT_TICKS)
 				if e.hp<=0:
 					victim.pose="fall"
 					victim.phase=minf(age/19,1)
@@ -327,6 +336,9 @@ class Caption:
 	var area: Rect2
 	var box: Rect2
 	var offset: Vector2
+	var tick: int
+	var duration: int
+	var path: Rect2
 	var at: Vector2:
 		get: return box.position+offset
 
@@ -351,50 +363,111 @@ func _caption(font: Font,id: int,value: String,hit: bool) -> Caption:
 	label.box.position.x=clampf(roundf(a.anchor.x-label.box.size.x/2),label.area.position.x,label.area.end.x-label.box.size.x)
 	return label
 
-func _captions(font: Font) -> Array[Caption]:
-	var used: Array[Rect2]=[]
-	var result: Array[Caption]=[]
-	var hits: Array[Caption]=[]
+func _hit_delta(e: Dictionary,hp: int) -> int:
+	return int(e.hp)-hp-int(e.get("shield_loss",0))
+
+func _health(font: Font,id: int,hp: int,shield: int) -> Caption:
+	var text := str(hp)
+	if shield>0: text+=" +%d"%shield
+	var label := _caption(font,id,text,false)
+	label.box.position.y=roundf(_bar(actors[id]).end.y+3)
+	return label
+
+# Обходим запись в порядке событий один раз на размер поля. Ключ — индекс
+# события, поэтому совпадающие числа, пропуск кадров и перемотка однозначны.
+func _plan_hits() -> void:
+	_paths.clear()
+	var font := get_theme_font("font","Button")
+	var hits: Dictionary[int,Caption]={}
+	var hp := {}
+	var shield := {}
+	var bounds := {}
+	var blocked: Array[Rect2]=[]
 	var ceiling := size.y
 	for id in actors:
 		var a: Dictionary=actors[id]
 		var bar := _bar(a).grow(2)
-		used.append(bar)
+		blocked.append(bar)
 		ceiling=minf(ceiling,bar.position.y)
-		var hp := str(int(a.hp))
-		if a.shield>0: hp+=" +%d"%a.shield
-		var label := _caption(font,id,hp,false)
-		label.box.position.y=roundf(bar.end.y+1)
-		used.append(label.box)
-		result.append(label)
-		if a.flash>0: hits.append(_caption(font,id,a.hit,true))
+		hp[id]=int(a.max_hp)
+		shield[id]=int(a.start_shield)
+		bounds[id]=_health(font,id,hp[id],shield[id]).box
+	for i in replay.events.size():
+		var e: Dictionary=replay.events[i]
+		if not e.has("victim_id"): continue
+		var label: Caption
+		if e.kind=="contact" and e.has("hp"):
+			var id := int(e.victim_id)
+			var delta := _hit_delta(e,hp[id])
+			hp[id]=int(e.hp)
+			shield[id]=int(e.get("shield",shield[id]))
+			# Восстановление здоровья или щита не должно вытеснить летящее число.
+			bounds[id]=bounds[id].merge(_health(font,id,hp[id],shield[id]).box)
+			if delta==0 and e.hp>0: continue
+			label=_caption(font,id,"%+d"%delta,true)
+			label.duration=HIT_TICKS
+		elif e.kind=="interrupted" and e.get("reason")=="stagger":
+			label=_caption(font,int(e.actor_id),INTERRUPT_TEXT,true)
+			label.duration=INTERRUPT_TICKS
+		else: continue
+		label.tick=int(e.tick)
+		hits[i]=label
+	for box in bounds.values(): blocked.append(box)
+	# Независимые серии не влияют друг на друга даже при тесной раскладке.
+	for friend in [true,false]:
+		var group: Array[Caption]=[]
+		var end := 0
+		for label: Caption in hits.values():
+			if actors[label.id].friend!=friend: continue
+			if label.tick>=end:
+				_place_hits(group,blocked,ceiling)
+				group.clear()
+			group.append(label)
+			end=maxi(end,label.tick+label.duration)
+		_place_hits(group,blocked,ceiling)
+	for i in hits: _paths[i]=hits[i].path
 
-	# Занимаем сразу весь путь всплытия, чтобы при отдаче цифры
-	# не прыгали между сторонами. Считаем от той же точки, что и шкалу.
-	for label in hits:
+func _place_hits(group: Array[Caption],blocked: Array[Rect2],ceiling: float) -> void:
+	var active := {}
+	for label in group:
 		var a: Dictionary=actors[label.id]
+		var used := blocked.duplicate()
+		# Новая подпись заменяет предыдущую только у того же бойца.
+		for prev: Caption in active.values():
+			if prev.id!=label.id and label.tick<prev.tick+prev.duration:
+				used.append(prev.path.grow(1))
 		var wanted := label.box
 		wanted.position.y=a.anchor.y-49*a.unit.scale.x-52-label.offset.y
 		wanted.size.y+=HIT_RISE
-		var box := _free_box(wanted,label.area,used)
-		if not box.has_area():
-			_stack(hits,ceiling)
-			break
-		used.append(box.grow(1))
-		label.box.position=box.position+Vector2(0,roundf(HIT_RISE*a.flash))
-	result.append_array(hits)
-	return result
+		label.path=_free_box(wanted,label.area,used)
+		if not label.path.has_area():
+			_stack(group,ceiling)
+			return
+		active[label.id]=label
 
-# Если длинные одновременные числа не помещаются над бойцами,
-# оставляем каждой стороне до трёх строк над верхней шкалой.
-func _stack(hits: Array[Caption],ceiling: float) -> void:
-	hits.sort_custom(func(i,j): return actors[i.id].anchor.y<actors[j.id].anchor.y)
-	var rows := [0,0]
-	var top := hits[0].area.position.y
-	var band := floorf((ceiling-top)/3)
-	for label in hits:
+# В тесноте назначаем ряды по месту бойца. Они не зависят от того,
+# какие из соседних чисел уже появились или успели исчезнуть.
+func _stack(group: Array[Caption],ceiling: float) -> void:
+	for label in group:
 		var a: Dictionary=actors[label.id]
-		var side := 0 if a.friend else 1
-		var travel := minf(HIT_RISE,band-label.box.size.y-1)
-		label.box.position.y=top+band*rows[side]+roundf(travel*a.flash)
-		rows[side]+=1
+		var row := 0
+		for other in actors.values():
+			if other.friend==a.friend and other.anchor.y<a.anchor.y: row+=1
+		var top := label.area.position.y
+		var band := floorf((ceiling-top)/3)
+		label.path=label.box
+		label.path.position.y=top+band*row
+		label.path.size.y=minf(band-1,label.box.size.y+HIT_RISE)
+
+func _captions(font: Font) -> Array[Caption]:
+	var result: Array[Caption]=[]
+	for id in actors:
+		var a: Dictionary=actors[id]
+		result.append(_health(font,id,a.hp,a.shield))
+		if a.flash<=0: continue
+		var label := _caption(font,id,a.hit,true)
+		var route := _paths[a.hit_index]
+		var rise := route.size.y-label.box.size.y
+		label.box.position=route.position+Vector2(0,roundf(rise*a.flash))
+		result.append(label)
+	return result

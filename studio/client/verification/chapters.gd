@@ -220,12 +220,11 @@ func _sample(large: bool) -> Dictionary:
 		row.events.append({"kind":"contact","tick":160,"actor_id":0,"victim_id":101,"hp":hp})
 	return row
 
-func _fits_numbers(field,large: bool) -> bool:
+func _clearance(field,labels: Array) -> bool:
 	var font: Font=field.get_theme_font("font","Button")
 	var safe := Rect2(2,44,field.size.x-4,field.size.y-46)
 	var used: Array[Rect2]=[]
 	for actor in field.actors.values(): used.append(field._bar(actor).grow(2))
-	var labels: Array=field._captions(font)
 	var where := "%s, кадр %d"%[root.size,field.frame]
 	for label in labels:
 		# Восстанавливаем границы глифов от базовой линии вывода, независимо от раскладки.
@@ -236,6 +235,21 @@ func _fits_numbers(field,large: bool) -> bool:
 		for rect in used:
 			if not _check(not ink.intersects(rect),"перекрытие %s %s %s %s"%[where,label.id,ink,rect]): return false
 		used.append(ink)
+	return true
+
+func _continuous(previous: Vector2,current: Vector2,where: String) -> bool:
+	var step := current-previous
+	return _check(step.x==0 and step.y>=-1 and step.y<=0,"скачок %s %s → %s"%[where,previous,current])
+
+func _fits_numbers(field,large: bool,previous: Dictionary) -> bool:
+	var labels: Array=field._captions(field.get_theme_font("font","Button"))
+	if not _clearance(field,labels): return false
+	var where := "%s, кадр %d"%[root.size,field.frame]
+	for label in labels:
+		if not label.text.begins_with("-") and not label.text.begins_with("+"): continue
+		var key := "%d %s"%[label.id,label.text]
+		if previous.has(key) and not _continuous(previous[key],label.at,where): return false
+		previous[key]=label.at
 	if large:
 		var healing: bool=field.frame>=160 and field.frame<185
 		var damage := 0 if field.frame>=175 else (4 if healing else 5)
@@ -245,19 +259,59 @@ func _fits_numbers(field,large: bool) -> bool:
 	return _check(labels.size()==6 and labels.any(func(l): return l.id==101 and l.text=="100") and
 		labels.any(func(l): return l.id==102 and l.text=="-17"),"здоровье второго и удар по третьему "+where)
 
+func _trajectories(field) -> bool:
+	var row := _sample(false)
+	for actor in row.heroes:
+		actor.hp=1250
+		actor.max_hp=1250
+	row.events[0].hp=1233
+	row.events.append({"kind":"contact","tick":162,"actor_id":1,"victim_id":0,"hp":1232})
+	var item: Dictionary=screen.view.entries[160]
+	for dims in [Vector2i(925,720),WINDOWS[0],Vector2i(1024,720),WINDOWS[1]]:
+		if not await _resize_window(dims,1.25 if dims.x==925 else 1.0): return false
+		field.play(row,item)
+		field.paused=true
+		var history := {}
+		for tick in range(149,188):
+			var points := _hit_points(field,tick)
+			history[tick]=points
+			for value in ["-17","-18"]:
+				var age: int=tick-(150 if value=="-17" else 162)
+				if not _check(points.has(value)==(age>=0 and age<25),"срок показа "+value): return false
+				if age<=0 or age>=25: continue
+				if not _continuous(history[tick-1][value],points[value],"%s %s"%[dims,tick]): return false
+		for tick in [173,150,180,161,162,149,187]:
+			if not _check(_hit_points(field,tick)==history[tick],"перемотка на кадр %d"%tick): return false
+		field.play(row,item)
+		field.paused=true
+		if not _check(_hit_points(field,162)==history[162],"повтор записи с пропуском кадров"): return false
+	return true
+
+func _hit_points(field,tick: int) -> Dictionary:
+	field.frame=tick
+	field._simulate()
+	var result := {}
+	var labels: Array=field._captions(field.get_theme_font("font","Button"))
+	if not _clearance(field,labels): return result
+	for label in labels:
+		if label.text.begins_with("-"): result[label.text]=label.at
+	return result
+
 func _numbers() -> bool:
 	var field=screen.field
 	var original_row: Dictionary=field.replay
+	if not await _trajectories(field): return false
 	for large in [false,true]:
 		field.play(_sample(large),screen.view.entries[160])
 		field.paused=true
 		for dims in [Vector2i(1024,720),WINDOWS[0],WINDOWS[1],Vector2i(925,720),WINDOWS[2],WINDOWS[3]]:
 			# 925 при 125% даёт самое тесное полотно 740 × 576.
 			if not await _resize_window(dims,1.25 if dims.x==925 else 1.0): return false
+			var previous := {}
 			for tick in range(150,186 if large else 175):
 				field.frame=tick
 				field._simulate()
-				if not _fits_numbers(field,large): return false
+				if not _fits_numbers(field,large,previous): return false
 				if dims.x==1024: await process_frame
 			await process_frame
 	field.play(original_row,screen.view.entries[int(original_row.stage)-1])
