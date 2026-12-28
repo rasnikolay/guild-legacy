@@ -355,15 +355,23 @@ func _flock(day: float) -> void:
 		draw_polyline(wing, Color(IRON, opacity), 1.4, true)
 
 
+static func _bellows_pressure(seconds: float) -> float:
+	var phase := fposmod(seconds, 4.8)
+	return smoothstep(3.0, 3.8, phase) * (1.0 - smoothstep(3.8, 4.55, phase))
+
+
 func _smoke(day: float) -> void:
 	var mouth := ORIGIN + Vector2(166, 6)
 	var tone := Color("#9eaab6").lerp(Color("#544e49"), day)
+	const LIFETIME := 5.2
 	for i in 12:
-		var age := fposmod(_time * 0.19 + i / 12.0, 1.0)
+		var age := fposmod(_time / LIFETIME + i / 12.0, 1.0)
+		# Sample the stroke that produced this puff, not the current one.
+		var draft := _bellows_pressure(_time - age * LIFETIME - 0.45)
 		var shift := _wind * 76.0 * age * age + 7.0 * sin(11.0 * age - _time) * age
-		var point := mouth + Vector2(shift, -114.0 * age)
+		var point := mouth + Vector2(shift, -(114.0 + 9.0 * draft - 21.0 * _rain) * age)
 		var extent := Vector2(12, 18).lerp(Vector2(51, 37), age)
-		var fade := smoothstep(0.0, 0.08, age) * (1.0 - age) * 0.28
+		var fade := smoothstep(0.0, 0.08, age) * (1.0 - age) * (0.25 + 0.15 * draft)
 		draw_texture_rect(GLOW, Rect2(point - extent, extent * 2.0), false, Color(tone, fade))
 
 
@@ -486,8 +494,7 @@ func _standards(shade: Color) -> void:
 
 func _bellows(shade: Color) -> void:
 	# Two strokes of the hammer, then air into the coals during the pause.
-	var t := fposmod(_time, 4.8)
-	var pump := smoothstep(3.0, 3.8, t) * (1.0 - smoothstep(3.8, 4.55, t))
+	var pump := _bellows_pressure(_time)
 	var mouth := Vector2(172, 136)
 	var heel := Vector2(207, 123 + 12 * pump)
 	var foot := Vector2(205, 149)
