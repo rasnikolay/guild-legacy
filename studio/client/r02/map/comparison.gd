@@ -178,6 +178,9 @@ static func summary(row: Dictionary) -> String:
 	var p: Dictionary = row.preview
 	var lines := PackedStringArray(["Здоровье %d · обычный удар по группе %d, по цели со щитом %d" % [p.max_hp, p.group, p.shielded],
 		"После залпа · целей %d · щит %d" % [p.opening.targets, p.opening.shield]])
+	var first := Navigator.first_threat(p.opening)
+	if not first.is_empty():
+		lines.append(first)
 	if p.get("early_win", false):
 		lines.append("Залп завершает зал. Следующего приёма нет.")
 	elif p.get("exchange") is Dictionary:

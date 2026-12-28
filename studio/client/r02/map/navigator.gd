@@ -108,6 +108,14 @@ static func approach(route: Dictionary) -> bool:
 	return route.get("condition") in ["water", "workshop"]
 
 
+static func first_threat(room: Dictionary) -> String:
+	if not room.get("first_threat") is Dictionary:
+		return ""
+	var first: Dictionary = room.first_threat
+	return "Шаг %d · первых ударов %d · по отряду до защиты и прерываний %d" % [
+		int(first.contact_tick), int(first.hits), int(first.raw_damage)]
+
+
 static func ordered(route: Dictionary) -> bool:
 	return route.get("condition") == "retinue"
 

@@ -645,6 +645,9 @@ func _show_opening(route: Dictionary) -> void:
 					if int(target.id) == 1:
 						lines.append("Предводитель · здоровье %d · щит %d" % [int(target.hp), int(target.shield)])
 			if room.get("risk") is Dictionary:
+				var first := Navigator.first_threat(room)
+				if not first.is_empty():
+					lines.append(first)
 				var risk: Dictionary = room.risk
 				lines.append("Перед %d · обход %d · тяжёлый %d" % [risk.front, risk.back, risk.heavy])
 		if entry.opening.any(func(row): return row.get("risk") is Dictionary):
