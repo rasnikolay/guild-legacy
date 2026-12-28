@@ -274,14 +274,18 @@ func _follow_action(button: Button, row: Dictionary) -> void:
 	elif row.kind == "pair":
 		pair_review.emit(row.preset, row.id)
 	else:
-		var goal := {"hero_id":_hero_id, "id":selected, "title":row.title, "selected":true,
-			"context":{"preset":row.preset}, "item_id":"", "kind":"specialize" if row.kind == "specialization" else "save",
-			"follow":row}
-		if row.kind == "specialization":
-			goal.path_id = row.id
 		_pending = true
 		_render("")
-		travel.emit("gear" if row.kind == "save" else "forge", goal)
+		open_follow_up(_hero_id,selected,row)
+
+
+func open_follow_up(hero: String, action: String, row: Dictionary) -> void:
+	var goal := {"hero_id":hero, "id":action, "title":row.title, "selected":true,
+		"context":{"preset":row.preset}, "item_id":"", "kind":"specialize" if row.kind == "specialization" else "save",
+		"follow":row}
+	if row.kind == "specialization":
+		goal.path_id = row.id
+	travel.emit("gear" if row.kind == "save" else "forge", goal)
 
 
 func _option_lines(action: Dictionary) -> PackedStringArray:

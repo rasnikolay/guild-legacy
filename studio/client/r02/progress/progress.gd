@@ -36,6 +36,8 @@ var _targets := preload("res://r02/progress/targets.gd").new()
 var _search := Button.new()
 var _prefer_focus := false
 var _skills := Skills.new()
+var _lesson := preload("res://r02/progress/lesson.gd").new()
+var _from_lesson := false
 const Specialties := preload("res://r02/forge/specialties.gd")
 var _pairs := Specialties.new()
 var _from_sets := false
@@ -44,6 +46,13 @@ var _account := {}
 
 
 func _ready() -> void:
+	_lesson.hide()
+	add_child(_lesson)
+	_lesson.requested.connect(skill_requested.emit)
+	_lesson.closed.connect(_close)
+	_lesson.details.connect(_open_details)
+	_lesson.tree.connect(_all_skills)
+	_lesson.save_requested.connect(_skills.open_follow_up)
 	heroes.mount($Page, Rect2(750, 22, 482, 50), "progress")
 	heroes.requested.connect(_change_hero)
 	$Page.add_child(_milestones)
@@ -108,6 +117,12 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_pairs.present(view, false, "К наборам" if _from_sets else "К умениям")
 		return
 	_pairs.hide()
+	if target.is_empty() and %Skills.visible and _lesson.present(view,account):
+		_stop_transition()
+		$Page.hide()
+		_from_lesson = false
+		return
+	_lesson.clear()
 	if target == "personal" and _milestones.visible:
 		_open_path()
 	elif target == "targets" and _search.visible:
@@ -121,6 +136,29 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 					target = "sweep"
 		_skills.selected = target
 		_open_skills()
+
+
+func _open_details() -> void:
+	_lesson.clear()
+	_from_lesson = true
+	$Page.show()
+	_focus_first()
+
+
+func _all_skills(id: String) -> void:
+	_lesson.clear()
+	_from_lesson = true
+	_prefer_focus = false
+	_skills.selected = id
+	_open_skills()
+
+
+func _return_to_lesson() -> bool:
+	if not _from_lesson or not _lesson.present(_view,_account):
+		return false
+	_from_lesson = false
+	$Page.hide()
+	return true
 
 
 func _review_pair(preset: int, id: String) -> void:
@@ -199,6 +237,7 @@ func _close_path() -> void:
 
 
 func invalidate_path() -> void:
+	_lesson.invalidate()
 	_path_stale = true
 	_view.erase("follow_up")
 	_skills._anchor = ""
@@ -265,6 +304,8 @@ func _return_to_bonus() -> void:
 		_from_path = false
 		_open_path()
 		return
+	if _return_to_lesson():
+		return
 	$Page.show()
 	%Skills.grab_focus()
 
@@ -316,6 +357,10 @@ func _set_view(view: Dictionary) -> void:
 
 
 func show_error(text: String) -> void:
+	if _lesson.visible:
+		_view.erase("skill_offer")
+		_lesson.show_error(text)
+		return
 	if _path.visible:
 		_path.invalidate(text)
 		return
@@ -425,6 +470,9 @@ func _link_focus() -> void:
 func _focus_first() -> void:
 	if not is_visible_in_tree() or _closing:
 		return
+	if _lesson.visible:
+		_lesson.focus_first()
+		return
 	if not _apply.disabled:
 		_apply.grab_focus()
 		return
@@ -463,6 +511,8 @@ func _confirm() -> void:
 func _close() -> void:
 	if _closing:
 		return
+	if _return_to_lesson():
+		return
 	_closing = true
 	_stop_transition()
 	_refresh()
@@ -471,6 +521,11 @@ func _close() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
+		return
+	if _lesson.visible:
+		if not _lesson.heroes.has_menu_input(event) and event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_lesson.leave()
 		return
 	if _path.visible:
 		if _path.selector.get_popup().visible:
@@ -531,6 +586,8 @@ func _visibility_changed() -> void:
 	if is_visible_in_tree():
 		_focus_first()
 	else:
+		_lesson.clear()
+		_from_lesson = false
 		_pairs.hide()
 		_path.hide()
 		_from_path = false
