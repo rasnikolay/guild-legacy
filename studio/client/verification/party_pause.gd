@@ -66,6 +66,9 @@ func _run() -> void:
 	fight.live = true
 	fight.tempo_requested.connect(func(run: Dictionary): requests.append(run))
 	fight.failed.connect(func(reason: String): failures.append(reason))
+	if "guard_audio" in OS.get_cmdline_user_args():
+		_guard_audio()
+		return
 	if "loot" in OS.get_cmdline_user_args():
 		_loot()
 		return
@@ -399,4 +402,58 @@ func _loot() -> void:
 		_fail("Название цели не должно переходить к другому отряду")
 		return
 	print("GL_PARTY_LOOT_OK")
+	quit(0)
+
+
+func _guard_audio() -> void:
+	if AudioServer.get_driver_name() != "Dummy":
+		_fail("Проверка блока разрешена только с Dummy")
+		return
+	const Mixer := preload("res://features/sound/mixer.gd")
+	const Effects := preload("res://features/sound/effects.gd")
+	var settings := ConfigFile.new()
+	Mixer.apply(settings, false)
+	var before := _frame(["1", "2"], 79)
+	before.heroes[0].build.secondary = "brace_hit"
+	var after := before.duplicate(true)
+	after.tick = 83
+	after.run.tick = 83
+	after.events = [{"kind":"contact","attack":"counter","tick":80,"start_tick":64,"contact_tick":80,
+		"actor_id":1,"victim_id":0,"target_id":1,"action_id":6,"damage":0,"hp":28,"threat":"pressure",
+		"blocked":2,"raw_damage":2,"brace_blocked":2,"brace_action_id":5}]
+	var player: AudioStreamPlayer = fight.get_node("Sound")._impact
+	fight.start(self, 2, after, GEAR, false)
+	if player.playing or player.bus != Mixer.EFFECTS:
+		_fail("Открытие снимка должно быть тихим, выход только через GL Effects")
+		return
+	for key in ["effects", "effects_muted", "silent", "local"]:
+		settings.set_value("audio", "effects", 0 if key == "effects" else 60)
+		settings.set_value("audio", "effects_muted", key == "effects_muted")
+		Mixer.apply(settings, key == "silent")
+		fight.start(self, 2, before, GEAR, key == "local")
+		fight.apply_live(after)
+		if player.playing:
+			_fail("Выключенный канал не должен запускать клип " + key)
+			return
+	var waiting := after.duplicate(true)
+	waiting.events[0].erase("brace_action_id")
+	fight.start(self, 2, before, GEAR, false)
+	fight.apply_live(waiting)
+	if not player.playing or player.stream != Effects.SCUFF:
+		_fail("Общий блок без источника не доказывает применение приёма")
+		return
+	fight.start(self, 2, before, GEAR, false)
+	fight.apply_live(after)
+	if not player.playing or player.stream != Effects.BLOCK:
+		_fail("На ×4 фактический блок должен прозвучать при переходе 79 → 83")
+		return
+	fight._set_speed(0)
+	fight.tempo_saved()
+	fight._set_speed(4)
+	fight.tempo_saved()
+	fight.apply_live(after)
+	if player.playing or not failures.is_empty():
+		_fail("Возврат с паузы не должен повторять контакт")
+		return
+	print("GL_PARTY_GUARD_AUDIO_OK")
 	quit(0)
