@@ -1,15 +1,19 @@
 //! Единственная точка записи глав. Клиент указывает намерение и номер
 //! показанного этапа. Число побед, время и добыча вычисляются здесь.
-use super::{Command, Page, STALE, Session, State, explain};
+use super::{Command, Page, STALE, Session, State, explain, views};
 use crate::arena::chapters::{self, fight};
 use guild_systems::{
     campaign::FOUNDER,
     chapters::{COUNT, END, INVALID, Road, Stage, capacity},
     ids::HeroId,
+    inventory::{IssuedItem, Location},
     roster::company::{Change, RECRUITS},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+#[cfg(test)]
+mod tests;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
@@ -25,7 +29,12 @@ pub(super) enum Order {
     Continue,
 }
 
-fn battle(next: &mut State, stage: Stage, march: bool, repeats: u8) -> Result<Value, String> {
+fn battle(
+    next: &mut State,
+    stage: Stage,
+    march: bool,
+    repeats: u8,
+) -> Result<(Value, Vec<IssuedItem>), String> {
     let road = &next.trails.chapters;
     let first = road.goal() == Some(stage);
     let count = match (first, march, repeats) {
@@ -36,6 +45,8 @@ fn battle(next: &mut State, stage: Stage, march: bool, repeats: u8) -> Result<Va
     };
     let (mut gold, mut xp, mut ticks, mut wins) = (0, 0, 0, 0);
     let mut last = Value::Null;
+    let mut loot = Vec::new();
+    let mut issued = Vec::new();
     for i in 0..count {
         let current = if march {
             Stage::new(stage.number() + i)?
@@ -48,14 +59,38 @@ fn battle(next: &mut State, stage: Stage, march: bool, repeats: u8) -> Result<Va
         if !row.won {
             break;
         }
-        let (g, x) = next.earn_road(current)?;
-        gold += g;
-        xp += x;
+        let reward = next.earn_road_with_loot(current)?;
+        gold += reward.gold;
+        xp += reward.xp;
+        for grant in reward.items {
+            let item = next.inventory.item(grant.id).ok_or(INVALID)?;
+            loot.push(
+                json!({"item_id":grant.id.get().to_string(),"title":crate::names::title(item),
+                "stage":current.number(),"win":reward.win}),
+            );
+            issued.push(grant);
+        }
         wins += 1;
     }
-    Ok(
-        json!({"from":stage.number(),"first":first,"wins":wins,"gold":gold,"xp":xp,"ticks":ticks,"last":last}),
-    )
+    Ok((
+        json!({"from":stage.number(),"first":first,"wins":wins,"gold":gold,"xp":xp,"ticks":ticks,"last":last,"loot":loot}),
+        issued,
+    ))
+}
+
+fn entry(stage: Stage) -> Value {
+    let mut view = chapters::describe(stage);
+    if stage.boss() {
+        let drops = stage.drops().map(|row| {
+            json!({
+                "title": views::loot_name(row.spec),
+                "first_pct": row.first_pct,
+                "repeat_pct": row.repeat_pct,
+            })
+        });
+        view["drops"] = Value::Array(drops.collect());
+    }
+    view
 }
 
 fn income(s: &State) -> Option<Value> {
@@ -72,6 +107,40 @@ fn income(s: &State) -> Option<Value> {
 }
 
 impl Session {
+    pub(super) fn chapter_key(&self, key: &str) -> bool {
+        self.page == Page::Chapters
+            && key == self.prefix
+            && key.ends_with(&format!(":{}", self.state.revision))
+    }
+
+    pub(super) fn chapter_gear(&mut self, id: &str) -> Result<Value, String> {
+        let grant = self
+            .chapter_loot
+            .iter()
+            .find(|i| i.id.get().to_string() == id)
+            .ok_or(STALE)?;
+        let item = self
+            .state
+            .inventory
+            .item(grant.id)
+            .ok_or("Вещи больше нет на складе.")?;
+        if item.issued() != *grant {
+            return Err(STALE.into());
+        }
+        if !matches!(
+            self.state.inventory.location(grant.id),
+            Some(Location::Storage | Location::Equipped(FOUNDER, _))
+        ) {
+            return Err("Вещь надета на другого героя.".into());
+        }
+        // Пока открыта запись, другое окно могло изменить склад.
+        if self.store.read()?.as_ref() != Some(&self.state) {
+            return Err(STALE.into());
+        }
+        self.selected_hero = FOUNDER;
+        self.stock(Some(grant.id), "")
+    }
+
     pub(super) fn chapters(&mut self, receipt: Value) -> Result<Value, String> {
         self.open_page(Page::Chapters)?;
         let s = &self.state;
@@ -83,7 +152,7 @@ impl Session {
             .collect();
         let prices = r.lessons.map(Road::price);
         let entries: Vec<_> = (1..=END)
-            .map(|id| Stage::new(id).map(chapters::describe))
+            .map(|id| Stage::new(id).map(entry))
             .collect::<Result<_, _>>()?;
         // Из одного правила получаем и места для обзора прежних глав, и
         // характеристики, которые получит основатель на арене.
@@ -133,7 +202,7 @@ impl Session {
             return self.preview_continuation();
         }
         let mut next = self.live.snapshot(&self.state)?;
-        let mut receipt = Value::Null;
+        let (mut receipt, mut issued) = (Value::Null, Vec::new());
         match order {
             Continue => return Err(STALE.into()),
             Advance => next.trails.chapters.advance()?,
@@ -167,21 +236,24 @@ impl Session {
                 next.trails.chapters.line.push(hero);
                 next.validate()?;
                 self.persist(next)?;
+                self.chapter_loot.clear();
                 return self.chapters(Value::Null);
             }
-            Fight { stage } => receipt = battle(&mut next, Stage::new(stage)?, false, 0)?,
-            March { stage } => receipt = battle(&mut next, Stage::new(stage)?, true, 0)?,
+            Fight { stage } => (receipt, issued) = battle(&mut next, Stage::new(stage)?, false, 0)?,
+            March { stage } => (receipt, issued) = battle(&mut next, Stage::new(stage)?, true, 0)?,
             Repeat { stage, count } => {
                 if count == 0 {
                     return Err(INVALID.into());
                 }
-                receipt = battle(&mut next, Stage::new(stage)?, false, count)?
+                (receipt, issued) = battle(&mut next, Stage::new(stage)?, false, count)?
             }
         }
         if self.state.trails.chapters != next.trails.chapters {
             next.finish_road_change().map_err(explain)?;
             self.persist(next)?;
         }
+        // Только подтверждённая выдача разрешает переход к сравнению.
+        self.chapter_loot = issued;
         self.chapters(receipt)
     }
 }

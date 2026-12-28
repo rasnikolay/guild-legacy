@@ -6,6 +6,8 @@ use crate::{
     ids::HeroId,
     treasury::Treasury,
 };
+mod rewards;
+pub use rewards::{Drop, RoadReward};
 
 pub const LENGTH: u8 = 40;
 pub const COUNT: u8 = 5;
@@ -243,25 +245,42 @@ impl State {
     }
     /// Вызывается на черновике исключительно по факту победы арены.
     pub fn earn_road(&mut self, stage: Stage) -> Result<(u64, u64), &'static str> {
+        let reward = self.earn_road_with_loot(stage)?;
+        Ok((reward.gold, reward.xp))
+    }
+
+    /// Предметы и номер победы относятся к тому же черновику, что золото и опыт.
+    pub fn earn_road_with_loot(&mut self, stage: Stage) -> Result<RoadReward, &'static str> {
         let team = self.road_formation(stage)?;
-        let road = &mut self.trails.chapters;
-        let first = road.goal() == Some(stage);
+        let index = usize::from(stage.number() - 1);
+        let win = match self.trails.chapters.wins.get(index) {
+            None => 1, // road_formation допускает только следующий этап.
+            Some(0) => return Err(INVALID),
+            Some(n) => n.checked_add(1).ok_or(INVALID)?,
+        };
+        let first = win == 1;
         let victory = Victory { stage, first };
         let gold = victory.gold_v1();
         let mut balance = self.treasury.balance();
         balance.gold = balance.gold.checked_add(gold).ok_or(INVALID)?;
         let mut roster = self.roster()?;
         let xp = victory.grant_experience(&mut roster, &team)?;
+        let progress = roster.hero(FOUNDER).map_err(|_| INVALID)?.progress;
+        let items = rewards::issue(&mut self.inventory, self.campaign, stage, win)?;
         let wins = &mut self.trails.chapters.wins;
         if first {
-            wins.push(1)
+            wins.push(win)
         } else {
-            let n = &mut wins[usize::from(stage.number() - 1)];
-            *n = n.checked_add(1).ok_or(INVALID)?;
+            wins[index] = win;
         }
-        self.progress = roster.hero(FOUNDER).map_err(|_| INVALID)?.progress;
+        self.progress = progress;
         self.trails.company.companions = roster.heroes()[1..].to_vec();
         self.treasury = Treasury::from_validated(balance, self.treasury.wins());
-        Ok((gold, xp))
+        Ok(RoadReward {
+            gold,
+            xp,
+            win,
+            items,
+        })
     }
 }

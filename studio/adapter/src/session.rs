@@ -66,6 +66,10 @@ enum Request {
         key: String,
         order: chapters::Order,
     },
+    ChapterGear {
+        key: String,
+        id: String,
+    },
     ResumeStorage,
     SelectHero {
         id: String,
@@ -307,6 +311,7 @@ pub struct Session {
     find_retry: Option<atlas::FindRetry>,
     target: Option<guild_systems::loadouts::target::Target>,
     path_items: path_gear::Shown,
+    chapter_loot: Vec<guild_systems::inventory::IssuedItem>,
     gear_focus: Option<ItemId>,
     visible_items: std::collections::HashSet<ItemId>,
     page: Page,
@@ -342,6 +347,7 @@ impl Session {
             find_retry: None,
             target: None,
             path_items: Default::default(),
+            chapter_loot: Vec::new(),
             gear_focus: None,
             visible_items: Default::default(),
             page: Page::Home,
@@ -474,13 +480,8 @@ impl Session {
             {
                 self.chapters(Value::Null)
             }
-            Chapter { key, order }
-                if self.page == Page::Chapters
-                    && key == self.prefix
-                    && key.ends_with(&format!(":{}", self.state.revision)) =>
-            {
-                self.chapter_order(order)
-            }
+            Chapter { key, order } if self.chapter_key(&key) => self.chapter_order(order),
+            ChapterGear { key, id } if self.chapter_key(&key) => self.chapter_gear(&id),
             CatchUp if self.page == Page::Home => self.catch_up(false),
             Home if self.live.waiting() => self.catch_up(true),
             SelectHero { id, page } => self.select_hero(id, page),
@@ -1000,6 +1001,12 @@ impl Session {
         }
         if !matches!(page, Page::Gear | Page::Forge) {
             self.find_retry = None;
+        }
+        if !matches!(
+            page,
+            Page::Chapters | Page::Gear | Page::Forge | Page::Trial | Page::Bag | Page::Progress
+        ) {
+            self.chapter_loot.clear();
         }
         self.page = page;
         if page == Page::Saves {
