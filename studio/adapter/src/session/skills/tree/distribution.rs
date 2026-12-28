@@ -208,6 +208,7 @@ fn projection(s: &State, node: Research, plan: &Tracking) -> Result<Value, &'sta
         groups.push(
             json!({"hero_id":slots[0],"name":names[0],"names":names,"slots":slots,
             "route_id":v.route,"difficulty":v.difficulty,"title":v.title,"gold":g.expected,
+            "condition":(atlas_data::latest(v.route,v.difficulty)==Some(key)).then_some(v.condition),
             "repeat_reason":reason,"group_key":group_key}),
         );
     }
@@ -333,6 +334,7 @@ mod tests {
         for (g, route) in groups.iter().zip([3, 6]) {
             assert_eq!(g["route_id"], route);
             assert_eq!(g["difficulty"], 0);
+            assert_eq!(g["condition"], atlas_data::get(route, 0).unwrap().condition);
             assert_eq!(g["gold"], 6);
             s.treasury = s
                 .treasury

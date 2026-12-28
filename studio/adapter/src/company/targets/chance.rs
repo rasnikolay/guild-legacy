@@ -28,7 +28,7 @@ pub(super) fn forecast(o: &Offer, percent: u8, key: &str) -> Value {
     let position = guaranteed
         .then(|| o.wins.checked_add(1).map(|n| n.to_string()))
         .flatten();
-    json!({"key":key,"route_id":o.grant.route,"difficulty":o.grant.difficulty,"title":o.variant.title,
+    json!({"key":key,"route_id":o.grant.route,"difficulty":o.grant.difficulty,"title":o.variant.title,"condition":o.variant.condition,
         "version":o.grant.version,"percent":percent,"guaranteed":guaranteed,
         "guarantee_number":position,"success_tenths":success,"repeat_reason":o.repeat_reason})
 }
@@ -114,6 +114,13 @@ mod tests {
                 .find(|r| r["route_id"] == 4 && r["difficulty"] == d)
                 .unwrap()
         };
+        assert_eq!(row["condition"], source(0)["condition"]);
+        for d in [0, 1] {
+            assert_eq!(
+                source(d)["condition"],
+                atlas_data::get(4, d).unwrap().condition
+            );
+        }
         assert_eq!(source(0)["success_tenths"], json!([350, 578, 725, 821]));
         assert_eq!(source(1)["success_tenths"], json!([500, 750, 875, 938]));
         for r in sources {

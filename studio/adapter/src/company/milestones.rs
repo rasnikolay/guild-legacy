@@ -128,7 +128,7 @@ fn find(s: &State, part: Part) -> Value {
                 o.variant.title
             )
         };
-        next["source"] = json!({"kind":"route","route_id":o.grant.route,"difficulty":o.grant.difficulty,"percent":percent,"text":text});
+        next["source"] = json!({"kind":"route","route_id":o.grant.route,"difficulty":o.grant.difficulty,"condition":o.variant.condition,"percent":percent,"text":text});
     }
     next
 }

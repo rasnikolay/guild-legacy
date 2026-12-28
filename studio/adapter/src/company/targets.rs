@@ -91,6 +91,7 @@ fn sharpen(s: &State, id: Option<ItemId>) -> Option<Value> {
     Some(
         json!({"id":id.get().to_string(),"gold":cost.gold,"metal":cost.metal,
         "missing_gold":missing.gold,"missing_metal":missing.metal,
+        "source_condition":source.and_then(|(r,d)|atlas_data::get(r,d)).map(|v|v.condition),
         "source_route":source.map(|p|p.0),"source_difficulty":source.map(|p|p.1)}),
     )
 }
@@ -102,7 +103,7 @@ fn pair_sharpen(balance: Amount) -> Value {
         "missing_metal":cost.metal.saturating_sub(balance.metal)})
 }
 
-fn details(s: &State, t: &Target) -> Value {
+fn details(s: &State, t: &Target, source: Option<&Offer>) -> Value {
     let set = s
         .loadouts
         .iter()
@@ -175,6 +176,9 @@ fn details(s: &State, t: &Target) -> Value {
     } else {
         None
     };
+    let condition = source
+        .filter(|o| o.unlocked && o.grant == t.key)
+        .map(|o| o.variant.condition);
     let pair =
         (t.key.route == atlas_data::CROSSFIRE.route).then(|| pair_sharpen(s.treasury.balance()));
     json!({"hero_id":t.hero.get().to_string(),"hero":name(Some(t.hero)),"preset":t.preset as usize,
@@ -183,7 +187,7 @@ fn details(s: &State, t: &Target) -> Value {
         "set_name":set.map_or("",|set|&set.name),"slot":t.spec.def.slot() as usize,"id":number(t.found),
         "previous_id":number(t.previous),"previous":t.previous.and_then(|id|s.inventory.item(id)).map(label).unwrap_or_default(),
         "owner_id":worn.map(|id|id.get().to_string()).unwrap_or_default(),"owner":name(worn),
-        "route_id":t.key.route,"difficulty":t.key.difficulty,"stop":t.stop,
+        "route_id":t.key.route,"difficulty":t.key.difficulty,"condition":condition,"stop":t.stop,
         "before":before,"after":after,"reason":reason})
 }
 
@@ -220,7 +224,7 @@ pub fn choices(s: &State, prefix: &str, hero: HeroId, preset: Preset) -> Vec<Val
                 stop: false,
                 found: None,
             };
-            let mut row = details(s, &t);
+            let mut row = details(s, &t, Some(&o));
             if !o.locked_reason.is_empty() {
                 row["reason"] = json!(o.locked_reason);
             }
@@ -284,9 +288,10 @@ pub fn select(
 }
 
 pub fn map(s: &State, prefix: &str, t: &Target) -> Value {
-    let mut view = details(s, t);
-    let key = atlas_data::get(t.key.route, t.key.difficulty)
-        .and_then(|v| offer(s, prefix, v).ok())
+    let source =
+        atlas_data::get(t.key.route, t.key.difficulty).and_then(|v| offer(s, prefix, v).ok());
+    let mut view = details(s, t, source.as_ref());
+    let key = source
         .and_then(|o| {
             let row = o.loot.iter().find(|row| row.spec == t.spec)?;
             let d = o.select(&row.goal_key)?;
@@ -324,7 +329,9 @@ fn confirmation(
 }
 
 pub fn receipt(s: &State, prefix: &str, t: &Target) -> Value {
-    let mut view = details(s, t);
+    let source =
+        atlas_data::get(t.key.route, t.key.difficulty).and_then(|v| offer(s, "receipt", v).ok());
+    let mut view = details(s, t, source.as_ref());
     view["name"] = json!(
         t.found
             .and_then(|id| s.inventory.item(id))
