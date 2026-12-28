@@ -2773,3 +2773,95 @@ mod salvage_find {
         assert!(receipt(&newer, 4).get("salvage_find").is_none());
     }
 }
+
+mod party_swap {
+    use super::*;
+    use guild_systems::{
+        ids::HeroId,
+        roster::company::Change,
+        skills::{Action, Passive, Plan, Secondary},
+    };
+
+    fn equipped() -> State {
+        let s = win(send(&start(), 0, 0, false), 30);
+        let mut s = step(&s, Command::Equip(s.last.unwrap().reward.unwrap().id));
+        for action in [
+            Action::Training,
+            Action::Secondary(Secondary::Sweep),
+            Action::Passive(Passive::Momentum),
+        ] {
+            let plan = Plan::new(&s, &s.skills, FOUNDER, action).unwrap();
+            s = step(&s, Command::Skill(Box::new(plan)));
+        }
+        step(&s, Command::Company(Change::Join(HeroId::new(2).unwrap())))
+    }
+
+    #[test]
+    fn обмен_должен_сравнивать_надетое_с_той_же_целью_без_смены_строя() {
+        let s = equipped();
+        let before = encode(&s).unwrap();
+        let o = offer(
+            &s,
+            "map",
+            guild_systems::drops::atlas_data::get(1, 0).unwrap(),
+        )
+        .unwrap();
+        let key = &o.loot[4].goal_key;
+        let mut slots = ["1", "", "2", "", ""].map(str::to_owned);
+        for front in [true, false] {
+            let result = compare(&s, "map", key, slots.clone(), "1", 1, None).unwrap();
+            assert_eq!(result["slots"], json!(slots));
+            assert_eq!(result["revision"], s.revision.to_string());
+            assert_eq!(result["campaign_id"], s.campaign.to_string());
+            assert_eq!(result["grant_version"], o.grant.version);
+            assert_eq!(result["goal_index"], 4);
+            assert_eq!(result["hero_id"], "1");
+            assert_eq!(result["room"], 1);
+            assert!(result.get("clip").is_none());
+            let preview = &result["current"];
+            assert_eq!(preview["opening"]["targets"], 2);
+            if front {
+                assert_eq!(preview["sweep"]["hero_id"], "1");
+                assert_eq!(preview["sweep"]["tick"], 76);
+                assert_eq!(preview["sweep"]["hits"][1]["hp"], 3);
+            } else {
+                assert!(preview.get("sweep").is_none());
+            }
+            slots.swap(0, 2);
+        }
+        assert_eq!(before, encode(&s).unwrap());
+    }
+
+    #[test]
+    fn для_той_же_вещи_другой_путь_должен_требовать_свой_ключ() {
+        let s = equipped();
+        let mut wanted: Option<(_, String)> = None;
+        for (route, index, percent, gold, xp, shield) in
+            [(3, 1, 30, 6, 30, 24), (1, 4, 20, 7, 40, 32)]
+        {
+            let o = offer(
+                &s,
+                "map",
+                guild_systems::drops::atlas_data::get(route, 0).unwrap(),
+            )
+            .unwrap();
+            let item = &o.loot[index];
+            assert_eq!(item.percent, percent);
+            assert_eq!((o.reward.gold, o.reward.experience), (gold, xp));
+            assert_eq!(
+                crate::company::targets::risk(&o).unwrap()["final_shield"],
+                shield
+            );
+            if let Some((spec, old)) = wanted.take() {
+                assert_eq!(item.spec, spec);
+                assert!(o.select(&old).is_none());
+            }
+            wanted = Some((item.spec, item.goal_key.clone()));
+            let slots = ["2", "", "1", "", ""].map(str::to_owned);
+            let result = compare(&s, "map", &item.goal_key, slots, "1", 1, None).unwrap();
+            assert_eq!(result["route_id"], route);
+            assert_eq!(result["goal_index"], index);
+            assert!(result["current"].is_object());
+        }
+    }
+}
