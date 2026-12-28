@@ -287,3 +287,30 @@ fn смена_пути_должна_совпасть_с_готовой_стро�
         assert_eq!(ready[field], exact[field]);
     }
 }
+
+#[test]
+fn смена_пути_должна_отклонить_прошлый_ключ_и_закрытый_личный_рубеж() {
+    use crate::session::focus;
+    let mut s = repeat_team();
+    let slots = ["2", "1", "3", "", ""].map(String::from);
+    let route = get(2, 0).unwrap();
+    let key = offer(&s, "map", route).unwrap().key;
+    let check = |state: &State, prefix: &str, key: &str| {
+        let cmd = depart(state, prefix, key, Some(slots.clone()))?;
+        let goal = serde_json::from_value(json!({"hero_id":"1","id":"rally"})).unwrap();
+        focus::personal(state, prefix.to_owned(), true, &cmd, Some(goal))
+    };
+    assert_eq!(check(&s, "map", &key).unwrap().0.unwrap().hero, FOUNDER);
+    assert!(check(&s, "next", &key).is_err());
+    // Победа другого отряда изменила доступное предложение на том же экране.
+    s.trails.history.wins.insert(latest(2, 0).unwrap(), 2);
+    assert!(opening(&s, "map", &key, slots.clone()).is_err());
+    assert!(check(&s, "map", &key).is_err());
+    let fresh = offer(&s, "map", route).unwrap().key;
+    assert!(check(&s, "map", &fresh).is_ok());
+    // Сам путь по-прежнему действителен. Допуск к цели проверяется отдельно.
+    s.progress.gain_experience(225).unwrap();
+    s.skills.schools.uses_by_hero.insert(FOUNDER, [24, 0]);
+    assert!(opening(&s, "map", &fresh, slots.clone()).is_ok());
+    assert!(check(&s, "map", &fresh).is_err());
+}
