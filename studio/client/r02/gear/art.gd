@@ -293,14 +293,6 @@ func _glove(color: Color, wide: bool) -> void:
 	_edge(GOLD, [-14,23, lip,22], 2)
 	_stud(-6, 15)
 	_stud(6, 15)
-	if flat:
-		_plate(BRASS, [-7,-10, 12,-10, 9,2, 1,6, -6,0])
-		_edge(PALE, [-6,-8, 10,-8, 8,0], 1.8)
-		_stud(2, -3, 2.7)
-	else:
-		for x in [-5, 1, 7]:
-			_plate(STEEL, [x,-10, x+3,-10, x+2,1, x-1,4])
-			_edge(GLINT, [x,-10, x-1,2], 1.6)
 
 
 func _boot(color: Color, wide: bool) -> void:
