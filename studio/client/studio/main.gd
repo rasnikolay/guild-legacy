@@ -1280,8 +1280,8 @@ func _visit_source(source: Dictionary, item_id: String, mode: int) -> void:
 
 func _workshop_origin_available(home: Dictionary) -> bool:
 	return (home.get("campaign_id") == _workshop_report.campaign_id and _report_id == _workshop_report.run_id
-		and home.get("reports",[]).any(func(row): return row.get("id") == _report_id
-			and row.get("attempt_id") == _workshop_report.attempt_id))
+		and home.get("reports",[]).any(func(row): return (row.get("id") == _report_id
+			and row.get("attempt_id") == _workshop_report.attempt_id)))
 
 
 func _return_to_item() -> void:
