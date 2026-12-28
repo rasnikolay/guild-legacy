@@ -7,7 +7,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "pair_credit" in args or "pressure_pair" in args or "team_goals" in args or "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "guard_effect" in args or "pair_credit" in args or "pressure_pair" in args or "team_goals" in args or "task_issue" in args or "tempo" in args or "moves" in args or "timing" in args or "journal" in args or "loot" in args or "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -40,6 +40,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "guard_effect" in OS.get_cmdline_user_args():
+		if _guard_effect(page, view):
+			print("GL_GUARD_EFFECT_OK")
+			quit(0)
+		return
 	if "pressure_pair" in OS.get_cmdline_user_args():
 		if _pressure_pair(page, view):
 			print("GL_RECEIPT_PRESSURE_PAIR_OK")
@@ -151,6 +156,66 @@ func _overview() -> void:
 		_fail("Старый итог без события не должен наследовать героя, главу и награду")
 		return
 	_training(page)
+
+
+func _guard_effect(page: Receipt, sample: Dictionary) -> bool:
+	# Из пяти единиц блока только одна от связки. Два тёзки.
+	sample.merge({"id":"8","run_id":"8","assignment_id":"8","slots":["3","","2","",""],
+		"route_id":8,"difficulty":0,"grant_version":1,"cycle":2,
+		"receipt_home":{"heroes":[{"id":"2","busy_reason":""},{"id":"3","busy_reason":""}]}})
+	sample.members.reverse()
+	sample.battle.merge({"blocked":5,"brace_blocked":2,"rules_version":1,"focused_power":true}, true)
+	sample.members[0].merge({"actor_id":0,"facts":{"secondary":"cover","best_guard":{
+		"tick":84,"action_id":3,"by_action_id":2,"by_attack":"cover","victim_id":"2",
+		"absorbed":2,"blocked":2,"hp_loss":1}},"useful":{"cover":1},"mastery":{"cover":1}},true)
+	sample.members[1].merge({"actor_id":101,"pair":"guard","pair_spent":true,"pair_blocked":1,
+		"pair_ticks":0,"blocked":5,"brace_blocked":2,"facts":{"guard_equipped":true},
+		"threat_report":{"flank":{"contacts":2,"blocked":5,"hp_loss":1,"interrupted":0}}},true)
+	var view: Dictionary = JSON.parse_string(JSON.stringify(sample))
+	var hero: Dictionary = view.members[1]
+	var prior := view.duplicate(true)
+	prior.attempt_id = "80"
+	prior.members[1].pair_blocked = 0.0
+	view.previous = prior
+	view.comparable = true
+	page.present(view)
+	var text := page._results.text
+	var summary: Label = page.get_node("%Battle/Summary")
+	if (not text.contains("Попытка №81 · №2 · зал 3 · связка «Защита» · первый обход · поглощено 1 из 5")
+			or not text.contains("Попытка №80 · №2 · зал 3 · связка «Защита» · первый обход дошёл, дополнительного поглощения нет")
+			or summary.text.contains("связка «Защита»") or not summary.text.contains("Заблокировано  5")
+			or not page._compare.text.contains("нагрудник и обувь")):
+		_fail("Личный эффект должен оставаться частью общего блока и отличаться от нуля в архиве")
+		return false
+	page._pick_person(0)
+	if page._results.text.contains("«Защита»") or page._compare.text.contains("нагрудник"):
+		_fail("Помощь тёзки не должна переносить на него связку получателя")
+		return false
+	for key in ["pair_blocked","slots","run","flank","excess"]:
+		var other := view.duplicate(true)
+		match key:
+			"pair_blocked":
+				other.members[1].erase(key)
+			"slots":
+				other.slots[2] = "3"
+			"run":
+				other.run_id = "9"
+			"flank":
+				other.members[1].threat_report.flank.contacts = 0
+			"excess":
+				other.members[1].pair_blocked = 4
+		page.present(other)
+		if page._results.text.contains("«Защита»") or page._compare.text.contains("нагрудник"):
+			_fail("Нельзя подставлять прежний эффект при расхождении " + key)
+			return false
+	page.present(view)
+	var calls := []
+	page.compare_requested.connect(func(id): calls.append(id))
+	page._compare.pressed.emit()
+	if calls != [hero.hero_id]:
+		_fail("Кнопка должна открыть текущие наборы владельца без применения")
+		return false
+	return true
 
 
 func _tempo(page: Receipt, view: Dictionary) -> bool:
@@ -1053,7 +1118,7 @@ func _action_facts(page: Receipt, view: Dictionary) -> bool:
 		_fail("Общий блок не должен доказывать поглощение от приёма")
 		return false
 	hero.brace_blocked = 2
-	if Episodes.personal(view, hero) != "Зал 3 · защита поглотила 2 урона по герою":
+	if Episodes.personal(view, hero) != "Зал 3 · «Защитный удар» · в блоке героя 2":
 		_fail("Поглощение должно показываться у получателя без второго зачёта")
 		return false
 	return true

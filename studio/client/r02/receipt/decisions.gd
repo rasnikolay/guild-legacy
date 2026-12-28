@@ -433,7 +433,7 @@ static func comparison(view: Dictionary, index: int) -> String:
 	if (view.get("comparable") == true and prior.attempt_id != view.get("attempt_id")
 			and view.battle.get("focused_power") is bool
 			and prior.battle.get("focused_power") == view.battle.focused_power
-			and not tempo(view, now).is_empty()):
+			and old.get("pair") == now.get("pair") and not pair_effect(view, now).is_empty()):
 		var previous := pair_effect(prior, old)
 		if not previous.is_empty():
 			lines.append("Попытка №%s · %s" % [prior.attempt_id, previous])

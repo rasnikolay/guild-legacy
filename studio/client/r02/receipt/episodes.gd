@@ -245,7 +245,7 @@ static func fact(source: Dictionary, hero: Dictionary, contact_only := false) ->
 		# получателя, а не свидетельство ещё одного личного действия.
 		var saved: Variant = member.get("brace_blocked")
 		if _count(saved) and saved > 0 and _count(member.get("blocked")) and saved <= member.blocked:
-			fallback = "Зал %d · защита поглотила %d урона по герою" % [battle.room, saved]
+			fallback = "Зал %d · «Защитный удар» · в блоке героя %d" % [battle.room, saved]
 	if not guarded.is_empty():
 		return guarded
 	if not shield.is_empty() and guard.is_empty():
