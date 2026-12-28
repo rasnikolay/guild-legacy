@@ -210,7 +210,7 @@ func _render(message: String) -> void:
 			_titles[i].text = role.title
 		_titles[i].position.x = _cards[i].position.x + (82 if _badges[i].visible else 22)
 		_effects[i].text = (row.title + "\n" if _badges[i].visible else "") + row.effect
-		var state := "Против одного не применяется" if i == 0 else "Защита после удара"
+		var state := "Против одного не применяется" if i == 0 else "Пример без другой защиты · урон 3 → 1"
 		if row.selected:
 			state = "Сейчас у героя   ·   " + state
 		elif _selected == row.id and _allowed(row):
