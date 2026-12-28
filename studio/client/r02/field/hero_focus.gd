@@ -1,5 +1,7 @@
 extends Control
 
+signal observed_actor_changed(actor_id: int)
+
 # Local observation only. Actor 0 is a valid member, including in a solo fight.
 const Fighter := preload("res://r02/field/fighter.gd")
 const Contact := preload("res://r02/field/contact.gd")
@@ -138,6 +140,7 @@ func _select(id: int) -> void:
 	_actor = id
 	_refresh()
 	_actors.queue_redraw()
+	observed_actor_changed.emit(id)
 
 
 func muted(hit: Contact) -> bool:

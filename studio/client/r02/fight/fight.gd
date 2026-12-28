@@ -51,17 +51,43 @@ var _remaining := 0
 var balance: Dictionary = {}
 var _shown_rate := -1
 var _shown_resume := -1
+var _observed_actor := -1
 
 
 func _ready() -> void:
 	runs.mount(self, true)
 	_hud.add_child(_party_hud)
 	_layout_watch()
+	_field._focus.observed_actor_changed.connect(_watch_actor)
+	_party_hud.draw.connect(_mark_member)
 	_hud.speed_requested.connect(_set_speed)
 	_back.pressed.connect(_leave)
 	_mute.toggled.connect(_set_muted)
 	visibility_changed.connect(_sync_activity)
 	stop()
+
+
+func _watch_actor(id: int) -> void:
+	_observed_actor = id
+	_party_hud.queue_redraw()
+
+
+func _mark_member() -> void:
+	if _observed_actor < 0:
+		return
+	var heroes: Array = _view.get("heroes", [])
+	for i in heroes.size():
+		if int(heroes[i].actor_id) != _observed_actor:
+			continue
+		# Общая кромка у строки цели сверху и строки приёмов снизу.
+		# Маркер не меняет выбранную отрядом цель и не заслоняет здоровье.
+		var span := _party_hud.size
+		var ends := [Vector2(350, 15 + i * 24), Vector2(span.x - 12, span.y - 76 + i * 27)]
+		for tip: Vector2 in ends:
+			_party_hud.draw_polyline(PackedVector2Array([
+				tip + Vector2(6, -6), tip, tip + Vector2(6, 6),
+			]), Color("#92ffff"), 3, true)
+		return
 
 
 func _layout_watch() -> void:
