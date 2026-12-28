@@ -3,6 +3,9 @@ extends "res://verification/adjust_entry.gd"
 const SECOND := {"op":"report","run_id":"8"}
 
 
+var _bag := false
+
+
 func _pair_home() -> Dictionary:
 	var home := _home("")
 	home.merge({"campaign_id":"17","revision":"33"})
@@ -18,6 +21,9 @@ func _result_for(second: bool) -> Dictionary:
 		"find_id":"10" if second else "11","goal_selected":true,"goal_met":false,"goal_name":"Цель",
 		"peer_find":{"run_id":RUN,"attempt_id":ATTEMPT,"find_id":"11"} if second else
 			{"run_id":"8","attempt_id":"8","find_id":"10"}},true)
+	if _bag:
+		row.bag_find = row.peer_find
+		row.erase("peer_find")
 	row.battle.room = 3
 	row.battle.hero_hp = 8
 	row.battle.reason = ""
@@ -106,6 +112,37 @@ func _foreign_campaign() -> bool:
 	return _game._peer_report.is_empty() and _game.calls == [REPORT,REPORT,{"op":"home"}]
 
 
+func _bag_entry() -> bool:
+	_bag = true
+	if not _visit():
+		return false
+	var button: Button = _receipt._peer
+	if (button.text != "В сумке есть подходящая вещь · проверить" or button.icon == null
+			or not button.tooltip_text.contains("Цель · Находка №10")
+			or button.accessibility_description != button.tooltip_text):
+		return false
+	var blocked := _result_for(false)
+	blocked.salvage_find = {"item_id":"11","metal":1}
+	if not _receipt.peer_link(blocked).is_empty():
+		return false
+	# При закреплении вещи повторное чтение уже не даёт адреса.
+	if not _start_from_first():
+		return false
+	blocked.erase("salvage_find")
+	blocked.erase("bag_find")
+	_reply("receipt",_pair_home(),blocked)
+	if (_game.calls != [REPORT,REPORT] or button.visible or button.icon != null
+			or not button.tooltip_text.is_empty() or not button.accessibility_description.is_empty()):
+		return false
+	if not _changed("find_id") or not _start_from_first():
+		return false
+	# Подмена основания при тех же трёх номерах требует нового выбора.
+	_bag = false
+	_reply("receipt",_pair_home(),_result_for(false))
+	return (_game.calls == [REPORT,REPORT] and not button.visible and _game._report_id == RUN
+		and _game._report_item == "11" and not _receipt._attempt.goal_met)
+
+
 func _run() -> void:
 	_game.add_child(preload("res://studio/home.gd").new())
 	_game.get_child(0).name = "Home"
@@ -123,6 +160,17 @@ func _run() -> void:
 	_receipt.close_requested.connect(_game._leave)
 	_game.snapshot = _pair_home()
 	await process_frame
+	if "bag_find" in OS.get_cmdline_user_args():
+		var verified := _bag_entry()
+		_game.queue_free()
+		await process_frame
+		await process_frame
+		if verified:
+			print("GL_BAG_ENTRY_OK")
+		else:
+			push_error("Проверьте номер вещи, основание ссылки и возврат к промаху")
+		quit(0 if verified else 1)
+		return
 	var ok := _visit()
 	if not ok:
 		push_error("Esc должен вернуть исходную попытку без переноса чужой находки")
