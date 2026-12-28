@@ -376,6 +376,30 @@ mod parallel {
         (s, v["focus"]["distribution"]["groups"].clone())
     }
     #[test]
+    fn двор_должен_сохранить_цель_после_первого_зала_и_обновить_вклад_один_раз() {
+        use crate::session::focus;
+        let (s, g) = proposal();
+        let mut next = step(&s, assign(&s, [1, 0, 0, 0, 0], 3));
+        focus::bind(&s, &mut next, g[0]["group_key"].as_str().unwrap()).unwrap();
+        let first = step(&next, report(&next, true, 100));
+        let show = |s: &State| {
+            let mut home = views::home(s);
+            focus::home(s, FOUNDER, "run_ack", &mut home);
+            home["focus"].clone()
+        };
+        let row = show(&first);
+        assert!(row["distribution"].is_object());
+        assert_eq!(row["contribution"]["groups"][0]["status"], "running");
+        assert_eq!(row["contribution"]["gold"], "0");
+        let second = step(&first, report(&first, true, 100));
+        let end = copy(&step(&second, report(&second, true, 100)));
+        let row = show(&end);
+        assert_eq!(row["contribution"]["gold"], "6");
+        assert_eq!(row["contribution"]["groups"][0]["status"], "done");
+        assert_eq!(show(&end), row);
+        assert_eq!(end.sequence(), next.sequence());
+    }
+    #[test]
     fn вклад_должен_перенести_оба_назначения_и_учесть_одну_выдачу() {
         use crate::session::focus;
         let (s, g) = proposal();

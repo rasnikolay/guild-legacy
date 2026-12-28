@@ -902,9 +902,8 @@ impl Session {
         };
         let mut reply = json!({"ok":true,"page":page,"home":home});
         reply["view"] = view;
-        if page == "home" && !self.profiles.unavailable {
-            reply["home"]["focus"] =
-                focus::current(&self.state, self.selected_hero, "").unwrap_or(Value::Null);
+        if !self.profiles.unavailable {
+            focus::home(&self.state, self.selected_hero, page, &mut reply["home"]);
         }
         if page == "map" {
             reply["view"]["sharpen_return_enabled"] = true.into();

@@ -41,6 +41,12 @@ pub(super) fn attach(s: &State, hero: HeroId, prefix: &str, v: &mut Value) -> Re
     Ok(())
 }
 
+pub(super) fn home(s: &State, hero: HeroId, page: &str, home: &mut Value) {
+    if matches!(page, "home" | "run_ack") {
+        home["focus"] = current(s, hero, "").unwrap_or(Value::Null);
+    }
+}
+
 pub(super) fn current(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
     let Some(node) = s.trails.company.focus else {
         return Ok(Value::Null);
