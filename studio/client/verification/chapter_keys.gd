@@ -37,6 +37,11 @@ func _run() -> void:
 		push_error("Ввод и Enter должны вести от названия к имени")
 		quit(1)
 		return
+	await process_frame
+	if menu._crest_name.text != "Ира" or menu._crest_guild.text != "Гильдия «Новый дом»":
+		push_error("Знамя должно повторять ввод до создания кампании")
+		quit(1)
+		return
 	_key(KEY_ESCAPE)
 	if not menu._new.has_focus() or not _sent.is_empty():
 		push_error("Отмена первой формы должна вернуть кнопку создания")
@@ -82,6 +87,11 @@ func _visit() -> void:
 	home.show()
 	home.present(data,true)
 	await process_frame
+	if not _updated_goal(home, data) or not _equipment_change():
+		quit(1)
+		return
+	home.refresh_live(data,true)
+	home._buttons.begin.grab_focus()
 	for key in [KEY_UP,KEY_RIGHT,KEY_ENTER,KEY_DOWN,KEY_RIGHT,KEY_ENTER]:
 		_key(key)
 	if _sent != [Vector2i(7,0)]:
@@ -128,6 +138,68 @@ func _visit() -> void:
 		return
 	print("GL_CHAPTER_KEYS_OK")
 	quit(0)
+
+
+func _updated_goal(home, data: Dictionary) -> bool:
+	var changed := data.duplicate(true)
+	var hero: Dictionary = changed.heroes[0]
+	hero.name = "Длинное имя героя для проверки ширины"
+	hero.role = {"id":"swordsman","title":"Мечник","guild_role":"Основатель","effect":"Удар","active_specialty":""}
+	home.refresh_live(changed, true)
+	_key(KEY_F2)
+	var card = home._briefing
+	if not card.back.has_focus() or not card._portrait.visible or not card.heading.tooltip_text.contains(hero.name) or card.heading.get_rect().end.x >= card.body.position.x:
+		push_error("F2 должен открыть выбранного героя с полным именем в подсказке")
+		return false
+	_key(KEY_DOWN)
+	_key(KEY_RIGHT)
+	changed.gold = "5"
+	hero.last_contribution = {"assignment_id":"8","attempt_id":"10","room":1,"damage_dealt":13}
+	home.refresh_live(changed, true)
+	if not card.other.has_focus() or not card.body.get_parsed_text().contains("Урон 13"):
+		push_error("Новый итог должен обновить текст без смены выбранной дороги")
+		return false
+	changed.briefing.routes.remove_at(0)
+	changed.briefing.next_route_id = 7
+	changed.briefing.difficulty = 0
+	home.refresh_live(changed, true)
+	if not card.route.has_focus() or card.other.visible:
+		push_error("Сохранившийся маршрут должен получить фокус на новой позиции")
+		return false
+	card.route.button_down.emit()
+	changed.briefing.next_route_id = 2
+	changed.briefing.routes[0] = {"route_id":2,"difficulty":0,"title":"Путь 2"}
+	home.refresh_live(changed, true)
+	card.route.pressed.emit()
+	if not card.back.has_focus() or not _sent.is_empty():
+		push_error("Нажатие до смены цели не должно принять новую цель")
+		return false
+	_key(KEY_ESCAPE)
+	if not home._about.has_focus():
+		push_error("Esc должен вернуть фокус к карточке героя")
+		return false
+	return true
+
+
+func _equipment_change() -> bool:
+	const Studio := preload("res://studio/main.gd")
+	var trip := {"run_id":"8","attempt_id":"10","hero_id":"1","item_id":"41",
+		"route_id":0,"difficulty":0,"slots":["1","","","",""]}
+	var before := {"hero_id":"1","heroes":[{"id":"1","attack":"8"}],"gold":"5","metal":"2"}
+	var after := before.duplicate(true)
+	after.heroes[0].attack = "10"
+	var view := {"hero_id":"1","find_retry":trip,"focus_id":"41",
+		"find_compare":{"hero_id":"1","focus_id":"41","worn_id":"41","items":[{"id":"41","owner_id":"1"}]}}
+	var change := Studio.receipt_change(trip, view, before, after)
+	if change != {"hero_id":"1","item_id":"41","attack_before":"8","attack_after":"10",
+			"gold_before":"5","gold_after":"5","metal_before":"2","metal_after":"2"}:
+		push_error("После надевания нужны атака и казна из двух ответов")
+		return false
+	view.find_compare.items[0].owner_id = "2"
+	if not Studio.receipt_change(trip, view, before, after).is_empty():
+		push_error("Чужая вещь не должна давать результат надевания")
+		return false
+	return true
 
 
 func _first_payment() -> bool:
