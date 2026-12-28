@@ -47,7 +47,8 @@ var _alloy := Button.new()
 var _training := Button.new()
 var _choice := {}
 var _training_key := ""
-var _training_pending := false
+var _training_pending := ""
+var _refresh_error := ""
 
 
 func _ready() -> void:
@@ -118,8 +119,8 @@ func present(view: Dictionary) -> void:
 		await ready
 	_blade_only = view.get("from_comparison", false) or view.get("from_find", false)
 	var reviewing_training: bool = view.get("skill_offer") is Dictionary and view.skill_offer.get("id") == "training"
-	if _training_pending or reviewing_training:
-		if (not _training_pending or _blade_only or view.get("id") != _view.get("id")
+	if not _training_pending.is_empty() or reviewing_training:
+		if (_training_pending.is_empty() or _blade_only or view.get("id") != _view.get("id")
 				or view.get("hero_id") != _view.get("hero_id") or view.get("rank") != _view.get("rank")
 				or view.get("owner_id") != _view.get("owner_id")):
 			show_error("Условия изменились. Откройте вещь заново.")
@@ -131,6 +132,7 @@ func present(view: Dictionary) -> void:
 		return
 	# После _render в _offer уже будет другая цена и другая ступень.
 	var completed_summary: String = _offer["summary"] if success and _mode == SHARPEN else ""
+	var refresh_error := _refresh_error
 	_reset()
 	_view = view.duplicate(true)
 	if not _text_fields(_view, ["name", "details", "quality", "color", "property", "message"]):
@@ -151,7 +153,9 @@ func present(view: Dictionary) -> void:
 		_state = State.REVIEW
 	_render("", message if sharpened else "")
 	_focus(_back)
-	if success and not message.is_empty():
+	if not refresh_error.is_empty():
+		_status(refresh_error + " Проверьте обновлённую цену.", Details.WARNING)
+	elif success and not message.is_empty():
 		_status(completed_summary if sharpened else message, Details.GAIN)
 		if not view.get("reduced_motion", false) and is_visible_in_tree():
 			_highlight()
@@ -182,8 +186,17 @@ func show_error(text: String) -> void:
 		return
 	if not is_node_ready():
 		await ready
-	_reset()
 	var error := text if not text.is_empty() else "Не удалось выполнить действие."
+	if not _training_pending.is_empty():
+		# При отказе запрашиваем только свежую карточку, без повтора оплаты.
+		if _training_pending != "cancel_skill":
+			_refresh_error = error
+			_training_key = ""
+			_request_training({"op":"cancel_skill"})
+			return
+		# Если обновление тоже отклонено, старые ключи больше не показываем.
+		_view = {}
+	_reset()
 	_render(error)
 	_status(error, Details.WARNING)
 	_focus(_back)
@@ -194,7 +207,8 @@ func _reset() -> void:
 	_stop_effect()
 	_state = State.BROWSE
 	_pending_token = ""
-	_training_pending = false
+	_training_pending = ""
+	_refresh_error = ""
 	_training_key = ""
 
 
@@ -372,7 +386,7 @@ func _check_training() -> void:
 
 
 func _request_training(request: Dictionary) -> void:
-	_training_pending = true
+	_training_pending = request.op
 	_state = State.WAITING
 	_buttons()
 	_focus(_back)
@@ -412,7 +426,7 @@ func _show_wait() -> void:
 
 
 func _go_back() -> void:
-	if _training_pending or _state == State.CLOSING or (_blade_only and _state == State.WAITING):
+	if not _training_pending.is_empty() or _state == State.CLOSING or (_blade_only and _state == State.WAITING):
 		return
 	if _state == State.REVIEW:
 		if not _training_key.is_empty():
