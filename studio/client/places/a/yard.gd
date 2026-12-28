@@ -107,7 +107,10 @@ func set_environment(seconds: float, sky: Vector3) -> void:
 func _draw() -> void:
 	var day := _sun * (1.0 - 0.54 * _rain)
 	var shade := Color("#6582a6").lerp(Color.WHITE, day)
-	# Каменные швы просвечивают сквозь дорожку, латунь подхватывает свет справа.
+	# Непрозрачная подложка внутри обода. За ободом остаётся мягкая тень SVG.
+	draw_set_transform(Vector2(865,438),0,Vector2(1,85.0/206.0))
+	draw_circle(Vector2.ZERO,205,Color("b29a7a")*shade,true,-1,true)
+	draw_set_transform(Vector2.ZERO)
 	draw_texture_rect(PAVING, Rect2(577, 317, 576, 264), false, Color(shade, 0.64))
 	draw_set_transform(Vector2(865,438),0,Vector2(1,0.41))
 	draw_arc(Vector2.ZERO,162,-1.34,-0.21,32,Color("ffe5a7",day*0.68),2.6,true)
