@@ -602,3 +602,99 @@ fn ссылки_мастерской_должны_отклонять_оплат�
     assert_eq!(fresh["protected_by"], json!(["А · 2 · Два"]));
     assert_eq!(fresh["current_sets"], "Сейчас у №1 · 1 · Один");
 }
+
+#[test]
+fn поиск_клинка_должен_сравнивать_открытые_источники_без_расхода() {
+    let (mut s, w, id, twin) = linked_twins();
+    s.trails.company.workshop = w;
+    assert!(reforge_search(&s, FOUNDER, id, "map").is_none());
+    for r in [0, 1, 2, 4] {
+        s.trails
+            .history
+            .wins
+            .insert(atlas_data::latest(r, 0).unwrap(), 1);
+    }
+    let first = reforge_search(&s, FOUNDER, id, "forge").unwrap();
+    assert_eq!(
+        (
+            first["route_id"].as_u64(),
+            first["difficulty"].as_u64(),
+            first["percent"].as_u64()
+        ),
+        (Some(2), Some(1), Some(30))
+    );
+    s.trails
+        .history
+        .wins
+        .insert(atlas_data::latest(7, 0).unwrap(), 1);
+    let unchanged = s.clone();
+    let mut view = super::super::view(&s, id, "forge").unwrap();
+    attach(&mut view, &s, w, FOUNDER, id, "forge");
+    attach_search(&mut view, &s, FOUNDER, id, "forge", true);
+    let search = &view["reforge_search"];
+    assert_eq!(search, &reforge_search(&s, FOUNDER, id, "map").unwrap());
+    assert_eq!(search["item_id"], id.get().to_string());
+    assert_ne!(search["item_id"], twin.get().to_string());
+    assert_eq!(search["route_id"], 9);
+    assert_eq!(search["difficulty"], 0);
+    assert_eq!(search["grant_version"], 5);
+    assert_eq!(search["index"], 0);
+    assert_eq!(search["percent"], 50);
+    assert_eq!(search["wanted_trait"], "shield");
+    assert_eq!(search["base"], 9);
+    assert!(search.get("goal_key").is_none());
+    assert_eq!(s, unchanged);
+}
+
+#[test]
+fn поиск_клинка_должен_учитывать_смену_свойства_и_доступность_оплаты() {
+    let (mut s, mut w, id, _) = linked_twins();
+    for r in [0, 1, 2] {
+        s.trails
+            .history
+            .wins
+            .insert(atlas_data::latest(r, 0).unwrap(), 1);
+    }
+    Review::new(&s, w, id, Action::Reforge)
+        .unwrap()
+        .confirm(&mut s, &mut w)
+        .unwrap();
+    s.trails.company.workshop = w;
+    assert!(reforge_search(&s, FOUNDER, id, "forge").is_none());
+    s.trails.company.workshop.alloy = 3;
+    let search = reforge_search(&s, FOUNDER, id, "forge").unwrap();
+    assert_eq!(search["issued_trait"], "group");
+    assert_eq!(search["effective_trait"], "shield");
+    assert_eq!(search["wanted_trait"], "group");
+    assert_eq!(search["route_id"], 2);
+    assert_eq!(search["difficulty"], 1);
+    assert_eq!(search["index"], 0);
+    assert_eq!(search["percent"], 30);
+    let smaller = s
+        .inventory
+        .issue(ItemSpec {
+            base: 8,
+            property: Some(Property::Shield(4)),
+            ..s.inventory.item(id).unwrap().issued().spec
+        })
+        .unwrap()
+        .id;
+    assert!(reforge_search(&s, FOUNDER, smaller, "forge").is_none());
+}
+
+#[test]
+fn связанный_поход_не_должен_предлагать_поиск_другого_клинка() {
+    let (mut s, w, id, _) = linked_twins();
+    s.trails.company.workshop = w;
+    for r in [0, 1, 2] {
+        s.trails
+            .history
+            .wins
+            .insert(atlas_data::latest(r, 0).unwrap(), 1);
+    }
+    let mut view = json!({});
+    attach_search(&mut view, &s, FOUNDER, id, "forge", false);
+    assert!(view.get("reforge_search").is_none());
+    attach_search(&mut view, &s, FOUNDER, id, "forge", true);
+    assert!(view["reforge_search"].is_object());
+}

@@ -42,12 +42,16 @@ pub(super) fn attach(s: &State, hero: HeroId, prefix: &str, v: &mut Value) -> Re
 }
 
 pub(super) fn home(s: &State, hero: HeroId, page: &str, home: &mut Value) {
-    if !matches!(page, "home" | "run_ack" | "progress" | "map") || home.get("revision").is_none() {
+    if !matches!(
+        page,
+        "home" | "run_ack" | "progress" | "map" | "bag" | "forge" | "receipt"
+    ) || home.get("revision").is_none()
+    {
         return;
     }
     // У разных кампаний могут совпасть и номер героя, и ревизия.
     home["campaign_id"] = s.campaign.to_string().into();
-    if matches!(page, "progress" | "map") {
+    if matches!(page, "progress" | "map" | "bag" | "forge" | "receipt") {
         return;
     }
     home["focus"] = current(s, hero, "").unwrap_or(Value::Null);
@@ -203,6 +207,27 @@ mod tests {
             assert_eq!(fresh["cost"], row["cost"]);
             assert_eq!(fresh["key"].as_str().unwrap().is_empty(), missing != 0);
             assert!(!s.skills.guild_drill);
+        }
+    }
+
+    #[test]
+    fn итог_должен_сохранить_адрес_кампании_без_подсказок_двора() {
+        let s = sample();
+        let receipt = snapshot(&s, "receipt");
+        assert_eq!(receipt["campaign_id"], s.campaign.to_string());
+        assert!(receipt.get("focus").is_none());
+        assert!(receipt.get("suggested").is_none());
+    }
+
+    #[test]
+    fn возврат_к_клинку_должен_различать_кампании_на_всём_пути() {
+        let mut s = sample();
+        for page in ["forge", "bag"] {
+            let item = snapshot(&s, page);
+            assert_eq!(item["campaign_id"], snapshot(&s, "map")["campaign_id"]);
+            assert!(item.get("suggested").is_none());
+            s.campaign = NonZeroU128::new(s.campaign.get() + 1).unwrap();
+            assert_ne!(item["campaign_id"], snapshot(&s, page)["campaign_id"]);
         }
     }
 

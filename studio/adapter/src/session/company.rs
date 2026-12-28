@@ -95,6 +95,16 @@ impl Session {
         {
             view["workshop"] = trip;
         }
+        if let Some(id) = workshop_item {
+            crate::smith::workshop::attach_search(
+                &mut view,
+                s,
+                self.selected_hero,
+                id,
+                &self.prefix,
+                true,
+            );
+        }
         if let Some(retry) = &self.retry {
             view["retry"] = retry.view(s, &self.prefix)?;
         }

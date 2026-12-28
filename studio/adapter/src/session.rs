@@ -1133,6 +1133,14 @@ impl Session {
             id,
             &self.prefix,
         );
+        smith::workshop::attach_search(
+            &mut view,
+            s,
+            self.selected_hero,
+            id,
+            &self.prefix,
+            self.target.is_none() && self.retry.is_none(),
+        );
         for (name, action) in [("sharpen", Action::Sharpen), ("salvage", Action::Salvage)] {
             if let Some(token) = view[name]["token"].as_str() {
                 let preview = forge::preview(&s.inventory, &s.treasury, s.revision, id, action)

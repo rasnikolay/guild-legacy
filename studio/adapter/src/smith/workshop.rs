@@ -18,7 +18,11 @@ pub use settlement::{Settlement, Stage};
 const STALE: &str = "Обновите условия и подтвердите выбор ещё раз.";
 
 pub fn trait_key(item: &Item) -> &'static str {
-    match item.effective_property() {
+    property_key(item.effective_property())
+}
+
+fn property_key(property: Option<Property>) -> &'static str {
+    match property {
         Some(Property::Group(_)) => "group",
         Some(Property::Shield(_)) => "shield",
         None => "",
@@ -148,6 +152,71 @@ pub(crate) fn trip(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<
         json!({"item_id":id.get().to_string(),"hero_id":hero.get().to_string(),"owner_id":owner,
         "revision":s.revision.to_string(),"rank":format!("+{}", item.level()),"routes":routes}),
     )
+}
+
+// На карте заново выбираем источник. Ключ цели принадлежит только свежей карте.
+pub(crate) fn attach_search(
+    view: &mut Value,
+    s: &State,
+    hero: HeroId,
+    id: ItemId,
+    prefix: &str,
+    unbound: bool,
+) {
+    if unbound && let Some(search) = reforge_search(s, hero, id, prefix) {
+        view["reforge_search"] = search;
+    }
+}
+
+fn reforge_search(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Value> {
+    if !s.can_dispatch() || prefix.is_empty() {
+        return None;
+    }
+    let review = Review::new(s, s.trails.company.workshop, id, Action::Reforge).ok()?;
+    review.payment().ok()?;
+    s.roster().ok()?.hero(hero).ok()?;
+    let owner = match s.inventory.location(id)? {
+        Location::Storage => String::new(),
+        Location::Equipped(owner, _) => owner.get().to_string(),
+    };
+    let item = review.before();
+    let issued = item.issued().spec;
+    let wanted = guild_systems::inventory::ItemSpec {
+        property: review.after().effective_property(),
+        ..issued
+    };
+    let candidate = s.reward_preview(wanted).ok()?;
+    if candidate.level() != 0 || wanted.property.is_none() {
+        return None;
+    }
+    let (percent, v, version, index) = atlas_data::variants()
+        .filter_map(|v| {
+            let o = Offer::with_training(
+                prefix,
+                &s.trails.history.wins,
+                v,
+                s.skills.guild_drill,
+                s.training_busy(),
+                s.skills.training,
+            )
+            .ok()?;
+            if !o.unlocked || !o.locked_reason.is_empty() || o.key.is_empty() {
+                return None;
+            }
+            let (index, row) = o.loot.iter().enumerate().find(|(_, row)| {
+                row.spec == wanted && row.percent > 0 && !row.goal_key.is_empty()
+            })?;
+            Some((row.percent, v, o.grant.version, index))
+        })
+        .max_by_key(|row| row.0)?;
+    Some(json!({
+        "campaign_id":s.campaign.to_string(), "revision":s.revision.to_string(),
+        "item_id":id.get().to_string(), "hero_id":hero.get().to_string(), "owner_id":owner,
+        "rank":format!("+{}", item.level()), "issued_trait":property_key(issued.property),
+        "effective_trait":trait_key(&item), "wanted_trait":trait_key(&candidate),
+        "route_id":v.route,"difficulty":v.difficulty,"grant_version":version,"index":index,
+        "percent":percent,"base":wanted.base,"title":v.title,"condition":v.condition
+    }))
 }
 
 fn offer(
