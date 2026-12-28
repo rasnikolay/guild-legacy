@@ -3,6 +3,8 @@ extends Control
 signal inspect_requested(actor: int)
 
 const Role := preload("res://r02/insignia/role.gd")
+const Impacts := preload("res://r02/field/impacts.gd")
+const PartyIntent := preload("res://r02/insignia/party_intent.gd")
 const Contact := preload("res://r02/field/contact.gd")
 const SKILLS := {"sweep":"Размах", "brace_hit":"Защита", "cover":"Прикрытие",
 	"sunder":"Пробой", "mend":"Лечение"}
@@ -16,6 +18,7 @@ var _badges: Array[Role] = []
 var _heroes: Array = []
 var _colors := {}
 var _warned := {}
+var _pairs := {}
 var _aims := {}
 var _landed := {}
 var _finished := false
@@ -54,12 +57,14 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func present(view: Dictionary, contacts: Node2D) -> void:
+	_pairs.clear()
 	_heroes = view.get("heroes", [])
 	visible = not _heroes.is_empty()
 	if not visible:
 		return
 	_finished = view.finished
 	_warned.clear()
+	_pairs = Impacts.pressure_pairs(view, contacts)
 	# Те же контакты, что и у клинка. Пока след на поле, выбор следующей
 	# цели в расчёте ещё не является новым замахом.
 	_aims.clear()
@@ -243,10 +248,14 @@ func _draw() -> void:
 		var ink := PAPER if hp > 0 else FADED
 		var tint := Crest.TONES[style] if hp > 0 else FADED
 		var y := row_center(i)
-		if _warned.has(int(hero.actor_id)):
-			var key := "front_risk" if int(hero.slot) < 2 else "back_risk"
-			var mark := Marks.texture("heavy_risk" if _warned[int(hero.actor_id)] == "heavy" else key)
-			draw_texture_rect(mark, Rect2(1, y - 8, 16, 16), false)
+		var actor := int(hero.actor_id)
+		if _pairs.has(actor) or _warned.has(actor):
+			if _pairs.has(actor):
+				PartyIntent.draw_mark(self, Vector2(9, y), "pair", 1.0 if _pairs[actor] else 0.0)
+			else:
+				var key := "front_risk" if int(hero.slot) < 2 else "back_risk"
+				var mark := Marks.texture("heavy_risk" if _warned[actor] == "heavy" else key)
+				draw_texture_rect(mark, Rect2(1, y - 8, 16, 16), false)
 			draw_rect(Rect2(18, y - 12, 29, 24), Color("#f3a185"), false, 1)
 		Crest.portrait(self, Vector2(32, y), style, 11)
 		var title := "№%s %s" % [hero.hero_id, Role.ROLES.get(Role.from_build(hero), "")]

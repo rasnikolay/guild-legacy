@@ -80,3 +80,45 @@ static func collect(events: Array, previous: int, end: int, members: Dictionary,
 			breaks[point] = true
 			row.split = true
 	return result
+
+
+# Снимок такта N ещё не содержит удар на N. Контур живёт только в
+# текущих замахах, заполнение — в принятых полем контактах данного зала.
+static func pressure_pairs(view: Dictionary, contacts: Node2D) -> Dictionary:
+	var run: Dictionary = view.get("run", {})
+	if (not run.get("attempt_id") is String or run.attempt_id.is_empty()
+			or not _natural(view.get("tick")) or not _natural(run.get("room"))
+			or run.room != view.get("room")):
+		return {}
+	var enemies := {}
+	for target in view.get("targets", []):
+		if _natural(target.get("id")):
+			enemies[int(target.id)] = true
+	var groups := {}
+	for intent in view.get("windups", []):
+		if (intent.get("kind") != "started" or intent.get("attack") != "counter"
+				or not _natural(intent.get("contact_tick")) or intent.contact_tick < view.tick
+				or not _natural(intent.get("tick")) or intent.tick > view.tick
+				or not _natural(intent.get("victim_id")) or not _natural(intent.get("actor_id"))
+				or not _natural(intent.get("action_id")) or intent.action_id == 0):
+			continue
+		var point := [int(intent.contact_tick), int(intent.victim_id)]
+		if not groups.has(point):
+			groups[point] = []
+		groups[point].append([int(intent.actor_id), int(intent.action_id), intent.get("threat")])
+	for hit in contacts.get_children():
+		if hit._move != "counter" or hit.response <= 0.0 or hit.tick >= view.tick:
+			continue
+		var point := [hit.tick, hit.victim_id]
+		if not groups.has(point):
+			groups[point] = []
+		groups[point].append([hit.actor_id, hit.action_id, hit._threat])
+	var result := {}
+	for point in groups:
+		var pair: Array = groups[point]
+		if (pair.size() != 2 or pair[0][2] != "pressure" or pair[1][2] != "pressure"
+				or pair[0][0] == pair[1][0] or pair[0][1] == pair[1][1]
+				or not enemies.has(pair[0][0]) or not enemies.has(pair[1][0])):
+			continue
+		result[point[1]] = point[0] < view.tick or result.get(point[1], false)
+	return result
