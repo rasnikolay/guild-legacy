@@ -1,5 +1,30 @@
 extends RefCounted
 
+
+# Указатель из итога не содержит ключей действия. На складе нужен свежий ключ той же вещи.
+static func from_report(view: Dictionary, home: Dictionary) -> Dictionary:
+	var link: Variant = view.get("workshop_find")
+	if (not link is Dictionary or link.get("mode") != 0 or view.get("has_find") != true
+			or view.get("secured") != true or view.get("alloy") != "1" or view.get("bonus_pending") != false
+			or view.get("order") not in ["mining","escort","blueprint"] or view.get("bonus",false)
+			or view.get("set_target") is Dictionary):
+		return {}
+	for field in ["campaign_id","revision","hero_id","run_id","attempt_id","item_id","rank"]:
+		if not link.get(field) is String or link[field].is_empty():
+			return {}
+	if (link.item_id != view.get("find_id") or link.get("owner_id") not in ["",link.hero_id]
+			or link.owner_id != view.get("find_owner_id") or link.run_id != view.get("run_id")
+			or link.attempt_id != view.get("attempt_id") or not same_find(link,home)):
+		return {}
+	return link.duplicate(true)
+
+
+static func same_find(link: Dictionary, home: Dictionary) -> bool:
+	return (link.campaign_id == home.get("campaign_id") and link.hero_id == home.get("hero_id")
+		and link.revision == home.get("revision") and home.get("reports",[]).any(
+			func(row): return row.get("id") == link.run_id and row.get("attempt_id") == link.attempt_id))
+
+
 # Сравнение из кузницы действует только для той же выдачи карты.
 static func current(trip: Dictionary, offer: Variant, home: Dictionary, routes: Array) -> bool:
 	if not offer is Dictionary or trip.get("workshop") != offer or not offer.get("routes") is Array or offer.routes.size() != 2:
@@ -52,6 +77,10 @@ static func after_departure(source: Dictionary, run: Dictionary) -> Dictionary:
 static func can_return(trip: Dictionary, row: Dictionary, home: Dictionary) -> bool:
 	if row.id != trip.item_id or not row.can_forge or home.get("hero_id") != trip.hero_id:
 		return false
+	if trip.has("workshop_find"):
+		var link: Dictionary = trip.workshop_find
+		return (same_find(link,home) and row.id == link.item_id and row.get("owner_id") == link.owner_id
+			and row.get("rank") == link.rank and row.get("key") is String and not row.key.is_empty())
 	if trip.has("reforge_search"):
 		return trip.reforge_search.campaign_id == home.get("campaign_id")
 	if not trip.has("workshop"):

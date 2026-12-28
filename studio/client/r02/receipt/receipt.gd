@@ -103,6 +103,7 @@ var _comparison := Label.new()
 var _order := VBoxContainer.new()
 var _decline := Button.new()
 var _workshop := Button.new()
+var workshop_find := {}
 var _replace := Button.new()
 var _sent := false
 var _auto := false
@@ -357,7 +358,13 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	_impact.hide()
 	$Center.show()
 	_show_order(view, active)
-	_workshop.visible = workshop and not active
+	workshop_find = {}
+	if not active and not workshop:
+		workshop_find = preload("res://r02/map/source_trip.gd").from_report(view,view.get("receipt_home",{}))
+	_workshop.visible = not active and (workshop or not workshop_find.is_empty())
+	_workshop.text = "Вернуться к вещи в мастерской" if workshop_find.is_empty() else (
+		"Мастерская · проверить заточку №%s" % workshop_find.item_id)
+	_workshop.tooltip_text = "Открыть мастерскую. Расход подтверждается отдельно."
 	_running = active
 	adjust_origin = {}
 	_quick = {}
