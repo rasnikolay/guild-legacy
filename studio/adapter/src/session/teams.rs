@@ -4,7 +4,7 @@ use super::{
     runs,
 };
 use crate::company::{slots, teams::Review};
-use guild_systems::drops::atlas_data;
+use guild_systems::{campaign::measure::Sample, drops::atlas_data};
 
 fn route(s: &State, prefix: &str, key: &str) -> Result<atlas_data::Offer, String> {
     let Command::Dispatch(m, _) = atlas::depart(s, prefix, key, None)? else {
@@ -86,7 +86,7 @@ fn confirm(s: &State, offer: Option<(String, Review)>, key: &str) -> Result<Stat
 
 // Только последний совместный выход. Более старую похожую пару не ищем.
 // Замеры и закрытые отчёты берём из одного состояния, без кэша между кампаниями.
-fn last_split(s: &State, teams: &[Value]) -> Option<Value> {
+fn last_window(s: &State) -> Option<[(u64, &Sample); 2]> {
     let samples = &s.trails.company.samples;
     let second = s.sequence();
     let first = second.checked_sub(1)?;
@@ -95,8 +95,76 @@ fn last_split(s: &State, teams: &[Value]) -> Option<Value> {
     if a.window != first || b.window != first || a.elapsed != b.elapsed {
         return None;
     }
+    Some([(first, a), (second, b)])
+}
+
+// Одно окно доказывает совместное время, но не способ отправки.
+// Состав и выдачу сверяем с квитанцией, а не с нынешней экипировкой.
+pub(super) fn peer_find(s: &State, id: u64) -> Option<Value> {
+    use guild_systems::{
+        inventory::{Location, Source},
+        loadouts,
+    };
+    let [(first, a), (second, b)] = last_window(s)?;
+    let other = if id == first {
+        second
+    } else if id == second {
+        first
+    } else {
+        return None;
+    };
+    let c = &s.trails.company;
+    if a.slots.iter().any(|h| *h != 0 && b.slots.contains(h)) {
+        return None;
+    }
+    let confirmed = |n| {
+        let end = super::views::report_for(s, n)?;
+        let d = s.target_departure(n)?;
+        let issue = end.reward?;
+        if end.attempt != n
+            || (n == other && end.salvaged)
+            || d.completed == 0
+            || c.series.orders.contains_key(&n)
+            || c.targets.contains_key(&n)
+            || issue.source != Source::Route
+            || d.draw(s.campaign, n).ok()? != issue.spec
+        {
+            return None;
+        }
+        // timing сверяет пять мест, версию, номер выдачи и завершённость.
+        let timing = runs::cycles::timing(s, n)?;
+        (timing["cycles"] == "1" && timing["activity"].is_object()).then_some((d, issue))
+    };
+    let (own, mine) = confirmed(id)?;
+    let goal = own.goal?;
+    if mine.spec == goal {
+        return None;
+    }
+    let (_, found) = confirmed(other)?;
+    let item = s.inventory.item(found.id)?;
+    if found.id == mine.id
+        || found.spec != goal
+        || item.issued() != found
+        || item.pinned()
+        || item.reforged()
+        || s.inventory.location(found.id)? != Location::Storage
+        || loadouts::protected_by(&s.loadouts, found.id).is_some()
+        || c.targets.values().any(|t| t.found == Some(found.id))
+    {
+        return None;
+    }
+    s.locks()
+        .ok()?
+        .guard(&s.inventory, None, &[found.id])
+        .ok()?;
+    Some(
+        json!({"run_id":other.to_string(),"attempt_id":other.to_string(),"find_id":found.id.get().to_string()}),
+    )
+}
+
+fn last_split(s: &State, teams: &[Value]) -> Option<Value> {
     let mut result = Vec::new();
-    for ((id, sample), team) in [(first, a), (second, b)].into_iter().zip(teams) {
+    for ((id, sample), team) in last_window(s)?.into_iter().zip(teams) {
         let end = super::views::report_for(s, id)?;
         let (route, difficulty, version) = sample.grant;
         let places = sample.slots.map(guild_systems::ids::HeroId::new);

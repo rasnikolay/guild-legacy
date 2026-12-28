@@ -406,6 +406,9 @@ impl Session {
         let mut view = views::archived(&self.state, n)?;
         rotation::describe(&mut view, &self.state, n);
         cycles::attach_timing(&mut view, &self.state, n);
+        if let Some(peer) = super::teams::peer_find(&self.state, id) {
+            view["peer_find"] = peer;
+        }
         view["room"] = view["battle"]["room"].clone();
         self.live.memory.attach(id, n, &mut view);
         view["continuation"] = crate::company::targets::continuation(&self.state, n);
@@ -529,7 +532,10 @@ mod groups {
     mod research;
     mod samples;
     fn recruited() -> State {
-        let mut s = State::new(NonZeroU128::MIN, "test", "А", "Б").unwrap();
+        recruited_in(NonZeroU128::MIN)
+    }
+    fn recruited_in(campaign: NonZeroU128) -> State {
+        let mut s = State::new(campaign, "test", "А", "Б").unwrap();
         s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
         for _ in 0..3 {
             s = s
@@ -640,6 +646,101 @@ mod groups {
         }
         live
     }
+    fn crossed() -> State {
+        use crate::{company::teams::Review, session::atlas};
+        use guild_systems::drops::atlas_data;
+        let finish = |mut s: State| {
+            for _ in 0..3 {
+                let mut live = results(&s);
+                for row in &mut live.pending {
+                    row.used = row.tick;
+                }
+                live.time.add(&s, 60, live.pending.iter());
+                s = live.settle(&s).unwrap();
+            }
+            s
+        };
+        let mut s = finish(assign(recruited_in(NonZeroU128::new(17).unwrap()), 1));
+        let o = atlas::offer(&s, "map", atlas_data::get(3, 0).unwrap()).unwrap();
+        let slots = [1, 2].map(|n| [n, 0, 0, 0, 0].map(HeroId::new));
+        let review = Review::with_goals(&s, [&o, &o], slots, [Some(1), Some(0)]).unwrap();
+        for cmd in review.commands(&s).unwrap() {
+            let mut next = s.apply(s.revision, cmd).unwrap().unwrap();
+            next.trails.playback = Some(Playback::BACKGROUND);
+            cycles::start(&s, &mut next).unwrap();
+            s = next;
+        }
+        finish(s)
+    }
+
+    #[test]
+    fn встречные_находки_должны_ссылаться_на_другой_итог_без_личного_зачёта() {
+        let s = crossed();
+        let before = s.clone();
+        let restored = decode(&encode(&s).unwrap()).unwrap();
+        for (a, b) in [(3, 4), (4, 3)] {
+            let report = views::archived(&s, a).unwrap();
+            let other = views::archived(&s, b).unwrap();
+            assert_eq!(report["goal_met"], false);
+            assert_eq!(other["has_find"], true);
+            assert_ne!(report["find_id"], other["find_id"]);
+            let expected = json!({"run_id":b.to_string(),"attempt_id":b.to_string(),"find_id":other["find_id"]});
+            for state in [&s, &restored] {
+                assert_eq!(
+                    crate::session::teams::peer_find(state, a).as_ref(),
+                    Some(&expected)
+                );
+            }
+        }
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn ссылка_должна_исчезнуть_после_закрепления_или_разбора_точной_вещи() {
+        use crate::session::teams::peer_find;
+        let mut s = crossed();
+        let id = views::report_for(&s, 4).unwrap().reward.unwrap().id;
+        let same = s.inventory.item(id).unwrap().issued().spec;
+        s.inventory.set_pinned(id, true).unwrap();
+        assert!(peer_find(&s, 3).is_none());
+        s.inventory.set_pinned(id, false).unwrap();
+        assert!(peer_find(&s, 3).is_some());
+        guild_systems::salvage::Review::new(&s, &[id])
+            .unwrap()
+            .apply(&mut s)
+            .unwrap();
+        assert!(peer_find(&s, 3).is_none());
+        assert_ne!(s.inventory.issue(same).unwrap().id, id);
+        assert!(peer_find(&s, 3).is_none());
+        assert_eq!(views::archived(&s, 3).unwrap()["goal_met"], false);
+    }
+
+    #[test]
+    fn чужая_попытка_или_неполное_окно_не_должны_давать_ссылку() {
+        use crate::session::teams::peer_find;
+        let s = crossed();
+        assert!(peer_find(&s, 2).is_none());
+        let mut changed = s.clone();
+        changed.trails.company.samples.get_mut(&4).unwrap().window = 4;
+        assert!(peer_find(&changed, 3).is_none());
+        let mut changed = s.clone();
+        changed
+            .trails
+            .company
+            .samples
+            .get_mut(&4)
+            .unwrap()
+            .slots
+            .swap(0, 1);
+        assert!(peer_find(&changed, 3).is_none());
+        let mut changed = s.clone();
+        changed.trails.company.samples.get_mut(&4).unwrap().grant.2 += 1;
+        assert!(peer_find(&changed, 3).is_none());
+        let mut changed = s.clone();
+        changed.trails.company.previous[0].end.attempt = 1;
+        assert!(peer_find(&changed, 4).is_none());
+    }
+
     fn boundary() -> State {
         let mut s = three();
         s.trails.company.others.get_mut(&2).unwrap().playback.paused = false;
