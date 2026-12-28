@@ -62,6 +62,8 @@ struct Record {
     last: Option<Value>,
     watched: Option<Value>,
     terminal: Option<Value>,
+    // Первый подтверждённый блок каждого защитника, максимум по одному на героя.
+    guards: BTreeMap<HeroId, Value>,
 }
 impl Memory {
     pub(in crate::session) fn bind(&mut self, s: &State) {
@@ -84,7 +86,10 @@ impl Memory {
         if row.tick != a.tick()
             || a.result().is_none()
             || s.run()?.mission.is_none()
-            || row.checkpoint.order().is_some()
+            || !matches!(
+                row.checkpoint.order(),
+                None | Some(crate::arena::Order::Mining)
+            )
         {
             return None;
         }
@@ -146,6 +151,18 @@ impl Memory {
                 ..Default::default()
             };
         }
+        for report in &row.member_reports {
+            let Some(block) = a.brace_block(report.hero_id) else {
+                continue;
+            };
+            if report.mastery.brace_hit > 0 && report.mastery.brace_hit <= report.useful.brace_hit {
+                entry.guards.entry(report.hero_id).or_insert_with(|| json!({
+                    "run_id":row.run_id.to_string(), "attempt_id":n.to_string(), "cycle":row.cycle,
+                    "room":row.room, "ticks":row.tick, "hero_id":report.hero_id.get().to_string(),
+                    "block":block
+                }));
+            }
+        }
         let complete = row.room == 3 || !row.member_reports.first()?.won;
         let value = json!({"run_id":row.run_id.to_string(),"attempt_id":n.to_string(),"cycle":row.cycle,"battle":battle,"members":members});
         if value["battle"]["sweep_pair"]["same_plan"] == true {
@@ -167,6 +184,9 @@ impl Memory {
                 old.last = new.last.or(old.last.take());
                 old.watched = new.watched.or(old.watched.take());
                 old.terminal = new.terminal;
+                for (id, guard) in new.guards {
+                    old.guards.entry(id).or_insert(guard);
+                }
             }
         }
         self.bound.retain(|&id, w| {
@@ -189,11 +209,12 @@ impl Memory {
         {
             return;
         }
+        let cycle = view.get("cycle").cloned();
         let matches = |entry: &&Value| {
             entry["run_id"] == run
                 && entry["attempt_id"] == attempt
                 && entry["cycle"].as_u64().is_some_and(|c| c > 0)
-                && view.get("cycle").is_none_or(|c| c == &entry["cycle"])
+                && cycle.as_ref().is_none_or(|c| c == &entry["cycle"])
         };
         let last = record.last.as_ref().filter(matches);
         let watched = record.watched.as_ref().filter(matches);
@@ -212,6 +233,23 @@ impl Memory {
         }
         if let Some(t) = terminal {
             view["cycle"] = t["cycle"].clone();
+            for guard in record.guards.values().filter(matches) {
+                if guard["cycle"] != t["cycle"] {
+                    continue;
+                }
+                if let Some(owner) = view
+                    .get_mut("members")
+                    .and_then(Value::as_array_mut)
+                    .and_then(|rows| {
+                        rows.iter_mut().find(|m| {
+                            m["hero_id"] == guard["hero_id"]
+                                && m["actor_id"] == guard["block"]["actor_id"]
+                        })
+                    })
+                {
+                    owner["first_brace"] = guard.clone();
+                }
+            }
             if let Some(pair) = t["battle"].get("sweep_pair") {
                 view["battle"]["sweep_pair"] = pair.clone();
             }
@@ -268,5 +306,34 @@ mod tests {
         memory.attach(8, 81, &mut view);
         assert_eq!(view["cycle"], 2);
         assert_eq!(view["battle"]["sweep_pair"]["hero_id"], "3");
+    }
+
+    #[test]
+    fn первый_блок_должен_остаться_в_своём_цикле_у_одного_участника() {
+        let mut memory = Memory::default();
+        let battle = json!({"room":3,"ticks":201});
+        let terminal = json!({"run_id":"8","attempt_id":"81","cycle":2,"battle":battle});
+        let guard = json!({"run_id":"8","attempt_id":"81","cycle":2,"room":1,"ticks":111,
+            "hero_id":"1","block":{"actor_id":0,"victim_id":"2","action_id":5,"tick":76,
+            "counter_id":6,"blocked_at":80,"absorbed":2}});
+        let id = HeroId::new(1).unwrap();
+        memory.confirmed.insert(
+            8,
+            Record {
+                attempt: 81,
+                terminal: Some(terminal),
+                guards: BTreeMap::from([(id, guard.clone())]),
+                ..Default::default()
+            },
+        );
+        let mut view = json!({"id":"8","attempt_id":"81","room":3,"battle":battle,"members":[
+            {"hero_id":"2","name":"А","actor_id":101},{"hero_id":"1","name":"А","actor_id":0}]});
+        let mut stale = view.clone();
+        stale["cycle"] = json!(3);
+        memory.attach(8, 81, &mut stale);
+        assert!(stale["members"][1].get("first_brace").is_none());
+        memory.attach(8, 81, &mut view);
+        assert_eq!(view["members"][1]["first_brace"], guard);
+        assert!(view["members"][0].get("first_brace").is_none());
     }
 }

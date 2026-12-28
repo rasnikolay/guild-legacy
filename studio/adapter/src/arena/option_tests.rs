@@ -347,3 +347,35 @@ fn обход_до_личного_удара_должен_оставить_пе�
     let (hit, _) = owner.receive(3, &mut false, false, false, None, &mut Value::Null);
     assert_eq!((hit.hp_loss, owner.brace.remaining), (1, 0));
 }
+
+#[test]
+fn первый_блок_должен_остаться_у_автора_при_передаче_защиты() {
+    let mut a = defense(2).start().unwrap();
+    let author = a.visible.heroes[0].id();
+    let target = a.visible.heroes[1].id();
+    let owner = &mut a.visible.heroes[0];
+    owner.brace.start(7, true, true);
+    owner.brace.tick = 76;
+    owner.useful.brace_hit = 1;
+    for id in [11, 14] {
+        let action = Action {
+            id,
+            actor: if id == 11 { 1 } else { 4 },
+            skill: Move::Counter,
+            victims: vec![101],
+            contact: 80,
+            intent: None,
+            mark: Default::default(),
+        };
+        let (victim, ally) = a.visible.defenders(1, true);
+        let (hit, source) = victim.receive(3, &mut false, false, true, ally, &mut Value::Null);
+        source.record(&mut a.visible, 1, &action, 3 - hit.hp_loss, hit.hp_loss);
+    }
+    let b = a.brace_block(author).unwrap();
+    assert_eq!(
+        (b.action_id, b.counter_id, b.victim_id.0, b.absorbed),
+        (7, 11, target, 2)
+    );
+    assert!(a.brace_block(target).is_none());
+    assert_eq!(a.visible.heroes[0].useful.brace_hit, 1);
+}
