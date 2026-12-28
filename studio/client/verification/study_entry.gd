@@ -1,0 +1,134 @@
+extends SceneTree
+
+# Внешний сценарий для PCK. Только свежая кампания в проверенной песочнице.
+var _game
+var _deadline: int
+var _confirmations: Array[String] = []
+
+
+func _initialize() -> void:
+	_deadline = Time.get_ticks_msec() + 19000
+	_run.call_deferred()
+
+
+func _check(ok: bool, clue: String) -> bool:
+	if not ok:
+		push_error(clue)
+		quit(1)
+	return ok
+
+
+func _wait(page: String) -> bool:
+	while Time.get_ticks_msec() < _deadline:
+		await process_frame
+		if _game.page == "blocked" or not _game.last_error.is_empty():
+			break
+		if not _game.pending.is_empty():
+			OS.delay_msec(2)
+		elif _game.page == page:
+			for frame in 14:
+				await process_frame
+			return _check(_game.page == page and _game.pending.is_empty() and _game.last_error.is_empty(),
+				"Переход не завершён: " + page)
+	return _check(false, "Не открыт экран " + page)
+
+
+func _click(button: Button) -> bool:
+	if not _check(button.is_visible_in_tree() and not button.disabled, "Недоступно действие " + str(button.name)):
+		return false
+	var move := InputEventMouseMotion.new()
+	move.position = button.get_global_rect().get_center()
+	root.push_input(move, true)
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = move.position
+		event.pressed = pressed
+		root.push_input(event, true)
+	return true
+
+
+func _tap(key: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = pressed
+		root.push_input(event, true)
+
+
+func _unspent() -> bool:
+	return _game.snapshot.wins == "1" and _game.snapshot.gold == "5" and _game.snapshot.metal == "2" and _confirmations.is_empty()
+
+
+func _price(skills) -> bool:
+	return skills.is_visible_in_tree() and skills.selected == "training" and skills._commit.is_visible_in_tree() \
+		and skills._preview.has_focus() and not skills._offer.get("key", "").is_empty() \
+		and int(skills._offer.gold) == 5 and int(skills._offer.metal) == 2 \
+		and not skills._offer.effect.is_empty() and skills._detail.text.contains(skills._offer.effect) and _unspent()
+
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var home := OS.get_environment("HOME")
+	if not _check(DisplayServer.get_name() == "headless" and args.size() == 2 and args[1] == "check"
+			and home.begins_with("/private/tmp/gl-20261228-080050/study_entry-") and home.ends_with("/sandbox")
+			and home == home.simplify_path() and home == OS.get_environment("CFFIXED_USER_HOME")
+			and args[0] == home.path_join("gl-studio-study_entry"), "Нужна изолированная проверка"):
+		return
+	var work := DirAccess.open(home)
+	var campaign := DirAccess.open(args[0])
+	if not _check(work != null and campaign != null and not work.is_link(args[0]), "Недоступен тестовый каталог"):
+		return
+	campaign.include_hidden = true
+	if not _check(campaign.get_directories().is_empty() and campaign.get_files() == PackedStringArray([".gl-test"])
+			and not campaign.is_link(args[0].path_join(".gl-test")), "В каталоге нужна только метка проверки"):
+		return
+	var scene := load("res://studio/main.tscn") as PackedScene
+	if not _check(scene != null, "Не загружена обычная сцена"): return
+	_game = scene.instantiate()
+	_game.studio_root = args[0].path_join("r02-studio-v4")
+	_game.muted = true
+	root.add_child(_game)
+	if not await _wait("home"): return
+	if not _check(_game.snapshot.wins == "0", "Нужна новая кампания"): return
+	if not _click(_game.get_node("Home")._buttons.begin): return
+	if not await _wait("map"): return
+	if not _click(_game.get_node("Map")._depart): return
+	if not await _wait("fight"): return
+	_tap(KEY_4)
+	if not await _wait("receipt"): return
+	var receipt = _game.get_node("Receipt")
+	if not _check(_unspent() and receipt.research_id == "training", "Первый итог должен предложить доступное улучшение"): return
+	var progress = _game.get_node("Progress")
+	progress.skill_requested.connect(func(request: Dictionary):
+		if request.op == "confirm":
+			_confirmations.append(request.key)
+	)
+	var develop: Button = receipt.get_node("%Develop")
+	receipt.get_node("%Scroll").ensure_control_visible(develop)
+	await process_frame
+	if not _click(develop): return
+	if not await _wait("progress"): return
+	var skills = progress._skills
+	if not _check(_price(skills) and not skills._current.training and not skills._actions.sweep.available,
+			"Первый просмотр должен показать цену до списания"): return
+	var old: String = skills._offer.key
+	_tap(KEY_ESCAPE)
+	if not await _wait("progress"): return
+	if not _check(_unspent() and skills._offer.is_empty() and skills.selected == "training"
+			and not skills._current.training and not skills._commit.visible, "Отмена должна сохранить средства и выбор"): return
+	if not _click(skills._preview): return
+	if not await _wait("progress"): return
+	if not _check(_price(skills) and skills._offer.key != old, "Нужен повторный просмотр с новым ключом"): return
+	var fresh: String = skills._offer.key
+	if not _click(skills._commit): return
+	if not await _wait("progress"): return
+	if not _check(_confirmations == [fresh] and _game.snapshot.gold == "0" and _game.snapshot.metal == "0"
+			and _game.snapshot.wins == "1" and skills._current.training and skills._offer.is_empty(),
+			"Должно пройти одно подтверждение по свежей цене"): return
+	if not _click(skills._tabs[skills.CATEGORIES.find("secondary")]): return
+	if not _check(skills.selected == "sweep" and skills._actions.sweep.available
+			and skills._preview.is_visible_in_tree() and not skills._preview.disabled,
+			"Должна открыться проверка нового действия"): return
+	print("GL_STUDY_ENTRY_CHECK_OK")
+	quit(0)
