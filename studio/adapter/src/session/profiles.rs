@@ -148,7 +148,17 @@ fn detail(s: &State) -> String {
 }
 
 impl Session {
+    // До явного открытия не возвращаем старый снимок даже при повторном Esc.
+    pub(super) fn check_selection(&mut self) -> bool {
+        if !self.profiles.unavailable {
+            self.profiles.unavailable = !matches!(self.profiles.library.selected(), Ok(id) if id == self.profiles.selected)
+                || !matches!(self.store.read(), Ok(Some(state)) if state == self.state);
+        }
+        !self.profiles.unavailable
+    }
+
     pub(super) fn catalogue(&mut self, message: &str) -> Result<Value, String> {
+        self.check_selection();
         let ids = self.profiles.library.list()?;
         self.open_page(Page::Saves)?;
         let list = &mut self.profiles;
@@ -187,7 +197,8 @@ impl Session {
     fn saves_reply(&self, message: &str, preview: Value) -> Value {
         self.reply(
             "saves",
-            json!({"rows":self.profiles.rows,"preview":preview,"message":message}),
+            json!({"rows":self.profiles.rows,"preview":preview,"message":message,
+                   "requires_selection":self.profiles.unavailable}),
         )
     }
 
@@ -216,6 +227,8 @@ impl Session {
     fn select_copy(&mut self, id: String, state: State) -> Result<Value, String> {
         let store = self.profiles.library.slot(&id)?;
         let live = super::runs::Live::restore(&state)?;
+        // Даже при ошибке синхронизации указатель уже мог смениться.
+        self.profiles.unavailable = true;
         self.profiles.library.select(&id)?;
         self.live = live;
         self.profiles.selected = id;
@@ -235,6 +248,9 @@ impl Session {
         let destination = self.profiles.library.destination()?;
         let number = destination.strip_prefix("next-").ok_or(STALE)?;
         self.catalogue("")?;
+        if self.profiles.unavailable {
+            return self.catalogue(NEED_CHOICE);
+        }
         let note = format!(
             "Продолжение №{number} откроется во дворе. Исходная кампания останется доступна в прежней версии. Прогресс копий раздельный. Выберите действие заново."
         );
@@ -307,6 +323,9 @@ impl Session {
         if self.profiles.preview.is_some() {
             return match request {
                 CancelCopy => {
+                    if !self.check_selection() {
+                        return self.catalogue(NEED_CHOICE);
+                    }
                     self.profiles.preview = None;
                     self.profiles.continuation = None;
                     Ok(self.saves_reply("Создание копии отменено.", json!({})))
@@ -318,6 +337,9 @@ impl Session {
                         .as_ref()
                         .is_some_and(|(k, _)| *k == key) =>
                 {
+                    if self.profiles.continuation.is_some() && !self.check_selection() {
+                        return self.catalogue(CHANGED);
+                    }
                     let (_, state) = self.profiles.preview.take().ok_or(STALE)?;
                     self.insert_copy(state)
                 }
@@ -333,6 +355,7 @@ impl Session {
             Open { key } => {
                 let (id, state) = self.checked_entry(&key)?;
                 self.select_copy(id, state)
+                    .or_else(|_| self.catalogue(NEED_CHOICE))
             }
             Backup { key } => {
                 let entry = self.entry(&key)?;

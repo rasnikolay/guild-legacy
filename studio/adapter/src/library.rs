@@ -20,6 +20,8 @@ const MAX_ID: u64 = 25; // slot- и до 20 цифр u64
 
 pub struct Library {
     root: PathBuf,
+    #[cfg(test)]
+    pub(crate) fail_selection_sync: std::sync::atomic::AtomicBool,
 }
 
 impl Library {
@@ -31,7 +33,11 @@ impl Library {
         let root: PathBuf = root.components().collect();
         fs::create_dir_all(&root).map_err(access)?;
         check_dir(&root)?;
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            #[cfg(test)]
+            fail_selection_sync: std::sync::atomic::AtomicBool::new(false),
+        })
     }
 
     /// Отсутствие настройки означает первый запуск. Ошибку чтения решает сеанс.
@@ -151,6 +157,13 @@ impl Library {
         temp.write_all(id.as_bytes()).map_err(access)?;
         temp.as_file().sync_all().map_err(access)?;
         temp.persist(path).map_err(|error| access(error.error))?;
+        #[cfg(test)]
+        if self
+            .fail_selection_sync
+            .swap(false, std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(INVALID.into());
+        }
         self.sync_root()
     }
 

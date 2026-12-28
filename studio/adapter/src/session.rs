@@ -410,7 +410,9 @@ impl Session {
         {
             return Err("Вернитесь в гильдию, чтобы изменить подготовку.".into());
         }
-        if self.profiles.unavailable || self.page == Page::Saves && !matches!(request, Home) {
+        if self.profiles.unavailable
+            || self.page == Page::Saves && (!matches!(request, Home) || !self.check_selection())
+        {
             return self.profile_request(request);
         }
         if self.live.storage_hold {
@@ -993,9 +995,10 @@ impl Session {
         };
         let mut reply = json!({"ok":true,"page":page,"home":home});
         reply["view"] = view;
-        if !self.profiles.unavailable {
-            focus::home(&self.state, self.selected_hero, page, &mut reply["home"]);
+        if self.profiles.unavailable {
+            return reply;
         }
+        focus::home(&self.state, self.selected_hero, page, &mut reply["home"]);
         if page == "map" {
             reply["view"]["sharpen_return_enabled"] = true.into();
             reply["view"]["sweep_watch_enabled"] = true.into();

@@ -77,7 +77,7 @@ fn отмена_должна_оставить_исходную_кампанию(
 }
 
 #[test]
-fn изменённый_источник_не_должен_создавать_продолжение() {
+fn выбор_при_изменённом_источнике_не_должен_создавать_продолжение() {
     let (tmp, _, mut game) = ready();
     let request = preview(&mut game);
     let mut other = Session::open(tmp.path()).unwrap();
@@ -85,7 +85,8 @@ fn изменённый_источник_не_должен_создавать_п
         dispatch(&mut other, 4, 0, ["1", "", "", "", ""])["ok"],
         true
     );
-    assert_eq!(game.request(request)["page"], "saves");
+    let response = game.request(request);
+    require_selection(&mut game, &response);
     assert_eq!(Session::open(tmp.path()).unwrap().state, other.state);
     assert!(!tmp.path().join("next-1").exists());
 }
@@ -199,4 +200,74 @@ fn продолжение_должно_выдать_одну_награду_по
             .unwrap(),
         Some(s)
     );
+}
+
+fn require_selection(game: &mut Session, reply: &Value) {
+    assert_eq!(reply["page"], "saves");
+    assert_eq!(reply["view"]["requires_selection"], true);
+    assert_eq!(reply["home"], json!({}));
+    assert!(
+        reply["view"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["current"] == false)
+    );
+    assert_eq!(game.request(json!({"op":"map"}))["ok"], false);
+    assert!(game.pulse(1).is_err());
+    assert_eq!(game.request(json!({"op":"home"}))["page"], "saves");
+}
+
+#[test]
+fn выбор_после_замены_должен_блокировать_возврат_при_ошибке_синхронизации() {
+    let (tmp, s, mut game) = ready();
+    let request = preview(&mut game);
+    game.profiles
+        .library
+        .fail_selection_sync
+        .store(true, Ordering::Relaxed);
+    let response = game.request(request.clone());
+    require_selection(&mut game, &response);
+    assert_eq!(game.request(request)["ok"], false);
+    let restored = Session::open(tmp.path()).unwrap();
+    assert_eq!(restored.profiles.selected, "next-1");
+    assert_eq!(restored.state, s);
+    let key = game.request(json!({"op":"saves"}))["view"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["number"] == "Продолжение №1")
+        .unwrap()["key"]
+        .clone();
+    assert_eq!(game.request(json!({"op":"open","key":key}))["page"], "home");
+    assert_eq!(game.profiles.selected, "next-1");
+    assert!(!tmp.path().join("next-2").exists());
+}
+
+#[test]
+fn выбор_при_отмене_должен_учитывать_изменение_источника() {
+    let (tmp, _, mut game) = ready();
+    let _ = preview(&mut game);
+    let mut other = Session::open(tmp.path()).unwrap();
+    assert_eq!(
+        dispatch(&mut other, 4, 0, ["1", "", "", "", ""])["ok"],
+        true
+    );
+    let response = game.request(json!({"op":"cancel_copy"}));
+    require_selection(&mut game, &response);
+    assert_eq!(Session::open(tmp.path()).unwrap().state, other.state);
+}
+
+#[test]
+fn выбор_при_выходе_должен_учитывать_смену_указателя_после_отмены() {
+    let (_tmp, s, mut game) = ready();
+    let _ = preview(&mut game);
+    assert_eq!(
+        game.request(json!({"op":"cancel_copy"}))["view"]["requires_selection"],
+        false
+    );
+    let id = game.profiles.library.insert(&s).unwrap();
+    game.profiles.library.select(&id).unwrap();
+    let response = game.request(json!({"op":"home"}));
+    require_selection(&mut game, &response);
 }
