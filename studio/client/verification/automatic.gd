@@ -60,8 +60,10 @@ func _run() -> void:
 	screen._restore(item.id)
 	_check(_calls.back() == {"op":"sort_return", "id":item.id}, "Возврат должен сохранить строковый номер")
 	view.sort_offer = {"rows":[{"id":item.id, "title":item.title, "reason":"Возврат", "keep":true, "value":"−3"}],
+		"item_id":item.id, "metal_after":"4", "focus_after":{"id":"a","title":"Цель","missing_gold":0,"missing_metal":2},
 		"count":1, "metal":3, "key":"restore", "message":"Вернуть?"}
 	_bag.present(view)
+	_check(screen._heading.text.contains("останется 4") and screen._hint.text.contains("2 металла"), "Проба должна показать остаток и нехватку")
 	_check(screen._confirm.text.contains("3") and _calls.size() == 5, "Цена должна быть видна до возврата")
 	screen._confirm.pressed.emit()
 	screen._confirm.pressed.emit()
@@ -70,7 +72,9 @@ func _run() -> void:
 	item.returned = true
 	item.reason = "Уже возвращено"
 	view.metal = "4"
+	view.focus_id = item.id
 	_bag.present(view)
+	_check(screen._notice.text.contains(item.id) and screen._notice.text.contains("4") and not screen._hint.text.contains("Цель"), "Возврат должен показывать свежий остаток без прежней цели")
 	var button: Button = screen._list.get_child(0).get_child(2)
 	_check(button.disabled and screen._balance.text.contains("4"), "Повторный возврат должен быть заблокирован")
 	screen.leave()

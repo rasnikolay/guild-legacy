@@ -108,7 +108,11 @@ func present(view: Dictionary) -> void:
 	if not _recent.is_empty():
 		_history = _history.filter(func(row: Dictionary): return row.id in _recent)
 	_offer = view.get("sort_offer", {})
+	var restored: bool = _operation == "sort_confirm" and not _record.is_empty() and _offer.is_empty() and view.get("focus_id") == _record and view.get("code") != "changed"
 	var stale := false
+	if not _record.is_empty() and not _offer.is_empty() and _offer.has("item_id") and _offer.item_id != _record:
+		stale = true
+		_offer = {}
 	if not _quality.is_empty() and not _offer.is_empty():
 		stale = _saved != view.rules or not _history.any(func(entry):
 			return entry.id == _source_id and entry.get("quality_key") == _quality and not keep_caption(entry).is_empty())
@@ -130,6 +134,8 @@ func present(view: Dictionary) -> void:
 		_page = 0
 	_render()
 	_notice.text = view.message if _offer.is_empty() else _offer.message
+	if restored:
+		_notice.text = "Вещь №%s возвращена. В казне осталось металла · %s." % [view.focus_id, view.metal]
 	if stale:
 		_notice.text = "Квитанция или правила изменились. Проверьте отчёт заново."
 	_back.grab_focus()
@@ -173,6 +179,13 @@ func _render() -> void:
 		_heading.text = "Возврат · стоимость %d ед. металла" % int(_offer.metal)
 		_confirm.text = "Вернуть вещь за %d ед. металла" % int(_offer.metal)
 		_hint.text = "В сумку вернётся тот же экземпляр с прежней заточкой. Изменения правил не сохранятся."
+		if _offer.get("item_id") == _record and _offer.get("metal_after") is String:
+			_heading.text = "Возврат №%s · металл −%d · останется %s" % [_record, int(_offer.metal), _offer.metal_after]
+			if _offer.get("focus_after") is Dictionary:
+				var goal: Dictionary = _offer.focus_after
+				_hint.text = "После возврата для цели «%s» не хватает %d золота и %d металла. Правила не изменятся." % [goal.title, int(goal.missing_gold), int(goal.missing_metal)]
+				if int(goal.missing_gold) == 0 and int(goal.missing_metal) == 0:
+					_hint.text = "После возврата средств на «%s» достаточно. Оплата отдельно." % goal.title
 	_draw_page()
 
 
