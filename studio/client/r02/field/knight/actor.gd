@@ -22,6 +22,10 @@ static var _fleece_edge := PackedVector2Array([Vector2(-10, -5), Vector2(-4, -10
 		Vector2(4, -5), Vector2(2, -7), Vector2(-2, -6), Vector2(-5, -7), Vector2(-6, -4)])
 static var _scales_edge := PackedVector2Array([Vector2(-6, 6), Vector2(-2, 9),
 		Vector2(2, 7.5), Vector2(6, 9), Vector2(10, 5)])
+# Follow the vamp of boot.svg in sole coordinates, above the welt.
+static var _vamp := PackedVector2Array([Vector2(0, -4.1), Vector2(5.7, -4.9),
+		Vector2(8.2, -3.95), Vector2(8.65, -2.35), Vector2(6.1, -1.3),
+		Vector2(0.5, -0.5)])
 static var _cuff_edge := PackedVector2Array([Vector2(-4, -2), Vector2(-2, -3.4),
 		Vector2(1, -2), Vector2(4, -3.5)])
 
@@ -753,6 +757,10 @@ func _stepping_leg(foot: Vector4, near_side: bool) -> void:
 	_line(hip + Vector2(-2, 0), knee + Vector2(-2, 0), 2.4, Color("#714135"))
 	_axes(boot, foot.w)
 	_paint(BOOT, Rect2(-5.4, -8.0, 15.0, 10.1), Color.WHITE if _boots else Color("#b28266"))
+	if _boots_trim == BOOTS_TRIM["m"]:
+		draw_colored_polygon(_vamp, HIDE * _tint)
+		_line(Vector2(1, -3.3), Vector2(5.6, -3.9), 1.8, RUST)
+		_line(Vector2(5.6, -3.9), Vector2(7.7, -3.1), 1.2, BRONZE)
 	_plate(knee, ankle, 1.02 if near_side else 0.92)
 	# The cuff sits over the greave. The sole and its pivot stay fixed.
 	if _boots_trim != Vector2.ZERO:
