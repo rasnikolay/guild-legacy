@@ -59,9 +59,18 @@ pub struct SweepPair {
 pub(super) struct Volley {
     hits: Arc<Vec<VolleyHit>>,
     remaining: Option<Arc<[Remaining]>>,
+    plan_order: Option<Arc<[u32]>>,
 }
 
 impl Volley {
+    /// Тактическая очередь сортируется по ID. В плане порядок целей
+    /// может отличаться. Запоминаем его только в этом случае.
+    pub fn remember_order(&mut self, targets: &[Foe]) {
+        if !targets.is_sorted_by_key(|f| f.base.id) {
+            self.plan_order = Some(targets.iter().map(|f| f.base.id).collect());
+        }
+    }
+
     pub fn record(&mut self, action: &Action, victim_id: u32, hit: Contact) {
         if action.skill == Move::Power && action.contact < COOLDOWN_TICKS {
             Arc::make_mut(&mut self.hits).push(VolleyHit::contact(action, victim_id, hit));
@@ -80,16 +89,18 @@ impl Volley {
         {
             return;
         }
-        self.remaining = Some(
-            targets
+        let after = |foe: &Foe| Remaining {
+            id: foe.base.id,
+            hp: foe.health.hp,
+            shield: foe.health.shield,
+        };
+        self.remaining = match self.plan_order.take() {
+            Some(ids) => ids
                 .iter()
-                .map(|foe| Remaining {
-                    id: foe.base.id,
-                    hp: foe.health.hp,
-                    shield: foe.health.shield,
-                })
+                .map(|id| targets.iter().find(|f| f.base.id == *id).map(after))
                 .collect(),
-        );
+            None => Some(targets.iter().map(after).collect()),
+        };
     }
 }
 
@@ -110,7 +121,8 @@ impl Arena {
         &self.visible.volley.hits
     }
 
-    /// Итог начального залпа после эффектов шага. До его завершения — None.
+    /// Итог начального залпа после эффектов шага в порядке целей плана,
+    /// включая выбывших. До его завершения — None.
     pub fn volley_remaining(&self) -> Option<&[Remaining]> {
         self.visible.volley.remaining.as_deref()
     }

@@ -202,7 +202,9 @@ impl Arena {
         }
         plan.assign_pairs(&mut heroes);
         let tactical = plan.tactical();
+        let mut volley = volley::Volley::default();
         if tactical {
+            volley.remember_order(&targets);
             targets.sort_unstable_by_key(|e| e.base.id);
         }
         for hero in &mut heroes {
@@ -212,7 +214,7 @@ impl Arena {
         let visible = Snapshot {
             retinue: plan.room == ENCOUNTERS
                 && plan.scenario.as_ref().is_some_and(Scenario::retinue),
-            volley: Default::default(),
+            volley,
             moment: None,
             last_break: None,
             heroes,
