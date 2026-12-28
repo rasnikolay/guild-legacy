@@ -56,6 +56,7 @@ var mineral := false
 var pair_side := 0.0
 var gait := 1.0
 var dash := Vector2.ZERO
+var sidestep := 0.0
 
 
 func _ready() -> void:
@@ -270,6 +271,10 @@ func _leg(m: Motion, pair: int, side: float) -> void:
 		var offset := 0.0 if early else 0.18
 		var s := smoothstep((0.16 if out else 0.06)+offset,0.82+offset,_phase)
 		foot += dash * (s - root) * (1.0 if out else -1.0)
+		if out and sidestep != 0.0:
+			# Cancel the body's lateral drift until this leg actually lifts.
+			# The outside pair opens wider, then plants before the claw lands.
+			foot.y += sidestep * ((1.0 + 0.24 * side * signf(sidestep)) * sin(PI * s) - sin(PI * _phase))
 		lift += 5.9 * sin(PI * s)
 	if pair == 0:
 		lift += 13.0 * m.raise + 6.0 * m.recoil

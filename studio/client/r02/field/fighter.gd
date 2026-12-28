@@ -385,10 +385,14 @@ func advance(destination: Vector2, phase: float, preparing: bool, skill: String)
 				smoothstep(0.12, 0.74, step), smoothstep(0.35, 1.0, step))
 	else:
 		_model.dash = (destination - home) / _model.scale.x
+	var sidestep := 0.0
+	if preparing and _threat == "flank":
+		sidestep = 10.0 if home.y >= 390 else -10.0
+	if not _hero and not _armored:
+		_model.sidestep = sidestep / _model.scale.x
 	if preparing:
 		position = home.lerp(destination, smoothstep(0.18, 1.0, t))
-		if _threat == "flank":
-			position.y += (10.0 if home.y >= 390 else -10.0) * sin(PI * t)
+		position.y += sidestep * sin(PI * t)
 		if skill != "basic":
 			_charge = smoothstep(0.0, 0.65, t)
 		_model.pose("windup", t, facing)

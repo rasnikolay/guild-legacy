@@ -621,6 +621,12 @@ func _contact(foot: Vector4) -> void:
 	var density := (1.0 - foot.z * 0.095) * (1.0 - absf(foot.w))
 	for i: int in range(5):
 		_disc(Vector2.ZERO, 9.0 - i, Color(0.035, 0.028, 0.047, 0.25 * density))
+	if tailored and _action in ["windup", "strike", "cover"] and foot.z < 2.0:
+		# A compressed edge shadow moves with the planted toe or heel.
+		var pivot := 5.4 if foot.w > 0 else -3.8
+		var pressure := (1.0 - smoothstep(0.0, 2.0, foot.z)) * maxf(_load, maxf(_drive, _absorb))
+		_line(Vector2(pivot - 4, 3), Vector2(pivot + 4, 3), 5, Color(OUTLINE, pressure * 0.85))
+		_line(Vector2(pivot - 2, 6), Vector2(pivot + 5, 6), 2.6, Color(LIGHT, pressure * 0.68))
 
 
 func _stepping_leg(foot: Vector4, near_side: bool) -> void:
