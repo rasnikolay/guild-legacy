@@ -46,24 +46,59 @@ static func _stagger(member: Dictionary, members: Array, ticks: int) -> String:
 		tick, member.name, ATTACKS[hit.by_attack], target, due]
 
 
-static func _guard(row: Dictionary, members: Array, ticks: int) -> String:
+static func _guard_target(row: Dictionary, members: Array, ticks: int) -> Dictionary:
+	if not row.get("facts") is Dictionary:
+		return {}
 	var hit: Variant = row.facts.get("best_guard")
 	if (not hit is Dictionary or not _linked(hit, ticks) or hit.tick < 76
 			or hit.get("by_attack") not in ["cover", "brace_hit"]):
-		return ""
+		return {}
 	var victim := _recipient(members, hit)
 	if victim.is_empty() or victim.hero_id == row.hero_id:
-		return ""
+		return {}
 	for key in ["absorbed", "blocked", "hp_loss"]:
 		if typeof(hit.get(key)) not in [TYPE_INT, TYPE_FLOAT] or int(hit[key]) != hit[key]:
-			return ""
+			return {}
 	var absorbed := int(hit.get("absorbed", -1))
 	var blocked := int(hit.get("blocked", -1))
 	var loss := int(hit.get("hp_loss", -1))
 	if absorbed not in [1, 2] or blocked < absorbed or loss < 0:
+		return {}
+	if hit.by_attack == "cover":
+		# Запуск и список зарядов не подтверждают расход по союзнику.
+		var room := counter(row, "room")
+		if (row.facts.get("secondary") != "cover" or counter(row.get("useful"), "cover") <= 0
+				or room < 1 or counter(victim, "room") != room
+				or counter(victim, "blocked") < blocked or counter(victim, "damage_taken") < loss
+				or _recipient(members, {"victim_id":row.hero_id}).is_empty()):
+			return {}
+	return victim
+
+
+static func _guard(row: Dictionary, members: Array, ticks: int) -> String:
+	var victim := _guard_target(row, members, ticks)
+	if victim.is_empty():
 		return ""
+	var hit: Dictionary = row.facts.best_guard
+	if hit.by_attack == "cover":
+		return "Шаг %d · Прикрытие · %s №%s → %s №%s. Поглощено %d из %d блока удара. Потеря здоровья %d." % [
+			hit.tick, row.name, row.hero_id, victim.name, victim.hero_id, hit.absorbed, hit.blocked, hit.hp_loss]
 	return "Шаг %d · %s защищает героя %s. Блок %d, из него %d — %s. Потеря здоровья %d." % [
-		hit.tick, row.name, victim.name, blocked, absorbed, ATTACKS[hit.by_attack], loss]
+		hit.tick, row.name, victim.name, hit.blocked, hit.absorbed, ATTACKS[hit.by_attack], hit.hp_loss]
+
+
+# Вкладка получателя показывает источник части блока, без второго зачёта.
+static func _received_cover(row: Dictionary, members: Array, ticks: int) -> PackedStringArray:
+	var lines := PackedStringArray()
+	for author in members:
+		var victim := _guard_target(author, members, ticks)
+		if victim.is_empty() or victim.hero_id != row.hero_id:
+			continue
+		var hit: Dictionary = author.facts.best_guard
+		if hit.by_attack == "cover":
+			lines.append("Шаг %d · Прикрытие от %s №%s · поглощено %d из %d блока удара" % [
+				hit.tick, author.name, author.hero_id, hit.absorbed, hit.blocked])
+	return lines
 
 
 static func _reply(facts: Dictionary, ticks: int) -> String:
@@ -134,7 +169,7 @@ static func skill_note(row: Dictionary, goal: String) -> String:
 
 static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0,
 		links: Variant = null) -> PackedStringArray:
-	var lines := PackedStringArray()
+	var lines := _received_cover(row, members, ticks)
 	var f: Dictionary = row.facts if row.get("facts") is Dictionary else {}
 	var reply := _reply(f, ticks)
 	if not reply.is_empty():
