@@ -1,10 +1,11 @@
 use guild_studio::{Legacy, arena::Arena, progress, smith, wire};
 use guild_systems::{
-    campaign::{Command, ENCOUNTERS, FOUNDER, State},
+    campaign::{Command, ENCOUNTERS, Error, FOUNDER, State},
     forge::{self, Action, ForgeError, Preview},
     growth::PersonalChoice,
     ids::ItemId,
     inventory::{Equipment, Item, Slot, Source},
+    loadouts::{Plan, Preset},
     treasury::Amount,
 };
 use sha2::{Digest, Sha256};
@@ -38,6 +39,20 @@ fn blade(s: &State) -> &Item {
 
 fn offer(s: &State, id: ItemId, action: Action) -> Result<Preview, ForgeError> {
     forge::preview(&s.inventory, &s.treasury, s.revision, id, action)
+}
+
+// Старый клинок остаётся защищённым, пока явно не обновили первый набор.
+fn release_previous(s: &State, old: ItemId) -> State {
+    let salvage = offer(s, old, Action::Salvage).unwrap();
+    assert!(matches!(
+        s.apply(s.revision, Command::Forge(Box::new(salvage))),
+        Err(Error::Invalid(
+            "Вещь нужна сохранённому набору. Сначала измените набор."
+        ))
+    ));
+    let name = &s.loadouts[0].get(Preset::First).name;
+    let update = Plan::new(s, FOUNDER, Preset::First, Some(name)).unwrap();
+    save(s, Command::Loadout(Box::new(update)))
 }
 
 fn forge(s: &State, id: ItemId, action: Action) -> State {
@@ -124,6 +139,8 @@ fn разбор_запасов_должен_оплатить_три_ступен
     }
     let id = blade(&s).id();
     let before = s.last.unwrap().steps;
+    let old = s.loadouts[0].get(Preset::First).slots[Slot::Blade as usize].unwrap();
+    s = release_previous(&s, old);
     let spares: Vec<_> = s.inventory.storage().iter().map(Item::id).collect();
     for spare in spares {
         s = forge(&s, spare, Action::Salvage);
@@ -181,6 +198,7 @@ fn разбор_после_переноса_v3_должен_сохранить_�
         .unwrap()
         .id();
     let s = save(&s, Command::Equip(weak));
+    let s = release_previous(&s, original);
     let s = forge(&s, original, Action::Salvage);
     let s = forge(&s, reward, Action::Salvage);
     let lost = expedition(&s, 4, true);
