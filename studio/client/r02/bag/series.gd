@@ -52,7 +52,7 @@ static func report(row: Dictionary) -> Dictionary:
 		return {}
 	var income: Variant = row.get("income")
 	var attempt: String = row.get("attempt_id", "")
-	if row.has("won") and (attempt.is_empty() or not row.has("assignment_id") or not row.has("cycles")):
+	if attempt.is_empty() or not row.has("assignment_id") or (row.has("won") and not row.has("cycles")):
 		return {}
 	var item: String = row.get("find_id", "")
 	var ids := []
@@ -73,3 +73,36 @@ static func report(row: Dictionary) -> Dictionary:
 	return {"assignment_id":id, "attempt_id":attempt, "slots":slots.duplicate(), "item":item, "ids":ids,
 		"cycles":income.cycles if income is Dictionary else row.cycles, "title":row.title,
 		"total":income.wins if income is Dictionary else "1"}
+
+
+static func current_report(saved: Dictionary, home: Dictionary) -> Dictionary:
+	var current := {}
+	for row in home.get("reports", []) + home.get("runs", []):
+		if row.id == saved.assignment_id:
+			if not current.is_empty():
+				return {}
+			current = report(row)
+	if current.is_empty() or current.slots != saved.slots or current.ids.is_empty() != saved.ids.is_empty():
+		return {}
+	if saved.ids.is_empty():
+		return current if current.attempt_id == saved.attempt_id and current.item == saved.item else {}
+	var extra := int(current.total) - int(saved.total)
+	var elapsed := int(current.cycles) - int(saved.cycles)
+	if extra < 0 or elapsed < extra or (elapsed == 0 and current.attempt_id != saved.attempt_id):
+		return {}
+	var shared := mini(saved.ids.size(), 12 - extra)
+	if shared <= 0 or current.ids.size() != shared + extra or current.ids.slice(0, shared) != saved.ids.slice(saved.ids.size() - shared):
+		return {}
+	return current
+
+
+static func resolve(saved: Dictionary, home: Dictionary, groups: Array) -> Dictionary:
+	var current := current_report(saved, home)
+	if current.is_empty() or saved.ids.is_empty():
+		return current
+	for group in groups:
+		if group.assignment_id == saved.assignment_id:
+			if group.get("attempt_id") != current.attempt_id or group.get("slots") != saved.slots or group.get("cycles") != current.cycles or group.total != current.total or group.recent_ids != current.ids:
+				return {}
+			return current
+	return {}

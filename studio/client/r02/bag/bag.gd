@@ -34,6 +34,9 @@ var _update_source := {}
 var _ordinary := {}
 var _base_filter := 0
 var _source := -1
+var _list_source := {}
+var _only_receipt := ""
+var _refresh_find := false
 var _sort := OptionButton.new()
 var _filters := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
@@ -234,7 +237,7 @@ func _show_rules() -> void:
 		return
 	_remember()
 	_stage.hide()
-	_automatic.open(_sorting, _recent_ids())
+	_automatic.open(_sorting, [_only_receipt] if not _only_receipt.is_empty() else _recent_ids())
 
 
 func _hide_rules() -> void:
@@ -296,6 +299,66 @@ func restore_context(saved: Dictionary) -> void:
 	_chosen = saved.chosen.duplicate()
 
 
+func open_list_find(saved: Dictionary, home: Dictionary, view: Dictionary) -> bool:
+	var current := Series.resolve(saved, home, view.get("groups", []))
+	if current.is_empty() or home.get("storage_hold", false):
+		return false
+	var found: bool = view.rows.any(func(row): return row.id == saved.item)
+	var receipt: bool = view.get("history", []).any(func(entry): return entry.id == saved.item and not entry.returned)
+	if not found and (not receipt or saved.ids.is_empty() or not view.has("rules")):
+		return false
+	begin(false, false)
+	_list_source = saved.duplicate(true)
+	if not saved.ids.is_empty():
+		_sources = [{"assignment_id":saved.assignment_id, "ids":saved.ids.duplicate(),
+			"caption":"%s №%s · последние %d из %s" % [saved.title, saved.assignment_id, saved.ids.size(), saved.total]}]
+		_source = 0
+	if found:
+		view.focus_id = saved.item
+	else:
+		_only_receipt = saved.item
+		_search.text = "№" + saved.item
+		_report = true
+	return true
+
+
+func income_changed(home: Dictionary) -> void:
+	if _list_source.is_empty() or _source < 0 or _pending or not _offer.is_empty() or _picking:
+		return
+	var current := Series.current_report(_list_source, home)
+	if current.is_empty():
+		_latest = []
+	elif current.ids == _list_source.ids:
+		return
+	else:
+		_latest = [{"assignment_id":current.assignment_id, "ids":current.ids}]
+	_build_sources()
+	_fresh.tooltip_text = _update_source.get("text", "")
+	if not _fresh.tooltip_text.is_empty():
+		_message.text = _fresh.tooltip_text + " · прежний выбор сохранён."
+
+
+func check_list_source(view: Dictionary, home: Dictionary) -> void:
+	if _list_source.is_empty() or _source < 0:
+		return
+	var current := Series.resolve(_list_source, home, view.get("groups", []))
+	if current.is_empty():
+		view.groups = []
+		view.message = "Источник изменился. Вернитесь к итогам."
+	elif _refresh_find and view.get("code") != "changed":
+		_list_source = current
+		_sources = [{"assignment_id":current.assignment_id, "ids":current.ids.duplicate(),
+			"caption":"%s №%s · последние %d из %s" % [current.title, current.assignment_id, current.ids.size(), current.total]}]
+		_source = 0
+		for id in _chosen.keys():
+			if id not in current.ids:
+				_chosen.erase(id)
+		if not _only_receipt.is_empty():
+			_search.clear()
+			_only_receipt = ""
+	_refresh_find = false
+
+
 func open_recent(ids: Array) -> void:
 	begin(false, false)
 	_recent = ids.duplicate()
@@ -305,6 +368,9 @@ func open_recent(ids: Array) -> void:
 
 
 func begin(new_only: bool, picking: bool) -> void:
+	_list_source = {}
+	_refresh_find = false
+	_only_receipt = ""
 	_reference.reset()
 	_pin_id = ""
 	_excluded.clear()
@@ -574,6 +640,14 @@ func _change_source(index: int) -> void:
 		_filter(index)
 		return
 	if index == start + _sources.size() and _source >= 0 and _update_source.has("entry"):
+		if not _list_source.is_empty():
+			_refresh_find = true
+			_fresh.select(start + _source)
+			_send({"op":"bag"})
+			return
+		if not _only_receipt.is_empty():
+			_search.clear()
+			_only_receipt = ""
 		_sources[_source] = _update_source.entry
 		for id in _chosen.keys():
 			if id not in _recent_ids():
@@ -875,6 +949,8 @@ func _summary() -> void:
 	_back.text = "Отмена   Esc" if reviewing else "Назад   Esc"
 	if _source >= 0 and not reviewing and not _picking:
 		_back.text = "К сумке   Esc"
+	if not _list_source.is_empty() and not reviewing and not _picking:
+		_back.text = "К итогам   Esc"
 	_forge.visible = not reviewing
 	_pin.visible = (_pin_enabled or (_rows.has(_selected) and _can_release(_rows[_selected]))) and not reviewing and not _picking
 	_forge.size.x = 184 if _pin.visible else 378
@@ -1086,7 +1162,7 @@ func _leave() -> void:
 		_send({"op":"bag"})
 	elif _picking:
 		_cancel_picker()
-	elif _source >= 0:
+	elif _source >= 0 and _list_source.is_empty():
 		_restore_ordinary()
 	else:
 		close_requested.emit()

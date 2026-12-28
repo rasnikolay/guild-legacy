@@ -17,6 +17,8 @@ var _after_settle := {}
 var _live_dirty := false
 var _report_id := ""
 var _from_reports := false
+var _list_find := {}
+var _return_list := false
 var _report_item := ""
 var _retry_slots := []
 var _remaining := {}
@@ -67,6 +69,7 @@ func _ready() -> void:
 	get_tree().root.close_requested.connect(_quit)
 	$Outdoors.home = true
 	$Ambience.set_muted(muted)
+	$Home.reports.find_requested.connect(_open_list_find)
 	$Home.reports.selected.connect(_read_report)
 	$Home.runs.observe.connect(_observe)
 	$Home.runs.inspect_bonus.connect(_read_report)
@@ -185,6 +188,8 @@ func _settled(answer: Dictionary) -> void:
 				_desired_run = {}
 	elif page == "map":
 		$Map.refresh_live(snapshot)
+	elif page == "bag" and _return_list:
+		$Bag.income_changed(snapshot)
 	if page == "progress":
 		$Progress.invalidate_path()
 	var queued := _after_settle
@@ -334,6 +339,7 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		_list_find = {}
 		if not _find_origin.is_empty() and op in ["report", "map"]:
 			_find_repeating = false
 			_find_origin = {}
@@ -403,6 +409,15 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if page == "home" and op == "bag" and not _list_find.is_empty():
+		var selected := _list_find
+		_list_find = {}
+		if destination == "bag":
+			if not $Bag.open_list_find(selected, answer.home, answer.view):
+				_delayed_error = "Находка №%s недоступна. Откройте свежий итог." % selected.item
+				_send({"op":"home"})
+				return
+			_return_list = true
 	if not _find_origin.is_empty() and _receive_find(op, destination, answer):
 		return
 	if not _blade_trip.is_empty():
@@ -591,6 +606,15 @@ func _send(request: Dictionary) -> void:
 		_cover()
 	if page=="home" and pending != "settle":
 		$Home.set_busy(true)
+
+
+func _open_list_find(source: Dictionary) -> void:
+	if page != "home" or snapshot.get("storage_hold", false) or not _list_find.is_empty():
+		return
+	_list_find = source
+	_bag_from_gear = false
+	_return_report = false
+	_send({"op":"bag"})
 
 
 func _read_report(id: String) -> void:
@@ -900,7 +924,7 @@ func _leave() -> void:
 		_leaving = "return_report"
 		_send({"op":"home"})
 		return
-	if page == "bag" and not _bag_from_gear:
+	if page == "bag" and not _bag_from_gear and not _return_list:
 		$Bag.remember_storage()
 	if page == _skill_return:
 		destination = "progress"
@@ -942,6 +966,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			_blade_trip = {}
 	if reset or (next not in ["receipt", "map"] and _blade_trip.is_empty()):
 		_forecast = {}
+	if reset or next not in ["bag", "gear", "forge", "home"]:
+		_list_find = {}
+		_return_list = false
 	if reset:
 		$Home.reports.reset()
 		_comparison = {}
@@ -1020,6 +1047,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	snapshot=answer.home
 	if next in ["home", "gear", "progress", "bag"]:
 		_screens[next].heroes.present(snapshot)
+	if next == "bag" and _return_list:
+		$Bag.check_list_source(answer.view, snapshot)
 	if next == "bag" and snapshot.get("storage_hold", false):
 		$Bag.heroes.present({})
 		answer.view.erase("rules")
@@ -1044,6 +1073,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	match page:
 		"home":
 			$Home.present(snapshot,muted)
+			if _return_list and former == "bag" and not snapshot.get("storage_hold", false):
+				$Home.reports.open()
+			_list_find = {}
+			_return_list = false
 			if _from_reports and former == "receipt" and not snapshot.get("storage_hold", false) and $Home.reports.multiple():
 				$Home.reports.open()
 			_from_reports = false
