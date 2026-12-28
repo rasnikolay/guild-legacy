@@ -6,7 +6,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
+	if "issued" in args or "shield" in args or "health" in args or "benefit" in args or "treasury" in args:
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -39,6 +39,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "issued" in OS.get_cmdline_user_args():
+		if _issued(page, view):
+			print("GL_RECEIPT_ISSUED_OK")
+			quit(0)
+		return
 	if "shield" in OS.get_cmdline_user_args():
 		if _shield(page, view):
 			print("GL_RECEIPT_SHIELD_OK")
@@ -391,6 +396,25 @@ func _return_to_author(page: Receipt, index: int, line: String) -> bool:
 	root.push_input(esc, true)
 	if page._volley.visible or not page._tabs[index].has_focus() or page._sent:
 		_fail("Отмена разбора должна вернуть фокус автору без отправки")
+		return false
+	return true
+
+
+func _issued(page: Receipt, view: Dictionary) -> bool:
+	view.merge({"run_id":"8", "id":"8", "assignment_id":"8", "find_id":"9",
+		"title":"Краги", "description":"Атака +3", "quality":"Зелёные", "slot":2,
+		"goal_selected":true, "goal_met":false, "has_find":true})
+	page.present(view)
+	var reward: Label = page._overview._reward
+	if not reward.text.contains("№9 Краги · Атака +3") or not reward.text.contains("Цель не выпала"):
+		_fail("Итог должен показывать выданную вещь даже при несовпадении с целью")
+		return false
+	view.income = {"cycles":"2","wins":"2","losses":"0","gold":"10","metal":"0","auto_metal":"0",
+		"loot":"2","kept":"2","salvaged":"0","targets":"1","recent_ids":["9","7"],"members":[]}
+	page.present(view)
+	if (not reward.text.ends_with("Последний поход · +5 золота · №9 Краги · Цель не выпала")
+			or not reward.tooltip_text.contains("№9 Краги · Атака +3") or page._sent):
+		_fail("Цель из прошлой попытки серии не должна заменять последнюю выдачу")
 		return false
 	return true
 
