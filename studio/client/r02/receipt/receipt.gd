@@ -2,6 +2,9 @@ extends Control
 
 signal forecast_requested(hero_id: String, room: int)
 signal path_requested(hero_id: String)
+var _volley := preload("res://r02/map/volley.gd").new()
+var _inspect := Button.new()
+var _saved_scroll := 0
 var _path := Button.new()
 signal compare_requested(hero_id: String)
 signal decline_requested()
@@ -84,6 +87,13 @@ func _ready() -> void:
 	_path.custom_minimum_size.y = 46
 	_path.clip_text = true
 	_path.pressed.connect(_path_hero)
+	%Battle.add_child(_inspect)
+	%Battle.move_child(_inspect, 5)
+	_inspect.text = "Кого задел залп"
+	_inspect.custom_minimum_size.y = 46
+	_inspect.pressed.connect(_open_volley)
+	add_child(_volley)
+	_volley.closed.connect(_resume_volley)
 	_body.add_child(income)
 	_body.move_child(income, 1)
 	_body.add_child(_comparison)
@@ -136,6 +146,8 @@ func _ready() -> void:
 func present(view: Dictionary, goal := "", hero_id := "", active := false, workshop := false) -> void:
 	if not is_node_ready():
 		await ready
+	_volley.hide()
+	$Center.show()
 	_show_order(view, active)
 	_workshop.visible = workshop and not active
 	income.present(view, active)
@@ -269,6 +281,7 @@ func _show_battle(report: Variant, members: Array) -> void:
 			_tabs[i].modulate = Color("#ffda99") if i == _person else Color.WHITE
 	_compare.visible = %Battle.visible and not members.is_empty()
 	_path.hide()
+	_inspect.visible = %Battle.visible and report.get("volley_hits") is Array and not report.volley_hits.is_empty()
 	_forecast.visible = _compare.visible and _attempt.get("compare_enabled", false) and int(report.room) in [1, 2, 3]
 	if not %Battle.visible:
 		return
@@ -311,6 +324,21 @@ func _pick_person(index: int) -> void:
 		return
 	_person = index
 	_show_battle(_attempt.battle, _attempt.members)
+
+
+func _open_volley() -> void:
+	if _sent or not _inspect.is_visible_in_tree():
+		return
+	_saved_scroll = _scroll.scroll_vertical
+	var members: Array = _attempt.get("members", [])
+	$Center.hide()
+	_volley.report(_attempt.battle, members, members[_person].name if not members.is_empty() else "Отряд")
+
+
+func _resume_volley() -> void:
+	$Center.show()
+	_inspect.grab_focus()
+	_scroll.set_deferred("scroll_vertical", _saved_scroll)
 
 
 func _path_hero() -> void:
@@ -500,6 +528,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		actions.append(_forecast)
 	if _path.visible:
 		actions.append(_path)
+	if _inspect.visible:
+		actions.append(_inspect)
 	if _back.visible:
 		actions.append(_back)
 	actions.append(_retry)
@@ -542,6 +572,11 @@ func _request(action: Signal) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
+		return
+	if _volley.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_volley.leave()
 		return
 	if event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()

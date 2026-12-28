@@ -5,6 +5,11 @@ signal closed()
 
 const Navigator := preload("res://r02/map/navigator.gd")
 
+const Volley := preload("res://r02/map/volley.gd")
+var _volley := Volley.new()
+var _inspect := Button.new()
+var _rows := []
+var _who := ""
 var _heading := Label.new()
 var _note := Label.new()
 var _back := Button.new()
@@ -48,6 +53,32 @@ func _ready() -> void:
 		panel.add_theme_stylebox_override("normal", style)
 		panel.focus_mode = FOCUS_ALL
 		_columns.append(panel)
+	_place(_inspect, Rect2(40, 638, 1200, 48))
+	_inspect.text = "Кого задел залп"
+	_inspect.pressed.connect(_open_volley)
+	_inspect.hide()
+	add_child(_volley)
+	_volley.closed.connect(_resume)
+
+
+func _open_volley() -> void:
+	if _stale or _waiting or _rows.size() != 2:
+		return
+	for node in get_children():
+		if node != _volley:
+			node.hide()
+	_volley.compare(_rows, _request.room, _who)
+
+
+func _resume() -> void:
+	for node in get_children():
+		if node != _volley:
+			node.show()
+	if _stale:
+		_inspect.hide()
+		_back.grab_focus()
+	else:
+		_inspect.grab_focus()
 
 
 func _place(node: Control, rect: Rect2) -> void:
@@ -57,6 +88,9 @@ func _place(node: Control, rect: Rect2) -> void:
 
 
 func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem: String, report: bool) -> void:
+	if _volley.visible:
+		_volley.leave()
+	_who = hero.get("name", "")
 	_back.text = "К итогу   Esc" if report else "К отряду   Esc"
 	_heading.text = "Сравнение · %s · %s · %s" % [hero.get("name", "Герой"), route.title, Navigator.condition(route)]
 	_heading.tooltip_text = _heading.text
@@ -74,7 +108,10 @@ func open(route: Dictionary, slots: Array, hero: Dictionary, room: int, problem:
 
 
 func _clear() -> void:
+	_rows = []
+	_inspect.hide()
 	for panel in _columns:
+		panel.size.y = 518
 		panel.clear()
 		panel.scroll_to_line(0)
 
@@ -99,6 +136,9 @@ func _controls() -> void:
 
 func invalidate(message: String) -> void:
 	_stale = true
+	if _volley.visible:
+		_volley.leave()
+	_clear()
 	_note.text = message
 	_controls()
 	if not _waiting:
@@ -113,10 +153,13 @@ func receive(view: Dictionary, error := "") -> void:
 	if _stale or view.get("hero_id") != _request.hero_id or view.get("room") != _request.room or view.get("sets", []).size() != 2 or Vector2i(int(view.route_id), int(view.difficulty)) != _route:
 		invalidate("Условия изменились. Откройте сравнение заново.")
 		return
+	_rows = view.sets
+	_inspect.visible = _rows.any(func(row): return row.get("preview") is Dictionary and not Volley.remaining(row.preview.get("opening")).is_empty())
 	_note.text = "Предварительная оценка без смены вещей. В обоих вариантах остальные герои сохраняют своё снаряжение."
 	for i in 2:
 		var row: Dictionary = view.sets[i]
 		var panel := _columns[i]
+		panel.size.y = 458 if _inspect.visible else 518
 		panel.push_color(Color("#ffda99"))
 		panel.add_text("%d · %s\n\n" % [int(row.preset) + 1, row.name])
 		panel.pop()
@@ -149,6 +192,8 @@ static func summary(row: Dictionary) -> String:
 
 
 func leave() -> void:
-	if not _waiting:
+	if _volley.visible:
+		_volley.leave()
+	elif not _waiting:
 		hide()
 		closed.emit()
