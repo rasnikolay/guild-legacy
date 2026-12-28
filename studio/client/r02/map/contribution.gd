@@ -76,7 +76,8 @@ func refresh(view: Dictionary) -> bool:
 		return false
 	if not focus.get("distribution") is Dictionary or focus.get("funded",false) or focus.get("selected",false):
 		return false
-	if not _cost.is_empty() and focus.get("cost") != _cost:
+	if not _cost.is_empty() and (not focus.get("cost") is Dictionary or focus.cost.get("gold") != _cost.gold or
+		focus.cost.get("metal") != _cost.metal or not focus.get("missing") is Dictionary or focus.missing.get("gold",0) <= 0):
 		return false
 	var rows: Array = focus.distribution.get("groups", [])
 	if index < 0 or index >= rows.size():

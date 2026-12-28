@@ -499,6 +499,8 @@ func _distribution(lines: PackedStringArray, reviewing: bool) -> void:
 func _draft_group(index: int) -> void:
 	if _pending or not _groups_on_map[index].is_visible_in_tree() or _groups_on_map[index].disabled:
 		return
+	if _refresh or (_tracking and (not Research.has_pair(_focus,selected) or _focus.distribution.groups[index].get("group_key","").is_empty())):
+		return
 	var group: Dictionary = _focus.distribution.groups[index]
 	var context := {}
 	if _group_origin == selected:
