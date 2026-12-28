@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 pub struct DecisionFacts {
     pub hp_dealt: u32,
     pub shield_removed: u32,
+    /// None означает прежний отчёт, где количество контактов не измеряли.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shield_contacts: Option<u32>,
     pub simultaneous_loss: u32,
     pub rear_loss: u32,
     pub shielded_followups: u32,
@@ -27,6 +30,11 @@ impl DecisionFacts {
             && u64::from(self.simultaneous_loss) <= loss
             && (self.simultaneous_loss == 0 || contacts >= 2)
             && self.shielded_followups <= self.shield_removed
+            && self.shield_contacts.is_none_or(|n| {
+                (n == 0) == (self.shield_removed == 0)
+                    && self.shielded_followups <= n
+                    && n <= self.shield_removed
+            })
     }
 }
 

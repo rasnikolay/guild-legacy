@@ -70,7 +70,10 @@ impl Member {
             evidence: tactics::Evidence::default(),
             options: Default::default(),
             pair: Default::default(),
-            facts: DecisionFacts::default(),
+            facts: DecisionFacts {
+                shield_contacts: Some(0),
+                ..Default::default()
+            },
         })
     }
 

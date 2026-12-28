@@ -123,7 +123,13 @@ fn ранняя_победа_не_должна_создавать_угрозу_�
     a.run(17, None);
     let facts = a.decision_facts();
     assert_eq!(facts[0].hp_dealt, 3);
-    assert_eq!(facts[1], DecisionFacts::default());
+    assert_eq!(
+        facts[1],
+        DecisionFacts {
+            shield_contacts: Some(0),
+            ..Default::default()
+        }
+    );
     for (t, f) in a.threat_reports().iter().zip(facts) {
         assert!(leading_threats(t).is_empty());
         assert!(decision_hints(true, t, Some(&f)).is_empty());
@@ -224,6 +230,7 @@ fn затяжной_щит_должен_учитывать_уже_выбранн
         a.run(105, None);
         let f = a.decision_facts()[0];
         let removed = if skill.is_some() { 15 } else { 9 };
+        assert_eq!(f.shield_contacts, Some(2));
         assert_eq!(
             (f.shield_removed, f.shielded_followups, f.shield_left),
             (removed, 1, 50 - removed)
@@ -269,4 +276,62 @@ fn противоречивая_строка_не_должна_давать_со
     let t = &a.threat_reports()[0];
     assert!(!f.consistent_with(t));
     assert!(decision_hints(false, t, Some(&f)).is_empty());
+}
+
+#[test]
+fn снятие_остатка_щита_должно_учитываться_только_у_фактического_автора() {
+    let team = [3, 1, 2].into_iter().map(starter).collect();
+    let mut a = arena_with(team, 30, &[(1, 15, 2)], 8);
+    let mut events = Vec::new();
+    a.run(25, Some(&mut events));
+    let facts = a.decision_facts();
+    let reports = a.member_reports();
+    assert_eq!(facts.len(), 3);
+    for (i, (id, removed, count)) in [(3, 6, 1), (1, 2, 1), (2, 0, 0)].into_iter().enumerate() {
+        let f = facts[i];
+        assert_eq!(reports[i].hero_id.get(), id);
+        assert_eq!(
+            (f.shield_removed, f.shield_contacts),
+            (removed, Some(count))
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| e["kind"] == "contact"
+                    && e["actor_id"] == party::ACTORS[i]
+                    && e["shield_loss"].as_u64().unwrap() > 0)
+                .count(),
+            count as usize
+        );
+    }
+}
+
+#[test]
+fn старый_итог_не_должен_подменять_неизвестное_число_контактов_нулём() {
+    let old = DecisionFacts {
+        shield_removed: 8,
+        shielded_followups: 1,
+        ..Default::default()
+    };
+    let value = json!(old);
+    assert!(value.get("shield_contacts").is_none());
+    let mut f: DecisionFacts = serde_json::from_value(value).unwrap();
+    let t = ThreatReport {
+        pressure: Impact::default(),
+        flank: Impact::default(),
+        heavy: Impact::default(),
+        fatal: None,
+    };
+    assert_eq!(f.shield_contacts, None);
+    assert!(f.consistent_with(&t));
+    for n in [0, 9] {
+        f.shield_contacts = Some(n);
+        assert!(!f.consistent_with(&t));
+    }
+    f.shield_contacts = Some(2);
+    assert!(f.consistent_with(&t));
+    assert_eq!(
+        serde_json::from_value::<DecisionFacts>(json!(f)).unwrap(),
+        f
+    );
 }

@@ -218,6 +218,9 @@ impl Combat {
                 if self.tactical {
                     hero.facts.hp_dealt += hit.hp_loss;
                     hero.facts.shield_removed += hit.shield_loss;
+                    if hit.shield_loss > 0 {
+                        *hero.facts.shield_contacts.get_or_insert(0) += 1;
+                    }
                     if action.skill != Move::Power
                         && live.len() == 1
                         && hit.shield_loss > 0
