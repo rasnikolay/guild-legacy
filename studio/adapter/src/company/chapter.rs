@@ -36,8 +36,49 @@ fn outcome(s: &State, attempt: u64) -> Option<ResultRow> {
     })
 }
 
+// Те же строки, что в развитии, без ключей. У каждого героя свой выбор,
+// поэтому общая история остаётся доступной и при занятости соседа.
+fn help(s: &State, intro: &str) -> Option<Value> {
+    use guild_systems::skills::{Action, Secondary};
+    let mut heroes = serde_json::Map::new();
+    'hero: for hero in s.roster().ok()?.heroes() {
+        let row = crate::session::Session::path_rows(s, hero.id, Vec::new());
+        let mut selected = String::new();
+        let mut actions = Vec::new();
+        for skill in [Secondary::Cover, Secondary::Mend] {
+            let Ok(option) = row(Action::Secondary(skill)) else {
+                continue 'hero;
+            };
+            if option["busy_reason"] != "" || option["gold"] != 0 || option["metal"] != 0 {
+                continue 'hero;
+            }
+            let id = option["id"].as_str()?.to_owned();
+            if option["selected"] == true {
+                selected = id;
+            } else if option["available"] == true {
+                actions.push(id);
+            } else {
+                continue 'hero;
+            }
+        }
+        if !actions.is_empty() {
+            heroes.insert(
+                hero.id.get().to_string(),
+                json!({"selected":selected,"action_ids":actions}),
+            );
+        }
+    }
+    if heroes.is_empty() {
+        return None;
+    }
+    let text = format!(
+        "{intro}\n\nУченик спрашивает «Дорогу до ворот я нарисовал. А как показать, кто кому помог?»"
+    );
+    Some(json!({"text":text,"heroes":heroes}))
+}
+
 // Покупки общие для гильдии. Их порядок и выбор конкретного героя здесь неизвестны.
-fn lesson(s: &State, text: &mut String) -> (&'static str, Value) {
+fn lesson(s: &State, text: &mut String, yard: bool) -> (&'static str, Value, Option<Value>) {
     let training = Research::Training.status(s);
     let watch = Research::Watch.status(s);
     let infirmary = Research::Infirmary.status(s);
@@ -51,6 +92,16 @@ fn lesson(s: &State, text: &mut String) -> (&'static str, Value) {
     .map(|(node, _)| node.id())
     .collect();
 
+    let personal = if yard
+        && training.selected
+        && watch.selected
+        && infirmary.selected
+        && super::support::ENABLED
+    {
+        help(s, text)
+    } else {
+        None
+    };
     text.push_str("\n\nВ учебном кругу у ученика выбивают из рук деревянный меч. Двор рукоплещет. Прижав ушибленную кисть к груди, ученик тихо спрашивает «А завтра вы с кем будете тренироваться?»\n\n");
     let (summary, answer) = match (watch.selected, infirmary.selected) {
         (true, true) => (
@@ -79,6 +130,7 @@ fn lesson(s: &State, text: &mut String) -> (&'static str, Value) {
         summary,
         json!({"training":training.selected,"watch":watch.selected,
         "infirmary":infirmary.selected,"action_ids":actions}),
+        personal,
     )
 }
 
@@ -193,8 +245,8 @@ pub fn view(s: &State, attempt: Option<u64>) -> Value {
     let mut extra = None;
     let summary = match (stage, routes.as_slice()) {
         ("complete", _) => {
-            let (summary, data) = lesson(s, &mut text);
-            extra = Some(data);
+            let (summary, data, personal) = lesson(s, &mut text, attempt.is_none());
+            extra = Some((data, personal));
             summary.to_owned()
         }
         ("vaults", [_]) if retreat => {
@@ -226,7 +278,10 @@ pub fn view(s: &State, attempt: Option<u64>) -> Value {
         "role":role,"founder_present":founder_present,"stage":stage,"title":title,"text":text,
         "routes":routes,"left_done":left,"right_done":right,"outcome_text":outcome_text,
         "next_route_id":next,"difficulty":0});
-    if let Some(data) = extra {
+    if let Some((data, personal)) = extra {
+        if let Some(choices) = personal {
+            briefing["help"] = choices;
+        }
         if data["training"] == true
             && let Some(current) = signal(s)
         {
@@ -364,6 +419,64 @@ mod tests {
             Command::Skill(Box::new(
                 Plan::new(s, &s.skills, hero, Action::Secondary(skill)).unwrap(),
             ))
+        }
+
+        #[test]
+        fn личные_переходы_должны_различать_тёзок_и_сохранять_выбор_до_подтверждения() {
+            let (mut s, other) = trained();
+            s.skills.schools.nodes[0] = true;
+            assert!(view(&s, None).get("help").is_none());
+            s.skills.support.infirmary = true;
+            let before = view(&s, None);
+            let request = choose(&s, other, Secondary::Mend);
+            assert_eq!(view(&s, None), before);
+            let next = step(&s, request);
+            let home = view(&next, None);
+            assert_eq!(home["lesson"]["action_ids"], json!([]));
+            assert_eq!(
+                home["help"]["heroes"]["1"],
+                json!({"selected":"","action_ids":["cover","mend"]})
+            );
+            assert_eq!(
+                home["help"]["heroes"]["2"],
+                json!({"selected":"mend","action_ids":["cover"]})
+            );
+            assert_eq!(
+                home["help"]["text"]
+                    .as_str()
+                    .unwrap()
+                    .matches("кто кому помог")
+                    .count(),
+                1
+            );
+            assert_eq!(next.treasury, s.treasury);
+            assert!(
+                view(&next, Some(next.last.unwrap().attempt))
+                    .get("help")
+                    .is_none()
+            );
+            let swapped = step(&next, choose(&next, other, Secondary::Cover));
+            assert_eq!(
+                view(&swapped, None)["help"]["heroes"]["2"],
+                json!({"selected":"cover","action_ids":["mend"]})
+            );
+        }
+
+        #[test]
+        fn личные_переходы_должны_сняться_при_занятости_и_отклонить_старое_подтверждение() {
+            let (mut s, other) = trained();
+            s.skills.schools.nodes[0] = true;
+            s.skills.support.infirmary = true;
+            let request = choose(&s, other, Secondary::Cover);
+            let neighbor = send(&s, FOUNDER, 1);
+            let home = view(&neighbor, None);
+            assert!(home["help"]["heroes"].get("1").is_none());
+            assert!(home["help"]["heroes"]["2"].is_object());
+            assert!(neighbor.apply(neighbor.revision, request).is_err());
+            let busy = send(&neighbor, other, 2);
+            let all = view(&busy, None);
+            assert!(all.get("help").is_none());
+            assert_eq!(all["text"], home["text"]);
         }
 
         const LONG: [u32; 4] = [0, 0, 1, 0];
