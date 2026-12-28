@@ -122,6 +122,18 @@ static func _assignment(row: Dictionary, goal := {}) -> String:
 	return " · ".join(parts)
 
 
+static func _watch_status(row: Dictionary, pace: String) -> String:
+	if pace.is_empty() or not row.get("away") is bool or not row.get("id") is String or row.id.is_empty():
+		return pace
+	if not row.away:
+		return pace + " · только в игре"
+	if row.paused:
+		return pace + " · АФК ждёт"
+	if not row.get("repeat") is bool:
+		return pace
+	return pace + (" · и вне игры" if row.repeat else " · АФК до конца")
+
+
 func present(home: Dictionary, current := "") -> void:
 	_current = current
 	_ids.clear()
@@ -141,7 +153,7 @@ func present(home: Dictionary, current := "") -> void:
 			if not b.visible:
 				_reviews[i].hide()
 			var bonus: bool = b.visible and runs[i].get("bonus", false) and runs[i].get("can_decline", false)
-			var away_only: bool = b.visible and runs[i].get("away", false) and not runs[i].get("repeat", false)
+			var away_only: bool = b.visible and runs[i].get("away") == true and runs[i].get("repeat") == false
 			_stop[i].visible = b.visible and (bonus or away_only or runs[i].get("repeat", false))
 			if bonus:
 				_bonus[runs[i].id] = true
@@ -159,9 +171,9 @@ func present(home: Dictionary, current := "") -> void:
 			continue
 		var row: Dictionary = runs[i]
 		_ids.append(row.id)
-		var status := ""
+		var pace := ""
 		if row.get("paused") is bool and row.get("speed") in [1, 2, 4]:
-			status = ("Пауза ×" if row.paused else "×") + str(int(row.speed))
+			pace = ("Пауза ×" if row.paused else "×") + str(int(row.speed))
 		var who := ""
 		var where := "%s · зал %d/3" % [preload("res://r02/map/navigator.gd").titled(row), int(row.room)]
 		var task := _assignment(row,home.focus if home.get("focus") is Dictionary else {})
@@ -175,14 +187,11 @@ func present(home: Dictionary, current := "") -> void:
 			where += " · добыча"
 		elif row.get("order") == "blueprint":
 			where += " · за чертежом"
-		var pace := status
-		var mode := ""
-		if row.get("repeat", false):
-			mode = "%s %d" % ["АФК" if row.get("away", false) else "Повтор", int(row.cycle)]
-		elif row.get("away", false):
-			mode = "АФК без повтора"
-		if not mode.is_empty():
-			status = mode if status.is_empty() else status + " · " + mode
+		var held: bool = home.get("storage_hold", false) == true
+		var action: String = "Остановлено" if held else _watch_status(row, pace)
+		var status: String = action
+		if not held and row.get("repeat") == true and (row.get("cycle") is int or row.get("cycle") is float):
+			status += (" · " if not status.is_empty() else "") + "Повтор %d" % int(row.cycle)
 		if _compact:
 			var group := PackedStringArray()
 			for id in row.slots:
@@ -206,7 +215,7 @@ func present(home: Dictionary, current := "") -> void:
 			var strip := b.get_child(0) as Strip
 			strip.visible = row.get("paused") is bool
 			if strip.visible:
-				strip.present(row.slots, roster, int(row.scene_id), row.paused, false)
+				strip.present(row.slots, roster, int(row.scene_id), held or row.paused, false)
 			who = _party(row.slots, names, home.get("hero_id", ""))
 			var caption := _names[i]
 			caption.text = who
@@ -215,9 +224,10 @@ func present(home: Dictionary, current := "") -> void:
 				var font := caption.get_theme_font("font")
 				if font.get_string_size(caption.text,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x > caption.size.x:
 					caption.text = numbers(row.slots) + " · " + task
-			var action := pace if not pace.is_empty() else mode
 			b.text = "%s\n%s" % [where, "Смотреть" if action.is_empty() else action + " · Смотреть"]
-		b.tooltip_text = "%s · %s · %s" % [who, where, status]
+		b.tooltip_text = "%s · %s" % [who, where]
+		if not status.is_empty():
+			b.tooltip_text += " · " + status
 		if not task.is_empty():
 			b.tooltip_text += "\n" + task
 		b.accessibility_name = "Смотреть · " + b.tooltip_text
