@@ -434,7 +434,17 @@ func _draw() -> void:
 	else:
 		_shaped_blade(_drive)
 		_shaped_hilt()
-	if _wide and _blade_trim != BLADE_TRIM["d"] and _blade_trim != BLADE_TRIM["e"]:
+	# Keep the engraving between the bevels, behind the actual contact point.
+	# These two square blanks share a profile but carry different cuts in Art.
+	if _blade_trim == BLADE_TRIM["f"]:
+		for x: float in [15, 22, 29]:
+			_line(Vector2(x, -2.9), Vector2(x, 2.9), 2.6, OUTLINE)
+			_line(Vector2(x + 1.7, -2.8), Vector2(x + 1.7, 2.8), 1.1, SILVER)
+	elif _blade_trim == BLADE_TRIM["g"]:
+		_line(Vector2(12, 0), Vector2(30, 0), 5.2, OUTLINE)
+		_line(Vector2(15, 0), Vector2(29, 0), 1.9, SILVER)
+		_line(Vector2(12, -2), Vector2(12, 2), 2.6, BRONZE)
+	elif _wide and _blade_trim != BLADE_TRIM["d"] and _blade_trim != BLADE_TRIM["e"]:
 		# A dark fuller and a brass heel, always inside the existing bevel.
 		_line(Vector2(9, 0), Vector2(22, 0), 2.2, OUTLINE)
 		_line(Vector2(9, -2.6), Vector2(9, 2.6), 2.6, BRONZE)
@@ -646,7 +656,9 @@ func _sleeve(shoulder: Vector2, joint: Vector2) -> void:
 
 func _hand(at: Vector2, angle: float) -> void:
 	if not _gloves:
-		_glove(at, angle)
+		# The inherited bare hand sets its own canvas transform. Reflect its
+		# wrist too, otherwise removing gloves detaches it when facing left.
+		_glove(at * Vector2(_sign_x, 1.0), angle if _sign_x > 0 else PI - angle)
 		return
 	_axes(at, angle)
 	_paint(MITTEN, Rect2(-6, -5.25, 12, 10.5))
