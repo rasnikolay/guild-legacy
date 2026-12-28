@@ -21,13 +21,20 @@ impl Session {
         view["pairs_enabled"] = json!(crate::company::pairs::ENABLED);
         let rows = PRESETS.map(|preset| {
             let set = sets.get(preset);
-            let specialization=crate::company::specialties::title(sets,preset);
-            // В развитии наборы нужны только для сравнения. Ключи смены
-            // и сохранения действуют исключительно на странице снаряжения.
+            let mut row = crate::company::comparison::set_row(state, sets, preset);
+            row["specialization"] = json!(crate::company::specialties::title(sets, preset));
+            row["pair"] = json!(crate::company::pairs::id(sets.pair(preset)));
+            row["reserve"] = json!(crate::company::options::reserve_id(set.reserve));
+            row["reaction"] = json!(crate::company::options::reaction_id(set.reaction));
+            // Ключи смены и сохранения действуют только на странице снаряжения.
             if self.page == Page::Progress {
-                let targets=crate::company::targets::choices(state,&self.prefix,self.selected_hero,preset);
-                return json!({"targets":targets,"specialization":specialization,"pair":crate::company::pairs::id(sets.pair(preset)),"reserve":crate::company::options::reserve_id(set.reserve),"reaction":crate::company::options::reaction_id(set.reaction),"name":set.name,"items":set_items(&state.inventory,set),
-                    "skills":set_skills(set)});
+                row["targets"] = Value::Array(crate::company::targets::choices(
+                    state,
+                    &self.prefix,
+                    self.selected_hero,
+                    preset,
+                ));
+                return row;
             }
             let key = |save: bool| {
                 let name = save.then_some(set.name.as_str());
@@ -41,9 +48,13 @@ impl Session {
             };
             let (save_key, save_reason) = key(true);
             let (apply_key, reason) = key(false);
-            json!({"name":set.name,"specialization":specialization,"pair":crate::company::pairs::id(sets.pair(preset)),"reserve":crate::company::options::reserve_id(set.reserve),"reaction":crate::company::options::reaction_id(set.reaction),"save_key":save_key,"apply_key":apply_key,
-                "replacements":reference::rows(state,&self.prefix,self.selected_hero,preset,set),
-                "save_reason":save_reason,"reason":reason,"items":set_items(&state.inventory,set),"skills":set_skills(set)})
+            row["save_key"] = save_key.into();
+            row["apply_key"] = apply_key.into();
+            row["save_reason"] = save_reason.into();
+            row["reason"] = reason.into();
+            row["replacements"] =
+                reference::rows(state, &self.prefix, self.selected_hero, preset, set);
+            row
         });
         view["loadouts"] = Value::Array(rows.into());
         Ok(())

@@ -154,6 +154,22 @@ pub fn watch(
     Ok((plan, ids.into_iter().map(|id| id.get()).collect()))
 }
 
+/// Совпадение описывает состав, а не доступность команды или последний выбор вкладки.
+/// Два одинаковых набора могут совпадать одновременно.
+pub(crate) fn set_row(s: &State, sets: &loadouts::Loadouts, preset: Preset) -> Value {
+    let saved = sets.get(preset);
+    let matches_current = s.inventory.equipped(sets.owner()).is_some_and(|gear| {
+        !sets.mode_change(preset) && &sets.capture_current(&saved.name, gear) == saved
+    });
+    json!({
+        "name": saved.name,
+        "items": super::set_items(&s.inventory, saved),
+        "skills": super::set_skills(saved),
+        "role": saved.slots[Slot::Blade as usize].map(|_| super::identity::combat_role(saved.selection.secondary)),
+        "matches_current": matches_current
+    })
+}
+
 pub fn view(
     s: &State,
     offer: &Offer,
@@ -166,8 +182,9 @@ pub fn view(
         Ok(json!(comparison.plan(draft)?.comparison(hero)?))
     };
     let sets = PRESETS.map(|p| {
-        let set = s.loadouts[comparison.index].get(p);
-        let mut row=json!({"name":set.name,"preset":p as usize,"items":super::set_items(&s.inventory,set),"skills":super::set_skills(set),"reason":""});
+        let mut row = set_row(s, &s.loadouts[comparison.index], p);
+        row["preset"] = json!(p as usize);
+        row["reason"] = json!("");
         match comparison.column(p).and_then(|(draft, plan)| {
             let preview = plan.comparison(hero)?;
             super::pairs::attach_change(s, &draft, hero, &mut row)?;
