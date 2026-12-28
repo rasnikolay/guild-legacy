@@ -332,7 +332,7 @@ impl FindRetry {
     }
 }
 
-fn loot(s: &State, offer: &Offer, normal: Option<&Offer>) -> Result<Vec<Value>, String> {
+fn loot(s: &State, offer: &Offer, offers: &[Offer]) -> Result<Vec<Value>, String> {
     offer.loot.iter().map(|row|{
         let spec=row.spec;
         let chance=row.percent;
@@ -361,8 +361,25 @@ fn loot(s: &State, offer: &Offer, normal: Option<&Offer>) -> Result<Vec<Value>, 
             "stat":format!("{stat} +{}", item.value()),"detail":detail,"chance":format!("{chance} %"),
             "percent":chance,"goal_key":goal_key
         });
-        if let Some(base) = normal.and_then(|o| o.loot.iter().find(|l| l.spec == spec)) {
-            item_row["normal_percent"] = base.percent.into();
+        let mut alternatives = Vec::new();
+        for other in offers {
+            if !other.unlocked || other.grant == offer.grant
+                || other.variant.location_id != offer.variant.location_id {
+                continue;
+            }
+            let Some(index) = other.loot.iter().position(|l| l.spec == spec) else {
+                continue;
+            };
+            let grant = other.grant;
+            if offer.grant.difficulty > 0 && grant.route == offer.grant.route && grant.difficulty == 0 {
+                item_row["normal_percent"] = other.loot[index].percent.into();
+            }
+            if !goal_key.is_empty() && !other.loot[index].goal_key.is_empty() {
+                alternatives.push(json!({"route_id":grant.route,"difficulty":grant.difficulty,"index":index}));
+            }
+        }
+        if !alternatives.is_empty() {
+            item_row["alternatives"] = Value::Array(alternatives);
         }
         Ok(item_row)
     }).collect()
@@ -485,15 +502,7 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
         let active = current.is_some();
         let unlocked = active || offer.unlocked;
         let available = s.can_dispatch() && offer.locked_reason.is_empty();
-        let normal = offers.iter().find(|other| {
-            offer.unlocked
-                && difficulty > 0
-                && other.unlocked
-                && other.grant.route == id
-                && other.grant.difficulty == 0
-                && other.variant.location_id == v.location_id
-        });
-        let pool = loot(s, offer, normal);
+        let pool = loot(s, offer, &offers);
         let key = if available && pool.is_ok() {
             offer.key.clone()
         } else {
@@ -597,16 +606,8 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
             "loot_note":note,"loot":pool.unwrap_or_default()
         });
         // Начальные условия открытого пути доступны и при занятом строе.
-        if unlocked
-            && let Ok((shield, bonus)) =
-                manual_scenario(guild_systems::drops::atlas_data::Departure {
-                    key: grant,
-                    completed: offer.wins,
-                    goal: None,
-                })
-                .and_then(|scenario| scenario.risk())
-        {
-            row["risk"] = json!({"final_shield":shield,"hp_bonus_percent":bonus});
+        if let Some(risk) = crate::company::targets::risk(offer) {
+            row["risk"] = risk;
         }
         routes.push(row);
     }

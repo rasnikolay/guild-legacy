@@ -2178,3 +2178,58 @@ fn условия_карты_должны_сравнить_ту_же_цель_и
         );
     }
 }
+
+#[test]
+fn дополнительный_источник_должен_появиться_только_после_подтверждения() {
+    let first = win(send(&start(), 0, 0, false), 100);
+    let ordinary = win(send(&first, 4, 0, false), 100);
+    let prior = view(&ordinary, "p").unwrap();
+    let rows = prior["routes"].as_array().unwrap();
+    assert_eq!(rows.len(), 14);
+    assert!(!rows.iter().any(|r| r["id"] == 10));
+    let completed = win(send(&ordinary, 4, 1, false), 100);
+    let after = view(&completed, "q").unwrap();
+    assert_eq!(after["selected"], 4);
+    assert_eq!(after["selected_difficulty"], 1);
+    let rows = after["routes"].as_array().unwrap();
+    assert_eq!(rows.len(), 15);
+    let added = rows.last().unwrap();
+    assert_eq!(added["id"], 10);
+    assert_eq!(
+        added["risk"],
+        json!({"final_shield":32,"hp_bonus_percent":0})
+    );
+    let loot = &added["loot"][1];
+    assert_eq!(loot["percent"], 50);
+    assert_eq!(
+        loot["alternatives"],
+        json!([
+            {"route_id":4,"difficulty":0,"index":1},
+            {"route_id":4,"difficulty":1,"index":1}
+        ])
+    );
+    let key = loot["goal_key"].as_str().unwrap();
+    assert!(depart(&ordinary, "q", key, None).is_err());
+    let command = depart(&completed, "q", key, None).unwrap();
+    let (offer, f) = crate::session::orders::options(&completed, "q", &command).unwrap();
+    assert_eq!(
+        crate::smith::workshop::orders(&offer, &f, false, false),
+        json!([])
+    );
+    let active = step(&completed, command);
+    let result = win(active, 100);
+    assert_eq!(
+        result.treasury.balance().gold,
+        completed.treasury.balance().gold + 6
+    );
+    assert_eq!(
+        result.progress.total_experience(),
+        completed.progress.total_experience() + 30
+    );
+    assert_eq!(result.trails.completed(10, 0), Some(1));
+    assert_eq!(result.trails.completed(4, 1), Some(1));
+    assert_eq!(
+        result.trails.last_selection.unwrap().goal,
+        Some(offer.loot[1].spec)
+    );
+}

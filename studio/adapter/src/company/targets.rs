@@ -28,6 +28,21 @@ pub(super) fn offer(s: &State, prefix: &str, v: Variant) -> Result<Offer, &'stat
         s.skills.training,
     )
 }
+/// Исходная защита до залпа. Не зависит от состава свободных отрядов.
+pub(crate) fn risk(offer: &Offer) -> Option<Value> {
+    if !offer.unlocked {
+        return None;
+    }
+    let (shield, bonus) = super::comparison::manual_scenario(atlas_data::Departure {
+        key: offer.grant,
+        completed: offer.wins,
+        goal: None,
+    })
+    .and_then(|scenario| scenario.risk())
+    .ok()?;
+    Some(json!({"final_shield":shield,"hp_bonus_percent":bonus}))
+}
+
 fn number(id: Option<ItemId>) -> String {
     id.map(|id| id.get().to_string()).unwrap_or_default()
 }
@@ -212,7 +227,8 @@ pub fn choices(s: &State, prefix: &str, hero: HeroId, preset: Preset) -> Vec<Val
         let Ok(o) = offer(s, prefix, variant) else {
             continue;
         };
-        for loot in &o.loot {
+        let risk = risk(&o);
+        for (index, loot) in o.loot.iter().enumerate() {
             let spec = loot.spec;
             let previous = pair.get(preset).slots[spec.def.slot() as usize];
             let t = Target {
@@ -233,7 +249,15 @@ pub fn choices(s: &State, prefix: &str, hero: HeroId, preset: Preset) -> Vec<Val
             } else {
                 String::new()
             };
-            let forecast = chance::forecast(&o, loot.percent, &key);
+            let mut forecast = chance::forecast(&o, loot.percent, &key);
+            forecast["index"] = index.into();
+            forecast["gold"] = o.reward.gold.into();
+            forecast["xp"] = o.reward.experience.into();
+            forecast["danger"] = o.variant.danger.into();
+            if let Some(value) = &risk {
+                forecast["risk"] = value.clone();
+            }
+            row["index"] = index.into();
             row["guaranteed"] = forecast["guaranteed"].clone();
             row["success_tenths"] = forecast["success_tenths"].clone();
             row["version"] = json!(o.grant.version);
