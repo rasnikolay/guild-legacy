@@ -972,6 +972,10 @@ func _send(request: Dictionary) -> void:
 		return
 	if not pending.is_empty() or _closing:
 		return
+	if (page == "progress" and request.op in ["skill_preview","confirm"]
+			and not $Progress._skills.accepts_request(request,snapshot)):
+		$Progress.show_error("Условия изменились. Проверьте реакцию заново.")
+		return
 	if page == "bag" and request.op == "confirm" and _salvage_research.has("run_id"):
 		var offer: Dictionary = $Bag._offer
 		if (not _same_salvage_account(snapshot) or offer.get("ids") != [_salvage_research.item_id]

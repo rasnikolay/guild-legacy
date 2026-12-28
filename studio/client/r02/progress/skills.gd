@@ -7,6 +7,10 @@ signal drill_requested()
 signal bonuses_requested()
 signal pairs_requested()
 signal pair_review(preset: int, id: String)
+const Personal := preload("res://r02/progress/personal.gd")
+const REACTIONS := ["reaction_defense","reaction_none"]
+var _reaction := {}
+var _view := {}
 const FollowUp := preload("res://r02/progress/follow_up.gd")
 const Interface := preload("res://r02/insignia/interface.gd")
 var _badge := preload("res://r02/insignia/role.gd").new()
@@ -193,6 +197,7 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_restore_controls()
 	_direct = false
 	_group_origin = ""
+	_view = view
 	_account = account
 	_drill_link.tooltip_text = ""
 	_pending = false
@@ -241,6 +246,16 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 		_groups[category].append(action.id)
 	selected = target if _actions.has(target) else "training"
 	_offer = view.skill_offer if view.get("skill_offer") is Dictionary else {}
+	var rejected := false
+	if _offer.is_empty():
+		_reaction = {}
+	elif selected in REACTIONS or not _reaction.is_empty() or _offer.get("id") in REACTIONS:
+		if not reaction_matches(account):
+			_offer = {}
+			_reaction = {}
+			view.erase("skill_offer")
+			rejected = true
+			_refresh = true
 	_prepare_follow_up(view)
 	if view.get("follow_up") is Dictionary and view.follow_up.hero_id == _hero_id and not view.follow_up.reason.is_empty():
 		view.message = view.get("message", "") + " " + view.follow_up.reason
@@ -270,7 +285,7 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	var limit := "до +3 за приём" if view.get("reserves_enabled", false) else "до +3 за зал"
 	_mastery.text = "Владение · %s     Обычный удар %s    Мощный %s" % [limit,m.basic,m.power_strike]
 	show()
-	_render(view.get("message", ""))
+	_render("Герой или реакция изменились. Обновите выбор." if rejected else view.get("message", ""))
 	if _offer.is_empty():
 		_choices[_groups[CATEGORIES[_category]].find(selected)].grab_focus()
 	else:
@@ -391,6 +406,9 @@ func _render(message: String) -> void:
 	if not detailed_source:
 		lines.append("Цена    " + cost)
 	lines.append_array(_option_lines(action))
+	if selected == "defense" and action.selected and not Personal.defense_choice(_view).is_empty():
+		lines.append("Сейчас оба заряда остаются герою." if _current.reaction == "none"
+			else "Раз за зал один оставшийся заряд может защитить союзника от обхода. В одиночку оба остаются герою.")
 	if _enabled:
 		var needs := Research.links(action, _actions)
 		var unlocks := Research.opens(selected, _actions)
@@ -454,6 +472,13 @@ func _render(message: String) -> void:
 	if _refresh:
 		_preview.text = "Обновить выбор"
 	_preview.disabled = _pending or (not reviewing and not _refresh and action.key.is_empty())
+	if not reviewing and not _refresh:
+		var next := Personal.defense_choice(_view) if selected == "defense" and action.selected else ""
+		if not next.is_empty() and not Personal.reaction_address(_view,_account,next).is_empty():
+			_preview.text = "Оба себе · бесплатно" if next == "reaction_none" else "Реакция · бесплатно"
+			_preview.disabled = _pending
+		elif selected in REACTIONS and Personal.reaction_address(_view,_account,selected).is_empty():
+			_preview.disabled = true
 	_commit.visible = reviewing
 	_commit.disabled = _pending or not reviewing
 
@@ -690,16 +715,51 @@ func _select(id: String) -> void:
 		_render("")
 
 
+func accepts_request(request: Dictionary, account: Dictionary) -> bool:
+	if not visible or selected not in REACTIONS:
+		return true
+	if not _pending or _reaction.is_empty() or _reaction != Personal.reaction_address(_view,account,selected):
+		return false
+	if request.op == "confirm":
+		return reaction_matches(account) and request.key == _offer.key
+	return _offer.is_empty() and request.key == _actions[selected].key
+
+
+func reaction_matches(account: Dictionary) -> bool:
+	return (not _reaction.is_empty() and _reaction == Personal.reaction_address(_view,account,selected)
+		and _offer.get("id") == selected and _offer.get("hero_id") == _reaction.hero_id
+		and _offer.get("title") == _reaction.title and _offer.get("effect") == _reaction.effect
+		and Personal.free_choice(_offer))
+
+
 func _review() -> void:
+	if _pending or _preview.disabled:
+		return
 	if _refresh:
 		_send({"op":"progress"})
 	elif not _offer.is_empty():
 		leave()
-	elif not _preview.disabled:
+	else:
+		if selected == "defense" and _actions[selected].selected:
+			var next := Personal.defense_choice(_view)
+			if next.is_empty() or Personal.reaction_address(_view,_account,next).is_empty():
+				return
+			_category = _group_of(next)
+			selected = next
+		if selected in REACTIONS:
+			_reaction = Personal.reaction_address(_view,_account,selected)
+			if _reaction.is_empty():
+				show_error("Условия изменились. Обновите выбор.")
+				return
 		_send({"op":"skill_preview", "key":_actions[selected].key})
 
 
 func _confirm() -> void:
+	if _pending or _commit.disabled:
+		return
+	if selected in REACTIONS and not reaction_matches(_account):
+		show_error("Условия изменились. Обновите выбор.")
+		return
 	if not _offer.is_empty():
 		_send({"op":"confirm", "key":_offer.key})
 
@@ -746,6 +806,7 @@ func leave() -> void:
 
 
 func show_error(message: String) -> void:
+	_reaction = {}
 	_pending = false
 	_offer = {}
 	_refresh = true

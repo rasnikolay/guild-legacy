@@ -315,7 +315,8 @@ static func _append_role(panel: RichTextLabel, row: Dictionary, other: Dictionar
 
 func _append_defense(panel: RichTextLabel, row: Dictionary, view: Dictionary) -> void:
 	var defense: Variant = row.get("defense")
-	if (not defense is Dictionary or not row.get("preview") is Dictionary or row.get("reason") != ""
+	if (not defense is Dictionary or not row.get("preview") is Dictionary
+			or not row.preview.get("opening") is Dictionary or row.get("reason") != ""
 			or _campaign.is_empty() or _revision.is_empty() or view.get("campaign_id") != _campaign
 			or view.get("revision") != _revision or view.get("slots") != _request.slots
 			or _request.slots.size() != 5 or _request.slots.count(_request.hero_id) != 1):

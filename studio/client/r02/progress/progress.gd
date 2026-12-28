@@ -369,7 +369,8 @@ func invalidate_path() -> bool:
 		_pairs._back.grab_focus()
 	_skills._anchor = ""
 	_skills._drill_link.tooltip_text = "Сначала обновим условия для этого героя"
-	var hall := _skills.visible and (_skills._tree.visible or not _skills._group_origin.is_empty() or not _skills._offer.is_empty())
+	var hall := _skills.visible and (_skills._tree.visible or not _skills._group_origin.is_empty() or not _skills._offer.is_empty()
+		or _skills.selected in ["defense","reaction_defense","reaction_none"])
 	if hall:
 		_view.erase("skill_offer")
 		_skills.show_error("Казна или состав изменились. Обновите условия.")

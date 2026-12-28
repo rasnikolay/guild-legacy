@@ -11,6 +11,7 @@ var selector := OptionButton.new()
 var _view := {}
 var _paths := []
 var _person := {}
+var _account := {}
 var _source := Button.new()
 var _stale := false
 const ACTION := {"skill":"Открыть умение", "train":"Выбрать поход", "find":"К источнику",
@@ -78,6 +79,7 @@ func _price(sum: Dictionary) -> String:
 
 func present(view: Dictionary, account: Dictionary) -> void:
 	_view = view
+	_account = account
 	_stale = false
 	heroes.present(account)
 	_person = {}
@@ -274,8 +276,17 @@ func _render(index: int) -> void:
 		_go.text += " · " + str(titles.get(_step.id, _step.id))
 	if _step.has("preset"):
 		_go.text += " · набор %d" % (int(_step.preset) + 1)
-	_go.tooltip_text = _go.text
 	_go.disabled = not ACTION.has(_step.kind) or _step.kind == "done" or (not p.busy_reason.is_empty() and _step.kind not in ["skill", "find", "train"])
+	if (current and _step.kind == "done" and _step.id == "defense" and p.id == "defense"
+			and p.busy_reason.is_empty() and p.get("skill_selected") == true
+			and p.get("branch",{}).get("id") == "defense" and p.branch.selected):
+		var choice := Personal.defense_choice(view)
+		if not choice.is_empty() and not Personal.reaction_address(view,_account,choice).is_empty():
+			_step.kind = "skill"
+			_step.id = choice
+			_go.disabled = false
+			_go.text = "Оба заряда себе · бесплатно" if choice == "reaction_none" else "Реакция «Оборона» · бесплатно"
+	_go.tooltip_text = _go.text
 	var source: Dictionary = _step.source if _step.get("source") is Dictionary else {}
 	var kind: String = source.get("kind", "")
 	_source.visible = _step.kind != "find" and kind in ["route", "salvage", "node"]
