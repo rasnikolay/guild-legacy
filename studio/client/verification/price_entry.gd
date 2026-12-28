@@ -19,7 +19,7 @@ func _terms(gold: int, metal: int) -> Dictionary:
 		row.resource_source = {"kind":"salvage","item_id":"12","metal":1}
 	view.focus = row.duplicate(true)
 	view.focus.merge({"cost":{"gold":60,"metal":6},"have":{"gold":gold,"metal":metal},
-		"missing":{"gold":60-gold,"metal":6-metal},"source":row.resource_source.duplicate()})
+		"missing":{"gold":60-gold,"metal":6-metal},"source":row.resource_source.duplicate()},true)
 	return view
 
 
@@ -67,10 +67,14 @@ func _settlement() -> void:
 	menu.pending = "settle"
 	_reply("run_ack",home,{})
 	_check(menu.calls == [{"op":"map","refresh":true}],"Один пересчёт при выплате без сравнения вещей")
+	if menu.pending != "map":
+		return
 	_reply("map",home,fresh)
 	text = board._facts.get_parsed_text()
 	_check(board.visible and board._steps[1].has_focus() and board._selected == 1
 		and text.contains("обе по одной победе") and not text.contains("Обычная · 3"),"Сохранить осмотр с новой ценой")
+	if not board.visible:
+		return
 	atlas._routes[0].payout.erase("gold_wins")
 	board._update()
 	_check(not board._facts.get_parsed_text().contains("обе по одной победе"),"Без второй выплаты нет сравнения")

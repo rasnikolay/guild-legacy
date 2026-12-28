@@ -464,7 +464,7 @@ func price_hint(route: Dictionary) -> String:
 	var pay: Dictionary = route.payout
 	var shortfall := _positive_number(pay.missing_after.metal)
 	var text := ""
-	if goal.missing.gold > 0 and route.difficulty in [0,1] and _positive_number(pay.get("gold_wins")) > 0:
+	if goal.missing.gold > 0 and (route.difficulty == 0 or route.difficulty == 1) and _positive_number(pay.get("gold_wins")) > 0:
 		for other in _routes:
 			if (other.id != route.id or other.difficulty != 1-route.difficulty or not other.unlocked
 					or other.get("location_id") != route.location_id or not other.get("payout") is Dictionary
