@@ -19,11 +19,14 @@ signal gear_requested()
 signal bag_requested()
 signal retry_requested()
 signal progress_requested()
+signal metal_requested()
 signal report_requested(id: String)
 
 const Research := preload("res://r02/progress/research.gd")
 var research_id := ""
 var _study := Label.new()
+var _metal := Button.new()
+var metal_goal := {}
 const Decisions := preload("res://r02/receipt/decisions.gd")
 var _attempt := {}
 var _tabs: Array[Button] = []
@@ -136,6 +139,12 @@ func _ready() -> void:
 	_body.move_child(_study, %Develop.get_index())
 	_study.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_study.add_theme_font_size_override("font_size", 17)
+	_body.add_child(_metal)
+	_body.move_child(_metal, %Develop.get_index())
+	_metal.custom_minimum_size.y = 48
+	_metal.clip_text = true
+	_metal.add_theme_font_size_override("font_size", 18)
+	_metal.pressed.connect(_request.bind(metal_requested))
 	%Develop.clip_text = true
 	%Develop.pressed.connect(_request.bind(progress_requested))
 	%Bag.pressed.connect(_bag_action)
@@ -145,6 +154,24 @@ func _ready() -> void:
 	_body.resized.connect(_fit_body)
 	visibility_changed.connect(_on_visibility)
 	_on_visibility()
+
+
+# Одна выбранная цель и одна конкретная вещь. Предложение без цели сюда не попадает.
+func metal_candidate(view: Dictionary) -> Dictionary:
+	if not view.get("focus") is Dictionary:
+		return {}
+	var node: Dictionary = view.focus
+	if not node.get("ready", false) or node.get("selected", true) or not node.busy_reason.is_empty():
+		return {}
+	if int(node.missing.gold) != 0 or int(node.missing.metal) != 1:
+		return {}
+	var source: Dictionary = node.source
+	if source.get("kind") != "salvage" or int(source.get("metal", 0)) <= 0:
+		return {}
+	if not source.get("item_id") is String or source.item_id.is_empty():
+		return {}
+	return {"id":node.id, "item_id":source.item_id, "metal":int(source.metal),
+		"cost":node.cost, "have":node.have, "effect":node.effect, "direct":true}
 
 
 func present(view: Dictionary, goal := "", hero_id := "", active := false, workshop := false) -> void:
@@ -208,6 +235,12 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 			research.effect, research.have.gold, research.cost.gold, research.have.metal, research.cost.metal,
 			Research.caption(research)]
 		%Develop.text = ("Проверить цену · " if research.available else "К условиям · ") + research.title
+	metal_goal = {} if active else metal_candidate(view)
+	_metal.visible = not metal_goal.is_empty()
+	if _metal.visible:
+		_metal.text = "Проверить разбор №%s · +%d металла" % [metal_goal.item_id, metal_goal.metal]
+		_metal.tooltip_text = view.focus.source.text
+		_study.text += "\n" + view.focus.source.text
 	%Develop.tooltip_text = %Develop.text
 	_scroll.show()
 	_scroll.scroll_vertical = 0
@@ -523,6 +556,8 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		actions.append(income.returns)
 	if active:
 		_primary = _back
+	if _metal.visible:
+		actions.append(_metal)
 	actions.append(%Develop)
 	for tab in _tabs:
 		if tab.visible:

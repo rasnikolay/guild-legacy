@@ -36,6 +36,7 @@ var _bag_from_gear := false
 var _picking_item := false
 var _trial_from_gear := false
 var _receipt_node := ""
+var _receipt_check := {}
 var _salvage_research := {}
 var _study_message := ""
 var _route_nodes := {}
@@ -107,6 +108,7 @@ func _ready() -> void:
 	$Progress.travel.connect(_skill_travel)
 	$Receipt.replacement.connect(_replace_target)
 	$Receipt.progress_requested.connect(_research_from_report)
+	$Receipt.metal_requested.connect(_review_metal)
 	$Progress.choose_requested.connect(_by_key.bind("choose"))
 	$Receipt.gear_requested.connect(_navigate.bind("gear"))
 	$Receipt.retry_requested.connect(_navigate.bind("map"))
@@ -172,6 +174,13 @@ func _settled(answer: Dictionary) -> void:
 		$Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
+	if page == "bag" and _salvage_research.get("direct", false) and not _quit_after_save:
+		var have: Dictionary = _salvage_research.have
+		if int(snapshot.gold) != int(have.gold) or int(snapshot.metal) != int(have.metal):
+			# В том числе отбрасываем подтверждение, пришедшее во время выплаты.
+			_study_message = "Казна изменилась. Разбор отменён."
+			_send({"op":"progress"})
+			return
 	if not _desired_run.is_empty() and not snapshot.runs.any(func(row: Dictionary): return row.id == _desired_run.id):
 		_desired_run = {}
 	if not _desired_run.is_empty():
@@ -290,6 +299,12 @@ func _process(delta: float) -> void:
 	if not ok:
 		if page == "receipt":
 			_personal_trip = {}
+			_receipt_check = {}
+			if op in ["bag", "salvage_preview"] and _salvage_research.get("direct", false) and not answer.has("home"):
+				_study_message = last_error
+				_send({"op":"progress"})
+				return
+			_salvage_research = {}
 		_receipt_node = ""
 		if page == "progress":
 			_salvage_research = {}
@@ -321,6 +336,14 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if page == "receipt" and destination == "progress" and not _receipt_check.is_empty():
+		var expected := _receipt_check
+		_receipt_check = {}
+		if $Receipt.metal_candidate(answer.view) == expected:
+			_skill_travel("salvage", expected)
+			return
+		_salvage_research = expected
+		_study_message = "Условия изменились. Проверьте актуальную цель и источник."
 	if page == "receipt" and destination == "progress" and op == "progress" and _receipt_node == "personal" and _personal_trip.is_empty() and _skill_goal.get("id") == "personal":
 		_receipt_node = ""
 		$Progress.path_choices()[_skill_goal.hero_id] = _skill_goal.get("path_id", "rally")
@@ -332,14 +355,23 @@ func _process(delta: float) -> void:
 				_send({"op":"skill_preview", "key":action.key})
 				return
 	if destination == "bag" and not _salvage_research.is_empty():
-		if page == "progress" and op == "bag":
+		var direct: bool = _salvage_research.get("direct", false)
+		if (page == "progress" or (page == "receipt" and direct)) and op == "bag":
 			for row in answer.view.rows:
 				if row.id == _salvage_research.item_id and row.can_salvage and row.reason.is_empty():
+					if direct and int(row.metal) != _salvage_research.metal:
+						break
 					_send({"op":"salvage_preview", "ids":[row.id]})
 					return
 			_study_message = "Вещь больше не подходит для разбора. Источник обновлён."
 			_send({"op":"progress"})
 			return
+		if direct and answer.view.get("offer") is Dictionary:
+			var offer: Dictionary = answer.view.offer
+			if answer.view.code != "preview" or offer.ids != [_salvage_research.item_id] or int(offer.metal) != _salvage_research.metal:
+				_study_message = "Состав или цена изменились. Проверьте источник заново."
+				_send({"op":"progress"})
+				return
 		if not answer.view.get("offer") is Dictionary:
 			if answer.view.code in ["applied", "changed"]:
 				_study_message = answer.view.message
@@ -556,6 +588,11 @@ func _replace_target(item: Dictionary) -> void:
 	_send({"op":"replace_target", "key":item.key})
 
 
+func _review_metal() -> void:
+	_receipt_check = $Receipt.metal_goal.duplicate(true)
+	_send({"op":"progress"})
+
+
 func _research_from_report() -> void:
 	_receipt_node = $Receipt.research_id
 	if _receipt_node.is_empty() and _route_nodes.has(_report_id):
@@ -737,12 +774,13 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		_salvage_research = {}
 	if next != "progress":
 		_receipt_node = ""
+		_receipt_check = {}
 	if next not in ["gear", "receipt"] and _editing_set < 0:
 		_comparison = {}
 	page=next
 	if next != "home":
 		$Home.reports.hide()
-	if former == "receipt" and next == "bag":
+	if former == "receipt" and next == "bag" and _salvage_research.is_empty():
 		_bag_from_gear = false
 		_return_report = not _report_id.is_empty() and snapshot.has("reports")
 		_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
