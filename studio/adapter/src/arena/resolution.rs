@@ -220,6 +220,18 @@ impl Combat {
                     hero.facts.shield_removed += hit.shield_loss;
                     if hit.shield_loss > 0 {
                         *hero.facts.shield_contacts.get_or_insert(0) += 1;
+                        if hit.remaining.shield == 0 {
+                            // Порядок контактов шага уже задан расчётом, в том числе в фоне.
+                            self.state.last_break = Some((
+                                action.actor,
+                                ShieldBreak {
+                                    tick: action.contact,
+                                    action_id: action.id,
+                                    victim_id: victim,
+                                    hp: hit.remaining.hp,
+                                },
+                            ));
+                        }
                     }
                     if action.skill != Move::Power
                         && live.len() == 1

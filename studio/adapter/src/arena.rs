@@ -18,7 +18,7 @@ pub use continuation::{
 };
 mod decisions;
 mod moment;
-pub use decisions::{DecisionFacts, decision_hints, leading_threats};
+pub use decisions::{DecisionFacts, ShieldBreak, decision_hints, leading_threats};
 pub use moment::Moment;
 mod orders;
 mod preview;
@@ -107,6 +107,7 @@ struct Snapshot {
     retinue: bool,
     volley: volley::Volley,
     moment: Option<moment::Candidate>,
+    last_break: Option<(u32, ShieldBreak)>,
     heroes: Vec<Member>,
     targets: Vec<Foe>,
     result: Option<(bool, u64)>,
@@ -200,6 +201,7 @@ impl Arena {
                 && plan.scenario.as_ref().is_some_and(Scenario::retinue),
             volley: Default::default(),
             moment: None,
+            last_break: None,
             heroes,
             targets,
             result: None,

@@ -335,3 +335,85 @@ fn старый_итог_не_должен_подменять_неизвестн
         f
     );
 }
+
+#[test]
+fn пробой_должен_снять_последний_щит_на_один_удар_раньше_обычной_атаки() {
+    let mut s = state(3);
+    equip(&mut s, ItemDef::Blade, 9, None);
+    let gear = stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress);
+    let route = Scenario::new(
+        guild_systems::grants::Key {
+            route: 1,
+            difficulty: 0,
+            version: 1,
+        },
+        1,
+        1,
+        1,
+        "Пример",
+    )
+    .unwrap()
+    .with_tactics();
+    for (skill, left, tick, hp) in [(None, 5, 136, 40), (Some(Secondary::Sunder), 0, 76, 43)] {
+        let mut build = starter(1).1;
+        build.secondary = skill;
+        let plan = plan_for(route.clone(), 3, vec![(gear.clone(), build)]);
+        let mut a = plan.start().unwrap();
+        let mut events = Vec::new();
+        a.run(77, Some(&mut events));
+        assert_eq!(a.volley_hits()[0].shield, 14);
+        assert_eq!(a.visible.targets[0].health.shield, left);
+        let mut restored = plan.restore(&a.checkpoint()).unwrap();
+        restored.pulse(0).unwrap();
+        restored.run(300, None);
+        a.run(300, Some(&mut events));
+        let facts = a.decision_facts();
+        assert_eq!(facts, restored.decision_facts());
+        let hit = facts[0].shield_break.unwrap();
+        assert_eq!((hit.tick, hit.victim_id, hit.hp), (tick, 1, hp));
+        assert!(facts[0].consistent_with(&a.threat_reports()[0]));
+        assert!(events.iter().any(|e| e["kind"] == "contact"
+            && e["actor_id"] == HERO
+            && e["action_id"] == hit.action_id
+            && e["victim_id"] == hit.victim_id
+            && e["tick"] == tick
+            && e["shield"] == 0
+            && e["hp"] == hp));
+    }
+}
+
+#[test]
+fn одновременная_гибель_цели_должна_оставить_автора_снятия_щита() {
+    let mut a = arena_with(vec![starter(3), starter(2)], 30, &[(1, 12, 2)], 8);
+    a.run(21, None);
+    let f = a.decision_facts();
+    assert!(f[0].shield_break.is_none());
+    let last = f[1].shield_break.unwrap();
+    assert_eq!(
+        (a.member_reports()[1].hero_id.get(), last.tick, last.hp),
+        (2, 20, 0)
+    );
+    let mut old = json!(f[1]);
+    old.as_object_mut().unwrap().remove("shield_break");
+    assert!(
+        serde_json::from_value::<DecisionFacts>(old)
+            .unwrap()
+            .shield_break
+            .is_none()
+    );
+}
+
+#[test]
+fn остаток_щита_должен_исключать_запись_о_его_снятии() {
+    let mut lost = arena_with(vec![starter(1)], 3, &[(1, 100, 4)], 50);
+    lost.run(53, None);
+    let mut row = lost.decision_facts()[0];
+    assert!(row.shield_left > 0 && row.shield_break.is_none());
+    row.shield_break = Some(ShieldBreak {
+        tick: 16,
+        action_id: 1,
+        victim_id: 1,
+        hp: 50,
+    });
+    assert!(!row.consistent_with(&lost.threat_reports()[0]));
+}

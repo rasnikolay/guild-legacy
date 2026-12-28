@@ -4,6 +4,16 @@ use super::*;
 use guild_systems::room::ThreatReport;
 use serde::{Deserialize, Serialize};
 
+/// Контакт, снявший последнюю единицу щита. Автор задан личной строкой.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShieldBreak {
+    pub tick: u64,
+    pub action_id: u64,
+    pub victim_id: u32,
+    pub hp: u32,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DecisionFacts {
@@ -12,6 +22,8 @@ pub struct DecisionFacts {
     /// None означает прежний отчёт, где количество контактов не измеряли.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shield_contacts: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shield_break: Option<ShieldBreak>,
     pub simultaneous_loss: u32,
     pub rear_loss: u32,
     pub shielded_followups: u32,
@@ -35,6 +47,15 @@ impl DecisionFacts {
                     && self.shielded_followups <= n
                     && n <= self.shield_removed
             })
+            && self.shield_break.is_none_or(|hit| {
+                self.shield_left == 0
+                    && self
+                        .shield_contacts
+                        .is_some_and(|n| n > self.shielded_followups)
+                    && hit.tick >= WINDUP_TICKS
+                    && hit.action_id > 0
+                    && (1..=5).contains(&hit.victim_id)
+            })
     }
 }
 
@@ -45,11 +66,13 @@ impl Arena {
             return vec![];
         }
         let shield_left = self.visible.alive().map(|f| f.health.shield).sum();
+        let last = self.visible.last_break.filter(|_| shield_left == 0);
         self.visible
             .heroes
             .iter()
             .map(|h| DecisionFacts {
                 shield_left,
+                shield_break: last.and_then(|(actor, hit)| (actor == h.actor).then_some(hit)),
                 guard_equipped: h
                     .build
                     .is_some_and(|b| b.passive == Some(Passive::FormationGuard)),
