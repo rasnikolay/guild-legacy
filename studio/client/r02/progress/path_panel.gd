@@ -74,7 +74,7 @@ func _place(node: Control, rect: Rect2) -> void:
 
 
 func _price(sum: Dictionary) -> String:
-	return "%d золота · %d металла" % [int(sum.gold), int(sum.metal)]
+	return "золото %d · металл %d" % [int(sum.gold), int(sum.metal)]
 
 
 func present(view: Dictionary, account: Dictionary) -> void:
@@ -135,24 +135,22 @@ static func source_summary(source: Dictionary) -> String:
 		if reward <= 0 or xp < 0 or bonus < 0 or _count(source.get("grant_version")) <= 0 or not source.get("title") is String:
 			return fallback
 		var route: String = preload("res://r02/map/navigator.gd").titled(source)
-		lines.append("%s · при победе +%d золота, каждому +%d опыта" % [route, reward, xp])
+		lines.append("%s\nПри победе +%d золота · каждому +%d опыта" % [route, reward, xp])
 		if bonus > 0:
 			lines.append("За первую победу один раз +%d металла" % bonus)
 	else:
 		lines.append(fallback)
 	var left := PackedStringArray()
 	if gold > 0:
-		left.append("%d золота" % gold)
+		left.append("золото %d" % gold)
 	if metal > 0:
-		left.append("%d металла" % metal)
-	lines.append("Останется добыть · " + " и ".join(left) if not left.is_empty() else "На этот шаг средств хватит")
+		left.append("металл %d" % metal)
+	lines.append("Останется добыть · " + " · ".join(left) if not left.is_empty() else "На этот шаг средств хватит")
 	var wins := _count(source.get("gold_wins"))
 	if kind == "route" and wins > 1:
-		lines.append("До цены в золоте при той же выплате · побед %d" % wins)
+		lines.append("Побед до цены в золоте при той же выплате · %d" % wins)
 	if metal > 0 and kind == "route":
-		if wins > 1:
-			lines.append("Даже тогда без разбора не хватит металла · %d" % metal)
-		lines.append("Для металла отдельно подтвердите разбор свободной вещи.")
+		lines.append("Металл отдельно · подтвердите разбор свободной вещи.")
 	return "\n".join(lines)
 
 
@@ -197,27 +195,35 @@ func _render(index: int) -> void:
 		if _step.kind == "skill" and action.id == _step.id and current:
 			benefit = str(action.get("effect", ""))
 			only_metal = action.get("ready") == true and _count(action.get("missing_gold")) == 0 and _count(action.get("missing_metal")) > 0
-	var left := PackedStringArray(["Осталось оплатить · " + _price(p.cost),
-		"Исследования · " + _price(p.study_cost), "Заточка · " + _price(p.gear_cost),
-		"В казне · " + _price(p.have), "Не хватает · " + _price(p.missing), "\nИсследования гильдии"])
-	for node in p.nodes:
-		var state: String = "изучено" if node.selected else _price(node)
-		if not node.ready and not node.selected:
-			state += " · нужны условия"
-		left.append("%s — %s" % [titles.get(node.id, node.id), state])
+	var left := PackedStringArray()
+	if not benefit.is_empty():
+		left.append("%s · %s" % [titles[_step.id], benefit])
+	left.append("Осталось оплатить · " + _price(p.cost))
+	if not p.parts.is_empty():
+		left.append("Исследования · " + _price(p.study_cost))
+		left.append("Заточка · " + _price(p.gear_cost))
+	left.append("В казне · " + _price(p.have))
+	left.append("Не хватает · " + _price(p.missing))
+	if current and _step.get("source") is Dictionary and _step.source.get("missing_after") is Dictionary:
+		left.append("\n" + source_summary(_step.source))
+	var single: bool = (p.parts.is_empty() and p.nodes.size() == 1 and not benefit.is_empty()
+		and p.nodes[0].id == _step.id and p.nodes[0].ready and not p.nodes[0].selected
+		and p.nodes[0].gold == p.cost.gold and p.nodes[0].metal == p.cost.metal)
+	if not single:
+		left.append("\nИсследования гильдии")
+		for node in p.nodes:
+			var state: String = "изучено" if node.selected else _price(node)
+			if not node.ready and not node.selected:
+				state += " · нужны условия"
+			left.append("%s — %s" % [titles.get(node.id, node.id), state])
 	if p.parts.is_empty():
-		left.remove_at(2)
 		left.append("\nЗаточка для ветви не требуется. Оплата только вручную.")
 	else:
 		left.append("\nРасчёт при открытии по доступным вещам. Заточка уже включена. Оплата только вручную.")
-	if not benefit.is_empty():
-		left.insert(0, "%s · %s\n" % [titles[_step.id], benefit])
-	if current and _step.get("source") is Dictionary and _step.source.get("missing_after") is Dictionary:
-		left.insert(1 if not benefit.is_empty() else 0, source_summary(_step.source) + "\n")
 	_cost.text = "\n".join(left)
-	var status := "в резерве" if p.get("in_reserve", false) else "не выбран"
+	var status := "в резерве" if p.get("in_reserve", false) else "приём не выбран"
 	if p.get("skill_selected", p.get("cover_selected", false)):
-		status = "выбран"
+		status = "приём выбран"
 	var current_level: String = _person.get("level", str(int(p.level)))
 	var right := PackedStringArray(["№%s · %s · уровень %s" % [view.hero_id, view.hero_name, current_level],
 		"%s · %s" % [p.get("skill_title", "Прикрытие"), status]])
