@@ -1101,7 +1101,7 @@ func _choose_cover(contact: Dictionary) -> void:
 	_adjust.visible = true
 	_adjust.disabled = not reason.is_empty()
 	_adjust.text = reason if _adjust.disabled else "Изменить строй или набор · %s №%s" % [_attempt.members[_person].name, id]
-	_adjust.tooltip_text = reason if _adjust.disabled else "Тот же маршрут и сложность. Esc вернёт к прикрытию."
+	_adjust.tooltip_text = reason if _adjust.disabled else "Тот же маршрут и сложность. Esc вернёт к эпизоду."
 
 
 func _adjust_hero(quick := false) -> void:
@@ -1150,7 +1150,7 @@ func resume_comparison(hero_id: String, forecast := false, personal := false, ad
 				if child is Recipient and child.get_meta("cover_contact", {}) == contact:
 					child.button.grab_focus()
 					return
-		show_error("Не удалось подтвердить прежнее прикрытие. Проверьте итог.")
+		show_error("Не удалось подтвердить прежний эпизод. Проверьте итог.")
 		return
 	if adjusting and not origin.is_empty():
 		var quick: bool = origin.get("quick", false)
