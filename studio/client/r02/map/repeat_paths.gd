@@ -53,7 +53,7 @@ static func choices(routes: Array, selected: int, slots: Array, members: Array, 
 		var option := {"index":i, "pair":Navigator.pair(route), "key":route.key, "origin":origin.key,
 			"condition":route.get("repeat_condition",""), "best":route.get("best",""),
 			"goal":goal.duplicate(), "warning":warning.duplicate(), "slots":slots.duplicate(), "rooms":rooms,
-			"title":route.title + " · " + Navigator.condition(route)}
+			"title":Navigator.titled(route),"payout":route.get("payout")}
 		if candidate.is_empty() and query:
 			unknown.append(option)
 		elif not rooms.is_empty() and rooms.max() >= 2:

@@ -466,8 +466,8 @@ func _distribution(lines: PackedStringArray, reviewing: bool) -> void:
 		var group: Dictionary = plan.groups[i]
 		var ready: bool = not _tracking or not group.get("group_key", "").is_empty()
 		var sign := _signs[i]
-		var caption := "%d. %s · %s · %s" % [i + 1, ", ".join(group.names),
-			group.title, "базовая" if int(group.difficulty) == 0 else "укрепление"]
+		var caption := "%d. %s · %s" % [i + 1, ", ".join(group.names),
+			preload("res://r02/map/navigator.gd").titled(group)]
 		if ready and sign.preview(group):
 			caption += " · " + sign.caption
 		if not group.repeat_reason.is_empty():

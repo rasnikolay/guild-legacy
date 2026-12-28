@@ -538,8 +538,16 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		_values[i].mouse_filter=MOUSE_FILTER_PASS
 	runs.present(data)
 	_pace.text = _pace_caption(data)
-	_pace.visible = not _pace.text.is_empty()
+	_pace.tooltip_text = _pace.text
 	var goal: Dictionary = data.focus if data.get("focus") is Dictionary else {}
+	if not data.get("storage_hold",false) and not goal.get("selected",false) and goal.get("title") is String and goal.get("missing") is Dictionary:
+		var need: Dictionary = goal.missing
+		if need.has("gold") and need.has("metal"):
+			var left := "Хватает на оплату" if not need.gold and not need.metal else "Осталось добыть · %d золота / %d металла" % [need.gold,need.metal]
+			_pace.text = "Цель · %s\n%s" % [goal.title,left]
+			_pace.tooltip_text = _pace.text + "\n" + _pace.tooltip_text
+	_pace.mouse_filter = MOUSE_FILTER_PASS
+	_pace.visible = not _pace.text.is_empty()
 	for i in _shares.size():
 		var share := _shares[i]
 		var shown := share.tracked(goal, i)

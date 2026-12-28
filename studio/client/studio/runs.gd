@@ -98,6 +98,16 @@ static func _party(slots: Array, names: Dictionary, selected: Variant) -> String
 	return "   ·   ".join(labels)
 
 
+static func _assignment(row: Dictionary) -> String:
+	var parts := PackedStringArray()
+	if row.get("goal_name") is String and not row.goal_name.is_empty():
+		parts.append("Цель · " + row.goal_name)
+	var paid: Variant = row.get("income")
+	if paid is Dictionary and row.get("assignment_id") == row.get("id") and row.has("id") and paid.get("gold") is String and paid.get("metal") is String:
+		parts.append("Получено %s зол. / %s мет." % [paid.gold,paid.metal])
+	return " · ".join(parts)
+
+
 func present(home: Dictionary, current := "") -> void:
 	_current = current
 	_ids.clear()
@@ -139,7 +149,8 @@ func present(home: Dictionary, current := "") -> void:
 		if row.get("paused") is bool and row.get("speed") in [1, 2, 4]:
 			status = ("Пауза ×" if row.paused else "×") + str(int(row.speed))
 		var who := ""
-		var where := "%s · зал %d/3" % [row.title, int(row.room)]
+		var where := "%s · зал %d/3" % [preload("res://r02/map/navigator.gd").titled(row), int(row.room)]
+		var task := _assignment(row)
 		if row.get("bonus", false) or int(row.room) == 4:
 			where = "%s · за чертежом" % row.title
 		elif row.get("escort_failed", false):
@@ -182,9 +193,11 @@ func present(home: Dictionary, current := "") -> void:
 			if strip.visible:
 				strip.present(row.slots, roster, int(row.scene_id), row.paused, false)
 			who = _party(row.slots, names, home.get("hero_id", ""))
-			_names[i].text = who
+			_names[i].text = who if task.is_empty() else who + "   ·   " + task
 			b.text = "%s\n%s" % [where, "Смотреть" if status.is_empty() else status + "   ·   Смотреть"]
 		b.tooltip_text = "%s · %s · %s" % [who, where, status]
+		if not task.is_empty():
+			b.tooltip_text += "\n" + task
 		b.accessibility_name = "Смотреть · " + b.tooltip_text
 	if not _compact:
 		_link_rows()

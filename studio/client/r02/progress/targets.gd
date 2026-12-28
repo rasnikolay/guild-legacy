@@ -102,7 +102,7 @@ func _refresh(context: Dictionary) -> void:
 			continue
 		if item.route_id == context.get("route_id") and item.difficulty == context.get("difficulty") and item.name == context.get("name"):
 			current = _rows.size()
-		var line := "%s · %s · %s · %s%%" % [item.title, "база" if int(item.difficulty) == 0 else "укрепление", item.name, item.percent]
+		var line := "%s · %s · %s%%" % [preload("res://r02/map/navigator.gd").titled(item), item.name, item.percent]
 		_list.add_item(line)
 		_list.set_item_tooltip(_rows.size(), line + "\n" + item.reason)
 		if item.key.is_empty():
@@ -161,7 +161,7 @@ func _choose(index: int) -> void:
 		lines.append("Одна и та же вещь · шанс получить хотя бы одну за 1 / 2 / 3 / 4 независимые победы")
 		var current := -1
 		for source in item.sources:
-			var title := "%s · %s · %s%%" % [source.title, "база" if int(source.difficulty) == 0 else "укрепление", source.percent]
+			var title := "%s · %s%%" % [preload("res://r02/map/navigator.gd").titled(source), source.percent]
 			var i := _routes.item_count
 			_routes.add_item(title)
 			_routes.set_item_metadata(i, source.key)

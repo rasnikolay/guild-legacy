@@ -84,6 +84,17 @@ func _place(node: Control, rect: Rect2) -> void:
 	node.size = rect.size
 
 
+static func _reward(row: Dictionary) -> String:
+	var payout: Variant = row.get("payout")
+	if not payout is Dictionary or not payout.has("gold") or not payout.has("xp"):
+		return ""
+	var text := "При победе · %d золота в казну, %d опыта каждому." % [payout.gold,payout.xp]
+	if payout.get("missing_after") is Dictionary:
+		var left: Dictionary = payout.missing_after
+		text += " До цели останется %d зол. / %d мет." % [left.gold,left.metal]
+	return text + "\n"
+
+
 func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true, order := {}, focus := {}, goals: Array = []) -> void:
 	_remaining = false
 	checking(false)
@@ -148,7 +159,7 @@ func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal
 	if not reason.is_empty():
 		lines.insert(1, "Недоступно · " + reason)
 	_terms = "\n\n".join(lines)
-	_description = "%s · %s · фон ×2\n%s\n%s" % [route.title, Navigator.condition(route), _condition(route.repeat_condition, route.get("best","")), _terms]
+	_description = "%s · фон ×2\n%s%s\n%s" % [Navigator.titled(route), _reward(route) if order.is_empty() else "", _condition(route.repeat_condition, route.get("best","")), _terms]
 	_warn(0)
 	_start.disabled = not reason.is_empty()
 	_away.disabled = _start.disabled
@@ -253,7 +264,7 @@ func describe_path(option: Dictionary, problem := "") -> void:
 	paths.set_item_text(0, "Вернуться к исходному пути")
 	paths.tooltip_text = route
 	_back.text = "К прежнему пути   Esc"
-	_details.text = route + "\nПосле залпа по залам · %d / %d / %d. Есть зал с двумя или более целями. Зачёт зависит от применения приёма.\n" % option.rooms + _condition(option.condition,option.best) + "\n" + _terms
+	_details.text = route + "\n" + _reward(option) + "После залпа по залам · %d / %d / %d. Есть зал с двумя или более целями. Зачёт зависит от применения приёма.\n" % option.rooms + _condition(option.condition,option.best) + "\n" + _terms
 	_details.scroll_to_line(0)
 	_start.grab_focus()
 

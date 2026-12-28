@@ -102,6 +102,13 @@ func _arrow(caption: String, step: int) -> void:
 	add_child(button)
 
 
+static func titled(route: Dictionary) -> String:
+	var name: String = route.title
+	if route.get("condition") is String and not route.condition.is_empty():
+		name += " · " + condition(route)
+	return name
+
+
 static func condition(route: Dictionary) -> String:
 	match route.get("condition", ""):
 		"retinue": return "Свита"
