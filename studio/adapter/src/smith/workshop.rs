@@ -173,9 +173,70 @@ pub(crate) fn attach_search(
     {
         view["workshop_trip"] = trip;
     }
+    let change = &view["reforge"];
+    if change["missing_alloy"] == 1
+        && change["missing_gold"] == 0
+        && change["missing_metal"] == 0
+        && s.trails.company.workshop.unlocked()
+        && s.can_dispatch()
+        && !prefix.is_empty()
+        && let Some(o) = route(s, prefix, 4)
+        && mining_route(&o)
+        && o.unlocked
+        && o.locked_reason.is_empty()
+        && !o.key.is_empty()
+        && let Some(rows) = view["sources"].as_array_mut()
+        && let Some(row) = rows.iter_mut().find(|r| {
+            r["order"] == "mining"
+                && r["route_id"] == o.grant.route
+                && r["difficulty"] == o.grant.difficulty
+                && r["locked_reason"] == ""
+        })
+    {
+        row["can_order"] = true.into();
+    }
     if let Some(search) = reforge_search(s, hero, id, prefix) {
         view["reforge_search"] = search;
     }
+}
+
+// Итог даёт адрес своей находки, но не ключ платежа. Кузница
+// проверит доступность и цену заново после явного перехода.
+pub(crate) fn attach_find(
+    view: &mut Value,
+    s: &State,
+    hero: HeroId,
+    end: Option<&guild_systems::campaign::Outcome>,
+) {
+    let Some(end) = end else { return };
+    let Some(issue) = end.reward else { return };
+    let run = s.assignment(end.attempt);
+    if view["secured"] != true
+        || view["alloy"] != "1"
+        || view["bonus_pending"] != false
+        || view["has_find"] != true
+        || view["find_id"] != issue.id.get().to_string()
+        || view["attempt_id"] != end.attempt.to_string()
+        || view["run_id"] != run.to_string()
+        || s.trails.company.targets.contains_key(&end.attempt)
+        || !s.roster().is_ok_and(|r| r.hero(hero).is_ok())
+    {
+        return;
+    }
+    let owner = match s.inventory.location(issue.id) {
+        Some(Location::Storage) => String::new(),
+        Some(Location::Equipped(owner, _)) if owner == hero => owner.get().to_string(),
+        _ => return,
+    };
+    let Ok(review) = Review::new(s, s.trails.company.workshop, issue.id, Action::Alloy) else {
+        return;
+    };
+    if review.before().issued() != issue || review.payment().is_err() {
+        return;
+    }
+    view["workshop_find"] = json!({"campaign_id":s.campaign.to_string(),"revision":s.revision.to_string(),
+        "run_id":run.to_string(),"attempt_id":end.attempt.to_string(),"hero_id":hero.get().to_string(),
+        "item_id":issue.id.get().to_string(),"owner_id":owner,"rank":format!("+{}",review.before().level()),"mode":0});
 }
 
 fn reforge_search(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Value> {

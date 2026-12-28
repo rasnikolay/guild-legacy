@@ -811,3 +811,105 @@ fn запас_мастерской_должен_сохранить_точнос�
     );
     assert!(view["sharpen"].get("resources").is_none());
 }
+
+fn paid_find() -> (State, guild_systems::campaign::Outcome, Value) {
+    let (mut s, _) = one_short();
+    s.treasury = Treasury::from_validated(Amount { gold: 3, metal: 1 }, 1);
+    assign(&mut s, 1, FOUNDER, false);
+    let payout = win(&mut s, 1);
+    let mut wallet = Workshop::default();
+    let settlement = Stage::start(1, 1, Order::Mining)
+        .unwrap()
+        .secure(&mut wallet, &s, &payout, None)
+        .unwrap()
+        .unwrap();
+    s.trails.company.workshop = wallet;
+    s.trails.company.runs.remove(&1);
+    let Cycle::Won(paid) = payout else {
+        unreachable!()
+    };
+    let end = guild_systems::campaign::Outcome {
+        attempt: 1,
+        encounter: ENCOUNTERS,
+        steps: 90,
+        reward: Some(paid.issued),
+        salvaged: false,
+    };
+    let view = json!({"run_id":"1","attempt_id":"1","find_id":paid.issued.id.get().to_string(),"has_find":true,
+        "secured":settlement.secured,"alloy":settlement.alloy.to_string(),"bonus_pending":settlement.bonus_pending});
+    (s, end, view)
+}
+
+#[test]
+fn вход_из_заказа_должен_вести_к_проверке_заточки_именно_находки() {
+    let (s, end, mut view) = paid_find();
+    let before = s.clone();
+    attach_find(&mut view, &s, FOUNDER, Some(&end));
+    let id = end.reward.unwrap().id;
+    let address = &view["workshop_find"];
+    assert_eq!(address["item_id"], id.get().to_string());
+    assert_eq!(address["owner_id"], "");
+    assert_eq!(address["hero_id"], FOUNDER.get().to_string());
+    assert_eq!(address["mode"], 0);
+    let w = s.trails.company.workshop;
+    let mut page = super::super::view(&s, id, "forge").unwrap();
+    attach(&mut page, &s, w, FOUNDER, id, "forge");
+    assert_eq!(page["workshop_stock"], json!({"gold":"10","metal":"1"}));
+    let (_, quote) = preview(
+        &s,
+        w,
+        FOUNDER,
+        id,
+        "forge",
+        page["alloy_sharpen"]["key"].as_str().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        quote["remaining"],
+        json!({"gold":"7","metal":"0","alloy":"0"})
+    );
+    assert_eq!(s, before);
+}
+
+#[test]
+fn вход_из_заказа_не_должен_переноситься_на_другую_попытку() {
+    let (s, end, mut view) = paid_find();
+    view["attempt_id"] = "2".into();
+    attach_find(&mut view, &s, FOUNDER, Some(&end));
+    assert!(view.get("workshop_find").is_none());
+}
+
+#[test]
+fn вход_из_заказа_не_должен_обещать_уже_потраченный_сплав() {
+    let (mut s, end, mut view) = paid_find();
+    s.trails.company.workshop.alloy = 0;
+    attach_find(&mut view, &s, FOUNDER, Some(&end));
+    assert!(view.get("workshop_find").is_none());
+}
+
+#[test]
+fn заказ_к_смене_свойства_должен_требовать_открытого_пути_и_обоих_чертежей() {
+    let (mut s, mut w, id, _) = linked_twins();
+    w.alloy = 2;
+    s.trails.company.workshop = w;
+    let show = |s: &State, unbound| {
+        let mut v = super::super::view(s, id, "forge").unwrap();
+        attach(&mut v, s, s.trails.company.workshop, FOUNDER, id, "forge");
+        attach_search(&mut v, s, FOUNDER, id, "forge", unbound);
+        v["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["order"] == "mining")
+            .is_some_and(|r| r["can_order"] == true)
+    };
+    assert!(!show(&s, true));
+    s.trails
+        .history
+        .wins
+        .insert(atlas_data::latest(0, 0).unwrap(), 1);
+    assert!(show(&s, true));
+    assert!(!show(&s, false));
+    s.trails.company.workshop.plan_escort = false;
+    assert!(!show(&s, true));
+}

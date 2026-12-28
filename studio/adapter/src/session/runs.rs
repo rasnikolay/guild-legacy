@@ -437,6 +437,12 @@ impl Session {
             .as_str()
             .and_then(|id| id.parse().ok())
             .and_then(guild_systems::ids::ItemId::new);
+        crate::smith::workshop::attach_find(
+            &mut view,
+            &self.state,
+            self.selected_hero,
+            views::report_for(&self.state, id),
+        );
         super::focus::attach(&self.state, self.selected_hero, "", &mut view)?;
         Ok(self.reply("receipt", view))
     }
