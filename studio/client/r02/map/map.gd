@@ -93,6 +93,7 @@ var _opening_enabled := false
 var _opening_request := {}
 var _teams_enabled := false
 var _teams_routes_enabled := false
+var _teams_goals_enabled := false
 var _blade_enabled := false
 var _watch_enabled := false
 var _blade := {}
@@ -328,6 +329,12 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			if not before.is_empty() and before != Places.joint(fresh,route,rows):
 				changed = true
 				break
+	if not initial and _party.visible and _party.teams.goals_enabled:
+		# Даже при тех же пяти местах общий просмотр привязан к прежней ревизии.
+		for field in ["campaign_id","revision"]:
+			if home.get(field) != _party._snapshot.get(field):
+				changed = true
+				break
 	for row in rows:
 		cycles[row.id] = [int(row.get("cycle", 1)), row.get("slots", []).duplicate()]
 	var expired: bool = not initial and not _workshop.is_empty() and _workshop.revision != home.get("revision")
@@ -364,6 +371,7 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 			if focused and not %Company.disabled:
 				%Company.grab_focus()
 		if _party.visible or _comparison.visible:
+			_party.teams.goals_enabled = false
 			_party.invalidate()
 		if _comparison.visible:
 			_comparison.invalidate("Состав или награды изменились. Вернитесь на карту и откройте отряд заново.")
@@ -407,6 +415,8 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_teams_goals_enabled = false
+	_party.teams.goals_enabled = false
 	_task_note = {}
 	_opening_request = {}
 	_resume_place = Vector2i(-1,-1)
@@ -534,6 +544,7 @@ func present(view: Dictionary) -> void:
 	_opening_enabled = view.get("opening_enabled", false)
 	_teams_enabled = view.get("teams_enabled", false)
 	_teams_routes_enabled = _teams_enabled and view.get("teams_routes_enabled", false) == true
+	_teams_goals_enabled = _teams_enabled and view.get("teams_goals_enabled") == true
 	_party.teams.focus = view.focus if view.get("focus") is Dictionary else {}
 	_party.teams.personal = view.get("personal_choice", {})
 	_blade_enabled = view.get("sharpen_return_enabled", false)
@@ -937,6 +948,10 @@ func _trial_route() -> void:
 			if not candidate.key is String or candidate.key.is_empty() or _goal_index(candidate) >= 0:
 				continue
 			alternatives.append(candidate)
+	_party.teams.goals_enabled = (_teams_goals_enabled and _ordinary_draft and reason.is_empty()
+		and not route.is_empty() and not _party.teams.preview_only and not _retrying and not _stale and _active < 0
+		and _goal.is_empty() and _training_hero.is_empty() and _workshop.is_empty() and _separate.is_empty()
+		and _party.retry_problem.is_empty() and _party._snapshot.has_all(["campaign_id","revision"]))
 	_party.allow_trial(route, reason, alternatives)
 
 

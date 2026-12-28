@@ -289,6 +289,9 @@ func _settled(answer: Dictionary) -> void:
 		if queued.op == "opening" and not _inspection.is_empty() and (page != "map" or not $Map._places.visible or $Map._stale):
 			_inspection = {}
 			return
+		if page == "map" and queued.op in ["opening","teams_preview"] and $Map._stale and $Map._party.teams.visible:
+			$Map.show_error("Зал завершён. Проверьте оба отряда и цели заново.")
+			return
 		if page == "map" and queued.op == "confirm" and $Map.confirming_teams():
 			$Map.show_error("Зал завершён. Вернитесь к отряду и проверьте оба состава заново.")
 			return
