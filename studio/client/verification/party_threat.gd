@@ -10,7 +10,7 @@ func _contact(slots: Array) -> Dictionary:
 		"first_threat":{"contact_tick":40,"hits":2,"raw_damage":8}}]}
 
 
-func _open() -> void:
+func _open_editor() -> void:
 	_map.discard()
 	_reads.clear()
 	var view := _tasks()
@@ -37,7 +37,7 @@ func _shown(id: String) -> bool:
 
 
 func _moved() -> bool:
-	_open()
+	_open_editor()
 	if _reads.size() != 1 or _reads[0].slots != BEFORE or not _shown(""):
 		return false
 	_map.inspected_opening(_reads[0],_contact(BEFORE))
@@ -57,7 +57,7 @@ func _moved() -> bool:
 
 
 func _delayed() -> bool:
-	_open()
+	_open_editor()
 	_swap()
 	if _reads.size() != 1:
 		return false
@@ -72,7 +72,7 @@ func _delayed() -> bool:
 
 
 func _ambiguous(change: String) -> bool:
-	_open()
+	_open_editor()
 	var data := _contact(BEFORE)
 	var first: Dictionary = data.opening[0]
 	match change:
