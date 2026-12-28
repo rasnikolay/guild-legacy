@@ -10,6 +10,8 @@ var choices := {}
 var selector := OptionButton.new()
 var _view := {}
 var _paths := []
+var _person := {}
+var _per_level := 0
 var _source := Button.new()
 var _stale := false
 const ACTION := {"skill":"Открыть умение", "train":"Выбрать поход", "find":"К источнику",
@@ -79,6 +81,14 @@ func present(view: Dictionary, account: Dictionary) -> void:
 	_view = view
 	_stale = false
 	heroes.present(account)
+	_person = {}
+	_per_level = 0
+	if account.get("hero_id") == view.hero_id and view.path.hero_id == view.hero_id:
+		var roster: Array = account.get("heroes", [])
+		var persons: Array = roster.filter(func(row): return row.get("id") == view.hero_id)
+		if persons.size() == 1 and persons[0].get("level") is String and persons[0].level.is_valid_int():
+			_person = persons[0]
+			_per_level = _count(account.get("xp_per_level"))
 	_paths = Personal.paths(view.path)
 	selector.clear()
 	var current := 0
@@ -97,6 +107,39 @@ func _choose(index: int) -> void:
 	choices[_view.hero_id] = _paths[index].id
 	_render(index)
 	selector.grab_focus()
+
+
+# В ответе JSON целые числа могут прийти как float.
+static func _count(value: Variant) -> int:
+	if (value is int or value is float) and value >= 0 and value <= 4294967295 and int(value) == value:
+		return int(value)
+	return -1
+
+
+func _milestone(mark: Dictionary) -> String:
+	var title := Personal.title(mark)
+	var levels := _count(mark.get("missing_level"))
+	var needed := _count(mark.get("missing_uses"))
+	var uses := _count(mark.get("uses"))
+	var level := _count(mark.get("level"))
+	if levels < 0 or needed < 0 or uses < needed or level <= levels:
+		return title
+	var line := "%s · ур. %d · зачёты %d/%d" % [title, level, uses - needed, uses]
+	if mark.reached:
+		return line + " · достигнут"
+	var left := PackedStringArray()
+	if levels > 0:
+		var next := _count(_person.get("xp_to_next"))
+		var current: String = _person.get("level", "")
+		var missing: int = next + (levels - 1) * _per_level if levels <= 2147483647 else -1
+		if not _stale and missing > 0 and current == str(level - levels) and next > 0 and next <= _per_level and (
+				not _person.has("xp_capacity") or missing <= _count(_person.xp_capacity)):
+			left.append("%d опыта" % missing)
+		else:
+			left.append("уровней %d" % levels)
+	if needed > 0:
+		left.append("зачётов %d" % needed)
+	return line + ("\nЕщё " + " · ".join(left) if not left.is_empty() else "")
 
 
 func _render(index: int) -> void:
@@ -125,14 +168,17 @@ func _render(index: int) -> void:
 	var status := "в резерве" if p.get("in_reserve", false) else "не выбран"
 	if p.get("skill_selected", p.get("cover_selected", false)):
 		status = "выбран"
-	var right := PackedStringArray(["%s · уровень %d" % [view.hero_name, int(p.level)],
-		"%s · %s · зачётов %d" % [p.get("skill_title", "Прикрытие"), status, int(p.uses)]])
+	var current_level: String = _person.get("level", str(int(p.level)))
+	var right := PackedStringArray(["№%s · %s · уровень %s" % [view.hero_id, view.hero_name, current_level],
+		"%s · %s" % [p.get("skill_title", "Прикрытие"), status]])
+	var total := _count(p.get("uses"))
+	if total >= 0:
+		right[1] += " · всего зачётов %d" % total
+	for mark: Dictionary in p.milestones:
+		right.append(_milestone(mark))
 	for key in ["change_hint", "resume_hint"]:
 		if not p.get(key, "").is_empty():
 			right.append(p[key])
-	for mark in p.milestones:
-		var state := "достигнут" if mark.reached else "осталось уровней %d, зачётов %d" % [int(mark.missing_level), int(mark.missing_uses)]
-		right.append("%s · %d / %d — %s" % [Personal.title(mark), int(mark.level), int(mark.uses), state])
 	if p.has("branch"):
 		var branch := Personal.title(p.branch) if p.branch.has("id") else "Страж"
 		var state := "выбрана" if p.branch.selected else str(p.branch.reason)
@@ -201,9 +247,11 @@ func _open_source() -> void:
 
 
 func invalidate(message: String) -> void:
-	_note.text = message
-	_stale = true
 	var focused := _go.has_focus() or _source.has_focus()
+	_stale = true
+	if selector.selected >= 0 and selector.selected < _paths.size():
+		_render(selector.selected)
+	_note.text = message
 	_source.disabled = true
 	_go.disabled = true
 	if focused and is_visible_in_tree():
