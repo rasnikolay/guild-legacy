@@ -25,6 +25,8 @@ func _inventory() -> Dictionary:
 
 func _check_price() -> bool:
 	var home := _home("")
+	for hero in home.heroes:
+		hero.merge({"attack":"5","health":"30","busy_reason":""})
 	home.merge({"gold":"19","campaign_id":"17","revision":"33"},true)
 	home.reports = [{"id":RUN,"attempt_id":RUN,"won":true,"slots":SLOTS,"steps":"100","title":"Путь"}]
 	var report: Dictionary = JSON.parse_string(WIRE)
