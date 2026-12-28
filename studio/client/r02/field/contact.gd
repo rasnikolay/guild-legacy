@@ -219,13 +219,19 @@ func paint_below(layer: Node2D) -> void:
 			layer.draw_polyline(PackedVector2Array([via + Vector2(-3, -5),
 					via + Vector2(3, 0), via + Vector2(-3, 5)]), ICE, 2, true)
 	var tint := threat_color() if _move == "counter" else _pigment()
-	var energy := 1.0 - smoothstep(0.0, EDGE_TICKS, _age)
+	# After a four-step packet the next drawn sample can already be
+	# seven steps old. Let the tail recede first, keeping the cut legible.
+	var across := _tip.length_squared() > 10000.0 and not empty_contact()
+	var energy := 1.0 - smoothstep(4.0 if across else 0.0, EDGE_TICKS, _age)
 	var width := 2.2 if secondary else 3.4 if fan else (7.0 if heavy or _move == "sunder" else 4.8)
 	var colors := PackedColorArray()
 	for i in 13:
 		var t := i / 12.0
-		colors.append(Color(tint, energy * lerpf(0.13, 0.72, t)))
+		var trail := smoothstep(t * 4.0, EDGE_TICKS, _age) if across else 1.0 - energy
+		colors.append(Color(tint, (1.0 - trail) * lerpf(0.13, 0.72, t)))
 	layer.draw_set_transform(position)
+	if across:
+		layer.draw_polyline(_path, Color(Intent.INK, 0.54 * energy), width * energy + 2.4, true)
 	layer.draw_polyline_colors(_path, colors, width * energy, true)
 	layer.draw_polyline(_path, Color(Color.WHITE, energy * (0.36 if fan else 0.78)), 1.4, true)
 	layer.draw_set_transform(Vector2.ZERO)
@@ -329,12 +335,12 @@ func _draw() -> void:
 		if exchange == Exchange.CANCELLED:
 			for turn in [0.0, PI]:
 				var a: float = angle + turn
-				draw_arc(Vector2.ZERO, 5.5, a - 0.9, a + 0.9, 8, ink, 4, true)
-				draw_arc(Vector2.ZERO, 5.5, a - 0.9, a + 0.9, 8, hook, 2, true)
+				draw_arc(Vector2.ZERO, 5.0, a - 0.9, a + 0.9, 8, ink, 4, true)
+				draw_arc(Vector2.ZERO, 5.0, a - 0.9, a + 0.9, 8, hook, 2, true)
 		else:
 			var start := angle - 1.9 + life * 0.6
-			draw_arc(Vector2.ZERO, 5.5, start, start + 3.8, 14, ink, 4, true)
-			draw_arc(Vector2.ZERO, 5.5, start, start + 3.8, 14, hook, 2, true)
+			draw_arc(Vector2.ZERO, 5.0, start, start + 3.8, 14, ink, 4, true)
+			draw_arc(Vector2.ZERO, 5.0, start, start + 3.8, 14, hook, 2, true)
 
 
 func _pair_response(life: float) -> void:
