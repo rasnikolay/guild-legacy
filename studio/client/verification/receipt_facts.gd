@@ -5,6 +5,9 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 
 func _initialize() -> void:
+	if "health" in OS.get_cmdline_user_args():
+		_overview.call_deferred()
+		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
 		"flank":{"contacts":1, "hp_loss":5, "blocked":2, "interrupted":0},
 		"heavy":{"contacts":0, "hp_loss":0, "blocked":0, "interrupted":1}}
@@ -35,6 +38,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "health" in OS.get_cmdline_user_args():
+		if _health(page, _loss(view)):
+			print("GL_RECEIPT_HEALTH_OK")
+			quit(0)
+		return
 	page.present(view)
 	await process_frame
 	await process_frame
@@ -144,6 +152,42 @@ func _loss(view: Dictionary) -> Dictionary:
 		"hp":0,"actor_id":1,"victim_id":0,"hero_id":"3","action_id":17,"tick":173,
 		"threat":"heavy","damage":2,"blocked":1,"shield_loss":0,"shield":0}}, true)
 	return view
+
+
+func _health(page: Receipt, view: Dictionary) -> bool:
+	var requests := []
+	page.forecast_requested.connect(func(id, room): requests.append([id, room]))
+	view.compare_enabled = true
+	view.receipt_home.hero_id = "2"
+	view.receipt_home.heroes[0].health = "40"
+	var current: Dictionary = view.receipt_home.heroes[1]
+	current.health = "35"
+	page.present(view)
+	var button := page._forecast
+	if (not button.is_visible_in_tree() or not button.text.contains("№3 · зал 1 · в конце 0 ОЗ · сейчас до 35 ОЗ")
+			or not page._compare.visible or not page._overview._personal.text.ends_with("здоровье 0")):
+		_fail("Сравнение должно различать здоровье в итоге и максимум участника сейчас")
+		return false
+	button.pressed.emit()
+	button.pressed.emit()
+	current.health = "30"
+	page.present(view)
+	page.resume_comparison("3", true)
+	if (requests != [["3",1]] or not button.has_focus() or not button.text.contains("до 30 ОЗ")
+			or not page._overview._personal.text.ends_with("здоровье 0")):
+		_fail("Возврат должен обновить только текущий максимум и вернуть фокус к сравнению")
+		return false
+	current.erase("health")
+	page.present(view)
+	if button.text.contains("ОЗ") or not button.tooltip_text.is_empty():
+		_fail("Без максимума героя не должно остаться чужого здоровья")
+		return false
+	view.compare_enabled = false
+	page.present(view)
+	if button.visible or not page._compare.visible:
+		_fail("Без прогноза должен остаться доступ к осмотру наборов")
+		return false
+	return true
 
 
 func _last_hit(page: Receipt, view: Dictionary) -> bool:
