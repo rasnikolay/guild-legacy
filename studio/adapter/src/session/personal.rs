@@ -317,6 +317,84 @@ mod tests {
     }
 
     #[test]
+    fn старый_опыт_должен_остаться_накопительным_после_переноса() {
+        use guild_core::{Campaign, expedition::Expedition};
+        use guild_profiles::Snapshot;
+        let old = Campaign::new(NonZeroU128::MIN, "test", "Г").unwrap();
+        let mut founder = old.founder().clone();
+        founder.gain_experience(285);
+        let old = Campaign::restore(
+            old.id(),
+            old.story(),
+            old.guild_name(),
+            "А",
+            founder,
+            Expedition::default(),
+        )
+        .unwrap();
+        let bytes = Snapshot::first(old).encode();
+        let saved = Snapshot::decode(&bytes).unwrap();
+        let s = crate::wire::migrate(&saved).unwrap();
+        let mut reply = json!({"home":{}});
+        attach(&s, FOUNDER, Page::Home, &mut reply);
+        assert_eq!(reply["home"]["xp_per_level"], 100);
+        let row = &reply["home"]["heroes"][0];
+        assert_eq!(row["level"], "3");
+        assert_eq!(row["xp_to_next"], 15);
+        assert!(!s.progress.choice_unlocked());
+        assert_eq!(saved.encode(), bytes);
+    }
+
+    #[test]
+    fn остаток_должен_следовать_за_номером_героя_на_границе_уровня() {
+        let (mut s, other) = pair();
+        s.founder = s.trails.company.companions[0].name.clone();
+        s.progress = PersonalProgress::restore(125, None).unwrap();
+        s.trails.company.companions[0].progress = PersonalProgress::restore(85, None).unwrap();
+        let before = s.clone();
+        for selected in [FOUNDER, other, FOUNDER] {
+            let mut reply = json!({"home":{}});
+            attach(&s, selected, Page::Home, &mut reply);
+            for (id, level, left) in [(FOUNDER, "2", 75), (other, "1", 15)] {
+                let row = reply["home"]["heroes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["id"] == id.get().to_string())
+                    .unwrap();
+                assert_eq!(row["level"], level);
+                assert_eq!(row["xp_to_next"], left);
+                assert!(row.get("xp_capacity").is_none());
+            }
+        }
+        assert_eq!(s, before);
+        s.trails.company.companions[0]
+            .progress
+            .gain_experience(15)
+            .unwrap();
+        let rows = heroes(&s).unwrap();
+        assert_eq!(rows[1]["level"], "2");
+        assert_eq!(rows[1]["xp_to_next"], 100);
+        assert_eq!(rows[1]["attack"], "3");
+    }
+
+    #[test]
+    fn предел_опыта_не_должен_обещать_недостижимый_уровень() {
+        let (mut s, _) = pair();
+        for (xp, left, capacity) in [
+            (u64::MAX - 16, json!(1), 16),
+            (u64::MAX - 15, Value::Null, 15),
+            (u64::MAX, Value::Null, 0),
+        ] {
+            s.progress = PersonalProgress::restore(xp, None).unwrap();
+            let rows = heroes(&s).unwrap();
+            assert_eq!(rows[0]["xp_to_next"], left);
+            assert_eq!(rows[0]["xp_capacity"], capacity);
+            assert_eq!(rows[0]["level"], s.progress.level().to_string());
+        }
+    }
+
+    #[test]
     fn смена_показа_должна_оставить_основателя_и_кампанию_без_изменений() {
         let (mut s, other) = pair();
         s.founder = s.trails.company.companions[0].name.clone();
