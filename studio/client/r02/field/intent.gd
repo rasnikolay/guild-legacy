@@ -11,6 +11,7 @@ const FRONT := Color("#ffd485")
 const BACK := Color("#75eed6")
 const SEATS := [Vector2(39, -5), Vector2(39, 5), Vector2(28, -10),
 		Vector2(28, 0), Vector2(28, 10)]
+var stack := false
 var seat := -1
 var threat := ""
 var progress := 0.0
@@ -52,7 +53,12 @@ func _draw() -> void:
 	if emblem >= 0:
 		Company.stamp(self, Vector2(0, 24), emblem, 9.0)
 		if seat >= 0 and seat < SEATS.size():
+			# Stack below the seal in the narrow gap between two enemy columns.
+			if stack:
+				draw_set_transform(Vector2(-27, 49), 0.0, Vector2(0.8, 0.8))
 			_formation()
+			if stack:
+				draw_set_transform(Vector2.ZERO)
 
 
 func _formation() -> void:

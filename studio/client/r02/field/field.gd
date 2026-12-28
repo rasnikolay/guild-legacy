@@ -219,9 +219,15 @@ func _prepare_room(room: int, targets: Array) -> void:
 		var target: Dictionary = targets[i]
 		var at := _placement(i, targets.size())
 		var fighter := Fighter.new()
-		fighter.opponent(at, HERO_MARK, int(target.max_shield) > 0, targets.size() == 1,
+		# Keep the same body before, during and after a removable guard,
+		# including observation restored after it has already broken.
+		var leader := (_route_id == 2 and _path_id == 2 and _reinforced
+				and room == 3 and targets.size() == 5 and int(target.id) == 1)
+		fighter.opponent(at, HERO_MARK, leader or int(target.max_shield) > 0, targets.size() == 1,
 				targets.size() >= 3, at.x > 850.0)
 		fighter.set_region(_route_id, _reinforced)
+		if leader:
+			fighter.mark_leader()
 		_targets[int(target.id)] = fighter
 		_roster[int(target.id)] = fighter
 		_actors.add_child(fighter)
@@ -452,7 +458,12 @@ func present(view: Dictionary) -> void:
 	for event: Dictionary in events:
 		if int(event.get("tick", -1)) < previous or int(event.tick) >= next_tick:
 			continue
-		if event.kind in ["started", "contact", "interrupted", "heal"]:
+		if event.kind == "shield_raised":
+			var owner_id := int(event.get("actor_id", -1))
+			if (_targets.has(owner_id) and owner_id == int(event.get("target_id", -1))
+					and int(event.get("shield", 0)) > 0):
+				_targets[owner_id].raise_guard(int(event.tick), _tick)
+		elif event.kind in ["started", "contact", "interrupted", "heal"]:
 			_action(event)
 	# Identify a real interception by its source, even if cancellation
 	# precedes that source's contact in the same packet.
@@ -610,8 +621,9 @@ func _render(selected: int) -> void:
 				motion.destination = _destination(id, motion.aim)
 			if not motion.threat.is_empty():
 				var victim := _roster[motion.aim]
+				var show_row := _route_id in [7, 8, 9] or (_route_id == 2 and _targets.size() == 5)
 				actor.signal_intent(motion.threat, phase, victim.emblem if victim.slot >= 0 else -1,
-						motion.late, not motion.struck, victim.slot if _route_id in [7, 8, 9] else -1)
+						motion.late, not motion.struck, victim.slot if show_row else -1)
 			actor.advance(motion.destination, phase, not motion.struck, motion.attack)
 		elif actor.down:
 			actor.idle(actor.fall_tick if age == 0.0 else _tick)

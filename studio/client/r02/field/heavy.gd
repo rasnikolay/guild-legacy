@@ -6,6 +6,9 @@ const LOCK := preload("res://r02/field/beast/lock.svg")
 const BOSS := preload("res://r02/field/beast/boss.svg")
 const Mantle := preload("res://r02/field/mantle.gd")
 var habitat := 0
+var crowned := false
+var unfold := 0.0
+var first_fold := false
 var _spread := 0.0
 var _fold := 0.0
 
@@ -64,6 +67,13 @@ func _leg(hips: Vector2, side: float, m: Motion) -> void:
 func _detail(texture: Texture2D, at: Vector2, size: Vector2, angle: float = 0.0) -> void:
 	if texture == BASE:
 		Mantle.paint(self, habitat, at, (_forward * PLANE).rotated(angle), _spread, _fold, true)
+		if crowned:
+			# Dried seed bracts on the shoulders survive the loss of the shell.
+			for side: float in [-1, 1]:
+				var root := at + Vector2(12 * side, -9).rotated(angle)
+				draw_set_transform(root, angle - side * (0.76 - _fold * 0.6), Vector2(side, 1))
+				draw_texture_rect(SAMARA, Rect2(-4, -9, 27, 18), false, Color("#f1ac64"))
+			draw_set_transform(Vector2.ZERO)
 	super._detail(texture, at, size, angle)
 	if texture != COVER:
 		return
@@ -90,9 +100,17 @@ func _detail(texture: Texture2D, at: Vector2, size: Vector2, angle: float = 0.0)
 		draw_texture_rect(Mantle.FLINT, Rect2(-25, -18, 50, 36), false)
 		draw_set_transform(Vector2.ZERO)
 	elif habitat == 2:
+		if first_fold:
+			unfold = 1.0
+			first_fold = false
+		var opening := unfold
 		for side: float in [-1, 1]:
-			draw_set_transform(at, angle + side * (0.32 + 0.12 * _spread), Vector2(side, size.y / 38.0))
+			var hinge := at + Vector2(side * 7.0, -3.0) * opening
+			var turn := angle + side * (0.32 + 0.12 * _spread - 0.88 * opening)
+			draw_set_transform(hinge, turn, Vector2(side, size.y / 38.0))
 			draw_texture_rect(SAMARA, Rect2(-5, -12, 32, 24), false)
+			if opening > 0.0:
+				draw_arc(Vector2(5, 0), 23, -0.61, 0.61, 10, Color(0.65, 0.96, 1.0, opening), 3, true)
 		draw_set_transform(Vector2.ZERO)
 	elif habitat == 0:
 		draw_set_transform(at, angle, Vector2(1, size.y / 38.0))

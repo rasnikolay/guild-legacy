@@ -31,6 +31,8 @@ var facing: Vector2
 var fall_tick := -int(FALL)
 var down := false
 var _model
+var _leader := false
+var _raised_at := -1
 var _ambient := Color.WHITE
 var _hp_limit := 0
 var _guard_limit := 0
@@ -194,6 +196,11 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 	_guard = clampf(float(shield) / maxi(1, capacity), 0.0, 1.0)
 	if _armored:
 		_model.set_guard(shield > 0)
+		if _leader and _raised_at >= 0:
+			_model.unfold = 1.0 - smoothstep(0.0, 14.0, tick - _raised_at)
+			if shield <= 0 or hp <= 0:
+				_model.first_fold = false
+				_model.unfold = 0.0
 		_model.set_footwork(Vector2.ZERO, 0.0, 0.0, 0.0)
 	down = hp <= 0
 	if not down:
@@ -216,6 +223,20 @@ func status(hp: int, maximum: int, shield: int, capacity: int, selected: bool, t
 		_intent.hide()
 	position = home
 	queue_redraw()
+
+
+func mark_leader() -> void:
+	_leader = true
+	_model.crowned = true
+
+
+func raise_guard(step: int, now: int) -> void:
+	if not _leader or down or _guard <= 0.0 or _raised_at >= 0:
+		return
+	_raised_at = step
+	_model.unfold = 1.0 - smoothstep(0.0, 14.0, now - step)
+	_model.first_fold = true
+	_model.queue_redraw()
 
 
 func is_heavy() -> bool:
@@ -327,6 +348,7 @@ func signal_intent(kind: String, phase: float, victim: int, late: bool, preparin
 		_intent = Intent.new()
 		_intent.position = Vector2(_radius + 4, -0.74 * _radius)
 		add_child(_intent)
+	_intent.stack = _compact and _scene_id == 2
 	_intent.seat = seat
 	_intent.display(kind, phase, victim, late)
 
