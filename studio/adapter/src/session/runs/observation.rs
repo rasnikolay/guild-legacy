@@ -62,6 +62,9 @@ struct Record {
     last: Option<Value>,
     watched: Option<Value>,
     terminal: Option<Value>,
+    // После третьего зала last уже указывает на второй. Для перехода
+    // к раннему приёму оставляем один снимок первого зала до конца сеанса.
+    action_room: Option<Value>,
     // Первый подтверждённый блок каждого защитника, максимум по одному на героя.
     guards: BTreeMap<HeroId, Value>,
 }
@@ -110,7 +113,8 @@ impl Memory {
                 "hero_id": h["hero_id"], "actor_id": h["actor_id"],
                 "name": roster.hero(r.hero_id).ok()?.name, "room": row.room,
                 "useful": r.useful, "mastery": r.mastery,
-                "brace_blocked": r.brace_blocked, "blocked": r.blocked
+                "brace_blocked": r.brace_blocked, "blocked": r.blocked,
+                "hero_hp": r.hero_hp, "damage_taken": r.damage_taken
             });
             if r.school_uses[0] > 0 {
                 member["useful"]["cover"] = r.school_uses[0].into();
@@ -168,6 +172,9 @@ impl Memory {
         if value["battle"]["sweep_pair"]["same_plan"] == true {
             entry.watched = Some(value.clone());
         }
+        if row.room == 1 && !complete && (!entry.guards.is_empty() || pair.is_some()) {
+            entry.action_room = Some(value.clone());
+        }
         if complete {
             entry.terminal = Some(value);
         } else {
@@ -182,6 +189,7 @@ impl Memory {
                 *old = new;
             } else {
                 old.last = new.last.or(old.last.take());
+                old.action_room = new.action_room.or(old.action_room.take());
                 old.watched = new.watched.or(old.watched.take());
                 old.terminal = new.terminal;
                 for (id, guard) in new.guards {
@@ -233,6 +241,17 @@ impl Memory {
         }
         if let Some(t) = terminal {
             view["cycle"] = t["cycle"].clone();
+            if let Some(first) = record.action_room.as_ref().filter(matches)
+                && first["cycle"] == t["cycle"]
+                && first["battle"]["room"] == 1
+                && t["battle"]["room"] == 3
+                && ![last, watched]
+                    .into_iter()
+                    .flatten()
+                    .any(|r| r["battle"]["room"] == 1)
+            {
+                view["action_room"] = first.clone();
+            }
             for guard in record.guards.values().filter(matches) {
                 if guard["cycle"] != t["cycle"] {
                     continue;
@@ -335,5 +354,38 @@ mod tests {
         memory.attach(8, 81, &mut view);
         assert_eq!(view["members"][1]["first_brace"], guard);
         assert!(view["members"][0].get("first_brace").is_none());
+    }
+
+    #[test]
+    fn ранний_приём_должен_открыть_свой_зал_только_при_подтверждении_финала() {
+        let mut memory = Memory::default();
+        let room = |number| {
+            json!({"run_id":"8","attempt_id":"81","cycle":2,
+            "battle":{"room":number,"ticks":101},"members":[{"hero_id":"2","hero_hp":14}]})
+        };
+        memory.confirmed.insert(
+            8,
+            Record {
+                attempt: 81,
+                action_room: Some(room(1)),
+                last: Some(room(2)),
+                terminal: Some(room(3)),
+                ..Default::default()
+            },
+        );
+        let original = json!({"id":"8","attempt_id":"81","room":3,"battle":room(3)["battle"]});
+        let mut view = original.clone();
+        memory.attach(8, 81, &mut view);
+        assert_eq!(view["action_room"], room(1));
+        assert_eq!(view["last_room"], room(2));
+        let mut stale = original.clone();
+        stale["battle"]["ticks"] = 102.into();
+        memory.attach(8, 81, &mut stale);
+        assert!(stale.get("action_room").is_none());
+        memory.confirmed.get_mut(&8).unwrap().watched = Some(room(1));
+        let mut watched = original;
+        memory.attach(8, 81, &mut watched);
+        assert!(watched.get("action_room").is_none());
+        assert_eq!(watched["watched_room"], room(1));
     }
 }
