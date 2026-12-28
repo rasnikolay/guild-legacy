@@ -499,6 +499,15 @@ func _free_ids() -> Array:
 	return result
 
 
+func free_draft() -> Array:
+	if _pending or _stale or _locked or slots.size() != 5 or not retry_problem.is_empty():
+		return []
+	var ids := _free_ids()
+	if ids.is_empty() or ids.size() > _limit or members().any(func(id): return id not in ids):
+		return []
+	return _places_for(ids)
+
+
 func only_free() -> Dictionary:
 	if _pending or _stale or _locked or _limit < 1 or slots.size() != 5 or not members().is_empty() or not retry_problem.is_empty():
 		return {}
@@ -551,7 +560,7 @@ func _assemble(solo: bool) -> void:
 		_all_free.grab_focus()
 
 
-func _choose_places(ids: Array) -> void:
+func _places_for(ids: Array) -> Array:
 	var draft := slots.duplicate()
 	for i in draft.size():
 		if draft[i] not in ids:
@@ -559,7 +568,11 @@ func _choose_places(ids: Array) -> void:
 	for id in ids:
 		if id not in draft:
 			draft[draft.find("")] = id
-	slots = draft
+	return draft
+
+
+func _choose_places(ids: Array) -> void:
+	slots = _places_for(ids)
 	retry_problem = ""
 	_result = "Строй подготовлен. Проверьте места перед отправкой."
 
