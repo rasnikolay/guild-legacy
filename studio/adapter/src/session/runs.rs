@@ -115,6 +115,7 @@ pub(super) fn reports(s: &State) -> Vec<Value> {
         .previous
         .iter()
         .map(|r| (&r.end, Some(r.key), Some(&r.team.0)));
+    let note = crate::book::shift::report_note(s);
     last.chain(previous).map(|(end,key,formation)|{
         let variant=key.and_then(|k|guild_systems::drops::atlas_data::get(k.route,k.difficulty));
         let slots=formation.map_or([Some(guild_systems::campaign::FOUNDER),None,None,None,None],|f|f.slots());
@@ -122,6 +123,9 @@ pub(super) fn reports(s: &State) -> Vec<Value> {
             "scene_id":variant.map_or(0,|v|v.scene_id),"slots":slots.map(|id|id.map_or_else(String::new,|id|id.get().to_string()))}); rotation::describe(&mut view,s,end.attempt);
         view["cycles"]=view["income"]["cycles"].as_str().unwrap_or("1").into();
         view["find_id"]=end.reward.filter(|issue|s.inventory.item(issue.id).is_some_and(|item|item.issued()==*issue)).map_or_else(String::new,|issue|issue.id.get().to_string()).into();
+        if let Some((_,shift))=note.as_ref().filter(|(n,_)|*n==end.attempt) {
+            view["shift"]=shift.clone();
+        }
         view
     }).collect()
 }

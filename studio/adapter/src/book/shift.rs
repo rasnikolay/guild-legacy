@@ -217,6 +217,101 @@ pub(super) fn receipt(s: &State) -> Option<Value> {
     Some(value)
 }
 
+const QUESTION: &str = "В обеих строках перчатки, а стрелку к нагруднику оставим?";
+const RETREAT: &str = "Здесь отступили — стрелку оставить или перенести к перчаткам?";
+const FOUND: &str = "Нагрудник — в графу „нашли“";
+
+/// В списке итогов первая ссылка ведёт к намерению, вторая — к выдаче.
+/// У журнала остаются собственные ссылки только на наблюдавшиеся вещи.
+pub(crate) fn report_note(s: &State) -> Option<(u64, Value)> {
+    let c = &s.trails.company;
+    let last = s.last.filter(|_| !c.series.continuing).and_then(|end| {
+        Some((
+            end,
+            s.trails.last_key()?,
+            s.trails.history.last_grant,
+            c.last_team.as_ref()?,
+        ))
+    });
+    let previous = c.previous.iter().map(|r| (r.end, r.key, r.grant, &r.team));
+    let mut left = None;
+    let mut right = None;
+    for (end, key, grant, team) in last.into_iter().chain(previous) {
+        let n = end.attempt;
+        if !matches!(key, A | B)
+            || c.series.orders.contains_key(&n)
+            || c.contracts.contains_key(&n)
+            || c.targets.contains_key(&n)
+        {
+            continue;
+        }
+        let d = s.target_departure(n)?;
+        if d.key != key
+            || n == 0
+            || n > s.sequence()
+            || s.assignment(n) != n
+            || !(1..=ENCOUNTERS).contains(&end.encounter)
+            || end.steps < u64::from(end.encounter)
+            || team.1.is_empty()
+            || team.0.participants().count() != team.1.len()
+            || team.1.iter().any(|r| r.hero_hp > 0) != end.reward.is_some()
+            || d.completed > s.trails.completed(key.route, key.difficulty)?
+        {
+            return None;
+        }
+        let issued = match (end.reward, grant) {
+            (Some(_), Some(g)) if g.metal == 0 && confirmed(s, end, g, Some(d))? == key => {
+                Some(find(key, end)?)
+            }
+            (None, None) if key == A && !end.salvaged => {
+                d.pool().ok()?;
+                None
+            }
+            _ => return None,
+        };
+        if key == A {
+            let goal = d.goal?;
+            let chest = SAMPLES
+                .into_iter()
+                .find(|x| x.key == A && x.spec.def == ItemDef::Chest && x.spec == goal)?;
+            let text = match issued {
+                None => RETREAT,
+                Some(x) if x.spec == goal => FOUND,
+                Some(x) if x.spec.def == ItemDef::Gloves => QUESTION,
+                _ => return None,
+            };
+            if left.replace((end, chest, text)).is_some() {
+                return None;
+            }
+        } else {
+            let gloves = issued?;
+            if gloves.spec.def != ItemDef::Gloves || right.replace((end, gloves)).is_some() {
+                return None;
+            }
+        }
+    }
+    let (a, chest, text) = left?;
+    let (b, gloves) = right?;
+    if a.attempt == b.attempt
+        || a.reward
+            .is_some_and(|x| b.reward.is_some_and(|y| x.id == y.id))
+    {
+        return None;
+    }
+    let offers = open(s)?;
+    let address = |end: Outcome, sample| {
+        let mut row = link(&offers, sample)?;
+        row["run_id"] = s.assignment(end.attempt).to_string().into();
+        row["attempt_id"] = end.attempt.to_string().into();
+        Some(row)
+    };
+    Some((
+        a.attempt,
+        json!({"campaign_id":s.campaign.to_string(),"revision":s.revision.to_string(),
+        "text":text,"compare":[address(a,chest)?,address(b,gloves)?]}),
+    ))
+}
+
 fn known(s: &State, book: &Bestiary) -> Vec<Sample> {
     let Some(row) = book.snapshot().rows.into_iter().find(|r| {
         r.campaign == s.campaign && r.entry == SHIFT && r.evidence.sources.contains(&AWARD)
