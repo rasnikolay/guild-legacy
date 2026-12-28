@@ -1,6 +1,7 @@
 extends Control
 
 const Interface := preload("res://r02/insignia/interface.gd")
+const Marks := preload("res://r02/insignia/marks.gd")
 const Overview := preload("res://r02/receipt/overview.gd")
 var _overview := Overview.new()
 var adjust_origin := {}
@@ -9,6 +10,8 @@ var _quick := {}
 var _details := Button.new()
 var _journal := Button.new()
 var _peer := Button.new()
+var _shown_link := {}
+var _shown_peer := false
 var _training := Button.new()
 var _chapter_text := Label.new()
 
@@ -466,9 +469,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	if _grant_row.visible:
 		_grant_title.text = "Зачислено за эту вылазку · " + _grant_party.names
 	_attempt = view
-	var link := peer_link(view)
-	_peer.visible = not active and not link.is_empty() and peer_requested.has_connections()
-	_peer.text = "Другой отряд нашёл нужную вещь №%s → открыть его итог" % link.find_id if _peer.visible else ""
+	_show_peer(view, active)
 	_journal.visible = not _journal_id().is_empty()
 	_journal.tooltip_text = "Открыть запись о находке №%s · %s" % [view.find_id, view.title] if _journal.visible else ""
 	if _journal.visible and view.journal_link.get("tasks") == true:
@@ -1415,7 +1416,9 @@ func _journal_id() -> String:
 
 
 static func peer_link(row: Dictionary) -> Dictionary:
-	var link: Variant = row.get("peer_find")
+	if not row.has("peer_find") and row.has("salvage_find"):
+		return {}
+	var link: Variant = row.get("peer_find", row.get("bag_find"))
 	if (not link is Dictionary or row.get("won") != true or not _positive_id(row.get("find_id"))
 			or row.get("goal_selected") != true or row.get("goal_met") != false):
 		return {}
@@ -1427,9 +1430,48 @@ static func peer_link(row: Dictionary) -> Dictionary:
 	return link
 
 
+func clear_peer() -> void:
+	_peer.hide()
+	_shown_link = {}
+	_shown_peer = false
+	_peer.text = ""
+	_peer.icon = null
+	_peer.tooltip_text = ""
+	_peer.accessibility_description = ""
+
+
+func _show_peer(view: Dictionary, active: bool) -> void:
+	clear_peer()
+	if active or not peer_requested.has_connections():
+		return
+	var link := peer_link(view)
+	if link.is_empty():
+		return
+	_shown_link = link.duplicate()
+	_shown_peer = view.has("peer_find")
+	if _shown_peer:
+		_peer.text = "Другой отряд нашёл нужную вещь №%s → открыть его итог" % link.find_id
+	else:
+		_peer.icon = Marks.texture("focus")
+		_peer.add_theme_constant_override("icon_max_width", 28)
+		_peer.text = "В сумке есть подходящая вещь · проверить"
+		var goal: Variant = view.get("goal_name")
+		var description := "Находка №%s · Открыть итог другой попытки" % link.find_id
+		if goal is String and not goal.is_empty():
+			description = goal + " · " + description
+		_peer.tooltip_text = description
+		_peer.accessibility_description = description
+	_peer.show()
+
+
 func _open_peer() -> void:
-	if not _running and _peer.is_visible_in_tree() and not peer_link(_attempt).is_empty():
-		_request(peer_requested)
+	if _running or not _peer.is_visible_in_tree():
+		return
+	if _shown_link.is_empty() or peer_link(_attempt) != _shown_link or _attempt.has("peer_find") != _shown_peer:
+		clear_peer()
+		show_error("Откройте свежий итог и проверьте находку.")
+		return
+	_request(peer_requested)
 
 
 func _open_journal() -> void:
