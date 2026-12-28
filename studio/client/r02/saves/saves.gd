@@ -40,6 +40,7 @@ var _data: Array = []
 var _buttons: Array[Button] = []
 var _index := -1
 var _preview: Dictionary = {}
+var requires_selection := false
 var _creating := false
 var _pending := "initial"
 var _export_key := ""
@@ -147,8 +148,12 @@ func present(view: Dictionary) -> void:
 	if _index >= 0 and previous in ["backup", "preview", "cancel_copy", "export"]:
 		selected = _data[_index].key
 	_creating = false
+	requires_selection = view.get("requires_selection") == true
 	_preview = view.get("preview", {}).duplicate()
 	_data = view.get("rows", []).duplicate(true)
+	if requires_selection:
+		for row in _data:
+			row.current = false
 	_rebuild(selected)
 	_refresh(previous)
 	_message(view.get("message", ""))
@@ -228,7 +233,10 @@ func _controls() -> void:
 	_backup.disabled = busy or not keyed
 	_back.tooltip_text = "Назад · Esc" if browsing else "Отмена · Esc"
 	_back.accessibility_name = _back.tooltip_text
-	_back.disabled = busy
+	_back.disabled = busy or (browsing and requires_selection)
+	if browsing and requires_selection:
+		_back.tooltip_text = "Сначала откройте кампанию"
+		_back.accessibility_name = _back.tooltip_text
 	_confirm.visible = not _preview.is_empty()
 	_confirm.disabled = busy or String(_preview.get("key", "")).is_empty()
 	_create.visible = _creating
@@ -366,6 +374,9 @@ func _return() -> void:
 		_creating = false
 		_message("")
 		_refresh()
+		_focus_default()
+	elif requires_selection:
+		_message("Выбор не подтверждён. Выберите кампанию и нажмите «Открыть».")
 		_focus_default()
 	else:
 		_pending = "close"

@@ -344,6 +344,16 @@ func _process(delta: float) -> void:
 	else:
 		_quit_after_save = false
 		last_error=answer.get("error","Не удалось выполнить действие.")
+	if answer.get("page") == "saves" and answer.get("view") is Dictionary and answer.view.get("requires_selection") == true:
+		_leaving = ""
+		_after_settle = {}
+		_after_inspection = {}
+		_inspection = {}
+		_desired_run = {}
+		_delayed_error = ""
+		_live_dirty = false
+		_show_page("saves",answer)
+		return
 	if not ok or op in ["init", "open", "create", "confirm_copy"]:
 		_before_break = {}
 	if not ok and answer.get("page") == "home" and answer.get("code") == "storage_full" and answer.get("home") is Dictionary and answer.home.get("storage_hold") == true and not answer.home.get("away_pending", false):
@@ -426,7 +436,7 @@ func _process(delta: float) -> void:
 			return
 	# Предпросмотр из игры прерывает и отложенный переход, и продолжение команды.
 	# Решение о совместимости принимает адаптер до записи в кампанию.
-	if page != "saves" and op != "init" and answer.get("page") == "saves" and answer.get("view") is Dictionary and answer.view.get("preview") is Dictionary:
+	if page != "saves" and op != "init" and answer.get("page") == "saves" and answer.get("view") is Dictionary and answer.view.get("preview") is Dictionary and answer.view.preview.get("key") is String and not answer.view.preview.key.is_empty():
 		_leaving = ""
 		_after_settle = {}
 		_delayed_error = ""
@@ -1218,6 +1228,8 @@ func _journal_compare(id: String, link: Dictionary) -> void:
 
 
 func _leave() -> void:
+	if page == "saves" and $Saves.requires_selection:
+		return
 	if page == "journal" and not _journal_report.is_empty():
 		if snapshot.get("reports",[]).any(func(row): return row.get("id") == _journal_report.run_id and row.get("attempt_id") == _journal_report.attempt_id):
 			_send({"op":"report","run_id":_journal_report.run_id})
