@@ -165,7 +165,7 @@ static func moment(view: Dictionary) -> Dictionary:
 	for row in view.get("members", []):
 		if row.hero_id != hit.hero_id:
 			continue
-		var text := "Зал %d · шаг %d · " % [view.battle.room, hit.tick]
+		var text := ""
 		if hit.attack == "counter":
 			text += "%s по герою %s · блок %d · потеря здоровья %d · осталось %d" % [
 				THREATS.get(hit.threat, "удар"), row.name, hit.blocked, hit.damage, hit.hp]
@@ -174,7 +174,8 @@ static func moment(view: Dictionary) -> Dictionary:
 				row.name, ATTACKS.get(hit.attack, "Удар"), hit.victim_id, hit.damage, hit.hp]
 			if hit.shield_loss > 0 or hit.shield > 0:
 				text += " · щит %d → %d" % [hit.shield + hit.shield_loss, hit.shield]
-		return {"hero":row.hero_id, "text":text}
+		return {"hero":row.hero_id, "brief":text,
+			"text":"Зал %d · шаг %d · %s" % [view.battle.room, hit.tick, text]}
 	return {}
 
 

@@ -86,7 +86,7 @@ func present(view: Dictionary, moment: Dictionary, can_open := false) -> void:
 	var briefing: Dictionary = view.briefing if view.get("briefing") is Dictionary else {}
 	var event := ""
 	if _sign.present(view, moment.get("hero", "")):
-		event = moment.text
+		event = moment.brief
 		for i in view.members.size():
 			if view.members[i].hero_id == moment.hero:
 				participant = i

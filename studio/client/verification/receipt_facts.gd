@@ -38,7 +38,7 @@ func _overview() -> void:
 	await process_frame
 	await process_frame
 	var summary := page._overview
-	if not summary._event.text.contains("шаг 76") or summary._reward.text != view.gold or summary._routes.text != "На карте · А   /   Б" or page._person != 0:
+	if not summary._event.text.contains("урон 6") or summary._event.text.contains("шаг") or summary._reward.text != view.gold or summary._routes.text != "На карте · А   /   Б" or page._person != 0:
 		_fail("Итог должен отделить событие и награду попытки от доступных сейчас путей")
 		return
 	page._details.pressed.emit()
@@ -50,7 +50,7 @@ func _overview() -> void:
 		_fail("Возврат к итогу должен показывать событие")
 		return
 	summary.jump.pressed.emit()
-	if page._person != 1 or not page._tabs[1].has_focus() or page._sent:
+	if page._person != 1 or not page._tabs[1].has_focus() or page._sent or not page.get_node("%Battle/Moment/Heading").text.contains("шаг 76"):
 		_fail("Переход должен выбрать героя события по номеру даже при совпадении имён")
 		return
 	report.erase("moment")

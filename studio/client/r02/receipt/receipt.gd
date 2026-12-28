@@ -247,6 +247,7 @@ func _ready() -> void:
 	_chapter_text.hide()
 	footer.move_child(_details, _retry.get_index())
 	_details.size_flags_horizontal = SIZE_EXPAND_FILL
+	_retry.size_flags_stretch_ratio = 1.4
 	_details.pressed.connect(_toggle_details)
 	_scroll.get_v_scroll_bar().value_changed.connect(_details_caption)
 	_back.custom_minimum_size.x = 48
@@ -318,17 +319,18 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 		_comparison.text = "\n".join(lines)
 	var won: bool = view.get("won", false)
 	%Emblem.visible = not active
-	_retry.text = "Карта" if active else "Карта и повтор"
+	_retry.text = "Подготовить повтор" if not active and view.get("route_id") != null and int(view.route_id) >= 0 else "Карта"
 	%Emblem.texture = VICTORY if won else DEFEAT
 	%Outcome.text = "Победа" if won else "Поражение"
 	%Outcome.modulate = Color("#ffdd9d") if won else Color("#ffad94")
+	var hall := "Зал %d из 3" % view.room if int(view.room) in [1, 2, 3] else "Зал %d" % view.room
 	if active:
 		%Outcome.text = "Поход на паузе" if view.paused else "Поход продолжается"
 		%Outcome.modulate = Color("#ffdd9d")
-		%Stats.text = "%s   ·   зал %d   ·   ×%d" % [view.title, int(view.room), int(view.speed)]
+		%Stats.text = "%s   ·   %s   ·   ×%d" % [view.title, hall, int(view.speed)]
 		%Stats.tooltip_text = %Stats.text
 	else:
-		%Stats.text = "Зал %d     ·     %s" % [view.room, view.seconds]
+		%Stats.text = "%s     ·     %s" % [hall, view.seconds]
 		%Stats.tooltip_text = "%s\nШагов %s" % [%Stats.text, view.steps]
 	var message: String = view.get("message", "")
 	if view.has("difficulty"):

@@ -174,7 +174,7 @@ func start(bridge: Object, room: int, view: Dictionary, equipment: Dictionary, m
 	_cross_steps = 0
 	_remaining = 0
 	_view = view
-	_location = "%s  ·  %d / 3" % [view.get("location", "Каменные своды"), room]
+	_location = "Зал %d из 3  ·  %s" % [room, view.get("location", "Каменные своды")]
 	if room == 4:
 		_location = "За чертежом · награда сохранена"
 	elif view.get("order") == "blueprint":
@@ -492,7 +492,7 @@ func _present(view: Dictionary) -> void:
 		elif event.kind == "interrupted" and event.attack == "mend":
 			_message = "Лечение прервано"
 		elif event.kind == "started" and event.attack == "power_strike":
-			_message = "Усиленный удар по группе" if event.get("victim_ids", []).size() > 1 else "Усиленный удар"
+			_message = "Мощный удар по группе" if event.get("victim_ids", []).size() > 1 else "Мощный удар"
 		elif event.kind == "started" and event.attack == "sweep":
 			_message = "Размах по двум целям"
 		elif event.kind == "started" and event.attack == "brace_hit":
@@ -541,7 +541,7 @@ func _show_hud() -> void:
 		caption = "Прикрытие · осталось ударов %d" % int(_view.brace_remaining)
 	if _view.get("escort_failed", false) and not _view.finished:
 		caption = "Охрана не удалась · обычная награда за победу"
-	var transition := "За чертежом · награда сохранена" if _room == 4 else "Переход в зал %d / 3" % _room
+	var transition := "За чертежом · награда сохранена" if _room == 4 else "Переход в зал %d из 3" % _room
 	var panel := {
 		"location": transition if crossing else _location,
 		"speed": _speed, "resume": _resume, "between_rooms": between_rooms(), "approaching": crossing,
