@@ -69,7 +69,10 @@ fn разные_начала_не_должны_склеиваться_при_о�
     delta.add(4, std::iter::empty());
     delta.apply(&mut s);
     let end = finish(add(s, 2));
-    assert_eq!(query(&end, 1)["groups"].as_array().unwrap().len(), 1);
+    let v = query(&end, 1);
+    assert_eq!(v["matched"], true);
+    assert_eq!(v["groups"].as_array().unwrap().len(), 1);
+    assert_eq!(v["groups"][0]["slots"], json!(["1", "", "", "", ""]));
 }
 #[test]
 fn неполный_цикл_и_смена_выбора_не_должны_давать_факт() {

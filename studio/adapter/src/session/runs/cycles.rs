@@ -225,7 +225,7 @@ fn group(s: &State, a: &Sample) -> Result<Value, String> {
         "mastery":{"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace,"cover":cover,"sunder":sunder,"mend":mend}}));
     }
     Ok(
-        json!({"title":names.join(", "),"elapsed_units":a.elapsed.to_string(),"active_units":a.active.to_string(),"steps":a.ticks.to_string(),"cycles":(a.wins+a.losses).to_string(),"wins":a.wins.to_string(),"losses":a.losses.to_string(),"gold":a.gold.to_string(),"metal":a.metal.to_string(),"loot":a.wins.to_string(),"members":members}),
+        json!({"title":names.join(", "),"slots":a.slots.map(|id| if id==0{String::new()}else{id.to_string()}),"elapsed_units":a.elapsed.to_string(),"active_units":a.active.to_string(),"steps":a.ticks.to_string(),"cycles":(a.wins+a.losses).to_string(),"wins":a.wins.to_string(),"losses":a.losses.to_string(),"gold":a.gold.to_string(),"metal":a.metal.to_string(),"loot":a.wins.to_string(),"members":members}),
     )
 }
 pub(in crate::session) fn view(
