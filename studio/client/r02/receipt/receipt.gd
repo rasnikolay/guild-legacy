@@ -302,6 +302,14 @@ func metal_candidate(view: Dictionary) -> Dictionary:
 		"cost":node.cost, "have":node.have, "effect":node.effect, "direct":true}
 
 
+static func _route_fields(row: Dictionary) -> bool:
+	for key in ["route_id", "difficulty"]:
+		var value: Variant = row.get(key)
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value < 0 or value > 255 or value != int(value):
+			return false
+	return true
+
+
 # В карточке только открываем выбор. Актуальный ключ и доступность
 # каждого источника карта проверяет по свежей выдаче.
 func _remaining_caption(view: Dictionary) -> void:
@@ -313,22 +321,25 @@ func _remaining_caption(view: Dictionary) -> void:
 	if loot.get("reason") is String:
 		_resume.tooltip_text = loot.reason
 	if (view.get("goal_selected") != true or view.get("goal_met") != false
-			or loot.get("available") != true or not _resume.tooltip_text.is_empty()
-			or not loot.get("alternatives") is Array):
+			or view.get("order", "") != "" or view.get("bonus", false)
+			or loot.get("available") != true or loot.get("reason") != ""
+			or not _route_fields(remaining) or not loot.get("alternatives") is Array):
 		return
-	for row in loot.alternatives:
-		if not row is Dictionary:
-			continue
-		var valid := true
-		for field in ["route_id", "difficulty", "index"]:
-			var n: Variant = row.get(field)
-			if typeof(n) not in [TYPE_INT, TYPE_FLOAT] or n < 0 or int(n) != n:
-				valid = false
-				break
-		if valid and (row.route_id != remaining.route_id or row.difficulty != remaining.difficulty):
-			_resume.text = "Выбрать путь к цели"
-			_resume.tooltip_text = "Другой путь начнёт новый поход после подтверждения. Привязка к набору и личная цель не переносятся."
+	for key in ["run_id", "attempt_id"]:
+		var id: Variant = view.get(key)
+		if not id is String or not id.is_valid_int() or int(id) <= 0 or str(int(id)) != id:
 			return
+	for row in loot.alternatives:
+		if not row is Dictionary or not _route_fields(row):
+			continue
+		var index: Variant = row.get("index")
+		if typeof(index) not in [TYPE_INT, TYPE_FLOAT] or index < 0 or index > 9007199254740991 or int(index) != index:
+			continue
+		if row.route_id == remaining.route_id and row.difficulty == remaining.difficulty:
+			continue
+		_resume.text = "Выбрать путь к цели"
+		_resume.tooltip_text = "Продолжить на прежнем пути с прежними условиями или открыть карту для отдельного похода. На другом пути нет привязки к набору и личной цели. Отправка после подтверждения."
+		return
 
 
 func present(view: Dictionary, goal := "", hero_id := "", active := false, workshop := false) -> void:
@@ -893,10 +904,8 @@ func _origin_for(id: String, quick: bool) -> Dictionary:
 	for key in ["run_id", "attempt_id"]:
 		if not _attempt.get(key) is String or _attempt[key].is_empty():
 			return {}
-	for key in ["route_id", "difficulty"]:
-		var value: Variant = _attempt.get(key)
-		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value < 0 or value > 255 or value != int(value):
-			return {}
+	if not _route_fields(_attempt):
+		return {}
 	if (not _attempt.get("slots") is Array or _attempt.slots.size() != 5
 			or id.is_empty() or _attempt.slots.count(id) != 1):
 		return {}
