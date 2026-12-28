@@ -5,7 +5,7 @@ const Receipt := preload("res://r02/receipt/receipt.gd")
 
 
 func _initialize() -> void:
-	if "health" in OS.get_cmdline_user_args():
+	if "health" in OS.get_cmdline_user_args() or "benefit" in OS.get_cmdline_user_args():
 		_overview.call_deferred()
 		return
 	var facts := {"fatal":{"hero_id":"3", "actor_id":2, "tick":16, "threat":"flank", "phase":"opening"},
@@ -38,6 +38,11 @@ func _overview() -> void:
 	var view := {"room":3, "seconds":"10 с", "steps":"240", "attempt_id":"81", "won":true,
 		"gold":"+5 золота", "members":members, "battle":report, "review_hero":"2",
 		"briefing":{"title":"Глава", "routes":[{"title":"А"}, {"title":"Б"}]}}
+	if "benefit" in OS.get_cmdline_user_args():
+		if _action_facts(page, view.duplicate(true)) and _transferred(page, view):
+			print("GL_RECEIPT_BENEFIT_OK")
+			quit(0)
+		return
 	if "health" in OS.get_cmdline_user_args():
 		if _health(page, _loss(view)):
 			print("GL_RECEIPT_HEALTH_OK")
@@ -308,6 +313,7 @@ func _action_facts(page: Receipt, view: Dictionary) -> bool:
 	for victim in [1, 2]:
 		hits.append({"actor_id":101, "victim_id":victim, "action_id":5, "tick":76,
 			"damage":5, "hp":8, "shield_loss":0, "shield":0})
+	hits[0].damage = 8
 	var pair := {"room":2, "hero_id":"3", "attempt_id":"81", "hits":hits}
 	var prior := {"hero_id":"3", "name":"А", "actor_id":101, "room":2,
 		"useful":{"sweep":1}, "mastery":{"sweep":1}}
@@ -315,7 +321,7 @@ func _action_facts(page: Receipt, view: Dictionary) -> bool:
 		{"hero_id":"2", "name":"А", "actor_id":0, "room":2}, prior],
 		"battle":{"room":2, "ticks":77, "volley_hits":[{}], "sweep_pair":pair}}
 	page.present(view)
-	var line := "Зал 2 · 2 цели за Размах · мастерство за зал +1"
+	var line := "Зал 2 · шаг 76 · Размах ×1 · две цели −8 и −5 ОЗ (всего 13)"
 	var summary: Label = page.get_node("%Battle/Summary")
 	if page._person != 0 or summary.text.contains(line) or not page._overview._personal.text.ends_with(line):
 		_fail("Личный факт должен принадлежать автору, даже когда выбран его тёзка")
@@ -338,6 +344,12 @@ func _action_facts(page: Receipt, view: Dictionary) -> bool:
 		if not Episodes.personal(missing, missing.members[1]).is_empty():
 			_fail("Нельзя подставлять данные финала вместо личного " + field + " прошлого зала")
 			return false
+	hits[0].damage = 11
+	prior.useful.sweep = 2
+	prior.mastery.sweep = 2
+	if Episodes.personal(view, hero) != line.replace("−8", "−11").replace("13)", "16)"):
+		_fail("Другой Размах в зале не должен удвоить зачёт первого")
+		return false
 	hits[1].action_id = 6
 	if not Episodes.personal(view, hero).is_empty():
 		_fail("Разные действия не должны объединяться в один Размах")
@@ -353,6 +365,38 @@ func _action_facts(page: Receipt, view: Dictionary) -> bool:
 	hero.brace_blocked = 2
 	if Episodes.personal(view, hero) != "Зал 3 · защита поглотила 2 урона по герою":
 		_fail("Поглощение должно показываться у получателя без второго зачёта")
+		return false
+	return true
+
+
+func _transferred(page: Receipt, view: Dictionary) -> bool:
+	view.merge({"run_id":"8", "id":"8", "cycle":2})
+	view.review_hero = "3"
+	var owner: Dictionary = view.members[0]
+	owner.actor_id = 0
+	view.members[1].actor_id = 101
+	owner.first_brace = {"run_id":"8", "attempt_id":"81", "cycle":2, "room":1, "ticks":101,
+		"hero_id":"2", "block":{"actor_id":0, "tick":76, "action_id":5, "counter_id":6,
+		"blocked_at":80, "absorbed":2, "victim_id":"3"}}
+	var line := "Зал 1 · Защитный удар ×1 · шаг 76 → 80 · блок 2 для №3"
+	page.present(view)
+	if page._overview._personal.text != "№2 А   ·   " + line or not Episodes.personal(view, view.members[1]).is_empty():
+		_fail("Переданная защита должна назвать автора и получателя отдельно от контакта в финале")
+		return false
+	page._overview.jump.pressed.emit()
+	if page._person != 0 or page.get_node("%Battle/Summary").text.count(line) != 1 or page._sent:
+		_fail("Карточка должна открыть один факт автора защиты")
+		return false
+	var wrong := {"counter_id":5, "actor_id":101, "victim_id":"4", "blocked_at":75, "absorbed":0}
+	for key in wrong:
+		var changed := view.duplicate(true)
+		changed.members[0].first_brace.block[key] = wrong[key]
+		if not Episodes.personal(changed, owner).is_empty():
+			_fail("Несовпадение блока не должно подтверждать личный приём " + key)
+			return false
+	view.cycle = 3
+	if not Episodes.personal(view, owner).is_empty():
+		_fail("Блок прошлого похода не должен попасть в итог следующего")
 		return false
 	return true
 
