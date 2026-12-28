@@ -23,6 +23,7 @@ var _after_settle := {}
 var _live_dirty := false
 var _report_id := ""
 var _journal_bookmark := {}
+var _journal_report := {}
 var _from_reports := false
 var _list_find := {}
 var _return_list := false
@@ -108,6 +109,7 @@ func _ready() -> void:
 	$Fight.step.connect($Ambience.step)
 	$Saves.requested.connect(_send)
 	$Journal.compare_requested.connect(_journal_compare)
+	$Receipt.journal_requested.connect(_journal_from_report)
 	$Map.tempo_requested.connect(_send)
 	$Map.party_requested.connect(_send)
 	$Map.inspect_opening.connect(_inspect_opening)
@@ -1195,6 +1197,18 @@ func _finish() -> void:
 	_send({"op":"finish","key":_ticket})
 
 
+func _journal_from_report(id: String) -> void:
+	var row: Dictionary = $Receipt._attempt
+	if page != "receipt" or pending not in ["","settle"] or _closing:
+		return
+	if id.is_empty() or row.get("journal_id") != id or row.get("run_id") != _report_id or _report_id.is_empty() or not row.get("attempt_id") is String:
+		$Receipt.show_error("Откройте свежий итог для этой записи.")
+		return
+	_journal_report = {"id":id,"run_id":_report_id,"attempt_id":row.attempt_id}
+	_journal_bookmark = {"id":id}
+	_send({"op":"journal"})
+
+
 func _journal_compare(id: String, link: Dictionary) -> void:
 	if page != "journal" or not pending.is_empty() or _closing:
 		return
@@ -1203,6 +1217,13 @@ func _journal_compare(id: String, link: Dictionary) -> void:
 
 
 func _leave() -> void:
+	if page == "journal" and not _journal_report.is_empty():
+		if snapshot.get("reports",[]).any(func(row): return row.get("id") == _journal_report.run_id and row.get("attempt_id") == _journal_report.attempt_id):
+			_send({"op":"report","run_id":_journal_report.run_id})
+		else:
+			_delayed_error = "Исходная попытка больше недоступна. Проверьте итоги во дворе."
+			_send({"op":"home"})
+		return
 	if page == "map" and _journal_bookmark.has("link"):
 		_send({"op":"journal"})
 		return
@@ -1263,8 +1284,10 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	var returning_report := _journal_report
 	if reset or next not in ["journal","map"]:
 		_journal_bookmark = {}
+		_journal_report = {}
 	if reset or former != "home" or next != "progress":
 		_lesson_id = ""
 	if reset or next not in ["map", "receipt"]:
@@ -1491,6 +1514,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if not origin.is_empty() and answer.view.get("run_id") == _report_id and not answer.get("running",false):
 				answer.view.study_origin = origin
 			$Receipt.present(answer.view, _goal_text(), snapshot.get("hero_id", ""), answer.get("running", false), _workshop_trips.has(_report_id))
+			if former == "journal" and not reset and not returning_report.is_empty():
+				$Receipt.resume_journal(returning_report.id,returning_report.run_id,returning_report.attempt_id)
 			if former == "receipt" and not _delayed_error.is_empty():
 				$Receipt.show_error(_delayed_error)
 				_delayed_error = ""
