@@ -48,7 +48,7 @@ const KIND: &str = "guild-r02-lab";
 pub(crate) const FORMAT: u32 = 7;
 const INVALID: &str = "Неверная структура пробного снимка";
 const BAD_ITEM: &str = "Некорректные данные имущества";
-const TOO_LARGE: &str = "Пробный снимок превышает 1 МиБ";
+pub(crate) const TOO_LARGE: &str = "Пробный снимок превышает 1 МиБ";
 
 fn pair(weapon: Weapon) -> (u64, u32) {
     (weapon.id.0.get(), weapon.damage.get())
@@ -253,6 +253,8 @@ struct Body {
     pairs: Option<pairs::Saved>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     samples: Vec<samples::Saved>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    storage_hold: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reserves: Option<options::Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -623,6 +625,7 @@ impl Body {
             specialties: specialties::capture(state),
             pairs: pairs::capture(state),
             samples: samples::capture(state)?,
+            storage_hold: state.trails.company.storage_hold,
             reserves: options::Kind::Reserve.capture(state),
             reactions: options::Kind::Reaction.capture(state),
             support: crate::company::support::capture(&state.skills),
@@ -878,6 +881,10 @@ impl Body {
             order.until_focus =
                 Some(guild_systems::skills::focus::Research::parse(&id).ok_or(INVALID)?);
         }
+        if self.storage_hold && state.active.is_none() && state.trails.company.bonuses.is_empty() {
+            return Err(INVALID.into());
+        }
+        state.trails.company.storage_hold = self.storage_hold;
         samples::restore(&mut state, self.samples)?;
         series::check_links(&state)?;
         state.validate_in(catalogue)?;
@@ -936,7 +943,8 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err("Контрольная сумма пробного снимка не совпадает".into());
     }
     if envelope.format != FORMAT
-        && (envelope.body.preset.is_some()
+        && (envelope.body.storage_hold
+            || envelope.body.preset.is_some()
             || envelope.body.workshop.is_some()
             || !envelope.body.contracts.is_empty()
             || !envelope.body.bonuses.is_empty()

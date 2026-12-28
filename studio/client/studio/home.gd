@@ -39,6 +39,7 @@ var _zoom_up: Button
 var _zoom := 1.0
 var _target_zoom := 1.0
 var _busy := true
+var _storage_hold := false
 
 
 func _ready() -> void:
@@ -256,6 +257,12 @@ func _draw() -> void:
 
 
 func _request(op: String) -> void:
+	if _storage_hold:
+		if _busy or op not in ["begin", "bag", "saves"]:
+			return
+		if op == "begin":
+			requested.emit("resume_storage")
+			return
 	_focus_name=op
 	if op == "receipt" and reports.has_rows():
 		reports.toggle()
@@ -277,12 +284,12 @@ func _switch_place() -> void:
 
 
 func set_busy(busy: bool) -> void:
-	reports.set_busy(busy)
-	runs.set_busy(busy)
+	reports.set_busy(busy or _storage_hold)
+	runs.set_busy(busy or _storage_hold)
 	_busy = busy
-	heroes.disabled = busy
-	for button: Button in _buttons.values():
-		button.disabled=busy
+	heroes.disabled = busy or _storage_hold
+	for op in _buttons:
+		_buttons[op].disabled = busy or (_storage_hold and op not in ["begin", "bag", "saves"])
 	for control: Button in [_zoom_down,_zoom_reset,_zoom_up,_place,_weather]:
 		control.disabled=busy
 
@@ -363,7 +370,19 @@ func present(data: Dictionary, muted: bool, focus_entry := true) -> void:
 	_buttons.receipt.visible = data.last or reports.has_rows()
 	_buttons.saves.size.x = 215 if _buttons.receipt.visible else 444
 	_buttons.gear.tooltip_text="Сравнить вещи и открыть кузницу" if data.forge else "Кузница откроется после первой победы"
+	_storage_hold = data.get("storage_hold", false) == true
 	set_busy(false)
+	if _storage_hold:
+		reports.hide()
+		_buttons.preset_open.hide()
+		_buttons.map.hide()
+		_buttons.begin.size.x = 444
+		_buttons.begin.text = "Продолжить походы"
+		_buttons.begin.tooltip_text = "Проверить место в сохранении и продолжить с остановленного шага."
+		message("Походы остановлены. Освободите место в сохранении через разбор в сумке. Затем нажмите «Продолжить походы».", true)
+		if focus_entry and is_visible_in_tree():
+			_buttons.bag.grab_focus()
+		return
 	var focus: Button = _buttons.get(_focus_name,_buttons.begin)
 	if focus_entry and is_visible_in_tree():
 		(focus if focus.visible else _buttons.begin).grab_focus()

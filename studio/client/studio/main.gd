@@ -133,7 +133,7 @@ func _input(event: InputEvent) -> void:
 func _physics_process(_delta: float) -> void:
 	if _closing or _quit_after_save or not pending.is_empty() or page in ["saves", "blocked"]:
 		return
-	if snapshot.get("away_pending", false):
+	if snapshot.get("storage_hold", false) or snapshot.get("away_pending", false):
 		return
 	var background_only: bool = page == "fight" and $Fight.background_only()
 	if snapshot.get("runs", []).is_empty():
@@ -237,10 +237,24 @@ func _process(delta: float) -> void:
 	else:
 		_quit_after_save = false
 		last_error=answer.get("error","Не удалось выполнить действие.")
+	if not ok and answer.get("page") == "home" and answer.get("code") == "storage_full" and answer.get("home") is Dictionary and answer.home.get("storage_hold") == true and not answer.home.get("away_pending", false):
+		# Адаптер перечитал сохранённую основу. Команды, ожидавшие расчёта, больше не действуют.
+		_after_settle = {}
+		_desired_run = {}
+		_leaving = ""
+		_live_dirty = false
+		_delayed_error = ""
+		_from_reports = false
+		_picking_item = false
+		_show_page("home", answer)
+		return
+	if op == "resume_storage" and (not ok or answer.get("page") != "home" or not answer.get("home") is Dictionary or answer.home.get("storage_hold") != false):
+		_blocked(answer.get("error", "Не удалось подтвердить возобновление походов."))
+		return
 	if op == "catch_up" and (not ok or answer.get("page") != "home" or not answer.get("home") is Dictionary):
 		_blocked(answer.get("error", "Не удалось подтвердить расчёт перерыва."))
 		return
-	if not ok and op not in ["settle", "catch_up"] and answer.get("page") == "home" and answer.get("home", {}).get("away_pending", false):
+	if not ok and op not in ["settle", "catch_up"] and answer.get("page") == "home" and answer.get("home", {}).get("away_pending", false) and not answer.home.get("storage_hold", false):
 		# После восстановления профиля допустимы только catch_up и штатный выход.
 		_after_settle = {}
 		_desired_run = {}
@@ -439,7 +453,7 @@ func _process(delta: float) -> void:
 		_delayed_error = "Вещь недоступна для заточки. Проверьте владельца и состав."
 		_send({"op":"progress"})
 		return
-	var catching := destination == "home" and bool(answer.home.get("away_pending", false))
+	var catching: bool = destination == "home" and not answer.home.get("storage_hold", false) and answer.home.get("away_pending", false)
 	if op == "catch_up" and catching:
 		snapshot = answer.home
 	else:
@@ -820,6 +834,13 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	snapshot=answer.home
 	if next in ["home", "gear", "progress", "bag"]:
 		_screens[next].heroes.present(snapshot)
+	if next == "bag" and snapshot.get("storage_hold", false):
+		$Bag.heroes.present({})
+		answer.view.erase("rules")
+		answer.view.erase("hero_id")
+		answer.view.pin_enabled = false
+		for row in answer.view.rows:
+			row.can_forge = false
 	if next == "home":
 		_present_home(snapshot, reset)
 	$Outdoors.visible=next=="home"
@@ -836,7 +857,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	match page:
 		"home":
 			$Home.present(snapshot,muted)
-			if _from_reports and former == "receipt" and $Home.reports.multiple():
+			if _from_reports and former == "receipt" and not snapshot.get("storage_hold", false) and $Home.reports.multiple():
 				$Home.reports.open()
 			_from_reports = false
 		"progress":

@@ -34,6 +34,7 @@ pub struct Store {
 
 // Предел для итогов и замороженного плана дополнительной встречи.
 // Проверяется до отправки, пока ни один герой ещё не занят новым заказом.
+pub(crate) const NO_SPACE: &str = "Для записи итога освободите место на складе.";
 pub(crate) fn outcome_reserve(s: &State) -> usize {
     let c = &s.trails.company;
     let pending = c
@@ -126,7 +127,7 @@ impl Store {
         if encoded.len() > MAX_BYTES.saturating_sub(reserve)
             && (entering || (same_checkpoint && encoded.len() > bytes.len()))
         {
-            return Err("Для записи итога освободите место на складе.".into());
+            return Err(NO_SPACE.into());
         }
         let pending = self.stage(&encoded)?;
         let previous = self.stage(&bytes)?;
