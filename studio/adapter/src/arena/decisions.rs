@@ -4,6 +4,34 @@ use super::*;
 use guild_systems::room::ThreatReport;
 use serde::{Deserialize, Serialize};
 
+/// Первый срыв тяжёлого замаха этим героем. contact_tick — план врага,
+/// не состоявшийся контакт и не оценка предотвращённого урона.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeavyStagger {
+    pub tick: u64,
+    pub contact_tick: u64,
+    pub action_id: u64,
+    pub by_action_id: u64,
+    pub(super) by_attack: Move,
+}
+
+impl HeavyStagger {
+    pub fn by_attack(&self) -> &'static str {
+        self.by_attack.label()
+    }
+
+    fn valid(self) -> bool {
+        self.tick >= WINDUP_TICKS
+            && self.contact_tick > self.tick
+            && self.contact_tick - self.tick < Intent::HEAVY_TICKS
+            && self.action_id != 0
+            && self.by_action_id != 0
+            && self.action_id != self.by_action_id
+            && !matches!(self.by_attack, Move::Mend | Move::Counter)
+    }
+}
+
 /// Контакт, снявший последнюю единицу щита. Автор задан личной строкой.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -26,6 +54,8 @@ pub struct DecisionFacts {
     pub shield_break: Option<ShieldBreak>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub best_heal: Option<BestHeal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heavy_stagger: Option<HeavyStagger>,
     pub simultaneous_loss: u32,
     pub rear_loss: u32,
     pub shielded_followups: u32,
@@ -42,6 +72,7 @@ impl DecisionFacts {
         let contacts: u64 = rows.iter().map(|r| u64::from(r.contacts)).sum();
         self.rear_loss <= report.flank.hp_loss
             && self.best_heal.is_none_or(|heal| heal.valid())
+            && self.heavy_stagger.is_none_or(HeavyStagger::valid)
             && u64::from(self.simultaneous_loss) <= loss
             && (self.simultaneous_loss == 0 || contacts >= 2)
             && self.shielded_followups <= self.shield_removed

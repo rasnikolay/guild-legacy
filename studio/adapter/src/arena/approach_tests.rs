@@ -151,3 +151,115 @@ fn запоздалое_снятие_щита_должно_сохранить_о
         .collect::<Vec<_>>();
     assert_eq!(started, ["pressure", "pressure", "heavy"]);
 }
+
+fn paired_roles(room: u8, front: Secondary) -> Plan {
+    use guild_systems::formation::{Formation, Roster};
+    let mut a = member(1, 12);
+    let mut b = member(2, 8);
+    a.1.secondary = Some(front);
+    b.1.secondary = Some(Secondary::Mend);
+    b.1.branch = Some(Branch::Medic);
+    let ids = [a.1.hero_id, b.1.hero_id];
+    let formation = Formation::restore(
+        [Some(ids[0]), None, Some(ids[1]), None, None],
+        Roster {
+            available: &ids,
+            limit: 3,
+        },
+    )
+    .unwrap();
+    Plan::with_scenario(data(8), room, 57, &formation, vec![a, b]).unwrap()
+}
+
+#[test]
+fn тыловой_лекарь_должен_получить_одно_применение_при_одном_и_двух_адресатах() {
+    for front in [Secondary::Mend, Secondary::BraceHit] {
+        let p = paired_roles(1, front);
+        let a = advance(&p, p.start().unwrap(), 85).unwrap();
+        let heroes = &a.state.visible.heroes;
+        assert_eq!((heroes[0].hero_max, heroes[1].hero_max), (36, 30));
+        let best = heroes[1].facts.best_heal.unwrap();
+        let rear = a
+            .events
+            .iter()
+            .filter(|e| e["kind"] == "heal" && e["actor_id"] == 101)
+            .map(|e| {
+                assert_eq!(e["action_id"], best.action_id);
+                json!([e["tick"], e["victim_id"], e["restored"]])
+            })
+            .collect::<Vec<_>>();
+        assert_eq!((heroes[1].healing.uses, heroes[1].healing.mastery), (1, 1));
+        assert_eq!(best.primary.hero_id, heroes[1].id());
+        if front == Secondary::Mend {
+            let first = heroes[0].facts.best_heal.unwrap();
+            assert_eq!(
+                (first.tick, first.primary.hero_id, first.total()),
+                (76, heroes[1].id(), 5)
+            );
+            assert_ne!(first.action_id, best.action_id);
+            assert_eq!(rear, [json!([84, 101, 1]), json!([84, 0, 2])]);
+            assert_eq!(best.extra.unwrap().hero_id, heroes[0].id());
+            assert_eq!(best.total(), 3);
+        } else {
+            assert!(heroes[0].facts.best_heal.is_none());
+            assert_eq!(heroes[0].useful.brace_hit, 1);
+            assert_eq!(rear, [json!([84, 101, 5])]);
+            assert_eq!(best.total(), 5);
+            assert!(best.extra.is_none());
+        }
+    }
+}
+
+#[test]
+fn срыв_должен_связать_защитный_удар_с_объявленной_угрозой_в_личном_итоге() {
+    let p = paired_roles(3, Secondary::BraceHit);
+    let mut a = p.start().unwrap();
+    let mut events = Vec::new();
+    a.run(89, Some(&mut events));
+    let fact = a.visible.heroes[0].facts.heavy_stagger.unwrap();
+    assert_eq!((fact.tick, fact.by_attack()), (76, "brace_hit"));
+    assert!((84..=88).contains(&fact.contact_tick));
+    assert!(events.iter().any(|e| e["kind"] == "contact"
+        && e["actor_id"] == HERO
+        && e["attack"] == fact.by_attack()
+        && e["action_id"] == fact.by_action_id
+        && e["tick"] == fact.tick));
+    assert!(events.iter().any(|e| e["kind"] == "interrupted"
+        && e["reason"] == "stagger"
+        && e["threat"] == "heavy"
+        && e["action_id"] == fact.action_id
+        && e["contact_tick"] == fact.contact_tick
+        && e["by_actor_id"] == HERO
+        && e["by_action_id"] == fact.by_action_id));
+    let mut restored = p.restore(&a.checkpoint()).unwrap();
+    restored.run(360, None);
+    let rows = restored.decision_facts();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].heavy_stagger, Some(fact));
+    assert!(rows[1].heavy_stagger.is_none());
+    assert!(rows[0].consistent_with(&restored.threat_reports()[0]));
+    let mut saved = json!(rows[0]);
+    assert_eq!(saved["heavy_stagger"]["by_attack"], "brace_hit");
+    assert_eq!(
+        serde_json::from_value::<DecisionFacts>(saved.clone()).unwrap(),
+        rows[0]
+    );
+    saved.as_object_mut().unwrap().remove("heavy_stagger");
+    assert!(
+        serde_json::from_value::<DecisionFacts>(saved)
+            .unwrap()
+            .heavy_stagger
+            .is_none()
+    );
+
+    let other = paired_roles(3, Secondary::Mend);
+    let mut a = other.start().unwrap();
+    a.run(89, None);
+    assert!(
+        a.visible
+            .heroes
+            .iter()
+            .all(|h| h.facts.heavy_stagger.is_none())
+    );
+    assert_eq!(a.visible.heroes[0].damage_taken, 11);
+}

@@ -68,11 +68,13 @@ impl Foe {
 }
 
 impl Intent {
+    pub(super) const HEAVY_TICKS: u64 = WINDUP_TICKS + 12;
+
     pub fn duration(self) -> u64 {
         match self.threat {
             Threat::Pressure => WINDUP_TICKS,
             Threat::Flank => WINDUP_TICKS + 4,
-            Threat::Heavy => WINDUP_TICKS + 12,
+            Threat::Heavy => Self::HEAVY_TICKS,
         }
     }
 

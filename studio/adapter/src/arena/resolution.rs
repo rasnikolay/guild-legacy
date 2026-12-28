@@ -304,9 +304,21 @@ impl Combat {
                 "finished"
             } else if !pending.victims.iter().any(|id| self.state.standing(*id)) {
                 "target_unavailable"
-            } else if let Some((index, _)) = interrupter {
+            } else if let Some((index, source)) = interrupter {
                 self.state.heroes[index].interrupted += 1;
                 if let Some(intent) = pending.intent {
+                    if intent.threat == Threat::Heavy {
+                        self.state.heroes[index]
+                            .facts
+                            .heavy_stagger
+                            .get_or_insert(HeavyStagger {
+                                tick,
+                                contact_tick: pending.contact,
+                                action_id: pending.id,
+                                by_action_id: source.id,
+                                by_attack: source.skill,
+                            });
+                    }
                     if intent.threat == Threat::Heavy
                         && !self
                             .state
