@@ -1,5 +1,8 @@
 extends Control
 
+const GuildUI := preload("res://r02/insignia/interface.gd")
+const ItemUI := preload("res://r02/gear/item_ui.gd")
+const Nav := preload("res://studio/navigation.gd")
 const HeroPicker := preload("res://r02/hero_picker.gd")
 var heroes := HeroPicker.new()
 
@@ -59,6 +62,10 @@ var _compact := true
 var _reduced_motion := false
 
 
+func _enter_tree() -> void:
+	GuildUI.apply(self)
+
+
 func _ready() -> void:
 	for i in Board.SLOTS.size():
 		var place := Row.new()
@@ -76,8 +83,9 @@ func _ready() -> void:
 	add_child(_sets)
 	_sets.requested.connect(loadout_requested.emit)
 	_sets.closed.connect(_hide_sets)
-	_back = _action("Назад    Esc", Rect2(32, 632, 160, 56), _close)
-	_retry = _action("К повтору", Rect2(856, 106, 196, 40), _retry_find)
+	_back = _action("Назад    Esc", Rect2(32, 22, 48, 44), _close)
+	ItemUI.back(_back, "Назад · Esc")
+	_retry = _action("К повтору", Rect2(856, 102, 196, 44), _retry_find)
 	_retry.hide()
 	_trial = _action("Испытать", Board.TRIAL_BOX, _request.bind(&"trial"))
 	_trial.tooltip_text = "Сравнить с надетым в тренировочном зале"
@@ -85,10 +93,10 @@ func _ready() -> void:
 	_pin.add_theme_constant_override(&"icon_max_width", 20)
 	_forge = _action("В кузницу", Rect2(804, 632, 184, 56), _request.bind(&"forge"))
 	_equip = _action("Надеть", Rect2(1004, 632, 244, 56), _request.bind(&"change"), true)
-	_more = _action("Подробнее", Rect2(1072, 106, 156, 40), _toggle_details)
+	_more = _action("Подробнее", Rect2(1072, 102, 156, 44), _toggle_details)
 	_more.add_theme_font_size_override(&"font_size", 18)
-	_prev = _action("«", Rect2(324, 106, 40, 40), _turn_page.bind(-1))
-	_next = _action("»", Rect2(572, 106, 40, 40), _turn_page.bind(1))
+	_prev = _action("«", Rect2(324, 102, 44, 44), _turn_page.bind(-1))
+	_next = _action("»", Rect2(568, 102, 44, 44), _turn_page.bind(1))
 	_prev.tooltip_text = "Предыдущая часть склада · PgUp"
 	_next.tooltip_text = "Следующая часть склада · PgDn"
 	_bar.focus_mode = Control.FOCUS_NONE
@@ -110,40 +118,26 @@ func _setup(button: Button, box: Rect2, handler: Callable) -> void:
 		button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	button.pressed.connect(handler)
 	button.focus_entered.connect(_remember.bind(button))
-	var ring := _style(Color.TRANSPARENT, Color("#ffeabe"), 2)
-	ring.draw_center = false
-	ring.set_expand_margin_all(3)
-	button.add_theme_stylebox_override(&"focus", ring)
-	button.add_theme_stylebox_override(&"disabled", _style(Color("#142027"), Color("#35454b")))
-	button.add_theme_color_override(&"font_disabled_color", Color("#899a9f"))
+	if button is Row:
+		GuildUI.button(button, "secondary")
 
 
-func _style(bg: Color, edge: Color, thickness: int = 1) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.set_border_width_all(thickness)
-	style.border_color = edge
-	return style
-
-
-func _surface(button: Button, marked: bool, primary: bool = false) -> void:
-	var bg := Color("#393129") if marked else Color("#192931")
-	var edge := Color("#c59e68") if marked else Color("#44575e")
-	button.add_theme_stylebox_override(&"normal", _style(Art.GOLD if primary else bg, Art.PALE if primary else edge))
-	button.add_theme_stylebox_override(&"hover", _style(
-		Color("#f9d99d") if primary else bg.lightened(0.09), Art.GOLD))
-	button.add_theme_stylebox_override(&"pressed", _style(
-		Color("#c89955") if primary else Color("#0c1a21"), Art.PALE))
+func _surface(button: Button, marked: bool) -> void:
+	button.remove_theme_stylebox_override("normal")
+	if marked:
+		var frame := button.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+		if frame != null:
+			frame.bg_color = Color("#35352e")
+			frame.border_color = Art.GOLD
+			button.add_theme_stylebox_override("normal", frame)
 
 
 func _action(title: String, box: Rect2, handler: Callable, primary: bool = false) -> Button:
 	var button := Button.new()
 	_setup(button, box, handler)
 	button.text = title
-	button.add_theme_font_size_override(&"font_size", 20)
-	for state in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"]:
-		button.add_theme_color_override(state, Color("#24190e") if primary else Art.PAPER)
-	_surface(button, false, primary)
+	button.clip_text = true
+	GuildUI.button(button, "primary" if primary else "secondary")
 	return button
 
 
@@ -236,7 +230,7 @@ func present(view: Dictionary, origin := {}) -> void:
 	_retry.visible = not _origin.is_empty() and _problem.is_empty() and not _options.is_empty()
 	_retry.text = "К повтору"
 	_retry.tooltip_text = "Сверить итог и открыть карту без отправки."
-	_back.text = "К итогу   Esc" if not _origin.is_empty() else "Назад    Esc"
+	ItemUI.back(_back, "К итогу · Esc" if not _origin.is_empty() else "Назад · Esc")
 	_sets.hero_name = view.get("hero_name", "")
 	_sets.pairs_enabled = view.get("pairs_enabled", false)
 	_loadouts = view.get("loadouts", [])
@@ -457,6 +451,8 @@ func _controls() -> void:
 	for button: Button in [_back, _more, _equip, _trial, _pin, _forge, _prev, _next]:
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if busy else Control.MOUSE_FILTER_STOP
+	Nav.link([[_back, _open_sets, heroes], [_prev, _next, _retry, _more], [_active_row()],
+		[_trial, _pin, _forge, _equip]])
 
 
 func _message(text: String, color: Color = Art.SOFT) -> void:
@@ -639,11 +635,15 @@ func _input(event: InputEvent) -> void:
 		return
 	if _pending != null:
 		return
+	var owner := get_viewport().gui_get_focus_owner()
+	if event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN] and not owner is Row:
+		if Nav.move(owner, event.keycode):
+			return
 	match event.keycode:
 		KEY_TAB:
 			_cycle(-1 if event.shift_pressed else 1)
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-			var button := get_viewport().gui_get_focus_owner() as Button
+			var button := owner as Button
 			if button == null:
 				_restore()
 			elif button is Row:
@@ -653,7 +653,10 @@ func _input(event: InputEvent) -> void:
 		KEY_LEFT:
 			_select_slot(_slot)
 		KEY_RIGHT:
-			_select_item(_indices[_slot])
+			if _stock or _items().is_empty():
+				_cycle(1)
+			else:
+				_select_item(_indices[_slot])
 		KEY_UP, KEY_DOWN:
 			var step := 1 if event.keycode == KEY_DOWN else -1
 			if _stock:

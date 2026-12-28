@@ -1,5 +1,6 @@
 extends Control
 
+const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Art := preload("res://r02/gear/art.gd")
 const SLOTS := ["Оружие", "Нагрудник", "Перчатки", "Сапоги"]
 const TONES := {"gain": Color("#90e0b7"), "loss": Color("#ffad94")}
@@ -14,7 +15,7 @@ const TRIAL_BOX := Rect2(420, 632, 168, 56)
 
 @onready var details: ScrollContainer = $Details
 @onready var _art := Art.new(self)
-var _serif := SystemFont.new()
+var _heading_font: Font
 var _slot := 0
 var _count := 0
 var _start := 0
@@ -26,8 +27,7 @@ var _lines: Array
 
 
 func _ready() -> void:
-	_serif.font_names = PackedStringArray(["Georgia", "Times New Roman", "serif"])
-	_serif.font_weight = 700
+	_heading_font = get_theme_font("font", "Button")
 
 
 func compare(slot: int, count: int, worn: Dictionary, chosen: Dictionary, stock: bool,
@@ -77,13 +77,16 @@ func _origin(item: Dictionary) -> String:
 func _description(title: String, item: Dictionary) -> String:
 	if item.is_empty():
 		return title + "   ·   Пусто"
-	var parts := PackedStringArray(["%s   ·   %s  %s" % [title, item.get("name", ""), item.get("rank", "")],
+	var parts := PackedStringArray(["%s   ·   %s" % [title, ItemUI.title(item)],
 		_origin(item)])
 	for field in ["stat", "detail", "effect", "condition"]:
 		if item.get(field, "") != "":
 			parts.append(item[field])
 	if item.get("pinned", false):
 		parts.append("Закреплено · защита от разбора")
+	var protection := Art.set_protection(item)
+	if not protection.is_empty():
+		parts.append(protection)
 	return "\n".join(parts)
 
 
@@ -103,14 +106,13 @@ func _full_text() -> String:
 
 
 func _heading(x: int, y: int, title: String, px: int) -> void:
-	draw_string(_serif, Vector2(x, y + 2), title, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Art.INK)
-	draw_string(_serif, Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Art.PAPER)
+	draw_string(_heading_font, Vector2(x, y + 2), title, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Art.INK)
+	draw_string(_heading_font, Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Art.PAPER)
 
 
 func _draw() -> void:
-	_art.crest(Vector2(60, 46))
-	_heading(102, 59, "Снаряжение", 39)
-	_art.caption(1246, 53, "↑ ↓  Выбор   ·   Tab  Действия", 15, Art.SOFT, END)
+	_heading(100, 54, "Снаряжение", 26)
+	_art.caption(1246, 53, "Стрелки · выбор   Tab · действия", 15, Art.SOFT, END)
 	for y in [80, 616]:
 		draw_line(Vector2(32, y), Vector2(1248, y), Color("#99794f"))
 		for x in [32, 1248]:
@@ -153,15 +155,19 @@ func _draw() -> void:
 			_card(946, SLOTS[_slot], _worn, split)
 		_table()
 	draw_line(Vector2(660, 534), Vector2(1232, 534), RULE)
-	_art.caption(216, 652, "Выбрано на складе" if _stock else "На герое", 16, Art.SOFT)
+	var number := ItemUI.number(_chosen)
+	var where := "Склад" if _stock else "На герое"
+	_art.caption(40, 652, (where + "  " + number).strip_edges(), 17, Art.SOFT)
 	var rank: String = _chosen.get("rank", "")
-	var space := TRIAL_BOX.position.x - 216 - 16 if shows_trial() else 372.0
+	var space := TRIAL_BOX.position.x - 56 if shows_trial() else 548.0
 	var text := _art.short_name(_chosen, space - _art.width("  " + rank, 21), 21)
-	_art.caption(216, 680, text + "  " + rank, 21)
+	_art.caption(40, 680, text + "  " + rank, 21)
+
 
 
 func _card(x: int, title: String, item: Dictionary, split: bool) -> void:
-	_art.caption(x, 183, title, 18, Art.GOLD, MID)
+	var caption := (title + "  " + ItemUI.number(item)).strip_edges()
+	_art.caption(x, 183, caption if _art.width(caption, 17) <= 265 else title, 17, Art.GOLD, MID)
 	var dy := -10 if split else 0
 	var radius := 35 if split else 41
 	if item.is_empty():
