@@ -627,4 +627,83 @@ mod tests {
         assert!(take_review(&mut offer, latest).is_err());
         assert_eq!(s.treasury.balance().metal, 5);
     }
+
+    fn filtered_blades() -> (State, Review) {
+        use guild_systems::{campaign::FOUNDER, inventory::Slot, loadouts::Preset};
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        s.treasury = Treasury::from_validated(Amount { gold: 5, metal: 0 }, 1);
+        let spec = guild_systems::drops::for_win(std::num::NonZeroU64::MIN);
+        let ids = (2..=13)
+            .map(|_| s.inventory.issue(spec).unwrap().id)
+            .collect();
+        s.inventory.equip(FOUNDER, ItemId::new(2).unwrap()).unwrap();
+        let mut saved = s.loadouts[0].get(Preset::Second).clone();
+        saved.slots[Slot::Blade as usize] = ItemId::new(12);
+        s.loadouts[0]
+            .save(Preset::Second, saved, &s.inventory)
+            .unwrap();
+        let review = Review::filtered_surplus(&s, 1, &ids).unwrap().unwrap();
+        (s, review)
+    }
+
+    #[test]
+    fn металл_заточки_должен_сузить_только_выданные_номера() {
+        use guild_systems::forge::{self, Action};
+        let (mut s, review) = filtered_blades();
+        let id = |n| ItemId::new(n).unwrap();
+        let before = s.clone();
+        assert_eq!(review.ids().len(), 9);
+        let sources = review.sharpening_sources(&s);
+        assert_eq!(sources[&id(2)], [id(4), id(5)]);
+        assert!(!sources[&id(4)].contains(&id(4)));
+        let selected = sources[&id(2)].iter().copied().collect();
+        let narrow = selection(
+            &s,
+            "map",
+            "preview",
+            1,
+            &selected,
+            Some(("preview".into(), review)),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(narrow.metal(), 2);
+        assert_eq!(s, before);
+        narrow.apply(&mut s).unwrap();
+        assert!(narrow.apply(&mut s).is_err());
+        for n in 2..=13 {
+            assert_eq!(s.inventory.item(id(n)).is_some(), !matches!(n, 4 | 5));
+        }
+        assert_eq!(s.treasury.balance(), Amount { gold: 5, metal: 2 });
+        assert_eq!(s.inventory.item(id(2)).unwrap().value(), 8);
+        let quote = forge::preview(
+            &s.inventory,
+            &s.treasury,
+            s.revision,
+            id(2),
+            Action::Sharpen,
+        )
+        .unwrap();
+        forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &quote).unwrap();
+        assert_eq!(s.inventory.item(id(2)).unwrap().value(), 9);
+        assert_eq!(s.treasury.balance(), Amount { gold: 2, metal: 0 });
+    }
+
+    #[test]
+    fn металл_заточки_не_должен_подменять_номер_после_пополнения() {
+        let (mut s, review) = filtered_blades();
+        let ids = review.sharpening_sources(&s)[&ItemId::new(2).unwrap()]
+            .iter()
+            .copied()
+            .collect();
+        let narrowed = review.narrow(&s, 1, &ids).unwrap().unwrap();
+        s.inventory
+            .issue(guild_systems::drops::for_win(std::num::NonZeroU64::MIN))
+            .unwrap();
+        s.revision += 1;
+        assert!(review.sharpening_sources(&s).is_empty());
+        let before = s.clone();
+        assert!(narrowed.apply(&mut s).is_err());
+        assert_eq!(s, before);
+    }
 }
