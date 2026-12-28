@@ -34,15 +34,15 @@ fn storage_point() {
         target
     }
 
-    // Равная длина ID и отсутствие сжатия старых пар позволяют измерить
-    // прирост на двух строках без перебора снимков у предела размера.
+    // "Boots" на байт короче "Gloves". В порядке выдачи у перчаток
+    // 38 цифр ID, у сапог 39, поэтому длина записи не меняется.
     fn fill(base: &State, count: usize) -> State {
         let mut stock = base.inventory.storage().to_vec();
         for n in 0..count {
             let issued = IssuedItem {
-                id: ItemId::new(10_u128.pow(38) + n as u128).unwrap(),
+                id: ItemId::new(10_u128.pow(38) - RELEASE as u128 + n as u128).unwrap(),
                 spec: ItemSpec {
-                    def: ItemDef::Gloves,
+                    def: if n < RELEASE { ItemDef::Gloves } else { ItemDef::Boots },
                     base: 3,
                     quality: Quality::Gray,
                     property: None,
@@ -68,12 +68,12 @@ fn storage_point() {
     assert_eq!(base.active.unwrap().encounter, 3);
     assert_eq!(base.run().unwrap().tick, 196);
     assert_eq!(base.treasury.balance(), Amount { gold: 5, metal: 2 });
-    let one = encode(&fill(&base, 1)).unwrap().len();
-    let width = encode(&fill(&base, 2)).unwrap().len() - one;
-    let count = 1 + (MAX_BYTES - one - 128) / width;
-    assert!(count >= RELEASE);
+    // У первых сапог увеличивается ещё и общий счётчик ID.
+    let first_boots = encode(&fill(&base, RELEASE + 1)).unwrap().len();
+    let width = encode(&fill(&base, RELEASE + 2)).unwrap().len() - first_boots;
+    let count = RELEASE + 1 + (MAX_BYTES - first_boots - 128) / width;
     let bytes = encode(&fill(&base, count)).unwrap();
-    assert_eq!(bytes.len(), one + (count - 1) * width);
+    assert_eq!(bytes.len(), first_boots + (count - RELEASE - 1) * width);
     let saved = decode(&bytes).unwrap();
     assert!(encode(&saved).unwrap() == bytes);
     assert!(Live::restore(&saved).unwrap().storage_hold);
@@ -87,7 +87,7 @@ fn storage_point() {
     assert_eq!(end.treasury.balance().gold, 10);
     assert_eq!(encode(&end).unwrap_err(), crate::wire::TOO_LARGE);
     let ids = saved.inventory.storage().iter().filter(|item| item.issued().spec.def == ItemDef::Gloves)
-        .take(RELEASE).map(Item::id).collect::<Vec<_>>();
+        .map(Item::id).collect::<Vec<_>>();
     assert_eq!(ids.len(), RELEASE);
     let review = Review::new(&saved, &ids).unwrap();
     assert_eq!(review.metal(), RELEASE as u64);
@@ -99,6 +99,9 @@ fn storage_point() {
     let reserve = crate::store::outcome_reserve(&freed);
     assert!(free >= reserve);
     let reopened = decode(&held).unwrap();
+    assert!(reopened == freed);
+    assert!(reopened.inventory.storage().iter().all(|i| i.issued().spec.def != ItemDef::Gloves));
+    assert_eq!(reopened.inventory.storage().iter().filter(|i| i.issued().spec.def == ItemDef::Boots).count(), count - RELEASE);
     assert!(Live::restore(&reopened).unwrap().storage_hold);
     assert!(storage::resume(&freed, &reopened).unwrap().is_some());
 
@@ -106,5 +109,5 @@ fn storage_point() {
     let mut file = fs::OpenOptions::new().write(true).create_new(true).open(path).unwrap();
     file.write_all(&bytes).unwrap();
     file.sync_all().unwrap();
-    println!("GL_STORAGE_POINT_OK gloves={count} bytes={} free_after={free} reserve={reserve}", bytes.len());
+    println!("GL_STORAGE_POINT_OK gloves={RELEASE} bytes={} free_after={free} reserve={reserve} boots={}", bytes.len(), count - RELEASE);
 }
