@@ -4,6 +4,7 @@ signal requested(request: Dictionary)
 signal travel(destination: String, goal: Dictionary)
 signal closed()
 signal drill_requested()
+signal bonuses_requested()
 signal pairs_requested()
 signal pair_review(preset: int, id: String)
 const FollowUp := preload("res://r02/progress/follow_up.gd")
@@ -20,6 +21,10 @@ var pairs_button: Button
 
 const Research := preload("res://r02/progress/research.gd")
 var _tree := Research.new()
+var _account := {}
+var _direct := false
+var _reviewed := {}
+var _hidden: Array[Control] = []
 var _overview: Button
 var _pin: Button
 var _focus := {}
@@ -148,7 +153,9 @@ func _ready() -> void:
 	_follow.add_child(_steps)
 	_tree.hide()
 	add_child(_tree)
-	_tree.picked.connect(_jump)
+	_tree.picked.connect(_show_card)
+	_tree.closed.connect(_exit_tree)
+	_tree.intent.connect(_guild_action)
 
 
 func _place(node: Control, rect: Rect2) -> void:
@@ -182,6 +189,9 @@ func _button(caption: String, rect: Rect2, callback: Callable) -> Button:
 
 
 func present(view: Dictionary, account: Dictionary, target: String) -> void:
+	_restore_controls()
+	_direct = false
+	_account = account
 	_pending = false
 	_refresh = false
 	_who = view.get("hero_name", account.get("hero_name", ""))
@@ -480,13 +490,94 @@ func _draft_group(index: int) -> void:
 		"source_difficulty":group.difficulty, "distribution":Contribution.snapshot(_focus.distribution), "group":index, "track_group":_tracking})
 
 
-func _open_tree() -> void:
-	if _pending or not _offer.is_empty():
+func _open_tree(direct := false, message := "") -> void:
+	if _pending or not _enabled:
 		return
+	_direct = direct
 	for node in get_children():
-		if node != _tree and node is Control:
+		if node != _tree and node is Control and node.visible:
+			_hidden.append(node)
 			node.hide()
-	_tree.open(_actions, _focus, selected)
+	_tree.open(_actions, _focus, selected, _account, not _offer.is_empty(),message)
+	if _refresh or (not _offer.is_empty() and not _matches_review()):
+		_tree.invalidate("Условия изменились. Обновите выбор.")
+
+
+func _restore_controls() -> void:
+	_tree.hide()
+	for node in _hidden:
+		node.show()
+	_hidden.clear()
+
+
+func _show_card(id: String) -> void:
+	_restore_controls()
+	_category = _group_of(id)
+	_select(id)
+	_choices[_groups[CATEGORIES[_category]].find(id)].grab_focus()
+
+
+func _exit_tree(id: String) -> void:
+	if _direct:
+		_restore_controls()
+		hide()
+		closed.emit()
+	else:
+		_show_card(id)
+
+
+func _matches_review() -> bool:
+	if _reviewed.get("id") != selected or _reviewed.get("hero") != _hero_id or _account.get("hero_id") != _hero_id:
+		return false
+	if _reviewed.have != [_account.gold,_account.metal] or _offer.get("key","").is_empty():
+		return false
+	var action: Dictionary = _actions[selected]
+	for field in ["title","gold","metal","effect"]:
+		if _offer.get(field) != _reviewed.row.get(field) or _offer.get(field) != action.get(field):
+			return false
+	return action.available and not action.selected and action.reason.is_empty() and not action.key.is_empty()
+
+
+func _guild_action(id: String, kind: String) -> void:
+	if _pending or not _actions.has(id):
+		return
+	selected = id
+	var row: Dictionary = _actions[id]
+	var source: Dictionary = row.get("resource_source",{})
+	var context := {"guild_hero":_hero_id, "direct_entry":_direct}
+	var command := {"op":"progress"}
+	match kind:
+		"bonus":
+			_restore_controls()
+			hide()
+			bonuses_requested.emit()
+			return
+		"pin":
+			command = {"op":"set_focus","id":"" if _focus.get("id") == id else id}
+		"skill_preview":
+			if row.available and not row.selected and row.reason.is_empty() and not row.key.is_empty():
+				_reviewed = {"id":id,"hero":_hero_id,"have":[_account.gold,_account.metal],"row":row.duplicate(true)}
+				command = {"op":"skill_preview","key":row.key}
+		"confirm":
+			if not _matches_review():
+				_tree.invalidate("Изменились герой или цена. Обновите выбор.")
+				return
+			command = {"op":"confirm","key":_offer.key}
+			_reviewed = {}
+		"salvage":
+			_pending = true
+			travel.emit("salvage",{"id":id,"item_id":source.item_id,"metal":int(source.metal),"direct":true,
+				"have":{"gold":_account.gold,"metal":_account.metal},"context":context})
+			return
+		"map":
+			_pending = true
+			travel.emit("map",{"id":id,"title":row.title,"gold":int(row.gold),"metal":int(row.metal),
+				"selected":row.selected,"source_route":source.route_id,"source_difficulty":source.difficulty,"context":context})
+			return
+	if kind != "skill_preview":
+		_reviewed = {}
+	_pending = true
+	requested.emit(command)
 
 
 func _jump(id: String) -> void:
@@ -612,5 +703,8 @@ func show_error(message: String) -> void:
 	_offer = {}
 	_refresh = true
 	_actions[selected].key = ""
+	if _tree.visible:
+		_tree.invalidate(message)
+		return
 	_render(message)
 	_back.grab_focus()

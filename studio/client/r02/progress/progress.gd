@@ -52,6 +52,7 @@ func _ready() -> void:
 	_lesson.requested.connect(skill_requested.emit)
 	_lesson.closed.connect(_close)
 	_lesson.details.connect(_open_details)
+	_lesson.guild.connect(_guild_entry)
 	_lesson.tree.connect(_all_skills)
 	_lesson.save_requested.connect(_skills.open_follow_up)
 	heroes.mount($Page, Rect2(750, 22, 482, 50), "progress")
@@ -87,6 +88,7 @@ func _ready() -> void:
 	_skills.pairs_requested.connect(open_pairs)
 	_skills.closed.connect(_return_to_bonus)
 	_skills.drill_requested.connect(_open_drill)
+	_skills.bonuses_requested.connect(_open_details)
 	_skills.requested.connect(skill_requested.emit)
 	_skills.travel.connect(travel.emit)
 	%Skills.pressed.connect(_open_skills)
@@ -101,6 +103,20 @@ func _ready() -> void:
 func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
 	if not is_node_ready():
 		await ready
+	var hall := _skills.visible and _skills._tree.visible
+	if hall and (_view.get("hero_id") != view.get("hero_id") or account.get("hero_id") != view.get("hero_id")):
+		hall = false
+		target = ""
+		view = view.duplicate()
+		view.erase("skill_offer")
+		view.message = "Герой изменился. Проверьте условия заново."
+	var direct := _skills._direct
+	if context.has("guild_hero"):
+		hall = context.guild_hero == view.get("hero_id") and context.guild_hero == account.get("hero_id")
+		direct = context.get("direct_entry",false)
+		_from_lesson = hall and direct
+		if not hall:
+			target = ""
 	var training_entry := target == "training" and not _skills.visible
 	_prefer_focus = target.is_empty() and not _pairs.visible
 	if _prefer_focus:
@@ -141,6 +157,18 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 					target = "sweep"
 		_skills.selected = target
 		_open_skills()
+		if hall and _skills.selected == target and _skills._actions.get(target,{}).get("category") == "guild":
+			if not (view.get("follow_up") is Dictionary and view.follow_up.get("research_id") == target
+					and view.follow_up.get("hero_id") == view.hero_id and _skills._actions[target].selected):
+				_skills._open_tree(direct,view.get("message",""))
+
+
+func _guild_entry() -> void:
+	if not _lesson._guild.is_visible_in_tree() or _lesson._guild.disabled:
+		return
+	var initial: String = _view.focus.id if _view.get("focus") is Dictionary else "training"
+	_all_skills(initial)
+	_skills._open_tree(true)
 
 
 func _open_drill() -> void:
@@ -262,6 +290,9 @@ func invalidate_path() -> void:
 	_view.erase("follow_up")
 	_skills._anchor = ""
 	_skills._drill_link.disabled = true
+	if _skills.visible and _skills._tree.visible:
+		_view.erase("skill_offer")
+		_skills.show_error("Казна или состав изменились. Обновите условия.")
 	_skills._follow.hide()
 	if _path.visible:
 		_path.invalidate("Завершён зал. Обновите расчёт, чтобы учесть изменения.")
@@ -326,6 +357,8 @@ func _return_to_bonus() -> void:
 		_open_path()
 		return
 	if _return_to_lesson():
+		if _skills._direct and _lesson._guild.visible and not _lesson._guild.disabled:
+			_lesson._guild.grab_focus()
 		return
 	$Page.show()
 	%Skills.grab_focus()
@@ -608,6 +641,8 @@ func _visibility_changed() -> void:
 		_focus_first()
 	else:
 		_lesson.clear()
+		_skills._restore_controls()
+		_skills._reviewed = {}
 		_skills.hide()
 		_from_lesson = false
 		_restore_drill = false

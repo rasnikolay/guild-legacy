@@ -3,6 +3,7 @@ extends Control
 signal requested(request: Dictionary)
 signal closed()
 signal details()
+signal guild()
 signal tree(id: String)
 signal save_requested(hero: String, action: String, row: Dictionary)
 
@@ -27,6 +28,7 @@ var _apply: Button
 var _cancel: Button
 var _all: Button
 var _other: Button
+var _guild: Button
 var _back: Button
 var _save: Button
 var _hero := ""
@@ -57,7 +59,7 @@ func _ready() -> void:
 	size = Vector2(1280,720)
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
 	_back = _button("Назад",Rect2(36,24,48,44),leave,"back")
-	_label("Развитие",Rect2(104,22,280,48),"title")
+	_label("Развитие",Rect2(104,22,154,48),"title")
 	heroes.mount(self,Rect2(398,22,400,48),"progress")
 	heroes.requested.connect(_send)
 	_cash = _label("",Rect2(810,22,430,48),"body")
@@ -88,7 +90,8 @@ func _ready() -> void:
 	_branch_link = _button("Ветвь Размаха",Rect2(36,636,252,54),open_drill)
 	_cost = _label("",Rect2(536,494,704,56),"body")
 	_note = _label("",Rect2(40,553,1200,66),"body")
-	_other = _button("Гильдия и бонусы",Rect2(36,636,252,54),details.emit)
+	_other = _button("Бонусы",Rect2(263,24,122,44),details.emit)
+	_guild = _button("Гильдия",Rect2(36,636,252,54),guild.emit)
 	_all = _button("Все умения",Rect2(304,636,208,54),_open_tree)
 	_save = _button("",Rect2(804,636,436,54),_save_second,"primary")
 	_cancel = _button("Отмена · Esc",Rect2(528,636,260,54),leave)
@@ -394,7 +397,7 @@ func _render(message: String) -> void:
 	_mission.visible = not _studying
 	_branch_link.visible = not _studying and not reviewing and _has_drill()
 	_branch_link.disabled = locked
-	_other.position.x = 304 if _branch_link.visible else 36
+	_guild.position.x = 304 if _branch_link.visible else 36
 	_all.position.x = 572 if _branch_link.visible else 304
 	_mission.text = "Тренировка · Для всей гильдии"
 	if _training:
@@ -446,10 +449,12 @@ func _render(message: String) -> void:
 	_cancel.visible = reviewing
 	_cancel.disabled = _pending
 	_other.visible = not reviewing
+	_guild.visible = not reviewing and _view.get("focus_enabled",false)
 	_all.visible = not reviewing
 	_apply.disabled = _pending or (not _stale and not _allowed(action))
 	heroes.disabled = locked
 	_other.disabled = locked
+	_guild.disabled = locked
 	_all.disabled = locked
 	if _studying:
 		_render_drill(message,reviewing,locked)
@@ -469,7 +474,7 @@ func _render(message: String) -> void:
 
 func _link() -> void:
 	var chain: Array[Control] = []
-	for b in [_back,heroes,_cards[0],_cards[1],_drill.guild,_drill.mastery,_drill.result,_branch_link,_other,_all,_save,_cancel,_apply]:
+	for b in [_back,_other,heroes,_cards[0],_cards[1],_drill.guild,_drill.mastery,_drill.result,_branch_link,_guild,_all,_save,_cancel,_apply]:
 		if b.get_parent() == _drill and not _drill.visible:
 			continue
 		if b.visible and not b.disabled:
@@ -487,7 +492,7 @@ func _link() -> void:
 	if _studying and not _pending and _offer.is_empty() and not _stale:
 		_drill.guild.focus_neighbor_top = _drill.guild.get_path_to(_back)
 		_drill.guild.focus_neighbor_left = _drill.guild.get_path_to(_back)
-		_drill.mastery.focus_neighbor_left = _drill.mastery.get_path_to(_other)
+		_drill.mastery.focus_neighbor_left = _drill.mastery.get_path_to(_guild if _guild.visible else _all)
 		_drill.result.focus_neighbor_right = _drill.result.get_path_to(_drill.result)
 		_drill.mastery.focus_neighbor_bottom = _drill.mastery.get_path_to(_all)
 		_drill.result.focus_neighbor_bottom = _drill.result.get_path_to(_apply if _apply.visible else _all)

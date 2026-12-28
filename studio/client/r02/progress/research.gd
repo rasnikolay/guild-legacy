@@ -1,47 +1,91 @@
 extends ColorRect
 
 signal picked(id: String)
+signal closed(id: String)
+signal intent(id: String, kind: String)
 const Marks := preload("res://r02/insignia/marks.gd")
+const Interface := preload("res://r02/insignia/interface.gd")
+const GuildHall := preload("res://r02/insignia/guild_hall.gd")
+const BOXES := {
+	"training":Rect2(40,188,240,76), "pair_study":Rect2(40,364,240,76),
+	"watch":Rect2(330,100,248,76), "guild_drill":Rect2(330,188,248,76),
+	"breach":Rect2(330,276,248,76), "infirmary":Rect2(330,364,248,76),
+	"rescue_study":Rect2(636,100,250,76), "finish_study":Rect2(636,276,250,76),
+	"joint_study":Rect2(964,232,276,76),
+}
 var _buttons: Array[Button] = []
-var _links: Array[Label] = []
 var _ids := []
-var _back := Button.new()
 var _current := ""
+var _origin := ""
+var _rows := {}
+var _goal := {}
+var _kind := ""
+var _locked := false
+var _review := false
+var _stale := false
+var _lines := Node2D.new()
+var _back: Button
+var _bonus: Button
+var _card: Button
+var _pin: Button
+var _go: Button
+var _title: Label
+var _effect: Label
+var _needs: Label
+var _price: Label
+var _status: Label
+var _pinned: Label
+var _balance := ""
+
+
+func _button(box: Rect2, text: String, callback: Callable, role := "secondary") -> Button:
+	var b := Button.new()
+	add_child(b)
+	b.position = box.position
+	b.size = box.size
+	b.clip_text = true
+	b.text = text
+	Interface.button(b,role)
+	b.pressed.connect(callback)
+	return b
+
+
+func _label(box: Rect2, kind := "body") -> Label:
+	var label := Label.new()
+	add_child(label)
+	label.position = box.position
+	label.size = box.size
+	Interface.label(label,kind)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	return label
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	color = Color("#101e26")
-	var title := Label.new()
-	add_child(title)
-	title.position = Vector2(40, 24)
-	title.size = Vector2(900, 48)
-	title.add_theme_font_size_override("font_size", 23)
-	title.text = "Древо гильдии    ·    ✓ изучено    ◆ цель    → ближайшее условие"
-	add_child(_back)
-	_back.position = Vector2(974, 24)
-	_back.size = Vector2(264, 48)
-	_back.text = "К карточке   Esc"
-	_back.pressed.connect(leave)
-	for i in 9:
-		var y := 88 + 68 * i
-		var button := Button.new()
-		add_child(button)
-		button.position = Vector2(40, y)
-		button.size = Vector2(372, 62)
-		button.clip_text = true
-		button.add_theme_font_size_override("font_size", 18)
-		button.add_theme_constant_override("icon_max_width", 36)
-		button.pressed.connect(_pick.bind(i))
-		_buttons.append(button)
-		var label := Label.new()
-		add_child(label)
-		label.position = Vector2(434, y)
-		label.size = Vector2(806, 64)
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 16)
-		_links.append(label)
+	add_child(GuildHall.new())
+	add_child(_lines)
+	_lines.draw.connect(_connections)
+	_back = _button(Rect2(40,24,48,44),"Назад",leave,"back")
+	_label(Rect2(108,24,205,48),"title").text = "Гильдия"
+	_pinned = _label(Rect2(317,20,702,56))
+	_bonus = _button(Rect2(1036,24,204,48),"Бонусы",_act.bind("bonus"))
+	for i in BOXES.size():
+		var b := _button(Rect2(0,0,240,76),"",_pick.bind(i))
+		b.add_theme_constant_override("icon_max_width",36)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.focus_entered.connect(_inspect.bind(i))
+		b.mouse_entered.connect(_inspect.bind(i))
+		_buttons.append(b)
+	_title = _label(Rect2(40,456,746,38),"title")
+	_effect = _label(Rect2(40,496,746,70))
+	_needs = _label(Rect2(40,568,746,52),"note")
+	_price = _label(Rect2(810,456,430,66))
+	_status = _label(Rect2(810,524,430,96))
+	_card = _button(Rect2(40,636,286,56),"Карточка умения",_act.bind("card"))
+	_pin = _button(Rect2(342,636,324,56),"",_toggle)
+	_go = _button(Rect2(682,636,558,56),"",_activate,"primary")
 
 
 static func links(row: Dictionary, actions: Dictionary) -> String:
@@ -108,56 +152,213 @@ static func _path(id: String, actions: Dictionary, path: Dictionary) -> void:
 		return
 	path[id] = true
 	var row: Dictionary = actions[id]
-	for parent in row.all_of:
+	for parent in row.get("all_of",[]):
 		_path(parent, actions, path)
-	var fulfilled: bool = row.any_of.any(func(other): return actions.has(other) and actions[other].selected)
-	for parent in row.any_of:
+	var fulfilled: bool = row.get("any_of",[]).any(func(other): return actions.has(other) and actions[other].selected)
+	for parent in row.get("any_of",[]):
 		if not fulfilled or (actions.has(parent) and actions[parent].selected):
 			_path(parent, actions, path)
 
 
-func open(actions: Dictionary, goal: Dictionary, current: String) -> void:
-	_current = current
+func open(actions: Dictionary, goal: Dictionary, current: String, account := {}, review := false, message := "") -> void:
+	_rows = actions
+	_goal = goal
+	_origin = current
+	_locked = false
+	_stale = false
+	_review = review
 	_ids.clear()
-	for row in actions.values():
-		if row.category == "guild" and _ids.size() < _buttons.size():
-			_ids.append(row.id)
-	var next: String = goal.get("source", {}).get("id", "")
-	var path_ids := {}
-	_path(goal.get("id", ""), actions, path_ids)
-	var preferred := _back
+	for id in BOXES:
+		if actions.has(id) and actions[id].get("category") == "guild":
+			_ids.append(id)
+	_current = current if current in _ids else goal.get("id","")
+	if _current not in _ids:
+		_current = _ids.front() if not _ids.is_empty() else ""
+	_pinned.text = "Цель  ·  " + goal.title if goal.has("title") else "Цель не закреплена"
+	_back.visible = not review
+	_bonus.visible = not review
+	_card.visible = not review
+	_balance = "Казна   ·   %s золота   ·   %s металла" % [account.get("gold","—"),account.get("metal","—")]
 	for i in _buttons.size():
-		var button := _buttons[i]
-		var label := _links[i]
-		button.visible = i < _ids.size()
-		label.visible = button.visible
-		if not button.visible:
-			continue
-		var row: Dictionary = actions[_ids[i]]
-		var prefix := "✓ " if row.selected else ""
-		if row.id == goal.get("id"):
-			prefix = "◆ "
-		elif row.id == next:
-			prefix = "→ "
-		button.text = prefix + row.title
-		button.icon = Marks.texture(row.id)
-		button.tooltip_text = row.effect
-		button.modulate = Color("#ffda99") if row.id == goal.get("id") or row.id == next else Color.WHITE
-		label.modulate = Color("#99dfcd") if path_ids.has(row.id) else Color.WHITE
-		var path := links(row, actions)
-		var status := "Изучено" if row.selected else "Золото %s · металл %s" % [row.gold, row.metal]
-		label.text = status + ("    ·    Нужно " + path if not path.is_empty() else "")
-		if row.id == current:
-			preferred = button
+		var b := _buttons[i]
+		b.visible = i < _ids.size()
+		b.disabled = review
+		if b.visible:
+			var row: Dictionary = actions[_ids[i]]
+			var box: Rect2 = BOXES[row.id]
+			b.position = box.position
+			b.size = box.size
+			b.icon = Marks.texture(row.id)
+			b.text = ("✓  " if row.selected else ("◆  " if row.id == goal.get("id") else "")) + row.title
+			b.tooltip_text = row.effect
 	show()
-	preferred.grab_focus()
+	if _current.is_empty():
+		leave()
+		return
+	_display()
+	if not message.is_empty() and not review:
+		_status.text = message
+	if review:
+		_pin.grab_focus()
+	else:
+		_buttons[_ids.find(_current)].grab_focus()
+
+
+func _inspect(index: int) -> void:
+	if _locked or _review or _stale or index >= _ids.size() or _current == _ids[index]:
+		return
+	_current = _ids[index]
+	_display()
+
+
+func _display() -> void:
+	var row: Dictionary = _rows[_current]
+	var path := {}
+	_path(_current,_rows,path)
+	for i in _ids.size():
+		var b := _buttons[i]
+		var item: Dictionary = _rows[_ids[i]]
+		GuildHall.frame(b,item.selected,item.id == _goal.get("id"),path.has(item.id))
+		b.modulate = Color.WHITE
+	_lines.queue_redraw()
+	_title.text = row.title + "  ·  для всей гильдии"
+	_effect.text = row.effect
+	var needs := links(row,_rows)
+	_needs.text = "Условия   ·   " + needs if not needs.is_empty() else row.condition
+	_price.text = _balance + "\n" + ("Уже изучено" if row.selected else
+		"Цена   ·   %s золота   ·   %s металла" % [row.gold,row.metal])
+	_pin.visible = _review or row.get("focusable",false) or _current == _goal.get("id")
+	_pin.text = "Отмена · Esc" if _review else ("Снять цель" if _current == _goal.get("id") else "Закрепить цель")
+	var source: Dictionary = row.get("resource_source",{})
+	_status.text = row.reason
+	_kind = ""
+	if _review:
+		_kind = "confirm"
+		_go.text = "Оплатить"
+		_status.text = "Списать цену из казны гильдии?"
+	elif row.selected:
+		var next := opens(_current,_rows)
+		_status.text = "Открывает   ·   " + next if not next.is_empty() else "Действует для всей гильдии"
+	elif row.available and not row.key.is_empty() and row.reason.is_empty():
+		_kind = "skill_preview"
+		_go.text = "Проверить цену"
+		_status.text = "Средств достаточно"
+	elif source.get("kind") == "node" and source.get("id") in _ids:
+		_kind = "node"
+		_go.text = "К условию · " + _rows[source.id].title
+	elif source.get("kind") == "salvage" and source.get("item_id","") != "" and int(source.get("metal",0)) > 0 and row.get("ready") == true and row.get("busy_reason") == "":
+		_kind = "salvage"
+		_go.text = "Проверить разбор №%s  ·  +%s металла" % [source.item_id,source.metal]
+	elif source.get("kind") == "route" and source.has_all(["route_id","difficulty"]):
+		_kind = "map"
+		_go.text = "Выбрать путь на карте"
+		_status.text = source.text
+	_go.visible = not _kind.is_empty()
+	_status.tooltip_text = _status.text
+	_navigation()
+
+
+func _navigation() -> void:
+	var order: Array[Button] = []
+	for b in [_back,_bonus] + _buttons + [_card,_pin,_go]:
+		if b.visible and not b.disabled:
+			order.append(b)
+	for i in order.size():
+		var b := order[i]
+		b.focus_previous = b.get_path_to(order[maxi(0,i-1)])
+		b.focus_next = b.get_path_to(order[mini(order.size()-1,i+1)])
+		if b in [_pin,_go,_card]:
+			b.focus_neighbor_left = b.focus_previous
+			b.focus_neighbor_right = b.focus_next
+			b.focus_neighbor_top = b.get_path_to(_buttons[_ids.find(_current)]) if not _review else b.focus_previous
 
 
 func _pick(index: int) -> void:
-	hide()
-	picked.emit(_ids[index])
+	if _review or _locked or _stale or index >= _ids.size():
+		return
+	_inspect(index)
+	(_go if _go.visible else _card).grab_focus()
+
+
+func _toggle() -> void:
+	_act("cancel" if _review else "pin")
+
+
+func _activate() -> void:
+	if _locked:
+		return
+	if _kind == "node":
+		_buttons[_ids.find(_rows[_current].resource_source.id)].grab_focus()
+	elif not _kind.is_empty():
+		_act(_kind)
+
+
+func _act(kind: String) -> void:
+	if _locked or not is_visible_in_tree() or (_stale and kind != "progress"):
+		return
+	if _review and kind not in ["cancel","confirm"]:
+		return
+	if kind == "card":
+		hide()
+		picked.emit(_current)
+		return
+	_locked = true
+	intent.emit(_current,kind)
+
+
+func invalidate(message: String) -> void:
+	_stale = true
+	_locked = false
+	_review = false
+	_kind = "progress"
+	_status.text = message
+	_back.show()
+	_pin.hide()
+	_card.hide()
+	_bonus.hide()
+	for b in _buttons:
+		b.disabled = true
+	_go.show()
+	_go.text = "Обновить условия"
+	_navigation()
+	_go.grab_focus()
 
 
 func leave() -> void:
-	hide()
-	picked.emit(_current)
+	if _locked:
+		return
+	if _review or _stale:
+		_act("cancel" if _review else "progress")
+	else:
+		hide()
+		closed.emit(_origin)
+
+
+func _connections() -> void:
+	var path := {}
+	_path(_current,_rows,path)
+	var either := false
+	for id in _ids:
+		for field in ["all_of","any_of"]:
+			for parent in _rows[id].get(field,[]):
+				if parent not in _ids:
+					continue
+				var a: Rect2 = BOXES[parent]
+				var b: Rect2 = BOXES[id]
+				var start := Vector2(a.end.x,a.get_center().y)
+				var end := Vector2(b.position.x,b.get_center().y)
+				var mid := (start.x + end.x) / 2
+				if field == "any_of":
+					mid = 925
+					end.y += 14
+					either = _rows[id].any_of.filter(func(key): return key in _ids).size() > 1
+				elif id == "joint_study":
+					mid = 893
+					end.y -= 18
+				var points := PackedVector2Array([start,Vector2(mid,start.y),Vector2(mid,end.y),end])
+				_lines.draw_polyline(points,Color("06141e"),7,true)
+				var tone := Color("ffd481") if path.has(id) and path.has(parent) else Color("98c5c6")
+				_lines.draw_polyline(points,tone,3,true)
+	if either:
+		_lines.draw_rect(Rect2(901,236,48,26),Color("06141e"))
+		_lines.draw_string(get_theme_default_font(),Vector2(901,255),"или",HORIZONTAL_ALIGNMENT_CENTER,48,16,Color.WHITE)
