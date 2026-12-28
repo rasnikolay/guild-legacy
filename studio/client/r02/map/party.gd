@@ -73,6 +73,8 @@ var _review: Button
 var _reason: Label
 var _confirm: Button
 var _diff := RichTextLabel.new()
+var _pairs := preload("res://r02/insignia/exchange_pairs.gd").new()
+var _exchange_origin := {}
 var swap_address: Callable
 var _swap_buttons: Array[Button] = []
 var _swap := Control.new()
@@ -149,6 +151,7 @@ func _ready() -> void:
 	_exchange.mouse_entered.connect(_show_exchange)
 	_review = _button(_loadout, "Сравнить обмен", Rect2(1012, 462, 228, 52), _preview)
 	_reason = _label(_loadout, "", Rect2(582, 528, 658, 164), 17)
+	_place(self,_pairs,Rect2(86,100,1108,150))
 	_panel(self, _diff, Rect2(86, 116, 1108, 448))
 	_confirm = _button(self, "", Rect2(712, 600, 482, 62), _accept)
 	_place(_body,_swap,Rect2(0,250,1280,470))
@@ -261,6 +264,8 @@ func _finish_trial(selected: Array, refresh: bool) -> void:
 
 
 func discard() -> void:
+	_exchange_origin = {}
+	_exchange_layout({})
 	_clear_swap()
 	_clear_threat()
 	quick_return = false
@@ -308,6 +313,8 @@ func configure(view: Dictionary, active: int, keep: bool) -> void:
 	process_mode = PROCESS_MODE_INHERIT
 	_save_key = ""
 	_offer = view.company_offer if view.get("company_offer") is Dictionary else {}
+	if _offer.is_empty() or _offer.has("save"):
+		_exchange_origin = {}
 	_locked = active >= 0
 	_limit = int(company.limit)
 	_people = company.heroes + company.recruits
@@ -457,6 +464,8 @@ func _render(notify := true) -> void:
 	var reviewing := not _offer.is_empty() or not _save_key.is_empty()
 	_body.visible = not reviewing
 	_confirm.visible = reviewing
+	_confirm.disabled = false
+	_exchange_layout({})
 	_diff.visible = reviewing
 	_back.text = "Отмена   Esc" if reviewing else _map_caption()
 	if reviewing:
@@ -464,7 +473,12 @@ func _render(notify := true) -> void:
 		if not _offer.is_empty():
 			if _offer.has("save"):
 				_confirm.text = "Заменить набор" if _offer.save else "Надеть набор"
-			_diff.text = _describe_offer(_offer)
+			if _offer.has("transfer") and not _matches_exchange():
+				_confirm.disabled = true
+				_diff.text = "Состав или вещь изменились. Отмените и снова проверьте обмен."
+			else:
+				_exchange_layout(_offer)
+				_diff.text = _describe_offer(_offer)
 		_diff.scroll_to_line(0)
 		Navigation.link([[_back], [_diff], [_confirm]])
 		_back.grab_focus()
@@ -594,7 +608,7 @@ func _render_gear(hero: Dictionary) -> void:
 	_review.visible = _exchange.visible
 	for i in items.size():
 		var item: Dictionary = items[i]
-		_exchange.add_item("%s  ·  %s" % [item.owner, item.title])
+		_exchange.add_item("%s  ·  %s" % [_owner_name(item), item.title])
 		if item.item_id == _incoming:
 			_exchange.select(i)
 	_exchange.disabled = items.is_empty()
@@ -637,7 +651,7 @@ func _inspect(index: int) -> void:
 	if index >= 0 and index < items.size():
 		var item: Dictionary = items[index]
 		_incoming = item.item_id
-		_reason.text = "%s → %s  ·  %s\n%s" % [item.owner, _person().name, item.title, item.reason]
+		_reason.text = "%s → №%s %s  ·  %s\n%s" % [_owner_name(item), _chosen, _person().name, item.title, item.reason]
 	_exchange.tooltip_text = _reason.text
 
 
@@ -650,6 +664,10 @@ func _select(index: int) -> void:
 
 func invalidate() -> void:
 	_stale = true
+	if _offer.has("transfer"):
+		_exchange_layout({})
+		_confirm.disabled = true
+		_diff.text = "Условия изменились. Проверьте обмен заново."
 	if _swap.visible:
 		_cancel_swap()
 	for button in _swap_buttons:
@@ -907,19 +925,84 @@ func _recruit() -> void:
 	_send({"op":"company", "key":_person().key}, "Герой принят. Выберите место в строю.")
 
 
+static func _owner_name(item: Dictionary) -> String:
+	var id := Amount._credited(item,"owner_id")
+	return item.owner if id.is_empty() else "№%s %s" % [id,item.owner]
+
+
+func _exchange_layout(offer: Dictionary) -> void:
+	var shown := _pairs.present(offer,_people)
+	_diff.position.y = 260 if shown else 116
+	_diff.size.y = 304 if shown else 448
+
+
+func _matches_exchange() -> bool:
+	if (_stale or _exchange_origin.is_empty() or not _offer.get("transfer") is Dictionary
+			or not _offer.get("impact") is Dictionary or _offer.has("save")
+			or not _pairs._matches(_offer.transfer,_offer.impact)):
+		return false
+	var t: Dictionary = _offer.transfer
+	var from_id := Amount._credited(t.get("donor"),"hero_id")
+	var to_id := Amount._credited(t.get("recipient"),"hero_id")
+	if (from_id.is_empty() or from_id == to_id or to_id != _offer.impact.get("hero_id")
+			or to_id != _chosen or from_id != _exchange_origin.owner or to_id != _exchange_origin.hero
+			or t.item_id != _exchange_origin.item or not _offer.get("key") is String or _offer.key.is_empty()):
+		return false
+	for field in ["campaign_id","revision"]:
+		if not _snapshot.get(field) is String or _snapshot[field].is_empty() or _snapshot[field] != _exchange_origin[field]:
+			return false
+	for id in [from_id,to_id]:
+		if _ids.count(id) != 1 or _people[_ids.find(id)].get("reason") != "" or not _people[_ids.find(id)].has("items"):
+			return false
+	for item in _person().get("exchanges",[]):
+		if item.item_id == t.item_id and item.get("owner_id") == from_id and item.reason == "" and not item.key.is_empty():
+			return true
+	return false
+
+
+static func _exchange_stats(side: Dictionary) -> String:
+	var changes := PackedStringArray()
+	for field in ["hp","group"]:
+		var before := Amount._amount(side,field + "_before")
+		var after := Amount._amount(side,field + "_after")
+		if before < 0 or after < 0 or before == after:
+			continue
+		var label := "Здоровье в начале" if field == "hp" else "Обычный удар по одной из двух целей без щита, до поглощения"
+		changes.append("%s %d → %d" % [label,before,after])
+	return "" if changes.is_empty() else "№%s · " % side.hero_id + " · ".join(changes)
+
+
 static func _describe_offer(offer: Dictionary) -> String:
 	var lines := PackedStringArray()
 	var impact: Dictionary = offer.get("impact", {})
 	if offer.has("save") and not impact.is_empty():
 		var action := "Записать в набор" if offer.save else "Надеть набор"
 		lines.append("%s · %s %d «%s»" % [impact.hero_name, action, 1 if impact.preset == "first" else 2, impact.name])
-	lines.append("Сейчас\n" + "\n".join(offer.before))
-	lines.append("После подтверждения\n" + "\n".join(offer.after))
+	var ids := []
+	if offer.get("transfer") is Dictionary:
+		for side in [offer.transfer.donor,offer.transfer.recipient]:
+			ids.append(side.hero_id)
+	for key in ["before","after"]:
+		var rows := PackedStringArray()
+		for i in offer[key].size():
+			rows.append(("№%s · " % ids[i] if i < ids.size() else "") + offer[key][i])
+		lines.append(("Сейчас" if key == "before" else "После подтверждения") + "\n" + "\n".join(rows))
+	if not ids.is_empty():
+		for side in [offer.transfer.donor,offer.transfer.recipient]:
+			var difference := _exchange_stats(side)
+			if not difference.is_empty():
+				lines.append(difference)
 	for item in impact.get("items", []):
 		var before := ", ".join(item.sets_before) if not item.sets_before.is_empty() else "нет"
 		var after := ", ".join(item.sets_after) if not item.sets_after.is_empty() else "нет"
+		var source := 0 if ids.is_empty() or item.id == offer.transfer.item_id else 1
+		var left: String = item.owner_before
+		var right: String = item.owner_after
+		if not ids.is_empty():
+			left = "№%s %s" % [ids[source],left]
+			right = "№%s %s" % [ids[1-source],right]
 		lines.append("№%s · %s · %s → %s\nВ наборах · %s → %s" % [
-			item.id, item.title, item.owner_before, item.owner_after, before, after])
+			item.id, item.title, left, right, before, after])
 	return "\n\n".join(lines)
 
 
@@ -945,11 +1028,16 @@ func _capture(index: int) -> void:
 
 
 func _preview() -> void:
-	if not _review.disabled:
-		_send({"op":"company_preview", "key":_person().exchanges[_exchange.selected].key}, "")
+	if not _pending and not _review.disabled and not _stale:
+		var item: Dictionary = _person().exchanges[_exchange.selected]
+		_exchange_origin = {"hero":_chosen,"owner":item.get("owner_id"),"item":item.item_id,
+			"campaign_id":_snapshot.get("campaign_id"),"revision":_snapshot.get("revision")}
+		_send({"op":"company_preview", "key":item.key}, "")
 
 
 func _accept() -> void:
+	if _confirm.disabled or (_offer.has("transfer") and not _matches_exchange()):
+		return
 	if not _offer.is_empty():
 		var message := "Вещи переданы."
 		if _offer.has("save"):
@@ -963,6 +1051,7 @@ func _send(request: Dictionary, result: String) -> void:
 	if _pending or str(request.get("key", "map")).is_empty():
 		return
 	_on_success = result
+	_exchange_layout({})
 	_pending = true
 	process_mode = PROCESS_MODE_DISABLED
 	requested.emit(request)
