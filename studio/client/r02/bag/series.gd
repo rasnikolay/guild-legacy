@@ -42,3 +42,34 @@ static func counts(ids: Array, rows: Dictionary, history: Array) -> String:
 		if entry.id in ids and not entry.returned and not rows.has(entry.id):
 			receipts[entry.id] = true
 	return "Вещей %d · квитанций %d · возврат до следующей отправки" % [left, receipts.size()]
+
+
+# Номер назначения переживает смену попытки. Снимок списка принадлежит моменту выбора.
+static func report(row: Dictionary) -> Dictionary:
+	var id: String = row.get("id", "")
+	var slots: Array = row.get("slots", [])
+	if id.is_empty() or slots.size() != 5 or slots.any(func(slot): return not slot is String) or row.get("assignment_id", id) != id:
+		return {}
+	var income: Variant = row.get("income")
+	var attempt: String = row.get("attempt_id", "")
+	if row.has("won") and (attempt.is_empty() or not row.has("assignment_id") or not row.has("cycles")):
+		return {}
+	var item: String = row.get("find_id", "")
+	var ids := []
+	if income is Dictionary:
+		if not income.get("recent_ids") is Array or income.recent_ids.is_empty() or income.recent_ids.size() > 12:
+			return {}
+		for number in income.recent_ids:
+			if not number is String or number.is_empty() or number in ids:
+				return {}
+			ids.append(number)
+		if income.get("cycles", "") == "" or row.get("cycles", income.cycles) != income.cycles:
+			return {}
+		if not item.is_empty() and item != ids.back():
+			return {}
+		item = ids.back()
+	elif not row.get("won", false) or item.is_empty():
+		return {}
+	return {"assignment_id":id, "attempt_id":attempt, "slots":slots.duplicate(), "item":item, "ids":ids,
+		"cycles":income.cycles if income is Dictionary else row.cycles, "title":row.title,
+		"total":income.wins if income is Dictionary else "1"}

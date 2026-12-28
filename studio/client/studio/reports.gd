@@ -2,6 +2,9 @@ extends ScrollContainer
 
 signal selected(id: String)
 signal dismissed()
+signal find_requested(source: Dictionary)
+const Series := preload("res://r02/bag/series.gd")
+var _actions: Array[Button] = []
 
 const Strip := preload("res://r02/insignia/party_strip.gd")
 var _list := VBoxContainer.new()
@@ -32,6 +35,7 @@ func reset() -> void:
 
 
 func _clear() -> void:
+	_actions.clear()
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
@@ -96,9 +100,32 @@ func open() -> void:
 		hide()
 		return
 	var preferred: Button
+	var previous: Button
 	for row in _rows:
 		var b := Button.new()
-		_list.add_child(b)
+		var source := Series.report(row)
+		_actions.append(b)
+		if source.is_empty():
+			_list.add_child(b)
+		else:
+			var line := HBoxContainer.new()
+			_list.add_child(line)
+			line.add_child(b)
+			b.size_flags_horizontal = SIZE_EXPAND_FILL
+			var find := Button.new()
+			line.add_child(find)
+			_actions.append(find)
+			find.custom_minimum_size.x = 110
+			find.clip_text = true
+			find.text = "В сумку\n№" + source.item
+			find.tooltip_text = "Серия №%s · к находке №%s" % [source.assignment_id, source.item]
+			find.pressed.connect(_find.bind(source))
+			b.focus_neighbor_right = b.get_path_to(find)
+			find.focus_neighbor_left = find.get_path_to(b)
+		if previous != null:
+			previous.focus_neighbor_bottom = previous.get_path_to(b)
+			b.focus_neighbor_top = b.get_path_to(previous)
+		previous = b
 		b.custom_minimum_size = Vector2(0, 68)
 		b.clip_text = true
 		b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -133,6 +160,15 @@ func open() -> void:
 	set_deferred("scroll_vertical", _offset)
 
 
+func _find(source: Dictionary) -> void:
+	if _busy or not is_visible_in_tree():
+		return
+	_focus = source.assignment_id
+	_offset = scroll_vertical
+	hide()
+	find_requested.emit(source.duplicate(true))
+
+
 func _choose(id: String) -> void:
 	if _busy:
 		return
@@ -156,5 +192,5 @@ func _input(event: InputEvent) -> void:
 
 func set_busy(value: bool) -> void:
 	_busy = value
-	for b in _list.get_children():
+	for b in _actions:
 		b.disabled = value
