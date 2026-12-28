@@ -6,10 +6,56 @@ const Bag := preload("res://r02/bag/bag.gd")
 
 
 func _initialize() -> void:
-	if "current_run" in OS.get_cmdline_user_args():
+	if "series_focus" in OS.get_cmdline_user_args():
+		_series_focus.call_deferred()
+	elif "current_run" in OS.get_cmdline_user_args():
 		_current_run.call_deferred()
 	else:
 		_check.call_deferred()
+
+
+func _series_focus() -> void:
+	var panel := preload("res://r02/receipt/income.gd").new()
+	root.add_child(panel)
+	# Модель по session/runs/groups/research.rs после выплаты соседа и траты.
+	var view: Dictionary = JSON.parse_string("""{
+		"id":"7","assignment_id":"7","attempt_id":"7","slots":["2","","","",""],
+		"cycle":1,"paused":true,"away":false,"speed":2,"repeat":false,"last_away_units":"0",
+		"stop_reason":"На момент остановки условие по средствам было выполнено.",
+		"focus":{"id":"breach"},"until_focus":"watch",
+		"series_focus":{"id":"watch","title":"Школа Стража","selected":false,"funded":false,
+			"missing":{"gold":8,"metal":1}},
+		"income":{"cycles":"0","wins":"0","losses":"0","gold":"0","metal":"0","auto_metal":"0",
+			"loot":"0","salvaged":"0","kept":"0","targets":"0","recent_ids":[],
+			"members":[{"hero_id":"2","name":"А","xp":"0","mastery":null}]}
+	}""")
+	panel.present(view, true)
+	var label: Label = panel._totals
+	if (not label.text.contains("накопить на «Школа Стража»")
+			or not label.text.contains("Сейчас не хватает 8 золота и 1 металла")
+			or label.text.count(view.stop_reason) != 1 or not label.text.contains("Поход на паузе.")
+			or not label.text.contains("Следующий сам не начнётся.")):
+		push_error("Исходное условие и остановка повтора должны сохраниться при смене отметки и расходе")
+		quit(1)
+		return
+	view.series_focus.missing = {"gold":0,"metal":0}
+	for paid in [false, true]:
+		view.series_focus.selected = paid
+		view.series_focus.funded = not paid
+		panel.present(view, false)
+		var status := "Уже оплачено" if paid else "Сейчас средств хватает"
+		if not label.text.contains(status) or label.text.contains("не хватает") or label.text.count(view.stop_reason) != 1:
+			push_error("Оплату и достаток средств нужно различать независимо от причины остановки")
+			quit(1)
+			return
+	view.series_focus.id = "breach"
+	panel.present(view, false)
+	if label.text.contains("Условие серии") or label.text.contains("Уже оплачено") or not label.text.contains(view.stop_reason):
+		push_error("При несовпадении цели должна остаться только подтверждённая причина")
+		quit(1)
+		return
+	print("GL_SERIES_FOCUS_OK")
+	quit(0)
 
 
 func _current_run() -> void:
