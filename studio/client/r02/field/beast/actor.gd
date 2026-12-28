@@ -43,8 +43,13 @@ class Motion:
 	var ground := Vector2.ZERO
 	var chest := Vector2.ZERO
 	var turn := 0.0
+	var back := Vector2.ZERO
+	var tilt := 0.0
 
 
+# The floor can draw before the actor. Resolve the last submitted pose
+# only once, regardless of draw order or how many ticks arrived together.
+var _current: Motion
 var _action := "idle"
 var _phase := 0.0
 var _forward := BEARING.normalized()
@@ -65,6 +70,7 @@ func _ready() -> void:
 
 
 func pose(action: String, phase: float, facing: Vector2) -> void:
+	_current = null
 	_action = action
 	_phase = clampf(phase, 0.0, 1.0)
 	_forward = BEARING.normalized() if facing.is_zero_approx() else facing.normalized()
@@ -86,6 +92,8 @@ func _tint() -> void:
 
 
 func _motion() -> Motion:
+	if _current != null:
+		return _current
 	var m := Motion.new()
 	var t := _phase
 	match _action:
@@ -144,6 +152,13 @@ func _motion() -> Motion:
 	m.chest = m.ground + Vector2.UP * lerpf(height, 2.5, m.fold)
 	m.turn += 0.049 * m.roll + 0.13 * m.gather + 0.26 * m.recoil - 0.09 * m.lag
 	m.turn += 0.46 * m.fold - 0.06 * m.settle
+	var axis := _forward.rotated(m.turn)
+	m.back = m.chest - axis * (11.4 - 1.8 * m.fold)
+	m.back += _forward * (3.4 * m.recoil - 2.8 * m.lag + 1.5 * m.gather)
+	m.back += _across * (0.65 * m.breath - 1.8 * m.lag)
+	m.back += Vector2.UP * (0.6 * m.breath - 2.3 * m.gather + 1.3 * m.lag)
+	m.tilt = 0.065 * m.breath + 0.13 * m.lag - 0.19 * m.recoil
+	_current = m
 	return m
 
 
@@ -156,11 +171,8 @@ func _draw() -> void:
 
 	var angle := _across.angle() + m.turn
 	var axis := _forward.rotated(m.turn)
-	var back := m.chest - axis * (11.4 - 1.8 * m.fold)
-	back += _forward * (3.4 * m.recoil - 2.8 * m.lag + 1.5 * m.gather)
-	back += _across * (0.65 * m.breath - 1.8 * m.lag)
-	back += Vector2.UP * (0.6 * m.breath - 2.3 * m.gather + 1.3 * m.lag)
-	var tilt := 0.065 * m.breath + 0.13 * m.lag - 0.19 * m.recoil
+	var back := m.back
+	var tilt := m.tilt
 	Mantle.paint(self, habitat, back, axis, m.gather - 0.5 * m.reach, m.fold, crested)
 	if habitat == 2:
 		_wings(back, axis, m)
