@@ -13,11 +13,22 @@ var route := Button.new()
 var body := RichTextLabel.new()
 var heading := Label.new()
 var _links := {}
+var _panel := Panel.new()
+var _has_text := false
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	color = Color("#07121ced")
+	color = Color("#030912df")
+	add_child(_panel)
+	_panel.position = Vector2(188, 36)
+	_panel.size = Vector2(904, 638)
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color("#0c1c25")
+	background.border_color = Color("#718c94")
+	background.set_border_width_all(1)
+	background.set_corner_radius_all(8)
+	_panel.add_theme_stylebox_override("panel", background)
 	mouse_filter = MOUSE_FILTER_STOP
 	for node: Control in [back, heading, body, route, other]:
 		add_child(node)
@@ -29,6 +40,7 @@ func _ready() -> void:
 	back.pressed.connect(close)
 	heading.position = Vector2(290, 61)
 	heading.size = Vector2(770, 52)
+	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	heading.clip_text = true
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	body.position = Vector2(220, 146)
@@ -51,13 +63,16 @@ func _ready() -> void:
 	hide()
 
 
-func _section(caption: String, description: String) -> void:
+func _section(caption: String, description: String, inline := false) -> void:
 	if description.is_empty():
 		return
+	if _has_text:
+		body.add_text("\n\n")
+	_has_text = true
 	body.push_color(Color("#ffda99"))
-	body.add_text(caption + "\n")
+	body.add_text(caption + (" · " if inline else "\n"))
 	body.pop()
-	body.add_text(description + "\n\n")
+	body.add_text(description)
 
 
 static func contribution(row: Dictionary) -> String:
@@ -106,19 +121,23 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	heading.text = "%s · уровень %s" % [name_text, person.level]
 	heading.tooltip_text = heading.text
 	body.clear()
+	_has_text = false
 	if person.get("role") is Dictionary:
 		var role: Dictionary = person.role
 		var text: String = role.effect
 		if not role.active_specialty.is_empty():
 			text += "\nСпециализация · " + role.active_specialty
 		_section(role.guild_role + "   /   " + role.title, text)
-	_section("Оружие", person.get("weapon", ""))
-	_section("Занятость", person.get("busy_reason", ""))
+	_section("Оружие", person.get("weapon", ""), true)
+	_section("Занятость", person.get("busy_reason", ""), true)
 	if person.get("last_contribution") is Dictionary:
 		var last: Dictionary = person.last_contribution
 		_section("Последний поход №" + str(last.get("assignment_id", "")), contribution(last))
 	if not chapter.is_empty():
-		_section(chapter.title, chapter.text)
+		var story: String = chapter.text
+		if chapter.stage == "vaults":
+			story = story.replace(". Пройдите три зала", ".\n\nПройдите три зала")
+		_section(chapter.title, story)
 	_links.clear()
 	var paths: Array = chapter.get("routes", [])
 	var actions := lessons(chapter)
@@ -143,9 +162,24 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 		button.visible = _links.has(button)
 		button.tooltip_text = button.text + (" · Проверить условия и цену" if _links.get(button) is String else " · Только просмотр маршрута и отряда")
 	show()
+	body.size.y = 416 if route.visible else 496
 	body.scroll_to_line(0)
-	preload("res://studio/navigation.gd").link([[back], [body], [route, other]])
+	_arrange()
+	_arrange.call_deferred()
 	back.grab_focus()
+
+
+func _arrange() -> void:
+	if not visible:
+		return
+	var limit := 416 if route.visible else 496
+	var height := clampi(body.get_content_height(), 32, limit)
+	body.size.y = height
+	route.position.y = body.position.y + height + 24
+	other.position.y = route.position.y
+	_panel.size.y = (route.position.y + route.size.y if route.visible else body.position.y + height) + 32 - _panel.position.y
+	body.focus_mode = FOCUS_ALL if height == limit else FOCUS_NONE
+	preload("res://studio/navigation.gd").link([[back], [body], [route, other]])
 
 
 func _visit(button: Button) -> void:
