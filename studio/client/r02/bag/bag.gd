@@ -166,6 +166,7 @@ func _ready() -> void:
 	_place(panel, _details, Rect2(18, 14, 378, 300))
 	_details.add_theme_font_size_override("normal_font_size", 17)
 	_details.add_theme_color_override("default_color", LIGHT)
+	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_details.focus_mode = FOCUS_ALL
 	_details.accessibility_name = "Свойства выбранной вещи"
 	_estimate = _label(panel, Rect2(18, 194, 378, 74), 17, GOLD)
@@ -865,7 +866,12 @@ func _add_row(row: Dictionary) -> void:
 	var color := Color.from_string(row.color, LIGHT)
 	var owner: String = row.owner if not row.owner.is_empty() else "На складе"
 	var title := _label(inspect, Rect2(50, 0, 486, 22), 17, color)
-	title.text = ("№%s   %s   %s" % [row.id, row.rank, row.name]) + ("   ·   Новая" if row["new"] else "")
+	var trait_label: String = {"group":"по группе", "shield":"по щиту"}.get(row.get("effective_trait", ""), "")
+	title.text = "№%s   %s   %s" % [row.id, row.rank, row.name]
+	if not trait_label.is_empty():
+		title.text += " · " + trait_label
+	if row["new"]:
+		title.text += " · Новая"
 	var caption := _label(inspect, Rect2(50, 22, 486, 22), 16, SOFT)
 	var status: String = reason if not row.can_salvage else "Металл +%d" % int(row.metal)
 	caption.text = "%s · %s · %s" % [row.quality, Art.set_protection(row, true) if not protection.is_empty() else status, owner]
@@ -901,6 +907,9 @@ func _add_row(row: Dictionary) -> void:
 		if quick.disabled:
 			quick.text = "Защищено"
 			quick.accessibility_name = reason
+	var action := line.get_child(1) as BaseButton
+	if action != null:
+		action.focus_entered.connect(_inspect.bind(row.id))
 
 
 func _icon(button: Button, row: Dictionary) -> void:
@@ -930,7 +939,7 @@ func _show_estimate(row: Dictionary) -> void:
 	elif row.rank == _prices.get("limit"):
 		reason = "Заточка %s · достигнут предел" % row.rank
 	elif not row.can_forge:
-		reason = "Кузница пока недоступна для этой вещи."
+		reason = "Кузница откроется после первой победы."
 	var step: Dictionary = _prices.get("by_rank", {}).get(row.rank, {})
 	if not reason.is_empty():
 		_estimate.text = reason
@@ -948,7 +957,7 @@ func _show_estimate(row: Dictionary) -> void:
 			missing.append("золото %d" % lack_gold)
 		if lack_metal > 0:
 			missing.append("металл %d" % lack_metal)
-		var status := "Средств хватает · оплата в кузнице" if missing.is_empty() else "Не хватает · " + ", ".join(missing)
+		var status := "Хватает · оплата в кузнице" if missing.is_empty() else "Не хватает · " + ", ".join(missing)
 		_estimate.text = "Заточка %s → %s   ·   %s +1\nЦена · золото %d, металл %d\n%s" % [row.rank, step.next, stat, gold, metal, status]
 	_estimate.tooltip_text = _estimate.text
 	_estimate.position.y = bottom - 74
