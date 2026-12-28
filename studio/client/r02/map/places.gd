@@ -266,6 +266,9 @@ func _show_outcomes(route: Dictionary) -> void:
 	for i in _outcomes.size():
 		var line := _outcomes[i]
 		line.hide()
+		line.text = ""
+		line.tooltip_text = ""
+		line.accessibility_name = ""
 		if xp == 0:
 			continue
 		var hero := _participants[i]
@@ -280,16 +283,22 @@ func _show_outcomes(route: Dictionary) -> void:
 		if level < 1:
 			continue
 		var detail: String
+		var compact: String
 		if xp < needed:
+			compact = "Победа · до уровня %d опыта" % (needed - xp)
 			line.text = "При победе · до ур. %d — %d опыта" % [level + 1, needed - xp]
 			line.add_theme_color_override("font_color", Interface.IVORY)
 			detail = "До следующего уровня останется %d опыта." % (needed - xp)
 		else:
 			@warning_ignore("integer_division")
 			var reached := level + 1 + (xp - needed) / _per_level
+			compact = "При победе · +%d ур." % (reached - level)
 			line.text = "При победе · ур. %d → %d" % [level, reached]
 			line.add_theme_color_override("font_color", GREEN)
 			detail = "Уровень %d → %d." % [level, reached]
+		var font := line.get_theme_font("font")
+		if font.get_string_size(line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, line.get_theme_font_size("font_size")).x > line.size.x:
+			line.text = compact
 		line.tooltip_text = "№%s %s · при победе +%d опыта. %s" % [hero.id, hero.name, xp, detail]
 		line.accessibility_name = line.tooltip_text
 		line.show()

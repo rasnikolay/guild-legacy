@@ -28,7 +28,7 @@ func _run() -> void:
 func _route_change() -> bool:
 	_board.open(_routes,0,[],["1","2"],_home)
 	var lines := _board._outcomes
-	if not lines[0].visible or not lines[0].text.contains("— 5 опыта") or not lines[1].text.contains("1 → 2") or lines[2].visible:
+	if not lines[0].visible or not lines[0].tooltip_text.contains("останется 5 опыта") or not lines[1].text.contains("1 → 2") or lines[2].visible:
 		push_error("40 опыта должны оставить первому герою 5 и повысить уровень второго ровно на пороге")
 		return false
 	_board._pins[1].pressed.emit()
@@ -46,7 +46,7 @@ func _route_change() -> bool:
 func _new_party() -> bool:
 	var lines := _board._outcomes
 	_board.open(_routes,0,[],["2","1"],_home)
-	if not lines[0].tooltip_text.begins_with("№2 ") or not lines[1].text.contains("— 5 опыта"):
+	if not lines[0].tooltip_text.begins_with("№2 ") or not lines[1].tooltip_text.contains("останется 5 опыта"):
 		push_error("При перестановке тёзок прогноз должен следовать за номером")
 		return false
 	var several: Dictionary = _routes[0].duplicate(true)
@@ -64,11 +64,11 @@ func _capacity() -> bool:
 	state.heroes[1].xp_to_next = null
 	_board.open(_routes,0,[],["1","2"],state)
 	var lines := _board._outcomes
-	if not lines[0].text.ends_with("184467440737095517") or lines[1].visible:
+	if not lines[0].tooltip_text.contains("184467440737095517") or not lines[0].text.contains("+1 ур.") or lines[1].visible:
 		push_error("Граница опыта должна сохранить точный уровень и скрыть недостижимый порог")
 		return false
 	_board._pins[1].pressed.emit()
-	if lines[0].visible:
+	if lines[0].visible or not lines[0].tooltip_text.is_empty():
 		push_error("Нельзя прогнозировать уровень при превышении ёмкости счётчика")
 		return false
 	return true
