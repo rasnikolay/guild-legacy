@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://r02/field/edge/edge.tscn" id="8_edge"]
 
 [ext_resource type="Script" path="res://r02/landscapes/near.gd" id="9_near"]
+[ext_resource type="Script" path="res://r02/landscapes/hall.gd" id="10_hall"]
 
 [node name="Field" type="Node2D"]
 script = ExtResource("1_field")
@@ -29,6 +30,10 @@ position = Vector2(-1280, 0)
 
 [node name="Details" type="Node2D" parent="Frame/Stage/PreviousDungeon"]
 script = ExtResource("3_details")
+
+[node name="Hall" type="Node2D" parent="Frame/Stage"]
+visible = false
+script = ExtResource("10_hall")
 
 [node name="Dungeon" parent="Frame/Stage" instance=ExtResource("2_room")]
 

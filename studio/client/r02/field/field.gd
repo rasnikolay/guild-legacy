@@ -31,6 +31,7 @@ const APPROACH_TICKS := 3 * STEP_TICKS
 @onready var _near = $Frame/Near
 @onready var _edge = $Frame/Edge
 @onready var _stage: Node2D = $Frame/Stage
+@onready var _hall = $Frame/Stage/Hall
 @onready var _previous = $Frame/Stage/PreviousDungeon
 @onready var _previous_details = $Frame/Stage/PreviousDungeon/Details
 @onready var _dungeon = $Frame/Stage/Dungeon
@@ -218,7 +219,9 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	if not _matches(view, room):
 		return
 	_near.place(_route_id, _reinforced)
-	_dungeon.visible = _route_id == 0
+	_hall.visible = _route_id == 0 and room == 1
+	_hall.position.x = 0
+	_dungeon.visible = _route_id == 0 and room != 1
 	_backdrop.visible = _route_id != 0
 	_edge.visible = _route_id == 1
 	if view.has("heroes"):
@@ -228,7 +231,8 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 		var colors := Company.palette(identities)
 		for row: Dictionary in view.heroes:
 			var member := Fighter.new()
-			member.join_party(SLOTS[int(row.slot)], row, colors[str(row.hero_id)])
+			var solo: bool = _route_id == 0 and view.heroes.size() == 1 and int(row.slot) in [0,1]
+			member.join_party(SLOTS[int(row.slot)], row, colors[str(row.hero_id)], solo)
 			member.equip(row.get("equipment", {}))
 			_members[int(row.actor_id)] = member
 			_actors.add_child(member)
@@ -335,7 +339,11 @@ func cross_to(room: int, view: Dictionary, equipment: Dictionary) -> void:
 	# in the same y-sorted layer until they have left the viewport.
 	if _route_id == 0:
 		_previous_details.set_room(_room)
-		_previous.show()
+		if _hall.visible:
+			_hall.position.x = -BOUNDS.size.x
+		else:
+			_previous.show()
+		_dungeon.show()
 		_passage.show()
 	for actor: Fighter in _targets.values():
 		actor.clear_impact()
@@ -403,6 +411,7 @@ func _cross_room(step: int) -> void:
 
 
 func _clear_passage() -> void:
+	_hall.hide()
 	_arrival = {}
 	_stage.position.x = 0.0
 	_previous.hide()
@@ -431,12 +440,16 @@ func _scenery(tick: int, passage_opacity := 0.0) -> void:
 	if _route_id != 0:
 		_backdrop.set_time(seconds, not _arrival.is_empty(), passage_opacity)
 		return
-	_dungeon.set_time(seconds)
-	_details.set_time(seconds)
+	if _hall.visible:
+		_hall.seek(seconds)
+	if _dungeon.visible:
+		_dungeon.set_time(seconds)
+		_details.set_time(seconds)
 	if not _arrival.is_empty():
 		_passage.modulate.a = passage_opacity
-		_previous.set_time(seconds)
-		_previous_details.set_time(seconds)
+		if _previous.visible:
+			_previous.set_time(seconds)
+			_previous_details.set_time(seconds)
 		_passage.set_time(seconds)
 
 
@@ -692,7 +705,9 @@ func _render(selected: int) -> void:
 		var age := RECOVERY if hit == null else (float(_tick - hit.tick) if hit.shown else 0.0)
 		# A fighter can hit and be hit on the same step. Keep the attack
 		# silhouette and use a short colour response instead of replacing it.
-		var impact := Color(1.45, 0.78, 0.62)
+		# Общий красный силуэт маскировал разницу между ответом и залпом.
+		# Основной блик остаётся в точке контакта, тело отзывается мягче.
+		var impact := Color(1.18, 0.93, 0.87)
 		if hit != null and hit.stopped:
 			impact = Color(0.78, 1.24, 1.48)
 		var pressure := 0.0

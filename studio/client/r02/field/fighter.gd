@@ -98,14 +98,14 @@ func founder(at: Vector2, equipment: Dictionary) -> void:
 	equip(equipment)
 
 
-func join_party(at: Vector2, row: Dictionary, style_id: int) -> void:
+func join_party(at: Vector2, row: Dictionary, style_id: int, solo := false) -> void:
 	_hero = true
 	_compact = true
 	hero_id = str(row.hero_id)
 	emblem = style_id
 	slot = int(row.slot)
 	var rear := slot >= 2
-	_setup(HERO, at, MID, 1.12 if rear else 1.32, 34.0 if rear else 38.0)
+	_setup(HERO, at, MID, 1.76 if solo else (1.12 if rear else 1.32), 34.0 if rear else 38.0)
 	_model.identify(emblem, rear)
 
 

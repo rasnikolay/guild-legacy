@@ -172,6 +172,18 @@ func _standard() -> void:
 
 
 func _vault(t: float, side: int) -> void:
+	if _light <= 0.0:
+		# У ближнего камня свет от воды и углей ложится на разные края листа.
+		var stem := Vector2(18,607) if side == 0 else Vector2(24,636)
+		var edge := Color("78b6a6") if side == 0 else Color("daa65e")
+		for i in 6:
+			var span := 63 + i*11
+			var tip := stem + Vector2.UP.rotated(0.17+i*0.23+0.026*sin(t*1.6+i))*span
+			var mid := stem.lerp(tip,0.55) + Vector2(-2,-3)
+			var rib := (tip-stem).normalized().orthogonal()*7
+			draw_colored_polygon(PackedVector2Array([stem,mid+rib,tip,mid-rib]),Color("0a1a1e",_opacity))
+			draw_line(mid+rib,tip,Color(edge,0.62*_opacity),1.2,true)
+		return
 	var fire := 0.5 + 0.3 * sin(4.0 * t) + 0.2 * sin(7.7 * t)
 	var shade := Color("#a5c9d9").lerp(Color("#ffcc8f"), _light * 0.5)
 	draw_texture(VAULT, Vector2(0, 80), Color(shade, _opacity))
