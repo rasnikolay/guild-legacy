@@ -11,8 +11,15 @@ func _observed_break() -> bool:
 		"tick":25,"start_tick":9,"contact_tick":25,"shield_loss":1,"shield":0,"damage":0,"hp":18}
 	var packet := _frame(28, 1, [hit], [])
 	_field.present(packet)
-	if model.break_elapsed != 0 or model._guard or actor.down:
+	if (model.break_elapsed != 0 or model._guard or actor.down
+			or _field._contacts.get_child_count() != 1):
 		return false
+	var contact = _field._contacts.get_child(0)
+	if not contact.broken or contact.tick != 25 or contact.shield_loss != 1 or contact.shield_after != 0:
+		return false
+	# Снимки подаются синхронно без рендера. Моделируем только отметку
+	# первого показа из Contact._draw, возраст дальше ведёт само поле.
+	contact.shown = true
 	var peak = model._motion()
 	var paused := packet.duplicate(true)
 	paused.run.paused = true
@@ -27,7 +34,7 @@ func _observed_break() -> bool:
 		return false
 	model.break_elapsed = 0
 	_field.present(_frame(32, 1, [], []))
-	if model.break_elapsed != 6:
+	if model.break_elapsed != 6 or contact._age != 6:
 		return false
 	# След живёт минимум семь показов, большой скачок тика их не заменяет.
 	for tick in range(36, 61, 4):
