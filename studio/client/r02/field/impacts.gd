@@ -50,6 +50,14 @@ static func collect(events: Array, previous: int, end: int, members: Dictionary,
 			and _natural(hit.get("cover_actor_id")) and members.has(int(hit.cover_actor_id))
 			and hit.cover_actor_id != victim and _natural(hit.get("cover_action_id"))
 			and hit.cover_action_id > 0 and hit.cover_action_id != hit.action_id)
+		# Защита строя расходует ровно одну единицу из общего блока.
+		# Обычное снижение урона при совпадении ударов не даёт её дуг.
+		if row.has("formation_blocked") and (not counter or row.formation_blocked != 1
+				or not _natural(row.get("raw_damage")) or not _natural(row.get("blocked"))
+				or not _natural(row.get("cover_blocked", 0)) or not _natural(row.get("brace_blocked", 0))
+				or row.get("cover_blocked", 0) + row.get("brace_blocked", 0) + 1 > row.blocked
+				or row.blocked + row.get("damage", 0) > row.raw_damage):
+			row.erase("formation_blocked")
 		if not row.covered:
 			row.erase("cover_blocked")
 		row.active = hit.get("damage", 0) > 0 or hit.get("shield_loss", 0) > 0 or hit.get("blocked", 0) > 0

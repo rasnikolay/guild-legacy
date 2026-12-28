@@ -44,7 +44,7 @@ func _init(event: Dictionary) -> void:
 					_charges[id] = int(charges[i])
 		"counter":
 			_cover = int(event.get("cover_blocked", 0))
-			_formation = int(event.get("formation_blocked", 0)) > 0
+			_formation = event.get("formation_blocked") == 1
 			_source = int(event.get("cover_actor_id", -1))
 			_action = int(event.get("cover_action_id", -1))
 			if _cover > 0:
@@ -122,12 +122,14 @@ func paint(canvas: Node2D, axis: Vector2, life: float, response: float) -> void:
 			var line := PackedVector2Array([point - side * 8, point - axis * 4, point + side * 8])
 			canvas.draw_polyline(line, Color(INK, weight), 5, true)
 			canvas.draw_polyline(line, Color(JADE, weight), 2.5, true)
-	if _formation:
+	# Как и поглощение прикрытием, дуга следует за откликом на теле.
+	# При ×4 возраст следа клинка успевает достичь END раньше отклика.
+	if _formation and weight > 0.0:
 		var center := (-axis).angle()
 		for sign_y: float in [-1.0, 1.0]:
 			var a := center + sign_y * 0.67
 			canvas.draw_arc(Vector2.ZERO, 15 + life * 10, a - 0.25, a + 0.25,
-					7, Color(JADE, fade), 4, true)
+					7, Color(JADE, weight), 4, true)
 	if _bonus > 0:
 		_wedge(canvas, axis, fade)
 	if _receipt != Vector2.INF:
