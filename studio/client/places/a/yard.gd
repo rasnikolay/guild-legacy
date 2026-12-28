@@ -5,6 +5,9 @@ const PAVING := preload("res://places/a/paving.svg")
 const BASIN := preload("res://places/a/basin.svg")
 const AID := preload("res://places/a/aid.svg")
 const POST := preload("res://places/a/post.svg")
+# World-space origin. The working face sits below the last repeat button
+# and left of both contribution rows, clear of the returning rear hero.
+const TRAINING := Vector2(620, 351)
 # Single-stroke chalk versions of the role insignia, centred on the board.
 const CHALK := {
 	"swordsman": [[-8,8, -4,4, -3,0, 6,-9, 9,-9, 9,-6, 0,3, -4,4], [-8,0, 0,8]],
@@ -143,7 +146,7 @@ func _draw() -> void:
 	if infirmary:
 		_footing(Vector2(651,266),43,day)
 	if _training:
-		_footing(Vector2(746,260),35,day)
+		_footing(TRAINING + Vector2(45,99),35,day)
 	if _mark != Mark.NONE:
 		_threshold(shade, day)
 	if _chimes:
@@ -161,7 +164,9 @@ func _draw() -> void:
 		draw_texture_rect(GLOW, Rect2(645, 222, 50, 50), false,
 				Color(EMBER, pulse * (1.0 - 0.78 * day)))
 	if _training:
-		draw_texture_rect(POST, Rect2(701, 161, 90, 110), false, shade)
+		draw_texture_rect(POST, Rect2(TRAINING, Vector2(90, 110)), false, shade)
+		if _drill:
+			_training_bag(shade)
 		if not _chalk.is_empty():
 			_founder_board(shade)
 	if _drill:
@@ -212,7 +217,7 @@ func _aid_pennant(shade: Color) -> void:
 
 
 func _founder_board(shade: Color) -> void:
-	draw_set_transform(Vector2(746, 246))
+	draw_set_transform(TRAINING + Vector2(45, 85))
 	draw_rect(Rect2(-32, -11, 64, 28), Color("17172299"))
 	draw_rect(Rect2(-32, -14, 64, 28), Color("342125") * shade)
 	draw_rect(Rect2(-31, -13, 62, 25), Color("79462e") * shade)
@@ -500,10 +505,8 @@ func _wet_stone(day: float) -> void:
 
 
 func _standards(shade: Color) -> void:
-	var left := Vector2(801, 251)
-	var right := Vector2(849, 260)
 	for i in 2:
-		var base := left if i == 0 else right
+		var base := Vector2(801 + 48 * i, 251 + 9 * i)
 		var pin := base + Vector2(0, -89)
 		draw_line(base - Vector2(14, -3), base + Vector2(7, 1), Color(IRON, 0.52), 5, true)
 		draw_line(base, pin, IRON, 5, true)
@@ -518,15 +521,17 @@ func _standards(shade: Color) -> void:
 		draw_colored_polygon(cloth.slice(0, 5), color * shade)
 		draw_polyline(cloth, Color("#d7aa69") * shade, 1.6, true)
 		draw_texture_rect(DRILL, Rect2(sail + Vector2(4, 2), Vector2(25, 25)), false, shade)
-	if _training:
-		_training_bag(left, right, shade)
 
 
-func _training_bag(left: Vector2, right: Vector2, shade: Color) -> void:
-	# Two existing posts carry the load. Keep the crossbeam below the cloth.
-	var a := left + Vector2.UP * 38
-	var b := right + Vector2.UP * 38
+func _training_bag(shade: Color) -> void:
+	# Continue the target crossbar out to a short oak prop.
+	var a := TRAINING + Vector2(79, 39)
+	var b := TRAINING + Vector2(114, 44)
 	var pin := a.lerp(b, 0.5)
+	var foot := b + Vector2(0, 38)
+	draw_line(foot - Vector2(8, 0), foot + Vector2(4, 1), Color(IRON, 0.65), 5, true)
+	draw_line(foot, b, IRON, 7, true)
+	draw_line(foot - Vector2.RIGHT, b - Vector2.RIGHT, Color("c58854") * shade, 3, true)
 	draw_line(a, b, IRON, 8, true)
 	draw_line(a, b, Color("75402b") * shade, 5, true)
 	draw_line(a + Vector2.UP * 2, b + Vector2.UP * 2, Color("dc9d56") * shade, 1.6, true)
@@ -535,7 +540,7 @@ func _training_bag(left: Vector2, right: Vector2, shade: Color) -> void:
 		draw_circle(end + Vector2.UP, 2.4, Color("eab977") * shade)
 	# Sample the courtyard clock directly. A wet bag moves less in gusts.
 	var swing := _wind * (1.0 - 0.4 * _rain) * (0.105 * sin(2.4 * _time) + 0.025 * sin(4.1 * _time))
-	var shadow := left.lerp(right, 0.5) + Vector2(-2 - 25 * sin(swing), 0)
+	var shadow := Vector2(pin.x - 2 - 25 * sin(swing), foot.y)
 	draw_set_transform(shadow, 0.12, Vector2(1, 0.27))
 	draw_circle(Vector2.ZERO, 15, Color("16182b47"))
 	draw_circle(Vector2.ZERO, 10, Color("16182b38"))
