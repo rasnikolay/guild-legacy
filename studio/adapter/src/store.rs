@@ -97,6 +97,55 @@ pub(crate) fn checkpoint_limit(s: &State) -> usize {
         .saturating_add(512)
 }
 
+// При паузе такт не растёт. Сверяем полный ожидаемый снимок, допуская
+// лишь ход часов, запись времени наблюдения и снятие самой паузы.
+fn paused_checkpoint(before: &State, next: &State, n: u64) -> bool {
+    use guild_systems::elapsed::Event;
+    let Some(mut playback) = before.playback().filter(|v| v.paused) else {
+        return false;
+    };
+    let mut expected = before.clone();
+    expected.revision = next.revision;
+    playback.paused = false;
+    let unpause = next.playback() == Some(playback);
+    if unpause {
+        expected.trails.playback = Some(playback);
+    }
+    let mut clock_changed = false;
+    if let Some(order) = expected.trails.company.series.orders.get_mut(&n) {
+        let Some(after) = next.trails.company.series.orders.get(&n) else {
+            return false;
+        };
+        if order.clock != after.clock {
+            order.clock = order
+                .clock
+                .propose(after.clock.confirmed_through(), Event::NextInterval)
+                .next;
+            if after.last_away_units == 0 {
+                order.last_away_units = 0;
+            }
+            clock_changed = true;
+        }
+    }
+    let id = before.assignment(n);
+    if let Some(sample) = expected.trails.company.samples.get_mut(&id) {
+        let Some(after) = next.trails.company.samples.get(&id) else {
+            return false;
+        };
+        if after.elapsed < sample.elapsed || after.paused < sample.paused {
+            return false;
+        }
+        clock_changed |= after.elapsed > sample.elapsed;
+        sample.elapsed = after.elapsed;
+        sample.paused = after.paused;
+    }
+    if !unpause && !clock_changed {
+        return false;
+    }
+    crate::session::update_journal(before, &mut expected);
+    expected == *next
+}
+
 fn continued_tick(before: &State, next: &State, attempt: Option<u64>, size: usize) -> bool {
     let Some(n) = attempt else { return false };
     size <= checkpoint_limit(next)
@@ -108,10 +157,11 @@ fn continued_tick(before: &State, next: &State, attempt: Option<u64>, size: usiz
         && before.revision.checked_add(1) == Some(next.revision)
         && before.campaign == next.campaign
         && before.story == next.story
-        && before
+        && (before
             .run()
             .zip(next.run())
             .is_some_and(|(a, b)| b.tick > a.tick)
+            || paused_checkpoint(before, next, n))
         && before.inventory == next.inventory
         && before.loadouts == next.loadouts
         && before.treasury == next.treasury

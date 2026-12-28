@@ -441,7 +441,15 @@ impl Session {
         }
         if draft != self.state {
             draft.revision = draft.revision.checked_add(1).ok_or(STALE)?;
-            self.persist(draft)?;
+            if self
+                .state
+                .playback()
+                .is_some_and(|p| p.paused && !playback.paused && p.speed == playback.speed)
+            {
+                self.persist_checkpoint(draft)?;
+            } else {
+                self.persist(draft)?;
+            }
         }
         Ok(
             json!({"ok":true,"page":"tempo_ack","key":self.prefix,"view":{"run":views::run_by_id(&self.state,self.state.attempt_for(id).unwrap_or(id))}}),
@@ -1169,6 +1177,18 @@ mod capacity {
     }
 
     fn release_at(revision: u64, gap: Option<usize>, freed_gap: Option<usize>) {
+        release_case(revision, gap, freed_gap, false);
+    }
+
+    #[test]
+    fn пауза_после_разгрузки_должна_сниматься_с_первым_тактом() {
+        release_case(97, None, Some(0), true);
+    }
+    #[test]
+    fn пауза_после_разгрузки_должна_сохранить_только_часы_перерыва() {
+        release_case(99, None, Some(0), true);
+    }
+    fn release_case(revision: u64, gap: Option<usize>, freed_gap: Option<usize>, paused: bool) {
         use crate::store::{encode_commit, outcome_reserve};
         use guild_systems::{
             ids::ItemId,
@@ -1194,6 +1214,9 @@ mod capacity {
         let away = gap.is_some() || (revision == 99 && freed_gap == Some(0));
         if away {
             s.enable_series(Some(100)).unwrap();
+        }
+        if paused {
+            s.trails.playback.as_mut().unwrap().paused = true;
         }
         let fill = |count: usize, extra: usize| {
             let mut stock = s.inventory.storage().to_vec();
@@ -1328,6 +1351,59 @@ mod capacity {
         let id = ready.active.unwrap().attempt;
         if Live::restore(&ready).unwrap().storage_hold {
             assert!(storage::resume(&ready, &ready).unwrap().is_none());
+        }
+        if paused {
+            let mut draft = if away {
+                live.stage_portion(&ready, false).unwrap().unwrap()
+            } else {
+                let mut draft = live.snapshot(&ready).unwrap();
+                draft.trails.playback.as_mut().unwrap().paused = false;
+                draft.revision += 1;
+                draft
+            };
+            crate::session::prepare_progress(&ready, &mut draft).unwrap();
+            let bytes = encode(&ready).unwrap();
+            let write = |v: &State, n| crate::store::encode_checkpoint(&ready, &bytes, v, false, n);
+            assert_eq!(
+                write(&draft, None).err().as_deref(),
+                Some(crate::store::NO_SPACE)
+            );
+            assert!(write(&draft, Some(id + 1)).is_err());
+            let mut foreign = draft.clone();
+            foreign.sort_rules.automatic = !foreign.sort_rules.automatic;
+            assert!(write(&foreign, Some(id)).is_err());
+            let saved = decode(&write(&draft, Some(id)).unwrap()).unwrap();
+            assert_eq!(saved.run().unwrap().tick, 0);
+            assert_eq!(saved.playback().unwrap().paused, away);
+            assert_eq!(saved.inventory, ready.inventory);
+            assert!(Live::restore(&saved).unwrap().storage_hold);
+            assert!(storage::resume(&saved, &saved).unwrap().is_none());
+            if away {
+                let o = &saved.trails.company.series.orders[&id];
+                assert!(o.clock.confirmed_through() >= 101);
+                assert_eq!(o.away_units, 0);
+                assert!(
+                    !Live::after_write_error(&saved, Some(101))
+                        .unwrap()
+                        .waiting()
+                );
+                return;
+            }
+            let mut opened = Live::after_write_error(&saved, Some(101)).unwrap();
+            opened.pulse(&saved, 1).unwrap();
+            let mut tick = opened.snapshot(&saved).unwrap();
+            tick.revision += 1;
+            crate::session::prepare_progress(&saved, &mut tick).unwrap();
+            let written = crate::store::encode_checkpoint(
+                &saved,
+                &encode(&saved).unwrap(),
+                &tick,
+                false,
+                Some(id),
+            )
+            .unwrap();
+            assert!(decode(&written).unwrap().run().unwrap().tick > 0);
+            return;
         }
         let mut moved = if away {
             live.stage_portion(&ready, false).unwrap().unwrap()
