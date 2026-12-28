@@ -331,10 +331,12 @@ func _weapon(t: float) -> void:
 		rest += 0.31
 	_grip = guard + (chamber - guard) * raised + (reach - guard) * extended
 	_grip.x += 6.0 * sin(lift * PI) + 10.0 * sin(cut * PI)
-	_grip += Vector2(2, 4) * _follow + Vector2(-3, -3.2) * _kick
+	_grip += (Vector2(5, 1) if broad_cut else Vector2(2, 4)) * _follow + Vector2(-3, -3.2) * _kick
 	_grip += Vector2(-6, -7) * _hurt
 	_angle = rest + (angle - rest) * raised + (cut_angle - rest) * extended
-	_angle += 0.49 * _follow - 0.27 * _kick - 0.52 * _hurt
+	# Carry the broad stroke sideways. A downward flick here would put the
+	# point through the ground when aiming at the lowest row.
+	_angle += (0.06 if broad_cut else 0.49) * _follow - 0.27 * _kick - 0.52 * _hurt
 	# Keep the point above the floor as the wrist collapses, also
 	# for a lowered rear guard. Body and blade finish at different times.
 	_grip = _grip.lerp(Vector2(-4, -4), _down)
