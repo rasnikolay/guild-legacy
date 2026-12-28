@@ -318,8 +318,7 @@ fn семь_личных_рубежей_должны_сохранить_свой
     }
 }
 
-#[test]
-fn снятие_афк_после_обеспечения_цели_должно_сохранить_выход_без_нового_цикла() {
+fn funded_by_neighbor() -> State {
     let mut s = linked();
     s.treasury = guild_systems::treasury::Treasury::from_validated(
         Amount { gold: 12, metal: 3 },
@@ -337,6 +336,52 @@ fn снятие_афк_после_обеспечения_цели_должно_�
     active.used = 0;
     let funded = only_b.settle(&s).unwrap();
     assert_eq!(funded.run_ids(), [a]);
+    assert_eq!(funded.treasury.wins(), s.treasury.wins() + 1);
+    funded
+}
+
+#[test]
+fn сводка_должна_различать_условие_паузы_и_выплату_соседа_после_смены_цели() {
+    let mut s = focus::pin(funded_by_neighbor(), "breach").unwrap().unwrap();
+    s.trails.playback.as_mut().unwrap().paused = true;
+    s.treasury = s.treasury.pay(Amount { gold: 8, metal: 2 }).unwrap();
+    let saved = part(&s, 101);
+    let active = &list(&saved)[0];
+    let ended = reports(&saved)
+        .into_iter()
+        .find(|row| row["attempt_id"] == saved.sequence().to_string())
+        .unwrap();
+    assert_eq!(saved.trails.company.focus, Some(Research::Breach));
+    for row in [active, &ended] {
+        assert_eq!(row["until_focus"], "watch");
+        assert_eq!(
+            row["series_focus"],
+            json!({
+                "id":"watch", "title":crate::session::skills::research_title(Research::Watch),
+                "selected":false, "funded":false, "missing":{"gold":8,"metal":1}
+            })
+        );
+        assert_eq!(row["repeat"], false);
+        assert_eq!(row["stop_reason"], Halt::Funded.message());
+    }
+    assert_eq!(active["paused"], true);
+    assert_eq!(active["last_away_units"], "0");
+    assert_eq!(active["slots"][0], "2");
+    assert_eq!(active["income"]["gold"], "0");
+    let income = &ended["income"];
+    assert_eq!(income["gold"], "6");
+    assert_eq!(income["members"][0]["hero_id"], "3");
+    assert_eq!(income["members"][0]["xp"], "30");
+    assert_eq!(income["salvaged"], "1");
+    assert_eq!(income["auto_metal"], "1");
+    assert_eq!(income["metal"], "1");
+}
+
+#[test]
+fn снятие_афк_после_обеспечения_цели_должно_сохранить_выход_без_нового_цикла() {
+    let funded = funded_by_neighbor();
+    let b = funded.sequence();
+    let a = b - 1;
     let mut row = json!({});
     rotation::describe(&mut row, &funded, a);
     assert_eq!(row["repeat"], false);
@@ -356,7 +401,7 @@ fn снятие_афк_после_обеспечения_цели_должно_�
     let end = results(&reopened).settle(&reopened).unwrap();
     assert!(end.run_ids().is_empty());
     assert_eq!(end.sequence(), b);
-    assert_eq!(end.treasury.wins(), s.treasury.wins() + 2);
+    assert_eq!(end.treasury.wins(), funded.treasury.wins() + 1);
     assert_eq!(
         end.trails.company.series.orders[&a].halt,
         Some(Halt::Funded)
