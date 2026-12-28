@@ -156,6 +156,8 @@ func _draw() -> void:
 			var size := figure.scale.x
 			var base := figure.position
 			var sun := _sky.x * (1.0 - 0.74 * _sky.y)
+			if _arrivals.has(i):
+				_land(i, _time - _arrivals[i])
 			if i == _chosen:
 				var tone := Company.TONES[i]
 				draw_set_transform(base,0,Vector2(size,size*0.36))
@@ -177,8 +179,6 @@ func _draw() -> void:
 			draw_set_transform(base, 0, Vector2(1.0, 0.39))
 			draw_circle(Vector2.ZERO, 16.0 * size, Color(INK, 0.24 + 0.08 * sun), true, -1, true)
 			draw_set_transform(Vector2.ZERO)
-			if _sky.y > 0.05 and _arrivals.has(i):
-				_land(i, _time - _arrivals[i])
 			if i == _chosen:
 				# The resting blade crosses the right half of the arc. Follow
 				# the ellipse outwards from the first notch on the left.
@@ -215,6 +215,19 @@ func _land(index: int, elapsed: float) -> void:
 	var heading := DIRECTIONS[index].normalized()
 	var offset := Vector2(signf(heading.x) * 1.9, 4.7) * float(SIZES[index]) - heading * 16.0
 	var at := _place(index) + (offset if near else -offset)
+	# Dry grit slips back from the planted sole, not from the moving
+	# centre of the figure. Fade it into the existing rain ripple.
+	var dry := 1.0 - smoothstep(0.0, 0.4, _sky.y)
+	if dry > 0.0:
+		var dust := Company.TONES[index].lerp(Color("#dbb78a"), 0.68)
+		var edge := at - heading * (7.0 + 13.0 * age)
+		for side: float in [-1.0, 1.0]:
+			var grit := edge + heading.orthogonal() * side * (4.0 + 6.0 * age)
+			var tail := grit - heading * (5.0 - 3.0 * age)
+			draw_line(grit, tail, Color(INK, dry * 0.6 * (1.0 - age)), 4.0, true)
+			draw_line(grit, tail, Color(dust, dry * (1.0 - age)), 2.0, true)
+	if _sky.y <= 0.05:
+		return
 	draw_set_transform(at, 0.0, Vector2(1.0, 0.38))
 	var strength := _sky.y * (1.0 - age)
 	draw_arc(Vector2.ZERO, 6 + 22 * age, 0.15, 2.73, 14, Color(INK, strength * 0.54), 4, true)
