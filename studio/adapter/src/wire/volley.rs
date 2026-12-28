@@ -160,9 +160,13 @@ pub(super) fn capture(s: &State) -> Result<Vec<(u64, Saved)>, &'static str> {
         .map(|&n| Ok((n, read(s, n)?)))
         .collect()
 }
-pub(crate) fn attach(s: &State, n: u64, view: &mut Value) -> Result<(), &'static str> {
+pub(crate) fn attach(
+    s: &State,
+    n: u64,
+    view: &mut Value,
+) -> Result<Option<Vec<crate::arena::Remaining>>, &'static str> {
     if !s.trails.company.volleys.contains_key(&n) {
-        return Ok(());
+        return Ok(None);
     }
     let v = read(s, n)?;
     for (member, id) in view["members"]
@@ -179,13 +183,13 @@ pub(crate) fn attach(s: &State, n: u64, view: &mut Value) -> Result<(), &'static
         .map(|(id, hp, shield)| json!({"id":id,"hp":hp,"shield":shield}))
         .collect::<Vec<_>>();
     view["battle"]["opening"] = json!({"room":v.room,"remaining":remaining});
-    if let Some(after) = v.after {
-        view["battle"]["volley_remaining"] = Value::Array(
-            after
-                .into_iter()
-                .map(|(id, hp, shield)| json!({"id":id,"hp":hp,"shield":shield}))
-                .collect(),
-        );
+    let after = v.after.map(|rows| {
+        rows.into_iter()
+            .map(|(id, hp, shield)| crate::arena::Remaining { id, hp, shield })
+            .collect::<Vec<_>>()
+    });
+    if let Some(rows) = &after {
+        view["battle"]["volley_remaining"] = json!(rows);
     }
     view["battle"]["volley_hits"] = Value::Array(
         v.hits
@@ -200,5 +204,5 @@ pub(crate) fn attach(s: &State, n: u64, view: &mut Value) -> Result<(), &'static
             )
             .collect(),
     );
-    Ok(())
+    Ok(after)
 }

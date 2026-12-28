@@ -327,7 +327,42 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
         }
         result["battle"] = team_battle(end.encounter, end.reward.is_some(), &members);
         result["members"] = Value::Array(members);
-        crate::wire::volley::attach(s, end.attempt, &mut result)?;
+        let after = crate::wire::volley::attach(s, end.attempt, &mut result)?;
+        if !s.trails.company.contracts.contains_key(&end.attempt) {
+            for (i, f) in decisions.iter().enumerate() {
+                let row = &mut result["members"][i];
+                use crate::arena::Secondary::*;
+                for skill in [f.secondary, f.reserve].into_iter().flatten() {
+                    let name = match skill {
+                        Sweep => "sweep",
+                        BraceHit => "brace_hit",
+                        Cover => "cover",
+                        Sunder => "sunder",
+                        Mend => "mend",
+                    };
+                    let counts = if skill == Mend {
+                        s.trails
+                            .company
+                            .healing
+                            .get(&end.attempt)
+                            .and_then(|v| v.get(i))
+                            .map(|h| (h[2], h[3]))
+                    } else {
+                        row["useful"][name]
+                            .as_u64()
+                            .zip(row["mastery"][name].as_u64())
+                    };
+                    let Some((uses, gain)) =
+                        counts.and_then(|(u, g)| Some((u.try_into().ok()?, g.try_into().ok()?)))
+                    else {
+                        continue;
+                    };
+                    if let Some(reason) = f.mastery_reason(skill, uses, gain, after.as_deref()) {
+                        row["mastery_reason"][name] = reason.into();
+                    }
+                }
+            }
+        }
         crate::wire::moments::attach(s, end.attempt, &mut result["battle"])?;
     }
     let Some(issue) = end.reward else {

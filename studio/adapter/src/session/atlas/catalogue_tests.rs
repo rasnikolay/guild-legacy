@@ -1417,6 +1417,30 @@ mod ordered {
     }
 
     #[test]
+    fn причина_должна_остаться_у_автора_и_не_восстанавливаться_по_текущему_набору() {
+        let (_, a) = triple();
+        let mut s = finish(&a);
+        let n = s.last.unwrap().attempt;
+        let mut facts = crate::wire::decisions::read(&s, n).unwrap();
+        s.trails.company.decisions.remove(&n);
+        facts[0].secondary = Some(crate::arena::Secondary::Sweep);
+        facts[0].reserve = Some(crate::arena::Secondary::BraceHit);
+        s.trails.company.last_team.as_mut().unwrap().1[0].useful[3] = 1;
+        crate::wire::decisions::record(&mut s, n, &facts).unwrap();
+        let view = views::archived(&copy(&s), n).unwrap();
+        assert_eq!(
+            view["members"][0]["mastery_reason"]["brace_hit"],
+            "reserve_spent"
+        );
+        assert!(view["members"][1]["mastery_reason"]["brace_hit"].is_null());
+        s.trails.company.decisions.remove(&n);
+        assert!(
+            views::archived(&copy(&s), n).unwrap()["members"][0]
+                .get("mastery_reason")
+                .is_none()
+        );
+    }
+    #[test]
     fn остаток_залпа_должен_зависеть_от_факта_в_точке_без_подстановки_прогноза() {
         let (_, mut a) = triple();
         let n = a.active.unwrap().attempt;
