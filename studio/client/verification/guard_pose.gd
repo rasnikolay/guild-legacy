@@ -33,4 +33,64 @@ func _run() -> void:
 		return
 	yard.free()
 	print("GL_GUARD_RING_OK")
+	await _interception()
+
+
+func _interception() -> void:
+	var field: Field = preload("res://r02/field/field.tscn").instantiate()
+	root.add_child(field)
+	var frame := _frame(["2","1"], 19)
+	var owner: Dictionary = frame.heroes[0]
+	owner.build.secondary = "brace_hit"
+	owner.build.branch = "defense"
+	owner.reaction = "defense"
+	owner.brace_remaining = 1
+	field.start(2, frame, GEAR)
+	await RenderingServer.frame_post_draw
+	var arm = field._members[0]._model
+	if arm._brace_response != 0.0 or arm._ready_blocks != 1:
+		_fail("Готовность не должна вызывать упор руки")
+		return
+	var hit := {"kind":"contact", "attack":"counter", "threat":"flank",
+			"actor_id":1, "victim_id":101, "action_id":11, "tick":20, "start_tick":0,
+			"contact_tick":20, "damage":0, "hp":28, "raw_damage":2, "blocked":2,
+			"reaction":"defense", "brace_actor_id":0.0, "brace_action_id":7.0, "brace_blocked":1.0}
+	var other := {"kind":"contact", "attack":"counter", "threat":"flank",
+			"actor_id":2, "victim_id":101, "action_id":14, "tick":20, "start_tick":0,
+			"contact_tick":20, "damage":2, "hp":26, "raw_damage":2, "blocked":0}
+	frame.heroes[1].hp = 26
+	owner.brace_remaining = 0
+	owner.reaction_spent = true
+	frame.events = [hit, other, hit.duplicate()]
+	frame.tick = 23
+	frame.run.tick = frame.tick
+	field.present(frame)
+	await RenderingServer.frame_post_draw
+	var contacts := field._contacts.get_children()
+	if (contacts.size() != 2 or contacts[0].guardian != 0 or contacts[1].guardian != -1
+			or arm._ready_blocks != 0 or arm._brace_response != 1.0
+			or field._members[101]._model._brace_response != 0.0):
+		_fail("Последний заряд должен дать один упор только у автора")
+		return
+	var frames := Field.Impacts.FRAMES
+	for i in range(1, frames + 1):
+		frame.tick += 4
+		frame.run.tick = frame.tick
+		if i == 2:
+			# Pause after the first decay, so a replay cannot hide at peak.
+			frame.run.paused = true
+			field.present(frame)
+			await RenderingServer.frame_post_draw
+			if not is_equal_approx(arm._brace_response, (frames - 1) / float(frames)):
+				_fail("Пауза должна сохранять непиковую позу")
+				return
+			frame.run.paused = false
+		field.present(frame)
+		await RenderingServer.frame_post_draw
+		field.present(frame)
+		if not is_equal_approx(arm._brace_response, (frames - i) / float(frames)):
+			_fail("Повтор пакета не должен перезапускать или ускорять возврат руки")
+			return
+	field.free()
+	print("GL_GUARD_POSE_OK")
 	quit(0)
