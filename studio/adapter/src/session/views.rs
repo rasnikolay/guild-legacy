@@ -603,6 +603,20 @@ mod tests {
             .unwrap()
     }
     #[test]
+    fn исходная_цель_должна_различать_силу_одного_слота_без_номера_выдачи() {
+        use guild_systems::inventory::{ItemDef, ItemSpec};
+
+        let goal = ItemSpec {
+            def: ItemDef::Gloves,
+            base: 4,
+            quality: Quality::Blue,
+            property: None,
+        };
+        assert_eq!(loot_name(goal), "Перчатки +4");
+        assert_eq!(loot_name(ItemSpec { base: 3, ..goal }), "Перчатки +3");
+    }
+
+    #[test]
     fn повторное_чтение_должно_показать_причину_и_фактический_зачёт() {
         let state = start();
         let command = Command::Report {
