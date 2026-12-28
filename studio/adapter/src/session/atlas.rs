@@ -478,6 +478,90 @@ fn active_contribution(
     (gold < status.missing.gold).then_some((attempt, order.id, node.id(), gold))
 }
 
+// В карте известны две доли при победе. Разрешение на разбор появляется
+// только после выдачи, когда есть конкретный экземпляр и свежая цена.
+fn two_outcomes(mut rows: impl Iterator<Item = (guild_systems::inventory::ItemSpec, u8)>) -> bool {
+    let (Some((a, x)), Some((b, y)), None) = (rows.next(), rows.next(), rows.next()) else {
+        return false;
+    };
+    a != b && x > 0 && y > 0 && x.checked_add(y) == Some(100)
+}
+
+fn salvage_find(s: &State, n: u64) -> Option<Value> {
+    use guild_systems::{
+        campaign::ENCOUNTERS, drops::atlas_data, grants::Grant, inventory::Source, salvage::Review,
+    };
+
+    let company = &s.trails.company;
+    let node = company.focus?;
+    let goal = node.status(s);
+    if !goal.ready
+        || goal.selected
+        || goal.missing.gold != 0
+        || goal.missing.metal != 1
+        || s.sort_rules.automatic
+        || n != s.sequence()
+        || company.series.continuing
+        || company.series.orders.contains_key(&n)
+        || company.contracts.contains_key(&n)
+        || company.targets.contains_key(&n)
+    {
+        return None;
+    }
+    let end = s.last?;
+    let issue = end.reward?;
+    let departure = s.trails.last_selection?;
+    let wanted = departure.goal?;
+    let key = departure.key;
+    // У следующего выхода таблица уже может отличаться от исходной.
+    if end.attempt != n
+        || end.salvaged
+        || end.encounter != ENCOUNTERS
+        || issue.source != Source::Route
+        || issue.spec == wanted
+        || atlas_data::latest(key.route, key.difficulty)? != key
+        || !two_outcomes(departure.pool().ok()?.entries().iter().copied())
+        || departure.completed.checked_add(1)? != s.trails.completed(key.route, key.difficulty)?
+        || departure.draw(s.campaign, n).ok()? != issue.spec
+        || s.trails.history.last_grant?
+            != Grant::new(key, atlas_data::reward(key)?, s.treasury.wins(), issue.id)
+        || s.sort_history.entry(issue.id).is_some()
+    {
+        return None;
+    }
+    let item = s.inventory.item(issue.id)?;
+    if item.issued() != issue || item.level() != 0 || item.reforged() {
+        return None;
+    }
+    let metal = Review::new(s, &[issue.id]).ok()?.metal();
+    let remaining = s
+        .treasury
+        .after_salvage(metal)
+        .ok()?
+        .pay(goal.cost)
+        .ok()?
+        .balance();
+    Some(
+        json!({"focus_id":node.id(),"item_id":issue.id.get().to_string(),"metal":metal,
+        "remaining":{"gold":remaining.gold.to_string(),"metal":remaining.metal.to_string()}}),
+    )
+}
+
+pub(super) fn attach_salvage(s: &State, n: u64, view: &mut Value) {
+    if view["goal_selected"] == true
+        && view["goal_met"] == false
+        && view["has_find"] == true
+        && view["attempt_id"] == n.to_string()
+        && view["run_id"] == n.to_string()
+        && view["focus"]["busy_reason"] == ""
+        && let Some(find) = salvage_find(s, n)
+        && view["find_id"] == find["item_id"]
+        && view["focus"]["id"] == find["focus_id"]
+    {
+        view["salvage_find"] = find;
+    }
+}
+
 pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
     let first_metal = if s.treasury.wins() == 0 {
         FIRST_WIN_METAL
@@ -560,6 +644,13 @@ pub(super) fn view(s: &State, prefix: &str) -> Result<Value, String> {
                 })
             });
             let mut payout = json!({"gold":earned.gold,"xp":earned.experience,"metal":first_metal,"missing_after":missing_after});
+            if !key.is_empty() && !s.sort_rules.automatic
+                && two_outcomes(offer.loot.iter().map(|row| (row.spec,row.percent)))
+                && focus.is_some_and(|g| g.ready)
+                && payout["missing_after"]["gold"] == 0 && payout["missing_after"]["metal"] == 1
+            {
+                payout["check_salvage"] = true.into();
+            }
             if !key.is_empty() && offer.repeat_reason.is_empty()
                 && let Some((attempt, assignment, node, gold)) = active_contribution
                 && let Some(goal) = focus

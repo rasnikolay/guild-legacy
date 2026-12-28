@@ -448,6 +448,7 @@ impl Session {
             views::report_for(&self.state, id),
         );
         super::focus::attach(&self.state, self.selected_hero, "", &mut view)?;
+        super::atlas::attach_salvage(&self.state, n, &mut view);
         Ok(self.reply("receipt", view))
     }
     pub(super) fn tempo(&mut self, playback: Playback) -> Result<Value, String> {
