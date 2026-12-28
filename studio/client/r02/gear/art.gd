@@ -60,6 +60,25 @@ static func material(key: String) -> Texture2D:
 	return MATERIALS.get(key)
 
 
+# A reference belongs to a saved set, independently of wearer and manual pin.
+static func _references(item: Dictionary) -> Array:
+	var names: Variant = item.get("protected_by")
+	if not names is Array:
+		return []
+	for entry in names:
+		if not entry is String or entry.is_empty():
+			return []
+	return names
+
+
+static func set_protection(item: Dictionary, compact: bool = false) -> String:
+	var names := _references(item)
+	if names.is_empty():
+		return ""
+	var title := "Защита наборов · %d" % names.size()
+	return title if compact else title + "\n" + "\n".join(PackedStringArray(names))
+
+
 func _init(canvas: Control) -> void:
 	_canvas = canvas
 	_face = canvas.get_theme_default_font()
@@ -227,10 +246,17 @@ func _marks(at: Vector2, radius: float, item: Dictionary, color: Color) -> void:
 		_canvas.draw_set_transform(Vector2.ZERO)
 		Company.stamp(_canvas, at + Vector2(-edge, edge), Company.crest(owner), 8 * unit)
 	var pinned: bool = item.get("pinned", false)
+	var references := _references(item).size()
+	var pin_at := at + Vector2(edge, -edge)
+	if references > 0:
+		_canvas.draw_set_transform(Vector2.ZERO)
+		_set_badge(at, radius, references, pinned)
+		if pinned:
+			pin_at.x = at.x + radius + 2
 	# gear/row paints its own larger pin outside the socket.
 	var external_pin := pinned and not item.has("slot") and radius <= 31.0
-	if not external_pin and (pinned or _guarded(item)):
-		_canvas.draw_set_transform(at + Vector2(edge, -edge), 0.0, Vector2.ONE * unit)
+	if not external_pin and (pinned or (references == 0 and _guarded(item))):
+		_canvas.draw_set_transform(pin_at, 0.0, Vector2.ONE * unit)
 		_canvas.draw_circle(Vector2.ZERO, 8, INK)
 		_canvas.draw_texture_rect(material("pin" if pinned else "guard"), Rect2(-8, -8, 16, 16), false)
 	var rank: Variant = item.get("rank")
@@ -245,6 +271,16 @@ func _marks(at: Vector2, radius: float, item: Dictionary, color: Color) -> void:
 		if rank == "+3":
 			_canvas.draw_line(Vector2(1, 4), Vector2(5, 4), PALE, 1.8)
 	_canvas.draw_set_transform(Vector2.ZERO)
+
+
+func _set_badge(at: Vector2, radius: float, count: int, pinned: bool) -> void:
+	# In the 78 px bag row the pin has its own 16 px cell to the right.
+	var corner := at + Vector2(radius - (34 if pinned else 24), -radius - 9)
+	_canvas.draw_rect(Rect2(corner, Vector2(27, 16)), INK)
+	_canvas.draw_texture_rect(material("guard"), Rect2(corner, Vector2(15, 15)), false)
+	# Two sets per member, three members. Keep a single readable digit.
+	_canvas.draw_string(_face, corner + Vector2(15, 13), str(count),
+			HORIZONTAL_ALIGNMENT_CENTER, 12, 14, PALE)
 
 
 func _blade(color: Color, wide: bool) -> void:
