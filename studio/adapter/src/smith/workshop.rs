@@ -32,9 +32,9 @@ fn sources(s: &State, prefix: &str) -> Vec<Value> {
         .collect()
 }
 
-fn source(s: &State, prefix: &str, id: u8) -> Option<Value> {
+fn route(s: &State, prefix: &str, id: u8) -> Option<Offer> {
     let v = atlas_data::get(id, 0)?;
-    let o = Offer::with_training(
+    Offer::with_training(
         prefix,
         &s.trails.history.wins,
         v,
@@ -42,7 +42,16 @@ fn source(s: &State, prefix: &str, id: u8) -> Option<Value> {
         s.training_busy(),
         s.skills.training,
     )
-    .ok()?;
+    .ok()
+}
+
+fn three_tenths(percent: u32) -> u32 {
+    (1_000_000 - (100 - percent).pow(3) + 500) / 1000
+}
+
+fn source(s: &State, prefix: &str, id: u8) -> Option<Value> {
+    let o = route(s, prefix, id)?;
+    let v = o.variant;
     let mut loot = Vec::new();
     let mut blue = 0u32;
     for l in &o.loot {
@@ -57,12 +66,87 @@ fn source(s: &State, prefix: &str, id: u8) -> Option<Value> {
         );
     }
     // Риск трёх промахов, округление вероятности успеха до десятых долей процента.
-    let chance = (!loot.is_empty()).then(|| (1_000_000 - (100 - blue).pow(3) + 500) / 1000);
+    let chance = (!loot.is_empty()).then(|| three_tenths(blue));
     Some(
         json!({"route_id":id,"difficulty":0,"title":v.title,"danger":v.danger,
           "locked_reason":o.locked_reason,"repeat_reason":o.repeat_reason,"loot":loot,
           "order":if id==7{"escort"}else{"mining"},"risk":if id==7{ESCORT}else{MINING},
           "gold":o.reward.gold,"xp":o.reward.experience,"blue_three_tenths":chance}),
+    )
+}
+
+// Один и тот же экземпляр, две условные победы по отдельности. Предпросмотр
+// не выбирает добычу, не создаёт заказ и не выдаёт ключ оплаты.
+pub(crate) fn trip(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Value> {
+    use guild_systems::{forge, inventory::ItemDef};
+    let w = s.trails.company.workshop;
+    if s.sort_rules.automatic || w.alloy != 0 || !s.can_dispatch() {
+        return None;
+    }
+    s.roster().ok()?.hero(hero).ok()?;
+    let owner = match s.inventory.location(id)? {
+        Location::Storage => String::new(),
+        Location::Equipped(owner, _) => owner.get().to_string(),
+    };
+    let review = Review::new(s, w, id, Action::Alloy).ok()?;
+    let item = review.before();
+    let regular = *forge::PRICES.get(usize::from(item.level()))?;
+    let reduced = review.cost();
+    if s.treasury.balance().metal != reduced.metal {
+        return None;
+    }
+    let mut routes = Vec::with_capacity(2);
+    for (r, quality, cost) in [(3, Quality::Gray, regular), (4, Quality::Blue, reduced)] {
+        let o = route(s, prefix, r)?;
+        if !o.unlocked || !o.locked_reason.is_empty() || o.key.is_empty() {
+            return None;
+        }
+        let mut candidates = o
+            .loot
+            .iter()
+            .filter(|l| l.spec.quality == quality && l.spec.def == ItemDef::Gloves);
+        let loot = candidates.next()?;
+        if candidates.next().is_some() {
+            return None;
+        }
+        let mut funds = s.treasury.after_victory(o.reward.gold).ok()?;
+        let (order, alloy_cost, alloy_after) = if r == 3 {
+            // Отдельная свободная копия без владельца и защиты, только на время расчёта.
+            s.reward_preview(loot.spec).ok()?;
+            let mut inventory = guild_systems::inventory::Inventory::new(hero);
+            let spare = inventory.issue(loot.spec).ok()?;
+            let preview = forge::preview(
+                &inventory,
+                &funds,
+                s.revision,
+                spare.id,
+                forge::Action::Salvage,
+            )
+            .ok()?;
+            let forge::Change::Salvage { metal_yield } = preview.change() else {
+                return None;
+            };
+            funds = funds.after_salvage(metal_yield).ok()?;
+            ("", 0, w.alloy)
+        } else {
+            if !mining_route(&o) {
+                return None;
+            }
+            (
+                "mining",
+                review.alloy_cost(),
+                w.alloy.checked_add(1)?.checked_sub(review.alloy_cost())?,
+            )
+        };
+        let left = funds.pay(cost).ok()?.balance();
+        routes.push(json!({"route_id":r,"difficulty":o.grant.difficulty,"grant_version":o.grant.version,
+            "order":order,"percent":loot.percent,"three_tenths":three_tenths(u32::from(loot.percent)),
+            "gold_cost":cost.gold,"metal_cost":cost.metal,"alloy_cost":alloy_cost,
+            "gold_after":left.gold.to_string(),"metal_after":left.metal.to_string(),"alloy_after":alloy_after.to_string()}));
+    }
+    Some(
+        json!({"item_id":id.get().to_string(),"hero_id":hero.get().to_string(),"owner_id":owner,
+        "revision":s.revision.to_string(),"rank":format!("+{}", item.level()),"routes":routes}),
     )
 }
 
@@ -136,6 +220,9 @@ pub fn attach(view: &mut Value, s: &State, w: Workshop, hero: HeroId, id: ItemId
     view["plan_escort"] = json!(w.plan_escort);
     view["plan_mining"] = json!(w.plan_mining);
     view["sources"] = json!(sources(s, prefix));
+    if let Some(trip) = trip(s, hero, id, prefix) {
+        view["workshop_trip"] = trip;
+    }
     for (field, action) in [
         ("alloy_sharpen", Action::Alloy),
         ("reforge", Action::Reforge),
@@ -173,9 +260,13 @@ const ESCORT: &str =
 const EXTRA: &str =
     "После победы сплав сохранится. За второй чертёж предстоит отдельный бой без обычных наград.";
 
+fn mining_route(o: &Offer) -> bool {
+    (o.grant.route, o.grant.difficulty, o.grant.version) == (4, 0, 2)
+}
+
 fn options(o: &Offer, f: &Formation, repeat: bool, away: bool) -> Vec<(Order, Value)> {
     let choices = match (o.grant.route, o.grant.difficulty, o.grant.version) {
-        (4, 0, 2) => vec![Order::Mining, Order::Blueprint],
+        _ if mining_route(o) => vec![Order::Mining, Order::Blueprint],
         (7, 0, 4) => f
             .participants()
             .map(|hero| Order::Escort {
