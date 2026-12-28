@@ -42,12 +42,12 @@ pub(super) fn attach(s: &State, hero: HeroId, prefix: &str, v: &mut Value) -> Re
 }
 
 pub(super) fn home(s: &State, hero: HeroId, page: &str, home: &mut Value) {
-    if !matches!(page, "home" | "run_ack" | "progress") || home.get("revision").is_none() {
+    if !matches!(page, "home" | "run_ack" | "progress" | "map") || home.get("revision").is_none() {
         return;
     }
     // У разных кампаний могут совпасть и номер героя, и ревизия.
     home["campaign_id"] = s.campaign.to_string().into();
-    if page == "progress" {
+    if matches!(page, "progress" | "map") {
         return;
     }
     home["focus"] = current(s, hero, "").unwrap_or(Value::Null);
@@ -136,4 +136,92 @@ pub(super) fn personal(
         Some(goal),
         format!("{prefix}:personal:{}:{}", hero.get(), milestone.id()),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::views;
+    use guild_systems::{
+        campaign::FOUNDER,
+        drops::atlas_data,
+        treasury::{Amount, Treasury},
+    };
+    use serde_json::json;
+    use std::num::NonZeroU128;
+
+    fn sample() -> State {
+        State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap()
+    }
+
+    fn snapshot(s: &State, page: &str) -> Value {
+        let mut v = views::home(s);
+        home(s, FOUNDER, page, &mut v);
+        v
+    }
+
+    #[test]
+    fn цель_двора_должна_предложить_первый_доступный_шаг_без_закрепления_и_оплаты() {
+        let mut s = sample();
+        assert!(snapshot(&s, "home")["suggested"].is_null());
+        s.treasury = s.treasury.after_victory(5).unwrap();
+        let before = s.clone();
+        let v = snapshot(&s, "home");
+        assert!(v["focus"].is_null());
+        let suggested = &v["suggested"];
+        assert_eq!(suggested["id"], "training");
+        assert_eq!(suggested["available"], true);
+        assert_eq!(suggested["key"], "");
+        assert_eq!(suggested["cost"], suggested["have"]);
+        let mut progress = json!({});
+        attach(&s, FOUNDER, "fresh", &mut progress).unwrap();
+        assert_eq!(progress["suggested"], *suggested);
+        assert_eq!(s, before);
+    }
+
+    #[test]
+    fn цель_двора_должна_сохранить_выбор_при_переходе_через_порог_цены() {
+        let mut s = sample();
+        s.skills.training = true;
+        s.trails.company.focus = Some(Research::GuildDrill);
+        let start = Treasury::from_validated(Amount { gold: 52, metal: 6 }, 3);
+        for (difficulty, gold, missing) in [(0, 59, 1), (1, 61, 0)] {
+            let key = atlas_data::latest(4, difficulty).unwrap();
+            s.treasury = start
+                .after_victory(atlas_data::reward(key).unwrap().gold)
+                .unwrap();
+            let v = snapshot(&s, "run_ack");
+            assert!(v["suggested"].is_null());
+            let row = &v["focus"];
+            assert_eq!(row["key"], "");
+            assert_eq!(row["id"], "guild_drill");
+            assert_eq!(row["cost"], json!({"gold":60,"metal":6}));
+            assert_eq!(row["have"], json!({"gold":gold,"metal":6}));
+            assert_eq!(row["missing"], json!({"gold":missing,"metal":0}));
+            assert_eq!(row["available"], missing == 0);
+            let fresh = current(&s, FOUNDER, "fresh").unwrap();
+            assert_eq!(fresh["cost"], row["cost"]);
+            assert_eq!(fresh["key"].as_str().unwrap().is_empty(), missing != 0);
+            assert!(!s.skills.guild_drill);
+        }
+    }
+
+    #[test]
+    fn цель_двора_должна_различать_кампании_при_одинаковой_ревизии() {
+        let mut s = sample();
+        let home_page = snapshot(&s, "home");
+        assert_eq!(
+            home_page["campaign_id"],
+            snapshot(&s, "progress")["campaign_id"]
+        );
+        assert_eq!(home_page["campaign_id"], snapshot(&s, "map")["campaign_id"]);
+        s.campaign = NonZeroU128::new(2).unwrap();
+        let other = snapshot(&s, "progress");
+        assert_eq!(home_page["revision"], other["revision"]);
+        assert_ne!(home_page["campaign_id"], other["campaign_id"]);
+        let mut empty = json!({});
+        home(&s, FOUNDER, "home", &mut empty);
+        assert_eq!(empty, json!({}));
+        assert!(snapshot(&s, "saves").get("campaign_id").is_none());
+    }
 }
