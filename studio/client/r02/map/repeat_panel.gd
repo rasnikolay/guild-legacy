@@ -27,6 +27,7 @@ var _lights := preload("res://r02/insignia/room_lights.gd").new()
 var _badges := {}
 var _route_name := ""
 var _remaining := false
+var _destinations := {}
 
 
 func _ready() -> void:
@@ -97,6 +98,7 @@ static func _reward(row: Dictionary) -> String:
 
 func open(route: Dictionary, team: Array, goal: int, allowed: bool, stop_on_goal := true, order := {}, focus := {}, goals: Array = []) -> void:
 	_remaining = false
+	_destinations.clear()
 	checking(false)
 	_sent = false
 	_node_id = focus.get("id", "")
@@ -180,8 +182,17 @@ func open_remaining(route: Dictionary, team: Array, source: Dictionary, choices:
 	if source.get("focus") is Dictionary:
 		var focus: Dictionary = source.focus
 		lines.append("Общая цель отдельно · " + (focus.reason if not focus.reason.is_empty() else "не хватает %s золота и %s металла" % [focus.missing.gold, focus.missing.metal]))
-	_description = "\n\n".join(lines)
+	for i in choices.size():
+		if choices[i].has("revision"):
+			_destinations[i+1] = choices[i].title
+	if not _destinations.is_empty():
+		personal.set_item_text(0,"Выберите путь или условие остановки")
+		lines[0] = "До находки · %s · фон ×2 · %s" % [source.loot.name,", ".join(team)]
+		lines[1] = "При победе · шанс вещи и награда. Поражение завершит серию."
+	_description = ("\n" if not _destinations.is_empty() else "\n\n").join(lines)
 	_warn(0)
+	if not _destinations.is_empty():
+		personal.grab_focus()
 
 
 static func _condition(condition: String, best: String) -> String:
@@ -193,6 +204,8 @@ func _heading(index: int, rooms: Array) -> void:
 	var hero: String = personal_goal().get("hero_id","") if not badge.is_empty() else ""
 	var owner: String = personal_goal().get("hero_id","")
 	_title.text = badge.title if not hero.is_empty() else ("№%s · Повтор похода" % owner if not owner.is_empty() else "Повтор похода")
+	if not _destinations.is_empty():
+		_title.text = "Новая серия" if _destinations.has(index) else "Выбор пути"
 	_title.tooltip_text = _title.text
 	_title.add_theme_font_size_override("font_size", 32 if hero.is_empty() else 24)
 	_lights.present(hero, rooms)
@@ -278,6 +291,8 @@ func personal_goal() -> Dictionary:
 func _caption(away: bool) -> void:
 	var destination: String = preview.get("title",_route_name)
 	_start.text = ("Начать и продолжать вне игры" if away else "Начать повтор в игре") + " · " + destination
+	if _destinations.has(personal.selected):
+		_start.text = ("Новая серия вне игры · " if away else "Новая серия · ") + _destinations[personal.selected]
 	_start.tooltip_text = _start.text
 	_start.accessibility_name = _start.text
 
