@@ -344,6 +344,7 @@ mod practice {
             8 + 2 * usize::from(PRACTICE_ENABLED)
                 + usize::from(CROSSFIRE_ENABLED)
                 + 2 * usize::from(APPROACHES_ENABLED)
+                + usize::from(RETINUE_ENABLED)
         );
         for v in PRACTICE {
             assert_eq!(get(v.route, v.difficulty), PRACTICE_ENABLED.then_some(v));
@@ -607,6 +608,117 @@ mod approaches {
                 }
                 check_target(&o, i);
             }
+        }
+    }
+}
+
+mod retinue {
+    use super::*;
+    fn offer(w: &Wins) -> Offer {
+        Offer::new("test", w, RETINUE, false, false).unwrap()
+    }
+    #[test]
+    fn повтор_должен_требовать_отдельную_победу() {
+        let base = latest(2, 0).unwrap();
+        let mut wins = Wins::from([(latest(1, 0).unwrap(), 1)]);
+        let source = |w: &Wins| source_from(w, Amount { gold: 13, metal: 0 }, false, [RETINUE]);
+        let locked = offer(&wins);
+        assert!(locked.key.is_empty() && locked.loot.is_empty());
+        assert_eq!(source(&wins), None);
+        wins.insert(base, 3);
+        let first = offer(&wins);
+        assert_eq!(first.wins, 0);
+        assert_eq!(source(&wins), Some((2, 1)));
+        assert!(!first.repeat_reason.is_empty());
+        assert_eq!(
+            first.grant,
+            Key {
+                route: 2,
+                difficulty: 1,
+                version: 6
+            }
+        );
+        assert_eq!(latest(2, 1), RETINUE_ENABLED.then_some(first.grant));
+        wins.insert(first.grant, 1);
+        let again = offer(&wins);
+        assert!(again.repeat_reason.is_empty());
+        assert_eq!(again.wins, 1);
+        assert_eq!(completed(&wins, 2, 0), Some(3));
+        assert!(again.select(&first.loot[0].goal_key).is_none());
+    }
+    #[test]
+    fn прежняя_попытка_должна_сохранить_свою_выдачу() {
+        let base = latest(2, 0).unwrap();
+        assert_eq!(base.version, grants::ORIGINAL);
+        let old = Departure {
+            key: base,
+            completed: 3,
+            goal: None,
+        };
+        let old_pool = old.pool().unwrap();
+        assert_eq!(
+            reward(base),
+            Some(Reward {
+                gold: 10,
+                experience: 60
+            })
+        );
+        assert_eq!(
+            old_pool.entries(),
+            crate::drops::table(2, 3).unwrap().entries()
+        );
+        let next = grant_key(RETINUE);
+        assert_eq!(
+            reward(next),
+            Some(Reward {
+                gold: 13,
+                experience: 70
+            })
+        );
+        assert!(table(Key { version: 6, ..base }, 0).is_none());
+        assert!(
+            table(
+                Key {
+                    difficulty: 1,
+                    ..base
+                },
+                0
+            )
+            .is_none()
+        );
+        let shoe = old_pool.entries()[2].0;
+        assert!(
+            Departure {
+                key: next,
+                completed: 0,
+                goal: Some(shoe)
+            }
+            .pool()
+            .is_err()
+        );
+        assert_eq!(
+            old.draw(NonZeroU128::MIN, 9).unwrap(),
+            old_pool.draw(NonZeroU128::MIN, 9, 2)
+        );
+    }
+    #[test]
+    fn границы_билетов_должны_различать_свойство_клинка_и_защищать_цель() {
+        let o = offer(&Wins::from([(latest(2, 0).unwrap(), 1)]));
+        let pool = table(o.grant, 0).unwrap();
+        let normal = table(latest(2, 0).unwrap(), 0).unwrap();
+        let pass = table(latest(1, 0).unwrap(), 0).unwrap();
+        for (i, (spec, start, end)) in [
+            (pass.entries()[0].0, 0, 29),
+            (normal.entries()[0].0, 30, 59),
+            (normal.entries()[4].0, 60, 99),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(pool.by_ticket(start), spec);
+            assert_eq!(pool.by_ticket(end), spec);
+            assert_eq!((o.loot[i].spec, o.loot[i].percent), (spec, end - start + 1));
+            check_target(&o, i);
         }
     }
 }

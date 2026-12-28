@@ -62,6 +62,16 @@ const fn original(
 const EXPANSION: u16 = 2;
 const PRACTICE_VERSION: u16 = 3;
 const APPROACH_VERSION: u16 = 5;
+const RETINUE_VERSION: u16 = 6;
+pub const RETINUE_ENABLED: bool = false;
+pub const RETINUE: Variant = Variant {
+    difficulty: 1,
+    condition: "retinue",
+    pool_id: 10,
+    unlock: Some((2, 0)),
+    danger: "В финале пять противников. После гибели свиты выживший предводитель один раз получает щит на 36. Важен порядок ударов отряда.",
+    ..VARIANTS[2]
+};
 pub const APPROACHES_ENABLED: bool = true;
 
 const fn approach(
@@ -234,6 +244,7 @@ pub fn variants() -> impl Iterator<Item = Variant> {
         .chain(PRACTICE.into_iter().filter(|_| PRACTICE_ENABLED))
         .chain(CROSSFIRE_ENABLED.then_some(CROSSFIRE))
         .chain(APPROACHES.into_iter().filter(|_| APPROACHES_ENABLED))
+        .chain(RETINUE_ENABLED.then_some(RETINUE))
 }
 
 pub fn get(route: u8, difficulty: u8) -> Option<Variant> {
@@ -252,6 +263,7 @@ fn grant_key(v: Variant) -> Key {
         route,
         difficulty,
         version: match route {
+            2 if difficulty == 1 => RETINUE_VERSION,
             0..=2 => grants::ORIGINAL,
             6 => PRACTICE_VERSION,
             7 => CROSSFIRE_VERSION,
@@ -264,6 +276,10 @@ fn grant_key(v: Variant) -> Key {
 pub fn reward(key: Key) -> Option<Reward> {
     match (key.version, key.route, key.difficulty) {
         (grants::ORIGINAL, 0..=2, 0) => grants::V1.get(usize::from(key.route)).copied(),
+        (RETINUE_VERSION, 2, 1) => Some(Reward {
+            gold: 13,
+            experience: 70,
+        }),
         (APPROACH_VERSION, 8 | 9, 0) => Some(Reward {
             gold: 12,
             experience: 65,
@@ -312,6 +328,7 @@ pub fn table(key: Key, completed: u64) -> Option<Table> {
     match key.version {
         grants::ORIGINAL => super::table(key.route, completed),
         EXPANSION => super::expansion_pool(get(key.route, key.difficulty)?.pool_id),
+        RETINUE_VERSION => super::expansion_pool(RETINUE.pool_id),
         APPROACH_VERSION => super::expansion_pool(key.route),
         CROSSFIRE_VERSION => super::expansion_pool(CROSSFIRE.pool_id),
         PRACTICE_VERSION => {
@@ -440,7 +457,8 @@ impl Offer {
             || !(VARIANTS.contains(&v)
                 || PRACTICE.contains(&v)
                 || v == CROSSFIRE
-                || APPROACHES.contains(&v))
+                || APPROACHES.contains(&v)
+                || v == RETINUE)
         {
             return Err(INVALID);
         }

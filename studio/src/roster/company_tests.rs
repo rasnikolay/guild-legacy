@@ -369,3 +369,41 @@ fn поход_одного_спутника_должен_оставить_дос
         Some(PersonalChoice::Health)
     );
 }
+
+#[test]
+fn новая_сложность_должна_дать_один_приз_и_опыт_каждому_участнику() {
+    use drops::atlas_data::{Offer, RETINUE, latest, reward};
+    let wins = [(latest(2, 0).unwrap(), 1)].into_iter().collect();
+    let offer = Offer::new("test", &wins, RETINUE, false, false).unwrap();
+    let d = offer.select(&offer.key).unwrap();
+    let spec = d.draw(std::num::NonZeroU128::MIN, 2).unwrap();
+    let (mut roster, mut inventory, _) = trio();
+    let (formation, _) = Locks::default()
+        .prepare(&roster, &inventory, slots([3, 0, 2, 0, 0]))
+        .unwrap();
+    let mut treasury = Treasury::from_validated(crate::treasury::Amount { gold: 10, metal: 2 }, 1);
+    let mut paid = 0;
+    for first in [true, false] {
+        let issued = award_once(
+            &mut paid,
+            1,
+            &mut roster,
+            &mut inventory,
+            &mut treasury,
+            &formation,
+            reward(d.key).unwrap(),
+            spec,
+        )
+        .unwrap();
+        assert_eq!(issued.is_some(), first);
+    }
+    assert_eq!(
+        treasury.balance(),
+        crate::treasury::Amount { gold: 23, metal: 2 }
+    );
+    assert_eq!(inventory.storage().len(), 1);
+    assert_eq!(
+        [1, 2, 3].map(|n| roster.hero(id(n)).unwrap().progress.total_experience()),
+        [400, 70, 70]
+    );
+}
