@@ -145,6 +145,7 @@ func _draw() -> void:
 	_flock(day)
 	if infirmary:
 		draw_texture_rect(AID, Rect2(603, 180, 98, 98), false, shade)
+		_aid_pennant(shade)
 		var pulse := 0.63 + 0.07 * sin(3.1 * _time) + 0.04 * sin(7.5 * _time)
 		draw_texture_rect(GLOW, Rect2(645, 222, 50, 50), false,
 				Color(EMBER, pulse * (1.0 - 0.78 * day)))
@@ -170,6 +171,33 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if _forge:
 		_wet_stone(day)
+
+
+func _aid_pennant(shade: Color) -> void:
+	# Continue the tent's ridge pole. Rain weighs down the free end.
+	var pin := Vector2(660, 154)
+	draw_line(pin, Vector2(660, 187), IRON, 4, true)
+	draw_line(pin, Vector2(660, 187), Color("ce945c") * shade, 1.8, true)
+	draw_circle(pin, 3.2, Color("f7c770") * shade)
+	var top := pin + Vector2(1, 5)
+	var hem := top + Vector2(0, 20)
+	var cross := Vector2.ZERO
+	for i in range(1, 9):
+		var t := i / 8.0
+		var ripple := sin(3.6 * _time - 5.4 * t)
+		var fall := 6.0 * _rain + 3.0 - 4.0 * _wind
+		var edge := pin + Vector2(1 + t * (31 + 6 * _wind), 5 + t * (fall + 4 * ripple))
+		var lower := edge + Vector2(0, 20 - 18 * t * t)
+		if i == 3:
+			cross = edge.lerp(lower, 0.5)
+		var green := Color("11473f").lerp(Color("53a389"), 0.48 + 0.37 * ripple)
+		draw_colored_polygon(PackedVector2Array([top, edge, lower, hem]), green * shade)
+		draw_line(top, edge, Color("ffdb91") * shade, 1.6, true)
+		draw_line(hem, lower, Color("112930") * shade, 1.8, true)
+		top = edge
+		hem = lower
+	for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+		draw_line(cross - axis * 5, cross + axis * 5, Color("fff3c9") * shade, 3, true)
 
 
 func _founder_board(shade: Color) -> void:
