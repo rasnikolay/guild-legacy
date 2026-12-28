@@ -4,6 +4,10 @@ const LINK := {"route_id":10,"difficulty":0,"grant_version":7,"index":0,"label":
 var _book = preload("res://journal/journal.tscn").instantiate()
 
 
+class EmptyGear extends Control:
+	func discard_sets() -> void: pass
+
+
 class EmptyBag extends Control:
 	func clear_storage() -> void: pass
 
@@ -108,7 +112,9 @@ func _run() -> void:
 	_receipt.name = "Receipt"
 	var bag := EmptyBag.new()
 	bag.name = "Bag"
-	for node in [home,_map,_receipt,_book,bag]:
+	var gear := EmptyGear.new()
+	gear.name = "Gear"
+	for node in [home,_map,_receipt,_book,bag,gear]:
 		_game.add_child(node)
 	for id in ["Progress","Ambience","Outdoors"]:
 		var node := Stub.new()
