@@ -1699,7 +1699,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	if former == "map" and next == "forge" and not _blade_trip.is_empty():
 		$Map.suspend_blade()
 	elif former == "map" and next != "map":
-		if not reset and next != "journal" and _forecast.is_empty() and not _chapter_trip.has("run") and answer.get("ok", false):
+		if not reset and not restore_shift and next != "journal" and _forecast.is_empty() and not _chapter_trip.has("run") and answer.get("ok", false):
 			_map_pair = $Map.selection()
 			if next == "home" and snapshot.get("briefing") is Dictionary:
 				_all_stage = "" if $Map._chapter.visible else snapshot.briefing.stage

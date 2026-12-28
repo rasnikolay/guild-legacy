@@ -2417,14 +2417,17 @@ func _shift_items(shift: Dictionary) -> Array:
 		return []
 	var items := []
 	var keys := []
+	if not _company.get("slots") is Array or _company.slots.size() != 5:
+		return []
 	for link in shift.compare:
 		for route in _routes:
 			if route.id != link.route_id or route.difficulty != link.difficulty:
 				continue
 			var index := int(link.index)
 			if (route.get("grant_version") != link.grant_version or not route.unlocked or route.get("active",false)
-					or route.key.is_empty() or index >= route.loot.size()):
+					or route.key.is_empty() or route.key in keys or index >= route.loot.size()):
 				return []
+			keys.append(route.key)
 			var loot: Dictionary = route.loot[index]
 			if loot.get("color") != link.color or loot.get("goal_key","").is_empty() or loot.goal_key in keys:
 				return []
@@ -2461,7 +2464,11 @@ func _can_choose_task() -> bool:
 
 
 func _choose_task(indices: Array, items: Array, side: int) -> void:
-	if not _places.tasks.visible or not _can_choose_task() or _places._context.slots != _party.slots:
+	if not _places.tasks.visible:
+		return
+	if not _can_choose_task() or _places._context.slots != _party.slots:
+		if _places._context.has("shift"):
+			show_error("Условия изменились. Откройте итоги заново.")
 		return
 	var home: Dictionary = _party._snapshot
 	var identities := []
@@ -2471,6 +2478,7 @@ func _choose_task(indices: Array, items: Array, side: int) -> void:
 		"side":side,"items":identities,"previous":_goal.duplicate(true)}
 	if _places._context.has("shift"):
 		_intent.shift = _places._context.shift
+		_intent.company_slots = _company.slots.duplicate()
 		if _shift_items(_intent.shift) != identities:
 			show_error("Запись изменилась. Откройте итоги заново.")
 			return
@@ -2500,7 +2508,7 @@ func _resume_task(intent: Dictionary) -> void:
 	var home: Dictionary = _party._snapshot
 	var same: bool = _can_choose_task() and home.campaign_id == intent.campaign and home.revision == intent.revision
 	if intent.has("shift"):
-		same = same and intent.items == _shift_items(intent.shift)
+		same = same and intent.company_slots == _company.get("slots") and intent.items == _shift_items(intent.shift)
 	var indices := _task_indices(intent.items) if same and _party.slots == intent.slots and _goal == intent.previous else []
 	if indices.size() == 2:
 		var chosen: int = indices[intent.side]
