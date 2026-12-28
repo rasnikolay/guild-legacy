@@ -59,7 +59,10 @@ func _ready() -> void:
 	_source.pressed.connect(_open_source)
 	_place(_go, Rect2(726, 634, 514, 58))
 	_go.clip_text = true
-	_go.pressed.connect(func(): proceed.emit(_step))
+	_go.pressed.connect(func():
+		if not _go.disabled and not _stale:
+			proceed.emit(_step)
+	)
 
 
 func _place(node: Control, rect: Rect2) -> void:
@@ -161,7 +164,10 @@ func _render(index: int) -> void:
 	var source: Dictionary = _step.source if _step.get("source") is Dictionary else {}
 	var kind: String = source.get("kind", "")
 	_source.visible = _step.kind != "find" and kind in ["route", "salvage", "node"]
-	_source.disabled = _stale
+	var busy: bool = p.get("return_step", {}).get("status") == "busy"
+	if busy:
+		_go.disabled = true
+	_source.disabled = _stale or busy
 	_source.text = {"route":"Источник на карте", "salvage":"Проверить разбор", "node":"К условию"}.get(kind, "")
 	_note.text = (p.busy_reason + " " + _step.reason + " " + str(source.get("text", ""))).strip_edges()
 	if _step.kind == "find" and kind != "route" and view.path.has("alternatives"):
@@ -177,7 +183,7 @@ func _render(index: int) -> void:
 
 
 func _open_source() -> void:
-	if _stale or not _source.is_visible_in_tree():
+	if _stale or _source.disabled or not _source.is_visible_in_tree():
 		return
 	var jump := _step.duplicate(true)
 	match jump.source.kind:

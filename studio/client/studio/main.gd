@@ -620,7 +620,8 @@ func _forecast_hero(id: String, room: int) -> void:
 
 func _path_hero(id: String, path_id: String) -> void:
 	$Progress.path_choices()[id] = path_id
-	_personal_trip = {"hero":id, "original":snapshot.hero_id, "run":_report_id, "remaining":$Receipt.income.remaining.has_focus()}
+	_personal_trip = {"hero":id, "original":snapshot.hero_id, "run":_report_id, "remaining":$Receipt.income.remaining.has_focus(),
+		"path_id":path_id, "action":$Receipt.expected_action(id, path_id)}
 	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
 	_send({"op":"progress"})
 
@@ -932,6 +933,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if _editing_set < 0:
 				_skill_return = ""
 			$Progress.present(answer.view, snapshot, target, _skill_goal.get("context", {}))
+			if former == "receipt" and target == "personal" and _personal_trip.has("path_id"):
+				$Progress.resume_path(_personal_trip.hero, _personal_trip.path_id, _personal_trip.action)
 			if former == "gear" and _editing_set >= 0:
 				$Progress.open_pairs(_editing_set)
 			if not _delayed_error.is_empty():

@@ -162,6 +162,22 @@ func _open_path() -> void:
 		invalidate_path()
 
 
+func resume_path(hero: String, id: String, expected: String) -> void:
+	if not _path.visible or _view.hero_id != hero or _path._step.get("path_id") != id:
+		show_error("Путь изменился. Обновите развитие героя.")
+		return
+	var path := preload("res://r02/progress/personal.gd").return_path(_view, id)
+	var step: Dictionary = path.get("return_step", {})
+	if expected.is_empty() or step.get("status") != "ready" or step.kind != "skill" or step.action_id != expected:
+		return
+	if _path._go.disabled or _path._step.kind != "skill" or _path._step.id != expected:
+		return
+	for action in _view.skills.actions:
+		if action.id == expected and action.get("available", false) and not action.key.is_empty():
+			_proceed(_path._step)
+			return
+
+
 func _close_path() -> void:
 	_path.hide()
 	$Page.show()

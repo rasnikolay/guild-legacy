@@ -7,6 +7,7 @@ signal path_requested(hero_id: String, path_id: String)
 const Personal := preload("res://r02/progress/personal.gd")
 var path_choices := {}
 var _path_id := ""
+var _running := false
 var _volley := preload("res://r02/map/volley.gd").new()
 var _inspect := Button.new()
 var _saved_scroll := 0
@@ -228,6 +229,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	$Center.show()
 	_show_order(view, active)
 	_workshop.visible = workshop and not active
+	_running = active
 	income.present(view, active)
 	_target = view.set_target if not active and view.get("set_target") is Dictionary else {}
 	_comparison.visible = not _target.is_empty()
@@ -406,12 +408,18 @@ func _show_battle(report: Variant, members: Array) -> void:
 		if _care.present(member, members, ticks):
 			_care_text.text = "Зал %d · %s" % [report.room, _care.caption]
 			_care_row.show()
-		_path.visible = member.get("path") is Dictionary and member.path.hero_id == member.hero_id
+		var preferred: String = path_choices.get(member.hero_id, "")
+		var stop: Variant = _attempt.get("until_personal")
+		if stop is Dictionary and stop.hero_id == member.hero_id:
+			preferred = stop.id
+		var path := Personal.return_path(member, preferred)
+		_path.visible = not path.is_empty()
 		if _path.visible:
-			var path := Personal.choose(member.path, path_choices.get(member.hero_id, ""))
 			_path_id = path.id
 			_path.text = "%s · при открытии осталось %d золота и %d металла" % [Personal.title(path), int(path.cost.gold), int(path.cost.metal)]
-			_path.tooltip_text = "Актуальная цена при открытии отчёта. Нажмите для пересчёта."
+			if path.has("return_step"):
+				_path.text = Personal.caption(path) + " · " + member.name
+			_path.tooltip_text = "%s · при открытии осталось %d золота и %d металла. Нажмите для пересчёта." % [Personal.title(path), int(path.cost.gold), int(path.cost.metal)]
 		_adjust.text = "Изменить строй или набор · " + member.name
 		_adjust.tooltip_text = "Тот же маршрут и сложность. Отправка отдельно."
 		_fill(_results, Decisions.comparison(_attempt, _person))
@@ -445,6 +453,7 @@ func _pick_person(index: int) -> void:
 		return
 	_person = index
 	_show_battle(_attempt.battle, _attempt.members)
+	_arrange_actions(_attempt.won, _attempt.get("has_find", true), _running)
 
 
 func _open_volley() -> void:
@@ -460,6 +469,16 @@ func _resume_volley() -> void:
 	$Center.show()
 	_inspect.grab_focus()
 	_scroll.set_deferred("scroll_vertical", _saved_scroll)
+
+
+func expected_action(hero: String, id: String) -> String:
+	for member in _attempt.get("members", []):
+		if member.hero_id == hero:
+			var path := Personal.return_path(member, id)
+			var step: Dictionary = path.get("return_step", {})
+			if step.get("status") == "ready" and step.kind == "skill":
+				return step.action_id
+	return ""
 
 
 func _remaining_path() -> void:
