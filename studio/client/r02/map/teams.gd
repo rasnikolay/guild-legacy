@@ -17,6 +17,11 @@ var _details: Array[RichTextLabel] = []
 var _route := {}
 var _roads: Array[Dictionary] = []
 var _road := OptionButton.new()
+var goals_enabled := false
+var _goals: Array[OptionButton] = []
+var _selected: Array[int] = [0, 0]
+var _goal_focus := -1
+var _second_road := -1
 var _student := OptionButton.new()
 var _past: Variant
 var _teams := []
@@ -63,6 +68,15 @@ func _ready() -> void:
 		column.add_theme_font_size_override("normal_font_size", 18)
 		column.focus_mode = FOCUS_ALL
 		_details.append(column)
+		var menu := OptionButton.new()
+		_place(menu, Rect2(60 + 590 * i, 374, 570, 44), 17)
+		menu.fit_to_longest_item = false
+		menu.clip_text = true
+		menu.accessibility_name = "Цель отряда " + ("А" if i == 0 else "Б")
+		menu.item_selected.connect(_change_goal.bind(i))
+		Interface.button(menu, "secondary")
+		_goals.append(menu)
+		menu.hide()
 		var button := Button.new()
 		_place(button, Rect2(60 + 325 * i, 618, 310, 60), 19)
 		button.text = "Оставить строй " + ("А" if i == 0 else "Б")
@@ -108,6 +122,8 @@ func reset() -> void:
 	_route = {}
 	_roads.clear()
 	_road.clear()
+	_second_road = -1
+	_clear_goals()
 	_student.clear()
 	_student.hide()
 	_past = null
@@ -152,8 +168,11 @@ func open(route: Dictionary, drafts: Array, people: Array, reason: String, origi
 		for road in _roads:
 			_road.add_item("Б · " + _caption(road))
 		_road.select(0)
+		_second_road = 0
 		_road.show()
 	_title.tooltip_text = _title.text
+	for i in 2:
+		_offer_goals(i)
 	_start.text = "Оба в фон ×2"
 	_start.visible = reason.is_empty()
 	_picture.present(_teams)
@@ -164,7 +183,75 @@ func open(route: Dictionary, drafts: Array, people: Array, reason: String, origi
 
 
 func choosing_option() -> bool:
-	return _road.get_popup().visible or _student.get_popup().visible
+	return (_road.get_popup().visible or _student.get_popup().visible
+			or _goals[0].get_popup().visible or _goals[1].get_popup().visible)
+
+
+func _clear_goals() -> void:
+	_goal_focus = -1
+	_start.tooltip_text = ""
+	_start.accessibility_description = ""
+	for i in 2:
+		_selected[i] = 0
+		_goals[i].clear()
+		_goals[i].hide()
+		_details[i].size.y = 168
+
+
+func _offer_goals(i: int) -> void:
+	var road := _path(i)
+	var menu := _goals[i]
+	menu.clear()
+	menu.hide()
+	_selected[i] = 0
+	_details[i].size.y = 168
+	if (not goals_enabled or preview_only or not _reason.is_empty()
+			or road.get("cleared") != true or road.get("unlocked") != true
+			or typeof(road.get("grant_version")) not in [TYPE_INT, TYPE_FLOAT]
+			or not road.get("loot") is Array or road.loot.is_empty()):
+		return
+	var side := "А" if i == 0 else "Б"
+	menu.add_item(side + " · Искать… (без цели)")
+	var available := false
+	for item in road.loot:
+		if not item is Dictionary or not item.has_all(["name", "quality", "stat", "chance"]):
+			menu.clear()
+			return
+		var index := menu.item_count
+		menu.add_item("%s · Искать %s · %s · %s · %s" % [side, item.name, item.quality, item.stat, item.chance])
+		menu.get_popup().set_item_tooltip(index, item.get("detail", ""))
+		if item.get("goal_key") is String and not item.goal_key.is_empty():
+			available = true
+		else:
+			menu.set_item_disabled(index, true)
+	if available:
+		menu.select(0)
+		menu.show()
+		_details[i].size.y = 116
+
+
+func _change_goal(index: int, i: int) -> void:
+	var menu := _goals[i]
+	if not menu.is_visible_in_tree() or menu.disabled or _selected[i] == index:
+		return
+	if _road.selected != _second_road or index != menu.selected or index < 0 or index >= menu.item_count or menu.is_item_disabled(index):
+		invalidate()
+		return
+	_selected[i] = index
+	_goal_focus = i
+	_token = ""
+	_next()
+
+
+func _matches_goal(row: Dictionary, i: int) -> bool:
+	var menu := _goals[i]
+	if menu.visible and (not goals_enabled or preview_only or menu.selected != _selected[i]):
+		return false
+	if _selected[i] == 0:
+		return not row.has("goal_index")
+	var road := _path(i)
+	return (menu.visible and row.get("route_id") == road.id and row.get("difficulty") == road.difficulty
+			and row.get("grant_version") == road.grant_version and row.get("goal_index") == _selected[i] - 1)
 
 
 func _caption(route: Dictionary) -> String:
@@ -182,7 +269,9 @@ func _change_road(index: int) -> void:
 		invalidate()
 		return
 	_token = ""
+	_second_road = index
 	_index = 1
+	_offer_goals(1)
 	_teams[1].erase("opening")
 	for i in 2:
 		_teams[i].erase("if_won")
@@ -206,6 +295,9 @@ func _next() -> void:
 		var request := {"op":"teams_preview", "key":_route.key, "slots":[_teams[0].slots.duplicate(), _teams[1].slots.duplicate()]}
 		if _path(1).key != _route.key:
 			request.second_key = _path(1).key
+		for i in 2:
+			if _selected[i] > 0:
+				request["goal_key" if i == 0 else "second_goal_key"] = _path(i).loot[_selected[i] - 1].goal_key
 		requested.emit(request)
 	else:
 		_controls(_reason)
@@ -215,6 +307,9 @@ func receive(op: String, data: Dictionary) -> void:
 	if not visible or op != _waiting:
 		return
 	_waiting = ""
+	if _road.selected != _second_road:
+		invalidate()
+		return
 	var route := _path(_index if op == "opening" else 0)
 	if _stale or Vector2i(int(data.get("route_id", -1)), int(data.get("difficulty", -1))) != Navigator.pair(route):
 		invalidate()
@@ -235,7 +330,7 @@ func receive(op: String, data: Dictionary) -> void:
 		return
 	for i in 2:
 		var row: Variant = data.teams[i]
-		if not row is Dictionary or row.get("slots") != _teams[i].slots or not row.get("reason") is String:
+		if not row is Dictionary or row.get("slots") != _teams[i].slots or not row.get("reason") is String or not _matches_goal(row, i):
 			invalidate()
 			return
 		if _road.visible and Vector2i(int(row.get("route_id", -1)), int(row.get("difficulty", -1))) != Navigator.pair(_path(i)):
@@ -473,16 +568,29 @@ func _controls(message: String, forecast := "") -> void:
 	_status_lines(message, forecast)
 	_back.disabled = not _waiting.is_empty()
 	_road.disabled = _back.disabled or _stale
+	var labels := PackedStringArray()
+	for menu in _goals:
+		menu.disabled = _road.disabled
+		if menu.visible:
+			menu.tooltip_text = menu.text
+			labels.append(menu.text)
+	_start.tooltip_text = "\n".join(labels)
+	_start.accessibility_description = _start.tooltip_text
 	for button in _pick:
 		button.disabled = _back.disabled or _stale
 	_start.disabled = _back.disabled or _stale or _token.is_empty()
 	if not _back.disabled:
-		Navigation.link([[_road, _back], _details, [_options[0], _outcome], [_options[1]], [_pick[0], _pick[1], _student, _start]])
-		_back.grab_focus()
+		Navigation.link([[_road, _back], _details, _goals, [_options[0], _outcome], [_options[1]], [_pick[0], _pick[1], _student, _start]])
+		if _goal_focus >= 0:
+			_goals[_goal_focus].grab_focus()
+			_goal_focus = -1
+		else:
+			_back.grab_focus()
 
 
 func invalidate(message := "Состав или условия изменились. Вернитесь к отряду.") -> void:
 	_stale = true
+	_clear_goals()
 	_token = ""
 	_picture.clear()
 	_people.clear()
@@ -502,6 +610,13 @@ func failed(message: String) -> void:
 func _confirm() -> void:
 	if not is_visible_in_tree() or _start.disabled or _token.is_empty() or not _waiting.is_empty():
 		return
+	if _road.selected != _second_road:
+		invalidate()
+		return
+	for i in 2:
+		if _goals[i].visible and (_goals[i].selected != _selected[i] or not goals_enabled or preview_only):
+			invalidate()
+			return
 	var key := _token
 	_token = ""
 	_waiting = "confirm"
