@@ -23,6 +23,7 @@ var _all_free: Button
 var _solo: Button
 var _stale := false
 var _people: Array = []
+var _occupied := []
 var _ids: Array = []
 var _chosen := ""
 var _locked := false
@@ -152,6 +153,7 @@ func discard() -> void:
 	_chosen = ""
 	_incoming = ""
 	_people = []
+	_occupied.clear()
 	_ids.clear()
 	slots = []
 
@@ -187,7 +189,9 @@ func configure(view: Dictionary, active: int, keep: bool) -> void:
 	if not keep or _locked or slots.size() != 5:
 		slots = initial.duplicate()
 	# В новых назначениях прежний строй может целиком находиться в пути.
+	_occupied.clear()
 	for run in view.get("runs", []):
+		_occupied.append_array(run.slots)
 		for i in slots.size():
 			if slots[i] in run.slots:
 				slots[i] = ""
@@ -424,9 +428,25 @@ func invalidate() -> void:
 func _free_ids() -> Array:
 	var result := []
 	for person in _people:
-		if person.has("items") and person.reason.is_empty():
+		if person.has("items") and person.reason.is_empty() and person.id not in _occupied:
 			result.append(person.id)
 	return result
+
+
+func only_free() -> Dictionary:
+	if _pending or _stale or _locked or _limit < 1 or slots.size() != 5 or not members().is_empty() or not retry_problem.is_empty():
+		return {}
+	var ids := _free_ids()
+	return _people[_ids.find(ids[0])] if ids.size() == 1 else {}
+
+
+func place_only(id: String) -> bool:
+	if id.is_empty() or only_free().get("id") != id:
+		return false
+	_choose_places([id])
+	_chosen = id
+	_incoming = ""
+	return true
 
 
 func _assemble(solo: bool) -> void:
@@ -439,6 +459,15 @@ func _assemble(solo: bool) -> void:
 		ids = [_chosen]
 	if ids.size() > _limit:
 		return
+	_choose_places(ids)
+	_render()
+	if solo:
+		_solo.grab_focus()
+	else:
+		_all_free.grab_focus()
+
+
+func _choose_places(ids: Array) -> void:
 	var draft := slots.duplicate()
 	for i in draft.size():
 		if draft[i] not in ids:
@@ -449,11 +478,6 @@ func _assemble(solo: bool) -> void:
 	slots = draft
 	retry_problem = ""
 	_result = "Строй подготовлен. Проверьте места перед отправкой."
-	_render()
-	if solo:
-		_solo.grab_focus()
-	else:
-		_all_free.grab_focus()
 
 
 func _accept_free() -> void:

@@ -32,6 +32,9 @@ var _repeat := RepeatPanel.new()
 var _preset := preload("res://r02/map/preset.gd").new()
 var _remember := Button.new()
 var _company := {}
+var _single := Button.new()
+var _single_id := ""
+var _ordinary_draft := false
 var _saved := {}
 var _review_stale := false
 var _modes := MenuButton.new()
@@ -129,7 +132,16 @@ func _ready() -> void:
 	_comparison.requested.connect(party_requested.emit)
 	_comparison.closed.connect(_close_comparison)
 	_style(%Company, false)
+	%Company.clip_text = true
 	%Company.pressed.connect(_open_party)
+	$Page.add_child(_single)
+	_single.position = Vector2(304, 23)
+	_single.size = Vector2(216, 52)
+	_single.clip_text = true
+	_single.add_theme_font_size_override("font_size", 16)
+	_style(_single, false)
+	_single.pressed.connect(_place_single)
+	_single.hide()
 	%Company.add_child(_crest)
 	_crest.position = Vector2(8, 10)
 	%Company.hide()
@@ -207,16 +219,21 @@ func _observe(id: String) -> void:
 	party_requested.emit({"op":"observe", "run_id":id})
 
 
-func refresh_live(home: Dictionary) -> void:
+func refresh_live(home: Dictionary, initial := false) -> void:
 	if _preset.visible:
 		_review_stale = true
 	var rows: Array = home.get("runs", [])
 	_nav.show_runs(rows)
 	var cycles := {}
 	for row in rows:
-		cycles[row.id] = int(row.get("cycle", 1))
-	if not _cycles.is_empty() and _cycles != cycles:
+		cycles[row.id] = [int(row.get("cycle", 1)), row.get("slots", []).duplicate()]
+	if not initial and _cycles != cycles:
 		_stale = true
+		if _single.visible:
+			var focused := _single.has_focus()
+			_refresh()
+			if focused and not %Company.disabled:
+				%Company.grab_focus()
 		if _party.visible or _comparison.visible:
 			_party.invalidate()
 		if _comparison.visible:
@@ -259,6 +276,9 @@ func selection() -> Vector2i:
 
 
 func discard() -> void:
+	_single.hide()
+	_single_id = ""
+	_ordinary_draft = false
 	_nav.present([], 0)
 	for card in _cards:
 		card.clear_picture()
@@ -305,7 +325,6 @@ func present(view: Dictionary) -> void:
 	_company = view.company if view.get("company") is Dictionary else {}
 	_remember.visible = view.get("preset_enabled", false) and not _company.is_empty()
 	$Page/Tempo/Summary.visible = not _remember.visible
-	$Page/Tempo/NewLabel.text = "Новое" if _remember.visible else "Новое подземелье"
 	var show_plan: bool = view.get("open_preset", false) and not _saved.is_empty() and _remember.visible
 	var restore := _editing if not _closing else -1
 	var panel := _reopen
@@ -321,6 +340,8 @@ func present(view: Dictionary) -> void:
 		_goal = {}
 	var selected := Vector2i(int(view.get("selected", 0)), int(view.get("selected_difficulty", 0)))
 	var repeat_view: Dictionary = view.retry if view.get("retry") is Dictionary else {}
+	if not keep:
+		_ordinary_draft = not show_plan and not view.has("retry_slots") and repeat_view.is_empty()
 	if keep:
 		selected = Navigator.pair(_routes[_selected])
 	elif not repeat_view.is_empty():
@@ -350,7 +371,7 @@ func present(view: Dictionary) -> void:
 	_research = view.focus if view.get("until_focus_enabled", false) and view.get("focus") is Dictionary else {}
 	if not keep or not _orders_enabled:
 		_order = {}
-	refresh_live(view)
+	refresh_live(view, true)
 	_message = view.get("message", "")
 	_routes = view.get("routes", []).duplicate(true)
 	if view.get("set_target") is Dictionary:
@@ -449,6 +470,34 @@ func _show_party() -> void:
 	_crest.present(ids)
 	%Company.text = "Выбрать отряд" if ids.is_empty() else "                  Отряд  %d / 3" % ids.size()
 	%Company.tooltip_text = "Приём героев, расстановка, наборы и обмен вещами"
+
+
+func _single_choice(blocked: bool) -> void:
+	var hero := {}
+	if _ordinary_draft and _live and %Company.visible and not _stale and not _retrying and not _routes.is_empty():
+		hero = _party.only_free()
+	_single_id = hero.get("id", "")
+	_single.visible = not _single_id.is_empty()
+	_single.disabled = blocked or not _single.visible
+	$Page/Tempo.offset_left = 536 if _single.visible else 454
+	$Page/Tempo/NewLabel.text = "Новое" if _remember.visible or _single.visible else "Новое подземелье"
+	if _single.visible:
+		%Company.text = "Отряд"
+		_single.text = "Поставить · %s\n%s" % [Party.PLACES[0], hero.name]
+		_single.tooltip_text = "%s · %s. Можно переставить в отряде. Отправка отдельно." % [hero.name, Party.PLACES[0]]
+	elif %Company.visible and _party.members().is_empty():
+		%Company.text = "Выбрать отряд"
+	%Company.size.x = 110 if _single.visible else 256
+
+
+func _place_single() -> void:
+	if not _ordinary_draft or not _single.is_visible_in_tree() or _single.disabled or _stale or _retrying or _pending or _closing:
+		return
+	if not _party.place_only(_single_id):
+		_refresh()
+		%Company.grab_focus()
+		return
+	_return_from_party()
 
 
 func compare(id: String, room := 1, report := false, expected := Vector2i(-1, -1)) -> void:
@@ -793,8 +842,11 @@ func _refresh() -> void:
 	_back.disabled = _closing or _sheet.visible or _pending
 	order.append_array(_nav.controls(blocked))
 	%Company.disabled = blocked
+	_single_choice(blocked)
 	if %Company.visible and not blocked:
 		order.append(%Company)
+		if _single.visible:
+			order.append(_single)
 	if not _loot.disabled:
 		order.append(_loot)
 	for button in _rates:
@@ -1141,6 +1193,8 @@ func _input(event: InputEvent) -> void:
 				_open_orders()
 			elif owner_control == _remember:
 				_edit_plan()
+			elif owner_control == _single:
+				_place_single()
 			elif owner_control == %Company:
 				_open_party()
 			elif owner_control == _loot:

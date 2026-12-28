@@ -97,6 +97,7 @@ func _run() -> void:
 	_check(panel.slots == ["","","","","2"], "Устаревший просмотр не должен менять расстановку")
 	_preview()
 	_volley()
+	await _quick_map()
 	panel.queue_free()
 	if not _failed:
 		print("GL_UI_PARTY_OK")
@@ -150,3 +151,61 @@ func _volley() -> void:
 	_check(panel.visible and panel._inspect.has_focus() and panel._request.slots == slots and panel._request.room == 2,
 		"Назад должен восстановить строй, зал и кнопку")
 	panel.queue_free()
+
+
+
+func _quick_map() -> void:
+	var screen = preload("res://r02/map/map.tscn").instantiate()
+	root.add_child(screen)
+	var sent := []
+	screen.party_requested.connect(func(request): sent.append(request))
+	screen.depart_requested.connect(func(key): sent.append(key))
+	var run := {"id":"81", "slots":["1","2","","",""], "title":"Путь", "room":1, "paused":false, "speed":2}
+	var route := {"id":0, "scene_id":0, "difficulty":0, "location_id":0, "location":"Двор",
+		"title":"Путь", "active":false, "key":"start", "unlocked":true, "cleared":true,
+		"wins":"1", "best":"", "detail":"", "loot":[], "start_speed":2}
+	var view := {"company":{"limit":3, "slots":run.slots.duplicate(), "heroes":[_hero("1"),_hero("2"),_hero("3")],
+		"recruits":[]}, "runs":[run], "routes":[route], "repeat_enabled":true, "preset_enabled":true,
+		"tempo":{"key":"tempo", "new_speed":1, "cleared_speed":2}}
+	screen.present(view)
+	await process_frame
+	var company: Button = screen.get_node("%Company")
+	var quick: Button = screen._single
+	var tempo: Control = screen.get_node("Page/Tempo")
+	_check(quick.is_visible_in_tree() and quick.text.contains("Участник 3") and quick.text.contains(Party.PLACES[0]),
+		"Пустой строй должен предложить единственного свободного и место")
+	_check(company.get_node(company.focus_next) == quick and screen._depart.disabled,
+		"Быстрый выбор должен идти после отряда до разрешения старта")
+	_check(company.get_rect().end.x < quick.position.x and quick.get_rect().end.x < tempo.position.x
+		and tempo.get_rect().end.x <= 1280, "Кнопки подготовки должны помещаться в строку")
+	quick.grab_focus()
+	var key := InputEventKey.new()
+	key.keycode = KEY_ENTER
+	key.pressed = true
+	screen._input(key)
+	_check(screen._party.slots == ["3","","","",""] and company.has_focus() and not quick.visible
+		and not screen._depart.disabled and screen._depart.text.contains("×2") and sent.is_empty(),
+		"Enter должен изменить только черновик и вернуть фокус к отряду")
+	company.pressed.emit()
+	screen._party._places[4].pressed.emit()
+	screen._party.leave()
+	_check(screen._party.slots == ["","","","","3"] and sent.is_empty(), "До отправки место можно изменить")
+	screen._mode(0)
+	_check(sent == [{"op":"depart", "key":"start", "slots":["","","","","3"], "background":true}],
+		"Только явный выбор фона должен передать изменённые места без темпа других групп")
+	sent.clear()
+	screen.present(view)
+	quick.grab_focus()
+	screen.refresh_live({"runs":[]})
+	quick.pressed.emit()
+	_check(not quick.visible and company.has_focus() and screen._party.members().is_empty() and sent.is_empty(),
+		"Смена состава должна снять прежнее предложение без назначения")
+	view.retry_slots = ["","","","",""]
+	screen.present(view)
+	_check(not quick.visible, "Восстановленный строй нельзя подменять быстрым выбором")
+	view.erase("retry_slots")
+	view.company.slots = ["","","","",""]
+	view.runs = []
+	screen.present(view)
+	_check(not quick.visible, "При нескольких свободных героях нужен явный выбор")
+	screen.queue_free()
