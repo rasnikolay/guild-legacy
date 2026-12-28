@@ -28,14 +28,29 @@ func _fresh() -> Dictionary:
 	return view
 
 
+func _read_book(rows: Array) -> void:
+	_game.reply = JSON.stringify({"ok":true,"page":"journal","home":_home(""),"view":rows})
+	_game._process(0)
+
+
 func _inspect_book() -> bool:
-	_game._show_page("journal",{"home":_home(""),"view":_entries_for_test()})
-	if _book._compare.visible or _book._stamp.visible:
+	var result := _loss()
+	result.merge({"won":true,"journal_id":"supply","title":"Образец","find_id":"9","has_find":false,
+		"room":3,"route_id":10,"grant_version":7,"slot":2},true)
+	result.battle.room = 3
+	result.battle.hero_hp = 8
+	result.battle.reason = ""
+	result.members[0].hero_hp = 8
+	_game._show_page("receipt",{"home":_home(""),"view":result})
+	_receipt._journal.pressed.emit()
+	if _game.calls != [{"op":"journal"}]:
 		return false
-	_book._rows[1].grab_focus()
+	_read_book(_entries_for_test())
+	if _book._current != 1 or not _book._rows[1].has_focus() or not _book._stamp.visible:
+		return false
 	_book._compare.pressed.emit()
 	_book._compare.pressed.emit()
-	if _game.calls != [{"op":"map"}] or not _book._stamp.visible:
+	if _game.calls != [{"op":"journal"},{"op":"map"}]:
 		return false
 	_reply("map",_home(""),_fresh())
 	if not _map._places.visible or _map._places._selected != 1 or not _map._goal.is_empty() or _map.selection() != Vector2i(4,0):
@@ -43,13 +58,18 @@ func _inspect_book() -> bool:
 	if not _book._entries.is_empty() or _book._stamp.visible:
 		return false
 	_key(KEY_ESCAPE)
-	if _game.calls != [{"op":"map"},{"op":"journal"}]:
+	if _game.calls != [{"op":"journal"},{"op":"map"},{"op":"journal"}]:
 		return false
 	var rows := _entries_for_test()
 	rows.reverse()
-	_game.reply = JSON.stringify({"ok":true,"page":"journal","home":_home(""),"view":rows})
-	_game._process(0)
-	return _book._current == 0 and _book._compare.has_focus() and _game.calls.size() == 2
+	_read_book(rows)
+	if _book._current != 0 or not _book._compare.has_focus():
+		return false
+	_key(KEY_ESCAPE)
+	if _game.calls != [{"op":"journal"},{"op":"map"},{"op":"journal"},REPORT]:
+		return false
+	_reply("receipt",_home(""),result)
+	return _receipt._journal.has_focus() and _game.calls.size() == 4
 
 
 func _invalid_link(reason: String) -> bool:
@@ -67,6 +87,12 @@ func _invalid_link(reason: String) -> bool:
 
 
 func _changed_campaign() -> bool:
+	_game._show_page("journal",{"home":_home(""),"view":_entries_for_test()})
+	_book._rows[1].grab_focus()
+	_book._compare.pressed.emit()
+	if not _game._journal_bookmark.has("link"):
+		return false
+	_game.pending = ""
 	_game._show_page("journal",{"home":_home(""),"view":[{"id":"other","title":"Запись"}]},true)
 	return _game._journal_bookmark.is_empty() and not _book._stamp.visible and not _book._compare.visible and _book._source.item_count == 0 and _book._rows[0].has_focus()
 
@@ -87,6 +113,7 @@ func _run() -> void:
 		_game.add_child(node)
 	root.add_child(_game)
 	_game._screens.journal = _book
+	_receipt.journal_requested.connect(_game._journal_from_report)
 	_book.compare_requested.connect(_game._journal_compare)
 	_book.close_requested.connect(_game._leave)
 	await process_frame
