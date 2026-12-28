@@ -519,10 +519,11 @@ func present(view: Dictionary) -> void:
 	_finished = bool(view.finished)
 	var selected := 0 if _finished else int(view.selected)
 	_scenery(_tick)
-	_member_status(view, _tick)
-	_target_status(view.targets, selected, _tick)
 	var events: Array = view.get("events", []) if previous >= 0 else []
 	var impacts := Impacts.collect(events, previous, next_tick, _members, _targets)
+	Contact.match_guards(impacts, view, _members)
+	_member_status(view, _tick)
+	_target_status(view.targets, selected, _tick)
 	for i in events.size():
 		var event: Dictionary = events[i]
 		if int(event.get("tick", -1)) < previous or int(event.tick) >= next_tick:

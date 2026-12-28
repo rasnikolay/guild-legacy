@@ -2,6 +2,7 @@ extends Node2D
 
 # One node per (actor_id, action_id, victim_id). Geometry freezes at the first drawn
 # contact, so another physics pulse cannot erase it or drag its sparks.
+const Marks := preload("res://r02/insignia/marks.gd")
 const Company := preload("res://r02/insignia/company.gd")
 const Mend := preload("res://r02/field/mend.gd")
 const SchoolFX := preload("res://r02/field/school_fx.gd")
@@ -64,6 +65,56 @@ var _tip: Vector2
 var _axis: Vector2
 
 
+# Field уже сверил группу, попытку, зал и места. Проверяем переход
+# от готовой связки к расходу по тому же герою до обновления его позы.
+static func match_guards(impacts: Dictionary, view: Dictionary, members: Dictionary) -> void:
+	var seen := {}
+	for hit: Dictionary in impacts.values():
+		if hit.attack != "counter" or hit.get("threat") != "flank":
+			continue
+		var victim := int(hit.victim_id)
+		var first := not seen.has(victim)
+		seen[victim] = true
+		if not hit.has("pair_blocked"):
+			continue
+		var owner = members[victim]
+		if (not first or owner._spent or owner._pair != Marks.texture("guard") or owner.hero_id.is_empty()
+				or not _guard_matches(hit, view, owner.hero_id)):
+			hit.erase("pair_blocked")
+
+
+static func _guard_matches(hit: Dictionary, view: Dictionary, hero: String) -> bool:
+	var run: Dictionary = view.get("run", {})
+	if (not run.get("attempt_id") is String or run.attempt_id.is_empty()
+			or not run.has_all(["id", "cycle", "room"]) or not view.get("heroes") is Array
+			or typeof(hit.pair_blocked) not in [TYPE_INT, TYPE_FLOAT] or hit.pair_blocked not in [1, 2, 3]):
+		return false
+	var remaining := int(hit.get("blocked", 0))
+	var raw: Variant = hit.get("raw_damage")
+	if (typeof(raw) not in [TYPE_INT, TYPE_FLOAT] or raw != int(raw)
+			or remaining + hit.get("damage", 0) > raw):
+		return false
+	for key in ["brace_blocked", "cover_blocked", "formation_blocked"]:
+		var part: Variant = hit.get(key, 0)
+		if typeof(part) not in [TYPE_INT, TYPE_FLOAT] or part < 0 or part != int(part):
+			return false
+		remaining -= int(part)
+	if remaining < hit.pair_blocked:
+		return false
+	var found := false
+	for row: Dictionary in view.heroes:
+		if row.hero_id != hero and row.actor_id != hit.victim_id:
+			continue
+		if (found or row.hero_id != hero or row.actor_id != hit.victim_id
+				or row.get("pair") != "guard" or row.get("pair_spent") != true
+				or row.get("pair_blocked") != hit.pair_blocked
+				or typeof(row.get("blocked")) not in [TYPE_INT, TYPE_FLOAT]
+				or row.blocked != int(row.blocked) or row.blocked < hit.blocked):
+			return false
+		found = true
+	return found
+
+
 func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	action_id = int(event.action_id)
 	actor_id = int(event.actor_id)
@@ -85,7 +136,7 @@ func configure(event: Dictionary, primary: int, assault: bool) -> void:
 	if event.attack == "counter":
 		_threat = str(event.get("threat", ""))
 		if _threat == "flank":
-			pair_blocked = clampi(int(event.get("pair_blocked", 0)), 0, 3)
+			pair_blocked = int(event.get("pair_blocked", 0))
 		if int(event.get("raw_damage", 0)) > 0:
 			_blocked_fraction = clampf(float(event.get("blocked", 0)) / float(event.raw_damage), 0.0, 1.0)
 	heavy = event.attack == "power_strike" or _threat == "heavy"
