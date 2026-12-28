@@ -5,6 +5,7 @@ const Marks := preload("res://r02/insignia/marks.gd")
 const Overview := preload("res://r02/receipt/overview.gd")
 var _overview := Overview.new()
 var adjust_origin := {}
+var escort_origin := {}
 var _cover_choice := {}
 var _quick := {}
 var _details := Button.new()
@@ -650,6 +651,9 @@ static func _can_train(view: Dictionary, hero_id: String) -> bool:
 
 
 func _show_order(view: Dictionary, active: bool) -> void:
+	escort_origin = {}
+	if not active and view.get("receipt_home") is Dictionary and not view.get("set_target") is Dictionary:
+		escort_origin = preload("res://r02/receipt/escort.gd").origin(view,view.receipt_home)
 	for child in _order.get_children():
 		_order.remove_child(child)
 		child.queue_free()
@@ -1612,6 +1616,9 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 	actions.append(_back)
 	if _details.visible:
 		actions.append(_details)
+	if not escort_origin.is_empty():
+		_retry.text = "Выбрать охрану"
+		_retry.tooltip_text = "Сравнить варианты для прежнего строя. Выбор и отправка отдельно."
 	actions.append(_retry)
 	if _gear.visible:
 		actions.append(_gear)

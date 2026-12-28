@@ -1571,6 +1571,24 @@ func _preset_closed() -> void:
 		_focus_selection()
 
 
+func inspect_escort(origin: Dictionary, retry: Dictionary) -> bool:
+	if (_stale or _pending or _closing or not _retrying or _retry_attempt != origin.attempt_id
+			or not _orders_enabled or _order_button.disabled or not _order_button.is_visible_in_tree()
+			or not _order.is_empty() or not _set_target.is_empty() or _party.slots != origin.slots
+			or _party._snapshot.get("campaign_id") != origin.campaign_id or _party._snapshot.get("revision") != origin.revision
+			or retry.get("reason") != "" or not retry.get("goal_key") is String or _routes.is_empty()):
+		return false
+	var route: Dictionary = _routes[_selected]
+	var index := _goal_index(route)
+	if (route.id != origin.route_id or route.difficulty != origin.difficulty
+			or route.get("grant_version") != origin.grant_version
+			or retry.goal_key != (route.loot[index].goal_key if index >= 0 else "")):
+		return false
+	_order_return = true
+	_open_orders()
+	return _pending
+
+
 func _open_orders() -> void:
 	if _order_button.disabled or not _order_button.visible or _refresh_before("orders"):
 		return
@@ -1628,6 +1646,11 @@ func receive_orders(view: Dictionary) -> void:
 		keys.append(row.key)
 		targets.append([row.id,row.protected_hero_id])
 	if command.is_empty():
+		if _order_return and not view.orders.any(func(row):
+			return (row.id == "escort" and row.allowed == true and not row.key.is_empty()
+				and keys.count(row.key) == 1 and targets.count([row.id,row.protected_hero_id]) == 1)):
+			show_error("Охрана для этого строя сейчас недоступна.")
+			return
 		$Page.hide()
 		_orders.open(view.orders, _company.heroes, _routes[_selected])
 		return

@@ -25,6 +25,8 @@ var _report_id := ""
 var _journal_bookmark := {}
 var _journal_report := {}
 var _peer_report := {}
+const Escort := preload("res://r02/receipt/escort.gd")
+var _escort_trip := {}
 var _from_reports := false
 const Reports := preload("res://studio/reports.gd")
 var _shift := {}
@@ -169,7 +171,7 @@ func _ready() -> void:
 		_remaining = $Receipt.remaining.duplicate(true)
 		_send({"op":"map"})
 	)
-	$Receipt.retry_requested.connect(_navigate.bind("map"))
+	$Receipt.retry_requested.connect(_retry_from_report)
 	$Fight.finish_requested.connect(_finish)
 	$Fight.failed.connect(_battle_failed)
 	if not ClassDB.class_exists(&"GuildStudio"):
@@ -525,6 +527,12 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		if not _escort_trip.is_empty() and op in ["report","map"]:
+			_escort_trip = {}
+			if page == "map" and op == "report":
+				_delayed_error = last_error
+				_send({"op":"home"})
+				return
 		if not _pair_trial.is_empty() and not answer.has("home") and op in ["gear","loadout_preview","confirm"]:
 			_pair_trial.stale = true
 			_send({"op":"progress"})
@@ -617,6 +625,32 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if op == "report" and not _escort_trip.is_empty() and page in ["receipt","map"]:
+		if (destination != "receipt" or answer.get("running",false)
+				or answer.home.get("campaign_id") != _escort_trip.campaign_id
+				or answer.view.get("run_id") != _escort_trip.run_id or not _same_attempt(_escort_trip,answer.view)
+				or answer.view.get("assignment_id") != _escort_trip.run_id
+				or answer.view.get("find_id") != _escort_trip.find_id
+				or answer.view.get("protected_hero_id") != _escort_trip.protected_hero_id
+				or answer.view.get("escort_failed") != _escort_trip.escort_failed
+				or answer.view.get("grant_version") != _escort_trip.grant_version):
+			_escort_trip = {}
+			_delayed_error = "Исходная попытка больше недоступна. Проверьте итоги во дворе."
+			_send({"op":"home"})
+			return
+		if page == "receipt":
+			answer.view.receipt_home = answer.home
+			if not answer.view.get("set_target") is Dictionary and Escort.origin(answer.view,answer.home) == _escort_trip:
+				_send({"op":"map"})
+				return
+			_escort_trip = {}
+			_delayed_error = "Условия изменились. Проверьте новый итог."
+	if page == "receipt" and destination == "map" and not _escort_trip.is_empty():
+		if Escort.origin($Receipt._attempt,answer.home) != _escort_trip:
+			_escort_trip = {}
+			_delayed_error = "Сведения о вылазке изменились. Проверьте итоги во дворе."
+			_send({"op":"home"})
+			return
 	if page == "map" and destination == "map" and op == "set_tempo" and _source_trip.get("checked",false) and _source_trip.has("pair_plan"):
 		var fresh := SourceTrip.after_tempo(_source_trip.pair_plan,snapshot,answer.home,answer.view)
 		_source_trip.checked = false
@@ -1593,6 +1627,20 @@ func _finish() -> void:
 	_send({"op":"finish","key":_ticket})
 
 
+func _retry_from_report() -> void:
+	if $Receipt.escort_origin.is_empty():
+		_navigate("map")
+		return
+	if (page != "receipt" or pending not in ["","settle"] or not _after_settle.is_empty()
+			or _closing or $Receipt.escort_origin.run_id != _report_id
+			or Escort.origin($Receipt._attempt,snapshot) != $Receipt.escort_origin):
+		$Receipt.show_error("Откройте свежий итог для сравнения заказов.")
+		return
+	_escort_trip = $Receipt.escort_origin.duplicate(true)
+	_receipt_scroll = $Receipt.get_node("%Scroll").scroll_vertical
+	_send({"op":"report","run_id":_report_id})
+
+
 func _peer_from_report() -> void:
 	var row: Dictionary = $Receipt._attempt
 	var link: Dictionary = $Receipt.peer_link(row)
@@ -1680,6 +1728,13 @@ func _leave() -> void:
 			_delayed_error = "Исходная попытка больше недоступна. Проверьте итоги во дворе."
 			_send({"op":"home"})
 		return
+	if page == "map" and not _escort_trip.is_empty():
+		if snapshot.get("campaign_id") == _escort_trip.campaign_id:
+			_send({"op":"report","run_id":_escort_trip.run_id})
+		else:
+			_escort_trip = {}
+			_send({"op":"home"})
+		return
 	if page == "map" and not $Map._separate.is_empty():
 		var series: Dictionary = $Map._separate.source
 		if snapshot.get("reports",[]).any(func(row): return row.get("id") == series.assignment_id and row.get("attempt_id") == series.attempt_id):
@@ -1752,6 +1807,9 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	var escort_return := not reset and former == "map" and next == "receipt" and not _escort_trip.is_empty()
+	if reset or next != "map":
+		_escort_trip = {}
 	if reset or next not in ["gear","progress"]:
 		_pair_trial = {}
 	var restore_shift: bool = (not reset and former == "map" and next == "home"
@@ -2093,6 +2151,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				else:
 					$Receipt.show_error("Исходная попытка или вещь изменилась.")
 				_workshop_report = {}
+			if escort_return:
+				$Receipt._retry.grab_focus()
+				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical",_receipt_scroll)
 			if back_to_find and $Receipt._metal.is_visible_in_tree():
 				$Receipt._metal.grab_focus()
 				$Receipt.get_node("%Scroll").set_deferred("scroll_vertical",_receipt_scroll)
@@ -2242,6 +2303,11 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_leave()
 					return
 			$Map.present(answer.view)
+			if former == "receipt" and not _escort_trip.is_empty():
+				if not _same_attempt(_escort_trip,answer.view.get("retry")) or not $Map.inspect_escort(_escort_trip,answer.view.retry):
+					$Map.show_error("Нет свежего выбора для прежнего строя. Проверьте путь и участников.")
+					$Map._back.grab_focus()
+				return
 			if not _shift.is_empty():
 				if not $Map.inspect_shift(_shift):
 					_shift = {}
