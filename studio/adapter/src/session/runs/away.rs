@@ -83,10 +83,7 @@ impl Live {
         Ok(live)
     }
     pub(in crate::session) fn held_opening(&self) -> Option<u64> {
-        self.catch
-            .as_ref()
-            .filter(|_| self.storage_hold)
-            .map(|c| c.at)
+        self.catch.as_ref().map(|c| c.at)
     }
 
     // Перечитанная разгрузка могла пройти до потери ответа. В обоих случаях
@@ -278,21 +275,29 @@ impl Live {
         work.draft = Some(draft);
         Ok(None)
     }
+    // До подтверждения записи сохраняем исходное время входа. На отказе
+    // переносим только его: черновик и курсоры будут восстановлены с основы.
+    fn stage_portion(&mut self, s: &State, flush: bool) -> Result<Option<State>, String> {
+        let Some(mut work) = self.catch.take() else {
+            return Ok(None);
+        };
+        let saved = self.portion(s, &mut work, flush)?;
+        self.catch = Some(work);
+        Ok(saved)
+    }
 }
 impl Session {
     pub(in crate::session) fn catch_up(&mut self, flush: bool) -> Result<Value, String> {
-        if !(flush && self.prefix.is_empty())
-            && let Some(mut work) = self.live.catch.take()
-        {
-            match self.live.portion(&self.state, &mut work, flush) {
+        if !(flush && self.prefix.is_empty()) {
+            match self.live.stage_portion(&self.state, flush) {
                 Ok(Some(saved)) => {
                     let more = more(&saved);
                     self.persist(saved)?;
-                    if more {
-                        self.live.catch = Some(work);
+                    if !more {
+                        self.live.catch = None;
                     }
                 }
-                Ok(None) => self.live.catch = Some(work),
+                Ok(None) => {}
                 Err(error) => {
                     self.live = Live::restore(&self.state)?;
                     return Err(self.storage_error(error));
@@ -408,5 +413,98 @@ mod tests {
                 .confirmed_through(),
             102
         );
+    }
+}
+
+#[cfg(test)]
+mod first_portion {
+    use super::super::groups::away_order;
+    use super::*;
+    use crate::{
+        session::storage,
+        store::{NO_SPACE, encode_commit, outcome_reserve},
+        wire::{decode, encode},
+    };
+    use guild_systems::{
+        ids::ItemId,
+        inventory::{Inventory, IssuedItem, Item, ItemDef, ItemSpec, Quality, Source},
+        salvage::Review,
+    };
+
+    #[test]
+    fn первая_порция_после_отказа_должна_дойти_до_времени_входа_ровно_раз() {
+        let mut base = away_order();
+        base.trails.playback = Some(Playback {
+            speed: guild_systems::tempo::Speed::Normal,
+            paused: false,
+        });
+        let fill = |count: usize, extra: u32| {
+            let mut s = base.clone();
+            let mut stock = s.inventory.storage().to_vec();
+            for i in 0..count {
+                let issued = IssuedItem {
+                    id: ItemId::new(1_000_000 + i as u128).unwrap(),
+                    source: Source::Legacy,
+                    spec: ItemSpec {
+                        def: ItemDef::LegacyBlade,
+                        base: 3,
+                        quality: Quality::Gray,
+                        property: None,
+                    },
+                };
+                stock.push(Item::restore(issued, 0, false).unwrap());
+            }
+            s.inventory = Inventory::restore(
+                ItemId::new(10u128.pow(7 + extra)).unwrap(),
+                base.inventory.heroes().map(|(h, e)| (h, e.clone())),
+                stock,
+            )
+            .unwrap();
+            s
+        };
+        let limit = guild_profiles::MAX_BYTES - outcome_reserve(&base);
+        let two = encode(&fill(2, 0)).unwrap().len();
+        let width = encode(&fill(3, 0)).unwrap().len() - two;
+        let s = fill(2 + (limit - two) / width, ((limit - two) % width) as u32);
+        let bytes = encode(&s).unwrap();
+        assert_eq!(bytes.len(), limit);
+        let mut live = Live::after_write_error(&s, Some(101)).unwrap();
+        let draft = live.stage_portion(&s, false).unwrap().unwrap();
+        assert_eq!(draft.active, s.active);
+        assert!(draft.run().unwrap().tick > 0);
+        let error = encode_commit(&s, &bytes, &draft).unwrap_err();
+        assert_eq!(error, NO_SPACE);
+        let saved = decode(&bytes).unwrap();
+        assert!(storage::confirmed(&s, &saved, &error));
+        let mut restored = Live::after_write_error(&saved, live.held_opening()).unwrap();
+        restored.storage_hold = true;
+        assert!(!restored.waiting());
+        let ids = saved
+            .inventory
+            .storage()
+            .iter()
+            .rev()
+            .take(32)
+            .map(Item::id)
+            .collect::<Vec<_>>();
+        let review = Review::new(&saved, &ids).unwrap();
+        let mut freed = saved
+            .apply(saved.revision, Command::Salvage(Box::new(review)))
+            .unwrap()
+            .unwrap();
+        storage::hold(&mut freed).unwrap();
+        let compact = encode_commit(&saved, &bytes, &freed).unwrap();
+        let ready = storage::resume(&freed, &decode(&compact).unwrap())
+            .unwrap()
+            .unwrap();
+        let compact = encode_commit(&freed, &compact, &ready).unwrap();
+        restored.storage_hold = false;
+        assert!(restored.waiting());
+        let end = restored.stage_portion(&ready, false).unwrap().unwrap();
+        let end = decode(&encode_commit(&ready, &compact, &end).unwrap()).unwrap();
+        assert_eq!(end.run(), draft.run());
+        assert_eq!(end.treasury, ready.treasury);
+        assert_eq!(end.trails.company.series, draft.trails.company.series);
+        assert!(!Live::after_write_error(&end, Some(101)).unwrap().waiting());
     }
 }

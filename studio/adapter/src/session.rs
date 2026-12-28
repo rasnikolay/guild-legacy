@@ -1161,7 +1161,8 @@ impl Session {
             match self.store.read() {
                 Ok(Some(saved)) => {
                     let full = storage::confirmed(&self.state, &saved, &error);
-                    let opening = opening.filter(|_| saved == self.state || saved == next);
+                    let opening =
+                        opening.filter(|_| saved == self.state || (held && saved == next));
                     let message = recover_write(&mut self.state, &next, saved);
                     self.live =
                         runs::Live::after_write_error(&self.state, opening).unwrap_or_else(|_| {
