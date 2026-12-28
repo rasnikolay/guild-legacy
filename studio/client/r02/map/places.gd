@@ -446,7 +446,10 @@ func _show_facts(route: Dictionary) -> void:
 	var comparison := preload("res://r02/map/loot_sources.gd").compare(_routes,route,_context)
 	if not comparison.is_empty():
 		var item: Dictionary = route.loot[comparison.index]
-		_line("%s · %d%% за победу" % [item.name,item.percent],GOLD,"focus",true)
+		var old := _positive_number(item.get("normal_percent")) if not base.is_empty() else 0
+		var chance := _amount(item.percent,old if old > 0 and old <= 100 and old != item.percent else null)
+		var prefix := "Цель · " if _context.get("protected_pair") == Navigator.pair(route) else ""
+		_line("%s%s · %s%% за победу" % [prefix,item.name,chance],GOLD,"focus",true)
 	var risk: Variant = route.get("risk")
 	if risk is Dictionary and risk.has("final_shield") and risk.has("hp_bonus_percent"):
 		_line("Условия пути" if base.is_empty() else "Что изменится · к обычной",GOLD,"danger")

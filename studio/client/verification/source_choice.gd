@@ -35,6 +35,22 @@ func _offer() -> bool:
 	return _map.selection() == Vector2i(10,0) and _map._goal_index(view.routes[2]) < 0 and not _map._order_button.visible and _calls.is_empty()
 
 
+func _priority() -> bool:
+	var routes: Array = _options().routes
+	for route in routes:
+		var second: Dictionary = route.loot[0].duplicate(true)
+		route.loot[0].percent = 100 - second.percent
+		second.goal_key += "-second"
+		for link in second.alternatives:
+			link.index = 1
+		route.loot.append(second)
+	var origin := {"protected_pair":Vector2i(4,0),"protected_index":0}
+	for row in routes:
+		if Sources.compare(routes,row,{}).get("index") != 1 or Sources.compare(routes,row,origin).get("index") != 0:
+			return false
+	return true
+
+
 func _exclude() -> bool:
 	for reason in ["unlocked","key","location_id","link","order"]:
 		var view := _options()
@@ -88,7 +104,9 @@ func _run() -> void:
 	_map.party_requested.connect(func(command): _calls.append(command))
 	_map.depart_requested.connect(func(key): _calls.append(key))
 	await process_frame
-	if not _exclude():
+	if not _priority():
+		push_error("Приоритет выбранной вещи выше разницы шансов")
+	elif not _exclude():
 		push_error("Нет подтверждённой альтернативы для вещи")
 	elif not _targets():
 		push_error("Выбранный источник должен использовать свой ключ и цену")

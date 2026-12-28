@@ -36,6 +36,7 @@ static func compare(routes: Array, current: Dictionary, context: Dictionary) -> 
 	var marked: int = context.get("protected_index",-1)
 	var best := {}
 	var spread := -1
+	var minimum := 101
 	for i in current.get("loot",[]).size():
 		if not _available(current,i):
 			continue
@@ -64,7 +65,9 @@ static func compare(routes: Array, current: Dictionary, context: Dictionary) -> 
 				high = maxi(high,chance)
 				relevant = relevant or (origin == Navigator.pair(route) and marked == link.index)
 				break
-		if relevant and different and high - low > spread:
+		# При одинаковой разнице показываем более редкую вещь, если цель ещё не выбрана.
+		if relevant and different and (high - low > spread or (high - low == spread and low < minimum)):
+			minimum = low
 			best = {"index":i,"rows":rows}
 			spread = high - low
 	return best
