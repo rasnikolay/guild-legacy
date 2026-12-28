@@ -211,6 +211,13 @@ func _ready() -> void:
 	_display()
 
 
+func _process(_delta: float) -> void:
+	# При keep размер Viewport может остаться прежним, хотя окно стало шире.
+	var window := _layout.window
+	if window != null and (_layout.physical != window.size or _layout.zoom != window.content_scale_factor):
+		_layout.update()
+
+
 func _setup(button: Button, box: Rect2, handler: Callable) -> void:
 	_board.add_child(button)
 	button.position = box.position
@@ -465,7 +472,10 @@ func present(view: Dictionary, origin := {}) -> void:
 		_offsets[_slot] = _indices[_slot]
 	elif not first:
 		var retained := _find(selected_id)
-		if retained and previous == _equip and from_stock and not _stock:
+		if not retained and _catalog.full and from_stock and not selected_id.is_empty():
+			_blank = true
+			target = _filter
+		elif retained and previous == _equip and from_stock and not _stock:
 			# Стрелка вправо после обмена возвращает к прежней вещи.
 			var old_index := _index_of(_items(), _worn_id)
 			if old_index >= 0:
@@ -1174,7 +1184,14 @@ func _catalog_key(event: InputEventKey, focused: Control) -> bool:
 	var index := _rows.find(focused)
 	if event.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
 		if index >= 0:
-			_catalog.held = _rows[index]._item.id
+			var id: String = focused._item.get("id","")
+			if id.is_empty() or not _catalog.by_id.has(id) or not _catalog.accepts(_catalog.by_id[id]):
+				_filter.grab_focus()
+				return true
+			if not _catalog.held.is_empty() and id != _catalog.held:
+				_restore()
+				return true
+			_catalog.held = id
 			_board.result = ""
 			_pick(_rows[index]._item)
 			_display()

@@ -2,6 +2,7 @@ extends RefCounted
 
 # Две сетки на одном наборе кнопок. При смене ширины остаются фокус,
 # удерживаемая вещь и открытая панель, меняется только геометрия.
+const Row := preload("res://r02/gear/row.gd")
 var host: Control
 var window: Window
 var saved: Vector2i
@@ -114,8 +115,21 @@ func arrange() -> void:
 		place(g._rows[i],Rect2(8+col*54,554+row*53,48,47) if narrow
 			else Rect2(490+col*55,176+row*55,47,47))
 	if stock.full:
-		if not stock.reveal(g._selected_id): stock.start -= stock.start%stock.count
+		# При смене размера страницы прежняя кнопка получит новый ID.
+		var focused := host.get_viewport().gui_get_focus_owner()
+		var in_grid: bool = focused is Row and focused in g._rows
+		var id: String = g._selected_id
+		if in_grid and stock.held.is_empty():
+			id = focused._item.get("id","")
+		var found: bool = stock.reveal(id)
+		if not found: stock.start -= stock.start%stock.count
 		g._grid()
+		if in_grid:
+			var index: int = g._index_of(stock.rows,id) - stock.start
+			if found and index >= 0 and index < stock.count:
+				g._rows[index].grab_focus()
+			else:
+				g._filter.grab_focus()
 	if g._choice.visible: g._choice.sheet.position = (b.size-g._choice.sheet.size)/2
 	g._controls()
 	b.queue_redraw()
