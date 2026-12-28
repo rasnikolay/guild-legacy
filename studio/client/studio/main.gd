@@ -298,6 +298,8 @@ func _process(delta: float) -> void:
 			snapshot = answer.home
 		_navigate(after)
 		return
+	if page == "bag" and $Bag.receive_reference(op, answer):
+		return
 	if not ok:
 		if page == "receipt":
 			if op == "replace_target" and not answer.has("home") and not _report_id.is_empty():

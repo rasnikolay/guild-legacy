@@ -77,6 +77,7 @@ func _check_bag() -> void:
 	_expect(_calls.size() == 4 and _calls.back() == {"op":"confirm", "key":"second"}, "Двойное нажатие должно отправить новый ключ один раз")
 	_check_pin()
 	_check_series()
+	_check_reference()
 	_check_receipt()
 	_bag.queue_free()
 	if not _failed:
@@ -226,3 +227,45 @@ func _check_receipt() -> void:
 	receipt._impact._confirm.pressed.emit()
 	_expect(replacements == ["target"], "Явное подтверждение должно использовать ключ один раз")
 	receipt.queue_free()
+
+
+func _check_reference() -> void:
+	var item := _row(17)
+	item.can_salvage = false
+	item.protected_by = ["А · 1 · Первый", "Б · 2 · Второй"]
+	var target := {"item_id":"17", "hero_id":"2", "preset":"second"}
+	item.protected_links = [{"item_id":"17", "hero_id":"1", "preset":"first"}, target]
+	var bag := {"rows":[_row(11), _row(12), item], "hero_id":"1", "metal":"0", "message":"", "code":"ready"}
+	_bag.begin(false, false)
+	_bag.present(bag)
+	_bag._mode.pressed.emit()
+	_bag._all.pressed.emit()
+	_bag._search.text = "№17"
+	_bag._filter(0)
+	_bag._inspect_link(1)
+	_expect(_calls.back() == {"op":"select_hero", "id":"2", "page":"gear"}, "Выбранная защита должна открыть владельца набора")
+	var option := target.duplicate()
+	option.merge({"new_id":"24", "key":"fresh", "reason":""})
+	var row := {"name":"Второй", "skills":"Приём", "items":["Клинок"], "replacements":[option]}
+	var gear := {"ok":true, "page":"gear", "view":{"loadouts":[{},row], "hero_name":"Б", "hero_id":"2"}}
+	_bag.receive_reference("select_hero", gear)
+	_expect(_calls.back() == {"op":"loadout_preview","key":"fresh"}, "Нужна свежая проверка одной ссылки без смены имени")
+	var old := {"id":"17","title":"Клинок","owner_before":"Склад","owner_after":"Склад",
+		"sets_before":item.protected_by,"sets_after":["А · 1 · Первый"]}
+	var new_item := {"id":"24","title":"Клинок","owner_before":"Б","owner_after":"Б",
+		"sets_before":[],"sets_after":["Б · 2 · Второй"]}
+	gear.view.loadout_offer = {"replacement":true,"save":true,"key":"review",
+		"impact":{"hero_id":"2","hero_name":"Б","preset":"second","name":"Второй","items":[old,new_item]}}
+	_bag.receive_reference("loadout_preview", gear)
+	_expect(_bag._reference._details.text.contains("№17 → №24") and _bag._reference._cancel.has_focus(),
+		"Проверка должна сохранить номера одинаковых вещей и дать отмену")
+	_bag._reference._confirm.pressed.emit()
+	_expect(_calls.back() == {"op":"confirm", "key":"review"}, "Запись должна использовать ключ проверки")
+	_bag.receive_reference("confirm", gear)
+	_expect(_calls.back() == {"op":"select_hero","id":"1","page":"bag"}, "Возврат должен восстановить исходного героя")
+	item.protected_by = old.sets_after
+	item.protected_links.resize(1)
+	_bag.receive_reference("select_hero", {"page":"bag","ok":true,"view":bag})
+	_bag.present(bag)
+	_expect(_bag._chosen.size() == 2 and _bag._chosen.has("11") and _bag._chosen.has("12") and _bag._search.text == "№17",
+		"Возврат должен сохранить скрытые отметки, не отмечая изменённую вещь")

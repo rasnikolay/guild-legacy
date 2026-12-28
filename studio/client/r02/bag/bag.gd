@@ -15,6 +15,9 @@ const LIGHT := Color("f7efde")
 const SOFT := Color("b8ced1")
 
 var _automatic := Automatic.new()
+var _reference := preload("res://r02/bag/reference.gd").new()
+var _links := MenuButton.new()
+var _hero_id := ""
 var _rules_button: Button
 var _sorting: Dictionary = {}
 var _stage := Control.new()
@@ -98,6 +101,8 @@ func _ready() -> void:
 	add_child(_automatic)
 	_automatic.requested.connect(_send)
 	_automatic.closed.connect(_hide_rules)
+	add_child(_reference)
+	_reference.requested.connect(_send)
 	_balance = _label(_stage, Rect2(660, 20, 350, 44), 21, LIGHT)
 	_back = _button(_stage, Rect2(1036, 20, 208, 44), "Назад   Esc", _leave)
 	_place(_stage, _filters, Rect2(36, 84, 1208, 46))
@@ -131,6 +136,9 @@ func _ready() -> void:
 	_details.add_theme_font_size_override("normal_font_size", 17)
 	_details.add_theme_color_override("default_color", LIGHT)
 	_details.focus_mode = FOCUS_ALL
+	_place(panel, _links, Rect2(18, 272, 378, 44))
+	_links.get_popup().id_pressed.connect(_inspect_link)
+	_links.hide()
 	_forge = _button(panel, Rect2(18, 328, 378, 46), "В кузницу", _open_forge)
 	_pin = _button(panel, Rect2(212, 328, 184, 46), "Закрепить", _toggle_pin)
 	_pin.hide()
@@ -285,6 +293,7 @@ func open_recent(ids: Array) -> void:
 
 
 func begin(new_only: bool, picking: bool) -> void:
+	_reference.reset()
 	_pin_id = ""
 	_excluded.clear()
 	_scope_key = ""
@@ -358,6 +367,7 @@ func return_from_forge() -> void:
 
 
 func present(view: Dictionary) -> void:
+	_hero_id = view.get("hero_id", "")
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
 	_sorting = {}
@@ -710,6 +720,8 @@ func _inspect(id: String) -> void:
 		_forge.tooltip_text = _rows[id].get("busy_reason", "")
 		if _forge.tooltip_text.is_empty():
 			_forge.tooltip_text = "Кузница пока недоступна для этой вещи"
+	_links.hide()
+	_details.size.y = 300
 	_details.clear()
 	if id.is_empty():
 		_details.add_text("Нет вещей по этому фильтру. Измените поиск или выберите «Все вещи».")
@@ -727,6 +739,16 @@ func _inspect(id: String) -> void:
 	var protection := Art.set_protection(row)
 	if not protection.is_empty():
 		_details.add_text(protection + "\n")
+		if _offer.is_empty() and not _picking and not _hero_id.is_empty() and row.get("protected_links", []).size() == row.protected_by.size():
+			_links.get_popup().clear()
+			for i in row.protected_links.size():
+				var link: Dictionary = row.protected_links[i]
+				if link.item_id == id and link.preset in ["first", "second"]:
+					_links.get_popup().add_item(row.protected_by[i], i)
+			if _links.get_popup().item_count > 0:
+				_links.text = "Проверить набор · " + str(_links.get_popup().item_count) + " ▾"
+				_links.show()
+				_details.size.y = 246
 	elif not row.can_salvage:
 		_details.add_text(row.reason + "\n")
 	if not str(row.get("busy_reason", "")).is_empty():
@@ -944,6 +966,33 @@ func _leave() -> void:
 		close_requested.emit()
 
 
+func _inspect_link(index: int) -> void:
+	if _pending or not _links.is_visible_in_tree() or not _rows.has(_selected):
+		return
+	var links: Array = _rows[_selected].protected_links
+	if index < 0 or index >= links.size() or links[index].item_id != _selected:
+		return
+	_remember()
+	_reference.begin(links[index], _hero_id)
+
+
+func receive_reference(op: String, answer: Dictionary) -> bool:
+	if _reference.link.is_empty() or op not in ["select_hero", "loadout_preview", "confirm"]:
+		return false
+	if not answer.get("ok", false) and answer.has("home"):
+		_reference.reset()
+		return false
+	if answer.get("ok", false) and answer.page == "bag":
+		_reference.finish(answer.view)
+		_stage.show()
+		return false
+	_pending = false
+	process_mode = PROCESS_MODE_INHERIT
+	_stage.hide()
+	_reference.receive(op, answer)
+	return true
+
+
 func _send(request: Dictionary) -> void:
 	if _pending:
 		return
@@ -959,7 +1008,11 @@ func _input(event: InputEvent) -> void:
 		_automatic.leave()
 		get_viewport().set_input_as_handled()
 		return
-	for menu in [heroes, _slot, _quality, _fresh, _sort, _reserve]:
+	if _reference.visible:
+		get_viewport().set_input_as_handled()
+		_reference.leave()
+		return
+	for menu in [heroes, _slot, _quality, _fresh, _sort, _reserve, _links]:
 		if menu.get_popup().visible:
 			return
 	get_viewport().set_input_as_handled()
