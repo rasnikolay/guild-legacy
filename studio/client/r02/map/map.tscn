@@ -43,20 +43,21 @@ texture = ExtResource("2_atlas")
 expand_mode = 1
 
 [node name="Title" type="Label" parent="Page"]
-offset_left = 40.0
+offset_left = 112.0
 offset_top = 20.0
-offset_right = 174.0
+offset_right = 200.0
 offset_bottom = 82.0
 theme_override_fonts/font = SubResource("Serif")
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 26
+clip_text = true
 text = "Карта"
 vertical_alignment = 1
 
 [node name="Company" type="Button" parent="Page"]
 unique_name_in_owner = true
-offset_left = 182.0
+offset_left = 212.0
 offset_top = 23.0
-offset_right = 438.0
+offset_right = 468.0
 offset_bottom = 75.0
 theme_override_font_sizes/font_size = 18
 text = "Отряд"

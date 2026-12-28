@@ -188,7 +188,7 @@ func _ready() -> void:
 	%Company.clip_text = true
 	%Company.pressed.connect(_open_party)
 	$Page.add_child(_single)
-	_single.position = Vector2(304, 23)
+	_single.position = Vector2(334, 23)
 	_single.size = Vector2(216, 52)
 	_single.clip_text = true
 	_single.add_theme_font_size_override("font_size", 16)
@@ -240,8 +240,6 @@ func _ready() -> void:
 	_style(%ChooseGoal, false)
 	_sheet.goal_changed.connect(_mark_goal)
 	_style(_loot, false)
-	_loot.add_theme_stylebox_override(&"normal", _box(Color("#1b4c4a"), Color("#91d8c8")))
-	_loot.add_theme_stylebox_override(&"hover", _box(Color("#26605a"), Color("#c6f7e5")))
 	_loot.pressed.connect(_open_loot)
 	_sheet.dismissed.connect(_return_to_map)
 	_depart.pressed.connect(_confirm)
@@ -572,7 +570,7 @@ func _single_choice(blocked: bool) -> void:
 	_single_id = hero.get("id", "")
 	_single.visible = not _single_id.is_empty()
 	_single.disabled = blocked or not _single.visible
-	$Page/Tempo.offset_left = 536 if _single.visible else 454
+	$Page/Tempo.offset_left = 566 if _single.visible else 484
 	$Page/Tempo/NewLabel.text = "Новое" if _remember.visible or _single.visible else "Новое подземелье"
 	if _single.visible:
 		%Company.text = "Отряд"
@@ -1573,26 +1571,16 @@ func _style(button: Button, primary: bool) -> void:
 	GuildUI.button(button, "primary" if primary else "secondary")
 
 
-func _box(fill: Color, edge: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.border_color = edge
-	box.set_border_width_all(1)
-	box.corner_radius_top_left = 5
-	box.corner_radius_bottom_right = 5
-	return box
-
-
 func _chapter_layout() -> void:
 	var guided := _chapter.visible
 	$Page/Title.text = _chapter.data.title if guided else "Карта"
-	$Page/Title.size.x = 574 if guided else 134
+	$Page/Title.size.x = 502 if guided else 88
 	$Page/Title.clip_text = true
 	$Page/Tempo.visible = not guided and not _tempo.is_empty()
 	for node in [$Page/DangerTitle, $Page/RewardTitle, _details]:
 		node.visible = not guided
-	%Company.position = Vector2(40, 536) if guided else Vector2(182, 23)
-	_single.position = Vector2(304, 536) if guided else Vector2(304, 23)
+	%Company.position = Vector2(40, 536) if guided else Vector2(212, 23)
+	_single.position = Vector2(304, 536) if guided else Vector2(334, 23)
 	if guided and _nav.watch.get_parent() == _nav:
 		_nav.watch.reparent($Page, false)
 		_nav.watch.position = Vector2(1050, 24)

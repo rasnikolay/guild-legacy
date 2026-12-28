@@ -20,6 +20,9 @@ func _ready() -> void:
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label(state, Rect2(577, 530, 658, 62))
 	state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = Color("#132932")
+	state.add_theme_stylebox_override("normal", backing)
 	for i in 5:
 		var seat := Label.new()
 		_label(seat, Rect2(40 + i * 242, 447, 232, 70))
