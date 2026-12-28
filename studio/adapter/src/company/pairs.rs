@@ -134,8 +134,15 @@ fn rows(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> {
                 "before":effect(old),"after":effect(c)
             }));
         }
+        let active = sets.pair_ids()[0] == p as u8 + 1 && sets.effective_pair(s)?.is_some();
+        // Настройка уже выбрана. Доступность надевания проверяем по всему набору.
+        let can_try = old.is_some()
+            && !active
+            && reason.is_empty()
+            && study_open(s)
+            && guild_systems::loadouts::Plan::new(s, hero, p, None).is_ok();
         rows.push(json!({"name":sets.get(p).name,"preset":p as usize,"selected":id(old),"choices":choices,"reason":reason,
-            "active":sets.pair_ids()[0]==p as u8+1 && sets.effective_pair(s)?.is_some()
+            "active":active,"can_try":can_try
         }));
     }
     Ok(Value::Array(rows))

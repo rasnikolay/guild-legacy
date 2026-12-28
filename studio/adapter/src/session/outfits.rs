@@ -22,6 +22,7 @@ impl Session {
         let rows = PRESETS.map(|preset| {
             let set = sets.get(preset);
             let mut row = crate::company::comparison::set_row(state, sets, preset);
+            row["item_ids"] = json!(set.slots.map(|slot| slot.map(|id| id.get().to_string())));
             row["specialization"] = json!(crate::company::specialties::title(sets, preset));
             row["pair"] = json!(crate::company::pairs::id(sets.pair(preset)));
             row["reserve"] = json!(crate::company::options::reserve_id(set.reserve));
@@ -134,9 +135,11 @@ fn loadout_offer(
         "before":set_items(&state.inventory,plan.before()),"after":set_items(&state.inventory,plan.after())
     });
     if !plan.saving() {
-        let (hero, _) = plan.destination();
+        let (hero, preset) = plan.destination();
         let mut next = state.clone();
         plan.apply(&mut next)?;
+        offer["preset"] = json!(preset as usize);
+        crate::company::pairs::attach_change(state, &next, hero, &mut offer)?;
         offer["role_before"] = crate::company::identity::role(state, hero);
         offer["role_after"] = crate::company::identity::role(&next, hero);
     }
