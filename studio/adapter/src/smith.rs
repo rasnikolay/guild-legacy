@@ -33,11 +33,9 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
     let item = s.inventory.item(id)?;
     let name = item_title(item);
     let location = s.inventory.location(id)?;
-    let (owner, place) = match location {
-        Location::Storage => (hero, "На складе".to_owned()),
-        Location::Equipped(owner, _) => {
-            (owner, format!("Надето · {}", roster.hero(owner).ok()?.name))
-        }
+    let owner = match location {
+        Location::Storage => hero,
+        Location::Equipped(owner, _) => owner,
     };
     let pinned = if item.pinned() {
         " · Закреплено"
@@ -71,6 +69,11 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
     }
 
     let person = roster.hero(owner).ok()?;
+    let place = if location == Location::Storage {
+        "На складе · примерка"
+    } else {
+        "Надето"
+    };
     let locked = s.locks().ok()?.busy().items.contains(&id);
     let reason_busy = if locked {
         "Вещь используется в походе."
@@ -102,7 +105,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         "protected_by": crate::company::impact::protection(&roster,&s.loadouts,id),
         "owner_id": if location == Location::Storage { String::new() } else { owner.get().to_string() },
         "name": name,
-        "details": format!("Заточка +{} · {place}{pinned}\n{source}", item.level()),
+        "details": format!("{place} · №{} {}{pinned}\n{source}",owner.get(),person.name),
         "quality": quality,
         "color": crate::gear::color(issued.spec.quality),
         "property": property,
@@ -135,6 +138,20 @@ fn forecast(
     let (action, mut offer) = match preview.change() {
         Change::Sharpen { after, cost, limit } => {
             let next = after.level();
+            // Цена ещё одного шага — справочно, без ключа и резервирования.
+            let progression = if let Ok(later) = after.sharpened() {
+                let price = forge::PRICES[usize::from(next)];
+                format!(
+                    "Цена зависит от ступени вещи. Затем +{next} → +{} · {} золота и {} металла.",
+                    later.level(),
+                    price.gold,
+                    price.metal
+                )
+            } else if next == limit {
+                format!("+{limit} — последняя ступень этой вещи.")
+            } else {
+                "Дальнейшая заточка этой вещи недоступна.".to_owned()
+            };
             let (gold, metal, note) = match balance {
                 Ok(left) => (
                     left.gold.to_string(),
@@ -145,7 +162,7 @@ fn forecast(
                     remainder(before.gold, cost.gold, missing.gold),
                     remainder(before.metal, cost.metal, missing.metal),
                     match (missing.gold, missing.metal) {
-                        (0, _) => "Разберите ненужную вещь, чтобы получить металл.",
+                        (0, _) => "Металл можно получить за отдельный разбор свободной вещи.",
                         (_, 0) => "Победите в вылазке, чтобы получить золото.",
                         _ => "Золото — за победу, металл — за разбор вещей.",
                     },
@@ -173,6 +190,7 @@ fn forecast(
             (
                 "sharpen",
                 json!({
+                    "progression":progression,
                     "limit": format!("Предел +{limit}"),
                     "heading": format!("Заточка до +{next}"),
                     "context": if stored { "Если надеть" } else { "На герое" },
@@ -450,6 +468,42 @@ mod tests {
                 ["Металл", "0", "2", "Не хватает 2"],
             ])
         );
+    }
+
+    #[test]
+    fn цена_следующей_ступени_должна_совпасть_с_новым_просмотром_до_предела() {
+        let (mut s, id) = sample(12, 6);
+        for rank in 0..3 {
+            let shown = view(&s, id, "forge").unwrap();
+            let text = shown["sharpen"]["progression"].as_str().unwrap();
+            assert!(
+                shown["details"]
+                    .as_str()
+                    .unwrap()
+                    .contains("примерка · №1 А")
+            );
+            let step =
+                forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).unwrap();
+            forge::confirm(&mut s.inventory, &mut s.treasury, s.revision, &step).unwrap();
+            s.revision += 1;
+            let fresh = view(&s, id, "next").unwrap();
+            let next = &fresh["sharpen"];
+            if rank < 2 {
+                let price = &next["resources"];
+                assert!(text.contains(&format!(
+                    "{} золота и {} металла",
+                    price[0][2].as_str().unwrap(),
+                    price[1][2].as_str().unwrap()
+                )));
+                assert_eq!(price[0][2], (rank + 4).to_string());
+            } else {
+                assert_eq!(text, "+3 — последняя ступень этой вещи.");
+                assert!(next.get("progression").is_none());
+                assert!(next.get("token").is_none());
+            }
+        }
+        assert_eq!(s.treasury.balance(), Amount::default());
+        assert_eq!(s.inventory.location(id), Some(Location::Storage));
     }
 
     #[test]
