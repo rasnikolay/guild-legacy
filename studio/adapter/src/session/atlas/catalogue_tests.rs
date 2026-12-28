@@ -2397,6 +2397,45 @@ mod repeat_pair {
     }
 
     #[test]
+    fn готовый_прогноз_тройки_и_пары_должен_совпасть_с_запрошенным() {
+        let (s, offer) = prepared();
+        let map = view(&s, "map").unwrap();
+        let route = map["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["key"] == offer.key)
+            .unwrap();
+        for (members, targets) in [(3, [1, 1, 1]), (2, [2, 2, 1])] {
+            let mut slots = ["1", "2", "3", "", ""].map(String::from);
+            slots[members..].fill(String::new());
+            let row = route["openings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["slots"] == json!(slots))
+                .unwrap();
+            assert_eq!(row["route_id"], route["id"]);
+            assert_eq!(row["difficulty"], route["difficulty"]);
+            assert_eq!(row["hero_ids"], json!(slots[..members]));
+            assert_eq!(
+                row["opening"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|r| r["targets"].as_u64().unwrap())
+                    .collect::<Vec<_>>(),
+                targets
+            );
+            assert_eq!(
+                row["personal_warnings"].as_array().unwrap().len(),
+                members - 2
+            );
+            assert_eq!(*row, opening(&s, "map", &offer.key, slots).unwrap());
+        }
+    }
+
+    #[test]
     fn пара_в_повторе_должна_сохранить_обе_цели_при_смене_строя() {
         let (s, route) = prepared();
         let initial = s.clone();

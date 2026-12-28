@@ -57,10 +57,7 @@ pub(super) fn opening(
     let cmd = depart(s, prefix, key, Some(slots))?;
     let (offer, formation) = super::orders::options(s, prefix, &cmd)?;
     let d = offer.select(key).ok_or(super::STALE)?;
-    let mut row = opening_row(s, &s.roster()?, &formation, &manual_scenario(d)?)?;
-    row["route_id"] = json!(d.key.route);
-    row["difficulty"] = json!(d.key.difficulty);
-    Ok(row)
+    opening_row(s, &s.roster()?, &formation, &manual_scenario(d)?)
 }
 
 fn opening_row(
@@ -77,7 +74,9 @@ fn opening_row(
         .participants()
         .map(|h| h.get().to_string())
         .collect::<Vec<_>>();
-    Ok(json!({"slots":slots,"hero_ids":ids,"opening":rows,"personal_warnings":warnings}))
+    let key = scenario.key();
+    Ok(json!({"route_id":key.route,"difficulty":key.difficulty,
+        "slots":slots,"hero_ids":ids,"opening":rows,"personal_warnings":warnings}))
 }
 
 pub(super) fn compare(
