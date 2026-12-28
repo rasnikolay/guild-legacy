@@ -352,6 +352,9 @@ pub fn receipt_for(s: &State, prefix: &str, t: &Target, attempt: u64) -> Value {
     view
 }
 
+mod continuation;
+pub use continuation::{continuation, resume};
+
 pub fn replace(s: &State, prefix: &str, t: &Target, key: &str) -> Result<Command, String> {
     let (expected, plan) = confirmation(s, prefix, t)?;
     if key != expected {

@@ -10,7 +10,7 @@ use guild_systems::{
     skills::{
         Action,
         focus::Research,
-        milestones::{Milestone, Part, Path, Progress},
+        milestones::{Goal, Milestone, Part, Path, Progress},
     },
     treasury::Amount,
 };
@@ -32,6 +32,41 @@ pub(super) fn experience(
 
 fn money(a: Amount) -> Value {
     json!({"gold":a.gold,"metal":a.metal})
+}
+
+/// Рубеж исходного назначения, даже если позже выбрали другого героя или исследование.
+pub(super) fn remaining(
+    s: &State,
+    formation: &Formation,
+    goal: Goal,
+    blocked: &str,
+) -> Option<Value> {
+    let m = goal.milestone;
+    let reached = goal.reached(s, formation).ok()?;
+    let p = Progress::for_goal(s, goal.hero, m).ok()?;
+    let reason = goal.admit(s, formation).err().unwrap_or(blocked);
+    Some(
+        json!({"hero_id":goal.hero.get().to_string(),"id":m.id(),"reached":reached,
+        "missing_level":m.level().saturating_sub(p.level),"missing_uses":m.uses().saturating_sub(p.uses),
+        "available":reason.is_empty(),"reason":reason}),
+    )
+}
+
+pub(super) fn funding(s: &State, node: Research, blocked: &str) -> Value {
+    let status = node.status(s);
+    let reason = if status.selected {
+        "Исследование уже оплачено."
+    } else if status.funded {
+        "Средств достаточно. Подтвердите оплату в развитии."
+    } else if s.trails.company.focus != Some(node) {
+        "Общая цель изменилась."
+    } else if !status.ready {
+        "Проверьте условия исследования в развитии."
+    } else {
+        blocked
+    };
+    json!({"id":node.id(),"reached":status.selected||status.funded,"selected":status.selected,
+        "funded":status.funded,"missing":money(status.missing),"available":reason.is_empty(),"reason":reason})
 }
 fn slot(p: Part) -> &'static str {
     match p.slot {
