@@ -416,8 +416,16 @@ func _form_d(color: Color) -> void:
 	# Keep the owner's seal, property and rank in their existing corners.
 	var pose := Transform2D(Vector2(-0.08,-1), Vector2(1.33,-0.25), Vector2(-3,10))
 	var steel := pose * PackedVector2Array(Sabre.PROFILE)
-	var bow := pose * PackedVector2Array(Sabre.BOW)
-	_plate(RUST, [-7,6, -1,5, 3,21, 0,25, -4,22])
+	# A 44 px row cannot fit the full guard above the fixed rank stamp.
+	# Foreshorten just the grip on canvases smaller than a 26 px socket.
+	var compact := _canvas.size.y > 0 and _canvas.size.y < 52
+	var grip := pose
+	if compact:
+		grip.origin += grip.x * 9.0
+		grip.x *= 0.7
+		grip.y *= 0.76
+	var bow := grip * PackedVector2Array(Sabre.BOW)
+	_plate(RUST, [-7,0, -1,0, 3,21, 0,25, -4,22] if compact else [-7,6, -1,5, 3,21, 0,25, -4,22])
 	_canvas.draw_colored_polygon(steel, INK if _shade else SLATE)
 	_canvas.draw_polyline(bow, INK, 6, true)
 	if _shade:
@@ -429,11 +437,15 @@ func _form_d(color: Color) -> void:
 	_canvas.draw_polyline(ridge, Sabre.INLAY, 1.8, true)
 	_canvas.draw_line(ridge[2], ridge[3], Color.WHITE, 2, true)
 	_edge(HIDE, [-5,12, 0,10, -5,16, 1,14, -4,20, 2,18], 1.8)
-	_edge(TAN, [0,20, 6,23, 3,27], 2.4)
-	_edge(GOLD, [1,20, 10,23], 1.8)
+	if not compact:
+		_edge(TAN, [0,20, 6,23, 3,27], 2.4)
+		_edge(GOLD, [1,20, 10,23], 1.8)
 	_stud(0,21,3.3)
 	_canvas.draw_polyline(bow, BRASS, 4.2, true)
 	_canvas.draw_polyline(bow, PALE, 1.7, true)
+	if compact:
+		_plate(color, [-12,1, -8,-3, -4,1, -8,5])
+		return
 	for i in [2,4]:
 		_stud(bow[i].x, bow[i].y, 2)
 	_plate(BRASS, [-12,6, -7,1, -2,6, -7,11])
