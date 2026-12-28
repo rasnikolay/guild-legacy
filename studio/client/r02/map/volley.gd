@@ -2,6 +2,9 @@ extends ColorRect
 
 signal closed()
 
+const Ledger := preload("res://r02/insignia/ledger.gd")
+
+var _stamp := TextureRect.new()
 var _title := Label.new()
 var _back := Button.new()
 var _columns: Array[RichTextLabel] = []
@@ -14,7 +17,11 @@ func _ready() -> void:
 	offset_top = -360
 	offset_bottom = 360
 	color = Color("#101e26")
-	_place(_title, Rect2(40, 24, 868, 52))
+	_stamp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(_stamp, Rect2(872, 30, 40, 40))
+	_clear_fact()
+	_place(_title, Rect2(40, 24, 820, 52))
 	_title.add_theme_font_size_override("font_size", 26)
 	_title.clip_text = true
 	_place(_back, Rect2(926, 24, 314, 52))
@@ -85,6 +92,7 @@ func _open(room: int, who: String, back: String) -> void:
 
 
 func compare(sets: Array, room: int, who: String) -> void:
+	_clear_fact()
 	for i in 2:
 		var row: Dictionary = sets[i]
 		var preview: Variant = row.get("preview")
@@ -136,10 +144,10 @@ static func shield_hits(battle: Dictionary, actor: int) -> Array:
 	return losses
 
 
-static func contacts(hits: Array, members: Array) -> String:
+static func contacts(hits: Array, members: Array, losses := []) -> String:
 	var names := {}
 	for member in members:
-		if member.has("actor_id"):
+		if member is Dictionary and typeof(member.get("actor_id")) in [TYPE_INT, TYPE_FLOAT] and member.get("name") is String:
 			names[int(member.actor_id)] = member.name
 	var lines := PackedStringArray()
 	var totals := {}
@@ -158,6 +166,11 @@ static func contacts(hits: Array, members: Array) -> String:
 			last = action
 			var who: String = names.get(actor, "Участник боя №%d" % actor)
 			lines.append("Шаг %d · %s" % [int(hit.tick), who])
+		if hit in losses:
+			lines.append("Цель №%d · щит −%d → %d%s" % [hit.victim_id, hit.shield_loss,
+				hit.shield, " · Щит разбит" if hit.shield == 0 else ""])
+			lines.append("Здоровье −%d → %d" % [hit.damage, hit.hp])
+			continue
 		lines.append("№%d    здоровье −%d → %d    щит −%d → %d" % [
 			int(hit.victim_id), int(hit.damage), int(hit.hp), int(hit.shield_loss), int(hit.shield)])
 	var summary := PackedStringArray()
@@ -190,6 +203,10 @@ static func _ordered_after(rows: Array, after: Variant) -> Array:
 
 
 func report(battle: Dictionary, members: Array, who: String, attempt := "", personal := {}) -> void:
+	_clear_fact()
+	var losses := []
+	if not attempt.is_empty() and personal.has("actor_id"):
+		losses = shield_hits(battle, int(personal.actor_id))
 	# All three records belong to this archived battle only. A last hit
 	# can precede a shield change on the same step.
 	var room := int(battle.room)
@@ -213,7 +230,8 @@ func report(battle: Dictionary, members: Array, who: String, attempt := "", pers
 		_column(0, "Факт · " + who, personal.line)
 		members = members.duplicate(true)
 		for member in members:
-			member.name = "№%s %s" % [member.hero_id, member.name]
+			if member is Dictionary and member.has("hero_id") and member.has("name"):
+				member.name = "№%s %s" % [member.hero_id, member.name]
 	if not action.is_empty() and (personal.is_empty() or battle.sweep_pair.hero_id == personal.hero_id):
 		var panel := _columns[0]
 		panel.push_color(Color("#8de4ca"))
@@ -224,12 +242,34 @@ func report(battle: Dictionary, members: Array, who: String, attempt := "", pers
 		_columns[0].add_text("\n\nПрогноз при входе · после залпа\n" + forecast(rows))
 	var body := "Остаток после залпа не записан." if after.is_empty() else forecast(after)
 	if valid_hits(hits):
-		body += "\n\nПри последнем попадании · в скобках потери за залп\n" + contacts(hits, members)
-	_column(1, "Факт после залпа · с эффектами шага", body)
+		body += "\n\nПри последнем попадании · в скобках потери за залп\n" + contacts(hits, members, losses)
+	if losses.is_empty():
+		_column(1, "Факт после залпа · с эффектами шага", body)
+	else:
+		var notes := PackedStringArray()
+		for hit in losses:
+			var line := "Цель №%d · щит %d → %d" % [hit.victim_id, hit.shield + hit.shield_loss, hit.shield]
+			if hit.shield == 0:
+				_stamp.texture = Ledger.icon("shield_open", false)
+				_stamp.show()
+				line += " · Щит разбит"
+			notes.append(line)
+		var heading := "Факт · герой №%s · залп · шаг %d · действие №%d" % [
+			personal.hero_id, losses[0].tick, losses[0].action_id]
+		_back.accessibility_description = "Попытка %s · зал %d · %s · %s" % [
+			attempt, room, heading, " · ".join(notes)]
+		_column(1, heading, "\n".join(notes) + "\n\nПосле залпа · с эффектами шага\n" + body)
 	_open(room, who, "К итогу" if personal.is_empty() else "К герою")
 
 
+func _clear_fact() -> void:
+	_stamp.texture = null
+	_stamp.hide()
+	_back.accessibility_description = ""
+
+
 func leave() -> void:
+	_clear_fact()
 	hide()
 	for panel in _columns:
 		panel.clear()
