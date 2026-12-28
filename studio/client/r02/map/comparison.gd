@@ -6,6 +6,7 @@ signal closed()
 
 const Navigator := preload("res://r02/map/navigator.gd")
 const SweepPreview := preload("res://r02/insignia/sweep_preview.gd")
+const Opening := preload("res://r02/insignia/opening.gd")
 
 const Volley := preload("res://r02/map/volley.gd")
 var _volley := Volley.new()
@@ -180,7 +181,7 @@ func receive(view: Dictionary, error := "") -> void:
 		panel.add_text("%d · %s\n\n" % [int(row.preset) + 1, row.name])
 		panel.pop()
 		var sweep := _sweep(row, _request, _route)
-		panel.add_text(_description(row, not sweep.is_empty()))
+		panel.add_text(_description(row, not sweep.is_empty(), _leader(_request, _route)))
 		if not sweep.is_empty():
 			SweepPreview.append_to(panel, sweep)
 		panel.add_text("\n\n" + row.skills + "\n\n" + "\n".join(row.items))
@@ -220,25 +221,64 @@ static func _sweep(row: Dictionary, request: Dictionary, route: Vector2i) -> Dic
 	return row.preview.sweep if SweepPreview.available(row.preview, request, route) else {}
 
 
+static func _leader(request: Dictionary, route: Vector2i) -> String:
+	if route.x != 4 or route.y not in [0, 1] or request.get("room") != 1:
+		return ""
+	for id in request.get("slots", []):
+		if id is String and not id.is_empty():
+			return id
+	return ""
+
+
+static func _reply(hit: Dictionary) -> String:
+	var reply: Variant = hit.get("reply")
+	if not reply is Dictionary or reply.get("actor_id") != hit.remaining[1].id or hit.remaining[1].hp <= 0:
+		return ""
+	var kind: String = {"pressure":"прямой удар", "heavy":"тяжёлый удар", "flank":"обход"}.get(reply.get("threat"), "")
+	var start := int(reply.get("start_tick", -1))
+	var due := int(reply.get("contact_tick", -1))
+	if kind.is_empty() or start <= hit.tick or due <= start:
+		return ""
+	var plan := "Шаг %d · враг №%d · %s намечен на %d" % [start, reply.actor_id, kind, due]
+	if reply.get("stop_tick") == null and reply.get("reason") == null:
+		return plan
+	if reply.get("stop_tick") == null or reply.get("reason") not in ["stagger", "death"]:
+		return ""
+	var stop := int(reply.stop_tick)
+	if stop <= start or stop >= due:
+		return ""
+	return plan + "\nШаг %d · %s" % [stop, "замах сорван" if reply.reason == "stagger" else "враг выбывает, удар отменён"]
+
+
 static func summary(row: Dictionary, request := {}, route := Vector2i(-1, -1)) -> String:
 	var sweep := _sweep(row, request, route)
-	var text := _description(row, not sweep.is_empty())
+	var text := _description(row, not sweep.is_empty(), _leader(request, route))
 	if not sweep.is_empty():
 		text += "\n" + "\n".join(SweepPreview.lines(sweep))
 	return text
 
 
-static func _description(row: Dictionary, has_sweep: bool) -> String:
+static func _description(row: Dictionary, has_sweep: bool, leader: String) -> String:
 	if not str(row.get("reason", "")).is_empty():
 		return row.reason
 	if not row.get("preview") is Dictionary or not row.preview.get("opening") is Dictionary:
 		return "Нет точного прогноза."
 	var p: Dictionary = row.preview
-	var lines := PackedStringArray(["Здоровье %d · обычный удар по группе %d, по цели со щитом %d" % [p.max_hp, p.group, p.shielded],
-		"После залпа · целей %d · щит %d" % [p.opening.targets, p.opening.shield]])
-	var first := Navigator.first_threat(p.opening)
-	if not first.is_empty():
-		lines.append(first)
+	var lines := PackedStringArray(["Здоровье %d · обычный удар по группе %d, по цели со щитом %d" % [p.max_hp, p.group, p.shielded]])
+	var hit := Opening.first(p.opening, leader)
+	if hit.is_empty():
+		lines.append("После залпа · целей %d · щит %d" % [p.opening.targets, p.opening.shield])
+		var first := Navigator.first_threat(p.opening)
+		if not first.is_empty():
+			lines.append(first)
+	else:
+		lines.append("Прогноз · здоровье целей")
+		lines.append("Шаг %d · первый удар    %s" % [hit.tick, Opening.pair_hp(hit.remaining)])
+		lines.append("Встречный удар уже готов · сила до защиты %d" % hit.incoming)
+		var reply := _reply(hit)
+		if not reply.is_empty():
+			lines.append(reply)
+		lines.append("После всего залпа    " + Opening.pair_hp(p.opening.remaining))
 	var exclusion := _exclusion(p)
 	if p.get("early_win", false) or p.opening.targets == 0:
 		lines.append("Залп завершает зал. Следующего приёма нет." if exclusion.is_empty() else exclusion)
@@ -253,7 +293,7 @@ static func _description(row: Dictionary, has_sweep: bool) -> String:
 		lines.append("Шаг 16 · у каждой цели осталось %d здоровья" % e.hp_after_volley)
 		lines.append("Шаг 76 · %s · урон %d и %d" % [attack, e.damage[0], e.damage[1]])
 		lines.append("Шаг 86 · здоровье %d/%d · заблокировано %d" % [e.hp_after_pair, p.max_hp, e.blocked])
-	elif exclusion.is_empty():
+	elif exclusion.is_empty() and hit.is_empty():
 		lines.append("После залпа точного прогноза нет.")
 	return "\n".join(lines)
 

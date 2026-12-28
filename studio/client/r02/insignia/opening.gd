@@ -1,7 +1,6 @@
 extends HBoxContainer
 
-# Only the single target's post-volley values belong here. The ordinary
-# strike modifier and the cost of the offer stay in their own rows.
+# The ordinary strike modifier and the cost of the offer stay in their own rows.
 const ICE := Color("#97e2f2")
 var _label := Label.new()
 var _shields: Array[int] = []
@@ -20,6 +19,47 @@ func _init() -> void:
 	_label.add_theme_font_size_override("font_size", 16)
 	add_child(_label)
 	hide()
+
+
+static func _pair(rows: Variant) -> bool:
+	if not rows is Array or rows.size() != 2:
+		return false
+	for row in rows:
+		if not row is Dictionary or row.get("shield") != 0:
+			return false
+		for key in ["id", "hp"]:
+			var value: Variant = row.get(key)
+			if not (value is int or value is float) or int(value) != value or value < 0:
+				return false
+		if row.id < 1 or row.id > 5:
+			return false
+	return rows[0].id != rows[1].id
+
+
+static func first(opening: Dictionary, leader: String) -> Dictionary:
+	var hit: Variant = opening.get("first_exchange")
+	if not hit is Dictionary or leader.is_empty() or hit.get("hero_id") != leader:
+		return {}
+	if opening.get("room") != 1 or opening.get("shield") != 0 or hit.get("tick") != 16:
+		return {}
+	var incoming: Variant = hit.get("incoming")
+	if not (incoming is int or incoming is float) or incoming < 0 or int(incoming) != incoming:
+		return {}
+	if not _pair(hit.get("remaining")) or not _pair(opening.get("remaining")):
+		return {}
+	var alive := 0
+	for i in 2:
+		var before: Dictionary = hit.remaining[i]
+		var after: Dictionary = opening.remaining[i]
+		if before.id != after.id or before.hp < after.hp:
+			return {}
+		if after.hp > 0:
+			alive += 1
+	return hit if opening.get("targets") == alive else {}
+
+
+static func pair_hp(rows: Array) -> String:
+	return "№%d · %d     №%d · %d" % [rows[0].id, rows[0].hp, rows[1].id, rows[1].hp]
 
 
 static func _target(opening: Dictionary) -> Dictionary:
