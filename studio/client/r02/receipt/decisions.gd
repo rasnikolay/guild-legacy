@@ -37,8 +37,52 @@ static func _stagger(member: Dictionary, members: Array, ticks: int) -> String:
 		tick, member.name, ATTACKS[hit.by_attack], target, due]
 
 
+static func _guard(row: Dictionary, members: Array, ticks: int) -> String:
+	var hit: Variant = row.facts.get("best_guard")
+	if not hit is Dictionary or not _linked(hit, ticks) or hit.get("by_attack") not in ["cover", "brace_hit"]:
+		return ""
+	var victim := _recipient(members, hit)
+	if victim.is_empty() or victim.hero_id == row.hero_id:
+		return ""
+	var absorbed := int(hit.get("absorbed", -1))
+	var blocked := int(hit.get("blocked", -1))
+	var loss := int(hit.get("hp_loss", -1))
+	if absorbed not in [1, 2] or blocked < absorbed or loss < 0:
+		return ""
+	return "Шаг %d · %s защищает героя %s. Блок %d, из него %d — %s. Потеря здоровья %d." % [
+		hit.tick, row.name, victim.name, blocked, absorbed, ATTACKS[hit.by_attack], loss]
+
+
+static func _reply(facts: Dictionary, ticks: int) -> String:
+	var hit: Variant = facts.get("rear_reply")
+	if not hit is Dictionary or not _linked(hit, ticks) or facts.get("rear_loss") == null:
+		return ""
+	var due := int(hit.get("contact_tick", -1))
+	var hp := int(hit.get("hp", -1))
+	var loss := int(hit.get("rear_loss", -1))
+	if (due <= int(hit.tick) or due - int(hit.tick) >= 20 or int(hit.get("damage", 0)) <= 0
+			or int(hit.get("actor_id", 0)) not in [1, 2, 3, 4, 5] or hp < 0 or loss < 0
+			or loss > int(facts.rear_loss) or (hp == 0) != (loss == 0) or (hp > 0 and due >= ticks)):
+		return ""
+	var line := "Шаг %d · ответ врагу №%d · урон %d. " % [hit.tick, hit.actor_id, hit.damage]
+	if hp == 0:
+		return line + "Враг выбыл, обход на шаге %d отменён." % due
+	return line + "У врага осталось %d здоровья. Шаг %d · потеря от обхода %d." % [hp, due, loss]
+
+
 static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0) -> PackedStringArray:
 	var lines := PackedStringArray()
+	var f: Dictionary = row.facts if row.get("facts") is Dictionary else {}
+	var reply := _reply(f, ticks)
+	if not reply.is_empty():
+		lines.append(reply)
+	if not f.is_empty():
+		var guard_line := _guard(row, members, ticks)
+		if not guard_line.is_empty():
+			lines.append(guard_line)
+		var stagger := _stagger(row, members, ticks)
+		if not stagger.is_empty():
+			lines.append(stagger)
 	if row.get("pair") in ["guard", "tempo"] and row.has("pair_spent"):
 		var guard: bool = row.pair == "guard"
 		var label := "Связка «Защита»" if guard else "Связка «Темп»"
@@ -56,12 +100,8 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 			leaders.append(THREATS[key])
 	if not leaders.is_empty():
 		lines.append("Наибольшие потери здоровья · " + ", ".join(leaders))
-	if not row.get("facts") is Dictionary:
+	if f.is_empty():
 		return lines
-	var f: Dictionary = row.facts
-	var stagger := _stagger(row, members, ticks)
-	if not stagger.is_empty():
-		lines.append(stagger)
 	lines.append("Нанесено урона здоровью %d · снято щита %d" % [f.hp_dealt, f.shield_removed])
 	var moves := {"sweep":"Размах", "brace_hit":"Защитный удар", "cover":"Прикрытие", "sunder":"Пробой", "mend":"Лечение"}
 	for slot in ["secondary", "reserve"]:
@@ -76,8 +116,9 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 		lines.append("Попаданий с уроном по щиту · %d" % f.shield_contacts)
 	if f.simultaneous_loss > 0:
 		lines.append("Потери от одновременных ударов · %d" % f.simultaneous_loss)
-	if f.rear_loss > 0:
-		lines.append("Потери от обходов в тылу · %d" % f.rear_loss)
+	var rear := _rear_loss(row)
+	if rear > 0 and (reply.is_empty() or rear != int(f.rear_reply.rear_loss)):
+		lines.append("От обходов в тылу за весь зал · %d" % rear)
 	if f.shielded_followups > 0:
 		lines.append("Повторные удары, после которых остался щит · %d" % f.shielded_followups)
 	if won or int(row.hero_hp) > 0:
@@ -85,7 +126,7 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 	for hint in row.get("decision_hints", []):
 		match hint:
 			"rear_support":
-				if f.rear_loss > 0:
+				if rear > 0:
 					lines.append("Проверьте поддержку заднего ряда.")
 			"guard_victim":
 				if f.simultaneous_loss > 0 and f.get("guard_equipped") == false:
@@ -120,6 +161,23 @@ static func moment(view: Dictionary) -> Dictionary:
 	return {}
 
 
+static func _rear_loss(member: Dictionary) -> int:
+	if not member.get("facts") is Dictionary or member.facts.get("rear_loss") == null:
+		return -1
+	return int(member.facts.rear_loss)
+
+
+static func _rear_seat(attempt: Dictionary, seat: int) -> String:
+	var id: Variant = attempt.slots[seat]
+	if id == null or id == "":
+		return "свободно"
+	for member in attempt.members:
+		if member.hero_id == id:
+			var loss := _rear_loss(member)
+			return "%s · %s" % [member.get("name", "№" + str(id)), str(loss) if loss >= 0 else "нет данных"]
+	return "нет данных"
+
+
 static func comparison(view: Dictionary, index: int) -> String:
 	if not view.get("comparable", false):
 		var reason: String = view.get("compare_reason", "")
@@ -143,13 +201,24 @@ static func comparison(view: Dictionary, index: int) -> String:
 	if old.is_empty() or now.hero_id not in prior.get("slots", []) or now.hero_id not in view.get("slots", []):
 		return "Нет двух записей этого героя в строю."
 	var lines := PackedStringArray()
+	var before: int = prior.slots.find(now.hero_id)
+	var after: int = view.slots.find(now.hero_id)
 	lines.append("Попытки №%s → №%s · %s → %s · шаги за поход %s → %s" % [
 		prior.attempt_id, view.attempt_id, "победа" if prior.won else "поражение",
 		"победа" if view.won else "поражение", prior.steps, view.steps])
 	lines.append("%s · зал %d · место %d → %d · здоровье в конце %d → %d" % [
-		now.name, view.battle.room, prior.slots.find(now.hero_id) + 1, view.slots.find(now.hero_id) + 1, old.hero_hp, now.hero_hp])
+		now.name, view.battle.room, before + 1, after + 1, old.hero_hp, now.hero_hp])
 	lines.append("Потери здоровья %d → %d · блок %d → %d · прерывания %d → %d" % [
 		old.damage_taken, now.damage_taken, old.blocked, now.blocked, old.interrupted, now.interrupted])
+	var a := _rear_loss(old)
+	var b := _rear_loss(now)
+	if (before >= 2 or after >= 2) and (a >= 0 or b >= 0):
+		lines.append("От обходов в тылу за зал · %s · %s → %s" % [
+			now.name, str(a) if a >= 0 else "нет данных", str(b) if b >= 0 else "нет данных"])
+		if before != after and prior.slots.size() == 5 and view.slots.size() == 5:
+			var seat := after if after >= 2 else before
+			lines.append("Заднее место %d · потери от обходов · %s → %s" % [
+				seat - 1, _rear_seat(prior, seat), _rear_seat(view, seat)])
 	if old.get("facts") is Dictionary and now.get("facts") is Dictionary:
 		lines.append("Урон здоровью %d → %d · снято щита %d → %d" % [
 			old.facts.hp_dealt, now.facts.hp_dealt, old.facts.shield_removed, now.facts.shield_removed])
