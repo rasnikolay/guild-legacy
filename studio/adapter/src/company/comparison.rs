@@ -3,7 +3,7 @@ use super::{Formation, Locks, Roster};
 use crate::arena::{Plan, Scenario};
 use guild_systems::{
     campaign::{ENCOUNTERS, State},
-    drops::atlas_data::Offer,
+    drops::atlas_data::{Departure, Offer},
     forge::Change,
     formation::Slots,
     ids::HeroId,
@@ -13,8 +13,14 @@ use guild_systems::{
 use serde_json::{Value, json};
 const STALE: &str = "Обновите маршрут, строй и выбранный зал.";
 
-/// Прогноз зависит от очередности контактов. Пустые места при передаче
-/// в Scenario::opening пропускаются, порядок остальных сохраняется.
+/// Только новый выбор на карте. Версия уже начатой серии принадлежит назначению.
+pub(crate) fn manual_scenario(departure: Departure) -> Result<Scenario, String> {
+    Ok(Scenario::for_departure(departure)?
+        .with_tactics()
+        .with_focused_power())
+}
+
+/// Порядок участников определяет время контактов. Места определяют приоритет цели.
 pub fn orders(free: &[HeroId]) -> Vec<Slots> {
     fn extend(free: &[HeroId], slots: Slots, next: usize, rows: &mut Vec<Slots>) {
         if next == guild_systems::roster::company::LIMIT {
@@ -71,7 +77,7 @@ impl<'a> Comparison<'a> {
         if fresh.select(&fresh.key) != Some(d) {
             return Err(STALE.into());
         }
-        let scenario = Scenario::for_departure(d)?.with_tactics();
+        let scenario = manual_scenario(d)?;
         let locks = s.locks()?;
         let roster = s.roster()?;
         let (formation, _) = locks.prepare(&roster, &s.inventory, slots)?;
@@ -180,7 +186,11 @@ pub fn view(
         &s.loadouts,
         &comparison.formation,
     )
-    .and_then(|members| comparison.scenario.opening(&members))
+    .and_then(|members| {
+        comparison
+            .scenario
+            .formation_opening(&members, &comparison.formation)
+    })
     .map(|rows| super::milestones::warnings(s, &comparison.formation, &rows))
     .unwrap_or_default();
     let mut sharpen_options = Vec::new();
@@ -309,6 +319,80 @@ mod tests {
     }
 
     #[test]
+    fn новый_прогноз_должен_совпасть_с_одним_контактом_и_отдельным_зачётом_размаха() {
+        use guild_systems::inventory::{ItemDef, ItemSpec, Quality};
+        let mut s = State::new(std::num::NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let gloves = s
+            .inventory
+            .issue(ItemSpec {
+                def: ItemDef::Gloves,
+                base: 2,
+                quality: Quality::Gray,
+                property: None,
+            })
+            .unwrap();
+        s.inventory.equip(FOUNDER, gloves.id).unwrap();
+        s.skills.training = true;
+        let selection = Selection::from_ids([1, 0, 0]).unwrap();
+        s.loadouts[0].set_selection(selection);
+        let offer =
+            super::super::targets::offer(&s, "map", atlas_data::get(0, 0).unwrap()).unwrap();
+        let preview = Comparison::new(&s, &offer, SOLO, FOUNDER, 1).unwrap();
+        let plan = preview.plan(&s).unwrap();
+        let expected = plan.comparison(FOUNDER).unwrap();
+        let first = crate::arena::advance(&plan, plan.start().unwrap(), 17)
+            .unwrap()
+            .state;
+        let remaining = first.volley_remaining().unwrap();
+        assert_eq!(json!(expected.opening)["remaining"], json!(remaining));
+        assert_eq!(remaining.iter().map(|r| r.hp).collect::<Vec<_>>(), [18, 8]);
+        assert_eq!(first.volley_hits().len(), 1);
+        assert_eq!(first.volley_hits()[0].victim_id, 2);
+        assert_eq!(first.useful_actions().power_strike, 1);
+        assert_eq!(first.useful_actions().sweep, 0);
+        let second = crate::arena::advance(&plan, first, 60).unwrap().state;
+        let hits = second.sweep_pair(FOUNDER).unwrap().hits;
+        assert_ne!(hits[0].victim_id, hits[1].victim_id);
+        assert_eq!(hits[0].action_id, hits[1].action_id);
+        assert_eq!(second.useful_actions().sweep, 1);
+        let end = crate::arena::advance(&plan, second, 2000)
+            .unwrap()
+            .result
+            .unwrap();
+        assert_eq!(end.hero_id, FOUNDER);
+        assert_eq!(end.mastery.sweep, 1);
+        let mut book = s.skills.clone();
+        let credit = |book: &mut guild_systems::skills::Book| {
+            book.credit(FOUNDER, 1, 1, end.useful.counts(), selection)
+                .unwrap()
+        };
+        assert!(credit(&mut book));
+        assert!(!credit(&mut book));
+        assert_eq!(book.record(FOUNDER).mastery[2], 1);
+    }
+
+    #[test]
+    fn старый_план_должен_сохранить_обе_цели_при_повторной_примерке() {
+        let (s, o) = example();
+        let mut legacy = Comparison::new(&s, &o, SOLO, FOUNDER, 1).unwrap();
+        legacy.scenario = Scenario::for_departure(o.select(&o.key).unwrap())
+            .unwrap()
+            .with_tactics();
+        let (_, prior) = legacy.column(Preset::First).unwrap();
+        let (fresh, _) = watch(&s, &o, SOLO, FOUNDER, 1, 0).unwrap();
+        for (plan, hp, contacts) in [(&prior, [24, 24], 2), (&fresh, [24, 40], 1)] {
+            let comparison = plan.comparison(FOUNDER).unwrap();
+            let battle = crate::arena::advance(plan, plan.start().unwrap(), 17)
+                .unwrap()
+                .state;
+            let left = battle.volley_remaining().unwrap();
+            assert_eq!(json!(comparison.opening)["remaining"], json!(left));
+            assert_eq!([left[0].hp, left[1].hp], hp);
+            assert_eq!(battle.volley_hits().len(), contacts);
+        }
+    }
+
+    #[test]
     fn привязка_должна_брать_вещи_колонки_и_места_всего_отряда() {
         use guild_systems::inventory::{ItemDef, ItemSpec, Quality};
         let (mut s, o, ally) = pair();
@@ -419,7 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn ранний_исход_должен_исключить_приём_в_обеих_колонках() {
+    fn одна_оставшаяся_цель_должна_исключить_размах_без_ранней_победы() {
         let (mut s, o, ally) = pair();
         let blade = s
             .inventory
@@ -429,10 +513,23 @@ mod tests {
         let mut slots = SOLO;
         slots[1] = Some(ally);
         let v = view(&s, &o, slots, FOUNDER, 1).unwrap();
+        assert_eq!(
+            v["sets"][0]["preview"]["secondary_excluded"],
+            "single_target"
+        );
         for i in 0..2 {
             let p = &v["sets"][i]["preview"];
-            assert_eq!(p["opening"]["targets"], 0);
-            assert_eq!(p["early_win"], true);
+            assert_eq!(p["opening"]["targets"], 1);
+            assert_eq!(p["early_win"], false);
+            let (plan, _) = watch(&s, &o, slots, FOUNDER, 1, i).unwrap();
+            let battle = crate::arena::advance(&plan, plan.start().unwrap(), 21)
+                .unwrap()
+                .state;
+            assert_eq!(
+                p["opening"]["remaining"],
+                json!(battle.volley_remaining().unwrap())
+            );
+            assert!(battle.result().is_none());
             assert!(p.get("sweep").is_none());
         }
     }
@@ -479,6 +576,20 @@ mod tests {
                 .unwrap();
             s.inventory.equip(hero, blade.id).unwrap();
         }
+        // На пути с пятью целями три одиночных удара уже не исключают Размах.
+        s.loadouts[0].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
+        assert_eq!(
+            view(&s, &o, slots, FOUNDER, 3).unwrap()["personal_warnings"],
+            json!([])
+        );
+        s.loadouts[0].set_selection(Selection::default());
+        for r in [0, 1] {
+            s.trails
+                .history
+                .wins
+                .insert(atlas_data::latest(r, 0).unwrap(), 1);
+        }
+        let o = super::super::targets::offer(&s, "map", atlas_data::get(7, 0).unwrap()).unwrap();
         let compare = |state: &State| view(state, &o, slots, FOUNDER, 3).unwrap();
         assert_eq!(compare(&s)["personal_warnings"], json!([]));
         s.loadouts[0].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
@@ -557,6 +668,8 @@ mod tests {
         ] {
             let p = &v["sets"][i]["preview"];
             assert_eq!(p["max_hp"], max);
+            assert_eq!(p["exchange"]["hp_after_volley"], 24);
+            assert_eq!(p["exchange"]["second_hp_after_volley"], 40);
             assert_eq!(p["exchange"]["damage"], damage);
             assert_eq!(p["exchange"]["hp_after_pair"], h);
         }
@@ -634,8 +747,8 @@ mod tests {
         assert_eq!(row["slot"], "gloves");
         assert_eq!(row["item_id"], green.id.get().to_string());
         assert_eq!(row["balance_after"], json!({"gold":"9","metal":"0"}));
-        assert_eq!(hp(&row["before"]), json!([1, 5]));
-        assert_eq!(hp(&row["after"]), json!([0, 3]));
+        assert_eq!(hp(&row["before"]), json!([1, 39]));
+        assert_eq!(hp(&row["after"]), json!([0, 39]));
         assert_eq!(
             row["before"]["opening"]["first_exchange"]["remaining"][0]["hp"],
             13
@@ -643,7 +756,7 @@ mod tests {
         assert_eq!(s, before);
         let mut two = slots;
         two[4] = None;
-        assert_eq!(hp(&read(&s, two, 0)["sharpen"]["before"]), json!([0, 3]));
+        assert_eq!(hp(&read(&s, two, 0)["sharpen"]["before"]), json!([0, 31]));
         let blue = s
             .inventory
             .issue(ItemSpec {

@@ -60,10 +60,10 @@ impl Team {
                 Ok((formation, _)) => {
                     // Прогноз берём по текущим местам, отдельно для каждой примерки.
                     if let Some(d) = offer.select(&offer.key)
-                        && let Ok(scenario) = crate::arena::Scenario::for_departure(d)
+                        && let Ok(scenario) = super::comparison::manual_scenario(d)
                         && let Ok(members) =
                             super::members(roster, &s.inventory, &s.loadouts, &formation)
-                        && let Ok(rows) = scenario.with_tactics().opening(&members)
+                        && let Ok(rows) = scenario.formation_opening(&members, &formation)
                     {
                         personal_warnings = super::milestones::warnings(s, &formation, &rows);
                     }

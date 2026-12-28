@@ -40,7 +40,7 @@ pub(crate) fn combat_role(secondary: Option<Secondary>) -> Value {
         None => (
             "swordsman",
             "Мечник",
-            "Обычным ударом бьёт одну цель. Готовый мощный удар задевает всех живых врагов.",
+            "Обычный и мощный удары бьют по одной цели. Мощный удар может сорвать замах врага.",
         ),
         Some(Secondary::Sweep) => (
             "sweeper",

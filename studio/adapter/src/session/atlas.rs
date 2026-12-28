@@ -1,5 +1,5 @@
 //! Выбор в атласе ничего не изменяет. Ключ проверяется при подтверждении.
-use crate::{arena::Scenario, gear, names};
+use crate::{arena::Scenario, company::comparison::manual_scenario, gear, names};
 #[cfg(test)]
 use guild_systems::grants::CURRENT;
 use guild_systems::{
@@ -58,9 +58,7 @@ pub(super) fn opening(
     let (offer, formation) = super::orders::options(s, prefix, &cmd)?;
     let d = offer.select(key).ok_or(super::STALE)?;
     let members = crate::company::members(&s.roster()?, &s.inventory, &s.loadouts, &formation)?;
-    let rows = Scenario::for_departure(d)?
-        .with_tactics()
-        .opening(&members)?;
+    let rows = manual_scenario(d)?.formation_opening(&members, &formation)?;
     let warnings = crate::company::milestones::warnings(s, &formation, &rows);
     let ids = formation
         .participants()
@@ -344,7 +342,7 @@ fn openings(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
     let Some(d) = offer.select(&offer.key) else {
         return Ok(rows);
     };
-    let scenario = Scenario::for_departure(d)?.with_tactics();
+    let scenario = manual_scenario(d)?;
     let roster = s.roster()?;
     let locks = s.locks()?;
     let free = roster
@@ -378,9 +376,12 @@ fn openings(s: &State, offer: &Offer) -> Result<Vec<Value>, String> {
             .collect::<Vec<_>>();
         let (formation, _) = locks.prepare(&roster, &s.inventory, slots)?;
         let members = crate::company::members(&roster, &s.inventory, &s.loadouts, &formation)?;
-        let opening = scenario.opening(&members)?;
+        let opening = scenario.formation_opening(&members, &formation)?;
         let warnings = crate::company::milestones::warnings(s, &formation, &opening);
-        rows.push(json!({"hero_ids":ids,"opening":opening,"personal_warnings":warnings}));
+        let places = slots.map(|id| id.map_or_else(String::new, |id| id.get().to_string()));
+        rows.push(
+            json!({"slots":places,"hero_ids":ids,"opening":opening,"personal_warnings":warnings}),
+        );
     }
     Ok(rows)
 }

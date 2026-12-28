@@ -214,7 +214,11 @@ fn предупреждение_должно_остаться_в_примерк�
             .unwrap();
     }
     s.loadouts[1].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
-    let o = super::super::targets::offer(&s, "map", atlas_data::get(6, 0).unwrap()).unwrap();
+    s.trails
+        .history
+        .wins
+        .insert(atlas_data::latest(1, 0).unwrap(), 1);
+    let o = super::super::targets::offer(&s, "map", atlas_data::get(7, 0).unwrap()).unwrap();
     let trio = [1, 0, 2, 0, 3].map(HeroId::new);
     let pair = [1, 0, 2, 0, 0].map(HeroId::new);
     let v = Review::new(&s, &o, [trio, pair]).unwrap().view();

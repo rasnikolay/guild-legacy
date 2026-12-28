@@ -761,6 +761,13 @@ mod warning_tests {
             s.inventory.equip(HeroId::new(n).unwrap(), item.id).unwrap();
         }
         s.loadouts[0].set_selection(Selection::from_ids([1, 0, 0]).unwrap());
+        // Две пары и одиночка. Три удара по 16 снимают одну цель в каждой паре.
+        for r in [0, 1] {
+            s.trails
+                .history
+                .wins
+                .insert(atlas_data::latest(r, 0).unwrap(), 1);
+        }
         s.skills.heroes.entry(FOUNDER).or_default().mastery[2] = 11;
         s
     }
@@ -776,13 +783,13 @@ mod warning_tests {
             .unwrap()
             .prepare(&roster, &s.inventory, slots)
             .unwrap();
-        let offer = super::super::targets::offer(s, "m", atlas_data::get(6, 0).unwrap()).unwrap();
-        let scenario = crate::arena::Scenario::for_departure(offer.select(&offer.key).unwrap())
-            .unwrap()
-            .with_tactics();
+        let offer = super::super::targets::offer(s, "m", atlas_data::get(7, 0).unwrap()).unwrap();
+        let scenario =
+            super::super::comparison::manual_scenario(offer.select(&offer.key).unwrap()).unwrap();
         let members =
             super::super::members(&roster, &s.inventory, &s.loadouts, &formation).unwrap();
-        (formation, scenario.opening(&members).unwrap())
+        let rows = scenario.formation_opening(&members, &formation).unwrap();
+        (formation, rows)
     }
 
     #[test]
