@@ -18,6 +18,7 @@ var _history := false
 var _opening := ""
 var _compare: Button
 var compare_enabled := false
+var quick_return := false
 
 const Card := preload("res://r02/map/party_card.gd")
 const Interface := preload("res://r02/insignia/interface.gd")
@@ -227,6 +228,7 @@ func _finish_trial(selected: Array, refresh: bool) -> void:
 
 
 func discard() -> void:
+	quick_return = false
 	_snapshot = {}
 	_loadout.hide()
 	_first = []
@@ -372,12 +374,16 @@ func _navigation() -> void:
 		[_details, _sets[0], _save[0]], [_sets[1], _save[1]], [_exchange, _review]])
 
 
+func _map_caption() -> String:
+	return "К карте · Esc к итогу" if quick_return else "К карте   Esc"
+
+
 func _render() -> void:
 	var reviewing := not _offer.is_empty() or not _save_key.is_empty()
 	_body.visible = not reviewing
 	_confirm.visible = reviewing
 	_diff.visible = reviewing
-	_back.text = "Отмена   Esc" if reviewing else "К карте   Esc"
+	_back.text = "Отмена   Esc" if reviewing else _map_caption()
 	if reviewing:
 		_confirm.text = "Подтвердить обмен" if _save_key.is_empty() else "Заменить набор"
 		if not _offer.is_empty():
@@ -805,7 +811,7 @@ func leave() -> void:
 		_history = false
 		_diff.hide()
 		_body.show()
-		_back.text = "К карте   Esc"
+		_back.text = _map_caption()
 		(_back if _cycles.disabled else _cycles).grab_focus()
 		return
 	if not _offer.is_empty():
