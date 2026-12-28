@@ -1151,7 +1151,10 @@ impl Session {
                 next.journal = Some(snapshot);
             }
         }
-        if let Err(error) = self.store.commit(&self.state, &next) {
+        if let Err(error) = self
+            .store
+            .commit_with_hold(&self.state, &next, self.live.storage_hold)
+        {
             let held = self.live.storage_hold;
             let opening = self.live.held_opening();
             self.live = Default::default();
@@ -1163,6 +1166,10 @@ impl Session {
                     let full = storage::confirmed(&self.state, &saved, &error);
                     let opening =
                         opening.filter(|_| saved == self.state || (held && saved == next));
+                    let resumed = held
+                        && self.state.trails.company.storage_hold
+                        && !next.trails.company.storage_hold
+                        && saved == next;
                     let message = recover_write(&mut self.state, &next, saved);
                     self.live =
                         runs::Live::after_write_error(&self.state, opening).unwrap_or_else(|_| {
@@ -1171,7 +1178,7 @@ impl Session {
                         });
                     if !self.profiles.unavailable {
                         self.live.storage_hold =
-                            full || held || self.state.trails.company.storage_hold;
+                            full || (held && !resumed) || self.state.trails.company.storage_hold;
                         if full {
                             return Err(crate::store::NO_SPACE.into());
                         }

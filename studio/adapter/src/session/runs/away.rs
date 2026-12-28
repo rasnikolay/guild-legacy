@@ -474,7 +474,7 @@ mod first_portion {
         let draft = live.stage_portion(&s, false).unwrap().unwrap();
         assert_eq!(draft.active, s.active);
         assert!(draft.run().unwrap().tick > 0);
-        let error = encode_commit(&s, &bytes, &draft).unwrap_err();
+        let error = encode_commit(&s, &bytes, &draft, false).unwrap_err();
         assert_eq!(error, NO_SPACE);
         let saved = decode(&bytes).unwrap();
         assert!(storage::confirmed(&s, &saved, &error));
@@ -495,15 +495,15 @@ mod first_portion {
             .unwrap()
             .unwrap();
         storage::hold(&mut freed).unwrap();
-        let compact = encode_commit(&saved, &bytes, &freed).unwrap();
+        let compact = encode_commit(&saved, &bytes, &freed, true).unwrap();
         let ready = storage::resume(&freed, &decode(&compact).unwrap())
             .unwrap()
             .unwrap();
-        let compact = encode_commit(&freed, &compact, &ready).unwrap();
+        let compact = encode_commit(&freed, &compact, &ready, true).unwrap();
         restored.storage_hold = false;
         assert!(restored.waiting());
         let end = restored.stage_portion(&ready, false).unwrap().unwrap();
-        let end = decode(&encode_commit(&ready, &compact, &end).unwrap()).unwrap();
+        let end = decode(&encode_commit(&ready, &compact, &end, false).unwrap()).unwrap();
         assert_eq!(end.run(), draft.run());
         assert_eq!(end.treasury, ready.treasury);
         assert_eq!(end.trails.company.series, draft.trails.company.series);

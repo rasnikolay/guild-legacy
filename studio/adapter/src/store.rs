@@ -51,15 +51,9 @@ pub(crate) fn outcome_reserve(s: &State) -> usize {
         + c.bonuses.len() * 512
 }
 
-// 99 → 100 удлиняет JSON на один байт даже при неизменном размере вещи.
-// Уступаем этот байт только доказанному снятию одной доступной булавки.
-// Жёсткий предел encode и остановка по размеру остаются обязательными.
-fn release_digit(current: &State, next: &State) -> bool {
-    if current.revision.checked_add(1) != Some(next.revision)
-        || current.revision.to_string().len() >= next.revision.to_string().len()
-    {
-        return false;
-    }
+// Разрешаем только стоимость метки остановки и разряда ревизии (99 → 100).
+// Проверяем результат всей команды. Жёсткий предел уже проверен encode.
+fn exact_release(current: &State, next: &State) -> bool {
     let Some((old, _)) = current
         .inventory
         .storage()
@@ -75,13 +69,19 @@ fn release_digit(current: &State, next: &State) -> bool {
                 current.revision,
                 guild_systems::campaign::Command::Pin(old.id(), false),
             )
-            .is_ok_and(|v| v.as_ref() == Some(next))
+            .is_ok_and(|v| {
+                v.is_some_and(|mut released| {
+                    released.trails.company.storage_hold |= next.trails.company.storage_hold;
+                    released == *next
+                })
+            })
 }
 
 pub(crate) fn encode_commit(
     current: &State,
     bytes: &[u8],
     next: &State,
+    held: bool,
 ) -> Result<Vec<u8>, String> {
     let encoded = encode(next)?;
     // Если склад почти полон, оставляем место для итога, ещё одной вещи
@@ -96,9 +96,7 @@ pub(crate) fn encode_commit(
         && (entering
             || (same_checkpoint
                 && encoded.len() > bytes.len()
-                && !(bytes.len() > MAX_BYTES.saturating_sub(reserve)
-                    && encoded.len() == bytes.len() + 1
-                    && release_digit(current, next))))
+                && !(held && exact_release(current, next))))
     {
         return Err(NO_SPACE.into());
     }
@@ -152,6 +150,15 @@ impl Store {
     /// Допустимость команды проверяет State::apply. Здесь сравниваем весь
     /// снимок, включая имущество, и не отпускаем блокировку до конца записи.
     pub fn commit(&self, expected: &State, next: &State) -> Result<(), String> {
+        self.commit_with_hold(expected, next, false)
+    }
+
+    pub(crate) fn commit_with_hold(
+        &self,
+        expected: &State,
+        next: &State,
+        held: bool,
+    ) -> Result<(), String> {
         let _lock = self.lock()?;
         let (current, bytes) = self
             .load(CURRENT)?
@@ -174,7 +181,7 @@ impl Store {
         {
             return Err("Резерв не соответствует текущей копии".into());
         }
-        let encoded = encode_commit(&current, &bytes, next)?;
+        let encoded = encode_commit(&current, &bytes, next, held)?;
         let pending = self.stage(&encoded)?;
         let previous = self.stage(&bytes)?;
         // Перед первой заменой оставляем прежние байты именно этого слота.

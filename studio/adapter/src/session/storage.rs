@@ -40,11 +40,9 @@ pub(super) fn resume(s: &State, saved: &State) -> Result<Option<State>, String> 
     if s != saved {
         return Err(STALE.into());
     }
-    if tight(s)? {
+    // Без записи разгрузки повтор той же порции снова упрётся в резерв.
+    if !s.trails.company.storage_hold || tight(s)? {
         return Err(NO_SPACE.into());
-    }
-    if !s.trails.company.storage_hold {
-        return Ok(None);
     }
     let mut next = s.clone();
     next.trails.company.storage_hold = false;

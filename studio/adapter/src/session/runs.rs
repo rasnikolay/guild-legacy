@@ -1139,6 +1139,19 @@ mod capacity {
 
     #[test]
     fn первая_булавка_должна_сниматься_при_неявной_остановке_до_разбора() {
+        release_at(99, None);
+    }
+
+    #[test]
+    fn первая_разгрузка_должна_вместить_булавку_и_метку_на_границе_резерва() {
+        for revision in [98, 99] {
+            for gap in [0, 1] {
+                release_at(revision, Some(gap));
+            }
+        }
+    }
+
+    fn release_at(revision: u64, gap: Option<usize>) {
         use crate::store::{encode_commit, outcome_reserve};
         use guild_systems::{
             ids::ItemId,
@@ -1160,16 +1173,24 @@ mod capacity {
         let cmd =
             atlas::depart(&s, "map", paths["routes"][0]["key"].as_str().unwrap(), None).unwrap();
         s = s.apply(s.revision, cmd).unwrap().unwrap();
-        s.revision = 99;
-        let fill = |count: usize| {
+        s.revision = revision;
+        if gap.is_some() {
+            s.enable_series(Some(100)).unwrap();
+        }
+        let fill = |count: usize, extra: usize| {
             let mut stock = s.inventory.storage().to_vec();
             for n in 0..count {
-                let id = ItemId::new(1_000_000 + n as u128).unwrap();
+                let first = if n + extra >= count {
+                    10_000_000
+                } else {
+                    1_000_000
+                };
+                let id = ItemId::new(first + n as u128).unwrap();
                 stock.push(Item::restore(IssuedItem { id, ..reward }, 0, true).unwrap());
             }
             let mut draft = s.clone();
             draft.inventory = Inventory::restore(
-                stock.last().unwrap().id(),
+                ItemId::new(100_000_000).unwrap(),
                 s.inventory.heroes().map(|(h, e)| (h, e.clone())),
                 stock,
             )
@@ -1177,24 +1198,57 @@ mod capacity {
             draft
         };
         let limit = guild_profiles::MAX_BYTES - outcome_reserve(&s);
-        let one = encode(&fill(1)).unwrap().len();
-        let width = encode(&fill(2)).unwrap().len() - one;
-        let bytes = encode(&fill(2 + (limit - one) / width)).unwrap();
+        let one = encode(&fill(1, 0)).unwrap().len();
+        let width = encode(&fill(2, 0)).unwrap().len() - one;
+        let size = limit - gap.unwrap_or(0);
+        let count = 1 + (size - one) / width;
+        let bytes = if gap.is_some() {
+            encode(&fill(count, (size - one) % width)).unwrap()
+        } else {
+            encode(&fill(count + 1, 0)).unwrap()
+        };
         let s = decode(&bytes).unwrap();
         assert!(!s.trails.company.storage_hold);
-        assert!(Live::restore(&s).unwrap().storage_hold);
-        assert!(release_candidates(&s).contains(&reward.id));
+        if gap.is_some() {
+            assert_eq!(bytes.len(), size);
+            let mut live = Live::after_write_error(&s, Some(101)).unwrap();
+            let mut draft = s.clone();
+            live.away_step(&mut draft, 101, 60).unwrap();
+            let mut draft = live.snapshot(&draft).unwrap();
+            draft.revision += 1;
+            assert_eq!(draft.active, s.active);
+            let e = encode_commit(&s, &bytes, &draft, false).unwrap_err();
+            assert!(storage::confirmed(&s, &s, &e));
+            assert!(storage::resume(&s, &s).is_err());
+        } else {
+            assert!(Live::restore(&s).unwrap().storage_hold);
+        }
+        assert_eq!(
+            release_candidates(&s),
+            std::collections::HashSet::from([reward.id])
+        );
         let mut next = s
             .apply(s.revision, Command::Pin(reward.id, false))
             .unwrap()
             .unwrap();
         storage::hold(&mut next).unwrap();
-        let unpinned = encode_commit(&s, &bytes, &next).unwrap();
-        assert_eq!(unpinned.len(), bytes.len() + 1);
-        let mut unrelated = s.clone();
-        unrelated.revision += 1;
+        let unpinned = encode_commit(&s, &bytes, &next, true).unwrap();
+        assert!(unpinned.len() > limit);
         assert_eq!(
-            encode_commit(&s, &bytes, &unrelated).unwrap_err(),
+            encode_commit(&s, &bytes, &next, false).unwrap_err(),
+            crate::store::NO_SPACE
+        );
+        let mut unrelated = next.clone();
+        unrelated
+            .trails
+            .company
+            .runs
+            .values_mut()
+            .next()
+            .unwrap()
+            .tick = 1;
+        assert_eq!(
+            encode_commit(&s, &bytes, &unrelated, true).unwrap_err(),
             crate::store::NO_SPACE
         );
         let saved = decode(&unpinned).unwrap();
@@ -1206,7 +1260,7 @@ mod capacity {
             .unwrap()
             .unwrap();
         storage::hold(&mut freed).unwrap();
-        let bytes = encode_commit(&saved, &unpinned, &freed).unwrap();
+        let bytes = encode_commit(&saved, &unpinned, &freed, true).unwrap();
         let saved = decode(&bytes).unwrap();
         assert!(saved.trails.company.storage_hold);
         assert_eq!(
@@ -1215,10 +1269,26 @@ mod capacity {
         );
         assert!(Review::new(&saved, &[reward.id]).is_err());
         let next = storage::resume(&saved, &saved).unwrap().unwrap();
-        let ready = decode(&encode_commit(&saved, &bytes, &next).unwrap()).unwrap();
+        let ready = decode(&encode_commit(&saved, &bytes, &next, true).unwrap()).unwrap();
         assert!(!Live::restore(&ready).unwrap().storage_hold);
         assert_eq!(ready.active, s.active);
         assert_eq!(ready.treasury, saved.treasury);
+        if gap.is_some() {
+            let mut live = Live::after_write_error(&ready, Some(101)).unwrap();
+            let mut moved = ready.clone();
+            live.away_step(&mut moved, 101, 60).unwrap();
+            let mut moved = live.snapshot(&moved).unwrap();
+            moved.revision += 1;
+            let stored = encode_commit(&ready, &encode(&ready).unwrap(), &moved, false).unwrap();
+            let committed = decode(&stored).unwrap();
+            assert!(committed.run().unwrap().tick > 0);
+            assert!(
+                !Live::after_write_error(&committed, Some(101))
+                    .unwrap()
+                    .waiting()
+            );
+            assert_eq!(committed.treasury, ready.treasury);
+        }
     }
 
     #[test]
