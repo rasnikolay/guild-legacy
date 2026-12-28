@@ -1455,15 +1455,57 @@ func _replace_target(item: Dictionary) -> void:
 	_send({"op":"replace_target", "key":item.key})
 
 
+# При общей отправке у каждой группы свой номер попытки. Сначала
+# сопоставляем обе строки с подтверждёнными местами, независимо от порядка.
+func _team_research(home: Dictionary, started: Array) -> Dictionary:
+	if not $Map.confirming_teams() or $Map._stale or started.size() != 2:
+		return {}
+	var board = $Map._party.teams
+	var before: Dictionary = $Map._party._snapshot
+	var focus: Dictionary = $Map._map_focus
+	if (board._stale or board.preview_only or not board.goals_enabled or board._teams.size() != 2
+			or not before.get("campaign_id") is String or before.campaign_id.is_empty()
+			or not before.get("revision") is String or before.revision.is_empty()
+			or before.campaign_id != snapshot.get("campaign_id") or before.revision != snapshot.get("revision")
+			or home.get("campaign_id") != before.campaign_id or not home.get("focus") is Dictionary
+			or not focus.get("id") is String or focus.id.is_empty() or not focus.get("cost") is Dictionary
+			or not focus.cost.has_all(["gold","metal"]) or focus != board.focus
+			or home.focus.get("id") != focus.id or home.focus.get("cost") != focus.cost):
+		return {}
+	if board._road.visible and (board._road.selected != board._second_road or board._road.selected < 0
+			or board._road.selected >= board._roads.size()):
+		return {}
+	var result := {}
+	var remaining := started.duplicate()
+	for i in 2:
+		var slots: Array = board._teams[i].slots
+		var route: Dictionary = board._path(i)
+		var matches := remaining.filter(func(row): return row.get("slots") == slots)
+		if slots.size() != 5 or matches.size() != 1 or not route.has_all(["id","difficulty"]):
+			return {}
+		var run: Dictionary = matches[0]
+		remaining.erase(run)
+		if (not run.get("id") is String or run.id.is_empty() or result.has(run.id)
+				or run.get("attempt_id") != run.id or run.get("assignment_id") != run.id
+				or run.get("route_id") != route.id or run.get("difficulty") != route.difficulty
+				or run.get("goal_selected") != (board._selected[i] > 0)):
+			return {}
+		result[run.id] = {"id":focus.id,"cost":focus.cost.duplicate()}
+	return result
+
+
 func _remember_find(home: Dictionary, single: bool) -> void:
 	for id in _find_origins.keys():
 		if not (home.get("runs",[]) + home.get("reports",[])).any(func(row): return row.id == id):
 			_find_origins.erase(id)
+	var started := []
 	for run in home.get("runs",[]):
-		if snapshot.get("runs",[]).any(func(old): return old.id == run.id):
-			continue
+		if not snapshot.get("runs",[]).any(func(old): return old.id == run.id):
+			started.append(run)
+	var goals := {} if single else _team_research(home,started)
+	for run in started:
 		_find_origins[run.id] = {"campaign":snapshot.get("campaign_id"), "attempt":run.get("attempt_id"),
-			"focus":$Map._intent.get("research",{}).duplicate(true) if single else {}}
+			"focus":$Map._intent.get("research",{}).duplicate(true) if single else goals.get(run.id,{})}
 
 
 func _issued_candidate(view: Dictionary, home: Dictionary) -> Dictionary:
