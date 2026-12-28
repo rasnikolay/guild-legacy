@@ -60,6 +60,7 @@ fn assign(s: &mut State, id: u64, hero: HeroId, escort: bool) {
     s.trails.company.runs.insert(
         id,
         Run {
+            focused_power: true,
             mission: Some(mission),
             formation,
             item_ids,
