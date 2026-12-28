@@ -11,7 +11,6 @@ func _initialize() -> void:
 	if "inspect" in OS.get_cmdline_user_args():
 		map_page = preload("res://r02/map/map.tscn").instantiate()
 		root.add_child(map_page)
-		map_page.discard()
 		map_page.show()
 		board = map_page._party.teams
 	else:
@@ -69,6 +68,9 @@ func _run() -> void:
 		{"route_id":7,"difficulty":0,"grant_version":1,"slots":solo,"won":false,
 			"room":1,"xp":"0","active_units":"240"}]
 	if map_page != null:
+		if not map_page.is_node_ready():
+			await map_page.ready
+		map_page.discard()
 		if _inspect(pair, solo, past):
 			print("GL_SPLIT_INSPECT_OK")
 			quit(0)
