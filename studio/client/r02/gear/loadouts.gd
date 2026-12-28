@@ -38,6 +38,8 @@ var _next := RichTextLabel.new()
 var _offer: Dictionary = {}
 var _pending := false
 var _draft := ""
+var _reference := {}
+var _committing := false
 
 
 func _ready() -> void:
@@ -114,6 +116,8 @@ func _label(text: String, box: Rect2, points: int) -> Label:
 
 
 func open(rows: Array, preset := 0) -> void:
+	_reference = {}
+	_committing = false
 	_rows = rows
 	_expected_hero = hero_id
 	_refresh = false
@@ -244,6 +248,9 @@ func _render() -> void:
 			_current.add_text("\nВладельцы и наборы сейчас\n" + Impact.side(_offer.impact, false))
 			_next.add_text("\nПосле подтверждения\n" + Impact.side(_offer.impact, true))
 			_reason.text += "\nПрокрутите списки, чтобы проверить номера вещей, владельцев и защиту наборами."
+		if not _reference.is_empty():
+			_heading.text = "Заменить №%s на №%s в наборе %d?" % [_reference.item_id, _reference.new_id, _index + 1]
+			_reason.text = _replacement_notice()
 	else:
 		_heading.text = _choice_title(row)
 		if not _portrait.visible and not hero_name.is_empty():
@@ -299,6 +306,81 @@ func _validate_name(text: String) -> void:
 			_reason.text += "\nЗаточка №%s изменит эту вещь в обоих наборах." % shared
 
 
+# Ключ существует, только если обычный план записи меняет одну ссылку.
+static func replacement(rows: Array, hero: String, old: String, worn: String) -> Dictionary:
+	if rows.size() != 2 or old.is_empty() or worn.is_empty() or old == worn:
+		return {}
+	var result := {}
+	for i in 2:
+		var row: Dictionary = rows[i]
+		if not row.has_all(["mode_change", "replacements"]):
+			return {}
+		for link: Dictionary in row.replacements:
+			if link.hero_id != hero or link.preset != ("first" if i == 0 else "second"):
+				return {}
+			if link.new_id != worn or link.key.is_empty():
+				continue
+			if not result.is_empty() or row.mode_change or link.item_id != old or not link.reason.is_empty():
+				return {}
+			result = link.duplicate()
+			result.index = i
+			result.name = row.name
+			result.items = row.items.duplicate()
+			result.skills = row.skills
+	return result
+
+
+func preview_reference(link: Dictionary) -> void:
+	if _pending or not _offer.is_empty() or link.index != _index or link.hero_id != hero_id:
+		return
+	_reference = link.duplicate(true)
+	_saving = true
+	_send({"op":"loadout_preview", "key":link.key})
+
+
+func _verified(fresh: Dictionary) -> bool:
+	var original := _reference.duplicate()
+	original.erase("key")
+	var next := fresh.duplicate()
+	next.erase("key")
+	if next != original or not _offer.get("replacement", false) or not _offer.get("save", false) or _offer.get("key", "").is_empty():
+		return false
+	var impact: Dictionary = _offer.get("impact", {})
+	if impact.get("hero_id") != hero_id or impact.get("preset") != original.preset or impact.get("name") != original.name:
+		return false
+	if _offer.name != original.name or _offer.before != original.items or _offer.before_skills != original.skills or _offer.after_skills != original.skills:
+		return false
+	var ids := {}
+	var expected: Array = original.items.duplicate()
+	for entry: Dictionary in impact.get("items", []):
+		if ids.has(entry.id) or entry.owner_before != entry.owner_after:
+			return false
+		ids[entry.id] = entry
+		if entry.id == original.item_id:
+			if entry.sets_before.size() != entry.sets_after.size() + 1:
+				return false
+		elif entry.id == original.new_id:
+			if entry.sets_after.size() != entry.sets_before.size() + 1:
+				return false
+		elif entry.sets_before != entry.sets_after:
+			return false
+	if not ids.has_all([original.item_id, original.new_id]):
+		return false
+	var index := expected.find(ids[original.item_id].title)
+	if index < 0:
+		return false
+	expected[index] = ids[original.new_id].title
+	return expected == _offer.after
+
+
+func _replacement_notice() -> String:
+	for entry: Dictionary in _offer.impact.items:
+		if entry.id == _reference.item_id:
+			var protection: String = "потеряет защиту набора" if entry.sets_after.is_empty() else "сохранит защиту другого набора"
+			return "№%s останется на складе и %s. №%s уже надет.\nБесплатно. Умения и остальные вещи не изменятся." % [entry.id, protection, _reference.new_id]
+	return ""
+
+
 func _preview(save: bool) -> void:
 	if _pending or not _offer.is_empty() or (_save.disabled if save else _apply.disabled):
 		return
@@ -318,6 +400,7 @@ func _preview(save: bool) -> void:
 
 func _commit() -> void:
 	if not _pending and not _offer.is_empty():
+		_committing = true
 		_send({"op":"confirm", "key":_offer.key})
 
 
@@ -337,7 +420,7 @@ func _send(request: Dictionary) -> void:
 	requested.emit(request)
 
 
-func present(view: Dictionary) -> void:
+func present(view: Dictionary, fresh := {}) -> void:
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
 	_refresh = false
@@ -349,11 +432,29 @@ func present(view: Dictionary) -> void:
 		_select(0)
 		show_error("Герой изменился. Выберите его набор заново.")
 		return
+	if not _reference.is_empty():
+		if not _offer.is_empty():
+			if not _verified(fresh):
+				show_error("Проверьте полный состав набора заново.")
+				return
+		elif _committing or not fresh.is_empty():
+			var row: Dictionary = _rows[_index]
+			if _committing and (not row.get("matches_current", false) or row.name != _reference.name or row.skills != _reference.skills or not row.replacements.any(
+					func(link): return link.hero_id == hero_id and link.preset == _reference.preset and link.item_id == _reference.new_id)):
+				show_error("Проверьте сохранённый набор.")
+				return
+			hide()
+			closed.emit()
+			_reference = {}
+			return
+		else:
+			show_error("Состав изменился. Проверьте набор заново.")
+			return
 	if not _offer.is_empty():
 		var impact: Dictionary = _offer.get("impact", {})
 		var preset := "first" if _index == 0 else "second"
 		var wrong_target: bool = not hero_id.is_empty() and (impact.get("hero_id") != hero_id or impact.get("preset") != preset)
-		if wrong_target or _offer.save != _saving or _offer.get("replacement", false):
+		if wrong_target or _offer.save != _saving or _offer.get("replacement", false) != (not _reference.is_empty()):
 			show_error("Герой или набор изменился.")
 			return
 	_name.text = _draft if view.get("message", "").is_empty() else _rows[_index].name
@@ -367,6 +468,8 @@ func present(view: Dictionary) -> void:
 
 
 func show_error(message: String) -> void:
+	_reference = {}
+	_committing = false
 	process_mode = PROCESS_MODE_INHERIT
 	_pending = false
 	_offer = {}

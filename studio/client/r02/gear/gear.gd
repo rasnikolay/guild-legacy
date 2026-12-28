@@ -11,7 +11,7 @@ class GearPicker:
 
 	func present(home: Dictionary) -> void:
 		super.present(home)
-		portrait_data = {"hero_id":home.get("hero_id"), "heroes":home.get("heroes", []), "yard":home.get("yard")}
+		portrait_data = {"revision":home.get("revision"), "hero_id":home.get("hero_id"), "heroes":home.get("heroes", []), "yard":home.get("yard")}
 
 
 var heroes := GearPicker.new()
@@ -47,6 +47,9 @@ var _slots: Array[Row] = []
 var _rows: Array[Row] = []
 const Portrait := preload("res://r02/progress/portrait.gd")
 var _receipt := {}
+var _replaced := ""
+var _revision := ""
+var _shortcut := {}
 var _wearer := preload("res://r02/insignia/wearer.gd").new()
 const FindTrip := preload("res://r02/gear/find_trip.gd")
 var _retry: Button
@@ -221,7 +224,12 @@ func _hide_sets() -> void:
 		_return_index = -1
 		close_requested.emit()
 		return
-	_restore(_open_sets)
+	if not _sets._reference.is_empty() and _sets._committing and _retry.visible:
+		_restore(_retry)
+	elif not _sets._reference.is_empty() and not _shortcut.is_empty():
+		_restore(_equip)
+	else:
+		_restore(_open_sets)
 	if _return_index >= 0 and _slot == _return_slot and _start() == 0 and _stock:
 		_select_item(_return_index)
 	_return_index = -1
@@ -264,7 +272,7 @@ func _receipt_summary() -> String:
 		return ""
 	var lines := PackedStringArray([Portrait.display_name(persons[0], roster)])
 	var title := "Клинок" if _slot == 0 else Board.SLOTS[_slot]
-	var cost := " · бесплатно" if _receipt.gold_before == _receipt.gold_after and _receipt.metal_before == _receipt.metal_after else ""
+	var cost: String = " · бесплатно" if _receipt.gold_before == _receipt.gold_after and _receipt.metal_before == _receipt.metal_after else ""
 	lines.append(("%s №%s надет%s" if _slot == 0 else "%s №%s · надето%s") % [title, _selected_id, cost])
 	lines.append("Атака %s → %s" % [_receipt.attack_before, _receipt.attack_after])
 	var item := _worn()
@@ -281,7 +289,11 @@ func present(view: Dictionary, origin := {}) -> void:
 		await ready
 	_reset_effect()
 	_delay.stop()
-	_receipt = {}
+	var reviewing: bool = _sets.visible and not _sets._reference.is_empty()
+	var same_trip: bool = _origin == origin
+	if not reviewing or not same_trip or heroes.portrait_data.get("revision") != _revision:
+		_receipt = {}
+		_replaced = ""
 	_origin = origin
 	_problem = ""
 	_options = {}
@@ -348,6 +360,8 @@ func present(view: Dictionary, origin := {}) -> void:
 	var message: String = view.get("message", "")
 	if previous == _equip and from_stock and preferred == selected_id and view.get("receipt_change") is Dictionary:
 		_receipt = view.receipt_change
+		_replaced = _worn_id
+		_revision = str(heroes.portrait_data.get("revision", ""))
 	_display(view.get("busy_reason", "") if message.is_empty() else message)
 	if not _receipt.is_empty():
 		var notice := _receipt_notice(_receipt)
@@ -360,7 +374,11 @@ func present(view: Dictionary, origin := {}) -> void:
 			_sets.present({"loadouts":_loadouts})
 			_sets.show_error("Вещи или умения изменились. Сверьте полный состав заново.")
 			return
-		_sets.present(view)
+		if reviewing and (not same_trip or _origin.is_empty() or not _retry.visible or _selected_id != _origin.item_id):
+			_sets.present({"loadouts":_loadouts})
+			_sets.show_error("Откройте исходный итог заново.")
+			return
+		_sets.present(view, _shortcut)
 		return
 	if _retry.visible and previous == _equip and not _stock and _selected_id == _origin.item_id:
 		target = _retry
@@ -475,6 +493,9 @@ func _display(notice: String = "") -> void:
 	var forecast := FindTrip.summary(_options, _selected_id) if _problem.is_empty() else ""
 	_summary.text = _receipt_summary()
 	var equipped := not _summary.text.is_empty()
+	_shortcut = {}
+	if equipped and _slot == 0 and not _revision.is_empty() and _revision == heroes.portrait_data.get("revision"):
+		_shortcut = Loadouts.replacement(_loadouts, _sets.hero_id, _replaced, _selected_id)
 	if equipped:
 		_wearer.present(heroes.portrait_data, _sets.hero_id)
 	else:
@@ -529,6 +550,9 @@ func _controls() -> void:
 	_back.disabled = _pending == _back or (busy and not _origin.is_empty())
 	_pin.text = "Открепить" if item.get("pinned", false) else "Закрепить"
 	_equip.text = "Надеть" if _stock or item.is_empty() else ("Снять" if removable else "Надето")
+	if not _shortcut.is_empty():
+		_equip.disabled = busy or conflict
+		_equip.text = "В набор %d…" % (_shortcut.index + 1)
 	_trial.text = "Испытать"
 	_forge.text = "В кузницу"
 	_more.text = ("Сводка" if _options.has(_selected_id) else "Свернуть") if _board.details.visible else "Подробнее"
@@ -575,6 +599,11 @@ func _begin(button: Button) -> bool:
 
 
 func _request(action: StringName) -> void:
+	if action == &"change" and not _shortcut.is_empty():
+		if not _equip.disabled and _equip.is_visible_in_tree() and _pending == null:
+			_show_sets(_shortcut.index)
+			_sets.preview_reference(_shortcut)
+		return
 	var button: Button = {&"change": _equip, &"trial": _trial, &"pin": _pin, &"forge": _forge}[action]
 	if not _begin(button):
 		return
