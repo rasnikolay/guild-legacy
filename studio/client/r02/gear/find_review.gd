@@ -17,9 +17,15 @@ class Caption:
 	func _make_custom_tooltip(for_text: String) -> Object:
 		var hint := Label.new()
 		hint.mouse_filter = MOUSE_FILTER_IGNORE
-		hint.custom_minimum_size.x = minf(340.0,get_viewport_rect().size.x - 48.0)
-		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.add_theme_font_size_override("font_size",17)
+		var font := hint.get_theme_font("font")
+		var wide := font.get_string_size(for_text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x > 4 * 340
+		hint.custom_minimum_size.x = minf(520.0 if wide else 340.0,get_viewport_rect().size.x - 48.0)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# Встроенное окно подсказки может оказаться ниже края Viewport.
+		# Полная строка остаётся доступна в прокручиваемом окне имён.
+		hint.max_lines_visible = 6
+		hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		hint.text = for_text
 		return hint
 
@@ -27,6 +33,9 @@ class Caption:
 var _art: Art
 var _face := Portrait.new(true)
 var _full := Button.new()
+var _names := Button.new()
+var _long_names := PackedStringArray()
+var _reader := preload("res://r02/gear/choice.gd").new()
 var _labels := Control.new()
 var _buttons := {}
 var _order: Array[Button] = []
@@ -62,6 +71,15 @@ func _ready() -> void:
 	UI.button(_full, "secondary")
 	_full.add_theme_font_size_override("font_size", 25)
 	_full.pressed.connect(_open_stock)
+	add_child(_names)
+	_names.text = "Имена"
+	_names.clip_text = true
+	_names.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	_names.tooltip_text = "Показать имена целиком · F1"
+	_names.accessibility_name = _names.tooltip_text
+	UI.button(_names,"secondary")
+	_names.pressed.connect(_read_names.bind(_names))
+	add_child(_reader)
 	for i in 2:
 		var b := Button.new()
 		b.text = ["Кольцо I","Кольцо II"][i]
@@ -79,9 +97,16 @@ func layout(narrow: bool, zoom: float) -> void:
 	_narrow = narrow
 	Layout.center(gear.size,self,Vector2(800,760) if narrow else Vector2(1280,720))
 	if refresh:
+		var reading := _reader.visible
+		var offset := _reader.scroll.scroll_vertical
+		if reading: focus = _reader.source
 		release()
 		present(gear._problem)
 		if is_instance_valid(focus) and focus.is_visible_in_tree(): focus.grab_focus()
+		if reading and _names.visible:
+			_read_names(focus)
+			_reader.scroll.set_deferred("scroll_vertical",offset)
+	if _reader.visible: _reader.reposition()
 
 
 func _text(value: String, x: int, y: int, w: int, px: int, color: Color, h := 42) -> Label:
@@ -145,13 +170,23 @@ func _text(value: String, x: int, y: int, w: int, px: int, color: Color, h := 42
 	return label
 
 
+func _name(role: String, label: Label) -> void:
+	if not label.tooltip_text.is_empty():
+		_long_names.append(role + "\n" + label.text)
+
+
+func _read_names(source: Button) -> void:
+	if not _names.visible or _reader.visible or get_parent()._pending != null: return
+	_reader.explain(source,"Имена целиком","\n\n".join(_long_names))
+
+
 func _plate(x: int, heading: String, item: Dictionary, stats: Dictionary, color: Color) -> void:
 	_text(heading, x,131,410,26,color)
 	if item.is_empty():
 		_text("Свободное место" if not _blocked else "Нет данных", x,354,410,26,DIM)
 		return
 	_text("№" + item.id, x,302,410,25,DIM)
-	_text(item.name + "  " + item.rank, x+8,344,394,28,Art.PAPER)
+	_name(heading,_text(item.name + "  " + item.rank, x+8,344,394,28,Art.PAPER))
 	_text("Удар  %s     ·     Здоровье  %s" % [stats.basic,stats.hp], x,392,410,24,color)
 	_text(item.stat, x+8,438,394,24,DIM)
 
@@ -190,7 +225,8 @@ func present(problem: String) -> void:
 	else:
 		subtitle = "Попытка №%s" % gear._origin.attempt_id
 	_text(subtitle,330,88,620,23,DIM)
-	_text(gear._sets.hero_name,462,450,356,28,Art.PAPER)
+	_long_names.clear()
+	_name("Герой",_text(gear._sets.hero_name,462,450,356,28,Art.PAPER))
 	_face.visible = not _narrow
 	var ring := not equipped and not _blocked and _slot in [12,13]
 	for i in 2:
@@ -258,17 +294,20 @@ func present(problem: String) -> void:
 		_full.position = Vector2(48,606)
 		_full.size = Vector2(235,76)
 		_full.add_theme_font_size_override("font_size",25)
-	_order = [gear._back,_full,gear._forge,gear._retry,_rings[0],_rings[1],gear._equip]
+	_names.visible = not _long_names.is_empty()
+	Layout.place(_names,Rect2(710,18,72,56) if _narrow else Rect2(1154,23,88,60))
+	_order = [gear._back,_full,gear._forge,gear._retry,_rings[0],_rings[1],gear._equip,_names]
 	for button: Button in _order:
 		if button == gear._back or not button.visible: continue
 		var base := 21 if _narrow else (25 if button == _full else 26)
-		Layout.button_size(button,17 if button in _rings else base,_zoom)
+		Layout.button_size(button,17 if button in _rings or button == _names else base,_zoom)
 	show()
 	queue_redraw()
 
 
 func release() -> void:
 	if not visible: return
+	if _reader.visible: _reader.finish()
 	var gear = get_parent()
 	for button: Button in _buttons:
 		var old: Array = _buttons[button]
@@ -298,8 +337,20 @@ func handle(event: InputEvent) -> void:
 	if _input_guard.second_click(event):
 		get_viewport().set_input_as_handled()
 		return
+	if _reader.visible:
+		if event is InputEventKey and event.pressed and event.keycode in [KEY_HOME,KEY_END]:
+			get_viewport().set_input_as_handled()
+			_reader.scroll.scroll_vertical = 0 if event.keycode == KEY_HOME else int(_reader.scroll.get_v_scroll_bar().max_value)
+		else:
+			_reader.handle(event)
+		return
 	if not event is InputEventKey or not event.pressed: return
 	var gear = get_parent()
+	if event.keycode == KEY_F1 and _names.visible:
+		get_viewport().set_input_as_handled()
+		var owner := get_viewport().gui_get_focus_owner()
+		if not event.echo: _read_names(owner if owner is Button and owner in _order else _names)
+		return
 	var key: Key = event.keycode
 	if key not in [KEY_ESCAPE,KEY_TAB,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]: return
 	get_viewport().set_input_as_handled()
