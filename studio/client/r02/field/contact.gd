@@ -161,6 +161,15 @@ func _trace() -> void:
 	elif fan and _move == "power_strike":
 		# A waist-high cut opens from one edge. Keep each endpoint on its own mark.
 		bend.y = _tip.y * 0.72
+	elif _move == "power_strike":
+		# Один противник — рубка сверху. Не рисуем расходящуюся по полу волну.
+		if not long_arc:
+			tail = _tip + Vector2.UP * 47.0 - _axis * 12.0
+		bend = tail * 0.48 + Vector2.UP * 12.0
+	elif _move == "basic":
+		if not long_arc:
+			tail = _tip - _axis * 28.0
+		bend = tail * 0.5
 	elif _brace or _move == "sunder":
 		bend = tail * 0.5
 	elif _move == "cover":
@@ -295,7 +304,7 @@ func _draw() -> void:
 				var center := a + sign_y * (0.53 + gap)
 				draw_arc(Vector2.ZERO, 36.0 - 13.0 * energy, center - 0.52, center + 0.52,
 						12, Color(ICE, energy), 3.0, true)
-	if massive or (heavy and not fan):
+	if massive or (_threat == "heavy" and not fan):
 		var ripple := _age / float(END)
 		draw_set_transform(Vector2.DOWN * 19.0, 0.0, Vector2(1.0, 0.38))
 		draw_arc(Vector2.ZERO, 14.0 + 41.0 * ripple, 0.2, PI - 0.2, 24,
