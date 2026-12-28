@@ -117,7 +117,8 @@ func _draw() -> void:
 
 func _threshold(shade: Color, day: float) -> void:
 	# Низ внешней створки в перспективе мостовой. По направлению шага во двор.
-	draw_set_transform(Vector2(872, 494), 0.16, Vector2(1, 0.66))
+	# При максимальном приближении оставить нижнюю кромку выше ряда y=650.
+	draw_set_transform(Vector2(880, 487), 0.16, Vector2(1, 0.66))
 	var wood := PackedVector2Array([Vector2(-61,15),Vector2(-25,-20),Vector2(62,-20),Vector2(27,15)])
 	draw_colored_polygon(wood, Color("291e1a") * shade)
 	draw_line(Vector2(-60,16),Vector2(27,16),Color("161821b8"),5,true)
