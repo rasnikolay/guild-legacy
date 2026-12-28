@@ -42,6 +42,14 @@ var _stale := false
 var _training := false
 var _busy := ""
 var _preview_id := ""
+var _drill := preload("res://r02/insignia/drill.gd").new()
+var _branch_link: Button
+var _view := {}
+var _studying := false
+var _paid := false
+var _return_move := ""
+var _preview_balance := []
+var _follow_missing := false
 
 
 func _ready() -> void:
@@ -72,6 +80,11 @@ func _ready() -> void:
 		_effects[i].vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		_states.append(_label("",Rect2(x+18,421,306,56),"note"))
 		_states[i].vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_drill.position = Vector2(536,94)
+	add_child(_drill)
+	_drill.inspected.connect(_inspect)
+	_drill.requested.connect(_review_node)
+	_branch_link = _button("Ветвь Размаха",Rect2(36,636,252,54),open_drill)
 	_cost = _label("",Rect2(536,494,704,56),"body")
 	_note = _label("",Rect2(40,553,1200,66),"body")
 	_other = _button("Гильдия и бонусы",Rect2(36,636,252,54),details.emit)
@@ -132,6 +145,11 @@ func _label(text: String, box: Rect2, kind: String) -> Label:
 func clear() -> void:
 	hide()
 	_portrait.present({},"")
+	_drill.present({})
+	_view = {}
+	_studying = false
+	_preview_balance = []
+	_follow_missing = false
 	_hero = ""
 	_account = {}
 	_offer = {}
@@ -166,11 +184,18 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 	if heroes.current.is_empty():
 		clear()
 		return false
+	var just_paid: bool = _studying and not _paid and view.skills.get("guild_drill") == true
 	if _hero != id:
+		_studying = false
+		_preview_balance = []
+		_follow_missing = false
+		_drill.present({})
 		_selected = ""
 		_preview_id = ""
 	_hero = id
 	_account = account
+	_view = view
+	_paid = view.skills.get("guild_drill") == true
 	_actions = actions
 	_training = view.skills.training
 	_busy = heroes.current.get("busy_reason","")
@@ -194,7 +219,18 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 				if move not in choices:
 					_actions[move] = actions[move].duplicate()
 					_actions[move].key = ""
-	if not _training:
+	if _studying and not _has_drill():
+		_studying = false
+		_drill.present({})
+	if _studying:
+		if just_paid or (follow is Dictionary and follow.get("research_id") == "guild_drill"):
+			_selected = "assault"
+			_follow_missing = not (follow is Dictionary and follow.get("hero_id") == id and follow.get("research_id") == "guild_drill"
+				and "assault" in follow.get("action_ids", []))
+		else:
+			_follow_missing = false
+		_drill.present(view)
+	elif not _training:
 		_selected = "training"
 	elif not choices.is_empty():
 		_selected = choices[0]
@@ -205,11 +241,13 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 	if view.get("skill_offer") is Dictionary:
 		# Вход из итога уже проходит через skill_preview в Studio.
 		var direct: bool = training_entry and _selected == "training" and _preview_id.is_empty()
-		if (direct or _preview_id == _selected) and _matches(view.skill_offer,actions[_selected]):
+		var exact := not _studying or (_preview_balance == [account.gold,account.metal] and _can_review(_selected))
+		if exact and (direct or _preview_id == _selected) and _matches(view.skill_offer,actions[_selected]):
 			_offer = view.skill_offer
 		else:
 			_stale = true
 	_preview_id = ""
+	_preview_balance = []
 	_cash.text = "В казне   ·   %s золота   ·   %s металла" % [account.gold,account.metal]
 	show()
 	_render(view.get("message",""))
@@ -264,10 +302,94 @@ func _comparison() -> String:
 	return change + ". Запись в набор — отдельное действие."
 
 
+func _has_drill() -> bool:
+	return _training and _saved_move == "sweep" and _view.skills.get("guild_drill") is bool and _actions.has_all(["guild_drill","assault"])
+
+
+func open_drill() -> void:
+	if _pending or _stale or _studying or not _offer.is_empty() or not _has_drill():
+		return
+	_return_move = _selected
+	_studying = true
+	_selected = "assault" if _paid else "guild_drill"
+	_drill.present(_view)
+	_render("")
+	focus_first()
+
+
+func _inspect(id: String) -> void:
+	if not _studying or _pending or _stale or not _offer.is_empty() or id == _selected:
+		return
+	_selected = id
+	_render("")
+
+
+func _can_review(id: String) -> bool:
+	if id != ("assault" if _paid else "guild_drill") or (_paid and _follow_missing):
+		return false
+	var action: Dictionary = _actions[id]
+	return _allowed(action) and action.get("reason","").is_empty() and (
+		not _paid or (action.gold == 0 and action.metal == 0 and _view.skills.get("branch") != "assault"))
+
+
+func _review_node(id: String) -> void:
+	if not _studying or _pending or _stale or not _offer.is_empty() or not _can_review(id):
+		return
+	_inspect(id)
+	_proceed()
+
+
+func _render_drill(message: String, reviewing: bool, locked: bool) -> void:
+	var action: Dictionary = _actions[_selected]
+	var guild := _selected == "guild_drill"
+	var examining := _selected == "sweep"
+	var allowed := _can_review(_selected)
+	for node in [_drill.guild,_drill.mastery,_drill.result]:
+		node.disabled = locked
+	_cost.text = _price(action)
+	_note.text = action.effect
+	if examining:
+		_cost.text = _drill.mastery.accessibility_name
+		_note.text = _actions.assault.condition
+	elif guild and _paid:
+		_cost.text = "Учения уже оплачены для всей гильдии"
+	elif not guild and not _paid:
+		_cost.text = "Сначала нужны учения гильдии"
+	elif not guild and action.selected:
+		_cost.text = "Натиск уже выбран"
+	if _stale:
+		_note.text = message if not message.is_empty() else "Условия изменились. Обновите выбор."
+	elif not reviewing:
+		if not message.is_empty():
+			_note.text = message
+		elif not _busy.is_empty():
+			_note.text = _busy
+		elif not examining and not allowed and not action.reason.is_empty():
+			_note.text = action.reason
+		elif _follow_missing and _selected == "assault" and _allowed(action):
+			_note.text = "Обновите умения, чтобы проверить личный выбор."
+	_note.tooltip_text = _note.text
+	_apply.visible = true
+	_save.hide()
+	_apply.disabled = _pending or (not _stale and not allowed)
+	_apply.text = "Проверить цену" if guild else "Проверить Натиск"
+	if reviewing:
+		_apply.text = "Оплатить учения" if guild else "Выбрать Натиск бесплатно"
+	elif _stale:
+		_apply.text = "Обновить"
+	elif examining or not allowed:
+		_apply.hide()
+
+
 func _render(message: String) -> void:
 	var reviewing := not _offer.is_empty()
 	var action: Dictionary = _actions[_selected]
 	var locked := reviewing or _pending or _stale
+	_mission.visible = not _studying
+	_branch_link.visible = not _studying and not reviewing and _has_drill()
+	_branch_link.disabled = locked
+	_other.position.x = 304 if _branch_link.visible else 36
+	_all.position.x = 572 if _branch_link.visible else 304
 	_mission.text = "Тренировка · Для всей гильдии"
 	if _training:
 		_mission.text = "На время восстановления мощного удара"
@@ -277,7 +399,9 @@ func _render(message: String) -> void:
 		var role: Dictionary = row.role_after if row.get("role_after") is Dictionary else {}
 		if row.selected and row.id == _saved_move and heroes.current.get("role") is Dictionary:
 			role = heroes.current.role
-		_badges[i].present(role.get("id"))
+		_badges[i].present(null if _studying else role.get("id"))
+		for node in [_cards[i],_titles[i],_effects[i],_states[i]]:
+			node.visible = not _studying
 		_titles[i].text = row.title
 		_effects[i].text = row.effect
 		var state := "Против одного не применяется" if i == 0 else "Защита действует после попадания по врагу"
@@ -298,6 +422,7 @@ func _render(message: String) -> void:
 	_cost.size = Vector2(470,56) if reviewing else Vector2(704,56)
 	_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if reviewing else HORIZONTAL_ALIGNMENT_LEFT
 	_cost.text = _price(action)
+	_note.tooltip_text = ""
 	_note.text = message
 	if _note.text.is_empty():
 		_note.text = _comparison() if _training else action.condition + " " + action.effect
@@ -318,6 +443,10 @@ func _render(message: String) -> void:
 	heroes.disabled = locked
 	_other.disabled = locked
 	_all.disabled = locked
+	if _studying:
+		_render_drill(message,reviewing,locked)
+		_link()
+		return
 	_save.visible = _recording()
 	_apply.visible = not _save.visible and not (_pending and _selected == _saved_move)
 	_save.tooltip_text = _record.get("title","")
@@ -332,18 +461,32 @@ func _render(message: String) -> void:
 
 func _link() -> void:
 	var chain: Array[Control] = []
-	for b in [_back,heroes,_cards[0],_cards[1],_other,_all,_save,_cancel,_apply]:
+	for b in [_back,heroes,_cards[0],_cards[1],_drill.guild,_drill.mastery,_drill.result,_branch_link,_other,_all,_save,_cancel,_apply]:
+		if b.get_parent() == _drill and not _drill.visible:
+			continue
 		if b.visible and not b.disabled:
 			chain.append(b)
 	for i in chain.size():
 		var b := chain[i]
 		b.focus_previous = b.get_path_to(chain[maxi(0,i-1)])
 		b.focus_next = b.get_path_to(chain[mini(chain.size()-1,i+1)])
+		if b.get_parent() == _drill:
+			continue
 		b.focus_neighbor_left = b.focus_previous
 		b.focus_neighbor_right = b.focus_next
 		b.focus_neighbor_bottom = b.get_path_to(_save) if _save.visible else (b.get_path_to(_apply) if not _apply.disabled else b.focus_next)
 		b.focus_neighbor_top = b.get_path_to(_back) if b == _apply and _back.visible else b.focus_previous
-	if _save.visible:
+	if _studying and not _pending and _offer.is_empty() and not _stale:
+		_drill.guild.focus_neighbor_top = _drill.guild.get_path_to(_back)
+		_drill.guild.focus_neighbor_left = _drill.guild.get_path_to(_back)
+		_drill.mastery.focus_neighbor_left = _drill.mastery.get_path_to(_other)
+		_drill.result.focus_neighbor_right = _drill.result.get_path_to(_drill.result)
+		_drill.mastery.focus_neighbor_bottom = _drill.mastery.get_path_to(_all)
+		_drill.result.focus_neighbor_bottom = _drill.result.get_path_to(_apply if _apply.visible else _all)
+		_drill.result.focus_neighbor_top = _drill.result.get_path_to(heroes)
+		_apply.focus_neighbor_top = _apply.get_path_to(_drill.result if _paid else _drill.guild)
+		_all.focus_neighbor_top = _all.get_path_to(_drill.mastery)
+	elif _save.visible:
 		_save.focus_neighbor_top = _save.get_path_to(_cards[IDS.find(_saved_move)])
 	elif not _pending and not _apply.disabled and _offer.is_empty() and _selected in IDS:
 		var card := _cards[IDS.find(_selected)]
@@ -355,8 +498,12 @@ func focus_first() -> void:
 	if visible:
 		if _cancel.visible and not _cancel.disabled:
 			_cancel.grab_focus()
+		elif _studying and not _pending and not _stale:
+			(_drill.result if _selected == "assault" else _drill.guild).grab_focus()
 		elif _save.visible:
 			_save.grab_focus()
+		elif _branch_link.visible and not _branch_link.disabled:
+			_branch_link.grab_focus()
 		elif not _apply.disabled:
 			_apply.grab_focus()
 		else:
@@ -364,7 +511,7 @@ func focus_first() -> void:
 
 
 func _choose(index: int) -> void:
-	if not _cards[index].disabled:
+	if not _studying and not _cards[index].disabled:
 		_selected = IDS[index]
 		_render("")
 
@@ -383,11 +530,15 @@ func _save_second() -> void:
 
 
 func _proceed() -> void:
-	if _pending or _apply.disabled:
+	if _pending or _apply.disabled or not _apply.visible:
 		return
 	if _stale:
 		_send({"op":"progress"})
 	elif _offer.is_empty():
+		if _studying:
+			if not _can_review(_selected):
+				return
+			_preview_balance = [_account.gold,_account.metal]
 		_preview_id = _selected
 		_send({"op":"skill_preview","key":_actions[_selected].key})
 	else:
@@ -407,6 +558,12 @@ func leave() -> void:
 		return
 	if not _offer.is_empty() or _stale:
 		_send({"op":"progress"})
+	elif _studying:
+		_studying = false
+		_drill.present({})
+		_selected = _return_move
+		_render("")
+		_branch_link.grab_focus()
 	else:
 		closed.emit()
 
