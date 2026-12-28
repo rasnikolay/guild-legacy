@@ -1,6 +1,6 @@
 extends Control
 
-const Skin := preload("res://r02/insignia/interface.gd")
+const GuildUI := preload("res://r02/insignia/interface.gd")
 const Nav := preload("res://studio/navigation.gd")
 const HeroPicker := preload("res://r02/hero_picker.gd")
 var heroes := HeroPicker.new()
@@ -100,7 +100,7 @@ var _keep_quality := ""
 
 
 func _ready() -> void:
-	Skin.apply(self)
+	GuildUI.apply(self)
 	var bg := ColorRect.new()
 	bg.color = Color("0d1b23")
 	add_child(bg)
@@ -228,7 +228,7 @@ func _box(fill: Color, edge: Color) -> StyleBoxFlat:
 
 func _label(parent: Control, area: Rect2, points: int, color: Color) -> Label:
 	var label := Label.new()
-	Skin.label(label, "title" if points >= 26 else "body")
+	GuildUI.label(label, "title" if points >= 26 else "body")
 	label.add_theme_font_size_override("font_size", mini(points, 26))
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.add_theme_color_override("font_color", color)
@@ -244,7 +244,7 @@ func _button(parent: Control, area: Rect2, caption: String, action: Callable, ro
 	button.text = caption
 	button.add_theme_font_size_override("font_size", 17)
 	button.clip_text = true
-	Skin.button(button, role)
+	GuildUI.button(button, role)
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	_place(parent, button, area)
 	button.pressed.connect(action)
@@ -1105,7 +1105,7 @@ func _summary() -> void:
 	_surplus.text = "Излишки · вся сумка" if _filtered_surplus.visible else "Проверить излишки"
 	_scope.visible = _surplus.visible and not _filtered_surplus.visible
 	_breakdown.visible = reviewing and _offer.has("scope_count")
-	Skin.button(_mode, "primary" if _held and not _batch else "secondary")
+	GuildUI.button(_mode, "primary" if _held and not _batch else "secondary")
 	_mode.visible = not reviewing and not _picking
 	_mode.text = "К просмотру" if _batch else "Разбор"
 	_all.visible = _batch and not reviewing and not _picking

@@ -1,6 +1,6 @@
 extends "res://r02/gear/impact.gd"
 
-const Skin := preload("res://r02/insignia/interface.gd")
+const GuildUI := preload("res://r02/insignia/interface.gd")
 const Nav := preload("res://studio/navigation.gd")
 
 signal requested(command: Dictionary)
@@ -15,13 +15,13 @@ var _items := ""
 
 func _ready() -> void:
 	super()
-	Skin.apply(self)
-	Skin.button(_cancel, "back")
+	GuildUI.apply(self)
+	GuildUI.button(_cancel, "back")
 	_cancel.position = Vector2(36, 20)
 	_cancel.size = Vector2(48, 44)
 	_details.position = Vector2(100, 24)
 	_details.size = Vector2(1140, 550)
-	Skin.button(_confirm, "primary")
+	GuildUI.button(_confirm, "primary")
 	cancelled.connect(leave)
 	accepted.connect(_apply)
 
