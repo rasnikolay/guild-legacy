@@ -119,6 +119,8 @@ func _return_to_loss() -> bool:
 
 
 func _refused(busy: bool) -> bool:
+	# Новая карточка перед каждой независимой пробой отказа.
+	_game._show_page("receipt",{"home":_home(),"view":_loss()})
 	_game.calls.clear()
 	_receipt._overview.jump.pressed.emit()
 	var home := _home("3" if busy else "1")
@@ -131,6 +133,37 @@ func _refused(busy: bool) -> bool:
 	_reply("receipt",home,_loss())
 	return _game.page == "receipt" and _receipt._overview.jump.text != "Подготовить №1" and (
 		not busy or _receipt._quick.is_empty())
+
+
+func _changed_party() -> bool:
+	_game._show_page("receipt",{"home":_home(),"view":_loss()})
+	_game.calls.clear()
+	_receipt._overview.jump.pressed.emit()
+	var home := _home()
+	home.heroes[2].items = ["Другая вещь"]
+	var atlas := _atlas(home)
+	atlas.routes[0].start_speed = 4
+	_reply("map",home,atlas)
+	var party = _map._party
+	party._places[0].pressed.emit()
+	party._compare.pressed.emit()
+	var moved := ["3","","","",""]
+	if _game.calls != [{"op":"map"},{"op":"compare_sets","hero_id":"3","room":1,"slots":moved,"key":"here"}]:
+		return false
+	_reply("compare_sets",home,{})
+	_key(KEY_ESCAPE)
+	if not party.visible or party.slots != moved or not party._compare.has_focus():
+		return false
+	party._back.pressed.emit()
+	if not _map._depart.has_focus() or _game.calls.size() != 2:
+		return false
+	_key(KEY_ESCAPE)
+	if _game.calls.back() != REPORT:
+		return false
+	var other := _loss()
+	other.attempt_id = "9"
+	_reply("receipt",home,other)
+	return _game.pending == "home" and _game.calls.size() == 4 and not _receipt.visible
 
 
 func _run() -> void:
@@ -157,6 +190,8 @@ func _run() -> void:
 		push_error("Нельзя подставлять другие места")
 	elif not _refused(true):
 		push_error("Нельзя подставлять тёзку вместо занятого героя")
+	elif not _changed_party():
+		push_error("Сравнение должно брать новый строй, а возврат не должен открывать чужую попытку")
 	else:
 		print("GL_ADJUST_ENTRY_OK")
 		quit()

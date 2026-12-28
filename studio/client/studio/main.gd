@@ -1443,6 +1443,17 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				return
 			if former == "home" and snapshot.get("briefing") is Dictionary and _all_stage != snapshot.briefing.stage:
 				answer.view.chapter = snapshot.briefing
+			if former == "receipt" and _forecast.has("origin"):
+				var source: Dictionary = _forecast.origin
+				if not _same_attempt(source,answer.view.get("retry")) or not snapshot.get("reports",[]).any(
+						func(row): return row.get("id") == source.run_id and row.get("attempt_id") == source.attempt_id and row.get("slots") == source.slots):
+					_forecast.error = "Исходная попытка или расстановка изменились. Проверьте итог."
+					_leave()
+					return
+				if snapshot.get("runs",[]).any(func(run): return source.hero_id in run.get("slots",[])):
+					_forecast.error = "Герой №%s уже в походе." % source.hero_id
+					_leave()
+					return
 			$Map.present(answer.view)
 			if former == "receipt" and not remaining.is_empty():
 				$Map.open_remaining(remaining, answer.view.get("retry"))
@@ -1454,9 +1465,6 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if former == "receipt" and not _forecast.is_empty():
 				if not _forecast.has("attempt"):
 					$Map.compare(_forecast.hero, _forecast.room, true, _retry_pair)
-				elif not _same_attempt(_forecast.origin, answer.view.get("retry")):
-					_forecast.error = "Исходная попытка или расстановка изменились. Проверьте итог."
-					_leave()
 				elif not $Map.adjust_party(_forecast.hero, _retry_pair, _forecast.origin.get("quick",false)):
 					_forecast.error = "Не удалось восстановить строй. Проверьте доступность героя №%s." % _forecast.hero
 					_leave()
