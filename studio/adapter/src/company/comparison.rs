@@ -693,6 +693,53 @@ mod tests {
         assert_eq!(s, before);
     }
     #[test]
+    fn отметка_набора_должна_измениться_только_после_подтверждения() {
+        let (mut s, offer) = example();
+        s.loadouts[0].activate(Preset::First);
+        let check = |s: &State, active: usize| {
+            let v = view(s, &offer, SOLO, FOUNDER, 1).unwrap();
+            let rows = &v["sets"];
+            assert_eq!(rows[0]["items"], rows[1]["items"]);
+            for (i, id) in ["sweeper", "defender"].into_iter().enumerate() {
+                assert_eq!(rows[i]["role"]["id"], id);
+                assert_eq!(rows[i]["matches_current"], i == active);
+            }
+        };
+        let before = s.clone();
+        check(&s, 0);
+        let plan = || loadouts::Plan::new(&s, FOUNDER, Preset::Second, None).unwrap();
+        drop(plan());
+        check(&s, 0);
+        assert_eq!(before, s);
+        let plan = plan();
+        assert!(plan.apply(&mut s).unwrap());
+        check(&s, 1);
+        assert_eq!(before.treasury, s.treasury);
+        assert_eq!(before.inventory, s.inventory);
+    }
+
+    #[test]
+    fn совпадение_должно_учесть_режим_при_одинаковых_вещах_и_умениях() {
+        let (mut s, _) = example();
+        let mut twin = s.loadouts[0].get(Preset::First).clone();
+        twin.name = "Б".into();
+        s.loadouts[0]
+            .save(Preset::Second, twin, &s.inventory)
+            .unwrap();
+        s.loadouts[0].activate(Preset::First);
+        let flags = |s: &State| {
+            PRESETS.map(|p| {
+                set_row(s, &s.loadouts[0], p)["matches_current"]
+                    .as_bool()
+                    .unwrap()
+            })
+        };
+        assert_eq!(flags(&s), [true, true]);
+        s.loadouts[0].restore_pairs([1, 1, 2]).unwrap();
+        assert_eq!(flags(&s), [true, false]);
+    }
+
+    #[test]
     fn пустой_набор_не_должен_мешать_первому() {
         let (mut s, o) = example();
         s.loadouts[0]
@@ -701,6 +748,8 @@ mod tests {
         let v = view(&s, &o, SOLO, FOUNDER, 2).unwrap();
         assert!(v["sets"][0]["preview"].is_object());
         assert!(v["sets"][0]["preview"].get("exchange").is_none());
+        assert_eq!(v["sets"][1]["matches_current"], false);
+        assert_eq!(v["sets"][1]["role"], Value::Null);
         assert_ne!(v["sets"][1]["reason"], "");
         assert!(v["sets"][1].get("preview").is_none());
     }
