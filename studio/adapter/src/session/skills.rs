@@ -473,6 +473,37 @@ mod tests {
     use std::num::NonZeroU128;
 
     #[test]
+    fn предложение_помощи_должно_назвать_приём_и_конкретного_спутника() {
+        use guild_systems::roster::company::Change;
+        let s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let other = HeroId::new(2).unwrap();
+        let mut s = s
+            .apply(s.revision, Command::Company(Change::Join(other)))
+            .unwrap()
+            .unwrap();
+        s.skills.training = true;
+        s.skills.schools.nodes[0] = true;
+        s.skills.support.infirmary = true;
+        let before = s.clone();
+        for (skill, expected) in [(Secondary::Cover, "cover"), (Secondary::Mend, "mend")] {
+            let (id, title, action) = ACTIONS
+                .into_iter()
+                .find(|r| r.2 == Action::Secondary(skill))
+                .unwrap();
+            let plan = Plan::new(&s, &s.skills, other, action).unwrap();
+            assert!(plan.reason().is_none());
+            let offer = skill_offer(&s, other, &plan, id, title, "fresh").unwrap();
+            assert_eq!(offer["id"], expected);
+            assert_eq!(offer["hero_id"], "2");
+            assert_eq!(offer["key"], "fresh");
+            assert_eq!(offer["gold"], 0);
+            assert_eq!(offer["metal"], 0);
+            assert!(skill_offer(&s, FOUNDER, &plan, id, title, "fresh").is_err());
+        }
+        assert_eq!(s, before);
+    }
+
+    #[test]
     fn приёмы_должны_сравниваться_на_одной_паре_без_щитов() {
         let mut s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
         s.skills.training = true;
