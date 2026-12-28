@@ -29,6 +29,7 @@ func _ready() -> void:
 	_label(guide, Rect2(876, 343, 344, 86))
 	guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label(state, Rect2(577, 530, 658, 62))
+	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var backing := StyleBoxFlat.new()
 	backing.bg_color = Color("#132932")
@@ -131,19 +132,21 @@ func _show_hero(home: Dictionary) -> void:
 			var palette := preload("res://r02/insignia/company.gd").palette(ids)
 			_portrait.identify(palette[id], palette[id] == 1)
 			_portrait.wear_snapshot(figure.get("equipment", {}))
-			_portrait.position = Vector2(x + 170, 272)
+			_portrait.position = Vector2(x + 170, 279)
 			_portrait.pose("idle", 0.0, Vector2(-2, 1) if x > 448 else Vector2(2, 1))
 			_portrait.show()
 		return
 
 
-func describe(company: Dictionary, slots: Array, stale: bool) -> void:
+func describe(company: Dictionary, slots: Array, stale: bool, occupied: Array) -> void:
 	var names := {}
 	var reasons := PackedStringArray()
 	for hero in company.get("heroes", []):
 		names[hero.id] = hero.name
 		if not str(hero.get("reason", "")).is_empty():
 			reasons.append(hero.name + " · " + hero.reason)
+		elif hero.id in occupied:
+			reasons.append(hero.name + " · в походе")
 	var empty := true
 	for i in 5:
 		var id: String = slots[i] if slots.size() == 5 else ""

@@ -42,6 +42,7 @@ func _ready() -> void:
 	heading.size = Vector2(770, 52)
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	heading.clip_text = true
+	heading.mouse_filter = MOUSE_FILTER_PASS
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	body.position = Vector2(220, 146)
 	body.size = Vector2(840, 412)
@@ -134,7 +135,7 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 		var last: Dictionary = person.last_contribution
 		_section("Последний поход №" + str(last.get("assignment_id", "")), contribution(last))
 	if not chapter.is_empty():
-		var story: String = chapter.text
+		var story: String = chapter.text.replace(" у ворот", " у\u00a0ворот")
 		if chapter.stage == "vaults":
 			story = story.replace(". Пройдите три зала", ".\n\nПройдите три зала")
 		_section(chapter.title, story)

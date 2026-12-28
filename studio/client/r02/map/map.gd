@@ -886,7 +886,7 @@ func _select(index: int) -> void:
 		if _chapter.visible:
 			_cards[i].position.x = _chapter.x_for(i)
 			_cards[i].get_node("Record").text = "За победу · " + str(row.get("reward", ""))
-			_cards[i].get_node("Detail").text = row.get("danger", "")
+			_cards[i].get_node("Detail").text = str(row.get("danger", "")).replace(" ед. урона", "\u00a0ед.\u00a0урона")
 			_cards[i].tooltip_text = "%s\n%s\n%s" % [row.title, row.get("reward", ""), row.get("danger", "")]
 			_cards[i].accessibility_name = _cards[i].tooltip_text
 		_cards[i].show()
@@ -1451,6 +1451,8 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
 			_forecast.close()
+		elif event.pressed and Navigation.details(event, _forecast.back, _forecast.body):
+			get_viewport().set_input_as_handled()
 		return
 	if _comparison.visible:
 		if event.is_action_pressed(&"ui_cancel"):
@@ -1614,7 +1616,7 @@ func _refresh_chapter(blocked: bool) -> void:
 	if not _chapter.visible:
 		return
 	_nav.watch.disabled = blocked
-	_chapter.describe(_company, _party.slots, _stale)
+	_chapter.describe(_company, _party.slots, _stale, _party._occupied)
 	if _speed.visible:
 		var cleared: bool = _routes[_selected].cleared
 		_speed.select(_rates[int(cleared)].selected)

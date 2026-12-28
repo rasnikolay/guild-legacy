@@ -104,7 +104,7 @@ func _form_hint(control: Control) -> void:
 		action = "К имени основателя"
 	elif control == _back:
 		action = "Отмена"
-	_hint.text = "Tab · следующее поле      Enter · %s      Esc · назад" % action
+	_hint.text = "Tab · далее      Enter · %s      Esc · назад" % action
 
 
 func present(view: Dictionary) -> void:
@@ -218,7 +218,7 @@ func _refresh(source := "") -> void:
 	_details.clear()
 	_details.get_v_scroll_bar().value = 0
 	_details.offset_bottom = 512
-	_hint.text = "Стрелки · выбор      Enter · открыть      Esc · назад"
+	_hint.text = "Стрелки · выбор      Enter · выбрать      Esc · назад"
 	if _creating:
 		_title.text = "Новая кампания"
 		_form_hint(get_viewport().gui_get_focus_owner())
@@ -243,7 +243,6 @@ func _refresh(source := "") -> void:
 		_heading("Принять файл")
 		_paragraph("Для готовой кампании выберите файл .glsave или .glstudio. Сначала вы увидите его описание.")
 	else:
-		_hint.text = "Стрелки · выбор      Enter · открыть      Esc · назад"
 		_describe(_data[_index])
 
 
@@ -467,7 +466,10 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif _browsing() and _index >= 0 and _buttons[_index].has_focus():
 				get_viewport().set_input_as_handled()
-				_cycle(1)
+				if event.keycode == KEY_SPACE or _open.disabled:
+					_cycle(1)
+				else:
+					_request_row("open")
 		KEY_UP, KEY_DOWN, KEY_HOME, KEY_END:
 			if _browsing() and _index >= 0 and owner == _buttons[_index]:
 				get_viewport().set_input_as_handled()

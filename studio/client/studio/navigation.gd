@@ -55,3 +55,26 @@ static func move(owner: Control, key: Key) -> bool:
 		return false
 	target.grab_focus()
 	return true
+
+
+# Tab оставляет описание доступным. Стрелка пропускает короткий текст.
+static func details(event: InputEventKey, back: Button, body: RichTextLabel, first: Button = null) -> bool:
+	var owner := back.get_viewport().gui_get_focus_owner()
+	if event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+		var bar := body.get_v_scroll_bar()
+		bar.value += (body.size.y - 28) * (1 if event.keycode == KEY_PAGEDOWN else -1)
+		return true
+	if first != null and first.visible and body.get_content_height() <= body.size.y:
+		if event.keycode == KEY_DOWN and owner in [back, body]:
+			first.grab_focus()
+			return true
+		if event.keycode == KEY_UP:
+			back.grab_focus()
+			return true
+	if owner == body and body.get_v_scroll_bar().visible:
+		var bar := body.get_v_scroll_bar()
+		if event.keycode == KEY_DOWN and bar.value + bar.page < bar.max_value:
+			return false
+		if event.keycode == KEY_UP and bar.value > 0:
+			return false
+	return move(owner, event.keycode)

@@ -21,6 +21,8 @@ func _ready() -> void:
 	title.position = Vector2(230, 56)
 	title.size = Vector2(890, 44)
 	title.clip_text = true
+	title.mouse_filter = MOUSE_FILTER_PASS
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	GuildUI.label(title, "title")
 	body.position = Vector2(158, 132)
@@ -33,6 +35,7 @@ func _ready() -> void:
 
 func open(route: Dictionary, goal: String, reward: String, danger: String) -> void:
 	title.text = route.title + " · перед отправкой"
+	title.tooltip_text = title.text
 	body.clear()
 	for pair in [["Цель", goal], ["За победу", reward], ["Оценка риска", danger]]:
 		if pair[1].is_empty():

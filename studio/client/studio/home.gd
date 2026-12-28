@@ -328,6 +328,8 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			_briefing.close()
+		elif Navigation.details(event, _briefing.back, _briefing.body, _briefing.route):
+			get_viewport().set_input_as_handled()
 		return
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
 		return
@@ -453,11 +455,11 @@ func refresh_live(data: Dictionary, muted: bool) -> void:
 
 static func lead(chapter: Dictionary) -> String:
 	if chapter.get("summary") is String and not chapter.summary.is_empty():
-		return chapter.summary
+		return chapter.summary.replace(". Пройдите", ".\nПройдите")
 	var paths: Array = chapter.get("routes", [])
 	match chapter.get("stage"):
 		"vaults":
-			return "На воротах пока только черта порога. Пройдите три зала первого пути."
+			return "На воротах пока только черта порога.\nПройдите три зала первого пути."
 		"pass":
 			if paths.size() == 1:
 				return "Дорога к воротам отмечена. Следующий путь — «%s»." % paths[0].title
