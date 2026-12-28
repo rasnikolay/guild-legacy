@@ -9,6 +9,7 @@ pub struct Sample {
     pub slots: [u64; 5],
     pub ticks: u64,
     pub active: u64,
+    pub paused: Option<u64>,
     pub wins: u64,
     pub losses: u64,
     pub gold: u64,

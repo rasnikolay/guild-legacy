@@ -13,6 +13,8 @@ pub(super) struct Saved {
     key: [u8; 32],
     slots: [u64; 5],
     time: [u64; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    paused: Option<u64>,
     totals: [u64; 5],
     members: Vec<[[u64; 7]; 2]>,
     rooms: u8,
@@ -42,6 +44,8 @@ fn check(s: &State, id: u64, a: &Sample) -> Result<(), &'static str> {
         || a.window > id
         || id > s.sequence()
         || a.active > a.elapsed
+        || a.paused
+            .is_some_and(|p| p > a.elapsed.saturating_sub(a.active))
         || a.rooms > 2
         || (a.rooms == 0) != (a.pending_ticks == 0)
         || a.losses > 1
@@ -122,6 +126,7 @@ pub(super) fn capture(s: &State) -> Result<Vec<Saved>, &'static str> {
                 key: a.key,
                 slots: a.slots,
                 time: [a.elapsed, a.active, a.ticks],
+                paused: a.paused,
                 totals: [a.wins, a.losses, a.gold, a.metal, a.xp],
                 members: a.members.iter().map(|p| [p.earned, p.pending]).collect(),
                 rooms: a.rooms,
@@ -146,6 +151,7 @@ pub(super) fn restore(s: &mut State, rows: Vec<Saved>) -> Result<(), &'static st
                     slots: r.slots,
                     elapsed,
                     active,
+                    paused: r.paused,
                     ticks,
                     wins,
                     losses,

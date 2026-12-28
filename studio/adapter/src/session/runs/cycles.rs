@@ -1,6 +1,7 @@
 //! Один отсчёт на окно. У группы свой темп, личные зачёты и число
 //! полностью оплаченных циклов. Утрата наблюдения не отменяет выплату.
 use super::*;
+use crate::arena::scheduler::batch::Activity;
 use crate::{arena::Plan, company};
 use guild_systems::{
     campaign::measure::{Personal, Sample},
@@ -12,17 +13,26 @@ use guild_systems::{
 #[derive(Default)]
 pub(in crate::session) struct Time {
     elapsed: u64,
-    active: BTreeMap<u64, u64>,
+    activity: BTreeMap<u64, Activity>,
 }
 impl Time {
-    pub(super) fn add<'a>(&mut self, units: u64, rows: impl Iterator<Item = &'a Row>) {
+    pub(super) fn add<'a>(&mut self, s: &State, units: u64, rows: impl Iterator<Item = &'a Row>) {
         self.elapsed = self.elapsed.saturating_add(units);
         for row in rows {
-            let rate = row.remaining_budget.parts().1;
-            if rate > 0 {
-                let value = self.active.entry(row.run_id).or_default();
-                *value = value.saturating_add(row.used * (4 / u64::from(rate)));
+            if !s.trails.company.samples.contains_key(&row.run_id)
+                || s.trails.company.bonuses.contains_key(&row.run_id)
+            {
+                continue;
             }
+            // Переход между залами останавливает расчёт, но не меняет выбор игрока.
+            let paused = row.pause_window_units != 0
+                && s.attempt_for(row.run_id)
+                    .and_then(|n| s.context(n))
+                    .is_some_and(|c| c.playback.paused);
+            let d = row.activity(paused);
+            let value = self.activity.entry(row.run_id).or_default();
+            value.active_units += d.active_units;
+            value.paused_units += d.paused_units;
         }
     }
     pub(super) fn apply(&self, s: &mut State) {
@@ -44,9 +54,14 @@ impl Time {
             if windows.contains(&a.window) {
                 a.elapsed = a.elapsed.saturating_add(self.elapsed);
             }
-            a.active = a
-                .active
-                .saturating_add(self.active.get(id).copied().unwrap_or(0));
+            if let Some(d) = self.activity.get(id) {
+                a.active = a
+                    .active
+                    .saturating_add(u64::try_from(d.active_units).unwrap_or(u64::MAX));
+                a.paused = a
+                    .paused
+                    .and_then(|p| p.checked_add(d.paused_units.try_into().ok()?));
+            }
         }
     }
 }
@@ -87,6 +102,7 @@ pub(in crate::session) fn start(before: &State, s: &mut State) -> Result<(), Str
         n,
         Sample {
             window,
+            paused: Some(0),
             key,
             slots,
             members,
@@ -224,9 +240,23 @@ fn group(s: &State, a: &Sample) -> Result<Value, String> {
         members.push(json!({"hero_id":id.to_string(),"name":who.name,"xp":a.xp.to_string(),
         "mastery":{"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace,"cover":cover,"sunder":sunder,"mend":mend}}));
     }
-    Ok(
-        json!({"title":names.join(", "),"slots":a.slots.map(|id| if id==0{String::new()}else{id.to_string()}),"elapsed_units":a.elapsed.to_string(),"active_units":a.active.to_string(),"steps":a.ticks.to_string(),"cycles":(a.wins+a.losses).to_string(),"wins":a.wins.to_string(),"losses":a.losses.to_string(),"gold":a.gold.to_string(),"metal":a.metal.to_string(),"loot":a.wins.to_string(),"members":members}),
-    )
+    let mut group = json!({"title":names.join(", "),"slots":a.slots.map(|id| if id==0{String::new()}else{id.to_string()}),"elapsed_units":a.elapsed.to_string(),"active_units":a.active.to_string(),"steps":a.ticks.to_string(),"cycles":(a.wins+a.losses).to_string(),"wins":a.wins.to_string(),"losses":a.losses.to_string(),"gold":a.gold.to_string(),"metal":a.metal.to_string(),"loot":a.wins.to_string(),"members":members});
+    if let Some(p) = a.paused
+        && !s
+            .trails
+            .company
+            .samples
+            .iter()
+            .any(|(id, b)| b.window == a.window && s.attempt_for(*id).is_some())
+        && let Some(other) = (Activity {
+            active_units: a.active.into(),
+            paused_units: p.into(),
+        })
+        .idle_units(a.elapsed.into())
+    {
+        group["activity"] = json!({"active_units":a.active.to_string(),"paused_units":p.to_string(),"other_units":other.to_string()});
+    }
+    Ok(group)
 }
 pub(in crate::session) fn view(
     s: &State,

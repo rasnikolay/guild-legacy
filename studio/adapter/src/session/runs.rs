@@ -239,7 +239,7 @@ impl Live {
         };
         let mut rows = self.fleet.advance(Interval::Live(1), &input, observer)?;
         if !s.trails.company.samples.is_empty() {
-            self.time.add(4, rows.iter());
+            self.time.add(s, 4, rows.iter());
         }
         let mut view = if transition { json!({}) } else { self.view(s)? };
         if let Some(row) = rows.iter_mut().find(|row| Some(row.run_id) == observer) {
@@ -321,7 +321,7 @@ impl Live {
             let observed = self.observed.filter(|_| !self.crossing);
             rows = self.fleet.advance(Interval::Resume, &next, observed)?;
             let mut time = cycles::Time::default();
-            time.add(0, rows.iter());
+            time.add(&draft, 0, rows.iter());
             time.apply(&mut draft);
             if let Some(row) = rows
                 .iter_mut()

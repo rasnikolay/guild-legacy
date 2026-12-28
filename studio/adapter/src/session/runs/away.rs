@@ -148,7 +148,7 @@ impl Live {
                 .max()
                 .unwrap_or(0);
             let mut delta = cycles::Time::default();
-            delta.add(common * 240, rows.iter().map(|v| &v.row));
+            delta.add(s, common * 240, rows.iter().map(|v| &v.row));
             delta.apply(s);
         }
         self.anticipate(s, rows.iter().map(|v| &v.row))?;

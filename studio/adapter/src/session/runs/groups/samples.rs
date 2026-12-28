@@ -25,7 +25,7 @@ fn timed(s: &State) -> Live {
     for row in &mut live.pending {
         row.used = row.tick;
     }
-    live.time.add(60, live.pending.iter());
+    live.time.add(s, 60, live.pending.iter());
     live
 }
 fn finish(mut s: State) -> State {
@@ -39,7 +39,7 @@ fn полные_циклы_должны_сохранить_общее_окно_�
     let mut s = add(add(recruited(), 1), 2);
     s.trails.playback = Some(Playback::BACKGROUND);
     let mut delta = cycles::Time::default();
-    delta.add(12, std::iter::empty());
+    delta.add(&s, 12, std::iter::empty());
     delta.apply(&mut s);
     let gold = s.treasury.balance().gold;
     let end = finish(s);
@@ -66,7 +66,7 @@ fn полные_циклы_должны_сохранить_общее_окно_�
 fn разные_начала_не_должны_склеиваться_при_одинаковых_выплатах() {
     let mut s = add(recruited(), 1);
     let mut delta = cycles::Time::default();
-    delta.add(4, std::iter::empty());
+    delta.add(&s, 4, std::iter::empty());
     delta.apply(&mut s);
     let end = finish(add(s, 2));
     let v = query(&end, 1);
@@ -168,4 +168,69 @@ fn поражение_должно_остаться_без_выдуманной_
     let a = end.trails.company.samples.values().next().unwrap();
     assert_eq!((a.losses, a.wins, a.gold, a.metal, a.xp), (1, 0, 0, 0, 0));
     assert_eq!(a.members[0].earned[0], 1);
+}
+
+#[test]
+fn закрытое_окно_должно_различать_движение_паузу_и_остаток() {
+    let mut s = add(recruited(), 1);
+    s.trails.playback = Some(Playback {
+        speed: guild_systems::tempo::Speed::Normal,
+        paused: true,
+    });
+    let mut live = results(&s);
+    let row = &mut live.pending[0];
+    row.used = 0;
+    row.pause_window_units = 2400;
+    let mut delta = cycles::Time::default();
+    delta.add(&s, 2400, std::iter::once(&*row));
+    s.trails.playback.as_mut().unwrap().paused = false;
+    row.remaining_budget = Budget::live(0, s.playback().unwrap()).unwrap();
+    row.used = 2655;
+    row.pause_window_units = 0;
+    delta.add(&s, 11820, std::iter::once(&*row));
+    delta.apply(&mut s);
+    let mut end = finish(copy(&s));
+    assert_eq!(
+        query(&end, 1)["groups"][0]["activity"],
+        json!({"active_units":"10800","paused_units":"2400","other_units":"1200"})
+    );
+    end.trails
+        .company
+        .samples
+        .values_mut()
+        .next()
+        .unwrap()
+        .paused = None;
+    assert!(query(&copy(&end), 1)["groups"][0].get("activity").is_none());
+}
+
+#[test]
+fn отказ_трёх_групп_должен_сохранить_общую_границу_и_личные_паузы() {
+    let mut s = add(add(add(recruited(), 1), 2), 3);
+    s.trails.playback = Some(Playback {
+        speed: guild_systems::tempo::Speed::Normal,
+        paused: true,
+    });
+    let id = s.active.unwrap().attempt;
+    let mut live = results(&s);
+    for row in &mut live.pending {
+        row.used = row.tick;
+        if row.run_id == id {
+            row.member_reports.clear();
+            row.used = 0;
+            row.pause_window_units = 60;
+        }
+    }
+    live.time.add(&s, 60, live.pending.iter());
+    let next = copy(&live.settle(&s).unwrap());
+    assert_eq!(next.revision, s.revision + 1);
+    for (&n, a) in &next.trails.company.samples {
+        assert_eq!(
+            (a.elapsed, a.paused),
+            (60, Some(if n == id { 60 } else { 0 }))
+        );
+    }
+    let mut current = s.clone();
+    recover_write(&mut current, &next, copy(&s));
+    assert_eq!(current, s);
 }
