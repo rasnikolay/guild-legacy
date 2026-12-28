@@ -380,7 +380,7 @@ func _pair_search(preset: int, id: String, slot: int) -> void:
 		return
 	_pairs.hide()
 	_open_targets({"preset":preset,"slot":slot,"pair_origin":{
-		"hero":_view.hero_id,"preset":preset,"id":id,"from_sets":_from_sets}})
+		"hero":_view.hero_id,"preset":preset,"id":id,"slot":slot,"from_sets":_from_sets}})
 
 
 func _target_travel(destination: String, goal: Dictionary) -> void:
@@ -388,8 +388,9 @@ func _target_travel(destination: String, goal: Dictionary) -> void:
 		if _path_stale or _pair_return.hero != _account.get("hero_id") or goal.context.get("hero_id") != _pair_return.hero:
 			_targets.show_error("Условия изменились. Вернитесь к наборам.")
 			return
-		goal.context = goal.context.duplicate()
-		goal.context.pair_origin = _pair_return
+		if goal.context.preset == _pair_return.preset and goal.context.slot == _pair_return.slot:
+			goal.context = goal.context.duplicate()
+			goal.context.pair_origin = _pair_return
 	travel.emit(destination,goal)
 
 
@@ -404,6 +405,9 @@ func _open_targets(context := {}) -> void:
 		$Page.show()
 		_message("Герой изменился. Выберите набор заново.", ERROR)
 		_search.grab_focus()
+		return
+	if _pair_return.has("linked_id"):
+		_return_to_targets_button()
 		return
 	_targets.present(_view, _account, context)
 	_targets._back.text = "К связкам   Esc" if not _pair_return.is_empty() else "К развитию   Esc"
@@ -428,6 +432,9 @@ func _return_to_targets_button() -> void:
 		var choices: Array = _view.pairs[origin.preset].choices
 		for i in choices.size():
 			if choices[i].id == origin.id:
+				if origin.has("linked_id") and origin.linked_id not in choices[i].get("item_ids",[]):
+					_message("Состав набора изменился. Проверьте его заново.", ERROR)
+					break
 				_from_sets = origin.from_sets
 				_pairs.present(_view,true,"К наборам" if _from_sets else "К умениям",origin.preset)
 				_pairs._pick(i)

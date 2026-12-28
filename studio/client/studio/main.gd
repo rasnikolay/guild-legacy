@@ -1088,7 +1088,16 @@ func _open_report(id: String, quality := "") -> void:
 
 
 func _replace_target(item: Dictionary) -> void:
-	_skill_goal = {"id":"targets", "context":item, "title":"Цель набора", "selected":true}
+	var context := item.duplicate()
+	var source: Dictionary = _route_nodes.get(_report_id,{}).get("context",{})
+	var origin: Dictionary = source.get("pair_origin",{})
+	if (not origin.is_empty() and not item.get("id","").is_empty()
+			and origin.hero == item.hero_id and origin.preset == item.preset and origin.slot == item.slot
+			and source.route_id == item.route_id and source.difficulty == item.difficulty
+			and source.previous_id == item.previous_id):
+		context.pair_origin = origin.duplicate()
+		context.pair_origin.linked_id = item.id
+	_skill_goal = {"id":"targets", "context":context, "title":"Цель набора", "selected":true}
 	_send({"op":"replace_target", "key":item.key})
 
 
