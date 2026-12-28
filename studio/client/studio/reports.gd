@@ -273,6 +273,27 @@ static func same_shift(home: Dictionary, shift: Dictionary) -> bool:
 		and home.get("revision") == shift.get("revision") and shift_in(home.get("reports",[])) == shift)
 
 
+# При завершении соседнего зала ревизия меняется даже без новых итогов.
+static func refreshed_shift(before: Dictionary, home: Dictionary, shift: Dictionary) -> Dictionary:
+	if (not same_shift(before,shift) or home.get("storage_hold",false) or home.get("away_pending",false)
+			or not before.get("hero_id") is String or before.hero_id != home.get("hero_id")):
+		return {}
+	var fresh := shift.duplicate()
+	fresh.revision = home.get("revision")
+	if not same_shift(home,fresh):
+		return {}
+	var old_goal: Dictionary = before.focus if before.get("focus") is Dictionary else {}
+	var goal: Dictionary = home.focus if home.get("focus") is Dictionary else {}
+	if old_goal.get("id") != goal.get("id") or old_goal.get("cost") != goal.get("cost"):
+		return {}
+	for link in fresh.compare:
+		var old: Array = before.reports.filter(func(row): return row.id == link.run_id)
+		var rows: Array = home.reports.filter(func(row): return row.id == link.run_id)
+		if old.size() != 1 or rows.size() != 1 or _identity(old[0]) != _identity(rows[0]) or old[0].won != rows[0].won:
+			return {}
+	return fresh
+
+
 func _remember(identity: Dictionary, item := "") -> void:
 	_note_focus = {}
 	_focus = identity
@@ -289,7 +310,6 @@ func _compare(button: Button, identity: Dictionary, shift: Dictionary) -> void:
 		return
 	_remember_shift(identity,shift)
 	_offset = scroll_vertical
-	hide()
 	shift_requested.emit(shift.duplicate(true))
 
 

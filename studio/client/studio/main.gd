@@ -258,6 +258,10 @@ func _settled(answer: Dictionary) -> void:
 	if not answer.get("ok", false) or answer.get("page") != "run_ack" or not answer.get("home") is Dictionary:
 		_blocked(answer.get("error", "Не удалось сохранить итог зала."))
 		return
+	var waiting_shift: bool = page == "home" and not _shift.is_empty() and _after_settle.get("op") == "map"
+	if waiting_shift:
+		_shift = Reports.refreshed_shift(snapshot,answer.home,_shift)
+		$Home.reports._note_focus = _shift
 	snapshot = answer.home
 	if not _shift.is_empty() and not Reports.same_shift(snapshot,_shift):
 		_shift = {}
@@ -306,6 +310,10 @@ func _settled(answer: Dictionary) -> void:
 			_study_message = "Казна изменилась. Разбор отменён."
 			_send({"op":"progress"})
 			return
+	if waiting_shift and _shift.is_empty():
+		$Home.set_busy(false)
+		$Home.message("Итоги или цель изменились. Проверьте запись заново.",true)
+		return
 	if not _desired_run.is_empty() and not snapshot.runs.any(func(row: Dictionary): return row.id == _desired_run.id):
 		_desired_run = {}
 	if not _desired_run.is_empty():
@@ -984,7 +992,10 @@ func _open_list_find(source: Dictionary) -> void:
 
 
 func _compare_reports(shift: Dictionary) -> void:
-	if page != "home" or not pending.is_empty() or _closing or snapshot.get("storage_hold",false):
+	if page != "home" or _closing or snapshot.get("storage_hold",false):
+		return
+	if pending not in ["","settle"] or not _after_settle.is_empty():
+		$Home.message("Дождитесь обновления и проверьте запись заново.",true)
 		return
 	if not Reports.same_shift(snapshot,shift):
 		$Home.message("Запись изменилась. Откройте итоги заново.",true)

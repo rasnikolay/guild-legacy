@@ -58,12 +58,33 @@ func _delayed_shift(change: String) -> bool:
 	return _map.selection() == Vector2i(9,0) and _map._goal_index(fresh.routes[1]) == 0
 
 
+func _updated_note() -> bool:
+	var reports := preload("res://studio/reports.gd")
+	var home: Dictionary = _note_view().party_home
+	home.hero_id = "1"
+	var shift: Dictionary = home.reports[1].shift
+	var fresh := home.duplicate(true)
+	fresh.revision = "19"
+	fresh.reports[1].shift.revision = "19"
+	if reports.refreshed_shift(home,fresh,shift) != fresh.reports[1].shift:
+		return false
+	for field in ["hero_id","focus","campaign_id"]:
+		var other := fresh.duplicate(true)
+		other[field] = {"id":"another"} if field == "focus" else "99"
+		if not reports.refreshed_shift(home,other,shift).is_empty():
+			return false
+	fresh.reports[0].slots.reverse()
+	return reports.refreshed_shift(home,fresh,shift).is_empty()
+
+
 func _run() -> void:
 	root.add_child(_map)
 	_map.show()
 	_map.party_requested.connect(func(command): _calls.append(command))
 	await process_frame
-	var ok := true
+	var ok := _updated_note()
+	if not ok:
+		push_error("После соседнего зала нужны прежний герой, цель и оба итога")
 	for change in ["campaign","revision","attempt","record","version","item","key","company","slots",""]:
 		if not _delayed_shift(change):
 			push_error("Повторная сверка двух итогов · "+change)
