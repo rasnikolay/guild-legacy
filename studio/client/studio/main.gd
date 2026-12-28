@@ -544,6 +544,10 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	if op == "replace_target" and page == "receipt" and destination == "progress":
+		var origin: Dictionary = _skill_goal.get("context",{}).get("pair_origin",{})
+		if not origin.is_empty() and _issued_link(origin,$Receipt._attempt,answer.home):
+			answer.pair_link = {"source":origin.source_title if $Receipt._attempt.get("journal_id") == "supply" else ""}
 	if page == "map" and op == "report" and not $Map._separate.is_empty():
 		var series: Dictionary = $Map._separate.source
 		if destination != "receipt" or answer.view.get("run_id") != series.assignment_id or answer.view.get("attempt_id") != series.attempt_id:
@@ -1087,6 +1091,26 @@ func _open_report(id: String, quality := "") -> void:
 	_send({"op":"bag"})
 
 
+# Только ответ на ручную запись. В серии цель могла быть найдена в другом походе.
+func _issued_link(origin: Dictionary, result: Dictionary, home: Dictionary) -> bool:
+	var target: Variant = result.get("set_target")
+	if (not target is Dictionary or not target.get("actual") is Dictionary
+			or target.actual.get("current_find") != true or result.get("won") != true
+			or result.get("has_find") != true or result.get("find_id") != origin.linked_id
+			or target.get("id") != origin.linked_id or target.get("previous_id") != ""
+			or target.get("hero_id") != origin.hero or target.get("preset") != origin.preset
+			or target.get("slot") != origin.slot or target.get("set_name") != origin.name
+			or result.get("run_id") != _report_id or _report_id.is_empty()
+			or result.get("attempt_id") != origin.attempt or origin.attempt.is_empty()
+			or home.get("hero_id") != origin.hero):
+		return false
+	for report in home.get("reports",[]):
+		if (report.id == _report_id and report.get("attempt_id") == origin.attempt
+				and report.get("won") == true and report.get("find_id") == origin.linked_id):
+			return true
+	return false
+
+
 func _replace_target(item: Dictionary) -> void:
 	var context := item.duplicate()
 	var source: Dictionary = _route_nodes.get(_report_id,{}).get("context",{})
@@ -1094,9 +1118,11 @@ func _replace_target(item: Dictionary) -> void:
 	if (not origin.is_empty() and not item.get("id","").is_empty()
 			and origin.hero == item.hero_id and origin.preset == item.preset and origin.slot == item.slot
 			and source.route_id == item.route_id and source.difficulty == item.difficulty
-			and source.previous_id == item.previous_id):
+			and source.previous_id == "" and item.previous_id == "" and origin.name == item.set_name):
 		context.pair_origin = origin.duplicate()
 		context.pair_origin.linked_id = item.id
+		context.pair_origin.attempt = $Receipt._attempt.get("attempt_id","")
+		context.pair_origin.source_title = source.get("title","")
 	_skill_goal = {"id":"targets", "context":context, "title":"Цель набора", "selected":true}
 	_send({"op":"replace_target", "key":item.key})
 
@@ -1485,6 +1511,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 		"progress":
 			var target := ""
 			var study_context: Dictionary = _skill_goal.get("context",{})
+			if answer.has("pair_link"):
+				study_context = study_context.duplicate(true)
+				study_context.pair_origin.issued = answer.pair_link
 			if study_context.has("guild_hero") and former != _skill_return and not (former == "receipt" and _receipt_node == _skill_goal.get("id")):
 				study_context = {}
 			if not practice.is_empty():

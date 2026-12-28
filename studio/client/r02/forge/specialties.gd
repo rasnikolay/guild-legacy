@@ -26,6 +26,7 @@ var _offer := {}
 var _pending := false
 var _refresh_error := ""
 var _stale := false
+var _linked := {}
 
 
 func _ready() -> void:
@@ -80,6 +81,7 @@ func _toggle() -> void:
 
 
 func present(view: Dictionary, fresh: bool, back_text := "", preset := 0) -> void:
+	_linked = {}
 	_view = view
 	_stale = false
 	_progress = not back_text.is_empty()
@@ -108,6 +110,7 @@ func present(view: Dictionary, fresh: bool, back_text := "", preset := 0) -> voi
 
 
 func _pick_set(index: int) -> void:
+	_linked = {}
 	_preset = index
 	var rows: Array = _sets[index].choices
 	_choice = 0
@@ -127,7 +130,23 @@ func highlight_mode(id: String) -> void:
 			return
 
 
-func _pick(index: int) -> void:
+static func linked(group: Dictionary, item: Dictionary, origin: Dictionary) -> bool:
+	if (group.get("name") != origin.name or group.get("preset") != origin.preset or item.get("id") != origin.id
+			or not item.get("slots") is Array or not item.get("item_ids") is Array):
+		return false
+	var slots: Array = item.slots
+	var ids: Array = item.item_ids
+	if (slots.size() != 2 or ids.size() != 2 or slots[0] == slots[1] or ids[0] == ids[1]
+			or not ids[0] is String or not ids[1] is String or ids[0].is_empty() or ids[1].is_empty()):
+		return false
+	for i in 2:
+		if slots[i] == origin.slot:
+			return ids[i] == origin.linked_id
+	return false
+
+
+func _pick(index: int, link := {}) -> void:
+	_linked = link
 	_choice = index
 	_render()
 
@@ -180,6 +199,9 @@ func _render(message := "") -> void:
 		for part in item.get("items", []):
 			parts.append(str(part) if part != null else "Нет вещи")
 		lines.insert(2, " · ".join(parts))
+		if not _linked.is_empty():
+			var source: String = " · " + _linked.issued.source if not _linked.issued.source.is_empty() else ""
+			lines.insert(1, "Находка №%s записана в набор %d «%s»%s." % [_linked.linked_id,_preset+1,group.name,source])
 		if item.get("sharpen") is Dictionary:
 			var price: Dictionary = item.sharpen
 			if price.gold or price.metal:
@@ -246,6 +268,7 @@ func leave() -> void:
 
 
 func show_error(message: String) -> void:
+	_linked = {}
 	_offer = {}
 	_view.erase("skill_offer")
 	for field in ["pairs", "specializations"]:

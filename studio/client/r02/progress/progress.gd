@@ -380,7 +380,8 @@ func _pair_search(preset: int, id: String, slot: int) -> void:
 		return
 	_pairs.hide()
 	_open_targets({"preset":preset,"slot":slot,"pair_origin":{
-		"hero":_view.hero_id,"preset":preset,"id":id,"slot":slot,"from_sets":_from_sets,"from_lesson":_from_lesson}})
+		"hero":_view.hero_id,"preset":preset,"id":id,"slot":slot,"name":_view.pairs[preset].name,
+		"from_sets":_from_sets,"from_lesson":_from_lesson}})
 
 
 func _target_travel(destination: String, goal: Dictionary) -> void:
@@ -432,13 +433,13 @@ func _return_to_targets_button() -> void:
 		var choices: Array = _view.pairs[origin.preset].choices
 		for i in choices.size():
 			if choices[i].id == origin.id:
-				if origin.has("linked_id") and origin.linked_id not in choices[i].get("item_ids",[]):
+				if origin.has("linked_id") and not Specialties.linked(_view.pairs[origin.preset],choices[i],origin):
 					_message("Состав набора изменился. Проверьте его заново.", ERROR)
 					break
 				_from_sets = origin.from_sets
 				_from_lesson = origin.get("from_lesson",false)
 				_pairs.present(_view,true,"К наборам" if _from_sets else "К умениям",origin.preset)
-				_pairs._pick(i)
+				_pairs._pick(i,origin if origin.has("issued") else {})
 				if _path_stale:
 					_pairs.show_error("Обновляем состав и условия.")
 				else:
