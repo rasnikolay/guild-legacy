@@ -4,9 +4,45 @@ use super::{Page, STALE, Session};
 use guild_systems::{campaign::State, ids::HeroId, inventory::Slot, stats::stats};
 use serde_json::{Value, json};
 
+// Итоги идут по времени завершения. Номер отправки параллельной группы
+// не определяет, какая из групп вернулась позже.
+fn contributions(s: &State) -> std::collections::BTreeMap<HeroId, Value> {
+    let c = &s.trails.company;
+    let last = s
+        .last
+        .as_ref()
+        .filter(|_| !c.series.continuing)
+        .zip(c.last_team.as_ref());
+    let mut result = std::collections::BTreeMap::new();
+    for (end, (team, reports)) in last
+        .into_iter()
+        .chain(c.previous.iter().map(|r| (&r.end, &r.team)))
+    {
+        let n = end.attempt;
+        let facts = crate::wire::decisions::read(s, n).ok();
+        for (i, (id, r)) in team.participants().zip(reports).enumerate() {
+            let std::collections::btree_map::Entry::Vacant(entry) = result.entry(id) else {
+                continue;
+            };
+            let mut row = json!({"attempt_id":n.to_string(),"assignment_id":s.assignment(n).to_string(),
+                "room":end.encounter,"damage_taken":r.damage_taken,"blocked":r.blocked});
+            if let Some(f) = facts.as_ref().and_then(|v| v.get(i)) {
+                row["damage_dealt"] = f.hp_dealt.into();
+            }
+            // Лечение копится за всю попытку. Пропущенная строка не доказывает нулевое значение.
+            if let Some(h) = c.healing.get(&n).and_then(|v| v.get(i)) {
+                row["healing_given"] = h[0].into();
+            }
+            entry.insert(row);
+        }
+    }
+    result
+}
+
 fn heroes(state: &State) -> Result<Vec<Value>, String> {
     let roster = state.roster()?;
     let locks = state.locks()?;
+    let mut last = contributions(state);
     roster
         .heroes()
         .iter()
@@ -26,14 +62,18 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
                 .guard(&state.inventory, Some(hero.id), &[])
                 .err()
                 .unwrap_or("");
-            Ok(json!({
+            let mut row = json!({
                 "id":hero.id.get().to_string(),"name":hero.name,
                 "level":hero.progress.level().to_string(),
                 "attack":current.attack().to_string(),"health":health.to_string(),
                 "role":crate::company::identity::role(state,hero.id),
-                "weapon":equipment.get(Slot::Blade).map(crate::gear::item_title),
+                "weapon":equipment.get(Slot::Blade).map(crate::gear::item_title).unwrap_or_default(),
                 "busy_reason":reason
-            }))
+            });
+            if let Some(value) = last.remove(&hero.id) {
+                row["last_contribution"] = value;
+            }
+            Ok(row)
         })
         .collect()
 }
@@ -113,6 +153,142 @@ mod tests {
         roster::company::Change,
     };
     use std::num::{NonZeroU64, NonZeroU128};
+
+    fn first_return() -> (State, State) {
+        let s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
+        let cmd = super::super::atlas::begin(&s, "map").unwrap();
+        complete(s.apply(s.revision, cmd).unwrap().unwrap(), FOUNDER)
+    }
+
+    fn complete(mut s: State, hero: HeroId) -> (State, State) {
+        use guild_systems::room::{Impact, Summary, ThreatReport};
+        for room in 1..=3 {
+            let report = Command::TeamReport {
+                point: s.active.unwrap(),
+                won: true,
+                steps: 100,
+                reports: vec![(
+                    hero,
+                    Summary {
+                        hero_hp: 25,
+                        damage_taken: 5,
+                        blocked: 2,
+                        brace_blocked: 0,
+                        interrupted: 0,
+                        useful: [1, 0, 0, 0],
+                    },
+                )],
+                school_uses: vec![[0; 2]],
+                healing: vec![[0; 4]],
+                threats: vec![ThreatReport {
+                    pressure: Impact {
+                        contacts: 1,
+                        hp_loss: 5,
+                        blocked: 2,
+                        ..Default::default()
+                    },
+                    flank: Impact::default(),
+                    heavy: Impact::default(),
+                    fatal: None,
+                }],
+            };
+            let mut next = s.apply(s.revision, report).unwrap().unwrap();
+            if room == 3 {
+                let n = next.last.unwrap().attempt;
+                crate::wire::decisions::record(
+                    &mut next,
+                    n,
+                    &[crate::arena::DecisionFacts {
+                        hp_dealt: 17,
+                        ..Default::default()
+                    }],
+                )
+                .unwrap();
+                return (s, next);
+            }
+            s = next;
+        }
+        unreachable!()
+    }
+
+    #[test]
+    fn поручение_и_вклад_должны_смениться_только_после_подтверждения_итога() {
+        use super::super::{recover_write, views};
+        use crate::wire::{decode, encode};
+        let (before, next) = first_return();
+        let n = next.last.unwrap().attempt;
+        let mut current = before.clone();
+        let copy = |s: &State| decode(&encode(s).unwrap()).unwrap();
+        recover_write(&mut current, &next, copy(&before));
+        assert_eq!(views::home(&current)["briefing"]["stage"], "vaults");
+        assert!(
+            heroes(&current).unwrap()[0]
+                .get("last_contribution")
+                .is_none()
+        );
+        recover_write(&mut current, &next, copy(&next));
+        let receipt = views::archived(&current, n).unwrap();
+        assert_eq!(receipt["briefing"]["founder_present"], true);
+        assert_eq!(receipt["briefing"]["stage"], "pass");
+        assert_eq!(views::home(&current)["briefing"]["stage"], "pass");
+        let row = &heroes(&current).unwrap()[0]["last_contribution"];
+        assert_eq!(row["attempt_id"], receipt["attempt_id"]);
+        assert_eq!(row["damage_taken"], 5);
+        assert_eq!(row["blocked"], 2);
+        assert_eq!(row["damage_dealt"], 17);
+        assert!(row.get("healing_given").is_none());
+        assert_eq!(current, next);
+    }
+
+    #[test]
+    fn вклад_не_должен_переходить_новому_спутнику_или_восстанавливать_старый_урон() {
+        let (_, mut s) = first_return();
+        s.trails.company.decisions.clear();
+        let s = s
+            .apply(
+                s.revision,
+                Command::Company(Change::Join(HeroId::new(2).unwrap())),
+            )
+            .unwrap()
+            .unwrap();
+        let rows = heroes(&s).unwrap();
+        assert!(rows[0]["last_contribution"].get("damage_dealt").is_none());
+        assert_eq!(rows[0]["last_contribution"]["room"], 3);
+        assert!(rows[1].get("last_contribution").is_none());
+    }
+
+    #[test]
+    fn старый_состав_должен_остаться_в_своём_итоге_после_победы_спутника() {
+        use super::super::{atlas, views};
+        let (_, s) = first_return();
+        let n = s.last.unwrap().attempt;
+        let other = HeroId::new(2).unwrap();
+        let s = s
+            .apply(s.revision, Command::Company(Change::Join(other)))
+            .unwrap()
+            .unwrap();
+        let variant = guild_systems::drops::atlas_data::get(1, 0).unwrap();
+        let key = atlas::offer(&s, "map", variant).unwrap().key;
+        let cmd = atlas::depart(
+            &s,
+            "map",
+            &key,
+            Some(["", "2", "", "", ""].map(String::from)),
+        )
+        .unwrap();
+        let (_, s) = complete(s.apply(s.revision, cmd).unwrap().unwrap(), other);
+        let s = crate::wire::decode(&crate::wire::encode(&s).unwrap()).unwrap();
+        let last = s.last.unwrap().attempt;
+        let old = views::archived(&s, n).unwrap();
+        let current = views::archived(&s, last).unwrap();
+        assert_eq!(old["briefing"]["founder_present"], true);
+        assert_eq!(current["briefing"]["founder_present"], false);
+        assert_eq!(old["briefing"]["stage"], "complete");
+        assert!(old["briefing"]["next_route_id"].is_null());
+        let rows = heroes(&s).unwrap();
+        assert_eq!(rows[0]["last_contribution"]["attempt_id"], n.to_string());
+        assert_eq!(rows[1]["last_contribution"]["attempt_id"], last.to_string());
+    }
 
     fn pair() -> (State, HeroId) {
         let s = State::new(NonZeroU128::MIN, "test", "Г", "А").unwrap();
