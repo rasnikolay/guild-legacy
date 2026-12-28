@@ -125,28 +125,48 @@ static func button(node: Button, role: String) -> void:
 
 static func _engrave(node: Button) -> void:
 	var role: String = node.get_meta("guild_role")
+	var mode := node.get_draw_mode()
+	var down := mode in [BaseButton.DRAW_PRESSED, BaseButton.DRAW_HOVER_PRESSED]
+	var hover := mode in [BaseButton.DRAW_HOVER, BaseButton.DRAW_HOVER_PRESSED]
+	if not node.disabled and node.size.x >= 48 and node.size.y >= 40 and node.size.y <= 64:
+		_bevel(node,role == "primary",down,hover)
+	if role != "back":
+		return
 	var center := node.size * 0.5
-	if node.is_pressed():
+	if down:
 		center.y += 1
-	if role == "back":
-		var tone := MUTED if node.disabled else IVORY
-		node.draw_line(center + Vector2(-11, 0), center + Vector2(11, 0), tone, 3, true)
-		node.draw_polyline(PackedVector2Array([center + Vector2(-2, -9), center + Vector2(-12, 0),
-			center + Vector2(-2, 9)]), tone, 3, true)
-		node.draw_line(center + Vector2(8, -4), center + Vector2(8, 4), tone, 2, true)
-	elif not node.disabled and node.size.y >= 40 and node.size.y <= 64:
-		# Полированная кромка в пределах полей кнопки. При нажатии свет
-		# переходит вниз, рамка клавиатурного фокуса остаётся снаружи.
-		var down := node.is_pressed()
-		var gold := role == "primary"
-		var lit := Color("fff3beae") if gold else Color("acd9e258")
-		var shade := Color("65341888") if gold else Color("06131caa")
-		var w := node.size.x
-		var h := node.size.y
-		if w >= 64:
-			node.draw_line(Vector2(11,4),Vector2(w-5,4),shade if down else lit,1,true)
-			node.draw_line(Vector2(5,h-5),Vector2(w-11,h-5),lit if down else shade,1,true)
-			if gold:
-				var sheen := PackedVector2Array([Vector2(12,5),Vector2(w-5,5),
-						Vector2(w-5,7),Vector2(5,10),Vector2(5,9)])
-				node.draw_colored_polygon(sheen,Color("713a0e12") if down else Color("fff4b91f"))
+	var tone := MUTED if node.disabled else IVORY
+	node.draw_line(center + Vector2(-11, 0), center + Vector2(11, 0), tone, 3, true)
+	node.draw_polyline(PackedVector2Array([center + Vector2(-2, -9), center + Vector2(-12, 0),
+		center + Vector2(-2, 9)]), tone, 3, true)
+	node.draw_line(center + Vector2(8, -4), center + Vector2(8, 4), tone, 2, true)
+
+
+static func _bevel(node: Button, brass: bool, down: bool, hover: bool) -> void:
+	# Обе кромки занимают только поля. Поворот переносит отражение вниз
+	# вместе со срезанным углом, сохраняя неподвижной надпись.
+	var w := node.size.x
+	var h := node.size.y
+	var light := Color("fff4bf") if brass else Color("a6e0e1")
+	var dark := Color("743d19") if brass else Color("03111a")
+	var depth := 9.0 if brass and h >= 50 else 6.0
+	var shine := 0.78 if brass else 0.32
+	if down:
+		node.draw_set_transform(node.size,PI)
+		shine += 0.18
+	elif hover:
+		shine += 0.12
+	node.draw_polygon(PackedVector2Array([Vector2(10,2),Vector2(w-2,2),
+		Vector2(w-2,depth),Vector2(5,depth)]),PackedColorArray([
+		Color(light,shine*0.8),Color(light,shine*0.3),Color(light,0),Color(light,0)]))
+	node.draw_polygon(PackedVector2Array([Vector2(2,h-depth),Vector2(w-6,h-depth),
+		Vector2(w-11,h-4),Vector2(2,h-4)]),PackedColorArray([
+		Color(dark,0),Color(dark,0),Color(dark,0.65),Color(dark,0.32)]))
+	if brass or down:
+		var x := w * (0.44 if hover else 0.32)
+		var span := minf(82.0,0.21*w)
+		node.draw_polygon(PackedVector2Array([Vector2(x-span,3),Vector2(x,2),
+			Vector2(x+span,3),Vector2(x-4,5)]),PackedColorArray([
+			Color(light,0),Color(light,shine),Color(light,0),Color(light,shine)]))
+	if down:
+		node.draw_set_transform(Vector2.ZERO)
