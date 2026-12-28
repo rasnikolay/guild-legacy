@@ -5,6 +5,10 @@ signal inspect_bonus(id: String)
 signal stop_repeat(id: String)
 
 const Strip := preload("res://r02/insignia/party_strip.gd")
+const Episodes := preload("res://r02/receipt/episodes.gd")
+var _reviews: Array[Button] = []
+var _sources: Array = []
+var _held := []
 var buttons: Array[Button] = []
 var _ids: Array[String] = []
 var _stop: Array[Button] = []
@@ -43,6 +47,13 @@ func mount(host: Control, compact: bool) -> void:
 			stop.button_down.connect(_remember.bind(i))
 			stop.pressed.connect(_halt.bind(i))
 			stop.hide()
+			var review := Button.new()
+			add_child(review)
+			_reviews.append(review)
+			review.add_theme_font_size_override("font_size", 15)
+			review.button_down.connect(_remember.bind(i))
+			review.pressed.connect(_review.bind(i))
+			review.hide()
 			var strip := Strip.new()
 			b.add_child(strip)
 			strip.position = Vector2(8, 24)
@@ -91,6 +102,7 @@ static func _party(slots: Array, names: Dictionary, selected: Variant) -> String
 func present(home: Dictionary, current := "") -> void:
 	_current = current
 	_ids.clear()
+	_sources.clear()
 	_bonus.clear()
 	var runs: Array = home.get("runs", [])
 	var roster := []
@@ -103,6 +115,7 @@ func present(home: Dictionary, current := "") -> void:
 		var b := buttons[i]
 		b.visible = i < runs.size() and (not _compact or runs.size() > 1)
 		if not _compact:
+			_reviews[i].hide()
 			var bonus: bool = b.visible and runs[i].get("bonus", false) and runs[i].get("can_decline", false)
 			var away_only: bool = b.visible and runs[i].get("away", false) and not runs[i].get("repeat", false)
 			_stop[i].visible = b.visible and (bonus or away_only or runs[i].get("repeat", false))
@@ -152,6 +165,17 @@ func present(home: Dictionary, current := "") -> void:
 			who = "Отряд " + "·".join(group)
 			b.text = "%s · зал %d · %s" % [who, int(row.room), status.get_slice(" · ", 0)]
 		else:
+			var rooms := Episodes.rooms(row)
+			var window := Episodes.rear(row)
+			_sources.append([row.id, row.get("attempt_id"), row.get("cycle"), row.room])
+			if not row.get("bonus", false) and (not rooms.is_empty() or not window.is_empty()):
+				var review := _reviews[i]
+				review.position = Vector2(-222 if _stop[i].visible else -158, i * 70)
+				review.size = Vector2(58 if _stop[i].visible else 148, 64)
+				review.text = "Разбор\nзала" if window.is_empty() else "Тыл\n№%s" % window.hero_id
+				review.clip_text = true
+				review.tooltip_text = "Завершённые залы · " + str(row.title) if window.is_empty() else Episodes.caption(window)
+				review.show()
 			var strip := b.get_child(0) as Strip
 			strip.visible = row.get("paused") is bool
 			if strip.visible:
@@ -169,10 +193,19 @@ func set_busy(busy: bool) -> void:
 		buttons[i].disabled = busy or i >= _ids.size() or _ids[i] == _current
 		if not _compact:
 			_stop[i].disabled = busy or not _stop[i].visible
+			_reviews[i].disabled = busy or not _reviews[i].visible
 
 
 func _remember(index: int) -> void:
 	_pressed = _ids[index] if index < _ids.size() else ""
+	_held = _sources[index] if index < _sources.size() else []
+
+
+func _review(index: int) -> void:
+	if not _reviews[index].is_visible_in_tree() or _reviews[index].disabled or _held != _sources[index]:
+		return
+	set_busy(true)
+	inspect_bonus.emit(_ids[index])
 
 
 func _halt(index: int) -> void:

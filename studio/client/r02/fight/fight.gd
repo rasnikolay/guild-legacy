@@ -444,6 +444,14 @@ func _show_hud() -> void:
 		})
 	_guard.present(selected, targets.size() == 1)
 	var caption := _message
+	if caption.is_empty() and _view.get("rear_window") is Dictionary:
+		var source: Dictionary = _view.get("run", {}).duplicate()
+		source.rear_window = _view.rear_window
+		source.tick = _view.tick
+		var window := preload("res://r02/receipt/episodes.gd").rear(source)
+		if not window.is_empty():
+			var outcome := "обход отменён" if window.reply.hp == 0 else "потеря %d" % window.reply.rear_loss
+			caption = "В фоне · зал %d · тыл №%s · %s" % [window.room, window.hero_id, outcome]
 	if crossing and caption.is_empty():
 		caption = "Цели следующего зала"
 	elif _view.has("heroes") and caption.is_empty():

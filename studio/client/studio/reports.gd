@@ -212,6 +212,12 @@ func open() -> void:
 			detail = "побед %s" % row.income.wins
 		b.text = "%s%s №%s\n%s · %s" % [fresh, outcome, row.id, row.title, detail]
 		b.tooltip_text = b.text
+		var window := preload("res://r02/receipt/episodes.gd").rear(row)
+		var rooms := preload("res://r02/receipt/episodes.gd").rooms(row)
+		if not window.is_empty() or not rooms.is_empty():
+			var hint := "Тыл №%s" % window.hero_id if not window.is_empty() else "Разбор зала %d" % rooms[0].battle.room
+			b.text = "%s%s\n%s · №%s" % [fresh, outcome, hint, row.id]
+			b.tooltip_text += "\n" + (preload("res://r02/receipt/episodes.gd").caption(window) if not window.is_empty() else hint)
 		b.pressed.connect(_choose.bind(row.id))
 		if preferred == null or row.id == _focus:
 			preferred = b

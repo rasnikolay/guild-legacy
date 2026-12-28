@@ -10,6 +10,9 @@ var _path_id := ""
 var _running := false
 var _volley := preload("res://r02/map/volley.gd").new()
 var _inspect := Button.new()
+const Episodes := preload("res://r02/receipt/episodes.gd")
+var _episodes := VBoxContainer.new()
+var _origin: Button
 var _saved_scroll := 0
 var _path := Button.new()
 signal compare_requested(hero_id: String)
@@ -218,6 +221,9 @@ func _ready() -> void:
 	%Stats.mouse_filter = MOUSE_FILTER_PASS
 	_scroll.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_body.resized.connect(_fit_body)
+	_body.add_child(_episodes)
+	_body.move_child(_episodes, 1)
+	_episodes.hide()
 	visibility_changed.connect(_on_visibility)
 	_on_visibility()
 
@@ -309,6 +315,7 @@ func present(view: Dictionary, goal := "", hero_id := "", active := false, works
 	if _grant_row.visible:
 		_grant_title.text = "Зачислено за эту вылазку · " + _grant_party.names
 	_attempt = view
+	_show_episodes()
 	find_origin = {} if active else preload("res://r02/gear/find_trip.gd").capture(view, hero_id)
 	_moment = Decisions.moment(view)
 	_person = 0
@@ -519,19 +526,80 @@ func _pick_person(index: int) -> void:
 	_arrange_actions(_attempt.won, _attempt.get("has_find", true), _running)
 
 
-func _open_volley() -> void:
-	if _sent or not _inspect.is_visible_in_tree():
+func _episode_button(caption: String) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.tooltip_text = caption
+	button.clip_text = true
+	button.custom_minimum_size.y = 44
+	button.add_theme_font_size_override("font_size", 16)
+	_episodes.add_child(button)
+	return button
+
+
+func _show_episodes() -> void:
+	_origin = null
+	for child in _episodes.get_children():
+		_episodes.remove_child(child)
+		child.queue_free()
+	var window := Episodes.rear(_attempt)
+	if not window.is_empty():
+		if _running:
+			var line := Label.new()
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			line.text = "В фоне · " + Episodes.caption(window)
+			_episodes.add_child(line)
+		else:
+			for i in _attempt.members.size():
+				var member: Dictionary = _attempt.members[i]
+				if member.hero_id == window.hero_id and i < _tabs.size():
+					var caption := "В фоне · " + Episodes.caption(window) + " · Итог · " + str(member.name)
+					var hero := _episode_button(caption)
+					hero.pressed.connect(_pick_episode.bind(hero, i))
+					break
+	for entry in Episodes.rooms(_attempt):
+		var title := "Предыдущий зал"
+		if entry == _attempt.get("watched_room"):
+			title = "Выбранный зал"
+		var button := _episode_button("%s %d · разобрать залп" % [title, entry.battle.room])
+		var pair: Variant = entry.battle.get("sweep_pair")
+		if pair is Dictionary and not preload("res://r02/insignia/sweep_preview.gd").report(entry.battle, entry.members, entry.attempt_id).is_empty():
+			for member in entry.members:
+				if pair.hero_id == member.hero_id:
+					button.text += " и Размах · " + str(member.name)
+					button.tooltip_text = button.text
+					break
+		button.pressed.connect(_open_volley.bind(entry, button))
+	_episodes.visible = _episodes.get_child_count() > 0
+
+
+func _pick_episode(button: Button, index: int) -> void:
+	if _sent or not button.is_visible_in_tree() or _running:
 		return
+	var window := Episodes.rear(_attempt)
+	if window.get("hero_id") == _attempt.members[index].hero_id:
+		_pick_person(index)
+		_tabs[index].grab_focus()
+
+
+func _open_volley(entry: Dictionary = {}, button: Button = null) -> void:
+	var origin := _inspect if button == null else button
+	if _sent or not origin.is_visible_in_tree() or (button != null and entry not in Episodes.rooms(_attempt)):
+		return
+	_origin = origin
 	_saved_scroll = _scroll.scroll_vertical
-	var members: Array = _attempt.get("members", [])
+	var source := _attempt if button == null else entry
+	var members: Array = source.get("members", [])
+	var who: String = members[_person].name if button == null and not members.is_empty() else "Отряд"
 	$Center.hide()
-	_volley.report(_attempt.battle, members, members[_person].name if not members.is_empty() else "Отряд",
-			_attempt.get("attempt_id", ""))
+	_volley.report(source.battle, members, who, source.get("attempt_id", ""))
 
 
 func _resume_volley() -> void:
 	$Center.show()
-	_inspect.grab_focus()
+	if is_instance_valid(_origin) and _origin.is_visible_in_tree():
+		_origin.grab_focus()
+	_origin = null
 	_scroll.set_deferred("scroll_vertical", _saved_scroll)
 
 
@@ -770,6 +838,9 @@ func _arrange_actions(won: bool, has_find: bool, active := false) -> void:
 		%Bag.text = "Вернуть вещь"
 		_primary = _gear if _return_id.is_empty() else %Bag
 	var actions: Array[Button] = []
+	for child in _episodes.get_children():
+		if child is Button:
+			actions.append(child)
 	if _decline.visible:
 		actions.append(_decline)
 	if _workshop.visible:
