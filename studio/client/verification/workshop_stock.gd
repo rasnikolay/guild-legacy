@@ -74,6 +74,31 @@ func _shortage(stock: Stock) -> bool:
 	return _empty(stock)
 
 
+func _wide_balance(panel: Workshop) -> bool:
+	const MAXIMUM := "18446744073709551615"
+	var view := _view()
+	view.workshop_stock = {"gold":MAXIMUM, "metal":MAXIMUM}
+	view.alloy = MAXIMUM
+	view.alloy_sharpen.remaining = {"gold":"18446744073709551612",
+		"metal":"18446744073709551614", "alloy":"18446744073709551614"}
+	panel.present(view, 0)
+	var text: String = panel._body.text
+	if (not _empty(panel._stock) or text.count(MAXIMUM) != 3
+			or not text.contains("Останется · золото 18446744073709551612, металл 18446744073709551614, сплав 18446744073709551614")):
+		return false
+	panel.present(_view(), 0)
+	return panel._stock.visible and not panel._body.text.contains(MAXIMUM)
+
+
+func _placement(panel: Workshop) -> bool:
+	var box: Rect2 = panel._stock.get_rect()
+	# The host uses a fixed canvas with uniform stretch at both resolutions.
+	return (box == Rect2(40, 480, 358, 132)
+			and panel._routes[1].get_rect().end.y < box.position.y
+			and box.end.y < panel._apply.position.y and box.end.x < panel._body.position.x
+			and panel._stock.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+
+
 func _run() -> void:
 	var panel := Workshop.new()
 	root.add_child(panel)
@@ -82,6 +107,10 @@ func _run() -> void:
 		failure = "Смена вещи должна очистить прежний остаток и восстановить только свой"
 	elif not _shortage(panel._stock):
 		failure = "При нехватке сплава прежний остаток не должен переходить в другую кампанию"
+	elif not _wide_balance(panel):
+		failure = "Длинные суммы должны целиком перейти в штатный текст и исчезнуть при возврате"
+	elif not _placement(panel):
+		failure = "Запас должен помещаться между путями и действием без перекрытия описания"
 	panel.free()
 	if not failure.is_empty():
 		push_error(failure)
