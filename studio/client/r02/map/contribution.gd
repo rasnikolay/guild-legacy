@@ -13,11 +13,17 @@ static func snapshot(plan: Dictionary) -> Dictionary:
 	return result
 
 
+static func _amounts(row: Dictionary) -> String:
+	var metal: Variant = row.get("metal")
+	var amount: String = metal if metal is String and not metal.is_empty() else "неизвестен"
+	return "золото %s · металл %s" % [row.gold, amount]
+
+
 static func totals(data: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray()
 	lines.append("План за две победы · %s золота" % data.expected_gold)
-	if data.gold != null and data.metal != null:
-		lines.append("Подтверждено · золото %s · металл %s" % [data.gold, data.metal])
+	if data.get("gold") is String and not data.gold.is_empty():
+		lines.append("Подтверждено · " + _amounts(data))
 	for i in data.groups.size():
 		var row: Dictionary = data.groups[i]
 		var prefix := "Отряд %d" % (i + 1)
@@ -25,11 +31,11 @@ static func totals(data: Dictionary) -> PackedStringArray:
 			lines.append(prefix + " · не отправлен")
 			continue
 		prefix += (" · серия №" if row.series else " · поход №") + str(row.assignment_id)
-		if row.status not in ["running", "done"] or row.gold == null or row.metal == null:
+		if row.status not in ["running", "done"] or not row.get("gold") is String or row.gold.is_empty():
 			lines.append(prefix + " · нет подтверждённых данных")
 			continue
-		lines.append("%s · %s · побед %s · поражений %s · золото %s · металл %s" % [
-			prefix, "в пути" if row.status == "running" else "завершён", row.wins, row.losses, row.gold, row.metal])
+		lines.append("%s · %s · побед %s · поражений %s · %s" % [
+			prefix, "в пути" if row.status == "running" else "завершён", row.wins, row.losses, _amounts(row)])
 	if not data.reason.is_empty():
 		lines.append(data.reason)
 	return lines

@@ -70,10 +70,13 @@ func tracked(focus: Dictionary, index: int) -> bool:
 		return false
 	_pending = true
 	caption = "Нет подтверждения"
-	if fact.get("status") in ["running", "done"] and fact.get("gold") is String and fact.get("metal") is String:
+	if fact.get("status") in ["running", "done"] and fact.get("gold") is String and not fact.gold.is_empty():
 		var running: bool = fact.status == "running"
-		_credited = fact.gold != "0" or fact.metal != "0"
-		if _credited:
+		var known_metal: bool = fact.get("metal") is String and not fact.metal.is_empty()
+		_credited = fact.gold != "0" or (known_metal and fact.metal != "0")
+		if not known_metal:
+			caption = ("В пути" if running else "Завершено") + " · золото %s · металл неизвестен" % fact.gold
+		elif _credited:
 			caption = ("В пути · " if running else "") + "Зачислено · %s золота · %s металла" % [fact.gold, fact.metal]
 		else:
 			caption = "В пути · пока без выдачи" if running else "Завершено без выдачи"
