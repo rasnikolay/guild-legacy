@@ -43,3 +43,32 @@ static func lines(data: Dictionary, person: Dictionary) -> PackedStringArray:
 			need.append("зачётов %d" % p.missing_uses)
 		result.append(("Осталось · " + " · ".join(need) + " · " if not need.is_empty() else "") + "Развитие ›")
 	return result
+
+
+# Двор задаёт адрес и показанную цену. Ключ остаётся на странице развития.
+static func destination(origin: Dictionary, account: Dictionary, view: Dictionary) -> String:
+	var p: Dictionary = origin.practice
+	var step: Dictionary = p.return_step
+	if (origin.revision.is_empty() or account.get("revision") != origin.revision
+			or account.get("hero_id") != p.hero_id or view.get("hero_id") != p.hero_id
+			or not view.get("path") is Dictionary or view.path.get("hero_id") != p.hero_id
+			or not view.get("skills") is Dictionary or view.get("skill_offer") is Dictionary):
+		return ""
+	var path := Personal.choose(view.path,step.id)
+	if (path.id != step.id or path.get("return_step") != step or path.get("hero_id") != p.hero_id
+			or path.get("skill") != view.skills.get("secondary") or path.get("effect") != p.effect):
+		return ""
+	if step.status != "ready":
+		return "personal"
+	if (step.kind != "skill" or not path.get("busy_reason","").is_empty()
+			or not p.get("cost") is Dictionary or path.next.get("cost") != p.cost
+			or not path.next.get("available",false) or path.next.id != step.action_id):
+		return ""
+	for person in account.get("heroes",[]):
+		if person.id != p.hero_id or not person.get("busy_reason","").is_empty():
+			continue
+		for action in view.skills.actions:
+			if (action.id == step.action_id and action.available and not action.key.is_empty()
+					and action.gold == p.cost.gold and action.metal == p.cost.metal):
+				return action.id
+	return ""

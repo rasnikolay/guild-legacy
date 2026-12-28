@@ -282,6 +282,12 @@ func _open_path() -> void:
 		invalidate_path()
 
 
+func review_practice(id: String) -> void:
+	if (_skills.is_visible_in_tree() and _skills.selected == id and not _path_stale
+			and _skills._offer.is_empty() and not _skills._preview.disabled):
+		_skills._review()
+
+
 func resume_path(hero: String, id: String, expected: String) -> void:
 	if not _path.visible or _view.hero_id != hero or _path._step.get("path_id") != id:
 		show_error("Путь изменился. Обновите развитие героя.")
@@ -311,7 +317,7 @@ func invalidate_path() -> bool:
 	_view.erase("follow_up")
 	_skills._anchor = ""
 	_skills._drill_link.tooltip_text = "Сначала обновим условия для этого героя"
-	var hall := _skills.visible and (_skills._tree.visible or not _skills._group_origin.is_empty())
+	var hall := _skills.visible and (_skills._tree.visible or not _skills._group_origin.is_empty() or not _skills._offer.is_empty())
 	if hall:
 		_view.erase("skill_offer")
 		_skills.show_error("Казна или состав изменились. Обновите условия.")

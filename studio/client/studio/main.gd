@@ -34,6 +34,7 @@ var _remaining := {}
 var _retry_pair := Vector2i(-1, -1)
 var _chapter_trip := {}
 var _lesson_id := ""
+var _practice_origin := {}
 var _all_stage := ""
 var _map_pair := Vector2i(-1, -1)
 var _return_report := false
@@ -464,6 +465,7 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		_practice_origin = {}
 		_lesson_id = ""
 		_list_find = {}
 		if not _find_origin.is_empty() and op in ["report", "map"]:
@@ -897,6 +899,12 @@ static func _has_chapter_route(home: Dictionary, view: Dictionary, pair: Vector2
 
 
 func _navigate(op: String) -> void:
+	if op == "practice":
+		if (page != "home" or not snapshot.get("practice") is Dictionary
+				or pending not in ["","settle"] or not _after_settle.is_empty() or _closing):
+			return
+		_practice_origin = {"revision":snapshot.get("revision",""),"practice":snapshot.practice.duplicate(true)}
+		op = "progress"
 	if op == "return_report":
 		_show_report()
 		return
@@ -1312,6 +1320,8 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
 	var returning_report := _journal_report
+	var practice := _practice_origin if former == "home" and next == "progress" and not reset else {}
+	_practice_origin = {}
 	if reset or next not in ["journal","map"]:
 		_journal_bookmark = {}
 		_journal_report = {}
@@ -1465,7 +1475,13 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			var study_context: Dictionary = _skill_goal.get("context",{})
 			if study_context.has("guild_hero") and former != _skill_return and not (former == "receipt" and _receipt_node == _skill_goal.get("id")):
 				study_context = {}
-			if former == "home" and not _lesson_id.is_empty():
+			if not practice.is_empty():
+				target = preload("res://studio/practice.gd").destination(practice,snapshot,answer.view)
+				if target.is_empty():
+					_delayed_error = "Условия изменились. Проверьте героя и цену заново."
+				elif target == "personal":
+					$Progress.path_choices()[snapshot.hero_id] = practice.practice.return_step.id
+			elif former == "home" and not _lesson_id.is_empty():
 				if preload("res://studio/briefing.gd").fresh_lesson(_lesson_id, snapshot, answer.view):
 					target = _lesson_id
 				else:
@@ -1491,6 +1507,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if _editing_set < 0:
 				_skill_return = ""
 			$Progress.present(answer.view, snapshot, target, study_context)
+			if not practice.is_empty() and target not in ["","personal"]:
+				$Progress.review_practice(target)
 			if former == "receipt" and target == "personal" and _personal_trip.has("path_id"):
 				$Progress.resume_path(_personal_trip.hero, _personal_trip.path_id, _personal_trip.action)
 			if former == "gear" and _editing_set >= 0:

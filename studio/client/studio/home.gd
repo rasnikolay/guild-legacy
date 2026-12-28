@@ -355,8 +355,7 @@ func _practice_pressed() -> void:
 	if previous.get("revision") != _account.get("revision") or previous.get("hero_id") != _account.get("hero_id") or previous.get("practice") != _account.get("practice"):
 		message("Условия изменились. Проверьте героя и цену заново.",true)
 		return
-	_focus_name = "practice"
-	requested.emit("progress")
+	_request("practice")
 
 
 func _show_shares() -> void:
