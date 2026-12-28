@@ -101,7 +101,7 @@ fn сравнение_должно_показать_фрагмент_тольк�
         let next = live.settle(&s).unwrap();
         assert!(
             live.memory
-                .confirmed_plan(&s, offer.grant, places, 2)
+                .confirmed_plan(&s, offer.grant, places, 2, None)
                 .is_none()
         );
         s = next;
@@ -112,11 +112,20 @@ fn сравнение_должно_показать_фрагмент_тольк�
     assert!(s.last.unwrap().reward.is_some());
     let key = atlas::offer(&s, "again", offer.variant).unwrap().key;
     let lookup = |live: &Live, places| {
-        atlas::compare(&s, "again", &key, places, "1", 2, Some(&live.memory)).unwrap()
+        atlas::compare(
+            &s,
+            "again",
+            &key,
+            places,
+            "1",
+            2,
+            Some((&live.memory, None)),
+        )
+        .unwrap()
     };
     assert!(
         live.memory
-            .confirmed_plan(&s, offer.grant, places, 3)
+            .confirmed_plan(&s, offer.grant, places, 3, None)
             .is_none()
     );
     live.memory.confirm(&s);

@@ -76,12 +76,14 @@ impl Memory {
         key: guild_systems::grants::Key,
         slots: Slots,
         room: u8,
+        attempt: Option<u64>,
     ) -> Option<[u8; 32]> {
-        // Сначала выбираем последнюю подтверждённую попытку. Если в ней
-        // нет нужного зала, более старый бой его заменить не может.
+        // Из отчёта допустима только его попытка. На обычной карте
+        // берём последнюю и не подменяем отсутствующий зал более старым.
         let record = self
             .confirmed
             .iter()
+            .filter(|(_, r)| attempt.is_none_or(|n| n == r.attempt))
             .filter_map(|(&id, record)| {
                 let end = views::report_for(s, id)?;
                 (end.attempt == record.attempt

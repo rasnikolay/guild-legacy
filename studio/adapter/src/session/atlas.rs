@@ -87,7 +87,7 @@ pub(super) fn compare(
     slots: [String; 5],
     hero: &str,
     room: u8,
-    memory: Option<&super::runs::observation::Memory>,
+    memory: Option<(&super::runs::observation::Memory, Option<&Retry>)>,
 ) -> Result<Value, String> {
     let (offer, formation, id) = comparison_input(s, prefix, key, slots, hero)?;
     let slots = formation.slots();
@@ -98,7 +98,14 @@ pub(super) fn compare(
                 && offer.variant.condition == "normal"
                 && !offer.loot.iter().any(|row| row.goal_key == key)
         })
-        .and_then(|m| m.confirmed_plan(s, offer.grant, slots, room));
+        .and_then(|(m, retry)| {
+            if let Some(r) = retry
+                && Retry::capture(s, r.attempt).as_ref() != Some(r)
+            {
+                return None;
+            }
+            m.confirmed_plan(s, offer.grant, slots, room, retry.map(|r| r.attempt))
+        });
     crate::company::comparison::compared(s, &offer, slots, id, room, confirmed)
 }
 
