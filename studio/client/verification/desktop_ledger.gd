@@ -93,6 +93,48 @@ func _scroll(panel: Control, data: Dictionary) -> bool:
 			"после обновления серии нужно оставить позицию и фокус чтения")
 
 
+func _counts(panel: Control) -> bool:
+	var data := _sample()
+	for n in 18:
+		var id := str(100 + n)
+		var person: Dictionary = data.heroes[0].duplicate(true)
+		person.id = id
+		data.heroes.append(person)
+		data.yard.heroes.append({"hero_id":id, "free":n < 9})
+	panel.present(data)
+	await process_frame
+	if not _check(panel._free.text == "Свободно 10" and panel._busy.text == "Занято 10",
+			"для двухзначных счётчиков нужны полные числа"): return false
+	if not _bounds(panel): return false
+	for key in data.yard.flows:
+		data.yard.flows[key] = []
+	panel.present(data)
+	await process_frame
+	return _bounds(panel)
+
+
+func _hint_click(home: Control) -> bool:
+	var panel = home._ledger
+	var point := Vector2(219, 168)
+	if not _check(home.heroes.get_global_rect().has_point(point) and panel._hint.get_global_rect().has_point(point),
+			"для проверки подсказка должна перекрывать выбор героя"): return false
+	var pixel := root.get_final_transform() * point
+	landed.clear()
+	home.heroes.gui_input.connect(_observe)
+	_tap(pixel)
+	_tap(pixel, true)
+	home.heroes.gui_input.disconnect(_observe)
+	if not _check(landed.is_empty() and not home.heroes.get_popup().visible and panel.strip.has_focus(),
+			"одиночный и двойной щелчок по подсказке не должны попасть к герою"): return false
+	home.heroes.grab_focus()
+	if not _check(not panel._hint.visible, "при смене фокуса подсказка должна освободить выбор героя"): return false
+	_tap(pixel)
+	if not _check(home.heroes.get_popup().visible, "по открытой кнопке должен работать отдельный щелчок"): return false
+	home.heroes.get_popup().hide()
+	panel.strip.grab_focus()
+	return true
+
+
 func _explain(home: Control) -> bool:
 	var panel = home._ledger
 	var before: Dictionary = game.snapshot.duplicate(true)
@@ -126,7 +168,7 @@ func _explain(home: Control) -> bool:
 			and text.contains("Спутник №23 · Резерв · В походе")
 			and panel._free.text == "Свободно 1" and panel._busy.text == "Занято 1",
 			"строй и резерв не определяют занятость, имя не определяет человека"): return false
-	if not _bounds(panel) or not await _scroll(panel, data): return false
+	if not _bounds(panel) or not await _scroll(panel, data) or not await _counts(panel): return false
 	home.refresh_live(_sample(), true)
 	_key(KEY_ESCAPE)
 	if not _check(panel.strip.has_focus() and not panel.visible and home._entrances.visible,
@@ -134,6 +176,8 @@ func _explain(home: Control) -> bool:
 	for source in ["Приход  +8/мин", "Расход  -6/мин", "0/мин · Простой"]:
 		if not _check(panel.strip.tooltip_text.contains(source) and panel._hint.is_visible_in_tree()
 				and panel._hint.text.contains(source), "при наведении и фокусе должны быть видны источники"): return false
+	await process_frame
+	if not _hint_click(home): return false
 	_tap(_pixel(panel.strip))
 	if not _check(panel.visible and panel.back.has_focus(), "детали по щелчку"): return false
 	home.refresh_live(game.snapshot, true)

@@ -23,6 +23,7 @@ var body := RichTextLabel.new()
 var back := Button.new()
 var _ledger: Ledger
 var _scale := 1.0
+var _split := 312
 
 
 func mount(home: Control) -> void:
@@ -54,7 +55,9 @@ func mount(home: Control) -> void:
 	strip.add_child(_hint)
 	_hint.position = Vector2(0, 88)
 	_hint.size.x = strip.size.x
-	_hint.mouse_filter = MOUSE_FILTER_IGNORE
+	# Подсказка при фокусе закрывает часть двора, в том числе выбор героя.
+	_hint.mouse_filter = MOUSE_FILTER_STOP
+	_hint.mouse_force_pass_scroll_events = false
 	_hint.z_index = 1
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var background := StyleBoxFlat.new()
@@ -112,7 +115,7 @@ func layout(factor: float) -> void:
 
 
 func _dividers() -> void:
-	strip.draw_line(Vector2(312, 10), Vector2(312, 74), Color("73949a"), 1)
+	strip.draw_line(Vector2(_split, 10), Vector2(_split, 74), Color("73949a"), 1)
 	strip.draw_polyline(PackedVector2Array([Vector2(454, 35), Vector2(462, 42),
 		Vector2(454, 49)]), GOLD, 2, true)
 
@@ -132,9 +135,13 @@ func _cell(label: Label, area: Rect2, points: int, color: Color) -> void:
 	label.size = area.size
 
 
-static func _fits(label: Label, text: String) -> bool:
+static func _width(label: Label, text: String) -> float:
 	var size := label.get_theme_font_size("font_size")
-	return label.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= label.size.x
+	return label.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+
+static func _fits(label: Label, text: String) -> bool:
+	return _width(label, text) <= label.size.x
 
 
 # Сокращаем только видимую строку. В том числе для u64 выше 2^53
@@ -172,7 +179,19 @@ static func _compact(label: Label, raw: String, suffix := "") -> String:
 
 func _summary() -> void:
 	var keys := _ledger.stocks.keys()
-	var w := floorf(308.0 / keys.size())
+	# Сначала оставляем место полным счётчикам, затем делим остаток между запасами.
+	var points := mini(25, roundi(17 * _scale))
+	_cell(_free, Rect2(314, 27, 140, 27), points, GOLD)
+	_cell(_busy, Rect2(314, 54, 140, 27), points, UI.IVORY)
+	_free.text = "Свободно " + (str(_ledger.free) if _ledger.counted else "—")
+	_busy.text = "Занято " + (str(_ledger.busy) if _ledger.counted else "—")
+	var width := maxi(140, ceili(maxf(_width(_free, _free.text), _width(_busy, _busy.text))) + 2)
+	_split = 452 - width
+	strip.queue_redraw()
+	for label: Label in [_free, _busy]:
+		label.position.x = _split + 2
+		label.size.x = width
+	var w := floorf((_split - 4.0) / keys.size())
 	var note := mini(25, roundi(15 * _scale))
 	var font := mini(25, roundi(22 * _scale))
 	var hints := PackedStringArray()
@@ -198,13 +217,9 @@ func _summary() -> void:
 			hints.append("   " + source)
 	for key: String in keys:
 		_rates[key].visible = not no_flow
-	_cell(_common, Rect2(4, 57, 304, 24), note, UI.MUTED)
+	_cell(_common, Rect2(4, 57, _split - 8, 24), note, UI.MUTED)
 	_common.visible = no_flow
-	_cell(_companions, Rect2(316, 3, 134, 24), note, UI.MUTED)
-	_cell(_free, Rect2(314, 27, 140, 27), mini(25, roundi(17 * _scale)), GOLD)
-	_cell(_busy, Rect2(314, 54, 140, 27), mini(25, roundi(17 * _scale)), UI.IVORY)
-	_free.text = "Свободно " + (str(_ledger.free) if _ledger.counted else "—")
-	_busy.text = "Занято " + (str(_ledger.busy) if _ledger.counted else "—")
+	_cell(_companions, Rect2(_split + 2, 3, width, 24), note, UI.MUTED)
 	hints.append("Спутники · " + _ledger.count_text())
 	strip.tooltip_text = "\n".join(hints) + "\nПоказать подробности"
 	strip.accessibility_name = "Запасы и люди. " + strip.tooltip_text
