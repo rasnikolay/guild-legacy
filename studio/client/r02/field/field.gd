@@ -2,6 +2,7 @@ extends Node2D
 
 const Company := preload("res://r02/insignia/company.gd")
 const Fighter := preload("res://r02/field/fighter.gd")
+const HeroFocus := preload("res://r02/field/hero_focus.gd")
 const BOUNDS := Rect2(0, 80, 1280, 540)
 const Mend := preload("res://r02/field/mend.gd")
 const Contact := preload("res://r02/field/contact.gd")
@@ -73,6 +74,7 @@ class Motion:
 
 
 var _motions: Dictionary[int, Motion] = {}
+var _focus := HeroFocus.new()
 var _roster: Dictionary[int, Fighter] = {}
 var _hero: Fighter
 var _members: Dictionary[int, Fighter] = {}
@@ -93,6 +95,7 @@ var _departing: Array[Fighter] = []
 
 
 func _ready() -> void:
+	_focus.bind(_stage, _actors, _contacts, _members, _targets)
 	# The parent's draw list sits below every sorted child, including bars.
 	_actors.draw.connect(_cast_figures)
 
@@ -112,7 +115,8 @@ func _cast_figures() -> void:
 					(_tick - hit.tick) / float(Contact.END) if hit.shown else 0.0)
 		if hit.guard_emblem >= 0:
 			hit.space_guard(_members, reserved)
-		hit.paint_below(_actors)
+		if not _focus.muted(hit):
+			hit.paint_below(_actors)
 
 
 func _route(view: Dictionary) -> int:
@@ -122,6 +126,7 @@ func _route(view: Dictionary) -> int:
 
 
 func stop() -> void:
+	_focus.reset()
 	# Nodes are removed immediately. queue_free alone leaves the previous
 	# actors and their draw commands in the tree until the end of the frame.
 	$Frame.hide()
@@ -216,6 +221,7 @@ func start(room: int, view: Dictionary, equipment: Dictionary) -> void:
 
 
 func _prepare_room(room: int, targets: Array) -> void:
+	_focus.reset()
 	_targets.clear()
 	_roster.clear()
 	_roster.merge(_members)
@@ -504,6 +510,7 @@ func present(view: Dictionary) -> void:
 						hit.pair_ticks = clampi(int(event.get("pair_ticks", 0)), 0, 30)
 					break
 	_render(selected)
+	_focus.present(view)
 
 
 func _target_status(targets: Array, selected: int, tick: int) -> void:
