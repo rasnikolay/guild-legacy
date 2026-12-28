@@ -533,7 +533,10 @@ func _change_source(index: int) -> void:
 func _restore_ordinary(index := -1) -> void:
 	var saved := _ordinary
 	var sources := _sources
+	# Возвращаем фильтры без смены показа. Ключ берём у актуальных строк.
+	var current_scope := _scope_key
 	restore_context(saved)
+	_scope_key = current_scope
 	_sources = sources
 	_build_sources()
 	if index >= 0 and index != _base_filter:
