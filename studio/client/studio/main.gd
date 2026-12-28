@@ -26,6 +26,8 @@ var _journal_bookmark := {}
 var _journal_report := {}
 var _peer_report := {}
 var _from_reports := false
+const Reports := preload("res://studio/reports.gd")
+var _shift := {}
 var _list_find := {}
 var _return_list := false
 var _before_break := {}
@@ -97,6 +99,7 @@ func _ready() -> void:
 	_setup_settings()
 	$Home.reports.find_requested.connect(_open_list_find)
 	$Home.reports.selected.connect(_read_report)
+	$Home.reports.shift_requested.connect(_compare_reports)
 	$Home.runs.observe.connect(_observe)
 	$Home.runs.inspect_bonus.connect(_read_report)
 	$Receipt.decline_requested.connect(_decline_bonus)
@@ -253,6 +256,8 @@ func _settled(answer: Dictionary) -> void:
 		_blocked(answer.get("error", "Не удалось сохранить итог зала."))
 		return
 	snapshot = answer.home
+	if not _shift.is_empty() and not Reports.same_shift(snapshot,_shift):
+		_shift = {}
 	_live_dirty = not snapshot.get("runs", []).is_empty()
 	if page == "home":
 		_present_home(snapshot, false)
@@ -489,6 +494,7 @@ func _process(delta: float) -> void:
 	if page == "bag" and $Bag.receive_reference(op, answer):
 		return
 	if not ok:
+		_shift = {}
 		if not _alloy_trip.is_empty() and op in ["bag","forge","reforge_preview","cancel_reforge","confirm"] and not answer.has("home"):
 			_alloy_trip.stale = true
 			_send({"op":"progress"})
@@ -897,6 +903,16 @@ func _open_list_find(source: Dictionary) -> void:
 	_bag_from_gear = false
 	_return_report = false
 	_send({"op":"bag"})
+
+
+func _compare_reports(shift: Dictionary) -> void:
+	if page != "home" or not pending.is_empty() or _closing or snapshot.get("storage_hold",false):
+		return
+	if not Reports.same_shift(snapshot,shift):
+		$Home.message("Запись изменилась. Откройте итоги заново.",true)
+		return
+	_shift = shift
+	_send({"op":"map"})
 
 
 func _read_report(id: String) -> void:
@@ -1575,6 +1591,10 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	var former := page
+	var restore_shift: bool = (not reset and former == "map" and next == "home"
+		and not _shift.is_empty() and Reports.same_shift(answer.home,_shift))
+	if reset or former != "home" or next != "map":
+		_shift = {}
 	if reset or next not in ["progress","forge"]:
 		_alloy_trip = {}
 	var returning_report := _journal_report
@@ -1740,7 +1760,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				$Home.present(snapshot,muted,true,answer.yard_line)
 			else:
 				$Home.present(snapshot,muted)
-			if _return_list and former == "bag" and not snapshot.get("storage_hold", false):
+			if (restore_shift or (_return_list and former == "bag")) and not snapshot.get("storage_hold", false):
 				$Home.reports.open()
 			_list_find = {}
 			_return_list = false
@@ -2032,6 +2052,12 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_leave()
 					return
 			$Map.present(answer.view)
+			if not _shift.is_empty():
+				if not $Map.inspect_shift(_shift):
+					_shift = {}
+					$Map.show_error("Условия изменились. Проверьте итоги и доступность путей заново.")
+					$Map._back.grab_focus()
+				return
 			if preparing and _source_trip.checked:
 				$Map._expand_paths()
 				if $Map._places.visible:

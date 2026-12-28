@@ -198,8 +198,8 @@ func open(routes: Array, current: int, edges: Array, members: Array, home: Dicti
 	_context = context
 	_routes = routes
 	_edges = edges
-	_selected = current if current in _indices else _indices[0]
-	edit.visible = editable
+	_selected = current if current in _indices or context.has("shift") else _indices[0]
+	edit.visible = editable and not context.has("shift")
 	_empty.visible = members.is_empty()
 	_empty.text = "В строю пока нет героев. Выберите отряд перед отправкой." if editable else "Состав пока неизвестен"
 	var story := Briefing.yard_story(home.get("briefing"))
@@ -626,6 +626,16 @@ func _update() -> void:
 		for button in _steps:
 			button.disabled = true
 		tasks.render(_routes,_context.slots)
+		for i in 2:
+			tasks.picks[i].disabled = _context.has("shift")
+			if _context.has("shift"):
+				tasks._paging[i].hide()
+				tasks.picks[i].text = tasks.picks[i].text.trim_suffix("  ›")
+				tasks.picks[i].tooltip_text = tasks.picks[i].text
+				tasks.picks[i].accessibility_description = tasks.picks[i].text
+				tasks.picks[i].add_theme_color_override("font_disabled_color",Interface.IVORY)
+		if _context.has("shift"):
+			compare.text = "К итогам · Esc"
 		choose.disabled = not _context.tasks or route.get("active",false) or route.key.is_empty() or route.loot[tasks.items[tasks.side]].goal_key.is_empty()
 		choose.text = "Только осмотр" if choose.disabled else "Выбрать цель " + ("А" if tasks.side == 0 else "Б")
 	var source: Dictionary = _context.get("salvage",{})
@@ -663,6 +673,9 @@ func _task_text() -> String:
 
 func toggle_tasks(saved := {}) -> void:
 	if not compare.is_visible_in_tree():
+		return
+	if tasks.visible and _context.has("shift"):
+		cancel()
 		return
 	if tasks.visible:
 		_selected = tasks.indices[0]
@@ -735,7 +748,7 @@ func _accept() -> void:
 
 
 func cancel() -> void:
-	if tasks.visible and not _context.has("inspect_pair") and not _context.get("stale",false):
+	if tasks.visible and not _context.has("shift") and not _context.has("inspect_pair") and not _context.get("stale",false):
 		toggle_tasks()
 		return
 	clear()
@@ -784,6 +797,8 @@ func handle(event: InputEventKey) -> void:
 	var step := -1 if event.keycode in [KEY_LEFT,KEY_UP,KEY_PAGEUP] else 1
 	if tasks.visible:
 		var controls := [tasks.tabs[0],tasks.picks[0],tasks.tabs[1],tasks.picks[1]]
+		if _context.has("shift"):
+			controls = [tasks.tabs[0],tasks.tabs[1]]
 		if edit.visible:
 			controls.append(edit)
 		controls.append(compare)

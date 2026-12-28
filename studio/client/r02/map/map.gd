@@ -16,6 +16,7 @@ var _place_queries := {}
 var _party_query := {}
 signal inspect_opening(request: Dictionary)
 signal metal_requested(address: Dictionary)
+const Reports := preload("res://studio/reports.gd")
 var _task_note := {}
 var _resume_comparison := {}
 var _resume_place := Vector2i(-1,-1)
@@ -317,6 +318,8 @@ func refresh_live(home: Dictionary, initial := false, allow_read := true) -> voi
 	var cycles := {}
 	var changed := false
 	var price_changed := false
+	if not initial and _places._context.has("shift") and not Reports.same_shift(home,_places._context.shift):
+		changed = true
 	if initial:
 		_map_runs = rows.duplicate(true)
 		_map_focus = home.focus.duplicate(true) if home.get("focus") is Dictionary else {}
@@ -1091,6 +1094,10 @@ func _return_from_party() -> void:
 
 
 func show_error(text: String) -> void:
+	var from_shift: bool = _intent.has("shift") or _places._context.has("shift")
+	if from_shift:
+		_places.clear()
+		_reading_source = false
 	if _opening_request.get("destination") in ["alternative","pair"] and _repeat.visible:
 		_opening_request = {}
 		_pending = false
@@ -1122,7 +1129,7 @@ func show_error(text: String) -> void:
 	_closing = false
 	_refresh()
 	_status(text, true)
-	if not _separate.is_empty() and is_visible_in_tree():
+	if (from_shift or not _separate.is_empty()) and is_visible_in_tree():
 		# На странице остался исходный путь, а подтверждали другой.
 		_back.grab_focus()
 	elif restore >= 0 and is_visible_in_tree():
@@ -2405,6 +2412,44 @@ func _show_places(index: int, inspection := {}) -> void:
 	_places.open(_routes,index,_edges,_party.members(),_party._snapshot,%Company.visible and not %Company.disabled,context)
 
 
+func _shift_items(shift: Dictionary) -> Array:
+	if not Reports.same_shift(_party._snapshot,shift) or not _can_choose_task() or not _goal.is_empty():
+		return []
+	var items := []
+	var keys := []
+	for link in shift.compare:
+		for route in _routes:
+			if route.id != link.route_id or route.difficulty != link.difficulty:
+				continue
+			var index := int(link.index)
+			if (route.get("grant_version") != link.grant_version or not route.unlocked or route.get("active",false)
+					or route.key.is_empty() or index >= route.loot.size()):
+				return []
+			var loot: Dictionary = route.loot[index]
+			if loot.get("color") != link.color or loot.get("goal_key","").is_empty() or loot.goal_key in keys:
+				return []
+			keys.append(loot.goal_key)
+			items.append(_identity(route,index))
+			break
+	return items if items.size() == 2 else []
+
+
+func inspect_shift(shift: Dictionary) -> bool:
+	var items := _shift_items(shift)
+	if items.is_empty() or _places.visible:
+		return false
+	var indices := _task_indices(items)
+	if indices.is_empty():
+		return false
+	_show_places(indices[0],{"shift":shift.duplicate(true),"tasks":true})
+	_places.toggle_tasks({"items":items})
+	if not _places.tasks.visible or _places.tasks.indices != indices:
+		_places.clear()
+		return false
+	_reading_source = true
+	return true
+
+
 func _can_choose_task() -> bool:
 	var home: Dictionary = _party._snapshot
 	return (_ordinary_draft and not _retrying and not _stale and not _pending and not _closing
@@ -2424,6 +2469,11 @@ func _choose_task(indices: Array, items: Array, side: int) -> void:
 		identities.append(_identity(_routes[indices[i]],items[i]))
 	_intent = {"campaign":home.campaign_id,"revision":home.revision,"slots":_party.slots.duplicate(),
 		"side":side,"items":identities,"previous":_goal.duplicate(true)}
+	if _places._context.has("shift"):
+		_intent.shift = _places._context.shift
+		if _shift_items(_intent.shift) != identities:
+			show_error("Запись изменилась. Откройте итоги заново.")
+			return
 	_places.clear()
 	_pending = true
 	_reopen = "task"
@@ -2449,6 +2499,8 @@ func _task_indices(items: Array) -> Array:
 func _resume_task(intent: Dictionary) -> void:
 	var home: Dictionary = _party._snapshot
 	var same: bool = _can_choose_task() and home.campaign_id == intent.campaign and home.revision == intent.revision
+	if intent.has("shift"):
+		same = same and intent.items == _shift_items(intent.shift)
 	var indices := _task_indices(intent.items) if same and _party.slots == intent.slots and _goal == intent.previous else []
 	if indices.size() == 2:
 		var chosen: int = indices[intent.side]
