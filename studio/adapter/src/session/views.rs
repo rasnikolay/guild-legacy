@@ -32,7 +32,7 @@ pub(super) fn home(s: &State) -> Value {
     json!({
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8},
         "has_preset":s.trails.company.preset.is_some(),"runs":super::runs::list(s),"reports":super::runs::reports(s),
-        "guild":s.guild, "founder":s.founder, "revision":s.revision.to_string(),
+        "guild":s.guild, "founder_id":FOUNDER.get().to_string(), "founder":s.founder, "revision":s.revision.to_string(),
         "level":s.progress.level().to_string(), "wins":s.treasury.wins().to_string(),
         "gold":account.gold.to_string(), "metal":account.metal.to_string(),
         "attack":current.attack().to_string(),"health":current.start_hp(30).saturating_add(selection.health_bonus()).to_string(),

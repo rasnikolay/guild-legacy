@@ -1,7 +1,7 @@
 //! Выбор действует только в сеансе. Переход на страницу меняет поколение
 //! ключей и удаляет предложения, выданные для предыдущего героя.
 use super::{Page, STALE, Session};
-use guild_systems::{campaign::State, ids::HeroId, stats::stats};
+use guild_systems::{campaign::State, ids::HeroId, inventory::Slot, stats::stats};
 use serde_json::{Value, json};
 
 fn heroes(state: &State) -> Result<Vec<Value>, String> {
@@ -30,6 +30,7 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
                 "id":hero.id.get().to_string(),"name":hero.name,
                 "level":hero.progress.level().to_string(),
                 "attack":current.attack().to_string(),"health":health.to_string(),
+                "weapon":equipment.get(Slot::Blade).map(crate::gear::item_title),
                 "busy_reason":reason
             }))
         })
@@ -75,26 +76,30 @@ impl Session {
         if self.profiles.unavailable || !reply["home"].is_object() {
             return;
         }
-        let Ok(rows) = heroes(&self.state) else {
-            return;
-        };
-        let id = self.selected_hero.get().to_string();
-        let Some(row) = rows.iter().find(|r| r["id"] == id) else {
-            return;
-        };
-        reply["home"]["hero_id"] = row["id"].clone();
-        reply["home"]["hero_name"] = row["name"].clone();
-        if matches!(
-            self.page,
-            Page::Gear | Page::Progress | Page::Bag | Page::Forge | Page::Trial
-        ) && reply["view"].is_object()
-        {
-            reply["view"]["hero_id"] = row["id"].clone();
-            reply["view"]["hero_name"] = row["name"].clone();
-            reply["view"]["busy_reason"] = row["busy_reason"].clone();
-        }
-        reply["home"]["heroes"] = Value::Array(rows);
+        attach(&self.state, self.selected_hero, self.page, reply);
     }
+}
+
+fn attach(state: &State, selected: HeroId, page: Page, reply: &mut Value) {
+    let Ok(rows) = heroes(state) else {
+        return;
+    };
+    let id = selected.get().to_string();
+    let Some(row) = rows.iter().find(|r| r["id"] == id) else {
+        return;
+    };
+    reply["home"]["hero_id"] = row["id"].clone();
+    reply["home"]["hero_name"] = row["name"].clone();
+    if matches!(
+        page,
+        Page::Gear | Page::Progress | Page::Bag | Page::Forge | Page::Trial
+    ) && reply["view"].is_object()
+    {
+        reply["view"]["hero_id"] = row["id"].clone();
+        reply["view"]["hero_name"] = row["name"].clone();
+        reply["view"]["busy_reason"] = row["busy_reason"].clone();
+    }
+    reply["home"]["heroes"] = Value::Array(rows);
 }
 
 #[cfg(test)]
@@ -117,6 +122,39 @@ mod tests {
             .unwrap();
         s.progress = PersonalProgress::restore(400, Some(PersonalChoice::Attack)).unwrap();
         (s, other)
+    }
+
+    #[test]
+    fn смена_показа_должна_оставить_основателя_и_кампанию_без_изменений() {
+        let (mut s, other) = pair();
+        s.founder = s.trails.company.companions[0].name.clone();
+        let before = s.clone();
+        let mut reply = json!({"home":super::super::views::home(&s)});
+        for hero in [FOUNDER, other, FOUNDER] {
+            attach(&s, hero, Page::Home, &mut reply);
+            let home = &reply["home"];
+            assert_eq!(home["founder_id"], FOUNDER.get().to_string());
+            assert_eq!(home["hero_id"], hero.get().to_string());
+            let row = home["heroes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == home["hero_id"])
+                .unwrap();
+            assert_eq!(home["hero_name"], row["name"]);
+            assert!(row["weapon"].is_string());
+            assert_eq!(
+                row["level"],
+                s.roster()
+                    .unwrap()
+                    .hero(hero)
+                    .unwrap()
+                    .progress
+                    .level()
+                    .to_string()
+            );
+        }
+        assert_eq!(s, before);
     }
 
     #[test]
