@@ -84,6 +84,9 @@ func choose(anchor: Button, title: String, values: Array, current: int, action: 
 	for i in values.size():
 		var button := _button(list,("  ✓   " if i == current else "       ")+values[i],i)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.clip_text = true
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.tooltip_text = values[i]
 		button.set_meta("name",values[i])
 		button.accessibility_name = values[i] + (" · выбрано" if i == current else "")
 		if i == current:
@@ -136,12 +139,13 @@ func handle(event: InputEvent) -> void:
 		var outside := not sheet.get_global_rect().has_point(event.position)
 		if event.pressed:
 			_outside = event.device if outside and not event.canceled else -1
+			if outside: get_viewport().set_input_as_handled()
 		else:
-			var dismiss: bool = _outside == event.device and _outside != -1 and outside and not event.canceled
+			var began_outside := _outside != -1 and _outside == event.device
 			_outside = -1
-			if dismiss:
+			if began_outside:
 				get_viewport().set_input_as_handled()
-				finish()
+				if outside and not event.canceled: finish()
 		return
 	if not event is InputEventKey or not event.pressed: return
 	get_viewport().set_input_as_handled()

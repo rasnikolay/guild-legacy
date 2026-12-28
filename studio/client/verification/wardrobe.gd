@@ -168,8 +168,15 @@ func _menus() -> bool:
 func _switch_hero() -> bool:
 	var view := _view(12)
 	gear.present(view)
+	if not _tap(gear.heroes): return false
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	if not _check(commands == [{"op":"select_hero","id":"2","page":"gear"}] and not gear._choice.visible,
+			"выбор спутника отправляет только его номер"): return false
+	commands.clear()
+	gear.present(view)
 	if not _tap(gear._party[1]): return false
-	if not _check(commands.pop_back() == {"op":"select_hero","id":"2","page":"gear"},"выбран спутник"): return false
+	if not _check(commands.pop_back() == {"op":"select_hero","id":"2","page":"gear"},"быстрый выбор спутника"): return false
 	var next := home.duplicate(true)
 	next.hero_id = "2"
 	gear.heroes.present(next)

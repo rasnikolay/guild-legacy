@@ -5,21 +5,31 @@ const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Nav := preload("res://studio/navigation.gd")
 # Используем тот же подтверждённый снимок, что и выбор героя.
 class GearPicker:
-	extends "res://r02/hero_picker.gd"
+	extends Button
 
 	var portrait_data := {}
+	var selected := -1
+
+	func describe(hero: Dictionary) -> String:
+		var description := "№%s · %s · ур. %s · атака %s · здоровье %s" % [
+			hero.id, hero.name, hero.level, hero.attack, hero.health]
+		if not hero.busy_reason.is_empty():
+			description += " · " + hero.busy_reason
+		return description
 
 	func present(home: Dictionary) -> void:
-		super.present(home)
-		portrait_data = {"revision":home.get("revision"), "hero_id":home.get("hero_id"), "heroes":home.get("heroes", []), "yard":home.get("yard")}
-
-	func _restore() -> void:
-		super._restore()
-		var marker: String = "№%s · " % current.id
-		text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		text = marker + text
-		tooltip_text = marker + tooltip_text
-		accessibility_name = "Выбор героя. " + tooltip_text
+		var roster: Array = home.get("heroes", [])
+		portrait_data = {"revision":home.get("revision"), "hero_id":home.get("hero_id"), "heroes":roster, "yard":home.get("yard")}
+		selected = -1
+		for i in roster.size():
+			var hero: Dictionary = roster[i]
+			if hero.id != home.get("hero_id"): continue
+			selected = i
+			text = "№%s · %s · ур. %s ▾" % [hero.id, hero.name, hero.level]
+			tooltip_text = describe(hero)
+			accessibility_name = "Выбор героя. " + tooltip_text
+			break
+		visible = selected >= 0
 
 
 var heroes := GearPicker.new()
@@ -130,8 +140,12 @@ func _ready() -> void:
 		_rows.append(row)
 		row.mouse_entered.connect(_hover.bind(i))
 		row.focus_entered.connect(_hover.bind(i))
-	heroes.mount(_board, Rect2(644, 20, 352, 50), "gear")
-	heroes.requested.connect(_change_hero)
+	_setup(heroes,Rect2(),_hero_menu)
+	heroes.hide()
+	GuildUI.button(heroes,"secondary")
+	heroes.clip_text = true
+	heroes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	heroes.add_theme_font_size_override("font_size",17)
 	_open_sets = _action("Наборы", Rect2(402, 20, 198, 50), _show_sets)
 	_open_sets.hide()
 	_sets.hide()
@@ -952,8 +966,6 @@ func _input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventKey and event.pressed):
 		return
-	if heroes.has_menu_input(event):
-		return
 	if event.keycode not in [KEY_ESCAPE, KEY_TAB, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_UP,
 			KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_PAGEUP, KEY_PAGEDOWN, KEY_HOME, KEY_END]:
 		return
@@ -1050,10 +1062,33 @@ func _refresh_party() -> void:
 			_surface(tab,person.id == _sets.hero_id)
 
 
+# Как у фильтра, фон остаётся над действиями до конца жеста.
+func _hero_menu() -> void:
+	if heroes.disabled or heroes.selected < 0: return
+	var values := []
+	var ids := []
+	for hero: Dictionary in heroes.portrait_data.heroes:
+		values.append("%s · ур. %s · №%s" % [hero.name,hero.level,hero.id]
+			+ (" · занят" if not hero.busy_reason.is_empty() else ""))
+		ids.append(hero.id)
+	_choice.choose(heroes,"Выбор героя",values,heroes.selected,_choose_hero.bind(ids))
+	for i in ids.size():
+		var description := heroes.describe(heroes.portrait_data.heroes[i])
+		_choice.buttons[i].tooltip_text = description
+		_choice.buttons[i].accessibility_description = description
+
+
+func _choose_hero(index: int, ids: Array) -> void:
+	_request_hero(ids[index])
+
+
 func _switch(i: int) -> void:
-	if heroes.disabled or not _party[i].visible: return
-	var id: String = heroes.portrait_data.heroes[i].id
-	if id != _sets.hero_id:
+	if _party[i].visible:
+		_request_hero(heroes.portrait_data.heroes[i].id)
+
+
+func _request_hero(id: String) -> void:
+	if not heroes.disabled and id != _sets.hero_id:
 		_change_hero({"op":"select_hero","id":id,"page":"gear"})
 
 
