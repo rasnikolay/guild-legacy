@@ -71,6 +71,11 @@ var _all: Button
 var _clear: Button
 var _review: Button
 var _forge: Button
+var _goal_art := preload("res://r02/insignia/metal_goal.gd").new()
+var _narrow: Button
+var _goal := {}
+var _account := {}
+var _stale_goal := false
 var _pin: Button
 var _pin_enabled := false
 var _release_only := false
@@ -163,6 +168,7 @@ func _ready() -> void:
 	var panel := Panel.new()
 	panel.add_theme_stylebox_override("panel", _box(Color("172d36"), Color("48636b")))
 	_place(_stage, panel, Rect2(830, 150, 414, 392))
+	_place(panel, _goal_art, Rect2(18, 14, 378, 146))
 	_place(panel, _details, Rect2(18, 14, 378, 300))
 	_details.add_theme_font_size_override("normal_font_size", 17)
 	_details.add_theme_color_override("default_color", LIGHT)
@@ -176,6 +182,8 @@ func _ready() -> void:
 	_links.get_popup().id_pressed.connect(_inspect_link)
 	_links.hide()
 	_forge = _button(panel, Rect2(18, 322, 378, 52), "В кузницу", _open_forge, "primary")
+	_narrow = _button(panel, Rect2(18, 322, 378, 52), "", _check_goal, "primary")
+	_narrow.hide()
 	_pin = _button(panel, Rect2(212, 322, 184, 52), "Закрепить", _toggle_pin)
 	_pin.hide()
 	_prev = _button(_stage, Rect2(36, 556, 58, 44), "‹", _turn.bind(-1))
@@ -352,6 +360,13 @@ func open_list_find(saved: Dictionary, home: Dictionary, view: Dictionary) -> bo
 
 
 func income_changed(home: Dictionary) -> void:
+	if not _account.is_empty() and not _same_wallet(home):
+		_account = {}
+		if not _goal.is_empty():
+			_stale_goal = true
+			_summary()
+			_message.text = "Сумка изменилась. Отмените проверку и проверьте излишки заново."
+			_back.grab_focus()
 	if home.has("gold") and home.has("metal"):
 		_wallet(str(home.gold), str(home.metal))
 		if _rows.has(_selected):
@@ -401,6 +416,9 @@ func open_recent(ids: Array) -> void:
 
 
 func begin(new_only: bool, picking: bool) -> void:
+	_goal = {}
+	_account = {}
+	_stale_goal = false
 	_list_source = {}
 	_refresh_find = false
 	_only_receipt = ""
@@ -539,6 +557,23 @@ func present(view: Dictionary, home: Dictionary = {}) -> void:
 		_manual.clear()
 	_hidden.visible = not _manual.is_empty()
 	_wallet(str(home.get("gold", "")), str(view.metal))
+	_account = {}
+	if (view.get("revision") is String and not view.revision.is_empty()
+			and not _hero_id.is_empty() and home.get("revision") == view.revision
+			and home.get("hero_id") == _hero_id and home.get("metal") == _metal
+			and home.get("gold") is String):
+		_account = home
+	var to_forge := false
+	if not _goal.is_empty():
+		if not _offer.is_empty():
+			if _stale_goal or view.code != "preview" or _offer.get("key", "") == old_key or not _match_goal():
+				_offer = {}
+				refused = true
+		elif view.code == "applied" and _goal.get("confirm", false) and _rows.has(_previous_id):
+			to_forge = _same_target(_rows[_previous_id]) and _metal == str(_goal.cost) and _gold == _goal.gold
+	if _offer.is_empty():
+		_goal = {}
+		_stale_goal = false
 	_changed = view.code == "changed"
 	_message.text = "Партия изменилась. Проверьте отметки заново." if refused else view.message
 	if not pin_id.is_empty() and _rows.has(pin_id) and _rows[pin_id].pinned and marked:
@@ -602,6 +637,8 @@ func present(view: Dictionary, home: Dictionary = {}) -> void:
 			_search.grab_focus()
 		if not pin_id.is_empty() and pin_id == _selected and _pin.visible and not _pin.disabled:
 			_pin.grab_focus()
+		if to_forge and _selected == _previous_id and _forge.visible and not _forge.disabled:
+			_forge.grab_focus()
 		if focus_id.is_empty() or pin_id == focus_id:
 			_scroll.set_deferred("scroll_vertical", _scroll_y)
 
@@ -623,6 +660,8 @@ func reject_oversize() -> void:
 
 
 func show_error(message: String) -> void:
+	_goal = {}
+	_stale_goal = false
 	_refresh_find = false
 	_pin_id = ""
 	process_mode = PROCESS_MODE_INHERIT
@@ -930,7 +969,7 @@ func _wallet(gold: String, metal: String) -> void:
 func _show_estimate(row: Dictionary) -> void:
 	_estimate.hide()
 	var bottom := 260 if _links.visible else 316
-	_details.size.y = bottom - 14
+	_details.size.y = 144 if _goal_art.visible and not _offer.is_empty() else bottom - 14
 	if _held or not _offer.is_empty() or _prices.is_empty():
 		return
 	var reason := str(row.get("sharpen_blocked", ""))
@@ -1052,7 +1091,7 @@ func _navigation() -> void:
 		rows.append(line.get_children())
 	rows.append([_details])
 	rows.append([_links])
-	rows.append([_forge, _pin])
+	rows.append([_forge, _pin, _narrow])
 	rows.append([_prev, _next])
 	if _offer.is_empty():
 		rows.append([_mode, _reserve, _surplus, _filtered_surplus, _all, _clear, _review])
@@ -1115,6 +1154,7 @@ func _summary() -> void:
 	_review.visible = reviewing or (_batch and not _picking)
 	_review.position = Vector2(36 if _changed else 830, 82) if reviewing else Vector2(830, 612)
 	_review.disabled = not reviewing and _chosen.is_empty()
+	_show_goal()
 	if reviewing:
 		_total.text = "К разбору   %d   ·   Металл +%d" % [int(_offer.count), int(_offer.metal)]
 		if _offer.has("keep"):
@@ -1126,6 +1166,10 @@ func _summary() -> void:
 			_breakdown.tooltip_text = _breakdown.text
 			_breakdown.mouse_filter = MOUSE_FILTER_PASS
 		_review.text = "Подтвердить разбор · +%d" % int(_offer.metal)
+		if _stale_goal:
+			_review.disabled = true
+			_review.text = "Проверка устарела"
+			return
 		if _can_narrow() and not _excluded.is_empty():
 			var left: int = _offer.ids.size() - _excluded.size()
 			_total.text = "К пересчёту   %d   ·   исключено вручную   %d" % [left, _excluded.size()]
@@ -1230,10 +1274,103 @@ func _exclude(on: bool, id: String) -> void:
 	_summary()
 
 
+func _same_wallet(home: Dictionary) -> bool:
+	return home.get("revision") == _account.get("revision") and home.get("hero_id") == _hero_id and home.get("gold") == _gold and home.get("metal") == _metal
+
+
+func _metal_target() -> Dictionary:
+	if _held or _picking or _source >= 0 or not _list_source.is_empty() or _account.is_empty() or not _rows.has(_previous_id):
+		return {}
+	var item: Dictionary = _rows[_previous_id]
+	if not item.can_forge or not item.get("busy_reason", "").is_empty() or item.has("sharpen_blocked"):
+		return {}
+	var price: Dictionary = _prices.get("by_rank", {}).get(item.rank, {})
+	if price.is_empty() or not _gold.is_valid_int() or not _metal.is_valid_int():
+		return {}
+	var have := int(_metal.left(9))
+	if int(_gold.left(9)) < int(price.gold) or have >= int(price.metal):
+		return {}
+	return {"item":item, "gold":_gold, "have":have, "cost":int(price.metal), "price":price,
+		"revision":_account.revision, "hero":_hero_id, "keep":_reserve.get_selected_id()}
+
+
+func _same_target(item: Dictionary) -> bool:
+	if _account.is_empty() or _held or _hero_id != _goal.hero or _prices.get("by_rank", {}).get(item.rank) != _goal.price:
+		return false
+	for field in ["id","owner_id","slot","rank","stat","detail","name","quality","effective_trait","effect","can_forge","busy_reason","pinned","protected_by"]:
+		if not item.has(field) or _goal.item.get(field) != item[field]:
+			return false
+	return not item.has("sharpen_blocked")
+
+
+# Сверяем предложение по всем страницам, без ручных отметок и подстановки соседних номеров.
+func _match_goal() -> bool:
+	if _account.get("revision") != _goal.revision or _gold != _goal.gold or _metal != str(_goal.have):
+		return false
+	if not _offer.get("filtered", false) or _offer.get("keep") != _goal.keep or _offer.get("key", "").is_empty():
+		return false
+	if not _rows.has(_previous_id) or not _same_target(_rows[_previous_id]):
+		return false
+	var ids: Array = _goal.get("ids", _rows[_previous_id].get("sharpen_ids", []))
+	if ids.is_empty() or ids.any(func(id): return _chosen.has(id)):
+		if _goal.has("ids"):
+			return false
+		_goal = {}
+		return true
+	var seen := {}
+	var total := 0
+	for id in ids:
+		if id == _previous_id or seen.has(id) or not _rows.has(id) or not _rows[id].can_salvage or _offer.ids.count(id) != 1:
+			return false
+		seen[id] = true
+		total += int(_rows[id].metal)
+	if total != _goal.cost - _goal.have:
+		return false
+	return not _goal.has("ids") or (ids.size() == _offer.ids.size() and _offer.metal == total)
+
+
+func _show_goal() -> void:
+	_narrow.hide()
+	_goal_art.present({}, {}, 0, 0)
+	if _details.position.y != 14:
+		_details.position.y = 14
+		if not _offer.is_empty():
+			_details.size.y = 300
+	if _goal.is_empty() or _offer.is_empty() or _stale_goal or not _excluded.is_empty():
+		return
+	var item: Dictionary = _rows[_previous_id]
+	_goal_art.present(item, _account, _goal.have, _goal.cost, int(_offer.metal))
+	if not _goal_art.visible:
+		return
+	_details.position.y = 168
+	_details.size.y = 144
+	if _goal.has("ids"):
+		_message.text = "После подтверждения вещи исчезнут. Заточка №%s оплачивается отдельно в кузнице." % _previous_id
+		return
+	if _offer.ids.has(_previous_id):
+		_message.text = "В полной партии есть №%s. Чтобы сохранить вещь, сузьте список или исключите её." % _previous_id
+	var count: int = item.sharpen_ids.size()
+	var caption: String = "одну вещь" if count == 1 else ("две вещи" if count == 2 else "%d шт." % count)
+	_narrow.text = "Показать %s для №%s" % [caption, _previous_id]
+	_narrow.tooltip_text = _narrow.text + " · №" + ", №".join(item.sharpen_ids)
+	_narrow.accessibility_name = _narrow.tooltip_text
+	_narrow.show()
+
+
+func _check_goal() -> void:
+	if _pending or not _narrow.is_visible_in_tree() or _goal.is_empty() or _goal.has("ids") or not _excluded.is_empty():
+		return
+	if _stale_goal or not _match_goal() or _goal.is_empty():
+		return
+	_goal.ids = _rows[_previous_id].sharpen_ids.duplicate()
+	_send({"op":"surplus_preview", "scope_key":_offer.key, "keep":_goal.keep, "ids":_goal.ids})
+
+
 func _check_filtered() -> void:
 	if _pending or not _filtered_surplus.is_visible_in_tree() or _scope_key.is_empty() or _filtered.is_empty() or not _offer.is_empty():
 		return
 	_remember()
+	_goal = _metal_target()
 	var ids := []
 	for row in _filtered:
 		ids.append(row.id)
@@ -1259,6 +1396,7 @@ func _review_selection() -> void:
 	if _pending or _review.disabled or not _review.is_visible_in_tree():
 		return
 	if _can_narrow() and not _excluded.is_empty():
+		_goal = {}
 		var ids := []
 		for id in _offer.ids:
 			if not _excluded.has(id):
@@ -1268,6 +1406,12 @@ func _review_selection() -> void:
 		elif not ids.is_empty():
 			_send({"op":"surplus_preview", "scope_key":_offer.key, "keep":int(_offer.keep), "ids":ids})
 	elif not _offer.is_empty():
+		if not _goal.is_empty() and _goal.has("ids"):
+			if _stale_goal or not _match_goal():
+				_stale_goal = true
+				_summary()
+				return
+			_goal.confirm = true
 		_send({"op":"confirm", "key":_offer.key})
 	elif not _chosen.is_empty():
 		_remember()
