@@ -7,6 +7,8 @@ use guild_systems::{
 use std::num::NonZeroU128;
 use tempfile::{TempDir, tempdir};
 
+mod chapters;
+
 fn empty() -> (TempDir, Store) {
     let dir = tempdir().unwrap();
     let store = Store::open(&dir.path().join("trial")).unwrap();

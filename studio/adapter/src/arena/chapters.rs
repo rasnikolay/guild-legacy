@@ -175,6 +175,7 @@ pub struct ResultRow {
     pub won: bool,
     pub ticks: u64,
     pub replay: Value,
+    pub reports: Vec<super::BattleReport>,
 }
 pub fn fight(s: &State, stage: Stage, record: bool) -> Result<ResultRow, String> {
     let e = Encounter::new(stage);
@@ -246,5 +247,15 @@ pub fn fight(s: &State, stage: Stage, record: bool) -> Result<ResultRow, String>
     } else {
         Value::Null
     };
-    Ok(ResultRow { won, ticks, replay })
+    let reports = if won {
+        arena.member_reports()
+    } else {
+        Vec::new()
+    };
+    Ok(ResultRow {
+        won,
+        ticks,
+        replay,
+        reports,
+    })
 }

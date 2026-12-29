@@ -61,11 +61,9 @@ impl Support {
         let mut given = 0u128;
         let mut received = 0u128;
         for (&hero, &h) in &self.by_hero {
-            let record = book.heroes.get(&hero).ok_or(STALE)?;
-            let (attempt, room) = record.last.ok_or(STALE)?;
-            let rooms = u128::from(attempt.saturating_sub(1)) * u128::from(super::ENCOUNTERS)
-                + u128::from(room);
-            if h == Healing::default()
+            let rooms = book.battle_limit(hero)?;
+            if rooms == 0
+                || h == Healing::default()
                 || !h.valid()
                 || u128::from(h.uses) > rooms * u128::from(crate::room::MAX_TICK)
             {

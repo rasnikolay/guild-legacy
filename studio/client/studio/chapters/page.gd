@@ -9,6 +9,8 @@ const ROMAN := ["I","II","III","IV","V"]
 signal requested(data: Dictionary)
 signal place_changed(chapter_number: int, watching: bool)
 var board := Control.new()
+var world := preload("res://studio/world/overview.gd").new()
+var _refresh_board := false
 var field := Field.new()
 var face := Beast.new()
 var labels := Control.new()
@@ -67,6 +69,9 @@ func _ready() -> void:
 	labels.mouse_filter=MOUSE_FILTER_IGNORE
 	labels.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	board.add_child(card)
+	add_child(world)
+	world.returned.connect(_world_back)
+	world.destination.connect(_world_stage)
 	add_child(modal)
 	modal.visibility_changed.connect(card.dismiss)
 	modal.closed.connect(_dismissed)
@@ -87,6 +92,8 @@ func _visibility() -> void:
 			_fit_window()
 	else:
 		card.dismiss()
+		world.hide()
+		board.show()
 		_restore_window()
 		modal.close()
 		_pending=false
@@ -122,6 +129,9 @@ func _fit_window() -> void:
 
 func _resize() -> void:
 	if _adjusting or _chapter_window==null or not is_visible_in_tree() or view.is_empty(): return
+	if world.visible:
+		_refresh_board=true
+		return
 	if size.x<739.9 or size.y<575.9: return
 	var opener := modal.origin.name if modal.visible and is_instance_valid(modal.origin) else &""
 	var active := get_viewport().gui_get_focus_owner()
@@ -151,6 +161,8 @@ func _frame() -> void:
 		board.draw_colored_polygon(PackedVector2Array([Vector2(_center-7,y),Vector2(_center,y-4),Vector2(_center+7,y),Vector2(_center,y+4)]),UI.GOLD)
 
 func reset_profile() -> void:
+	world.reset()
+	board.show()
 	gear_origin={}
 	party_origin={}
 	_reviewable=false
@@ -169,6 +181,7 @@ func _process(delta: float) -> void:
 	# остаётся тем же и Godot может не отправить size_changed.
 	if _chapter_window!=null and (_physical!=_chapter_window.size or _zoom!=_chapter_window.content_scale_factor):
 		_fit_window()
+	if world.visible: return
 	_clock+=delta
 	face.pose("idle",fmod(_clock*0.56,1.0),Vector2.LEFT)
 	if _watching and is_instance_valid(_time):
@@ -182,6 +195,9 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if modal.visible or _pending: return
+	if world.visible:
+		if e is InputEventKey: world.key(e)
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
@@ -195,7 +211,34 @@ func _input(e: InputEvent) -> void:
 				_pick(clampi(focused+(1 if e.keycode==KEY_RIGHT else -1),1,200),"Stop")
 		elif e.keycode==KEY_HOME and not _watching:
 			get_viewport().set_input_as_handled()
-			_pick(target)
+			_pick(target,"Stop")
+
+func _world_open() -> void:
+	if _pending or modal.visible or _watching: return
+	card.dismiss()
+	_refresh_board=false
+	board.hide()
+	world.open(view,selected)
+	place_changed.emit(0,false)
+
+func _world_back() -> void:
+	world.hide()
+	board.show()
+	_focus="World"
+	if _refresh_board: _draw_page(true)
+	else: labels.get_node("World").grab_focus()
+	place_changed.emit(chapter,false)
+
+func _world_stage(n: int) -> void:
+	world.hide()
+	board.show()
+	if _refresh_board and _entry==(n-1)/10:
+		_focus="Stop"
+		selected=n
+		_draw_page(true)
+		place_changed.emit(chapter,false)
+		return
+	_pick(n,"Stop")
 
 func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 	var same := campaign==str(account.get("campaign_id",""))
@@ -206,6 +249,13 @@ func present(data: Dictionary, account: Dictionary, refresh := false) -> void:
 	cleared=int(view.cleared)
 	target=int(view.goal) if view.goal>0 else cleared
 	_pending=false
+	if same and refresh and world.visible:
+		_refresh_board=true
+		world.refresh(view,world.stage)
+		return
+	if world.visible or not same:
+		world.reset()
+		board.show()
 	if not same:
 		gear_origin={}
 		party_origin={}
@@ -372,15 +422,23 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 	face.position=Vector2(_center,_crest_y+53*_crest_scale)
 	face.scale=Vector2.ONE*1.16*_crest_scale
 	board.queue_redraw()
-	_button("Back",Rect2(_gutter,11,115,44),"‹  Во двор",_leave)
+	var back_w := 100 if _compact else 115
+	_button("Back",Rect2(_gutter,11,back_w,44),"‹  Во двор",_leave)
+	var heading := _gutter+back_w+14
+	if not _watching:
+		var atlas := _button("World",Rect2(heading-5,11,122,44),"Карта мира",_world_open)
+		atlas.gui_input.connect(_gear_input.bind(atlas))
+		heading+=131
 	var nav_w := 43 if _compact else 54
-	var left := size.x-_gutter-5*(nav_w+6)- (118 if _compact else 173)
-	_label(Rect2(_gutter+130,8,left-_gutter-139,48),"%s  ·  %s"%[ROMAN[chapter-1],view.regions[chapter-1]],21 if _compact else 30,UI.TITLE,false,true).name="Region"
+	var stacked := size.x<1140
+	var left := size.x-_gutter-5*(nav_w+6)-(0 if stacked else 173)
+	_label(Rect2(heading,4 if stacked else 8,left-heading-8,32 if stacked else 48),"%s  ·  %s"%[ROMAN[chapter-1],view.regions[chapter-1]],20 if _compact else 26,UI.TITLE,false,true).name="Region"
 	for i in 5:
 		var jump := target if i+1==int(view.chapter) else 40*i+1
 		var c := _button("Chapter%d"%(i+1),Rect2(left+i*(nav_w+6),12,nav_w,42),ROMAN[i],_pick.bind(jump),"selected" if i+1==chapter else "normal")
 		c.tooltip_text="Глава %s · %s%s"%[ROMAN[i],view.regions[i]," · обзор" if i+1>view.chapter else ""]
-	_label(Rect2(left+5*(nav_w+6),11,size.x-_gutter-left-5*(nav_w+6),44),"%s зол."%view.gold,16 if _compact else 20,UI.GOLD,true)
+	var gold := Rect2(heading,34,left-heading-8,24) if stacked else Rect2(left+5*(nav_w+6),11,173,44)
+	_label(gold,"%s зол."%view.gold,16 if stacked else 20,UI.GOLD,not stacked)
 	if _watching:
 		if resizing: field.fit_replay()
 		else: field.play(receipt.last,item)

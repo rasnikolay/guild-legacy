@@ -27,6 +27,7 @@ const BEFORE_LOADOUTS: &str = "studio-before-loadouts.glstudio";
 const BEFORE_CATALOGUE: &str = "studio-before-catalogue.glstudio";
 const BEFORE_EQUIPMENT: &str = "studio-before-equipment.glstudio";
 const BEFORE_GRANTS: &str = "studio-before-grants.glstudio";
+const BEFORE_CHAPTER_BATTLES: &str = "studio-before-chapter-battles.glstudio";
 const LOCK: &str = "studio-write.lock";
 
 pub struct Store {
@@ -357,6 +358,15 @@ impl Store {
                 s.trails.lands == Default::default()
             })?;
         }
+        if current.trails.lands.completed == [0; 4] && next.trails.lands.completed != [0; 4] {
+            // После прерванной сдачи могла пройти ещё одна победа в главе.
+            self.preserve(
+                "studio-before-orders.glstudio",
+                &current,
+                &bytes,
+                |_, previous| previous == bytes,
+            )?;
+        }
         if current.trails.chapters == Default::default()
             && next.trails.chapters != Default::default()
         {
@@ -382,6 +392,13 @@ impl Store {
         }
         if implicit(&current) && !implicit(next) {
             self.preserve(BEFORE_LOADOUTS, &current, &bytes, |s, _| implicit(s))?;
+        }
+        // Главы могли начаться задолго до первого зачёта. После прерванной
+        // записи годится только точная копия последней совместимой ревизии.
+        if current.skills.chapter_battles.is_empty() && !next.skills.chapter_battles.is_empty() {
+            self.preserve(BEFORE_CHAPTER_BATTLES, &current, &bytes, |_, previous| {
+                previous == bytes
+            })?;
         }
         self.publish(previous, BACKUP)?;
         self.publish(pending, CURRENT)

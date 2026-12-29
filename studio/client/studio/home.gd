@@ -532,7 +532,7 @@ func _input(event: InputEvent) -> void:
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
 		return
 	var rows := [_ledger.bar.buttons(), [_buttons.saves, _buttons.guild_goal, _mute], [heroes, _about],
-		[_buttons.begin, _buttons.progress, _buttons.trial],
+		_entrances.front_row(),
 		[_buttons.map, _buttons.preset_open, _buttons.journal, _buttons.receipt], [_buttons.practice]]
 	for i in runs.buttons.size():
 		rows[i + 2].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])

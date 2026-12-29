@@ -3,6 +3,7 @@ extends Control
 # Изолированные примеры. В клиенте нет маршрута, команды и профиля галереи.
 const UI := preload("ui.gd")
 const Room := preload("room.gd")
+const Supplies := preload("supplies.gd")
 const Sheet := preload("dialog.gd")
 const Option := preload("option.gd")
 const Field := preload("field.gd")
@@ -15,6 +16,7 @@ const CASES := ["Сменить имя","Навык в бою","Освоить �
 var page := ScrollContainer.new()
 var samples := UI.column(UI.BLOCK)
 var resources := UI.column()
+var yard := UI.button("Панель двора")
 var entries: Array[Button] = []
 var hero := "Арина"
 var skill := 0
@@ -73,7 +75,14 @@ func _ready() -> void:
 	grid.add_child(reset)
 	samples.add_child(result)
 	samples.add_child(UI.rule())
-	samples.add_child(UI.label("Запасы и действия", "item"))
+	var stock_line := UI.row()
+	samples.add_child(stock_line)
+	var stock_title := UI.label("Запасы и действия", "item")
+	stock_title.size_flags_horizontal = SIZE_EXPAND_FILL
+	stock_line.add_child(stock_title)
+	yard.custom_minimum_size.x = 152
+	yard.pressed.connect(show_supplies)
+	stock_line.add_child(yard)
 	samples.add_child(resources)
 	if resources.get_child_count() == 0:
 		_stock = UI.label("", "number", UI.GOLD)
@@ -129,6 +138,17 @@ func set_resources(control: Control) -> void:
 		resources.remove_child(node)
 		node.queue_free()
 	resources.add_child(control)
+
+func show_supplies() -> Supplies:
+	page.hide()
+	var sample := Supplies.new()
+	add_child(sample)
+	sample.exited.connect(func():
+		sample.hide()
+		sample.queue_free()
+		page.show()
+		yard.grab_focus())
+	return sample
 
 func _icon(texture: Texture2D, extent: int) -> TextureRect:
 	var icon := TextureRect.new()

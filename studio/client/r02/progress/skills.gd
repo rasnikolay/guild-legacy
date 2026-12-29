@@ -143,6 +143,12 @@ func _ready() -> void:
 
 	_overview = _button("Древо гильдии", Rect2(330, 258, 284, 50), _open_tree)
 	_pin = _button("", Rect2(950, 630, 290, 58), _set_focus)
+	# Обе кнопки занимают место действия из школ. Продолжение щелчка
+	# по переходу не должно изменить цель или подтвердить оплату.
+	for button in [_pin, _commit]:
+		button.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.double_click:
+				button.accept_event())
 	for i in 2:
 		var draft := _button("Собрать отряд %d на карте" % (i + 1), Rect2(636 + i * 310, 448, 294, 52), _draft_group.bind(i))
 		var sign := Share.new()
@@ -193,6 +199,32 @@ func _button(caption: String, rect: Rect2, callback: Callable) -> Button:
 	return button
 
 
+static func category_for(view: Dictionary, action: Dictionary) -> String:
+	var index := ORDER.find(action.id)
+	var category: String
+	if action.get("category") in ["reserve", "reaction"]:
+		category = action.category
+		if not view.get("options_enabled", false) or not view.get(category + "s_enabled", false):
+			return ""
+	elif action.id == "pair_study":
+		if not view.get("pairs_enabled", false):
+			return ""
+		category = "study"
+	elif action.id in ["rescue_study", "finish_study", "joint_study"]:
+		if not view.get("specialties_enabled", false):
+			return ""
+		category = "study"
+	elif action.id in ["infirmary", "mend", "medic"]:
+		if not view.get("support_enabled", false):
+			return ""
+		category = action.category
+	elif index >= 0:
+		category = action.get("category", CATEGORIES[index >> 2])
+	else:
+		return ""
+	return category if category in CATEGORIES else ""
+
+
 func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	_restore_controls()
 	_direct = false
@@ -220,27 +252,8 @@ func present(view: Dictionary, account: Dictionary, target: String) -> void:
 	for category in CATEGORIES:
 		_groups[category] = []
 	for action in view.skills.actions:
-		var index := ORDER.find(action.id)
-		var category: String
-		if action.get("category") in ["reserve", "reaction"]:
-			category = action.category
-			if not view.get("options_enabled", false) or not view.get(category + "s_enabled", false):
-				continue
-		elif action.id == "pair_study":
-			if not view.get("pairs_enabled", false):
-				continue
-			category = "study"
-		elif action.id in ["rescue_study", "finish_study", "joint_study"]:
-			if not view.get("specialties_enabled", false):
-				continue
-			category = "study"
-		elif action.id in ["infirmary", "mend", "medic"]:
-			if not view.get("support_enabled", false):
-				continue
-			category = action.category
-		elif index >= 0:
-			category = action.get("category", CATEGORIES[index >> 2])
-		else:
+		var category := category_for(view, action)
+		if category.is_empty():
 			continue
 		_actions[action.id] = action
 		_groups[category].append(action.id)
@@ -595,6 +608,23 @@ func _leave_guild_tree(id: String) -> void:
 		closed.emit()
 	else:
 		_show_card(id,-1)
+
+
+func matches_card(view: Dictionary, account: Dictionary) -> bool:
+	var offer: Dictionary = view.skill_offer
+	if not _pending or view.get("hero_id") != _hero_id or account.get("hero_id") != _hero_id \
+			or offer.get("hero_id", _hero_id) != _hero_id or offer.get("id", selected) != selected \
+			or offer.get("key","").is_empty() or account.get("campaign_id") != _account.get("campaign_id") \
+			or account.get("revision") != _account.get("revision") or [account.gold,account.metal] != [_account.gold,_account.metal]:
+		return false
+	for row in view.skills.actions:
+		if row.id != selected:
+			continue
+		for field in ["title","gold","metal","effect"]:
+			if offer.get(field) != row.get(field) or offer.get(field) != _actions[selected].get(field):
+				return false
+		return row.available and not row.selected and row.reason.is_empty() and not row.key.is_empty()
+	return false
 
 
 func _matches_review() -> bool:

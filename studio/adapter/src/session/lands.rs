@@ -3,7 +3,7 @@
 use super::{Command, Page, STALE, Session, State, explain, runs::away};
 use guild_systems::{
     ids::HeroId,
-    lands::{Action, Plot},
+    lands::{Action, GuildOrder, Plot},
     roster::company::{Change, LIMIT, RECRUITS},
 };
 use serde::Deserialize;
@@ -27,6 +27,7 @@ enum Order {
     Assign { index: usize, id: String },
     Recall { index: usize },
     Upgrade { index: usize },
+    Fulfill { index: usize },
     Settle {},
 }
 
@@ -39,8 +40,13 @@ fn companion(id: &str) -> Result<HeroId, &'static str> {
 }
 
 impl Session {
+    // Фоновый итог меняет ревизию, не переоткрывая панель. Сохраняем
+    // поколение показа, а ревизию для ключа берём из выдаваемого снимка.
     pub(super) fn land_key(&self) -> Option<&str> {
-        (self.page == Page::Home && self.prefix.starts_with("lands:")).then_some(&self.prefix)
+        if self.page != Page::Home || !self.prefix.starts_with("lands:") {
+            return None;
+        }
+        self.prefix.rsplit_once(':').map(|(page, _)| page)
     }
 
     pub(super) fn lands(&mut self, request: Option<Request>) -> Result<Value, String> {
@@ -58,7 +64,8 @@ impl Session {
     }
 
     fn land(&mut self, request: Request) -> Result<(), String> {
-        if self.land_key() != Some(&request.key)
+        let page = self.land_key().ok_or(STALE)?;
+        if request.key != panel_key(page, &self.state)
             || request.revision != self.state.revision.to_string()
         {
             return Err(STALE.into());
@@ -72,18 +79,43 @@ impl Session {
             Order::Assign { index, id } => Action::Assign(index, companion(&id)?),
             Order::Recall { index } => Action::Recall(index),
             Order::Upgrade { index } => Action::Upgrade(index),
+            Order::Fulfill { index } => Action::Fulfill(index),
             Order::Settle {} => Action::Settle,
         };
-        if let Some(next) = self
-            .live
-            .snapshot(&self.state)?
+        let current = self.live.snapshot(&self.state)?;
+        let next = current
             .apply_land(self.state.revision, now, action)
-            .map_err(explain)?
-        {
+            .map_err(|error| {
+                // Для казны и номера записи ядро возвращает один код переполнения.
+                // Игроку оставляем конкретную причину из той же карточки.
+                if let (Action::Fulfill(i), guild_systems::campaign::Error::Overflow) =
+                    (action, error)
+                    && let Some(row) = current.guild_orders(now).get(i)
+                    && !row.can_fulfill
+                {
+                    return row.reason.to_owned();
+                }
+                explain(error)
+            })?;
+        if let Some(next) = next {
             self.persist(next)?;
         }
         Ok(())
     }
+}
+
+fn panel_key(page: &str, state: &State) -> String {
+    format!("{page}:{}", state.revision)
+}
+
+fn order(row: GuildOrder) -> Value {
+    // Числа JSON теряют точность при чтении в Godot. Индекс ограничен каталогом.
+    json!({
+        "index":row.index, "name":row.name,
+        "cost":row.cost.map(|n| n.to_string()), "deficit":row.deficit.map(|n| n.to_string()),
+        "gold":row.gold.to_string(), "metal":row.metal.to_string(),
+        "completed":row.completed.to_string(), "can_fulfill":row.can_fulfill, "reason":row.reason
+    })
 }
 
 fn plot(s: &State, p: &Plot, stock: [u64; 6]) -> Value {
@@ -131,6 +163,7 @@ pub(super) fn view(s: &State, busy: &[HeroId], key: Option<&str>) -> Value {
         Err(error) => return json!({"error":error}),
     };
     let plots = s.land_views(now);
+    let orders = s.guild_orders(now).map(order);
     let stock = plots.each_ref().map(|p| p.stock);
     let plots = plots.each_ref().map(|p| plot(s, p, stock));
     let companions = &s.trails.company.companions;
@@ -161,10 +194,10 @@ pub(super) fn view(s: &State, busy: &[HeroId], key: Option<&str>) -> Value {
         })
         .collect();
     let mut result = json!({"revision":s.revision.to_string(),
-        "plots":plots,"candidates":candidates,"recruits":recruits});
+        "plots":plots,"orders":orders,"candidates":candidates,"recruits":recruits});
     // Одноразовые поля не входят в сравнение снимков двора и копий кампании.
     if let Some(key) = key {
-        result["key"] = key.into();
+        result["key"] = panel_key(key, s).into();
         result["now"] = now.to_string().into();
     }
     result

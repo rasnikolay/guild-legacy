@@ -159,6 +159,8 @@ struct Body {
         deserialize_with = "chapters::present"
     )]
     chapters: Option<chapters::Saved>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    chapter_battles: Vec<(u64, u64)>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -657,6 +659,12 @@ impl Body {
             ),
             journal: state.journal.as_ref().map(Journal::capture).transpose()?,
             chapters: chapters::Saved::capture(&state.trails.chapters),
+            chapter_battles: state
+                .skills
+                .chapter_battles
+                .iter()
+                .map(|(hero, &n)| (hero.get(), n))
+                .collect(),
             lands: lands::Saved::capture(state.trails.lands),
             trails: SavedTrails::default(),
             atlas: Some(atlas::Atlas::capture(&state.trails)),
@@ -841,6 +849,15 @@ impl Body {
         state.trails.last_battle = self.battle.map(Into::into);
         room::restore(self.room, &mut state.trails)?;
         state.skills = skills::restore(self.skills, &mut state.loadouts, &state.inventory)?;
+        if self.chapter_battles.len() > state.skills.heroes.len() {
+            return Err(INVALID.into());
+        }
+        for (id, count) in self.chapter_battles {
+            let hero = guild_systems::ids::HeroId::new(id).ok_or(INVALID)?;
+            if state.skills.chapter_battles.insert(hero, count).is_some() {
+                return Err(INVALID.into());
+            }
+        }
         skills::restore_schools(&mut state.skills, self.schools)?;
         crate::company::support::restore(&mut state.skills, self.support)?;
 
@@ -1056,6 +1073,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     if envelope.format < FORMAT
         && (envelope.body.lands.is_some()
             || envelope.body.chapters.is_some()
+            || !envelope.body.chapter_battles.is_empty()
             || envelope.body.storage_hold
             || envelope.body.preset.is_some()
             || envelope.body.workshop.is_some()

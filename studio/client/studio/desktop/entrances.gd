@@ -7,6 +7,7 @@ const UI := preload("res://r02/insignia/interface.gd")
 const Art := preload("res://studio/desktop/facades.gd")
 const TOP := 156
 const GATE := Vector2(880, 487)
+const TAVERN_DOOR := Vector2(870, 210)
 signal entered(op: String)
 
 class Sign extends Button:
@@ -33,11 +34,12 @@ class Sign extends Button:
 var gate := Sign.new()
 var store := Sign.new()
 var smith := Sign.new()
+var tavern := Sign.new()
 var road := Sign.new()
 var school := Sign.new()
 var training := Sign.new()
 var actions := {
-	"chapters":gate, "bag":store, "gear":smith,
+	"chapters":gate, "bag":store, "gear":smith, "tavern":tavern,
 	"begin":road, "progress":school, "trial":training
 }
 var _overlay_bottom := 0.0
@@ -75,7 +77,7 @@ func fit_overlays(bottom: float, forecourt: bool) -> void:
 		return
 	_overlay_bottom = bottom
 	_forecourt = forecourt
-	_arrange()
+	layout()
 
 
 func _caption(b: Sign, title: String, hint: String) -> void:
@@ -92,11 +94,16 @@ func interface_scale() -> float:
 	return 1.0 / clampf(unit, 1.0 / 1.75, 1.0)
 
 
+func front_row() -> Array:
+	return [road, school, training, tavern] if _overlay_bottom > 0 else [road, school, training]
+
+
 func layout() -> void:
 	var factor := interface_scale()
 	var narrow := factor > 1.06
 	_caption(gate, "Главы", "Карта глав")
 	_caption(store, "Склад", "Открыть сумку гильдии")
+	_caption(tavern, "Таверна", "Пригласить гостя или проверить занятость спутника")
 	_caption(smith, "Кузница" if _forge else "Снаряжение",
 			"Выбрать вещь в снаряжении → В кузницу" if _forge else "Сравнить вещи. Кузница откроется после первой победы")
 	_caption(school, "Школа" if narrow else "Развитие", "Развитие героя и гильдии")
@@ -104,20 +111,30 @@ func layout() -> void:
 	road.text = _road_title
 	if narrow:
 		road.text = "В путь" if _road_title == "Выбрать путь" else "Продолжить"
+		if _overlay_bottom > 0 and road.text == "Продолжить":
+			road.text = "Дальше"
 	road.accessibility_name = _road_title
 	for b: Sign in actions.values():
 		b.add_theme_font_size_override("font_size", roundi(16 * factor))
 		b.size.y = ceilf(48 * factor)
 	# Ближний план у края сцены. Под арками остаётся строка подробностей.
+	# Сводка похода занимает место таверны. Переносим весь вход к аркам.
+	var front := front_row()
+	var widths := [192, 130, 130]
+	if _overlay_bottom > 0:
+		widths = [118, 106, 100, 128] if narrow else [132, 94, 130, 96]
 	var x := 48
-	for b: Sign in [road, school, training]:
-		b.size.x = 192 if b == road else 130
+	for i in front.size():
+		var b: Sign = front[i]
+		b.size.x = widths[i]
 		b.position = Vector2(x, 532 - b.size.y)
 		b.facade = Rect2(0, 372 - b.position.y, b.size.x, b.position.y - 372)
 		b.queue_redraw()
-		x += int(b.size.x) + 12
+		x += widths[i] + (8 if _overlay_bottom > 0 else 12)
 	for b: Sign in [gate, store, smith]:
 		b.size.x = ceilf(116 * factor)
+	if _overlay_bottom == 0:
+		tavern.size.x = store.size.x
 	_arrange()
 
 
@@ -157,7 +174,8 @@ func _arrange() -> void:
 		_place(store, Vector2(650, 576))
 	else:
 		var anchor := _camera * Warehouse.ORIGIN
-		anchor.x = minf(anchor.x, 1256 - store.size.x * 1.5 - 16)
+		var reserve := store.size.x + 16 if _overlay_bottom == 0 else 0.0
+		anchor.x = minf(anchor.x, 1256 - store.size.x * 1.5 - 16 - reserve)
 		anchor.y = minf((_camera * Warehouse.FRONT).position.y - store.size.y / 2 - 6, 330)
 		if _overlay_bottom > 0:
 			anchor.y = 480
@@ -173,8 +191,15 @@ func _arrange() -> void:
 	if _overlay_bottom > 0:
 		_place(smith, Vector2(650, 352))
 	else:
+		var door := _camera * TAVERN_DOOR
+		var left := store.get_rect().end.x + 16 + tavern.size.x / 2
+		var right := 1256 - smith.size.x - 16 - tavern.size.x / 2
+		var top := clampf(door.y + 12, TOP + 48, 330 - tavern.size.y / 2)
+		_place(tavern, Vector2(clampf(door.x, left, right), top + tavern.size.y / 2))
+		tavern.facade = Rect2(tavern.size.x / 2 - 36, -48, 72, 48)
+		tavern.queue_redraw()
 		var roof := _camera * (Yard.ORIGIN + Vector2(100, 25))
-		roof.x = maxf(roof.x, store.position.x + store.size.x + 16 + smith.size.x / 2)
+		roof.x = maxf(roof.x, tavern.get_rect().end.x + 16 + smith.size.x / 2)
 		_place(smith, Vector2(roof.x, minf(roof.y - 28, 330)))
 	# Нельзя войти через отрисованную поверх здания сводку.
 	var top := maxf(92, _overlay_bottom + 4)
@@ -182,7 +207,9 @@ func _arrange() -> void:
 	# Справа от переключателя остаётся видимая часть фасада при 200%.
 	var header := Rect2(540, 92, 658, TOP - 92)
 	var arch := gate.get_rect().grow_side(SIDE_TOP, height).grow(4)
+	var inn := tavern.get_rect().grow_side(SIDE_TOP, tavern.facade.size.y).grow(4)
 	store.facade = _uncovered((_camera * Warehouse.FRONT).intersection(visible_yard), arch)
+	store.facade = _uncovered(store.facade, inn)
 	store.facade = _uncovered(store.facade, header)
 	store.facade = _uncovered(store.facade, smith.get_rect().grow(4))
 	store.facade.position -= store.position
@@ -190,6 +217,7 @@ func _arrange() -> void:
 	store.direction = Vector2.ZERO if visible_yard.has_point(door) else store.get_rect().get_center().direction_to(door)
 	store.queue_redraw()
 	smith.facade = _uncovered(front.intersection(visible_yard), arch)
+	smith.facade = _uncovered(smith.facade, inn)
 	smith.facade = _uncovered(smith.facade, header)
 	smith.facade = _uncovered(smith.facade, store.get_rect().grow(4))
 	smith.facade.position -= smith.position
@@ -199,4 +227,6 @@ func _arrange() -> void:
 func rows() -> Array:
 	if _forecourt:
 		return [[smith], [gate], [store]]
+	if _overlay_bottom == 0:
+		return [[tavern, smith], [store, gate]]
 	return [[smith], [store, gate]]

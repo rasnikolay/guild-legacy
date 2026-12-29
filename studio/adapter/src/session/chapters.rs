@@ -140,6 +140,20 @@ fn battle(
             break;
         }
         let reward = next.earn_road_with_loot(current)?;
+        for report in row.reports {
+            let set = next
+                .loadouts
+                .iter()
+                .find(|p| p.owner() == report.hero_id)
+                .ok_or(INVALID)?;
+            let h = report.healing;
+            next.skills.credit_chapter(
+                set,
+                report.useful.counts(),
+                report.school_uses,
+                [h.given, h.received, h.uses, h.mastery],
+            )?;
+        }
         gold += reward.gold;
         xp += reward.xp;
         for grant in reward.items {

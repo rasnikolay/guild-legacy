@@ -140,21 +140,33 @@ func _interrupt_target(fight) -> bool:
 	return true
 
 
+func _isolated(folder: String) -> bool:
+	var home := OS.get_environment("HOME")
+	if not home.begins_with("/private/tmp/gl-") or home != home.simplify_path() \
+			or home != OS.get_environment("CFFIXED_USER_HOME") or not OS.get_user_data_dir().begins_with(home + "/") \
+			or folder != home.path_join("gl-studio-study_entry"):
+		return false
+	var parent := DirAccess.open("/private/tmp")
+	for part in home.trim_prefix("/private/tmp/").split("/"):
+		if parent == null or parent.is_link(part) or parent.change_dir(part) != OK:
+			return false
+	var work := DirAccess.open(home)
+	if work == null or work.is_link(folder):
+		return false
+	var campaign := DirAccess.open(folder)
+	if campaign == null or campaign.is_link(".gl-test"):
+		return false
+	campaign.include_hidden = true
+	if not campaign.get_directories().is_empty() or campaign.get_files() != PackedStringArray([".gl-test"]):
+		return false
+	var marker := FileAccess.open(folder.path_join(".gl-test"), FileAccess.READ)
+	return marker != null and marker.get_length() == 0
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var home := OS.get_environment("HOME")
 	if not _check(DisplayServer.get_name() == "headless" and args.size() == 2 and args[1] == "check"
-			and home.begins_with("/private/tmp/gl-20261228-080050/study_entry-") and home.ends_with("/sandbox")
-			and home == home.simplify_path() and home == OS.get_environment("CFFIXED_USER_HOME")
-			and args[0] == home.path_join("gl-studio-study_entry"), "Нужна изолированная проверка"):
-		return
-	var work := DirAccess.open(home)
-	var campaign := DirAccess.open(args[0])
-	if not _check(work != null and campaign != null and not work.is_link(args[0]), "Недоступен тестовый каталог"):
-		return
-	campaign.include_hidden = true
-	if not _check(campaign.get_directories().is_empty() and campaign.get_files() == PackedStringArray([".gl-test"])
-			and not campaign.is_link(args[0].path_join(".gl-test")), "В каталоге нужна только метка проверки"):
+			and _isolated(args[0]), "Нужна изолированная проверка"):
 		return
 	var scene := load("res://studio/main.tscn") as PackedScene
 	if not _check(scene != null, "Не загружена обычная сцена"): return
@@ -197,9 +209,9 @@ func _run() -> void:
 			_confirmations.append(request.key)
 	)
 	var training: Button = receipt._training
-	if not _check(training.text == "К тренировке" and receipt.research_id == "training"
+	if not _check(training.text == "К умениям" and receipt.research_id == "training"
 			and receipt.get_node("%Scroll").scroll_vertical == 0 and not receipt.get_node("%Bag").visible,
-			"После возврата тренировка должна быть доступна сразу в кратком итоге"): return
+			"После возврата первые умения должны быть доступны сразу в кратком итоге"): return
 	if not _click(training): return
 	if not await _wait("progress"): return
 	var lesson = progress._lesson

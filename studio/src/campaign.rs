@@ -269,7 +269,7 @@ impl State {
             .validate(catalogue, wins, self.last, self.active.is_some())
             .ok_or("Неверная история маршрутов")?;
         let (road_gold, road_xp, shared) = self.trails.chapters.income(self)?;
-        let earned = (earned + road_gold)
+        let earned = (earned + road_gold + self.trails.lands.order_gold())
             .checked_sub(self.trails.chapters.cost())
             .ok_or(crate::chapters::INVALID)?;
         let away = self.trails.company.away_xp;
