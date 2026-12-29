@@ -2,19 +2,24 @@ extends Control
 
 ## У фасада и вывески один адрес, один фокус и одна команда.
 const Warehouse := preload("res://studio/desktop/warehouse.gd")
-const Yard := preload("res://places/a/yard.gd")
+const Geometry := preload("res://studio/desktop/yard/geometry.gd")
 const UI := preload("res://r02/insignia/interface.gd")
 const Art := preload("res://studio/desktop/facades.gd")
 const TOP := 156
-const GATE := Vector2(880, 487)
-const TAVERN_DOOR := Vector2(870, 210)
+const FIELD := Rect2(548, TOP, 708, 628 - TOP)
 signal entered(op: String)
 
 class Sign extends Button:
+	var door: Vector2
+	var front: Rect2
 	var facade := Rect2()
 	var direction := Vector2.ZERO
 	var start := Vector2.ZERO
 	var dragged := false
+
+	func _init(point := Vector2.ZERO, area := Rect2()) -> void:
+		door = point
+		front = area
 
 	func _has_point(point: Vector2) -> bool:
 		return Rect2(Vector2.ZERO, size).has_point(point) or facade.has_point(point)
@@ -31,13 +36,14 @@ class Sign extends Button:
 		elif event is InputEventKey and event.pressed:
 			dragged = false
 
-var gate := Sign.new()
-var store := Sign.new()
-var smith := Sign.new()
-var tavern := Sign.new()
+var gate := Sign.new(Geometry.GATE_DOOR, Geometry.GATE_FRONT)
+var store := Sign.new(Warehouse.DOOR, Warehouse.FRONT)
+var smith := Sign.new(Geometry.SMITH_DOOR, Geometry.SMITH_FRONT)
+var tavern := Sign.new(Geometry.TAVERN_DOOR, Geometry.TAVERN_FRONT)
 var road := Sign.new()
 var school := Sign.new()
 var training := Sign.new()
+var buildings: Array[Sign] = [store, tavern, smith, gate]
 var actions := {
 	"chapters":gate, "bag":store, "gear":smith, "tavern":tavern,
 	"begin":road, "progress":school, "trial":training
@@ -144,11 +150,10 @@ func frame_yard(view: Transform2D) -> void:
 
 
 func _place(b: Sign, center: Vector2) -> void:
-	var area := Rect2(548, TOP, 708, 628 - TOP)
-	b.position = (center - b.size / 2).clamp(area.position, area.end - b.size).round()
+	b.position = (center - b.size / 2).clamp(FIELD.position, FIELD.end - b.size).round()
 
 
-func _uncovered(front: Rect2, sign_rect: Rect2) -> Rect2:
+func _uncovered(front: Rect2, sign_rect: Rect2, door: Vector2) -> Rect2:
 	if not front.intersects(sign_rect):
 		return front
 	# При сдвиге к краю мира вывеска остаётся в кадре и может оказаться
@@ -161,67 +166,80 @@ func _uncovered(front: Rect2, sign_rect: Rect2) -> Rect2:
 		Rect2(Vector2(front.position.x, cut.end.y), Vector2(front.size.x, front.end.y - cut.end.y)),
 		Rect2(Vector2(cut.end.x, front.position.y), Vector2(front.end.x - cut.end.x, front.size.y)),
 	]:
+		if piece.has_point(door): return piece
 		if piece.get_area() > best.get_area():
 			best = piece
 	return best
 
 
-func _arrange() -> void:
-	# Две строки вклада сдвигают жителей на передний план. Оставляем
-	# свободными и их места, и всю правую колонку с живыми заданиями.
+func _label(b: Sign, x: float, fronts: Array[Rect2]) -> void:
+	# Сначала пробуем над фасадом, затем под ним. Если камера сдвинута
+	# к краю, ищем свободное место между видимыми частями соседних зданий.
+	var front := _camera * b.front
+	var options := [front.position.y - b.size.y - 4, front.end.y + 4]
+	for obstacle in fronts:
+		options.append(obstacle.position.y - b.size.y - 4)
+		options.append(obstacle.end.y + 4)
+	var avoid_gate := _overlay_bottom == 0 and b != gate
+	if avoid_gate:
+		options.append(gate.position.y - b.size.y - 8)
+		options.append(gate.get_rect().end.y + 8)
+	var start := Vector2(FIELD.position.x, maxf(TOP, _overlay_bottom + 8))
+	var least := INF
+	for y: float in options:
+		var pos := Vector2(x - b.size.x / 2, y).clamp(start, FIELD.end - b.size).round()
+		var rect := Rect2(pos, b.size)
+		if avoid_gate and rect.grow(8).intersects(gate.get_rect()):
+			continue
+		var covered := 0.0
+		for obstacle in fronts:
+			covered += rect.intersection(obstacle).get_area()
+		if covered < least:
+			b.position = pos
+			least = covered
+			if covered == 0: return
+
+
+func _labels() -> void:
 	if _forecourt:
+		# Три похода или распределение вклада занимают правую колонку.
+		_place(smith, Vector2(650, 352))
 		_place(gate, Vector2(650, 464))
 		_place(store, Vector2(650, 576))
-	else:
-		var anchor := _camera * Warehouse.ORIGIN
-		var reserve := store.size.x + 16 if _overlay_bottom == 0 else 0.0
-		anchor.x = minf(anchor.x, 1256 - store.size.x * 1.5 - 16 - reserve)
-		anchor.y = minf((_camera * Warehouse.FRONT).position.y - store.size.y / 2 - 6, 330)
-		if _overlay_bottom > 0:
-			anchor.y = 480
-		_place(store, anchor)
-		var threshold := _camera * GATE + Vector2(0, 60)
-		threshold.x = maxf(threshold.x, store.position.x + store.size.x + 16 + gate.size.x / 2)
-		threshold.y = maxf(threshold.y, 496)
-		_place(gate, threshold)
-	var height := minf(40, 100 - gate.size.y) if _forecourt else 40.0
-	gate.facade = Rect2(gate.size.x / 2 - 28, -height, 56, height)
-	gate.queue_redraw()
-	var front := _camera * Rect2(Yard.ORIGIN + Vector2(36, 68), Vector2(170, 80))
-	if _overlay_bottom > 0:
-		_place(smith, Vector2(650, 352))
-	else:
-		var door := _camera * TAVERN_DOOR
-		var left := store.get_rect().end.x + 16 + tavern.size.x / 2
-		var right := 1256 - smith.size.x - 16 - tavern.size.x / 2
-		var top := clampf(door.y + 12, TOP + 48, 330 - tavern.size.y / 2)
-		_place(tavern, Vector2(clampf(door.x, left, right), top + tavern.size.y / 2))
-		tavern.facade = Rect2(tavern.size.x / 2 - 36, -48, 72, 48)
-		tavern.queue_redraw()
-		var roof := _camera * (Yard.ORIGIN + Vector2(100, 25))
-		roof.x = maxf(roof.x, tavern.get_rect().end.x + 16 + smith.size.x / 2)
-		_place(smith, Vector2(roof.x, minf(roof.y - 28, 330)))
-	# Нельзя войти через отрисованную поверх здания сводку.
+		return
+	var fronts: Array[Rect2] = []
+	for b: Sign in buildings:
+		fronts.append(_camera * b.front)
+	# Пока сводка закрывает таверну, её вывеска стоит у пробного боя.
+	# Среднюю полосу могут занять ворота, даже если сверху мало места.
+	var middle := gate if _overlay_bottom > 0 else tavern
+	if middle == tavern:
+		_label(gate, (_camera * gate.door).x, fronts)
+	# У края панорамы три вывески сохраняют порядок и расстояние для рамки фокуса.
+	var gap := store.size.x + 16
+	var left := FIELD.position.x + store.size.x / 2
+	var right := FIELD.end.x - store.size.x / 2 - 2 * gap
+	for b: Sign in [store, middle, smith]:
+		var x := clampf((_camera * b.door).x, left, right)
+		_label(b, x, fronts)
+		left = x + gap
+		right += gap
+
+
+func _arrange() -> void:
+	_labels()
 	var top := maxf(92, _overlay_bottom + 4)
 	var visible_yard := Rect2(540, top, 716, 640 - top)
-	# Справа от переключателя остаётся видимая часть фасада при 200%.
 	var header := Rect2(540, 92, 658, TOP - 92)
-	var arch := gate.get_rect().grow_side(SIDE_TOP, height).grow(4)
-	var inn := tavern.get_rect().grow_side(SIDE_TOP, tavern.facade.size.y).grow(4)
-	store.facade = _uncovered((_camera * Warehouse.FRONT).intersection(visible_yard), arch)
-	store.facade = _uncovered(store.facade, inn)
-	store.facade = _uncovered(store.facade, header)
-	store.facade = _uncovered(store.facade, smith.get_rect().grow(4))
-	store.facade.position -= store.position
-	var door := _camera * Warehouse.DOOR
-	store.direction = Vector2.ZERO if visible_yard.has_point(door) else store.get_rect().get_center().direction_to(door)
-	store.queue_redraw()
-	smith.facade = _uncovered(front.intersection(visible_yard), arch)
-	smith.facade = _uncovered(smith.facade, inn)
-	smith.facade = _uncovered(smith.facade, header)
-	smith.facade = _uncovered(smith.facade, store.get_rect().grow(4))
-	smith.facade.position -= smith.position
-	smith.queue_redraw()
+	for b: Sign in buildings:
+		var door := _camera * b.door
+		var piece := (_camera * b.front).intersection(visible_yard)
+		piece = _uncovered(piece, header, door)
+		for other: Sign in buildings:
+			piece = _uncovered(piece, other.get_rect().grow(4), door)
+		b.direction = Vector2.ZERO if piece.has_point(door) else b.get_rect().get_center().direction_to(door)
+		b.facade = Rect2(piece.position - b.position, piece.size)
+		b.queue_redraw()
 
 
 func rows() -> Array:

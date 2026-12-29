@@ -1,7 +1,6 @@
 extends RefCounted
 
-# Включить вместе с привязкой фасадов в desktop/entrances.gd.
-const PAINTED := false
+const PAINTED := true
 
 ## Координаты на полном рисунке до приближения. Для экрана применяется Panorama.view.
 const FRAME := Vector2(1280, 720)
