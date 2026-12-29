@@ -3,8 +3,7 @@ extends Control
 # можно менять, пропускать и перематывать без новых команд в хранилище.
 const Landscape := preload("land.gd")
 const Beast := preload("beast.gd")
-const Knight := preload("res://actors/a/actor.tscn")
-const Ally := preload("res://actors/b/actor.tscn")
+const Company := preload("res://actors/company.gd")
 const GOLD := Color("ffda8e")
 const GREEN := Color("98e3cc")
 const DARK := Color("0a1a25")
@@ -205,7 +204,7 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 		marching=_first_stop<_last_stop
 		elapsed=0.0
 		for j in team.size():
-			var actor: Node2D=(Knight if int(team[j])==1 else Ally).instantiate()
+			var actor := Company.make(int(team[j]))
 			pieces.add_child(actor)
 			actor.scale=Vector2.ONE*clampf(stretch.x*0.85,0.52,0.94)
 			_place_member(actor,0,j,team.size())
@@ -249,7 +248,7 @@ func play(row: Dictionary, enemy: Dictionary) -> void:
 	land.setup((stage-1)/10,0,true)
 	for j in replay.heroes.size():
 		var h: Dictionary=replay.heroes[j]
-		var unit: Node2D=(Knight if int(h.hero_id)==1 else Ally).instantiate()
+		var unit := Company.make(int(h.hero_id))
 		unit.set_blade(h.equipment.wide)
 		unit.set_gear(h.equipment.chest,h.equipment.gloves,h.equipment.boots)
 		unit.set_shapes(h.equipment.shapes)
