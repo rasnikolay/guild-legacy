@@ -273,8 +273,10 @@ pub fn view(
                 }
             }
         }
+        let guard = locks.guard_site(id);
         heroes.push(json!({"id":number.to_string(),"name":member.name,"level":member.progress.level().to_string(),
             "experience":member.progress.total_experience().to_string(),"reason":reason,
+            "on_guard":guard.is_some(),"guard_land":guard.map_or("", |site| site.name),
             "active_set_name":active_set_name,"items":items,"sets":options,"exchanges":exchanges}));
     }
     let mut recruits = Vec::new();

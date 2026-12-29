@@ -1,10 +1,11 @@
-//! Ограничения кампании. Занятость выводится из всех открытых походов при
-//! чтении и перед командой. Этот список не сохраняется отдельно от походов.
+//! Занятость выводится из походов и караула при чтении и перед командой.
+//! Список блокировок не сохраняется отдельно от назначений.
 use super::{Busy, Error, JoinFact, Preview, Roster, Version};
 use crate::{
     formation::{self, Formation, Slots},
     ids::{HeroId, ItemId},
     inventory::{Inventory, Item, Slot},
+    lands::{Guards, Site},
     loadouts::{self, Context, Loadouts, Preset},
 };
 
@@ -28,23 +29,32 @@ pub fn validate(
 
 #[derive(Default, Debug, Eq, PartialEq)]
 pub struct Locks {
+    guards: Guards,
     heroes: Vec<HeroId>,
     items: Vec<ItemId>,
 }
 
 impl Locks {
     // Караул занимает героя, но не резервирует вещи как добычу похода.
-    pub(crate) fn add_guards(
-        &mut self,
-        guards: impl Iterator<Item = HeroId>,
-    ) -> Result<(), &'static str> {
-        for hero in guards {
+    pub(crate) fn with_guards(mut self, guards: Guards) -> Result<Self, &'static str> {
+        for hero in guards.heroes() {
             if self.heroes.contains(&hero) {
                 return Err("Спутник уже занят.");
             }
             self.heroes.push(hero);
         }
-        Ok(())
+        self.guards = guards;
+        Ok(self)
+    }
+
+    pub fn guard_site(&self, hero: HeroId) -> Option<Site> {
+        self.guards.site(hero)
+    }
+
+    pub fn busy_reason(&self, hero: HeroId) -> Option<&'static str> {
+        self.heroes
+            .contains(&hero)
+            .then(|| self.guard_site(hero).map_or(BUSY, |site| site.guard_reason))
     }
 
     /// Не учитываем камеру, паузу и лимит новых назначений. Для каждого
@@ -87,8 +97,8 @@ impl Locks {
         ids: &[ItemId],
     ) -> Result<(), &'static str> {
         if let Some(hero) = hero {
-            if self.heroes.contains(&hero) {
-                return Err(BUSY);
+            if let Some(reason) = self.busy_reason(hero) {
+                return Err(reason);
             }
             let gear = inventory.equipped(hero).ok_or(INVALID)?;
             if gear.items().any(|item| self.items.contains(&item.id())) {
@@ -124,8 +134,9 @@ impl Locks {
         )
         .map_err(|error| match error {
             formation::FormationError::Duplicate(_) => "Герой выбран дважды.",
-            formation::FormationError::Unavailable(id) if self.heroes.contains(&id) => BUSY,
-            formation::FormationError::Unavailable(_) => "Герой недоступен.",
+            formation::FormationError::Unavailable(id) => {
+                self.busy_reason(id).unwrap_or("Герой недоступен.")
+            }
             _ => "Выберите от одного до трёх героев.",
         })?;
         let mut ids = Vec::new();
@@ -149,7 +160,12 @@ impl Locks {
     ) -> Result<(), &'static str> {
         let preview = sets
             .preview(preset, inventory, self.context(sets.owner()))
-            .map_err(loadouts::message)?;
+            .map_err(|error| match error {
+                loadouts::LoadoutError::HeroAway(id) if let Some(site) = self.guard_site(id) => {
+                    site.guard_reason
+                }
+                _ => loadouts::message(error),
+            })?;
         if !preview.changed()
             && sets.get(preset).selection == sets.selection()
             && !sets.mode_change(preset)
@@ -171,9 +187,9 @@ impl Locks {
     }
 }
 
-fn explain(error: Error) -> &'static str {
+fn explain(locks: &Locks, error: Error) -> &'static str {
     match error {
-        Error::HeroBusy(_) => BUSY,
+        Error::HeroBusy(id) => locks.busy_reason(id).unwrap_or(BUSY),
         Error::ItemBusy(_) => LOCKED,
         Error::DuplicateHero(_) => "Герой уже принят.",
         Error::UnknownHero(_) => "Герой не найден.",
@@ -222,7 +238,7 @@ impl Exchange {
                 id,
                 slot,
             )
-            .map_err(explain)?;
+            .map_err(|error| explain(locks, error))?;
         if preview.previous_owner().is_none() {
             return Err("Выберите вещь другого героя.");
         }
@@ -309,7 +325,7 @@ impl Change {
                             name: (*name).into(),
                         },
                     )
-                    .map_err(explain)?;
+                    .map_err(|error| explain(locks, error))?;
                 let pair = Loadouts::migrate(id, &next).map_err(loadouts::message)?;
                 *roster = people;
                 *inventory = next;
@@ -348,7 +364,7 @@ impl Change {
             Self::Exchange(Exchange(preview)) => {
                 roster
                     .confirm(inventory, preview.version, locks.busy(), preview)
-                    .map_err(explain)?;
+                    .map_err(|error| explain(locks, error))?;
             }
         }
         Ok(())

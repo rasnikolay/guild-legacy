@@ -87,14 +87,14 @@ impl Session {
 }
 
 fn plot(s: &State, p: &Plot, stock: [u64; 6]) -> Value {
-    let (name, resource) = match p.key {
-        "wood" => ("Лес", "Древесина"),
-        "stone" => ("Каменоломня", "Камень"),
-        "wheat" => ("Поля", "Пшеница"),
-        "marble" => ("Мраморный карьер", "Мрамор"),
-        "silver_ore" => ("Серебряный рудник", "Серебряная руда"),
-        "gold_ore" => ("Золотой рудник", "Золотая руда"),
-        _ => (p.key, p.key),
+    let resource = match p.key {
+        "wood" => "Древесина",
+        "stone" => "Камень",
+        "wheat" => "Пшеница",
+        "marble" => "Мрамор",
+        "silver_ore" => "Серебряная руда",
+        "gold_ore" => "Золотая руда",
+        _ => p.key,
     };
     let guard = p
         .guard
@@ -114,7 +114,7 @@ fn plot(s: &State, p: &Plot, stock: [u64; 6]) -> Value {
         "Улучшение недоступно."
     };
     json!({
-        "index":p.index, "key":p.key, "name":name, "resource_name":resource, "owned":p.owned,
+        "index":p.index, "key":p.key, "name":p.name, "resource_name":resource, "owned":p.owned,
         "guard":p.guard.map(|id| id.get().to_string()).unwrap_or_default(),
         "guard_name":guard.map_or("", |h| h.name.as_str()),
         "stock":p.stock.to_string(), "rate":p.rate.to_string(), "base_rate":p.base_rate.to_string(),
@@ -135,16 +135,16 @@ pub(super) fn view(s: &State, busy: &[HeroId], key: Option<&str>) -> Value {
     let plots = plots.each_ref().map(|p| plot(s, p, stock));
     let companions = &s.trails.company.companions;
     let candidates: Vec<_> = companions.iter().map(|hero| {
-        let on_guard = s.on_guard(hero.id);
-        let reason = if on_guard {
-            "Уже защищает землю."
+        let guard = s.guard_site(hero.id);
+        let reason = if let Some(site) = guard {
+            site.guard_reason
         } else if busy.contains(&hero.id) {
             "Герой в походе."
         } else {
             ""
         };
         json!({"id":hero.id.get().to_string(), "name":hero.name, "free":reason.is_empty(),
-            "on_guard":on_guard, "in_line":s.trails.chapters.line.contains(&hero.id), "reason":reason})
+            "on_guard":guard.is_some(), "in_line":s.trails.chapters.line.contains(&hero.id), "reason":reason})
     }).collect();
     let recruits: Vec<_> = RECRUITS
         .iter()

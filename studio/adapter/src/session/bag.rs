@@ -259,6 +259,7 @@ impl Session {
         let state = &self.state;
         let roster = state.roster()?;
         let locks = state.locks()?;
+        let busy = locks.busy_reason(self.selected_hero);
         let stats_for = |hero| {
             Ok::<_, String>(stats(
                 state.inventory.equipped(hero).ok_or(STALE)?,
@@ -307,9 +308,9 @@ impl Session {
                 && self.sort_offer.is_none()
                 && owner.is_none_or(|hero| hero == self.selected_hero))
             .into();
-            if locks.busy().heroes.contains(&self.selected_hero) {
+            if let Some(reason) = busy {
                 row["can_equip"] = false.into();
-                row["busy_reason"] = "Герой уже в походе.".into();
+                row["busy_reason"] = reason.into();
             }
             if locks.busy().items.contains(&id) {
                 gear::lock_card(&mut row);

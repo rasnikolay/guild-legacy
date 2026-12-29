@@ -60,6 +60,7 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
             let health = current
                 .start_hp(30)
                 .saturating_add(selection.health_bonus());
+            let guard = locks.guard_site(hero.id);
             let reason = locks
                 .guard(&state.inventory, Some(hero.id), &[])
                 .err()
@@ -76,7 +77,8 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
                 "attack":current.attack().to_string(),"health":health.to_string(),
                 "role":crate::company::identity::role(state,hero.id),
                 "weapon":equipment.get(Slot::Blade).map(crate::gear::item_title).unwrap_or_default(),
-                "busy_reason":reason
+                "busy_reason":reason, "on_guard":guard.is_some(),
+                "guard_land":guard.map_or("", |site| site.name)
             });
             // Ограничиваем подсказку у предела счётчика. Сам u64 в JSON-число не переводим.
             if let Ok(room) = u32::try_from(u64::MAX - xp) {

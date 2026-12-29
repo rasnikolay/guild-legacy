@@ -59,7 +59,7 @@ fn build(
     let roster = s.roster()?;
     let person = roster.hero(hero).map_err(|_| "Герой недоступен.")?;
     let locks = s.locks()?;
-    let busy = locks.busy().heroes.contains(&hero);
+    let busy = locks.busy_reason(hero);
     if window.is_some_and(|(slot, _)| slot >= SLOTS.len()) {
         return Err("Неизвестное место снаряжения.".into());
     }
@@ -118,11 +118,14 @@ fn build(
         if !protection.is_empty() {
             row["protected_by"] = json!(protection);
         }
-        if busy {
+        if let Some(reason) = busy {
             row["can_equip"] = false.into();
-            row["busy_reason"] = "Герой уже в походе.".into();
             if !stored {
                 crate::gear::lock_card(&mut row);
+            }
+            // Вещи караульного не входят в бронь похода.
+            if stored || !locks.busy().items.contains(&item.id()) {
+                row["busy_reason"] = reason.into();
             }
         }
         row

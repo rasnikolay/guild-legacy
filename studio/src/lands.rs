@@ -6,7 +6,50 @@ use crate::{
     ids::HeroId,
 };
 
-const KEYS: [&str; 6] = ["wood", "stone", "wheat", "marble", "silver_ore", "gold_ore"];
+/// Название участка и причина отказа относятся к одному месту в сохранении.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Site {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub guard_reason: &'static str,
+}
+
+macro_rules! site {
+    ($key:literal, $name:literal) => {
+        Site {
+            key: $key,
+            name: $name,
+            guard_reason: concat!("Караул · ", $name),
+        }
+    };
+}
+
+const SITES: [Site; 6] = [
+    site!("wood", "Лес"),
+    site!("stone", "Каменоломня"),
+    site!("wheat", "Поля"),
+    site!("marble", "Мраморный карьер"),
+    site!("silver_ore", "Серебряный рудник"),
+    site!("gold_ore", "Золотой рудник"),
+];
+
+/// Снимок для проверки занятости без часов, ставок и запасов.
+#[derive(Default, Debug, Eq, PartialEq)]
+pub(crate) struct Guards([Option<HeroId>; 6]);
+
+impl Guards {
+    pub(crate) fn heroes(&self) -> impl Iterator<Item = HeroId> + '_ {
+        self.0.iter().flatten().copied()
+    }
+
+    pub(crate) fn site(&self, hero: HeroId) -> Option<Site> {
+        self.0
+            .iter()
+            .position(|&id| id == Some(hero))
+            .map(|i| SITES[i])
+    }
+}
+
 // Пробные ставки в минуту. Версия правил входит в запись земель.
 const RATES: [u64; 6] = [12, 8, 10, 6, 4, 2];
 const DURATION: u64 = 30;
@@ -32,6 +75,7 @@ pub enum Action {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Plot {
     pub index: usize,
+    pub name: &'static str,
     pub key: &'static str,
     pub owned: bool,
     pub guard: Option<HeroId>,
@@ -100,8 +144,8 @@ fn affordable(stock: [u64; 6], i: usize) -> bool {
 }
 
 impl Lands {
-    pub(crate) fn guards(&self) -> impl Iterator<Item = HeroId> + '_ {
-        self.holdings.iter().flatten().filter_map(|p| p.guard)
+    pub(crate) fn guards(&self) -> Guards {
+        Guards(self.holdings.each_ref().map(|p| p.and_then(|h| h.guard)))
     }
 
     pub(crate) fn validate(&self, state: &State) -> Result<(), &'static str> {
@@ -137,7 +181,7 @@ impl Lands {
         let companions = &state.trails.company.companions;
         if companions.is_empty()
             || total > u128::from(self.through - first) * companions.len() as u128
-            || self.guards().any(|id| {
+            || self.guards().heroes().any(|id| {
                 id == FOUNDER
                     || !companions.iter().any(|h| h.id == id)
                     || state.trails.chapters.line.contains(&id)
@@ -209,7 +253,11 @@ impl Lands {
 
 impl State {
     pub fn on_guard(&self, hero: HeroId) -> bool {
-        self.trails.lands.guards().any(|id| id == hero)
+        self.guard_site(hero).is_some()
+    }
+
+    pub fn guard_site(&self, hero: HeroId) -> Option<Site> {
+        self.trails.lands.guards().site(hero)
     }
 
     pub fn land_views(&self, now: u64) -> [Plot; 6] {
@@ -230,7 +278,8 @@ impl State {
             };
             Plot {
                 index,
-                key: KEYS[index],
+                key: SITES[index].key,
+                name: SITES[index].name,
                 owned: holding.is_some(),
                 guard,
                 stock: stock[index],

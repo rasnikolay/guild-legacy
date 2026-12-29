@@ -290,3 +290,136 @@ fn конфликт_двух_сеансов_должен_оставить_пер
     assert_eq!(second.state, first.state);
     assert_eq!(second.store.read().unwrap(), Some(first.state));
 }
+
+fn by_id<'a>(rows: &'a Value, id: &str) -> &'a Value {
+    rows.as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id)
+        .unwrap()
+}
+
+#[test]
+fn караул_должен_совпасть_в_карте_и_личной_карточке() {
+    let (dir, mut game) = open(&with_income(4));
+    let before = game.state.clone();
+    let map = game.request(json!({"op":"map"}));
+    assert_eq!(map["ok"], true, "{}", map["error"]);
+    let hero = by_id(&map["home"]["heroes"], "2");
+    let member = by_id(&map["view"]["company"]["heroes"], "2");
+    assert_eq!(hero["busy_reason"], "Караул · Серебряный рудник");
+    assert_eq!(member["reason"], hero["busy_reason"]);
+    for row in [hero, member] {
+        assert_eq!(row["on_guard"], true);
+        assert_eq!(row["guard_land"], map["home"]["lands"]["plots"][4]["name"]);
+    }
+    assert_eq!(member["sets"][0]["reason"], hero["busy_reason"]);
+    assert_eq!(member["sets"][0]["key"], "");
+    assert_eq!(game.state, before);
+    assert_eq!(Session::open(dir.path()).unwrap().state, before);
+}
+
+#[test]
+fn замена_и_отзыв_должны_сразу_обновлять_причину_по_номеру() {
+    let (dir, mut game) = open(&with_income(1));
+    let before = panel(&mut game);
+    let joined = send(&mut game, &before, json!({"action":"join","id":"3"}));
+    let changed = game.request(command(
+        &joined,
+        json!({"action":"assign","index":1,"id":"3"}),
+    ));
+    assert_eq!(changed["ok"], true);
+    let heroes = &changed["home"]["heroes"];
+    assert_eq!(by_id(heroes, "2")["busy_reason"], "");
+    assert_eq!(by_id(heroes, "2")["on_guard"], false);
+    assert_eq!(by_id(heroes, "3")["busy_reason"], "Караул · Каменоломня");
+    let mut again = Session::open(dir.path()).unwrap();
+    let saved = again.request(json!({"op":"lands"}));
+    assert_eq!(saved["home"]["heroes"], *heroes);
+    let recalled = again.request(command(
+        &saved["home"]["lands"],
+        json!({"action":"recall","index":1}),
+    ));
+    assert_eq!(recalled["ok"], true);
+    let hero = by_id(&recalled["home"]["heroes"], "3");
+    assert_eq!(hero["busy_reason"], "");
+    assert_eq!(hero["on_guard"], false);
+    assert_eq!(hero["guard_land"], "");
+}
+
+#[test]
+fn карточки_снаряжения_и_сумки_должны_показывать_участок_без_изменения_прав() {
+    let mut s = with_income(3);
+    s.earn_road(guild_systems::chapters::Stage::new(1).unwrap())
+        .unwrap();
+    s.finish_road_change().unwrap();
+    let (_dir, mut game) = open(&s);
+    for page in ["gear", "bag", "progress"] {
+        let reply = game.request(json!({"op":"select_hero","id":"2","page":page}));
+        assert_eq!(reply["ok"], true, "{}", reply["error"]);
+        let v = &reply["view"];
+        assert_eq!(v["busy_reason"], "Караул · Мраморный карьер");
+        if page == "progress" {
+            assert_eq!(v["hint"], v["busy_reason"]);
+            continue;
+        }
+        let worn = if page == "gear" {
+            &v["slots"][0]["worn"]
+        } else {
+            v["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["owner_id"] == "2")
+                .unwrap()
+        };
+        assert_eq!(worn["busy_reason"], v["busy_reason"]);
+        assert_eq!(worn["can_equip"], false);
+        if page == "gear" {
+            assert_eq!(worn["can_pin"], false);
+            assert_eq!(worn["can_unequip"], false);
+        }
+        for item in v["rows"].as_array().unwrap() {
+            assert_eq!(item["busy_reason"], v["busy_reason"]);
+            assert_eq!(item["can_equip"], false);
+        }
+    }
+    assert_eq!(game.state, s);
+    assert_eq!(game.store.read().unwrap(), Some(s));
+}
+
+#[test]
+fn один_снимок_должен_различать_отряд_и_караул() {
+    let s = with_income(5);
+    let s = s
+        .apply(
+            s.revision,
+            Command::Company(Change::Join(companion("3").unwrap())),
+        )
+        .unwrap()
+        .unwrap();
+    let s = s
+        .apply(
+            s.revision,
+            Command::SendParty(0, [1, 0, 3, 0, 0].map(HeroId::new)),
+        )
+        .unwrap()
+        .unwrap();
+    let (_dir, mut game) = open(&s);
+    let home = game.request(json!({"op":"home"}));
+    let heroes = &home["home"]["heroes"];
+    for id in ["1", "3"] {
+        let row = by_id(heroes, id);
+        assert_eq!(row["busy_reason"], "Герой уже в походе.");
+        assert_eq!(row["on_guard"], false);
+        assert_eq!(row["guard_land"], "");
+    }
+    let guard = by_id(heroes, "2");
+    assert_eq!(guard["busy_reason"], "Караул · Золотой рудник");
+    assert_eq!(guard["on_guard"], true);
+    assert_eq!(
+        crate::progress::view_for(&s, companion("2").unwrap(), "p").unwrap()["hint"],
+        guard["busy_reason"]
+    );
+    assert_eq!(game.state, s);
+}

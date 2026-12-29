@@ -228,3 +228,26 @@ fn предупреждение_должно_остаться_в_примерк�
     assert_eq!(rows[0]["id"], "assault");
     assert_eq!(v["teams"][1]["personal_warnings"], json!([]));
 }
+
+#[test]
+fn проверка_отрядов_должна_назвать_участок_и_запретить_отправку_караула() {
+    let (s, o, slots) = sample(0);
+    let s = s
+        .apply_land(
+            s.revision,
+            100,
+            guild_systems::lands::Action::Assign(2, HeroId::new(2).unwrap()),
+        )
+        .unwrap()
+        .unwrap();
+    let review = Review::new(&s, &o, slots).unwrap();
+    let view = review.view();
+    assert_eq!(view["allowed"], false);
+    assert!(
+        view["teams"][1]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Караул · Поля")
+    );
+    assert!(review.commands(&s).is_err());
+}

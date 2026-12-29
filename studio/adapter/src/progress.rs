@@ -64,7 +64,9 @@ pub fn view_for(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> 
             "active": active,
         }));
     }
-    let hint = if busy {
+    let hint = if let Some(site) = s.guard_site(hero) {
+        site.guard_reason
+    } else if busy {
         "Герой в походе. Изменить бонус можно после возвращения."
     } else if options.is_empty() {
         "Бонус можно выбрать дома с 5-го уровня героя."

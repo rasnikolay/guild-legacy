@@ -83,9 +83,8 @@ impl State {
     }
 
     pub fn locks(&self) -> Result<Locks, &'static str> {
-        let mut locks = self.expedition_locks()?;
-        locks.add_guards(self.trails.lands.guards())?;
-        Ok(locks)
+        self.expedition_locks()?
+            .with_guards(self.trails.lands.guards())
     }
 
     fn expedition_locks(&self) -> Result<Locks, &'static str> {

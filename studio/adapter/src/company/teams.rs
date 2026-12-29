@@ -41,7 +41,15 @@ impl Team {
                 break;
             }
             if locks.busy().heroes.contains(&hero) {
-                reason = format!("{name} уже в походе. Дождитесь возвращения или замените героя.");
+                reason = match locks.guard_site(hero) {
+                    Some(site) => format!(
+                        "{name} · {}. Отзовите или замените героя.",
+                        site.guard_reason
+                    ),
+                    None => {
+                        format!("{name} уже в походе. Дождитесь возвращения или замените героя.")
+                    }
+                };
                 break;
             }
             let Some(gear) = s.inventory.equipped(hero) else {
