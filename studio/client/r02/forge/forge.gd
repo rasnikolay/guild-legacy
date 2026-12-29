@@ -6,7 +6,8 @@ signal close_requested
 signal pick_requested()
 signal confirm_requested(token: String)
 
-const GuildUI := preload("res://r02/insignia/interface.gd")
+const UI := preload("res://studio/design/ui.gd")
+const Finish := preload("res://r02/forge/fittings.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Nav := preload("res://studio/navigation.gd")
 const Art := preload("res://r02/gear/art.gd")
@@ -25,6 +26,13 @@ enum State { BROWSE, REVIEW, WAITING, CLOSING }
 @onready var _canvas: Control = $Item/Scroll/Body/Heading/Art
 var _layout := Layout.new()
 var _looking := false
+var _reading := false
+var _card := Button.new()
+var _desk := Panel.new()
+var _head := ColorRect.new()
+var _tabs := Panel.new()
+var _close_info := Button.new()
+var _receipt := UI.label("", "note", UI.GOOD)
 var _shield := ColorRect.new()
 var _stock := Control.new()
 var _amounts := PackedStringArray()
@@ -57,7 +65,6 @@ var _configure := Button.new()
 const WorkshopUI := preload("res://r02/forge/workshop.gd")
 var _workshop := WorkshopUI.new()
 var _alloy := Button.new()
-var _training := Button.new()
 var _choice := {}
 var _training_key := ""
 var _training_pending := ""
@@ -65,13 +72,31 @@ var _refresh_error := ""
 
 
 func _ready() -> void:
-	GuildUI.apply(self)
-	GuildUI.label($Title, "title")
-	var book := SystemFont.new()
-	book.font_names = PackedStringArray(["Georgia", "Times New Roman", "DejaVu Serif"])
-	$Title.add_theme_font_override("font", book)
-	for spot: Button in [_room.bench, _room.smith]:
-		spot.add_theme_font_override("font", book)
+	theme = UI.theme_for()
+	$Title.add_theme_font_override("font", UI.face("page"))
+	_head.color = Color("0d1d26f2")
+	_head.draw.connect(_room.shade_header.bind(_head))
+	_room.frame_changed.connect(_head.queue_redraw)
+	_head.mouse_filter = MOUSE_FILTER_IGNORE
+	_desk.add_theme_stylebox_override("panel", UI.box(Color("0b1c26"), Color.TRANSPARENT, 0))
+	_tabs.add_theme_stylebox_override("panel", UI.box(Color("06141d"), Color("52656c")))
+	for panel: Control in [_tabs, _desk, _head]:
+		add_child(panel)
+		move_child(panel, 2)
+	add_child(_card)
+	_card.draw.connect(func(): Finish.card(_card, _view))
+	_card.pressed.connect(_read)
+	add_child(_close_info)
+	_close_info.text = "Закрыть"
+	_close_info.pressed.connect(_read)
+	var paper := UI.box(Color("0b1c26fa"), UI.BRONZE)
+	paper.set_content_margin_all(12)
+	_item.add_theme_stylebox_override("panel", paper)
+	$Item.add_child(_receipt)
+	_receipt.name = "SharpenResult"
+	_receipt.mouse_filter = MOUSE_FILTER_IGNORE
+	_stroke.reparent(_receipt, false)
+	_receipt.hide()
 	_room.smith.pressed.connect(_visit.bind(SHARPEN))
 	_room.bench.pressed.connect(_visit.bind(SALVAGE))
 	_room.inspect.pressed.connect(_inspect)
@@ -79,11 +104,9 @@ func _ready() -> void:
 	_stock.mouse_filter = MOUSE_FILTER_IGNORE
 	_stock.draw.connect(_draw_stock)
 	_details = Details.new($Title.get_theme_font(&"font"))
-	ItemUI.back(_back, "Назад · Esc")
+	_back.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_alloy)
 	_alloy.text = "Мастерская"
-	_alloy.icon = Art.material("alloy")
-	GuildUI.button(_alloy, "secondary")
 	_alloy.add_theme_constant_override("icon_max_width", 24)
 	_alloy.add_theme_font_size_override("font_size", 17)
 	_alloy.pressed.connect(func(): _workshop.present(_view, 0))
@@ -93,25 +116,14 @@ func _ready() -> void:
 	_workshop.closed.connect(_alloy.grab_focus)
 	_workshop.travel.connect(func(source, id): travel.emit(source, id, _workshop._mode))
 	add_child(_configure)
-	GuildUI.button(_configure, "secondary")
 	_configure.pressed.connect(func(): _specialties.present(_view, true))
 	_specialties.hide()
 	add_child(_specialties)
 	_specialties.requested.connect(skill_requested.emit)
 	_specialties.closed.connect(_configure.grab_focus)
 	_canvas.draw.connect(_draw_item)
-	_sharpen.icon = Art.material("sharpen")
-	_salvage.icon = Art.material("salvage")
-	for button: Button in [_sharpen, _salvage]:
-		button.add_theme_constant_override(&"icon_max_width", 22)
 	$Pick.pressed.connect(pick_requested.emit)
-	for button: Button in [$Pick, _review, _confirm, _sharpen, _salvage]:
-		GuildUI.button(button, "primary" if button in [_review, _confirm] else "secondary")
 	_back.pressed.connect(_go_back)
-	add_child(_training)
-	_training.text = "Проверить тренировку"
-	GuildUI.button(_training, "secondary")
-	_training.pressed.connect(_check_training)
 	_review.pressed.connect(_open_review)
 	_confirm.pressed.connect(_submit)
 	_sharpen.pressed.connect(_select.bind(SHARPEN))
@@ -140,6 +152,13 @@ func _process(_delta: float) -> void:
 func _cover() -> void:
 	_down = null
 	_shield.visible = _specialties.visible or _workshop.visible
+
+
+func _read() -> void:
+	if _state != State.BROWSE or _looking: return
+	_reading = not _reading
+	_buttons()
+	_focus(_close_info if _reading else _card)
 
 
 func _inspect() -> void:
@@ -200,13 +219,14 @@ func present(view: Dictionary) -> void:
 			return
 		_training_key = view.skill_offer.key
 		_state = State.REVIEW
-	_render("", message if sharpened else "")
+	_render(refresh_error + " Проверьте обновлённую цену." if not refresh_error.is_empty() else "",
+		message if sharpened else "", completed_summary)
 	_focus(_back)
 	if not refresh_error.is_empty():
 		_status(refresh_error + " Проверьте обновлённую цену.", Details.WARNING)
 	elif success and not message.is_empty():
 		_status(completed_summary if sharpened else message, Details.GAIN)
-		if not view.get("reduced_motion", false) and is_visible_in_tree():
+		if _receipt.visible and not view.get("reduced_motion", false) and is_visible_in_tree():
 			_highlight()
 	elif not view.has("confirmed_token") and not message.is_empty():
 		_status(message, Details.MUTED)
@@ -252,6 +272,7 @@ func show_error(text: String) -> void:
 
 
 func _reset() -> void:
+	_reading = false
 	_looking = false
 	_down = null
 	_delay.stop()
@@ -296,16 +317,15 @@ func _stock_values() -> void:
 
 
 func _draw_stock() -> void:
-	var art := Art.new(_stock)
-	for i in _amounts.size():
-		var x := i * 108
-		_stock.draw_texture_rect(Art.material(STOCK_KEYS[i]), Rect2(x, 6, 28, 28), false)
-		art.caption(x + 34, 15, STOCK_NAMES[i], 15, Details.MUTED)
-		art.caption(x + 34, 37, _amounts[i], 20, Details.PAPER)
+	Finish.stock(_stock, _amounts)
 
 
-func _render(error := "", result := "") -> void:
+func _render(error := "", result := "", summary := "") -> void:
 	_stock_values()
+	_card.queue_redraw()
+	_card.tooltip_text = "Подробнее · " + ItemUI.title(_view)
+	_card.accessibility_name = _card.tooltip_text
+	_receipt.text = result
 	_canvas.queue_redraw()
 	_offer = _view[_mode] if _view.get(_mode) is Dictionary else {}
 	if not _valid_offer():
@@ -326,7 +346,7 @@ func _render(error := "", result := "") -> void:
 	var item_offer: Dictionary = _offer.duplicate() if _mode == SHARPEN and _training_key.is_empty() else {}
 	if _choice.is_empty() or _state != State.BROWSE:
 		item_offer.erase("training")
-	_details.show_item($Item/Scroll/Body, _view, item_offer, result, option)
+	_details.show_item($Item/Scroll/Body, _view, item_offer, result, option, summary)
 	if not _training_key.is_empty():
 		if _choice.is_empty():
 			show_error("Обновите условия тренировки.")
@@ -345,15 +365,17 @@ func _render(error := "", result := "") -> void:
 		forecast.note = "Можно разобрать свободную вещь или сохранить её и получить сплав за полную победу с заказом."
 	elif not option.is_empty() and missing_metal:
 		forecast = _offer.duplicate()
-		forecast.note = ""
+		forecast.note = "Откройте мастерскую для заточки со сплавом."
+	# Для надетой вещи её владелец и текущий удар уже указаны в карточке и сравнении.
+	if not str(_view.get("owner_id","")).is_empty() and forecast.has("worn"):
+		forecast = forecast.duplicate()
+		forecast.erase("worn")
 	_details.show_forecast($Forecast/Scroll/Inset/Body, forecast, _mode == SALVAGE,
 			_reason, error, not result.is_empty())
 	_forecast.scroll_vertical = 0
 	_buttons()
-	if _training.visible:
-		_status("Общая казна · хватит только на одну из двух трат", Details.GOLD)
-	elif compare:
-		_status("Не хватает 1 металла. «Где сплав?» откроет сравнение без отправки.", Details.WARNING)
+	if compare:
+		_status("«Где сплав?» откроет сравнение без отправки.", Details.WARNING)
 	elif _reason.is_empty():
 		_status(_offer["summary"], Details.MUTED)
 	else:
@@ -433,8 +455,14 @@ func _has_text(data: Dictionary, key: String) -> bool:
 
 func _buttons() -> void:
 	var browsing := _state == State.BROWSE
-	_room.update(_mode == SHARPEN, browsing, _blade_only, _looking)
-	for node: Control in [$Item, $Forecast, $BottomLine, _message, _sharpen, _salvage, $Pick]:
+	_room.update(_mode == SHARPEN, browsing and not _reading, _blade_only, _looking)
+	_item.visible = _reading
+	_close_info.visible = _reading
+	_receipt.visible = not _looking and not _receipt.text.is_empty()
+	_card.disabled = not browsing
+	$Pick.text = "Сменить"
+	$Pick.tooltip_text = "Сменить вещь"
+	for node: Control in [$Item, $Forecast, $BottomLine, _desk, _tabs, _card, _sharpen, _salvage, $Pick]:
 		node.visible = not _looking
 	var alternative: Label = $Item/Scroll/Body.get_node_or_null("AlloyOption") as Label
 	if alternative != null:
@@ -457,16 +485,17 @@ func _buttons() -> void:
 	_configure.add_theme_font_size_override("font_size", 17)
 	$Pick.disabled = not browsing or _blade_only
 	_salvage.disabled = not browsing or _blade_only
-	if _blade_only or _looking:
+	if _blade_only or _looking or not browsing:
 		_configure.hide()
 		_alloy.hide()
-	var back_caption := "Отмена" if reviewing else ("К снаряжению" if _view.get("from_find", false) else ("К сравнению" if _blade_only else "Назад"))
+	$Pick.visible = browsing and not _looking and not _blade_only
+	var back_caption: String = "Отмена" if reviewing else _view.get("return_caption","Назад")
 	if _looking: back_caption = "Показать панель"
-	ItemUI.back(_back, back_caption + " · Esc")
+	if _reading: back_caption = "К заказу"
+	_back.text = "←  " + back_caption
+	_back.tooltip_text = back_caption + " · Esc"
 	_back.disabled = _state == State.CLOSING
-	_training.visible = browsing and not _looking and not _choice.is_empty()
-	if _training.visible:
-		_training.tooltip_text = _choice.summary + "\n" + _choice.effect
+	_message.visible = reviewing or waiting
 	_review.visible = browsing and not _looking
 	_review.text = "Проверить разбор" if _mode == SALVAGE else "Проверить заточку"
 	_review.disabled = not browsing or not _reason.is_empty()
@@ -482,13 +511,8 @@ func _buttons() -> void:
 
 
 func _link_buttons() -> void:
-	Nav.link([[_back, $Pick, _alloy, _configure], [_room.bench, _room.smith, _sharpen, _salvage],
-		[_room.farther, _room.center, _room.closer, _room.inspect], [_review, _training, _confirm]])
-
-
-func _check_training() -> void:
-	if _state == State.BROWSE and _training.is_visible_in_tree() and not _choice.is_empty():
-		_request_training({"op":"skill_preview", "key":_choice.key})
+	Nav.link([[_back, _alloy, _configure], [_room.bench, _room.smith, _sharpen, _salvage],
+		[_room.farther, _room.center, _room.closer, _room.inspect], [_card, $Pick, _close_info], [_review, _confirm]])
 
 
 func _request_training(request: Dictionary) -> void:
@@ -500,6 +524,7 @@ func _request_training(request: Dictionary) -> void:
 
 
 func _open_review() -> void:
+	_reading = false
 	if _state != State.BROWSE or not _reason.is_empty():
 		return
 	_state = State.REVIEW
@@ -532,6 +557,9 @@ func _show_wait() -> void:
 
 
 func _go_back() -> void:
+	if _reading:
+		_read()
+		return
 	if _looking:
 		_inspect()
 		return
@@ -604,11 +632,12 @@ func _input(event: InputEvent) -> void:
 		if Nav.move(focus, event.keycode):
 			get_viewport().set_input_as_handled()
 		return
-	if _looking and event.keycode in [KEY_MINUS, KEY_EQUAL, KEY_PLUS, KEY_0] and event.pressed:
+	if not _reading and event.keycode in [KEY_MINUS, KEY_EQUAL, KEY_PLUS, KEY_0, KEY_HOME] and event.pressed:
 		get_viewport().set_input_as_handled()
-		_room._zoom(0 if event.keycode == KEY_0 else (-1 if event.keycode == KEY_MINUS else 1))
+		_room.zoom(0 if event.keycode in [KEY_0, KEY_HOME] else (-1 if event.keycode == KEY_MINUS else 1))
 		return
 	if not _looking and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN] and event.pressed:
+		if event.shift_pressed and not _reading: _read()
 		var pane := _item if event.shift_pressed else _forecast
 		pane.scroll_vertical += int(pane.size.y - 20) * (1 if event.keycode == KEY_PAGEDOWN else -1)
 		get_viewport().set_input_as_handled()
@@ -631,7 +660,7 @@ func _input(event: InputEvent) -> void:
 
 func _available() -> Array[Button]:
 	var buttons: Array[Button] = []
-	for b: Button in [_back, _sharpen, _salvage, _review, _training, $Pick, _alloy, _configure,
+	for b: Button in [_back, _sharpen, _salvage, _review, _card, $Pick, _alloy, _configure, _close_info,
 			_room.bench, _room.smith, _room.farther, _room.center, _room.closer, _room.inspect, _confirm]:
 		if b.is_visible_in_tree() and not b.disabled:
 			buttons.append(b)
@@ -666,9 +695,11 @@ func _pointer(event: InputEventMouseButton) -> void:
 
 func _status(value: String, tint: Color) -> void:
 	_stop_effect()
+	_message.visible = _state in [State.REVIEW, State.WAITING]
 	_message.text = value
 	_message.tooltip_text = value
 	_message.add_theme_color_override(&"font_color", tint)
+	if _message.visible: _layout.arrange()
 
 
 func _highlight() -> void:

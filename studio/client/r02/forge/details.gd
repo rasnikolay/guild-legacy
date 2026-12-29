@@ -1,5 +1,7 @@
 extends RefCounted
 
+const UI := preload("res://studio/design/ui.gd")
+const Finish := preload("res://r02/forge/fittings.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Art := preload("res://r02/gear/art.gd")
 const PAPER := Color("#f5ead6")
@@ -28,7 +30,7 @@ static func set_impact(view: Dictionary, changing: bool) -> String:
 	return protection
 
 
-func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result: String, alternative: String) -> void:
+func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result: String, alternative: String, summary: String) -> void:
 	_clear(body, 1)
 	var title: HBoxContainer = body.get_node("Heading")
 	_clear(title, 1)
@@ -44,22 +46,23 @@ func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result:
 		_cell(traits, view.property, 18, PAPER, 3, true)
 	if not result.is_empty():
 		var receipt := _row(body, 36)
-		_cell(receipt, result, 22, GAIN).name = "SharpenResult"
+		_cell(receipt, result, 22, GAIN)
 		var balances := PackedStringArray()
 		for resource: Array in offer.get("resources", []):
 			balances.append("%s %s" % [resource[0], resource[1]])
 		if not balances.is_empty():
 			_cell(receipt, "  ·  ".join(balances), 18, PAPER, 1, true)
+		if not summary.is_empty():
+			_cell(body, summary, 16, MUTED)
 	_cell(body, view.get("details", ""), 17, MUTED)
 	var protection := set_impact(view, result.is_empty() and offer.get("allowed") == true)
 	if not protection.is_empty():
 		_cell(body, protection, 17, GOLD)
 	_line(body)
+	_stats(body, offer, true)
+	if offer.get("worn") is String: _cell(body, offer.worn, 16, MUTED)
 	if not alternative.is_empty():
 		_cell(body, alternative, 17, GAIN).name = "AlloyOption"
-	if offer.get("training") is Dictionary:
-		_cell(body, offer.training.summary, 19, GOLD)
-		_cell(body, offer.training.effect, 17, PAPER)
 	if offer.get("progression") is String:
 		_cell(body, offer.progression, 17, GOLD)
 	if result.is_empty() and not offer.get("consequence", "").is_empty():
@@ -80,47 +83,94 @@ func show_forecast(body: VBoxContainer, offer: Dictionary, salvage: bool,
 	_clear(body)
 	if not error.is_empty():
 		_notice(body, error, WARNING)
-	var title := _row(body, 44)
+	var title := _row(body, 45)
 	var shortages: Array = offer.get("shortages", [])
 	var heading: String = "Разбор" if salvage else offer.get("heading", "Заточка")
 	var next_step := not salvage and offer.has("heading") and (sharpened or shortages.has(true))
 	if next_step:
 		heading = "Следующая " + heading.to_lower()
-	_cell(title, heading, 22 if next_step else 26, PAPER, 5, false, true).name = "ForecastHeading"
+	_cell(title, heading, 21 if next_step else 24, GOLD, 3, false, true).name = "ForecastHeading"
 	if not salvage:
-		_cell(title, offer.get("limit", ""), 17, GOLD, 2, true)
-	var stats: Array = offer.get("stats", [])
-	if salvage and not offer.get("consequence", "").is_empty():
-		_notice(body, offer["consequence"], WARNING)
-	elif not stats.is_empty():
-		if offer.get("worn") is String:
-			_cell(body, offer.worn, 17, MUTED)
-		_table(body, [offer.get("context", ""), "До", "После"], stats, shortages)
-	if not reason.is_empty() and not shortages.has(true):
+		_cell(title, offer.get("limit", ""), 14, MUTED, 1, true)
+	if salvage:
+		if not offer.get("consequence", "").is_empty(): _notice(body, offer.consequence, WARNING)
+	else:
+		_stats(body, offer, false)
+		if offer.get("worn") is String: _cell(_row(body, 38), offer.worn, 14, MUTED)
+	if not reason.is_empty() and not shortages.has(true) and error.is_empty():
 		_notice(body, reason, WARNING)
 	var resources: Array = offer.get("resources", [])
 	if not resources.is_empty():
-		var caption := _row(body, 44)
-		var cost := "Цена следующей заточки" if next_step else "Цена заточки"
-		_cell(caption, "Вы получите" if salvage else cost, 22, PAPER, 1, false, true)
-		var headers := ["Ресурс", "Было", "Выход", "Станет"] if salvage else [
-			"Ресурс", "Есть", "Цена", "Итог" if shortages.has(true) else "Останется"
-		]
-		_table(body, headers, resources, shortages)
+		_line(body)
+		var label := _cell(_row(body, 48), "Вы получите" if salvage else "Стоимость", 16, PAPER)
+		label.add_theme_font_override("font", UI.face("control"))
+		_bill(body, resources, shortages, salvage)
 	var note: String = offer.get("note", "")
-	if not note.is_empty():
+	if not note.is_empty() and note != reason:
 		_notice(body, note, MUTED if not reason.is_empty() else GAIN)
+
+
+func _stats(body: VBoxContainer, offer: Dictionary, full: bool) -> void:
+	var stats: Array = offer.get("stats", [])
+	if offer.get("context") == "Если надеть":
+		_cell(_row(body, 28), offer.context, 16, GOLD)
+	for stat: Array in stats:
+		if not full:
+			if stat[0] == "Ступень" and str(offer.get("heading", "")).ends_with(stat[2]): continue
+			if stat[0] == "Атака от вещи" and ["Обычный удар", stat[1], stat[2]] in stats: continue
+		var line := _row(body, 36)
+		_cell(line, stat[0], 16, MUTED, 4)
+		_cell(line, stat[1], 18, PAPER, 2, true).add_theme_font_override("font", UI.face("control"))
+		_cell(line, "→", 16, MUTED, 1, true)
+		var tone := MUTED if offer.get("shortages", []).has(true) else GAIN
+		_cell(line, stat[2], 20, tone, 2, true).add_theme_font_override("font", UI.face("control"))
+
+
+func _bill(body: VBoxContainer, rows: Array, shortages: Array, salvage: bool) -> void:
+	for row: Array in rows:
+		if row[1].length() > 8 or row[2].length() > 8 or row[3].length() > 13 or Finish.texture(row[0]) == null:
+			_table(body, ["Ресурс", "Есть", "Выход" if salvage else "Цена", "Итог"], rows, shortages)
+			return
+	var bill := _row(body, 58)
+	for i in rows.size():
+		var values: Array = rows[i]
+		var missing: bool = i < shortages.size() and shortages[i]
+		if i: bill.add_child(UI.rule(true))
+		var group := UI.column(2)
+		group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bill.add_child(group)
+		var price := UI.row(7)
+		price.alignment = BoxContainer.ALIGNMENT_CENTER
+		group.add_child(price)
+		var icon := TextureRect.new()
+		icon.texture = Finish.texture(values[0])
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size = Vector2(30,30)
+		price.add_child(icon)
+		var amount := UI.label(values[2], "number", UI.TITLE)
+		amount.accessibility_name = values[0] + " · " + values[2]
+		amount.add_theme_font_override("font", UI.face("control"))
+		amount.add_theme_font_size_override("font_size", 24)
+		price.add_child(amount)
+		var caption: String = values[3] if missing else ("Станет " if salvage else "Останется ") + values[3]
+		var rest := _cell(group, caption, 14, WARNING if missing else MUTED)
+		rest.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		group.tooltip_text = values[0] + " · в запасе " + values[1]
 
 
 static func fit(body: Control, compact: bool) -> void:
 	for row: HBoxContainer in body.find_children("*", "HBoxContainer", true, false):
 		if not row.has_meta("line_height"): continue
 		var height: int = row.get_meta("line_height")
-		row.custom_minimum_size.y = (24 if height >= 44 else 20) if compact else height
+		var minimum := 48 if height == 58 else (28 if height >= 44 else 22)
+		row.custom_minimum_size.y = minimum if compact else height
 	for label: Label in body.find_children("*", "Label", true, false):
-		var points: int = label.get_meta("points", 17)
+		if not label.has_meta("points"): continue
+		var points: int = label.get_meta("points")
 		label.add_theme_constant_override("line_spacing", 1 if compact else 3)
-		label.add_theme_font_size_override(&"font_size", clampi(points - 2, 15, 18) if compact else points)
+		var cap := 16 if label.name == "ForecastHeading" and points == 21 else 18
+		label.add_theme_font_size_override(&"font_size", clampi(points, 14, cap) if compact else points)
 
 
 func _clear(body: Container, keep := 0) -> void:

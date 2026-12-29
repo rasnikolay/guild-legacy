@@ -4,6 +4,7 @@ extends "res://verification/loot_route.gd"
 # desktop_entry, затем повторно открываем выбранный клинок во дворе.
 # GL_TEST_WIDE=1 выбирает оплату при 1280, GL_TEST_ZOOM=100 — ввод с клавиатуры при 100%.
 # При любом запуске проходим осмотр и отмену во всех четырёх размерах.
+const Room := preload("res://studio/design/room.gd")
 var forge
 var room
 var keys: Array[String] = []
@@ -11,14 +12,18 @@ var keys: Array[String] = []
 
 func _controls() -> bool:
 	var shown: Array[Button] = []
-	for b in forge._available():
-		if not _check(_visible(b), "кнопка за краем окна " + b.text): return false
+	for b: Button in forge.find_children("*", "Button", true, false):
+		if not b.is_visible_in_tree(): continue
+		if not _check(Rect2(Vector2.ZERO,root.size).grow(1).encloses(_bounds(b)),
+				"кнопка за краем окна " + b.text): return false
+		if forge._message.is_visible_in_tree() and not _check(not _bounds(forge._message).intersects(_bounds(b)),
+				"итог не должен перекрывать действия " + b.text): return false
 		if forge._stock.visible and not _check(not _bounds(forge._stock).intersects(_bounds(b)),
 				"запасы не должны перекрывать действия"): return false
 		for other in shown:
 			if not _check(not _bounds(b).intersects(_bounds(other)), "пересечение " + b.text + " / " + other.text): return false
 		shown.append(b)
-	return _check(root.gui_get_focus_owner() in shown, "фокус должен быть на видимой кнопке")
+	return _check(root.gui_get_focus_owner() in forge._available(), "фокус должен быть на доступной кнопке")
 
 
 func _body_click(spot: Button) -> void:
@@ -65,16 +70,16 @@ func _layers() -> bool:
 	return true
 
 
-func _training() -> bool:
-	var before: Dictionary = game.snapshot.duplicate(true)
-	var item: String = forge._view.id
-	if not _tap(forge._training) or not await _page("forge"): return false
-	if not _check(forge._back.has_focus() and forge._confirm.visible and not room.inspect.visible,
-			"проверка тренировки должна открыться на отмене"): return false
+func _details() -> bool:
+	for button in forge._available():
+		if not _check(not button.text.to_lower().contains("трениров"), "заточка без выбора тренировки"): return false
+	if not _tap(forge._card): return false
+	if not _controls(): return false
+	if not _check(forge._reading and forge._close_info.has_focus() and forge._item.visible,
+			"полная карточка выбранной вещи"): return false
 	_key(KEY_ESCAPE)
-	if not await _page("forge"): return false
-	if not _check(game.snapshot == before and forge._view.id == item and forge._training.visible,
-			"отмена тренировки должна вернуть условия заточки без оплаты"): return false
+	if not _check(forge._card.has_focus() and not forge._item.visible and keys.is_empty(),
+			"Esc возвращает к вещи без оплаты"): return false
 	if not _tap(room.smith): return false
 	_key(KEY_TAB)
 	_key(KEY_TAB)
@@ -85,7 +90,10 @@ func _review() -> bool:
 	_key(KEY_ENTER)
 	if not _check(forge.current_mode() == "salvage", "вкладка разбора"): return false
 	if not _tap(room.smith): return false
+	var review_box := _bounds(forge._review)
 	if not _tap(forge._review) or not _controls(): return false
+	if not _check(not review_box.intersects(_bounds(forge._confirm)),
+			"подтверждение не должно появляться под первым нажатием"): return false
 	if not _check(forge._back.has_focus() and forge._confirm.visible, "подтверждение начинается на отмене"): return false
 	# Отпустили за границей кнопки без промежуточного MouseMotion.
 	for down in [true, false]:
@@ -114,6 +122,10 @@ func _pay() -> bool:
 	_mouse(_bounds(forge._confirm).get_center())
 	if not _check(forge._confirm.disabled and keys == [offer.token], "один запрос при повторе"): return false
 	if not await _page("forge"): return false
+	if OS.get_environment("GL_FORGE_CAPTURE") == "1":
+		var file := FileAccess.open("user://forge-paid.dat", FileAccess.WRITE)
+		file.store_var(forge._view)
+		file.close()
 	if not _check(forge._amounts.size() == 3 and forge._amounts[0] == game.snapshot.gold
 			and forge._amounts[1] == game.snapshot.metal,
 			"запасы в шапке после оплаты"): return false
@@ -136,12 +148,22 @@ func _run() -> void:
 	var item: String = gear._worn().id
 	if not _tap(gear._forge) or not await _page("forge"): return
 	forge = game.get_node("Forge")
+	if not _check(forge._back.text.ends_with("К снаряжению"), "подпись обратного пути к вещи"): return
+	if OS.get_environment("GL_FORGE_CAPTURE") == "1":
+		var capture_home := OS.get_environment("HOME")
+		if not _check(capture_home.begins_with("/private/tmp/gl-") and OS.get_user_data_dir().begins_with(capture_home + "/"),
+				"снимок только в отдельном HOME"): return
+		var file := FileAccess.open("user://forge-room.dat", FileAccess.WRITE)
+		file.store_var(forge._view)
+		file.close()
 	room = forge._room
 	forge.confirm_requested.connect(func(token: String): keys.append(token))
 	var initial: Dictionary = game.snapshot.duplicate(true)
 	for width in [1280, 740]:
 		for scale in [1.0, 1.25]:
 			await _resize(width, scale)
+			var problems := Room.check(forge.size, forge._head.get_rect(), room.get_rect(), forge._desk.get_rect())
+			if not _check(problems.is_empty(), ", ".join(problems)): return
 			if not _check(not forge._forecast.get_v_scroll_bar().visible, "прогноз цены должен помещаться целиком"): return
 			if not _check(root.content_scale_size == root.size and root.content_scale_factor == scale,
 					"кузница должна использовать высоту окна при выбранном масштабе"): return
@@ -149,12 +171,17 @@ func _run() -> void:
 			if not _check(game.snapshot == initial and forge._view.id == item and game.pending == "",
 					"осмотр и проверка должны сохранять вещь и ресурсы"): return
 	await _resize(pay_width, pay_scale)
-	if not await _training(): return
+	if not _details(): return
 	if not await _pay(): return
 	for width in [740, 1280]:
 		for scale in [1.0, 1.25]:
 			await _resize(width, scale)
 			if not _check(not forge._forecast.get_v_scroll_bar().visible, "причина нехватки должна помещаться целиком"): return
+			var heading: Label = forge.get_node("Forecast").find_child("ForecastHeading", true, false)
+			if not _check(heading.get_line_count() == 1, "следующая ступень должна быть видна целиком"): return
+			if not _controls(): return
+			if not _check(forge._receipt.is_visible_in_tree() and not _bounds(forge._receipt).intersects(_bounds(forge.get_node("Pick"))),
+					"результат заточки должен оставаться рядом с вещью"): return
 	await _resize(pay_width, pay_scale)
 	_key(KEY_ESCAPE)
 	if not await _page("gear"): return

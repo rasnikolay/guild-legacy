@@ -2437,6 +2437,23 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			# Сопоставляем цену до и после проверки без разбора непрозрачного ключа.
 			answer.view.workshop_context = {"campaign_id":snapshot.get("campaign_id"),
 				"hero_id":snapshot.get("hero_id"),"revision":snapshot.get("revision")}
+			# Та же очередность, что у переходов из кузницы в _leave.
+			answer.view.return_caption = "К снаряжению"
+			if not _workshop_report.is_empty():
+				answer.view.return_caption = "К итогу"
+			elif not _blade_trip.is_empty():
+				answer.view.return_caption = "К карте"
+			elif _skill_return == "forge" or not _alloy_trip.is_empty():
+				answer.view.return_caption = "К развитию"
+			elif _forge_from_bag and not _bag_from_gear:
+				answer.view.return_caption = "В сумку"
+			for owner in snapshot.get("heroes", []):
+				if owner.id == answer.view.get("owner_id"):
+					var same := 0
+					for hero in snapshot.heroes:
+						if hero.name == owner.name: same += 1
+					answer.view.owner_label = owner.name + (" №" + owner.id if same > 1 else "")
+					break
 			$Forge.present(answer.view)
 			if former == "progress" and not _alloy_trip.is_empty():
 				$Forge.resume_workshop(0)
