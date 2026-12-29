@@ -651,7 +651,11 @@ func _display(notice: String = "") -> void:
 	_bar.set_block_signals(false)
 	_grid()
 	_board.compare(_slot, _worn(), item, _stock)
-	var forecast := FindTrip.summary(_options, _selected_id) if _problem.is_empty() else ""
+	# При несовпадении номера надетого кольца прежний прогноз из сумки
+	# не должен подменять причину отказа и попадать в «Подробнее».
+	var forecast := ""
+	if _problem.is_empty() and not item.get("comparison_changed",false):
+		forecast = FindTrip.summary(_options, _selected_id)
 	_summary.text = _receipt_summary()
 	var equipped := not _summary.text.is_empty()
 	_shortcut = {}

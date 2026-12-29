@@ -56,10 +56,17 @@ func _before(a: Dictionary, b: Dictionary) -> bool:
 	return a.id > b.id
 
 
+static func _is_ring(slot: Variant) -> bool:
+	# JSON передаёт 12.0 и 13.0. В отличие от «in» числовое равенство
+	# сопоставляет их с целыми номерами мест без округления.
+	return slot == 12 or slot == 13
+
+
 func accepts(card: Dictionary) -> bool:
 	if filter == 0: return true
 	if filter == 1: return card.get("pinned",false)
-	return card.slot == filter-2 or (filter-2 in [12,13] and card.slot in [12,13])
+	if _is_ring(filter-2): return _is_ring(card.slot)
+	return card.slot == filter-2
 
 
 func refresh() -> void:
@@ -79,7 +86,7 @@ func reveal(id: String) -> bool:
 
 
 func card_at(row: Dictionary, worn: Dictionary) -> Dictionary:
-	if row.slot not in [12,13]: return row
+	if not _is_ring(row.slot): return row
 	var card := row.duplicate()
 	card.slot = ring
 	card.erase("score")
@@ -91,6 +98,7 @@ func card_at(row: Dictionary, worn: Dictionary) -> Dictionary:
 			return card
 	card.can_equip = false
 	card.can_trial = false
+	card.comparison_changed = true
 	card.comparison = []
 	card.note = "Сравнение изменилось. Откройте вещь заново."
 	return card

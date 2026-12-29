@@ -131,10 +131,103 @@ func _live() -> bool:
 	return await _page("home") and _check(origin.has_focus(),"возврат к исходному входу")
 
 
+func _step(order: Dictionary) -> bool:
+	game._send({"op":"chapter","key":game.get_node("Chapters").view.key,"order":order})
+	return await _page("chapters")
+
+
+# Два разных кольца из обычных наград. Через JSON номера мест приходят
+# числами с плавающей точкой, а не целыми, как в словаре _view().
+func _earn_rings() -> bool:
+	await _resize(1280,1.0)
+	if not _tap(game.get_node("Home")._entrances.gate) or not await _page("chapters"): return false
+	var page = game.get_node("Chapters")
+	if page.view.copy:
+		if not _tap(page.labels.get_node("Action")) or not await _page("saves"): return false
+		if not _tap(game.get_node("Saves")._confirm) or not await _page("chapters"): return false
+	for n in range(10,101,10):
+		if not await _step({"kind":"march","stage":int(page.view.goal)}): return false
+		if not _check(page.view.goal == n,"подход к рубежу"): return false
+		for i in 2:
+			for attempt in 8:
+				if int(page.view.gold) >= int(page.view.prices[i]): break
+				if not await _step({"kind":"repeat","stage":n-1,"count":5}): return false
+				if not _check(page.view.receipt.wins > 0,"подготовка обучения"): return false
+			if not _check(int(page.view.gold) >= int(page.view.prices[i]),"нет оплаты обучения"): return false
+			if not await _step({"kind":"train","index":i}): return false
+		if not await _step({"kind":"fight","stage":n}): return false
+		if not _check(page.view.cleared == n,"победа на рубеже"): return false
+		if n % 40 == 0 and not await _step({"kind":"advance"}): return false
+	game._send({"op":"home"})
+	if not await _page("home"): return false
+	if not _tap(game.get_node("Home")._buttons.gear) or not await _page("gear"): return false
+	gear = game.get_node("Gear")
+	if not _tap(gear._slots[12]): return false
+	if not _check(gear._catalog.rows.size() == 2,"нужны два свободных кольца"): return false
+	for i in 2:
+		if gear._rows[i]._item.stat == "Атака +4":
+			return _tap(gear._rows[i]) and _tap(gear._equip) and await _page("gear")
+	return _check(false,"нет кольца для первого места")
+
+
+func _preview_ring(slot: int, spare: String) -> bool:
+	var empty := slot == 13
+	var chosen: Dictionary = gear._chosen()
+	var expected: Dictionary = gear._items(slot)[0]
+	if not _check(chosen.id == spare and chosen.slot == slot and gear._worn(slot).is_empty() == empty
+			and gear._catalog.filter == slot+2 and gear._worn_id == gear._worn(slot).get("id",""),
+			"место, надетое и номер выбранного кольца"): return false
+	if not _values(expected): return false
+	var hit: Dictionary = expected.comparison[0]
+	var score: Dictionary = expected.score
+	var note := "" if empty else "Прежняя вещь вернётся на склад."
+	if not _check(hit.before == "9" and hit.after == ("12" if empty else "8") and hit.delta == ("+3" if empty else "−1")
+			and score.before == ("0" if empty else "20") and score.after == "15" and score.delta == ("+15" if empty else "−5")
+			and gear._notice.text == note,"прогноз и возврат вещи только при замене"): return false
+	if not _tap(gear._more): return false
+	await process_frame
+	var details: String = gear._choice.list.get_child(0).text
+	_key(KEY_ESCAPE)
+	return _check(gear._more.has_focus() and ("после %s    (%s)" % [hit.after,hit.delta]) in details
+			and ("Оценка с бонусами   %s   ·   после 15   (%s)" % [score.before,score.delta]) in details
+			and ("Пусто" in details) == empty,"подробности относятся к той же позиции")
+
+
+func _empty_ring() -> bool:
+	var worn: String = gear._worn(12).id
+	var spare: String = gear._items(13)[0].id
+	var state: Dictionary = game.snapshot.duplicate(true)
+	for width in [1280,740]:
+		for zoom in [1.25,1.0]:
+			await _resize(width,zoom)
+			if not _tap(gear._slots[12]) or not _tap(gear._rows[0]): return false
+			if not await _preview_ring(12,spare): return false
+			if zoom == 1.25:
+				gear._rings[0].grab_focus()
+				_key(KEY_RIGHT)
+				_key(KEY_ENTER)
+			elif not _tap(gear._rings[1]): return false
+			if not _check(gear._rings[1].has_focus(),"фокус у второго места"): return false
+			if not await _preview_ring(13,spare): return false
+			if not _check(game.snapshot == state and game.pending == "","смена позиции без надевания"): return false
+	if not _tap(gear._equip) or not await _page("gear"): return false
+	if not _check(gear._worn(12).id == worn and gear._worn(13).id == spare
+			and gear._worn(13).comparison[0].before == "12" and int(game.snapshot.revision) == int(state.revision)+1,
+			"обе вещи на герое, результат совпадает с прогнозом для пустого места"): return false
+	if not _tap(gear._equip) or not await _page("gear"): return false
+	for slot in [12,13]:
+		if not _tap(gear._slots[slot]): return false
+		if not _check(gear._total() == 1 and gear._board.inventory_size == 1 and _visible(gear._rows[0])
+				and gear._rows[0]._item.id == spare and not gear._rows[1].visible,
+				"снятое кольцо видно ровно один раз в фильтре "+str(slot)): return false
+	_key(KEY_ESCAPE)
+	return await _page("home")
+
+
 func _two_rings() -> bool:
 	gear = Gear.instantiate()
 	root.add_child(gear)
-	var view := _view(12)
+	var view: Dictionary = JSON.parse_string(JSON.stringify(_view(12)))
 	var ring: Dictionary = view.rows.back()
 	ring.score = {"before":"1","after":"1","delta":"0","tone":"neutral","hint":"Общая строка"}
 	var rows := [
@@ -161,14 +254,26 @@ func _two_rings() -> bool:
 				if not _check(id.text.ends_with(TARGET.right(4)) and id.tooltip_text == "№"+TARGET,
 						"последние цифры на карточке и полный номер в подсказке"): return false
 				if not _values(ring.ring_comparisons[i]): return false
+	var saved_score: Dictionary = second.score
 	second.erase("score")
 	if not _tap(gear._rings[1]): return false
 	if not _check(gear._board.pair._score.is_empty(),"не подменять отсутствующую оценку оценкой другой руки"): return false
+	second.score = saved_score
+	second.worn_id = first.worn_id
+	if not _tap(gear._rings[0]) or not _tap(gear._rings[1]): return false
+	if not _check(gear._equip.disabled and gear._trial.disabled and gear._board._lines.is_empty() and not gear._summary.visible
+			and gear._board.pair._score.is_empty() and "Сравнение изменилось" in gear._notice.text,
+			"при несовпадении номера надетого кольца обе команды и старый прогноз недоступны"): return false
+	if not _tap(gear._more): return false
+	var description: String = gear._choice.list.get_child(0).text
+	_key(KEY_ESCAPE)
+	if not _check("Оценка с бонусами" not in description and "Если надеть" not in description,
+			"после отказа подробности не должны показывать прежний прогноз"): return false
 	gear.free()
 	return true
 
 
 func _run() -> void:
-	if not await _live() or not await _two_rings(): return
+	if not await _live() or not await _earn_rings() or not await _empty_ring() or not await _two_rings(): return
 	print("GEAR_COMPARISON_OK")
 	quit(0)
