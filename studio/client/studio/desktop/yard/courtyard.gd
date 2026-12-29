@@ -80,9 +80,6 @@ func _draw() -> void:
 	# подвижные детали и изменения, которые приходят со снимком двора.
 	var day := _sun * (1.0 - 0.54 * _rain)
 	var shade := Color("6582a6").lerp(Color.WHITE, day)
-	draw_set_transform(Vector2(-310, -10))
-	_flock(day)
-	draw_set_transform(Vector2.ZERO)
 	_workshop(shade, day)
 	if infirmary:
 		_footing(Vector2(569, 387), 43, day)

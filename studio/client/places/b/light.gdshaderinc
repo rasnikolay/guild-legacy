@@ -1,5 +1,6 @@
 // Absolute seconds, daylight, moisture, wind.
 uniform vec4 conditions = vec4(0.0, 0.78, 0.0, 0.35);
+uniform vec3 temperature = vec3(1.0);
 
 float fleck(vec2 cell) {
 	vec3 v = fract(vec3(cell.xyx) * vec3(0.1031, 0.11369, 0.13787));
@@ -29,6 +30,6 @@ vec3 palette(vec3 base, float sky_light) {
 	float value = dot(base, vec3(0.26, 0.61, 0.13));
 	vec3 cold = base * vec3(0.25, 0.41, 0.61) + vec3(0.05, 0.13, 0.19) * value * value;
 	vec3 clear = base * vec3(0.88, 0.93, 0.99) + sky_light * value * vec3(0.28, 0.17, 0.05);
-	vec3 result = mix(cold, clear, day);
+	vec3 result = mix(cold, clear, day) * temperature;
 	return mix(result, result * vec3(0.69, 0.76, 0.81) + value * vec3(0.05, 0.075, 0.10), wet);
 }

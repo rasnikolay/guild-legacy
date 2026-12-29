@@ -1,13 +1,9 @@
 extends Node2D
-## Единое время модели, освещения и осадков. Во дворе нет игровых расчётов.
+## Небо общее для открытых мест. Часы движения жителей нужны только двору.
 
-enum Weather { AUTO, FAIR, OVERCAST, SHOWER, NIGHT }
-
-const SKY := [
-	Vector3(0.94, 0.0, 0.24), Vector3(0.49, 0.18, 0.61),
-	Vector3(0.31, 0.94, 0.9), Vector3(0.035, 0.0, 0.2),
-]
-const PERIOD := 48.0
+const Daylight := preload("daylight.gd")
+const SkyLayer := preload("sky_layer.gd")
+const Weather := Daylight.Weather
 const SPAN := 6.4
 const LINE := Vector2(0.986, 0.167)
 const Geometry := preload("res://studio/desktop/yard/geometry.gd")
@@ -19,11 +15,10 @@ var _has_roster := false
 var _two_groups := false
 var home := true
 var location := 0
-var weather := Weather.AUTO
+var sky := Daylight.new()
+var weather: int:
+	get: return sky.weather
 var seconds := 0.0
-var _transition := 1.0
-var _from: Vector3
-var _sky: Vector3
 var _mix := 0.0
 var painted_yard := Geometry.PAINTED
 var _warehouse: Node2D
@@ -32,6 +27,13 @@ var _warehouse: Node2D
 func _ready() -> void:
 	if painted_yard and home:
 		$Yard.install($A)
+		var air := SkyLayer.new(SkyLayer.View.YARD)
+		$A.add_child(air)
+		air.set_sky(sky)
+		var terrace := SkyLayer.new(SkyLayer.View.TERRACE)
+		$B.add_child(terrace)
+		$B.move_child(terrace, 1)
+		terrace.set_sky(sky)
 		# Рост у ближней стены около 40 единиц, как у кузнеца. Масштаб
 		# общий для походки, теней, отражений и следов на мостовой.
 		$Residents.scale = Vector2.ONE * FIGURE_SCALE
@@ -50,14 +52,11 @@ func _clear_hidden_motion() -> void:
 
 
 func present_home(snapshot: Dictionary, reset := false) -> void:
-	# Preserve the chosen weather and viewpoint, not a half-finished
-	# transition or animation time from a different campaign.
 	if reset:
 		seconds = 0.0
 	if reset or not is_visible_in_tree():
 		_mix = float(location)
-		_transition = 1.0
-		_from = _conditions()
+	sky.reduced = snapshot.get("reduced_motion", false) == true
 	_has_snapshot = true
 	set_gear(snapshot.get("equipment", {}))
 	var yard: Dictionary = snapshot.get("yard", {})
@@ -133,15 +132,11 @@ func _frame_residents() -> void:
 
 
 func rainfall() -> float:
-	return _sky.y
+	return sky.conditions.y
 
 
 func set_weather(mode: int) -> void:
-	if mode == weather or mode < Weather.AUTO or mode > Weather.NIGHT:
-		return
-	_from = _sky
-	weather = mode
-	_transition = 0.0
+	sky.set_weather(mode)
 
 
 func set_place(index: int, direct := false) -> void:
@@ -152,56 +147,47 @@ func set_place(index: int, direct := false) -> void:
 
 
 func advance(delta: float) -> void:
+	sky.advance(delta)
+	if not is_visible_in_tree():
+		return
 	seconds += delta
 	_mix = move_toward(_mix, float(location), delta * 2.8)
-	_transition = minf(1.0, _transition + delta / 2.6)
 	_apply()
 
 
 func set_time(t: float) -> void:
 	seconds = maxf(0.0, t)
+	sky.seek(seconds)
 	_mix = float(location)
-	_transition = 1.0
 	_apply()
 
 
-func _conditions() -> Vector3:
-	if weather != Weather.AUTO:
-		return SKY[weather - 1]
-	# Бесшовный суточный цикл. Пасмурная полоса предшествует дождю.
-	var t := fposmod(seconds, PERIOD) / PERIOD
-	var day := 0.5 + 0.49 * cos(TAU * (t - 0.08))
-	var cloud := smoothstep(0.12, 0.34, t) * (1.0 - smoothstep(0.42, 0.61, t))
-	var rain := smoothstep(0.22, 0.36, t) * (1.0 - smoothstep(0.41, 0.56, t))
-	var wind := 0.23 + 0.56 * cloud + 0.08 * sin(TAU * t * 5.0)
-	return Vector3(maxf(0.025, day - 0.16 * cloud), rain, wind)
-
-
 func _apply() -> void:
-	_sky = _from.lerp(_conditions(), smoothstep(0.0, 1.0, _transition))
+	var light := sky.conditions
 	$B.modulate.a = smoothstep(0.0, 1.0, _mix)
 	$Rain.set_surface($B.modulate.a)
 	$A.visible = _mix < 1.0
 	$Yard.visible = home and $A.visible
 	if $Yard.visible:
-		$Yard.set_environment(seconds, _sky)
+		$Yard.set_environment(sky.motion, light)
 		if _warehouse:
-			_warehouse.modulate = Color("7488a8").lerp(Color.WHITE, _sky.x * (1.0 - 0.48 * _sky.y))
+			_warehouse.modulate = Color("7488a8").lerp(Color.WHITE, light.x * (1.0 - 0.48 * light.y))
 	$B.visible = _mix > 0.0
-	for layer in [$A, $B, $Sun, $Rain]:
-		if layer != $A and layer != $B or layer.visible:
-			layer.set_environment(seconds, _sky.x, _sky.y, _sky.z)
+	for layer in [$A, $B, $Sun]:
+		if layer.visible:
+			layer.set_environment(sky.motion, light.x, light.y, light.z)
+	if $B.visible:
+		$B.set_temperature(sky.temperature)
+	$Rain.set_environment(sky.motion, light.x, 0.0 if sky.reduced else light.y, light.z)
 	if painted_yard and $Yard.visible:
-		# В тенях на картине уже есть глубокие синие тона. Оставляем
-		# свет на фасадах и мостовой и в ночной части цикла.
-		$A/Depth.modulate = Color("8494b0").lerp(Color.WHITE, _sky.x * (1.0 - 0.42 * _sky.y))
+		$A/Depth.modulate = sky.tint
 	$Actors/B.visible = not home
 	$Actors/C.visible = not home
 	$Residents.visible = home and _has_roster
 	$Actors/Hero.visible = not home or not _has_snapshot
 	if home and _has_snapshot:
 		if $Residents.visible:
-			$Residents.seek(seconds, _sky, $Yard.firelight() * (1.0 - $B.modulate.a) if $Yard.visible else 0.0)
+			$Residents.seek(seconds, light, $Yard.firelight() * (1.0 - $B.modulate.a) if $Yard.visible else 0.0)
 		$Yard.threshold_weight = $Residents.threshold_weight() if $Residents.visible else 0.0
 	elif home:
 		$Actors/Hero.contact_adjustment = 0.0

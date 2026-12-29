@@ -3,6 +3,7 @@ extends Control
 # Обе панорамы из buildings.html совпадают по мосту и башням.
 # Мастерская слева от ворот, лесопилка справа. Координаты в пикселях PNG.
 const UI := preload("../design/ui.gd")
+const SkyLayer := preload("../sky_layer.gd")
 const EMPTY := preload("yard-open.png")
 const BUILT := preload("yard-works.png")
 const SCAFFOLD := preload("scaffold.svg")
@@ -14,6 +15,7 @@ signal helped
 var seconds := UI.button("", "selected")
 var marker := UI.label("", "control", UI.TITLE)
 var _hoist := Node2D.new()
+var _air := SkyLayer.new(SkyLayer.View.WORKSITE)
 var _tick := 0.0
 var _index := 0
 var _works := []
@@ -25,6 +27,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	clip_contents = true
+	add_child(_air)
 	_hoist.draw.connect(_lift)
 	add_child(_hoist)
 	seconds.custom_minimum_size = Vector2(68, UI.HIT)
@@ -43,6 +46,10 @@ func _ready() -> void:
 	clear()
 
 
+func set_sky(source: SkyLayer.Daylight) -> void:
+	_air.set_sky(source)
+
+
 func clear() -> void:
 	set_process(false)
 	_works = []
@@ -55,6 +62,7 @@ func clear() -> void:
 func present(works: Array, index: int, reduced: bool) -> void:
 	_works = works
 	_index = index
+	_air.reduced = reduced
 	var work: Dictionary = works[index]
 	var running: bool = work.remaining_secs > 0
 	seconds.visible = running
@@ -74,6 +82,8 @@ func _frame() -> void:
 	# На высоком холсте берём крупный план участка, на низком видны обе стороны.
 	_unit = maxf(maxf(size.x / world.x, size.y / world.y), minf(size.x / 900, size.y / 455))
 	_origin = (size / 2 - SITES[_index] * _unit).clamp(size - world * _unit, Vector2.ZERO)
+	_air.frame = Rect2(_origin, world * _unit)
+	_air.queue_redraw()
 	var center: Vector2 = _origin + SITES[_index] * _unit
 	_hoist.position = center - FRAME * _unit / 2
 	_hoist.scale = Vector2.ONE * (_unit * FRAME.x / 240)

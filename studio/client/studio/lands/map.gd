@@ -1,6 +1,7 @@
 extends Control
 
 const UI := preload("../design/ui.gd")
+const SkyLayer := preload("../sky_layer.gd")
 const Stock := preload("stock.gd")
 const WORLD := preload("world.png")
 # Точки поставлены у подножия ориентиров в исходном рисунке.
@@ -18,17 +19,23 @@ var _world := Rect2()
 var _plots: Array = []
 var _change := ""
 var _notice := Timer.new()
+var _air := SkyLayer.new(SkyLayer.View.LAND)
 var detail := -1:
 	set(value):
 		if value != detail:
 			_notice.stop()
 			_change = ""
 		detail = value
+		_air.visible = detail >= 0
+		if detail < 0:
+			self_modulate = Color.WHITE
 
 func _init() -> void:
 	size_flags_vertical = SIZE_EXPAND_FILL
 	clip_contents = true
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_air.hide()
+	add_child(_air)
 	add_child(_notice)
 	_notice.one_shot = true
 	_notice.timeout.connect(_clear_change)
@@ -54,6 +61,9 @@ func _init() -> void:
 		points.append(Vector2.ZERO)
 		add_child(mark)
 	resized.connect(_layout)
+
+func set_sky(source: SkyLayer.Daylight) -> void:
+	_air.set_sky(source)
 
 func _draw() -> void:
 	draw_texture_rect(WORLD, _world, false)
@@ -86,6 +96,8 @@ func _layout() -> void:
 		var scale_factor := maxf(size.x/WORLD.get_width(),size.y/WORLD.get_height())*1.72
 		_world.size = WORLD.get_size()*scale_factor
 		_world.position = (size*Vector2(0.5,0.64)-points[detail]*_world.size).clamp(size-_world.size,Vector2.ZERO)
+		_air.frame = _world
+		_air.queue_redraw()
 	queue_redraw()
 	for i in marks.size():
 		var mark := marks[i]
