@@ -28,6 +28,7 @@ enum Order {
     Recall { index: usize },
     Upgrade { index: usize },
     Fulfill { index: usize },
+    FulfillBatch { index: usize, count: u8 },
     Settle {},
 }
 
@@ -80,6 +81,7 @@ impl Session {
             Order::Recall { index } => Action::Recall(index),
             Order::Upgrade { index } => Action::Upgrade(index),
             Order::Fulfill { index } => Action::Fulfill(index),
+            Order::FulfillBatch { index, count } => Action::FulfillBatch { index, count },
             Order::Settle {} => Action::Settle,
         };
         let current = self.live.snapshot(&self.state)?;
@@ -88,8 +90,10 @@ impl Session {
             .map_err(|error| {
                 // Для казны и номера записи ядро возвращает один код переполнения.
                 // Игроку оставляем конкретную причину из той же карточки.
-                if let (Action::Fulfill(i), guild_systems::campaign::Error::Overflow) =
-                    (action, error)
+                if let (
+                    Action::Fulfill(i) | Action::FulfillBatch { index: i, .. },
+                    guild_systems::campaign::Error::Overflow,
+                ) = (action, error)
                     && let Some(row) = current.guild_orders(now).get(i)
                     && !row.can_fulfill
                 {
@@ -109,12 +113,13 @@ fn panel_key(page: &str, state: &State) -> String {
 }
 
 fn order(row: GuildOrder) -> Value {
-    // Числа JSON теряют точность при чтении в Godot. Индекс ограничен каталогом.
+    // В JSON числами передаём только ограниченные индекс и размер партии.
     json!({
         "index":row.index, "name":row.name,
         "cost":row.cost.map(|n| n.to_string()), "deficit":row.deficit.map(|n| n.to_string()),
         "gold":row.gold.to_string(), "metal":row.metal.to_string(),
-        "completed":row.completed.to_string(), "can_fulfill":row.can_fulfill, "reason":row.reason
+        "completed":row.completed.to_string(), "max_count":row.max_count,
+        "can_fulfill":row.can_fulfill, "reason":row.reason
     })
 }
 

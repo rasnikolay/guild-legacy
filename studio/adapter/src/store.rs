@@ -367,6 +367,17 @@ impl Store {
                 &bytes,
                 |_, previous| previous == bytes,
             )?;
+        } else if current.trails.lands.order_commands.is_none()
+            && next.trails.lands.order_commands.is_some()
+        {
+            // При прямом v1 → v3 уже сохранена точная копия до первой сдачи.
+            // При v2 → v3 сохраняем отдельно последнюю одиночную ревизию.
+            self.preserve(
+                "studio-before-batch.glstudio",
+                &current,
+                &bytes,
+                |_, previous| previous == bytes,
+            )?;
         }
         if current.trails.chapters == Default::default()
             && next.trails.chapters != Default::default()
