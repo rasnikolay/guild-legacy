@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Развитие · Арина · Эскиз</title>
+  <link rel="stylesheet" href="sketches/ui/guild.css">
+  <link rel="stylesheet" href="balance/growth.css">
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" class="library" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="tree" viewBox="0 0 40 40">
+      <path d="M20 2 36 18 20 38 4 18Z" fill="#b7904b14" stroke-width="1"/>
+      <path d="M20 34V14m0 14L9 19m11 9 11-9M20 21l-6-7m6 7 6-7M20 6l3 5-3 5-3-5Z"/>
+      <path d="m5 14 7 3 2 6-7-3Zm30 0-7 3-2 6 7-3ZM9 26l7 1 4 6-7-2Zm22 0-7 1-4 6 7-2Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="shield" viewBox="0 0 32 32">
+      <path d="M16 2Q9 6 4 6v8q1 10 12 16 11-6 12-16V6Q23 6 16 2Z" fill="currentColor" fill-opacity=".12"/>
+      <path d="M16 6Q11 9 8 9v5q1 7 8 12 7-5 8-12V9q-3 0-8-3Z"/>
+      <path d="m16 7 1.5 6 5 1-5 1.5L16 24l-1.5-8.5L9 14l5.5-1Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="swords" viewBox="0 0 32 32">
+      <path d="m5 27 6-6m-5-3 8 8m13 1-6-6m5-3-8 8M9 19 24 4l5-1-1 5-15 15ZM13 16 4 8 3 3l5 1 8 9m3 3 4 3-4 4-3-4"/>
+      <path d="m4 25 3 3-3 2-2-2Zm24 0-3 3 3 2 2-2Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="coins" viewBox="0 0 32 32">
+      <path d="M2 14v10c0 5 17 6 19 1v-9M2 19c0 5 16 5 19 1" fill="#886233"/>
+      <ellipse cx="11" cy="14" rx="9" ry="3.8" fill="#c69a55"/>
+      <circle cx="21" cy="13" r="9.5" fill="#ad7c38"/><circle cx="21" cy="13" r="6.8"/>
+      <path d="m21 8 3 5-3 5-3-5Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="blade" viewBox="0 0 32 32">
+      <path d="M9 19 24 4l5-1-1 5-15 15M7 17l8 8M10 22l-5 5m7-7L24 8M4 25l3 3-3 2-2-2Z"/>
+    </symbol>
+    <symbol id="book" viewBox="0 0 32 32">
+      <path d="M3 6q6-2 13 3 7-5 13-3v19q-6-2-13 2-7-4-13-2ZM16 9v18M7 11l5 2m-5 3 5 2m13-7-5 2m5 3-5 2"/>
+    </symbol>
+    <symbol id="lock" viewBox="0 0 20 20"><rect x="4" y="9" width="12" height="9" rx="1"/><path d="M6 9V6a4 4 0 0 1 8 0v3m-4 4v2"/></symbol>
+    <g id="frond" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M117 94Q75 97 55 74Q37 54 12 64M85 89Q56 90 44 79M68 85Q50 81 48 71M70 85Q52 72 58 50M88 90Q70 83 71 64M40 77Q35 72 22 75"/>
+      <path d="M45 68Q22 61 24 50Q39 53 45 68ZM52 71Q43 60 49 45Q56 59 52 71ZM59 57Q52 39 64 34Q66 48 59 57ZM75 81Q58 75 63 58Q69 75 75 81ZM70 88Q46 88 43 94Q59 99 70 88ZM92 92Q77 89 66 102Q85 100 92 92ZM35 69Q18 61 12 71Q26 73 35 69Z" fill="currentColor" fill-opacity=".35"/>
+      <path d="m5 62 3 3-3 3-3-3ZM43 39l2 2-2 2-2-2ZM38 86l2 2-2 2-2-2Z" fill="currentColor"/>
+    </g>
+  </defs>
+</svg>
+
+<main>
+  <header>
+    <h1><svg aria-hidden="true"><use href="#tree"/></svg>Развитие</h1>
+    <div class="classes" role="group" aria-label="Класс Арины">
+      <span>Класс</span>
+      <button data-class="Рыцарь" data-hint="Рыцарь · защита. Очки хранятся отдельно для каждого класса."><svg aria-hidden="true"><use href="#shield"/></svg>Рыцарь</button>
+      <button data-class="Мечница" data-hint="Мечница · атака. Очки хранятся отдельно для каждого класса."><svg aria-hidden="true"><use href="#swords"/></svg>Мечница</button>
+    </div>
+    <div class="gold" data-hint="Общее золото Арины"><svg aria-hidden="true"><use href="#coins"/></svg><span class="sr">Золото</span><span id="gold"></span></div>
+  </header>
+
+  <aside aria-label="Герой">
+    <div class="portrait">
+      <div class="painting"><img src="sketches/art/squad.png" alt="" draggable="false"></div>
+      <div class="name"><h2>Арина</h2><p id="identity"></p></div>
+    </div>
+    <nav aria-label="Настройки класса">
+      <button id="level" data-hint="Предел класса зависит от пройденных глав. За каждый новый уровень вы получите два очка.">
+        <svg aria-hidden="true"><use href="#tree"/></svg><span>Рост класса<small id="levelInfo"></small></span>
+      </button>
+      <button id="weapon" data-hint="Владение оружием усиливает только подходящие характеристики.">
+        <svg aria-hidden="true"><use href="#blade"/></svg><span>Оружие<small id="weaponInfo"></small></span>
+      </button>
+      <button id="mentor" data-hint="Наставник за золото вернёт вложенные очки выбранного класса.">
+        <svg aria-hidden="true"><use href="#book"/></svg><span>Наставник<small id="price"></small></span>
+      </button>
+    </nav>
+  </aside>
+
+  <section id="catalog" aria-label="Характеристики">
+    <div id="rows" role="group" aria-label="Выберите характеристику"></div>
+    <button id="next"></button>
+  </section>
+
+  <section id="detail" aria-labelledby="statName">
+    <div class="pool" data-hint="Свободно сейчас и всего получено за уровни этого класса.">
+      <span>Свободные очки</span><span><b id="free"></b> <span id="budget"></span></span>
+    </div>
+    <div class="about">
+      <div class="ornament">
+        <svg viewBox="0 0 244 122" aria-hidden="true" class="wings">
+          <use href="#frond"/><use href="#frond" transform="translate(244 0) scale(-1 1)"/>
+          <path d="M122 4 179 61 122 118 65 61Z" fill="#0b201f"/>
+          <path d="m122 11 50 50-50 50-50-50Z" stroke-dasharray="2 3"/>
+          <circle cx="122" cy="61" r="43" fill="#132f2d"/>
+          <circle cx="122" cy="61" r="39"/>
+          <path d="m122 1 5 10-5 4-5-4Zm0 120 5-10-5-4-5 4ZM62 61l7-3 3 3-3 3Zm120 0-7-3-3 3 3 3Z" fill="currentColor"/>
+        </svg>
+        <svg id="largeIcon" viewBox="0 0 28 28" aria-hidden="true"></svg>
+      </div>
+      <div class="title"><h2 id="statName"></h2><strong id="total"></strong></div>
+      <p id="effect"></p>
+      <p id="meaning"></p>
+    </div>
+    <div class="parts">
+      <span>Класс<b id="base"></b></span>
+      <span>Оружие<b id="skill"></b></span>
+      <span>Мои очки<b id="spent"></b></span>
+    </div>
+    <div class="edit">
+      <div class="preview"><span id="forecastLabel"></span><strong id="forecast"></strong></div>
+      <div class="step">
+        <button id="minus" aria-label="Убрать одно новое очко" data-hint="Убрать одно новое очко. Удерживайте для повтора.">−</button>
+        <span id="added"></span>
+        <button id="plus" aria-label="Добавить одно очко" data-hint="Добавить одно очко. Удерживайте для повтора.">+</button>
+      </div>
+      <div class="actions">
+        <button id="undo" class="gl-btn">Отменить</button>
+        <button id="apply" class="gl-btn gl-primary">Применить</button>
+      </div>
+    </div>
+  </section>
+  <div id="status" role="status" class="sr"></div>
+</main>
+
+<dialog id="panel" class="gl-panel" aria-labelledby="dialogTitle">
+  <div class="gl-head">
+    <h2 id="dialogTitle"></h2>
+    <button class="gl-close" aria-label="Закрыть" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14m0-14L5 19"/></svg></button>
+  </div>
+  <div id="content" role="region" aria-labelledby="dialogTitle"></div>
+  <div class="gl-actions" id="actions">
+    <button class="gl-btn" id="back">Назад</button>
+    <button class="gl-btn gl-primary" id="accept">Подтвердить</button>
+  </div>
+</dialog>
+<script src="sketches/ui/dialog.js"></script>
+<script src="balance/gear-path.js"></script>
+<script src="balance/attributes.js"></script>
+<script src="balance/levels.js"></script>
+<script src="balance/training.js"></script>
+<script src="sketches/ui/hints.js"></script>
+<script src="balance/growth-ui.js"></script>
+</body>
+</html>

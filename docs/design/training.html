@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Арина · Развитие героя</title>
+  <link rel="stylesheet" href="sketches/ui/guild.css">
+  <link rel="stylesheet" href="balance/training.css">
+</head>
+<body>
+<svg class="defs" aria-hidden="true" width="0" height="0">
+  <defs>
+    <linearGradient id="brass" x2=".35" y2="1"><stop stop-color="#fff3ba"/><stop offset=".52" stop-color="#eeb762"/><stop offset="1" stop-color="#a97335"/></linearGradient>
+    <symbol id="crest" viewBox="0 0 48 52">
+      <path d="M24 2 Q32 9 44 9 L42 28Q40 40 24 50 Q8 40 6 28L4 9Q16 9 24 2Z" fill="#204554" stroke="url(#brass)" stroke-width="2"/>
+      <path d="M24 6Q30 11 40 12L38 27Q36 38 24 45Q12 38 10 27L8 12Q18 11 24 6Z" fill="#102835" stroke="#c19258"/>
+      <path d="M24 8 28 20 38 23 28 26 24 42 20 26 10 23 20 20Z" fill="url(#brass)"/>
+      <path d="M24 17 26 23 24 30 22 23Z" fill="#fdf5db"/>
+    </symbol>
+    <linearGradient id="steel" x2="1" y2=".6"><stop stop-color="#f8feff"/><stop offset=".47" stop-color="#b9e2f0"/><stop offset=".52" stop-color="#618da9"/><stop offset="1" stop-color="#deedff"/></linearGradient>
+    <symbol id="tower" viewBox="0 0 44 44">
+      <path d="M22 2 40 8 38 24Q35 35 22 42 9 35 6 24L4 8Z" fill="#153d55" stroke="url(#brass)" stroke-width="2"/>
+      <path d="m22 6 14 5-2 12q-1 7-12 15Z" fill="#367089"/>
+      <path d="M22 7v29M8 16h28" fill="none" stroke="#90cedb" stroke-width="2"/>
+      <path d="m22 8 3 10 8 2-8 3-3 10-3-10-8-3 8-2Z" fill="url(#brass)" stroke="#654726"/>
+      <circle cx="22" cy="20" r="2" fill="#fff5c3"/>
+    </symbol>
+    <g id="blade">
+      <path d="m12 6 5-5 5 5-2 22h-6Z" fill="url(#steel)" stroke="#9fc6de" stroke-width="1.2"/>
+      <path d="M17 3v23" stroke="#718fa0" stroke-width="1.5"/>
+      <path d="M8 25q9 4 18 0v5l-7 1v8h-4v-8l-7-1Z" fill="url(#brass)" stroke="#523123"/>
+      <circle cx="17" cy="39" r="3" fill="url(#brass)"/>
+    </g>
+    <symbol id="twins" viewBox="0 0 44 44"><use href="#blade" transform="translate(5 0) rotate(-44 17 21)"/><use href="#blade" transform="translate(5 0) rotate(44 17 21)"/></symbol>
+    <symbol id="ward" viewBox="0 0 32 32"><path d="m16 2 12 6-2 11-10 11L6 19 4 8Zm0 5 2 6 6 2-6 2-2 6-2-6-6-2 6-2Z"/></symbol>
+    <symbol id="lock" viewBox="0 0 32 32"><rect x="5" y="13" width="22" height="16" rx="3"/><path d="M9 13V9a7 7 0 1 1 14 0v4M16 19v4"/><circle cx="16" cy="19" r="1"/></symbol>
+    <symbol id="hour" viewBox="0 0 32 32"><path d="M6 3h20M6 29h20M9 4v5l14 14v5M23 4v5L9 23v5M12 9h8M12 25l4-4 4 4"/></symbol>
+    <symbol id="burst" viewBox="0 0 32 32"><path d="m19 2-15 17 10-1-2 12 16-18-11 2Z"/></symbol>
+    <symbol id="crown" viewBox="0 0 32 32"><path d="M5 22 2 8l8 6 6-11 6 11 8-6-3 14ZM6 27h20M16 13v5"/></symbol>
+    <symbol id="coin" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="url(#brass)" stroke="#ffdf91"/><circle cx="16" cy="16" r="11" stroke="#8c5422" fill="#ba782e"/><path d="m16 6 3 6 5 4-5 3-3 7-3-7-5-3 5-4Z" fill="#ffe398"/></symbol>
+    <symbol id="book" viewBox="0 0 32 32"><path d="M16 9Q10 5 3 6v19q8-1 13 3 5-4 13-3V6q-7-1-13 3v19M7 11l5 1M7 16l5 1M20 12l5-1M20 17l5-1"/></symbol>
+    <symbol id="sword" viewBox="0 0 32 32"><path d="M9 19 24 4l5-1-1 6-15 14M5 16l11 11M11 21l-7 7M7 29l-4-4M14 18 24 8"/></symbol>
+    <symbol id="star" viewBox="0 0 32 32"><path d="M16 2 19 12 30 16 19 19 16 30 13 19 2 16 13 12ZM6 6l3 3m17-3-3 3M6 26l3-3m17 3-3-3"/></symbol>
+    <symbol id="flame" viewBox="0 0 32 32"><path d="M16 29C2 29 4 15 11 11c0 3 2 4 2 4s6-7 2-13c11 5 17 27 1 27Zm0 0c-6-3-1-8 2-12 2 4 5 10-2 12Z"/></symbol>
+    <symbol id="target" viewBox="0 0 32 32"><circle cx="15" cy="17" r="12"/><circle cx="15" cy="17" r="6"/><path d="m14 18 14-15m-4 0v5h5"/></symbol>
+    <symbol id="luck" viewBox="0 0 32 32"><path d="M16 16C-3 15 4 3 10 8c0-7 12-7 12 0 7-5 13 7-6 8Zm0 0C3 31-4 18 6 14m10 2c13 15 20 2 10-2M16 16q0 8-5 13"/></symbol>
+    <symbol id="heart" viewBox="0 0 32 32"><path d="M16 28 5 17C-2 7 11 1 16 10c6-9 18-3 11 7ZM5 16h6l3-4 4 8 3-4h6"/></symbol>
+    <symbol id="shield" viewBox="0 0 32 32"><path d="M16 2 28 7l-2 12-10 11L6 19 4 7Zm0 1v25M5 12h22"/></symbol>
+    <symbol id="eye" viewBox="0 0 32 32"><path d="M2 16Q16-2 30 16 16 34 2 16Z"/><circle cx="16" cy="16" r="5"/><path d="M16 2v3m-9 0 2 3m16-3-2 3"/></symbol>
+    <symbol id="drop" viewBox="0 0 32 32"><path d="M16 2C14 9 6 13 6 20a10 10 0 0 0 20 0c0-7-8-11-10-18ZM11 19q-1 4 4 6"/></symbol>
+    <symbol id="leaf" viewBox="0 0 32 32"><path d="M7 24C-2 7 19 9 28 3c-1 12-3 27-21 21Zm-4 5 18-17M12 20l1-6m4 2h5"/></symbol>
+  </defs>
+</svg>
+<main id="training">
+  <header>
+    <h1><svg aria-hidden="true"><use href="#crest"/></svg>Развитие</h1>
+    <nav aria-label="Класс Арины">
+      <span class="classLabel">Класс</span>
+      <button data-class="Рыцарь" aria-pressed="true"><svg aria-hidden="true"><use href="#tower"/></svg>Рыцарь</button>
+      <button data-class="Мечница" aria-pressed="false"><svg aria-hidden="true"><use href="#twins"/></svg>Мечница</button>
+    </nav>
+    <div class="purse"><svg aria-hidden="true"><use href="#coin"/></svg><span class="sr">Золото</span><strong id="gold"></strong></div>
+  </header>
+  <div id="body">
+    <section class="hero" aria-label="Арина">
+      <div class="portrait">
+        <div class="art"><img src="sketches/art/squad.png" alt=""></div>
+        <div class="identity"><h2>Арина</h2><p id="subtitle"></p><div id="role"></div></div>
+      </div>
+      <div class="sources">
+        <button id="level" aria-haspopup="dialog">
+          <svg class="line" aria-hidden="true"><use href="#book"/></svg>
+          <span><b>Рост класса</b><small id="levelHint"></small></span><i>›</i>
+        </button>
+        <button id="weapon" aria-haspopup="dialog">
+          <svg class="line" aria-hidden="true"><use href="#sword"/></svg>
+          <span><b id="activeWeapon"></b><small id="weaponXP"></small></span><i>›</i>
+        </button>
+      </div>
+    </section>
+    <section class="stats" aria-labelledby="statsTitle">
+      <div class="summary">
+        <h2 class="sr" id="statsTitle">Характеристики</h2>
+        <div class="sections" role="tablist" aria-label="Характеристики">
+          <button role="tab" id="basic" aria-controls="rows" aria-selected="true">Основные</button>
+          <button role="tab" id="advanced" aria-controls="rows" aria-selected="false" tabindex="-1">За уровни <span id="opened"></span></button>
+        </div>
+        <div id="remaining" aria-live="polite"></div>
+      </div>
+      <div id="legend" class="legend grid" aria-hidden="true">
+        <span>Эффект</span><span>От класса</span><span>Владение</span><span>Вложено</span><span>Итог</span><span></span>
+      </div>
+      <div id="rows" role="tabpanel" aria-labelledby="basic"></div>
+    </section>
+  </div>
+  <footer>
+    <button id="teacher" class="gl-btn" aria-haspopup="dialog">
+      <svg class="line" aria-hidden="true"><use href="#book"/></svg>К наставнику
+    </button>
+    <p id="notice" role="status"></p>
+    <div class="controls">
+      <button class="gl-btn" id="cancel" disabled>Отменить</button>
+      <button class="gl-btn gl-primary" id="confirm" aria-haspopup="dialog" disabled>Применить</button>
+    </div>
+  </footer>
+</main>
+<dialog id="panel" class="gl-panel" aria-labelledby="dialogTitle">
+  <div class="gl-head">
+    <h2 id="dialogTitle"></h2>
+    <button class="gl-close" aria-label="Закрыть" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14m0-14L5 19"/></svg></button>
+  </div>
+  <div id="content" role="region" aria-labelledby="dialogTitle"></div>
+  <div class="gl-actions" id="actions">
+    <button class="gl-btn" id="back">Назад</button>
+    <button class="gl-btn gl-primary" id="accept">Подтвердить</button>
+  </div>
+</dialog>
+<script src="sketches/ui/dialog.js"></script>
+<script src="balance/gear-path.js"></script>
+<script src="balance/attributes.js"></script>
+<script src="balance/levels.js"></script>
+<script src="balance/training.js"></script>
+<script src="balance/training-ui.js"></script>
+<script src="sketches/ui/hints.js"></script>
+</body></html>

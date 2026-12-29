@@ -1,0 +1,272 @@
+/* #type — один и тот же лист. Заголовки и числа выровнены независимо. */
+body[data-type]{
+ --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+ --head:Georgia,"Times New Roman",serif;
+ --digits:"tnum" 1,"lnum" 1,"kern" 1;
+ font:400 16px/1.35 var(--sans)
+}
+body[data-type] main,body[data-type] #gearTip{font-variant-numeric:tabular-nums lining-nums;font-feature-settings:var(--digits);font-synthesis:none}
+body[data-type] :is(button,b,strong,small,em,i){font-variant-numeric:tabular-nums lining-nums;font-feature-settings:var(--digits)}
+body[data-type] :is(header,footer){background:linear-gradient(112deg,#18313c,#0c212d 60%,#0a1a24)}
+body[data-type] .collection{background:#10232c}
+body[data-type] .inspect{background:linear-gradient(145deg,#102833,#091923)}
+body[data-type] .suit[aria-pressed=true]{border-color:#799b96;background:linear-gradient(135deg,#173b41,#142c34)}
+body[data-type] .piece[aria-pressed=true]{background:#253d46}
+body[data-type] header h1{font:500 clamp(23px,2.4vw,32px)/1.12 var(--head);letter-spacing:-.25px}
+body[data-type] nav button{font:600 16px/1.25 var(--sans)}
+body[data-type] header #undo{font-size:15px;min-height:36px}
+body[data-type] .top h2,body[data-type] .heroName{font:500 22px/1.18 var(--head)}
+body[data-type] .collection .top{align-items:baseline}
+body[data-type] .collection #size{font-size:14px}
+body[data-type] .entry{font:600 16px/1.2 var(--sans)}
+body[data-type] .entry small{font-size:13px;font-weight:400;line-height:1.35}
+body[data-type] .suit b{font:600 14px/1.25 var(--sans)}
+body[data-type] .suit{padding-inline:6px;column-gap:6px;align-items:center}
+body[data-type] .piece,body[data-type] .slot{font:500 13px/1.19 var(--sans);gap:4px}
+body[data-type] #forecast h3{font:550 18px/1.15 var(--head)}
+body[data-type] #forecast .fam{display:flex;justify-content:space-between;align-items:baseline;gap:2px;color:#f8eddb}
+body[data-type] #forecast .fam em{margin:0;font-size:14px;white-space:nowrap}
+body[data-type] #results strong{font:600 clamp(16px,1.52vw,22px)/1.22 var(--sans)}
+body[data-type] #results span{font:450 14px/1.25 var(--sans)}
+body[data-type] .trial b{font:500 20px/1.25 var(--head)}
+body[data-type] #gearTip{
+ --accent:#f1c97e;--ink:#fff1d7;--secondary:#d7cdbf;--dormant:#b7b3ae;
+ --on:#ffe1a0;--live:#5a3d1c;--rule:#9c84545e;
+ background:radial-gradient(ellipse at 5% 0%,#3b3024,transparent 58%),linear-gradient(145deg,#201c1a,#100f11 90%);
+ padding:20px 17px 15px;font:400 15px/1.35 var(--sans);font-feature-settings:var(--digits);text-align:left;
+ border-color:#efc079;--t:14px}
+body[data-type] .tipTop{align-items:center;gap:12px;padding:0 20px 0 1px;margin:0 0 13px}
+body[data-type] .tipTop .glyph{width:50px;height:50px;flex-shrink:0;max-height:none}
+body[data-type] #itemName{display:block;color:#ffdd97;font:500 23px/1.17 var(--head);letter-spacing:0}
+body[data-type] .tipTop small{display:block;font:400 var(--t)/1.26 var(--sans);margin-top:3px}
+body[data-type] .tipStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:0;padding:11px 0}
+body[data-type] .tipStats:has(span:only-child){grid-template-columns:1fr}
+body[data-type] .tipStats span{display:flex;flex-direction:column;justify-content:center;align-items:center;font:400 var(--t)/1.3 var(--sans);gap:4px}
+body[data-type] .tipStats strong{font:650 22px/1.15 var(--sans);letter-spacing:.1px;font-feature-settings:var(--digits)}
+body[data-type] .tipSet{display:grid;grid-template-columns:21px 1fr auto;align-items:center;gap:6px;margin-top:12px}
+body[data-type] .tipSet .badge{width:21px;height:21px}
+body[data-type] .tipSet b{font:500 21px/1.18 var(--head);color:#fff0d6}
+body[data-type] .tipSet span{font:500 var(--t)/1.25 var(--sans);color:#f3e7d4;text-align:right}
+body[data-type] .tipNote{margin:5px 0 10px 0;font:400 var(--t)/1.3 var(--sans)}
+body[data-type] #tipBody .tier{display:grid;grid-template-columns:4.7em 1fr auto;align-items:center;gap:4px;min-height:33px;padding:6px;font:400 var(--t)/1.32 var(--sans);margin-block:3px}
+body[data-type] .tier b{text-align:left;font:600 var(--t)/1.32 var(--sans)}
+body[data-type] #tipBody .tier.active{background:linear-gradient(90deg,#63431f,#43301f);border:0;box-shadow:inset 3px 0 0 #f4c679;color:#ffe1a3;font-weight:600}
+body[data-type] .tier span:last-child{text-align:right}
+body[data-type] .tier.active span:last-child:before{content:'✓';margin-right:5px}
+body[data-type] #tipAction{margin-top:10px;padding-top:9px;font:400 13px/1.25 var(--sans);color:#cfbfaa}
+body[data-type] #tipClose{display:grid;place-items:center;line-height:1;padding:0;right:5px;top:5px;width:32px;height:32px;font:400 24px/1 var(--sans)}
+/* Названия и значения набраны одной гарнитурой, на первом месте цифры. */
+body[data-type="2"]{--head:var(--sans)}
+body[data-type="2"] :is(header h1,.heroName,.top h2,#forecast h3){font-family:var(--sans);font-weight:600;letter-spacing:-.3px}
+body[data-type="2"] .top h2{font-size:20px}
+body[data-type="2"] #itemName{font:650 21px/1.25 var(--sans)}
+body[data-type="2"] .tipSet b{font:600 18px/1.25 var(--sans)}
+body[data-type="2"] .tipStats span{flex-direction:column-reverse;gap:3px}
+body[data-type="2"] .tipStats strong{font:660 23px/1.17 var(--sans);letter-spacing:0}
+body[data-type="2"] .tipSet{margin-top:16px}
+body[data-type="2"] .tipNote{display:none}
+body[data-type="2"] .special+.tipNote{display:block}
+body[data-type="2"] .prize{display:flex;justify-content:space-between;align-items:baseline;gap:3px;padding:7px 0 11px;font-size:var(--t);color:#dacbba}
+body[data-type="2"] .prize b{font:600 16px/1.25 var(--sans);color:#ffda8a}
+body[data-type="2"] #tipBody .tier{border-top:1px solid #ccbb9330;border-radius:0}
+body[data-type="2"] .tier.active span:last-child:before{content:none}
+/* Вещь и комплект читаются сверху вниз, все изменения по правому краю. */
+body[data-type="3"] #itemName{font:600 22px/1.23 var(--head)}
+body[data-type="3"] .tipStats{display:block;text-align:left;padding-block:6px}
+body[data-type="3"] .tipStats>span{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:9px;min-height:27px;border-left:0;padding-block:3px;color:#edded3;font-size:15px}
+body[data-type="3"] .tipStats>span:before{content:'';flex:auto;order:1;height:1px;background:#d6b87d33}
+body[data-type="3"] .tipStats strong{font:600 17px/1.2 var(--sans);order:2}
+body[data-type="3"] .tipSet b{font-weight:600;font-size:19px}
+body[data-type="3"] .tipNote{margin-bottom:9px}
+body[data-type="3"] #tipBody .tier{grid-template-columns:auto 1fr auto;padding:6px 8px;gap:7px}
+body[data-type="3"] .tier span:last-child{text-align:left;order:1}
+body[data-type="3"] .tier.active span:last-child:before{content:none}
+body[data-type="3"] .tier b{order:2;text-align:right;font-size:16px}
+body[data-type="3"] .tier:not(.active) b{font-weight:500}
+body[data-type="3"] #tipBody .tier.active{box-shadow:inset 0 0 0 1px #ebbc675e}
+@container(max-width:267px){
+ body[data-type] .tipStats span{font-size:13px}
+ body[data-type] #tipBody .tier{padding-inline:5px}
+ body[data-type] .tier.active span:last-child:before{content:none}
+ body[data-type] .tipTop .glyph{width:44px;height:44px}
+ body[data-type] .tipTop{gap:9px}
+}
+@container(max-width:225px){
+ body[data-type] .tipStats span{font-size:12px}
+ body[data-type] .tipStats strong{font-size:18px}
+ body[data-type] .tipSet span,body[data-type] #tipBody .tier,body[data-type] .tier b{font-size:12px}
+ body[data-type] .tipSet b{font-size:16px}
+ body[data-type] #tipBody .tier{min-height:26px;padding-inline:3px;grid-template-columns:auto 1fr auto}
+ body[data-type] .tier.active span:last-child{font-size:0}
+ body[data-type] .tier.active span:last-child:before{content:'✓';font-size:15px}
+}
+@media(max-width:940px){
+ body[data-type] .suit{padding-inline:3px;column-gap:3px}
+ body[data-type] .suit b{font-size:12px}
+ body[data-type] .entry{font-size:14px}
+ body[data-type] .entry small{font-size:12px}
+ body[data-type] .side{width:68px}
+ body[data-type] .slot{font-size:12px}
+ body[data-type] .heroName{font-size:19px}
+ body[data-type] #forecast>div{line-height:1.35}
+ body[data-type] #forecast.many>div{line-height:1.25}
+ body[data-type] #forecast.many .columns{margin-bottom:2px}
+}
+@media(max-width:675px),(max-height:610px){
+ body[data-type] #gearTip{padding:14px 12px;--t:13px}
+ body[data-type] .tipTop{margin-bottom:8px}
+ body[data-type] .tipStats{padding-block:6px}
+ body[data-type] .tipStats>span{min-height:22px}
+ body[data-type] .tipSet{margin-top:8px}
+ body[data-type] #tipBody .tier{min-height:26px;padding-block:4px}
+ body[data-type] .tipNote{margin:4px 0 6px}
+ body[data-type] #tipAction{margin-top:6px;padding-top:6px}
+ body[data-type] :is(.entry,.piece,.slot){font-size:12px}
+ body[data-type] .suit{padding-inline:1px}
+ body[data-type] .side{width:58px}
+ body[data-type] #forecast>div,body[data-type] #forecast .fam em{font-size:12px}
+ body[data-type] #forecast h3{font-size:15px}
+ body[data-type] .top h2{font-size:19px}
+ body[data-type] #results strong{font-size:14px}
+ body[data-type] .top h2{line-height:1.15}
+}
+body[data-type] .piece.locked{font-size:13px}
+
+/* В узком окне закреплённая карточка встаёт под вещами вместо
+   повторной расшифровки порогов. Иконки и итог остаются доступны. */
+@media(min-width:576px) and (max-width:940px) and (min-height:510px){
+  body[data-type] #frame:has(>.pinned){
+    grid-template-rows:auto minmax(0,1fr) auto auto;
+    background:linear-gradient(145deg,#102833,#091923)}
+  #frame:has(>.pinned) .hero{grid-row:1/5}
+  #frame:has(>.pinned) .collection{padding:4px 10px;grid-template-rows:auto}
+  #frame:has(>.pinned) :is(.collection .top,.entry small,#levels,#source,#effect){display:none}
+  #frame:has(>.pinned) #families{grid-area:1/1/2/2;grid-auto-rows:34px;gap:3px}
+  #frame:has(>.pinned) #blade{grid-area:1/2/2/3;width:81px;align-self:stretch;
+    flex-direction:column;gap:1px;font-size:12px;padding:2px;line-height:1.13}
+  #frame:has(>.pinned) .seal{width:22px}
+  #frame:has(>.pinned) .suit{padding:1px 3px}
+  #frame:has(>.pinned) .entry{font-size:13px}
+  #frame:has(>.pinned) .inspect{display:contents}
+  #frame:has(>.pinned) :is(#parts,#unique){grid-area:2/2/3/3;padding:4px 12px;gap:1px}
+  #frame:has(>.pinned) .piece .glyph{height:clamp(34px,6.2vh,58px)}
+  #frame:has(>.pinned) .weapon{gap:3px;font-size:13px}
+  #frame:has(>.pinned) .weaponIcon{height:clamp(55px,10vh,120px)}
+  #frame:has(>.pinned) #forecast{grid-area:4/2/5/3;margin:0 12px 5px;height:auto;min-height:86px;border:0}
+  #frame>#gearTip.pinned{position:relative;grid-area:3/2/4/3;min-height:0;
+    padding:11px 12px;margin:6px 12px;--t:13px}
+  .pinned #tipBody:has(.tipSet){display:grid;grid-template-columns:37% minmax(0,1fr);column-gap:10px}
+  .pinned #tipBody:has(.special){display:grid;grid-template-columns:1fr 24%;align-items:center}
+  .pinned #tipBody:has(.special) .tipTop{margin:0}
+  .pinned #tipBody:has(.special) .tipStats{padding:0 20px 0 0;border:0}
+  .pinned #tipBody .special,.pinned #tipBody .special+.tipNote{grid-column:1/-1;margin:4px 0 0}
+  .pinned #tipBody:has(.tipSet) :is(.tipTop,.tipStats,.prize){grid-column:1}
+  .pinned #tipBody:has(.tipSet) .tipTop{grid-row:1/3;gap:6px;padding:0;margin:0}
+  .pinned #tipBody:has(.tipSet) .tipTop .glyph{height:30px;width:30px}
+  .pinned #tipBody #itemName{font-size:17px}
+  .pinned #tipBody .tipTop small{font-size:12px}
+  .pinned #tipBody:has(.tipSet) .tipStats{grid-row:3/5;display:grid;grid-template-columns:1fr;padding-block:4px}
+  .pinned #tipBody:has(.tipSet) .tipStats>span{display:flex;flex-direction:row;justify-content:space-between;border:0;font-size:13px}
+  .pinned #tipBody .tipStats strong{font:600 15px/1.2 var(--sans)}
+  .pinned #tipBody .prize{grid-row:5;margin:3px 0 0;padding:0;align-items:center}
+  .pinned #tipBody .prize span,.pinned #tipBody .tipSet+.tipNote,#frame>.pinned #tipAction{display:none}
+  .pinned #tipBody .prize b{font:550 12px/1.25 var(--sans);text-align:left;color:var(--g)}
+  .pinned #tipBody .prize b:before{content:'Сейчас · '}
+  .pinned #tipBody .tipSet{grid-area:1/2/2/3;margin:0 29px 3px 0;gap:4px}
+  .pinned #tipBody .tipSet b{font-size:17px}
+  .pinned #tipBody .tipSet span{font-size:12px}
+  body[data-type] #frame .pinned .tier{grid-column:2;grid-template-columns:54px auto 1fr;
+    padding:3px 5px;line-height:1.25;min-height:27px;margin:1px 0;font-size:12px}
+  body[data-type] #frame .pinned .tier b{font-size:12px}
+  body[data-type] #frame .pinned .tier br{display:none}
+  body[data-type] #frame .pinned .tier b i{display:inline}
+  body[data-type] #frame .pinned .tier.active span:last-child{font-size:0}
+  body[data-type] #frame .pinned .tier.active span:last-child:before{content:'✓';font-size:15px;margin-right:0}
+}
+@media(min-width:676px) and (max-width:940px) and (min-height:636px) and (max-height:775px){
+  #frame:has(#forecast.many) #families{grid-auto-rows:39px}
+}
+@media(max-width:940px) and (max-height:635px),(max-width:675px){
+  body[data-type] main{grid-template-rows:46px minmax(0,1fr) 53px}
+  body[data-type] nav button{min-height:34px;padding-block:4px}
+  body[data-type] .collection,body[data-type] #frame:has(>.pinned) .collection{
+    grid-template-rows:auto;padding:3px 8px;gap:3px}
+  .collection .top,.entry small,#blade .qualifier{display:none}
+  #frame #families,#frame:has(>.pinned) #families{grid-area:1/1;grid-auto-rows:30px;gap:2px}
+  #frame #blade,#frame:has(>.pinned) #blade{grid-area:1/2;width:54px;padding:1px;
+    flex-direction:column;align-self:stretch;gap:0;line-height:1.2;font-size:12px}
+  #blade>span:last-child:first-letter{text-transform:uppercase}
+  #frame .suit,#frame:has(>.pinned) .suit{padding:1px;column-gap:2px}
+  #frame .seal,#frame:has(>.pinned) .seal{width:18px}
+  #frame .entry,#frame:has(>.pinned) .entry,#frame .suit b{font-size:12px}
+  #frame .inspect,#frame:has(>.pinned) :is(#parts,#unique){padding:3px 8px;gap:2px}
+  #frame .top,#frame .top button{min-height:26px}
+  #frame .top button{padding:2px 8px}
+  #frame .piece{gap:2px}
+  #frame .piece .glyph{height:clamp(34px,7vh,46px);max-height:calc(100% - 18px)}
+  #levels>span{padding:2px 0;grid-template-rows:auto 1fr;gap:0}
+  #levels small{display:none}
+  #levels .on>span:before{content:'✓ '}
+  #levels .gain>span:before{content:'↑ ';color:var(--g)}
+  #levels .future>span:after{content:' · V'}
+  #frame #forecast,#frame:has(>.pinned) #forecast{height:auto;min-height:66px;padding-top:3px}
+  #frame:has(>.pinned) #forecast{margin:0 8px 3px}
+  #frame #forecast>div{line-height:1.22}
+  #frame #forecast .columns{margin-bottom:2px}
+  #frame>#gearTip.pinned{padding:9px 10px;margin:3px 8px}
+  #frame .pinned #tipBody:has(.tipSet){grid-template-columns:37% minmax(0,1fr);column-gap:6px}
+  #frame .pinned #tipBody:has(.tipSet) .tipTop .glyph,.pinned .tipSet .badge{display:none}
+  #frame .pinned #tipBody #itemName{font-size:15px}
+  #frame .pinned #tipBody .tipSet{grid-template-columns:1fr auto;margin-right:25px}
+  #frame .pinned #tipBody .tipSet b{font-size:15px}
+  #frame .pinned #tipBody .tipTop small{margin-top:0}
+  #frame .pinned #tipBody .tipStats{padding-block:2px}
+  #frame .pinned #tipBody .tipStats span{min-height:0;font-size:12px}
+  #frame .pinned #tipBody .tipStats strong{font-size:13px}
+  #frame .pinned #tipBody .prize i{display:block;font-size:0}
+  #frame .pinned #tipBody .tier{grid-template-columns:13px auto 1fr;gap:2px;padding:2px 4px;min-height:20px}
+  #frame .pinned #tipBody .tier span:first-child{display:none}
+  #frame .pinned #tipBody .tier:before{content:attr(data-step)}
+  #frame .pinned #tipBody .tier.active span:last-child:before{font-size:12px}
+  #frame .pinned #tipClose{width:24px;height:24px;font-size:20px}
+  #frame:has(>.pinned) .weaponIcon{height:40px}
+  #frame:has(>.pinned) .weapon{font-size:12px;line-height:1.2;gap:2px}
+  #frame #gearTip:not(.pinned) .tipTop{padding-right:0;margin-bottom:5px}
+  #frame #gearTip:not(.pinned) #itemName{font-size:17px}
+  #frame #gearTip:not(.pinned) .tipTop small{font-size:12px}
+  #frame #gearTip:not(.pinned) .tipSet+.tipNote{display:none}
+  #frame #gearTip:not(.pinned) .tipStats{padding-block:3px}
+  #frame #gearTip:not(.pinned) .prize{margin-top:5px;gap:4px}
+  #frame #gearTip:not(.pinned) .prize b{font-size:13px}
+  #frame #gearTip:not(.pinned) #tipBody .tier{margin-block:2px;padding-block:2px}
+}
+/* В длинном сравнении с открытой карточкой сохраняем названия,
+   счётчики и обе строки вещей. На значки отводим высоту всей строки. */
+@media(min-width:576px) and (max-width:940px) and (max-height:635px){
+  #frame:has(>.pinned):has(.many) #families{grid-template-columns:repeat(6,1fr);grid-auto-rows:36px}
+  #frame:has(>.pinned):has(.many) .suit{display:flex;flex-direction:column;justify-content:center;line-height:1}
+  #frame:has(>.pinned):has(.many) .seal{display:none}
+  #frame:has(>.pinned):has(.many) #blade{min-height:0;width:46px}
+  #frame:has(>.pinned):has(.many) #blade .star{display:none}
+  #frame:has(>.pinned):has(.many) .piece{flex-direction:row;gap:5px}
+  #frame:has(>.pinned):has(.many) .piece .glyph{height:26px;max-height:90%}
+}
+@media(min-width:1440px) and (min-height:820px){
+  body[data-type] .piece{align-self:center;justify-self:center;width:min(100%,108px);height:118px}
+  body[data-type] .suit{align-self:center;height:min(100%,112px)}
+}
+@media(min-width:1500px) and (min-height:820px){
+  body[data-type] .entry{font-size:18px}
+  body[data-type] .entry small,body[data-type] .piece,body[data-type] #levels small{font-size:15px}
+  body[data-type] :is(#size,#levels>span,#levels b,.suit b,#forecast .fam em,#results span){font-size:16px}
+  body[data-type] #forecast>div{font-size:18px}
+  body[data-type] #forecast .columns{font-size:16px}
+  body[data-type] #forecast h3{font-size:20px}
+  body[data-type] .top h2{font-size:24px}
+  body[data-type] #gearTip{--t:16px;font-size:17px}
+  body[data-type] #itemName{font-size:25px}
+  body[data-type] .tipStats strong{font-size:24px}
+  body[data-type] .tipSet b{font-size:23px}
+  body[data-type] .prize,body[data-type] .prize b{font-size:16px}
+  body[data-type] #tipAction{font-size:15px}
+}

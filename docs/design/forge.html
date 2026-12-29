@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кузница · Заточка и редкость</title>
+<link rel="stylesheet" href="balance/forge.css">
+</head><body>
+<svg class="defs" aria-hidden="true" width="0" height="0"><defs>
+  <linearGradient id="alloy" x2=".28" y2="1"><stop stop-color="#fff5c3"/><stop offset=".35" stop-color="#edbf69"/><stop offset=".65" stop-color="#ab6525"/><stop offset="1" stop-color="#f8c56d"/></linearGradient>
+  <symbol id="coin" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="url(#alloy)" stroke="#ffde92"/><circle cx="16" cy="16" r="11.5" stroke="#ffe0a0" fill="#995025"/><path d="M16 5 19 13 25 16 19 19 16 27 13 19 7 16 13 13Z" fill="#ffda85"/><path d="M16 5v11H7l6-3zM16 16h9l-6 3-3 8z" fill="#fff5d6"/></symbol>
+  <symbol id="ingot" viewBox="0 0 32 32"><path d="M1 22 5 12 20 4 28 6 31 16 16 26Z" fill="#95aeb9" stroke="#deffff"/><path d="M1 22 5 12 15 15 16 26Z" fill="#425e6a" stroke="#bad6e1"/><path d="M5 12 20 4 28 6 15 15Z" fill="#e1eff0"/><path d="M16 26 15 15 28 6 31 16Z" fill="#819ca7" stroke="#ccdee6"/></symbol>
+  <symbol id="anvil" viewBox="0 0 48 48"><path d="M2 19h11v-4h30v8c-9 0-12 3-12 7l5 4v4H14v-4l6-4c0-3-3-6-8-6-6 0-8-2-10-5Z" fill="url(#alloy)" stroke="#ffe3a2"/><path d="m18 13 6-7 12 1-3 5H23l-2 2M8 36 27 10" stroke="#d8ae6b" stroke-width="3"/><path d="M15 19h25m-19 6h9m-12 9h15" stroke="#5d3925" stroke-width="2"/></symbol>
+  <symbol id="crest" viewBox="0 0 28 28"><path d="M14 1 17 10 26 14 17 18 14 27 11 18 2 14 11 10Z" fill="url(#alloy)" stroke="#ffe99d"/><path d="M14 8 17 14 14 20 11 14Z" fill="#512c18"/></symbol>
+</defs></svg>
+<main id="shop">
+  <header>
+    <h1><svg aria-hidden="true"><use href="#anvil"/></svg>Кузница</h1>
+    <div class="reserve" aria-label="Запасы">
+      <span><svg aria-hidden="true"><use href="#coin"/></svg><span><small>Золото</small><b id="money"></b></span></span>
+      <span><svg aria-hidden="true"><use href="#ingot"/></svg><span><small>Металл</small><b id="metal"></b></span></span>
+    </div>
+    <button id="restart" data-hint="Начать примерку заново" aria-label="Заново"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 9"/></svg></button>
+  </header>
+  <div class="workshop">
+    <section class="scene" aria-label="Стойка с оружием">
+      <div id="bench">
+        <img class="room" src="sketches/art/forge.png" alt="">
+        <div class="ring" aria-hidden="true"></div>
+        <div class="weapon" id="large"><img src="sketches/art/weapons.png" alt=""></div>
+        <div id="sparks" aria-hidden="true"></div>
+        <button id="timer" hidden data-hint="Помочь кузнецу · убрать секунду" aria-label="Помочь кузнецу, убрать секунду"><strong id="seconds"></strong><small>Помочь · −1 с</small></button>
+      </div>
+      <template id="weapon-template"><span class="weapon" aria-hidden="true"><img src="sketches/art/weapons.png" alt=""></span><span class="caption"></span></template>
+      <div class="rack" role="group" aria-label="Выбрать клинок"></div>
+    </section>
+    <section class="details" aria-labelledby="name">
+      <div class="identity">
+        <div class="pair"><div id="kind"></div><span class="source" id="source"></span></div>
+        <h2 id="name"></h2>
+        <p id="nature"></p>
+      </div>
+      <div class="middle">
+        <div id="actions" role="group" aria-label="Работы кузнеца">
+          <button data-op="точить">Заточка</button><button data-op="редкость">Редкость</button>
+        </div>
+        <h3 id="mode"></h3>
+        <div id="changes"></div>
+        <div id="limit"></div>
+        <p id="chance"></p>
+      </div>
+      <div class="cost">
+        <div id="bill" class="pair"></div>
+        <button id="go" class="primary"></button>
+        <output id="feedback" aria-live="polite"></output>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog id="ask" aria-labelledby="question" aria-describedby="reason cost">
+  <div class="pair"><h2 id="question"></h2><button class="dismiss" aria-label="Закрыть">×</button></div>
+  <p id="reason"></p>
+  <p id="cost"></p>
+  <div class="buttons"><button id="cancel" autofocus>Отмена</button><button id="accept" class="primary"></button></div>
+</dialog>
+<script src="balance/smithing.js"></script>
+<script src="sketches/ui/hints.js"></script>
+<script src="balance/forge.js"></script>
+</body></html>

@@ -1,0 +1,198 @@
+/* #looks — пять оформлений на тех же предметах. */
+#looks{display:flex;align-items:center;justify-content:center;gap:6px;max-width:1440px;height:48px;margin:auto;padding:5px 8px;background:#070c12;border-bottom:1px solid #131f2a}
+#looks button{flex:1;max-width:176px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;min-height:36px;font-weight:550;padding:4px 2px;background:#111a23;color:#c5cfdb;border:1px solid #293540;border-radius:4px}
+#looks button b{font:600 15px var(--serif);color:#e6be7b}
+#looks button[aria-pressed=true]{color:#201408;background:linear-gradient(115deg,#ffeac1,#deb674);border-color:#ffe9b8}
+#looks button[aria-pressed=true] b{color:#623c11}
+#looks button:hover{border-color:#ddb97a}
+body[data-skin] #looks+main{height:clamp(462px,100dvh - 48px,1100px);grid-template-rows:clamp(45px,8vh,70px) minmax(0,1fr) clamp(55px,9vh,84px)}
+body[data-skin] nav button{padding-block:7px;min-height:36px}
+body[data-skin] .slot .glyph{height:clamp(27px,calc((min(100vh,960px) - 350px)/8),72px)}
+body[data-skin] .suit:not([aria-pressed=true]) .entry,body[data-skin] .fam{color:var(--text)}
+body[data-skin] .hero,body[data-skin] .collection,body[data-skin] .inspect{transition:filter .15s}
+body[data-skin]:has(#gearTip:not([hidden],.pinned)) :is(.hero,.collection,.inspect){filter:saturate(.82) brightness(.88)}
+body[data-skin] .entry{color:var(--text)}
+body[data-skin] .piece:has([data-part]),body[data-skin] [aria-expanded=true] .glyph{outline:2px solid #ffe6a1;outline-offset:3px;box-shadow:0 0 16px #fbb86277}
+body[data-skin] [aria-expanded=true]:focus-visible{outline:0}
+body[data-skin] #gearTip{
+ --card:#14161a;--ink:#ffebc4;--accent:#f6cb81;--secondary:#c8c3b9;--dormant:#b7b6b5;--rule:#ffffff24;--on:#ffdd97;--live:#523d21;
+ --muted:var(--secondary);--hair:var(--rule);--text:var(--ink);--g:var(--accent);--good:var(--ink);
+ color:var(--ink);background:var(--card);border:1px solid var(--accent);border-radius:4px;
+ box-shadow:0 0 0 3px #09090df5,0 12px 35px #000b;line-height:1.22;
+ padding:15px 15px 10px;scrollbar-color:var(--secondary) transparent;isolation:isolate
+}
+body[data-skin] #itemName{color:var(--ink);font:500 24px/1.03 var(--serif)}
+body[data-skin] .tipTop{margin-bottom:13px;padding-right:24px;gap:12px}
+body[data-skin] .tipTop .glyph{height:54px;width:54px;border-color:var(--accent)}
+body[data-skin] .tipTop small{font-size:13px;color:var(--secondary);margin-top:5px}
+body[data-skin] .tipTop .badge{display:none}
+body[data-skin] .tipStats{padding-block:10px}
+body[data-skin] .tipStats>span{flex:1;line-height:1.18}
+body[data-skin] .tipStats>span+span{border-left:1px solid var(--rule)}
+body[data-skin] .tipStats strong{font:600 24px/1.25 var(--serif);color:var(--ink)}
+body[data-skin] .tipSet{margin-top:12px;color:var(--accent)}
+body[data-skin] .tipSet span,.tipSet b{color:var(--ink)}
+body[data-skin] .tipNote{margin:4px 0 10px;color:var(--secondary)}
+body[data-skin] .tier{padding:7px 8px;color:var(--dormant)}
+body[data-skin] .tier.active{background:var(--live);color:var(--on)}
+body[data-skin] .tier b{text-align:center}
+body[data-skin] #tipAction{margin-top:10px;padding-top:8px;border-top:1px solid var(--rule)}
+body[data-skin] #tipClose{color:var(--accent);height:34px;width:34px;right:4px;top:3px}
+body[data-skin] .prize{display:none}
+body[data-skin] .special{color:var(--accent)}
+/* 1. Чёрная эмаль с двойным кантом. Золотом отмечены все действующие пороги. */
+body[data-skin="1"] #gearTip{
+ --card:radial-gradient(ellipse at 5% 0%,#393128,transparent 58%),linear-gradient(152deg,#1d1b1b,#100f11 90%);
+ --rule:#f6cc8442;--secondary:#d2c8b7;--dormant:#aba7a3;--accent:#f6cf83;
+ border-radius:2px;padding:20px 17px 14px;box-shadow:0 0 0 3px #100d0b,0 12px 30px #000e,inset 0 0 0 4px #181613,inset 0 0 0 5px #ab8a4c85}
+body[data-skin="1"] #gearTip:before,body[data-skin="1"] #gearTip:after{content:'';position:absolute;inset:auto 11% 1px;height:7px;background:linear-gradient(90deg,transparent 5%,#fbd99b 48%,#ffedcd,#fbd99b 52%,transparent 95%);clip-path:polygon(0 42%,47% 42%,50% 0,53% 42%,100% 42%,100% 58%,53% 58%,50% 100%,47% 58%,0 58%);pointer-events:none}
+body[data-skin="1"] #gearTip:after{top:1px;bottom:auto}
+body[data-skin="1"] #itemName{color:#ffdc91}
+body[data-skin="1"] .tier.active{background:linear-gradient(90deg,#65421f,#46331e);border-left:3px solid #ffd47c;padding-left:5px}
+body[data-skin="1"] .tipTop .glyph{background:radial-gradient(#5c4630,#17100e);box-shadow:inset 0 0 0 3px #1c120d}
+body[data-skin="1"] .tipStats strong{color:#fff3dd}
+body[data-skin="1"] .tipSet .badge{color:#f8cf82}
+/* 2. Светлый лист с печатью и числовой колонкой. */
+body[data-skin="2"] #gearTip{
+ --ink:#2c1c12;--card:radial-gradient(ellipse at 50% 38%,#fff5d9,#efdeb8 72%,#ccb084);
+ --secondary:#5d4c36;--rule:#8055234a;--dormant:#635d54;--accent:#763b20;--on:#fff9de;--live:#245947;
+ padding:19px 19px 14px;border:1px solid #fbe0ad;border-radius:3px;
+ box-shadow:0 0 0 3px #4c2714,0 12px 28px #000b,inset 0 0 0 5px #d6b985,inset 0 0 0 6px #92703f}
+body[data-skin="2"] #gearTip:before{content:'';pointer-events:none;position:absolute;inset:8px;z-index:-1;background:repeating-linear-gradient(2deg,#502b0504 0px,transparent 1px 3px),radial-gradient(#6f461009 .5px,transparent .8px) 0 0/3px 4px}
+body[data-skin="2"] .tipTop .glyph{border-radius:50%;background:radial-gradient(ellipse at 40% 40%,#ae492e,#5f140d);border:2px solid #7d3326;box-shadow:0 1px 1px #fff9d8,0 3px 4px #7f553b52,inset 0 0 0 2px #c47445}
+body[data-skin="2"] .tipStats{display:block;padding:6px 0}
+body[data-skin="2"] .tipStats>span{display:flex;gap:8px;align-items:center;line-height:1.3;border:0;color:#433222;font-size:15px}
+body[data-skin="2"] .tipStats>span:before{content:'';height:5px;flex:auto;border-bottom:1px dotted #75563680;order:1}
+body[data-skin="2"] .tipStats strong{order:2;font:650 17px/1.5 -apple-system,sans-serif}
+body[data-skin="2"] #itemName,body[data-skin="2"] .tipSet b{font-weight:bold;color:#502716}
+body[data-skin="2"] .tier.active{border-radius:1px;box-shadow:0 0 0 1px #36694f}
+body[data-skin="2"] .tipSet .badge{color:#245947}
+body[data-skin="2"] #tipClose:hover{background:#985f2336;color:#421805}
+body[data-skin="2"] #tipClose:focus-visible{outline-color:#602d19}
+/* 3. Холодная сталь, свойства и вертикальная шкала. */
+body[data-skin="3"] #gearTip{
+ --card:linear-gradient(135deg,#232e43 0%,#111624 68%);--ink:#f2f6ff;--secondary:#c4cde1;--rule:#9abfff4a;--accent:#a9cfff;
+ --dormant:#a8b2c7;--on:#14283a;--live:linear-gradient(100deg,#b3e8fa,#94c3ff);border-radius:12px;
+ box-shadow:0 0 0 3px #070d18,0 16px 34px #020711cb,inset 0 2px 9px #bcd7ff30}
+body[data-skin="3"] #itemName{font:640 21px/1.12 -apple-system,sans-serif}
+body[data-skin="3"] .tipSet b{font:630 18px -apple-system,sans-serif}
+body[data-skin="3"] .tipTop .glyph{transform:rotate(-6deg);border-radius:9px;background:linear-gradient(130deg,#465978,#151d2b)}
+body[data-skin="3"] .tipStats{border:0;gap:5px;padding:0}
+body[data-skin="3"] .tipStats>span{background:#080e1a9c;display:flex;flex-direction:column-reverse;gap:2px;padding:8px 0;border:1px solid #9abfff33;border-radius:6px}
+body[data-skin="3"] .tipStats strong{font:650 21px/1.16 -apple-system,sans-serif}
+body[data-skin="3"] .tipSet{border-top:1px solid var(--rule);padding-top:12px}
+body[data-skin="3"] .tier{position:relative;margin:1px 0 1px 21px;padding:8px 6px}
+body[data-skin="3"] .tier:before{content:'';position:absolute;width:8px;height:8px;left:-18px;border:1px solid #95abcf;border-radius:50%;background:#172036;z-index:2}
+body[data-skin="3"] .tier:not(:last-child):after{content:'';position:absolute;width:1px;height:103%;left:-14px;top:50%;background:#526486;z-index:1}
+body[data-skin="3"] .tier.active:before{background:#a2e8ff;box-shadow:0 0 10px #8dcaff;border-color:#def8ff}
+/* 4. Знамя над тёмным деревом. Текущий эффект вынесен из списка. */
+body[data-skin="4"] #gearTip{
+ --card:linear-gradient(150deg,#352021 8%,#21151b 60%,#1d1519);--ink:#fff5e3;--accent:#ffd587;--secondary:#e0caba;--dormant:#c2b9b9;--rule:#e5b67544;
+ --on:#281804;--live:#f1ce8e;--gap:15px;
+ padding:var(--gap);border:1px solid #d59c5a;border-radius:4px;
+ box-shadow:0 12px 30px #000d,0 0 0 3px #201218,inset 0 0 0 3px #45302b}
+body[data-skin="4"] .tipTop{
+ background:linear-gradient(110deg,#3b0f17dd,#a02e37af 54%,#440e1bad),repeating-linear-gradient(45deg,#78222c 0 1px,#621724 2px 6px);
+ border-bottom:2px solid #b8854d;flex-direction:column;text-align:center;padding:11px 26px;gap:6px;
+ margin:calc(-1 * var(--gap)) calc(-1 * var(--gap)) 8px;position:relative}
+body[data-skin="4"] .tipTop:before,body[data-skin="4"] .tipTop:after{content:'';position:absolute;top:0;bottom:0;left:15%;width:7px;transform:skewX(8deg);border-inline:1px solid #efbc6a80}
+body[data-skin="4"] .tipTop:after{left:auto;right:15%;transform:skewX(-8deg)}
+body[data-skin="4"] .tipTop small{color:#ffe0bf;margin:2px 0 0}
+body[data-skin="4"] .tipTop .glyph{background:radial-gradient(#734332,#2f1920);border-radius:50%;box-shadow:0 2px 5px #100a0ba8,inset 0 0 0 3px #41202a;outline:1px solid #facc7370;outline-offset:3px}
+body[data-skin="4"] .tipStats{padding:3px 0 7px;border-top:0}
+body[data-skin="4"] .tipStats strong{font-size:21px}
+body[data-skin="4"] .tipSet{margin-top:9px}
+body[data-skin="4"] .tipNote{display:none}
+body[data-skin="4"] .special+.tipNote{display:block}
+body[data-skin="4"] .prize{display:flex;justify-content:space-between;align-items:center;margin:8px 0 9px;color:#ffdd97;font-weight:600;gap:4px;font-size:14px}
+body[data-skin="4"] .prize b{font:600 19px var(--serif)}
+body[data-skin="4"] .tier.active{border-left:2px solid #ffeaac}
+body[data-skin="4"] .tier b{font-size:17px}
+body[data-skin="4"] #tipAction{margin-top:6px}
+/* 5. Вместо плавающей карточки — лист свойств в колонке. */
+body[data-skin="5"] #gearTip{
+ --card:linear-gradient(180deg,#233636,#132527 48%,#101b1f);--accent:#97e3c9;--secondary:#cddee0;--dormant:#adbcbc;--ink:#f7fcfc;
+ --on:#9ef3ce;--live:#224737;--rule:#b6e1d536;
+ border-radius:0;border-color:#94b1ac;box-shadow:0 0 0 3px #0e201f,0 10px 24px #0008,inset 4px 0 #91c9bc;
+ padding:23px 17px 14px 21px}
+body[data-skin="5"] .tipTop{padding-right:17px}
+body[data-skin="5"] .tipTop .glyph{width:63px;height:63px;border:1px solid #9dbbb4}
+body[data-skin="5"] .tipSet{padding:0 0 8px}
+body[data-skin="5"] .tipNote{display:none}
+body[data-skin="5"] .special+.tipNote{display:block}
+body[data-skin="5"] .prize{background:#091519;color:#c0d7d2;border-left:3px solid #98e3be;display:flex;align-items:center;justify-content:space-between;gap:3px;padding:12px 10px;margin-bottom:8px;font-size:14px}
+body[data-skin="5"] .prize b{color:#9ff4ce;font:600 19px var(--serif)}
+body[data-skin="5"] .tipStats{display:grid;grid-template-columns:1fr;gap:1px;padding:7px 0}
+body[data-skin="5"] .tipStats>span{border:0;display:flex;align-items:center;justify-content:space-between;font-size:15px;color:#e3ebeb}
+body[data-skin="5"] .tipStats strong{font:600 18px/1.5 -apple-system,sans-serif}
+body[data-skin="5"] .tier{padding:9px 5px}
+body[data-skin="5"] .hero:has([aria-expanded=true]),body[data-skin="5"] .inspect:has([aria-expanded=true]){filter:none}
+body[data-skin="5"] main:has(.hero [aria-expanded=true]) .hero{filter:none}
+body[data-skin="5"] main:has(.inspect [aria-expanded=true]) .inspect{filter:none}
+@container(max-width:267px){
+ body[data-skin] #itemName{font-size:20px}
+ body[data-skin] .tipTop .glyph{height:45px;width:45px}
+ body[data-skin] .tipTop{gap:9px;padding-right:14px}
+ body[data-skin] .tier{padding-inline:3px}
+ body[data-skin="4"] .tier{padding-inline:0;font-size:11.5px}
+ body[data-skin="3"] .tier{margin-left:16px}
+ body[data-skin="3"] .tier.active span:last-child:before{content:''}
+}
+@media(max-height:610px),(max-width:675px){
+ #looks{height:41px;gap:4px;padding-block:4px}
+ #looks button{min-height:32px;font-size:13px;gap:5px}
+ body[data-skin] #looks+main{height:clamp(461px,100dvh - 41px,930px);grid-template-rows:45px minmax(0,1fr) 56px}
+ body[data-skin] #gearTip{padding:13px 10px 9px}
+ body[data-skin="4"] #gearTip{--gap:10px;padding:10px}
+ body[data-skin] .tipTop{margin-bottom:7px;gap:7px}
+ body[data-skin] .tipStats{padding-block:5px}
+ body[data-skin] .tipStats strong{font-size:18px}
+ body[data-skin] .tipSet{margin-top:7px}
+ body[data-skin] .tipNote{margin:4px 0 6px}
+ body[data-skin] .tier{padding-block:5px}
+ body[data-skin] #tipAction{margin-top:5px;padding-top:5px}
+ body[data-skin="3"] .tipStats>span{padding-block:5px}
+ body[data-skin="4"] .tipTop{padding-block:8px}
+ body[data-skin="5"] .prize{padding-block:6px}
+ body[data-skin="5"] .tipStats strong{font-size:16px}
+ body[data-skin="5"] .tipSet{padding-bottom:4px}
+ body[data-skin] .slot .glyph{height:clamp(22px,calc((100vh - 305px)/8),42px)}
+ body[data-skin] h1{font-size:21px}
+}
+
+body[data-skin="1"] :is(header,footer){background:linear-gradient(112deg,#302921,#19181c 68%,#242027)}
+body[data-skin="1"] .collection{background:#1b191c}
+body[data-skin="1"] .inspect{background:linear-gradient(130deg,#232328,#12161d)}
+body[data-skin="1"] .suit[aria-pressed=true]{background:linear-gradient(150deg,#493522,#292525);border-color:#d6ae6e}
+body[data-skin="1"] .piece[aria-pressed=true]{background:#4f392e}
+body[data-skin="2"] .collection{background:linear-gradient(130deg,#372f2a,#302124)}
+body[data-skin="2"] :is(header,footer){background:linear-gradient(108deg,#293936,#102725 75%)}
+body[data-skin="2"] .inspect{background:linear-gradient(160deg,#1c3031,#0d181b 90%)}
+body[data-skin="3"] main{--text:#f1f3fc;--g:#b6d6ff;--line:#536889;--muted:#c0cfe6;--hair:#637b9b66}
+body[data-skin="3"] :is(header,footer,.collection){background:linear-gradient(145deg,#29354a,#161f2f)}
+body[data-skin="3"] .inspect{background:linear-gradient(150deg,#1c2335,#0d101b)}
+body[data-skin="3"] main :is(h1,h2,h3,nav button,.entry,.heroName){font-family:-apple-system,sans-serif;font-weight:600}
+body[data-skin="3"] nav button[aria-pressed=true],body[data-skin="3"] .suit[aria-pressed=true]{background:#304568;border-color:#94b6ed}
+body[data-skin="3"] .primary{background:linear-gradient(135deg,#d0ecff,#91bbfd);border-color:#b9daff;color:#0c1a2c}
+body[data-skin="4"] main{--line:#ad7848;--hair:#ab846255;--pale:#ddd0cb}
+body[data-skin="4"] header,body[data-skin="4"] .collection{background:linear-gradient(112deg,#561421,#311019 65%,#21171d)}
+body[data-skin="4"] .inspect,body[data-skin="4"] footer{background:linear-gradient(155deg,#2c2026,#1b171e 80%)}
+body[data-skin="4"] .suit[aria-pressed=true]{background:linear-gradient(130deg,#813035,#47161f);border-color:#e4b86e}
+body[data-skin="4"] .piece[aria-pressed=true]{background:#682331}
+@media(max-width:1239px){
+body[data-skin="5"] #gearTip.pinned{
+ left:var(--dock-x)!important;top:var(--dock-y)!important;width:var(--dock-w)!important;
+ max-height:var(--dock-h)!important;height:var(--dock-h);box-shadow:inset 4px 0 #91c9bc;
+ display:flex;flex-direction:column;justify-content:center;justify-content:safe center}
+body[data-skin="5"] #gearTip.pinned #tipAction{margin-top:auto}
+body[data-skin="5"] #gearTip.pinned #tipBody{margin-top:auto}
+}
+body[data-skin="5"] :is(footer,header){background:linear-gradient(116deg,#172525,#162121)}
+body[data-skin="5"] .inspect{background:#0d141a}
+@media(min-width:941px){body[data-skin="5"] #frame{grid-template-columns:35% minmax(280px,28%) minmax(0,1fr)}}
+body[data-skin] #tipBody .tier:not(.active){font-weight:450}
+body[data-skin] .tier{grid-template-columns:auto minmax(0,1fr) auto;gap:6px;margin-block:3px}
+body[data-skin] .tier b{font-size:14px;line-height:1.25}
+body[data-skin] .prize{display:flex;align-items:baseline;gap:10px;justify-content:space-between;margin-top:10px;font-size:14px}
+body[data-skin] .prize b{font-size:14px;line-height:1.35;text-align:right}
+@media(max-width:620px){#looks button{font-size:12px;gap:4px}#looks button b{font-size:13px}}

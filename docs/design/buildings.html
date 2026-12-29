@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Двор гильдии · Строительство</title>
+<link rel="stylesheet" href="balance/buildings.css">
+<link rel="stylesheet" href="balance/interiors.css">
+<script defer src="sketches/ui/dialog.js"></script>
+<script defer src="balance/smithing.js"></script>
+<script defer src="balance/buildings.js"></script>
+<script defer src="balance/interiors.js"></script>
+<script defer src="balance/buildings-ui.js"></script>
+</head>
+<body>
+<svg class="defs" aria-hidden="true"><defs>
+  <linearGradient id="brass" x2=".28" y2="1"><stop stop-color="#fff5c3"/><stop offset=".35" stop-color="#edbf69"/><stop offset=".65" stop-color="#ab6525"/><stop offset="1" stop-color="#ffd894"/></linearGradient>
+  <linearGradient id="gem" x2=".73" y2="1"><stop stop-color="#fff5ff"/><stop offset=".36" stop-color="#bd92ff"/><stop offset=".7" stop-color="#8354d1"/><stop offset="1" stop-color="#431f82"/></linearGradient>
+  <symbol id="gold" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="url(#brass)" stroke="#ffde92"/><circle cx="16" cy="16" r="11.5" stroke="#ffe0a0" fill="#995021"/><path d="M16 5 19 13 26 16 19 19 16 27 13 19 6 16 13 13Z" fill="#ffefb8"/><path d="M16 5v11H6l7-3ZM16 27V16h10l-7 3Z" fill="#ecaf4d"/></symbol>
+  <symbol id="metal" viewBox="0 0 32 32"><path d="M1 22 5 12 20 4 28 6 31 16 16 26Z" fill="#95aeb9" stroke="#deffff"/><path d="M1 22 5 12 15 15 16 26Z" fill="#425e6a" stroke="#abc8d5"/><path d="M5 12 20 4 28 6 15 15Z" fill="#e1f3fc"/><path d="m16 25 14-9-2-9-12 8Z" fill="#8fa9b8"/></symbol>
+  <symbol id="wood" viewBox="0 0 36 36">
+    <g stroke="#ffd299" stroke-width="1.1"><path d="M3 19 20 9l8 3 6 9-17 10-12-3Z" fill="#8d4a21"/><path d="m8 10 15-7q6-2 7 9L15 21Z" fill="#bc7338"/><path d="m16 13 12-6m-8 16 11-7m-10 10 9-5" stroke="#63391f" stroke-width="2"/>
+    <g fill="#e3a15c"><ellipse cx="12" cy="15.3" rx="5.6" ry="6.1"/><ellipse cx="7.5" cy="24" rx="5.6" ry="6.1"/><ellipse cx="18" cy="26.2" rx="5.6" ry="6.1"/></g><path d="M12 12a3 3 0 1 1-2 1m-2 8a3.1 3.1 0 1 1-2 .4M18 23a3.1 3.1 0 1 1-2 .5" fill="none" stroke="#884f31"/></g>
+  </symbol>
+  <symbol id="dust" viewBox="0 0 48 48">
+    <path d="M12 5 26 3 28 11 14 13Z" fill="#ab6732" stroke="#f1bd76"/>
+    <path d="M13 11 28 8 30 16Q44 21 41 35L35 42 17 45 8 39Q2 28 15 18Z" fill="#342855" stroke="#ffe2a6" stroke-width="1.7"/>
+    <path d="M10 28Q18 20 24 24T39 25L39 35 33 40 17 43 10 38Z" fill="url(#gem)"/>
+    <path d="M9 10 30 6 31 11 10 15Z" fill="url(#brass)" stroke="#ffe69d"/>
+    <path d="M16 20Q8 25 11 33M30 19 36 23" stroke="#ffe4fd" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M25 21 27 29 34 31 27 33 24 41 22 33 15 31 22 29Z" fill="#ffefff"/>
+    <path d="M39 2 41 8 47 10 41 12 39 18 37 12 31 10 37 8Z" fill="#ffe8b7"/>
+  </symbol>
+  <symbol id="keep" viewBox="0 0 48 48"><path d="M5 42V23L2 20V10H6V14H10V10H15V20L12 23V31H17V14H14L24 2L34 14H31V31H36V23L33 20V10H38V14H42V10H46V20L43 23V42H30V36A6 6 0 0 0 18 36V42Z" fill="url(#brass)" stroke="#ffeab0"/><path d="M23 17V25M8 26V31M40 26V31" stroke="#6b391a" stroke-width="3"/><path d="M3 43H18M30 43H45" stroke="#ffedbd" stroke-width="2"/></symbol>
+  <symbol id="forge" viewBox="0 0 48 48">
+    <path d="M2 19h11v-4h30v8c-9 0-12 3-12 7l5 4v4H14v-4l6-4c0-3-3-6-8-6-6 0-8-2-10-5Z" fill="url(#brass)" stroke="#ffe3a2"/>
+    <path d="M12 7h3l5-3 15 3-2 6-14-2-3-1-8 8-2-2Z" fill="#f3c878"/><path d="M14 20h27M15 35h20" stroke="#884721" stroke-width="2"/>
+  </symbol>
+  <symbol id="mine" viewBox="0 0 48 48"><path d="M11 41 6 36 34 8 38 12Z" fill="#b46d32" stroke="#ffd798" stroke-width="1.8"/><path d="M6 4Q38 5 44 41L32 23L25 20 20 14Z" fill="url(#brass)" stroke="#ffdf94" stroke-width="2"/><path d="m25 11 10 9-6 6-10-9Z" stroke="#563414" stroke-width="2" fill="#ffe6aa"/></symbol>
+  <symbol id="market" viewBox="0 0 48 48"><path d="M8 23v17h32V23M6 40h36M23 23v16" stroke="#f7c071" fill="none" stroke-width="3"/><path d="M11 7h26l7 12q-5 9-10 1-5 8-10 0-5 8-10 0-6 8-10-1Z" fill="url(#brass)" stroke="#ffe6b1"/><path d="m19 8-4 11m14-11 5 11" stroke="#875326" stroke-width="3"/><path d="M9 30h30v8H9Z" fill="#c1843e"/></symbol>
+  <symbol id="sawmill" viewBox="0 0 48 48"><g fill="url(#brass)" stroke="#ffdb92"><path d="M13 40 33 6l4 2-20 35Z"/><path d="M18 32 4 29l8-10H7L18 4l10 15h-5l4 6Z"/><path d="M23 6q12 11 19 9 2 11-5 16L26 18 20 16Z"/></g><path d="M16 30h4v11h-4Z" fill="#dc9b56"/></symbol>
+  <symbol id="workshop" viewBox="0 0 48 48"><path d="M8 39 6 34 32 9 37 14Z" stroke="#e9b568" fill="#ab5f29"/><path d="m10 4 23 2 9 11-6 6-11-9-3-5Z" stroke="#ffe4a3" fill="url(#brass)"/><path d="M8 14 31 38 36 40 34 34 12 10Z" fill="#f0be6d" stroke="#fff1ce"/><path d="m5 7 7 7" stroke="#e3ad57" stroke-width="6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 1 1 10 0v3M5 11h14v10H5Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="16" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="time" viewBox="0 0 24 24"><path d="M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4" stroke="currentColor" stroke-linejoin="round" stroke-width="2" fill="none"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="M12 1 15 9 23 12 15 15 12 23 9 15 1 12 9 9Z" fill="url(#brass)" stroke="#ffdfaa"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M4 10A8.5 8.5 0 1 1 6 18M4 4v6h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></symbol>
+  <!-- Контуры по исходному двору 1672 × 941, с мягким переходом к земле. -->
+  <filter id="feather"><feGaussianBlur stdDeviation="9"/></filter>
+  <mask id="abandoned" maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox" x="0" y="0" width="1" height="1">
+    <path transform="scale(.000598086 .001062699)" d="M75 354 272 241 443 218 563 298 585 472 394 510 89 478Z" filter="url(#feather)" fill="white"/>
+  </mask>
+  <mask id="built" maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox" x="0" y="0" width="1" height="1">
+    <g transform="scale(.000598086 .001062699)" fill="white" stroke="white" stroke-width="12" filter="url(#feather)">
+      <path data-done="workshop" visibility="hidden" d="M548 194 603 137 655 92 677 24 754 42 808 28 873 -24 922 -24 1070 17 1114 26 1227 -27 1332 -18 1333 111 1293 145 1288 179 1366 207 1378 273 1144 315 999 343 955 335 970 394 742 404 785 320 583 312Z"/>
+      <path data-done="market" visibility="hidden" d="M67 368 167 291 240 302 295 255 454 239 528 293 567 292 587 363 653 387 640 455 424 477 362 530 249 541 113 508Z"/>
+      <path data-done="forge" d="M1037 358 1144 318 1270 267 1366 270 1377 210 1470 203 1503 277 1598 295 1614 399 1594 550 1468 552 1387 517 1212 531 1066 478Z"/>
+    </g>
+  </mask>
+  <mask id="industries" maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox" x="0" y="0" width="1" height="1">
+    <g transform="scale(.000598086 .001062699)" fill="white" stroke="white" stroke-width="12" filter="url(#feather)">
+      <path data-done="mine" visibility="hidden" d="M41 680 67 560 154 525 254 541 315 604 426 668 454 758 353 827 218 813 25 747Z"/>
+      <path data-done="sawmill" visibility="hidden" d="M1161 830 1188 700 1263 595 1423 556 1492 631 1586 632 1600 791 1394 879 1195 854Z"/>
+    </g>
+  </mask>
+  <linearGradient id="boards" x2="0" y2="1"><stop stop-color="#f8ce81"/><stop offset=".35" stop-color="#c08547"/><stop offset="1" stop-color="#714121"/></linearGradient>
+  <symbol id="scaffold" viewBox="0 0 240 122">
+    <ellipse cx="120" cy="111" rx="113" ry="10" fill="#211109" opacity=".66"/>
+    <path d="M27 109V32L66 8H191L216 32V109Z" fill="#5b3926" opacity=".6"/>
+    <g fill="none" stroke="#351c12" stroke-linejoin="round" stroke-width="7">
+      <path id="timber" d="M24 111V26M216 111V26M118 112V26M68 109V8M185 109V8M24 36 68 15H185L216 36M24 110 116 40 216 110M24 37 119 110 216 37"/>
+      <use href="#timber" stroke="#c38a50" stroke-width="3"/>
+    </g>
+    <path d="M13 31H227V39H13ZM12 67H227V75H12ZM23 100H217V108H23Z" fill="url(#boards)" stroke="#4b2916" stroke-width="2"/>
+    <path d="M30 46H75V81L52 94 30 81Z" stroke="#daa15e" stroke-width="2" fill="#0c343b"/>
+    <path d="M41 78 59 58M51 53 69 67M42 56 60 77M36 64 49 51" stroke="#fdd48c" stroke-width="4"/>
+    <g class="lift"><path d="M180 11V54M160 73 180 53 203 73" fill="none" stroke="#382012" stroke-width="3"/>
+      <path d="M151 73H211V80H151ZM147 80H214V88H147Z" fill="url(#boards)" stroke="#4b2916" stroke-width="2"/></g>
+  </symbol>
+</defs></svg>
+<main id="town">
+  <header>
+    <h1><svg aria-hidden="true"><use href="#keep"/></svg><span>Гильдия</span></h1>
+    <nav id="views" aria-label="Режим двора">
+      <button id="outside">Двор</button><button id="construct">Строительство</button>
+    </nav>
+    <div id="chapter"></div>
+    <div id="stocks" role="group" aria-label="Запасы и доход в минуту"></div>
+  </header>
+  <div class="columns">
+    <section class="district" aria-label="Участки двора">
+      <div id="map">
+        <div id="land">
+        <template id="dayScene">
+          <img id="panorama" alt="Горный двор гильдии" draggable="false" src="sketches/art/yard-open.png">
+          <img id="ruin" alt="" draggable="false" src="sketches/art/yard-ruin.png" hidden>
+          <img id="finished" alt="" draggable="false" src="sketches/art/yard.png">
+          <img id="mills" alt="" draggable="false" src="sketches/art/yard-works.png">
+        </template>
+        <template id="duskScene">
+          <img id="panorama" alt="Вечерний двор гильдии" draggable="false" src="sketches/art/yard-dusk.png">
+          <img id="finished" alt="" draggable="false" src="sketches/art/yard-lit.png">
+        </template>
+          <svg id="shed" viewBox="0 0 140 85" aria-hidden="true" hidden>
+            <path d="M4 78 39 61 134 64 100 84Z" fill="#121619" opacity=".8"/>
+            <path d="M17 37H95L126 24V62L95 76H17Z" fill="#311e12"/>
+            <g stroke="#28190f" stroke-width="2" fill="url(#boards)">
+              <path d="M12 30H18V78H12ZM90 30H96V80H90ZM121 18H127V64H121Z"/>
+              <path d="M23 51H82L111 39H45ZM20 55H86V61H20ZM21 63H86V69H21ZM24 71H84V76H24Z"/>
+              <path d="M2 32 33 4 136 9 110 37Z" fill="#56352a"/>
+              <path d="M2 32 110 37V43L2 38ZM110 37 136 9V15L110 43Z"/>
+            </g>
+            <path d="m8 30 101 5m-95-11 101 5m-94-11 100 5m-93-11 99 5" stroke="#a36d42" stroke-width="2"/>
+            <path d="M14 31 39 6M44 33 69 7M75 35 100 9M105 36 130 10" stroke="#161923" stroke-width="3"/>
+            <path d="M23 42V51L27 54 31 51V42Z" fill="#ffc863" stroke="#9e6125"/>
+          </svg>
+        </div>
+        <svg id="works" hidden aria-hidden="true"><use href="#scaffold"/></svg>
+        <div id="plots"></div>
+        <div class="spark" id="sparks" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <div id="toast" role="status" hidden></div>
+      </div>
+      <div id="path" aria-label="Развитие постройки"></div>
+    </section>
+    <section class="project" aria-labelledby="building">
+      <div id="banner">
+        <img src="sketches/art/forge.png" alt="" draggable="false" id="place">
+        <div class="caption">
+          <div id="badge"></div>
+          <h2 id="building"></h2>
+          <p id="condition"></p>
+          <button id="enter" aria-controls="furnace" aria-label="Войти в кузницу">Войти ›</button>
+        </div>
+      </div>
+      <div id="about">
+        <h3 id="effect"></h3>
+        <p id="explain"></p>
+        <div id="extra"></div>
+      </div>
+      <div id="bill">
+        <div class="split"><strong id="billTitle"></strong><button id="supply" aria-haspopup="dialog">Доходы <span>›</span></button></div>
+        <div id="costs"></div>
+        <p id="note"></p>
+        <button id="order" class="primary"></button>
+        <button id="help" class="primary" hidden></button>
+        <div id="outcome" hidden></div>
+      </div>
+      <div id="outing">
+        <div id="benefit"></div>
+        <p id="entryNote"></p>
+        <button id="visit" class="primary"></button>
+      </div>
+    </section>
+  </div>
+  <footer id="demo">
+    <small>Примеры</small>
+    <nav id="examples" aria-label="Примеры прогресса"></nav>
+    <div class="tools">
+      <button id="pass"></button>
+      <button id="advance">+1 мин</button>
+      <button id="again" aria-label="Сначала в этом примере"><svg aria-hidden="true"><use href="#reset"/></svg></button>
+    </div>
+  </footer>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<section id="furnace" role="main" aria-labelledby="forgeTitle" hidden>
+  <div class="roomTop">
+    <button id="backYard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 12H3m8-8-8 8 8 8"/></svg>Во двор</button>
+    <h2 id="forgeTitle">Кузница</h2>
+  </div>
+  <section id="roomStage" tabindex="0" aria-label="Панорама здания" aria-describedby="roomHint">
+    <div id="roomCanvas">
+      <img data-room="forge" src="sketches/art/forge.png" alt="" draggable="false">
+      <img data-room="sawmill" src="sketches/art/sawmill.png" alt="" draggable="false" hidden>
+      <img data-room="mine" src="sketches/art/mine.png" alt="" draggable="false" hidden>
+      <img data-room="market" src="sketches/art/market.png" alt="" draggable="false" hidden>
+      <img data-room="workshop" src="sketches/art/workshop.png" alt="" draggable="false" hidden>
+      <button id="serviceSpot" class="fixture" aria-controls="serviceBody"><span></span></button>
+      <button id="workSpot" class="fixture" aria-controls="inside"><span></span></button>
+    </div>
+    <nav id="lens" aria-label="Камера">
+      <button id="outLens" aria-label="Отдалить">−</button>
+      <button id="centerLens" aria-label="Вернуть общий вид"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="3.5"/></svg></button>
+      <button id="inLens" aria-label="Приблизить">+</button>
+      <button id="panelToggle" aria-expanded="true" aria-controls="roomDesk" aria-label="Осмотреть помещение без панели">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M15 5v14m-8-4 3-3-3-3"/></svg>
+        <span>Осмотреть</span>
+      </button>
+    </nav>
+    <span id="roomHint" hidden>Стрелки и перетаскивание двигают вид. Колесо, плюс и минус меняют масштаб. Home возвращает общий вид.</span>
+  </section>
+  <section id="roomDesk" aria-label="Работа здания">
+  <nav id="tabs" aria-label="В здании">
+    <button id="service" aria-controls="serviceBody">Услуги</button><button id="develop" aria-controls="inside">Развитие</button>
+  </nav>
+  <div id="serviceBody">
+    <div id="services"></div>
+    <div id="smithOrder">
+      <h3>Проверка заказа <small>Без списания</small></h3>
+      <div id="goods" role="group" aria-label="Выберите вещь для повышения редкости">
+        <button data-grade="1">Добротный меч</button>
+        <button data-grade="2">Редкий меч</button>
+      </div>
+      <div id="estimate" aria-live="polite"></div>
+      <div id="materials"></div>
+      <p id="verdict"></p>
+    </div>
+    <div id="production"></div>
+  </div>
+  <div id="inside" hidden></div>
+  </section>
+</section>
+<dialog id="income" aria-labelledby="incomeTitle">
+  <div class="split"><h2 id="incomeTitle">Доход двора</h2><button class="gl-close" autofocus aria-label="Закрыть">×</button></div>
+  <p id="planTitle"></p>
+  <div id="sources"></div>
+  <p id="shortage"></p>
+</dialog>
+<script>if(new URLSearchParams(location.search).get('game')==='1')document.querySelector('main').dataset.game=''</script>
+</body>
+</html>

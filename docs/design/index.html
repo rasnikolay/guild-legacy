@@ -46,6 +46,9 @@ nav button:hover,.viewhead button:hover,.viewhead a:hover{color:var(--ink)}
 .title{display:flex;align-items:baseline;justify-content:space-between;gap:7px;margin:15px 0 6px;font:600 23px/1.17 var(--serif);color:var(--ink)}
 .title span{font:22px/1 sans-serif;color:var(--gold)}
 .caption{font-size:15px;color:var(--dim);padding-bottom:18px}
+.caption b,footer a{color:var(--gold)}
+footer a{text-decoration:underline;text-underline-offset:3px}
+footer p+p{margin-top:12px}
 body>footer{margin-top:32px;padding-block:22px 40px;color:var(--dim);font-size:14px}
 dialog{background:#07141e;border:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;overflow:hidden;color:inherit;margin:0}
 dialog[open]{display:flex;flex-direction:column}
@@ -73,7 +76,7 @@ iframe{display:block;border:0;transform-origin:top left;background:#08141c}
 <svg class="sigil" viewBox="0 0 48 54" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
 <path d="M24 2 45 9 40 33 24 51 8 33 3 9Z"/><path d="M24 7 39 12 35 31 24 44 13 31 9 12Z" opacity=".58"/>
 <path d="m24 10 5 14-5 14-5-14Z" fill="#e1ae5c"/><path d="m12 18 12 20 12-20-7 6M12 18l7 6"/>
-</svg><div class="brand">Наследие гильдии</div><a class="balance-link" href="balance/outfits.html" title="Открыть сравнение трёх вариантов получения снаряжения">Темп комплектов <span aria-hidden="true">→</span></a>
+</svg><div class="brand">Наследие гильдии</div><a class="balance-link" href="outfits.html" title="Примерить снаряжение первых трёх глав">Примерка по главам <span aria-hidden="true">→</span></a>
 </header>
 <main>
 <section class="feature"><div class="copy">
@@ -85,6 +88,17 @@ iframe{display:block;border:0;transform-origin:top left;background:#08141c}
 <nav aria-label="Разделы эскизов"><button aria-pressed="true">Все</button><button aria-pressed="false">Мир</button><button aria-pressed="false">Герои</button><button aria-pressed="false">Бой</button></nav>
 </div>
 <div class="cards">
+<a class="card" data-open="Кузница и помещения" data-group="Мир" href="buildings.html?game=1"><img loading="lazy" src="screens/room-forge-develop.png" alt=""><span class="title">Кузница и помещения <span aria-hidden="true">↗</span></span><span class="caption"><b>Эталон · </b>Во дворе нажмите на Кузницу. Сравните «Услуги» и «Развитие».</span></a>
+<a class="card" data-open="Развитие" data-group="Герои" href="growth.html"><img loading="lazy" src="screens/growth.png" alt=""><span class="title">Развитие <span aria-hidden="true">↗</span></span><span class="caption"><b>Выбрано · </b>Выберите характеристику, добавьте одно очко и нажмите «Применить».</span></a>
+<a class="card" data-open="Оценка с бонусами" data-group="Герои" href="equipment.html"><img loading="lazy" src="screens/equipment.png" alt=""><span class="title">Оценка с бонусами <span aria-hidden="true">↗</span></span><span class="caption"><b>Выбрано · </b>Примерьте вещь и откройте комплект. Отметьте его и найдите источник на карте.</span></a>
+<a class="card" data-open="Карта глав I–X" data-group="Мир" href="regions.html"><img loading="lazy" src="screens/world-before.png" alt=""><span class="title">Карта глав I–X <span aria-hidden="true">↗</span></span><span class="caption"><b>Выбрано · </b>Приблизьте карту и пройдите V–40. Туман рассеется, откроется вход в VI главу.</span></a>
+<a class="card" data-open="Снаряжение по главам" data-group="Герои" href="outfits.html"><img loading="lazy" src="screens/gear-path.png" alt=""><span class="title">Снаряжение по главам <span aria-hidden="true">↗</span></span><span class="caption">Проследите путь от первого клинка до 16 вещей и двух комплектов по четыре части.</span></a>
+<a class="card" data-open="Комплекты IV–V" data-group="Герои" href="sets.html"><img loading="lazy" src="screens/sets.png" alt=""><span class="title">Комплекты IV–V <span aria-hidden="true">↗</span></span><span class="caption">Сравните шесть и восемь частей. Проверьте, какие бонусы останутся при замене.</span></a>
+<a class="card" data-open="Заточка клинков" data-group="Герои" href="forge.html"><img loading="lazy" src="screens/forge-unique.png" alt=""><span class="title">Заточка клинков <span aria-hidden="true">↗</span></span><span class="caption">Сравните заточку уникального клинка и повышение редкости обычного.</span></a>
+<a class="card" data-open="Редкость и пыль" data-group="Герои" href="quality.html"><img loading="lazy" src="screens/dust-belt.png" alt=""><span class="title">Редкость и пыль <span aria-hidden="true">↗</span></span><span class="caption">Сравните доступность нового качества для пояса на VII–29 и VII–30.</span></a>
+<a class="card" data-open="Зачарование" data-group="Герои" href="quality.html?stage=400&amp;mode=enchant&amp;slot=0&amp;game=1"><img loading="lazy" src="screens/enchant-fire.png" alt=""><span class="title">Зачарование <span aria-hidden="true">↗</span></span><span class="caption"><b>Эскиз · </b>Смените школу и ранг. Сравните сияние и эффект до подтверждения.</span></a>
+<a class="card" data-open="Примерка по классам" data-group="Герои" href="attributes.html"><img loading="lazy" src="screens/attributes.png" alt=""><span class="title">Примерка по классам <span aria-hidden="true">↗</span></span><span class="caption">Проверьте, кому подходит оружие и как меняются характеристики.</span></a>
+<a class="card" data-open="Рост класса" data-group="Герои" href="training.html?level=8"><img loading="lazy" src="screens/training.png" alt=""><span class="title">Рост класса <span aria-hidden="true">↗</span></span><span class="caption"><b>Ранний вариант · </b>Откройте «Рост класса» на восьмом уровне и сравните пределы.</span></a>
 <a class="card" data-open="Крепость гильдии" data-group="Мир" href="sketches/estate.html"><img loading="lazy" src="screens/stele-guild.png" alt=""><span class="title">Крепость гильдии <span aria-hidden="true">↗</span></span><span class="caption">Расчистите двор, откройте дом и обустройте комнаты.</span></a>
 <a class="card" data-open="Карта земель" data-group="Мир" href="sketches/lands.html"><img loading="lazy" src="screens/lands.png" alt=""><span class="title">Карта земель <span aria-hidden="true">↗</span></span><span class="caption">Назначьте дозорного и соберите отряд в лесу.</span></a>
 <a class="card" data-open="Дорога гильдии" data-group="Мир" href="sketches/campaign.html"><img loading="lazy" src="screens/campaign.png" alt=""><span class="title">Дорога гильдии <span aria-hidden="true">↗</span></span><span class="caption">Сравните два строя и пройдите до следующего рубежа.</span></a>
@@ -98,11 +112,14 @@ iframe{display:block;border:0;transform-origin:top left;background:#08141c}
 <a class="card" data-open="Командир" data-group="Бой" href="sketches/leader.html"><img loading="lazy" src="screens/leader.png" alt=""><span class="title">Командир <span aria-hidden="true">↗</span></span><span class="caption">Передайте командование и сравните показатели.</span></a>
 <a class="card" data-open="Испытания" data-group="Бой" href="sketches/trials.html"><img loading="lazy" src="screens/order.png" alt=""><span class="title">Испытания <span aria-hidden="true">↗</span></span><span class="caption">Выберите представителя гильдии для новой задачи.</span></a>
 <a class="card" data-open="Медный кряж" data-group="Мир" href="sketches/ridge.html"><img loading="lazy" src="screens/ridge-build.png" alt=""><span class="title">Медный кряж <span aria-hidden="true">↗</span></span><span class="caption">Запустите стройку и проверьте выпуск ресурсов.</span></a>
-<a class="card" data-open="Камера во дворе" data-group="Мир" href="sketches/yard.html"><img loading="lazy" src="screens/yard.png" alt=""><span class="title">Камера во дворе <span aria-hidden="true">↗</span></span><span class="caption">Смените ракурс и вернитесь к своему месту.</span></a>
+<a class="card" data-open="Камера во дворе" data-group="Мир" href="sketches/yard.html"><img loading="lazy" src="screens/yard.png" alt=""><span class="title">Камера во дворе <span aria-hidden="true">↗</span></span><span class="caption">Приблизьте здание, войдите и вернитесь к прежнему виду.</span></a>
 <a class="card" data-open="Движения жителей" data-group="Мир" href="sketches/motion.html"><img loading="lazy" src="screens/motion.png" alt=""><span class="title">Движения жителей <span aria-hidden="true">↗</span></span><span class="caption">Поверните фигуру и разберите движение по кадрам.</span></a>
 </div>
 </main>
-<footer>Двор, дом и земли связаны в одной прогулке. Остальные экраны открывают отдельные примеры. Данные игры не меняются.</footer>
+<footer>
+<p>Во время прогулки двор, дом и земли делят людей и запасы. Из примерки комплектов и оценки вещей можно перейти на карту и вернуться. Другие примеры самостоятельны. Данные игры не меняются.</p>
+<p>Числовые пробы · <a href="balance/target.html">Руны и первая цель</a> · <a href="balance/outfits.html">Архив темпа комплектов</a></p>
+</footer>
 <dialog id="viewer" aria-labelledby="shown">
 <header class="viewhead">
 <button id="close" aria-label="Закрыть и вернуться к обзору">←<span>&nbsp; К обзору</span></button>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Арина · Примерка снаряжения</title>
+  <link rel="stylesheet" href="balance/attributes.css">
+</head>
+<body>
+<script src="sketches/ui/gear-art.js"></script>
+<script src="sketches/ui/weapon-art.js"></script>
+<main id="stage">
+  <header>
+    <h1><svg viewBox="-35 -35 70 70" aria-hidden="true"><use href="#satchel"/></svg>Примерка</h1>
+    <nav id="classes" aria-label="Примерить класс на Арине"></nav>
+  </header>
+  <div id="workspace">
+    <section class="hero" aria-label="На Арине">
+      <div class="portrait"><div><img alt="Арина" src="sketches/art/squad.png"></div></div>
+      <div id="left" class="rail"></div>
+      <div class="name"><svg viewBox="-22 -22 44 44" aria-hidden="true"><use href="#crown"/></svg>Арина</div>
+      <div id="right" class="rail"></div>
+    </section>
+    <section class="stats" aria-label="Характеристики Арины">
+      <div class="strip">
+        <h2>Итог Арины</h2>
+        <button id="back" class="link">К вещи</button>
+        <small id="phase"></small>
+      </div>
+      <p id="context"></p>
+      <div id="values"></div>
+      <div id="suits"></div>
+    </section>
+    <section class="item" aria-label="Вещи для выбранного места">
+      <div class="strip">
+        <h2 id="slotName"></h2>
+        <span id="current"></span>
+        <button id="details" class="link">Все свойства</button>
+      </div>
+      <div id="options" role="group" aria-label="Вещи на это место"></div>
+      <div id="selected"></div>
+      <div id="traits"></div>
+      <div id="affinity"></div>
+      <div id="reason" role="status"></div>
+    </section>
+  </div>
+  <footer>
+    <div id="rules" aria-label="Что подходит классу"></div>
+    <div class="actions">
+      <button id="undo">Отменить</button>
+      <button id="apply">Надеть</button>
+    </div>
+  </footer>
+  <div class="sr" id="announce" role="status"></div>
+</main>
+<aside id="tip" hidden>
+  <button id="closeTip" aria-label="Закрыть подсказку" hidden>×</button>
+  <div id="tipBody"></div>
+</aside>
+<script src="balance/gear-path.js"></script>
+<script src="balance/attributes.js"></script>
+<script src="sketches/ui/hints.js"></script>
+<script src="balance/attributes-ui.js"></script>
+</body></html>

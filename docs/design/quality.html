@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кузница · Заточка, редкость и зачарование</title>
+<link rel="stylesheet" href="balance/quality.css">
+<link rel="stylesheet" href="balance/enchantment.css">
+</head><body>
+<script src="sketches/ui/gear-art.js"></script>
+<svg class="defs" aria-hidden="true" width="0" height="0"><defs>
+  <linearGradient id="alloy" x2=".28" y2="1"><stop stop-color="#fff5c3"/><stop offset=".35" stop-color="#edbf69"/><stop offset=".65" stop-color="#ab6525"/><stop offset="1" stop-color="#f8c56d"/></linearGradient>
+  <symbol id="coin" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="url(#alloy)" stroke="#ffde92"/><circle cx="16" cy="16" r="11.5" stroke="#ffe0a0" fill="#995025"/><path d="M16 5 19 13 25 16 19 19 16 27 13 19 7 16 13 13Z" fill="#ffda85"/><path d="M16 5v11H7l6-3zM16 16h9l-6 3-3 8z" fill="#fff5d6"/></symbol>
+  <symbol id="ingot" viewBox="0 0 32 32"><path d="M1 22 5 12 20 4 28 6 31 16 16 26Z" fill="#95aeb9" stroke="#deffff"/><path d="M1 22 5 12 15 15 16 26Z" fill="#425e6a" stroke="#bad6e1"/><path d="M5 12 20 4 28 6 15 15Z" fill="#e1eff0"/><path d="M16 26 15 15 28 6 31 16Z" fill="#819ca7" stroke="#ccdee6"/></symbol>
+  <symbol id="anvil" viewBox="0 0 48 48"><path d="M2 19h11v-4h30v8c-9 0-12 3-12 7l5 4v4H14v-4l6-4c0-3-3-6-8-6-6 0-8-2-10-5Z" fill="url(#alloy)" stroke="#ffe3a2"/><path d="m18 13 6-7 12 1-3 5H23l-2 2M8 36 27 10" stroke="#d8ae6b" stroke-width="3"/><path d="M15 19h25m-19 6h9m-12 9h15" stroke="#5d3925" stroke-width="2"/></symbol>
+  <symbol id="crest" viewBox="0 0 28 28"><path d="M14 1 17 10 26 14 17 18 14 27 11 18 2 14 11 10Z" fill="url(#alloy)" stroke="#ffe99d"/><path d="M14 8 17 14 14 20 11 14Z" fill="#512c18"/></symbol>
+
+  <linearGradient id="amethyst" x2=".73" y2="1"><stop stop-color="#fff5ff"/><stop offset=".3" stop-color="#bd92ff"/><stop offset=".7" stop-color="#8354d1"/><stop offset="1" stop-color="#462379"/></linearGradient>
+  <symbol id="dust" viewBox="0 0 48 48">
+    <path d="M12 5 26 3 28 11 14 13Z" fill="#ab6732" stroke="#f1bd76"/>
+    <path d="M13 11 28 8 30 16Q44 21 41 35L35 42 17 45 8 39Q2 28 15 18Z" fill="#342855" stroke="#ffe2a6" stroke-width="1.7"/>
+    <path d="M10 28Q18 20 24 24T39 25L39 35 33 40 17 43 10 38Z" fill="url(#amethyst)"/>
+    <path d="M9 10 30 6 31 11 10 15Z" fill="url(#gold)" stroke="#ffe69d"/>
+    <path d="M16 20Q8 25 11 33M30 19 36 23" stroke="#ffe4fd" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M25 21 27 29 34 31 27 33 24 41 22 33 15 31 22 29Z" fill="#ffefff"/>
+    <path d="M39 2 41 8 47 10 41 12 39 18 37 12 31 10 37 8Z" fill="#ffe8b7"/>
+  </symbol>
+  <symbol id="hammer" viewBox="0 0 32 32">
+    <g transform="rotate(39 16 16)" stroke-linejoin="round"><path d="M13 10h6l-1 19-4 1Z" stroke="#f3c177" fill="#9f5128"/><path d="M14 13h4m-4 12h4" stroke="#ffe0a2" stroke-width="2"/>
+    <path d="M3 5h6l1-2h10l2 2 7 3v4l-7-1-2 2H10l-1-2H3Z" fill="url(#alloy)" stroke="#ffdfa1"/><path d="M8 5v6m4-8v10m7-10v10" stroke="#663921"/><path d="m15.5 5 2 3-2 3-2-3Z" fill="#273342"/></g>
+  </symbol>
+  <symbol id="star" viewBox="0 0 32 32"><path d="m16 1 4.4 9.6 10.1 1-7.6 7.3 2 10.4-8.9-5.2-8.9 5.2 2-10.4-7.6-7.3 10.1-1Z" fill="url(#alloy)" stroke="#ffe3a9"/><path d="M16 1v15l-4.4-5.4Z M16 16l14.5-4.4-7.6 7.3Z M16 16l8.9 13.3-8.9-5.2Z M16 16l-8.9 13.3 2-10.4Z M16 16 1.5 11.6l10.1-1Z" fill="#83451e" opacity=".8"/><path d="m16 10 3.2 6-3.2 5-3.2-5Z" fill="#fff3cd"/></symbol>
+  <symbol id="facets" viewBox="0 0 32 32"><path d="M5 18 16 8l11 10v6L16 15 5 24Z" fill="url(#alloy)" stroke="#ffdfaa"/><path d="m16 2 3 4-3 3-3-3Zm0 17 4 5-4 6-4-6Z" fill="#ffe5a7"/></symbol>
+  <symbol id="magic" viewBox="0 0 32 32"><path d="M13 2q2 13 12 15Q15 19 13 31 11 19 1 17 11 15 13 2Z" fill="url(#alloy)" stroke="#ffdfaa"/><path d="M13 12l2 5-2 5-2-5Z" fill="#fff"/><path d="m25 1 1.5 5.5L32 8l-5.5 1.5L25 15l-1.5-5.5L18 8l5.5-1.5ZM26 21l1.5 3.5L31 26l-3.5 1L26 31l-1-4-4-1 4-1.5Z" fill="#afdefe"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 1 1 10 0v3M5 11h14v10H5Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="16" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17M14 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</defs></svg>
+<main data-view="compare">
+<header>
+  <h1><svg aria-hidden="true"><use href="#anvil"/></svg>Кузница</h1>
+  <button id="develop" aria-haspopup="dialog" aria-controls="ask">
+    <svg aria-hidden="true"><use href="#facets"/></svg><span>Развитие</span><i aria-hidden="true"></i>
+  </button>
+  <div class="res"><svg aria-hidden="true"><use href="#coin"/></svg><span><small>Золото</small><b id="goldStock"></b></span></div>
+  <div class="res"><svg aria-hidden="true"><use href="#ingot"/></svg><span><small>Металл</small><b id="metalStock"></b></span></div>
+  <button class="res dustStock" id="learn" data-hint="Волшебная пыль · как добыть"><svg aria-hidden="true"><use href="#dust"/></svg><span><small>Волшебная пыль</small><b id="balance"></b></span><i>?</i></button>
+</header>
+<div id="workshop">
+  <section class="outfit" aria-label="16 надетых вещей">
+    <div class="portrait"><div><img src="sketches/art/squad.png" alt="Арина"></div></div>
+    <div id="west" class="strip"></div><div class="heroName">Арина<small>16 из 16</small></div><div id="east" class="strip"></div>
+  </section>
+  <section id="smith" aria-label="Кузнечный стол">
+    <div id="hearth">
+      <img src="sketches/art/forge.png" alt="">
+      <div class="sigil"><div id="art"></div></div>
+      <span id="spellCaption" hidden></span>
+      <button id="time" hidden data-hint="Помочь кузнецу, снять секунду"><span id="jobKind"></span><b id="leftSec"></b><small>Помочь · −1 с</small></button>
+    </div>
+    <div class="partSet">
+      <div class="pair"><h2 id="family"></h2><strong id="pieces"></strong></div>
+      <div id="mini" aria-label="Восемь частей комплекта"></div>
+      <div id="setBonus" aria-label="Сумма открытых бонусов"></div>
+    </div>
+  </section>
+  <section id="controls" aria-label="Работа с вещью">
+    <div id="modes" role="tablist" aria-label="Что улучшить">
+      <button type="button" id="sharpen" role="tab" data-mode="точить" aria-controls="details" aria-selected="false" tabindex="-1">
+        <span class="tabTitle"><svg aria-hidden="true"><use href="#hammer"/></svg>Заточка</span>
+        <span class="offer"></span>
+      </button>
+      <button type="button" id="upgrade" role="tab" data-mode="редкость" aria-controls="details" aria-selected="true">
+        <span class="tabTitle"><svg aria-hidden="true"><use href="#star"/></svg>Редкость</span>
+        <span class="offer"></span>
+      </button>
+      <button type="button" id="enchant" role="tab" data-mode="чары" aria-controls="details" aria-selected="false" tabindex="-1" hidden>
+        <span class="tabTitle"><svg aria-hidden="true"><use href="#magic"/></svg>Зачарование</span>
+        <span class="offer"></span>
+      </button>
+    </div>
+    <div id="details" role="tabpanel" aria-labelledby="upgrade">
+    <div class="item"><div class="pair"><span class="over">Повышение редкости</span><span id="level"></span></div>
+      <h2 id="itemTitle"></h2><div id="rare" tabindex="0"></div></div>
+    <div id="stats"></div>
+    <div id="bill"><div id="quote"></div><div id="message" aria-live="polite"></div><button id="start" class="primary" aria-describedby="quote message">Повысить</button></div>
+    </div>
+  </section>
+</div>
+<footer>
+  <div class="example"><strong>Примерка</strong><small>Отдельные состояния</small></div>
+  <nav id="timeline" aria-label="Выберите пример прогресса"></nav>
+  <button id="restart" data-hint="Заново на этом этапе" aria-label="Начать пример заново">↺</button>
+</footer>
+</main>
+<dialog id="ask" aria-labelledby="modalName" aria-describedby="info">
+  <div class="pair"><h2 id="modalName"></h2><button class="dismiss gl-close" aria-label="Закрыть">×</button></div>
+  <div id="info"></div>
+  <div class="actions"><button id="back" autofocus>Отмена</button><button id="pay" class="primary"></button></div>
+</dialog>
+<script src="sketches/ui/dialog.js"></script>
+<script src="balance/set-effects.js"></script>
+<script src="balance/gear-path.js"></script>
+<script src="balance/smithing.js"></script>
+<script src="balance/sets.js"></script>
+<script src="balance/quality.js"></script>
+<script src="balance/dust.js"></script>
+<script src="sketches/ui/hints.js"></script>
+<script src="balance/quality-ui.js"></script>
+</body></html>

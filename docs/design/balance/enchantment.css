@@ -1,0 +1,107 @@
+/* В шапке показываем выполненные улучшения. Обе ступени открываются вручную. */
+main header h1{margin-right:0}
+#develop{display:flex;align-items:center;gap:7px;margin-right:auto;padding:7px 12px;color:#f8d999;border-color:#85704a;
+  background:linear-gradient(145deg,#2c312d,#142330);font-weight:550;min-height:44px}
+#develop svg{width:24px;height:24px}
+#develop i{display:flex;gap:5px;margin-inline:3px}
+#develop i:before,#develop i:after{content:'';width:7px;height:7px;transform:rotate(45deg);background:#091c24;border:1px solid #ad8d58}
+#develop:not([data-step="0"]) i:before,#develop[data-step="2"] i:after{background:#ffdb95;box-shadow:0 0 7px #dfab5d77}
+#develop[data-ready=true]{background:linear-gradient(135deg,#235247,#10373a);color:#aff3cb;border-color:#76cfac;box-shadow:0 0 16px #59efb315}
+#develop[data-ready=true] i:after,#develop[data-ready=true][data-step="0"] i:before{border-color:#79d3b1}
+#ask[data-kind="развитие"]{width:min(496px,94vw)}
+.tier{display:flex;align-items:center;gap:13px;border-bottom:1px solid var(--line);padding:16px 0}
+.tier:first-child{padding-top:0}
+.tier svg{width:34px;height:34px}
+.tier b{font:500 22px/1.35 var(--serif)}
+.tier small{display:block;color:var(--dim);font-size:14px}
+.tier strong{margin-left:auto;font-size:15px;font-weight:550;color:var(--dim)}
+.tier[data-status="Доступно"] strong{color:var(--g)}
+.tier[data-status="Открыто"] strong{color:#98e3cc}
+.tier[data-status="Закрыто"] svg{filter:grayscale(1);opacity:.65}
+.actions:has(#pay[hidden]){grid-template-columns:1fr}
+#ask[data-kind="развитие"] .actions{grid-template-columns:2fr 3fr}
+#ask[data-kind="развитие"] .actions:has(#pay[hidden]){grid-template-columns:1fr}
+#timeline{grid-template-columns:repeat(7,minmax(0,1fr))}
+#modes[data-count="1"]{grid-template-columns:1fr}
+#modes[data-count="3"]{grid-template-columns:1fr 1fr 1.16fr}
+#modes[data-count="3"] .offer{display:grid;justify-items:center;row-gap:2px;min-height:44px;align-content:center}
+[data-view=tabs] #modes[data-count="3"] .offer{display:none}
+#modes[data-count="3"] .tabTitle{font-size:clamp(18px,1.32vw,23px);gap:5px}
+#modes[data-count="3"] .tabTitle svg{width:24px}
+#enchant .offer strong{font-weight:500;color:#bce9ff}
+#details[data-mode="чары"] #stats .pair:first-child strong{font-size:1em}
+
+/* Редкость задаёт оправу вещи. От выбранных чар меняется только свет. */
+#hearth.shining .sigil{
+  border-color:color-mix(in srgb,var(--magic) 60%,white);
+  box-shadow:inset 0 0 calc(10px * var(--power)) color-mix(in srgb,var(--magic) 40%,transparent),
+    0 0 calc(12px * var(--power)) color-mix(in srgb,var(--magic) 58%,transparent)
+}
+#hearth.shining .sigil:before{background:conic-gradient(from 25deg,transparent 0deg,var(--magic),transparent 90deg,transparent 190deg,var(--magic),transparent 260deg);opacity:calc(.12 * var(--power));animation:none}
+#hearth.shining .sigil:after{border-color:color-mix(in srgb,var(--magic) 62%,transparent);box-shadow:inset 0 0 calc(20px * var(--power)) color-mix(in srgb,var(--magic) 36%,transparent)}
+#hearth.shining #art{filter:drop-shadow(0 0 2px #fff3d4) drop-shadow(0 0 calc(4px * var(--power)) var(--magic)) drop-shadow(0 0 calc(9px * var(--power)) var(--magic))}
+#spellCaption{position:absolute;bottom:4%;z-index:2;max-width:96%;font-weight:550;font-size:clamp(13px,3.8cqw,19px);text-align:center;line-height:1.28;padding:6px 12px;border:1px solid color-mix(in srgb,var(--magic) 60%,#0a1d26);border-radius:4px;background:#06131ceb;color:color-mix(in srgb,var(--magic) 45%,white);pointer-events:none}
+.strip button.shining .icon{filter:drop-shadow(0 0 calc(1.5px * var(--power)) var(--magic))}
+#details[data-mode="чары"] #stats{gap:clamp(8px,2dvh,20px)}
+#schools,#power>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#schools button,#power button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;background:#0b1c26;border:1px solid #485e68;padding:5px;font:550 1em var(--serif)}
+#schools button[aria-pressed=true]{border-color:var(--magic);background:color-mix(in srgb,var(--magic) 15%,#081820);color:color-mix(in srgb,var(--magic) 50%,white)}
+#schools i{width:10px;height:10px;transform:rotate(45deg);border:1px solid #fff9;background:var(--magic);box-shadow:0 0 7px var(--magic)}
+#power{display:grid;align-items:center;grid-template-columns:auto 1fr;gap:8%;color:var(--dim)}
+#power button{font-weight:600;min-height:38px}
+#power button[aria-pressed=true]{background:#42301c;border-color:var(--g);color:var(--g)}
+#power button:hover,#schools button:hover{border-color:#ffe8b7}
+#details[data-mode="чары"] #quote:empty{display:none}
+#details[data-mode="чары"] #message{margin-top:0}
+@container(max-height:255px){#spellCaption{display:none}}
+@media(max-width:960px),(max-height:680px){
+  #details[data-mode="чары"] .item,#details[data-mode="чары"] #stats,#details[data-mode="чары"] #bill{padding-block:10px}
+  #schools,#power>div{gap:5px}
+  #schools button,#power button{gap:5px;font-size:15px;min-height:36px;padding:3px}
+  #schools i{width:8px;height:8px}
+  #details[data-mode="чары"] #message{margin-block:0 9px}
+}
+@media(max-height:580px){
+  #details[data-mode="чары"] #stats{gap:5px}
+  #details[data-mode="чары"] #stats .pair{min-height:25px}
+  #details[data-mode="чары"] .item,#details[data-mode="чары"] #stats,#details[data-mode="чары"] #bill{padding-block:6px}
+}
+@media(max-width:1300px){
+  #modes[data-count="3"] .tabTitle svg{display:none}
+  #modes[data-count="3"] .offer{min-height:39px}
+}
+@media(max-width:1120px){
+  #modes[data-count="3"]{gap:4px;padding-inline:5px}
+  #modes[data-count="3"] .tabTitle{font-size:16px}
+  #modes[data-count="3"] .offer{font-size:13px}
+}
+@media(max-width:960px){
+  #develop{gap:4px;padding:5px 8px;min-height:40px;font-size:15px}
+  #develop svg{width:20px;height:20px}
+  #modes[data-count="3"]{grid-template-columns:1fr 1fr 1.21fr}
+}
+@media(max-width:720px){
+  #develop i{display:none}
+  #develop{padding-inline:6px;font-size:14px}
+  #develop svg{width:17px}
+  #timeline{grid-template-columns:1.2fr repeat(6,minmax(0,1fr));gap:4px}
+  #modes[data-count="3"] .tabTitle{font-size:15px}
+  #modes[data-count="3"] .offer{min-height:35px}
+}
+@media(min-width:556px) and (max-width:620px){
+  header{gap:6px;padding-inline:7px}
+  h1{font-size:22px;gap:3px}
+  .res{gap:4px}
+  .dustStock{padding-inline:5px}
+  #develop svg{display:none}
+  #timeline button{font-size:13px}
+}
+@media(max-width:555px){
+  #develop{margin-right:0}
+  main header h1{width:auto;margin-right:auto}
+  header{display:grid;grid-template-columns:1fr 1fr auto}
+  header h1{grid-column:span 2}
+  .tier b{font-size:18px}
+  .tier svg{width:24px}
+  .tier{gap:6px}
+}

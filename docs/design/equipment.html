@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Снаряжение Арины · замена одной вещи</title>
+  <link rel="stylesheet" href="balance/equipment.css">
+  <link rel="stylesheet" href="balance/set-card.css">
+</head>
+<body>
+<script src="sketches/ui/gear-art.js"></script>
+<script src="sketches/ui/weapon-art.js"></script>
+<main data-pane="compare">
+  <header>
+    <h1><svg viewBox="-42 -42 84 84" aria-hidden="true"><use href="#guard" transform="scale(1.7)"/></svg>Снаряжение</h1>
+    <div class="who">Арина <span>Рыцарь · ур. 18</span></div>
+    <button id="heroSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5Q6 3 12 6Q18 3 22 5V20Q18 18 12 21Q6 18 2 20ZM12 6V21M5 10L9 11M5 14L9 15M19 10L15 11M19 14L15 15" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>Характеристики</button>
+    <button id="undo" aria-label="Отменить последнюю замену" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 10L9 16M3 10H15A5 5 0 0 1 15 20H8" fill="none" stroke="currentColor" stroke-width="2"/></svg>Отменить</button>
+  </header>
+  <div class="workspace">
+    <section id="wear" aria-label="Снаряжение Арины">
+      <div class="portrait"><div><img src="sketches/art/squad.png" alt="Арина"></div></div>
+      <div id="left" class="strip"></div>
+      <div class="name">Арина<small>Рыцарь · 16 из 16</small></div>
+      <div id="right" class="strip"></div>
+    </section>
+    <nav id="switch" aria-label="Панель снаряжения">
+      <button data-pane="bag">Сумка</button>
+      <button data-pane="compare">Сравнение</button>
+    </nav>
+    <section id="bag" aria-label="Вещи в сумке">
+      <div class="bar"><h2><svg aria-hidden="true" viewBox="-42 -42 84 84"><use href="#satchel"/></svg>Сумка</h2><span id="count"></span></div>
+      <div class="tools"><button id="reset" disabled>Все места</button><label><input id="allowed" type="checkbox" checked>Только для рыцаря</label></div>
+      <div id="grid" aria-label="Выберите вещь для сравнения"></div>
+      <button id="review" class="primary">Сравнить</button>
+    </section>
+    <section id="compare" aria-label="Сравнение вещей">
+      <div class="bar"><h2 id="action"></h2>
+        <div id="finger" hidden><button data-ring="12">Кольцо I</button><button data-ring="13">Кольцо II</button></div>
+      </div>
+      <div id="outcome" role="status"></div>
+      <div id="comparison"></div>
+      <div id="verdict" aria-live="polite"></div>
+      <div id="effects"></div>
+      <button id="put" class="primary" disabled>Надеть</button>
+    </section>
+  </div>
+</main>
+<aside id="itemTip" hidden aria-labelledby="tipHeading">
+  <button id="tipClose" aria-label="Закрыть карточку">×</button>
+  <div id="tipContent"></div>
+</aside>
+<dialog id="totals" aria-labelledby="sheetTitle">
+  <div class="bar"><h2 id="sheetTitle">Характеристики Арины</h2><button class="gl-close" aria-label="Закрыть" autofocus>×</button></div>
+  <div id="totalContent"></div>
+</dialog>
+<script src="sketches/ui/hints.js"></script>
+<script src="sketches/ui/dialog.js"></script>
+<script src="balance/gear-path.js"></script>
+<script src="balance/attributes.js"></script>
+<script src="balance/levels.js"></script>
+<script src="balance/training.js"></script>
+<script src="balance/set-effects.js"></script>
+<script src="balance/smithing.js"></script>
+<script src="balance/sets.js"></script>
+<script src="balance/quality.js"></script>
+<script src="balance/dust.js"></script>
+<script src="balance/favorite.js"></script>
+<script src="balance/equipment.js"></script>
+<script src="balance/equipment-ui.js"></script>
+<script src="balance/set-card.js"></script>
+</body>
+</html>

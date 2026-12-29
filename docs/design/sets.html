@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Арина · Комплекты IV и V глав</title>
+<link rel="stylesheet" href="balance/sets.css">
+<link rel="stylesheet" href="balance/sets-looks.css">
+<link rel="stylesheet" href="balance/sets-type.css">
+<link rel="stylesheet" href="balance/set-card.css">
+</head><body data-skin="1" data-type="1">
+<script src="sketches/ui/gear-art.js"></script>
+<svg class="defs" aria-hidden="true" width="0" height="0"><defs>
+  <symbol id="crest" viewBox="0 0 42 46"><path d="M21 1 40 8 36 30 21 44 6 30 2 8Z" fill="#723827" stroke="#ffe0a6" stroke-width="1.5"/><path d="M21 5 36 11 32 28 21 39 10 28 6 11Z" fill="#123342" stroke="url(#gold)" stroke-width="2"/><path d="M21 9 25 19 32 14 29 24 21 34 13 24 10 14 17 19Z" fill="url(#gold)"/><path d="M21 14 23 23 21 30 19 23Z" fill="#fff3cd"/></symbol>
+  <symbol id="undoIcon" viewBox="0 0 24 24"><path d="m9 3-6 6 6 6M3 9h12a6 6 0 1 1 0 12H7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="lockIcon" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2" fill="#8da0a6"/><path fill="none" stroke="#8da0a6" stroke-width="2" d="M7 10V7a5 5 0 1 1 10 0v3"/><path stroke="#102530" stroke-width="2" d="M12 14v4"/></symbol>
+</defs></svg>
+<main>
+<header>
+  <h1><svg aria-hidden="true"><use href="#crest"/></svg>Комплекты</h1>
+  <nav aria-label="Примерка по главам">
+    <button data-chapter="4"><span>Глава </span>IV</button><button data-chapter="5"><span>Глава </span>V</button>
+  </nav>
+  <button id="undo" aria-label="Отменить замену" data-hint="Отменить замену"><svg aria-hidden="true"><use href="#undoIcon"/></svg><span>Отменить</span></button>
+</header>
+<div id="frame">
+  <section class="hero" aria-label="Снаряжение Арины">
+    <div class="portrait"><div class="crop"><img src="sketches/art/squad.png" alt="Арина"></div></div>
+    <div class="side" id="left"></div>
+    <div class="heroName"><span>Арина</span><small id="mix">16 из 16</small></div>
+    <div class="side" id="right"></div>
+  </section>
+  <section class="collection" aria-label="Комплекты в коллекции">
+    <div class="top"><h2>Коллекция</h2><span id="size"></span></div>
+    <div id="families"></div>
+    <button id="blade" hidden aria-label="Уникальный клинок"><span class="star" aria-hidden="true">✦</span> <span><span class="qualifier">Уникальный </span>клинок</span></button>
+    <p id="wardHint">Выберите комплект или одну его часть.</p>
+  </section>
+  <section class="inspect" aria-label="Сравнение">
+    <div id="parts">
+      <div class="top"><h2><button type="button" id="family"></button></h2><button id="whole">Все части</button></div>
+      <div id="pieces"></div>
+      <div id="source"></div>
+      <div id="levels"></div>
+    </div>
+    <div id="unique" hidden>
+      <div class="top"><h2>Уникальный клинок</h2>
+        <div class="temper" role="group" aria-label="Сравнить заточку"><button data-sharp="5">+5</button><button data-sharp="7">+7</button></div>
+      </div>
+      <div id="compare"></div>
+      <div id="effect"></div>
+    </div>
+    <div id="forecast" aria-live="polite"></div>
+  </section>
+  <aside id="gearTip" hidden aria-labelledby="itemName">
+    <button type="button" id="tipClose" hidden aria-label="Закрыть карточку">×</button>
+    <div id="tipBody"></div>
+    <p id="tipAction"></p>
+  </aside>
+</div>
+<footer>
+  <div class="trial"><b>Примерка</b><span id="trialMsg"></span></div>
+  <div id="results" aria-live="polite"></div>
+  <button id="apply" class="primary">Надеть</button>
+</footer>
+</main>
+<script src="sketches/ui/hints.js"></script>
+<script src="balance/gear-path.js"></script>
+<script src="balance/smithing.js"></script>
+<script src="balance/set-effects.js"></script>
+<script src="balance/sets.js"></script>
+<script src="balance/quality.js"></script>
+<script src="balance/dust.js"></script>
+<script src="balance/favorite.js"></script>
+<script src="balance/sets-ui.js"></script>
+<script src="balance/sets-looks.js"></script>
+<script src="balance/set-card.js"></script>
+</body></html>
