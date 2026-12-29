@@ -7,6 +7,36 @@ const HAMMER := Vector2(1085, 340)
 const UNIT := Vector2(0.72, 0.72)
 
 var _painted := false
+var _post: PracticePost
+
+
+class SoftLayer extends CanvasGroup:
+	func _init() -> void:
+		var surface := ShaderMaterial.new()
+		surface.shader = preload("figures.gdshader")
+		material = surface
+		texture_filter = TEXTURE_FILTER_LINEAR
+
+
+# У пробного боя одна стойка. Табличка и мешок используют те же
+# локальные координаты и меняются вместе с ней по снимку двора.
+class PracticePost extends "res://places/a/yard.gd":
+	const BASE := TRAINING + Vector2(45, 99)
+
+	func _init() -> void:
+		name = "PracticePost"
+		scale = Vector2.ONE * 0.5
+		position = BASE - BASE * scale
+
+	func _draw() -> void:
+		var day := _sun * (1.0 - 0.54 * _rain)
+		var shade := Color("6582a6").lerp(Color.WHITE, day)
+		_footing(BASE, 35, day)
+		draw_texture_rect(POST, Rect2(TRAINING, Vector2(90, 110)), false, shade)
+		if _training and _drill:
+			_training_bag(shade)
+		if not _chalk.is_empty():
+			_founder_board(shade)
 
 
 func install(location: Node2D) -> void:
@@ -21,8 +51,25 @@ func install(location: Node2D) -> void:
 	var wet: Sprite2D = location.get_node("Wet")
 	wet.position = Vector2(516, 330)
 	wet.scale = Vector2(620, 148) / wet.texture.get_size()
+	_post = PracticePost.new()
+	var layer := SoftLayer.new()
+	layer.name = "Practice"
+	add_child(layer)
+	layer.add_child(_post)
 	_painted = true
 	queue_redraw()
+
+
+func configure(forge: bool, training: bool, drill: bool, founder_role := "") -> void:
+	super(forge, training, drill, founder_role)
+	if _post:
+		_post.configure(false, training, drill, founder_role)
+
+
+func set_environment(seconds: float, sky: Vector3) -> void:
+	super(seconds, sky)
+	if _post:
+		_post.set_environment(seconds, sky)
 
 
 func _draw() -> void:
@@ -43,13 +90,6 @@ func _draw() -> void:
 		draw_texture_rect(AID, Rect2(603, 180, 98, 98), false, shade)
 		_aid_pennant(shade)
 		draw_set_transform(Vector2.ZERO)
-	if _training:
-		_footing(TRAINING + Vector2(45, 99), 35, day)
-		draw_texture_rect(POST, Rect2(TRAINING, Vector2(90, 110)), false, shade)
-		if _drill:
-			_training_bag(shade)
-		if not _chalk.is_empty():
-			_founder_board(shade)
 	if _drill:
 		draw_set_transform(Vector2(-62, 112))
 		_standards(shade)
@@ -77,8 +117,6 @@ func _workshop(shade: Color, day: float) -> void:
 		_smith(shade)
 		draw_set_transform(COALS - HEARTH)
 		_wet_stone(day)
-	else:
-		draw_texture_rect(SHUTTER, Rect2(1091, 301, 50, 40), false, shade)
 	if workshop:
 		draw_set_transform(Vector2(1140, 332) - Vector2(212, 125) * UNIT, 0, UNIT)
 		_finishing_bench(shade, day)

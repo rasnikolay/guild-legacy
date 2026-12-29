@@ -4,6 +4,7 @@ const Outdoors := preload("res://studio/outdoors.gd")
 const Panorama := preload("res://studio/desktop/panorama.gd")
 const Geometry := preload("res://studio/desktop/yard/geometry.gd")
 const Warehouse := preload("res://studio/desktop/warehouse.gd")
+const Residents := preload("res://places/a/residents.gd")
 # Обмеры проёмов в пикселях исходного PNG, до преобразования камеры.
 const ENTRIES := [
 	[Geometry.TAVERN_DOOR, Geometry.TAVERN_FRONT, Rect2(1124, 263, 49, 62)],
@@ -31,22 +32,33 @@ func _run() -> void:
 	scene.painted_yard = true
 	root.add_child(scene)
 	camera.changed.connect(scene.frame_yard)
-	scene.present_home({"yard":{"heroes":[{"hero_id":"1", "free":true}]}}, true)
+	var party := {"yard":{"heroes":[{"hero_id":"1", "free":true}, {"hero_id":"2", "free":true},
+			{"hero_id":"3", "free":true}]}}
+	scene.present_home(party, true)
 	await process_frame
 	var depth: Sprite2D = scene.get_node("A/Depth")
 	_check(depth.texture.resource_path == "res://studio/desktop/yard/yard.png"
 			and depth.texture.get_size() == Vector2(1672, 940), "Должна загрузиться полная панорама")
-	_check(scene.get_node("Yard").get_child_count() == 0, "Склад не должен дублироваться")
+	var layer := scene.get_node("Yard/Practice")
+	var post := layer.get_node("PracticePost")
+	_check(scene.get_node("Yard").get_children() == [layer] and layer.get_children() == [post],
+			"На переднем плане должна остаться одна мишень без дубликата склада")
 	for zoom in [0.8, 1.0, 1.25, 2.0]:
 		camera.zoom(zoom, true)
 		_check_geometry(depth)
-		camera.step(KEY_A)
-		camera.step(KEY_W)
+		party.focus = {"distribution":{"groups":[{}, {}]}}
+		scene.present_home(party)
+		camera.pan(Vector2(-1, -1))
 		_check_geometry(depth)
+		party.erase("focus")
+		scene.present_home(party)
 	_check_travel(depth)
+	_check_resize(depth)
 	scene.present_home({"forge":true, "yard":{"workshop":true, "infirmary":true,
 			"training":true, "guild_drill":true}})
 	await process_frame
+	_check(layer.get_children() == [post] and post._drill,
+			"Дополнения должны появиться на той же стойке")
 	_check_weather(depth)
 	_check_terrace()
 	scene.free()
@@ -69,6 +81,14 @@ func _check_geometry(depth: Sprite2D) -> void:
 	var paving := depth.global_transform * Rect2(1096, 574, 112, 95)
 	_check(hero.is_visible_in_tree() and paving.has_point(hero.global_position),
 			"Выбранный герой должен стоять на мостовой")
+	for i in Residents.PLACES.size():
+		var figure = scene.get_node("Residents")._figures[i]
+		_check(figure.is_visible_in_tree()
+				and figure.global_position.is_equal_approx(camera.view * Residents.PLACES[i]),
+				"При смене масштаба и состава групп опора должна оставаться на том же камне")
+		# От подошвы до верха шлема. У кузнеца от головы до ног примерно 40 единиц.
+		var height: float = (11.5 - figure._head.y) * figure.global_scale.y / camera.view.x.x
+		_check(height > 26 and height < 44, "Рост должен соответствовать людям рядом с горном")
 
 
 func _check_travel(depth: Sprite2D) -> void:
@@ -83,6 +103,35 @@ func _check_travel(depth: Sprite2D) -> void:
 	_check(scene.transform.is_equal_approx(start), "Камера должна вернуться к прежнему виду")
 
 
+func _check_resize(depth: Sprite2D) -> void:
+	for frame: Vector2 in [Vector2(1280, 1245), Vector2(1584, 720), Panorama.FRAME]:
+		camera.set_frame(frame)
+		for zoom in [0.8, 1.0, 2.0]:
+			camera.zoom(zoom, true)
+			var start := camera.view
+			var edge := frame - Panorama.FRAME * start.x.x
+			_check(start.origin.x < 0 and start.origin.y < 0 and start.origin.x > edge.x
+					and start.origin.y > edge.y, "При открытии нужен запас хода со всех сторон")
+			camera.pan(Vector2(0.4, -0.5))
+			var before := camera.view
+			camera.approach()
+			camera.advance(Panorama.DURATION)
+			camera.set_frame(frame * 1.25)
+			_check_geometry(depth)
+			camera.back()
+			camera.advance(Panorama.DURATION)
+			_check(camera.view.origin.is_equal_approx(before.origin * 1.25),
+					"После смены размера в помещении должен сохраниться сдвиг по мостовой")
+			camera.set_frame(frame)
+			_check(camera.view.is_equal_approx(before), "Смена размера не должна сбрасывать осмотр")
+			camera.pan(Vector2(1000, -1000))
+			var corner := camera.view
+			camera.set_frame(Panorama.FRAME)
+			camera.set_frame(frame)
+			_check(camera.view.is_equal_approx(corner),
+					"После временной смены пропорций должен сохраниться крайний ракурс")
+
+
 func _check_weather(depth: Sprite2D) -> void:
 	scene.set_weather(Outdoors.Weather.FAIR)
 	scene.advance(3.0)
@@ -94,8 +143,9 @@ func _check_weather(depth: Sprite2D) -> void:
 			"В дождь на мостовой должны появиться отражения")
 	scene.set_weather(Outdoors.Weather.NIGHT)
 	scene.advance(3.0)
-	_check(depth.modulate.get_luminance() < sunny.get_luminance(),
-			"Ночью панорама должна быть темнее")
+	_check(depth.modulate.get_luminance() < sunny.get_luminance()
+			and depth.modulate.get_luminance() > 0.5,
+			"Ночью освещение должно ослабнуть, сохранив свет в тенях")
 
 
 func _check_terrace() -> void:

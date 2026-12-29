@@ -10,7 +10,10 @@ const SKY := [
 const PERIOD := 48.0
 const SPAN := 6.4
 const LINE := Vector2(0.986, 0.167)
-const PIVOT := Vector2(854, 412)
+const Geometry := preload("res://studio/desktop/yard/geometry.gd")
+const PIVOT := Vector2(990, 475)
+const YARD_SCALE := 1.45
+const FIGURE_SCALE := 0.26
 var _has_snapshot := false
 var _has_roster := false
 var _two_groups := false
@@ -22,13 +25,18 @@ var _transition := 1.0
 var _from: Vector3
 var _sky: Vector3
 var _mix := 0.0
-var painted_yard := preload("res://studio/desktop/yard/geometry.gd").PAINTED
+var painted_yard := Geometry.PAINTED
 var _warehouse: Node2D
 
 
 func _ready() -> void:
 	if painted_yard and home:
 		$Yard.install($A)
+		# Рост у ближней стены около 40 единиц, как у кузнеца. Масштаб
+		# общий для походки, теней, отражений и следов на мостовой.
+		$Residents.scale = Vector2.ONE * FIGURE_SCALE
+		$Residents.soften(preload("res://studio/desktop/yard/courtyard.gd").SoftLayer.new())
+		$Actors/Hero.scale *= FIGURE_SCALE
 	else:
 		_warehouse = preload("res://studio/desktop/warehouse.gd").new()
 		$Yard.add_child(_warehouse)
@@ -88,11 +96,13 @@ func set_gear(gear: Dictionary) -> void:
 	$Actors/Hero.set_shapes(gear.get("shapes", {}))
 
 
-static func yard_transform(factor: float) -> Transform2D:
-	# При 80% пейзаж заполняет всё окно. При приближении остаются на месте
-	# плечи героя, а место, дождь и следы на земле движутся вместе с ним.
-	var framing := clampf(factor, 0.8, 2.0) / 0.8
-	return Transform2D(0.0, Vector2.ONE * framing, 0.0, PIVOT * (1.0 - framing))
+static func yard_transform(factor: float, frame := Geometry.FRAME) -> Transform2D:
+	# Масштаб равномерен по обеим осям. При 80% рисунок превышает
+	# размер окна минимум на 16%, оставляя запас хода со всех сторон.
+	var ratio := frame / Geometry.FRAME
+	var framing := clampf(factor, 0.8, 2.0) * YARD_SCALE * maxf(ratio.x, ratio.y)
+	var origin := PIVOT * (ratio - Vector2.ONE * framing)
+	return Transform2D(0.0, Vector2.ONE * framing, 0.0, origin)
 
 
 func set_zoom(factor: float) -> void:
@@ -106,6 +116,8 @@ func frame_yard(view: Transform2D) -> void:
 
 
 func _frame_residents() -> void:
+	if painted_yard:
+		return
 	# The two contribution rows cover the usual standing places through
 	# y=428. Stage the company below them, including the first walking pose.
 	$Residents.forecourt = _two_groups
@@ -179,6 +191,10 @@ func _apply() -> void:
 	for layer in [$A, $B, $Sun, $Rain]:
 		if layer != $A and layer != $B or layer.visible:
 			layer.set_environment(seconds, _sky.x, _sky.y, _sky.z)
+	if painted_yard and $Yard.visible:
+		# В тенях на картине уже есть глубокие синие тона. Оставляем
+		# свет на фасадах и мостовой и в ночной части цикла.
+		$A/Depth.modulate = Color("8494b0").lerp(Color.WHITE, _sky.x * (1.0 - 0.42 * _sky.y))
 	$Actors/B.visible = not home
 	$Actors/C.visible = not home
 	$Residents.visible = home and _has_roster

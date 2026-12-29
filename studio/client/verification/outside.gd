@@ -61,7 +61,6 @@ func _run() -> void:
 	_home.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_home.weather_changed.connect(_yard.set_weather)
 	_home.place_changed.connect(_yard.set_place)
-	_home.zoom_changed.connect(_yard.set_zoom)
 	_home.zoom_changed.connect(_on_zoom)
 	_home.mute_changed.connect(func(value: bool): _mute_events.append(value))
 	_yard.set_zoom(1.0)
@@ -69,7 +68,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_check_camera(1.0, "При открытии")
-	await _zoom_controls(_click.bind("ZoomIn"), _click.bind("ZoomOut"), "Кнопки")
+	await _zoom_controls(_click.bind(_home._zoom_up), _click.bind(_home._zoom_down), "Кнопки")
 	await _zoom_controls(_wheel.bind(MOUSE_BUTTON_WHEEL_UP), _wheel.bind(MOUSE_BUTTON_WHEEL_DOWN),
 			"Колёсико")
 	_check_weather()
@@ -96,7 +95,7 @@ func _zoom_controls(closer: Callable, farther: Callable, source: String) -> void
 	for i in 14:
 		farther.call()
 	await _settle_zoom(0.8, source + " · нижняя граница")
-	_click("ZoomReset")
+	_click(_home._zoom_reset)
 	await _settle_zoom(1.0, source + " · сброс")
 
 
@@ -113,29 +112,27 @@ func _on_zoom(factor: float) -> void:
 	_zoom_events += 1
 	_zoom = factor
 	_expect(factor >= 0.8 and factor <= 2.0, "Масштаб должен оставаться в пределах 80–200%")
-	_check_hero()
 
 
 func _check_camera(expected: float, context: String) -> void:
 	_expect(is_equal_approx(_zoom, expected), "%s · ожидался масштаб %s, получен %s" % [
 			context, expected, _zoom])
-	_expect(_yard.scale.is_equal_approx(Vector2.ONE * (expected / 0.8)),
+	_expect(_yard.scale.is_equal_approx(Outdoors.yard_transform(expected).get_scale()),
 			context + " · масштаб должен применяться ко всему двору")
 	_check_hero()
 
 
 func _check_hero() -> void:
 	_expect(_hero.position.is_equal_approx(Vector2(854, 472)), "Герой должен оставаться на месте во дворе")
-	# Начало узла у ног. Плечи расположены на 60 единиц выше в координатах двора.
-	var shoulders := _hero.global_position - _yard.scale * Vector2(0, 60)
-	_expect(shoulders.is_equal_approx(Vector2(854, 412)), "Плечи героя не должны смещаться на экране")
+	_expect(_hero.global_position.is_equal_approx(_home._panorama.view * _hero.position),
+			"Подошвы должны перемещаться вместе с мостовой при приближении от указателя")
 
 
 func _check_weather() -> void:
 	_expect(_yard.weather == Outdoors.Weather.AUTO, "При открытии погода должна меняться автоматически")
 	for mode in [Outdoors.Weather.FAIR, Outdoors.Weather.OVERCAST, Outdoors.Weather.SHOWER,
 			Outdoors.Weather.NIGHT, Outdoors.Weather.AUTO]:
-		_click("Weather")
+		_click(_home._weather)
 		_expect(_yard.weather == mode, "Кнопка погоды должна выбрать режим %s" % mode)
 		_yard.advance(3.0)
 		if mode in [Outdoors.Weather.FAIR, Outdoors.Weather.SHOWER]:
@@ -147,7 +144,7 @@ func _check_weather() -> void:
 func _check_place() -> void:
 	_expect(_yard.location == 0, "При открытии должен быть выбран первый вид")
 	for index in [1, 0]:
-		_click("Place")
+		_click(_home._place)
 		_yard.advance(1.0)
 		_expect(_yard.location == index and _yard.get_node("A").visible == (index == 0)
 				and _yard.get_node("B").visible == (index == 1),
@@ -156,20 +153,22 @@ func _check_place() -> void:
 
 
 func _check_mute() -> void:
-	var mute: Button = _home.get_node("Mute")
+	var mute: Button = _home._mute
 	_home.present(VIEW, true)
 	_expect(mute.button_pressed and _mute_events.is_empty(), "Показ должен принять тишину без команды")
 	_home.present(VIEW, false)
 	_expect(not mute.button_pressed and _mute_events.is_empty(), "Показ должен вернуть звук без команды")
-	_click("Mute")
+	_click(_home._menu)
+	_click(mute)
+	_click(_home._close)
 	_expect(mute.button_pressed and _mute_events == [true], "Щелчок должен один раз отключить звук")
 
 
 func _check_hidden() -> void:
-	var mute: Button = _home.get_node("Mute")
-	_click("Weather")
-	_click("Place")
-	_click("ZoomIn")
+	var mute: Button = _home._mute
+	_click(_home._weather)
+	_click(_home._place)
+	_click(_home._zoom_up)
 	await process_frame
 	await process_frame
 	_expect(_zoom > 1.0 and _zoom < 1.1, "Перед уходом должно начаться плавное приближение")
@@ -178,8 +177,8 @@ func _check_hidden() -> void:
 	_home.hide()
 	_yard.hide()
 	_wheel(MOUSE_BUTTON_WHEEL_UP)
-	for id in ["ZoomIn", "Weather", "Place", "Mute"]:
-		_mouse(_point(id), MOUSE_BUTTON_LEFT)
+	for button in [_home._zoom_up, _home._weather, _home._place, _home._mute]:
+		_click(button)
 	await process_frame
 	await process_frame
 	_expect(_zoom_events == events, "Скрытый экран не должен продолжать приближение")
@@ -194,18 +193,15 @@ func _check_hidden() -> void:
 	_expect(_yard.weather == Outdoors.Weather.FAIR and _yard.location == 1,
 			"При возврате должны сохраниться выбранные погода и место")
 	_expect(mute.button_pressed and _mute_events == [true], "Возврат должен сохранить тишину без команды")
-	_click("Mute")
+	_click(_home._menu)
+	_click(mute)
+	_click(_home._close)
 	_expect(not mute.button_pressed and _mute_events == [true, false],
 			"После возврата щелчок должен один раз включить звук")
 
 
-func _point(id: String) -> Vector2:
-	var button: Button = _home.get_node(id)
-	return button.get_global_rect().get_center()
-
-
-func _click(id: String) -> void:
-	_mouse(_point(id), MOUSE_BUTTON_LEFT)
+func _click(button: Button) -> void:
+	_mouse(button.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 
 
 func _wheel(direction: MouseButton) -> void:

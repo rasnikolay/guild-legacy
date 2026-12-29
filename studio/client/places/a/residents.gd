@@ -30,7 +30,9 @@ var forecourt := false:
 
 
 func _place(index: int) -> Vector2:
-	return FORECOURT[index] if forecourt else PLACES[index]
+	# PLACES заданы на мостовой. Размер фигур меняет длину шага,
+	# но не расстояния между точками опоры на рисунке.
+	return FORECOURT[index] if forecourt else transform.affine_inverse() * PLACES[index]
 
 
 func _ready() -> void:
@@ -43,6 +45,12 @@ func _ready() -> void:
 		figure.hide()
 		add_child(figure)
 		_figures.append(figure)
+
+
+func soften(group: CanvasGroup) -> void:
+	add_child(group)
+	for figure in _figures:
+		figure.reparent(group, false)
 
 
 func clear_motion() -> void:
@@ -189,9 +197,9 @@ func _draw() -> void:
 				cast = cast.lerp(away * Vector2(0.78, 0.44), warm)
 				if _sky.y > 0.05:
 					_glint(figure, warm * _sky.y)
-			figure.cast_on(self, base, cast, 0.12 + 0.13 * sun, 0.27 * _sky.y)
-			draw_set_transform(base, 0, Vector2(1.0, 0.39))
-			draw_circle(Vector2.ZERO, 16.0 * size, Color(INK, 0.24 + 0.08 * sun), true, -1, true)
+			figure.cast_on(self, base, cast, 0.1 + 0.08 * sun, 0.27 * _sky.y)
+			draw_set_transform(base, 0, Vector2(size, size * 0.39))
+			draw_texture_rect(Yard.GLOW, Rect2(-34, -34, 68, 68), false, Color(INK, 0.55 + 0.2 * sun))
 			draw_set_transform(Vector2.ZERO)
 			if i == _chosen:
 				# The resting blade crosses the right half of the arc. Follow

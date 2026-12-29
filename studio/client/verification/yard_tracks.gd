@@ -88,7 +88,7 @@ func _transition(yard: Residents) -> String:
 	if not yard._departures.is_empty() or yard._figures[0]._action != "walk":
 		return "Возврат должен сразу заменить следы ухода."
 	yard.seek(4.0, Vector3.ZERO, 0.0)
-	if yard._figures[0].position != Residents.PLACES[0]:
+	if not (yard.transform * yard._figures[0].position).is_equal_approx(Residents.PLACES[0]):
 		return "После шага герой должен стоять на своём месте."
 	hero.hero_id = "4"
 	hero.free = false
