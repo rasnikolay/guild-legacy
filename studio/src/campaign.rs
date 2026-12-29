@@ -789,7 +789,11 @@ impl State {
                 .gain_experience(prize.experience)
                 .map_err(Error::Growth)?;
         }
-        self.inventory.next_id().map_err(Error::Inventory)?;
+        // Все ещё не завершённые группы могут победить по отдельности.
+        // В старом одиночном режиме до старта нет записи в runs.
+        self.inventory
+            .id_after(self.run_ids().len().max(1))
+            .map_err(Error::Inventory)?;
 
         let spec = if let Some(mission) = self
             .trails

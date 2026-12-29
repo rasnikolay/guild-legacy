@@ -615,25 +615,7 @@ mod groups {
         s.revision = u64::MAX - 7;
         let s = assign(s, 2);
         for separate in [None, Some(0), Some(1)] {
-            let mut s = decode(&encode(&s).unwrap()).unwrap();
-            let ids = s.run_ids();
-            for id in separate
-                .into_iter()
-                .flat_map(|i| [ids[i], ids[1 - i]])
-                .map(Some)
-                .chain(separate.is_none().then_some(None))
-            {
-                for _ in 0..3 {
-                    let mut live = results(&s);
-                    for row in &mut live.pending {
-                        if id.is_some_and(|n| row.run_id != n) {
-                            row.member_reports.clear();
-                        }
-                    }
-                    s = live.settle(&s).unwrap();
-                }
-            }
-            assert!(s.active.is_none());
+            let s = finish_pair(&s, separate);
             assert_eq!(
                 s.revision,
                 if separate.is_none() {
@@ -642,6 +624,63 @@ mod groups {
                     u64::MAX
                 }
             );
+        }
+    }
+
+    fn finish_pair(s: &State, separate: Option<usize>) -> State {
+        let mut s = decode(&encode(s).unwrap()).unwrap();
+        let ids = s.run_ids();
+        for id in separate
+            .into_iter()
+            .flat_map(|i| [ids[i], ids[1 - i]])
+            .map(Some)
+            .chain(separate.is_none().then_some(None))
+        {
+            for _ in 0..3 {
+                let mut live = results(&s);
+                for row in &mut live.pending {
+                    if id.is_some_and(|n| row.run_id != n) {
+                        row.member_reports.clear();
+                    }
+                }
+                s = live.settle(&s).unwrap();
+            }
+        }
+        assert!(s.active.is_none());
+
+        s
+    }
+
+    fn item_limit(free: u128) -> State {
+        use guild_systems::{ids::ItemId, inventory::Inventory};
+        let mut s = recruited();
+        s.inventory = Inventory::restore(
+            ItemId::new(u128::MAX - free).unwrap(),
+            s.inventory.heroes().map(|(h, e)| (h, e.clone())),
+            s.inventory.storage().to_vec(),
+        )
+        .unwrap();
+        s
+    }
+
+    #[test]
+    fn вторая_группа_не_должна_занять_единственный_номер_вещи() {
+        let mut s = assign(item_limit(1), 1);
+        assert!(s.apply(s.revision, assignment(&s, 2)).is_err());
+        for _ in 0..3 {
+            s = results(&s).settle(&s).unwrap();
+        }
+        assert_eq!(s.last.unwrap().reward.unwrap().id.get(), u128::MAX);
+    }
+
+    #[test]
+    fn двух_номеров_должно_хватить_на_общую_или_раздельную_выдачу() {
+        let s = assign(assign(item_limit(2), 1), 2);
+        for separate in [None, Some(0), Some(1)] {
+            let end = finish_pair(&s, separate);
+            assert_eq!(end.treasury.wins(), s.treasury.wins() + 2);
+            assert_eq!(end.inventory.last_item_id().get(), u128::MAX);
+            assert_eq!(decode(&encode(&end).unwrap()).unwrap(), end);
         }
     }
 

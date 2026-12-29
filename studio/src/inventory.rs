@@ -689,9 +689,13 @@ impl Inventory {
     }
 
     pub(crate) fn next_id(&self) -> Result<ItemId, InventoryError> {
+        self.id_after(1)
+    }
+
+    pub(crate) fn id_after(&self, count: usize) -> Result<ItemId, InventoryError> {
         self.last_item_id
             .get()
-            .checked_add(1)
+            .checked_add(count as u128)
             .and_then(ItemId::new)
             .ok_or(InventoryError::IdExhausted)
     }
