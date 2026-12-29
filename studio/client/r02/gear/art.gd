@@ -2,6 +2,7 @@ extends RefCounted
 
 const Company := preload("res://r02/insignia/company.gd")
 const Collection := preload("collection.gd")
+const Treasures := preload("treasures.gd")
 const Sabre := preload("res://actors/a/sabre.gd")
 # Shared presenter colours, independent of grammatical gender and page labels.
 const TIERS := {"#c6cfd3": 1, "#9ce3b9": 2, "#96caff": 3}
@@ -42,12 +43,7 @@ const STEEL := Color("#809bae")
 const RUST := Color("#85462d")
 const SLATE := Color("#304253")
 
-const SHAPES := [
-	["a", "b", "c", "d", "e", "f", "g"],
-	["h", "i"],
-	["j", "k"],
-	["l", "m"],
-]
+const SHAPES := Treasures.SHAPES
 const GLINT := Color("#e1f3fc")
 const HIDE := Color("#562e28")
 const TAN := Color("#be8052")
@@ -56,7 +52,6 @@ var _canvas: Control
 var _face: Font
 var _shade := false
 var _empty := false
-var _smooth := false
 
 
 static func material(key: String) -> Texture2D:
@@ -127,9 +122,6 @@ func _plate(tone: Color, vertices: Array) -> void:
 	var points := _points(vertices)
 	var tint_color := INK if _shade else (SLATE if _empty else tone)
 	_canvas.draw_colored_polygon(points,tint_color)
-	if _smooth:
-		points.append(points[0])
-		_canvas.draw_polyline(points,tint_color,0.65,true)
 
 
 func _edge(tone: Color, vertices: Array, weight: float = 1.4) -> void:
@@ -177,16 +169,12 @@ func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 	_draw_item(at,slot,item,radius,true)
 
 
-# На крупной карточке хорошо видны ступени у границ залитых полигонов.
-# Обводка того же цвета сглаживает грань без изменения силуэта миниатюр.
 func showpiece(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
-	_smooth = radius >= 30
 	_draw_item(at,slot,item,radius,false)
-	_smooth = false
 
 
 func tile(at: Vector2, slot: int, item: Dictionary, radius: float, compact := true) -> void:
-	_draw_item(at,slot,item,radius,false)
+	_draw_item(at,slot,item,radius,false,compact)
 	if compact and not item.is_empty():
 		_tile_marks(at,radius,item)
 
@@ -211,16 +199,38 @@ func _tile_marks(at: Vector2, radius: float, item: Dictionary) -> void:
 		_canvas.draw_texture_rect(material("pin"),Rect2(at+Vector2(radius-15,1-radius),Vector2(14,14)),false)
 
 
-func _draw_item(at: Vector2, slot: int, item: Dictionary, radius: float, socket: bool) -> void:
+func _draw_item(at: Vector2, slot: int, item: Dictionary, radius: float, socket: bool, compact := false) -> void:
 	_empty = item.is_empty()
 	var color := tint(item) if not _empty else Color("#72909a")
 	if socket: _socket(at, radius, color)
 	if slot < 0 or slot >= 16:
 		return
-	var shape: Variant = item.get("shape", "")
-	var known: bool = slot < SHAPES.size() and shape is String and shape in SHAPES[slot]
 	var trait_key: Variant = item.get("effective_trait")
 	var has_trait: bool = slot == 0 and radius >= 26.0 and trait_key is String and trait_key in ["group", "shield"]
+	if socket:
+		_round_item(at, slot, item, radius, color, has_trait)
+	else:
+		# В короткой строке номер одноимённой вещи занимает угол защиты.
+		var number_space := _canvas.size.y < 60 and item.has("id")
+		var top: bool = compact and (number_space or _guarded(item)
+				or not _references(item).is_empty() or item.get("pinned", false))
+		var bottom: bool = compact and item.get("rank", "") not in ["", "+0"]
+		Treasures.draw(_canvas, at, slot, item, radius, top, bottom, has_trait)
+	if _empty: return
+	if item.has("part"): _part(at, radius, item)
+	if socket: _marks(at, radius, item, color)
+	if has_trait:
+		var side := minf(20.0, radius * 0.62)
+		var center := at + Vector2(radius - side * 0.5, 0)
+		_canvas.draw_circle(center, side * 0.5, INK)
+		_canvas.draw_texture_rect(material(trait_key),
+				Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side), false)
+
+
+# У круглых знаков добычи и услуг своя посадка под герб и дуги гнезда.
+func _round_item(at: Vector2, slot: int, item: Dictionary, radius: float, color: Color, has_trait: bool) -> void:
+	var shape: Variant = item.get("shape", "")
+	var known: bool = slot < SHAPES.size() and shape is String and shape in SHAPES[slot]
 	var factor := radius / 32.0
 	var angle := 0.69 if slot == 0 else -0.12
 	# A property occupies the right edge. Hold its blade at the same angle
@@ -252,15 +262,6 @@ func _draw_item(at: Vector2, slot: int, item: Dictionary, radius: float, socket:
 			3: _boot(color, wide)
 			_: _accessory(slot, color)
 	_canvas.draw_set_transform(Vector2.ZERO)
-	if not _empty:
-		if item.has("part"): _part(at, radius, item)
-		if socket: _marks(at, radius, item, color)
-		if has_trait:
-			var side := minf(20.0, radius * 0.62)
-			var center := at + Vector2(radius - side * 0.5, 0)
-			_canvas.draw_circle(center, side * 0.5, INK)
-			_canvas.draw_texture_rect(material(trait_key),
-					Rect2(center - Vector2.ONE * side * 0.5, Vector2.ONE * side), false)
 
 
 # Подсвечен сектор данной части. В старом снимке у ромба две половины.
