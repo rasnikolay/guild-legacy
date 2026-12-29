@@ -81,11 +81,11 @@ func size_actions() -> void:
 	if g._review.visible: return
 	var factor: float = g._board.text_scale
 	for button: Button in [g._equip,g._trial,g._forge,g._goal,g._fit,g._others,g._hold,g._retry,g._pin,
-			g._more,g._undo,g._open_sets,g._filter,g._sort,g.heroes] + g._rings + g._party:
+			g._more,g._undo,g._collections,g._open_sets,g._filter,g._sort,g.heroes] + g._rings + g._party:
 		if not button.visible or button.size.x <= 0: continue
 		var base := 21 if button in [g._fit,g._equip] else 17
 		if button in [g._filter,g._sort]: base = 15
-		if button == g._more: base = 18
+		if button in [g._more,g._collections]: base = 18
 		button_size(button,base,factor)
 
 
@@ -107,11 +107,12 @@ func arrange() -> void:
 		place(g._slots[i], Rect2(5 if left else 269,74+row*53,58,48) if narrow
 			else Rect2(32 if left else 317,76+row*68,72,60))
 	place(g._back,Rect2(12 if narrow else 32,16,48,44))
-	place(g.heroes,Rect2(388,12,201,46) if narrow else Rect2(745,16,248,46))
+	place(g.heroes,Rect2(336,12,151,46) if narrow else Rect2(676,16,194,46))
+	place(g._collections,Rect2(493,12,98,46) if narrow else Rect2(879,16,114,46))
 	place(g._open_sets,Rect2(598,12,98,46) if narrow else Rect2(1002,16,123,46))
 	place(g._undo,Rect2(704,12,108,46) if narrow else Rect2(1135,16,113,46))
 	for i in 3:
-		place(g._party[i],Rect2(69+i*106,12,98,46) if narrow else Rect2(295+i*148,16,140,46))
+		place(g._party[i],Rect2(67+i*90,12,84,46) if narrow else Rect2(295+i*127,16,119,46))
 	place(g._filter,Rect2(7,505,179,42) if narrow else Rect2(417,123,176,43))
 	place(g._sort,Rect2(193,505,134,42) if narrow else Rect2(602,123,146,43))
 	place(g._prev,Rect2(7,716,53,43) if narrow else Rect2(417,576,50,43))

@@ -34,6 +34,7 @@ class GearPicker:
 
 var heroes := GearPicker.new()
 
+signal collection_requested(source: Button)
 signal close_requested()
 signal retry_requested()
 signal loadout_requested(request: Dictionary)
@@ -52,6 +53,7 @@ const Loadouts := preload("res://r02/gear/loadouts.gd")
 
 var _sets := Loadouts.new()
 var _live_focus: Control
+var _collections: Button
 var _open_sets: Button
 var _loadouts: Array = []
 var _return_index := -1
@@ -146,6 +148,10 @@ func _ready() -> void:
 	heroes.clip_text = true
 	heroes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	heroes.add_theme_font_size_override("font_size",17)
+	_collections = _action("Журнал", Rect2(), func(): collection_requested.emit(_collections))
+	_collections.name = "Collections"
+	_collections.tooltip_text = "Журнал комплектов"
+	_collections.accessibility_name = _collections.tooltip_text
 	_open_sets = _action("Наборы", Rect2(402, 20, 198, 50), _show_sets)
 	_open_sets.hide()
 	_sets.hide()
@@ -756,6 +762,7 @@ func _controls() -> void:
 	var item := _chosen()
 	var busy := _pending != null
 	heroes.disabled = busy
+	_collections.disabled = busy
 	_open_sets.disabled = busy
 	var blocked: bool = busy or item.get("key", "") == "" or not item.get("busy_reason","").is_empty()
 	var ring := _stock and _slot in [12,13]
@@ -827,7 +834,7 @@ func _controls() -> void:
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if busy else Control.MOUSE_FILTER_STOP
 	_layout.size_actions()
-	Nav.link([[_back]+_party+[heroes,_open_sets,_undo], [_filter,_sort,_retry], [_active_row()],
+	Nav.link([[_back]+_party+[heroes,_collections,_open_sets,_undo], [_filter,_sort,_retry], [_active_row()],
 		[_prev,_next,_hold,_pin,_more],_rings,[_trial,_forge,_equip],[_goal,_fit,_others]])
 
 
@@ -911,7 +918,7 @@ func _restore(target: Button = null) -> void:
 	if target == null or target is Row or target.disabled or not target.visible:
 		target = _active_row()
 	_focus = target
-	if is_visible_in_tree() and not target.disabled:
+	if is_visible_in_tree() and not target.disabled and focus_behavior_recursive != FOCUS_BEHAVIOR_DISABLED:
 		target.grab_focus()
 
 
@@ -928,7 +935,7 @@ func _on_visibility() -> void:
 func _cycle(step: int) -> void:
 	var order: Array[Button] = [_active_row()]
 	for button: Button in _rings + [_equip,_retry,_trial,_pin,_forge,_more,_hold,_filter,_sort,_prev,_next,
-			_goal,_fit,_others,_undo,heroes,_open_sets] + _party + [_back]:
+			_goal,_fit,_others,_undo,heroes,_collections,_open_sets] + _party + [_back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	var index := order.find(get_viewport().gui_get_focus_owner())

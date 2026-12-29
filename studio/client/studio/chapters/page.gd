@@ -7,6 +7,7 @@ const Modal := preload("dialog.gd")
 const Rewards := preload("rewards.gd")
 const ROMAN := ["I","II","III","IV","V"]
 signal requested(data: Dictionary)
+signal collection_requested(source: Button)
 signal place_changed(chapter_number: int, watching: bool)
 var board := Control.new()
 var world := preload("res://studio/world/overview.gd").new()
@@ -339,6 +340,13 @@ func _index() -> int:
 func _picked(i: int) -> void:
 	_pick(_index()*10+1+i,"Stop")
 
+func collection_source(stage: int, code: int) -> void:
+	if stage < 1 or stage > view.entries.size(): return
+	for drop: Dictionary in view.entries[stage-1].get("drops",[]):
+		if drop.get("item",{}).get("part",{}).get("code") == code:
+			_pick(stage,"Drops")
+			return
+
 func _pick(n: int,focus := "Action") -> void:
 	if _pending: return
 	var keep_walk := not _watching and field.marching and _entry==(n-1)/10
@@ -471,16 +479,24 @@ func _nav() -> void:
 		var b: Button=enabled[i]
 		b.focus_previous=b.get_path_to(enabled[i-1])
 		b.focus_next=b.get_path_to(enabled[(i+1)%enabled.size()])
-	if modal.visible: return
+	if modal.visible or focus_behavior_recursive == FOCUS_BEHAVIOR_DISABLED: return
 	var focus: Button=field.layer.get_child((selected-1)%10) if _focus=="Stop" and not _watching else labels.get_node_or_null(NodePath(_focus))
 	if not focus or focus.disabled: focus=labels.get_node_or_null("Target")
 	if not focus or focus.disabled: focus=labels.get_node("Back")
 	focus.grab_focus()
 
+func _collections() -> void:
+	if _pending: return
+	card.dismiss()
+	collection_requested.emit(labels.get_node("Collections"))
+
 func _chart_controls(place: int) -> void:
 	var local := clampi(cleared-40*(chapter-1),0,40)
 	var caption := "%d–%d   ·   %s"%[(place%4)*10+1,(place%4+1)*10,view.places[place]]
-	_label(Rect2(_gutter+17,88,_w-32,40),caption,20 if _compact else 24,UI.TITLE,false,true)
+	_label(Rect2(_gutter+17,84,_w-136,52),caption,17 if _compact else 22,UI.TITLE,false,true,true)
+	var journal := _button("Collections",Rect2(_gutter+_w-108,88,96,44),"Журнал",_collections)
+	journal.tooltip_text = "Журнал комплектов"
+	journal.accessibility_name = journal.tooltip_text
 	var next := "Пройдено" if local==40 else "Рубеж %d"%((local/10+1)*10)
 	var lineup := "Основатель  ·  спутник с IV"
 	if chapter>3:
