@@ -211,7 +211,7 @@ func _problem(text: String) -> void:
 	room.message(text, true)
 
 
-func receive(answer: Dictionary) -> bool:
+func receive(answer: Dictionary, reduced_motion := false) -> bool:
 	if not visible or answer.get("page","home") != "home":
 		reset()
 		return false
@@ -248,7 +248,7 @@ func receive(answer: Dictionary) -> bool:
 		for i in data.works.size():
 			if data.works[i].built and (fresh or not _data.works[i].built): completed = true
 	_campaign = home.get("campaign_id","")
-	_reduced = home.get("reduced_motion",false)
+	_reduced = reduced_motion or home.get("reduced_motion",false) == true
 	_data = data
 	_render()
 	var work: Dictionary = _data.works[_index]

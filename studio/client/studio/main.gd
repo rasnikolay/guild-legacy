@@ -376,9 +376,23 @@ func _open_settings(origin: Control) -> void:
 	_settings.open(_preferences.fullscreen())
 
 
+# Настройка экрана действует на все кампании. Не меняем исходные снимки
+# адаптера, в том числе когда обновляется уже открытое окно.
+func _motion_view(data: Dictionary) -> Dictionary:
+	if not _settings.reduced_motion or data.get("reduced_motion", false) == true:
+		return data
+	var view := data.duplicate()
+	view.reduced_motion = true
+	return view
+
+
 func _change_settings() -> void:
 	muted = _settings.muted
 	$Home._mute.set_pressed_no_signal(muted)
+	if _settings_origin == $Home:
+		var reduced: bool = _settings.reduced_motion or snapshot.get("reduced_motion", false) == true
+		$Home._entrances.reduced_motion = reduced
+		$Outdoors.set_reduced_motion(reduced)
 	_preferences.schedule()
 
 
@@ -534,7 +548,7 @@ func _settled(answer: Dictionary) -> void:
 				_after_settle = {}
 		elif _rename == null:
 			_present_home(snapshot, false)
-			$Home.refresh_live(snapshot, muted)
+			$Home.refresh_live(_motion_view(snapshot), muted)
 	elif page == "fight":
 		$Fight.refresh_live(snapshot)
 		if answer.get("view") is Dictionary and answer.view.has("tick") and $Fight.observing():
@@ -543,7 +557,7 @@ func _settled(answer: Dictionary) -> void:
 				$Fight.defer_tempo(_desired_run)
 				_desired_run = {}
 	elif page == "chapters" and answer.view is Dictionary:
-		$Chapters.present(answer.view,snapshot,true)
+		$Chapters.present(answer.view,_motion_view(snapshot),true)
 		if _after_settle.get("op")=="chapter":
 			_after_settle={}
 			$Chapters.show_error("Поход завершился. Проверьте обновлённый состав и казну.")
@@ -663,7 +677,7 @@ func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
 
 
 func _process(delta: float) -> void:
-	_hover.advance(get_viewport(), delta, snapshot.get("reduced_motion",false)==true)
+	_hover.advance(get_viewport(), delta, _settings.reduced_motion or snapshot.get("reduced_motion",false)==true)
 	if _closing or _settings_origin != null:
 		return
 	if _quit_after_save and pending.is_empty():
@@ -837,9 +851,9 @@ func _process(delta: float) -> void:
 			snapshot = answer.home
 		if refreshing_page == "home" and ok and answer.get("page") == "home":
 			_present_home(snapshot, false)
-			$Home.refresh_live(snapshot, muted)
+			$Home.refresh_live(_motion_view(snapshot), muted)
 			return
-		if _construction != null and _construction.visible and _construction.receive(answer):
+		if _construction != null and _construction.visible and _construction.receive(answer, _settings.reduced_motion):
 			return
 		if _tavern != null and _tavern.visible and _tavern.receive(answer):
 			return
@@ -866,7 +880,10 @@ func _process(delta: float) -> void:
 	if ok and page == refreshing_page and page != "home":
 		if answer.get("page") == page and answer.get("view") is Dictionary and answer.get("home") is Dictionary:
 			snapshot = answer.home
-			_screens[page].refresh_live(snapshot, answer.view)
+			if page in ["gear", "forge", "bag"]:
+				_screens[page].refresh_live(_motion_view(snapshot), _motion_view(answer.view))
+			else:
+				_screens[page].refresh_live(snapshot, answer.view)
 		else:
 			_screens[page].show_error("Откройте экран заново.")
 		return
@@ -2383,7 +2400,7 @@ func _leave() -> void:
 
 func _present_home(data: Dictionary, reset: bool) -> void:
 	if $Outdoors.has_method(&"present_home"):
-		$Outdoors.present_home(data, reset)
+		$Outdoors.present_home(_motion_view(data), reset)
 	else:
 		$Outdoors.set_gear(data.get("equipment", {}))
 
@@ -2598,13 +2615,13 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if not collection_target.is_empty():
 				$Chapters.gear_origin = {}
 				$Chapters.party_origin = {}
-			$Chapters.present(answer.view,snapshot,false,map_first,map_lands)
+			$Chapters.present(answer.view,_motion_view(snapshot),false,map_first,map_lands)
 			if not collection_target.is_empty(): $Chapters.collection_source(collection_target.stage,collection_target.code)
 		"home":
 			if answer.has("yard_line"):
-				$Home.present(snapshot,muted,true,answer.yard_line)
+				$Home.present(_motion_view(snapshot),muted,true,answer.yard_line)
 			else:
-				$Home.present(snapshot,muted)
+				$Home.present(_motion_view(snapshot),muted)
 			if not _help_trip.is_empty():
 				_restore_help()
 			if (restore_shift or (_return_list and former == "bag")) and not snapshot.get("storage_hold", false):
@@ -2841,7 +2858,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 						if hero.name == owner.name: same += 1
 					answer.view.owner_label = owner.name + (" №" + owner.id if same > 1 else "")
 					break
-			$Forge.present(answer.view)
+			$Forge.present(_motion_view(answer.view))
 			if former == "progress" and not _alloy_trip.is_empty():
 				$Forge.resume_workshop(0)
 			elif former == "progress" and _skill_return == "forge" and _skill_goal.get("kind") == "specialize":
@@ -2985,7 +3002,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_leave()
 		"gear":
 			var origin: Dictionary = $Chapters.gear_origin if _return_chapters else _find_origin
-			$Gear.present(answer.view, origin)
+			$Gear.present(_motion_view(answer.view), origin)
 			if not _pair_trial.is_empty():
 				$Gear.open_skill_sets(_pair_trial.address.preset)
 				$Gear._sets.present_trial(answer.view)
@@ -3015,7 +3032,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if former == "gear" and not _gear_bag_context.is_empty():
 				$Bag.restore_context(_gear_bag_context)
 				_gear_bag_context = {}
-			$Bag.present(answer.view, snapshot)
+			$Bag.present(answer.view, _motion_view(snapshot))
+		"trial":
+			$Trial.present(_motion_view(answer.view))
 		"journal":
 			$Journal.present(answer.view,_journal_bookmark)
 		_:

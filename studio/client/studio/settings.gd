@@ -13,6 +13,8 @@ const Mixer := preload("res://features/sound/mixer.gd")
 const ControlsHelp := preload("controls_help.gd")
 const MOTION_LABEL := "Меньше движения"
 var muted := false
+var reduced_motion: bool:
+	get: return _motion != null and _motion.button_pressed
 var _silent_launch := false
 var _config: ConfigFile
 var _ambience: Node
