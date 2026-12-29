@@ -5,7 +5,6 @@ use crate::{names::title, review};
 use guild_systems::{
     campaign::{Command, State},
     ids::ItemId,
-    inventory::Quality,
     loadouts::protected_by,
     sorting::{
         Entry, ReturnStatus, Rule, Rules,
@@ -215,7 +214,7 @@ impl Session {
 mod tests {
     use super::*;
     use guild_systems::{
-        inventory::{ItemDef, ItemSpec},
+        inventory::{ItemDef, ItemSpec, Quality},
         sorting::{Decision, History, Keep, automatic::ordinary_r02},
         treasury::{Amount, Treasury},
     };
