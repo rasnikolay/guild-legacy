@@ -112,6 +112,10 @@ func _place(node: Control, x: float, y: float, w: float, h: float, px := 0) -> v
 			var room := w - 16 - (36 if node.icon != null else 0)
 			while points > 16 and face.get_string_size(node.text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x > room:
 				points -= 1
+		elif node == _cost:
+			var face := node.get_theme_font("font")
+			while points > 16 and face.get_multiline_string_size(_cost.text, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x > w:
+				points -= 1
 		node.add_theme_font_size_override("font_size", points)
 	node.position = Vector2(x, y)
 	node.size = Vector2(w, h)
@@ -143,12 +147,15 @@ func arrange() -> void:
 	_portrait.scale = Vector2.ONE * (0.44 if _narrow else 1.0)
 	_portrait.position = Vector2(pad, 88)
 	_drill.position = Vector2((w - 704) / 2 if _narrow else w - 736, 76)
+	var cash_left := pad if _studying else 248
+	var cash_width := w - pad - cash_left if _narrow else 416.0
+	var two_lines := _balance(cash_width)
 	if _narrow:
-		_place(_cash, pad if _studying else 248, 454 if _studying else 78, w - pad - (pad if _studying else 248), 30, 16)
-		_place(_mission, 248, 108, w - 248 - pad, 74, 21)
-		_place(_role_line, 248, 182, w - 248 - pad, 34, 16)
+		_place(_cash, cash_left, 454 if _studying else 78, cash_width, 52 if two_lines else 30, 16)
+		_place(_mission, 248, 130 if two_lines else 108, w - 248 - pad, 60 if two_lines else 74, 18 if two_lines else 21)
+		_place(_role_line, 248, 190 if two_lines else 182, w - 248 - pad, 28 if two_lines else 34, 16)
 	else:
-		_place(_cash, menu_end + 10, 12, 416, 52, 16)
+		_place(_cash, menu_end + 10, 12, cash_width, 52, 16)
 		_place(_mission, 528, 82, w - 560, 82, 23)
 	_cards_layout(w, pad)
 	var cost_left := pad if _narrow else 528
@@ -156,6 +163,20 @@ func arrange() -> void:
 	_place(_note, pad, 542, w - 2*pad, 80, 16)
 	_footer(w, pad)
 	queue_redraw()
+
+
+func _balance(width: float) -> bool:
+	if not _account.has_all(["gold", "metal"]):
+		return false
+	var amounts := [_account.gold, _account.metal]
+	var text := "В казне   ·   %s золота   ·   %s металла" % amounts
+	var font := _cash.get_theme_font("font")
+	var wrap := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(16 * _zoom)).x > width
+	if wrap and _narrow and _studying:
+		_cash.text = "Золото %s · Металл %s" % amounts
+		return false
+	_cash.text = "Золото  %s\nМеталл  %s" % amounts if wrap else text
+	return wrap
 
 
 func _cards_layout(w: float, pad: int) -> void:
@@ -358,7 +379,6 @@ func present(view: Dictionary, account: Dictionary, training_entry := false) -> 
 	_preview_id = ""
 	if _offer.is_empty():
 		_preview_balance = []
-	_cash.text = "В казне   ·   %s золота   ·   %s металла" % [account.gold,account.metal]
 	show()
 	_render(view.get("message",""))
 	focus_first()
@@ -391,13 +411,33 @@ func _price(action: Dictionary) -> String:
 	var price := "Цена   ·   %d золота   ·   %d металла" % [gold,metal]
 	if _stale or not _allowed(action):
 		return price
-	var purse := str(_account.get("gold",""))
-	var stock := str(_account.get("metal",""))
-	if not purse.is_valid_int() or not stock.is_valid_int():
+	var purse := _remaining(str(_account.get("gold","")), gold)
+	var stock := _remaining(str(_account.get("metal","")), metal)
+	if purse.is_empty() or stock.is_empty():
 		return price
-	if str(int(purse)) != purse or str(int(stock)) != stock or int(purse) < gold or int(stock) < metal:
-		return price
-	return price + "\nОстанется   ·   %d золота   ·   %d металла" % [int(purse)-gold,int(stock)-metal]
+	return price + "\nОстанется   ·   %s золота   ·   %s металла" % [purse, stock]
+
+
+# Остаток u64 приходит десятичной строкой. Полное число может не поместиться в int Godot.
+static func _remaining(amount: String, cost: int) -> String:
+	if amount.is_empty() or amount.length() > 20 or cost < 0 or (amount.length() > 1 and amount[0] == "0"):
+		return ""
+	var result := ""
+	for i in range(amount.length() - 1, -1, -1):
+		var digit := amount.unicode_at(i) - 48
+		if digit < 0 or digit > 9:
+			return ""
+		digit -= cost % 10
+		@warning_ignore("integer_division")
+		cost /= 10
+		if digit < 0:
+			digit += 10
+			cost += 1
+		result = str(digit) + result
+	if cost > 0:
+		return ""
+	result = result.lstrip("0")
+	return "0" if result.is_empty() else result
 
 
 func _comparison() -> String:

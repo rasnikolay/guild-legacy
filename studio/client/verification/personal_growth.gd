@@ -85,22 +85,22 @@ func _tap(key: Key) -> void:
 
 
 func _hover(button: Button) -> void:
-	var point := button.get_global_rect().get_center()
+	var point := root.get_final_transform() * button.get_global_rect().get_center()
 	var motion := InputEventMouseMotion.new()
 	motion.position = point
-	root.push_input(motion, true)
+	root.push_input(motion, false)
 
 
 func _click(button: Button, repeated := false) -> void:
 	_hover(button)
-	var point := button.get_global_rect().get_center()
+	var point := root.get_final_transform() * button.get_global_rect().get_center()
 	for down in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.position = point
 		event.button_index = MOUSE_BUTTON_LEFT
 		event.double_click = repeated and down
 		event.pressed = down
-		root.push_input(event, true)
+		root.push_input(event, false)
 
 
 func _present(reply: Dictionary) -> void:
@@ -110,6 +110,9 @@ func _present(reply: Dictionary) -> void:
 
 func _geometry() -> void:
 	var bounds := root.get_visible_rect().grow(0.5)
+	var transform := root.get_final_transform()
+	var side := 24 if root.size.x <= 760 else 32
+	var safe := Rect2(side, 16, root.size.x - 2*side, root.size.y - 48).grow(0.1)
 	var buttons: Array[Rect2] = []
 	var lines := {}
 	for control in _screen.get_node("Page").find_children("*", "Control", true, false):
@@ -118,9 +121,13 @@ func _geometry() -> void:
 		var rect: Rect2 = control.get_global_rect()
 		if control is Button:
 			_check(bounds.encloses(rect), "Границы кнопки " + control.name)
+			var physical := transform * rect
+			_check(safe.encloses(physical) and physical.size.y >= 39.9, "Поля кнопки " + control.name)
+			if control == _screen._apply:
+				_check(physical.size.y >= 47.9, "Высота основного действия")
 			for other in buttons:
-				_check(not other.intersects(rect), "Наложение кнопки " + control.name)
-			buttons.append(rect)
+				_check(not other.grow(7.9).intersects(physical), "Отступ кнопки " + control.name)
+			buttons.append(physical)
 		elif control.text != "" and control.owner == _screen:
 			for previous in lines:
 				_check(not lines[previous].intersects(rect.grow(-0.2)), "Наложение %s и %s" % [previous, control.name])
@@ -213,10 +220,10 @@ func _resize(reply: Dictionary, zoom: float) -> void:
 	_check(lesson._other.has_focus(), "Возврат к герою после изменения ширины")
 	root.size = Vector2i(740, 720)
 	await _settle()
-	var unit := minf(740.0 / root.content_scale_size.x, 720.0 / root.content_scale_size.y) * zoom
-	var cost: float = lesson._cost.get_theme_font_size("font_size") * lesson._cost.get_global_transform().get_scale().x * unit
-	var note: float = lesson._note.get_theme_font_size("font_size") * lesson._note.get_global_transform().get_scale().x * unit
-	var hero: Vector2 = lesson._other.get_global_rect().size * unit
+	var transform := root.get_final_transform()
+	var cost: float = lesson._cost.get_theme_font_size("font_size") * (transform * lesson._cost.get_global_transform()).get_scale().x
+	var note: float = lesson._note.get_theme_font_size("font_size") * (transform * lesson._note.get_global_transform()).get_scale().x
+	var hero: Vector2 = (transform * lesson._other.get_global_rect()).size
 	print("growth: training @ ", zoom, " price %.2f note %.2f " % [cost, note], "hero ", hero, " canvas ", root.content_scale_size)
 	_check(cost >= 16 * zoom - 0.6 and note >= 14 * zoom - 0.6, "Цена и пояснение должны учитывать масштаб")
 	_check(hero.y >= 40 and hero.x >= 96, "Кнопка героя должна быть заметной")
@@ -233,6 +240,54 @@ func _resize(reply: Dictionary, zoom: float) -> void:
 	await _settle()
 	_check(root.content_scale_size == Vector2i(1280, 720), "После выхода возвращается исходный холст")
 	_screen.show()
+
+
+func _balance_limits() -> void:
+	var lesson = _screen._lesson
+	_check(lesson._remaining("10000000000000000000", 5) == "9999999999999999995",
+		"При вычитании из большой суммы сохраняются все разряды")
+	_check(lesson._remaining("20", 20) == "0", "При точной оплате остаётся ноль")
+	_check(lesson._remaining("19", 20).is_empty(), "При нехватке нет прогноза остатка")
+
+
+func _limits(reply: Dictionary) -> bool:
+	# Только для вёрстки. Изменённые значения остаются в копии ответа.
+	var large := reply.duplicate(true)
+	var amount := "18446744073709551615"
+	large.home.gold = amount
+	large.home.metal = amount
+	large.view.hero_name = "Ш".repeat(512)
+	large.view.guild_name = "Я Я ".repeat(170) + "ЮЮ"
+	large.view.hero_level = "184467440737095517"
+	large.view.experience = amount
+	for hero in large.home.heroes:
+		if hero.id == large.home.hero_id:
+			hero.name = large.view.hero_name
+			hero.level = large.view.hero_level
+	var lesson = _screen._lesson
+	for width in [740, 1280]:
+		for zoom in [1.0, 1.25]:
+			root.size = Vector2i(width, 720)
+			root.content_scale_factor = zoom
+			_present(large)
+			await _settle()
+			_training_geometry()
+			_check(lesson._cash.text.count(amount) == 2 and lesson._cost.text.contains("18446744073709551610")
+				and lesson._cost.text.contains("18446744073709551613"), "Полные запасы и остаток после 5/2")
+			_click(lesson._other)
+			await _settle()
+			for pair in [["HeroName", large.view.hero_name], ["GuildName", large.view.guild_name],
+					["Experience", amount], ["HeroLevel", large.view.hero_level], ["Treasury", amount]]:
+				var label: Label = _screen.get_node("%" + pair[0])
+				var rect := root.get_final_transform() * label.get_global_rect()
+				_check(label.is_visible_in_tree() and rect.has_area() and Rect2(Vector2.ZERO, Vector2(root.size)).encloses(rect)
+					and label.text.contains(pair[1]) and label.clip_text and label.tooltip_text == label.text
+					and label.mouse_filter != Control.MOUSE_FILTER_IGNORE, "Полная подпись " + pair[0])
+			_tap(KEY_ESCAPE)
+			_check(lesson._other.has_focus() and _requests.is_empty() and _selection.is_empty(), "Возврат без команды")
+	_present(reply)
+	return _check(not lesson._cash.text.contains(amount) and not lesson._cost.text.contains("18446744073709551610"),
+		"После обновления показывается текущая казна")
 
 
 func _round(reply: Dictionary, width: int, zoom: float, index: int) -> Dictionary:
@@ -464,6 +519,7 @@ func _exercise() -> void:
 	_bridge = ClassDB.instantiate(&"GuildStudio")
 	if _request("init", {"root": args[0].path_join("r02-studio-v4")}).is_empty():
 		return
+	root.size = Vector2i(1280, 720)
 	root.add_child(_screen)
 	_screen.choose_requested.connect(func(key: String): _requests.append(key))
 	_screen.close_requested.connect(func(): _closed += 1)
@@ -491,6 +547,9 @@ func _exercise() -> void:
 		return
 	for zoom in [1.0, 1.25]:
 		await _resize(reply, zoom)
+	_balance_limits()
+	if not await _limits(reply):
+		return
 	for width in [740, 1280]:
 		for zoom in [1.0, 1.25]:
 			reply = await _round(reply, width, zoom, 0 if zoom == 1.0 else 1)
