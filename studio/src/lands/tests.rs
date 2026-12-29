@@ -3,6 +3,7 @@ use crate::{campaign::Command, chapters::Stage, elapsed::LIMIT_SECS, roster::com
 use std::num::NonZeroU128;
 
 mod orders;
+mod works;
 
 fn id(n: u64) -> HeroId {
     HeroId::new(n).unwrap()

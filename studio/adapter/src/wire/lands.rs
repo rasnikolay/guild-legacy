@@ -2,13 +2,18 @@
 use super::INVALID;
 use guild_systems::{
     ids::HeroId,
-    lands::{Holding, Lands, Upgrade},
+    lands::{Holding, Lands, Upgrade, Work},
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
 const BEFORE_ORDERS: u8 = 1;
 const WITH_ORDERS: u8 = 2;
 const WITH_BATCHES: u8 = 3;
+const WITH_WORKS: u8 = 4;
+
+// Две постоянные позиции. У оплаченной работы храним момент заказа,
+// число ускорений и секунды добычи после завершения под караулом.
+type Works = [Option<(u64, u8, u64)>; 2];
 
 #[derive(Serialize, Deserialize)]
 struct Record(
@@ -35,7 +40,17 @@ pub(super) struct Saved(
         skip_serializing_if = "Option::is_none"
     )]
     Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "works",
+        skip_serializing_if = "Option::is_none"
+    )]
+    Option<Works>,
 );
+
+fn works<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Works>, D::Error> {
+    Works::deserialize(d).map(Some)
+}
 
 fn commands<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
     u64::deserialize(d).map(Some)
@@ -52,9 +67,17 @@ pub(super) fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Saved>, 
 impl Saved {
     pub(super) fn capture(lands: Lands) -> Option<Self> {
         (lands != Lands::default()).then(|| {
-            let completed = (lands.completed != [0; 4]).then_some(lands.completed);
+            let works = (lands.works != [None; 2]).then(|| {
+                lands
+                    .works
+                    .map(|work| work.map(|w| (w.ordered_at, w.assists, w.guarded_secs)))
+            });
+            let completed =
+                (works.is_some() || lands.completed != [0; 4]).then_some(lands.completed);
             Self(
-                if lands.order_commands.is_some() {
+                if works.is_some() {
+                    WITH_WORKS
+                } else if lands.order_commands.is_some() {
                     WITH_BATCHES
                 } else if completed.is_some() {
                     WITH_ORDERS
@@ -73,7 +96,9 @@ impl Saved {
                     })
                 }),
                 completed,
-                lands.order_commands,
+                // В v4 обе позиции обязательны даже до первой сдачи и партии.
+                lands.order_commands.or(works.map(|_| 0)),
+                works,
             )
         })
     }
@@ -82,19 +107,32 @@ impl Saved {
         if self.2.iter().all(Option::is_none) {
             return Err(INVALID);
         }
-        let completed = match (self.0, self.3, self.4) {
-            (BEFORE_ORDERS, None, None) => [0; 4],
-            (WITH_ORDERS, Some(counts), None) | (WITH_BATCHES, Some(counts), Some(_))
+        let (completed, order_commands, works) = match (self.0, self.3, self.4, self.5) {
+            (BEFORE_ORDERS, None, None, None) => ([0; 4], None, [None; 2]),
+            (WITH_ORDERS, Some(counts), None, None)
+            | (WITH_BATCHES, Some(counts), Some(_), None)
                 if counts != [0; 4] =>
             {
-                counts
+                (counts, self.4, [None; 2])
             }
+            (WITH_WORKS, Some(counts), Some(n), Some(rows)) if rows != [None; 2] => (
+                counts,
+                (n != 0).then_some(n),
+                rows.map(|row| {
+                    row.map(|(ordered_at, assists, guarded_secs)| Work {
+                        ordered_at,
+                        assists,
+                        guarded_secs,
+                    })
+                }),
+            ),
             _ => return Err(INVALID),
         };
         let mut lands = Lands {
             through: self.1,
             completed,
-            order_commands: self.4,
+            order_commands,
+            works,
             ..Default::default()
         };
         for (slot, record) in lands.holdings.iter_mut().zip(self.2) {
@@ -117,6 +155,7 @@ impl Saved {
 #[cfg(test)]
 mod tests {
     mod orders;
+    mod works;
     use super::*;
     use crate::{
         store::Store,

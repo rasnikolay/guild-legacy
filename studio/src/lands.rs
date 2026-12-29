@@ -1,7 +1,9 @@
 //! У каждой земли один ресурс и одно место караула. Время в секундах
 //! с той же шкалы, что у походов. Снимок для экрана не двигает границу.
 mod orders;
+mod works;
 pub use orders::GuildOrder;
+pub use works::{Work, YardWork};
 
 use crate::{
     campaign::{Error, FOUNDER, State},
@@ -72,6 +74,8 @@ pub enum Action {
     Assign(usize, HeroId),
     Recall(usize),
     Upgrade(usize),
+    Build(usize),
+    Assist(usize),
     Fulfill(usize),
     FulfillBatch { index: usize, count: u8 },
     Settle,
@@ -104,6 +108,7 @@ pub struct Lands {
     /// С первой партии считаем отдельно команды и комплекты. До неё
     /// каждой единице completed соответствовала одна команда.
     pub order_commands: Option<u64>,
+    pub works: [Option<Work>; 2],
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -134,7 +139,7 @@ impl Upgrade {
 impl Holding {
     // На текущей границе это точная добыча. Для проверки прежнего платежа
     // считаем верхнюю границу, как если бы караул начинался без простоя.
-    fn production(self, index: usize, at: u64) -> u64 {
+    fn production(self, index: usize, at: u64, bonus: u128) -> u64 {
         let improved = self.upgrade.map_or(0, |u| u.improved_secs);
         let normal = (self.worked - improved).min(at.saturating_sub(self.since));
         let extra = self
@@ -142,7 +147,7 @@ impl Holding {
             .map_or(0, |u| improved.min(at.saturating_sub(u.ready_at())));
         // Ставки ниже 60 в минуту. Итог за u64 секунд помещается в u64.
         let units = u128::from(normal) * 2 + u128::from(extra) * 3;
-        (units * u128::from(RATES[index]) / 120) as u64
+        ((units * u128::from(RATES[index]) + bonus) / 120) as u64
     }
 }
 
@@ -202,14 +207,16 @@ impl Lands {
         for u in self.holdings.iter().flatten().filter_map(|p| p.upgrade) {
             self.after_upgrades(u.ordered_at).ok_or(INVALID)?;
         }
+        self.validate_works(state.revision)?;
         self.validate_orders(state)
     }
 
     // У сдач нет дат. Не относим их задним числом к моменту стройки.
     // На текущей границе вычитаем и стройки, и все сдачи (см. stock).
     fn after_upgrades(&self, at: u64) -> Option<[u64; 6]> {
-        let mut stock =
-            std::array::from_fn(|i| self.holdings[i].map_or(0, |p| p.production(i, at)));
+        let mut stock = std::array::from_fn(|i| {
+            self.holdings[i].map_or(0, |p| p.production(i, at, self.work_production(i, at)))
+        });
         for (i, plot) in self.holdings.iter().enumerate() {
             if plot
                 .and_then(|p| p.upgrade)
@@ -220,6 +227,7 @@ impl Lands {
                 }
             }
         }
+        self.charge_works(&mut stock, at)?;
         Some(stock)
     }
 
@@ -244,6 +252,17 @@ impl Lands {
         Ok(())
     }
 
+    fn plot_rate(&self, index: usize) -> u64 {
+        let upgraded = self.holdings[index]
+            .and_then(|p| p.upgrade)
+            .is_some_and(|u| u.ready_at() <= self.through);
+        if upgraded {
+            RATES[index] * 3 / 2 + self.bonus_rate(index)
+        } else {
+            RATES[index]
+        }
+    }
+
     fn advance(&mut self, now: u64) {
         // Один интервал между подтверждёнными записями. Излишек за пределом
         // пропускаем навсегда, при откате граница остаётся прежней.
@@ -259,6 +278,7 @@ impl Lands {
                 }
             }
         }
+        self.advance_works(tick.credited_secs);
         self.through = tick.next.confirmed_through();
     }
 }
@@ -282,12 +302,8 @@ impl State {
             let upgrade = holding.and_then(|p| p.upgrade);
             let remaining_secs = upgrade.map_or(0, |u| u.ready_at().saturating_sub(lands.through));
             let complete = upgrade.is_some() && remaining_secs == 0;
-            let upgraded_rate = RATES[index] * 3 / 2;
-            let base_rate = if complete {
-                upgraded_rate
-            } else {
-                RATES[index]
-            };
+            let upgraded_rate = RATES[index] * 3 / 2 + lands.bonus_rate(index);
+            let base_rate = lands.plot_rate(index);
             Plot {
                 index,
                 key: SITES[index].key,
@@ -329,6 +345,8 @@ impl State {
         lands.advance(now);
         match action {
             Action::Upgrade(i) => lands.order(i)?,
+            Action::Build(i) => lands.build(i)?,
+            Action::Assist(i) => lands.assist(i)?,
             Action::Fulfill(index) => next.fulfill_order(index, 1)?,
             Action::FulfillBatch { index, count } => {
                 if count < 2 {
@@ -340,11 +358,12 @@ impl State {
             }
             Action::Settle => {
                 let prior = &self.trails.lands;
-                let pending = prior
-                    .holdings
-                    .iter()
-                    .flatten()
-                    .any(|p| p.upgrade.is_some_and(|u| u.ready_at() > prior.through));
+                let pending = prior.work_pending()
+                    || prior
+                        .holdings
+                        .iter()
+                        .flatten()
+                        .any(|p| p.upgrade.is_some_and(|u| u.ready_at() > prior.through));
                 if lands.through == prior.through || (!pending && lands.holdings == prior.holdings)
                 {
                     return Ok(None);

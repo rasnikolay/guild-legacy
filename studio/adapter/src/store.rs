@@ -29,6 +29,7 @@ const BEFORE_EQUIPMENT: &str = "studio-before-equipment.glstudio";
 const BEFORE_GRANTS: &str = "studio-before-grants.glstudio";
 const BEFORE_CHAPTER_BATTLES: &str = "studio-before-chapter-battles.glstudio";
 const BEFORE_COLLECTIONS: &str = "studio-before-collections.glstudio";
+const BEFORE_WORKS: &str = "studio-before-works.glstudio";
 const LOCK: &str = "studio-write.lock";
 
 pub struct Store {
@@ -357,6 +358,11 @@ impl Store {
         if current.trails.lands == Default::default() && next.trails.lands != Default::default() {
             self.preserve("studio-before-lands.glstudio", &current, &bytes, |s, _| {
                 s.trails.lands == Default::default()
+            })?;
+        }
+        if current.trails.lands.works == [None; 2] && next.trails.lands.works != [None; 2] {
+            self.preserve(BEFORE_WORKS, &current, &bytes, |_, previous| {
+                previous == bytes
             })?;
         }
         if current.trails.lands.completed == [0; 4] && next.trails.lands.completed != [0; 4] {
