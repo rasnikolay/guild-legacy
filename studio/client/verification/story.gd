@@ -67,6 +67,15 @@ func _click(point: Vector2) -> void:
 		root.push_input(event,true)
 
 
+func _crossing(fight: Control, target: int, budget: int) -> bool:
+	# Движение начинается после подтверждения скорости и идёт по тактам физики.
+	if not await _page("fight", 0): return false
+	for _frame in budget:
+		if fight._cross_steps >= target: break
+		await physics_frame
+	return _check(fight._cross_steps >= target, "Переход остановился на %d из %d" % [fight._cross_steps, target])
+
+
 func _saved_body() -> Dictionary:
 	var path: String = _game.studio_root.path_join("studio-current.bin")
 	var record: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -205,9 +214,7 @@ func _run() -> void:
 				"Переход должен сохранить темп и показать участников"): return
 		_press(fight._hud._tempo._pause)
 		if not _check(_game.page=="fight" and int(_game.snapshot.room)==2 and fight._speed==4,"Не получен второй зал. Экран %s, зал %d, скорость %d, шаг %s, команда %s, фаза %d, причина %s" % [_game.page,_game.snapshot.room,fight._speed,fight._view.get("tick",-1),_game.pending,fight._phase,_game.last_error]): return
-		for _frame in 60:
-			if fight._cross_steps >= 200: break
-			await process_frame
+		if not await _crossing(fight, 200, 60): return
 		_tap(KEY_SPACE)
 		var arrival_tick := int(fight._view.tick)
 		var foe = fight._field._targets[2]
@@ -227,9 +234,7 @@ func _run() -> void:
 			if _game.page!="fight" or fight._room==3:
 				break
 		if not _check(int(_game.snapshot.room)==3,"Не получен третий зал"): return
-		for _frame in 90:
-			if fight._cross_steps >= 116: break
-			await process_frame
+		if not await _crossing(fight, 116, 90): return
 		if not _check(fight._cross_steps in range(116,124) and int(fight._view.tick) in range(4),
 				"Бой начался до конца перехода или камера пропустила стык"): return
 		_tap(KEY_SPACE)
@@ -237,15 +242,14 @@ func _run() -> void:
 		if not _check(is_equal_approx(fight._field._hero._health,
 				float(fight._view.hero_hp) / float(fight._view.hero_max)),
 				"Здоровье над героем осталось от прежней встречи"): return
+		if not await _page("fight", 0): return
 		for _frame in 6:
-			await process_frame
+			await physics_frame
 		if not _check(frozen==fight._cross_steps and _game.get_node("Ambience")._paused,
 				"Пауза не остановила шаги и движение"): return
 		await _picture("crossing")
 		_tap(KEY_2)
-		for _frame in 90:
-			if fight._cross_steps==240: break
-			await process_frame
+		if not await _crossing(fight, 240, 90): return
 		if not _check(fight._cross_steps==240 and not _game.get_node("Ambience")._paused,
 				"Проход не завершён на второй скорости"): return
 		_tap(KEY_4)
