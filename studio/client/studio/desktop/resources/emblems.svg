@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="96" viewBox="0 0 320 32">
+<defs>
+ <linearGradient id="grain" x2=".4" y2="1"><stop stop-color="#fff5aa"/><stop offset="1" stop-color="#d3822f"/></linearGradient>
+ <linearGradient id="jade" x2=".8" y2="1"><stop stop-color="#daffa2"/><stop offset="1" stop-color="#318666"/></linearGradient>
+ <linearGradient id="glass" x2=".1" y2="1"><stop stop-color="#b7beff"/><stop offset=".5" stop-color="#7961c0"/><stop offset="1" stop-color="#342b64"/></linearGradient>
+ <path id="rock" d="M2 23 5 13 14 8 24 11 30 23 21 29 10 28Z" fill="#435362" stroke="#90a5a9"/>
+ <path id="ore" d="M4 20 7 11 14 14 21 11 26 18 20 25 15 21 10 24Z" />
+</defs>
+<!-- Гранит -->
+<g stroke-linejoin="round"><path fill="#71757a" stroke="#e6d6c3" d="M2 21 6 11 18 4 25 7 30 21 20 28 8 27Z"/>
+<path fill="#c6bca9" d="M2 21 6 11 18 4 25 7 17 14 12 23Z"/><path fill="#ece3cb" d="M6 11 18 4 25 7 17 14Z"/>
+<path fill="#969898" d="M17 14 25 7 30 21 20 28Z"/><path d="M6 11 17 14 20 28" stroke="#ffe8be" fill="none"/></g>
+<!-- Колос с остями -->
+<g transform="translate(32)" stroke="#ffda77" stroke-linecap="round">
+ <path d="M5 30 23 7M7 16 6 10m8-1V5m7 13 7-3m-7-4 8-4" fill="none" stroke-width="1.5"/>
+ <g fill="url(#grain)"><path d="M10 24Q4 22 5 15Q12 17 10 24ZM15 18Q8 16 11 9Q17 12 15 18ZM19 12Q14 8 18 3Q22 6 19 12Z"/>
+ <path d="M10 24Q15 19 21 23Q15 28 10 24ZM15 18Q20 13 26 17Q21 22 15 18ZM20 12Q23 7 29 10Q27 14 20 12ZM21 9Q20 3 27 1Q27 7 21 9Z"/></g>
+</g>
+<!-- Мраморный блок с прожилками -->
+<g transform="translate(64)"><path fill="#e1d6e7" d="M2 9 18 3 30 7 30 22 14 29 2 24Z" stroke="#fff9ee"/>
+ <path fill="#fffbec" d="M2 9 18 3 30 7 14 14Z"/><path fill="#968cab" d="M14 14 30 7 30 22 14 29Z"/>
+ <path d="M3 16 8 18 11 14 10 12 19 6M14 18 20 15 22 18 30 13M21 25 19 21 22 18" fill="none" stroke="#ab95ae"/>
+ <path d="M14 19 20 15 22 18 30 13M21 25 19 21 22 18M14 14V28" fill="none" stroke="#f8e6e8"/>
+</g>
+<!-- Друза серебра -->
+<g transform="translate(96)"><use href="#rock"/><path d="M10 24 4 9 10 7 15 14 17 3 23 2 23 15 28 12 29 19 20 26Z" fill="#83b4cd" stroke="#deeefe"/>
+<path fill="#f3ffff" d="M4 9 10 7 14 20ZM17 3 23 2 18 8 16 23 14 18ZM22 18 28 12 22 23Z"/>
+<path fill="#4a638e" d="M18 8 23 2 22 15 17 23Z"/></g>
+<!-- Самородки в породе -->
+<g transform="translate(128)"><use href="#rock"/><path d="M4 18 7 7 15 3 24 8 29 19 20 26Z" fill="#765233" stroke="#bc9670"/>
+<use href="#ore" fill="#df9429" stroke="#ffd785"/><path d="M7 11 15 4 18 11 12 15ZM18 15 23 10 26 18 20 21ZM8 20 14 17 16 21 11 23Z" fill="#ffce53"/>
+<path d="M7 11 15 4 12 11ZM18 15 23 10 22 15ZM8 20 14 17 11 21Z" fill="#fff3ac"/></g>
+<!-- Сплав с клеймом -->
+<g transform="translate(160)"><path d="M3 9 16 2 29 9 29 23 16 30 3 23Z" fill="#c47858" stroke="#ffdab1"/>
+<path d="M3 9 16 2 29 9 16 17Z" fill="#ffd7a4"/><path d="M16 17 29 9 29 23 16 30Z" fill="#82434a"/>
+<path d="M3 16 16 23 29 16" stroke="#ffe6aa" stroke-width="3" fill="none"/><path d="M10 9 16 6 22 9 16 13Z" fill="#ad5942"/></g>
+<!-- Веточка -->
+<g transform="translate(192)"><path d="M10 29 17 13 24 6M13 21 7 13M14 20 25 16" stroke="#a2c884" stroke-width="2" fill="none"/>
+<path fill="url(#jade)" stroke="#bee991" d="M16 16Q13 4 28 2Q28 14 16 16ZM12 21Q1 20 2 8Q14 9 12 21ZM14 23Q22 13 30 17Q25 28 14 23Z"/>
+<path d="M17 15 25 6M12 20 5 11M15 23 26 19" stroke="#458464" stroke-width="1.2"/><g fill="#e595b4" stroke="#ffc2be"><circle cx="18" cy="24" r="3"/><circle cx="23" cy="27" r="2.5"/></g></g>
+<!-- Мешок припасов -->
+<g transform="translate(224)"><path d="M11 10 7 3 15 4 23 2 20 10C34 24 26 29 16 29S-2 25 11 10Z" fill="#c07d47" stroke="#ffd0a1"/>
+<path d="M9 13Q1 28 17 27Q11 24 15 12Z" fill="#eda75e"/><path d="M21 13Q33 28 16 28Q24 24 21 13Z" fill="#7e483a"/>
+<path d="M10 9 21 10 26 14M10 11 21 9" stroke="#fff1ba" fill="none" stroke-width="2"/><path d="M11 20 16 15 21 20 16 25Z" fill="#774234"/></g>
+<!-- Чернильница и перо -->
+<g transform="translate(256)"><path fill="url(#glass)" stroke="#cecfff" d="M6 13H18V17L22 21V28Q12 31 2 28V21L6 17Z"/>
+<path d="M5 14H19M6 24V21L9 18" fill="none" stroke="#ffdfb4" stroke-width="2"/>
+<path d="M14 18Q16 3 30 2L27 10 23 11 25 12Q22 17 14 18Z" fill="#ffe1a3" stroke="#fff3c8"/><path d="M11 24 19 13 27 5" stroke="#b37c48" fill="none" stroke-width="1.7"/></g>
+<!-- Спутники -->
+<g transform="translate(288)" stroke="#ebbf76" stroke-width="2" fill="none" stroke-linecap="round">
+ <circle cx="12" cy="10" r="5"/><path d="M3 26C3 13 21 13 21 26ZM21 6C27 6 27 15 21 15M23 18Q29 19 29 26H25"/></g>
+</svg>
