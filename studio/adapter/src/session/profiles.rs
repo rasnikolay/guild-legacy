@@ -302,7 +302,12 @@ impl Session {
         let note = format!(
             "Продолжение №{number} откроется во дворе. Исходная кампания останется доступна в прежней версии. Прогресс копий раздельный. Выберите действие заново."
         );
-        let note = if crate::book::requires_separate_copy(&source) {
+        let note = if self.reserve_conflict {
+            format!(
+                "Резерв занят. Создать продолжение №{number} из текущей записи №{}? Исходная кампания и её резерв сохранятся. В новой копии выберите действие заново.",
+                source.revision
+            )
+        } else if crate::book::requires_separate_copy(&source) {
             format!(
                 "Продолжение №{number} сохранит историю кампании. Исходная запись останется без изменений. Выберите действие заново."
             )
@@ -461,7 +466,7 @@ impl Session {
             }
             Export { key, path } => {
                 let (_, state, _) = self.checked_entry(&key)?;
-                transfer::export_new(Path::new(&path), &state)?;
+                self.profiles.library.export(Path::new(&path), &state)?;
                 Ok(self.saves_reply("Кампания сохранена в новом файле .glstudio.", json!({})))
             }
             _ => Err(STALE.into()),

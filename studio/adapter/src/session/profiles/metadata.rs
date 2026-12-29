@@ -165,7 +165,8 @@ fn перенос_должен_оставить_локальные_даты_вн
     let mut game = Session::open(tmp.path()).unwrap();
     let dates = earlier(tmp.path());
     let source = row(&mut game, DEMO_ID);
-    let path = tmp.path().join("copy.glstudio");
+    let external = tempfile::tempdir().unwrap();
+    let path = external.path().join("copy.glstudio");
     let export = game.request(json!({"op":"export","key":source["key"],"path":path}));
     assert_eq!(export["ok"], true);
     assert_eq!(fs::read(&path).unwrap(), wire::encode(&game.state).unwrap());

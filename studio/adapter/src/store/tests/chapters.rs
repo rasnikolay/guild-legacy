@@ -166,6 +166,9 @@ impl Change {
 
     fn perform(self, dir: &TempDir) -> Value {
         let mut game = Session::open(dir.path()).unwrap();
+        self.send(&mut game)
+    }
+    fn send(self, game: &mut Session) -> Value {
         match self {
             Self::Delivery => {
                 let panel = game.request(json!({"op":"lands"}));
@@ -328,4 +331,96 @@ fn точный_резерв_после_победы_должен_разреша
 #[test]
 fn точный_резерв_после_сдачи_должен_разрешать_повтор_прерванной_победы() {
     exact_reserve(Change::Delivery, Change::Battle);
+}
+
+fn interrupted() -> (TempDir, Store) {
+    let (dir, store) = legacy();
+    STOP_AFTER.set(Some(Change::Delivery.reserve()));
+    assert_eq!(Change::Delivery.perform(&dir)["ok"], false);
+    assert_eq!(STOP_AFTER.get(), None);
+    for name in [CURRENT, Change::Delivery.reserve()] {
+        assert_eq!(fs::read(store.root.join(name)).unwrap(), V7.as_bytes());
+    }
+    (dir, store)
+}
+
+#[test]
+fn прерывание_должно_допустить_немедленный_повтор() {
+    let (dir, store) = interrupted();
+    assert_eq!(Change::Delivery.perform(&dir)["ok"], true);
+    check_totals(&store.read().unwrap().unwrap(), &[Change::Delivery]);
+}
+
+#[test]
+fn конфликт_должен_предложить_отдельное_продолжение_последней_ревизии() {
+    let (dir, store) = interrupted();
+    assert_eq!(Change::Battle.perform(&dir)["ok"], true);
+    let current = store.read().unwrap().unwrap();
+    let bytes = || {
+        [
+            CURRENT,
+            BACKUP,
+            Change::Delivery.reserve(),
+            Change::Battle.reserve(),
+        ]
+        .map(|n| fs::read(store.root.join(n)).unwrap())
+    };
+    let before = bytes();
+    let mut game = Session::open(dir.path()).unwrap();
+    let reply = Change::Delivery.send(&mut game);
+    assert_eq!(reply["code"], "reserve_conflict");
+    let key = &reply["view"]["preview"]["key"];
+    let copy = game.request(json!({"op":"confirm_copy","key":key}));
+    assert_eq!(copy["page"], "home");
+    let library = Library::open(dir.path()).unwrap();
+    let target = library.slot(&library.selected().unwrap()).unwrap();
+    assert_ne!(target.root, store.root);
+    assert_eq!(target.read().unwrap().unwrap(), current);
+    assert_eq!(Change::Delivery.perform(&dir)["ok"], true);
+    check_totals(
+        &target.read().unwrap().unwrap(),
+        &[Change::Battle, Change::Delivery],
+    );
+    assert_eq!(before, bytes());
+}
+
+#[test]
+fn отмена_после_конфликта_не_должна_создавать_слот() {
+    let (dir, store) = interrupted();
+    assert_eq!(Change::Battle.perform(&dir)["ok"], true);
+    let library = Library::open(dir.path()).unwrap();
+    let slots = library.list().unwrap();
+    let mut game = Session::open(dir.path()).unwrap();
+    assert_eq!(Change::Delivery.send(&mut game)["code"], "reserve_conflict");
+    assert_eq!(game.request(json!({"op":"cancel_copy"}))["ok"], true);
+    assert_eq!(library.list().unwrap(), slots);
+    check_totals(&store.read().unwrap().unwrap(), &[Change::Battle]);
+}
+
+#[test]
+fn перенос_после_конфликта_должен_открывать_актуальную_запись() {
+    let (dir, store) = interrupted();
+    assert_eq!(Change::Battle.perform(&dir)["ok"], true);
+    assert_eq!(Change::Delivery.perform(&dir)["ok"], false);
+    let mut game = Session::open(dir.path()).unwrap();
+    let list = game.request(json!({"op":"saves"}));
+    let row = list["view"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["current"] == true)
+        .unwrap();
+    let external = tempdir().unwrap();
+    let path = external.path().join(Change::Delivery.reserve());
+    assert_eq!(
+        game.request(json!({"op":"export","path":path,"key":row["key"]}))["ok"],
+        true
+    );
+    let (other, copy) = import(&path);
+    assert_eq!(store.read().unwrap(), copy.read().unwrap());
+    assert_eq!(Change::Delivery.perform(&other)["ok"], true);
+    check_totals(
+        &copy.read().unwrap().unwrap(),
+        &[Change::Battle, Change::Delivery],
+    );
 }

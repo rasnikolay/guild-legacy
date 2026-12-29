@@ -345,6 +345,7 @@ impl Page {
 
 pub struct Session {
     store: Store,
+    reserve_conflict: bool,
     state: State,
     profiles: profiles::Profiles,
     selected_hero: guild_systems::ids::HeroId,
@@ -387,6 +388,7 @@ impl Session {
             store,
             profiles,
             selected_hero: guild_systems::campaign::FOUNDER,
+            reserve_conflict: false,
             reforge_offer: None,
             teams_offer: None,
             preset_offer: None,
@@ -414,6 +416,7 @@ impl Session {
     }
 
     pub fn request(&mut self, data: Value) -> Value {
+        self.reserve_conflict = false;
         let call = serde_json::from_value(data).map_err(|_| "Неверная команда.".to_owned());
         let answer = call
             .and_then(|request| self.dispatch(request))
@@ -426,6 +429,19 @@ impl Session {
             });
         match answer {
             Ok(reply) => reply,
+            Err(error) if self.reserve_conflict && !self.profiles.unavailable => {
+                match self.preview_continuation() {
+                    Ok(mut reply) => {
+                        reply["ok"] = false.into();
+                        reply["error"] = error.into();
+                        reply["code"] = "reserve_conflict".into();
+                        reply
+                    }
+                    Err(e) => self
+                        .catalogue(&e)
+                        .unwrap_or_else(|_| json!({"page":"blocked","ok":false,"error":e})),
+                }
+            }
             Err(error) if self.profiles.unavailable && self.page == Page::Home => {
                 match self.catalogue(&error) {
                     Ok(mut result) => {
@@ -1470,6 +1486,8 @@ impl Session {
         ) {
             Ok(version) => self.profiles.version = Some(version),
             Err(error) => {
+                let conflict = matches!(error, crate::store::WriteError::ReserveConflict);
+                let error = error.message();
                 let held = self.live.storage_hold;
                 let opening = self.live.held_opening();
                 // При смене имени нет черновика итога. Сохраняем наблюдения
@@ -1482,6 +1500,8 @@ impl Session {
                 self.open_page(Page::Home)?;
                 match self.store.read_versioned() {
                     Ok(Some((saved, version))) => {
+                        self.reserve_conflict =
+                            conflict && source == version && saved == self.state;
                         self.profiles.version = Some(version);
                         let observations =
                             observations.filter(|_| saved == self.state || saved == next);

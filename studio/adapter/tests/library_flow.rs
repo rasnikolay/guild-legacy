@@ -130,7 +130,8 @@ fn отмена_не_должна_оставить_копию_или_возмо�
 
 #[test]
 fn подтверждение_должно_открыть_просмотренный_снимок_даже_после_замены_файла() {
-    let (dir, mut s) = start();
+    let (_root, mut s) = start();
+    let dir = tempdir().unwrap();
     let source = dir.path().join("source.glstudio");
     let replacement = dir.path().join("replacement.glstudio");
     create(&mut s, "Север");
@@ -265,7 +266,8 @@ fn сбой_выбора_после_импорта_должен_оставить
 
 #[test]
 fn экспорт_другой_кампании_не_должен_стереть_исходный_файл() {
-    let (dir, mut s) = start();
+    let (_root, mut s) = start();
+    let dir = tempdir().unwrap();
     let source = dir.path().join("source.glstudio");
     create(&mut s, "Север");
     let request = export_request(&mut s, &source);

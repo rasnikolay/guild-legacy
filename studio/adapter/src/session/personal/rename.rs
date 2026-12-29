@@ -292,14 +292,15 @@ fn отказ_записи_не_должен_менять_подписи_и_ит
 
 #[test]
 fn отчёт_после_переименования_и_переноса_должен_сохранить_личный_вклад_тёзок() {
-    let (dir, mut game) = completed();
+    let (_dir, mut game) = completed();
     let mut previous = report(&mut game);
     let mut expected = game.state.clone();
     rename(&mut game, "Лея");
     expected.founder = "Лея".into();
     expected.revision += 1;
     assert_eq!(game.state, expected);
-    let file = dir.path().join("copy.glstudio");
+    let external = tempfile::tempdir().unwrap();
+    let file = external.path().join("copy.glstudio");
     let list = send(&mut game, json!({"op":"saves"}));
     let key = &list["view"]["rows"]
         .as_array()

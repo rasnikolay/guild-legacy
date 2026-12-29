@@ -32,6 +32,42 @@ pub(crate) fn version_of(bytes: &[u8]) -> Version {
     Sha256::digest(bytes).into()
 }
 
+#[derive(Debug)]
+pub(crate) enum WriteError {
+    ReserveConflict,
+    Other(String),
+}
+impl From<String> for WriteError {
+    fn from(s: String) -> Self {
+        Self::Other(s)
+    }
+}
+impl From<&str> for WriteError {
+    fn from(s: &str) -> Self {
+        Self::Other(s.into())
+    }
+}
+impl WriteError {
+    pub fn message(self) -> String {
+        match self {
+            Self::ReserveConflict => "Место для копии до обновления занято.".into(),
+            Self::Other(text) => text,
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! { static STOP_AFTER:std::cell::Cell<Option<&'static str>>=const{std::cell::Cell::new(None)}; }
+
+#[cfg(test)]
+fn stop_after(name: &str) -> Result<(), String> {
+    if STOP_AFTER.get() == Some(name) {
+        STOP_AFTER.set(None);
+        return Err("Проверка прерывания записи.".into());
+    }
+    Ok(())
+}
+
 pub struct Store {
     root: PathBuf,
 }
@@ -118,6 +154,7 @@ impl Store {
     pub fn commit(&self, expected: &State, next: &State) -> Result<(), String> {
         self.commit_with_hold(expected, next, false, None, false, None)
             .map(|_| ())
+            .map_err(WriteError::message)
     }
 
     pub(crate) fn commit_with_hold(
@@ -128,7 +165,7 @@ impl Store {
         resumed: Option<u64>,
         legacy: bool,
         source: Option<Version>,
-    ) -> Result<Version, String> {
+    ) -> Result<Version, WriteError> {
         let _lock = self.lock()?;
         let (current, bytes) = self
             .load(CURRENT)?
@@ -164,7 +201,7 @@ impl Store {
                     if old.campaign == current.campaign
                         && old.story == current.story
                         && point.accepts(&old, &previous, &bytes) => {}
-                Some(_) => return Err("Место для копии до обновления занято.".into()),
+                Some(_) => return Err(WriteError::ReserveConflict),
                 None => pending_names.push(point.name),
             }
         }
@@ -172,6 +209,8 @@ impl Store {
             self.stage(&bytes)?
                 .persist_noclobber(self.root.join(name))
                 .map_err(|e| io_error(e.error))?;
+            #[cfg(test)]
+            stop_after(name)?;
         }
         self.publish(previous, BACKUP)?;
         self.publish(pending, CURRENT)?;
@@ -234,6 +273,8 @@ impl Store {
     fn publish(&self, file: NamedTempFile, name: &str) -> Result<(), String> {
         file.persist(self.root.join(name))
             .map_err(|e| io_error(e.error))?;
+        #[cfg(test)]
+        stop_after(name)?;
         // На Windows std не даёт переносимого способа синхронизировать каталог.
         // Там не гарантируем сохранность переименования при потере питания.
         #[cfg(unix)]

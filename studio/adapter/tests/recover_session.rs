@@ -292,7 +292,8 @@ fn check_branch(op: &str, page: &str) {
     assert_ne!(a.inventory, b.inventory);
     fs::copy(other.path().join(CURRENT), root.join(CURRENT)).unwrap();
     let replaced = Original::capture(root);
-    let target = root.join("copy.glstudio");
+    let external = tempfile::tempdir().unwrap();
+    let target = external.path().join("copy.glstudio");
     let request = |key: Value| {
         let mut req = json!({"op":op,"key":key});
         if op == "export" {

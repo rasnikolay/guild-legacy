@@ -397,7 +397,8 @@ fn copy_with_history(backup: bool) {
     let show = if backup {
         game.request(json!({"op":"backup","key":key}))
     } else {
-        let path = tmp.path().join("copy.glstudio");
+        let external = tempfile::tempdir().unwrap();
+        let path = external.path().join("copy.glstudio");
         let out = game.request(json!({"op":"export","key":key,"path":path}));
         assert_eq!(out["ok"], true, "{:?}", out["error"]);
         game.request(json!({"op":"preview","path":path}))
@@ -665,4 +666,16 @@ fn выбор_не_должен_публиковать_указатель_пос
         game.request(json!({"op":"home"}))["view"]["requires_selection"],
         true
     );
+}
+
+#[test]
+fn экспорт_не_должен_занимать_служебное_имя_в_каталоге() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut game = Session::open(dir.path()).unwrap();
+    let path = dir.path().join("studio-before-chapters.glstudio");
+    let list = game.request(json!({"op":"saves"}));
+    let answer =
+        game.request(json!({"op":"export","key":list["view"]["rows"][0]["key"],"path":path}));
+    assert_eq!(answer["ok"], false);
+    assert!(!path.exists());
 }

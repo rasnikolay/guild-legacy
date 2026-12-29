@@ -149,6 +149,19 @@ impl Library {
         sync_dir(&self.root)
     }
 
+    pub(crate) fn export(&self, path: &Path, state: &State) -> Result<(), String> {
+        let directory = path
+            .parent()
+            .ok_or(INVALID)?
+            .canonicalize()
+            .map_err(access)?;
+        let root = self.root.canonicalize().map_err(access)?;
+        if directory.starts_with(root) {
+            return Err("Сохраните файл вне папки кампаний Studio.".into());
+        }
+        crate::transfer::export_new(path, state)
+    }
+
     pub fn select(&self, id: &str) -> Result<(), String> {
         let store = self.slot(id)?;
         let (state, version) = store.read_versioned()?.ok_or("Нет записи кампании.")?;
