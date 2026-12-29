@@ -633,7 +633,7 @@ func _cancel_picker() -> void:
 	_previous_id = saved.id
 	_position = saved.position
 	_scroll_y = saved.scroll
-	_send({"op":"forge", "key":_rows[_selected].key})
+	_send(_forge_request(_rows[_selected]))
 
 
 func return_from_forge() -> void:
@@ -1323,12 +1323,15 @@ func _inspect(id: String) -> void:
 	if not row.effect.is_empty():
 		_details.add_text("%s · %s\n" % [row.effect, row.condition])
 	var compare: bool = row.owner.is_empty() and not _held and _offer.is_empty()
-	var change := Collection.describe_change(row,true) if compare else ""
+	var hands: Array = row.get("ring_comparisons",[])
+	# Верхняя строка кольца относится к первому месту. У каждого места
+	# своё сравнение, в том числе если только второе снимает бонус.
+	var change := Collection.describe_change(row,true) if compare and hands.is_empty() else ""
 	if row.has("part"):
 		_details.push_color(GOLD)
 		_details.add_text(Collection.source(row) + "\n")
 		_details.pop()
-		if change.is_empty(): _details.add_text(Collection.condition(row) + "\n")
+		if change.is_empty() and hands.is_empty(): _details.add_text(Collection.condition(row) + "\n")
 	elif not paired and not row.get("source","").is_empty():
 		_details.add_text(row.source + "\n")
 	if not change.is_empty():
@@ -1341,10 +1344,17 @@ func _inspect(id: String) -> void:
 	if compare and change.is_empty():
 		if not paired:
 			_heading("\nСравнение с надетым  ·  %s" % _hero_names.get(_hero_id, heroes.current.get("name","Герой")),GOLD)
-		var hands: Array = row.get("ring_comparisons",[])
 		for part in (hands if not hands.is_empty() else [row]):
 			if not hands.is_empty():
 				_details.add_text(SLOTS[int(part.slot)] + " · " + ("Свободно" if part.worn_id.is_empty() else "№"+part.worn_id) + "\n")
+				if part.has("collection_change"):
+					var choice: Dictionary = part.duplicate()
+					for field in ["part","pair_bonus","thresholds"]:
+						if row.has(field): choice[field] = row[field]
+					var result := Collection.describe_change(choice,true)
+					if not result.is_empty():
+						_details.add_text(result + "\n" + Collection.totals(choice) + "\n")
+						continue
 			if part.comparison.is_empty():
 				_details.add_text(part.note+"\n")
 			var metric: String = part.get("metric","")
@@ -1819,11 +1829,18 @@ func _open_gear() -> void:
 	_send(request)
 
 
+func _forge_request(row: Dictionary) -> Dictionary:
+	var request := {"op":"forge","key":row.key}
+	if _slot.selected in [13,14] and row.get("owner_id","") == "" and CardData.is_ring(row.get("slot")):
+		request.slot = _slot.selected-1
+	return request
+
+
 func _open_forge() -> void:
 	if _pending or _held or not _offer.is_empty() or not _rows.has(_selected) or not _rows[_selected].can_forge:
 		return
 	_remember()
-	_send({"op":"forge", "key":_rows[_selected].key})
+	_send(_forge_request(_rows[_selected]))
 
 
 func _leave() -> void:

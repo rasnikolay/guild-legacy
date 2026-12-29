@@ -387,3 +387,90 @@ fn надетая_часть_должна_показывать_ценность_
     assert_eq!(worn["thresholds"][0]["bonus"], expected);
     assert_eq!(worn["thresholds"][1]["count"], 4);
 }
+
+#[test]
+fn сумка_должна_различать_две_позиции_при_получении_и_потере_бонуса() {
+    use guild_systems::inventory::{ItemDef, ItemSpec, Quality};
+    let part = Part::new(6).unwrap();
+    let mut s = cleared(part.stage());
+    equip_part(&mut s, 50);
+    let id = (0..50)
+        .find_map(|_| {
+            s.earn_road_with_loot(stage(part.stage()))
+                .unwrap()
+                .items
+                .into_iter()
+                .find(|i| i.source.part() == Some(part))
+                .map(|i| i.id)
+        })
+        .unwrap();
+    s.finish_road_change().unwrap();
+    s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+    for _ in 0..3 {
+        s = s
+            .apply(
+                s.revision,
+                Command::Finish {
+                    point: s.active.unwrap(),
+                    won: true,
+                    steps: 30,
+                },
+            )
+            .unwrap()
+            .unwrap();
+    }
+    let [a, b] = [2, 5].map(|base| {
+        s.inventory
+            .issue(ItemSpec {
+                def: ItemDef::Ring,
+                base,
+                quality: Quality::Blue,
+                property: None,
+            })
+            .unwrap()
+            .id
+    });
+    s.inventory.equip_at(FOUNDER, a, Slot::Ring1).unwrap();
+    s.inventory.equip_at(FOUNDER, b, Slot::Ring2).unwrap();
+    for (candidate, remove) in [(id, false), (b, true)] {
+        if remove {
+            s.inventory.equip_at(FOUNDER, id, Slot::Ring2).unwrap();
+        }
+        let (_dir, mut game) = open(&s);
+        let bag = request(&mut game, json!({"op":"bag"}));
+        let item = row(&bag["rows"], candidate);
+        let hands = &item["ring_comparisons"];
+        assert_eq!(hands.as_array().unwrap().len(), 2);
+        for (i, slot) in [Slot::Ring1, Slot::Ring2].into_iter().enumerate() {
+            let change = &hands[i]["collection_change"];
+            let mut applied = s.clone();
+            applied
+                .inventory
+                .equip_at(FOUNDER, candidate, slot)
+                .unwrap();
+            let resulting = current(&applied);
+            if remove && i == 0 {
+                assert!(change.is_null());
+            } else {
+                assert_eq!(
+                    change["after"]["stats"]["single"],
+                    resulting.basic(1, false)
+                );
+                assert_eq!(
+                    change["after"]["bonus"],
+                    bonus(resulting.collection().bonus)
+                );
+                assert_ne!(change["before"]["bonus"], change["after"]["bonus"]);
+            }
+        }
+        let forge = request(&mut game, json!({"op":"forge","key":item["key"],"slot":13}));
+        assert_eq!(forge["slot"], 13);
+        assert_eq!(
+            forge["sharpen"]["stats"][2][1],
+            hands[1]["collection_change"]["after"]["stats"]["single"]
+                .as_u64()
+                .unwrap()
+                .to_string()
+        );
+    }
+}
