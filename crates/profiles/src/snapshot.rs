@@ -47,6 +47,15 @@ impl Snapshot {
         self.check_expedition_limit(MAX_BYTES)
     }
 
+    /// A side write can add a digit to the last mandatory revision.
+    pub fn check_expedition_after_equip(
+        &self,
+        id: guild_core::progression::WeaponId,
+    ) -> Result<(), StoreError> {
+        self.advance(CampaignCommand::EquipWeapon(id))?
+            .check_expedition_capacity()
+    }
+
     fn check_expedition_limit(&self, limit: usize) -> Result<(), StoreError> {
         use guild_core::{battle::BattleOutcome, expedition::ENCOUNTERS};
         let mut next = self.clone();
@@ -126,6 +135,43 @@ mod tests {
             Err(StoreError::Format(FormatError::TooLarge))
         ));
         assert!(start.check_expedition_capacity().is_ok());
+    }
+
+    #[test]
+    fn смена_оружия_должна_учитывать_рост_разряда_последней_ревизии() {
+        use guild_core::{
+            battle::BattleOutcome,
+            progression::{Founder, Weapon, WeaponId},
+        };
+        let weapon = |id: u64| Weapon {
+            id: WeaponId(id.try_into().unwrap()),
+            damage: 3.try_into().unwrap(),
+        };
+        let founder = Founder::restore(weapon(1), vec![weapon(2)], 0).unwrap();
+        let data = Campaign::with_founder(NonZeroU128::MIN, "test", "A", founder).unwrap();
+        let mut active = Snapshot::first(data)
+            .advance(CampaignCommand::BeginExpedition)
+            .unwrap();
+        active.revision = 6;
+        let mut end = active.clone();
+        while let Some(point) = end.campaign().expedition().active() {
+            end.apply(CampaignCommand::FinishEncounter {
+                point,
+                outcome: BattleOutcome::Victory,
+                steps: u64::MAX / 4,
+            })
+            .unwrap();
+        }
+        let limit = end.encode().len();
+        assert_eq!(end.revision(), 9);
+        active.check_expedition_limit(limit).unwrap();
+        let changed = active
+            .advance(CampaignCommand::EquipWeapon(weapon(2).id))
+            .unwrap();
+        assert!(matches!(
+            changed.check_expedition_limit(limit),
+            Err(StoreError::Format(FormatError::TooLarge))
+        ));
     }
 
     #[test]

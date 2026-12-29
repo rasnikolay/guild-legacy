@@ -21,3 +21,19 @@ pub fn encounter(index: u8) -> Option<Setup> {
         enemies,
     })
 }
+
+impl Setup {
+    /// Each contact removes at least one HP. The first takes WINDUP + 1
+    /// ticks, every later one at most RECOVERY + WINDUP. Commands do not
+    /// postpone a contact. Counting the whole HP pool also covers defeat.
+    pub fn tick_bound(&self) -> Option<u64> {
+        use crate::battle::{RECOVERY_TICKS, WINDUP_TICKS};
+        let hp = self
+            .enemies
+            .iter()
+            .try_fold(u64::from(self.hero_hp), |sum, enemy| {
+                sum.checked_add(u64::from(enemy.hp))
+            })?;
+        hp.checked_mul(RECOVERY_TICKS + WINDUP_TICKS)
+    }
+}

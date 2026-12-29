@@ -348,6 +348,13 @@ impl Session {
 
     async fn begin(&mut self) -> Result<(), &'static str> {
         let (id, base) = self.current.as_ref().ok_or("Сначала откройте кампанию.")?;
+        if let Some(point) = base.snapshot().campaign().expedition().active() {
+            (point.encounter..=ENCOUNTERS)
+                .try_fold(point.completed_steps, |total, room| {
+                    total.checked_add(route::encounter(room)?.tick_bound()?)
+                })
+                .ok_or("Недостаточно места в счётчике шагов похода.")?;
+        }
         base.snapshot()
             .check_expedition_capacity()
             .map_err(message)?;
@@ -369,6 +376,13 @@ impl Session {
         let (id, base) = self.current.as_ref().ok_or("Сначала откройте кампанию.")?;
         let id = *id;
         check_revisions(base.snapshot(), Some(&command))?;
+        if let CampaignCommand::EquipWeapon(id) = &command
+            && base.snapshot().campaign().expedition().active().is_some()
+        {
+            base.snapshot()
+                .check_expedition_after_equip(*id)
+                .map_err(message)?;
+        }
         let mut slot = LocalSlot::new(&self.root, id);
         match advance(&mut slot, base, command).await {
             Ok(next) => {

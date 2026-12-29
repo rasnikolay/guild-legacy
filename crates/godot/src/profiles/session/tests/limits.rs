@@ -143,3 +143,31 @@ fn разницы_должны_сохранить_значения_и_поряд
         assert_eq!(view.storage, expected);
     });
 }
+
+#[test]
+fn возобновление_должно_оставлять_место_на_реальные_шаги() {
+    with_catalog(async |root| {
+        let point = Checkpoint {
+            attempt: 1,
+            encounter: ENCOUNTERS,
+            completed_steps: u64::MAX - 1,
+        };
+        let founder = Founder::new(weapon(1, 3));
+        let expedition = Expedition::restore(0, Some(point), None, &founder).unwrap();
+        let data = Snapshot::first(
+            Campaign::restore(NonZeroU128::MIN, "r01", "Test", "A", founder, expedition).unwrap(),
+        );
+        let id = SlotId(NonZeroU128::MIN);
+        insert(&mut LocalSlot::new(&root, id), data.clone())
+            .await
+            .unwrap();
+        let mut game = Session::default();
+        game.execute(Command::Init(root.clone())).await.unwrap();
+        assert!(game.execute(Command::Begin).await.is_err());
+        let target = root.join("out.glsave");
+        game.execute(Command::Export(id.to_string(), target.clone()))
+            .await
+            .unwrap();
+        assert_eq!(Snapshot::decode(&fs::read(target).unwrap()).unwrap(), data);
+    });
+}

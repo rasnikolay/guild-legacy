@@ -75,7 +75,7 @@ enum Phase {
 
 /// Prototype timing in simulation ticks. One group response per hero attack.
 pub const WINDUP_TICKS: u64 = 16;
-const RECOVERY_TICKS: u64 = 14;
+pub(crate) const RECOVERY_TICKS: u64 = 14;
 
 pub struct Battle {
     hero_hp: u32,
