@@ -137,7 +137,8 @@ func _edge(point: Vector2, down: bool) -> void:
 
 func _backdrop() -> bool:
 	if not _tap(gear._goal): return false
-	var outside := _bounds(gear._slots[0]).get_center()
+	var outside := _bounds(gear._slots[4]).get_center()
+	if not _check(not _bounds(gear._choice.sheet).has_point(outside),"Нужна точка снаружи списка целей"): return false
 	var inside := _bounds(gear._choice.heading).get_center()
 	_edge(inside,true)
 	_edge(outside,false)
@@ -148,6 +149,13 @@ func _backdrop() -> bool:
 	_mouse(outside)
 	return _check(not gear._choice.visible and gear._goal.has_focus() and gear._catalog.filter == 0
 		and gear._selected_id == TARGET and commands.is_empty(),"закрытие по фону без нажатия на вещь")
+
+
+func _inventory() -> bool:
+	if not gear._board.narrow: return true
+	if not gear._board.inventory_tab and not _tap(gear._inventory_tab): return false
+	return _check(gear._filter.is_visible_in_tree() and gear._sort.is_visible_in_tree() and not gear._equip.visible
+			and not gear._board.pair.visible,"Сумка должна занять место сравнения")
 
 
 func _menus() -> bool:
@@ -161,7 +169,7 @@ func _menus() -> bool:
 			"смена цели сохраняет номер и фокус"): return false
 	_key(KEY_ESCAPE)
 	if not _check(gear._fit_menu.has_focus() and not gear._fitting.visible,"закрытие панели подбора"): return false
-	if not _tap(gear._filter): return false
+	if not _inventory() or not _tap(gear._filter): return false
 	await process_frame
 	_key(KEY_END)
 	await process_frame
@@ -172,6 +180,8 @@ func _menus() -> bool:
 	if not _check(gear._filter.has_focus() and gear._catalog.filter == 0,"отмена фильтра"): return false
 	if not _tap(gear._sort): return false
 	_key(KEY_END)
+	if not _check(gear._choice.buttons.back().text.strip_edges() == "По редкости","Последний порядок должен быть по редкости"): return false
+	_key(KEY_UP)
 	_key(KEY_ENTER)
 	if not _check(gear._catalog.held == TARGET and gear._catalog.sort == 3,"удержание при сортировке"): return false
 	if not _tap(gear._filter): return false

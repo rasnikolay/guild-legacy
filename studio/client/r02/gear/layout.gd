@@ -90,17 +90,17 @@ func size_actions() -> void:
 	var shift := 0 if g._undo.visible else (116 if narrow else 122)
 	place(g._collections,Rect2(493+shift,12,98,46) if narrow else Rect2(916+shift,12,106,46))
 	place(g._open_sets,Rect2(598+shift,12,98,46) if narrow else Rect2(1030+shift,12,108,46))
-	place(g._retry,Rect2(515,76,108,44) if narrow else Rect2(654,78,106,40))
+	place(g._retry,Rect2(515,126,108,44) if narrow else Rect2(654,78,106,40))
 	if narrow:
-		place(g._hold,Rect2(515,76,108,44))
+		place(g._hold,Rect2(670,126,138,44) if g._board.inventory_tab else Rect2(515,126,108,44))
 	else:
 		place(g._hold,Rect2(550,78,98,40) if g._retry.visible else Rect2(638,78,118,40))
-	for button: Button in [g._equip,g._trial,g._forge,g._fit_menu,g._goal,g._fit,g._others,g._hold,g._retry,g._pin,
+	for button: Button in [g._inventory_tab,g._compare_tab,g._equip,g._trial,g._forge,g._fit_menu,g._goal,g._fit,g._others,g._hold,g._retry,g._pin,
 			g._more,g._undo,g._collections,g._open_sets,g._filter,g._sort,g.heroes] + g._rings + g._party:
 		if not button.visible or button.size.x <= 0: continue
 		var base := 21 if button == g._equip else (18 if button in [g._fit,g._fit_menu] else 16)
-		if button in [g._filter,g._sort]: base = 15
-		if button in [g._more,g._collections]: base = 18
+		if button in [g._filter,g._sort]: base = 17 if narrow else 15
+		if button in [g._more,g._collections,g._inventory_tab,g._compare_tab]: base = 18
 		button_size(button,base,factor)
 
 
@@ -109,6 +109,11 @@ func arrange() -> void:
 	if not g.is_inside_tree() or not g._review.is_inside_tree() or g.size.y <= 0 or g.size.x <= 0: return
 	var b = g._board
 	var narrow: bool = g.size.x/g.size.y < 1.48
+	var focused := g.get_viewport().gui_get_focus_owner()
+	var in_grid: bool = focused is Row and focused in g._rows
+	var changed: bool = b.narrow != narrow
+	if changed:
+		b.inventory_tab = narrow and (in_grid or focused in [g._filter,g._sort,g._prev,g._next])
 	b.narrow = narrow
 	b.text_scale = clampf(zoom,1.0,1.25)
 	center(g.size,b,Vector2(820,770) if narrow else Vector2(1280,720))
@@ -120,44 +125,44 @@ func arrange() -> void:
 	for i in g._slots.size():
 		var left: bool = i in b.LEFT
 		var row: int = (b.LEFT if left else b.RIGHT).find(i)
-		place(g._slots[i], Rect2(6 if left else 269,75+row*47,56,42) if narrow
+		place(g._slots[i], Rect2(4 if left else 259,82+row*85,68,76) if narrow
 			else Rect2(4 if left else 390,86+row*78,76,68))
 	place(g._back,Rect2(12 if narrow else 20,13,48,44))
 	place(g._undo,Rect2(704,12,108,46) if narrow else Rect2(1146,12,114,46))
 	for i in 3:
 		g._party[i].add_theme_constant_override("icon_max_width",18 if narrow else 30)
 		place(g._party[i],Rect2(67+i*90,12,84,46) if narrow else Rect2(296+i*136,9,128,52))
-	place(g._filter,Rect2(8,464,177,40) if narrow else Rect2(480,126,144,40))
-	place(g._sort,Rect2(193,464,130,40) if narrow else Rect2(632,126,122,40))
-	place(g._prev,Rect2(8,655,53,43) if narrow else Rect2(480,552,46,41))
-	place(g._next,Rect2(270,655,53,43) if narrow else Rect2(708,552,46,41))
-	place(g._fit_menu,Rect2(75,377,182,48) if narrow else Rect2(116,585,238,54))
-	place(g._pin,Rect2(765,76,44,44) if narrow else Rect2(957,76,153,44))
-	place(g._more,Rect2(628,76,132,44) if narrow else Rect2(1118,76,130,44))
-	place(g._trial,Rect2(8,708,152,48) if narrow else Rect2(480,640,133,54))
-	place(g._forge,Rect2(168,708,155,48) if narrow else Rect2(621,640,133,54))
+	place(g._inventory_tab,Rect2(339,77,228,43))
+	place(g._compare_tab,Rect2(581,77,228,43))
+	place(g._filter,Rect2(339,178,228,52) if narrow else Rect2(480,124,134,44))
+	place(g._sort,Rect2(581,178,228,52) if narrow else Rect2(622,124,132,44))
+	place(g._prev,Rect2(339,608,66,50) if narrow else Rect2(480,552,46,41))
+	place(g._next,Rect2(743,608,66,50) if narrow else Rect2(708,552,46,41))
+	place(g._fit_menu,Rect2(78,500,175,50) if narrow else Rect2(116,585,238,54))
+	place(g._pin,Rect2(765,126,44,44) if narrow else Rect2(957,76,153,44))
+	place(g._more,Rect2(628,126,132,44) if narrow else Rect2(1118,76,130,44))
+	place(g._trial,Rect2(78,566,175,50) if narrow else Rect2(480,640,133,54))
+	place(g._forge,Rect2(78,632,175,50) if narrow else Rect2(621,640,133,54))
 	var x := 339 if narrow else 778
 	var bottom := 698 if narrow else 640
 	place(g._equip,Rect2(x,bottom,470,56))
 	for i in 2:
-		place(g._rings[i],Rect2(x+i*242,130,228,42))
-	place(b.pair,Rect2(x,76,470,bottom-146))
+		place(g._rings[i],Rect2(x+i*242,180 if narrow else 130,228,42))
+	place(b.pair,Rect2(x,126 if narrow else 76,470,bottom-(196 if narrow else 146)))
 	place(b.get_node("Notice"),Rect2(x,bottom-64,470,56))
 	place(g._stroke,Rect2(x,bottom-4,470,2))
-	place(b.details,Rect2(x,174,470,bottom-244))
-	place(g._bar,Rect2(312,510,14,138) if narrow else Rect2(732,176,14,343))
+	place(b.details,Rect2(x,224 if narrow else 174,470,bottom-(294 if narrow else 244)))
+	place(g._bar,Rect2(802,248,14,325) if narrow else Rect2(732,176,14,343))
 	var stock = g._catalog
 	stock.columns = 6 if narrow else 5
 	stock.count = 18 if narrow else 30
 	for i in g._rows.size():
 		var col: int = i%stock.columns
 		var row: int = i/stock.columns
-		place(g._rows[i],Rect2(8+col*54,511+row*48,46,42) if narrow
+		place(g._rows[i],Rect2(342+col*79,248+row*115,70,98) if narrow
 			else Rect2(480+col*56,178+row*57,50,50))
 	if stock.full:
 		# При смене размера страницы прежняя кнопка получит новый ID.
-		var focused := host.get_viewport().gui_get_focus_owner()
-		var in_grid: bool = focused is Row and focused in g._rows
 		var id: String = g._selected_id
 		if in_grid and stock.held.is_empty():
 			id = focused._item.get("id","")
@@ -170,9 +175,12 @@ func arrange() -> void:
 				g._rows[index].grab_focus()
 			else:
 				g._filter.grab_focus()
+	if changed and not stock.full: g._grid()
 	if g._choice.visible: g._choice.reposition()
 	if g._fitting.visible: g._fitting.reposition()
 	g._notice.add_theme_font_size_override("font_size",b.points(17))
 	b.get_node("Details/Text").add_theme_font_size_override("font_size",b.points(18))
 	g._controls()
 	b.refresh_pair()
+	if changed and focused in [g._inventory_tab,g._compare_tab]:
+		g._restore()

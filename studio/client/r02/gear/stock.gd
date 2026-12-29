@@ -4,7 +4,8 @@ extends RefCounted
 # только сравнение, а не идентификатор или выданный адаптером ключ.
 const Board := preload("res://r02/gear/board.gd")
 const FILTERS := ["Все вещи", "Закреплённые"] + Board.SLOTS
-const SORTS := ["Новые", "По месту", "По заточке", "По имени"]
+const SORTS := ["Новые", "По месту", "По заточке", "По имени", "По редкости"]
+const Art := preload("art.gd")
 const GOALS := ["По группе", "По боссу", "Защита"]
 const KEYS := ["group", "single", "guard"]
 var full := false
@@ -51,6 +52,10 @@ func _before(a: Dictionary, b: Dictionary) -> bool:
 				return a.get("rank","").naturalnocasecmp_to(b.get("rank","")) > 0
 		3:
 			if a.name != b.name: return a.name.naturalnocasecmp_to(b.name) < 0
+		4:
+			var left := int(Art.TIERS.get(a.get("color",""),0))
+			var right := int(Art.TIERS.get(b.get("color",""),0))
+			if left != right: return left > right
 	# Сравниваем десятичные номера без округления при переводе в double.
 	if a.id.length() != b.id.length(): return a.id.length() > b.id.length()
 	return a.id > b.id

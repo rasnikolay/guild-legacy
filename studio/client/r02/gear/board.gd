@@ -40,15 +40,15 @@ class DressingRoom extends "res://r02/progress/portrait.gd":
 
 	func arrange(small: bool, zoom: float) -> void:
 		position = Vector2(0,70)
-		size = Vector2(331,386) if small else Vector2(470,650)
-		face.position = Vector2(60,12) if small else Vector2(78,66)
-		face.size = Vector2(211,275) if small else Vector2(314,414)
+		size = Vector2(331,700) if small else Vector2(470,650)
+		face.position = Vector2(66,120) if small else Vector2(78,66)
+		face.size = Vector2(199,288) if small else Vector2(314,414)
 		var frame: Control = _figure.get_parent()
 		frame.position = Vector2.ZERO
 		frame.size = size
-		_figure.position = Vector2(152,206) if small else Vector2(220,350)
+		_figure.position = Vector2(145,311) if small else Vector2(220,350)
 		_figure.scale = Vector2.ONE * (1.85 if small else 3.05)
-		_name.position = Vector2(face.position.x,193 if small else 372)
+		_name.position = Vector2(face.position.x,303 if small else 372)
 		_name.size = Vector2(face.size.x,35 if small else 48)
 		_name.add_theme_font_size_override("font_size",roundi((23 if small else 32)*zoom))
 		_rank.position = Vector2(face.position.x,_name.position.y+_name.size.y)
@@ -77,6 +77,7 @@ var portrait := DressingRoom.new()
 const SHINE := Color("9ce3c8")
 var collection := {}
 var narrow := false
+var inventory_tab := false
 var text_scale := 1.0
 var solo := true
 var member := 0
@@ -112,7 +113,7 @@ func _ready() -> void:
 
 
 func refresh_pair() -> void:
-	pair.visible = not details.visible and result.is_empty()
+	pair.visible = not inventory_tab and not details.visible and result.is_empty()
 	if pair.visible:
 		pair.present(_slot,SLOTS[_slot],_worn,_chosen,_stock,text_scale,collection)
 	queue_redraw()
@@ -235,23 +236,27 @@ func _heading(x: int, y: int, title: String, px: int, limit: int) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),UI.DARK)
 	draw_rect(Rect2(0,0,size.x,70),UI.PANEL)
-	draw_rect(Rect2(0,456,331,314) if narrow else Rect2(470,70,294,650),Color("0e252c"))
+	if not narrow or inventory_tab:
+		draw_rect(Rect2(331,70,489,700) if narrow else Rect2(470,70,294,650),Color("0e252c"))
 	if narrow and solo:
 		_heading(76,45,"Снаряжение",25,186)
 	if not narrow:
 		_heading(82,46,"Снаряжение",31,204)
 		_heading(482,107,"Сумка" if has_retry else "Сумка · %d" % inventory_size,24,66 if has_retry else 148)
 	draw_line(Vector2(0,70),Vector2(size.x,70),UI.BRONZE)
-	var center := 165 if narrow else 617
-	if inventory_size == 0:
-		_caption(center,590 if narrow else 350,"Нет подходящих вещей",17,Art.SOFT,MID)
-	elif paged:
-		_caption(center,683 if narrow else 579,page_label,16,Art.SOFT,MID)
-	elif narrow:
-		_caption(center,683,"Сумка · %d" % inventory_size,17,Art.SOFT,MID)
-	elif not hint.is_empty():
-		_caption(center,579,hint,15,Art.SOFT,MID)
-	if not result.is_empty() and not details.visible:
+	if inventory_tab:
+		_heading(345,158,"Вещи · %d" % inventory_size,24,222)
+	if not narrow or inventory_tab:
+		var center := 574 if narrow else 617
+		if inventory_size == 0:
+			_caption(center,426 if narrow else 350,"Нет подходящих вещей",17,Art.SOFT,MID)
+		elif paged:
+			_caption(center,641 if narrow else 579,page_label,16,Art.SOFT,MID)
+		if inventory_tab:
+			_caption(center,706,"Выберите вещь для сравнения",17,Art.SOFT,MID)
+		elif not paged and not hint.is_empty():
+			_caption(center,579,hint,15,Art.SOFT,MID)
+	if not result.is_empty() and not details.visible and not inventory_tab:
 		var x := 339 if narrow else 778
 		_caption(x,241,"Подбор применён",20,SHINE)
 		_caption(x,278,_fit(result,466,17),17,Art.PAPER)

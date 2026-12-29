@@ -116,6 +116,9 @@ var _fitting := Choice.new()
 var _fit_menu: Button
 var _party: Array[Button] = []
 var _rings: Array[Button] = []
+var _inventory_tab: Button
+var _compare_tab: Button
+var _from_grid := false
 var _filter: Button
 var _sort: Button
 var _goal: Button
@@ -180,6 +183,8 @@ func _ready() -> void:
 		_party.append(_action("",Rect2(),_switch.bind(i)))
 	for i in 2:
 		_rings.append(_action(Board.SLOTS[12+i],Rect2(),_choose_ring.bind(12+i)))
+	_inventory_tab = _action("Сумка",Rect2(),_show_inventory.bind(true))
+	_compare_tab = _action("Сравнение",Rect2(),_show_inventory.bind(false))
 	_filter = _action("",Rect2(),_menu.bind("filter"))
 	_sort = _action("",Rect2(),_menu.bind("sort"))
 	_filter.add_theme_font_size_override("font_size",15)
@@ -480,6 +485,9 @@ func present(view: Dictionary, origin := {}) -> void:
 	_undo_key = view.get("undo_fit_key","")
 	_busy = view.get("busy_reason","")
 	_catalog.read(view,fresh)
+	if fresh or _pending in [_equip,_forge,_trial,_undo] or _confirmed:
+		_board.inventory_tab = false
+		_from_grid = false
 	_blank = false
 	var focus_id: String = view.get("focus_id","")
 	if not focus_id.is_empty() and (fresh or focus_id != _selected_id or not origin.is_empty()):
@@ -560,6 +568,8 @@ func present(view: Dictionary, origin := {}) -> void:
 		var retained := _find(selected_id)
 		if not retained and _catalog.full and from_stock and not selected_id.is_empty():
 			_blank = true
+			_board.inventory_tab = _board.narrow
+			_from_grid = false
 			target = _filter
 		elif retained and previous == _equip and from_stock and not _stock:
 			# Стрелка вправо после обмена возвращает к прежней вещи.
@@ -774,7 +784,7 @@ func _display(notice: String = "") -> void:
 		_board.queue_redraw()
 		if notice.is_empty():
 			notice = "Наборы сохраняют прежние номера. Заточка и надевание — отдельные действия."
-	if not _catalog.full and not _summary.visible and not _board.fits():
+	if not _board.inventory_tab and not _catalog.full and not _summary.visible and not _board.fits():
 		_board.details.show()
 		_compact = false
 	if not _problem.is_empty():
@@ -788,6 +798,22 @@ func _display(notice: String = "") -> void:
 func _controls() -> void:
 	var item := _chosen()
 	var busy := _pending != null
+	var grid := not _board.narrow or _board.inventory_tab
+	var comparison := not _board.inventory_tab
+	for tab in [_inventory_tab,_compare_tab]:
+		tab.visible = _board.narrow
+		tab.disabled = busy
+		var active: bool = (tab == _inventory_tab) == _board.inventory_tab
+		_surface(tab,active)
+		tab.accessibility_name = tab.text + (" · выбрано" if active else "")
+	_filter.visible = grid
+	_sort.visible = grid
+	if not _review.visible:
+		_equip.visible = comparison
+		_more.visible = comparison
+		_pin.visible = comparison
+		$Board/Notice.visible = comparison
+		_bar.visible = grid and not _catalog.full and _items().size() > PAGE
 	heroes.disabled = busy
 	_collections.disabled = busy
 	_open_sets.disabled = busy
@@ -838,11 +864,13 @@ func _controls() -> void:
 		_next.visible = _prev.visible
 		_prev.disabled = busy or _catalog.start == 0
 		_next.disabled = busy or _catalog.start + _catalog.count >= _catalog.rows.size()
+	_prev.visible = _prev.visible and grid
+	_next.visible = _next.visible and grid
 	for i in 2:
-		_rings[i].visible = ring and not _review.visible
+		_rings[i].visible = comparison and ring and not _review.visible
 		_rings[i].disabled = busy
 		_surface(_rings[i],_slot == 12+i and _catalog.explicit_ring)
-	if select_ring and not _review.visible and _problem.is_empty() and not unavailable:
+	if comparison and select_ring and not _review.visible and _problem.is_empty() and not unavailable:
 		_message("Выберите, какое кольцо заменить.",Art.GOLD)
 	for button in _party:
 		button.disabled = busy
@@ -878,7 +906,8 @@ func _controls() -> void:
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if busy else Control.MOUSE_FILTER_STOP
 	_layout.size_actions()
-	Nav.link([[_back]+_party+[heroes,_collections,_open_sets,_undo], [_filter,_sort,_retry], [_active_row()],
+	Nav.link([[_back]+_party+[heroes,_collections,_open_sets,_undo], [_inventory_tab,_compare_tab],
+		[_filter,_sort,_retry], [_active_row()] if _active_row() != _compare_tab else [],
 		[_prev,_next,_hold,_pin,_more],_rings,[_trial,_forge,_equip],[_fit_menu]])
 
 
@@ -950,6 +979,11 @@ func _remember(button: Button) -> void:
 
 
 func _active_row() -> Button:
+	if _board.inventory_tab:
+		for row in _rows:
+			if row.visible and row._item.get("id","") == _selected_id: return row
+		return _rows[0] if _rows[0].visible else _filter
+	if _board.narrow and _stock: return _compare_tab
 	if _catalog.full:
 		if _stock:
 			for row in _rows:
@@ -978,12 +1012,29 @@ func _on_visibility() -> void:
 
 func _cycle(step: int) -> void:
 	var order: Array[Button] = [_active_row()]
-	for button: Button in _rings + [_equip,_retry,_trial,_pin,_forge,_more,_hold,_filter,_sort,_prev,_next,
-			_fit_menu,_undo,heroes,_collections,_open_sets] + _party + [_back]:
-		if button.visible and not button.disabled:
+	for button: Button in _rings + [_equip,_retry,_trial,_pin,_forge,_more,_hold,_inventory_tab,_compare_tab,
+			_filter,_sort,_prev,_next,_fit_menu,_undo,heroes,_collections,_open_sets] + _party + [_back]:
+		if button.visible and not button.disabled and button not in order:
 			order.append(button)
 	var index := order.find(get_viewport().gui_get_focus_owner())
 	_restore(order[posmod(index + step, order.size())])
+
+
+# Обе вкладки работают с тем же каталогом. Переход не сбрасывает
+# позицию страницы, фильтр или удержание при возврате из сравнения.
+func _show_inventory(open: bool, from_grid := false) -> void:
+	if not _board.narrow or _pending != null: return
+	_board.inventory_tab = open
+	_from_grid = from_grid
+	_display()
+	if open:
+		_restore()
+	elif _stock and _slot in [12,13] and not _catalog.explicit_ring:
+		_restore(_rings[_slot-12])
+	elif from_grid:
+		_restore(_compare_tab)
+	else:
+		_restore(_equip if not _equip.disabled else _compare_tab)
 
 
 func _select_slot(index: int) -> void:
@@ -995,6 +1046,8 @@ func _select_slot(index: int) -> void:
 		_catalog.refresh()
 		_catalog.explicit_ring = index in [12,13]
 		if _catalog.explicit_ring: _catalog.ring = index
+	_board.inventory_tab = false
+	_from_grid = false
 	_blank = false
 	_slot = clampi(index, 0, Board.SLOTS.size() - 1)
 	_stock = false
@@ -1002,12 +1055,18 @@ func _select_slot(index: int) -> void:
 
 
 func _select_visible(index: int) -> void:
+	if _pending != null or not _rows[index].visible: return
 	if _catalog.full:
-		if _pending != null or not _rows[index].visible: return
 		_pick(_rows[index]._item)
-		_toggle_hold()
+		if _board.inventory_tab:
+			_clear_fit_result()
+			_catalog.held = _chosen().id
+			_show_inventory(false,true)
+		else:
+			_toggle_hold()
 		return
 	_select_item(_offsets[_slot] + index)
+	if _board.inventory_tab: _show_inventory(false,true)
 
 
 func _turn_page(step: int) -> void:
@@ -1085,7 +1144,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		_reset_effect()
-		var bag := Rect2(0,507,332,146) if _board.narrow else Rect2(470,170,294,354)
+		if _board.narrow and not _board.inventory_tab: return
+		var bag := Rect2(331,236,489,358) if _board.narrow else Rect2(470,170,294,354)
 		if _catalog.full and bag.has_point(_board.get_local_mouse_position()) and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			get_viewport().set_input_as_handled()
 			var next: bool = event.button_index == MOUSE_BUTTON_WHEEL_DOWN
@@ -1107,7 +1167,9 @@ func _input(event: InputEvent) -> void:
 	if event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE]:
 		return
 	if event.keycode == KEY_ESCAPE:
-		if _pending == null and not _catalog.held.is_empty() and _origin.is_empty() and _latest.get("focus_id","") != _catalog.held:
+		if _pending == null and _board.narrow and _from_grid:
+			_show_inventory(true)
+		elif _pending == null and not _board.inventory_tab and not _catalog.held.is_empty() and _origin.is_empty() and _latest.get("focus_id","") != _catalog.held:
 			_clear_hold()
 			_controls()
 		else:
@@ -1128,7 +1190,9 @@ func _input(event: InputEvent) -> void:
 			if button == null:
 				_restore()
 			elif button is Row:
-				_cycle(1)
+				if _board.inventory_tab and button in _rows:
+					_select_visible(_rows.find(button))
+				else: _cycle(1)
 			elif _board.is_ancestor_of(button) and not button.disabled:
 				button.pressed.emit()
 		KEY_LEFT:
@@ -1244,8 +1308,9 @@ func _grid() -> void:
 		_board.page_label = "%d–%d из %d" % [base+start+1,base+mini(start+per_page,source.size()),_board.inventory_size]
 	for i in _rows.size():
 		var row := _rows[i]
-		row.visible = i < per_page and i+start < source.size()
-		if row.visible:
+		var occupied := i < per_page and i+start < source.size()
+		row.visible = occupied and (not _board.narrow or _board.inventory_tab)
+		if occupied:
 			var entry: Dictionary = source[i+start]
 			var marked: bool = _stock and entry.get("id","") == _selected_id
 			row.configure(int(entry.get("slot",_slot)),"",entry,marked)
@@ -1277,7 +1342,7 @@ func _pick(row: Dictionary) -> void:
 
 func _hover(index: int) -> void:
 	if not _catalog.full or _pending != null or not _catalog.held.is_empty() or not _board.result.is_empty(): return
-	if _choice.visible or _fitting.visible or _sets.visible or _review.visible or not _rows[index].is_visible_in_tree(): return
+	if _board.narrow or _choice.visible or _fitting.visible or _sets.visible or _review.visible or not _rows[index].is_visible_in_tree(): return
 	if _rows[index]._item.get("id","") == _selected_id: return
 	_pick(_rows[index]._item)
 	_display()
@@ -1294,6 +1359,8 @@ func _toggle_hold() -> void:
 func _move_stock(index: int) -> void:
 	if _catalog.rows.is_empty(): return
 	index = clampi(index,0,_catalog.rows.size()-1)
+	_board.inventory_tab = _board.narrow
+	_from_grid = false
 	_clear_hold()
 	_catalog.start = index - index%_catalog.count
 	_pick(_catalog.rows[index])
@@ -1316,6 +1383,10 @@ func _catalog_key(event: InputEventKey, focused: Control) -> bool:
 			var id: String = focused._item.get("id","")
 			if id.is_empty() or not _catalog.by_id.has(id) or not _catalog.accepts(_catalog.by_id[id]):
 				_filter.grab_focus()
+				return true
+			if _board.inventory_tab:
+				_select_visible(index)
+				if not _equip.disabled: _restore(_equip)
 				return true
 			if not _catalog.held.is_empty() and id != _catalog.held:
 				_restore()

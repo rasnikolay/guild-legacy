@@ -56,6 +56,7 @@ var _canvas: Control
 var _face: Font
 var _shade := false
 var _empty := false
+var _smooth := false
 
 
 static func material(key: String) -> Texture2D:
@@ -123,7 +124,12 @@ func _points(values: Array) -> PackedVector2Array:
 
 
 func _plate(tone: Color, vertices: Array) -> void:
-	_canvas.draw_colored_polygon(_points(vertices), INK if _shade else (SLATE if _empty else tone))
+	var points := _points(vertices)
+	var tint_color := INK if _shade else (SLATE if _empty else tone)
+	_canvas.draw_colored_polygon(points,tint_color)
+	if _smooth:
+		points.append(points[0])
+		_canvas.draw_polyline(points,tint_color,0.65,true)
 
 
 func _edge(tone: Color, vertices: Array, weight: float = 1.4) -> void:
@@ -169,6 +175,14 @@ func _guarded(item: Dictionary) -> bool:
 
 func icon(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
 	_draw_item(at,slot,item,radius,true)
+
+
+# На крупной карточке хорошо видны ступени у границ залитых полигонов.
+# Обводка того же цвета сглаживает грань без изменения силуэта миниатюр.
+func showpiece(at: Vector2, slot: int, item: Dictionary, radius: float) -> void:
+	_smooth = radius >= 30
+	_draw_item(at,slot,item,radius,false)
+	_smooth = false
 
 
 func tile(at: Vector2, slot: int, item: Dictionary, radius: float, compact := true) -> void:

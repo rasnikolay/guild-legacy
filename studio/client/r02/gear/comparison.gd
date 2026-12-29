@@ -28,9 +28,11 @@ var _radius := 0
 var _cards_end := 0
 var _icons_y := 0
 var _stacked := false
-var _condition_height := 0
-var _stats: Array[int] = []
-var _effects_pair: Array[int] = []
+var _properties: Array[Dictionary] = []
+var _rows_y := 0
+var _pitch := 0
+var _footnote := false
+var _tiles: Array[StyleBoxFlat] = []
 var _score := {}
 var _plates: Array[StyleBoxFlat] = []
 
@@ -46,6 +48,11 @@ func _ready() -> void:
 		plate.corner_radius_bottom_right = 16
 		plate.set_border_width_all(1)
 		_plates.append(plate)
+		var tile := plate.duplicate() as StyleBoxFlat
+		tile.bg_color = Color("07131f")
+		tile.shadow_color = Color("00000055")
+		tile.shadow_size = 3
+		_tiles.append(tile)
 
 
 static func rating(item: Dictionary) -> Dictionary:
@@ -93,8 +100,7 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 	_zoom = zoom
 	_items = [worn,chosen if stock else {}]
 	for label: Label in _labels.values(): label.hide()
-	_stats = _pair("stat")
-	_effects_pair = _pair("effect")
+	_collect_properties()
 	var ring := stock and slot in [12,13]
 	_text("Place",Rect2(0,0,171,44),"Кольцо" if ring else title,26,Art.PAPER,START,true)
 	_top = 106 if ring else 58
@@ -122,19 +128,10 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 	var lines: Array = Collection.rows(chosen) if affected else chosen.get("comparison",[])
 	var metric: String = "Удар без щита и ОЗ" if affected else chosen.get("metric","")
 	_effects(metric,lines,stock,affected)
-	var room := _cards_end-_top
-	_condition_height = 24 if room >= 180 and (not worn.get("condition","").is_empty()
-			or not _items[1].get("condition","").is_empty()) else 0
-	room -= _condition_height
-	_stacked = room >= 240
-	if _stacked:
-		_radius = mini(94,(room-162)/2)
-		_icons_y = _top+32+(room-162)/2
-	else:
-		_radius = clampi((room-100)/2,22,38)
-		_icons_y = _top+31+(room-86)/2
+	_arrange_cards()
 	for i in 2:
 		_card(i)
+		for j in _properties.size(): _property(i,j)
 	if show_score:
 		var hint: String = _score.get("hint","")
 		var title_score := "С учётом комплекта" if affected else "Оценка с бонусами"
@@ -143,54 +140,92 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 	queue_redraw()
 
 
-# У карточки адаптера есть только готовые строки вида «Атака +5».
-# Не выводим направление из редкости, оценки или прогноза всего героя.
-func _pair(field: String) -> Array[int]:
-	if _items[1].get("comparison_changed",false): return []
-	if field == "effect" and _items[0].get("condition","") != _items[1].get("condition",""): return []
-	var values: Array[int] = []
-	var title := ""
-	for item in _items:
-		var parts: PackedStringArray = item.get(field,"").rsplit(" +",true,1)
-		if parts.size() != 2 or not parts[1].is_valid_int(): return []
-		if parts[0] not in ["Атака","Здоровье","Урон"] or (not title.is_empty() and parts[0] != title): return []
-		title = parts[0]
-		values.append(int(parts[1]))
-	return values
+# Условие входит в ключ. Например, прибавки урона по щиту и по группе
+# остаются разными строками, даже если на вещах написано одно число.
+func _collect_properties() -> void:
+	_properties.clear()
+	var positions := {}
+	for field in ["stat","effect"]:
+		for side in 2:
+			var item := _items[side]
+			var raw: String = item.get(field,"")
+			if raw.is_empty(): continue
+			var parts := raw.rsplit(" +",true,1)
+			var numeric := parts.size() == 2 and parts[1].is_valid_int() and parts[0] in ["Атака","Здоровье","Урон"]
+			var title := parts[0] if numeric else raw
+			var condition: String = item.get("condition","") if field == "effect" else ""
+			var key := [field,title,condition]
+			if not positions.has(key):
+				positions[key] = _properties.size()
+				_properties.append({"title":title,"condition":condition,"numbers":[null,null],"raw":["",""],"numeric":numeric})
+			var row := _properties[int(positions[key])]
+			row.raw[side] = raw
+			if numeric: row.numbers[side] = int(parts[1])
 
 
-func _property(key: String, box: Rect2, index: int, field: String, numbers: Array[int], align: int) -> void:
-	var item := _items[index]
-	var value: String = item.get(field,"")
-	if value.is_empty(): return
-	var main := field == "stat"
-	var condition: String = "" if main else item.get("condition","")
-	var ink := Art.PAPER if main else Art.SOFT
-	var spoken := ("Надето, " if index == 0 else "В сумке, ") + value
-	if not numbers.is_empty() and numbers[0] != numbers[1]:
-		var higher := numbers[index] > numbers[1-index]
-		ink = TONES.gain if higher else TONES.loss
-		value += " ↑" if higher else " ↓"
-		spoken += ", больше" if higher else ", меньше"
-		if index == 1:
-			var delta := ("%+d" % (numbers[1]-numbers[0])).replace("-","−")
-			value += " " + delta
-			spoken += ", изменение " + delta
-	if not condition.is_empty():
-		spoken += ", " + condition
-		if _condition_height > 0:
-			_text(key+"Condition",Rect2(box.position.x,box.end.y,box.size.x,23),condition,15,Art.SOFT,align)
-		else:
-			value += " · " + condition
-	_text(key,box,value,20 if main else 17,ink,align,main or not numbers.is_empty())
+func _arrange_cards() -> void:
+	var room := _cards_end - _top
+	# Расстояние между строками не зависит от числа свободных мест.
+	_pitch = 30 if room >= 215 else 24
+	var rows := _pitch * _properties.size()
+	_footnote = room-rows >= 120
+	var front := room-rows-(34 if _footnote else 8)
+	_stacked = front >= 172
+	if _stacked:
+		_radius = mini(76,(front-108)/2)
+		_icons_y = _top+39+_radius
+		_rows_y = _icons_y+_radius+69
+	else:
+		_radius = clampi((front-40)/2,16,34)
+		_icons_y = _top+28+maxi(24,_radius)
+		_rows_y = _top+maxi(77,32+2*_radius)
+
+
+static func _signed(amount: int) -> String:
+	return ("%+d"%amount).replace("-","−") if amount != 0 else "0"
+
+
+func _property(side: int, index: int) -> void:
+	var row := _properties[index]
+	var x := RIGHT if side else 0
+	var key := ("Bag" if side else "Worn") + "Stat" + (str(index) if index else "")
+	var title: String = row.title
+	if not row.condition.is_empty():
+		title = {"Живы 2+ врага":"Урон · 2+", "У цели есть щит":"Урон · щит"}.get(row.condition,row.condition)
+	var amount: Variant = row.numbers[side]
+	var value := "—" if amount == null else "+"+str(amount)
+	var ink := Art.SOFT
+	var spoken: String = ("В сумке, " if side else "Надето, ") + (
+			row.title + ", нет" if row.raw[side].is_empty() else row.raw[side])
+	if row.numeric and not _items[0].is_empty() and not _items[1].is_empty() and not _items[1].get("comparison_changed",false):
+		var old := int(row.numbers[0]) if row.numbers[0] != null else 0
+		var next := int(row.numbers[1]) if row.numbers[1] != null else 0
+		if old != next:
+			var higher := next > old if side else old > next
+			ink = TONES.gain if higher else TONES.loss
+			if amount != null: value += " ↑" if higher else " ↓"
+			spoken += ", больше" if higher else ", меньше"
+			if side:
+				value += " " + _signed(next-old)
+				spoken += ", изменение " + _signed(next-old)
+	var hint: String = row.condition
+	if not hint.is_empty(): spoken += ", " + hint
+	var y := _rows_y+_pitch*index
+	var width := WIDTH-24
+	var digits := 96 if side else 74
+	if not row.numeric and not row.raw[side].is_empty():
+		value = ""
+		digits = 0
+	_text(key,Rect2(x+12,y,width-digits,_pitch),title,17,ink,START,false,hint)
 	_labels[key].accessibility_name = spoken
+	_text(key+"Amount",Rect2(x+12+width-digits,y,digits,_pitch),value,18,ink,END,true,hint)
 
 
 func _on_cards(row: Dictionary) -> bool:
-	if _stats.is_empty(): return false
-	var diff := _stats[1]-_stats[0]
-	var delta := ("%+d"%diff).replace("-","−") if diff != 0 else "0"
-	return row.get("before") == str(_stats[0]) and row.get("after") == str(_stats[1]) and row.get("delta") == delta
+	if _properties.is_empty() or _items[1].get("comparison_changed",false): return false
+	var values: Array = _properties[0].numbers
+	if values.has(null): return false
+	return row.get("before") == str(values[0]) and row.get("after") == str(values[1]) and row.get("delta") == _signed(values[1]-values[0])
 
 
 # Один итог только для разных условий одной и той же характеристики.
@@ -204,7 +239,7 @@ static func _same_result(lines: Array) -> bool:
 
 
 func _effects(metric: String, lines: Array, stock: bool, affected: bool) -> void:
-	_cards_end = mini(_top+412,_bottom-12)
+	_cards_end = mini(_top+360,_bottom-12)
 	if lines.is_empty(): return
 	var same := not affected and not metric.is_empty() and _same_result(lines)
 	if not affected and (same or lines.size() == 1) and _on_cards(lines[0]): return
@@ -258,8 +293,13 @@ func _card(index: int) -> void:
 			Art.GOLD if right else Art.SOFT,START)
 	_text(key+"Id",Rect2(x+120,_top+4,96,24),short_id,15,Art.SOFT,END,false,number if short_id != number else "")
 	var width := WIDTH-24
+	var start := 12 if _stacked else 18+2*_radius
+	var text_width := width if _stacked else WIDTH-start-8
+	var align := MID if _stacked else START
+	var name_y := _icons_y+_radius+5 if _stacked else _icons_y-24
+	var name_height := 32 if _stacked else 25
 	if item.is_empty():
-		_text(key+"Empty",Rect2(x+12,_cards_end-55,width,53),"Выберите вещь" if right else "Свободно",18,Art.SOFT)
+		_text(key+"Empty",Rect2(x+start,name_y,text_width,name_height),"Выберите вещь" if right else "Свободно",18,Art.SOFT,align)
 	else:
 		var title: String = item.get("short","")
 		if title.is_empty(): title = item.get("name","")
@@ -270,26 +310,16 @@ func _card(index: int) -> void:
 		if item.get("pinned",false): hint += "\nЗакреплено"
 		var protection := Art.set_protection(item,true)
 		if not protection.is_empty(): hint += "\n" + protection
-		var start := 12 if _stacked else 18+2*_radius
-		var text_width := width if _stacked else WIDTH-start-8
-		var align := MID if _stacked else START
-		var name_y := _cards_end-130-_condition_height if _stacked else _icons_y-27
-		var name_height := 36 if _stacked else 29
-		_text(key+"Name",Rect2(x+start,name_y,text_width,name_height),title,26,UI.TITLE,align,true,hint)
+		_text(key+"Name",Rect2(x+start,name_y,text_width,name_height),title,24,_art.tint(item) if item.has("color") else UI.TITLE,align,true,hint)
 		var tag := Collection.tag(item)
 		if tag.is_empty() and _items[1-index].has("part"): tag = "Без комплекта"
 		if not tag.is_empty(): hint += "\n" + item.get("quality","")
 		_text(key+"Quality",Rect2(x+start,name_y+name_height,text_width,24),item.get("quality","") if tag.is_empty() else tag,
 				16,Art.GOLD if item.has("part") else _art.tint(item),align,false,hint if not tag.is_empty() else "")
-		var bottom := _cards_end-_condition_height
-		var stat := Rect2(x+12,bottom-(64 if _stacked else 55),width,30 if _stacked else 27)
-		_property(key+"Stat",stat,index,"stat",_stats,align)
-		var info := Rect2(x+12,bottom-(34 if _stacked else 28),width,23)
-		if not item.get("effect","").is_empty():
-			_property(key+"Extra",info,index,"effect",_effects_pair,align)
-			return
-		var extra: String = item.get("condition","")
-		if extra.is_empty() and item.has("part"):
+		if not _footnote: return
+		var info := Rect2(x+12,_rows_y+_properties.size()*_pitch+3,width,23)
+		var extra := ""
+		if item.has("part"):
 			var place := Collection.repeat_stage(item.part)
 			extra = item.get("quality","")
 			if not place.is_empty(): extra += " · повтор " + place
@@ -304,9 +334,13 @@ func _draw() -> void:
 	for i in _items.size():
 		var x := RIGHT if i == 1 else 0
 		draw_style_box(_plates[i],Rect2(x,_top,WIDTH,_cards_end-_top))
-		var center := x+WIDTH/2 if _stacked or _items[i].is_empty() else x+10+_radius
+		var center := x+WIDTH/2 if _stacked else x+10+_radius
 		var at := Vector2(center,_icons_y)
 		if _stacked:
-			var color := Color("ffcb6b36") if i else Color("75e6de40")
-			PersonalArt.glow(self,at,_radius*1.22,color)
-		_art.tile(at,_slot,_items[i],_radius,false)
+			var tile := _tiles[i]
+			tile.border_color = _art.tint(_items[i]) if not _items[i].is_empty() else UI.RULE
+			draw_style_box(tile,Rect2(at-Vector2.ONE*_radius,Vector2.ONE*_radius*2))
+			PersonalArt.glow(self,at,_radius,Color(tile.border_color,0.22))
+		if _stacked or _footnote:
+			draw_line(Vector2(x+12,_rows_y-4),Vector2(x+WIDTH-12,_rows_y-4),UI.RULE)
+		_art.showpiece(at,_slot,_items[i],_radius-4 if _stacked else _radius)

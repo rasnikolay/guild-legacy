@@ -81,6 +81,7 @@ func _run() -> void:
 	for width in [740,1280]:
 		for zoom in [1.25,1.1,1.0]:
 			await _resize(width,zoom)
+			if gear._board.narrow and not _tap(gear._inventory_tab): return
 			if not _tap(gear._rows[0]) or not _check(not gear._catalog.held.is_empty() and _visible(gear._equip),
 					"свободная вещь удерживается"): return
 			if not await _cancel_on_action(): return

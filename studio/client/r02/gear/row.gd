@@ -45,9 +45,9 @@ func _make_custom_tooltip(for_text: String) -> Object:
 func _draw() -> void:
 	var art := Art.new(self)
 	var worn := not _title.is_empty()
-	var labeled := worn and size.y >= 60
-	var side := 40.0 if labeled else (40.0 if worn else minf(size.x,size.y))
-	var center := Vector2(size.x/2,24 if labeled else size.y/2)
+	var labeled := size.y >= 60
+	var side := (48.0 if size.y >= 76 else 40.0) if worn else minf(size.x,size.y)
+	var center := Vector2(size.x/2,side/2+3 if labeled else size.y/2)
 	var hot := is_hovered() and not disabled
 	_frame.bg_color = Color("24404d") if hot else (Color("343129") if _marked else Color("091b27"))
 	_frame.border_color = UI.FOCUS if hot else UI.GOLD if _marked else (
@@ -59,5 +59,7 @@ func _draw() -> void:
 	draw_style_box(_frame,Rect2(center-Vector2.ONE*side/2,Vector2.ONE*side))
 	art.tile(center,_slot,_item,side/2-2)
 	if labeled:
-		art.caption(center.x,size.y-4,SHORT.get(_slot,_title),14,
-			UI.GOLD if _marked else UI.INK,HORIZONTAL_ALIGNMENT_CENTER)
+		var title: String = SHORT.get(_slot,_title) if worn else art.short_name(_item,size.x,15)
+		var px := 14 if worn else 15
+		while px > 12 and art.width(title,px) > size.x: px -= 1
+		art.caption(center.x,size.y-5,title,px,UI.GOLD if _marked else UI.INK,HORIZONTAL_ALIGNMENT_CENTER)

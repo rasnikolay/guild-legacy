@@ -77,6 +77,7 @@ func _run() -> void:
 	if gear._worn(0).id != "1":
 		var index: int = gear._index_of(gear._catalog.rows,"1")
 		if not _check(index >= 0,"исходный клинок должен быть в сумке"): return
+		if gear._board.narrow and not _tap(gear._inventory_tab): return
 		if not _tap(gear._rows[index]) or not _tap(gear._equip) or not await _page("gear"): return
 	var before: String = gear._worn(0).id
 	if not await _preset(true): return

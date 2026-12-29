@@ -17,6 +17,11 @@ func _hold_third(width: int, zoom: float) -> bool:
 	for key in [KEY_HOME,KEY_PAGEDOWN,KEY_RIGHT,KEY_RIGHT]: _key(key)
 	if not _tap(gear._rows[2]): return false
 	var id := "295" if width == 1280 else "307"
+	if width == 740:
+		if not _check(gear._board.pair.visible and gear._compare_tab.has_focus() and not gear._rows[2].is_visible_in_tree()
+				and gear._chosen().id == id,"Выбор должен сразу открыть сравнение той же вещи"): return false
+		_key(KEY_ESCAPE)
+		if not _check(gear._board.inventory_tab and gear._catalog.start == 18,"Esc должен вернуть на вторую страницу"): return false
 	return _check(gear._catalog.held == id and gear._rows[2].has_focus() and commands.is_empty(),
 			"удержана третья вещь второй страницы")
 

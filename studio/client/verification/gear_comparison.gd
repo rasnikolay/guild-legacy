@@ -13,7 +13,7 @@ func _geometry() -> bool:
 		var bounds := _bounds(button)
 		if not _check(window.encloses(bounds),"кнопка за краем "+button.name): return false
 		if button in [gear._fit_menu,gear._hold,gear._equip,gear._trial,gear._forge,
-				gear._more,gear._pin,gear._filter,gear._sort]:
+				gear._more,gear._pin,gear._filter,gear._sort,gear._inventory_tab,gear._compare_tab]:
 			var room := button.size.x - button.get_theme_stylebox("normal").get_minimum_size().x
 			if button.icon != null: room -= 24
 			var px := button.get_theme_font_size("font_size")
@@ -40,11 +40,17 @@ func _geometry() -> bool:
 			and primary.position.y > _bounds(pair).end.y,"основное действие под обеими карточками")
 
 
-func _property(key: String, expected: String, spoken: String, ink: Color) -> bool:
+func _property(key: String, title: String, expected: String, spoken: String, ink: Color) -> bool:
 	var label: Label = gear._board.pair.get_node(key)
-	return _check(label.is_visible_in_tree() and label.text == expected and label.accessibility_name == spoken
-			and label.get_theme_color("font_color") == ink and label.tooltip_text.is_empty(),
-			"Подпись, озвучивание и цвет без обрезки · "+key+" · "+label.text)
+	var amount: Label = gear._board.pair.get_node(key+"Amount")
+	var px := label.get_theme_font_size("font_size")
+	return _check(label.is_visible_in_tree() and amount.is_visible_in_tree() and label.text == title
+			and amount.text == expected and label.accessibility_name == spoken and label.position.y == amount.position.y
+			and label.get_theme_color("font_color") == ink and amount.get_theme_color("font_color") == ink
+			and label.get_theme_font("font").get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x <= label.size.x
+			and amount.get_theme_font("font").get_string_size(expected,HORIZONTAL_ALIGNMENT_LEFT,-1,
+					amount.get_theme_font_size("font_size")).x <= amount.size.x,
+			"Подпись, озвучивание и цвет без обрезки · "+key+" · "+label.text+" "+amount.text)
 
 
 func _properties() -> bool:
@@ -59,31 +65,42 @@ func _properties() -> bool:
 	next.condition = old.condition
 	next.score = {"before":"30","after":"40","delta":"+10","tone":"gain","hint":"С учётом свойства"}
 	pair.present(0,"Оружие",old,next,true,gear._board.text_scale)
-	if not _property("WornStat","Атака +5 ↑","Надето, Атака +5, больше",pair.TONES.gain) or not _property(
-			"BagStat","Атака +2 ↓ −3","В сумке, Атака +2, меньше, изменение −3",pair.TONES.loss): return false
-	if not _property("WornExtra","Урон +1 ↓","Надето, Урон +1, меньше, У цели есть щит",pair.TONES.loss) or not _property(
-			"BagExtra","Урон +6 ↑ +5","В сумке, Урон +6, больше, изменение +5, У цели есть щит",pair.TONES.gain): return false
+	if not _property("WornStat","Атака","+5 ↑","Надето, Атака +5, больше",pair.TONES.gain) or not _property(
+			"BagStat","Атака","+2 ↓ −3","В сумке, Атака +2, меньше, изменение −3",pair.TONES.loss): return false
+	if not _property("WornStat1","Урон · щит","+1 ↓","Надето, Урон +1, меньше, У цели есть щит",pair.TONES.loss) or not _property(
+			"BagStat1","Урон · щит","+6 ↑ +5","В сумке, Урон +6, больше, изменение +5, У цели есть щит",pair.TONES.gain): return false
 	if not _geometry(): return false
+	var pitch: float = pair.get_node("BagStat1").position.y - pair.get_node("BagStat").position.y
 	next.stat = old.stat
 	next.condition = "Живы 2+ врага"
 	pair.present(0,"Оружие",old,next,true,gear._board.text_scale)
-	if not _property("WornStat","Атака +5","Надето, Атака +5",pair.Art.PAPER) or not _property(
-			"BagStat","Атака +5","В сумке, Атака +5",pair.Art.PAPER): return false
-	if not _property("WornExtra","Урон +1","Надето, Урон +1, У цели есть щит",pair.Art.SOFT) or not _property(
-			"BagExtra","Урон +6","В сумке, Урон +6, Живы 2+ врага",pair.Art.SOFT): return false
+	if not _property("WornStat","Атака","+5","Надето, Атака +5",pair.Art.SOFT) or not _property(
+			"BagStat","Атака","+5","В сумке, Атака +5",pair.Art.SOFT): return false
+	if not _property("WornStat1","Урон · щит","+1 ↑","Надето, Урон +1, больше, У цели есть щит",pair.TONES.gain) or not _property(
+			"BagStat1","Урон · щит","— −1","В сумке, Урон, нет, меньше, изменение −1, У цели есть щит",pair.TONES.loss): return false
+	if not _property("WornStat2","Урон · 2+","—","Надето, Урон, нет, меньше, Живы 2+ врага",pair.TONES.loss) or not _property(
+			"BagStat2","Урон · 2+","+6 ↑ +6","В сумке, Урон +6, больше, изменение +6, Живы 2+ врага",pair.TONES.gain): return false
+	for i in 3:
+		var y: float = pair.get_node("WornStat").position.y + i*pitch
+		var suffix := str(i) if i else ""
+		if not _check(pitch <= 32 and pair.get_node("WornStat"+suffix).position.y == y and pair.get_node("BagStat"+suffix).position.y == y,
+				"Общая сетка характеристик должна иметь постоянный шаг"): return false
+	if not _geometry(): return false
 	old.stat = "Здоровье +8"
 	next.stat = "Здоровье +12"
 	next.score = {"before":"8","after":"12","delta":"+4","tone":"gain","hint":"Без бонусов"}
 	next.effect = ""
 	next.condition = ""
 	pair.present(1,"Нагрудник",old,next,true,gear._board.text_scale)
-	if not _property("WornStat","Здоровье +8 ↓","Надето, Здоровье +8, меньше",pair.TONES.loss) or not _property(
-			"BagStat","Здоровье +12 ↑ +4","В сумке, Здоровье +12, больше, изменение +4",pair.TONES.gain): return false
-	if not _check(not pair.get_node("Score").visible and not pair.get_node("BagExtraCondition").visible,
+	if not _property("WornStat","Здоровье","+8 ↓","Надето, Здоровье +8, меньше",pair.TONES.loss) or not _property(
+			"BagStat","Здоровье","+12 ↑ +4","В сумке, Здоровье +12, больше, изменение +4",pair.TONES.gain): return false
+	if not _check(not pair.get_node("Score").visible and not pair.get_node("BagStat2").visible and not pair.get_node("WornStat2Amount").visible,
 			"После смены вещи не должно быть повторной оценки и старого условия"): return false
 	if not _geometry(): return false
 	pair.present(1,"Нагрудник",{},next,true,gear._board.text_scale)
-	if not _property("BagStat","Здоровье +12","В сумке, Здоровье +12",pair.Art.PAPER): return false
+	if not _property("BagStat","Здоровье","+12","В сумке, Здоровье +12",pair.Art.SOFT) or not _property(
+			"WornStat","Здоровье","—","Надето, Здоровье, нет",pair.Art.SOFT): return false
+	if not _geometry(): return false
 	gear._board.refresh_pair()
 	return true
 
@@ -170,6 +187,7 @@ func _live() -> bool:
 		for zoom in [1.0,1.25]:
 			await _resize(width,zoom)
 			var before: Dictionary = game.snapshot.duplicate(true)
+			if not _inventory(): return false
 			var row: Button = gear._rows[0]
 			if not _tap(row): return false
 			await process_frame
@@ -178,8 +196,8 @@ func _live() -> bool:
 			var pair = gear._board.pair
 			var hit: Dictionary = chosen.comparison[0]
 			var better: bool = hit.tone == "gain"
-			if not _check(pair.get_node("WornStat").text == gear._worn().stat + (" ↓" if better else " ↑")
-					and pair.get_node("BagStat").text == chosen.stat + (" ↑ " if better else " ↓ ") + hit.delta
+			if not _check(pair.get_node("WornStat").text+" "+pair.get_node("WornStatAmount").text == gear._worn().stat + (" ↓" if better else " ↑")
+					and pair.get_node("BagStat").text+" "+pair.get_node("BagStatAmount").text == chosen.stat + (" ↑ " if better else " ↓ ") + hit.delta
 					and pair.get_node("WornStat").get_theme_color("font_color") == (pair.TONES.loss if better else pair.TONES.gain)
 					and pair.get_node("BagStat").get_theme_color("font_color") == (pair.TONES.gain if better else pair.TONES.loss)
 					and hit.delta in pair.get_node("BagStat").accessibility_name,
@@ -209,7 +227,7 @@ func _live() -> bool:
 					and game.snapshot.metal == before.metal,"ровно одна бесплатная замена"): return false
 			if not _check(gear._board.pair._score.is_empty() and not gear._board.pair.get_node("Score").visible,
 					"после замены не остаётся прошлой оценки"): return false
-			if not _property("WornStat",chosen.stat,"Надето, "+chosen.stat,pair.Art.PAPER): return false
+			if not _property("WornStat","Атака",chosen.stat.trim_prefix("Атака "),"Надето, "+chosen.stat,pair.Art.SOFT): return false
 			print("PAIR ",width," ",zoom," ",_bounds(gear._equip))
 	_key(KEY_ESCAPE)
 	return await _page("home") and _check(origin.has_focus(),"возврат к исходному входу")
@@ -286,7 +304,7 @@ func _empty_ring() -> bool:
 	for width in [1280,740]:
 		for zoom in [1.25,1.0]:
 			await _resize(width,zoom)
-			if not _tap(gear._slots[12]) or not _tap(gear._rows[0]): return false
+			if not _tap(gear._slots[12]) or not _inventory() or not _tap(gear._rows[0]): return false
 			if not await _preview_ring(12,spare): return false
 			if zoom == 1.25:
 				gear._rings[0].grab_focus()
@@ -303,6 +321,7 @@ func _empty_ring() -> bool:
 	if not _tap(gear._equip) or not await _page("gear"): return false
 	for slot in [12,13]:
 		if not _tap(gear._slots[slot]): return false
+		if not _inventory(): return false
 		if not _check(gear._total() == 1 and gear._board.inventory_size == 1 and _visible(gear._rows[0])
 				and gear._rows[0]._item.id == spare and not gear._rows[1].visible,
 				"снятое кольцо видно ровно один раз в фильтре "+str(slot)): return false

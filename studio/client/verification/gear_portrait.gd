@@ -18,8 +18,11 @@ func _select(id: String) -> bool:
 	view.hero_name = "А"
 	view.erase("focus_id")
 	gear.present(view)
-	gear._hover(1)
-	if not _check(gear.selected_item_id() == gear._rows[1]._item.id,"Наведение должно сменить сравнение"): return false
+	if gear._board.narrow:
+		if not _inventory() or not _tap(gear._rows[1]): return false
+	else:
+		gear._hover(1)
+	if not _check(gear.selected_item_id() == gear._rows[1]._item.id,"Выбор в сумке должен сменить сравнение"): return false
 	var portrait = gear._board.portrait
 	var figure = portrait._figure
 	var resident = yard._figures[yard._placements[id]]
@@ -60,7 +63,7 @@ func _long_names() -> bool:
 	view.erase("focus_id")
 	gear.heroes.present(data)
 	gear.present(view)
-	if not _tap(gear._rows[0]): return false
+	if not _inventory() or not _tap(gear._rows[0]): return false
 	var id: String = gear.selected_item_id()
 	var card: Label = gear._board.pair.get_node("BagName")
 	var picker: Button = gear.heroes
