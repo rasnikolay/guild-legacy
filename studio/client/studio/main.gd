@@ -7,6 +7,7 @@ var studio_root := ProjectSettings.globalize_path("user://r02-studio-v4")
 var restore_window := false
 var _return_chapters := false
 var _chapters_copy := false
+var _land_copy := {}
 var _founder_story := preload("res://studio/founder_story.gd").new()
 var _preferences := preload("res://studio/window_preferences.gd").new()
 var _settings := preload("res://studio/settings.gd").new()
@@ -477,6 +478,8 @@ func _process(delta: float) -> void:
 		return
 	var parsed := JSON.new()
 	var op := pending
+	var land_copy := _land_copy
+	_land_copy = {}
 	pending = ""
 	if _covering:
 		_reveal()
@@ -594,6 +597,8 @@ func _process(delta: float) -> void:
 		_live_dirty = false
 		var note := "Исходная кампания сохранится. Продолжения независимы. В новой копии выберите действие заново."
 		answer.view.message = (note + " " + str(answer.view.get("message",""))).strip_edges()
+		if op == "land" and _lands.visible and _lands._pending == "assign" and not _quit_after_save:
+			_land_copy = {"campaign":snapshot.campaign_id, "hero":snapshot.hero_id, "next":"cancel_copy"}
 		_show_page("saves",answer)
 		return
 	if answer.get("page") == "saves" and not ok and answer.has("view"):
@@ -746,6 +751,23 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	# Каталог сбрасывает героя. Возвращаем только выбор, без повтора приказа.
+	# Любой другой ответ (включая принятие копии) завершает этот маршрут.
+	var focus_lands := false
+	if page == "saves" and land_copy.get("next") == op and not _quit_after_save:
+		if op == "cancel_copy" and destination == "saves":
+			# В каталоге нет campaign_id. Сверяем его в первом ответе двора.
+			land_copy.next = "home"
+			_land_copy = land_copy
+		elif destination == "home" and answer.home.get("campaign_id") == land_copy.campaign \
+				and not answer.home.get("storage_hold", false) and not answer.home.get("away_pending", false):
+			if op == "home" and answer.home.hero_id != land_copy.hero \
+					and answer.home.heroes.any(func(hero): return hero.id == land_copy.hero):
+				land_copy.next = "select_hero"
+				_land_copy = land_copy
+				_send({"op":"select_hero", "id":land_copy.hero, "page":"home"})
+				return
+			focus_lands = true
 	if op == "report" and not _escort_trip.is_empty() and page in ["receipt","map"]:
 		if (destination != "receipt" or answer.get("running",false)
 				or answer.home.get("campaign_id") != _escort_trip.campaign_id
@@ -1056,6 +1078,8 @@ func _process(delta: float) -> void:
 			_gear_bag_context = $Bag.forge_context()
 		var back_to_chapters: bool=_chapters_copy and op=="confirm_copy" and destination=="home"
 		_show_page(destination, answer, op in ["init", "open", "create", "confirm_copy"])
+		if focus_lands:
+			$Home._ledger.lands.grab_focus.call_deferred()
 		if back_to_chapters and not _quit_after_save:
 			_send({"op":"chapters"})
 			return
@@ -2749,6 +2773,7 @@ func _battle_failed(text: String) -> void:
 
 
 func _blocked(text: String) -> void:
+	_land_copy = {}
 	_reset_home_views()
 	$Ambience.set_place("home")
 	_quit_after_save = false
@@ -2771,6 +2796,7 @@ func _blocked(text: String) -> void:
 
 
 func _quit() -> void:
+	_land_copy = {}
 	if _closing:
 		return
 	if _settings_origin != null:
