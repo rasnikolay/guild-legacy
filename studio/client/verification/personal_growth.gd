@@ -327,6 +327,21 @@ func _round(reply: Dictionary, width: int, zoom: float, index: int) -> Dictionar
 	_hover(other)
 	_check(not forecast.visible and _screen.get_node("%Next").text == option.effect and apply.has_focus(), "Примерка")
 	_geometry()
+	if _screen._lesson.schools_enabled:
+		_screen.begin_refresh()
+		_click(apply)
+		_check(_requests.is_empty() and apply.disabled, "Пока нет ответа, прежнее вложение заблокировано")
+		_screen.refresh_live(reply.home, reply.view)
+		_check(row.button_pressed and apply.has_focus() and not apply.disabled
+				and _screen.get_node("%Next").text == option.effect and _requests.is_empty(),
+				"Обновление должно оставить черновик этого героя без применения")
+		_click(_screen.get_node("%Skills"))
+		_screen.begin_refresh()
+		_screen.refresh_live(reply.home, reply.view)
+		_tap(KEY_ESCAPE)
+		_check(_screen.get_node("%Skills").has_focus() and row.button_pressed and not apply.disabled
+				and _screen.get_node("%Next").text == option.effect and _requests.is_empty(),
+				"Черновик за школой должен сохраниться после возврата")
 	_tap(KEY_ESCAPE)
 	_check(row.has_focus() and apply.disabled and _requests.is_empty(), "Esc должен отменить только черновик")
 	_tap(KEY_ENTER)
