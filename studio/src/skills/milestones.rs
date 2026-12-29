@@ -119,9 +119,9 @@ impl Progress {
             experience: progress.total_experience(),
             skill: m.secondary(),
             uses: s.skills.branch_mastery(hero, m.branch()),
-            selected: selection.secondary == Some(m.secondary()),
+            selected: selection.has_secondary(m.secondary()),
             in_reserve: sets.reserve() == Some(m.secondary()),
-            cover: selection.secondary == Some(Secondary::Cover),
+            cover: selection.has_secondary(Secondary::Cover),
         })
     }
     /// Остаток по текущему герою, независимо от начислений конкретного похода.
@@ -615,6 +615,17 @@ mod goal {
         );
         s.skills.schools.uses_by_hero.insert(FOUNDER, [24, 24]);
         assert!(g.reached(&s, &f).unwrap());
+    }
+
+    #[test]
+    fn прикрытие_на_втором_месте_должно_учитываться_в_предупреждении() {
+        let mut s = state();
+        let selection = Selection::default().with_slots([1, 2, 4, 0, 0]).unwrap();
+        s.loadouts[0].set_selection(selection);
+        let progress = Progress::read(&s, FOUNDER).unwrap();
+        assert!(progress.cover && progress.selected);
+        assert!(!progress.in_reserve);
+        assert_eq!(s.loadouts[0].selection().secondary, Some(Secondary::Sweep));
     }
 
     #[test]

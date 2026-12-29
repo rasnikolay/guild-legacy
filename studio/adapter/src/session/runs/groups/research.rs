@@ -523,3 +523,47 @@ fn последний_зачёт_на_выбранном_пути_должен_�
         Value::Null
     );
 }
+
+#[test]
+fn цель_должна_учитывать_второй_выбранный_приём_при_отправке() {
+    use guild_systems::skills::Selection;
+    for (slots, allowed) in [
+        ([1, 2, 3, 0, 0], true),
+        ([1, 3, 2, 0, 0], true),
+        ([1, 2, 0, 0, 0], false),
+    ] {
+        let before = boundary();
+        let mut s = results(&before).settle(&before).unwrap();
+        s.skills.training = true;
+        s.skills.guild_drill = true;
+        s.loadouts[0].set_selection(Selection::default().with_slots(slots).unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let library = crate::library::Library::open(dir.path()).unwrap();
+        library.insert_next("next-1", &s).unwrap();
+        library.select("next-1").unwrap();
+        let mut game = Session::open(dir.path()).unwrap();
+        let map = game.request(json!({"op":"map"}));
+        let path = map["view"]["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == 3 && r["difficulty"] == 0)
+            .unwrap();
+        let reply=game.request(json!({"op":"depart","key":path["key"],"slots":["1","","","",""],"background":true,"repeat":true,"until_personal":{"id":"defense","hero_id":"1"}}));
+        assert_eq!(reply["ok"], allowed, "{}", reply["error"]);
+        if allowed {
+            let read = Session::open(dir.path()).unwrap();
+            let id = read.state.active.unwrap().attempt;
+            assert_eq!(
+                read.state.trails.company.series.orders[&id]
+                    .until_personal
+                    .unwrap()
+                    .milestone
+                    .id(),
+                "defense"
+            );
+        } else {
+            assert_eq!(game.state, s);
+        }
+    }
+}
