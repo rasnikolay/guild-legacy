@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(offer["metal_after"], "0");
         assert_eq!(
             offer["focus_after"],
-            json!({"id":"training","title":"Тренировка",
+            json!({"id":"training","title":"Открыть первые умения",
             "missing_gold":Research::Training.cost().gold,"missing_metal":2})
         );
         drop(cancelled);
