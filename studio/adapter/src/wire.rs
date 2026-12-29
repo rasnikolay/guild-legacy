@@ -49,7 +49,8 @@ pub mod crew;
 #[cfg(feature = "prototypes")]
 pub mod squad;
 
-const KIND: &str = "guild-r02-lab";
+pub(crate) mod policy;
+pub(crate) const KIND: &str = "guild-r02-lab";
 pub(crate) const FORMAT: u32 = 7;
 pub(crate) const EXTENDED_FORMAT: u32 = 8;
 const INVALID: &str = "Неверная структура пробного снимка";
@@ -1093,11 +1094,7 @@ fn encode_in(state: &State, catalogue: Catalogue<'_>) -> Result<Vec<u8>, String>
     let body = Body::capture(state)?;
     let envelope = Envelope {
         kind: KIND.into(),
-        format: if outfits::extended(state) {
-            EXTENDED_FORMAT
-        } else {
-            FORMAT
-        },
+        format: write_format(state),
         checksum: body.checksum()?,
         body,
     };
@@ -1112,13 +1109,34 @@ pub fn decode(bytes: &[u8]) -> Result<State, String> {
     decode_in(bytes, CURRENT)
 }
 
-pub(crate) fn version(bytes: &[u8]) -> Option<u32> {
-    #[derive(Deserialize)]
-    struct Header {
-        format: u32,
+pub(crate) fn write_format(state: &State) -> u32 {
+    if outfits::extended(state) {
+        EXTENDED_FORMAT
+    } else {
+        FORMAT
     }
-    serde_json::from_slice::<Header>(bytes)
-        .ok()
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Header {
+    pub kind: String,
+    pub format: u32,
+}
+
+pub(crate) fn read_header(bytes: &[u8]) -> Option<Header> {
+    if bytes.len() > MAX_BYTES {
+        return None;
+    }
+    serde_json::from_slice(bytes).ok()
+}
+
+pub(crate) fn supported(format: u32) -> bool {
+    matches!(format, 4 | 6 | FORMAT | EXTENDED_FORMAT)
+}
+
+pub(crate) fn version(bytes: &[u8]) -> Option<u32> {
+    read_header(bytes)
+        .filter(|h| h.kind == KIND)
         .map(|h| h.format)
 }
 
@@ -1127,7 +1145,7 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
         return Err(TOO_LARGE.into());
     }
     let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
-    if envelope.kind != KIND || !matches!(envelope.format, 4 | 6 | FORMAT | EXTENDED_FORMAT) {
+    if envelope.kind != KIND || !supported(envelope.format) {
         return Err("Неизвестный формат пробного снимка".into());
     }
     if envelope.checksum != envelope.body.checksum()? {

@@ -3,7 +3,6 @@
 use crate::wire;
 use guild_profiles::{FormatError, MAX_BYTES, Snapshot};
 use guild_systems::campaign::State;
-use serde::Deserialize;
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
@@ -98,12 +97,6 @@ fn read_source(path: &Path) -> Result<Vec<u8>, String> {
 
 // Snapshot::decode возвращает уже обновлённый снимок без исходного номера.
 // Заголовок нужен для выбора читателя. Проверку всего файла выполняет сам читатель.
-#[derive(Deserialize)]
-struct Header {
-    kind: String,
-    format: u32,
-}
-
 /// Возвращает готовую к записи копию и исходный формат. До подтверждения
 /// вызывающий хранит результат в памяти и не открывает файл повторно.
 pub fn preview(path: &Path) -> Result<(State, u8), String> {
@@ -112,7 +105,7 @@ pub fn preview(path: &Path) -> Result<(State, u8), String> {
     }
     let source = std::path::absolute(path).map_err(access)?;
     let bytes = read_source(&checked_path(&source)?)?;
-    let header: Header = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+    let header = wire::read_header(&bytes).ok_or(INVALID)?;
     let (state, version) = match (header.kind.as_str(), header.format) {
         ("guild-legacy", version @ 1..=3) => {
             if !extension(path, "glsave") {
@@ -126,13 +119,13 @@ pub fn preview(path: &Path) -> Result<(State, u8), String> {
             })?;
             (wire::migrate(&snapshot)?, version as u8)
         }
-        ("guild-r02-lab", version @ (4 | 6 | wire::FORMAT | wire::EXTENDED_FORMAT)) => {
+        (wire::KIND, version) if wire::supported(version) => {
             if !extension(path, "glstudio") {
                 return Err("Для этого формата нужно расширение .glstudio.".into());
             }
             (wire::decode(&bytes)?, version as u8)
         }
-        ("guild-legacy" | "guild-r02-lab", version) => {
+        ("guild-legacy" | wire::KIND, version) => {
             return Err(format!("Версия сохранения {version} не поддерживается."));
         }
         _ => return Err(INVALID.into()),

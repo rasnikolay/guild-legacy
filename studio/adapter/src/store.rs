@@ -6,7 +6,9 @@
 //! как резерв. При остановке между заменами обе копии могут содержать эту базу.
 //! После ошибки подтверждения или потери ответа нужно перечитать текущую копию
 //! перед повтором команды. Резерв никогда не становится текущим автоматически.
-use crate::wire::{decode, encode, outfits::implicit};
+#[cfg(test)]
+use crate::wire::policy::*;
+use crate::wire::{decode, encode, policy::plan_write};
 use guild_profiles::MAX_BYTES;
 use guild_systems::campaign::State;
 use std::{
@@ -21,16 +23,6 @@ pub mod party;
 
 const CURRENT: &str = "studio-current.bin";
 const BACKUP: &str = "studio-backup.bin";
-const BEFORE_ATLAS: &str = "studio-before-atlas.glstudio";
-const BEFORE_TEMPO: &str = "studio-before-tempo.glstudio";
-const BEFORE_LOADOUTS: &str = "studio-before-loadouts.glstudio";
-const BEFORE_BATTLE_SETS: &str = "studio-before-battle-sets.glstudio";
-const BEFORE_CATALOGUE: &str = "studio-before-catalogue.glstudio";
-const BEFORE_EQUIPMENT: &str = "studio-before-equipment.glstudio";
-const BEFORE_GRANTS: &str = "studio-before-grants.glstudio";
-const BEFORE_CHAPTER_BATTLES: &str = "studio-before-chapter-battles.glstudio";
-const BEFORE_COLLECTIONS: &str = "studio-before-collections.glstudio";
-const BEFORE_WORKS: &str = "studio-before-works.glstudio";
 const LOCK: &str = "studio-write.lock";
 
 pub(crate) type Version = [u8; 32];
@@ -162,135 +154,28 @@ impl Store {
         let encoded = encode_for_slot(&current, &bytes, next, held, resumed, legacy)?;
         let pending = self.stage(&encoded)?;
         let previous = self.stage(&bytes)?;
-        // Перед первой заменой оставляем прежние байты именно этого слота.
-        if let Some(version @ (4 | 6)) = crate::wire::version(&bytes) {
-            let name = if version == 4 {
-                BEFORE_GRANTS
-            } else {
-                BEFORE_CATALOGUE
-            };
-            self.preserve(name, &current, &bytes, |_, previous| {
-                crate::wire::version(previous) == Some(version)
-            })?;
+        let source = crate::wire::version(&bytes).ok_or("Неизвестный формат записи.")?;
+        let mut pending_names = Vec::new();
+        // Сначала проверяем ВСЕ назначения. При занятом пути не публикуем
+        // даже первый резерв. Между публикациями по-прежнему возможен обрыв.
+        for point in plan_write(source, &current, next) {
+            match self.load(point.name)? {
+                Some((old, previous))
+                    if old.campaign == current.campaign
+                        && old.story == current.story
+                        && point.accepts(&old, &previous, &bytes) => {}
+                Some(_) => return Err("Место для копии до обновления занято.".into()),
+                None => pending_names.push(point.name),
+            }
         }
-        // Сохраняем отдельные рубежи переноса.
-        // Обычный резерв продолжает двигаться вслед за текущей ревизией.
-        if crate::wire::version(&bytes) != Some(crate::wire::EXTENDED_FORMAT)
-            && crate::wire::version(&encoded) == Some(crate::wire::EXTENDED_FORMAT)
-        {
-            // Совместимость определяют исходные байты, повторное кодирование
-            // старого снимка может выбрать уже другой формат.
-            self.preserve(BEFORE_EQUIPMENT, &current, &bytes, |_, previous| {
-                matches!(
-                    crate::wire::version(previous),
-                    Some(4 | 6 | crate::wire::FORMAT)
-                )
-            })?;
-        }
-        if current.circle.is_empty() && !next.circle.is_empty() {
-            self.preserve("studio-before-circle.glstudio", &current, &bytes, |s, _| {
-                s.circle.is_empty()
-            })?;
-        }
-        if !crate::wire::extended_skills(&current) && crate::wire::extended_skills(next) {
-            self.preserve(BEFORE_BATTLE_SETS, &current, &bytes, |s, _| {
-                !crate::wire::extended_skills(s)
-            })?;
-        }
-        if current.trails.lands == Default::default() && next.trails.lands != Default::default() {
-            self.preserve("studio-before-lands.glstudio", &current, &bytes, |s, _| {
-                s.trails.lands == Default::default()
-            })?;
-        }
-        if current.trails.lands.works == [None; 2] && next.trails.lands.works != [None; 2] {
-            self.preserve(BEFORE_WORKS, &current, &bytes, |_, previous| {
-                previous == bytes
-            })?;
-        }
-        if current.trails.lands.completed == [0; 4] && next.trails.lands.completed != [0; 4] {
-            // После прерванной сдачи могла пройти ещё одна победа в главе.
-            self.preserve(
-                "studio-before-orders.glstudio",
-                &current,
-                &bytes,
-                |_, previous| previous == bytes,
-            )?;
-        } else if current.trails.lands.order_commands.is_none()
-            && next.trails.lands.order_commands.is_some()
-        {
-            // При прямом v1 → v3 уже сохранена точная копия до первой сдачи.
-            // При v2 → v3 сохраняем отдельно последнюю одиночную ревизию.
-            self.preserve(
-                "studio-before-batch.glstudio",
-                &current,
-                &bytes,
-                |_, previous| previous == bytes,
-            )?;
-        }
-        if current.trails.chapters == Default::default()
-            && next.trails.chapters != Default::default()
-        {
-            self.preserve(
-                "studio-before-chapters.glstudio",
-                &current,
-                &bytes,
-                |s, _| s.trails.chapters == Default::default(),
-            )?;
-        }
-        if implicit(&current) && current.trails == Default::default() {
-            self.preserve(BEFORE_ATLAS, &current, &bytes, |s, _| {
-                implicit(s) && s.trails == Default::default()
-            })?;
-        }
-        let legacy = |s: &State| {
-            implicit(s) && s.trails.defaults == Default::default() && s.trails.playback.is_none()
-        };
-        if legacy(&current)
-            && (next.trails.defaults != Default::default() || next.trails.playback.is_some())
-        {
-            self.preserve(BEFORE_TEMPO, &current, &bytes, |s, _| legacy(s))?;
-        }
-        if implicit(&current) && !implicit(next) {
-            self.preserve(BEFORE_LOADOUTS, &current, &bytes, |s, _| implicit(s))?;
-        }
-        // Главы могли начаться задолго до первого зачёта. После прерванной
-        // записи годится только точная копия последней совместимой ревизии.
-        if current.skills.chapter_battles.is_empty() && !next.skills.chapter_battles.is_empty() {
-            self.preserve(BEFORE_CHAPTER_BATTLES, &current, &bytes, |_, previous| {
-                previous == bytes
-            })?;
-        }
-        // Первый номер остаётся и после разбора последнего экземпляра.
-        if current.inventory.first_part().is_none() && next.inventory.first_part().is_some() {
-            self.preserve(BEFORE_COLLECTIONS, &current, &bytes, |_, previous| {
-                previous == bytes
-            })?;
+        for name in pending_names {
+            self.stage(&bytes)?
+                .persist_noclobber(self.root.join(name))
+                .map_err(|e| io_error(e.error))?;
         }
         self.publish(previous, BACKUP)?;
         self.publish(pending, CURRENT)?;
         Ok(version_of(&encoded))
-    }
-
-    fn preserve(
-        &self,
-        name: &str,
-        current: &State,
-        bytes: &[u8],
-        compatible: impl FnOnce(&State, &[u8]) -> bool,
-    ) -> Result<(), String> {
-        match self.load(name)? {
-            Some((old, previous))
-                if old.campaign == current.campaign
-                    && old.story == current.story
-                    && compatible(&old, &previous) => {}
-            Some(_) => return Err("Место для копии до обновления занято.".into()),
-            None => {
-                self.stage(bytes)?
-                    .persist_noclobber(self.root.join(name))
-                    .map_err(|e| io_error(e.error))?;
-            }
-        }
-        Ok(())
     }
 
     fn lock(&self) -> Result<File, String> {

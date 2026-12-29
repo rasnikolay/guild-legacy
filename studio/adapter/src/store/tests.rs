@@ -288,3 +288,22 @@ fn занятое_место_до_расширения_не_должно_мен�
     assert_eq!(fs::read(store.root.join(BEFORE_EQUIPMENT)).unwrap(), other);
     assert!(!store.root.join(BACKUP).exists());
 }
+
+#[test]
+fn план_должен_сохранить_исходную_версию_при_переходе_на_расширенную_запись() {
+    let before = initial();
+    let next = first_extended(&before);
+    for (version, first) in [
+        (4, Some(BEFORE_GRANTS)),
+        (6, Some(BEFORE_CATALOGUE)),
+        (7, None),
+        (8, None),
+    ] {
+        let plan = plan_write(version, &before, &next);
+        let names = plan.iter().map(|p| p.name).collect::<Vec<_>>();
+        if let Some(first) = first {
+            assert_eq!(names.first(), Some(&first));
+        }
+        assert_eq!(names.contains(&BEFORE_EQUIPMENT), version != 8);
+    }
+}

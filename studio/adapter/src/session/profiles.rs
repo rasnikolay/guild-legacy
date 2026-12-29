@@ -23,28 +23,7 @@ const NO_BACKUP: &str = "Для этой кампании пока нет рез
 
 pub(super) const NEEDS_COPY: &str = "Для продолжения нужна отдельная копия.";
 
-// До версии каталога 7 прежняя студия знает все ключи. Строка плана
-// может ссылаться на второй путь ещё до отправки второй группы.
-fn needs_current(s: &State) -> Result<bool, String> {
-    let t = &s.trails;
-    let c = &t.company;
-    Ok(s.inventory.extended()
-        || wire::extended_skills(s)
-        || !s.circle.is_empty()
-        || t.lands != Default::default()
-        || t.chapters != Default::default()
-        || t.history.started.is_some_and(|k| k.version > 6)
-        || t.history.wins.keys().any(|k| k.version > 6)
-        || t.loss.is_some_and(|k| k.version > 6)
-        || c.targets.values().any(|target| target.key.version > 6)
-        || c.others.values().any(|ctx| ctx.key.version > 6)
-        || c.previous.iter().any(|row| row.key.version > 6)
-        || c.preset.as_ref().is_some_and(|p| {
-            guild_systems::drops::atlas_data::latest(p.route, p.difficulty)
-                .is_some_and(|k| k.version > 6)
-        })
-        || wire::tracking(s)?.is_some_and(|plan| plan.groups.iter().any(|g| g.key().version > 6)))
-}
+use crate::wire::policy::needs_current;
 
 struct Continuation {
     destination: String,
