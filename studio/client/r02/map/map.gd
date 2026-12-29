@@ -1018,6 +1018,11 @@ func confirming_teams() -> bool:
 	return _party.teams.confirming()
 
 
+func confirming_exchange(key: String) -> bool:
+	return _party.visible and _party._pending and _party._offer.has("transfer") \
+		and not key.is_empty() and _party._offer.get("key") == key
+
+
 func receive_teams(op: String, data: Dictionary) -> void:
 	if op == "opening" and not _opening_request.is_empty():
 		_receive_opening(data)
