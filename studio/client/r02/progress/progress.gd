@@ -61,8 +61,6 @@ func _ready() -> void:
 	heroes.mount($Page, Rect2(750, 22, 482, 50), "progress")
 	heroes.requested.connect(_change_hero)
 	$Page.add_child(_milestones)
-	_milestones.position = Vector2(684, 21)
-	_milestones.size = Vector2(150, 52)
 	_milestones.text = "Рубежи"
 	_milestones.pressed.connect(_open_path)
 	_path.hide()
@@ -76,10 +74,7 @@ func _ready() -> void:
 	_targets.travel.connect(_target_travel)
 	_targets.closed.connect(_return_to_targets_button)
 	$Page.add_child(_search)
-	_search.position = Vector2(538, 21)
-	_search.size = Vector2(193, 52)
 	_search.text = "Цель набора"
-	_search.add_theme_font_size_override("font_size", 18)
 	_search.pressed.connect(_open_targets)
 	_skills.hide()
 	add_child(_skills)
@@ -103,15 +98,27 @@ func _ready() -> void:
 	%Skills.pressed.connect(_open_skills)
 	for i in _buttons.size():
 		_buttons[i].pressed.connect(_select.bind(i))
+	$Page.mount(heroes, _search, _milestones)
+	%Cancel.pressed.connect(_discard)
 	_apply.pressed.connect(_confirm)
 	_back.pressed.connect(_close)
 	visibility_changed.connect(_visibility_changed)
+	resized.connect(_fit_sections)
+	_fit_sections()
 	_set_view({})
+
+
+func _fit_sections() -> void:
+	# При 125 % весь вход в развитие и кнопка возврата остаются в окне.
+	for section in [_lesson, _path, _targets, _skills]:
+		section.pivot_offset = section.size / 2
+		section.scale = Vector2.ONE * minf(1.0, minf(size.x / 1280, size.y / 720))
 
 
 func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
 	if not is_node_ready():
 		await ready
+	var reviewing: bool = $Page.visible and _from_lesson and _pending and target.is_empty()
 	var refresh := _refresh_drill
 	_refresh_drill = {}
 	if not refresh.is_empty():
@@ -184,7 +191,7 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_pairs.present(view, false, "К наборам" if _from_sets else "К умениям")
 		return
 	_pairs.hide()
-	if (target.is_empty() or training_entry or view.has("founder_line")) and %Skills.visible and _lesson.present(view,account,training_entry):
+	if not reviewing and (target.is_empty() or training_entry or view.has("founder_line")) and %Skills.visible and _lesson.present(view,account,training_entry):
 		_stop_transition()
 		$Page.hide()
 		_from_lesson = false
@@ -359,6 +366,11 @@ func _close_path() -> void:
 func invalidate_path() -> bool:
 	_lesson.invalidate()
 	_path_stale = true
+	_selected = -1
+	_message("Состав изменился. Откройте развитие заново.", ERROR)
+	_refresh()
+	if $Page.is_visible_in_tree():
+		_back.grab_focus()
 	_pairs.trial_home = {}
 	if _pairs.visible and _pairs._sets[_pairs._preset].get("can_try",false):
 		_pairs._render("Состав изменился. Откройте связку заново.")
@@ -541,12 +553,12 @@ func _set_view(view: Dictionary) -> void:
 	_pending = false
 	_closing = false
 	_selected = -1
-	_fill(%HeroLevel, "ГЕРОЙ     •     Уровень %s" % view.get("hero_level", "—"))
+	_fill(%HeroLevel, "Уровень %s" % view.get("hero_level", "—"))
 	_fill(%HeroName, str(view.get("hero_name", "Основатель")))
-	_fill(%Experience, "Опыт     %s" % view.get("experience", "—"))
-	_fill(%GuildLevel, "ГИЛЬДИЯ     •     Уровень %s" % view.get("guild_level", "—"))
+	_fill(%Experience, "Опыт  %s" % view.get("experience", "—"))
+	_fill(%GuildLevel, "Гильдия   ·   Уровень %s" % view.get("guild_level", "—"))
 	_fill(%GuildName, str(view.get("guild_name", "Гильдия")))
-	_fill(%Fame, "Слава     %s" % view.get("fame", "—"))
+	_fill(%Fame, "Слава  %s" % view.get("fame", "—"))
 	var lines := PackedStringArray()
 	var unlocks: Variant = view.get("unlocks", [])
 	if unlocks is Array or unlocks is PackedStringArray:
@@ -559,26 +571,17 @@ func _set_view(view: Dictionary) -> void:
 	var current := str(view.get("current", ""))
 	_fill(%Current, "Без бонуса" if current.is_empty() else current)
 	_search.visible = view.get("targets_enabled", false) and not view.get("loadouts", []).is_empty()
-	%Skills.text = "Умения" if _search.visible else "Тренировка и умения"
-	%Skills.size.x = 162 if _search.visible else 350
 	%Skills.visible = view.has("skills") and _account.has("gold") and _account.has("metal")
 	_milestones.visible = view.get("path") is Dictionary and view.path.hero_id == view.get("hero_id")
-	heroes.position.x = 844 if _milestones.visible else 750
-	heroes.size.x = 1232 - heroes.position.x
-	_search.position.x = 506 if _milestones.visible else 538
-	_search.size.x = 168 if _milestones.visible else 193
-	if _milestones.visible:
-		%Skills.text = "Умения"
-		%Skills.size.x = 131
 	_read_options(view.get("options", []))
 	%Inactive.visible = _options.is_empty()
 	_preview.visible = not _options.is_empty()
 	_apply.visible = not _options.is_empty()
-	_apply.text = "Подтвердить" if current.is_empty() else "Сменить бонус"
+	%Cancel.visible = _apply.visible
 	_back_text = "Позже" if current.is_empty() and not _options.is_empty() else "Назад"
-	_back.position.x = 1038.0 if _options.is_empty() else 770.0
-	_message("")
+	_message("Герой изменился. Откройте развитие заново." if _wrong_hero() else "", ERROR)
 	_refresh()
+	$Page.present(view, _account)
 	_focus_first()
 
 
@@ -635,6 +638,7 @@ func _read_options(entries: Variant) -> void:
 
 
 func _refresh() -> void:
+	var blocked := _pending or _closing or _path_stale or _wrong_hero()
 	for i in _buttons.size():
 		var button := _buttons[i]
 		button.visible = i < _options.size()
@@ -646,7 +650,7 @@ func _refresh() -> void:
 			_states[i].text = ""
 			continue
 		var option := _options[i]
-		button.disabled = _pending or _closing or option.active or not option.enabled
+		button.disabled = blocked or option.active or not option.enabled
 		button.mouse_default_cursor_shape = CURSOR_ARROW if button.disabled else CURSOR_POINTING_HAND
 		_effects[i].text = option.effect
 		button.tooltip_text = option.effect
@@ -658,13 +662,15 @@ func _refresh() -> void:
 			_states[i].text = "Недоступно"
 		else:
 			_states[i].text = "Сравнить"
+		button.accessibility_name = option.effect + ". " + _states[i].text
 		button.modulate = Color(0.7, 0.76, 0.8) if button.disabled and not option.active else Color.WHITE
 	_fill(%Next, _options[_selected].effect if _selected >= 0 else "—")
-	_apply.disabled = _pending or _closing or _selected < 0
+	$Page.comparison(_selected, not _view.get("current", "").is_empty())
+	%Cancel.disabled = blocked or _selected < 0
+	_apply.disabled = blocked or _selected < 0 or _buttons[_selected].disabled
 	_apply.mouse_default_cursor_shape = CURSOR_ARROW if _apply.disabled else CURSOR_POINTING_HAND
 	_back.text = "Закрыть" if _pending else _back_text
 	_back.disabled = _closing
-	%Help.visible = not heroes.visible and not _milestones.visible
 	_milestones.disabled = _pending or _closing
 	heroes.disabled = _pending or _closing
 	_search.disabled = _pending or _closing
@@ -674,7 +680,7 @@ func _refresh() -> void:
 
 func _link_focus() -> void:
 	var order: Array[Button] = []
-	for button in [_buttons[0], _buttons[1], _apply, %Skills, _search, _milestones, heroes, _back]:
+	for button in [_buttons[0], _buttons[1], _apply, %Cancel, %Skills, _search, _milestones, heroes, _back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	if order.is_empty():
@@ -723,8 +729,24 @@ func _select(index: int) -> void:
 	_transition.tween_property(_preview, "modulate:a", 1.0, 0.14)
 
 
+func _discard() -> void:
+	if _pending or _closing or _selected < 0:
+		return
+	var index := _selected
+	_stop_transition()
+	_selected = -1
+	_message("")
+	_refresh()
+	if $Page.is_visible_in_tree():
+		_buttons[index].grab_focus()
+
+
+func _wrong_hero() -> bool:
+	return _account.has("hero_id") and _account.hero_id != _view.get("hero_id")
+
+
 func _confirm() -> void:
-	if _pending or _closing or _selected < 0 or _apply.disabled:
+	if _pending or _closing or _path_stale or _wrong_hero() or _selected < 0 or _apply.disabled:
 		return
 	var key: String = _options[_selected].key
 	_stop_transition()
@@ -739,6 +761,9 @@ func _close() -> void:
 	if _closing:
 		return
 	if _return_to_lesson():
+		_discard()
+		if _lesson._other.visible and not _lesson._other.disabled and not _lesson._studying:
+			_lesson._other.grab_focus()
 		return
 	_closing = true
 	_stop_transition()
@@ -785,7 +810,10 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if event.pressed and not event.echo:
-			_close()
+			if _selected >= 0 and not _pending:
+				_discard()
+			else:
+				_close()
 		return
 	if event.keycode != KEY_ENTER and event.keycode != KEY_KP_ENTER:
 		return
@@ -803,6 +831,8 @@ func _input(event: InputEvent) -> void:
 		_open_targets()
 	elif owner_control == %Skills:
 		_open_skills()
+	elif owner_control == %Cancel:
+		_discard()
 	elif owner_control == _apply:
 		_confirm()
 	elif owner_control in _buttons:

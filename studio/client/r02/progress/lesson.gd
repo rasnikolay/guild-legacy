@@ -90,12 +90,20 @@ func _ready() -> void:
 	_branch_link = _button("Ветвь Размаха",Rect2(36,636,252,54),open_drill)
 	_cost = _label("",Rect2(536,494,704,56),"body")
 	_note = _label("",Rect2(40,553,1200,66),"body")
-	_other = _button("Бонусы",Rect2(263,24,122,44),details.emit)
+	_other = _button("Герой",Rect2(263,24,122,44),details.emit)
+	_other.tooltip_text = "Уровень, опыт и личный бонус героя"
 	_guild = _button("Гильдия",Rect2(36,636,252,54),guild_requested.emit)
 	_all = _button("Все умения",Rect2(304,636,208,54),_open_tree)
 	_save = _button("",Rect2(804,636,436,54),_save_second,"primary")
 	_cancel = _button("Отмена · Esc",Rect2(528,636,260,54),leave)
 	_apply = _button("",Rect2(804,636,436,54),_proceed,"primary")
+	_apply.gui_input.connect(_protect_confirmation)
+
+
+func _protect_confirmation(event: InputEvent) -> void:
+	# Ответ с ценой может прийти между нажатиями одного двойного щелчка.
+	if not _offer.is_empty() and event is InputEventMouseButton and event.pressed and event.double_click:
+		_apply.accept_event()
 
 
 func _card_face(i: int) -> void:
