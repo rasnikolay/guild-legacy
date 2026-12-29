@@ -25,6 +25,8 @@ var home := {}
 var receipt := {}
 var gear_origin := {}
 var party_origin := {}
+var _party_scroll := 0
+var _party_focus := -1
 var _reviewable := false
 var _return_index := -1
 var _input_guard := preload("res://studio/loot.gd").new()
@@ -208,6 +210,8 @@ func _frame() -> void:
 		board.draw_line(center+dir*73*_crest_scale,center+dir*79*_crest_scale,UI.BRONZE,1,true)
 
 func reset_profile() -> void:
+	_party_scroll=0
+	_party_focus=-1
 	if lineup.visible: _dispatch.close(self)
 	_dispatch.reset()
 	modal.close()
@@ -333,6 +337,7 @@ func present(data: Dictionary, account: Dictionary, refresh := false, map_first 
 	campaign=str(account.get("campaign_id",""))
 	var refreshed_panel := _panel if same and refresh and modal.visible else ""
 	var restored_focus := ""
+	if refreshed_panel=="Party": _remember_party()
 	if refresh:
 		var b:=get_viewport().gui_get_focus_owner()
 		if b and not refreshed_panel.is_empty() and modal.is_ancestor_of(b):
@@ -523,8 +528,15 @@ func _order(order: Dictionary,again := "") -> void:
 	_origin=again
 	requested.emit({"op":"chapter","key":view.key,"order":order})
 
+func _remember_party() -> void:
+	var scroll := modal.sheet.get_node_or_null("Members") as ScrollContainer
+	_party_scroll=scroll.scroll_vertical if scroll else 0
+	_party_focus=modal.focusables.find(get_viewport().gui_get_focus_owner())
+
+
 func _party_gear(id: String) -> void:
 	if _pending or _panel!="Party" or not modal.visible: return
+	_remember_party()
 	party_origin={"id":id,"stage":selected,"previous":home.get("hero_id","")}
 	_personal("gear",id)
 
@@ -881,9 +893,19 @@ func _open(which: String,source := "",focus := "") -> void:
 	if not origin: return
 	_panel=which
 	modal.open_panel("Обучение" if which=="Lessons" else "Отряд",origin,board,548)
-	if which=="Lessons": _training()
-	else: _party()
-	modal.seal(focus)
+	if which=="Lessons":
+		_training()
+		modal.seal(focus)
+	else:
+		var list := _party()
+		var restored := not focus.is_empty()
+		modal.seal(focus,list.get_children() if list else [],_party_focus if restored else -1)
+		if list:
+			var scroll := list.get_parent() as ScrollContainer
+			scroll.set_deferred("scroll_vertical",_party_scroll if restored else 0)
+			var selected_button := get_viewport().gui_get_focus_owner()
+			if selected_button and list.is_ancestor_of(selected_button):
+				scroll.ensure_control_visible.call_deferred(selected_button)
 
 func _training() -> void:
 	var p := modal.sheet
@@ -929,17 +951,33 @@ func _income_stage(stage: int) -> void:
 	modal.close()
 	_pick(stage)
 
-func _party() -> void:
-	var p := modal.sheet
+func _party() -> Control:
+	var p: Control = modal.sheet
 	var cap := int(view.capacity)
 	UI.text(p,Rect2(32,98,560,32),"Глава %s   ·   %d из %d мест   ·   свободно %d"%[ROMAN[int(view.chapter)-1],view.line.size(),cap,cap-view.line.size()],18,UI.TITLE)
 	UI.text(p,Rect2(32,131,560,54),"Для новой цели нужен основатель. Позиции выбираются перед боем.\n"+("Следующее место откроется в главе V." if cap==2 else "На пройденный этап можно отправить только спутников."),16,UI.MUTED,false,false,true)
 	var rows: Array=home.heroes.duplicate()
 	for add in view.recruits:
 		rows.append({"name":add[1],"id":add[0],"new":true})
+	var list: Control
+	var top := 193
+	if top+113*rows.size()-13>p.size.y-16:
+		var scroll := ScrollContainer.new()
+		scroll.name="Members"
+		scroll.position=Vector2(12,188)
+		scroll.size=Vector2(p.size.x-24,p.size.y-204)
+		scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.follow_focus=true
+		p.add_child(scroll)
+		list=Control.new()
+		list.custom_minimum_size=Vector2(596,113*rows.size())
+		list.mouse_filter=MOUSE_FILTER_PASS
+		scroll.add_child(list)
+		p=list
+		top=5
 	for i in rows.size():
 		var hero: Dictionary=rows[i]
-		var y := 193+113*i
+		var y := top+113*i
 		var id := int(hero.id)
 		var line: Array=view.line.map(func(n): return int(n))
 		var where := line.find(id)
@@ -987,3 +1025,4 @@ func _party() -> void:
 				line.append(id)
 				command={"kind":"choose","ids":line}
 			UI.button(p,"Pick%d"%id,Rect2(436,y+54,156,46),title,_order.bind(command,"Party")).disabled=where<0 and (busy or view.line.size()>=cap)
+	return list

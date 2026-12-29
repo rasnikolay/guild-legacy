@@ -1,7 +1,7 @@
 //! Версия 4. Порядок участников задаёт Formation. Устойчивый в рамках зала
 //! actor_id отличен от HeroId кампании и от номеров противников.
 use super::*;
-use guild_systems::{formation::Formation, inventory::Slot};
+use guild_systems::formation::Formation;
 use serde::{Deserialize, Serialize};
 
 pub const PARTY_RULES: u8 = 4;
@@ -110,14 +110,7 @@ impl Arena {
 
 impl Member {
     pub fn view(&self, tick: u64, stats: &Stats) -> Value {
-        let worn = stats.equipment();
-        let shape = |slot| worn.get(slot).map(crate::names::shape).unwrap_or("");
-        let equipment = json!({
-            "wide":worn.get(Slot::Blade).is_some_and(crate::gear::wide),
-            "chest":worn.get(Slot::Chest).is_some(), "gloves":worn.get(Slot::Gloves).is_some(),
-            "boots":worn.get(Slot::Boots).is_some(),
-            "shapes":{"blade":shape(Slot::Blade),"chest":shape(Slot::Chest),"gloves":shape(Slot::Gloves),"boots":shape(Slot::Boots)}
-        });
+        let equipment = crate::gear::appearance(stats.equipment());
         let mut mastery = json!(self.useful.mastery());
         mastery["limit"] = MASTERY_LIMIT.into();
         let id = self.id().get().to_string();

@@ -2,13 +2,25 @@
 use guild_systems::{
     campaign::{FOUNDER, State},
     collections::{Bonus, Part},
-    inventory::{Item, ItemDef, Property, Quality, Slot, Source},
+    inventory::{Equipment, Item, ItemDef, Property, Quality, Slot, Source},
     stats::{Change, Stats, stats},
 };
 use serde_json::{Value, json};
 
 const SLOTS: [Slot; Slot::COUNT] = Slot::ALL;
 const BASE_HP: u32 = 30;
+
+pub(crate) fn appearance(worn: &Equipment) -> Value {
+    let shape = |slot| worn.get(slot).map(crate::names::shape).unwrap_or("");
+    json!({
+        "wide":worn.get(Slot::Blade).is_some_and(wide),
+        "chest":worn.get(Slot::Chest).is_some(),
+        "gloves":worn.get(Slot::Gloves).is_some(),"boots":worn.get(Slot::Boots).is_some(),
+        "shapes":{"blade":shape(Slot::Blade), "chest":shape(Slot::Chest),
+                  "gloves":shape(Slot::Gloves), "boots":shape(Slot::Boots)}
+
+    })
+}
 
 pub fn view(s: &State, prefix: &str) -> Value {
     let Some(equipped) = s.inventory.equipped(FOUNDER) else {

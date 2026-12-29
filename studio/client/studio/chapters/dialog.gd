@@ -58,13 +58,22 @@ func _center() -> void:
 	sheet.position=((size-sheet.size)/2).round()
 	card.place()
 
-func seal(target := "") -> void:
+func seal(target := "", rows: Array = [], previous := -1) -> void:
 	focusables.clear()
 	for b in sheet.get_children():
 		if b is Button and not b.disabled and b.visible:
 			focusables.append(b)
+	for b in rows:
+		if b is Button and not b.disabled and b.visible:
+			focusables.append(b)
 	Nav.link([focusables])
-	var next: Control=sheet.get_node_or_null(NodePath(target)) if target!="" else null
+	var next: Control
+	for b in focusables:
+		if str(b.name)==target:
+			next=b
+			break
+	if not next and previous>0:
+		next=focusables[mini(previous,focusables.size()-1)]
 	if next not in focusables:
 		next=focusables[1] if focusables.size()>1 else x_button
 	next.grab_focus()

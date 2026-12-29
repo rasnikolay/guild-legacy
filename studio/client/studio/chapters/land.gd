@@ -39,7 +39,25 @@ var crossings: Dictionary[int,Dictionary]={}
 var ink: Array[Color] = []
 var rng := RandomNumberGenerator.new()
 
+static func complete_area(index: int, maps: Dictionary = Panorama.Maps.MAPS) -> bool:
+	if index<0 or index/4>=PALETTES.size() or PALETTES[index/4].size()!=9 or index>=FAR.size():
+		return false
+	if not maps.has(index):
+		return index<Trail.STOPS.size() and Trail.STOPS[index].size()==10
+	var map: Dictionary=maps[index]
+	if not map.get("path") is String or not ResourceLoader.exists(map.path,"Texture2D"): return false
+	if not map.get("pixels") is Vector2 or map.pixels.x<=0 or map.pixels.y<=0: return false
+	if map.get("stops",[]).size()!=10 or map.get("edges",[]).size()!=2: return false
+	var knots: Array=map.get("knots",[])
+	for stop in map.stops:
+		if not stop is int or stop<0 or stop>=knots.size() or not knots[stop] is Vector2: return false
+	return true
+
+
 func setup(index: int, victories: int, fighting := false) -> void:
+	if not complete_area(index):
+		push_error("Неполное описание участка")
+		return
 	place = index
 	complete = victories
 	battle = fighting

@@ -3,7 +3,7 @@ use guild_systems::{
     campaign::{FOUNDER, State},
     chapters::Stage,
     ids::ItemId,
-    inventory::{Equipment, Item, Property, Slot},
+    inventory::{Item, Property, Slot},
     stats::stats,
 };
 use serde_json::{Value, json};
@@ -34,7 +34,7 @@ pub(super) fn home_with_land_key(s: &State, land_key: Option<&str>) -> Value {
     let busy = locks.busy();
     let heroes=s.inventory.heroes().map(|(hero,gear)|{
         let mut row = json!({"hero_id":hero.get().to_string(),"free":!busy.heroes.contains(&hero),
-            "on_guard":s.on_guard(hero),"equipment":equipment(gear)});
+            "on_guard":s.on_guard(hero),"equipment":gear::appearance(gear)});
         if gear.get(Slot::Blade).is_some()
             && let Some(sets) = s.loadouts.iter().find(|pair| pair.owner() == hero)
             && let Some(hits) = crate::company::identity::brace_capacity(sets.selection())
@@ -67,7 +67,7 @@ pub(super) fn home_with_land_key(s: &State, land_key: Option<&str>) -> Value {
         "room":s.active.map_or(0, |p| p.encounter), "last":!s.trails.company.series.continuing && s.last.is_some() || !s.trails.company.previous.is_empty(),
         "route_id":s.trails.current,
         "weapon":gear::item_title(blade), "forge":s.treasury.progress().forge_unlocked(),
-        "equipment":equipment(worn),
+        "equipment":gear::appearance(worn),
         "yard":{"heroes":heroes,"line":line,"flows":{"gold":[],"metal":[]},
             "workshop":workshop.unlocked(),"training":s.skills.training,"guild_drill":s.skills.guild_drill,"infirmary":s.skills.support.infirmary}
     });
@@ -76,18 +76,6 @@ pub(super) fn home_with_land_key(s: &State, land_key: Option<&str>) -> Value {
         view["yard"]["flows"]["alloy"] = json!([]);
     }
     view
-}
-
-fn equipment(worn: &Equipment) -> Value {
-    let shape = |slot| worn.get(slot).map(names::shape).unwrap_or("");
-    json!({
-        "wide":worn.get(Slot::Blade).is_some_and(gear::wide),
-        "chest":worn.get(Slot::Chest).is_some(),
-        "gloves":worn.get(Slot::Gloves).is_some(),"boots":worn.get(Slot::Boots).is_some(),
-        "shapes":{"blade":shape(Slot::Blade), "chest":shape(Slot::Chest),
-                  "gloves":shape(Slot::Gloves), "boots":shape(Slot::Boots)}
-
-    })
 }
 
 pub(super) fn slots(s: &State) -> Value {
