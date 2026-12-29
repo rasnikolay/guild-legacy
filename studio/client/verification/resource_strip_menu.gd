@@ -74,7 +74,9 @@ func _pins() -> bool:
 
 func _run() -> void:
 	if not await _start(): return
-	panel = game.get_node("Home")._ledger
+	var home = game.get_node("Home")
+	_tap(_pixel(home._menu))
+	panel = home._ledger
 	selector = panel._selector
 	popup = selector.get_popup()
 	root.size = Vector2i(740,720)

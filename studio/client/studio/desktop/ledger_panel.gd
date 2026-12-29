@@ -8,7 +8,10 @@ signal land_requested(index: int)
 
 var bar := Bar.new()
 var strip := bar.people
-var lands := bar.lands
+var map_button: Button
+var lands: Button:
+	get: return bar.lands if bar.is_visible_in_tree() or not map_button else map_button
+var overview: Button
 var amounts := bar.amounts
 var _titles := bar.titles
 var _rates := bar.rates
@@ -36,8 +39,13 @@ var _ledger: Ledger
 var _scale := 1.0
 
 
-func mount(home: Control) -> void:
-	home.add_child(bar)
+# В галерее полоса открыта сразу и не требует кнопок двора.
+func mount(home: Control, sheet: Control = null, shortcut: Button = null, map: Button = null) -> void:
+	overview = shortcut
+	map_button = map
+	if map_button:
+		map_button.pressed.connect(_land.bind(-1))
+	(sheet if sheet else home).add_child(bar)
 	bar.selected.connect(_select)
 	bar.land_requested.connect(_land)
 	for button: Button in bar.buttons():
@@ -69,6 +77,8 @@ func _land(index: int) -> void:
 func set_busy(busy: bool) -> void:
 	for button: Button in bar.buttons():
 		button.disabled = busy
+	if overview: overview.disabled = busy
+	if map_button: map_button.disabled = busy
 
 
 func _select(key: String) -> void:
@@ -139,7 +149,7 @@ func layout(factor: float) -> void:
 	bar.arrange()
 	_hint.add_theme_font_size_override("font_size", roundi(16 * factor))
 	_panel.size = Vector2(minf(1200, 856 * factor), minf(664, 550 * factor)).round()
-	_panel.position = ((Vector2(1280, 720) - _panel.size) / 2).round()
+	_panel.position = ((size - _panel.size) / 2).round()
 	back.add_theme_font_size_override("font_size", roundi(17 * factor))
 	back.size = Vector2(168, 46) * factor
 	back.position = Vector2(_panel.size.x - back.size.x - 26, 22)
@@ -335,11 +345,16 @@ func _details(refresh: bool) -> void:
 	body.get_v_scroll_bar().value = offset
 
 
+func open_overview() -> void:
+	_select("")
+
+
 func open() -> void:
 	if strip.disabled or _ledger == null:
 		return
 	_source = get_viewport().gui_get_focus_owner() as Button
-	if not _source or not bar.is_ancestor_of(_source): _source = strip
+	if not _source or not bar.is_ancestor_of(_source):
+		_source = strip if bar.is_visible_in_tree() else overview
 	_cancel_other_hover()
 	_leave_strip(_source)
 	_pointer.y = -2

@@ -40,7 +40,8 @@ func _hover(source: Button, point: Vector2, early: bool) -> bool:
 	if not _check(card.rename_founder.has_focus() and not _tooltip(tip) and revision == game.snapshot.revision,
 			"Отмена возвращает в карточку без изменений"): return false
 	_key(KEY_ESCAPE)
-	return _check(yard._about.has_focus() and not card.visible, "Возврат к герою во дворе")
+	var back: Button = yard._details if yard._sheet.visible else yard._about
+	return _check(back.has_focus() and not card.visible, "Возврат к герою во дворе")
 
 
 func _fit(width: int, zoom: float) -> bool:
@@ -141,10 +142,13 @@ func _run() -> void:
 	for width in [740,1280]:
 		for zoom in [1.0,1.25]:
 			await _resize(width,zoom)
-			var point := Vector2(298,249) if width == 740 else Vector2(519,168)
+			var point := _bounds(yard._about).get_center()
 			if not await _hover(yard._about,point,false): return
 			if zoom == 1.25 and not await _hover(yard._about,point,true): return
+			if not _tap(yard._menu): return
+			await process_frame
 			if not await _hover(yard.heroes,_bounds(yard.heroes).get_center(),zoom == 1.0): return
+			_key(KEY_ESCAPE)
 	if not await _read() or not await _choices(): return
 	print("GL_BRIEFING_LAYOUT_OK")
 	quit()

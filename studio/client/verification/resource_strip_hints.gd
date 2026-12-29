@@ -82,11 +82,16 @@ func _to_building(early: bool) -> bool:
 	bar.cells.gold.grab_focus()
 	await create_timer(0.9).timeout
 	if not _check(_tips() == ["gold"], "фокус должен показать золото"): return false
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE)
+	if not _check(home._menu.has_focus() and not bar.is_visible_in_tree(), "выход из дел гильдии"): return false
 	_move(_pixel(home._buttons.tavern))
 	await create_timer(0.13 if early else 0.9).timeout
 	if not _check(root.gui_get_hovered_control() == home._buttons.tavern
 			and _tips() == ([] if early else [str(home._buttons.tavern.name)]),
 			"у вывески таверны подсказка полосы должна исчезнуть"): return false
+	_key(KEY_ENTER)
+	bar.cells.gold.grab_focus()
 	_key(KEY_TAB)
 	await create_timer(0.9).timeout
 	return _check(bar.cells.metal.has_focus() and _tips() == ["metal"],
@@ -95,10 +100,14 @@ func _to_building(early: bool) -> bool:
 
 func _visit(button: Button, destination: Control) -> bool:
 	_move(Vector2(4,4))
-	button.grab_focus()
+	var source: Button = button if button.is_visible_in_tree() else home._close
+	source.grab_focus()
 	_move(_pixel(bar.cells.wood))
 	await create_timer(0.9).timeout
-	if not _check(button.has_focus() and _tips() == ["wood"], "фокус входа и мышь на древесине"): return false
+	if not _check(source.has_focus() and _tips() == ["wood"], "фокус входа и мышь на древесине"): return false
+	if source != button:
+		_key(KEY_ESCAPE)
+		button.grab_focus()
 	_key(KEY_ENTER)
 	if not await _page("home"): return false
 	await create_timer(0.9).timeout
@@ -124,6 +133,7 @@ func _run() -> void:
 		root.size = Vector2i(width,720)
 		root.content_scale_factor = 1.0 if width == 1280 else 1.25
 		for i in 3: await process_frame
+		_tap(_pixel(home._menu))
 		if not await _switch(false) or not await _details(): return
 		if not await _switch(true) or not await _back_to_mouse(): return
 		if not await _switch(false) or not await _escape() or not await _stationary_click(): return

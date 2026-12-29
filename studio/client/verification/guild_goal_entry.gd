@@ -24,8 +24,9 @@ func _visit_goal(gold: int, suggested := false, changed := false) -> void:
 	menu.calls.clear()
 	menu._show_page("home",{"home":account})
 	var yard = menu.get_node("Home")
+	yard._menu.pressed.emit()
 	var button: Button = yard._buttons.guild_goal
-	_check(button.visible and yard._buttons.practice.visible,"Общая цель и личное действие видны вместе")
+	_check(button.is_visible_in_tree() and yard._buttons.practice.is_visible_in_tree(),"Общая цель и личное действие видны вместе")
 	_check(yard._pace.text.contains("Проверить цену" if gold >= 60 else "%d золота" % (60-gold)),"Остаток или проверка цены")
 	button.button_down.emit()
 	button.pressed.emit()

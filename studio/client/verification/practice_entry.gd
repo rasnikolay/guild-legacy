@@ -48,13 +48,14 @@ func _run() -> void:
 	await process_frame
 	var data := _account_for("4")
 	menu._show_page("home",{"home":data})
+	yard._menu.pressed.emit()
 	var button: Button = yard._buttons.practice
 	for id in ["5","4"]:
 		yard.heroes._choose(1 if id == "5" else 0)
 		_check(menu.calls.back().get("id") == id,"Выбор по номеру")
 		_reply("home",_account_for(id),{})
 		residents.present(menu.snapshot.yard.heroes,false,0.0,menu.snapshot.hero_id)
-		_check(button.visible == (id == "4") and residents._chosen == residents._placements[id],"Кольцо и действие текущего героя")
+		_check(button.is_visible_in_tree() == (id == "4") and residents._chosen == residents._placements[id],"Кольцо и действие текущего героя")
 	_check(button.accessibility_name.contains("60 зол.") and residents._brace_capacity[residents._chosen] == 1,"Цена до личного выбора")
 	for line in yard._practice_lines:
 		var font: Font = line.get_theme_font("font")
