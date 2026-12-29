@@ -81,9 +81,9 @@ static func forecast(modal: Control, rows: Array, source: Button, board: Control
 	var bottom := y
 	UI.line(sheet,Rect2(32,bottom,560,1))
 	UI.text(sheet,Rect2(32,bottom+9,560,66),
-		"В серии ×5 одна часть может выпасть несколько раз. Для бонуса нужны разные части на одном герое." if repeats
-		else "0 % в столбце «Впервые» — только на повторах. В серии ×5 за каждую победу можно получить несколько вещей или ни одной.",
-		16,UI.MUTED,false,false,true)
+		"На фарме действуют шансы повтора. Для бонуса нужны разные части комплекта на одном герое." if repeats
+		else "На фарме действуют шансы повтора. За победу можно получить несколько вещей или ни одной.",
+		16,UI.MUTED,false,false,true).name="FarmOdds"
 	modal.seal("Close")
 
 

@@ -303,6 +303,9 @@ func _predictions() -> bool:
 		for scale in [1.0,1.25]:
 			await _resize(width,scale)
 			modal.x_button.grab_focus()
+			var note: Label=modal.sheet.get_node("FarmOdds")
+			if not _check("На фарме" in note.text and "×5" not in note.text
+					and note.get_line_count()<=note.get_visible_line_count(),"видны условия добычи на фарме"): return false
 			var rows: Array=screen.view.entries[9].drops
 			if not await _keyboard_card(modal.sheet.get_node("Icon0"),modal.card,rows[0]): return false
 			if not await _mouse_card(modal.sheet.get_node("Icon2"),modal.card,rows[2]): return false

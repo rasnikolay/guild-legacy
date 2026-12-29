@@ -882,7 +882,7 @@ func _party() -> void:
 	var p := modal.sheet
 	var cap := int(view.capacity)
 	UI.text(p,Rect2(32,98,560,32),"Глава %s   ·   %d из %d мест   ·   свободно %d"%[ROMAN[int(view.chapter)-1],view.line.size(),cap,cap-view.line.size()],18,UI.TITLE)
-	UI.text(p,Rect2(32,131,560,54),"Первый герой впереди, остальные в тылу. Основатель обязателен.\n"+("Следующее место откроется в главе V." if cap==2 else "Можно идти и в одиночку."),16,UI.MUTED,false,false,true)
+	UI.text(p,Rect2(32,131,560,54),"Для новой цели нужен основатель. Позиции выбираются перед боем.\n"+("Следующее место откроется в главе V." if cap==2 else "На пройденный этап можно отправить только спутников."),16,UI.MUTED,false,false,true)
 	var rows: Array=home.heroes.duplicate()
 	for add in view.recruits:
 		rows.append({"name":add[1],"id":add[0],"new":true})
@@ -896,7 +896,12 @@ func _party() -> void:
 		var busy := not str(hero.get("busy_reason","")).is_empty()
 		var marker := "Впереди" if where==0 else "Тыл" if where>0 else "В гильдии"
 		if candidate: marker="Бесплатное приглашение"
-		elif busy: marker="Уже в походе"
+		elif busy:
+			marker="Занят"
+			for member in view.heroes:
+				if int(member.id)==id and not str(member.busy).is_empty():
+					marker=member.busy
+					break
 		else: marker+="  ·  ур. %s"%hero.level
 		UI.line(p,Rect2(32,y-5,560,1))
 		UI.person(p,Rect2(32,y,560 if candidate else 392,52),hero.name,id)
