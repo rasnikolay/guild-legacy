@@ -651,8 +651,11 @@ mod groups {
     }
 
     fn item_limit(free: u128) -> State {
+        with_free_ids(recruited(), free)
+    }
+
+    fn with_free_ids(mut s: State, free: u128) -> State {
         use guild_systems::{ids::ItemId, inventory::Inventory};
-        let mut s = recruited();
         s.inventory = Inventory::restore(
             ItemId::new(u128::MAX - free).unwrap(),
             s.inventory.heroes().map(|(h, e)| (h, e.clone())),
@@ -700,6 +703,7 @@ mod groups {
     }
 
     mod contracts;
+    mod item_limits;
     mod journal;
     mod observation;
     mod research;

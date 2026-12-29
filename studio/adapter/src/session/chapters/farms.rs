@@ -185,7 +185,14 @@ impl Session {
         if self.live.farm_hold || self.live.storage_hold || due(&self.state, now_ms).is_none() {
             return Ok(false);
         }
-        let next = settle_batch(self.live.snapshot(&self.state)?, now_ms)?;
+        let next = match settle_batch(self.live.snapshot(&self.state)?, now_ms) {
+            Err(message) if message == guild_systems::chapters::NO_ITEM_IDS => {
+                // Не теряем срок и не блокируем фиксацию уже начатого похода.
+                self.live.farm_hold = true;
+                return Ok(false);
+            }
+            result => result?,
+        };
         self.persist_inner(next, None, true)
     }
 }

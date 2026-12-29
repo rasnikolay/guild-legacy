@@ -233,17 +233,18 @@ pub(super) fn issue(
     campaign: NonZeroU128,
     stage: Stage,
     win: u32,
+    reserved: usize,
 ) -> Result<Vec<IssuedItem>, &'static str> {
     let grants: Vec<_> = stage
         .drops()
         .filter(|row| row.awarded(campaign, stage, win))
         .collect();
-    // Не выдаём часть набора, если не хватает номеров на все строки.
-    inventory
-        .last_item_id()
-        .get()
-        .checked_add(grants.len() as u128)
-        .ok_or("Исчерпаны номера предметов.")?;
+    // Номера активных походов уже обещаны даже при одновременной выдаче.
+    if !grants.is_empty() {
+        inventory
+            .id_after(grants.len() + reserved)
+            .map_err(|_| super::NO_ITEM_IDS)?;
+    }
     grants
         .into_iter()
         .map(|row| {

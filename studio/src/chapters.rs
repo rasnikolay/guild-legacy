@@ -15,6 +15,7 @@ pub use rewards::{Drop, RoadReward};
 pub const LENGTH: u8 = 40;
 pub const COUNT: u8 = 5;
 pub const END: u16 = LENGTH as u16 * COUNT as u16;
+pub const NO_ITEM_IDS: &str = "Исчерпаны номера предметов.";
 pub const INVALID: &str = "Проверьте этап и состав похода.";
 pub const fn capacity(chapter: u8) -> usize {
     match chapter {
@@ -374,7 +375,8 @@ impl State {
             let n = self.trails.chapters.away.get(&key).copied().unwrap_or(0);
             Some((key, n.checked_add(1).ok_or(INVALID)?))
         };
-        let items = rewards::issue(&mut self.inventory, self.campaign, stage, win)?;
+        let reserved = self.run_ids().len();
+        let items = rewards::issue(&mut self.inventory, self.campaign, stage, win, reserved)?;
         if let Some((key, n)) = away {
             self.trails.chapters.away.insert(key, n);
         }
