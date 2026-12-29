@@ -35,7 +35,7 @@ impl Team {
                 reason = format!("Герой №{} недоступен. Выберите другого.", hero.get());
                 break;
             };
-            let name = &person.name;
+            let name = super::identity::name(person);
             if heroes.iter().any(|m| m.hero == hero) {
                 reason = format!("{name} выбран дважды. Освободите одно место.");
                 break;
@@ -58,7 +58,7 @@ impl Team {
             };
             heroes.push(Member {
                 hero,
-                name: name.clone(),
+                name: name.to_owned(),
                 items: gear.items().copied().collect(),
             });
         }

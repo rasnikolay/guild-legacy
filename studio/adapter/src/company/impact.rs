@@ -17,7 +17,7 @@ pub(crate) fn protection(roster: &Roster, sets: &[Loadouts], id: ItemId) -> Vec<
         .map(|(hero, preset, name)| {
             let owner = roster
                 .hero(hero)
-                .map(|h| h.name.clone())
+                .map(|h| super::identity::name(h).to_owned())
                 .unwrap_or_else(|_| format!("№{}", hero.get()));
             format!("{owner} · {} · {name}", preset as usize + 1)
         })
@@ -98,7 +98,7 @@ pub(crate) fn find_compare(
         let (owner_id, owner_name) = match s.inventory.location(id) {
             Some(Location::Storage) => (String::new(), "Склад"),
             Some(Location::Equipped(owner, _)) if owner == hero => {
-                (hero.get().to_string(), person.name.as_str())
+                (hero.get().to_string(), super::identity::name(person))
             }
             _ => return Err("Вещь сменила владельца. Обновите отчёт.".into()),
         };
@@ -124,7 +124,7 @@ pub(crate) fn find_compare(
         items.push(row);
     }
     Ok(
-        json!({"hero_id":hero.get().to_string(),"hero_name":person.name,"focus_id":focus.get().to_string(),"slot":slot as usize,
+        json!({"hero_id":hero.get().to_string(),"hero_name":super::identity::name(person),"focus_id":focus.get().to_string(),"slot":slot as usize,
         "worn_id":worn.map(|i|i.id().get().to_string()).unwrap_or_default(),"reason":reason,"items":items}),
     )
 }
@@ -138,7 +138,10 @@ fn rows(
     let roster = s.roster()?;
     let name = |id: Option<HeroId>| match id {
         None => Ok("Склад"),
-        Some(id) => roster.hero(id).map(|h| h.name.as_str()).map_err(|_| STALE),
+        Some(id) => roster
+            .hero(id)
+            .map(super::identity::name)
+            .map_err(|_| STALE),
     };
     let mut items = Vec::new();
     for (id, owner) in changes {

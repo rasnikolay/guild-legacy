@@ -158,7 +158,7 @@ impl Plan {
                 }
                 let (before_id, before) = describe(*old)?;
                 let (after_id, after) = describe(new)?;
-                rows.push(json!({"hero_id":change.hero.get().to_string(),"hero_name":hero.name,
+                rows.push(json!({"hero_id":change.hero.get().to_string(),"hero_name":crate::company::identity::name(hero),
                     "slot":slot,"before":before,"after":after,"before_id":before_id,"after_id":after_id}));
             }
         }

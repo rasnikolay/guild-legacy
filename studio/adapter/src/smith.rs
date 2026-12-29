@@ -128,7 +128,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         "current_sets": current,
         "owner_id": if location == Location::Storage { String::new() } else { owner.get().to_string() },
         "name": name,
-        "details": format!("{place} · №{} {}{pinned}\n{source}",owner.get(),person.name),
+        "details": format!("{place} · №{} {}{pinned}\n{source}",owner.get(),crate::company::identity::name(person)),
         "quality": quality,
         "color": crate::gear::color(issued.spec.quality),
         "property": property,

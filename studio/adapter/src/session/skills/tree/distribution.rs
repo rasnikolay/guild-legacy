@@ -177,7 +177,7 @@ fn projection(s: &State, node: Research, plan: &Tracking) -> Result<Value, &'sta
             .map(|id| {
                 roster
                     .hero(id)
-                    .map(|h| h.name.as_str())
+                    .map(crate::company::identity::name)
                     .map_err(|_| CHANGED)
             })
             .collect::<Result<Vec<_>, _>>()?;

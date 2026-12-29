@@ -187,9 +187,10 @@ pub fn offer(exchange: &Exchange, key: &str) -> Value {
     let preview = exchange.preview();
     let from = preview
         .previous_owner()
-        .map(|(_, name)| name)
+        .map(|(id, name)| identity::name_for(id, name))
         .unwrap_or("Склад");
-    let mut to = preview.recipient().1.to_owned();
+    let (id, name) = preview.recipient();
+    let mut to = identity::name_for(id, name).to_owned();
     if preview.slot().is_ring() {
         to.push_str(&format!(" · {}", crate::names::slot_name(preview.slot())));
     }

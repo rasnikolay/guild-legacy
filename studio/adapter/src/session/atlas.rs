@@ -868,7 +868,7 @@ mod tests {
                     .unwrap()
                     .unwrap();
             }
-            s.founder = s.trails.company.companions[1].name.clone();
+            s.founder = crate::company::identity::name(&s.trails.company.companions[1]).to_owned();
             for route in [0, 1, 7, 4] {
                 s.trails.history.wins.insert(latest(route, 0).unwrap(), 1);
             }

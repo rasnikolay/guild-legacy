@@ -76,6 +76,72 @@ fn приглашение_должно_сохранять_имя_и_биогра
 }
 
 #[test]
+fn главы_должны_показывать_только_оставшихся_гостей_с_прежними_номерами() {
+    let (_dir, mut game) = open(&initial());
+    let page = send(&mut game, json!({"op":"chapters"}));
+    assert_eq!(page["view"]["recruits"], json!([[2, "Лея"], [3, "Бран"]]));
+    send(&mut game, json!({"op":"home"}));
+    join(&mut game, "3");
+    let page = send(&mut game, json!({"op":"chapters"}));
+    assert_eq!(page["view"]["recruits"], json!([[2, "Лея"]]));
+}
+
+#[test]
+fn обмен_тёзок_должен_передать_выбранный_клинок_только_после_подтверждения() {
+    let (_dir, mut game) = open(&initial());
+    join(&mut game, "3");
+    join(&mut game, "2");
+    let before = game.state.clone();
+    let map = send(&mut game, json!({"op":"map"}));
+    let founder = by_id(&map["view"]["company"]["heroes"], "id", "1");
+    let blade = by_id(&founder["exchanges"], "owner_id", "2");
+    assert_eq!(blade["owner"], "Лея");
+    let page = send(
+        &mut game,
+        json!({"op":"company_preview","key":blade["key"]}),
+    );
+    let offer = &page["view"]["company_offer"];
+    let transfer = &offer["transfer"];
+    assert_eq!(transfer["item_id"], blade["item_id"]);
+    assert_eq!(transfer["donor"]["hero_id"], "2");
+    assert_eq!(transfer["recipient"]["hero_id"], "1");
+    for row in offer["before"].as_array().unwrap() {
+        assert!(row.as_str().unwrap().starts_with("Лея — "));
+    }
+    let item = &offer["impact"]["items"][0];
+    assert_eq!(item["owner_before"], "Лея");
+    assert_eq!(item["owner_after"], "Лея");
+    assert_eq!(game.state, before);
+    let confirm = json!({"op":"confirm","key":offer["key"]});
+    send(&mut game, confirm.clone());
+    let after = game.state.clone();
+    assert_eq!(game.request(confirm)["ok"], false);
+    let bag = send(&mut game, json!({"op":"bag"}));
+    let rows = &bag["view"]["rows"];
+    for (field, owner) in [("item_id", "1"), ("replaced_id", "2")] {
+        let row = by_id(rows, "id", transfer[field].as_str().unwrap());
+        assert_eq!(row["owner_id"], owner);
+        assert_eq!(row["owner"], "Лея");
+    }
+    assert_eq!(game.store.read().unwrap(), Some(after));
+}
+
+#[test]
+fn кузница_должна_называть_владельца_по_номеру_даже_при_обратном_найме() {
+    let (_dir, mut game) = open(&initial());
+    join(&mut game, "3");
+    join(&mut game, "2");
+    let bag = send(&mut game, json!({"op":"bag"}));
+    let blade = by_id(&bag["view"]["rows"], "owner_id", "3");
+    assert_eq!(blade["owner"], "Бран");
+    let id =
+        guild_systems::ids::ItemId::new(blade["id"].as_str().unwrap().parse().unwrap()).unwrap();
+    let smith = crate::smith::view(&game.state, id, "test").unwrap();
+    assert_eq!(smith["owner_id"], "3");
+    assert!(smith["details"].as_str().unwrap().contains("№3 Бран"));
+}
+
+#[test]
 fn повтор_через_таверну_не_должен_выдавать_оружие_после_найма_на_карте() {
     let (_dir, mut game) = open(&initial());
     let map = send(&mut game, json!({"op":"map"}));

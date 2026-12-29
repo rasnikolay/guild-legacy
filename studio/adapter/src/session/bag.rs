@@ -295,7 +295,9 @@ impl Session {
             crate::gear_page::collections::reveal(&mut row, item, &state.trails.chapters);
             row["owner"] = match owner {
                 None => "".into(),
-                Some(hero) => roster.hero(hero).map_err(|_| STALE)?.name.clone().into(),
+                Some(hero) => {
+                    crate::company::identity::name(roster.hero(hero).map_err(|_| STALE)?).into()
+                }
             };
             row["owner_id"] = owner
                 .map(|h| h.get().to_string())

@@ -366,7 +366,7 @@ fn offer(
     let balance = s.treasury.balance();
     Ok((
         review,
-        json!({"key":key,"id":mode,"hero":person.name,"hero_id":owner.get().to_string(),
+        json!({"key":key,"id":mode,"hero":crate::company::identity::name(person),"hero_id":owner.get().to_string(),
         "remaining":remaining,"allowed":reason.is_empty(),"reason":reason,"before":hit(review.before())?,"after":hit(review.after())?,
         "alloy_cost":review.alloy_cost(),"gold":cost.gold,"metal":cost.metal,
         "missing_gold":cost.gold.saturating_sub(balance.gold),"missing_metal":cost.metal.saturating_sub(balance.metal),
