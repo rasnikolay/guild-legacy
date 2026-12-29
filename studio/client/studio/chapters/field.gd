@@ -13,6 +13,7 @@ const HIT_TICKS := 25
 const INTERRUPT_TICKS := 16
 const INTERRUPT_TEXT := "Срыв"
 var land := Landscape.new()
+var relief := preload("relief.gd").new()
 var pieces := Node2D.new()
 var actors := {}
 var replay := {}
@@ -41,7 +42,7 @@ func _ready() -> void:
 	clip_contents=true
 	mouse_filter=MOUSE_FILTER_IGNORE
 	# Вывески стоят на переднем плане. Ни идущий отряд, ни погода не закрывают цифры.
-	for child in [land,pieces,overlay,layer]:
+	for child in [land,relief,pieces,overlay,layer]:
 		add_child(child)
 		if child is Control:
 			child.mouse_filter=MOUSE_FILTER_IGNORE
@@ -63,6 +64,7 @@ func _pick(b: Button,i: int) -> void:
 	if not b.disabled and b.is_visible_in_tree(): node_picked.emit(i)
 
 func _clear() -> void:
+	relief.hide()
 	for a in pieces.get_children():
 		pieces.remove_child(a)
 		a.queue_free()
@@ -186,7 +188,7 @@ func _stamp(b: Button,i: int) -> void:
 				b.draw_polyline(mark,DARK,3.8,true)
 				b.draw_polyline(mark,Color.WHITE,2,true)
 
-func chart(index: int, cleared: int, current: int, selected: int, start: int, team: Array) -> void:
+func chart(index: int, cleared: int, current: int, selected: int, start: int, team: Array, still := false) -> void:
 	_clear()
 	layer.show()
 	goal=current-1-10*index if current>0 else -1
@@ -227,7 +229,29 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 			actor.scale=Vector2.ONE*scale_on_map
 			_place_member(actor,0,j)
 			if j==0: map_hero=actor
+	if land.painting:
+		var rect := Landscape.Panorama.frame(land.size,index)
+		relief.frame(index,land.size,Rect2(rect.position*stretch,rect.size*stretch),land.material as ShaderMaterial,still)
+		relief.mark(land.trail,land.complete,goal,pieces)
 	overlay.queue_redraw()
+
+# Неподвижная полоса включает и изгибы между остановками, и кнопки
+# после раздвижения. Отряд может стоять в стороне от самой дороги.
+func parallax_band() -> Vector2:
+	var bounds := Rect2(land.trail.stops[0],Vector2.ZERO)
+	for point in land.trail.curve.get_baked_points():
+		bounds=bounds.expand(point)
+	var stretch := land.stretch()
+	var top := bounds.position.y*stretch.y-18.0
+	var bottom := bounds.end.y*stretch.y+18.0
+	for mark: Button in layer.get_children():
+		top=minf(top,mark.position.y-3.0)
+		bottom=maxf(bottom,mark.position.y+mark.size.y+3.0)
+	if map_hero:
+		for foot in _arrival:
+			top=minf(top,foot.y-12.0)
+			bottom=maxf(bottom,foot.y+12.0)
+	return Vector2(top,bottom)/land.size.y
 
 # Границы покоя относительно ступней в масштабе модели, с запасом на
 # дыхание и тень. Меч наклонён относительно взгляда. На крутом повороте
@@ -456,10 +480,11 @@ func _process(delta: float) -> void:
 	elif map_hero!=null:
 		elapsed+=delta
 		var step := minf(elapsed*5.2,_last_stop-_first_stop)
+		if marching and relief.visible: relief.walk()
 		marching=step<_last_stop-_first_stop
 		for j in pieces.get_child_count():
 			_place_member(pieces.get_child(j),step,j)
-	if replay.is_empty() and glow-last_time>0.033:
+	if replay.is_empty() and not land.painting and glow-last_time>0.033:
 		overlay.queue_redraw()
 		last_time=glow
 

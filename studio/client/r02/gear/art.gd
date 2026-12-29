@@ -3,6 +3,7 @@ extends RefCounted
 const Company := preload("res://r02/insignia/company.gd")
 const Collection := preload("collection.gd")
 const Treasures := preload("treasures.gd")
+const Chasing := preload("chasing.gd")
 const Sabre := preload("res://actors/a/sabre.gd")
 # Shared presenter colours, independent of grammatical gender and page labels.
 const TIERS := {"#c6cfd3": 1, "#9ce3b9": 2, "#96caff": 3}
@@ -55,6 +56,8 @@ var _canvas: Control
 var _face: Font
 var _shade := false
 var _empty := false
+var _modeling := false
+var light := 0.0
 
 
 static func material(key: String) -> Texture2D:
@@ -124,7 +127,22 @@ func _points(values: Array) -> PackedVector2Array:
 func _plate(tone: Color, vertices: Array) -> void:
 	var points := _points(vertices)
 	var tint_color := INK if _shade else (SLATE if _empty else tone)
-	_canvas.draw_colored_polygon(points,tint_color)
+	if _shade or _empty or not _modeling:
+		_canvas.draw_colored_polygon(points,tint_color)
+		return
+	# Блики ложатся на грани каждой пластины. На коже мягкий переход
+	# к тени, сталь отражает холодный свет, латунь остаётся тёплой.
+	var leather: bool = tone in [RUST,HIDE,TAN]
+	var warm: bool = leather or tone in [GOLD,BRASS,PALE]
+	var colors := PackedColorArray()
+	var gleam := PALE if warm else GLINT
+	var shadow := tone.lerp(Color("371920") if warm else INK,0.58)
+	for p in points:
+		var exposure := clampf(0.54-p.x*0.017-p.y*0.013,0.0,1.0)
+		var reflection := maxf(0.0,1.0-absf(p.x*0.06+p.y*0.031+0.38))
+		var specular := reflection * (0.13 if leather else 0.43)
+		colors.append(shadow.lerp(tone,exposure).lerp(gleam,specular))
+	_canvas.draw_polygon(points,colors)
 
 
 func _edge(tone: Color, vertices: Array, weight: float = 1.4) -> void:
@@ -265,6 +283,11 @@ func _tile_badge(key: String, box: Rect2, count := 0) -> void:
 		caption(box.position.x + side, roundf(baseline), str(count), px, PALE)
 
 
+func _chasing(item: Dictionary, radius: float, socket: bool) -> Chasing:
+	if item.is_empty(): return null
+	return Chasing.new(_canvas, radius, light, socket, item)
+
+
 func _draw_item(at: Vector2, slot: int, item: Dictionary, radius: float, socket: bool, compact := false) -> void:
 	_empty = item.is_empty()
 	var color := tint(item) if not _empty else Color("#72909a")
@@ -273,15 +296,16 @@ func _draw_item(at: Vector2, slot: int, item: Dictionary, radius: float, socket:
 		return
 	var trait_key: Variant = item.get("effective_trait")
 	var has_trait: bool = slot == 0 and radius >= 26.0 and trait_key is String and trait_key in ["group", "shield"]
+	var detail := _chasing(item, radius, socket)
 	if socket:
-		_round_item(at, slot, item, radius, color, has_trait)
+		_round_item(at, slot, item, radius, color, has_trait, detail)
 	else:
 		# В короткой строке номер одноимённой вещи занимает угол защиты.
 		var number_space := _canvas.size.y < 60 and item.has("id")
 		var top: bool = compact and (number_space or _guarded(item)
 				or not _references(item).is_empty() or item.get("pinned", false))
 		var bottom: bool = compact and item.get("rank", "") not in ["", "+0"]
-		Treasures.draw(_canvas, at, slot, item, radius, top, bottom, has_trait)
+		Treasures.draw(_canvas, at, slot, item, radius, top, bottom, has_trait, detail)
 	if _empty: return
 	if item.has("part"): _part(at, radius, item)
 	if socket: _marks(at, radius, item, color)
@@ -294,7 +318,8 @@ func _draw_item(at: Vector2, slot: int, item: Dictionary, radius: float, socket:
 
 
 # У круглых знаков добычи и услуг своя посадка под герб и дуги гнезда.
-func _round_item(at: Vector2, slot: int, item: Dictionary, radius: float, color: Color, has_trait: bool) -> void:
+func _round_item(at: Vector2, slot: int, item: Dictionary, radius: float, color: Color,
+		has_trait: bool, detail: Chasing) -> void:
 	var shape: Variant = item.get("shape", "")
 	var known: bool = slot < SHAPES.size() and shape is String and shape in SHAPES[slot]
 	var factor := radius / 32.0
@@ -310,6 +335,7 @@ func _round_item(at: Vector2, slot: int, item: Dictionary, radius: float, color:
 		factor *= 0.91
 	elif _empty:
 		factor *= 0.79
+	_modeling = true
 	for shadow in [true, false]:
 		_shade = shadow
 		var offset := Vector2(3, 4) * factor if _shade else Vector2.ZERO
@@ -327,6 +353,12 @@ func _round_item(at: Vector2, slot: int, item: Dictionary, radius: float, color:
 			2: _glove(color, wide)
 			3: _boot(color, wide)
 			_: _accessory(slot, color)
+	_modeling = false
+	if not _empty:
+		var index := Treasures.cell(slot,item)
+		var unit := factor * (0.80 if slot < 4 else 0.76)
+		_canvas.draw_set_transform(at,angle,Vector2.ONE*unit)
+		detail.carve(slot,index)
 	_canvas.draw_set_transform(Vector2.ZERO)
 
 

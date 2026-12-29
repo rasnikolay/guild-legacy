@@ -166,7 +166,7 @@ func _check_reset() -> void:
 	yard.set_place(1, true)
 	_point(Vector2.ONE * 0.98)
 	yard.advance(1.0)
-	_expect(_neutral() and not yard.is_processing_input(), "На террасе параллакс двора должен отключаться")
+	_expect(_neutral() and yard._terrace.shift != Vector2.ZERO, "На террасе должна двигаться только её даль")
 	yard.set_place(0)
 	yard.advance(1.0)
 	_expect(_neutral() and yard.is_processing_input(), "Двор должен открыться в нейтральной позе")

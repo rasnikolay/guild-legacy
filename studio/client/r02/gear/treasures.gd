@@ -3,6 +3,7 @@ extends RefCounted
 # Первые две строки — по месту. За ними идут профили из снимка,
 # затем варианты отделки. Уменьшенные маски теней занимают последнюю строку.
 const ATLAS := preload("treasures.svg")
+const Chasing := preload("chasing.gd")
 const CELL := 160
 const COLUMNS := 8
 const SHAPES := [
@@ -58,7 +59,7 @@ static func mask_region(index: int) -> Rect2:
 
 
 static func draw(canvas: Control, at: Vector2, slot: int, item: Dictionary,
-		radius: float, marked_top: bool, marked_bottom: bool, trait_badge: bool) -> void:
+		radius: float, marked_top: bool, marked_bottom: bool, trait_badge: bool, detail: Chasing = null) -> void:
 	var index := cell(slot, item)
 	if index < 0: return
 	var vacant := item.is_empty()
@@ -88,5 +89,10 @@ static func draw(canvas: Control, at: Vector2, slot: int, item: Dictionary,
 	if not vacant:
 		var shadow := Rect2(area.position + Vector2.DOWN.rotated(-angle) * minf(3.0, radius * 0.09), area.size)
 		canvas.draw_texture_rect_region(_texture, shadow, mask_region(index), SHADOW)
+		# Тёмная кромка отделяет профиль от подсветки ячейки даже при уменьшении.
+		canvas.draw_texture_rect_region(_texture, area.grow(minf(1.7,radius*0.06)), mask_region(index), Color("040b17c9"))
 	canvas.draw_texture_rect_region(_texture, area, region(index), EMPTY if vacant else Color.WHITE)
+	if not vacant:
+		if detail == null: detail = Chasing.new(canvas, radius, 0.0, false, item)
+		detail.atlas(center,angle,half/48.0,slot,index)
 	canvas.draw_set_transform(Vector2.ZERO)

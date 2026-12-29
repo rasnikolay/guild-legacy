@@ -391,6 +391,7 @@ func _score_light(u: float) -> Color:
 
 func _draw_choice() -> void:
 	if _items.size() < 2: return
+	_choice_art.light = 4.0 * _phase * (1.0 - _phase)
 	_choice_art.showpiece(_icon_at(RIGHT), _slot, _items[1], _radius-4 if _stacked else _radius)
 	if _phase >= 1.0: return
 	var span := _score_span()

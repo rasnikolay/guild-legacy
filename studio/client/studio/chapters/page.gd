@@ -57,6 +57,8 @@ var _gutter := 0.0
 var _center := 0.0
 var _entry := -1
 var _slide: Tween
+var parallax_enabled := false
+var _parallax := preload("res://studio/desktop/scenery_parallax.gd").new()
 var _chapter_window: Window
 var _previous_size: Vector2i
 var _adjusting := false
@@ -87,9 +89,43 @@ func _ready() -> void:
 	lineup.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	lineup.closed.connect(_dispatch.close.bind(self))
 	lineup.submitted.connect(_dispatch.submit.bind(self))
+	for surface in [field.land,modal,lineup,card]:
+		surface.visibility_changed.connect(_reset_look)
 	resized.connect(_resize)
 	visibility_changed.connect(_visibility)
 	_visibility()
+
+func _reset_look() -> void:
+	_parallax.reset()
+	field.relief.look(Vector2.ZERO)
+
+func set_parallax(enabled: bool) -> void:
+	if parallax_enabled==enabled: return
+	parallax_enabled=enabled
+	_reset_look()
+	_frame_parallax()
+
+func _frame_parallax() -> void:
+	var land := field.land
+	if not parallax_enabled or home.get("reduced_motion",false) or not land.is_visible_in_tree() \
+			or not land.painting or land.battle:
+		_reset_look()
+		return
+	var surface := land.material as ShaderMaterial
+	surface.set_shader_parameter(&"still_band",field.parallax_band())
+	_parallax.fit(land,surface,land.size,Vector2(8,3))
+	field.relief.look(_parallax.shift)
+
+func _point_parallax(at: Vector2) -> void:
+	# Во время входа и шага отряда не накапливаем движение для следующего кадра.
+	if not parallax_enabled or home.get("reduced_motion",false) or card.visible or _watching \
+			or not field.land.is_visible_in_tree() or not field.land.painting or field.land.battle \
+			or field.marching or (_slide and _slide.is_running()): return
+	var local := field.land.get_global_transform_with_canvas().affine_inverse()*at
+	if Rect2(Vector2.ZERO,field.land.size).has_point(local):
+		_parallax.point(local/field.land.size)
+	else:
+		_parallax.center()
 
 func _dismissed() -> void:
 	_panel=""
@@ -117,6 +153,7 @@ func _visibility() -> void:
 		_entry=-1
 
 func _exit_tree() -> void:
+	_reset_look()
 	_restore_window()
 
 func _restore_window() -> void:
@@ -202,6 +239,12 @@ func _process(delta: float) -> void:
 	if _chapter_window!=null and (_physical!=_chapter_window.size or _zoom!=_chapter_window.content_scale_factor):
 		_fit_window()
 	if world.visible: return
+	_parallax.advance(delta)
+	if field.relief.visible:
+		field.relief.look(_parallax.shift)
+		if not _pending and not _watching and not field.paused and not modal.visible \
+				and not card.visible and not lineup.visible and not (_slide and _slide.is_running()):
+			field.relief.advance(delta)
 	_dispatch.tick(self)
 	_clock+=delta
 	face.pose("idle",fmod(_clock*0.56,1.0),Vector2.LEFT)
@@ -224,6 +267,8 @@ func _input(e: InputEvent) -> void:
 	if world.visible:
 		if e is InputEventKey: world.key(e)
 		return
+	if e is InputEventMouseMotion and e.button_mask==0:
+		_point_parallax(e.position)
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
@@ -533,6 +578,8 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 	field.size=Vector2(_w,_h)
 	var item: Dictionary=view.entries[current-1]
 	var place := (current-1)/10
+	if resizing or _entry!=place or _watching:
+		_parallax.reset()
 	if is_instance_valid(_slide): _slide.kill()
 	field.modulate.a=1
 	var still: bool=home.get("reduced_motion",false)
@@ -577,9 +624,10 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 			field.layer.get_child(field.target).queue_redraw()
 		else:
 			var elapsed := field.elapsed if resizing else 0.0
-			field.chart(place,cleared,int(view.goal),selected,0 if still else _started,_line_for(selected))
+			field.chart(place,cleared,int(view.goal),selected,0 if still else _started,_line_for(selected),still)
 			field.elapsed=elapsed
 		_chart_controls(place)
+	_frame_parallax()
 	_details(current,item)
 	if _first_playback: _playback_controls(true)
 	_nav()

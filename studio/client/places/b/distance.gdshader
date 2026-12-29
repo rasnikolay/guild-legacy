@@ -2,6 +2,8 @@ shader_type canvas_item;
 render_mode unshaded;
 #include "res://places/b/light.gdshaderinc"
 
+uniform vec2 parallax = vec2(0.0);
+
 vec3 shoreline(vec3 paint, float left, float t) {
 	float hearth = smoothstep(0.13, 0.39, paint.r - paint.b)
 			* smoothstep(0.49, 0.87, paint.r);
@@ -10,7 +12,10 @@ vec3 shoreline(vec3 paint, float left, float t) {
 }
 
 void fragment() {
-	vec2 p = UV * vec2(1280.0, 720.0);
+	// Берег, линия воды и отражение получают одни координаты.
+	// На внешних кромках сдвиг по нормали к краю сходит к нулю.
+	vec2 uv = UV - parallax * smoothstep(vec2(0.0), vec2(0.08), min(UV, vec2(1.0) - UV));
+	vec2 p = uv * vec2(1280.0, 720.0);
 	float t = conditions.x;
 	float day = conditions.y;
 	float wet = conditions.z;
@@ -18,7 +23,7 @@ void fragment() {
 	float left = halo((p - vec2(346.0, 35.0)) / vec2(330.0, 257.0));
 	vec3 rgb;
 	if (p.y < 240.0) {
-		vec3 paint = texture(TEXTURE, vec2(UV.x, UV.y * 3.0)).rgb;
+		vec3 paint = texture(TEXTURE, vec2(uv.x, uv.y * 3.0)).rgb;
 		rgb = shoreline(paint, left, t);
 		float haze = wash((p - vec2(10.0 * t + wind * 41.0 * sin(t * 0.32), 0.0)) / vec2(155.0, 17.0));
 		float bank = halo((p - vec2(472.0, 174.0)) / vec2(404.0, 26.0));
@@ -56,6 +61,6 @@ void fragment() {
 		float shade = 0.48 + 0.51 * smoothstep(590.0, 710.0, p.y);
 		rgb *= mix(1.0, shade, close);
 	}
-	rgb += (fleck(floor(p)) - 0.5) * 0.029;
+	rgb += (fleck(floor(UV * vec2(1280.0, 720.0))) - 0.5) * 0.029;
 	COLOR = vec4(rgb, 1.0);
 }

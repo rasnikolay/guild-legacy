@@ -391,6 +391,7 @@ func _change_settings() -> void:
 	$Home._mute.set_pressed_no_signal(muted)
 	var reduced: bool = _settings.reduced_motion or snapshot.get("reduced_motion", false) == true
 	$Fight.set_reduced_motion(reduced)
+	$Chapters.set_parallax(_settings.parallax)
 	if _settings_origin == $Home:
 		$Home._entrances.reduced_motion = reduced
 		$Outdoors.set_reduced_motion(reduced)
@@ -2618,6 +2619,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if not collection_target.is_empty():
 				$Chapters.gear_origin = {}
 				$Chapters.party_origin = {}
+			$Chapters.set_parallax(_settings.parallax)
 			$Chapters.present(answer.view,_motion_view(snapshot),false,map_first,map_lands)
 			if not collection_target.is_empty(): $Chapters.collection_source(collection_target.stage,collection_target.code)
 		"home":

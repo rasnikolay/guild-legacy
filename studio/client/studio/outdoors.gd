@@ -8,6 +8,7 @@ const SPAN := 6.4
 const LINE := Vector2(0.986, 0.167)
 const Geometry := preload("res://studio/desktop/yard/geometry.gd")
 const Parallax := preload("res://studio/desktop/yard/parallax.gd")
+const SceneryParallax := preload("res://studio/desktop/scenery_parallax.gd")
 const PIVOT := Vector2(990, 475)
 const YARD_SCALE := 1.45
 const FIGURE_SCALE := 0.26
@@ -24,6 +25,10 @@ var _mix := 0.0
 var painted_yard := Geometry.PAINTED
 var _warehouse: Node2D
 var _parallax: Parallax
+var _terrace := SceneryParallax.new()
+var _terrace_frame := Vector2.ZERO
+var _terrace_rest := Vector2.ZERO
+var _parallax_place := -1
 var _home_ui: CanvasItem
 var parallax_enabled: bool = false:
 	set(value):
@@ -49,6 +54,7 @@ func _ready() -> void:
 		$B.add_child(terrace)
 		$B.move_child(terrace, 1)
 		terrace.set_sky(sky)
+		$B.visibility_changed.connect(_sync_parallax)
 		# Рост у ближней стены около 40 единиц, как у кузнеца. Масштаб
 		# общий для походки, теней, отражений и следов на мостовой.
 		$Residents.scale = Vector2.ONE * FIGURE_SCALE
@@ -74,21 +80,49 @@ func set_parallax(enabled: bool) -> void:
 func _sync_parallax(reset := false) -> void:
 	if not _parallax:
 		return
-	var active := parallax_enabled and not sky.reduced and is_visible_in_tree() \
-			and home and painted_yard and location == 0 and _mix == 0.0 \
+	var allowed: bool = parallax_enabled and not sky.reduced and is_visible_in_tree() \
+			and home and painted_yard and (location == 0 or $B.is_visible_in_tree()) \
 			and (not _home_ui or _home_ui.is_visible_in_tree())
-	if not reset and active == is_processing_input():
+	var active: int = location if allowed and _mix == float(location) else -1
+	if not reset and active == _parallax_place and (allowed or _terrace.shift == Vector2.ZERO):
 		return
-	set_process_input(active)
+	_parallax_place = active
+	set_process_input(active >= 0)
 	_parallax.reset()
-	if active and transform != Transform2D.IDENTITY:
+	_terrace_frame = Vector2.ZERO
+	# При уходе с террасы гасим сдвиг вместе с видом. В меню, при
+	# скрытии и при снятии флага сразу возвращаем исходный рисунок.
+	if allowed and not reset and _mix != float(location) and $B.visible:
+		_terrace.center()
+	else:
+		_terrace.reset()
+	if active == 0 and transform != Transform2D.IDENTITY:
 		_parallax.frame_yard(transform)
+	elif active == 1:
+		_frame_terrace()
+
+
+func _frame_terrace() -> void:
+	var frame := get_viewport_rect().size
+	var focus := transform.affine_inverse() * (frame * 0.5)
+	if _terrace_frame != frame:
+		_terrace_frame = frame
+		_terrace_rest = focus
+		_terrace.reset()
+	_terrace.fit($B, $B/Distance.material, Geometry.FRAME, Vector2(12, 4))
+	_terrace.pan(focus - _terrace_rest)
 
 
 func _input(event: InputEvent) -> void:
 	# Перетаскивание двигает камеру через Home. События остаются у игры.
-	if is_processing_input() and event is InputEventMouseMotion and event.button_mask == 0:
+	if not event is InputEventMouseMotion or event.button_mask != 0:
+		return
+	if _parallax_place == 0:
 		_parallax.point(event.position, transform)
+	elif _parallax_place == 1:
+		if _terrace_frame != get_viewport_rect().size:
+			_frame_terrace()
+		_terrace.point(event.position / _terrace_frame)
 
 
 func set_reduced_motion(reduced: bool) -> void:
@@ -160,8 +194,10 @@ func set_zoom(factor: float) -> void:
 
 func frame_yard(view: Transform2D) -> void:
 	transform = view
-	if is_processing_input():
+	if _parallax_place == 0:
 		_parallax.frame_yard(view)
+	elif _parallax_place == 1:
+		_frame_terrace()
 	$A.frame_haze(scale.x, PIVOT)
 	_frame_residents()
 
@@ -206,10 +242,12 @@ func advance(delta: float) -> void:
 	seconds += delta
 	if _mix != float(location):
 		_mix = move_toward(_mix, float(location), delta * 2.8)
-		if _mix == 0.0:
+		if _mix == float(location):
 			_sync_parallax()
-	if is_processing_input():
+	if _parallax_place == 0:
 		_parallax.advance(delta)
+	elif _parallax_place == 1 or _terrace.shift != Vector2.ZERO:
+		_terrace.advance(delta)
 	_apply()
 
 

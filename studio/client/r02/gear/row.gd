@@ -122,6 +122,7 @@ func _draw() -> void:
 	draw_style_box(_frame,rect)
 	if not _item.is_empty():
 		preload("res://r02/progress/personal_art.gd").glow(self,center,side*0.49,Color(tone,0.18+0.07*hot))
+	art.light = hot
 	art.tile(center,_slot,_item,side/2-2)
 	if labeled:
 		var title := caption(art)

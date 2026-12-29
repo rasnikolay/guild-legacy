@@ -319,7 +319,7 @@ func _motion_caption() -> void:
 	_parallax.text = "Параллакс  ·  " + status
 	_parallax.accessibility_name = _parallax.text
 	_parallax.tooltip_text = ("Параллакс приостановлен, пока включено «Меньше движения»." if enabled
-			else "Дальние и ближние планы двора смещаются с разной скоростью.")
+			else "Планы смещаются с разной скоростью во дворе, на террасе и на панорамах глав.")
 	_parallax.accessibility_description = _parallax.tooltip_text
 	if is_node_ready():
 		_navigate()
