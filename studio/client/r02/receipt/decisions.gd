@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Selection := preload("res://r02/receipt/selection.gd")
 const Episodes := preload("res://r02/receipt/episodes.gd")
 const THREATS := {"pressure":"давление", "flank":"обход", "heavy":"тяжёлый удар"}
 
@@ -132,20 +133,15 @@ static func counter(values: Variant, key: String) -> int:
 
 
 # В старом отчёте отсутствие поля не доказывает пустую ячейку.
-# У резерва допустима только пара Размах / Защитный удар.
-static func _paired(main: Variant, reserve: Variant) -> bool:
-	return (main == "sweep" and reserve == "brace_hit") or (main == "brace_hit" and reserve == "sweep")
-
-
 static func skill_note(row: Dictionary, goal: String) -> String:
 	var f: Variant = row.get("facts")
 	if not f is Dictionary:
 		return ""
 	var main: Variant = f.get("secondary")
 	var reserve: Variant = f.get("reserve")
-	if (main != null and not MOVES.has(main)) or (reserve != null and not _paired(main, reserve)):
+	if not Selection.valid(f):
 		return ""
-	if f.has("sunder_equipped") and main != null and f.sunder_equipped != (main == "sunder"):
+	if not f.has("belt") and f.has("sunder_equipped") and main != null and f.sunder_equipped != (main == "sunder"):
 		return ""
 	var key: String = goal if not goal.is_empty() else str(main)
 	if goal.is_empty() and reserve != null and counter(row.get("useful"), key) > 0:
@@ -154,11 +150,13 @@ static func skill_note(row: Dictionary, goal: String) -> String:
 		return ""
 	if counter(row.get("mastery"), key) != 0:
 		return ""
-	if key != main and key != reserve:
-		if main == null or _paired(main, key):
+	if key != reserve and not Selection.selected(f, key):
+		if not f.has("belt") and (main == null or Selection.paired(main, key)):
+			return ""
+		if row.get("mastery_reason") is Dictionary and row.mastery_reason.has(key):
 			return ""
 		return "Для цели нужен приём «%s». В этом зале он не был выбран." % MOVES[key]
-	var slot := "Резерв" if key == reserve else "Основной приём"
+	var slot := "Резерв" if key == reserve else ("Основной приём" if key == main else "Приём")
 	var note := "%s «%s» · полезных применений нет." % [slot, MOVES[key]]
 	if row.get("mastery_reason") is Dictionary:
 		var reason: Variant = row.mastery_reason.get(key)
@@ -200,7 +198,7 @@ static func personal(row: Dictionary, won: bool, members: Array = [], ticks := 0
 		lines.append("Нанесено урона здоровью %d · снято щита %d" % [f.hp_dealt, f.shield_removed])
 	for slot in ["secondary", "reserve"]:
 		var id: Variant = f.get(slot)
-		if not MOVES.has(id) or (slot == "reserve" and not _paired(f.get("secondary"), id)):
+		if not MOVES.has(id) or (slot == "reserve" and not Selection.paired(f.get("secondary"), id)):
 			continue
 		var label := "Основной приём" if slot == "secondary" else "Резерв"
 		lines.append("%s в этом зале · %s" % [label, MOVES[id]])
@@ -392,7 +390,7 @@ static func _move_changes(old: Dictionary, now: Dictionary) -> PackedStringArray
 		var f: Variant = row.get("facts")
 		if not f is Dictionary or not MOVES.has(f.get("secondary")):
 			return changes
-		if f.get("reserve") != null and not _paired(f.secondary, f.reserve):
+		if f.get("reserve") != null and not Selection.paired(f.secondary, f.reserve):
 			return changes
 	for slot in ["secondary", "reserve"]:
 		var left: Variant = old.facts.get(slot)
