@@ -12,6 +12,8 @@ var _preferences := preload("res://studio/window_preferences.gd").new()
 var _settings := preload("res://studio/settings.gd").new()
 const Lands := preload("res://studio/lands/lands.gd")
 var _lands: Lands
+const Tavern := preload("res://studio/tavern/tavern.gd")
+var _tavern: Tavern
 var _settings_origin: Control
 var muted := false
 var page := "home"
@@ -114,6 +116,10 @@ func _ready() -> void:
 	add_child(_lands)
 	_lands.requested.connect(_send)
 	_lands.closed.connect(_lands_closed)
+	_tavern = Tavern.new()
+	add_child(_tavern)
+	_tavern.requested.connect(_send)
+	_tavern.closed.connect(_tavern_closed)
 	if "_ledger" in $Home and $Home._ledger.has_signal(&"land_requested"):
 		$Home._ledger.land_requested.connect(_open_lands)
 	$Home.reports.find_requested.connect(_open_list_find)
@@ -208,20 +214,37 @@ func _chapter_place(chapter: int, watching: bool) -> void:
 	$Ambience.set_place(("dungeon_%02d" if watching else "chapter_%02d") % chapter)
 
 
-func _open_lands(index: int) -> void:
+func _enter_from_home(place: String) -> bool:
 	if page != "home" or not $Home.visible or pending not in ["", "settle"] or not _after_settle.is_empty() \
 			or snapshot.get("storage_hold", false) or snapshot.get("away_pending", false) or _closing or _quit_after_save:
-		return
+		return false
 	$Home.hide()
 	$Outdoors.hide()
 	$Ambience.set_rain(0.0)
-	$Ambience.set_place("lands")
-	_lands.open(index)
+	$Ambience.set_place(place)
+	return true
+
+
+func _open_lands(index: int) -> void:
+	if _enter_from_home("lands"):
+		_lands.open(index)
 
 
 func _lands_closed() -> void:
 	_show_page("home", {"ok":true, "home":snapshot, "view":null})
 	$Home._ledger.lands.grab_focus.call_deferred()
+
+
+func _tavern_closed() -> void:
+	_show_page("home", {"ok":true, "home":snapshot, "view":null})
+	$Home._buttons.tavern.grab_focus.call_deferred()
+
+
+func _reset_home_views() -> void:
+	if _lands != null:
+		_lands.reset()
+	if _tavern != null:
+		_tavern.reset()
 
 
 func _setup_settings() -> void:
@@ -339,7 +362,10 @@ func _settled(answer: Dictionary) -> void:
 		_shift = {}
 	_live_dirty = not snapshot.get("runs", []).is_empty()
 	if page == "home":
-		if _lands != null and _lands.visible:
+		if _tavern != null and _tavern.visible:
+			if _tavern.refresh_live(snapshot) and _after_settle.get("op") == "land":
+				_after_settle = {}
+		elif _lands != null and _lands.visible:
 			if _lands.sync_after_run(snapshot) and _after_settle.get("op") == "land":
 				# Прежний приказ нельзя отправлять от имени новой ревизии.
 				_after_settle = {}
@@ -578,6 +604,8 @@ func _process(delta: float) -> void:
 	if op in ["lands", "land"]:
 		if answer.get("home") is Dictionary:
 			snapshot = answer.home
+		if _tavern != null and _tavern.visible and _tavern.receive(answer):
+			return
 		if _lands.receive(answer):
 			return
 	# Явный выбор уже внутри снаряжения заменяет временный выбор из строя.
@@ -1312,6 +1340,10 @@ func _map_metal(address: Dictionary) -> void:
 
 
 func _navigate(op: String) -> void:
+	if op == "tavern":
+		if _enter_from_home("tavern"):
+			_tavern.open(snapshot)
+		return
 	if op == "chapters" and _return_chapters and $Chapters.party_origin.has("previous"):
 		var previous: String = $Chapters.party_origin.get("previous","")
 		if not previous.is_empty() and previous != snapshot.hero_id and snapshot.heroes.any(func(h): return h.id == previous):
@@ -2069,8 +2101,7 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
-	if _lands != null:
-		_lands.reset()
+	_reset_home_views()
 	var former := page
 	if reset:
 		$Chapters.reset_profile()
@@ -2718,8 +2749,7 @@ func _battle_failed(text: String) -> void:
 
 
 func _blocked(text: String) -> void:
-	if _lands != null:
-		_lands.reset()
+	_reset_home_views()
 	$Ambience.set_place("home")
 	_quit_after_save = false
 	if _covering:
@@ -2766,8 +2796,7 @@ func _quit() -> void:
 		_send({"op":"home"})
 		return
 	_closing=true
-	if _lands != null:
-		_lands.reset()
+	_reset_home_views()
 	_preferences.flush()
 	$Fight.stop()
 	_sound(true)
