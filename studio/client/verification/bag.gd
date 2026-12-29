@@ -158,6 +158,7 @@ func _check_manual() -> void:
 			_bag.begin(false, false)
 			_bag.present(view)
 			_bag._inspect("2")
+			_expect(_bag._pin.is_visible_in_tree() and not _bag._pin.disabled, "Доступно отдельное снятие защиты")
 			var count := _calls.size()
 			_bag._pin.pressed.emit()
 			_bag._pin.pressed.emit()

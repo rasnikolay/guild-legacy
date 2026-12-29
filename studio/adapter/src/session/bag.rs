@@ -313,7 +313,11 @@ impl Session {
             .into();
             if let Some(reason) = busy {
                 row["can_equip"] = false.into();
-                row["busy_reason"] = reason.into();
+                // Занятость выбранного героя запрещает примерку. Отдельное
+                // разрешение снять закрепление относится к самой вещи.
+                if !releases.contains(&id) {
+                    row["busy_reason"] = reason.into();
+                }
             }
             if locks.busy().items.contains(&id) {
                 gear::lock_card(&mut row);
@@ -493,6 +497,89 @@ mod tests {
         s = step(&s, Command::Begin);
         s.trails.company.storage_hold = true;
         (s, id)
+    }
+
+    fn opened(s: &State) -> (tempfile::TempDir, Session) {
+        let dir = tempfile::tempdir().unwrap();
+        let library = crate::library::Library::open(dir.path()).unwrap();
+        library.insert_next("next-1", s).unwrap();
+        library.select("next-1").unwrap();
+        let game = Session::open(dir.path()).unwrap();
+        (dir, game)
+    }
+
+    #[test]
+    fn занятый_герой_не_должен_блокировать_свободную_строку_при_разгрузке() {
+        let (s, id) = held_stock();
+        let (_dir, mut game) = opened(&s);
+        assert!(s.locks().unwrap().busy_reason(game.selected_hero).is_some());
+        let reply = game.request(json!({"op":"bag"}));
+        assert_eq!(reply["home"]["storage_hold"], true);
+        let raw = serde_json::to_vec(&reply).unwrap();
+        let data: Value = serde_json::from_slice(&raw).unwrap();
+        let rows = data["view"]["rows"].as_array().unwrap();
+        let ready = rows
+            .iter()
+            .filter(|row| row["release_key"].is_string())
+            .collect::<Vec<_>>();
+        assert_eq!(ready.len(), 1);
+        assert_eq!(ready[0]["id"], id.get().to_string());
+        assert_eq!(ready[0]["can_equip"], false);
+        assert!(ready[0]["busy_reason"].as_str().unwrap_or("").is_empty());
+        assert!(rows.iter().any(|row| row["id"] != id.get().to_string()
+            && row["release_key"].is_null()
+            && row["busy_reason"].as_str().is_some_and(|s| !s.is_empty())));
+    }
+
+    #[test]
+    fn разгрузка_должна_снять_защиту_один_раз_и_дождаться_отдельного_разбора() {
+        let (s, id) = held_stock();
+        let (dir, mut game) = opened(&s);
+        let bag = game.request(json!({"op":"bag"}));
+        let row = bag["view"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id.get().to_string())
+            .unwrap();
+        let release = json!({"op":"pin","key":row["release_key"],"pinned":false});
+        assert_eq!(game.request(release.clone())["ok"], true);
+        assert_eq!(game.state.treasury, s.treasury);
+        assert!(!game.state.inventory.item(id).unwrap().pinned());
+        let after = game.state.clone();
+        assert_eq!(game.request(release)["ok"], false);
+        assert_eq!(game.state, after);
+        let mut game = Session::open(dir.path()).unwrap();
+        game.request(json!({"op":"bag"}));
+        let preview = game.request(json!({"op":"salvage_preview","ids":[id.get().to_string()]}));
+        assert_eq!(preview["view"]["offer"]["count"], 1);
+        assert_eq!(game.state, after);
+        let confirm = json!({"op":"confirm","key":preview["view"]["offer"]["key"]});
+        assert_eq!(game.request(confirm)["ok"], true);
+        assert!(game.state.inventory.item(id).is_none());
+        let mut game = Session::open(dir.path()).unwrap();
+        assert_eq!(game.request(json!({"op":"resume_storage"}))["ok"], true);
+        assert_eq!(game.state.active, s.active);
+        assert!(!game.live.storage_hold);
+    }
+
+    #[test]
+    fn защищённая_набором_строка_не_должна_давать_ключ_для_разгрузки() {
+        use guild_systems::loadouts::Preset;
+        let (mut s, id) = held_stock();
+        let mut saved = s.loadouts[0].get(Preset::Second).clone();
+        saved.slots[s.inventory.item(id).unwrap().slot() as usize] = Some(id);
+        s.loadouts[0]
+            .save(Preset::Second, saved, &s.inventory)
+            .unwrap();
+        let (_dir, mut game) = opened(&s);
+        let bag = game.request(json!({"op":"bag"}));
+        let rows = bag["view"]["rows"].as_array().unwrap();
+        assert!(rows.iter().all(|row| row["release_key"].is_null()));
+        assert!(
+            game.bag_pin_item(&release_key(&game.prefix, id), false)
+                .is_err()
+        );
     }
 
     #[test]
