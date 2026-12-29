@@ -491,10 +491,11 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	# Обе стороны входа проверяем до того, как GUI нового экрана получит щелчок.
-	if _transition_click.consume(event, self, _ledger.visible):
+	var modal := focus_behavior_recursive == FOCUS_BEHAVIOR_DISABLED
+	if _transition_click.consume(event, self, _ledger.visible or modal):
 		get_viewport().set_input_as_handled()
 		return
-	if not is_visible_in_tree():
+	if modal or not is_visible_in_tree():
 		return
 	if _ledger.visible:
 		_panorama.release()

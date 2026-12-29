@@ -15,6 +15,8 @@ const Lands := preload("res://studio/lands/lands.gd")
 var _lands: Lands
 const Tavern := preload("res://studio/tavern/tavern.gd")
 var _tavern: Tavern
+const FounderName := preload("res://studio/founder_name.gd")
+var _rename: FounderName
 var _settings_origin: Control
 var muted := false
 var page := "home"
@@ -138,6 +140,7 @@ func _ready() -> void:
 	$Home.chapter_requested.connect(_chapter_map)
 	$Home.lesson_requested.connect(_lesson_requested)
 	$Home._briefing.help_requested.connect(_help_requested)
+	$Home._briefing.rename_founder.pressed.connect(_open_rename)
 	$Home.weather_changed.connect($Outdoors.set_weather)
 	$Home.place_changed.connect($Outdoors.set_place)
 	$Home.zoom_changed.connect($Outdoors.set_zoom)
@@ -241,7 +244,21 @@ func _tavern_closed() -> void:
 	$Home._buttons.tavern.grab_focus.call_deferred()
 
 
+func _open_rename() -> void:
+	var source: Button = $Home._briefing.rename_founder
+	if _rename != null or page != "home" or not source.is_visible_in_tree() or _closing or _quit_after_save \
+			or pending not in ["", "settle"] or not _after_settle.is_empty() \
+			or snapshot.get("storage_hold", false) or snapshot.get("away_pending", false):
+		return
+	_rename = FounderName.new()
+	_rename.requested.connect(_send)
+	_rename.closed.connect(func(): _rename = null)
+	_rename.start($Home, source, snapshot)
+
+
 func _reset_home_views() -> void:
+	if _rename != null:
+		_rename.finish()
 	if _lands != null:
 		_lands.reset()
 	if _tavern != null:
@@ -363,6 +380,12 @@ func _settled(answer: Dictionary) -> void:
 		_shift = {}
 	_live_dirty = not snapshot.get("runs", []).is_empty()
 	if page == "home":
+		if _rename != null:
+			_rename.refresh_live(snapshot)
+			if _after_settle.get("op") == "rename_founder" or _rename == null:
+				_after_settle = {}
+			if _rename != null:
+				$Home.set_busy(false)
 		if _tavern != null and _tavern.visible:
 			if _tavern.refresh_live(snapshot) and _after_settle.get("op") == "land":
 				_after_settle = {}
@@ -370,7 +393,7 @@ func _settled(answer: Dictionary) -> void:
 			if _lands.sync_after_run(snapshot) and _after_settle.get("op") == "land":
 				# Прежний приказ нельзя отправлять от имени новой ревизии.
 				_after_settle = {}
-		else:
+		elif _rename == null:
 			_present_home(snapshot, false)
 			$Home.refresh_live(snapshot, muted)
 	elif page == "fight":
@@ -605,6 +628,11 @@ func _process(delta: float) -> void:
 		_leaving = ""
 		_delayed_error = ""
 		_show_page("saves",answer)
+		return
+	if _rename != null and _rename.receive(op, answer):
+		if answer.get("home") is Dictionary:
+			snapshot = answer.home
+		$Home.set_busy(false)
 		return
 	if op in ["lands", "land"]:
 		if answer.get("home") is Dictionary:

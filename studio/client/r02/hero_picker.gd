@@ -3,10 +3,12 @@ extends OptionButton
 signal requested(request: Dictionary)
 
 const Portraits := preload("res://actors/portraits/portraits.gd")
+const Portrait := preload("res://r02/progress/portrait.gd")
 var _portrait := TextureRect.new()
 var current := {}
 var _page := ""
 var _confirmed := -1
+var _caption := ""
 
 
 func mount(parent: Control, area: Rect2, page: String) -> void:
@@ -33,9 +35,11 @@ func present(home: Dictionary) -> void:
 	_portrait.texture = null
 	_portrait.hide()
 	_confirmed = -1
+	_caption = ""
 	for hero: Dictionary in home.get("heroes", []):
+		var title := Portrait.display_name(hero, home.heroes)
 		var description := "%s  ·  ур. %s  ·  атака %s  ·  здоровье %s" % [
-			hero.name, hero.level, hero.attack, hero.health]
+			title, hero.level, hero.attack, hero.health]
 		if not hero.busy_reason.is_empty():
 			description += "  ·  " + hero.busy_reason
 		add_item(description)
@@ -43,6 +47,7 @@ func present(home: Dictionary) -> void:
 		get_popup().set_item_tooltip(item_count - 1, description)
 		if hero.id == home.get("hero_id"):
 			current = hero
+			_caption = title
 			_confirmed = item_count - 1
 	visible = _confirmed >= 0
 	if visible:
@@ -51,7 +56,7 @@ func present(home: Dictionary) -> void:
 
 func _restore() -> void:
 	select(_confirmed)
-	text = "%s  ·  ур. %s" % [current.name, current.level]
+	text = "%s  ·  ур. %s" % [_caption, current.level]
 	if current.get("on_guard", false):
 		text += "  ·  караул"
 	elif not current.busy_reason.is_empty():
