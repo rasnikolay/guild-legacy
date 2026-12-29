@@ -75,7 +75,7 @@ fn карта_должна_показывать_условия_выдачи_во
 }
 
 #[test]
-fn прогноз_должен_описывать_каждую_вещь_по_каталогу_без_номера_и_отделки() {
+fn прогноз_должен_описывать_каждую_вещь_по_каталогу_без_номера() {
     let (_dir, mut s) = open(&initial());
     let view = chapters_view(&mut s);
     let mut rings = 0;
@@ -104,11 +104,17 @@ fn прогноз_должен_описывать_каждую_вещь_по_к�
                 assert_eq!(item["slot"], 12);
                 assert_eq!(item["kind"], "Кольцо");
             } else {
-                let old = crate::session::views::loot_name(spec);
-                assert_eq!(row["title"], old.replacen(" +", &format!(" · {stat} +"), 1));
                 assert_eq!(item["kind"], crate::names::slot_name(slot));
             }
-            assert_eq!(item["shape"], "");
+            if spec.property.is_none() {
+                assert_eq!(row["name"], item["kind"]);
+                assert_eq!(
+                    row["title"],
+                    format!("{} · {stat} +{}", drop_kind(slot), spec.base)
+                );
+                assert_eq!(item["shape"], "");
+                assert_eq!(item["effective_trait"], "");
+            }
             assert_eq!(item["color"], crate::gear::color(spec.quality));
             let quality = match spec.quality {
                 Quality::Gray => "Обычная",
@@ -148,23 +154,48 @@ fn прогноз_и_находка_должны_совпадать_со_сра�
 }
 
 #[test]
-fn находка_должна_получить_отделку_экземпляра_и_сохранить_свойство_прогноза() {
+fn прогноз_свойства_должен_совпасть_с_именем_рисунком_и_условием_выданной_вещи() {
     let mut s = initial();
-    for (n, property) in [
-        (130, "Урон +3 при двух и более врагах"),
-        (170, "Урон +4 по цели со щитом"),
-    ] {
+    for n in (10..=END).step_by(10) {
         let stage = Stage::new(n).unwrap();
-        let mut preview = entry(stage)["drops"][0]["item"].take();
-        assert_eq!(preview["property"], property);
-        let spec = stage.drops().next().unwrap().spec;
-        let grant = s.inventory.issue(spec).unwrap();
-        let item = s.inventory.item(grant.id).unwrap();
-        let shape = crate::names::shape(item);
-        assert!(!shape.is_empty());
-        preview["shape"] = shape.into();
-        assert_eq!(loot_row(item, stage, 1)["item"], preview);
+        for row in stage.drops().filter(|row| row.spec.property.is_some()) {
+            let preview = forecast(row);
+            let grant = s.inventory.issue(row.spec).unwrap();
+            let item = s.inventory.item(grant.id).unwrap();
+            let found = loot_row(item, stage, 2);
+            let (key, shape, condition) = match row.spec.property.unwrap() {
+                Property::Group(bonus) => ("group", "d", format!("Урон +{bonus} · Живы 2+ врага")),
+                Property::Shield(bonus) => {
+                    ("shield", "e", format!("Урон +{bonus} · У цели есть щит"))
+                }
+            };
+            assert_eq!(preview["name"], found["title"]);
+            assert_eq!(preview["item"], found["item"]);
+            assert_eq!(preview["item"]["property"], condition);
+            assert_eq!(preview["item"]["effective_trait"], key);
+            assert_eq!(preview["item"]["shape"], shape);
+            assert!(preview["title"].as_str().unwrap().contains(&condition));
+        }
     }
+}
+
+#[test]
+fn карточка_после_перековки_должна_показывать_текущее_свойство_и_силу() {
+    let mut s = initial();
+    let stage = Stage::new(130).unwrap();
+    let grant = s
+        .inventory
+        .issue(stage.drops().next().unwrap().spec)
+        .unwrap();
+    let changed = Item::restore_with_reforge(grant, 1, false, true).unwrap();
+    let row = loot_row(&changed, stage, 1);
+    let stats = guild_systems::stats::stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress);
+    let card = crate::gear::card(&changed, &stats, "", true, false);
+    assert_eq!(row["title"], card["name"]);
+    assert_eq!(row["item"]["shape"], card["shape"]);
+    assert_eq!(row["item"]["stat"], card["stat"]);
+    assert_eq!(row["item"]["effective_trait"], "shield");
+    assert_eq!(row["item"]["property"], "Урон +4 · У цели есть щит");
 }
 
 #[test]
@@ -194,7 +225,7 @@ fn повторный_просмотр_старая_команда_и_перез
         json!({"stage":10,"win":1,"item_id":item.id().get().to_string(),
         "title":crate::names::title(item),
         "item":{"slot":4,"kind":"Шлем","power":2,"stat":"Здоровье +2","quality":"Редкая",
-            "color":"#96caff","shape":"","property":""}})
+            "color":"#96caff","shape":"","property":"","effective_trait":""}})
     );
     let saved = s.state.clone();
     assert_eq!(saved.revision, ready().revision + 1);

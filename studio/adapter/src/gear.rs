@@ -104,6 +104,14 @@ pub(crate) fn stat(slot: Slot) -> &'static str {
     }
 }
 
+pub(crate) fn effect(property: Option<Property>) -> (String, &'static str) {
+    match property {
+        None => (String::new(), ""),
+        Some(Property::Group(n)) => (format!("Урон +{n}"), "Живы 2+ врага"),
+        Some(Property::Shield(n)) => (format!("Урон +{n}"), "У цели есть щит"),
+    }
+}
+
 pub(crate) fn card(item: &Item, current: &Stats, prefix: &str, stored: bool, forge: bool) -> Value {
     card_at(item, current, prefix, stored, forge, item.slot())
 }
@@ -124,11 +132,7 @@ pub(crate) fn card_at(
         Source::Legacy => "Из прежнего сохранения",
         Source::Route => "Награда за вылазку",
     };
-    let (effect, condition) = match item.effective_property() {
-        None => (String::new(), ""),
-        Some(Property::Group(n)) => (format!("Урон +{n}"), "Живы 2+ врага"),
-        Some(Property::Shield(n)) => (format!("Урон +{n}"), "У цели есть щит"),
-    };
+    let (effect, condition) = effect(item.effective_property());
     let change = current.compare_item_at(item, slot).ok();
     let (stat, metric, rows) = match slot.is_attack() {
         true => (

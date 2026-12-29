@@ -34,7 +34,18 @@ pub(crate) fn slot_name(slot: Slot) -> &'static str {
     }
 }
 
-fn labels(item: &Item) -> (&'static str, &'static str, &'static str) {
+type Labels = (&'static str, &'static str, &'static str);
+
+// Свойство уже определяет имя и форму. У остальных вариантов отделка
+// появится лишь после выдачи конкретного экземпляра.
+pub(crate) fn property_blade(property: Property) -> Labels {
+    match property {
+        Property::Group(_) => ("Волнорез", "Волнорез", "d"),
+        Property::Shield(_) => ("Клык бороны", "Клык", "e"),
+    }
+}
+
+fn labels(item: &Item) -> Labels {
     use ItemDef::{Blade, Boots, Chest, Gloves, LegacyBlade, StarterBlade};
     use Source::{Legacy, Route, Starter};
 
@@ -48,8 +59,7 @@ fn labels(item: &Item) -> (&'static str, &'static str, &'static str) {
             ("Широкий палаш", "Палаш", "c")
         }
         (LegacyBlade, Legacy | Route, None) => ("Узкий меч", "Меч", "b"),
-        (Blade, Route, Some(Property::Group(3))) => ("Волнорез", "Волнорез", "d"),
-        (Blade, Route, Some(Property::Shield(4))) => ("Клык бороны", "Клык", "e"),
+        (Blade, Route, Some(property)) => property_blade(property),
         (Blade, Route, None) if alternate => ("Отвес", "Отвес", "g"),
         (Blade, Route, None) => ("Аршин", "Аршин", "f"),
         (Chest, Route, None) if alternate => ("Кольчатый жилет", "Жилет", "i"),

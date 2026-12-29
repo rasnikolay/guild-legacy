@@ -4,9 +4,9 @@ use super::{Command, Page, STALE, Session, State, explain};
 use crate::arena::chapters::{self, fight};
 use guild_systems::{
     campaign::FOUNDER,
-    chapters::{COUNT, END, INVALID, Road, Stage, capacity},
+    chapters::{COUNT, Drop, END, INVALID, Road, Stage, capacity},
     ids::HeroId,
-    inventory::{IssuedItem, Item, ItemSpec, Location, Property, Quality, Slot},
+    inventory::{IssuedItem, Item, Location, Property, Quality, Slot},
     roster::company::{Change, RECRUITS},
 };
 use serde::Deserialize;
@@ -39,40 +39,64 @@ fn drop_kind(slot: Slot) -> &'static str {
     }
 }
 
-fn drop_stat(spec: ItemSpec) -> String {
-    format!("{} +{}", crate::gear::stat(spec.def.slot()), spec.base)
+#[derive(serde::Serialize)]
+struct DropItem {
+    slot: usize,
+    kind: &'static str,
+    power: u32,
+    stat: String,
+    quality: &'static str,
+    color: &'static str,
+    shape: &'static str,
+    property: String,
+    effective_trait: &'static str,
 }
 
-fn forecast_title(spec: ItemSpec) -> String {
-    let kind = match spec.def.slot() {
-        Slot::Boots => "Обувь",
-        slot => drop_kind(slot),
-    };
-    let mut title = format!("{kind} · {}", drop_stat(spec));
-    match spec.property {
-        Some(Property::Group(n)) => title.push_str(&format!(" · по группе +{n}")),
-        Some(Property::Shield(n)) => title.push_str(&format!(" · по щиту +{n}")),
-        None => (),
+fn drop_item(
+    slot: Slot,
+    power: u32,
+    quality: Quality,
+    property: Option<Property>,
+    shape: &'static str,
+) -> DropItem {
+    let (effect, condition) = crate::gear::effect(property);
+    DropItem {
+        slot: slot as usize,
+        kind: drop_kind(slot),
+        power,
+        stat: format!("{} +{power}", crate::gear::stat(slot)),
+        quality: match quality {
+            Quality::Gray => "Обычная",
+            Quality::Green => "Необычная",
+            Quality::Blue => "Редкая",
+        },
+        color: crate::gear::color(quality),
+        shape,
+        effective_trait: crate::smith::workshop::property_key(property),
+        property: if effect.is_empty() {
+            String::new()
+        } else {
+            format!("{effect} · {condition}")
+        },
     }
-    title
 }
 
-fn drop_item(spec: ItemSpec, shape: &str) -> Value {
+fn forecast(row: Drop) -> Value {
+    let spec = row.spec;
     let slot = spec.def.slot();
-    let quality = match spec.quality {
-        Quality::Gray => "Обычная",
-        Quality::Green => "Необычная",
-        Quality::Blue => "Редкая",
+    let (name, _, shape) = match (slot, spec.property) {
+        (Slot::Blade, Some(property)) => crate::names::property_blade(property),
+        _ => (drop_kind(slot), "", ""),
     };
-    let property = match spec.property {
-        Some(Property::Group(n)) => format!("Урон +{n} при двух и более врагах"),
-        Some(Property::Shield(n)) => format!("Урон +{n} по цели со щитом"),
-        None => String::new(),
-    };
+    let item = drop_item(slot, spec.base, spec.quality, spec.property, shape);
+    let mut title = format!("{name} · {}", item.stat);
+    if !item.property.is_empty() {
+        title.push('\n');
+        title.push_str(&item.property);
+    }
     json!({
-        "slot": slot as usize, "kind": drop_kind(slot), "power": spec.base, "stat": drop_stat(spec),
-        "quality": quality, "color": crate::gear::color(spec.quality),
-        "shape": shape, "property": property,
+        "title": title, "name": name, "item": item,
+        "first_pct": row.first_pct, "repeat_pct": row.repeat_pct,
     })
 }
 
@@ -80,7 +104,8 @@ fn loot_row(item: &Item, stage: Stage, win: u32) -> Value {
     json!({
         "item_id": item.id().get().to_string(), "title": crate::names::title(item),
         "stage": stage.number(), "win": win,
-        "item": drop_item(item.issued().spec, crate::names::shape(item)),
+        "item": drop_item(item.slot(), item.value(), item.issued().spec.quality,
+            item.effective_property(), crate::names::shape(item)),
     })
 }
 
@@ -133,16 +158,7 @@ fn battle(
 fn entry(stage: Stage) -> Value {
     let mut view = chapters::describe(stage);
     if stage.boss() {
-        let drops = stage.drops().map(|row| {
-            json!({
-                "title": forecast_title(row.spec),
-                // У будущей вещи ещё нет номера, от которого зависит отделка.
-                "item": drop_item(row.spec, ""),
-                "first_pct": row.first_pct,
-                "repeat_pct": row.repeat_pct,
-            })
-        });
-        view["drops"] = Value::Array(drops.collect());
+        view["drops"] = Value::Array(stage.drops().map(forecast).collect());
     }
     view
 }
