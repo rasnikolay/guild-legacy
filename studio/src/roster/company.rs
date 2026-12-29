@@ -37,6 +37,10 @@ pub const GUESTS: [Guest; 2] = [
 pub fn guest(id: u64) -> Option<Guest> {
     GUESTS.iter().copied().find(|g| g.id == id)
 }
+pub fn display_name(id: HeroId, saved: &str) -> &str {
+    guest(id.get()).map_or(saved, |guest| guest.name)
+}
+
 pub(crate) fn accepts_saved(id: HeroId, name: &str) -> bool {
     guest(id.get()).is_some_and(|g| g.saved == name)
 }

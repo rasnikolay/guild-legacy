@@ -123,7 +123,7 @@ impl Plan {
             let person = roster.hero(*hero).map_err(|_| BAD)?;
             locks
                 .guard(&s.inventory, Some(*hero), &[])
-                .map_err(|e| format!("{} · {e}", person.name))?;
+                .map_err(|e| format!("{} · {e}", super::display_name(person.id, &person.name)))?;
         }
         if !s.can_dispatch() {
             return Err("Нет места для новой отправки.".into());
@@ -143,9 +143,13 @@ impl Plan {
                     .find(|p| p.owner() == hero)
                     .ok_or(BAD)?;
                 let context = locks.context(hero);
-                let preview = pair
-                    .preview(preset, &s.inventory, context)
-                    .map_err(|e| format!("{} · {}", person.name, loadouts::message(e)))?;
+                let preview = pair.preview(preset, &s.inventory, context).map_err(|e| {
+                    format!(
+                        "{} · {}",
+                        super::display_name(person.id, &person.name),
+                        loadouts::message(e)
+                    )
+                })?;
                 if let Some(mode) = pair.mode(preset) {
                     pair.allowed(
                         &s.skills,
@@ -154,7 +158,9 @@ impl Plan {
                         preset,
                         mode,
                     )
-                    .map_err(|e| format!("{} · {e}", person.name))?;
+                    .map_err(|e| {
+                        format!("{} · {e}", super::display_name(person.id, &person.name))
+                    })?;
                 }
                 for id in pair.get(preset).slots.into_iter().flatten() {
                     if !ids.insert(id) {
@@ -251,7 +257,21 @@ mod tests {
     }
 
     #[test]
-    fn занятый_герой_должен_блокировать_связку_но_не_другую_группу() {
+    fn отказ_должен_показывать_текущую_подпись_участника() {
+        let (s, mut plan) = available();
+        let id = HeroId::new(2).unwrap();
+        plan.slots = [0, 0, 2, 0, 0].map(HeroId::new);
+        plan.choices.retain(|&hero, _| hero == id);
+        let (busy, _) = plan.prepare(&s, false).unwrap().dispatch(false).unwrap();
+        let name = super::super::guest(id.get()).unwrap().name;
+        for current in [false, true] {
+            let error = plan.prepare(&busy, current).err().unwrap();
+            assert!(error.starts_with(name));
+            assert!(plan.prepare(&s, current).is_ok());
+        }
+    }
+
+    fn available() -> (State, Plan) {
         let (mut s, mut p) = team();
         let reward = s
             .inventory
@@ -269,6 +289,12 @@ mod tests {
         s.trails.history = s.legacy_history().unwrap();
         s.sort_history = crate::sorting::History::new(1);
         p.route = 3;
+        (s, p)
+    }
+
+    #[test]
+    fn занятый_герой_должен_блокировать_связку_но_не_другую_группу() {
+        let (s, p) = available();
         let mut one = p.clone();
         one.slots = [1, 0, 0, 0, 0].map(HeroId::new);
         one.choices.retain(|&id, _| id == FOUNDER);
@@ -305,9 +331,12 @@ mod tests {
             loadouts::Loadouts::restore(owner, [set, Loadout::empty("Другой")], &s.inventory)
                 .unwrap();
         let before = s.clone();
-        assert!(p.prepare(&s, false).is_err());
+        let error = p.prepare(&s, false).err().unwrap();
+        assert!(error.starts_with(super::super::guest(owner.get()).unwrap().name));
         assert_eq!(s, before);
         assert_eq!(p.prepare(&s, true).unwrap().state().inventory, s.inventory);
+        s.inventory.unequip(FOUNDER, item.id).unwrap();
+        assert!(p.prepare(&s, false).is_ok());
     }
 
     #[test]
