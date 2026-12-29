@@ -437,6 +437,9 @@ func _settled(answer: Dictionary) -> void:
 		return
 	if _collections != null: _collections.needs_read = true
 	var waiting_shift: bool = page == "home" and not _shift.is_empty() and _after_settle.get("op") == "map"
+	var stale_exchange: bool = page == "map" and _after_settle.get("op") == "confirm" \
+		and snapshot.get("revision") != answer.home.get("revision") \
+		and $Map.confirming_exchange(_after_settle.get("key",""))
 	var before := snapshot
 	if waiting_shift:
 		_shift = Reports.refreshed_shift(snapshot,answer.home,_shift)
@@ -530,6 +533,9 @@ func _settled(answer: Dictionary) -> void:
 			return
 		if page == "map" and queued.op in ["opening","teams_preview"] and $Map._stale and $Map._party.teams.visible:
 			$Map.show_error("Зал завершён. Проверьте оба отряда и цели заново.")
+			return
+		if stale_exchange:
+			$Map.show_error("Обмен отменён. Вернитесь на карту и заново сравните вещи в отряде.")
 			return
 		if page == "map" and queued.op == "confirm" and $Map.confirming_teams():
 			$Map.show_error("Зал завершён. Вернитесь к отряду и проверьте оба состава заново.")
