@@ -20,7 +20,9 @@ var _held := {}
 var _hero_id := ""
 var _portrait := preload("res://r02/progress/portrait.gd").new(true, false, true)
 var _badge := preload("res://r02/insignia/role.gd").new()
+var _title := Label.new()
 var _rank := Label.new()
+var _roles := PackedStringArray()
 var _hint := Label.new()
 var _panel := Panel.new()
 var _has_text := false
@@ -30,8 +32,6 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	color = Color("#030912f7")
 	add_child(_panel)
-	_panel.position = Vector2(508, 76)
-	_panel.size = Vector2(724, 568)
 	var background := StyleBoxFlat.new()
 	background.bg_color = Color("#0c1c25")
 	background.border_color = Color("#718c94")
@@ -39,49 +39,30 @@ func _ready() -> void:
 	background.set_corner_radius_all(8)
 	_panel.add_theme_stylebox_override("panel", background)
 	mouse_filter = MOUSE_FILTER_STOP
-	for node: Control in [back, _portrait, heading, _badge, _rank, body, route, other, _hint, rename_founder]:
+	for node: Control in [back, _title, _portrait, heading, _badge, _rank, body, route, other, _hint, rename_founder]:
 		add_child(node)
-	back.position = Vector2(48, 36)
-	_portrait.position = Vector2(60, 126)
-	_portrait.scale = Vector2.ONE * 1.2
-	_badge.position = Vector2(60, 542)
-	_badge.size = Vector2(40, 40)
-	_rank.position = Vector2(112, 542)
-	_rank.size = Vector2(356, 40)
-	_hint.position.x = 540
-	_hint.size = Vector2(660, 32)
+	_title.text = "Герой и цель"
+	GuildUI.label(_title, "title")
+	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for label: Label in [_rank, _hint]:
 		GuildUI.label(label, "body")
 		label.clip_text = true
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.add_theme_color_override("font_color", Color("#e6c488"))
-	back.size = Vector2(48, 44)
 	back.text = "←"
 	back.accessibility_name = "Вернуться во двор"
 	back.tooltip_text = "Во двор · Esc"
 	back.pressed.connect(close)
-	rename_founder.position = Vector2(60, 606)
-	rename_founder.size = Vector2(408, 76)
 	rename_founder.text = "Сменить имя основателя"
 	GuildUI.button(rename_founder, "secondary")
-	rename_founder.add_theme_font_size_override("font_size", 26)
-	heading.position = Vector2(60, 484)
-	heading.size = Vector2(408, 52)
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	heading.clip_text = true
 	heading.mouse_filter = MOUSE_FILTER_PASS
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	body.position = Vector2(540, 108)
-	body.size = Vector2(660, 412)
 	body.focus_mode = FOCUS_ALL
-	body.add_theme_font_size_override("normal_font_size", 20)
-	body.add_theme_constant_override("line_separation", 6)
-	route.position = Vector2(540, 548)
-	route.size = Vector2(660, 58)
 	route.text = "Показать цель на карте"
 	route.tooltip_text = "Проверить маршрут и выбрать отряд. Отправка отдельно."
-	other.position = Vector2(876, 548)
-	other.size = Vector2(324, 58)
 	for button: Button in [route, other]:
 		button.clip_text = true
 		button.button_down.connect(_remember.bind(button))
@@ -89,6 +70,7 @@ func _ready() -> void:
 	GuildUI.button(back, "back")
 	GuildUI.label(heading, "title")
 	GuildUI.button(other, "secondary")
+	get_viewport().size_changed.connect(_arrange, CONNECT_DEFERRED)
 	hide()
 
 
@@ -217,10 +199,7 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	var origin := help_origin(account) if available and chapter == account.get("briefing") and _hero_id == account.get("hero_id") else {}
 	_portrait.present(account, _hero_id)
 	_badge.present(null)
-	_rank.text = ""
-	heading.position.y = 484 if _portrait.visible else 304
-	_rank.position.y = heading.position.y + 58
-	_badge.position.y = _rank.position.y
+	_roles.clear()
 	rename_founder.visible = available and account.has_all(["founder", "founder_id", "campaign_id", "revision"]) \
 		and not account.get("storage_hold", false) and not account.get("away_pending", false)
 	if rename_founder.visible:
@@ -245,7 +224,7 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	if person.get("role") is Dictionary:
 		var role: Dictionary = person.role
 		_badge.present(role.get("id"))
-		_rank.text = role.guild_role + "   ·   " + role.title
+		_roles = PackedStringArray([role.guild_role, role.title])
 		var text: String = role.effect
 		if not role.active_specialty.is_empty():
 			text += "\nСпециализация · " + role.active_specialty
@@ -259,8 +238,6 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	var paths: Array = chapter.get("routes", [])
 	var actions := lessons(chapter)
 	var dual := not origin.is_empty() or (actions.size() == 2 if not actions.is_empty() else paths.size() == 2)
-	route.size.x = 324 if dual else 660
-	route.add_theme_font_size_override("font_size", 17 if dual else 21)
 	GuildUI.button(route, "secondary" if dual else "primary")
 	if not origin.is_empty():
 		for id in HELP:
@@ -293,7 +270,6 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	_hint.text = "Сначала условия и цена. Оплата отдельно." if not actions.is_empty() else "На карте выберете отряд. Отправка отдельно."
 	if not origin.is_empty():
 		_hint.text = "Бесплатная смена только для героя №%s. Подтверждение отдельно." % _hero_id
-	body.size.y = 402 if route.visible else 496
 	_arrange()
 	_arrange.call_deferred()
 	body.get_v_scroll_bar().value = 0.0 if changed_hero else scroll
@@ -311,18 +287,74 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 		back.grab_focus()
 
 
+func _place(node: Control, rect: Rect2, points := 0) -> void:
+	if points > 0:
+		node.add_theme_font_size_override("normal_font_size" if node is RichTextLabel else "font_size", points)
+	node.position = rect.position
+	node.size = rect.size
+
+
+func _identity(small: bool, points: int) -> void:
+	_title.visible = small
+	if small:
+		_place(_title, Rect2(124, 18, 352, 76), points + 4)
+	_place(back, Rect2(24, 18, 80, 76) if small else Rect2(48, 36, 48, 44))
+	_portrait.position = Vector2(62, 108) if small else Vector2(60, 126)
+	_portrait.scale = Vector2.ONE * (1.1 if small else 1.2)
+	var y := (434 if small else 484) if _portrait.visible else 304
+	_place(heading, Rect2(24, y, 452, 56) if small else Rect2(60, y, 408, 52), points + 2 if small else 26)
+	_rank.text = ("\n" if small else "   ·   ").join(_roles)
+	_place(_badge, Rect2(24, y+80, 60, 60) if small else Rect2(60, y+58, 40, 40))
+	_place(_rank, Rect2(98, y+60, 378, 102) if small else Rect2(112, y+58, 356, 40), points)
+	_place(rename_founder, Rect2(24, 610, 452, 86) if small else Rect2(60, 606, 408, 76), points if small else 26)
+
+
 func _arrange() -> void:
-	if not visible:
+	if not is_visible_in_tree():
 		return
-	var limit := 402 if route.visible else (464 if _hint.visible else 496)
+	# Размеры двора остаются 1280 × 720, даже когда окно вписывает их в 740 × 416.
+	var pixel := get_viewport().get_final_transform().get_scale().y
+	var small := pixel < 1.0
+	var zoom := clampf(get_window().content_scale_factor, 1.0, 1.25)
+	var points := ceili(lerpf(16, 18, (zoom - 1) * 4) / maxf(pixel, 416.0 / 720.0)) if small else 17
+	_identity(small, points)
+	var x := 526 if small else 540
+	var top := 46 if small else 108
+	var width := 708 if small else 660
+	var button_height := 80 if small else 58
+	var button_font := points if small or other.visible else 21
+	var split := (width - 12) / 2.0
+	var stack := false
+	for button: Button in [route, other]:
+		button.add_theme_font_size_override("font_size", button_font)
+		if other.visible:
+			var length := button.get_theme_font("font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT,-1, button_font).x
+			stack = stack or length + button.get_theme_stylebox("normal").get_minimum_size().x > split
+	_place(_hint, Rect2(x, 0, width, 0), points)
+	var lines := _hint.get_line_count()
+	_hint.size.y = maxf(32, lines * _hint.get_line_height() + (lines - 1) * _hint.get_theme_constant("line_spacing"))
+	var actions := button_height + (button_height + 12 if stack else 0)
+	var limit := 628 if small else (526 if route.visible else 496)
+	if route.visible or _hint.visible:
+		limit -= 24
+	if route.visible:
+		limit -= actions + 10
+	if _hint.visible:
+		limit -= int(_hint.size.y)
+	body.add_theme_constant_override("line_separation", 4 if small else 6)
+	_place(body, Rect2(x, top, width, limit), maxi(points, 20))
 	var height := clampi(body.get_content_height() + 2, 32, limit)
 	body.tooltip_text = "Page Up / Page Down · прокрутить" if body.get_content_height() > height else ""
 	body.size.y = height
-	route.position.y = body.position.y + height + 24
-	other.position.y = route.position.y
-	_hint.position.y = route.position.y + route.size.y + 10 if route.visible else route.position.y
-	var bottom := _hint.position.y + _hint.size.y if _hint.visible else body.position.y + height
-	_panel.size.y = bottom + 24 - _panel.position.y
+	var next_y := top + height + 24
+	var button_width := split if other.visible and not stack else float(width)
+	_place(route, Rect2(x, next_y, button_width, button_height))
+	var offset := Vector2(0, button_height + 12) if stack else Vector2(split + 12, 0)
+	_place(other, Rect2(route.position + offset, route.size))
+	_hint.position.y = next_y + (actions + 10 if route.visible else 0)
+	var bottom: float = _hint.get_rect().end.y if _hint.visible else top + height
+	_panel.position = Vector2(504, 22) if small else Vector2(508, 76)
+	_panel.size = Vector2(752 if small else 724, bottom + 24 - _panel.position.y)
 	preload("res://studio/navigation.gd").link([[back], [body], [route, other], [rename_founder]])
 
 

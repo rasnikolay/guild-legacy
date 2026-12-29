@@ -483,6 +483,8 @@ func _show_briefing() -> void:
 	reports.hide()
 	_focus_name = "about"
 	_briefing.open(_person_name, _person, _chapter, true, _account)
+	# При F2 указатель неподвижен. Снимаем наведение и таймер подсказки двора.
+	get_viewport().update_mouse_cursor_state()
 
 
 func _notification(what: int) -> void:
