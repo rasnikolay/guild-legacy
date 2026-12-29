@@ -9,23 +9,11 @@ const LEFT := [4,10,1,6,9,2,5,3]
 const RIGHT := [7,11,0,8,12,13,14,15]
 const UI := preload("res://studio/design/ui.gd")
 
-# У портрета в развитии фон тянется до края окна. Между ячейками
-# плавно гасим его у краёв, чтобы не осталось прямоугольного шва.
-class Face extends "res://r02/progress/personal_art.gd":
-	func _draw() -> void:
-		super()
-		var shade := Color(SHADE,0)
-		var edge := size.x*0.075
-		for x in [0.0,size.x]:
-			var end: float = edge if x == 0 else size.x-edge
-			draw_polygon(PackedVector2Array([Vector2(x,0),Vector2(end,0),Vector2(end,size.y),Vector2(x,size.y)]),
-				PackedColorArray([SHADE,shade,shade,SHADE]))
-		draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(size.x,0),Vector2(size.x,edge),Vector2(0,edge)]),
-			PackedColorArray([SHADE,SHADE,shade,shade]))
+const Face := preload("res://actors/portraits/standing.gd")
 
 
-# У известных героев тот же портрет, что в развитии. При отсутствии
-# миниатюры используем собственную фигуру двора с надетыми вещами.
+# Ростовая иллюстрация и миниатюра в списке используют один ID.
+# Если иллюстрации нет, остаётся фигура двора с надетыми вещами.
 class DressingRoom extends "res://r02/progress/portrait.gd":
 	var face := Face.new()
 
@@ -41,15 +29,15 @@ class DressingRoom extends "res://r02/progress/portrait.gd":
 	func arrange(small: bool, zoom: float) -> void:
 		position = Vector2(0,70)
 		size = Vector2(331,700) if small else Vector2(470,650)
-		face.position = Vector2(66,120) if small else Vector2(78,66)
-		face.size = Vector2(199,288) if small else Vector2(314,414)
+		face.position = Vector2(50,9) if small else Vector2(74,5)
+		face.size = Vector2(231,344) if small else Vector2(322,434)
 		var frame: Control = _figure.get_parent()
 		frame.position = Vector2.ZERO
 		frame.size = size
 		_figure.position = Vector2(145,311) if small else Vector2(220,350)
 		_figure.scale = Vector2.ONE * (1.85 if small else 3.05)
-		_name.position = Vector2(face.position.x,303 if small else 372)
-		_name.size = Vector2(face.size.x,35 if small else 48)
+		_name.position = Vector2(71,351) if small else Vector2(80,433)
+		_name.size = Vector2(189,35) if small else Vector2(310,44)
 		_name.add_theme_font_size_override("font_size",roundi((23 if small else 32)*zoom))
 		_rank.position = Vector2(face.position.x,_name.position.y+_name.size.y)
 		_rank.size = Vector2(_name.size.x,28)

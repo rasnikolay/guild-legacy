@@ -1,16 +1,16 @@
 extends Node2D
 
-const Knight := preload("res://r02/field/knight/actor.gd")
+const Resident := preload("res://places/a/resident.gd")
 const Company := preload("res://r02/insignia/company.gd")
 const Yard := preload("res://places/a/yard.gd")
-const PLACES := [Vector2(854, 472), Vector2(765, 377), Vector2(994, 478)]
+const PLACES := [Vector2(854, 472), Vector2(765, 377), Vector2(957, 447)]
 const FORECOURT := [Vector2(-188, 6), Vector2(0, -18), Vector2(188, -5)]
 const DIRECTIONS: Array[Vector2] = [Vector2(-0.74, 0.62), Vector2(0.78, 0.62), Vector2(0.65, 0.76)]
 const SIZES := [1.95, 1.48, 1.64]
 const INK := Color("#121625")
 const WALK := 1.34
 const TRAIL := 1.8
-var _figures: Array[Knight] = []
+var _figures: Array[Resident] = []
 var _free: Dictionary[String, bool] = {}
 var _rows: Array = []
 var _placements: Dictionary[String, int] = {}
@@ -38,7 +38,7 @@ func _place(index: int) -> Vector2:
 func _ready() -> void:
 	y_sort_enabled = true
 	for i in PLACES.size():
-		var figure := Knight.new()
+		var figure := Resident.new()
 		figure.scale = Vector2.ONE * float(SIZES[i])
 		figure.identify(i, i == 1)
 		figure.tailored = true
@@ -104,8 +104,7 @@ func present(rows: Array, reset: bool, seconds: float, selected: Variant = null)
 		if (capacity is int or capacity is float) and (capacity == 1 or capacity == 2):
 			_brace_capacity[i] = int(capacity)
 		var figure := _figures[i]
-		figure.wear_snapshot(row.get("equipment", {}))
-		figure.show()
+		figure.show_member(id,row.get("equipment",{}))
 	_free = next
 	queue_redraw()
 	_focus_member(selected)
@@ -214,7 +213,8 @@ func _draw() -> void:
 			_tracks(i, _time - _departures[i])
 
 
-func _glint(figure: Knight, strength: float) -> void:
+func _glint(figure: Resident, strength: float) -> void:
+	if figure.blade_base()==figure.blade_tip(): return
 	# Broken reflections follow the actual mirrored blade in Knight.cast_on.
 	var mirror := figure.scale * Vector2(1.0, -0.62)
 	var start := figure.position + mirror * figure.blade_base()
