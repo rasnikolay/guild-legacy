@@ -92,6 +92,7 @@ pub(super) enum Preview {
 pub(super) struct View {
     pub session: u64,
     pub current_id: String,
+    pub unconfirmed: bool,
     pub slots: Vec<Row>,
     pub guild: String,
     pub founder: String,
@@ -116,11 +117,17 @@ pub(super) struct Session {
     fail_next_selection: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Write {
+    Confirmed,
+    VisibleUnconfirmed,
+}
+
 impl Session {
     pub async fn execute(&mut self, command: Command) -> Result<View, &'static str> {
         // Any other operation, including a failed one, retires the previous dialog.
         let previous = self.preview.take();
-        let prepare = matches!(command, Command::Begin | Command::Finish { .. });
+        let prepare = matches!(command, Command::Begin);
         match command {
             Command::Invalid => return Err("Проверьте параметры запроса и путь к файлу."),
             Command::Init(root) => {
@@ -181,12 +188,16 @@ impl Session {
                 if self.ticket() != Some(ticket) {
                     return Err("Результат устарел. Откройте текущую встречу заново.");
                 }
-                self.commit(CampaignCommand::FinishEncounter {
-                    point: ticket.point,
-                    outcome,
-                    steps,
-                })
-                .await?;
+                let status = self
+                    .commit(CampaignCommand::FinishEncounter {
+                        point: ticket.point,
+                        outcome,
+                        steps,
+                    })
+                    .await?;
+                let mut view = self.view(true)?;
+                view.unconfirmed = status == Write::VisibleUnconfirmed;
+                return Ok(view);
             }
             Command::Export(key, path) => {
                 if let Some((id, loaded)) = &self.current
@@ -359,7 +370,10 @@ impl Session {
             .check_expedition_capacity()
             .map_err(message)?;
         if base.snapshot().campaign().expedition().active().is_none() {
-            return self.commit(CampaignCommand::BeginExpedition).await;
+            return self
+                .commit(CampaignCommand::BeginExpedition)
+                .await
+                .map(|_| ());
         }
         check_revisions(base.snapshot(), None)?;
         // A resume has no write to detect a missing or changed checkpoint.
@@ -372,7 +386,17 @@ impl Session {
         Ok(())
     }
 
-    async fn commit(&mut self, command: CampaignCommand) -> Result<(), &'static str> {
+    async fn commit(&mut self, command: CampaignCommand) -> Result<Write, &'static str> {
+        let id = self.current.as_ref().ok_or("Сначала откройте кампанию.")?.0;
+        self.commit_to(&mut LocalSlot::new(&self.root, id), command)
+            .await
+    }
+
+    async fn commit_to(
+        &mut self,
+        slot: &mut impl guild_profiles::Slot,
+        command: CampaignCommand,
+    ) -> Result<Write, &'static str> {
         let (id, base) = self.current.as_ref().ok_or("Сначала откройте кампанию.")?;
         let id = *id;
         check_revisions(base.snapshot(), Some(&command))?;
@@ -383,23 +407,40 @@ impl Session {
                 .check_expedition_after_equip(*id)
                 .map_err(message)?;
         }
-        let mut slot = LocalSlot::new(&self.root, id);
-        match advance(&mut slot, base, command).await {
+        match advance(slot, base, command.clone()).await {
             Ok(next) => {
                 self.update_row(id, &next)?;
                 self.current = Some((id, next));
-                Ok(())
+                Ok(Write::Confirmed)
             }
             Err(error @ (StoreError::Conflict | StoreError::Unconfirmed(_))) => {
-                self.current = None;
                 self.generation = next_generation();
-                if let Ok(Some(value)) = load(&mut slot).await {
-                    self.update_row(id, &value)?;
-                    if !value.requires_copy() {
-                        self.current = Some((id, value));
+                let Some((_, before)) = self.current.take() else {
+                    return Err(message(error));
+                };
+                let Ok(Some(value)) = load(slot).await else {
+                    return Err(message(error));
+                };
+                self.update_row(id, &value)?;
+                let result = if matches!(error, StoreError::Conflict) {
+                    Err(message(error))
+                } else if before.same_source(&value) {
+                    Err("На диске осталась прежняя запись. Откройте её заново.")
+                } else if before.shows_transition(command.clone(), &value) {
+                    if matches!(command, CampaignCommand::FinishEncounter { .. })
+                        && value.snapshot().campaign().expedition().active().is_none()
+                    {
+                        Ok(Write::VisibleUnconfirmed)
+                    } else {
+                        Err("Новая запись видна, сохранность не подтверждена. Откройте её заново.")
                     }
+                } else {
+                    Err(message(StoreError::Conflict))
+                };
+                if !value.requires_copy() {
+                    self.current = Some((id, value));
                 }
-                Err(message(error))
+                result
             }
             Err(error) => Err(message(error)),
         }
@@ -544,6 +585,7 @@ mod tests {
             .block_on(test(catalog.0.clone()));
     }
 
+    mod interrupted;
     mod limits;
     mod source;
 

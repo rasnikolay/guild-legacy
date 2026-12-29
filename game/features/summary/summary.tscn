@@ -165,6 +165,14 @@ theme_override_fonts/font = SubResource("Serif")
 theme_override_font_sizes/font_size = 46
 horizontal_alignment = 1
 
+[node name="WriteWarning" type="Label" parent="Center/Frame/Rows/Header"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"Caption"
+text = "Итог виден в файле. Сохранность записи не подтверждена."
+horizontal_alignment = 1
+
 [node name="Time" type="HBoxContainer" parent="Center/Frame/Rows"]
 layout_mode = 2
 theme_override_constants/separation = 0

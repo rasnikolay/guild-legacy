@@ -92,6 +92,7 @@ func _process(_delta: float) -> void:
 		_battle.get_node("Interface").hide()
 		var result: Dictionary = reply.last.duplicate()
 		result.previous_ticks = previous
+		result.write_unconfirmed = reply.get("write_unconfirmed", false)
 		_summary.present(result)
 
 

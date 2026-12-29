@@ -28,6 +28,7 @@ func present(data: Dictionary) -> void:
 	if not is_node_ready():
 		await ready
 	var victory: bool = data["victory"]
+	%WriteWarning.visible = data.get("write_unconfirmed", false)
 	%Emblem.texture = VICTORY if victory else DEFEAT
 	%Title.text = "Победа" if victory else "Поражение"
 	%Title.modulate = GOLD if victory else LOSS

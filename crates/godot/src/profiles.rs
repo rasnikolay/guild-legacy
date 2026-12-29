@@ -102,6 +102,9 @@ fn present(view: View) -> VarDictionary {
         "equipped" => &equipped,
         "storage" => &storage,
     };
+    if view.unconfirmed {
+        result.set("write_unconfirmed", true);
+    }
     if let Some(preview) = view.preview {
         let fields = match preview {
             Preview::Save(row) => slot(&row),

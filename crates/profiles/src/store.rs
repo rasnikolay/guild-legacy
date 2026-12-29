@@ -56,6 +56,17 @@ impl Loaded {
         self.slot == other.slot && self.original == other.original
     }
 
+    /// A matching replacement is visible, but a failed directory sync still
+    /// leaves its durability unknown. Never infer success from a revision alone.
+    pub fn shows_transition(&self, command: CampaignCommand, actual: &Self) -> bool {
+        self.slot == actual.slot
+            && !self.requires_copy()
+            && self
+                .snapshot
+                .advance(command)
+                .is_ok_and(|next| next.encode().as_slice() == actual.original.as_ref())
+    }
+
     pub fn snapshot(&self) -> &Snapshot {
         &self.snapshot
     }
