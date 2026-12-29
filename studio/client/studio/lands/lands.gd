@@ -20,6 +20,7 @@ var _jobs := UI.button("Заказы")
 var _board: GuildOrders
 var _wallet := {}
 var _job := -1
+var _job_count := 1
 var _stock := Stock.new()
 var _map := Landscape.new()
 var _dock := BoxContainer.new()
@@ -207,9 +208,10 @@ func sync_after_run(home: Dictionary) -> bool:
 		close = _dialog.close_button.has_focus()
 	# После нажатия «Сдать заказ» окно уже закрыто, а приказ ещё в очереди.
 	# Обычный обзор обновляем на месте, чтобы следующий зал не сбил фокус.
-	var interrupted := _pending == "fulfill"
+	var interrupted := _pending in ["fulfill", "fulfill_batch"]
 	if is_instance_valid(_board) and is_instance_valid(_board.confirmation):
 		interrupted = true
+		_job_count = _board.quantity
 		_board.close()
 		_after_refresh = Destination.JOBS
 	elif is_instance_valid(_dialog) or not _pending.is_empty():
@@ -241,10 +243,16 @@ func receive(answer: Dictionary) -> bool:
 	var fresh: bool = data.get("key") is String and data.get("revision") is String \
 		and data.get("plots") is Array and data.plots.size() == Stock.KEYS.size()
 	var ok: bool = answer.get("ok", false) and fresh
-	_alert.get_parent().visible = not ok
+	# При отказе всей партии адаптер возвращает новый ключ и остатки.
+	# Повторное чтение снова сменило бы ключ. Возвращаемся к выбору.
+	var rejected: bool = not ok and phase == "fulfill_batch" and fresh and not data.has("error") \
+		and home.get("campaign_id", "") == _campaign and data.key != _data.key \
+		and GuildOrders.available(data) and home.get("gold") is String and home.get("metal") is String
+	var usable := ok or rejected
+	_alert.get_parent().visible = not usable
 	for button in [_improve, _recall, _guard]:
-		button.disabled = not ok
-	if not ok:
+		button.disabled = not usable
+	if not usable:
 		_warning.text = answer.get("error", data.get("error", "Не удалось обновить земли."))
 	if fresh:
 		var campaign: String = home.get("campaign_id", "")
@@ -264,8 +272,8 @@ func receive(answer: Dictionary) -> bool:
 		if not _jobs.visible: _clear_jobs()
 		_fit()
 		_render()
-	_jobs.disabled = not ok
-	if not ok:
+	_jobs.disabled = not usable
+	if not usable:
 		if is_instance_valid(_board): _board.close()
 		_retry.grab_focus()
 		return true
@@ -274,8 +282,10 @@ func receive(answer: Dictionary) -> bool:
 		_schedule()
 		return true
 	match phase:
-		"fulfill":
-			_open_jobs(true)
+		"fulfill", "fulfill_batch":
+			_open_jobs(ok)
+			if rejected:
+				_board.explain_rejection(answer.get("error", "Проверьте количество и цену заново."))
 			return true
 		"retry":
 			if _active == Destination.JOBS and _jobs.visible:
@@ -360,6 +370,7 @@ func _clear_jobs() -> void:
 	_jobs.hide()
 	_wallet = {}
 	_job = -1
+	_job_count = 1
 
 func _open_jobs(delivered := false) -> void:
 	if not _jobs.visible or _jobs.disabled: return
@@ -367,7 +378,8 @@ func _open_jobs(delivered := false) -> void:
 	_board.closed.connect(_jobs_closed)
 	_board.resumed.connect(_schedule)
 	_board.fulfilled.connect(_fulfill)
-	_board.present(_area, _jobs, _data, _wallet, _job, delivered)
+	_board.present(_area, _jobs, _data, _wallet, _job, delivered, _job_count)
+	_job_count = 1
 	_schedule()
 
 func _jobs_closed() -> void:
@@ -376,9 +388,13 @@ func _jobs_closed() -> void:
 	if not _warning.is_visible_in_tree(): _active = Destination.NONE
 	_schedule()
 
-func _fulfill(index: int) -> void:
+func _fulfill(index: int, count: int) -> void:
 	_active = Destination.JOBS
-	_write({"action":"fulfill", "index":index})
+	_job_count = count
+	var order := {"action":"fulfill", "index":index}
+	if count > 1:
+		order = {"action":"fulfill_batch", "index":index, "count":count}
+	_write(order)
 
 func _navigate(destination: Destination) -> void:
 	if not is_visible_in_tree() or is_instance_valid(_dialog) or is_instance_valid(_board): return

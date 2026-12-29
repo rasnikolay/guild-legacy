@@ -20,6 +20,7 @@ func _run() -> void:
 			await _interrupt()
 			_rejected()
 			_retry_on_map()
+			await _batch_conflict()
 			_finish()
 			screen.free()
 	if not failed: print("GL_LAND_ORDERS_ROUTE_OK")
@@ -105,12 +106,14 @@ func _interruption_message() -> void:
 	_check(board.scroll.get_v_scroll_bar().max_value <= board.scroll.size.y + 1,
 		"Пояснение и все действия должны помещаться без прокрутки")
 
-func _send_once() -> Dictionary:
+func _send_once(count := 1) -> Dictionary:
 	screen._board.action.pressed.emit()
 	var confirm := screen._board.confirmation.action
 	confirm.pressed.emit()
 	confirm.pressed.emit()
-	_check(requests.size() == 1 and requests[0].order == {"action":"fulfill", "index":1},
+	var expected := {"action":"fulfill", "index":1}
+	if count > 1: expected = {"action":"fulfill_batch", "index":1, "count":count}
+	_check(requests.size() == 1 and requests[0].order == expected,
 		"Двойное подтверждение должно породить один приказ")
 	return requests.pop_front()
 
@@ -150,6 +153,41 @@ func _retry_on_map() -> void:
 	_check(not is_instance_valid(screen._board) and requests.is_empty(),
 		"Повтор чтения с карты не должен открывать закрытые заказы")
 	screen._jobs.pressed.emit()
+
+func _batch_conflict() -> void:
+	var stock := Cases.batches()
+	stock.key = "warehouse"
+	screen.sync_after_run(_home(stock))
+	_key(KEY_END)
+	_check(_send_once(95).key == stock.key, "Один приказ на выбранное количество")
+	stock = stock.duplicate(true)
+	stock.key = "run"
+	screen.sync_after_run(_home(stock))
+	await _interruption_message()
+	_check(requests.is_empty() and screen._board.quantity == 95, "После похода остаётся только выбор количества")
+	_check(_send_once(95).key == "run", "Новая проверка использует свежий ключ")
+	var smaller := Cases.batches(2)
+	smaller.key = "short"
+	_receive(smaller, false)
+	await _interruption_message()
+	_check(requests.is_empty() and screen._board.quantity == 1 and screen._board._maximum.visible,
+		"Отказ без частичной сдачи возвращает к свежему запасу")
+	_key(KEY_PLUS)
+	_check(_send_once(2).key == "short", "После отказа новое количество подтверждается отдельно")
+	var paid := Cases.batches(2)
+	paid.key = "paid"
+	paid.orders[1].completed = "2"
+	_receive(paid)
+	await _stage("Партия сдана")
+	var message := screen._board._notice
+	_check(message.is_visible_in_tree() and message.text.contains("Золото +18") and screen._board.quantity == 1,
+		"Результат показывает всю выплату, следующий выбор начинается с одного")
+	paid = paid.duplicate(true)
+	paid.key = "later"
+	var home := _home(paid)
+	home.gold = "57"
+	screen.sync_after_run(home)
+	_check(message.is_visible_in_tree() and requests.is_empty(), "Фоновый доход не должен скрывать результат")
 
 func _finish() -> void:
 	_send_once()

@@ -4,6 +4,7 @@ extends "res://verification/lands_entry.gd"
 # Папка с единственной меткой .gl-test проверяется в desktop_entry.gd.
 var commands: Array[Dictionary] = []
 var ticks := 0
+var count := 1
 
 func _run() -> void:
 	var home := OS.get_environment("HOME")
@@ -17,6 +18,10 @@ func _run() -> void:
 	screen = game._lands
 	bar = game.get_node("Home")._ledger.bar
 	if not await _prepare_orders(archive): return
+	if screen._data.orders[1].has("max_count"):
+		count = int(screen._data.orders[1].max_count)
+		if not _check(count > 1, "для проверки нужен запас на партию"): return
+		_key(KEY_END)
 	root.content_scale_factor = 1.25
 	screen.requested.connect(func(request): commands.append(request))
 	screen._timer.timeout.connect(func(): ticks += 1)
@@ -80,7 +85,9 @@ func _interrupted(queued: bool) -> bool:
 	if not _check(game.pending == "settle" and commands.is_empty(), "ожидание расчёта без чтения"): return false
 	if queued:
 		_key(KEY_ENTER)
-		if not _check(game._after_settle.get("order") == {"action":"fulfill", "index":1},
+		var expected := {"action":"fulfill", "index":1}
+		if count > 1: expected = {"action":"fulfill_batch", "index":1, "count":count}
+		if not _check(game._after_settle.get("order") == expected,
 				"сдача должна ожидать ответа в очереди"): return false
 		commands.clear()
 	game.set_process(true)
@@ -105,7 +112,8 @@ func _layout(width: int, factor: float) -> bool:
 	var board := screen._board
 	if not _check(screen.size.is_equal_approx(Vector2(root.size) / factor), "размер холста карты"): return false
 	if not _check(is_instance_valid(board) and not is_instance_valid(board.confirmation)
-			and board.selected == 1 and board.choices[1].has_focus(), "выбор и фокус после расчёта"): return false
+			and board.selected == 1 and board.quantity == count and board.choices[1].has_focus(),
+			"выбор, количество и фокус после расчёта"): return false
 	var hint := board._recheck
 	return _check(hint.is_visible_in_tree() and hint.text.contains("Зал завершён") and hint.text.contains("Заказ не сдан")
 			and hint.text.contains("Проверьте") and board.scroll.get_global_rect().encloses(hint.get_global_rect())
@@ -117,11 +125,11 @@ func _explained(previous: Dictionary) -> bool:
 			if not await _layout(width, factor): return false
 	var stock: String = game.snapshot.lands.plots[PLOT].stock
 	var cost: String = game.snapshot.lands.orders[1].cost[PLOT]
-	var rest := "Останется " + Lands.Stock.amount(str(int(stock) - int(cost)))
+	var rest := "Останется " + Lands.Stock.amount(str(int(stock) - int(cost) * count))
 	var labels := screen._board._details.find_children("*", "Label", true, false)
 	if not _check(labels.any(func(label): return label.is_visible_in_tree() and label.text == rest),
 			"остаток по текущему запасу караула"): return false
-	print("GL_LAND_ORDERS_ACK ", previous.revision, " -> ", screen._data.revision)
+	print("GL_LAND_ORDERS_ACK ", previous.revision, " -> ", screen._data.revision, " x", count)
 	return _check(previous.revision != screen._data.revision and screen._data.key == game.snapshot.lands.key
 		and screen._data.orders[1].completed == previous.orders[1].completed
 		and screen._data.plots[0].stock == previous.plots[0].stock, "свежий снимок без списания")
@@ -133,6 +141,6 @@ func _submit_again() -> bool:
 	_key(KEY_ENTER)
 	if not await _page("home"): return false
 	return _check(commands.size() == 1 and commands[0].key == previous.key and commands[0].revision == previous.revision
-		and int(screen._data.orders[1].completed) == int(previous.orders[1].completed) + 1
+		and int(screen._data.orders[1].completed) == int(previous.orders[1].completed) + count
 		and screen._board._notice.is_visible_in_tree() and not screen._board._recheck.visible,
 		"только новое подтверждение должно сдать заказ ровно один раз")

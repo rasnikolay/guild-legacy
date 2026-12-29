@@ -5,15 +5,21 @@ const Stock := preload("stock.gd")
 const Icons := preload("../desktop/resources/icons.gd")
 const Ledger := preload("../desktop/ledger.gd")
 
-signal fulfilled(index: int)
+signal fulfilled(index: int, count: int)
 signal resumed
 
 var selected := -1
+var quantity := 1
 var choices := {}
 var confirmation: Sheet
 var refreshing := false
 var _review_after_read := false
 var _grid := GridContainer.new()
+var _picker := UI.row(UI.TIGHT)
+var _less := UI.button("−")
+var _more := UI.button("+")
+var _amount := UI.label("", "number")
+var _maximum := UI.button("Максимум")
 var _details := UI.column(UI.TIGHT)
 var _notice := UI.paragraph("", "text", UI.GOOD)
 var _recheck := UI.paragraph("", "text", UI.GOLD)
@@ -41,11 +47,28 @@ static func available(data: Dictionary) -> bool:
 static func _currency(order: Dictionary) -> String:
 	return "gold" if order.gold != "0" else "metal"
 
-static func _reward(order: Dictionary) -> String:
-	var key := _currency(order)
-	return "%s +%s" % [Ledger.NAMES[key], Stock.amount(order[key])]
+static func _max_count(order: Dictionary) -> int:
+	if not order.can_fulfill: return 0
+	# Старый адаптер разрешает только одиночную сдачу.
+	var value: Variant = order.get("max_count", 1)
+	if (value is int or value is float) and value >= 1 and value <= 96 and value == int(value):
+		return int(value)
+	return 0
 
-func present(area: Control, source: Button, data: Dictionary, wallet: Dictionary, index := -1, delivered := false) -> void:
+# Цены и выплаты за один комплект ограничены моделью. Запасы и казна
+# остаются десятичными строками, в том числе при расчёте остатка.
+static func _total(unit: String, count: int) -> String:
+	return unit if count == 1 else str(int(unit) * count)
+
+static func _reward(order: Dictionary, count := 1) -> String:
+	var key := _currency(order)
+	return "%s +%s" % [Ledger.NAMES[key], Stock.amount(_total(order[key], count))]
+
+func _resize() -> void:
+	super._resize()
+	content.add_theme_constant_override("separation", UI.INSET)
+
+func present(area: Control, source: Button, data: Dictionary, wallet: Dictionary, index := -1, delivered := false, count := 1) -> void:
 	open(area, source, "Заказы гильдии", UI.LIST)
 	_grid.columns = 2
 	for axis in ["h_separation", "v_separation"]:
@@ -53,6 +76,7 @@ func present(area: Control, source: Button, data: Dictionary, wallet: Dictionary
 	body.add_theme_constant_override("separation", UI.TIGHT)
 	body.add_child(_grid)
 	body.add_child(UI.rule())
+	_build_picker()
 	body.add_child(_details)
 	body.add_child(_notice)
 	_notice.hide()
@@ -61,13 +85,58 @@ func present(area: Control, source: Button, data: Dictionary, wallet: Dictionary
 	actions("Проверить заказ", _review)
 	cancel.text = "К карте"
 	selected = index
+	quantity = 1 if delivered else count
 	update(data, wallet)
 	if delivered:
 		var order := _current()
 		var key := _currency(order)
-		_notice.text = "Заказ сдан. %s · В казне %s" % [_reward(order), Stock.amount(wallet[key])]
+		var title := "Заказ сдан" if count == 1 else "Заказ сдан ×%d" % count
+		_notice.text = "%s · %s · После сдачи %s" % [title, _reward(order, count), Stock.amount(wallet[key])]
 		_notice.show()
 	choices[selected].grab_focus()
+
+func _build_picker() -> void:
+	body.add_child(_picker)
+	var label := UI.label("Комплекты", "control")
+	label.size_flags_horizontal = SIZE_EXPAND_FILL
+	_amount.custom_minimum_size.x = 80
+	_amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for node in [label, _less, _amount, _more, _maximum]:
+		_picker.add_child(node)
+	for button in [_less, _more, _maximum]:
+		button.custom_minimum_size.y = UI.HIT
+	_less.accessibility_name = "Уменьшить количество"
+	_more.accessibility_name = "Увеличить количество"
+	_less.tooltip_text = "Уменьшить количество · −"
+	_more.tooltip_text = "Увеличить количество · +"
+	_maximum.tooltip_text = "Все доступные комплекты · End"
+	_less.pressed.connect(func(): _choose(quantity - 1))
+	_more.pressed.connect(func(): _choose(quantity + 1))
+	_maximum.pressed.connect(func(): _choose(_max_count(_current())))
+
+func _input(event: InputEvent) -> void:
+	if _picker.is_visible_in_tree() and not is_instance_valid(confirmation) and event is InputEventKey \
+			and event.pressed and not event.is_command_or_control_pressed() and not event.alt_pressed:
+		match event.keycode:
+			KEY_MINUS, KEY_KP_SUBTRACT: _choose(quantity - 1)
+			KEY_PLUS, KEY_EQUAL, KEY_KP_ADD: _choose(quantity + 1)
+			KEY_HOME: _choose(1)
+			KEY_END: _choose(_max_count(_current()))
+			_:
+				super._input(event)
+				return
+		get_viewport().set_input_as_handled()
+		return
+	super._input(event)
+
+func _choose(count: int) -> void:
+	if not _picker.is_visible_in_tree() or is_instance_valid(confirmation): return
+	count = clampi(count, 1, _max_count(_current()))
+	if count == quantity: return
+	cancel_pointer()
+	_review_after_read = false
+	quantity = count
+	_draw_orders()
 
 func _current() -> Dictionary:
 	for order in _data.orders:
@@ -75,8 +144,11 @@ func _current() -> Dictionary:
 	return {}
 
 func review_again(reason := "Зал завершён.") -> void:
+	explain_rejection(reason + " Проверьте заказ заново.")
+
+func explain_rejection(reason: String) -> void:
 	_notice.hide()
-	_recheck.text = reason + " Заказ не сдан. Проверьте его заново."
+	_recheck.text = "Заказ не сдан. " + reason
 	_recheck.show()
 	choices[selected].grab_focus()
 
@@ -86,10 +158,15 @@ func update(data: Dictionary, wallet: Dictionary) -> void:
 	refreshing = false
 	var interrupted := is_instance_valid(confirmation)
 	if interrupted: confirmation.close()
-	if wallet != _wallet: _notice.hide()
 	_data = data
 	_wallet = wallet
-	if _current().is_empty(): selected = int(data.orders[0].index)
+	if _current().is_empty():
+		selected = int(data.orders[0].index)
+		quantity = 1
+	var reduced := quantity > maxi(1, _max_count(_current()))
+	if reduced:
+		quantity = 1
+		cancel_pointer()
 	if choices.keys() != data.orders.map(func(order): return int(order.index)):
 		for child in _grid.get_children():
 			_grid.remove_child(child)
@@ -114,13 +191,16 @@ func update(data: Dictionary, wallet: Dictionary) -> void:
 			_grid.add_child(button)
 			choices[int(order.index)] = button
 	_draw_orders()
-	if interrupted: review_again("Условия изменились.")
-	if review and not action.disabled: _review()
+	if reduced: review_again("Количество изменилось.")
+	elif interrupted: review_again("Условия изменились.")
+	elif review and not action.disabled: _review()
 
 func _select(index: int) -> void:
 	if not visible or is_instance_valid(confirmation): return
 	_review_after_read = false
-	if selected != index: _recheck.hide()
+	if selected != index:
+		_recheck.hide()
+		quantity = 1
 	selected = index
 	_notice.hide()
 	_draw_orders()
@@ -135,10 +215,18 @@ func _draw_orders() -> void:
 		_details.remove_child(child)
 		child.queue_free()
 	var order := _current()
+	var limit := _max_count(order)
+	var focus := get_viewport().gui_get_focus_owner()
+	_picker.visible = limit > 1
+	_amount.text = "%d из %d" % [quantity, limit]
+	_less.disabled = quantity <= 1
+	_more.disabled = quantity >= limit
+	if focus in [_less, _more, _maximum] and (not _picker.visible or focus.disabled):
+		choices[selected].grab_focus()
 	var payout := UI.row(UI.TIGHT)
-	payout.add_child(UI.label(order.name, "item"))
+	payout.add_child(UI.label(order.name + (" ×%d" % quantity if quantity > 1 else ""), "item"))
 	payout.add_child(Icons.icon(_currency(order), 28))
-	payout.add_child(UI.label(_reward(order), "control", UI.GOLD))
+	payout.add_child(UI.label(_reward(order, quantity), "control", UI.GOLD))
 	var count := UI.paragraph("Сдано · " + Stock.amount(order.completed), "note")
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	payout.add_child(count)
@@ -156,19 +244,20 @@ func _draw_orders() -> void:
 		land.add_child(UI.paragraph("%s · %s" % [plot.name, state], "note", UI.GOOD if plot.level > 0 else UI.MUTED))
 		row.add_child(land)
 		var figures := UI.column(0)
-		var price := UI.label("Есть %s · Нужно %s" % [Stock.amount(plot.stock), Stock.amount(order.cost[i])], "number")
+		var cost := _total(order.cost[i], quantity)
+		var price := UI.label("Есть %s · Нужно %s" % [Stock.amount(plot.stock), Stock.amount(cost)], "number")
 		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		figures.add_child(price)
 		var enough: bool = order.deficit[i] == "0"
-		var amount := balance(plot.stock, order.cost[i], true) if enough else str(order.deficit[i])
+		var amount := balance(plot.stock, cost, true) if enough else str(order.deficit[i])
 		var rest := UI.label(("Останется " if enough else "Не хватает ") + Stock.amount(amount), "note", UI.GOOD if enough else UI.WARN)
 		rest.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		figures.add_child(rest)
 		row.add_child(figures)
 		_details.add_child(row)
-	var reason: String = order.reason if not order.can_fulfill else "Обе земли развиты. Материалов хватает."
-	_details.add_child(UI.paragraph(reason, "text", UI.GOOD if order.can_fulfill else UI.WARN))
-	action.disabled = not order.can_fulfill
+	if limit == 0:
+		_details.add_child(UI.paragraph(order.reason, "text", UI.WARN))
+	action.disabled = limit < quantity
 
 func _review() -> void:
 	if not visible or action.disabled or is_instance_valid(confirmation): return
@@ -179,15 +268,17 @@ func _review() -> void:
 	var order := _current()
 	confirmation = Sheet.new()
 	confirmation.open(self, action, "Сдать заказ?", UI.CHOICE)
-	confirmation.body.add_child(UI.label(order.name, "item", UI.GOLD))
+	var title: String = order.name if quantity == 1 else "%s · Комплектов %d" % [order.name, quantity]
+	confirmation.body.add_child(UI.label(title, "item", UI.GOLD))
 	for plot in _data.plots:
 		var cost: String = order.cost[int(plot.index)]
 		if cost != "0":
-			_change(plot.key, plot.resource_name, plot.stock, cost, true)
+			_change(plot.key, plot.resource_name, plot.stock, _total(cost, quantity), true)
 	confirmation.body.add_child(UI.rule())
 	var key := _currency(order)
-	_change(key, Ledger.NAMES[key], _wallet[key], order[key], false)
-	confirmation.actions("Сдать заказ", _submit.bind(confirmation))
+	_change(key, Ledger.NAMES[key], _wallet[key], _total(order[key], quantity), false)
+	var caption := "Сдать заказ" if quantity == 1 else "Сдать заказ ×%d" % quantity
+	confirmation.actions(caption, _submit.bind(confirmation))
 	confirmation.closed.connect(_cancel_review)
 
 func _change(key: String, title: String, before: String, amount: String, spend: bool) -> void:
@@ -209,7 +300,7 @@ func _submit(review: Sheet) -> void:
 	if not visible or review != confirmation or not is_instance_valid(review) or review.action.disabled or refreshing: return
 	confirmation.action.disabled = true
 	close()
-	fulfilled.emit(selected)
+	fulfilled.emit(selected, quantity)
 
 func close() -> void:
 	if is_instance_valid(confirmation): confirmation.close()
