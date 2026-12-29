@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Episodes := preload("res://r02/receipt/episodes.gd")
 const Amount := preload("res://r02/insignia/goal_strip.gd")
 const CAPTIONS := {
 	"cover":"Здесь нарисую щит. Прикрыли товарища",
@@ -124,7 +125,13 @@ static func _choose(members: Array, ticks: int, names: Dictionary) -> Dictionary
 		var facts: Variant = row.get("facts")
 		if not facts is Dictionary:
 			continue
-		var target := _cover(row.hero_id, facts.get("best_guard"), names, ticks)
+		var target := ""
+		if facts.has("belt"):
+			var hit: Variant = facts.get("best_guard")
+			if hit is Dictionary and hit.get("by_attack") == "cover":
+				target = Episodes.guard_target(row, members, ticks, false).get("hero_id", "")
+		else:
+			target = _cover(row.hero_id, facts.get("best_guard"), names, ticks)
 		if not target.is_empty():
 			guards[row.hero_id] = target
 		var recipients := _healed(row.hero_id, facts.get("best_heal"), names, ticks)

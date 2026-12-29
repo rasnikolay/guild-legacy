@@ -51,12 +51,12 @@ static func _guard_target(row: Dictionary, members: Array, ticks: int) -> Dictio
 	if not row.get("facts") is Dictionary:
 		return {}
 	var hit: Variant = row.facts.get("best_guard")
-	if (not hit is Dictionary or not _linked(hit, ticks) or hit.tick < 76
-			or hit.get("by_attack") not in ["cover", "brace_hit"]):
+	# Только прежний итог без панели и без счётчика допускает строку автора без личного зачёта.
+	if (row.facts.has("belt") or not hit is Dictionary or hit.get("by_attack") != "brace_hit"
+			or counter(row.get("useful"), "brace_hit") >= 0):
+		return Episodes.guard_target(row, members, ticks)
+	if not _linked(hit, ticks) or hit.tick < 76:
 		return {}
-	# Старые записи без счётчика оставляют прежнюю строку автора.
-	if hit.by_attack == "brace_hit" and counter(row.get("useful"), "brace_hit") >= 0:
-		return _recipient(members, hit) if Episodes.shared_brace(row, members, ticks) else {}
 	var victim := _recipient(members, hit)
 	if victim.is_empty() or victim.hero_id == row.hero_id:
 		return {}
@@ -68,14 +68,6 @@ static func _guard_target(row: Dictionary, members: Array, ticks: int) -> Dictio
 	var loss := int(hit.get("hp_loss", -1))
 	if absorbed not in [1, 2] or blocked < absorbed or loss < 0:
 		return {}
-	if hit.by_attack == "cover":
-		# Запуск и список зарядов не подтверждают расход по союзнику.
-		var room := counter(row, "room")
-		if (row.facts.get("secondary") != "cover" or counter(row.get("useful"), "cover") <= 0
-				or room < 1 or counter(victim, "room") != room
-				or counter(victim, "blocked") < blocked or counter(victim, "damage_taken") < loss
-				or _recipient(members, {"victim_id":row.hero_id}).is_empty()):
-			return {}
 	return victim
 
 

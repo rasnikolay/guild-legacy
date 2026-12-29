@@ -21,7 +21,13 @@ fn guard_contact(
     {
         return None;
     }
-    Some(json!({"secondary":attack,"best_guard":hit}))
+    // В раннем зале нужен именно исходный порядок мест. Без него
+    // клиент применит старый порог и примет приём за первый в наборе.
+    let mut contact = json!({"secondary":facts.secondary,"best_guard":hit});
+    if let Some(belt) = facts.belt {
+        contact["belt"] = json!(belt);
+    }
+    Some(contact)
 }
 
 fn shared_charge(
@@ -310,7 +316,12 @@ impl Memory {
         if value["battle"]["sweep_pair"]["same_plan"] == true {
             entry.watched = Some(value.clone());
         }
-        if row.room == 1 && !complete && (!entry.guards.is_empty() || pair.is_some()) {
+        if row.room == 1
+            && !complete
+            && (!entry.guards.is_empty()
+                || pair.is_some()
+                || members.iter().any(|m| m["facts"]["best_guard"].is_object()))
+        {
             entry.action_room = Some(value.clone());
         }
         if complete {
@@ -380,6 +391,24 @@ impl Memory {
         }
         if let Some(t) = terminal {
             view["cycle"] = t["cycle"].clone();
+            // Когда нет залпа, архив не содержит actor_id. Связать предыдущий
+            // зал можно только по подтверждённому составу этой же встречи.
+            if let (Some(rows), Some(observed)) =
+                (view["members"].as_array_mut(), t["members"].as_array())
+                && rows.len() == observed.len()
+                && rows.iter().zip(observed).all(|(row, seen)| {
+                    row["hero_id"].is_string()
+                        && row["hero_id"] == seen["hero_id"]
+                        && row["room"] == t["battle"]["room"]
+                        && row["room"] == seen["room"]
+                        && row.get("actor_id").is_none()
+                        && seen["actor_id"].is_u64()
+                })
+            {
+                for (row, seen) in rows.iter_mut().zip(observed) {
+                    row["actor_id"] = seen["actor_id"].clone();
+                }
+            }
             if let Some(first) = record.action_room.as_ref().filter(matches)
                 && first["cycle"] == t["cycle"]
                 && first["battle"]["room"] == 1

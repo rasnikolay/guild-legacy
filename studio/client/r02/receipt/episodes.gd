@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Selection := preload("res://r02/receipt/selection.gd")
 const Volley := preload("res://r02/map/volley.gd")
 const Sweep := preload("res://r02/insignia/sweep_preview.gd")
 
@@ -60,24 +61,30 @@ static func _same_party(source: Dictionary, entry: Dictionary) -> bool:
 	return true
 
 
-# Получатель из best_guard, а не из текущего строя. Переданный блок
-# уже входит и в brace_blocked получателя, и в общий блок контакта.
-static func shared_brace(author: Dictionary, members: Array, ticks: int) -> bool:
+# Получатель из best_guard, а не из текущего строя. Для подписи о помощи
+# достаточно самого контакта, для перехода нужен и личный зачёт.
+static func guard_target(author: Dictionary, members: Array, ticks: int, credit := true) -> Dictionary:
 	var facts: Variant = author.get("facts")
-	var uses: Variant = author.get("useful")
-	if (not facts is Dictionary or facts.get("secondary") != "brace_hit"
-			or not uses is Dictionary or not _count(uses.get("brace_hit")) or uses.brace_hit == 0):
-		return false
+	if not facts is Dictionary or not Selection.valid(facts):
+		return {}
 	var hit: Variant = facts.get("best_guard")
-	if (not hit is Dictionary or hit.get("by_attack") != "brace_hit"
-			or not hit.get("victim_id") is String or hit.victim_id.is_empty() or hit.victim_id == author.hero_id):
-		return false
+	if (not hit is Dictionary or hit.get("by_attack") not in ["cover","brace_hit"]
+			or not hit.get("victim_id") is String or hit.victim_id.is_empty() or hit.victim_id == author.hero_id
+			or not Selection.selected(facts, hit.by_attack)):
+		return {}
+	if credit:
+		var uses: Variant = author.get("useful")
+		if (not uses is Dictionary or not _count(uses.get(hit.by_attack))
+				or uses[hit.by_attack] == 0 or uses[hit.by_attack] > 4294967295):
+			return {}
 	for key in ["tick", "action_id", "by_action_id", "absorbed", "blocked", "hp_loss"]:
 		if not _count(hit.get(key)):
-			return false
-	if (hit.tick < 76 or hit.tick >= ticks or hit.action_id == 0 or hit.by_action_id == 0
-			or hit.action_id == hit.by_action_id or hit.absorbed < 1 or hit.absorbed > 2 or hit.absorbed > hit.blocked):
-		return false
+			return {}
+	var first := 17 if facts.has("belt") else 76
+	if (hit.tick < first or hit.tick >= ticks or hit.action_id == 0 or hit.by_action_id == 0
+			or hit.action_id == hit.by_action_id or hit.absorbed < 1 or hit.absorbed > 2
+			or hit.absorbed > hit.blocked or hit.blocked > 4294967295 or hit.hp_loss > 4294967295 - hit.blocked):
+		return {}
 	var victim := {}
 	var authors := 0
 	for row in members:
@@ -85,13 +92,16 @@ static func shared_brace(author: Dictionary, members: Array, ticks: int) -> bool
 			authors += 1
 		if row.hero_id == hit.victim_id:
 			if not victim.is_empty():
-				return false
+				return {}
 			victim = row
-	return (authors == 1 and _count(author.get("room")) and author.room > 0 and victim.get("room") == author.room
-		and _count(victim.get("blocked")) and victim.blocked >= hit.blocked
-		and _count(victim.get("brace_blocked")) and victim.brace_blocked >= hit.absorbed
-		and victim.brace_blocked <= victim.blocked
-		and _count(victim.get("damage_taken")) and victim.damage_taken >= hit.hp_loss)
+	if (authors != 1 or not _count(author.get("room")) or author.room == 0 or victim.get("room") != author.room
+			or not _count(victim.get("blocked")) or victim.blocked < hit.blocked or victim.blocked > 4294967295
+			or not _count(victim.get("damage_taken")) or victim.damage_taken < hit.hp_loss or victim.damage_taken > 4294967295):
+		return {}
+	if hit.by_attack == "brace_hit" and (not _count(victim.get("brace_blocked"))
+			or victim.brace_blocked < hit.absorbed or victim.brace_blocked > victim.blocked):
+		return {}
+	return victim
 
 
 # Для обратного перехода важен тот же удар в том же зале, даже если
@@ -104,8 +114,7 @@ static func cover_contact(source: Dictionary, room: int, author: String) -> Dict
 			if member.hero_id != author or not member.get("facts") is Dictionary:
 				continue
 			var hit: Variant = member.facts.get("best_guard")
-			var cover: bool = member.facts.get("secondary") == "cover" and hit is Dictionary and hit.get("by_attack") == "cover"
-			if not cover and not shared_brace(member, entry.members, int(entry.battle.ticks)):
+			if guard_target(member, entry.members, int(entry.battle.ticks)).is_empty():
 				return {}
 			return {"run_id":entry.run_id, "attempt_id":entry.attempt_id, "cycle":entry.cycle,
 				"room":room, "author":author, "hit":hit.duplicate(true)}

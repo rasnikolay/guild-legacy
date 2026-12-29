@@ -356,6 +356,58 @@ mod parallel {
         assert_eq!(members[1]["healing"]["mastery"], "0");
     }
     #[test]
+    fn явная_панель_должна_остаться_в_подтверждённой_строке_после_открытия() {
+        use crate::{library::Library, session::Session};
+        use guild_systems::skills::Selection;
+        for (slots, room, secondary, tick) in [
+            ([1, 2, 4, 0, 0], "action_room", "sweep", 163),
+            ([4, 2, 9, 0, 0], "last_room", "cover", 34),
+        ] {
+            let mut s = ready();
+            for _ in 0..3 {
+                s = win(single(&s, 1), 100);
+            }
+            s.skills.training = true;
+            s.skills.schools.nodes = [true, false];
+            s.loadouts[0].set_selection(Selection::default().with_slots([0; 5]).unwrap());
+            s.loadouts[1].set_selection(Selection::default().with_slots(slots).unwrap());
+            let next = copy(&step(&s, assign(&s, [1, 2, 0, 0, 0], 3)));
+            let n = next.active.unwrap().attempt.to_string();
+            let root = tempfile::tempdir().unwrap();
+            let library = Library::open(root.path()).unwrap();
+            library.insert_next("next-1", &next).unwrap();
+            library.select("next-1").unwrap();
+            let mut session = Session::open(root.path()).unwrap();
+            for _ in 0..3 {
+                assert!((0..6000).any(|_| session.pulse(1).unwrap()["settle"] == true));
+                let ack = session.request(json!({"op":"settle"}));
+                assert_eq!(ack["page"], "run_ack", "{}", ack["error"]);
+                if session.state.active.is_none() {
+                    break;
+                }
+            }
+            let cmd = json!({"op":"report","run_id":n});
+            let live = session.request(cmd.clone());
+            let mut opened = Session::open(root.path()).unwrap();
+            let saved = opened.request(cmd);
+            let record = &live["view"][room]["members"][1]["facts"];
+            for i in 0..2 {
+                let actor = &live["view"]["members"][i]["actor_id"];
+                assert!(actor.is_u64());
+                assert_eq!(actor, &live["view"][room]["members"][i]["actor_id"]);
+            }
+            assert_eq!(record["belt"], json!(slots));
+            assert_eq!(record["secondary"], secondary);
+            assert_eq!(record["best_guard"]["tick"], tick);
+            assert_eq!(record["best_guard"]["victim_id"], "1");
+            assert!(saved["view"][room].is_null());
+            let saved_facts = &saved["view"]["members"][1]["facts"];
+            assert_eq!(saved_facts["belt"], json!(slots));
+            assert_eq!(saved_facts, &live["view"]["members"][1]["facts"]);
+        }
+    }
+
+    #[test]
     fn резерв_и_школа_разных_героев_должны_сохраниться_в_архиве() {
         use guild_systems::skills::Selection;
         let mut s = ready();
