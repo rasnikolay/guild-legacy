@@ -263,7 +263,7 @@ func _lands_closed() -> void:
 func _construction_land(plot: int, work: int) -> void:
 	_construction_return = {"campaign":snapshot.campaign_id, "work":work}
 	$Ambience.set_place("lands")
-	_lands.open(plot)
+	_lands.open(plot, true)
 
 
 func _construction_closed() -> void:

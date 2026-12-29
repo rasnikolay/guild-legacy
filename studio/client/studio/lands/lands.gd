@@ -14,7 +14,7 @@ enum Destination { NONE, ROSTER, RECALL, DEVELOPMENT, YARD, JOBS }
 
 var _area := UI.column(0)
 var _header := BoxContainer.new()
-var _back := UI.button("←  Во двор")
+var _back := UI.button("")
 var _heading := UI.label("Земли гильдии", "page")
 var _jobs := UI.button("Заказы")
 var _board: GuildOrders
@@ -157,8 +157,14 @@ func reset() -> void:
 	_after_refresh = Destination.NONE
 	_active = Destination.NONE
 
-func open(index := -1) -> void:
+func _return_label(from_construction: bool) -> void:
+	_back.text = "←  К стройке" if from_construction else "←  Во двор"
+	_back.tooltip_text = "Вернуться к стройке" if from_construction else "Вернуться во двор"
+	_back.accessibility_name = _back.tooltip_text
+
+func open(index := -1, from_construction := false) -> void:
 	if visible: return
+	_return_label(from_construction)
 	_index = index if index in range(Stock.KEYS.size()) else -1
 	_alert.get_parent().hide()
 	_map.hide()
@@ -257,6 +263,7 @@ func receive(answer: Dictionary) -> bool:
 	if fresh:
 		var campaign: String = home.get("campaign_id", "")
 		if not _campaign.is_empty() and _campaign != campaign:
+			_return_label(false)
 			_clear_jobs()
 			_active = Destination.NONE
 			_index = -1
