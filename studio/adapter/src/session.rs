@@ -1243,8 +1243,13 @@ impl Session {
         self.live.memory.home(&mut reply["home"]);
         self.live.progress(&mut reply["home"]);
         reply["home"]["storage_hold"] = self.live.storage_hold.into();
-        if self.live.farm_hold {
+        if let Some(reason) = self.live.farm_hold {
             reply["home"]["farm_hold"] = true.into();
+            reply["home"]["farm_hold_reason"] = match reason {
+                chapters::farms::Hold::Space => "space",
+                chapters::farms::Hold::ItemIds => "item_ids",
+            }
+            .into();
         }
         reply
     }
@@ -1504,7 +1509,7 @@ impl Session {
             chapters::farms::check_space(&self.state, &next, legacy)?;
         }
         if farm && storage::tight(&next)? {
-            self.live.farm_hold = true;
+            self.live.farm_hold = Some(chapters::farms::Hold::Space);
             return Ok(false);
         }
         let source = self.profiles.version.ok_or(STALE)?;
@@ -1590,7 +1595,7 @@ impl Session {
             self.live.memory.rename_founder(&next.founder);
         }
         self.live.time = Default::default();
-        self.live.farm_hold = false;
+        self.live.farm_hold = None;
         self.state = next;
         Ok(true)
     }

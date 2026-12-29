@@ -625,7 +625,7 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 		var held: bool=home.get("farm_hold",false)
 		var group_label:="Фарм · !" if held else "Фарм · %d"%active_groups
 		var groups_button:=_button("Farms",Rect2(size.x-_gutter-112,11,112,44),group_label,_dispatch.show_groups.bind(self),"selected")
-		groups_button.accessibility_name="Фарм приостановлен. Освободите место в сумке." if held else "Отряды на фарме · %d"%active_groups
+		groups_button.accessibility_name="Фарм приостановлен. "+_dispatch.hold_note(home) if held else "Отряды на фарме · %d"%active_groups
 	if _watching:
 		if resizing: field.fit_replay()
 		else: field.play(receipt.last,item)

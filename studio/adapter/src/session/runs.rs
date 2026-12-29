@@ -47,7 +47,7 @@ fn такт_должен_сохранить_смысл_прежних_множи
 pub(super) struct Live {
     pub(super) storage_hold: bool,
     // Только до следующего изменения кампании. Расписание остаётся в записи.
-    pub(super) farm_hold: bool,
+    pub(super) farm_hold: Option<super::chapters::farms::Hold>,
     pub(super) resumed_attempt: Option<u64>,
     fleet: Fleet,
     pub(super) memory: observation::Memory,

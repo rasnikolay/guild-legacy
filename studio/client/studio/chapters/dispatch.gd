@@ -95,6 +95,12 @@ func stale(people: Array) -> bool:
 		if old.id!=current.id or old.busy!=current.busy or old.warning!=current.warning: return true
 	return false
 
+func hold_note(home: Dictionary) -> String:
+	if home.get("farm_hold_reason","") == "item_ids":
+		return "Не хватает свободных номеров вещей. Срок сохранён."
+	return "Освободите место в сумке, чтобы продолжить фарм."
+
+
 func show_groups(page: Control, focus_name: String = "") -> void:
 	var groups: Array=page.home.get("farms",[])
 	if page._pending or page._watching or groups.is_empty(): return
@@ -104,7 +110,7 @@ func show_groups(page: Control, focus_name: String = "") -> void:
 	page.modal.open_panel("Отряды на фарме",button,page.board,116+130*mini(3,groups.size()))
 	var panel: Control=page.modal.sheet
 	var held: bool=page.home.get("farm_hold",false)
-	var note:="Освободите место в сумке, чтобы продолжить фарм." if held else "Каждый отряд проводит один бой в минуту до отзыва."
+	var note:=hold_note(page.home) if held else "Каждый отряд проводит один бой в минуту до отзыва."
 	UI.text(panel,Rect2(32,66,560,26),note,16,UI.WARN if held else UI.MUTED)
 	var scroller:=ScrollContainer.new()
 	panel.add_child(scroller)
@@ -161,7 +167,7 @@ func tick(page: Control) -> void:
 		if ms<=0 and stop.has_focus(): page.modal.x_button.grab_focus()
 		UI.path_access(stop,ms>0)
 		if page.home.get("farm_hold",false):
-			timer.text="Пауза · Не хватает места"
+			timer.text="Пауза · Нет номеров" if page.home.get("farm_hold_reason","")=="item_ids" else "Пауза · Не хватает места"
 		elif ms<=0:
 			timer.text="Расчёт за %d мин"%(1+(-ms)/60000)
 		else:

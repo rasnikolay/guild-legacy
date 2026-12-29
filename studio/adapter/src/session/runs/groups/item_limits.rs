@@ -84,7 +84,23 @@ fn выдача_по_сроку_не_должна_занимать_номер_о
         assert_eq!(game.settle_farms(due).unwrap(), free == 2);
         if free == 1 {
             assert_eq!(game.state, s);
-            assert!(game.live.farm_hold);
+            assert_eq!(
+                game.request(json!({"op":"home"}))["home"]["farm_hold_reason"],
+                "item_ids"
+            );
+            game.commit(Command::Finish {
+                point: s.active.unwrap(),
+                won: false,
+                steps: 20,
+            })
+            .unwrap();
+            assert!(game.live.farm_hold.is_none());
+            assert!(game.settle_farms(due).unwrap());
+            assert_eq!(game.state.inventory.last_item_id().get(), u128::MAX);
+            assert!(!game.settle_farms(due).unwrap());
+            let file = dir.path().join("full.glstudio");
+            crate::transfer::export_new(&file, &game.state).unwrap();
+            assert_eq!(crate::transfer::preview(&file).unwrap().0, game.state);
         } else {
             assert_eq!(game.state.inventory.last_item_id().get(), u128::MAX - 1);
         }

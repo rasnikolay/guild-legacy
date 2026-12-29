@@ -359,7 +359,10 @@ fn прежняя_заполненная_запись_не_должна_теря
     let (imported, _) = crate::transfer::preview(&path).unwrap();
     let (dir, mut game) = open(&imported);
     assert!(!game.settle_farms(due).unwrap());
-    assert!(game.live.farm_hold);
+    assert_eq!(
+        game.request(json!({"op":"home"}))["home"]["farm_hold_reason"],
+        "space"
+    );
     assert!(!game.settle_farms(due).unwrap());
     assert_eq!(std::fs::read(path).unwrap(), bytes);
     assert!(guild_systems::salvage::Review::new(&game.state, &[old.storage()[0].id()]).is_err());

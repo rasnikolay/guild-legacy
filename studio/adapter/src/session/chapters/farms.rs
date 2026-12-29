@@ -9,6 +9,12 @@ use guild_systems::chapters::Farm;
 // заграждает управление другими отрядами. По одному порядку на все группы.
 const BATCH: usize = 12;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::session) enum Hold {
+    Space,
+    ItemIds,
+}
+
 pub(in crate::session) fn clock_ms() -> Result<u64, String> {
     use std::time::{SystemTime, UNIX_EPOCH};
     let elapsed = SystemTime::now()
@@ -182,13 +188,16 @@ pub(in crate::session) fn check_space(
 
 impl Session {
     pub(in crate::session) fn settle_farms(&mut self, now_ms: u64) -> Result<bool, String> {
-        if self.live.farm_hold || self.live.storage_hold || due(&self.state, now_ms).is_none() {
+        if self.live.farm_hold.is_some()
+            || self.live.storage_hold
+            || due(&self.state, now_ms).is_none()
+        {
             return Ok(false);
         }
         let next = match settle_batch(self.live.snapshot(&self.state)?, now_ms) {
             Err(message) if message == guild_systems::chapters::NO_ITEM_IDS => {
                 // Не теряем срок и не блокируем фиксацию уже начатого похода.
-                self.live.farm_hold = true;
+                self.live.farm_hold = Some(Hold::ItemIds);
                 return Ok(false);
             }
             result => result?,
