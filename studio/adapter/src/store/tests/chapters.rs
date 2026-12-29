@@ -441,3 +441,61 @@ fn отказ_после_замены_резерва_должен_оставит
     assert_eq!(reply["write_status"], "unchanged");
     check_totals(&store.read().unwrap().unwrap(), &[]);
 }
+
+#[test]
+fn конфликт_срока_должен_дать_продолжение_с_одним_начислением() {
+    use guild_systems::chapters::{FARM_INTERVAL_MS, Farm, Stage};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let (dir, store, old) = old_slot();
+    let mut due = old.clone();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    due.trails.chapters.farms.push(
+        Farm::new(
+            Stage::new(1).unwrap(),
+            [Some(FOUNDER), None, None, None, None],
+            now - FARM_INTERVAL_MS,
+        )
+        .unwrap(),
+    );
+    due.finish_road_change().unwrap();
+    store.commit(&old, &due).unwrap();
+    let reserve = store.root.join(BEFORE_CHAPTER_BATTLES);
+    let backup = fs::read(store.root.join(BACKUP)).unwrap();
+    fs::write(&reserve, &backup).unwrap();
+    let mut game = Session::open(dir.path()).unwrap();
+    let response = game.request(json!({"op":"settle"}));
+    assert_eq!(
+        response["code"], "reserve_conflict",
+        "{}",
+        response["error"]
+    );
+    assert_eq!(response["view"]["requires_selection"], false);
+    assert_eq!(game.request(json!({"op":"cancel_copy"}))["ok"], true);
+    drop(game);
+    let mut game = Session::open(dir.path()).unwrap();
+    let conflict = game.request(json!({"op":"settle"}));
+    let key = &conflict["view"]["preview"]["key"];
+    assert_eq!(
+        game.request(json!({"op":"confirm_copy","key":key}))["page"],
+        "home"
+    );
+    assert_eq!(game.request(json!({"op":"settle"}))["page"], "run_ack");
+    drop(game);
+    let mut reopened = Session::open(dir.path()).unwrap();
+    assert_eq!(reopened.request(json!({"op":"settle"}))["page"], "run_ack");
+    let library = Library::open(dir.path()).unwrap();
+    let saved = library
+        .slot(&library.selected().unwrap())
+        .unwrap()
+        .read()
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.trails.chapters.farms[0].attempts, 1);
+    assert_eq!(saved.trails.chapters.farms[0].wins, 1);
+    assert_eq!(saved.skills.chapter_battles[&FOUNDER], 1);
+    assert_eq!(store.read().unwrap(), Some(due));
+    assert_eq!(fs::read(reserve).unwrap(), backup);
+}

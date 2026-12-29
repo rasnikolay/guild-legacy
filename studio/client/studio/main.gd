@@ -517,7 +517,33 @@ func _visit_collection_source(stage: int, code: int) -> void:
 	_send({"op":"chapters"})
 
 
+func _has_copy_preview(answer: Dictionary) -> bool:
+	return answer.get("page") == "saves" and answer.get("view") is Dictionary \
+			and answer.view.get("preview") is Dictionary and answer.view.preview.get("key") is String \
+			and not answer.view.preview.key.is_empty()
+
+
+func _show_continuation(op: String, answer: Dictionary) -> void:
+	_forge_payment = null
+	_after_inspection = {}
+	_inspection = {}
+	_leaving = ""
+	_after_settle = {}
+	_delayed_error = ""
+	_desired_run = {}
+	_live_dirty = false
+	# Подробности переноса уже указаны в описании из адаптера.
+	if str(answer.view.preview.get("note","")).is_empty():
+		answer.view.preview.note = "Исходная кампания сохранится. В копии выберите действие заново."
+	if op == "land" and _lands.visible and _lands._pending == "assign" and not _quit_after_save:
+		_land_copy = {"campaign":snapshot.campaign_id, "hero":snapshot.hero_id, "next":"cancel_copy"}
+	_show_page("saves",answer)
+
+
 func _settled(answer: Dictionary) -> void:
+	if answer.get("ok") == false and answer.get("code") == "reserve_conflict" and _has_copy_preview(answer):
+		_show_continuation("settle", answer)
+		return
 	if not answer.get("ok", false) or answer.get("page") != "run_ack" or not answer.get("home") is Dictionary:
 		_blocked(answer.get("error", "Не удалось сохранить итог зала."))
 		return
@@ -851,18 +877,8 @@ func _process(delta: float) -> void:
 			return
 	# Предпросмотр из игры прерывает и отложенный переход, и продолжение команды.
 	# Решение о совместимости принимает адаптер до записи в кампанию.
-	if page != "saves" and op != "init" and answer.get("page") == "saves" and answer.get("view") is Dictionary and answer.view.get("preview") is Dictionary and answer.view.preview.get("key") is String and not answer.view.preview.key.is_empty():
-		_leaving = ""
-		_after_settle = {}
-		_delayed_error = ""
-		_desired_run = {}
-		_live_dirty = false
-		# Подробности переноса уже указаны в описании из адаптера.
-		if str(answer.view.preview.get("note","")).is_empty():
-			answer.view.preview.note = "Исходная кампания сохранится. В копии выберите действие заново."
-		if op == "land" and _lands.visible and _lands._pending == "assign" and not _quit_after_save:
-			_land_copy = {"campaign":snapshot.campaign_id, "hero":snapshot.hero_id, "next":"cancel_copy"}
-		_show_page("saves",answer)
+	if page != "saves" and op != "init" and _has_copy_preview(answer):
+		_show_continuation(op, answer)
 		return
 	if answer.get("page") == "saves" and not ok and answer.has("view"):
 		_leaving = ""
