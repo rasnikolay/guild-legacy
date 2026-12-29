@@ -56,6 +56,35 @@ fn gear(session: &mut Session, id: &Value) -> Value {
 }
 
 #[test]
+fn устаревший_march_не_должен_начать_первый_бой_или_изменить_запись() {
+    let before = initial();
+    let (dir, mut s) = open(&before);
+    let key = s.prefix.clone();
+    let backup = s.store.backup().unwrap();
+    let reply = s.request(json!({"op":"chapter","key":key,"order":{"kind":"march","stage":1}}));
+    assert_eq!(reply["ok"], false);
+    assert!(reply["error"].as_str().is_some_and(|text| !text.is_empty()));
+    assert_eq!(s.prefix, key);
+    assert_eq!(s.state, before);
+    assert_eq!(s.store.backup().unwrap(), backup);
+    assert_eq!(Session::open(dir.path()).unwrap().state, before);
+}
+
+#[test]
+fn отказ_от_march_не_должен_заменять_последнюю_выдачу() {
+    let (_dir, mut s) = open(&ready());
+    let receipt = first(&mut s);
+    let before = s.state.clone();
+    let key = s.prefix.clone();
+    let reply = s.request(json!({"op":"chapter","key":key,"order":{"kind":"march","stage":11}}));
+    assert_eq!(reply["ok"], false);
+    assert_eq!(s.state, before);
+    assert_eq!(s.store.read().unwrap(), Some(before));
+    assert_eq!(s.prefix, key);
+    assert_eq!(gear(&mut s, &receipt["loot"][0]["item_id"])["page"], "gear");
+}
+
+#[test]
 fn карта_должна_показывать_условия_выдачи_во_всех_пяти_главах() {
     let (_dir, mut s) = open(&initial());
     let view = chapters_view(&mut s);
@@ -201,11 +230,13 @@ fn карточка_после_перековки_должна_показыва�
 }
 
 #[test]
-fn обычная_серия_и_поражение_на_рубеже_не_должны_дать_предметы() {
+fn обычные_победы_и_поражение_на_рубеже_не_должны_дать_предметы() {
     let (_dir, mut s) = open(&initial());
-    let march = order(&mut s, json!({"kind":"march","stage":1}));
-    assert_eq!(march["wins"], 9);
-    assert_eq!(march["loot"], json!([]));
+    for stage in 1..=9 {
+        let receipt = order(&mut s, json!({"kind":"fight","stage":stage}));
+        assert_eq!(receipt["wins"], 1);
+        assert_eq!(receipt["loot"], json!([]));
+    }
     let before = s.state.clone();
     let loss = first(&mut s);
     assert_eq!(loss["wins"], 0);

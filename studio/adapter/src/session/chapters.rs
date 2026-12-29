@@ -20,7 +20,6 @@ mod tests;
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub(super) enum Order {
     Fight { stage: u8 },
-    March { stage: u8 },
     Repeat { stage: u8, count: u8 },
     Advance,
     Train { index: usize },
@@ -113,34 +112,26 @@ fn loot_row(item: &Item, stage: Stage, win: u32) -> Value {
 fn battle(
     next: &mut State,
     stage: Stage,
-    march: bool,
-    repeats: u8,
+    repeats: Option<u8>,
 ) -> Result<(Value, Vec<IssuedItem>), String> {
     let road = &next.trails.chapters;
-    let first = road.goal() == Some(stage);
-    let count = match (first, march, repeats) {
-        (true, false, 0) => 1,
-        (true, true, 0) if !stage.boss() => 10 - stage.local() % 10,
-        (false, false, 1 | 5) if stage.number() <= road.cleared() => repeats,
+    let (first, count) = match repeats {
+        None if road.goal() == Some(stage) => (true, 1),
+        Some(n @ (1 | 5)) if stage.number() <= road.cleared() => (false, n),
         _ => return Err(INVALID.into()),
     };
     let (mut gold, mut xp, mut ticks, mut wins) = (0, 0, 0, 0);
     let mut last = Value::Null;
     let mut loot = Vec::new();
     let mut issued = Vec::new();
-    for i in 0..count {
-        let current = if march {
-            Stage::new(stage.number() + i)?
-        } else {
-            stage
-        };
-        let row = fight(next, current, true)?;
+    for _ in 0..count {
+        let row = fight(next, stage, true)?;
         ticks += row.ticks;
         last = row.replay;
         if !row.won {
             break;
         }
-        let reward = next.earn_road_with_loot(current)?;
+        let reward = next.earn_road_with_loot(stage)?;
         for report in row.reports {
             let set = next
                 .loadouts
@@ -159,7 +150,7 @@ fn battle(
         xp += reward.xp;
         for grant in reward.items {
             let item = next.inventory.item(grant.id).ok_or(INVALID)?;
-            let mut row = loot_row(item, current, reward.win);
+            let mut row = loot_row(item, stage, reward.win);
             collections::describe(&mut row["item"], grant.source);
             loot.push(row);
             issued.push(grant);
@@ -323,13 +314,9 @@ impl Session {
                 self.chapter_loot.clear();
                 return self.chapters(Value::Null);
             }
-            Fight { stage } => (receipt, issued) = battle(&mut next, Stage::new(stage)?, false, 0)?,
-            March { stage } => (receipt, issued) = battle(&mut next, Stage::new(stage)?, true, 0)?,
+            Fight { stage } => (receipt, issued) = battle(&mut next, Stage::new(stage)?, None)?,
             Repeat { stage, count } => {
-                if count == 0 {
-                    return Err(INVALID.into());
-                }
-                (receipt, issued) = battle(&mut next, Stage::new(stage)?, false, count)?
+                (receipt, issued) = battle(&mut next, Stage::new(stage)?, Some(count))?
             }
         }
         if self.state.trails.chapters != next.trails.chapters {

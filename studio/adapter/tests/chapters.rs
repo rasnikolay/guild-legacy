@@ -125,10 +125,15 @@ impl Trip {
         assert_eq!(r["page"], "chapters", "{}", r["error"]);
         self.view = r["view"].take();
     }
-    fn march(&mut self, n: u8) {
-        self.act(json!({"kind":"march","stage":n-9}));
-        assert_eq!(self.view["goal"], n);
-        assert_eq!(self.view["receipt"]["wins"], 9);
+    fn fight_to_boss(&mut self, boss: u8) {
+        for stage in boss - 9..boss {
+            assert_eq!(self.view["goal"], stage);
+            self.act(json!({"kind":"fight","stage":stage}));
+            assert_eq!(self.view["receipt"]["wins"], 1);
+            assert_eq!(self.view["receipt"]["last"]["stage"], stage);
+            assert_eq!(self.view["cleared"], stage);
+        }
+        assert_eq!(self.view["goal"], boss);
     }
     fn train(&mut self, n: u8, index: usize) {
         for _ in 0..6 {
@@ -155,10 +160,81 @@ impl Trip {
 }
 
 #[test]
+fn первый_бой_должен_открыть_только_следующую_цель_и_выдать_одну_награду() {
+    let mut x = Trip::new();
+    assert_eq!(x.view["cleared"], 0);
+    assert_eq!(x.view["goal"], 1);
+    x.act(json!({"kind":"fight","stage":1}));
+    let receipt = &x.view["receipt"];
+    let (gold, xp) = Stage::new(1).unwrap().prize(true);
+    assert_eq!(receipt["from"], 1);
+    assert_eq!(receipt["first"], true);
+    assert_eq!(receipt["wins"], 1);
+    assert_eq!(receipt["gold"], gold);
+    assert_eq!(receipt["xp"], xp);
+    assert_eq!(receipt["last"]["stage"], 1);
+    assert_eq!(receipt["ticks"], receipt["last"]["ticks"]);
+    assert_eq!(x.view["cleared"], 1);
+    assert_eq!(x.view["goal"], 2);
+    x.reopen();
+    assert_eq!(x.view["cleared"], 1);
+    assert_eq!(x.view["goal"], 2);
+    assert_eq!(x.view["gold"], gold.to_string());
+}
+
+#[test]
+fn пройденный_этап_должен_принимать_только_один_или_пять_повторов() {
+    let mut x = Trip::new();
+    x.act(json!({"kind":"fight","stage":1}));
+    assert_eq!(x.send(json!({"kind":"fight","stage":1}))["ok"], false);
+    for count in [0, 2, 4, 6, 255] {
+        assert_eq!(
+            x.send(json!({"kind":"repeat","stage":1,"count":count}))["ok"],
+            false
+        );
+    }
+    let stage = Stage::new(1).unwrap();
+    let mut balance = stage.prize(true).0;
+    let (gold, xp) = stage.prize(false);
+    for count in [1_u64, 5] {
+        x.act(json!({"kind":"repeat","stage":1,"count":count}));
+        let receipt = &x.view["receipt"];
+        assert_eq!(receipt["first"], false);
+        assert_eq!(receipt["wins"], count);
+        assert_eq!(receipt["gold"], count * gold);
+        assert_eq!(receipt["xp"], count * xp);
+        assert_eq!(receipt["last"]["stage"], 1);
+        balance += count * gold;
+        assert_eq!(x.view["gold"], balance.to_string());
+        assert_eq!(x.view["goal"], 2);
+    }
+}
+
+#[test]
+fn повтор_не_должен_запустить_первый_бой_на_текущем_или_закрытом_этапе() {
+    let mut x = Trip::new();
+    for stage in [1, 2] {
+        for count in [0, 1, 5] {
+            let refused = x.send(json!({"kind":"repeat","stage":stage,"count":count}));
+            assert_eq!(refused["ok"], false);
+        }
+    }
+    assert_eq!(x.send(json!({"kind":"fight","stage":2}))["ok"], false);
+    assert_eq!(
+        x.send(json!({"kind":"fight","stage":1,"count":5}))["ok"],
+        false
+    );
+    x.reopen();
+    assert_eq!(x.view["cleared"], 0);
+    assert_eq!(x.view["goal"], 1);
+    assert_eq!(x.view["gold"], "0");
+}
+
+#[test]
 fn поход_должен_дойти_одним_основателем_до_последней_победы() {
     let mut x = Trip::new();
     for n in (10..=200).step_by(10) {
-        x.march(n);
+        x.fight_to_boss(n);
         x.win(n);
         if n % 40 == 0 {
             assert_eq!(x.view["goal"], 0);
@@ -175,7 +251,7 @@ fn поход_должен_дойти_одним_основателем_до_п�
 #[test]
 fn истечение_времени_не_должно_наградить_или_пропустить_рубеж() {
     let mut x = Trip::new();
-    x.march(10);
+    x.fight_to_boss(10);
     let balance = x.view["gold"].clone();
     x.act(json!({"kind":"fight","stage":10}));
     let r = &x.view["receipt"];
@@ -198,10 +274,10 @@ fn истечение_времени_не_должно_наградить_или
 #[test]
 fn второй_урок_атаки_должен_ускорить_победу_на_двадцатом_этапе() {
     let mut x = Trip::new();
-    x.march(10);
+    x.fight_to_boss(10);
     x.train(10, 0);
     x.act(json!({"kind":"fight","stage":10}));
-    x.march(20);
+    x.fight_to_boss(20);
     x.act(json!({"kind":"fight","stage":20}));
     assert_eq!(x.view["receipt"]["wins"], 1);
     assert_eq!(x.view["receipt"]["ticks"], 617);
@@ -225,7 +301,7 @@ fn поражение_от_удара_должно_показать_фактич
         (60, 2),
         (70, 0),
     ] {
-        x.march(n);
+        x.fight_to_boss(n);
         for _ in 0..lessons {
             x.train(n, 0);
         }
@@ -247,11 +323,16 @@ fn старая_кнопка_не_должна_дублировать_перву
     let order = json!({"kind":"fight","stage":1});
     let key = x.view["key"].clone();
     x.act(order.clone());
-    assert_eq!(
-        x.session
-            .request(json!({"op":"chapter","key":key,"order":order}))["ok"],
-        false
-    );
+    for stale in [
+        order,
+        json!({"kind":"fight","stage":2}),
+        json!({"kind":"repeat","stage":1,"count":1}),
+    ] {
+        let reply = x
+            .session
+            .request(json!({"op":"chapter","key":key,"order":stale}));
+        assert_eq!(reply["ok"], false);
+    }
     x.reopen();
     x.act(json!({"kind":"repeat","stage":1,"count":5}));
     let first = Stage::new(1).unwrap();
@@ -265,7 +346,7 @@ fn старая_кнопка_не_должна_дублировать_перву
 fn выбор_спутников_должен_сохраниться_после_одиночного_повтора() {
     let mut x = Trip::new();
     for n in (10..=160).step_by(10) {
-        x.march(n);
+        x.fight_to_boss(n);
         if n == 120 {
             assert_eq!(x.send(json!({"kind":"recruit","id":2}))["ok"], false);
         }
@@ -316,7 +397,7 @@ fn занятый_основатель_не_должен_войти_во_вто�
 #[test]
 fn доступ_к_старым_режимам_должен_сохраниться_после_главы() {
     let mut x = Trip::new();
-    x.march(10);
+    x.fight_to_boss(10);
     let balance = x.view["gold"].clone();
     for page in ["home", "gear", "home", "progress", "home", "map", "home"] {
         let r = x.session.request(json!({"op":page}));
@@ -394,14 +475,14 @@ fn стойка_должна_изменить_показанное_и_факти
 fn пятый_урок_атаки_должен_ускорить_повтор_на_пятидесятом_этапе() {
     let mut x = Trip::new();
     for (n, lessons) in [(10, 1), (20, 0), (30, 2), (40, 1)] {
-        x.march(n);
+        x.fight_to_boss(n);
         for _ in 0..lessons {
             x.train(n, 0);
         }
         x.act(json!({"kind":"fight","stage":n}));
     }
     x.act(json!({"kind":"advance"}));
-    x.march(50);
+    x.fight_to_boss(50);
     assert_eq!(x.view["attack"], 9);
     x.act(json!({"kind":"fight","stage":50}));
     assert_eq!(x.view["receipt"]["wins"], 1);
@@ -432,7 +513,7 @@ fn усиление_атаки_в_защитной_стойке_должно_с�
         (90, 1, 0),
         (100, 1, 0),
     ] {
-        x.march(n);
+        x.fight_to_boss(n);
         for _ in 0..attack {
             x.train(n, 0);
         }
@@ -444,7 +525,7 @@ fn усиление_атаки_в_защитной_стойке_должно_с�
             x.act(json!({"kind":"advance"}));
         }
     }
-    x.march(110);
+    x.fight_to_boss(110);
     x.act(json!({"kind":"guard","on":true}));
     assert_eq!(x.view["attack"], 15);
     x.act(json!({"kind":"fight","stage":110}));
