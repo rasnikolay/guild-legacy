@@ -346,6 +346,7 @@ impl Page {
 pub struct Session {
     store: Store,
     reserve_conflict: bool,
+    publication: Publication,
     state: State,
     profiles: profiles::Profiles,
     selected_hero: guild_systems::ids::HeroId,
@@ -389,6 +390,7 @@ impl Session {
             profiles,
             selected_hero: guild_systems::campaign::FOUNDER,
             reserve_conflict: false,
+            publication: Publication::default(),
             reforge_offer: None,
             teams_offer: None,
             preset_offer: None,
@@ -417,6 +419,7 @@ impl Session {
 
     pub fn request(&mut self, data: Value) -> Value {
         self.reserve_conflict = false;
+        self.publication = Publication::default();
         let call = serde_json::from_value(data).map_err(|_| "Неверная команда.".to_owned());
         let answer = call
             .and_then(|request| self.dispatch(request))
@@ -427,9 +430,47 @@ impl Session {
                     Err(error)
                 }
             });
-        match answer {
-            Ok(reply) => reply,
-            Err(error) if self.reserve_conflict && !self.profiles.unavailable => {
+        self.finish_request(answer)
+    }
+
+    fn finish_request(&mut self, answer: Result<Value, String>) -> Value {
+        let error = match answer {
+            Ok(reply) => return reply,
+            Err(e) => e,
+        };
+        let progress = self.publication;
+        // Не повторяем успешно записанную команду при ошибке следующей
+        // записи или построения страницы. Ключи старых предложений гасим.
+        let error = if progress.applied > 0 {
+            if !self.profiles.unavailable
+                && self.page != Page::Home
+                && self.open_page(Page::Home).is_err()
+            {
+                self.profiles.unavailable = true;
+            }
+            format!(
+                "Запись подтверждена до ревизии {}. Проверьте обновлённые данные. {error}",
+                progress.last_revision
+            )
+        } else {
+            error
+        };
+        let mut reply = self.error_reply(error);
+        if progress.applied > 0 {
+            reply["saved_revision"] = progress.last_revision.to_string().into();
+            if reply["code"].is_null() {
+                reply["code"] = "saved_before_error".into();
+            }
+        }
+        if let Some(result) = progress.read_back {
+            reply["write_status"] = result.key().into();
+        }
+        reply
+    }
+
+    fn error_reply(&mut self, error: String) -> Value {
+        match () {
+            () if self.reserve_conflict && !self.profiles.unavailable => {
                 match self.preview_continuation() {
                     Ok(mut reply) => {
                         reply["ok"] = false.into();
@@ -442,17 +483,15 @@ impl Session {
                         .unwrap_or_else(|_| json!({"page":"blocked","ok":false,"error":e})),
                 }
             }
-            Err(error) if self.profiles.unavailable && self.page == Page::Home => {
-                match self.catalogue(&error) {
-                    Ok(mut result) => {
-                        result["ok"] = false.into();
-                        result["error"] = error.into();
-                        result
-                    }
-                    Err(_) => json!({"ok":false,"page":"blocked","error":error}),
+            () if self.profiles.unavailable && self.page == Page::Home => match self.catalogue(&error) {
+                Ok(mut result) => {
+                    result["ok"] = false.into();
+                    result["error"] = error.into();
+                    result
                 }
-            }
-            Err(error) if self.page == Page::Home => {
+                Err(_) => json!({"ok":false,"page":"blocked","error":error}),
+            },
+            () if self.page == Page::Home => {
                 let mut reply = self.reply("home", Value::Null);
                 reply["ok"] = false.into();
                 if self.live.storage_hold && error == crate::store::NO_SPACE {
@@ -461,7 +500,7 @@ impl Session {
                 reply["error"] = error.into();
                 reply
             }
-            Err(error) => json!({"ok":false,"error":error}),
+            () => json!({"ok":false,"error":error}),
         }
     }
 
@@ -1484,7 +1523,11 @@ impl Session {
             legacy,
             Some(source),
         ) {
-            Ok(version) => self.profiles.version = Some(version),
+            Ok(version) => {
+                self.profiles.version = Some(version);
+                self.publication.applied += 1;
+                self.publication.last_revision = next.revision;
+            }
             Err(error) => {
                 let conflict = matches!(error, crate::store::WriteError::ReserveConflict);
                 let error = error.message();
@@ -1498,7 +1541,14 @@ impl Session {
                 // До разрешения неоднозначности не разрешаем повтор команды,
                 // не показываем награду и не считаем выдачу потерянной.
                 self.open_page(Page::Home)?;
-                match self.store.read_versioned() {
+                let loaded = self.store.read_versioned();
+                let result = ReadBack::classify(
+                    &self.state,
+                    &next,
+                    loaded.as_ref().ok().and_then(Option::as_ref).map(|p| &p.0),
+                );
+                self.publication.read_back = Some(result);
+                match loaded {
                     Ok(Some((saved, version))) => {
                         self.reserve_conflict =
                             conflict && source == version && saved == self.state;
@@ -1512,7 +1562,8 @@ impl Session {
                             && self.state.trails.company.storage_hold
                             && !next.trails.company.storage_hold
                             && saved == next;
-                        let message = recover_write(&mut self.state, &next, saved);
+                        let message = result.message();
+                        self.state = saved;
                         self.live = runs::Live::after_write_error(&self.state, opening)
                             .unwrap_or_else(|_| {
                                 self.profiles.unavailable = true;
@@ -1536,9 +1587,7 @@ impl Session {
                     }
                     _ => {
                         self.profiles.unavailable = true;
-                        return Err(format!(
-                            "Запись не подтверждена. Проверьте резерв в списке кампаний. {error}"
-                        ));
+                        return Err(format!("{} {error}", result.message()));
                     }
                 }
             }
@@ -1554,18 +1603,56 @@ impl Session {
     }
 }
 
-pub(crate) fn recover_write(current: &mut State, next: &State, saved: State) -> &'static str {
-    let message = if &saved == next {
-        "Изменение уже есть в сохранении. Проверьте обновлённые данные."
-    } else if &saved == current {
-        "Изменение не сохранено. Предыдущее состояние восстановлено."
-    } else {
-        "Копия изменилась в другом окне. Данные обновлены."
-    };
-    *current = saved;
-    message
+#[derive(Default, Clone, Copy)]
+struct Publication {
+    applied: usize,
+    last_revision: u64,
+    read_back: Option<ReadBack>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ReadBack {
+    Applied,
+    Unchanged,
+    Diverged,
+    Unreadable,
+}
+impl ReadBack {
+    fn classify(before: &State, next: &State, loaded: Option<&State>) -> Self {
+        match loaded {
+            Some(s) if s == next => Self::Applied,
+            Some(s) if s == before => Self::Unchanged,
+            Some(_) => Self::Diverged,
+            None => Self::Unreadable,
+        }
+    }
+    fn key(self) -> &'static str {
+        match self {
+            Self::Applied => "applied",
+            Self::Unchanged => "unchanged",
+            Self::Diverged => "diverged",
+            Self::Unreadable => "unreadable",
+        }
+    }
+    fn message(self) -> &'static str {
+        match self {
+            Self::Applied => "Изменение уже есть в сохранении. Проверьте обновлённые данные.",
+            Self::Unchanged => "Изменение не сохранено. Предыдущее состояние восстановлено.",
+            Self::Diverged => "Копия изменилась в другом окне. Данные обновлены.",
+            Self::Unreadable => "Запись не подтверждена. Проверьте резерв в списке кампаний.",
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn recover_write(current: &mut State, next: &State, saved: State) -> &'static str {
+    let result = ReadBack::classify(current, next, Some(&saved));
+    *current = saved;
+    result.message()
+}
+
+#[cfg(test)]
+mod write_tests;
 fn explain(error: Error) -> String {
     match error {
         Error::Invalid(message) => message,

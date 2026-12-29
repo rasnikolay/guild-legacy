@@ -424,3 +424,20 @@ fn перенос_после_конфликта_должен_открывать_
         &[Change::Battle, Change::Delivery],
     );
 }
+
+#[test]
+fn отказ_после_замены_основы_должен_показать_применённый_результат() {
+    let (dir, store) = legacy();
+    STOP_AFTER.set(Some(CURRENT));
+    let reply = Change::Delivery.perform(&dir);
+    assert_eq!(reply["write_status"], "applied");
+    check_totals(&store.read().unwrap().unwrap(), &[Change::Delivery]);
+}
+#[test]
+fn отказ_после_замены_резерва_должен_оставить_основу_без_изменения() {
+    let (dir, store) = legacy();
+    STOP_AFTER.set(Some(BACKUP));
+    let reply = Change::Delivery.perform(&dir);
+    assert_eq!(reply["write_status"], "unchanged");
+    check_totals(&store.read().unwrap().unwrap(), &[]);
+}
