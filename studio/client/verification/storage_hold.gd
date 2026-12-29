@@ -79,6 +79,10 @@ func _run() -> void:
 	bag.name = "Bag"
 	_game.add_child(home)
 	_game.add_child(bag)
+	var chapters := preload("res://studio/chapters/page.gd").new()
+	chapters.name = "Chapters"
+	chapters.hide()
+	_game.add_child(chapters)
 	for id in ["Outdoors", "Ambience", "Fight", "Map"]:
 		var stub := Stub.new()
 		stub.name = id
