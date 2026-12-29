@@ -1,13 +1,14 @@
 extends RefCounted
 
 # Литая кромка и два срезанных угла повторяют оправу герба.
-const INK := Color("17242a")
-const IVORY := Color("fff1d2")
-const MUTED := Color("b9ccce")
-const STATES := ["normal", "hover", "pressed", "hover_pressed", "disabled"]
-const FILLS := ["152f38", "28505b", "0b1c25", "16343d", "202b30"]
-const BRASS := ["edbd6c", "ffda89", "d3a354", "e4b265", "303c41"]
-const FOCUS := Color("9af8f1")
+const UI := preload("res://studio/design/ui.gd")
+const INK := UI.ON_GOLD
+const IVORY := UI.TITLE
+const MUTED := UI.MUTED
+const STATES := UI.STATES
+const FILLS := UI.FILLS
+const BRASS := UI.BRASS
+const FOCUS := UI.FOCUS
 static var _skin: Theme
 
 
@@ -15,21 +16,14 @@ static func apply(root: Control) -> void:
 	root.theme = _shared()
 
 
-static func _face(weight: int) -> SystemFont:
-	var face := SystemFont.new()
-	face.font_names = PackedStringArray(["Arial", "Liberation Sans", "DejaVu Sans"])
-	face.font_weight = weight
-	return face
-
-
 static func _shared() -> Theme:
 	if _skin != null:
 		return _skin
 	_skin = Theme.new()
-	_skin.default_font = _face(400)
-	_skin.default_font_size = 17
+	_skin.default_font = UI.face("text")
+	_skin.default_font_size = UI.LEGACY.text
 	_skin.set_color("font_color", "Label", IVORY)
-	_skin.set_font("font", "Button", _face(700))
+	_skin.set_font("font", "Button", UI.face("control"))
 	_skin.set_constant("outline_size", "Button", 0)
 	_skin.set_color("font_color", "TooltipLabel", IVORY)
 	_skin.set_stylebox("panel", "TooltipPanel", _plate(0, false))
@@ -44,17 +38,10 @@ static func _shared() -> Theme:
 			if state == "disabled_":
 				tone = MUTED
 			_skin.set_color("font_" + state + "color", kind, tone)
-		var ring := StyleBoxFlat.new()
-		ring.draw_center = false
-		ring.set_border_width_all(3 if primary else 2)
-		# Тёмный просвет отделяет фокус от латуни и остаётся при нажатии.
-		ring.border_color = FOCUS
-		ring.set_expand_margin_all(4 if primary else 3)
+		var ring := UI.ring(primary)
 		ring.set_corner_radius_all(5)
 		ring.corner_radius_top_left = 12
 		ring.corner_radius_bottom_right = 12
-		ring.shadow_color = Color("04141ce8")
-		ring.shadow_size = 2
 		_skin.set_stylebox("focus", kind, ring)
 	return _skin
 
@@ -86,7 +73,7 @@ static func _plate(index: int, primary: bool) -> StyleBoxFlat:
 static func label(node: Label, role: String) -> void:
 	var skin := _shared()
 	node.add_theme_font_override("font", skin.get_font("font", "Button") if role == "title" else skin.default_font)
-	node.add_theme_font_size_override("font_size", 26 if role == "title" else (15 if role == "note" else 17))
+	node.add_theme_font_size_override("font_size", UI.LEGACY[role] if role in ["title","note"] else UI.LEGACY.text)
 	node.add_theme_color_override("font_color", MUTED if role == "note" else IVORY)
 
 
@@ -110,7 +97,7 @@ static func button(node: Button, role: String) -> void:
 		node.add_theme_color_override(key, skin.get_color(key, kind))
 	node.add_theme_font_override("font", skin.get_font("font", "Button"))
 	if not node.has_theme_font_size_override("font_size"):
-		node.add_theme_font_size_override("font_size", 21 if role == "primary" else 17)
+		node.add_theme_font_size_override("font_size", UI.LEGACY.primary if role == "primary" else UI.LEGACY.text)
 	node.focus_mode = Control.FOCUS_ALL
 	if role == "back":
 		# При присвоении подписи Godot уже мог растянуть кнопку до ширины
