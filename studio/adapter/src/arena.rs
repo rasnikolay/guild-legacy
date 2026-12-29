@@ -3,6 +3,7 @@
 
 use guild_core::{battle::Enemy, route::Setup};
 mod rules;
+
 use guild_sdk::{Mechanic, Simulation, Step};
 use guild_systems::{
     campaign::{ENCOUNTERS, FOUNDER, State},
@@ -137,7 +138,17 @@ struct Combat {
     tactical: bool,
 }
 
+pub(crate) fn tactical_version(version: u8) -> bool {
+    matches!(
+        version,
+        TACTICS_RULES | SPECIALIZATION_RULES | SUPPORT_RULES
+    )
+}
+
 impl Arena {
+    pub(crate) fn rules_version(&self) -> u8 {
+        self.plan.rules_version
+    }
     pub fn new(s: &State) -> Result<Self, String> {
         s.validate()?;
         let point = s.active.ok_or("Нет активной встречи.")?;

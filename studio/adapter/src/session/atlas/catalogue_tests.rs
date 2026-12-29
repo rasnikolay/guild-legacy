@@ -940,6 +940,67 @@ mod specialties {
         pair.activate(Preset::First);
         copy(&s)
     }
+    fn settle_all(s: State, rules: u8) -> State {
+        use crate::{library::Library, session::Session};
+        let root = tempfile::tempdir().unwrap();
+        let library = Library::open(root.path()).unwrap();
+        library.insert_next("next-1", &s).unwrap();
+        library.select("next-1").unwrap();
+        let n = s.active.unwrap().attempt;
+        for _ in 0..3 {
+            let mut session = Session::open(root.path()).unwrap();
+            assert_eq!(
+                room::open(&session.state).unwrap().view()["rules_version"],
+                rules
+            );
+            assert!((0..6000).any(|_| session.pulse(1).unwrap()["settle"] == true));
+            let ack = session.request(json!({"op":"settle"}));
+            assert_eq!(ack["page"], "run_ack", "{}", ack["error"]);
+            if session.state.active.is_none() {
+                break;
+            }
+        }
+        let end = Session::open(root.path()).unwrap().state;
+        assert!(end.active.is_none());
+        let archive = views::archived(&end, n).unwrap();
+        assert_eq!(archive["battle"]["rules_version"], rules);
+        assert_eq!(archive["battle"]["focused_power"], true);
+        end
+    }
+
+    #[test]
+    fn последняя_запись_должна_принимать_тактические_версии_при_перезапуске() {
+        let end = settle_all(send(&ready(), 0, 0, false), 7);
+        assert!(end.last.unwrap().reward.is_some());
+        settle_all(send(&start(), 0, 0, false), 6);
+        settle_all(super::support::ready(), 8);
+    }
+
+    #[test]
+    fn поражение_со_специализацией_должно_сохраняться_при_перезапуске() {
+        let s = win(send(&ready(), 0, 0, false), 100);
+        let mut s = win(send(&s, 6, 0, false), 80);
+        use guild_systems::inventory::Inventory;
+        let old = Inventory::migrate(FOUNDER, (1, 3), [(50, 1)]).unwrap();
+        let id = old.last_item_id();
+        let mut stock = s.inventory.storage().to_vec();
+        stock.extend_from_slice(old.storage());
+        s.inventory =
+            Inventory::restore(id, s.inventory.heroes().map(|(h, e)| (h, e.clone())), stock)
+                .unwrap();
+        s.inventory.equip(FOUNDER, id).unwrap();
+        s.inventory.sharpen(id).unwrap();
+        let mut set = Loadout::capture("Один", s.inventory.equipped(FOUNDER).unwrap());
+        set.selection.secondary = Some(Secondary::Sunder);
+        s.loadouts[0]
+            .save(Preset::First, set, &s.inventory)
+            .unwrap();
+        s.loadouts[0].restore_specializations([0, 2, 0]).unwrap();
+        s.loadouts[0].activate(Preset::First);
+        let end = settle_all(send(&s, 6, 1, false), 7);
+        assert!(end.last.unwrap().reward.is_none());
+    }
+
     #[test]
     fn назначение_должно_сохранить_выбор_и_версию_при_переходе() {
         let s = copy(&send(&ready(), 0, 0, false));
@@ -1010,7 +1071,7 @@ mod specialties {
 
 mod support {
     use super::*;
-    fn ready() -> State {
+    pub(super) fn ready() -> State {
         let mut s = start();
         s.skills.training = true;
         s.skills.support.infirmary = true;

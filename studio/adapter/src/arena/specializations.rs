@@ -57,10 +57,7 @@ impl Plan {
     }
 
     pub(super) fn tactical(&self) -> bool {
-        matches!(
-            self.rules_version,
-            TACTICS_RULES | SPECIALIZATION_RULES | SUPPORT_RULES
-        )
+        tactical_version(self.rules_version)
     }
 }
 

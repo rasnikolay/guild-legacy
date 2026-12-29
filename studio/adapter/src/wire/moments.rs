@@ -1,6 +1,6 @@
 //! Только подтверждённый последний зал. Номер шага отсчитывается от нуля.
 use super::{INVALID, State};
-use crate::arena::{Arena, Moment};
+use crate::arena::{Arena, Moment, SCENARIO_RULES, tactical_version};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -11,6 +11,10 @@ pub(crate) struct Saved(
     Option<Moment>,
     #[serde(default, skip_serializing_if = "Option::is_none")] Option<bool>,
 );
+
+fn accepts(rules: u8, focused: Option<bool>) -> bool {
+    tactical_version(rules) || (rules == SCENARIO_RULES && focused != Some(true))
+}
 
 impl Saved {
     fn check(&self, s: &State, n: u64) -> Result<(), &'static str> {
@@ -26,8 +30,7 @@ impl Saved {
             (r.end, &r.team)
         };
         let prior = u64::from(end.encounter.checked_sub(1).ok_or(INVALID)?);
-        if !(5..=8).contains(&self.0)
-            || (self.3 == Some(true) && !matches!(self.0, 6 | 8))
+        if !accepts(self.0, self.3)
             || !(1..=guild_systems::room::MAX_TICK).contains(&self.1)
             || !(prior..=prior * guild_systems::room::MAX_TICK)
                 .contains(&end.steps.checked_sub(self.1).ok_or(INVALID)?)
@@ -61,10 +64,7 @@ pub(crate) fn finish(s: &mut State, n: u64, a: &Arena, ticks: u64) -> Result<(),
     let Some(focused) = a.checkpoint().scenario().map(|plan| plan.focused_power) else {
         return Ok(());
     };
-    let rules = a.view()["rules_version"]
-        .as_u64()
-        .and_then(|v| u8::try_from(v).ok())
-        .ok_or(INVALID)?;
+    let rules = a.rules_version();
     record(s, n, Saved(rules, ticks, a.moment(), Some(focused)))
 }
 
@@ -104,4 +104,12 @@ pub(crate) fn attach(s: &State, n: u64, battle: &mut Value) -> Result<(), &'stat
         }
     }
     Ok(())
+}
+
+#[test]
+fn отметка_не_должна_разрешать_нетактические_или_неизвестные_правила() {
+    for version in 0..=u8::MAX {
+        assert_eq!(accepts(version, Some(true)), matches!(version, 6..=8));
+        assert_eq!(accepts(version, None), matches!(version, 5..=8));
+    }
 }
