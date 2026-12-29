@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="222" viewBox="0 0 50 37">
+  <defs>
+    <linearGradient id="wool" x1=".2" y1=".1" x2=".49" y2=".9">
+      <stop stop-color="#fff5ce"/><stop offset=".34" stop-color="#ecd799"/><stop offset=".6" stop-color="#b48253"/><stop offset="1" stop-color="#593541"/>
+    </linearGradient>
+    <linearGradient id="coat" x1="0" y1=".55" x2="1" y2=".45">
+      <stop stop-color="#10202f"/><stop offset=".36" stop-color="#14706b"/><stop offset=".74" stop-color="#2aa481"/><stop offset="1" stop-color="#163841"/>
+    </linearGradient>
+    <linearGradient id="belt" x2=".19" y2="1">
+      <stop stop-color="#fd9845"/><stop offset=".52" stop-color="#91402d"/><stop offset="1" stop-color="#4f2833"/>
+    </linearGradient>
+  </defs>
+  <path fill="#111924" d="M10 8 41 8 42 21 39 25 43 34 31 36 29 32 26 37 8 34 12 25 7 19Z"/>
+  <path fill="url(#coat)" d="M11 9H40V19L37 25 41 33 32 35 29 28 25 35 10 33 14 25 9 19Z"/>
+  <path fill="#1b3540" d="M9 17 20 12 17 21 23 24 11 31 15 24ZM25 32 27 16 31 20 31 31 29 26ZM38 18 35 27 39 31Z"/>
+  <path fill="#82dcaf" d="M21 27 17 32 20 33ZM22 33 26 29 25 32ZM34 27 38 32 35 31Z"/>
+  <path fill="#edb558" d="M10 32 25 34 28 29 26 35 10 33ZM31 33 41 31 41 33 32 34Z"/>
+  <path fill="#281927" d="M11 21 27 22 40 20 39 27 26 29 11 27Z"/>
+  <path fill="url(#belt)" d="M12 22 27 23 39 21 38 26 26 27 12 26Z"/>
+  <path fill="#341d2a" d="M26 22 31 20 35 24 31 29 26 27Z"/>
+  <path fill="#f3a342" d="M27 23 31 21 34 24 31 28 27 26Z"/>
+  <path fill="#fff3ac" d="M27 23 31 21 33 23 30 22 27 25ZM16 23H18V25H16ZM22 24H24V26H22Z"/>
+  <path fill="#582937" d="M29 24 31 23 32 24 31 26 29 25Z"/>
+  <path fill="#191a26" d="M0 16 4 9 2 9 10 4 15 5 18 1 32 2 44 6 50 14 46 14 48 20 40 17 41 21 29 15 18 20 17 17 6 22 7 17Z"/>
+  <path fill="url(#wool)" d="M3 14 9 8 6 8 13 5 16 7 19 2 32 3 43 7 47 12 43 11 46 18 37 14 39 19 30 13 19 18 19 15 8 20 10 14Z"/>
+  <path fill="#a07250" d="M5 13 13 9 10 13ZM9 18 17 9 15 14 20 12ZM20 16 24 9 28 13ZM37 10 44 14 41 11 43 10 37 6Z"/>
+  <path fill="#fff4cb" d="M4 13 10 8 17 6 10 11 12 9ZM13 14 20 4 25 4 19 8ZM21 13 25 7 29 8ZM39 7 43 8 46 11Z"/>
+  <path fill="#412338" d="M14 13 20 10 24 14 21 20 16 19Z"/>
+  <path fill="#e89934" d="M15 14 20 11 23 14 20 19 17 18Z"/>
+  <path fill="#ffe698" d="M15 14 20 11 22 13 19 12 16 16Z"/>
+  <path fill="#10424b" d="M17 15 20 13 21 15 19 17Z"/>
+</svg>

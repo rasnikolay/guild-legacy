@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="228" viewBox="0 0 36 38">
+  <defs>
+    <linearGradient id="mane" x1=".26" y1="0" x2=".52" y2="1">
+      <stop stop-color="#ffe394"/><stop offset=".18" stop-color="#ff9234"/>
+      <stop offset=".48" stop-color="#cb4222"/><stop offset=".83" stop-color="#762335"/><stop offset="1" stop-color="#421d31"/>
+    </linearGradient>
+    <linearGradient id="cheek" x1=".8" y1=".3" x2=".39" y2=".88">
+      <stop stop-color="#ffda91"/><stop offset=".55" stop-color="#dc7646"/><stop offset="1" stop-color="#743334"/>
+    </linearGradient>
+    <linearGradient id="braid" x1=".22" y1="0" x2=".57" y2=".93">
+      <stop stop-color="#f58026"/><stop offset=".45" stop-color="#b93923"/><stop offset="1" stop-color="#512036"/>
+    </linearGradient>
+  </defs>
+  <!-- Ветер отводит пряди от лба. -->
+  <path fill="#191524" d="M1 18 5 12 0 9 10 6 6 2 17 3 16 0 27 3Q36 5 34 12L31 15 32 19 36 22 33 24 34 31 30 30 27 37 23 35 21 38 14 33 10 25 4 25 6 19Z"/>
+  <path fill="url(#mane)" d="M3 16 8 11 3 10 14 7 9 3 20 5 18 2 26 4Q35 6 32 12L28 15 18 15 14 22 6 24 10 17Z"/>
+  <path fill="#8f252b" d="M8 15 18 11 11 12 19 8 14 5 25 8 21 5Q31 6 31 11L23 10 18 14 16 20 8 22 13 15Z"/>
+  <path fill="#ffb337" d="M7 10 17 7 24 8 16 9ZM7 15 15 11 14 13ZM12 19 17 14 16 17Z"/>
+  <path fill="#fff3b7" d="M10 3 21 5 17 6ZM19 2 27 4 31 7 26 5 23 5Z"/>
+  <path fill="#351b28" d="M12 19 19 11 30 10 32 16 30 20 33 24 26 33 16 26Z"/>
+  <path fill="url(#cheek)" d="M18 18 20 13 29 11 31 16 30 20 34 22 30 23 27 25 19 23Z"/>
+  <path fill="#fff0b2" d="M26 13 29 12 30 15 27 14ZM29 18 34 22 31 21ZM22 20 27 19 26 21Z"/>
+  <path fill="#401a24" d="M20 14 26 15 31 14 29 19 24 19Z"/>
+  <path fill="#fff8d8" d="M24 16 29 16 28 18 26 18Z"/>
+  <path fill="#171a27" d="M27 16H29V18H27Z"/>
+  <path fill="#b53a1e" d="M20 13 23 12 30 15 25 15Z"/>
+  <path fill="#49202a" d="M20 15 18 23 27 21 33 25 30 30 25 35 16 31 11 21Z"/>
+  <path fill="url(#braid)" d="M17 16 21 19 22 24 28 25 33 26 32 29 30 28 26 35 23 32 21 36 16 31 14 23Z"/>
+  <path fill="#6a1a28" d="M17 24 22 30 20 27 25 30 27 28 26 33 22 30 21 34ZM23 25 31 24 29 27 26 27Z"/>
+  <path fill="#f26523" d="M16 21 17 18 20 22 19 26ZM24 28 29 28 27 31ZM29 22 33 24 33 26 30 25Z"/>
+  <path fill="#ffac46" d="M19 26 24 22 28 21 30 23 24 25 19 28Z"/>
+  <path fill="#f8d68e" d="M21 25 26 22 29 22 26 23Z"/>
+  <path fill="#3c1926" d="M11 18Q16 14 17 20L16 24 12 23Z"/>
+  <path fill="#e58c56" d="M12 19Q16 16 16 21L15 22 13 21 15 20Z"/>
+  <circle cx="14" cy="23" r="2.1" fill="#402033"/><circle cx="14" cy="23" r="1.45" fill="#ef982d"/>
+  <circle cx="13.5" cy="22.5" r=".75" fill="#fff3ae"/>
+</svg>
