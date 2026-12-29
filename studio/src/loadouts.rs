@@ -400,6 +400,27 @@ pub fn references(all: &[Loadouts], id: ItemId) -> impl Iterator<Item = (HeroId,
     })
 }
 
+pub type SetRef<'a> = (HeroId, Preset, &'a str);
+
+/// Индекс для одного чтения. Каждая ячейка проверенного набора
+/// встречается один раз, порядок такой же, как у references.
+pub fn references_by_item(all: &[Loadouts]) -> std::collections::BTreeMap<ItemId, Vec<SetRef<'_>>> {
+    let mut index = std::collections::BTreeMap::new();
+    for pair in all {
+        for preset in [Preset::First, Preset::Second] {
+            let set = pair.get(preset);
+            for (_, id) in set.entries() {
+                index.entry(id).or_insert_with(Vec::new).push((
+                    pair.owner(),
+                    preset,
+                    set.name.as_str(),
+                ));
+            }
+        }
+    }
+    index
+}
+
 pub fn protected_by(all: &[Loadouts], id: ItemId) -> Option<&str> {
     references(all, id).next().map(|(_, _, name)| name)
 }

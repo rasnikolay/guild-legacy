@@ -5,7 +5,7 @@ use guild_systems::{
     campaign::State,
     ids::{HeroId, ItemId},
     inventory::Location,
-    loadouts::{Loadout, references},
+    loadouts::{Loadout, SetRef},
 };
 
 fn link(hero: HeroId, preset: Preset, old: ItemId) -> Value {
@@ -16,9 +16,10 @@ fn link(hero: HeroId, preset: Preset, old: ItemId) -> Value {
     json!({"hero_id":hero.get().to_string(),"preset":preset,"item_id":old.get().to_string()})
 }
 
-pub(in crate::session) fn links(s: &State, id: ItemId) -> Value {
+pub(in crate::session) fn links(refs: &[SetRef<'_>], id: ItemId) -> Value {
     Value::Array(
-        references(&s.loadouts, id)
+        refs.iter()
+            .copied()
             .map(|(hero, preset, _)| link(hero, preset, id))
             .collect(),
     )
@@ -137,6 +138,11 @@ pub(super) fn recheck(s: &State, hero: HeroId, plan: &Plan) -> Result<(), &'stat
 
 #[cfg(test)]
 mod tests {
+    fn indexed_links(state: &State, id: ItemId) -> Value {
+        let bag = guild_systems::salvage::Bag::new(state);
+        links(bag.references(id), id)
+    }
+
     use super::*;
     use guild_systems::{
         campaign::{Command, FOUNDER},
@@ -189,7 +195,7 @@ mod tests {
     fn ссылка_из_сумки_должна_заменить_только_вторые_перчатки_после_подтверждения() {
         let mut s = shared();
         let before = s.clone();
-        let refs = links(&s, id(17));
+        let refs = indexed_links(&s, id(17));
         assert_eq!(refs.as_array().unwrap().len(), 2);
         let r = row(&s);
         for field in ["item_id", "hero_id", "preset"] {
@@ -234,13 +240,13 @@ mod tests {
         let mut s = shared();
         s.treasury = Treasury::from_validated(Amount { gold: 5, metal: 5 }, 1);
         let draft = Review::new(&s, &[id(11), id(12)]).unwrap();
-        let before = links(&s, id(17));
+        let before = indexed_links(&s, id(17));
         let old = row(&s);
         let p = preview(&s, "gear", FOUNDER, old["key"].as_str().unwrap()).unwrap();
         assert!(p.apply(&mut s).unwrap());
         s.revision += 1;
-        assert_eq!(links(&s, id(17)), json!([before[0]]));
-        assert_eq!(links(&s, id(24))[0]["preset"], "second");
+        assert_eq!(indexed_links(&s, id(17)), json!([before[0]]));
+        assert_eq!(indexed_links(&s, id(24))[0]["preset"], "second");
         assert!(Review::new(&s, &[id(17)]).is_err());
         let current = draft.refresh(&s).unwrap().unwrap();
         assert_ne!(draft, current);

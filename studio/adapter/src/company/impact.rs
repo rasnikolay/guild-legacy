@@ -13,15 +13,21 @@ use guild_systems::{
 };
 
 pub(crate) fn protection(roster: &Roster, sets: &[Loadouts], id: ItemId) -> Vec<String> {
-    references(sets, id)
-        .map(|(hero, preset, name)| {
-            let owner = roster
-                .hero(hero)
-                .map(|h| super::identity::name(h).to_owned())
-                .unwrap_or_else(|_| format!("№{}", hero.get()));
-            format!("{owner} · {} · {name}", preset as usize + 1)
-        })
-        .collect()
+    labels(roster, references(sets, id))
+}
+
+pub(crate) fn labels<'a>(
+    roster: &Roster,
+    refs: impl Iterator<Item = guild_systems::loadouts::SetRef<'a>>,
+) -> Vec<String> {
+    refs.map(|(hero, preset, name)| {
+        let owner = roster
+            .hero(hero)
+            .map(|h| super::identity::name(h).to_owned())
+            .unwrap_or_else(|_| format!("№{}", hero.get()));
+        format!("{owner} · {} · {name}", preset as usize + 1)
+    })
+    .collect()
 }
 
 // Здесь нет ключа оплаты. При переходе кузница заново проверит именно этот ID.

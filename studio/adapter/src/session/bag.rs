@@ -6,7 +6,7 @@ use guild_systems::{
     forge::{ForgeError, PRICES},
     ids::ItemId,
     inventory::{InventoryError, MAX_LEVEL},
-    salvage::{Review, prices, release_candidates},
+    salvage::{Bag, Review, release_candidates},
     stats::stats,
     treasury::TreasuryError,
 };
@@ -280,12 +280,13 @@ impl Session {
             .filter(|_| !self.live.storage_hold)
             .map(|r| r.sharpening_sources(state))
             .unwrap_or_default();
+        let bag = Bag::new(state);
         let releases = if self.live.storage_hold && review.is_none() && self.sort_offer.is_none() {
-            release_candidates(state)
+            bag.release_candidates()
         } else {
             HashSet::new()
         };
-        for (item, price) in prices(state) {
+        for (item, price) in bag.prices() {
             let id = item.id();
             self.visible_items.insert(id);
             let owner = owners.get(&id).copied();
@@ -322,14 +323,15 @@ impl Session {
                 row["sharpen_blocked"] = "Характеристику больше нельзя повысить.".into();
             }
             row["new"] = latest.contains(&id).into();
-            let protected = crate::company::impact::protection(&roster, &state.loadouts, id);
+            let refs = bag.references(id);
+            let protected = crate::company::impact::labels(&roster, refs.iter().copied());
             row["reason"] = if protected.is_empty() {
                 price.err().map(reason).unwrap_or("").into()
             } else {
                 format!("Защита наборов — {}.", protected.join(", ")).into()
             };
             if !protected.is_empty() {
-                row["protected_links"] = super::outfits::reference::links(state, id);
+                row["protected_links"] = super::outfits::reference::links(refs, id);
             }
             row["protected_by"] = json!(protected);
             row["can_salvage"] = price.is_ok().into();
@@ -498,7 +500,12 @@ mod tests {
         let (s, id) = held_stock();
         let prefix = format!("8:{}", s.revision);
         let visible = HashSet::from([id]);
-        assert_eq!(prices(&s).filter(|(_, price)| price.is_ok()).count(), 0);
+        assert_eq!(
+            guild_systems::salvage::prices(&s)
+                .filter(|(_, price)| price.is_ok())
+                .count(),
+            0
+        );
         let key = release_key(&prefix, id);
         let selected = checked_release(&s, &prefix, &visible, &key).unwrap();
         let next = s
@@ -508,7 +515,12 @@ mod tests {
         assert_eq!(next.treasury, s.treasury);
         assert_eq!(next.active, s.active);
         assert!(next.trails.company.storage_hold);
-        assert_eq!(prices(&next).filter(|(_, price)| price.is_ok()).count(), 1);
+        assert_eq!(
+            guild_systems::salvage::prices(&next)
+                .filter(|(_, price)| price.is_ok())
+                .count(),
+            1
+        );
         assert_eq!(manual(&next, &visible, None).unwrap().metal(), 1);
     }
 

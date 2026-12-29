@@ -110,13 +110,17 @@ fn build(
     let current = stats(equipped, &person.progress).with_guild(s.circle.bonuses(hero));
     let forge = s.treasury.progress().forge_unlocked();
     let stock = format!("{prefix}:stock");
+    let index = guild_systems::loadouts::references_by_item(&s.loadouts);
     let row = |item: &Item, stored, slot| {
         let mut row = match slot {
             Some(slot) => gear::card_at(item, &current, prefix, stored, forge, slot),
             None => gear::inventory_card(item, &current, &stock, true, forge),
         };
         collections::reveal(&mut row, item, &s.trails.chapters);
-        let protection = crate::company::impact::protection(&roster, &s.loadouts, item.id());
+        let protection = crate::company::impact::labels(
+            &roster,
+            index.get(&item.id()).into_iter().flatten().copied(),
+        );
         if !protection.is_empty() {
             row["protected_by"] = json!(protection);
         }

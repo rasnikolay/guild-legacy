@@ -5,7 +5,7 @@ use crate::{
     forge::{ForgeError, salvage_yield},
     ids::ItemId,
     inventory::{InventoryError, Item, Source},
-    loadouts::check_salvage,
+    loadouts::{SetRef, check_salvage, references_by_item},
     treasury::Treasury,
 };
 use std::{
@@ -16,6 +16,38 @@ pub use surplus::Summary;
 
 /// Один проход для всех строк сумки. Итоговый набор проверяем отдельно.
 pub fn prices(state: &State) -> impl Iterator<Item = (&Item, Result<u64, ForgeError>)> {
+    let index = references_by_item(&state.loadouts);
+    priced(state, move |id| index.contains_key(&id))
+}
+
+/// Цена и обе формы описания защиты относятся к одному состоянию.
+pub struct Bag<'a> {
+    state: &'a State,
+    index: std::collections::BTreeMap<ItemId, Vec<SetRef<'a>>>,
+}
+
+impl<'a> Bag<'a> {
+    pub fn new(state: &'a State) -> Self {
+        Self {
+            state,
+            index: references_by_item(&state.loadouts),
+        }
+    }
+    pub fn references(&self, id: ItemId) -> &[SetRef<'a>] {
+        self.index.get(&id).map(Vec::as_slice).unwrap_or_default()
+    }
+    pub fn prices(&self) -> impl Iterator<Item = (&'a Item, Result<u64, ForgeError>)> {
+        priced(self.state, |id| self.index.contains_key(&id))
+    }
+    pub fn release_candidates(&self) -> HashSet<ItemId> {
+        releases(self.state, self.prices())
+    }
+}
+
+fn priced(
+    state: &State,
+    protected: impl Fn(ItemId) -> bool,
+) -> impl Iterator<Item = (&Item, Result<u64, ForgeError>)> {
     let inventory = &state.inventory;
     let locks = state.locks();
     let blades = inventory.items().filter(|item| item.usable_blade()).count();
@@ -24,18 +56,15 @@ pub fn prices(state: &State) -> impl Iterator<Item = (&Item, Result<u64, ForgeEr
         .flat_map(|(_, gear)| gear.items().map(|item| (item, false)));
     let stored = inventory.storage().iter().map(|item| (item, true));
     worn.chain(stored).map(move |(item, stored)| {
-        let price = check_salvage(&state.loadouts, item.id())
-            .and_then(|_| {
-                if stored {
-                    locks
-                        .as_ref()
-                        .map_err(|e| *e)?
-                        .guard(inventory, None, &[item.id()])?;
-                }
-                Ok(())
-            })
-            .map_err(|_| ForgeError::StalePreview)
-            .and_then(|_| price_for(state, item, stored, blades));
+        let price = if protected(item.id())
+            || (stored
+                && locks.as_ref().map_or(true, |locks| {
+                    locks.guard(inventory, None, &[item.id()]).is_err()
+                })) {
+            Err(ForgeError::StalePreview)
+        } else {
+            price_for(state, item, stored, blades)
+        };
         (item, price)
     })
 }
@@ -52,6 +81,13 @@ fn price_for(state: &State, item: &Item, stored: bool, blades: usize) -> Result<
 /// Только для разгрузки при отсутствии свободной строки. Происхождение
 /// булавки не записывается: без исходного итога цель исключить нельзя.
 pub fn release_candidates(state: &State) -> HashSet<ItemId> {
+    releases(state, prices(state))
+}
+
+fn releases<'a>(
+    state: &'a State,
+    rows: impl Iterator<Item = (&'a Item, Result<u64, ForgeError>)>,
+) -> HashSet<ItemId> {
     let company = &state.trails.company;
     let ordinary: Vec<_> = state
         .last
@@ -69,7 +105,7 @@ pub fn release_candidates(state: &State) -> HashSet<ItemId> {
         .filter(|item| item.usable_blade())
         .count();
     let mut ids = HashSet::new();
-    for (item, price) in prices(state) {
+    for (item, price) in rows {
         match price {
             Ok(_) => return HashSet::new(),
             // Склад, занятость и оба набора уже проверены в prices.

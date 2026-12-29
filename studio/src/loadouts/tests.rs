@@ -521,3 +521,24 @@ fn снятие_одной_ссылки_должно_сохранить_защи
     assert_eq!(protected_by(&all, id), Some("Запас"));
     assert!(check_salvage(&all, id).is_err());
 }
+
+#[test]
+fn индекс_должен_сохранить_состав_и_порядок_ссылок_при_росте_списка() {
+    let pairs: Vec<_> = (1..=80)
+        .map(|n| {
+            let owner = HeroId::new(n).unwrap();
+            let mut pair = Loadouts::migrate(owner, &Inventory::new(owner)).unwrap();
+            for (i, set) in pair.sets.iter_mut().enumerate() {
+                for (j, slot) in set.slots.iter_mut().enumerate() {
+                    *slot = ItemId::new((n as u128 * 7 + (j + i) as u128) % 700 + 1);
+                }
+            }
+            pair
+        })
+        .collect();
+    let index = references_by_item(&pairs);
+    for id in (1..=1000).filter_map(ItemId::new) {
+        let old: Vec<_> = references(&pairs, id).collect();
+        assert_eq!(index.get(&id).map(Vec::as_slice).unwrap_or_default(), old);
+    }
+}
