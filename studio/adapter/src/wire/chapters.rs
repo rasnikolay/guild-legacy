@@ -1,11 +1,89 @@
 use guild_systems::{
-    chapters::{INVALID, Road},
+    chapters::{Farm, INVALID, Road, Stage},
     ids::HeroId,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
+// Первые пять полей входят в контрольную сумму прежних снимков.
 #[derive(Serialize, Deserialize)]
-pub(super) struct Saved(u8, Vec<u32>, [u8; 2], bool, Vec<u64>);
+pub(super) struct Saved(
+    u8,
+    Vec<u32>,
+    [u8; 2],
+    bool,
+    Vec<u64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Parties::empty",
+        deserialize_with = "parties"
+    )]
+    Parties,
+);
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Parties {
+    farms: Vec<SavedFarm>,
+    away: Vec<(u8, Vec<u64>, u32)>,
+}
+
+impl Parties {
+    fn empty(&self) -> bool {
+        self.farms.is_empty() && self.away.is_empty()
+    }
+}
+
+fn parties<'de, D: Deserializer<'de>>(d: D) -> Result<Parties, D::Error> {
+    let value = Parties::deserialize(d)?;
+    if value.empty() {
+        return Err(serde::de::Error::custom(INVALID));
+    }
+    Ok(value)
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedFarm {
+    stage: u8,
+    slots: [u64; 5],
+    started_at: u64,
+    next_at: u64,
+    attempts: u64,
+    wins: u64,
+    gold: u64,
+    items: u64,
+    xp: u64,
+}
+
+impl SavedFarm {
+    fn capture(farm: &Farm) -> Self {
+        Self {
+            stage: farm.stage.number(),
+            slots: farm.slots.map(|id| id.map_or(0, HeroId::get)),
+            started_at: farm.started_at,
+            next_at: farm.next_at,
+            attempts: farm.attempts,
+            wins: farm.wins,
+            gold: farm.gold,
+            items: farm.items,
+            xp: farm.xp,
+        }
+    }
+
+    fn restore(self) -> Result<Farm, &'static str> {
+        Ok(Farm {
+            stage: Stage::new(self.stage)?,
+            slots: self.slots.map(HeroId::new),
+            started_at: self.started_at,
+            next_at: self.next_at,
+            attempts: self.attempts,
+            wins: self.wins,
+            gold: self.gold,
+            items: self.items,
+            xp: self.xp,
+        })
+    }
+}
 
 pub(super) fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Saved>, D::Error> {
     Saved::deserialize(d).map(Some)
@@ -19,11 +97,25 @@ impl Saved {
                 r.lessons,
                 r.guard,
                 r.line.iter().map(|id| id.get()).collect(),
+                Parties {
+                    farms: r.farms.iter().map(SavedFarm::capture).collect(),
+                    away: r
+                        .away
+                        .iter()
+                        .map(|((stage, party), count)| {
+                            (
+                                stage.number(),
+                                party.iter().map(|id| id.get()).collect(),
+                                *count,
+                            )
+                        })
+                        .collect(),
+                },
             )
         })
     }
     pub fn restore(self) -> Result<Road, &'static str> {
-        let road = Road {
+        let mut road = Road {
             entered: self.0,
             wins: self.1,
             lessons: self.2,
@@ -33,7 +125,103 @@ impl Saved {
                 .into_iter()
                 .map(|n| HeroId::new(n).ok_or(INVALID))
                 .collect::<Result<_, _>>()?,
+            farms: self
+                .5
+                .farms
+                .into_iter()
+                .map(SavedFarm::restore)
+                .collect::<Result<_, _>>()?,
+            away: Default::default(),
         };
+        for (stage, party, count) in self.5.away {
+            let ids = party
+                .into_iter()
+                .map(|id| HeroId::new(id).ok_or(INVALID))
+                .collect::<Result<_, _>>()?;
+            let key = (Stage::new(stage)?, ids);
+            if road
+                .away
+                .last_key_value()
+                .is_some_and(|(last, _)| last >= &key)
+            {
+                return Err(INVALID);
+            }
+            road.away.insert(key, count);
+        }
         (road != Road::default()).then_some(road).ok_or(INVALID)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wire::{Envelope, decode, encode};
+    use guild_systems::{
+        campaign::{Command, FOUNDER, State},
+        chapters::FARM_INTERVAL,
+        roster::company::Change,
+    };
+
+    fn joined() -> State {
+        let mut s = State::new(1.try_into().unwrap(), "test", "А", "Б").unwrap();
+        s.earn_road(Stage::new(1).unwrap()).unwrap();
+        s.finish_road_change().unwrap();
+        let ally = HeroId::new(2).unwrap();
+        s.apply(s.revision, Command::Company(Change::Join(ally)))
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn прежняя_запись_без_отрядов_должна_дать_те_же_байты() {
+        let prior = b"[1,[1],[0,0],false,[1]]";
+        let saved: Saved = serde_json::from_slice(prior).unwrap();
+        let road = saved.restore().unwrap();
+        assert_eq!(road, joined().trails.chapters);
+        assert_eq!(serde_json::to_vec(&Saved::capture(&road)).unwrap(), prior);
+        assert!(Saved::capture(&Road::default()).is_none());
+    }
+
+    #[test]
+    fn независимые_отряды_должны_сохранить_сроки_места_и_личный_опыт() {
+        let mut s = joined();
+        let stage = Stage::new(1).unwrap();
+        let slots = [None, None, None, None, HeroId::new(2)];
+        let mut farm = Farm::new(stage, slots, 100).unwrap();
+        let reward = s.earn_road_for(stage, slots).unwrap();
+        farm.next_at += FARM_INTERVAL;
+        farm.attempts = 1;
+        farm.wins = 1;
+        farm.gold = reward.gold;
+        farm.xp = reward.xp;
+        s.trails.chapters.farms.push(farm);
+        let slots = [None, Some(FOUNDER), None, None, None];
+        s.trails
+            .chapters
+            .farms
+            .push(Farm::new(stage, slots, 160).unwrap());
+        s.finish_road_change().unwrap();
+        let bytes = encode(&s).unwrap();
+        let restored = decode(&bytes).unwrap();
+        assert_eq!(restored, s);
+        assert_eq!(encode(&restored).unwrap(), bytes);
+        s.trails.chapters.farms.clear();
+        s.finish_road_change().unwrap();
+        assert_eq!(decode(&encode(&s).unwrap()).unwrap(), s);
+    }
+
+    #[test]
+    fn восстановление_не_должно_пропускать_неверный_срок_при_верной_сумме() {
+        let mut s = joined();
+        let slots = [None, None, HeroId::new(2), None, None];
+        s.trails
+            .chapters
+            .farms
+            .push(Farm::new(Stage::new(1).unwrap(), slots, 100).unwrap());
+        s.finish_road_change().unwrap();
+        let mut envelope: Envelope = serde_json::from_slice(&encode(&s).unwrap()).unwrap();
+        envelope.body.chapters.as_mut().unwrap().5.farms[0].next_at -= 1;
+        envelope.checksum = envelope.body.checksum().unwrap();
+        assert!(decode(&serde_json::to_vec(&envelope).unwrap()).is_err());
     }
 }

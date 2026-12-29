@@ -83,8 +83,18 @@ impl State {
     }
 
     pub fn locks(&self) -> Result<Locks, &'static str> {
-        self.expedition_locks()?
-            .with_guards(self.trails.lands.guards())
+        let locks = self
+            .expedition_locks()?
+            .with_guards(self.trails.lands.guards())?;
+        self.add_farm_locks(locks)
+    }
+
+    fn add_farm_locks(&self, locks: Locks) -> Result<Locks, &'static str> {
+        let farms = &self.trails.chapters.farms;
+        if farms.is_empty() {
+            return Ok(locks);
+        }
+        locks.with_farms(&self.roster()?, &self.inventory, farms)
     }
 
     fn expedition_locks(&self) -> Result<Locks, &'static str> {
@@ -169,13 +179,18 @@ impl State {
 
     pub(super) fn guard_company(&self, command: &Command) -> Result<(), &'static str> {
         // В прежнем одиночном походе подготовка между залами была доступна.
-        if self.trails.company.runs.is_empty() && self.trails.company.bonuses.is_empty() {
-            return Ok(());
-        }
-        let locks = self.locks()?;
+        let solo = self.trails.company.runs.is_empty() && self.trails.company.bonuses.is_empty();
+        let locks = if solo {
+            if self.trails.chapters.farms.is_empty() {
+                return Ok(());
+            }
+            self.add_farm_locks(Locks::default())?
+        } else {
+            self.locks()?
+        };
         let guard = |hero, ids: &[ItemId]| locks.guard(&self.inventory, hero, ids);
         match command {
-            Command::Finish { .. } | Command::Report { .. } => Err(BAD),
+            Command::Finish { .. } | Command::Report { .. } if !solo => Err(BAD),
             Command::Equip(id) | Command::EquipAt(id, _) | Command::Unequip(id) => {
                 guard(Some(FOUNDER), &[*id])
             }

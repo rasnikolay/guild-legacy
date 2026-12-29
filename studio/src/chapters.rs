@@ -2,11 +2,14 @@
 //! пройденного. Состав хранится в порядке от первого ряда к заднему.
 use crate::{
     campaign::{FOUNDER, State},
-    formation::Formation,
+    formation::{Formation, Slots},
     ids::HeroId,
     treasury::Treasury,
 };
+use std::collections::BTreeMap;
+mod farms;
 mod rewards;
+pub use farms::{FARM_INTERVAL, Farm};
 pub use rewards::{Drop, RoadReward};
 
 pub const LENGTH: u8 = 40;
@@ -22,7 +25,7 @@ pub const fn capacity(chapter: u8) -> usize {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Stage(u8);
 impl Stage {
     pub fn new(number: u8) -> Result<Self, &'static str> {
@@ -105,6 +108,9 @@ pub struct Road {
     pub lessons: [u8; 2],
     pub guard: bool,
     pub line: Vec<HeroId>,
+    pub farms: Vec<Farm>,
+    /// Только повторы без основателя. Ключ — этап и участники по возрастанию ID.
+    pub away: BTreeMap<(Stage, Vec<HeroId>), u32>,
 }
 impl Default for Road {
     fn default() -> Self {
@@ -114,6 +120,8 @@ impl Default for Road {
             lessons: [0; 2],
             guard: false,
             line: vec![FOUNDER],
+            farms: Vec::new(),
+            away: BTreeMap::new(),
         }
     }
 }
@@ -169,7 +177,11 @@ impl Road {
         }
         Ok(())
     }
-    pub(crate) fn income(&self, s: &State) -> Result<(u128, u128, u128), &'static str> {
+    pub(crate) fn income(
+        &self,
+        s: &State,
+        expedition_xp: u128,
+    ) -> Result<(u128, u128), &'static str> {
         if !(1..=COUNT).contains(&self.entered)
             || self.wins.len() > END as usize
             || self.cleared() < (self.entered - 1) * LENGTH
@@ -186,6 +198,7 @@ impl Road {
         {
             return Err(INVALID);
         }
+        let away = self.check_parties(s)?;
         let (mut gold, mut xp, mut shared) = (0u128, 0u128, 0u128);
         let (mut victories, mut group_wins, mut seats) = (0u64, 0u64, 0u64);
         for (i, &count) in self.wins.iter().enumerate() {
@@ -194,38 +207,65 @@ impl Road {
             let (first, exp) = stage.prize(true);
             let (again, repeat) = stage.prize(false);
             gold += u128::from(first) + repeats * u128::from(again);
-            let earned = u128::from(exp) + repeats * u128::from(repeat);
+            let present = count - away.stages.get(&stage).copied().unwrap_or_default();
+            let earned = u128::from(exp) + u128::from(present - 1) * u128::from(repeat);
             xp += earned;
-            victories += u64::from(count);
+            victories += u64::from(present);
             let companions = capacity(stage.chapter()) - 1;
             if companions > 0 {
-                group_wins += u64::from(count);
-                seats += u64::from(count) * companions as u64;
+                group_wins += u64::from(present);
+                seats += u64::from(present) * companions as u64;
                 shared += earned
             }
         }
-        // Состав меняется между победами. Одиночные этапы, включая их
-        // повторы поздним отрядом, не дают спутникам ни одного места.
-        for (&hero, &n) in &s.skills.chapter_battles {
-            if n > victories {
+        if s.skills
+            .chapter_battles
+            .get(&FOUNDER)
+            .copied()
+            .unwrap_or_default()
+            > victories
+        {
+            return Err(INVALID);
+        }
+        let mut possible_expedition_xp = 0;
+        for person in &s.trails.company.companions {
+            let without_founder = away.heroes.get(&person.id).copied().unwrap_or_default();
+            let received = person.progress.total_experience();
+            let other = u128::from(
+                received
+                    .checked_sub(without_founder * Victory::REPEAT_XP_V1)
+                    .ok_or(INVALID)?,
+            );
+            if other > expedition_xp + shared {
                 return Err(INVALID);
             }
-            if hero != FOUNDER {
-                let person = s
-                    .trails
-                    .company
-                    .companions
-                    .iter()
-                    .find(|h| h.id == hero)
-                    .ok_or(INVALID)?;
-                if n > group_wins || n * Victory::REPEAT_XP_V1 > person.progress.total_experience()
-                {
-                    return Err(INVALID);
-                }
-                seats = seats.checked_sub(n).ok_or(INVALID)?;
+            // Состав действующего отряда известен. Опыт его побед рядом
+            // с основателем тоже нельзя выдать за опыт из обычной вылазки.
+            let known = self.farms.iter().find(|farm| {
+                farm.slots.contains(&Some(FOUNDER)) && farm.slots.contains(&Some(person.id))
+            });
+            let known_xp = known.map_or(0, |farm| u128::from(farm.xp));
+            possible_expedition_xp += other.checked_sub(known_xp).ok_or(INVALID)?;
+            let n = s
+                .skills
+                .chapter_battles
+                .get(&person.id)
+                .copied()
+                .unwrap_or_default();
+            // Зачёт выдаётся только за полезное действие. Для остальных
+            // побед сохраняем прежний общий предел мест рядом с основателем.
+            let together = n
+                .saturating_sub(without_founder)
+                .max(known.map_or(0, |farm| farm.wins));
+            if together > group_wins || n * Victory::REPEAT_XP_V1 > received {
+                return Err(INVALID);
             }
+            seats = seats.checked_sub(together).ok_or(INVALID)?;
         }
-        Ok((gold, xp, shared))
+        if possible_expedition_xp < s.trails.company.away_xp {
+            return Err(INVALID);
+        }
+        Ok((gold, xp))
     }
     pub fn cost(&self) -> u128 {
         self.lessons
@@ -237,7 +277,7 @@ impl Road {
 }
 
 impl State {
-    pub fn road_formation(&self, stage: Stage) -> Result<Formation, &'static str> {
+    fn road_slots(&self, stage: Stage) -> Result<Slots, &'static str> {
         let road = &self.trails.chapters;
         if !road.permits(stage) {
             return Err(INVALID);
@@ -248,6 +288,21 @@ impl State {
         let mut slots = [None; 5];
         for (pos, id) in [0, 2, 3].into_iter().zip(line) {
             slots[pos] = Some(id)
+        }
+        Ok(slots)
+    }
+
+    pub fn road_formation(&self, stage: Stage) -> Result<Formation, &'static str> {
+        self.road_party(stage, self.road_slots(stage)?)
+    }
+
+    pub fn road_party(&self, stage: Stage, slots: Slots) -> Result<Formation, &'static str> {
+        let road = &self.trails.chapters;
+        if !road.permits(stage)
+            || slots.iter().flatten().count() > capacity(stage.chapter())
+            || (stage.number() > road.cleared() && !slots.contains(&Some(FOUNDER)))
+        {
+            return Err(INVALID);
         }
         Ok(self
             .locks()?
@@ -279,10 +334,18 @@ impl State {
 
     /// Предметы и номер победы относятся к тому же черновику, что золото и опыт.
     pub fn earn_road_with_loot(&mut self, stage: Stage) -> Result<RoadReward, &'static str> {
-        let team = self.road_formation(stage)?;
+        self.earn_road_for(stage, self.road_slots(stage)?)
+    }
+
+    pub fn earn_road_for(
+        &mut self,
+        stage: Stage,
+        slots: Slots,
+    ) -> Result<RoadReward, &'static str> {
+        let team = self.road_party(stage, slots)?;
         let index = usize::from(stage.number() - 1);
         let win = match self.trails.chapters.wins.get(index) {
-            None => 1, // road_formation допускает только следующий этап.
+            None => 1, // road_party допускает только следующий этап.
             Some(0) => return Err(INVALID),
             Some(n) => n.checked_add(1).ok_or(INVALID)?,
         };
@@ -294,7 +357,19 @@ impl State {
         let mut roster = self.roster()?;
         let xp = victory.grant_experience(&mut roster, &team)?;
         let progress = roster.hero(FOUNDER).map_err(|_| INVALID)?.progress;
+        let away = if slots.contains(&Some(FOUNDER)) {
+            None
+        } else {
+            let mut ids: Vec<_> = team.participants().collect();
+            ids.sort_unstable();
+            let key = (stage, ids);
+            let n = self.trails.chapters.away.get(&key).copied().unwrap_or(0);
+            Some((key, n.checked_add(1).ok_or(INVALID)?))
+        };
         let items = rewards::issue(&mut self.inventory, self.campaign, stage, win)?;
+        if let Some((key, n)) = away {
+            self.trails.chapters.away.insert(key, n);
+        }
         let wins = &mut self.trails.chapters.wins;
         if first {
             wins.push(win)
