@@ -28,18 +28,23 @@ func _controls(home: Control) -> bool:
 	return true
 
 
+func _zoomed(home: Control, expected: float) -> bool:
+	# Нажатия меняют цель сразу. Камера и входы догоняют её за несколько тактов.
+	if not _check(is_equal_approx(home._target_zoom, expected), "цель после щелчка " + str(expected)): return false
+	if not await _wait_for_camera(): return false
+	return _check(is_equal_approx(home._zoom, expected), "достигнутый масштаб " + str(expected))
+
+
 func _overview(home: Control) -> bool:
 	_tap(_pixel(home._zoom_reset))
-	for i in 40: await process_frame
-	if not _check(is_equal_approx(home._zoom, 1.0), "вернуться к 100%"): return false
+	if not await _zoomed(home, 1.0): return false
 	_tap(_pixel(home._zoom_down))
-	for i in 40: await process_frame
-	if not _check(is_equal_approx(home._zoom, 0.9), "отдалить до 90%"): return false
+	if not await _zoomed(home, 0.9): return false
 	for i in 3: _tap(_pixel(home._zoom_up))
-	for i in 40: await process_frame
+	if not await _zoomed(home, 1.2): return false
 	_key(KEY_W)
 	_key(KEY_A)
-	return _check(is_equal_approx(home._zoom, 1.2), "приблизить до 120%")
+	return _check(is_equal_approx(home._zoom, 1.2), "сохранить 120% при сдвиге")
 
 
 func _pause(home: Control, page: Control, zoom: float) -> bool:
@@ -70,7 +75,7 @@ func _warehouse(home: Control, zoom: float) -> bool:
 	_tap(back)
 	if not await _page("home"): return false
 	if not _second(back) or not _check(landed.is_empty(), "повтор выхода из сумки"): return false
-	for i in 16: await process_frame
+	if not await _wait_for_camera(): return false
 	return _check(home._entrances.store.has_focus() and yard.transform == before, "к складу с прежней камерой")
 
 

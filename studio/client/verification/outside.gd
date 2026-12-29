@@ -3,7 +3,7 @@ extends SceneTree
 const Home := preload("res://studio/home.gd")
 const Outdoors := preload("res://studio/outdoors.gd")
 const Yard := preload("res://studio/outdoors.tscn")
-const MAX_FRAMES := 900
+const TIMEOUT_MS := 15000
 const VIEW := {
 	"guild": "А", "founder": "Б", "level": 1, "weapon": "В", "room": 0,
 	"attack": "1", "health": "2", "gold": "3", "metal": "4", "last": false, "forge": false,
@@ -16,7 +16,7 @@ var _hero: Node2D
 var _zoom := 1.0
 var _zoom_events := 0
 var _mute_events: Array[bool] = []
-var _frames := 0
+var _deadline := 0
 var _failed := false
 var _errors := InputErrors.new()
 
@@ -33,7 +33,8 @@ class InputErrors extends Logger:
 
 func _initialize() -> void:
 	OS.add_logger(_errors)
-	process_frame.connect(_count_frame)
+	_deadline = Time.get_ticks_msec() + TIMEOUT_MS
+	process_frame.connect(_check_timeout)
 	_run.call_deferred()
 
 
@@ -41,11 +42,10 @@ func _finalize() -> void:
 	OS.remove_logger(_errors)
 
 
-func _count_frame() -> void:
-	_frames += 1
-	if _frames >= MAX_FRAMES:
+func _check_timeout() -> void:
+	if Time.get_ticks_msec() >= _deadline:
 		_failed = true
-		push_error("Проверка двора превысила лимит кадров")
+		push_error("Проверка двора превысила лимит времени")
 		quit(1)
 
 
@@ -101,9 +101,11 @@ func _zoom_controls(closer: Callable, farther: Callable, source: String) -> void
 
 
 func _settle_zoom(expected: float, context: String) -> void:
-	# При 60 кадрах/с даже переход между крайними значениями занимает до 32 кадров.
-	for i in 40:
+	_expect(is_equal_approx(_home._target_zoom, expected), context + " · неверная цель масштаба")
+	var until := Time.get_ticks_msec() + 2000
+	while _zoom != _home._target_zoom and Time.get_ticks_msec() < until:
 		await process_frame
+	_expect(_zoom == _home._target_zoom, context + " · камера не завершила движение")
 	_check_camera(expected, context)
 
 
