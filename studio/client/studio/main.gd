@@ -334,9 +334,14 @@ func _settled(answer: Dictionary) -> void:
 	if not _shift.is_empty() and not Reports.same_shift(snapshot,_shift):
 		_shift = {}
 	_live_dirty = not snapshot.get("runs", []).is_empty()
-	if page == "home" and (_lands == null or not _lands.visible):
-		_present_home(snapshot, false)
-		$Home.refresh_live(snapshot, muted)
+	if page == "home":
+		if _lands != null and _lands.visible:
+			if _lands.sync_after_run(snapshot) and _after_settle.get("op") == "land":
+				# Прежний приказ нельзя отправлять от имени новой ревизии.
+				_after_settle = {}
+		else:
+			_present_home(snapshot, false)
+			$Home.refresh_live(snapshot, muted)
 	elif page == "fight":
 		$Fight.refresh_live(snapshot)
 		if answer.get("view") is Dictionary and answer.view.has("tick") and $Fight.observing():

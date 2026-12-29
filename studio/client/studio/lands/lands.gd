@@ -34,6 +34,7 @@ var _index := -1
 var _pending := ""
 var _campaign := ""
 var _after_refresh := Destination.NONE
+var _active := Destination.NONE
 var _timer := Timer.new()
 var _window: Window
 var _original_canvas: Vector2i
@@ -142,6 +143,7 @@ func reset() -> void:
 	_pending = ""
 	_campaign = ""
 	_after_refresh = Destination.NONE
+	_active = Destination.NONE
 
 func open(index := -1) -> void:
 	if visible: return
@@ -172,6 +174,33 @@ func _finish() -> void:
 func _refresh() -> void:
 	if visible and not is_instance_valid(_dialog) and not _warning.is_visible_in_tree():
 		_read("refresh")
+
+# run_ack уже содержит снимок земель. Отдельное чтение сменило бы ключ.
+# Если чтение уже в очереди, переход обработает его собственный ответ.
+func sync_after_run(home: Dictionary) -> bool:
+	if _data.is_empty() or _pending in ["enter", "refresh", "retry"] or _warning.is_visible_in_tree():
+		return false
+	var data: Dictionary = home.lands if home.get("lands") is Dictionary else {}
+	if _campaign == home.get("campaign_id", "") and _data.key == data.get("key") and _data.revision == data.get("revision"):
+		return false
+	# Сохраняем назначение перехода, но не подтверждение и не выбранного героя.
+	var focused := -1
+	var cancel := false
+	var close := false
+	if is_instance_valid(_dialog):
+		focused = _dialog._choices.find(get_viewport().gui_get_focus_owner())
+		cancel = _dialog.cancel.has_focus()
+		close = _dialog.close_button.has_focus()
+	if is_instance_valid(_dialog) or not _pending.is_empty():
+		_after_refresh = _active
+	_pending = "refresh"
+	receive({"ok":true, "home":home})
+	if is_instance_valid(_dialog):
+		if cancel: _dialog.cancel.grab_focus()
+		elif close: _dialog.close_button.grab_focus()
+		elif focused >= 0 and focused < _dialog._choices.size() and not _dialog._choices[focused].disabled:
+			_dialog._choices[focused].grab_focus()
+	return true
 
 func receive(answer: Dictionary) -> bool:
 	if not visible or answer.get("page", "home") != "home":
@@ -290,6 +319,7 @@ func _navigate(destination: Destination) -> void:
 		_after_refresh = destination
 		return
 	if not _pending.is_empty(): return
+	_active = destination
 	if destination == Destination.YARD:
 		if _data.is_empty() or _warning.is_visible_in_tree():
 			_finish()
