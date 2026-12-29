@@ -1,42 +1,251 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="216" height="216" viewBox="0 0 108 108">
+<svg xmlns="http://www.w3.org/2000/svg" width="648" height="648" viewBox="0 0 108 108" stroke-linejoin="round" stroke-linecap="round">
   <defs>
-    <linearGradient id="canvas" x2=".28" y2="1">
-      <stop stop-color="#fff5ce"/><stop offset=".37" stop-color="#c5b88d"/>
-      <stop offset=".7" stop-color="#988770"/><stop offset="1" stop-color="#574439"/>
+    <linearGradient id="linen" x1=".56" y1=".04" x2=".4" y2="1">
+      <stop stop-color="#fff5ce"/><stop offset=".27" stop-color="#f8d999"/>
+      <stop offset=".62" stop-color="#d5aa70"/><stop offset=".88" stop-color="#b77c50"/>
+      <stop offset="1" stop-color="#825038"/>
     </linearGradient>
-    <linearGradient id="wood" x2=".96" y2=".11">
-      <stop stop-color="#33252a"/><stop offset=".28" stop-color="#bf8251"/>
-      <stop offset=".55" stop-color="#8c5639"/><stop offset="1" stop-color="#41262a"/>
+    <linearGradient id="sunlit" x1=".23" y1=".04" x2=".72" y2=".88">
+      <stop stop-color="#e6b56f"/><stop offset=".32" stop-color="#fff5cd"/>
+      <stop offset=".7" stop-color="#edd39c"/><stop offset="1" stop-color="#bb895d"/>
     </linearGradient>
-    <linearGradient id="green" x2=".17" y2="1">
-      <stop stop-color="#8bc598"/><stop offset=".5" stop-color="#306659"/><stop offset="1" stop-color="#162c34"/>
+    <linearGradient id="fold" x1=".18" y1=".24" x2=".9" y2=".6">
+      <stop stop-color="#8d573b"/><stop offset=".24" stop-color="#c18d59"/>
+      <stop offset=".55" stop-color="#f4d197"/><stop offset=".9" stop-color="#d4aa79"/>
+      <stop offset="1" stop-color="#936340"/>
+    </linearGradient>
+    <linearGradient id="shade" x2=".12" y2="1">
+      <stop stop-color="#38262a"/><stop offset=".2" stop-color="#785044"/>
+      <stop offset=".49" stop-color="#b58460"/><stop offset="1" stop-color="#59403a"/>
+    </linearGradient>
+    <linearGradient id="pine" x1=".8" y1=".12" x2=".26" y2=".93">
+      <stop stop-color="#99b989"/><stop offset=".23" stop-color="#619078"/>
+      <stop offset=".55" stop-color="#337068"/><stop offset=".9" stop-color="#234946"/>
+      <stop offset="1" stop-color="#172e33"/>
+    </linearGradient>
+    <linearGradient id="bindings" x1=".09" y1=".32" x2=".84" y2=".49">
+      <stop stop-color="#452c28"/><stop offset=".17" stop-color="#b77942"/>
+      <stop offset=".36" stop-color="#f5bc6b"/><stop offset=".57" stop-color="#a3592f"/>
+      <stop offset=".87" stop-color="#623627"/><stop offset="1" stop-color="#392730"/>
+    </linearGradient>
+    <linearGradient id="brass" x1=".14" y1=".08" x2=".37" y2=".96">
+      <stop stop-color="#ffebb2"/><stop offset=".28" stop-color="#edb863"/>
+      <stop offset=".61" stop-color="#b26833"/><stop offset=".9" stop-color="#764222"/>
+      <stop offset="1" stop-color="#db9650"/>
+    </linearGradient>
+    <linearGradient id="rail" x1="0" y1="0" x2=".03" y2="1">
+      <stop stop-color="#d78a4c"/><stop offset=".18" stop-color="#915032"/>
+      <stop offset=".46" stop-color="#63301e"/><stop offset=".8" stop-color="#502b26"/>
+      <stop offset="1" stop-color="#301d23"/>
+    </linearGradient>
+    <linearGradient id="chest" x1=".03" y1=".35" x2=".98" y2=".54">
+      <stop stop-color="#6c3a2b"/><stop offset=".16" stop-color="#a45b33"/>
+      <stop offset=".39" stop-color="#c5783d"/><stop offset=".81" stop-color="#8d4829"/>
+      <stop offset=".99" stop-color="#532b22"/>
+    </linearGradient>
+    <linearGradient id="hem" x2="0" y2="1">
+      <stop stop-color="#533124"/><stop offset=".18" stop-color="#a36842"/>
+      <stop offset=".61" stop-color="#cf9b66"/><stop offset=".97" stop-color="#8a572e"/>
+    </linearGradient>
+    <linearGradient id="woodFloor" x1=".55" x2=".39" y2="1">
+      <stop stop-color="#784426"/><stop offset=".33" stop-color="#eaa154"/>
+      <stop offset=".58" stop-color="#bd6e35"/><stop offset="1" stop-color="#76462e"/>
+    </linearGradient>
+    <radialGradient id="room" cx=".49" cy=".51" r=".61">
+      <stop stop-color="#ffda75"/><stop offset=".27" stop-color="#f79635"/>
+      <stop offset=".53" stop-color="#a94b1e"/><stop offset=".82" stop-color="#572521"/>
+      <stop offset="1" stop-color="#281e26"/>
+    </radialGradient>
+    <radialGradient id="glass" cx=".37" cy=".31" r=".74">
+      <stop stop-color="#f6ffdb"/><stop offset=".25" stop-color="#a4ebca"/>
+      <stop offset=".48" stop-color="#5cb79d"/><stop offset=".78" stop-color="#26746c"/>
+      <stop offset="1" stop-color="#143c41"/>
+    </radialGradient>
+    <linearGradient id="light" x1=".25" x2=".62" y2="1">
+      <stop stop-color="#ffb332"/><stop offset=".47" stop-color="#ffef9f"/>
+      <stop offset=".75" stop-color="#ffd064"/><stop offset="1" stop-color="#f78026"/>
+    </linearGradient>
+    <radialGradient id="ground" cx=".5" cy=".22" r=".77">
+      <stop stop-color="#241921" stop-opacity=".85"/><stop offset=".67" stop-color="#221d2b" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#323243" stop-opacity=".18"/>
+    </radialGradient>
+    <linearGradient id="sunset" x1=".83" y1=".1" x2=".7" y2="1">
+      <stop stop-color="#fff5d5" stop-opacity=".23"/><stop offset=".55" stop-color="#ffc579" stop-opacity=".03"/>
+      <stop offset=".91" stop-color="#604344" stop-opacity=".26"/><stop offset="1" stop-color="#473636" stop-opacity=".43"/>
+    </linearGradient>
+    <radialGradient id="reflection" cx=".45" cy=".26" r=".59">
+      <stop stop-color="#ffce6d" stop-opacity=".77"/><stop offset=".57" stop-color="#ffb03f" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#e86a2a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="veil" x2=".9" y2=".07">
+      <stop stop-color="#ad6233"/><stop offset=".24" stop-color="#f8a551"/>
+      <stop offset=".44" stop-color="#874329"/><stop offset=".84" stop-color="#ffc968"/>
+      <stop offset="1" stop-color="#d16831"/>
     </linearGradient>
   </defs>
-  <path d="M3 92L19 79 74 77 104 89 87 101 34 106Z" fill="#141725" opacity=".58"/>
-  <g stroke="#191d26" stroke-width="2.5" stroke-linejoin="round">
-    <path d="M21 43L68 32 91 45 93 86 55 96 17 89Z" fill="#2a2123"/>
-    <path d="M21 39L67 28 62 77 18 86Z" fill="#49332e"/>
-    <path d="M18 45L61 48 52 93 13 85Z" fill="url(#canvas)"/>
-    <path d="M80 43L94 48 98 88 81 92 87 76Z" fill="url(#canvas)"/>
-    <path d="M22 30H28V88H21ZM61 7H66V95H60ZM89 36H94V89H88Z" fill="url(#wood)"/>
-    <path d="M34 22L63 12 103 48 57 59 5 49Z" fill="url(#canvas)"/>
-    <path d="M63 12L103 48 58 57Z" fill="url(#green)"/>
-    <path d="M6 48L58 57 102 47 100 54 59 64 6 55Z" fill="url(#wood)"/>
-    <path d="M18 68L45 71 44 91 16 87Z" fill="url(#wood)"/>
-    <path d="M10 64L47 67 52 72 9 69Z" fill="#996b4d"/>
+
+  <!-- Края тени остаются на прежних камнях. -->
+  <path d="M3 92L19 79 74 77 104 89 87 101 34 106Z" fill="url(#ground)"/>
+  <path d="M9 89L21 82 92 83 99 90 85 94 62 100 39 99Z" fill="#211921" opacity=".52"/>
+  <path d="M16 86L33 84 89 85 93 89 56 96 16 89Z" fill="#211d25" opacity=".76"/>
+
+  <!-- Дальний простенок, рама со стеклом и пол внутри проёма. -->
+  <path d="M21 43L68 32 91 45 93 86 55 96 16 88Z" fill="#392728" stroke="#38292a" stroke-width="1.2"/>
+  <path d="M56 59L91 51 90 87 56 94Z" fill="url(#room)"/>
+  <path d="M62 65L86 60 86 78 79 83 64 85Z" fill="#80391d" opacity=".56"/>
+  <path d="M63 84L84 80 90 86 60 92Z" fill="url(#woodFloor)"/>
+  <path d="M65 85L68 90M70 84L75 89M76 83L82 88M82 82L88 86" stroke="#72361f" stroke-width=".66"/>
+  <path d="M69 85L72 88M76 84L80 87M71 84L73 85" stroke="#ffc367" stroke-width=".75"/>
+  <path d="M63 82L84 78 85 80 63 84Z" fill="#532419"/>
+  <path d="M64 82L81 79" stroke="#ef8e39" stroke-width=".65"/>
+  <path d="M67 69Q67 65 73 64L76 63.5Q81 63 81 67V79L67 81Z" fill="#522818" stroke="#8f4323" stroke-width="1.3"/>
+  <path d="M68.3 69Q68.3 66 73.2 65.2V72L68.3 72.7ZM74.8 65Q79.7 64 79.7 67.7V71L74.8 71.8ZM68.3 74L73.2 73.2V79L68.3 79.6ZM74.8 73L79.7 72.2V78L74.8 78.7Z" fill="url(#light)"/>
+  <path d="M67 73.6L81 71.5M74 65V79" stroke="#c06524" stroke-width=".49"/>
+  <path d="M69 71V68L70 67M75.6 67L77 66.6M75.6 76.4L78.6 73.6" stroke="#fff9cd" stroke-width=".78" fill="none"/>
+  <path d="M65 81L82 78V79.4L65 82.4Z" fill="#64341c"/>
+  <path d="M65 81L81 78.2" stroke="#ffbc60" stroke-width=".8"/>
+  <path d="M68.5 80V78.2L69.5 77V75.6H70.5V77L71.5 78V79.4ZM76 78.6V77L77 76V75H78V76L79 77V78Z" fill="#95521d"/>
+  <path d="M65.7 76.5V69Q66 64.8 72.8 63.1M76.8 62.3Q82 62 82 66.3V73" stroke="#f59c4c" stroke-width=".62" fill="none"/>
+  <path d="M63 61L67 60Q66.6 68 64 77L66.2 88 60 89Z" fill="url(#veil)"/>
+  <path d="M63 76Q66 66 66 63M64 78L65.4 87" stroke="#ffdf8d" stroke-width=".7"/>
+  <path d="M78 61Q83 66 84.5 74L81 85 85.5 85 90 75 85 57Z" fill="url(#veil)"/>
+  <path d="M82 61L86.5 73 83 83M84 62L87 69" stroke="#973f24" stroke-width=".7" fill="none"/>
+  <path d="M82.8 66L84.7 73 83 79M78 82L83 81" stroke="#ffd779" fill="none" stroke-width=".62"/>
+
+  <!-- Стойки и боковины. Два ската полотна сходятся у подвязок. -->
+  <path d="M18 45L61 48 53 94Q44 95 39 91L13 85Z" fill="url(#shade)" stroke="#482d24" stroke-width="1"/>
+  <path d="M16 81L20 58Q23 70 27 72L43 65Q46 75 54 76L51 91 24 83Z" fill="#bd926c"/>
+  <path d="M21 35L27 36 25 88 20 86ZM57 49L63 47 63 94 57 95ZM89 36L94 39 96 87 90 90Z" fill="url(#bindings)" stroke="#402525" stroke-width="1.1"/>
+  <path d="M22 56L21 78M59 60V91M91 55L92 79" stroke="#ecc47c" stroke-width=".7"/>
+  <path d="M58 84L63 83V86L58 87ZM59 66L63 65V67L59 68ZM90 73L95 72V75L90 76Z" fill="#4a3731"/>
+  <path d="M58 84L63 83M59 66L63 65M91 73L95 72" stroke="#db9751" stroke-width=".8"/>
+  <path d="M15 85Q16 75 19 67L16 53 46 58 55 60Q55 68 51 73L54 91 44 91 36 77 24 70 19 85Z" fill="url(#shade)"/>
+  <path d="M18 57Q20 62 26 65L33 60 34 66 40 62Q43 69 50 72L46 72 39 68 25 69 19 66Z" fill="#e1ae76" opacity=".73"/>
+  <path d="M44 60L56 61 54 68 52 72 55 91 46 89 45 78 50 72Z" fill="url(#fold)"/>
+  <path d="M49 61L51 70 46 64M51 74Q51 82 53 88L48 86ZM56 65L53 72 56 84 57 87 54 73Z" fill="#684231"/>
+  <path d="M83 51L96 47 95 65 94 69 98 88Q94 92 84 92L80 89 86 72 81 62Z" fill="url(#fold)" stroke="#493029" stroke-width="1"/>
+  <path d="M81 56Q81 65 87 73L81 89 85 86 88 72Z" fill="#ffb861"/>
+  <path d="M85 55Q86 62 90 69L90 57 92 62 89 71ZM89 73L87 87 84 90 91 88ZM93 72L97 87 94 86Z" fill="#804a31"/>
+  <path d="M86 56Q88 65 90 68M95 55L92 68M88 73L86 83M91 74L93 87M49 61L51 69M52 74L54 83" fill="none" stroke="#ffe0a2" stroke-width="1"/>
+  <path d="M82 89L85 90 92 88 98 87 98 89 85 93 80 91Z" fill="#674635"/>
+  <path d="M83 89Q88 91 97 87" stroke="#e4b372" stroke-width=".95" fill="none"/>
+  <path d="M86 69L94 67 94 71 87 73ZM48 70L54 71 54 74 49 73Z" fill="url(#bindings)" stroke="#523124" stroke-width=".78"/>
+  <path d="M86 70L94 68M87 72L94 70M48 71L54 72" stroke="#f1bc72" stroke-width=".68"/>
+  <path d="M92 70Q96 73 92 77L93 72 90 75Z" fill="#a45e32"/>
+  <path d="M16 54L59 61 95 52 95 60Q78 59 64 67L57 67 51 65 41 64 30 63 17 61Z" fill="#321e20" opacity=".53"/>
+
+  <!-- Древко продолжается в сцене от (660,187). -->
+  <path d="M60.5 6.6H65.1L65.4 16.8 60 17Z" fill="url(#bindings)" stroke="#4a332d" stroke-width="1"/>
+  <path d="M60 9H65.5V12H60Z" fill="url(#brass)" stroke="#674222" stroke-width=".58"/>
+  <path d="M60.7 9.5H64.5" stroke="#ffe0a6" stroke-width=".58"/>
+
+  <!-- Кровля. Светлый скат, глубокие сборки от конька и простроченные клинья. -->
+  <path d="M5 49Q19 37 34 22Q51 17 62.9 12Q82 31 103 48L58 59Z" fill="url(#linen)" stroke="#45322c" stroke-width="1.45"/>
+  <path d="M7 48Q24 35 34 23L60 13.8Q46 20 38 26L26 40 22 51Z" fill="url(#sunlit)"/>
+  <path d="M10 48Q22 38 27 33L24 40 36 27 23 43 20 49Z" fill="#b58a5b" opacity=".8"/>
+  <path d="M13 48L23 40 18 48ZM23 50Q28 40 39 27L55 18Q41 29 32 49Z" fill="#fff3c8" opacity=".88"/>
+  <path d="M22 51C32 32 47 21 62 12Q48 23 41 35L33 52Z" fill="url(#sunlit)"/>
+  <path d="M25 51Q31 39 40 31L33 43 32 50ZM38 53L40 44Q43 30 55 20Q44 35 45 45L42 54Z" fill="#956644" opacity=".6"/>
+  <path d="M31 52Q41 25 62 13C53 24 48 41 44 54Z" fill="url(#fold)"/>
+  <path d="M37 52Q42 36 54 21Q47 36 43 52Z" fill="#fae2ad"/>
+  <path d="M42 54Q46 32 57 19L53 32 48 44 47 54Z" fill="#875739" opacity=".74"/>
+  <path d="M46 54Q52 29 63 13L58 57Z" fill="url(#fold)"/>
+  <path d="M49 54L55 38 55 44 61 24Q57 40 58 57Z" fill="#7e5137" opacity=".67"/>
+  <path d="M12 47L21 40M26 48Q31 40 35 37M29 46L35 39M38 48L44 34M50 48L55 31M37 24L46 20" fill="none" stroke="#fff4cc" stroke-width=".85" opacity=".8"/>
+  <path d="M11 45L17 43 14 46M21 43L25 40 20 47M31 50L34 44 30 48M46 48L49 40 48 48M54 50L55 48 54 52" fill="#b27c4b" opacity=".38"/>
+  <path d="M17 47Q22 45 26 39M28 44L33 38M32 46Q34 43 37 37M39 51Q41 44 45 38M45 51Q47 47 50 38M51 46Q53.6 39 55 31M55 49L57 43" fill="none" stroke="#ffe8b3" stroke-width=".42" opacity=".78"/>
+  <path d="M16 46Q25 37 32 28M23 45Q28 40 32 34M32 50Q39 35 44 32M38 52Q40 48 40 45M51 52Q56 42 57 34" fill="none" stroke="#a16136" stroke-width=".46" opacity=".71"/>
+  <path d="M6 48Q26 32 34 22Q43 20 62 13L58 57Z" fill="url(#sunset)"/>
+  <path d="M59 14Q46 20 34 22L5.5 48.5M62 13Q39 23 21 51M62 13Q45 28 37 54" stroke="#815337" stroke-width="1.18" fill="none"/>
+  <path d="M60 14Q50 19 34.6 23L8 47M61 14Q41 23 21.8 51M61 15Q46 29 38 54" stroke="#ffe7ad" stroke-width=".92" fill="none"/>
+  <path d="M13 45L15 43M17 41L19 39M21 37L23 35M25 33L27 31M29 29L31 27M33 25L35 24M37 23L39 22.5M41 22L43 21.2M45 20.7L47 20
+           M24 50L25 48.5M26 47L27.4 45M28.7 43.5L30 41.8M31.4 40L32.7 38.3M34 36.8L35.5 35M37 33.6L38.5 32M40 30.5L41.5 29
+           M40 52L40.7 50M41.4 48L42.2 46M43 44L43.9 42M44.7 40L45.6 38M46.6 36L47.6 34M48.8 32L49.8 30" stroke="#986236" stroke-width=".55"/>
+
+  <!-- Тёмно-зелёное полотнище и нашивка с ростком над дверью. -->
+  <path d="M63 12.5Q83 32 103 47.8L58 57.6Z" fill="url(#pine)" stroke="#263b38" stroke-width="1.2"/>
+  <path d="M64 16Q70 31 70 46L67 54 61 55Q65 33 64 16Z" fill="#4a8272"/>
+  <path d="M63.5 16L66 32 63 44 61 54ZM67 20L82 39 89 50 96 48Q83 40 67 20Z" fill="#164442"/>
+  <path d="M67 18Q81 34 100 47L92 46 85 39 88 44 80 37Z" fill="#7da486" opacity=".69"/>
+  <path d="M65 16L73 31 69 30M94 45L98 47 92 47M65 48L63 54 67 52" fill="#a2c39a" opacity=".39"/>
+  <path d="M65.4 20L69 32M64 28L65 34M75 26Q79 32 84 35M84 45L91 47M64 47Q64 51 62.5 54" fill="none" stroke="#93c096" opacity=".7" stroke-width=".51"/>
+  <path d="M63 12L58 57M65 15L102 48" stroke="#563825" stroke-width="2.1" fill="none"/>
+  <path d="M62.3 13Q61 34 57.7 56M65 15L102 48" stroke="#f1ca83" stroke-width="1.24" fill="none"/>
+  <path d="M65 19L66 21M67.2 22.6L68.6 24.7M70 26L71.5 28M83 33L84.5 34.5M86 35.8L87.5 37M89.3 38.7L90.8 40
+           M63 24L62.7 26.4M62.5 28.2L62.3 30M62 32L61.8 34M61.6 36L61.3 38M61 40L60.8 42M60.5 44L60.2 46M60 48L59.7 50M59.6 52L59.3 54" stroke="#baddab" stroke-width=".6"/>
+  <path d="M76 27.1L91 41.8 74.4 50.4 61.5 39.4Z" fill="#153536" stroke="#152f30" stroke-width="1.4"/>
+  <path d="M76 27.5L90 41.7 74.5 49.5 62 39Z" fill="#183d39" stroke="#e8bd71" stroke-width="1"/>
+  <path d="M65 39L75 30 81 35M87 41L75 47.2 69 42.8" stroke="#5d8471" stroke-width=".65" fill="none"/>
+  <path d="M75 45Q65 44 65.5 37.5Q74 37.1 75 45ZM75 41Q74 33.2 83 33.7Q83.8 40.2 75 41Z" fill="#b7f4c4"/>
+  <path d="M67.6 39L74.4 44M81.7 35L75.8 40" stroke="#5daf87" stroke-width=".83"/>
+  <path d="M70.4 41L71 39.4M72.5 42.6L72.8 41.3M79 37.5L81 37.7M77.7 38.6L77.5 36.8" stroke="#63b690" stroke-width=".54"/>
+  <path d="M74.8 33.2Q76 40 75 46" stroke="#fff6c1" stroke-width="2.16" fill="none"/>
+  <path d="M57 15.1L62.8 11 68.2 16.4 63 15.5 61 20 60 15Z" fill="url(#brass)" stroke="#8b5831" stroke-width=".7"/>
+  <circle cx="62.6" cy="14" r=".93" fill="#ffe5a0"/>
+
+  <!-- Тканый кант, деревянная обвязка и накладные углы. -->
+  <path d="M6 48Q32 53 58 57L102 47 100 54 60 64 6 55Z" fill="url(#rail)" stroke="#362526" stroke-width="1.21"/>
+  <path d="M5.5 47.4Q36 54 58 55.8L102.5 46.5 102.2 49.3Q78 55.6 58 59.4L5.7 50.7Z" fill="url(#hem)" stroke="#693820" stroke-width=".69"/>
+  <path d="M6 47.9Q38 54.4 58 56.4L102 46.9" fill="none" stroke="#ffdc8d" stroke-width="1.13"/>
+  <path d="M9 49.7L16 51M21 52L30 53.6M33 54L37 54.7M41 55.8L49 57M61 57L80 53M83 52.3L91 50.5" stroke="#ffdb8d" stroke-width=".57"/>
+  <path d="M10 52L29 55.6M35 56.5L53 60M64 60L77 57M82 55.5L99 51.3" stroke="#b17443" stroke-width=".78"/>
+  <path d="M11 53.8Q19 54 25 56M27 56.7L30 57M34 58L43 59.4 50 61M65 62L73 60M69 59L76 57.8 81 56M88 54L95 52" fill="none" stroke="#c58551" stroke-width=".55"/>
+  <path d="M15 52.3L20 53.5M40 57L49 59M64 59L68 58.2M77 56L79 55.6M83 54.4L89 53.1" stroke="#f0bd74" stroke-width=".39"/>
+  <path d="M6 47.5L10 48.5 10 55.7 6 55ZM55 56L58 56 61 55V64L58 65 54 64ZM98 48L102 47 101 54 97 55Z" fill="url(#bindings)" stroke="#583622" stroke-width=".84"/>
+  <path d="M8 49V54M56.5 57L56 63M59 57V62M100 48.5L99.4 53.5" stroke="#ffe097" stroke-width=".7"/>
+  <g fill="#f3bd65" stroke="#563224" stroke-width=".5">
+    <circle cx="8" cy="52.5" r=".94"/><circle cx="57.7" cy="60.4" r="1.2"/><circle cx="99.7" cy="51" r=".9"/>
   </g>
-  <path d="M37 24L60 16 49 24 30 48 18 46Z" fill="#faf2cb"/>
-  <path d="M52 24L43 52 48 53ZM29 55L36 68H26Z" fill="#604539"/>
-  <path d="M62 15L59 55 65 51 65 26Z" fill="#c7c089"/>
-  <path d="M7 49L57 58 103 48" stroke="#e9b474" stroke-width="2" fill="none"/>
-  <path d="M76 28L91 42 74 49 61 39Z" fill="#152931"/>
-  <path d="M75 45Q64 44 65 37Q75 37 75 45ZM75 41Q74 33 83 34Q84 41 75 41Z" fill="#bcffcb"/>
-  <path d="M75 33V47" stroke="#efffc3" stroke-width="2.5"/>
-  <path d="M23 56V60Q33 69 17 66Q14 62 19 60V56ZM36 59V62Q45 70 30 67Q29 65 33 62V59Z" fill="#83d1ba" stroke="#203433" stroke-width="2"/>
-  <path d="M15 77L44 79M15 83L44 85" stroke="#422b26" stroke-width="2"/>
-  <path d="M54 91L85 86 94 91 63 98Z" fill="#7e624e" stroke="#382426" stroke-width="2"/>
-  <path d="M67 68H81V81H67Z" fill="#573e30"/>
-  <path d="M69 70H79V78H69Z" fill="#ffb751"/>
-  <path d="M74 65V83M66 74H83" stroke="#442927" stroke-width="2"/>
-  <path d="M72 68V61M77 68V60" stroke="#bb8c52" stroke-width="1.6"/>
+  <path d="M9 55L13 69 12 82M99 54L96 67" stroke="#543729" stroke-width="1.1" fill="none"/>
+  <path d="M9.6 55.2L13.5 68M99.4 54L96.8 67" stroke="#ddb070" stroke-width=".61"/>
+
+  <!-- Лари с тёплой светлой кромкой под прилавком. -->
+  <path d="M16 68L45 70 50 73 47 91 44 92 14 88Z" fill="#402723" stroke="#382526" stroke-width="1.25"/>
+  <path d="M16.5 77L44.7 80 43 90.5 15 87Z" fill="url(#chest)" stroke="#532b20" stroke-width=".92"/>
+  <path d="M17 70L45 72.4 44 79 16.4 76.2Z" fill="url(#chest)"/>
+  <path d="M16 72L43 74M17 75L30 76M19 80L40 82M18 84L43 87M18 86L39 88.3" stroke="#753919" stroke-width=".64"/>
+  <path d="M16 77L44.5 80M17 72L29 73M22 82L36 83.5M18 85L27 86M34 88L41 89" stroke="#eca453" stroke-width=".69"/>
+  <path d="M19.5 70L22 70.5 20.2 87.6 17.5 87ZM39.3 72L42 72.3 40.2 90.4 37.4 90Z" fill="#422e2d" stroke="#4d2e24" stroke-width=".71"/>
+  <path d="M20 71L18.6 86M40 73L38.4 89" stroke="#a98859" stroke-width=".74"/>
+  <path d="M15 76.3L45 79.5 44.6 81 15.1 77.8Z" fill="url(#brass)" stroke="#552f20" stroke-width=".65"/>
+  <path d="M27 76L34 76.7 33.6 81 31.7 83 28.5 82.4 26.6 80Z" fill="#4a2f26" stroke="#d89c51" stroke-width=".77"/>
+  <path d="M29 77L32 77.4 31.7 80.4 30 81.7 28.5 80Z" fill="url(#brass)"/>
+  <g fill="#e1ae61">
+    <circle cx="20.5" cy="73.4" r=".7"/><circle cx="19" cy="84" r=".7"/>
+    <circle cx="40.3" cy="75" r=".72"/><circle cx="39.2" cy="87.5" r=".72"/>
+  </g>
+  <path d="M42 83L47 80 57 81 57 91 51 94 42 92Z" fill="#593223" stroke="#37272a" stroke-width=".88"/>
+  <path d="M42 83L47 80 57 81 51.5 84Z" fill="#d2954d"/>
+  <path d="M42.5 84L51.5 85 51 93 42 91.6Z" fill="url(#chest)"/>
+  <path d="M43 87L51 88M52 88L57 85M44 91L50 91.8" stroke="#512e1f" stroke-width=".7"/>
+  <path d="M45 92V84L50 80M49 93V84L54 81" fill="none" stroke="#e0b674" stroke-width=".86"/>
+  <path d="M9 65L14 63 47 66 52 70 51 73 9 69Z" fill="url(#rail)" stroke="#432523" stroke-width="1.05"/>
+  <path d="M10 65L15 63 46.5 66 51 70Z" fill="#d69957"/>
+  <path d="M10 65.7Q33 67 51 70.5" fill="none" stroke="#ffce7e" stroke-width="1.04"/>
+  <path d="M12 67L25 68.3M33 69.5L47 71" stroke="#995126" stroke-width=".75"/>
+
+  <!-- Два стеклянных сосуда с пробками. -->
+  <path d="M14 65Q21 61 39 65L46 68 23 67Z" fill="#593021" opacity=".8"/>
+  <path d="M19 55.8L23 56 22.8 59C23.2 60.8 28 62 26.2 65.1Q24.3 67.4 16.8 65.7C14 63.8 16.8 60.8 18.9 59Z" fill="url(#glass)" stroke="#193836" stroke-width="1"/>
+  <path d="M16.5 63Q21 64 25.9 62.9L25.7 65Q21 67 17.2 65Z" fill="#3ba58d"/>
+  <path d="M16.6 63Q21 64 25.2 63M19.6 59.9Q16.9 62 17.6 63.7" fill="none" stroke="#d7ffe2" stroke-width=".88"/>
+  <path d="M19.7 55L22.4 55.2 22.6 58 19.5 57.8Z" fill="#ae6d36" stroke="#572e21" stroke-width=".63"/>
+  <path d="M18.5 58H23.3" stroke="#a2d2b7" stroke-width="1"/>
+  <path d="M32.3 58L35.8 58.2 35.6 61.5Q36.5 63 39 65.7Q39.6 68.1 36.2 68.1L30.2 67.6Q27.9 67.4 29.8 65L32.5 61.5Z" fill="url(#glass)" stroke="#213937" stroke-width=".96"/>
+  <path d="M30 65Q34 66 38 65L38.2 67.2 30 67Z" fill="#5abaa0"/>
+  <path d="M32.8 57.3L35.5 57.5V60H33Z" fill="#d18d4d" stroke="#603220" stroke-width=".66"/>
+  <path d="M32 60H36M33 62L30.6 65.6M33 65L37 65.2" stroke="#ddffdc" stroke-width=".81"/>
+  <path d="M40 64L46 64.5 46 68 40 67Z" fill="url(#hem)" stroke="#674229" stroke-width=".68"/>
+  <path d="M41 64.7L45 65.2M42 64V67" stroke="#ffe0a2" stroke-width=".73"/>
+
+  <!-- Низкий порог, две доски на свету из проёма. -->
+  <path d="M54 91L85 86 94 90.5 94 92 63 98 54 93Z" fill="#402b28" stroke="#332328" stroke-width="1.12"/>
+  <path d="M54 91L85 85.6 93.6 90.4 63 96.2Z" fill="url(#woodFloor)"/>
+  <path d="M57.6 93L88.2 87.4M63.5 96.3L93.5 90.6" stroke="#60311e" stroke-width=".9"/>
+  <path d="M59.1 93.5L89.1 88M63.8 95.5L92.4 90.2M61 90.4L78 87.4" stroke="#ffc272" stroke-width=".71"/>
+  <path d="M61 91.6L66 91M72 92.4L80 91M82 89L86 88.4M66 94L69 93.5" stroke="#904a25" stroke-width=".63"/>
+  <path d="M56 91L59 90.5 68 95.5 65 96ZM81 86.7L84 86.1 92.6 90.4 89 91Z" fill="#714127"/>
+  <path d="M58 91L60 92M63 93.9L65.5 95.2M83 86.8L85.5 88M88 89.2L90 90.3" stroke="#e7ae63" stroke-width=".72"/>
+  <path d="M59 90.5L84 86 91 91 63 96Z" fill="url(#reflection)"/>
+  <path d="M67 92L72 91M74 90.7L82 89M72.5 94L77 93" stroke="#ffe9a4" stroke-width=".66"/>
 </svg>
