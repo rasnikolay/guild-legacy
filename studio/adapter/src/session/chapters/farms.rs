@@ -119,19 +119,73 @@ fn due(s: &State, now_ms: u64) -> Option<usize> {
         .map(|(index, _)| index)
 }
 
+fn settle_batch(mut next: State, now_ms: u64) -> Result<State, String> {
+    for _ in 0..BATCH {
+        let Some(index) = due(&next, now_ms) else {
+            break;
+        };
+        tick(&mut next, index, now_ms)?;
+    }
+    next.finish_road_change().map_err(super::super::explain)?;
+    Ok(next)
+}
+
+/// До открытия разгрузки нельзя отдавать последнее место посторонней записи.
+/// Прогноз использует обычное начисление на черновике, не двигает реальные сроки.
+/// Проверяем ближайшую выплату и полную порцию после перерыва, не бесконечный долг.
+pub(in crate::session) fn check_space(
+    before: &State,
+    next: &State,
+    legacy: bool,
+) -> Result<(), String> {
+    use crate::{store, wire};
+    if next.treasury.progress().forge_unlocked() || next.trails.chapters.farms.is_empty() {
+        return Ok(());
+    }
+    let starts = store::starts_farm(before, next);
+    if !starts
+        && (before.active != next.active
+            || before.last != next.last
+            || before.trails.chapters.farms.len() > next.trails.chapters.farms.len())
+    {
+        // Уже запущенная попытка и отзыв имеют право на свой резерв.
+        return Ok(());
+    }
+    let size = wire::encode(next)?.len();
+    // Вдали от предела не проигрываем бои при каждой обычной записи.
+    const NEAR_LIMIT: usize = 64 * 1024;
+    if size + store::outcome_reserve(next) + NEAR_LIMIT <= guild_profiles::MAX_BYTES
+        || (!starts && size <= wire::encode(before)?.len())
+    {
+        return Ok(());
+    }
+    let first = next
+        .trails
+        .chapters
+        .farms
+        .iter()
+        .map(|f| f.next_at_ms)
+        .min()
+        .ok_or(INVALID)?;
+    for time in [first, u64::MAX] {
+        let mut draft = settle_batch(next.clone(), time)?;
+        super::super::prepare_progress(next, &mut draft)?;
+        if legacy {
+            crate::book::retain_legacy(&mut draft);
+        }
+        if super::super::storage::tight(&draft)? {
+            return Err(store::NO_SPACE.into());
+        }
+    }
+    Ok(())
+}
+
 impl Session {
     pub(in crate::session) fn settle_farms(&mut self, now_ms: u64) -> Result<bool, String> {
         if self.live.farm_hold || self.live.storage_hold || due(&self.state, now_ms).is_none() {
             return Ok(false);
         }
-        let mut next = self.live.snapshot(&self.state)?;
-        for _ in 0..BATCH {
-            let Some(index) = due(&next, now_ms) else {
-                break;
-            };
-            tick(&mut next, index, now_ms)?;
-        }
-        next.finish_road_change().map_err(super::super::explain)?;
+        let next = settle_batch(self.live.snapshot(&self.state)?, now_ms)?;
         self.persist_inner(next, None, true)
     }
 }

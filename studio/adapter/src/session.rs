@@ -1500,6 +1500,9 @@ impl Session {
         }
         // Фоновый бой не расходует резерв, из которого ещё нужно
         // сохранить итоги походов. Учитываем также личный прогресс.
+        if !farm && !self.live.storage_hold {
+            chapters::farms::check_space(&self.state, &next, legacy)?;
+        }
         if farm && storage::tight(&next)? {
             self.live.farm_hold = true;
             return Ok(false);

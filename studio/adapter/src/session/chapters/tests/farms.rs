@@ -297,8 +297,16 @@ fn повторный_вход_должен_оплатить_тринадцат�
 }
 
 fn fill_to_limit(s: &mut State) -> guild_systems::inventory::Inventory {
+    fill_with_margin(s, 1024)
+}
+
+fn fill_with_margin(s: &mut State, margin: usize) -> guild_systems::inventory::Inventory {
     use guild_systems::inventory::Inventory;
-    let count = (guild_profiles::MAX_BYTES - crate::wire::encode(s).unwrap().len() - 1024) / 32;
+    let count = (guild_profiles::MAX_BYTES
+        - crate::wire::encode(s).unwrap().len()
+        - margin
+        - (u64::MAX.to_string().len() - s.inventory.last_item_id().get().to_string().len()))
+        / 32;
     let old = Inventory::migrate(
         FOUNDER,
         (1, 3),
@@ -363,4 +371,69 @@ fn прежняя_заполненная_запись_не_должна_теря
         crate::wire::encode(&Session::open(dir.path()).unwrap().state).unwrap(),
         bytes
     );
+}
+
+fn near_start(margin: usize) -> State {
+    let mut s = ready();
+    super::super::farms::start(
+        &mut s,
+        Stage::new(1).unwrap(),
+        [Some(FOUNDER), None, None, None, None],
+        super::super::farms::clock_ms().unwrap(),
+    )
+    .unwrap();
+    fill_with_margin(&mut s, margin);
+    let room = guild_profiles::MAX_BYTES - crate::wire::encode(&s).unwrap().len();
+    assert!((margin..margin + 32).contains(&room), "{room}");
+    s.trails.chapters.farms.clear();
+    s
+}
+
+#[test]
+fn назначение_должно_оставить_место_на_оплату_сроков() {
+    let s = near_start(2048);
+    let (dir, mut game) = open(&s);
+    let reply = send(
+        &mut game,
+        json!({"kind":"farm","stage":1,"slots":[1,0,0,0,0],"confirmed":false}),
+    );
+    assert_eq!(reply["ok"], false);
+    assert_eq!(reply["error"], crate::store::NO_SPACE);
+    assert_eq!(Session::open(dir.path()).unwrap().state, s);
+}
+
+#[test]
+fn назначение_с_запасом_должно_оплатить_порцию_и_допустить_отзыв() {
+    let s = near_start(8192);
+    let (dir, mut game) = open(&s);
+    let due = farm(&mut game, 1, 1);
+    assert_eq!(game.state.treasury, s.treasury);
+    assert!(game.settle_farms(due + 11 * 60_000).unwrap());
+    let mut game = Session::open(dir.path()).unwrap();
+    assert_eq!(game.state.trails.chapters.farms[0].attempts, 12);
+    assert!(!game.settle_farms(due + 11 * 60_000).unwrap());
+    assert!(game.settle_farms(due + 12 * 60_000).unwrap());
+    stop(&mut game, 1);
+    assert!(game.state.trails.chapters.farms.is_empty());
+    assert_eq!(Session::open(dir.path()).unwrap().state, game.state);
+}
+
+#[test]
+fn изменение_профиля_не_должно_занять_резерв_действующего_назначения() {
+    let mut s = near_start(2048);
+    super::super::farms::start(
+        &mut s,
+        Stage::new(1).unwrap(),
+        [Some(FOUNDER), None, None, None, None],
+        super::super::farms::clock_ms().unwrap(),
+    )
+    .unwrap();
+    let (dir, mut game) = open(&s);
+    assert_eq!(
+        game.commit(Command::RenameFounder(format!("{}А", s.founder))),
+        Err(crate::store::NO_SPACE.into())
+    );
+    assert_eq!(Session::open(dir.path()).unwrap().state, s);
+    stop(&mut game, 1);
+    assert!(game.state.trails.chapters.farms.is_empty());
 }

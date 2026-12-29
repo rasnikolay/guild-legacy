@@ -166,6 +166,17 @@ pub(crate) fn encode_checkpoint(
     encode_for_slot(current, bytes, next, held, resumed, false)
 }
 
+pub(crate) fn starts_farm(current: &State, next: &State) -> bool {
+    !next.treasury.progress().forge_unlocked()
+        && next.trails.chapters.farms.iter().any(|farm| {
+            !current.trails.chapters.farms.iter().any(|old| {
+                old.stage == farm.stage
+                    && old.started_at_ms == farm.started_at_ms
+                    && old.slots == farm.slots
+            })
+        })
+}
+
 pub(crate) fn encode_for_slot(
     current: &State,
     bytes: &[u8],
@@ -180,15 +191,7 @@ pub(crate) fn encode_for_slot(
     // уже оплаченные этим запасом переходы. Можно вернуться и разгрузить склад.
     // До открытия разбора у игрока нет обычной разгрузки. Не занимаем
     // отряд новым назначением, если уже исчерпан резерв для расчёта.
-    let starts_farm = !next.treasury.progress().forge_unlocked()
-        && next.trails.chapters.farms.iter().any(|farm| {
-            !current.trails.chapters.farms.iter().any(|old| {
-                old.stage == farm.stage
-                    && old.started_at_ms == farm.started_at_ms
-                    && old.slots == farm.slots
-            })
-        });
-    let entering = next.latest_attempt() > current.latest_attempt() || starts_farm;
+    let entering = next.latest_attempt() > current.latest_attempt() || starts_farm(current, next);
     let same_checkpoint = (current.active.is_some() || !current.trails.company.bonuses.is_empty())
         && current.active == next.active
         && current.last == next.last;
