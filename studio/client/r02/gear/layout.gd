@@ -104,36 +104,36 @@ func arrange() -> void:
 	for i in g._slots.size():
 		var left: bool = i in b.LEFT
 		var row: int = (b.LEFT if left else b.RIGHT).find(i)
-		place(g._slots[i], Rect2(5 if left else 271,74+row*53,56,48) if narrow
-			else Rect2(32 if left else 382,75+row*68,78,60))
+		place(g._slots[i], Rect2(5 if left else 269,74+row*53,58,48) if narrow
+			else Rect2(32 if left else 317,76+row*68,72,60))
 	place(g._back,Rect2(12 if narrow else 32,16,48,44))
 	place(g.heroes,Rect2(388,12,201,46) if narrow else Rect2(745,16,248,46))
 	place(g._open_sets,Rect2(598,12,98,46) if narrow else Rect2(1002,16,123,46))
 	place(g._undo,Rect2(704,12,108,46) if narrow else Rect2(1135,16,113,46))
 	for i in 3:
 		place(g._party[i],Rect2(69+i*106,12,98,46) if narrow else Rect2(295+i*148,16,140,46))
-	place(g._filter,Rect2(7,505,179,42) if narrow else Rect2(488,123,151,43))
-	place(g._sort,Rect2(193,505,134,42) if narrow else Rect2(647,123,118,43))
-	place(g._prev,Rect2(7,716,53,43) if narrow else Rect2(490,515,50,43))
-	place(g._next,Rect2(274,716,53,43) if narrow else Rect2(714,515,50,43))
-	place(g._pin,Rect2(339,703,149,50) if narrow else Rect2(489,566,147,44))
-	place(g._more,Rect2(498,703,150,50) if narrow else Rect2(644,566,120,44))
-	place(g._retry,Rect2(658,703,150,50) if narrow else Rect2(641,79,123,38))
-	place(g._goal,Rect2(339,637,149,51) if narrow else Rect2(82,637,183,51))
-	place(g._fit,Rect2(498,637,150,51) if narrow else Rect2(278,637,196,51))
-	place(g._others,Rect2(658,637,150,51) if narrow else Rect2(488,637,178,51))
-	place(g._hold,Rect2(658,703,150,50) if narrow else Rect2(797,637,182,51))
-	place(g._status,Rect2(340,615,460,17) if narrow else Rect2(992,639,271,65))
-	var dx := -451 if narrow else 0
-	place(g._trial,Rect2(790+dx,558,138,50))
-	place(g._forge,Rect2(937+dx,558,135,50))
-	place(g._equip,Rect2(1081+dx,558,167,50))
+	place(g._filter,Rect2(7,505,179,42) if narrow else Rect2(417,123,176,43))
+	place(g._sort,Rect2(193,505,134,42) if narrow else Rect2(602,123,146,43))
+	place(g._prev,Rect2(7,716,53,43) if narrow else Rect2(417,576,50,43))
+	place(g._next,Rect2(274,716,53,43) if narrow else Rect2(698,576,50,43))
+	place(g._pin,Rect2(339,703,149,50) if narrow else Rect2(417,633,161,55))
+	place(g._more,Rect2(498,703,150,50) if narrow else Rect2(588,633,160,55))
+	place(g._retry,Rect2(658,703,150,50) if narrow else Rect2(518,76,108,39))
+	place(g._goal,Rect2(339,646,149,47) if narrow else Rect2(32,633,102,55))
+	place(g._fit,Rect2(498,646,150,47) if narrow else Rect2(142,633,148,55))
+	place(g._others,Rect2(658,646,150,47) if narrow else Rect2(298,633,107,55))
+	place(g._hold,Rect2(658,703,150,50) if narrow else Rect2(634,76,114,39))
+	var x := 339 if narrow else 778
+	place(g._trial,Rect2(x+188,76,137,42))
+	place(g._forge,Rect2(x+333,76,137,42))
+	place(g._equip,Rect2(x,589 if narrow else 633,470,48 if narrow else 55))
 	for i in 2:
-		place(g._rings[i],Rect2(1001+dx+i*134,321,125,41))
-	place(b.get_node("Notice"),Rect2(790+dx,490,470,60))
-	place(g._stroke,Rect2(790+dx,612,470,2))
-	place(b.details,Rect2(790+dx,86,470,398))
-	place(g._bar,Rect2(312,551,14,156) if narrow else Rect2(749,177,14,313))
+		place(g._rings[i],Rect2(x+i*242,126,228,42))
+	place(b.pair,Rect2(x,76,470,466 if narrow else 498))
+	place(b.get_node("Notice"),Rect2(x,544 if narrow else 577,470,42 if narrow else 50))
+	place(g._stroke,Rect2(x,584 if narrow else 629,470,2))
+	place(b.details,Rect2(x,174,470,365 if narrow else 398))
+	place(g._bar,Rect2(312,551,14,156) if narrow else Rect2(733,176,14,390))
 	var stock = g._catalog
 	stock.columns = 6 if narrow else 5
 	stock.count = 18 if narrow else 30
@@ -141,7 +141,7 @@ func arrange() -> void:
 		var col: int = i%stock.columns
 		var row: int = i/stock.columns
 		place(g._rows[i],Rect2(8+col*54,554+row*53,48,47) if narrow
-			else Rect2(490+col*55,176+row*55,47,47))
+			else Rect2(420+col*68,175+row*66,55,55))
 	if stock.full:
 		# При смене размера страницы прежняя кнопка получит новый ID.
 		var focused := host.get_viewport().gui_get_focus_owner()
@@ -162,4 +162,4 @@ func arrange() -> void:
 	g._notice.add_theme_font_size_override("font_size",b.points(17))
 	b.get_node("Details/Text").add_theme_font_size_override("font_size",b.points(18))
 	g._controls()
-	b.queue_redraw()
+	b.refresh_pair()

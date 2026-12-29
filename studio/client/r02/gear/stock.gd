@@ -82,9 +82,11 @@ func card_at(row: Dictionary, worn: Dictionary) -> Dictionary:
 	if row.slot not in [12,13]: return row
 	var card := row.duplicate()
 	card.slot = ring
+	card.erase("score")
 	for option: Dictionary in row.get("ring_comparisons",[]):
 		if option.slot == ring and option.worn_id == worn.get("id",""):
 			card.comparison = option.comparison
+			if option.has("score"): card.score = option.score
 			card.note = option.note
 			return card
 	card.can_equip = false

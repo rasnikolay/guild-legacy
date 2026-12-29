@@ -104,7 +104,6 @@ var _fit: Button
 var _others: Button
 var _undo: Button
 var _hold: Button
-var _status := Label.new()
 var _fit_key := ""
 var _undo_key := ""
 var _offer := {}
@@ -163,16 +162,12 @@ func _ready() -> void:
 	_sort.add_theme_font_size_override("font_size",15)
 	_goal = _action("",Rect2(),_menu.bind("goal"))
 	_goal.accessibility_name = "Цель подбора"
-	_fit = _action("Подобрать",Rect2(),_fit_preview.bind(false),true)
+	_fit = _action("Подобрать",Rect2(),_fit_preview.bind(false))
 	_others = _action("Остальным",Rect2(),_fit_preview.bind(true))
 	_others.tooltip_text = "Только свободные участники строя по очереди, кроме выбранного героя"
 	_undo = _action("Отменить",Rect2(),_undo_fit)
 	_undo.tooltip_text = "Отменить последний подбор"
 	_hold = _action("Удержать",Rect2(),_toggle_hold)
-	_board.add_child(_status)
-	GuildUI.label(_status,"note")
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_back = _action("Назад    Esc", Rect2(32, 22, 48, 44), _close)
 	ItemUI.back(_back, "Назад · Esc")
 	_retry = _action("К повтору", Rect2(856, 102, 196, 44), _retry_find)
@@ -655,7 +650,7 @@ func _display(notice: String = "") -> void:
 	_bar.value = _offsets[_slot]
 	_bar.set_block_signals(false)
 	_grid()
-	_board.compare(_slot, count, _worn(), item, _stock, _start(), _total())
+	_board.compare(_slot, _worn(), item, _stock)
 	var forecast := FindTrip.summary(_options, _selected_id) if _problem.is_empty() else ""
 	_summary.text = _receipt_summary()
 	var equipped := not _summary.text.is_empty()
@@ -676,7 +671,7 @@ func _display(notice: String = "") -> void:
 	_compact = not _board.details.visible and not _summary.visible
 	if _summary.visible:
 		var text: Label = _board.get_node("Details/Text")
-		text.text = FindTrip.details(_options, _selected_id) + "\n" + _board.item_descriptions()
+		text.text = FindTrip.details(_options, _selected_id) + "\n" + _board.item_descriptions() + _board.score_details()
 		if equipped:
 			text.text = "В кузнице · прогноз\n" + forecast + "\n\n" + text.text
 		_board.details.hide()
@@ -690,6 +685,7 @@ func _display(notice: String = "") -> void:
 		notice = _problem
 	var reason: String = item.get("busy_reason", "")
 	_message(notice if not notice.is_empty() else (item.get("note", "") if reason.is_empty() else reason))
+	_board.refresh_pair()
 	_controls()
 
 
@@ -746,8 +742,7 @@ func _controls() -> void:
 	_hold.visible = _catalog.full and not _review.visible and not (_board.narrow and _retry.visible)
 	_hold.disabled = busy or not _stock
 	_hold.text = "Отпустить" if not _catalog.held.is_empty() else "Удержать"
-	_status.visible = not _board.narrow
-	_status.text = "Выбрано №" + _catalog.held if not _catalog.held.is_empty() else ""
+	_hold.tooltip_text = "Выбрано №" + _catalog.held if not _catalog.held.is_empty() else "Оставить сравнение при наведении на другие вещи"
 	_filter.text = Stock.FILTERS[_catalog.filter] + " ▾"
 	_sort.text = Stock.SORTS[_catalog.sort] + " ▾"
 	_goal.text = Stock.GOALS[_catalog.goal] + " ▾"
@@ -966,13 +961,13 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		_reset_effect()
-		var bag := Rect2(0,550,332,162) if _board.narrow else Rect2(485,170,285,340)
+		var bag := Rect2(0,550,332,162) if _board.narrow else Rect2(405,170,355,400)
 		if _catalog.full and bag.has_point(_board.get_local_mouse_position()) and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			get_viewport().set_input_as_handled()
 			var next: bool = event.button_index == MOUSE_BUTTON_WHEEL_DOWN
 			if not (_next if next else _prev).disabled: _turn_page(1 if next else -1)
 			return
-		if Rect2(308, 154, 292, 440).has_point(_board.get_local_mouse_position()) and _bar.visible:
+		if bag.has_point(_board.get_local_mouse_position()) and _bar.visible:
 			if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 				get_viewport().set_input_as_handled()
 				if _pending == null:
