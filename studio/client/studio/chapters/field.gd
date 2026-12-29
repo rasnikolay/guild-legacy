@@ -422,17 +422,18 @@ func _simulate() -> void:
 				source.hit=INTERRUPT_TEXT
 				source.hit_index=i
 				source.flash=maxf(0,1-age/INTERRUPT_TICKS)
-		elif e.kind=="contact":
-			if age<17 and source.hp>0:
+		elif e.kind in ["contact","heal"]:
+			if e.kind=="contact" and age<17 and source.hp>0:
 				source.pose="strike"
 				source.phase=age/17.0
 				source.advance=1-smoothstep(0.08,0.97,source.phase)
 				source.towards=int(e.victim_id)
-			if not e.has("hp"): continue
-			var diff := _hit_delta(e,victim.hp)
-			victim.hp=e.hp
-			victim.shield=e.get("shield",victim.shield)
-			if diff!=0 or e.hp<=0:
+			var change := _health_change(e,victim.hp,victim.shield)
+			if change.is_empty(): continue
+			var diff: int=change.delta
+			victim.hp=change.hp
+			victim.shield=change.shield
+			if diff!=0:
 				victim.hit="%+d"%diff
 				victim.hit_index=i
 				victim.flash=maxf(0,1.0-age/HIT_TICKS)
@@ -600,8 +601,11 @@ func _caption(font: Font,id: int,value: String,hit: bool) -> Caption:
 	label.box.position.x=clampf(roundf(a.anchor.x-label.box.size.x/2),label.area.position.x,label.area.end.x-label.box.size.x)
 	return label
 
-func _hit_delta(e: Dictionary,hp: int) -> int:
-	return int(e.hp)-hp-int(e.get("shield_loss",0))
+static func _health_change(e: Dictionary,previous: int,shield: int) -> Dictionary:
+	if e.kind not in ["contact","heal"] or not e.has("hp"): return {}
+	var hp := int(e.hp)
+	var loss := int(e.get("shield_loss",0)) if e.kind=="contact" else 0
+	return {"hp":hp,"shield":int(e.get("shield",shield)),"delta":hp-previous-loss}
 
 func _health(font: Font,id: int,hp: int,shield: int) -> Caption:
 	var text := str(hp)
@@ -637,14 +641,15 @@ func _plan_hits() -> void:
 		var e: Dictionary=replay.events[i]
 		if not e.has("victim_id"): continue
 		var label: Caption
-		if e.kind=="contact" and e.has("hp"):
-			var id := int(e.victim_id)
-			var delta := _hit_delta(e,hp[id])
-			hp[id]=int(e.hp)
-			shield[id]=int(e.get("shield",shield[id]))
+		var id := int(e.victim_id)
+		var change := _health_change(e,hp[id],shield[id])
+		if not change.is_empty():
+			var delta: int=change.delta
+			hp[id]=change.hp
+			shield[id]=change.shield
 			# Восстановление здоровья или щита не должно вытеснить летящее число.
 			bounds[id]=bounds[id].merge(_health(font,id,hp[id],shield[id]).box)
-			if delta==0 and e.hp>0: continue
+			if delta==0: continue
 			label=_caption(font,id,"%+d"%delta,true)
 			label.duration=HIT_TICKS
 		elif e.kind=="interrupted" and e.get("reason")=="stagger":
