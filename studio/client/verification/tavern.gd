@@ -7,7 +7,6 @@ var bridge: Object
 var screen: Tavern
 var queue: Array[Dictionary] = []
 var failed := false
-var viewport := SubViewport.new()
 
 
 func _initialize() -> void:
@@ -54,10 +53,8 @@ func _run() -> void:
 	if start.is_empty():
 		quit(1)
 		return
-	viewport.size = Vector2i(1280,720)
-	root.add_child(viewport)
 	screen = Tavern.new()
-	viewport.add_child(screen)
+	root.add_child(screen)
 	screen.requested.connect(func(command): queue.append(command))
 	screen.open({"storage_hold":true})
 	screen.open({"away_pending":true})
@@ -71,11 +68,13 @@ func _run() -> void:
 		quit(1)
 		return
 	await _layout()
+	await _namesakes(initial.home)
 	if not _guardrails(initial.home):
 		quit(1)
 		return
 	var joined := _hire()
-	if joined.is_empty() or not _duties(joined):
+	if not joined.is_empty(): await _member_story(joined)
+	if joined.is_empty() or not await _duties(joined):
 		quit(1)
 		return
 	bridge = ClassDB.instantiate(&"GuildStudio")
@@ -99,13 +98,18 @@ func _frames() -> void:
 func _layout() -> void:
 	var hall := screen._hall
 	var panel := screen._roster
-	for size in [Vector2i(1280,720), Vector2i(740,720), Vector2i(1024,576), Vector2i(592,576)]:
-		viewport.size = size
+	for setting in [[1280,1.0], [740,1.0], [1280,1.25], [740,1.25]]:
+		root.size = Vector2i(setting[0],720)
+		root.content_scale_factor = setting[1]
 		await _frames()
+		var size := Vector2i(Vector2(root.size) / root.content_scale_factor)
+		_check(root.get_final_transform().get_scale().is_equal_approx(Vector2.ONE * setting[1]),
+				"Фактическое преобразование должно учитывать масштаб окна")
 		var issues := Room.check(screen.size, screen._header.get_rect(), hall.get_rect(), panel.get_rect())
 		_check(screen.size == Vector2(size) and issues.is_empty(), "Композиция %s %s" % [size, issues])
 		_check(hall.hostess.visible and hall.table.visible, "Видимость меток %s" % size)
 		_check(panel._scroll.get_h_scroll_bar().max_value <= panel._scroll.size.x + 1, "Ширина списка %s" % size)
+		_readable(panel)
 		_check(panel.get_global_rect().encloses(panel.hire.get_global_rect()), "Видимость найма %s" % size)
 		var buttons: Array[Button] = []
 		for button: Button in screen.find_children("*","Button",true,false):
@@ -133,6 +137,55 @@ func _layout() -> void:
 			_check(screen.get_rect().encloses(screen._dialog.sheet.get_rect()), "Границы диалога %s" % size)
 			screen._dialog.cancel.pressed.emit()
 			_check(panel.hire.has_focus() and queue.is_empty(), "Отмена должна вернуть фокус без записи")
+
+
+func _readable(panel: Control) -> void:
+	var transform := root.get_final_transform()
+	var area: Rect2 = transform * panel.get_global_rect()
+	_check(Rect2(Vector2.ZERO, root.size).grow(1).encloses(area), "Панель должна помещаться в окно")
+	for node in [panel._name, panel._status, panel._bio, panel._detail, panel._facts, panel.hire, panel.choices]:
+		if not node.is_visible_in_tree(): continue
+		var rect: Rect2 = transform * node.get_global_rect()
+		_check(area.grow(1).encloses(rect) and rect.size.x > 40, "Панель должна вмещать сведения о спутнике")
+		if node is Label:
+			_check(node.get_theme_font_size("font_size") * transform.get_scale().y >= 14, "Размер текста в окне")
+			_check(node.get_visible_line_count() >= node.get_line_count(), "Строки должны быть видны полностью")
+
+
+# Учебные строки меняются только в копии ответа. Запрос найма не отправляем.
+func _namesakes(home: Dictionary) -> void:
+	var panel := screen._roster
+	var sample := home.duplicate(true)
+	var rows: Array = sample.lands.recruits
+	var long_name := "Одинаковое имя для проверки ширины подписи у портрета"
+	for row in rows: row.name = long_name
+	rows[0].bio = "Работал на переправе и знал все отмели у старой пристани."
+	rows[1].bio = "Учил соседей ориентироваться по звёздам и плести сети."
+	screen.refresh_live(sample)
+	for i in rows.size():
+		var choice: Button = panel.choices.get_child(i)
+		choice.pressed.emit()
+		await _frames()
+		var caption := "№%s · %s" % [rows[i].id, long_name]
+		_check(choice.title.text == caption and choice.tooltip_text == caption and panel._name.text == caption,
+				"У тёзок перед длинным именем должен быть номер")
+		_check(panel._bio.visible and panel._bio.text == rows[i].bio and panel._portrait.texture == panel._face(rows[i].id),
+				"Биография и лицо должны принадлежать выбранному гостю")
+		_readable(panel)
+		panel.hire.pressed.emit()
+		await _frames()
+		var summary: String = screen._dialog.body.get_child(0).text
+		_check(summary.contains(caption) and summary.contains("бесплатно") and panel.hire.text.contains("бесплатно"),
+				"До подтверждения должны быть видны имя, номер и отсутствие платы")
+		screen._dialog.cancel.pressed.emit()
+	var old := sample.duplicate(true)
+	old.lands.recruits[1].erase("bio")
+	old.lands.recruits[1].reason = "Приглашение временно недоступно."
+	screen.refresh_live(old)
+	_check(not panel._bio.visible and panel._bio.text.is_empty(), "Старый ответ не должен оставлять чужую историю")
+	_check(panel.hire.disabled and panel._detail.text == old.lands.recruits[1].reason, "Причина отказа должна прийти из ответа")
+	screen.refresh_live(home)
+	_check(queue.is_empty(), "Осмотр карточек не должен менять кампанию")
 
 
 func _guardrails(home: Dictionary) -> bool:
@@ -195,7 +248,31 @@ func _hire() -> Dictionary:
 	_check(not screen._guest and screen._id == id and not panel.hire.visible and panel._detail.text.contains("Можно взять в бой"),
 			"Новый спутник должен быть доступен для боя")
 	_check(panel._name.text == data.recruits[1].name and panel.choices.get_child(0).has_focus(), "Карточка и фокус принятого спутника")
+	var person: Dictionary = joined.home.lands.candidates[0]
+	_check(person.id == id and panel._bio.text == data.recruits[1].get("bio", "") and panel._bio.text == person.get("bio", ""),
+			"После найма должна сохраниться личная история")
+	for hero in joined.home.heroes:
+		if hero.id != id: continue
+		_check(panel._facts.text.contains(hero.weapon) and panel._facts.text.contains(hero.attack) \
+				and panel._facts.text.contains(hero.health), "Характеристики должны принадлежать принятому герою")
+		if hero.role is Dictionary:
+			_check(panel._facts.text.contains(hero.role.effect), "Карточка должна пояснять действие роли")
 	return joined.home
+
+
+func _member_story(home: Dictionary) -> void:
+	var sample := home.duplicate(true)
+	var member: Dictionary = sample.lands.candidates[0]
+	member.bio = "Осенью переправлял через реку жителей соседней деревни."
+	member.name = "Имя для проверки совпадения между разными вкладками"
+	sample.lands.recruits[0].name = member.name
+	screen.refresh_live(sample)
+	await _frames()
+	var panel := screen._roster
+	_check(panel._name.text.begins_with("№" + member.id) and panel._bio.text == member.bio,
+			"После найма тёзки на разных вкладках должны различаться")
+	_readable(panel)
+	screen.refresh_live(home)
 
 
 func _duties(home: Dictionary, copied := false) -> bool:
@@ -211,9 +288,11 @@ func _duties(home: Dictionary, copied := false) -> bool:
 		screen.open(current.home)
 		if not screen.receive(_request(queue.pop_front())): return false
 		screen._roster.members.pressed.emit()
-		return _duties(screen._home, true)
+		return await _duties(screen._home, true)
 	screen.refresh_live(assigned.home)
 	var panel := screen._roster
+	await _frames()
+	_readable(panel)
 	_check(panel._status.text.contains(assigned.home.lands.plots[2].name) and panel._detail.text.contains("отзовите"),
 			"Караул должен указать свой участок и способ освобождения")
 	data = assigned.home.lands
@@ -234,6 +313,8 @@ func _duties(home: Dictionary, copied := false) -> bool:
 		screen.open(yard.home)
 		if not screen.receive(_request(queue.pop_front())): return false
 		panel.members.pressed.emit()
+		await _frames()
+		_readable(panel)
 		return _check(panel._status.text.contains(yard.home.runs[0].title) and panel._detail.text.contains("после возвращения"),
 				"Вылазка должна указать занятого спутника и путь")
 	return _check(false, "Нет открытого пути")

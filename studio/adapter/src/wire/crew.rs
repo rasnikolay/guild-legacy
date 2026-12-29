@@ -115,6 +115,9 @@ impl Active {
 impl Crew {
     pub fn capture(party: &PartyState) -> Result<Self, String> {
         let data = party.snapshot();
+        if data.inventory.first_part().is_some() {
+            return Err(BAD_ITEM.into());
+        }
         if data.assignments.background.is_some() || data.assignments.intervening {
             return Err(BAD_ATTEMPT.into());
         }
@@ -156,6 +159,10 @@ impl Crew {
         }
         let inventory = Inventory::restore(item_id(&self.counter)?, owners, unpack(self.storage)?)
             .map_err(|_| BAD_ITEM)?;
+        // В автономном формате отряда нет учёта выдачи в главах.
+        if inventory.first_part().is_some() {
+            return Err(BAD_ITEM.into());
+        }
         let heroes = self
             .heroes
             .into_iter()

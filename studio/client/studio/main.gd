@@ -7,6 +7,7 @@ var studio_root := ProjectSettings.globalize_path("user://r02-studio-v4")
 var restore_window := false
 var _return_chapters := false
 var _chapters_copy := false
+var _land_copy := {}
 var _founder_story := preload("res://studio/founder_story.gd").new()
 var _preferences := preload("res://studio/window_preferences.gd").new()
 var _settings := preload("res://studio/settings.gd").new()
@@ -14,6 +15,8 @@ const Lands := preload("res://studio/lands/lands.gd")
 var _lands: Lands
 const Tavern := preload("res://studio/tavern/tavern.gd")
 var _tavern: Tavern
+const FounderName := preload("res://studio/founder_name.gd")
+var _rename: FounderName
 var _settings_origin: Control
 var muted := false
 var page := "home"
@@ -137,6 +140,7 @@ func _ready() -> void:
 	$Home.chapter_requested.connect(_chapter_map)
 	$Home.lesson_requested.connect(_lesson_requested)
 	$Home._briefing.help_requested.connect(_help_requested)
+	$Home._briefing.rename_founder.pressed.connect(_open_rename)
 	$Home.weather_changed.connect($Outdoors.set_weather)
 	$Home.place_changed.connect($Outdoors.set_place)
 	$Home.zoom_changed.connect($Outdoors.set_zoom)
@@ -240,7 +244,21 @@ func _tavern_closed() -> void:
 	$Home._buttons.tavern.grab_focus.call_deferred()
 
 
+func _open_rename() -> void:
+	var source: Button = $Home._briefing.rename_founder
+	if _rename != null or page != "home" or not source.is_visible_in_tree() or _closing or _quit_after_save \
+			or pending not in ["", "settle"] or not _after_settle.is_empty() \
+			or snapshot.get("storage_hold", false) or snapshot.get("away_pending", false):
+		return
+	_rename = FounderName.new()
+	_rename.requested.connect(_send)
+	_rename.closed.connect(func(): _rename = null)
+	_rename.start($Home, source, snapshot)
+
+
 func _reset_home_views() -> void:
+	if _rename != null:
+		_rename.finish()
 	if _lands != null:
 		_lands.reset()
 	if _tavern != null:
@@ -362,6 +380,12 @@ func _settled(answer: Dictionary) -> void:
 		_shift = {}
 	_live_dirty = not snapshot.get("runs", []).is_empty()
 	if page == "home":
+		if _rename != null:
+			_rename.refresh_live(snapshot)
+			if _after_settle.get("op") == "rename_founder" or _rename == null:
+				_after_settle = {}
+			if _rename != null:
+				$Home.set_busy(false)
 		if _tavern != null and _tavern.visible:
 			if _tavern.refresh_live(snapshot) and _after_settle.get("op") == "land":
 				_after_settle = {}
@@ -369,7 +393,7 @@ func _settled(answer: Dictionary) -> void:
 			if _lands.sync_after_run(snapshot) and _after_settle.get("op") == "land":
 				# Прежний приказ нельзя отправлять от имени новой ревизии.
 				_after_settle = {}
-		else:
+		elif _rename == null:
 			_present_home(snapshot, false)
 			$Home.refresh_live(snapshot, muted)
 	elif page == "fight":
@@ -477,6 +501,8 @@ func _process(delta: float) -> void:
 		return
 	var parsed := JSON.new()
 	var op := pending
+	var land_copy := _land_copy
+	_land_copy = {}
 	pending = ""
 	if _covering:
 		_reveal()
@@ -594,12 +620,19 @@ func _process(delta: float) -> void:
 		_live_dirty = false
 		var note := "Исходная кампания сохранится. Продолжения независимы. В новой копии выберите действие заново."
 		answer.view.message = (note + " " + str(answer.view.get("message",""))).strip_edges()
+		if op == "land" and _lands.visible and _lands._pending == "assign" and not _quit_after_save:
+			_land_copy = {"campaign":snapshot.campaign_id, "hero":snapshot.hero_id, "next":"cancel_copy"}
 		_show_page("saves",answer)
 		return
 	if answer.get("page") == "saves" and not ok and answer.has("view"):
 		_leaving = ""
 		_delayed_error = ""
 		_show_page("saves",answer)
+		return
+	if _rename != null and _rename.receive(op, answer):
+		if answer.get("home") is Dictionary:
+			snapshot = answer.home
+		$Home.set_busy(false)
 		return
 	if op in ["lands", "land"]:
 		if answer.get("home") is Dictionary:
@@ -746,6 +779,23 @@ func _process(delta: float) -> void:
 			_navigate("home")
 		return
 	var destination: String = answer["page"]
+	# Каталог сбрасывает героя. Возвращаем только выбор, без повтора приказа.
+	# Любой другой ответ (включая принятие копии) завершает этот маршрут.
+	var focus_lands := false
+	if page == "saves" and land_copy.get("next") == op and not _quit_after_save:
+		if op == "cancel_copy" and destination == "saves":
+			# В каталоге нет campaign_id. Сверяем его в первом ответе двора.
+			land_copy.next = "home"
+			_land_copy = land_copy
+		elif destination == "home" and answer.home.get("campaign_id") == land_copy.campaign \
+				and not answer.home.get("storage_hold", false) and not answer.home.get("away_pending", false):
+			if op == "home" and answer.home.hero_id != land_copy.hero \
+					and answer.home.heroes.any(func(hero): return hero.id == land_copy.hero):
+				land_copy.next = "select_hero"
+				_land_copy = land_copy
+				_send({"op":"select_hero", "id":land_copy.hero, "page":"home"})
+				return
+			focus_lands = true
 	if op == "report" and not _escort_trip.is_empty() and page in ["receipt","map"]:
 		if (destination != "receipt" or answer.get("running",false)
 				or answer.home.get("campaign_id") != _escort_trip.campaign_id
@@ -1056,6 +1106,8 @@ func _process(delta: float) -> void:
 			_gear_bag_context = $Bag.forge_context()
 		var back_to_chapters: bool=_chapters_copy and op=="confirm_copy" and destination=="home"
 		_show_page(destination, answer, op in ["init", "open", "create", "confirm_copy"])
+		if focus_lands:
+			$Home._ledger.lands.grab_focus.call_deferred()
 		if back_to_chapters and not _quit_after_save:
 			_send({"op":"chapters"})
 			return
@@ -2749,6 +2801,7 @@ func _battle_failed(text: String) -> void:
 
 
 func _blocked(text: String) -> void:
+	_land_copy = {}
 	_reset_home_views()
 	$Ambience.set_place("home")
 	_quit_after_save = false
@@ -2771,6 +2824,7 @@ func _blocked(text: String) -> void:
 
 
 func _quit() -> void:
+	_land_copy = {}
 	if _closing:
 		return
 	if _settings_origin != null:

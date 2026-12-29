@@ -5,11 +5,16 @@ const Warehouse := preload("res://studio/desktop/warehouse.gd")
 const Geometry := preload("res://studio/desktop/yard/geometry.gd")
 const UI := preload("res://r02/insignia/interface.gd")
 const Art := preload("res://studio/desktop/facades.gd")
+const Signboard := preload("res://studio/design/signboard.gd")
 const TOP := 156
 const FIELD := Rect2(548, TOP, 708, 628 - TOP)
+# Проход между группами управления в координатах холста. На исходной
+# камере проём арки на рисунке занимает x=850…934 и y=637…694.
+const PASSAGE := Rect2(850, 640, 90, 80)
 signal entered(op: String)
 
 class Sign extends Button:
+	var board: Signboard
 	var door: Vector2
 	var front: Rect2
 	var facade := Rect2()
@@ -64,7 +69,10 @@ func _ready() -> void:
 		b.name = op.capitalize()
 		b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		b.clip_text = true
-		UI.button(b, "primary" if b == road else "secondary")
+		if b in buildings:
+			b.board = Signboard.new(b, op)
+		else:
+			UI.button(b, "primary" if b == road else "secondary")
 		b.draw.connect(Art.paint.bind(b, op))
 		b.pressed.connect(func():
 			if not b.dragged and not b.disabled and b.is_visible_in_tree():
@@ -141,6 +149,8 @@ func layout() -> void:
 		b.size.x = ceilf(116 * factor)
 	if _overlay_bottom == 0:
 		tavern.size.x = store.size.x
+	for b: Sign in buildings:
+		b.board.fit()
 	_arrange()
 
 
@@ -229,11 +239,16 @@ func _labels() -> void:
 func _arrange() -> void:
 	_labels()
 	var top := maxf(92, _overlay_bottom + 4)
-	var visible_yard := Rect2(540, top, 716, 640 - top)
+	var visible_yard := Rect2(540, top, 716, PASSAGE.position.y - top)
 	var header := Rect2(540, 92, 658, TOP - 92)
 	for b: Sign in buildings:
 		var door := _camera * b.door
-		var piece := (_camera * b.front).intersection(visible_yard)
+		var front := _camera * b.front
+		var piece := front.intersection(visible_yard)
+		if b == gate and PASSAGE.has_point(door):
+			# Только проекция ворот внутри зазора, даже после сдвига камеры.
+			var opening := Rect2(PASSAGE.position.x, top, PASSAGE.size.x, PASSAGE.end.y - top)
+			piece = front.intersection(opening)
 		piece = _uncovered(piece, header, door)
 		for other: Sign in buildings:
 			piece = _uncovered(piece, other.get_rect().grow(4), door)

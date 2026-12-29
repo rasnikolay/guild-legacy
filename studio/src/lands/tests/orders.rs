@@ -6,6 +6,8 @@ use crate::{
     skills::focus::Research,
 };
 
+mod batches;
+
 fn pair(s: &State, now: u64, a: usize, b: usize) -> State {
     let s = step(s, now, Assign(a, id(2)));
     step(&s, now, Assign(b, id(3)))

@@ -304,7 +304,8 @@ func _review() -> void:
 	_dialog = Sheet.new()
 	_dialog.closed.connect(func(): _dialog = null)
 	_dialog.open(_area, _roster.hire, "Принять в гильдию?")
-	_dialog.body.add_child(UI.paragraph("%s вступит в гильдию. Выбрать отряд или назначить караул можно отдельно." % person.name))
+	var caption := Roster.display_name(_home, person)
+	_dialog.body.add_child(UI.paragraph("%s вступит в гильдию бесплатно. Отряд или караул можно выбрать позже." % caption))
 	_dialog.actions("Нанять", _join.bind(_dialog))
 
 

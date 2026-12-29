@@ -1,36 +1,46 @@
 extends RefCounted
 
 # Проценты принадлежат этапу, а экземпляры — только последнему итогу.
+const Collection := preload("res://r02/gear/collection.gd")
 const UI := preload("skin.gd")
 const PAGE := 5
 
 
 static func forecast(modal: Control, rows: Array, source: Button, board: Control, stage: String, cleared: bool) -> void:
-	modal.open_panel("Награды  ·  "+stage,source,board,298+rows.size()*56)
+	var marked := rows.filter(func(row): return row.get("item",{}).has("part")).size()
+	modal.open_panel("Награды  ·  "+stage,source,board,298+rows.size()*56+marked*24)
 	var sheet: Panel = modal.sheet
-	UI.text(sheet,Rect2(32,99,560,42),
-		"Первый приз получен. На повторах шансы независимы." if cleared
-		else "За первую победу гарантирована одна вещь. На повторах шансы независимы.",
-		16,UI.INK,false,false,true)
+	var repeats := rows.all(func(row): return row.first_pct==0)
+	var intro := "Первый приз получен. На повторах шансы независимы." if cleared \
+		else "За первую победу гарантирована одна вещь. На повторах шансы независимы."
+	if repeats:
+		intro = "Только на повторах. Шанс проверяется за каждую победу."
+	UI.text(sheet,Rect2(32,99,560,42),intro,16,UI.INK,false,false,true).name="Intro"
 	UI.text(sheet,Rect2(32,154,318,28),"Вещь",16,UI.MUTED)
 	for i in 2:
 		var active := (i==1)==cleared
 		UI.text(sheet,Rect2(351+121*i,154,120,28),"Повтор" if i else "Впервые",16,UI.GOLD if active else UI.MUTED,true)
+	var y := 189
 	for i in rows.size():
 		var row: Dictionary = rows[i]
-		var y := 189+56*i
+		var tag := Collection.tag(row.get("item",{}))
+		var h := 56 if tag.is_empty() else 80
 		UI.line(sheet,Rect2(32,y,560,1))
-		var icon: Button=modal.card.icon(sheet,"Icon%d"%i,Vector2(32,y+6),row)
+		var icon: Button=modal.card.icon(sheet,"Icon%d"%i,Vector2(32,y+(h-44)/2),row)
 		var inset := 52 if icon else 0
 		UI.text(sheet,Rect2(32+inset,y+4,318-inset,48),row.title,16,UI.TITLE,false,false,true).name="Title%d"%i
+		if not tag.is_empty():
+			UI.text(sheet,Rect2(32+inset,y+52,318-inset,24),tag,16,UI.GOLD).name="Part%d"%i
 		for j in 2:
 			var pct := int(row.repeat_pct if j else row.first_pct)
 			var color := UI.GOLD if (j==1)==cleared else UI.MUTED
-			UI.text(sheet,Rect2(351+121*j,y+4,120,48),"%d %%"%pct,18,color,true).name="Odds%d_%d"%[i,j]
-	var bottom := 189+56*rows.size()
+			UI.text(sheet,Rect2(351+121*j,y+4,120,h-8),"%d %%"%pct,18,color,true).name="Odds%d_%d"%[i,j]
+		y+=h
+	var bottom := y
 	UI.line(sheet,Rect2(32,bottom,560,1))
 	UI.text(sheet,Rect2(32,bottom+9,560,66),
-		"0 % в столбце «Впервые» — только на повторах. В серии ×5 за каждую победу можно получить несколько вещей или ни одной.",
+		"В серии ×5 одна часть может выпасть несколько раз. Для бонуса нужны разные части на одном герое." if repeats
+		else "0 % в столбце «Впервые» — только на повторах. В серии ×5 за каждую победу можно получить несколько вещей или ни одной.",
 		16,UI.MUTED,false,false,true)
 	modal.seal("Close")
 
@@ -59,6 +69,8 @@ static func choices(page: Control, index: int, initial: bool) -> void:
 		var inset := 52 if icon else 0
 		var b := UI.button(sheet,"Item%d"%i,Rect2(32+inset,y,560-inset,50),"",page.inspect_reward.bind(i))
 		var item: Dictionary=row.get("item",{})
+		var tag := Collection.tag(item)
+		if not tag.is_empty(): desc+="  ·  "+tag
 		var stat: String=item.get("stat","")
 		var detail: String=item.get("property","")
 		if not detail.is_empty(): stat+="  ·  "+detail

@@ -17,6 +17,7 @@ use std::num::NonZeroU128;
 
 mod atlas;
 mod chapters;
+mod collections;
 mod company;
 pub(crate) mod decisions;
 mod grants;
@@ -161,6 +162,12 @@ struct Body {
     chapters: Option<chapters::Saved>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     chapter_battles: Vec<(u64, u64)>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "collections::present"
+    )]
+    collections: Option<collections::Saved>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -454,6 +461,7 @@ enum Origin {
     Starter,
     Legacy,
     Route,
+    Collection(u8),
 }
 
 // Для u128 используем строки, без знака, ведущих нулей и перехода через f64.
@@ -498,6 +506,10 @@ impl Issue {
 
     // Даже если самой вещи уже нет, исходная выдача обязана быть допустимой на +0.
     fn reward(self) -> Result<IssuedItem, &'static str> {
+        // Итоги обычных вылазок и история разбора их наград не выдают части глав.
+        if matches!(self.5, Source::Collection(_)) {
+            return Err(BAD_ITEM);
+        }
         Item::restore(self.restore()?, 0, false)
             .map(|item| item.issued())
             .map_err(|_| BAD_ITEM)
@@ -659,6 +671,7 @@ impl Body {
             ),
             journal: state.journal.as_ref().map(Journal::capture).transpose()?,
             chapters: chapters::Saved::capture(&state.trails.chapters),
+            collections: collections::capture(&state.inventory),
             chapter_battles: state
                 .skills
                 .chapter_battles
@@ -790,8 +803,9 @@ impl Body {
             .map_err(|_| BAD_ITEM)?;
         let storage = unpack(self.storage)?;
         let (companions, equipment) = company::restore(self.companions, equipment)?;
-        let inventory = Inventory::restore(item_id(&self.counter)?, equipment, storage)
+        let mut inventory = Inventory::restore(item_id(&self.counter)?, equipment, storage)
             .map_err(|_| BAD_ITEM)?;
+        collections::restore(self.collections, &mut inventory)?;
         let mut state = State {
             campaign: number(&self.campaign)?,
             journal: self.journal.map(Journal::restore).transpose()?,
@@ -1069,6 +1083,9 @@ fn decode_in(bytes: &[u8], catalogue: Catalogue<'_>) -> Result<State, String> {
     // До проверки суммы не меняем длину прежних наборов. В v8 даже пустые
     // дополнительные места учитываются при расчёте контрольной суммы.
     let extended = envelope.format == EXTENDED_FORMAT;
+    if !extended && envelope.body.collections.is_some() {
+        return Err(BAD_ITEM.into());
+    }
     outfits::check_width(&envelope.body.loadouts, extended)?;
     if envelope.format < FORMAT
         && (envelope.body.lands.is_some()

@@ -8,6 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 const BEFORE_ORDERS: u8 = 1;
 const WITH_ORDERS: u8 = 2;
+const WITH_BATCHES: u8 = 3;
 
 #[derive(Serialize, Deserialize)]
 struct Record(
@@ -28,7 +29,17 @@ pub(super) struct Saved(
         skip_serializing_if = "Option::is_none"
     )]
     Option<[u64; 4]>,
+    #[serde(
+        default,
+        deserialize_with = "commands",
+        skip_serializing_if = "Option::is_none"
+    )]
+    Option<u64>,
 );
+
+fn commands<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    u64::deserialize(d).map(Some)
+}
 
 fn counts<'de, D: Deserializer<'de>>(d: D) -> Result<Option<[u64; 4]>, D::Error> {
     <[u64; 4]>::deserialize(d).map(Some)
@@ -43,7 +54,9 @@ impl Saved {
         (lands != Lands::default()).then(|| {
             let completed = (lands.completed != [0; 4]).then_some(lands.completed);
             Self(
-                if completed.is_some() {
+                if lands.order_commands.is_some() {
+                    WITH_BATCHES
+                } else if completed.is_some() {
                     WITH_ORDERS
                 } else {
                     BEFORE_ORDERS
@@ -60,6 +73,7 @@ impl Saved {
                     })
                 }),
                 completed,
+                lands.order_commands,
             )
         })
     }
@@ -68,14 +82,19 @@ impl Saved {
         if self.2.iter().all(Option::is_none) {
             return Err(INVALID);
         }
-        let completed = match (self.0, self.3) {
-            (BEFORE_ORDERS, None) => [0; 4],
-            (WITH_ORDERS, Some(counts)) if counts != [0; 4] => counts,
+        let completed = match (self.0, self.3, self.4) {
+            (BEFORE_ORDERS, None, None) => [0; 4],
+            (WITH_ORDERS, Some(counts), None) | (WITH_BATCHES, Some(counts), Some(_))
+                if counts != [0; 4] =>
+            {
+                counts
+            }
             _ => return Err(INVALID),
         };
         let mut lands = Lands {
             through: self.1,
             completed,
+            order_commands: self.4,
             ..Default::default()
         };
         for (slot, record) in lands.holdings.iter_mut().zip(self.2) {

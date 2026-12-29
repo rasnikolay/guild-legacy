@@ -121,7 +121,7 @@ pub fn view(income: &Income, state: &State) -> Value {
             json!({"basic":basic,"power_strike":power,"sweep":sweep,"brace_hit":brace,
                    "cover":cover,"sunder":sunder,"mend":healing.map(|h|h.mastery.to_string())})
         });
-        members.push(json!({"hero_id":id.get().to_string(),"name":person.name,
+        members.push(json!({"hero_id":id.get().to_string(),"name":super::identity::name(person),
             "xp":s.xp.to_string(),"mastery":mastery,"healing":healing.map(|h|json!({
                 "given":h.given.to_string(),"received":h.received.to_string(),"uses":h.uses.to_string(),"mastery":h.mastery.to_string()}))}));
     }
@@ -301,7 +301,7 @@ mod tests {
             .apply(s.revision, Command::Company(Change::Join(other)))
             .unwrap()
             .unwrap();
-        s.trails.company.companions[0].name = s.founder.clone();
+        s.founder = crate::company::identity::name(&s.trails.company.companions[0]).to_owned();
         let f = Formation::restore(
             [Some(other), None, Some(FOUNDER), None, None],
             Roster {

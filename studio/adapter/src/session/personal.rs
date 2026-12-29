@@ -1,6 +1,6 @@
 //! Выбор действует только в сеансе. Переход на страницу меняет поколение
 //! ключей и удаляет предложения, выданные для предыдущего героя.
-use super::{Page, STALE, Session};
+use super::{Command, Page, STALE, Session};
 use guild_systems::{
     campaign::State, growth::EXPERIENCE_PER_LEVEL, ids::HeroId, inventory::Slot, stats::stats,
 };
@@ -72,7 +72,7 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
                 .checked_mul(EXPERIENCE_PER_LEVEL)
                 .map(|bound| bound - xp);
             let mut row = json!({
-                "id":hero.id.get().to_string(),"name":hero.name,
+                "id":hero.id.get().to_string(),"name":crate::company::identity::name(hero),
                 "level":level.to_string(),"xp_to_next":to_next,
                 "attack":current.attack().to_string(),"health":health.to_string(),
                 "role":crate::company::identity::role(state,hero.id),
@@ -93,6 +93,38 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
 }
 
 impl Session {
+    pub(super) fn founder_name(&mut self) -> Result<Value, String> {
+        self.open_page(Page::Home)?;
+        self.prefix.insert_str(0, "founder_name:");
+        let mut reply = self.reply("home", Value::Null);
+        reply["home"]["rename_key"] = self.prefix.clone().into();
+        Ok(reply)
+    }
+
+    pub(super) fn rename_founder(
+        &mut self,
+        key: String,
+        campaign_id: String,
+        revision: String,
+        name: String,
+    ) -> Result<Value, String> {
+        // Фоновый итог меняет ревизию без перехода на другую страницу.
+        // Сверяем и выданный ключ, и ревизию в нём с текущим состоянием.
+        if !key.starts_with("founder_name:")
+            || key != self.prefix
+            || !key.ends_with(&format!(":{revision}"))
+            || revision != self.state.revision.to_string()
+            || campaign_id != self.state.campaign.to_string()
+            || !self.check_selection()
+        {
+            return Err(STALE.into());
+        }
+        let result = self.commit(Command::RenameFounder(name));
+        self.open_page(Page::Home)?;
+        result?;
+        Ok(self.reply("home", Value::Null))
+    }
+
     pub(super) fn select_hero(&mut self, id: String, page: String) -> Result<Value, String> {
         if !matches!(
             self.page,
@@ -164,6 +196,12 @@ fn attach(state: &State, selected: HeroId, page: Page, reply: &mut Value) {
     reply["home"]["xp_per_level"] = EXPERIENCE_PER_LEVEL.into();
     reply["home"]["heroes"] = Value::Array(rows);
 }
+
+#[cfg(test)]
+mod guests;
+
+#[cfg(test)]
+mod rename;
 
 #[cfg(test)]
 mod tests {
@@ -357,7 +395,7 @@ mod tests {
     #[test]
     fn остаток_должен_следовать_за_номером_героя_на_границе_уровня() {
         let (mut s, other) = pair();
-        s.founder = s.trails.company.companions[0].name.clone();
+        s.founder = crate::company::identity::name(&s.trails.company.companions[0]).to_owned();
         s.progress = PersonalProgress::restore(125, None).unwrap();
         s.trails.company.companions[0].progress = PersonalProgress::restore(85, None).unwrap();
         let before = s.clone();
@@ -406,7 +444,7 @@ mod tests {
     #[test]
     fn смена_показа_должна_оставить_основателя_и_кампанию_без_изменений() {
         let (mut s, other) = pair();
-        s.founder = s.trails.company.companions[0].name.clone();
+        s.founder = crate::company::identity::name(&s.trails.company.companions[0]).to_owned();
         let before = s.clone();
         let mut reply = json!({"home":super::super::views::home(&s)});
         for hero in [FOUNDER, other, FOUNDER] {

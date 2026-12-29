@@ -5,7 +5,7 @@ use guild_systems::{
     campaign::{FOUNDER, State},
     forge::{self, Action, Change, ForgeError, Preview},
     ids::{HeroId, ItemId},
-    inventory::{InventoryError, Item, Location, Property, Slot, Source},
+    inventory::{InventoryError, Item, Location, Property, Slot},
     loadouts::Preset,
     skills::{Action as Skill, Plan},
     stats,
@@ -45,11 +45,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         ""
     };
     let issued = item.issued();
-    let source = match issued.source {
-        Source::Starter => "Начальное снаряжение",
-        Source::Legacy => "Из прежнего сохранения",
-        Source::Route => "Награда за вылазку",
-    };
+    let source = crate::gear::source(issued.source);
     let quality = crate::gear::quality(item);
     let mut property = format!("{} +{}", parameter(item), item.value());
     match item.effective_property() {
@@ -120,7 +116,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
                 format!("Сейчас у №{} · {matches}", owner.get())
             })
     };
-    Some(json!({
+    let mut result = json!({
         "id": id.get().to_string(),
         "reason": reason_busy,
         "slot": item.slot() as usize,
@@ -132,7 +128,7 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         "current_sets": current,
         "owner_id": if location == Location::Storage { String::new() } else { owner.get().to_string() },
         "name": name,
-        "details": format!("{place} · №{} {}{pinned}\n{source}",owner.get(),person.name),
+        "details": format!("{place} · №{} {}{pinned}\n{source}",owner.get(),crate::company::identity::name(person)),
         "quality": quality,
         "color": crate::gear::color(issued.spec.quality),
         "property": property,
@@ -141,7 +137,11 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         "pairs_enabled":crate::company::pairs::ENABLED,"pairs":crate::company::pairs::view(s,hero,prefix).ok()?,
         "specializations":crate::company::specialties::view(s,hero,prefix).unwrap_or_else(||json!([])),
         "salvage": offer(Action::Salvage),
-    }))
+    });
+    if let Some(part) = item.part() {
+        result["part"] = crate::gear::part_view(part);
+    }
+    Some(result)
 }
 
 /// Сравниваем только две доступные по отдельности траты из одной казны.

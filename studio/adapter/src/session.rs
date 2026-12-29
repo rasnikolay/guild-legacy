@@ -63,6 +63,13 @@ fn supplied<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
 #[serde(deny_unknown_fields, tag = "op", rename_all = "snake_case")]
 enum Request {
     Home,
+    FounderName {},
+    RenameFounder {
+        key: String,
+        campaign_id: String,
+        revision: String,
+        name: String,
+    },
     Lands {},
     Land(lands::Request),
     Chapters,
@@ -500,6 +507,13 @@ impl Session {
             }
         }
         match request {
+            FounderName {} if self.page == Page::Home => self.founder_name(),
+            RenameFounder {
+                key,
+                campaign_id,
+                revision,
+                name,
+            } if self.page == Page::Home => self.rename_founder(key, campaign_id, revision, name),
             Lands {} if self.page == Page::Home => self.lands(None),
             Land(request) if self.page == Page::Home => self.lands(Some(request)),
             Chapters
@@ -1390,12 +1404,18 @@ impl Session {
         {
             let held = self.live.storage_hold;
             let opening = self.live.held_opening();
+            // При смене имени нет черновика итога. Сохраняем наблюдения
+            // лишь для точного совпадения с исходной или записанной копией.
+            let observations =
+                (next.founder != self.state.founder).then(|| std::mem::take(&mut self.live.memory));
             self.live = Default::default();
             // До разрешения неоднозначности не разрешаем повтор команды,
             // не показываем награду и не считаем выдачу потерянной.
             self.open_page(Page::Home)?;
             match self.store.read() {
                 Ok(Some(saved)) => {
+                    let observations =
+                        observations.filter(|_| saved == self.state || saved == next);
                     let full = storage::confirmed(&self.state, &saved, &error);
                     let opening =
                         opening.filter(|_| saved == self.state || (held && saved == next));
@@ -1410,6 +1430,12 @@ impl Session {
                             Default::default()
                         });
                     if !self.profiles.unavailable {
+                        if let Some(mut memory) = observations {
+                            if self.state.founder == next.founder {
+                                memory.rename_founder(&self.state.founder);
+                            }
+                            self.live.memory = memory;
+                        }
                         self.live.storage_hold =
                             full || (held && !resumed) || self.state.trails.company.storage_hold;
                         if full {
@@ -1427,6 +1453,9 @@ impl Session {
             }
         }
         self.live.memory.confirm(&next);
+        if next.founder != self.state.founder {
+            self.live.memory.rename_founder(&next.founder);
+        }
         self.live.time = Default::default();
         self.state = next;
         Ok(true)

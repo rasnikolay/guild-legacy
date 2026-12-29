@@ -295,7 +295,7 @@ impl Review {
             let name = roster
                 .as_ref()
                 .and_then(|r| r.hero(id).ok())
-                .map_or("", |h| h.name.as_str());
+                .map_or("", super::identity::name);
             let before = describe(s, id).unwrap_or_default();
             let after = apply
                 .as_ref()

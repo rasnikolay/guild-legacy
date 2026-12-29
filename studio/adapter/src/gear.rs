@@ -1,6 +1,7 @@
 //! Снимок для Gear.present. Срок действия ключей проверяет владелец сеанса.
 use guild_systems::{
     campaign::{FOUNDER, State},
+    collections::{Bonus, Part},
     inventory::{Item, ItemDef, Property, Quality, Slot, Source},
     stats::{Change, Stats, stats},
 };
@@ -57,6 +58,36 @@ pub(crate) fn destinations(item: &Item) -> &'static [Slot] {
 
 pub fn item_title(item: &Item) -> String {
     crate::names::title(item).to_owned()
+}
+
+// Номера семейств заданы каталогом ядра в порядке design/balance/sets.js.
+fn part_name(part: Part) -> &'static str {
+    ["Пламя", "Утёс", "Прилив", "Рассвет", "Шторм", "Полночь"][usize::from(part.family() - 1)]
+}
+
+pub(crate) fn part_view(part: Part) -> Value {
+    json!({
+        "code":part.code(), "family":part.family(), "index":part.index(),
+        "name":part_name(part), "stage":part.stage(), "slot":part.slot() as usize
+    })
+}
+
+pub(crate) fn source(origin: Source) -> std::borrow::Cow<'static, str> {
+    match origin {
+        Source::Starter => "Начальное снаряжение".into(),
+        Source::Legacy => "Из прежнего сохранения".into(),
+        Source::Route => "Награда за вылазку".into(),
+        Source::Collection(_) => match origin.part() {
+            Some(p) => format!(
+                "Повтор рубежа {} · «{}» · часть {}",
+                p.stage(),
+                part_name(p),
+                p.index()
+            )
+            .into(),
+            None => "Источник недоступен".into(),
+        },
+    }
 }
 
 pub fn wide(item: &Item) -> bool {
@@ -127,11 +158,7 @@ pub(crate) fn card_at(
     let issued = item.issued();
     let spec = issued.spec;
     let quality = quality(item);
-    let source = match issued.source {
-        Source::Starter => "Начальное снаряжение",
-        Source::Legacy => "Из прежнего сохранения",
-        Source::Route => "Награда за вылазку",
-    };
+    let source = source(issued.source);
     let (effect, condition) = effect(item.effective_property());
     let change = current.compare_item_at(item, slot).ok();
     let (stat, metric, rows) = match slot.is_attack() {
@@ -186,12 +213,22 @@ pub(crate) fn card_at(
         "can_trial": stored && change.is_some(),
         "metric": metric,
     });
+    if let Some(part) = item.part() {
+        result["part"] = part_view(part);
+    }
     if stored && let Some(swap) = change {
+        crate::gear_page::collections::attach(&mut result, &swap);
+        let before = swap.before.collection().bonus;
+        let after = swap.after.collection().bonus;
         let mut score = values(
-            item_score(swap.before.equipment().get(slot)),
-            item_score(swap.after.equipment().get(slot)),
+            item_score(swap.before.equipment().get(slot)) + extra(before, after),
+            item_score(swap.after.equipment().get(slot)) + extra(after, before),
         );
-        score["hint"] = "Оценка вещи с заточкой. За единицу здоровья — 1 балл, атаки или условного урона — 5. Бонус действует только при своём условии.".into();
+        score["hint"] = if before == after {
+            "Оценка вещи с заточкой. За единицу здоровья — 1 балл, атаки или условного урона — 5. Бонус действует только при своём условии."
+        } else {
+            "Сравнение с учётом комплекта и заточки. За единицу здоровья — 1 балл, атаки или условного урона — 5. Учтена только разница бонусов. Польза зависит от условий боя."
+        }.into();
         result["score"] = score;
     }
     result["comparison"] = Value::Array(rows.unwrap_or_default());
@@ -211,13 +248,25 @@ pub(crate) fn inventory_card(
         let other = card_at(item, current, prefix, true, forge, Slot::Ring2);
         let compare = |slot: Slot, value: &Value| {
             let worn = current.equipment().get(slot);
-            json!({"slot":slot as usize, "comparison":value["comparison"],"note":value["note"],
+            let mut choice = json!({"slot":slot as usize, "comparison":value["comparison"],"note":value["note"],
                 "score":value["score"],
-                "worn_id":worn.map(|i|i.id().get().to_string()).unwrap_or_default()})
+                "worn_id":worn.map(|i|i.id().get().to_string()).unwrap_or_default()});
+            if let Some(change) = value.get("collection_change") {
+                choice["collection_change"] = change.clone();
+            }
+            choice
         };
         row["ring_comparisons"] = json!([compare(Slot::Ring1, &row), compare(Slot::Ring2, &other)]);
     }
     row
+}
+
+// Повторная копия части и сохранённые пары на других местах не дают очков.
+fn extra(side: Bonus, other: Bonus) -> u64 {
+    let single = side.single.saturating_sub(other.single);
+    let group = side.group.saturating_sub(other.group);
+    let health = side.health.saturating_sub(other.health);
+    5 * (u64::from(single) + u64::from(group)) + u64::from(health)
 }
 
 // Ориентир для сравнения одного места. Вес не участвует в подборе и бою.

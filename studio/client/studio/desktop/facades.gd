@@ -2,29 +2,23 @@ extends RefCounted
 
 ## Ближний план двора. Текст, фокус и вся обработка ввода принадлежат вывеске.
 const POST := preload("res://places/a/post.svg")
+const UI := preload("res://studio/design/ui.gd")
 const INK := Color("091722")
 const STONE := Color("465665")
 const EDGE := Color("8c9591")
-const GOLD := Color("efc987")
+const GOLD := UI.GOLD
 const TILE := Color("264456")
 
 
 static func paint(b: Button, op: String) -> void:
-	if not b.direction.is_zero_approx():
-		# У края кадра направление к двери остаётся частью той же вывески.
-		var radius := b.size.y * 0.11
-		var middle := Vector2(b.size.x - radius * 1.8, radius * 1.8)
-		var tip: Vector2 = b.direction * radius
-		b.draw_polyline(PackedVector2Array([middle - tip + tip.orthogonal(), middle + tip,
-				middle - tip - tip.orthogonal()]), EDGE if b.disabled else GOLD, 2, true)
 	var area: Rect2 = b.facade
-	if not area.has_area():
-		return
 	var lit := not b.disabled and (b.has_focus() or b.is_hovered())
-	if op in ["gear", "bag", "chapters", "tavern"]:
-		if lit:
-			b.draw_rect(area, Color(GOLD, 0.14))
-			b.draw_rect(area, GOLD, false, 2, true)
+	if b.board:
+		if lit and area.has_area():
+			b.draw_rect(area, Color(GOLD, 0.12))
+		_pointer(b, area, lit)
+		return
+	if not area.has_area():
 		return
 	var width := 156 if op == "begin" else 132
 	var scale := minf(area.size.x / width, minf(1, area.size.y / 108))
@@ -40,6 +34,39 @@ static func paint(b: Button, op: String) -> void:
 			b.draw_texture_rect(POST, Rect2(-43, -106, 86, 106), false)
 			b.draw_line(Vector2(-60, -8), Vector2(60, -8), trim, 2)
 	b.draw_set_transform(Vector2.ZERO)
+
+
+static func _pointer(b: Button, area: Rect2, lit: bool) -> void:
+	# Видимая дверь может оказаться и над вывеской. У края панорамы
+	# заменяем подвеску стрелкой на кромке, оставляя всю надпись открытой.
+	var plate: Rect2 = b.board.plate
+	var unit := b.size.y / UI.ACTION
+	var tone := UI.MUTED if b.disabled else UI.FOCUS if lit else GOLD
+	var direction: Vector2 = b.direction
+	if not direction.is_zero_approx():
+		var point := plate.get_center()
+		if b.board.icon.end.y <= plate.get_center().y:
+			# В двухстрочной версии верхняя кромка занята знаком.
+			point = plate.position + Vector2(plate.size.x - 10 * unit, 9 * unit)
+		else:
+			point.x += direction.x * plate.size.x * 0.32
+			point.y = plate.end.y - 3 * unit if direction.y > 0 else plate.position.y + 3 * unit
+		var tip := direction * 3 * unit
+		b.draw_circle(point, 5 * unit, UI.DARK, true, -1, true)
+		b.draw_polyline(PackedVector2Array([point - tip + tip.orthogonal(), point + tip,
+				point - tip - tip.orthogonal()]), tone, 2 * unit, true)
+	elif area.has_area():
+		var down := area.get_center().y > plate.get_center().y
+		var start := Vector2(plate.get_center().x, plate.end.y if down else plate.position.y)
+		var end := start + Vector2.DOWN * (13 if down else -13) * unit
+		if not area.has_point(end):
+			return
+		b.draw_line(start, end, UI.DARK, 3 * unit, true)
+		b.draw_line(start, end, tone, unit, true)
+		b.draw_set_transform(end, PI / 4, Vector2.ONE * unit)
+		b.draw_rect(Rect2(-4, -4, 8, 8), UI.ON_GOLD)
+		b.draw_rect(Rect2(-3, -3, 6, 6), tone)
+		b.draw_set_transform(Vector2.ZERO)
 
 
 static func _arch(b: Button, r: float, h: float, trim: Color) -> void:

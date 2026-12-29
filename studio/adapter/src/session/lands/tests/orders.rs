@@ -1,5 +1,7 @@
 use super::*;
 
+mod batches;
+
 fn change(s: State, at: u64, action: Action) -> State {
     s.apply_land(s.revision, at, action).unwrap().unwrap()
 }
@@ -276,6 +278,10 @@ fn свежий_ключ_не_должен_подтвердить_чужую_р�
 
 #[test]
 fn награда_должна_остановить_повторы_при_достижении_цели_в_походе() {
+    check_funded(fulfill(0), 1);
+}
+
+fn check_funded(order: Value, count: u64) {
     use crate::session::focus;
     use guild_systems::{campaign::series::Halt, skills::focus::Research, treasury::Amount};
 
@@ -287,7 +293,13 @@ fn награда_должна_остановить_повторы_при_дос
     }
     let goal = Research::Training;
     let mut s = game.state;
-    s.treasury = s.treasury.pay(Amount { gold: 0, metal: 1 }).unwrap();
+    s.treasury = s
+        .treasury
+        .pay(Amount {
+            gold: 0,
+            metal: count,
+        })
+        .unwrap();
     let s = focus::pin(s, goal.id()).unwrap().unwrap();
     assert!(!goal.status(&s).funded);
     let (dir, mut game) = open(&s);
@@ -298,7 +310,7 @@ fn награда_должна_остановить_повторы_при_дос
     let attempt = game.state.active.unwrap().attempt;
     assert_eq!(game.state.trails.company.series.orders[&attempt].halt, None);
     let shown = panel(&mut game);
-    let call = command(&shown, fulfill(0));
+    let call = command(&shown, order);
     let paid = game.request(call.clone());
     assert_eq!(paid["ok"], true, "{}", paid["error"]);
     assert_eq!(paid["home"]["focus"]["funded"], true);
@@ -309,5 +321,5 @@ fn награда_должна_остановить_повторы_при_дос
         Some(Halt::Funded)
     );
     assert_eq!(saved.active.unwrap().attempt, attempt);
-    assert_eq!(saved.guild_orders(away::now().unwrap())[0].completed, 1);
+    assert_eq!(saved.guild_orders(away::now().unwrap())[0].completed, count);
 }

@@ -28,6 +28,7 @@ const BEFORE_CATALOGUE: &str = "studio-before-catalogue.glstudio";
 const BEFORE_EQUIPMENT: &str = "studio-before-equipment.glstudio";
 const BEFORE_GRANTS: &str = "studio-before-grants.glstudio";
 const BEFORE_CHAPTER_BATTLES: &str = "studio-before-chapter-battles.glstudio";
+const BEFORE_COLLECTIONS: &str = "studio-before-collections.glstudio";
 const LOCK: &str = "studio-write.lock";
 
 pub struct Store {
@@ -366,6 +367,17 @@ impl Store {
                 &bytes,
                 |_, previous| previous == bytes,
             )?;
+        } else if current.trails.lands.order_commands.is_none()
+            && next.trails.lands.order_commands.is_some()
+        {
+            // При прямом v1 → v3 уже сохранена точная копия до первой сдачи.
+            // При v2 → v3 сохраняем отдельно последнюю одиночную ревизию.
+            self.preserve(
+                "studio-before-batch.glstudio",
+                &current,
+                &bytes,
+                |_, previous| previous == bytes,
+            )?;
         }
         if current.trails.chapters == Default::default()
             && next.trails.chapters != Default::default()
@@ -397,6 +409,12 @@ impl Store {
         // записи годится только точная копия последней совместимой ревизии.
         if current.skills.chapter_battles.is_empty() && !next.skills.chapter_battles.is_empty() {
             self.preserve(BEFORE_CHAPTER_BATTLES, &current, &bytes, |_, previous| {
+                previous == bytes
+            })?;
+        }
+        // Первый номер остаётся и после разбора последнего экземпляра.
+        if current.inventory.first_part().is_none() && next.inventory.first_part().is_some() {
+            self.preserve(BEFORE_COLLECTIONS, &current, &bytes, |_, previous| {
                 previous == bytes
             })?;
         }

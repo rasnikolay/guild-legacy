@@ -577,12 +577,16 @@ func _journey() -> bool:
 		if not _press("Action") or not await _page("chapters"): return false
 		if not _check(screen.view.goal==n and screen.receipt.wins==9,"граница автопохода"): return false
 		if not await _train(0,n/10): return false
-		if n==20:
+		# На 20 хватает двух уроков атаки. На 80 сравниваем одного героя до и после защиты.
+		var attack: int=screen.view.attack
+		var health: int=screen.view.health
+		if n==80:
 			if not await _fight(): return false
-			if not _check(screen.receipt.last.status=="fallen" and screen.view.goal==20,"выживаемость"): return false
-		if not await _train(1,n/10): return false
+			if not _check(screen.receipt.last.status=="fallen" and screen.receipt.last.hit.hp==0 and screen.view.goal==80,"поражение без усиления защиты"): return false
+		if n not in [20,60,70] and not await _train(1,n/10): return false
+		if n==80 and not _check(screen.view.attack==attack and screen.view.health>health,"защита без усиления атаки"): return false
 		if not await _fight(): return false
-		if not _check(screen.view.cleared==n,"победа %d"%n): return false
+		if not _check(screen.receipt.last.status=="win" and screen.view.cleared==n,"победа %d"%n): return false
 		if n==160:
 			var gain := "+%d зол."%screen.receipt.gold
 			if not _check(gain in screen._notice.text and not "%s" in screen._notice.text,"первый приз в конце IV главы"): return false

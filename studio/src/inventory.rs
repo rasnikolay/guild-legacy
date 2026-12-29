@@ -6,6 +6,7 @@
 //! Здесь проверяется одна вещь. Характеристики героя, подтверждения сеанса,
 //! доступ к кузнице, защита последнего пригодного оружия и расчёты казны снаружи.
 
+use crate::collections::Part;
 use crate::ids::{HeroId, ItemId};
 use std::collections::BTreeSet;
 
@@ -128,6 +129,17 @@ pub enum Source {
     Starter,
     Legacy,
     Route,
+    /// Постоянный код части, сохранённый вместе с экземпляром.
+    Collection(u8),
+}
+
+impl Source {
+    pub fn part(self) -> Option<Part> {
+        match self {
+            Self::Collection(code) => Part::new(code),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -163,6 +175,9 @@ impl ItemSpec {
         use ItemDef::*;
         use Quality::*;
 
+        if let Source::Collection(code) = source {
+            return Part::new(code).is_some_and(|part| part.accepts(self));
+        }
         match self.def {
             StarterBlade => source == Source::Starter && self == Self::STARTER,
             LegacyBlade => {
@@ -289,6 +304,10 @@ impl Item {
 
     pub fn issued(&self) -> IssuedItem {
         self.issued
+    }
+
+    pub fn part(&self) -> Option<Part> {
+        self.issued.source.part()
     }
 
     pub fn slot(&self) -> Slot {
@@ -441,6 +460,8 @@ pub struct Inventory {
     storage: Vec<Item>,
     last_item_id: ItemId,
     extended: bool,
+    first_part: Option<ItemId>,
+    found_parts: u64,
 }
 
 impl Inventory {
@@ -451,6 +472,8 @@ impl Inventory {
             storage: Vec::new(),
             last_item_id: id,
             extended: false,
+            first_part: None,
+            found_parts: 0,
         }
     }
 
@@ -465,6 +488,8 @@ impl Inventory {
             storage,
             last_item_id,
             extended: false,
+            first_part: None,
+            found_parts: 0,
         };
         if inventory
             .storage
@@ -483,7 +508,16 @@ impl Inventory {
             }
         }
         let mut seen = BTreeSet::new();
+        let mut first: Option<ItemId> = None;
+        let mut found = 0;
         for item in inventory.items() {
+            if let Some(part) = item.part() {
+                if item.id().get() == 1 {
+                    return Err(InventoryError::InvalidItem);
+                }
+                first = Some(first.map_or(item.id(), |id| id.min(item.id())));
+                found |= part.bit();
+            }
             if item.id() > last_item_id {
                 return Err(InventoryError::IdAboveCounter);
             }
@@ -491,9 +525,54 @@ impl Inventory {
                 return Err(InventoryError::DuplicateItem);
             }
         }
-        let extended = inventory.items().any(|item| item.slot() > Slot::Boots);
+        // Метка требует v8 даже при одном клинке и четырёх исходных местах.
+        let extended = first.is_some() || inventory.items().any(|item| item.slot() > Slot::Boots);
         inventory.extended = extended;
+        inventory.first_part = first;
+        inventory.found_parts = found;
         Ok(inventory)
+    }
+
+    /// При разборе и возврате меняется наличие, история открытий остаётся.
+    pub(crate) fn with_storage(&self, storage: Vec<Item>) -> Result<Self, InventoryError> {
+        let mut next = Self::restore(
+            self.last_item_id,
+            self.heroes().map(|(hero, gear)| (hero, gear.clone())),
+            storage,
+        )?;
+        next.extended |= self.extended;
+        if let Some(first) = self.first_part {
+            next.restore_first_part(first, self.found_parts)?;
+        }
+        Ok(next)
+    }
+
+    pub fn first_part(&self) -> Option<ItemId> {
+        self.first_part
+    }
+
+    /// Разные найденные части, в том числе разобранные. Не даёт боевых бонусов.
+    pub fn found_parts(&self) -> u64 {
+        self.found_parts
+    }
+
+    /// Вызывать только при чтении после проверки формата и списка экземпляров.
+    pub fn restore_first_part(&mut self, first: ItemId, found: u64) -> Result<(), InventoryError> {
+        if first.get() < 2
+            || first > self.last_item_id
+            || self.first_part.is_some_and(|id| id < first)
+            || self.item(first).is_some_and(|item| item.part().is_none())
+            || found == 0
+            || found & !crate::collections::active_mask() != 0
+            || found & self.found_parts != self.found_parts
+            || u128::from(found.count_ones()) > self.last_item_id.get() - first.get() + 1
+        {
+            return Err(InventoryError::InvalidItem);
+        }
+        self.first_part = Some(first);
+        self.found_parts = found;
+        self.extended = true;
+        Ok(())
     }
 
     /// Только при переносе R01 выводим последний номер из наличия.
@@ -628,16 +707,28 @@ impl Inventory {
     }
 
     pub fn issue(&mut self, spec: ItemSpec) -> Result<IssuedItem, InventoryError> {
+        self.issue_from(spec, Source::Route)
+    }
+
+    pub(crate) fn issue_from(
+        &mut self,
+        spec: ItemSpec,
+        source: Source,
+    ) -> Result<IssuedItem, InventoryError> {
         if matches!(spec.def, ItemDef::StarterBlade | ItemDef::LegacyBlade) {
             return Err(InventoryError::InvalidItem);
         }
         let issued = IssuedItem {
             id: self.next_id()?,
             spec,
-            source: Source::Route,
+            source,
         };
         let item = Item::restore(issued, 0, false)?;
-        self.extended |= item.slot() > Slot::Boots;
+        if let Some(part) = item.part() {
+            self.first_part.get_or_insert(item.id());
+            self.found_parts |= part.bit();
+        }
+        self.extended |= self.first_part.is_some() || item.slot() > Slot::Boots;
         self.storage.push(item);
         self.last_item_id = issued.id;
         Ok(issued)

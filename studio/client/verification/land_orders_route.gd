@@ -16,10 +16,11 @@ func _run() -> void:
 			view.add_child(screen)
 			screen.requested.connect(func(request): requests.append(request))
 			await _start()
-			_refresh_overview()
-			_interrupt()
+			await _refresh_overview()
+			await _interrupt()
 			_rejected()
 			_retry_on_map()
+			await _batch_conflict()
 			_finish()
 			screen.free()
 	if not failed: print("GL_LAND_ORDERS_ROUTE_OK")
@@ -60,7 +61,8 @@ func _refresh_overview() -> void:
 	next.plots[0].stock = "120"
 	_receive(next)
 	_check(screen._board == board and board.selected == 1 and board.choices[1].has_focus(), "Выбор и фокус должны сохраниться")
-	board.action.pressed.emit()
+	board.action.grab_focus()
+	_key(KEY_ENTER)
 	_check(is_instance_valid(board.confirmation), "Подтверждение")
 	var old := board.confirmation
 	next = next.duplicate(true)
@@ -70,24 +72,65 @@ func _refresh_overview() -> void:
 	old.action.pressed.emit()
 	_check(screen._board.selected == 1 and not is_instance_valid(screen._board.confirmation)
 		and requests.is_empty(), "После похода остаётся только свежий обзор")
+	await _interruption_message()
+	_key(KEY_TAB)
+	var focus := view.gui_get_focus_owner()
+	_check(focus == screen._board.choices[2], "Tab должен перевести фокус после прерывания")
+	next = next.duplicate(true)
+	next.key = "guard"
+	next.plots[0].stock = "125"
+	screen._refresh()
+	_check(requests.pop_front() == {"op":"lands"}, "Плановая проверка караула")
+	_receive(next)
+	_check(view.gui_get_focus_owner() == focus and _visible_message(),
+		"Доход не должен перехватывать фокус или стирать пояснение")
+	screen._board.action.grab_focus()
+	_key(KEY_ENTER)
+	_check(is_instance_valid(screen._board.confirmation), "Новая проверка должна открыться с клавиатуры")
+	_escape()
+	next = next.duplicate(true)
+	next.key = "after-cancel"
+	screen.sync_after_run(_home(next))
+	_check(not _visible_message() and requests.is_empty(), "Явная отмена не должна выглядеть как прерывание")
 
-func _send_once() -> Dictionary:
+func _visible_message() -> bool:
+	var label := screen._board._recheck
+	return label.is_visible_in_tree() and label.text.contains("Заказ не сдан") \
+		and label.text.contains("Проверьте") and label.get_visible_line_count() == label.get_line_count()
+
+func _interruption_message() -> void:
+	await _stage("Возврат к заказу")
+	var board := screen._board
+	_check(_visible_message() and board.choices[1].has_focus() and board.selected == 1,
+		"Нужно объяснить сброс подтверждения и вернуть фокус к заказу")
+	_check(board.scroll.get_v_scroll_bar().max_value <= board.scroll.size.y + 1,
+		"Пояснение и все действия должны помещаться без прокрутки")
+
+func _send_once(count := 1) -> Dictionary:
 	screen._board.action.pressed.emit()
 	var confirm := screen._board.confirmation.action
 	confirm.pressed.emit()
 	confirm.pressed.emit()
-	_check(requests.size() == 1 and requests[0].order == {"action":"fulfill", "index":1},
+	var expected := {"action":"fulfill", "index":1}
+	if count > 1: expected = {"action":"fulfill_batch", "index":1, "count":count}
+	_check(requests.size() == 1 and requests[0].order == expected,
 		"Двойное подтверждение должно породить один приказ")
 	return requests.pop_front()
 
 func _interrupt() -> void:
 	var call := _send_once()
-	_check(call.key == "after-run" and call.revision == "9007199254740995", "Только последний ключ")
+	_check(call.key == "after-cancel" and call.revision == "9007199254740995", "Только последний ключ")
 	var next := Cases.offers()
 	next.key = "again"
 	screen.sync_after_run(_home(next))
-	_check(screen._board.selected == 1 and requests.is_empty() and not screen._board._notice.visible,
-		"Окончание похода отменяет приказ без награды")
+	await _interruption_message()
+	for i in 2:
+		next = next.duplicate(true)
+		next.key = "run-%d" % i
+		next.revision = str(10 + i)
+		screen.sync_after_run(_home(next))
+	await _interruption_message()
+	_check(requests.is_empty() and screen._data.key == "run-1", "Последующие залы не должны повторять приказ и чтение")
 
 func _rejected() -> void:
 	_send_once()
@@ -110,6 +153,41 @@ func _retry_on_map() -> void:
 	_check(not is_instance_valid(screen._board) and requests.is_empty(),
 		"Повтор чтения с карты не должен открывать закрытые заказы")
 	screen._jobs.pressed.emit()
+
+func _batch_conflict() -> void:
+	var stock := Cases.batches()
+	stock.key = "warehouse"
+	screen.sync_after_run(_home(stock))
+	_key(KEY_END)
+	_check(_send_once(95).key == stock.key, "Один приказ на выбранное количество")
+	stock = stock.duplicate(true)
+	stock.key = "run"
+	screen.sync_after_run(_home(stock))
+	await _interruption_message()
+	_check(requests.is_empty() and screen._board.quantity == 95, "После похода остаётся только выбор количества")
+	_check(_send_once(95).key == "run", "Новая проверка использует свежий ключ")
+	var smaller := Cases.batches(2)
+	smaller.key = "short"
+	_receive(smaller, false)
+	await _interruption_message()
+	_check(requests.is_empty() and screen._board.quantity == 1 and screen._board._maximum.visible,
+		"Отказ без частичной сдачи возвращает к свежему запасу")
+	_key(KEY_PLUS)
+	_check(_send_once(2).key == "short", "После отказа новое количество подтверждается отдельно")
+	var paid := Cases.batches(2)
+	paid.key = "paid"
+	paid.orders[1].completed = "2"
+	_receive(paid)
+	await _stage("Партия сдана")
+	var message := screen._board._notice
+	_check(message.is_visible_in_tree() and message.text.contains("Золото +18") and screen._board.quantity == 1,
+		"Результат показывает всю выплату, следующий выбор начинается с одного")
+	paid = paid.duplicate(true)
+	paid.key = "later"
+	var home := _home(paid)
+	home.gold = "57"
+	screen.sync_after_run(home)
+	_check(message.is_visible_in_tree() and requests.is_empty(), "Фоновый доход не должен скрывать результат")
 
 func _finish() -> void:
 	_send_once()

@@ -118,6 +118,31 @@ struct Record {
     guards: BTreeMap<HeroId, Value>,
 }
 impl Memory {
+    // Залы хранят готовые подписи на время сеанса. Подменяем только имя
+    // основателя в подтверждённых снимках, не пересчитывая факты боя.
+    pub(in crate::session) fn rename_founder(&mut self, name: &str) {
+        let id = guild_systems::campaign::FOUNDER.get().to_string();
+        for record in self.confirmed.values_mut() {
+            for room in [
+                &mut record.last,
+                &mut record.watched,
+                &mut record.terminal,
+                &mut record.action_room,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if let Some(founder) = room
+                    .get_mut("members")
+                    .and_then(Value::as_array_mut)
+                    .and_then(|rows| rows.iter_mut().find(|row| row["hero_id"] == id))
+                {
+                    founder["name"] = name.into();
+                }
+            }
+        }
+    }
+
     pub(in crate::session) fn confirmed_plan(
         &self,
         s: &State,
@@ -196,7 +221,7 @@ impl Memory {
             // применение в предыдущем, даже когда состав не менялся.
             let mut member = json!({
                 "hero_id": h["hero_id"], "actor_id": h["actor_id"],
-                "name": roster.hero(r.hero_id).ok()?.name, "room": row.room,
+                "name": crate::company::identity::name(roster.hero(r.hero_id).ok()?), "room": row.room,
                 "useful": r.useful, "mastery": r.mastery,
                 "brace_blocked": r.brace_blocked, "blocked": r.blocked,
                 "hero_hp": r.hero_hp, "damage_taken": r.damage_taken

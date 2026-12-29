@@ -1,6 +1,7 @@
 //! Таблица рубежа одна для карты и выдачи. Повтор проверяет каждую строку отдельно.
 use super::{INVALID, Stage};
-use crate::inventory::{Inventory, IssuedItem, ItemDef, ItemSpec, Property, Quality};
+use crate::collections::part_at;
+use crate::inventory::{Inventory, IssuedItem, ItemDef, ItemSpec, Property, Quality, Source};
 use std::num::NonZeroU128;
 
 #[cfg(test)]
@@ -20,11 +21,13 @@ enum Line {
     Main = 1,
     Spare = 2,
     Other = 3,
+    Collection = 4,
 }
 
 #[derive(Clone, Copy)]
 pub struct Drop {
     pub spec: ItemSpec,
+    pub source: Source,
     pub first_pct: u8,
     pub repeat_pct: u8,
     line: Line,
@@ -32,8 +35,35 @@ pub struct Drop {
 
 impl Stage {
     pub fn drops(self) -> impl Iterator<Item = Drop> {
-        self.boss().then(|| table(self)).into_iter().flatten()
+        let milestone = self.boss().then(|| table(self)).into_iter().flatten();
+        milestone.chain(collection_row(self))
     }
+}
+
+// Шансы для карты, выдачи и проверки старых побед. После выпуска
+// менять только вместе с версией правил для ранее выданных экземпляров.
+const SPARE_PCT: u8 = 30;
+
+fn collection_pct(stage: Stage) -> Option<u8> {
+    match stage.number() {
+        85 | 95 | 105 => Some(20),
+        115 => Some(30),
+        _ => None,
+    }
+}
+
+// Отдельная вылазка III. Не меняет обычные рубежи, первую награду
+// и счётчик повторов, в том числе у старых кампаний.
+fn collection_row(stage: Stage) -> Option<Drop> {
+    let repeat_pct = collection_pct(stage)?;
+    let part = part_at(stage.number())?;
+    Some(Drop {
+        line: Line::Collection,
+        source: Source::Collection(part.code()),
+        spec: part.spec()?,
+        first_pct: 0,
+        repeat_pct,
+    })
 }
 
 // Только третья строка. Условия и база принадлежат описанию вещи с момента
@@ -101,6 +131,7 @@ fn table(stage: Stage) -> [Drop; 3] {
     [
         Drop {
             line: Line::Main,
+            source: Source::Route,
             spec: ItemSpec {
                 def: main,
                 base,
@@ -112,12 +143,15 @@ fn table(stage: Stage) -> [Drop; 3] {
         },
         Drop {
             line: Line::Spare,
+            source: part_at(stage.number())
+                .map_or(Source::Route, |part| Source::Collection(part.code())),
             spec: side(main),
             first_pct: 0,
-            repeat_pct: 30,
+            repeat_pct: SPARE_PCT,
         },
         Drop {
             line: Line::Other,
+            source: Source::Route,
             spec: repeat_find(stage, side(other)),
             first_pct: 0,
             repeat_pct: 20,
@@ -137,16 +171,40 @@ impl Drop {
         if win == 1 {
             return self.first_pct == 100;
         }
-        let id = campaign.get();
-        let key = (u64::from(stage.number()) << 40) | (u64::from(win) << 8) | self.line as u64;
-        let mut seed = mix(id as u64 ^ mix((id >> 64) as u64)) ^ key ^ 0x726f_6164_5f76_3031;
-        loop {
-            let ticket = mix(seed);
-            if ticket < u64::MAX - u64::MAX % 100 {
-                return ticket % 100 < u64::from(self.repeat_pct);
-            }
-            seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        repeat_awarded(campaign, stage, win, self.line, self.repeat_pct)
+    }
+}
+
+fn repeat_awarded(campaign: NonZeroU128, stage: Stage, win: u32, line: Line, pct: u8) -> bool {
+    let id = campaign.get();
+    let key = (u64::from(stage.number()) << 40) | (u64::from(win) << 8) | line as u64;
+    let mut seed = mix(id as u64 ^ mix((id >> 64) as u64)) ^ key ^ 0x726f_6164_5f76_3031;
+    loop {
+        let ticket = mix(seed);
+        if ticket < u64::MAX - u64::MAX % 100 {
+            return ticket % 100 < u64::from(pct);
         }
+        seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    }
+}
+
+impl Stage {
+    // Граница для уже выданных экземпляров. Фиксируем ключ и шанс версии
+    // выдачи, независимо от будущей таблицы. Старый профиль мог получить
+    // обычные вещи за любой префикс побед, поэтому проверяем только минимум.
+    pub(crate) fn part_draws(self, campaign: NonZeroU128, wins: u32, limit: usize) -> usize {
+        let (line, pct) = if self.chapter() == 2 {
+            (Line::Spare, SPARE_PCT)
+        } else if let Some(pct) = collection_pct(self) {
+            (Line::Collection, pct)
+        } else {
+            return 0;
+        };
+        (2..=wins)
+            .rev()
+            .filter(|&win| repeat_awarded(campaign, self, win, line, pct))
+            .take(limit)
+            .count()
     }
 }
 
@@ -168,6 +226,10 @@ pub(super) fn issue(
         .ok_or("Исчерпаны номера предметов.")?;
     grants
         .into_iter()
-        .map(|row| inventory.issue(row.spec).map_err(|_| INVALID))
+        .map(|row| {
+            inventory
+                .issue_from(row.spec, row.source)
+                .map_err(|_| INVALID)
+        })
         .collect()
 }

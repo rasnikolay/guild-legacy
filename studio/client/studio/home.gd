@@ -137,6 +137,9 @@ func _ready() -> void:
 	_mute.position = Vector2(1002,98)
 	_mute.toggled.connect(mute_changed.emit)
 	_settings = _make_button("Settings", "Настройки", Rect2(),false)
+	_settings.accessibility_name = "Настройки"
+	_settings.tooltip_text = "Настройки"
+	_settings.draw.connect(_settings_mark)
 	_zoom_down = _make_button("ZoomOut","−",Rect2(),false)
 	_zoom_reset = _make_button("ZoomReset","100%",Rect2(),false)
 	_zoom_up = _make_button("ZoomIn","+",Rect2(),false)
@@ -254,12 +257,17 @@ func _layout_tools() -> void:
 	var factor := _entrances.interface_scale()
 	var compact := factor > 1.06
 	var buttons := [_settings, _zoom_down, _zoom_reset, _zoom_up, _place, _weather]
-	var widths := [156, 70, 92, 70, 138, 150] if compact else [156, 44, 78, 44, 138, 180]
-	var gaps := [8, 4, 4, 8, 8, 0] if compact else [12, 2, 2, 10, 10, 0]
+	var widths := [70, 70, 90, 70, 138, 150] if compact else [120, 44, 74, 44, 132, 164]
+	var gaps := [6, 3, 3, 0, 8, 0] if compact else [8, 4, 4, 0, 8, 0]
 	var height := minf(70, ceilf(46 * factor))
-	var x := 548 if compact else 580
+	_settings.text = "" if compact else "Настройки"
+	var x := _entrances.PASSAGE.position.x - 4
+	for i in 4:
+		x -= widths[i] + gaps[i]
 	for i in buttons.size():
 		var button: Button = buttons[i]
+		if button == _place:
+			x = _entrances.PASSAGE.end.x + 4
 		var font := 16 if button in [_place, _weather] else 17
 		button.add_theme_font_size_override("font_size", mini(24, roundi(font * factor)))
 		button.size = Vector2(widths[i], height)
@@ -269,6 +277,17 @@ func _layout_tools() -> void:
 	_weather.text = "Авто" if compact and _mode == 0 else WEATHER[_mode]
 	_place.accessibility_name = VISTA[_side]
 	_weather.accessibility_name = WEATHER[_mode]
+
+
+func _settings_mark() -> void:
+	if not _settings.text.is_empty(): return
+	var center := _settings.size / 2
+	var radius := minf(center.x, center.y) * 0.39
+	var color := MUTED if _settings.disabled else GOLD
+	_settings.draw_arc(center, radius * 0.72, 0, TAU, 40, color, radius * 0.42, true)
+	for i in 8:
+		var spoke := Vector2.RIGHT.rotated(i * TAU / 8) * radius
+		_settings.draw_line(center + spoke * 0.78, center + spoke * 1.18, color, radius * 0.4, true)
 
 
 func _label(text: String, area: Rect2, points: int, color: Color) -> Label:
@@ -472,10 +491,11 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	# Обе стороны входа проверяем до того, как GUI нового экрана получит щелчок.
-	if _transition_click.consume(event, self, _ledger.visible):
+	var modal := focus_behavior_recursive == FOCUS_BEHAVIOR_DISABLED
+	if _transition_click.consume(event, self, _ledger.visible or modal):
 		get_viewport().set_input_as_handled()
 		return
-	if not is_visible_in_tree():
+	if modal or not is_visible_in_tree():
 		return
 	if _ledger.visible:
 		_panorama.release()

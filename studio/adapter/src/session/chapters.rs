@@ -7,11 +7,12 @@ use guild_systems::{
     chapters::{COUNT, Drop, END, INVALID, Road, Stage, capacity},
     ids::HeroId,
     inventory::{IssuedItem, Item, Location, Property, Quality, Slot},
-    roster::company::{Change, RECRUITS},
+    roster::company::{Change, RECRUITS, guest},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+mod collections;
 #[cfg(test)]
 mod tests;
 
@@ -158,7 +159,9 @@ fn battle(
         xp += reward.xp;
         for grant in reward.items {
             let item = next.inventory.item(grant.id).ok_or(INVALID)?;
-            loot.push(loot_row(item, current, reward.win));
+            let mut row = loot_row(item, current, reward.win);
+            collections::describe(&mut row["item"], grant.source);
+            loot.push(row);
             issued.push(grant);
         }
         wins += 1;
@@ -167,14 +170,6 @@ fn battle(
         json!({"from":stage.number(),"first":first,"wins":wins,"gold":gold,"xp":xp,"ticks":ticks,"last":last,"loot":loot}),
         issued,
     ))
-}
-
-fn entry(stage: Stage) -> Value {
-    let mut view = chapters::describe(stage);
-    if stage.boss() {
-        view["drops"] = Value::Array(stage.drops().map(forecast).collect());
-    }
-    view
 }
 
 fn income(s: &State) -> Option<Value> {
@@ -233,10 +228,11 @@ impl Session {
         let recruits: Vec<_> = RECRUITS
             .iter()
             .filter(|(id, _)| !roster.heroes().iter().any(|h| h.id.get() == *id))
+            .filter_map(|&(id, _)| Some((id, guest(id)?.name)))
             .collect();
         let prices = r.lessons.map(Road::price);
         let entries: Vec<_> = (1..=END)
-            .map(|id| Stage::new(id).map(entry))
+            .map(|id| Stage::new(id).map(|stage| collections::entry(stage, r)))
             .collect::<Result<_, _>>()?;
         // Из одного правила получаем и места для обзора прежних глав, и
         // характеристики, которые получит основатель на арене.
@@ -263,7 +259,11 @@ impl Session {
             .ok_or(INVALID)?
             .selection()
             .health_bonus();
+        let selected = roster.hero(self.selected_hero).map_err(|_| INVALID)?;
+        let equipped = s.inventory.equipped(self.selected_hero).ok_or(INVALID)?;
+        let current = guild_systems::stats::stats(equipped, &selected.progress);
         let view = json!({
+            "collection":crate::gear_page::collections::view(self.selected_hero, &current, r),
             "key":self.prefix, "chapter":r.entered, "cleared":r.cleared(),
             "goal":r.goal().map_or(0,Stage::number),
             "regions":chapters::REGION, "places":chapters::SITES, "entries":entries,

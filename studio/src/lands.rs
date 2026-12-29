@@ -73,6 +73,7 @@ pub enum Action {
     Recall(usize),
     Upgrade(usize),
     Fulfill(usize),
+    FulfillBatch { index: usize, count: u8 },
     Settle,
 }
 
@@ -100,6 +101,9 @@ pub struct Lands {
     pub holdings: [Option<Holding>; 6],
     /// Число сдач по каждому рецепту в порядке версии земель.
     pub completed: [u64; 4],
+    /// С первой партии считаем отдельно команды и комплекты. До неё
+    /// каждой единице completed соответствовала одна команда.
+    pub order_commands: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -156,7 +160,7 @@ impl Lands {
 
     pub(crate) fn validate(&self, state: &State) -> Result<(), &'static str> {
         if self.holdings.iter().all(Option::is_none) {
-            return if self.through == 0 && self.completed == [0; 4] {
+            return if *self == Self::default() {
                 Ok(())
             } else {
                 Err(INVALID)
@@ -325,9 +329,14 @@ impl State {
         lands.advance(now);
         match action {
             Action::Upgrade(i) => lands.order(i)?,
-            Action::Fulfill(i) => {
-                lands.fulfill(i, &mut next.treasury)?;
-                next.stop_funded();
+            Action::Fulfill(index) => next.fulfill_order(index, 1)?,
+            Action::FulfillBatch { index, count } => {
+                if count < 2 {
+                    return Err(Error::Invalid(
+                        "Для партии нужно не меньше двух комплектов.",
+                    ));
+                }
+                next.fulfill_order(index, count)?;
             }
             Action::Settle => {
                 let prior = &self.trails.lands;

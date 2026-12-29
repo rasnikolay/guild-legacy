@@ -127,7 +127,7 @@ fn details(s: &State, t: &Target, source: Option<&Offer>) -> Value {
     let roster = s.roster().ok();
     let name = |id: Option<HeroId>| {
         id.and_then(|id| roster.as_ref()?.hero(id).ok())
-            .map(|h| h.name.as_str())
+            .map(super::identity::name)
             .unwrap_or("")
     };
     let worn = owner(s, t.found.or(t.previous));

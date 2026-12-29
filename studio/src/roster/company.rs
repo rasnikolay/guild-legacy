@@ -10,7 +10,29 @@ use crate::{
 };
 
 pub const LIMIT: usize = 3;
+// Прежние имена входят в запись кампании и её проверку. Приглашение
+// и последующие подписи выбираются по постоянному номеру героя.
 pub const RECRUITS: [(u64, &str); 2] = [(2, "Спутник 1"), (3, "Спутник 2")];
+
+pub struct Guest {
+    pub name: &'static str,
+    pub bio: &'static str,
+}
+
+pub fn guest(id: u64) -> Option<Guest> {
+    match id {
+        2 => Some(Guest {
+            name: "Лея",
+            bio: "С детства возила письма на отцовском пароме.",
+        }),
+        3 => Some(Guest {
+            name: "Бран",
+            bio: "Пока чинил мельницу, вырезал из щепок целый флот.",
+        }),
+        _ => None,
+    }
+}
+
 const INVALID: &str = "Состав гильдии не совпадает с имуществом.";
 const BUSY: &str = "Герой уже в походе.";
 const LOCKED: &str = "Вещь используется в походе.";

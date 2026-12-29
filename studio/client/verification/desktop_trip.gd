@@ -84,8 +84,7 @@ func _store(home: Control, yard: Node2D) -> bool:
 	_click(bag._back)
 	if not await _page("home"): return false
 	if not _check(yard.transform != camera and yard.transform != near, "камера должна отъезжать от склада"): return false
-	for i in 16:
-		await process_frame
+	if not await _wait_for_camera(): return false
 	return _check(yard.transform == camera and home._entrances.store.has_focus() and game.snapshot.hero_id == hero,
 			"возврат к точной позиции, герою и складу")
 
@@ -98,8 +97,8 @@ func _cancel(home: Control, yard: Node2D) -> bool:
 		await process_frame
 	if not _check(yard.transform != camera, "Enter должен начать приближение"): return false
 	_key(KEY_ESCAPE)
-	for i in 16:
-		await process_frame
+	# Отмена действует сразу. За оставшееся время движения вход не должен сработать.
+	await create_timer(home.Panorama.DURATION).timeout
 	return _check(sent.is_empty() and not home._busy and game.page == "home"
 			and yard.transform == camera and home._entrances.store.has_focus(),
 			"Esc при движении к двери должен отменить вход")
@@ -108,8 +107,7 @@ func _cancel(home: Control, yard: Node2D) -> bool:
 func _edges(home: Control, yard: Node2D) -> bool:
 	for i in 10:
 		_click(home._zoom_up)
-	for i in 40:
-		await process_frame
+	if not await _wait_for_camera(): return false
 	for key in [KEY_A, KEY_D]:
 		sent.clear()
 		for i in 42:
@@ -131,12 +129,10 @@ func _edges(home: Control, yard: Node2D) -> bool:
 		if not await _return_to(home._entrances.store): return false
 		if not _check(yard.transform == camera and home._zoom == 2, "возврат к краю панорамы"): return false
 	_key(KEY_0)
-	for i in 40:
-		await process_frame
+	if not await _wait_for_camera(): return false
 	if not _check(yard.transform == Transform2D.IDENTITY and home._zoom == 0.8, "0 должен показать весь двор"): return false
 	_click(home._zoom_reset)
-	for i in 40:
-		await process_frame
+	if not await _wait_for_camera(): return false
 	return _check(yard.transform.is_equal_approx(yard.yard_transform(1.0)), "сброс к исходному виду")
 
 

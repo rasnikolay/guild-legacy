@@ -411,7 +411,7 @@ mod tests {
         fn trained() -> (State, HeroId) {
             let other = HeroId::new(2).unwrap();
             let mut s = step(&courtyard(), Command::Company(Change::Join(other)));
-            s.founder = s.trails.company.companions[0].name.clone();
+            s.founder = crate::company::identity::name(&s.trails.company.companions[0]).to_owned();
             (step(&s, preview(&s, Research::Training)), other)
         }
 

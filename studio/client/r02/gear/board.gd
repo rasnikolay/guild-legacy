@@ -3,12 +3,13 @@ extends Control
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Art := preload("res://r02/gear/art.gd")
 const Comparison := preload("res://r02/gear/comparison.gd")
-const SLOTS := ["Оружие", "Нагрудник", "Перчатки", "Сапоги", "Шлем", "Пояс", "Плащ",
-	"Амулет", "Вторая рука", "Наручи", "Наплечники", "Брошь", "Кольцо I", "Кольцо II", "Печать", "Реликвия"]
+const SLOTS := ItemUI.SLOTS
+const Collection := preload("collection.gd")
 const LEFT := [4,10,1,6,9,2,5,3]
 const RIGHT := [7,11,0,8,12,13,14,15]
 const SQUAD := preload("res://r02/gear/squad.png")
 const SHINE := Color("9ce3c8")
+var collection := {}
 var narrow := false
 var text_scale := 1.0
 var member := 0
@@ -44,7 +45,7 @@ func _ready() -> void:
 func refresh_pair() -> void:
 	pair.visible = not details.visible and result.is_empty()
 	if pair.visible:
-		pair.present(_slot,SLOTS[_slot],_worn,_chosen,_stock,text_scale)
+		pair.present(_slot,SLOTS[_slot],_worn,_chosen,_stock,text_scale,collection)
 	queue_redraw()
 
 
@@ -75,7 +76,7 @@ func fits() -> bool:
 	for item: Dictionary in [_worn, _chosen]:
 		if item.is_empty():
 			continue
-		if "\n" in _origin(item) or _art.width(item.get("source", ""), 17) > 268:
+		if "\n" in _origin(item) or (not item.has("part") and _art.width(item.get("source", ""), 17) > 268):
 			return false
 		for field in ["effect", "condition", "stat"]:
 			var value: String = item.get(field, "")
@@ -85,7 +86,9 @@ func fits() -> bool:
 
 
 func _origin(item: Dictionary) -> String:
-	return "%s · %s" % [item.get("quality", ""), item.get("source", "")]
+	var source := Collection.source(item)
+	if source.is_empty(): source = item.get("source","")
+	return "%s · %s" % [item.get("quality", ""), source]
 
 
 func _description(title: String, item: Dictionary) -> String:
@@ -105,15 +108,24 @@ func _description(title: String, item: Dictionary) -> String:
 
 
 func item_descriptions() -> String:
-	var current := _description("Сейчас", _worn)
+	var parts := PackedStringArray([_description("Сейчас", _worn)])
 	if _stock:
-		return current + "\n\n" + _description("После замены", _chosen)
-	return current
+		parts.append(_description("После замены", _chosen))
+		# Источники надетых семейств уже перечислены в сводке героя.
+		var first := Collection.family(collection,Collection.affected(_chosen)).is_empty()
+		var change := Collection.describe_change(_chosen,first)
+		if not change.is_empty():
+			parts.append(change + "\n" + Collection.totals(_chosen))
+	var summary := Collection.summary(collection,_chosen)
+	if not summary.is_empty(): parts.append("На герое\n" + summary)
+	if _chosen.has("part") and not _chosen.has("collection_change") and Collection.family(collection,int(_chosen.part.family)).is_empty():
+		parts.append(Collection.condition(_chosen))
+	return "\n\n".join(parts)
 
 
 func _full_text() -> String:
 	var parts := PackedStringArray([item_descriptions()])
-	if not _lines.is_empty():
+	if not _lines.is_empty() and not (_stock and _chosen.has("collection_change")):
 		var table := PackedStringArray([_chosen.get("metric", "")])
 		for line: Dictionary in _lines:
 			var entry := "%s    %s" % [line.get("label", ""), line.get("before", "")]
@@ -127,7 +139,8 @@ func _full_text() -> String:
 func score_details() -> String:
 	var score := Comparison.rating(_chosen) if _stock else {}
 	if score.is_empty(): return ""
-	var line := "Оценка с бонусами   %s   ·   после %s   (%s)" % [score.before,score.after,score.delta]
+	var title := "Сравнение с учётом комплекта" if _chosen.has("collection_change") else "Оценка с бонусами"
+	var line := "%s   %s   ·   после %s   (%s)" % [title,score.before,score.after,score.delta]
 	return "\n\n" + line + "\n" + score.get("hint","")
 
 

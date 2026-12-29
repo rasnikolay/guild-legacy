@@ -53,12 +53,16 @@ func _run() -> void:
 			await _overview()
 			await _review()
 			await _payment()
+			await _quantities()
+			await _batch_review()
 	if not failed: print("GL_LAND_ORDERS_OK")
 	quit(1 if failed else 0)
 
 func _open(index: int, paid := false) -> void:
 	board = Board.new()
-	board.fulfilled.connect(func(i): fulfilled.append(i))
+	board.fulfilled.connect(func(i, count):
+		_check(count == 1, "Без max_count разрешён один комплект")
+		fulfilled.append(i))
 	board.present(section, origin, offers(), WALLET, index, paid)
 
 func _layout(sheet: Control) -> void:
@@ -77,6 +81,7 @@ func _layout(sheet: Control) -> void:
 func _overview() -> void:
 	_open(2)
 	await _layout(board)
+	_check(not board._picker.is_visible_in_tree(), "Старый снимок не должен предлагать количество")
 	_check(board.choices[2].has_focus() and board.action.disabled, "Недоступный заказ можно изучить")
 	_check(_text(board).contains("Не хватает 9") and _text(board).contains("Серебряный рудник"), "Нужны участок и дефицит")
 	board.choices[1].grab_focus()
@@ -148,4 +153,83 @@ func _payment() -> void:
 	await _layout(board)
 	_check(board.choices[3].has_focus() and _text(board).contains("Заказ сдан"), "После оплаты нужен результат и фокус")
 	board.close()
+	await process_frame
+
+# Учебные цены 11 и 13, награда 9. Доступный предел задаёт только модель.
+static func batches(limit := 95) -> Dictionary:
+	var data := offers()
+	data.plots[0].stock = "1200"
+	data.plots[2].stock = "1400"
+	data.orders[0].max_count = 1
+	data.orders[1].max_count = limit
+	data.orders[2].max_count = 0
+	return data
+
+func _quantities() -> void:
+	_open(1)
+	board.update(batches(), WALLET)
+	await _layout(board)
+	_check(board.quantity == 1 and board._maximum.is_visible_in_tree(), "Выбор начинается с одного комплекта")
+	_click_quantity(board._more)
+	_check(board.quantity == 2, "Мышь должна добавлять по одному")
+	_key(KEY_MINUS)
+	_check(board.quantity == 1, "Минус должен уменьшать количество")
+	_key(KEY_PLUS)
+	_check(board.quantity == 2, "Плюс должен добавлять комплект")
+	_click_quantity(board._maximum)
+	await _layout(board)
+	var text := _text(board)
+	_check(board.quantity == 95 and board._more.disabled and text.contains("95 из 95"),
+		"Максимум должен соответствовать модели даже при избытке материалов")
+	_check(text.contains("Нужно 1 045") and text.contains("Нужно 1 235") and text.contains("Останется 155")
+			and text.contains("Останется 165") and text.contains("Золото +855"), "Итоги по всем комплектам")
+	board.update(batches(96), WALLET)
+	_check(board.quantity == 95 and not board._more.disabled, "Обновление не должно увеличивать уже выбранное количество")
+	_key(KEY_END)
+	_check(board.quantity == 96, "End выбирает максимум")
+	board.update(batches(1), WALLET)
+	_check(not board._maximum.is_visible_in_tree() and board.quantity == 1 and board._recheck.visible,
+		"При уменьшении запаса прежнее количество требует новой проверки")
+	board.choices[2].pressed.emit()
+	_check(not board._picker.is_visible_in_tree() and board.action.disabled, "Без запаса нет выбора количества")
+	board.close()
+	await process_frame
+
+func _click_quantity(button: Button) -> void:
+	var at := button.get_global_rect().get_center()
+	_mouse(at, true)
+	_mouse(at, false)
+
+func _batch_review() -> void:
+	var sent := []
+	board = Board.new()
+	board.fulfilled.connect(func(index, count): sent.append([index, count]))
+	board.present(section, origin, batches(), {"gold":"18446744073709550000", "metal":"87"}, 1)
+	_key(KEY_END)
+	board.action.grab_focus()
+	_key(KEY_ENTER)
+	var review := board.confirmation
+	await _layout(review)
+	var text := _text(review)
+	_check(text.contains("Комплектов 95") and text.contains("−1 045") and text.contains("−1 235") \
+			and text.contains("+855") and text.contains(Lands.Stock.amount("18446744073709550855")),
+		"Подтверждение должно показать полную цену, выплату и точную сумму в казне")
+	_key(KEY_MINUS)
+	_check(board.quantity == 95 and sent.is_empty(), "В подтверждении количество меняться не должно")
+	var at := review.action.get_global_rect().get_center()
+	_mouse(at, true)
+	var next := batches()
+	next.key = "updated"
+	next.orders[1].cost[0] = "12"
+	board.update(next, {"gold":"100", "metal":"87"})
+	_mouse(at, false)
+	review.action.pressed.emit()
+	_check(sent.is_empty() and board.choices[1].has_focus(), "Старый щелчок не оплачивает новые условия")
+	board.action.pressed.emit()
+	await _layout(board.confirmation)
+	_check(_text(board.confirmation).contains("−1 140"), "Повторная проверка должна показывать новую цену")
+	var confirm := board.confirmation.action
+	_click_quantity(confirm)
+	confirm.pressed.emit()
+	_check(sent == [[1,95]], "Вся партия требует одного явного подтверждения")
 	await process_frame

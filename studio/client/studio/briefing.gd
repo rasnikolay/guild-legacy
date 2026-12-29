@@ -11,6 +11,7 @@ const LESSONS := {"training":"Тренировка", "watch":"Школа Стр�
 const GuildUI := preload("res://r02/insignia/interface.gd")
 var other := Button.new()
 var back := Button.new()
+var rename_founder := Button.new()
 var route := Button.new()
 var body := RichTextLabel.new()
 var heading := Label.new()
@@ -38,7 +39,7 @@ func _ready() -> void:
 	background.set_corner_radius_all(8)
 	_panel.add_theme_stylebox_override("panel", background)
 	mouse_filter = MOUSE_FILTER_STOP
-	for node: Control in [back, _portrait, heading, _badge, _rank, body, route, other, _hint]:
+	for node: Control in [back, _portrait, heading, _badge, _rank, body, route, other, _hint, rename_founder]:
 		add_child(node)
 	back.position = Vector2(48, 36)
 	_portrait.position = Vector2(60, 126)
@@ -59,6 +60,11 @@ func _ready() -> void:
 	back.accessibility_name = "Вернуться во двор"
 	back.tooltip_text = "Во двор · Esc"
 	back.pressed.connect(close)
+	rename_founder.position = Vector2(60, 606)
+	rename_founder.size = Vector2(408, 76)
+	rename_founder.text = "Сменить имя основателя"
+	GuildUI.button(rename_founder, "secondary")
+	rename_founder.add_theme_font_size_override("font_size", 26)
 	heading.position = Vector2(60, 484)
 	heading.size = Vector2(408, 52)
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -215,6 +221,13 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	heading.position.y = 484 if _portrait.visible else 304
 	_rank.position.y = heading.position.y + 58
 	_badge.position.y = _rank.position.y
+	rename_founder.visible = available and account.has_all(["founder", "founder_id", "campaign_id", "revision"]) \
+		and not account.get("storage_hold", false) and not account.get("away_pending", false)
+	if rename_founder.visible:
+		rename_founder.tooltip_text = "Основатель №%s · %s" % [account.founder_id, account.founder]
+		rename_founder.accessibility_description = rename_founder.tooltip_text
+	if not _hero_id.is_empty() and person.has("name"):
+		name_text = preload("res://r02/progress/portrait.gd").display_name(person, account.get("heroes", []))
 	heading.text = "%s · уровень %s" % [name_text, person.level]
 	heading.tooltip_text = heading.text
 	body.clear()
@@ -292,6 +305,8 @@ func open(name_text: String, person: Dictionary, chapter: Dictionary, available:
 	elif choice != null:
 		var retained: Button = _links.find_key(choice)
 		retained.grab_focus()
+	elif previous == rename_founder and rename_founder.visible:
+		rename_founder.grab_focus()
 	elif previous != body:
 		back.grab_focus()
 
@@ -308,7 +323,7 @@ func _arrange() -> void:
 	_hint.position.y = route.position.y + route.size.y + 10 if route.visible else route.position.y
 	var bottom := _hint.position.y + _hint.size.y if _hint.visible else body.position.y + height
 	_panel.size.y = bottom + 24 - _panel.position.y
-	preload("res://studio/navigation.gd").link([[back], [body], [route, other]])
+	preload("res://studio/navigation.gd").link([[back], [body], [route, other], [rename_founder]])
 
 
 func _remember(button: Button) -> void:

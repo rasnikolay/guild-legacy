@@ -38,7 +38,8 @@ fn первая_победа_должна_дать_по_одной_сильно�
             assert_eq!(item.spec, main);
             assert_eq!(state.inventory.item(item.id).unwrap().issued(), item);
         } else {
-            assert!(reward.items.is_empty() && stage.drops().next().is_none());
+            assert!(reward.items.is_empty());
+            assert!(stage.drops().all(|row| row.first_pct == 0));
         }
         if n % LENGTH == 0 && n < END {
             state.trails.chapters.advance().unwrap();
@@ -56,9 +57,10 @@ fn первая_победа_должна_дать_по_одной_сильно�
 #[test]
 fn каждая_строка_повтора_должна_подходить_для_выдачи() {
     let mut bag = Inventory::new(FOUNDER);
-    for n in (10..=END).step_by(10) {
+    for n in 1..=END {
         for row in Stage::new(n).unwrap().drops() {
-            assert_eq!(bag.issue(row.spec).unwrap().spec, row.spec);
+            let item = bag.issue_from(row.spec, row.source).unwrap();
+            assert_eq!((item.spec, item.source), (row.spec, row.source));
         }
     }
 }
@@ -139,5 +141,32 @@ fn замена_находок_должна_сохранить_срабатыв�
                 .sum::<usize>()
         });
         assert_eq!(counts, expected);
+    }
+}
+
+#[test]
+fn новые_строки_должны_сохранить_ключ_и_число_срабатываний() {
+    // Кампании 1..=1024, по двадцать повторов каждого из четырёх этапов.
+    for (n, chance, expected) in [
+        (85, 20, 4027),
+        (95, 20, 4110),
+        (105, 20, 4038),
+        (115, 30, 6157),
+    ] {
+        let stage = Stage::new(n).unwrap();
+        let mut rows = stage.drops();
+        let row = rows.next().unwrap();
+        assert!(rows.next().is_none());
+        assert_eq!(row.line as u8, 4);
+        assert_eq!((row.first_pct, row.repeat_pct), (0, chance));
+        let count = (1..=1024)
+            .map(|id| {
+                let campaign = NonZeroU128::new(id).unwrap();
+                (2..=21)
+                    .filter(|&win| row.awarded(campaign, stage, win))
+                    .count()
+            })
+            .sum::<usize>();
+        assert_eq!(count, expected);
     }
 }

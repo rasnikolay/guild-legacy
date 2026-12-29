@@ -78,7 +78,7 @@ pub fn view_for(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> 
 
     // Числа из JSON в Godot могут потерять точность на большом опыте.
     Ok(json!({
-        "hero_name": person.name,
+        "hero_name": crate::company::identity::name(person),
         "guild_name": s.guild,
         "hero_level": person.progress.level().to_string(),
         "experience": person.progress.total_experience().to_string(),

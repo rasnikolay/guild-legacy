@@ -2,6 +2,7 @@ extends Control
 
 # Здесь нет копии инвентаря и команд выдачи. Кнопки принадлежат обычному
 # экрану снаряжения, который проверяет ответ, ключ и состояние запроса.
+const Collection := preload("collection.gd")
 const Layout := preload("res://r02/gear/layout.gd")
 const Art := preload("res://r02/gear/art.gd")
 const UI := preload("res://r02/insignia/interface.gd")
@@ -184,14 +185,24 @@ func _read_names(source: Button) -> void:
 	_labels.show()
 
 
-func _plate(x: int, heading: String, item: Dictionary, stats: Dictionary, color: Color) -> void:
+func _plate(x: int, heading: String, item: Dictionary, stats: Dictionary, color: Color, before := false) -> void:
 	if _slot in [12,13]:
 		heading += "  ·  " + _rings[_slot-12].text
+	var swap: Dictionary = _right.get("collection_change",{})
+	if not swap.is_empty():
+		var final: Dictionary = swap.before.stats if before else swap.after.stats
+		var values := "1 враг  %d   ·   2+ врага  %d   ·   ОЗ  %d" % [final.single,final.group,final.health]
+		_text(values,x,435,410,21,DIM).name = "Before" if before else "After"
+		if before and not item.is_empty(): heading += "  →  на склад"
 	_text(heading, x,131,410,26,color)
 	if item.is_empty():
 		_text("Свободное место" if not _blocked else "Нет данных", x,354,410,26,DIM)
 		return
-	_text("№" + item.id, x,271,410,22,DIM,34)
+	var line := "№" + str(item.id)
+	var tag := Collection.tag(item)
+	if tag.is_empty() and (_left.has("part") or _right.has("part")): tag = "Без комплекта"
+	if not tag.is_empty(): line += "  ·  " + tag
+	_name(heading,_text(line, x,271,410,22,Art.GOLD if item.has("part") else DIM,34))
 	_name(heading,_text(item.name + "  " + item.rank, x+8,305,394,28,Art.PAPER))
 	_text(item.stat, x+8,347,394,24,color)
 	var extra: String = item.get("effect","")
@@ -199,7 +210,8 @@ func _plate(x: int, heading: String, item: Dictionary, stats: Dictionary, color:
 		extra += " · " + item.condition
 	if extra.is_empty(): extra = item.get("quality","")
 	_text(extra, x+8,389,394,21,_art.tint(item),38)
-	_text("Удар  %d     ·     Здоровье  %d" % [stats.basic,stats.hp], x,435,410,24,DIM)
+	if swap.is_empty():
+		_text("Удар  %d     ·     Здоровье  %d" % [stats.basic,stats.hp], x,435,410,24,DIM)
 
 
 func _take(button: Button, area: Rect2, title: String, primary := false) -> void:
@@ -262,16 +274,22 @@ func present(problem: String) -> void:
 			_text("Уже надето",43,234,410,32,Art.GOLD)
 			_text("Можно вернуться к итогу",43,294,410,24,DIM)
 		note = "Вернитесь к этапу. Бой начнётся только по вашей команде." if chapter else "К маршруту — тот же строй. Отправка отдельно."
+		if _right.has("part"):
+			var family := Collection.family(gear._board.collection,int(_right.part.family))
+			if not family.is_empty():
+				note = Collection.progress(family) + "\n" + Collection.effects(family,_right)
 	else:
 		_left = gear._worn()
 		_right = gear._chosen()
 		var old: Dictionary = options.get(gear._worn_id,{})
-		_plate(43,"Сейчас",_left,old,Art.GOLD)
+		_plate(43,"Сейчас",_left,old,Art.GOLD,true)
 		_plate(827,"Если надеть",_right,options[id],LIT)
 		note = "Место свободно. Надевание не меняет наборы."
 		if not old.is_empty():
 			note = "Изменение  ·  удар %+d     здоровье %+d     ·     прежняя вещь останется на складе" % [
 				int(options[id].basic)-int(old.basic),int(options[id].hp)-int(old.hp)]
+		var change := Collection.describe_change(_right)
+		if not change.is_empty(): note = change
 	if ring and not gear._catalog.explicit_ring:
 		note = "Выберите место. " + note
 	_note = _text(note,45,502,1190,25,Color("ffb29c") if _blocked else DIM,84)

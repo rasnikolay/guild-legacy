@@ -1,4 +1,5 @@
 //! Номер строки отсчитывается от нуля внутри места, без надетой вещи.
+pub(crate) mod collections;
 use crate::gear;
 use guild_systems::{
     campaign::{FOUNDER, State},
@@ -114,6 +115,7 @@ fn build(
             Some(slot) => gear::card_at(item, &current, prefix, stored, forge, slot),
             None => gear::inventory_card(item, &current, &stock, true, forge),
         };
+        collections::reveal(&mut row, item, &s.trails.chapters);
         let protection = crate::company::impact::protection(&roster, &s.loadouts, item.id());
         if !protection.is_empty() {
             row["protected_by"] = json!(protection);
@@ -150,7 +152,7 @@ fn build(
         );
         data
     });
-    let mut result = json!({});
+    let mut result = json!({"collection":collections::view(hero, &current, &s.trails.chapters)});
     result["slots"] = Value::Array(slots.into());
     if inventory {
         // Один экземпляр на строку для общих фильтров, даже у двух мест кольца.

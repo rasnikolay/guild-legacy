@@ -288,12 +288,9 @@ fn execute(state: &mut State, history: &mut History, plan: Plan) -> Result<(), E
                 .map_err(|_| Error::WrongBalance)?
         }
     };
-    let inventory = Inventory::restore(
-        inventory.last_item_id(),
-        inventory.heroes().map(|(hero, gear)| (hero, gear.clone())),
-        storage,
-    )
-    .map_err(|_| Error::WrongOwnership)?;
+    let inventory = inventory
+        .with_storage(storage)
+        .map_err(|_| Error::WrongOwnership)?;
     plan.finish(
         history,
         Stock {

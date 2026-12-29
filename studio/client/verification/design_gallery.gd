@@ -92,6 +92,7 @@ func _run() -> void:
 			var prefix := "%dx%d-%d" % [screen.x,screen.y,roundi(zoom * 100)]
 			if screen.x != 725:
 				await _supplies(gallery,prefix,zoom,capture)
+				await _signs(gallery,prefix,capture)
 			sample = prefix + "-room"
 			var room := gallery.show_room(gallery.entries[0])
 			await _settle()
@@ -106,7 +107,7 @@ func _run() -> void:
 			gallery.free()
 			if screen.x != 725: await _forge(prefix)
 	failed = failed or errors.failed
-	if not failed: print("DESIGN_GALLERY_OK 7 × 7 · 6 × (3 запаса + кузница)")
+	if not failed: print("DESIGN_GALLERY_OK 7 × 7 · 6 × (3 запаса + 3 вида двора + кузница)")
 	quit(1 if failed else 0)
 
 func _settle() -> void:
@@ -224,6 +225,36 @@ func _supplies(gallery: Gallery, prefix: String, zoom: float, capture: bool) -> 
 	_key(KEY_ESCAPE)
 	await _settle()
 	_expect(gallery.yard.has_focus(), "Возврат из образца должен восстановить фокус в галерее")
+
+func _signs(gallery: Gallery, prefix: String, capture: bool) -> void:
+	sample = prefix + "-signs"
+	gallery.signs.grab_focus()
+	_key(KEY_ENTER)
+	await _settle()
+	var scene := gallery.get_child(-1) as Gallery.Signs
+	_expect(scene != null, "Образец вывесок должен открыться через Enter")
+	if scene == null: return
+	_expect(scene.doors.store.has_focus(), "Первый фокус на складе")
+	_key(KEY_ENTER)
+	_expect(scene.note.text == "Склад", "Enter должен выбрать вход без перехода в игру")
+	var screen := Rect2(Vector2.ZERO,scene.size)
+	for i in scene.WEATHER.size():
+		sample = prefix + "-signs-" + str(i)
+		if i: _tap(scene.weather)
+		await _settle()
+		_expect(scene.panorama.weather == scene.WEATHER[i], "Переключите освещение реальной панорамы")
+		for control: Control in [scene.weather, scene.back, scene.zoom, scene.note]:
+			_expect(screen.encloses(control.get_global_rect()), "Пульт образца должен быть видим")
+		for button: Button in scene.doors.buildings:
+			var rect := button.get_global_rect()
+			_expect(screen.encloses(rect) and not rect.intersects(scene.weather.get_global_rect()),
+				"Образец не должен заслонять " + button.text)
+			_tap(button)
+			_expect(scene.note.text == button.text and button.has_focus(), "Щелчок по вывеске " + button.text)
+		if capture: await _save()
+	_key(KEY_ESCAPE)
+	await _settle()
+	_expect(gallery.signs.has_focus(), "Esc должен вернуть фокус к образцу вывесок")
 
 func _land_geometry(screen: Gallery.Supplies.Lands) -> void:
 	var header: Rect2 = screen._header.get_parent().get_global_rect()

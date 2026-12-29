@@ -67,6 +67,7 @@ pub struct State {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Command {
+    RenameFounder(String),
     Company(crate::roster::company::Change),
     Equip(ItemId),
     EquipAt(ItemId, Slot),
@@ -228,8 +229,16 @@ impl State {
             }
         }
         self.validate_company()?;
+        crate::collections::validate(self)?;
         if let Some(resume) = &self.trails.resume {
             resume.validate(self)?;
+            if resume
+                .gear
+                .items()
+                .any(|i| i.part().is_some() && self.inventory.item(i.id()).is_none())
+            {
+                return Err("В снаряжении для продолжения боя отсутствует часть комплекта.");
+            }
         }
         if self.active.is_none() && self.trails.rules != crate::room::Rules::Classic {
             return Err("Нет активной попытки для выбранных правил.");
@@ -415,6 +424,15 @@ impl State {
             }
         }
         match command {
+            Command::RenameFounder(name) => {
+                let name = name.trim();
+                if name == self.founder {
+                    return Ok(None);
+                }
+                // Имя проверяется как при создании. Назначения и цели не пересчитываем.
+                next.founder = name.to_owned();
+                return next.checked_revision(revision, catalogue).map(Some);
+            }
             Command::Company(change) => {
                 next.change_company(change)?;
                 // Стартовое оружие новичка не должно занять последний номер награды.
@@ -639,10 +657,14 @@ impl State {
             next.trails.company.tracking = None;
         }
         next.stop_funded();
-        next.revision = revision.checked_add(1).ok_or(Error::Overflow)?;
-        next.check_remaining_writes()?;
-        next.validate_in(catalogue).map_err(Error::Invalid)?;
-        Ok(Some(next))
+        next.checked_revision(revision, catalogue).map(Some)
+    }
+
+    fn checked_revision(mut self, revision: u64, catalogue: Catalogue<'_>) -> Result<Self, Error> {
+        self.revision = revision.checked_add(1).ok_or(Error::Overflow)?;
+        self.check_remaining_writes()?;
+        self.validate_in(catalogue).map_err(Error::Invalid)?;
+        Ok(self)
     }
 
     pub fn finish_road_change(&mut self) -> Result<(), Error> {

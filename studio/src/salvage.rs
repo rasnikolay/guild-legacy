@@ -4,7 +4,7 @@ use crate::{
     campaign::State,
     forge::{ForgeError, salvage_yield},
     ids::ItemId,
-    inventory::{Inventory, InventoryError, Item, Source},
+    inventory::{InventoryError, Item, Source},
     loadouts::check_salvage,
     treasury::Treasury,
 };
@@ -200,12 +200,9 @@ impl Review {
             .filter(|item| !selected.contains(&item.id()))
             .copied()
             .collect();
-        let updated = Inventory::restore(
-            inventory.last_item_id(),
-            inventory.heroes().map(|(id, gear)| (id, gear.clone())),
-            kept,
-        )
-        .map_err(ForgeError::Inventory)?;
+        let updated = inventory
+            .with_storage(kept)
+            .map_err(ForgeError::Inventory)?;
         if let Some(last) = &mut next.last
             && last
                 .reward
@@ -225,6 +222,7 @@ mod tests {
     use crate::{
         campaign::{ENCOUNTERS, EXPERIENCE, FOUNDER, Outcome},
         growth::PersonalProgress,
+        inventory::Inventory,
         treasury::Amount,
     };
 
