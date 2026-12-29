@@ -30,6 +30,8 @@ pub struct SavedIncome {
     targets: u64,
     recent_ids: Vec<String>,
     mastery: Option<Vec<[[u64; 6]; 2]>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extra: Vec<[u64; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     healing: Option<Vec<[[u64; 4]; 2]>>,
 }
@@ -52,6 +54,12 @@ pub fn capture(income: &Income) -> SavedIncome {
             .as_ref()
             .map(|rows| rows.iter().map(|pair| pair.map(|h| h.counts())).collect()),
         recent_ids: s.recent_ids.iter().map(|id| id.get().to_string()).collect(),
+        extra: s
+            .mastery
+            .as_ref()
+            .filter(|rows| rows.iter().any(|row| row.extra != [0, 0]))
+            .map(|rows| rows.iter().map(|row| row.extra).collect())
+            .unwrap_or_default(),
         mastery: s
             .mastery
             .as_ref()
@@ -76,6 +84,12 @@ pub fn restore(saved: SavedIncome) -> Result<Income, &'static str> {
         .into_iter()
         .map(|s| ItemId::new(number(s)?.get()).ok_or(BAD))
         .collect::<Result<_, _>>()?;
+    if !saved.extra.is_empty()
+        && (saved.extra.len() != saved.mastery.as_ref().map_or(0, Vec::len)
+            || saved.extra.iter().all(|&row| row == [0, 0]))
+    {
+        return Err(BAD);
+    }
     Income::restore(Snapshot {
         campaign: saved.campaign.map(number).transpose()?,
         slots,
@@ -95,7 +109,12 @@ pub fn restore(saved: SavedIncome) -> Result<Income, &'static str> {
         recent_ids,
         mastery: saved.mastery.map(|rows| {
             rows.into_iter()
-                .map(|[before, gained]| Mastery { before, gained })
+                .enumerate()
+                .map(|(i, [before, gained])| Mastery {
+                    before,
+                    gained,
+                    extra: saved.extra.get(i).copied().unwrap_or_default(),
+                })
                 .collect()
         }),
     })

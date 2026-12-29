@@ -502,3 +502,34 @@ fn сводка_должна_разрешать_только_один_резер
     snap.mastery.as_mut().unwrap()[0].gained = [0, 0, 9, 0, 1, 0];
     assert!(income::Income::restore(snap).is_err());
 }
+
+#[test]
+fn один_приём_не_должен_производить_избыточное_владение() {
+    let mut s = parallel(false);
+    let formation = s.trails.company.runs[&1].formation.clone();
+    let mut income = income::Income::start(&formation, &s).unwrap();
+    let won = Cycle::Won(payout(&mut s, 1));
+    income.record(1, &won, &formation, &s).unwrap();
+    let mut snap = income.snapshot().clone();
+    let row = &mut snap.mastery.as_mut().unwrap()[0];
+    row.gained = [0, 0, 9, 0, 0, 0];
+    row.extra = [0, 1];
+    assert!(income::Income::restore(snap).is_err());
+}
+
+#[test]
+fn сводка_не_должна_создавать_зачёты_сверх_сохранённых_у_героя() {
+    let mut s = parallel(false);
+    let formation = s.trails.company.runs[&1].formation.clone();
+    let mut income = income::Income::start(&formation, &s).unwrap();
+    let won = Cycle::Won(payout(&mut s, 1));
+    income.record(1, &won, &formation, &s).unwrap();
+    let mut snap = income.snapshot().clone();
+    snap.mastery.as_mut().unwrap()[0].extra = [1, 0];
+    assert!(
+        income::Income::restore(snap)
+            .unwrap()
+            .validate(&formation, &s)
+            .is_err()
+    );
+}

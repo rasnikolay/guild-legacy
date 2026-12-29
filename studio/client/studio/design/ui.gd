@@ -56,6 +56,14 @@ static var _faces := {}
 static func padding(width: float) -> int:
 	return INSET if width <= 520 else BLOCK if width <= 760 else PAD
 
+static func menu_icon(index: int) -> AtlasTexture:
+	var icon := AtlasTexture.new()
+	icon.atlas = preload("menu_icons.svg")
+	icon.region = Rect2(index*48,0,48,48)
+	icon.filter_clip = true
+	return icon
+
+
 static func face(role: String) -> SystemFont:
 	var family := "display" if role in ["page","title","item","tab"] else (
 		"bold" if role in ["control","key"] else "digits" if role in ["number","amount"] else "body")
@@ -79,6 +87,38 @@ static func box(fill: Color, stroke: Color, width := 1) -> StyleBoxFlat:
 	s.set_corner_radius_all(RADIUS)
 	return s
 
+static func curved_box(fill: Color, stroke: Color, radius: int, width := 1) -> StyleBoxFlat:
+	var style := box(fill, stroke, width)
+	style.corner_radius_top_left = radius
+	style.corner_radius_bottom_right = radius
+	style.corner_detail = 12
+	return style
+
+
+static func style_tooltip(theme: Theme) -> void:
+	var plate := curved_box(Color("0b2029fc"), BRONZE, 17)
+	plate.content_margin_left = 16
+	plate.content_margin_right = 16
+	plate.content_margin_top = 10
+	plate.content_margin_bottom = 10
+	theme.set_stylebox("panel", "TooltipPanel", plate)
+	theme.set_font("font", "TooltipLabel", face("text"))
+	theme.set_font_size("font_size", "TooltipLabel", TYPE.text.x)
+	theme.set_color("font_color", "TooltipLabel", INK)
+
+
+static func frame_panel(panel: Panel, radius := 30) -> void:
+	var frame := curved_box(PANEL, BRONZE, radius)
+	frame.shadow_color = Color("00000080")
+	frame.shadow_size = 18
+	frame.shadow_offset = Vector2(0, 7)
+	panel.add_theme_stylebox_override("panel", frame)
+	# Освещаем саму форму, чтобы прямоугольная подложка не выступала за скругления.
+	var light := ShaderMaterial.new()
+	light.shader = preload("panel_light.gdshader")
+	panel.material = light
+
+
 static func ring(primary := false) -> StyleBoxFlat:
 	var s := box(Color.TRANSPARENT, FOCUS, 3 if primary else 2)
 	s.draw_center = false
@@ -93,6 +133,7 @@ static func theme_for(compact := false) -> Theme:
 	var theme := Theme.new()
 	theme.default_font = face("text")
 	theme.default_font_size = TYPE.text.x
+	style_tooltip(theme)
 	for role: String in TYPE:
 		var variant := "Guild" + role.capitalize()
 		var metrics: Vector2i = SMALL.get(role, TYPE[role]) if compact else TYPE[role]

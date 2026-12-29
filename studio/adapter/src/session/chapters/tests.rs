@@ -3,7 +3,29 @@ use crate::library::Library;
 use guild_systems::{ids::ItemId, inventory::ItemDef};
 use tempfile::TempDir;
 
+mod farms;
 mod mastery;
+mod parallel;
+
+fn farm(session: &mut Session, stage: u8, id: u64) -> u64 {
+    order(
+        session,
+        json!({"kind":"farm","stage":stage,"slots":[id,0,0,0,0],"confirmed":false}),
+    );
+    session
+        .state
+        .trails
+        .chapters
+        .farms
+        .last()
+        .unwrap()
+        .next_at_ms
+}
+
+fn stop(session: &mut Session, id: u64) {
+    chapters_view(session);
+    order(session, json!({"kind":"stop_farm","hero":id}));
+}
 
 // В этой кампании на этапе 10 победы 2…6 дают 1, 0, 3, 0, 0 предметов.
 fn initial() -> State {
@@ -53,6 +75,35 @@ fn repeat(session: &mut Session, count: u8) -> Value {
 
 fn gear(session: &mut Session, id: &Value) -> Value {
     session.request(json!({"op":"chapter_gear", "key":session.prefix, "id":id}))
+}
+
+#[test]
+fn устаревший_march_не_должен_начать_первый_бой_или_изменить_запись() {
+    let before = initial();
+    let (dir, mut s) = open(&before);
+    let key = s.prefix.clone();
+    let backup = s.store.backup().unwrap();
+    let reply = s.request(json!({"op":"chapter","key":key,"order":{"kind":"march","stage":1}}));
+    assert_eq!(reply["ok"], false);
+    assert!(reply["error"].as_str().is_some_and(|text| !text.is_empty()));
+    assert_eq!(s.prefix, key);
+    assert_eq!(s.state, before);
+    assert_eq!(s.store.backup().unwrap(), backup);
+    assert_eq!(Session::open(dir.path()).unwrap().state, before);
+}
+
+#[test]
+fn отказ_от_march_не_должен_заменять_последнюю_выдачу() {
+    let (_dir, mut s) = open(&ready());
+    let receipt = first(&mut s);
+    let before = s.state.clone();
+    let key = s.prefix.clone();
+    let reply = s.request(json!({"op":"chapter","key":key,"order":{"kind":"march","stage":11}}));
+    assert_eq!(reply["ok"], false);
+    assert_eq!(s.state, before);
+    assert_eq!(s.store.read().unwrap(), Some(before));
+    assert_eq!(s.prefix, key);
+    assert_eq!(gear(&mut s, &receipt["loot"][0]["item_id"])["page"], "gear");
 }
 
 #[test]
@@ -201,11 +252,13 @@ fn карточка_после_перековки_должна_показыва�
 }
 
 #[test]
-fn обычная_серия_и_поражение_на_рубеже_не_должны_дать_предметы() {
+fn обычные_победы_и_поражение_на_рубеже_не_должны_дать_предметы() {
     let (_dir, mut s) = open(&initial());
-    let march = order(&mut s, json!({"kind":"march","stage":1}));
-    assert_eq!(march["wins"], 9);
-    assert_eq!(march["loot"], json!([]));
+    for stage in 1..=9 {
+        let receipt = order(&mut s, json!({"kind":"fight","stage":stage}));
+        assert_eq!(receipt["wins"], 1);
+        assert_eq!(receipt["loot"], json!([]));
+    }
     let before = s.state.clone();
     let loss = first(&mut s);
     assert_eq!(loss["wins"], 0);
@@ -245,8 +298,8 @@ fn старая_команда_повтора_не_должна_засчитат
     let (_dir, mut s) = open(&ready());
     first(&mut s);
     let command =
-        json!({"op":"chapter","key":s.prefix,"order":{"kind":"repeat","stage":10,"count":5}});
-    assert_eq!(s.request(command.clone())["view"]["receipt"]["wins"], 5);
+        json!({"op":"chapter","key":s.prefix,"order":{"kind":"repeat","stage":10,"count":1}});
+    assert_eq!(s.request(command.clone())["view"]["receipt"]["wins"], 1);
     let saved = s.state.clone();
     assert_eq!(s.request(command)["ok"], false);
     assert_eq!(s.state, saved);
@@ -254,12 +307,14 @@ fn старая_команда_повтора_не_должна_засчитат
 }
 
 #[test]
-fn пять_повторов_должны_дать_те_же_экземпляры_в_том_же_порядке_что_пять_команд() {
+fn пять_минут_фарма_должны_дать_те_же_экземпляры_в_том_же_порядке_что_пять_боёв() {
     let (_dir, mut batch) = open(&ready());
     first(&mut batch);
     let before = batch.state.clone();
     let (_other, mut single) = open(&before);
-    let receipt = repeat(&mut batch, 5);
+    let due = farm(&mut batch, 10, 1);
+    let at_start = batch.state.clone();
+    assert!(batch.settle_farms(due + 240_000).unwrap());
     let mut rows = Vec::new();
     for n in [1, 0, 3, 0, 0] {
         let mut one = repeat(&mut single, 1);
@@ -273,22 +328,18 @@ fn пять_повторов_должны_дать_те_же_экземпляр�
             .collect::<Vec<_>>(),
         [2, 4, 4, 4]
     );
-    assert_eq!(receipt["loot"], Value::Array(rows));
-    assert_eq!(receipt["wins"], 5);
-    assert_eq!(batch.state.revision, before.revision + 1);
-    assert_eq!(batch.store.backup().unwrap(), Some(before));
+    let active = &batch.state.trails.chapters.farms[0];
+    assert_eq!((active.wins, active.items), (5, 4));
+    assert_eq!(batch.state.revision, at_start.revision + 1);
+    assert_eq!(batch.store.backup().unwrap(), Some(at_start));
+    stop(&mut batch, 1);
     assert_eq!(batch.store.read().unwrap().unwrap(), batch.state);
     assert_eq!(batch.state.inventory, single.state.inventory);
     assert_eq!(batch.state.treasury, single.state.treasury);
     assert_eq!(batch.state.progress, single.state.progress);
     assert_eq!(batch.state.trails.chapters, single.state.trails.chapters);
     assert_eq!(batch.state.inventory.storage().len(), 5);
-    for (row, item) in receipt["loot"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .zip(&batch.state.inventory.storage()[1..])
-    {
+    for (row, item) in rows.iter().zip(&batch.state.inventory.storage()[1..]) {
         assert_eq!(row["item_id"], item.id().get().to_string());
         assert_eq!(row["title"], crate::names::title(item));
         assert_eq!(row["stage"], 10);
@@ -390,7 +441,10 @@ fn блокировка_записи_не_должна_разделять_выд
 fn одноимённые_находки_должны_открываться_по_номеру_только_из_своего_итога() {
     let (_dir, mut s) = open(&ready());
     let previous = first(&mut s);
-    let loot = &repeat(&mut s, 5)["loot"];
+    // Два одинаковых названия в одном результате четвёртой победы.
+    repeat(&mut s, 1);
+    repeat(&mut s, 1);
+    let loot = &repeat(&mut s, 1)["loot"];
     assert_eq!(loot[0]["title"], loot[1]["title"]);
     assert_ne!(loot[0]["item_id"], loot[1]["item_id"]);
     let before = s.state.clone();
@@ -485,7 +539,10 @@ fn после_разбора_не_должна_открываться_друга
     }
     let (_dir, mut s) = open(&state);
     first(&mut s);
-    let loot = &repeat(&mut s, 5)["loot"];
+    // Два одинаковых названия в одном результате четвёртой победы.
+    repeat(&mut s, 1);
+    repeat(&mut s, 1);
+    let loot = &repeat(&mut s, 1)["loot"];
     assert_eq!(loot[0]["title"], loot[1]["title"]);
     assert_eq!(s.state.last, state.last);
     assert_eq!(s.state.treasury.wins(), state.treasury.wins());

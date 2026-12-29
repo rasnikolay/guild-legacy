@@ -95,6 +95,13 @@ func _frames() -> void:
 	for i in 5: await process_frame
 
 
+func _pinch(point: Vector2, factor: float) -> void:
+	var gesture := InputEventMagnifyGesture.new()
+	gesture.position = root.get_final_transform() * point
+	gesture.factor = factor
+	root.push_input(gesture)
+
+
 func _layout() -> void:
 	var hall := screen._hall
 	var panel := screen._roster
@@ -119,13 +126,25 @@ func _layout() -> void:
 			for other in buttons:
 				_check(not rect.intersects(other.get_global_rect()), "Пересечение кнопок %s %s %s" % [size, button.text, other.text])
 			buttons.append(button)
+		_check(hall.find_children("*", "Button", true, false).size() == 4,
+				"В зале остаются две услуги, дверь и осмотр")
+		var before := hall._picture
+		_pinch(panel.get_global_rect().get_center(), 1.2)
+		_check(hall._picture == before, "Жест над списком не должен приближать таверну")
 		hall.inspect.pressed.emit()
 		await _frames()
 		_check(hall.size.x == size.x and not panel.visible and not hall.hostess.visible and not hall.table.visible \
 				and hall.inspect.has_focus() and screen._back.is_visible_in_tree(), "Осмотр должен открыть панораму %s" % size)
 		var extent := hall._picture.size
-		hall.closer.pressed.emit()
-		_check(hall._picture.size.x > extent.x, "Приближение должно менять панораму")
+		for i in 5: _pinch(hall.get_global_rect().get_center(), 1.01)
+		_check(is_equal_approx(hall._picture.size.x / extent.x, pow(1.01, 5)), "Мелкие движения меняют масштаб плавно")
+		for code in [KEY_HOME, KEY_PLUS, KEY_MINUS]:
+			var key := InputEventKey.new()
+			key.pressed = true
+			key.keycode = code
+			root.push_input(key)
+			var zoom := 1.25 if code == KEY_PLUS else 1.0
+			_check(is_equal_approx(hall._picture.size.x / extent.x, zoom), "Масштаб с клавиатуры")
 		var escape := InputEventKey.new()
 		escape.pressed = true
 		escape.keycode = KEY_ESCAPE
@@ -135,6 +154,9 @@ func _layout() -> void:
 		await _frames()
 		if _check(is_instance_valid(screen._dialog), "Окно проверки найма"):
 			_check(screen.get_rect().encloses(screen._dialog.sheet.get_rect()), "Границы диалога %s" % size)
+			before = hall._picture
+			_pinch(hall.get_global_rect().position + Vector2(32,32), 1.2)
+			_check(hall._picture == before and queue.is_empty(), "Под диалогом найма жесты не действуют")
 			screen._dialog.cancel.pressed.emit()
 			_check(panel.hire.has_focus() and queue.is_empty(), "Отмена должна вернуть фокус без записи")
 

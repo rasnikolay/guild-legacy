@@ -57,6 +57,9 @@ func _queued_salvage() -> bool:
 		var item: String = line.get_node("Inspect").get_meta("item")
 		if bag._rows[item].can_salvage:
 			id = item
+			_click(line.get_node("Inspect"))
+			if not _check(line.get_child(1).is_visible_in_tree() and bag._selected == id,
+					"Действие разбора появляется у выбранной вещи"): return false
 			_click(line.get_child(1))
 			break
 	if not await _page("bag"): return false

@@ -6,6 +6,7 @@ var panel: Control
 
 
 func _summary() -> String:
+	_show_strip()
 	_tap(_pixel(bar.people))
 	_key(KEY_TAB)
 	await process_frame
@@ -19,8 +20,7 @@ func _summary() -> String:
 
 
 func _replace() -> bool:
-	if not await _enter(bar.lands, -1): return false
-	_click(screen._map.marks[PLOT])
+	if not await _from_atlas(): return false
 	await process_frame
 	_click(screen._guard)
 	for i in 2:
@@ -32,19 +32,20 @@ func _replace() -> bool:
 		_click(dialog.action)
 		if not await _page("home"): return false
 	_key(KEY_ESCAPE)
+	if not await _page("chapters"): return false
 	_key(KEY_ESCAPE)
 	return await _returned()
 
 
 func _recall() -> bool:
-	if not await _enter(bar.lands, -1): return false
-	_click(screen._map.marks[PLOT])
+	if not await _from_atlas(): return false
 	await process_frame
 	_click(screen._recall)
 	await process_frame
 	_click(screen._dialog.action)
 	if not await _page("home"): return false
 	_key(KEY_ESCAPE)
+	if not await _page("chapters"): return false
 	_key(KEY_ESCAPE)
 	return await _returned()
 

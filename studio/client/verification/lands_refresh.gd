@@ -15,6 +15,9 @@ func _run() -> void:
 		await _open()
 		await _replace(Vector2(608, 675) if small else Vector2(1192, 684))
 		_other_plot()
+		_return_to_yard(small)
+		screen.free()
+		await _open(false)
 		_cancel_selection()
 		_return_to_yard(small)
 		screen.free()
@@ -29,11 +32,11 @@ func _run() -> void:
 	if not failed: print("GL_LANDS_REFRESH_OK")
 	quit(1 if failed else 0)
 
-func _open() -> void:
+func _open(detail := true) -> void:
 	screen = Lands.new()
 	view.add_child(screen)
 	screen.requested.connect(func(request): requests.append(request))
-	screen.open(PLOT)
+	screen.open(PLOT if detail else -1)
 	_check(requests.pop_front() == {"op":"lands"}, "Чтение при входе")
 	var data := fixture()
 	data.plots[PLOT].merge({"guard":"3", "guard_name":"Лев", "rate":"14", "owned":true}, true)
@@ -41,6 +44,10 @@ func _open() -> void:
 	_check(requests.pop_front().order.action == "settle", "Вход")
 	_answer(data)
 	for frame in 6: await process_frame
+	if not detail:
+		screen._map.marks[PLOT].grab_focus()
+		_key(KEY_ENTER)
+		_check(screen._index == PLOT and screen._map.detail < 0, "Выбор на обзоре земель")
 
 func _answer(data: Dictionary, campaign := "one", ok := true) -> void:
 	screen.receive({"page":"home", "ok":ok, "error":"Повторите чтение.",
@@ -79,9 +86,11 @@ func _replace(pixel: Vector2) -> void:
 func _other_plot() -> void:
 	var next := _begin_read()
 	screen._guard.pressed.emit()
-	screen._map.marks[1].pressed.emit()
+	screen._map.marks[PLOT].grab_focus()
+	_key(KEY_LEFT)
 	_answer(next)
-	_check(screen._index == 1 and not is_instance_valid(screen._dialog) and requests.is_empty(),
+	_check(screen._index == 1 and screen._map.detail == 1 and screen._map.marks[1].has_focus()
+			and not is_instance_valid(screen._dialog) and requests.is_empty(),
 		"Переход к другой земле должен отменить ожидающее окно")
 
 func _cancel_selection() -> void:
@@ -94,6 +103,8 @@ func _cancel_selection() -> void:
 
 func _return_to_yard(small: bool) -> void:
 	var next := _begin_read()
+	if screen._map.detail >= 0:
+		screen._improve.pressed.emit()
 	if small: _tap(Vector2(98, 40))
 	else: _escape()
 	_answer(next)
@@ -101,7 +112,7 @@ func _return_to_yard(small: bool) -> void:
 		"Один ввод должен запросить выход со свежим ключом")
 	requests.clear()
 	_answer(next)
-	_check(not screen.visible, "Экран должен закрыться после расчёта")
+	_check(not screen.visible and not is_instance_valid(screen._dialog), "Выход должен отменить отложенное окно и закрыть экран после расчёта")
 
 func _failed_read() -> void:
 	var next := _begin_read()

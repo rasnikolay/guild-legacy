@@ -107,7 +107,7 @@ fn build(
         .into());
     }
 
-    let current = stats(equipped, &person.progress);
+    let current = stats(equipped, &person.progress).with_guild(s.circle.bonuses(hero));
     let forge = s.treasury.progress().forge_unlocked();
     let stock = format!("{prefix}:stock");
     let row = |item: &Item, stored, slot| {

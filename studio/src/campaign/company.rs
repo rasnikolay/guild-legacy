@@ -55,6 +55,8 @@ pub struct Company {
     pub shield_bonus: BTreeMap<u64, Vec<u32>>,
     pub reactions: BTreeMap<(u64, HeroId), crate::skills::Branch>,
     pub reserves: BTreeMap<(u64, HeroId), crate::skills::Secondary>,
+    /// Явные места на старте вылазки. Хранятся до удаления её отчёта.
+    pub belts: BTreeMap<(u64, HeroId), [u8; 5]>,
     pub pairs: BTreeMap<u64, Vec<super::pairs::Choice>>,
     pub pair_results: BTreeMap<(u64, HeroId), super::pairs::Effect>,
     pub specializations: BTreeMap<u64, Vec<(HeroId, crate::skills::Mode)>>,
@@ -83,8 +85,18 @@ impl State {
     }
 
     pub fn locks(&self) -> Result<Locks, &'static str> {
-        self.expedition_locks()?
-            .with_guards(self.trails.lands.guards())
+        let locks = self
+            .expedition_locks()?
+            .with_guards(self.trails.lands.guards())?;
+        self.add_farm_locks(locks)
+    }
+
+    fn add_farm_locks(&self, locks: Locks) -> Result<Locks, &'static str> {
+        let farms = &self.trails.chapters.farms;
+        if farms.is_empty() {
+            return Ok(locks);
+        }
+        locks.with_farms(&self.roster()?, &self.inventory, farms)
     }
 
     fn expedition_locks(&self) -> Result<Locks, &'static str> {
@@ -169,13 +181,18 @@ impl State {
 
     pub(super) fn guard_company(&self, command: &Command) -> Result<(), &'static str> {
         // В прежнем одиночном походе подготовка между залами была доступна.
-        if self.trails.company.runs.is_empty() && self.trails.company.bonuses.is_empty() {
-            return Ok(());
-        }
-        let locks = self.locks()?;
+        let solo = self.trails.company.runs.is_empty() && self.trails.company.bonuses.is_empty();
+        let locks = if solo {
+            if self.trails.chapters.farms.is_empty() {
+                return Ok(());
+            }
+            self.add_farm_locks(Locks::default())?
+        } else {
+            self.locks()?
+        };
         let guard = |hero, ids: &[ItemId]| locks.guard(&self.inventory, hero, ids);
         match command {
-            Command::Finish { .. } | Command::Report { .. } => Err(BAD),
+            Command::Finish { .. } | Command::Report { .. } if !solo => Err(BAD),
             Command::Equip(id) | Command::EquipAt(id, _) | Command::Unequip(id) => {
                 guard(Some(FOUNDER), &[*id])
             }
@@ -243,7 +260,7 @@ impl State {
                 paid_cycle: 0,
             },
         );
-        Ok(())
+        self.freeze_options(attempt).map_err(Error::Invalid)
     }
 
     pub(super) fn modes(
@@ -271,7 +288,7 @@ impl State {
                 self.loadouts.iter().any(|pair| {
                     let s = pair.selection();
                     pair.owner() == id
-                        && (s.secondary == Some(Secondary::Mend) || s.branch == Some(Branch::Medic))
+                        && (s.has_secondary(Secondary::Mend) || s.branch == Some(Branch::Medic))
                 })
             })
         })
@@ -426,12 +443,8 @@ impl State {
             if company.school_uses.len() != reports.len() || company.threats.is_empty() {
                 return Err(BAD);
             }
-            for (hero, counts) in formation.participants().zip(&company.school_uses) {
-                for (&n, total) in counts.iter().zip(self.skills.schools.uses(hero)) {
-                    if u64::from(n) > last.steps || u64::from(n.min(3)) > total {
-                        return Err(BAD);
-                    }
-                }
+            for (hero, &counts) in formation.participants().zip(&company.school_uses) {
+                self.validate_school_uses(hero, counts, last.steps)?;
             }
         }
         if !company.threats.is_empty() {
@@ -455,6 +468,20 @@ impl State {
             for (id, report) in formation.participants().zip(reports) {
                 roster.hero(id).map_err(|_| BAD)?;
                 report.validate(report.hero_hp > 0, last.steps)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn validate_school_uses(
+        &self,
+        hero: HeroId,
+        counts: [u32; 2],
+        steps: u64,
+    ) -> Result<(), &'static str> {
+        for (n, total) in counts.into_iter().zip(self.skills.schools.uses(hero)) {
+            if u64::from(n) > steps || u64::from(n.min(3)) > total {
+                return Err(BAD);
             }
         }
         Ok(())

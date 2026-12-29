@@ -20,12 +20,16 @@ pub enum Reaction {
     Defense,
 }
 
-pub(super) fn valid_reserve(primary: Option<Secondary>, reserve: Secondary) -> bool {
+pub(super) fn valid_reserve(
+    primary: Option<Secondary>,
+    belt: Option<[u8; 5]>,
+    reserve: Secondary,
+) -> bool {
     use Secondary::{BraceHit, Sweep};
     matches!(
         (primary, reserve),
         (Some(Sweep), BraceHit) | (Some(BraceHit), Sweep)
-    )
+    ) && belt.is_none_or(|slots| slots.contains(&0) && !slots.contains(&reserve.code()))
 }
 
 impl Plan {
@@ -69,7 +73,8 @@ impl Plan {
         if !self.reserve_by_hero.is_empty() {
             return Err("Резерв уже закреплён.".into());
         }
-        self.reserve_by_hero = self.choices(input, |b, r| valid_reserve(b.secondary, r))?;
+        // Отдельно назначенный резерв занимает одно из свободных мест.
+        self.reserve_by_hero = self.choices(input, |b, r| valid_reserve(b.secondary, b.belt, r))?;
         Ok(self)
     }
 
@@ -80,19 +85,13 @@ impl Plan {
         if !self.reaction_by_hero.is_empty() {
             return Err("Реакция уже закреплена.".into());
         }
-        self.reaction_by_hero = self.choices(input, |b, r| {
-            matches!(
-                (b.secondary, b.branch, r),
-                (
-                    Some(Secondary::Sweep),
-                    Some(Branch::Assault),
-                    Reaction::Assault
-                ) | (
-                    Some(Secondary::BraceHit),
-                    Some(Branch::Defense),
-                    Reaction::Defense
-                )
-            )
+        self.reaction_by_hero = self.choices(input, |b, r| match r {
+            Reaction::Assault => {
+                b.branch == Some(Branch::Assault) && b.has_secondary(Secondary::Sweep)
+            }
+            Reaction::Defense => {
+                b.branch == Some(Branch::Defense) && b.has_secondary(Secondary::BraceHit)
+            }
         })?;
         Ok(self)
     }

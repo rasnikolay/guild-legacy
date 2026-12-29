@@ -1,15 +1,125 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="224" height="280" viewBox="0 0 56 70">
+<!-- В координатах станка листы занимают (6,6) и (28,6), по 21 на 21.
+     Маховик с осью (35,46) и тягу до (4…10,45) рисует yard.gd. -->
 <defs>
- <linearGradient id="oak" x2=".15" y2="1"><stop stop-color="#b8753c"/><stop offset=".52" stop-color="#77422d"/><stop offset="1" stop-color="#381f21"/></linearGradient>
- <linearGradient id="band" x2="0" y2="1"><stop stop-color="#c1dfce"/><stop offset=".5" stop-color="#638982"/><stop offset="1" stop-color="#30434a"/></linearGradient>
+ <radialGradient id="shadow">
+  <stop stop-color="#130e19" stop-opacity=".85"/><stop offset=".44" stop-color="#20141c" stop-opacity=".57"/>
+  <stop offset=".8" stop-color="#261720" stop-opacity=".23"/><stop offset="1" stop-color="#281c22" stop-opacity="0"/>
+ </radialGradient>
+ <linearGradient id="oak" x2="1" y2=".08">
+  <stop stop-color="#e59448"/><stop offset=".1" stop-color="#9e552d"/><stop offset=".27" stop-color="#693728"/>
+  <stop offset=".5" stop-color="#82432a"/><stop offset=".66" stop-color="#592b20"/>
+  <stop offset=".75" stop-color="#482420"/><stop offset="1" stop-color="#291d21"/>
+ </linearGradient>
+ <linearGradient id="board" x2=".8" y2=".7">
+  <stop stop-color="#7e4024"/><stop offset=".22" stop-color="#4f2c23"/>
+  <stop offset=".72" stop-color="#321c1b"/><stop offset="1" stop-color="#21171d"/>
+ </linearGradient>
+ <linearGradient id="lip" x1="0" y1=".23" x2=".07" y2="1">
+  <stop stop-color="#a55a32"/><stop offset=".18" stop-color="#834023"/><stop offset=".33" stop-color="#55261c"/>
+  <stop offset=".67" stop-color="#753a24"/><stop offset=".81" stop-color="#4e2c22"/><stop offset="1" stop-color="#2f1e20"/>
+ </linearGradient>
+ <linearGradient id="plane" x1="0" y1=".5" x2="1" y2=".4">
+  <stop stop-color="#efa456"/><stop offset=".16" stop-color="#bb6d36"/><stop offset=".44" stop-color="#95502c"/>
+  <stop offset=".62" stop-color="#b66d36"/><stop offset=".91" stop-color="#63301e"/><stop offset="1" stop-color="#42241e"/>
+ </linearGradient>
+ <linearGradient id="iron" x2=".17" y2="1">
+  <stop stop-color="#cf8a54"/><stop offset=".13" stop-color="#876453"/><stop offset=".24" stop-color="#524442"/>
+  <stop offset=".53" stop-color="#322e35"/><stop offset=".8" stop-color="#211e27"/><stop offset="1" stop-color="#57423c"/>
+ </linearGradient>
+ <linearGradient id="copper" x2=".96" y2=".24">
+  <stop stop-color="#6e301d"/><stop offset=".1" stop-color="#ca692b"/><stop offset=".24" stop-color="#ffcd7d"/>
+  <stop offset=".41" stop-color="#d47b3d"/><stop offset=".63" stop-color="#99502b"/>
+  <stop offset=".86" stop-color="#6e321f"/><stop offset="1" stop-color="#ad5f34"/>
+ </linearGradient>
+ <radialGradient id="stud" cx=".28" cy=".2" r=".82">
+  <stop stop-color="#ffe2a1"/><stop offset=".45" stop-color="#d78a48"/><stop offset="1" stop-color="#722f1c"/>
+ </radialGradient>
+ <radialGradient id="lamp" cx=".37" cy=".58" r=".65">
+  <stop stop-color="#fff5c1"/><stop offset=".45" stop-color="#ffc265"/>
+  <stop offset=".84" stop-color="#d76722"/><stop offset="1" stop-color="#81351d"/>
+ </radialGradient>
+ <linearGradient id="bounce" x2="1" y2=".05">
+  <stop stop-color="#ffd183"/><stop offset=".28" stop-color="#efa058"/>
+  <stop offset=".61" stop-color="#d47534" stop-opacity=".65"/><stop offset="1" stop-color="#e08940" stop-opacity="0"/>
+ </linearGradient>
 </defs>
-<ellipse cx="27" cy="64" rx="26" ry="5" fill="#121827" opacity=".58"/>
-<path fill="url(#oak)" stroke="#191d23" stroke-width="2" d="M4 5L50 3L52 28L48 31L49 62H42L41 40H13L12 63H5L7 29Z"/>
-<path fill="#352426" d="M8 7H48V27H8ZM12 45L40 58V61L12 50Z"/>
-<path fill="url(#band)" stroke="#20252c" d="M2 3L51 1L55 6L3 8ZM1 28L52 26L55 32L4 36Z"/>
-<path fill="#d39851" d="M2 28L51 26L53 28L3 31ZM6 36L9 35L8 59H6Z"/>
-<path fill="#26353b" stroke="#1b1b20" d="M2 38H17V54H2Z"/>
-<path fill="#c6a05d" d="M4 40H15V43H4ZM4 49H15V51H4Z"/>
-<path fill="#efb44b" stroke="#69391f" d="M25 2H31V7H25Z"/>
-<path stroke="#e9cf96" stroke-width="1.5" d="M24 4H31M10 6H14M33 5H42"/>
+<g stroke-linejoin="round" stroke-linecap="round">
+ <g fill="url(#shadow)">
+  <ellipse cx="27" cy="64" rx="26" ry="5"/>
+  <ellipse cx="11" cy="63" rx="10.7" ry="3.3"/>
+  <ellipse cx="45" cy="62.4" rx="10" ry="3"/>
+  <ellipse cx="8.6" cy="63.4" rx="5.6" ry="1.7"/>
+  <ellipse cx="46" cy="62.4" rx="5.6" ry="1.7"/>
+ </g>
+
+ <!-- Раскос за опорами и углублённая филёнка под листами. -->
+ <path d="M12 45 40 58 43 57.8 43 62 12 50Z" fill="url(#board)" stroke="#21191c" stroke-width=".8"/>
+ <path d="M12 45 41 58 40 59 12 47Z" fill="url(#plane)"/>
+ <path d="M13 46 28 52.3 14 47.1Z" fill="#ffb360" opacity=".8"/>
+ <path d="M4 5 50 3 52 28 48 31 49 62H42L41 40H13L12 63H5L7 29Z" fill="url(#board)" stroke="#1b1519" stroke-width="1.7"/>
+ <path d="M4 6 8 7 9 29H6ZM26.5 6 29 5 29.5 28 27.1 29ZM48 5 50 4 52 27 48.8 28Z" fill="url(#oak)"/>
+ <path d="M5 8 5.9 9 7.3 26 6.4 28ZM27 8 27.6 8 27.8 24 27 26Z" fill="#d77d3f"/>
+ <path d="M6.4 7 27.1 6.5 27.8 26.4 25.6 28 8.6 28ZM28.7 6.4 49 5.7 49.8 26.9 30.1 27.3Z" fill="#170f16"/>
+ <path d="M6.7 6.6 25.9 6.5 26.7 8.8 26.3 25.9 8.1 26.5ZM28.7 6.6 48 6 48.8 8.3 48.5 25.8 30 26.5Z" fill="url(#board)" stroke="#a35930" stroke-width=".8"/>
+ <path d="M7 7.4 7.9 8 8.5 25.5 7.6 26.7ZM29 7 30 7 30.3 25.9 29.5 26.5Z" fill="#e69a4f"/>
+
+ <!-- Венец с выборкой в дереве и медный корпус лампы. -->
+ <path d="M3.3 6.6 51 4.5 51.8 8.1 5 10.1Z" fill="#160f19" opacity=".68"/>
+ <path d="M2 3 51 1 55 6 3 8Z" fill="url(#lip)" stroke="#24171a" stroke-width="1.1"/>
+ <path d="M2 3 51 1 52.3 2.4 3.2 4.6Z" fill="url(#plane)"/>
+ <path d="M2.5 3.1 51 1.1 45.4 1.9 19 3 9 3.1 3.6 3.9Z" fill="url(#bounce)"/>
+ <path d="M7 5.3 16 4.2 44 3.4 48 4.3 34.2 4 14 5.2 10.5 5.1 12.6 5.8 17.8 5.3 13 6.1 9.8 6.1Z" fill="#361a18"/>
+ <path d="M3 7 9 6.3 16 6.6 43 5.2 53.8 5 53 5.7 18 7 3.3 7.7Z" fill="url(#bounce)"/>
+ <path d="M3 3.1 6.5 3 7.6 4.1 7.4 7.8 4 8.1ZM46.1 1.3 50 1.1 52 2.6 52.1 6.2 48.1 6.4 48 3.4Z" fill="url(#iron)" stroke="#221a20" stroke-width=".5"/>
+ <path d="M3.3 3.4 6.6 3.1 7.4 4 4 4.6ZM46.7 1.5 50 1.4 51.6 2.6 48.2 2.8Z" fill="url(#copper)"/>
+ <g fill="url(#stud)" stroke="#29181b" stroke-width=".38">
+  <circle cx="5.7" cy="5.9" r="1"/><circle cx="49.9" cy="4.3" r="1"/>
+ </g>
+ <path d="M24.1 3.3 25.5 1.9 30.3 1.7 32 3.1 31.7 6.5 30.2 7.8H25.7L24.1 6.6Z" fill="url(#copper)" stroke="#261820" stroke-width=".8"/>
+ <path d="M25.3 3.2 30.4 3 30.1 6.7 25.3 6.8Z" fill="url(#lamp)" stroke="#6b301b" stroke-width=".5"/>
+ <path d="M25.5 2.6 30.3 2.3M26.1 4.2V5.8" fill="none" stroke="#ffe0a2" stroke-width=".6"/>
+
+ <!-- Стойки. Тёплая грань слева, кованые башмаки у земли. -->
+ <path d="M7 32 13.4 33 12 63H5ZM41 33 48 32 49 62H42Z" fill="url(#oak)"/>
+ <path d="M10.8 35 13.5 31 12 63 9.2 62.7ZM45.5 33 48.2 32 49 62 46.5 61.5Z" fill="#281a1c"/>
+ <path d="M6.2 52.3 7 52 6.7 56.3 6 59.8ZM8.1 53.1 9.7 53 9.3 56 8.8 59.5 8.4 56.8ZM43 53 44.2 54 44.8 60 43.8 59.2Z" fill="#ab5f32"/>
+ <path d="M4.6 59.2 9.4 59.6 12.6 58.9 12.4 63 9.3 63.7 4.5 63.1ZM41.7 58.7 46.1 59.2 49.3 58.4 49.6 62 46 62.7 41.8 62Z" fill="url(#iron)" stroke="#211922" stroke-width=".7"/>
+ <path d="M4.7 59.3 9.4 59.6 12.3 59 10 60.2 5 60.5ZM42 58.8 45.9 59.3 49 58.6 46.3 59.8 42 59.7Z" fill="url(#copper)"/>
+ <path d="M5 60.2 6.5 60.4 6 62.9 4.8 62.8ZM42 59.1 43.3 59.4 43.2 61.8 42 61.7Z" fill="#bf7341"/>
+ <path d="M7 34 47.7 31.7 48.2 38.2 14 40 6.5 44Z" fill="#1e141a" opacity=".8"/>
+ <path d="M11 37 44.4 35.6 42 38.9 13 40Z" fill="#713a26"/>
+ <path d="M14 37.5 35 36.2 31 37.7 17.3 38.4Z" fill="#b46434"/>
+
+ <!-- На столешнице — светлая фаска и тёмный паз под ней. -->
+ <path d="M1 28 52 26 55 32 4 36Z" fill="url(#lip)" stroke="#21151b" stroke-width="1.15"/>
+ <path d="M1 28 52 26 54.2 28.5 3.2 31.8Z" fill="url(#plane)"/>
+ <path d="M1.6 28.2 39 26.6 31 27.6 12.1 28.1 9 28.8 2.4 29.2Z" fill="url(#bounce)"/>
+ <path d="M6 29.6 13 28.7 20 29 28 28.7 30 28.2 49 27.1 42 27.9 35 28 30 29 18 29.6 13 29.1ZM18 30.2 24 29.8 27 30 20 30.5Z" fill="#602d21" opacity=".8"/>
+ <path d="M3 31.1 13 30.6 18 30.8 21.3 30 53.7 28.1 54.3 29.2 3.2 32.5Z" fill="url(#bounce)"/>
+ <path d="M3.3 32.7 20 31.7 28 31.8 51.4 29.4 51 30.7 37 31.3 17 33.3 10.1 33.2 6.9 33.8Z" fill="#401f1c"/>
+ <path d="M3.9 34.7 12.7 34.2 18.5 33.5 33.8 32.8 28 33.7 4.1 35.8Z" fill="url(#bounce)"/>
+ <path d="M4 28 8 27.7 10.7 30.8 10.4 35.7 7 36.1 6.8 31.6ZM45.4 26.3 49 26.1 51.7 28.6 51.6 32.6 48 33 48 29Z" fill="url(#iron)" stroke="#221621" stroke-width=".65"/>
+ <path d="M4.8 28.1 7.7 28 10 30.6 7.4 31.1ZM46.2 26.4 48.8 26.3 51 28.4 48.6 28.6Z" fill="url(#copper)"/>
+ <path d="M6.9 31.6 9.9 31.2M48 29.1 51.3 28.9" fill="none" stroke="#f4b76b" stroke-width=".64"/>
+ <g fill="url(#stud)" stroke="#23171b" stroke-width=".35">
+  <circle cx="8.6" cy="33.5" r="1.05"/><circle cx="49.8" cy="30.6" r="1"/>
+ </g>
+
+ <!-- Подшипник за маховиком, направляющая ползуна открыта вправо. -->
+ <path d="M29 34 39 33 41 45Q39 53 34 53 28 51 28 46Z" fill="url(#iron)" stroke="#18131b"/>
+ <circle cx="35" cy="46" r="5.6" fill="url(#copper)"/>
+ <ellipse cx="9.5" cy="54.2" rx="4.3" ry="3.1" fill="url(#shadow)"/>
+ <path d="M2 38 15.6 37.8 17.2 39.2 17 53 15.7 54 3 54 1.8 52.9Z" fill="url(#iron)" stroke="#1b151d" stroke-width="1"/>
+ <path d="M2.1 38.4 4 40 3.9 52.1 2.2 52.8Z" fill="#a6643c"/>
+ <path d="M2.7 42 5 42 17 39.3V51.7L5 48.1H2.7Z" fill="#18151d"/>
+ <path d="M3 42.4 6 42.3 17 39.8 17 40.4 6 43 3 43.4ZM3 47.1 5 47.1 17 50.7 17 51.2 5 47.8 3 47.8Z" fill="#57433d"/>
+ <path d="M2.4 39.3 15.5 37.9 16.9 39.1 5 41.9H2.4ZM2.5 48.3H5L17 51.8V53L15.5 53.4 2.5 51.6Z" fill="url(#copper)" stroke="#44221b" stroke-width=".46"/>
+ <path d="M2.7 39.6 14.6 38.3M2.8 48.6 5 48.6 12 50.7" fill="none" stroke="#ffcb7c" stroke-width=".55"/>
+ <path d="M4.1 52.4 11 53.4H4.2Z" fill="#161420"/>
+ <g fill="url(#stud)" stroke="#462016" stroke-width=".44">
+  <circle cx="4.3" cy="40.7" r=".87"/><circle cx="13.2" cy="39.1" r=".57"/>
+  <circle cx="4.2" cy="50.1" r=".88"/><circle cx="13.2" cy="52.1" r=".71"/>
+ </g>
+</g>
 </svg>

@@ -80,6 +80,7 @@ func _run() -> void:
 	for width in [740,1280]:
 		for zoom in [1.0,1.25]:
 			await _resize(width,zoom)
+			if not _inventory(): return
 			if not await _page_choice(KEY_END,KEY_PAGEUP): return
 			if not await _page_choice(KEY_HOME,KEY_PAGEDOWN): return
 			if not await _mouse_scroll() or not await _rapid_keys(): return

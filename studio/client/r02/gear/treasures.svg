@@ -1,0 +1,474 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="1760" viewBox="0 0 768 1056" stroke-linejoin="round">
+<!-- Шаг 96. Металл наследует fill, вставки и эмаль — color. Строки в порядке мест снаряжения. -->
+<defs>
+  <linearGradient id="gold" x2=".3" y2="1"><stop stop-color="#fffad4"/><stop offset=".26" stop-color="#d6a553"/><stop offset=".48" stop-color="#875432"/><stop offset=".65" stop-color="#ffe7a4"/><stop offset="1" stop-color="#a56c38"/></linearGradient>
+  <linearGradient id="silver" x2=".2" y2="1"><stop stop-color="#fff"/><stop offset=".5" stop-color="#91a2ae"/><stop offset="1" stop-color="#55646f"/></linearGradient>
+  <linearGradient id="iron" x2="1" y2=".21"><stop stop-color="#455971"/><stop offset=".18" stop-color="#e0e9f2"/><stop offset=".46" stop-color="#738a9f"/><stop offset=".58" stop-color="#364a5a"/><stop offset=".84" stop-color="#b6cfde"/><stop offset="1" stop-color="#425874"/></linearGradient>
+  <linearGradient id="stone" x2=".7" y2="1"><stop stop-color="#fff"/><stop offset=".31" stop-color="#ffeac1"/><stop offset=".74" stop-color="#737a82"/><stop offset="1" stop-color="#163046"/></linearGradient>
+  <linearGradient id="enamel" x2=".3" y2="1"><stop stop-color="#111223" stop-opacity=".8"/><stop offset=".56" stop-color="#080715" stop-opacity=".69"/><stop offset="1" stop-color="#061224" stop-opacity=".85"/></linearGradient>
+  <linearGradient id="leather" x2="1" y2=".2"><stop stop-color="#663225"/><stop offset=".34" stop-color="#b66a36"/><stop offset=".77" stop-color="#74352a"/><stop offset="1" stop-color="#341a20"/></linearGradient>
+  <linearGradient id="fur" x2=".4" y2="1"><stop stop-color="#fff6d8"/><stop offset=".5" stop-color="#efc68b"/><stop offset="1" stop-color="#976044"/></linearGradient>
+  <filter id="soft" x="-4%" y="-15%" width="108%" height="130%"><feGaussianBlur stdDeviation="1.25"/></filter>
+  <g id="jewel">
+    <path d="M-9 -1L0 -12L9 -1L0 12Z" fill="currentColor" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-7 -1L0 -10L0 -2Z" fill="#fffbe7"/>
+    <path d="M0 10L0 -2H8Z" fill="#071829" opacity=".75"/>
+  </g>
+  <g id="pommel">
+    <path d="M-4 9H4L3 25L6 30L0 35L-6 30L-3 25Z" fill="url(#gold)" stroke="#ffdfa1"/>
+    <path d="M-3 16L4 13M-3 21L4 18M-3 26L4 23" fill="none" stroke="#332539" stroke-width="2"/>
+  </g>
+  <g id="wings">
+    <path d="M-3 5L-14 3L-21 -4L-18 9L-4 13H4L18 9L21 -4L14 3L3 5Z" fill="url(#gold)" stroke="#ffd99e"/>
+    <path d="M0 -1L8 9L0 18L-8 9Z" fill="currentColor" stroke="#162733" stroke-width="2"/>
+    <path d="M-5 8L0 2V8Z" fill="#ffffea"/>
+    <path d="M0 15V9H5Z" fill="#132d46" opacity=".64"/>
+  </g>
+  <g id="blade" transform="rotate(39)">
+    <path d="M-6 10L-5 -22L0 -36L5 -22L6 10Z" stroke="#fff1cd"/>
+    <path d="M-3 10L0 -24L3 10Z" fill="#193346"/>
+    <path d="M-1 6L0 -21L1 6Z" fill="currentColor"/>
+    <use xlink:href="#pommel"/>
+    <use xlink:href="#wings"/>
+  </g>
+  <g id="broad" transform="rotate(39)">
+    <path d="M-7 12L-11 -18L-4 -28L0 -36L4 -28L11 -18L7 12Z" stroke="#fff1cd"/>
+    <path d="M-3 10L0 -24L3 10Z" fill="#193346"/>
+    <path d="M-1 6L0 -21L1 6Z" fill="currentColor"/>
+    <use xlink:href="#pommel"/>
+    <use xlink:href="#wings"/>
+  </g>
+  <g id="curve" transform="rotate(39)">
+    <path d="M-6 11Q-14 -14 9 -34Q6 -12 8 8Z" stroke="#fff1cd"/>
+    <path d="M-3 10L0 -24L3 10Z" fill="#193346"/>
+    <path d="M-1 6L0 -21L1 6Z" fill="currentColor"/>
+    <use xlink:href="#pommel"/>
+    <use xlink:href="#wings"/>
+  </g>
+  <g id="spear" transform="rotate(39)">
+    <path d="M-6 11L-6 -19L-13 -23L-6 -30L0 -34L6 -30L13 -23L6 -19L6 11Z" stroke="#fff1cd"/>
+    <path d="M-3 10L0 -24L3 10Z" fill="#193346"/>
+    <path d="M-1 6L0 -21L1 6Z" fill="currentColor"/>
+    <use xlink:href="#pommel"/>
+    <use xlink:href="#wings"/>
+  </g>
+  <g id="chest">
+    <path d="M-30 -18L-14 -29Q0 -20 14 -29L30 -18L21 5L17 24L0 32L-17 24L-21 5Z" fill="currentColor"/>
+    <path d="M-30 -18L-14 -29Q0 -20 14 -29L30 -18L21 5L17 24L0 32L-17 24L-21 5Z" fill="url(#enamel)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-30 -20L-12 -29L-8 -21L-28 -10L-34 -11ZM30 -20L12 -29L8 -21L28 -10L34 -11Z" stroke="#fff1bc"/>
+    <path d="M-23 -12L-8 -20L0 -14L8 -20L23 -12L18 1L0 14L-18 1Z" fill="url(#stone)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-17 5L0 15L17 5V12L0 23L-17 12ZM-16 17L0 25L16 17V23L0 31L-16 23Z"/>
+    <path d="M-14 -12L0 -7L14 -12L0 7Z" fill="currentColor"/>
+    <path d="M-14 -12L0 -7L14 -12L0 7Z" fill="url(#enamel)"/>
+    <path d="M0 -16L5 -7L0 4L-5 -7Z" fill="#ffe5ab"/>
+  </g>
+  <g id="glove" transform="scale(.97) rotate(25)">
+    <path d="M-20 1L-14 -6V-21L-9 -27L-5 -24L-4 -32L3 -32L5 -27L12 -30L15 -24L21 -24L22 -8L13 7L16 24L-18 31L-15 10L-26 -2L-25 -14L-19 -15L-15 -9Z" stroke="#ffe199"/>
+    <path d="M-6 -22V-11M4 -25V-13M13 -23V-11M-15 -16L19 -15M-15 -8L19 -7" fill="none" stroke="#11354a" stroke-width="2"/>
+    <path d="M-16 -5L-1 -11L17 -6L11 7L-11 10Z" fill="currentColor"/>
+    <path d="M-16 -5L-1 -11L17 -6L11 7L-11 10Z" fill="url(#enamel)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-13 8L14 3L20 26L-18 33Z" fill="url(#stone)" stroke="#ffdfa0"/>
+    <path d="M-14 12L14 7M-16 27L18 20" fill="none" stroke="url(#gold)" stroke-width="4"/>
+    <path d="M0 -8L7 -1L0 6L-7 -1Z" fill="currentColor"/>
+  </g>
+  <g id="boot" transform="scale(.93) rotate(-16)">
+    <path d="M-23 -29L11 -26L8 -6L13 11L26 19L25 26L-16 26L-23 21L-19 2Z" fill="currentColor"/>
+    <path d="M-23 -29L11 -26L8 -6L13 11L26 19L25 26L-16 26L-23 21L-19 2Z" fill="url(#enamel)" stroke="#f1ca86" stroke-width="2"/>
+    <path d="M-26 -29L15 -31L10 -19L-24 -16ZM-21 -9L10 -15L11 -8L-19 -1Z" stroke="#ffe9a7"/>
+    <path d="M-13 -15L4 -17L1 5L14 14L-7 11Z" fill="url(#stone)"/>
+    <path d="M-25 16L-14 20L7 17L18 11L31 21L27 27L-7 26L-21 30Z" stroke="#ffe8b7"/>
+    <path d="M-20 2L-6 7L-13 18L-21 13Z" fill="url(#gold)"/>
+  </g>
+  <g id="helm">
+    <path d="M-25 16L-25 -7Q-20 -32 3 -30Q25 -26 26 -6L22 24L3 32L-9 13Z" stroke="#ffe6af"/>
+    <path d="M-26 -5L-9 -11L11 -6L25 -13L24 0L10 6L-23 4Z" fill="#111922" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-14 3L-2 10L21 2L19 23L3 31L-8 22Z" fill="currentColor"/>
+    <path d="M-14 3L-2 10L21 2L19 23L3 31L-8 22Z" fill="url(#enamel)" stroke="url(#gold)"/>
+    <path d="M-4 12L-1 23M4 13L6 25M11 11L13 21" fill="none" stroke="url(#silver)" stroke-width="2"/>
+    <path d="M-4 -28L2 -35L11 -27L8 -10L3 0L0 -12Z" fill="url(#gold)"/>
+    <path d="M-4 -4L13 -1L19 -5" fill="none" stroke="currentColor" stroke-width="2"/>
+    <use xlink:href="#jewel" transform="translate(3 -18) scale(0.54)"/>
+  </g>
+  <g id="belt" transform="rotate(-16)">
+    <path d="M-32 -11Q-19 -28 0 -25Q34 -24 32 -9V13Q4 35 -32 13Z" fill="currentColor"/>
+    <path d="M-32 -11Q-19 -28 0 -25Q34 -24 32 -9V13Q4 35 -32 13Z" fill="url(#enamel)" stroke="#ffe6af"/>
+    <path d="M-30 -9Q0 -30 30 -9Q0 5 -30 -9Z" fill="#111922" stroke="url(#gold)" stroke-width="3"/>
+    <path d="M-31 -5Q0 10 31 -5M-31 10Q0 31 31 10" fill="none" stroke="url(#gold)" stroke-width="3"/>
+    <path d="M-14 -7H13L15 10L0 24L-14 13Z" stroke="url(#gold)" stroke-width="2"/>
+    <use xlink:href="#jewel" transform="translate(0 7) scale(0.96)"/>
+    <circle cx="22" cy="4" r="2" fill="#ffe6af"/>
+    <circle cx="-22" cy="4" r="2" fill="#ffe6af"/>
+  </g>
+  <g id="mantle">
+    <path d="M-13 -29L-26 -19L-16 -7Q-17 16 -34 26L-6 23L11 32L20 26L32 29Q23 3 19 -15L8 -30Z" fill="currentColor"/>
+    <path d="M-13 -29L-26 -19L-16 -7Q-17 16 -34 26L-6 23L11 32L20 26L32 29Q23 3 19 -15L8 -30Z" fill="url(#enamel)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-8 -25L-5 -2L-18 17L-6 15L5 23L10 -8L24 20L19 -10L7 -25Z" fill="currentColor"/>
+    <path d="M-22 -19L-12 -33L10 -32L20 -19Q7 1 -22 -19Z" stroke="#ffe6af"/>
+    <path d="M-16 -25Q-5 -12 13 -25Q-3 -31 -16 -25Z" fill="#111922"/>
+    <use xlink:href="#jewel" transform="translate(0 -13) scale(0.7)"/>
+    <path d="M-30 21L-10 19L10 29L20 22L29 25" fill="none" stroke="url(#gold)" stroke-width="2"/>
+  </g>
+  <g id="pendant">
+    <path d="M-26 -29Q-17 2 0 3Q19 2 26 -29" fill="none" stroke="url(#gold)" stroke-width="4"/>
+    <path d="M-18 -29Q-8 -2 0 -1Q13 -6 20 -29" fill="none" stroke="url(#silver)" stroke-width="1.5"/>
+    <circle cx="0" cy="-1" r="6" fill="currentColor"/>
+    <circle cx="0" cy="-1" r="6" fill="url(#enamel)" stroke="#ffe6af" stroke-width="2"/>
+    <path d="M0 -4L20 11L0 34L-19 12Z" stroke="url(#gold)" stroke-width="2"/>
+    <use xlink:href="#jewel" transform="translate(0 13) scale(1.45)"/>
+    <circle cx="-20" cy="-14" r="4" fill="currentColor" stroke="url(#gold)" stroke-width="2"/>
+    <circle cx="21" cy="-14" r="4" fill="currentColor" stroke="url(#gold)" stroke-width="2"/>
+  </g>
+  <g id="shield">
+    <path d="M0 -33L28 -20L23 10Q16 27 0 34Q-20 23 -24 10L-29 -20Z" stroke="#ffe6af"/>
+    <path d="M0 -27L22 -17L18 9L0 27L-18 9L-22 -17Z" fill="currentColor"/>
+    <path d="M0 -27L22 -17L18 9L0 27L-18 9L-22 -17Z" fill="url(#enamel)" stroke="url(#gold)" stroke-width="3"/>
+    <path d="M-18 -12L-4 -7L0 -23L5 -7L18 -12L4 5L0 23L-6 5Z" fill="url(#gold)"/>
+    <use xlink:href="#jewel" transform="translate(0 -2) scale(0.94)"/>
+  </g>
+  <g id="bracer" transform="rotate(33)">
+    <path d="M-22 -23L0 -32L21 -23L13 24L0 33L-13 25Z" fill="currentColor"/>
+    <path d="M-22 -23L0 -32L21 -23L13 24L0 33L-13 25Z" fill="url(#enamel)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-19 -15L0 -22L19 -15L16 -7L0 -14L-16 -7ZM-14 13L0 8L15 14L12 24L0 29L-13 24Z" stroke="#ffe6af"/>
+    <path d="M-6 -19L0 -27L6 -19L4 17L0 22L-4 17Z" fill="url(#gold)"/>
+    <use xlink:href="#jewel" transform="translate(0 0) scale(1)"/>
+  </g>
+  <g id="shoulder">
+    <path d="M-32 19L-24 -15Q-10 -29 17 -18L31 -9L32 7L17 4L11 20L-6 31Z" fill="currentColor"/>
+    <path d="M-32 19L-24 -15Q-10 -29 17 -18L31 -9L32 7L17 4L11 20L-6 31Z" fill="url(#enamel)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-33 10L-30 -12Q-21 -31 4 -26L32 -11L21 -3L1 -8L-11 13Z" stroke="#ffe6af"/>
+    <path d="M-27 4L-20 -14L-5 -19L10 -17L-5 -9L-14 6Z" fill="currentColor"/>
+    <path d="M-27 4L-20 -14L-5 -19L10 -17L-5 -9L-14 6Z" fill="url(#enamel)"/>
+    <path d="M-31 13L-7 21L15 7M-22 21L-5 28L9 22" fill="none" stroke="url(#gold)" stroke-width="3"/>
+    <use xlink:href="#jewel" transform="translate(-13 -7) scale(0.88)"/>
+  </g>
+  <g id="brooch">
+    <path d="M-3 -10L-32 -23L-26 -5L-15 4L-27 4L-14 16L-4 9L0 33L6 10L15 15L29 4L15 4L27 -6L33 -24L5 -11L0 -29Z" fill="url(#gold)" stroke="#ffe6af"/>
+    <path d="M-28 -17L-5 -5L-10 1L-20 -4ZM29 -18L8 -6L11 0L22 -4Z" fill="currentColor"/>
+    <path d="M-28 -17L-5 -5L-10 1L-20 -4ZM29 -18L8 -6L11 0L22 -4Z" fill="url(#enamel)"/>
+    <circle cx="0" cy="0" r="14" stroke="#ffe6af"/>
+    <use xlink:href="#jewel" transform="translate(0 0) scale(1)"/>
+  </g>
+  <g id="ring" transform="rotate(-27)">
+    <circle cx="0" cy="7" r="21" fill="none" stroke="url(#gold)" stroke-width="8"/>
+    <circle cx="0" cy="7" r="17" fill="none" stroke="#ffe6af"/>
+    <path d="M-23 -7L-17 -23L0 -33L16 -23L21 -6L11 0L0 -6L-14 1Z" stroke="#ffe6af"/>
+    <use xlink:href="#jewel" transform="translate(0 -16) scale(1.44)"/>
+    <circle cx="-15" cy="-11" r="3" fill="currentColor" stroke="url(#gold)"/>
+    <circle cx="15" cy="-11" r="3" fill="currentColor" stroke="url(#gold)"/>
+  </g>
+  <g id="seal">
+    <path d="M-17 10L-22 33L-12 28L-4 35L1 11L12 33L18 23L29 27L17 0Z" fill="currentColor"/>
+    <path d="M-17 10L-22 33L-12 28L-4 35L1 11L12 33L18 23L29 27L17 0Z" fill="url(#enamel)" stroke="url(#gold)" stroke-width="2"/>
+    <g transform="translate(0 -7) scale(.93)">
+    <circle cx="0" cy="0" r="26" fill="currentColor"/>
+    <circle cx="0" cy="0" r="26" fill="url(#enamel)" stroke="url(#gold)" stroke-width="2"/>
+    <circle cx="0" cy="0" r="21" fill="url(#stone)" stroke="currentColor"/>
+    <path d="M0 -19L6 -8L17 -6L10 4L13 15L0 10L-12 15L-9 3L-18 -5L-5 -8Z" fill="currentColor"/>
+    <path d="M0 -19L6 -8L17 -6L10 4L13 15L0 10L-12 15L-9 3L-18 -5L-5 -8Z" fill="url(#enamel)" stroke="url(#gold)" stroke-width="2"/>
+    <use xlink:href="#jewel" transform="translate(0 0) scale(0.7)"/>
+    </g>
+  </g>
+  <g id="relic">
+    <path d="M-24 -14L0 -34L22 -14L19 24L0 33L-22 25Z" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-14 -13L0 -25L13 -11V18L0 26L-14 18Z" fill="currentColor"/>
+    <path d="M-14 -13L0 -25L13 -11V18L0 26L-14 18Z" fill="url(#enamel)" stroke="#ffe6af"/>
+    <path d="M-26 -16L-20 16L-7 23L-19 22L-28 15ZM26 -17L25 16L18 22L7 22L19 15Z" fill="url(#gold)"/>
+    <use xlink:href="#jewel" transform="translate(0 -1) scale(1.44)"/>
+    <path d="M-21 -6L-12 -10M-22 11L-12 16M14 -10L21 -7M13 16L20 11" fill="none" stroke="url(#gold)" stroke-width="4"/>
+  </g>
+  <!-- Отдельные профили клинков. Дужка и насечка остаются видны на малой плитке. -->
+  <g id="grip">
+    <path d="M-3.5 8H3.5L3 28H-3Z" fill="url(#leather)" stroke="#c89560"/>
+    <path d="M-3 15L3 12M-3 20L3 17M-3 25L3 22" fill="none" stroke="url(#gold)" stroke-width="2"/>
+  </g>
+  <g id="cross">
+    <path d="M-21 4L-8 5L0 3L8 5L21 4L20 11L7 9L0 12L-7 9L-20 11Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-18 6H17" fill="none" stroke="#fff6d8" stroke-width="1.3"/>
+    <use xlink:href="#jewel" transform="translate(0 7) scale(0.72)"/>
+  </g>
+  <g id="a" transform="rotate(39)">
+    <path d="M-4 5H4L5 27L0 33L-5 27Z" fill="url(#leather)" stroke="#ffedbd"/>
+    <path d="M-4 18L4 13V22L-4 25Z" fill="#4a2121"/>
+    <path d="M-5 26H5" fill="none" stroke="url(#gold)" stroke-width="4"/>
+    <path d="M-6 10L-6 -19L0 -29L6 -19L6 10Z" fill="url(#iron)" stroke="#f5fbfb"/>
+    <path d="M0 -26L5 -18L5 9H0Z" fill="#172e44"/>
+    <path d="M-4 3V-18L0 -27" fill="none" stroke="#f5fbfb" stroke-width="1.7"/>
+    <path d="M-20 -6H-13V3L0 7L13 3V-6H20V9L6 15H-6L-20 9Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-17 -2H-15V5L0 10L15 5V-2H17V7L0 14L-17 7Z" fill="#13394c"/>
+    <use xlink:href="#jewel" transform="translate(0 10) scale(0.64)"/>
+  </g>
+  <g id="b" transform="rotate(39)">
+    <use xlink:href="#grip"/>
+    <path d="M-4.8 7L-4.4 -17L0 -38L4.4 -17L4.8 7Z" fill="url(#iron)" stroke="#f5fbfb"/>
+    <path d="M0 -32L3.5 -17L3.5 6H0Z" fill="#172e44"/>
+    <path d="M-3.8 5L-3.6 -16L0 -34" fill="none" stroke="#f5fbfb" stroke-width="1.6"/>
+    <path d="M0 -19V4" fill="none" stroke="currentColor" stroke-width="1.45"/>
+    <use xlink:href="#cross"/>
+    <path d="M-5 30L-3 26H3L5 30L3 35H-3Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-3 30L0 28L3 30L0 33Z" fill="currentColor"/>
+  </g>
+  <g id="c" transform="rotate(39)">
+    <use xlink:href="#grip"/>
+    <path d="M-10 6L-10 -28L0 -36L10 -20V7Z" fill="url(#iron)" stroke="#f5fbfb"/>
+    <path d="M0 -33L8 -19L8 4H0Z" fill="#172e44"/>
+    <path d="M-9 4V-27L0 -35L-6 -26L-6 3Z" fill="#f5fbfb"/>
+    <path d="M1 -23L6 -18V3" fill="none" stroke="currentColor" stroke-width="1.65"/>
+    <path d="M-9 -11L0 -5L9 -11V-5L0 1L-9 -5Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <use xlink:href="#cross"/>
+    <path d="M-6 31L-3 26H3L6 31L3 35H-3Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-3 30L0 28L3 30L0 33Z" fill="currentColor"/>
+  </g>
+  <g id="d" transform="rotate(39)">
+    <path d="M-10 6L-3 5L3 27L0 32L-5 29Z" fill="url(#leather)" stroke="#ffedbd"/>
+    <path d="M-6 16L-1 13M-5 21L0 18M-4 26L2 23" fill="none" stroke="url(#gold)" stroke-width="2.4"/>
+    <path d="M-11 7Q5 -19 -5 -36Q14 -24 9 -9Q8 -1 -2 8Z" fill="url(#iron)" stroke="#f5fbfb"/>
+    <path d="M-10 6Q5 -17 -3 -33Q9 -14 -5 7Z" fill="#172e44"/>
+    <path d="M-4 -35Q14 -24 8 -8L1 3Q10 -15 -4 -35Z" fill="#f5fbfb"/>
+    <path d="M-6 6Q8 -16 0 -29" fill="none" stroke="#172e44" stroke-width="4.2"/>
+    <path d="M-6 6Q8 -16 0 -29" fill="none" stroke="#65d9ce" stroke-width="1.9"/>
+    <path d="M-20 1L5 1Q20 -1 19 13Q18 22 3 26L-2 24Q14 19 13 12Q12 5 1 7L-13 9Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-16 3H4Q17 2 16 13" fill="none" stroke="#fff6d8" stroke-width="1.4"/>
+    <path d="M-5 26L3 23L11 29L4 28L0 33Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <use xlink:href="#jewel" transform="translate(-9 5) scale(0.79)"/>
+  </g>
+  <g id="e" transform="rotate(39)">
+    <use xlink:href="#grip"/>
+    <path d="M-11 -34L12 -24L12 -8L4 -9L4 6H-5L-11 -6Z" fill="url(#iron)" stroke="#f5fbfb"/>
+    <path d="M-10 -32L3 -21V5H-3L-9 -6Z" fill="url(#silver)"/>
+    <path d="M0 -23L10 -22V-10L2 -12V2H0Z" fill="#172e44"/>
+    <path d="M-6 2L-9 -6V-30" fill="none" stroke="#f5fbfb" stroke-width="2"/>
+    <path d="M1 -19L9 -20L5 -14L1 -13Z" fill="currentColor"/>
+    <path d="M-6 -1H4" fill="none" stroke="#172e44" stroke-width="2.4"/>
+    <path d="M-12 3H13L11 10L0 12L-11 10Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <use xlink:href="#jewel" transform="translate(0 7) scale(0.65)"/>
+    <path d="M-6 25H6L5 33H-5Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-7 25H7" fill="none" stroke="#f5fbfb" stroke-width="2"/>
+  </g>
+  <g id="measure">
+    <path d="M-8 5V-31L-5 -34H5L8 -31V5Z" fill="url(#iron)" stroke="#f5fbfb"/>
+    <path d="M3 -33H5L7 -31V4H3Z" fill="#172e44"/>
+    <path d="M-6 2V-30L-4 -32H3" fill="none" stroke="#f5fbfb" stroke-width="1.6"/>
+  </g>
+  <g id="f" transform="rotate(39)">
+    <use xlink:href="#grip"/>
+    <use xlink:href="#measure"/>
+    <path d="M-7 -26H7M-7 -17H7M-7 -8H7" fill="none" stroke="#172e44" stroke-width="4.5"/>
+    <path d="M-6 -24H6M-6 -15H6M-6 -6H6" fill="none" stroke="#f5fbfb" stroke-width="1.6"/>
+    <use xlink:href="#cross"/>
+    <path d="M-10 26H10V33H-10Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-5 25H5" fill="none" stroke="#f5fbfb" stroke-width="3"/>
+  </g>
+  <g id="g" transform="rotate(39)">
+    <use xlink:href="#grip"/>
+    <use xlink:href="#measure"/>
+    <path d="M-5 -30H5V-8L0 -2L-5 -8Z" fill="#172e44"/>
+    <path d="M0 -26V-11" fill="none" stroke="#f5fbfb" stroke-width="2.3"/>
+    <path d="M-4 -10L0 -5L4 -10Z" fill="currentColor"/>
+    <use xlink:href="#cross"/>
+    <path d="M-10 19H10V34H-10Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-10 27L10 24V32H-10Z" fill="url(#leather)"/>
+    <path d="M-6 18H6" fill="none" stroke="#f5fbfb" stroke-width="2.4"/>
+  </g>
+  <!-- Кожаные петли, кольчужные ряды, гребень, чеканка и отвороты. -->
+  <g id="coat">
+    <path d="M14 -12H27L30 -8V-1L27 2H15V-2H26V-8H14ZM14 7H27L30 10V18L27 21H14V17H26V11H14Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-26 -13L-12 -22H10L21 -15L18 -8V22L0 31L-3 21L-19 26V-5L-26 -7Z" fill="url(#leather)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-1 -11L18 -10V22L0 29L-3 19Z" fill="#13394c"/>
+    <path d="M-18 -14H17L14 -2L-15 0Z" fill="url(#iron)" stroke="#ffedbd"/>
+    <path d="M-17 21L-3 16L0 26L17 19" fill="none" stroke="url(#gold)" stroke-width="2.5"/>
+    <path d="M-17 9L17 5V11L-17 15Z" fill="url(#gold)" stroke="#8e5e30"/>
+    <path d="M-4 -10L-2 16" fill="none" stroke="#553729" stroke-width="4"/>
+    <path d="M-14 -6L-6 -2L17 -13" fill="none" stroke="#ffedbd" stroke-width="2.1"/>
+    <use xlink:href="#jewel" transform="translate(0 10) scale(0.6)"/>
+  </g>
+  <g id="h">
+    <use xlink:href="#coat"/>
+    <path d="M-19 -22L-14 -32L-7 -27L7 -27L14 -32L19 -20L10 -12L0 -8L-11 -13Z" fill="url(#fur)" stroke="#ffedbd"/>
+    <path d="M-19 -22L-14 -32L-7 -27L7 -27L14 -32L19 -20L10 -17L6 -20L0 -14L-7 -19L-12 -16Z" fill="#fff2c9"/>
+    <path d="M-12 -26L-1 -22L12 -26L6 -19L-5 -19Z" fill="#683829"/>
+    <path d="M-14 -13L-7 -8L0 -6L10 -10" fill="none" stroke="url(#gold)" stroke-width="2.4"/>
+    <use xlink:href="#jewel" transform="translate(-11 -4) scale(0.42)"/>
+  </g>
+  <g id="i">
+    <use xlink:href="#coat"/>
+    <path d="M-26 -23H-11L-8 -7L-26 -3Z" fill="url(#leather)" stroke="url(#gold)"/>
+    <path d="M-26 -10L-10 -14M-23 -4L-17 -6" fill="none" stroke="#ffedbd" stroke-width="2.3"/>
+    <path d="M-16 -29H16L14 -15L0 -10L-14 -15Z" fill="url(#leather)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M-14 -27H14L11 -22H-12Z" fill="#432833"/>
+    <path d="M-16 -6H15V13L0 21L-16 15Z" fill="#172e44" stroke="url(#gold)"/>
+    <path d="M-15 -4l5 5 5 -5 5 5 5 -5 5 5 5 -5M-15 4l5 5 5 -5 5 5 5 -5 5 5 5 -5M-15 12l5 4 5 -4 5 5 5 -5 5 3 5 -4" fill="none" stroke="url(#iron)" stroke-width="3.8"/>
+    <path d="M-14 -5l4 4 5 -4 5 4 5 -4 5 4 4 -4M-14 3l4 4 5 -4 5 4 5 -4 5 4 4 -4" fill="none" stroke="#f5fbfb" stroke-width="1.2"/>
+  </g>
+  <g id="cuff">
+    <path d="M-12 -20L18 -20L16 0L10 14H-12L-17 6L-29 -6V-14L-24 -17L-13 -6Z" fill="url(#leather)" stroke="#ffedbd"/>
+    <path d="M-13 10H12L18 29H-19Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-12 15H11L15 26H-15Z" fill="#13394c"/>
+    <path d="M-13 12H12" fill="none" stroke="#fff6d8" stroke-width="2.4"/>
+    <use xlink:href="#jewel" transform="translate(-8 21) scale(0.34)"/>
+    <use xlink:href="#jewel" transform="translate(8 21) scale(0.34)"/>
+  </g>
+  <g id="j" transform="rotate(21)">
+    <use xlink:href="#cuff"/>
+    <path d="M-12 -21L-8 -29L-3 -23L2 -34L7 -23L13 -30L19 -21V-14H-12Z" fill="url(#iron)" stroke="#f5fbfb"/>
+    <path d="M-12 -15H18" fill="none" stroke="url(#gold)" stroke-width="3.4"/>
+    <path d="M-12 -12H17L13 1L2 10L-10 3Z" fill="#172e44" stroke="url(#gold)" stroke-width="1.7"/>
+    <path d="M-10 -11H-5L-6 0L-10 3ZM-2 -11H4L3 4L-2 8ZM7 -11H14L10 1L6 4Z" fill="url(#iron)" stroke="#f5fbfb"/>
+    <use xlink:href="#jewel" transform="translate(1 -16) scale(0.46)"/>
+  </g>
+  <g id="k" transform="rotate(21)">
+    <use xlink:href="#cuff"/>
+    <path d="M-13 -22L-8 -28H13L19 -22V-14H-13Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-13 -19L18 -20" fill="none" stroke="#8a4622" stroke-width="3"/>
+    <path d="M-10 -13H17L14 0L2 9L-8 3Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-8 -11L1 -5L2 7L-7 2Z" fill="#d58d41"/>
+    <path d="M-6 -4L2 -11L10 -4L2 4Z" fill="#713320" stroke="#ffedbd"/>
+    <circle cx="2" cy="-4" r="3.9" fill="url(#gold)" stroke="#ffedbd"/>
+  </g>
+  <g id="sole">
+    <path d="M13 -18H25L28 -14L26 -2H14V-6H22L23 -14H13Z" fill="url(#gold)" stroke="#ffedbd"/>
+    <path d="M-9 -18L16 -22L15 4L19 13V24H6L5 15H-4L-8 23H-21L-29 17L-30 8L-20 11L-7 3Z" fill="url(#leather)" stroke="#ffedbd"/>
+    <path d="M6 -18L16 -18L15 4L19 13L7 13L1 8Z" fill="#13394c"/>
+    <path d="M-29 8L-20 11L-7 3L3 5L-17 16L-26 14Z" fill="url(#gold)"/>
+    <path d="M-7 -4L15 3" fill="none" stroke="url(#gold)" stroke-width="5"/>
+    <use xlink:href="#jewel" transform="translate(7 0) scale(0.52)"/>
+    <path d="M-29 15L-21 20H-9L-5 12H6" fill="none" stroke="#ffedbd" stroke-width="1.7"/>
+    <path d="M6 17L19 16V24H6Z" fill="url(#iron)" stroke="#f5fbfb"/>
+  </g>
+  <g id="l" transform="rotate(12)">
+    <use xlink:href="#sole"/>
+    <path d="M-11 -24L15 -30V-16L-9 -11Z" fill="url(#iron)" stroke="#ffedbd"/>
+    <path d="M-10 -23L15 -29L10 -23L-6 -19Z" fill="#13394c"/>
+    <path d="M-10 -24L15 -30" fill="none" stroke="url(#gold)" stroke-width="2.6"/>
+    <path d="M-30 8L-18 11L-14 16L-24 18L-29 14Z" fill="url(#iron)" stroke="#f5fbfb"/>
+    <path d="M-9 -11L9 -13L15 -16" fill="none" stroke="url(#gold)" stroke-width="3"/>
+  </g>
+  <g id="m" transform="rotate(12)">
+    <use xlink:href="#sole"/>
+    <path d="M-16 -14V-21L-13 -26L-5 -28L0 -24L5 -30L13 -32L19 -29L21 -22L20 -14L11 -11L3 -14L-5 -9L-12 -10Z" fill="url(#fur)" stroke="#ffedbd"/>
+    <path d="M-16 -18V-21L-13 -26L-5 -28L0 -24L5 -30L13 -32L19 -29L21 -22L14 -18L6 -20L2 -14L0 -22L-6 -15L-11 -13Z" fill="#fff5d5"/>
+    <path d="M-11 -24L0 -21L15 -28L9 -22L2 -20L-6 -20Z" fill="#773e22"/>
+    <path d="M-7 -10L-4 -8L5 -11L15 -8" fill="none" stroke="url(#gold)" stroke-width="2.3"/>
+  </g>
+</defs>
+<g fill="url(#iron)" color="#71ddec">
+  <use xlink:href="#blade" x="48" y="48"/>
+  <use xlink:href="#chest" x="144" y="48"/>
+  <use xlink:href="#glove" x="240" y="48"/>
+  <use xlink:href="#boot" x="336" y="48"/>
+  <use xlink:href="#helm" x="432" y="48"/>
+  <use xlink:href="#belt" x="528" y="48"/>
+  <use xlink:href="#mantle" x="624" y="48"/>
+  <use xlink:href="#pendant" x="720" y="48"/>
+  <use xlink:href="#shield" x="48" y="144"/>
+  <use xlink:href="#bracer" x="144" y="144"/>
+  <use xlink:href="#shoulder" x="240" y="144"/>
+  <use xlink:href="#brooch" x="336" y="144"/>
+  <use xlink:href="#ring" x="432" y="144"/>
+  <use xlink:href="#ring" x="528" y="144"/>
+  <use xlink:href="#seal" x="624" y="144"/>
+  <use xlink:href="#relic" x="720" y="144"/>
+  <use xlink:href="#a" x="48" y="240" color="#72daee"/>
+  <use xlink:href="#b" x="144" y="240" color="#75deef"/>
+  <use xlink:href="#c" x="240" y="240" color="#74cbff"/>
+  <use xlink:href="#d" x="336" y="240" color="#65d9ce"/>
+  <use xlink:href="#e" x="432" y="240" color="#8de6ed"/>
+  <use xlink:href="#f" x="528" y="240" color="#82cfe9"/>
+  <use xlink:href="#g" x="624" y="240" color="#86dbe3"/>
+  <use xlink:href="#h" x="720" y="240" color="#aee7ea"/>
+  <use xlink:href="#i" x="48" y="336" color="#afc8ff"/>
+  <use xlink:href="#j" x="144" y="336" color="#7cb7f0"/>
+  <use xlink:href="#k" x="240" y="336" color="#ff8566"/>
+  <use xlink:href="#l" x="336" y="336" color="#80d7e8"/>
+  <use xlink:href="#m" x="432" y="336" color="#aff2eb"/>
+  <use xlink:href="#broad" x="528" y="336"/>
+</g>
+<g fill="url(#gold)" color="#ff8560">
+  <use xlink:href="#curve" x="48" y="432"/>
+  <use xlink:href="#chest" x="144" y="432"/>
+  <use xlink:href="#glove" x="240" y="432"/>
+  <use xlink:href="#boot" x="336" y="432"/>
+  <use xlink:href="#helm" x="432" y="432"/>
+  <use xlink:href="#belt" x="528" y="432"/>
+  <use xlink:href="#mantle" x="624" y="432"/>
+  <use xlink:href="#pendant" x="720" y="432"/>
+  <use xlink:href="#shield" x="48" y="528"/>
+  <use xlink:href="#bracer" x="144" y="528"/>
+  <use xlink:href="#shoulder" x="240" y="528"/>
+  <use xlink:href="#brooch" x="336" y="528"/>
+  <use xlink:href="#ring" x="432" y="528"/>
+  <use xlink:href="#ring" x="528" y="528"/>
+  <use xlink:href="#seal" x="624" y="528"/>
+  <use xlink:href="#relic" x="720" y="528"/>
+</g>
+<g fill="url(#iron)" color="#afc8ff">
+  <use xlink:href="#broad" x="48" y="624"/>
+  <use xlink:href="#chest" x="144" y="624"/>
+  <use xlink:href="#glove" x="240" y="624"/>
+  <use xlink:href="#boot" x="336" y="624"/>
+  <use xlink:href="#helm" x="432" y="624"/>
+  <use xlink:href="#belt" x="528" y="624"/>
+  <use xlink:href="#mantle" x="624" y="624"/>
+  <use xlink:href="#pendant" x="720" y="624"/>
+  <use xlink:href="#shield" x="48" y="720"/>
+  <use xlink:href="#bracer" x="144" y="720"/>
+  <use xlink:href="#shoulder" x="240" y="720"/>
+  <use xlink:href="#brooch" x="336" y="720"/>
+  <use xlink:href="#ring" x="432" y="720"/>
+  <use xlink:href="#ring" x="528" y="720"/>
+  <use xlink:href="#seal" x="624" y="720"/>
+  <use xlink:href="#relic" x="720" y="720"/>
+</g>
+<g fill="url(#iron)" color="#c2a7ff">
+  <use xlink:href="#spear" x="48" y="816"/>
+  <use xlink:href="#chest" x="144" y="816"/>
+  <use xlink:href="#glove" x="240" y="816"/>
+  <use xlink:href="#boot" x="336" y="816"/>
+  <use xlink:href="#helm" x="432" y="816"/>
+  <use xlink:href="#belt" x="528" y="816"/>
+  <use xlink:href="#mantle" x="624" y="816"/>
+  <use xlink:href="#pendant" x="720" y="816"/>
+  <use xlink:href="#shield" x="48" y="912"/>
+  <use xlink:href="#bracer" x="144" y="912"/>
+  <use xlink:href="#shoulder" x="240" y="912"/>
+  <use xlink:href="#brooch" x="336" y="912"/>
+  <use xlink:href="#ring" x="432" y="912"/>
+  <use xlink:href="#ring" x="528" y="912"/>
+  <use xlink:href="#seal" x="624" y="912"/>
+  <use xlink:href="#relic" x="720" y="912"/>
+</g>
+<!-- Тени в половинном масштабе, отдельный слой для окрашивания в игре. -->
+<g transform="translate(0 960)" filter="url(#soft)">
+  <use xlink:href="#blade" transform="translate(24 24) scale(.5)"/>
+  <use xlink:href="#chest" transform="translate(72 24) scale(.5)"/>
+  <use xlink:href="#glove" transform="translate(120 24) scale(.5)"/>
+  <use xlink:href="#boot" transform="translate(168 24) scale(.5)"/>
+  <use xlink:href="#helm" transform="translate(216 24) scale(.5)"/>
+  <use xlink:href="#belt" transform="translate(264 24) scale(.5)"/>
+  <use xlink:href="#mantle" transform="translate(312 24) scale(.5)"/>
+  <use xlink:href="#pendant" transform="translate(360 24) scale(.5)"/>
+  <use xlink:href="#shield" transform="translate(408 24) scale(.5)"/>
+  <use xlink:href="#bracer" transform="translate(456 24) scale(.5)"/>
+  <use xlink:href="#shoulder" transform="translate(504 24) scale(.5)"/>
+  <use xlink:href="#brooch" transform="translate(552 24) scale(.5)"/>
+  <use xlink:href="#ring" transform="translate(600 24) scale(.5)"/>
+  <use xlink:href="#ring" transform="translate(648 24) scale(.5)"/>
+  <use xlink:href="#seal" transform="translate(696 24) scale(.5)"/>
+  <use xlink:href="#relic" transform="translate(744 24) scale(.5)"/>
+  <use xlink:href="#a" transform="translate(24 72) scale(.5)"/>
+  <use xlink:href="#b" transform="translate(72 72) scale(.5)"/>
+  <use xlink:href="#c" transform="translate(120 72) scale(.5)"/>
+  <use xlink:href="#d" transform="translate(168 72) scale(.5)"/>
+  <use xlink:href="#e" transform="translate(216 72) scale(.5)"/>
+  <use xlink:href="#f" transform="translate(264 72) scale(.5)"/>
+  <use xlink:href="#g" transform="translate(312 72) scale(.5)"/>
+  <use xlink:href="#h" transform="translate(360 72) scale(.5)"/>
+  <use xlink:href="#i" transform="translate(408 72) scale(.5)"/>
+  <use xlink:href="#j" transform="translate(456 72) scale(.5)"/>
+  <use xlink:href="#k" transform="translate(504 72) scale(.5)"/>
+  <use xlink:href="#l" transform="translate(552 72) scale(.5)"/>
+  <use xlink:href="#m" transform="translate(600 72) scale(.5)"/>
+  <use xlink:href="#broad" transform="translate(648 72) scale(.5)"/>
+  <use xlink:href="#curve" transform="translate(696 72) scale(.5)"/>
+  <use xlink:href="#spear" transform="translate(744 72) scale(.5)"/>
+</g>
+</svg>

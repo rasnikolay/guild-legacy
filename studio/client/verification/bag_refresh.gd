@@ -19,10 +19,34 @@ func _refresh() -> void:
 	await _frames()
 
 
-func _row_focus() -> void:
-	var line := _bag._list.get_child(4)
-	line.get_child(1).grab_focus()
+func _scrolling_page() -> void:
+	# Без сообщения и второй строки команд вся страница помещается целиком.
+	_bag._extras.pressed.emit()
 	await _frames()
+	var bar := _bag._scroll.get_v_scroll_bar()
+	_expect(_bag._message.is_visible_in_tree() and _bag._reserve.is_visible_in_tree()
+			and _bag._list.columns == 3 and _bag._list.get_child_count() == 8
+			and bar.visible and bar.max_value > bar.page and bar.value == 0,
+			"Уведомление и открытые излишки должны оставить нижний ряд за краем списка")
+
+
+func _hammer() -> void:
+	var line := _bag._list.get_child(6)
+	line.get_node("Inspect").grab_focus()
+	var action := line.get_node("Action") as Button
+	_expect(action.is_visible_in_tree(), "Выбор должен открыть действие плитки")
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_TAB
+		event.pressed = down
+		root.push_input(event, true)
+	await _frames()
+	_expect(action.has_focus() and _bag._scroll.scroll_vertical > 0
+			and _bag._scroll.get_global_rect().grow(1).encloses(action.get_global_rect())
+			and _calls.is_empty(), "Tab должен открыть доступ к молотку нижнего ряда без запроса разбора")
+
+
+func _row_focus() -> void:
 	var id := _bag._selected
 	var y := _bag._scroll.scroll_vertical
 	var before := _bag._rows[id].key as String
@@ -37,8 +61,10 @@ func _row_focus() -> void:
 	_expect(_bag._selected == id and _bag._rows[id].key != before and not _bag._forge.disabled
 		and _bag.heroes.current.id == home.hero_id and not _bag.heroes.text.contains("занят"),
 		"Ключ, занятость и кузница должны обновиться у той же вещи и героя")
-	_expect(y > 0 and _bag._scroll.scroll_vertical == y and _bag._list.get_child(4).get_child(1).has_focus(),
-		"После замены строк должна сохраниться прокрутка и колонка действия")
+	var restored := _bag._list.get_child(6).get_node("Action") as Button
+	_expect(y > 0 and _bag._scroll.scroll_vertical == y and restored.has_focus()
+			and _bag._scroll.get_global_rect().grow(1).encloses(restored.get_global_rect()),
+			"После замены плиток должны сохраниться прокрутка и фокус на молотке")
 
 
 func _moved() -> void:
@@ -48,7 +74,7 @@ func _moved() -> void:
 	view.rows.append(_row(17))
 	await _refresh()
 	var first := _bag._list.get_child(0).get_node("Inspect") as Button
-	_expect(_bag._page == 1 and _bag._selected == id and first.has_focus()
+	_expect(_bag._page == 1 and _bag._selected == id and first.get_meta("item") == id and first.has_focus()
 		and _bag._scroll.get_global_rect().encloses(first.get_global_rect()),
 		"После сдвига страницы фокус должен следовать за номером вещи")
 
@@ -61,7 +87,9 @@ func _details() -> void:
 	bar.value = 52
 	var scroll := bar.value
 	await _refresh()
-	_expect(_bag._details.has_focus() and _bag._selected == id and scroll > 0 and bar.value == scroll,
+	_expect(_bag._details.has_focus() and _bag._selected == id and scroll > 0 and bar.value == scroll
+			and scroll + bar.page < bar.max_value
+			and _bag._details.get_parsed_text().contains(_bag._rows[id].note),
 		"В свойствах должны сохраниться фокус и прокрутка")
 
 
@@ -81,7 +109,7 @@ func _expired() -> void:
 
 
 func _check_bag() -> void:
-	root.size = Vector2i(1280,720)
+	root.size = Vector2i(740,720)
 	root.add_child(_bag)
 	_bag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bag.requested.connect(func(request): _calls.append(request))
@@ -92,11 +120,18 @@ func _check_bag() -> void:
 		view.rows.append(row)
 	_bag.begin(false, false)
 	_bag.heroes.present(home)
+	view.surplus_enabled = true
+	view.message = "Проверка обновления сумки"
 	_bag.present(view, home)
-	_bag._scroll.size.y = 174
 	await _frames()
+	await _scrolling_page()
+	await _hammer()
 	await _row_focus()
 	await _moved()
+	_bag._extras.pressed.emit()
+	view.message = ""
+	root.size = Vector2i(1280,720)
+	await _frames()
 	await _details()
 	await _expired()
 	_bag.begin(false, true)

@@ -181,13 +181,11 @@ func _supplies(gallery: Gallery, prefix: String, zoom: float, capture: bool) -> 
 			_expect(bar.cells.wood.visible and bar.rates.wood.text == "+12/мин", "У леса должна быть ненулевая ставка")
 			_tap(bar.cells.wood)
 			await _settle()
-			_expect(requests == [0] and scene.lands.visible and scene.lands._index == 0,
+			_expect(requests == [0] and scene.lands.visible and scene.lands._index == 0 and scene.lands._map.detail == 0,
 				"Ячейка должна открыть свой участок")
 			_land_geometry(scene.lands)
 			_key(KEY_ESCAPE)
-			_expect(scene.lands.visible and scene.lands._index == -1, "Первый Esc должен снять выбор участка")
-			_key(KEY_ESCAPE)
-			_expect(bar.lands.has_focus(), "Возврат с карты должен вести к кнопке земель")
+			_expect(not scene.lands.visible and bar.lands.has_focus(), "Esc из участка возвращает к кнопке земель")
 		elif i == 1:
 			_expect(bar.guard_count.text == "В карауле 0" and not bar.rates.wood.visible,
 				"Без караула должна исчезнуть ставка, но не известный счётчик")
@@ -306,6 +304,9 @@ func _land_geometry(screen: Gallery.Supplies.Lands) -> void:
 		"Земли · панорама между шапкой и действиями должна занимать всю ширину")
 	var occupied: Array[Rect2] = []
 	for mark: Button in screen._map.marks:
+		var expected := screen._map.detail < 0 or mark==screen._map.marks[screen._map.detail]
+		_expect(mark.is_visible_in_tree()==expected, "Земли · в деталях видна только выбранная метка, на карте все")
+		if not expected: continue
 		var rect := mark.get_global_rect()
 		_expect(map.encloses(rect) and rect.size.y >= UI.HIT, "Земли · метка не должна уходить за край")
 		for other in occupied:

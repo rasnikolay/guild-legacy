@@ -2,6 +2,7 @@ extends RefCounted
 
 # Две сетки на одном наборе кнопок. При смене ширины остаются фокус,
 # удерживаемая вещь и открытая панель, меняется только геометрия.
+const Stock := preload("stock.gd")
 const Row := preload("res://r02/gear/row.gd")
 var host: Control
 var window: Window
@@ -68,7 +69,7 @@ static func button_size(button: Button, base: int, factor: float) -> void:
 	var points := roundi(base * factor)
 	var font := button.get_theme_font("font")
 	var available := button.size - button.get_theme_stylebox("normal").get_minimum_size()
-	if button.icon != null: available.x -= 24
+	if button.icon != null: available.x -= button.get_theme_constant("icon_max_width")+4
 	while points > 15 and (font.get_height(points) > available.y or
 			font.get_string_size(button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x > available.x):
 		points -= 1
@@ -80,12 +81,27 @@ func size_actions() -> void:
 	var g = host
 	if g._review.visible: return
 	var factor: float = g._board.text_scale
-	for button: Button in [g._equip,g._trial,g._forge,g._goal,g._fit,g._others,g._hold,g._retry,g._pin,
-			g._more,g._undo,g._collections,g._open_sets,g._filter,g._sort,g.heroes] + g._rings + g._party:
+	var narrow: bool = g._board.narrow
+	if g._board.solo:
+		place(g.heroes,Rect2(270,12,212,46) if narrow else Rect2(414,12,342,46))
+	else:
+		place(g.heroes,Rect2(336,12,151,46) if narrow else Rect2(708,12,192,46))
+	g.heroes.add_theme_constant_override("icon_max_width",32 if narrow else 40)
+	g.heroes.fit_caption()
+	var shift := 0 if g._undo.visible else (116 if narrow else 122)
+	place(g._collections,Rect2(493+shift,12,98,46) if narrow else Rect2(916+shift,12,106,46))
+	place(g._open_sets,Rect2(598+shift,12,98,46) if narrow else Rect2(1030+shift,12,108,46))
+	place(g._retry,Rect2(515,126,108,44) if narrow else Rect2(650,78,106,40))
+	if narrow:
+		place(g._hold,Rect2(670,126,138,44) if g._board.inventory_tab else Rect2(515,126,108,44))
+	else:
+		place(g._hold,Rect2(540,78,104,40) if g._retry.visible else Rect2(632,78,124,40))
+	for button: Button in [g._inventory_tab,g._compare_tab,g._equip,g._trial,g._forge,g._fit_menu,g._goal,g._fit,g._others,g._hold,g._retry,g._pin,
+			g._more,g._undo,g._collections,g._open_sets,g._filter,g._quality,g._sort,g._reset,g.heroes] + g._rings + g._party:
 		if not button.visible or button.size.x <= 0: continue
-		var base := 21 if button in [g._fit,g._equip] else 17
-		if button in [g._filter,g._sort]: base = 15
-		if button in [g._more,g._collections]: base = 18
+		var base := 21 if button == g._equip else (18 if button in [g._fit,g._fit_menu] else 16)
+		if button in [g._filter,g._quality,g._sort,g._reset]: base = 17 if narrow else 15
+		if button in [g._more,g._collections,g._inventory_tab,g._compare_tab]: base = 18
 		button_size(button,base,factor)
 
 
@@ -94,6 +110,12 @@ func arrange() -> void:
 	if not g.is_inside_tree() or not g._review.is_inside_tree() or g.size.y <= 0 or g.size.x <= 0: return
 	var b = g._board
 	var narrow: bool = g.size.x/g.size.y < 1.48
+	var focused := g.get_viewport().gui_get_focus_owner()
+	var in_grid: bool = focused is Row and focused in g._rows
+	var changed: bool = b.narrow != narrow
+	if changed:
+		var source: Control = g._choice.source if g._choice.visible else focused
+		b.inventory_tab = narrow and ((in_grid and g._browsing) or source in [g._filter,g._quality,g._sort,g._reset,g._prev,g._next])
 	b.narrow = narrow
 	b.text_scale = clampf(zoom,1.0,1.25)
 	center(g.size,b,Vector2(820,770) if narrow else Vector2(1280,720))
@@ -101,66 +123,68 @@ func arrange() -> void:
 	if g._review.visible:
 		# Освобождённые кнопки получат новые координаты при release().
 		return
+	b.portrait.arrange(narrow,b.text_scale)
 	for i in g._slots.size():
 		var left: bool = i in b.LEFT
 		var row: int = (b.LEFT if left else b.RIGHT).find(i)
-		place(g._slots[i], Rect2(5 if left else 269,74+row*53,58,48) if narrow
-			else Rect2(32 if left else 317,76+row*68,72,60))
-	place(g._back,Rect2(12 if narrow else 32,16,48,44))
-	place(g.heroes,Rect2(336,12,151,46) if narrow else Rect2(676,16,194,46))
-	place(g._collections,Rect2(493,12,98,46) if narrow else Rect2(879,16,114,46))
-	place(g._open_sets,Rect2(598,12,98,46) if narrow else Rect2(1002,16,123,46))
-	place(g._undo,Rect2(704,12,108,46) if narrow else Rect2(1135,16,113,46))
+		place(g._slots[i], Rect2(4 if left else 259,82+row*85,68,76) if narrow
+			else Rect2(2 if left else 316,81+row*79,82,76))
+	place(g._back,Rect2(12 if narrow else 20,13,48,44))
+	place(g._undo,Rect2(704,12,108,46) if narrow else Rect2(1146,12,114,46))
 	for i in 3:
-		place(g._party[i],Rect2(67+i*90,12,84,46) if narrow else Rect2(295+i*127,16,119,46))
-	place(g._filter,Rect2(7,505,179,42) if narrow else Rect2(417,123,176,43))
-	place(g._sort,Rect2(193,505,134,42) if narrow else Rect2(602,123,146,43))
-	place(g._prev,Rect2(7,716,53,43) if narrow else Rect2(417,576,50,43))
-	place(g._next,Rect2(274,716,53,43) if narrow else Rect2(698,576,50,43))
-	place(g._pin,Rect2(339,703,149,50) if narrow else Rect2(417,633,161,55))
-	place(g._more,Rect2(498,703,150,50) if narrow else Rect2(588,633,160,55))
-	place(g._retry,Rect2(658,703,150,50) if narrow else Rect2(518,76,108,39))
-	place(g._goal,Rect2(339,646,149,47) if narrow else Rect2(32,633,102,55))
-	place(g._fit,Rect2(498,646,150,47) if narrow else Rect2(142,633,148,55))
-	place(g._others,Rect2(658,646,150,47) if narrow else Rect2(298,633,107,55))
-	place(g._hold,Rect2(658,703,150,50) if narrow else Rect2(634,76,114,39))
-	var x := 339 if narrow else 778
-	place(g._trial,Rect2(x+188,76,137,42))
-	place(g._forge,Rect2(x+333,76,137,42))
-	place(g._equip,Rect2(x,589 if narrow else 633,470,48 if narrow else 55))
+		g._party[i].add_theme_constant_override("icon_max_width",18 if narrow else 30)
+		place(g._party[i],Rect2(67+i*90,12,84,46) if narrow else Rect2(296+i*136,9,128,52))
+	place(g._inventory_tab,Rect2(339,77,228,43))
+	place(g._compare_tab,Rect2(581,77,228,43))
+	place(g._filter,Rect2(339,178,228,48) if narrow else Rect2(414,124,166,40))
+	place(g._quality,Rect2(581,178,228,48) if narrow else Rect2(590,124,166,40))
+	place(g._sort,Rect2(339,236,228,48) if narrow else Rect2(414,172,166,40))
+	place(g._reset,Rect2(581,236,228,48) if narrow else Rect2(590,172,166,40))
+	place(g._prev,Rect2(339,634,66,50) if narrow else Rect2(414,588,48,42))
+	place(g._next,Rect2(743,634,66,50) if narrow else Rect2(708,588,48,42))
+	place(g._fit_menu,Rect2(78,556,175,50) if narrow else Rect2(92,640,216,54))
+	place(g._pin,Rect2(765,126,44,44) if narrow else Rect2(967,76,150,44))
+	place(g._more,Rect2(628,126,132,44) if narrow else Rect2(1124,76,136,44))
+	place(g._trial,Rect2(78,620,175,50) if narrow else Rect2(414,640,166,54))
+	place(g._forge,Rect2(78,684,175,50) if narrow else Rect2(590,640,166,54))
+	var x := 339 if narrow else 790
+	var bottom := 698 if narrow else 640
+	place(g._equip,Rect2(x,bottom,470,56))
 	for i in 2:
-		place(g._rings[i],Rect2(x+i*242,126,228,42))
-	place(b.pair,Rect2(x,76,470,466 if narrow else 498))
-	place(b.get_node("Notice"),Rect2(x,544 if narrow else 577,470,42 if narrow else 50))
-	place(g._stroke,Rect2(x,584 if narrow else 629,470,2))
-	place(b.details,Rect2(x,174,470,365 if narrow else 398))
-	place(g._bar,Rect2(312,551,14,156) if narrow else Rect2(733,176,14,390))
+		place(g._rings[i],Rect2(x+i*242,180 if narrow else 130,228,42))
+	place(b.pair,Rect2(x,126 if narrow else 76,470,bottom-(196 if narrow else 146)))
+	place(b.get_node("Notice"),Rect2(x,bottom-64,470,56))
+	place(g._stroke,Rect2(x,bottom-4,470,2))
+	place(b.details,Rect2(x,224 if narrow else 174,470,bottom-(294 if narrow else 244)))
+	place(g._bar,Rect2(802,300,14,316) if narrow else Rect2(755,224,12,350))
 	var stock = g._catalog
-	stock.columns = 6 if narrow else 5
-	stock.count = 18 if narrow else 30
+	stock.columns = Stock.NARROW_COLUMNS if narrow else Stock.WIDE_COLUMNS
+	stock.count = Stock.NARROW_COUNT if narrow else Stock.WIDE_COUNT
 	for i in g._rows.size():
 		var col: int = i%stock.columns
 		var row: int = i/stock.columns
-		place(g._rows[i],Rect2(8+col*54,554+row*53,48,47) if narrow
-			else Rect2(420+col*68,175+row*66,55,55))
+		place(g._rows[i],Rect2(342+col*79,300+row*109,70,98) if narrow
+			else Rect2(414+col*87,224+row*91,81,86))
 	if stock.full:
 		# При смене размера страницы прежняя кнопка получит новый ID.
-		var focused := host.get_viewport().gui_get_focus_owner()
-		var in_grid: bool = focused is Row and focused in g._rows
 		var id: String = g._selected_id
 		if in_grid and stock.held.is_empty():
 			id = focused._item.get("id","")
 		var found: bool = stock.reveal(id)
 		if not found: stock.start -= stock.start%stock.count
 		g._grid()
-		if in_grid:
+		if in_grid and (not narrow or b.inventory_tab):
 			var index: int = g._index_of(stock.rows,id) - stock.start
 			if found and index >= 0 and index < stock.count:
 				g._rows[index].grab_focus()
 			else:
 				g._filter.grab_focus()
+	if changed and not stock.full: g._grid()
 	if g._choice.visible: g._choice.reposition()
+	if g._fitting.visible: g._fitting.reposition()
 	g._notice.add_theme_font_size_override("font_size",b.points(17))
 	b.get_node("Details/Text").add_theme_font_size_override("font_size",b.points(18))
 	g._controls()
 	b.refresh_pair()
+	if changed and (focused in [g._inventory_tab,g._compare_tab] or (in_grid and narrow and not b.inventory_tab)):
+		g._restore()

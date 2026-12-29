@@ -202,12 +202,18 @@ func _march(place: int) -> bool:
 
 
 func _run() -> void:
-	if not await _start() or not await _prepare(): return
+	if not await _start(): return
+	game._send({"op":"chapters"})
+	if not await _page("chapters"): return
 	if not _check(ANCHORS.size()==20,"пять глав по четыре панорамы"): return
 	# Обходим окружности в физических пикселях и проверяем два состава
 	# на всех 200 остановках при восьми сочетаниях окна и масштаба.
 	deadline=Time.get_ticks_msec()+60000
 	screen=game.get_node("Chapters")
+	# Номера и нажатия всех путей проверяются только на открытой копии.
+	var sent := []
+	screen.requested.connect(func(command): sent.append(command))
+	_all_sections(screen)
 	var before: Dictionary=game.snapshot.duplicate(true)
 	for dims in WINDOWS:
 		for zoom in [1.0,1.25]:
@@ -215,7 +221,7 @@ func _run() -> void:
 			root.content_scale_factor=zoom
 			for frame in 4: await process_frame
 			for place in 20:
-				screen._pick(place*10+1)
+				if not _select_stage(screen,place*10+1): return
 				await process_frame
 				await process_frame
 				if not _stops(place) or not _crossings(place): return
@@ -227,6 +233,7 @@ func _run() -> void:
 					for i in 10:
 						if not _rim(place,i): return
 				if not _formation(place) or not _march(place): return
-	if not _check(game.snapshot==before and game.pending=="","просмотр карты без отправки"): return
+				if not _check(not screen.lineup.visible and not screen._watching,"осмотр пути без подготовки боя"): return
+	if not _check(sent.is_empty() and game.snapshot==before and game.pending=="","просмотр карты без отправки"): return
 	print("CHAPTER_TRAILS_OK")
 	quit(0)

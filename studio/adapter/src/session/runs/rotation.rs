@@ -32,6 +32,11 @@ pub(in crate::session) fn describe(view: &mut Value, s: &State, n: u64) {
     view["stop_reason"] = order.and_then(|o| o.halt).map_or("", Halt::message).into();
     view["income"] = order.map_or(Value::Null, |o| {
         let mut v = crate::company::income::view(&o.income, s);
+        let extra = s.circle.series_income(o.id);
+        if extra != 0 {
+            v["metal"] = (o.income.snapshot().metal + extra).to_string().into();
+            v["circle_metal"] = extra.to_string().into();
+        }
         v["alloy"] = o.alloy.to_string().into();
         v
     });

@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1584" height="1008" viewBox="0 0 264 168">
+<defs>
+ <linearGradient id="pelt" x1="0.18" x2="0.65" y1="0" y2="1">
+  <stop stop-color="#b2c2c9"/><stop offset=".25" stop-color="#8499a8"/>
+  <stop offset=".64" stop-color="#405970"/><stop offset="1" stop-color="#192837"/>
+ </linearGradient>
+ <linearGradient id="mane" x1="0" y1="0.07" x2="0.68" y2=".91">
+  <stop stop-color="#ffedb9"/><stop offset=".24" stop-color="#d7d9d4"/>
+  <stop offset=".69" stop-color="#7a8e9d"/><stop offset="1" stop-color="#405569"/>
+ </linearGradient>
+ <linearGradient id="fur" x1=".2" y1="0" x2=".78" y2=".95">
+  <stop stop-color="#91a5b7"/><stop offset=".45" stop-color="#4f647a"/>
+  <stop offset="1" stop-color="#22374b"/>
+ </linearGradient>
+ <linearGradient id="light" x1="0" x2="0.96" y1=".11" y2="1">
+  <stop stop-color="#fff5c9"/><stop offset=".39" stop-color="#f6ddb2"/>
+  <stop offset="1" stop-color="#b4a291"/>
+ </linearGradient>
+ <linearGradient id="tip" x1="0" x2=".65" y1=".13" y2=".85">
+  <stop stop-color="#a1b0bb"/><stop offset="1" stop-color="#2a3a50"/>
+ </linearGradient>
+</defs>
+<g stroke="#101c2b" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+<!-- Спина и воротник. Середина корпуса в (50,36). -->
+<g transform="translate(50 36)">
+ <path fill="url(#pelt)" d="M-45-10 Q-36-24-25-27 L-27-31 -14-27 -17-31 -4-25 -5-29 Q7-19 25-18 Q40-17 43-7 Q47 5 35 13 L23 15 26 10 Q7 9-4 16 L-7 13 -15 20 -17 17 -24 26 -26 18 -33 25 -35 15 -42 15 -41 9 -46 12 -44 3 -47 3Z"/>
+ <path fill="#24394d" stroke="none" d="M-20-26 L-6-21 Q7-16 17-17 Q36-18 40-9 L32-10 33-7 21-11 24-7 9-11 11-7 -4-13 -2-7 -20-16Z"/>
+ <path fill="#60768a" stroke="none" d="M-3-19 Q4-16 10-17 L21-14 17-12 25-10 15-11 13-9Z"/>
+ <path fill="#1e3043" stroke="none" d="M-18 19 Q0 6 13 3 L6 8 25 6 24 11 Q6 11-4 16 L-7 13Z"/>
+ <path fill="url(#mane)" stroke="none" d="M-45-10 L-35-17-24-20-28-14-12-19-21-10-10-9 Q-11-2-2 2 L-12 1-11 8-20 3-21 17-25 12-32 21-33 10-40 12-40 6-44 8Z"/>
+ <path fill="#ddd8c9" stroke="none" d="M-44-11 L-35-12 -41-5 -32-8 -35 0 -29-2 -31 8 -36 2 -40 6 -39-1 -44 3Z"/>
+ <path fill="url(#fur)" stroke="none" d="M-36-21 L-24-26 -21-23 -17-26 -11-20 -6-22 -8-17 2-10 -4-11 4-2 -9-6 -6 0 -17-7 -18-3 -21-16 -32-7Z"/>
+ <path fill="#23374a" stroke="none" d="M-31-18 Q-14-22-9-13 L-16-16-10-10-20-13-24-9Z"/>
+ <path fill="#f3ce88" stroke="none" d="M-40-18 -26-28 -27-30 -15-26 -16-29 -6-24 -8-22 -20-25 -23-23 -20-20 -30-22Z"/>
+ <path stroke="#baced5" stroke-width="1.5" fill="none" d="M-3-23 Q4-18 14-18 M17-17 Q28-19 34-15"/>
+ <path stroke="#141f2f" stroke-width="1.4" fill="none" d="M-22 8 Q-9 12-2 4 M7 4L12 1 M-11-10L-5-5"/>
+</g>
+<!-- Голова, без нижней челюсти. Затылок в (145,43). -->
+<g transform="translate(145 43)">
+ <path fill="url(#fur)" d="M-8-16 Q-10-24-4-36 L5-23 13-16Z"/>
+ <path fill="#784c40" stroke="none" d="M-6-21 -4-32 1-22Z"/>
+ <path fill="url(#pelt)" d="M-34-4 L-25-9 -21-16 -17-17 -18-20 Q-7-26 5-23 L21-17 16-14 23-8 17-7 22-1 16-2 19 6 12 4 15 13 7 11 6 19 -4 13 -11 17 -14 10 Q-20 5-31 9 L-39 6 -40 0Z"/>
+ <path fill="url(#mane)" stroke="none" d="M-36-3 L-27-6 -21-12 -21-7 -14-13 -18-4 -9-8 -12-2 6-8 1-2 10 0 6 3 12 9 2 6 4 13 -3 8-7 9 -18 3-32 6-36 4Z"/>
+ <path fill="#26394c" stroke="none" d="M-18-11 -7-18 3-18 7-14-7-12 -12-7 -5-10 -9-2 -16 2-15-3-24-6Z"/>
+ <path fill="#1c2b42" stroke="none" d="M-5-21 8-20 17-16 9-16 15-12 7-13 12-9 2-12 -2-9Z"/>
+ <path fill="url(#light)" stroke="none" d="M-37 0 L-29-4 -28-1 -22-3 -17 2 -9 3 -5 7 -14 5 -19 6 -36 5Z"/>
+ <path fill="#111a24" stroke="none" d="M-37 4 Q-27 5-19 2 L-11 3 -6 1 -11 9 -19 10-31 8-36 6Z"/>
+ <path fill="#fff3cd" stroke="none" d="M-32 5 -29 5 -29 9 -27 5 -22 4 -20 9 -18 4 -16 4 -16 7 -14 4 -11 5 -15 11 -27 12 -31 9Z"/>
+ <path fill="#121d28" stroke-width="1.1" d="M-41-1 -32-4 -30-1 -35 5-39 5-42 2Z"/>
+ <path fill="#97a6a7" stroke="none" d="M-40 0 -34-3 -37 0Z"/>
+ <path fill="#0d1928" stroke-width="1" d="M-24-10 -14-9 -10-12 -13-7 -18-4 -23-6Z"/>
+ <path fill="#ffb033" stroke="none" d="M-22-9 -14-8 -18-5.3 -21-6Z"/>
+ <path fill="#fff5b0" stroke="none" d="M-21-8.5 -17.5-8 -20-6Z"/>
+ <path fill="#fae2ad" stroke="none" d="M-25-10 -21-16 -12-14 -18-12 -15-10Z"/>
+ <path fill="url(#fur)" stroke-width="1.8" d="M-6-18 Q-2-30 11-39 L10-24 6-15 -1-12"/>
+ <path fill="#482e33" stroke="none" d="M-3-18 8-34 6-22 2-16Z"/>
+ <path fill="#c2795c" stroke="none" d="M-4-18 7-30 1-19Z"/>
+ <path fill="#dbe4e1" stroke="none" d="M-6-17 -2-22 -2-18 4-20-1-14Z"/>
+ <path stroke="#ffd99b" stroke-width="1.5" fill="none" d="M-5-22 Q-2-29 9-38 M-16-20L-9-22"/>
+</g>
+<!-- Хвост. -->
+<g transform="translate(184 21)">
+ <path fill="url(#tip)" d="M-8-5 Q3-13 13-6 Q25 2 35 3 L31 5 Q42 10 56-3 L55 4 63 0 Q57 16 47 20 L50 23 35 23 38 27 Q20 26 9 13 L8 17 -3 7 -10 8Z"/>
+ <path fill="#d1d2c8" stroke="none" d="M4-7 Q17-2 19 2 L16 2 31 11 24 10 31 14 Q17 11 8 3Z"/>
+ <path fill="#1c2b3d" stroke="none" d="M15 12 23 16 19 10 33 16 29 10 Q41 14 51 9 L44 15 55 12 43 20 33 19 34 23Z"/>
+ <path fill="url(#light)" stroke="none" d="M38 9 49 6 46 4 54 1 52 7 59 4 55 10 46 13 48 10Z"/>
+</g>
+<!-- Лопатка, предплечье и заднее бедро, затем скакательный сустав и плюсна. -->
+<g transform="translate(22 91)">
+ <path fill="url(#pelt)" d="M-12 1 Q-12-13 0-13 Q10-13 13-1 L10-3 Q12 6 10 14 L7 12 Q9 18 5 25 L-4 25 Q-6 14-13 9 L-10 10 -14 5Z"/>
+ <path fill="#c6ced0" stroke="none" d="M-10-4 -5-9 -6-2 -3 8 0 7 3 18 -1 16 -9 6 -6 6Z"/>
+ <path fill="#283d57" stroke="none" d="M-4-10 2-11 0-7 6-7 3-3 7 1 4 7 1 2 -1 3Z"/>
+ <path stroke="#513d3c" stroke-width="1.2" fill="none" d="M1 14 3 20"/>
+</g>
+<g transform="translate(57 91)">
+ <path fill="url(#fur)" d="M-5-3 Q1-9 5-2 L4 9 2 24 -5 25 -4 13 -7 5Z"/>
+ <path fill="#dee0d8" stroke="none" d="M-5 1 -3 3 -2 9 -2 18 -4 20Z"/>
+ <path fill="url(#light)" stroke="none" d="M-5 15 0 20 3 15 2 24 -4 24Z"/>
+</g>
+<g transform="translate(92 91)">
+ <path fill="url(#pelt)" d="M-13 3 Q-19-12-3-15 Q12-17 14-4 L13 3 16 11 12 9 9 16 8 13 4 25 -6 24 Q-11 15-13 3Z"/>
+ <path fill="#192b3f" stroke="none" d="M-2-12 7-10 12-3 7-5 5 4 2-1 0 1 -4-6 -6-5Z"/>
+ <path fill="#bdc9cd" stroke="none" d="M-12-2 Q-13-8-7-10 L-9-3 -5 6 -3 5 -2 11 3 13 0 20 -8 12Z"/>
+ <path fill="#c19b75" stroke="none" d="M4-12 Q9-11 12-6 L9-7Z"/>
+</g>
+<g transform="translate(127 91)">
+ <path fill="url(#fur)" d="M-7 1 Q-4-9 4-5 L6 1 2 20 -4 21 -4 13 -8 9 -6 8Z"/>
+ <path fill="url(#mane)" stroke="none" d="M-5 0 -2 3 -1 10 -3 9 -2 17 -5 12Z"/>
+</g>
+<g transform="translate(155 91)">
+ <path fill="url(#fur)" d="M-4-1 Q0-5 4-2 L4 5 2 15 -4 14 -5 4Z"/>
+ <path fill="url(#light)" stroke="none" d="M-3 4 1 9 2 6 2 14 -4 14Z"/>
+</g>
+<!-- Лапа и челюсть. -->
+<g transform="translate(188 93)">
+ <path fill="url(#light)" stroke-width="1.85" d="M-10 1 Q-8-2-4-3 L-4-6 3-5 Q6 0 5 4 L-11 4Z"/>
+ <path stroke-width="1.1" d="M-5 3 -5 1 M-8 3 -8 2"/>
+</g>
+<g transform="translate(231 94)">
+ <path fill="#311f2b" stroke-width="1.6" d="M-24-1 Q-17-1-12-5 L-9-2 0-7 6 2 4 7 -5 7 -13 8 -20 6 -24 3Z"/>
+ <path fill="#a95447" stroke="none" d="M-21 1 -12-1 -3 2 -8 5 -19 5Z"/>
+ <path fill="url(#light)" stroke-width="1.45" d="M-23 0 -18 3 -13 3 0 4 5 1 4 7 -9 10 -15 8 -22 6Z"/>
+ <path fill="#fff3cd" stroke="none" d="M-20 1 -19-4 -16 2 -13 2 -12-1 -10 3Z"/>
+</g>
+</g>
+</svg>

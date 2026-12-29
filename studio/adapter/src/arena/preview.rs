@@ -147,8 +147,14 @@ impl Plan {
             setup.hero_hp,
         )?;
         let base = strike_preview(stats, *build);
-        let practice = data.battle_id == 6 && data.key().difficulty == 0 && self.room == 1;
-        let pair = self.tactical()
+        // Оба частных прогноза предполагают усиление каждого участника в начале.
+        let volley = team
+            .iter()
+            .all(|(_, b)| b.opens_with_power(setup.enemies.len() > 1));
+        let practice =
+            volley && data.battle_id == 6 && data.key().difficulty == 0 && self.room == 1;
+        let pair = volley
+            && self.tactical()
             && (self.route, data.battle_id, data.key().difficulty, self.room) == (1, 1, 0, 1);
         Ok(ComparisonPreview {
             opening,

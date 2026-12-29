@@ -16,6 +16,7 @@ pub mod teams;
 
 use crate::{arena::Build, names::title};
 use guild_systems::{
+    campaign::State,
     formation::{Formation, Slots},
     ids::{HeroId, ItemId},
     inventory::{Inventory, Item, Slot},
@@ -63,25 +64,35 @@ fn label(item: Item) -> String {
     )
 }
 
-pub(crate) fn set_skills(set: &Loadout) -> String {
-    use guild_systems::loadouts::skills::{Branch, Passive, Secondary};
-    let mut names = vec!["Мощный удар"];
-    if let Some(value) = set.selection.secondary {
-        names.push(match value {
-            Secondary::Sweep => "Размах",
-            Secondary::BraceHit => "Защитный удар",
-            Secondary::Cover => "Прикрытие",
-            Secondary::Sunder => "Пробой",
-            Secondary::Mend => "Лечение",
-        });
+/// Номера соответствуют местам в Selection::slots и протоколу боевого набора.
+pub(crate) fn skill_name(id: u8) -> &'static str {
+    match id {
+        0 => "Свободно",
+        1 => "Мощный удар",
+        2 => "Размах",
+        3 => "Защитный удар",
+        4 => "Прикрытие",
+        5 => "Пробой",
+        6 => "Лечение",
+        7 => "Напор",
+        8 => "Стойкость",
+        9 => "Защита строя",
+        10 => "Сосредоточение",
+        _ => unreachable!("неизвестное умение"),
     }
-    if let Some(value) = set.selection.passive {
-        names.push(match value {
-            Passive::Momentum => "Напор",
-            Passive::Vigor => "Стойкость",
-            Passive::FormationGuard => "Защита строя",
-            Passive::Focus => "Сосредоточение",
-        });
+}
+
+pub(crate) fn set_skills(set: &Loadout) -> String {
+    use guild_systems::loadouts::skills::{Branch, Secondary};
+    let mut names: Vec<_> = set
+        .selection
+        .slots()
+        .into_iter()
+        .filter(|&id| id != 0)
+        .map(skill_name)
+        .collect();
+    if names.is_empty() {
+        names.push("Только обычный удар");
     }
     if let Some(value) = set.selection.branch {
         names.push(match value {
@@ -325,6 +336,15 @@ pub fn members(
         .collect()
 }
 
+/// Берём прибавки по владельцу набора независимо от места героя в строю.
+pub fn guild_members(s: &State, formation: &Formation) -> Result<Vec<(Stats, Build)>, String> {
+    let team = members(&s.roster()?, &s.inventory, &s.loadouts, formation)?;
+    Ok(team
+        .into_iter()
+        .map(|(stats, build)| (stats.with_guild(s.circle.bonuses(build.hero_id)), build))
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,6 +391,17 @@ mod tests {
             .unwrap();
         assert_eq!(set["items"][0], label(*blade));
         assert_eq!(set["skills"], "Мощный удар · Стойкость");
+    }
+
+    #[test]
+    fn подпись_набора_должна_сохранить_очерёдность_без_добавления_мощного_удара() {
+        let (_, _, pairs) = pair();
+        let mut saved = pairs[1].get(Preset::First).clone();
+        saved.selection = saved.selection.with_slots([3, 8, 2, 0, 7]).unwrap();
+        assert_eq!(
+            set_skills(&saved),
+            "Защитный удар · Стойкость · Размах · Напор"
+        );
     }
 
     #[test]
@@ -433,6 +464,24 @@ mod tests {
         assert!(before[1].as_str().unwrap().ends_with("№1"));
         assert!(after[0].as_str().unwrap().ends_with("№1"));
         assert!(after[1].as_str().unwrap().ends_with("№2"));
+    }
+
+    #[test]
+    fn пустой_круг_должен_сохранить_состав_и_прежние_характеристики() {
+        use guild_systems::campaign::Command;
+
+        let s = State::new(1.try_into().unwrap(), "test", "Г", "А").unwrap();
+        let join = Command::Company(Change::Join(HeroId::new(2).unwrap()));
+        let s = s.apply(s.revision, join).unwrap().unwrap();
+        let roster = s.roster().unwrap();
+        let positions = slots(["", "2", "", "", "1"].map(String::from)).unwrap();
+        let (formation, _) = s
+            .locks()
+            .unwrap()
+            .prepare(&roster, &s.inventory, positions)
+            .unwrap();
+        let original = members(&roster, &s.inventory, &s.loadouts, &formation).unwrap();
+        assert_eq!(guild_members(&s, &formation).unwrap(), original);
     }
 
     #[test]

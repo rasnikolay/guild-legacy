@@ -5,13 +5,13 @@ func _visit(page: Control, chapter: int) -> bool:
 	var theme := "chapter_%02d" % chapter
 	if not _check(sound._music._target == theme, "тема выбранной главы"): return false
 	_remember_playbacks()
-	_click(page.labels.get_node("World"))
+	_click(page.labels.get_node("Back"))
 	if not _check(page.world.visible and sound._music._target == "world", "открытие карты меняет тему"): return false
 	# Обе команды приходят за один кадр. Запись карты может уже исчезнуть к process_frame.
 	_remember_playbacks()
-	_key(KEY_ESCAPE)
-	return _check(not page.world.visible and page.labels.get_node("World").has_focus()
-			and sound._music._target == theme, "Esc возвращает фокус и тему исходной главы")
+	_key(KEY_ENTER)
+	return _check(not page.world.visible and page.field.layer.get_child(0).has_focus()
+			and sound._music._target == theme, "Возврат к этапу возвращает фокус и тему главы")
 
 
 func _signal_reaches_mixer(player: AudioStreamPlayer) -> bool:
@@ -35,7 +35,7 @@ func _signal_reaches_mixer(player: AudioStreamPlayer) -> bool:
 
 
 func _choose_stage(page: Control) -> bool:
-	_click(page.labels.get_node("World"))
+	_click(page.labels.get_node("Back"))
 	game._send({"op":"settle"})
 	if not await _page("chapters"): return false
 	if not _check(page.world.visible and sound._music._target == "world", "расчёт не должен прервать тему карты"): return false
@@ -68,9 +68,12 @@ func _run() -> void:
 	sound._silent_scene = false
 	sound.set_muted(false)
 	process_frame.connect(_remember_playbacks)
+	var terrain = page.world.terrain
+	var lock_point: Vector2 = terrain.get_global_rect().position + terrain.signs[1].get_center()
+	_tap(root.get_final_transform() * lock_point)
+	if not _check(page.world.visible and sound._music._target == "world", "закрытая глава не меняет тему карты"): return
+	_click(page.world.get_node("Go"))
 	if not _visit(page, 1): return
-	_click(page.labels.get_node("Chapter2"))
-	if not _visit(page, 2): return
 	if not await _choose_stage(page): return
 	process_frame.disconnect(_remember_playbacks)
 	_remember_playbacks()

@@ -26,6 +26,7 @@ func _battle(home: Control) -> bool:
 	if not await _page("chapters"): return false
 	var page = game.get_node("Chapters")
 	if page.view.copy:
+		_click(page.world.get_node("Go"))
 		print("GL_DESKTOP_COPY")
 		_click(page.labels.get_node("Action"))
 		if not await _page("saves"): return false
@@ -36,15 +37,20 @@ func _battle(home: Control) -> bool:
 		_click(home._entrances.gate)
 		if not await _page("chapters"): return false
 	if not _check(page.view.goal == 1 and not page.view.copy, "новая глава"): return false
-	_click(page.labels.get_node("Single"))
+	_click(page.world.get_node("Go"))
+	_click(page.labels.get_node("Action"))
+	_click(page.lineup.start)
 	if not await _page("chapters"): return false
 	if not _check(page._watching and page.receipt.last.stage == 1, "должна открыться запись боя"): return false
 	var frame: int = page.field.frame
 	for i in 12:
 		await process_frame
 	if not _check(page.field.frame > frame, "запись боя должна двигаться"): return false
+	if not await _finish_first(page): return false
 	_key(KEY_ESCAPE)
 	if not _check(not page._watching and game.page == "chapters", "первый выход к главе"): return false
+	_key(KEY_ESCAPE)
+	if not _check(page.world.visible, "второй выход к карте"): return false
 	return await _return_to(home._entrances.gate)
 
 
@@ -65,8 +71,9 @@ func _store(home: Control, yard: Node2D) -> bool:
 		await process_frame
 	if not _check(sent.is_empty() and game.page == "home" and yard.position.is_equal_approx(start.origin + Vector2(63, 23)),
 			"перетаскивание с крыши должно только сдвинуть двор"): return false
+	var before := yard.position
 	_key(KEY_D)
-	if not _check(yard.position.is_equal_approx(start.origin + Vector2(15, 23)), "сдвиг с клавиатуры"): return false
+	if not _check(yard.position.x < before.x and is_equal_approx(yard.position.y, before.y), "сдвиг с клавиатуры"): return false
 	var camera := yard.transform
 	var door := camera * Warehouse.DOOR
 	for i in 2:
@@ -106,14 +113,14 @@ func _cancel(home: Control, yard: Node2D) -> bool:
 
 func _edges(home: Control, yard: Node2D) -> bool:
 	for i in 10:
-		_click(home._zoom_up)
+		_key(KEY_PLUS)
 	if not await _wait_for_camera(): return false
 	for key in [KEY_A, KEY_D]:
 		sent.clear()
-		for i in 42:
+		for i in ceili(1280 * (yard.scale.x - 1.0) * 60 / home.Panorama.SPEED) + 1:
 			_key(key)
 		var camera := yard.transform
-		if not _check(camera.origin.x == (0.0 if key == KEY_A else -1920.0)
+		if not _check(is_equal_approx(camera.origin.x, 0.0 if key == KEY_A else 1280.0 * (1.0 - camera.x.x))
 				and not home._entrances.store.facade.has_area(), "достигнут край панорамы при 200%"): return false
 		if not _check(home._entrances.store.direction.x * (1 if key == KEY_A else -1) > 0,
 				"вывеска должна указывать в сторону двери"): return false
@@ -130,8 +137,8 @@ func _edges(home: Control, yard: Node2D) -> bool:
 		if not _check(yard.transform == camera and home._zoom == 2, "возврат к краю панорамы"): return false
 	_key(KEY_0)
 	if not await _wait_for_camera(): return false
-	if not _check(yard.transform == Transform2D.IDENTITY and home._zoom == 0.8, "0 должен показать весь двор"): return false
-	_click(home._zoom_reset)
+	if not _check(yard.transform.is_equal_approx(yard.yard_transform(0.8)) and home._zoom == 0.8, "0 должен показать весь двор"): return false
+	_key(KEY_HOME)
 	if not await _wait_for_camera(): return false
 	return _check(yard.transform.is_equal_approx(yard.yard_transform(1.0)), "сброс к исходному виду")
 

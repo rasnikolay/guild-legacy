@@ -35,6 +35,40 @@ func _miss_confirm() -> bool:
 	return true
 
 
+func _panel() -> bool:
+	var sheet: Control = gear._fitting.sheet
+	var note: Label = sheet.get_node("PreviewNote")
+	for width in [1280,740]:
+		for zoom in [1.0,1.25]:
+			await _resize(width,zoom)
+			var bounds := _bounds(sheet)
+			if not _check(Rect2(Vector2.ZERO,root.size).encloses(bounds) and note.get_visible_line_count() == 2
+					and bounds.encloses(_bounds(note)), "Пояснение должно помещаться в окне подбора"): return false
+			var occupied := [_bounds(note)]
+			for button: Button in gear._fitting.buttons:
+				var room := button.size.x - button.get_theme_stylebox("normal").get_minimum_size().x
+				var px := button.get_theme_font_size("font_size")
+				var line := button.get_theme_font("font").get_string_size(button.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+				var rect := _bounds(button)
+				if not _check(line <= room and bounds.encloses(rect) and button.is_visible_in_tree(),
+						"Действие подбора должно помещаться целиком · "+button.text): return false
+				for other: Rect2 in occupied:
+					if not _check(not other.intersects(rect),"Кнопки и пояснение не должны перекрываться"): return false
+				occupied.append(rect)
+	var goal: String = gear._goal.text
+	_key(KEY_ENTER)
+	if not _check(gear._choice.visible and gear._choice.source == gear._goal,"Enter должен открыть цели"): return false
+	_key(KEY_DOWN)
+	var option: int = gear._choice.buttons.find(root.gui_get_focus_owner())
+	gear.begin_refresh()
+	gear.refresh_live(gear.heroes.portrait_data,gear._latest)
+	if not _check(option >= 0 and gear._choice.visible and gear._fitting.visible and gear._choice.buttons[option].has_focus(),
+			"Обновление должно сохранить фокус в открытом списке целей"): return false
+	_key(KEY_ESCAPE)
+	return _check(gear._goal.has_focus() and gear._goal.text == goal and not gear._choice.visible and gear._fitting.visible,
+			"Отмена выбора цели должна вернуть фокус в панель и сохранить цель")
+
+
 func _run() -> void:
 	if not await _start(): return
 	if not _tap(game.get_node("Home")._buttons.gear) or not await _page("gear"): return
@@ -43,10 +77,22 @@ func _run() -> void:
 	if gear._worn(0).id != "1":
 		var index: int = gear._index_of(gear._catalog.rows,"1")
 		if not _check(index >= 0,"исходный клинок должен быть в сумке"): return
+		if gear._board.narrow and not _tap(gear._inventory_tab): return
 		if not _tap(gear._rows[index]) or not _tap(gear._equip) or not await _page("gear"): return
 	var before: String = gear._worn(0).id
 	if not await _preset(true): return
-	if not _tap(gear._goal): return
+	var selected: String = gear.selected_item_id()
+	gear._fit_menu.grab_focus()
+	_key(KEY_ENTER)
+	await process_frame
+	if not _check(gear._fitting.visible and gear._goal.has_focus(),"Фокус должен перейти к цели"): return
+	if not await _panel(): return
+	_key(KEY_DOWN)
+	if not _check(gear._fit.has_focus(),"Стрелка должна выбрать подбор для героя"): return
+	_key(KEY_ESCAPE)
+	if not _check(gear._fit_menu.has_focus() and not gear._fitting.visible and gear.selected_item_id() == selected,
+			"Esc должен закрыть подбор и сохранить вещь"): return
+	if not _tap(gear._fit_menu) or not _tap(gear._goal): return
 	_key(KEY_DOWN)
 	_key(KEY_ENTER)
 	if not _tap(gear._fit) or not await _page("gear"): return

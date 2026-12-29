@@ -77,7 +77,7 @@ func _chances() -> Dictionary:
 		var row: Dictionary = drops[0]
 		var part: Dictionary = row.item.part
 		var family := Collection.family(screen.view.collection,int(part.family))
-		screen._pick(i+1)
+		if not _select_stage(screen,i+1): return {}
 		if not _press("Drops"): return {}
 		_key(KEY_TAB)
 		_key(KEY_ENTER)
@@ -105,11 +105,9 @@ func _chances() -> Dictionary:
 
 
 func _repeat(row: Dictionary) -> bool:
-	screen._pick(int(row.item.part.stage))
-	for series in 12:
-		if not _press("Single"): return false
-		if screen.modal.visible and not _press("Go"): return false
-		if not await _page("chapters"): return false
+	if not _select_stage(screen,int(row.item.part.stage)): return false
+	for attempt in 60:
+		if not _deploy() or not await _page("chapters") or not _finish_view(): return false
 		if not _check(screen.receipt.wins>0,"нужна победа на выбранном этапе"): return false
 		if not screen.receipt.loot.is_empty(): break
 	var issued: Dictionary = screen.receipt.duplicate(true)
@@ -145,6 +143,8 @@ func _repeat(row: Dictionary) -> bool:
 
 
 func _duplicate(part: Dictionary) -> bool:
+	_key(KEY_ESCAPE)
+	if not _check(screen.world.visible,"из главы к карте"): return false
 	_key(KEY_ESCAPE)
 	if not await _page("home"): return false
 	game._send({"op":"bag"})

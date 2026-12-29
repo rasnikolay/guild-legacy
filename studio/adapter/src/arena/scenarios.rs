@@ -227,6 +227,9 @@ impl Scenario {
         {
             return Err("Для сравнения нужны разные участники с известной атакой.".into());
         }
+        for (_, build) in members {
+            build.validate()?;
+        }
         (1..=ENCOUNTERS)
             .map(|room| {
                 let (setup, shield) = self.room(room)?;
@@ -269,8 +272,9 @@ impl Scenario {
                         shield,
                     };
                     let initial = target;
-                    for (i, (stats, _)) in members.iter().enumerate() {
-                        if aims[i].is_none_or(|id| id == enemy.id) {
+                    for (i, (stats, build)) in members.iter().enumerate() {
+                        if build.opens_with_power(!solo) && aims[i].is_none_or(|id| id == enemy.id)
+                        {
                             target.hit(power_damage(stats));
                         }
                     }
@@ -541,7 +545,10 @@ impl Scenario {
         members: &[(Stats, Build)],
         aims: &[Option<u32>; 3],
     ) -> Option<FirstExchange> {
-        if (self.battle_id, room, shield) != (4, 1, 0) || self.rules_version != TACTICS_RULES {
+        if (self.battle_id, room, shield) != (4, 1, 0)
+            || self.rules_version != TACTICS_RULES
+            || members.iter().any(|(_, b)| !b.opens_with_power(true))
+        {
             return None;
         }
         let [first, second] = setup.enemies.as_slice() else {

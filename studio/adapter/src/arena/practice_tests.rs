@@ -36,6 +36,7 @@ fn fighter(id: u64, skill: Option<Secondary>, passive: Option<Passive>) -> (Stat
         stats,
         Build {
             hero_id: HeroId::new(id).unwrap(),
+            belt: None,
             secondary: skill,
             passive,
             branch: None,

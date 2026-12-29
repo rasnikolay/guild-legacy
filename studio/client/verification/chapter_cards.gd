@@ -25,6 +25,7 @@ func _has_portrait(button: Button, side: int) -> bool:
 func _portraits() -> bool:
 	root.size=Vector2i(1808,1028)
 	await process_frame
+	if not _press("Target") or not await _to_gate(10): return false
 	screen._pick(10)
 	if not _press("Drops"): return false
 	var modal=screen.modal
@@ -240,6 +241,8 @@ func _identities() -> bool:
 	root.add_child(sample)
 	sample.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	sample.present(view,screen.home)
+	sample.field.frame=sample.receipt.last.ticks+25
+	sample.field._simulate()
 	await process_frame
 	var modal = sample.modal
 	if not _tap(sample.labels.get_node("Loot")): return false
@@ -276,8 +279,7 @@ func _identities() -> bool:
 	sample.free()
 	screen.show()
 	screen.present(screen.view,screen.home)
-	await process_frame
-	return true
+	return await _finish_first(screen)
 
 
 func _actual() -> bool:
@@ -301,14 +303,19 @@ func _predictions() -> bool:
 		for scale in [1.0,1.25]:
 			await _resize(width,scale)
 			modal.x_button.grab_focus()
+			var note: Label=modal.sheet.get_node("FarmOdds")
+			if not _check("На фарме" in note.text and "×5" not in note.text
+					and note.get_line_count()<=note.get_visible_line_count(),"видны условия добычи на фарме"): return false
 			var rows: Array=screen.view.entries[9].drops
 			if not await _keyboard_card(modal.sheet.get_node("Icon0"),modal.card,rows[0]): return false
 			if not await _mouse_card(modal.sheet.get_node("Icon2"),modal.card,rows[2]): return false
 			if not _check(modal.visible and game.snapshot==before,"шансы без выдачи"): return false
 	_key(KEY_ESCAPE)
 	if not _check(not modal.visible and screen.labels.get_node("Drops").has_focus(),"возврат из прогноза"): return false
+	var actual: Dictionary=screen.view
+	_all_sections(screen)
 	for n in range(10,201,10):
-		screen._pick(n)
+		if not _select_stage(screen,n): return false
 		if not _press("Drops"): return false
 		var rows: Array=screen.view.entries[n-1].drops
 		for i in rows.size():
@@ -324,7 +331,8 @@ func _predictions() -> bool:
 			if not _matches(modal.card,rows[i]): return false
 			_key(KEY_ESCAPE)
 		_key(KEY_ESCAPE)
-	screen._pick(10)
+	screen.present(actual,game.snapshot,false,true)
+	if not _select_stage(screen,10): return false
 	return _check(game.snapshot==before and game.pending=="","прогноз всех рубежей без боя")
 
 

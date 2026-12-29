@@ -28,6 +28,7 @@ var _daylight := 0.0
 var _rain := 0.0
 var _wind := 0.0
 var _surface_weight := 0.0
+var _custom_floor_a := false
 var _far: Array[Drop]
 var _middle: Array[Drop]
 var _near: Array[Drop]
@@ -35,11 +36,12 @@ var _stroke: Texture2D
 var _mist: Texture2D
 
 
-func set_surface(mix: float) -> void:
+func set_surface(mix: float, custom_floor_a := false) -> void:
 	var weight := smoothstep(0.0, 1.0, mix)
-	if weight == _surface_weight:
+	if weight == _surface_weight and custom_floor_a == _custom_floor_a:
 		return
 	_surface_weight = weight
+	_custom_floor_a = custom_floor_a
 	if _rain > 0.0:
 		queue_redraw()
 
@@ -132,13 +134,19 @@ func _draw_layer(drops: Array[Drop], width: float, slope: float, tint: Color) ->
 		draw_texture_rect(_stroke, Rect2(left, y - length, width, length), false, Color(tint, alpha))
 
 
-func _draw_splash(at: Vector2, age: float, tint: Color) -> void:
+func _splash_coverage(at: Vector2) -> float:
+	# На панораме мостовая уже рисует свои круги. Прежняя площадка
+	# захватывала склон и часть деревьев перед стеной.
 	# Запас под полное кольцо (радиус 18, сжатие 0.34), брызги и сглаживание.
 	# Проверяем сразу весь путь, чтобы кольцо не исчезало посреди расширения.
 	var bounds := Rect2(at - Vector2(20, 12), Vector2(40, 21))
-	var on_a := FLOOR_A.encloses(bounds) or FRONT_A.encloses(bounds)
+	var on_a := not _custom_floor_a and (FLOOR_A.encloses(bounds) or FRONT_A.encloses(bounds))
 	var on_b := FLOOR_B.encloses(bounds)
-	var coverage := lerpf(1.0 if on_a else 0.0, 1.0 if on_b else 0.0, _surface_weight)
+	return lerpf(1.0 if on_a else 0.0, 1.0 if on_b else 0.0, _surface_weight)
+
+
+func _draw_splash(at: Vector2, age: float, tint: Color) -> void:
+	var coverage := _splash_coverage(at)
 	if coverage <= 0.0:
 		return
 	var phase := clampf(age / RIPPLE_TIME, 0.0, 1.0)

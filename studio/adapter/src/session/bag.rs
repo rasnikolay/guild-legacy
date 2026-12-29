@@ -260,13 +260,12 @@ impl Session {
         let roster = state.roster()?;
         let locks = state.locks()?;
         let busy = locks.busy_reason(self.selected_hero);
-        let stats_for = |hero| {
-            Ok::<_, String>(stats(
-                state.inventory.equipped(hero).ok_or(STALE)?,
-                &roster.hero(hero).map_err(|_| STALE)?.progress,
-            ))
-        };
-        let current = stats_for(self.selected_hero)?;
+        let hero = self.selected_hero;
+        let current = stats(
+            state.inventory.equipped(hero).ok_or(STALE)?,
+            &roster.hero(hero).map_err(|_| STALE)?.progress,
+        )
+        .with_guild(state.circle.bonuses(hero));
         let owners: BTreeMap<_, _> = state
             .inventory
             .heroes()

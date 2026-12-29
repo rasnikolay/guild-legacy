@@ -122,7 +122,7 @@ func _move_mouse(pixel: Vector2) -> void:
 
 func _hint_click(home: Control) -> bool:
 	var panel = home._ledger
-	var point := Vector2(219, 168)
+	var point: Vector2 = home.heroes.get_global_rect().intersection(panel._hint.get_global_rect()).get_center()
 	if not _check(home.heroes.get_global_rect().has_point(point) and panel._hint.get_global_rect().has_point(point),
 			"для проверки подсказка должна перекрывать выбор героя"): return false
 	var pixel := root.get_final_transform() * point
@@ -268,10 +268,10 @@ func _explain(home: Control) -> bool:
 	var panel = home._ledger
 	var before: Dictionary = game.snapshot.duplicate(true)
 	var camera: Transform2D = home._panorama.view
-	home._entrances.road.grab_focus()
-	for key in [KEY_UP,KEY_UP,KEY_UP]:
-		_key(key)
-	if not _check(panel.strip.has_focus(), "с дороги стрелками к запасам"): return false
+	home._menu.grab_focus()
+	_key(KEY_ENTER)
+	if not _check(home._sheet.visible and not home.shortcut_available(), "войти в дела гильдии"): return false
+	if not _focus_stocks(home): return false
 	_key(KEY_ENTER)
 	await process_frame
 	if not _check(panel.visible and panel.back.has_focus() and not home._entrances.visible
@@ -300,7 +300,7 @@ func _explain(home: Control) -> bool:
 	if not _bounds(panel) or not await _scroll(panel, data) or not await _counts(panel): return false
 	home.refresh_live(_sample(), true)
 	_key(KEY_ESCAPE)
-	if not _check(panel.strip.has_focus() and not panel.visible and home._entrances.visible,
+	if not _check(panel.strip.has_focus() and not panel.visible and not home._entrances.visible,
 			"Esc должен вернуть фокус к плашке"): return false
 	if root.content_scale_factor == 1.0:
 		for key in [KEY_ENTER, KEY_TAB]:
@@ -325,7 +325,9 @@ func _explain(home: Control) -> bool:
 	_tap(close)
 	if not _second(close): return false
 	print("GL_LEDGER_SIZE ", root.size, " ", root.content_scale_factor, " ", (root.get_final_transform() * panel.strip.get_global_rect()).size)
-	return _check(landed.is_empty() and not panel.visible and panel.strip.has_focus() and game.pending == ""
+	if not _check(panel.strip.has_focus(), "вернуться к запасам"): return false
+	_key(KEY_ESCAPE)
+	return _check(landed.is_empty() and not panel.visible and home._menu.has_focus() and game.pending == ""
 			and game.page == "home" and game.snapshot == before and home._panorama.view == camera
 			and home._target_zoom == home._zoom, "просмотр и повторное нажатие должны оставить двор без изменений")
 
@@ -344,7 +346,7 @@ func _background(home: Control) -> bool:
 	var panel = home._ledger
 	var outside := Vector2(202,150)
 	var inside := Vector2(620,340)
-	_tap(_pixel(panel.strip))
+	_tap(_pixel(home._stocks))
 	_edge(inside, true)
 	_edge(outside, false)
 	_edge(outside, true)
@@ -363,7 +365,7 @@ func _background(home: Control) -> bool:
 	_edge(outside, false)
 	if not _check(panel.visible, "смешанный, отменённый или прерванный жест не закрывает окно"): return false
 	_tap(outside)
-	if not _check(not panel.visible and panel.strip.has_focus() and not home.heroes.get_popup().visible,
+	if not _check(not panel.visible and home._stocks.has_focus() and not home.heroes.get_popup().visible,
 			"щелчок по фону закрывает только верхнее окно"): return false
 	if not _second(outside): return false
 	return _check(landed.is_empty() and not home.heroes.get_popup().visible, "продолжение жеста не проходит к герою")
@@ -373,16 +375,21 @@ func _earned(home: Control, page: Control) -> bool:
 	var before: String = game.snapshot.gold
 	_tap(_pixel(home._entrances.gate))
 	if not await _page("chapters"): return false
-	_tap(_pixel(page.labels.get_node("Single")))
+	if not _check(page.world.is_visible_in_tree(), "вход через карту глав"): return false
+	_click(page.world.get_node("Go"))
+	_tap(_pixel(page.labels.get_node("Action")))
+	_tap(_pixel(page.lineup.start))
 	if not await _page("chapters"): return false
 	if not _check(page.cleared == 1 and page._watching, "ожидали запись первого боя"): return false
+	if not await _finish_first(page): return false
+	_key(KEY_ESCAPE)
 	_key(KEY_ESCAPE)
 	if not await _return_to(home._entrances.gate): return false
 	var paid: String = game.snapshot.gold
 	if not _check(paid != before and home._ledger.amounts.gold.text == paid
 			and home._ledger._common.visible, "после победы должен обновиться запас, без потока"): return false
 	if not await _store(home): return false
-	_tap(_pixel(home._ledger.strip))
+	_tap(_pixel(home._stocks))
 	var text: String = home._ledger.body.get_parsed_text()
 	_key(KEY_ESCAPE)
 	return _check(text.contains("Золото  " + paid) and game.snapshot.gold == paid
@@ -402,7 +409,7 @@ func _join(home: Control) -> bool:
 	if not await _page("map"): return false
 	if party.visible: _key(KEY_ESCAPE)
 	if not await _return_to(home._entrances.road): return false
-	_tap(_pixel(home._ledger.strip))
+	_tap(_pixel(home._stocks))
 	var text: String = home._ledger.body.get_parsed_text()
 	_key(KEY_ESCAPE)
 	return _check(game.snapshot.heroes.size() == 2 and text.contains("Свободно 1 · Занято 0")
@@ -419,7 +426,7 @@ func _run() -> void:
 	var page = game.get_node("Chapters")
 	if not await _prepare(home, page): return
 	if not _background(home): return
-	_tap(_pixel(home._zoom_up))
+	_key(KEY_PLUS)
 	if not await _wait_for_camera(): return
 	_key(KEY_A)
 	for width in [740, 1280]:

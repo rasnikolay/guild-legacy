@@ -58,6 +58,7 @@ fn configured(
         stats(gear, &s.progress),
         Build {
             hero_id: FOUNDER,
+            belt: None,
             secondary,
             passive,
             branch: None,

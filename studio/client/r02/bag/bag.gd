@@ -1,5 +1,6 @@
 extends Control
 
+const UI := preload("res://studio/design/ui.gd")
 const GuildUI := preload("res://r02/insignia/interface.gd")
 const Nav := preload("res://studio/navigation.gd")
 const HeroPicker := preload("res://r02/hero_picker.gd")
@@ -9,10 +10,18 @@ signal close_requested()
 signal requested(request: Dictionary)
 
 const Automatic := preload("res://r02/bag/automatic.gd")
+const Pair := preload("pair.gd")
+const Score := preload("score.gd")
+const Comparison := preload("res://r02/gear/comparison.gd")
+const Grid := preload("grid.gd")
+const Finish := preload("res://r02/gear/finish.gd")
+const Emblems := preload("res://r02/gear/emblems.gd")
+const BagMenu := preload("res://r02/bag/menu.gd")
 const Art := preload("res://r02/gear/art.gd")
 const Collection := preload("res://r02/gear/collection.gd")
 const SLOTS := preload("res://r02/gear/board.gd").SLOTS
 const PAGE := 8
+const LOCKED := "Кузница откроется после первой победы."
 const GOLD := Color("f1c986")
 const LIGHT := Color("f7efde")
 const SOFT := Color("b8ced1")
@@ -46,7 +55,10 @@ var _refresh_find := false
 var _sort := OptionButton.new()
 var _filters := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
-var _list := VBoxContainer.new()
+var _list := GridContainer.new()
+var _pair := Pair.new()
+var _score := Score.new()
+var _reduced_motion := false
 var _details := RichTextLabel.new()
 var _estimate: Label
 var _prices := {}
@@ -62,6 +74,8 @@ var _page_label: Label
 var _back: Button
 var _surplus_enabled := false
 var _reserve := OptionButton.new()
+var _extras: Button
+var _expanded := false
 var _surplus: Button
 var _filtered_surplus: Button
 var _scope_key := ""
@@ -120,20 +134,24 @@ func _process(_delta: float) -> void:
 func _ready() -> void:
 	GuildUI.apply(self)
 	var bg := ColorRect.new()
-	bg.color = Color("0d1b23")
+	bg.color = UI.DARK
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_stage)
+	_stage.theme = UI.theme_for()
+	_stage.draw.connect(_backdrop)
+	_stage.resized.connect(_stage.queue_redraw)
 	_stage.set_anchors_and_offsets_preset(PRESET_CENTER)
 	_stage.offset_left = -640
 	_stage.offset_top = -360
 	_stage.offset_right = 640
 	_stage.offset_bottom = 360
 	_stage.pivot_offset = _stage.size * 0.5
-	_title = _label(_stage, Rect2(100, 16, 356, 50), 26, GOLD)
-	heroes.mount(_stage, Rect2(232, 20, 224, 44), "bag")
+	_title = _label(_stage, Rect2(), 26, UI.TITLE)
+	_title.add_theme_font_override("font", UI.face("page"))
+	heroes.mount(_stage, Rect2(736, 18, 230, 46), "bag")
 	heroes.requested.connect(_change_hero)
-	_rules_button = _button(_stage, Rect2(470, 20, 246, 44), "Авторазбор", _show_rules)
+	_rules_button = _button(_stage, Rect2(), "Авторазбор", _show_rules, "plain")
 	_rules_button.hide()
 	_automatic.hide()
 	add_child(_automatic)
@@ -141,16 +159,17 @@ func _ready() -> void:
 	_automatic.closed.connect(_hide_rules)
 	add_child(_reference)
 	_reference.requested.connect(_send)
-	_balance = _label(_stage, Rect2(730, 20, 514, 44), 17, LIGHT)
+	_balance = _label(_stage, Rect2(), 17, LIGHT)
 	_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_balance.mouse_filter = MOUSE_FILTER_PASS
-	_back = _button(_stage, Rect2(36, 20, 48, 44), "Назад   Esc", _leave, "back")
-	_back.pivot_offset = _back.size * Vector2(0.75, 0.5)
-	_place(_stage, _filters, Rect2(36, 84, 1208, 46))
+	_back = _button(_stage, Rect2(), "Назад   Esc", _leave, "back")
+	_stage.add_child(_filters)
 	_filters.add_theme_constant_override("separation", 12)
 	_search.placeholder_text = "Название, № или свойство"
 	_search.tooltip_text = "Например, №12, группа или щит. Номер проверяется целиком."
 	_search.clear_button_enabled = true
+	_search.add_theme_stylebox_override("normal", _box(UI.FIELD, UI.RULE))
+	_search.add_theme_stylebox_override("focus", UI.ring())
 	_search.size_flags_horizontal = SIZE_EXPAND_FILL
 	_filters.add_child(_search)
 	_search.text_changed.connect(_filter)
@@ -170,69 +189,88 @@ func _ready() -> void:
 	_options(_sort, ["Сначала новые", "По названию", "По редкости", "По заточке", "По металлу"])
 	_sort.item_selected.disconnect(_filter)
 	_sort.item_selected.connect(_resort)
-	_place(_stage, _hidden, Rect2(36, 82, 770, 56))
+	_stage.add_child(_hidden)
 	_hidden.add_theme_font_size_override("normal_font_size", 17)
 	_hidden.focus_mode = FOCUS_ALL
 	_hidden.hide()
-	_place(_stage, _scroll, Rect2(36, 150, 770, 392))
+	_stage.add_child(_scroll)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
 	_scroll.add_child(_list)
 	_list.size_flags_horizontal = SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 5)
-	_panel.add_theme_stylebox_override("panel", _box(Color("172d36"), Color("48636b")))
-	_place(_stage, _panel, Rect2(830, 150, 414, 392))
-	_place(_panel, _goal_art, Rect2(18, 14, 378, 146))
-	_place(_panel, _details, Rect2(18, 14, 378, 300))
+	_list.columns = 1
+	_panel.add_theme_stylebox_override("panel", _box(UI.PANEL, Color.TRANSPARENT))
+	_stage.add_child(_panel)
+	_panel.add_child(_goal_art)
+	_panel.add_child(_pair)
+	_panel.add_child(_score)
+	_panel.add_child(_details)
 	_details.add_theme_color_override("default_color", LIGHT)
+	_details.add_theme_font_override("normal_font", UI.face("text"))
+	_details.add_theme_constant_override("line_separation", 3)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_details.focus_mode = FOCUS_ALL
 	_details.accessibility_name = "Свойства выбранной вещи"
-	_estimate = _label(_panel, Rect2(18, 194, 378, 74), 17, GOLD)
+	_estimate = _label(_panel, Rect2(), 17, GOLD)
 	_estimate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_estimate.mouse_filter = MOUSE_FILTER_PASS
-	_place(_panel, _links, Rect2(18, 272, 378, 44))
+	_panel.add_child(_links)
 	_links.get_popup().id_pressed.connect(_inspect_link)
 	_links.hide()
-	_forge = _button(_panel, Rect2(18, 322, 378, 52), "В кузницу", _open_forge, "primary")
-	_narrow = _button(_panel, Rect2(18, 322, 378, 52), "", _check_goal, "primary")
+	_forge = _button(_panel, Rect2(), "В кузницу", _open_forge, "primary")
+	_narrow = _button(_panel, Rect2(), "", _check_goal, "primary")
 	_narrow.hide()
-	_gear = _button(_panel, Rect2(18,322,120,52), "Сравнить", _open_gear)
+	_gear = _button(_panel, Rect2(), "Сравнить", _open_gear)
 	_gear.hide()
-	_pin = _button(_panel, Rect2(212, 322, 184, 52), "Закрепить", _toggle_pin)
+	_pin = _button(_panel, Rect2(), "Закрепить", _toggle_pin)
 	_pin.hide()
-	_prev = _button(_stage, Rect2(36, 556, 58, 44), "‹", _turn.bind(-1))
-	_page_label = _label(_stage, Rect2(108, 556, 242, 42), 17, SOFT)
-	_next = _button(_stage, Rect2(354, 556, 58, 44), "›", _turn.bind(1))
+	_prev = _button(_stage, Rect2(), "‹", _turn.bind(-1))
+	_page_label = _label(_stage, Rect2(), 17, SOFT)
+	_next = _button(_stage, Rect2(), "›", _turn.bind(1))
 	_prev.accessibility_name = "Предыдущая страница"
 	_next.accessibility_name = "Следующая страница"
-	_total = _label(_stage, Rect2(440, 556, 804, 42), 19, GOLD)
-	_mode = _button(_stage, Rect2(36, 612, 180, 52), "Разбор", _toggle_mode)
-	_keep_label = _label(_stage, Rect2(234, 612, 144, 52), 17, LIGHT)
+	_total = _label(_stage, Rect2(), 19, GOLD)
+	_mode = _button(_stage, Rect2(), "Разбор", _toggle_mode)
+	_extras = _button(_stage, Rect2(), "Излишки", _toggle_extras)
+	_keep_label = _label(_stage, Rect2(), 17, LIGHT)
 	_keep_label.text = "Оставлять по"
-	_place(_stage, _reserve, Rect2(380, 612, 92, 52))
+	_stage.add_child(_reserve)
 	_reserve.fit_to_longest_item = false
 	_reserve.accessibility_name = "Сколько свободных одинаковых вещей оставить"
 	for count in 100:
 		_reserve.add_item(str(count), count)
 	_reserve.select(1)
-	_surplus = _button(_stage, Rect2(486, 612, 318, 52), "Проверить излишки", _check_surplus)
+	_surplus = _button(_stage, Rect2(), "Проверить излишки", _check_surplus)
 	_surplus.tooltip_text = "Со всех страниц, независимо от фильтра и отметок. Сравниваем вид, основу, редкость, свойство и заточку."
-	_filtered_surplus = _button(_stage, Rect2(830, 612, 414, 52), "Излишки только по фильтру", _check_filtered)
+	_filtered_surplus = _button(_stage, Rect2(), "Излишки только по фильтру", _check_filtered)
 	_filtered_surplus.tooltip_text = "Все страницы текущего фильтра. Запас считается внутри выборки, ручные отметки не меняются."
 	_filtered_surplus.hide()
-	_breakdown = _label(_stage, Rect2(36, 612, 1208, 52), 17, LIGHT)
+	_breakdown = _label(_stage, Rect2(), 17, LIGHT)
 	_breakdown.hide()
-	_scope = _label(_stage, Rect2(830, 612, 414, 52), 16, SOFT)
+	_scope = _label(_stage, Rect2(), 16, SOFT)
 	_scope.text = "Все страницы · фильтры не учитываются"
 	for node in [_keep_label, _reserve, _surplus, _scope]:
 		node.hide()
-	_all = _button(_stage, Rect2(230, 612, 318, 52), "Все доступные по фильтру", _select_all)
-	_clear = _button(_stage, Rect2(562, 612, 186, 52), "Снять отметки", _clear_selection)
-	_review = _button(_stage, Rect2(830, 612, 414, 52), "Проверить выбор", _review_selection, "primary")
-	_message = _label(_stage, Rect2(36, 668, 1208, 48), 17, SOFT)
+	_all = _button(_stage, Rect2(), "Все доступные по фильтру", _select_all)
+	_clear = _button(_stage, Rect2(), "Снять отметки", _clear_selection)
+	_review = _button(_stage, Rect2(), "Проверить выбор", _review_selection, "primary")
+	_message = _label(_stage, Rect2(), 17, SOFT)
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	BagMenu.attach(_slot,_slot.get_popup(),BagMenu.Kind.SLOTS)
+	BagMenu.attach(_quality,_quality.get_popup(),BagMenu.Kind.QUALITY)
+	for menu in [heroes, _fresh, _sort, _reserve, _links]:
+		BagMenu.attach(menu,menu.get_popup())
 	_layout.attach(self)
+
+
+func _backdrop() -> void:
+	var size_now := _stage.size
+	Finish.wash(_stage,Rect2(Vector2.ZERO,size_now),Color("17323d"),Color("061820"))
+	var h := 56 if _layout.compact else 70
+	Finish.wash(_stage,Rect2(0,0,size_now.x,h),Color("1a3641"),Color("091a23"))
+	_stage.draw_line(Vector2(0,h),Vector2(size_now.x,h),Color("98794c"),1)
+	if not _layout.compact and _title.text == "Сумка":
+		_stage.draw_texture(Emblems.icon("bag",26),Vector2(98,24))
 
 
 func _place(parent: Control, child: Control, area: Rect2) -> void:
@@ -245,8 +283,12 @@ func _box(fill: Color, edge: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = edge
-	style.set_border_width_all(1)
+	style.set_border_width_all(0 if edge == Color.TRANSPARENT else 1)
 	style.set_corner_radius_all(5)
+	style.corner_radius_top_left = 16
+	style.corner_radius_bottom_right = 16
+	style.content_margin_left = 10
+	style.content_margin_right = 8
 	return style
 
 
@@ -263,12 +305,16 @@ func _label(parent: Control, area: Rect2, points: int, color: Color) -> Label:
 	return label
 
 
-func _button(parent: Control, area: Rect2, caption: String, action: Callable, role := "secondary") -> Button:
+func _button(parent: Control, area: Rect2, caption: String, action: Callable, role := "normal") -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.add_theme_font_size_override("font_size", 17)
 	button.clip_text = true
-	GuildUI.button(button, role)
+	if role == "back" or parent == _automatic or _automatic.is_ancestor_of(parent):
+		GuildUI.button(button, role)
+	else:
+		button.theme_type_variation = UI.button_variant(role)
+		button.focus_mode = FOCUS_ALL
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	_place(parent, button, area)
 	button.pressed.connect(action)
@@ -376,6 +422,11 @@ func open_list_find(saved: Dictionary, home: Dictionary, view: Dictionary) -> bo
 	return true
 
 
+func shortcut_available() -> bool:
+	return can_refresh_live() and not _pending and not _automatic.visible and not _reference.visible \
+		and _offer.is_empty() and not _batch and not _expanded and _chosen.is_empty() and _source < 0
+
+
 func can_refresh_live() -> bool:
 	# Ключ уже поставленного в очередь действия тоже мог устареть.
 	return _stage.is_visible_in_tree() and not _held and not _picking and not _report \
@@ -422,7 +473,7 @@ func refresh_live(home: Dictionary, view: Dictionary) -> void:
 		if saved.get("action", false):
 			for line in _list.get_children():
 				if line.get_node("Inspect").get_meta("item") == _selected:
-					focus = line.get_child(1)
+					focus = line.get_node_or_null("Action")
 					break
 	if saved.interrupted:
 		_message.text = "Склад обновился. Действие отменено. Проверьте вещь и цену заново."
@@ -447,13 +498,14 @@ func income_changed(home: Dictionary) -> void:
 			_back.grab_focus()
 	if home.has("gold") and home.has("metal"):
 		_wallet(str(home.gold), str(home.metal))
-		if _rows.has(_selected):
+		if _rows.has(_selected) and not _prices.is_empty():
 			if _layout.compact:
 				var scroll := _details.get_v_scroll_bar().value
 				_inspect(_selected)
-				_details.get_v_scroll_bar().set_deferred("value", scroll)
+				_details.get_v_scroll_bar().value = scroll
 			else:
 				_show_estimate(_rows[_selected])
+				_layout.card()
 	if _list_source.is_empty() or _source < 0 or _pending or not _offer.is_empty() or _picking:
 		return
 	var current := Series.current_report(_list_source, home)
@@ -499,6 +551,7 @@ func open_recent(ids: Array) -> void:
 
 
 func begin(new_only: bool, picking: bool) -> void:
+	_expanded = false
 	_live = {}
 	_scope_stale = false
 	_resume_filter = {}
@@ -545,6 +598,7 @@ func begin(new_only: bool, picking: bool) -> void:
 
 
 func pick_for_forge(previous_id := "") -> void:
+	_expanded = false
 	_picking = true
 	if not previous_id.is_empty():
 		_selected = previous_id
@@ -586,6 +640,8 @@ func return_from_forge() -> void:
 
 
 func present(view: Dictionary, home: Dictionary = {}) -> void:
+	_reduced_motion = home.get("reduced_motion",view.get("reduced_motion",false)) == true
+	BagMenu.set_reduced_motion(self, _reduced_motion)
 	var saved_filter: Dictionary = _resume_filter
 	_resume_filter = {}
 	_prices = view.get("sharpen_prices", {})
@@ -845,6 +901,7 @@ func _change_source(index: int) -> void:
 		_ordinary = forge_context()
 		_ordinary.fresh = _base_filter
 	_source = index - start
+	_expanded = false
 	_build_sources()
 	_chosen.clear()
 	_search.clear()
@@ -964,17 +1021,25 @@ func _turn(step: int) -> void:
 		_list.get_child(0).get_node("Inspect").grab_focus()
 
 
+func _tiles() -> bool:
+	return not _batch and not _held and not _picking and _offer.is_empty()
+
+
 func _draw_page() -> void:
 	_layout.clear_scroll()
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
+	Grid.prepare(self,int(_scroll.size.x),int(_scroll.size.y))
 	var count := _filtered.size()
 	var pages := maxi(1, ceili(float(count) / PAGE))
 	_page = clampi(_page, 0, pages - 1)
 	_prev.disabled = _page == 0
 	_next.disabled = _page == pages - 1
-	_page_label.text = "Страница %d / %d   ·   %d вещей" % [_page + 1, pages, count]
+	_prev.visible = pages > 1
+	_next.visible = pages > 1
+	_page_label.text = "%d / %d    ·    Всего %d" % [_page + 1, pages, count] if pages > 1 else "Всего %d" % count
+	_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if pages > 1 else HORIZONTAL_ALIGNMENT_LEFT
 	var start := _page * PAGE
 	var end := mini(start + PAGE, count)
 	var visible_ids := {}
@@ -991,11 +1056,17 @@ func _draw_page() -> void:
 
 
 func _add_row(row: Dictionary) -> void:
-	var line := Control.new()
-	line.custom_minimum_size = Vector2(740, 44)
+	var line := Panel.new()
 	_list.add_child(line)
-	var inspect := _button(line, Rect2(0, 0, 546, 44), "", _inspect.bind(row.id))
+	var inspect := _button(line, Rect2(), "", _inspect.bind(row.id))
 	inspect.name = "Inspect"
+	for state in UI.STATES:
+		inspect.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	inspect.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	line.resized.connect(_layout.targets.bind(line))
+	inspect.focus_exited.connect(_layout.hover.bind(line, false))
+	inspect.mouse_entered.connect(_layout.hover.bind(line, true))
+	inspect.mouse_exited.connect(_layout.hover.bind(line, false))
 	inspect.focus_entered.connect(_inspect.bind(row.id))
 	var worn_ring: bool = int(row.slot) in [12,13] and not row.owner.is_empty()
 	var title_name: String = row.name
@@ -1011,43 +1082,51 @@ func _add_row(row: Dictionary) -> void:
 	var reason: String = protection if not protection.is_empty() else row.reason
 	var owner: String = _hero_names.get(row.get("owner_id"), row.owner) if not row.owner.is_empty() else "На складе"
 	inspect.accessibility_name += " · " + owner
-	inspect.tooltip_text = inspect.accessibility_name + ("\n" + reason if not reason.is_empty() else "")
+	if row["new"]:
+		inspect.accessibility_name += " · Новая"
+	if row.can_salvage:
+		inspect.accessibility_name += " · Металл +%d" % int(row.metal)
+	elif not reason.is_empty():
+		inspect.accessibility_name += " · " + reason
+	inspect.tooltip_text = inspect.accessibility_name
 	inspect.set_meta("item", row.id)
+	inspect.set_meta("row", row)
 	inspect.draw.connect(_icon.bind(inspect, row))
 	var color := Color.from_string(row.color, LIGHT)
-	var title := _label(inspect, Rect2(50, 0, 358, 22), 17, color)
-	var power := _label(inspect, Rect2(412, 0, 124, 22), 16, LIGHT)
+	var title := _label(inspect, Rect2(), 17, color)
+	var power := _label(inspect, Rect2(), 16, LIGHT)
 	title.name = "Title"
+	title.add_theme_font_override("font", UI.face("item"))
+	power.add_theme_font_override("font", UI.face("control"))
 	power.name = "Stat"
-	power.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	power.text = row.stat
 	var trait_label: String = {"group":"по группе", "shield":"по щиту"}.get(row.get("effective_trait", ""), "")
-	title.text = "№%s   %s   %s" % [row.id, row.rank, title_name]
+	title.text = "%s  %s" % [title_name, row.rank]
 	if not trait_label.is_empty():
-		title.text += " · " + trait_label
-	if row["new"] and tag.is_empty():
-		title.text += " · Новая"
-	var caption := _label(inspect, Rect2(50, 22, 486, 22), 16, SOFT)
+		power.text += "   ·   " + trait_label
+	if row["new"]:
+		power.text += "   ·   Новая"
+	var caption := _label(inspect, Rect2(), 16, SOFT)
 	caption.name = "Caption"
 	var status: String = reason if not row.can_salvage else "Металл +%d" % int(row.metal)
 	if not protection.is_empty():
 		status = Art.set_protection(row, true)
-	# Номер тёзки должен читаться и в короткой строке.
-	var namesake: bool = not row.owner.is_empty() and owner != row.owner
-	caption.text = " · ".join([owner, row.quality, status] if namesake else [row.quality, status, owner])
-	if row["new"] and not tag.is_empty():
-		caption.text = "Новая · " + caption.text
+	# Полная причина доступна в подсказке и в карточке. Общее условие
+	# кузницы не должно повторяться у каждого свободного экземпляра.
+	caption.text = "%s   ·   %s   №%s" % [owner, row.quality, row.id]
+	if not status.is_empty() and status not in [LOCKED, "Надето"]:
+		caption.text += "   ·   " + status
 	if _can_narrow():
 		var skip := CheckBox.new()
 		skip.text = "Исключить"
 		skip.accessibility_name = "Исключить №" + row.id
 		skip.tooltip_text = "Оставить №%s в сумке. Металл за разбор +%d." % [row.id, int(row.metal)]
 		skip.set_pressed_no_signal(_excluded.has(row.id))
-		_place(line, skip, Rect2(558, 0, 182, 44))
+		line.add_child(skip)
 		skip.toggled.connect(_exclude.bind(row.id))
 		caption.text = "№%s · металл +%d" % [row.id, int(row.metal)]
 	elif not _offer.is_empty():
-		_label(line, Rect2(558, 0, 182, 44), 17, GOLD).text = "№%s   +%d" % [row.id, int(row.metal)]
+		caption.text = "№%s · металл +%d" % [row.id, int(row.metal)]
 	elif _batch and not _picking:
 		var mark := CheckBox.new()
 		mark.text = "Отмечено" if _chosen.has(row.id) else "Отметить"
@@ -1055,31 +1134,39 @@ func _add_row(row: Dictionary) -> void:
 		mark.disabled = not row.can_salvage
 		mark.tooltip_text = reason
 		mark.set_pressed_no_signal(_chosen.has(row.id))
-		_place(line, mark, Rect2(558, 0, 182, 44))
+		line.add_child(mark)
 		mark.toggled.connect(_mark.bind(row.id, mark))
 	elif _picking:
-		var choose := _button(line, Rect2(558, 0, 182, 44), "В кузницу", _pick.bind(row.id))
+		var choose := _button(line, Rect2(), "В кузницу", _pick.bind(row.id))
 		choose.disabled = not row.can_forge
-		choose.tooltip_text = row.get("busy_reason", "")
+		choose.tooltip_text = row.get("busy_reason", "") if choose.disabled else "В кузницу · №" + row.id
+		choose.accessibility_name = choose.tooltip_text
 	else:
-		var quick := _button(line, Rect2(558, 0, 182, 44), "Разобрать  +%d" % int(row.metal), _quick.bind(row.id))
-		quick.accessibility_name = quick.text + " · №" + row.id
+		var quick := _button(line, Rect2(), "", _quick.bind(row.id), "plain")
+		quick.icon = Art.material("salvage")
+		quick.expand_icon = true
+		quick.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		quick.add_theme_constant_override("icon_max_width", 30)
 		quick.disabled = not row.can_salvage
-		quick.tooltip_text = reason if quick.disabled else "Проверить разбор вещи №%s" % row.id
-		if quick.disabled:
-			quick.text = "Защищено"
-			quick.accessibility_name = reason
-	var action := line.get_child(1) as BaseButton
-	if action != null:
+		quick.tooltip_text = reason if quick.disabled else "Разобрать №%s · металл +%d. Сначала проверить." % [row.id, int(row.metal)]
+		quick.accessibility_name = quick.tooltip_text
+	if line.get_child_count() > 1:
+		var action := line.get_child(1) as BaseButton
+		action.name = "Action"
 		action.focus_entered.connect(_inspect.bind(row.id))
-	caption.set_meta("full", caption.text)
-	caption.set_meta("short", caption.text if _can_narrow() else (
-		owner if not row.owner.is_empty() else row.quality + " · На складе"))
 	_layout.row(line)
 
 
 func _icon(button: Button, row: Dictionary) -> void:
-	Art.new(button).icon(Vector2(24, 22), int(row.slot), row, 17.0)
+	if _tiles():
+		Grid.icon(self,button,row)
+		return
+	var art := Art.new(button)
+	var radius := 28.0 if _layout.compact else 36.0
+	var center := Vector2(radius + 12, floorf(button.size.y * 0.5))
+	var frame := _box(UI.FIELD, art.tint(row))
+	button.draw_style_box(frame, Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2))
+	art.tile(center, int(row.slot), row, radius - 2)
 
 
 func _can_release(row: Dictionary) -> bool:
@@ -1094,10 +1181,35 @@ func _wallet(gold: String, metal: String) -> void:
 	_layout.balance()
 
 
+func _restrictions(row: Dictionary) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var protection := Art.set_protection(row)
+	if not protection.is_empty():
+		lines.append(protection)
+	elif not row.can_salvage and not (row.reason == "Надето" and not row.owner.is_empty()) and not row.reason.is_empty():
+		lines.append(row.reason)
+	var busy := str(row.get("busy_reason", ""))
+	if not busy.is_empty() and not busy in lines: lines.append(busy)
+	return lines
+
+
+func _prepare_links(row: Dictionary) -> void:
+	if _held or not _offer.is_empty() or _picking or _hero_id.is_empty() or Art.set_protection(row).is_empty():
+		return
+	if row.get("protected_links", []).size() != row.protected_by.size(): return
+	var menu := _links.get_popup()
+	menu.clear()
+	for i in row.protected_links.size():
+		var link: Dictionary = row.protected_links[i]
+		if link.item_id == row.id and link.preset in ["first", "second"]:
+			menu.add_item(row.protected_by[i], i)
+	if menu.item_count > 0:
+		_links.text = "Проверить набор · " + str(menu.item_count)
+		_links.show()
+
+
 func _show_estimate(row: Dictionary) -> void:
 	_estimate.hide()
-	var bottom := 260 if _links.visible else 316
-	_details.size.y = 144 if _goal_art.visible and not _offer.is_empty() else bottom - 14
 	if _held or not _offer.is_empty() or _prices.is_empty():
 		return
 	var reason := str(row.get("sharpen_blocked", ""))
@@ -1106,9 +1218,10 @@ func _show_estimate(row: Dictionary) -> void:
 	elif row.rank == _prices.get("limit"):
 		reason = "Заточка %s · достигнут предел" % row.rank
 	elif not row.can_forge:
-		reason = "Кузница откроется после первой победы."
+		reason = LOCKED
 	var step: Dictionary = _prices.get("by_rank", {}).get(row.rank, {})
 	if not reason.is_empty():
+		if reason in _restrictions(row): return
 		_estimate.text = reason
 	elif step.is_empty() or _gold.is_empty() or _metal.is_empty():
 		return
@@ -1127,9 +1240,22 @@ func _show_estimate(row: Dictionary) -> void:
 		var status := "Хватает · оплата в кузнице" if missing.is_empty() else "Не хватает · " + ", ".join(missing)
 		_estimate.text = "Заточка %s → %s   ·   %s +1\nЦена · золото %d, металл %d\n%s" % [row.rank, step.next, stat, gold, metal, status]
 	_estimate.tooltip_text = _estimate.text
-	_estimate.position.y = bottom - 74
-	_details.size.y = _estimate.position.y - 20
 	_estimate.show()
+
+
+# Берём надетое из полного снимка. Предмет не исчезает из сравнения при отборе сумки.
+func _preview(row: Dictionary) -> void:
+	var hero: String = _hero_names.get(_hero_id,heroes.current.get("name",""))
+	var worn := {}
+	if not _hero_id.is_empty() and row.owner.is_empty():
+		for candidate: Dictionary in _rows.values():
+			if candidate.get("owner_id","") == _hero_id and candidate.slot == row.slot:
+				worn = candidate
+				break
+	var shown := row.duplicate()
+	shown.owner = _hero_names.get(row.get("owner_id"),row.owner) if not row.owner.is_empty() else ""
+	_pair.present(worn,shown,hero,_reduced_motion)
+	if not hero.is_empty() and row.owner.is_empty(): _score.present(row)
 
 
 func _inspect(id: String) -> void:
@@ -1137,14 +1263,11 @@ func _inspect(id: String) -> void:
 	for line in _list.get_children():
 		var inspect: Button = line.get_node("Inspect")
 		var active: bool = inspect.get_meta("item") == id
-		inspect.add_theme_stylebox_override("normal", _box(Color("28434a") if active else Color("152a33"), GOLD if active else Color("3c5660")))
+		_layout.highlight(line, active)
 	_pin.disabled = id.is_empty() or not _rows[id].get("can_pin", false) or not str(_rows[id].get("busy_reason", "")).is_empty()
-	_pin.position.x = 18 if _held else 212
-	_pin.size.x = 378 if _held else 184
 	if _release_only:
 		_pin.disabled = id.is_empty() or not _can_release(_rows[id])
 		_pin.visible = not _pin.disabled and _offer.is_empty() and not _picking
-		_forge.size.x = 184 if _pin.visible else 378
 	_pin.text = "Открепить" if not id.is_empty() and _rows[id].pinned else "Закрепить"
 	_pin.tooltip_text = "" if id.is_empty() else _rows[id].get("busy_reason", "")
 	_forge.disabled = id.is_empty() or not _rows[id].can_forge
@@ -1155,26 +1278,46 @@ func _inspect(id: String) -> void:
 			_forge.tooltip_text = "Кузница пока недоступна для этой вещи"
 	_links.hide()
 	_estimate.hide()
-	_details.size.y = 300
 	_details.clear()
+	_pair.clear()
+	_score.present({})
 	_gear_actions()
 	if id.is_empty():
+		_details.accessibility_name = "Результат поиска"
 		_layout.card()
 		_details.add_text("Нет вещей по этому фильтру. Измените поиск или выберите «Все вещи».")
 		return
 	var row: Dictionary = _rows[id]
-	_details.push_color(Color.from_string(row.color, LIGHT))
-	_details.add_text("№%s  %s  %s\n" % [id, row.rank, row.name])
-	_details.pop()
+	if _tiles(): _preview(row)
+	# Ссылки и смета занимают место ещё до выбора между подписью на карточке
+	# и текстом под ней. Учитываем их и при первом открытии.
+	_prepare_links(row)
+	_show_estimate(row)
+	_details.accessibility_name = "Свойства · %s · №%s" % [row.name, id]
 	_details.scroll_to_line(0)
 	var place: String = SLOTS[int(row.slot)]
 	if int(row.slot) in [12,13] and row.owner.is_empty(): place = "Кольцо"
-	var prefix := "" if row.name == place else place + " · "
-	_details.add_text("%s%s · %s\n" % [prefix, row.stat, row.quality])
-	if row.owner.is_empty():
-		_details.add_text("На складе\n")
+	_layout.card()
+	var paired := _pair.shows_stat()
+	if paired:
+		_details.push_color(SOFT)
+		_details.add_text("%s   ·   №%s" % [place,id])
+		if row.has("source") and not row.has("part") and not row.source.is_empty():
+			_details.add_text("   ·   " + row.source)
+		_details.add_text("\n")
+		_details.pop()
 	else:
-		_details.add_text("Владелец · " + _hero_names.get(row.get("owner_id"), row.owner) + "\n")
+		var short_panel := _pair.visible and _pair.size.y <= 0
+		_heading("%s · %s" % [row.name if short_panel else place, row.stat], Color.from_string(row.color, LIGHT))
+		_details.push_color(SOFT)
+		if short_panel: _details.add_text(place + " · ")
+		_details.add_text("№%s" % id)
+		if not _pair.visible or short_panel: _details.add_text("   %s   ·   %s" % [row.rank,row.quality])
+		if row.owner.is_empty():
+			_details.add_text("   ·   На складе\n")
+		else:
+			_details.add_text("   ·   Владелец · " + _hero_names.get(row.get("owner_id"),row.owner) + "\n")
+		_details.pop()
 	if not row.effect.is_empty():
 		_details.add_text("%s · %s\n" % [row.effect, row.condition])
 	var compare: bool = row.owner.is_empty() and not _held and _offer.is_empty()
@@ -1184,47 +1327,58 @@ func _inspect(id: String) -> void:
 		_details.add_text(Collection.source(row) + "\n")
 		_details.pop()
 		if change.is_empty(): _details.add_text(Collection.condition(row) + "\n")
-	elif not row.get("source","").is_empty():
+	elif not paired and not row.get("source","").is_empty():
 		_details.add_text(row.source + "\n")
 	if not change.is_empty():
-		_details.add_text("Если надеть · " + change + "\n" + Collection.totals(row) + "\n")
+		_heading("\nЕсли надеть", GOLD)
+		_details.add_text(change + "\n" + Collection.totals(row) + "\n")
 	if row.pinned and row.reason != "Закреплено":
 		_details.add_text("Закреплено\n")
-	var protection := Art.set_protection(row)
-	if not protection.is_empty():
-		_details.add_text(protection + "\n")
-		if not _held and _offer.is_empty() and not _picking and not _hero_id.is_empty() and row.get("protected_links", []).size() == row.protected_by.size():
-			_links.get_popup().clear()
-			for i in row.protected_links.size():
-				var link: Dictionary = row.protected_links[i]
-				if link.item_id == id and link.preset in ["first", "second"]:
-					_links.get_popup().add_item(row.protected_by[i], i)
-			if _links.get_popup().item_count > 0:
-				_links.text = "Проверить набор · " + str(_links.get_popup().item_count) + " ▾"
-				_links.show()
-				_details.size.y = 246
-	elif not row.can_salvage and not (row.reason == "Надето" and not row.owner.is_empty()):
-		_details.add_text(row.reason + "\n")
-	if not str(row.get("busy_reason", "")).is_empty():
-		_details.add_text(row.busy_reason + "\n")
+	for line in _restrictions(row):
+		_details.add_text(line + "\n")
 	if compare and change.is_empty():
-		_details.add_text("\nСравнение с надетым  ·  %s\n" % _hero_names.get(_hero_id, heroes.current.get("name", "Герой")))
+		if not paired:
+			_heading("\nСравнение с надетым  ·  %s" % _hero_names.get(_hero_id, heroes.current.get("name","Герой")),GOLD)
 		var hands: Array = row.get("ring_comparisons",[])
 		for part in (hands if not hands.is_empty() else [row]):
 			if not hands.is_empty():
 				_details.add_text(SLOTS[int(part.slot)] + " · " + ("Свободно" if part.worn_id.is_empty() else "№"+part.worn_id) + "\n")
 			if part.comparison.is_empty():
 				_details.add_text(part.note+"\n")
-			for stat in part.comparison:
-				_details.add_text("%s\n%s → %s  (%s)\n" % [stat.label, stat.before, stat.after, stat.delta])
-	_show_estimate(row)
+			var metric: String = part.get("metric","")
+			var single := not metric.is_empty() and Comparison.same_result(part.comparison)
+			var values: Array = part.comparison.slice(0,1) if single else part.comparison
+			for stat in values:
+				var caption: String = metric if single else stat.label
+				if single:
+					var conditions := PackedStringArray()
+					for line: Dictionary in part.comparison: conditions.append(line.label)
+					_details.push_hint("\n".join(conditions))
+				_details.push_color(SOFT)
+				_details.add_text(caption + ("\n" if _layout.compact and caption.length()>20 else "   "))
+				_details.pop()
+				_details.push_font(UI.face("control"))
+				_details.add_text("%s → %s  " % [stat.before, stat.after])
+				var delta := str(stat.delta)
+				_details.push_color(Finish.MINT if delta.begins_with("+") else Finish.CORAL if delta.begins_with("-") or delta.begins_with("−") else LIGHT)
+				_details.add_text("(%s)\n" % delta)
+				_details.pop()
+				_details.pop()
+				if single: _details.pop()
 	if _layout.compact and _estimate.visible:
 		_estimate.hide()
 		_details.push_color(GOLD)
 		_details.add_text("\n" + _estimate.text)
 		_details.pop()
-	_layout.card()
 	_navigation()
+
+
+func _heading(value: String, tone: Color) -> void:
+	_details.push_font(UI.face("item"), 20 if _layout.compact else 24)
+	_details.push_color(tone)
+	_details.add_text(value + "\n")
+	_details.pop()
+	_details.pop()
 
 
 func _hidden_selection() -> void:
@@ -1241,21 +1395,39 @@ func _navigation() -> void:
 	var rows := [[_back, heroes, _rules_button], [_search, _slot, _quality, _fresh, _sort]]
 	if not _offer.is_empty():
 		rows.append([_hidden, _narrow, _review])
-	for line in _list.get_children():
-		rows.append(line.get_children())
+	var cols := _list.columns
+	var nodes := _list.get_children()
+	for first in range(0,nodes.size(),cols):
+		var band := []
+		for line in nodes.slice(first,first+cols):
+			band.append_array(line.get_children())
+		rows.append(band)
 	rows.append([_details])
 	rows.append([_links])
 	rows.append([_gear,_forge, _pin])
 	rows.append([_prev, _next])
 	if _offer.is_empty():
-		rows.append([_mode, _reserve, _surplus, _filtered_surplus, _all, _clear, _review])
+		rows.append([_mode, _extras, _reserve, _surplus, _filtered_surplus, _all, _clear, _review])
 	Nav.link(rows)
-	# Из любой строки можно перейти к её карточке, сохранив выбранный номер.
-	for line in _list.get_children():
+	# На правом краю ряда открываем свойства. По вертикали сохраняем столбец.
+	for i in nodes.size():
+		var line: Panel = nodes[i]
 		var inspect: Button = line.get_node("Inspect")
-		var action := line.get_child(1) as BaseButton
-		var last: BaseButton = action if action != null and not action.disabled else inspect
-		last.focus_neighbor_right = last.get_path_to(_details)
+		var action := line.get_node_or_null("Action") as BaseButton
+		var last: BaseButton = action if action != null and action.visible and not action.disabled else inspect
+		if cols > 1:
+			var end := (i+1)%cols==0 or i==nodes.size()-1
+			var to: Control = _details if end else nodes[i+1].get_node("Inspect")
+			inspect.focus_neighbor_right = inspect.get_path_to(to)
+			if i%cols>0: inspect.focus_neighbor_left = inspect.get_path_to(nodes[i-1].get_node("Inspect"))
+			last.focus_neighbor_right = last.get_path_to(to)
+		else:
+			last.focus_neighbor_right = last.get_path_to(_details)
+		for button: Control in line.get_children():
+			if i>=cols:
+				button.focus_neighbor_top = button.get_path_to(nodes[i-cols].get_node("Inspect"))
+			if (i/cols+1)*cols<nodes.size():
+				button.focus_neighbor_bottom = button.get_path_to(nodes[mini(i+cols,nodes.size()-1)].get_node("Inspect"))
 		if inspect.get_meta("item") == _selected:
 			_details.focus_neighbor_left = _details.get_path_to(inspect)
 
@@ -1277,40 +1449,44 @@ func _summary() -> void:
 			_fresh.tooltip_text += "\n" + _update_source.text
 	elif not _sorting.is_empty():
 		_rules_button.text = "Авторазбор · вкл." if _sorting.rules.automatic else "Авторазбор · выкл."
+	_stage.queue_redraw()
 	_title.text = "Проверка разбора" if reviewing else ("Кузница · Выбор вещи" if _picking else "Сумка")
 	var back_caption := "Отмена   Esc" if reviewing else "Назад   Esc"
 	if _source >= 0 and not reviewing and not _picking:
 		back_caption = "К сумке   Esc"
 	if not _list_source.is_empty() and not reviewing and not _picking:
 		back_caption = "К итогам   Esc"
+	if _expanded and not reviewing:
+		back_caption = "Скрыть проверку излишков   Esc"
 	_back.tooltip_text = back_caption
 	_back.accessibility_name = back_caption
-	_forge.visible = not reviewing and not _held
-	_pin.visible = (_pin_enabled or (_rows.has(_selected) and _can_release(_rows[_selected]))) and not reviewing and not _picking
-	_forge.size.x = 184 if _pin.visible else 378
+	_forge.visible = not reviewing and not _held and not _selected.is_empty()
+	_pin.visible = _rows.has(_selected) and (_pin_enabled or _can_release(_rows[_selected])) and not reviewing and not _picking
 	_gear_actions()
-	var tools := _surplus_enabled and not reviewing and not _picking and not _batch
+	_extras.visible = _surplus_enabled and not reviewing and not _picking and not _batch and (_source < 0 or not _scope_key.is_empty())
+	_extras.text = "Скрыть" if _expanded else "Излишки"
+	_extras.tooltip_text = "Скрыть проверку излишков   Esc" if _expanded else "Выбрать запас одинаковых вещей и проверить излишки"
+	_extras.accessibility_name = "Скрыть проверку излишков" if _expanded else "Проверить излишки"
+	var tools := _extras.visible and _expanded
 	_filtered_surplus.visible = tools and not _scope_key.is_empty()
 	_filtered_surplus.disabled = _filtered.is_empty()
-	_filtered_surplus.text = "Излишки только по фильтру · %d" % _filtered.size()
 	_keep_label.visible = tools and (_source < 0 or _filtered_surplus.visible)
 	_reserve.visible = _keep_label.visible
 	_surplus.visible = tools and _source < 0
-	_surplus.text = "Излишки · вся сумка" if _filtered_surplus.visible else "Проверить излишки"
 	_scope.visible = _surplus.visible and not _filtered_surplus.visible
 	_breakdown.visible = reviewing and _offer.has("scope_count")
-	GuildUI.button(_mode, "primary" if _held and not _batch else "secondary")
+	_mode.theme_type_variation = UI.button_variant("primary" if _held and not _batch else "normal")
 	_mode.visible = not reviewing and not _picking
 	_mode.text = "К просмотру" if _batch else "Разбор"
+	_mode.tooltip_text = "Вернуться к просмотру без сброса отметок" if _batch else "Отметить несколько вещей для разбора"
 	_all.visible = _batch and not reviewing and not _picking
 	_clear.visible = _all.visible
 	_clear.disabled = _chosen.is_empty()
-	_review.size.x = 414
 	_review.visible = reviewing or (_batch and not _picking)
-	_review.position = Vector2(36 if _changed else 830, 82) if reviewing else Vector2(830, 612)
 	_review.disabled = not reviewing and _chosen.is_empty()
 	_show_goal()
-	GuildUI.button(_review, "secondary" if _narrow.visible else "primary")
+	_review.theme_type_variation = UI.button_variant("normal" if _narrow.visible else "primary")
+	_total.visible = reviewing or _batch or _held or (_source >= 0 and not _picking)
 	_layout.footer()
 	if reviewing:
 		_total.text = "К разбору   %d   ·   Металл +%d" % [int(_offer.count), int(_offer.metal)]
@@ -1333,9 +1509,6 @@ func _summary() -> void:
 			_review.text = "Пересчитать выбор" if left > 0 else "Нет выбранных вещей"
 			_review.disabled = left == 0
 			_message.text = "После пересчёта проверьте новую цену и подтвердите разбор отдельно."
-			if _manual.is_empty() and not _layout.compact:
-				_review.size.x = 340
-				_review.position.x = 468
 		return
 	_review.text = "Проверить выбор"
 	var total := 0
@@ -1345,14 +1518,21 @@ func _summary() -> void:
 	for row in _filtered:
 		if _chosen.has(row.id):
 			hidden -= 1
-	_total.text = "Отмечено   %d   ·   Металл +%d   ·   Скрыто фильтром   %d" % [_chosen.size(), total, hidden] if _batch else "Выберите вещь для сравнения"
+	_total.text = "Отмечено   %d   ·   Металл +%d   ·   Скрыто фильтром   %d" % [_chosen.size(), total, hidden] if _batch else ""
 	if _held and not _batch:
 		_total.text = "Доступно к разбору во всей сумке · %d" % _available
 	elif _source >= 0 and not _batch and not _picking:
 		_total.text = Series.counts(_recent_ids(), _rows, _sorting.get("history", []))
 
 
+func _toggle_extras() -> void:
+	_expanded = not _expanded
+	_summary()
+	_extras.grab_focus()
+
+
 func _toggle_mode() -> void:
+	_expanded = false
 	_batch = not _batch
 	_redraw_here()
 
@@ -1362,7 +1542,7 @@ func _mark(on: bool, id: String, button: CheckBox) -> void:
 		_chosen[id] = true
 	else:
 		_chosen.erase(id)
-	button.text = "Отмечено" if on else "Отметить"
+	button.text = "" if _layout.compact else ("Отмечено" if on else "Отметить")
 	_summary()
 
 
@@ -1489,10 +1669,6 @@ func _match_goal() -> bool:
 func _show_goal() -> void:
 	_narrow.hide()
 	_goal_art.present({}, {}, 0, 0)
-	if _details.position.y != 14:
-		_details.position.y = 14
-		if not _offer.is_empty():
-			_details.size.y = 300
 	if _offer.is_empty() or _stale_goal or not _excluded.is_empty():
 		return
 	if _goal.is_empty():
@@ -1504,8 +1680,6 @@ func _show_goal() -> void:
 	_goal_art.present(item, owner_home, _goal.have, _goal.cost, int(_offer.metal))
 	if not _goal_art.visible:
 		return
-	_details.position.y = 168
-	_details.size.y = 144
 	if _goal.has("ids"):
 		_message.text = "После подтверждения вещи исчезнут. Заточка №%s оплачивается отдельно в кузнице." % _previous_id
 		return
@@ -1567,9 +1741,9 @@ func _check_surplus() -> void:
 
 
 func _quick(id: String) -> void:
-	if _pending or not _offer.is_empty() or not _rows.has(id) or not _rows[id].can_salvage:
+	if _pending or _picking or _batch or id != _selected or not _offer.is_empty() \
+			or not _rows.has(id) or not _rows[id].can_salvage:
 		return
-	_selected = id
 	_remember()
 	_send({"op":"salvage_preview", "ids":[id]})
 
@@ -1626,12 +1800,10 @@ func _gear_actions() -> void:
 	_gear.visible = not _held and not _picking and not _batch and _offer.is_empty() and row.get("can_gear",false)
 	_gear.disabled = not _gear.visible or row.get("key","").is_empty() or row.get("owner_id","") not in ["",_hero_id]
 	_gear.text = "Сравнить" if row.get("owner_id","") == "" else "На герое"
-	_forge.position.x = 146 if _gear.visible else 18
-	_forge.size.x = (120 if _pin.visible else 250) if _gear.visible else (184 if _pin.visible else 378)
-	_forge.add_theme_font_size_override("font_size",17 if _gear.visible else 21)
-	if not _held:
-		_pin.position.x = 274 if _gear.visible else 212
-		_pin.size.x = 122 if _gear.visible else 184
+	var compare := _gear.visible and not _gear.disabled
+	_gear.theme_type_variation = UI.button_variant("primary" if compare else "normal")
+	_forge.theme_type_variation = UI.button_variant("normal" if compare else "primary")
+	_pin.theme_type_variation = UI.button_variant("plain")
 
 
 func _open_gear() -> void:
@@ -1656,6 +1828,8 @@ func _leave() -> void:
 		return
 	if not _offer.is_empty():
 		_send({"op":"bag"})
+	elif _expanded and _extras.visible:
+		_toggle_extras()
 	elif _picking:
 		_cancel_picker()
 	elif _source >= 0 and _list_source.is_empty():

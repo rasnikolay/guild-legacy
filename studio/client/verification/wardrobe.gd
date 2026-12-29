@@ -96,6 +96,8 @@ func _stock_route() -> bool:
 	gear.present(view,origin)
 	if not _check(gear._retry.visible and not gear._hold.visible,"сравнение показывает только возврат"): return false
 	if not _tap(gear._review._full): return false
+	if gear._board.narrow and not _check(gear._board.inventory_tab and gear._active_row().has_focus()
+			and gear._active_row()._item.id == TARGET, "Все вещи должны открыть сумку с фокусом на находке"): return false
 	for width in [740,1280,740]:
 		await _resize(width,1.25)
 		if not _check(_visible(gear._retry) and gear._hold.visible == (width == 1280),
@@ -137,7 +139,8 @@ func _edge(point: Vector2, down: bool) -> void:
 
 func _backdrop() -> bool:
 	if not _tap(gear._goal): return false
-	var outside := _bounds(gear._slots[0]).get_center()
+	var outside := _bounds(gear._slots[4]).get_center()
+	if not _check(not _bounds(gear._choice.sheet).has_point(outside),"Нужна точка снаружи списка целей"): return false
 	var inside := _bounds(gear._choice.heading).get_center()
 	_edge(inside,true)
 	_edge(outside,false)
@@ -150,16 +153,25 @@ func _backdrop() -> bool:
 		and gear._selected_id == TARGET and commands.is_empty(),"закрытие по фону без нажатия на вещь")
 
 
+func _inventory() -> bool:
+	if not gear._board.narrow: return true
+	if not gear._board.inventory_tab and not _tap(gear._inventory_tab): return false
+	return _check(gear._filter.is_visible_in_tree() and gear._sort.is_visible_in_tree() and not gear._equip.visible
+			and not gear._board.pair.visible,"Сумка должна занять место сравнения")
+
+
 func _menus() -> bool:
 	var view := _view(12)
 	gear.present(view)
-	if not _backdrop(): return false
+	if not _tap(gear._fit_menu) or not _backdrop(): return false
 	if not _tap(gear._goal): return false
 	_key(KEY_DOWN)
 	_key(KEY_ENTER)
 	if not _check(gear._catalog.goal == 1 and gear._goal.has_focus() and gear.selected_item_id() == TARGET,
 			"смена цели сохраняет номер и фокус"): return false
-	if not _tap(gear._filter): return false
+	_key(KEY_ESCAPE)
+	if not _check(gear._fit_menu.has_focus() and not gear._fitting.visible,"закрытие панели подбора"): return false
+	if not _inventory() or not _tap(gear._filter): return false
 	await process_frame
 	_key(KEY_END)
 	await process_frame
@@ -170,6 +182,8 @@ func _menus() -> bool:
 	if not _check(gear._filter.has_focus() and gear._catalog.filter == 0,"отмена фильтра"): return false
 	if not _tap(gear._sort): return false
 	_key(KEY_END)
+	if not _check(gear._choice.buttons.back().text.strip_edges() == "По редкости","Последний порядок должен быть по редкости"): return false
+	_key(KEY_UP)
 	_key(KEY_ENTER)
 	if not _check(gear._catalog.held == TARGET and gear._catalog.sort == 3,"удержание при сортировке"): return false
 	if not _tap(gear._filter): return false
@@ -207,7 +221,7 @@ func _switch_hero() -> bool:
 	gear.present(view)
 	if not _check(gear._board.member == 1 and gear._catalog.held == "" and gear._board.hero_name == "Герой 2",
 			"после смены нельзя удерживать старый прогноз"): return false
-	if not _tap(gear._fit): return false
+	if not _tap(gear._fit_menu) or not _tap(gear._fit): return false
 	gear.heroes.present(home)
 	return _check(commands.pop_back() == {"op":"fit_preview","key":"companion","goal":"single","others":false},
 			"прогноз по ключу выбранного спутника")
@@ -216,7 +230,7 @@ func _switch_hero() -> bool:
 func _fit() -> bool:
 	var view := _view(12)
 	gear.present(view)
-	if not _tap(gear._others): return false
+	if not _tap(gear._fit_menu) or not _tap(gear._others): return false
 	if not _check(commands.pop_back() == {"op":"fit_preview","key":"fit","goal":"single","others":true},
 			"для остальных запрошен только прогноз"): return false
 	view.fit_offer = {"rows":[{"hero_name":"Спутник","slot":15,"before":"А","after":"Б"}],"reason":"","key":"offer"}
@@ -226,7 +240,7 @@ func _fit() -> bool:
 	if not _check(commands.pop_back() == {"op":"gear"},"отмена без подтверждения"): return false
 	view.erase("fit_offer")
 	gear.present(view)
-	if not _tap(gear._fit): return false
+	if not _tap(gear._fit_menu) or not _tap(gear._fit): return false
 	if not _check(not commands.pop_back().others,"подбор только для выбранного"): return false
 	view.fit_offer = {"rows":[{"hero_name":"Герой","slot":2,"before":"А","after":"Б"}],"reason":"","key":"fresh"}
 	gear.present(view)

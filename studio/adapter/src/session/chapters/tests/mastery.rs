@@ -47,17 +47,15 @@ fn gain(replay: &Value, hero: HeroId, attack: &str) -> u64 {
 }
 
 #[test]
-fn серия_должна_учесть_групповое_действие_один_раз_на_всех_целях() {
+fn каждый_первый_бой_должен_учесть_групповое_действие_один_раз_на_всех_целях() {
     let mut before = initial();
     select(&mut before, FOUNDER, Secondary::Sweep);
-    let (_dir, mut batch) = open(&before);
-    let (_other, mut single) = open(&before);
+    let (_dir, mut single) = open(&before);
     let mut expected = [0; 4];
-    let mut ticks = 0;
     for stage in 1..=9 {
         let receipt = order(&mut single, json!({"kind":"fight","stage":stage}));
         let replay = &receipt["last"];
-        ticks += replay["ticks"].as_u64().unwrap();
+        assert_eq!(receipt["ticks"], replay["ticks"]);
         if stage == 4 {
             let ids = hits(replay, FOUNDER, "sweep");
             assert!(ids.len() >= 2 && ids[0] == ids[1]);
@@ -69,10 +67,23 @@ fn серия_должна_учесть_групповое_действие_од
         {
             *total += gain(replay, FOUNDER, attack);
         }
+        assert_eq!(single.state.skills.record(FOUNDER).mastery, expected);
     }
-    let march = order(&mut batch, json!({"kind":"march","stage":1}));
-    assert_eq!(march["ticks"], ticks);
-    assert_eq!(batch.state.skills.record(FOUNDER).mastery, expected);
+}
+
+#[test]
+fn пять_минут_фарма_должны_дать_то_же_владение_что_пять_отдельных_боёв() {
+    let mut before = ready();
+    select(&mut before, FOUNDER, Secondary::Sweep);
+    let (_dir, mut batch) = open(&before);
+    let (_other, mut single) = open(&before);
+    for _ in 0..5 {
+        let receipt = order(&mut single, json!({"kind":"repeat","stage":4,"count":1}));
+        assert_eq!(receipt["wins"], 1);
+    }
+    let due = farm(&mut batch, 4, 1);
+    assert!(batch.settle_farms(due + 240_000).unwrap());
+    assert_eq!(batch.state.trails.chapters.farms[0].wins, 5);
     assert_eq!(batch.state.skills, single.state.skills);
 }
 
@@ -225,8 +236,9 @@ fn повтор_должен_ограничить_зачёт_каждой_поб
     let n = gain(&first["last"], FOUNDER, "sunder");
     assert_eq!(n, 3);
     assert_eq!(s.state.skills.schools.uses(FOUNDER), [0, n]);
-    let batch = repeat(&mut s, 5);
-    assert_eq!(batch["wins"], 5);
+    let due = farm(&mut s, 10, 1);
+    assert!(s.settle_farms(due + 240_000).unwrap());
+    assert_eq!(s.state.trails.chapters.farms[0].wins, 5);
     assert_eq!(s.state.skills.schools.uses(FOUNDER), [0, n * 6]);
 }
 

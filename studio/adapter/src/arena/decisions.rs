@@ -69,8 +69,10 @@ pub struct BestGuard {
 }
 
 impl BestGuard {
-    fn valid(self) -> bool {
-        self.tick >= WINDUP_TICKS * 2 + RECOVERY_TICKS
+    fn valid(self, explicit: bool) -> bool {
+        // В явном наборе защита может быть первым замахом вместо усиления.
+        self.tick > WINDUP_TICKS
+            && (explicit || self.tick >= WINDUP_TICKS * 2 + RECOVERY_TICKS)
             && self.action_id > 0
             && self.by_action_id > 0
             && self.action_id != self.by_action_id
@@ -88,6 +90,12 @@ pub struct DecisionFacts {
     /// пустую ячейку. Количество применений остаётся в BattleReport.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secondary: Option<Secondary>,
+    #[serde(
+        default,
+        deserialize_with = "skills::read_belt",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub belt: Option<[u8; 5]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reserve: Option<Secondary>,
     pub hp_dealt: u32,
@@ -114,6 +122,57 @@ pub struct DecisionFacts {
 }
 
 impl DecisionFacts {
+    /// Приёмы отчёта в порядке мест, затем однократный резерв.
+    pub fn secondaries(&self) -> impl Iterator<Item = Secondary> {
+        self.belt
+            .unwrap_or([self.secondary.map_or(0, Secondary::code), 0, 0, 0, 0])
+            .into_iter()
+            .filter_map(|id| match skills::Active::from_code(id)? {
+                skills::Active::Skill(skill) => Some(skill),
+                skills::Active::Power => None,
+            })
+            .chain(self.reserve)
+    }
+
+    pub fn has_secondary(&self, skill: Secondary) -> bool {
+        self.belt.map_or(self.secondary == Some(skill), |slots| {
+            slots.contains(&skill.code())
+        })
+    }
+
+    fn valid_belt(&self) -> bool {
+        if self
+            .reserve
+            .is_some_and(|r| !options::valid_reserve(self.secondary, self.belt, r))
+        {
+            return false;
+        }
+        let Some(slots) = self.belt else {
+            return true;
+        };
+        let Ok(b) = Build::from_slots(FOUNDER, slots) else {
+            return false;
+        };
+        self.secondary == b.secondary
+            && self.guard_equipped == b.has_passive(Passive::FormationGuard)
+            && self.sunder_equipped == b.has_secondary(Secondary::Sunder)
+            && (self.best_heal.is_none() || b.has_secondary(Secondary::Mend))
+            && self.heavy_stagger.is_none_or(|hit| match hit.by_attack {
+                Move::Basic => true,
+                Move::Power => b.has_power(),
+                Move::Sweep => {
+                    b.has_secondary(Secondary::Sweep) || self.reserve == Some(Secondary::Sweep)
+                }
+                Move::BraceHit => {
+                    b.has_secondary(Secondary::BraceHit)
+                        || self.reserve == Some(Secondary::BraceHit)
+                }
+                Move::Cover => b.has_secondary(Secondary::Cover),
+                Move::Sunder => b.has_secondary(Secondary::Sunder),
+                Move::Counter | Move::Mend => false,
+            })
+    }
+
     /// Только обычный зал, одна личная строка. Для нулевого счётчика
     /// нужны полные фактические остатки его залпа, не прогноз следующего.
     pub fn mastery_reason(
@@ -125,8 +184,9 @@ impl DecisionFacts {
     ) -> Option<&'static str> {
         let reserve = self.reserve == Some(skill);
         if gained != useful.min(MASTERY_LIMIT)
-            || (self.secondary != Some(skill) && !reserve)
-            || (reserve && (!options::valid_reserve(self.secondary, skill) || useful > 1))
+            || !self.valid_belt()
+            || (!self.has_secondary(skill) && !reserve)
+            || (reserve && useful > 1)
         {
             return None;
         }
@@ -156,14 +216,12 @@ impl DecisionFacts {
         let loss: u64 = rows.iter().map(|r| u64::from(r.hp_loss)).sum();
         let contacts: u64 = rows.iter().map(|r| u64::from(r.contacts)).sum();
         self.rear_loss <= report.flank.hp_loss
-            && self
-                .reserve
-                .is_none_or(|r| options::valid_reserve(self.secondary, r))
+            && self.valid_belt()
             && self.rear_reply.is_none_or(|reply| reply.valid(self))
             && self.best_heal.is_none_or(|heal| heal.valid())
             && self.best_guard.is_none_or(|guard| {
-                guard.valid()
-                    && (self.secondary == Some(guard.by_attack)
+                guard.valid(self.belt.is_some())
+                    && (self.has_secondary(guard.by_attack)
                         || self.reserve == Some(guard.by_attack))
             })
             && self.heavy_stagger.is_none_or(HeavyStagger::valid)
@@ -200,15 +258,14 @@ impl Arena {
             .iter()
             .map(|h| DecisionFacts {
                 secondary: h.build.and_then(|b| b.secondary),
+                belt: h.build.and_then(|b| b.belt),
                 reserve: self.plan.reserve_for(h.id()),
                 shield_left,
                 shield_break: last.and_then(|(actor, hit)| (actor == h.actor).then_some(hit)),
                 guard_equipped: h
                     .build
-                    .is_some_and(|b| b.passive == Some(Passive::FormationGuard)),
-                sunder_equipped: h
-                    .build
-                    .is_some_and(|b| b.secondary == Some(Secondary::Sunder)),
+                    .is_some_and(|b| b.has_passive(Passive::FormationGuard)),
+                sunder_equipped: h.build.is_some_and(|b| b.has_secondary(Secondary::Sunder)),
                 ..h.facts
             })
             .collect()

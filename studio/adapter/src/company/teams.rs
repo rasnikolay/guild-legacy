@@ -69,8 +69,7 @@ impl Team {
                     // Прогноз берём по текущим местам, отдельно для каждой примерки.
                     if let Some(d) = offer.select(&offer.key)
                         && let Ok(scenario) = super::comparison::manual_scenario(d)
-                        && let Ok(members) =
-                            super::members(roster, &s.inventory, &s.loadouts, &formation)
+                        && let Ok(members) = super::guild_members(s, &formation)
                         && let Ok(rows) = scenario.formation_opening(&members, &formation)
                     {
                         personal_warnings = super::milestones::warnings(s, &formation, &rows);

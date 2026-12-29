@@ -168,7 +168,7 @@ impl Member {
             && incoming > cover
             && self
                 .build
-                .is_some_and(|b| b.passive == Some(Passive::FormationGuard));
+                .is_some_and(|b| b.has_passive(Passive::FormationGuard));
         if formation && !event.is_null() {
             event["formation_blocked"] = 1.into();
         }
@@ -176,10 +176,7 @@ impl Member {
     }
 
     pub(super) fn describe_school(&self, view: &mut Value) {
-        if self
-            .build
-            .is_some_and(|b| b.secondary == Some(Secondary::Mend))
-        {
+        if self.build.is_some_and(|b| b.has_secondary(Secondary::Mend)) {
             view["useful_actions"]["mend"] = self.healing.uses.into();
             view["mastery"]["mend"] = self.healing.mastery.into();
         }
@@ -191,10 +188,9 @@ impl Member {
             view["cover_actor_id"] = self.cover.actor.into();
             view["cover_action_id"] = self.cover.action.into();
         }
-        if self
-            .build
-            .is_some_and(|b| matches!(b.secondary, Some(Secondary::Cover | Secondary::Sunder)))
-        {
+        if self.build.is_some_and(|b| {
+            b.has_secondary(Secondary::Cover) || b.has_secondary(Secondary::Sunder)
+        }) {
             for (name, count) in ["cover", "sunder"].into_iter().zip(self.school_uses) {
                 view["useful_actions"][name] = count.into();
                 view["mastery"][name] = count.min(MASTERY_LIMIT).into();

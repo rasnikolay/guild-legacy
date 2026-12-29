@@ -6,6 +6,7 @@ pub mod measure;
 pub mod mission;
 mod options;
 pub mod pairs;
+pub mod recall;
 pub mod runs;
 pub mod series;
 use crate::{
@@ -56,6 +57,7 @@ pub struct State {
     pub progress: PersonalProgress,
     pub inventory: Inventory,
     pub skills: crate::skills::Book,
+    pub circle: crate::circle::Circle,
     pub sort_rules: crate::sorting::Rules,
     pub sort_history: crate::sorting::History,
     pub loadouts: Vec<Loadouts>,
@@ -80,6 +82,7 @@ pub enum Command {
     Loadout(Box<loadouts::Plan>),
     Sorting(Box<crate::sorting::automatic::Change>),
     Skill(Box<crate::skills::Plan>),
+    Circle(crate::circle::Change),
     Report {
         point: Checkpoint,
         won: bool,
@@ -164,6 +167,7 @@ impl State {
             treasury: Treasury::default(),
             progress: PersonalProgress::default(),
             skills: Default::default(),
+            circle: Default::default(),
             sort_rules: Default::default(),
             sort_history: Default::default(),
             loadouts: vec![
@@ -228,6 +232,8 @@ impl State {
                 return Err("Некорректное имя");
             }
         }
+        self.circle.validate(self.treasury.wins())?;
+        self.check_circle_receipts()?;
         self.validate_company()?;
         crate::collections::validate(self)?;
         if let Some(resume) = &self.trails.resume {
@@ -277,22 +283,13 @@ impl State {
             .trails
             .validate(catalogue, wins, self.last, self.active.is_some())
             .ok_or("Неверная история маршрутов")?;
-        let (road_gold, road_xp, shared) = self.trails.chapters.income(self)?;
+        let (road_gold, road_xp) = self.trails.chapters.income(self, required)?;
         let earned = (earned + road_gold + self.trails.lands.order_gold())
             .checked_sub(self.trails.chapters.cost())
             .ok_or(crate::chapters::INVALID)?;
         let away = self.trails.company.away_xp;
-        let companions = &self.trails.company.companions;
         if wins > closed
             || away > required
-            || companions
-                .iter()
-                .any(|h| u128::from(h.progress.total_experience()) > required + shared)
-            || away
-                > companions
-                    .iter()
-                    .map(|h| u128::from(h.progress.total_experience()))
-                    .sum::<u128>()
             || u128::from(self.progress.total_experience()) < required - away + road_xp
             || u128::from(self.treasury.balance().gold) > earned
             || (wins == 0 && self.treasury.balance().metal != 0)
@@ -524,6 +521,9 @@ impl State {
             }
             Command::Salvage(review) => review.apply(&mut next).map_err(Error::Forge)?,
             Command::Skill(plan) => plan.apply(&mut next).map_err(Error::Invalid)?,
+            Command::Circle(change) => {
+                crate::circle::apply(&mut next, change).map_err(Error::Invalid)?
+            }
             Command::TeamReport {
                 school_uses,
                 healing,
@@ -661,6 +661,7 @@ impl State {
     }
 
     fn checked_revision(mut self, revision: u64, catalogue: Catalogue<'_>) -> Result<Self, Error> {
+        self.refresh_circle();
         self.revision = revision.checked_add(1).ok_or(Error::Overflow)?;
         self.check_remaining_writes()?;
         self.validate_in(catalogue).map_err(Error::Invalid)?;
@@ -668,6 +669,7 @@ impl State {
     }
 
     pub fn finish_road_change(&mut self) -> Result<(), Error> {
+        self.refresh_circle();
         self.stop_funded();
         self.revision = self.revision.checked_add(1).ok_or(Error::Overflow)?;
         self.check_remaining_writes()?;
@@ -876,6 +878,22 @@ impl State {
             self.trails.history.last_grant = None;
             None
         };
+        if won {
+            let (heroes, founder) = self.run().map_or((1, true), |run| {
+                (
+                    run.formation.participants().count(),
+                    run.formation.participants().any(|id| id == FOUNDER),
+                )
+            });
+            let metal = self
+                .circle
+                .award(heroes, founder)
+                .min(u64::MAX - self.treasury.balance().metal);
+            if metal != 0 {
+                self.treasury = self.treasury.after_salvage(metal).map_err(Error::Funds)?;
+                self.note_circle_reward(point.attempt, metal)?;
+            }
+        }
         self.trails.history.started = None;
         self.trails
             .complete(key, won, total)

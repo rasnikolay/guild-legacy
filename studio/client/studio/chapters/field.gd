@@ -2,6 +2,7 @@ extends Control
 # Воспроизведение полученной последовательности событий. Время камеры
 # можно менять, пропускать и перематывать без новых команд в хранилище.
 const Landscape := preload("land.gd")
+const UI := preload("skin.gd")
 const Beast := preload("beast.gd")
 const Company := preload("res://actors/company.gd")
 const GOLD := Color("ffda8e")
@@ -16,9 +17,10 @@ var pieces := Node2D.new()
 var actors := {}
 var replay := {}
 var _paths: Dictionary[int,Rect2]={}
+var _health_zones: Dictionary[int,Rect2]={}
 var elapsed := 0.0
 var frame := 0.0
-var speed := 2.0
+var speed := 1.0
 var paused := false
 var marching := false
 var _first_stop := 0
@@ -33,6 +35,7 @@ var overlay := Control.new()
 var glow := 0.0
 var last_time := 0.0
 signal node_picked(index: int)
+signal playback_finished
 
 func _ready() -> void:
 	clip_contents=true
@@ -48,15 +51,16 @@ func _ready() -> void:
 		var b := Button.new()
 		b.name="Stop%d"%i
 		b.flat=true
-		b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
-		b.focus_mode=FOCUS_ALL
 		for style in ["normal","disabled","focus","pressed","hover"]:
 			b.add_theme_stylebox_override(style,StyleBoxEmpty.new())
 		b.draw.connect(_stamp.bind(b,i))
-		b.pressed.connect(node_picked.emit.bind(i))
+		b.pressed.connect(_pick.bind(b,i))
 		b.focus_entered.connect(b.queue_redraw)
 		b.focus_exited.connect(b.queue_redraw)
 		layer.add_child(b)
+
+func _pick(b: Button,i: int) -> void:
+	if not b.disabled and b.is_visible_in_tree(): node_picked.emit(i)
 
 func _clear() -> void:
 	for a in pieces.get_children():
@@ -118,12 +122,12 @@ func _flag(b: Button) -> void:
 # На панорамах дорога видна и без разметки. Пройденное отмечено
 # галочкой, текущий этап — двойным ободом, рубеж — щитом у ворот.
 func _marker(b: Button, p: Vector2, r: float, done: bool, gate: bool, next: bool, chosen: bool) -> void:
-	var rim := Color("9bd8c0") if done else GOLD if gate else Color("afa384")
-	var face := Color("14493f") if done else Color("822e2e") if gate else Color("17242b")
+	var rim := Color("9bd8c0") if done else Color("85939d")
+	var face := Color("14493f") if done else Color("283138")
 	if next:
 		rim=Color("ffdc82")
 		face=Color("88491b")
-	if chosen: rim=Color("fff0b0")
+	elif chosen: rim=Color("d4ffef")
 	if gate:
 		_plate(b,p,r+2,true,DARK,DARK)
 		_plate(b,p,r,true,rim,rim.darkened(0.25))
@@ -134,7 +138,11 @@ func _marker(b: Button, p: Vector2, r: float, done: bool, gate: bool, next: bool
 		b.draw_circle(p,r-1,rim,false,1.8,true)
 	if next or chosen:
 		b.draw_circle(p,r+2,rim,false,2,true)
-	if done:
+	if b.disabled:
+		var foot := p+Vector2(0,r-3)
+		b.draw_circle(foot,7,DARK,true,-1,true)
+		UI.lock_icon(b,foot)
+	elif done:
 		var foot := p+Vector2(0,r-3)
 		b.draw_circle(foot,6,DARK,true,-1,true)
 		b.draw_polyline(PackedVector2Array([foot+Vector2(-3,0),foot+Vector2(-1,2.5),foot+Vector2(3.5,-3)]),
@@ -148,8 +156,8 @@ func _stamp(b: Button,i: int) -> void:
 	var gate := i==9
 	var done := i<land.complete
 	var next := i==goal
-	var chosen := i==target or b.is_hovered()
-	if land.painting!=null:
+	var chosen := not b.disabled and (i==target or b.is_hovered())
+	if land.painting!=null or b.disabled or done:
 		_marker(b,p,r,done,gate,next,chosen)
 	else:
 		var face := Color("244441") if done else Color("532e33") if gate else Color("263340")
@@ -166,8 +174,8 @@ func _stamp(b: Button,i: int) -> void:
 			b.draw_line(p+Vector2(-6,r-5),p+Vector2(6,r-5),GOLD,1.6,true)
 	var font := get_theme_font("font","Button")
 	var number := str((land.place%4)*10+i+1)
-	var base := p+Vector2(-r,4 if done and land.painting!=null else 6)
-	var tone := Color("bed6c8") if done and not chosen else Color("fff5d5")
+	var base := p+Vector2(-r,4 if done or b.disabled else 6)
+	var tone := UI.LOCKED if b.disabled else Color("d7f5e8") if done else Color("fff5d5")
 	b.draw_string_outline(font,base,number,HORIZONTAL_ALIGNMENT_CENTER,2*r,17,3,DARK)
 	b.draw_string(font,base,number,HORIZONTAL_ALIGNMENT_CENTER,2*r,17,tone)
 	if b.has_focus():
@@ -181,7 +189,7 @@ func _stamp(b: Button,i: int) -> void:
 func chart(index: int, cleared: int, current: int, selected: int, start: int, team: Array) -> void:
 	_clear()
 	layer.show()
-	goal=current-1-10*index
+	goal=current-1-10*index if current>0 else -1
 	target=selected-1-10*index
 	land.setup(index,clampi(cleared-index*10,0,10))
 	var stretch := land.stretch()
@@ -198,10 +206,15 @@ func chart(index: int, cleared: int, current: int, selected: int, start: int, te
 			center=marks[i]
 		b.size=Vector2.ONE*d
 		b.position=center-b.size*0.5
-		b.tooltip_text="Этап %d%s"%[(index%4)*10+i+1," · пройден" if i<land.complete else " · цель" if goal==i else ""]
+		UI.path_access(b,i<land.complete or i==goal)
+		var state := "закрыт" if b.disabled else "пройден" if i<land.complete else "цель"
+		b.accessibility_name="Этап %d · %s"%[(index%4)*10+i+1,state]
+		b.tooltip_text="" if b.disabled else b.accessibility_name
 		b.queue_redraw()
-	if goal in range(10) or (goal==10 and land.complete==10):
-		_last_stop=mini(goal,9)
+	# После последнего боя главы у отряда есть стоянка, но нет новой цели.
+	var stop := goal if current>0 else cleared-1-10*index
+	if stop in range(10) or (stop==10 and land.complete==10):
+		_last_stop=mini(stop,9)
 		_first_stop=clampi(start-index*10-1,0,_last_stop) if start>0 else _last_stop
 		marching=_first_stop<_last_stop
 		elapsed=0.0
@@ -316,10 +329,12 @@ func play(row: Dictionary, enemy: Dictionary) -> void:
 	for j in replay.heroes.size():
 		var h: Dictionary=replay.heroes[j]
 		var unit := Company.make(int(h.hero_id))
-		unit.set_blade(h.equipment.wide)
-		unit.set_gear(h.equipment.chest,h.equipment.gloves,h.equipment.boots)
-		unit.set_shapes(h.equipment.shapes)
-		var position_on_field: Vector2=[Vector2(304,340),Vector2(154,265),Vector2(146,396)][j]
+		Company.dress(unit,h.equipment)
+		# В арене остаются пропуски. Индекс участника в списке не равен
+		# его месту в строю, например, одиночка может стоять в заднем ряду.
+		var slot:=int(h.get("slot",[0,2,3,1,4][j]))
+		var position_on_field: Vector2=[Vector2(304,275),Vector2(304,400),
+				Vector2(144,196),Vector2(132,305),Vector2(144,404)][slot]
 		_piece(int(h.actor_id),unit,h,position_on_field,true)
 	for j in replay.targets.size():
 		var e: Dictionary=replay.targets[j]
@@ -349,6 +364,8 @@ func _simulate() -> void:
 		a.pose="idle"
 		a.phase=fmod(frame/102.0,1.0)
 		a.move=Vector2.ZERO
+		a.advance=0.0
+		a.towards=-1
 		a.hp=a.max_hp
 		a.shield=a.start_shield
 		a.flash=0.0
@@ -370,9 +387,11 @@ func _simulate() -> void:
 			source.action=e.action_id
 			source.winding=true
 			source.special=e.get("threat","")=="heavy" or e.attack=="power_strike"
-			source.move=(victim.anchor-source.anchor)*smoothstep(0.28,1.0,progress)*0.58
+			source.advance=smoothstep(0.18,1.0,progress)
+			source.towards=int(e.victim_id)
 		elif e.kind=="interrupted" and e.action_id==source.action:
 			source.move=Vector2.ZERO
+			source.advance=0.0
 			source.winding=false
 			source.pose="idle"
 			if e.reason=="stagger":
@@ -383,7 +402,8 @@ func _simulate() -> void:
 			if age<17 and source.hp>0:
 				source.pose="strike"
 				source.phase=age/17.0
-				source.move=(victim.anchor-source.anchor)*0.59*(1-smoothstep(0.07,0.91,source.phase))
+				source.advance=1-smoothstep(0.08,0.97,source.phase)
+				source.towards=int(e.victim_id)
 			if not e.has("hp"): continue
 			var diff := _hit_delta(e,victim.hp)
 			victim.hp=e.hp
@@ -400,19 +420,38 @@ func _simulate() -> void:
 					victim.pose="hit"
 					victim.phase=age/11.0
 					victim.move=Vector2(-9 if victim.friend else 9,0)*sin(PI*victim.phase)
-	for a: Dictionary in actors.values():
-		a.unit.position=a.anchor+a.move
+	for id in actors:
+		var a: Dictionary=actors[id]
+		a.unit.position=a.anchor+_approach(int(id),a)+a.move
 		if not a.friend: a.unit.shield=a.shield>0
 		a.unit.pose(a.pose,a.phase,Vector2.RIGHT if a.friend else Vector2.LEFT)
 		a.unit.modulate=Color.WHITE.lerp(Color("ffb890"),a.flash*0.61)
 	overlay.queue_redraw()
+	if frame>=replay.ticks+HIT_TICKS: playback_finished.emit()
+
+# При встречном выпаде оба бойца делят расстояние до точки удара.
+# Доли p/(1+pq) и q/(1+pq) в сумме не превышают 1. В момент контакта
+# одна из фаз равна 1 и между бойцами остаётся длина удара.
+func _approach(id: int, a: Dictionary) -> Vector2:
+	if a.advance<=0 or not actors.has(a.towards): return Vector2.ZERO
+	var other: Dictionary=actors[a.towards]
+	if a.friend==other.friend: return Vector2.ZERO
+	var counter: float=other.advance if other.towards==id else 0.0
+	var share: float=a.advance/(1.0+a.advance*counter)
+	var ratio := land.stretch()
+	var reach := minf(ratio.x,ratio.y)*(122.0 if land.place<4 and int((other if a.friend else a).unit.art)==1 else 104.0)
+	var distance: Vector2=other.anchor-a.anchor
+	distance.x=signf(distance.x)*maxf(0.0,absf(distance.x)-reach)
+	distance.y*=0.86
+	return distance*share
+
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or land.ink.is_empty(): return
 	glow+=delta
 	if not replay.is_empty():
-		if not paused and frame<replay.ticks+25:
-			frame=minf(replay.ticks+25,frame+delta*60*speed)
+		if not paused and frame<replay.ticks+HIT_TICKS:
+			frame=minf(replay.ticks+HIT_TICKS,frame+delta*60*speed)
 			_simulate()
 	elif map_hero!=null:
 		elapsed+=delta
@@ -457,7 +496,11 @@ func _effects() -> void:
 
 func _bar(a: Dictionary) -> Rect2:
 	var w := minf(96,size.x*0.137)
-	return Rect2(a.anchor.x-w*0.5,a.anchor.y+9,w,8)
+	# В дуэли обе полоски стоят под линией выпада. У отряда каждая
+	# остаётся у своего места в строю, в том числе у заднего ряда.
+	var foot: float=a.anchor.y
+	if actors.size()==2: foot=size.y*(404.0/480.0)
+	return Rect2(a.anchor.x-w*0.5,foot+9,w,8)
 
 # Рядом с желаемой позицией свободная рамка может упереться в край
 # поля или занятого прямоугольника. Проверяем эти границы без шага по пикселям.
@@ -540,12 +583,16 @@ func _health(font: Font,id: int,hp: int,shield: int) -> Caption:
 	if shield>0: text+=" +%d"%shield
 	var label := _caption(font,id,text,false)
 	label.box.position.y=roundf(_bar(actors[id]).end.y+3)
+	if _health_zones.has(id):
+		var zone := _health_zones[id]
+		label.box.position=label.box.position.clamp(zone.position,zone.end-label.box.size)
 	return label
 
 # Обходим запись в порядке событий один раз на размер поля. Ключ — индекс
 # события, поэтому совпадающие числа, пропуск кадров и перемотка однозначны.
 func _plan_hits() -> void:
 	_paths.clear()
+	_health_zones.clear()
 	var font := get_theme_font("font","Button")
 	var hits: Dictionary[int,Caption]={}
 	var hp := {}
@@ -581,7 +628,15 @@ func _plan_hits() -> void:
 		else: continue
 		label.tick=int(e.tick)
 		hits[i]=label
-	for box in bounds.values(): blocked.append(box)
+	# Числа рядом со шкалами сохраняют место при любом здоровье. В тесном
+	# строю длинная подпись со щитом может заходить на соседнюю шкалу.
+	for id in bounds:
+		var area := _health(font,id,hp[id],shield[id]).area
+		var zone := _free_box(bounds[id],area,blocked)
+		if not zone.has_area(): zone=bounds[id]
+		_health_zones[id]=zone
+		blocked.append(zone)
+		ceiling=minf(ceiling,zone.position.y)
 	# Независимые серии не влияют друг на друга даже при тесной раскладке.
 	for friend in [true,false]:
 		var group: Array[Caption]=[]
@@ -596,7 +651,7 @@ func _plan_hits() -> void:
 		_place_hits(group,blocked,ceiling)
 	for i in hits: _paths[i]=hits[i].path
 
-func _place_hits(group: Array[Caption],blocked: Array[Rect2],ceiling: float) -> void:
+func _place_hits(group: Array[Caption],blocked: Array[Rect2],ceiling: float,rise := HIT_RISE) -> void:
 	var active := {}
 	for label in group:
 		var a: Dictionary=actors[label.id]
@@ -607,10 +662,12 @@ func _place_hits(group: Array[Caption],blocked: Array[Rect2],ceiling: float) -> 
 				used.append(prev.path.grow(1))
 		var wanted := label.box
 		wanted.position.y=a.anchor.y-49*a.unit.scale.x-52-label.offset.y
-		wanted.size.y+=HIT_RISE
+		wanted.size.y+=rise
 		label.path=_free_box(wanted,label.area,used)
 		if not label.path.has_area():
-			_stack(group,ceiling)
+			# Сначала сократим путь всех одновременно летящих чисел.
+			if rise>0: _place_hits(group,blocked,ceiling,8 if rise>8 else 0)
+			else: _stack(group,ceiling)
 			return
 		active[label.id]=label
 
@@ -636,7 +693,7 @@ func _captions(font: Font) -> Array[Caption]:
 		if a.flash<=0: continue
 		var label := _caption(font,id,a.hit,true)
 		var route := _paths[a.hit_index]
-		var rise := route.size.y-label.box.size.y
+		var rise := maxf(0.0,route.size.y-label.box.size.y)
 		label.box.position=route.position+Vector2(0,roundf(rise*a.flash))
 		result.append(label)
 	return result

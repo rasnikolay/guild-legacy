@@ -19,6 +19,7 @@ mod automatic;
 mod bag;
 pub(crate) mod bonus;
 mod chapters;
+mod circle;
 mod company;
 mod fit;
 mod focus;
@@ -177,6 +178,19 @@ enum Request {
     },
     SkillPreview {
         key: String,
+    },
+    GuildCircle,
+    CircleLearn {
+        key: String,
+        path: Vec<u16>,
+        quantity: u8,
+    },
+    CircleReset {
+        key: String,
+    },
+    BattleSet {
+        key: String,
+        slots: [String; 5],
     },
     Trial {
         key: Option<String>,
@@ -533,12 +547,22 @@ impl Session {
             Chapter { key, order } if self.chapter_key(&key) => self.chapter_order(order),
             ChapterGear { key, id } if self.chapter_key(&key) => self.chapter_gear(&id),
             CatchUp if self.page == Page::Home => self.catch_up(false),
-            Home if self.live.waiting() => self.catch_up(true),
             SelectHero { id, page } => self.select_hero(id, page),
             Home => {
-                self.checkpoint()?;
-                self.open_page(Page::Home)?;
-                Ok(self.reply("home", Value::Null))
+                // Только первый Home при запуске открывает кампанию.
+                // Возврат из меню и последующие расчёты не являются входом.
+                let opening = self.prefix.is_empty();
+                let reply = if self.live.waiting() {
+                    self.catch_up(true)?
+                } else {
+                    self.checkpoint()?;
+                    self.open_page(Page::Home)?;
+                    self.reply("home", Value::Null)
+                };
+                if opening {
+                    self.profiles.played(&self.state);
+                }
+                Ok(reply)
             }
             Saves if self.page == Page::Home => {
                 self.checkpoint()?;
@@ -685,6 +709,21 @@ impl Session {
                 self.development("Набор обновлён.")
             }
             Progress => self.development(""),
+            GuildCircle if self.page == Page::Progress => self.guild_circle(""),
+            CircleLearn {
+                key,
+                path,
+                quantity,
+            } if self.page == Page::Progress => self.circle_change(
+                &key,
+                guild_systems::circle::Change::Learn { path, quantity },
+            ),
+            CircleReset { key } if self.page == Page::Progress => {
+                self.circle_change(&key, guild_systems::circle::Change::Reset)
+            }
+            BattleSet { key, slots } if self.page == Page::Progress => {
+                self.save_battle_set(&key, slots)
+            }
             SetFocus { id } if self.page == Page::Progress => self.set_focus(&id),
             SkillPreview { key } if matches!(self.page, Page::Progress | Page::Forge) => {
                 self.skill_preview(key)
@@ -1153,6 +1192,9 @@ impl Session {
         self.live.memory.home(&mut reply["home"]);
         self.live.progress(&mut reply["home"]);
         reply["home"]["storage_hold"] = self.live.storage_hold.into();
+        if self.live.farm_hold {
+            reply["home"]["farm_hold"] = true.into();
+        }
         reply
     }
 
@@ -1309,6 +1351,8 @@ impl Session {
         self.open_page(Page::Progress)?;
         let mut view = progress::view_for(&self.state, self.selected_hero, &self.prefix)?;
         self.add_skills(&mut view)?;
+        view["circle_enabled"] = true.into();
+        view["circle_points"] = self.state.circle.points(self.state.treasury.wins()).into();
         self.path_items = path_gear::Shown::attach(&mut view);
         focus::attach(&self.state, self.selected_hero, &self.prefix, &mut view)?;
         view["focus_enabled"] = true.into();
@@ -1387,12 +1431,17 @@ impl Session {
         self.persist(next)
     }
     fn persist_checkpoint(&mut self, next: State) -> Result<bool, String> {
-        self.persist_inner(next, self.live.resumed_attempt)
+        self.persist_inner(next, self.live.resumed_attempt, false)
     }
     fn persist(&mut self, next: State) -> Result<bool, String> {
-        self.persist_inner(next, None)
+        self.persist_inner(next, None, false)
     }
-    fn persist_inner(&mut self, mut next: State, resumed: Option<u64>) -> Result<bool, String> {
+    fn persist_inner(
+        &mut self,
+        mut next: State,
+        resumed: Option<u64>,
+        farm: bool,
+    ) -> Result<bool, String> {
         self.profiles.check_compatibility(&self.state, &next)?;
         // selected получен из проверенного каталога. Версии пройденных
         // маршрутов не определяют, где игрок решил продолжить кампанию.
@@ -1403,6 +1452,12 @@ impl Session {
             if legacy {
                 book::retain_legacy(&mut next);
             }
+        }
+        // Фоновый бой не расходует резерв, из которого ещё нужно
+        // сохранить итоги походов. Учитываем также личный прогресс.
+        if farm && storage::tight(&next)? {
+            self.live.farm_hold = true;
+            return Ok(false);
         }
         if let Err(error) =
             self.store
@@ -1463,6 +1518,7 @@ impl Session {
             self.live.memory.rename_founder(&next.founder);
         }
         self.live.time = Default::default();
+        self.live.farm_hold = false;
         self.state = next;
         Ok(true)
     }

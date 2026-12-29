@@ -12,7 +12,7 @@ fn guard_contact(
     attack: Secondary,
 ) -> Option<Value> {
     let hit = facts.best_guard?;
-    if facts.secondary != Some(attack)
+    if !facts.has_secondary(attack)
         || hit.by_attack != attack
         || hit.tick > tick
         || hit.absorbed == 0
@@ -21,7 +21,7 @@ fn guard_contact(
     {
         return None;
     }
-    Some(json!({"secondary":facts.secondary,"best_guard":hit}))
+    Some(json!({"secondary":attack,"best_guard":hit}))
 }
 
 fn shared_charge(

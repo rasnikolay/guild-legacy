@@ -2,7 +2,8 @@ extends "res://verification/chapter_loot.gd"
 
 # Получаем экземпляры только командами игры в новом профиле.
 func _advance_to(stage: int) -> bool:
-	for attempt in 30:
+	var needs_gold := false
+	for attempt in 60:
 		if screen.cleared == stage: return true
 		var view: Dictionary = screen.view
 		var train := -1
@@ -12,12 +13,18 @@ func _advance_to(stage: int) -> bool:
 				break
 		if train >= 0:
 			screen._order({"kind":"train","index":train})
-		elif screen._watching and screen.receipt.last.status != "win":
-			screen._order({"kind":"repeat","stage":screen.cleared,"count":5})
+			if not await _page("chapters"): return false
+			needs_gold = false
+		elif needs_gold:
+			screen._pick(screen.cleared)
+			for i in 5:
+				if not _deploy() or not await _page("chapters") or not _finish_view(): return false
+			needs_gold = false
 		else:
-			var goal := int(view.goal)
-			screen._order({"kind":"fight" if goal%10 == 0 else "march","stage":goal})
-		if not await _page("chapters"): return false
+			screen._pick(int(view.goal))
+			if not _deploy() or not await _page("chapters"): return false
+			needs_gold = screen.receipt.last.status != "win"
+			if not _finish_view(): return false
 	return _check(false,"не удалось пройти к проверяемому рубежу")
 
 
@@ -29,8 +36,8 @@ func _compare(stage: int, previous: String) -> String:
 	screen._pick(stage)
 	# Шанс и последовательность принадлежат модели. Не подбираем номер победы.
 	var index := -1
-	for series in 30:
-		if not _press("Single") or not await _page("chapters"): return ""
+	for attempt in 150:
+		if not _deploy() or not await _page("chapters") or not _finish_view(): return ""
 		index = screen.receipt.loot.find_custom(func(row): return row.item == preview.item)
 		if index >= 0: break
 	if not _check(index >= 0,"выдача должна совпасть с прогнозом по всем свойствам"): return ""

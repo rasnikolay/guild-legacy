@@ -338,7 +338,8 @@ fn comparison(
         return (rows, None);
     };
     let selection = sets.selection();
-    let current = stats::stats(equipped, &person.progress);
+    let guild = s.circle.bonuses(person.id);
+    let current = stats::stats(equipped, &person.progress).with_guild(guild);
     let Ok(diff) = current.preview_sharpen(item) else {
         return (rows, None);
     };
@@ -375,20 +376,27 @@ fn comparison(
                 );
             };
             single("Обычный удар", false);
-            if diff
-                .before
-                .properties()
-                .any(|(_, p)| matches!(p, Property::Shield(_)))
+            if guild.shield > 0
+                || diff
+                    .before
+                    .properties()
+                    .any(|(_, p)| matches!(p, Property::Shield(_)))
             {
                 single("До поглощения щитом", true);
             }
-            if diff
-                .before
-                .properties()
-                .any(|(_, p)| matches!(p, Property::Group(_)))
+            if guild.single > 0
+                || guild.group > 0
+                || diff
+                    .before
+                    .properties()
+                    .any(|(_, p)| matches!(p, Property::Group(_)))
             {
-                let hit = diff.basic(2, false);
-                add("Против группы", hit.before, hit.after);
+                let build = crate::arena::Build::from_selection(person.id, selection);
+                add(
+                    "Против группы",
+                    crate::arena::strike_preview(&diff.before, build).group,
+                    crate::arena::strike_preview(&diff.after, build).group,
+                );
             }
         }
     }
@@ -539,6 +547,7 @@ mod tests {
             treasury: Treasury::from_validated(Amount { gold, metal }, 1),
             progress: Default::default(),
             skills: Default::default(),
+            circle: Default::default(),
             sort_rules: Default::default(),
             sort_history: Default::default(),
             loadouts: vec![
@@ -619,6 +628,15 @@ mod tests {
         let rows = &data["sharpen"]["stats"];
         assert_eq!(rows[0], json!(["Ступень", "+0", "+1"]));
         assert_eq!(rows[2], json!(["Обычный удар", "5", "6"]));
+    }
+
+    #[test]
+    fn заточка_должна_показать_прибавку_круга_по_щиту_даже_без_свойства_вещи() {
+        let (mut s, id) = sample(10, 6);
+        s.circle = guild_systems::circle::Circle::restore(&[(75, 2)], 2, 0, 1).unwrap();
+        let data = view(&s, id, "7:41").unwrap();
+        let rows = data["sharpen"]["stats"].as_array().unwrap();
+        assert!(rows.contains(&json!(["До поглощения щитом", "7", "8"])));
     }
 
     #[test]

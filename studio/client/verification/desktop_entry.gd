@@ -14,6 +14,16 @@ class Errors extends Logger:
 var errors := Errors.new()
 
 
+# Только в проверках доводим показ до настоящего сигнала конца боя.
+func _finish_first(page: Control) -> bool:
+	if not _check(page._watching and page.receipt.first and page.receipt.wins==1, "ожидается показ одной победы"):
+		return false
+	page.field.frame=page.receipt.last.ticks+25
+	page.field._simulate()
+	await process_frame
+	return _check(not page._first_playback and not page.labels.get_node("Done").disabled,"завершение показа боя")
+
+
 func _initialize() -> void:
 	OS.add_logger(errors)
 	deadline = Time.get_ticks_msec() + 30000
@@ -87,6 +97,12 @@ func _return_to(button: Button) -> bool:
 	return _check(button.has_focus(), "Esc должен вернуть фокус к исходному входу")
 
 
+func _through_gate(gate: Button) -> bool:
+	if not await _page("chapters"): return false
+	if not _check(game.get_node("Chapters").world.is_visible_in_tree(), "ворота должны открыть карту глав"): return false
+	return await _return_to(gate)
+
+
 func _forge(home: Control) -> bool:
 	# Получаем доступ обычной вылазкой в изолированном профиле.
 	_click(home._buttons.begin)
@@ -143,17 +159,26 @@ func _run() -> void:
 	var doors = home._entrances
 	var hero: String = game.snapshot.hero_id
 	var initial: Vector2 = yard.transform.get_scale()
-	_click(home._zoom_up)
+	_key(KEY_PLUS)
 	_click(home._weather)
 	if not await _wait_for_camera(): return
 	var camera: Transform2D = yard.transform
 	if not _check(home._zoom == 1.1 and camera.get_scale().is_equal_approx(initial * 1.1)
 			and yard.weather == 1, "подготовка камеры"): return
 
+	_key(KEY_A)
+	var shifted: Transform2D = yard.transform
+	if not _check(shifted.origin.x > camera.origin.x, "осмотр двора"): return
+	camera = shifted
+	_click(doors.store)
+	if not _check(not home.shortcut_available(), "команды двора блокируются при входе"): return
+	_key(KEY_ESCAPE)
+	if not _check(home.shortcut_available() and yard.transform == camera and doors.store.has_focus(),
+			"отмена входа должна вернуть позицию и фокус"): return
 	_key(KEY_F3)
 	if not _check(doors.gate.has_focus(), "F3 должен выделить вход в главы"): return
 	_key(KEY_ENTER)
-	if not await _page("chapters") or not await _return_to(doors.gate): return
+	if not await _through_gate(doors.gate): return
 	_click(doors.store)
 	if not await _page("bag") or not await _return_to(doors.store): return
 	if not _check(game.snapshot.hero_id == hero and home.heroes.current.id == hero
@@ -164,8 +189,10 @@ func _run() -> void:
 	root.size = Vector2i(740, 720)
 	await process_frame
 	var canvas := root.content_scale_size
+	camera = yard.transform
+	if not _check(home.size.y > 1200 and home._panorama.frame == home.size, "высота двора без полей"): return
 	_click(doors.gate)
-	if not await _page("chapters") or not await _return_to(doors.gate): return
+	if not await _through_gate(doors.gate): return
 	if not _check(root.content_scale_size == canvas and yard.transform == camera,
 			"главы должны вернуть холст и камеру двора"): return
 	_key(KEY_LEFT)

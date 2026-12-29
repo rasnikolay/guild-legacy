@@ -17,7 +17,7 @@ pub fn view(s: &State, prefix: &str) -> Value {
             "message": "Снаряжение недоступно.",
         });
     };
-    let current = stats(equipped, &s.progress);
+    let current = stats(equipped, &s.progress).with_guild(s.circle.bonuses(FOUNDER));
     let forge = s.treasury.progress().forge_unlocked();
 
     // У каждой строки уже есть ссылка на вещь. Не ищем её снова по ID.
@@ -334,6 +334,7 @@ mod tests {
             journal: None,
             trails: Default::default(),
             skills: Default::default(),
+            circle: Default::default(),
             sort_rules: Default::default(),
             sort_history: Default::default(),
         }

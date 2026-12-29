@@ -118,7 +118,7 @@ func _repeat_part() -> bool:
 	if not await _page("home"): return false
 	if not _tap(game.get_node("Home")._entrances.gate) or not await _page("chapters"): return false
 	var stage := 50
-	screen._pick(stage)
+	if not _select_stage(screen,stage): return false
 	var drops: Array = screen.view.entries[stage-1].drops
 	var index := drops.find_custom(func(row): return row.item.has("part"))
 	if not _check(index>=0,"метка доступного источника"): return false
@@ -132,9 +132,12 @@ func _repeat_part() -> bool:
 			"название и шанс прогноза"): return false
 	_key(KEY_ESCAPE)
 	_key(KEY_ESCAPE)
-	if not _press("Single") or not await _page("chapters"): return false
-	if not _check(screen.receipt.wins==5,"серия учебного архива"): return false
-	var chosen: int = screen.receipt.loot.find_custom(func(row): return row.item.has("part"))
+	var chosen := -1
+	for attempt in 5:
+		if not _deploy() or not await _page("chapters") or not _finish_view(): return false
+		if not _check(screen.receipt.wins==1 and screen.receipt.last.stage==stage, "один повтор пройденного этапа"): return false
+		chosen = screen.receipt.loot.find_custom(func(row): return row.item.has("part"))
+		if chosen>=0: break
 	if not _check(chosen>=0,"нужна реальная выдача"): return false
 	var issued: Dictionary = screen.receipt.duplicate(true)
 	var row: Dictionary = issued.loot[chosen]

@@ -44,14 +44,18 @@ func _back_home(camera: Transform2D) -> bool:
 func _zoom_on_pause(doors) -> bool:
 	if not _press_mouse(doors.gate) or not await _page("chapters"): return false
 	var page = game.get_node("Chapters")
-	if not _press_mouse(page.labels.get_node("Single")) or not await _page("chapters"): return false
+	if not _press_mouse(page.world.get_node("Go")): return false
+	if not _press_mouse(page.labels.get_node("Action")) or not _press_mouse(page.lineup.start) or not await _page("chapters"): return false
 	if not _press_mouse(page.labels.get_node("Pause")): return false
 	var paused_at: float = page.field.frame
 	root.content_scale_factor = 1.25
 	for i in 3: await process_frame
 	if not _check(page.field.paused and page.field.frame == paused_at, "пауза при изменении масштаба"): return false
+	if not await _finish_first(page): return false
 	_key(KEY_ESCAPE)
-	if not _check(not page._watching and game.page == "chapters", "возврат к карте"): return false
+	if not _check(not page._watching and game.page == "chapters", "возврат к этапу"): return false
+	_key(KEY_ESCAPE)
+	if not _check(page.world.visible, "возврат к карте"): return false
 	return await _return_to(doors.gate)
 
 
@@ -72,7 +76,6 @@ func _journey(width: int) -> bool:
 	root.size = Vector2i(width, 720)
 	root.content_scale_factor = 1.0
 	for i in 3: await process_frame
-	var canvas := root.content_scale_size
 	var doors = game.get_node("Home")._entrances
 	var camera: Transform2D = game.get_node("Outdoors").transform
 	var hero: String = game.snapshot.hero_id
@@ -88,11 +91,14 @@ func _journey(width: int) -> bool:
 	var context: Dictionary = bag.forge_context()
 	if not _press_mouse(bag._back) or not await _back_home(camera): return false
 	if not await _zoom_on_pause(doors): return false
+	camera = game.get_node("Outdoors").transform
+	var canvas: Vector2i = game.get_node("Home")._previous_canvas
 
 	for method in ["мышь", "Enter", "Esc"]:
 		if not _press_mouse(doors.store) or not await _page("bag") or not _fits(bag): return false
-		if not _check(root.content_scale_size == canvas and root.content_scale_factor == 1.25,
-				"склад сохраняет настройки окна"): return false
+		if not _check(root.content_scale_size == Vector2i(width,720) and root.content_scale_factor == 1.25
+				and bag._layout._canvas == canvas and _physical(bag._stage).size.is_equal_approx(Vector2(width,720)),
+				"сумка использует всё окно без изменения масштаба и помнит прежний холст"): return false
 		if not _check(bag.forge_context() == context and game.snapshot.hero_id == hero,
 				"фильтр, предмет и герой после возврата"): return false
 		match method:
@@ -109,6 +115,8 @@ func _journey(width: int) -> bool:
 			"Esc":
 				_key(KEY_ESCAPE)
 		if not await _back_home(camera): return false
+		if not _check(game.get_node("Home")._previous_canvas == canvas and root.content_scale_factor == 1.25,
+				"при выходе сумка возвращает прежние настройки окна"): return false
 	return true
 
 
@@ -123,6 +131,7 @@ func _run() -> void:
 	if not _press_mouse(gate) or not await _page("chapters"): return
 	var chapters = game.get_node("Chapters")
 	if chapters.view.copy:
+		if not _press_mouse(chapters.world.get_node("Go")): return
 		if not _press_mouse(chapters.labels.get_node("Action")) or not await _page("saves"): return
 		if not _press_mouse(game.get_node("Saves")._confirm) or not await _page("chapters"): return
 	_key(KEY_ESCAPE)

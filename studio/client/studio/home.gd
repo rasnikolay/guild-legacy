@@ -64,38 +64,151 @@ const Panorama := preload("res://studio/desktop/panorama.gd")
 var _panorama := Panorama.new()
 const Outdoors := preload("res://studio/outdoors.gd")
 var _yard: Outdoors
-var _zoom_down: Button
-var _zoom_reset: Button
-var _zoom_up: Button
 var _zoom := 1.0
 var _target_zoom := 1.0
 var _yard_window: Window
 var _previous_canvas := Vector2i.ZERO
 var _window_zoom := 0.0
+var _previous_aspect: Window.ContentScaleAspect
+var _fitting := false
 var _busy := true
 var _storage_hold := false
 
 
+const Art := preload("res://studio/desktop/ornaments.gd")
+const YardLight := preload("res://studio/desktop/yard_light.gd")
+var _tool_lights: Array[YardLight] = []
+const UI := preload("res://studio/design/ui.gd")
+var _sheet := ColorRect.new()
+var _card := Control.new()
+var _activity := Control.new()
+var _menu := Button.new()
+var _stocks := Button.new()
+var _lands := Button.new()
+var _close: Button
+var _details: Button
+var _title: Label
+var _count: Label
+var _zoom_pivot := Vector2.INF
+
+
 func _ready() -> void:
-	_command("saves", "Кампании", Rect2(375, 96, 149, 44))
-	_guild = _label("", Rect2(48, 98, 316, 40), 32, Color("fff0d1"))
-	var title := SystemFont.new()
-	title.font_names = PackedStringArray(["Georgia", "Times New Roman", "DejaVu Serif"])
-	_guild.add_theme_font_override("font", title)
-	add_child(_badge)
+	add_child(_entrances)
+	_entrances.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_buttons.merge(_entrances.actions)
+	_entrances.entered.connect(_request.bind(true))
+	_panorama.changed.connect(_entrances.frame_yard)
+	_yard = get_node_or_null("../Outdoors") as Outdoors
+	if _yard:
+		_panorama.changed.connect(_yard.frame_yard)
+		_yard.frame_yard(_panorama.view)
+	for sign in _entrances.buildings:
+		sign.mouse_force_pass_scroll_events = false
+		sign.gui_input.connect(_camera_input.bind(sign))
+	visibility_changed.connect(_release_camera)
+	visibility_changed.connect(_entrances.cancel_press)
+	_mount_tools()
+	add_child(_sheet)
+	_sheet.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_sheet.color = Color("06141cd9")
+	_sheet.mouse_force_pass_scroll_events = false
+	_sheet.hide()
+	_sheet.visibility_changed.connect(_show_entrances)
+	_mount_sheet()
+	_info = _label("", Rect2(), 16, LIGHT, self)
+	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info.max_lines_visible = 3
+	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_info.hide()
+	_ledger.mount(self, _sheet, _stocks, _lands)
+	_values.append_array([_ledger.amounts.gold, _ledger.amounts.metal])
+	_ledger.visibility_changed.connect(_show_entrances)
+	add_child(reports)
+	reports.visibility_changed.connect(_show_shares)
+	add_child(_briefing)
+	_briefing.visibility_changed.connect(_show_entrances)
+	_briefing.dismissed.connect(_return_from_details)
+	_briefing.route_requested.connect(chapter_requested.emit)
+	_briefing.lesson_requested.connect(lesson_requested.emit)
+	reports.dismissed.connect(_buttons.receipt.grab_focus)
+	_buttons.receipt.add_theme_font_size_override("font_size", 16)
+	set_busy(true)
+	visibility_changed.connect(_canvas_visibility)
+	tree_exiting.connect(_restore_canvas)
+	_canvas_visibility()
+
+
+func _mount_tools() -> void:
+	var saves := Button.new()
+	_buttons.saves = saves
+	saves.tooltip_text = "Кампании"
+	saves.accessibility_name = saves.tooltip_text
+	saves.pressed.connect(_request.bind("saves"))
+	for button: Button in [saves, _about]:
+		_tool_lights.append(YardLight.new(button))
+		add_child(button)
+		button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		for state: String in UI.STATES:
+			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		button.add_theme_stylebox_override("focus", UI.ring())
+	saves.draw.connect(Art.crest.bind(saves))
+	_about.draw.connect(Art.underline.bind(_about))
+	_about.tooltip_text = "Герой и цель · F2"
+	_about.accessibility_name = _about.tooltip_text
+	_about.pressed.connect(_show_briefing)
+	_title = _label("G U I L D   L E G A C Y", Rect2(), 10, UI.FOCUS, self)
+	_title.add_theme_font_override("font", UI.face("key"))
+	_guild = _label("", Rect2(), 28, UI.TITLE, self)
+	_guild.add_theme_font_override("font", UI.face("title"))
+	for label in [_title, _guild]:
+		label.add_theme_constant_override("shadow_outline_size", 5)
+		label.add_theme_constant_override("shadow_offset_y", 2)
+		label.add_theme_color_override("font_shadow_color", Color("030909b0"))
+	_settings = Button.new()
+	_settings.name = "Settings"
+	_place = Button.new()
+	_weather = Button.new()
+	for button in [_lands, _stocks, _menu, _settings, _place, _weather]:
+		_tool_lights.append(YardLight.new(button))
+		add_child(button)
+	Art.tool(_lands, "Карта мира · Земли", "lands")
+	_lands.pressed.connect(_request.bind("world_lands"))
+	Art.tool(_stocks, "Запасы и люди", "stocks")
+	Art.tool(_menu, "Дела гильдии", "menu")
+	Art.tool(_settings, "Настройки", "settings")
+	Art.tool(_place, VISTA[0], "place")
+	Art.tool(_weather, WEATHER[0], "weather")
+	_stocks.pressed.connect(_ledger.open_overview)
+	_menu.pressed.connect(_open_sheet)
+	_count = _label("", Rect2(), 14, UI.ON_GOLD, self)
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_count.add_theme_stylebox_override("normal", UI.box(GOLD, UI.ON_GOLD))
+	_count.hide()
+	_place.pressed.connect(_switch_place)
+	_weather.pressed.connect(_switch_weather)
+
+
+func _mount_sheet() -> void:
+	_sheet.add_child(_card)
+	_sheet.add_child(_activity)
+	var backing := Panel.new()
+	_card.add_child(backing)
+	backing.mouse_filter = MOUSE_FILTER_IGNORE
+	backing.position = Vector2(26, 82)
+	backing.size = Vector2(520, 500)
+	backing.add_theme_stylebox_override("panel", UI.box(Color("0b1c20fa"), UI.BRONZE))
+	_label("Дела гильдии", Rect2(48,98,276,42), 26, UI.TITLE).add_theme_font_override("font", UI.face("title"))
+	_close = _make_button("Close", "Закрыть · Esc", Rect2(356,98,168,40), false)
+	_close.pressed.connect(_close_sheet)
+	_card.add_child(_badge)
 	_badge.position = Vector2(48, 150)
 	_badge.size = Vector2(36, 36)
 	_hero = _label("", Rect2(48, 146, 296, 44), 20, LIGHT)
-	heroes.mount(self, Rect2(94, 146, 250, 44), "home")
+	heroes.mount(_card, Rect2(94, 146, 250, 44), "home")
 	heroes.get_popup().popup_hide.connect(_sync_picker, CONNECT_DEFERRED)
 	heroes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	add_child(_about)
-	_about.position = Vector2(356, 146)
-	_about.size = Vector2(168, 44)
-	_about.text = "Герой и цель"
-	_about.tooltip_text = "Герой и цель · F2"
-	GuildUI.button(_about, "secondary")
-	_about.pressed.connect(_show_briefing)
+	_details = _make_button("Details","Герой и цель · F2",Rect2(356,146,168,44),false)
+	_details.pressed.connect(_show_briefing)
 	_equipment = _label("", Rect2(48, 192, 232, 30), 18, GOLD)
 	_membership = _label("", Rect2(288, 192, 236, 30), 17, MUTED)
 	_membership.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -109,61 +222,21 @@ func _ready() -> void:
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary.max_lines_visible = 3
 	_summary.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	add_child(_entrances)
-	_entrances.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_buttons.merge(_entrances.actions)
-	_entrances.entered.connect(_request)
-	_panorama.changed.connect(_entrances.frame_yard)
-	_yard = get_node_or_null("../Outdoors") as Outdoors
-	if _yard:
-		_panorama.changed.connect(_yard.frame_yard)
-	for sign in _entrances.buildings:
-		sign.gui_input.connect(_start_drag)
-	visibility_changed.connect(_panorama.release)
-	_command("map", "Карта", Rect2(48, 548, 136, 48))
+	_command("map", "Карта", Rect2(48, 456, 136, 48))
 	_buttons.map.hide()
-	_command("preset_open", "Связка", Rect2(48, 548, 136, 48))
+	_command("preset_open", "Связка", Rect2(48, 456, 136, 48))
 	_buttons.preset_open.hide()
 	_buttons.preset_open.tooltip_text = "Сравнить сохранённые наборы и подготовить отправку"
-	_command("journal", "Справочник", Rect2(196, 548, 144, 48), false)
-	_command("receipt", "Итоги", Rect2(352, 548, 172, 48), false)
+	_command("journal", "Справочник", Rect2(196, 456, 144, 48), false)
+	_command("receipt", "Итоги", Rect2(352, 456, 172, 48), false)
 	_buttons.receipt.hide()
-	_info = _label("Готовим кампанию…", Rect2(48, 612, 476, 94), 17, MUTED)
-	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info.max_lines_visible = 4
-	_info.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_mute = SOUND_TOGGLE.instantiate()
 	_mute.name = "Mute"
-	add_child(_mute)
-	_mute.position = Vector2(1002,98)
+	_card.add_child(_mute)
+	_mute.position = Vector2(48,518)
 	_mute.toggled.connect(mute_changed.emit)
-	_settings = _make_button("Settings", "Настройки", Rect2(),false)
-	_settings.accessibility_name = "Настройки"
-	_settings.tooltip_text = "Настройки"
-	_settings.draw.connect(_settings_mark)
-	_zoom_down = _make_button("ZoomOut","−",Rect2(),false)
-	_zoom_reset = _make_button("ZoomReset","100%",Rect2(),false)
-	_zoom_up = _make_button("ZoomIn","+",Rect2(),false)
-	_zoom_down.tooltip_text = "Отдалить двор"
-	_zoom_reset.tooltip_text = "К исходному виду · 100%"
-	_zoom_up.tooltip_text = "Приблизить двор"
-	_zoom_down.pressed.connect(func(): _zoom_to(_target_zoom - 0.1))
-	_zoom_reset.pressed.connect(_center.bind(1.0))
-	_zoom_up.pressed.connect(func(): _zoom_to(_target_zoom + 0.1))
-	_place = _make_button("Place",VISTA[0],Rect2(),false)
-	_weather = _make_button("Weather",WEATHER[0],Rect2(),false)
-	for switcher: Button in [_place, _weather]:
-		for mode: String in ["normal", "hover", "pressed", "disabled"]:
-			var box: StyleBoxFlat = switcher.get_theme_stylebox(mode)
-			box.content_margin_right = 29
-			box.content_margin_left = 5
-		switcher.draw.connect(_cycle_mark.bind(switcher))
-	_weather.tooltip_text = "Смена погоды. В режиме «Авто» день сменяется ночью."
-	_place.tooltip_text = "Сменить вид двора"
-	_place.pressed.connect(_switch_place)
-	_weather.pressed.connect(_switch_weather)
-	runs.mount(self, false)
-	var goal := _make_button("GuildGoal","",Rect2(542,92,448,55),false)
+	runs.mount(_activity, false)
+	var goal := _make_button("GuildGoal","",Rect2(48,382,476,62),false)
 	_buttons.guild_goal = goal
 	goal.hide()
 	goal.button_down.connect(func(): _pressed_goal = GuildGoal.capture(_account))
@@ -177,7 +250,7 @@ func _ready() -> void:
 		line.position = Vector2(760, 302 + i * 66)
 		line.size = Vector2(496, 60)
 		line.add_theme_stylebox_override("panel", _style(Color("#0c1c25ed"), Color("#516267")))
-		add_child(line)
+		_activity.add_child(line)
 		var share := Share.new()
 		line.add_child(share)
 		share.position = Vector2(8, 16)
@@ -194,7 +267,7 @@ func _ready() -> void:
 		text.mouse_filter = MOUSE_FILTER_PASS
 		_share_text.append(text)
 		line.hide()
-	var practice := _make_button("Practice","",Rect2(760,92,496,66),false)
+	var practice := _make_button("Practice","",Rect2(760,92,496,66),false, false, _activity)
 	_buttons.practice = practice
 	practice.hide()
 	for i in 3:
@@ -203,22 +276,33 @@ func _ready() -> void:
 		_practice_lines.append(line)
 	practice.button_down.connect(func(): _pressed_practice = _account)
 	practice.pressed.connect(_practice_pressed)
-	_ledger.mount(self)
-	_values.append_array([_ledger.amounts.gold, _ledger.amounts.metal])
-	_ledger.visibility_changed.connect(_show_entrances)
-	add_child(reports)
-	reports.visibility_changed.connect(_show_shares)
-	add_child(_briefing)
-	_briefing.visibility_changed.connect(_show_entrances)
-	_briefing.dismissed.connect(_about.grab_focus)
-	_briefing.route_requested.connect(chapter_requested.emit)
-	_briefing.lesson_requested.connect(lesson_requested.emit)
-	reports.dismissed.connect(_buttons.receipt.grab_focus)
-	_buttons.receipt.add_theme_font_size_override("font_size", 16)
-	set_busy(true)
-	visibility_changed.connect(_canvas_visibility)
-	tree_exiting.connect(_restore_canvas)
-	_canvas_visibility()
+
+
+func _release_camera() -> void:
+	_entrances.dragging = false
+	_panorama.release()
+
+
+func _open_sheet() -> void:
+	_release_camera()
+	_sheet.show()
+	(heroes if heroes.visible and not heroes.disabled else _close).grab_focus()
+
+
+func _close_sheet() -> void:
+	_sheet.hide()
+	_menu.grab_focus()
+
+
+func _return_from_details() -> void:
+	(_details if _sheet.visible else _about).grab_focus()
+
+
+func shortcut_available() -> bool:
+	return is_visible_in_tree() and not _busy and not _storage_hold and _side == 0 \
+		and _panorama.travel == Panorama.Travel.IDLE and not _sheet.visible and not _ledger.visible \
+		and not reports.visible and not heroes.get_popup().visible and not _briefing.visible \
+		and focus_behavior_recursive != FOCUS_BEHAVIOR_DISABLED
 
 
 func _canvas_visibility() -> void:
@@ -228,6 +312,7 @@ func _canvas_visibility() -> void:
 	elif _yard_window == null:
 		_yard_window = get_window()
 		_previous_canvas = _yard_window.content_scale_size
+		_previous_aspect = _yard_window.content_scale_aspect
 		_yard_window.size_changed.connect(_fit_canvas)
 		_fit_canvas()
 
@@ -238,62 +323,91 @@ func _restore_canvas() -> void:
 	var window := _yard_window
 	_yard_window = null
 	window.size_changed.disconnect(_fit_canvas)
+	window.content_scale_aspect = _previous_aspect
 	if window.content_scale_size != _previous_canvas:
 		window.content_scale_size = _previous_canvas
 
 
 func _fit_canvas() -> void:
-	# Камера и зоны нажатия живут в одном дворе 1280 × 720. При 125%
-	# keep оставил бы от него 1024 × 576. Саму настройку окна сохраняем.
+	if _fitting or not _yard_window: return
+	_fitting = true
+	# Раскрываем двор до краёв окна. При 125 % сохраняем как минимум
+	# 1280 × 720 единиц разметки, а осмотр кадрируем без растягивания.
 	_window_zoom = _yard_window.content_scale_factor
+	var aspect := Window.CONTENT_SCALE_ASPECT_EXPAND if _side == 0 else _previous_aspect
+	if _yard_window.content_scale_aspect != aspect:
+		_yard_window.content_scale_aspect = aspect
 	var canvas := _previous_canvas.max(Vector2i((Panorama.FRAME * _window_zoom).round()))
 	if _yard_window.content_scale_size != canvas:
 		_yard_window.content_scale_size = canvas
+	var frame := get_viewport().get_visible_rect().size
+	_panorama.set_frame(frame)
 	_entrances.layout()
 	_ledger.layout(_entrances.interface_scale())
 	_layout_tools()
+	_layout_sheet()
+	_fitting = false
 
 
 func _layout_tools() -> void:
 	var factor := _entrances.interface_scale()
-	var compact := factor > 1.06
-	var buttons := [_settings, _zoom_down, _zoom_reset, _zoom_up, _place, _weather]
-	var widths := [70, 70, 90, 70, 138, 150] if compact else [120, 44, 74, 44, 132, 164]
-	var gaps := [6, 3, 3, 0, 8, 0] if compact else [8, 4, 4, 0, 8, 0]
-	var height := minf(70, ceilf(46 * factor))
-	_settings.text = "" if compact else "Настройки"
-	var x := _entrances.PASSAGE.position.x - 4
-	for i in 4:
-		x -= widths[i] + gaps[i]
-	for i in buttons.size():
-		var button: Button = buttons[i]
-		if button == _place:
-			x = _entrances.PASSAGE.end.x + 4
-		var font := 16 if button in [_place, _weather] else 17
-		button.add_theme_font_size_override("font_size", mini(24, roundi(font * factor)))
-		button.size = Vector2(widths[i], height)
-		button.position = Vector2(x, minf(650, 712 - height))
-		x += widths[i] + gaps[i]
-	_place.text = "Терраса" if compact and _side == 0 else VISTA[_side]
-	_weather.text = "Авто" if compact and _mode == 0 else WEATHER[_mode]
-	_place.accessibility_name = VISTA[_side]
-	_weather.accessibility_name = WEATHER[_mode]
+	var unit := minf(1.45, factor)
+	var side := ceilf(40 * factor)
+	var pad := 27.0
+	var gap := roundf(12 * unit)
+	var frame := _panorama.frame
+	var x := frame.x - pad
+	for button: Button in [_settings, _menu, _stocks, _lands]:
+		x -= side
+		button.position = Vector2(x, 31)
+		button.size = Vector2.ONE * side
+		x -= gap
+	_count.add_theme_font_size_override("font_size", roundi(13 * factor))
+	_count.size = Vector2(32, 21) * unit
+	_count.position = (_menu.get_rect().end - _count.size / 2).round()
+	_buttons.saves.position = Vector2(pad, pad)
+	_buttons.saves.size = Vector2(54, 64) * unit
+	_about.position = Vector2(pad, pad) + Vector2(64, 0) * unit
+	_about.size = Vector2(370, 64) * unit
+	_title.position = _about.position + Vector2(4, 3) * unit
+	_title.size = Vector2(300, 18) * unit
+	_title.add_theme_font_size_override("font_size", roundi(10 * unit))
+	_guild.position = _about.position + Vector2(3, 19) * unit
+	_guild.size = Vector2(363, 42) * unit
+	_guild.add_theme_font_size_override("font_size", roundi(28 * unit))
+	var name_width := _guild.get_theme_font("font").get_string_size(_guild.text, HORIZONTAL_ALIGNMENT_LEFT,
+			-1, _guild.get_theme_font_size("font_size")).x
+	_about.size.x = clampf(name_width + 12, 144 * unit, 370 * unit)
+	_guild.size.x = _about.size.x - 4 * unit
+	_title.size.x = _guild.size.x
+	x = frame.x - pad
+	for button: Button in [_weather, _place]:
+		x -= side
+		button.position = Vector2(x, frame.y - pad - side)
+		button.size = Vector2.ONE * side
+		x -= gap
+	_place.tooltip_text = VISTA[_side]
+	_weather.tooltip_text = WEATHER[_mode] + " · Сменить погоду"
+	_place.accessibility_name = _place.tooltip_text
+	_weather.accessibility_name = _weather.tooltip_text
+	_info.add_theme_font_size_override("font_size", roundi(16 * unit))
+	_info.size = Vector2(minf(x - 34, 660 * unit), 66 * unit)
+	_info.position = Vector2(24, frame.y - 12 - _info.size.y)
+	var areas: Array[Rect2] = [_buttons.saves.get_rect().merge(_about.get_rect()).grow(8),
+			Rect2(_lands.position - Vector2(8,8), Vector2(frame.x - _lands.position.x, side + 34)),
+			_place.get_rect().merge(_weather.get_rect()).grow(6)]
+	if _info.visible: areas.append(_info.get_rect().grow(4))
+	_entrances.reserve(frame, areas)
+	queue_redraw()
 
 
-func _settings_mark() -> void:
-	if not _settings.text.is_empty(): return
-	var center := _settings.size / 2
-	var radius := minf(center.x, center.y) * 0.39
-	var color := MUTED if _settings.disabled else GOLD
-	_settings.draw_arc(center, radius * 0.72, 0, TAU, 40, color, radius * 0.42, true)
-	for i in 8:
-		var spoke := Vector2.RIGHT.rotated(i * TAU / 8) * radius
-		_settings.draw_line(center + spoke * 0.78, center + spoke * 1.18, color, radius * 0.4, true)
+func _draw() -> void:
+	Art.shade(self)
 
 
-func _label(text: String, area: Rect2, points: int, color: Color) -> Label:
+func _label(text: String, area: Rect2, points: int, color: Color, parent: Control = _card) -> Label:
 	var node := Label.new()
-	add_child(node)
+	parent.add_child(node)
 	node.position = area.position
 	node.size = area.size
 	node.mouse_filter = MOUSE_FILTER_IGNORE
@@ -317,10 +431,10 @@ func _style(bg: Color, edge: Color, inset := 0) -> StyleBoxFlat:
 	return style
 
 
-func _make_button(id: String, caption: String, area: Rect2, primary: bool, icon := false) -> Button:
+func _make_button(id: String, caption: String, area: Rect2, primary: bool, icon := false, parent: Control = _card) -> Button:
 	var button := Button.new()
 	button.name = id
-	add_child(button)
+	parent.add_child(button)
 	button.text=caption
 	button.position=area.position
 	button.size=area.size
@@ -328,20 +442,10 @@ func _make_button(id: String, caption: String, area: Rect2, primary: bool, icon 
 	var inset := 49 if icon else 0
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT if icon else HORIZONTAL_ALIGNMENT_CENTER
 	button.clip_text = true
-	if icon or id in ["Weather", "Place"]:
+	if icon:
 		button.add_theme_stylebox_override("normal", _style(Color.TRANSPARENT, Color.TRANSPARENT, inset))
 	GuildUI.button(button, "primary" if primary else "secondary")
 	return button
-
-
-func _cycle_mark(button: Button) -> void:
-	var center := Vector2(button.size.x - 20, button.size.y * 0.5)
-	for side: int in [-1, 1]:
-		var angle := 0.0 if side == 1 else PI
-		button.draw_arc(center, 7.0, angle - 2.45, angle - 0.12, 14, GOLD, 1.5, true)
-		var tip := center + Vector2(7,-0.5) * side
-		button.draw_polyline(PackedVector2Array([tip + Vector2(-4,-2) * side, tip,
-				tip + Vector2(2,-4) * side]), GOLD, 1.5, true)
 
 
 func _command(op: String, caption: String, area: Rect2, icon := true) -> void:
@@ -360,30 +464,15 @@ func _mark(b: Button, op: String) -> void:
 		"preset_open":
 			var icon := preload("res://r02/insignia/marks.gd").texture("preset")
 			if icon != null:
-				b.draw_texture_rect(icon, Rect2(10, 15, 32, 32), false)
+				b.draw_texture_rect(icon, Rect2(10, 8, 32, 32), false)
 		"map":
 			line=PackedVector2Array([Vector2(-11,-7),Vector2(-4,-10),Vector2(4,-7),Vector2(11,-10),Vector2(11,7),Vector2(4,10),Vector2(-4,7),Vector2(-11,10),Vector2(-11,-7)])
 			for x in [-4,4]:
 				b.draw_line(center+Vector2(x,-7),center+Vector2(x,7),color,1.3,true)
-		"saves":
-			line=PackedVector2Array([Vector2(-9,-7),Vector2(-9,9),Vector2(9,9),Vector2(9,-7),Vector2(-9,-7)])
-			b.draw_line(center+Vector2(-6,-11),center+Vector2(6,-11),color,1.5,true)
-			b.draw_line(center+Vector2(-4,-2),center+Vector2(4,-2),color,1.5,true)
 	if line.size()>1:
 		for i in line.size():
 			line[i]+=center
 		b.draw_polyline(line,color,1.7,true)
-
-
-func _draw() -> void:
-	var fade := PackedVector2Array([Vector2.ZERO,Vector2(775,0),Vector2(775,720),Vector2(0,720)])
-	var shade := Color("060f17fa")
-	var edge := Color("060f1700")
-	draw_polygon(fade,PackedColorArray([shade,edge,edge,shade]))
-	var panel := PackedVector2Array([Vector2.ZERO,Vector2(490,0),Vector2(673,0),
-			Vector2(673,720),Vector2(490,720),Vector2(0,720)])
-	draw_polygon(panel,PackedColorArray([shade,Color("07141edc"),edge,edge,Color("07141edc"),shade]))
-	draw_line(Vector2(48,260),Vector2(524,260),Color("af946865"),1,true)
 
 
 func reset_focus() -> void:
@@ -391,20 +480,75 @@ func reset_focus() -> void:
 	_panorama.zoom(_zoom, true)
 	_pressed_goal = {}
 	_focus_name = "begin"
+	_sheet.hide()
 	_ledger.hide()
 	_briefing.hide()
 
 
 func _layout_activity() -> void:
-	# У третьего похода слева от строки есть действия. Сохраняем для них
-	# место над кузницей, перенося цель и звук в правую колонку.
-	var full := runs.buttons[2].visible
-	runs.position.y = 92 if full else 154
-	_pace.position = Vector2(760, 302) if full else Vector2(542, 92)
-	_buttons.guild_goal.position = _pace.position
-	_mute.position = Vector2(1064, 364) if full else Vector2(1002, 98)
-	for i in _shares.size():
-		_shares[i].get_parent().position.y = (416 if full else 302) + i * 66
+	var count := 0
+	for run in runs.buttons:
+		if run.visible: count += 1
+	_count.text = str(count)
+	_count.visible = count > 0
+	_menu.accessibility_description = "Герои и отряды"
+	if count > 0:
+		_menu.accessibility_description += "\n" + _pace_caption(_account)
+	if _buttons.receipt.visible:
+		_menu.accessibility_description += "\n" + _buttons.receipt.text
+		if count == 0:
+			_count.text = "!"
+			_count.show()
+	_layout_sheet()
+
+
+func _layout_sheet() -> void:
+	# Пока нет отрядов, остаётся одна карточка. В высоком окне список
+	# располагается под ней, в широком — справа, вместе с итогами.
+	var frame := _panorama.frame
+	var top := 108.0
+	var bottom := frame.y - 112
+	var width := 0.0
+	var height := 0.0
+	runs.position = Vector2.ZERO
+	for i in runs.buttons.size():
+		if not runs.buttons[i].visible: continue
+		height += 70
+		width = maxf(width, 496)
+		for control: Button in [runs._reviews[i], runs._stop[i]]:
+			if control.visible: width = maxf(width, 496 - control.position.x)
+	for share in _shares:
+		var line := share.get_parent() as Panel
+		if not line.visible: continue
+		line.position = Vector2(0, height)
+		height += 66
+		width = maxf(width, 496)
+	if _buttons.practice.visible:
+		_buttons.practice.position = Vector2(0, height)
+		height += 72
+		width = maxf(width, 496)
+	if reports.visible:
+		width = maxf(width, 496)
+		height += 304
+	var factor := _entrances.interface_scale()
+	var stacked := frame.y > 940 and width > 0
+	var extent := Vector2(520, 500)
+	if stacked:
+		extent.y += height + 18
+		extent.x = maxf(extent.x, width)
+	elif width > 0:
+		extent.x += width + 20
+		extent.y = maxf(extent.y, height)
+	var unit := minf(factor, minf((frame.x - 40) / extent.x, (bottom - top) / extent.y))
+	var left := (frame.x - extent.x * unit) / 2
+	var origin := Vector2((frame.x - 520 * unit) / 2 if stacked else left, top)
+	_card.scale = Vector2.ONE * unit
+	_card.position = (origin - Vector2(26,82) * unit).round()
+	_activity.scale = _card.scale
+	_activity.position = Vector2((frame.x + (width - 992) * unit) / 2, top + 518 * unit).round() if stacked \
+			else Vector2(left + (540 + width - 496) * unit, top).round()
+	reports.scale = _card.scale
+	reports.position = _activity.position + Vector2(0, maxf(0, height - 304) * unit)
 
 
 func _show_practice() -> void:
@@ -417,14 +561,6 @@ func _show_practice() -> void:
 	button.visible = not lines.is_empty() and not reports.visible
 	if lines.is_empty():
 		return
-	var count := 0
-	for run in runs.buttons:
-		if run.visible:
-			count += 1
-	var next := 416 if count == 3 else 154 + count * 70
-	if not _share_text[0].text.is_empty():
-		next = int(_shares[1].get_parent().position.y) + 66
-	button.position.y = next
 	button.tooltip_text = (button.accessibility_name + "\n" + _account.practice.effect + "\n" + _account.practice.reason).strip_edges()
 
 
@@ -451,29 +587,25 @@ func _practice_pressed() -> void:
 
 
 func _show_shares() -> void:
+	if reports.visible and reports.has_rows():
+		_sheet.show()
 	_show_practice()
 	for i in _shares.size():
 		_shares[i].get_parent().visible = not reports.visible and not _share_text[i].text.is_empty()
+	_layout_sheet()
 	_show_entrances()
 
 
+func _can_look() -> bool:
+	return not reports.visible and not _briefing.visible \
+			and not _ledger.visible and not _sheet.visible
+
+
 func _show_entrances() -> void:
-	_entrances.visible = _side == 0 and not reports.visible and not _briefing.visible and not _ledger.visible
-	if _entrances.visible:
-		_entrances.fit_overlays(_overlay_bottom(), runs.buttons[2].visible or not _share_text[0].text.is_empty())
-
-
-func _overlay_bottom() -> float:
-	var bottom := _mute.get_rect().end.y if runs.buttons[2].visible else 0.0
-	for button in runs.buttons:
-		if button.visible:
-			bottom = maxf(bottom, runs.position.y + button.get_rect().end.y)
-	for line in _share_text:
-		if not line.text.is_empty():
-			bottom = maxf(bottom, line.get_parent().get_rect().end.y)
-	if _buttons.practice.visible:
-		bottom = maxf(bottom, _buttons.practice.get_rect().end.y)
-	return bottom
+	_entrances.visible = _side == 0 and _can_look()
+	if not _entrances.visible:
+		_release_camera()
+		_entrances.cancel_press()
 
 
 func _show_briefing() -> void:
@@ -483,23 +615,27 @@ func _show_briefing() -> void:
 	reports.hide()
 	_focus_name = "about"
 	_briefing.open(_person_name, _person, _chapter, true, _account)
+	# При F2 указатель неподвижен. Снимаем наведение и таймер подсказки двора.
+	get_viewport().update_mouse_cursor_state()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_transition_click.reset()
+		_release_camera()
+		_entrances.cancel_press()
 
 
 func _input(event: InputEvent) -> void:
 	# Обе стороны входа проверяем до того, как GUI нового экрана получит щелчок.
 	var modal := focus_behavior_recursive == FOCUS_BEHAVIOR_DISABLED
-	if _transition_click.consume(event, self, _ledger.visible or modal):
+	if _transition_click.consume(event, self, _ledger.visible or modal or reports.visible or _briefing.visible, _sheet.visible):
 		get_viewport().set_input_as_handled()
 		return
 	if modal or not is_visible_in_tree():
 		return
 	if _ledger.visible:
-		_panorama.release()
+		_release_camera()
 		_ledger.handle(event)
 		return
 	if _panorama.travel == Panorama.Travel.IN:
@@ -510,16 +646,21 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if _busy or reports.visible or heroes.get_popup().visible:
-		_panorama.release()
+		_release_camera()
 		return
-	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_panorama.release()
-	if event is InputEventMouseMotion and _panorama.drag(event):
-		for sign in _entrances.buildings:
-			if sign.button_pressed:
-				sign.dragged = true
-		get_viewport().set_input_as_handled()
-		return
+	if _can_look():
+		if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_release_camera()
+		if event is InputEventMouseMotion and _panorama.drag(event):
+			_entrances.dragging = true
+			_entrances.cancel_press()
+			get_viewport().gui_release_focus()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and _panorama.key(event, get_viewport().gui_get_focus_owner() == null):
+			_entrances.cancel_press()
+			get_viewport().set_input_as_handled()
+			return
 	if not event is InputEventKey or not event.pressed:
 		return
 	if _briefing.visible:
@@ -531,18 +672,25 @@ func _input(event: InputEvent) -> void:
 		return
 	if _panorama.travel == Panorama.Travel.OUT:
 		_panorama.stop()
-	if _entrances.visible and not event.is_command_or_control_pressed() and not event.alt_pressed:
+	if _can_look() and not event.is_command_or_control_pressed() and not event.alt_pressed:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
-		if key == KEY_0:
-			_center(0.8)
-			get_viewport().set_input_as_handled()
-			return
-		if _panorama.step(key):
+		match key:
+			KEY_0, KEY_KP_0: _center(0.8)
+			KEY_HOME: _center(1.0)
+			KEY_PLUS, KEY_EQUAL, KEY_KP_ADD: _zoom_to(_target_zoom + 0.1)
+			KEY_MINUS, KEY_KP_SUBTRACT: _zoom_to(_target_zoom - 0.1)
+			_: key = KEY_NONE
+		if key != KEY_NONE:
+			_entrances.cancel_press()
 			get_viewport().set_input_as_handled()
 			return
 	if event.keycode == KEY_F2 and not event.echo and not _about.disabled:
 		get_viewport().set_input_as_handled()
 		_show_briefing()
+		return
+	if _sheet.visible and event.keycode == KEY_ESCAPE and not event.echo:
+		get_viewport().set_input_as_handled()
+		_close_sheet()
 		return
 	if event.keycode == KEY_ESCAPE and _side != 0 and not event.echo:
 		get_viewport().set_input_as_handled()
@@ -555,20 +703,33 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
 		return
-	var rows := [_ledger.bar.buttons(), [_buttons.saves, _buttons.guild_goal, _mute], [heroes, _about],
-		_entrances.front_row(),
-		[_buttons.map, _buttons.preset_open, _buttons.journal, _buttons.receipt], [_buttons.practice]]
-	for i in runs.buttons.size():
-		rows[i + 2].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])
+	var rows := [[_buttons.saves, _about, _lands, _stocks, _menu, _settings]]
 	rows.append_array(_entrances.rows())
-	rows.append([_settings, _zoom_down, _zoom_reset, _zoom_up, _place, _weather])
+	rows.append([_place, _weather])
+	if _sheet.visible:
+		rows = [_ledger.bar.buttons(), [_close], [heroes, _details], [_buttons.guild_goal],
+			[_buttons.map, _buttons.preset_open, _buttons.journal, _buttons.receipt], [_mute],
+			[_buttons.practice]]
+		for i in runs.buttons.size():
+			rows[i + 2].append_array([runs._reviews[i], runs._stop[i], runs.buttons[i]])
 	Navigation.link(rows)
-	_buttons.saves.focus_neighbor_top = _buttons.saves.get_path_to(_ledger.strip)
-	if Navigation.move(get_viewport().gui_get_focus_owner(), event.keycode):
+	if _sheet.visible:
+		heroes.focus_neighbor_top = heroes.get_path_to(_ledger.strip)
+	var owner := get_viewport().gui_get_focus_owner()
+	if not owner and event.keycode == KEY_TAB:
+		(_close if _sheet.visible else _menu).grab_focus()
+		get_viewport().set_input_as_handled()
+	elif Navigation.move(owner, event.keycode):
 		get_viewport().set_input_as_handled()
 
 
-func _request(op: String) -> void:
+func lands_entry() -> Button:
+	if _focus_name == "world_lands" and _entrances.tower.is_visible_in_tree():
+		return _entrances.tower
+	return _ledger.lands
+
+
+func _request(op: String, from_entrance := false) -> void:
 	if _busy:
 		return
 	if _storage_hold:
@@ -577,7 +738,8 @@ func _request(op: String) -> void:
 		if op == "begin":
 			requested.emit("resume_storage")
 			return
-	_focus_name=op
+	# Обе кнопки открывают один слой. Источник нужен только для возврата фокуса.
+	_focus_name = "ledger_lands" if op == "world_lands" and not from_entrance else op
 	if op == "receipt" and reports.has_rows():
 		reports.toggle()
 		return
@@ -598,10 +760,8 @@ func _switch_weather() -> void:
 
 func _switch_place() -> void:
 	_side=1-_side
-	_layout_tools()
+	_fit_canvas()
 	_show_entrances()
-	if not _storage_hold:
-		_navigation_hint()
 	place_changed.emit(_side)
 
 
@@ -609,42 +769,52 @@ func set_busy(busy: bool) -> void:
 	if _panorama.travel in [Panorama.Travel.IN, Panorama.Travel.INSIDE]:
 		busy = true
 	if busy:
-		_panorama.release()
+		_release_camera()
+		_entrances.cancel_press()
 	reports.set_busy(busy or _storage_hold)
 	runs.set_busy(busy or _storage_hold)
 	_busy = busy
 	heroes.disabled = busy or _storage_hold
 	_about.disabled = heroes.disabled
 	_ledger.set_busy(heroes.disabled)
+	_details.disabled = heroes.disabled
+	_menu.disabled = busy
+	_close.disabled = busy
 	for op in _buttons:
 		_buttons[op].disabled = busy or (_storage_hold and op not in ["begin", "bag", "saves"])
-	for control: Button in [_settings, _zoom_down,_zoom_reset,_zoom_up,_place,_weather]:
+	for control: Button in [_settings, _place, _weather]:
 		control.disabled=busy
 	_place.disabled = busy or _storage_hold
 
 
-func _start_drag(event: InputEvent) -> void:
-	if _busy or not _entrances.is_visible_in_tree():
+func _camera_input(event: InputEvent, source: Control) -> void:
+	if _busy or not is_visible_in_tree() or not _can_look() or heroes.get_popup().visible \
+			or focus_behavior_recursive == FOCUS_BEHAVIOR_DISABLED:
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and event.global_position.x >= 540:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if _panorama.travel == Panorama.Travel.OUT:
 			_panorama.stop()
+		if source == self:
+			get_viewport().gui_release_focus()
 		_panorama.press(event.global_position)
-
-
-func _gui_input(event: InputEvent) -> void:
-	if _busy or _ledger.visible or not is_visible_in_tree():
 		return
-	_start_drag(event)
-	if event is InputEventMagnifyGesture and event.factor > 0.0:
-		_zoom_to(_target_zoom * event.factor)
+	if event is InputEventPanGesture:
+		_panorama.pan(event.delta)
+	elif event is InputEventMagnifyGesture and event.factor > 0.0:
+		_zoom_to(_target_zoom * event.factor, get_global_mouse_position())
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		var amount: float = event.factor if event.factor > 0.0 else 1.0
-		_zoom_to(_target_zoom + (0.1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -0.1) * amount)
+		_zoom_to(_target_zoom + (0.1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -0.1) * amount,
+				event.global_position)
 	else:
 		return
-	accept_event()
+	_entrances.cancel_press()
+	source.accept_event()
+
+
+func _gui_input(event: InputEvent) -> void:
+	_camera_input(event, self)
 
 
 func _center(value: float) -> void:
@@ -653,19 +823,24 @@ func _center(value: float) -> void:
 	_zoom_to(value)
 
 
-func _zoom_to(value: float) -> void:
+func _zoom_to(value: float, pivot := Vector2.INF) -> void:
 	if not _busy and is_visible_in_tree() and is_finite(value):
 		if _panorama.travel == Panorama.Travel.OUT:
 			_panorama.stop()
+		_zoom_pivot = pivot
 		_target_zoom = clampf(value, 0.8, 2.0)
 
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	if not _busy and _entrances.visible and _entrances.site.advance(_entrances.construction):
+	var suspended := _busy or not _can_look() or _entrances.dragging
+	for light in _tool_lights:
+		light.advance(delta, _entrances.reduced_motion, suspended)
+	if not _busy and _entrances.advance():
 		construction_due.emit()
-	if _yard_window != null and _window_zoom != _yard_window.content_scale_factor:
+	if _yard_window != null and (_window_zoom != _yard_window.content_scale_factor \
+			or _panorama.frame != get_viewport().get_visible_rect().size):
 		_fit_canvas()
 	if _panorama.advance(delta):
 		requested.emit("bag")
@@ -675,16 +850,18 @@ func _process(delta: float) -> void:
 	_zoom = lerpf(_zoom, _target_zoom, 1.0 - exp(-18.0 * delta))
 	if absf(_target_zoom - _zoom) < 0.0001:
 		_zoom = _target_zoom
-	_zoom_reset.text = "%d%%" % roundi(_zoom * 100.0)
 	zoom_changed.emit(_zoom)
-	_panorama.zoom(_zoom)
+	_panorama.zoom(_zoom, false, _zoom_pivot)
 
 
 func message(text: String, failure := false) -> void:
-	_info.text=text
-	_info.tooltip_text=text
-	_info.mouse_filter=MOUSE_FILTER_PASS
-	_info.add_theme_color_override(&"font_color", Color("ffc5aa") if failure else MUTED)
+	_info.text = text
+	_info.visible = not text.is_empty()
+	_info.tooltip_text = text
+	_info.mouse_filter = MOUSE_FILTER_STOP
+	_info.add_theme_stylebox_override("normal", UI.box(Color("091516ee"), UI.WARN if failure else UI.BRONZE))
+	_info.add_theme_color_override("font_color", UI.WARN if failure else LIGHT)
+	if _yard_window: _layout_tools()
 
 
 static func _goal_caption(goal: Dictionary, rows: Array) -> String:
@@ -801,7 +978,9 @@ static func lead(chapter: Dictionary) -> String:
 
 func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := "") -> void:
 	_mute.set_pressed_no_signal(muted)
-	_guild.text = "«%s»" % data.guild
+	_entrances.reduced_motion = data.get("reduced_motion", false) == true
+	_guild.text = "Двор гильдии" if data.guild.is_empty() else "«%s»" % data.guild
+	_about.accessibility_description = _guild.text
 	_hero.text = "%s     ·     Уровень %s" % [data.founder,data.level]
 	var person: Dictionary = data
 	_hero.visible = true
@@ -826,7 +1005,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		_briefing.hide()
 		_goal.text = "Походы остановлены"
 		_summary.text = "Откройте сумку и освободите место. Продолжить можно только вручную."
-	for label: Label in [_guild, _hero, _equipment, _membership, _goal, _summary]:
+	for label: Label in [_hero, _equipment, _membership, _goal, _summary]:
 		label.tooltip_text=label.text
 		label.mouse_filter=MOUSE_FILTER_PASS
 	if not _chapter.is_empty() and not data.get("storage_hold", false):
@@ -838,7 +1017,6 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		_values[i].mouse_filter=MOUSE_FILTER_PASS
 	_ledger.present(data)
 	runs.present(data)
-	_layout_activity()
 	_pace.text = _pace_caption(data)
 	_pace.tooltip_text = _pace.text
 	var goal: Dictionary = data.focus if data.get("focus") is Dictionary else {}
@@ -881,17 +1059,19 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 	var active := int(data.room) > 0 and not data.has("runs")
 	var road := "К бою · %d / 3" % data.room if active else "Выбрать путь"
 	_buttons.preset_open.visible = not active and data.get("has_preset", false)
-	_buttons.begin.tooltip_text = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"
+	_buttons.begin.accessibility_description = "Вернуться к текущей вылазке" if active else "Подготовить отряд, посмотреть награды и шансы до старта"
 	_buttons.map.visible = active
 	_buttons.map.tooltip_text = "Отряд, маршруты, добыча и шансы"
 	var rows: Array = data.get("reports", [])
 	var caption := reports.update_rows(rows, data.get("runs", []))
 	_buttons.receipt.text = caption if reports.has_rows() else "Итог вылазки"
 	_buttons.receipt.visible = data.last or reports.has_rows()
+	_layout_activity()
 	_storage_hold = data.get("storage_hold", false) == true
 	if _storage_hold and _side:
 		_switch_place()
 	if _storage_hold:
+		_sheet.hide()
 		_ledger.hide()
 		_panorama.stop()
 	elif focus_entry:
@@ -903,7 +1083,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		reports.hide()
 		_buttons.preset_open.hide()
 		_buttons.map.hide()
-		_buttons.begin.tooltip_text = "Проверить место в сохранении и продолжить с остановленного шага."
+		_buttons.begin.accessibility_description = "Проверить место в сохранении и продолжить с остановленного шага."
 		message("Походы остановлены. Откройте склад, освободите место через разбор в сумке и нажмите «Продолжить».", true)
 		if focus_entry and is_visible_in_tree():
 			_buttons.bag.grab_focus()
@@ -914,17 +1094,12 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 	if _ledger.visible:
 		return
 	var focus: Button = _about if _focus_name == "about" else _buttons.get(_focus_name,_buttons.begin)
+	if _focus_name in ["world_lands", "ledger_lands"]: focus = lands_entry()
 	if focus_entry and is_visible_in_tree():
+		if _sheet.visible and not _sheet.is_ancestor_of(focus):
+			focus = heroes if heroes.visible else _close
 		if not focus.is_visible_in_tree():
 			focus = _buttons.begin if _entrances.visible else _place
 		focus.grab_focus()
 	if focus_entry:
-		_navigation_hint(yard_line)
-
-
-func _navigation_hint(yard_line := "") -> void:
-	var keys := "F2 · Герой и цель     " + ("Esc · Во двор" if _side else "F3 · Фокус на воротах")
-	var help := keys + "\nСтрелки · выбор     Enter · открыть     Esc · назад"
-	if not _side:
-		help += "\nWASD или перетаскивание · обзор     0 · весь двор"
-	message(help if yard_line.is_empty() else yard_line + "\n" + keys)
+		message(yard_line)

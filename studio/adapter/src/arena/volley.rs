@@ -72,12 +72,15 @@ impl Volley {
     }
 
     pub fn record(&mut self, action: &Action, victim_id: u32, hit: Contact) {
-        if action.skill == Move::Power && action.contact < COOLDOWN_TICKS {
+        // Усиление после другого приёма уже не часть начального залпа.
+        if action.skill == Move::Power
+            && action.contact <= WINDUP_TICKS + party::start_delay(party::ACTORS.len() - 1)
+        {
             Arc::make_mut(&mut self.hits).push(VolleyHit::contact(action, victim_id, hit));
         }
     }
 
-    // Все участники начинают первое усиление до первого контакта. Отменённые
+    // Участники залпа начинают усиление до первого контакта. Отменённые
     // замахи уже сняты, а защита могла измениться после последнего попадания.
     pub fn finish_step(&mut self, tick: u64, clocks: &[Clock], targets: &[Foe]) {
         if self.remaining.is_some()

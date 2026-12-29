@@ -6,11 +6,17 @@ var studio_root := ProjectSettings.globalize_path("user://r02-studio-v4")
 # Внешние пробы сами задают размер viewport, кроме пробы восстановления.
 var restore_window := false
 var _return_chapters := false
+var _return_world := ""
+const Shortcuts := preload("res://studio/shortcuts.gd")
+var _via_yard := {}
+var _entry_view := ""
+var _land_from_world := false
 var _chapters_copy := false
 var _land_copy := {}
 var _founder_story := preload("res://studio/founder_story.gd").new()
 var _preferences := preload("res://studio/window_preferences.gd").new()
 var _settings := preload("res://studio/settings.gd").new()
+var _hover := preload("res://studio/design/hover_light.gd").new()
 const Lands := preload("res://studio/lands/lands.gd")
 var _lands: Lands
 const Construction := preload("res://studio/construction/construction.gd")
@@ -126,8 +132,12 @@ func _ready() -> void:
 	add_child(_lands)
 	_lands.requested.connect(_send)
 	_lands.closed.connect(_lands_closed)
+	_lands.world_plot_selected.connect($Chapters.world.remember_plot)
+	$Chapters.world.plot_requested.connect(_world_land)
 	_construction = Construction.new()
 	add_child(_construction)
+	_construction.room.site.set_sky($Outdoors.sky)
+	_lands._map.set_sky($Outdoors.sky)
 	_construction.requested.connect(_send)
 	_construction.closed.connect(_construction_closed)
 	_construction.land_requested.connect(_construction_land)
@@ -158,8 +168,7 @@ func _ready() -> void:
 	$Home._briefing.rename_founder.pressed.connect(_open_rename)
 	$Home.weather_changed.connect($Outdoors.set_weather)
 	$Home.place_changed.connect($Outdoors.set_place)
-	$Home.zoom_changed.connect($Outdoors.set_zoom)
-	$Outdoors.set_zoom(1.0)
+	$Outdoors.frame_yard($Home._panorama.view)
 	$Home.mute_changed.connect(_sound)
 	$Fight.mute_changed.connect(_sound)
 	$Fight.paused_changed.connect($Ambience.set_paused)
@@ -245,11 +254,27 @@ func _enter_from_home(place: String) -> bool:
 
 
 func _open_lands(index: int) -> void:
+	if index < 0:
+		$Home._request("world_lands")
+		return
 	if _enter_from_home("lands"):
 		_lands.open(index)
 
 
+func _world_land(index: int) -> void:
+	if page != "chapters" or not $Chapters.world.is_visible_in_tree() or not $Chapters.world.showing_lands \
+			or not pending.is_empty() or _closing or _quit_after_save or _collections != null: return
+	# Команда управления землёй принадлежит двору. Переключение слоёв её не вызывает.
+	_via_yard = {"plot":index}
+	_send({"op":"home"})
+
+
 func _lands_closed() -> void:
+	if _land_from_world:
+		_land_from_world = false
+		_entry_view = "lands"
+		_send({"op":"chapters"})
+		return
 	var origin := _construction_return
 	_construction_return = {}
 	if not origin.is_empty() and origin.campaign == snapshot.get("campaign_id"):
@@ -263,7 +288,7 @@ func _lands_closed() -> void:
 func _construction_land(plot: int, work: int) -> void:
 	_construction_return = {"campaign":snapshot.campaign_id, "work":work}
 	$Ambience.set_place("lands")
-	_lands.open(plot)
+	_lands.open(plot, true)
 
 
 func _construction_closed() -> void:
@@ -297,6 +322,7 @@ func _open_rename() -> void:
 
 
 func _reset_home_views() -> void:
+	_land_from_world = false
 	_construction_return = {}
 	if _construction != null:
 		_construction.reset()
@@ -332,18 +358,7 @@ func _setup_settings() -> void:
 
 
 func _fit_campaign_list() -> void:
-	# При 125 % нижний ряд с входом в настройки выходит за край холста 1024 × 576.
-	var board: Control = $Saves/Board
-	var available: Vector2 = $Saves.size / board.size
-	board.pivot_offset = board.size * 0.5
-	board.scale = Vector2.ONE * minf(1.0, minf(available.x, available.y))
-	# Оставляем вход читаемым и при вписывании списка в узкое окно.
-	var small := get_window().size.x < 1024
-	var zoom := clampf(get_window().content_scale_factor, 1.0, 1.25)
-	var button: Button = $Saves._settings
-	button.add_theme_font_size_override("font_size", roundi((21 if small else 17) * zoom))
-	button.size = Vector2(180, 70) if small else Vector2(160, roundf(44 * zoom))
-	button.position = Vector2(1144, 660) - button.size / 2
+	$Saves.fit_window()
 
 
 func _change_campaign() -> void:
@@ -361,9 +376,25 @@ func _open_settings(origin: Control) -> void:
 	_settings.open(_preferences.fullscreen())
 
 
+# Настройка экрана действует на все кампании. Не меняем исходные снимки
+# адаптера, в том числе когда обновляется уже открытое окно.
+func _motion_view(data: Dictionary) -> Dictionary:
+	if not _settings.reduced_motion or data.get("reduced_motion", false) == true:
+		return data
+	var view := data.duplicate()
+	view.reduced_motion = true
+	return view
+
+
 func _change_settings() -> void:
 	muted = _settings.muted
 	$Home._mute.set_pressed_no_signal(muted)
+	var reduced: bool = _settings.reduced_motion or snapshot.get("reduced_motion", false) == true
+	$Fight.set_reduced_motion(reduced)
+	if _settings_origin == $Home:
+		$Home._entrances.reduced_motion = reduced
+		$Outdoors.set_reduced_motion(reduced)
+		$Outdoors.set_parallax(_settings.parallax)
 	_preferences.schedule()
 
 
@@ -379,9 +410,42 @@ func _close_settings() -> void:
 	button.grab_focus()
 
 
+func _shortcut(event: InputEvent) -> bool:
+	if not pending.is_empty() or _quit_after_save or _collections != null or not _after_settle.is_empty() \
+			or not _refreshing_page.is_empty() or snapshot.get("storage_hold",false) \
+			or not _help_trip.is_empty() or not _salvage_research.is_empty() or _editing_set >= 0 \
+			or page not in ["home","chapters","progress","bag","gear"]:
+		return false
+	var op := Shortcuts.route(event,get_window())
+	if op.is_empty() or not _screens[page].shortcut_available(): return false
+	if page==op:
+		if page=="chapters": $Chapters._world_open()
+		if page=="progress": $Progress.open_hero()
+		return true
+	if op=="progress": _entry_view="hero"
+	if page=="home":
+		$Home._request(op)
+		return true
+	if op=="bag":
+		_bag_from_gear=false
+		$Bag.open_storage()
+	if op=="chapters":
+		if page=="bag":
+			# В Rust вход в главы разрешён из двора, развития или снаряжения.
+			_via_yard={"layer":"chapters"}
+			_send({"op":"home"})
+			return true
+		_entry_view="chapters"
+	_navigate(op)
+	return true
+
+
 func _input(event: InputEvent) -> void:
 	# Во время чтения записи экран боя ещё не получает клавиши.
 	if _settings_origin != null or _closing or not _leaving.is_empty() or snapshot.get("away_pending", false):
+		return
+	if event is InputEventKey and _shortcut(event):
+		get_viewport().set_input_as_handled()
 		return
 	# При смене строк склад блокирует свои кнопки до ответа.
 	if _refreshing_page == "bag" and event.is_action_pressed("ui_cancel"):
@@ -393,10 +457,29 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+var _farm_poll_after := 0
+
+# Клиент только запрашивает расчёт. Часы и порядок попыток проверяет
+# Session, ускорение просмотра и частота кадров на выдачу не влияют.
+func _farm_due() -> bool:
+	if snapshot.get("farm_hold",false): return false
+	var groups: Array=snapshot.get("farms",[])
+	if groups.is_empty() or Time.get_ticks_msec()<_farm_poll_after: return false
+	var now:=floori(Time.get_unix_time_from_system()*1000.0)
+	var wait:=500
+	for group in groups:
+		wait=mini(wait,int(group.next_at_ms)-now)
+	_farm_poll_after=Time.get_ticks_msec()+(250 if wait<=0 else wait)
+	return wait<=0
+
+
 func _physics_process(_delta: float) -> void:
 	if _settings_origin != null or _closing or _quit_after_save or not pending.is_empty() or page in ["saves", "blocked"]:
 		return
 	if snapshot.get("storage_hold", false) or snapshot.get("away_pending", false):
+		return
+	if _farm_due():
+		_send({"op":"settle"})
 		return
 	var background_only: bool = page == "fight" and $Fight.background_only()
 	if snapshot.get("runs", []).is_empty():
@@ -467,7 +550,7 @@ func _settled(answer: Dictionary) -> void:
 				_after_settle = {}
 		elif _rename == null:
 			_present_home(snapshot, false)
-			$Home.refresh_live(snapshot, muted)
+			$Home.refresh_live(_motion_view(snapshot), muted)
 	elif page == "fight":
 		$Fight.refresh_live(snapshot)
 		if answer.get("view") is Dictionary and answer.view.has("tick") and $Fight.observing():
@@ -476,7 +559,7 @@ func _settled(answer: Dictionary) -> void:
 				$Fight.defer_tempo(_desired_run)
 				_desired_run = {}
 	elif page == "chapters" and answer.view is Dictionary:
-		$Chapters.present(answer.view,snapshot,true)
+		$Chapters.present(answer.view,_motion_view(snapshot),true)
 		if _after_settle.get("op")=="chapter":
 			_after_settle={}
 			$Chapters.show_error("Поход завершился. Проверьте обновлённый состав и казну.")
@@ -562,7 +645,9 @@ func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
 	var returned: bool = before.get("runs", []).size() > snapshot.get("runs", []).size()
 	match page:
 		"gear":
-			if not returned or not _skill_return.is_empty() or not _comparison.is_empty():
+			# Вместе с наградой на фарме в сумку могут прийти вещи.
+			var farm_paid: bool = not snapshot.get("farms",[]).is_empty() and before.get("farms",[]) != snapshot.get("farms",[])
+			if (not returned and not farm_paid) or not _skill_return.is_empty() or not _comparison.is_empty():
 				return false
 		"bag":
 			if not _salvage_research.is_empty() or _return_list or _return_report or _picking_item:
@@ -570,34 +655,38 @@ func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
 		"progress":
 			if not _help_trip.is_empty():
 				return false
+		"forge":
+			if not _alloy_trip.is_empty() or not _blade_trip.is_empty() or not _workshop_report.is_empty() or not _skill_return.is_empty():
+				return false
 		_:
 			return false
 	var changed: bool = before.get("gold") != snapshot.get("gold") or before.get("metal") != snapshot.get("metal")
-	if not returned and not changed and queued.get("op") not in ["confirm","skill_preview"]:
+	if not returned and not changed and queued.get("op") not in ["confirm","skill_preview","reforge_preview"]:
 		return false
 	var screen = _screens[page]
 	if not screen.can_refresh_live():
 		return false
 	# Не применять старый ключ к новому составу. Переход или чтение,
 	# заказанные игроком, сами вернут актуальный экран.
-	if queued.get("op") in ["confirm","undo_fit","equip","unequip","pin","salvage_preview","surplus_preview","skill_preview"]:
+	if queued.get("op") in ["confirm","undo_fit","equip","unequip","pin","salvage_preview","surplus_preview","skill_preview","reforge_preview"]:
 		queued.clear()
 	if not queued.is_empty() or not _leaving.is_empty() or _quit_after_save or _closing:
 		return false
 	screen.begin_refresh()
 	_refreshing_page = page
-	_send({"op":page})
+	_send({"op":"cancel_reforge" if page == "forge" else page})
 	return true
 
 
 func _process(delta: float) -> void:
+	_hover.advance(get_viewport(), delta, _settings.reduced_motion or snapshot.get("reduced_motion",false)==true)
 	if _closing or _settings_origin != null:
 		return
 	if _quit_after_save and pending.is_empty():
 		_quit()
 		return
+	$Outdoors.advance(delta)
 	if $Outdoors.visible:
-		$Outdoors.advance(delta)
 		$Ambience.set_rain($Outdoors.rainfall())
 	if pending.is_empty():
 		# Сначала обработать возврат отряда и обновить вещи, затем перечитать опись.
@@ -615,6 +704,8 @@ func _process(delta: float) -> void:
 		return
 	var parsed := JSON.new()
 	var op := pending
+	var via_yard := _via_yard if op=="home" else {}
+	if op=="home": _via_yard={}
 	var refreshing_page := _refreshing_page
 	_refreshing_page = ""
 	var land_copy := _land_copy
@@ -631,6 +722,9 @@ func _process(delta: float) -> void:
 		_blocked(answer.get("error","Сохранение недоступно."))
 		return
 	var ok: bool = answer.get("ok",false)
+	if not ok:
+		_via_yard={}
+		_entry_view=""
 	if ok:
 		last_error = ""
 	else:
@@ -737,8 +831,9 @@ func _process(delta: float) -> void:
 		_delayed_error = ""
 		_desired_run = {}
 		_live_dirty = false
-		var note := "Исходная кампания сохранится. Продолжения независимы. В новой копии выберите действие заново."
-		answer.view.message = (note + " " + str(answer.view.get("message",""))).strip_edges()
+		# Подробности переноса уже указаны в описании из адаптера.
+		if str(answer.view.preview.get("note","")).is_empty():
+			answer.view.preview.note = "Исходная кампания сохранится. В копии выберите действие заново."
 		if op == "land" and _lands.visible and _lands._pending == "assign" and not _quit_after_save:
 			_land_copy = {"campaign":snapshot.campaign_id, "hero":snapshot.hero_id, "next":"cancel_copy"}
 		_show_page("saves",answer)
@@ -758,9 +853,9 @@ func _process(delta: float) -> void:
 			snapshot = answer.home
 		if refreshing_page == "home" and ok and answer.get("page") == "home":
 			_present_home(snapshot, false)
-			$Home.refresh_live(snapshot, muted)
+			$Home.refresh_live(_motion_view(snapshot), muted)
 			return
-		if _construction != null and _construction.visible and _construction.receive(answer):
+		if _construction != null and _construction.visible and _construction.receive(answer, _settings.reduced_motion):
 			return
 		if _tavern != null and _tavern.visible and _tavern.receive(answer):
 			return
@@ -787,7 +882,10 @@ func _process(delta: float) -> void:
 	if ok and page == refreshing_page and page != "home":
 		if answer.get("page") == page and answer.get("view") is Dictionary and answer.get("home") is Dictionary:
 			snapshot = answer.home
-			_screens[page].refresh_live(snapshot, answer.view)
+			if page in ["gear", "forge", "bag"]:
+				_screens[page].refresh_live(_motion_view(snapshot), _motion_view(answer.view))
+			else:
+				_screens[page].refresh_live(snapshot, answer.view)
 		else:
 			_screens[page].show_error("Откройте экран заново.")
 		return
@@ -1238,8 +1336,18 @@ func _process(delta: float) -> void:
 			_gear_bag_context = $Bag.forge_context()
 		var back_to_chapters: bool=_chapters_copy and op=="confirm_copy" and destination=="home"
 		_show_page(destination, answer, op in ["init", "open", "create", "confirm_copy"])
+		if not via_yard.is_empty() and destination=="home" and not catching and not _quit_after_save and not _closing \
+				and not snapshot.get("storage_hold",false):
+			if via_yard.has("plot"):
+				_open_lands(via_yard.plot)
+				_land_from_world=_lands.visible
+				if _land_from_world: _lands.return_to_world()
+			else:
+				_entry_view=via_yard.layer
+				_send({"op":"chapters"})
+			return
 		if focus_lands:
-			$Home._ledger.lands.grab_focus.call_deferred()
+			$Home.lands_entry().grab_focus.call_deferred()
 		if back_to_chapters and not _quit_after_save:
 			_send({"op":"chapters"})
 			return
@@ -1524,6 +1632,12 @@ func _map_metal(address: Dictionary) -> void:
 
 
 func _navigate(op: String) -> void:
+	if op == "world_lands":
+		if page!="home" or not $Home.visible or pending not in ["","settle"] or not _after_settle.is_empty() \
+				or _closing or _quit_after_save or snapshot.get("storage_hold",false) or snapshot.get("away_pending",false):
+			return
+		_entry_view="lands"
+		op="chapters"
 	if op == "construction":
 		if _enter_from_home("home"):
 			_construction.open($Home._entrances.site.index)
@@ -2278,6 +2392,8 @@ func _leave() -> void:
 		destination = "gear"
 	if destination=="home" and _return_chapters and page in ["gear","progress"]:
 		destination="chapters"
+	elif destination=="home" and page=="bag" and not _return_world.is_empty():
+		_via_yard={"layer":_return_world}
 	if not pending.is_empty():
 		_leaving=destination
 	else:
@@ -2286,7 +2402,8 @@ func _leave() -> void:
 
 func _present_home(data: Dictionary, reset: bool) -> void:
 	if $Outdoors.has_method(&"present_home"):
-		$Outdoors.present_home(data, reset)
+		$Outdoors.set_parallax(_settings.parallax)
+		$Outdoors.present_home(_motion_view(data), reset)
 	else:
 		$Outdoors.set_gear(data.get("equipment", {}))
 
@@ -2297,10 +2414,22 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	_collection_source = {}
 	_reset_home_views()
 	var former := page
+	if next=="chapters" and _entry_view.is_empty() and collection_target.is_empty():
+		_entry_view=_return_world
+	var map_first := next=="chapters" and (not _entry_view.is_empty() or not collection_target.is_empty()
+		or (former!="chapters" and not _return_chapters))
+	var map_lands := _entry_view=="lands"
+	var hero_entry := _entry_view=="hero" and next=="progress" and not reset
+	_entry_view=""
 	if reset:
+		_via_yard={}
 		$Chapters.reset_profile()
 	_chapters_copy = next=="saves" and former=="chapters"
 	_return_chapters = not reset and (former=="chapters" or _return_chapters) and next in ["gear","progress","forge","trial","bag"]
+	if not _return_chapters:
+		_return_world=""
+	elif former=="chapters" and $Chapters.world.visible:
+		_return_world="lands" if $Chapters.world.showing_lands else "chapters"
 	if not _return_chapters and next!="chapters":
 		$Chapters.party_origin={}
 	var escort_return := not reset and former == "map" and next == "receipt" and not _escort_trip.is_empty()
@@ -2489,13 +2618,13 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if not collection_target.is_empty():
 				$Chapters.gear_origin = {}
 				$Chapters.party_origin = {}
-			$Chapters.present(answer.view,snapshot)
+			$Chapters.present(answer.view,_motion_view(snapshot),false,map_first,map_lands)
 			if not collection_target.is_empty(): $Chapters.collection_source(collection_target.stage,collection_target.code)
 		"home":
 			if answer.has("yard_line"):
-				$Home.present(snapshot,muted,true,answer.yard_line)
+				$Home.present(_motion_view(snapshot),muted,true,answer.yard_line)
 			else:
-				$Home.present(snapshot,muted)
+				$Home.present(_motion_view(snapshot),muted)
 			if not _help_trip.is_empty():
 				_restore_help()
 			if (restore_shift or (_return_list and former == "bag")) and not snapshot.get("storage_hold", false):
@@ -2586,7 +2715,8 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 				target = _skill_goal.get("id", "current")
 			if _editing_set < 0:
 				_skill_return = ""
-			$Progress.present(answer.view, snapshot, target, study_context)
+			$Progress.present(_motion_view(answer.view), snapshot, target, study_context)
+			if hero_entry and target.is_empty(): $Progress.open_hero()
 			if guild.has("salvage") and target == guild.id:
 				var tree = $Progress._skills._tree
 				if tree.is_visible_in_tree() and tree._current == target and tree._kind == "salvage":
@@ -2731,7 +2861,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 						if hero.name == owner.name: same += 1
 					answer.view.owner_label = owner.name + (" №" + owner.id if same > 1 else "")
 					break
-			$Forge.present(answer.view)
+			$Forge.present(_motion_view(answer.view))
 			if former == "progress" and not _alloy_trip.is_empty():
 				$Forge.resume_workshop(0)
 			elif former == "progress" and _skill_return == "forge" and _skill_goal.get("kind") == "specialize":
@@ -2875,7 +3005,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					_leave()
 		"gear":
 			var origin: Dictionary = $Chapters.gear_origin if _return_chapters else _find_origin
-			$Gear.present(answer.view, origin)
+			$Gear.present(_motion_view(answer.view), origin)
 			if not _pair_trial.is_empty():
 				$Gear.open_skill_sets(_pair_trial.address.preset)
 				$Gear._sets.present_trial(answer.view)
@@ -2896,6 +3026,7 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 					$Gear.open_skill_sets(int(_skill_goal.get("context", {}).get("preset", 0)))
 		"fight":
 			_ticket=answer.key
+			$Fight.set_reduced_motion(_settings.reduced_motion or snapshot.get("reduced_motion", false) == true)
 			$Fight.balance = {"gold": snapshot.gold, "metal": snapshot.metal}
 			$Fight.live = snapshot.has("runs")
 			var room := int(answer.view.get("run", {}).get("room", snapshot.room))
@@ -2905,7 +3036,9 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 			if former == "gear" and not _gear_bag_context.is_empty():
 				$Bag.restore_context(_gear_bag_context)
 				_gear_bag_context = {}
-			$Bag.present(answer.view, snapshot)
+			$Bag.present(answer.view, _motion_view(snapshot))
+		"trial":
+			$Trial.present(_motion_view(answer.view))
 		"journal":
 			$Journal.present(answer.view,_journal_bookmark)
 		_:
@@ -2915,6 +3048,10 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 func _cover() -> void:
 	if is_instance_valid(_fade):
 		_fade.kill()
+	if _settings.reduced_motion or snapshot.get("reduced_motion",false) == true:
+		_covering = false
+		$Shade.hide()
+		return
 	if not $Shade.visible:
 		$Shade.modulate.a=0.0
 	$Shade.show()

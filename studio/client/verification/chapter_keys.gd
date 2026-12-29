@@ -95,7 +95,7 @@ func _visit() -> void:
 		return
 	home.refresh_live(data,true)
 	home._buttons.begin.grab_focus()
-	for key in [KEY_UP,KEY_RIGHT,KEY_ENTER,KEY_DOWN,KEY_RIGHT,KEY_ENTER]:
+	for key in [KEY_F2,KEY_DOWN,KEY_RIGHT,KEY_ENTER]:
 		_key(key)
 	if _sent != [Vector2i(7,0)]:
 		push_error("Из двора должна открыться вторая выбранная дорога")
@@ -332,6 +332,8 @@ func _formation(screen, view: Dictionary) -> bool:
 
 
 func _picker_return(home, data: Dictionary) -> bool:
+	home._menu.grab_focus()
+	_key(KEY_ENTER)
 	home.heroes.grab_focus()
 	_key(KEY_ENTER)
 	await process_frame
@@ -345,6 +347,7 @@ func _picker_return(home, data: Dictionary) -> bool:
 	home.refresh_live(updated,true)
 	popup.hide()
 	await process_frame
+	_key(KEY_ESCAPE)
 	_key(KEY_F2)
 	var text: String = home._briefing.body.get_parsed_text()
 	if not home.heroes.current.busy_reason.is_empty() or text.contains("В походе") or not text.contains("Урон 17"):

@@ -1,10 +1,9 @@
-extends "res://verification/loot_route.gd"
+extends "res://verification/chapter_loot.gd"
 
-var screen
 var sent := []
 
 
-func _start_march() -> bool:
+func _walk_to_gate() -> bool:
 	await _resize(778,1.0)
 	game._send({"op":"saves"})
 	if not await _page("saves"): return false
@@ -13,18 +12,25 @@ func _start_march() -> bool:
 	if not _tap(game.get_node("Home")._entrances.gate) or not await _page("chapters"): return false
 	screen=game.get_node("Chapters")
 	if screen.view.copy:
+		if not _tap(screen.world.get_node("Go")): return false
 		if not _tap(screen.labels.get_node("Action")) or not await _page("saves"): return false
 		if not _tap(game.get_node("Saves")._confirm) or not await _page("chapters"): return false
+	if not _tap(screen.world.get_node("Go")): return false
 	screen.requested.connect(func(command): sent.append(command))
-	if not _tap(screen.labels.get_node("Action")) or not await _page("chapters"): return false
-	return _check(screen.target==10 and screen.receipt.wins==9 and screen.field.marching
-			and sent.size()==1 and sent[0].order.kind=="march","один поход к рубежу")
+	for n in range(1,10):
+		if not _deploy() or not await _page("chapters"): return false
+		var expected := {"kind":"deploy","stage":n,"slots":[1,0,0,0,0],"confirmed":false}
+		if not _check(screen._watching and screen.receipt.wins==1 and sent.size()==n
+				and sent.back().order==expected,"один бой по явному нажатию"): return false
+		if not _finish_view(): return false
+	return _check(screen.target==10 and screen.field.marching and screen.field._first_stop==8,
+			"после девятой победы отряд идёт от последней остановки к рубежу")
 
 
 func _inspect() -> bool:
 	var field=screen.field
 	var hero: Node2D=field.map_hero
-	while field.elapsed<0.38: await process_frame
+	field._process(0.04)
 	var nine: Button=field.layer.get_child(8)
 	var point := Vector2(359,320)
 	var move := InputEventMouseMotion.new()
@@ -59,21 +65,22 @@ func _arrival() -> bool:
 	if not _check(not field.marching and absf(field.map_hero.position.x-gate.x)<0.1
 			and screen.selected==9 and field.layer.get_child(8).has_focus(),
 			"отряд остановился у ворот, осмотр I–9 сохраняет фокус"): return false
-	if not _tap(screen.labels.get_node("Replay")): return false
-	if not _check(screen._watching,"открылась запись боя"): return false
+	if not _press("Action") or not _check(screen.lineup.visible and not screen.lineup._first,
+			"подготовка на выбранном пройденном этапе"): return false
 	_key(KEY_ESCAPE)
 	await process_frame
-	return _check(not screen._watching and not field.marching and screen.selected==9
-			and absf(field.map_hero.position.x-gate.x)<0.1,"после просмотра нет повторного хода")
+	return _check(not screen.lineup.visible and not screen._watching and not field.marching and screen.selected==9
+			and screen.labels.get_node("Action").has_focus() and absf(field.map_hero.position.x-gate.x)<0.1,
+			"отмена подготовки не начинает движение заново")
 
 
 func _run() -> void:
-	if not await _start() or not await _start_march(): return
+	if not await _start() or not await _walk_to_gate(): return
 	var before: Dictionary=game.snapshot.duplicate(true)
 	var receipt: Dictionary=screen.receipt.duplicate(true)
 	var key: String=screen.view.key
 	if not await _inspect() or not await _arrival(): return
-	if not _check(sent.size()==1 and game.pending=="" and game.page=="chapters" and screen.view.key==key
+	if not _check(sent.size()==9 and game.pending=="" and game.page=="chapters" and screen.view.key==key
 			and game.snapshot==before and screen.receipt==receipt,"без повторного входа, приказа и выдачи"): return
 	print("CHAPTER_WALK_OK")
 	quit(0)

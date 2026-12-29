@@ -222,7 +222,7 @@ pub(in crate::session) fn current(
     scenario: crate::arena::Scenario,
     f: &Formation,
 ) -> Result<[u8; 32], String> {
-    let members = company::members(&s.roster()?, &s.inventory, &s.loadouts, f)?;
+    let members = company::guild_members(s, f)?;
     Plan::with_scenario(scenario, 1, 17, f, members)?
         .with_specializations(company::specialties::choices(s, f)?)?
         .with_pairs(company::pairs::choices(s, f)?)?
@@ -323,7 +323,7 @@ pub(in crate::session) fn timing(s: &State, n: u64) -> Option<Value> {
                 income.wins,
                 income.losses,
                 income.gold,
-                income.metal,
+                income.metal.checked_add(s.circle.series_income(id))?,
                 income.xp,
             ) != (a.wins, a.losses, a.gold, a.metal, a.xp)
             || end
@@ -340,7 +340,11 @@ pub(in crate::session) fn timing(s: &State, n: u64) -> Option<Value> {
                 Some(_) => return None,
                 None => 0,
             };
-            (g.gold, g.metal.checked_add(auto)?, g.xp)
+            (
+                g.gold,
+                g.metal.checked_add(auto)?.checked_add(s.circle.payout(n))?,
+                g.xp,
+            )
         } else {
             (0, 0, 0)
         };

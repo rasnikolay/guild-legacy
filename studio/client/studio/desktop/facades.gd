@@ -1,111 +1,138 @@
 extends RefCounted
 
-## Ближний план двора. Текст, фокус и вся обработка ввода принадлежат вывеске.
-const POST := preload("res://places/a/post.svg")
-const UI := preload("res://studio/design/ui.gd")
-const INK := Color("091722")
-const STONE := Color("465665")
-const EDGE := Color("8c9591")
-const GOLD := UI.GOLD
-const TILE := Color("264456")
+## У малой метки сохраняется цель 48 пикселей. Подпись раскрывается в сторону
+## свободного края и не двигает соседние фасады под указателем.
+const UI := preload("../design/ui.gd")
+const Light := preload("yard_light.gd")
+const GLOW := preload("res://features/room_details/light.svg")
+const GOLD := Color("ffd691")
+const FILL := Color("0d1b1a")
+var plate: Rect2
+var _width := 0.0
+var _button: Button
+var _op: String
+var _box := UI.box(FILL, UI.BRONZE)
+var _focus := UI.ring()
 
 
-static func paint(b: Button, op: String) -> void:
-	var area: Rect2 = b.facade
-	var lit := not b.disabled and (b.has_focus() or b.is_hovered())
-	if b.board:
-		if lit and area.has_area():
-			b.draw_rect(area, Color(GOLD, 0.12))
-		_pointer(b, area, lit)
-		return
-	if not area.has_area():
-		return
-	var width := 156 if op == "begin" else 132
-	var scale := minf(area.size.x / width, minf(1, area.size.y / 108))
-	b.draw_set_transform(Vector2(b.size.x * 0.5, 0), 0, Vector2.ONE * scale)
-	var trim := GOLD if lit else EDGE
-	match op:
-		"begin":
-			_gate(b, trim)
-		"progress":
-			_school(b, trim)
-		"trial":
-			b.draw_rect(Rect2(-60, -8, 120, 8), STONE)
-			b.draw_texture_rect(POST, Rect2(-43, -106, 86, 106), false)
-			b.draw_line(Vector2(-60, -8), Vector2(60, -8), trim, 2)
+func _init(button: Button, op: String) -> void:
+	_button = button
+	_op = op
+	button.focus_mode = Control.FOCUS_ALL
+	button.add_theme_font_override("font", UI.face("title"))
+	for state in UI.STATES + ["focus"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	button.draw.connect(_draw)
+
+
+func fit() -> void:
+	plate = Rect2(Vector2.ZERO, _button.size).grow(-_button.size.y / 8)
+	var unit := _button.size.y / UI.ACTION
+	_box.set_border_width_all(roundi(unit))
+	_box.shadow_size = 3
+	_box.set_corner_radius_all(roundi(6 * unit))
+	var points := _button.get_theme_font_size("font_size")
+	var width := _button.get_theme_font("font").get_string_size(_button.caption, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
+	_width = ceilf(width + 9 * _button.size.y / UI.ACTION)
+	_button.queue_redraw()
+
+
+func expanded() -> Rect2:
+	var b := _button
+	var rect := plate
+	rect.size.x += _width
+	if _op == "world_lands" or b.position.x + rect.end.x > b.get_parent().frame.x - 12:
+		rect.position.x -= _width
+	return rect
+
+
+func label_contains(point: Vector2) -> bool:
+	# Под раскрывающуюся подпись башни заранее выделено место.
+	var shown: bool = _button.always_label or (_op == "world_lands" and _button.light.level > 0)
+	return shown and expanded().has_point(point)
+
+
+func _back(rect: Rect2, opacity: float) -> void:
+	_box.bg_color = Color(FILL, opacity)
+	_box.border_color = Color(UI.BRONZE, opacity)
+	_box.shadow_color = Color(UI.DARK, opacity)
+	_button.draw_style_box(_box, rect)
+
+
+func _draw() -> void:
+	var b := _button
+	var light: Light = b.light
+	var tone := UI.MUTED if b.disabled else GOLD.lerp(Light.PALE, light.level)
+	var unit := b.size.y / UI.ACTION
+	var opacity := 1.0 if b.always_label else light.level
+	var rect := expanded() if opacity > 0 else plate
+	if _op == "world_lands" and b.facade.has_point(b.anchor):
+		# Огонь уже нарисован в окне. Подсветка растёт вместе с башней,
+		# а значок и текст сохраняют размер интерфейса.
+		var radius: float = 21 * b.get_parent()._camera.x.x
+		b.draw_texture_rect(GLOW, Rect2(b.anchor, Vector2.ZERO).grow(radius), false,
+				Color(1.0, 0.57, 0.16, 0.28 + 0.46 * light.level))
+	if not b.always_label: _back(plate, 1.0)
+	if opacity > 0.0:
+		_back(rect, opacity)
+		light.paint(rect)
+		var flip := rect.position.x < plate.position.x
+		var text: String = b.caption
+		var font := b.get_theme_font("font")
+		var points := b.get_theme_font_size("font_size")
+		var origin := Vector2(rect.position.x + 9 * unit if flip else plate.end.x,
+				rect.get_center().y + (font.get_ascent(points) - font.get_descent(points)) / 2)
+		b.draw_string(font, origin.round(), text, HORIZONTAL_ALIGNMENT_LEFT, -1, points, Color(UI.TITLE, opacity))
+	if b.has_focus() and not b.disabled:
+		b.draw_style_box(_focus, expanded())
+	b.draw_set_transform(plate.get_center() - Vector2.ONE * 11 * unit, 0, Vector2.ONE * unit * 22 / 24)
+	_mark(tone)
 	b.draw_set_transform(Vector2.ZERO)
 
 
-static func _pointer(b: Button, area: Rect2, lit: bool) -> void:
-	# Видимая дверь может оказаться и над вывеской. У края панорамы
-	# заменяем подвеску стрелкой на кромке, оставляя всю надпись открытой.
+static func pointer(b: Button) -> void:
 	var plate: Rect2 = b.board.plate
+	var light: Light = b.light
+	if not b.text.is_empty(): light.paint(plate)
+	var tone := UI.MUTED if b.disabled else GOLD.lerp(Light.PALE, light.level)
 	var unit := b.size.y / UI.ACTION
-	var tone := UI.MUTED if b.disabled else UI.FOCUS if lit else GOLD
 	var direction: Vector2 = b.direction
 	if not direction.is_zero_approx():
-		var point := plate.get_center()
-		if b.board.icon.end.y <= plate.get_center().y:
-			# В двухстрочной версии верхняя кромка занята знаком.
-			point = plate.position + Vector2(plate.size.x - 10 * unit, 9 * unit)
-		else:
-			point.x += direction.x * plate.size.x * 0.32
-			point.y = plate.end.y - 3 * unit if direction.y > 0 else plate.position.y + 3 * unit
+		var at := plate.get_center() + direction * (plate.size / 2 + Vector2.ONE * 6 * unit)
+		at = at.clamp(Vector2.ONE * 6 * unit - b.position, b.get_parent().frame - b.position - Vector2.ONE * 6 * unit)
 		var tip := direction * 3 * unit
-		b.draw_circle(point, 5 * unit, UI.DARK, true, -1, true)
-		b.draw_polyline(PackedVector2Array([point - tip + tip.orthogonal(), point + tip,
-				point - tip - tip.orthogonal()]), tone, 2 * unit, true)
-	elif area.has_area():
-		var down := area.get_center().y > plate.get_center().y
-		var start := Vector2(plate.get_center().x, plate.end.y if down else plate.position.y)
-		var end := start + Vector2.DOWN * (13 if down else -13) * unit
-		if not area.has_point(end):
-			return
-		b.draw_line(start, end, UI.DARK, 3 * unit, true)
-		b.draw_line(start, end, tone, unit, true)
-		b.draw_set_transform(end, PI / 4, Vector2.ONE * unit)
-		b.draw_rect(Rect2(-4, -4, 8, 8), UI.ON_GOLD)
-		b.draw_rect(Rect2(-3, -3, 6, 6), tone)
-		b.draw_set_transform(Vector2.ZERO)
+		b.draw_circle(at, 5 * unit, UI.DARK, true, -1, true)
+		b.draw_polyline(PackedVector2Array([at - tip + tip.orthogonal(), at + tip,
+				at - tip - tip.orthogonal()]), tone, 2 * unit, true)
+		return
+	var anchor: Vector2 = b.anchor
+	var down := anchor.y > plate.get_center().y
+	var start := Vector2(clampf(anchor.x, plate.position.x + 8, plate.end.x - 8), plate.end.y if down else plate.position.y)
+	var end := start + Vector2.DOWN * (13 if down else -13) * unit
+	b.draw_line(start, end, UI.DARK, 3 * unit, true)
+	b.draw_line(start, end, tone, unit, true)
+	b.draw_set_transform(end, PI / 4, Vector2.ONE * unit)
+	b.draw_rect(Rect2(-4, -4, 8, 8), UI.ON_GOLD)
+	b.draw_rect(Rect2(-3, -3, 6, 6), tone)
+	b.draw_set_transform(Vector2.ZERO)
 
 
-static func _arch(b: Button, r: float, h: float, trim: Color) -> void:
-	var center := Vector2(0, -h)
-	b.draw_circle(center, r, STONE, true, -1, true)
-	b.draw_rect(Rect2(-r, -h, r * 2, h), STONE)
-	b.draw_arc(center, r, PI, TAU, 30, trim, 2, true)
-	b.draw_circle(center, r * 0.68, INK, true, -1, true)
-	b.draw_rect(Rect2(-r * 0.68, -h, r * 1.36, h), INK)
-	for i in range(1, 8):
-		var dir := Vector2.LEFT.rotated(i * PI / 8)
-		b.draw_line(center + dir * r * 0.69, center + dir * r, INK, 1, true)
-	b.draw_colored_polygon(PackedVector2Array([Vector2(-r * 0.55, 0), Vector2(0, -h * 0.65),
-			Vector2(r * 0.55, 0)]), Color("937d61"))
-
-
-static func _gate(b: Button, trim: Color) -> void:
-	_arch(b, 40, 42, trim)
-	for x in [-75, 39]:
-		b.draw_rect(Rect2(x, -86, 36, 86), STONE)
-		b.draw_rect(Rect2(x + 24, -86, 12, 86), TILE)
-		for y in range(-78, 0, 14):
-			b.draw_rect(Rect2(x, y, 36, 2), Color("26313c"))
-		for j in 3:
-			b.draw_rect(Rect2(x + j * 14, -96, 8, 12), STONE)
-		b.draw_rect(Rect2(x - 2, -86, 40, 4), trim)
-		b.draw_rect(Rect2(x + 11, -66, 12, 27), INK)
-		b.draw_rect(Rect2(x + 14, -61, 6, 20), GOLD)
-
-
-static func _school(b: Button, trim: Color) -> void:
-	b.draw_rect(Rect2(-48, -60, 96, 60), STONE)
-	b.draw_colored_polygon(PackedVector2Array([Vector2(-64, -56), Vector2(0, -104),
-			Vector2(64, -56)]), TILE)
-	b.draw_polyline(PackedVector2Array([Vector2(-64, -56), Vector2(0, -104),
-			Vector2(64, -56)]), trim, 3, true)
-	b.draw_circle(Vector2(0, -74), 10, INK)
-	b.draw_circle(Vector2(0, -74), 6, GOLD)
-	b.draw_rect(Rect2(-58, -58, 116, 5), trim)
-	for x in [-43, -19, 9, 33]:
-		b.draw_rect(Rect2(x, -53, 10, 48), EDGE)
-	b.draw_rect(Rect2(-54, -6, 108, 6), trim)
+func _mark(tone: Color) -> void:
+	var paths := []
+	match _op:
+		"begin":
+			paths = [[3,5,16,5,21,10,16,15,3,15,3,5], [12,2,12,5], [12,15,12,22], [7,22,17,22]]
+		"progress":
+			paths = [[12,7,6,4,2,4,2,18,6,18,12,21,18,18,22,18,22,4,18,4,12,7,12,21]]
+		"world_lands":
+			paths = [[2,6,9,3,15,6,22,3,22,18,15,21,9,18,2,21,2,6], [9,3,9,18], [15,6,15,21]]
+		"construction":
+			paths = [[3,20,14,9,16,11,5,22,3,20], [9,6,14,1,22,9,17,14,9,6]]
+		"trial":
+			paths = [[3,3,7,4,18,15,15,18,4,7,3,3], [13,20,20,13], [17,17,22,22],
+				[3,22,8,17], [4,13,11,20], [15,9,20,4,22,3,21,8,17,12]]
+	for path in paths:
+		var points := PackedVector2Array()
+		for i in range(0, path.size(), 2):
+			points.append(Vector2(path[i], path[i + 1]))
+		_button.draw_polyline(points, tone, 1.65, true)

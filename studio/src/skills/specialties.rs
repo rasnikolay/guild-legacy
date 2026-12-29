@@ -73,7 +73,7 @@ impl Mode {
 
     pub fn fits(self, gear: &crate::inventory::Equipment, selection: super::Selection) -> bool {
         let (skill, slots, _) = self.requirements();
-        selection.secondary == Some(skill)
+        selection.has_secondary(skill)
             && slots
                 .into_iter()
                 .all(|slot| gear.get(slot).is_some_and(|item| item.level() >= 1))
@@ -87,7 +87,7 @@ impl Mode {
     ) -> Result<(), &'static str> {
         let set = pair.get(preset);
         let (skill, slots, reason) = self.requirements();
-        if set.selection.secondary != Some(skill) {
+        if !set.selection.has_secondary(skill) {
             return Err(reason);
         }
         for slot in slots {
@@ -271,6 +271,7 @@ mod tests {
     fn добивание_должно_помочь_без_щита_и_уступить_против_щита() {
         use crate::skills::{Branch, Passive, Selection};
         let selection = Selection {
+            belt: None,
             secondary: Some(Secondary::Sunder),
             passive: Some(Passive::Focus),
             branch: Some(Branch::Breaker),

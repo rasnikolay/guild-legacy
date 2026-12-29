@@ -20,7 +20,7 @@ pub(super) fn home_with_land_key(s: &State, land_key: Option<&str>) -> Value {
     let Some(blade) = worn.get(Slot::Blade) else {
         return Value::Null;
     };
-    let current = stats(worn, &s.progress);
+    let current = stats(worn, &s.progress).with_guild(s.circle.bonuses(FOUNDER));
     let selection = s
         .loadouts
         .iter()
@@ -56,6 +56,7 @@ pub(super) fn home_with_land_key(s: &State, land_key: Option<&str>) -> Value {
     // У вылазок есть итог за серию, но нет постоянной ставки за минуту.
     let mut view = json!({
         "lands":super::lands::view(s, busy.heroes, land_key),
+        "farms":super::chapters::farms::view(s),
         "briefing":crate::company::chapter::view(s,None),
         "tempo":{"new_speed":s.trails.defaults.new as u8,"cleared_speed":s.trails.defaults.cleared as u8},
         "has_preset":s.trails.company.preset.is_some(),"runs":super::runs::list(s),"reports":super::runs::reports(s),
@@ -391,7 +392,7 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
             for (i, f) in decisions.iter().enumerate() {
                 let row = &mut result["members"][i];
                 use crate::arena::Secondary::*;
-                for skill in [f.secondary, f.reserve].into_iter().flatten() {
+                for skill in f.secondaries() {
                     let name = match skill {
                         Sweep => "sweep",
                         BraceHit => "brace_hit",
@@ -479,8 +480,14 @@ pub(super) fn receipt(s: &State) -> Result<Value, String> {
     }
     result["experience"] = format!("+{} опыта", reward.xp).into();
     result["gold"] = format!("+{} золота", reward.gold).into();
+    let circle_metal = s.circle.payout(end.attempt);
+    if circle_metal != 0 {
+        result["circle_metal"] = circle_metal.to_string().into();
+    }
+    if reward.metal != 0 || circle_metal != 0 {
+        result["metal"] = format!("+{} металла", reward.metal + circle_metal).into();
+    }
     if reward.metal > 0 {
-        result["metal"] = format!("+{} металла", reward.metal).into();
         result["fame"] = "+1 славы".into();
     }
     result["message"] = if s.inventory.item(issue.id).is_none() {

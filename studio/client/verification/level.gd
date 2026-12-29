@@ -193,8 +193,9 @@ func _catalogue() -> bool:
 
 
 func _import_copy() -> bool:
-	var demo: Dictionary = _game.snapshot.duplicate(true)
 	if not await _go(_home._buttons.saves, "saves", "saves"): return false
+	# Сравниваем два состояния каталога. У двора есть дополнительные сведения о герое.
+	var demo: Dictionary = _game.snapshot.duplicate(true)
 	if not _check(_menu._data.size() == 1 and _menu._data[0].current
 			and not _dialog.use_native_dialog and not _dialog.visible, "Неверное начало переноса"): return false
 	if not _press(_menu._import): return false
@@ -224,9 +225,17 @@ func _levels(hero: String, experience: String, guild: String, fame: String) -> b
 			"Неверный уровень или слава гильдии")
 
 
+func _attributes() -> bool:
+	if _home.reports.visible: _tap(KEY_ESCAPE)
+	if _home._sheet.visible: _tap(KEY_ESCAPE)
+	_tap(KEY_P)
+	if not await _page("progress", "progress"): return false
+	return _check(_progress.get_node("Page").is_visible_in_tree(), "P открывает характеристики")
+
+
 func _locked() -> bool:
 	var before: Dictionary = _game.snapshot.duplicate(true)
-	if not await _go(_home._buttons.progress, "progress", "progress"): return false
+	if not await _attributes(): return false
 	if not _levels("4", "375", "1", "0"): return false
 	if not _check(_progress._options.is_empty() and _progress.get_node("%Inactive").visible
 			and not _progress._buttons[0].visible and not _progress._buttons[1].visible
@@ -270,10 +279,14 @@ func _preview(current: String, effect: String) -> bool:
 
 func _later() -> bool:
 	var before: Dictionary = _game.snapshot.duplicate(true)
-	if not await _go(_home._buttons.progress, "progress", "progress"): return false
+	if not await _attributes(): return false
 	if not _options(NO_BONUS): return false
 	if not await _picture("available"): return false
 	if not await _preview(NO_BONUS, HEALTH): return false
+	for code in [KEY_I, KEY_M, KEY_P]:
+		_tap(code)
+		if not _check(_game.pending.is_empty() and _progress.get_node("Page").is_visible_in_tree()
+				and _progress.get_node("%Next").text == HEALTH, "Быстрый переход потерял примерку"): return false
 	if not _check(_progress._back.text == "Позже", "Нельзя отложить выбор"): return false
 	if not await _go(_progress._back, "home", "home"): return false
 	return _check(_game.snapshot == before, "Отложенный выбор изменил запись")
@@ -281,20 +294,23 @@ func _later() -> bool:
 
 func _choose(current: String, effect: String) -> bool:
 	var expected: Dictionary = _game.snapshot.duplicate(true)
-	if not await _go(_home._buttons.progress, "progress", "progress"): return false
+	if not await _attributes(): return false
+	var card: Dictionary = _game.snapshot.duplicate(true)
 	if not _options(current): return false
 	if not await _preview(current, effect): return false
 	if not await _go(_progress._apply, "choose", "progress"): return false
 	if not _options(effect): return false
 	# Ровно одна запись. Меняются только показатели героя, без списания и сброса точки.
-	expected.revision = str(int(expected.revision) + 1)
-	expected.attack = "6" if effect == ATTACK else "5"
-	expected.health = "30" if effect == ATTACK else "35"
-	for hero in expected.get("heroes", []):
-		if hero.id == expected.hero_id:
-			hero.attack = expected.attack
-			hero.health = expected.health
-	if not _check(_game.snapshot == expected, "Неверное изменение после подтверждения"): return false
+	for state in [expected,card]:
+		state.revision = str(int(state.revision) + 1)
+		state.lands.revision = state.revision
+		state.attack = "6" if effect == ATTACK else "5"
+		state.health = "30" if effect == ATTACK else "35"
+		for hero in state.heroes:
+			if hero.id == state.hero_id:
+				hero.attack = state.attack
+				hero.health = state.health
+	if not _check(_game.snapshot == card, "Неверное изменение после подтверждения"): return false
 	if not await _picture("chosen" if effect == ATTACK else "changed"): return false
 	if not await _go(_progress._back, "home", "home"): return false
 	return _check(_game.snapshot == expected and _home._values[0].text == expected.attack
@@ -303,11 +319,15 @@ func _choose(current: String, effect: String) -> bool:
 
 func _enter_room(room: int, health: int) -> bool:
 	var resume := room > 1
+	if resume and not _home._sheet.visible and not _press(_home._menu): return false
 	if not _press(_home.runs.buttons[0] if resume else _home._buttons.begin): return false
 	var op := "observe" if resume else "begin"
 	if _game.pending == "map":
 		if not await _page("map", "map"): return false
-		if not _press(_game.get_node("Map")._depart): return false
+		var routes = _game.get_node("Map")
+		if routes.selection() != Vector2i.ZERO: routes._pick(0)
+		if not _check(routes.selection() == Vector2i.ZERO, "Выбран первый путь без повышения сложности"): return false
+		if not _press(routes._depart): return false
 		op = "depart"
 	# Проверяем здоровье до первого шага, затем измеряем потерю здоровья цели.
 	if not resume: _tap(KEY_SPACE)
@@ -322,9 +342,10 @@ func _enter_room(room: int, health: int) -> bool:
 func _first_hit(health: int, damage: int) -> bool:
 	if not await _enter_room(1, health): return false
 	while _game.page == "fight" and _fight._room == 1:
-		var target: Dictionary = _fight._view.targets[0]
-		if target.hp < target.max_hp:
-			return _check(target.max_hp - target.hp == damage * 2, "Неверный урон первого удара")
+		# В строю первым под удар может попасть любой противник.
+		for target in _fight._view.targets:
+			if target.hp < target.max_hp:
+				return _check(target.max_hp - target.hp == damage * 2, "Неверный урон первого удара")
 		await _wait_frame()
 		if _failed: return false
 	return _check(false, "Не получен первый удар")
@@ -376,6 +397,11 @@ func _same_point(point: Dictionary, writes: int) -> bool:
 	actual.erase("revision")
 	var fields := point.duplicate(true)
 	fields.erase("revision")
+	# Снимок боя не содержит полей, добавленных для подсказок во дворе.
+	if not fields.has("campaign_id"):
+		for key in ["campaign_id", "focus", "practice", "suggested"]:
+			actual.erase(key)
+	fields.lands.revision = str(expected)
 	if not _check(actual == fields, "Изменились игровые поля точки продолжения"): return false
 	return _check(revision == expected, "Ожидалась ревизия %d, получена %d" % [expected, revision])
 
@@ -389,7 +415,7 @@ func _escape(writes := 0) -> bool:
 		if _failed: return false
 	point.runs[0].paused = true
 	point.runs[0].tick = _fight._view.tick
-	point.runs[0].speed = 4
+	point.runs[0].speed = 4.0
 	_tap(KEY_ESCAPE)
 	if not await _page("home", "home"): return false
 	return _check(int(point.room) == 2, "Ожидался второй зал") and _same_point(point, writes)
@@ -403,13 +429,14 @@ func _play() -> bool:
 	if not await _choose(NO_BONUS, ATTACK): return false
 	if not await _first_hit(30, 6): return false
 	if not await _advance(2): return false
-	if not await _escape(1): return false
+	# Одна запись паузы и один снимок при выходе из наблюдения.
+	if not await _escape(2): return false
 	return await _busy_bonus(false)
 
 
 func _busy_bonus(picture: bool) -> bool:
 	var point: Dictionary = _game.snapshot.duplicate(true)
-	if not await _go(_home._buttons.progress, "progress", "progress"): return false
+	if not await _attributes(): return false
 	if not _check(_progress._options.size() == 2 and _progress._buttons[0].disabled
 			and _progress._buttons[1].disabled and _progress._apply.disabled
 			and _progress.get_node("%Current").text == ATTACK
@@ -417,7 +444,7 @@ func _busy_bonus(picture: bool) -> bool:
 			"Бонус участника закреплён до окончания вылазки"): return false
 	if picture and not await _picture("reopen"): return false
 	if not await _go(_progress._back, "home", "home"): return false
-	return _same_point(point, 0)
+	return _same_point(point, 1)
 
 
 func _final_state(reopen: bool) -> bool:
@@ -429,9 +456,10 @@ func _final_state(reopen: bool) -> bool:
 	if not await _busy_bonus(reopen): return false
 	if reopen:
 		return await _resume_hit()
+	# После просмотра каталога уже нет подсказок о предыдущей встрече.
+	point = _game.snapshot.duplicate(true)
 	if not await _enter_room(2, 30): return false
-	# В версии 4 у всех пяти целей не более 10 здоровья. Первый удар
-	# завершает зал, поэтому сохраняем живой замах после первого пакета.
+	# Сохраняем замах после первого пакета, до первого удара.
 	var initial := int(_fight._view.tick)
 	while _game.page == "fight" and _fight._view.tick == initial:
 		await physics_frame
@@ -439,10 +467,10 @@ func _final_state(reopen: bool) -> bool:
 	if not _check(_game.page == "fight" and _fight._view.tick == initial + 4
 			and not _fight._view.windups.is_empty(), "Нет начатого замаха в точке выхода"): return false
 	_capture_hit()
-	# Снятие паузы и повторная пауза с сохранением продвинувшегося шага.
-	if not await _escape(2): return false
+	# Возобновление, пауза после пакета и снимок при возврате во двор.
+	if not await _escape(3): return false
 	point.runs[0].tick = _battle_point[0]
-	return _same_point(point, 2)
+	return _same_point(point, 3)
 
 
 func _capture_hit() -> void:
@@ -451,6 +479,7 @@ func _capture_hit() -> void:
 
 
 func _resume_hit() -> bool:
+	if not _home._sheet.visible and not _press(_home._menu): return false
 	if not _press(_home.runs.buttons[0]): return false
 	if not await _page("observe", "fight"): return false
 	_capture_hit()

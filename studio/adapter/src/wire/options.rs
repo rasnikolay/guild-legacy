@@ -5,6 +5,28 @@ use guild_systems::{
 };
 use std::collections::BTreeMap;
 
+pub(super) fn restore_sets(
+    state: &mut State,
+    rows: Vec<(u64, u64, [u8; 5])>,
+) -> Result<(), &'static str> {
+    // Как и у резервов, до трёх занятых героев и трёх итогов по три участника.
+    if rows.len() > 12 {
+        return Err(INVALID);
+    }
+    let c = &mut state.trails.company;
+    for (attempt, owner, slots) in rows {
+        let hero = HeroId::new(owner).ok_or(INVALID)?;
+        let selection = guild_systems::skills::Selection::default().with_slots(slots)?;
+        if attempt == 0
+            || selection.belt.is_none()
+            || c.belts.insert((attempt, hero), slots).is_some()
+        {
+            return Err(INVALID);
+        }
+    }
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize)]
 pub(super) struct Saved(u8, Vec<(u64, [u8; 3])>, Vec<(u64, u64, u8)>);
 

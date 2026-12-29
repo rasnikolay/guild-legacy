@@ -20,7 +20,10 @@ func _actions(menu: Control) -> bool:
 	for button: Button in [menu._campaigns, menu._exit]:
 		if not _fits(button): return false
 	return _check(not menu._campaigns.get_global_rect().intersects(menu._exit.get_global_rect())
-			and menu._status.get_global_rect().end.y < menu._exit.global_position.y, "нижний ряд без перекрытий")
+			and menu._panel.get_global_rect().encloses(menu._status.get_global_rect())
+			and not menu._status.get_global_rect().intersects(menu._exit.get_global_rect())
+			and not menu._status.get_global_rect().intersects(menu._campaigns.get_global_rect()),
+			"сообщение и обе команды целиком в окне без перекрытий")
 
 
 func _last_button() -> void:
@@ -104,7 +107,13 @@ func _campaigns(home: Control, saves: Control) -> bool:
 
 
 func _no_import(saves: Control, point: Vector2) -> bool:
-	if not _second(point): return false
+	# В узком окне кнопка теперь ниже видимой части списка кампаний.
+	var frame := root.get_final_transform() * root.get_visible_rect()
+	if frame.has_point(point):
+		if not _second(point): return false
+	else:
+		landed.clear()
+		_tap(point,true)
 	return _check(landed.is_empty() and not saves._file.visible and saves._pending == "",
 			"продолжение щелчка по смене кампании не должно открыть импорт")
 

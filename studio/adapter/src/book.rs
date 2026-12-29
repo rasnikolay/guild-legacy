@@ -415,6 +415,7 @@ mod tests {
             journal: None,
             trails: Default::default(),
             skills: Default::default(),
+            circle: Default::default(),
             sort_rules: Default::default(),
             sort_history: Default::default(),
         }

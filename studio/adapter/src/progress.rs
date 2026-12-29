@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 pub(crate) const TRAINING_TITLE: &str = "Открыть первые умения";
 pub(crate) const TRAINING_REQUIRED: &str = "Сначала откройте первые умения в разделе «Развитие».";
-pub(crate) const TRAINING_EFFECT: &str = "Откроет два приёма и два пассивных умения. Каждый герой сможет бесплатно выбрать по одному и менять их.";
+pub(crate) const TRAINING_EFFECT: &str = "Откроет два приёма и два пассивных умения. Для каждого героя можно бесплатно составить свой набор из пяти умений.";
 
 pub fn view(s: &State, prefix: &str) -> Value {
     view_for(s, guild_systems::campaign::FOUNDER, prefix).unwrap_or(Value::Null)
@@ -29,8 +29,16 @@ pub fn view_for(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> 
         &[]
     };
 
-    let busy = (!s.trails.company.runs.is_empty() || !s.trails.company.bonuses.is_empty())
-        && s.locks()?.busy().heroes.contains(&hero);
+    let farming = s
+        .trails
+        .chapters
+        .farms
+        .iter()
+        .any(|f| f.slots.contains(&Some(hero)));
+    let busy = farming
+        || s.on_guard(hero)
+        || ((!s.trails.company.runs.is_empty() || !s.trails.company.bonuses.is_empty())
+            && s.locks()?.busy().heroes.contains(&hero));
     // Прежняя одиночная попытка разрешает подготовку после Esc.
     let context = if s.active.is_some() {
         ChoiceContext::HomeAfterEsc
@@ -66,6 +74,8 @@ pub fn view_for(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> 
     }
     let hint = if let Some(site) = s.guard_site(hero) {
         site.guard_reason
+    } else if farming {
+        "Герой на фарме. Чтобы сменить бонус, отзовите отряд."
     } else if busy {
         "Герой в походе. Изменить бонус можно после возвращения."
     } else if options.is_empty() {
@@ -82,7 +92,7 @@ pub fn view_for(s: &State, hero: HeroId, prefix: &str) -> Result<Value, String> 
         "guild_name": s.guild,
         "hero_level": person.progress.level().to_string(),
         "experience": person.progress.total_experience().to_string(),
-        "guild_level": guild.level().to_string(),
+        "guild_level": guild_systems::circle::level(s.treasury.wins()).to_string(),
         "fame": fame,
         "unlocks": unlocks,
         "hint": hint,
@@ -121,6 +131,7 @@ mod tests {
             journal: None,
             trails: Default::default(),
             skills: Default::default(),
+            circle: Default::default(),
             sort_rules: Default::default(),
             sort_history: Default::default(),
         }

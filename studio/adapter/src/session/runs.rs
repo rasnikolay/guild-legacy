@@ -17,6 +17,8 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct Live {
     pub(super) storage_hold: bool,
+    // Только до следующего изменения кампании. Расписание остаётся в записи.
+    pub(super) farm_hold: bool,
     pub(super) resumed_attempt: Option<u64>,
     fleet: Fleet,
     pub(super) memory: observation::Memory,
@@ -28,7 +30,7 @@ pub(super) struct Live {
     tail: Option<Value>,
 }
 
-fn ids(s: &State) -> Vec<u64> {
+pub(super) fn ids(s: &State) -> Vec<u64> {
     s.run_ids()
         .into_iter()
         .map(|n| s.assignment(n))
@@ -190,6 +192,16 @@ impl Live {
         live.storage_hold = super::storage::required(s)?;
         Ok(live)
     }
+    /// После подтверждённого отзыва остальные арены не перезапускаются.
+    pub(super) fn forget_departed(&mut self, before: &[u64], s: &State) {
+        let kept = ids(s);
+        for id in before {
+            if !kept.contains(id) {
+                self.fleet.remove(*id);
+            }
+        }
+    }
+
     fn ensure(&mut self, s: &State) -> Result<(), String> {
         for id in ids(s) {
             if self.fleet.get(id).is_none() {
@@ -331,6 +343,7 @@ impl Live {
                 if saved.sequence() != s.sequence() {
                     rotation::reserve(&mut saved, legacy)?;
                 }
+                saved.align_guild_level();
                 return Ok(saved);
             }
             let observed = self.observed.filter(|_| !self.crossing);
@@ -389,6 +402,9 @@ impl Session {
                     return Err(self.storage_error(e, None));
                 }
             }
+        }
+        if !self.state.trails.chapters.farms.is_empty() {
+            self.settle_farms(super::chapters::farms::clock_ms()?)?;
         }
         let tail = self.live.tail.take().unwrap_or(Value::Null);
         if self.page == Page::Chapters {

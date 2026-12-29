@@ -117,6 +117,8 @@ impl Campaign {
         if generation < 2
             || source.trails.company != Default::default()
             || outfits::extended(source)
+            || super::extended_skills(source)
+            || !source.circle.is_empty()
         {
             return Err(WRONG.into());
         }
@@ -190,9 +192,13 @@ impl Campaign {
             trails: self.trails.clone(),
             loadouts: self.loadouts.clone(),
             skills: self.skills.clone(),
+            circle: Default::default(),
             sort_rules: self.sort_rules,
             sort_history: self.sort_history.clone(),
         };
+        if super::extended_skills(&copy) {
+            return Err(WRONG.into());
+        }
         copy.validate()?;
         Ok(copy)
     }
@@ -277,6 +283,14 @@ impl Campaign {
         }
         if envelope.body.digest()? != envelope.checksum {
             return Err("Контрольная сумма копии отряда не совпадает.".into());
+        }
+        if envelope
+            .body
+            .skills
+            .as_ref()
+            .is_some_and(skills::SavedBook::has_extension)
+        {
+            return Err(WRONG.into());
         }
         let Contents {
             crew,

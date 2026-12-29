@@ -43,6 +43,32 @@ func _scales(button: Button, controls: Array) -> bool:
 	return true
 
 
+# На стенде геометрии и подписей открываем все разделы только в копии ответа.
+# Игровая сессия сохраняет исходный прогресс, ни одного приказа не отправляем.
+func _all_sections(page: Control) -> void:
+	var road: Dictionary = page.view.duplicate(true)
+	road.chapter = road.regions.size()
+	road.cleared = road.chapter * 40
+	road.goal = 0
+	road.receipt = null
+	page.present(road, game.snapshot, false, true)
+
+
+func _select_stage(page: Control, stage: int) -> bool:
+	var chapter := (stage - 1) / 40 + 1
+	if not page.world.visible and page.chapter != chapter:
+		if not _tap(page.labels.get_node("Back")): return false
+	if page.world.visible:
+		_key(KEY_HOME)
+		var count: int = (page.world.stage - 1) / 40 + 1 - chapter
+		if not _check(count >= 0, "нужна доступная глава"): return false
+		for i in count: _key(KEY_LEFT)
+		if not _tap(page.world.get_node("Go")): return false
+	if not _check(page.board.visible and page.chapter == chapter, "выбрана своя глава с карты"): return false
+	page._pick(stage)
+	return _check(page.selected == stage and not page.world.visible, "выбор этапа в главе")
+
+
 func _prepare() -> bool:
 	game._send({"op":"saves"})
 	if not await _page("saves"): return false
@@ -50,11 +76,15 @@ func _prepare() -> bool:
 	if not await _page("home"): return false
 	if not _tap(game.get_node("Home")._entrances.gate) or not await _page("chapters"): return false
 	var page = game.get_node("Chapters")
+	if not _tap(page.world.get_node("Go")): return false
 	if page.view.copy:
 		if not _tap(page.labels.get_node("Action")) or not await _page("saves"): return false
 		if not _tap(game.get_node("Saves")._confirm) or not await _page("chapters"): return false
-	if not _tap(page.labels.get_node("Single")) or not await _page("chapters"): return false
-	if page._watching: _key(KEY_ESCAPE)
+		if page.world.visible and not _tap(page.world.get_node("Go")): return false
+	if not _tap(page.labels.get_node("Action")) or not _check(page.lineup.visible, "подготовка боя"): return false
+	if not _tap(page.lineup.start) or not await _page("chapters"): return false
+	if not await _finish_first(page): return false
+	_key(KEY_ESCAPE)
 	if not _tap(page.field.layer.get_child(0)): return false
 	return _check(page.selected == 1 and page.target > 1, "выбор пройденного этапа")
 
@@ -115,6 +145,8 @@ func _run() -> void:
 	var line: Array = page._line_for(1)
 	var old: Dictionary = page.receipt.duplicate(true)
 	_key(KEY_ESCAPE)
+	if not _check(page.world.visible,"после этапа должна открыться карта"): return
+	_key(KEY_ESCAPE)
 	if not await _page("home"): return
 	if not _tap(home._buttons.begin) or not await _page("map"): return
 	if not await _scales(root.gui_get_focus_owner(),[board._depart]): return
@@ -164,13 +196,14 @@ func _run() -> void:
 	_key(KEY_ESCAPE)
 	if not await _page("home"): return
 	if not _tap(home._entrances.gate) or not await _page("chapters"): return
+	if not _tap(page.world.get_node("Go")): return
 	# В ответе глав добавляется campaign_id.
 	for key in ["revision","gold","metal","equipment","runs","wins"]:
 		if not _check(game.snapshot[key] == equipped[key],"изменение при возврате · "+key): return
 	if not _check(page.selected == 1 and page.target > 1 and page._line_for(1) == line and not page._watching
 			and page.field.layer.get_child(0).has_focus() and page.receipt == old,
 			"возврат к выбранному этапу без отправки"): return
-	if not _tap(page.labels.get_node("Action")) or not await _page("chapters"): return
+	if not _tap(page.labels.get_node("Action")) or not _tap(page.lineup.start) or not await _page("chapters"): return
 	if not _check(page.receipt.last.heroes[0].equipment == equipped.equipment, "повтор с новой экипировкой"): return
 	if not _check(not page.receipt.first and page.receipt.last.stage == 1 and page.receipt.wins == 1,"только явный повтор"): return
 	print("LOOT_ROUTE_OK")

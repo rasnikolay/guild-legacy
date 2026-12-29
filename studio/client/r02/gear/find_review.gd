@@ -3,6 +3,7 @@ extends Control
 # Здесь нет копии инвентаря и команд выдачи. Кнопки принадлежат обычному
 # экрану снаряжения, который проверяет ответ, ключ и состояние запроса.
 const Collection := preload("collection.gd")
+const ItemUI := preload("item_ui.gd")
 const Layout := preload("res://r02/gear/layout.gd")
 const Art := preload("res://r02/gear/art.gd")
 const UI := preload("res://r02/insignia/interface.gd")
@@ -16,19 +17,7 @@ class Caption:
 	extends Label
 
 	func _make_custom_tooltip(for_text: String) -> Object:
-		var hint := Label.new()
-		hint.mouse_filter = MOUSE_FILTER_IGNORE
-		hint.add_theme_font_size_override("font_size",17)
-		var font := hint.get_theme_font("font")
-		var wide := font.get_string_size(for_text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x > 4 * 340
-		hint.custom_minimum_size.x = minf(520.0 if wide else 340.0,get_viewport_rect().size.x - 48.0)
-		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		# Встроенное окно подсказки может оказаться ниже края Viewport.
-		# Полная строка остаётся доступна в прокручиваемом окне имён.
-		hint.max_lines_visible = 6
-		hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		hint.text = for_text
-		return hint
+		return ItemUI.Action.hint(for_text,get_viewport_rect().size.x)
 
 
 var _art: Art
@@ -221,7 +210,7 @@ func _take(button: Button, area: Rect2, title: String, primary := false) -> void
 	button.size = area.size
 	button.text = title
 	if button.get_meta("guild_role") != "back":
-		UI.button(button,"primary" if primary else "secondary")
+		ItemUI.style(button,"primary" if primary else "normal")
 		button.add_theme_font_size_override("font_size",26)
 
 
@@ -348,7 +337,7 @@ func release() -> void:
 		button.text = old[1]
 		button.visible = old[2]
 		button.add_theme_font_size_override("font_size",old[3])
-		UI.button(button,old[4])
+		if old[4] != "back": ItemUI.style(button,"primary" if old[4] == "primary" else "normal")
 	_buttons.clear()
 	_order.clear()
 	hide()
@@ -360,8 +349,11 @@ func _open_stock() -> void:
 	var gear = get_parent()
 	if not is_visible_in_tree() or gear._pending != null or _blocked: return
 	release()
-	gear._display()
-	gear._restore()
+	if gear._board.narrow:
+		gear._show_inventory(true)
+	else:
+		gear._display()
+		gear._restore()
 
 
 func handle(event: InputEvent) -> void:

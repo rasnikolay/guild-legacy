@@ -11,6 +11,7 @@ const PALETTES := [
 ]
 const Trail := preload("trail.gd")
 const Panorama := preload("panorama.gd")
+const GLADE := preload("glade.webp")
 # Настилы между берегами, сваями и островами. Индекс указывает начало пролёта.
 const SPANS := {
 	4:[1,4,7], 5:[2,5,7], 6:[1,4,6], 7:[2,5,7], 8:[0,3],
@@ -32,6 +33,8 @@ var complete := 0
 var battle := false
 var trail: Trail
 var painting: Texture2D
+var _haze := ShaderMaterial.new()
+var _arena := ShaderMaterial.new()
 var crossings: Dictionary[int,Dictionary]={}
 var ink: Array[Color] = []
 var rng := RandomNumberGenerator.new()
@@ -45,13 +48,24 @@ func setup(index: int, victories: int, fighting := false) -> void:
 		ink.append(Color(html))
 	# Не загружаем все панорамы при входе и не перечитываем текущую при выборе этапа.
 	var map: Dictionary=Panorama.Maps.MAPS.get(index,{})
-	if battle or map.is_empty():
+	if map.is_empty():
 		painting=null
 	elif painting==null or painting.resource_path!=map.path:
 		painting=load(map.path) as Texture2D
-	if painting:
+	if battle and painting:
+		if not _arena.shader:
+			_arena.shader=preload("arena.gdshader")
+			_arena.set_shader_parameter("clearing",GLADE)
+		_arena.set_shader_parameter("ground_color",ink[6])
+		_arena.set_shader_parameter("local_view",place==0)
+		material=_arena
+		trail=null
+	elif painting:
+		if not _haze.shader: _haze.shader=preload("panorama.gdshader")
+		material=_haze
 		trail=Panorama.route(index,size)
 	else:
+		material=null
 		trail=null if battle else Trail.new(PackedVector2Array(Trail.STOPS[index]))
 	texture_filter=TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if painting else TEXTURE_FILTER_PARENT_NODE
 	crossings.clear()
@@ -509,12 +523,17 @@ func _draw() -> void:
 	if ink.is_empty() or size.x<=0: return
 	rng.seed=912751+place*783
 	draw_set_transform(Vector2.ZERO,0,stretch())
+	if battle and painting:
+		var ratio := size.aspect()/GLADE.get_size().aspect()
+		_arena.set_shader_parameter("crop",Vector2(minf(1,ratio),minf(1,1/ratio)))
+		draw_texture_rect(painting,Rect2(Vector2.ZERO,Panorama.LOGICAL),false)
+		return
 	if painting:
 		var frame := Panorama.frame(size,place)
-		draw_rect(Rect2(0,0,840,480),Panorama.SKY)
-		draw_texture_rect(painting,frame,false)
-		_grad(Rect2(0,frame.position.y,840,100),Panorama.SKY,Color(Panorama.SKY,0))
-		_grad(Rect2(0,frame.end.y-106,840,106),Color(Panorama.SKY,0),Panorama.SKY)
+		var band := Vector2(frame.position.y,frame.size.y)/Panorama.LOGICAL.y
+		_haze.set_shader_parameter("band",band)
+		_haze.set_shader_parameter("crop",minf(1.0,size.aspect()/painting.get_size().aspect()))
+		draw_texture_rect(painting,Rect2(Vector2.ZERO,Panorama.LOGICAL),false)
 		return
 	_sky()
 	for i in 13:

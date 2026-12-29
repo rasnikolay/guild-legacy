@@ -8,6 +8,7 @@ var person: String
 
 
 func _visit() -> bool:
+	if home._sheet.visible: _click(home._close)
 	var point := _pixel(home._buttons.tavern)
 	_remember_playbacks()
 	_tap(point)
@@ -64,6 +65,7 @@ func _invitation() -> bool:
 func _post(destination: String) -> bool:
 	var lands = game._lands
 	_remember_playbacks()
+	if not home._sheet.visible: _click(home._menu)
 	_click(home._ledger.bar.cells.wheat)
 	if not await _page("home") or not _check(lands.visible and lands._index == PLOT, "выбор земли"): return false
 	_click(lands._guard)
@@ -91,6 +93,7 @@ func _guard_duty() -> bool:
 	_remember_playbacks()
 	_click(inn._back)
 	if not await _yard(): return false
+	if not home._sheet.visible: _click(home._menu)
 	_click(home._ledger.bar.cells.wheat)
 	if not await _page("home"): return false
 	_click(game._lands._recall)
@@ -102,6 +105,7 @@ func _guard_duty() -> bool:
 
 
 func _away() -> bool:
+	if home._sheet.visible: _click(home._close)
 	_click(home._buttons.begin)
 	if not await _page("map"): return false
 	var route: Dictionary = game.get_node("Map")._routes[0]

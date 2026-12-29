@@ -86,7 +86,8 @@ pub(super) fn exchange_offer(
             .selection();
         let build = crate::arena::Build::from_selection(hero, selection);
         let values = |state: &super::State| -> Result<_, String> {
-            let current = stats(state.inventory.equipped(hero).ok_or(STALE)?, progress);
+            let current = stats(state.inventory.equipped(hero).ok_or(STALE)?, progress)
+                .with_guild(state.circle.bonuses(hero));
             Ok((
                 crate::arena::strike_preview(&current, build).group,
                 current

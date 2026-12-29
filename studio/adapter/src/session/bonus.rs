@@ -36,7 +36,7 @@ fn plan(s: &State, n: u64, stamp: Option<&BattleCheckpoint>) -> Result<Plan, Str
             now.choice(),
         )
         .map_err(|_| BAD)?;
-        *st = stats(s.inventory.equipped(id).ok_or(BAD)?, &old);
+        *st = stats(s.inventory.equipped(id).ok_or(BAD)?, &old).with_guild(s.circle.bonuses(id));
     }
     let departure = s.target_departure(n).ok_or(BAD)?;
     let scenario = match stamp {

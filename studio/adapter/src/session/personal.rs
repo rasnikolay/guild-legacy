@@ -50,7 +50,7 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
         .iter()
         .map(|hero| {
             let equipment = state.inventory.equipped(hero.id).ok_or(STALE)?;
-            let current = stats(equipment, &hero.progress);
+            let current = stats(equipment, &hero.progress).with_guild(state.circle.bonuses(hero.id));
             let selection = state
                 .loadouts
                 .iter()

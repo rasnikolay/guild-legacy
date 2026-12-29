@@ -28,6 +28,9 @@ pub(super) fn check_reserve(
     if !compatible(selection.secondary, reserve) {
         return Err("Поставьте другой приём из пары «Размах» и «Защитный удар» в основную ячейку.");
     }
+    if reserve.is_some_and(|skill| !selection.fits_reserve(skill)) {
+        return Err("Резерву нужно свободное место и приём, которого ещё нет в наборе.");
+    }
     Ok(())
 }
 
@@ -89,7 +92,9 @@ impl Loadouts {
                 2 => Some(Secondary::BraceHit),
                 _ => return Err(STALE),
             };
-            if !compatible(selection.secondary, *target) {
+            if !compatible(selection.secondary, *target)
+                || target.is_some_and(|skill| !selection.fits_reserve(skill))
+            {
                 return Err(STALE);
             }
         }

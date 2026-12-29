@@ -28,7 +28,7 @@ const HEARTH := ORIGIN + Vector2(149, 129)
 const IRON := Color("#20242b")
 const EMBER := Color("#ff9a42")
 const ANVIL := Vector2(88, 136)
-const RAYS := preload("res://places/a/particles/effect_2.png")
+const Smith := preload("smith.gd")
 const STATION := preload("res://places/a/bench.svg")
 const DRAWINGS := [preload("res://r02/insignia/plan_escort.svg"),
 		preload("res://r02/insignia/plan_mining.svg")]
@@ -52,6 +52,7 @@ var infirmary := false:
 			infirmary = value
 			queue_redraw()
 
+var _smith: Smith
 var _forge := false
 var _training := false
 var _chalk := ""
@@ -71,6 +72,10 @@ var threshold_weight := 0.0:
 		if threshold_weight != weight:
 			threshold_weight = weight
 			queue_redraw()
+
+
+func _init() -> void:
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func set_briefing(briefing: Variant) -> void:
@@ -120,12 +125,28 @@ func configure(forge: bool, training: bool, drill: bool, founder_role := "") -> 
 		return
 	_chalk = chalk
 	_forge = forge
+	if forge and not _smith:
+		_smith = Smith.new()
+		_place_smith()
+		add_child(_smith)
+	if _smith:
+		_smith.visible = forge
 	_training = training
 	_drill = drill
 	queue_redraw()
 
 
+func _place_smith() -> void:
+	_smith.position = ORIGIN + ANVIL
+	_smith.hearth = HEARTH - _smith.position
+
+
 func set_environment(seconds: float, sky: Vector3) -> void:
+	# Молот получает каждый кадр с общих часов неба. Остальной двор
+	# продолжает обновляться с прежней частотой в 30 Гц.
+	if _forge:
+		var tint := Color("6582a6").lerp(Color.WHITE, sky.x * (1.0 - 0.54 * sky.y))
+		_smith.sample(seconds, tint, _bellows_pressure(seconds))
 	var sample_time := floorf(seconds * 30.0) / 30.0
 	if _time == sample_time and absf(_sun - sky.x) < 0.005 and absf(_rain - sky.y) < 0.005:
 		return
@@ -183,8 +204,6 @@ func _draw() -> void:
 	draw_texture_rect(SHOP, Rect2(0, 0, 240, 180), false, shade)
 	if _forge:
 		_fire()
-		_smith(shade)
-		_bellows(shade)
 	else:
 		draw_texture_rect(SHUTTER, Rect2(114, 94, 72, 58), false, shade)
 	if workshop:
@@ -224,16 +243,42 @@ func _aid_pennant(shade: Color) -> void:
 
 func _founder_board(shade: Color) -> void:
 	draw_set_transform(TRAINING + Vector2(45, 85))
-	draw_rect(Rect2(-32, -11, 64, 28), Color("17172299"))
-	draw_rect(Rect2(-32, -14, 64, 28), Color("342125") * shade)
-	draw_rect(Rect2(-31, -13, 62, 25), Color("79462e") * shade)
-	draw_rect(Rect2(-30, -11, 60, 22), Color("492d25") * shade)
-	draw_line(Vector2(-30,-12), Vector2(30,-12), Color("efbd77") * shade, 1.8)
+	var plank := PackedVector2Array([Vector2(-32,-12), Vector2(-30,-14), Vector2(30,-14),
+			Vector2(32,-12), Vector2(32,11), Vector2(29,14), Vector2(-30,14), Vector2(-32,12)])
+	draw_colored_polygon(Transform2D(0.0, Vector2(0,3)) * plank, Color("17172299"))
+	draw_colored_polygon(plank, Color("2c1c21") * shade)
+	var light := Color("efb769") * shade
+	var oak := Color("a05a32") * shade
+	var cut := Color("562e24") * shade
+	# Верхняя фаска ловит свет, снизу виден тёмный торец.
+	draw_polygon(PackedVector2Array([Vector2(-31,-12), Vector2(-29,-13.5), Vector2(29,-13.5),
+			Vector2(31,-12), Vector2(28,-10.5), Vector2(-28,-10.5)]),
+			PackedColorArray([oak, light, Color("cd8647") * shade, oak, cut, oak]))
+	draw_polygon(PackedVector2Array([Vector2(-31,-12), Vector2(-28,-10), Vector2(-28,10),
+			Vector2(-31,12)]), PackedColorArray([light, oak, cut, oak]))
+	draw_polygon(PackedVector2Array([Vector2(28,-10), Vector2(31,-12), Vector2(31,11),
+			Vector2(28,10)]), PackedColorArray([oak, cut, cut, Color("79402a") * shade]))
+	draw_polygon(PackedVector2Array([Vector2(-31,12), Vector2(-28,10), Vector2(28,10),
+			Vector2(30,12)]), PackedColorArray([cut, oak, Color("79402a") * shade, cut]))
+	draw_polygon(PackedVector2Array([Vector2(-29,-10.8), Vector2(29,-10.8),
+			Vector2(29,10.8), Vector2(-29,10.8)]), PackedColorArray([Color("81452c") * shade,
+			Color("563024") * shade, Color("382124") * shade, cut]))
+	draw_line(Vector2(-28,-12.8), Vector2(7,-12.8), light, 0.9, true)
+	draw_line(Vector2(-28,10.8), Vector2(-8,10.8), Color("da9356") * shade, 0.8, true)
+	# Волокна древесины остаются по сторонам от мелового знака.
 	for side in [-1, 1]:
 		var nail := Vector2(25 * side, 0)
-		draw_line(nail + Vector2(-4,6), nail + Vector2(4,5), Color("91603e") * shade, 1.3)
-		draw_circle(nail, 3, IRON)
-		draw_circle(nail + Vector2(0,-1), 1.7, Color("f1c479") * shade)
+		var grain := PackedVector2Array([Vector2(29 * side,-7), Vector2(22 * side,-6),
+				Vector2(19 * side,-7), Vector2(14 * side,-6)])
+		draw_polyline(grain, Color("341c1d9e") * shade, 1.2, true)
+		draw_line(grain[0] + Vector2.DOWN, grain[1] + Vector2.DOWN, oak, 0.8, true)
+		draw_polyline(PackedVector2Array([Vector2(28 * side,6), Vector2(22 * side,5),
+				Vector2(18 * side,7), Vector2(13 * side,7)]), Color("c5794180") * shade, 1.2, true)
+		draw_circle(nail + Vector2(0.6,0.8), 3.2, Color("27171bc0"), true, -1, true)
+		draw_circle(nail, 3, IRON, true, -1, true)
+		draw_circle(nail, 2.1, oak, true, -1, true)
+		draw_circle(nail + Vector2(-0.5,-0.6), 1.4, light, true, -1, true)
+		draw_circle(nail + Vector2(-1,-1), 0.65, Color("ffe4a0") * shade, true, -1, true)
 	for stroke: Array in CHALK[_chalk]:
 		var points := PackedVector2Array()
 		for i in range(0, stroke.size(), 2):
@@ -390,7 +435,7 @@ func _flock(day: float) -> void:
 
 
 static func _bellows_pressure(seconds: float) -> float:
-	var phase := fposmod(seconds, 4.8)
+	var phase := fposmod(seconds, Smith.CYCLE)
 	return smoothstep(3.0, 3.8, phase) * (1.0 - smoothstep(3.8, 4.55, phase))
 
 
@@ -421,72 +466,11 @@ func _fire() -> void:
 	var center := HEARTH - ORIGIN
 	draw_texture_rect(GLOW, Rect2(center - Vector2(65, 50), Vector2(130, 100)),
 			false, Color(EMBER, firelight()))
-	# Show the same air stroke above the coals when the lower boards of
-	# the bellows are behind a party row. Leave the chimney's delay intact.
+	# После второго удара поддув разжигает угли. Изменение дыма
+	# у выходного отверстия трубы видно с задержкой.
 	var draft := _bellows_pressure(_time)
-	var flame := Color("#ffb647").lerp(Color("#ffe78b"), draft)
-	for i in range(-2, 3):
-		var base := center + Vector2(i * 3.2, 1.0)
-		var tip := base + Vector2(2.0 * sin(_time * 6.0 + i),
-				-12.0 + absf(i) * 3.0 - 5.0 * sin(_time * 9.0 + i * 1.6))
-		tip += Vector2(-3, -9 + absf(i) * 2) * draft
-		draw_colored_polygon(PackedVector2Array([base + Vector2.LEFT * 3.0, tip,
-				base + Vector2.RIGHT * 3.0]), flame)
-		draw_line(base, base.lerp(tip, 0.52), Color("#fff099"), 2.0, true)
-
-
-func _smith(shade: Color) -> void:
-	# Two blows, then a pause to turn the work. The sparks share the impact clock.
-	var cycle := fposmod(_time, 4.8)
-	var t := cycle if cycle < 1.6 else cycle - 1.6
-	var lift := smoothstep(0.0, 0.82, t) * (1.0 - smoothstep(0.82, 1.08, t))
-	var settle := sin(PI * smoothstep(1.08, 1.4, t))
-	var shoulder := Vector2(58 - 3 * lift, 119 - 4 * lift + 2 * settle)
-	var hip := Vector2(55, 142)
-	var skin := Color("#c17c50") * shade
-	var apron := Color("#824636") * shade
-	for foot in [Vector2(45, 159), Vector2(65, 159)]:
-		draw_line(hip, foot, IRON, 7.0, true)
-		draw_line(foot, foot + Vector2(6, 0), IRON, 4.5, true)
-	draw_line(hip, shoulder, IRON, 19.0, true)
-	draw_line(hip + Vector2(2, 1), shoulder, apron, 13.0, true)
-	draw_line(hip - Vector2(7, 4), hip + Vector2(9, -5), Color("#412d24"), 3.0)
-	var head := shoulder + Vector2(4, -8)
-	draw_circle(head, 6.0, skin)
-	draw_arc(head, 5.0, 2.5, 6.0, 10, IRON, 5.0, true)
-	draw_line(head + Vector2(1, 3), head + Vector2(5, 6), IRON, 4.0)
-	draw_line(shoulder, Vector2(73, 137), skin, 4.0, true)
-	draw_rect(Rect2(82, 141, 13, 19), Color("#402f26") * shade)
-	draw_colored_polygon(PackedVector2Array([Vector2(74, 136), Vector2(104, 136),
-			Vector2(97, 142), Vector2(79, 142)]), IRON)
-	draw_line(Vector2(75, 136), Vector2(102, 136), Color("#b9b6a2") * shade, 1.6)
-	draw_line(Vector2(71, 136), Vector2(94, 135), EMBER, 2.2)
-	var fist := Vector2(72 - 10 * lift, 128 - 23 * lift - 3 * settle)
-	var elbow := shoulder.lerp(fist, 0.46) + Vector2(-4, 6)
-	draw_line(shoulder, elbow, apron, 7.0, true)
-	draw_line(elbow, fist, skin, 4.0, true)
-	var axis := Vector2(16, 5).rotated(-1.83 * lift)
-	var hammer := fist + axis
-	draw_line(fist - axis * 0.31, hammer, Color("#bd8b52") * shade, 2.8, true)
-	var side := axis.orthogonal().normalized() * 4.0
-	draw_line(hammer - side, hammer + side, IRON, 6.5, true)
-	draw_line(hammer - side, hammer, Color("#a3b6b9") * shade, 1.5, true)
-	if t >= 1.08 and t < 1.52:
-		var age := (t - 1.08) / 0.44
-		# A brief fan above the workpiece, followed by the existing falling sparks.
-		# The lower half is occluded by the anvil. No independent animation clock.
-		if age < 0.5:
-			var flash := 1.0 - smoothstep(0.06, 0.5, age)
-			var reach := lerpf(19, 39, smoothstep(0.0, 0.48, age))
-			var extent := Vector2(reach, reach * 0.78)
-			var heat := Color("ff9c45").lerp(Color("fff7bc"), flash)
-			draw_texture_rect_region(RAYS, Rect2(ANVIL - extent, Vector2(2 * reach, extent.y)),
-					Rect2(0,0,256,128), Color(heat, flash))
-			draw_line(ANVIL - Vector2(7,0), ANVIL + Vector2(5,-1), Color("fff3af", flash), 2.4, true)
-		for i in 7:
-			var speed := Vector2(16 + 4 * i, -28 - (i * 13) % 31)
-			var point := ANVIL + speed * age + Vector2.DOWN * 53.0 * age * age
-			draw_line(point, point - speed * 0.06, Color(EMBER, 1.0 - age), 1.5, true)
+	draw_texture_rect(GLOW, Rect2(center - Vector2(26, 28), Vector2(52, 48)),
+			false, Color(EMBER, draft * 0.62))
 
 
 func _banner(shade: Color) -> void:
@@ -578,9 +562,15 @@ func _training_bag(shade: Color) -> void:
 	draw_line(a, b, IRON, 8, true)
 	draw_line(a, b, Color("75402b") * shade, 5, true)
 	draw_line(a + Vector2.UP * 2, b + Vector2.UP * 2, Color("dc9d56") * shade, 1.6, true)
+	draw_line(a + Vector2(6,0), pin + Vector2(-4,1), Color("a86134") * shade, 1.1, true)
+	draw_line(pin + Vector2(4,1.5), b + Vector2(-5,1), Color("482321") * shade, 1.2, true)
+	var brass := Color("e4a259") * shade
+	var glint := Color("ffe1a0") * shade
 	for end: Vector2 in [a, b]:
-		draw_circle(end, 4.5, IRON)
-		draw_circle(end + Vector2.UP, 2.4, Color("eab977") * shade)
+		draw_circle(end, 4.5, IRON, true, -1, true)
+		draw_circle(end, 2.7, Color("944b29") * shade, true, -1, true)
+		draw_circle(end + Vector2(-0.4,-0.7), 2, brass, true, -1, true)
+		draw_circle(end - Vector2.ONE, 1, glint, true, -1, true)
 	# Sample the courtyard clock directly. A wet bag moves less in gusts.
 	var swing := _wind * (1.0 - 0.4 * _rain) * (0.075 * sin(2.4 * _time) + 0.015 * sin(4.1 * _time))
 	var shadow := Vector2(pin.x - 2 - 25 * sin(swing), foot.y)
@@ -588,51 +578,63 @@ func _training_bag(shade: Color) -> void:
 	draw_circle(Vector2.ZERO, 15, Color("16182b47"))
 	draw_circle(Vector2.ZERO, 10, Color("16182b38"))
 	draw_set_transform(pin, swing)
+	var fold := Color("3a1c20") * shade
+	var russet := Color("8b4028") * shade
+	var lit := Color("dc8445") * shade
+	var wax := Color("f2bb72") * shade
 	for side in [-1, 1]:
 		var shoulder := Vector2(8 * side, 12)
 		draw_line(Vector2.ZERO, shoulder, IRON, 4, true)
-		draw_line(Vector2.ZERO, shoulder, Color("e2bc82") * shade, 1.8, true)
-	draw_circle(Vector2.ZERO, 4, IRON)
-	draw_circle(Vector2.ZERO, 2, Color("ffdba0") * shade)
-	draw_colored_polygon(_bag_shape, Color("693129") * shade)
-	draw_colored_polygon(_bag_face, Color("b65b35") * shade)
-	draw_polyline(_bag_shape, IRON, 2.6, true)
-	draw_line(_bag_shape[-1], _bag_shape[0], IRON, 2.6, true)
-	var rim := Color("ffcb7a") * shade
-	draw_line(Vector2(-9, 12), Vector2(9, 12), Color("43252a") * shade, 4, true)
-	draw_line(Vector2(-9, 11), Vector2(7, 11), rim, 1.6, true)
-	draw_line(Vector2(-10, 16), Vector2(-10, 24), Color("ec9954") * shade, 2, true)
-	draw_line(Vector2(5, 14), Vector2(5, 28), Color("4a2421") * shade, 2, true)
-	for y in [17, 21, 25]:
-		draw_line(Vector2(3, y), Vector2(7, y - 1), rim, 1.3, true)
-	draw_line(Vector2(-10, 27), Vector2(10, 28), IRON, 3.5, true)
-	draw_line(Vector2(-9, 27), Vector2(6, 28), Color("c48c52") * shade, 1.5, true)
+		draw_line(Vector2.ZERO, shoulder, russet, 2.4, true)
+		draw_line(Vector2.LEFT, shoulder + Vector2.LEFT, wax, 1, true)
+	draw_circle(Vector2.ZERO, 4, IRON, true, -1, true)
+	draw_circle(Vector2.ZERO, 2.5, brass, false, 1.6, true)
+	draw_arc(Vector2.ZERO, 2.5, -2.9, -1.2, 8, glint, 1, true)
+
+	# Одна выкройка. Свет переходит от выпуклой левой стороны к тёмному шву.
+	var umber := Color("62291f") * shade
+	draw_polygon(_bag_shape, PackedColorArray([lit, russet, umber, fold, umber, fold,
+			umber, russet, Color("bb6131") * shade, Color("efa35c") * shade]))
+	draw_polygon(_bag_face, PackedColorArray([Color(lit,0.28), Color(russet,0.5),
+			Color(umber,0.38), Color(umber,0.25), Color(fold,0.5), Color(russet,0.4),
+			Color(lit,0.65), Color(wax,0.54)]))
+	draw_polyline(_bag_shape, Color("311a1feb") * shade, 1.7, true)
+	draw_line(_bag_shape[-1], _bag_shape[0], fold, 1.7, true)
+	draw_polyline_colors(PackedVector2Array([Vector2(-9,11), Vector2(-12,15), Vector2(-12,24),
+			Vector2(-10,28)]), PackedColorArray([lit, wax, lit, russet]), 1.3, true)
+	# Подворот горловины и две клёпаные петли на ремнях.
+	draw_polygon(PackedVector2Array([Vector2(-9,10), Vector2(9,10), Vector2(11,14),
+			Vector2(1,13), Vector2(-11,14)]), PackedColorArray([wax, russet, fold, umber, russet]))
+	draw_line(Vector2(-7,10), Vector2(5,10), brass, 1.1, true)
+	for side in [-1, 1]:
+		var tab := Vector2(8 * side,12)
+		var strap := Vector2(5.5 * side,8)
+		draw_line(strap, tab + Vector2.DOWN * 3, fold, 4.4, true)
+		draw_line(strap, tab + Vector2.DOWN * 2, russet, 2.8, true)
+		draw_circle(tab, 1.35, brass, true, -1, true)
+		draw_circle(tab - Vector2(0.5,0.5), 0.6, glint, true, -1, true)
+	# Стежки следуют округлению бока, нижний кант уходит в тень.
+	var seam := PackedVector2Array([Vector2(4,13), Vector2(5,17), Vector2(5.6,21),
+			Vector2(5,25), Vector2(3,29)])
+	draw_polyline(seam, fold, 1.9, true)
+	for i in range(1,4):
+		var stitch := seam[i]
+		draw_line(stitch + Vector2(-1.7,0.8), stitch + Vector2(1.7,-0.5), wax, 1.15, true)
+	var welt := PackedVector2Array([Vector2(-12,25), Vector2(-7,28), Vector2(2,29),
+			Vector2(8,28.5), Vector2(12,26)])
+	draw_polyline(welt, fold, 2.8, true)
+	draw_polyline_colors(welt, PackedColorArray([lit, brass, russet, umber, fold]), 1.2, true)
+	draw_line(Vector2(-6,31), Vector2(1,31.8), russet, 1, true)
 	draw_set_transform(Vector2.ZERO)
-
-
-func _bellows(shade: Color) -> void:
-	# Two strokes of the hammer, then air into the coals during the pause.
-	var pump := _bellows_pressure(_time)
-	var mouth := Vector2(172, 136)
-	var heel := Vector2(207, 123 + 12 * pump)
-	var foot := Vector2(205, 149)
-	draw_line(mouth - Vector2(10, 0), mouth, IRON, 6, true)
-	draw_colored_polygon(PackedVector2Array([mouth, heel, foot]), Color("#893e29") * shade)
-	for i in 4:
-		var end := heel.lerp(foot, i / 3.0)
-		draw_line(mouth, end, Color("#422126") * shade, 2.4, true)
-	draw_line(mouth, heel + Vector2(6, 0), Color("#e0aa68") * shade, 3, true)
-	draw_line(mouth, foot, Color("#af7753") * shade, 3, true)
-	draw_circle(mouth, 3, IRON)
-	draw_texture_rect(GLOW, Rect2(123, 101, 62, 56), false, Color(EMBER, pump * 0.62))
 
 
 func _finishing_bench(shade: Color, day: float) -> void:
 	# Two sealed drawings stay pinned. Only the flywheel and its rod move.
 	draw_texture_rect(STATION, Rect2(212, 125, 56, 70), false, shade)
+	var paper_light := Color("ffe1bb") * shade
 	for index in 2:
 		var paper := Rect2(218 + 22 * index, 131, 21, 21)
-		draw_texture_rect(DRAWINGS[index], paper, false, shade)
+		draw_texture_rect(DRAWINGS[index], paper, false, paper_light)
 	var hub := Vector2(247, 171)
 	var phase := _time * TAU / 2.4
 	var edge := Vector2.from_angle(phase)

@@ -1,26 +1,88 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="270" height="330" viewBox="0 0 90 110">
 <defs>
- <linearGradient id="oak"><stop stop-color="#392931"/><stop offset=".36" stop-color="#c49563"/><stop offset=".68" stop-color="#734331"/><stop offset="1" stop-color="#382126"/></linearGradient>
- <radialGradient id="hide" cx=".35" cy=".27" r=".72"><stop stop-color="#db8e50"/><stop offset=".52" stop-color="#91432e"/><stop offset="1" stop-color="#411e20"/></radialGradient>
+ <radialGradient id="contact" cx=".49" cy=".61" r=".51">
+  <stop stop-color="#181422" stop-opacity=".8"/><stop offset=".6" stop-color="#1b1622" stop-opacity=".52"/><stop offset="1" stop-color="#302334" stop-opacity=".035"/>
+ </radialGradient>
+ <linearGradient id="oak" x2="1" y2=".08">
+  <stop stop-color="#784731"/><stop offset=".13" stop-color="#e4a95c"/><stop offset=".32" stop-color="#ae6837"/><stop offset=".65" stop-color="#70402a"/><stop offset=".74" stop-color="#482727"/><stop offset="1" stop-color="#2a2029"/>
+ </linearGradient>
+ <linearGradient id="brace" x2=".95" y2=".24">
+  <stop stop-color="#743d26"/><stop offset=".21" stop-color="#c68246"/><stop offset=".48" stop-color="#673629"/><stop offset=".7" stop-color="#2f2023"/><stop offset="1" stop-color="#814733"/>
+ </linearGradient>
+ <linearGradient id="rail" x1="0" y1=".15" x2=".04" y2=".86">
+  <stop stop-color="#f0be79"/><stop offset=".2" stop-color="#b07747"/><stop offset=".5" stop-color="#76452f"/><stop offset=".8" stop-color="#512f27"/><stop offset="1" stop-color="#332229"/>
+ </linearGradient>
+ <linearGradient id="iron" x2=".32" y2=".95">
+  <stop stop-color="#735342"/><stop offset=".23" stop-color="#bf9d72"/><stop offset=".37" stop-color="#69504a"/><stop offset=".55" stop-color="#352833"/><stop offset=".89" stop-color="#202032"/><stop offset="1" stop-color="#645451"/>
+ </linearGradient>
+ <linearGradient id="edge" x2=".6" y2=".88">
+  <stop stop-color="#7a462b"/><stop offset=".3" stop-color="#452727"/><stop offset=".62" stop-color="#352128"/><stop offset=".85" stop-color="#171a27"/><stop offset="1" stop-color="#38232b"/>
+ </linearGradient>
+ <linearGradient id="copper" x1=".15" y1=".13" x2=".83" y2=".84">
+  <stop stop-color="#ffe4a0"/><stop offset=".19" stop-color="#e5a159"/><stop offset=".38" stop-color="#a8552b"/><stop offset=".5" stop-color="#ffc372"/><stop offset=".7" stop-color="#b36032"/><stop offset=".89" stop-color="#7a3a22"/><stop offset="1" stop-color="#d39259"/>
+ </linearGradient>
+ <linearGradient id="ivory" x1=".22" y1="0" x2=".64" y2="1">
+  <stop stop-color="#ffebbc"/><stop offset=".4" stop-color="#ffe3ad"/><stop offset=".76" stop-color="#ecc589"/><stop offset="1" stop-color="#bf804a"/>
+ </linearGradient>
+ <radialGradient id="red" cx=".32" cy=".3" r=".78">
+  <stop stop-color="#dc7641"/><stop offset=".36" stop-color="#b7492a"/><stop offset=".74" stop-color="#792f23"/><stop offset="1" stop-color="#431f23"/>
+ </radialGradient>
+ <radialGradient id="bevel" cx=".51" cy=".53" r=".5">
+  <stop offset=".79" stop-color="#411523" stop-opacity="0"/><stop offset=".96" stop-color="#3d1821" stop-opacity=".53"/><stop offset="1" stop-color="#29161b" stop-opacity=".72"/>
+ </radialGradient>
 </defs>
-<path fill="#10212a" opacity=".55" d="M1 103L36 85L86 95L54 109Z"/>
-<g fill="url(#oak)" stroke="#231f27" stroke-width="2">
- <path d="M45 61L72 94L64 99L42 73L23 103L14 99Z"/>
- <path d="M38 10L47 4L51 13L50 95L40 98Z"/>
- <path d="M6 38L84 34L85 43L6 47Z"/>
-</g>
-<path fill="#bd925c" d="M7 39L83 35L80 37L7 42Z"/>
-<path fill="none" stroke="#38232b" stroke-width="4" d="M15 38L16 47M20 38L21 47M71 34L72 44M76 34L77 44M38 72L50 69M39 78L51 75"/>
-<!-- A broad pale binding keeps the padded face legible against the shaded paving. -->
+
+<!-- Опора (45,99). Тёплая грань бруса слева, отражение мостовой в нижних скобах. -->
+<path fill="url(#contact)" d="M1 103L36 85L86 95L54 109Z"/>
+<path fill="url(#brace)" stroke="#28202a" stroke-width="2" d="M45 61L72 94L64 99L42 73L23 103L14 99Z"/>
+<path fill="#382226" d="M18 100L28 88L41 69L42 73L23 102ZM50 71L64 94L70 93L64 98L51 82Z"/>
+<path fill="#f3b563" d="M15 99L38 71L34 78L23 91L19 98ZM50 70L68 90L61 85Z"/>
+<path fill="none" stroke="#6b3926" stroke-width=".75" d="M19 97Q25 88 30 85L35 78M25 92L30 86M53 73L59 83L68 92"/>
+<path fill="url(#iron)" d="M15 98L19 93L25 96L26 98L23 102L15 99ZM60 93L67 89L71 94L64 98Z"/>
+<path fill="#c99557" d="M18 94L19 93L25 96L23 97ZM60 93L67 89L64 92L61 94Z"/>
+<path fill="url(#oak)" stroke="#2d2026" stroke-width="2" d="M38 10L47 4L51 13L50 95L40 98Z"/>
+<path fill="#f3be75" d="M38 10L47 4L48 7L42 10ZM40 83L41 92L42 81Z"/>
+<path fill="#402227" d="M38 64L50 63L50 80L46 87L45 79L40 81ZM44 83L46 89L45 92Z"/>
+<path fill="url(#iron)" d="M40 92L50 90L50 95L40 98Z"/>
+<path fill="#b68e64" d="M40 92L49 90L43 93L40 93Z"/>
+<path fill="url(#rail)" stroke="#30222a" stroke-width="2" d="M6 38L84 34L85 43L6 47Z"/>
+<path fill="#ffcf83" d="M6 38L21 37.5L9 40L6 40ZM74 35L84 34L81 35.5L74 36Z"/>
+<path fill="#3c2020" d="M7 43L16 41L12 41L10 40ZM80 38L84 37L84 42L81 41Z"/>
+<path fill="#a96b41" d="M7 44L13 43L9 45L7 45ZM81 37L84 36L83 40Z"/>
+<!-- Крепления мешка (76,39) и доски (45,85) остаются на брусе. -->
+<path fill="none" stroke="#352124" stroke-width="4" d="M15 38L16 47M20 38L21 47M71 34L72 44M76 34L77 44M38 72L50 69M39 78L51 75"/>
+<path fill="none" stroke="url(#iron)" stroke-width="2.7" d="M15 38L16 47M76 34L77 44"/>
+<path fill="none" stroke="#da9d58" stroke-width="1" d="M14 39L14.6 44M75 35L75.5 39M38.5 71L49 68.5M39.5 77L50.5 74.5"/>
+<path fill="#9c6641" d="M40 73L44 72L49 74L45 75ZM41 79L48 77L44 80Z"/>
+
+<!-- Лицевая плоскость. Два светлых кольца и ромб соосны в (45,40). -->
 <g transform="translate(0 -3)">
-<circle cx="45" cy="43" r="30" fill="#171d28"/>
-<circle cx="45" cy="43" r="26" fill="url(#hide)" stroke="#f6c37c" stroke-width="4"/>
-<path fill="none" stroke="#fff1ba" stroke-width="2" d="M19 43A26 26 0 0 1 53 18"/>
-<circle cx="45" cy="43" r="19" stroke="#461f21" fill="none" stroke-width="3"/>
-<circle cx="45" cy="43" r="14" stroke="#ffdfaa" fill="none" stroke-width="4"/>
-<path fill="#281d21" d="M45 33L54 43L45 53L36 43Z"/>
-<path fill="#ffd478" d="M45 37L50 43L45 49L40 43Z"/>
-<path stroke="#48272a" stroke-width="1.5" d="M21 50L36 45M52 56L61 62M54 31L62 25M36 28L33 24"/>
-<path stroke="#ffd480" stroke-width="2" d="M23 32L29 27M67 37L68 42M26 56L31 61"/>
+ <circle cx="45" cy="43" r="30" fill="url(#edge)"/>
+ <circle cx="45" cy="43" r="28.7" fill="url(#copper)"/>
+ <circle cx="45" cy="43" r="26" fill="url(#red)" stroke="url(#ivory)" stroke-width="4"/>
+ <circle cx="45" cy="43" r="27.4" fill="none" stroke="url(#copper)" stroke-width="1.2"/>
+ <path fill="none" stroke="#fff4c4" stroke-width="1.2" d="M17 43A28 28 0 0 1 50 15.45M65 23.4L67 26M23 60L26 63"/>
+ <path fill="none" stroke="#814225" stroke-width=".7" d="M17.9 46L20 45M27 21.9L28.7 24M56 18L55 20M70 33L67 34M70 53L67 52M55 68L54 66M34 68L35 65M24 59L26 57"/>
+ <!-- Чеканка по краю окантовки. -->
+ <g fill="#73381f" stroke="#ffdb8d" stroke-width=".45">
+  <circle cx="19" cy="43" r="1.05"/><circle cx="71" cy="43" r="1.05"/>
+  <circle cx="45" cy="17" r="1.05"/><circle cx="45" cy="69" r="1.05"/>
+  <circle cx="26.6" cy="24.6" r="1.05"/><circle cx="63.4" cy="24.6" r="1.05"/>
+  <circle cx="26.6" cy="61.4" r="1.05"/><circle cx="63.4" cy="61.4" r="1.05"/>
+ </g>
+ <circle cx="45" cy="43" r="24" fill="url(#bevel)"/>
+ <path fill="none" stroke="#ffc180" stroke-width=".9" d="M22.5 50A23.6 23.6 0 0 0 62 59"/>
+ <circle cx="45" cy="43" r="19" stroke="#542122" fill="none" stroke-width="3"/>
+ <circle cx="45" cy="43" r="14" stroke="#572124" fill="none" stroke-width="5.6"/>
+ <circle cx="45" cy="43" r="14" stroke="url(#ivory)" fill="none" stroke-width="4"/>
+ <!-- Волокна и стыки досок едва проступают сквозь краску. -->
+ <path fill="#4a181d" opacity=".38" d="M28 27L29.1 26L30.7 46L30.5 54L31 62L29.8 61ZM38 21L39 20L40.1 37L40.6 55L41.4 66L40.4 66ZM50 20L50.9 20L52 39L52.9 57L53.2 65L52 65L51.4 46ZM60 25L61 26L62 47L63 58L62.2 58Z"/>
+ <path fill="none" stroke="#ffbd77" stroke-width=".55" opacity=".62" d="M29.6 27L30 36M39.6 22L40 26M41 54L41.9 65M51.4 21L52.2 35M53.2 48L53.6 62M61.6 29L62.8 51M35 32L35 35L36 38M58 42L57 49L58 52"/>
+ <path fill="#511d21" opacity=".65" d="M26 34L26.7 47L25.4 43ZM34 23L36 27L35 26L34 30ZM45 20L46 31L44.9 28ZM56 28L57 37L56 35ZM34 43L36 50L34 48ZM47 54L48 64L46 61ZM66 38L65 49L64 43Z"/>
+ <path fill="#ffe5a0" d="M23 37L25 32L24 36ZM31 39L33 35L32 39ZM40 30L45 28L42 30ZM56 50L59 45L58 49ZM48 64L52 63L50 64Z"/>
+ <path fill="#361a20" d="M45 33L54 43L45 53L36 43Z"/>
+ <path fill="#9d4929" d="M36 43L45 51.5L54 43L45 53Z"/>
+ <path fill="url(#ivory)" d="M45 37L50 43L45 49L40 43Z"/>
+ <path fill="#ffbf59" d="M40 43L45 49L50 43L45 46Z"/>
 </g>
 </svg>

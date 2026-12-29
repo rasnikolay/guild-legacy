@@ -100,7 +100,7 @@ impl<'a> Comparison<'a> {
 
     fn plan(&self, draft: &State) -> Result<Plan, String> {
         let formation = &self.formation;
-        let members = super::members(&self.roster, &draft.inventory, &draft.loadouts, formation)?;
+        let members = super::guild_members(draft, formation)?;
         let plan = Plan::with_scenario(self.scenario.clone(), self.room, 1, formation, members)?
             .with_specializations(super::specialties::choices(draft, formation)?)?
             .with_pairs(super::pairs::choices(draft, formation)?)?
@@ -209,30 +209,45 @@ pub fn view(
 
 // Читаем активированный набор после проверки всей примерки, включая резерв.
 fn describe_choice(row: &mut Value, sets: &loadouts::Loadouts) {
-    use guild_systems::skills::{Passive, Secondary};
-    let selected = sets.selection();
-    let mut automatic = String::from("По готовности · Мощный удар");
-    automatic.push_str(match selected.secondary {
-        Some(Secondary::Sweep) => ", Размах при 2+ врагах",
-        Some(Secondary::BraceHit) => ", Защитный удар по одной цели",
-        Some(Secondary::Cover) => ", Прикрытие при 2+ врагах",
-        Some(Secondary::Sunder) => ", Пробой против одного врага",
-        Some(Secondary::Mend) => ", Лечение при потере от 3 здоровья",
-        None => ", иначе обычный удар",
-    });
+    use guild_systems::skills::Secondary;
+    let slots = sets.selection().slots();
+    let mut active = Vec::new();
+    let mut passives = Vec::new();
+    for code in slots {
+        let name = super::skill_name(code);
+        match code {
+            0 => (),
+            1 => active.push(name.to_owned()),
+            2 | 4 => active.push(format!("{name} при 2+ врагах")),
+            3 => active.push(format!("{name} по одной цели")),
+            5 => active.push(format!("{name} против одного врага")),
+            6 => active.push(format!("{name} при потере от 3 здоровья")),
+            7 => passives.push(format!("{name} · +1 к урону при 2+ врагах")),
+            8 => passives.push(format!("{name} · +5 здоровья")),
+            9 => passives.push(format!(
+                "{name} · при одновременных ударах по герою −1 к остатку каждого"
+            )),
+            10 => passives.push(format!("{name} · +2 к урону против одного врага")),
+            _ => unreachable!(),
+        }
+    }
+    let mut automatic = if active.is_empty() {
+        "Обычный удар".to_owned()
+    } else {
+        format!("По готовности · {}", active.join(", "))
+    };
+    if active.len() == 1 && slots.contains(&1) {
+        automatic.push_str(", иначе обычный удар");
+    }
     automatic.push_str(match sets.reserve() {
         Some(Secondary::Sweep) => ". Резерв 1 раз за зал · Размах при 2+ врагах",
         Some(Secondary::BraceHit) => ". Резерв 1 раз за зал · Защитный удар",
         _ => "",
     });
-    let passive = match selected.passive {
-        Some(Passive::Momentum) => "Напор · +1 к урону при 2+ врагах",
-        Some(Passive::Vigor) => "Стойкость · +5 здоровья",
-        Some(Passive::FormationGuard) => {
-            "Защита строя · при одновременных ударах по герою −1 к остатку каждого"
-        }
-        Some(Passive::Focus) => "Сосредоточение · +2 к урону против одного врага",
-        None => "умение не выбрано",
+    let passive = if passives.is_empty() {
+        "умение не выбрано".to_owned()
+    } else {
+        passives.join(". ")
     };
     row["automatic"] = automatic.into();
     row["passive"] = passive.into();
@@ -415,6 +430,7 @@ mod tests {
         ] {
             let mut set = Loadout::capture(name, s.inventory.equipped(FOUNDER).unwrap());
             set.selection = Selection {
+                belt: None,
                 secondary: Some(a),
                 passive: Some(b),
                 branch: None,
@@ -432,6 +448,26 @@ mod tests {
         .unwrap();
         (s, offer)
     }
+    #[test]
+    fn сравнение_должно_показать_все_выбранные_умения_без_скрытого_первого_удара() {
+        let (s, _) = example();
+        let mut sets = s.loadouts[0].clone();
+        let mut saved = sets.get(Preset::First).clone();
+        saved.selection = saved.selection.with_slots([3, 8, 0, 7, 2]).unwrap();
+        sets.save(Preset::First, saved, &s.inventory).unwrap();
+        sets.activate(Preset::First);
+        let mut row = json!({});
+        describe_choice(&mut row, &sets);
+        assert_eq!(
+            row["automatic"],
+            "По готовности · Защитный удар по одной цели, Размах при 2+ врагах"
+        );
+        assert_eq!(
+            row["passive"],
+            "Стойкость · +5 здоровья. Напор · +1 к урону при 2+ врагах"
+        );
+    }
+
     #[test]
     fn подписи_должны_различать_одинаковые_роли_по_резерву_и_защите() {
         let (mut s, o) = example();
@@ -502,6 +538,7 @@ mod tests {
         s.skills.guild_drill = true;
         s.progress.gain_experience(400).unwrap();
         let selection = Selection {
+            belt: None,
             secondary: Some(Secondary::BraceHit),
             passive: Some(Passive::Vigor),
             branch: None,

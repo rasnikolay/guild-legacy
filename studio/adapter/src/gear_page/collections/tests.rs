@@ -121,11 +121,18 @@ fn check_series(mut s: State, n: u8) -> usize {
     let (dir, mut game) = open(&s);
     let v = request(&mut game, json!({"op":"chapters"}));
     let order =
-        json!({"op":"chapter","key":v["key"],"order":{"kind":"repeat","stage":n,"count":5}});
-    let done = request(&mut game, order.clone());
-    let receipt = &done["receipt"];
-    assert_eq!(receipt["wins"], 5);
-    let actual = receipt["loot"].as_array().unwrap();
+        json!({"op":"chapter","key":v["key"],"order":{"kind":"repeat","stage":n,"count":1}});
+    let mut key = v["key"].clone();
+    let mut actual = Vec::new();
+    for _ in 0..5 {
+        let reply = request(
+            &mut game,
+            json!({"op":"chapter","key":key,"order":order["order"]}),
+        );
+        key = reply["key"].clone();
+        assert_eq!(reply["receipt"]["wins"], 1);
+        actual.extend_from_slice(reply["receipt"]["loot"].as_array().unwrap());
+    }
     let mut expected = Vec::new();
     for _ in 0..5 {
         let reward = s.earn_road_with_loot(stage(n)).unwrap();

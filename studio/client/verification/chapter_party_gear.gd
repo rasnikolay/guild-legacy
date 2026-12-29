@@ -25,14 +25,14 @@ func _prepare() -> bool:
 	if screen.view.copy:
 		if not _press("Action") or not await _page("saves"): return false
 		if not _click(game.get_node("Saves")._confirm) or not await _page("chapters"): return false
+		if screen.world.visible and not _enter_stage(): return false
 	for n in range(10,161,10):
-		if not _press("Action") or not await _page("chapters"): return false
-		if not _check(screen.view.goal==n,"подход к рубежу %d"%n): return false
+		if not await _to_gate(n): return false
 		if not await _train(0,n/10) or not await _train(1,n/10): return false
 		if not await _fight() or not _check(screen.view.cleared==n,"рубеж %d"%n): return false
 		if n==130 and not await _check_loot(): return false
 		if n%40==0:
-			if not _press("Action") or not await _page("chapters"): return false
+			if not await _advance(): return false
 		if n in [120,160]:
 			var id := "2" if n==120 else "3"
 			if not _press("Party"): return false
@@ -44,7 +44,7 @@ func _prepare() -> bool:
 	return _check(screen.view.line.map(func(id): return int(id))==[2,1,3],"выбранный строй "+str(screen.view.line))
 
 func _gate() -> bool:
-	return _click(game.get_node("Home")._entrances.gate) and await _page("chapters")
+	return _click(game.get_node("Home")._entrances.gate) and await _page("chapters") and _enter_stage()
 
 func _check_loot() -> bool:
 	var issued: Dictionary=screen.receipt.duplicate(true)
@@ -152,7 +152,7 @@ func _switch_hero() -> bool:
 	return _press("Close")
 
 func _pause_run() -> bool:
-	if not _press("Back") or not await _page("home"): return false
+	if not await _yard_from_stage(): return false
 	if not _click(game.get_node("Home")._buttons.begin) or not await _page("map"): return false
 	if not _click(game.get_node("Map")._depart) or not await _page("fight"): return false
 	var fight=game.get_node("Fight")
@@ -163,7 +163,7 @@ func _pause_run() -> bool:
 
 func _run() -> void:
 	if not await _prepare(): return
-	if not _press("Chapter4"): return
+	if not _chapter_first(4): return
 	for dims in WINDOWS.slice(0,2):
 		for zoom in [1.0,1.25]:
 			if not await _resize_window(dims,zoom): return

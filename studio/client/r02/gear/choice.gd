@@ -2,8 +2,18 @@ extends Control
 
 # Панель целиком занимает рабочую область. Оба края жеста должны
 # попасть на фон одного окна, а не на кнопку под ним.
+const ItemUI := preload("item_ui.gd")
 const UI := preload("res://r02/insignia/interface.gd")
 const Art := preload("res://r02/gear/art.gd")
+const GearMenu := preload("gear_menu.gd")
+const OPEN_TIME := 0.14
+var _elapsed := OPEN_TIME
+var reduced_motion := false:
+	set(value):
+		reduced_motion = value
+		if value and _elapsed < OPEN_TIME:
+			_opening(OPEN_TIME)
+var _dialog := StyleBoxFlat.new()
 var sheet := Panel.new()
 var heading := Label.new()
 var scroll := ScrollContainer.new()
@@ -18,24 +28,29 @@ var _window_size: Vector2i
 var _zoom: float
 var _invalid := false
 var _moving := false
+var _resizing := false
 var _prefix := ""
 var _typed_at := 0
 
 
 func _ready() -> void:
+	set_process(false)
 	hide()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
 	add_child(sheet)
-	var frame := StyleBoxFlat.new()
-	frame.bg_color = Color("0d222e")
-	frame.border_color = Art.GOLD
-	frame.set_border_width_all(2)
-	frame.set_corner_radius_all(9)
-	sheet.add_theme_stylebox_override("panel",frame)
+	_dialog.bg_color = Color("0d222e")
+	_dialog.border_color = Art.GOLD
+	_dialog.set_border_width_all(1)
+	_dialog.set_corner_radius_all(8)
+	_dialog.corner_radius_top_left = 36
+	_dialog.corner_radius_bottom_right = 36
+	sheet.add_theme_stylebox_override("panel",_dialog)
+	visibility_changed.connect(_mark_source)
 	sheet.add_child(heading)
 	heading.position = Vector2(26,18)
 	UI.label(heading,"title")
+	heading.add_theme_font_override("font",ItemUI.Design.face("title"))
 	sheet.add_child(scroll)
 	scroll.position = Vector2(24,70)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -49,10 +64,34 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("01070ce0"))
+	if not source is GearMenu.Field:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("01070ce0"))
+
+
+func _mark_source() -> void:
+	if not source is GearMenu.Opener: return
+	source.expanded = is_visible_in_tree()
+	_opening(0.0 if source.expanded and not reduced_motion else OPEN_TIME)
+
+
+# Фокус и ввод доступны сразу. Двигается только рисунок шеврона.
+# Скрытие панели синхронно возвращает кнопку и останавливает кадры.
+func _opening(elapsed: float) -> void:
+	_elapsed = minf(elapsed, OPEN_TIME)
+	set_process(_elapsed < OPEN_TIME)
+	var progress := sin(PI * 0.5 * _elapsed / OPEN_TIME)
+	# Подложка с первого кадра заслоняет сетку, строки проявляются мягче.
+	modulate.a = lerpf(0.82,1.0,progress)
+	scroll.modulate.a = lerpf(0.72,1.0,progress)
+	source.arrow_angle = PI * progress if source.expanded else 0.0
+
+
+func _process(delta: float) -> void:
+	_opening(_elapsed + delta)
 
 
 func _open(anchor: Button, title: String, extent: Vector2, accept: Callable, reject: Callable) -> void:
+	if visible: hide()
 	for button in buttons:
 		button.get_parent().remove_child(button)
 		button.queue_free()
@@ -67,15 +106,32 @@ func _open(anchor: Button, title: String, extent: Vector2, accept: Callable, rej
 	_reset_press()
 	_prefix = ""
 	heading.text = title
-	sheet.size = extent
-	sheet.position = (size - extent) / 2
-	scroll.size = extent - Vector2(48,94)
+	var dropdown := source is GearMenu.Field
+	heading.visible = not dropdown
+	sheet.accessibility_name = title if dropdown else ""
+	list.add_theme_constant_override("separation",0 if dropdown else 7)
+	if dropdown:
+		ItemUI.Design.frame_panel(sheet,14)
+		scroll.theme = ItemUI.Design.theme_for()
+		# При смене списка минимум прошлого содержимого может ещё
+		# учитывать полосу прокрутки. Размер задаёт текущее меню.
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	else:
+		sheet.material = null
+		sheet.add_theme_stylebox_override("panel",_dialog)
+		sheet.size = extent
+		sheet.position = (size - extent) / 2
+		scroll.theme = null
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.position = Vector2(24,70)
+		scroll.size = extent - Vector2(48,94)
 	scroll.scroll_vertical = 0
 	show()
+	queue_redraw()
 
 
 func _button(parent: Control, title: String, index: int, primary := false) -> Button:
-	var button := Button.new()
+	var button := ItemUI.Action.new()
 	parent.add_child(button)
 	button.text = title
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
@@ -86,9 +142,59 @@ func _button(parent: Control, title: String, index: int, primary := false) -> Bu
 	return button
 
 
+# Отдельный экземпляр окна для постоянных кнопок подбора. Вложенный
+# список целей открывается поверх него и возвращает фокус к выбору цели.
+func mount_fit(anchor: Button, goal: Button, fit: Button, others: Button) -> void:
+	source = anchor
+	heading.text = "Подбор снаряжения"
+	sheet.size = Vector2(510,328)
+	scroll.hide()
+	var title := ItemUI.Design.label("Цель подбора")
+	sheet.add_child(title)
+	title.position = Vector2(28,92)
+	var note := ItemUI.Design.label("Подбор использует свободные вещи.\nПеред заменой вы увидите список изменений.", "text", Art.SOFT)
+	note.name = "PreviewNote"
+	sheet.add_child(note)
+	note.position = Vector2(28,138)
+	note.size = Vector2(454,64)
+	for button in [goal,fit,others]:
+		button.reparent(sheet,false)
+	goal.position = Vector2(218,76)
+	goal.size = Vector2(264,52)
+	fit.position = Vector2(28,212)
+	fit.size = Vector2(222,52)
+	others.position = Vector2(260,212)
+	others.size = Vector2(222,52)
+	var close := ItemUI.Action.new()
+	sheet.add_child(close)
+	close.text = "Назад"
+	close.position = Vector2(153,272)
+	close.size = Vector2(204,44)
+	close.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	ItemUI.style(close,"plain")
+	close.pressed.connect(finish)
+	buttons.assign([goal,fit,others,close])
+	reposition()
+
+
+func show_fit() -> void:
+	_reset_press()
+	move_to_front()
+	reposition()
+	show()
+	buttons[0].grab_focus()
+
+
 func choose(anchor: Button, title: String, values: Array, current: int, action: Callable) -> void:
 	_open(anchor,title,Vector2(402,mini(610,94+56*values.size())),action,Callable())
 	for i in values.size():
+		if anchor is GearMenu.Field:
+			var option := GearMenu.Option.new(anchor.kind,i,values[i],i == current)
+			list.add_child(option)
+			option.pressed.connect(finish.bind(i))
+			buttons.append(option)
+			if i == 0: list.add_child(GearMenu.separator())
+			continue
 		var button := _button(list,("  ✓   " if i == current else "       ")+values[i],i)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.clip_text = true
@@ -98,6 +204,8 @@ func choose(anchor: Button, title: String, values: Array, current: int, action: 
 		button.accessibility_name = values[i] + (" · выбрано" if i == current else "")
 		if i == current:
 			button.add_theme_color_override("font_color",Art.GOLD)
+	if anchor is GearMenu.Field:
+		reposition()
 	buttons[current].grab_focus()
 	_reveal.call_deferred()
 
@@ -117,7 +225,7 @@ func _reveal() -> void:
 
 func _scrolled(top: float) -> void:
 	if _press != null: _invalid = true
-	if _moving or not is_visible_in_tree() or buttons.is_empty() or buttons[0].get_parent() != list: return
+	if _moving or _resizing or not is_visible_in_tree() or buttons.is_empty() or buttons[0].get_parent() != list: return
 	var owner := get_viewport().gui_get_focus_owner()
 	if not owner is Button or owner not in buttons: return
 	# Колесо и полоса прокрутки могут убрать текущий пункт за край.
@@ -174,7 +282,19 @@ func _reset_press() -> void:
 func reposition() -> void:
 	# Пока мышь нажата, уехавшая строка не становится новым выбором.
 	if _press != null: _invalid = true
+	if source is GearMenu.Field:
+		# При уменьшении высоты строк полоса меняет предел раньше,
+		# чем VBox разложит новые строки. Сохраняем фокус до раскладки.
+		_resizing = true
+		GearMenu.arrange(source,sheet,scroll,buttons)
+		_positioned.call_deferred()
+		return
 	sheet.position = (size - sheet.size) / 2
+
+
+func _positioned() -> void:
+	_resizing = false
+	_reveal()
 
 
 func _at(point: Vector2) -> Button:
@@ -243,7 +363,7 @@ func handle(event: InputEvent) -> void:
 		KEY_END: index = buttons.size()-1
 		KEY_TAB,KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT:
 			var step := -1 if event.keycode in [KEY_LEFT,KEY_UP] or event.shift_pressed else 1
-			if buttons[0].get_parent() == sheet and event.keycode in [KEY_UP,KEY_DOWN]:
+			if scroll.visible and buttons[0].get_parent() == sheet and event.keycode in [KEY_UP,KEY_DOWN]:
 				scroll.scroll_vertical += 48*step
 				return
 			index = posmod(index+step,buttons.size())
@@ -258,6 +378,11 @@ func handle(event: InputEvent) -> void:
 					index = i
 					break
 	if index >= 0:
+		if not scroll.visible:
+			var step := -1 if event.keycode in [KEY_LEFT,KEY_UP,KEY_END] or event.shift_pressed else 1
+			for i in buttons.size():
+				if not buttons[index].disabled: break
+				index = posmod(index+step,buttons.size())
 		buttons[index].grab_focus()
 		if buttons[index].get_parent() == list:
 			_reveal()

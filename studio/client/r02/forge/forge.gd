@@ -20,7 +20,7 @@ const SALVAGE := "salvage"
 const STOCK_KEYS := ["gold", "metal", "alloy"]
 const STOCK_NAMES := ["Золото", "Металл", "Сплав"]
 
-enum State { BROWSE, REVIEW, WAITING, CLOSING }
+enum State { BROWSE, REVIEW, WAITING, CLOSING, REFRESH }
 
 @onready var _room: Interior = $Interior
 @onready var _canvas: Control = $Item/Scroll/Body/Heading/Art
@@ -69,6 +69,7 @@ var _choice := {}
 var _training_key := ""
 var _training_pending := ""
 var _refresh_error := ""
+var _live := {}
 
 
 func _ready() -> void:
@@ -84,12 +85,13 @@ func _ready() -> void:
 		add_child(panel)
 		move_child(panel, 2)
 	add_child(_card)
+	Finish.frame_card(_card)
 	_card.draw.connect(func(): Finish.card(_card, _view))
 	_card.pressed.connect(_read)
 	add_child(_close_info)
 	_close_info.text = "Закрыть"
 	_close_info.pressed.connect(_read)
-	var paper := UI.box(Color("0b1c26fa"), UI.BRONZE)
+	var paper := Finish.curved(UI.box(Color("0b1c26fa"), UI.BRONZE))
 	paper.set_content_margin_all(12)
 	_item.add_theme_stylebox_override("panel", paper)
 	$Item.add_child(_receipt)
@@ -131,6 +133,10 @@ func _ready() -> void:
 	_delay.timeout.connect(_show_wait)
 	visibility_changed.connect(_on_visibility_changed)
 	_message.mouse_filter = Control.MOUSE_FILTER_PASS
+	var confirmation := Finish.curved(UI.box(Color("122933"), UI.RULE))
+	confirmation.content_margin_left = 12
+	confirmation.content_margin_right = 12
+	_message.add_theme_stylebox_override("normal", confirmation)
 	_shield.color = Color("050e14f5")
 	add_child(_shield)
 	_shield.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -182,7 +188,88 @@ func current_mode() -> String:
 	return _mode
 
 
-func present(view: Dictionary) -> void:
+func can_refresh_live() -> bool:
+	# У сравнения и тренировки собственные проверки и маршрут возврата.
+	return (is_visible_in_tree() and not _blade_only and _state not in [State.CLOSING, State.REFRESH]
+			and _training_pending.is_empty() and _training_key.is_empty() and _has_text(_view, "id"))
+
+
+func begin_refresh() -> void:
+	if not can_refresh_live():
+		return
+	_live = {"focus": get_viewport().gui_get_focus_owner(), "review": _state in [State.REVIEW, State.WAITING],
+		"reading": _reading, "item": _item.scroll_vertical, "quote": _forecast.scroll_vertical}
+	if _workshop.visible or _specialties.visible:
+		var sheet = _workshop if _workshop.visible else _specialties
+		var body: RichTextLabel = _workshop._body if _workshop.visible else _specialties._detail
+		_live.sheet = sheet
+		_live.scroll = body.get_v_scroll_bar()
+		_live.offset = _live.scroll.value
+		sheet._pending = true
+		sheet._apply.disabled = true
+		sheet.hide()
+	# Даже если подтверждение уже встало в очередь за расчётом, его ключ
+	# и жест не должны перейти на новую смету. Выход остаётся доступен.
+	_state = State.REFRESH
+	_pending_token = ""
+	_delay.stop()
+	_down = null
+	_reading = false
+	_offer = {}
+	_choice = {}
+	# До ответа оставляем только карточку и адрес возврата. При отказе
+	# смена вкладки тоже не должна восстановить старую цену из _view.
+	var item := {}
+	for field in ["id", "item_id", "name", "details", "slot", "quality", "rank", "color", "property",
+			"hero_id", "owner_id", "owner_label", "return_caption", "workshop_context"]:
+		if _view.has(field):
+			item[field] = _view[field]
+	_view = item
+	_amounts.clear()
+	_stock.accessibility_description = ""
+	_buttons()
+	_status("Обновляем условия…", Details.MUTED)
+
+
+func refresh_live(home: Dictionary, view: Dictionary) -> void:
+	if _state != State.REFRESH or _live.is_empty() or not is_visible_in_tree():
+		return
+	var stock: Variant = view.get("workshop_stock")
+	if (not _has_text(home, "campaign_id") or not _has_text(home, "revision") or not _has_text(home, "hero_id")
+			or home.campaign_id != _view.get("workshop_context", {}).get("campaign_id")
+			or home.hero_id != _view.get("hero_id") or view.get("hero_id") != home.hero_id
+			or view.get("owner_id") != _view.get("owner_id")
+			or view.get("id") != _view.id or view.get("item_id") != _view.id or view.get("rank") != _view.get("rank")
+			or not stock is Dictionary or not stock.has_all(["gold", "metal"])
+			or stock.gold != home.get("gold") or stock.metal != home.get("metal")
+			or view.has("confirmed_token") or view.has("reforge_offer") or view.has("skill_offer")):
+		show_error("Условия изменились. Откройте вещь заново.")
+		return
+	var saved := _live
+	_live = {}
+	var data := view.duplicate()
+	data.mode = _mode
+	data.workshop_context = {"campaign_id": home.campaign_id, "hero_id": home.hero_id, "revision": home.revision}
+	for field in ["return_caption", "owner_label"]:
+		if _view.has(field):
+			data[field] = _view[field]
+	present(data, saved.reading, _looking)
+	_item.scroll_vertical = saved.item
+	_forecast.scroll_vertical = saved.quote
+	if saved.has("sheet"):
+		if saved.sheet == _workshop and _alloy.visible:
+			_workshop.present(_view, _workshop._mode)
+		elif saved.sheet == _specialties and _configure.visible:
+			_specialties.present(_view, false)
+		saved.scroll.value = saved.offset
+	if saved.review:
+		_focus(_review if not _review.disabled else _back)
+	elif is_instance_valid(saved.focus) and saved.focus.is_visible_in_tree() and saved.focus.focus_mode != FOCUS_NONE:
+		if not (saved.focus is Button and saved.focus.disabled):
+			saved.focus.grab_focus()
+
+
+func present(view: Dictionary, reading := false, looking := false) -> void:
 	if not is_node_ready():
 		await ready
 	_blade_only = view.get("from_comparison", false) or view.get("from_find", false)
@@ -202,6 +289,8 @@ func present(view: Dictionary) -> void:
 	var completed_summary: String = _offer["summary"] if success and _mode == SHARPEN else ""
 	var refresh_error := _refresh_error
 	_reset()
+	_reading = reading
+	_looking = looking
 	_view = view.duplicate(true)
 	if not _text_fields(_view, ["name", "details", "quality", "color", "property", "message"]):
 		_view = {}
@@ -247,6 +336,7 @@ func resume_workshop(mode: int) -> void:
 
 
 func show_error(text: String) -> void:
+	_live = {}
 	if _workshop.visible:
 		_workshop.show_error(text)
 		return
@@ -464,6 +554,8 @@ func _buttons() -> void:
 	$Pick.tooltip_text = "Сменить вещь"
 	for node: Control in [$Item, $Forecast, $BottomLine, _desk, _tabs, _card, _sharpen, _salvage, $Pick]:
 		node.visible = not _looking
+	if not _live.is_empty():
+		$Forecast.hide()
 	var alternative: Label = $Item/Scroll/Body.get_node_or_null("AlloyOption") as Label
 	if alternative != null:
 		alternative.visible = browsing
@@ -512,7 +604,7 @@ func _buttons() -> void:
 
 func _link_buttons() -> void:
 	Nav.link([[_back, _alloy, _configure], [_room.bench, _room.smith, _sharpen, _salvage],
-		[_room.farther, _room.center, _room.closer, _room.inspect], [_card, $Pick, _close_info], [_review, _confirm]])
+		[_room.inspect], [_card, $Pick, _close_info], [_review, _confirm]])
 
 
 func _request_training(request: Dictionary) -> void:
@@ -528,11 +620,21 @@ func _open_review() -> void:
 	if _state != State.BROWSE or not _reason.is_empty():
 		return
 	_state = State.REVIEW
+	_forecast.scroll_vertical = 0
 	if _view.has("confirmed_token") or not _choice.is_empty():
 		_render()
 	else:
 		_buttons()
-	_status(_offer["summary"], Details.GOLD)
+	if _mode == SHARPEN:
+		var note: String = _offer.consequence
+		var protection := Art.set_protection(_view, true)
+		if not protection.is_empty():
+			note += "\n" + protection
+		_status(note, Details.GOLD)
+		if not protection.is_empty():
+			_message.tooltip_text = Details.set_impact(_view, true)
+	else:
+		_status(_offer["summary"], Details.GOLD)
 	_focus(_back)
 
 
@@ -560,7 +662,7 @@ func _go_back() -> void:
 	if _reading:
 		_read()
 		return
-	if _looking:
+	if _looking and _state != State.REFRESH:
 		_inspect()
 		return
 	if not _training_pending.is_empty() or _state == State.CLOSING or (_blade_only and _state == State.WAITING):
@@ -587,6 +689,7 @@ func _go_back() -> void:
 func _on_visibility_changed() -> void:
 	_down = null
 	if not is_visible_in_tree():
+		_live = {}
 		_specialties.hide()
 		_workshop.hide()
 	_stop_effect()
@@ -619,6 +722,8 @@ func _input(event: InputEvent) -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus != null and not is_ancestor_of(focus):
 		return
+	if event is InputEventMagnifyGesture:
+		_down = null
 	if event.is_pressed():
 		_stop_effect()
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -632,9 +737,8 @@ func _input(event: InputEvent) -> void:
 		if Nav.move(focus, event.keycode):
 			get_viewport().set_input_as_handled()
 		return
-	if not _reading and event.keycode in [KEY_MINUS, KEY_EQUAL, KEY_PLUS, KEY_0, KEY_HOME] and event.pressed:
+	if event.pressed and _room.zoom_key(event.keycode):
 		get_viewport().set_input_as_handled()
-		_room.zoom(0 if event.keycode in [KEY_0, KEY_HOME] else (-1 if event.keycode == KEY_MINUS else 1))
 		return
 	if not _looking and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN] and event.pressed:
 		if event.shift_pressed and not _reading: _read()
@@ -661,7 +765,7 @@ func _input(event: InputEvent) -> void:
 func _available() -> Array[Button]:
 	var buttons: Array[Button] = []
 	for b: Button in [_back, _sharpen, _salvage, _review, _card, $Pick, _alloy, _configure, _close_info,
-			_room.bench, _room.smith, _room.farther, _room.center, _room.closer, _room.inspect, _confirm]:
+			_room.bench, _room.smith, _room.inspect, _confirm]:
 		if b.is_visible_in_tree() and not b.disabled:
 			buttons.append(b)
 	return buttons
@@ -695,7 +799,7 @@ func _pointer(event: InputEventMouseButton) -> void:
 
 func _status(value: String, tint: Color) -> void:
 	_stop_effect()
-	_message.visible = _state in [State.REVIEW, State.WAITING]
+	_message.visible = _state in [State.REVIEW, State.WAITING, State.REFRESH]
 	_message.text = value
 	_message.tooltip_text = value
 	_message.add_theme_color_override(&"font_color", tint)

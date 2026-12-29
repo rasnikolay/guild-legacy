@@ -2,6 +2,7 @@
 //! показанного этапа. Число побед, время и добыча вычисляются здесь.
 use super::{Command, Page, STALE, Session, State, explain};
 use crate::arena::chapters::{self, fight};
+use guild_systems::formation::Slots;
 use guild_systems::{
     campaign::FOUNDER,
     chapters::{COUNT, Drop, END, INVALID, Road, Stage, capacity},
@@ -13,20 +14,47 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 mod collections;
+pub(super) mod farms;
+mod parties;
 #[cfg(test)]
 mod tests;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub(super) enum Order {
-    Fight { stage: u8 },
-    March { stage: u8 },
-    Repeat { stage: u8, count: u8 },
+    Fight {
+        stage: u8,
+    },
+    Repeat {
+        stage: u8,
+        count: u8,
+    },
+    Deploy {
+        stage: u8,
+        slots: [u64; 5],
+        confirmed: bool,
+    },
+    Farm {
+        stage: u8,
+        slots: [u64; 5],
+        confirmed: bool,
+    },
+    StopFarm {
+        hero: u64,
+    },
     Advance,
-    Train { index: usize },
-    Guard { on: bool },
-    Choose { ids: Vec<u64> },
-    Recruit { id: u64 },
+    Train {
+        index: usize,
+    },
+    Guard {
+        on: bool,
+    },
+    Choose {
+        ids: Vec<u64>,
+    },
+    Recruit {
+        id: u64,
+    },
     Continue,
 }
 
@@ -110,64 +138,58 @@ fn loot_row(item: &Item, stage: Stage, win: u32) -> Value {
     })
 }
 
+/// Ручной бой и минутный расчёт пользуются одной выдачей. Опыт и
+/// владение получают только те герои, которые действительно сражались.
+fn award(
+    next: &mut State,
+    stage: Stage,
+    slots: Slots,
+    reports: Vec<crate::arena::BattleReport>,
+) -> Result<guild_systems::chapters::RoadReward, String> {
+    let reward = next.earn_road_for(stage, slots)?;
+    for report in reports {
+        let set = next
+            .loadouts
+            .iter()
+            .find(|p| p.owner() == report.hero_id)
+            .ok_or(INVALID)?;
+        let h = report.healing;
+        next.skills.credit_chapter(
+            set,
+            report.useful.counts(),
+            report.school_uses,
+            [h.given, h.received, h.uses, h.mastery],
+        )?;
+    }
+    Ok(reward)
+}
+
 fn battle(
     next: &mut State,
     stage: Stage,
-    march: bool,
-    repeats: u8,
+    slots: Slots,
 ) -> Result<(Value, Vec<IssuedItem>), String> {
-    let road = &next.trails.chapters;
-    let first = road.goal() == Some(stage);
-    let count = match (first, march, repeats) {
-        (true, false, 0) => 1,
-        (true, true, 0) if !stage.boss() => 10 - stage.local() % 10,
-        (false, false, 1 | 5) if stage.number() <= road.cleared() => repeats,
-        _ => return Err(INVALID.into()),
-    };
-    let (mut gold, mut xp, mut ticks, mut wins) = (0, 0, 0, 0);
-    let mut last = Value::Null;
+    let first = next.trails.chapters.goal() == Some(stage);
+    let formation = next.road_party(stage, slots)?;
+    let row = chapters::fight_in(next, stage, formation, true)?;
+    let (mut gold, mut xp) = (0, 0);
     let mut loot = Vec::new();
     let mut issued = Vec::new();
-    for i in 0..count {
-        let current = if march {
-            Stage::new(stage.number() + i)?
-        } else {
-            stage
-        };
-        let row = fight(next, current, true)?;
-        ticks += row.ticks;
-        last = row.replay;
-        if !row.won {
-            break;
-        }
-        let reward = next.earn_road_with_loot(current)?;
-        for report in row.reports {
-            let set = next
-                .loadouts
-                .iter()
-                .find(|p| p.owner() == report.hero_id)
-                .ok_or(INVALID)?;
-            let h = report.healing;
-            next.skills.credit_chapter(
-                set,
-                report.useful.counts(),
-                report.school_uses,
-                [h.given, h.received, h.uses, h.mastery],
-            )?;
-        }
-        gold += reward.gold;
-        xp += reward.xp;
+    if row.won {
+        let reward = award(next, stage, slots, row.reports)?;
+        gold = reward.gold;
+        xp = reward.xp;
         for grant in reward.items {
             let item = next.inventory.item(grant.id).ok_or(INVALID)?;
-            let mut row = loot_row(item, current, reward.win);
-            collections::describe(&mut row["item"], grant.source);
-            loot.push(row);
+            let mut item_row = loot_row(item, stage, reward.win);
+            collections::describe(&mut item_row["item"], grant.source);
+            loot.push(item_row);
             issued.push(grant);
         }
-        wins += 1;
     }
     Ok((
-        json!({"from":stage.number(),"first":first,"wins":wins,"gold":gold,"xp":xp,"ticks":ticks,"last":last,"loot":loot}),
+        json!({"from":stage.number(),"first":first,"wins":u8::from(row.won),"gold":gold,"xp":xp,
+            "ticks":row.ticks,"last":row.replay,"loot":loot,"slots":slots.map(|id| id.map_or(0, HeroId::get))}),
         issued,
     ))
 }
@@ -247,11 +269,9 @@ impl Session {
             );
         }
         let gear = s.inventory.equipped(FOUNDER).ok_or(INVALID)?;
-        let stats = guild_systems::stats::stats(gear, &s.progress).for_chapter(
-            s.progress.level(),
-            r.lessons,
-            r.guard,
-        );
+        let stats = guild_systems::stats::stats(gear, &s.progress)
+            .with_guild(s.circle.bonuses(FOUNDER))
+            .for_chapter(s.progress.level(), r.lessons, r.guard);
         let bonus = s
             .loadouts
             .iter()
@@ -261,9 +281,11 @@ impl Session {
             .health_bonus();
         let selected = roster.hero(self.selected_hero).map_err(|_| INVALID)?;
         let equipped = s.inventory.equipped(self.selected_hero).ok_or(INVALID)?;
-        let current = guild_systems::stats::stats(equipped, &selected.progress);
+        let current = guild_systems::stats::stats(equipped, &selected.progress)
+            .with_guild(s.circle.bonuses(self.selected_hero));
         let view = json!({
             "collection":crate::gear_page::collections::view(self.selected_hero, &current, r),
+            "heroes":parties::heroes(s)?, "limits": (1..=COUNT).map(capacity).collect::<Vec<_>>(),
             "key":self.prefix, "chapter":r.entered, "cleared":r.cleared(),
             "goal":r.goal().map_or(0,Stage::number),
             "regions":chapters::REGION, "places":chapters::SITES, "entries":entries,
@@ -286,6 +308,7 @@ impl Session {
             return self.preview_continuation();
         }
         let mut next = self.live.snapshot(&self.state)?;
+        let mut recalled = false;
         let (mut receipt, mut issued) = (Value::Null, Vec::new());
         match order {
             Continue => return Err(STALE.into()),
@@ -323,18 +346,56 @@ impl Session {
                 self.chapter_loot.clear();
                 return self.chapters(Value::Null);
             }
-            Fight { stage } => (receipt, issued) = battle(&mut next, Stage::new(stage)?, false, 0)?,
-            March { stage } => (receipt, issued) = battle(&mut next, Stage::new(stage)?, true, 0)?,
-            Repeat { stage, count } => {
-                if count == 0 {
+            Fight { stage } | Repeat { stage, count: 1 } => {
+                let stage = Stage::new(stage)?;
+                if matches!(order, Fight { .. }) != (next.trails.chapters.goal() == Some(stage)) {
                     return Err(INVALID.into());
                 }
-                (receipt, issued) = battle(&mut next, Stage::new(stage)?, false, count)?
+                let slots = next.road_formation(stage)?.slots();
+                (receipt, issued) = battle(&mut next, stage, slots)?;
+            }
+            Repeat { .. } => return Err(INVALID.into()),
+            Deploy {
+                stage,
+                slots,
+                confirmed,
+            }
+            | Farm {
+                stage,
+                slots,
+                confirmed,
+            } => {
+                let farm = matches!(order, Farm { .. });
+                let stage = Stage::new(stage)?;
+                if !next.trails.chapters.permits(stage)
+                    || farm && stage.number() > next.trails.chapters.cleared()
+                {
+                    return Err(INVALID.into());
+                }
+                let now = super::runs::away::now()?;
+                let slots = parties::prepare(&mut next, slots, confirmed, now)?;
+                recalled = confirmed;
+                // Состав проверяется после отзыва, но до единственной записи.
+                next.road_party(stage, slots)?;
+                if farm {
+                    farms::start(&mut next, stage, slots, farms::clock_ms()?)?;
+                } else {
+                    (receipt, issued) = battle(&mut next, stage, slots)?;
+                }
+            }
+            StopFarm { hero } => {
+                farms::stop(&mut next, HeroId::new(hero).ok_or(INVALID)?)?;
             }
         }
-        if self.state.trails.chapters != next.trails.chapters {
+        // При поражении отзыв всё равно состоялся. Без отзыва ошибочная
+        // попытка и пустое обновление не меняют ревизию.
+        if recalled || self.state.trails.chapters != next.trails.chapters {
             next.finish_road_change().map_err(explain)?;
+            let active = recalled.then(|| super::runs::ids(&self.state));
             self.persist(next)?;
+            if let Some(ids) = active {
+                self.live.forget_departed(&ids, &self.state);
+            }
         }
         // Только подтверждённая выдача разрешает переход к сравнению.
         self.chapter_loot = issued;

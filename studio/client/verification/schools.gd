@@ -36,6 +36,7 @@ func _exercise() -> void:
 	_training_geometry()
 	_cycle()
 	await _caption(first)
+	await _refresh_circle()
 	await _locked()
 	if _failed or _request("home").is_empty() or not _victory(): return
 	var ready := _request("progress")
@@ -100,6 +101,9 @@ func _caption(first: Dictionary) -> void:
 	_click(_screen._lesson._schools)
 	await _settle()
 	var panel = _screen._schools
+	_layout()
+	_click(panel._circle.enter)
+	await _settle()
 	_check(panel._name.text == "Спутник 2" and panel._level.text == "Уровень " + sample.view.hero_level
 			and panel._name.is_visible_in_tree() and panel._level.is_visible_in_tree()
 			and _fits(panel._name) and _fits(panel._level)
@@ -113,7 +117,27 @@ func _caption(first: Dictionary) -> void:
 	_check(root.gui_get_hovered_control() == panel._name and not root.get_embedded_subwindows().is_empty(),
 		"При наведении на имя должна появляться полная подпись")
 	_tap(KEY_ESCAPE)
+	_tap(KEY_ESCAPE)
 	_present(first)
+	await _settle()
+
+
+func _refresh_circle() -> void:
+	var panel = _screen._schools
+	_click(_screen._lesson._schools)
+	_tap(KEY_RIGHT)
+	var school: String = panel.selected
+	panel._circle.enter.grab_focus()
+	_screen.begin_refresh()
+	_check(not _screen.shortcut_available() and panel._circle.enter.disabled, "Переходы должны ждать чтения")
+	var reply := _request("progress")
+	if reply.is_empty(): return
+	_screen.refresh_live(reply.home, reply.view)
+	await _settle()
+	_check(not panel.detailed and panel.selected == school and panel._flags[1].button_pressed
+			and panel._circle.enter.has_focus() and not panel._circle.enter.disabled,
+			"Чтение должно сохранить героя, печать и фокус в центре круга")
+	_tap(KEY_ESCAPE)
 	await _settle()
 
 
@@ -157,16 +181,26 @@ func _locked() -> void:
 	var lesson = _screen._lesson
 	var book = _screen._skills
 	var panel = _screen._schools
+	_check(_screen.shortcut_available(), "Обычное развитие должно разрешать переход")
 	_click(lesson._schools)
 	await _settle()
 	if not _check(panel.visible and panel.selected == "training" and panel._flags[0].has_focus(),
 			"Вход до первой победы с фокусом на первой школе"): return
 	var action: Dictionary = lesson._actions.training
+	_check(panel._circle.reason.text == action.reason and panel._circle.enter.text == "Как открыть" and not panel.detailed and _screen.shortcut_available(),
+		"Круг должен показывать условие без открытия книги")
+	_tap(KEY_LEFT)
+	_check(panel._flags[-1].has_focus(), "Стрелка влево должна обходить круг")
+	_tap(KEY_RIGHT)
+	_tap(KEY_ENTER)
+	await _settle()
+	_check(panel.detailed and not _screen.shortcut_available(), "Enter должен открыть знамёна и оставить выход по уровням")
 	_check(not action.available and not action.reason.is_empty() and panel._detail.text.contains(action.reason)
 		and panel._price.text.contains("5 золота") and panel._price.text.contains("2 металла"),
 		"До победы должны быть видны причина отказа и цена")
 	_click(panel._open)
 	await _settle()
+	_check(not _screen.shortcut_available(), "Из карточки нельзя уйти прямым переходом")
 	_check(book.visible and book.selected == "training" and book._preview.disabled,
 		"Ссылка должна вести к условию без возможности оплаты")
 	_book_geometry()
@@ -177,15 +211,14 @@ func _locked() -> void:
 	var move: Dictionary = lesson._actions.sweep
 	_check(panel._detail.text.contains(move.effect) and panel._detail.text.contains(move.condition)
 		and panel._price.text == "Бесплатно", "Наведение должно объяснить именно этот приём")
-	_hover(panel._flags[0])
-	_check(panel._title.text == action.title and panel._price.text.contains("5 золота"),
+	_hover(panel._rows[0])
+	_check(panel._title.text == "Как открыть" and panel._price.text.contains("5 золота"),
 		"После наведения должна вернуться цена выбранной строки")
-	panel._flags[0].grab_focus()
-	_tap(KEY_DOWN)
+	panel._rows[0].grab_focus()
 	_tap(KEY_DOWN)
 	_check(panel._rows[1].has_focus() and panel.selected == "sweep" and panel._detail.text.contains(move.effect)
-		and panel._price.text == "Бесплатно", "Две стрелки вниз должны показать приём без оплаты")
-	_tap(KEY_RIGHT)
+		and panel._price.text == "Бесплатно", "Стрелка вниз должна показать приём без оплаты")
+	_tap(KEY_DOWN)
 	_tap(KEY_ENTER)
 	await _settle()
 	_check(book.visible and book.selected == "sweep" and book._preview.disabled, "Из фокуса должен открыться нужный приём")
@@ -199,6 +232,8 @@ func _locked() -> void:
 		"Переход в полную книгу должен вернуть исходный холст без оплаты")
 	await _hover_back()
 	_tap(KEY_ESCAPE)
+	_check(not panel.detailed and panel._flags[0].has_focus(), "Esc должен вернуть фокус на печать")
+	_tap(KEY_ESCAPE)
 	await _settle()
 	_check(lesson._schools.has_focus() and _selection.is_empty(), "Возврат из школ без запроса")
 
@@ -207,12 +242,12 @@ func _layout() -> void:
 	var panel = _screen._schools
 	var window := Rect2(Vector2.ZERO, root.size).grow(0.5)
 	var boxes: Array[Rect2] = []
-	for b in panel._flags + panel._rows + [panel._open, panel._back, panel._detail]:
+	for b in panel._flags + panel._rows + panel._heroes + [panel._circle.enter, panel._open, panel._back, panel._detail]:
 		if not b.is_visible_in_tree(): continue
 		var rect: Rect2 = root.get_final_transform() * b.get_global_rect()
-		_check(window.encloses(rect.grow(4)) and rect.size.y >= 39.9, "Поля и размер кнопки " + b.name)
+		_check(window.encloses(rect.grow(4)) and rect.size.y >= 39.9, "Поля и размер кнопки " + str([b.name,rect]))
 		for other in boxes:
-			_check(not rect.grow(7.9).intersects(other), "Кнопки должны оставлять место для фокуса " + b.name)
+			_check(not rect.grow(7.9).intersects(other), "Кнопки должны оставлять место для фокуса " + str([b.name,rect,other]))
 		boxes.append(rect)
 		for child in b.get_children():
 			if child is Label:
@@ -221,7 +256,16 @@ func _layout() -> void:
 					"Высота подписи " + child.text)
 				if child.autowrap_mode == TextServer.AUTOWRAP_OFF:
 					_check(_fits(child), "Ширина подписи " + child.text)
-	for label in [panel._title, panel._price, panel._heading]:
+	for label in [panel._title, panel._price, panel._heading, panel._circle.title, panel._level,
+			panel._count, panel._role, panel._stats, panel._circle.reason, panel._name, panel._balance]:
+		if not label.is_visible_in_tree(): continue
+		var area: Rect2 = root.get_final_transform() * label.get_global_rect()
+		_check(window.encloses(area) and label.get_visible_line_count() >= label.get_line_count(),
+				"Подпись должна помещаться на экран " + label.text)
+		for other in boxes:
+			_check(not other.grow(-0.2).intersects(area), "Подпись должна быть свободна " + str([label.text,area,other]))
+		boxes.append(area)
+		if label == panel._circle.reason: continue
 		_check(_fits(label), "Заголовок и цена должны читаться целиком " + label.text)
 
 
@@ -250,16 +294,26 @@ func _matrix() -> void:
 					and hero.text == "Школы", "Лист героя должен открывать его школы"): return
 			_layout()
 			for i in panel._groups.size():
-				_click(panel._flags[i])
+				panel._flags[i].grab_focus()
 				await process_frame
 				_layout()
 				var group: Dictionary = panel._groups[i]
 				_check(panel.selected == group.study and panel._flags[i].button_pressed, "Школа открывает свои условия")
+				_click(panel._circle.enter)
+				await process_frame
+				_layout()
+				_check(panel.detailed and panel._portrait.texture != null and panel._rows[0].has_focus(),
+						"Из центра круга должны открыться портрет и знамёна выбранной школы")
 				for k in group.ids.size():
 					_click(panel._rows[k])
 					var row: Dictionary = panel._actions[group.ids[k]]
-					_check(panel.selected == row.id and panel._title.text == row.title and panel._detail.text.contains(row.effect)
-							and panel._rows[k].get_child(0).texture != null, "Умение, значок и эффект из одной строки")
+					var title_ok: bool = panel._rows[0].text == group.title if k == 0 else panel._title.text == row.title
+					var icon = panel._rows[0].get_child(0) if k == 0 else panel._mark
+					_check(panel.selected == row.id and title_ok and panel._detail.text.contains(row.effect)
+							and icon.is_visible_in_tree() and icon.texture != null, "Умение, значок и эффект из одной строки")
+					_layout()
+				_tap(KEY_ESCAPE)
+				_check(panel._flags[i].has_focus() and not panel.detailed, "Возврат к той же печати")
 			_click(panel._flags[0])
 			_click(panel._rows[2])
 			var school_canvas := root.content_scale_size
@@ -277,6 +331,9 @@ func _matrix() -> void:
 				_tap(KEY_ESCAPE)
 			await _settle()
 			_check(panel._rows[2].has_focus() and panel.selected == "brace_hit", "Фокус на том же приёме")
+			_click(panel._back)
+			await _settle()
+			_check(panel._flags[0].has_focus(), "Кнопка возврата должна вести к кругу")
 			_click(panel._back)
 			await _settle()
 			_check(hero.has_focus() and root.content_scale_factor == zoom, "Восстановление листа героя")
@@ -302,6 +359,7 @@ func _mismatch() -> void:
 	var panel = _screen._schools
 	var book = _screen._skills
 	_click(_screen._lesson._schools)
+	_click(panel._circle.enter)
 	_click(panel._open)
 	await _settle()
 	_click(book._preview)
@@ -320,6 +378,7 @@ func _mismatch() -> void:
 		"Неверная цена не должна менять казну")
 	_tap(KEY_ESCAPE)
 	_tap(KEY_ESCAPE)
+	_tap(KEY_ESCAPE)
 	await _settle()
 
 
@@ -332,7 +391,9 @@ func _opening() -> void:
 	_click(lesson._schools)
 	await _settle()
 	_tap(KEY_DOWN)
-	_check(panel._rows[0].has_focus(), "Вниз ведёт к условиям изучения")
+	_check(panel._circle.enter.has_focus(), "Вниз ведёт к центру круга")
+	_tap(KEY_ENTER)
+	_check(panel._rows[0].has_focus(), "Открытие школы должно показать условия изучения")
 	_tap(KEY_RIGHT)
 	_tap(KEY_ENTER)
 	await _settle()
@@ -351,6 +412,7 @@ func _opening() -> void:
 				and book._preview.has_focus(), "Фокус отмены и полная цена должны пережить смену масштаба")
 	root.size = WINDOWS[0]
 	await _settle()
+	_check(not _screen.shortcut_available(), "Из подтверждения нельзя уйти прямым переходом")
 	_check(preview.home.gold == "5" and preview.home.metal == "2" and book._preview.has_focus()
 		and book._commit.text == "Открыть первые умения", "Проверка цены без списания с фокусом на отмене")
 	_tap(KEY_ESCAPE)
@@ -376,6 +438,7 @@ func _opening() -> void:
 	_check(panel.visible and panel._price.text == "Открыто для гильдии" and panel._rows[0].has_focus(),
 		"После оплаты в школах видно изученное действие")
 	_tap(KEY_ESCAPE)
+	_tap(KEY_ESCAPE)
 	_check(lesson._training and lesson._schools.has_focus(), "Возврат к открытым умениям")
 	_click(lesson._cards[1])
 	_click(lesson._schools)
@@ -389,6 +452,7 @@ func _equip(id: String, slot: String) -> void:
 	var book = _screen._skills
 	_click(_screen._lesson._schools)
 	await _settle()
+	_click(panel._circle.enter)
 	var index: int = panel._groups[0].ids.find(id)
 	_click(panel._rows[index])
 	_click(panel._open)
@@ -413,5 +477,6 @@ func _equip(id: String, slot: String) -> void:
 	await _settle()
 	_check(panel.selected == id and panel._rows[index].has_focus()
 			and panel._current.text.contains(panel._actions[id].title), "В школах видно применённое умение героя")
+	_tap(KEY_ESCAPE)
 	_tap(KEY_ESCAPE)
 	_check(_screen._lesson._schools.has_focus(), "Возврат к прежнему входу")

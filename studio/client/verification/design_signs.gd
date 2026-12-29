@@ -101,8 +101,8 @@ func _caption(b: Button, op: String) -> void:
 	_expect(board.plate.encloses(board.icon) and board.plate.encloses(label)
 			and not board.icon.intersects(label.grow(1)),
 		"signboard.gd · проверьте поля и перенос знака над строкой · " + op)
-	_expect(b.text in b.accessibility_name and not b.tooltip_text.is_empty(),
-		"entrances.gd · сохраните полную подпись для озвучивания · " + op)
+	_expect(b.text == b.accessibility_name and not b.accessibility_description.is_empty() and b.tooltip_text.is_empty(),
+		"entrances.gd · подробности для озвучивания без повторной подсказки · " + op)
 
 
 func _camera() -> void:

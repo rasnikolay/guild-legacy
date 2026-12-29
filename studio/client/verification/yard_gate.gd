@@ -22,19 +22,19 @@ func _arch(home: Control, page: Control) -> bool:
 
 func _tools(home: Control) -> bool:
 	_tap(_pixel(home._settings))
-	if not _check(game._settings.visible, "настройки слева от арки"): return false
+	if not _check(game._settings.visible, "настройки над двором"): return false
 	_key(KEY_ESCAPE)
 	await process_frame
-	_tap(_pixel(home._zoom_up))
+	_key(KEY_PLUS)
 	if not _check(is_equal_approx(home._target_zoom, 1.1), "плюс должен приближать двор"): return false
-	for i in 9: _tap(_pixel(home._zoom_up))
+	for i in 9: _key(KEY_PLUS)
 	if not await _wait_for_camera() or not _check(home._zoom == 2, "увеличение до 200%"): return false
 	_tap(_pixel(home._place))
-	if not _check(home._side == 1, "смена вида справа от арки"): return false
+	if not _check(home._side == 1, "смена вида"): return false
 	_tap(_pixel(home._place))
-	_tap(_pixel(home._zoom_down))
+	_key(KEY_MINUS)
 	if not _check(is_equal_approx(home._target_zoom, 1.9), "минус должен отдалять двор"): return false
-	_tap(_pixel(home._zoom_reset))
+	_key(KEY_HOME)
 	if not await _wait_for_camera(): return false
 	return _check(home._zoom == 1.0 and home._side == 0, "вернуться к 100%")
 

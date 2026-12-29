@@ -111,6 +111,8 @@ func _run() -> void:
 		for factor: float in [1.0,1.25]:
 			root.content_scale_factor = factor
 			for i in 4: await process_frame
+			_tap(_pixel(home._menu))
+			if not _check(bar.is_visible_in_tree(), "полоса запасов должна открыться из меню"): return
 			if not _bounds(bar, dims): return
 			if not _check(bar.guard_count.text == "В карауле 0" and not bar.rates.gold.visible,
 					"на новом дворе должны быть видны данные караула без пустого потока"): return
@@ -126,7 +128,9 @@ func _run() -> void:
 					"нажатие должно открыть точное число"): return
 			_key(KEY_ESCAPE)
 			if not _check(bar.cells.gold.has_focus(), "фокус должен вернуться к ресурсу"): return
+			_key(KEY_ESCAPE)
 			if not await _store(home): return
+	_tap(_pixel(home._menu))
 	if not _inputs(home) or not await _gallery(): return
 	print("RESOURCE_STRIP_OK")
 	quit(0)

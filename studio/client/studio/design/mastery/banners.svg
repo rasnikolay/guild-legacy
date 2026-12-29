@@ -1,0 +1,233 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1664" height="1160" viewBox="0 0 832 580">
+<defs>
+<linearGradient id="gold" x2=".3" y2="1">
+<stop stop-color="#fffad4"/>
+<stop offset=".26" stop-color="#d6a553"/>
+<stop offset=".48" stop-color="#875432"/>
+<stop offset=".65" stop-color="#ffe7a4"/>
+<stop offset="1" stop-color="#a56c38"/>
+</linearGradient>
+<linearGradient id="silver" x2=".2" y2="1">
+<stop stop-color="#fff"/>
+<stop offset=".5" stop-color="#91a2ae"/>
+<stop offset="1" stop-color="#55646f"/>
+</linearGradient>
+<linearGradient id="gem" x2=".15" y2="1">
+<stop stop-color="#fff"/>
+<stop offset=".35" stop-color="#ffefc4"/>
+<stop offset="1" stop-color="#ffefc4" stop-opacity=".48"/>
+</linearGradient>
+<path id="ray" d="M0 -12L2 -2L9 0L2 2L0 12L-2 2L-9 0L-2 -2Z"/>
+<path id="star" d="M0 -14L3.2 -5L12.9 -4.4L5.5 2L8.3 11.6L0 6L-8.3 11.6L-5.5 2L-12.9 -4.4L-3.2 -5Z"/>
+<path id="shield" d="M0 -24Q10 -17 22 -17L19 4Q17 18 0 27Q-17 18 -19 4L-22 -17Q-10 -17 0 -24Z"/>
+<g id="blade">
+<path fill="url(#silver)" stroke="#fffae4" d="M-5 9L-4 -21L0 -31L4 -21L5 9Z"/>
+<path fill="#294462" d="M0 -26L3 -20L3 7L0 6Z"/>
+<path fill="url(#gold)" d="M-15 13L-13 6L-4 8L0 5L4 8L13 6L15 13L4 12L2 21L5 25L0 31L-5 25L-2 21L-4 12Z"/>
+<path fill="#ffefc4" d="M0 7L4 10L0 15L-4 10Z"/>
+</g>
+<g id="wings">
+<path d="M-9 -5Q-28 -7 -42 -26Q-41 -16 -32 -9L-39 -13Q-35 -5 -24 -2L-33 -3Q-27 4 -19 4L-25 6L-10 10Z" fill="url(#gold)" stroke="#ffd98b" stroke-width=".6"/>
+<path d="M-37 -19L-14 -3M-34 -8L-13 0M-28 0L-12 3" fill="none" stroke="#432a17" stroke-width="1"/>
+</g>
+<path id="diamond" d="M0 -9L7 0L0 9L-7 0Z" fill="url(#gold)" stroke="#fff1bc"/>
+</defs>
+<g transform="translate(104 484) scale(1.6)">
+<use xlink:href="#wings"/>
+<use xlink:href="#wings" transform="scale(-1 1)"/>
+<use xlink:href="#shield" transform="scale(1.23 1.35)" stroke="url(#gold)" fill="#232834" stroke-width="2"/>
+<use xlink:href="#shield" fill="#121828" stroke="#ca9953"/>
+<use xlink:href="#blade"/>
+<path d="M-16 -23L-20 -36L-10 -30L0 -43L10 -30L20 -36L16 -23L0 -28Z" fill="url(#gold)"/>
+</g>
+<g transform="translate(2 2) scale(1)">
+<defs>
+<linearGradient id="clothduel">
+<stop stop-color="#0a1e2b"/>
+<stop offset=".13" stop-color="#166171"/>
+<stop offset=".24" stop-color="#0a1e2b"/>
+<stop offset=".52" stop-color="#166171"/>
+<stop offset=".76" stop-color="#0a1e2b"/>
+<stop offset=".87" stop-color="#166171"/>
+<stop offset="1" stop-color="#0a1e2b"/>
+</linearGradient>
+</defs>
+<path d="M8 4H196V140L102 190L8 140Z" fill="url(#clothduel)" stroke="url(#gold)" stroke-width="1.7"/>
+<path d="M18 7V137L102 181L186 137V7" fill="none" stroke="#fcdc9b" opacity=".65"/>
+<path d="M22 7V133L102 174L182 133V7" fill="none" stroke="#fcdc9b" opacity=".5" stroke-dasharray="2 4"/>
+<path d="M30 7L42 61L54 7M150 7L162 61L174 7" fill="none" stroke="#77e6ec" opacity=".37"/>
+<path d="M2 5H202" stroke="url(#gold)" stroke-width="7"/>
+<g fill="#ffefc4">
+<use xlink:href="#diamond" transform="translate(12 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(57 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(102 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(147 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(192 5) scale(.6)"/>
+</g>
+</g>
+<g transform="translate(104 292) scale(1.6)">
+<path transform="rotate(0)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(45)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(90)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(135)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(180)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(225)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(270)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(315)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<circle r="45" fill="#0a1e2b" stroke="url(#gold)" stroke-width="3"/>
+<circle r="41" fill="none" stroke="#77e6ec" stroke-dasharray="1 4"/>
+<circle r="37" fill="#166171" stroke="url(#gold)" stroke-width="3"/>
+<circle r="34" fill="#0a1e2b" fill-opacity=".56"/>
+<path d="M-34 0Q0 -17 34 0A34 34 0 0 0 -34 0" fill="#fff" opacity=".09"/>
+<g>
+<use xlink:href="#blade" transform="rotate(40)"/>
+<use xlink:href="#blade" transform="rotate(-40)"/>
+<path fill="url(#gold)" d="M-20 1L0 -14L20 1L0 17Z"/>
+<path fill="#502026" d="M-15 1L0 -10L15 1L0 12Z"/>
+<use xlink:href="#ray" fill="#77e6ec"/>
+</g>
+</g>
+<g transform="translate(210 2) scale(1)">
+<defs>
+<linearGradient id="clothguard">
+<stop stop-color="#371d18"/>
+<stop offset=".13" stop-color="#8e5226"/>
+<stop offset=".24" stop-color="#371d18"/>
+<stop offset=".52" stop-color="#8e5226"/>
+<stop offset=".76" stop-color="#371d18"/>
+<stop offset=".87" stop-color="#8e5226"/>
+<stop offset="1" stop-color="#371d18"/>
+</linearGradient>
+</defs>
+<path d="M8 4H196V140L102 190L8 140Z" fill="url(#clothguard)" stroke="url(#gold)" stroke-width="1.7"/>
+<path d="M18 7V137L102 181L186 137V7" fill="none" stroke="#fcdc9b" opacity=".65"/>
+<path d="M22 7V133L102 174L182 133V7" fill="none" stroke="#fcdc9b" opacity=".5" stroke-dasharray="2 4"/>
+<path d="M30 7L42 61L54 7M150 7L162 61L174 7" fill="none" stroke="#ffcb78" opacity=".37"/>
+<path d="M2 5H202" stroke="url(#gold)" stroke-width="7"/>
+<g fill="#ffefc4">
+<use xlink:href="#diamond" transform="translate(12 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(57 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(102 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(147 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(192 5) scale(.6)"/>
+</g>
+</g>
+<g transform="translate(312 292) scale(1.6)">
+<path transform="rotate(0)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(45)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(90)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(135)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(180)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(225)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(270)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(315)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<circle r="45" fill="#371d18" stroke="url(#gold)" stroke-width="3"/>
+<circle r="41" fill="none" stroke="#ffcb78" stroke-dasharray="1 4"/>
+<circle r="37" fill="#8e5226" stroke="url(#gold)" stroke-width="3"/>
+<circle r="34" fill="#371d18" fill-opacity=".56"/>
+<path d="M-34 0Q0 -17 34 0A34 34 0 0 0 -34 0" fill="#fff" opacity=".09"/>
+<g>
+<use xlink:href="#wings" transform="scale(.82)"/>
+<use xlink:href="#wings" transform="scale(-.82 .82)"/>
+<use xlink:href="#shield" stroke="url(#gold)" fill="#112431" stroke-width="2"/>
+<path d="M-13 9V-12H-6V-6H-3V-17H3V-6H6V-12H13V9L4 16V4Q0 -2 -4 4V16Z" fill="url(#gem)"/>
+<path d="M-11 0H11" stroke="url(#gold)" stroke-width="3"/>
+</g>
+</g>
+<g transform="translate(418 2) scale(1)">
+<defs>
+<linearGradient id="clothrage">
+<stop stop-color="#371120"/>
+<stop offset=".13" stop-color="#8d2834"/>
+<stop offset=".24" stop-color="#371120"/>
+<stop offset=".52" stop-color="#8d2834"/>
+<stop offset=".76" stop-color="#371120"/>
+<stop offset=".87" stop-color="#8d2834"/>
+<stop offset="1" stop-color="#371120"/>
+</linearGradient>
+</defs>
+<path d="M8 4H196V140L102 190L8 140Z" fill="url(#clothrage)" stroke="url(#gold)" stroke-width="1.7"/>
+<path d="M18 7V137L102 181L186 137V7" fill="none" stroke="#fcdc9b" opacity=".65"/>
+<path d="M22 7V133L102 174L182 133V7" fill="none" stroke="#fcdc9b" opacity=".5" stroke-dasharray="2 4"/>
+<path d="M30 7L42 61L54 7M150 7L162 61L174 7" fill="none" stroke="#ff8577" opacity=".37"/>
+<path d="M2 5H202" stroke="url(#gold)" stroke-width="7"/>
+<g fill="#ffefc4">
+<use xlink:href="#diamond" transform="translate(12 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(57 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(102 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(147 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(192 5) scale(.6)"/>
+</g>
+</g>
+<g transform="translate(520 292) scale(1.6)">
+<path transform="rotate(0)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(45)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(90)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(135)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(180)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(225)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(270)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(315)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<circle r="45" fill="#371120" stroke="url(#gold)" stroke-width="3"/>
+<circle r="41" fill="none" stroke="#ff8577" stroke-dasharray="1 4"/>
+<circle r="37" fill="#8d2834" stroke="url(#gold)" stroke-width="3"/>
+<circle r="34" fill="#371120" fill-opacity=".56"/>
+<path d="M-34 0Q0 -17 34 0A34 34 0 0 0 -34 0" fill="#fff" opacity=".09"/>
+<g>
+<g transform="rotate(-36)">
+<path d="M-3 -25H3V27L0 31L-3 27Z" fill="url(#gold)"/>
+<path d="M-5 -19L-22 -26Q-33 -13 -25 6L-8 -7H8L25 6Q33 -13 22 -26L5 -19Z" fill="url(#silver)" stroke="#fff5d5"/>
+<path d="M-20 -21L-4 -15H4L20 -21L22 -3L7 -12H-7L-22 -3Z" fill="#8a1b29"/>
+<path d="M0 -26L8 -14L0 -2L-8 -14Z" fill="url(#gold)"/>
+</g>
+<use xlink:href="#ray" x="-14" y="12" fill="#ff8577"/>
+</g>
+</g>
+<g transform="translate(626 2) scale(1)">
+<defs>
+<linearGradient id="clothbastion">
+<stop stop-color="#1b1736"/>
+<stop offset=".13" stop-color="#593e7c"/>
+<stop offset=".24" stop-color="#1b1736"/>
+<stop offset=".52" stop-color="#593e7c"/>
+<stop offset=".76" stop-color="#1b1736"/>
+<stop offset=".87" stop-color="#593e7c"/>
+<stop offset="1" stop-color="#1b1736"/>
+</linearGradient>
+</defs>
+<path d="M8 4H196V140L102 190L8 140Z" fill="url(#clothbastion)" stroke="url(#gold)" stroke-width="1.7"/>
+<path d="M18 7V137L102 181L186 137V7" fill="none" stroke="#fcdc9b" opacity=".65"/>
+<path d="M22 7V133L102 174L182 133V7" fill="none" stroke="#fcdc9b" opacity=".5" stroke-dasharray="2 4"/>
+<path d="M30 7L42 61L54 7M150 7L162 61L174 7" fill="none" stroke="#dbabff" opacity=".37"/>
+<path d="M2 5H202" stroke="url(#gold)" stroke-width="7"/>
+<g fill="#ffefc4">
+<use xlink:href="#diamond" transform="translate(12 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(57 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(102 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(147 5) scale(.6)"/>
+<use xlink:href="#diamond" transform="translate(192 5) scale(.6)"/>
+</g>
+</g>
+<g transform="translate(728 292) scale(1.6)">
+<path transform="rotate(0)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(45)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(90)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(135)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(180)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(225)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(270)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<path transform="rotate(315)" d="M0 -55L10 -35H-10Z" fill="url(#gold)" stroke="#ffe2a1"/>
+<circle r="45" fill="#1b1736" stroke="url(#gold)" stroke-width="3"/>
+<circle r="41" fill="none" stroke="#dbabff" stroke-dasharray="1 4"/>
+<circle r="37" fill="#593e7c" stroke="url(#gold)" stroke-width="3"/>
+<circle r="34" fill="#1b1736" fill-opacity=".56"/>
+<path d="M-34 0Q0 -17 34 0A34 34 0 0 0 -34 0" fill="#fff" opacity=".09"/>
+<g>
+<use xlink:href="#shield" stroke="url(#gold)" stroke-width="2.4" fill="#142338"/>
+<path fill="url(#gem)" d="M0 19L-15 6V-13L-4 -11ZM0 19L4 -11L15 -13V6Z"/>
+<use xlink:href="#blade" transform="scale(.86)"/>
+<use xlink:href="#ray" transform="translate(-19 -15) scale(.7)" fill="#fff4ba"/>
+<use xlink:href="#ray" transform="translate(21 -2) scale(.6)" fill="#fff4ba"/>
+</g>
+</g>
+</svg>

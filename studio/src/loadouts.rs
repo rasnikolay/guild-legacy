@@ -252,7 +252,11 @@ impl Loadouts {
         if self.current != selection {
             self.active_set = None;
         }
-        if self.current.secondary != selection.secondary {
+        if self.current.secondary != selection.secondary
+            || self
+                .reserve
+                .is_some_and(|skill| !selection.fits_reserve(skill))
+        {
             self.reserve = None;
         }
         if self.current.secondary != selection.secondary || self.current.branch != selection.branch

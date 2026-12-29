@@ -1,4 +1,4 @@
-//! Занятость выводится из походов и караула при чтении и перед командой.
+//! Занятость выводится из походов, повторов глав и караула при чтении и перед командой.
 //! Список блокировок не сохраняется отдельно от назначений.
 use super::{Busy, Error, JoinFact, Preview, Roster, Version};
 use crate::{
@@ -54,9 +54,25 @@ pub struct Locks {
     guards: Guards,
     heroes: Vec<HeroId>,
     items: Vec<ItemId>,
+    farming: Vec<HeroId>,
 }
 
 impl Locks {
+    pub(crate) fn with_farms(
+        mut self,
+        roster: &Roster,
+        inventory: &Inventory,
+        farms: &[crate::chapters::Farm],
+    ) -> Result<Self, &'static str> {
+        for farm in farms {
+            let (formation, items) = self.prepare(roster, inventory, farm.slots)?;
+            self.heroes.extend(formation.participants());
+            self.farming.extend(formation.participants());
+            self.items.extend(items);
+        }
+        Ok(self)
+    }
+
     // Караул занимает героя, но не резервирует вещи как добычу похода.
     pub(crate) fn with_guards(mut self, guards: Guards) -> Result<Self, &'static str> {
         for hero in guards.heroes() {
@@ -74,6 +90,9 @@ impl Locks {
     }
 
     pub fn busy_reason(&self, hero: HeroId) -> Option<&'static str> {
+        if self.farming.contains(&hero) {
+            return Some("Герой занят повтором этапа главы.");
+        }
         self.heroes
             .contains(&hero)
             .then(|| self.guard_site(hero).map_or(BUSY, |site| site.guard_reason))

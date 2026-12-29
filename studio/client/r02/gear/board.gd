@@ -2,16 +2,74 @@ extends Control
 
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Art := preload("res://r02/gear/art.gd")
+const Emblems := preload("emblems.gd")
+const Finish := preload("finish.gd")
 const Comparison := preload("res://r02/gear/comparison.gd")
 const SLOTS := ItemUI.SLOTS
 const Collection := preload("collection.gd")
 const LEFT := [4,10,1,6,9,2,5,3]
 const RIGHT := [7,11,0,8,12,13,14,15]
-const SQUAD := preload("res://r02/gear/squad.png")
+const UI := preload("res://studio/design/ui.gd")
+
+const Face := preload("res://actors/portraits/standing.gd")
+
+
+# Ростовая иллюстрация и миниатюра в списке используют один ID.
+# Если иллюстрации нет, остаётся фигура двора с надетыми вещами.
+class DressingRoom extends "res://r02/progress/portrait.gd":
+	var face := Face.new()
+
+	func _init() -> void:
+		super(true,false,true)
+		add_child(face)
+		move_child(face,0)
+		_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_name.add_theme_font_override("font",UI.face("title"))
+		_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_rank.add_theme_color_override("font_color",GOLD)
+
+	func arrange(small: bool, zoom: float) -> void:
+		position = Vector2(0,70)
+		size = Vector2(331,700) if small else Vector2(400,650)
+		face.position = Vector2(13,2) if small else Vector2(4,0)
+		face.size = Vector2(281,411) if small else Vector2(360,500)
+		var frame: Control = _figure.get_parent()
+		frame.position = Vector2.ZERO
+		frame.size = size
+		_figure.position = Vector2(145,339) if small else Vector2(175,395)
+		_figure.scale = Vector2.ONE * (1.85 if small else 2.64)
+		_name.position = Vector2(74,409) if small else Vector2(86,487)
+		_name.size = Vector2(183,35) if small else Vector2(228,44)
+		_name.add_theme_font_size_override("font_size",roundi((23 if small else 32)*zoom))
+		_rank.position = Vector2(_name.position.x,_name.position.y+_name.size.y)
+		_rank.size = Vector2(_name.size.x,28)
+		_rank.add_theme_font_size_override("font_size",roundi(17*zoom))
+		queue_redraw()
+
+	func update_hero(account: Dictionary, id: String, role: String, still: bool) -> void:
+		process_mode = PROCESS_MODE_DISABLED if still else PROCESS_MODE_INHERIT
+		present(account,id)
+		face.present(id if visible else "",_name.text)
+		_figure.get_parent().visible = face.portrait == null
+		_rank.text = role
+		if visible and not role.is_empty(): accessibility_name += " · " + role
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO,size),Face.SHADE)
+		if face.portrait == null and not _figure.visible:
+			var side := face.size.x*0.68
+			var center := face.position+Vector2.ONE*face.size.x/2
+			draw_texture_rect(Company.PORTRAITS[Company.TONES.find(_tone)],
+				Rect2(center-Vector2.ONE*side/2,Vector2.ONE*side),false)
+
+
+var portrait := DressingRoom.new()
 const SHINE := Color("9ce3c8")
 var collection := {}
 var narrow := false
+var inventory_tab := false
 var text_scale := 1.0
+var solo := true
 var member := 0
 var role := ""
 var hero_name := ""
@@ -21,7 +79,8 @@ var page_label := ""
 var result := ""
 var pair := Comparison.new()
 const MID := HORIZONTAL_ALIGNMENT_CENTER
-const RULE := Color("#40545b")
+var paged := false
+var hint := ""
 const TRIAL_BOX := Rect2(966,76,137,42)
 const FIELDS := ["label", "before", "after", "delta"]
 const LIMITS := [216, 76, 100, 108]
@@ -38,12 +97,13 @@ var _lines: Array
 
 
 func _ready() -> void:
-	_heading_font = get_theme_font("font", "Button")
+	_heading_font = UI.face("page")
+	add_child(portrait)
 	add_child(pair)
 
 
 func refresh_pair() -> void:
-	pair.visible = not details.visible and result.is_empty()
+	pair.visible = not inventory_tab and not details.visible and result.is_empty()
 	if pair.visible:
 		pair.present(_slot,SLOTS[_slot],_worn,_chosen,_stock,text_scale,collection)
 	queue_redraw()
@@ -164,29 +224,35 @@ func _heading(x: int, y: int, title: String, px: int, limit: int) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("081620"))
-	draw_rect(Rect2(0,0,size.x,70),Color("102632"))
-	var bag := Rect2(0,498,333,272) if narrow else Rect2(405,71,355,647)
-	draw_rect(bag,Color("0e2531"))
-	draw_rect(bag,RULE,false)
-	for y in [2,70,size.y-2]:
-		draw_line(Vector2(0,y),Vector2(size.x,y),Color("ab8952"))
-	if not narrow: _heading(90,47,"Снаряжение",26,198)
-	var slice := SQUAD.get_width()/3.0
-	var frame := Rect2(60,73,211,422) if narrow else Rect2(72,73,263,526)
-	draw_texture_rect_region(SQUAD,frame,Rect2(slice*member,0,slice,SQUAD.get_height()))
-	for i in 22:
-		var tint := Color(Color("081620"),1.0-i/22.0)
-		for x in [frame.position.x+i,frame.end.x-i]:
-			draw_line(Vector2(x,71),Vector2(x,frame.end.y),tint)
+	Finish.wash(self,Rect2(Vector2.ZERO,size),Color("172f39"),Color("061820"))
+	Finish.wash(self,Rect2(0,0,size.x,70),Color("17323e"),Color("071a23"))
+	var edge := 331 if narrow else 400
+	if not narrow or inventory_tab:
+		Finish.wash(self,Rect2(edge,70,489,700) if narrow else Rect2(edge,70,370,650),Color("153039"),Color("081c24"))
+		if not narrow: draw_line(Vector2(770,70),Vector2(770,size.y),UI.RULE)
+	draw_line(Vector2(edge,70),Vector2(edge,size.y),UI.RULE)
+	if narrow and solo:
+		_heading(76,45,"Снаряжение",25,186)
 	if not narrow:
-		_caption(203,613,_fit(role if not role.is_empty() else hero_name,206,17),17,Art.GOLD,MID)
-		_heading(422,105,"Сумка · %d" % inventory_size,21,88 if has_retry else 202)
-	if inventory_size == 0:
-		_caption(bag.get_center().x,bag.get_center().y,"Нет подходящих вещей",17,Art.SOFT,MID)
-	_caption(bag.get_center().x,745 if narrow else 604,page_label,16,Art.SOFT,MID)
-	if not result.is_empty() and not details.visible:
-		var x := 339 if narrow else 778
+		draw_texture(Emblems.icon("gear",28),Vector2(86,21))
+		_heading(121,46,"Снаряжение",32,238 if solo else 165)
+		draw_texture(Emblems.icon("bag",24),Vector2(414,84))
+		_heading(445,107,"Сумка" if has_retry else "Сумка · %d" % inventory_size,26,101 if has_retry else 158)
+	draw_line(Vector2(0,70),Vector2(size.x,70),UI.BRONZE)
+	if inventory_tab:
+		_heading(345,158,"Вещи · %d" % inventory_size,24,222)
+	if not narrow or inventory_tab:
+		var center := 574 if narrow else 585
+		if inventory_size == 0:
+			_caption(center,462 if narrow else 397,"Нет подходящих вещей",17,Art.SOFT,MID)
+		elif paged:
+			_caption(center,667 if narrow else 614,page_label,16,Art.SOFT,MID)
+		if inventory_tab and inventory_size > 0:
+			_caption(center,725,"Выберите вещь для сравнения",17,Art.SOFT,MID)
+		elif not paged and not hint.is_empty():
+			_caption(center,614,hint,15,Art.SOFT,MID)
+	if not result.is_empty() and not details.visible and not inventory_tab:
+		var x := 339 if narrow else 790
 		_caption(x,241,"Подбор применён",20,SHINE)
 		_caption(x,278,_fit(result,466,17),17,Art.PAPER)
 		_caption(x,318,"Выберите вещь для нового сравнения.",16,Art.SOFT)

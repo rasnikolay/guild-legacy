@@ -1,11 +1,12 @@
 extends Control
 
+const Faces := preload("res://actors/portraits/portraits.gd")
 const GuildUI := preload("res://r02/insignia/interface.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
+const GearMenu := preload("gear_menu.gd")
 const Nav := preload("res://studio/navigation.gd")
 # Используем тот же подтверждённый снимок, что и выбор героя.
-class GearPicker:
-	extends Button
+class GearPicker extends GearMenu.Opener:
 
 	var portrait_data := {}
 	var selected := -1
@@ -25,11 +26,24 @@ class GearPicker:
 			var hero: Dictionary = roster[i]
 			if hero.id != home.get("hero_id"): continue
 			selected = i
-			text = "№%s · %s · ур. %s ▾" % [hero.id, hero.name, hero.level]
+			icon = Faces.get_portrait(int(hero.id)) if roster.size() == 1 else null
 			tooltip_text = describe(hero)
 			accessibility_name = "Выбор героя. " + tooltip_text
 			break
 		visible = selected >= 0
+		fit_caption()
+
+	func fit_caption() -> void:
+		if selected < 0: return
+		var hero: Dictionary = portrait_data.heroes[selected]
+		var suffix := " · ур. %s" % hero.level
+		var caption := Portrait.display_name(hero,portrait_data.heroes)
+		var room := size.x - get_theme_stylebox("normal").get_minimum_size().x
+		if icon != null: room -= get_theme_constant("icon_max_width")+4
+		var face := get_theme_font("font")
+		if face.get_string_size(caption+suffix,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x > room:
+			caption = "№%s" % hero.id
+		text = caption+suffix
 
 
 var heroes := GearPicker.new()
@@ -97,12 +111,23 @@ var _offsets: Array[int] = []
 const Stock := preload("res://r02/gear/stock.gd")
 var _catalog := Stock.new()
 var _layout := preload("res://r02/gear/layout.gd").new()
-var _choice := preload("res://r02/gear/choice.gd").new()
+const Choice := preload("res://r02/gear/choice.gd")
+var _choice := Choice.new()
+var _fitting := Choice.new()
+var _fit_menu := GearMenu.Opener.new()
 var _party: Array[Button] = []
 var _rings: Array[Button] = []
-var _filter: Button
-var _sort: Button
-var _goal: Button
+var _inventory_tab: Button
+var _compare_tab: Button
+var _from_grid := false
+# На широком экране стартовый фокус принадлежит первой вещи. Сам по себе
+# он не означает, что при сужении окна человек уже листал сумку.
+var _browsing := false
+var _filter := GearMenu.Field.new("filter")
+var _quality := GearMenu.Field.new("quality")
+var _sort := GearMenu.Field.new("sort")
+var _reset: Button
+var _goal := GearMenu.Opener.new()
 var _fit: Button
 var _others: Button
 var _undo: Button
@@ -136,7 +161,7 @@ func _ready() -> void:
 		var place := Row.new()
 		_setup(place, Rect2(0,0,89,63), _select_slot.bind(i))
 		_slots.append(place)
-	for i in 30:
+	for i in maxi(Stock.NARROW_COUNT,Stock.WIDE_COUNT):
 		var row := Row.new()
 		_setup(row, Rect2(0,0,50,50), _select_visible.bind(i))
 		_rows.append(row)
@@ -144,7 +169,9 @@ func _ready() -> void:
 		row.focus_entered.connect(_hover.bind(i))
 	_setup(heroes,Rect2(),_hero_menu)
 	heroes.hide()
-	GuildUI.button(heroes,"secondary")
+	heroes.expand_icon = true
+	ItemUI.style(heroes,"normal")
+	heroes.reserve_arrow()
 	heroes.clip_text = true
 	heroes.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	heroes.add_theme_font_size_override("font_size",17)
@@ -163,13 +190,24 @@ func _ready() -> void:
 		_party.append(_action("",Rect2(),_switch.bind(i)))
 	for i in 2:
 		_rings.append(_action(Board.SLOTS[12+i],Rect2(),_choose_ring.bind(12+i)))
-	_filter = _action("",Rect2(),_menu.bind("filter"))
-	_sort = _action("",Rect2(),_menu.bind("sort"))
-	_filter.add_theme_font_size_override("font_size",15)
-	_sort.add_theme_font_size_override("font_size",15)
-	_goal = _action("",Rect2(),_menu.bind("goal"))
-	_goal.accessibility_name = "Цель подбора"
-	_fit = _action("Подобрать",Rect2(),_fit_preview.bind(false))
+	_inventory_tab = _action("Сумка",Rect2(),_show_inventory.bind(true))
+	_compare_tab = _action("Сравнение",Rect2(),_show_inventory.bind(false))
+	for field: GearMenu.Field in [_filter,_quality,_sort]:
+		_setup(field,Rect2(),_menu.bind(field.kind))
+	_reset = _action("Сбросить",Rect2(),_reset_filters)
+	_reset.accessibility_name = "Сбросить фильтры"
+	_reset.tooltip_text = "Сбросить фильтры, сохранив сортировку"
+	ItemUI.style(_reset,"plain")
+	_reset.add_theme_stylebox_override("disabled",StyleBoxEmpty.new())
+	_setup(_fit_menu,Rect2(),_open_fitting)
+	_setup(_goal,Rect2(),_menu.bind("goal"))
+	for opener: GearMenu.Opener in [_fit_menu,_goal]:
+		opener.set_meta("guild_role","secondary")
+		ItemUI.style(opener,"normal")
+		opener.reserve_arrow()
+	_fit_menu.text = "Подбор"
+	_fit_menu.accessibility_name = "Подбор снаряжения"
+	_fit = _action("Герою",Rect2(),_fit_preview.bind(false),true)
 	_others = _action("Остальным",Rect2(),_fit_preview.bind(true))
 	_others.tooltip_text = "Только свободные участники строя по очереди, кроме выбранного героя"
 	_undo = _action("Отменить",Rect2(),_undo_fit)
@@ -191,6 +229,10 @@ func _ready() -> void:
 	_next = _action("»", Rect2(568, 102, 44, 44), _turn_page.bind(1))
 	_prev.tooltip_text = "Предыдущая часть склада · PgUp"
 	_next.tooltip_text = "Следующая часть склада · PgDn"
+	_prev.accessibility_name = _prev.tooltip_text
+	_next.accessibility_name = _next.tooltip_text
+	for action: Button in [_hold,_trial,_pin,_more,_collections,_others,_prev,_next]:
+		ItemUI.style(action,"plain")
 	_bar.focus_mode = Control.FOCUS_NONE
 	_board.details.add_child(_wearer)
 	_wearer.position = Vector2(664, 162)
@@ -208,6 +250,8 @@ func _ready() -> void:
 	_bar.value_changed.connect(_scroll)
 	_delay.timeout.connect(_delayed_notice)
 	visibility_changed.connect(_on_visibility)
+	_board.add_child(_fitting)
+	_fitting.mount_fit(_fit_menu,_goal,_fit,_others)
 	_board.add_child(_choice)
 	_layout.attach(self)
 	_display()
@@ -228,26 +272,19 @@ func _setup(button: Button, box: Rect2, handler: Callable) -> void:
 	button.focus_mode = Control.FOCUS_ALL
 	button.pressed.connect(handler)
 	button.focus_entered.connect(_remember.bind(button))
-	if button is Row:
-		GuildUI.button(button, "secondary")
 
 
 func _surface(button: Button, marked: bool) -> void:
-	button.remove_theme_stylebox_override("normal")
-	if marked:
-		var frame := button.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
-		if frame != null:
-			frame.bg_color = Color("#35352e")
-			frame.border_color = Art.GOLD
-			button.add_theme_stylebox_override("normal", frame)
+	ItemUI.style(button,"selected" if marked else "tab")
 
 
 func _action(title: String, box: Rect2, handler: Callable, primary: bool = false) -> Button:
-	var button := Button.new()
+	var button := ItemUI.Action.new()
 	_setup(button, box, handler)
 	button.text = title
 	button.clip_text = true
-	GuildUI.button(button, "primary" if primary else "secondary")
+	button.set_meta("guild_role","primary" if primary else "secondary")
+	ItemUI.style(button,"primary" if primary else "normal")
 	return button
 
 
@@ -271,6 +308,7 @@ func review_save(view: Dictionary, hero: String, save: Dictionary) -> void:
 
 func discard_sets() -> void:
 	_choice.hide()
+	_fitting.hide()
 	_review.release()
 	_receipt = {}
 	_wearer.present({}, "")
@@ -382,6 +420,11 @@ func income_changed(home: Dictionary) -> void:
 	_message("Зал завершён. Перед записью заново сверим набор и вещи.", Art.GOLD)
 
 
+func shortcut_available() -> bool:
+	return is_visible_in_tree() and can_refresh_live() and _pending == null and _busy.is_empty() \
+		and _offer.is_empty() and not _choice.visible and not _fitting.visible and not _review.visible and not _sets.visible
+
+
 func can_refresh_live() -> bool:
 	# У сравнения из итога свои проверка исходной вещи и возврат к отчёту.
 	return _origin.is_empty() and _receipt.is_empty() and not (_sets.visible and _sets.from_skills)
@@ -406,6 +449,7 @@ func begin_refresh() -> void:
 func refresh_live(home: Dictionary, view: Dictionary) -> void:
 	var focus := _live_focus
 	_live_focus = null
+	var fitting := _fitting.visible
 	var source := _choice.source if _choice.visible else null
 	var option := _choice.buttons.find(focus)
 	var scroll := _choice.scroll.scroll_vertical
@@ -426,12 +470,15 @@ func refresh_live(home: Dictionary, view: Dictionary) -> void:
 		_catalog.start = start
 		_display(_busy)
 	$Board/Notice.scroll_vertical = notice
+	if fitting and not _fit_menu.disabled:
+		_open_fitting()
+		if focus in _fitting.buttons and not focus.disabled: focus.grab_focus()
 	if source == _more:
 		_toggle_details()
 	elif source == heroes:
 		_hero_menu()
-	elif source in [_filter, _sort, _goal]:
-		_menu({_filter:"filter", _sort:"sort", _goal:"goal"}[source])
+	elif source in [_filter, _quality, _sort] or (source == _goal and _fitting.visible):
+		_menu({_filter:"filter", _quality:"quality", _sort:"sort", _goal:"goal"}[source])
 	if _choice.visible:
 		if option >= 0 and option < _choice.buttons.size():
 			_choice.buttons[option].grab_focus()
@@ -446,19 +493,24 @@ func present(view: Dictionary, origin := {}) -> void:
 	var preview := _review.visible or _origin != origin or _pending == _back
 	_review.release()
 	_choice.hide()
+	_fitting.hide()
 	var fresh: bool = _sets.hero_id != view.get("hero_id","") or _data.is_empty() or _pending in [_back,_retry] or _origin != origin
 	_latest = view
 	_fit_key = view.get("fit_key","")
 	_undo_key = view.get("undo_fit_key","")
 	_busy = view.get("busy_reason","")
 	_catalog.read(view,fresh)
+	if fresh or _pending in [_equip,_forge,_trial,_undo] or _confirmed:
+		_board.inventory_tab = false
+		_from_grid = false
+		_browsing = false
 	_blank = false
 	var focus_id: String = view.get("focus_id","")
 	if not focus_id.is_empty() and (fresh or focus_id != _selected_id or not origin.is_empty()):
 		_catalog.explicit_ring = false
 		_catalog.ring = 13 if view.get("focus_slot") == 13 else 12
-		if _catalog.filter != 0 and not _catalog.reveal(focus_id):
-			_catalog.filter = 0
+		if _catalog.filtered() and not _catalog.reveal(focus_id):
+			_catalog.clear_filters()
 			_catalog.refresh()
 		if _catalog.by_id.has(focus_id): _catalog.held = focus_id
 	view = FindTrip.for_slot(view,_catalog.ring)
@@ -507,6 +559,11 @@ func present(view: Dictionary, origin := {}) -> void:
 	var first: bool = fresh
 	_data = view.get("slots", [])
 	_reduced_motion = view.get("reduced_motion", false)
+	_board.pair.reduced_motion = _reduced_motion
+	_choice.reduced_motion = _reduced_motion
+	_fitting.reduced_motion = _reduced_motion
+	for tile: Row in _slots + _rows:
+		tile.reduced_motion = _reduced_motion
 	if first:
 		_slot = 0
 		_indices.fill(0)
@@ -532,6 +589,8 @@ func present(view: Dictionary, origin := {}) -> void:
 		var retained := _find(selected_id)
 		if not retained and _catalog.full and from_stock and not selected_id.is_empty():
 			_blank = true
+			_board.inventory_tab = _board.narrow
+			_from_grid = false
 			target = _filter
 		elif retained and previous == _equip and from_stock and not _stock:
 			# Стрелка вправо после обмена возвращает к прежней вещи.
@@ -545,7 +604,7 @@ func present(view: Dictionary, origin := {}) -> void:
 	_normalize()
 	if previous == heroes:
 		target = heroes
-	if previous in [_fit,_others,_undo]:
+	if previous in [_fit_menu,_undo]:
 		target = previous
 	# Только подтверждение текущего плана возвращает ключ его отмены.
 	# Новый ответ по набору или герою заменяет и прежнее описание.
@@ -598,7 +657,7 @@ func present(view: Dictionary, origin := {}) -> void:
 		if _problem.is_empty() and _stock and _slot in [12,13]: target = _review._rings[_slot-12]
 	_restore(target)
 	if not _offer.is_empty() and _origin.is_empty():
-		_show_fit(previous if previous in [_fit,_others] else _fit)
+		_show_fit(_fit_menu)
 	if previous == _equip and from_stock != _stock and not selected_id.is_empty() \
 			and selected_id == _selected_id and not _reduced_motion and is_visible_in_tree():
 		_flash()
@@ -706,7 +765,6 @@ func _display(notice: String = "") -> void:
 	var count := _items().size()
 	for i in _slots.size():
 		_slots[i].configure(i, Board.SLOTS[i], _worn(i), i == _slot)
-		_surface(_slots[i], i == _slot)
 	_bar.visible = not _catalog.full and count > PAGE
 	_bar.set_block_signals(true)
 	_bar.max_value = maxi(PAGE, count)
@@ -740,14 +798,14 @@ func _display(notice: String = "") -> void:
 	_compact = not _board.details.visible and not _summary.visible
 	if _summary.visible:
 		var text: Label = _board.get_node("Details/Text")
-		text.text = FindTrip.details(_options, _selected_id) + "\n" + _board.item_descriptions() + _board.score_details()
+		text.text = FindTrip.details(_options, _selected_id) + "\n" + text.text
 		if equipped:
 			text.text = "В кузнице · прогноз\n" + forecast + "\n\n" + text.text
 		_board.details.hide()
 		_board.queue_redraw()
 		if notice.is_empty():
 			notice = "Наборы сохраняют прежние номера. Заточка и надевание — отдельные действия."
-	if not _catalog.full and not _summary.visible and not _board.fits():
+	if not _board.inventory_tab and not _catalog.full and not _summary.visible and not _board.fits():
 		_board.details.show()
 		_compact = false
 	if not _problem.is_empty():
@@ -761,6 +819,22 @@ func _display(notice: String = "") -> void:
 func _controls() -> void:
 	var item := _chosen()
 	var busy := _pending != null
+	var grid := not _board.narrow or _board.inventory_tab
+	var comparison := not _board.inventory_tab
+	for tab in [_inventory_tab,_compare_tab]:
+		tab.visible = _board.narrow
+		tab.disabled = busy
+		var active: bool = (tab == _inventory_tab) == _board.inventory_tab
+		_surface(tab,active)
+		tab.accessibility_name = tab.text + (" · выбрано" if active else "")
+	for control in [_filter,_quality,_sort,_reset]:
+		control.visible = grid
+	if not _review.visible:
+		_equip.visible = comparison
+		_more.visible = comparison
+		_pin.visible = comparison
+		$Board/Notice.visible = comparison
+		_bar.visible = grid and not _catalog.full and _items().size() > PAGE
 	heroes.disabled = busy
 	_collections.disabled = busy
 	_open_sets.disabled = busy
@@ -789,8 +863,17 @@ func _controls() -> void:
 	_next.text = "»"
 	_retry.disabled = busy or not _retry.visible
 	_back.disabled = _pending == _back or (busy and not _origin.is_empty())
-	_pin.text = "Открепить" if item.get("pinned", false) else "Закрепить"
+	var pin_title := "Открепить" if item.get("pinned", false) else "Закрепить"
+	_pin.accessibility_name = pin_title
+	_pin.text = "" if _board.narrow else pin_title
+	_pin.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if _board.narrow else HORIZONTAL_ALIGNMENT_LEFT
+	if _pin.tooltip_text.is_empty(): _pin.tooltip_text = pin_title
 	_equip.text = "Надеть" if _stock or item.is_empty() else ("Снять" if removable else "Надето")
+	if _stock and not _equip.disabled:
+		var name_short: String = item.get("short","")
+		if name_short.is_empty(): name_short = item.get("name","")
+		if not name_short.is_empty() and name_short.length() <= 24:
+			_equip.text += " · " + name_short
 	if not _shortcut.is_empty():
 		_equip.disabled = busy or conflict
 		_equip.text = "В какой набор?" if _shortcut.has("choices") else "В набор %d…" % (_shortcut.index + 1)
@@ -798,44 +881,59 @@ func _controls() -> void:
 	_forge.text = "В кузницу"
 	_more.text = "Подробнее"
 	if _catalog.full:
-		_prev.visible = true
-		_next.visible = true
+		_prev.visible = _catalog.rows.size() > _catalog.count
+		_next.visible = _prev.visible
 		_prev.disabled = busy or _catalog.start == 0
 		_next.disabled = busy or _catalog.start + _catalog.count >= _catalog.rows.size()
+	_prev.visible = _prev.visible and grid
+	_next.visible = _next.visible and grid
 	for i in 2:
-		_rings[i].visible = ring and not _review.visible
+		_rings[i].visible = comparison and ring and not _review.visible
 		_rings[i].disabled = busy
 		_surface(_rings[i],_slot == 12+i and _catalog.explicit_ring)
-	if select_ring and not _review.visible and _problem.is_empty() and not unavailable:
+	if comparison and select_ring and not _review.visible and _problem.is_empty() and not unavailable:
 		_message("Выберите, какое кольцо заменить.",Art.GOLD)
 	for button in _party:
 		button.disabled = busy
+	_board.paged = _prev.visible
 	_board.has_retry = _retry.visible
+	_board.hint = ""
+	if _stock and _catalog.full:
+		_board.hint = "Щелчок удержит сравнение" if _catalog.held.is_empty() else "Сравнение удержано"
 	_hold.visible = _catalog.full and not _review.visible and not (_board.narrow and _retry.visible)
 	_hold.disabled = busy or not _stock
 	_hold.text = "Отпустить" if not _catalog.held.is_empty() else "Удержать"
 	_hold.tooltip_text = "Выбрано №" + _catalog.held if not _catalog.held.is_empty() else "Оставить сравнение при наведении на другие вещи"
-	_filter.text = Stock.FILTERS[_catalog.filter] + " ▾"
-	_sort.text = Stock.SORTS[_catalog.sort] + " ▾"
-	_goal.text = Stock.GOALS[_catalog.goal] + " ▾"
-	for button in [_filter,_sort]:
+	_filter.present(Stock.FILTERS[_catalog.filter],_catalog.filter != 0)
+	_quality.present(Stock.QUALITIES[_catalog.quality],_catalog.quality != 0)
+	_sort.present(Stock.SORTS[_catalog.sort],false)
+	_filter.accessibility_name = "Фильтр вещей · " + Stock.FILTERS[_catalog.filter]
+	_quality.accessibility_name = "Редкость · " + Stock.QUALITIES[_catalog.quality]
+	_sort.accessibility_name = "Сортировка · " + Stock.SORTS[_catalog.sort]
+	_goal.text = Stock.GOALS[_catalog.goal]
+	for button in [_filter,_quality,_sort]:
 		button.disabled = busy or not _catalog.full
-		button.tooltip_text = button.text
+	_reset.disabled = busy or not _catalog.full or not _catalog.filtered()
 	_goal.disabled = busy
 	_fit.disabled = busy or unavailable or _fit_key.is_empty() or not _origin.is_empty()
 	_others.disabled = busy or _fit_key.is_empty() or not _origin.is_empty()
+	_fit_menu.disabled = _fit.disabled and _others.disabled
+	_fit_menu.tooltip_text = "Цель подбора · " + Stock.GOALS[_catalog.goal]
+	_goal.accessibility_name = _fit_menu.tooltip_text
 	_undo.disabled = busy or _undo_key.is_empty() or not _origin.is_empty()
+	_undo.visible = not _undo_key.is_empty() and _origin.is_empty()
 	if busy and _pending in [_equip,_forge,_trial,_pin,_prev,_next]:
 		_pending.text = "…" if _pending in [_prev, _next] else "Ожидание…"
 	for button: Button in _slots + _rows:
 		button.disabled = busy
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if busy else Control.CURSOR_POINTING_HAND
-	for button: Button in [_back, _more, _equip, _trial, _pin, _forge, _prev, _next]:
+	for button: Button in [_back, _more, _equip, _trial, _pin, _forge, _prev, _next, _filter, _quality, _sort, _reset]:
 		button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if busy else Control.MOUSE_FILTER_STOP
 	_layout.size_actions()
-	Nav.link([[_back]+_party+[heroes,_collections,_open_sets,_undo], [_filter,_sort,_retry], [_active_row()],
-		[_prev,_next,_hold,_pin,_more],_rings,[_trial,_forge,_equip],[_goal,_fit,_others]])
+	Nav.link([[_back]+_party+[heroes,_collections,_open_sets,_undo], [_inventory_tab,_compare_tab],
+		[_filter,_quality,_retry], [_sort,_reset], [_active_row()] if _active_row() not in [_filter,_compare_tab] else [],
+		[_prev,_next,_hold,_pin,_more],_rings,[_trial,_forge,_equip],[_fit_menu]])
 
 
 func _message(text: String, color: Color = Art.SOFT) -> void:
@@ -906,6 +1004,12 @@ func _remember(button: Button) -> void:
 
 
 func _active_row() -> Button:
+	if _board.inventory_tab:
+		for row in _rows:
+			if row.visible and row._item.get("id","") == _selected_id: return row
+		if _rows[0].visible: return _rows[0]
+		return _filter if _catalog.full else _compare_tab
+	if _board.narrow and _stock: return _compare_tab
 	if _catalog.full:
 		if _stock:
 			for row in _rows:
@@ -934,12 +1038,37 @@ func _on_visibility() -> void:
 
 func _cycle(step: int) -> void:
 	var order: Array[Button] = [_active_row()]
-	for button: Button in _rings + [_equip,_retry,_trial,_pin,_forge,_more,_hold,_filter,_sort,_prev,_next,
-			_goal,_fit,_others,_undo,heroes,_collections,_open_sets] + _party + [_back]:
-		if button.visible and not button.disabled:
+	for button: Button in _rings + [_equip,_retry,_trial,_pin,_forge,_more,_hold,_inventory_tab,_compare_tab,
+			_filter,_quality,_sort,_reset,_prev,_next,_fit_menu,_undo,heroes,_collections,_open_sets] + _party + [_back]:
+		if button.visible and not button.disabled and button not in order:
 			order.append(button)
 	var index := order.find(get_viewport().gui_get_focus_owner())
 	_restore(order[posmod(index + step, order.size())])
+
+
+# Обе вкладки работают с тем же каталогом. Переход не сбрасывает
+# позицию страницы, фильтр или удержание при возврате из сравнения.
+func _show_inventory(open: bool, from_grid := false) -> void:
+	if not _board.narrow or _pending != null: return
+	_browsing = open
+	if open != _board.inventory_tab:
+		_board.inventory_tab = open
+		_from_grid = from_grid
+		if from_grid:
+			_display()
+		else:
+			_grid()
+			_board.details.visible = not open and not _catalog.full and not _summary.visible and not _board.fits()
+			_board.refresh_pair()
+			_controls()
+	if open:
+		_restore()
+	elif _stock and _slot in [12,13] and not _catalog.explicit_ring:
+		_restore(_rings[_slot-12])
+	elif from_grid:
+		_restore(_compare_tab)
+	else:
+		_restore(_equip if not _equip.disabled else _compare_tab)
 
 
 func _select_slot(index: int) -> void:
@@ -951,6 +1080,9 @@ func _select_slot(index: int) -> void:
 		_catalog.refresh()
 		_catalog.explicit_ring = index in [12,13]
 		if _catalog.explicit_ring: _catalog.ring = index
+	_board.inventory_tab = false
+	_from_grid = false
+	_browsing = false
 	_blank = false
 	_slot = clampi(index, 0, Board.SLOTS.size() - 1)
 	_stock = false
@@ -958,12 +1090,19 @@ func _select_slot(index: int) -> void:
 
 
 func _select_visible(index: int) -> void:
+	if _pending != null or not _rows[index].visible: return
+	_browsing = true
 	if _catalog.full:
-		if _pending != null or not _rows[index].visible: return
 		_pick(_rows[index]._item)
-		_toggle_hold()
+		if _board.inventory_tab:
+			_clear_fit_result()
+			_catalog.held = _chosen().id
+			_show_inventory(false,true)
+		else:
+			_toggle_hold()
 		return
 	_select_item(_offsets[_slot] + index)
+	if _board.inventory_tab: _show_inventory(false,true)
 
 
 func _turn_page(step: int) -> void:
@@ -1025,6 +1164,9 @@ func _input(event: InputEvent) -> void:
 	if _choice.visible:
 		_choice.handle(event)
 		return
+	if _fitting.visible:
+		_fitting.handle(event)
+		return
 	if _review.visible:
 		_review.handle(event)
 		return
@@ -1038,7 +1180,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		_reset_effect()
-		var bag := Rect2(0,550,332,162) if _board.narrow else Rect2(405,170,355,400)
+		if _board.narrow and not _board.inventory_tab: return
+		var bag := Rect2(331,292,489,334) if _board.narrow else Rect2(400,218,370,370)
 		if _catalog.full and bag.has_point(_board.get_local_mouse_position()) and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			get_viewport().set_input_as_handled()
 			var next: bool = event.button_index == MOUSE_BUTTON_WHEEL_DOWN
@@ -1060,7 +1203,9 @@ func _input(event: InputEvent) -> void:
 	if event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE]:
 		return
 	if event.keycode == KEY_ESCAPE:
-		if _pending == null and not _catalog.held.is_empty() and _origin.is_empty() and _latest.get("focus_id","") != _catalog.held:
+		if _pending == null and _board.narrow and _from_grid and _origin.is_empty():
+			_show_inventory(true)
+		elif _pending == null and not _board.inventory_tab and not _catalog.held.is_empty() and _origin.is_empty() and _latest.get("focus_id","") != _catalog.held:
 			_clear_hold()
 			_controls()
 		else:
@@ -1081,7 +1226,9 @@ func _input(event: InputEvent) -> void:
 			if button == null:
 				_restore()
 			elif button is Row:
-				_cycle(1)
+				if _board.inventory_tab and button in _rows:
+					_select_visible(_rows.find(button))
+				else: _cycle(1)
 			elif _board.is_ancestor_of(button) and not button.disabled:
 				button.pressed.emit()
 		KEY_LEFT:
@@ -1134,15 +1281,20 @@ func _refresh_party() -> void:
 	_board.role = ""
 	for i in roster.size():
 		if roster[i].id == _sets.hero_id:
-			_board.member = 0 if i == 0 else 1 + (i-1)%2
+			_board.member = i
 			var role: Variant = roster[i].get("role")
 			if role is Dictionary: _board.role = role.get("title","")
+	_board.portrait.update_hero(heroes.portrait_data,_sets.hero_id,_board.role,_reduced_motion)
+	_board.solo = roster.size() <= 1
 	for i in _party.size():
 		var tab := _party[i]
-		tab.visible = i < roster.size()
+		tab.visible = not _board.solo and i < roster.size()
 		if tab.visible:
 			var person: Dictionary = roster[i]
 			tab.text = Portrait.display_name(person,roster)
+			tab.icon = Faces.get_portrait(int(person.id))
+			tab.expand_icon = true
+			tab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			tab.tooltip_text = "№%s · %s · ур. %s" % [person.id,person.name,person.level]
 			tab.accessibility_name = tab.tooltip_text
 			_surface(tab,person.id == _sets.hero_id)
@@ -1154,12 +1306,14 @@ func _hero_menu() -> void:
 	var values := []
 	var ids := []
 	for hero: Dictionary in heroes.portrait_data.heroes:
-		values.append("%s · ур. %s · №%s" % [hero.name,hero.level,hero.id]
+		values.append("№%s · %s · ур. %s" % [hero.id,hero.name,hero.level]
 			+ (" · занят" if not hero.busy_reason.is_empty() else ""))
 		ids.append(hero.id)
 	_choice.choose(heroes,"Выбор героя",values,heroes.selected,_choose_hero.bind(ids))
 	for i in ids.size():
 		var description := heroes.describe(heroes.portrait_data.heroes[i])
+		# В видимой строке номер идёт первым, с клавиатуры ищем по имени.
+		_choice.buttons[i].set_meta("name",heroes.portrait_data.heroes[i].name)
 		_choice.buttons[i].tooltip_text = description
 		_choice.buttons[i].accessibility_description = description
 
@@ -1185,17 +1339,21 @@ func _grid() -> void:
 	var per_page := _catalog.count if full else PAGE
 	_board.inventory_size = source.size() if full else _total()
 	_board.page_label = ""
+	var names := {}
 	if not source.is_empty():
 		var base := 0 if full else _start()
 		_board.page_label = "%d–%d из %d" % [base+start+1,base+mini(start+per_page,source.size()),_board.inventory_size]
+		for i in range(start,mini(start+per_page,source.size())):
+			var title := Row.item_name(source[i])
+			names[title] = int(names.get(title,0))+1
 	for i in _rows.size():
 		var row := _rows[i]
-		row.visible = i < per_page and i+start < source.size()
-		if row.visible:
+		var occupied := i < per_page and i+start < source.size()
+		row.visible = occupied and (not _board.narrow or _board.inventory_tab)
+		if occupied:
 			var entry: Dictionary = source[i+start]
 			var marked: bool = _stock and entry.get("id","") == _selected_id
-			row.configure(int(entry.get("slot",_slot)),"",entry,marked)
-			_surface(row,marked)
+			row.configure(int(entry.get("slot",_slot)),"",entry,marked,names[Row.item_name(entry)] > 1)
 
 
 func _clear_hold() -> void:
@@ -1224,7 +1382,7 @@ func _pick(row: Dictionary) -> void:
 
 func _hover(index: int) -> void:
 	if not _catalog.full or _pending != null or not _catalog.held.is_empty() or not _board.result.is_empty(): return
-	if _choice.visible or _sets.visible or _review.visible or not _rows[index].is_visible_in_tree(): return
+	if _board.narrow or _choice.visible or _fitting.visible or _sets.visible or _review.visible or not _rows[index].is_visible_in_tree(): return
 	if _rows[index]._item.get("id","") == _selected_id: return
 	_pick(_rows[index]._item)
 	_display()
@@ -1241,6 +1399,9 @@ func _toggle_hold() -> void:
 func _move_stock(index: int) -> void:
 	if _catalog.rows.is_empty(): return
 	index = clampi(index,0,_catalog.rows.size()-1)
+	_board.inventory_tab = _board.narrow
+	_browsing = true
+	_from_grid = false
 	_clear_hold()
 	_catalog.start = index - index%_catalog.count
 	_pick(_catalog.rows[index])
@@ -1263,6 +1424,10 @@ func _catalog_key(event: InputEventKey, focused: Control) -> bool:
 			var id: String = focused._item.get("id","")
 			if id.is_empty() or not _catalog.by_id.has(id) or not _catalog.accepts(_catalog.by_id[id]):
 				_filter.grab_focus()
+				return true
+			if _board.inventory_tab:
+				_select_visible(index)
+				if not _equip.disabled: _restore(_equip)
 				return true
 			if not _catalog.held.is_empty() and id != _catalog.held:
 				_restore()
@@ -1299,25 +1464,37 @@ func _menu(kind: String) -> void:
 	if _pending != null: return
 	match kind:
 		"filter": _choice.choose(_filter,"Вещи в сумке",Stock.FILTERS,_catalog.filter,_choose.bind(kind))
+		"quality": _choice.choose(_quality,"Редкость вещей",Stock.QUALITIES,_catalog.quality,_choose.bind(kind))
 		"sort": _choice.choose(_sort,"Порядок вещей",Stock.SORTS,_catalog.sort,_choose.bind(kind))
 		"goal": _choice.choose(_goal,"Цель подбора",Stock.GOALS,_catalog.goal,_choose.bind(kind))
 
 
 func _choose(index: int, kind: String) -> void:
 	_catalog.set(kind,index)
-	if kind != "goal":
-		var held := _catalog.held
-		_catalog.refresh()
-		_clear_fit_result()
-		if _catalog.reveal(_selected_id):
-			_pick(_catalog.by_id[_selected_id])
-		elif _stock or (kind == "filter" and not _catalog.rows.is_empty()):
-			_stock = false
-			if not _catalog.rows.is_empty(): _pick(_catalog.rows[0])
-			else: _blank = true
-		_display("Прежняя вещь скрыта фильтром." if held != _catalog.held else "")
-	else:
-		_controls()
+	if kind == "goal": _controls()
+	else: _refresh_grid(kind != "sort")
+
+
+func _reset_filters() -> void:
+	if _pending != null or not _catalog.full or not _catalog.filtered(): return
+	_catalog.clear_filters()
+	_refresh_grid(true)
+	# После сброса кнопка становится недоступной.
+	_restore(_filter)
+
+
+func _refresh_grid(select_first: bool) -> void:
+	_browsing = true
+	var held := _catalog.held
+	_catalog.refresh()
+	_clear_fit_result()
+	if _catalog.reveal(_selected_id):
+		_pick(_catalog.by_id[_selected_id])
+	elif _stock or (select_first and not _catalog.rows.is_empty()):
+		_stock = false
+		if not _catalog.rows.is_empty(): _pick(_catalog.rows[0])
+		else: _blank = true
+	_display("Прежняя вещь скрыта фильтром." if held != _catalog.held else "")
 
 
 func _choose_ring(slot: int) -> void:
@@ -1357,8 +1534,15 @@ func item_request(key: String, op: String) -> Dictionary:
 	return request
 
 
+func _open_fitting() -> void:
+	if _pending == null and not _fit_menu.disabled:
+		_fitting.show_fit()
+
+
 func _fit_preview(others: bool) -> void:
-	if _begin(_others if others else _fit):
+	if not _fitting.visible or (_others if others else _fit).disabled: return
+	_fitting.finish()
+	if _begin(_fit_menu):
 		loadout_requested.emit({"op":"fit_preview","key":_fit_key,"goal":Stock.KEYS[_catalog.goal],"others":others})
 
 

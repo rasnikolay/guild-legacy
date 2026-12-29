@@ -329,12 +329,9 @@ func _inspect() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not _available() or not event is InputEventKey or not event.pressed or event.echo: return
-	match event.keycode:
-		KEY_ESCAPE:
-			if _hall.looking: _inspect()
-			else: _leave()
-		KEY_HOME: _hall.zoom(0)
-		KEY_PLUS, KEY_EQUAL, KEY_KP_ADD: _hall.zoom(1)
-		KEY_MINUS, KEY_KP_SUBTRACT: _hall.zoom(-1)
-		_: return
+	if event.keycode == KEY_ESCAPE:
+		if _hall.looking: _inspect()
+		else: _leave()
+	elif not _hall.zoom_key(event.keycode):
+		return
 	get_viewport().set_input_as_handled()

@@ -82,6 +82,8 @@ func _check_bag() -> void:
 	_check_manual()
 	_check_pin()
 	_check_series()
+	_check_filters()
+	_check_protection()
 	_check_reference()
 	_check_receipt()
 	_bag.queue_free()
@@ -218,6 +220,11 @@ func _check_series() -> void:
 	_bag._fresh.item_selected.emit(3)
 	_expect(_bag._chosen.is_empty() and _bag._filtered.size() == 11, "Объединение должно отделить отметки, дубли и квитанции")
 	_expect(_bag._total.text.contains("квитанций 1") and _bag._fresh.get_item_text(4).contains("4 из 4"), "Нужны честные границы выдач")
+	_expect(_bag._extras.visible and not _bag._reserve.visible and not _bag._filtered_surplus.visible,
+		"До раскрытия излишков управление запасом не занимает место")
+	_bag._extras.pressed.emit()
+	_expect(_bag._reserve.visible and not _bag._surplus.visible and _bag._filtered_surplus.visible,
+		"В серии излишки можно проверить только по фильтру")
 	_bag._filtered_surplus.pressed.emit()
 	var request: Dictionary = _calls.back()
 	_expect(request.scope_key == "page" and request.keep == 1 and request.ids.size() == 11 and "12" not in request.ids,
@@ -256,13 +263,59 @@ func _check_series() -> void:
 	_bag.present(view)
 	_expect(_bag._filtered.size() == 5, "Новая выдача не должна добавляться в открытую выборку")
 	_bag._leave()
+	_expect(not _bag._reserve.visible and _bag._extras.has_focus() and _bag._source >= 0,
+		"Esc сначала закрывает излишки, не покидая серию")
+	_bag._leave()
 	_expect(_bag._chosen.keys() == ["12"] and _bag._search.text == "№12", "Esc должен восстановить независимый черновик")
+	_bag._extras.pressed.emit()
 	_expect(_bag._filtered_surplus.is_visible_in_tree() and not _bag._filtered_surplus.disabled,
 		"После выхода из серии должен остаться разбор только по фильтру")
 	_bag._filtered_surplus.pressed.emit()
 	_expect(_calls.back() == {"op":"surplus_preview", "scope_key":"after-review", "keep":1, "ids":["12"]},
 		"После Esc нужен ключ последнего показа и только строки восстановленного поиска")
 
+
+
+func _check_filters() -> void:
+	var rows := []
+	for id in range(1,14):
+		var row := _row(id)
+		if id == 2:
+			row.name = "А"
+			row.slot = 1
+			row.color = "#9ce3b9"
+		rows.append(row)
+	_bag.begin(false, false)
+	_bag.present({"rows":rows, "metal":"7", "message":"", "code":"ready"})
+	_bag._next.pressed.emit()
+	_bag._inspect("2")
+	_bag._sort.select(1)
+	_bag._sort.item_selected.emit(1)
+	_expect(_bag._page == 0 and _bag._selected == "2" and _bag._filtered[0].id == "2",
+		"Сортировка должна найти тот же номер на другой странице")
+	for menu in [_bag._slot, _bag._quality]:
+		menu.select(2)
+		menu.item_selected.emit(2)
+		_expect(_bag._filtered.size() == 1 and _bag._selected == "2" and not _bag._next.visible,
+			"Фильтр должен учитывать обе страницы и убирать лишнюю навигацию")
+		menu.select(0)
+		menu.item_selected.emit(0)
+		_expect(_bag._filtered.size() == 13 and _bag._next.visible, "Сброс фильтра должен вернуть обе страницы")
+
+
+func _check_protection() -> void:
+	var row := _row(2)
+	row.reason = Bag.LOCKED
+	row.can_salvage = false
+	row.can_forge = false
+	_bag.begin(false, false)
+	_bag.present({"rows":[row], "metal":"0", "message":"", "code":"ready", "sharpen_prices":{"by_rank":{}}})
+	var line := _bag._list.get_child(0)
+	var inspect: Button = line.get_node("Inspect")
+	_expect(not line.get_node("Action").visible and row.reason in inspect.tooltip_text
+		and row.reason in inspect.accessibility_name and row.reason not in inspect.get_node("Caption").text
+		and _bag._details.get_parsed_text().count(row.reason) == 1 and not _bag._estimate.visible,
+		"Условие кузницы должно быть в подсказке и один раз в карточке, разбор недоступен")
 
 
 func _check_receipt() -> void:

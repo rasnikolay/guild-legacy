@@ -10,6 +10,9 @@ var door := Spot.new()
 
 func _ready() -> void:
 	header = 0
+	# В общем виде сохраняем лицо хозяйки и стол у очага.
+	_origin = Vector2(0.445, 0.34)
+	_aim = _origin
 	super()
 	_caption(hostess, "Гости", "У стойки · познакомиться со спутниками")
 	_caption(table, "Спутники", "У очага · спутники гильдии")
@@ -34,9 +37,6 @@ func present(guests: bool, preview: bool) -> void:
 
 
 func arrange() -> void:
-	# На невысокой панораме оставляем в кадре лицо хозяйки и стол у очага.
-	if _step == 0:
-		_aim = Vector2(0.445, 0.34)
 	super.arrange()
 	if door.is_inside_tree():
 		super._place(door, Vector2(0.90, 0.45), 0.31, size.y < 360)
@@ -58,7 +58,3 @@ func _draw() -> void:
 	for i in 32:
 		var step := size.y * 0.18 / 32
 		draw_rect(Rect2(0, size.y - (i+1)*step, size.x, step+0.25), Color(0.08,0.04,0.02,0.5*(1-i/32.0)))
-	draw_style_box(UI.box(Color("071119eb"), UI.BRONZE), _lens.grow(1))
-	for button in [center, closer, inspect]:
-		var start: Vector2 = button.position - Vector2(4 if size.y >= 360 else 0, 0)
-		draw_line(start, start + Vector2(0, 40), Color("d6ba8650"), 1)

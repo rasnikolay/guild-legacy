@@ -339,6 +339,22 @@ impl State {
                 return Err(BAD);
             }
             o.income.validate(formation, self)?;
+            if let Some(rows) = &o.income.snapshot().mastery {
+                for (id, row) in formation.participants().zip(rows) {
+                    if row.extra[1] > 0
+                        && c.belts.get(&(attempt, id)).is_none_or(|slots| {
+                            slots
+                                .iter()
+                                .copied()
+                                .filter(|v| (2..=6).contains(v))
+                                .count()
+                                < 2
+                        })
+                    {
+                        return Err(BAD);
+                    }
+                }
+            }
         }
         Ok(())
     }
