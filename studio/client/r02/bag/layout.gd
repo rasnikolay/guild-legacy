@@ -1,7 +1,7 @@
 extends RefCounted
 
-# Настройка холста принадлежит только списку. У авторазбора, просмотра
-# наборов и соседних экранов остаётся собственная разметка.
+# Один холст у списка и авторазбора. При уходе к наборам или на другие
+# экраны возвращаем исходный размер.
 var _window: Window
 var _canvas: Vector2i
 var _changing := false
@@ -25,16 +25,17 @@ func attach(host: Control) -> void:
 	bag.resized.connect(fit)
 	bag.get_viewport().size_changed.connect(fit)
 	bag._stage.visibility_changed.connect(fit)
+	bag._automatic.visibility_changed.connect(fit)
 	bag.tree_exiting.connect(_release)
 	fit()
 
 
 func update() -> void:
 	var window := bag.get_window()
-	if not bag._stage.is_visible_in_tree(): return
+	if not bag._stage.is_visible_in_tree() and not bag._automatic.is_visible_in_tree(): return
 	if _physical != window.size or _zoom != window.content_scale_factor:
 		fit()
-	elif _notice != (not bag._message.text.is_empty()):
+	elif bag._stage.is_visible_in_tree() and _notice != (not bag._message.text.is_empty()):
 		footer()
 
 
@@ -59,9 +60,17 @@ func _release() -> void:
 	old.content_scale_size = _canvas
 
 
+func _fit_stage(stage: Control, dimensions: Vector2) -> void:
+	stage.size = dimensions
+	stage.pivot_offset = dimensions * 0.5
+	stage.position = (bag.size - dimensions) * 0.5
+	stage.scale = Vector2.ONE * minf(bag.size.x / dimensions.x, bag.size.y / dimensions.y)
+
+
 func fit() -> void:
 	if _changing or not bag.is_inside_tree(): return
-	if not bag._stage.is_visible_in_tree():
+	var rules: bool = bag._automatic.is_visible_in_tree()
+	if not bag._stage.is_visible_in_tree() and not rules:
 		_release()
 		return
 	var window := bag.get_window()
@@ -81,15 +90,20 @@ func fit() -> void:
 	var pixel := bag.get_viewport().get_final_transform().get_scale()
 	var area: Vector2 = bag.size * pixel
 	var width := floori(minf(area.x, area.y * 16.0 / 9.0) + 0.5)
+	points = roundi(16 + 8 * clampf(_zoom - 1, 0, 0.25))
+	# При изменении размера в правилах прежняя раскладка вещей ещё
+	# нужна для восстановления свойств и прокрутки после возврата.
+	if rules:
+		_fit_stage(bag._automatic, Vector2(clampi(width,740,1280),720))
+		bag._automatic.arrange(width < 1280,points)
+		return
 	var was_compact := compact
 	compact = width < 1280
-	points = roundi(16 + 8 * clampf(_zoom - 1, 0, 0.25))
 	# Вложенное окно списка уже компенсирует преобразование корневого окна.
 	for menu in [bag.heroes, bag._slot, bag._quality, bag._fresh, bag._sort, bag._reserve, bag._links]:
 		var popup: PopupMenu = menu.get_popup()
 		var px := points if compact else 17
-		popup.add_theme_font_size_override("font_size", px)
-		popup.add_theme_constant_override("v_separation", ceili(44 - popup.get_theme_font("font").get_height(px)))
+		bag.BagMenu.resize(popup,px)
 	if was_compact and not compact:
 		_saved_id = bag._selected
 		_list_y = bag._scroll.scroll_vertical
@@ -97,11 +111,7 @@ func fit() -> void:
 	_width = clampi(width, 740, 1280)
 	_height = clampi(roundi(area.y), 416, 720)
 	_split = floori(_width * 0.52) if compact else 736
-	var stage: Control = bag._stage
-	stage.size = Vector2(_width, _height)
-	stage.pivot_offset = stage.size * 0.5
-	stage.position = (bag.size - stage.size) * 0.5
-	stage.scale = Vector2.ONE * minf(bag.size.x / stage.size.x, bag.size.y / stage.size.y)
+	_fit_stage(bag._stage, Vector2(_width,_height))
 	_header()
 	footer()
 	for line in bag._list.get_children():
@@ -133,7 +143,7 @@ func _reveal() -> void:
 
 
 func _filters(small: bool) -> void:
-	var widths := [116,150,128,168] if small else [186,186,236,186]
+	var widths := [144,155,137,172] if small else [186,186,236,186]
 	var menus := [bag._slot, bag._quality, bag._fresh, bag._sort]
 	bag._filters.add_theme_constant_override("separation", 6 if small else 12)
 	for i in menus.size():
@@ -141,7 +151,8 @@ func _filters(small: bool) -> void:
 		menu.custom_minimum_size.x = widths[i]
 		_font(menu, mini(points, 17) if small else 17)
 	_font(bag._search, points if small else 17)
-	bag._search.placeholder_text = "Поиск · №" if small else "Название, № или свойство"
+	bag._search.add_theme_constant_override("minimum_character_width",3 if small else 4)
+	bag._search.placeholder_text = "Поиск" if small else "Название, № или свойство"
 
 
 func _header() -> void:

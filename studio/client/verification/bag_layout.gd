@@ -149,11 +149,27 @@ func _long_title() -> bool:
 
 
 func _automatic() -> bool:
-	var canvas: Vector2i = bag._layout._canvas
+	var canvas: Vector2i = root.content_scale_size
 	if not _tap(bag._rules_button): return false
 	await _frames()
 	if not _check(bag._automatic.visible and root.content_scale_size == canvas,
-			"Авторазбор получает исходный холст"): return false
+			"Авторазбор сохраняет холст сумки"): return false
+	var rules = bag._automatic
+	if not _tap(rules._trial) or not await _page("bag"): return false
+	await _frames()
+	if not _check(rules._confirm.visible and rules._next.visible and rules._scroll.focus_mode == Control.FOCUS_ALL,
+			"Несколько страниц пробы и прокрутка до подтверждения"): return false
+	rules._scroll.grab_focus()
+	_key(KEY_END)
+	await _frames()
+	var bar: VScrollBar = rules._scroll.get_v_scroll_bar()
+	if not _check(bar.value > 0 and bar.value + bar.page >= bar.max_value - 1
+			and _visible(rules._confirm) and rules._notice.is_visible_in_tree()
+			and _bounds(rules).encloses(_bounds(rules._notice)),
+			"Конец страницы авторазбора с клавиатуры не скрывает предупреждение и действие"): return false
+	_key(KEY_ESCAPE)
+	if not await _page("bag"): return false
+	if not _check(rules.visible and not rules._confirm.visible, "Отмена пробы возвращает к правилам"): return false
 	_key(KEY_ESCAPE)
 	await _frames()
 	return _check(bag._stage.visible and bag._rules_button.has_focus() and bag._selected == item

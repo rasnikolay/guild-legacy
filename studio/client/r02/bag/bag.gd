@@ -10,6 +10,7 @@ signal close_requested()
 signal requested(request: Dictionary)
 
 const Automatic := preload("res://r02/bag/automatic.gd")
+const BagMenu := preload("res://r02/bag/menu.gd")
 const Art := preload("res://r02/gear/art.gd")
 const Collection := preload("res://r02/gear/collection.gd")
 const SLOTS := preload("res://r02/gear/board.gd").SLOTS
@@ -242,11 +243,10 @@ func _ready() -> void:
 	_review = _button(_stage, Rect2(), "Проверить выбор", _review_selection, "primary")
 	_message = _label(_stage, Rect2(), 17, SOFT)
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for menu in [heroes, _slot, _quality, _fresh, _sort, _reserve, _links]:
-		menu.add_theme_stylebox_override("normal", _box(UI.PANEL, UI.RULE))
-		menu.add_theme_stylebox_override("focus", UI.ring())
-		for state in ["hover", "pressed", "hover_pressed"]:
-			menu.add_theme_stylebox_override(state, _box(Color("24404d"), UI.BRONZE))
+	BagMenu.attach(_slot,_slot.get_popup(),BagMenu.Kind.SLOTS)
+	BagMenu.attach(_quality,_quality.get_popup(),BagMenu.Kind.QUALITY)
+	for menu in [heroes, _fresh, _sort, _reserve, _links]:
+		BagMenu.attach(menu,menu.get_popup())
 	_layout.attach(self)
 
 
@@ -1248,7 +1248,7 @@ func _inspect(id: String) -> void:
 				if link.item_id == id and link.preset in ["first", "second"]:
 					_links.get_popup().add_item(row.protected_by[i], i)
 			if _links.get_popup().item_count > 0:
-				_links.text = "Проверить набор · " + str(_links.get_popup().item_count) + " ▾"
+				_links.text = "Проверить набор · " + str(_links.get_popup().item_count)
 				_links.show()
 	elif not row.can_salvage and not (row.reason == "Надето" and not row.owner.is_empty()):
 		_details.add_text(row.reason + "\n")

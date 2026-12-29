@@ -4,12 +4,13 @@ signal requested(request: Dictionary)
 signal closed()
 
 const Nav := preload("res://studio/navigation.gd")
+const BagMenu := preload("res://r02/bag/menu.gd")
 const GOLD := Color("f1c986")
 const LIGHT := Color("f7efde")
 const SOFT := Color("b8ced1")
 const GREEN := Color("9ce3b9")
 const KEYS := ["gray", "green", "blue"]
-const COLORS := [Color("c6cfd3"), GREEN, Color("96caff")]
+const COLORS := BagMenu.RARITIES
 const NAMES := ["Серые", "Зелёные", "Синие"]
 const OPTIONS := ["Оставлять", "Разбирать", "Разбирать, кроме комплектов"]
 const PAGE := 5
@@ -26,7 +27,12 @@ var _heading: Label
 var _hint: Label
 var _notice: Label
 var _pages: Label
+var _title: Label
+var _labels: Array[Label] = []
+var _scroll := ScrollContainer.new()
 var _list := Control.new()
+var _compact := false
+var _points := 17
 var _history: Array = []
 var _recent: Array = []
 var _offer: Dictionary = {}
@@ -57,40 +63,148 @@ static func receipt_caption(entry: Dictionary) -> String:
 
 func _ready() -> void:
 	set_anchors_preset(PRESET_CENTER)
-	offset_left = -640
-	offset_right = 640
-	offset_top = -360
-	offset_bottom = 360
 	var bag = get_parent()
-	bag._label(self, Rect2(100, 16, 540, 50), 26, GOLD).text = "Авторазбор"
-	_balance = bag._label(self, Rect2(660, 20, 584, 44), 17, LIGHT)
+	_title = bag._label(self, Rect2(), 26, GOLD)
+	_title.text = "Авторазбор"
+	_title.add_theme_font_override("font",BagMenu.UI.face("page"))
+	_balance = bag._label(self, Rect2(), 17, LIGHT)
 	_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_back = bag._button(self, Rect2(36, 20, 48, 44), "В сумку   Esc", leave, "back")
+	_back = bag._button(self, Rect2(), "В сумку   Esc", leave, "back")
 	_enabled.text = "Разбирать новую добычу"
-	_enabled.add_theme_font_size_override("font_size", 19)
-	bag._place(self, _enabled, Rect2(36, 92, 394, 46))
+	add_child(_enabled)
 	for i in KEYS.size():
-		var y := 158 + 98 * i
-		bag._label(self, Rect2(36, y, 394, 30), 18, COLORS[i]).text = NAMES[i]
+		var label: Label = bag._label(self, Rect2(), 18, COLORS[i])
+		label.text = NAMES[i]
+		_labels.append(label)
 		var menu := OptionButton.new()
 		menu.accessibility_name = NAMES[i]
+		menu.fit_to_longest_item = false
+		menu.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		for option in OPTIONS:
 			menu.add_item(option)
-		bag._place(self, menu, Rect2(36, y + 34, 394, 46))
+		add_child(menu)
+		BagMenu.attach(menu,menu.get_popup())
 		_menus.append(menu)
-	_hint = bag._label(self, Rect2(36, 448, 394, 128), 17, SOFT)
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_trial = bag._button(self, Rect2(36, 600, 394, 54), "Проверить правила", _preview, "primary")
-	_heading = bag._label(self, Rect2(464, 88, 780, 52), 21, GOLD)
-	bag._place(self, _list, Rect2(464, 150, 780, 430))
-	_prev = bag._button(self, Rect2(464, 600, 50, 54), "‹", _turn.bind(-1))
-	_pages = bag._label(self, Rect2(528, 600, 152, 54), 17, SOFT)
-	_next = bag._button(self, Rect2(684, 600, 50, 54), "›", _turn.bind(1))
-	_confirm = bag._button(self, Rect2(748, 600, 496, 54), "", _commit, "primary")
+	_hint = bag._label(self, Rect2(), 17, SOFT)
+	_trial = bag._button(self, Rect2(), "Проверить правила", _preview, "primary")
+	_heading = bag._label(self, Rect2(), 21, GOLD)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	_scroll.accessibility_name = "Прокрутка отчёта"
+	_scroll.add_theme_stylebox_override("focus", BagMenu.UI.ring())
+	_scroll.gui_input.connect(_scroll_report)
+	add_child(_scroll)
+	_scroll.add_child(_list)
+	_list.size_flags_horizontal = SIZE_EXPAND_FILL
+	_prev = bag._button(self, Rect2(), "‹", _turn.bind(-1))
+	_pages = bag._label(self, Rect2(), 17, SOFT)
+	_next = bag._button(self, Rect2(), "›", _turn.bind(1))
+	_confirm = bag._button(self, Rect2(), "", _commit, "primary")
 	_prev.accessibility_name = "Предыдущая страница"
 	_next.accessibility_name = "Следующая страница"
-	_notice = bag._label(self, Rect2(36, 658, 1208, 58), 17, LIGHT)
-	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice = bag._label(self, Rect2(), 17, LIGHT)
+	for label in [_notice,_hint,_heading]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.mouse_filter = MOUSE_FILTER_PASS
+
+
+static func _put(node: Control, rect: Rect2, points := 0) -> void:
+	if points > 0:
+		node.add_theme_font_size_override("font_size",points)
+	node.position = rect.position
+	node.size = rect.size
+
+
+static func _lines(label: Label) -> int:
+	var count := label.get_line_count()
+	return count * label.get_line_height() + (count - 1) * label.get_theme_constant("line_spacing") + 4
+
+
+func arrange(compact: bool, points: int) -> void:
+	_compact = compact
+	_points = points if compact else 17
+	var width := size.x - 24
+	var column := floorf((width - 20) / 3)
+	_put(_back,Rect2(12,10,46,42) if compact else Rect2(36,20,48,44))
+	_put(_title,Rect2(70,8,260,46) if compact else Rect2(100,16,540,50),24 if compact else 29)
+	_put(_balance,Rect2(342,10,size.x-354,42) if compact else Rect2(660,20,584,44),_points)
+	_put(_enabled,Rect2(12,62,326,44) if compact else Rect2(36,92,394,46),_points if compact else 19)
+	for i in _menus.size():
+		var x := 12 + i * (column + 10)
+		var y := 158 + 98 * i
+		_put(_labels[i],Rect2(x,111,column,26) if compact else Rect2(36,y,394,30),_points)
+		_put(_menus[i],Rect2(x,140,column,50) if compact else Rect2(36,y+34,394,46),_points)
+		BagMenu.resize(_menus[i].get_popup(),_points)
+	_put(_trial,Rect2(350,62,size.x-362,44) if compact else Rect2(36,600,394,54),_points)
+	_put(_prev,Rect2(12,654,48,50) if compact else Rect2(464,600,50,54))
+	_put(_pages,Rect2(72,654,132,50) if compact else Rect2(528,600,152,54))
+	_put(_next,Rect2(210,654,48,50) if compact else Rect2(684,600,50,54))
+	_put(_confirm,Rect2(274,654,size.x-286,50) if compact else Rect2(748,600,496,54),_points)
+	_arrange_report()
+	_navigation.call_deferred()
+
+
+func _arrange_report() -> void:
+	for node in [_prev,_pages,_next]:
+		node.visible = not (_prev.disabled and _next.disabled)
+	_notice.tooltip_text = _notice.text
+	if _compact:
+		var y := 198
+		for label: Label in [_hint,_notice,_heading]:
+			label.visible = not label.text.is_empty()
+			if not label.visible: continue
+			_put(label, Rect2(12,y,size.x-24,24),_points)
+			label.size.y = mini(_lines(label),116)
+			y += ceili(label.size.y) + 10
+		var bottom := 642 if _confirm.visible or _prev.visible else 708
+		_put(_scroll,Rect2(12,y,size.x-24,bottom-y))
+	else:
+		_notice.show()
+		_heading.show()
+		_hint.show()
+		_put(_hint,Rect2(36,448,394,128),17)
+		_put(_heading,Rect2(464,88,780,52),21)
+		_put(_notice,Rect2(36,658,1208,58),17)
+		_put(_scroll,Rect2(464,150,780,430))
+	_arrange_rows()
+
+
+func _arrange_rows() -> void:
+	var y := 0
+	var width := _scroll.size.x - 12
+	for entry: Control in _list.get_children():
+		if entry is Label:
+			_put(entry,Rect2(0,0,width,66),_points)
+			y = 66
+			continue
+		var title: Label = entry.get_child(0)
+		var reason: Label = entry.get_child(1)
+		var action: Control = entry.get_child(2)
+		var wide: bool = action.get_meta("rule",false)
+		var action_w := 308 if wide else 204
+		var text_w := width - action_w - 42
+		_put(title,Rect2(14,6,text_w,24),_points)
+		title.size.y = _lines(title)
+		_put(reason,Rect2(14,title.get_rect().end.y+2,text_w,24),_points)
+		reason.size.y = _lines(reason)
+		var height := maxi(78,ceili(reason.get_rect().end.y)+8)
+		_put(entry,Rect2(0,y,width,height))
+		_put(action,Rect2(width-action_w-14,floorf((height-50)*0.5),action_w,50),16 if wide else _points)
+		y += height + 6
+	_list.custom_minimum_size.y = maxi(0,y-6)
+	_scroll.focus_mode = FOCUS_ALL if _list.custom_minimum_size.y > _scroll.size.y else FOCUS_NONE
+
+
+func _scroll_report(event: InputEvent) -> void:
+	if not _scroll.has_focus() or not event is InputEventKey or not event.pressed: return
+	var step := maxi(40,floori(_scroll.size.y)-40)
+	match event.keycode:
+		KEY_PAGEUP: _scroll.scroll_vertical -= step
+		KEY_PAGEDOWN: _scroll.scroll_vertical += step
+		KEY_HOME: _scroll.scroll_vertical = 0
+		KEY_END: _scroll.scroll_vertical = ceili(_list.size.y)
+		_: return
+	_scroll.accept_event()
 
 
 func open(view: Dictionary, recent: Array = []) -> void:
@@ -136,12 +250,12 @@ func present(view: Dictionary) -> void:
 		_record = ""
 	else:
 		_page = 0
-	_render()
 	_notice.text = view.message if _offer.is_empty() else _offer.message
 	if restored:
 		_notice.text = "Вещь №%s возвращена. В казне осталось металла · %s." % [view.focus_id, view.metal]
 	if stale:
 		_notice.text = "Квитанция или правила изменились. Проверьте отчёт заново."
+	_render()
 	_back.grab_focus()
 
 
@@ -155,8 +269,8 @@ func show_error(message: String) -> void:
 	_offer = {}
 	_record = ""
 	_page = _history_page
-	_render()
 	_notice.text = message
+	_render()
 	_back.grab_focus()
 
 
@@ -205,20 +319,24 @@ func _turn(step: int) -> void:
 
 func _navigation() -> void:
 	var rows := [[_back], [_enabled]]
-	for menu in _menus:
-		rows.append([menu])
+	if _compact:
+		rows.append(_menus)
+		rows.append([_trial])
+	else:
+		for menu in _menus:
+			rows.append([menu])
+	rows.append([_scroll])
 	for panel in _list.get_children():
 		rows.append(panel.get_children())
-	rows.append([_trial, _prev, _next, _confirm])
+	rows.append([_prev, _next, _confirm] if _compact else [_trial, _prev, _next, _confirm])
 	Nav.link(rows)
 
 
 func _draw_page() -> void:
+	_scroll.scroll_vertical = 0
 	_navigation.call_deferred()
 	_heading.tooltip_text = _heading.text
-	_heading.mouse_filter = MOUSE_FILTER_PASS
 	_hint.tooltip_text = _hint.text
-	_hint.mouse_filter = MOUSE_FILTER_PASS
 	var bag = get_parent()
 	for child in _list.get_children():
 		_list.remove_child(child)
@@ -231,22 +349,25 @@ func _draw_page() -> void:
 	_next.disabled = _page == pages - 1
 	_pages.text = "Стр. %d / %d" % [_page + 1, pages]
 	if rows.is_empty():
-		var empty: Label = bag._label(_list, Rect2(0, 0, 772, 80), 18, SOFT)
+		var empty: Label = bag._label(_list, Rect2(), 18, SOFT)
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.text = "Автоматически разобранных вещей пока нет." if history else "В сумке пока нет вещей для пробы."
 		if history and not _recent.is_empty():
 			empty.text = "В отчёте нет доступных записей по выбранным находкам."
+		_arrange_report()
 		return
 	var start := _page * PAGE
 	for i in range(start, mini(start + PAGE, rows.size())):
 		var row: Dictionary = rows[i]
 		var panel := Panel.new()
 		panel.add_theme_stylebox_override("panel", bag._box(Color("172d36"), Color("48636b")))
-		bag._place(_list, panel, Rect2(0, (i - start) * 86, 780, 80))
-		var title: Label = bag._label(panel, Rect2(14, 4, 540, 30), 18, LIGHT)
+		_list.add_child(panel)
+		var title: Label = bag._label(panel, Rect2(), 18, LIGHT)
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.text = "№%s   ·   %s" % [row.id, row.title]
 		title.tooltip_text = title.text
 		title.mouse_filter = MOUSE_FILTER_PASS
-		var reason: Label = bag._label(panel, Rect2(14, 34, 540, 43), 15, SOFT)
+		var reason: Label = bag._label(panel, Rect2(), 15, SOFT)
 		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		reason.text = row.reason
 		reason.tooltip_text = row.reason
@@ -255,15 +376,13 @@ func _draw_page() -> void:
 			var price := int(row.metal)
 			var keep := keep_caption(row)
 			if not keep.is_empty() and int(_saved[row.quality_key]) != 0:
-				title.size.x = 426
-				reason.size.x = 426
-				var trial: Button = bag._button(panel, Rect2(448, 15, 318, 50), keep,
+				var trial: Button = bag._button(panel, Rect2(), keep,
 					preview_keep.bind(row.id, row.quality_key))
-				trial.add_theme_font_size_override("font_size", 16)
+				trial.set_meta("rule",true)
 				reason.text = receipt_caption(row)
 				reason.tooltip_text = reason.text
 				continue
-			var button: Button = bag._button(panel, Rect2(562, 15, 204, 50),
+			var button: Button = bag._button(panel, Rect2(),
 				"Вернуть за %d" % price, _restore.bind(row.id))
 			button.disabled = row.returned or not row.reason.is_empty()
 			if row.returned:
@@ -275,10 +394,11 @@ func _draw_page() -> void:
 				reason.text = receipt_caption(row)
 				reason.tooltip_text = reason.text
 		else:
-			var action: Label = bag._label(panel, Rect2(562, 15, 204, 50), 17, GREEN if row.keep else GOLD)
+			var action: Label = bag._label(panel, Rect2(), 17, GREEN if row.keep else GOLD)
 			action.text = "Оставить" if row.keep else "Разобрать  %s" % row.value
 			if not _record.is_empty():
 				action.text = "Металл  %s" % row.value
+	_arrange_report()
 
 
 func _preview() -> void:
@@ -303,6 +423,7 @@ func preview_keep(id: String, quality: String) -> void:
 		_draw_page()
 		if int(_saved[quality]) == 0:
 			_notice.text = "Правило уже сохраняет все вещи этой редкости."
+			_arrange_report()
 			return
 		_quality = quality
 		_source_id = id
@@ -312,6 +433,7 @@ func preview_keep(id: String, quality: String) -> void:
 		_preview()
 		return
 	_notice.text = "Нет подходящей квитанции №%s. Проверьте текущий отчёт." % id
+	_arrange_report()
 
 
 func preview_return(id: String) -> void:
@@ -324,6 +446,7 @@ func preview_return(id: String) -> void:
 				_restore(id)
 			return
 	_notice.text = "Срок возврата истёк. Проверьте отчёт."
+	_arrange_report()
 
 
 func _restore(id: String) -> void:
