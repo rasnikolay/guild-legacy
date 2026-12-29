@@ -5,6 +5,7 @@ const UI := preload("res://studio/design/ui.gd")
 signal requested(request: Dictionary)
 signal closed()
 signal details()
+signal schools_requested()
 signal guild_requested()
 signal tree(id: String)
 signal save_requested(hero: String, action: String, row: Dictionary)
@@ -34,6 +35,8 @@ var _apply: Button
 var _cancel: Button
 var _all: Button
 var _other: Button
+var _schools: Button
+var schools_enabled := false
 var _guild: Button
 var _back: Button
 var _save: Button
@@ -96,6 +99,8 @@ func _ready() -> void:
 	_other.add_theme_constant_override("icon_max_width", 32)
 	_other.add_theme_color_override("font_color", UI.GOLD)
 	_other.tooltip_text = "Уровень, опыт и личный бонус героя"
+	_schools = _button("Школы", schools_requested.emit)
+	_schools.tooltip_text = "Условия открытия и умения героя"
 	_guild = _button("Гильдия", guild_requested.emit)
 	_all = _button("Все умения", _open_tree)
 	_save = _button("", _save_second, "primary")
@@ -138,7 +143,9 @@ func arrange() -> void:
 	_place(_heading, pad + 62, 12, 164, 52, 24)
 	_place(_other, pad + 224, 13, 144, 50, 18)
 	var menu_end := w - pad if _narrow else w - 458
-	_place(heroes, pad + 382, 14, menu_end - pad - 382, 48, 16)
+	_place(_schools, pad + 380, 13, 110, 50, 18)
+	var picker_left := pad + (502 if _schools.visible else 382)
+	_place(heroes, picker_left, 14, menu_end - picker_left, 48, 16)
 	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _narrow else HORIZONTAL_ALIGNMENT_RIGHT
 	_portrait.visible = not (_narrow and _studying)
 	_role_line.visible = _narrow and not _studying and not _portrait._role.text.is_empty()
@@ -560,7 +567,7 @@ func _render(message: String) -> void:
 			node.visible = not _studying
 		_titles[i].text = row.title
 		_effects[i].text = row.effect
-		var state := "Против одного не применяется" if i == 0 else "Защита действует после попадания по врагу"
+		var state := "Только против группы" if i == 0 else "Защита после попадания"
 		if row.selected:
 			state = "Сейчас у героя   ·   " + state
 		elif _selected == row.id and _allowed(row):
@@ -593,6 +600,8 @@ func _render(message: String) -> void:
 	_cancel.visible = reviewing
 	_cancel.disabled = _pending
 	_other.visible = not reviewing
+	_schools.visible = schools_enabled and not reviewing and not _studying
+	_schools.disabled = locked
 	_guild.visible = not reviewing and _view.get("focus_enabled",false)
 	_all.visible = not reviewing
 	_apply.disabled = _pending or (not _stale and not _allowed(action))
@@ -619,7 +628,7 @@ func _render(message: String) -> void:
 func _link() -> void:
 	arrange()
 	var chain: Array[Control] = []
-	for b in [_back,_other,heroes,_cards[0],_cards[1],_drill.guild,_drill.mastery,_drill.result,_branch_link,_guild,_all,_save,_cancel,_apply]:
+	for b in [_back,_other,_schools,heroes,_cards[0],_cards[1],_drill.guild,_drill.mastery,_drill.result,_branch_link,_guild,_all,_save,_cancel,_apply]:
 		if b.get_parent() == _drill and not _drill.visible:
 			continue
 		if b.visible and not b.disabled:

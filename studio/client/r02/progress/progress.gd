@@ -35,6 +35,8 @@ var _targets := preload("res://r02/progress/targets.gd").new()
 var _search := Button.new()
 var _prefer_focus := false
 var _skills := Skills.new()
+var _schools := preload("res://r02/progress/schools.gd").new()
+var _school_origin := ""
 var _lesson := preload("res://r02/progress/lesson.gd").new()
 var _from_lesson := false
 var _restore_drill := false
@@ -57,6 +59,7 @@ func _ready() -> void:
 	_lesson.requested.connect(skill_requested.emit)
 	_lesson.closed.connect(_close)
 	_lesson.details.connect(_open_details)
+	_lesson.schools_requested.connect(_open_schools)
 	_lesson.guild_requested.connect(_guild_entry)
 	_lesson.tree.connect(_all_skills)
 	_lesson.save_requested.connect(_skills.open_follow_up)
@@ -80,6 +83,10 @@ func _ready() -> void:
 	_search.pressed.connect(_open_targets)
 	_skills.hide()
 	add_child(_skills)
+	_schools.hide()
+	add_child(_schools)
+	_schools.closed.connect(_close_schools)
+	_schools.chosen.connect(_school_card)
 	_pairs.hide()
 	add_child(_pairs)
 	_pairs.requested.connect(_pair_request)
@@ -97,7 +104,7 @@ func _ready() -> void:
 	_skills.bonuses_requested.connect(_open_details)
 	_skills.requested.connect(skill_requested.emit)
 	_skills.travel.connect(travel.emit)
-	%Skills.pressed.connect(_open_skills)
+	%Skills.pressed.connect(_open_schools)
 	for i in _buttons.size():
 		_buttons[i].pressed.connect(_select.bind(i))
 	$Page.mount(heroes, _search, _milestones)
@@ -108,6 +115,7 @@ func _ready() -> void:
 	resized.connect(_fit_sections)
 	$Page.visibility_changed.connect(_track_canvas)
 	_lesson.visibility_changed.connect(_track_canvas)
+	_schools.visibility_changed.connect(_track_canvas)
 	tree_exiting.connect(_release_canvas)
 	_track_canvas()
 	_fit_sections()
@@ -115,7 +123,7 @@ func _ready() -> void:
 
 
 func _track_canvas() -> void:
-	if not ($Page.is_visible_in_tree() or _lesson.is_visible_in_tree()) or get_viewport() != get_window():
+	if not ($Page.is_visible_in_tree() or _lesson.is_visible_in_tree() or _schools.is_visible_in_tree()) or get_viewport() != get_window():
 		_release_canvas()
 		return
 	if _window == null:
@@ -151,6 +159,8 @@ func _update_canvas() -> void:
 func _fit_sections() -> void:
 	if _lesson.is_visible_in_tree():
 		_lesson.arrange()
+	if _schools.is_visible_in_tree():
+		_schools.arrange()
 	for section in [_path, _targets, _skills]:
 		section.pivot_offset = section.size / 2
 		section.scale = Vector2.ONE * minf(1.0, minf(size.x / 1280, size.y / 720))
@@ -159,6 +169,14 @@ func _fit_sections() -> void:
 func present(view: Dictionary, account: Dictionary = {}, target := "", context := {}) -> void:
 	if not is_node_ready():
 		await ready
+	var school_card := not _school_origin.is_empty() and _skills.visible and target == _skills.selected
+	if school_card and not _skills._tree.visible and view.get("skill_offer") is Dictionary \
+			and not _skills.matches_card(view, account):
+		_skills.show_error("Герой или условия изменились. Обновите выбор.")
+		return
+	if not school_card or view.get("hero_id") != _view.get("hero_id") or view.get("hero_id") != account.get("hero_id"):
+		_school_origin = ""
+	_schools.hide()
 	var reviewing: bool = $Page.visible and _from_lesson and _pending and target.is_empty()
 	var refresh := _refresh_drill
 	_refresh_drill = {}
@@ -232,7 +250,7 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		_pairs.present(view, false, "К наборам" if _from_sets else "К умениям")
 		return
 	_pairs.hide()
-	if not reviewing and (target.is_empty() or training_entry or view.has("founder_line")) and %Skills.visible and _lesson.present(view,account,training_entry):
+	if not reviewing and _school_origin.is_empty() and (target.is_empty() or training_entry or view.has("founder_line")) and %Skills.visible and _lesson.present(view,account,training_entry):
 		_stop_transition()
 		$Page.hide()
 		_from_lesson = false
@@ -287,6 +305,7 @@ func _open_drill() -> void:
 
 
 func _open_details() -> void:
+	_school_origin = ""
 	_restore_drill = _lesson._studying
 	$Page.show()
 	_lesson.clear()
@@ -405,6 +424,9 @@ func _close_path() -> void:
 
 
 func invalidate_path() -> bool:
+	if _schools.visible:
+		_close_schools()
+	_school_origin = ""
 	_lesson.invalidate()
 	_path_stale = true
 	_selected = -1
@@ -539,6 +561,51 @@ func _open_targets(context := {}) -> void:
 	_targets._back.text = "К связкам   Esc" if not _pair_return.is_empty() else "К развитию   Esc"
 
 
+func _open_schools() -> void:
+	if _pending or _closing or _schools.visible or not %Skills.visible:
+		return
+	if _lesson.visible:
+		if not _lesson._schools.visible or _lesson._schools.disabled:
+			return
+	elif not $Page.visible:
+		return
+	if not _lesson.schools_enabled:
+		_open_skills()
+		return
+	if _path_stale:
+		return
+	_school_origin = "lesson" if _lesson.visible else "hero"
+	_stop_transition()
+	_schools.present(_view, _account)
+	_lesson.hide()
+	$Page.hide()
+
+
+func _school_card(id: String) -> void:
+	if not _schools.visible or _path_stale or _pending or _closing or id != _schools.selected:
+		return
+	_schools.hide()
+	_prefer_focus = false
+	_skills.selected = id
+	_open_skills()
+	if _skills.selected == id and not _skills._preview.disabled:
+		_skills._preview.grab_focus()
+
+
+func _close_schools() -> void:
+	var lesson := _school_origin == "lesson"
+	_school_origin = ""
+	# Без нового ответа книги достаточно вернуть прежнюю примерку.
+	if lesson and (_lesson._hero == _view.hero_id or _lesson.present(_view, _account)):
+		_lesson.show()
+		_lesson.arrange()
+		_lesson._schools.grab_focus()
+	else:
+		$Page.show()
+		%Skills.grab_focus()
+	_schools.hide()
+
+
 func _open_skills() -> void:
 	if _pending or _closing or not %Skills.visible:
 		return
@@ -577,6 +644,10 @@ func _return_to_targets_button() -> void:
 
 
 func _return_to_bonus() -> void:
+	if not _school_origin.is_empty() and _lesson.schools_enabled and not _path_stale:
+		_schools.present(_view, _account, _skills.selected)
+		return
+	_school_origin = ""
 	if _from_path and _milestones.visible:
 		_from_path = false
 		_open_path()
@@ -613,6 +684,8 @@ func _set_view(view: Dictionary) -> void:
 	_fill(%Current, "Без бонуса" if current.is_empty() else current)
 	_search.visible = view.get("targets_enabled", false) and not view.get("loadouts", []).is_empty()
 	%Skills.visible = view.has("skills") and _account.has("gold") and _account.has("metal")
+	_lesson.schools_enabled = %Skills.visible and _schools.configure(view, _account)
+	%Skills.text = "Школы" if _lesson.schools_enabled else "Умения"
 	_milestones.visible = view.get("path") is Dictionary and view.path.hero_id == view.get("hero_id")
 	_read_options(view.get("options", []))
 	%Inactive.visible = _options.is_empty()
@@ -715,7 +788,7 @@ func _refresh() -> void:
 	_milestones.disabled = _pending or _closing
 	heroes.disabled = _pending or _closing
 	_search.disabled = _pending or _closing
-	%Skills.disabled = _pending or _closing
+	%Skills.disabled = _pending or _closing or (_lesson.schools_enabled and _path_stale)
 	_link_focus()
 
 
@@ -815,6 +888,11 @@ func _close() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
 		return
+	if _schools.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_close_schools()
+		return
 	if _lesson.visible:
 		if not _lesson.heroes.has_menu_input(event) and event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
@@ -871,7 +949,7 @@ func _input(event: InputEvent) -> void:
 	elif owner_control == _search:
 		_open_targets()
 	elif owner_control == %Skills:
-		_open_skills()
+		_open_schools()
 	elif owner_control == %Cancel:
 		_discard()
 	elif owner_control == _apply:
@@ -885,6 +963,8 @@ func _visibility_changed() -> void:
 		_focus_first()
 	else:
 		_lesson.clear()
+		_schools.hide()
+		_school_origin = ""
 		_skills._restore_controls()
 		_skills._reviewed = {}
 		_refresh_drill = {}
