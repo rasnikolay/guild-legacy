@@ -8,11 +8,17 @@ const ANCHORS := {
 	2: ["heather",Vector2(78,551),Vector2(666,549),Vector2(1387,461)],
 	3: ["gate",Vector2(89,464),Vector2(692,545),Vector2(1509,351)],
 	4: ["strand",Vector2(151,410),Vector2(739,433),Vector2(1503,498)],
+	5: ["pier",Vector2(251,716),Vector2(906,605),Vector2(1554,339)],
+	6: ["cove",Vector2(116,389),Vector2(776,778),Vector2(1540,346)],
+	7: ["beacon",Vector2(1547,681),Vector2(795,676),Vector2(305,394)],
 	8: ["cliff",Vector2(96,588),Vector2(732,619),Vector2(1540,390)],
 	9: ["span",Vector2(192,727),Vector2(819,456),Vector2(1322,247)],
 	10: ["smelter",Vector2(1340,779),Vector2(622,667),Vector2(200,290)],
 	11: ["crater",Vector2(208,713),Vector2(955,670),Vector2(1392,331)],
 	12: ["garden",Vector2(89,404),Vector2(674,519),Vector2(1508,343)],
+	13: ["bowls",Vector2(1470,692),Vector2(791,668),Vector2(190,322)],
+	14: ["wings",Vector2(136,554),Vector2(888,528),Vector2(1316,287)],
+	15: ["steps",Vector2(1494,615),Vector2(766,591),Vector2(213,254)],
 	16: ["rift",Vector2(105,488),Vector2(716,535),Vector2(1492,343)],
 }
 var screen
