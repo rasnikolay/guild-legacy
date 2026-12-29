@@ -180,6 +180,30 @@ impl Plan {
     }
 }
 
+// Оба прогноза требуют двух живых целей и определённого второго приёма.
+// На черновике участника применяем тот же откат и порядок мест, что в бою.
+fn pair_after_power(hero: &Member, setup: &Setup, expected: Secondary) -> Option<[Foe; 2]> {
+    let [first, second] = setup.enemies.as_slice() else {
+        return None;
+    };
+    let targets = [*first, *second].map(|base| Foe {
+        health: Target {
+            hp: base.hp,
+            shield: 0,
+        },
+        base,
+        max_shield: 0,
+    });
+    let mut draft = hero.clone();
+    if draft.prepare(&targets, 0).0 != Move::Power
+        || draft.next_active(&targets, WINDUP_TICKS + RECOVERY_TICKS, false)
+            != Some(skills::Active::Skill(expected))
+    {
+        return None;
+    }
+    Some(targets)
+}
+
 // Только эта пара. Первый герой переживает исходные замахи даже без блока.
 // Следующий тяжёлый замах возможен у первой цели, уже выбранной обоими
 // рядами. Союзники бьют повторно позже, поэтому остатки залпа ещё актуальны.
@@ -193,22 +217,12 @@ fn first_sweep(
     if build.secondary != Some(Secondary::Sweep) || opening.targets != 2 || opening.shield != 0 {
         return None;
     }
-    let [first, second] = setup.enemies.as_slice() else {
-        return None;
-    };
-    let mut targets = [*first, *second].map(|base| Foe {
-        health: Target {
-            hp: base.hp,
-            shield: 0,
-        },
-        base,
-        max_shield: 0,
-    });
+    let mut targets = pair_after_power(hero, setup, Secondary::Sweep)?;
     let incoming: u32 = targets.iter().map(|f| f.intent(false).damage).sum();
     for (foe, row) in targets.iter_mut().zip(opening.remaining) {
         foe.health.hp = row?.hp;
     }
-    if hero.hero_max <= incoming || hero.priority(&targets)? != first.id {
+    if hero.hero_max <= incoming || hero.priority(&targets)? != targets[0].base.id {
         return None;
     }
     let primary = build.damage(stats, 2, false);
@@ -245,6 +259,7 @@ fn exchange(
     opening: Opening,
 ) -> Option<Exchange> {
     let attack = build.secondary?;
+    pair_after_power(&hero, setup, attack)?;
     let hp = opening.remaining[0]?.hp;
     let second = opening.remaining[1]?.hp;
     if hp <= setup.enemies[0].hp / 2 || second <= setup.enemies[1].hp / 2 {

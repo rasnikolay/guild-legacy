@@ -504,3 +504,56 @@ fn залп_по_паре_не_должен_обещать_размах_по_о�
         assert!(a.visible.heroes.iter().all(|h| h.useful.sweep == 0));
     }
 }
+
+fn repeat_member(skill: u8, echo: bool) -> (Stats, Build) {
+    use guild_systems::{circle::Bonuses, skills::Selection};
+    let (stats, _) = starter(1);
+    let guild = Bonuses {
+        attack: 2,
+        echo,
+        ..Default::default()
+    };
+    let selection = Selection::default()
+        .with_slots([1, skill, 0, 0, 0])
+        .unwrap();
+    (
+        stats.with_guild(guild),
+        Build::from_selection(FOUNDER, selection),
+    )
+}
+
+fn second_action(p: &Plan, expected: &str) -> u32 {
+    let mut battle = p.start().unwrap();
+    let mut events = Vec::new();
+    battle.run(87, Some(&mut events));
+    let second = events
+        .iter()
+        .filter(|e| e["actor_id"] == HERO && e["kind"] == "started")
+        .nth(1)
+        .unwrap();
+    assert_eq!(second["attack"], expected);
+    battle.visible.heroes[0].brace_blocked
+}
+
+#[test]
+fn прогноз_не_должен_обещать_защиту_вместо_повтора() {
+    for echo in [false, true] {
+        let member = repeat_member(3, echo);
+        assert_eq!(member.0.attack(), 5);
+        let plan = example(1, vec![member]);
+        let preview = plan.comparison(FOUNDER).unwrap();
+        let blocked = second_action(&plan, if echo { "power_strike" } else { "brace_hit" });
+        assert_eq!(blocked == 0, echo);
+        assert_eq!(preview.exchange.is_none(), echo);
+    }
+}
+
+#[test]
+fn прогноз_не_должен_обещать_второй_приём_вместо_повтора() {
+    for echo in [false, true] {
+        let plan = opening_pair(vec![repeat_member(2, echo)]);
+        let preview = plan.comparison(FOUNDER).unwrap();
+        second_action(&plan, if echo { "power_strike" } else { "sweep" });
+        assert_eq!(preview.sweep.is_none(), echo);
+    }
+}
