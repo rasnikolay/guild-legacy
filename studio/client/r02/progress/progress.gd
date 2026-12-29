@@ -1,5 +1,7 @@
 extends Control
 
+const UI := preload("res://studio/design/ui.gd")
+
 const HeroPicker := preload("res://r02/hero_picker.gd")
 var heroes := HeroPicker.new()
 
@@ -15,9 +17,6 @@ signal skill_requested(request: Dictionary)
 signal travel(destination: String, goal: Dictionary)
 
 const Skills := preload("res://r02/progress/skills.gd")
-const QUIET := Color("#b7c8ce")
-const ERROR := Color("#ffb099")
-const GOLD := Color("#dfb97e")
 
 @onready var _buttons: Array[Button] = [%Option0, %Option1]
 @onready var _effects: Array[Label] = [%Effect0, %Effect1]
@@ -409,7 +408,7 @@ func invalidate_path() -> bool:
 	_lesson.invalidate()
 	_path_stale = true
 	_selected = -1
-	_message("Состав изменился. Откройте развитие заново.", ERROR)
+	_message("Состав изменился. Откройте развитие заново.", UI.WARN)
 	_refresh()
 	if $Page.is_visible_in_tree():
 		_back.grab_focus()
@@ -530,7 +529,7 @@ func _open_targets(context := {}) -> void:
 	if not _pair_return.is_empty() and (_pair_return.hero != _account.get("hero_id") or _pair_return.hero != _view.get("hero_id")):
 		_pair_return = {}
 		$Page.show()
-		_message("Герой изменился. Выберите набор заново.", ERROR)
+		_message("Герой изменился. Выберите набор заново.", UI.WARN)
 		_search.grab_focus()
 		return
 	if _pair_return.has("linked_id"):
@@ -560,7 +559,7 @@ func _return_to_targets_button() -> void:
 		for i in choices.size():
 			if choices[i].id == origin.id:
 				if origin.has("linked_id") and not Specialties.linked(_view.pairs[origin.preset],choices[i],origin):
-					_message("Состав набора изменился. Проверьте его заново.", ERROR)
+					_message("Состав набора изменился. Проверьте его заново.", UI.WARN)
 					break
 				_from_sets = origin.from_sets
 				_from_lesson = origin.get("from_lesson",false)
@@ -621,7 +620,7 @@ func _set_view(view: Dictionary) -> void:
 	_apply.visible = not _options.is_empty()
 	%Cancel.visible = _apply.visible
 	_back_text = "Позже" if current.is_empty() and not _options.is_empty() else "Назад"
-	_message("Герой изменился. Откройте развитие заново." if _wrong_hero() else "", ERROR)
+	_message("Герой изменился. Откройте развитие заново." if _wrong_hero() else "", UI.WARN)
 	_refresh()
 	$Page.present(view, _account)
 	_focus_first()
@@ -651,7 +650,7 @@ func show_error(text: String) -> void:
 	_stop_transition()
 	_pending = false
 	_closing = false
-	_message(text if not text.is_empty() else "Не удалось подтвердить выбор.", ERROR)
+	_message(text if not text.is_empty() else "Не удалось подтвердить выбор.", UI.WARN)
 	_refresh()
 	_focus_first()
 
@@ -793,7 +792,7 @@ func _confirm() -> void:
 	var key: String = _options[_selected].key
 	_stop_transition()
 	_pending = true
-	_message("Ждём подтверждения…", GOLD)
+	_message("Ждём подтверждения…", UI.GOLD)
 	_refresh()
 	_back.grab_focus()
 	choose_requested.emit(key)
@@ -906,7 +905,7 @@ func _stop_transition() -> void:
 	_preview.modulate = Color.WHITE
 
 
-func _message(text: String, color: Color = QUIET) -> void:
+func _message(text: String, color: Color = UI.MUTED) -> void:
 	_fill(%Message, text)
 	%Message.add_theme_color_override("font_color", color)
 

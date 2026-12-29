@@ -1,5 +1,7 @@
 extends Control
 
+const UI := preload("res://studio/design/ui.gd")
+
 signal requested(request: Dictionary)
 signal closed()
 signal details()
@@ -66,7 +68,7 @@ func _ready() -> void:
 	heroes.requested.connect(_send)
 	_cash = _label("", "body")
 	_role_line = _label("", "body")
-	_role_line.add_theme_color_override("font_color", Color("efc987"))
+	_role_line.add_theme_color_override("font_color", UI.GOLD)
 	add_child(_portrait)
 	_mission = _label("", "title")
 	for i in 2:
@@ -92,7 +94,7 @@ func _ready() -> void:
 	_other.icon = preload("res://r02/progress/seal.svg")
 	_other.expand_icon = true
 	_other.add_theme_constant_override("icon_max_width", 32)
-	_other.add_theme_color_override("font_color", Color("efc987"))
+	_other.add_theme_color_override("font_color", UI.GOLD)
 	_other.tooltip_text = "Уровень, опыт и личный бонус героя"
 	_guild = _button("Гильдия", guild_requested.emit)
 	_all = _button("Все умения", _open_tree)
@@ -218,11 +220,11 @@ func _card_face(i: int) -> void:
 
 func _draw() -> void:
 	var w := size.x
-	draw_rect(Rect2(Vector2.ZERO, size), Color("07131d"))
+	draw_rect(Rect2(Vector2.ZERO, size), UI.DARK)
 	draw_polygon(PackedVector2Array([Vector2(0,76),Vector2(w,76),Vector2(w,542),Vector2(0,542)]),
-		PackedColorArray([Color("29414a"),Color("10232e"),Color("081822"),Color("10232e")]))
-	draw_line(Vector2(20,76),Vector2(w-20,76),Color("96794e"),1)
-	draw_line(Vector2(20,629),Vector2(w-20,629),Color("3a5059"),1)
+		PackedColorArray([Color("29414a"),UI.PANEL,UI.FIELD,UI.PANEL]))
+	draw_line(Vector2(20,76),Vector2(w-20,76),UI.BRONZE,1)
+	draw_line(Vector2(20,629),Vector2(w-20,629),UI.RULE,1)
 
 
 func _button(caption: String, callback: Callable, kind := "secondary") -> Button:

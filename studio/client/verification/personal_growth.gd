@@ -137,6 +137,8 @@ func _geometry() -> void:
 func _picture(title: String) -> void:
 	if _frames.is_empty():
 		return
+	if _screen._transition != null and _screen._transition.is_running():
+		await _screen._transition.finished
 	await process_frame
 	RenderingServer.force_draw(false)
 	var target := _frames.path_join(title + ".png")
@@ -298,10 +300,12 @@ func _round(reply: Dictionary, width: int, zoom: float, index: int) -> Dictionar
 	_check(changed.home.attack == ("6" if index == 0 else "5")
 		and changed.home.health == ("30" if index == 0 else "35"), "Ранее выбранный бонус должен сниматься")
 	_check(_screen.get_node("%Current").text == option.effect and apply.disabled, "Подтверждённый бонус")
-	_check(_screen.get_node("%Attack").text.ends_with(" " + changed.home.attack)
-		and _screen.get_node("%Health").text.ends_with(" " + changed.home.health), "Итоги из снимка")
+	_check(_screen.get_node("%Attack").text == changed.home.attack
+		and _screen.get_node("%Health").text == changed.home.health, "Итоги из снимка")
 	_click(other)
 	_geometry()
+	if width == 740 and zoom == 1.25:
+		await _picture("replacement")
 	if index == 0:
 		_tap(KEY_ESCAPE)
 		_tap(KEY_ESCAPE)
@@ -476,6 +480,7 @@ func _exercise() -> void:
 	_geometry()
 	_check(_screen.get_node("%Inactive").is_visible_in_tree() and not _screen._apply.visible
 		and _screen.get_node("%Hint").text == first.view.hint, "Условие открытия из снимка")
+	await _picture("locked")
 	_tap(KEY_ESCAPE)
 	for i in 16:
 		if _request("home").is_empty() or not _victory():
