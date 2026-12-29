@@ -381,10 +381,10 @@ impl Session {
 
     fn forge_training(&self, token: &str) -> Result<Plan, String> {
         let id = self.gear_focus.ok_or(STALE)?;
-        let (_, shown) = self
+        let shown = self
             .offers
-            .iter()
-            .find(|(issued, p)| issued == token && p.item().id() == id)
+            .find(token)
+            .filter(|p| p.item().id() == id)
             .ok_or(STALE)?;
         crate::smith::training(&self.state, self.selected_hero, shown)
             .map(|(plan, _)| plan)

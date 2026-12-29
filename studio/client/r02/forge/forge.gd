@@ -188,6 +188,11 @@ func current_mode() -> String:
 	return _mode
 
 
+func payment_origin(key: String) -> Dictionary:
+	if _state != State.WAITING or key.is_empty() or key != _pending_token: return {}
+	return {"key":key, "item":_view.id, "mode":_mode}
+
+
 func can_refresh_live() -> bool:
 	# У сравнения и тренировки собственные проверки и маршрут возврата.
 	return (is_visible_in_tree() and not _blade_only and _state not in [State.CLOSING, State.REFRESH]

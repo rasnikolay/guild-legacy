@@ -30,6 +30,42 @@ pub fn view(s: &State, id: ItemId, prefix: &str) -> Option<Value> {
 }
 
 pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Value> {
+    Some(prepare_forge(s, hero, id, prefix)?.view)
+}
+
+#[derive(Default)]
+pub(crate) struct ForgeOffers(Vec<(String, Preview)>);
+
+impl ForgeOffers {
+    pub(crate) fn find(&self, key: &str) -> Option<&Preview> {
+        self.0
+            .iter()
+            .find(|(token, _)| token == key)
+            .map(|(_, p)| p)
+    }
+
+    pub(crate) fn take(&mut self, key: &str) -> Option<Preview> {
+        let shown = *self.find(key)?;
+        self.clear();
+        Some(shown)
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.0.clear();
+    }
+}
+
+pub(crate) struct PreparedForge {
+    pub view: Value,
+    pub offers: ForgeOffers,
+}
+
+pub(crate) fn prepare_forge(
+    s: &State,
+    hero: HeroId,
+    id: ItemId,
+    prefix: &str,
+) -> Option<PreparedForge> {
     let roster = s.roster().ok()?;
     roster.hero(hero).ok()?;
     let item = s.inventory.item(id)?;
@@ -70,7 +106,8 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
     } else {
         ""
     };
-    let offer = |action| {
+    let mut offers = ForgeOffers::default();
+    let mut offer = |action| {
         if locked {
             return json!({"allowed":false,"reason":reason_busy});
         }
@@ -82,11 +119,12 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
         match forge::preview(&s.inventory, &s.treasury, s.revision, id, action) {
             Ok(preview) => {
                 let mut row = forecast(s, person, &preview, &name, prefix);
-                if let Some(token) = row["token"].as_str()
-                    && let Some((_, mut choice)) = training(s, hero, &preview)
-                {
-                    choice["key"] = format!("{token}:training").into();
-                    row["training"] = choice;
+                if let Some(token) = row["token"].as_str() {
+                    offers.0.push((token.to_owned(), preview));
+                    if let Some((_, mut choice)) = training(s, hero, &preview) {
+                        choice["key"] = format!("{token}:training").into();
+                        row["training"] = choice;
+                    }
                 }
                 row
             }
@@ -141,7 +179,10 @@ pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Val
     if let Some(part) = item.part() {
         result["part"] = crate::gear::part_view(part);
     }
-    Some(result)
+    Some(PreparedForge {
+        view: result,
+        offers,
+    })
 }
 
 /// Сравниваем только две доступные по отдельности траты из одной казны.
@@ -608,6 +649,23 @@ mod tests {
     fn просмотр_не_должен_возвращать_данные_отсутствующей_вещи() {
         let (s, _) = sample(10, 6);
         assert!(view(&s, ItemId::new(2).unwrap(), "7:41").is_none());
+    }
+
+    #[test]
+    fn оплата_должна_использовать_показанный_прогноз_только_один_раз() {
+        let (s, id) = sample(10, 6);
+        let PreparedForge { view, mut offers } = prepare_forge(&s, FOUNDER, id, "7:41").unwrap();
+        let key = view["sharpen"]["token"].as_str().unwrap();
+        let other = view["salvage"]["token"].as_str().unwrap();
+        assert!(offers.take("stale").is_none());
+        assert_eq!(offers.find(other).unwrap().item().id(), id);
+        let shown = offers.take(key).unwrap();
+        assert_eq!(
+            shown,
+            forge::preview(&s.inventory, &s.treasury, s.revision, id, Action::Sharpen).unwrap()
+        );
+        assert!(offers.take(key).is_none());
+        assert!(offers.take(other).is_none());
     }
 
     #[test]

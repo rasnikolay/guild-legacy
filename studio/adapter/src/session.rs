@@ -3,7 +3,7 @@
 use crate::{Legacy, arena::Arena, book, gear_page, progress, smith, store::Store, trial, wire};
 use guild_systems::{
     campaign::{Command, Error, State},
-    forge::{self, Action, Change, Preview},
+    forge::{self, Change},
     growth::{GrowthError, PersonalChoice},
     ids::ItemId,
     inventory::{InventoryError, Location, Slot},
@@ -365,7 +365,7 @@ pub struct Session {
     visible_items: std::collections::HashSet<ItemId>,
     page: Page,
     prefix: String,
-    offers: Vec<(String, Preview)>,
+    offers: smith::ForgeOffers,
     bag_offer: Option<(String, guild_systems::salvage::Review)>,
     outfit_offer: Option<(String, guild_systems::loadouts::Plan)>,
     sort_offer: Option<(String, guild_systems::sorting::automatic::Change)>,
@@ -406,7 +406,7 @@ impl Session {
             visible_items: Default::default(),
             page: Page::Home,
             prefix: String::new(),
-            offers: Vec::new(),
+            offers: smith::ForgeOffers::default(),
             bag_offer: None,
             sort_offer: None,
             skill_offer: None,
@@ -483,14 +483,16 @@ impl Session {
                         .unwrap_or_else(|_| json!({"page":"blocked","ok":false,"error":e})),
                 }
             }
-            () if self.profiles.unavailable && self.page == Page::Home => match self.catalogue(&error) {
-                Ok(mut result) => {
-                    result["ok"] = false.into();
-                    result["error"] = error.into();
-                    result
+            () if self.profiles.unavailable && self.page == Page::Home => {
+                match self.catalogue(&error) {
+                    Ok(mut result) => {
+                        result["ok"] = false.into();
+                        result["error"] = error.into();
+                        result
+                    }
+                    Err(_) => json!({"ok":false,"page":"blocked","error":error}),
                 }
-                Err(_) => json!({"ok":false,"page":"blocked","error":error}),
-            },
+            }
             () if self.page == Page::Home => {
                 let mut reply = self.reply("home", Value::Null);
                 reply["ok"] = false.into();
@@ -885,13 +887,7 @@ impl Session {
                 self.confirm_reforge(key)
             }
             Confirm { key } if self.page == Page::Forge => {
-                let preview = self
-                    .offers
-                    .iter()
-                    .find(|(token, _)| token == &key)
-                    .map(|&(_, p)| p)
-                    .ok_or(STALE)?;
-                self.offers.clear();
+                let preview = self.offers.take(&key).ok_or(STALE)?;
                 self.commit(Command::Forge(Box::new(preview)))?;
                 match preview.change() {
                     Change::Sharpen { .. } => self.workshop(preview.item().id(), Some(key)),
@@ -1422,7 +1418,8 @@ impl Session {
         self.open_page(Page::Forge)?;
         self.gear_focus = Some(id);
         let s = &self.state;
-        let mut view = smith::view_for(s, self.selected_hero, id, &self.prefix).ok_or(STALE)?;
+        let smith::PreparedForge { mut view, offers } =
+            smith::prepare_forge(s, self.selected_hero, id, &self.prefix).ok_or(STALE)?;
         view["specialties_enabled"] = crate::company::specialties::ENABLED.into();
         smith::workshop::attach(
             &mut view,
@@ -1440,14 +1437,7 @@ impl Session {
             &self.prefix,
             self.target.is_none() && self.retry.is_none(),
         );
-        for (name, action) in [("sharpen", Action::Sharpen), ("salvage", Action::Salvage)] {
-            if let Some(token) = view[name]["token"].as_str() {
-                let preview = forge::preview(&s.inventory, &s.treasury, s.revision, id, action)
-                    .map_err(|_| STALE)?;
-                preview.balance_after().map_err(|_| STALE)?;
-                self.offers.push((token.to_string(), preview));
-            }
-        }
+        self.offers = offers;
         if let Some(token) = confirmed {
             view["confirmed_token"] = token.into();
             let level = s.inventory.item(id).ok_or(STALE)?.level();

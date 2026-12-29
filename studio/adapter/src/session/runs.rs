@@ -14,6 +14,35 @@ use crate::arena::{
 };
 use std::collections::BTreeMap;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum PulseMode {
+    Read,
+    Live,
+    BackgroundOnly,
+}
+
+impl PulseMode {
+    fn decode(frames: u8, observed: bool) -> Option<Self> {
+        match frames {
+            0 => Some(Self::Read),
+            1 | 2 | 4 => Some(Self::Live),
+            3 if observed => Some(Self::BackgroundOnly),
+            _ => None,
+        }
+    }
+}
+
+#[test]
+fn такт_должен_сохранить_смысл_прежних_множителей_и_контекст_перехода() {
+    for old in [1, 2, 4] {
+        assert_eq!(PulseMode::decode(old, false), Some(PulseMode::Live));
+    }
+    assert_eq!(PulseMode::decode(0, true), Some(PulseMode::Read));
+    assert_eq!(PulseMode::decode(3, true), Some(PulseMode::BackgroundOnly));
+    assert_eq!(PulseMode::decode(3, false), None);
+    assert_eq!(PulseMode::decode(5, true), None);
+}
+
 #[derive(Default)]
 pub(super) struct Live {
     pub(super) storage_hold: bool,
@@ -235,16 +264,14 @@ impl Live {
         }
         // Во время перехода клиент продолжает посылать физические такты.
         // Экран ещё показывает прежний зал, поэтому не отдаём кадр новой арены.
-        let transition = frames == 3 && self.observed.is_some();
+        let mode = PulseMode::decode(frames, self.observed.is_some());
+        let transition = mode == Some(PulseMode::BackgroundOnly);
         if self.crossing && !transition {
             return Err(STALE.into());
         }
         self.ensure(s)?;
-        if frames == 0 {
+        if mode.ok_or(STALE)? == PulseMode::Read {
             return self.view(s);
-        }
-        if !transition && !matches!(frames, 1 | 2 | 4) {
-            return Err(STALE.into());
         }
         if !self.pending.is_empty() {
             return Ok(json!({"settle":true}));

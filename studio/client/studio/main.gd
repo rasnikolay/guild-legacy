@@ -37,6 +37,8 @@ var _ticket := ""
 var _desired_run: Dictionary = {}
 var _quit_after_save := false
 var _exit_saved := false
+const ForgePayment := preload("res://r02/forge/payment.gd")
+var _forge_payment: ForgePayment
 var _after_settle := {}
 var _refreshing_page := ""
 const Collections := preload("res://studio/collections/journal.gd")
@@ -576,6 +578,21 @@ func _settled(answer: Dictionary) -> void:
 	var guild_open: bool = page == "progress" and not $Progress.can_refresh_live() and $Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
+	var payment := _forge_payment
+	_forge_payment = null
+	if payment != null and not queued.is_empty():
+		var current: Dictionary = $Forge.payment_origin(queued.get("key","")) if page == "forge" else {}
+		var exiting := _closing or _quit_after_save or not _leaving.is_empty()
+		var decision := payment.on_settled(before, snapshot, queued, current, exiting,
+			page == "forge" and _ordinary_forge() and $Forge.can_refresh_live())
+		if decision == ForgePayment.Decision.REFRESH:
+			_refresh_page_after_run()
+			return
+		if decision == ForgePayment.Decision.CANCEL:
+			queued.clear()
+			if not exiting and page == "forge":
+				$Forge.show_error("Проверьте вещь и условия заново.")
+				return
 	if page == "progress" and not _help_trip.is_empty() and not _quit_after_save and not _closing:
 		_help_back(HELP_CHANGED)
 		return
@@ -641,6 +658,10 @@ func _settled(answer: Dictionary) -> void:
 		_navigate(destination)
 
 
+func _ordinary_forge() -> bool:
+	return _alloy_trip.is_empty() and _blade_trip.is_empty() and _workshop_report.is_empty() and _skill_return.is_empty()
+
+
 func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
 	# При продолжении серии между залами состав занятых остаётся прежним.
 	var returned: bool = before.get("runs", []).size() > snapshot.get("runs", []).size()
@@ -657,7 +678,7 @@ func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
 			if not _help_trip.is_empty():
 				return false
 		"forge":
-			if not _alloy_trip.is_empty() or not _blade_trip.is_empty() or not _workshop_report.is_empty() or not _skill_return.is_empty():
+			if not _ordinary_forge():
 				return false
 		_:
 			return false
@@ -673,10 +694,14 @@ func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
 		queued.clear()
 	if not queued.is_empty() or not _leaving.is_empty() or _quit_after_save or _closing:
 		return false
-	screen.begin_refresh()
+	_refresh_page_after_run()
+	return true
+
+
+func _refresh_page_after_run() -> void:
+	_screens[page].begin_refresh()
 	_refreshing_page = page
 	_send({"op":"cancel_reforge" if page == "forge" else page})
-	return true
 
 
 func _process(delta: float) -> void:
@@ -1400,6 +1425,10 @@ func _send(request: Dictionary) -> void:
 		return
 	if pending == "settle" and _after_settle.is_empty():
 		_after_settle = request.duplicate(true)
+		_forge_payment = null
+		if page == "forge" and request.get("op") == "confirm" and _ordinary_forge():
+			var origin: Dictionary = $Forge.payment_origin(request.get("key",""))
+			if not origin.is_empty(): _forge_payment = ForgePayment.new(snapshot, origin)
 		if page == "home":
 			$Home.set_busy(true)
 		return
@@ -3086,6 +3115,7 @@ func _battle_failed(text: String) -> void:
 
 
 func _blocked(text: String) -> void:
+	_forge_payment = null
 	if _collections != null: _collections.close()
 	_land_copy = {}
 	_reset_home_views()
