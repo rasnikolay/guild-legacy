@@ -41,7 +41,10 @@ def export(destination):
             result = run(godot, "--headless", "--path", "client", *options,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             verify_output(result.stdout)
-            artifact.verify(CLIENT)
+            if options == ("--import",):
+                artifact = artifact.after_import(CLIENT)
+            else:
+                artifact.verify(CLIENT)
         if executable_digest(app / "Contents/Frameworks" / LIBRARY) != identity:
             raise ValueError("Библиотека пакета отличается от подготовленной.")
         verify(app)

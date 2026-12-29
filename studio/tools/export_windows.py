@@ -159,7 +159,7 @@ def export(destination):
         folder.mkdir()
         command = [godot, "--headless", "--path", CLIENT]
         verify_output(run([*command, "--import"], timeout=300))
-        artifact.verify(CLIENT)
+        artifact = artifact.after_import(CLIENT)
         verify_output(run([*command, "--export-release", PRESET, folder / EXE], timeout=300))
         artifact.verify(CLIENT)
         return package_release(folder, artifact.digest, version)

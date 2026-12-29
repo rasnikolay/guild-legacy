@@ -157,7 +157,7 @@ def main():
         if options.prepare:
             artifact = build_native()
             verify_output(run([godot, "--headless", "--path", CLIENT, "--import"]))
-            artifact.verify(CLIENT)
+            artifact = artifact.after_import(CLIENT)
             print("GL_WORKSHOP_PREPARED")
         for test in dict.fromkeys(options.tests):
             verify_scene(godot, test)

@@ -20,6 +20,10 @@ class Комплект(unittest.TestCase):
                     for i, name in enumerate(("macOS", "Windows Desktop"))))
         self.script = self.client / "root.gd"
         self.script.write_text('const Child = preload("child.gd")')
+        self.resource = self.client / "child.svg"
+        self.resource.write_text("<svg/>")
+        self.import_file = self.client / "child.svg.import"
+        self.pair = 'importer="texture"\nsource_file="res://child.svg"\n'
         self.image = self.root / "release/test.dll"
         self.image.parent.mkdir()
         self.image.write_bytes(b"first")
@@ -75,6 +79,47 @@ class Комплект(unittest.TestCase):
         (self.client / "untracked.gd").touch()
         with self.assertRaises(ValueError):
             self.artifact.verify(self.client)
+
+    def test_первый_импорт_должен_зафиксировать_новые_настройки(self):
+        self.import_file.write_text(self.pair)
+        prepared = self.artifact.after_import(self.client)
+        prepared.verify(self.client)
+        self.import_file.write_text(self.pair + "changed")
+        with self.assertRaises(ValueError):
+            prepared.verify(self.client)
+
+    def test_импорт_не_должен_заменять_прежние_настройки(self):
+        self.import_file.write_text(self.pair)
+        prepared = self.artifact.after_import(self.client)
+        self.import_file.write_text(self.pair + "changed")
+        with self.assertRaises(ValueError):
+            prepared.after_import(self.client)
+
+    def test_импорт_не_должен_принимать_другую_ссылку(self):
+        self.import_file.write_text(self.pair.replace("child.svg", "other.svg"))
+        with self.assertRaises(ValueError):
+            self.artifact.after_import(self.client)
+
+    def test_импорт_не_должен_принимать_файл_без_исходника(self):
+        (self.client / "other.svg.import").write_text(self.pair.replace("child.svg", "other.svg"))
+        with self.assertRaises(ValueError):
+            self.artifact.after_import(self.client)
+
+    def test_импорт_не_должен_менять_исходник(self):
+        self.import_file.write_text(self.pair)
+        self.resource.write_text("changed")
+        with self.assertRaises(ValueError):
+            self.artifact.after_import(self.client)
+
+    def test_импорт_не_должен_добавлять_скрипты(self):
+        (self.client / "new.gd").touch()
+        with self.assertRaises(ValueError):
+            self.artifact.after_import(self.client)
+
+    def test_импорт_не_должен_заменять_библиотеку(self):
+        self.image.write_bytes(b"other")
+        with self.assertRaises(ValueError):
+            self.artifact.after_import(self.client)
 
     def test_ядро_не_должно_получить_движок_через_переименование(self):
         (self.root / "Cargo.toml").write_text(

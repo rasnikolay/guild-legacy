@@ -1,7 +1,7 @@
 """Общие условия для двух вариантов нативной библиотеки Studio."""
 import configparser
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 import hashlib
 import json
@@ -122,6 +122,23 @@ def check_resources(client, files):
                 raise ValueError(f"В комплекте нет обязательного ресурса {target}.")
 
 
+IMPORTERS = {
+    ".svg": "texture", ".png": "texture", ".jpg": "texture", ".webp": "texture",
+    ".ogg": "oggvorbisstr", ".wav": "wav",
+}
+
+
+def generated_pair(client, name, inputs):
+    source = name.removesuffix(".import")
+    importer = IMPORTERS.get(Path(source).suffix.lower())
+    path = client / name
+    if name == source or source not in inputs or not importer or path.is_symlink():
+        return False
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return ([line for line in lines if line.startswith("source_file=")] == [f'source_file="res://{source}"']
+            and [line for line in lines if line.startswith("importer=")] == [f'importer="{importer}"'])
+
+
 @dataclass(frozen=True)
 class NativeArtifact:
     path: Path
@@ -131,10 +148,22 @@ class NativeArtifact:
     digest: str
     inputs: dict
 
-    def verify(self, client):
+    def _checked_sources(self, client):
         if self.path.is_symlink() or digest(self.path) != self.digest:
             raise ValueError("Подменена подготовленная библиотека.")
-        if sources(client) != self.inputs:
+        return sources(client)
+
+    def after_import(self, client):
+        """Только первый импорт может добавить настройки к прежним ресурсам."""
+        files = self._checked_sources(client)
+        if (any(files.get(name) != value for name, value in self.inputs.items())
+                or not all(generated_pair(client, name, self.inputs)
+                           for name in files.keys() - self.inputs.keys())):
+            raise ValueError("При импорте изменились исходные файлы клиента.")
+        return replace(self, inputs=files)
+
+    def verify(self, client):
+        if self._checked_sources(client) != self.inputs:
             raise ValueError("Состав или содержимое клиента изменились.")
 
 
