@@ -5,6 +5,7 @@ const UI := preload("ui.gd")
 const Room := preload("room.gd")
 const Supplies := preload("supplies.gd")
 const Signs := preload("signs_preview.gd")
+const Construction := preload("../construction/preview.gd")
 const Sheet := preload("dialog.gd")
 const Option := preload("option.gd")
 const Field := preload("field.gd")
@@ -19,6 +20,7 @@ var samples := UI.column(UI.BLOCK)
 var resources := UI.column()
 var yard := UI.button("Панель двора")
 var signs := UI.button("Вывески")
+var building := UI.button("Строительство")
 var entries: Array[Button] = []
 var hero := "Арина"
 var skill := 0
@@ -61,7 +63,14 @@ func _ready() -> void:
 	banner.add_child(rooms)
 	rooms.pressed.connect(show_room.bind(rooms))
 	samples.add_child(UI.rule())
-	samples.add_child(UI.label("Окна и решения", "item"))
+	var decisions := UI.row()
+	samples.add_child(decisions)
+	var heading := UI.label("Окна и решения", "item")
+	heading.size_flags_horizontal = SIZE_EXPAND_FILL
+	decisions.add_child(heading)
+	building.custom_minimum_size.x = 152
+	decisions.add_child(building)
+	building.pressed.connect(show_construction)
 	var grid := GridContainer.new()
 	grid.add_theme_constant_override("h_separation", UI.GAP)
 	grid.add_theme_constant_override("v_separation", UI.GAP)
@@ -164,6 +173,16 @@ func show_signs() -> Signs:
 		sample.queue_free()
 		page.show()
 		signs.grab_focus())
+	return sample
+
+func show_construction() -> Construction:
+	page.hide()
+	var sample := Construction.new()
+	add_child(sample)
+	sample.closed.connect(func():
+		sample.queue_free()
+		page.show()
+		building.grab_focus())
 	return sample
 
 func _icon(texture: Texture2D, extent: int) -> TextureRect:

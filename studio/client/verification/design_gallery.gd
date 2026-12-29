@@ -93,6 +93,7 @@ func _run() -> void:
 			if screen.x != 725:
 				await _supplies(gallery,prefix,zoom,capture)
 				await _signs(gallery,prefix,capture)
+				await _construction(gallery,prefix,capture)
 			sample = prefix + "-room"
 			var room := gallery.show_room(gallery.entries[0])
 			await _settle()
@@ -107,7 +108,7 @@ func _run() -> void:
 			gallery.free()
 			if screen.x != 725: await _forge(prefix)
 	failed = failed or errors.failed
-	if not failed: print("DESIGN_GALLERY_OK 7 × 7 · 6 × (3 запаса + 3 вида двора + кузница)")
+	if not failed: print("DESIGN_GALLERY_OK 7 × 7 · 6 × (3 запаса + 3 вида двора + стройка + кузница)")
 	quit(1 if failed else 0)
 
 func _settle() -> void:
@@ -255,6 +256,47 @@ func _signs(gallery: Gallery, prefix: String, capture: bool) -> void:
 	_key(KEY_ESCAPE)
 	await _settle()
 	_expect(gallery.signs.has_focus(), "Esc должен вернуть фокус к образцу вывесок")
+
+func _construction(gallery: Gallery, prefix: String, capture: bool) -> void:
+	sample = prefix + "-construction"
+	gallery.building.grab_focus()
+	_key(KEY_ENTER)
+	await _settle()
+	var scene := gallery.get_child(-1) as Gallery.Construction
+	_expect(scene != null, "Образец строительства должен открыться через Enter")
+	if scene == null: return
+	var room := scene.room
+	var issues := Gallery.Room.check(room.size,room.header.get_rect(),
+		room.panorama.get_rect(),room.service.get_rect())
+	_expect(issues.is_empty(), " · ".join(issues))
+	for i in 2:
+		_tap(room.tabs[i])
+		await _settle()
+		_expect(room.heading.text == scene.NAMES[i], "Вкладка должна выбирать показанную работу")
+		_expect(room.service.get_global_rect().encloses(room.action.get_global_rect()),
+			"Цена и действие должны быть видны вместе")
+		_expect(room.panorama.get_global_rect().encloses(room.site.marker.get_global_rect()),
+			"Место стройки должно оставаться в панораме")
+		if capture:
+			sample = prefix + "-site-" + str(i)
+			await _save()
+	_tap(room.action)
+	await _settle()
+	_expect(scene.confirmation.cancel.has_focus(), "Оплата стройки должна начинаться с отмены")
+	_expect(Rect2(Vector2.ZERO,room.size).encloses(scene.confirmation.sheet.get_rect()), "Смета за краем окна")
+	_tap(scene.confirmation.action)
+	await _settle()
+	_expect(room.site.seconds.visible and room.site.is_processing() and scene.amounts == [3,0],
+		"Вместе с оплатой должны появиться леса с обратным отсчётом")
+	_expect(room.panorama.get_global_rect().encloses(room.site.seconds.get_global_rect())
+			and room.service.get_global_rect().encloses(room.action.get_global_rect()),
+		"Счётчик и помощь должны быть видны вместе")
+	if capture:
+		sample = prefix + "-working"
+		await _save()
+	_key(KEY_ESCAPE)
+	await _settle()
+	_expect(gallery.building.has_focus(), "Выход со стройки должен вернуть фокус в галерею")
 
 func _land_geometry(screen: Gallery.Supplies.Lands) -> void:
 	var header: Rect2 = screen._header.get_parent().get_global_rect()
