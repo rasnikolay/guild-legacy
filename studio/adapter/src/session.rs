@@ -72,6 +72,7 @@ enum Request {
     },
     Lands {},
     Land(lands::Request),
+    CollectionJournal {},
     Chapters,
     Chapter {
         key: String,
@@ -516,6 +517,11 @@ impl Session {
             } if self.page == Page::Home => self.rename_founder(key, campaign_id, revision, name),
             Lands {} if self.page == Page::Home => self.lands(None),
             Land(request) if self.page == Page::Home => self.lands(Some(request)),
+            CollectionJournal {} if matches!(self.page, Page::Gear | Page::Chapters) => {
+                let view =
+                    crate::gear_page::collections::journal::view(&self.state, self.selected_hero)?;
+                Ok(json!({"ok":true,"page":"collection_journal","view":view}))
+            }
             Chapters
                 if matches!(
                     self.page,

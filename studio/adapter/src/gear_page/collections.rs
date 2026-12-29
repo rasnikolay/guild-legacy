@@ -2,7 +2,7 @@
 //! вещь может снять эффект, даже если у неё самой нет метки.
 use crate::gear::part_view;
 use guild_systems::{
-    chapters::{Road, Stage},
+    chapters::{Drop, Road, Stage},
     collections::{Bonus, Part},
     ids::HeroId,
     inventory::Item,
@@ -10,6 +10,7 @@ use guild_systems::{
 };
 use serde_json::{Value, json};
 
+pub(crate) mod journal;
 #[cfg(test)]
 mod tests;
 
@@ -63,12 +64,16 @@ fn summary(stats: &Stats) -> Value {
     json!({"bonus":bonus(equipped.bonus),"families":families})
 }
 
-fn source(part: Part, road: &Road) -> Option<Value> {
+fn reward(part: Part, road: &Road) -> Option<Drop> {
     let stage = Stage::new(part.stage()).ok()?;
     if !road.permits(stage) {
         return None;
     }
-    let drop = stage.drops().find(|d| d.source.part() == Some(part))?;
+    stage.drops().find(|d| d.source.part() == Some(part))
+}
+
+fn source(part: Part, road: &Road) -> Option<Value> {
+    let drop = reward(part, road)?;
     let mut entry = part_view(part);
     entry["first_pct"] = drop.first_pct.into();
     entry["repeat_pct"] = drop.repeat_pct.into();
