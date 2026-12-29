@@ -2,8 +2,10 @@ extends "res://places/a/yard.gd"
 
 const Geometry := preload("geometry.gd")
 const PANORAMA := preload("yard.png")
-const COALS := Vector2(1115, 322)
-const HAMMER := Vector2(1085, 340)
+const COALS := Vector2(1459, 426) * Geometry.FRAME / Vector2(1672, 940)
+# Горячая кромка на исходном холсте у (1417, 441). Ниже уже нарисовано
+# основание наковальни, справа горн. Привязка общая для обеих фаз.
+const HAMMER := Vector2(1417, 441) * Geometry.FRAME / Vector2(1672, 940)
 const UNIT := Vector2(0.72, 0.72)
 
 var _painted := false
@@ -101,6 +103,15 @@ func _draw() -> void:
 		_bandages(shade)
 
 
+func _place_smith() -> void:
+	if not _painted:
+		super()
+		return
+	_smith.position = HAMMER
+	_smith.scale = UNIT
+	_smith.hearth = (COALS - HAMMER) / UNIT
+
+
 func _workshop(shade: Color, day: float) -> void:
 	if _forge:
 		# В рисунке горн и наковальня ближе друг к другу, чем в мастерской
@@ -109,11 +120,10 @@ func _workshop(shade: Color, day: float) -> void:
 		_smoke(day)
 		draw_set_transform(COALS - (HEARTH - ORIGIN) * UNIT, 0, UNIT)
 		_fire()
-		_bellows(shade)
-		draw_set_transform(HAMMER - ANVIL * UNIT, 0, UNIT)
-		_smith(shade)
 		draw_set_transform(COALS - HEARTH)
 		_wet_stone(day)
+	draw_set_transform(HAMMER, 0, UNIT)
+	Smith.station(self, shade, _forge)
 	if workshop:
 		draw_set_transform(Vector2(1140, 332) - Vector2(212, 125) * UNIT, 0, UNIT)
 		_finishing_bench(shade, day)

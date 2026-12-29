@@ -1,0 +1,253 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="512" viewBox="0 0 1800 1024">
+<!-- Отдельные детали. Начало каждой группы совпадает с точкой крепления в smith.gd. -->
+<defs>
+ <linearGradient id="oak" x2="1" y2=".08">
+  <stop stop-color="#1b151a"/><stop offset=".18" stop-color="#5a3023"/><stop offset=".44" stop-color="#311f1e"/><stop offset=".84" stop-color="#723520"/><stop offset="1" stop-color="#cb6330"/>
+ </linearGradient>
+ <linearGradient id="tool" x2="1" y2=".04">
+  <stop stop-color="#161620"/><stop offset=".23" stop-color="#697179"/><stop offset=".38" stop-color="#292934"/><stop offset=".66" stop-color="#19151b"/><stop offset=".86" stop-color="#814635"/><stop offset="1" stop-color="#ffc16c"/>
+ </linearGradient>
+ <linearGradient id="edge" x2=".95" y2=".28">
+  <stop stop-color="#465361"/><stop offset=".27" stop-color="#bdc0b9"/><stop offset=".45" stop-color="#585358"/><stop offset=".8" stop-color="#e6944b"/><stop offset="1" stop-color="#fff5bb"/>
+ </linearGradient>
+ <linearGradient id="iron" x2=".06" y2="1">
+  <stop stop-color="#f0be80"/><stop offset=".1" stop-color="#645557"/><stop offset=".32" stop-color="#26212a"/><stop offset=".68" stop-color="#131522"/><stop offset="1" stop-color="#584039"/>
+ </linearGradient>
+ <radialGradient id="shadow">
+  <stop stop-color="#140f19" stop-opacity=".95"/><stop offset=".54" stop-color="#231421" stop-opacity=".66"/><stop offset="1" stop-color="#23151a" stop-opacity="0"/>
+ </radialGradient>
+ <linearGradient id="jerkin" x2=".91" y2=".33">
+  <stop stop-color="#8f9b9f"/><stop offset=".14" stop-color="#455065"/><stop offset=".39" stop-color="#232939"/><stop offset=".76" stop-color="#393036"/><stop offset="1" stop-color="#ad5932"/>
+ </linearGradient>
+ <linearGradient id="hide" x2=".96" y2=".16">
+  <stop stop-color="#231820"/><stop offset=".28" stop-color="#492222"/><stop offset=".54" stop-color="#78331d"/><stop offset=".74" stop-color="#a44d24"/><stop offset=".94" stop-color="#682d1b"/><stop offset="1" stop-color="#ffab49"/>
+ </linearGradient>
+ <linearGradient id="brass" x2=".23" y2=".95">
+  <stop stop-color="#fff2b1"/><stop offset=".3" stop-color="#efae51"/><stop offset=".64" stop-color="#884225"/><stop offset="1" stop-color="#ffc963"/>
+ </linearGradient>
+ <linearGradient id="cloth" x2=".24" y2=".97">
+  <stop stop-color="#ffc973"/><stop offset=".15" stop-color="#ac8a65"/><stop offset=".4" stop-color="#5d5253"/><stop offset=".75" stop-color="#393443"/><stop offset="1" stop-color="#1e1a26"/>
+ </linearGradient>
+ <radialGradient id="skin" cx=".62" cy=".28" r=".72">
+  <stop stop-color="#ffd187"/><stop offset=".34" stop-color="#df8846"/><stop offset=".68" stop-color="#a5492c"/><stop offset="1" stop-color="#502027"/>
+ </radialGradient>
+ <linearGradient id="face" x2="1" y2=".18">
+  <stop stop-color="#522129"/><stop offset=".42" stop-color="#b45632"/><stop offset=".8" stop-color="#ff9e4b"/><stop offset="1" stop-color="#ffdd83"/>
+ </linearGradient>
+ <linearGradient id="hair" x2=".9" y2=".24">
+  <stop stop-color="#6f6060"/><stop offset=".16" stop-color="#342b35"/><stop offset=".51" stop-color="#211820"/><stop offset=".85" stop-color="#53261c"/><stop offset="1" stop-color="#db722c"/>
+ </linearGradient>
+ <linearGradient id="wrist" x2="0" y2="1">
+  <stop stop-color="#ffb951"/><stop offset=".12" stop-color="#a4522b"/><stop offset=".41" stop-color="#602c22"/><stop offset=".79" stop-color="#2a1820"/><stop offset="1" stop-color="#724039"/>
+ </linearGradient>
+ <linearGradient id="hot" x2="1" y2="0">
+  <stop stop-color="#28212a"/><stop offset=".19" stop-color="#9c3022"/><stop offset=".42" stop-color="#ff8426"/><stop offset=".7" stop-color="#fffbc0"/><stop offset="1" stop-color="#ff9c26"/>
+ </linearGradient>
+ <radialGradient id="kiln">
+  <stop stop-color="#532c1d"/><stop offset=".56" stop-color="#5a301f"/><stop offset=".81" stop-color="#854021" stop-opacity=".85"/><stop offset="1" stop-color="#aa421b" stop-opacity="0"/>
+ </radialGradient>
+ <linearGradient id="seam" x2=".95" y2=".11">
+  <stop stop-color="#341a16"/><stop offset=".35" stop-color="#643321"/><stop offset=".68" stop-color="#b35c28"/><stop offset="1" stop-color="#ffab49"/>
+ </linearGradient>
+ <linearGradient id="fold" x2=".06" y2=".95">
+  <stop stop-color="#b15b2a"/><stop offset=".29" stop-color="#6c3421"/><stop offset=".75" stop-color="#3c2019"/><stop offset="1" stop-color="#aa4822"/>
+ </linearGradient>
+ <linearGradient id="fire" x2=".05" y2=".94">
+  <stop stop-color="#ff5011" stop-opacity="0"/><stop offset=".32" stop-color="#ff6514" stop-opacity=".74"/><stop offset=".58" stop-color="#ffba23"/><stop offset=".92" stop-color="#ffef82"/><stop offset="1" stop-color="#fff5a2" stop-opacity=".13"/>
+ </linearGradient>
+ <radialGradient id="coal">
+  <stop stop-color="#fffddd"/><stop offset=".42" stop-color="#fff893"/><stop offset=".73" stop-color="#ffa01c" stop-opacity=".74"/><stop offset="1" stop-color="#ff400a" stop-opacity="0"/>
+ </radialGradient>
+</defs>
+
+<!-- На панораме за рабочей гранью остались неподвижные искры.
+     В этом месте у топки лежат меха, сопло уходит в основание кладки. -->
+<g transform="translate(300 340)">
+ <ellipse fill="url(#kiln)" cx="22" cy="-142" rx="208" ry="192"/>
+ <ellipse fill="url(#kiln)" cx="-65" cy="-150" rx="87" ry="121"/>
+ <path fill="#59291a" opacity=".8" d="M25-148L102-243 141-264 87-168Z"/>
+ <path fill="#78391d" d="M32-165L133-270 109-222 79-182Z"/>
+ <path fill="url(#oak)" d="M-201-59L157-86 185-42 158 45-202 37Z"/>
+ <path fill="#ba6029" d="M122-47L173-75 181-44 166-17 132 28 120 18Z"/>
+ <path fill="url(#wrist)" d="M-204-97L179-109 195-73 145-51-217-41Z"/>
+ <path fill="url(#seam)" d="M-204-85L165-99 194-88 151-79-214-65Z"/>
+ <path fill="url(#tool)" d="M85-140L216-165 227-144 112-104Z"/>
+ <path fill="#f6973d" d="M136-153L219-169 217-161 129-144Z"/>
+ <path fill="url(#fold)" d="M-190-171Q-175-196-101-197L133-145 127-96-132-64Q-224-77-201-116L-206-146Z"/>
+ <path fill="url(#seam)" d="M-229-148Q-221-174-175-186Q-99-209-36-191L126-148 131-130-137-150-207-138Z"/>
+ <path fill="url(#oak)" d="M-226-144Q-192-193-118-177L129-146 132-133-101-139-208-123Z"/>
+ <path fill="#b36735" d="M-186-177Q-132-203-60-190L64-161-78-179Q-123-191-186-177Z"/>
+ <path fill="url(#fold)" d="M-207-124Q-181-158-61-144L105-130 103-109-123-96Q-197-89-207-124Z"/>
+ <path fill="url(#fold)" d="M-196-88Q-178-115-104-113L120-119 109-96-73-74Q-187-61-196-88Z"/>
+ <path fill="none" stroke="url(#seam)" stroke-width="6" d="M-194-127Q-137-149-78-139L91-127M-183-99Q-150-120-71-111L80-116M-166-75L112-97"/>
+ <path fill="url(#tool)" d="M87-161L124-151 137-91 100-87Z"/>
+ <path fill="#e89340" d="M116-155L129-148 139-95 130-99Z"/>
+ <path fill="url(#oak)" d="M-152-179L-125-185-121-73-144-71Z"/>
+ <path fill="url(#brass)" d="M-136-168a6 6 0 1 1-12 0 6 6 0 1 1 12 0 M111-138a6 6 0 1 1-12 0 6 6 0 1 1 12 0"/>
+</g>
+<!-- Стол, шейка и лапы повторяют пропорции наковальни на картине. -->
+<g transform="translate(300 460)">
+ <ellipse cx="0" cy="275" rx="283" ry="51" fill="url(#shadow)"/>
+ <path fill="#1b141a" d="M-152 185L122 185 190 227 187 268 79 296-183 263-183 229Z"/>
+ <path fill="url(#tool)" d="M-147 185L113 184 174 224 80 255-172 221Z"/>
+ <path fill="url(#iron)" d="M-177 224L80 253 183 225 180 260 77 284-179 256Z"/>
+ <path fill="#cb9564" d="M-163 226L81 249 182 225 180 232 80 258Z"/>
+ <path fill="url(#tool)" stroke="#211823" stroke-width="5" d="M-187 39L197 43 159 88Q88 112 108 163L142 205 68 220-141 194Q-98 164-116 103L-155 73Z"/>
+ <path fill="#191922" d="M-125 87L130 93Q77 152 125 193L67 211 43 149 31 189-94 184Q-78 147-125 87"/>
+ <path fill="url(#iron)" d="M-241 1L110 0 237 27 230 62 151 93 47 102-154 80-222 47Z"/>
+ <path fill="url(#edge)" d="M-238 0L-124-15 148-9 236 28 97 51-189 24Z"/>
+ <path fill="#31292b" d="M-131 6L-86-1-46 5-70 16Z"/>
+ <path fill="#ffdf91" d="M-136 12L90 41 216 27 101 52-14 40Z"/>
+ <path fill="#ffb86c" d="M230 33L232 60 162 89 136 101 177 77 223 56Z M121 163L150 207 92 219 133 203Z"/>
+ <path fill="#9c9b9a" d="M-227 10L-151 29-112 35-167 33-218 22ZM-133 104L-118 107-113 144-123 160Z"/>
+ <path fill="#864129" d="M89 62L202 45 178 65 119 79Z"/>
+ <path fill="#f3b56a" d="M85 65L117 58 100 67ZM190 47L201 46 192 51ZM-75 38L-49 42-69 42Z"/>
+</g>
+<g transform="translate(300 900)">
+ <ellipse rx="290" ry="86" fill="url(#shadow)"/>
+</g>
+
+<!-- Корпус, ворот рубахи, лямки и пояс. Подол качается отдельно от плеч. -->
+<g transform="translate(780 290)">
+ <path fill="url(#jerkin)" stroke="#211922" stroke-width="8" d="M-78 20Q-73-39-105-113C-129-178-77-201-40-209L24-224 67-187Q113-166 94-116L70-66 72 17Q-5 41-78 20Z"/>
+ <path fill="#96a0a4" d="M-98-158Q-101-197-47-203L-27-189-67-188Z"/>
+ <path fill="#181b28" d="M-104-149Q-99-92-51-72L-73-41-60-6-44-11-17-72-45-161Z"/>
+ <path fill="#655c59" d="M-89-85L-58-53-81-62ZM-80-32L-46-45-65-25Z"/>
+ <path fill="url(#face)" d="M-20-234L55-240 55-182 46-153 3-171-29-202Z"/>
+ <path fill="#6d3227" d="M-12-225L31-227 44-157-16-190Z"/>
+ <path fill="url(#cloth)" d="M-26-222L-45-210-11-163 14-174 35-149 54-177 46-193 30-174Z"/>
+ <path fill="#edd4a1" d="M-28-219L-9-197 27-169-8-185Z"/>
+ <path fill="url(#hide)" stroke="#30191c" stroke-width="5" d="M-73-198Q-54-228-23-213L22-147 66-146 77-174 91-164 90-138 101-121 74-43 75 13-65 14-53-78-11-124Q-35-198-73-198Z"/>
+ <path fill="#dc8034" d="M-53-210Q-32-225-17-206L26-150 69-146 79-172 71-137 14-140-18-194Z"/>
+ <path fill="#4a2020" d="M-50-85L9-130 1-87 42-69 85-112 65-48 18-56-48-36Z"/>
+ <path fill="#c4743b" opacity=".8" d="M-14-81L66-56 37-54ZM8-112L36-128 24-105ZM36-88L96-123 68-96Z"/>
+ <path stroke="#e49548" stroke-width="3" fill="none" d="M29-139L25-127 28-112M74-136L63-112M79-91L71-59"/>
+ <circle fill="url(#brass)" cx="16" cy="-143" r="8"/><circle fill="url(#brass)" cx="79" cy="-142" r="7"/>
+ <path fill="#221922" stroke="#1b141b" stroke-width="6" d="M-86-45Q-28-29 82-45L83-10Q-3 6-84-5Z"/>
+ <path fill="#bb7341" d="M-84-44L-46-39 16-39-52-33Z M24-38L76-46 77-40Z"/>
+ <path fill="none" stroke="url(#brass)" stroke-width="7" d="M15-38L54-42 55-11 17-8Z M30-25L58-27"/>
+ <path fill="url(#brass)" d="M-61-39L-47-37-52-3-63-4ZM-10-25a4 4 0 1 1-8 0 4 4 0 1 1 8 0M73-29a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/>
+ <path fill="url(#oak)" stroke="#211720" stroke-width="4" d="M-92-35L-45-29-45 21-105 27Z"/>
+ <path fill="#b77946" d="M-95-33L-48-29-72-9Z"/>
+</g>
+<g transform="translate(780 540)">
+ <path fill="url(#hide)" stroke="#261721" stroke-width="6" d="M-71-23L67-26Q77 24 106 88L79 111 57 77 59 122 22 139-86 104Q-60 39-71-23Z"/>
+ <path fill="#431d20" d="M-31-12L-14-3-41 56-46 105-73 98Z M28 0L42 23 38 84 54 116 25 127Z"/>
+ <path fill="#c06832" d="M61-9L93 80 66 44ZM-22 8L10 3-12 81-13 39-39 72Z"/>
+ <path fill="none" stroke="#d68942" stroke-width="4" d="M-64 101L23 129 51 115M70 53L96 89 83 99"/>
+ <path fill="#311820" d="M-41 18L13 19 2 62-55 54Z"/>
+ <path fill="#aa6235" d="M-44 13L16 17 4 24-46 18Z"/>
+ <path fill="#d68541" d="M-39 37L-30 38-41 51ZM-19 79L-8 63-14 80ZM68 53L81 68 75 66Z"/>
+</g>
+
+<!-- Профиль. Холодный свет идёт по затылку, жар горна по скуле и бороде. -->
+<g transform="translate(1260 170)">
+ <path fill="url(#hair)" stroke="#21171e" stroke-width="5" d="M-48-22Q-71-51-52-86L-60-82Q-58-103-36-107L-43-114-21-115Q2-140 32-121L55-119 48-110 69-113Q78-98 59-82L37-36-20-5-32-19-52-11Z"/>
+ <path fill="url(#face)" d="M-4-79L43-103 61-85 58-67 72-49 61-45 58-16 29-8-10-42Z"/>
+ <path fill="#ffdb7a" d="M42-99L61-86 58-68 74-48 59-48 52-59 46-60 53-78Z"/>
+ <path fill="#b95529" d="M25-83L60-80 42-58 23-61 36-67Z M37-50L56-55 55-40Z"/>
+ <path fill="#48201b" d="M17-78Q32-84 56-72L57-65 38-70Z M56-49L69-49 63-45Z"/>
+ <path fill="#381e23" d="M34-66L51-65 45-59 39-60Z"/>
+ <path fill="#fff2b0" d="M37-66L43-65 41-62Z"/>
+ <path fill="#ffbd61" d="M18-58L37-57 47-47 32-48Z"/>
+ <path fill="url(#hair)" d="M-18-75Q-11-63 7-77L15-54 32-42 53-45Q60-44 66-35L61-31 63-19 57-10 48 9 44-1 35 14 26 5 19 19-4 4 0-5-15-9-23-37Z"/>
+ <path fill="#441f18" d="M19-33Q42-27 53-36L58-19 37 2 22-14Z"/>
+ <path fill="#fcb553" d="M30-42L54-47 67-35 47-39 28-31ZM61-26L66-23 49 9 51-9 37 5Z"/>
+ <path fill="#160f16" d="M22-30L42-36 60-33 45-27Z"/>
+ <path fill="#955337" d="M-8-37L13-15-4-23 11 2-11-18ZM16-46L34-37 25-35ZM34-19L42-27 44-17 33-4Z"/>
+ <path fill="url(#skin)" d="M-9-70C-37-84-35-49-14-44Q-3-47-9-70Z"/>
+ <path fill="#793628" d="M-11-66Q-28-73-23-58L-17-63-15-52Z"/>
+ <path fill="url(#hair)" d="M-40-78Q-34-122 5-126L46-116 71-121Q70-99 39-92L51-100 25-96 2-80-6-55-11-78Z"/>
+ <path fill="#ad7960" d="M-63-78Q-45-113-20-110L-44-90ZM-36-110L-12-126 11-128-15-113ZM-48-45L-57-57-52-72Z"/>
+ <path fill="#744235" d="M-31-85L-18-103 15-111-10-100ZM-37-71L-14-88-22-75Z"/>
+ <path fill="#ffb24e" d="M19-123L46-120 70-128 61-114 39-111 58-117ZM27-98L69-111 56-99 43-96Z"/>
+</g>
+
+<!-- Плечо с закатанным рукавом, предплечье и надетая поверх рукояти рукавица. -->
+<g transform="translate(1010 100)">
+ <path fill="url(#skin)" stroke="#34191c" stroke-width="5" d="M25-29C43-39 59-42 85-28Q101-25 122-19C142 7 125 28 99 24L61 29 18 22Z"/>
+ <path fill="#fdaa58" d="M40-29Q62-46 85-24L110-21 75-20Z"/>
+ <path fill="#873628" d="M45 6Q60 28 96 10L78 25 57 23Z"/>
+ <path fill="url(#cloth)" stroke="#211922" stroke-width="5" d="M-31-13Q-18-49 14-50L60-41Q49-21 55 2L58 35 14 43Q-31 50-36 17Z"/>
+ <path fill="#ead0a0" d="M-32-3Q-27-48 24-47L1-39-15-30Z"/>
+ <path fill="#43323a" d="M-25 16L26-11 0 15 32 7 19 29-8 31Z"/>
+ <path fill="url(#cloth)" stroke="#34232a" stroke-width="4" d="M26-44L52-46Q36-17 58 37L35 42Q17 4 26-44Z"/>
+ <path fill="#f5c381" d="M30-42L50-43 43-34 40-7 36-32Z"/>
+</g>
+<g transform="translate(1010 300)">
+ <path fill="url(#skin)" stroke="#4c2626" stroke-width="5" d="M-18 7C-19-24 13-38 39-30L99-13 100 11 51 20Q-11 41-18 7Z"/>
+ <path fill="#ffce7e" d="M-2-17Q22-36 47-23L79-14 40-17 21-24Z"/>
+ <path fill="#b3502b" d="M0 5L61-6 28 12 20 19Z"/>
+ <path fill="#f9aa58" d="M26-13L64-11 43-6Z"/>
+ <path fill="url(#wrist)" stroke="#2e1720" stroke-width="5" d="M53-27L88-21 99 19 56 26Q47 7 53-27Z"/>
+ <path stroke="url(#brass)" stroke-width="4" fill="none" d="M58-25L62 21M80-20L85 18"/>
+ <circle cx="69" cy="-6" r="5" fill="url(#brass)"/>
+</g>
+<g transform="translate(1260 320)">
+ <path fill="url(#wrist)" stroke="#21151b" stroke-width="5" d="M-31 10L-27-11-8-28Q4-32 19-20L27 12 14 25-15 25Z"/>
+ <path fill="url(#skin)" d="M-16-16Q-2-31 11-27L24-18 28 8 19 17 2 17-11 5Z"/>
+ <path fill="#783225" d="M-6-3L4 16-2 14ZM3-16L13 16 9 16ZM14-17L22 12 19 11Z"/>
+ <path fill="#ffce76" d="M-18-15L-4-26 8-27 21-20-2-20ZM23-16L28 5 24 7Z"/>
+ <path fill="url(#skin)" stroke="#5b2822" stroke-width="3" d="M-22-10Q-18-22-10-19L4-12 5-1-8-3-15 5Z"/>
+</g>
+
+<!-- Молот, клещи с шарниром и заготовка. Рабочая грань молота на y=52. -->
+<g transform="translate(1520 100)">
+ <path fill="url(#wrist)" stroke="#23161a" stroke-width="5" d="M-72-13Q-59-8 24-11L204-14 204 11 12 9-74 13Z"/>
+ <path fill="#ffc16b" d="M22-10L132-13 126-8 43-7ZM-71-12L-33-10-46-6-73-6Z"/>
+ <path fill="#ac6831" d="M29-3L97-6 53 1Z"/>
+ <path fill="url(#tool)" d="M-78-11L-69-15-60-12-62 15-75 16Z"/>
+ <path fill="url(#tool)" stroke="#211822" stroke-width="5" d="M124 50L120 38 132 14 129-19 139-51 191-53 195-30 191 6 201 36 198 50Z"/>
+ <path fill="#24212c" d="M136-14L176-22 187 15 143 11Z"/>
+ <path fill="url(#edge)" d="M133-37L139-51 191-53 195-36Z M122 33L140 15 187 19 199 36Z"/>
+ <path fill="url(#iron)" d="M121 35L200 35 197 51 125 51Z"/>
+ <path fill="#ffdb88" d="M186-47L195-39 198-26 193-10 190-31ZM195 15L203 34 200 47 194 37ZM125 48L198 47 198 52 126 52Z"/>
+ <path fill="#a9acb4" d="M134-35L138-27 133 1 129-19ZM121 39L148 38 138 42Z"/>
+ <circle cx="157" cy="-3" r="10" fill="#74412d"/><path fill="#db9753" d="M151-7L164-8 160 1Z"/>
+</g>
+<g transform="translate(1700 290)">
+ <path fill="none" stroke="#1b151d" stroke-width="15" stroke-linecap="round" d="M-250-37L-115 0Q-94 26-51 10L-43 3M-250 35L-115 0Q-102-24-54-12L-42-5"/>
+ <path fill="none" stroke="url(#edge)" stroke-width="7" stroke-linecap="round" d="M-250-41L-115-3Q-94 23-51 7L-43 1M-250 31L-115-3Q-102-27-54-15L-42-7"/>
+ <circle cx="-115" r="17" fill="#281d23"/><circle cx="-115" r="11" fill="url(#brass)"/>
+</g>
+<g transform="translate(1600 450)">
+ <path fill="#34131a" d="M-73 2L59-1 116 10 90 23-73 26Z"/>
+ <path fill="url(#hot)" d="M-74 0L64 0 111 10 78 19-74 19Z"/>
+ <path fill="#fff5a6" d="M-20 1L58 0 111 10 42 8 0 12Z"/>
+</g>
+
+<!-- Бедро, обмотка и сапог. Подошва остаётся на y=142. -->
+<g transform="translate(1000 510)">
+ <path fill="url(#jerkin)" stroke="#211923" stroke-width="5" d="M-17-44Q37-67 103-45L136-40 149-6 137 37 86 47Q19 70-18 47Z"/>
+ <path fill="#222232" d="M30-23L107 3 77 9 97 20 22 40 56 15Z"/>
+ <path fill="#98604a" d="M41-51L103-46 124-38 81-40Z"/>
+ <path fill="#686578" d="M70 32L101 12 119 23 89 21Z"/>
+</g>
+<g transform="translate(1250 460)">
+ <path fill="url(#jerkin)" stroke="#211923" stroke-width="6" d="M-42-12Q2-45 38-15L33 38-31 44Z"/>
+ <path fill="url(#oak)" stroke="#221621" stroke-width="6" d="M-44 5L35 4 26 83Q46 106 88 107Q112 109 110 133L4 142-39 134-35 88Z"/>
+ <path fill="#251a20" d="M-38 123L14 130 109 119 114 136 30 147-40 142Z"/>
+ <path fill="url(#wrist)" stroke="#24151d" stroke-width="4" d="M-50 0L42-4 38 24-44 33Z"/>
+ <path fill="#a16943" d="M-49-2L43-6 42 1-32 8Z M28 75L45 100 84 106 52 107 21 93Z"/>
+ <path fill="#ffac59" d="M24 25L33 24 26 60ZM56 104L88 105 102 112 86 111Z"/>
+ <path fill="#79432a" d="M-32 44L28 34-3 46 20 49-20 59ZM-31 84L15 69-2 83 21 94-13 88Z"/>
+ <path fill="#17151e" d="M-42 85L25 67 32 87-40 105Z"/>
+ <path fill="none" stroke="url(#brass)" stroke-width="4" d="M-12 80L9 75 13 92-8 97Z"/>
+</g>
+
+<!-- Независимые языки пламени и угли на поду. -->
+<g transform="translate(1500 750)">
+ <path fill="url(#fire)" d="M-51-4Q-88-46-48-122L-48-90C-26-114-6-151-35-216Q41-167 29-112C21-78 59-93 56-149Q96-49 55-16Q27 8-51-4Z"/>
+ <path fill="url(#fire)" d="M-45-14Q-22-61-25-104L-7-68Q16-105 9-132Q64-73 36-20Z"/>
+ <ellipse fill="url(#coal)" cy="-29" rx="74" ry="47"/>
+</g>
+<g transform="translate(1700 750)">
+ <path fill="url(#fire)" d="M-51-4C-72-45-15-64-48-157Q-9-147-22-105C26-122 71-159 39-221Q98-172 53-105Q22-65 68-86Q61-32 31-10Z"/>
+ <path fill="url(#fire)" d="M-25-17Q-5-98 45-124L30-83Q24-47 46-61L26-19Z"/>
+ <ellipse fill="url(#coal)" cy="-23" rx="64" ry="37"/>
+</g>
+<g transform="translate(1590 900)">
+ <ellipse fill="url(#coal)" rx="168" ry="62"/>
+ <ellipse fill="url(#coal)" cx="3" cy="5" rx="125" ry="23"/>
+</g>
+</svg>
