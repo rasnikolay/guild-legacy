@@ -30,7 +30,7 @@ pub fn view(s: &State, id: ItemId, prefix: &str) -> Option<Value> {
 }
 
 pub fn view_for(s: &State, hero: HeroId, id: ItemId, prefix: &str) -> Option<Value> {
-    Some(prepare_forge(s, hero, id, prefix)?.view)
+    Some(prepare_forge(s, hero, id, prefix, None)?.view)
 }
 
 #[derive(Default)]
@@ -65,12 +65,17 @@ pub(crate) fn prepare_forge(
     hero: HeroId,
     id: ItemId,
     prefix: &str,
+    place: Option<Slot>,
 ) -> Option<PreparedForge> {
     let roster = s.roster().ok()?;
     roster.hero(hero).ok()?;
     let item = s.inventory.item(id)?;
     let name = item_title(item);
     let location = s.inventory.location(id)?;
+    let slot = place.unwrap_or_else(|| item.slot());
+    if !item.fits(slot) || (location != Location::Storage && slot != item.slot()) {
+        return None;
+    }
     let owner = match location {
         Location::Storage => hero,
         Location::Equipped(owner, _) => owner,
@@ -96,7 +101,11 @@ pub(crate) fn prepare_forge(
 
     let person = roster.hero(owner).ok()?;
     let place = if location == Location::Storage {
-        "На складе · примерка"
+        match slot {
+            Slot::Ring1 => "На складе · Кольцо 1",
+            Slot::Ring2 => "На складе · Кольцо 2",
+            _ => "На складе · примерка",
+        }
     } else {
         "Надето"
     };
@@ -118,7 +127,7 @@ pub(crate) fn prepare_forge(
         }
         match forge::preview(&s.inventory, &s.treasury, s.revision, id, action) {
             Ok(preview) => {
-                let mut row = forecast(s, person, &preview, &name, prefix);
+                let mut row = forecast(s, person, &preview, &name, prefix, slot);
                 if let Some(token) = row["token"].as_str() {
                     offers.0.push((token.to_owned(), preview));
                     if let Some((_, mut choice)) = training(s, hero, &preview) {
@@ -157,7 +166,7 @@ pub(crate) fn prepare_forge(
     let mut result = json!({
         "id": id.get().to_string(),
         "reason": reason_busy,
-        "slot": item.slot() as usize,
+        "slot": slot as usize,
         "shape": crate::names::shape(item),
         "wide": crate::gear::wide(item),
         "rank": format!("+{}", item.level()),
@@ -241,6 +250,7 @@ fn forecast(
     preview: &Preview,
     name: &str,
     prefix: &str,
+    slot: Slot,
 ) -> Value {
     let item = preview.item();
     let level = item.level();
@@ -281,7 +291,7 @@ fn forecast(
                 Err(_) => ("—".to_owned(), "—".to_owned(), ""),
             };
             let stored = preview.location() == Location::Storage;
-            let (rows, worn) = comparison(s, person, &item, &after);
+            let (rows, worn) = comparison(s, person, &item, &after, slot);
             let result = if stored {
                 "Останется на складе"
             } else {
@@ -359,6 +369,7 @@ fn comparison(
     person: &guild_systems::roster::Hero,
     item: &Item,
     after: &Item,
+    slot: Slot,
 ) -> (Vec<[String; 3]>, Option<String>) {
     let mut rows = vec![
         [
@@ -381,11 +392,11 @@ fn comparison(
     let selection = sets.selection();
     let guild = s.circle.bonuses(person.id);
     let current = stats::stats(equipped, &person.progress).with_guild(guild);
-    let Ok(diff) = current.preview_sharpen(item) else {
+    let Ok(diff) = current.preview_sharpen_at(item, slot) else {
         return (rows, None);
     };
     let worn = equipped
-        .get(item.slot())
+        .get(slot)
         .map(|i| format!("Надето №{}", i.id().get()))
         .unwrap_or_else(|| "Место свободно".to_string());
     let worn = format!(
@@ -398,7 +409,7 @@ fn comparison(
     let mut add = |title: &str, before: u32, after: u32| {
         rows.push([title.into(), before.to_string(), after.to_string()]);
     };
-    match item.slot().is_attack() {
+    match slot.is_attack() {
         false => {
             let hp = diff.start_hp(30);
             add(
@@ -654,7 +665,8 @@ mod tests {
     #[test]
     fn оплата_должна_использовать_показанный_прогноз_только_один_раз() {
         let (s, id) = sample(10, 6);
-        let PreparedForge { view, mut offers } = prepare_forge(&s, FOUNDER, id, "7:41").unwrap();
+        let PreparedForge { view, mut offers } =
+            prepare_forge(&s, FOUNDER, id, "7:41", None).unwrap();
         let key = view["sharpen"]["token"].as_str().unwrap();
         let other = view["salvage"]["token"].as_str().unwrap();
         assert!(offers.take("stale").is_none());

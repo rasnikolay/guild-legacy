@@ -12,13 +12,14 @@ pub(super) fn pay(mut draft: State, review: Review) -> Result<State, String> {
 impl Session {
     pub(super) fn reforge_preview(&mut self, key: String) -> Result<Value, String> {
         let id = self.gear_focus.ok_or(STALE)?;
-        let (review, mut offer) = smith::workshop::preview(
+        let (review, mut offer) = smith::workshop::preview_at(
             &self.state,
             self.state.trails.company.workshop,
             self.selected_hero,
             id,
             &self.prefix,
             &key,
+            self.gear_slot,
         )?;
         let mut reply = self.workshop(id, None)?;
         let token = format!("{}:payment", self.prefix);

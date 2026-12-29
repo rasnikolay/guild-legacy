@@ -199,6 +199,8 @@ enum Request {
     },
     Forge {
         key: String,
+        #[serde(default, deserialize_with = "supplied")]
+        slot: Option<usize>,
     },
     Equip {
         key: String,
@@ -872,12 +874,15 @@ impl Session {
                     },
                 )
             }
-            Forge { key } if matches!(self.page, Page::Gear | Page::Bag) => {
+            Forge { key, slot } if matches!(self.page, Page::Gear | Page::Bag) => {
                 let id = self.visible_item_key(&key)?;
                 if !self.state.treasury.progress().forge_unlocked() {
                     return Err("Кузница откроется после первой победы.".into());
                 }
-                self.workshop(id, None)
+                let place = slot
+                    .map(|i| self.destination(id, Some(i), false))
+                    .transpose()?;
+                self.workshop_at(id, None, place)
             }
             ReforgePreview { key } if self.page == Page::Forge => self.reforge_preview(key),
             CancelReforge if self.page == Page::Forge => {
@@ -1420,19 +1425,33 @@ impl Session {
     }
 
     fn workshop(&mut self, id: ItemId, confirmed: Option<String>) -> Result<Value, String> {
+        let place = self
+            .gear_slot
+            .filter(|_| self.page == Page::Forge && self.gear_focus == Some(id));
+        self.workshop_at(id, confirmed, place)
+    }
+
+    fn workshop_at(
+        &mut self,
+        id: ItemId,
+        confirmed: Option<String>,
+        place: Option<Slot>,
+    ) -> Result<Value, String> {
         self.open_page(Page::Forge)?;
         self.gear_focus = Some(id);
+        self.gear_slot = place;
         let s = &self.state;
         let smith::PreparedForge { mut view, offers } =
-            smith::prepare_forge(s, self.selected_hero, id, &self.prefix).ok_or(STALE)?;
+            smith::prepare_forge(s, self.selected_hero, id, &self.prefix, place).ok_or(STALE)?;
         view["specialties_enabled"] = crate::company::specialties::ENABLED.into();
-        smith::workshop::attach(
+        smith::workshop::attach_at(
             &mut view,
             s,
             s.trails.company.workshop,
             self.selected_hero,
             id,
             &self.prefix,
+            place,
         );
         smith::workshop::attach_search(
             &mut view,

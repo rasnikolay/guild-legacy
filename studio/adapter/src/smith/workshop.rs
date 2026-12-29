@@ -7,7 +7,7 @@ use guild_systems::{
     forge::workshop::{Action, Review, Workshop},
     formation::Formation,
     ids::{HeroId, ItemId},
-    inventory::{Item, Location, Property, Quality},
+    inventory::{Item, Location, Property, Quality, Slot},
     stats::stats,
 };
 use serde_json::{Value, json};
@@ -314,6 +314,7 @@ fn offer(
     id: ItemId,
     prefix: &str,
     action: Action,
+    place: Option<Slot>,
 ) -> Result<(Review, Value), String> {
     if prefix.is_empty() {
         return Err(STALE.into());
@@ -335,7 +336,10 @@ fn offer(
         .selection();
     let build = Build::from_selection(owner, selection);
     let hit = |item: Item| -> Result<Value, String> {
-        let st = current.compare_item(&item).map_err(|_| STALE)?.after;
+        let st = current
+            .compare_item_at(&item, place.unwrap_or_else(|| item.slot()))
+            .map_err(|_| STALE)?
+            .after;
         let strike = strike_preview(&st, build);
         Ok(
             json!({"group":strike.group,"shielded":strike.shielded,"effective_trait":trait_key(&item),
@@ -376,6 +380,18 @@ fn offer(
 }
 
 pub fn attach(view: &mut Value, s: &State, w: Workshop, hero: HeroId, id: ItemId, prefix: &str) {
+    attach_at(view, s, w, hero, id, prefix, None)
+}
+
+pub(crate) fn attach_at(
+    view: &mut Value,
+    s: &State,
+    w: Workshop,
+    hero: HeroId,
+    id: ItemId,
+    prefix: &str,
+    place: Option<Slot>,
+) {
     let funds = s.treasury.balance();
     view["workshop_stock"] = json!({"gold":funds.gold.to_string(),"metal":funds.metal.to_string()});
     view["workshop_enabled"] = json!(true);
@@ -389,7 +405,7 @@ pub fn attach(view: &mut Value, s: &State, w: Workshop, hero: HeroId, id: ItemId
         ("alloy_sharpen", Action::Alloy),
         ("reforge", Action::Reforge),
     ] {
-        view[field] = match offer(s, w, hero, id, prefix, action) {
+        view[field] = match offer(s, w, hero, id, prefix, action, place) {
             Ok((_, row)) => row,
             Err(reason) => json!({"key":"","allowed":false,"reason":reason}),
         }
@@ -404,9 +420,21 @@ pub fn preview(
     prefix: &str,
     key: &str,
 ) -> Result<(Review, Value), String> {
+    preview_at(s, w, hero, id, prefix, key, None)
+}
+
+pub(crate) fn preview_at(
+    s: &State,
+    w: Workshop,
+    hero: HeroId,
+    id: ItemId,
+    prefix: &str,
+    key: &str,
+    place: Option<Slot>,
+) -> Result<(Review, Value), String> {
     if !key.is_empty() {
         for action in [Action::Alloy, Action::Reforge] {
-            if let Ok((review, row)) = offer(s, w, hero, id, prefix, action)
+            if let Ok((review, row)) = offer(s, w, hero, id, prefix, action, place)
                 && row["key"] == key
             {
                 return Ok((review, row));

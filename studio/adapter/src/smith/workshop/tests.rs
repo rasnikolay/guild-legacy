@@ -524,7 +524,7 @@ fn замена_металла_должна_показать_фактическ�
     assert_eq!(wallet.alloy, 0);
     assert_eq!(s.inventory.item(id).unwrap().level(), 1);
     assert!(review.confirm(&mut s, &mut wallet).is_err());
-    let (_, new) = offer(&s, wallet, FOUNDER, id, "b", Action::Alloy).unwrap();
+    let (_, new) = offer(&s, wallet, FOUNDER, id, "b", Action::Alloy, None).unwrap();
     assert!(new["remaining"].is_null());
     assert_eq!(new["key"], "");
 }

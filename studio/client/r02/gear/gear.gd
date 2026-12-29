@@ -1529,7 +1529,7 @@ func _choose_ring(slot: int) -> void:
 
 func item_request(key: String, op: String) -> Dictionary:
 	var request := {"op":op,"key":key}
-	if _stock and _slot in [12,13] and op in ["trial","equip"]:
+	if _stock and _slot in [12,13] and op in ["trial","equip","forge"]:
 		request.slot = _slot
 	return request
 

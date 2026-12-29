@@ -473,3 +473,104 @@ fn находка_главы_должна_оставаться_новой_в_о�
     let bag = request(&mut s, json!({"op":"bag"}));
     assert_eq!(row(&bag, 12)["new"], true);
 }
+
+fn rings() -> (State, [ItemId; 3]) {
+    use guild_systems::treasury::{Amount, Treasury};
+    let mut s = earned(0);
+    s = s.apply(s.revision, Command::Begin).unwrap().unwrap();
+    for _ in 0..3 {
+        s = s
+            .apply(
+                s.revision,
+                Command::Finish {
+                    point: s.active.unwrap(),
+                    won: true,
+                    steps: 30,
+                },
+            )
+            .unwrap()
+            .unwrap();
+    }
+    s.treasury = Treasury::from_validated(Amount { gold: 5, metal: 10 }, s.treasury.wins());
+    s.trails.company.workshop.alloy = 2;
+    let ids = [2, 5, 3].map(|value| issue(&mut s, ItemDef::Ring, value, None));
+    s.inventory.equip_at(FOUNDER, ids[0], Slot::Ring1).unwrap();
+    s.inventory.equip_at(FOUNDER, ids[1], Slot::Ring2).unwrap();
+    (s, ids)
+}
+
+#[test]
+fn прогноз_кузницы_должен_совпасть_с_выбранным_местом_и_вернуть_к_нему() {
+    let (state, ids) = rings();
+    for (index, total) in [(13usize, 8u64), (12, 11)] {
+        for alloy in [false, true] {
+            let (dir, mut game) = session(&state);
+            let gear = request(&mut game, json!({"op":"gear"}));
+            let key = &row(&gear, 12)["key"];
+            let v = request(&mut game, json!({"op":"forge","key":key,"slot":index}));
+            assert_eq!(v["slot"], index);
+            let worn = format!("№{}", ids[index - 12].get());
+            assert!(v["sharpen"]["worn"].as_str().unwrap().contains(&worn));
+            assert_eq!(v["sharpen"]["stats"][2][1], total.to_string());
+            assert_eq!(v["sharpen"]["stats"][2][2], (total + 1).to_string());
+            let offer = &v["alloy_sharpen"];
+            assert_eq!(offer["before"]["group"], total);
+            assert_eq!(offer["after"]["group"], total + 1);
+            let token = if alloy {
+                let w = request(
+                    &mut game,
+                    json!({"op":"reforge_preview","key":offer["key"]}),
+                );
+                assert_eq!(w["reforge_offer"]["before"], offer["before"]);
+                w["reforge_offer"]["key"].clone()
+            } else {
+                v["sharpen"]["token"].clone()
+            };
+            let payment = json!({"op":"confirm","key":token});
+            let paid = request(&mut game, payment.clone());
+            assert_eq!(paid["slot"], index);
+            assert_eq!(game.request(payment)["ok"], false);
+            let back = request(&mut game, json!({"op":"gear"}));
+            assert_eq!(back["focus_slot"], index);
+            assert_eq!(back["focus_id"], ids[2].get().to_string());
+            let reopened = Session::open(dir.path()).unwrap();
+            assert_eq!(reopened.state.inventory.item(ids[2]).unwrap().level(), 1);
+            assert_eq!(reopened.state.treasury.balance().gold, 2);
+            assert_eq!(
+                reopened.state.treasury.balance().metal,
+                8 + u64::from(alloy)
+            );
+            assert_eq!(
+                reopened.state.trails.company.workshop.alloy,
+                2 - u64::from(alloy)
+            );
+            assert_eq!(
+                reopened.state.inventory.equipped(FOUNDER),
+                state.inventory.equipped(FOUNDER)
+            );
+        }
+    }
+}
+
+#[test]
+fn кузница_должна_отвергать_чужое_место_и_пояснять_выбор_по_умолчанию() {
+    let (state, _) = rings();
+    let (_dir, mut game) = session(&state);
+    let gear = request(&mut game, json!({"op":"gear"}));
+    let key = &row(&gear, 12)["key"];
+    for invalid in [json!(null), json!(15), json!(16)] {
+        assert_eq!(
+            game.request(json!({"op":"forge","key":key,"slot":invalid}))["ok"],
+            false
+        );
+    }
+    let worn = &gear["slots"][13]["worn"]["key"];
+    assert_eq!(
+        game.request(json!({"op":"forge","key":worn,"slot":12}))["ok"],
+        false
+    );
+    let v = request(&mut game, json!({"op":"forge","key":key}));
+    assert_eq!(v["slot"], 12);
+    assert!(v["details"].as_str().unwrap().contains("Кольцо 1"));
+    assert_eq!(game.state, state);
+}

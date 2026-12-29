@@ -1737,7 +1737,7 @@ func _navigate(op: String) -> void:
 func _gear_forge(key: String) -> void:
 	if not _find_origin.is_empty():
 		_find_forge = $Gear.forge_target().duplicate(true)
-	_send({"op":"forge", "key":key})
+	_send($Gear.item_request(key,"forge"))
 
 
 func _repeat_find() -> void:
