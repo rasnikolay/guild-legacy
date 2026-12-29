@@ -337,12 +337,17 @@ func configure(view: Dictionary, active: int, keep: bool) -> void:
 		initial = view.retry_slots
 	if not keep or _locked or slots.size() != 5:
 		slots = initial.duplicate()
-	# В новых назначениях прежний строй может целиком находиться в пути.
+	# Последний строй мог сохраниться до назначения караула. Меняем только
+	# черновик нового выхода, сохраняя исходные места для проверки повтора.
 	_occupied.clear()
 	for run in view.get("runs", []):
 		_occupied.append_array(run.slots)
+	for hero in company.heroes:
+		if hero.get("on_guard", false):
+			_occupied.append(hero.id)
+	if not _locked:
 		for i in slots.size():
-			if slots[i] in run.slots:
+			if slots[i] in _occupied:
 				slots[i] = ""
 	if view.has("retry_slots"):
 		var missing := PackedStringArray()
@@ -491,7 +496,7 @@ func _render(notify := true) -> void:
 	_formation.visible = not _loadout.visible
 	if _loadout.visible:
 		_back.text = "К строю   Esc"
-	var can_move: bool = enrolled and not _locked and slots.size() == 5 and current.reason.is_empty()
+	var can_move := not _locked and slots.size() == 5 and _available(current)
 	var party := members()
 	_status.text = "В пути · состав закреплён" if _locked else "В отряде   %d из %d" % [party.size(), _limit]
 	for i in _tabs.size():
@@ -504,9 +509,15 @@ func _render(notify := true) -> void:
 		var where: String = PLACES[at] if at >= 0 else "Дома"
 		if not hero.has("items"):
 			where = "Пригласить"
-		elif not hero.reason.is_empty() and at < 0:
+		elif hero.get("on_guard", false):
+			where = "В карауле"
+		elif hero.id in _occupied and at < 0:
 			where = "В пути"
+		elif not hero.reason.is_empty() and at < 0:
+			where = "Занят"
 		tab.tooltip_text = _cards[i].present(hero, where, _ids, _snapshot)
+		if hero.get("on_guard", false) and not hero.get("guard_land", "").is_empty():
+			tab.tooltip_text += " · " + hero.guard_land
 		tab.accessibility_name = tab.tooltip_text
 		tab.set_pressed_no_signal(_chosen == hero.id)
 	for i in _places.size():
@@ -688,10 +699,14 @@ func invalidate() -> void:
 	_hint.text = "Состав изменился. Вернитесь на карту и снова откройте отряд."
 
 
+func _available(person: Dictionary) -> bool:
+	return person.has("items") and person.reason.is_empty() and person.id not in _occupied
+
+
 func _free_ids() -> Array:
 	var result := []
 	for person in _people:
-		if person.has("items") and person.reason.is_empty() and person.id not in _occupied:
+		if _available(person):
 			result.append(person.id)
 	return result
 
@@ -921,7 +936,7 @@ func _apply_swap() -> void:
 
 
 func _assign(index: int) -> void:
-	if _locked or slots.size() != 5 or not _person().has("items") or not _person().reason.is_empty():
+	if _locked or slots.size() != 5 or not _available(_person()):
 		return
 	var old := slots.find(_chosen)
 	if old == index:

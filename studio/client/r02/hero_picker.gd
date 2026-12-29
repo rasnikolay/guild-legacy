@@ -42,7 +42,9 @@ func present(home: Dictionary) -> void:
 func _restore() -> void:
 	select(_confirmed)
 	text = "%s  ·  ур. %s" % [current.name, current.level]
-	if not current.busy_reason.is_empty():
+	if current.get("on_guard", false):
+		text += "  ·  караул"
+	elif not current.busy_reason.is_empty():
 		text += "  ·  занят"
 	tooltip_text = get_popup().get_item_tooltip(_confirmed)
 	accessibility_name = "Выбор героя. " + tooltip_text
