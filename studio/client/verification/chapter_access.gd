@@ -28,15 +28,46 @@ func _run() -> void:
 			for i in 3: await process_frame
 			for cleared in [0,2,9,10,40]:
 				_show(cleared)
+				if not _navigation(): return
 				if not _availability(cleared): return
 				if not _blocked(cleared): return
 				if cleared==2 and not _gestures(): return
 				if cleared==10 and not _sections(): return
 			if not _boundary(): return
 			if not _stale(): return
+			if not _still(): return
 	if not _check(sent.is_empty() and not errors.failed,"осмотр пути не должен отправлять команды"): return
 	print("GL_CHAPTER_ACCESS_OK")
 	quit()
+
+func _navigation() -> bool:
+	var target: Button=screen.labels.get_node("Target")
+	if not _check(target.text.is_empty() and target.tooltip_text=="К цели" and target.accessibility_name=="К цели"
+			and target.size.x>=112 and target.size.y>=44,"у мишени есть подсказка, доступное имя и прежняя область нажатия"): return false
+	var last := target.get_rect()
+	for i in [3,2,1,0]:
+		var b: Button=screen.labels.get_node("Section%d"%i)
+		var r := b.get_rect()
+		if not _check(r.size.y==last.size.y and r.size.x>=62 and r.position.y==last.position.y
+				and is_equal_approx(r.end.x,last.position.x),"отрезки должны образовать непрерывную строку без перекрытий"): return false
+		for style in ["normal","disabled","focus","pressed","hover"]:
+			if not _check(b.get_theme_stylebox(style) is StyleBoxEmpty and target.get_theme_stylebox(style) is StyleBoxEmpty,
+					"у пути и мишени не должно быть прямоугольных рамок"): return false
+		var font := b.get_theme_font("font")
+		var width := font.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,b.get_theme_font_size("font_size")).x
+		if not _check(width+(15 if b.disabled else 0)<=b.size.x,"диапазон и замок должны помещаться"): return false
+		last=r
+	return true
+
+func _still() -> bool:
+	var original: Variant=account.get("reduced_motion",false)
+	account.reduced_motion=true
+	_show(10)
+	_click(screen.labels.get_node("Section0"))
+	_click(screen.labels.get_node("Target"))
+	account.reduced_motion=original
+	return _check(screen.selected==11 and screen.field.position.x==screen._gutter and screen.field.modulate.a==1.0,
+			"при снижении движения мишень сразу возвращает к цели без сдвига и затухания")
 
 func _show(cleared: int) -> void:
 	var data := road.duplicate()

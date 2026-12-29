@@ -32,6 +32,7 @@ var complete := 0
 var battle := false
 var trail: Trail
 var painting: Texture2D
+var _haze := ShaderMaterial.new()
 var crossings: Dictionary[int,Dictionary]={}
 var ink: Array[Color] = []
 var rng := RandomNumberGenerator.new()
@@ -50,8 +51,11 @@ func setup(index: int, victories: int, fighting := false) -> void:
 	elif painting==null or painting.resource_path!=map.path:
 		painting=load(map.path) as Texture2D
 	if painting:
+		if not _haze.shader: _haze.shader=preload("panorama.gdshader")
+		material=_haze
 		trail=Panorama.route(index,size)
 	else:
+		material=null
 		trail=null if battle else Trail.new(PackedVector2Array(Trail.STOPS[index]))
 	texture_filter=TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if painting else TEXTURE_FILTER_PARENT_NODE
 	crossings.clear()
@@ -511,10 +515,10 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO,0,stretch())
 	if painting:
 		var frame := Panorama.frame(size,place)
-		draw_rect(Rect2(0,0,840,480),Panorama.SKY)
-		draw_texture_rect(painting,frame,false)
-		_grad(Rect2(0,frame.position.y,840,100),Panorama.SKY,Color(Panorama.SKY,0))
-		_grad(Rect2(0,frame.end.y-106,840,106),Color(Panorama.SKY,0),Panorama.SKY)
+		var band := Vector2(frame.position.y,frame.size.y)/Panorama.LOGICAL.y
+		_haze.set_shader_parameter("band",band)
+		_haze.set_shader_parameter("crop",minf(1.0,size.aspect()/painting.get_size().aspect()))
+		draw_texture_rect(painting,Rect2(Vector2.ZERO,Panorama.LOGICAL),false)
 		return
 	_sky()
 	for i in 13:

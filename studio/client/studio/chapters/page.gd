@@ -150,20 +150,16 @@ func _resize() -> void:
 func _frame() -> void:
 	if view.is_empty(): return
 	board.draw_rect(Rect2(Vector2.ZERO,size),UI.DARK)
-	board.draw_rect(Rect2(_gutter-1,81,_w+2,_h+2),UI.BRONZE,false,1)
 	var panel := Rect2(_x-18,80,_a+36,_b-80)
-	board.draw_style_box(UI.box(UI.PANEL,UI.BRONZE),panel)
+	board.draw_style_box(UI.box(UI.PANEL,UI.RULE),panel)
 	board.draw_line(Vector2(_gutter,66),Vector2(size.x-_gutter,66),UI.RULE,1)
 	var center := Vector2(_center,_crest_y)
 	for i in 12:
-		board.draw_circle(center,(86-i*6)*_crest_scale,Color("d4a65408"))
-	for i in [68,83]:
-		board.draw_arc(center,i*_crest_scale,0,TAU,92,Color("96794e75"),1.2,true)
-	for j in 36:
-		var dir:=Vector2.UP.rotated(j*TAU/36)
-		board.draw_line(center+dir*71*_crest_scale,center+dir*(82 if j%3==0 else 76)*_crest_scale,UI.BRONZE,1,true)
-	for y in [panel.position.y,panel.end.y]:
-		board.draw_colored_polygon(PackedVector2Array([Vector2(_center-7,y),Vector2(_center,y-4),Vector2(_center+7,y),Vector2(_center,y+4)]),UI.GOLD)
+		board.draw_circle(center,(96-i*7)*_crest_scale,Color("d4a65409"))
+	board.draw_arc(center,76*_crest_scale,0,TAU,92,Color("d8b57863"),1,true)
+	for j in 12:
+		var dir:=Vector2.UP.rotated(j*TAU/12)
+		board.draw_line(center+dir*73*_crest_scale,center+dir*79*_crest_scale,UI.BRONZE,1,true)
 
 func reset_profile() -> void:
 	modal.close()
@@ -471,14 +467,15 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 	var place := (current-1)/10
 	if is_instance_valid(_slide): _slide.kill()
 	field.modulate.a=1
-	if _entry!=place:
+	var still: bool=home.get("reduced_motion",false)
+	if _entry!=place and not still:
 		var direction := 1.0 if _entry<place else -1.0
-		_entry=place
 		field.modulate.a=0.25
 		field.position.x+=direction*minf(14,_gutter-1)
 		_slide=create_tween().set_parallel()
 		_slide.tween_property(field,"modulate:a",1.0,0.28)
 		_slide.tween_property(field,"position:x",_gutter,0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_entry=place
 	face.dress(current,int(item.art),item.shield>0)
 	var lost := maxf(0,720-size.y)
 	_crest_y=249-lost*0.42
@@ -505,7 +502,7 @@ func _draw_page(resizing := false,keep_walk := false) -> void:
 			field.layer.get_child(field.target).queue_redraw()
 		else:
 			var elapsed := field.elapsed if resizing else 0.0
-			field.chart(place,cleared,int(view.goal),selected,_started,_line_for(selected))
+			field.chart(place,cleared,int(view.goal),selected,0 if still else _started,_line_for(selected))
 			field.elapsed=elapsed
 		_chart_controls(place)
 	_details(current,item)
@@ -553,13 +550,14 @@ func _chart_controls(place: int) -> void:
 	for i in 40:
 		var step := (_w-32)/40.0
 		UI.line(labels,Rect2(_gutter+16+i*step,82+_h-19,step-2,7),UI.GOOD if i<local else UI.GOLD if (i+1)%10==0 else UI.RULE)
-	var w := (_w-112-4*6)/4.0
+	var w := (_w-112)/4.0
 	for i in 4:
 		var n := (chapter-1)*40+i*10+1
 		var slot := target if target>=n and target<n+10 else n
-		var section := _button("Section%d"%i,Rect2(_gutter+i*(w+6),_b-114,w,44),"%d–%d"%[1+i*10,10+i*10],_pick.bind(slot),"selected" if i==place%4 else "normal")
-		if not _known(slot): UI.lock_section(section)
-	_button("Target",Rect2(_gutter+_w-112,_b-114,112,44),"К цели",_pick.bind(target)).tooltip_text="Вернуться к текущему этапу · Home"
+		var section := _button("Section%d"%i,Rect2(_gutter+i*w,_b-115,w,48),
+				"%d–%d"%[1+i*10,10+i*10],_pick.bind(slot))
+		UI.section(section,i,cleared>=n+9,i==place%4,_known(slot))
+	UI.target(_button("Target",Rect2(_gutter+_w-112,_b-115,112,48),"",_pick.bind(target)))
 	var team := int(view.capacity)>1
 	var count := 4 if team else 3
 	var width := (_w-(count-1)*8)/count
