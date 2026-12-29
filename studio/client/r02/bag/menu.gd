@@ -14,19 +14,65 @@ const LIMIT := 8 * HEIGHT + 12 + 2 * SHADOW
 const RARITIES := [Color("c6cfd3"), Color("9ce3b9"), Color("96caff")]
 enum Kind { PLAIN, SLOTS, QUALITY }
 
-static var _down: Texture2D
-static var _up: Texture2D
+static var _spacer: Texture2D
 static var _blank: Texture2D
 
 
+class Chevron extends Node2D:
+	const OPEN_TIME := 0.14
+	var arrow_angle := 0.0
+	var reduced_motion := false:
+		set(value):
+			reduced_motion = value
+			if value and is_processing(): _turn(OPEN_TIME)
+	var _elapsed := 0.0
+	var _field: Button
+	var _popup: PopupMenu
+
+	func _init(button: Button, popup: PopupMenu) -> void:
+		name = "BagChevron"
+		_field = button
+		_popup = popup
+		_field.resized.connect(queue_redraw)
+		_popup.visibility_changed.connect(_refresh)
+		visibility_changed.connect(_refresh)
+
+	func _ready() -> void:
+		# У изначально скрытых правил и ссылок нет первого visibility_changed.
+		_refresh()
+
+	func _refresh() -> void:
+		if _popup.visible and is_visible_in_tree():
+			_turn(OPEN_TIME if reduced_motion else 0.0)
+		else:
+			set_process(false)
+			arrow_angle = 0.0
+			queue_redraw()
+
+	func _turn(elapsed: float) -> void:
+		_elapsed = minf(elapsed, OPEN_TIME)
+		arrow_angle = PI * sin(PI * 0.5 * _elapsed / OPEN_TIME)
+		set_process(_elapsed < OPEN_TIME)
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		_turn(_elapsed + delta)
+
+	func _draw() -> void:
+		draw_set_transform(Vector2(_field.size.x - 18, _field.size.y / 2), arrow_angle)
+		draw_polyline(PackedVector2Array([Vector2(-5.5,-2.5),Vector2(0,2.5),Vector2(5.5,-2.5)]), GOLD, 1.9, true)
+
+
+static func set_reduced_motion(bag: Control, reduced: bool) -> void:
+	for arrow: Chevron in bag.find_children("BagChevron", "Node2D", true, false):
+		arrow.reduced_motion = reduced
+
+
 static func _icons() -> void:
-	if _down != null: return
-	var image := Image.new()
-	image.load_svg_from_string('<svg width="12" height="8" xmlns="http://www.w3.org/2000/svg"><path d="M1 1.5 6 6.5 11 1.5" stroke="#ffd58c" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>', 3.0)
-	image.resize(12, 8, Image.INTERPOLATE_LANCZOS)
-	_down = ImageTexture.create_from_image(image)
-	image.flip_y()
-	_up = ImageTexture.create_from_image(image)
+	if _spacer != null: return
+	# Сохраняем место под значок в OptionButton и рядом с портретом героя.
+	# Единственная видимая стрелка рисуется поверх поля, без участия во вводе.
+	_spacer = ImageTexture.create_from_image(Image.create(12,8,false,Image.FORMAT_RGBA8))
 	_blank = ImageTexture.create_from_image(Image.create(1,1,false,Image.FORMAT_RGBA8))
 
 
@@ -54,7 +100,7 @@ static func attach(button: Button, popup: PopupMenu, kind := Kind.PLAIN) -> void
 		button.add_theme_constant_override("arrow_margin",12)
 		button.add_theme_constant_override("h_separation",4)
 		button.add_theme_constant_override("modulate_arrow",0)
-		button.add_theme_icon_override("arrow",_down)
+		button.add_theme_icon_override("arrow",_spacer)
 		# В 4.8 знаки следуют за прокручиваемым полотном. Без него
 		# оставляем встроенные отметки, все пункты продолжают работать.
 		var items := popup.find_children("*","PopupMenuItems",true,false)
@@ -76,8 +122,7 @@ static func attach(button: Button, popup: PopupMenu, kind := Kind.PLAIN) -> void
 			popup.visibility_changed.connect(marks.queue_redraw)
 	else:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.draw.connect(func():
-			button.draw_texture(_up if popup.visible else _down, Vector2(button.size.x - 24, floorf(button.size.y / 2) - 4)))
+	button.add_child(Chevron.new(button, popup))
 	popup.prefer_native_menu = false
 	# Нужный размер задаёт _opened. Автоподгонка вернула бы место под
 	# скрытую полосу прокрутки даже в списке из нескольких строк.
@@ -111,10 +156,6 @@ static func _prepare(button: Button, popup: PopupMenu) -> void:
 static func _opened(button: Button, popup: PopupMenu, idle: StyleBox) -> void:
 	button.add_theme_stylebox_override("normal",button.get_theme_stylebox("pressed") if popup.visible else idle)
 	button.add_theme_color_override("font_color",GOLD if popup.visible else UI.TITLE)
-	if button is OptionButton:
-		button.add_theme_icon_override("arrow",_up if popup.visible else _down)
-	else:
-		button.queue_redraw()
 	if not popup.visible: return
 	var area := button.get_viewport_rect().size
 	var box := button.get_global_rect()

@@ -77,8 +77,76 @@ func _width(field: Button, popup: PopupMenu) -> bool:
 			"После прокрутки должно хватать места для полного названия и отметки")
 
 
+func _resting(field: Button) -> bool:
+	var arrow: Menu.Chevron = field.get_node("BagChevron")
+	return arrow.arrow_angle == 0.0 and not arrow.is_processing()
+
+
+# Все промежуточные состояния за один кадр, независимо от скорости машины.
+func _rotation(field: OptionButton) -> bool:
+	var arrow: Menu.Chevron = field.get_node("BagChevron")
+	var popup := field.get_popup()
+	var anchor := _physical(field)
+	if not _check(_resting(field) and field.get_theme_icon("arrow") == Menu._spacer
+			and Menu._spacer.get_size() == Vector2(12,8)
+			and field.find_children("BagChevron","Node2D",false,false).size() == 1,
+			"Один шеврон и прежняя ширина отступа"): return false
+	field.grab_focus()
+	_key(KEY_ENTER)
+	var box := Rect2i(popup.position, popup.size)
+	if not _check(popup.visible and arrow.is_processing() and arrow.arrow_angle == 0.0,
+			"Список должен открываться до первого шага поворота"): return false
+	arrow._process(0.07)
+	if not _check(is_equal_approx(arrow.arrow_angle, PI * sin(PI/4))
+			and _physical(field) == anchor and box == Rect2i(popup.position, popup.size),
+			"За 70 мс шеврон проходит больше половины пути без сдвига поля и списка"): return false
+	arrow._process(0.07)
+	if not _check(is_equal_approx(arrow.arrow_angle, PI) and not arrow.is_processing()
+			and _physical(field) == anchor and box == Rect2i(popup.position, popup.size),
+			"Через 140 мс поворот должен остановиться без изменения размеров"): return false
+	popup.hide()
+	return _check(_resting(field), "Закрытие сразу возвращает шеврон вниз")
+
+
+func _reopen(field: OptionButton) -> bool:
+	var arrow: Menu.Chevron = field.get_node("BagChevron")
+	var popup := field.get_popup()
+	field.show_popup()
+	arrow._process(0.03)
+	popup.hide()
+	if not _check(_resting(field), "Раннее закрытие отменяет поворот"): return false
+	field.show_popup()
+	if not _check(popup.visible and arrow.arrow_angle == 0.0 and arrow.is_processing(),
+			"Повторное открытие начинает поворот заново"): return false
+	arrow._process(0.04)
+	field.hide()
+	if not _check(_resting(field), "На скрытой кнопке движение должно остановиться"): return false
+	popup.hide()
+	field.show()
+	return _check(_resting(field), "При возврате закрытое меню остаётся в покое")
+
+
+func _reduced(field: OptionButton) -> bool:
+	var arrow: Menu.Chevron = field.get_node("BagChevron")
+	field.show_popup()
+	arrow._process(0.03)
+	Menu.set_reduced_motion(bag, true)
+	if not _check(is_equal_approx(arrow.arrow_angle, PI) and not arrow.is_processing(),
+			"Снижение движения завершает начатый поворот"): return false
+	field.get_popup().hide()
+	field.show_popup()
+	if not _check(is_equal_approx(arrow.arrow_angle, PI) and not arrow.is_processing(),
+			"Без движения шеврон поворачивается сразу при открытии"): return false
+	field.get_popup().hide()
+	for button in [bag.heroes,bag._links,bag._reserve] + bag._automatic._menus:
+		if not _check(button.get_node("BagChevron").reduced_motion and _resting(button),
+				"Настройка действует и у закрытых списков · " + str(button.name)): return false
+	Menu.set_reduced_motion(bag, bag._reduced_motion)
+	return _check(_resting(field), "После закрытия нет активной обработки")
+
+
 func _open(field: OptionButton, keyboard := false) -> bool:
-	var closed := field.get_theme_icon("arrow")
+	var arrow: Menu.Chevron = field.get_node("BagChevron")
 	if keyboard:
 		field.grab_focus()
 		_key(KEY_ENTER)
@@ -90,7 +158,7 @@ func _open(field: OptionButton, keyboard := false) -> bool:
 	var points := popup.get_theme_font_size("font_size")
 	var panel: StyleBoxFlat = popup.get_theme_stylebox("panel")
 	if not _check(popup.visible and not popup.is_native_menu() and popup.is_embedded()
-			and field.get_theme_icon("arrow") != closed and popup.is_item_checked(field.selected)
+			and arrow.arrow_angle > 0 and popup.is_item_checked(field.selected)
 			and panel.border_color == Menu.EDGE and panel.bg_color == Menu.INK
 			and field.get_viewport_rect().grow(1).encloses(bounds) and scale * points >= 15.9,
 			"раскрытое меню " + field.accessibility_name): return false
@@ -110,7 +178,7 @@ func _cancel(field: OptionButton) -> bool:
 	_key(KEY_ESCAPE)
 	await _frames()
 	return _check(not field.get_popup().visible and field.has_focus() and game.page == "bag"
-			and field.selected == choice and field.get_theme_icon("arrow") == Menu._down,
+			and field.selected == choice and _resting(field),
 			"Esc закрывает только меню и сохраняет фокус")
 
 
@@ -130,7 +198,7 @@ func _pick(field: OptionButton, index: int) -> bool:
 		root.push_input(event,false)
 	await _frames()
 	return _check(not popup.visible and field.selected == index and popup.is_item_checked(index)
-			and field.get_theme_icon("arrow") == Menu._down, "щелчок по строке " + field.accessibility_name)
+			and _resting(field), "щелчок по строке " + field.accessibility_name)
 
 
 func _rules() -> bool:
@@ -200,19 +268,23 @@ func _links() -> bool:
 	if not _press_mouse(bag._links): return false
 	await _frames()
 	var popup: PopupMenu = bag._links.get_popup()
-	if not _check(popup.visible and popup.item_count == 2, "Доступны обе ссылки на наборы"): return false
+	if not _check(popup.visible and popup.item_count == 2 and bag._links.get_node("BagChevron").arrow_angle > 0,
+			"Доступны обе ссылки на наборы и поворачивается шеврон"): return false
 	if not _width(bag._links,popup): return false
 	_key(KEY_ESCAPE)
 	await _frames()
 	bag._rows[id] = original
 	bag._inspect(id)
-	return _check(not popup.visible and game.page == "bag", "Ссылки закрываются без перехода к набору")
+	return _check(not popup.visible and _resting(bag._links) and game.page == "bag", "Ссылки закрываются без перехода к набору")
 
 
 func _run() -> void:
 	if not await _start(): return
 	if not _press_mouse(game.get_node("Home")._entrances.store) or not await _page("bag"): return
 	bag = game.get_node("Bag")
+	Menu.set_reduced_motion(bag, false)
+	if not _rotation(bag._quality) or not _reopen(bag._slot) or not _reduced(bag._sort): return
+	await _frames()
 	for width in [740,1280]:
 		for zoom in [1.0,1.25]:
 			root.size = Vector2i(width,720)
