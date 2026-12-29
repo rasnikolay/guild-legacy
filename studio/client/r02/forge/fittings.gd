@@ -49,6 +49,7 @@ static func card(c: Button, view: Dictionary) -> void:
 	var name := str(view.get("name", "")) + " " + str(view.get("rank",""))
 	var quality: String = view.get("quality","")
 	var owner: String = view.get("owner_label", str(view.get("details","")).get_slice("\n", 0))
+	if view.get("owner_id") == "": owner = "На складе"
 	var x := d + (10 if small else 16)
 	var span := c.size.x - x - 3
 	var y := 0.5*c.size.y

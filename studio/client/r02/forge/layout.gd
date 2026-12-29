@@ -69,7 +69,10 @@ func arrange() -> void:
 	var top := 72 if not compact and not narrow else 60
 	var pad := 14 if narrow else 20 if compact else 32
 	var split := 0.0 if narrow else w - roundf(maxf(408, w * 460 / 1280))
+	var comparison: bool = f._offer.get("context") == "Если надеть" and f._offer.has("worn")
+	# Дополнительная строка сравнения занимает место над сметой.
 	var floor_y := roundf(h * 0.46) if narrow else float(top)
+	if narrow and compact and f._view.get("owner_id") == "": floor_y -= UI.INSET
 	var width := w - split - pad * 2
 	var left := split + pad
 	var col := floorf(width * 0.46) if narrow else width
@@ -101,6 +104,9 @@ func arrange() -> void:
 	# Обе цели разнесены даже при длинном прогнозе и быстром втором клике.
 	var review_y := h - (106 if compact else 144)
 	var confirm_y := h - (54 if compact else 84)
+	# В узкой панели нет вторичных кнопок под ценой. При нехватке
+	# подтверждение недоступно и резервировать его место незачем.
+	if narrow and f._review.disabled: review_y = confirm_y
 	if not narrow and f._message.visible:
 		review_y = confirm_y - (66 if compact else 78)
 	_limit = review_y - 6 - begin
@@ -112,7 +118,7 @@ func arrange() -> void:
 		_place(f._message,x,review_y,span,confirm_y-review_y-6)
 	_place(f._receipt,left,card_y+card_h+(42 if narrow else 0),col,20)
 	_place(f.get_node("Forecast"),x,begin,span,_limit)
-	Details.fit(f._forecast, compact or narrow)
+	Details.fit(f._forecast, compact or narrow, comparison)
 	Details.fit(f._item, compact)
 	for button: Button in [f._review,f._confirm]:
 		Finish.finish(button, "primary", 16 if compact else 18, "control")
