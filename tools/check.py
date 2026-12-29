@@ -29,6 +29,16 @@ def check_deps():
         deps = {d["name"] for d in package["dependencies"] if d["kind"] != "dev"}
         for dep in sorted(deps - ALLOWED.get(name, set())):
             errors.append(f"{name} -> {dep}: unreviewed dependency")
+    # Studio остаётся за пределами workspace, проверяем оба её манифеста отдельно.
+    import sys
+    sys.path.insert(0, str(ROOT / "studio/tools"))
+    try:
+        from native_build import check_dependencies
+        check_dependencies(ROOT / "studio")
+    except (OSError, KeyError, ValueError) as error:
+        errors.append(str(error))
+    finally:
+        sys.path.pop(0)
     return errors
 
 

@@ -9,6 +9,9 @@ import shutil
 import subprocess
 import tempfile
 
+from native_build import (NativeArtifact, cargo_source, check_dependencies,
+                          check_resources, client_lock, digest, sources)
+
 ROOT = Path(__file__).resolve().parents[1]
 CLIENT = ROOT / "client"
 EXTENSION = "res://native/studio.gdextension"
@@ -64,6 +67,9 @@ def find_image(messages, expected):
 
 def build_native(*, studio=False):
     """Берём путь из результата сборки, включая пользовательский CARGO_TARGET_DIR."""
+    check_dependencies(ROOT)
+    inputs = sources(CLIENT)
+    check_resources(CLIENT, inputs)
     binary = library_name()
     mode = ["--release", "--features", "engine"] if studio else ["--features", "engine,prototypes"]
     env = os.environ.copy()
@@ -74,18 +80,24 @@ def build_native(*, studio=False):
         "cargo", "build", "--manifest-path", "adapter/Cargo.toml",
         "--offline", "--locked", "--jobs", "6", "--message-format", "json-render-diagnostics", *mode,
     ], timeout=900, env=env)
-    source = find_image(messages, binary)
+    source, profile, features = cargo_source(messages, ROOT, binary, studio)
+    source_digest = digest(source)
     target = CLIENT / "native/bin"
     target.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target, prefix=".lib-") as directory:
         staged = Path(directory) / binary
         shutil.copy2(source, staged)
+        if digest(staged) != source_digest:
+            raise ValueError("Подменён результат Cargo.")
         if platform.system() == "Darwin" and studio:
             run(["install_name_tool", "-id", f"@rpath/{binary}", staged])
             run(["codesign", "--force", "--sign", "-", staged])
             run(["codesign", "--verify", "--strict", staged])
-        os.replace(staged, target / binary)
+        artifact = NativeArtifact(target / binary, platform.machine(), profile, features, digest(staged), inputs)
+        os.replace(staged, artifact.path)
     register(CLIENT)
+    artifact.verify(CLIENT)
+    return artifact
 
 
 def register(directory):
@@ -140,12 +152,17 @@ def main():
     godot = os.environ.get("GODOT", "godot")
     if not run([godot, "--headless", "--version"], 15).strip().startswith("4.8."):
         raise ValueError("Нужен Godot 4.8.")
-    if options.prepare:
-        build_native()
-        verify_output(run([godot, "--headless", "--path", CLIENT, "--import"]))
-        print("GL_WORKSHOP_PREPARED")
-    for test in dict.fromkeys(options.tests):
-        verify_scene(godot, test)
+    with client_lock(CLIENT):
+        artifact = None
+        if options.prepare:
+            artifact = build_native()
+            verify_output(run([godot, "--headless", "--path", CLIENT, "--import"]))
+            artifact.verify(CLIENT)
+            print("GL_WORKSHOP_PREPARED")
+        for test in dict.fromkeys(options.tests):
+            verify_scene(godot, test)
+            if artifact:
+                artifact.verify(CLIENT)
 
 
 if __name__ == "__main__":

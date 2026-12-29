@@ -17,6 +17,7 @@ import tomllib
 import zipfile
 
 from check_workshop import CLIENT, ROOT, build_native, run, verify_output
+from native_build import client_lock
 
 NAME = "Guild Legacy Studio"
 EXE = NAME + ".exe"
@@ -142,23 +143,26 @@ def package_release(folder, native_digest, version):
 
 def export(destination):
     check_host()
-    check_settings()
-    directory = check_destination(destination)
-    godot = os.environ.get("GODOT") or "godot"
-    version = run([godot, "--headless", "--version"], timeout=15).strip()
-    if not version.startswith("4.8.") or len(version.splitlines()) != 1:
-        raise ValueError("Нужен Godot 4.8.")
-    build_native(studio=True)
-    native = CLIENT / "native/bin" / DLL
-    check_image(native, dll=True)
-    digest = sha256(native)
-    folder = directory / NAME
-    directory.mkdir()
-    folder.mkdir()
-    command = [godot, "--headless", "--path", CLIENT]
-    verify_output(run([*command, "--import"], timeout=300))
-    verify_output(run([*command, "--export-release", PRESET, folder / EXE], timeout=300))
-    return package_release(folder, digest, version)
+    with client_lock(CLIENT):
+        check_settings()
+        directory = check_destination(destination)
+        godot = os.environ.get("GODOT") or "godot"
+        version = run([godot, "--headless", "--version"], timeout=15).strip()
+        if not version.startswith("4.8.") or len(version.splitlines()) != 1:
+            raise ValueError("Нужен Godot 4.8.")
+        artifact = build_native(studio=True)
+        native = CLIENT / "native/bin" / DLL
+        check_image(native, dll=True)
+        artifact.verify(CLIENT)
+        folder = directory / NAME
+        directory.mkdir()
+        folder.mkdir()
+        command = [godot, "--headless", "--path", CLIENT]
+        verify_output(run([*command, "--import"], timeout=300))
+        artifact.verify(CLIENT)
+        verify_output(run([*command, "--export-release", PRESET, folder / EXE], timeout=300))
+        artifact.verify(CLIENT)
+        return package_release(folder, artifact.digest, version)
 
 
 if __name__ == "__main__":

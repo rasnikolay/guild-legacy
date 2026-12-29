@@ -9,6 +9,7 @@ from unittest.mock import call, patch
 import zipfile
 
 import export_windows as windows
+from native_build import NativeArtifact, digest, sources
 
 
 def image(*, dll=False, machine=0x8664):
@@ -118,7 +119,10 @@ class Сборка(Стенд):
         self.assertTrue(studio)
         native = self.client / "native/bin"
         native.mkdir()
-        (native / windows.DLL).write_bytes(image(dll=True))
+        library = native / windows.DLL
+        library.write_bytes(image(dll=True))
+        return NativeArtifact(library, "x86_64", "release", frozenset({"default","engine"}),
+                              digest(library), sources(self.client))
 
     def test_импорт_не_должен_загружать_библиотеку_другой_архитектуры(self):
         self.run.return_value = "4.8.stable"
