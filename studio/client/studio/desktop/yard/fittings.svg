@@ -1,0 +1,221 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1250 700">
+<!-- Двор. У стационарных частей начало в середине опоры, у подвесок на серьге.
+     Свет падает сверху слева. Десять единиц рисунка на единицу двора. -->
+<defs>
+ <radialGradient id="shadow">
+  <stop stop-color="#1b1220" stop-opacity=".85"/><stop offset=".54" stop-color="#1b1525" stop-opacity=".48"/><stop offset="1" stop-color="#22192e" stop-opacity="0"/>
+ </radialGradient>
+ <linearGradient id="oak" x2="1" y2=".07">
+  <stop stop-color="#e6a45e"/><stop offset=".12" stop-color="#ba7542"/><stop offset=".36" stop-color="#955033"/><stop offset=".65" stop-color="#673523"/><stop offset=".76" stop-color="#884b30"/><stop offset=".8" stop-color="#4f2c23"/><stop offset="1" stop-color="#321f20"/>
+ </linearGradient>
+ <linearGradient id="beam" x2=".01" y2="1">
+  <stop stop-color="#e3a358"/><stop offset=".14" stop-color="#ac6337"/><stop offset=".54" stop-color="#7e422a"/><stop offset=".7" stop-color="#965332"/><stop offset=".8" stop-color="#643224"/><stop offset="1" stop-color="#3b2420"/>
+ </linearGradient>
+ <linearGradient id="rim" x2=".98" y2=".07">
+  <stop stop-color="#ffdc8d"/><stop offset=".31" stop-color="#c4753b"/><stop offset=".68" stop-color="#efa853"/><stop offset="1" stop-color="#89412a"/>
+ </linearGradient>
+ <linearGradient id="blue" x2=".04" y2=".95">
+  <stop stop-color="#8fbbad"/><stop offset=".16" stop-color="#407779"/><stop offset=".6" stop-color="#234850"/><stop offset=".75" stop-color="#32646a"/><stop offset="1" stop-color="#152438"/>
+ </linearGradient>
+ <linearGradient id="iron" x2=".93" y2=".16">
+  <stop stop-color="#45373a"/><stop offset=".14" stop-color="#76635a"/><stop offset=".23" stop-color="#aaa08a"/><stop offset=".33" stop-color="#605454"/><stop offset=".64" stop-color="#3d363a"/><stop offset=".78" stop-color="#52505a"/><stop offset=".81" stop-color="#2b232c"/><stop offset="1" stop-color="#211e27"/>
+ </linearGradient>
+ <linearGradient id="copper" x2=".92" y2=".21">
+  <stop stop-color="#813e21"/><stop offset=".16" stop-color="#d58238"/><stop offset=".31" stop-color="#ffdd8a"/><stop offset=".5" stop-color="#b35c28"/><stop offset=".72" stop-color="#884025"/><stop offset=".8" stop-color="#e89c46"/><stop offset="1" stop-color="#562524"/>
+ </linearGradient>
+ <linearGradient id="brass" x2="1" y2="0">
+  <stop stop-color="#e9a546"/><stop offset=".06" stop-color="#a66025"/><stop offset=".17" stop-color="#ffcc5e"/><stop offset=".27" stop-color="#fff5aa"/><stop offset=".39" stop-color="#f8bd51"/><stop offset=".53" stop-color="#cd732a"/><stop offset=".68" stop-color="#844123"/><stop offset=".78" stop-color="#6e3720"/><stop offset=".91" stop-color="#d08332"/><stop offset="1" stop-color="#86512b"/>
+ </linearGradient>
+ <linearGradient id="maple" x2="1" y2="0">
+  <stop stop-color="#bd6d36"/><stop offset=".13" stop-color="#f3b35c"/><stop offset=".45" stop-color="#ffdb92"/><stop offset=".52" stop-color="#d99149"/><stop offset=".85" stop-color="#b66d36"/><stop offset="1" stop-color="#784124"/>
+ </linearGradient>
+ <linearGradient id="glaze" x2=".24" y2="1">
+  <stop stop-color="#3b1a1b" stop-opacity=".7"/><stop offset=".21" stop-color="#644123" stop-opacity=".25"/><stop offset=".42" stop-color="#ffe390" stop-opacity=".1"/><stop offset=".6" stop-color="#ffe9a4" stop-opacity=".4"/><stop offset=".66" stop-color="#f5bc57" stop-opacity=".18"/><stop offset="1" stop-color="#762e20" stop-opacity=".52"/>
+ </linearGradient>
+ <linearGradient id="linen" x2=".1" y2=".95">
+  <stop stop-color="#c6a579"/><stop offset=".18" stop-color="#fff5da"/><stop offset=".44" stop-color="#f9edce"/><stop offset=".74" stop-color="#c6b595"/><stop offset=".89" stop-color="#908779"/><stop offset="1" stop-color="#62523e"/>
+ </linearGradient>
+ <linearGradient id="hem" x2=".98" y2=".14">
+  <stop stop-color="#d6b584"/><stop offset=".08" stop-color="#fff1cd"/><stop offset=".31" stop-color="#c2afa0"/><stop offset=".54" stop-color="#fff0cb"/><stop offset=".72" stop-color="#dac9ab"/><stop offset=".92" stop-color="#a28d7d"/><stop offset="1" stop-color="#e5d7ba"/>
+ </linearGradient>
+ <radialGradient id="shine">
+  <stop stop-color="#ffffe4"/><stop offset=".21" stop-color="#ffec97" stop-opacity=".75"/><stop offset=".5" stop-color="#ffc75a" stop-opacity=".26"/><stop offset="1" stop-color="#ffb24c" stop-opacity="0"/>
+ </radialGradient>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<!-- Козлы для учебных клинков. Задние лапы видны за дубовыми стойками. -->
+<g transform="translate(210 350)">
+ <ellipse cx="-4" cy="-2" rx="196" ry="33" fill="url(#shadow)"/>
+ <ellipse cx="-122" cy="0" rx="67" ry="16" fill="url(#shadow)"/>
+ <ellipse cx="124" cy="0" rx="68" ry="16" fill="url(#shadow)"/>
+ <path d="M-148 -33L-130 -71L-98 -38L-85 -13L-148 -4ZM94 -23L126 -78L147 -38L160 -7H90Z" fill="#402623" stroke="#291d22" stroke-width="5"/>
+ <path d="M-150 -11L-143 -224L-132 -234H-108L-103 -10ZM106 -11L110 -228L119 -237H142L146 -10Z" fill="url(#beam)" stroke="#271e25" stroke-width="6"/>
+ <path d="M-148 -15L-142 -224L-132 -231L-110 -229L-107 -10Z" fill="url(#oak)"/>
+ <path d="M107 -14L111 -227L120 -235H141L144 -14Z" fill="url(#oak)"/>
+ <path d="M-143 -224L-132 -234H-108L-115 -225ZM110 -228L119 -238H142L134 -228Z" fill="#edb86a"/>
+ <path d="M-137 -127L-135 -64M-125 -145L-128 -101M121 -84L118 -136M127 -115L129 -153" stroke="#55261f" stroke-width="3" opacity=".8"/>
+ <path d="M-144 -147L-107 -142L-109 -167L-143 -170ZM110 -150L144 -144L144 -172L110 -169Z" fill="#281625" opacity=".62"/>
+ <path d="M-160 -199L-149 -210L156 -214L159 -181L149 -166L-159 -162Z" fill="#352225" stroke="#291b21" stroke-width="6"/>
+ <path d="M-160 -199L-149 -210L156 -214L145 -203Z" fill="url(#rim)"/>
+ <path d="M-158 -199L147 -203L148 -172L-157 -168Z" fill="url(#blue)"/>
+ <path d="M-155 -199L144 -203M-152 -175L140 -179" stroke="#db9754" stroke-width="3.5"/>
+ <path d="M-111 -190L-39 -192M26 -187L110 -190M-41 -183L3 -185L-11 -180" stroke="#173542" stroke-width="3" fill="none"/>
+ <path d="M-142 -200L-118 -201L-119 -164L-142 -164ZM111 -203L136 -203L137 -167H112Z" fill="url(#iron)" stroke="#2b2124" stroke-width="4"/>
+ <path d="M-144 -12L-154 -71L150 -74L151 -20L-141 -17Z" fill="url(#beam)" stroke="#291a20" stroke-width="6"/>
+ <path d="M-153 -71L-141 -80L155 -82L150 -74Z" fill="url(#rim)" stroke="#4c2b21" stroke-width="3"/>
+ <path d="M-145 -55L-66 -57L-47 -54M1 -62L109 -64M17 -59L-28 -56" stroke="#542720" fill="none" stroke-width="3"/>
+ <path d="M-171 -7L-165 -28L-143 -54L-113 -55L-90 -21V0L-166 3ZM87 -4L93 -27L114 -58L144 -57L166 -32L171 -6L163 -1L91 1Z" stroke="#281b20" fill="url(#beam)" stroke-width="6"/>
+ <path d="M-168 -11L-162 -27L-141 -52L-128 -52L-149 -26L-153 -9ZM91 -10L96 -27L115 -55H128L110 -25L108 -8Z" fill="#e09a51"/>
+ <path d="M-171 -14L-167 -32L-92 -34L-90 -17ZM90 -16L94 -35L165 -36L170 -18Z" fill="url(#iron)" stroke="#321e21" stroke-width="4"/>
+ <path d="M-165 -31L-97 -33M94 -34L163 -36" stroke="#c6a06d" stroke-width="3"/>
+ <g stroke="#40231d" stroke-width="3" fill="url(#copper)">
+  <circle cx="-130" cy="-185" r="7"/><circle cx="124" cy="-188" r="7"/>
+  <circle cx="-130" cy="-23" r="6"/><circle cx="130" cy="-25" r="6"/>
+ </g>
+ <path d="M-129 -32L-134 -50M-117 -35L-128 -50M129 -36L126 -52" stroke="#6b3326" stroke-width="3"/>
+</g>
+<!-- Один и тот же кленовый меч в двух гнёздах. Центр — гарда. -->
+<g transform="translate(505 100)">
+ <path d="M-13 4Q-23 23 -19 40L-12 251Q-8 272 5 267Q13 265 15 250L20 39Q22 25 14 3Z" fill="#3a201c" stroke="#2b1d21" stroke-width="6"/>
+ <path d="M-12 7Q-21 27 -17 47L-9 249Q-3 270 7 260L11 249L17 39L12 6Z" fill="url(#maple)"/>
+ <path d="M-14 40L-3 35L-1 254L1 36L14 40L10 19L-11 19Z" fill="#fff1b6" opacity=".74"/>
+ <path d="M-15 24Q-6 28 15 20L13 5L-13 5ZM8 43L6 150L11 91M-11 156L-5 236L-4 206" fill="#944729" opacity=".74"/>
+ <path d="M-11 7L-12 -67Q-3 -74 11 -68L12 9Z" fill="url(#oak)" stroke="#2d1820" stroke-width="5"/>
+ <path d="M-10 -59L10 -53M-11 -45L10 -39M-10 -31L10 -25M-10 -17L11 -11" stroke="#4d2524" stroke-width="9"/>
+ <path d="M-9 -63L5 -58M-10 -49L5 -44M-9 -35L6 -30M-9 -21L5 -16" stroke="#d07942" stroke-width="3"/>
+ <path d="M-13 -62L-18 -74L-12 -84L-3 -89L12 -86L17 -76L12 -63Z" stroke="#2b1920" stroke-width="5" fill="url(#copper)"/>
+ <path d="M-11 -78L-4 -84L5 -83L-4 -74Z" fill="#ffdf91"/>
+ <path d="M-54 -3L-29 -14L24 -14L54 -6L57 7L48 11L17 6L10 15L-14 15L-20 8L-49 14L-57 9Z" stroke="#2c1b20" stroke-width="6" fill="url(#beam)"/>
+ <path d="M-51 -2L-29 -13L24 -13L52 -5L46 0L17 -5H-21L-48 5Z" fill="url(#rim)"/>
+ <path d="M-50 0L-29 -10L5 -12" fill="none" stroke="#ffdf95" stroke-width="3"/>
+ <path d="M-15 -11L-10 -20H10L17 -9L10 14L-10 14Z" fill="url(#copper)" stroke="#4f291e" stroke-width="3"/>
+ <path d="M0 -13L8 -3L1 7L-7 -4Z" fill="#214d50"/>
+</g>
+<!-- Передний бортик удерживает оба острия. -->
+<g transform="translate(661 555)">
+ <path d="M-106 -40L97 -43L102 -21L-103 -18Z" fill="url(#blue)" stroke="#2b1d20" stroke-width="5"/>
+ <path d="M-103 -39L99 -42" stroke="url(#rim)" stroke-width="5"/>
+ <path d="M-90 -42L-75 -43L-73 -18L-89 -16ZM71 -43L87 -44L87 -19L73 -20Z" fill="url(#iron)" stroke="#332126" stroke-width="3"/>
+ <path d="M-48 -31L-14 -32L0 -39L14 -33L47 -33L12 -29L0 -22L-13 -29Z" fill="#e1a158"/>
+</g>
+<!-- Скамья. Видны задние ножки, торец сиденья и свёрнутая кромка полотна. -->
+<g transform="translate(230 642)">
+ <ellipse cx="-4" cy="-13" rx="211" ry="43" fill="url(#shadow)"/>
+ <ellipse cx="-145" cy="-6" rx="65" ry="17" fill="url(#shadow)"/>
+ <ellipse cx="113" cy="3" rx="65" ry="17" fill="url(#shadow)"/>
+ <path d="M-131 -127L-133 -48L-99 -45L-95 -119ZM128 -121L134 -39L164 -35L167 -118Z" fill="#362023" stroke="#291822" stroke-width="6"/>
+ <path d="M-130 -103L-129 -47L-120 -46L-116 -94ZM154 -100L155 -39L164 -37L165 -99Z" fill="#6c3926"/>
+ <path d="M-148 -66L-127 -67L121 -55L121 -33L-141 -45Z" fill="url(#beam)" stroke="#341f1f" stroke-width="6"/>
+ <path d="M-148 -66L-134 -71L128 -61L123 -55Z" fill="url(#rim)"/>
+ <path d="M-148 -100L-73 -99L-135 -37ZM44 -88L104 -33L119 -96Z" fill="#5b3024" stroke="#291b20" stroke-width="5"/>
+ <path d="M-133 -50L-104 -84M64 -79L98 -50" stroke="#ba7037" stroke-width="5"/>
+ <path d="M-160 -108L-173 -10L-139 -5L-123 -14L-117 -103Z" stroke="#321c1f" stroke-width="6" fill="url(#oak)"/>
+ <path d="M92 -101L90 3L126 5L141 -6L133 -97Z" stroke="#301c20" stroke-width="6" fill="url(#oak)"/>
+ <path d="M-155 -75L-164 -24M98 -71L98 -16" stroke="#ecad5b" stroke-width="4"/>
+ <path d="M-169 -30L-138 -26L-124 -34L-124 -22L-139 -13L-171 -17ZM92 -21L124 -18L138 -29L140 -13L126 -4L91 -7Z" stroke="#2d1920" stroke-width="3" fill="url(#iron)"/>
+ <path d="M-163 -106L-166 -73L-122 -70L-121 -85L93 -75L94 -60L136 -62L152 -89L154 -112Z" fill="#2c1b20" opacity=".77"/>
+ <path d="M-187 -129L-151 -156L181 -140L186 -103L148 -79L-187 -94Z" fill="#45281f" stroke="#2a1b22" stroke-width="6"/>
+ <path d="M-185 -129L-151 -156L181 -140L148 -114Z" fill="url(#rim)"/>
+ <path d="M-181 -128L-166 -138L162 -125L148 -114Z" fill="#df9950"/>
+ <path d="M-167 -141L165 -127" stroke="#7d4024" stroke-width="3.5"/>
+ <path d="M-186 -129L149 -115L148 -81L-187 -95Z" fill="url(#beam)"/>
+ <path d="M-184 -129L147 -115M-183 -129L-150 -155L-104 -153" stroke="#ffcc78" stroke-width="4" fill="none"/>
+ <path d="M148 -115L181 -139L184 -105L149 -82Z" fill="#603526"/>
+ <path d="M155 -103Q169 -129 180 -125M155 -94L169 -112M-177 -109L-104 -105M7 -106L123 -98L67 -99M12 -94L61 -90" fill="none" stroke="#472322" stroke-width="3"/>
+ <path d="M-171 -129L-144 -152L-128 -151L-154 -127L-154 -94L-172 -95ZM117 -117L148 -141L164 -140L134 -116L135 -83L118 -83Z" stroke="#301d21" stroke-width="3" fill="url(#iron)"/>
+ <path d="M-170 -128L-153 -127M118 -116L134 -115" stroke="#efbc7c" stroke-width="4"/>
+ <g fill="url(#copper)" stroke="#301b1c" stroke-width="3">
+  <circle cx="-163" cy="-111" r="6"/><circle cx="126" cy="-99" r="6"/>
+ </g>
+ <ellipse cx="0" cy="-132" rx="135" ry="22" fill="url(#shadow)"/>
+ <path d="M-104 -137L1 -134L-4 -87L-2 -37L-106 -41Z" opacity=".52" fill="#301924"/>
+ <path d="M-83 -151Q-118 -140 -116 -121Q-111 -75 -117 -53Q-96 -43 -76 -44Q-49 -50 -17 -37Q-27 -75 -16 -114Q-13 -126 1 -136Z" stroke="#604639" stroke-width="5" fill="url(#hem)"/>
+ <path d="M-113 -126Q-105 -136 -83 -145L-2 -135L-18 -119Q-37 -115 -65 -121Q-95 -115 -113 -126Z" fill="url(#linen)"/>
+ <path d="M-109 -117Q-92 -113 -73 -118L-84 -76L-86 -104Q-98 -94 -105 -85ZM-64 -115L-22 -114L-34 -75L-33 -109L-50 -86L-46 -110Z" fill="#a5907c" opacity=".6"/>
+ <path d="M-112 -76Q-92 -67 -73 -70Q-52 -74 -23 -64L-22 -53Q-52 -61 -74 -59Q-97 -56 -114 -65Z" fill="#9e3b2b"/>
+ <path d="M-111 -80Q-90 -72 -72 -75Q-48 -78 -23 -69" stroke="#d47141" stroke-width="3" fill="none"/>
+ <path d="M-110 -57Q-90 -51 -70 -54Q-45 -55 -24 -48M-111 -124Q-86 -118 -71 -123L-28 -119" stroke="#fff9dc" stroke-width="3.5" fill="none"/>
+ <path d="M-70 -200C-113 -197 -118 -140 -77 -132L69 -121C109 -121 120 -184 78 -190Z" fill="url(#linen)" stroke="#56352c" stroke-width="5"/>
+ <path d="M-84 -187Q-67 -197 -38 -191L73 -183L54 -171L-92 -179Z" fill="#fff7db"/>
+ <path d="M-65 -139L55 -129L51 -138L-36 -141L-93 -153Z" fill="#695a50" opacity=".48"/>
+ <path d="M-77 -197Q-102 -172 -80 -137M-57 -196Q-82 -168 -61 -134M16 -191Q-1 -162 9 -130" fill="none" stroke="#af9270" stroke-width="3" opacity=".68"/>
+ <path d="M-40 -196Q-61 -169 -45 -132L-27 -130Q-44 -163 -23 -194Z" fill="#fff1d2" stroke="#b19e88" stroke-width="2.5"/>
+ <path d="M-38 -194Q-56 -164 -40 -132" stroke="#ad4931" fill="none" stroke-width="4"/>
+ <ellipse cx="74" cy="-155" rx="30" ry="35" fill="url(#hem)" stroke="#806752" stroke-width="4"/>
+ <path d="M68 -144C82 -137 94 -165 78 -172C58 -178 49 -139 69 -132C97 -124 112 -183 78 -185C56 -187 46 -156 55 -138" fill="none" stroke="#fff6d8" stroke-width="5"/>
+ <ellipse cx="75" cy="-156" rx="11" ry="14" fill="#473432"/>
+ <path d="M66 -152Q76 -144 84 -158Q80 -132 66 -152Z" fill="#a89276"/>
+</g>
+<!-- Рама ворот. Башмаки опираются на камень, серьги проходят сквозь балку. -->
+<g transform="translate(785 420)">
+ <ellipse cx="-3" cy="-7" rx="180" ry="38" fill="url(#shadow)"/>
+ <ellipse cx="-122" cy="0" rx="58" ry="17" fill="url(#shadow)"/>
+ <ellipse cx="123" cy="0" rx="59" ry="17" fill="url(#shadow)"/>
+ <path d="M-145 -9L-143 -369L-135 -382H-102L-106 -8Z" fill="url(#oak)" stroke="#251a20" stroke-width="6"/>
+ <path d="M104 -11L102 -376L112 -383L142 -378L145 -9Z" fill="url(#oak)" stroke="#251a20" stroke-width="6"/>
+ <path d="M-139 -209L-137 -67M-136 -294L-136 -246M108 -311L110 -107" stroke="#dc9850" stroke-width="3"/>
+ <path d="M-128 -257Q-135 -191 -129 -173T-124 -61M-119 -242L-118 -166M118 -244L116 -160L121 -107M125 -278L123 -174" fill="none" stroke="#5a271e" stroke-width="3"/>
+ <path d="M-143 -282L-125 -282L-105 -294L-103 -350L-144 -350ZM102 -294L121 -282L144 -292L143 -355L103 -358Z" fill="#341a20" opacity=".8"/>
+ <path d="M-142 -318L-141 -349L-69 -359L-70 -336L-107 -288L-142 -290ZM104 -287L69 -333L69 -359L142 -354L141 -313L136 -292Z" fill="#44241f" stroke="#281b20" stroke-width="5"/>
+ <path d="M-138 -329L-81 -338L-110 -306L-139 -305ZM87 -337L129 -337L131 -304L108 -304Z" fill="url(#beam)"/>
+ <path d="M-139 -306L-110 -307L-85 -336M84 -333L107 -302L127 -302" stroke="#d8954c" stroke-width="4" fill="none"/>
+ <path d="M-152 -53L-139 -65L-104 -63L-99 -48L-95 -16L-89 -10L-89 0L-149 2L-157 -4L-157 -13L-151 -20ZM95 -53L109 -64L140 -63L149 -52L152 -19L157 -13L157 -4L150 2L90 0L90 -12L95 -18Z" fill="url(#iron)" stroke="#241c23" stroke-width="5"/>
+ <path d="M-151 -54H-102L-101 -22L-151 -20Z" fill="url(#iron)"/>
+ <path d="M95 -54L147 -53L151 -20L96 -22Z" fill="url(#iron)"/>
+ <path d="M-153 -53L-104 -54M97 -54H144M-156 -13L-96 -14M93 -13L150 -13" stroke="#cb9865" stroke-width="4"/>
+ <path d="M-147 -249L-102 -251L-103 -231L-146 -229ZM100 -250L146 -248L146 -228L101 -230Z" fill="url(#copper)" stroke="#352021" stroke-width="4"/>
+ <path d="M-151 -371L-141 -386L-129 -397L-104 -389L-97 -370ZM97 -371L111 -388L122 -397L142 -387L148 -371Z" fill="url(#copper)" stroke="#352021" stroke-width="5"/>
+ <path d="M-161 -370L-151 -382L157 -382L162 -345L150 -333L-158 -331Z" fill="url(#beam)" stroke="#261920" stroke-width="6"/>
+ <path d="M-160 -370L-151 -382L157 -382L146 -371Z" fill="url(#rim)"/>
+ <path d="M-158 -369L144 -371L147 -339L-157 -338Z" fill="url(#blue)"/>
+ <path d="M-157 -368L144 -370M-155 -342L145 -344" stroke="#f6af5b" stroke-width="4"/>
+ <path d="M-161 -369H-139V-332H-160ZM129 -370L151 -371L154 -335L130 -334Z" fill="url(#copper)" stroke="#44231f" stroke-width="3.5"/>
+ <path d="M-100 -356L-30 -356L-15 -360M101 -357H29L17 -361" stroke="#173540" stroke-width="4"/>
+ <path d="M-29 -355L-13 -359L0 -372L13 -360L29 -355L13 -351L0 -336L-13 -350Z" stroke="#3b2220" fill="url(#copper)" stroke-width="3"/>
+ <path d="M0 -365L7 -355L0 -345L-8 -355Z" fill="#ffda77"/>
+ <path d="M-66 -375L-42 -375L-41 -334L-53 -323L-67 -335ZM42 -375L66 -375L67 -334L54 -323L41 -334Z" fill="url(#iron)" stroke="#271b22" stroke-width="4"/>
+ <g fill="url(#brass)" stroke="#432420" stroke-width="3">
+  <circle cx="-54" cy="-349" r="6"/><circle cx="54" cy="-349" r="6"/>
+  <circle cx="-128" cy="-37" r="7"/><circle cx="119" cy="-37" r="7"/>
+  <circle cx="-119" cy="-321" r="6"/><circle cx="119" cy="-321" r="6"/>
+ </g>
+</g>
+<!-- Два разных литья. От плечика до среза 199.8 и 135 единиц. -->
+<g transform="translate(1045 24)">
+ <path d="M-1 -5L0 24" stroke="#251c21" stroke-width="11"/>
+ <ellipse cx="0" cy="32" rx="14" ry="20" stroke="#361f1d" stroke-width="11" fill="none"/>
+ <ellipse cx="0" cy="32" rx="14" ry="20" stroke="url(#copper)" stroke-width="5.5" fill="none"/>
+ <path d="M-11 27Q-7 13 3 12" stroke="#ffe294" stroke-width="3" fill="none"/>
+ <path d="M-8 43H8L12 50L28 55L31 62L29 235L34 252L33 262Q0 276 -33 262L-35 252L-29 234L-31 62L-27 56L-12 50Z" fill="url(#brass)" stroke="#3a201c" stroke-width="6"/>
+ <path d="M-28 64L28 64L27 230L-28 230Z" fill="url(#glaze)"/>
+ <path d="M-30 65Q-2 73 30 65L30 82Q0 90 -30 82ZM-30 219Q0 227 29 219L32 237Q-2 247 -33 237Z" fill="url(#copper)" stroke="#69341d" stroke-width="3"/>
+ <path d="M-31 76Q-8 84 25 77M-32 233Q-11 240 23 234M-32 250Q-9 258 26 252" stroke="#ffe28b" stroke-width="4" fill="none"/>
+ <path d="M-24 94Q-4 101 25 95M-25 210Q-5 216 27 210" stroke="#86411c" stroke-width="3.5" fill="none"/>
+ <path d="M-2 102L6 115L15 120L6 126L-2 141L-9 126L-17 121L-9 116Z" fill="#8d471e"/>
+ <path d="M-2 111L4 121L-2 130L-8 121Z" fill="#ffcd5d"/>
+ <path d="M-19 107L-15 145L-16 206L-20 177Z" fill="#fff6bb" opacity=".75"/>
+ <path d="M-32 261Q-7 253 33 261Q9 276 -32 261Z" fill="#4a241d"/>
+ <path d="M-30 261Q-10 268 6 266" stroke="#ffd679" stroke-width="3" fill="none"/>
+</g>
+<g transform="translate(1165 24)">
+ <path d="M0 -5L0 26" stroke="#251c21" stroke-width="11"/>
+ <ellipse cx="0" cy="32" rx="14" ry="20" stroke="#361f1d" stroke-width="11" fill="none"/>
+ <ellipse cx="0" cy="32" rx="14" ry="20" stroke="url(#copper)" stroke-width="5.5" fill="none"/>
+ <path d="M-11 27Q-7 13 3 12" stroke="#ffe294" stroke-width="3" fill="none"/>
+ <path d="M-8 43H8L12 50L28 55L31 62L29 171L34 187L33 197Q0 211 -33 197L-35 187L-29 171L-31 62L-27 56L-12 50Z" fill="url(#brass)" stroke="#3a201c" stroke-width="6"/>
+ <path d="M-28 65L28 65L27 165L-28 165Z" fill="url(#glaze)"/>
+ <path d="M-30 65Q-2 73 30 65L30 82Q0 90 -30 82ZM-30 154Q0 162 29 154L32 172Q-2 182 -33 172Z" fill="url(#copper)" stroke="#69341d" stroke-width="3"/>
+ <path d="M-31 76Q-8 84 25 77M-32 168Q-11 175 23 169M-32 185Q-9 193 26 187" stroke="#ffe28b" stroke-width="4" fill="none"/>
+ <path d="M-24 94Q-4 101 25 95M-25 145Q-5 151 27 145" stroke="#86411c" stroke-width="3.5" fill="none"/>
+ <path d="M-2 102L6 115L15 120L6 126L-2 141L-9 126L-17 121L-9 116Z" fill="#8d471e"/>
+ <path d="M-2 111L4 121L-2 130L-8 121Z" fill="#ffcd5d"/>
+ <path d="M-18 101L-15 111L-17 142L-20 137Z" fill="#fff6bb"/>
+ <path d="M-32 196Q-7 188 33 196Q9 211 -32 196Z" fill="#4a241d"/>
+ <path d="M-30 196Q-10 203 6 201" stroke="#ffd679" stroke-width="3" fill="none"/>
+</g>
+<g transform="translate(1040 400)">
+ <ellipse rx="39" ry="41" fill="url(#shine)"/>
+ <path d="M-24 1L-4 -3L-1 -29L3 -4L24 0L4 3L0 27L-3 3Z" fill="#fff7cd" opacity=".8"/>
+</g>
+</g>
+</svg>
