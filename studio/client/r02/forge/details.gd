@@ -30,10 +30,18 @@ static func set_impact(view: Dictionary, changing: bool) -> String:
 
 func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result: String, alternative: String) -> void:
 	_clear(body, 1)
-	var title := _row(body, 44)
-	_cell(title, ItemUI.title(view), 23, PAPER, 7, false, true)
+	var title: HBoxContainer = body.get_node("Heading")
+	_clear(title, 1)
+	var heading := VBoxContainer.new()
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_theme_constant_override("separation", 1)
+	title.add_child(heading)
+	_cell(heading, ItemUI.title(view), 20, PAPER, 1, false, true)
+	var traits := _row(heading, 20)
 	var tint := Color.from_string(view.get("color", ""), MUTED)
-	_cell(title, view.get("quality", ""), 17, tint, 3, true)
+	_cell(traits, view.get("quality", ""), 17, tint, 2)
+	if not view.get("property", "").is_empty():
+		_cell(traits, view.property, 18, PAPER, 3, true)
 	if not result.is_empty():
 		var receipt := _row(body, 36)
 		_cell(receipt, result, 22, GAIN).name = "SharpenResult"
@@ -47,7 +55,6 @@ func show_item(body: VBoxContainer, view: Dictionary, offer: Dictionary, result:
 	if not protection.is_empty():
 		_cell(body, protection, 17, GOLD)
 	_line(body)
-	_cell(body, view.get("property", ""), 20, PAPER)
 	if not alternative.is_empty():
 		_cell(body, alternative, 17, GAIN).name = "AlloyOption"
 	if offer.get("training") is Dictionary:
@@ -79,16 +86,16 @@ func show_forecast(body: VBoxContainer, offer: Dictionary, salvage: bool,
 	var next_step := not salvage and offer.has("heading") and (sharpened or shortages.has(true))
 	if next_step:
 		heading = "Следующая " + heading.to_lower()
-	_cell(title, heading, 22 if next_step else 26, PAPER, 3, false, true).name = "ForecastHeading"
+	_cell(title, heading, 22 if next_step else 26, PAPER, 5, false, true).name = "ForecastHeading"
 	if not salvage:
-		_cell(title, offer.get("limit", ""), 17, GOLD, 1, true)
+		_cell(title, offer.get("limit", ""), 17, GOLD, 2, true)
 	var stats: Array = offer.get("stats", [])
 	if salvage and not offer.get("consequence", "").is_empty():
 		_notice(body, offer["consequence"], WARNING)
 	elif not stats.is_empty():
 		if offer.get("worn") is String:
 			_cell(body, offer.worn, 17, MUTED)
-		_table(body, [offer.get("context", ""), "До заточки", "После заточки"], stats, shortages)
+		_table(body, [offer.get("context", ""), "До", "После"], stats, shortages)
 	if not reason.is_empty() and not shortages.has(true):
 		_notice(body, reason, WARNING)
 	var resources: Array = offer.get("resources", [])
@@ -105,7 +112,18 @@ func show_forecast(body: VBoxContainer, offer: Dictionary, salvage: bool,
 		_notice(body, note, MUTED if not reason.is_empty() else GAIN)
 
 
-func _clear(body: VBoxContainer, keep := 0) -> void:
+static func fit(body: Control, compact: bool) -> void:
+	for row: HBoxContainer in body.find_children("*", "HBoxContainer", true, false):
+		if not row.has_meta("line_height"): continue
+		var height: int = row.get_meta("line_height")
+		row.custom_minimum_size.y = (24 if height >= 44 else 20) if compact else height
+	for label: Label in body.find_children("*", "Label", true, false):
+		var points: int = label.get_meta("points", 17)
+		label.add_theme_constant_override("line_spacing", 1 if compact else 3)
+		label.add_theme_font_size_override(&"font_size", clampi(points - 2, 15, 18) if compact else points)
+
+
+func _clear(body: Container, keep := 0) -> void:
 	while body.get_child_count() > keep:
 		var old := body.get_child(keep)
 		body.remove_child(old)
@@ -114,8 +132,8 @@ func _clear(body: VBoxContainer, keep := 0) -> void:
 
 func _row(body: Container, height: int) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.y = height
-	row.add_theme_constant_override(&"separation", 12)
+	row.set_meta("line_height", height)
+	row.add_theme_constant_override(&"separation", 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(row)
 	return row
@@ -131,7 +149,7 @@ func _cell(parent: Container, value: String, points: int, tint: Color,
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.size_flags_stretch_ratio = weight
-	label.add_theme_font_size_override(&"font_size", points)
+	label.set_meta("points", points)
 	label.add_theme_color_override(&"font_color", tint)
 	if heading:
 		label.add_theme_font_override(&"font", _heading)
@@ -154,7 +172,7 @@ func _notice(body: VBoxContainer, message: String, tint: Color) -> void:
 
 func _table(body: VBoxContainer, headers: Array, rows: Array, shortages: Array = []) -> void:
 	var costs := headers.size() == 4
-	var weights := [26, 19, 19, 36] if costs else [48, 21, 31]
+	var weights := [26, 18, 19, 37] if costs else [55, 20, 25]
 	var stacked := false
 	for values: Array in rows:
 		for index in range(1, headers.size()):

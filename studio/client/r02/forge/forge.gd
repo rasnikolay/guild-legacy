@@ -10,13 +10,26 @@ const GuildUI := preload("res://r02/insignia/interface.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
 const Nav := preload("res://studio/navigation.gd")
 const Art := preload("res://r02/gear/art.gd")
+const GoalStrip := preload("res://r02/insignia/goal_strip.gd")
 const Details := preload("res://r02/forge/details.gd")
+const Interior := preload("res://r02/forge/interior.gd")
+const Layout := preload("res://r02/forge/layout.gd")
 const SHARPEN := "sharpen"
 const SALVAGE := "salvage"
+const STOCK_KEYS := ["gold", "metal", "alloy"]
+const STOCK_NAMES := ["Золото", "Металл", "Сплав"]
 
 enum State { BROWSE, REVIEW, WAITING, CLOSING }
 
-@onready var _canvas: TextureRect = $Item/Scroll/Body/Art
+@onready var _room: Interior = $Interior
+@onready var _canvas: Control = $Item/Scroll/Body/Heading/Art
+var _layout := Layout.new()
+var _looking := false
+var _shield := ColorRect.new()
+var _stock := Control.new()
+var _amounts := PackedStringArray()
+var _down: Button
+var _device := -1
 @onready var _sharpen: Button = $Sharpen
 @onready var _salvage: Button = $Salvage
 @onready var _back: Button = $Back
@@ -54,11 +67,20 @@ var _refresh_error := ""
 func _ready() -> void:
 	GuildUI.apply(self)
 	GuildUI.label($Title, "title")
+	var book := SystemFont.new()
+	book.font_names = PackedStringArray(["Georgia", "Times New Roman", "DejaVu Serif"])
+	$Title.add_theme_font_override("font", book)
+	for spot: Button in [_room.bench, _room.smith]:
+		spot.add_theme_font_override("font", book)
+	_room.smith.pressed.connect(_visit.bind(SHARPEN))
+	_room.bench.pressed.connect(_visit.bind(SALVAGE))
+	_room.inspect.pressed.connect(_inspect)
+	add_child(_stock)
+	_stock.mouse_filter = MOUSE_FILTER_IGNORE
+	_stock.draw.connect(_draw_stock)
 	_details = Details.new($Title.get_theme_font(&"font"))
 	ItemUI.back(_back, "Назад · Esc")
 	add_child(_alloy)
-	_alloy.position = Vector2(892, 21)
-	_alloy.size = Vector2(170, 48)
 	_alloy.text = "Мастерская"
 	_alloy.icon = Art.material("alloy")
 	GuildUI.button(_alloy, "secondary")
@@ -71,16 +93,12 @@ func _ready() -> void:
 	_workshop.closed.connect(_alloy.grab_focus)
 	_workshop.travel.connect(func(source, id): travel.emit(source, id, _workshop._mode))
 	add_child(_configure)
-	_configure.position = Vector2(900, 21)
-	_configure.size = Vector2(348, 48)
-	_configure.text = "Специализация наборов"
 	GuildUI.button(_configure, "secondary")
 	_configure.pressed.connect(func(): _specialties.present(_view, true))
 	_specialties.hide()
 	add_child(_specialties)
 	_specialties.requested.connect(skill_requested.emit)
 	_specialties.closed.connect(_configure.grab_focus)
-	move_child(_workshop, -1)
 	_canvas.draw.connect(_draw_item)
 	_sharpen.icon = Art.material("sharpen")
 	_salvage.icon = Art.material("salvage")
@@ -91,11 +109,6 @@ func _ready() -> void:
 		GuildUI.button(button, "primary" if button in [_review, _confirm] else "secondary")
 	_back.pressed.connect(_go_back)
 	add_child(_training)
-	_training.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_training.offset_left = 424
-	_training.offset_right = 796
-	_training.offset_top = -88
-	_training.offset_bottom = -32
 	_training.text = "Проверить тренировку"
 	GuildUI.button(_training, "secondary")
 	_training.pressed.connect(_check_training)
@@ -106,8 +119,44 @@ func _ready() -> void:
 	_delay.timeout.connect(_show_wait)
 	visibility_changed.connect(_on_visibility_changed)
 	_message.mouse_filter = Control.MOUSE_FILTER_PASS
+	_shield.color = Color("050e14f5")
+	add_child(_shield)
+	_shield.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_shield.hide()
+	for sheet: Control in [_specialties, _workshop]:
+		move_child(sheet, -1)
+		sheet.visibility_changed.connect(_cover)
+	_layout.attach(self)
 	_render()
 	_focus(_back)
+
+
+func _process(_delta: float) -> void:
+	var window := _layout.window
+	if window != null and (_layout.physical != window.size or _layout.zoom != window.content_scale_factor):
+		_layout.update()
+
+
+func _cover() -> void:
+	_down = null
+	_shield.visible = _specialties.visible or _workshop.visible
+
+
+func _inspect() -> void:
+	if _state != State.BROWSE: return
+	_looking = not _looking
+	_buttons()
+	_focus(_room.inspect)
+
+
+func _visit(mode: String) -> void:
+	if _state != State.BROWSE or (_blade_only and mode != SHARPEN): return
+	_looking = false
+	if _mode != mode:
+		_select(mode)
+	else:
+		_buttons()
+		_focus(_sharpen if mode == SHARPEN else _salvage)
 
 
 func current_mode() -> String:
@@ -203,6 +252,8 @@ func show_error(text: String) -> void:
 
 
 func _reset() -> void:
+	_looking = false
+	_down = null
 	_delay.stop()
 	_stop_effect()
 	_state = State.BROWSE
@@ -221,11 +272,40 @@ func _select(mode: String) -> void:
 
 
 func _draw_item() -> void:
-	if _view.has("slot") and int(_view.slot) in range(4):
-		Art.new(_canvas).icon(_canvas.size * 0.5, int(_view.slot), _view, 40.0)
+	if _view.has("slot") and int(_view.slot) in range(16):
+		Art.new(_canvas).icon(_canvas.size * 0.5, int(_view.slot), _view, 21.0)
+
+
+func _stock_values() -> void:
+	_amounts.clear()
+	_stock.accessibility_description = ""
+	if not _view.get("workshop_enabled", false) or _view.get("item_id") != _view.get("id"):
+		return
+	var values := PackedStringArray()
+	var labels := PackedStringArray()
+	var art := Art.new(_stock)
+	for key in STOCK_KEYS:
+		var amount := GoalStrip._credited(_view if key == "alloy" else _view.get("workshop_stock"), key)
+		# Длинные суммы целиком доступны в прокручиваемом прогнозе.
+		if amount.is_empty() or art.width(amount, 20) > 68: return
+		labels.append(STOCK_NAMES[values.size()] + " " + amount)
+		values.append(amount)
+	_amounts = values
+	_stock.accessibility_description = ", ".join(labels)
+	_stock.queue_redraw()
+
+
+func _draw_stock() -> void:
+	var art := Art.new(_stock)
+	for i in _amounts.size():
+		var x := i * 108
+		_stock.draw_texture_rect(Art.material(STOCK_KEYS[i]), Rect2(x, 6, 28, 28), false)
+		art.caption(x + 34, 15, STOCK_NAMES[i], 15, Details.MUTED)
+		art.caption(x + 34, 37, _amounts[i], 20, Details.PAPER)
 
 
 func _render(error := "", result := "") -> void:
+	_stock_values()
 	_canvas.queue_redraw()
 	_offer = _view[_mode] if _view.get(_mode) is Dictionary else {}
 	if not _valid_offer():
@@ -353,6 +433,9 @@ func _has_text(data: Dictionary, key: String) -> bool:
 
 func _buttons() -> void:
 	var browsing := _state == State.BROWSE
+	_room.update(_mode == SHARPEN, browsing, _blade_only, _looking)
+	for node: Control in [$Item, $Forecast, $BottomLine, _message, _sharpen, _salvage, $Pick]:
+		node.visible = not _looking
 	var alternative: Label = $Item/Scroll/Body.get_node_or_null("AlloyOption") as Label
 	if alternative != null:
 		alternative.visible = browsing
@@ -369,22 +452,22 @@ func _buttons() -> void:
 	_configure.disabled = not browsing
 	_alloy.visible = _view.get("workshop_enabled", false) and _view.has_all(["item_id","sources","alloy_sharpen","reforge"])
 	_alloy.disabled = not browsing
-	_configure.text = "Наборы" if paired else ("Специализация" if _alloy.visible else "Специализация наборов")
+	_configure.text = "Наборы" if paired else "Специализация"
+	_configure.tooltip_text = "Наборы" if paired else "Специализация наборов"
 	_configure.add_theme_font_size_override("font_size", 17)
-	_configure.position.x = 1072 if _alloy.visible else 900
-	_configure.size.x = 176 if _alloy.visible else 348
-	$Hint.visible = not _configure.visible and not _alloy.visible
 	$Pick.disabled = not browsing or _blade_only
 	_salvage.disabled = not browsing or _blade_only
-	if _blade_only:
+	if _blade_only or _looking:
 		_configure.hide()
 		_alloy.hide()
-		$Hint.show()
 	var back_caption := "Отмена" if reviewing else ("К снаряжению" if _view.get("from_find", false) else ("К сравнению" if _blade_only else "Назад"))
+	if _looking: back_caption = "Показать панель"
 	ItemUI.back(_back, back_caption + " · Esc")
 	_back.disabled = _state == State.CLOSING
-	_training.visible = browsing and not _choice.is_empty()
-	_review.visible = browsing
+	_training.visible = browsing and not _looking and not _choice.is_empty()
+	if _training.visible:
+		_training.tooltip_text = _choice.summary + "\n" + _choice.effect
+	_review.visible = browsing and not _looking
 	_review.text = "Проверить разбор" if _mode == SALVAGE else "Проверить заточку"
 	_review.disabled = not browsing or not _reason.is_empty()
 	_review.tooltip_text = _reason
@@ -394,11 +477,13 @@ func _buttons() -> void:
 	if not _training_key.is_empty() and reviewing:
 		_confirm.text = "Оплатить тренировку"
 	_confirm.tooltip_text = _confirm.text
-	$Hint.text = "Стрелки · выбор     Esc · " + back_caption
-	# Разные места просмотра и оплаты защищают от двойного щелчка.
-	_message.offset_left = 816 if _training.visible else (428 if browsing else 32)
-	_message.offset_right = -32 if browsing else -428
-	Nav.link([[_back, _sharpen, _salvage, $Pick, _alloy, _configure], [_review, _training, _confirm]])
+	_layout.arrange()
+	_link_buttons()
+
+
+func _link_buttons() -> void:
+	Nav.link([[_back, $Pick, _alloy, _configure], [_room.bench, _room.smith, _sharpen, _salvage],
+		[_room.farther, _room.center, _room.closer, _room.inspect], [_review, _training, _confirm]])
 
 
 func _check_training() -> void:
@@ -447,6 +532,9 @@ func _show_wait() -> void:
 
 
 func _go_back() -> void:
+	if _looking:
+		_inspect()
+		return
 	if not _training_pending.is_empty() or _state == State.CLOSING or (_blade_only and _state == State.WAITING):
 		return
 	if _state == State.REVIEW:
@@ -469,6 +557,7 @@ func _go_back() -> void:
 
 
 func _on_visibility_changed() -> void:
+	_down = null
 	if not is_visible_in_tree():
 		_specialties.hide()
 		_workshop.hide()
@@ -504,15 +593,24 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_pressed():
 		_stop_effect()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_pointer(event)
+		return
 	if not event is InputEventKey:
 		return
+	if event.pressed: _down = null
 	if event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN] and event.pressed:
+		_link_buttons()
 		if Nav.move(focus, event.keycode):
 			get_viewport().set_input_as_handled()
 		return
-	if event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN] and event.pressed:
+	if _looking and event.keycode in [KEY_MINUS, KEY_EQUAL, KEY_PLUS, KEY_0] and event.pressed:
+		get_viewport().set_input_as_handled()
+		_room._zoom(0 if event.keycode == KEY_0 else (-1 if event.keycode == KEY_MINUS else 1))
+		return
+	if not _looking and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN] and event.pressed:
 		var pane := _item if event.shift_pressed else _forecast
-		pane.scroll_vertical += 360 if event.keycode == KEY_PAGEDOWN else -360
+		pane.scroll_vertical += int(pane.size.y - 20) * (1 if event.keycode == KEY_PAGEDOWN else -1)
 		get_viewport().set_input_as_handled()
 		return
 	if event.keycode not in [KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE, KEY_TAB, KEY_SPACE]:
@@ -523,28 +621,47 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_ESCAPE:
 		_go_back()
 		return
-	var buttons: Array[Button] = [_back]
-	if _state == State.BROWSE:
-		buttons.append(_sharpen)
-		if not _blade_only:
-			buttons.append(_salvage)
-		if not _review.disabled:
-			buttons.append(_review)
-		if _training.visible:
-			buttons.append(_training)
-		if not _blade_only:
-			buttons.append($Pick)
-		if _alloy.visible:
-			buttons.append(_alloy)
-		if _configure.visible:
-			buttons.append(_configure)
-	elif _state == State.REVIEW:
-		buttons.append(_confirm)
+	var buttons := _available()
 	if event.keycode == KEY_TAB:
 		var index := buttons.find(focus)
 		_focus(buttons[posmod(index + (-1 if event.shift_pressed else 1), buttons.size())])
 	elif focus is Button and focus in buttons and not focus.disabled:
 		focus.pressed.emit()
+
+
+func _available() -> Array[Button]:
+	var buttons: Array[Button] = []
+	for b: Button in [_back, _sharpen, _salvage, _review, _training, $Pick, _alloy, _configure,
+			_room.bench, _room.smith, _room.farther, _room.center, _room.closer, _room.inspect, _confirm]:
+		if b.is_visible_in_tree() and not b.disabled:
+			buttons.append(b)
+	return buttons
+
+
+func _at(point: Vector2) -> Button:
+	for button in _available():
+		if button.get_global_rect().has_point(point):
+			return button
+		if button is Interior.Spot and button.object.has_point(point - button.global_position):
+			return button
+	return null
+
+
+func _pointer(event: InputEventMouseButton) -> void:
+	# Проверяем обе координаты даже при отпускании без промежуточного движения.
+	if event.pressed:
+		_down = null if event.canceled or event.double_click else _at(event.position)
+		_device = event.device
+		if _down != null or event.double_click:
+			get_viewport().set_input_as_handled()
+		return
+	if _down == null: return
+	get_viewport().set_input_as_handled()
+	var button := _down
+	_down = null
+	if not event.canceled and event.device == _device and button == _at(event.position):
+		_focus(button)
+		button.pressed.emit()
 
 
 func _status(value: String, tint: Color) -> void:

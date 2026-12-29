@@ -1,0 +1,166 @@
+extends "res://verification/loot_route.gd"
+
+# Только headless и пустой gl-studio-* с .gl-test. Используем обычную вылазку
+# desktop_entry, затем повторно открываем выбранный клинок во дворе.
+# GL_TEST_WIDE=1 выбирает оплату при 1280, GL_TEST_ZOOM=100 — ввод с клавиатуры при 100%.
+# При любом запуске проходим осмотр и отмену во всех четырёх размерах.
+var forge
+var room
+var keys: Array[String] = []
+
+
+func _controls() -> bool:
+	var shown: Array[Button] = []
+	for b in forge._available():
+		if not _check(_visible(b), "кнопка за краем окна " + b.text): return false
+		if forge._stock.visible and not _check(not _bounds(forge._stock).intersects(_bounds(b)),
+				"запасы не должны перекрывать действия"): return false
+		for other in shown:
+			if not _check(not _bounds(b).intersects(_bounds(other)), "пересечение " + b.text + " / " + other.text): return false
+		shown.append(b)
+	return _check(root.gui_get_focus_owner() in shown, "фокус должен быть на видимой кнопке")
+
+
+func _body_click(spot: Button) -> void:
+	var local: Rect2 = spot.object
+	_mouse(root.get_final_transform() * (spot.global_position + local.get_center()))
+
+
+func _look() -> bool:
+	if not _tap(room.inspect): return false
+	if not _check(forge._looking and not forge._review.is_visible_in_tree() and room.inspect.has_focus()
+			and _bounds(room).size.x >= root.size.x - 1, "панорама без панели"): return false
+	if not _controls(): return false
+	if not _tap(room.closer): return false
+	for i in 2: _key(KEY_EQUAL)
+	if not _controls() or not _check(room.closer.disabled, "предел приближения"): return false
+	_key(KEY_ESCAPE)
+	if not _check(not forge._looking and room.inspect.has_focus() and game.page == "forge", "Esc закрывает только осмотр"): return false
+	_key(KEY_SPACE)
+	_key(KEY_TAB)
+	_key(KEY_TAB)
+	if not _check(room.bench.has_focus(), "с клавиатуры доступен верстак"): return false
+	_key(KEY_ENTER)
+	if not _check(not forge._looking and forge._salvage.has_focus(), "верстак возвращает к разбору"): return false
+	if not _tap(room.inspect): return false
+	_body_click(room.bench)
+	if not _check(not forge._looking and forge._salvage.has_focus() and forge.current_mode() == "salvage"
+			and forge._review.disabled and not forge._reason.is_empty(), "верстак показывает запрет для надетой вещи"): return false
+	_body_click(room.smith)
+	if not _check(forge._sharpen.has_focus() and forge.current_mode() == "sharpen", "кузнец открывает заточку"): return false
+	_key(KEY_TAB)
+	return _check(forge._salvage.has_focus(), "переход к разбору клавиатурой")
+
+
+func _layers() -> bool:
+	for pair in [[forge._alloy, forge._workshop], [forge._configure, forge._specialties]]:
+		var button: Button = pair[0]
+		var sheet: Control = pair[1]
+		if not button.visible: continue
+		if not _tap(button): return false
+		if not _check(sheet.visible and sheet.is_ancestor_of(root.gui_get_focus_owner())
+				and Rect2(Vector2.ZERO, root.size).grow(1).encloses(_bounds(sheet)), "границы и фокус услуги"): return false
+		_key(KEY_ESCAPE)
+		if not _check(not sheet.visible and button.has_focus(), "Esc должен вернуть фокус из услуги"): return false
+	return true
+
+
+func _training() -> bool:
+	var before: Dictionary = game.snapshot.duplicate(true)
+	var item: String = forge._view.id
+	if not _tap(forge._training) or not await _page("forge"): return false
+	if not _check(forge._back.has_focus() and forge._confirm.visible and not room.inspect.visible,
+			"проверка тренировки должна открыться на отмене"): return false
+	_key(KEY_ESCAPE)
+	if not await _page("forge"): return false
+	if not _check(game.snapshot == before and forge._view.id == item and forge._training.visible,
+			"отмена тренировки должна вернуть условия заточки без оплаты"): return false
+	if not _tap(room.smith): return false
+	_key(KEY_TAB)
+	_key(KEY_TAB)
+	return _check(forge._review.has_focus(), "после возврата доступна проверка заточки")
+
+
+func _review() -> bool:
+	_key(KEY_ENTER)
+	if not _check(forge.current_mode() == "salvage", "вкладка разбора"): return false
+	if not _tap(room.smith): return false
+	if not _tap(forge._review) or not _controls(): return false
+	if not _check(forge._back.has_focus() and forge._confirm.visible, "подтверждение начинается на отмене"): return false
+	# Отпустили за границей кнопки без промежуточного MouseMotion.
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = _bounds(forge._confirm if down else forge._back).get_center()
+		event.global_position = event.position
+		event.pressed = down
+		root.push_input(event, false)
+	_key(KEY_ESCAPE)
+	return _check(forge._review.has_focus() and not forge._confirm.visible and keys.is_empty(),
+		"смешанный жест и отмена не должны проводить оплату")
+
+
+func _pay() -> bool:
+	var offer: Dictionary = forge._offer
+	var before := int(game.snapshot.revision)
+	_key(KEY_ENTER)
+	_key(KEY_TAB)
+	if not _check(forge._confirm.has_focus(), "Tab приводит к подтверждению"): return false
+	if is_equal_approx(root.content_scale_factor, 1.0):
+		_key(KEY_ENTER)
+	elif not _tap(forge._confirm):
+		return false
+	_mouse(_bounds(forge._confirm).get_center(), true)
+	_mouse(_bounds(forge._confirm).get_center())
+	if not _check(forge._confirm.disabled and keys == [offer.token], "один запрос при повторе"): return false
+	if not await _page("forge"): return false
+	if not _check(forge._amounts.size() == 3 and forge._amounts[0] == game.snapshot.gold
+			and forge._amounts[1] == game.snapshot.metal,
+			"запасы в шапке после оплаты"): return false
+	return _check(int(game.snapshot.revision) == before + 1 and forge._view.confirmed_token == offer.token
+		and game.snapshot.gold == offer.resources[0][3] and game.snapshot.metal == offer.resources[1][3]
+		and forge._review.disabled and forge._message.text == offer.summary, "одна оплата по показанной цене и итог")
+
+
+func _run() -> void:
+	if not await _start(): return
+	var home = game.get_node("Home")
+	if not await _forge(home): return
+	var pay_width := 1280 if OS.get_environment("GL_TEST_WIDE") == "1" else 740
+	var pay_scale := 1.0 if OS.get_environment("GL_TEST_ZOOM") == "100" else 1.25
+	await _resize(pay_width, pay_scale)
+	var original := root.content_scale_size
+	if not _tap(home._entrances.smith) or not await _page("gear"): return
+	var gear = game.get_node("Gear")
+	if not _tap(gear._slots[0]): return
+	var item: String = gear._worn().id
+	if not _tap(gear._forge) or not await _page("forge"): return
+	forge = game.get_node("Forge")
+	room = forge._room
+	forge.confirm_requested.connect(func(token: String): keys.append(token))
+	var initial: Dictionary = game.snapshot.duplicate(true)
+	for width in [1280, 740]:
+		for scale in [1.0, 1.25]:
+			await _resize(width, scale)
+			if not _check(not forge._forecast.get_v_scroll_bar().visible, "прогноз цены должен помещаться целиком"): return
+			if not _check(root.content_scale_size == root.size and root.content_scale_factor == scale,
+					"кузница должна использовать высоту окна при выбранном масштабе"): return
+			if not _controls() or not _layers() or not _look() or not _review(): return
+			if not _check(game.snapshot == initial and forge._view.id == item and game.pending == "",
+					"осмотр и проверка должны сохранять вещь и ресурсы"): return
+	await _resize(pay_width, pay_scale)
+	if not await _training(): return
+	if not await _pay(): return
+	for width in [740, 1280]:
+		for scale in [1.0, 1.25]:
+			await _resize(width, scale)
+			if not _check(not forge._forecast.get_v_scroll_bar().visible, "причина нехватки должна помещаться целиком"): return
+	await _resize(pay_width, pay_scale)
+	_key(KEY_ESCAPE)
+	if not await _page("gear"): return
+	if not _check(gear._worn().id == item and gear._worn().rank == "+1", "возврат к заточенной вещи"): return
+	if not await _return_to(home._entrances.smith): return
+	if not _check(root.content_scale_size == original and is_equal_approx(root.content_scale_factor, pay_scale),
+			"возврат холста и сохранение масштаба"): return
+	print("GL_FORGE_ROOM_OK ", pay_width, " × 720, ", pay_scale)
+	quit(0)
