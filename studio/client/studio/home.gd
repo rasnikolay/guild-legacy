@@ -15,6 +15,7 @@ signal mute_changed(value: bool)
 signal weather_changed(value: int)
 signal place_changed(value: int)
 signal zoom_changed(factor: float)
+signal construction_due
 
 const GOLD := Color("e6c488")
 const LIGHT := Color("f7edda")
@@ -662,6 +663,8 @@ func _zoom_to(value: float) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	if not _busy and _entrances.visible and _entrances.site.advance(_entrances.construction):
+		construction_due.emit()
 	if _yard_window != null and _window_zoom != _yard_window.content_scale_factor:
 		_fit_canvas()
 	if _panorama.advance(delta):
@@ -893,7 +896,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		_panorama.stop()
 	elif focus_entry:
 		_panorama.back()
-	_entrances.present(data.forge, _panorama.view, "Продолжить" if _storage_hold else road)
+	_entrances.present(data.forge, _panorama.view, "Продолжить" if _storage_hold else road, data.get("lands",{}))
 	_show_entrances()
 	set_busy(false)
 	if _storage_hold:

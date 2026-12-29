@@ -13,6 +13,9 @@ var _preferences := preload("res://studio/window_preferences.gd").new()
 var _settings := preload("res://studio/settings.gd").new()
 const Lands := preload("res://studio/lands/lands.gd")
 var _lands: Lands
+const Construction := preload("res://studio/construction/construction.gd")
+var _construction: Construction
+var _construction_return := {}
 const Tavern := preload("res://studio/tavern/tavern.gd")
 var _tavern: Tavern
 const FounderName := preload("res://studio/founder_name.gd")
@@ -120,6 +123,12 @@ func _ready() -> void:
 	add_child(_lands)
 	_lands.requested.connect(_send)
 	_lands.closed.connect(_lands_closed)
+	_construction = Construction.new()
+	add_child(_construction)
+	_construction.requested.connect(_send)
+	_construction.closed.connect(_construction_closed)
+	_construction.land_requested.connect(_construction_land)
+	$Home.construction_due.connect(_read_works)
 	_tavern = Tavern.new()
 	add_child(_tavern)
 	_tavern.requested.connect(_send)
@@ -236,8 +245,33 @@ func _open_lands(index: int) -> void:
 
 
 func _lands_closed() -> void:
+	var origin := _construction_return
+	_construction_return = {}
+	if not origin.is_empty() and origin.campaign == snapshot.get("campaign_id"):
+		$Ambience.set_place("home")
+		_construction.open(origin.work)
+		return
 	_show_page("home", {"ok":true, "home":snapshot, "view":null})
 	$Home._ledger.lands.grab_focus.call_deferred()
+
+
+func _construction_land(plot: int, work: int) -> void:
+	_construction_return = {"campaign":snapshot.campaign_id, "work":work}
+	$Ambience.set_place("lands")
+	_lands.open(plot)
+
+
+func _construction_closed() -> void:
+	_show_page("home", {"ok":true, "home":snapshot, "view":null})
+
+
+func _read_works() -> void:
+	if page != "home" or not $Home.visible or not pending.is_empty() or _closing or _quit_after_save \
+			or _settings_origin != null or _rename != null or snapshot.get("storage_hold", false) \
+			or snapshot.get("away_pending", false):
+		return
+	_refreshing_page = "home"
+	_send({"op":"lands"})
 
 
 func _tavern_closed() -> void:
@@ -258,6 +292,9 @@ func _open_rename() -> void:
 
 
 func _reset_home_views() -> void:
+	_construction_return = {}
+	if _construction != null:
+		_construction.reset()
 	if _rename != null:
 		_rename.finish()
 	if _lands != null:
@@ -393,7 +430,10 @@ func _settled(answer: Dictionary) -> void:
 				_after_settle = {}
 			if _rename != null:
 				$Home.set_busy(false)
-		if _tavern != null and _tavern.visible:
+		if _construction != null and _construction.visible:
+			if _construction.sync_after_run(snapshot) and _after_settle.get("op") == "land":
+				_after_settle = {}
+		elif _tavern != null and _tavern.visible:
 			if _tavern.refresh_live(snapshot) and _after_settle.get("op") == "land":
 				_after_settle = {}
 		elif _lands != null and _lands.visible:
@@ -677,6 +717,12 @@ func _process(delta: float) -> void:
 	if op in ["lands", "land"]:
 		if answer.get("home") is Dictionary:
 			snapshot = answer.home
+		if refreshing_page == "home" and ok and answer.get("page") == "home":
+			_present_home(snapshot, false)
+			$Home.refresh_live(snapshot, muted)
+			return
+		if _construction != null and _construction.visible and _construction.receive(answer):
+			return
 		if _tavern != null and _tavern.visible and _tavern.receive(answer):
 			return
 		if _lands.receive(answer):
@@ -1436,6 +1482,10 @@ func _map_metal(address: Dictionary) -> void:
 
 
 func _navigate(op: String) -> void:
+	if op == "construction":
+		if _enter_from_home("home"):
+			_construction.open($Home._entrances.site.index)
+		return
 	if op == "tavern":
 		if _enter_from_home("tavern"):
 			_tavern.open(snapshot)

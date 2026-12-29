@@ -47,11 +47,13 @@ var smith := Sign.new(Geometry.SMITH_DOOR, Geometry.SMITH_FRONT)
 var tavern := Sign.new(Geometry.TAVERN_DOOR, Geometry.TAVERN_FRONT)
 var road := Sign.new()
 var school := Sign.new()
+var construction := Sign.new()
+var site := preload("workshop_sign.gd").new()
 var training := Sign.new()
 var buildings: Array[Sign] = [store, tavern, smith, gate]
 var actions := {
 	"chapters":gate, "bag":store, "gear":smith, "tavern":tavern,
-	"begin":road, "progress":school, "trial":training
+	"begin":road, "progress":school, "trial":training, "construction":construction
 }
 var _overlay_bottom := 0.0
 var _forecourt := false
@@ -73,13 +75,23 @@ func _ready() -> void:
 			b.board = Signboard.new(b, op)
 		else:
 			UI.button(b, "primary" if b == road else "secondary")
-		b.draw.connect(Art.paint.bind(b, op))
+		if b == construction:
+			b.text = "Стройка"
+			b.hide()
+			b.draw.connect(site.paint.bind(b))
+		else:
+			b.draw.connect(Art.paint.bind(b, op))
 		b.pressed.connect(func():
 			if not b.dragged and not b.disabled and b.is_visible_in_tree():
 				entered.emit(op))
 
 
-func present(forge: bool, camera: Transform2D, road_title: String) -> void:
+func present(forge: bool, camera: Transform2D, road_title: String, lands := {}) -> void:
+	site.present(construction, lands)
+	if construction.visible:
+		actions.construction = construction
+	else:
+		actions.erase("construction")
 	_forge = forge
 	_road_title = road_title
 	_camera = camera
@@ -109,12 +121,16 @@ func interface_scale() -> float:
 
 
 func front_row() -> Array:
-	return [road, school, training, tavern] if _overlay_bottom > 0 else [road, school, training]
+	var row := [road, school]
+	if construction.visible: row.append(construction)
+	row.append(training)
+	if _overlay_bottom > 0: row.append(tavern)
+	return row
 
 
 func layout() -> void:
 	var factor := interface_scale()
-	var narrow := factor > 1.06
+	var narrow := factor > 1.06 or (construction.visible and _overlay_bottom > 0)
 	_caption(gate, "Главы", "Карта глав")
 	_caption(store, "Склад", "Открыть сумку гильдии")
 	_caption(tavern, "Таверна", "Пригласить гостя или проверить занятость спутника")
@@ -135,16 +151,27 @@ func layout() -> void:
 	# Сводка похода занимает место таверны. Переносим весь вход к аркам.
 	var front := front_row()
 	var widths := [192, 130, 130]
-	if _overlay_bottom > 0:
+	if front.size() == 4:
 		widths = [118, 106, 100, 128] if narrow else [132, 94, 130, 96]
-	var x := 48
+		if construction.visible:
+			widths = [118, 106, 128, 100] if narrow else [132, 94, 96, 130]
+	elif front.size() == 5:
+		widths = [104, 82, 102, 80, 100]
+	var x := 24 if front.size() == 5 else 48
 	for i in front.size():
 		var b: Sign = front[i]
 		b.size.x = widths[i]
+		if construction.visible:
+			var font := b.get_theme_font("font")
+			var points := b.get_theme_font_size("font_size")
+			var space := b.size.x - b.get_theme_stylebox("normal").get_minimum_size().x
+			while points > 12 and font.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x > space:
+				points -= 1
+			b.add_theme_font_size_override("font_size", points)
 		b.position = Vector2(x, 532 - b.size.y)
 		b.facade = Rect2(0, 372 - b.position.y, b.size.x, b.position.y - 372)
 		b.queue_redraw()
-		x += widths[i] + (8 if _overlay_bottom > 0 else 12)
+		x += widths[i] + (8 if front.size() >= 4 else 12)
 	for b: Sign in [gate, store, smith]:
 		b.size.x = ceilf(116 * factor)
 	if _overlay_bottom == 0:
