@@ -7,6 +7,9 @@ fn copy(s: &State) -> State {
     decode(&encode(s).unwrap()).unwrap()
 }
 fn add(s: State, hero: u64, kind: &str, repeat: bool) -> State {
+    add_party(s, &[hero], kind, repeat)
+}
+fn add_party(s: State, heroes: &[u64], kind: &str, repeat: bool) -> State {
     let route = if kind == "escort" { 7 } else { 4 };
     let map = atlas::view(&s, "map").unwrap();
     let row = map["routes"]
@@ -15,7 +18,7 @@ fn add(s: State, hero: u64, kind: &str, repeat: bool) -> State {
         .iter()
         .find(|r| r["id"] == route && r["difficulty"] == 0)
         .unwrap();
-    let slots = [hero.to_string(), "".into(), "".into(), "".into(), "".into()];
+    let slots = std::array::from_fn(|i| heroes.get(i).map(u64::to_string).unwrap_or_default());
     let cmd = atlas::depart(&s, "map", row["key"].as_str().unwrap(), Some(slots)).unwrap();
     let (o, f) = orders::options(&s, "map", &cmd).unwrap();
     let choices = orders::rows(&o, &f, repeat, false);
@@ -314,3 +317,102 @@ fn счётчик_серии_должен_сохранить_три_зачисл
 
 mod options;
 mod pairs;
+
+fn with_items(count: usize, heroes: &[u64]) -> State {
+    use guild_systems::inventory::{ItemDef::*, ItemSpec, Quality, Slot};
+    let mut s = recruited();
+    let defs = [
+        Blade, Chest, Gloves, Boots, Helm, Belt, Cloak, Amulet, Offhand, Bracers, Shoulders,
+        Brooch, Ring, Ring, Seal, Relic,
+    ];
+    for &id in heroes {
+        let hero = HeroId::new(id).unwrap();
+        for (slot, def) in Slot::ALL.into_iter().zip(defs).take(count) {
+            if s.inventory.equipped(hero).unwrap().get(slot).is_some() {
+                continue;
+            }
+            let row = s
+                .inventory
+                .issue(ItemSpec {
+                    def,
+                    quality: Quality::Blue,
+                    base: 8,
+                    property: None,
+                })
+                .unwrap();
+            s.inventory.equip_at(hero, row.id, slot).unwrap();
+        }
+    }
+    let mut s = add_party(s, heroes, "blueprint", false);
+    s.trails.playback = Some(Playback {
+        speed: Speed::Quad,
+        paused: true,
+    });
+    for _ in 0..3 {
+        let mut live = results(&s);
+        let row = &mut live.pending[0];
+        for &id in &heroes[1..] {
+            let mut other = row.member_reports[0].clone();
+            other.hero_id = HeroId::new(id).unwrap();
+            row.member_reports.push(other);
+            row.threats.push(row.threats[0].clone());
+        }
+        s = live.settle(&s).unwrap();
+    }
+    s
+}
+
+#[test]
+fn полная_экипировка_должна_пережить_паузу_и_однократное_завершение() {
+    for (count, heroes) in [(12, &[1][..]), (13, &[1]), (16, &[1]), (16, &[1, 2, 3])] {
+        let s = with_items(count, heroes);
+        let bytes = encode(&s).unwrap();
+        let mut restored = decode(&bytes).unwrap();
+        assert_eq!(encode(&restored).unwrap(), bytes);
+        let n = s.last.unwrap().attempt;
+        let b = &restored.trails.company.bonuses[&n];
+        assert_eq!(b.item_ids.len(), count * heroes.len());
+        assert!(b.playback.paused);
+        assert!(
+            b.item_ids
+                .iter()
+                .all(|id| restored.locks().unwrap().busy().items.contains(id))
+        );
+        Live::restore(&restored).unwrap();
+        orders::finish_bonus(&mut restored, n, true).unwrap();
+        assert!(orders::finish_bonus(&mut restored, n, true).is_err());
+        assert_eq!(restored.treasury, s.treasury);
+        assert_eq!(restored.inventory, s.inventory);
+    }
+}
+
+#[test]
+fn чужой_номер_в_точке_не_должен_проходить_проверку_занятости() {
+    let mut s = with_items(13, &[1]);
+    let other = s
+        .inventory
+        .equipped(HeroId::new(2).unwrap())
+        .unwrap()
+        .items()
+        .next()
+        .unwrap()
+        .id();
+    s.trails
+        .company
+        .bonuses
+        .values_mut()
+        .next()
+        .unwrap()
+        .item_ids[0] = other;
+    assert!(s.locks().is_err());
+    assert!(encode(&s).is_err());
+}
+
+#[test]
+fn лишний_номер_в_полном_составе_не_должен_читаться() {
+    let mut s = with_items(16, &[1, 2, 3]);
+    let mut saved = serde_json::to_value(crate::bonus::capture(&s).unwrap()).unwrap();
+    s.trails.company.bonuses.clear();
+    saved[0][4].as_array_mut().unwrap().push(json!("1"));
+    assert!(crate::bonus::restore(&mut s, serde_json::from_value(saved).unwrap()).is_err());
+}

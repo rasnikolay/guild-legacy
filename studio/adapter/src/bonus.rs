@@ -125,7 +125,7 @@ pub(crate) fn restore(s: &mut State, rows: Vec<Saved>) -> Result<(), &'static st
         return Err(BAD);
     }
     for Saved(n, speed, paused, tick, ids, stamp) in rows {
-        if ids.len() > 12 || !stamp.is_bonus() {
+        if ids.len() > crate::wire::limits::TEAM_ITEMS || !stamp.is_bonus() {
             return Err(BAD);
         }
         let item_ids = ids

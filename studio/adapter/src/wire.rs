@@ -53,6 +53,7 @@ pub mod squad;
 pub(crate) mod limits {
     pub const MEMBERS: usize = 3;
     pub const TEAM: usize = 3;
+    pub const TEAM_ITEMS: usize = TEAM * super::Slot::COUNT;
     pub const RUNS: usize = 3;
     pub const HISTORY: usize = 3;
 }

@@ -193,7 +193,7 @@ pub(super) fn restore_team(saved: Option<Team>, state: &mut State) -> Result<(),
         return Err(INVALID);
     }
     for Assignment(attempt, route, room, tick, paid_cycle, slots, items, focused_power) in runs {
-        if items.len() > super::limits::TEAM * super::Slot::COUNT {
+        if items.len() > super::limits::TEAM_ITEMS {
             return Err(INVALID);
         }
         let item_ids = items
