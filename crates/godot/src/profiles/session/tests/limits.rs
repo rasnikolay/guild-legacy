@@ -104,3 +104,42 @@ fn возврат_должен_отклонить_уже_исчерпанный_
             .unwrap();
     });
 }
+
+#[test]
+fn при_переполнении_опыта_старт_не_должен_изменить_слот() {
+    with_catalog(async |root| {
+        let founder = Founder::restore(weapon(1, 3), vec![], u32::MAX - 1).unwrap();
+        let data = Snapshot::first(
+            Campaign::with_founder(NonZeroU128::MIN, "r01", "Test", founder).unwrap(),
+        );
+        let mut slot = LocalSlot::new(&root, SlotId(NonZeroU128::MIN));
+        insert(&mut slot, data.clone()).await.unwrap();
+        let mut s = Session::default();
+        s.execute(Command::Init(root)).await.unwrap();
+        assert!(s.execute(Command::Begin).await.is_err());
+        assert_eq!(load(&mut slot).await.unwrap().unwrap().snapshot(), &data);
+    });
+}
+
+#[test]
+fn разницы_должны_сохранить_значения_и_порядок_склада() {
+    with_catalog(async |root| {
+        let stock = (2..=42).rev().map(|n| weapon(n, n as u32)).collect();
+        let founder = Founder::restore(weapon(1, 17), stock, 0).unwrap();
+        let expected = founder
+            .storage()
+            .iter()
+            .map(|w| (*w, founder.damage_delta(w.id).unwrap()))
+            .collect::<Vec<_>>();
+        let data = Snapshot::first(
+            Campaign::with_founder(NonZeroU128::MIN, "r01", "Test", founder).unwrap(),
+        );
+        let mut slot = LocalSlot::new(&root, SlotId(NonZeroU128::MIN));
+        insert(&mut slot, data).await.unwrap();
+        let view = Session::default()
+            .execute(Command::Init(root))
+            .await
+            .unwrap();
+        assert_eq!(view.storage, expected);
+    });
+}

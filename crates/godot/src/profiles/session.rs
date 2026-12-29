@@ -339,6 +339,9 @@ impl Session {
 
     async fn begin(&mut self) -> Result<(), &'static str> {
         let (id, base) = self.current.as_ref().ok_or("Сначала откройте кампанию.")?;
+        base.snapshot()
+            .check_expedition_capacity()
+            .map_err(message)?;
         if base.snapshot().campaign().expedition().active().is_none() {
             return self.commit(CampaignCommand::BeginExpedition).await;
         }
@@ -405,12 +408,7 @@ impl Session {
             }
             view.level = founder.level();
             view.equipped = Some(founder.equipped());
-            for &item in founder.storage() {
-                let delta = founder
-                    .damage_delta(item.id)
-                    .map_err(|_| "Проверьте склад гильдии.")?;
-                view.storage.push((item, delta));
-            }
+            view.storage = founder.storage_deltas().collect();
         }
         Ok(view)
     }

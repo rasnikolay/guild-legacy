@@ -87,7 +87,18 @@ impl Founder {
             .iter()
             .find(|item| item.id == id)
             .ok_or(WeaponError::NotInStorage)?;
-        Ok(i64::from(candidate.damage.get()) - i64::from(self.attack_damage()))
+        Ok(self.delta_for(*candidate))
+    }
+
+    fn delta_for(&self, candidate: Weapon) -> i64 {
+        i64::from(candidate.damage.get()) - i64::from(self.attack_damage())
+    }
+
+    /// Retain the storage order without a second ID lookup per item.
+    pub fn storage_deltas(&self) -> impl ExactSizeIterator<Item = (Weapon, i64)> + '_ {
+        self.storage
+            .iter()
+            .map(|&item| (item, self.delta_for(item)))
     }
 
     pub fn equip(&mut self, id: WeaponId) -> Result<(), WeaponError> {

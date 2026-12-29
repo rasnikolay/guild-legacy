@@ -30,9 +30,49 @@ impl Snapshot {
 
     pub(crate) fn advance(&self, command: CampaignCommand) -> Result<Self, StoreError> {
         let mut next = self.clone();
-        next.revision = next.revision.checked_add(1).ok_or(StoreError::Exhausted)?;
-        next.campaign.apply(command)?;
+        next.apply(command)?;
         Ok(next)
+    }
+
+    fn apply(&mut self, command: CampaignCommand) -> Result<(), StoreError> {
+        let revision = self.revision.checked_add(1).ok_or(StoreError::Exhausted)?;
+        self.campaign.apply(command)?;
+        self.revision = revision;
+        Ok(())
+    }
+
+    /// Check the remaining checkpoints, including the full award, without
+    /// writing the slot. Use the same transitions and encoding as advance.
+    pub fn check_expedition_capacity(&self) -> Result<(), StoreError> {
+        self.check_expedition_limit(MAX_BYTES)
+    }
+
+    fn check_expedition_limit(&self, limit: usize) -> Result<(), StoreError> {
+        use guild_core::{battle::BattleOutcome, expedition::ENCOUNTERS};
+        let mut next = self.clone();
+        let apply = |s: &mut Self, command| -> Result<(), StoreError> {
+            s.apply(command)?;
+            if s.encode().len() > limit {
+                return Err(FormatError::TooLarge.into());
+            }
+            Ok(())
+        };
+        if next.campaign.expedition().active().is_none() {
+            apply(&mut next, CampaignCommand::BeginExpedition)?;
+        }
+        while let Some(point) = next.campaign.expedition().active() {
+            // The longest representable step count, leaving one per later room.
+            let steps = u64::MAX - point.completed_steps - u64::from(ENCOUNTERS - point.encounter);
+            apply(
+                &mut next,
+                CampaignCommand::FinishEncounter {
+                    point,
+                    outcome: BattleOutcome::Victory,
+                    steps,
+                },
+            )?;
+        }
+        Ok(())
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -56,6 +96,36 @@ mod tests {
 
     fn example() -> Snapshot {
         Snapshot::first(Campaign::new(NonZeroU128::MIN, "test", "Янтарь").unwrap())
+    }
+
+    #[test]
+    fn проверка_места_должна_учитывать_полный_итог_v3() {
+        let start = example();
+        let active = start.advance(CampaignCommand::BeginExpedition).unwrap();
+        let mut checkpoint = active.clone();
+        let mut limit = checkpoint.encode().len();
+        while let Some(point) = checkpoint.campaign().expedition().active() {
+            checkpoint
+                .apply(CampaignCommand::FinishEncounter {
+                    point,
+                    outcome: guild_core::battle::BattleOutcome::Victory,
+                    steps: u64::MAX / 4,
+                })
+                .unwrap();
+            if checkpoint.campaign().expedition().active().is_some() {
+                limit = limit.max(checkpoint.encode().len());
+            }
+        }
+        assert!(checkpoint.encode().len() > limit);
+        assert!(matches!(
+            start.check_expedition_limit(limit),
+            Err(StoreError::Format(FormatError::TooLarge))
+        ));
+        assert!(matches!(
+            active.check_expedition_limit(limit),
+            Err(StoreError::Format(FormatError::TooLarge))
+        ));
+        assert!(start.check_expedition_capacity().is_ok());
     }
 
     #[test]
