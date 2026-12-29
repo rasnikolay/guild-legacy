@@ -166,3 +166,44 @@ fn отменённое_прикрытие_второго_участника_н�
         [1, 0]
     );
 }
+
+#[test]
+fn одинаковые_свойства_не_должны_скрывать_смену_предмета_в_каждом_месте() {
+    use ItemDef::*;
+    use guild_systems::inventory::Slot;
+    let items = [
+        Blade, Chest, Gloves, Boots, Helm, Belt, Cloak, Amulet, Offhand, Bracers, Shoulders,
+        Brooch, Ring, Ring, Seal, Relic,
+    ];
+    assert_eq!(items.len(), Slot::COUNT);
+    for (slot, def) in Slot::ALL.into_iter().zip(items) {
+        let mut s = state(1);
+        let mut plan = || {
+            let i = s
+                .inventory
+                .issue(ItemSpec {
+                    def,
+                    quality: Quality::Blue,
+                    base: 8,
+                    property: None,
+                })
+                .unwrap();
+            s.inventory.equip_at(FOUNDER, i.id, slot).unwrap();
+            example(
+                1,
+                vec![(
+                    stats(s.inventory.equipped(FOUNDER).unwrap(), &s.progress),
+                    starter(1).1,
+                )],
+            )
+        };
+        let a = plan();
+        let b = plan();
+        assert_eq!(a.checkpoint(0), b.checkpoint(0));
+        assert_ne!(
+            a.comparison_key().unwrap(),
+            b.comparison_key().unwrap(),
+            "{slot:?}"
+        );
+    }
+}

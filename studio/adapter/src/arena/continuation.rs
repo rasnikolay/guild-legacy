@@ -276,6 +276,10 @@ impl Plan {
     /// Только для сопоставления наблюдений в одной кампании. Не заменяет
     /// проверку назначения и не даёт прав на выдачу или возобновление.
     pub fn comparison_key(&self) -> Result<[u8; 32], String> {
+        self.equipment_key(false)
+    }
+
+    fn equipment_key(&self, legacy: bool) -> Result<[u8; 32], String> {
         use guild_systems::inventory::Slot;
         use sha2::{Digest, Sha256};
 
@@ -288,11 +292,20 @@ impl Plan {
         stamp.room = 1;
         stamp.seed = 0;
         let mut hash = Sha256::new();
-        hash.update(b"guild/arena/comparison/v1\0");
+        hash.update(if legacy {
+            b"guild/arena/comparison/v1\0"
+        } else {
+            b"guild/arena/comparison/v2\0"
+        });
         hash.update(serde_json::to_vec(&stamp).map_err(|_| "Не удалось сравнить планы.")?);
         // Одинаковая атака не доказывает, что сохранены те же экземпляры.
         for stats in std::iter::once(&self.stats).chain(self.allies.iter().map(|a| &a.stats)) {
-            for slot in [Slot::Blade, Slot::Chest, Slot::Gloves, Slot::Boots] {
+            let slots = if legacy {
+                &Slot::ALL[..4]
+            } else {
+                &Slot::ALL[..]
+            };
+            for &slot in slots {
                 let item = stats.equipment().get(slot);
                 hash.update(item.map_or(0, |i| i.id().get()).to_le_bytes());
                 hash.update([
@@ -306,6 +319,17 @@ impl Plan {
 }
 
 impl Arena {
+    /// Прежний ключ допустим только для завершения начатого наблюдения.
+    /// При сравнении разных попыток требуем полное подтверждение v2.
+    pub(crate) fn continues_sample(&self, key: [u8; 32]) -> bool {
+        self.comparison_key() == Ok(key) || self.plan.equipment_key(true) == Ok(key)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn legacy_key(&self) -> [u8; 32] {
+        self.plan.equipment_key(true).unwrap()
+    }
+
     /// Брать до замены арены и начисления личного роста.
     pub fn comparison_key(&self) -> Result<[u8; 32], String> {
         self.plan.comparison_key()

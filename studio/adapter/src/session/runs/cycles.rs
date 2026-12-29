@@ -128,7 +128,7 @@ impl Room {
         let a = s.trails.company.samples.get(&row.run_id)?;
         if a.rooms + 1 != row.room
             || a.wins + 1 != row.cycle
-            || a.key != live.fleet.get(row.run_id)?.comparison_key().ok()?
+            || !live.fleet.get(row.run_id)?.continues_sample(a.key)
         {
             return None;
         }

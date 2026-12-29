@@ -433,3 +433,22 @@ fn прошлый_выход_должен_совпасть_по_обоим_от�
     end.trails.company.samples.get_mut(&second).unwrap().window = second;
     assert!(view(&end, 3).get("last_split").is_none());
 }
+
+#[test]
+fn прежнее_наблюдение_должно_завершиться_без_обещания_точного_совпадения() {
+    let mut s = add(recruited(), 1);
+    let n = s.active.unwrap().attempt;
+    let a = crate::session::room::open(&s).unwrap();
+    let old = a.legacy_key();
+    assert_ne!(old, a.comparison_key().unwrap());
+    s.trails.company.samples.get_mut(&n).unwrap().key = old;
+    let end = finish(copy(&s));
+    let sample = &end.trails.company.samples[&n];
+    assert_eq!(sample.wins, 1);
+    assert_eq!(sample.key, old);
+    assert!(
+        query(&end, 1)["groups"]
+            .as_array()
+            .is_none_or(|a| a.is_empty())
+    );
+}
