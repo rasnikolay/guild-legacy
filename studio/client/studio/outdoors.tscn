@@ -9,7 +9,7 @@
 [ext_resource type="PackedScene" path="res://actors/b/actor.tscn" id="7_b"]
 [ext_resource type="PackedScene" path="res://actors/c/actor.tscn" id="8_c"]
 
-[ext_resource type="Script" path="res://places/a/yard.gd" id="9_yard"]
+[ext_resource type="Script" path="res://studio/desktop/yard/courtyard.gd" id="9_yard"]
 
 [ext_resource type="Script" path="res://places/a/residents.gd" id="10_residents"]
 [ext_resource type="Texture2D" path="res://places/a/terrace.png" id="11_terrace"]
