@@ -82,7 +82,7 @@ func _ready() -> void:
 	add_child(_reader)
 	for i in 2:
 		var b := Button.new()
-		b.text = ["Кольцо I","Кольцо II"][i]
+		b.text = preload("board.gd").SLOTS[12+i]
 		add_child(b)
 		UI.button(b,"secondary")
 		b.pressed.connect(get_parent()._choose_ring.bind(12+i))
@@ -185,14 +185,21 @@ func _read_names(source: Button) -> void:
 
 
 func _plate(x: int, heading: String, item: Dictionary, stats: Dictionary, color: Color) -> void:
+	if _slot in [12,13]:
+		heading += "  ·  " + _rings[_slot-12].text
 	_text(heading, x,131,410,26,color)
 	if item.is_empty():
 		_text("Свободное место" if not _blocked else "Нет данных", x,354,410,26,DIM)
 		return
-	_text("№" + item.id, x,302,410,25,DIM)
-	_name(heading,_text(item.name + "  " + item.rank, x+8,344,394,28,Art.PAPER))
-	_text("Удар  %s     ·     Здоровье  %s" % [stats.basic,stats.hp], x,392,410,24,color)
-	_text(item.stat, x+8,438,394,24,DIM)
+	_text("№" + item.id, x,271,410,22,DIM,34)
+	_name(heading,_text(item.name + "  " + item.rank, x+8,305,394,28,Art.PAPER))
+	_text(item.stat, x+8,347,394,24,color)
+	var extra: String = item.get("effect","")
+	if not extra.is_empty() and not item.get("condition","").is_empty():
+		extra += " · " + item.condition
+	if extra.is_empty(): extra = item.get("quality","")
+	_text(extra, x+8,389,394,21,_art.tint(item),38)
+	_text("Удар  %d     ·     Здоровье  %d" % [stats.basic,stats.hp], x,435,410,24,DIM)
 
 
 func _take(button: Button, area: Rect2, title: String, primary := false) -> void:
@@ -265,8 +272,8 @@ func present(problem: String) -> void:
 		if not old.is_empty():
 			note = "Изменение  ·  удар %+d     здоровье %+d     ·     прежняя вещь останется на складе" % [
 				int(options[id].basic)-int(old.basic),int(options[id].hp)-int(old.hp)]
-	if ring:
-		note = ("Выберите место. " if not gear._catalog.explicit_ring else "") + _rings[_slot-12].text + " · " + note
+	if ring and not gear._catalog.explicit_ring:
+		note = "Выберите место. " + note
 	_note = _text(note,45,502,1190,25,Color("ffb29c") if _blocked else DIM,84)
 	gear._hold.hide()
 	gear._board.hide()
@@ -276,7 +283,9 @@ func present(problem: String) -> void:
 	if chapter:
 		gear._retry.tooltip_text = "К тому же этапу без отправки"
 		gear._back.tooltip_text = "К находкам · Esc"
-	_take(gear._equip,Rect2(891,606,341,76),"Надеть",true)
+	var action := "Надеть"
+	if ring and gear._catalog.explicit_ring: action += " · " + _rings[_slot-12].text
+	_take(gear._equip,Rect2(891,606,341,76),action,true)
 	gear._equip.visible = not equipped and not _blocked
 	gear._forge.visible = not _blocked and not chapter
 	gear._retry.visible = not _blocked
@@ -388,5 +397,5 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([corner+Vector2.UP*6,corner+Vector2.RIGHT*6,corner+Vector2.DOWN*6,corner+Vector2.LEFT*6]),color)
 		if _blocked: continue
 		var item := _left if x==43 else _right
-		if not item.is_empty(): _art.icon(Vector2(card.get_center().x,237),_slot,item,64)
+		if not item.is_empty(): _art.icon(Vector2(card.get_center().x,222),_slot,item,48)
 	if not _narrow: draw_line(Vector2(51,592),Vector2(1229,592),Art.BRASS,1.5)
