@@ -1,6 +1,6 @@
 //! Выбор действует только в сеансе. Переход на страницу меняет поколение
 //! ключей и удаляет предложения, выданные для предыдущего героя.
-use super::{Page, STALE, Session};
+use super::{Command, Page, STALE, Session};
 use guild_systems::{
     campaign::State, growth::EXPERIENCE_PER_LEVEL, ids::HeroId, inventory::Slot, stats::stats,
 };
@@ -93,6 +93,38 @@ fn heroes(state: &State) -> Result<Vec<Value>, String> {
 }
 
 impl Session {
+    pub(super) fn founder_name(&mut self) -> Result<Value, String> {
+        self.open_page(Page::Home)?;
+        self.prefix.insert_str(0, "founder_name:");
+        let mut reply = self.reply("home", Value::Null);
+        reply["home"]["rename_key"] = self.prefix.clone().into();
+        Ok(reply)
+    }
+
+    pub(super) fn rename_founder(
+        &mut self,
+        key: String,
+        campaign_id: String,
+        revision: String,
+        name: String,
+    ) -> Result<Value, String> {
+        // Фоновый итог меняет ревизию без перехода на другую страницу.
+        // Сверяем и выданный ключ, и ревизию в нём с текущим состоянием.
+        if !key.starts_with("founder_name:")
+            || key != self.prefix
+            || !key.ends_with(&format!(":{revision}"))
+            || revision != self.state.revision.to_string()
+            || campaign_id != self.state.campaign.to_string()
+            || !self.check_selection()
+        {
+            return Err(STALE.into());
+        }
+        let result = self.commit(Command::RenameFounder(name));
+        self.open_page(Page::Home)?;
+        result?;
+        Ok(self.reply("home", Value::Null))
+    }
+
     pub(super) fn select_hero(&mut self, id: String, page: String) -> Result<Value, String> {
         if !matches!(
             self.page,
@@ -167,6 +199,9 @@ fn attach(state: &State, selected: HeroId, page: Page, reply: &mut Value) {
 
 #[cfg(test)]
 mod guests;
+
+#[cfg(test)]
+mod rename;
 
 #[cfg(test)]
 mod tests {

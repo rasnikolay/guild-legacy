@@ -118,6 +118,31 @@ struct Record {
     guards: BTreeMap<HeroId, Value>,
 }
 impl Memory {
+    // Залы хранят готовые подписи на время сеанса. Подменяем только имя
+    // основателя в подтверждённых снимках, не пересчитывая факты боя.
+    pub(in crate::session) fn rename_founder(&mut self, name: &str) {
+        let id = guild_systems::campaign::FOUNDER.get().to_string();
+        for record in self.confirmed.values_mut() {
+            for room in [
+                &mut record.last,
+                &mut record.watched,
+                &mut record.terminal,
+                &mut record.action_room,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if let Some(founder) = room
+                    .get_mut("members")
+                    .and_then(Value::as_array_mut)
+                    .and_then(|rows| rows.iter_mut().find(|row| row["hero_id"] == id))
+                {
+                    founder["name"] = name.into();
+                }
+            }
+        }
+    }
+
     pub(in crate::session) fn confirmed_plan(
         &self,
         s: &State,
