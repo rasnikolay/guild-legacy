@@ -13,6 +13,9 @@ var _preferences := preload("res://studio/window_preferences.gd").new()
 var _settings := preload("res://studio/settings.gd").new()
 const Lands := preload("res://studio/lands/lands.gd")
 var _lands: Lands
+const Construction := preload("res://studio/construction/construction.gd")
+var _construction: Construction
+var _construction_return := {}
 const Tavern := preload("res://studio/tavern/tavern.gd")
 var _tavern: Tavern
 const FounderName := preload("res://studio/founder_name.gd")
@@ -30,6 +33,9 @@ var _quit_after_save := false
 var _exit_saved := false
 var _after_settle := {}
 var _refreshing_page := ""
+const Collections := preload("res://studio/collections/journal.gd")
+var _collections: Collections
+var _collection_source := {}
 var _live_dirty := false
 var _report_id := ""
 var _journal_bookmark := {}
@@ -120,6 +126,12 @@ func _ready() -> void:
 	add_child(_lands)
 	_lands.requested.connect(_send)
 	_lands.closed.connect(_lands_closed)
+	_construction = Construction.new()
+	add_child(_construction)
+	_construction.requested.connect(_send)
+	_construction.closed.connect(_construction_closed)
+	_construction.land_requested.connect(_construction_land)
+	$Home.construction_due.connect(_read_works)
 	_tavern = Tavern.new()
 	add_child(_tavern)
 	_tavern.requested.connect(_send)
@@ -137,6 +149,8 @@ func _ready() -> void:
 	$Home.heroes.requested.connect(_send)
 	$Home.requested.connect(_navigate)
 	$Chapters.requested.connect(_send)
+	$Chapters.collection_requested.connect(_open_collections)
+	$Gear.collection_requested.connect(_open_collections)
 	$Chapters.place_changed.connect(_chapter_place)
 	$Home.chapter_requested.connect(_chapter_map)
 	$Home.lesson_requested.connect(_lesson_requested)
@@ -236,8 +250,33 @@ func _open_lands(index: int) -> void:
 
 
 func _lands_closed() -> void:
+	var origin := _construction_return
+	_construction_return = {}
+	if not origin.is_empty() and origin.campaign == snapshot.get("campaign_id"):
+		$Ambience.set_place("home")
+		_construction.open(origin.work)
+		return
 	_show_page("home", {"ok":true, "home":snapshot, "view":null})
 	$Home._ledger.lands.grab_focus.call_deferred()
+
+
+func _construction_land(plot: int, work: int) -> void:
+	_construction_return = {"campaign":snapshot.campaign_id, "work":work}
+	$Ambience.set_place("lands")
+	_lands.open(plot)
+
+
+func _construction_closed() -> void:
+	_show_page("home", {"ok":true, "home":snapshot, "view":null})
+
+
+func _read_works() -> void:
+	if page != "home" or not $Home.visible or not pending.is_empty() or _closing or _quit_after_save \
+			or _settings_origin != null or _rename != null or snapshot.get("storage_hold", false) \
+			or snapshot.get("away_pending", false):
+		return
+	_refreshing_page = "home"
+	_send({"op":"lands"})
 
 
 func _tavern_closed() -> void:
@@ -258,6 +297,9 @@ func _open_rename() -> void:
 
 
 func _reset_home_views() -> void:
+	_construction_return = {}
+	if _construction != null:
+		_construction.reset()
 	if _rename != null:
 		_rename.finish()
 	if _lands != null:
@@ -373,11 +415,31 @@ func _physics_process(_delta: float) -> void:
 		$Fight.apply_live(frame.data)
 
 
+func _open_collections(source: Button) -> void:
+	if _collections != null or _closing or page not in ["gear","chapters"]: return
+	if pending not in ["","settle"] or not _after_settle.is_empty(): return
+	_collections = Collections.new()
+	_collections.closed.connect(func(): _collections = null)
+	_collections.source_requested.connect(_visit_collection_source)
+	_collections.inspect(_screens[page],source)
+
+
+func _visit_collection_source(stage: int, code: int) -> void:
+	if _collections == null or _closing or pending not in ["","settle"] or not _after_settle.is_empty(): return
+	_collection_source = {"stage":stage,"code":code}
+	_collections.close()
+	_send({"op":"chapters"})
+
+
 func _settled(answer: Dictionary) -> void:
 	if not answer.get("ok", false) or answer.get("page") != "run_ack" or not answer.get("home") is Dictionary:
 		_blocked(answer.get("error", "Не удалось сохранить итог зала."))
 		return
+	if _collections != null: _collections.needs_read = true
 	var waiting_shift: bool = page == "home" and not _shift.is_empty() and _after_settle.get("op") == "map"
+	var stale_exchange: bool = page == "map" and _after_settle.get("op") == "confirm" \
+		and snapshot.get("revision") != answer.home.get("revision") \
+		and $Map.confirming_exchange(_after_settle.get("key",""))
 	var before := snapshot
 	if waiting_shift:
 		_shift = Reports.refreshed_shift(snapshot,answer.home,_shift)
@@ -393,7 +455,10 @@ func _settled(answer: Dictionary) -> void:
 				_after_settle = {}
 			if _rename != null:
 				$Home.set_busy(false)
-		if _tavern != null and _tavern.visible:
+		if _construction != null and _construction.visible:
+			if _construction.sync_after_run(snapshot) and _after_settle.get("op") == "land":
+				_after_settle = {}
+		elif _tavern != null and _tavern.visible:
 			if _tavern.refresh_live(snapshot) and _after_settle.get("op") == "land":
 				_after_settle = {}
 		elif _lands != null and _lands.visible:
@@ -469,6 +534,9 @@ func _settled(answer: Dictionary) -> void:
 		if page == "map" and queued.op in ["opening","teams_preview"] and $Map._stale and $Map._party.teams.visible:
 			$Map.show_error("Зал завершён. Проверьте оба отряда и цели заново.")
 			return
+		if stale_exchange:
+			$Map.show_error("Обмен отменён. Вернитесь на карту и заново сравните вещи в отряде.")
+			return
 		if page == "map" and queued.op == "confirm" and $Map.confirming_teams():
 			$Map.show_error("Зал завершён. Вернитесь к отряду и проверьте оба состава заново.")
 			return
@@ -528,6 +596,10 @@ func _process(delta: float) -> void:
 		$Outdoors.advance(delta)
 		$Ambience.set_rain($Outdoors.rainfall())
 	if pending.is_empty():
+		# Сначала обработать возврат отряда и обновить вещи, затем перечитать опись.
+		if _collections != null and _collections.needs_read:
+			_collections.needs_read = false
+			_send({"op":"collection_journal"})
 		return
 	if _covering and _fade.is_running():
 		return
@@ -607,7 +679,8 @@ func _process(delta: float) -> void:
 		$Home.message("Восстанавливаем походы после ошибки записи…")
 		_send({"op":"catch_up"})
 		return
-	if op == "opening" and not _inspection.is_empty():
+	if op == "chapters" and not ok: _collection_source = {}
+	if op == "collection_journal" or (op == "opening" and not _inspection.is_empty()):
 		var request := _inspection
 		var queued := _after_inspection
 		_inspection = {}
@@ -618,6 +691,8 @@ func _process(delta: float) -> void:
 			var after_preview := _leaving
 			_leaving = ""
 			_navigate(after_preview)
+		elif op == "collection_journal":
+			if _collections != null: _collections.receive(answer)
 		elif page == "map":
 			$Map.inspected_opening(request,answer.view if ok and answer.get("page") == "opening" else {})
 		return
@@ -677,6 +752,12 @@ func _process(delta: float) -> void:
 	if op in ["lands", "land"]:
 		if answer.get("home") is Dictionary:
 			snapshot = answer.home
+		if refreshing_page == "home" and ok and answer.get("page") == "home":
+			_present_home(snapshot, false)
+			$Home.refresh_live(snapshot, muted)
+			return
+		if _construction != null and _construction.visible and _construction.receive(answer):
+			return
 		if _tavern != null and _tavern.visible and _tavern.receive(answer):
 			return
 		if _lands.receive(answer):
@@ -1197,7 +1278,7 @@ func _can_request_party() -> bool:
 
 
 func _send(request: Dictionary) -> void:
-	if pending == "opening" and not _inspection.is_empty():
+	if pending == "collection_journal" or (pending == "opening" and not _inspection.is_empty()):
 		if _after_inspection.is_empty():
 			_after_inspection = request.duplicate(true)
 		return
@@ -1436,6 +1517,10 @@ func _map_metal(address: Dictionary) -> void:
 
 
 func _navigate(op: String) -> void:
+	if op == "construction":
+		if _enter_from_home("home"):
+			_construction.open($Home._entrances.site.index)
+		return
 	if op == "tavern":
 		if _enter_from_home("tavern"):
 			_tavern.open(snapshot)
@@ -2200,6 +2285,9 @@ func _present_home(data: Dictionary, reset: bool) -> void:
 
 
 func _show_page(next: String, answer: Dictionary, reset := false) -> void:
+	if _collections != null: _collections.close()
+	var collection_target := _collection_source
+	_collection_source = {}
 	_reset_home_views()
 	var former := page
 	if reset:
@@ -2391,7 +2479,11 @@ func _show_page(next: String, answer: Dictionary, reset := false) -> void:
 	$Ambience.set_paused(false)
 	match page:
 		"chapters":
+			if not collection_target.is_empty():
+				$Chapters.gear_origin = {}
+				$Chapters.party_origin = {}
 			$Chapters.present(answer.view,snapshot)
+			if not collection_target.is_empty(): $Chapters.collection_source(collection_target.stage,collection_target.code)
 		"home":
 			if answer.has("yard_line"):
 				$Home.present(snapshot,muted,true,answer.yard_line)
@@ -2848,6 +2940,7 @@ func _battle_failed(text: String) -> void:
 
 
 func _blocked(text: String) -> void:
+	if _collections != null: _collections.close()
 	_land_copy = {}
 	_reset_home_views()
 	$Ambience.set_place("home")

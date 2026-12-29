@@ -102,7 +102,7 @@ fn две_копии_одного_кольца_не_должны_считать�
 #[test]
 fn части_должны_выпадать_только_на_целевых_повторах_второй_и_третьей_глав() {
     let mut parts = Vec::new();
-    for n in 1..=END {
+    for n in 1..=3 * LENGTH {
         for (i, row) in stage(n).drops().enumerate() {
             if let Some(part) = row.source.part() {
                 assert_eq!(
@@ -110,7 +110,11 @@ fn части_должны_выпадать_только_на_целевых_п�
                     (
                         usize::from(stage(n).boss()),
                         0,
-                        if matches!(n, 85 | 95 | 105) { 20 } else { 30 }
+                        if matches!(n, 85 | 95 | 105 | 115) {
+                            20
+                        } else {
+                            30
+                        }
                     )
                 );
                 assert_eq!(part.stage(), n);
@@ -306,7 +310,7 @@ fn подсказка_должна_совпасть_с_действующим_б
             assert_eq!(i.pair_bonus(), Some(bonus));
         }
     }
-    assert_eq!(Part(5).pair_bonus(), None);
+    assert_eq!(Part(5).threshold_bonus(5), None);
 }
 
 #[test]
@@ -359,25 +363,54 @@ fn заточка_не_должна_изменить_состав_пары() {
 }
 
 #[test]
-fn допуск_должен_совпасть_с_восемью_кодами_без_старших_частей() {
-    assert_eq!(active_mask(), 0x0f0f);
+fn допуск_должен_совпасть_со_всеми_строками_каталога() {
+    assert_eq!(active_mask(), 0xffff_ffff_ffff);
     assert_eq!(Part::new(0), None);
     assert_eq!(Part::new(49), None);
-    for code in 1..=48 {
-        let part = Part::new(code).unwrap();
-        let issued = matches!(code, 1..=4 | 9..=12);
-        assert_eq!(part.spec().is_some(), issued);
-        assert_eq!(part.threshold_bonus(4).is_some(), issued);
-        assert_eq!(part.threshold_bonus(6), None);
+    let mut seen = 0;
+    for n in 1..=END {
+        for row in stage(n).drops() {
+            let Some(part) = row.source.part() else {
+                continue;
+            };
+            assert_eq!(part.stage(), n);
+            assert_eq!(seen & part.bit(), 0);
+            seen |= part.bit();
+            assert!(part.accepts(row.spec));
+            assert!(
+                part.slot() == row.spec.def.slot()
+                    || part.slot().is_ring() && row.spec.def == ItemDef::Ring
+            );
+            assert_eq!(part.active_family().count(), 8);
+            assert_eq!(
+                part.thresholds().map(|(n, _)| n).collect::<Vec<_>>(),
+                [2, 4, 6, 8]
+            );
+        }
     }
-    assert_eq!(
-        Part(3).active_family().map(Part::code).collect::<Vec<_>>(),
-        [1, 2, 3, 4]
-    );
-    assert_eq!(
-        Part(12).active_family().map(Part::code).collect::<Vec<_>>(),
-        [9, 10, 11, 12]
-    );
+    assert_eq!(seen, active_mask());
+}
+
+#[test]
+fn полные_семьи_должны_суммировать_все_четыре_порога_один_раз() {
+    let full = Summary::from_parts(active().chain(active()));
+    for (family, group, single, health) in [
+        (1, 3, 18, 6),
+        (2, 2, 7, 16),
+        (3, 16, 2, 7),
+        (4, 6, 3, 16),
+        (5, 16, 6, 3),
+        (6, 4, 16, 5),
+    ] {
+        assert_eq!(
+            full.family_bonus(family),
+            Bonus {
+                group,
+                single,
+                health
+            }
+        );
+    }
 }
 
 #[test]
@@ -526,14 +559,19 @@ fn маска_без_живых_экземпляров_не_должна_раз�
     // В каждом случае требуем ровно один ID, чтобы исключить отказ по числу вещей.
     for bit in 0..64 {
         let mut bag = s.inventory.clone();
-        let allowed = matches!(bit, 0..=3 | 8..=11);
+        let allowed = bit < 48;
         assert_eq!(bag.restore_first_part(id, 1_u64 << bit).is_ok(), allowed);
+        if allowed {
+            let mut state = s.clone();
+            state.inventory = bag;
+            assert!(state.validate().is_err(), "На этапе ещё не было повторов");
+        }
     }
 }
 
 #[test]
 fn сумма_одной_семьи_должна_включать_только_её_достигнутые_пороги() {
-    let both = Summary::from_parts(active());
+    let both = Summary::from_parts(active().filter(|p| p.stage() <= 3 * LENGTH));
     assert_eq!(
         both.family_bonus(1),
         Bonus {
@@ -556,4 +594,47 @@ fn сумма_одной_семьи_должна_включать_только_�
     let partial = Summary::from_parts([Part(1), Part(3), Part(4), Part(10)].into_iter());
     assert_eq!(partial.family_bonus(1), Part(4).pair_bonus().unwrap());
     assert_eq!(partial.family_bonus(2), Bonus::default());
+}
+
+#[test]
+fn прежняя_выдача_115_должна_остаться_допустимой_после_разбора_и_новой_находки() {
+    // Кампания 1, билет 20 в победе 2. Старая таблица давала часть.
+    let mut s = unlock_forge(cleared(115));
+    let source = stage(115);
+    let row = source.drops().next().unwrap();
+    let now = s.earn_road_with_loot(source).unwrap();
+    assert_eq!(now.win, 2);
+    assert!(now.items.is_empty());
+    let old = s.inventory.issue_from(row.spec, row.source).unwrap();
+    s.finish_road_change().unwrap();
+    let review = Review::new(&s, &[old.id]).unwrap();
+    s = s
+        .apply(s.revision, Command::Salvage(Box::new(review)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(s.inventory.found_parts(), Part(12).bit());
+    // В победе 5 выпал билет 26. Только прежняя таблица его принимала.
+    for win in 3..=6 {
+        let grant = s.earn_road_with_loot(source).unwrap();
+        assert_eq!(grant.win, win);
+        assert!(grant.items.is_empty());
+    }
+    let next = s.earn_road_with_loot(source).unwrap();
+    assert_eq!(next.win, 7);
+    assert_eq!(next.items.len(), 1);
+    assert_eq!(next.items[0].source, old.source);
+    assert_ne!(next.items[0].id, old.id);
+    assert_eq!(s.inventory.first_part(), Some(old.id));
+    s.finish_road_change().unwrap();
+}
+
+#[test]
+fn вторая_копия_115_не_должна_опираться_на_один_старый_бросок() {
+    let mut s = cleared(115);
+    s.earn_road(stage(115)).unwrap();
+    let row = stage(115).drops().next().unwrap();
+    s.inventory.issue_from(row.spec, row.source).unwrap();
+    s.finish_road_change().unwrap();
+    s.inventory.issue_from(row.spec, row.source).unwrap();
+    assert!(s.validate().is_err());
 }

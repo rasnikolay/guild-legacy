@@ -113,7 +113,7 @@ impl Part {
     /// и проверку видимости этапа на стороне карты.
     pub fn mate(self) -> Option<Self> {
         self.active_family()
-            .find(|p| self.index() <= 2 && p.index() <= 2 && *p != self)
+            .find(|p| p.stage() <= 80 && self.stage() <= 80 && *p != self)
     }
 
     /// Только введённые в игру части этого семейства, включая текущую.
@@ -134,51 +134,69 @@ impl Part {
 
     /// Только прибавка порога, без эффектов меньших порогов.
     pub fn threshold_bonus(self, threshold: u8) -> Option<Bonus> {
-        self.spec()?;
         bonus(self.family(), threshold)
     }
 
     /// Разрешённое при переносе описание, независимо от будущей таблицы.
     /// Сравниваем и сам вид, чтобы начальный клинок не стал частью.
-    pub(crate) fn spec(self) -> Option<ItemSpec> {
-        let (_, def, base) = ACTIVE.into_iter().find(|&(part, _, _)| part == self)?;
-        Some(ItemSpec {
+    pub(crate) fn spec(self) -> ItemSpec {
+        let def = match self.slot() {
+            Slot::Blade => ItemDef::Blade,
+            Slot::Chest => ItemDef::Chest,
+            Slot::Gloves => ItemDef::Gloves,
+            Slot::Boots => ItemDef::Boots,
+            Slot::Helm => ItemDef::Helm,
+            Slot::Belt => ItemDef::Belt,
+            Slot::Cloak => ItemDef::Cloak,
+            Slot::Amulet => ItemDef::Amulet,
+            Slot::Offhand => ItemDef::Offhand,
+            Slot::Bracers => ItemDef::Bracers,
+            Slot::Shoulders => ItemDef::Shoulders,
+            Slot::Brooch => ItemDef::Brooch,
+            Slot::Ring1 | Slot::Ring2 => ItemDef::Ring,
+            Slot::Seal => ItemDef::Seal,
+            Slot::Relic => ItemDef::Relic,
+        };
+        use ItemDef::*;
+        let base = match self.code() {
+            // Описания уже выданных частей II и III неизменны.
+            1 | 2 | 9 | 10 | 12 => 1,
+            3 => 7,
+            4 | 11 => 4,
+            _ => match def {
+                Blade => 8,
+                Chest | Gloves | Boots => 6,
+                Ring | Seal | Relic => 3,
+                _ => 2,
+            },
+        };
+        ItemSpec {
             def,
             base,
-            quality: Quality::Green,
+            quality: if self.stage() <= 160 {
+                Quality::Green
+            } else {
+                Quality::Blue
+            },
             property: None,
-        })
+        }
     }
 
     pub(crate) fn accepts(self, spec: ItemSpec) -> bool {
-        self.spec() == Some(spec)
+        self.spec() == spec
     }
 }
 
-const ACTIVE: [(Part, ItemDef, u32); 8] = {
-    use ItemDef::*;
-    [
-        (Part(1), Offhand, 1),
-        (Part(2), Bracers, 1),
-        (Part(3), Blade, 7),
-        (Part(4), Gloves, 4),
-        (Part(9), Shoulders, 1),
-        (Part(10), Brooch, 1),
-        (Part(11), Chest, 4),
-        (Part(12), Helm, 1),
-    ]
-};
-
 fn active() -> impl Iterator<Item = Part> {
-    ACTIVE.into_iter().map(|(part, _, _)| part)
+    (1..=48).map(Part)
 }
 
 pub(crate) fn active_mask() -> u64 {
-    active().fold(0, |mask, part| mask | part.bit())
+    (1_u64 << 48) - 1
 }
 
-pub(crate) fn part_at(stage: u8) -> Option<Part> {
-    active().find(|p| p.stage() == stage)
+pub(crate) fn parts_at(stage: u8) -> impl Iterator<Item = Part> {
+    active().filter(move |p| p.stage() == stage)
 }
 
 // Разобранная часть остаётся открытой. Могло сохраниться меньше экземпляров,
@@ -208,7 +226,7 @@ pub(crate) fn validate(state: &State) -> Result<(), &'static str> {
         let live = copies[usize::from(part.code() - 1)];
         // Удалённый первый ID требует хотя бы одного броска сверх живых
         // экземпляров. Его точный код после разбора не сохраняется.
-        let draws = stage.part_draws(state.campaign, wins, live + 1);
+        let draws = stage.part_draws(part, state.campaign, wins, live + 1);
         first_accounted |= draws > live;
         if draws < live.max(1) {
             return Err("Для части комплекта не хватает повторных побед.");
@@ -227,19 +245,26 @@ pub struct Bonus {
     pub health: u32,
 }
 
-// Каждая строка задаёт только прибавку нового порога. Сохраняем
-// действующие пары II, для четырёх частей берём design/balance/set-effects.js.
+// Прибавки по группе, по единственной цели и к здоровью за 2, 4, 6, 8
+// разных частей. Пороги из design/balance/set-effects.js, первая пара
+// сохраняет принятые в Studio +5 к обычному урону.
+const EFFECTS: [[(u32, u32, u32); 4]; 6] = [
+    [(0, 5, 0), (0, 0, 4), (0, 5, 2), (3, 8, 0)],
+    [(0, 0, 3), (0, 4, 0), (2, 0, 5), (0, 3, 8)],
+    [(3, 0, 0), (0, 0, 4), (5, 2, 0), (8, 0, 3)],
+    [(0, 0, 3), (4, 0, 0), (0, 3, 4), (2, 0, 9)],
+    [(3, 0, 0), (0, 4, 0), (4, 0, 3), (9, 2, 0)],
+    [(0, 3, 0), (4, 0, 0), (0, 4, 3), (0, 9, 2)],
+];
+
 fn bonus(family: u8, threshold: u8) -> Option<Bonus> {
-    let (single, health) = match (family, threshold) {
-        (1, 2) => (5, 0),
-        (1, 4) => (0, 4),
-        (2, 2) => (0, 3),
-        (2, 4) => (4, 0),
-        _ => return None,
-    };
+    if !matches!(threshold, 2 | 4 | 6 | 8) {
+        return None;
+    }
+    let (group, single, health) = EFFECTS[usize::from(family - 1)][usize::from(threshold / 2 - 1)];
     Some(Bonus {
         single,
-        group: 0,
+        group,
         health,
     })
 }

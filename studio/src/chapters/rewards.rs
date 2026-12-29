@@ -1,6 +1,6 @@
 //! Таблица рубежа одна для карты и выдачи. Повтор проверяет каждую строку отдельно.
 use super::{INVALID, Stage};
-use crate::collections::part_at;
+use crate::collections::{Part, parts_at};
 use crate::inventory::{Inventory, IssuedItem, ItemDef, ItemSpec, Property, Quality, Source};
 use std::num::NonZeroU128;
 
@@ -22,6 +22,8 @@ enum Line {
     Spare = 2,
     Other = 3,
     Collection = 4,
+    OddPart = 5,
+    EvenPart = 6,
 }
 
 #[derive(Clone, Copy)]
@@ -36,7 +38,7 @@ pub struct Drop {
 impl Stage {
     pub fn drops(self) -> impl Iterator<Item = Drop> {
         let milestone = self.boss().then(|| table(self)).into_iter().flatten();
-        milestone.chain(collection_row(self))
+        milestone.chain(collection_rows(self))
     }
 }
 
@@ -46,24 +48,33 @@ const SPARE_PCT: u8 = 30;
 
 fn collection_pct(stage: Stage) -> Option<u8> {
     match stage.number() {
-        85 | 95 | 105 => Some(20),
-        115 => Some(30),
+        85 | 95 | 105 | 115 => Some(20),
+        136 | 144 | 163 | 166 | 169 | 181 | 184 | 187 | 191 | 193 | 196 | 199 => Some(8),
+        128 | 152 | 158 | 172 | 175 | 178 | 195 | 198 => Some(10),
         _ => None,
     }
 }
 
-// Отдельная вылазка III. Не меняет обычные рубежи, первую награду
-// и счётчик повторов, в том числе у старых кампаний.
-fn collection_row(stage: Stage) -> Option<Drop> {
-    let repeat_pct = collection_pct(stage)?;
-    let part = part_at(stage.number())?;
-    Some(Drop {
-        line: Line::Collection,
-        source: Source::Collection(part.code()),
-        spec: part.spec()?,
-        first_pct: 0,
-        repeat_pct,
-    })
+// III сохраняет ключ 4. В IV–V у каждой пары с одного этапа первая
+// часть имеет нечётный код, вторая чётный. Порядок обхода не меняет ключ.
+fn collection_rows(stage: Stage) -> impl Iterator<Item = Drop> {
+    collection_pct(stage)
+        .into_iter()
+        .flat_map(move |repeat_pct| {
+            parts_at(stage.number()).map(move |part| Drop {
+                line: if stage.chapter() == 3 {
+                    Line::Collection
+                } else if part.code().is_multiple_of(2) {
+                    Line::EvenPart
+                } else {
+                    Line::OddPart
+                },
+                source: Source::Collection(part.code()),
+                spec: part.spec(),
+                first_pct: 0,
+                repeat_pct,
+            })
+        })
 }
 
 // Только третья строка. Условия и база принадлежат описанию вещи с момента
@@ -143,7 +154,8 @@ fn table(stage: Stage) -> [Drop; 3] {
         },
         Drop {
             line: Line::Spare,
-            source: part_at(stage.number())
+            source: parts_at(stage.number())
+                .next()
                 .map_or(Source::Route, |part| Source::Collection(part.code())),
             spec: side(main),
             first_pct: 0,
@@ -192,17 +204,25 @@ impl Stage {
     // Граница для уже выданных экземпляров. Фиксируем ключ и шанс версии
     // выдачи, независимо от будущей таблицы. Старый профиль мог получить
     // обычные вещи за любой префикс побед, поэтому проверяем только минимум.
-    pub(crate) fn part_draws(self, campaign: NonZeroU128, wins: u32, limit: usize) -> usize {
-        let (line, pct) = if self.chapter() == 2 {
-            (Line::Spare, SPARE_PCT)
-        } else if let Some(pct) = collection_pct(self) {
-            (Line::Collection, pct)
-        } else {
+    pub(crate) fn part_draws(
+        self,
+        part: Part,
+        campaign: NonZeroU128,
+        wins: u32,
+        limit: usize,
+    ) -> usize {
+        let Some(mut row) = self.drops().find(|row| row.source.part() == Some(part)) else {
             return 0;
         };
+        // v8 до расширения каталога допускала на 115 билеты 20…29.
+        // В записи нет версии отдельного броска. Верхняя граница истории
+        // сохраняет прежний шанс, новые победы всегда используют drops().
+        if self.number() == 115 && part.code() == 12 {
+            row.repeat_pct = 30;
+        }
         (2..=wins)
             .rev()
-            .filter(|&win| repeat_awarded(campaign, self, win, line, pct))
+            .filter(|&win| row.awarded(campaign, self, win))
             .take(limit)
             .count()
     }

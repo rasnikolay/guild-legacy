@@ -26,6 +26,8 @@ var _rules_button: Button
 var _sorting: Dictionary = {}
 var _hold_notice := ""
 var _stage := Control.new()
+var _layout := preload("res://r02/bag/layout.gd").new()
+var _panel := Panel.new()
 var _search := LineEdit.new()
 var _slot := OptionButton.new()
 var _quality := OptionButton.new()
@@ -110,18 +112,9 @@ var _return_id := ""
 var _keep_quality := ""
 
 
-func _fit_stage() -> void:
-	if not is_inside_tree() or size.x <= 0 or size.y <= 0: return
-	# Фиксированная панель центрируется в доступной области склада.
-	var ratio := size / _stage.size
-	_stage.scale = Vector2.ONE * minf(1.0, minf(ratio.x, ratio.y))
-	# С учётом keep сохраняем цель от 40 пикселей в пределах шапки.
-	var pixels := get_viewport().get_final_transform().get_scale() * _stage.scale
-	# На узком экране панель уменьшается вместе со складом. Подробности
-	# можно прокручивать, поэтому сохраняем читаемый размер основного текста.
-	_details.add_theme_font_size_override("normal_font_size",clampi(roundi(15.0 / maxf(pixels.x,0.1)),17,23))
-	var height := _back.size.y * minf(pixels.x, pixels.y)
-	_back.scale = Vector2.ONE * clampf(40.0 / maxf(height, 1.0), 1.0, 1.6)
+func _process(_delta: float) -> void:
+	if is_visible_in_tree():
+		_layout.update()
 
 
 func _ready() -> void:
@@ -153,9 +146,6 @@ func _ready() -> void:
 	_balance.mouse_filter = MOUSE_FILTER_PASS
 	_back = _button(_stage, Rect2(36, 20, 48, 44), "Назад   Esc", _leave, "back")
 	_back.pivot_offset = _back.size * Vector2(0.75, 0.5)
-	resized.connect(_fit_stage)
-	get_viewport().size_changed.connect(_fit_stage)
-	_fit_stage()
 	_place(_stage, _filters, Rect2(36, 84, 1208, 46))
 	_filters.add_theme_constant_override("separation", 12)
 	_search.placeholder_text = "Название, № или свойство"
@@ -190,27 +180,26 @@ func _ready() -> void:
 	_scroll.add_child(_list)
 	_list.size_flags_horizontal = SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", 5)
-	var panel := Panel.new()
-	panel.add_theme_stylebox_override("panel", _box(Color("172d36"), Color("48636b")))
-	_place(_stage, panel, Rect2(830, 150, 414, 392))
-	_place(panel, _goal_art, Rect2(18, 14, 378, 146))
-	_place(panel, _details, Rect2(18, 14, 378, 300))
+	_panel.add_theme_stylebox_override("panel", _box(Color("172d36"), Color("48636b")))
+	_place(_stage, _panel, Rect2(830, 150, 414, 392))
+	_place(_panel, _goal_art, Rect2(18, 14, 378, 146))
+	_place(_panel, _details, Rect2(18, 14, 378, 300))
 	_details.add_theme_color_override("default_color", LIGHT)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_details.focus_mode = FOCUS_ALL
 	_details.accessibility_name = "Свойства выбранной вещи"
-	_estimate = _label(panel, Rect2(18, 194, 378, 74), 17, GOLD)
+	_estimate = _label(_panel, Rect2(18, 194, 378, 74), 17, GOLD)
 	_estimate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_estimate.mouse_filter = MOUSE_FILTER_PASS
-	_place(panel, _links, Rect2(18, 272, 378, 44))
+	_place(_panel, _links, Rect2(18, 272, 378, 44))
 	_links.get_popup().id_pressed.connect(_inspect_link)
 	_links.hide()
-	_forge = _button(panel, Rect2(18, 322, 378, 52), "В кузницу", _open_forge, "primary")
-	_narrow = _button(panel, Rect2(18, 322, 378, 52), "", _check_goal, "primary")
+	_forge = _button(_panel, Rect2(18, 322, 378, 52), "В кузницу", _open_forge, "primary")
+	_narrow = _button(_panel, Rect2(18, 322, 378, 52), "", _check_goal, "primary")
 	_narrow.hide()
-	_gear = _button(panel, Rect2(18,322,120,52), "Сравнить", _open_gear)
+	_gear = _button(_panel, Rect2(18,322,120,52), "Сравнить", _open_gear)
 	_gear.hide()
-	_pin = _button(panel, Rect2(212, 322, 184, 52), "Закрепить", _toggle_pin)
+	_pin = _button(_panel, Rect2(212, 322, 184, 52), "Закрепить", _toggle_pin)
 	_pin.hide()
 	_prev = _button(_stage, Rect2(36, 556, 58, 44), "‹", _turn.bind(-1))
 	_page_label = _label(_stage, Rect2(108, 556, 242, 42), 17, SOFT)
@@ -243,6 +232,7 @@ func _ready() -> void:
 	_review = _button(_stage, Rect2(830, 612, 414, 52), "Проверить выбор", _review_selection, "primary")
 	_message = _label(_stage, Rect2(36, 668, 1208, 48), 17, SOFT)
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_layout.attach(self)
 
 
 func _place(parent: Control, child: Control, area: Rect2) -> void:
@@ -435,9 +425,9 @@ func refresh_live(home: Dictionary, view: Dictionary) -> void:
 					focus = line.get_child(1)
 					break
 	if saved.interrupted:
-		_message.text = "Отряд вернулся. Действие отменено. Проверьте вещь и цену заново."
+		_message.text = "Склад обновился. Действие отменено. Проверьте вещь и цену заново."
 	elif not same:
-		_message.text = "Отряд вернулся. Прежняя вещь недоступна с этим фильтром."
+		_message.text = "Склад обновился. Прежняя вещь недоступна с этим фильтром."
 	elif is_instance_valid(focus) and focus.is_visible_in_tree() and not (focus is BaseButton and focus.disabled):
 		focus.grab_focus()
 	var row := get_viewport().gui_get_focus_owner()
@@ -458,7 +448,12 @@ func income_changed(home: Dictionary) -> void:
 	if home.has("gold") and home.has("metal"):
 		_wallet(str(home.gold), str(home.metal))
 		if _rows.has(_selected):
-			_show_estimate(_rows[_selected])
+			if _layout.compact:
+				var scroll := _details.get_v_scroll_bar().value
+				_inspect(_selected)
+				_details.get_v_scroll_bar().set_deferred("value", scroll)
+			else:
+				_show_estimate(_rows[_selected])
 	if _list_source.is_empty() or _source < 0 or _pending or not _offer.is_empty() or _picking:
 		return
 	var current := Series.current_report(_list_source, home)
@@ -970,6 +965,7 @@ func _turn(step: int) -> void:
 
 
 func _draw_page() -> void:
+	_layout.clear_scroll()
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
@@ -1021,6 +1017,7 @@ func _add_row(row: Dictionary) -> void:
 	var color := Color.from_string(row.color, LIGHT)
 	var title := _label(inspect, Rect2(50, 0, 358, 22), 17, color)
 	var power := _label(inspect, Rect2(412, 0, 124, 22), 16, LIGHT)
+	title.name = "Title"
 	power.name = "Stat"
 	power.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	power.text = row.stat
@@ -1031,6 +1028,7 @@ func _add_row(row: Dictionary) -> void:
 	if row["new"] and tag.is_empty():
 		title.text += " · Новая"
 	var caption := _label(inspect, Rect2(50, 22, 486, 22), 16, SOFT)
+	caption.name = "Caption"
 	var status: String = reason if not row.can_salvage else "Металл +%d" % int(row.metal)
 	if not protection.is_empty():
 		status = Art.set_protection(row, true)
@@ -1074,6 +1072,10 @@ func _add_row(row: Dictionary) -> void:
 	var action := line.get_child(1) as BaseButton
 	if action != null:
 		action.focus_entered.connect(_inspect.bind(row.id))
+	caption.set_meta("full", caption.text)
+	caption.set_meta("short", caption.text if _can_narrow() else (
+		owner if not row.owner.is_empty() else row.quality + " · На складе"))
+	_layout.row(line)
 
 
 func _icon(button: Button, row: Dictionary) -> void:
@@ -1089,6 +1091,7 @@ func _wallet(gold: String, metal: String) -> void:
 	_metal = metal
 	_balance.text = ("Золото  %s     ·     " % gold if not gold.is_empty() else "") + "Металл  " + metal
 	_balance.tooltip_text = _balance.text
+	_layout.balance()
 
 
 func _show_estimate(row: Dictionary) -> void:
@@ -1156,6 +1159,7 @@ func _inspect(id: String) -> void:
 	_details.clear()
 	_gear_actions()
 	if id.is_empty():
+		_layout.card()
 		_details.add_text("Нет вещей по этому фильтру. Измените поиск или выберите «Все вещи».")
 		return
 	var row: Dictionary = _rows[id]
@@ -1214,6 +1218,12 @@ func _inspect(id: String) -> void:
 			for stat in part.comparison:
 				_details.add_text("%s\n%s → %s  (%s)\n" % [stat.label, stat.before, stat.after, stat.delta])
 	_show_estimate(row)
+	if _layout.compact and _estimate.visible:
+		_estimate.hide()
+		_details.push_color(GOLD)
+		_details.add_text("\n" + _estimate.text)
+		_details.pop()
+	_layout.card()
 	_navigation()
 
 
@@ -1301,6 +1311,7 @@ func _summary() -> void:
 	_review.disabled = not reviewing and _chosen.is_empty()
 	_show_goal()
 	GuildUI.button(_review, "secondary" if _narrow.visible else "primary")
+	_layout.footer()
 	if reviewing:
 		_total.text = "К разбору   %d   ·   Металл +%d" % [int(_offer.count), int(_offer.metal)]
 		if _offer.has("keep"):
@@ -1322,7 +1333,7 @@ func _summary() -> void:
 			_review.text = "Пересчитать выбор" if left > 0 else "Нет выбранных вещей"
 			_review.disabled = left == 0
 			_message.text = "После пересчёта проверьте новую цену и подтвердите разбор отдельно."
-			if _manual.is_empty():
+			if _manual.is_empty() and not _layout.compact:
 				_review.size.x = 340
 				_review.position.x = 468
 		return

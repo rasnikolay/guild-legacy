@@ -151,7 +151,7 @@ fn новые_строки_должны_сохранить_ключ_и_числ�
         (85, 20, 4027),
         (95, 20, 4110),
         (105, 20, 4038),
-        (115, 30, 6157),
+        (115, 20, 4160),
     ] {
         let stage = Stage::new(n).unwrap();
         let mut rows = stage.drops();
@@ -168,5 +168,92 @@ fn новые_строки_должны_сохранить_ключ_и_числ�
             })
             .sum::<usize>();
         assert_eq!(count, expected);
+    }
+}
+
+#[test]
+fn парные_строки_должны_сохранить_свои_броски_и_допуск_при_переносе() {
+    // Кампании 1–1024. Считаем обе выдачи и число одновременных за 20 повторов.
+    for (n, chance, expected) in [
+        (128, 10, [2013, 1981, 180]),
+        (136, 8, [1663, 1722, 154]),
+        (144, 8, [1582, 1586, 124]),
+        (152, 10, [2114, 2013, 205]),
+        (158, 10, [2060, 2014, 213]),
+        (163, 8, [1674, 1713, 146]),
+        (166, 8, [1581, 1708, 135]),
+        (169, 8, [1609, 1637, 125]),
+        (172, 10, [2123, 1978, 213]),
+        (175, 10, [2019, 1993, 196]),
+        (178, 10, [2071, 2035, 213]),
+        (181, 8, [1676, 1693, 126]),
+        (184, 8, [1676, 1614, 151]),
+        (187, 8, [1648, 1648, 137]),
+        (191, 8, [1625, 1616, 135]),
+        (193, 8, [1561, 1651, 104]),
+        (195, 10, [2082, 2030, 207]),
+        (196, 8, [1632, 1575, 122]),
+        (198, 10, [2022, 2068, 203]),
+        (199, 8, [1688, 1660, 144]),
+    ] {
+        let stage = Stage::new(n).unwrap();
+        let mut rows = stage.drops();
+        let pair = [rows.next().unwrap(), rows.next().unwrap()];
+        assert!(rows.next().is_none());
+        assert_eq!(pair.map(|r| r.line as u8), [5, 6]);
+        for row in pair {
+            assert_eq!((row.first_pct, row.repeat_pct), (0, chance));
+            assert_eq!(
+                row.spec.quality,
+                if n <= 160 {
+                    Quality::Green
+                } else {
+                    Quality::Blue
+                }
+            );
+        }
+        let mut counts = [0; 3];
+        for id in 1..=1024 {
+            let campaign = NonZeroU128::new(id).unwrap();
+            let mut hits = [0; 2];
+            for win in 2..=21 {
+                let [a, b] = pair.map(|r| r.awarded(campaign, stage, win));
+                hits[0] += usize::from(a);
+                hits[1] += usize::from(b);
+                counts[2] += usize::from(a && b);
+            }
+            for (i, row) in pair.iter().enumerate() {
+                counts[i] += hits[i];
+                let part = row.source.part().unwrap();
+                assert_eq!(stage.part_draws(part, campaign, 21, 20), hits[i]);
+            }
+        }
+        assert_eq!(counts, expected, "Этап {n}");
+    }
+}
+
+#[test]
+fn прежний_шанс_должен_действовать_только_при_проверке_истории_115() {
+    for n in 85..=END {
+        let stage = Stage::new(n).unwrap();
+        for row in stage.drops() {
+            let Some(part) = row.source.part() else {
+                continue;
+            };
+            let history = if n == 115 { 30 } else { row.repeat_pct };
+            for id in 1..=1024 {
+                let campaign = NonZeroU128::new(id).unwrap();
+                // Одна повторная победа, нельзя объяснить лишнюю часть
+                // срабатыванием в другой победе или в соседней строке.
+                let allowed = repeat_awarded(campaign, stage, 2, row.line, history);
+                assert_eq!(stage.part_draws(part, campaign, 2, 1), usize::from(allowed));
+                if n == 115 {
+                    assert_eq!(
+                        row.awarded(campaign, stage, 2),
+                        repeat_awarded(campaign, stage, 2, Line::Collection, 20)
+                    );
+                }
+            }
+        }
     }
 }
