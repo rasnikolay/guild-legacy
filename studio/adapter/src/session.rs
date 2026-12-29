@@ -533,12 +533,22 @@ impl Session {
             Chapter { key, order } if self.chapter_key(&key) => self.chapter_order(order),
             ChapterGear { key, id } if self.chapter_key(&key) => self.chapter_gear(&id),
             CatchUp if self.page == Page::Home => self.catch_up(false),
-            Home if self.live.waiting() => self.catch_up(true),
             SelectHero { id, page } => self.select_hero(id, page),
             Home => {
-                self.checkpoint()?;
-                self.open_page(Page::Home)?;
-                Ok(self.reply("home", Value::Null))
+                // Только первый Home при запуске открывает кампанию.
+                // Возврат из меню и последующие расчёты не являются входом.
+                let opening = self.prefix.is_empty();
+                let reply = if self.live.waiting() {
+                    self.catch_up(true)?
+                } else {
+                    self.checkpoint()?;
+                    self.open_page(Page::Home)?;
+                    self.reply("home", Value::Null)
+                };
+                if opening {
+                    self.profiles.played(&self.state);
+                }
+                Ok(reply)
             }
             Saves if self.page == Page::Home => {
                 self.checkpoint()?;

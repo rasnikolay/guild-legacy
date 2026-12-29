@@ -4,7 +4,13 @@ use super::{
     DEMO, GENERATION, Legacy, Ordering, Page, Path, Request, STALE, Session, State, Store, Value,
     json, wire,
 };
-use crate::{library::Library, transfer};
+use crate::{
+    library::{
+        Library,
+        dates::{Dates, Event},
+    },
+    transfer,
+};
 use std::num::NonZeroU128;
 use std::sync::atomic::AtomicU64;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -73,7 +79,10 @@ impl Profiles {
             let initial = demo()?;
             // Два одновременных запуска могут оба увидеть пустой каталог.
             loaded = match store.initialize(&initial) {
-                Ok(()) => Ok(Some(initial)),
+                Ok(()) => {
+                    library.record_date(DEMO_ID, initial.campaign, Event::Created);
+                    Ok(Some(initial))
+                }
                 Err(_) => store.read(),
             };
         }
@@ -103,6 +112,11 @@ impl Profiles {
         self.rows.clear();
         self.preview = None;
         self.continuation = None;
+    }
+
+    pub(super) fn played(&self, state: &State) {
+        self.library
+            .record_date(&self.selected, state.campaign, Event::Played);
     }
 
     pub(super) fn check_compatibility(&self, before: &State, next: &State) -> Result<(), String> {
@@ -159,6 +173,16 @@ fn detail(s: &State) -> String {
     )
 }
 
+fn meta(s: &State, dates: Dates) -> Value {
+    json!({
+        "created_at": dates.created_at,
+        "last_played_at": dates.last_played_at,
+        "founder_level": s.progress.level(),
+        "guild_level": s.treasury.progress().level(),
+        "founder": s.founder,
+    })
+}
+
 impl Session {
     // До явного открытия не возвращаем старый снимок даже при повторном Esc.
     pub(super) fn check_selection(&mut self) -> bool {
@@ -179,12 +203,18 @@ impl Session {
                 .library
                 .slot(&id)
                 .and_then(|store| store.read_versioned());
-            let (label, detail, version) = match checked {
-                Ok(Some((state, version))) => (state.guild.clone(), detail(&state), Some(version)),
+            let (label, detail, version, meta) = match checked {
+                Ok(Some((state, version))) => (
+                    state.guild.clone(),
+                    detail(&state),
+                    Some(version),
+                    meta(&state, list.library.dates(&id, state.campaign)),
+                ),
                 _ => (
                     "Кампания недоступна".into(),
                     "Проверьте резерв или откройте список повторно.".into(),
                     None,
+                    Value::Null,
                 ),
             };
             let number = if let Some(n) = id.strip_prefix("next-") {
@@ -197,7 +227,7 @@ impl Session {
             };
             let entry = json!({
                 "key":format!("{}:{}",self.prefix,list.entries.len()),
-                "number":number,"label":label,"detail":detail,
+                "number":number,"label":label,"detail":detail,"meta":meta,
                 "current":!list.unavailable && list.selected==id,"valid":version.is_some()
             });
             list.rows.push(entry);
@@ -265,6 +295,7 @@ impl Session {
         if self.needs_copy_on_open() {
             return self.opening_preview();
         }
+        self.profiles.played(&self.state);
         Ok(self.reply("home", Value::Null))
     }
 
@@ -289,7 +320,11 @@ impl Session {
         } else {
             note
         };
-        let reply = self.preview_copy(source, &note)?;
+        let dates = self
+            .profiles
+            .library
+            .dates(&self.profiles.selected, source.campaign);
+        let reply = self.preview_copy(source, &note, dates)?;
         self.profiles.continuation = Some(Continuation {
             destination,
             version,
@@ -319,6 +354,7 @@ impl Session {
                 ));
             }
         };
+        library.record_date(&id, state.campaign, Event::Created);
         match self.select_copy(id.clone(), state) {
             Ok(reply) => Ok(reply),
             Err(_) => {
@@ -333,12 +369,15 @@ impl Session {
         }
     }
 
-    fn preview_copy(&mut self, state: State, note: &str) -> Result<Value, String> {
+    fn preview_copy(&mut self, state: State, note: &str, dates: Dates) -> Result<Value, String> {
         let generation = GENERATION
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
             .map_err(|_| "Перезапустите студию.")?;
         let key = format!("{}:copy:{generation}", self.prefix);
-        let preview = json!({"key":key, "label":state.guild,"detail":detail(&state),"note":note});
+        let preview = json!({
+            "key":key, "label":state.guild,"detail":detail(&state),"note":note,
+            "meta":meta(&state, dates),
+        });
         self.profiles.preview = Some((key, state));
         Ok(self.saves_reply("", preview))
     }
@@ -416,9 +455,11 @@ impl Session {
                     return Err(CHANGED.into());
                 }
                 let previous = store.backup()?.ok_or(NO_BACKUP)?;
+                let dates = self.profiles.library.dates(&entry.id, previous.campaign);
                 self.preview_copy(
                     previous,
                     "Резервная запись. Текущая кампания останется на месте.",
+                    dates,
                 )
             }
             Preview { path } => {
@@ -430,7 +471,7 @@ impl Session {
                 } else {
                     "Копия из тестовой версии R02.".into()
                 };
-                self.preview_copy(state, &note)
+                self.preview_copy(state, &note, Dates::default())
             }
             Export { key, path } => {
                 let (_, state) = self.checked_entry(&key)?;
@@ -444,3 +485,5 @@ impl Session {
 
 #[cfg(test)]
 mod continuation;
+#[cfg(test)]
+mod metadata;

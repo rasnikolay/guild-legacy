@@ -11,6 +11,8 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+pub(crate) mod dates;
+
 const DEMO: &str = "demo";
 const SELECTED: &str = "studio-selected";
 const NEXT_SELECTED: &str = "studio-selected-next";
@@ -51,7 +53,8 @@ impl Library {
             return Ok(DEMO.into());
         }
         let mut id = String::new();
-        File::open(path)
+        read_options()
+            .open(path)
             .map_err(access)?
             .take(MAX_ID + 1)
             .read_to_string(&mut id)
@@ -87,15 +90,19 @@ impl Library {
     }
 
     pub fn slot(&self, id: &str) -> Result<Store, String> {
+        Store::open(&self.slot_dir(id)?)
+    }
+
+    fn slot_dir(&self, id: &str) -> Result<PathBuf, String> {
         check_dir(&self.root)?;
         if id == DEMO {
-            return Store::open(&self.root);
+            return Ok(self.root.clone());
         }
         slot_number(id).ok_or(INVALID)?;
         let path = self.root.join(id);
         // Store::open сам создаёт папки. Нельзя создать слот запросом на чтение.
         check_copy(&path)?;
-        Store::open(&path)
+        Ok(path)
     }
 
     /// Только create_dir определяет, кому досталось место, в том числе при
@@ -108,7 +115,7 @@ impl Library {
             match fs::create_dir(&path) {
                 Ok(()) => {
                     Store::open(&path)?.initialize(state)?;
-                    self.sync_root()?;
+                    sync_dir(&self.root)?;
                     return Ok(id);
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -139,7 +146,7 @@ impl Library {
         let path = self.root.join(id);
         fs::create_dir(&path).map_err(access)?;
         Store::open(&path)?.initialize(state)?;
-        self.sync_root()
+        sync_dir(&self.root)
     }
 
     pub fn select(&self, id: &str) -> Result<(), String> {
@@ -152,11 +159,7 @@ impl Library {
         } else {
             self.root.join(SELECTED)
         };
-        regular_file(&path)?;
-        let mut temp = NamedTempFile::new_in(&self.root).map_err(access)?;
-        temp.write_all(id.as_bytes()).map_err(access)?;
-        temp.as_file().sync_all().map_err(access)?;
-        temp.persist(path).map_err(|error| access(error.error))?;
+        publish(&self.root, &path, id.as_bytes())?;
         #[cfg(test)]
         if self
             .fail_selection_sync
@@ -164,33 +167,62 @@ impl Library {
         {
             return Err(INVALID.into());
         }
-        self.sync_root()
+        sync_dir(&self.root)
     }
 
     fn lock(&self) -> Result<File, String> {
-        let path = self.root.join(LOCK);
-        regular_file(&path)?;
-        let file = File::options()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)
-            .map_err(access)?;
-        file.try_lock().map_err(|error| match error {
-            TryLockError::WouldBlock => "Выбор кампании занят.".to_owned(),
-            TryLockError::Error(error) => access(error),
-        })?;
-        Ok(file)
+        lock_file(&self.root.join(LOCK))
     }
+}
 
-    fn sync_root(&self) -> Result<(), String> {
-        #[cfg(unix)]
-        File::open(&self.root)
-            .and_then(|dir| dir.sync_all())
-            .map_err(|_| "Запись не подтверждена. Перечитайте список и выбор кампании.")?;
-        Ok(())
+fn read_options() -> fs::OpenOptions {
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Те же флаги Darwin, что при импорте. Дополнительная защита
+        // от подмены проверенного файла ссылкой или каналом.
+        const O_NOFOLLOW: i32 = 0x0100;
+        const O_NONBLOCK: i32 = 0x0004;
+        options.custom_flags(O_NOFOLLOW | O_NONBLOCK);
     }
+    options
+}
+
+fn lock_file(path: &Path) -> Result<File, String> {
+    regular_file(path)?;
+    let file = read_options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(access)?;
+    file.try_lock().map_err(|error| match error {
+        TryLockError::WouldBlock => "Выбор кампании занят.".to_owned(),
+        TryLockError::Error(error) => access(error),
+    })?;
+    Ok(file)
+}
+
+fn publish(dir: &Path, path: &Path, bytes: &[u8]) -> Result<(), String> {
+    regular_file(path)?;
+    let mut temp = NamedTempFile::new_in(dir).map_err(access)?;
+    temp.write_all(bytes).map_err(access)?;
+    temp.as_file().sync_all().map_err(access)?;
+    temp.persist(path).map_err(|error| access(error.error))?;
+    Ok(())
+}
+
+fn sync_dir(dir: &Path) -> Result<(), String> {
+    #[cfg(not(unix))]
+    let _ = dir;
+    #[cfg(unix)]
+    read_options()
+        .open(dir)
+        .and_then(|dir| dir.sync_all())
+        .map_err(|_| "Запись не подтверждена. Перечитайте список и выбор кампании.")?;
+    Ok(())
 }
 
 fn slot_id(number: u64) -> String {
