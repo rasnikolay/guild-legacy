@@ -196,19 +196,50 @@ fn истечение_времени_не_должно_наградить_или
     assert_eq!(x.view["gold"], balance);
 }
 #[test]
+fn второй_урок_атаки_должен_ускорить_победу_на_двадцатом_этапе() {
+    let mut x = Trip::new();
+    x.march(10);
+    x.train(10, 0);
+    x.act(json!({"kind":"fight","stage":10}));
+    x.march(20);
+    x.act(json!({"kind":"fight","stage":20}));
+    assert_eq!(x.view["receipt"]["wins"], 1);
+    assert_eq!(x.view["receipt"]["ticks"], 617);
+
+    x.train(20, 0);
+    x.act(json!({"kind":"repeat","stage":20,"count":1}));
+    assert_eq!(x.view["receipt"]["wins"], 1);
+    assert_eq!(x.view["receipt"]["ticks"], 497);
+}
+
+#[test]
 fn поражение_от_удара_должно_показать_фактический_контакт() {
     let mut x = Trip::new();
-    for n in [10, 20] {
+    // Только атака, без прибавок здоровья.
+    for (n, lessons) in [
+        (10, 1),
+        (20, 0),
+        (30, 2),
+        (40, 1),
+        (50, 0),
+        (60, 2),
+        (70, 0),
+    ] {
         x.march(n);
-        x.train(n, 0);
+        for _ in 0..lessons {
+            x.train(n, 0);
+        }
         x.act(json!({"kind":"fight","stage":n}));
+        if n == 40 {
+            x.act(json!({"kind":"advance"}));
+        }
     }
     let last = &x.view["receipt"]["last"];
     assert_eq!(last["status"], "fallen");
     assert_eq!(last["hit"]["hp"], 0);
     assert!(last["hit"]["damage"].as_u64().unwrap() > 0);
     assert!(last["hit"]["contact_tick"].as_u64().unwrap() < last["ticks"].as_u64().unwrap());
-    assert_eq!(x.view["goal"], 20);
+    assert_eq!(x.view["goal"], 70);
 }
 #[test]
 fn старая_кнопка_не_должна_дублировать_первую_награду() {

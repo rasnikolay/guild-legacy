@@ -146,7 +146,11 @@ impl Encounter {
     fn clock(&self, id: u32, slot: usize) -> Clock {
         let (delay, recovery, pattern) = match self.style {
             Style::Shell => (0, 56, Pattern::Shield { announced: false }),
-            Style::Strike => (22, 56, Pattern::First(Threat::Heavy)),
+            Style::Strike => {
+                // Атака 6 раньше запускает натиск. Два такта сохраняют победу после урока.
+                let recovery = if self.stage.number() == 20 { 58 } else { 56 };
+                (22, recovery, Pattern::First(Threat::Heavy))
+            }
             Style::Rear => (5, 50, Pattern::First(Threat::Flank)),
             Style::Rush => (0, 40, Pattern::First(Threat::Pressure)),
         };
