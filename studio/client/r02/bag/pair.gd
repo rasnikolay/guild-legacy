@@ -44,6 +44,12 @@ func clear() -> void:
 	_arrange()
 
 
+# После раскладки сводка может опустить характеристику, если она уже
+# на карточках. При свободном месте достаточно строки выбранной вещи.
+func shows_stat() -> bool:
+	return visible and _items.size() == 2 and _labels.has("BagStat") and _labels.BagStat.visible
+
+
 func _arrange() -> void:
 	_plates.clear()
 	_sockets.clear()
@@ -58,21 +64,52 @@ func _arrange() -> void:
 	else:
 		var gap := clampf(roundf(size.x * 0.03), 8, 18)
 		var width := floorf((size.x - gap) / 2)
-		_column(Rect2(0, 0, width, size.y), _items[0], false, extra)
-		_column(Rect2(size.x - width, 0, width, size.y), _items[1], true, extra)
+		var stats := _stats() if size.y >= 170 else []
+		_column(Rect2(0, 0, width, size.y), _items[0], false, extra, stats)
+		_column(Rect2(size.x - width, 0, width, size.y), _items[1], true, extra, stats)
 
 
-func _column(box: Rect2, item: Dictionary, warm: bool, extra: int) -> void:
+# Как в gear/comparison.gd, сравниваем только одноимённые числовые свойства.
+# При свободном месте и неразобранной строке не подставляем ноль.
+func _stats() -> Array:
+	var rows := []
+	for item in _items:
+		var raw: String = item.get("stat", "")
+		var parts := raw.rsplit(" +", true, 1)
+		var row := {"title":raw, "value":"", "ink":Art.SOFT}
+		if (parts.size() == 2 and parts[0] in ["Атака", "Здоровье", "Урон"]
+				and parts[1].is_valid_int() and parts[1].length() <= 18
+				and not parts[1].begins_with("-") and not parts[1].begins_with("+")):
+			row.title = parts[0]
+			row.value = "+" + parts[1]
+		rows.append(row)
+	if rows[1].title.is_empty() or (not _items[0].is_empty() and rows[0].title.is_empty()): return []
+	if (rows[0].title != rows[1].title or rows[0].value.is_empty() or rows[1].value.is_empty()
+			or _items[1].get("comparison_changed", false)):
+		return rows
+	var old := int(rows[0].value)
+	var next := int(rows[1].value)
+	if old != next:
+		for i in 2:
+			var higher := old > next if i == 0 else next > old
+			rows[i].ink = Finish.MINT if higher else Finish.CORAL
+			rows[i].value += " ↑" if higher else " ↓"
+	return rows
+
+
+func _column(box: Rect2, item: Dictionary, warm: bool, extra: int, stats: Array) -> void:
 	_plates.append(box)
 	var prefix := "Bag" if warm else "Worn"
 	# Заголовок привязан к верху, имя и редкость к низу. Между ними
 	# помещается квадрат даже в низком окне с высотой карточки 126.
-	var room := clampf((box.size.y - 126) / 100, 0, 1)
-	var margin := roundf(4 + 6 * room)
-	var gap := roundf(4 + 5 * room)
+	var detailed := not stats.is_empty()
+	var room := clampf((box.size.y - 170) / 90 if detailed else (box.size.y - 126) / 100, 0, 1)
+	var margin := roundf(4 + (4 if detailed else 6) * room)
+	var gap := roundf(4 + (3 if detailed else 5) * room)
 	var heading := Rect2(box.position + Vector2(6, margin), Vector2(box.size.x - 12, 20 + roundf(4 * room)))
 	var quality := Rect2(heading.position.x, box.end.y - margin, heading.size.x, 18 + roundf(5 * room))
 	quality.position.y -= quality.size.y
+	if detailed: quality.position.y -= heading.size.y + 2 * gap
 	var title := Rect2(quality.position.x, quality.position.y, quality.size.x, 22 + roundf(13 * room))
 	title.position.y -= title.size.y
 	var side := floorf(minf(heading.size.x - 8, title.position.y - heading.end.y - 2 * gap))
@@ -82,6 +119,26 @@ func _column(box: Rect2, item: Dictionary, warm: bool, extra: int) -> void:
 	_text(prefix + "Title", heading, "В сумке" if warm else "Надето", px, Finish.GOLD if warm else Art.SOFT)
 	_name(prefix, title, item, 18 + roundi(12 * room) + extra)
 	_text(prefix + "Quality", quality, item.get("quality", ""), px, Art.SOFT)
+	if detailed:
+		var inset := roundf(box.size.x * 0.06)
+		var line := Rect2(box.position.x + inset, quality.end.y + 2 * gap, box.size.x - 2 * inset, heading.size.y)
+		_stat(prefix, line, stats[int(warm)], px)
+
+
+func _stat(prefix: String, box: Rect2, row: Dictionary, px: int) -> void:
+	if row.title.is_empty(): return
+	var field := box
+	if not row.value.is_empty():
+		var digits := UI.face("control").get_string_size(row.value, 0, -1, px + 1).x
+		var minimum := UI.face("text").get_string_size(row.title, 0, -1, 15).x
+		var amount := box
+		amount.size.x = minf(digits, box.size.x - minimum - 4)
+		amount.position.x = box.end.x - amount.size.x
+		field.size.x -= amount.size.x + 4
+		var value := _text(prefix + "StatAmount", amount, row.value, px + 1, row.ink, "control")
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var label := _text(prefix + "Stat", field, row.title, px, row.ink)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
 func _single(item: Dictionary, extra: int) -> void:
@@ -107,15 +164,19 @@ func _single(item: Dictionary, extra: int) -> void:
 
 
 func _name(prefix: String, box: Rect2, item: Dictionary, px: int) -> void:
-	var title: String = item.get("short", "")
-	if title.is_empty(): title = item.get("name", "")
-	if item.is_empty(): title = "Свободно"
+	var title: String = "Свободно" if item.is_empty() else item.get("name", "")
+	var brief: String = item.get("short", "")
+	if title.is_empty(): title = brief
 	var rank: String = item.get("rank", "")
-	var suffix := "" if rank.is_empty() else " " + rank
+	var suffix := "" if rank.is_empty() or rank == "+0" else " " + rank
+	var spoken := title if rank.is_empty() else title + " " + rank
+	var font := UI.face("item")
+	while px > 15 and font.get_height(px) > box.size.y: px -= 1
+	if not brief.is_empty() and font.get_string_size(title + suffix, 0, -1, px).x > box.size.x:
+		title = brief
 	var label := _text(prefix + "Name", box, title + suffix, px, _art.tint(item), "item")
-	label.accessibility_name = item.get("name", title) + suffix
+	label.accessibility_name = spoken
 	# При сокращении заголовка ранг остаётся целиком справа от имени.
-	var font := label.get_theme_font("font")
 	var points := label.get_theme_font_size("font_size")
 	if font.get_string_size(label.text, 0, -1, points).x <= box.size.x: return
 	for count in range(mini(64, title.length() - 1), -1, -1):
@@ -158,5 +219,12 @@ func _draw() -> void:
 		var at := _sockets[i].get_center()
 		var radius := _sockets[i].size.x / 2
 		Finish.plate(self, _plates[i], i == _items.size() - 1)
+		var prefix := "Bag" if i == _items.size() - 1 else "Worn"
+		var stat: Label = _labels.get(prefix + "Stat")
+		if stat and stat.visible:
+			var quality: Label = _labels[prefix + "Quality"]
+			var y := (stat.position.y + quality.get_rect().end.y) * 0.5
+			var inset := stat.position.x - _plates[i].position.x
+			draw_line(Vector2(stat.position.x, y), Vector2(_plates[i].end.x - inset, y), UI.RULE)
 		Finish.socket(self, at, radius, Finish.RULE if item.is_empty() else _art.tint(item), item.is_empty())
 		_art.showpiece(at, slot, item, radius - 4)
