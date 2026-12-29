@@ -6,6 +6,13 @@ const ItemUI := preload("item_ui.gd")
 const UI := preload("res://r02/insignia/interface.gd")
 const Art := preload("res://r02/gear/art.gd")
 const GearMenu := preload("gear_menu.gd")
+const OPEN_TIME := 0.14
+var _elapsed := OPEN_TIME
+var reduced_motion := false:
+	set(value):
+		reduced_motion = value
+		if value and _elapsed < OPEN_TIME:
+			_opening(OPEN_TIME)
 var _dialog := StyleBoxFlat.new()
 var sheet := Panel.new()
 var heading := Label.new()
@@ -27,6 +34,7 @@ var _typed_at := 0
 
 
 func _ready() -> void:
+	set_process(false)
 	hide()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
@@ -61,11 +69,29 @@ func _draw() -> void:
 
 
 func _mark_source() -> void:
-	if source is GearMenu.Opener:
-		source.expanded = is_visible_in_tree()
+	if not source is GearMenu.Opener: return
+	source.expanded = is_visible_in_tree()
+	_opening(0.0 if source.expanded and not reduced_motion else OPEN_TIME)
+
+
+# Фокус и ввод доступны сразу. Двигается только рисунок шеврона.
+# Скрытие панели синхронно возвращает кнопку и останавливает кадры.
+func _opening(elapsed: float) -> void:
+	_elapsed = minf(elapsed, OPEN_TIME)
+	set_process(_elapsed < OPEN_TIME)
+	var progress := sin(PI * 0.5 * _elapsed / OPEN_TIME)
+	# Подложка с первого кадра заслоняет сетку, строки проявляются мягче.
+	modulate.a = lerpf(0.82,1.0,progress)
+	scroll.modulate.a = lerpf(0.72,1.0,progress)
+	source.arrow_angle = PI * progress if source.expanded else 0.0
+
+
+func _process(delta: float) -> void:
+	_opening(_elapsed + delta)
 
 
 func _open(anchor: Button, title: String, extent: Vector2, accept: Callable, reject: Callable) -> void:
+	if visible: hide()
 	for button in buttons:
 		button.get_parent().remove_child(button)
 		button.queue_free()

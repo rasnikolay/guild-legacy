@@ -12,6 +12,10 @@ const ROWS := 8
 
 class Opener extends ItemUI.Action:
 	const RIGHT := 27
+	var arrow_angle := 0.0:
+		set(value):
+			arrow_angle = value
+			queue_redraw()
 	var expanded := false:
 		set(value):
 			expanded = value
@@ -28,10 +32,10 @@ class Opener extends ItemUI.Action:
 		queue_redraw()
 
 	func _draw() -> void:
-		var mid := Vector2(size.x - 16, size.y / 2)
-		var rise := 2.5 if expanded else -2.5
-		draw_polyline(PackedVector2Array([mid + Vector2(-5.5,rise), mid - Vector2(0,rise),
-				mid + Vector2(5.5,rise)]),UI.MUTED if disabled else UI.GOLD,1.9,true)
+		draw_set_transform(Vector2(size.x - 16,size.y / 2),arrow_angle)
+		draw_polyline(PackedVector2Array([Vector2(-5.5,-2.5),Vector2(0,2.5),Vector2(5.5,-2.5)]),
+				UI.MUTED if disabled else UI.GOLD,1.9,true)
+		draw_set_transform(Vector2.ZERO)
 
 
 class Field extends Opener:
