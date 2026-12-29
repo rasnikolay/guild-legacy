@@ -8,7 +8,7 @@ use guild_systems::{
     chapters::{COUNT, Drop, END, INVALID, Road, Stage, capacity},
     ids::HeroId,
     inventory::{IssuedItem, Item, Location, Property, Quality, Slot},
-    roster::company::{Change, RECRUITS, guest},
+    roster::company::{Change, GUESTS},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -247,10 +247,10 @@ impl Session {
         let s = &self.state;
         let r = &s.trails.chapters;
         let roster = s.roster()?;
-        let recruits: Vec<_> = RECRUITS
+        let recruits: Vec<_> = GUESTS
             .iter()
-            .filter(|(id, _)| !roster.heroes().iter().any(|h| h.id.get() == *id))
-            .filter_map(|&(id, _)| Some((id, guest(id)?.name)))
+            .filter(|g| !roster.heroes().iter().any(|h| h.id.get() == g.id))
+            .map(|g| (g.id, g.name))
             .collect();
         let prices = r.lessons.map(Road::price);
         let entries: Vec<_> = (1..=END)

@@ -149,7 +149,7 @@ impl State {
                 .company
                 .companions
                 .iter()
-                .any(|h| !company::RECRUITS.contains(&(h.id.get(), h.name.as_str())))
+                .any(|h| !company::accepts_saved(h.id, &h.name))
         {
             return Err(BAD);
         }

@@ -4,7 +4,7 @@ use super::{Command, Page, STALE, Session, State, explain, runs::away};
 use guild_systems::{
     ids::HeroId,
     lands::{Action, GuildOrder, Plot, YardWork},
-    roster::company::{Change, RECRUITS, guest},
+    roster::company::{Change, GUESTS, guest},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -35,10 +35,10 @@ enum Order {
 }
 
 fn companion(id: &str) -> Result<HeroId, &'static str> {
-    RECRUITS
+    GUESTS
         .iter()
-        .find(|(number, _)| number.to_string() == id)
-        .and_then(|(number, _)| HeroId::new(*number))
+        .find(|g| g.id.to_string() == id)
+        .and_then(|g| HeroId::new(g.id))
         .ok_or(STALE)
 }
 
@@ -211,11 +211,11 @@ pub(super) fn view(s: &State, busy: &[HeroId], key: Option<&str>) -> Value {
             "bio":guest(hero.id.get()).map_or("", |g| g.bio), "free":reason.is_empty(),
             "on_guard":guard.is_some(), "in_line":s.trails.chapters.line.contains(&hero.id), "reason":reason})
     }).collect();
-    let recruits: Vec<_> = RECRUITS
+    let recruits: Vec<_> = GUESTS
         .iter()
-        .filter(|(id, _)| !companions.iter().any(|h| h.id.get() == *id))
-        .filter_map(|(id, _)| {
-            let person = guest(*id)?;
+        .filter(|g| !companions.iter().any(|h| h.id.get() == g.id))
+        .map(|person| {
+            let id = person.id;
             let reason = if companions.len() + 1 >= guild_systems::roster::MAX_MEMBERS {
                 "Все герои уже приняты."
             } else if s.inventory.last_item_id().get() == u128::MAX {
@@ -223,7 +223,7 @@ pub(super) fn view(s: &State, busy: &[HeroId], key: Option<&str>) -> Value {
             } else {
                 ""
             };
-            Some(json!({"id":id.to_string(),"name":person.name,"bio":person.bio,"reason":reason}))
+            json!({"id":id.to_string(),"name":person.name,"bio":person.bio,"reason":reason})
         })
         .collect();
     let mut result = json!({"revision":s.revision.to_string(),

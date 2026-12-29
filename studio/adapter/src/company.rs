@@ -23,7 +23,7 @@ use guild_systems::{
     loadouts::{Loadout, Loadouts, Preset},
     roster::{
         Roster,
-        company::{self, Change, Exchange, Locks, RECRUITS},
+        company::{self, Change, Exchange, GUESTS, Locks},
     },
     stats::{Stats, stats},
 };
@@ -144,7 +144,7 @@ pub fn command(prefix: &str, key: &str) -> Result<Change, String> {
     let (kind, id) = suffix.split_once(':').ok_or(STALE)?;
     let id = hero(id)?;
     match kind {
-        "join" if RECRUITS.iter().any(|(n, _)| *n == id.get()) => Ok(Change::Join(id)),
+        "join" if company::guest(id.get()).is_some() => Ok(Change::Join(id)),
         "save_first" => Ok(Change::Capture(id, Preset::First)),
         "save_second" => Ok(Change::Capture(id, Preset::Second)),
         "first" => Ok(Change::Apply(id, Preset::First)),
@@ -292,7 +292,8 @@ pub fn view(
             "active_set_name":active_set_name,"items":items,"sets":options,"exchanges":exchanges}));
     }
     let mut recruits = Vec::new();
-    for (number, _) in RECRUITS {
+    for guest in GUESTS {
+        let number = guest.id;
         let id = HeroId::new(number).ok_or(STALE)?;
         if roster.hero(id).is_ok() {
             continue;
@@ -309,7 +310,7 @@ pub fn view(
         } else {
             String::new()
         };
-        let guest = company::guest(number).ok_or(STALE)?;
+
         recruits.push(json!({"id":number.to_string(),"name":guest.name,"bio":guest.bio,"key":key,"reason":reason}));
     }
     Ok(

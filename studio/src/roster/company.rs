@@ -10,29 +10,46 @@ use crate::{
 };
 
 use super::MAX_MEMBERS;
-// Прежние имена входят в запись кампании и её проверку. Приглашение
-// и последующие подписи выбираются по постоянному номеру героя.
-pub const RECRUITS: [(u64, &str); 2] = [(2, "Спутник 1"), (3, "Спутник 2")];
-
+/// Отображение меняется независимо от прежнего написания в файле.
+#[derive(Clone, Copy)]
 pub struct Guest {
+    pub id: u64,
     pub name: &'static str,
     pub bio: &'static str,
+    saved: &'static str,
 }
+
+pub const GUESTS: [Guest; 2] = [
+    Guest {
+        id: 2,
+        saved: "Спутник 1",
+        name: "Лея",
+        bio: "С детства возила письма на отцовском пароме.",
+    },
+    Guest {
+        id: 3,
+        saved: "Спутник 2",
+        name: "Бран",
+        bio: "Пока чинил мельницу, вырезал из щепок целый флот.",
+    },
+];
 
 pub fn guest(id: u64) -> Option<Guest> {
-    match id {
-        2 => Some(Guest {
-            name: "Лея",
-            bio: "С детства возила письма на отцовском пароме.",
-        }),
-        3 => Some(Guest {
-            name: "Бран",
-            bio: "Пока чинил мельницу, вырезал из щепок целый флот.",
-        }),
-        _ => None,
-    }
+    GUESTS.iter().copied().find(|g| g.id == id)
+}
+pub(crate) fn accepts_saved(id: HeroId, name: &str) -> bool {
+    guest(id.get()).is_some_and(|g| g.saved == name)
 }
 
+#[test]
+fn смена_подписи_не_должна_изменить_пару_из_файла() {
+    let mut entry = GUESTS[0];
+    entry.name = "Другая подпись";
+    let id = HeroId::new(entry.id).unwrap();
+    assert!(accepts_saved(id, entry.saved));
+    assert!(!accepts_saved(id, entry.name));
+    assert!(!accepts_saved(id, GUESTS[1].saved));
+}
 const INVALID: &str = "Состав гильдии не совпадает с имуществом.";
 const BUSY: &str = "Герой уже в походе.";
 const LOCKED: &str = "Вещь используется в походе.";
@@ -349,10 +366,7 @@ impl Change {
                 }
             }
             Self::Join(id) => {
-                let (_, name) = RECRUITS
-                    .iter()
-                    .find(|(n, _)| *n == id.get())
-                    .ok_or("Нет такого приглашения.")?;
+                let name = guest(id.get()).ok_or("Нет такого приглашения.")?.saved;
                 if roster.heroes().len() >= MAX_MEMBERS {
                     return Err("Все герои уже приняты.");
                 }
@@ -363,7 +377,7 @@ impl Change {
                         &mut next,
                         JoinFact::Confirmed {
                             id,
-                            name: (*name).into(),
+                            name: name.into(),
                         },
                     )
                     .map_err(|error| explain(locks, error))?;

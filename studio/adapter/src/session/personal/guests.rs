@@ -1,6 +1,6 @@
 use super::*;
 use crate::{library::Library, transfer, wire};
-use guild_systems::roster::company::RECRUITS;
+const RECRUITS: [(u64, &str); 2] = [(2, "Спутник 1"), (3, "Спутник 2")];
 use tempfile::TempDir;
 
 fn initial() -> State {
@@ -252,4 +252,11 @@ fn имена_для_показа_не_должны_менять_проверк�
         assert!(wire::encode(&forged).is_err());
     }
     assert_eq!(wire::encode(&again.state).unwrap(), bytes);
+}
+
+#[test]
+fn прежняя_пара_должна_сохраниться_побайтно() {
+    let bytes = include_bytes!("../../../tests/fixtures/members.json");
+    let original = wire::decode(bytes).unwrap();
+    assert_eq!(wire::encode(&original).unwrap(), bytes);
 }
