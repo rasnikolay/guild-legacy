@@ -716,7 +716,10 @@ impl State {
             self.roster()
                 .map_err(Error::Invalid)?
                 .gain_experience(&run.formation, prize.experience)
-                .map_err(|_| Error::Overflow)?;
+                .map_err(|error| match error {
+                    crate::roster::Error::Growth(cause) => Error::Growth(cause),
+                    _ => Error::Overflow,
+                })?;
         } else {
             progress
                 .gain_experience(prize.experience)

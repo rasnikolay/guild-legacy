@@ -81,6 +81,7 @@ var _map: Button
 var _sets: Button
 var _destination := "К развитию"
 var _study := preload("res://r02/progress/study_card.gd").new()
+var _live_scroll := 0.0
 
 
 func _ready() -> void:
@@ -232,6 +233,26 @@ static func category_for(view: Dictionary, action: Dictionary) -> String:
 	return category if category in CATEGORIES else ""
 
 
+func begin_refresh() -> void:
+	_live_scroll = _detail.get_v_scroll_bar().value
+	_pending = true
+	_offer = {}
+	_render("Обновляем условия…")
+	_detail.get_v_scroll_bar().value = _live_scroll
+
+
+func refresh_live(home: Dictionary, view: Dictionary) -> void:
+	var previous := _previous_node
+	var offsets := _comparisons.map(func(panel): return panel.get_v_scroll_bar().value)
+	present(view, home, selected, _destination, _study.visible)
+	if _actions.has(previous):
+		_previous_node = previous
+		_render(view.get("message",""))
+	_detail.get_v_scroll_bar().value = _live_scroll
+	for i in _comparisons.size():
+		_comparisons[i].get_v_scroll_bar().value = offsets[i]
+
+
 func present(view: Dictionary, account: Dictionary, target: String, destination := "К развитию", study := false) -> void:
 	_restore_controls()
 	_study.set_active(study)
@@ -252,6 +273,8 @@ func present(view: Dictionary, account: Dictionary, target: String, destination 
 	_suggested = str(view.skills.get("suggested_id") if view.skills.get("suggested_id") != null else "")
 	_previous_node = ""
 	heroes.present(account)
+	if not heroes.current.is_empty() and heroes.current.id == view.get("hero_id"):
+		_who = heroes.Portrait.display_name(heroes.current, account.heroes)
 	var role: Variant = heroes.current.get("role") if view.get("hero_id") == heroes.current.get("id") else null
 	_badge.present(role.get("id") if role is Dictionary else null)
 	_role.text = role.get("title","") if role is Dictionary else ""

@@ -52,6 +52,9 @@ var _account := {}
 var _window: Window
 var _saved_canvas: Vector2i
 var _physical: Vector2i
+var _refreshing := false
+var _live_focus: Control
+var _recheck := false
 
 
 func _ready() -> void:
@@ -267,7 +270,10 @@ func present(view: Dictionary, account: Dictionary = {}, target := "", context :
 		$Page.hide()
 		_from_lesson = false
 		return
-	_lesson.clear()
+	if _school_origin == "lesson":
+		_lesson.hide()
+	else:
+		_lesson.clear()
 	if target == "personal" and _milestones.visible:
 		_open_path()
 	elif target == "targets" and _search.visible:
@@ -433,6 +439,93 @@ func _close_path() -> void:
 	$Page.show()
 	_milestones.grab_focus()
 	path_closed.emit()
+
+
+func can_refresh_live() -> bool:
+	# У рубежей, дерева гильдии и связанных наборов собственный порядок отмены.
+	if not is_visible_in_tree() or _closing or _refreshing or _from_path or _path_stale \
+			or _pairs.visible or _path.visible or _targets.visible or not _lesson.schools_enabled:
+		return false
+	if _skills.visible:
+		return not _skills._tree.visible and _skills._group_origin.is_empty() and _skills.selected not in Skills.REACTIONS
+	return _schools.visible or _lesson.visible or $Page.visible
+
+
+func begin_refresh() -> void:
+	_refreshing = true
+	_live_focus = get_viewport().gui_get_focus_owner()
+	_recheck = (_skills.visible and (_skills._pending or not _skills._offer.is_empty())) \
+		or (_lesson.visible and (_lesson._pending or not _lesson._offer.is_empty()))
+	_view.erase("skill_offer")
+	_lock_choice()
+
+
+func _lock_choice() -> void:
+	_pending = true
+	_refresh()
+	if _skills.visible:
+		_skills.begin_refresh()
+	elif _lesson.visible:
+		_lesson._pending = true
+		_lesson._offer = {}
+		_lesson._render("Обновляем условия…")
+	elif _schools.visible:
+		_schools._open.disabled = true
+
+
+func refresh_live(home: Dictionary, view: Dictionary) -> void:
+	if not _refreshing or not is_visible_in_tree() or _closing:
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null:
+		focused = _live_focus
+	var target: String = _schools.selected if _schools.visible else (_skills.selected if _skills.visible else "")
+	if not _same_choice(home, view, target):
+		show_error("Герой или действие изменились. Откройте развитие заново.")
+		return
+	_refreshing = false
+	_live_focus = null
+	_schools._open.disabled = false
+	var draft: String = _options[_selected].effect if _selected >= 0 else ""
+	var scroll: float = _schools._detail.get_v_scroll_bar().value
+	_account = home
+	_view = view.duplicate()
+	_view.erase("skill_offer")
+	if _recheck:
+		_view.message = "Условия обновлены. Проверьте выбор заново."
+	heroes.present(home)
+	_set_view(_view)
+	# Черновик героя может быть и под открытой школой. Ключ приходит новый.
+	if not draft.is_empty():
+		for i in _options.size():
+			if _options[i].effect == draft and not _buttons[i].disabled:
+				_selected = i
+				_refresh()
+				break
+	if _schools.visible:
+		_schools.present(_view, home, target)
+		_schools._detail.get_v_scroll_bar().value = scroll
+	elif _skills.visible:
+		_skills.refresh_live(home, _view)
+		if _recheck and not _skills._preview.disabled and (not is_instance_valid(focused) or focused == _skills._commit):
+			focused = _skills._preview
+	elif _lesson.visible:
+		_lesson.present(_view,home)
+	if is_instance_valid(focused) and focused.is_visible_in_tree() and not (focused is BaseButton and focused.disabled):
+		focused.grab_focus()
+
+
+func _same_choice(home: Dictionary, view: Dictionary, target: String) -> bool:
+	var id: String = _view.get("hero_id","")
+	if id.is_empty() or home.get("campaign_id") != _account.get("campaign_id") \
+			or home.get("hero_id") != id or view.get("hero_id") != id \
+			or not home.get("heroes") is Array or not home.heroes.any(func(h): return h.id == id) \
+			or not view.get("skills") is Dictionary or not view.skills.get("actions") is Array:
+		return false
+	if _schools.visible and (not view.skills.get("schools") is Array or not view.skills.schools.any(
+			func(group): return group.study == target or target in group.items)):
+		return false
+	return target.is_empty() or view.skills.actions.any(func(a): return a.id == target and not Skills.category_for(view,a).is_empty())
 
 
 func invalidate_path() -> bool:
@@ -609,7 +702,7 @@ func _close_schools() -> void:
 	var lesson := _school_origin == "lesson"
 	_school_origin = ""
 	# Без нового ответа книги достаточно вернуть прежнюю примерку.
-	if lesson and (_lesson._hero == _view.hero_id or _lesson.present(_view, _account)):
+	if lesson and (is_same(_lesson._view, _view) or _lesson.present(_view, _account)):
 		_lesson.show()
 		_lesson.arrange()
 		_lesson._schools.grab_focus()
@@ -617,6 +710,9 @@ func _close_schools() -> void:
 		$Page.show()
 		%Skills.grab_focus()
 	_schools.hide()
+	if _refreshing:
+		_live_focus = get_viewport().gui_get_focus_owner()
+		_lock_choice()
 
 
 func _open_catalog() -> void:
@@ -729,6 +825,15 @@ func _set_view(view: Dictionary) -> void:
 
 func show_error(text: String) -> void:
 	_refresh_drill = {}
+	if _refreshing:
+		_refreshing = false
+		_live_focus = null
+		_pending = false
+		_schools._open.disabled = false
+		if _schools.visible:
+			_close_schools()
+		_path_stale = true
+		_selected = -1
 	if _lesson.visible:
 		_view.erase("skill_offer")
 		_lesson.show_error(text)
@@ -848,6 +953,8 @@ func _focus_first() -> void:
 	if _lesson.visible:
 		_lesson.focus_first()
 		return
+	if not $Page.is_visible_in_tree():
+		return
 	if not _apply.disabled:
 		_apply.grab_focus()
 		return
@@ -915,6 +1022,25 @@ func _close() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event is InputEventKey:
+		return
+	if _refreshing and event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_pending = false
+		if _skills.visible:
+			_skills._pending = false
+			_skills.leave()
+		elif _schools.visible:
+			_close_schools()
+			return
+		elif _lesson.visible:
+			_lesson._pending = false
+			_lesson.leave()
+		else:
+			_close()
+		_live_focus = get_viewport().gui_get_focus_owner()
+		_recheck = false
+		if not _closing:
+			_lock_choice()
 		return
 	if _schools.visible:
 		if event.is_action_pressed(&"ui_cancel"):
@@ -990,6 +1116,9 @@ func _visibility_changed() -> void:
 	if is_visible_in_tree():
 		_focus_first()
 	else:
+		_refreshing = false
+		_live_focus = null
+		_schools._open.disabled = false
 		_lesson.clear()
 		_schools.hide()
 		_school_origin = ""

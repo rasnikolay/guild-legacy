@@ -489,7 +489,7 @@ func _settled(answer: Dictionary) -> void:
 		$Gear.income_changed(snapshot)
 	elif page == "receipt":
 		$Receipt.refresh_focus(snapshot.focus if snapshot.get("focus") is Dictionary else {})
-	var guild_open: bool = page == "progress" and $Progress.invalidate_path()
+	var guild_open: bool = page == "progress" and not $Progress.can_refresh_live() and $Progress.invalidate_path()
 	var queued := _after_settle
 	_after_settle = {}
 	if page == "progress" and not _help_trip.is_empty() and not _quit_after_save and not _closing:
@@ -567,16 +567,20 @@ func _refresh_after_run(before: Dictionary, queued: Dictionary) -> bool:
 		"bag":
 			if not _salvage_research.is_empty() or _return_list or _return_report or _picking_item:
 				return false
-			if not returned and before.get("gold") == snapshot.get("gold") and before.get("metal") == snapshot.get("metal"):
+		"progress":
+			if not _help_trip.is_empty():
 				return false
 		_:
 			return false
+	var changed: bool = before.get("gold") != snapshot.get("gold") or before.get("metal") != snapshot.get("metal")
+	if not returned and not changed and queued.get("op") not in ["confirm","skill_preview"]:
+		return false
 	var screen = _screens[page]
 	if not screen.can_refresh_live():
 		return false
 	# Не применять старый ключ к новому составу. Переход или чтение,
 	# заказанные игроком, сами вернут актуальный экран.
-	if queued.get("op") in ["confirm","undo_fit","equip","unequip","pin","salvage_preview","surplus_preview"]:
+	if queued.get("op") in ["confirm","undo_fit","equip","unequip","pin","salvage_preview","surplus_preview","skill_preview"]:
 		queued.clear()
 	if not queued.is_empty() or not _leaving.is_empty() or _quit_after_save or _closing:
 		return false
@@ -780,9 +784,12 @@ func _process(delta: float) -> void:
 				return
 		_navigate(after)
 		return
-	if not refreshing_page.is_empty() and ok and page == refreshing_page and answer.get("page") == page:
-		snapshot = answer.home
-		_screens[page].refresh_live(snapshot, answer.view)
+	if ok and page == refreshing_page and page != "home":
+		if answer.get("page") == page and answer.get("view") is Dictionary and answer.get("home") is Dictionary:
+			snapshot = answer.home
+			_screens[page].refresh_live(snapshot, answer.view)
+		else:
+			_screens[page].show_error("Откройте экран заново.")
 		return
 	if not _help_trip.is_empty() and op in ["progress","skill_preview","confirm"] and _help_reply(op,answer):
 		return

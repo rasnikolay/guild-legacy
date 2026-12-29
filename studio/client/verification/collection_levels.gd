@@ -2,6 +2,15 @@ extends "res://verification/collection_live.gd"
 
 # Учебный экспорт с двумя семьями на одном герое. Импорт и все последующие
 # команды работают в новой копии, до старта проверяются HOME, user:// и звук.
+var _limit := 4
+
+
+func _fourth_stage(entry: Dictionary) -> bool:
+	if entry.count!=4 or Collection.capacity(entry)!=_limit: return false
+	if _limit==4: return not entry.has("next_bonus") and not entry.has("next_threshold")
+	return entry.get("next_threshold",0)==6 and not Collection.bonus(entry.get("next_bonus",{})).is_empty()
+
+
 func _row_at(count: int) -> Dictionary:
 	for item: Dictionary in game.get_node("Bag")._rows.values():
 		if not item.has("part") or not item.has("collection_change"): continue
@@ -26,7 +35,7 @@ func _restore_item(row: Dictionary) -> bool:
 		return await _replace(old)
 	bag._inspect(row.id)
 	if not _tap(bag._gear) or not await _page("gear"): return false
-	if not _check("4/4" in gear._board.pair.get_node("Collection").text
+	if not _check("4/%d"%_limit in gear._board.pair.get_node("Collection").text
 			and gear._equip.text=="Снять","комплект надет, доступно снятие"): return false
 	gear._equip.grab_focus()
 	_key(KEY_ENTER)
@@ -42,12 +51,12 @@ func _gear_levels() -> bool:
 	game._send({"op":"bag"})
 	if not await _page("bag"): return false
 	var fourth := _row_at(3)
-	if not _check(fourth.has("thresholds") and fourth.thresholds.size()==2,
-			"в архиве нужна четвёртая часть"): return false
+	if not _check(fourth.has("thresholds"),"в архиве нужна четвёртая часть"): return false
 	var after := Collection.result(fourth)
-	if not _check(not after.has("next_bonus") and not after.has("next_threshold")
-			and after.missing.is_empty() and "4/4" in Collection.change(fourth),
-			"полный комплект без следующего условия"): return false
+	_limit = 8 if after.has("max_threshold") and fourth.thresholds.size()==4 else 4
+	if not _check(fourth.thresholds.size()==_limit/2 and _fourth_stage(after)
+			and after.missing.is_empty() and "4/%d"%_limit in Collection.change(fourth),
+			"после четвёртой части виден предел, но нет закрытых источников"): return false
 	if not await _restore_item(fourth): return false
 	var third := _row_at(2)
 	if not _check(not third.is_empty() and third.collection_change.before.bonus==third.collection_change.after.bonus
@@ -76,7 +85,7 @@ func _chances() -> Dictionary:
 		if not _check(modal.card.pinned and row.first_pct==0 and row.repeat_pct>0
 				and modal.sheet.get_node("Odds0_0").text=="0 %"
 				and modal.sheet.get_node("Odds0_1").text=="%d %%"%row.repeat_pct
-				and modal.card.get_node("Condition").text.contains("3/4"),
+				and modal.card.get_node("Condition").text.contains("3/%d"%_limit),
 				"один источник, реальные шансы, прогресс на герое"): return {}
 		if not await _card_scales(row): return {}
 		_key(KEY_ESCAPE)
@@ -113,7 +122,7 @@ func _repeat(row: Dictionary) -> bool:
 	if not await _page("gear"): return false
 	var review = gear._review
 	var expected := Collection.result(review._right)
-	if not _check(review._right.id==id and expected.count==4 and "4/4" in review._note.text,
+	if not _check(review._right.id==id and _fourth_stage(expected) and "4/%d"%_limit in review._note.text,
 			"сравнение четвёртой части из результата"): return false
 	for width in [740,1280,1600]:
 		for scale in [1.0,1.25]:
@@ -126,7 +135,8 @@ func _repeat(row: Dictionary) -> bool:
 	if not await _page("gear"): return false
 	if not _tap(gear._equip) or not await _page("gear"): return false
 	if not _check(gear._worn_id==id and gear._review._note.text.contains(Collection.bonus(expected.bonus))
-			and not gear._review._note.text.contains("За 4"),"действующие прибавки надетого комплекта"): return false
+			and not gear._review._note.text.contains("За 4")
+			and gear._review._note.text.contains("За 6 частей")==(_limit>4),"действующие прибавки надетого комплекта"): return false
 	var revision: String = str(game.snapshot.revision)
 	if not _tap(gear._retry) or not await _page("chapters"): return false
 	return _check(issued==screen.receipt and revision==str(game.snapshot.revision) and
