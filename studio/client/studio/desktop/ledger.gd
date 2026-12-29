@@ -1,7 +1,22 @@
 extends RefCounted
 
 ## Одна проекция ответа home. Между снимками ничего не начисляется.
-const NAMES := {"gold":"Золото", "metal":"Металл", "alloy":"Сплав"}
+const NAMES := {
+	"gold":"Золото", "metal":"Металл", "wood":"Брёвна", "stone":"Камень",
+	"wheat":"Пшеница", "marble":"Мрамор", "silver_ore":"Серебряная руда",
+	"gold_ore":"Золотая руда", "alloy":"Сплав", "herbs":"Травы", "food":"Припасы", "ink":"Чернила"
+}
+const SOURCES := {
+	"wood":"Лес · для улучшения земель", "stone":"Каменоломня · для улучшения земель",
+	"wheat":"Поля · для улучшения земель", "marble":"Мраморный карьер · для улучшения земель",
+	"silver_ore":"Серебряный рудник · для улучшения земель",
+	"gold_ore":"Золотой рудник · для улучшения земель",
+	"herbs":"Луга · для снадобий",
+	"food":"Кухня · для походов", "ink":"Мастерская · для записей"
+}
+const LANDS := ["wood", "stone", "wheat", "marble", "silver_ore", "gold_ore"]
+var workshop := false
+var plots := {}
 var stocks := {}
 var rates := {}
 var series := PackedStringArray()
@@ -15,13 +30,63 @@ var counted := false
 func _init(home: Dictionary) -> void:
 	var yard: Dictionary = home.get("yard", {})
 	var flows: Dictionary = yard.get("flows", {})
-	for key: String in NAMES:
-		if key == "alloy" and (not yard.get("workshop", false) or not home.has(key)):
+	workshop = yard.get("workshop") == true
+	for key: String in ["gold", "metal", "alloy"]:
+		if key == "alloy" and not workshop:
 			continue
-		stocks[key] = home.get(key, "")
+		stocks[key] = _decimal(home.get(key))
 		rates[key] = _rate(flows.get(key))
 	_roster(home, yard)
 	_receipts(home)
+	var lands: Variant = home.get("lands")
+	if lands is Dictionary and lands.get("plots") is Array:
+		for plot in lands.plots:
+			if not plot is Dictionary or plot.get("key") not in LANDS:
+				continue
+			var key: String = plot.key
+			plots[key] = plot
+			stocks[key] = _decimal(plot.get("stock"))
+			var rate := _decimal(plot.get("rate"))
+			rates[key] = {} if rate.is_empty() else {
+				"net": ("+" if rate != "0" else "") + rate, "sources":[]}
+
+
+static func _decimal(value: Variant) -> String:
+	if value is int and value >= 0:
+		return str(value)
+	if value is String and not value.is_empty() and not value.begins_with("+") and not value.begins_with("-") and value.is_valid_int():
+		return value
+	return ""
+
+
+func guard_count() -> String:
+	if plots.size() != LANDS.size(): return ""
+	var guards := {}
+	for row in plots.values():
+		if not row.get("guard") is String: return ""
+		if not row.guard.is_empty(): guards[row.guard] = true
+	return "В карауле %d" % guards.size()
+
+
+func description(key: String) -> String:
+	if key == "alloy" and not workshop:
+		return "Закрыто · запас сплава станет доступен после открытия мастерской."
+	if not stocks.has(key):
+		return "Планируется · " + SOURCES[key]
+	if plots.has(key):
+		var plot: Dictionary = plots[key]
+		var status := "Под защитой" if plot.get("owned") else "Нет защиты"
+		if not str(plot.get("guard_name", "")).is_empty():
+			status = "Караул · " + str(plot.guard_name)
+		return str(plot.get("name", "Земли")) + " · " + status + "\nДля улучшения земель"
+	return "\n".join(rates[key].get("sources", []))
+
+
+func hint(key: String) -> String:
+	var text: String = NAMES[key] + "  " + exact(stocks.get(key, ""))
+	if stocks.has(key):
+		text += " · " + rate_text(key)
+	return (text + "\n" + description(key)).strip_edges()
 
 
 static func exact(value: String) -> String:
@@ -133,9 +198,10 @@ func count_text() -> String:
 
 
 func rate_text(key: String) -> String:
+	if key in plots and rates[key].get("net") == "0": return "Нет добычи"
 	var rate: Dictionary = rates[key]
 	if rate.is_empty():
 		return "Темп неизвестен"
-	if rate.sources.is_empty():
+	if rate.sources.is_empty() and not plots.has(key):
 		return "Нет постоянного потока"
 	return exact(rate.net) + "/мин"

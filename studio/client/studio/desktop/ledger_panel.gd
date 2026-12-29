@@ -1,23 +1,30 @@
 extends ColorRect
 
 const Ledger := preload("res://studio/desktop/ledger.gd")
-const UI := preload("res://r02/insignia/interface.gd")
+const UI := preload("res://studio/design/ui.gd")
 const Navigation := preload("res://studio/navigation.gd")
-const GOLD := Color("ffda99")
+const Bar := preload("resources/strip.gd")
+signal land_requested(index: int)
 
-var strip := Button.new()
-var amounts := {}
-var _titles := {}
-var _rates := {}
-var _companions := Label.new()
-var _free := Label.new()
-var _busy := Label.new()
-var _common := Label.new()
+var bar := Bar.new()
+var strip := bar.people
+var lands := bar.lands
+var amounts := bar.amounts
+var _titles := bar.titles
+var _rates := bar.rates
+var _free := bar.free_count
+var _busy := bar.busy_count
+var _common := UI.label("Нет постоянного потока", "note")
+var _source: Button
+var _owner: Button
+var _key := ""
+var _selector := OptionButton.new()
+var _pin := UI.button("Закрепить")
 var _hint := Label.new()
 var _hint_left := 0.0
 var _window_active := true
 var _keyboard_hint := false
-var _compact_face := FontVariation.new()
+var _leaving_hover := false
 var _pointer := Vector2i(-1, -2)
 var _start := Vector2.ZERO
 var _panel := Panel.new()
@@ -26,54 +33,46 @@ var body := RichTextLabel.new()
 var back := Button.new()
 var _ledger: Ledger
 var _scale := 1.0
-var _split := 312
 
 
 func mount(home: Control) -> void:
-	strip.name = "Stocks"
-	strip.position = Vector2(48, 7)
-	strip.size = Vector2(476, 84)
-	strip.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	UI.button(strip, "secondary")
-	_compact_face.base_font = strip.get_theme_font("font")
-	_compact_face.spacing_top = -3
-	_compact_face.spacing_bottom = -3
-	_compact_face.spacing_glyph = -1
-	home.add_child(strip)
-	for key: String in Ledger.NAMES:
-		_titles[key] = Label.new()
-		_titles[key].text = Ledger.NAMES[key]
-		amounts[key] = Label.new()
-		_rates[key] = Label.new()
-		for label: Label in [_titles[key], amounts[key], _rates[key]]:
-			strip.add_child(label)
-			label.mouse_filter = MOUSE_FILTER_IGNORE
-	_companions.text = "Спутники"
-	_common.text = "Нет постоянного потока"
-	for label: Label in [_free, _busy, _companions, _common]:
-		strip.add_child(label)
-		label.mouse_filter = MOUSE_FILTER_IGNORE
-	strip.pressed.connect(open)
-	strip.draw.connect(_dividers)
-	strip.add_child(_hint)
+	home.add_child(bar)
+	bar.selected.connect(_select)
+	bar.land_requested.connect(_land)
+	for button: Button in bar.buttons():
+		button.focus_entered.connect(_enter_focus.bind(button))
+		button.focus_exited.connect(_leave_strip.bind(button))
+		button.mouse_entered.connect(_dismiss_hint)
+		button.visibility_changed.connect(_cancel_hint)
+	bar.add_child(_hint)
 	_hint.hide()
-	_hint.position = Vector2(0, 88)
-	_hint.size.x = strip.size.x
-	# Подсказка при фокусе закрывает часть двора, в том числе выбор героя.
 	_hint.mouse_filter = MOUSE_FILTER_STOP
 	_hint.mouse_force_pass_scroll_events = false
 	_hint.z_index = 1
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var background := StyleBoxFlat.new()
-	background.bg_color = Color("0c1c25")
+	_hint.max_lines_visible = 12
+	var background := UI.box(UI.FIELD, UI.BRONZE)
 	background.set_content_margin_all(10)
 	_hint.add_theme_stylebox_override("normal", background)
-	strip.focus_entered.connect(_enter_focus)
-	strip.focus_exited.connect(_leave_strip)
-	# При наведении Godot сам показывает tooltip_text.
-	strip.mouse_entered.connect(_dismiss_hint)
-	strip.visibility_changed.connect(_cancel_hint)
 	home.add_child(self)
+
+
+func _land(index: int) -> void:
+	if land_requested.has_connections():
+		land_requested.emit(index)
+	else:
+		# В самостоятельном просмотре без маршрутизатора доступны сведения.
+		_select(Ledger.LANDS[index] if index >= 0 and index < Ledger.LANDS.size() else "")
+
+
+func set_busy(busy: bool) -> void:
+	for button: Button in bar.buttons():
+		button.disabled = busy
+
+
+func _select(key: String) -> void:
+	_key = key
+	open()
 
 
 func _ready() -> void:
@@ -83,29 +82,50 @@ func _ready() -> void:
 	color = Color("030912cd")
 	mouse_force_pass_scroll_events = false
 	add_child(_panel)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("0c1c25")
-	box.border_color = Color("718c94")
-	box.set_border_width_all(1)
-	box.set_corner_radius_all(8)
-	_panel.add_theme_stylebox_override("panel", box)
-	for node: Control in [_title, body, back]:
+	theme = UI.theme_for()
+	_panel.add_theme_stylebox_override("panel", UI.box(UI.PANEL, UI.BRONZE))
+	for node: Control in [_title, body, back, _selector, _pin, _common]:
 		_panel.add_child(node)
 	_title.text = "Запасы и люди"
-	UI.label(_title, "title")
+	_title.add_theme_font_override("font", UI.face("title"))
+	_title.add_theme_color_override("font_color", UI.TITLE)
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_selector.add_item("Все ресурсы")
+	for key: String in Ledger.NAMES:
+		_selector.add_item(Ledger.NAMES[key])
+	_selector.item_selected.connect(_choose)
+	_selector.accessibility_name = "Ресурс для просмотра"
+	_pin.pressed.connect(_toggle_pin)
 	body.focus_mode = FOCUS_ALL
 	body.add_theme_constant_override("line_separation", 6)
-	body.add_theme_color_override("default_color", UI.IVORY)
+	body.add_theme_color_override("default_color", UI.INK)
 	back.text = "Закрыть · Esc"
-	UI.button(back, "secondary")
+	back.theme_type_variation = UI.button_variant("normal")
 	back.pressed.connect(close)
 	hide()
+
+
+func _choose(index: int) -> void:
+	_key = "" if index == 0 else Ledger.NAMES.keys()[index-1]
+	_details(false)
+
+
+func _toggle_pin() -> void:
+	if _key in ["", "gold"]: return
+	if _key in bar.pins:
+		bar.pins.erase(_key)
+	else:
+		bar.pins.append(_key)
+	bar.arrange()
+	_details(true)
 
 
 func layout(factor: float) -> void:
 	_pointer.y = -2
 	_scale = factor
+	bar.unit = minf(factor, get_window().content_scale_factor / get_viewport().get_final_transform().get_scale().x)
+	bar.size = Vector2(1280, 88)
+	bar.arrange()
 	_hint.add_theme_font_size_override("font_size", roundi(16 * factor))
 	_panel.size = Vector2(minf(1200, 856 * factor), minf(664, 550 * factor)).round()
 	_panel.position = ((Vector2(1280, 720) - _panel.size) / 2).round()
@@ -115,131 +135,35 @@ func layout(factor: float) -> void:
 	_title.position = Vector2(30, 22)
 	_title.size = Vector2(back.position.x - 48, back.size.y)
 	_title.add_theme_font_size_override("font_size", roundi(26 * factor))
-	body.position = Vector2(30, back.get_rect().end.y + 20)
+	var y := back.get_rect().end.y + 12
+	_selector.add_theme_font_size_override("font_size", roundi(16 * factor))
+	_selector.position = Vector2(30, y)
+	_selector.size = Vector2(229, 42) * factor
+	_pin.position = Vector2(_selector.get_rect().end.x + 12, y)
+	_pin.add_theme_font_size_override("font_size", roundi(16 * factor))
+	_pin.size = Vector2(158, 42) * factor
+	_common.add_theme_font_size_override("font_size", roundi(15 * factor))
+	_common.position = Vector2(_pin.get_rect().end.x + 16, y)
+	_common.size = Vector2(_panel.size.x - _common.position.x - 16, _pin.size.y)
+	body.position = Vector2(30, _pin.get_rect().end.y + 16)
 	body.size = _panel.size - body.position - Vector2(26, 26)
 	body.add_theme_font_size_override("normal_font_size", roundi(19 * factor))
-	if _ledger != null:
-		_summary()
+	_update_hint()
 
 
-func _dividers() -> void:
-	strip.draw_line(Vector2(_split, 10), Vector2(_split, 74), Color("73949a"), 1)
-	strip.draw_polyline(PackedVector2Array([Vector2(454, 35), Vector2(462, 42),
-		Vector2(454, 49)]), GOLD, 2, true)
-
-
-func _cell(label: Label, area: Rect2, points: int, color: Color) -> void:
-	# В узком окне оставляем кегль, уменьшая свободное поле над и под строкой.
-	if points >= 23:
-		label.add_theme_font_override("font", _compact_face)
-	else:
-		label.remove_theme_font_override("font")
-	label.clip_text = true
-	label.add_theme_font_size_override("font_size", points)
-	label.add_theme_color_override("font_color", color)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.position = area.position
-	label.size = area.size
-
-
-static func _width(label: Label, text: String) -> float:
-	var size := label.get_theme_font_size("font_size")
-	return label.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-
-
-static func _fits(label: Label, text: String) -> bool:
-	return _width(label, text) <= label.size.x
-
-
-# Сокращаем только видимую строку. В том числе для u64 выше 2^53
-# порядок и первые цифры берутся из исходной десятичной записи.
-static func _compact(label: Label, raw: String, suffix := "") -> String:
-	var full := Ledger.exact(raw) + suffix
-	if _fits(label, full):
-		return full
-	var digits := raw.trim_prefix("+").trim_prefix("-")
-	var sign := raw.left(raw.length() - digits.length())
-	@warning_ignore("integer_division")
-	var rank := (digits.length() - 1) / 3
-	var units := ["", " тыс", " млн", " млрд", " трлн"]
-	if rank < units.size():
-		var cut := digits.length() - rank * 3
-		for places in [2, 1, 0]:
-			var fraction := digits.substr(cut, places).rstrip("0")
-			var approx := "≈" + sign + digits.left(cut) + ("," + fraction if fraction else "")
-			var text: String = approx + units[rank] + suffix
-			if _fits(label, text):
-				return text
-	var exponent := ""
-	for digit in str(digits.length() - 1):
-		exponent += "⁰¹²³⁴⁵⁶⁷⁸⁹"[int(digit)]
-	var mantissa := digits[0]
-	if digits.length() > 1 and digits[1] != "0":
-		mantissa += "," + digits[1]
-	var brief := "≈%s%s·10%s%s" % [sign, mantissa, exponent, suffix]
-	while not _fits(label, brief) and label.get_theme_font_size("font_size") > 15:
-		label.add_theme_font_size_override("font_size", label.get_theme_font_size("font_size") - 1)
-	if not _fits(label, brief):
-		return "≈%s%se%d%s" % [sign, mantissa, digits.length() - 1, suffix]
-	return brief
-
-
-func _summary() -> void:
-	var keys := _ledger.stocks.keys()
-	# Сначала оставляем место полным счётчикам, затем делим остаток между запасами.
-	var points := mini(25, roundi(17 * _scale))
-	_cell(_free, Rect2(314, 27, 140, 27), points, GOLD)
-	_cell(_busy, Rect2(314, 54, 140, 27), points, UI.IVORY)
-	_free.text = "Свободно " + (str(_ledger.free) if _ledger.counted else "—")
-	_busy.text = "Занято " + (str(_ledger.busy) if _ledger.counted else "—")
-	var width := maxi(140, ceili(maxf(_width(_free, _free.text), _width(_busy, _busy.text))) + 2)
-	_split = 452 - width
-	strip.queue_redraw()
-	for label: Label in [_free, _busy]:
-		label.position.x = _split + 2
-		label.size.x = width
-	var w := floorf((_split - 4.0) / keys.size())
-	var note := mini(25, roundi(15 * _scale))
-	var font := mini(25, roundi(22 * _scale))
-	var hints := PackedStringArray()
-	var no_flow := true
-	for key: String in Ledger.NAMES:
-		for label: Label in [_titles[key], amounts[key], _rates[key]]:
-			label.visible = key in keys
-		if key not in keys:
-			continue
-		var x := 3 + keys.find(key) * w
-		_cell(_titles[key], Rect2(x, 3, w, 24), note, UI.MUTED)
-		_cell(amounts[key], Rect2(x, 27, w, 30), font, GOLD)
-		amounts[key].text = _compact(amounts[key], _ledger.stocks[key])
-		var rate: Dictionary = _ledger.rates[key]
-		_cell(_rates[key], Rect2(x, 57, w, 24), note, UI.MUTED)
-		if rate.is_empty() or rate.sources.is_empty():
-			_rates[key].text = "—" if rate.is_empty() else "0/мин"
-		else:
-			_rates[key].text = _compact(_rates[key], rate.net, "/мин")
-		no_flow = no_flow and not rate.is_empty() and rate.sources.is_empty()
-		hints.append("%s  %s · %s" % [Ledger.NAMES[key], Ledger.exact(_ledger.stocks[key]), _ledger.rate_text(key)])
-		for source: String in rate.get("sources", []):
-			hints.append("   " + source)
-	for key: String in keys:
-		_rates[key].visible = not no_flow
-	_cell(_common, Rect2(4, 57, _split - 8, 24), note, UI.MUTED)
-	_common.visible = no_flow
-	_cell(_companions, Rect2(_split + 2, 3, width, 24), note, UI.MUTED)
-	hints.append("Спутники · " + _ledger.count_text())
-	strip.tooltip_text = "\n".join(hints) + "\nПоказать подробности"
-	strip.accessibility_name = "Запасы и люди. " + strip.tooltip_text
-	_hint.text = "\n".join(hints)
-	_hint.max_lines_visible = 12
-	_hint.size.y = 0
+func _update_hint() -> void:
+	if _owner == null: return
+	_hint.text = _owner.tooltip_text
+	var width := minf(920, 540 * _scale)
+	_hint.position = Vector2(clampf(_owner.get_global_rect().position.x, 16, 1264-width), 92)
+	_hint.size = Vector2(width, 0)
 	_focus_hint()
 
 
-func _enter_focus() -> void:
-	_keyboard_hint = not strip.is_hovered()
-	_focus_hint()
+func _enter_focus(button: Button) -> void:
+	_owner = button
+	_keyboard_hint = not button.is_hovered() and not _leaving_hover
+	_update_hint()
 
 
 func _dismiss_hint() -> void:
@@ -247,30 +171,32 @@ func _dismiss_hint() -> void:
 	_cancel_hint()
 
 
-func _leave_strip() -> void:
+func _leave_strip(button: Button) -> void:
 	_dismiss_hint()
-	if not is_inside_tree() or not strip.is_visible_in_tree() or get_viewport().gui_get_hovered_control() != strip:
+	if not is_inside_tree() or not button.is_visible_in_tree() or get_viewport().gui_get_hovered_control() != button:
 		return
 	# Неподвижная мышь оставляет штатную подсказку активной при Tab и Enter.
 	# Закрываем её сразу и сбрасываем ещё не истёкшее ожидание Godot.
-	for child in strip.get_children(true):
+	for child in button.get_children(true):
 		if child is PopupPanel:
 			child.hide()
-	strip.hide()
-	strip.show()
+	_leaving_hover = true
+	button.hide()
+	button.show()
+	set_deferred("_leaving_hover", false)
 
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.keycode != KEY_ESCAPE:
 		return
-	if strip.has_focus() and (_hint.visible or is_processing()):
+	if _owner and _owner.has_focus() and (_hint.visible or is_processing()):
 		_dismiss_hint()
 		get_viewport().set_input_as_handled()
 
 
 func _can_hint() -> bool:
-	return _keyboard_hint and _window_active and strip.is_visible_in_tree() and strip.has_focus() \
-			and not strip.disabled and not visible and not _common.visible
+	return _keyboard_hint and _window_active and _owner and _owner.is_visible_in_tree() and _owner.has_focus() \
+			and not _owner.disabled and not visible and not _owner.tooltip_text.is_empty()
 
 
 func _focus_hint() -> void:
@@ -303,13 +229,16 @@ func _cancel_hint() -> void:
 
 func present(home: Dictionary) -> void:
 	_ledger = Ledger.new(home)
-	_summary()
+	bar.update_data(_ledger)
+	_common.visible = _ledger.rates.values().all(func(rate):
+		return rate.get("net") == "0" and rate.get("sources") == [])
+	_update_hint()
 	if visible:
 		_details(true)
 
 
 func _section(caption: String) -> void:
-	body.push_color(GOLD)
+	body.push_color(UI.GOLD)
 	body.add_text(caption)
 	body.pop()
 
@@ -317,21 +246,28 @@ func _section(caption: String) -> void:
 func _details(refresh: bool) -> void:
 	var offset := body.get_v_scroll_bar().value if refresh else 0.0
 	body.clear()
-	for key: String in _ledger.stocks:
-		_section(Ledger.NAMES[key] + "  " + Ledger.exact(_ledger.stocks[key]))
-		if not _common.visible:
+	_selector.select(Ledger.NAMES.keys().find(_key)+1)
+	_pin.disabled = _key in ["", "gold"]
+	_pin.text = "Открепить" if _key in bar.pins else ("Закреплено" if _key == "gold" else "Закрепить")
+	var keys := bar.order()
+	if not _key.is_empty():
+		keys.erase(_key)
+		keys.push_front(_key)
+	for key: String in keys:
+		_section(Ledger.NAMES[key] + "  " + Ledger.exact(_ledger.stocks.get(key, "")))
+		if key in _ledger.stocks and (not _common.visible or key in _ledger.plots):
 			body.add_text("    ·    " + _ledger.rate_text(key))
+		var note := _ledger.description(key)
+		if not note.is_empty():
+			body.add_text("    ·    " + note)
 		body.add_text("\n")
-		var sources: Array = _ledger.rates[key].get("sources", [])
-		for source: String in sources:
-			body.add_text("     " + source + "\n")
-	if _common.visible:
-		body.add_text(_common.text + "\n")
 	body.add_text("\n")
 	if not _ledger.founder_line.is_empty():
 		_section("Основатель    ·    ")
 		body.add_text(_ledger.founder_line + "\n")
 	_section("Спутники    ·    " + _ledger.count_text())
+	if not bar.guard_count.text.is_empty():
+		body.add_text(" · " + bar.guard_count.text)
 	for person in _ledger.people:
 		body.add_text("\n" + person)
 	if not _ledger.series.is_empty():
@@ -345,17 +281,19 @@ func _details(refresh: bool) -> void:
 func open() -> void:
 	if strip.disabled or _ledger == null:
 		return
-	_leave_strip()
+	_source = get_viewport().gui_get_focus_owner() as Button
+	if not _source or not bar.is_ancestor_of(_source): _source = strip
+	_leave_strip(_source)
 	_pointer.y = -2
 	show()
 	_details(false)
-	Navigation.link([[back], [body]])
+	Navigation.link([[back], [body], [_selector, _pin]])
 	back.grab_focus()
 
 
 func close() -> void:
 	hide()
-	strip.grab_focus()
+	(_source if _source and _source.visible else bar.all).grab_focus()
 	# Возврат к кнопке после чтения не означает новый запрос подсказки.
 	_dismiss_hint()
 
@@ -375,8 +313,9 @@ func handle(event: InputEvent) -> void:
 	_pointer.y = -2
 	if event.keycode == KEY_ESCAPE:
 		close()
-	elif not Navigation.details(event, back, body):
-		return
+	else:
+		Navigation.link([[back], [body], [_selector, _pin]])
+		if not Navigation.details(event, back, body): return
 	get_viewport().set_input_as_handled()
 
 

@@ -133,7 +133,7 @@ func _ready() -> void:
 	_mute = SOUND_TOGGLE.instantiate()
 	_mute.name = "Mute"
 	add_child(_mute)
-	_mute.position = Vector2(1064,24)
+	_mute.position = Vector2(1002,98)
 	_mute.toggled.connect(mute_changed.emit)
 	_settings = _make_button("Settings", "Настройки", Rect2(),false)
 	_zoom_down = _make_button("ZoomOut","−",Rect2(),false)
@@ -158,12 +158,12 @@ func _ready() -> void:
 	_place.pressed.connect(_switch_place)
 	_weather.pressed.connect(_switch_weather)
 	runs.mount(self, false)
-	var goal := _make_button("GuildGoal","",Rect2(602,27,448,55),false)
+	var goal := _make_button("GuildGoal","",Rect2(542,92,448,55),false)
 	_buttons.guild_goal = goal
 	goal.hide()
 	goal.button_down.connect(func(): _pressed_goal = GuildGoal.capture(_account))
 	goal.pressed.connect(_goal_pressed)
-	_pace = _label("", Rect2(602, 27, 448, 55), 16, LIGHT)
+	_pace = _label("", goal.get_rect(), 16, LIGHT)
 	_pace.add_theme_color_override("font_shadow_color", Color("#08141e"))
 	_pace.add_theme_constant_override("shadow_outline_size", 4)
 	for i in 2:
@@ -374,6 +374,18 @@ func reset_focus() -> void:
 	_briefing.hide()
 
 
+func _layout_activity() -> void:
+	# У третьего похода слева от строки есть действия. Сохраняем для них
+	# место над кузницей, перенося цель и звук в правую колонку.
+	var full := runs.buttons[2].visible
+	runs.position.y = 92 if full else 154
+	_pace.position = Vector2(760, 302) if full else Vector2(542, 92)
+	_buttons.guild_goal.position = _pace.position
+	_mute.position = Vector2(1064, 364) if full else Vector2(1002, 98)
+	for i in _shares.size():
+		_shares[i].get_parent().position.y = (416 if full else 302) + i * 66
+
+
 func _show_practice() -> void:
 	var button: Button = _buttons.practice
 	var lines := preload("res://studio/practice.gd").lines(_account,_person)
@@ -388,7 +400,10 @@ func _show_practice() -> void:
 	for run in runs.buttons:
 		if run.visible:
 			count += 1
-	button.position.y = 434 if count == 3 and not _share_text[0].text.is_empty() else 92 + count * 70
+	var next := 416 if count == 3 else 154 + count * 70
+	if not _share_text[0].text.is_empty():
+		next = int(_shares[1].get_parent().position.y) + 66
+	button.position.y = next
 	button.tooltip_text = (button.accessibility_name + "\n" + _account.practice.effect + "\n" + _account.practice.reason).strip_edges()
 
 
@@ -424,11 +439,11 @@ func _show_shares() -> void:
 func _show_entrances() -> void:
 	_entrances.visible = _side == 0 and not reports.visible and not _briefing.visible and not _ledger.visible
 	if _entrances.visible:
-		_entrances.fit_overlays(_overlay_bottom(), not _share_text[0].text.is_empty())
+		_entrances.fit_overlays(_overlay_bottom(), runs.buttons[2].visible or not _share_text[0].text.is_empty())
 
 
 func _overlay_bottom() -> float:
-	var bottom := 0.0
+	var bottom := _mute.get_rect().end.y if runs.buttons[2].visible else 0.0
 	for button in runs.buttons:
 		if button.visible:
 			bottom = maxf(bottom, runs.position.y + button.get_rect().end.y)
@@ -516,7 +531,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_TAB]:
 		return
-	var rows := [[_ledger.strip, _buttons.guild_goal, _mute], [_buttons.saves], [heroes, _about],
+	var rows := [_ledger.bar.buttons(), [_buttons.saves, _buttons.guild_goal, _mute], [heroes, _about],
 		[_buttons.begin, _buttons.progress, _buttons.trial],
 		[_buttons.map, _buttons.preset_open, _buttons.journal, _buttons.receipt], [_buttons.practice]]
 	for i in runs.buttons.size():
@@ -524,6 +539,7 @@ func _input(event: InputEvent) -> void:
 	rows.append_array(_entrances.rows())
 	rows.append([_settings, _zoom_down, _zoom_reset, _zoom_up, _place, _weather])
 	Navigation.link(rows)
+	_buttons.saves.focus_neighbor_top = _buttons.saves.get_path_to(_ledger.strip)
 	if Navigation.move(get_viewport().gui_get_focus_owner(), event.keycode):
 		get_viewport().set_input_as_handled()
 
@@ -575,7 +591,7 @@ func set_busy(busy: bool) -> void:
 	_busy = busy
 	heroes.disabled = busy or _storage_hold
 	_about.disabled = heroes.disabled
-	_ledger.strip.disabled = heroes.disabled
+	_ledger.set_busy(heroes.disabled)
 	for op in _buttons:
 		_buttons[op].disabled = busy or (_storage_hold and op not in ["begin", "bag", "saves"])
 	for control: Button in [_settings, _zoom_down,_zoom_reset,_zoom_up,_place,_weather]:
@@ -796,6 +812,7 @@ func present(data: Dictionary, muted: bool, focus_entry := true, yard_line := ""
 		_values[i].mouse_filter=MOUSE_FILTER_PASS
 	_ledger.present(data)
 	runs.present(data)
+	_layout_activity()
 	_pace.text = _pace_caption(data)
 	_pace.tooltip_text = _pace.text
 	var goal: Dictionary = data.focus if data.get("focus") is Dictionary else {}

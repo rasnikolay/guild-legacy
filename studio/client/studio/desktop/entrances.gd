@@ -5,6 +5,7 @@ const Warehouse := preload("res://studio/desktop/warehouse.gd")
 const Yard := preload("res://places/a/yard.gd")
 const UI := preload("res://r02/insignia/interface.gd")
 const Art := preload("res://studio/desktop/facades.gd")
+const TOP := 156
 const GATE := Vector2(880, 487)
 signal entered(op: String)
 
@@ -126,7 +127,7 @@ func frame_yard(view: Transform2D) -> void:
 
 
 func _place(b: Sign, center: Vector2) -> void:
-	var area := Rect2(548, 92, 708, 536)
+	var area := Rect2(548, TOP, 708, 628 - TOP)
 	b.position = (center - b.size / 2).clamp(area.position, area.end - b.size).round()
 
 
@@ -178,14 +179,18 @@ func _arrange() -> void:
 	# Нельзя войти через отрисованную поверх здания сводку.
 	var top := maxf(92, _overlay_bottom + 4)
 	var visible_yard := Rect2(540, top, 716, 640 - top)
+	# Справа от переключателя остаётся видимая часть фасада при 200%.
+	var header := Rect2(540, 92, 658, TOP - 92)
 	var arch := gate.get_rect().grow_side(SIDE_TOP, height).grow(4)
 	store.facade = _uncovered((_camera * Warehouse.FRONT).intersection(visible_yard), arch)
+	store.facade = _uncovered(store.facade, header)
 	store.facade = _uncovered(store.facade, smith.get_rect().grow(4))
 	store.facade.position -= store.position
 	var door := _camera * Warehouse.DOOR
 	store.direction = Vector2.ZERO if visible_yard.has_point(door) else store.get_rect().get_center().direction_to(door)
 	store.queue_redraw()
 	smith.facade = _uncovered(front.intersection(visible_yard), arch)
+	smith.facade = _uncovered(smith.facade, header)
 	smith.facade = _uncovered(smith.facade, store.get_rect().grow(4))
 	smith.facade.position -= smith.position
 	smith.queue_redraw()
