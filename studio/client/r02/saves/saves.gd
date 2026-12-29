@@ -84,6 +84,8 @@ func _ready() -> void:
 	_file.canceled.connect(_file_canceled)
 	visibility_changed.connect(_visibility_changed)
 	_list.get_v_scroll_bar().focus_mode = FOCUS_NONE
+	_list.resized.connect(_scroll_to_selection, CONNECT_DEFERRED)
+	_rows.resized.connect(_scroll_to_selection, CONNECT_DEFERRED)
 	_details.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_notice.get_v_scroll_bar().focus_mode = FOCUS_NONE
 	_refresh()
@@ -259,8 +261,7 @@ func _refresh(source := "") -> void:
 				_title.text = "Копия из файла"
 			_:
 				_title.text = "Предпросмотр копии"
-		_heading(_preview.label)
-		_paragraph(_preview.detail)
+		_summary(_preview)
 		_paragraph(_preview.note, Board.GOLD)
 		if source == "preview" or String(_preview.note).is_empty():
 			_paragraph("Другие кампании сохранятся.", Board.SOFT)
@@ -278,16 +279,40 @@ func _refresh(source := "") -> void:
 
 func _describe(data: Dictionary) -> void:
 	_title.text = "Текущая кампания" if data.current else "Выбранная кампания"
-	_heading(data.label)
-	_paragraph(data.number, Board.GOLD)
 	if not data.valid:
 		_title.text = "Запись недоступна"
-		_paragraph("Основную запись не удалось прочитать. Открытие и экспорт недоступны.", Board.ALERT)
-	_paragraph(data.detail)
+	_summary(data)
 	if String(data.key).is_empty():
 		_paragraph("Эта кампания недоступна. Выберите другую или примите файл.", Board.ALERT)
 	elif not data.valid:
 		_paragraph("Проверьте резерв. Его можно открыть отдельной копией.", Board.SOFT)
+
+
+func _summary(data: Dictionary) -> void:
+	_heading(data.label)
+	var fields := Board.facts(data)
+	if data.has("number"):
+		_paragraph(data.number, Board.GOLD, "\n\n" if fields.is_empty() else "\n")
+	if data.get("valid") == false:
+		_paragraph("Основную запись не удалось прочитать. Открытие и экспорт недоступны.", Board.ALERT)
+	if fields.is_empty():
+		_paragraph(data.detail)
+		return
+	_gap()
+	for key in fields:
+		_details.push_font_size(Board.CAPTION_SIZE)
+		_paragraph(key, Board.SOFT, "\t")
+		_details.pop()
+		_paragraph(fields[key], Board.PAPER, "\n")
+	_gap()
+	var last: bool = _preview.is_empty() and data.valid and not String(data.key).is_empty()
+	_paragraph(Board.detail(data, fields), Board.PAPER, "" if last else "\n")
+
+
+func _gap() -> void:
+	_details.push_font_size(3)
+	_details.add_text("\n")
+	_details.pop()
 
 
 func _heading(text: String) -> void:
@@ -298,10 +323,10 @@ func _heading(text: String) -> void:
 	_details.pop()
 
 
-func _paragraph(text: String, tint := Board.PAPER) -> void:
+func _paragraph(text: String, tint := Board.PAPER, suffix := "\n\n") -> void:
 	if not text.is_empty():
 		_details.push_color(tint)
-		_details.add_text(text + "\n\n")
+		_details.add_text(text + suffix)
 		_details.pop()
 
 
@@ -482,7 +507,10 @@ func _focus_default() -> void:
 
 func _scroll_to_selection() -> void:
 	if is_visible_in_tree() and _index >= 0 and _buttons[_index].has_focus():
-		_list.ensure_control_visible(_buttons[_index])
+		# В координатах списка масштаб доски не округляет край строки.
+		var row := _buttons[_index].get_rect()
+		_list.scroll_vertical = clampi(_list.scroll_vertical,
+				ceili(row.end.y - _list.size.y), floori(row.position.y))
 
 
 func _cycle(step: int) -> void:

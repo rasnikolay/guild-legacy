@@ -14,10 +14,10 @@ static func fit(page, area: Vector2) -> void:
 	var small := area.x < 970
 	var short := area.y < 650
 	var edge := 14 if small else 28
-	var pad := 12 if small else 18
-	var gap := 12 if small else 16
-	var top := 78 if short else 92
-	var bottom := area.y - (88 if short else 100)
+	var pad := 12 if small or short else 18
+	var gap := 12 if small or short else 16
+	var top := 76 if short else 92
+	var bottom := area.y - (84 if short else 100)
 	var split := roundf(area.x * (0.445 if small else 0.48))
 	var action_h := 46 if short else 52
 	var h := bottom - pad - action_h
@@ -51,7 +51,14 @@ static func fit(page, area: Vector2) -> void:
 	_place(page._list, lx, rows_y, lw, rows_end - rows_y)
 	var end := secondary if page._backup.visible else h
 	_place(page._details, rx, rows_y, rw, end - gap - rows_y)
-	page._details.add_theme_font_size_override(&"normal_font_size", 17 if small else 19)
+	var details: RichTextLabel = page._details
+	var compact := short or details.size.y < 264
+	var points := 17 if small or compact else 19
+	details.add_theme_font_size_override(&"normal_font_size", points)
+	details.add_theme_constant_override(&"line_separation", 1 if compact else 3)
+	var caption := details.get_theme_font(&"normal_font").get_string_size(
+			"Уровень основателя", HORIZONTAL_ALIGNMENT_LEFT, -1, board.CAPTION_SIZE)
+	details.tab_stops = PackedFloat32Array([ceilf(caption.x) + (16 if small else 24)])
 	for pair in [[page._new, page._import, lx, h, lw], [page._backup, page._export, rx, secondary, rw]]:
 		var half := floorf((float(pair[4]) - gap) / 2)
 		_place(pair[0], pair[2], pair[3], half, action_h, button_size)

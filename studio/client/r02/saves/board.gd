@@ -8,6 +8,8 @@ const INK := Color("#091219")
 const ALERT := Color("#ffc1a8")
 const RULE := Color("#40545b")
 const PALE := Color("#ffedbd")
+const CAPTION_SIZE := 15
+const LAST_PLAYED := "Последний вход"
 
 var serif := UI.face("title")
 var empty := false
@@ -126,10 +128,53 @@ func action(title: String, handler: Callable, primary := false) -> Button:
 	return button
 
 
+static func _local_date(seconds: Variant, bias: int) -> String:
+	# В JSON целые секунды тоже приходят как float.
+	if not (seconds is int or seconds is float) or seconds != int(seconds):
+		return "—"
+	# До пересчёта ограничиваем дату последней секундой 9999 года.
+	var offset := bias * 60
+	if seconds < 0 or seconds > 253_402_300_799 - offset: return "—"
+	var date := Time.get_datetime_dict_from_unix_time(int(seconds) + offset)
+	return "%02d.%02d.%04d  %02d:%02d" % [date.day, date.month, date.year, date.hour, date.minute]
+
+
+static func _level(value: Variant) -> String:
+	if (value is int or value is float) and value > 0 and value == int(value):
+		return str(int(value))
+	return "—"
+
+
+static func facts(data: Dictionary) -> Dictionary:
+	var meta = data.get("meta")
+	if not meta is Dictionary or meta.is_empty():
+		return {}
+	var bias: int = Time.get_time_zone_from_system().bias
+	var founder := String(meta.founder).strip_edges() if meta.get("founder") is String else ""
+	return {
+		"Основатель": founder if not founder.is_empty() else "—",
+		"Уровень основателя": _level(meta.get("founder_level")),
+		"Уровень гильдии": _level(meta.get("guild_level")),
+		"Создана": _local_date(meta.get("created_at"), bias),
+		LAST_PLAYED: _local_date(meta.get("last_played_at"), bias),
+	}
+
+
+static func detail(data: Dictionary, fields: Dictionary) -> String:
+	var text: String = data.detail
+	if fields.is_empty(): return text
+	# Старый ответ начинает описание с уже показанных имени и уровня.
+	var first := text.get_slice("\n", 0)
+	if first == "%s · Уровень %s" % [fields["Основатель"], fields["Уровень основателя"]]:
+		return text.trim_prefix(first).trim_prefix("\n")
+	return text
+
+
 func row(parent: VBoxContainer, data: Dictionary) -> Button:
 	var button := Button.new()
 	parent.add_child(button)
-	button.custom_minimum_size.y = 80
+	var fields := facts(data)
+	button.custom_minimum_size.y = 80 if fields.is_empty() else 100
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_focus_ring(button, true)
@@ -141,16 +186,30 @@ func row(parent: VBoxContainer, data: Dictionary) -> Button:
 	var title := label(button, data.label, Rect2(14, 8, 0, 32), 20, PAPER, true)
 	title.anchor_right = 1
 	title.offset_right = -14
-	var number := label(button, data.number, Rect2(14, 42, 0, 26), 15, SOFT)
+	var number := label(button, data.number, Rect2(14, 40, 0, 24), CAPTION_SIZE, SOFT)
 	number.anchor_right = 1
-	number.offset_right = -14 if state.is_empty() else -116
-	var badge := label(button, state, Rect2(0, 42, 102, 26), 15, tint)
-	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	badge.offset_left = -116
-	badge.offset_right = -14
-	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	number.offset_right = -14
+	if not state.is_empty():
+		var badge := label(button, state, Rect2(0, 40, 0, 24), CAPTION_SIZE, tint)
+		var font := badge.get_theme_font(&"font")
+		var width := font.get_string_size(state, HORIZONTAL_ALIGNMENT_LEFT, -1, CAPTION_SIZE).x
+		badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		badge.offset_left = -16 - ceilf(width)
+		badge.offset_right = -14
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		number.offset_right = badge.offset_left - 8
+	if not fields.is_empty():
+		label(button, LAST_PLAYED, Rect2(14, 64, 110, 24), 14, SOFT)
+		var date := label(button, fields[LAST_PLAYED], Rect2(128, 64, 0, 24), 16, PAPER)
+		date.anchor_right = 1
+		date.offset_right = -14
+		date.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	button.accessibility_name = ("%s  %s  %s" % [data.label, data.number, state]).strip_edges()
-	button.accessibility_description = data.detail
+	var description := PackedStringArray()
+	for key in fields:
+		description.append("%s  %s" % [key, fields[key]])
+	description.append(detail(data, fields))
+	button.accessibility_description = "\n".join(description)
 	return button
 
 
