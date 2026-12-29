@@ -135,6 +135,8 @@ func _ready() -> void:
 	$Chapters.world.plot_requested.connect(_world_land)
 	_construction = Construction.new()
 	add_child(_construction)
+	_construction.room.site.set_sky($Outdoors.sky)
+	_lands._map.set_sky($Outdoors.sky)
 	_construction.requested.connect(_send)
 	_construction.closed.connect(_construction_closed)
 	_construction.land_requested.connect(_construction_land)
@@ -655,8 +657,8 @@ func _process(delta: float) -> void:
 	if _quit_after_save and pending.is_empty():
 		_quit()
 		return
+	$Outdoors.advance(delta)
 	if $Outdoors.visible:
-		$Outdoors.advance(delta)
 		$Ambience.set_rain($Outdoors.rainfall())
 	if pending.is_empty():
 		# Сначала обработать возврат отряда и обновить вещи, затем перечитать опись.
