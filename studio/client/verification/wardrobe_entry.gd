@@ -34,7 +34,7 @@ func _scales(button: Button, controls: Array) -> bool:
 
 func _preview_fit() -> bool:
 	var original: Dictionary = game.snapshot.equipment.duplicate(true)
-	if not _tap(gear._fit) or not await _page("gear"): return false
+	if not _tap(gear._fit_menu) or not _tap(gear._fit) or not await _page("gear"): return false
 	var count: int = gear._offer.get("rows",[]).size()
 	if not _check(gear._choice.visible and game.snapshot.equipment == original,
 			"предпросмотр без замены"): return false
@@ -42,7 +42,7 @@ func _preview_fit() -> bool:
 	if not await _page("gear") or not _check(not gear._choice.visible
 			and game.snapshot.equipment == original,"отмена без замены"): return false
 	if count == 0: return true
-	if not _tap(gear._fit) or not await _page("gear"): return false
+	if not _tap(gear._fit_menu) or not _tap(gear._fit) or not await _page("gear"): return false
 	if not _tap(gear._choice.buttons.back()) or not await _page("gear"): return false
 	if not _check(not gear._board.result.is_empty() and not gear._undo.disabled,"отмена доступна после подтверждения"): return false
 	if not _tap(gear._undo) or not await _page("gear"): return false
@@ -50,6 +50,9 @@ func _preview_fit() -> bool:
 
 
 func _storage() -> bool:
+	_key(KEY_ESCAPE)
+	if not _check(screen.world.is_visible_in_tree() and not screen.board.visible and game.pending == "",
+			"Первый Esc должен вернуть с этапа на карту мира"): return false
 	_key(KEY_ESCAPE)
 	if not await _page("home"): return false
 	var bag = game.get_node("Bag")
@@ -67,14 +70,16 @@ func _storage() -> bool:
 			await _resize(width,zoom)
 			var box := _bounds(gear._board)
 			var sizes := [_pixels(gear._board,gear._board.points(16)),_pixels(gear._board,gear._board.points(17)),
-				_pixels(gear._equip),_pixels(gear._fit)]
+				_pixels(gear._equip),_pixels(gear._fit_menu)]
 			print("STOCK ",width," ",zoom," ",box," px ",sizes)
 			if zoom == 1.0: initial = sizes
 			for i in sizes.size():
 				if not _check(sizes[i] >= initial[i] * (1.1 if zoom == 1.25 else 0.99),"увеличение в сумке "+str(i)): return false
 			if not _check(box.size.y >= 675 and Rect2(0,0,width,720).grow(1).encloses(box),"сумка в границах окна"): return false
-			for b in gear._slots + [gear._goal,gear._fit,gear._others,gear._more,gear._undo]:
+			if not _tap(gear._fit_menu): return false
+			for b in gear._slots + [gear._fit_menu,gear._goal,gear._fit,gear._others,gear._more,gear._undo]:
 				if not _check(box.grow(1).encloses(_bounds(b)), "действие должно оставаться в поле зрения"): return false
+			_key(KEY_ESCAPE)
 	if not _tap(gear._more): return false
 	_key(KEY_ESCAPE)
 	if not _check(gear._more.has_focus(),"возврат из подробностей"): return false

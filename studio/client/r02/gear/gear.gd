@@ -110,7 +110,10 @@ var _offsets: Array[int] = []
 const Stock := preload("res://r02/gear/stock.gd")
 var _catalog := Stock.new()
 var _layout := preload("res://r02/gear/layout.gd").new()
-var _choice := preload("res://r02/gear/choice.gd").new()
+const Choice := preload("res://r02/gear/choice.gd")
+var _choice := Choice.new()
+var _fitting := Choice.new()
+var _fit_menu: Button
 var _party: Array[Button] = []
 var _rings: Array[Button] = []
 var _filter: Button
@@ -181,9 +184,10 @@ func _ready() -> void:
 	_sort = _action("",Rect2(),_menu.bind("sort"))
 	_filter.add_theme_font_size_override("font_size",15)
 	_sort.add_theme_font_size_override("font_size",15)
+	_fit_menu = _action("Подбор ▾",Rect2(),_open_fitting)
+	_fit_menu.accessibility_name = "Подбор снаряжения"
 	_goal = _action("",Rect2(),_menu.bind("goal"))
-	_goal.accessibility_name = "Цель подбора"
-	_fit = _action("Подобрать",Rect2(),_fit_preview.bind(false))
+	_fit = _action("Герою",Rect2(),_fit_preview.bind(false),true)
 	_others = _action("Остальным",Rect2(),_fit_preview.bind(true))
 	_others.tooltip_text = "Только свободные участники строя по очереди, кроме выбранного героя"
 	_undo = _action("Отменить",Rect2(),_undo_fit)
@@ -226,6 +230,8 @@ func _ready() -> void:
 	_bar.value_changed.connect(_scroll)
 	_delay.timeout.connect(_delayed_notice)
 	visibility_changed.connect(_on_visibility)
+	_board.add_child(_fitting)
+	_fitting.mount_fit(_fit_menu,_goal,_fit,_others)
 	_board.add_child(_choice)
 	_layout.attach(self)
 	_display()
@@ -282,6 +288,7 @@ func review_save(view: Dictionary, hero: String, save: Dictionary) -> void:
 
 func discard_sets() -> void:
 	_choice.hide()
+	_fitting.hide()
 	_review.release()
 	_receipt = {}
 	_wearer.present({}, "")
@@ -395,7 +402,7 @@ func income_changed(home: Dictionary) -> void:
 
 func shortcut_available() -> bool:
 	return is_visible_in_tree() and can_refresh_live() and _pending == null and _busy.is_empty() \
-		and _offer.is_empty() and not _choice.visible and not _review.visible and not _sets.visible
+		and _offer.is_empty() and not _choice.visible and not _fitting.visible and not _review.visible and not _sets.visible
 
 
 func can_refresh_live() -> bool:
@@ -422,6 +429,7 @@ func begin_refresh() -> void:
 func refresh_live(home: Dictionary, view: Dictionary) -> void:
 	var focus := _live_focus
 	_live_focus = null
+	var fitting := _fitting.visible
 	var source := _choice.source if _choice.visible else null
 	var option := _choice.buttons.find(focus)
 	var scroll := _choice.scroll.scroll_vertical
@@ -442,11 +450,14 @@ func refresh_live(home: Dictionary, view: Dictionary) -> void:
 		_catalog.start = start
 		_display(_busy)
 	$Board/Notice.scroll_vertical = notice
+	if fitting and not _fit_menu.disabled:
+		_open_fitting()
+		if focus in _fitting.buttons and not focus.disabled: focus.grab_focus()
 	if source == _more:
 		_toggle_details()
 	elif source == heroes:
 		_hero_menu()
-	elif source in [_filter, _sort, _goal]:
+	elif source in [_filter, _sort] or (source == _goal and _fitting.visible):
 		_menu({_filter:"filter", _sort:"sort", _goal:"goal"}[source])
 	if _choice.visible:
 		if option >= 0 and option < _choice.buttons.size():
@@ -462,6 +473,7 @@ func present(view: Dictionary, origin := {}) -> void:
 	var preview := _review.visible or _origin != origin or _pending == _back
 	_review.release()
 	_choice.hide()
+	_fitting.hide()
 	var fresh: bool = _sets.hero_id != view.get("hero_id","") or _data.is_empty() or _pending in [_back,_retry] or _origin != origin
 	_latest = view
 	_fit_key = view.get("fit_key","")
@@ -561,7 +573,7 @@ func present(view: Dictionary, origin := {}) -> void:
 	_normalize()
 	if previous == heroes:
 		target = heroes
-	if previous in [_fit,_others,_undo]:
+	if previous in [_fit_menu,_undo]:
 		target = previous
 	# Только подтверждение текущего плана возвращает ключ его отмены.
 	# Новый ответ по набору или герою заменяет и прежнее описание.
@@ -614,7 +626,7 @@ func present(view: Dictionary, origin := {}) -> void:
 		if _problem.is_empty() and _stock and _slot in [12,13]: target = _review._rings[_slot-12]
 	_restore(target)
 	if not _offer.is_empty() and _origin.is_empty():
-		_show_fit(previous if previous in [_fit,_others] else _fit)
+		_show_fit(_fit_menu)
 	if previous == _equip and from_stock != _stock and not selected_id.is_empty() \
 			and selected_id == _selected_id and not _reduced_motion and is_visible_in_tree():
 		_flash()
@@ -755,7 +767,7 @@ func _display(notice: String = "") -> void:
 	_compact = not _board.details.visible and not _summary.visible
 	if _summary.visible:
 		var text: Label = _board.get_node("Details/Text")
-		text.text = FindTrip.details(_options, _selected_id) + "\n" + _board.item_descriptions() + _board.score_details()
+		text.text = FindTrip.details(_options, _selected_id) + "\n" + text.text
 		if equipped:
 			text.text = "В кузнице · прогноз\n" + forecast + "\n\n" + text.text
 		_board.details.hide()
@@ -804,7 +816,11 @@ func _controls() -> void:
 	_next.text = "»"
 	_retry.disabled = busy or not _retry.visible
 	_back.disabled = _pending == _back or (busy and not _origin.is_empty())
-	_pin.text = "Открепить" if item.get("pinned", false) else "Закрепить"
+	var pin_title := "Открепить" if item.get("pinned", false) else "Закрепить"
+	_pin.accessibility_name = pin_title
+	_pin.text = "" if _board.narrow else pin_title
+	_pin.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if _board.narrow else HORIZONTAL_ALIGNMENT_LEFT
+	if _pin.tooltip_text.is_empty(): _pin.tooltip_text = pin_title
 	_equip.text = "Надеть" if _stock or item.is_empty() else ("Снять" if removable else "Надето")
 	if _stock and not _equip.disabled:
 		var name_short: String = item.get("short","")
@@ -848,7 +864,11 @@ func _controls() -> void:
 	_goal.disabled = busy
 	_fit.disabled = busy or unavailable or _fit_key.is_empty() or not _origin.is_empty()
 	_others.disabled = busy or _fit_key.is_empty() or not _origin.is_empty()
+	_fit_menu.disabled = _fit.disabled and _others.disabled
+	_fit_menu.tooltip_text = "Цель подбора · " + Stock.GOALS[_catalog.goal]
+	_goal.accessibility_name = _fit_menu.tooltip_text
 	_undo.disabled = busy or _undo_key.is_empty() or not _origin.is_empty()
+	_undo.visible = not _undo_key.is_empty() and _origin.is_empty()
 	if busy and _pending in [_equip,_forge,_trial,_pin,_prev,_next]:
 		_pending.text = "…" if _pending in [_prev, _next] else "Ожидание…"
 	for button: Button in _slots + _rows:
@@ -859,7 +879,7 @@ func _controls() -> void:
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE if busy else Control.MOUSE_FILTER_STOP
 	_layout.size_actions()
 	Nav.link([[_back]+_party+[heroes,_collections,_open_sets,_undo], [_filter,_sort,_retry], [_active_row()],
-		[_prev,_next,_hold,_pin,_more],_rings,[_trial,_forge,_equip],[_goal,_fit,_others]])
+		[_prev,_next,_hold,_pin,_more],_rings,[_trial,_forge,_equip],[_fit_menu]])
 
 
 func _message(text: String, color: Color = Art.SOFT) -> void:
@@ -959,7 +979,7 @@ func _on_visibility() -> void:
 func _cycle(step: int) -> void:
 	var order: Array[Button] = [_active_row()]
 	for button: Button in _rings + [_equip,_retry,_trial,_pin,_forge,_more,_hold,_filter,_sort,_prev,_next,
-			_goal,_fit,_others,_undo,heroes,_collections,_open_sets] + _party + [_back]:
+			_fit_menu,_undo,heroes,_collections,_open_sets] + _party + [_back]:
 		if button.visible and not button.disabled:
 			order.append(button)
 	var index := order.find(get_viewport().gui_get_focus_owner())
@@ -1049,6 +1069,9 @@ func _input(event: InputEvent) -> void:
 	if _choice.visible:
 		_choice.handle(event)
 		return
+	if _fitting.visible:
+		_fitting.handle(event)
+		return
 	if _review.visible:
 		_review.handle(event)
 		return
@@ -1062,7 +1085,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		_reset_effect()
-		var bag := Rect2(0,550,332,162) if _board.narrow else Rect2(470,170,294,354)
+		var bag := Rect2(0,507,332,146) if _board.narrow else Rect2(470,170,294,354)
 		if _catalog.full and bag.has_point(_board.get_local_mouse_position()) and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			get_viewport().set_input_as_handled()
 			var next: bool = event.button_index == MOUSE_BUTTON_WHEEL_DOWN
@@ -1254,7 +1277,7 @@ func _pick(row: Dictionary) -> void:
 
 func _hover(index: int) -> void:
 	if not _catalog.full or _pending != null or not _catalog.held.is_empty() or not _board.result.is_empty(): return
-	if _choice.visible or _sets.visible or _review.visible or not _rows[index].is_visible_in_tree(): return
+	if _choice.visible or _fitting.visible or _sets.visible or _review.visible or not _rows[index].is_visible_in_tree(): return
 	if _rows[index]._item.get("id","") == _selected_id: return
 	_pick(_rows[index]._item)
 	_display()
@@ -1387,8 +1410,15 @@ func item_request(key: String, op: String) -> Dictionary:
 	return request
 
 
+func _open_fitting() -> void:
+	if _pending == null and not _fit_menu.disabled:
+		_fitting.show_fit()
+
+
 func _fit_preview(others: bool) -> void:
-	if _begin(_others if others else _fit):
+	if not _fitting.visible or (_others if others else _fit).disabled: return
+	_fitting.finish()
+	if _begin(_fit_menu):
 		loadout_requested.emit({"op":"fit_preview","key":_fit_key,"goal":Stock.KEYS[_catalog.goal],"others":others})
 
 

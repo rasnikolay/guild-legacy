@@ -46,8 +46,8 @@ func _draw() -> void:
 	var art := Art.new(self)
 	var worn := not _title.is_empty()
 	var labeled := worn and size.y >= 60
-	var side := 40.0 if labeled else (44.0 if worn else size.x)
-	var center := Vector2(size.x/2,23 if labeled else size.y/2)
+	var side := 40.0 if labeled else (40.0 if worn else minf(size.x,size.y))
+	var center := Vector2(size.x/2,24 if labeled else size.y/2)
 	var hot := is_hovered() and not disabled
 	_frame.bg_color = Color("24404d") if hot else (Color("343129") if _marked else Color("091b27"))
 	_frame.border_color = UI.FOCUS if hot else UI.GOLD if _marked else (

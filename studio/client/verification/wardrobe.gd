@@ -153,12 +153,14 @@ func _backdrop() -> bool:
 func _menus() -> bool:
 	var view := _view(12)
 	gear.present(view)
-	if not _backdrop(): return false
+	if not _tap(gear._fit_menu) or not _backdrop(): return false
 	if not _tap(gear._goal): return false
 	_key(KEY_DOWN)
 	_key(KEY_ENTER)
 	if not _check(gear._catalog.goal == 1 and gear._goal.has_focus() and gear.selected_item_id() == TARGET,
 			"смена цели сохраняет номер и фокус"): return false
+	_key(KEY_ESCAPE)
+	if not _check(gear._fit_menu.has_focus() and not gear._fitting.visible,"закрытие панели подбора"): return false
 	if not _tap(gear._filter): return false
 	await process_frame
 	_key(KEY_END)
@@ -207,7 +209,7 @@ func _switch_hero() -> bool:
 	gear.present(view)
 	if not _check(gear._board.member == 1 and gear._catalog.held == "" and gear._board.hero_name == "Герой 2",
 			"после смены нельзя удерживать старый прогноз"): return false
-	if not _tap(gear._fit): return false
+	if not _tap(gear._fit_menu) or not _tap(gear._fit): return false
 	gear.heroes.present(home)
 	return _check(commands.pop_back() == {"op":"fit_preview","key":"companion","goal":"single","others":false},
 			"прогноз по ключу выбранного спутника")
@@ -216,7 +218,7 @@ func _switch_hero() -> bool:
 func _fit() -> bool:
 	var view := _view(12)
 	gear.present(view)
-	if not _tap(gear._others): return false
+	if not _tap(gear._fit_menu) or not _tap(gear._others): return false
 	if not _check(commands.pop_back() == {"op":"fit_preview","key":"fit","goal":"single","others":true},
 			"для остальных запрошен только прогноз"): return false
 	view.fit_offer = {"rows":[{"hero_name":"Спутник","slot":15,"before":"А","after":"Б"}],"reason":"","key":"offer"}
@@ -226,7 +228,7 @@ func _fit() -> bool:
 	if not _check(commands.pop_back() == {"op":"gear"},"отмена без подтверждения"): return false
 	view.erase("fit_offer")
 	gear.present(view)
-	if not _tap(gear._fit): return false
+	if not _tap(gear._fit_menu) or not _tap(gear._fit): return false
 	if not _check(not commands.pop_back().others,"подбор только для выбранного"): return false
 	view.fit_offer = {"rows":[{"hero_name":"Герой","slot":2,"before":"А","after":"Б"}],"reason":"","key":"fresh"}
 	gear.present(view)

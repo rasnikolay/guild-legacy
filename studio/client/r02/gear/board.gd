@@ -9,58 +9,68 @@ const LEFT := [4,10,1,6,9,2,5,3]
 const RIGHT := [7,11,0,8,12,13,14,15]
 const UI := preload("res://studio/design/ui.gd")
 
-# Та же модель, герб и снимок надетых вещей, что в развитии.
-# Меняется только кадрирование между двумя колонками мест.
+# У портрета в развитии фон тянется до края окна. Между ячейками
+# плавно гасим его у краёв, чтобы не осталось прямоугольного шва.
+class Face extends "res://r02/progress/personal_art.gd":
+	func _draw() -> void:
+		super()
+		var shade := Color(SHADE,0)
+		var edge := size.x*0.075
+		for x in [0.0,size.x]:
+			var end: float = edge if x == 0 else size.x-edge
+			draw_polygon(PackedVector2Array([Vector2(x,0),Vector2(end,0),Vector2(end,size.y),Vector2(x,size.y)]),
+				PackedColorArray([SHADE,shade,shade,SHADE]))
+		draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(size.x,0),Vector2(size.x,edge),Vector2(0,edge)]),
+			PackedColorArray([SHADE,SHADE,shade,shade]))
+
+
+# У известных героев тот же портрет, что в развитии. При отсутствии
+# миниатюры используем собственную фигуру двора с надетыми вещами.
 class DressingRoom extends "res://r02/progress/portrait.gd":
-	const VIEW := preload("res://r02/insignia/entrance.png")
-	const SHADE := Color("07131d")
+	var face := Face.new()
 
 	func _init() -> void:
 		super(true,false,true)
+		add_child(face)
+		move_child(face,0)
 		_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_name.add_theme_font_override("font",UI.face("title"))
 		_rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_rank.add_theme_color_override("font_color",GOLD)
 
 	func arrange(small: bool, zoom: float) -> void:
 		position = Vector2(0,70)
-		size = Vector2(331,428) if small else Vector2(470,564)
+		size = Vector2(331,386) if small else Vector2(470,650)
+		face.position = Vector2(60,12) if small else Vector2(78,66)
+		face.size = Vector2(211,275) if small else Vector2(314,414)
 		var frame: Control = _figure.get_parent()
 		frame.position = Vector2.ZERO
 		frame.size = size
-		_figure.position = Vector2(158,320) if small else Vector2(223,435)
-		_figure.scale = Vector2.ONE * (2.18 if small else 3.15)
-		var inset := 62 if small else 86
-		_name.position = Vector2(inset,size.y-(67 if small else 81))
-		_name.size = Vector2(size.x-2*inset,34 if small else 43)
-		_name.add_theme_font_override("font",UI.face("title"))
-		_name.add_theme_font_size_override("font_size",roundi((22 if small else 28)*zoom))
-		_rank.position = Vector2(inset,_name.position.y+_name.size.y)
+		_figure.position = Vector2(152,206) if small else Vector2(220,350)
+		_figure.scale = Vector2.ONE * (1.85 if small else 3.05)
+		_name.position = Vector2(face.position.x,193 if small else 372)
+		_name.size = Vector2(face.size.x,35 if small else 48)
+		_name.add_theme_font_size_override("font_size",roundi((23 if small else 32)*zoom))
+		_rank.position = Vector2(face.position.x,_name.position.y+_name.size.y)
 		_rank.size = Vector2(_name.size.x,28)
-		_rank.add_theme_font_size_override("font_size",roundi(16*zoom))
+		_rank.add_theme_font_size_override("font_size",roundi(17*zoom))
 		queue_redraw()
 
 	func update_hero(account: Dictionary, id: String, role: String, still: bool) -> void:
 		process_mode = PROCESS_MODE_DISABLED if still else PROCESS_MODE_INHERIT
 		present(account,id)
+		face.present(id if visible else "",_name.text)
+		_figure.get_parent().visible = face.portrait == null
 		_rank.text = role
 		if visible and not role.is_empty(): accessibility_name += " · " + role
 
-	func _fade(a: Vector2, b: Vector2, start: float, end: float, vertical := false) -> void:
-		var first := Color(SHADE,start)
-		var last := Color(SHADE,end)
-		draw_polygon(PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)]),
-			PackedColorArray([first,first if vertical else last,last,last if vertical else first]))
-
 	func _draw() -> void:
-		draw_texture_rect(VIEW,Rect2(Vector2.ZERO,size),false,Color("a7c7c7"))
-		_fade(Vector2.ZERO,Vector2(size.x*0.32,size.y),1,0)
-		_fade(Vector2(size.x*0.68,0),size,0,1)
-		_fade(Vector2(0,size.y*0.62),size,0,1,true)
-		_fade(Vector2(0,size.y*0.77),size,0,1,true)
-		if not _figure.visible:
-			var side := size.x*0.45
+		draw_rect(Rect2(Vector2.ZERO,size),Face.SHADE)
+		if face.portrait == null and not _figure.visible:
+			var side := face.size.x*0.68
+			var center := face.position+Vector2.ONE*face.size.x/2
 			draw_texture_rect(Company.PORTRAITS[Company.TONES.find(_tone)],
-				Rect2(size.x*0.5-side/2,size.y*0.44-side/2,side,side),false)
+				Rect2(center-Vector2.ONE*side/2,Vector2.ONE*side),false)
 
 
 var portrait := DressingRoom.new()
@@ -225,23 +235,22 @@ func _heading(x: int, y: int, title: String, px: int, limit: int) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),UI.DARK)
 	draw_rect(Rect2(0,0,size.x,70),UI.PANEL)
-	draw_rect(Rect2(0,498,331,272) if narrow else Rect2(470,70,294,564),Color("0e252c"))
+	draw_rect(Rect2(0,456,331,314) if narrow else Rect2(470,70,294,650),Color("0e252c"))
 	if narrow and solo:
 		_heading(76,45,"Снаряжение",25,186)
 	if not narrow:
 		_heading(82,46,"Снаряжение",31,204)
 		_heading(482,107,"Сумка" if has_retry else "Сумка · %d" % inventory_size,24,66 if has_retry else 148)
-		draw_rect(Rect2(0,634,size.x,86),UI.PANEL)
-		draw_line(Vector2(0,634),Vector2(size.x,634),UI.BRONZE)
-		_heading(24,686,"Цель подбора",23,151)
 	draw_line(Vector2(0,70),Vector2(size.x,70),UI.BRONZE)
 	var center := 165 if narrow else 617
 	if inventory_size == 0:
-		_caption(center,640 if narrow else 350,"Нет подходящих вещей",17,Art.SOFT,MID)
-	elif paged or narrow:
-		_caption(center,745 if narrow else 553,page_label,16,Art.SOFT,MID)
+		_caption(center,590 if narrow else 350,"Нет подходящих вещей",17,Art.SOFT,MID)
+	elif paged:
+		_caption(center,683 if narrow else 579,page_label,16,Art.SOFT,MID)
+	elif narrow:
+		_caption(center,683,"Сумка · %d" % inventory_size,17,Art.SOFT,MID)
 	elif not hint.is_empty():
-		_caption(center,552,hint,15,Art.SOFT,MID)
+		_caption(center,579,hint,15,Art.SOFT,MID)
 	if not result.is_empty() and not details.visible:
 		var x := 339 if narrow else 778
 		_caption(x,241,"Подбор применён",20,SHINE)

@@ -12,7 +12,7 @@ func _geometry() -> bool:
 		if not button.is_visible_in_tree(): continue
 		var bounds := _bounds(button)
 		if not _check(window.encloses(bounds),"кнопка за краем "+button.name): return false
-		if button in [gear._goal,gear._fit,gear._others,gear._hold,gear._equip,gear._trial,gear._forge,
+		if button in [gear._fit_menu,gear._hold,gear._equip,gear._trial,gear._forge,
 				gear._more,gear._pin,gear._filter,gear._sort]:
 			var room := button.size.x - button.get_theme_stylebox("normal").get_minimum_size().x
 			if button.icon != null: room -= 24
@@ -40,6 +40,54 @@ func _geometry() -> bool:
 			and primary.position.y > _bounds(pair).end.y,"основное действие под обеими карточками")
 
 
+func _property(key: String, expected: String, spoken: String, ink: Color) -> bool:
+	var label: Label = gear._board.pair.get_node(key)
+	return _check(label.is_visible_in_tree() and label.text == expected and label.accessibility_name == spoken
+			and label.get_theme_color("font_color") == ink and label.tooltip_text.is_empty(),
+			"Подпись, озвучивание и цвет без обрезки · "+key+" · "+label.text)
+
+
+func _properties() -> bool:
+	var pair = gear._board.pair
+	var old := _card("1",0,"1")
+	var next := _card("2",0)
+	old.stat = "Атака +5"
+	old.effect = "Урон +1"
+	old.condition = "У цели есть щит"
+	next.stat = "Атака +2"
+	next.effect = "Урон +6"
+	next.condition = old.condition
+	next.score = {"before":"30","after":"40","delta":"+10","tone":"gain","hint":"С учётом свойства"}
+	pair.present(0,"Оружие",old,next,true,gear._board.text_scale)
+	if not _property("WornStat","Атака +5 ↑","Надето, Атака +5, больше",pair.TONES.gain) or not _property(
+			"BagStat","Атака +2 ↓ −3","В сумке, Атака +2, меньше, изменение −3",pair.TONES.loss): return false
+	if not _property("WornExtra","Урон +1 ↓","Надето, Урон +1, меньше, У цели есть щит",pair.TONES.loss) or not _property(
+			"BagExtra","Урон +6 ↑ +5","В сумке, Урон +6, больше, изменение +5, У цели есть щит",pair.TONES.gain): return false
+	if not _geometry(): return false
+	next.stat = old.stat
+	next.condition = "Живы 2+ врага"
+	pair.present(0,"Оружие",old,next,true,gear._board.text_scale)
+	if not _property("WornStat","Атака +5","Надето, Атака +5",pair.Art.PAPER) or not _property(
+			"BagStat","Атака +5","В сумке, Атака +5",pair.Art.PAPER): return false
+	if not _property("WornExtra","Урон +1","Надето, Урон +1, У цели есть щит",pair.Art.SOFT) or not _property(
+			"BagExtra","Урон +6","В сумке, Урон +6, Живы 2+ врага",pair.Art.SOFT): return false
+	old.stat = "Здоровье +8"
+	next.stat = "Здоровье +12"
+	next.score = {"before":"8","after":"12","delta":"+4","tone":"gain","hint":"Без бонусов"}
+	next.effect = ""
+	next.condition = ""
+	pair.present(1,"Нагрудник",old,next,true,gear._board.text_scale)
+	if not _property("WornStat","Здоровье +8 ↓","Надето, Здоровье +8, меньше",pair.TONES.loss) or not _property(
+			"BagStat","Здоровье +12 ↑ +4","В сумке, Здоровье +12, больше, изменение +4",pair.TONES.gain): return false
+	if not _check(not pair.get_node("Score").visible and not pair.get_node("BagExtraCondition").visible,
+			"После смены вещи не должно быть повторной оценки и старого условия"): return false
+	if not _geometry(): return false
+	pair.present(1,"Нагрудник",{},next,true,gear._board.text_scale)
+	if not _property("BagStat","Здоровье +12","В сумке, Здоровье +12",pair.Art.PAPER): return false
+	gear._board.refresh_pair()
+	return true
+
+
 func _values(item: Dictionary) -> bool:
 	var pair = gear._board.pair
 	if not _check(pair.visible and item.has("score") and not pair._score.is_empty(),"нужна библиотека с оценкой"): return false
@@ -52,13 +100,29 @@ func _values(item: Dictionary) -> bool:
 	if not _check(pair.get_node("Before").text == score.before and pair.get_node("After").text == score.after
 			and pair.get_node("Delta").text == score.delta and pair.get_node("Score").tooltip_text == score.hint,
 			"полоса и объяснение должны быть из одного снимка"): return false
+	var merged: bool = item.comparison.size() > 1 and not item.get("metric","").is_empty()
+	for row: Dictionary in item.comparison:
+		var first: Dictionary = item.comparison[0]
+		merged = merged and row.before == first.before and row.after == first.after and row.delta == first.delta and row.tone == first.tone
+	var duplicate_hit: bool = merged and not gear._worn().is_empty() and (
+			gear._worn().stat == "Атака +" + item.comparison[0].before and gear._chosen().stat == "Атака +" + item.comparison[0].after)
 	for i in item.comparison.size():
 		var row: Dictionary = item.comparison[i]
+		if merged:
+			var detail: String = gear._board.get_node("Details/Text").text
+			var entry := "%s    %s   ·   после %s    (%s)" % [row.label,row.before,row.after,row.delta]
+			if not _check(entry in detail and (duplicate_hit or row.label in pair.get_node("Label0").tooltip_text),
+					"Все условия с точными значениями должны остаться в подробностях"): return false
+			if i > 0 or duplicate_hit:
+				for field in ["Label","WornValue","BagValue","BagDelta"]:
+					var duplicate: Label = pair.get_node_or_null(field+str(i))
+					if not _check(duplicate == null or not duplicate.visible,"Одинаковый прогноз не должен повторяться"): return false
+				continue
 		var title: Label = pair.get_node("Label"+str(i))
 		var left: Label = pair.get_node("WornValue"+str(i))
 		var right: Label = pair.get_node("BagValue"+str(i))
 		var delta: Label = pair.get_node("BagDelta"+str(i))
-		if not _check(title.text == row.label and title.visible and title.position.y == left.position.y
+		if not _check(title.text == (item.metric if merged else row.label) and title.visible and title.position.y == left.position.y
 				and left.position.y == right.position.y and right.position.y == delta.position.y,
 				"условие и оба значения с разницей должны быть в одной строке"): return false
 		var ink: Color = right.get_theme_color("font_color")
@@ -98,7 +162,8 @@ func _live() -> bool:
 	if not _tap(origin) or not await _page("gear"): return false
 	gear = game.get_node("Gear")
 	if not _check(gear.heroes.visible and gear._party.all(func(tab): return not tab.visible)
-			and gear._board.portrait._figure.is_visible_in_tree()
+			and gear._board.portrait.face.is_visible_in_tree() and gear._board.portrait.face.portrait == gear.heroes.icon
+			and gear.heroes.icon != null
 			and gear._board.portrait._name.text == gear._sets.hero_name,
 			"для единственного героя должны быть видны его фигура и один выбор"): return false
 	for width in [740,1280]:
@@ -110,6 +175,16 @@ func _live() -> bool:
 			await process_frame
 			var chosen: Dictionary = gear._chosen()
 			if not _values(chosen) or not await _explanation(chosen.score.hint): return false
+			var pair = gear._board.pair
+			var hit: Dictionary = chosen.comparison[0]
+			var better: bool = hit.tone == "gain"
+			if not _check(pair.get_node("WornStat").text == gear._worn().stat + (" ↓" if better else " ↑")
+					and pair.get_node("BagStat").text == chosen.stat + (" ↑ " if better else " ↓ ") + hit.delta
+					and pair.get_node("WornStat").get_theme_color("font_color") == (pair.TONES.loss if better else pair.TONES.gain)
+					and pair.get_node("BagStat").get_theme_color("font_color") == (pair.TONES.gain if better else pair.TONES.loss)
+					and hit.delta in pair.get_node("BagStat").accessibility_name,
+					"Обе карточки должны отражать направление замены выбранной вещи"): return false
+			if not _properties(): return false
 			var point := _bounds(gear._equip).get_center()
 			if zoom == 1.0:
 				gear._more.grab_focus()
@@ -134,6 +209,7 @@ func _live() -> bool:
 					and game.snapshot.metal == before.metal,"ровно одна бесплатная замена"): return false
 			if not _check(gear._board.pair._score.is_empty() and not gear._board.pair.get_node("Score").visible,
 					"после замены не остаётся прошлой оценки"): return false
+			if not _property("WornStat",chosen.stat,"Надето, "+chosen.stat,pair.Art.PAPER): return false
 			print("PAIR ",width," ",zoom," ",_bounds(gear._equip))
 	_key(KEY_ESCAPE)
 	return await _page("home") and _check(origin.has_focus(),"возврат к исходному входу")

@@ -90,6 +90,49 @@ func _button(parent: Control, title: String, index: int, primary := false) -> Bu
 	return button
 
 
+# Отдельный экземпляр окна для постоянных кнопок подбора. Вложенный
+# список целей открывается поверх него и возвращает фокус к выбору цели.
+func mount_fit(anchor: Button, goal: Button, fit: Button, others: Button) -> void:
+	source = anchor
+	heading.text = "Подбор снаряжения"
+	sheet.size = Vector2(510,328)
+	scroll.hide()
+	var title := ItemUI.Design.label("Цель подбора")
+	sheet.add_child(title)
+	title.position = Vector2(28,92)
+	var note := ItemUI.Design.label("Подбор использует свободные вещи.\nПеред заменой вы увидите список изменений.", "text", Art.SOFT)
+	note.name = "PreviewNote"
+	sheet.add_child(note)
+	note.position = Vector2(28,138)
+	note.size = Vector2(454,64)
+	for button in [goal,fit,others]:
+		button.reparent(sheet,false)
+	goal.position = Vector2(218,76)
+	goal.size = Vector2(264,52)
+	fit.position = Vector2(28,212)
+	fit.size = Vector2(222,52)
+	others.position = Vector2(260,212)
+	others.size = Vector2(222,52)
+	var close := ItemUI.Action.new()
+	sheet.add_child(close)
+	close.text = "Назад"
+	close.position = Vector2(153,272)
+	close.size = Vector2(204,44)
+	close.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	ItemUI.style(close,"plain")
+	close.pressed.connect(finish)
+	buttons.assign([goal,fit,others,close])
+	reposition()
+
+
+func show_fit() -> void:
+	_reset_press()
+	move_to_front()
+	reposition()
+	show()
+	buttons[0].grab_focus()
+
+
 func choose(anchor: Button, title: String, values: Array, current: int, action: Callable) -> void:
 	_open(anchor,title,Vector2(402,mini(610,94+56*values.size())),action,Callable())
 	for i in values.size():
@@ -247,7 +290,7 @@ func handle(event: InputEvent) -> void:
 		KEY_END: index = buttons.size()-1
 		KEY_TAB,KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT:
 			var step := -1 if event.keycode in [KEY_LEFT,KEY_UP] or event.shift_pressed else 1
-			if buttons[0].get_parent() == sheet and event.keycode in [KEY_UP,KEY_DOWN]:
+			if scroll.visible and buttons[0].get_parent() == sheet and event.keycode in [KEY_UP,KEY_DOWN]:
 				scroll.scroll_vertical += 48*step
 				return
 			index = posmod(index+step,buttons.size())
@@ -262,6 +305,11 @@ func handle(event: InputEvent) -> void:
 					index = i
 					break
 	if index >= 0:
+		if not scroll.visible:
+			var step := -1 if event.keycode in [KEY_LEFT,KEY_UP,KEY_END] or event.shift_pressed else 1
+			for i in buttons.size():
+				if not buttons[index].disabled: break
+				index = posmod(index+step,buttons.size())
 		buttons[index].grab_focus()
 		if buttons[index].get_parent() == list:
 			_reveal()

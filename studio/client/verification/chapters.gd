@@ -135,7 +135,7 @@ func _gear_geometry(dims: Vector2i,zoom: float) -> bool:
 	if not _check(gear._slots.size()==16 and gear._slots.all(func(slot): return not slot.disabled)
 			and not gear._back.disabled,"доступны 16 мест и выход"): return false
 	var used: Array[Rect2]=[]
-	for control in gear._slots+[gear._back,gear._equip,gear._filter,gear._fit]:
+	for control in gear._slots+[gear._back,gear._equip,gear._filter,gear._fit_menu]:
 		var rect: Rect2=transform*control.get_global_rect()
 		if not _check(control.is_visible_in_tree() and rect.has_area() and board.encloses(rect),"границы снаряжения "+control.name): return false
 		for other in used:

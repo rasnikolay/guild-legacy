@@ -80,6 +80,23 @@ func _long_names() -> bool:
 			"После закрытия списка должны сохраниться выбор вещи и фокус")
 
 
+func _personal_art() -> bool:
+	var data := home.duplicate(true)
+	data.heroes[0].id = "1"
+	data.hero_id = "1"
+	data.yard.heroes[1].hero_id = "1"
+	gear.heroes.present(data)
+	var view := _view(12)
+	view.hero_id = "1"
+	gear.present(view)
+	var portrait = gear._board.portrait
+	var expected := preload("res://actors/portraits/portraits.gd").get_portrait(1)
+	return _check(portrait.face.is_visible_in_tree() and portrait.face.portrait == expected
+			and gear._party[0].icon == expected and not portrait._figure.is_visible_in_tree()
+			and gear._slots[0]._item.id == view.slots[0].worn.id,
+			"Личный портрет и надетое оружие должны принадлежать выбранному герою")
+
+
 func _run() -> void:
 	for id in ["4","5"]:
 		home.heroes.append({"id":id,"level":1,"attack":12,"health":40,"busy_reason":"","name":"А"})
@@ -95,7 +112,7 @@ func _run() -> void:
 			await _resize(width,scale)
 			for id in ["4","5"]:
 				if not _select(id) or not _framing(): return
-			if not _long_names(): return
+			if not _long_names() or not _personal_art(): return
 	home.yard.heroes.clear()
 	gear.heroes.present(home)
 	var view := _view(12)

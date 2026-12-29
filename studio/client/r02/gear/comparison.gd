@@ -1,7 +1,8 @@
 extends Control
 
 # Два экземпляра и один набор последствий для выбранного героя.
-# До, после, знак и цвет приходят из одного сравнения адаптера.
+# Прогноз героя приходит из адаптера. На самих карточках сравниваем
+# только одноимённые свойства предметов из того же снимка.
 const Art := preload("res://r02/gear/art.gd")
 const Collection := preload("collection.gd")
 const ItemUI := preload("res://r02/gear/item_ui.gd")
@@ -14,7 +15,7 @@ const RIGHT := WIDTH + GAP
 const MID := HORIZONTAL_ALIGNMENT_CENTER
 const END := HORIZONTAL_ALIGNMENT_RIGHT
 const START := HORIZONTAL_ALIGNMENT_LEFT
-const RULE := Color("465960")
+const PersonalArt := preload("res://r02/progress/personal_art.gd")
 
 @onready var _art := Art.new(self)
 var _labels := {}
@@ -26,7 +27,10 @@ var _bottom := 0
 var _radius := 0
 var _cards_end := 0
 var _icons_y := 0
-var _rows: Array[Rect2] = []
+var _stacked := false
+var _condition_height := 0
+var _stats: Array[int] = []
+var _effects_pair: Array[int] = []
 var _score := {}
 var _plates: Array[StyleBoxFlat] = []
 
@@ -35,7 +39,7 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	for right in [false,true]:
 		var plate := StyleBoxFlat.new()
-		plate.bg_color = Color("252826" if right else "10232e")
+		plate.bg_color = Color("252920" if right else "0f282e")
 		plate.border_color = UI.BRONZE if right else UI.RULE
 		plate.set_corner_radius_all(5)
 		plate.corner_radius_top_left = 16
@@ -89,9 +93,11 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 	_zoom = zoom
 	_items = [worn,chosen if stock else {}]
 	for label: Label in _labels.values(): label.hide()
+	_stats = _pair("stat")
+	_effects_pair = _pair("effect")
 	var ring := stock and slot in [12,13]
-	_text("Place",Rect2(0,0,180,42),"Кольцо" if ring else title,26,Art.PAPER,START,true)
-	_top = 100 if ring else 50
+	_text("Place",Rect2(0,0,171,44),"Кольцо" if ring else title,26,Art.PAPER,START,true)
+	_top = 106 if ring else 58
 	_score = rating(chosen) if stock else {}
 	var change := Collection.change(chosen) if stock else ""
 	var affected := not change.is_empty()
@@ -111,50 +117,129 @@ func present(slot: int, title: String, worn: Dictionary, chosen: Dictionary, sto
 		_text("Collection",Rect2(0,size.y-footer+1,size.x,26),change,17,ink,MID,true)
 		for i in lines.size():
 			_text("Threshold" if i==0 else "NextThreshold",Rect2(0,size.y-23*(lines.size()-i),size.x,23),lines[i],16,Art.PAPER)
-	_bottom = int(size.y) - (64 if not _score.is_empty() else 0) - footer
+	var show_score := not _score.is_empty() and (affected or not _on_cards(_score))
+	_bottom = int(size.y) - (54 if show_score else 0) - footer
 	var lines: Array = Collection.rows(chosen) if affected else chosen.get("comparison",[])
 	var metric: String = "Удар без щита и ОЗ" if affected else chosen.get("metric","")
-	_table(metric,lines,stock)
-	_radius = clampi((_cards_end-_top-100)/2,22,33)
-	_icons_y = _top+31+(_cards_end-_top-86)/2
+	_effects(metric,lines,stock,affected)
+	var room := _cards_end-_top
+	_condition_height = 24 if room >= 180 and (not worn.get("condition","").is_empty()
+			or not _items[1].get("condition","").is_empty()) else 0
+	room -= _condition_height
+	_stacked = room >= 240
+	if _stacked:
+		_radius = mini(94,(room-162)/2)
+		_icons_y = _top+32+(room-162)/2
+	else:
+		_radius = clampi((room-100)/2,22,38)
+		_icons_y = _top+31+(room-86)/2
 	for i in 2:
 		_card(i)
-	if not _score.is_empty():
-		var ink: Color = TONES.get(_score.tone,Art.PAPER)
-		var y := _bottom + 7
+	if show_score:
 		var hint: String = _score.get("hint","")
 		var title_score := "С учётом комплекта" if affected else "Оценка с бонусами"
-		_text("Score",Rect2(10,y,204,51),title_score,17,Art.PAPER,START,true,hint)
-		_text("Before",Rect2(218,y,68,39),_score.before,22,Art.PAPER,MID,true,hint)
-		_text("After",Rect2(292,y,76,39),_score.after,22,ink,MID,true,hint)
-		_text("Delta",Rect2(374,y,88,51),_score.delta,21,ink,END,true,hint)
+		_text("Score",Rect2(6,_bottom,210,48),title_score,18,Art.SOFT,START,false,hint)
+		_values(_score,-1,_bottom,48,true,hint)
 	queue_redraw()
 
 
-func _table(metric: String, lines: Array, stock: bool) -> void:
-	_rows.clear()
-	_cards_end = mini(_top+234,_bottom)
+# У карточки адаптера есть только готовые строки вида «Атака +5».
+# Не выводим направление из редкости, оценки или прогноза всего героя.
+func _pair(field: String) -> Array[int]:
+	if _items[1].get("comparison_changed",false): return []
+	if field == "effect" and _items[0].get("condition","") != _items[1].get("condition",""): return []
+	var values: Array[int] = []
+	var title := ""
+	for item in _items:
+		var parts: PackedStringArray = item.get(field,"").rsplit(" +",true,1)
+		if parts.size() != 2 or not parts[1].is_valid_int(): return []
+		if parts[0] not in ["Атака","Здоровье","Урон"] or (not title.is_empty() and parts[0] != title): return []
+		title = parts[0]
+		values.append(int(parts[1]))
+	return values
+
+
+func _property(key: String, box: Rect2, index: int, field: String, numbers: Array[int], align: int) -> void:
+	var item := _items[index]
+	var value: String = item.get(field,"")
+	if value.is_empty(): return
+	var main := field == "stat"
+	var condition: String = "" if main else item.get("condition","")
+	var ink := Art.PAPER if main else Art.SOFT
+	var spoken := ("Надето, " if index == 0 else "В сумке, ") + value
+	if not numbers.is_empty() and numbers[0] != numbers[1]:
+		var higher := numbers[index] > numbers[1-index]
+		ink = TONES.gain if higher else TONES.loss
+		value += " ↑" if higher else " ↓"
+		spoken += ", больше" if higher else ", меньше"
+		if index == 1:
+			var delta := ("%+d" % (numbers[1]-numbers[0])).replace("-","−")
+			value += " " + delta
+			spoken += ", изменение " + delta
+	if not condition.is_empty():
+		spoken += ", " + condition
+		if _condition_height > 0:
+			_text(key+"Condition",Rect2(box.position.x,box.end.y,box.size.x,23),condition,15,Art.SOFT,align)
+		else:
+			value += " · " + condition
+	_text(key,box,value,20 if main else 17,ink,align,main or not numbers.is_empty())
+	_labels[key].accessibility_name = spoken
+
+
+func _on_cards(row: Dictionary) -> bool:
+	if _stats.is_empty(): return false
+	var diff := _stats[1]-_stats[0]
+	var delta := ("%+d"%diff).replace("-","−") if diff != 0 else "0"
+	return row.get("before") == str(_stats[0]) and row.get("after") == str(_stats[1]) and row.get("delta") == delta
+
+
+# Один итог только для разных условий одной и той же характеристики.
+# Не сворачиваем урон и здоровье комплекта даже при совпадении чисел.
+static func _same_result(lines: Array) -> bool:
+	if lines.size() < 2: return false
+	for row: Dictionary in lines:
+		for key in ["before","after","delta","tone"]:
+			if row.get(key) != lines[0].get(key): return false
+	return true
+
+
+func _effects(metric: String, lines: Array, stock: bool, affected: bool) -> void:
+	_cards_end = mini(_top+412,_bottom-12)
 	if lines.is_empty(): return
-	# Сохраняем место для выбора руки и двух строк порогов комплекта.
-	var count := mini(lines.size(),3)
-	var height := clampi((_bottom-_top-142)/(count+1),21,43)
-	_cards_end = mini(_top+234,_bottom-height*(count+1)-4)
-	var y := _cards_end+4
-	_text("Metric",Rect2(10,y,204,height),metric,17,UI.GOLD,START,true)
-	_text("Current",Rect2(218,y,68,height),"Было" if stock else "Сейчас",16,Art.SOFT)
-	if stock:
-		_text("Result",Rect2(292,y,76,height),"Стало",16,Art.SOFT)
-		_text("Change",Rect2(374,y,88,height),"Разница",16,Art.SOFT,END)
+	var same := not affected and not metric.is_empty() and _same_result(lines)
+	if not affected and (same or lines.size() == 1) and _on_cards(lines[0]): return
+	var count := 1 if same else mini(lines.size(),3)
+	var header := not same and not metric.is_empty()
+	var cells := count + (1 if header else 0)
+	var height := clampi((_bottom-_top-210)/cells,26,56 if same else 38)
+	_cards_end = mini(_top+350,_bottom-height*cells-14)
+	var y := _cards_end+14
+	if header:
+		_text("Metric",Rect2(6,y,452,height),metric,18,Art.GOLD,START,true)
+		y += height
 	for j in count:
 		var row: Dictionary = lines[j]
+		var caption: String = metric if same else row.get("label","")
+		var hint := ""
+		if same:
+			var conditions := PackedStringArray()
+			for line: Dictionary in lines: conditions.append(line.label)
+			hint = "\n".join(conditions)
+		_text("Label"+str(j),Rect2(6,y,210,height),caption,18 if same else 16,UI.INK,START,same,hint)
+		_values(row,j,y,height,stock,hint)
 		y += height
-		_rows.append(Rect2(0,y,size.x,height))
-		_text("Label"+str(j),Rect2(10,y,204,height),row.get("label",""),16,UI.INK,START)
-		_text("WornValue"+str(j),Rect2(218,y,68,height),row.get("before",""),18,Art.PAPER,MID,true)
-		if stock:
-			var ink: Color = TONES.get(row.get("tone",""),Art.PAPER)
-			_text("BagValue"+str(j),Rect2(292,y,76,height),row.get("after",""),18,ink,MID,true)
-			_text("BagDelta"+str(j),Rect2(374,y,88,height),row.get("delta",""),18,ink,END,true)
+
+
+func _values(row: Dictionary, index: int, y: int, height: int, stock: bool, hint: String) -> void:
+	var score := index < 0
+	var px := 23 if height >= 44 else 18
+	var before := "Before" if score else "WornValue"+str(index)
+	_text(before,Rect2(220,y,64,height),row.get("before",""),px,Art.PAPER,MID,true,hint)
+	if not stock: return
+	var ink: Color = TONES.get(row.get("tone",""),Art.PAPER)
+	_text("Arrow"+str(index),Rect2(284,y,32,height),"→",20,Art.SOFT,MID,false,hint)
+	_text("After" if score else "BagValue"+str(index),Rect2(316,y,66,height),row.get("after",""),px,ink,MID,true,hint)
+	_text("Delta" if score else "BagDelta"+str(index),Rect2(386,y,78,height),row.get("delta",""),px-1,ink,END,true,hint)
 
 
 func _card(index: int) -> void:
@@ -185,18 +270,25 @@ func _card(index: int) -> void:
 		if item.get("pinned",false): hint += "\nЗакреплено"
 		var protection := Art.set_protection(item,true)
 		if not protection.is_empty(): hint += "\n" + protection
-		var start := 18+2*_radius
-		var text_width := WIDTH-start-8
-		_text(key+"Name",Rect2(x+start,_icons_y-27,text_width,29),title,22,UI.TITLE,START,true,hint)
+		var start := 12 if _stacked else 18+2*_radius
+		var text_width := width if _stacked else WIDTH-start-8
+		var align := MID if _stacked else START
+		var name_y := _cards_end-130-_condition_height if _stacked else _icons_y-27
+		var name_height := 36 if _stacked else 29
+		_text(key+"Name",Rect2(x+start,name_y,text_width,name_height),title,26,UI.TITLE,align,true,hint)
 		var tag := Collection.tag(item)
 		if tag.is_empty() and _items[1-index].has("part"): tag = "Без комплекта"
 		if not tag.is_empty(): hint += "\n" + item.get("quality","")
-		_text(key+"Quality",Rect2(x+start,_icons_y+2,text_width,24),item.get("quality","") if tag.is_empty() else tag,
-				15,Art.GOLD if item.has("part") else _art.tint(item),START,false,hint if not tag.is_empty() else "")
-		_text(key+"Stat",Rect2(x+12,_cards_end-55,width,27),item.get("stat",""),18,Art.PAPER,START,true)
-		var extra: String = item.get("effect","")
-		if not item.get("condition","").is_empty():
-			extra = (extra+" · " if not extra.is_empty() else "") + item.condition
+		_text(key+"Quality",Rect2(x+start,name_y+name_height,text_width,24),item.get("quality","") if tag.is_empty() else tag,
+				16,Art.GOLD if item.has("part") else _art.tint(item),align,false,hint if not tag.is_empty() else "")
+		var bottom := _cards_end-_condition_height
+		var stat := Rect2(x+12,bottom-(64 if _stacked else 55),width,30 if _stacked else 27)
+		_property(key+"Stat",stat,index,"stat",_stats,align)
+		var info := Rect2(x+12,bottom-(34 if _stacked else 28),width,23)
+		if not item.get("effect","").is_empty():
+			_property(key+"Extra",info,index,"effect",_effects_pair,align)
+			return
+		var extra: String = item.get("condition","")
 		if extra.is_empty() and item.has("part"):
 			var place := Collection.repeat_stage(item.part)
 			extra = item.get("quality","")
@@ -204,27 +296,17 @@ func _card(index: int) -> void:
 		if extra.is_empty():
 			extra = protection
 			if extra.is_empty(): extra = item.get("source","")
-		_text(key+"Extra",Rect2(x+12,_cards_end-28,width,23),extra,15,Art.SOFT,START)
+		_text(key+"Extra",info,extra,15,Art.SOFT,align)
+		if not extra.is_empty(): _labels[key+"Extra"].accessibility_name = extra
 
 
 func _draw() -> void:
 	for i in _items.size():
 		var x := RIGHT if i == 1 else 0
 		draw_style_box(_plates[i],Rect2(x,_top,WIDTH,_cards_end-_top))
-		var center := x+WIDTH/2 if _items[i].is_empty() else x+10+_radius
-		_art.tile(Vector2(center,_icons_y),_slot,_items[i],_radius,false)
-	for i in _rows.size():
-		if i % 2 == 0: draw_rect(_rows[i],Color("0e202a"))
-	if _score.is_empty(): return
-	var y := _bottom+7
-	draw_rect(Rect2(0,y,size.x,56),Color("18313a"))
-	# Длина полос служит только визуальным ориентиром. Текст и знак
-	# остаются точными строками из снимка даже для больших чисел.
-	if not _score.before.is_valid_int() or not _score.after.is_valid_int(): return
-	var peak := maxf(float(_score.before),float(_score.after))
-	if peak <= 0: return
-	for i in 2:
-		var x := 302 if i else 224
-		var part := clampf(float(_score.after if i else _score.before)/peak,0,1)
-		draw_rect(Rect2(x,y+42,56,4),RULE)
-		draw_rect(Rect2(x,y+42,56*part,4),TONES.get(_score.tone,Art.PAPER) if i else Art.GOLD)
+		var center := x+WIDTH/2 if _stacked or _items[i].is_empty() else x+10+_radius
+		var at := Vector2(center,_icons_y)
+		if _stacked:
+			var color := Color("ffcb6b36") if i else Color("75e6de40")
+			PersonalArt.glow(self,at,_radius*1.22,color)
+		_art.tile(at,_slot,_items[i],_radius,false)
