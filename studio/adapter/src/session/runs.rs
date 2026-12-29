@@ -468,7 +468,6 @@ impl Session {
         if let Some(peer) = super::teams::peer_find(&self.state, id) {
             view["peer_find"] = peer;
         }
-        view["room"] = view["battle"]["room"].clone();
         self.live.memory.attach(id, n, &mut view);
         view["continuation"] = crate::company::targets::continuation(&self.state, n);
         view["compare_enabled"] = true.into();

@@ -960,7 +960,11 @@ mod specialties {
                 break;
             }
         }
-        let end = Session::open(root.path()).unwrap().state;
+        let mut opened = Session::open(root.path()).unwrap();
+        let report = opened.request(json!({"op":"report","run_id":n.to_string()}));
+        assert_eq!(report["view"]["room"], report["view"]["battle"]["room"]);
+        assert_eq!(report["view"]["room"], opened.state.last.unwrap().encounter);
+        let end = opened.state;
         assert!(end.active.is_none());
         let archive = views::archived(&end, n).unwrap();
         assert_eq!(archive["battle"]["rules_version"], rules);

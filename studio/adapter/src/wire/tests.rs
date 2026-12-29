@@ -458,3 +458,26 @@ fn разбор_партии_должен_сохраниться_одной_ре
     assert!(saved.last.unwrap().salvaged);
     assert!(saved.apply(saved.revision, command).is_err());
 }
+
+#[test]
+fn перенесённый_итог_должен_сохранить_номер_встречи_без_выдуманных_подробностей() {
+    let mut lost = won();
+    lost.apply(CampaignCommand::BeginExpedition).unwrap();
+    finish(&mut lost, Victory);
+    finish(&mut lost, Defeat);
+    for campaign in [won(), lost] {
+        let state = v3(campaign);
+        let last = state.last.unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let library = crate::library::Library::open(dir.path()).unwrap();
+        library.insert_next("next-1", &state).unwrap();
+        library.select("next-1").unwrap();
+        let mut game = crate::session::Session::open(dir.path()).unwrap();
+        let report =
+            game.request(serde_json::json!({"op":"report","run_id":last.attempt.to_string()}));
+        assert_eq!(report["page"], "receipt");
+        assert_eq!(report["view"]["room"], last.encounter);
+        assert!(report["view"]["battle"].is_null());
+        assert_eq!(report["view"]["won"], last.reward.is_some());
+    }
+}
