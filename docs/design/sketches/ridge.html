@@ -1027,6 +1027,11 @@ const tech=[
 ]
 const fresh=()=>({wood:48,coin:50,crew:[3,3],build:[false,false,false],minutes:0})
 let state=fresh(),selected=0,auto=true,anchor=Date.now(),elapsed=0,hiddenAt=null,hideTimer=0
+let observed=anchor
+function timeNow(){
+ observed=Math.max(observed,Date.now())
+ return observed
+}
 const pretty=n=>n.toLocaleString("ru-RU")
 const delta=n=>(n<0?'−':n>0?'+':'')+pretty(Math.abs(n))
 const color=n=>n>0?'up':n<0?'down':''
@@ -1352,7 +1357,7 @@ function updateSite(){
  site.hidden=!job
  for(let n=0;n<3;n++)$('scaffold'+n).style.display=job?.index===n?'':'none'
  if(!job){$('warehouseJob').textContent='';return}
- const left=Math.max(0,job.end-Date.now()),seconds=Math.ceil(left/1000)
+ const left=Math.max(0,job.end-timeNow()),seconds=Math.ceil(left/1000)
  site.dataset.index=job.index
  site.setAttribute('aria-label',`${job.title}, осталось ${seconds} с, ускорить на секунду`)
  $('seconds').textContent=seconds+' с'
@@ -1368,7 +1373,7 @@ function complete(){
  notice(active.title+' · постройка готова')
 }
 function sync(){
- const now=Date.now(),away=hiddenAt!==null
+ const now=timeNow(),away=hiddenAt!==null
  if(away&&document.hidden)return
  if(!state.job&&!auto&&!away)return
  const start=anchor-elapsed
@@ -1406,7 +1411,7 @@ $('build').onclick=()=>{
  const cost=quote(state,n)
  state.wood-=cost[0]
  state.coin-=cost[1]
- state.job={index:n,title:tech[n].title,end:Date.now()+durations[n]*1000,cost}
+ state.job={index:n,title:tech[n].title,end:timeNow()+durations[n]*1000,cost}
  state.last={title:tech[n].title,cost}
  clearTimeout(hideTimer)
  $('toast').classList.remove('on')
@@ -1423,7 +1428,7 @@ $('site').onkeydown=event=>{if(event.repeat&&(event.key==='Enter'||event.key==='
 $('play').onclick=()=>{
  sync()
  auto=!auto
- anchor=Date.now()
+ anchor=timeNow()
  render()
  notice(auto?'Смена идёт. Доход начисляется каждую минуту.':'Доход на паузе. Стройка идёт в реальном времени.')
 }
@@ -1470,7 +1475,7 @@ $('restart').onclick=()=>{
  state=fresh()
  selected=0
  auto=true
- anchor=Date.now()
+ anchor=observed=Date.now()
  elapsed=0
  hiddenAt=null
  pins=['wood']
@@ -1482,7 +1487,7 @@ $('restart').onclick=()=>{
  notice('Начало смены · 6 работников')
 }
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){sync();hiddenAt=Date.now()}
+ if(document.hidden){sync();hiddenAt=timeNow()}
  else sync()
 })
 setInterval(sync,100)
